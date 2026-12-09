@@ -5,40 +5,112 @@ use ash_core::library::{DEFAULT_TILE_CACHE_MAX_BYTES, PdfEngine};
 use ash_storage::StorageLayout;
 use commands::spike::AppState;
 #[cfg(not(target_os = "android"))]
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use tauri::Manager;
 
 #[cfg(not(target_os = "android"))]
-fn resolve_desktop_project_root() -> Result<PathBuf, String> {
-    let mut args = std::env::args().skip(1);
-    while let Some(arg) = args.next() {
-        if arg == "--ash-project-root" {
-            if let Some(val) = args.next() {
-                return Ok(PathBuf::from(val));
-            }
-            return Err("missing value for --ash-project-root".into());
+fn is_tauri_workspace_root(dir: &Path) -> bool {
+    dir.join("Cargo.toml").is_file() && dir.join("src-tauri").is_dir()
+}
+
+#[cfg(not(target_os = "android"))]
+fn infer_cargo_workspace_root(exe_dir: &Path) -> Option<PathBuf> {
+    for ancestor in exe_dir.ancestors() {
+        let is_target = ancestor
+            .file_name()
+            .and_then(|name| name.to_str())
+            .is_some_and(|name| name.eq_ignore_ascii_case("target"));
+        if !is_target {
+            continue;
         }
-        if let Some(val) = arg.strip_prefix("--ash-project-root=") {
-            return Ok(PathBuf::from(val));
+
+        let candidate = ancestor.parent()?;
+        if is_tauri_workspace_root(candidate) {
+            return Some(candidate.to_path_buf());
+        }
+
+        let is_src_tauri = candidate
+            .file_name()
+            .and_then(|name| name.to_str())
+            .is_some_and(|name| name.eq_ignore_ascii_case("src-tauri"));
+        if is_src_tauri
+            && let Some(workspace_root) = candidate.parent()
+            && is_tauri_workspace_root(workspace_root)
+        {
+            return Some(workspace_root.to_path_buf());
         }
     }
+    None
+}
 
-    if let Ok(exe_path) = std::env::current_exe()
-        && let Some(exe_dir) = exe_path.parent()
-    {
+#[cfg(not(target_os = "android"))]
+fn resolve_desktop_project_root_from(
+    args: &[String],
+    exe_path: Option<&Path>,
+    current_dir: Option<&Path>,
+) -> Result<PathBuf, String> {
+    let mut explicit_arg: Option<PathBuf> = None;
+    let mut iter = args.iter();
+    while let Some(arg) = iter.next() {
+        let raw_val = if arg == "--ash-project-root" {
+            iter.next()
+                .ok_or_else(|| "missing value for --ash-project-root".to_string())?
+                .as_str()
+        } else if let Some(val) = arg.strip_prefix("--ash-project-root=") {
+            val
+        } else {
+            continue;
+        };
+
+        if explicit_arg.is_some() {
+            return Err("duplicate --ash-project-root arguments are rejected".into());
+        }
+        let trimmed = raw_val.trim();
+        if trimmed.is_empty() {
+            return Err("empty value for --ash-project-root".into());
+        }
+        explicit_arg = Some(PathBuf::from(trimmed));
+    }
+    if let Some(root) = explicit_arg {
+        return Ok(root);
+    }
+
+    let exe_dir = exe_path
+        .and_then(Path::parent)
+        .filter(|dir| !dir.as_os_str().is_empty());
+
+    if let Some(exe_dir) = exe_dir {
         let cfg_file = exe_dir.join("ash-project-root.txt");
         if cfg_file.is_file() {
             let raw = std::fs::read_to_string(&cfg_file)
                 .map_err(|e| format!("read {}: {e}", cfg_file.display()))?;
             let trimmed = raw.trim();
-            if !trimmed.is_empty() {
-                return Ok(PathBuf::from(trimmed));
+            if trimmed.is_empty() {
+                return Err(format!("empty {}", cfg_file.display()));
             }
+            return Ok(PathBuf::from(trimmed));
         }
+
+        if let Some(workspace_root) = infer_cargo_workspace_root(exe_dir) {
+            return Ok(workspace_root);
+        }
+        return Ok(exe_dir.to_path_buf());
     }
 
-    std::env::current_dir().map_err(|e| format!("resolve current_dir failed: {e}"))
+    if let Some(cwd) = current_dir {
+        return Ok(cwd.to_path_buf());
+    }
+
+    Err("unable to resolve desktop project root".into())
+}
+
+#[cfg(not(target_os = "android"))]
+fn resolve_desktop_project_root() -> Result<PathBuf, String> {
+    let args: Vec<String> = std::env::args().skip(1).collect();
+    let exe_path = std::env::current_exe().ok();
+    let current_dir = std::env::current_dir().ok();
+    resolve_desktop_project_root_from(&args, exe_path.as_deref(), current_dir.as_deref())
 }
 
 fn init_storage_layout<R: tauri::Runtime>(_app: &tauri::AppHandle<R>) -> Result<StorageLayout, String> {
@@ -128,4 +200,179 @@ pub fn run() {
         ])
         .run(tauri::generate_context!())
         .expect("error while running Anesthesia Study Hub");
+}
+
+#[cfg(all(test, not(target_os = "android")))]
+mod desktop_root_tests {
+    use super::resolve_desktop_project_root_from;
+    use ash_storage::{StorageError, resolve_windows_data_root};
+    use std::path::PathBuf;
+
+    fn make_workspace_fixture() -> (tempfile::TempDir, PathBuf) {
+        let tmp = tempfile::tempdir().unwrap();
+        let ws = tmp.path().join("ash_ws");
+        std::fs::create_dir_all(ws.join("src-tauri")).unwrap();
+        std::fs::write(ws.join("Cargo.toml"), "[workspace]\nmembers = []\n").unwrap();
+        (tmp, ws)
+    }
+
+    #[test]
+    fn resolves_workspace_root_when_launched_from_target_release_dir() {
+        let (_tmp, ws) = make_workspace_fixture();
+        let target_release = ws.join("target").join("release");
+        std::fs::create_dir_all(&target_release).unwrap();
+        let exe_path = target_release.join("ash-app.exe");
+        std::fs::write(&exe_path, b"").unwrap();
+
+        let root =
+            resolve_desktop_project_root_from(&[], Some(&exe_path), Some(&target_release))
+                .expect("should resolve workspace root");
+        assert_eq!(root, ws);
+        assert!(resolve_windows_data_root(&root).is_ok());
+    }
+
+    #[test]
+    fn resolves_workspace_root_for_target_triple_and_src_tauri_target() {
+        let (_tmp, ws) = make_workspace_fixture();
+
+        let triple_dir = ws
+            .join("target")
+            .join("x86_64-pc-windows-msvc")
+            .join("release");
+        std::fs::create_dir_all(&triple_dir).unwrap();
+        let triple_exe = triple_dir.join("ash-app.exe");
+        std::fs::write(&triple_exe, b"").unwrap();
+
+        let root_a = resolve_desktop_project_root_from(&[], Some(&triple_exe), Some(&triple_dir))
+            .expect("should resolve workspace root from target triple dir");
+        assert_eq!(root_a, ws);
+
+        let inner_target = ws.join("src-tauri").join("target").join("release");
+        std::fs::create_dir_all(&inner_target).unwrap();
+        let inner_exe = inner_target.join("ash-app.exe");
+        std::fs::write(&inner_exe, b"").unwrap();
+
+        let root_b = resolve_desktop_project_root_from(&[], Some(&inner_exe), Some(&inner_target))
+            .expect("should resolve workspace root from src-tauri/target/release");
+        assert_eq!(root_b, ws);
+    }
+
+    #[test]
+    fn explicit_flag_remains_fail_closed_for_target_dir() {
+        let (_tmp, ws) = make_workspace_fixture();
+        let target_release = ws.join("target").join("release");
+        std::fs::create_dir_all(&target_release).unwrap();
+        let exe_path = target_release.join("ash-app.exe");
+        std::fs::write(&exe_path, b"").unwrap();
+
+        let args = vec![
+            "--ash-project-root".to_string(),
+            target_release.display().to_string(),
+        ];
+        let resolved =
+            resolve_desktop_project_root_from(&args, Some(&exe_path), Some(&target_release))
+                .expect("explicit flag should be returned verbatim");
+        assert_eq!(resolved, target_release);
+        assert!(matches!(
+            resolve_windows_data_root(&resolved).unwrap_err(),
+            StorageError::ForbiddenRoot(_)
+        ));
+
+        let eq_args = vec![format!("--ash-project-root={}", target_release.display())];
+        let eq_resolved =
+            resolve_desktop_project_root_from(&eq_args, Some(&exe_path), Some(&target_release))
+                .expect("explicit = flag should be returned verbatim");
+        assert_eq!(eq_resolved, target_release);
+        assert!(matches!(
+            resolve_windows_data_root(&eq_resolved).unwrap_err(),
+            StorageError::ForbiddenRoot(_)
+        ));
+
+        for invalid in [
+            vec!["--ash-project-root".to_string()],
+            vec!["--ash-project-root".to_string(), "   ".to_string()],
+            vec!["--ash-project-root=".to_string()],
+            vec![
+                "--ash-project-root".to_string(),
+                ws.display().to_string(),
+                "--ash-project-root".to_string(),
+                ws.display().to_string(),
+            ],
+        ] {
+            assert!(
+                resolve_desktop_project_root_from(&invalid, Some(&exe_path), Some(&ws)).is_err(),
+                "expected invalid args {invalid:?} to fail"
+            );
+        }
+    }
+
+    #[test]
+    fn config_file_beside_exe_takes_precedence_and_remains_fail_closed() {
+        let (tmp, ws) = make_workspace_fixture();
+        let target_release = ws.join("target").join("release");
+        std::fs::create_dir_all(&target_release).unwrap();
+        let exe_path = target_release.join("ash-app.exe");
+        std::fs::write(&exe_path, b"").unwrap();
+        let cfg_path = target_release.join("ash-project-root.txt");
+
+        let custom_valid = tmp.path().join("custom_root");
+        std::fs::create_dir_all(&custom_valid).unwrap();
+        std::fs::write(&cfg_path, format!("  {}\n", custom_valid.display())).unwrap();
+
+        let resolved_valid =
+            resolve_desktop_project_root_from(&[], Some(&exe_path), Some(&target_release))
+                .expect("valid config root should succeed");
+        assert_eq!(resolved_valid, custom_valid);
+        assert!(resolve_windows_data_root(&resolved_valid).is_ok());
+
+        std::fs::write(&cfg_path, target_release.display().to_string()).unwrap();
+        let resolved_bad =
+            resolve_desktop_project_root_from(&[], Some(&exe_path), Some(&target_release))
+                .expect("config path must be returned verbatim");
+        assert_eq!(resolved_bad, target_release);
+        assert!(matches!(
+            resolve_windows_data_root(&resolved_bad).unwrap_err(),
+            StorageError::ForbiddenRoot(_)
+        ));
+
+        std::fs::write(&cfg_path, "   \n").unwrap();
+        assert!(
+            resolve_desktop_project_root_from(&[], Some(&exe_path), Some(&target_release))
+                .is_err()
+        );
+    }
+
+    #[test]
+    fn portable_exe_outside_target_uses_exe_dir_even_when_cwd_differs() {
+        let tmp = tempfile::tempdir().unwrap();
+        let portable_dir = tmp.path().join("portable");
+        let other_dir = tmp.path().join("other");
+        std::fs::create_dir_all(&portable_dir).unwrap();
+        std::fs::create_dir_all(&other_dir).unwrap();
+        let exe_path = portable_dir.join("ash-app.exe");
+        std::fs::write(&exe_path, b"").unwrap();
+
+        let resolved =
+            resolve_desktop_project_root_from(&[], Some(&exe_path), Some(&other_dir)).unwrap();
+        assert_eq!(resolved, portable_dir);
+    }
+
+    #[test]
+    fn worktree_target_exe_still_rejected_by_ash_storage() {
+        let (_tmp, ws) = make_workspace_fixture();
+        std::fs::write(ws.join(".git"), "gitdir: ../.git/worktrees/wt\n").unwrap();
+        let target_release = ws.join("target").join("release");
+        std::fs::create_dir_all(&target_release).unwrap();
+        let exe_path = target_release.join("ash-app.exe");
+        std::fs::write(&exe_path, b"").unwrap();
+
+        let root =
+            resolve_desktop_project_root_from(&[], Some(&exe_path), Some(&target_release))
+                .expect("should still resolve ws root before ash_storage check");
+        assert_eq!(root, ws);
+        assert!(matches!(
+            resolve_windows_data_root(&root).unwrap_err(),
+            StorageError::ForbiddenRoot(_)
+        ));
+    }
 }
