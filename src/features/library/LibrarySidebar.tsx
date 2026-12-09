@@ -42,11 +42,11 @@ export interface LibrarySidebarProps {
       citationAliases: string[];
       pageLabelOffset: number;
     },
-  ) => Promise<void>;
-  onDeleteBook: (bookId: string) => Promise<void>;
+  ) => Promise<boolean | void>;
+  onDeleteBook: (bookId: string) => Promise<boolean | void>;
   onJumpToPage: (pageIndex: number, highlightId?: string | null) => void;
-  onRenameBookmark: (bookmarkId: string, label: string) => Promise<void>;
-  onDeleteBookmark: (bookmarkId: string) => Promise<void>;
+  onRenameBookmark: (bookmarkId: string, label: string) => Promise<boolean | void>;
+  onDeleteBookmark: (bookmarkId: string) => Promise<boolean | void>;
 }
 
 function formatMiB(bytes: number): string {
@@ -134,13 +134,17 @@ export function LibrarySidebar({
     const parsedOffset = Number.parseInt(metaOffset, 10);
     setIsSavingMeta(true);
     try {
-      await onUpdateBookMetadata(selectedBook.id, {
+      const ok = await onUpdateBookMetadata(selectedBook.id, {
         title: metaTitle.trim() || selectedBook.title,
         authors: metaAuthors.trim(),
         citationAliases: parsedAliases,
         pageLabelOffset: Number.isFinite(parsedOffset) ? parsedOffset : 0,
       });
-      setEditingMeta(false);
+      if (ok !== false) {
+        setEditingMeta(false);
+      }
+    } catch {
+      // Parent handler populates errorMessage when available
     } finally {
       setIsSavingMeta(false);
     }
@@ -152,8 +156,12 @@ export function LibrarySidebar({
     }
     setIsDeletingBook(true);
     try {
-      await onDeleteBook(bookId);
-      setConfirmDeleteId(null);
+      const ok = await onDeleteBook(bookId);
+      if (ok !== false) {
+        setConfirmDeleteId(null);
+      }
+    } catch {
+      // Parent handler populates errorMessage when available
     } finally {
       setIsDeletingBook(false);
     }
@@ -168,8 +176,22 @@ export function LibrarySidebar({
     if (!clean) {
       return;
     }
-    await onRenameBookmark(bookmarkId, clean);
-    setEditingBookmarkId(null);
+    try {
+      const ok = await onRenameBookmark(bookmarkId, clean);
+      if (ok !== false) {
+        setEditingBookmarkId(null);
+      }
+    } catch {
+      // Parent handler populates errorMessage when available
+    }
+  };
+
+  const handleDeleteBookmarkClick = async (bookmarkId: string) => {
+    try {
+      await onDeleteBookmark(bookmarkId);
+    } catch {
+      // Parent handler populates errorMessage when available
+    }
   };
 
   const renderTocTree = (items: readonly PdfTocItem[], keyPrefix = 'toc'): React.ReactNode => {
@@ -187,7 +209,7 @@ export function LibrarySidebar({
                 onJumpToPage(item.pageIndex);
               }
             }}
-            className="flex min-h-11 w-full items-center justify-between gap-2 rounded-lg border border-transparent px-2.5 py-1.5 text-left text-xs transition-colors hover:border-[var(--border)] hover:bg-[var(--bg-raised)] disabled:opacity-50 md:min-h-8"
+            className="flex min-h-12 w-full items-center justify-between gap-2 rounded-lg border border-transparent px-2.5 py-1.5 text-left text-xs transition-colors hover:border-[var(--border)] hover:bg-[var(--bg-raised)] disabled:opacity-50 md:min-h-8"
             style={{
               paddingLeft: `${10 + indentPx}px`,
               color: clickable ? 'var(--text-primary)' : 'var(--text-muted)',
@@ -289,7 +311,7 @@ export function LibrarySidebar({
                 <button
                   type="button"
                   onClick={() => onSelectBook(book.id)}
-                  className="flex w-full flex-col gap-0.5 text-left"
+                  className="flex min-h-12 w-full flex-col justify-center gap-0.5 text-left md:min-h-0"
                 >
                   <span
                     className="line-clamp-1 text-xs font-medium"
@@ -316,7 +338,7 @@ export function LibrarySidebar({
                     <button
                       type="button"
                       onClick={startEditMetadata}
-                      className="inline-flex min-h-11 items-center gap-1 rounded-md border px-2 text-[11px] font-medium md:min-h-7"
+                      className="inline-flex min-h-12 items-center gap-1 rounded-md border px-2 text-[11px] font-medium md:min-h-7"
                       style={{
                         backgroundColor: 'var(--bg-card)',
                         borderColor: 'var(--border)',
@@ -333,7 +355,7 @@ export function LibrarySidebar({
                           type="button"
                           disabled={isDeletingBook}
                           onClick={() => void handleConfirmDelete(book.id)}
-                          className="inline-flex min-h-11 items-center gap-1 rounded-md border px-2 text-[11px] font-medium md:min-h-7"
+                          className="inline-flex min-h-12 items-center gap-1 rounded-md border px-2 text-[11px] font-medium md:min-h-7"
                           style={{
                             backgroundColor: 'var(--danger-soft)',
                             borderColor: 'var(--danger)',
@@ -345,7 +367,7 @@ export function LibrarySidebar({
                         <button
                           type="button"
                           onClick={() => setConfirmDeleteId(null)}
-                          className="inline-flex min-h-11 items-center rounded-md border px-2 text-[11px] md:min-h-7"
+                          className="inline-flex min-h-12 items-center rounded-md border px-2 text-[11px] md:min-h-7"
                           style={{
                             backgroundColor: 'var(--bg-card)',
                             borderColor: 'var(--border)',
@@ -359,7 +381,7 @@ export function LibrarySidebar({
                       <button
                         type="button"
                         onClick={() => setConfirmDeleteId(book.id)}
-                        className="inline-flex min-h-11 items-center gap-1 rounded-md border px-2 text-[11px] font-medium md:min-h-7"
+                        className="inline-flex min-h-12 items-center gap-1 rounded-md border px-2 text-[11px] font-medium md:min-h-7"
                         style={{
                           backgroundColor: 'var(--bg-card)',
                           borderColor: 'var(--border)',
@@ -401,6 +423,7 @@ export function LibrarySidebar({
               type="button"
               onClick={() => setEditingMeta(false)}
               aria-label="Đóng biểu mẫu sửa sách"
+              className="inline-flex min-h-12 min-w-12 items-center justify-center rounded-md md:min-h-7 md:min-w-7"
               style={{ color: 'var(--text-muted)' }}
             >
               <X size={14} aria-hidden="true" />
@@ -416,7 +439,7 @@ export function LibrarySidebar({
             onKeyDown={(e) => handleInputEsc(e, () => setEditingMeta(false))}
             placeholder="Tên sách"
             aria-label="Tên sách"
-            className="min-h-11 rounded-lg border px-2.5 text-xs outline-none md:min-h-8"
+            className="min-h-12 rounded-lg border px-2.5 text-xs outline-none md:min-h-8"
             style={{
               backgroundColor: 'var(--bg-card)',
               borderColor: 'var(--border-strong)',
@@ -433,7 +456,7 @@ export function LibrarySidebar({
             onKeyDown={(e) => handleInputEsc(e, () => setEditingMeta(false))}
             placeholder="Tác giả"
             aria-label="Tác giả"
-            className="min-h-11 rounded-lg border px-2.5 text-xs outline-none md:min-h-8"
+            className="min-h-12 rounded-lg border px-2.5 text-xs outline-none md:min-h-8"
             style={{
               backgroundColor: 'var(--bg-card)',
               borderColor: 'var(--border-strong)',
@@ -450,7 +473,7 @@ export function LibrarySidebar({
             onKeyDown={(e) => handleInputEsc(e, () => setEditingMeta(false))}
             placeholder="Biệt danh trích dẫn (cách nhau dấu phẩy: Millers, Miller 9e)"
             aria-label="Biệt danh trích dẫn"
-            className="min-h-11 rounded-lg border px-2.5 text-xs outline-none md:min-h-8"
+            className="min-h-12 rounded-lg border px-2.5 text-xs outline-none md:min-h-8"
             style={{
               backgroundColor: 'var(--bg-card)',
               borderColor: 'var(--border-strong)',
@@ -470,7 +493,7 @@ export function LibrarySidebar({
               onCompositionStart={() => setComposingState(true)}
               onCompositionEnd={() => setComposingState(false)}
               onKeyDown={(e) => handleInputEsc(e, () => setEditingMeta(false))}
-              className="font-mono tabular-nums min-h-11 w-24 rounded-lg border px-2 text-center text-xs outline-none md:min-h-8"
+              className="font-mono tabular-nums min-h-12 w-24 rounded-lg border px-2 text-center text-xs outline-none md:min-h-8"
               style={{
                 backgroundColor: 'var(--bg-card)',
                 borderColor: 'var(--border-strong)',
@@ -593,7 +616,7 @@ export function LibrarySidebar({
                         onCompositionEnd={() => setComposingState(false)}
                         onKeyDown={(e) => handleInputEsc(e, () => setEditingBookmarkId(null))}
                         aria-label="Sửa nhãn dấu trang"
-                        className="min-h-10 min-w-0 flex-1 rounded border px-2 text-xs outline-none md:min-h-7"
+                        className="min-h-12 min-w-0 flex-1 rounded border px-2 text-xs outline-none md:min-h-7"
                         style={{
                           backgroundColor: 'var(--bg-card)',
                           borderColor: 'var(--border-strong)',
@@ -603,7 +626,7 @@ export function LibrarySidebar({
                       <button
                         type="submit"
                         aria-label="Lưu nhãn dấu trang"
-                        className="inline-flex min-h-10 min-w-10 items-center justify-center rounded border md:min-h-7 md:min-w-7"
+                        className="inline-flex min-h-12 min-w-12 items-center justify-center rounded border md:min-h-7 md:min-w-7"
                         style={{
                           backgroundColor: 'var(--accent-soft)',
                           borderColor: 'var(--accent)',
@@ -618,7 +641,7 @@ export function LibrarySidebar({
                       <button
                         type="button"
                         onClick={() => onJumpToPage(bm.pageIndex)}
-                        className="min-w-0 flex-1 text-left text-xs font-medium"
+                        className="min-h-12 min-w-0 flex-1 text-left text-xs font-medium md:min-h-7"
                         style={{ color: 'var(--text-primary)' }}
                       >
                         {bm.label}
@@ -639,7 +662,7 @@ export function LibrarySidebar({
                         setEditingBookmarkId(bm.id);
                         setEditingBookmarkLabel(bm.label);
                       }}
-                      className="inline-flex min-h-9 items-center gap-1 rounded px-2 text-[11px] md:min-h-6"
+                      className="inline-flex min-h-12 items-center gap-1 rounded px-2 text-[11px] md:min-h-6"
                       style={{ color: 'var(--text-secondary)' }}
                     >
                       <Pencil size={11} aria-hidden="true" />
@@ -647,8 +670,8 @@ export function LibrarySidebar({
                     </button>
                     <button
                       type="button"
-                      onClick={() => void onDeleteBookmark(bm.id)}
-                      className="inline-flex min-h-9 items-center gap-1 rounded px-2 text-[11px] md:min-h-6"
+                      onClick={() => void handleDeleteBookmarkClick(bm.id)}
+                      className="inline-flex min-h-12 items-center gap-1 rounded px-2 text-[11px] md:min-h-6"
                       style={{ color: 'var(--danger)' }}
                     >
                       <Trash2 size={11} aria-hidden="true" />

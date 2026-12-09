@@ -37,6 +37,9 @@ export function LibraryView({
   const unmountedRef = useRef<boolean>(false);
   const tocGenRef = useRef<number>(0);
   const booksRef = useRef<LibraryBook[]>([]);
+  const initialPreferredBookRef = useRef<string | null>(jumpTarget?.bookId ?? initialBookId);
+  const booksLoadCompletedRef = useRef<boolean>(false);
+  const booksLoadInFlightRef = useRef<boolean>(false);
 
   const [platform, setPlatform] = useState<string>('windows');
   const [books, setBooks] = useState<LibraryBook[]>([]);
@@ -72,12 +75,14 @@ export function LibraryView({
   }, []);
 
   const loadBooks = useCallback(async (preferredBookId?: string | null) => {
+    booksLoadInFlightRef.current = true;
     setIsLoadingBooks(true);
     try {
       const list = await ashApi.libraryListBooks();
       if (unmountedRef.current) {
         return;
       }
+      booksLoadCompletedRef.current = true;
       setBooks(list);
       setSelectedBookId((prev) => {
         const candidate = preferredBookId ?? prev;
@@ -91,6 +96,7 @@ export function LibraryView({
         setErrorMessage(String(err));
       }
     } finally {
+      booksLoadInFlightRef.current = false;
       if (!unmountedRef.current) {
         setIsLoadingBooks(false);
       }
@@ -105,8 +111,7 @@ export function LibraryView({
         }
       })
       .catch(() => {});
-    void loadBooks(jumpTarget?.bookId ?? initialBookId);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    void loadBooks(initialPreferredBookRef.current);
   }, [loadBooks]);
 
   // Apply external jumpTarget from CommandPalette or QBank citation
@@ -119,7 +124,11 @@ export function LibraryView({
     setReaderJumpSeq((seq) => seq + 1);
     setActiveHighlightId(jumpTarget.highlightId ?? null);
     setMobileDrawerOpen(false);
-    if (!booksRef.current.some((b) => b.id === jumpTarget.bookId)) {
+    if (
+      booksLoadCompletedRef.current &&
+      !booksLoadInFlightRef.current &&
+      !booksRef.current.some((b) => b.id === jumpTarget.bookId)
+    ) {
       void loadBooks(jumpTarget.bookId);
     }
   }, [jumpTarget, loadBooks]);
@@ -130,16 +139,15 @@ export function LibraryView({
     onActiveBookChange?.(selectedBook);
   }, [selectedBook, onActiveBookChange]);
 
-  // Load TOC lazily after selecting a book
+  // Clear stale book sidebar data immediately on book switch and load TOC lazily
   useEffect(() => {
+    setTocItems([]);
+    setBookmarks([]);
+    setHighlights([]);
     if (!selectedBookId) {
-      setTocItems([]);
-      setBookmarks([]);
-      setHighlights([]);
       return;
     }
     const gen = ++tocGenRef.current;
-    setTocItems([]);
     ashApi
       .libraryGetToc(selectedBookId)
       .then((items) => {
@@ -204,30 +212,52 @@ export function LibraryView({
       citationAliases: string[];
       pageLabelOffset: number;
     },
-  ) => {
+  ): Promise<boolean> => {
     setErrorMessage(null);
-    const updated = await ashApi.libraryUpdateBookMetadata(bookId, input);
-    if (unmountedRef.current) {
-      return;
+    try {
+      const updated = await ashApi.libraryUpdateBookMetadata(bookId, input);
+      if (unmountedRef.current) {
+        return false;
+      }
+      setBooks((prev) => prev.map((b) => (b.id === updated.id ? updated : b)));
+      setStatusMessage('Đã cập nhật thông tin sách.');
+      return true;
+    } catch (err) {
+      if (!unmountedRef.current) {
+        setErrorMessage(err instanceof Error ? err.message : String(err));
+      }
+      return false;
     }
-    setBooks((prev) => prev.map((b) => (b.id === updated.id ? updated : b)));
-    setStatusMessage('Đã cập nhật thông tin sách.');
   };
 
-  const handleDeleteBook = async (bookId: string) => {
+  const handleDeleteBook = async (bookId: string): Promise<boolean> => {
     setErrorMessage(null);
-    await ashApi.libraryDeleteBook(bookId);
-    if (unmountedRef.current) {
-      return;
+    try {
+      await ashApi.libraryDeleteBook(bookId);
+      if (unmountedRef.current) {
+        return false;
+      }
+      const nextFallbackId =
+        booksRef.current.filter((b) => b.id !== bookId)[0]?.id ?? null;
+      setBooks((prev) => prev.filter((b) => b.id !== bookId));
+      setSelectedBookId((prevSel) => {
+        if (prevSel !== bookId) {
+          return prevSel;
+        }
+        return nextFallbackId;
+      });
+      if (selectedBookId === bookId) {
+        setReaderJumpPage(null);
+        setActiveHighlightId(null);
+      }
+      setStatusMessage('Đã xóa sách khỏi tủ sách.');
+      return true;
+    } catch (err) {
+      if (!unmountedRef.current) {
+        setErrorMessage(err instanceof Error ? err.message : String(err));
+      }
+      return false;
     }
-    const remaining = books.filter((b) => b.id !== bookId);
-    setBooks(remaining);
-    if (selectedBookId === bookId) {
-      setSelectedBookId(remaining[0]?.id ?? null);
-      setReaderJumpPage(null);
-      setActiveHighlightId(null);
-    }
-    setStatusMessage('Đã xóa sách khỏi tủ sách.');
   };
 
   const handleSidebarJump = (pageIndex: number, highlightId?: string | null) => {
@@ -237,19 +267,41 @@ export function LibraryView({
     setMobileDrawerOpen(false);
   };
 
-  const handleRenameBookmark = async (bookmarkId: string, label: string) => {
-    const updated = await ashApi.libraryUpdateBookmark(bookmarkId, label);
-    if (!unmountedRef.current) {
-      setBookmarks((prev) => prev.map((b) => (b.id === updated.id ? updated : b)));
+  const handleRenameBookmark = async (bookmarkId: string, label: string): Promise<boolean> => {
+    setErrorMessage(null);
+    try {
+      const updated = await ashApi.libraryUpdateBookmark(bookmarkId, label);
+      if (!unmountedRef.current) {
+        setBookmarks((prev) => prev.map((b) => (b.id === updated.id ? updated : b)));
+      }
+      return true;
+    } catch (err) {
+      if (!unmountedRef.current) {
+        setErrorMessage(err instanceof Error ? err.message : String(err));
+      }
+      return false;
     }
   };
 
-  const handleDeleteBookmark = async (bookmarkId: string) => {
-    await ashApi.libraryDeleteBookmark(bookmarkId);
-    if (!unmountedRef.current) {
-      setBookmarks((prev) => prev.filter((b) => b.id !== bookmarkId));
+  const handleDeleteBookmark = async (bookmarkId: string): Promise<boolean> => {
+    setErrorMessage(null);
+    try {
+      await ashApi.libraryDeleteBookmark(bookmarkId);
+      if (!unmountedRef.current) {
+        setBookmarks((prev) => prev.filter((b) => b.id !== bookmarkId));
+      }
+      return true;
+    } catch (err) {
+      if (!unmountedRef.current) {
+        setErrorMessage(err instanceof Error ? err.message : String(err));
+      }
+      return false;
     }
   };
+
+  const handleReaderError = useCallback((msg: string) => {
+    setErrorMessage(msg);
+  }, []);
 
   const handlePageTap = () => {
     if (onToggleMobileChrome) {
@@ -371,7 +423,7 @@ export function LibraryView({
               onBookmarksChanged={setBookmarks}
               onSelectHighlight={setActiveHighlightId}
               onPageTap={handlePageTap}
-              onError={(msg) => setErrorMessage(msg)}
+              onError={handleReaderError}
             />
           ) : (
             <div

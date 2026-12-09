@@ -90,6 +90,8 @@ export function PdfPageCanvas({
 }: PdfPageCanvasProps) {
   const pageSurfaceRef = useRef<HTMLDivElement | null>(null);
   const textLayerRef = useRef<HTMLDivElement | null>(null);
+  const onErrorRef = useRef(onError);
+  onErrorRef.current = onError;
   const [textLayout, setTextLayout] = useState<PdfPageTextLayout | null>(null);
   const [loadedTiles, setLoadedTiles] = useState<{ key: string; ids: string[] }>({
     key: '',
@@ -128,14 +130,14 @@ export function PdfPageCanvas({
       })
       .catch((err) => {
         if (!cancelled) {
-          onError?.(String(err));
+          onErrorRef.current?.(String(err));
         }
       });
 
     return () => {
       cancelled = true;
     };
-  }, [bookId, pageIndex, onError]);
+  }, [bookId, pageIndex]);
 
   const widthPt = Math.max(1, textLayout?.width_pt ?? metrics.widthPt ?? 612);
   const heightPt = Math.max(1, textLayout?.height_pt ?? metrics.heightPt ?? 792);
@@ -224,7 +226,7 @@ export function PdfPageCanvas({
                 onLoad={() => markTileDone(tileId)}
                 onError={() => {
                   markTileDone(tileId);
-                  onError?.(`Không thể nạp mảnh trang ${pageIndex + 1} (${tileId})`);
+                  onErrorRef.current?.(`Không thể nạp mảnh trang ${pageIndex + 1} (${tileId})`);
                 }}
                 className="block h-full w-full select-none object-fill"
               />
@@ -239,7 +241,7 @@ export function PdfPageCanvas({
           onLoad={() => markTileDone('full')}
           onError={() => {
             markTileDone('full');
-            onError?.(`Không thể nạp ảnh trang ${pageIndex + 1}`);
+            onErrorRef.current?.(`Không thể nạp ảnh trang ${pageIndex + 1}`);
           }}
           className="pointer-events-none block h-full w-full select-none"
         />
@@ -340,14 +342,21 @@ export function PdfPageCanvas({
                 }}
                 aria-label={`Mở highlight: ${hl.quotedText.slice(0, 48)}`}
                 title={hl.noteText || hl.quotedText}
-                className="pointer-events-auto absolute right-0 flex h-5 w-2.5 items-center justify-center rounded-sm border transition-transform"
+                className="pointer-events-auto absolute right-0 flex min-h-12 min-w-12 items-center justify-end border-0 bg-transparent p-0 md:min-h-6 md:min-w-5"
                 style={{
                   top: `${Math.min(95, Math.max(1, firstRect.y * 100))}%`,
-                  backgroundColor: colorMeta.swatchVar,
-                  borderColor: isActive ? 'var(--text-primary)' : 'rgba(0, 0, 0, 0.25)',
-                  transform: isActive ? 'scale(1.15)' : undefined,
                 }}
-              />
+              >
+                <span
+                  aria-hidden="true"
+                  className="block h-5 w-2.5 rounded-sm border transition-transform"
+                  style={{
+                    backgroundColor: colorMeta.swatchVar,
+                    borderColor: isActive ? 'var(--text-primary)' : 'rgba(0, 0, 0, 0.25)',
+                    transform: isActive ? 'scale(1.15)' : undefined,
+                  }}
+                />
+              </button>
             );
           })}
         </div>

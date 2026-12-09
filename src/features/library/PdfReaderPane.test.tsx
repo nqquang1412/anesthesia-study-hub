@@ -1,4 +1,4 @@
-import { act } from 'react';
+import { act, useState } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -6,6 +6,12 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 vi.mock('../../lib/tauriApi', () => ({
   ashApi: {
+    spikeGetRuntimeInfo: vi.fn(),
+    libraryListBooks: vi.fn(),
+    libraryGetToc: vi.fn(),
+    libraryUpdateBookMetadata: vi.fn(),
+    libraryDeleteBook: vi.fn(),
+    libraryUpdateBookmark: vi.fn(),
     libraryOpenBook: vi.fn(),
     libraryCloseBook: vi.fn(),
     libraryGetPageMetricsWindow: vi.fn(),
@@ -28,6 +34,7 @@ vi.mock('../../lib/tauriApi', () => ({
 }));
 
 import { ashApi, type LibraryBook, type PdfPageMetrics } from '../../lib/tauriApi';
+import { LibraryView } from './LibraryView';
 import { PdfReaderPane } from './PdfReaderPane';
 
 const mockedApi = vi.mocked(ashApi);
@@ -66,6 +73,15 @@ beforeEach(() => {
 
   vi.clearAllMocks();
 
+  mockedApi.spikeGetRuntimeInfo.mockResolvedValue({
+    platform: 'windows',
+    dataRoot: 'd:\\Dev\\anesthesia-study-hub-rs\\data',
+    booksDir: 'd:\\Dev\\anesthesia-study-hub-rs\\data\\library\\books',
+    maxCacheBytes: 96 * 1024 * 1024,
+    maxOpenDocs: 2,
+  });
+  mockedApi.libraryListBooks.mockResolvedValue([TEST_BOOK]);
+  mockedApi.libraryGetToc.mockResolvedValue([]);
   mockedApi.libraryOpenBook.mockResolvedValue({
     book: TEST_BOOK,
     metadata: {
@@ -464,5 +480,212 @@ describe('PdfReaderPane', () => {
       noteText: 'Cập nhật ghi chú gây mê',
       termTags: ['Tag-amber'],
     });
+  });
+
+  it('restores_saved_reading_position_scrollTop_and_resets_scrollTop_on_new_book_without_position', async () => {
+    const bookA: LibraryBook = { ...TEST_BOOK, id: 'aaaa1111-1111-4111-8111-111111111111', pageCount: 12 };
+    const bookB: LibraryBook = { ...TEST_BOOK, id: 'bbbb2222-2222-4222-8222-222222222222', pageCount: 10 };
+
+    mockedApi.libraryOpenBook
+      .mockResolvedValueOnce({
+        book: bookA,
+        metadata: {
+          bookId: bookA.id,
+          pageCount: 12,
+          firstPageWidthPt: 612,
+          firstPageHeightPt: 792,
+          title: bookA.title,
+          author: bookA.authors,
+          openMs: 8,
+        },
+        position: {
+          bookId: bookA.id,
+          pageIndex: 4,
+          scrollOffsetPermille: 500,
+          zoomPermille: 1500,
+          updatedMs: 1234,
+        },
+      })
+      .mockResolvedValueOnce({
+        book: bookB,
+        metadata: {
+          bookId: bookB.id,
+          pageCount: 10,
+          firstPageWidthPt: 612,
+          firstPageHeightPt: 792,
+          title: bookB.title,
+          author: bookB.authors,
+          openMs: 8,
+        },
+        position: null,
+      });
+
+    mockedApi.libraryGetPageMetricsWindow.mockImplementation(async (_id, startPage, count) =>
+      makeMetrics(12).slice(startPage, startPage + count),
+    );
+
+    await act(async () => {
+      root!.render(<PdfReaderPane book={bookA} />);
+    });
+
+    const viewport = container!.querySelector('section > div.overflow-auto') as HTMLDivElement;
+    expect(viewport).not.toBeNull();
+    expect(container!.querySelector('section')?.getAttribute('data-scale-permille')).toBe('1500');
+    expect(container!.querySelector('[data-page-canvas="4"]')).not.toBeNull();
+    expect(viewport.scrollTop).toBeGreaterThan(2000);
+
+    // Switch to bookB with no saved reading position -> scrollTop must reset to 0 and scale reset to 1000
+    await act(async () => {
+      root!.render(<PdfReaderPane book={bookB} />);
+    });
+
+    expect(container!.querySelector('section')?.getAttribute('data-scale-permille')).toBe('1000');
+    expect(container!.querySelector('[data-page-canvas="0"]')).not.toBeNull();
+    expect(viewport.scrollTop).toBe(0);
+  });
+
+  it('scrolls_to_target_page_when_switching_to_larger_book_with_simultaneous_jumpToPage', async () => {
+    const smallBook: LibraryBook = {
+      ...TEST_BOOK,
+      id: '11110000-1111-4111-8111-111111111111',
+      pageCount: 5,
+    };
+    const largeBook: LibraryBook = {
+      ...TEST_BOOK,
+      id: '22220000-2222-4222-8222-222222222222',
+      pageCount: 200,
+    };
+
+    mockedApi.libraryOpenBook.mockImplementation(async (bookId) => ({
+      book: bookId === smallBook.id ? smallBook : largeBook,
+      metadata: {
+        bookId,
+        pageCount: bookId === smallBook.id ? 5 : 200,
+        firstPageWidthPt: 612,
+        firstPageHeightPt: 792,
+        title: largeBook.title,
+        author: largeBook.authors,
+        openMs: 10,
+      },
+      position: null,
+    }));
+    mockedApi.libraryGetPageMetricsWindow.mockImplementation(async (bookId, startPage, count) => {
+      const total = bookId === smallBook.id ? 5 : 200;
+      return makeMetrics(total).slice(startPage, startPage + count);
+    });
+
+    await act(async () => {
+      root!.render(<PdfReaderPane book={smallBook} jumpToPage={1} jumpSeq={1} />);
+    });
+
+    const viewport = container!.querySelector('section > div.overflow-auto') as HTMLDivElement;
+    expect(container!.querySelector('[data-page-canvas="1"]')).not.toBeNull();
+
+    // Simultaneously change book (5 pages -> 200 pages) AND jumpToPage (1 -> 25)
+    await act(async () => {
+      root!.render(<PdfReaderPane book={largeBook} jumpToPage={25} jumpSeq={2} />);
+    });
+
+    expect(container!.querySelector('[data-page-canvas="25"]')).not.toBeNull();
+    expect(container!.querySelector('[data-page-canvas="4"]')).toBeNull();
+    // 25 pages of 728px+ height + 16px gaps => scrollTop must be well above 15000px (not clamped at page 4 ~3700px)
+    expect(viewport.scrollTop).toBeGreaterThan(15000);
+  });
+
+  it('keeps_text_layout_stable_without_refetching_when_parent_passes_inline_onError', async () => {
+    function ParentWithInlineCallbacks() {
+      const [tick, setTick] = useState(0);
+      return (
+        <div>
+          <button
+            type="button"
+            data-testid="parent-rerender"
+            onClick={() => setTick((t) => t + 1)}
+          >
+            Rerender {tick}
+          </button>
+          <PdfReaderPane
+            book={TEST_BOOK}
+            jumpToPage={0}
+            onError={() => {}}
+            onCurrentPageChange={() => {}}
+          />
+        </div>
+      );
+    }
+
+    await act(async () => {
+      root!.render(<ParentWithInlineCallbacks />);
+    });
+
+    expect(mockedApi.libraryGetPageTextLayout).toHaveBeenCalledTimes(2); // pages 0 and 1
+    expect(container!.textContent).toContain('Trang1');
+
+    const btn = container!.querySelector('[data-testid="parent-rerender"]') as HTMLButtonElement;
+    await act(async () => {
+      btn.click();
+    });
+
+    expect(mockedApi.libraryGetPageTextLayout).toHaveBeenCalledTimes(2);
+    expect(container!.textContent).toContain('Trang1');
+  });
+
+  it('preserves_visible_page_scroll_position_when_zooming_scalePermille', async () => {
+    await act(async () => {
+      root!.render(<PdfReaderPane book={TEST_BOOK} jumpToPage={5} />);
+    });
+
+    const viewport = container!.querySelector('section > div.overflow-auto') as HTMLDivElement;
+    const scrollTopAt100 = viewport.scrollTop;
+    expect(scrollTopAt100).toBeGreaterThan(3000);
+
+    const zoom200Btn = container!.querySelector('button[data-zoom-preset="2000"]') as HTMLButtonElement;
+    await act(async () => {
+      zoom200Btn.click();
+    });
+
+    expect(container!.querySelector('[data-page-canvas="5"]')).not.toBeNull();
+    expect(viewport.scrollTop).toBeGreaterThan(scrollTopAt100 * 1.8);
+  });
+});
+
+describe('LibraryView resilience & mobile targets', () => {
+  it('loads_books_once_with_initial_jumpTarget_and_handles_mutation_errors_gracefully', async () => {
+    mockedApi.libraryDeleteBook.mockRejectedValueOnce(new Error('Book referenced by flashcards'));
+
+    await act(async () => {
+      root!.render(
+        <LibraryView
+          jumpTarget={{
+            bookId: TEST_BOOK.id,
+            pageIndex: 2,
+            seq: 1,
+          }}
+        />,
+      );
+    });
+
+    expect(mockedApi.libraryListBooks).toHaveBeenCalledTimes(1);
+
+    // Click Delete -> Confirm Delete and verify rejected promise is caught and displayed cleanly
+    const deleteBtn = Array.from(container!.querySelectorAll('button')).find(
+      (b) => b.textContent?.trim() === 'Xóa',
+    ) as HTMLButtonElement;
+    expect(deleteBtn).toBeDefined();
+    expect(deleteBtn.className).toContain('min-h-12');
+
+    await act(async () => {
+      deleteBtn.click();
+    });
+
+    const confirmBtn = Array.from(container!.querySelectorAll('button')).find(
+      (b) => b.textContent?.trim() === 'Xác nhận xóa',
+    ) as HTMLButtonElement;
+    await act(async () => {
+      confirmBtn.click();
+    });
+
+    expect(mockedApi.libraryDeleteBook).toHaveBeenCalledWith(TEST_BOOK.id);
+    expect(container!.textContent).toContain('Book referenced by flashcards');
   });
 });

@@ -17,6 +17,7 @@ import {
   type KeyboardEvent as ReactKeyboardEvent,
   useCallback,
   useEffect,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -75,6 +76,7 @@ const PAGE_GAP_PX = 16;
 const METRICS_BATCH_SIZE = 200;
 const SEARCH_BATCH_PAGES = 15;
 const POSITION_SAVE_DEBOUNCE_MS = 350;
+const EMPTY_METRICS_BY_PAGE: Record<number, PdfPageMetrics> = {};
 
 function clampPage(page: number, pageCount: number): number {
   const safeMax = Math.max(0, pageCount - 1);
@@ -123,27 +125,67 @@ export function PdfReaderPane({
     zoomPermille: number;
   } | null>(null);
 
+  const onErrorRef = useRef(onError);
+  onErrorRef.current = onError;
+  const onCurrentPageChangeRef = useRef(onCurrentPageChange);
+  onCurrentPageChangeRef.current = onCurrentPageChange;
+  const onHighlightsChangedRef = useRef(onHighlightsChanged);
+  onHighlightsChangedRef.current = onHighlightsChanged;
+  const onBookmarksChangedRef = useRef(onBookmarksChanged);
+  onBookmarksChangedRef.current = onBookmarksChanged;
+  const onSelectHighlightRef = useRef(onSelectHighlight);
+  onSelectHighlightRef.current = onSelectHighlight;
+  const jumpToPageRef = useRef<number | null>(jumpToPage);
+  jumpToPageRef.current = jumpToPage;
+
   const searchLaunchIdRef = useRef<number>(0);
   const activeSearchSeqRef = useRef<number>(0);
   const searchInFlightRef = useRef<boolean>(false);
   const searchDebounceRef = useRef<number | null>(null);
   const suggestSeqRef = useRef<number>(0);
   const fetchedWindowsRef = useRef<Set<number>>(new Set());
+  const scrollRequestSeqRef = useRef<number>(0);
 
   const [isComposing, setIsComposing] = useState<boolean>(false);
-  const [pageCount, setPageCount] = useState<number>(Math.max(1, book.pageCount));
-  const [fallbackDims, setFallbackDims] = useState<{ widthPt: number; heightPt: number }>({
-    widthPt: 612,
-    heightPt: 792,
-  });
-  const [metricsByPage, setMetricsByPage] = useState<Record<number, PdfPageMetrics>>({});
+  const [openedMeta, setOpenedMeta] = useState<{
+    bookId: string;
+    pageCount: number;
+    widthPt: number;
+    heightPt: number;
+  } | null>(null);
+  const [metricsState, setMetricsState] = useState<{
+    bookId: string;
+    byPage: Record<number, PdfPageMetrics>;
+  }>({ bookId: book.id, byPage: {} });
   const [containerWidth, setContainerWidth] = useState<number>(compact ? 380 : 760);
+
+  const pageCount =
+    openedMeta?.bookId === book.id ? openedMeta.pageCount : Math.max(1, book.pageCount);
+  const pageCountRef = useRef<number>(pageCount);
+  pageCountRef.current = pageCount;
+  const bookPageCountRef = useRef<number>(book.pageCount);
+  bookPageCountRef.current = book.pageCount;
+  const fallbackDims = useMemo(
+    () =>
+      openedMeta?.bookId === book.id
+        ? { widthPt: openedMeta.widthPt, heightPt: openedMeta.heightPt }
+        : { widthPt: 612, heightPt: 792 },
+    [openedMeta, book.id],
+  );
+  const metricsByPage =
+    metricsState.bookId === book.id ? metricsState.byPage : EMPTY_METRICS_BY_PAGE;
 
   const [visiblePage, setVisiblePage] = useState<number>(() =>
     clampPage(jumpToPage ?? 0, Math.max(1, book.pageCount)),
   );
   const [scrollOffsetPermille, setScrollOffsetPermille] = useState<number>(0);
   const [scalePermille, setScalePermille] = useState<number>(1000);
+  const [pendingScroll, setPendingScroll] = useState<{
+    bookId: string;
+    pageIndex: number;
+    offsetPermille: number;
+    seq: number;
+  } | null>(null);
   const [pageJumpInput, setPageJumpInput] = useState<string>(() =>
     String(clampPage(jumpToPage ?? 0, Math.max(1, book.pageCount)) + 1),
   );
@@ -175,13 +217,10 @@ export function PdfReaderPane({
     setIsComposing(next);
   }, []);
 
-  const reportError = useCallback(
-    (msg: string) => {
-      setPaneError(msg);
-      onError?.(msg);
-    },
-    [onError],
-  );
+  const reportError = useCallback((msg: string) => {
+    setPaneError(msg);
+    onErrorRef.current?.(msg);
+  }, []);
 
   // Sync external highlights / bookmarks when managed by parent LibraryView
   useEffect(() => {
@@ -306,24 +345,43 @@ export function PdfReaderPane({
     return { slots, totalHeightPx: topPx + 12 };
   }, [pageCount, metricsByPage, fallbackDims, containerWidth, scalePermille]);
 
-  const scrollToPageSlot = useCallback(
-    (targetPage: number) => {
-      const clamped = clampPage(targetPage, pageCount);
+  const requestScrollToPage = useCallback(
+    (targetBookId: string, targetPage: number, offsetPermille = 0, totalPages?: number) => {
+      const effectiveTotal = totalPages ?? pageCountRef.current;
+      const clamped = clampPage(targetPage, effectiveTotal);
+      const clampedOffset = Math.min(1000, Math.max(0, Math.round(offsetPermille)));
       setVisiblePage(clamped);
       setPageJumpInput(String(clamped + 1));
-      setScrollOffsetPermille(0);
-      const container = scrollContainerRef.current;
-      const slot = pageLayoutSlots.slots[clamped];
-      if (container && slot) {
-        suppressScrollSyncRef.current = true;
-        container.scrollTop = Math.max(0, slot.topPx - 12);
-        requestAnimationFrame(() => {
-          suppressScrollSyncRef.current = false;
-        });
-      }
+      setScrollOffsetPermille(clampedOffset);
+      setPendingScroll({
+        bookId: targetBookId,
+        pageIndex: clamped,
+        offsetPermille: clampedOffset,
+        seq: ++scrollRequestSeqRef.current,
+      });
     },
-    [pageCount, pageLayoutSlots.slots],
+    [],
   );
+
+  // Apply pending scroll position synchronously after DOM & slot heights reflect latest scale/metrics/book
+  useLayoutEffect(() => {
+    if (!pendingScroll || pendingScroll.bookId !== book.id) {
+      return;
+    }
+    const container = scrollContainerRef.current;
+    const slot = pageLayoutSlots.slots[pendingScroll.pageIndex];
+    if (!container || !slot) {
+      return;
+    }
+    const offsetPx = Math.round((pendingScroll.offsetPermille / 1000) * slot.heightPx);
+    const targetTop = Math.max(0, slot.topPx - 12 + offsetPx);
+    suppressScrollSyncRef.current = true;
+    container.scrollTop = targetTop;
+    setPendingScroll(null);
+    requestAnimationFrame(() => {
+      suppressScrollSyncRef.current = false;
+    });
+  }, [pendingScroll, book.id, pageLayoutSlots]);
 
   const ensureMetricsWindow = useCallback(
     (targetBookId: string, centerPage: number, totalPages: number, openGen: number) => {
@@ -344,12 +402,13 @@ export function PdfReaderPane({
           if (unmountedRef.current || bookOpenGenRef.current !== openGen) {
             return;
           }
-          setMetricsByPage((prev) => {
-            const next = { ...prev };
+          setMetricsState((prev) => {
+            const base = prev.bookId === targetBookId ? prev.byPage : {};
+            const next = { ...base };
             for (const item of items) {
               next[item.pageIndex] = item;
             }
-            return next;
+            return { bookId: targetBookId, byPage: next };
           });
         })
         .catch(() => {
@@ -369,9 +428,12 @@ export function PdfReaderPane({
     positionLoadedRef.current = false;
     fetchedWindowsRef.current.clear();
 
-    const initialTarget = clampPage(jumpToPage ?? 0, Math.max(1, book.pageCount));
-    setPageCount(Math.max(1, book.pageCount));
-    setMetricsByPage({});
+    const rawCount = Math.max(1, bookPageCountRef.current);
+    const initialJump = jumpToPageRef.current;
+    const initialTarget = clampPage(initialJump ?? 0, rawCount);
+
+    setOpenedMeta(null);
+    setMetricsState({ bookId: book.id, byPage: {} });
     setHighlights([]);
     setBookmarks([]);
     setHighlightDraft(null);
@@ -380,8 +442,8 @@ export function PdfReaderPane({
     setActiveHitIndex(0);
     setExecutedQuery('');
     setPaneError(null);
-    setVisiblePage(initialTarget);
-    setPageJumpInput(String(initialTarget + 1));
+    setScalePermille(1000);
+    requestScrollToPage(book.id, initialTarget, 0, rawCount);
 
     Promise.all([
       ashApi.libraryOpenBook(book.id),
@@ -392,32 +454,36 @@ export function PdfReaderPane({
         if (unmountedRef.current || bookOpenGenRef.current !== openGen) {
           return;
         }
-        const realCount = Math.max(1, openDto.metadata.pageCount || book.pageCount);
+        const realCount = Math.max(1, openDto.metadata.pageCount || bookPageCountRef.current);
         setOpenedBookKey(book.id);
-        setPageCount(realCount);
-        setFallbackDims({
+        setOpenedMeta({
+          bookId: book.id,
+          pageCount: realCount,
           widthPt: openDto.metadata.firstPageWidthPt || 612,
           heightPt: openDto.metadata.firstPageHeightPt || 792,
         });
         setHighlights(loadedHighlights);
         setBookmarks(loadedBookmarks);
-        onHighlightsChanged?.(loadedHighlights);
-        onBookmarksChanged?.(loadedBookmarks);
+        onHighlightsChangedRef.current?.(loadedHighlights);
+        onBookmarksChangedRef.current?.(loadedBookmarks);
 
-        const resolvedPage =
-          jumpToPage !== null && jumpToPage !== undefined
-            ? clampPage(jumpToPage, realCount)
-            : openDto.position
-              ? clampPage(openDto.position.pageIndex, realCount)
-              : 0;
+        const activeJump = jumpToPageRef.current;
+        const hasJump = activeJump !== null && activeJump !== undefined;
+        const resolvedPage = hasJump
+          ? clampPage(activeJump, realCount)
+          : openDto.position
+            ? clampPage(openDto.position.pageIndex, realCount)
+            : 0;
+        const resolvedOffset =
+          !hasJump && openDto.position
+            ? Math.max(0, Math.min(1000, openDto.position.scrollOffsetPermille))
+            : 0;
 
-        if (openDto.position && (jumpToPage === null || jumpToPage === undefined)) {
+        if (!hasJump && openDto.position) {
           setScalePermille(clampScale(openDto.position.zoomPermille));
-          setScrollOffsetPermille(openDto.position.scrollOffsetPermille);
         }
 
-        setVisiblePage(resolvedPage);
-        setPageJumpInput(String(resolvedPage + 1));
+        requestScrollToPage(book.id, resolvedPage, resolvedOffset, realCount);
         ensureMetricsWindow(book.id, resolvedPage, realCount, openGen);
         positionLoadedRef.current = true;
       })
@@ -426,21 +492,26 @@ export function PdfReaderPane({
           reportError(String(err));
         }
       });
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [book.id]);
+  }, [
+    book.id,
+    cancelActiveSearch,
+    ensureMetricsWindow,
+    flushDirtyPosition,
+    reportError,
+    requestScrollToPage,
+  ]);
 
   // Respond to external jumpToPage / jumpSeq changes
   useEffect(() => {
     if (jumpToPage === null || jumpToPage === undefined) {
       return;
     }
-    scrollToPageSlot(jumpToPage);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [jumpToPage, jumpSeq]);
+    requestScrollToPage(book.id, jumpToPage, 0, pageCount);
+  }, [book.id, jumpToPage, jumpSeq, pageCount, requestScrollToPage]);
 
   // Lazy metrics fetch + prefetch adjacent pages on visiblePage / scalePermille change
   useEffect(() => {
-    onCurrentPageChange?.(visiblePage);
+    onCurrentPageChangeRef.current?.(visiblePage);
     if (openedBookKey !== book.id) {
       return;
     }
@@ -458,7 +529,6 @@ export function PdfReaderPane({
     scalePermille,
     pageCount,
     ensureMetricsWindow,
-    onCurrentPageChange,
   ]);
 
   // Debounced (350ms) save of reading position after user interaction
@@ -528,19 +598,25 @@ export function PdfReaderPane({
   const changePage = useCallback(
     (targetPage: number) => {
       const clamped = clampPage(targetPage, pageCount);
-      scrollToPageSlot(clamped);
+      requestScrollToPage(book.id, clamped, 0, pageCount);
       schedulePositionSave(clamped, 0, scalePermille);
     },
-    [pageCount, scrollToPageSlot, schedulePositionSave, scalePermille],
+    [book.id, pageCount, requestScrollToPage, schedulePositionSave, scalePermille],
   );
 
   const changeScale = useCallback(
     (nextScale: number) => {
       const clamped = clampScale(nextScale);
       setScalePermille(clamped);
+      setPendingScroll({
+        bookId: book.id,
+        pageIndex: visiblePage,
+        offsetPermille: scrollOffsetPermille,
+        seq: ++scrollRequestSeqRef.current,
+      });
       schedulePositionSave(visiblePage, scrollOffsetPermille, clamped);
     },
-    [visiblePage, scrollOffsetPermille, schedulePositionSave],
+    [book.id, visiblePage, scrollOffsetPermille, schedulePositionSave],
   );
 
   const currentPageBookmark = useMemo(
@@ -643,9 +719,12 @@ export function PdfReaderPane({
       try {
         seq = await ashApi.libraryBeginBookSearch();
       } catch (err) {
-        if (!unmountedRef.current && launchId === searchLaunchIdRef.current) {
-          setIsSearching(false);
-          reportError(String(err));
+        if (launchId === searchLaunchIdRef.current) {
+          searchInFlightRef.current = false;
+          if (!unmountedRef.current) {
+            setIsSearching(false);
+            reportError(String(err));
+          }
         }
         return;
       }
@@ -669,7 +748,7 @@ export function PdfReaderPane({
         if (!jumpedToFirstHit) {
           jumpedToFirstHit = true;
           setActiveHitIndex(0);
-          scrollToPageSlot(batchHits[0].pageIndex);
+          requestScrollToPage(book.id, batchHits[0].pageIndex, 0, pageCount);
         }
       };
 
@@ -736,7 +815,7 @@ export function PdfReaderPane({
         }
       }
     },
-    [book.id, cancelActiveSearch, pageCount, reportError, scrollToPageSlot, visiblePage],
+    [book.id, cancelActiveSearch, pageCount, reportError, requestScrollToPage, visiblePage],
   );
 
   const closeSearchBar = () => {
@@ -753,7 +832,7 @@ export function PdfReaderPane({
     }
     const nextIdx = (activeHitIndex + delta + searchHits.length) % searchHits.length;
     setActiveHitIndex(nextIdx);
-    scrollToPageSlot(searchHits[nextIdx].pageIndex);
+    requestScrollToPage(book.id, searchHits[nextIdx].pageIndex, 0, pageCount);
   };
 
   const handleSearchInputChange = (value: string) => {
@@ -863,7 +942,7 @@ export function PdfReaderPane({
   const handleSelectHighlight = useCallback(
     (hl: LibraryHighlight) => {
       setSelectedHighlightId(hl.id);
-      onSelectHighlight?.(hl.id);
+      onSelectHighlightRef.current?.(hl.id);
       setCustomTagInput('');
       setHighlightDraft({
         mode: 'edit',
@@ -891,7 +970,7 @@ export function PdfReaderPane({
         })
         .catch(() => {});
     },
-    [onSelectHighlight],
+    [],
   );
 
   const toggleDraftTag = (tag: string) => {
@@ -946,9 +1025,9 @@ export function PdfReaderPane({
         }
         const nextList = [...highlights, created];
         setHighlights(nextList);
-        onHighlightsChanged?.(nextList);
+        onHighlightsChangedRef.current?.(nextList);
         setSelectedHighlightId(created.id);
-        onSelectHighlight?.(created.id);
+        onSelectHighlightRef.current?.(created.id);
         setHighlightDraft(null);
         window.getSelection()?.removeAllRanges();
       } else if (highlightDraft.highlightId) {
@@ -962,7 +1041,7 @@ export function PdfReaderPane({
         }
         const nextList = highlights.map((item) => (item.id === updated.id ? updated : item));
         setHighlights(nextList);
-        onHighlightsChanged?.(nextList);
+        onHighlightsChangedRef.current?.(nextList);
         setHighlightDraft(null);
       }
     } catch (err) {
@@ -987,10 +1066,10 @@ export function PdfReaderPane({
       }
       const nextList = highlights.filter((item) => item.id !== highlightId);
       setHighlights(nextList);
-      onHighlightsChanged?.(nextList);
+      onHighlightsChangedRef.current?.(nextList);
       if (selectedHighlightId === highlightId) {
         setSelectedHighlightId(null);
-        onSelectHighlight?.(null);
+        onSelectHighlightRef.current?.(null);
       }
       setHighlightDraft(null);
     } catch (err) {
@@ -1018,7 +1097,7 @@ export function PdfReaderPane({
         }
         const nextList = bookmarks.map((b) => (b.id === updated.id ? updated : b));
         setBookmarks(nextList);
-        onBookmarksChanged?.(nextList);
+        onBookmarksChangedRef.current?.(nextList);
       } else {
         const created = await ashApi.libraryCreateBookmark(book.id, visiblePage, cleanLabel);
         if (unmountedRef.current) {
@@ -1026,7 +1105,7 @@ export function PdfReaderPane({
         }
         const nextList = [...bookmarks, created].sort((a, b) => a.pageIndex - b.pageIndex);
         setBookmarks(nextList);
-        onBookmarksChanged?.(nextList);
+        onBookmarksChangedRef.current?.(nextList);
       }
       setBookmarkPopoverOpen(false);
     } catch (err) {
@@ -1051,7 +1130,7 @@ export function PdfReaderPane({
       }
       const nextList = bookmarks.filter((b) => b.id !== currentPageBookmark.id);
       setBookmarks(nextList);
-      onBookmarksChanged?.(nextList);
+      onBookmarksChangedRef.current?.(nextList);
       setBookmarkPopoverOpen(false);
     } catch (err) {
       reportError(String(err));
@@ -1190,7 +1269,7 @@ export function PdfReaderPane({
         {/* Zoom + Bookmark + Ctrl+F */}
         <div className="flex flex-wrap items-center gap-1.5">
           {!compact && (
-            <div className="hidden items-center gap-1 sm:flex">
+            <div className="hidden items-center gap-1 md:flex">
               {HIGHLIGHT_COLOR_OPTIONS.map((option, idx) => (
                 <button
                   key={option.key}
@@ -1199,7 +1278,7 @@ export function PdfReaderPane({
                   aria-pressed={preferredColor === option.key}
                   title={`Màu highlight mặc định: ${option.label} (phím ${idx + 1})`}
                   aria-label={`Chọn màu highlight ${option.label}`}
-                  className="inline-flex h-7 w-7 items-center justify-center rounded-md border"
+                  className="inline-flex min-h-12 min-w-12 items-center justify-center rounded-md border md:h-7 md:w-7 md:min-h-7 md:min-w-7"
                   style={{
                     backgroundColor:
                       preferredColor === option.key ? 'var(--bg-card)' : 'transparent',
@@ -1526,7 +1605,7 @@ export function PdfReaderPane({
             type="button"
             onClick={() => setPaneError(null)}
             aria-label="Ẩn thông báo lỗi"
-            className="shrink-0"
+            className="inline-flex min-h-12 min-w-12 shrink-0 items-center justify-center rounded-md md:min-h-7 md:min-w-7"
           >
             <X size={14} aria-hidden="true" />
           </button>
@@ -1557,7 +1636,7 @@ export function PdfReaderPane({
               type="button"
               onClick={() => setHighlightDraft(null)}
               aria-label="Đóng khung ghi chú highlight"
-              className="inline-flex min-h-10 min-w-10 items-center justify-center rounded-md md:min-h-7 md:min-w-7"
+              className="inline-flex min-h-12 min-w-12 items-center justify-center rounded-md md:min-h-7 md:min-w-7"
               style={{ color: 'var(--text-muted)' }}
             >
               <X size={14} aria-hidden="true" />
@@ -1645,7 +1724,7 @@ export function PdfReaderPane({
                   key={tag}
                   type="button"
                   onClick={() => toggleDraftTag(tag)}
-                  className="inline-flex min-h-9 items-center gap-1 rounded-md border px-2 text-xs font-medium"
+                  className="inline-flex min-h-12 items-center gap-1 rounded-md border px-2 text-xs font-medium md:min-h-8"
                   style={{
                     backgroundColor: 'var(--accent-soft)',
                     borderColor: 'var(--accent)',
@@ -1667,7 +1746,7 @@ export function PdfReaderPane({
                     key={sug}
                     type="button"
                     onClick={() => toggleDraftTag(sug)}
-                    className="inline-flex min-h-9 items-center gap-1 rounded-md border border-dashed px-2 text-xs"
+                    className="inline-flex min-h-12 items-center gap-1 rounded-md border border-dashed px-2 text-xs md:min-h-8"
                     style={{
                       backgroundColor: 'var(--bg-card)',
                       borderColor: 'var(--border-strong)',
