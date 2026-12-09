@@ -103,6 +103,7 @@ dependencies = [
 name = "ash-core"
 version = "0.1.0"
 dependencies = [
+ "aho-corasick",
  "ash-storage",
  "crossbeam-channel",
  "image",

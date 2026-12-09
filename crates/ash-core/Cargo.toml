@@ -4,6 +4,7 @@ version = "0.1.0"
 edition = "2024"
 
 [dependencies]
+aho-corasick = "1.1"
 ash-storage = { path = "../ash-storage" }
 crossbeam-channel = "0.5"
 image = { version = "0.25", default-features = false, features = ["png"] }
