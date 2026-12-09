@@ -4,9 +4,39 @@ use ash_core::library::{
 use image::GenericImageView;
 use std::collections::BTreeMap;
 use std::path::PathBuf;
-use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::{Arc, Mutex, MutexGuard, OnceLock};
 use uuid::Uuid;
+
+const TEST_TILE_CACHE_CAP_BYTES: usize = 512 * 1024;
+
+struct TestEngineGuard {
+    _lock: MutexGuard<'static, ()>,
+    pub engine: Arc<PdfEngine>,
+}
+
+impl Drop for TestEngineGuard {
+    fn drop(&mut self) {
+        let _ = self.engine.close_all_books();
+    }
+}
+
+fn acquire_test_pdf_engine() -> TestEngineGuard {
+    static LOCK: OnceLock<Mutex<()>> = OnceLock::new();
+    static ENGINE: OnceLock<Arc<PdfEngine>> = OnceLock::new();
+    let lock = LOCK
+        .get_or_init(|| Mutex::new(()))
+        .lock()
+        .unwrap_or_else(|e| e.into_inner());
+    let engine = Arc::clone(ENGINE.get_or_init(|| {
+        Arc::new(PdfEngine::new(Some(win_pdfium_path()), TEST_TILE_CACHE_CAP_BYTES).unwrap())
+    }));
+    let _ = engine.close_all_books();
+    TestEngineGuard {
+        _lock: lock,
+        engine,
+    }
+}
 
 fn win_pdfium_path() -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR"))
@@ -462,7 +492,8 @@ fn pdf_engine_opens_synthetic_pdf_renders_png_and_extracts_normalized_boxes() {
     )
     .unwrap();
 
-    let engine = PdfEngine::new(Some(win_pdfium_path()), 1024 * 1024).unwrap();
+    let guard = acquire_test_pdf_engine();
+    let engine = Arc::clone(&guard.engine);
     let book_id = Uuid::new_v4();
     let meta = engine.open_book(book_id, pdf_path).unwrap();
     assert_eq!(meta.page_count, 3);
@@ -494,7 +525,8 @@ fn pdf_engine_opens_synthetic_pdf_renders_png_and_extracts_normalized_boxes() {
 #[test]
 fn pdf_engine_enforces_max_two_open_documents_and_bounds_errors() {
     let tmp = tempfile::tempdir().unwrap();
-    let engine = PdfEngine::new(Some(win_pdfium_path()), 1024 * 1024).unwrap();
+    let guard = acquire_test_pdf_engine();
+    let engine = Arc::clone(&guard.engine);
 
     let mut ids = Vec::new();
     for idx in 0..3 {
@@ -529,7 +561,8 @@ fn pdf_engine_handles_concurrent_multithread_render_requests_without_panic() {
     )
     .unwrap();
 
-    let engine = Arc::new(PdfEngine::new(Some(win_pdfium_path()), 4 * 1024 * 1024).unwrap());
+    let guard = acquire_test_pdf_engine();
+    let engine = Arc::clone(&guard.engine);
     let book_id = Uuid::new_v4();
     engine.open_book(book_id, pdf_path).unwrap();
 
@@ -556,8 +589,9 @@ fn quad_tile_renders_all_four_quadrants_within_cache_cap() {
     let pdf_path = tmp.path().join("quadrant.pdf");
     std::fs::write(&pdf_path, build_quadrant_test_pdf_bytes()).unwrap();
 
-    let max_cache_bytes = 512 * 1024;
-    let engine = PdfEngine::new(Some(win_pdfium_path()), max_cache_bytes).unwrap();
+    let max_cache_bytes = TEST_TILE_CACHE_CAP_BYTES;
+    let guard = acquire_test_pdf_engine();
+    let engine = Arc::clone(&guard.engine);
     let book_id = Uuid::new_v4();
     engine.open_book(book_id, pdf_path).unwrap();
 
@@ -613,7 +647,8 @@ fn extracts_pdf_toc_and_resolves_printed_page_labels_with_offset() {
     let toc_pdf = tmp.path().join("toc_labels.pdf");
     std::fs::write(&toc_pdf, build_toc_and_pagelabels_pdf_bytes()).unwrap();
 
-    let engine = PdfEngine::new(Some(win_pdfium_path()), 2 * 1024 * 1024).unwrap();
+    let guard = acquire_test_pdf_engine();
+    let engine = Arc::clone(&guard.engine);
     let book_a = Uuid::new_v4();
     let meta_a = engine.open_book(book_a, toc_pdf).unwrap();
     assert_eq!(meta_a.title.as_deref(), Some("Miller Airway Manual"));
@@ -693,7 +728,8 @@ fn high_priority_render_preempts_low_priority_and_search_seq_cancels_batch() {
     )
     .unwrap();
 
-    let engine = Arc::new(PdfEngine::new(Some(win_pdfium_path()), 4 * 1024 * 1024).unwrap());
+    let guard = acquire_test_pdf_engine();
+    let engine = Arc::clone(&guard.engine);
     let book_id = Uuid::new_v4();
     engine.open_book(book_id, pdf_path).unwrap();
 
@@ -762,7 +798,8 @@ fn search_book_batch_paginates_linearly_and_clamps_max_pages() {
     )
     .unwrap();
 
-    let engine = PdfEngine::new(Some(win_pdfium_path()), 1024 * 1024).unwrap();
+    let guard = acquire_test_pdf_engine();
+    let engine = Arc::clone(&guard.engine);
     let book_id = Uuid::new_v4();
     engine.open_book(book_id, pdf_path).unwrap();
 
@@ -814,7 +851,8 @@ fn reopen_same_book_id_invalidates_text_layout_and_tile_caches() {
     std::fs::write(&pdf_v1, build_test_pdf_bytes(&["First edition text"])).unwrap();
     std::fs::write(&pdf_v2, build_test_pdf_bytes(&["Second edition text"])).unwrap();
 
-    let engine = PdfEngine::new(Some(win_pdfium_path()), 1024 * 1024).unwrap();
+    let guard = acquire_test_pdf_engine();
+    let engine = Arc::clone(&guard.engine);
     let book_id = Uuid::new_v4();
 
     engine.open_book(book_id, pdf_v1).unwrap();
@@ -844,7 +882,8 @@ fn get_page_metrics_window_caps_at_200_and_handles_out_of_range() {
     let pdf_path = tmp.path().join("many_pages.pdf");
     std::fs::write(&pdf_path, build_test_pdf_bytes(&pages)).unwrap();
 
-    let engine = PdfEngine::new(Some(win_pdfium_path()), 1024 * 1024).unwrap();
+    let guard = acquire_test_pdf_engine();
+    let engine = Arc::clone(&guard.engine);
     let book_id = Uuid::new_v4();
     engine.open_book(book_id, pdf_path).unwrap();
 
