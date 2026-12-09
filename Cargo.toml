@@ -3,6 +3,7 @@ resolver = "2"
 members = [
     "crates/ash-storage",
     "crates/ash-core",
+    "crates/ash-android-bridge",
     "src-tauri",
 ]
 

@@ -4,10 +4,12 @@ pub mod protocols;
 use ash_core::library::{DEFAULT_TILE_CACHE_MAX_BYTES, PdfEngine};
 use ash_storage::StorageLayout;
 use commands::spike::AppState;
+#[cfg(not(target_os = "android"))]
 use std::path::PathBuf;
 use std::sync::Arc;
 use tauri::Manager;
 
+#[cfg(not(target_os = "android"))]
 fn resolve_desktop_project_root() -> Result<PathBuf, String> {
     let mut args = std::env::args().skip(1);
     while let Some(arg) = args.next() {
@@ -59,6 +61,8 @@ fn init_storage_layout<R: tauri::Runtime>(_app: &tauri::AppHandle<R>) -> Result<
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
+        .plugin(ash_android_bridge::init_saf())
+        .plugin(ash_android_bridge::init_key_sealer())
         .setup(|app| {
             let storage_layout = init_storage_layout(app.handle())?;
             let pdf_engine = Arc::new(
@@ -111,6 +115,8 @@ pub fn run() {
             commands::spike::spike_get_page_text_layout,
             commands::spike::spike_get_pdf_metrics,
             commands::spike::spike_close_book,
+            commands::spike::spike_pick_and_import_pdf,
+            commands::spike::spike_seal_unseal_self_check,
         ])
         .run(tauri::generate_context!())
         .expect("error while running Anesthesia Study Hub");

@@ -8,6 +8,7 @@ name = "ash_app"
 crate-type = ["staticlib", "cdylib", "rlib"]
 
 [dependencies]
+ash-android-bridge = { path = "../crates/ash-android-bridge" }
 ash-core = { path = "../crates/ash-core" }
 ash-storage = { path = "../crates/ash-storage" }
 http = "1"

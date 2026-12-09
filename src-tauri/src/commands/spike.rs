@@ -143,3 +143,37 @@ pub async fn spike_close_book(
         .map_err(|e| format!("join close_book failed: {e}"))?
         .map_err(|e| e.to_string())
 }
+
+#[tauri::command]
+pub async fn spike_pick_and_import_pdf(
+    app: tauri::AppHandle,
+) -> Result<ash_android_bridge::PickAndImportResult, String> {
+    ash_android_bridge::pick_and_import_pdf(&app)
+        .await
+        .map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+pub async fn spike_seal_unseal_self_check(app: tauri::AppHandle) -> Result<String, String> {
+    #[cfg(target_os = "android")]
+    {
+        let alias = "ash_spike_keystore_v1";
+        let secret = "ash_slice0_roundtrip_probe";
+        let envelope = ash_android_bridge::seal_secret(&app, alias, secret)
+            .await
+            .map_err(|e| e.to_string())?;
+        let unsealed = ash_android_bridge::unseal_secret(&app, alias, &envelope)
+            .await
+            .map_err(|e| e.to_string())?;
+        if unsealed == secret && envelope.starts_with("v1:") {
+            Ok("PASS (AES-256-GCM round-trip)".into())
+        } else {
+            Err("Keystore round-trip mismatch".into())
+        }
+    }
+    #[cfg(not(target_os = "android"))]
+    {
+        let _ = app;
+        Ok("Chỉ chạy trên Android (Windows dùng DPAPI ở Slice 1)".into())
+    }
+}

@@ -1,0 +1,2 @@
+-keep class app.anesthesiastudyhub.bridge.** { *; }
+-keep class app.anesthesiastudyhub.rs.** { *; }
