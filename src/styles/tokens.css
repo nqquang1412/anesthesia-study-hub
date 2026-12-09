@@ -82,9 +82,9 @@
   unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+FEFF, U+FFFD;
 }
 
-:root,
-:root[data-theme="dark"],
-:root:has(> head > meta[name="color-scheme"][content="dark"]) {
+:where(:root),
+:where(:root:has(> head > meta[name="color-scheme"][content="dark"])),
+[data-theme="dark"] {
   color-scheme: dark;
   --bg-sidebar: #0F0F10;
   --bg-page: #131315;
@@ -137,8 +137,8 @@
   font-family: var(--font-sans);
 }
 
-:root[data-theme="light"],
-:root:has(> head > meta[name="color-scheme"][content="light"]) {
+:where(:root:has(> head > meta[name="color-scheme"][content="light"])),
+[data-theme="light"] {
   color-scheme: light;
   --bg-sidebar: #F2EFE9;
   --bg-page: #F8F6F1;
@@ -171,7 +171,18 @@
   --shadow-float: 0 12px 32px rgba(24, 22, 19, 0.12);
   --inset-top: 0 1px 2px rgba(24, 22, 19, 0.05);
 
+  --ash-bg: var(--bg-page);
+  --ash-surface: var(--bg-card);
+  --ash-surface-alt: var(--bg-raised);
+  --ash-text: var(--text-primary);
+  --ash-text-muted: var(--text-muted);
+  --ash-border: var(--border);
+  --ash-accent: var(--accent);
   --ash-accent-text: #FFFDF9;
+  --ash-emerald: var(--ok);
+  --ash-amber: var(--warn);
+  --ash-cobalt: var(--info);
+  --ash-danger: var(--danger);
 }
 
 @layer base {

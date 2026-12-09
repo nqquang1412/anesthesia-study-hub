@@ -151,6 +151,89 @@ describe('AppShell', () => {
     });
     expect(onSelectSection).toHaveBeenCalledWith('qbank-preview');
   });
+
+  it('applies_light_theme_tokens_to_ash_shell_even_when_meta_color_scheme_is_dark', async () => {
+    const loadBuiltin = (name: string) => import(/* @vite-ignore */ `node:${name}`);
+    const fsMod = await loadBuiltin('fs');
+    const pathMod = await loadBuiltin('path');
+    const cwd =
+      (globalThis as unknown as { process?: { cwd: () => string } }).process?.cwd() ?? '.';
+    const tokensPath = pathMod.resolve(cwd, 'src/styles/tokens.css');
+    const tokensCss: string = fsMod.readFileSync(tokensPath, 'utf8');
+
+    expect(tokensCss).toContain(':where(:root:has(> head > meta[name="color-scheme"][content="dark"]))');
+    expect(tokensCss).toContain(':where(:root:has(> head > meta[name="color-scheme"][content="light"]))');
+    expect(tokensCss).not.toMatch(/^:root\[data-theme=/m);
+
+    const themeCssStart = tokensCss.indexOf(':where(:root)');
+    const baseLayerStart = tokensCss.indexOf('@layer base');
+    const themeCss = tokensCss.slice(themeCssStart, baseLayerStart);
+
+    const meta = document.createElement('meta');
+    meta.setAttribute('name', 'color-scheme');
+    meta.setAttribute('content', 'dark');
+    document.head.appendChild(meta);
+
+    const styleEl = document.createElement('style');
+    styleEl.textContent = themeCss;
+    document.head.appendChild(styleEl);
+
+    try {
+      await act(async () => {
+        root!.render(
+          <AppShell
+            activeSection="library"
+            onSelectSection={vi.fn()}
+            theme="light"
+            onToggleTheme={vi.fn()}
+            serifReading={false}
+            onToggleSerif={vi.fn()}
+            onOpenCommandPalette={vi.fn()}
+            breadcrumbTitle="Thư viện PDF"
+          >
+            <div>Nội dung</div>
+          </AppShell>,
+        );
+      });
+
+      const shell = container!.querySelector('.ash-shell') as HTMLElement;
+      expect(shell.getAttribute('data-theme')).toBe('light');
+      const lightComputed = getComputedStyle(shell);
+      expect(lightComputed.getPropertyValue('--bg-page').trim()).toBe('#F8F6F1');
+      expect(lightComputed.getPropertyValue('--text-primary').trim()).toBe('#1F1B16');
+      expect(lightComputed.getPropertyValue('--ash-bg').trim()).toBe('#F8F6F1');
+      expect(lightComputed.getPropertyValue('--ash-accent-text').trim()).toBe('#FFFDF9');
+
+      // Also verify dark theme overrides light meta color-scheme cleanly
+      meta.setAttribute('content', 'light');
+      await act(async () => {
+        root!.render(
+          <AppShell
+            activeSection="library"
+            onSelectSection={vi.fn()}
+            theme="dark"
+            onToggleTheme={vi.fn()}
+            serifReading={false}
+            onToggleSerif={vi.fn()}
+            onOpenCommandPalette={vi.fn()}
+            breadcrumbTitle="Thư viện PDF"
+          >
+            <div>Nội dung</div>
+          </AppShell>,
+        );
+      });
+
+      const darkComputed = getComputedStyle(shell);
+      expect(shell.getAttribute('data-theme')).toBe('dark');
+      expect(darkComputed.getPropertyValue('--bg-page').trim()).toBe('#131315');
+      expect(darkComputed.getPropertyValue('--text-primary').trim()).toBe('#EDEDED');
+      expect(darkComputed.getPropertyValue('--ash-bg').trim()).toBe('#131315');
+      expect(darkComputed.getPropertyValue('--ash-accent-text').trim()).toBe('#0C0E12');
+    } finally {
+      styleEl.remove();
+      meta.remove();
+    }
+  });
 });
 
 describe('CommandPalette', () => {
@@ -218,6 +301,80 @@ describe('CommandPalette', () => {
       qbankOption?.click();
     });
     expect(onOpenQuestion).toHaveBeenCalledWith(42);
+    expect(onClose).toHaveBeenCalledTimes(1);
+  });
+
+  it('guards_same_tick_cancel_during_composition_and_resets_isComposing_on_reopen', async () => {
+    const onClose = vi.fn();
+
+    await act(async () => {
+      root!.render(
+        <CommandPalette
+          isOpen={true}
+          onClose={onClose}
+          onSelectSection={vi.fn()}
+          onOpenBook={vi.fn()}
+          onOpenQuestion={vi.fn()}
+          onToggleTheme={vi.fn()}
+          onToggleSerif={vi.fn()}
+          theme="dark"
+          serifReading={false}
+        />,
+      );
+    });
+
+    const dialog = container!.querySelector('dialog') as HTMLDialogElement;
+    const input = container!.querySelector('#cmdSearchInput') as HTMLInputElement;
+
+    // Trigger compositionstart and cancel in the same tick to test composingRef sync guard
+    let cancelEvent: Event | null = null;
+    await act(async () => {
+      input.dispatchEvent(new CompositionEvent('compositionstart', { bubbles: true }));
+      cancelEvent = new Event('cancel', { cancelable: true });
+      dialog.dispatchEvent(cancelEvent);
+    });
+    expect(cancelEvent!.defaultPrevented).toBe(true);
+    expect(onClose).not.toHaveBeenCalled();
+    expect(container!.textContent).toContain('Đang gõ IME');
+
+    // Close palette mid-composition (e.g., backdrop click) and reopen
+    await act(async () => {
+      root!.render(
+        <CommandPalette
+          isOpen={false}
+          onClose={onClose}
+          onSelectSection={vi.fn()}
+          onOpenBook={vi.fn()}
+          onOpenQuestion={vi.fn()}
+          onToggleTheme={vi.fn()}
+          onToggleSerif={vi.fn()}
+          theme="dark"
+          serifReading={false}
+        />,
+      );
+    });
+
+    await act(async () => {
+      root!.render(
+        <CommandPalette
+          isOpen={true}
+          onClose={onClose}
+          onSelectSection={vi.fn()}
+          onOpenBook={vi.fn()}
+          onOpenQuestion={vi.fn()}
+          onToggleTheme={vi.fn()}
+          onToggleSerif={vi.fn()}
+          theme="dark"
+          serifReading={false}
+        />,
+      );
+    });
+
+    expect(container!.textContent).not.toContain('Đang gõ IME');
+    const reopenedInput = container!.querySelector('#cmdSearchInput') as HTMLInputElement;
+    await act(async () => {
+      reopenedInput.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    });
     expect(onClose).toHaveBeenCalledTimes(1);
   });
 });

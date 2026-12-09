@@ -58,6 +58,7 @@ export function CommandPalette({
   const inputRef = useRef<HTMLInputElement | null>(null);
   const pressedOutsideRef = useRef<boolean>(false);
   const ftsSeqRef = useRef<number>(0);
+  const composingRef = useRef<boolean>(false);
 
   const [query, setQuery] = useState<string>('');
   const [isComposing, setIsComposing] = useState<boolean>(false);
@@ -68,6 +69,11 @@ export function CommandPalette({
   const [searchError, setSearchError] = useState<string | null>(null);
   const [activeIndex, setActiveIndex] = useState<number>(0);
 
+  const setComposingState = (next: boolean) => {
+    composingRef.current = next;
+    setIsComposing(next);
+  };
+
   useEffect(() => {
     const dialog = dialogRef.current;
     if (!dialog) {
@@ -75,6 +81,7 @@ export function CommandPalette({
     }
 
     if (isOpen) {
+      setComposingState(false);
       setQuery('');
       setFtsHits([]);
       setSearchError(null);
@@ -89,11 +96,14 @@ export function CommandPalette({
       requestAnimationFrame(() => {
         inputRef.current?.focus();
       });
-    } else if (dialog.open) {
-      if (typeof dialog.close === 'function') {
-        dialog.close();
-      } else {
-        dialog.removeAttribute('open');
+    } else {
+      setComposingState(false);
+      if (dialog.open) {
+        if (typeof dialog.close === 'function') {
+          dialog.close();
+        } else {
+          dialog.removeAttribute('open');
+        }
       }
     }
   }, [isOpen]);
@@ -292,7 +302,7 @@ export function CommandPalette({
   };
 
   const handleKeyDown = (event: ReactKeyboardEvent<HTMLInputElement>) => {
-    if (isComposing || event.nativeEvent.isComposing || event.keyCode === 229) {
+    if (composingRef.current || isComposing || event.nativeEvent.isComposing || event.keyCode === 229) {
       return;
     }
     if (event.key === 'ArrowDown') {
@@ -331,7 +341,7 @@ export function CommandPalette({
       className="cmd-dialog"
       aria-labelledby="cmdDialogTitle"
       onCancel={(event) => {
-        if (isComposing) {
+        if (composingRef.current || isComposing) {
           event.preventDefault();
           return;
         }
@@ -364,8 +374,8 @@ export function CommandPalette({
           type="search"
           value={query}
           onChange={(e) => setQuery(e.target.value)}
-          onCompositionStart={() => setIsComposing(true)}
-          onCompositionEnd={() => setIsComposing(false)}
+          onCompositionStart={() => setComposingState(true)}
+          onCompositionEnd={() => setComposingState(false)}
           onKeyDown={handleKeyDown}
           placeholder="Tìm sách PDF, câu hỏi QBank (FTS5) hoặc lệnh nhanh..."
           aria-labelledby="cmdDialogTitle"
