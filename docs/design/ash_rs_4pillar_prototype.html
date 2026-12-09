@@ -1,0 +1,2759 @@
+<!DOCTYPE html>
+<html lang="vi" data-theme="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="color-scheme" content="dark" />
+  <title>Anesthesia Study Hub · Bản mẫu 4 Trụ cột</title>
+  <style>
+    @font-face {
+      font-family: 'Inter';
+      src: url('./fonts/InterVariable.ttf') format('truetype');
+      font-weight: 100 900;
+      font-style: normal;
+      font-display: swap;
+    }
+
+    :root {
+      color-scheme: light dark;
+      --bg-sidebar: #0F0F10;
+      --bg-page: #131315;
+      --bg-card: #171719;
+      --bg-raised: #222226;
+      --bg-recessed: #141416;
+      --bg-paper: #161618;
+      --active-pill-bg: linear-gradient(180deg, #2D2D31 0%, #1F1F22 100%);
+      --active-pill-border: rgba(255, 255, 255, 0.12);
+      --active-pill-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.14), 0 2px 8px rgba(0, 0, 0, 0.42);
+      --border: rgba(237, 237, 237, 0.08);
+      --border-strong: rgba(237, 237, 237, 0.15);
+      --text-primary: #EDEDED;
+      --text-secondary: #A1A1A6;
+      --text-muted: #8E8E95;
+      --accent: #14B8A6;
+      --accent-soft: rgba(20, 184, 166, 0.14);
+      --ok: #4CC38A;
+      --ok-soft: rgba(76, 195, 138, 0.14);
+      --warn: #F2B93B;
+      --warn-soft: rgba(242, 185, 59, 0.15);
+      --info: #5CA8FA;
+      --info-soft: rgba(92, 168, 250, 0.14);
+      --coral: #F07575;
+      --danger: #E5484D;
+      --danger-soft: rgba(229, 72, 77, 0.14);
+      --reflection-stroke: #D4D4D8;
+      --btn-primary-bg: #EDEDED;
+      --btn-primary-fg: #101012;
+      --shadow-float: 0 16px 40px rgba(0, 0, 0, 0.55);
+      --inset-top: inset 0 1px 0 rgba(255, 255, 255, 0.07);
+      --ease: cubic-bezier(0.22, 1, 0.36, 1);
+      --font-sans: 'Inter', 'Segoe UI', system-ui, -apple-system, sans-serif;
+      --font-mono: 'Cascadia Mono', 'JetBrains Mono', ui-monospace, SFMono-Regular, monospace;
+      --font-serif: 'Georgia', 'Cambria', 'Times New Roman', serif;
+    }
+
+    :root[data-theme="light"] {
+      color-scheme: light;
+      --bg-sidebar: #F2EFE9;
+      --bg-page: #F8F6F1;
+      --bg-card: #FFFDF9;
+      --bg-raised: #E7E2D8;
+      --bg-recessed: #EAE6DE;
+      --bg-paper: #FFFDF9;
+      --active-pill-bg: linear-gradient(180deg, #FFFFFF 0%, #F7F4EE 100%);
+      --active-pill-border: rgba(31, 27, 22, 0.12);
+      --active-pill-shadow: 0 1px 3px rgba(24, 22, 19, 0.08), inset 0 1px 0 rgba(255, 255, 255, 0.9);
+      --border: rgba(31, 27, 22, 0.09);
+      --border-strong: rgba(31, 27, 22, 0.16);
+      --text-primary: #1F1B16;
+      --text-secondary: #5E554A;
+      --text-muted: #665E53;
+      --accent: #0F766E;
+      --accent-soft: rgba(15, 118, 110, 0.11);
+      --ok: #16804A;
+      --ok-soft: rgba(22, 128, 74, 0.11);
+      --warn: #C27803;
+      --warn-soft: rgba(194, 120, 3, 0.13);
+      --info: #1D4ED8;
+      --info-soft: rgba(29, 78, 216, 0.10);
+      --coral: #C24141;
+      --danger: #DC2626;
+      --danger-soft: rgba(220, 38, 38, 0.11);
+      --reflection-stroke: #57534E;
+      --btn-primary-bg: #181614;
+      --btn-primary-fg: #FFFDF9;
+      --shadow-float: 0 12px 32px rgba(24, 22, 19, 0.12);
+      --inset-top: 0 1px 2px rgba(24, 22, 19, 0.05);
+    }
+
+    :root:has(> head > meta[name="color-scheme"][content="dark"]) { color-scheme: dark; }
+    :root:has(> head > meta[name="color-scheme"][content="light"]) { color-scheme: light; }
+
+    *, *::before, *::after { box-sizing: border-box; }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      background: var(--bg-sidebar);
+      color: var(--text-primary);
+      font-family: var(--font-sans);
+      font-size: 14px;
+      line-height: 20px;
+      font-weight: 400;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    button, input, textarea, select { font: inherit; color: inherit; }
+    button { cursor: pointer; border: 0; background: transparent; padding: 0; }
+    .tabular { font-variant-numeric: tabular-nums; }
+    .mono { font-family: var(--font-mono); font-variant-numeric: tabular-nums; }
+
+    .reading-serif .reading-copy {
+      font-family: var(--font-serif);
+      font-size: 16px;
+      line-height: 26px;
+    }
+
+    .keycap {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      min-width: 20px;
+      height: 20px;
+      padding: 0 6px;
+      border-radius: 5px;
+      border: 1px solid var(--border-strong);
+      background: var(--bg-raised);
+      color: var(--text-muted);
+      font-family: var(--font-mono);
+      font-size: 11px;
+      line-height: 16px;
+      font-weight: 500;
+    }
+
+    /* Controls */
+    .segmented {
+      display: inline-flex;
+      padding: 2px;
+      gap: 2px;
+      border-radius: 8px;
+      background: var(--bg-recessed);
+      border: 1px solid var(--border);
+    }
+
+    .seg-btn {
+      height: 28px;
+      padding: 0 12px;
+      border-radius: 6px;
+      font-size: 12px;
+      font-weight: 500;
+      color: var(--text-muted);
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      transition: background-color 150ms var(--ease), color 150ms var(--ease);
+    }
+
+    .seg-btn[aria-pressed="true"] {
+      background: var(--active-pill-bg);
+      border: 1px solid var(--active-pill-border);
+      color: var(--text-primary);
+      box-shadow: var(--active-pill-shadow);
+    }
+
+    .ghost-btn {
+      height: 32px;
+      padding: 0 12px;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+      background: var(--bg-card);
+      color: var(--text-secondary);
+      font-size: 12px;
+      font-weight: 500;
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      transition: background-color 150ms var(--ease), border-color 150ms var(--ease), color 150ms var(--ease);
+    }
+    .ghost-btn:hover { background: var(--bg-raised); border-color: var(--border-strong); color: var(--text-primary); }
+    .ghost-btn.is-active {
+      background: var(--active-pill-bg);
+      border-color: var(--active-pill-border);
+      color: var(--text-primary);
+      box-shadow: var(--active-pill-shadow);
+    }
+
+    .primary-btn {
+      height: 36px;
+      padding: 0 16px;
+      border-radius: 8px;
+      background: var(--btn-primary-bg);
+      color: var(--btn-primary-fg);
+      font-size: 13px;
+      font-weight: 500;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      transition: opacity 150ms var(--ease), transform 120ms var(--ease);
+    }
+    .primary-btn:hover { opacity: 0.92; }
+    .primary-btn:active { transform: scale(0.98); }
+
+    .secondary-btn {
+      height: 36px;
+      padding: 0 16px;
+      border-radius: 8px;
+      border: 1px solid var(--border-strong);
+      background: var(--active-pill-bg);
+      color: var(--text-primary);
+      font-size: 13px;
+      font-weight: 500;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      box-shadow: var(--inset-top);
+      transition: opacity 150ms var(--ease), border-color 150ms var(--ease);
+    }
+    .secondary-btn:hover { border-color: var(--text-muted); }
+
+    /* Desktop Shell with Adaptive Sculpted 240px Sidebar / 52px Rail */
+    .desktop-shell {
+      display: grid;
+      grid-template-columns: 240px 1fr;
+      grid-template-rows: 48px 1fr;
+      height: 100vh;
+      min-height: 680px;
+      background: var(--bg-page);
+    }
+
+    .desktop-shell.is-collapsed {
+      grid-template-columns: 52px 1fr;
+    }
+
+    .desktop-shell.has-dock {
+      grid-template-rows: 48px 1fr 36px;
+    }
+
+    .sidebar {
+      grid-row: 1 / -1;
+      grid-column: 1;
+      background: var(--bg-sidebar);
+      border-right: 1px solid var(--border);
+      display: flex;
+      flex-direction: column;
+      padding: 12px;
+      gap: 12px;
+      overflow-y: auto;
+    }
+
+    .desktop-shell.is-collapsed .sidebar {
+      padding: 12px 8px;
+      align-items: center;
+    }
+
+    .sb-head {
+      height: 32px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 0 4px;
+    }
+
+    .brand-lockup {
+      display: inline-flex;
+      align-items: center;
+      gap: 10px;
+      font-size: 15px;
+      font-weight: 500;
+      color: var(--text-primary);
+    }
+
+    .brand-dot {
+      width: 24px;
+      height: 24px;
+      border-radius: 6px;
+      background: var(--active-pill-bg);
+      border: 1px solid var(--active-pill-border);
+      box-shadow: var(--inset-top);
+      color: var(--accent);
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+    }
+
+    .sb-collapse-btn {
+      width: 28px;
+      height: 28px;
+      border-radius: 6px;
+      color: var(--text-muted);
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      transition: background-color 150ms var(--ease), color 150ms var(--ease);
+    }
+    .sb-collapse-btn:hover { background: var(--bg-card); color: var(--text-primary); }
+
+    .sb-search {
+      height: 36px;
+      width: 100%;
+      padding: 0 8px 0 12px;
+      border-radius: 10px;
+      background: var(--bg-recessed);
+      border: 1px solid var(--border);
+      box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.18);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      color: var(--text-muted);
+      font-size: 13px;
+      transition: border-color 150ms var(--ease), color 150ms var(--ease);
+    }
+    .sb-search:hover { border-color: var(--border-strong); color: var(--text-secondary); }
+
+    .sb-divider { height: 1px; background: var(--border); width: 100%; margin: 4px 0; }
+    .sb-section-label {
+      padding: 4px 8px;
+      font-size: 12px;
+      color: var(--text-muted);
+      font-family: var(--font-mono);
+    }
+
+    .sb-nav { display: flex; flex-direction: column; gap: 4px; width: 100%; }
+
+    .sb-row {
+      height: 36px;
+      width: 100%;
+      padding: 0 12px;
+      border-radius: 10px;
+      display: grid;
+      grid-template-columns: 20px 1fr auto;
+      align-items: center;
+      gap: 10px;
+      color: var(--text-secondary);
+      font-size: 13px;
+      text-align: left;
+      border: 1px solid transparent;
+      transition: background-color 150ms var(--ease), color 150ms var(--ease);
+    }
+    .sb-row:hover { color: var(--text-primary); background: var(--bg-card); }
+    .sb-row[aria-current="page"] {
+      height: 40px;
+      background: var(--active-pill-bg);
+      border-color: var(--active-pill-border);
+      box-shadow: var(--active-pill-shadow);
+      color: var(--text-primary);
+      font-weight: 500;
+    }
+
+    .desktop-shell.is-collapsed .sb-row {
+      width: 36px;
+      height: 36px;
+      padding: 0;
+      display: inline-flex;
+      justify-content: center;
+    }
+
+    .spec-row {
+      height: 32px;
+      width: 100%;
+      padding: 0 12px;
+      border-radius: 8px;
+      display: grid;
+      grid-template-columns: 16px 1fr auto;
+      align-items: center;
+      gap: 10px;
+      color: var(--text-secondary);
+      font-size: 13px;
+      text-align: left;
+      transition: background-color 140ms var(--ease), color 140ms var(--ease);
+    }
+    .spec-row:hover { background: var(--bg-card); color: var(--text-primary); }
+
+    .sb-footer {
+      margin-top: auto;
+      padding-top: 12px;
+      border-top: 1px solid var(--border);
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      width: 100%;
+    }
+
+    .top-crumb {
+      grid-row: 1;
+      grid-column: 2;
+      height: 48px;
+      padding: 0 28px;
+      border-bottom: 1px solid var(--border);
+      background: var(--bg-page);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+    }
+
+    .crumb-left {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      font-size: 13px;
+      font-weight: 500;
+      color: var(--text-primary);
+    }
+
+    .main-stage { grid-row: 2; grid-column: 2; min-width: 0; overflow: auto; }
+
+    .dock {
+      grid-row: 3;
+      grid-column: 2;
+      height: 36px;
+      padding: 0 24px;
+      background: var(--bg-sidebar);
+      border-top: 1px solid var(--border);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+      font-size: 12px;
+      color: var(--text-muted);
+    }
+    .dock-items { display: flex; align-items: center; gap: 20px; overflow-x: auto; white-space: nowrap; }
+    .dock-item { display: inline-flex; align-items: center; gap: 6px; }
+
+    /* Dashboard (Ember Craft Layout) */
+    .dash-wrap {
+      max-width: 1240px;
+      margin: 0 auto;
+      padding: 20px 28px 24px;
+      display: flex;
+      flex-direction: column;
+      gap: 20px;
+    }
+
+    .dash-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+      flex-wrap: wrap;
+    }
+
+    .dash-title {
+      margin: 0;
+      font-size: 30px;
+      line-height: 36px;
+      font-weight: 400;
+      letter-spacing: -0.025em;
+      color: var(--text-primary);
+    }
+    .dash-title .year-muted { color: var(--text-muted); margin-left: 10px; }
+
+    .hero-row {
+      display: grid;
+      grid-template-columns: 1.55fr 1fr;
+      gap: 20px;
+    }
+
+    .hero-card {
+      background: var(--bg-card);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      padding: 24px;
+      min-height: 152px;
+      box-shadow: var(--inset-top);
+      position: relative;
+      overflow: hidden;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      gap: 12px;
+    }
+
+    .hero-object-wrap {
+      position: absolute;
+      right: 0;
+      top: 0;
+      bottom: 0;
+      width: 56%;
+      pointer-events: none;
+      z-index: 1;
+    }
+
+    .hero-object-img {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      object-position: center;
+      -webkit-mask-image: radial-gradient(ellipse 78% 88% at 58% 50%, #000 44%, transparent 94%);
+      mask-image: radial-gradient(ellipse 78% 88% at 58% 50%, #000 44%, transparent 94%);
+    }
+
+    .stat-label { font-size: 13px; color: var(--text-secondary); }
+    .stat-figure {
+      font-size: 36px;
+      line-height: 40px;
+      font-weight: 500;
+      letter-spacing: -0.02em;
+      font-variant-numeric: tabular-nums;
+      color: var(--text-primary);
+    }
+    .stat-delta { color: var(--ok); font-weight: 500; font-size: 13px; }
+    .stat-meta { font-size: 12px; color: var(--text-muted); display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+
+    .quiet-link {
+      font-size: 12px;
+      color: var(--text-secondary);
+      border-bottom: 1px solid var(--border-strong);
+      padding-bottom: 1px;
+      transition: color 150ms var(--ease), border-color 150ms var(--ease);
+    }
+    .quiet-link:hover { color: var(--text-primary); border-bottom-color: var(--accent); }
+
+    .chart-panel {
+      background: var(--bg-card);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      padding: 24px 28px;
+      box-shadow: var(--inset-top);
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+    }
+
+    .panel-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+    .panel-title { margin: 0; font-size: 14px; font-weight: 500; color: var(--text-primary); }
+    .panel-sub { font-size: 12px; color: var(--text-muted); }
+
+    .chart-footer-grid {
+      border-top: 1px solid var(--border);
+      padding-top: 16px;
+      display: grid;
+      grid-template-columns: 1.45fr 1fr;
+      gap: 24px;
+      align-items: center;
+    }
+
+    .mastery-bar {
+      height: 8px;
+      border-radius: 4px;
+      overflow: hidden;
+      display: flex;
+      gap: 2px;
+      background: var(--bg-raised);
+    }
+
+    .mastery-legend {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 12px;
+      font-size: 12px;
+      color: var(--text-secondary);
+    }
+    .legend-item { display: inline-flex; align-items: center; gap: 6px; }
+    .legend-dot { width: 8px; height: 8px; border-radius: 2px; }
+
+    .forecast-strip {
+      display: grid;
+      grid-template-columns: repeat(7, minmax(0, 1fr));
+      gap: 8px;
+      align-items: end;
+      height: 60px;
+    }
+    .forecast-col { display: flex; flex-direction: column; align-items: center; gap: 4px; justify-content: flex-end; height: 100%; }
+    .forecast-bar { width: 100%; max-width: 24px; border-radius: 4px; background: var(--border-strong); }
+    .forecast-bar.is-today { background: var(--accent); }
+
+    /* Workbench Split (Pillar 2 & 3) */
+    .workbench-subbar {
+      height: 44px;
+      padding: 0 24px;
+      border-bottom: 1px solid var(--border);
+      background: var(--bg-page);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+    }
+
+    .split-host {
+      display: flex;
+      height: calc(100vh - 128px);
+      min-height: 520px;
+    }
+
+    .desk-pane {
+      padding: 20px 24px 28px;
+      overflow-y: auto;
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+      min-width: 320px;
+    }
+
+    .splitter {
+      width: 1px;
+      background: var(--border);
+      cursor: col-resize;
+      flex-shrink: 0;
+      position: relative;
+      transition: background-color 150ms var(--ease);
+    }
+    .splitter::after { content: ""; position: absolute; inset: 0 -4px; }
+    .splitter:hover, .splitter.is-dragging { background: var(--accent); }
+
+    .split-pane {
+      background: var(--bg-sidebar);
+      display: flex;
+      flex-direction: column;
+      min-width: 320px;
+    }
+
+    .split-head {
+      height: 40px;
+      padding: 0 16px;
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      background: var(--bg-card);
+    }
+
+    .split-body { padding: 20px 24px; overflow-y: auto; display: flex; flex-direction: column; gap: 16px; flex: 1; }
+
+    .monitor-bar {
+      background: var(--bg-card);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 12px 16px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+    .monitor-top { display: flex; align-items: center; justify-content: space-between; gap: 16px; flex-wrap: wrap; }
+    .vitals-row { display: flex; flex-wrap: wrap; gap: 16px; align-items: baseline; }
+    .vital-chip { display: inline-flex; align-items: baseline; gap: 6px; font-size: 13px; }
+    .vital-k { color: var(--text-muted); font-size: 12px; }
+    .vital-v { font-family: var(--font-mono); color: var(--text-primary); font-weight: 500; }
+
+    .stem-measure { max-width: 64ch; font-size: 15px; line-height: 24px; color: var(--text-primary); margin: 0; }
+    .clue-mark {
+      background: var(--warn-soft);
+      color: var(--text-primary);
+      border-radius: 4px;
+      padding: 1px 4px;
+      -webkit-box-decoration-break: clone;
+      box-decoration-break: clone;
+    }
+
+    .term-link {
+      color: var(--info);
+      border-bottom: 1.5px dotted var(--info);
+      padding-bottom: 1px;
+      transition: background-color 140ms var(--ease);
+    }
+    .term-link:hover, .term-link.is-selected { background: var(--info-soft); border-radius: 4px; }
+
+    .option-list { display: flex; flex-direction: column; gap: 8px; max-width: 64ch; }
+
+    .option-btn {
+      width: 100%;
+      text-align: left;
+      padding: 12px 16px;
+      border-radius: 10px;
+      border: 1px solid var(--border);
+      background: var(--bg-card);
+      display: grid;
+      grid-template-columns: 24px 1fr 20px;
+      align-items: center;
+      gap: 12px;
+      transition: background-color 150ms var(--ease), border-color 150ms var(--ease);
+    }
+    .option-btn:hover:not(:disabled) { background: var(--bg-raised); border-color: var(--border-strong); }
+    .option-btn.is-selected {
+      background: var(--active-pill-bg);
+      border-color: var(--accent);
+      box-shadow: var(--active-pill-shadow);
+    }
+    .option-btn.is-correct { border-color: var(--ok); background: var(--ok-soft); }
+    .option-btn.is-wrong { border-color: var(--danger); background: var(--danger-soft); }
+
+    .explanation-box {
+      max-width: 64ch;
+      background: var(--bg-card);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 16px 20px;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+
+    .fsrs-row { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
+    .rate-btn {
+      padding: 8px;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+      background: var(--bg-page);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 4px;
+      font-size: 12px;
+      transition: background-color 150ms var(--ease), border-color 150ms var(--ease);
+    }
+    .rate-btn:hover { border-color: var(--border-strong); background: var(--bg-raised); }
+    .rate-btn.is-advised { border-color: var(--accent); background: var(--accent-soft); }
+
+    /* Medical Textbook Sheet */
+    .pdf-sheet {
+      background: var(--bg-paper);
+      border: 1px solid var(--border-strong);
+      border-radius: 12px;
+      padding: 24px 28px;
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+      box-shadow: var(--inset-top);
+    }
+
+    .pdf-running-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-size: 12px;
+      color: var(--text-muted);
+      border-bottom: 1px solid var(--border);
+      padding-bottom: 8px;
+    }
+
+    .pdf-table { width: 100%; border-collapse: collapse; font-size: 12px; line-height: 18px; }
+    .pdf-table th, .pdf-table td { padding: 8px 12px; border-bottom: 1px solid var(--border); text-align: left; }
+    .pdf-table th:first-child, .pdf-table td:first-child { padding-left: 0; }
+    .pdf-table th:last-child, .pdf-table td:last-child { padding-right: 0; }
+    .pdf-table th { color: var(--text-muted); font-weight: 500; }
+
+    .pdf-highlight-wrap {
+      border-left: 2px solid transparent;
+      padding-left: 8px;
+      margin-left: -10px;
+      transition: border-color 150ms var(--ease);
+    }
+    .pdf-highlight-wrap.is-selected { border-left-color: var(--accent); }
+    .pdf-highlight {
+      display: inline;
+      background: var(--warn-soft);
+      border-radius: 3px;
+      padding: 1px 4px;
+      -webkit-box-decoration-break: clone;
+      box-decoration-break: clone;
+      transition: background-color 150ms var(--ease);
+    }
+    .pdf-highlight.is-teal { background: var(--accent-soft); }
+    .pdf-highlight.is-active { background: rgba(20, 184, 166, 0.24); }
+
+    .inline-cloze-drawer {
+      background: var(--bg-card);
+      border-top: 1px solid var(--border);
+      padding: 16px 24px;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+      flex-shrink: 0;
+    }
+
+    .field-input, .field-textarea {
+      width: 100%;
+      border-radius: 8px;
+      border: 1px solid var(--border-strong);
+      background: var(--bg-page);
+      padding: 8px 12px;
+      color: var(--text-primary);
+      font-size: 13px;
+      line-height: 20px;
+    }
+    .field-input:focus, .field-textarea:focus { outline: 2px solid var(--accent); outline-offset: 1px; }
+
+    .cloze-card {
+      background: var(--bg-card);
+      border: 1px solid var(--border-strong);
+      border-radius: 16px;
+      padding: 28px;
+      min-height: 240px;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      gap: 20px;
+      cursor: pointer;
+    }
+
+    .cloze-blank {
+      display: inline-block;
+      padding: 2px 8px;
+      border-radius: 4px;
+      background: var(--accent-soft);
+      color: var(--accent);
+      border: 1px solid var(--accent);
+      font-weight: 500;
+    }
+
+    /* Android Mobile Frame (390x828) */
+    .mobile-stage {
+      min-height: 100vh;
+      background: var(--bg-sidebar);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 24px 32px;
+      gap: 48px;
+    }
+
+    .phone-chassis {
+      padding: 8px;
+      border-radius: 36px;
+      background: var(--bg-raised);
+      border: 1px solid var(--border-strong);
+      box-shadow: var(--shadow-float);
+      flex-shrink: 0;
+    }
+
+    .phone-frame {
+      width: 390px;
+      height: 828px;
+      border-radius: 28px;
+      border: 1px solid var(--border);
+      background: var(--bg-page);
+      overflow: hidden;
+      display: flex;
+      flex-direction: column;
+      position: relative;
+    }
+
+    .phone-status {
+      height: 36px;
+      padding: 0 20px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-size: 12px;
+      color: var(--text-secondary);
+      border-bottom: 1px solid var(--border);
+      background: var(--bg-page);
+      flex-shrink: 0;
+      transition: opacity 200ms var(--ease), transform 200ms var(--ease);
+    }
+    .phone-status.is-hidden { opacity: 0; transform: translateY(-100%); pointer-events: none; }
+    .camera-dot { width: 10px; height: 10px; border-radius: 10px; background: var(--bg-sidebar); border: 1px solid var(--border-strong); }
+
+    .phone-scroll {
+      flex: 1;
+      overflow-y: auto;
+      padding: 16px 16px 96px;
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+    }
+    .phone-scroll.is-bleed { padding: 12px 12px 24px; }
+    .phone-scroll.is-cards { justify-content: space-between; }
+
+    .floating-pill {
+      position: absolute;
+      left: 16px;
+      right: 16px;
+      bottom: 16px;
+      height: 56px;
+      padding: 4px;
+      border-radius: 16px;
+      background: var(--bg-card);
+      border: 1px solid var(--border-strong);
+      box-shadow: var(--shadow-float);
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 4px;
+      z-index: 20;
+      transition: transform 220ms var(--ease), opacity 220ms var(--ease);
+    }
+    .floating-pill.is-hidden { transform: translateY(84px); opacity: 0; pointer-events: none; }
+
+    .pill-tab {
+      min-height: 48px;
+      border-radius: 12px;
+      border: 1px solid transparent;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 2px;
+      font-size: 11px;
+      color: var(--text-muted);
+      transition: background-color 150ms var(--ease), color 150ms var(--ease);
+    }
+    .pill-tab[aria-current="page"] {
+      background: var(--active-pill-bg);
+      border-color: var(--active-pill-border);
+      box-shadow: var(--active-pill-shadow);
+      color: var(--text-primary);
+      font-weight: 500;
+    }
+
+    .sheet-backdrop {
+      position: absolute;
+      inset: 0;
+      background: rgba(0, 0, 0, 0.56);
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 240ms var(--ease);
+      z-index: 25;
+    }
+    .sheet-backdrop.is-open { opacity: 1; pointer-events: auto; }
+
+    .bottom-sheet {
+      position: absolute;
+      left: 0;
+      right: 0;
+      bottom: 0;
+      height: 72%;
+      background: var(--bg-card);
+      border-top: 1px solid var(--border-strong);
+      border-radius: 20px 20px 0 0;
+      box-shadow: var(--shadow-float);
+      transform: translateY(100%);
+      transition: transform 280ms var(--ease);
+      z-index: 30;
+      display: flex;
+      flex-direction: column;
+    }
+    .bottom-sheet.is-open { transform: translateY(0); }
+    .sheet-handle { width: 40px; height: 4px; border-radius: 4px; background: var(--border-strong); margin: 8px auto 4px; }
+
+    .swipe-arena { position: relative; height: 376px; touch-action: none; user-select: none; }
+    .swipe-layer-3 {
+      position: absolute;
+      left: 16px;
+      right: 16px;
+      top: 24px;
+      height: 340px;
+      border-radius: 16px;
+      background: var(--bg-card);
+      border: 1px solid var(--border);
+      opacity: 0.72;
+    }
+    .swipe-layer-2 {
+      position: absolute;
+      left: 8px;
+      right: 8px;
+      top: 12px;
+      height: 340px;
+      border-radius: 16px;
+      background: var(--bg-raised);
+      border: 1px solid var(--border-strong);
+    }
+    .swipe-front-card {
+      position: relative;
+      height: 340px;
+      border-radius: 16px;
+      background: var(--bg-card);
+      border: 1px solid var(--border-strong);
+      box-shadow: var(--inset-top);
+      padding: 20px;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      transition: transform 180ms var(--ease);
+      z-index: 3;
+      cursor: grab;
+    }
+    .swipe-front-card.is-dragging { transition: none; cursor: grabbing; }
+
+    .mobile-rate-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
+    .mobile-rate-btn {
+      min-height: 48px;
+      border-radius: 10px;
+      border: 1px solid var(--border);
+      background: var(--bg-card);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 2px;
+      font-size: 12px;
+    }
+
+    .mobile-rail-panel { width: 300px; display: flex; flex-direction: column; gap: 16px; }
+
+    /* Native Dialog */
+    dialog#cmdDialog {
+      border: 1px solid var(--border-strong);
+      border-radius: 16px;
+      background: var(--bg-card);
+      color: var(--text-primary);
+      padding: 0;
+      width: min(560px, calc(100vw - 32px));
+      max-height: 75vh;
+      box-shadow: var(--shadow-float);
+      margin: auto;
+    }
+    dialog#cmdDialog[open] { display: flex; flex-direction: column; }
+    dialog#cmdDialog:modal { overscroll-behavior: contain; }
+    dialog#cmdDialog::backdrop { background: rgba(0, 0, 0, 0.56); overflow: hidden; overscroll-behavior: contain; }
+
+    .cmd-list { overflow-y: auto; padding: 8px; display: flex; flex-direction: column; gap: 4px; }
+    .cmd-row {
+      width: 100%;
+      padding: 8px 12px;
+      border-radius: 8px;
+      text-align: left;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      transition: background-color 140ms var(--ease);
+    }
+    .cmd-row:hover { background: var(--bg-raised); }
+
+    @keyframes fadeRise {
+      from { opacity: 0; transform: translateY(8px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+
+    @media (max-width: 1120px) {
+      .hero-row { grid-template-columns: 1fr; }
+      .chart-footer-grid { grid-template-columns: 1fr; }
+      .split-host { flex-direction: column; height: auto; }
+      .splitter { display: none; }
+      .mobile-rail-panel { display: none; }
+    }
+  </style>
+</head>
+<body>
+  <main id="appHost"></main>
+
+  <dialog id="cmdDialog" closedby="any" aria-labelledby="cmdDialogTitle">
+    <div style="padding: 12px 16px; border-bottom: 1px solid var(--border); display: flex; align-items: center; gap: 12px;">
+      <span style="color: var(--text-muted);" id="cmdSearchIcon"></span>
+      <input id="cmdSearchInput" type="search" autofocus class="field-input" style="border: 0; padding: 4px 0; background: transparent;" placeholder="Tìm câu hỏi, trang sách, thuật ngữ hoặc lệnh" aria-labelledby="cmdDialogTitle" />
+      <span id="cmdDialogTitle" style="position: absolute; width: 1px; height: 1px; overflow: hidden;">Bảng lệnh nhanh</span>
+      <form method="dialog">
+        <button type="submit" class="keycap" style="height: 24px;">Esc</button>
+      </form>
+    </div>
+    <div class="cmd-list" id="cmdResults"></div>
+  </dialog>
+
+  <script>
+    (() => {
+      const ICONS = {
+        dashboard: '<rect width="7" height="7" x="3" y="3" rx="1.5"/><rect width="7" height="7" x="14" y="3" rx="1.5"/><rect width="7" height="7" x="14" y="14" rx="1.5"/><rect width="7" height="7" x="3" y="14" rx="1.5"/>',
+        desk: '<path d="M4.8 2.3A.3.3 0 1 0 5 2H4a2 2 0 0 0-2 2v5a6 6 0 0 0 6 6 6 6 0 0 0 6-6V4a2 2 0 0 0-2-2h-1a.2.2 0 1 0 .3.3"/><path d="M8 15v1a6 6 0 0 0 6 6 6 6 0 0 0 6-6v-4"/><circle cx="20" cy="10" r="2"/>',
+        book: '<path d="M4 19.5v-15A2.5 2.5 0 0 1 6.5 2H19a1 1 0 0 1 1 1v18a1 1 0 0 1-1 1H6.5a1 1 0 0 1 0-5H20"/>',
+        cards: '<rect width="16" height="12" x="4" y="6" rx="2"/><path d="M8 2h8"/><path d="M7 22h10"/>',
+        sync: '<path d="M21 12a9 9 0 0 0-9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/><path d="M3 12a9 9 0 0 0 9 9 9.75 9.75 0 0 0 6.74-2.74L21 16"/><path d="M16 16h5v5"/>',
+        sidebar: '<rect width="18" height="18" x="3" y="3" rx="2"/><path d="M9 3v18"/>',
+        split: '<rect width="18" height="18" x="3" y="3" rx="2"/><path d="M12 3v18"/>',
+        swap: '<path d="m16 3 4 4-4 4"/><path d="M20 7H4"/><path d="m8 21-4-4 4-4"/><path d="M4 17h16"/>',
+        clue: '<path d="M15 14c.2-1 .7-1.7 1.5-2.5 1-.9 1.5-2.2 1.5-3.5A6 6 0 0 0 6 8c0 1 .2 2.2 1.5 3.5.7.7 1.3 1.5 1.5 2.5"/><path d="M9 18h6"/><path d="M10 22h4"/>',
+        search: '<circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/>',
+        sun: '<circle cx="12" cy="12" r="4"/><path d="M12 2v2"/><path d="M12 20v2"/><path d="m4.93 4.93 1.41 1.41"/><path d="m17.66 17.66 1.41 1.41"/><path d="M2 12h2"/><path d="M20 12h2"/><path d="m6.34 17.66-1.41 1.41"/><path d="m19.07 4.93-1.41 1.41"/>',
+        moon: '<path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/>',
+        type: '<polyline points="4 7 4 4 20 4 20 7"/><line x1="9" x2="15" y1="20" y2="20"/><line x1="12" x2="12" y1="4" y2="20"/>',
+        flag: '<path d="M4 15s1-1 4-1 5 2 8 2 4-1 4-1V3s-1 1-4 1-5-2-8-2-4 1-4 1z"/><line x1="4" x2="4" y1="22" y2="15"/>',
+        close: '<path d="M18 6 6 18"/><path d="m6 6 12 12"/>',
+        check: '<path d="M20 6 9 17l-5-5"/>',
+        phone: '<rect width="14" height="20" x="5" y="2" rx="2"/><path d="M12 18h.01"/>',
+        monitor: '<rect width="20" height="14" x="2" y="3" rx="2"/><line x1="8" x2="16" y1="21" y2="21"/><line x1="12" x2="12" y1="17" y2="21"/>',
+        folder: '<path d="M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z"/>',
+        wifi: '<path d="M12 20h.01"/><path d="M2 8.82a15 15 0 0 1 20 0"/><path d="M5 12.859a10 10 0 0 1 14 0"/><path d="M8.5 16.429a5 5 0 0 1 7 0"/>',
+        battery: '<rect width="16" height="10" x="2" y="7" rx="2"/><rect x="4" y="9" width="10" height="6" rx="1" fill="currentColor" stroke="none"/><line x1="22" x2="22" y1="11" y2="13"/>'
+      };
+
+      function svgIcon(name, size = 16) {
+        return `<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICONS[name] || ''}</svg>`;
+      }
+
+      const SPECIALTIES = [
+        { id: 'emergency', name: 'Cấp cứu MH & LAST', due: 6, dot: 'var(--warn)', qIdx: 0 },
+        { id: 'airway', name: 'Đường thở & NKQ', due: 3, dot: 'var(--ok)', qIdx: 1 },
+        { id: 'pharma', name: 'Dược lý Gây mê', due: 4, dot: 'var(--info)', qIdx: 1 },
+        { id: 'regional', name: 'Gây tê vùng', due: 3, dot: 'var(--coral)', qIdx: 2 },
+        { id: 'icu', name: 'Hồi sức Tích cực', due: 2, dot: 'var(--text-muted)', qIdx: 0 }
+      ];
+
+      const MONTH_POINTS = [
+        { label: 'Th8', totalMastery: 12, totalVol: 14, curves: [0, 0, 0, 0, 0], volCurves: [0, 0, 0, 0, 0] },
+        { label: 'Th9', totalMastery: 196, totalVol: 98, curves: [54, 42, 30, 18, 8], volCurves: [0, 0, 0, 0, 0] },
+        { label: 'Th10', totalMastery: 368, totalVol: 214, curves: [116, 92, 68, 42, 16], volCurves: [78, 58, 42, 26, 12] },
+        { label: 'Th11', totalMastery: 264, totalVol: 248, curves: [62, 48, 36, 22, 9], volCurves: [88, 66, 48, 30, 15] },
+        { label: 'Th12', totalMastery: 412, totalVol: 132, curves: [0, 0, 0, 0, 0], volCurves: [0, 0, 0, 0, 0] }
+      ];
+
+      const FORECAST_7D = [
+        { label: 'Nay', count: 32, today: true },
+        { label: '10', count: 19, today: false },
+        { label: '11', count: 24, today: false },
+        { label: '12', count: 16, today: false },
+        { label: '13', count: 28, today: false },
+        { label: '14', count: 14, today: false },
+        { label: '15', count: 21, today: false }
+      ];
+
+      const PERSONAL_TERMS = {
+        Dantrolene: {
+          title: 'Dantrolene sodium (giải độc đặc hiệu MH)',
+          source: "Miller's Anesthesia, 9th ed., Ch. 35 · tr. 1142",
+          page: 1142,
+          highlightId: 'hl-dantrolene',
+          quote: 'Liều nạp Dantrolene khởi đầu là 2,5 mg/kg tiêm tĩnh mạch nhanh qua đường truyền lớn, lặp lại mỗi 5 phút tới khi kiểm soát được tăng EtCO2 và co cứng cơ.',
+          note: 'Lọ pha chuẩn 20 mg dùng 60 mL nước cất không chứa chất bảo quản; cần phân công người pha song song ngay khi báo động.',
+          linkedCloze: 'Tăng thân nhiệt ác tính: liều nạp Dantrolene IV đầu tiên là {{c1::2,5 mg/kg}}, nhắc lại mỗi 5 phút cho đến khi EtCO2 giảm.'
+        },
+        Succinylcholine: {
+          title: 'Succinylcholine & dấu hiệu báo động RYR1',
+          source: "Miller's Anesthesia, 9th ed., Ch. 35 · tr. 1142",
+          page: 1142,
+          highlightId: 'hl-etco2',
+          quote: 'Co thắt cơ cắn ngay sau liều Succinylcholine kèm tăng EtCO2 tiến triển nhanh gợi ý sớm rối loạn giải phóng calci qua thụ thể RYR1.',
+          note: 'Chuyển hoàn toàn sang TIVA không thuốc mê bốc hơi và không nhắc lại giãn cơ khử cực.',
+          linkedCloze: 'Dấu hiệu sớm nhất trên capnography trong tăng thân nhiệt ác tính là {{c1::tăng EtCO2 không giải thích được}}.'
+        },
+        EtCO2: {
+          title: 'Biến đổi EtCO2 trong Tăng thân nhiệt ác tính',
+          source: "Miller's Anesthesia, 9th ed., Ch. 35 · tr. 1142",
+          page: 1142,
+          highlightId: 'hl-etco2',
+          quote: 'Tăng EtCO2 nhanh không đáp ứng với tăng thông khí phút thường xuất hiện trước khi nhiệt độ trung tâm tăng rõ rệt.',
+          note: 'Không chờ sốt cao mới kích hoạt phác đồ xử trí cấp cứu.',
+          linkedCloze: 'Khi nghi ngờ MH, tăng thông khí phút {{c1::2 đến 3 lần}} với FiO2 100% và tắt ngay mọi thuốc mê bốc hơi.'
+        },
+        Sugammadex: {
+          title: 'Sugammadex hóa giải Rocuronium liều cao',
+          source: 'Barash Clinical Anesthesia, 9th ed. · tr. 412',
+          page: 412,
+          highlightId: 'hl-sugam',
+          quote: 'Trong tình huống không đặt được nội khí quản và không thông khí được ngay sau Rocuronium, liều Sugammadex giải cứu là 16 mg/kg.',
+          note: 'Phân biệt rõ ba mức liều: 2 mg/kg (TOF >= 2), 4 mg/kg (PTC 1-2) và 16 mg/kg (giải cứu tức thì).',
+          linkedCloze: 'Liều Sugammadex hóa giải tức thì ngay sau Rocuronium 1,2 mg/kg là {{c1::16 mg/kg}}.'
+        },
+        'Lipid Emulsion 20%': {
+          title: 'Nhũ dịch Lipid 20% trong ngộ độc thuốc tê (LAST)',
+          source: "Miller's Anesthesia, 9th ed., Ch. 35 · tr. 1145",
+          page: 1145,
+          highlightId: 'hl-last',
+          quote: 'Ngộ độc thuốc tê toàn thân xử trí bằng bolus tĩnh mạch nhũ dịch Lipid 20% 1,5 mL/kg trong 1 phút, tiếp theo truyền duy trì 0,25 mL/kg/phút.',
+          note: 'Tránh Vasopressin, thuốc chẹn kênh calci và giảm liều Epinephrine <= 1 mcg/kg.',
+          linkedCloze: 'Bolus khởi đầu Lipid Emulsion 20% trong LAST là {{c1::1,5 mL/kg}} trong 1 phút.'
+        }
+      };
+
+      const QUESTIONS = [
+        {
+          id: 'GMHS #104',
+          moduleName: 'Cấp cứu Gây mê',
+          caseStep: null,
+          vitals: [
+            { k: 'HR', v: '138 /phút' },
+            { k: 'BP', v: '96/58 mmHg' },
+            { k: 'SpO2', v: '94%' },
+            { k: 'EtCO2', v: '78 mmHg' },
+            { k: 'T°', v: '39,4 °C' }
+          ],
+          abg: [
+            { label: 'pH 7,18', flag: 'toan hỗn hợp' },
+            { label: 'PaCO2 68 mmHg', flag: 'tăng' },
+            { label: 'K+ 6,1 mmol/L', flag: 'tăng' }
+          ],
+          stem: 'Bệnh nhân nam 26 tuổi phẫu thuật nội soi ruột thừa gây mê bằng Sevoflurane sau khởi mê bằng Propofol và Succinylcholine. Sau 20 phút xuất hiện co cứng cơ cắn kéo dài, tăng EtCO2 nhanh từ 36 lên 78 mmHg dù đã tăng tần số thở, kèm toan hỗn hợp và tăng kali máu trên khí máu động mạch.',
+          keyClues: ['co cứng cơ cắn', 'tăng EtCO2 nhanh', 'toan hỗn hợp và tăng kali máu'],
+          terms: ['Succinylcholine', 'EtCO2', 'Dantrolene'],
+          options: [
+            'Tiếp tục tăng thông khí phút giữ nguyên Sevoflurane và tiêm Bicarbonate đơn độc',
+            'Ngừng ngay Sevoflurane, tăng thông khí với FiO2 100%, tiêm tĩnh mạch Dantrolene 2,5 mg/kg và xử trí tăng kali máu',
+            'Đặt lại nội khí quản bằng liều Succinylcholine nhắc lại để giãn cơ cắn',
+            'Chỉ làm mát ngoài da bằng chăn lạnh và theo dõi nhiệt độ mỗi 15 phút'
+          ],
+          correctIndex: 1,
+          explanations: [
+            'Không dừng thuốc mê bốc hơi khiến phức hợp RYR1 tiếp tục giải phóng calci ồ ạt.',
+            'Chính xác: ngắt tác nhân khởi phát (Sevoflurane), tăng lưu lượng khí tươi FiO2 100% và dùng Dantrolene 2,5 mg/kg IV là can thiệp đặc hiệu cứu sống người bệnh.',
+            'Chống chỉ định nhắc lại Succinylcholine vì làm nặng thêm cơn tăng thân nhiệt ác tính và tăng kali máu đe dọa ngừng tim.',
+            'Làm mát chỉ là biện pháp hỗ trợ; không thay thế được Dantrolene và cắt nguồn thuốc mê bốc hơi.'
+          ],
+          attendingTip: 'Tăng EtCO2 không rõ nguyên nhân kèm tăng kali máu sau Succinylcholine là cặp dấu hiệu báo động MH trước cả khi sốt cao xuất hiện.',
+          reference: "Miller's Anesthesia, 9th ed., Ch. 35 · tr. 1142",
+          pdfPage: 1142,
+          highlightId: 'hl-dantrolene',
+          advisedRating: 2
+        },
+        {
+          id: 'GMHS #105',
+          moduleName: 'Dược lý Giãn cơ · Bước 1/2',
+          caseStep: { index: 1, total: 2, requiresPrev: null },
+          vitals: [
+            { k: 'HR', v: '112 /phút' },
+            { k: 'BP', v: '142/86 mmHg' },
+            { k: 'SpO2', v: '91%' },
+            { k: 'EtCO2', v: '44 mmHg' },
+            { k: 'T°', v: '36,6 °C' }
+          ],
+          abg: [],
+          stem: 'Bệnh nhân nữ 42 tuổi vừa tiêm Rocuronium 1,2 mg/kg để khởi mê chuỗi nhanh. Ngay sau đó xuất hiện tình huống không đặt được nội khí quản và không thể thông khí qua mask, độ bão hòa oxy bắt đầu giảm dần.',
+          keyClues: ['Rocuronium 1,2 mg/kg', 'không đặt được nội khí quản và không thể thông khí'],
+          terms: ['Sugammadex'],
+          options: [
+            'Dùng Neostigmine 0,07 mg/kg phối hợp Atropine ngay lập tức',
+            'Tiêm Sugammadex liều giải cứu 16 mg/kg IV đồng thời chuẩn bị đường thở phẫu thuật khẩn cấp',
+            'Chờ 20 phút cho Rocuronium tự thải trừ qua gan mật',
+            'Dùng Sugammadex liều 2 mg/kg giống mức hồi phục nông'
+          ],
+          correctIndex: 1,
+          explanations: [
+            'Neostigmine không thể hóa giải phong bế thần kinh cơ sâu ngay sau liều đặt nội khí quản.',
+            'Chính xác: Sugammadex 16 mg/kg bao bọc trực tiếp phân tử Rocuronium cho phép hóa giải tức thì, song song chuẩn bị đường thở phẫu thuật khẩn.',
+            'Trì hoãn chờ tự hồi phục sẽ dẫn đến thiếu oxy não không hồi phục.',
+            'Liều 2 mg/kg chỉ áp dụng khi đã có >= 2 đáp ứng TOF trở lên.'
+          ],
+          attendingTip: 'Trong ca lâm sàng tuần tự, nộp xong bước xử trí đường thở này sẽ mở khóa diễn biến bước 2/2.',
+          reference: 'Barash Clinical Anesthesia, 9th ed. · tr. 412',
+          pdfPage: 412,
+          highlightId: 'hl-sugam',
+          advisedRating: 2
+        },
+        {
+          id: 'GMHS #106',
+          moduleName: 'Cấp cứu Gây mê · Bước 2/2',
+          caseStep: { index: 2, total: 2, requiresPrev: 'GMHS #105' },
+          vitals: [
+            { k: 'HR', v: '48 /phút' },
+            { k: 'BP', v: '72/44 mmHg' },
+            { k: 'SpO2', v: '96%' },
+            { k: 'EtCO2', v: '28 mmHg' },
+            { k: 'T°', v: '36,5 °C' }
+          ],
+          abg: [{ label: 'QRS giãn rộng', flag: 'độc tính tim' }],
+          stem: 'Cùng bệnh nhân sau phong bế đám rối thần kinh bằng Bupivacaine 0,5% đường trên đòn xuất hiện ù tai, vị kim loại, sau đó co giật toàn thể và QRS giãn rộng tụt huyết áp nặng.',
+          keyClues: ['Bupivacaine 0,5%', 'co giật toàn thể và QRS giãn rộng'],
+          terms: ['Lipid Emulsion 20%'],
+          options: [
+            'Dùng Lidocaine 1,5 mg/kg IV để cắt rối loạn nhịp thất',
+            'Ngừng tiêm thuốc tê, kiểm soát đường thở 100% O2 và bolus Lipid Emulsion 20% 1,5 mL/kg ngay',
+            'Tiêm Vasopressin 40 UI kết hợp Amiodarone liều cao',
+            'Tiêm Propofol liều cao 2 mg/kg bất chấp tụt huyết áp'
+          ],
+          correctIndex: 1,
+          explanations: [
+            'Lidocaine là thuốc tê amid bổ sung, làm nặng thêm độc tính thần kinh và cơ tim.',
+            'Chính xác: Lipid Emulsion 20% 1,5 mL/kg IV là điều trị đặc hiệu hàng đầu cho LAST.',
+            'Vasopressin gây suy sụp tưới máu trong hồi sức LAST.',
+            'Propofol liều lớn làm tụt huyết áp nặng hơn và dung môi không thay thế được nhũ dịch Lipid 20%.'
+          ],
+          attendingTip: 'Ưu tiên Lipid Emulsion 20% ngay từ dấu hiệu thần kinh/tim mạch đầu tiên và tránh liều cao Epinephrine.',
+          reference: "Miller's Anesthesia, 9th ed., Ch. 35 · tr. 1145",
+          pdfPage: 1145,
+          highlightId: 'hl-last',
+          advisedRating: 2
+        }
+      ];
+
+      const PDF_BOOKS = [
+        {
+          id: 'millers',
+          title: "Miller's Anesthesia, 9th ed.",
+          authors: 'Michael A. Gropper et al.',
+          sizeLabel: '518 MB · 3.120 trang',
+          pages: {
+            1142: {
+              chapter: '35.2 Xử trí Cấp cứu Tăng thân nhiệt Ác tính',
+              paragraphs: [
+                'Rối loạn chuyển hóa cơ xương cấp tính liên quan đột biến RYR1 khởi phát khi tiếp xúc thuốc mê bốc hơi nhóm halogen hoặc Succinylcholine. Tăng sinh CO2 nội sinh là dấu hiệu biến đổi sớm nhất trên lâm sàng phòng mổ.'
+              ],
+              tableRows: [
+                { step: 'Ngắt tác nhân', dose: 'Tắt Sevoflurane · FiO2 100%', note: 'Tăng thông khí phút 2–3 lần' },
+                { step: 'Liều nạp đặc hiệu', dose: 'Dantrolene 2,5 mg/kg IV', note: 'Lặp lại mỗi 5 phút đến khi ổn định' },
+                { step: 'Pha chuẩn 20 mg', dose: '60 mL nước cất tiệt trùng', note: 'Bệnh nhân 70 kg cần ~9 lọ đầu' }
+              ],
+              highlights: [
+                {
+                  id: 'hl-etco2',
+                  color: 'amber',
+                  text: 'Tăng EtCO2 tiến triển nhanh không đáp ứng với tăng thông khí phút và co thắt cơ cắn sau Succinylcholine thường xuất hiện trước khi nhiệt độ trung tâm tăng rõ rệt.',
+                  clozeSeed: 'Dấu hiệu sớm của MH: {{c1::tăng EtCO2 nhanh}} và {{c2::co thắt cơ cắn}} xuất hiện trước khi sốt cao.'
+                },
+                {
+                  id: 'hl-dantrolene',
+                  color: 'teal',
+                  text: 'Liều nạp Dantrolene khởi đầu là 2,5 mg/kg tiêm tĩnh mạch nhanh qua đường truyền lớn, lặp lại mỗi 5 phút tới khi kiểm soát được tăng EtCO2 và co cứng cơ.',
+                  clozeSeed: 'Xử trí đặc hiệu MH: tiêm tĩnh mạch nhanh Dantrolene {{c1::2,5 mg/kg}}, nhắc lại mỗi 5 phút.'
+                }
+              ],
+              marginNote: 'Ghi chú cá nhân: phân công sẵn 2 người pha song song ngay khi nghi ngờ.'
+            },
+            1145: {
+              chapter: '35.4 Ngộ độc Thuốc tê Toàn thân (LAST)',
+              paragraphs: [
+                'Hấp thu nhanh thuốc tê vào hệ tuần hoàn gây kích thích rồi ức chế thần kinh trung ương và dẫn truyền cơ tim.'
+              ],
+              tableRows: [
+                { step: 'Bolus khởi đầu', dose: 'Lipid 20% 1,5 mL/kg IV', note: 'Trong 1 phút (~100 mL nếu > 70 kg)' },
+                { step: 'Truyền duy trì', dose: '0,25 mL/kg/phút', note: 'Tối thiểu 10 phút sau ổn định' }
+              ],
+              highlights: [
+                {
+                  id: 'hl-last',
+                  color: 'teal',
+                  text: 'Ngộ độc thuốc tê toàn thân (LAST) xử trí bằng bolus tĩnh mạch nhũ dịch Lipid 20% 1,5 mL/kg trong 1 phút, tiếp theo truyền duy trì 0,25 mL/kg/phút.',
+                  clozeSeed: 'Điều trị đặc hiệu LAST: bolus tĩnh mạch Lipid Emulsion 20% {{c1::1,5 mL/kg}}, truyền duy trì {{c2::0,25 mL/kg/phút}}.'
+                }
+              ],
+              marginNote: 'Ghi chú cá nhân: tránh Vasopressin và giữ Epinephrine <= 1 mcg/kg.'
+            }
+          }
+        },
+        {
+          id: 'barash',
+          title: 'Barash Clinical Anesthesia, 9th ed.',
+          authors: 'Bruce F. Cullen et al.',
+          sizeLabel: '342 MB · 1.840 trang',
+          pages: {
+            412: {
+              chapter: '18.3 Thuốc giãn cơ & Hóa giải Cyclodextrin',
+              paragraphs: ['Sugammadex tạo phức chelate tỷ lệ 1:1 bao bọc chọn lọc Rocuronium và Vecuronium trong huyết tương.'],
+              tableRows: [
+                { step: 'Phục hồi nông', dose: '2 mg/kg', note: 'Khi TOF >= 2' },
+                { step: 'Giải cứu tức thì', dose: '16 mg/kg', note: 'Ngay sau Rocuronium 1,2 mg/kg' }
+              ],
+              highlights: [
+                {
+                  id: 'hl-sugam',
+                  color: 'amber',
+                  text: 'Trong tình huống không đặt được nội khí quản và không thông khí được ngay sau Rocuronium, liều Sugammadex giải cứu là 16 mg/kg.',
+                  clozeSeed: 'Liều Sugammadex giải cứu khẩn cấp ngay sau Rocuronium 1,2 mg/kg là {{c1::16 mg/kg}}.'
+                }
+              ],
+              marginNote: 'Theo dõi thông khí sau hóa giải ở bệnh nhân béo phì.'
+            }
+          }
+        },
+        {
+          id: 'morgan',
+          title: 'Morgan & Mikhail Clinical Anesthesiology',
+          authors: 'John F. Butterworth IV',
+          sizeLabel: '214 MB · 1.410 trang',
+          pages: {
+            208: {
+              chapter: '12.1 Đánh giá Đường thở Tiền mê',
+              paragraphs: ['Đánh giá đa yếu tố gồm Mallampati, khoảng cách cằm-giáp, độ há miệng và khả năng đưa hàm dưới ra trước.'],
+              tableRows: [],
+              highlights: [],
+              marginNote: 'Kết hợp bảng điểm El-Ganzouri khi tiền mê.'
+            }
+          }
+        }
+      ];
+
+      const INITIAL_CARDS = [
+        {
+          id: 'fc-1',
+          deck: 'Cấp cứu Gây mê',
+          template: 'Tăng thân nhiệt ác tính: liều nạp tĩnh mạch đầu tiên của Dantrolene là {{c1::2,5 mg/kg}} và tắt ngay {{c2::thuốc mê bốc hơi}}.',
+          extra: 'Lặp lại mỗi 5 phút đến khi EtCO2 ổn định và giảm co cứng cơ.',
+          sourceLabel: 'GMHS #104 · Miller tr. 1142',
+          questionIdx: 0
+        },
+        {
+          id: 'fc-2',
+          deck: 'Cấp cứu Gây mê',
+          template: 'Ngộ độc thuốc tê LAST: bolus khởi đầu Lipid Emulsion 20% liều {{c1::1,5 mL/kg}} và truyền duy trì {{c2::0,25 mL/kg/phút}}.',
+          extra: 'Tránh Vasopressin, chẹn kênh calci và thuốc tê nhóm amid bổ sung.',
+          sourceLabel: 'GMHS #106 · Miller tr. 1145',
+          questionIdx: 2
+        },
+        {
+          id: 'fc-3',
+          deck: 'Dược lý Giãn cơ',
+          template: 'Hóa giải tức thì ngay sau Rocuronium 1,2 mg/kg dùng Sugammadex liều {{c1::16 mg/kg}} qua đường tĩnh mạch.',
+          extra: 'Mức thông thường (TOF >= 2): 2 mg/kg; giãn cơ sâu (PTC 1-2): 4 mg/kg.',
+          sourceLabel: 'GMHS #105 · Barash tr. 412',
+          questionIdx: 1
+        }
+      ];
+
+      const state = {
+        device: 'desktop',
+        theme: 'dark',
+        serif: false,
+        desktopNav: 'dashboard',
+        sidebarManual: null, // null = auto (240px except Workbench=52px)
+        dashChartMode: 'trend',
+        hoverPtIdx: 2, // Th10 default highlight
+        workbenchMode: 'tutor',
+        splitOpen: true,
+        splitPct: 50,
+        splitSwapped: false,
+        rightPaneTab: 'pdf',
+        selectedTerm: 'Dantrolene',
+        activeQuestionIdx: 0,
+        answers: {},
+        keyCluesOn: true,
+        activeBookId: 'millers',
+        activePage: 1142,
+        selectedHighlightId: 'hl-dantrolene',
+        inlineClozeOpen: true,
+        inlineClozeDraft: 'Xử trí đặc hiệu MH: tiêm tĩnh mạch nhanh Dantrolene {{c1::2,5 mg/kg}}, nhắc lại mỗi 5 phút.',
+        inlineClozeSavedMsg: '',
+        librarySearch: '',
+        libraryHighlightColor: 'amber',
+        cards: INITIAL_CARDS.slice(),
+        activeCardIdx: 0,
+        cardRevealed: false,
+        dueMcqCount: 18,
+        dueFlashCount: 14,
+        imeComposing: false,
+        examRemainingSec: 44 * 60 + 18,
+        examSubmitted: false,
+        driveConnected: true,
+        lastSyncNote: 'Đồng bộ delta mới nhất 6 phút trước',
+        mobileTab: 'study',
+        mobileSheetOpen: false,
+        mobileTermPopover: null,
+        mobileChromeHidden: false,
+        mobileCardSwipeFeedback: ''
+      };
+
+      function applyHashRoute() {
+        const raw = (window.location.hash || '').replace('#', '').toLowerCase();
+        if (!raw) return;
+        const parts = raw.split('-');
+        if (parts.includes('light')) state.theme = 'light';
+        if (parts.includes('dark')) state.theme = 'dark';
+        if (parts[0] === 'mobile') {
+          state.device = 'mobile';
+          state.mobileTab = ['dashboard', 'study', 'library', 'cards'].includes(parts[1]) ? parts[1] : 'study';
+        } else if (['dashboard', 'workbench', 'library', 'flashcards', 'sync'].includes(parts[0])) {
+          state.device = 'desktop';
+          state.desktopNav = parts[0];
+        }
+      }
+
+      const appHost = document.getElementById('appHost');
+      const cmdDialog = document.getElementById('cmdDialog');
+      const cmdSearchInput = document.getElementById('cmdSearchInput');
+      const cmdResults = document.getElementById('cmdResults');
+
+      function applyThemeAndFont() {
+        document.documentElement.dataset.theme = state.theme;
+        const meta = document.querySelector('meta[name="color-scheme"]');
+        if (meta) meta.setAttribute('content', state.theme === 'dark' ? 'dark' : 'light');
+        document.body.classList.toggle('reading-serif', state.serif);
+      }
+
+      function escapeHtml(str) {
+        return String(str).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+      }
+
+      function renderClozeHtml(template, revealed) {
+        return escapeHtml(template).replace(/\{\{c\d+::([^}]+)\}\}/g, (_, ans) =>
+          revealed ? `<span class="cloze-blank">${ans}</span>` : `<span class="cloze-blank">[...]</span>`
+        );
+      }
+
+      function formatStemHtml(q, showClues) {
+        let html = escapeHtml(q.stem);
+        const tokens = [];
+        q.terms.forEach((term, idx) => {
+          const safe = escapeHtml(term);
+          const sel = state.selectedTerm === term ? 'is-selected' : '';
+          const tok = `@@TERM_${idx}@@`;
+          tokens.push({ tok, term: safe, html: `<button type="button" class="term-link ${sel}" data-action="inspect-term" data-term="${safe}">${safe}</button>` });
+          html = html.replace(safe, tok);
+        });
+        if (showClues) {
+          q.keyClues.forEach((phrase) => {
+            let pattern = escapeHtml(phrase);
+            tokens.forEach((t) => { pattern = pattern.replace(t.term, t.tok); });
+            if (html.includes(pattern)) {
+              const marked = pattern
+                .split(/(@@TERM_\d+@@)/)
+                .map((seg) => (/^@@TERM_\d+@@$/.test(seg) || !seg ? seg : `<mark class="clue-mark">${seg}</mark>`))
+                .join('');
+              html = html.replace(pattern, marked);
+            }
+          });
+        }
+        tokens.forEach((t) => { html = html.replace(t.tok, t.html); });
+        return html;
+      }
+
+      function isQuestionLocked(q) {
+        if (!q.caseStep || !q.caseStep.requiresPrev) return false;
+        const prev = state.answers[q.caseStep.requiresPrev];
+        return !(prev && prev.submitted);
+      }
+
+      function smoothBellCurve(pts) {
+        // Horizontal tangent C1 continuity for sculptural multi-series arcs
+        let d = `M ${pts[0][0].toFixed(1)},${pts[0][1].toFixed(1)}`;
+        for (let i = 0; i < pts.length - 1; i++) {
+          const [x1, y1] = pts[i];
+          const [x2, y2] = pts[i + 1];
+          const mx = (x1 + x2) / 2;
+          d += ` C ${mx.toFixed(1)},${y1.toFixed(1)} ${mx.toFixed(1)},${y2.toFixed(1)} ${x2.toFixed(1)},${y2.toFixed(1)}`;
+        }
+        return d;
+      }
+
+      function renderLuminousChartSvg() {
+        const w = 960, h = 256, padL = 44, padR = 16, padT = 14, upZero = 142, dateY = 166, downZero = 180, downBottom = 250;
+        const innerW = w - padL - padR;
+        const xAt = (i) => padL + (i / (MONTH_POINTS.length - 1)) * innerW;
+        const yUp = (v) => upZero - (v / 120) * (upZero - padT);
+        const yDown = (v) => downZero + (v / 90) * (downBottom - downZero);
+
+        const upGrids = [120, 90, 60, 30, 0].map((v) => {
+          const y = yUp(v).toFixed(1);
+          return `<line x1="${padL}" y1="${y}" x2="${w - padR}" y2="${y}" stroke="var(--border)" stroke-width="1"/>
+                  <text x="0" y="${Number(y) + 4}" fill="var(--text-muted)" font-size="11" font-family="var(--font-mono)">${v}</text>`;
+        }).join('');
+
+        const downGrids = [0, 30, 60, 90].map((v) => {
+          const y = yDown(v).toFixed(1);
+          return `<line x1="${padL}" y1="${y}" x2="${w - padR}" y2="${y}" stroke="var(--border)" stroke-width="1"/>
+                  <text x="0" y="${Number(y) + 4}" fill="var(--text-muted)" font-size="11" font-family="var(--font-mono)">${v}</text>`;
+        }).join('');
+
+        const seriesColors = ['var(--warn)', 'var(--ok)', 'var(--info)', 'var(--coral)', 'var(--text-muted)'];
+        const upperPaths = seriesColors.map((col, sIdx) => {
+          const pts = MONTH_POINTS.map((m, i) => [xAt(i), yUp(m.curves[sIdx])]);
+          const glow = sIdx === 0 && state.theme === 'dark' ? 'filter="url(#leadGlow)"' : '';
+          return `<path d="${smoothBellCurve(pts)}" fill="none" stroke="${col}" stroke-width="${sIdx === 0 ? '2.5' : '2.1'}" stroke-linecap="round" ${glow}/>`;
+        }).join('');
+
+        const refOpacities = [0.52, 0.40, 0.30, 0.21, 0.13];
+        const lowerPaths = refOpacities.map((op, sIdx) => {
+          const pts = MONTH_POINTS.map((m, i) => [xAt(i), yDown(m.volCurves[sIdx])]);
+          return `<path d="${smoothBellCurve(pts)}" fill="none" stroke="var(--reflection-stroke)" stroke-opacity="${op}" stroke-width="1.4" stroke-linecap="round"/>`;
+        }).join('');
+
+        const hi = Math.min(state.hoverPtIdx, MONTH_POINTS.length - 1);
+        const hx = xAt(hi).toFixed(1);
+
+        return `
+          <svg viewBox="0 0 ${w} ${h}" style="width: 100%; height: auto; display: block;" role="img" aria-label="Biểu đồ năng lực và khối lượng ôn tập theo 5 chuyên đề">
+            <defs>
+              <filter id="leadGlow" x="-15%" y="-35%" width="130%" height="170%">
+                <feGaussianBlur stdDeviation="4" result="blur"/>
+                <feMerge><feMergeNode in="blur"/><feMergeNode in="SourceGraphic"/></feMerge>
+              </filter>
+            </defs>
+            ${upGrids}
+            ${downGrids}
+            ${lowerPaths}
+            ${upperPaths}
+            <line x1="${hx}" y1="${padT}" x2="${hx}" y2="${downBottom}" stroke="var(--border-strong)" stroke-width="1" stroke-dasharray="3 3"/>
+            ${MONTH_POINTS.map((m, i) => `
+              <text x="${xAt(i).toFixed(1)}" y="${dateY}" text-anchor="${i === 0 ? 'start' : i === MONTH_POINTS.length - 1 ? 'end' : 'middle'}" fill="${i === hi ? 'var(--text-primary)' : 'var(--text-muted)'}" font-size="12" font-family="var(--font-mono)">${m.label}</text>
+              <rect x="${(xAt(i) - 56).toFixed(1)}" y="0" width="112" height="${h}" fill="transparent" style="cursor: pointer;" data-action="hover-pt" data-idx="${i}"/>
+            `).join('')}
+          </svg>
+        `;
+      }
+
+      function renderHeatmapSvg() {
+        const cols = 20, rows = 7, cell = 18, gap = 6;
+        const cells = [];
+        for (let c = 0; c < cols; c++) {
+          for (let r = 0; r < rows; r++) {
+            const val = (c * 13 + r * 7 + c * r) % 5;
+            const fill = val === 0 ? 'var(--bg-raised)' : val < 3 ? 'var(--accent-soft)' : 'var(--accent)';
+            const op = val === 3 ? '0.65' : '1';
+            cells.push(`<rect x="${c * (cell + gap)}" y="${r * (cell + gap)}" width="${cell}" height="${cell}" rx="4" fill="${fill}" opacity="${op}"/>`);
+          }
+        }
+        return `<svg viewBox="0 0 ${cols * (cell + gap)} ${rows * (cell + gap)}" style="width: 100%; max-height: 210px; display: block;" role="img" aria-label="Heatmap tần suất 12 tuần">${cells.join('')}</svg>`;
+      }
+
+      function renderDashboardDesktop() {
+        const pt = MONTH_POINTS[Math.min(state.hoverPtIdx, MONTH_POINTS.length - 1)];
+        const maxForecast = Math.max(...FORECAST_7D.map((d) => d.count));
+        const heroImg = state.theme === 'dark' ? './assets/anesthesia_hero_dark.jpg' : './assets/anesthesia_hero_light.jpg';
+
+        return `
+          <div class="dash-wrap">
+            <div class="dash-header">
+              <h1 class="dash-title">Tháng 12<span class="year-muted">2026</span></h1>
+              <div style="display: flex; align-items: center; gap: 12px;">
+                <button type="button" class="primary-btn" data-action="go-workbench">Ôn ${state.dueMcqCount} câu MCQ</button>
+                <button type="button" class="secondary-btn" data-action="go-flashcards">Ôn ${state.dueFlashCount} thẻ Cloze</button>
+              </div>
+            </div>
+
+            <section class="hero-row" aria-label="Hàng đợi hôm nay và độ chính xác">
+              <article class="hero-card">
+                <div style="position: relative; z-index: 2; display: flex; flex-direction: column; justify-content: space-between; gap: 12px; height: 100%; max-width: 56%;">
+                  <div style="display: flex; flex-direction: column; gap: 6px;">
+                    <span class="stat-label">Hàng đợi đến hạn hôm nay</span>
+                    <div class="stat-figure">${state.dueMcqCount + state.dueFlashCount} <span style="font-size: 16px; font-weight: 400; color: var(--text-secondary);">mục</span></div>
+                    <span class="stat-delta"><span class="mono">${state.dueMcqCount}</span> MCQ · <span class="mono">${state.dueFlashCount}</span> thẻ Cloze</span>
+                  </div>
+                  <div style="display: flex; gap: 16px; flex-wrap: wrap;">
+                    <button type="button" class="quiet-link" data-action="go-workbench">Tutor · Cấp cứu Gây mê</button>
+                    <button type="button" class="quiet-link" data-action="go-pdf-page" data-book="millers" data-page="1142">Miller's tr. 1142</button>
+                  </div>
+                </div>
+                <div class="hero-object-wrap">
+                  <img class="hero-object-img" src="${heroImg}" alt="Đèn soi thanh quản Macintosh và lọ thuốc gây mê" />
+                </div>
+              </article>
+
+              <article class="hero-card">
+                <div style="display: flex; flex-direction: column; gap: 6px;">
+                  <span class="stat-label">Độ chính xác Tutor</span>
+                  <div class="stat-figure">85,2%</div>
+                  <span class="stat-delta">+4,8% ↑ <span style="color: var(--text-muted); font-weight: 400;">vs tháng trước (<span class="mono">184 / 216</span> câu)</span></span>
+                </div>
+                <div style="padding-top: 12px; border-top: 1px solid var(--border); display: flex; justify-content: space-between; font-size: 12px; color: var(--text-secondary);">
+                  <span>Exam <span class="mono" style="color: var(--text-primary); font-weight: 500;">82,0%</span> (<span class="mono">123/150</span>)</span>
+                  <span>Thành thạo <span class="mono" style="color: var(--text-primary); font-weight: 500;">412 / 780</span></span>
+                </div>
+              </article>
+            </section>
+
+            <section class="chart-panel" aria-label="Biểu đồ năng lực và phản chiếu ôn tập">
+              <div class="panel-head">
+                <div style="display: flex; flex-direction: column; gap: 6px;">
+                  <span class="stat-label">Tỷ lệ nhớ FSRS-5 & Phân bố theo 5 chuyên đề</span>
+                  <div style="display: flex; align-items: baseline; gap: 16px; flex-wrap: wrap;">
+                    <span class="stat-figure">91,4%</span>
+                    <span class="stat-delta">+3,1% ↑ <span style="color: var(--text-muted); font-weight: 400;">vs tháng trước</span></span>
+                    <span style="font-size: 12px; color: var(--text-muted);"><span class="mono">${pt.label}</span> · tích lũy <span class="mono">${pt.totalMastery}</span> mục · ôn lại <span class="mono">${pt.totalVol}</span> lượt</span>
+                  </div>
+                </div>
+                <div class="segmented">
+                  <button type="button" class="seg-btn" aria-pressed="${state.dashChartMode === 'trend'}" data-action="dash-chart" data-mode="trend">Đường cong</button>
+                  <button type="button" class="seg-btn" aria-pressed="${state.dashChartMode === 'heatmap'}" data-action="dash-chart" data-mode="heatmap">12 tuần</button>
+                </div>
+              </div>
+
+              ${state.dashChartMode === 'trend' ? renderLuminousChartSvg() : renderHeatmapSvg()}
+
+              <div class="chart-footer-grid">
+                <div style="display: flex; flex-direction: column; gap: 8px;">
+                  <div class="panel-head">
+                    <span style="font-size: 13px; font-weight: 500;">Phân bố mức nắm vững</span>
+                    <span style="font-size: 12px; color: var(--text-muted);"><span class="mono">780</span> câu hỏi</span>
+                  </div>
+                  <div class="mastery-bar">
+                    <div style="width: 52.8%; background: var(--ok);"></div>
+                    <div style="width: 24.9%; background: var(--info);"></div>
+                    <div style="width: 11.3%; background: var(--warn);"></div>
+                    <div style="width: 11.0%; background: var(--border-strong);"></div>
+                  </div>
+                  <div class="mastery-legend">
+                    <span class="legend-item"><span class="legend-dot" style="background: var(--ok);"></span>Thành thạo <span class="mono">412</span></span>
+                    <span class="legend-item"><span class="legend-dot" style="background: var(--info);"></span>Đang học <span class="mono">194</span></span>
+                    <span class="legend-item"><span class="legend-dot" style="background: var(--warn);"></span>Cần ôn lại <span class="mono">88</span></span>
+                    <span class="legend-item"><span class="legend-dot" style="background: var(--border-strong);"></span>Chưa học <span class="mono">86</span></span>
+                  </div>
+                </div>
+
+                <div style="display: flex; flex-direction: column; gap: 6px;">
+                  <div class="panel-head">
+                    <span style="font-size: 13px; font-weight: 500;">Dự báo 7 ngày tới</span>
+                    <span style="font-size: 12px; color: var(--text-muted);"><span class="mono">154</span> lượt</span>
+                  </div>
+                  <div class="forecast-strip">
+                    ${FORECAST_7D.map((d) => {
+                      const hPx = Math.max(10, Math.round((d.count / maxForecast) * 32));
+                      return `
+                        <div class="forecast-col">
+                          <span class="mono" style="font-size: 11px; color: ${d.today ? 'var(--accent)' : 'var(--text-secondary)'};">${d.count}</span>
+                          <div class="forecast-bar ${d.today ? 'is-today' : ''}" style="height: ${hPx}px;"></div>
+                          <span style="font-size: 11px; color: var(--text-muted);">${d.label}</span>
+                        </div>
+                      `;
+                    }).join('')}
+                  </div>
+                </div>
+              </div>
+            </section>
+          </div>
+        `;
+      }
+
+      function renderPdfBookPanel(compact = false) {
+        const book = PDF_BOOKS.find((b) => b.id === state.activeBookId) || PDF_BOOKS[0];
+        const pageKeys = Object.keys(book.pages).map(Number);
+        const pageNum = book.pages[state.activePage] ? state.activePage : pageKeys[0];
+        const pageData = book.pages[pageNum];
+        const activeHl = pageData.highlights.find((h) => h.id === state.selectedHighlightId) || pageData.highlights[0] || null;
+        const term = state.librarySearch.trim().toLowerCase();
+
+        const hlSearch = (txt) => {
+          const safe = escapeHtml(txt);
+          if (!term) return safe;
+          const idx = safe.toLowerCase().indexOf(term);
+          if (idx < 0) return safe;
+          return `${safe.slice(0, idx)}<mark class="clue-mark">${safe.slice(idx, idx + term.length)}</mark>${safe.slice(idx + term.length)}`;
+        };
+
+        return `
+          <div class="pdf-sheet">
+            <div class="pdf-running-head">
+              <span>${escapeHtml(book.title)} · ${escapeHtml(pageData.chapter)}</span>
+              <span class="mono">tr. ${pageNum}</span>
+            </div>
+            ${pageData.paragraphs.map((p) => `<p class="reading-copy" style="margin: 0; color: var(--text-secondary);">${hlSearch(p)}</p>`).join('')}
+            ${pageData.tableRows && pageData.tableRows.length && !compact ? `
+              <table class="pdf-table">
+                <thead><tr><th>Giai đoạn</th><th>Phác đồ liều</th><th>Lưu ý thực hành</th></tr></thead>
+                <tbody>
+                  ${pageData.tableRows.map((r) => `<tr><td>${escapeHtml(r.step)}</td><td class="mono">${escapeHtml(r.dose)}</td><td style="color: var(--text-secondary);">${escapeHtml(r.note)}</td></tr>`).join('')}
+                </tbody>
+              </table>
+            ` : ''}
+            ${pageData.highlights.map((h) => `
+              <div class="pdf-highlight-wrap ${activeHl && activeHl.id === h.id ? 'is-selected' : ''}">
+                <button type="button" style="text-align: left; display: block; width: 100%;" data-action="select-highlight" data-hl="${h.id}">
+                  <span class="reading-copy pdf-highlight ${h.color === 'teal' ? 'is-teal' : ''} ${activeHl && activeHl.id === h.id ? 'is-active' : ''}">${hlSearch(h.text)}</span>
+                </button>
+              </div>
+            `).join('')}
+            ${pageData.marginNote ? `
+              <div style="padding: 12px; border-left: 2px solid var(--accent); background: var(--bg-raised); border-radius: 0 8px 8px 0; font-size: 13px; color: var(--text-secondary);">
+                ${hlSearch(pageData.marginNote)}
+              </div>
+            ` : ''}
+          </div>
+          ${compact && state.inlineClozeOpen ? renderInlineClozeDrawer(pageNum, true) : ''}
+        `;
+      }
+
+      function renderInlineClozeDrawer(pageNum, compact = false) {
+        return `
+          <div class="inline-cloze-drawer">
+            <div style="display: flex; align-items: center; justify-content: space-between; gap: 8px;">
+              <span style="font-size: 12px; font-weight: 500; color: var(--text-primary);">Tạo thẻ Cloze · trang ${pageNum}</span>
+              <div style="display: flex; gap: 8px;">
+                <button type="button" class="ghost-btn" style="height: 28px; padding: 0 8px;" data-action="wrap-cloze">Bọc {{c1::...}}</button>
+                <button type="button" class="ghost-btn" style="height: 28px; padding: 0 8px;" data-action="close-inline-cloze">${svgIcon('close', 14)}</button>
+              </div>
+            </div>
+            <textarea id="inlineClozeInput" rows="${compact ? 2 : 2}" class="field-textarea" placeholder="Nhập nội dung Cloze tiếng Việt có dấu">${escapeHtml(state.inlineClozeDraft)}</textarea>
+            <div style="display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap;">
+              <span style="font-size: 12px; color: var(--text-muted);">${escapeHtml(state.inlineClozeSavedMsg || 'Lưu vào Cấp cứu Gây mê')}</span>
+              <button type="button" class="secondary-btn" style="height: 32px; padding: 0 12px;" data-action="save-inline-cloze">Lưu vào FSRS</button>
+            </div>
+          </div>
+        `;
+      }
+
+      function renderInspectorPanel() {
+        const term = PERSONAL_TERMS[state.selectedTerm] || PERSONAL_TERMS.Dantrolene;
+        return `
+          <div class="chart-panel" style="padding: 20px;">
+            <div class="panel-head">
+              <div>
+                <h3 class="panel-title">${escapeHtml(term.title)}</h3>
+                <span class="panel-sub">${escapeHtml(term.source)}</span>
+              </div>
+              <span class="keycap" style="color: var(--info); border-color: var(--info);">Kho cá nhân</span>
+            </div>
+            <div style="padding: 12px; border-radius: 8px; background: var(--bg-page); border: 1px solid var(--border); display: flex; flex-direction: column; gap: 8px;">
+              <span style="font-size: 12px; color: var(--text-muted);">Trích đoạn highlight của bạn</span>
+              <p class="reading-copy" style="margin: 0; font-size: 14px; line-height: 22px;">"${escapeHtml(term.quote)}"</p>
+            </div>
+            <div style="display: flex; flex-direction: column; gap: 4px;">
+              <span style="font-size: 12px; color: var(--text-muted);">Ghi chú cá nhân</span>
+              <p style="margin: 0; font-size: 13px; color: var(--text-secondary);">${escapeHtml(term.note)}</p>
+            </div>
+            <div style="padding: 12px; border-radius: 8px; background: var(--bg-raised); display: flex; flex-direction: column; gap: 8px;">
+              <span style="font-size: 12px; color: var(--text-muted);">Thẻ Cloze liên quan</span>
+              <div style="font-size: 13px;">${renderClozeHtml(term.linkedCloze, true)}</div>
+            </div>
+            <div style="display: flex; gap: 8px; flex-wrap: wrap;">
+              <button type="button" class="primary-btn" style="height: 32px; padding: 0 12px;" data-action="jump-pdf-evidence" data-page="${term.page}" data-hl="${term.highlightId}">Mở trang PDF bên cạnh</button>
+              <button type="button" class="secondary-btn" style="height: 32px; padding: 0 12px;" data-action="go-flashcards">Mở bộ thẻ Cloze</button>
+            </div>
+          </div>
+        `;
+      }
+
+      function renderWorkbenchDesktop() {
+        const q = QUESTIONS[state.activeQuestionIdx];
+        const ans = state.answers[q.id] || { selected: null, submitted: false, flagged: false, fsrsRating: q.advisedRating };
+        const isExam = state.workbenchMode === 'exam';
+        const locked = isQuestionLocked(q);
+        const showClues = !isExam && state.keyCluesOn;
+        const showEval = isExam ? state.examSubmitted : ans.submitted;
+        const mins = String(Math.floor(state.examRemainingSec / 60)).padStart(2, '0');
+        const secs = String(state.examRemainingSec % 60).padStart(2, '0');
+        const leftPct = state.splitOpen ? state.splitPct : 100;
+        const rightPct = 100 - leftPct;
+
+        return `
+          <div>
+            <div class="workbench-subbar">
+              <div style="display: flex; align-items: center; gap: 12px;">
+                <span style="font-size: 13px; color: var(--text-secondary);">${escapeHtml(q.moduleName)} / <span class="mono" style="color: var(--text-primary); font-weight: 500;">${q.id}</span></span>
+                <div class="segmented">
+                  ${QUESTIONS.map((_, idx) => `
+                    <button type="button" class="seg-btn" aria-pressed="${state.activeQuestionIdx === idx}" data-action="select-q" data-idx="${idx}">${idx + 1}</button>
+                  `).join('')}
+                </div>
+              </div>
+              <div class="segmented">
+                <button type="button" class="seg-btn" aria-pressed="${!isExam}" data-action="wb-mode" data-mode="tutor">Tutor</button>
+                <button type="button" class="seg-btn" aria-pressed="${isExam}" data-action="wb-mode" data-mode="exam">Exam${isExam ? ` · ${mins}:${secs}` : ''}</button>
+              </div>
+              <div style="display: flex; align-items: center; gap: 8px;">
+                ${!isExam ? `<button type="button" class="ghost-btn ${state.keyCluesOn ? 'is-active' : ''}" data-action="toggle-clues"><span style="width: 6px; height: 6px; border-radius: 6px; background: ${state.keyCluesOn ? 'var(--accent)' : 'var(--text-muted)'};"></span><span>Manh mối</span><span class="keycap">H</span></button>` : `<span class="panel-sub">Khóa gợi ý khi thi</span>`}
+                <button type="button" class="ghost-btn ${state.splitOpen ? 'is-active' : ''}" data-action="toggle-split">${svgIcon('split', 14)}<span>Chia đôi</span><span class="keycap">Ctrl+\\</span></button>
+                ${state.splitOpen ? `<button type="button" class="ghost-btn" data-action="swap-split">${svgIcon('swap', 14)}<span>Đổi bên</span><span class="keycap">Alt+S</span></button>` : ''}
+                <button type="button" class="ghost-btn ${ans.flagged ? 'is-active' : ''}" data-action="toggle-flag">${svgIcon('flag', 14)}<span>${ans.flagged ? 'Đã gắn cờ' : 'Gắn cờ'}</span></button>
+              </div>
+            </div>
+
+            <div class="split-host" id="splitHost">
+              <section class="desk-pane" style="width: ${leftPct}%; ${state.splitSwapped && state.splitOpen ? 'order: 3;' : 'order: 1;'}" aria-label="Bàn lâm sàng QBank">
+                ${locked ? `
+                  <div class="chart-panel" style="max-width: 56ch; padding: 24px;">
+                    <h2 class="panel-title">Bước ${q.caseStep.index}/${q.caseStep.total} đang khóa</h2>
+                    <p class="panel-sub" style="margin: 0; font-size: 13px; color: var(--text-secondary);">Hoàn thành và nộp đáp án cho ${q.caseStep.requiresPrev} để mở tiếp bước lâm sàng này.</p>
+                    <div><button type="button" class="primary-btn" data-action="select-q" data-idx="${state.activeQuestionIdx - 1}">Quay lại ${q.caseStep.requiresPrev}</button></div>
+                  </div>
+                ` : `
+                  <div class="monitor-bar" aria-label="Dải sinh hiệu lâm sàng">
+                    <div class="monitor-top">
+                      <div class="vitals-row">
+                        ${q.vitals.map((v) => {
+                          const parts = v.v.split(' ');
+                          return `<span class="vital-chip"><span class="vital-k">${v.k}</span><span class="vital-v">${escapeHtml(parts[0])}</span>${parts[1] ? `<span class="vital-k">${escapeHtml(parts.slice(1).join(' '))}</span>` : ''}</span>`;
+                        }).join('')}
+                      </div>
+                      <svg width="96" height="24" viewBox="0 0 96 24" aria-hidden="true">
+                        <line x1="0" y1="20" x2="96" y2="20" stroke="var(--border)" stroke-width="1" stroke-dasharray="2 2"/>
+                        <path d="M2 20 L10 20 C12 20 13 8 15 7 L29 4.5 C30 4.5 31 20 33 20 L42 20 C44 20 45 7 47 6 L61 3.5 C62 3.5 63 20 65 20 L74 20 C76 20 77 6 79 5 L94 2.5" fill="none" stroke="var(--accent)" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+                      </svg>
+                    </div>
+                    ${q.abg.length ? `
+                      <div style="display: flex; flex-wrap: wrap; gap: 16px; padding-top: 8px; border-top: 1px solid var(--border); align-items: baseline; font-size: 12px;">
+                        <span class="vital-k">Khí máu động mạch</span>
+                        ${q.abg.map((a) => `<span><span class="mono" style="color: var(--text-primary);">${escapeHtml(a.label)}</span> <span style="color: var(--warn);">(${escapeHtml(a.flag)})</span></span>`).join('')}
+                      </div>
+                    ` : ''}
+                  </div>
+
+                  <p class="stem-measure reading-copy">${formatStemHtml(q, showClues)}</p>
+
+                  <div class="option-list">
+                    ${q.options.map((opt, idx) => {
+                      let cls = '';
+                      if (showEval) {
+                        if (idx === q.correctIndex) cls = 'is-correct';
+                        else if (ans.selected === idx) cls = 'is-wrong';
+                      } else if (ans.selected === idx) cls = 'is-selected';
+                      return `
+                        <button type="button" class="option-btn ${cls}" ${showEval ? 'disabled' : ''} data-action="pick-opt" data-opt="${idx}">
+                          <span class="keycap">${idx + 1}</span>
+                          <span>${escapeHtml(opt)}</span>
+                          <span style="color: var(--ok);">${showEval && idx === q.correctIndex ? svgIcon('check', 16) : ''}</span>
+                        </button>
+                      `;
+                    }).join('')}
+                  </div>
+
+                  <div style="display: flex; align-items: center; justify-content: space-between; gap: 12px; max-width: 64ch; flex-wrap: wrap;">
+                    ${!showEval ? `
+                      <button type="button" class="primary-btn" data-action="submit-q">${isExam ? 'Lưu lựa chọn / Nộp bài thi' : 'Nộp đáp án (Enter)'}</button>
+                    ` : `
+                      <button type="button" class="secondary-btn" data-action="next-q">Câu tiếp theo</button>
+                    `}
+                  </div>
+
+                  ${showEval ? `
+                    <div class="explanation-box">
+                      <div style="display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap;">
+                        <span style="font-weight: 500; color: ${ans.selected === q.correctIndex ? 'var(--ok)' : 'var(--danger)'};">
+                          ${ans.selected === q.correctIndex ? 'Đáp án đúng' : 'Đáp án chưa chính xác'}
+                        </span>
+                        <button type="button" class="quiet-link" data-action="jump-pdf-evidence" data-page="${q.pdfPage}" data-hl="${q.highlightId}">
+                          ${escapeHtml(q.reference)}
+                        </button>
+                      </div>
+                      <p style="margin: 0; font-size: 13px; color: var(--text-secondary);">${escapeHtml(q.explanations[q.correctIndex])}</p>
+                      <div style="padding: 12px; border-radius: 8px; background: var(--bg-page); font-size: 13px; color: var(--text-primary);">
+                        <span style="font-weight: 500;">Điểm lâm sàng cốt lõi:</span> ${escapeHtml(q.attendingTip)}
+                      </div>
+                      <div style="border-top: 1px solid var(--border); padding-top: 12px; display: flex; flex-direction: column; gap: 8px;">
+                        <span style="font-size: 12px; color: var(--text-secondary);">Đánh giá FSRS-5 sau câu hỏi</span>
+                        <div class="fsrs-row">
+                          ${[
+                            { r: 1, label: 'Lại', iv: '10 phút' },
+                            { r: 2, label: 'Khó', iv: '1 ngày' },
+                            { r: 3, label: 'Tốt', iv: '4 ngày' },
+                            { r: 4, label: 'Dễ', iv: '10 ngày' }
+                          ].map((b) => `
+                            <button type="button" class="rate-btn ${ans.fsrsRating === b.r ? 'is-advised' : ''}" data-action="rate-q" data-r="${b.r}">
+                              <span style="font-weight: 500;">${b.r} · ${b.label}</span>
+                              <span class="mono" style="color: var(--text-muted);">${b.iv}</span>
+                            </button>
+                          `).join('')}
+                        </div>
+                      </div>
+                    </div>
+                  ` : ''}
+                `}
+              </section>
+
+              ${state.splitOpen ? `
+                <div class="splitter" id="splitHandle" style="order: 2;" role="separator" aria-orientation="vertical" aria-label="Điều chỉnh tỷ lệ chia đôi"></div>
+                <aside class="split-pane" style="width: ${rightPct}%; ${state.splitSwapped ? 'order: 1;' : 'order: 3;'}" aria-label="Khung đọc sách và tra cứu">
+                  <div class="split-head">
+                    <div class="segmented">
+                      <button type="button" class="seg-btn" aria-pressed="${state.rightPaneTab === 'pdf'}" data-action="right-tab" data-tab="pdf">${state.activeBookId === 'barash' ? 'Barash' : "Miller's"} · tr. ${state.activePage}</button>
+                      <button type="button" class="seg-btn" aria-pressed="${state.rightPaneTab === 'inspector'}" data-action="right-tab" data-tab="inspector">Thuật ngữ · ${escapeHtml(state.selectedTerm)}</button>
+                    </div>
+                  </div>
+                  <div class="split-body">
+                    ${state.rightPaneTab === 'pdf' ? renderPdfBookPanel() : renderInspectorPanel()}
+                  </div>
+                  ${state.rightPaneTab === 'pdf' && state.inlineClozeOpen ? renderInlineClozeDrawer(state.activePage, false) : ''}
+                </aside>
+              ` : ''}
+            </div>
+          </div>
+        `;
+      }
+
+      function renderLibraryDesktop() {
+        return `
+          <div class="dash-wrap">
+            <div class="dash-header">
+              <div>
+                <h1 class="dash-title" style="font-size: 24px; line-height: 32px;">Thư viện Y khoa</h1>
+                <p class="panel-sub" style="margin: 4px 0 0;">Đọc sách giáo khoa PDF gốc, đánh dấu và tạo thẻ Cloze trực tiếp từ đoạn trích</p>
+              </div>
+              <div style="display: flex; align-items: center; gap: 8px;">
+                <input id="libSearchInput" type="search" value="${escapeHtml(state.librarySearch)}" class="field-input" style="width: 240px;" placeholder="Tìm trong trang sách" />
+                <div class="segmented">
+                  <button type="button" class="seg-btn" aria-pressed="${state.libraryHighlightColor === 'amber'}" data-action="hl-color" data-c="amber">Vàng</button>
+                  <button type="button" class="seg-btn" aria-pressed="${state.libraryHighlightColor === 'teal'}" data-action="hl-color" data-c="teal">Xanh ngọc</button>
+                </div>
+              </div>
+            </div>
+
+            <div style="display: grid; grid-template-columns: 300px minmax(0, 1fr); gap: 20px;">
+              <div class="chart-panel" style="padding: 16px;">
+                <h2 class="panel-title">Tủ sách cá nhân (3)</h2>
+                <div style="display: flex; flex-direction: column; gap: 8px;">
+                  ${PDF_BOOKS.map((b) => {
+                    const firstPage = Number(Object.keys(b.pages)[0]);
+                    const active = state.activeBookId === b.id;
+                    return `
+                      <button type="button" class="sb-row" style="height: auto; padding: 12px; grid-template-columns: 1fr; gap: 4px; ${active ? 'background: var(--active-pill-bg); border-color: var(--active-pill-border); box-shadow: var(--active-pill-shadow);' : ''}" data-action="go-pdf-page" data-book="${b.id}" data-page="${firstPage}">
+                        <span style="font-weight: 500; font-size: 13px; color: var(--text-primary);">${escapeHtml(b.title)}</span>
+                        <span style="font-size: 12px; color: var(--text-secondary);">${escapeHtml(b.authors)}</span>
+                        <span class="mono" style="font-size: 11px; color: var(--text-muted);">${escapeHtml(b.sizeLabel)}</span>
+                      </button>
+                    `;
+                  }).join('')}
+                </div>
+              </div>
+              <div style="display: flex; flex-direction: column; gap: 16px;">
+                ${renderPdfBookPanel(false)}
+                ${state.inlineClozeOpen ? renderInlineClozeDrawer(state.activePage, false) : ''}
+              </div>
+            </div>
+          </div>
+        `;
+      }
+
+      function renderFlashcardsDesktop() {
+        const card = state.cards[state.activeCardIdx % state.cards.length];
+        return `
+          <div style="max-width: 720px; margin: 0 auto; padding: 28px 24px; display: flex; flex-direction: column; gap: 16px;">
+            <div class="dash-header">
+              <div>
+                <h1 class="dash-title" style="font-size: 24px; line-height: 32px;">Ôn tập Cloze FSRS-5</h1>
+                <p class="panel-sub" style="margin: 4px 0 0;">${escapeHtml(card.deck)} · thẻ <span class="mono">${(state.activeCardIdx % state.cards.length) + 1} / ${state.cards.length}</span></p>
+              </div>
+              <button type="button" class="ghost-btn" data-action="jump-card-source" data-idx="${card.questionIdx ?? 0}">${svgIcon('desk', 14)}<span>${escapeHtml(card.sourceLabel)}</span></button>
+            </div>
+
+            <div class="cloze-card" data-action="toggle-card-reveal" role="button" tabindex="0">
+              <div style="display: flex; justify-content: space-between; font-size: 12px; color: var(--text-muted);">
+                <span>Thẻ Cloze</span>
+                <span>Bấm thẻ hoặc nhấn Space để lật</span>
+              </div>
+              <p class="reading-copy" style="margin: 0; font-size: 18px; line-height: 28px;">${renderClozeHtml(card.template, state.cardRevealed)}</p>
+              <div style="font-size: 13px; color: var(--text-secondary); min-height: 20px;">
+                ${state.cardRevealed ? escapeHtml(card.extra) : 'Ẩn đáp án để kiểm tra hồi tưởng chủ động'}
+              </div>
+            </div>
+
+            ${state.cardRevealed ? `
+              <div class="fsrs-row">
+                ${[
+                  { r: 1, label: '1 · Lại', iv: '< 10 phút' },
+                  { r: 2, label: '2 · Khó', iv: '2 ngày' },
+                  { r: 3, label: '3 · Tốt', iv: '6 ngày' },
+                  { r: 4, label: '4 · Dễ', iv: '14 ngày' }
+                ].map((b) => `
+                  <button type="button" class="rate-btn" data-action="advance-card" data-r="${b.r}">
+                    <span style="font-weight: 500;">${b.label}</span>
+                    <span class="mono" style="color: var(--text-muted);">${b.iv}</span>
+                  </button>
+                `).join('')}
+              </div>
+            ` : `
+              <button type="button" class="primary-btn" data-action="toggle-card-reveal">Hiện đáp án (Space)</button>
+            `}
+          </div>
+        `;
+      }
+
+      function renderSyncDesktop() {
+        return `
+          <div class="dash-wrap" style="max-width: 880px;">
+            <div class="dash-header">
+              <div>
+                <h1 class="dash-title" style="font-size: 24px; line-height: 32px;">Đồng bộ & Sao lưu</h1>
+                <p class="panel-sub" style="margin: 4px 0 0;">Liên kết thư mục AnesthesiaStudyHub trên Google Drive cá nhân hoặc gói ZIP ngoại tuyến</p>
+              </div>
+            </div>
+            <div class="chart-panel">
+              <div class="panel-head">
+                <div>
+                  <h2 class="panel-title">Google Drive cá nhân</h2>
+                  <span class="panel-sub">${state.driveConnected ? 'Đã kết nối thư mục AnesthesiaStudyHub/' : 'Chưa đăng nhập Google'}</span>
+                </div>
+                <button type="button" class="${state.driveConnected ? 'secondary-btn' : 'primary-btn'}" data-action="toggle-drive">${state.driveConnected ? 'Ngắt liên kết' : 'Đăng nhập Google'}</button>
+              </div>
+              <div style="display: flex; gap: 12px; flex-wrap: wrap;">
+                <button type="button" class="primary-btn" data-action="run-sync">${svgIcon('sync', 14)}<span>Đồng bộ ngay</span></button>
+                <button type="button" class="secondary-btn" data-action="export-sync-zip">${svgIcon('folder', 14)}<span>Xuất gói ngoại tuyến ZIP</span></button>
+              </div>
+              <div class="panel-sub">${escapeHtml(state.lastSyncNote)}</div>
+            </div>
+            <div class="chart-panel">
+              <div class="panel-head">
+                <div>
+                  <h2 class="panel-title">Sao lưu cục bộ hằng ngày</h2>
+                  <span class="panel-sub">Giữ 7 bản đã xác minh toàn vẹn · mặc định tách riêng tệp sách PDF lớn</span>
+                </div>
+                <span class="mono" style="color: var(--ok); font-size: 13px;">7 / 7 bản hợp lệ · 18,4 MB</span>
+              </div>
+            </div>
+          </div>
+        `;
+      }
+
+      function renderDesktopApp() {
+        const isWorkbench = state.desktopNav === 'workbench';
+        const collapsed = state.sidebarManual !== null ? state.sidebarManual : isWorkbench;
+        const navItems = [
+          { id: 'dashboard', icon: 'dashboard', label: 'Tổng quan', count: '' },
+          { id: 'workbench', icon: 'desk', label: 'Bàn học', count: state.dueMcqCount },
+          { id: 'library', icon: 'book', label: 'Thư viện PDF', count: '3' },
+          { id: 'flashcards', icon: 'cards', label: 'Thẻ Cloze', count: state.dueFlashCount },
+          { id: 'sync', icon: 'sync', label: 'Đồng bộ', count: '' }
+        ];
+        const activeTitle = navItems.find((n) => n.id === state.desktopNav)?.label || 'Tổng quan';
+        const activeIcon = navItems.find((n) => n.id === state.desktopNav)?.icon || 'dashboard';
+
+        let viewHtml = '';
+        if (state.desktopNav === 'dashboard') viewHtml = renderDashboardDesktop();
+        else if (state.desktopNav === 'workbench') viewHtml = renderWorkbenchDesktop();
+        else if (state.desktopNav === 'library') viewHtml = renderLibraryDesktop();
+        else if (state.desktopNav === 'flashcards') viewHtml = renderFlashcardsDesktop();
+        else viewHtml = renderSyncDesktop();
+
+        return `
+          <div class="desktop-shell ${collapsed ? 'is-collapsed' : ''} ${isWorkbench ? 'has-dock' : ''}">
+            <aside class="sidebar" aria-label="Điều hướng chính">
+              <div class="sb-head">
+                ${!collapsed ? `
+                  <span class="brand-lockup">
+                    <span class="brand-dot">${svgIcon('desk', 14)}</span>
+                    <span>Anesthesia</span>
+                  </span>
+                ` : `
+                  <span class="brand-dot" title="Anesthesia">${svgIcon('desk', 14)}</span>
+                `}
+                ${!collapsed ? `<button type="button" class="sb-collapse-btn" title="Thu gọn thanh bên" aria-label="Thu gọn thanh bên" data-action="toggle-sidebar">${svgIcon('sidebar', 15)}</button>` : ''}
+              </div>
+
+              ${!collapsed ? `
+                <button type="button" class="sb-search" data-action="open-cmd">
+                  <span style="display: inline-flex; align-items: center; gap: 8px;">${svgIcon('search', 14)}<span>Tìm nhanh</span></span>
+                  <span style="display: inline-flex; gap: 4px;"><span class="keycap">Ctrl</span><span class="keycap">K</span></span>
+                </button>
+              ` : `
+                <button type="button" class="sb-collapse-btn" title="Mở thanh bên" aria-label="Mở thanh bên" data-action="toggle-sidebar">${svgIcon('sidebar', 16)}</button>
+              `}
+
+              <div class="sb-divider"></div>
+              ${!collapsed ? `<span class="sb-section-label">Điều hướng</span>` : ''}
+
+              <nav class="sb-nav">
+                ${navItems.map((item) => `
+                  <button type="button" class="sb-row" title="${item.label}" aria-current="${state.desktopNav === item.id ? 'page' : 'false'}" data-action="rail-nav" data-nav="${item.id}">
+                    <span style="display: inline-flex; justify-content: center;">${svgIcon(item.icon, 17)}</span>
+                    ${!collapsed ? `<span>${escapeHtml(item.label)}</span>` : ''}
+                    ${!collapsed && item.count !== '' ? `<span class="mono" style="font-size: 12px; color: var(--text-muted);">${item.count}</span>` : ''}
+                  </button>
+                `).join('')}
+              </nav>
+
+              ${!collapsed ? `
+                <div class="sb-divider"></div>
+                <span class="sb-section-label">Chuyên đề GMHS</span>
+                <div class="sb-nav">
+                  ${SPECIALTIES.map((sp) => `
+                    <button type="button" class="spec-row" data-action="open-module" data-idx="${sp.qIdx}">
+                      <span style="width: 8px; height: 8px; border-radius: 8px; background: ${sp.dot}; justify-self: center;"></span>
+                      <span style="overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">${escapeHtml(sp.name)}</span>
+                      <span class="mono" style="font-size: 12px; color: var(--text-muted);">${sp.due}</span>
+                    </button>
+                  `).join('')}
+                </div>
+              ` : ''}
+
+              <div class="sb-footer">
+                ${!collapsed ? `
+                  <div class="segmented" style="width: 100%;" role="group" aria-label="Thiết bị xem thử">
+                    <button type="button" class="seg-btn" style="flex: 1; justify-content: center;" aria-pressed="true" data-action="set-device" data-dev="desktop">${svgIcon('monitor', 13)}<span>Desktop</span></button>
+                    <button type="button" class="seg-btn" style="flex: 1; justify-content: center;" aria-pressed="false" data-action="set-device" data-dev="mobile">${svgIcon('phone', 13)}<span>Android</span></button>
+                  </div>
+                  <div style="display: flex; gap: 8px;">
+                    <button type="button" class="ghost-btn" style="flex: 1; justify-content: center;" data-action="toggle-theme">${svgIcon(state.theme === 'dark' ? 'moon' : 'sun', 14)}<span>${state.theme === 'dark' ? 'Tối' : 'Sáng'}</span></button>
+                    <button type="button" class="ghost-btn" style="flex: 1; justify-content: center;" data-action="toggle-font">${svgIcon('type', 14)}<span>${state.serif ? 'Serif' : 'Sans'}</span></button>
+                  </div>
+                ` : `
+                  <button type="button" class="sb-row" title="Đổi giao diện Sáng / Tối" data-action="toggle-theme">${svgIcon(state.theme === 'dark' ? 'moon' : 'sun', 16)}</button>
+                  <button type="button" class="sb-row" title="Chuyển sang Android Mobile" data-action="set-device" data-dev="mobile">${svgIcon('phone', 16)}</button>
+                `}
+              </div>
+            </aside>
+
+            <header class="top-crumb">
+              <div class="crumb-left">
+                ${svgIcon(activeIcon, 16)}
+                <span>${escapeHtml(activeTitle)}</span>
+              </div>
+              <div style="display: flex; align-items: center; gap: 12px;">
+                <span style="display: inline-flex; align-items: center; gap: 6px; font-size: 12px; color: var(--text-muted);">
+                  <span style="width: 6px; height: 6px; border-radius: 6px; background: var(--ok);"></span>
+                  <span>Ngoại tuyến</span>
+                </span>
+              </div>
+            </header>
+
+            <div class="main-stage">${viewHtml}</div>
+
+            ${isWorkbench ? `
+              <footer class="dock">
+                <div class="dock-items">
+                  <span class="dock-item"><span class="keycap">1–4</span><span>Chọn / Chấm FSRS</span></span>
+                  <span class="dock-item"><span class="keycap">H</span><span>Manh mối</span></span>
+                  <span class="dock-item"><span class="keycap">C</span><span>Tạo Cloze</span></span>
+                  <span class="dock-item"><span class="keycap">Ctrl+\\</span><span>Chia đôi PDF</span></span>
+                  <span class="dock-item"><span class="keycap">Alt+S</span><span>Đổi bên</span></span>
+                </div>
+                <span>Hỗ trợ bộ gõ tiếng Việt Telex / VNI</span>
+              </footer>
+            ` : ''}
+          </div>
+        `;
+      }
+
+      function renderMobileBody() {
+        if (state.mobileTab === 'dashboard') {
+          return `
+            <div style="display: flex; flex-direction: column; gap: 4px;">
+              <h1 style="margin: 0; font-size: 22px; line-height: 28px; font-weight: 400; letter-spacing: -0.02em;">Tháng 12 <span style="color: var(--text-muted);">2026</span></h1>
+              <span class="panel-sub">${state.dueMcqCount} MCQ · ${state.dueFlashCount} thẻ Cloze đến hạn</span>
+            </div>
+            <div style="display: flex; flex-direction: column; gap: 8px;">
+              <button type="button" class="primary-btn" style="min-height: 48px;" data-action="mob-nav" data-tab="study">Ôn ${state.dueMcqCount} câu MCQ</button>
+              <button type="button" class="secondary-btn" style="min-height: 48px;" data-action="mob-nav" data-tab="cards">Vuốt ${state.dueFlashCount} thẻ Cloze</button>
+            </div>
+            <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 12px;">
+              <div class="hero-card" style="padding: 16px; min-height: 96px; border-radius: 12px;">
+                <span class="stat-label">Tutor</span>
+                <span class="stat-figure" style="font-size: 24px; line-height: 28px;">85,2%</span>
+                <span class="mono" style="font-size: 11px; color: var(--text-muted);">184 / 216 câu</span>
+              </div>
+              <div class="hero-card" style="padding: 16px; min-height: 96px; border-radius: 12px;">
+                <span class="stat-label">Exam</span>
+                <span class="stat-figure" style="font-size: 24px; line-height: 28px;">82,0%</span>
+                <span class="mono" style="font-size: 11px; color: var(--text-muted);">123 / 150 câu</span>
+              </div>
+            </div>
+            <div class="chart-panel" style="padding: 16px; border-radius: 12px;">
+              <div class="panel-head"><span style="font-weight: 500; font-size: 13px;">Phân bố nắm vững</span><span class="mono panel-sub">780 câu</span></div>
+              <div class="mastery-bar">
+                <div style="width: 52.8%; background: var(--ok);"></div>
+                <div style="width: 24.9%; background: var(--info);"></div>
+                <div style="width: 11.3%; background: var(--warn);"></div>
+                <div style="width: 11.0%; background: var(--border-strong);"></div>
+              </div>
+            </div>
+          `;
+        }
+
+        if (state.mobileTab === 'study') {
+          const q = QUESTIONS[state.activeQuestionIdx];
+          const ans = state.answers[q.id] || { selected: null, submitted: false, flagged: false, fsrsRating: q.advisedRating };
+          return `
+            <div style="display: flex; align-items: center; justify-content: space-between;">
+              <span class="mono" style="color: var(--text-primary); font-weight: 500;">${q.id}</span>
+              <div style="display: flex; gap: 8px;">
+                <button type="button" class="ghost-btn ${state.keyCluesOn ? 'is-active' : ''}" style="height: 36px;" data-action="toggle-clues">${svgIcon('clue', 16)}<span>Manh mối</span></button>
+                <button type="button" class="ghost-btn" style="height: 36px;" data-action="open-mob-sheet">${svgIcon('book', 16)}<span>PDF</span></button>
+              </div>
+            </div>
+            <div class="monitor-bar" style="padding: 12px;">
+              <div class="vitals-row" style="gap: 12px;">
+                ${q.vitals.slice(0, 4).map((v) => `<span class="vital-chip"><span class="vital-k">${v.k}</span><span class="vital-v">${escapeHtml(v.v.split(' ')[0])}</span></span>`).join('')}
+              </div>
+            </div>
+            <p class="reading-copy" style="margin: 0; font-size: 15px; line-height: 23px;">${formatStemHtml(q, state.keyCluesOn)}</p>
+            <div class="option-list">
+              ${q.options.map((opt, idx) => {
+                let cls = '';
+                if (ans.submitted) {
+                  if (idx === q.correctIndex) cls = 'is-correct';
+                  else if (ans.selected === idx) cls = 'is-wrong';
+                } else if (ans.selected === idx) cls = 'is-selected';
+                return `
+                  <button type="button" class="option-btn ${cls}" style="min-height: 48px;" ${ans.submitted ? 'disabled' : ''} data-action="pick-opt" data-opt="${idx}">
+                    <span class="keycap">${idx + 1}</span>
+                    <span style="font-size: 13px;">${escapeHtml(opt)}</span>
+                    <span style="color: var(--ok);">${ans.submitted && idx === q.correctIndex ? svgIcon('check', 16) : ''}</span>
+                  </button>
+                `;
+              }).join('')}
+            </div>
+            ${!ans.submitted ? `
+              <button type="button" class="primary-btn" style="min-height: 48px;" data-action="submit-q">Nộp đáp án</button>
+            ` : `
+              <div class="explanation-box" style="padding: 16px;">
+                <span style="font-weight: 500; color: ${ans.selected === q.correctIndex ? 'var(--ok)' : 'var(--danger)'};">${ans.selected === q.correctIndex ? 'Đáp án đúng' : 'Đáp án chưa chính xác'}</span>
+                <p style="margin: 0; font-size: 13px; color: var(--text-secondary);">${escapeHtml(q.explanations[q.correctIndex])}</p>
+                <button type="button" class="secondary-btn" style="min-height: 48px;" data-action="open-mob-sheet">${svgIcon('book', 16)}<span>Xem ${escapeHtml(q.reference)}</span></button>
+              </div>
+            `}
+            ${state.mobileTermPopover && PERSONAL_TERMS[state.mobileTermPopover] ? (() => {
+              const t = PERSONAL_TERMS[state.mobileTermPopover];
+              return `
+                <div class="chart-panel" style="padding: 16px; border-color: var(--info);">
+                  <div class="panel-head">
+                    <span style="font-weight: 500; font-size: 13px; color: var(--info);">${escapeHtml(t.title)}</span>
+                    <button type="button" class="ghost-btn" style="height: 28px; padding: 0 8px;" data-action="close-mob-term">${svgIcon('close', 14)}</button>
+                  </div>
+                  <p style="margin: 0; font-size: 13px;">"${escapeHtml(t.quote)}"</p>
+                  <button type="button" class="quiet-link" style="align-self: flex-start;" data-action="open-mob-sheet">Mở trang PDF ${t.page}</button>
+                </div>
+              `;
+            })() : ''}
+          `;
+        }
+
+        if (state.mobileTab === 'library') {
+          return `
+            <div style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 4px;">
+              <span class="panel-sub">Chạm trang sách để ẩn thanh nổi</span>
+              <button type="button" class="ghost-btn" style="height: 32px;" data-action="toggle-mob-chrome">${state.mobileChromeHidden ? 'Hiện thanh' : 'Toàn màn hình'}</button>
+            </div>
+            <div data-action="toggle-mob-chrome" style="cursor: pointer;">${renderPdfBookPanel(true)}</div>
+          `;
+        }
+
+        const card = state.cards[state.activeCardIdx % state.cards.length];
+        return `
+          <div style="display: flex; flex-direction: column; gap: 16px;">
+            <div style="display: flex; justify-content: space-between; align-items: center;">
+              <span style="font-weight: 500;">${escapeHtml(card.deck)}</span>
+              <span class="mono panel-sub">${(state.activeCardIdx % state.cards.length) + 1} / ${state.cards.length}</span>
+            </div>
+            <div class="swipe-arena">
+              <div class="swipe-layer-3"></div>
+              <div class="swipe-layer-2"></div>
+              <div class="swipe-front-card" id="swipeCard" data-action="toggle-card-reveal">
+                <div style="display: flex; justify-content: space-between; font-size: 12px; color: var(--text-muted);">
+                  <span>Vuốt 4 hướng hoặc chạm để lật</span>
+                  <span id="swipeDirHint" style="color: var(--accent); font-weight: 500;">${escapeHtml(state.mobileCardSwipeFeedback || 'Sẵn sàng')}</span>
+                </div>
+                <p class="reading-copy" style="margin: 0; font-size: 16px; line-height: 26px;">${renderClozeHtml(card.template, state.cardRevealed)}</p>
+                <span style="font-size: 12px; color: var(--text-secondary);">${state.cardRevealed ? escapeHtml(card.extra) : 'Chạm thẻ để kiểm tra đáp án'}</span>
+              </div>
+            </div>
+          </div>
+          ${state.cardRevealed ? `
+            <div class="mobile-rate-grid">
+              <button type="button" class="mobile-rate-btn" data-action="advance-card" data-r="1"><span>Lại</span><span class="mono panel-sub">&lt;10p</span></button>
+              <button type="button" class="mobile-rate-btn" data-action="advance-card" data-r="2"><span>Khó</span><span class="mono panel-sub">2n</span></button>
+              <button type="button" class="mobile-rate-btn" style="border-color: var(--accent);" data-action="advance-card" data-r="3"><span>Tốt</span><span class="mono panel-sub">6n</span></button>
+              <button type="button" class="mobile-rate-btn" data-action="advance-card" data-r="4"><span>Dễ</span><span class="mono panel-sub">14n</span></button>
+            </div>
+          ` : `
+            <button type="button" class="primary-btn" style="min-height: 48px;" data-action="toggle-card-reveal">Hiện đáp án</button>
+          `}
+        `;
+      }
+
+      function renderMobileApp() {
+        const navItems = [
+          { id: 'dashboard', icon: 'dashboard', label: 'Tổng quan' },
+          { id: 'study', icon: 'desk', label: 'Học' },
+          { id: 'library', icon: 'book', label: 'Thư viện' },
+          { id: 'cards', icon: 'cards', label: 'Thẻ' }
+        ];
+        const hideChrome = state.mobileTab === 'library' && state.mobileChromeHidden;
+        const isCards = state.mobileTab === 'cards';
+
+        return `
+          <div class="mobile-stage">
+            <div class="phone-chassis">
+              <div class="phone-frame">
+                <div class="phone-status ${hideChrome ? 'is-hidden' : ''}">
+                  <span class="mono">19:08</span>
+                  <span class="camera-dot" aria-hidden="true"></span>
+                  <span style="display: inline-flex; align-items: center; gap: 6px;">${svgIcon('wifi', 13)}${svgIcon('battery', 14)}</span>
+                </div>
+                <div class="phone-scroll ${hideChrome ? 'is-bleed' : ''} ${isCards ? 'is-cards' : ''}">
+                  ${renderMobileBody()}
+                </div>
+
+                <nav class="floating-pill ${hideChrome ? 'is-hidden' : ''}" aria-label="Điều hướng Mobile">
+                  ${navItems.map((n) => `
+                    <button type="button" class="pill-tab" aria-current="${state.mobileTab === n.id ? 'page' : 'false'}" data-action="mob-nav" data-tab="${n.id}">
+                      ${svgIcon(n.icon, 18)}
+                      <span>${n.label}</span>
+                    </button>
+                  `).join('')}
+                </nav>
+
+                <div class="sheet-backdrop ${state.mobileSheetOpen ? 'is-open' : ''}" data-action="close-mob-sheet"></div>
+                <section class="bottom-sheet ${state.mobileSheetOpen ? 'is-open' : ''}" aria-label="Bằng chứng sách gốc">
+                  <div class="sheet-handle"></div>
+                  <div style="padding: 8px 16px 12px; border-bottom: 1px solid var(--border); display: flex; align-items: center; justify-content: space-between;">
+                    <span style="font-weight: 500; font-size: 13px;">Bằng chứng sách gốc</span>
+                    <button type="button" class="ghost-btn" style="height: 32px; padding: 0 12px;" data-action="close-mob-sheet">Đóng</button>
+                  </div>
+                  <div style="flex: 1; overflow-y: auto; padding: 12px 16px 24px;">
+                    ${renderPdfBookPanel(true)}
+                  </div>
+                </section>
+              </div>
+            </div>
+
+            <aside class="mobile-rail-panel" aria-label="Kịch bản kiểm tra Mobile">
+              <div style="display: flex; align-items: center; justify-content: space-between;">
+                <span style="font-size: 15px; font-weight: 500;">Android 390×828</span>
+                <button type="button" class="secondary-btn" style="height: 32px; padding: 0 12px;" data-action="set-device" data-dev="desktop">${svgIcon('monitor', 14)}<span>Về Desktop</span></button>
+              </div>
+              <div style="display: flex; flex-direction: column; gap: 4px;">
+                <button type="button" class="sb-row" aria-current="${state.mobileTab === 'study' && state.mobileSheetOpen ? 'page' : 'false'}" style="grid-template-columns: 1fr;" data-action="mob-scenario-sheet">
+                  <span>1. QBank + kéo bảng PDF 72%</span>
+                </button>
+                <button type="button" class="sb-row" aria-current="${state.mobileTab === 'cards' ? 'page' : 'false'}" style="grid-template-columns: 1fr;" data-action="mob-nav" data-tab="cards">
+                  <span>2. Vuốt chồng thẻ Cloze 4 hướng</span>
+                </button>
+                <button type="button" class="sb-row" aria-current="${state.mobileTab === 'library' ? 'page' : 'false'}" style="grid-template-columns: 1fr;" data-action="mob-nav" data-tab="library">
+                  <span>3. Đọc sách toàn màn hình</span>
+                </button>
+              </div>
+              <div style="display: flex; gap: 8px;">
+                <button type="button" class="ghost-btn" data-action="toggle-theme">${svgIcon(state.theme === 'dark' ? 'moon' : 'sun', 14)}<span>${state.theme === 'dark' ? 'Tối' : 'Sáng'}</span></button>
+                <button type="button" class="ghost-btn" data-action="toggle-font">${svgIcon('type', 14)}<span>${state.serif ? 'Serif' : 'Sans'}</span></button>
+              </div>
+            </aside>
+          </div>
+        `;
+      }
+
+      function render() {
+        applyThemeAndFont();
+        appHost.innerHTML = state.device === 'desktop' ? renderDesktopApp() : renderMobileApp();
+        bindMobileSwipeCard();
+        bindSplitter();
+      }
+
+      function bindSplitter() {
+        const handle = document.getElementById('splitHandle');
+        const host = document.getElementById('splitHost');
+        if (!handle || !host) return;
+        handle.addEventListener('pointerdown', (e) => {
+          e.preventDefault();
+          handle.classList.add('is-dragging');
+          const rect = host.getBoundingClientRect();
+          const onMove = (ev) => {
+            const rawPct = ((ev.clientX - rect.left) / rect.width) * 100;
+            const nextPct = state.splitSwapped ? 100 - rawPct : rawPct;
+            state.splitPct = Math.round(Math.max(35, Math.min(65, nextPct)));
+            const leftEl = host.querySelector('.desk-pane');
+            const rightEl = host.querySelector('.split-pane');
+            if (leftEl && rightEl) {
+              leftEl.style.width = `${state.splitPct}%`;
+              rightEl.style.width = `${100 - state.splitPct}%`;
+            }
+          };
+          const onUp = () => {
+            handle.classList.remove('is-dragging');
+            window.removeEventListener('pointermove', onMove);
+            window.removeEventListener('pointerup', onUp);
+          };
+          window.addEventListener('pointermove', onMove);
+          window.addEventListener('pointerup', onUp);
+        });
+      }
+
+      function bindMobileSwipeCard() {
+        const card = document.getElementById('swipeCard');
+        const hint = document.getElementById('swipeDirHint');
+        if (!card || !hint) return;
+        let startX = 0, startY = 0, dx = 0, dy = 0, dragging = false, moved = false;
+
+        card.addEventListener('pointerdown', (e) => {
+          startX = e.clientX;
+          startY = e.clientY;
+          dx = 0;
+          dy = 0;
+          dragging = true;
+          moved = false;
+          card.classList.add('is-dragging');
+          card.setPointerCapture(e.pointerId);
+        });
+
+        card.addEventListener('pointermove', (e) => {
+          if (!dragging) return;
+          dx = e.clientX - startX;
+          dy = e.clientY - startY;
+          if (Math.abs(dx) > 6 || Math.abs(dy) > 6) moved = true;
+          card.style.transform = `translate3d(${dx}px, ${dy}px, 0) rotate(${(dx * 0.035).toFixed(2)}deg)`;
+          if (Math.abs(dx) >= Math.abs(dy)) {
+            hint.textContent = dx < -24 ? '← Lại' : dx > 24 ? '→ Tốt' : 'Sẵn sàng';
+          } else {
+            hint.textContent = dy < -24 ? '↑ Dễ' : dy > 24 ? '↓ Khó' : 'Sẵn sàng';
+          }
+        });
+
+        const endDrag = () => {
+          if (!dragging) return;
+          dragging = false;
+          card.classList.remove('is-dragging');
+          if (!moved) { card.style.transform = ''; return; }
+          let rating = 0, label = '';
+          if (Math.abs(dx) >= Math.abs(dy)) {
+            if (dx <= -56) { rating = 1; label = 'Đã chấm Lại'; }
+            else if (dx >= 56) { rating = 3; label = 'Đã chấm Tốt'; }
+          } else {
+            if (dy <= -56) { rating = 4; label = 'Đã chấm Dễ'; }
+            else if (dy >= 56) { rating = 2; label = 'Đã chấm Khó'; }
+          }
+          card.style.transform = '';
+          if (rating > 0) {
+            state.mobileCardSwipeFeedback = label;
+            state.activeCardIdx = (state.activeCardIdx + 1) % state.cards.length;
+            state.cardRevealed = false;
+            if (state.dueFlashCount > 1) state.dueFlashCount -= 1;
+            render();
+          }
+        };
+        card.addEventListener('pointerup', endDrag);
+        card.addEventListener('pointercancel', endDrag);
+      }
+
+      function buildCommandItems(query) {
+        const items = [
+          { group: 'Điều hướng', title: 'Tổng quan Học tập', meta: 'Dashboard', run: () => { state.device = 'desktop'; state.desktopNav = 'dashboard'; } },
+          { group: 'Điều hướng', title: 'Bàn học Chia đôi QBank + PDF', meta: 'Workbench', run: () => { state.device = 'desktop'; state.desktopNav = 'workbench'; } },
+          { group: 'Điều hướng', title: 'Ôn tập Cloze FSRS-5', meta: 'Flashcards', run: () => { state.device = 'desktop'; state.desktopNav = 'flashcards'; } },
+          { group: 'Chế độ', title: state.theme === 'dark' ? 'Chuyển sang Giao diện Sáng Ivory' : 'Chuyển sang Giao diện Tối Graphite', meta: 'Theme', run: () => { state.theme = state.theme === 'dark' ? 'light' : 'dark'; } },
+          { group: 'Chế độ', title: 'Bật / Tắt Chia đôi PDF', meta: 'Ctrl+\\', run: () => { state.desktopNav = 'workbench'; state.splitOpen = !state.splitOpen; } }
+        ];
+        QUESTIONS.forEach((q, idx) => {
+          items.push({
+            group: 'Câu hỏi GMHS',
+            title: `${q.id} · ${q.moduleName}`,
+            meta: `tr. ${q.pdfPage}`,
+            run: () => { state.desktopNav = 'workbench'; state.activeQuestionIdx = idx; }
+          });
+        });
+        Object.keys(PERSONAL_TERMS).forEach((k) => {
+          items.push({
+            group: 'Thuật ngữ cá nhân',
+            title: PERSONAL_TERMS[k].title,
+            meta: `tr. ${PERSONAL_TERMS[k].page}`,
+            run: () => { state.desktopNav = 'workbench'; state.splitOpen = true; state.rightPaneTab = 'inspector'; state.selectedTerm = k; }
+          });
+        });
+        const q = query.trim().toLowerCase();
+        return q ? items.filter((i) => i.title.toLowerCase().includes(q) || i.meta.toLowerCase().includes(q)) : items;
+      }
+
+      let cmdItemsCache = [];
+      function renderCmdResults() {
+        cmdItemsCache = buildCommandItems(cmdSearchInput.value);
+        cmdResults.innerHTML = cmdItemsCache.length ? cmdItemsCache.map((item, idx) => `
+          <button type="button" class="cmd-row" data-cmd-idx="${idx}">
+            <div style="display: flex; flex-direction: column; gap: 2px;">
+              <span style="font-size: 13px; color: var(--text-primary);">${escapeHtml(item.title)}</span>
+              <span style="font-size: 11px; color: var(--text-muted);">${escapeHtml(item.group)}</span>
+            </div>
+            <span class="keycap">${escapeHtml(item.meta)}</span>
+          </button>
+        `).join('') : '<div style="padding: 20px; text-align: center; color: var(--text-muted); font-size: 13px;">Không tìm thấy mục phù hợp</div>';
+      }
+
+      function openCmdPalette() {
+        cmdSearchInput.value = '';
+        renderCmdResults();
+        cmdDialog.showModal();
+        cmdSearchInput.focus();
+      }
+
+      if (!('closedBy' in HTMLDialogElement.prototype)) {
+        const outside = (e) => {
+          const r = cmdDialog.getBoundingClientRect();
+          return e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom;
+        };
+        let pressedOut = false;
+        cmdDialog.addEventListener('pointerdown', (e) => { pressedOut = outside(e); });
+        cmdDialog.addEventListener('pointerup', (e) => { if (pressedOut && outside(e)) cmdDialog.close(); });
+      }
+
+      cmdSearchInput.addEventListener('input', renderCmdResults);
+      cmdResults.addEventListener('click', (e) => {
+        const row = e.target.closest('[data-cmd-idx]');
+        if (!row) return;
+        const item = cmdItemsCache[Number(row.dataset.cmdIdx)];
+        if (item) item.run();
+        cmdDialog.close();
+        render();
+      });
+
+      document.getElementById('cmdSearchIcon').innerHTML = svgIcon('search', 16);
+
+      appHost.addEventListener('input', (e) => {
+        if (e.target.id === 'inlineClozeInput') {
+          state.inlineClozeDraft = e.target.value;
+        } else if (e.target.id === 'libSearchInput') {
+          state.librarySearch = e.target.value;
+          const pos = e.target.selectionStart;
+          render();
+          const el = document.getElementById('libSearchInput');
+          if (el) { el.focus(); el.setSelectionRange(pos, pos); }
+        }
+      });
+
+      appHost.addEventListener('click', (e) => {
+        const el = e.target.closest('[data-action]');
+        if (!el) return;
+        const act = el.dataset.action;
+
+        if (act === 'rail-nav') {
+          state.desktopNav = el.dataset.nav;
+          state.sidebarManual = null;
+        }
+        else if (act === 'toggle-sidebar') {
+          const cur = state.sidebarManual !== null ? state.sidebarManual : state.desktopNav === 'workbench';
+          state.sidebarManual = !cur;
+        }
+        else if (act === 'set-device') state.device = el.dataset.dev;
+        else if (act === 'toggle-theme') state.theme = state.theme === 'dark' ? 'light' : 'dark';
+        else if (act === 'toggle-font') state.serif = !state.serif;
+        else if (act === 'open-cmd') { openCmdPalette(); return; }
+        else if (act === 'go-workbench') { state.desktopNav = 'workbench'; state.sidebarManual = null; }
+        else if (act === 'go-flashcards') { state.desktopNav = 'flashcards'; state.sidebarManual = null; }
+        else if (act === 'dash-chart') state.dashChartMode = el.dataset.mode;
+        else if (act === 'hover-pt') state.hoverPtIdx = Number(el.dataset.idx);
+        else if (act === 'open-module') {
+          state.desktopNav = 'workbench';
+          state.sidebarManual = null;
+          state.activeQuestionIdx = Number(el.dataset.idx);
+        }
+        else if (act === 'wb-mode') state.workbenchMode = el.dataset.mode;
+        else if (act === 'select-q') state.activeQuestionIdx = Number(el.dataset.idx);
+        else if (act === 'toggle-clues') state.keyCluesOn = !state.keyCluesOn;
+        else if (act === 'toggle-split') state.splitOpen = !state.splitOpen;
+        else if (act === 'swap-split') state.splitSwapped = !state.splitSwapped;
+        else if (act === 'right-tab') state.rightPaneTab = el.dataset.tab;
+        else if (act === 'inspect-term') {
+          const term = el.dataset.term;
+          state.selectedTerm = term;
+          if (state.device === 'desktop') { state.splitOpen = true; state.rightPaneTab = 'inspector'; }
+          else state.mobileTermPopover = term;
+        }
+        else if (act === 'close-mob-term') state.mobileTermPopover = null;
+        else if (act === 'pick-opt') {
+          const q = QUESTIONS[state.activeQuestionIdx];
+          const cur = state.answers[q.id] || { selected: null, submitted: false, flagged: false, fsrsRating: q.advisedRating };
+          cur.selected = Number(el.dataset.opt);
+          state.answers[q.id] = cur;
+        }
+        else if (act === 'toggle-flag') {
+          const q = QUESTIONS[state.activeQuestionIdx];
+          const cur = state.answers[q.id] || { selected: null, submitted: false, flagged: false, fsrsRating: q.advisedRating };
+          cur.flagged = !cur.flagged;
+          state.answers[q.id] = cur;
+        }
+        else if (act === 'submit-q') {
+          const q = QUESTIONS[state.activeQuestionIdx];
+          const cur = state.answers[q.id] || { selected: 1, submitted: false, flagged: false, fsrsRating: q.advisedRating };
+          if (cur.selected === null) cur.selected = 1;
+          if (state.workbenchMode === 'exam' && state.device === 'desktop') state.examSubmitted = true;
+          if (!cur.submitted && state.dueMcqCount > 0) state.dueMcqCount -= 1;
+          cur.submitted = true;
+          state.answers[q.id] = cur;
+        }
+        else if (act === 'next-q') state.activeQuestionIdx = (state.activeQuestionIdx + 1) % QUESTIONS.length;
+        else if (act === 'rate-q') {
+          const q = QUESTIONS[state.activeQuestionIdx];
+          const cur = state.answers[q.id] || { selected: q.correctIndex, submitted: true, flagged: false, fsrsRating: 3 };
+          cur.fsrsRating = Number(el.dataset.r);
+          state.answers[q.id] = cur;
+        }
+        else if (act === 'jump-pdf-evidence') {
+          const page = Number(el.dataset.page);
+          state.activeBookId = page === 412 ? 'barash' : 'millers';
+          state.activePage = page;
+          state.selectedHighlightId = el.dataset.hl;
+          state.rightPaneTab = 'pdf';
+          state.splitOpen = true;
+          state.inlineClozeOpen = true;
+        }
+        else if (act === 'go-pdf-page') {
+          state.activeBookId = el.dataset.book;
+          state.activePage = Number(el.dataset.page);
+          if (state.desktopNav === 'dashboard') { state.desktopNav = 'library'; state.sidebarManual = null; }
+          state.inlineClozeOpen = true;
+        }
+        else if (act === 'select-highlight') {
+          state.selectedHighlightId = el.dataset.hl;
+          const book = PDF_BOOKS.find((b) => b.id === state.activeBookId) || PDF_BOOKS[0];
+          const pageData = book.pages[state.activePage] || Object.values(book.pages)[0];
+          const found = pageData.highlights.find((h) => h.id === el.dataset.hl);
+          if (found) {
+            state.inlineClozeDraft = found.clozeSeed;
+            state.inlineClozeOpen = true;
+            state.inlineClozeSavedMsg = '';
+          }
+        }
+        else if (act === 'close-inline-cloze') state.inlineClozeOpen = false;
+        else if (act === 'wrap-cloze') {
+          state.inlineClozeDraft = state.inlineClozeDraft.includes('{{c1::')
+            ? state.inlineClozeDraft
+            : `${state.inlineClozeDraft.trim()} {{c1::điểm cần nhớ}}`;
+        }
+        else if (act === 'save-inline-cloze') {
+          const txt = state.inlineClozeDraft.trim();
+          if (txt) {
+            state.cards.unshift({
+              id: `fc-new-${Date.now()}`,
+              deck: 'Tạo từ PDF',
+              template: txt,
+              extra: `Trích trang ${state.activePage} · vừa lưu vào FSRS-5`,
+              sourceLabel: `PDF tr. ${state.activePage}`,
+              questionIdx: state.activeQuestionIdx
+            });
+            state.activeCardIdx = 0;
+            state.dueFlashCount += 1;
+            state.inlineClozeSavedMsg = 'Đã thêm vào hàng đợi FSRS-5';
+          }
+        }
+        else if (act === 'hl-color') state.libraryHighlightColor = el.dataset.c;
+        else if (act === 'toggle-card-reveal') state.cardRevealed = !state.cardRevealed;
+        else if (act === 'advance-card') {
+          state.activeCardIdx = (state.activeCardIdx + 1) % state.cards.length;
+          state.cardRevealed = false;
+          if (state.dueFlashCount > 1) state.dueFlashCount -= 1;
+        }
+        else if (act === 'jump-card-source') { state.desktopNav = 'workbench'; state.sidebarManual = null; state.activeQuestionIdx = Number(el.dataset.idx); }
+        else if (act === 'toggle-drive') state.driveConnected = !state.driveConnected;
+        else if (act === 'run-sync') state.lastSyncNote = 'Đã hợp nhất 12 bản ghi và 1 thẻ mới lên Drive';
+        else if (act === 'export-sync-zip') state.lastSyncNote = 'Đã tạo gói đồng bộ ngoại tuyến ash_sync_v1.zip (142 KB)';
+        else if (act === 'mob-nav') { state.mobileTab = el.dataset.tab; state.mobileSheetOpen = false; }
+        else if (act === 'mob-scenario-sheet') { state.mobileTab = 'study'; state.mobileSheetOpen = true; }
+        else if (act === 'open-mob-sheet') state.mobileSheetOpen = true;
+        else if (act === 'close-mob-sheet') state.mobileSheetOpen = false;
+        else if (act === 'toggle-mob-chrome') state.mobileChromeHidden = !state.mobileChromeHidden;
+
+        render();
+      });
+
+      window.addEventListener('compositionstart', () => { state.imeComposing = true; });
+      window.addEventListener('compositionend', () => { state.imeComposing = false; });
+
+      function isInputFocused(target) {
+        if (!target) return false;
+        const tag = target.tagName;
+        return tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || target.isContentEditable;
+      }
+
+      window.addEventListener('keydown', (e) => {
+        if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
+          e.preventDefault();
+          if (cmdDialog.open) cmdDialog.close();
+          else openCmdPalette();
+          return;
+        }
+        if (cmdDialog.open) return;
+        if (e.isComposing || state.imeComposing || e.keyCode === 229 || isInputFocused(document.activeElement)) return;
+
+        if ((e.ctrlKey || e.metaKey) && e.key === '\\') {
+          e.preventDefault();
+          state.splitOpen = !state.splitOpen;
+          render();
+          return;
+        }
+        if (e.altKey && e.key.toLowerCase() === 's') {
+          e.preventDefault();
+          state.splitSwapped = !state.splitSwapped;
+          render();
+          return;
+        }
+        if (state.device !== 'desktop') return;
+
+        const key = e.key.toLowerCase();
+        if (key === 'h' && state.desktopNav === 'workbench' && state.workbenchMode === 'tutor') {
+          state.keyCluesOn = !state.keyCluesOn;
+          render();
+        } else if (key === 'c' && state.desktopNav === 'workbench') {
+          state.splitOpen = true;
+          state.rightPaneTab = 'pdf';
+          state.inlineClozeOpen = true;
+          render();
+        } else if (['1', '2', '3', '4'].includes(key) && state.desktopNav === 'workbench') {
+          const q = QUESTIONS[state.activeQuestionIdx];
+          const cur = state.answers[q.id] || { selected: null, submitted: false, flagged: false, fsrsRating: q.advisedRating };
+          if (!cur.submitted) cur.selected = Number(key) - 1;
+          else cur.fsrsRating = Number(key);
+          state.answers[q.id] = cur;
+          render();
+        } else if (key === 'enter' && state.desktopNav === 'workbench') {
+          const q = QUESTIONS[state.activeQuestionIdx];
+          const cur = state.answers[q.id] || { selected: 1, submitted: false, flagged: false, fsrsRating: q.advisedRating };
+          if (cur.selected === null) cur.selected = 1;
+          cur.submitted = true;
+          state.answers[q.id] = cur;
+          render();
+        } else if (key === ' ' && state.desktopNav === 'flashcards') {
+          e.preventDefault();
+          state.cardRevealed = !state.cardRevealed;
+          render();
+        }
+      });
+
+      applyHashRoute();
+      window.addEventListener('hashchange', () => { applyHashRoute(); render(); });
+      render();
+    })();
+  </script>
+</body>
+</html>
