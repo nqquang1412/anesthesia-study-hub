@@ -6,6 +6,44 @@ use std::path::Path;
 use std::time::Duration;
 use uuid::Uuid;
 
+const MAX_BUSY_RETRIES: u32 = 25;
+
+fn is_sqlite_busy_or_locked(err: &rusqlite::Error) -> bool {
+    matches!(
+        err,
+        rusqlite::Error::SqliteFailure(
+            rusqlite::ffi::Error {
+                code: rusqlite::ErrorCode::DatabaseBusy | rusqlite::ErrorCode::DatabaseLocked,
+                ..
+            },
+            _,
+        )
+    )
+}
+
+fn handle_busy_retry(err: rusqlite::Error, attempt: u32) -> Result<(), rusqlite::Error> {
+    if is_sqlite_busy_or_locked(&err) && attempt < MAX_BUSY_RETRIES {
+        let delay_ms = u64::from((10 + attempt * 2).min(40));
+        std::thread::sleep(Duration::from_millis(delay_ms));
+        Ok(())
+    } else {
+        Err(err)
+    }
+}
+
+fn retry_on_busy<T, F>(mut op: F) -> Result<T, rusqlite::Error>
+where
+    F: FnMut() -> Result<T, rusqlite::Error>,
+{
+    for attempt in 0..=MAX_BUSY_RETRIES {
+        match op() {
+            Ok(value) => return Ok(value),
+            Err(err) => handle_busy_retry(err, attempt)?,
+        }
+    }
+    unreachable!("retry loop returns on Ok or final Err")
+}
+
 fn apply_connection_pragmas(conn: &Connection, is_disk_db: bool) -> Result<(), DbError> {
     conn.execute_batch(
         "PRAGMA foreign_keys = ON;
@@ -15,10 +53,12 @@ fn apply_connection_pragmas(conn: &Connection, is_disk_db: bool) -> Result<(), D
     )?;
 
     if is_disk_db {
-        conn.execute_batch(
-            "PRAGMA journal_mode = WAL;
-             PRAGMA synchronous = NORMAL;",
-        )?;
+        retry_on_busy(|| {
+            conn.execute_batch(
+                "PRAGMA journal_mode = WAL;
+                 PRAGMA synchronous = NORMAL;",
+            )
+        })?;
     }
 
     Ok(())
@@ -63,18 +103,10 @@ fn check_supported_version(version: i32) -> Result<(), DbError> {
     Ok(())
 }
 
-fn migrate_if_needed(
-    conn: &mut Connection,
+fn apply_migration_tx(
+    tx: rusqlite::Transaction<'_>,
     backup_dir: Option<&Path>,
 ) -> Result<(), DbError> {
-    let initial_version: i32 =
-        conn.pragma_query_value(None, "user_version", |row| row.get(0))?;
-    check_supported_version(initial_version)?;
-    if initial_version == CURRENT_SCHEMA_VERSION {
-        return Ok(());
-    }
-
-    let tx = conn.transaction_with_behavior(TransactionBehavior::Exclusive)?;
     let locked_version: i32 =
         tx.pragma_query_value(None, "user_version", |row| row.get(0))?;
     check_supported_version(locked_version)?;
@@ -96,6 +128,27 @@ fn migrate_if_needed(
 
     tx.commit()?;
     Ok(())
+}
+
+fn migrate_if_needed(
+    conn: &mut Connection,
+    backup_dir: Option<&Path>,
+) -> Result<(), DbError> {
+    let initial_version: i32 =
+        conn.pragma_query_value(None, "user_version", |row| row.get(0))?;
+    check_supported_version(initial_version)?;
+    if initial_version == CURRENT_SCHEMA_VERSION {
+        return Ok(());
+    }
+
+    for attempt in 0..=MAX_BUSY_RETRIES {
+        match conn.transaction_with_behavior(TransactionBehavior::Exclusive) {
+            Ok(tx) => return apply_migration_tx(tx, backup_dir),
+            Err(err) => handle_busy_retry(err, attempt)?,
+        }
+    }
+
+    unreachable!("exclusive transaction retry loop returns on Ok or final Err")
 }
 
 /// Opens (or initializes) the unified `anesthesia.sqlite` database on disk with
@@ -215,5 +268,42 @@ mod tests {
         for h in handles {
             h.join().unwrap();
         }
+    }
+
+    #[test]
+    fn retry_on_busy_retries_busy_and_locked_then_succeeds() {
+        let mut attempts = 0;
+        let result = retry_on_busy(|| {
+            attempts += 1;
+            match attempts {
+                1 => Err(rusqlite::Error::SqliteFailure(
+                    rusqlite::ffi::Error::new(rusqlite::ffi::SQLITE_BUSY),
+                    Some("database is locked".to_string()),
+                )),
+                2 => Err(rusqlite::Error::SqliteFailure(
+                    rusqlite::ffi::Error::new(rusqlite::ffi::SQLITE_LOCKED),
+                    Some("database table is locked".to_string()),
+                )),
+                _ => Ok(42),
+            }
+        });
+
+        assert_eq!(result.unwrap(), 42);
+        assert_eq!(attempts, 3);
+    }
+
+    #[test]
+    fn retry_on_busy_propagates_non_busy_error_immediately() {
+        let mut attempts = 0;
+        let result: Result<(), rusqlite::Error> = retry_on_busy(|| {
+            attempts += 1;
+            Err(rusqlite::Error::SqliteFailure(
+                rusqlite::ffi::Error::new(rusqlite::ffi::SQLITE_CONSTRAINT),
+                Some("constraint failed".to_string()),
+            ))
+        });
+
+        assert!(result.is_err());
+        assert_eq!(attempts, 1);
     }
 }
