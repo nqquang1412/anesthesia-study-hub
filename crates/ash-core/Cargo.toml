@@ -1,0 +1,16 @@
+[package]
+name = "ash-core"
+version = "0.1.0"
+edition = "2024"
+
+[dependencies]
+crossbeam-channel = "0.5"
+image = { version = "0.25", default-features = false, features = ["png"] }
+lru = "0.19"
+pdfium-render = "0.9"
+serde = { version = "1", features = ["derive"] }
+thiserror = "2"
+uuid = { version = "1", features = ["v4", "serde"] }
+
+[dev-dependencies]
+tempfile = "3"
