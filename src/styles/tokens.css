@@ -746,3 +746,65 @@ dialog.cmd-dialog::backdrop {
   background: var(--bg-raised);
   border-color: var(--border-strong);
 }
+
+/* PDF 5-Color Highlight & Search Overlay Tokens */
+.pdf-hl-rect {
+  border-radius: 2px;
+  transition: outline-color 140ms var(--ease), background-color 140ms var(--ease);
+}
+
+.pdf-hl-amber {
+  background: rgba(242, 185, 59, 0.30);
+}
+
+.pdf-hl-teal {
+  background: rgba(20, 184, 166, 0.26);
+}
+
+.pdf-hl-emerald {
+  background: rgba(76, 195, 138, 0.28);
+}
+
+.pdf-hl-cobalt {
+  background: rgba(92, 168, 250, 0.28);
+}
+
+.pdf-hl-rose {
+  background: rgba(240, 117, 117, 0.28);
+}
+
+.pdf-hl-rect.is-active {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
+.pdf-hl-amber.is-active {
+  outline-color: #C27803;
+}
+
+.pdf-hl-teal.is-active {
+  outline-color: #0F766E;
+}
+
+.pdf-hl-emerald.is-active {
+  outline-color: #16804A;
+}
+
+.pdf-hl-cobalt.is-active {
+  outline-color: #1D4ED8;
+}
+
+.pdf-hl-rose.is-active {
+  outline-color: #DC2626;
+}
+
+.pdf-search-rect {
+  background: rgba(242, 185, 59, 0.34);
+  border: 1px solid rgba(194, 120, 3, 0.65);
+  border-radius: 2px;
+}
+
+.pdf-search-rect.is-current-hit {
+  background: rgba(20, 184, 166, 0.34);
+  border: 1.5px solid var(--accent);
+}

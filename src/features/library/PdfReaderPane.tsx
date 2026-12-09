@@ -1,0 +1,1825 @@
+import {
+  Bookmark,
+  ChevronDown,
+  ChevronLeft,
+  ChevronRight,
+  ChevronUp,
+  Highlighter,
+  Plus,
+  Search,
+  Trash2,
+  X,
+  ZoomIn,
+  ZoomOut,
+} from 'lucide-react';
+import {
+  type FormEvent,
+  type KeyboardEvent as ReactKeyboardEvent,
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from 'react';
+import { isGlobalChordShortcut, shouldIgnoreGlobalShortcut } from '../../lib/keyboard';
+import {
+  ashApi,
+  type LibraryBook,
+  type LibraryBookmark,
+  type LibraryHighlight,
+  type NormalizedRect,
+  type PdfPageMetrics,
+  type PdfSearchHit,
+} from '../../lib/tauriApi';
+import {
+  HIGHLIGHT_COLOR_OPTIONS,
+  type HighlightColorKey,
+  PdfPageCanvas,
+  QUAD_TILE_THRESHOLD_PERMILLE,
+  resolveHighlightColorOption,
+} from './PdfPageCanvas';
+
+export interface PdfReaderPaneProps {
+  book: LibraryBook;
+  compact?: boolean;
+  jumpToPage?: number | null;
+  jumpSeq?: number;
+  activeHighlightId?: string | null;
+  externalHighlights?: readonly LibraryHighlight[];
+  externalBookmarks?: readonly LibraryBookmark[];
+  onHighlightsChanged?: (highlights: LibraryHighlight[]) => void;
+  onBookmarksChanged?: (bookmarks: LibraryBookmark[]) => void;
+  onSelectHighlight?: (highlightId: string | null) => void;
+  onCurrentPageChange?: (pageIndex: number) => void;
+  onPageTap?: () => void;
+  onError?: (message: string) => void;
+}
+
+interface HighlightDraft {
+  mode: 'create' | 'edit';
+  highlightId?: string;
+  pageIndex: number;
+  rects: NormalizedRect[];
+  quotedText: string;
+  colorKey: HighlightColorKey;
+  noteText: string;
+  termTags: string[];
+  suggestedTags: string[];
+}
+
+const ZOOM_PRESETS = [1000, 1500, 2000] as const;
+const MIN_SCALE_PERMILLE = 500;
+const MAX_SCALE_PERMILLE = 3000;
+const SCALE_STEP_PERMILLE = 250;
+const PAGE_GAP_PX = 16;
+const METRICS_BATCH_SIZE = 200;
+const SEARCH_BATCH_PAGES = 15;
+const POSITION_SAVE_DEBOUNCE_MS = 350;
+
+function clampPage(page: number, pageCount: number): number {
+  const safeMax = Math.max(0, pageCount - 1);
+  if (!Number.isFinite(page)) {
+    return 0;
+  }
+  return Math.min(safeMax, Math.max(0, Math.trunc(page)));
+}
+
+function clampScale(scale: number): number {
+  if (!Number.isFinite(scale)) {
+    return 1000;
+  }
+  return Math.min(MAX_SCALE_PERMILLE, Math.max(MIN_SCALE_PERMILLE, Math.round(scale)));
+}
+
+export function PdfReaderPane({
+  book,
+  compact = false,
+  jumpToPage = null,
+  jumpSeq = 0,
+  activeHighlightId = null,
+  externalHighlights,
+  externalBookmarks,
+  onHighlightsChanged,
+  onBookmarksChanged,
+  onSelectHighlight,
+  onCurrentPageChange,
+  onPageTap,
+  onError,
+}: PdfReaderPaneProps) {
+  const scrollContainerRef = useRef<HTMLDivElement | null>(null);
+  const searchInputRef = useRef<HTMLInputElement | null>(null);
+  const composingRef = useRef<boolean>(false);
+  const unmountedRef = useRef<boolean>(false);
+  const suppressScrollSyncRef = useRef<boolean>(false);
+
+  const bookOpenGenRef = useRef<number>(0);
+  const [openedBookKey, setOpenedBookKey] = useState<string | null>(null);
+  const positionLoadedRef = useRef<boolean>(false);
+  const saveTimerRef = useRef<number | null>(null);
+  const dirtyPositionRef = useRef<{
+    bookId: string;
+    pageIndex: number;
+    scrollOffsetPermille: number;
+    zoomPermille: number;
+  } | null>(null);
+
+  const searchLaunchIdRef = useRef<number>(0);
+  const activeSearchSeqRef = useRef<number>(0);
+  const searchInFlightRef = useRef<boolean>(false);
+  const searchDebounceRef = useRef<number | null>(null);
+  const suggestSeqRef = useRef<number>(0);
+  const fetchedWindowsRef = useRef<Set<number>>(new Set());
+
+  const [isComposing, setIsComposing] = useState<boolean>(false);
+  const [pageCount, setPageCount] = useState<number>(Math.max(1, book.pageCount));
+  const [fallbackDims, setFallbackDims] = useState<{ widthPt: number; heightPt: number }>({
+    widthPt: 612,
+    heightPt: 792,
+  });
+  const [metricsByPage, setMetricsByPage] = useState<Record<number, PdfPageMetrics>>({});
+  const [containerWidth, setContainerWidth] = useState<number>(compact ? 380 : 760);
+
+  const [visiblePage, setVisiblePage] = useState<number>(() =>
+    clampPage(jumpToPage ?? 0, Math.max(1, book.pageCount)),
+  );
+  const [scrollOffsetPermille, setScrollOffsetPermille] = useState<number>(0);
+  const [scalePermille, setScalePermille] = useState<number>(1000);
+  const [pageJumpInput, setPageJumpInput] = useState<string>(() =>
+    String(clampPage(jumpToPage ?? 0, Math.max(1, book.pageCount)) + 1),
+  );
+
+  const [highlights, setHighlights] = useState<LibraryHighlight[]>([]);
+  const [bookmarks, setBookmarks] = useState<LibraryBookmark[]>([]);
+  const [preferredColor, setPreferredColor] = useState<HighlightColorKey>('amber');
+  const [selectedHighlightId, setSelectedHighlightId] = useState<string | null>(activeHighlightId);
+  const [highlightDraft, setHighlightDraft] = useState<HighlightDraft | null>(null);
+  const [customTagInput, setCustomTagInput] = useState<string>('');
+  const [isSavingHighlight, setIsSavingHighlight] = useState<boolean>(false);
+
+  const [bookmarkPopoverOpen, setBookmarkPopoverOpen] = useState<boolean>(false);
+  const [bookmarkLabelInput, setBookmarkLabelInput] = useState<string>('');
+  const [isSavingBookmark, setIsSavingBookmark] = useState<boolean>(false);
+
+  const [searchOpen, setSearchOpen] = useState<boolean>(false);
+  const [searchQuery, setSearchQuery] = useState<string>('');
+  const [executedQuery, setExecutedQuery] = useState<string>('');
+  const [isSearching, setIsSearching] = useState<boolean>(false);
+  const [searchHits, setSearchHits] = useState<PdfSearchHit[]>([]);
+  const [activeHitIndex, setActiveHitIndex] = useState<number>(0);
+  const [scannedPagesCount, setScannedPagesCount] = useState<number>(0);
+
+  const [paneError, setPaneError] = useState<string | null>(null);
+
+  const setComposingState = useCallback((next: boolean) => {
+    composingRef.current = next;
+    setIsComposing(next);
+  }, []);
+
+  const reportError = useCallback(
+    (msg: string) => {
+      setPaneError(msg);
+      onError?.(msg);
+    },
+    [onError],
+  );
+
+  // Sync external highlights / bookmarks when managed by parent LibraryView
+  useEffect(() => {
+    if (externalHighlights) {
+      setHighlights([...externalHighlights]);
+    }
+  }, [externalHighlights]);
+
+  useEffect(() => {
+    if (externalBookmarks) {
+      setBookmarks([...externalBookmarks]);
+    }
+  }, [externalBookmarks]);
+
+  useEffect(() => {
+    setSelectedHighlightId(activeHighlightId);
+  }, [activeHighlightId]);
+
+  // Mount/unmount guard (safe under React 19 StrictMode double-invoke)
+  useEffect(() => {
+    unmountedRef.current = false;
+    return () => {
+      unmountedRef.current = true;
+      if (saveTimerRef.current !== null) {
+        window.clearTimeout(saveTimerRef.current);
+        saveTimerRef.current = null;
+      }
+      if (dirtyPositionRef.current) {
+        const pending = dirtyPositionRef.current;
+        dirtyPositionRef.current = null;
+        void Promise.resolve(
+          ashApi.librarySaveReadingPosition(
+            pending.bookId,
+            pending.pageIndex,
+            pending.scrollOffsetPermille,
+            pending.zoomPermille,
+          ),
+        ).catch(() => {});
+      }
+      if (searchDebounceRef.current !== null) {
+        window.clearTimeout(searchDebounceRef.current);
+        searchDebounceRef.current = null;
+      }
+      if (activeSearchSeqRef.current !== 0 || searchInFlightRef.current) {
+        searchLaunchIdRef.current += 1;
+        activeSearchSeqRef.current = 0;
+        searchInFlightRef.current = false;
+        void Promise.resolve(ashApi.libraryCancelBookSearch()).catch(() => {});
+      }
+    };
+  }, []);
+
+  // Observe viewport width for stable virtualized page height math
+  useEffect(() => {
+    const el = scrollContainerRef.current;
+    if (!el) {
+      return;
+    }
+    const updateWidth = () => {
+      if (el.clientWidth > 0) {
+        setContainerWidth(el.clientWidth);
+      }
+    };
+    updateWidth();
+    if (typeof ResizeObserver === 'function') {
+      const ro = new ResizeObserver(updateWidth);
+      ro.observe(el);
+      return () => ro.disconnect();
+    }
+    window.addEventListener('resize', updateWidth);
+    return () => window.removeEventListener('resize', updateWidth);
+  }, []);
+
+  const cancelActiveSearch = useCallback((alwaysNotifyBackend = false) => {
+    if (searchDebounceRef.current !== null) {
+      window.clearTimeout(searchDebounceRef.current);
+      searchDebounceRef.current = null;
+    }
+    searchLaunchIdRef.current += 1;
+    const hadActive = activeSearchSeqRef.current !== 0 || searchInFlightRef.current;
+    activeSearchSeqRef.current = 0;
+    searchInFlightRef.current = false;
+    if (hadActive || alwaysNotifyBackend) {
+      void Promise.resolve(ashApi.libraryCancelBookSearch()).catch(() => {});
+    }
+    setIsSearching(false);
+  }, []);
+
+  const flushDirtyPosition = useCallback(() => {
+    if (saveTimerRef.current !== null) {
+      window.clearTimeout(saveTimerRef.current);
+      saveTimerRef.current = null;
+    }
+    if (dirtyPositionRef.current) {
+      const pending = dirtyPositionRef.current;
+      dirtyPositionRef.current = null;
+      void Promise.resolve(
+        ashApi.librarySaveReadingPosition(
+          pending.bookId,
+          pending.pageIndex,
+          pending.scrollOffsetPermille,
+          pending.zoomPermille,
+        ),
+      ).catch(() => {});
+    }
+  }, []);
+
+  // Compute exact pixel dimensions & vertical offsets for every page slot
+  const pageLayoutSlots = useMemo(() => {
+    const availW = Math.max(240, Math.min(760, containerWidth - 32));
+    const slots: { pageIndex: number; widthPx: number; heightPx: number; topPx: number }[] = [];
+    let topPx = 12;
+    for (let i = 0; i < pageCount; i += 1) {
+      const m = metricsByPage[i];
+      const widthPt = Math.max(1, m?.widthPt ?? fallbackDims.widthPt);
+      const heightPt = Math.max(1, m?.heightPt ?? fallbackDims.heightPt);
+      const widthPx = Math.round(availW * (scalePermille / 1000));
+      const heightPx = Math.max(120, Math.round(widthPx * (heightPt / widthPt)));
+      slots.push({ pageIndex: i, widthPx, heightPx, topPx });
+      topPx += heightPx + PAGE_GAP_PX;
+    }
+    return { slots, totalHeightPx: topPx + 12 };
+  }, [pageCount, metricsByPage, fallbackDims, containerWidth, scalePermille]);
+
+  const scrollToPageSlot = useCallback(
+    (targetPage: number) => {
+      const clamped = clampPage(targetPage, pageCount);
+      setVisiblePage(clamped);
+      setPageJumpInput(String(clamped + 1));
+      setScrollOffsetPermille(0);
+      const container = scrollContainerRef.current;
+      const slot = pageLayoutSlots.slots[clamped];
+      if (container && slot) {
+        suppressScrollSyncRef.current = true;
+        container.scrollTop = Math.max(0, slot.topPx - 12);
+        requestAnimationFrame(() => {
+          suppressScrollSyncRef.current = false;
+        });
+      }
+    },
+    [pageCount, pageLayoutSlots.slots],
+  );
+
+  const ensureMetricsWindow = useCallback(
+    (targetBookId: string, centerPage: number, totalPages: number, openGen: number) => {
+      if (totalPages <= 0) {
+        return;
+      }
+      const windowStart = Math.floor(clampPage(centerPage, totalPages) / 100) * 100;
+      if (fetchedWindowsRef.current.has(windowStart)) {
+        return;
+      }
+      fetchedWindowsRef.current.add(windowStart);
+      const count = Math.min(METRICS_BATCH_SIZE, totalPages - windowStart);
+      if (count <= 0) {
+        return;
+      }
+      void Promise.resolve(ashApi.libraryGetPageMetricsWindow(targetBookId, windowStart, count))
+        .then((items) => {
+          if (unmountedRef.current || bookOpenGenRef.current !== openGen) {
+            return;
+          }
+          setMetricsByPage((prev) => {
+            const next = { ...prev };
+            for (const item of items) {
+              next[item.pageIndex] = item;
+            }
+            return next;
+          });
+        })
+        .catch(() => {
+          fetchedWindowsRef.current.delete(windowStart);
+        });
+    },
+    [],
+  );
+
+  // Open book when book.id changes
+  useEffect(() => {
+    flushDirtyPosition();
+    cancelActiveSearch();
+
+    const openGen = ++bookOpenGenRef.current;
+    setOpenedBookKey(null);
+    positionLoadedRef.current = false;
+    fetchedWindowsRef.current.clear();
+
+    const initialTarget = clampPage(jumpToPage ?? 0, Math.max(1, book.pageCount));
+    setPageCount(Math.max(1, book.pageCount));
+    setMetricsByPage({});
+    setHighlights([]);
+    setBookmarks([]);
+    setHighlightDraft(null);
+    setBookmarkPopoverOpen(false);
+    setSearchHits([]);
+    setActiveHitIndex(0);
+    setExecutedQuery('');
+    setPaneError(null);
+    setVisiblePage(initialTarget);
+    setPageJumpInput(String(initialTarget + 1));
+
+    Promise.all([
+      ashApi.libraryOpenBook(book.id),
+      ashApi.libraryListHighlights(book.id),
+      ashApi.libraryListBookmarks(book.id),
+    ])
+      .then(([openDto, loadedHighlights, loadedBookmarks]) => {
+        if (unmountedRef.current || bookOpenGenRef.current !== openGen) {
+          return;
+        }
+        const realCount = Math.max(1, openDto.metadata.pageCount || book.pageCount);
+        setOpenedBookKey(book.id);
+        setPageCount(realCount);
+        setFallbackDims({
+          widthPt: openDto.metadata.firstPageWidthPt || 612,
+          heightPt: openDto.metadata.firstPageHeightPt || 792,
+        });
+        setHighlights(loadedHighlights);
+        setBookmarks(loadedBookmarks);
+        onHighlightsChanged?.(loadedHighlights);
+        onBookmarksChanged?.(loadedBookmarks);
+
+        const resolvedPage =
+          jumpToPage !== null && jumpToPage !== undefined
+            ? clampPage(jumpToPage, realCount)
+            : openDto.position
+              ? clampPage(openDto.position.pageIndex, realCount)
+              : 0;
+
+        if (openDto.position && (jumpToPage === null || jumpToPage === undefined)) {
+          setScalePermille(clampScale(openDto.position.zoomPermille));
+          setScrollOffsetPermille(openDto.position.scrollOffsetPermille);
+        }
+
+        setVisiblePage(resolvedPage);
+        setPageJumpInput(String(resolvedPage + 1));
+        ensureMetricsWindow(book.id, resolvedPage, realCount, openGen);
+        positionLoadedRef.current = true;
+      })
+      .catch((err) => {
+        if (!unmountedRef.current && bookOpenGenRef.current === openGen) {
+          reportError(String(err));
+        }
+      });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [book.id]);
+
+  // Respond to external jumpToPage / jumpSeq changes
+  useEffect(() => {
+    if (jumpToPage === null || jumpToPage === undefined) {
+      return;
+    }
+    scrollToPageSlot(jumpToPage);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [jumpToPage, jumpSeq]);
+
+  // Lazy metrics fetch + prefetch adjacent pages on visiblePage / scalePermille change
+  useEffect(() => {
+    onCurrentPageChange?.(visiblePage);
+    if (openedBookKey !== book.id) {
+      return;
+    }
+    ensureMetricsWindow(book.id, visiblePage, pageCount, bookOpenGenRef.current);
+    if (visiblePage + 1 < pageCount) {
+      ensureMetricsWindow(book.id, visiblePage + 1, pageCount, bookOpenGenRef.current);
+    }
+    void Promise.resolve(ashApi.libraryPrefetchPages(book.id, visiblePage, scalePermille)).catch(
+      () => {},
+    );
+  }, [
+    book.id,
+    openedBookKey,
+    visiblePage,
+    scalePermille,
+    pageCount,
+    ensureMetricsWindow,
+    onCurrentPageChange,
+  ]);
+
+  // Debounced (350ms) save of reading position after user interaction
+  const schedulePositionSave = useCallback(
+    (nextPage: number, nextOffsetPermille: number, nextZoomPermille: number) => {
+      if (!positionLoadedRef.current) {
+        return;
+      }
+      dirtyPositionRef.current = {
+        bookId: book.id,
+        pageIndex: nextPage,
+        scrollOffsetPermille: nextOffsetPermille,
+        zoomPermille: nextZoomPermille,
+      };
+      if (saveTimerRef.current !== null) {
+        window.clearTimeout(saveTimerRef.current);
+      }
+      saveTimerRef.current = window.setTimeout(() => {
+        saveTimerRef.current = null;
+        const pending = dirtyPositionRef.current;
+        dirtyPositionRef.current = null;
+        if (pending && !unmountedRef.current) {
+          void Promise.resolve(
+            ashApi.librarySaveReadingPosition(
+              pending.bookId,
+              pending.pageIndex,
+              pending.scrollOffsetPermille,
+              pending.zoomPermille,
+            ),
+          ).catch(() => {});
+        }
+      }, POSITION_SAVE_DEBOUNCE_MS);
+    },
+    [book.id],
+  );
+
+  const handleScroll = () => {
+    if (suppressScrollSyncRef.current) {
+      return;
+    }
+    const el = scrollContainerRef.current;
+    if (!el || pageLayoutSlots.slots.length === 0) {
+      return;
+    }
+    const probeY = el.scrollTop + Math.max(40, el.clientHeight * 0.25);
+    let foundPage = pageLayoutSlots.slots[0].pageIndex;
+    let foundOffsetPermille = 0;
+
+    for (const slot of pageLayoutSlots.slots) {
+      if (slot.topPx <= probeY) {
+        foundPage = slot.pageIndex;
+        const rel = Math.max(0, Math.min(1, (el.scrollTop - slot.topPx) / Math.max(1, slot.heightPx)));
+        foundOffsetPermille = Math.round(rel * 1000);
+      } else {
+        break;
+      }
+    }
+
+    if (foundPage !== visiblePage) {
+      setVisiblePage(foundPage);
+      setPageJumpInput(String(foundPage + 1));
+    }
+    setScrollOffsetPermille(foundOffsetPermille);
+    schedulePositionSave(foundPage, foundOffsetPermille, scalePermille);
+  };
+
+  const changePage = useCallback(
+    (targetPage: number) => {
+      const clamped = clampPage(targetPage, pageCount);
+      scrollToPageSlot(clamped);
+      schedulePositionSave(clamped, 0, scalePermille);
+    },
+    [pageCount, scrollToPageSlot, schedulePositionSave, scalePermille],
+  );
+
+  const changeScale = useCallback(
+    (nextScale: number) => {
+      const clamped = clampScale(nextScale);
+      setScalePermille(clamped);
+      schedulePositionSave(visiblePage, scrollOffsetPermille, clamped);
+    },
+    [visiblePage, scrollOffsetPermille, schedulePositionSave],
+  );
+
+  const currentPageBookmark = useMemo(
+    () => bookmarks.find((bm) => bm.pageIndex === visiblePage) ?? null,
+    [bookmarks, visiblePage],
+  );
+
+  const openBookmarkPopover = useCallback(() => {
+    setBookmarkLabelInput(
+      currentPageBookmark?.label ?? `Trang ${visiblePage + 1}`,
+    );
+    setBookmarkPopoverOpen(true);
+  }, [currentPageBookmark, visiblePage]);
+
+  // Global keyboard shortcuts: Ctrl+F opens search; single-key shortcuts strictly gated by IME & editable elements
+  useEffect(() => {
+    const onCompositionStart = () => setComposingState(true);
+    const onCompositionEnd = () => setComposingState(false);
+
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (isGlobalChordShortcut(event, 'f', composingRef.current)) {
+        event.preventDefault();
+        setSearchOpen(true);
+        requestAnimationFrame(() => {
+          searchInputRef.current?.focus();
+          searchInputRef.current?.select();
+        });
+        return;
+      }
+
+      if (event.ctrlKey || event.metaKey || event.altKey) {
+        return;
+      }
+      if (shouldIgnoreGlobalShortcut(event, document.activeElement, composingRef.current)) {
+        return;
+      }
+
+      if (event.key === 'b' || event.key === 'B') {
+        event.preventDefault();
+        openBookmarkPopover();
+      } else if (event.key >= '1' && event.key <= '5') {
+        const idx = Number.parseInt(event.key, 10) - 1;
+        const option = HIGHLIGHT_COLOR_OPTIONS[idx];
+        if (option) {
+          setPreferredColor(option.key);
+        }
+      } else if (event.key === 'Escape') {
+        if (highlightDraft) {
+          setHighlightDraft(null);
+        } else if (bookmarkPopoverOpen) {
+          setBookmarkPopoverOpen(false);
+        } else if (searchOpen) {
+          cancelActiveSearch(true);
+          setSearchOpen(false);
+        }
+      }
+    };
+
+    window.addEventListener('compositionstart', onCompositionStart, true);
+    window.addEventListener('compositionend', onCompositionEnd, true);
+    window.addEventListener('keydown', onKeyDown);
+    return () => {
+      window.removeEventListener('compositionstart', onCompositionStart, true);
+      window.removeEventListener('compositionend', onCompositionEnd, true);
+      window.removeEventListener('keydown', onKeyDown);
+    };
+  }, [
+    bookmarkPopoverOpen,
+    cancelActiveSearch,
+    highlightDraft,
+    openBookmarkPopover,
+    searchOpen,
+    setComposingState,
+  ]);
+
+  // Ruling #2: 2-stage wrap-around batch search [visiblePage..pageCount) then [0..visiblePage)
+  const runBookSearch = useCallback(
+    async (rawQuery: string) => {
+      const trimmed = rawQuery.trim();
+      cancelActiveSearch();
+      setPaneError(null);
+
+      if (!trimmed) {
+        setSearchHits([]);
+        setExecutedQuery('');
+        setActiveHitIndex(0);
+        setScannedPagesCount(0);
+        return;
+      }
+
+      const launchId = ++searchLaunchIdRef.current;
+      searchInFlightRef.current = true;
+      setIsSearching(true);
+      setSearchHits([]);
+      setActiveHitIndex(0);
+      setScannedPagesCount(0);
+      setExecutedQuery(trimmed);
+
+      let seq = 0;
+      try {
+        seq = await ashApi.libraryBeginBookSearch();
+      } catch (err) {
+        if (!unmountedRef.current && launchId === searchLaunchIdRef.current) {
+          setIsSearching(false);
+          reportError(String(err));
+        }
+        return;
+      }
+
+      if (unmountedRef.current || launchId !== searchLaunchIdRef.current) {
+        return;
+      }
+      activeSearchSeqRef.current = seq;
+
+      const isActive = () => !unmountedRef.current && activeSearchSeqRef.current === seq;
+      const originPage = clampPage(visiblePage, pageCount);
+      let jumpedToFirstHit = false;
+      const accumulatedHits: PdfSearchHit[] = [];
+
+      const applyBatchHits = (batchHits: PdfSearchHit[]) => {
+        if (batchHits.length === 0) {
+          return;
+        }
+        accumulatedHits.push(...batchHits);
+        setSearchHits([...accumulatedHits]);
+        if (!jumpedToFirstHit) {
+          jumpedToFirstHit = true;
+          setActiveHitIndex(0);
+          scrollToPageSlot(batchHits[0].pageIndex);
+        }
+      };
+
+      try {
+        // Stage 1: [originPage .. pageCount)
+        let cursor = originPage;
+        while (cursor < pageCount) {
+          if (!isActive()) {
+            return;
+          }
+          const res = await ashApi.librarySearchBookBatch(
+            book.id,
+            trimmed,
+            cursor,
+            SEARCH_BATCH_PAGES,
+            seq,
+          );
+          if (!isActive() || res.cancelled) {
+            return;
+          }
+          setScannedPagesCount((prev) => prev + res.scannedPages);
+          applyBatchHits(res.hits);
+          if (res.done || res.nextPageIndex === null || res.nextPageIndex <= cursor) {
+            break;
+          }
+          cursor = res.nextPageIndex;
+        }
+
+        // Stage 2: wrap around [0 .. originPage)
+        if (originPage > 0) {
+          let wrapCursor = 0;
+          while (wrapCursor < originPage) {
+            if (!isActive()) {
+              return;
+            }
+            const maxPages = Math.min(SEARCH_BATCH_PAGES, originPage - wrapCursor);
+            const res = await ashApi.librarySearchBookBatch(
+              book.id,
+              trimmed,
+              wrapCursor,
+              maxPages,
+              seq,
+            );
+            if (!isActive() || res.cancelled) {
+              return;
+            }
+            setScannedPagesCount((prev) => prev + res.scannedPages);
+            applyBatchHits(res.hits);
+            if (res.done || res.nextPageIndex === null || res.nextPageIndex <= wrapCursor) {
+              break;
+            }
+            wrapCursor = res.nextPageIndex;
+          }
+        }
+      } catch (err) {
+        if (isActive()) {
+          reportError(String(err));
+        }
+      } finally {
+        if (isActive()) {
+          activeSearchSeqRef.current = 0;
+          searchInFlightRef.current = false;
+          setIsSearching(false);
+        }
+      }
+    },
+    [book.id, cancelActiveSearch, pageCount, reportError, scrollToPageSlot, visiblePage],
+  );
+
+  const closeSearchBar = () => {
+    cancelActiveSearch(true);
+    setSearchOpen(false);
+    setSearchHits([]);
+    setExecutedQuery('');
+    setActiveHitIndex(0);
+  };
+
+  const stepSearchHit = (delta: 1 | -1) => {
+    if (searchHits.length === 0) {
+      return;
+    }
+    const nextIdx = (activeHitIndex + delta + searchHits.length) % searchHits.length;
+    setActiveHitIndex(nextIdx);
+    scrollToPageSlot(searchHits[nextIdx].pageIndex);
+  };
+
+  const handleSearchInputChange = (value: string) => {
+    setSearchQuery(value);
+    cancelActiveSearch();
+    if (!value.trim()) {
+      setSearchHits([]);
+      setExecutedQuery('');
+      setActiveHitIndex(0);
+      setScannedPagesCount(0);
+      return;
+    }
+    if (!composingRef.current) {
+      searchDebounceRef.current = window.setTimeout(() => {
+        searchDebounceRef.current = null;
+        if (!composingRef.current && !unmountedRef.current) {
+          void runBookSearch(value);
+        }
+      }, 300);
+    }
+  };
+
+  const handleSearchSubmit = (event: FormEvent) => {
+    event.preventDefault();
+    if (composingRef.current || isComposing) {
+      return;
+    }
+    if (searchDebounceRef.current !== null) {
+      window.clearTimeout(searchDebounceRef.current);
+      searchDebounceRef.current = null;
+    }
+    const trimmed = searchQuery.trim();
+    if (trimmed && trimmed === executedQuery && searchHits.length > 0 && !isSearching) {
+      stepSearchHit(1);
+      return;
+    }
+    void runBookSearch(searchQuery);
+  };
+
+  const handleSearchKeyDown = (event: ReactKeyboardEvent<HTMLInputElement>) => {
+    if (composingRef.current || isComposing || event.nativeEvent.isComposing || event.keyCode === 229) {
+      return;
+    }
+    if (event.key === 'Escape') {
+      event.preventDefault();
+      closeSearchBar();
+    }
+  };
+
+  const handlePageJumpSubmit = async (event: FormEvent) => {
+    event.preventDefault();
+    if (composingRef.current || isComposing) {
+      return;
+    }
+    const trimmed = pageJumpInput.trim();
+    if (!trimmed) {
+      return;
+    }
+    try {
+      const resolved = await ashApi.libraryResolvePrintedPage(book.id, trimmed);
+      if (unmountedRef.current) {
+        return;
+      }
+      if (resolved !== null) {
+        changePage(resolved);
+        return;
+      }
+    } catch {
+      // Fall back to direct 1-based page parsing below
+    }
+
+    const parsed = Number.parseInt(trimmed, 10);
+    if (Number.isFinite(parsed) && parsed >= 1) {
+      changePage(parsed - 1);
+    }
+  };
+
+  const handleTextSelection = useCallback(
+    (pageIndex: number, quotedText: string, rects: NormalizedRect[]) => {
+      const suggestSeq = ++suggestSeqRef.current;
+      setCustomTagInput('');
+      setHighlightDraft({
+        mode: 'create',
+        pageIndex,
+        rects,
+        quotedText,
+        colorKey: preferredColor,
+        noteText: '',
+        termTags: [],
+        suggestedTags: [],
+      });
+
+      void Promise.resolve(ashApi.librarySuggestTermTags(quotedText))
+        .then((suggestions) => {
+          if (unmountedRef.current || suggestSeqRef.current !== suggestSeq) {
+            return;
+          }
+          setHighlightDraft((prev) =>
+            prev && prev.mode === 'create' ? { ...prev, suggestedTags: suggestions } : prev,
+          );
+        })
+        .catch(() => {});
+    },
+    [preferredColor],
+  );
+
+  const handleSelectHighlight = useCallback(
+    (hl: LibraryHighlight) => {
+      setSelectedHighlightId(hl.id);
+      onSelectHighlight?.(hl.id);
+      setCustomTagInput('');
+      setHighlightDraft({
+        mode: 'edit',
+        highlightId: hl.id,
+        pageIndex: hl.pageIndex,
+        rects: hl.rects,
+        quotedText: hl.quotedText,
+        colorKey: resolveHighlightColorOption(hl.colorKey).key,
+        noteText: hl.noteText,
+        termTags: [...hl.termTags],
+        suggestedTags: [],
+      });
+
+      const suggestSeq = ++suggestSeqRef.current;
+      void Promise.resolve(ashApi.librarySuggestTermTags(hl.quotedText))
+        .then((suggestions) => {
+          if (unmountedRef.current || suggestSeqRef.current !== suggestSeq) {
+            return;
+          }
+          setHighlightDraft((prev) =>
+            prev && prev.mode === 'edit' && prev.highlightId === hl.id
+              ? { ...prev, suggestedTags: suggestions }
+              : prev,
+          );
+        })
+        .catch(() => {});
+    },
+    [onSelectHighlight],
+  );
+
+  const toggleDraftTag = (tag: string) => {
+    const clean = tag.trim();
+    if (!clean) {
+      return;
+    }
+    setHighlightDraft((prev) => {
+      if (!prev) {
+        return prev;
+      }
+      const exists = prev.termTags.some((t) => t.toLowerCase() === clean.toLowerCase());
+      const nextTags = exists
+        ? prev.termTags.filter((t) => t.toLowerCase() !== clean.toLowerCase())
+        : [...prev.termTags, clean];
+      return { ...prev, termTags: nextTags };
+    });
+  };
+
+  const addCustomTagToDraft = () => {
+    const clean = customTagInput.trim();
+    if (!clean || !highlightDraft) {
+      return;
+    }
+    if (!highlightDraft.termTags.some((t) => t.toLowerCase() === clean.toLowerCase())) {
+      setHighlightDraft((prev) =>
+        prev ? { ...prev, termTags: [...prev.termTags, clean] } : prev,
+      );
+    }
+    setCustomTagInput('');
+  };
+
+  const handleSaveHighlight = async () => {
+    if (!highlightDraft || isSavingHighlight) {
+      return;
+    }
+    setIsSavingHighlight(true);
+    setPaneError(null);
+    try {
+      if (highlightDraft.mode === 'create') {
+        const created = await ashApi.libraryCreateHighlight({
+          bookId: book.id,
+          pageIndex: highlightDraft.pageIndex,
+          rects: highlightDraft.rects,
+          colorKey: highlightDraft.colorKey,
+          quotedText: highlightDraft.quotedText,
+          noteText: highlightDraft.noteText,
+          termTags: highlightDraft.termTags,
+        });
+        if (unmountedRef.current) {
+          return;
+        }
+        const nextList = [...highlights, created];
+        setHighlights(nextList);
+        onHighlightsChanged?.(nextList);
+        setSelectedHighlightId(created.id);
+        onSelectHighlight?.(created.id);
+        setHighlightDraft(null);
+        window.getSelection()?.removeAllRanges();
+      } else if (highlightDraft.highlightId) {
+        const updated = await ashApi.libraryUpdateHighlight(highlightDraft.highlightId, {
+          colorKey: highlightDraft.colorKey,
+          noteText: highlightDraft.noteText,
+          termTags: highlightDraft.termTags,
+        });
+        if (unmountedRef.current) {
+          return;
+        }
+        const nextList = highlights.map((item) => (item.id === updated.id ? updated : item));
+        setHighlights(nextList);
+        onHighlightsChanged?.(nextList);
+        setHighlightDraft(null);
+      }
+    } catch (err) {
+      reportError(String(err));
+    } finally {
+      if (!unmountedRef.current) {
+        setIsSavingHighlight(false);
+      }
+    }
+  };
+
+  const handleDeleteHighlight = async (highlightId: string) => {
+    if (isSavingHighlight) {
+      return;
+    }
+    setIsSavingHighlight(true);
+    setPaneError(null);
+    try {
+      await ashApi.libraryDeleteHighlight(highlightId);
+      if (unmountedRef.current) {
+        return;
+      }
+      const nextList = highlights.filter((item) => item.id !== highlightId);
+      setHighlights(nextList);
+      onHighlightsChanged?.(nextList);
+      if (selectedHighlightId === highlightId) {
+        setSelectedHighlightId(null);
+        onSelectHighlight?.(null);
+      }
+      setHighlightDraft(null);
+    } catch (err) {
+      reportError(String(err));
+    } finally {
+      if (!unmountedRef.current) {
+        setIsSavingHighlight(false);
+      }
+    }
+  };
+
+  const handleSaveBookmark = async (event: FormEvent) => {
+    event.preventDefault();
+    if (composingRef.current || isComposing || isSavingBookmark) {
+      return;
+    }
+    const cleanLabel = bookmarkLabelInput.trim() || `Trang ${visiblePage + 1}`;
+    setIsSavingBookmark(true);
+    setPaneError(null);
+    try {
+      if (currentPageBookmark) {
+        const updated = await ashApi.libraryUpdateBookmark(currentPageBookmark.id, cleanLabel);
+        if (unmountedRef.current) {
+          return;
+        }
+        const nextList = bookmarks.map((b) => (b.id === updated.id ? updated : b));
+        setBookmarks(nextList);
+        onBookmarksChanged?.(nextList);
+      } else {
+        const created = await ashApi.libraryCreateBookmark(book.id, visiblePage, cleanLabel);
+        if (unmountedRef.current) {
+          return;
+        }
+        const nextList = [...bookmarks, created].sort((a, b) => a.pageIndex - b.pageIndex);
+        setBookmarks(nextList);
+        onBookmarksChanged?.(nextList);
+      }
+      setBookmarkPopoverOpen(false);
+    } catch (err) {
+      reportError(String(err));
+    } finally {
+      if (!unmountedRef.current) {
+        setIsSavingBookmark(false);
+      }
+    }
+  };
+
+  const handleRemoveBookmark = async () => {
+    if (!currentPageBookmark || isSavingBookmark) {
+      return;
+    }
+    setIsSavingBookmark(true);
+    setPaneError(null);
+    try {
+      await ashApi.libraryDeleteBookmark(currentPageBookmark.id);
+      if (unmountedRef.current) {
+        return;
+      }
+      const nextList = bookmarks.filter((b) => b.id !== currentPageBookmark.id);
+      setBookmarks(nextList);
+      onBookmarksChanged?.(nextList);
+      setBookmarkPopoverOpen(false);
+    } catch (err) {
+      reportError(String(err));
+    } finally {
+      if (!unmountedRef.current) {
+        setIsSavingBookmark(false);
+      }
+    }
+  };
+
+  // Virtualization window: strictly [visiblePage - 1 .. visiblePage + 1]
+  const windowStart = Math.max(0, visiblePage - 1);
+  const windowEnd = Math.min(pageCount - 1, visiblePage + 1);
+
+  const highlightsByPage = useMemo(() => {
+    const map = new Map<number, LibraryHighlight[]>();
+    for (const hl of highlights) {
+      const list = map.get(hl.pageIndex);
+      if (list) {
+        list.push(hl);
+      } else {
+        map.set(hl.pageIndex, [hl]);
+      }
+    }
+    return map;
+  }, [highlights]);
+
+  const searchRectsByPage = useMemo(() => {
+    const map = new Map<number, { rects: NormalizedRect[]; hasActiveHit: boolean }>();
+    searchHits.forEach((hit, idx) => {
+      const existing = map.get(hit.pageIndex);
+      const isCurrent = idx === activeHitIndex;
+      if (existing) {
+        existing.rects.push(...hit.rects);
+        if (isCurrent) {
+          existing.hasActiveHit = true;
+        }
+      } else {
+        map.set(hit.pageIndex, { rects: [...hit.rects], hasActiveHit: isCurrent });
+      }
+    });
+    return map;
+  }, [searchHits, activeHitIndex]);
+
+  const activeHit = searchHits[activeHitIndex] ?? null;
+  const currentMetrics = metricsByPage[visiblePage];
+
+  return (
+    <section
+      aria-label={`Trình đọc PDF: ${book.title}`}
+      data-scale-permille={scalePermille}
+      className="flex h-full min-h-0 flex-col overflow-hidden rounded-xl border"
+      style={{
+        backgroundColor: 'var(--bg-card)',
+        borderColor: 'var(--border)',
+      }}
+    >
+      {/* Reader Toolbar */}
+      <div
+        className={`flex flex-wrap items-center justify-between gap-2 border-b ${compact ? 'px-3 py-2' : 'px-4 py-2.5'}`}
+        style={{
+          borderColor: 'var(--border)',
+          backgroundColor: 'var(--bg-recessed)',
+        }}
+      >
+        {/* Page navigation + jump */}
+        <div className="flex flex-wrap items-center gap-1.5">
+          <button
+            type="button"
+            disabled={visiblePage <= 0}
+            onClick={() => changePage(visiblePage - 1)}
+            aria-label="Trang trước"
+            className="inline-flex min-h-12 min-w-12 items-center justify-center rounded-lg border px-2 text-xs font-medium disabled:opacity-40 md:min-h-9 md:min-w-9"
+            style={{
+              backgroundColor: 'var(--bg-card)',
+              borderColor: 'var(--border)',
+              color: 'var(--text-primary)',
+            }}
+          >
+            <ChevronLeft size={16} aria-hidden="true" />
+          </button>
+
+          <form onSubmit={(e) => void handlePageJumpSubmit(e)} className="flex items-center gap-1.5">
+            <input
+              type="text"
+              inputMode="text"
+              value={pageJumpInput}
+              onChange={(e) => setPageJumpInput(e.target.value)}
+              onCompositionStart={() => setComposingState(true)}
+              onCompositionEnd={() => setComposingState(false)}
+              onKeyDown={(e) => {
+                if (composingRef.current || isComposing || e.nativeEvent.isComposing || e.keyCode === 229) {
+                  return;
+                }
+                if (e.key === 'Escape') {
+                  setPageJumpInput(String(visiblePage + 1));
+                  (e.currentTarget as HTMLInputElement).blur();
+                }
+              }}
+              aria-label="Nhảy tới số trang hoặc nhãn trang in"
+              title="Nhập số trang PDF hoặc nhãn trang in (ví dụ: iv, 42)"
+              className="font-mono tabular-nums min-h-12 w-16 rounded-lg border px-2 text-center text-xs outline-none md:min-h-9"
+              style={{
+                backgroundColor: 'var(--bg-card)',
+                borderColor: 'var(--border-strong)',
+                color: 'var(--text-primary)',
+              }}
+            />
+            <span
+              className="font-mono tabular-nums text-xs"
+              style={{ color: 'var(--text-muted)' }}
+            >
+              / {pageCount}
+              {currentMetrics?.label && currentMetrics.label !== String(visiblePage + 1)
+                ? ` (${currentMetrics.label})`
+                : ''}
+            </span>
+          </form>
+
+          <button
+            type="button"
+            disabled={visiblePage >= pageCount - 1}
+            onClick={() => changePage(visiblePage + 1)}
+            aria-label="Trang sau"
+            className="inline-flex min-h-12 min-w-12 items-center justify-center rounded-lg border px-2 text-xs font-medium disabled:opacity-40 md:min-h-9 md:min-w-9"
+            style={{
+              backgroundColor: 'var(--bg-card)',
+              borderColor: 'var(--border)',
+              color: 'var(--text-primary)',
+            }}
+          >
+            <ChevronRight size={16} aria-hidden="true" />
+          </button>
+        </div>
+
+        {/* Zoom + Bookmark + Ctrl+F */}
+        <div className="flex flex-wrap items-center gap-1.5">
+          {!compact && (
+            <div className="hidden items-center gap-1 sm:flex">
+              {HIGHLIGHT_COLOR_OPTIONS.map((option, idx) => (
+                <button
+                  key={option.key}
+                  type="button"
+                  onClick={() => setPreferredColor(option.key)}
+                  aria-pressed={preferredColor === option.key}
+                  title={`Màu highlight mặc định: ${option.label} (phím ${idx + 1})`}
+                  aria-label={`Chọn màu highlight ${option.label}`}
+                  className="inline-flex h-7 w-7 items-center justify-center rounded-md border"
+                  style={{
+                    backgroundColor:
+                      preferredColor === option.key ? 'var(--bg-card)' : 'transparent',
+                    borderColor:
+                      preferredColor === option.key ? 'var(--border-strong)' : 'transparent',
+                  }}
+                >
+                  <span
+                    className="h-3.5 w-3.5 rounded-full"
+                    style={{ backgroundColor: option.swatchVar }}
+                    aria-hidden="true"
+                  />
+                </button>
+              ))}
+            </div>
+          )}
+
+          <div className="flex items-center gap-1">
+            <button
+              type="button"
+              disabled={scalePermille <= MIN_SCALE_PERMILLE}
+              onClick={() => changeScale(scalePermille - SCALE_STEP_PERMILLE)}
+              aria-label="Thu nhỏ trang"
+              className="inline-flex min-h-12 min-w-12 items-center justify-center rounded-lg border px-2 disabled:opacity-40 md:min-h-9 md:min-w-9"
+              style={{
+                backgroundColor: 'var(--bg-card)',
+                borderColor: 'var(--border)',
+                color: 'var(--text-secondary)',
+              }}
+            >
+              <ZoomOut size={15} aria-hidden="true" />
+            </button>
+
+            {ZOOM_PRESETS.map((preset) => {
+              const active = scalePermille === preset;
+              return (
+                <button
+                  key={preset}
+                  type="button"
+                  data-zoom-preset={preset}
+                  onClick={() => changeScale(preset)}
+                  aria-pressed={active}
+                  className="font-mono tabular-nums min-h-12 rounded-lg border px-2.5 text-xs font-medium md:min-h-9"
+                  style={{
+                    backgroundColor: active ? 'var(--active-pill-bg)' : 'var(--bg-card)',
+                    background: active ? 'var(--active-pill-bg)' : undefined,
+                    borderColor: active ? 'var(--active-pill-border)' : 'var(--border)',
+                    color: active ? 'var(--text-primary)' : 'var(--text-secondary)',
+                  }}
+                >
+                  {preset / 10}%
+                </button>
+              );
+            })}
+
+            <button
+              type="button"
+              disabled={scalePermille >= MAX_SCALE_PERMILLE}
+              onClick={() => changeScale(scalePermille + SCALE_STEP_PERMILLE)}
+              aria-label="Phóng to trang"
+              className="inline-flex min-h-12 min-w-12 items-center justify-center rounded-lg border px-2 disabled:opacity-40 md:min-h-9 md:min-w-9"
+              style={{
+                backgroundColor: 'var(--bg-card)',
+                borderColor: 'var(--border)',
+                color: 'var(--text-secondary)',
+              }}
+            >
+              <ZoomIn size={15} aria-hidden="true" />
+            </button>
+
+            {scalePermille >= QUAD_TILE_THRESHOLD_PERMILLE && (
+              <span
+                className="font-mono tabular-nums hidden rounded px-1.5 py-0.5 text-[11px] font-medium lg:inline-block"
+                style={{
+                  backgroundColor: 'var(--accent-soft)',
+                  color: 'var(--accent)',
+                }}
+              >
+                Quad 2×2
+              </span>
+            )}
+          </div>
+
+          <button
+            type="button"
+            onClick={openBookmarkPopover}
+            aria-pressed={Boolean(currentPageBookmark)}
+            aria-label={currentPageBookmark ? 'Chỉnh sửa dấu trang' : 'Đánh dấu trang này'}
+            className="inline-flex min-h-12 items-center gap-1.5 rounded-lg border px-2.5 text-xs font-medium md:min-h-9"
+            style={{
+              backgroundColor: currentPageBookmark ? 'var(--accent-soft)' : 'var(--bg-card)',
+              borderColor: currentPageBookmark ? 'var(--accent)' : 'var(--border)',
+              color: currentPageBookmark ? 'var(--accent)' : 'var(--text-secondary)',
+            }}
+          >
+            <Bookmark size={14} aria-hidden="true" />
+            {!compact && (
+              <span>{currentPageBookmark ? 'Đã đánh dấu' : 'Dấu trang'}</span>
+            )}
+          </button>
+
+          <button
+            type="button"
+            data-testid="pdf-search-toggle"
+            onClick={() => {
+              setSearchOpen((prev) => {
+                const next = !prev;
+                if (next) {
+                  requestAnimationFrame(() => searchInputRef.current?.focus());
+                } else {
+                  cancelActiveSearch(true);
+                }
+                return next;
+              });
+            }}
+            aria-pressed={searchOpen}
+            aria-label="Tìm trong sách (Ctrl+F)"
+            className="inline-flex min-h-12 items-center gap-1.5 rounded-lg border px-2.5 text-xs font-medium md:min-h-9"
+            style={{
+              backgroundColor: searchOpen ? 'var(--bg-raised)' : 'var(--bg-card)',
+              borderColor: searchOpen ? 'var(--border-strong)' : 'var(--border)',
+              color: searchOpen ? 'var(--text-primary)' : 'var(--text-secondary)',
+            }}
+          >
+            <Search size={14} aria-hidden="true" />
+            {!compact && <span className="keycap hidden md:inline-flex">Ctrl+F</span>}
+          </button>
+        </div>
+      </div>
+
+      {/* Inline Bookmark Popover */}
+      {bookmarkPopoverOpen && (
+        <form
+          onSubmit={(e) => void handleSaveBookmark(e)}
+          className="flex flex-wrap items-center gap-2 border-b px-4 py-2"
+          style={{
+            borderColor: 'var(--border)',
+            backgroundColor: 'var(--bg-sidebar)',
+          }}
+        >
+          <Bookmark size={14} style={{ color: 'var(--accent)' }} aria-hidden="true" />
+          <input
+            type="text"
+            value={bookmarkLabelInput}
+            onChange={(e) => setBookmarkLabelInput(e.target.value)}
+            onCompositionStart={() => setComposingState(true)}
+            onCompositionEnd={() => setComposingState(false)}
+            onKeyDown={(e) => {
+              if (composingRef.current || isComposing || e.nativeEvent.isComposing || e.keyCode === 229) {
+                return;
+              }
+              if (e.key === 'Escape') {
+                e.preventDefault();
+                setBookmarkPopoverOpen(false);
+              }
+            }}
+            placeholder="Nhãn dấu trang (từ 4 ký tự để lập chỉ mục thuật ngữ)..."
+            aria-label="Nhãn dấu trang"
+            className="min-h-12 min-w-0 flex-1 rounded-lg border px-3 text-xs outline-none md:min-h-9"
+            style={{
+              backgroundColor: 'var(--bg-card)',
+              borderColor: 'var(--border-strong)',
+              color: 'var(--text-primary)',
+            }}
+          />
+          <button
+            type="submit"
+            disabled={isSavingBookmark}
+            className="primary-btn md:h-9"
+          >
+            {currentPageBookmark ? 'Cập nhật' : 'Lưu dấu trang'}
+          </button>
+          {currentPageBookmark && (
+            <button
+              type="button"
+              disabled={isSavingBookmark}
+              onClick={() => void handleRemoveBookmark()}
+              className="ghost-btn md:h-9"
+              style={{ color: 'var(--danger)' }}
+            >
+              Gỡ dấu trang
+            </button>
+          )}
+          <button
+            type="button"
+            onClick={() => setBookmarkPopoverOpen(false)}
+            aria-label="Đóng khung dấu trang"
+            className="ghost-btn md:h-9"
+          >
+            <X size={14} aria-hidden="true" />
+          </button>
+        </form>
+      )}
+
+      {/* Ctrl+F In-Book Search Bar */}
+      {searchOpen && (
+        <div
+          className="flex flex-col gap-2 border-b px-4 py-2"
+          style={{
+            borderColor: 'var(--border)',
+            backgroundColor: 'var(--bg-sidebar)',
+          }}
+        >
+          <form onSubmit={handleSearchSubmit} className="flex flex-wrap items-center gap-2">
+            <Search size={14} style={{ color: 'var(--text-muted)' }} aria-hidden="true" />
+            <input
+              ref={searchInputRef}
+              data-testid="pdf-search-input"
+              type="search"
+              value={searchQuery}
+              onChange={(e) => handleSearchInputChange(e.target.value)}
+              onCompositionStart={() => setComposingState(true)}
+              onCompositionEnd={() => setComposingState(false)}
+              onKeyDown={handleSearchKeyDown}
+              placeholder="Tìm trong sách (có dấu hoặc không dấu)..."
+              aria-label="Tìm văn bản trong sách PDF"
+              className="min-h-12 min-w-0 flex-1 rounded-lg border px-3 text-xs outline-none md:min-h-9"
+              style={{
+                backgroundColor: 'var(--bg-card)',
+                borderColor: 'var(--border-strong)',
+                color: 'var(--text-primary)',
+              }}
+            />
+
+            <button type="submit" className="secondary-btn md:h-9">
+              Tìm
+            </button>
+
+            <span
+              className="font-mono tabular-nums text-xs"
+              style={{ color: 'var(--text-muted)' }}
+            >
+              {isSearching
+                ? `Đang quét ${scannedPagesCount}/${pageCount}...`
+                : searchHits.length > 0
+                  ? `${activeHitIndex + 1} / ${searchHits.length}`
+                  : executedQuery
+                    ? '0 kết quả'
+                    : ''}
+            </span>
+
+            <div className="flex items-center gap-1">
+              <button
+                type="button"
+                disabled={searchHits.length === 0}
+                onClick={() => stepSearchHit(-1)}
+                aria-label="Kết quả trước"
+                className="inline-flex min-h-12 min-w-12 items-center justify-center rounded-lg border disabled:opacity-40 md:min-h-9 md:min-w-9"
+                style={{
+                  backgroundColor: 'var(--bg-card)',
+                  borderColor: 'var(--border)',
+                  color: 'var(--text-primary)',
+                }}
+              >
+                <ChevronUp size={15} aria-hidden="true" />
+              </button>
+              <button
+                type="button"
+                disabled={searchHits.length === 0}
+                onClick={() => stepSearchHit(1)}
+                aria-label="Kết quả tiếp theo"
+                className="inline-flex min-h-12 min-w-12 items-center justify-center rounded-lg border disabled:opacity-40 md:min-h-9 md:min-w-9"
+                style={{
+                  backgroundColor: 'var(--bg-card)',
+                  borderColor: 'var(--border)',
+                  color: 'var(--text-primary)',
+                }}
+              >
+                <ChevronDown size={15} aria-hidden="true" />
+              </button>
+              <button
+                type="button"
+                onClick={closeSearchBar}
+                aria-label="Đóng thanh tìm kiếm"
+                className="inline-flex min-h-12 min-w-12 items-center justify-center rounded-lg border md:min-h-9 md:min-w-9"
+                style={{
+                  backgroundColor: 'var(--bg-card)',
+                  borderColor: 'var(--border)',
+                  color: 'var(--text-muted)',
+                }}
+              >
+                <X size={15} aria-hidden="true" />
+              </button>
+            </div>
+          </form>
+
+          {activeHit && (
+            <div
+              className="flex flex-wrap items-center justify-between gap-2 rounded-md border px-2.5 py-1.5 text-xs"
+              style={{
+                borderColor: 'var(--border)',
+                backgroundColor: 'var(--bg-card)',
+              }}
+            >
+              <span className="min-w-0 flex-1 truncate" style={{ color: 'var(--text-secondary)' }}>
+                {activeHit.snippet}
+              </span>
+              <span
+                className="font-mono tabular-nums shrink-0 text-[11px]"
+                style={{ color: 'var(--accent)' }}
+              >
+                tr. {activeHit.pageIndex + 1}
+                {activeHit.pageLabel && activeHit.pageLabel !== String(activeHit.pageIndex + 1)
+                  ? ` (${activeHit.pageLabel})`
+                  : ''}
+              </span>
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* Error banner */}
+      {paneError && (
+        <div
+          className="flex items-center justify-between gap-2 border-b px-4 py-2 text-xs"
+          style={{
+            borderColor: 'var(--border)',
+            backgroundColor: 'var(--danger-soft)',
+            color: 'var(--danger)',
+          }}
+        >
+          <span className="min-w-0 break-words">{paneError}</span>
+          <button
+            type="button"
+            onClick={() => setPaneError(null)}
+            aria-label="Ẩn thông báo lỗi"
+            className="shrink-0"
+          >
+            <X size={14} aria-hidden="true" />
+          </button>
+        </div>
+      )}
+
+      {/* Highlight Create / Edit Popover */}
+      {highlightDraft && (
+        <div
+          role="dialog"
+          aria-label="Tạo hoặc chỉnh sửa highlight và ghi chú lề"
+          className="flex flex-col gap-3 border-b px-4 py-3"
+          style={{
+            borderColor: 'var(--border-strong)',
+            backgroundColor: 'var(--bg-sidebar)',
+          }}
+        >
+          <div className="flex items-start justify-between gap-2">
+            <div className="flex min-w-0 items-center gap-2 text-xs font-medium">
+              <Highlighter size={14} style={{ color: 'var(--accent)' }} aria-hidden="true" />
+              <span>
+                {highlightDraft.mode === 'create'
+                  ? `Đánh dấu đoạn trích (trang ${highlightDraft.pageIndex + 1})`
+                  : `Chỉnh sửa highlight (trang ${highlightDraft.pageIndex + 1})`}
+              </span>
+            </div>
+            <button
+              type="button"
+              onClick={() => setHighlightDraft(null)}
+              aria-label="Đóng khung ghi chú highlight"
+              className="inline-flex min-h-10 min-w-10 items-center justify-center rounded-md md:min-h-7 md:min-w-7"
+              style={{ color: 'var(--text-muted)' }}
+            >
+              <X size={14} aria-hidden="true" />
+            </button>
+          </div>
+
+          <p
+            className="reading-copy line-clamp-2 rounded-md border px-2.5 py-1.5 text-xs"
+            style={{
+              borderColor: 'var(--border)',
+              backgroundColor: 'var(--bg-card)',
+              color: 'var(--text-secondary)',
+            }}
+          >
+            {highlightDraft.quotedText}
+          </p>
+
+          {/* 5 Highlight Colors */}
+          <div className="flex flex-wrap items-center gap-2">
+            {HIGHLIGHT_COLOR_OPTIONS.map((option) => {
+              const selected = highlightDraft.colorKey === option.key;
+              return (
+                <button
+                  key={option.key}
+                  type="button"
+                  data-hl-color={option.key}
+                  aria-pressed={selected}
+                  onClick={() => {
+                    setPreferredColor(option.key);
+                    setHighlightDraft((prev) =>
+                      prev ? { ...prev, colorKey: option.key } : prev,
+                    );
+                  }}
+                  className="inline-flex min-h-12 items-center gap-1.5 rounded-lg border px-2.5 text-xs font-medium md:min-h-9"
+                  style={{
+                    backgroundColor: selected ? 'var(--bg-card)' : 'var(--bg-recessed)',
+                    borderColor: selected ? option.swatchVar : 'var(--border)',
+                    color: selected ? 'var(--text-primary)' : 'var(--text-secondary)',
+                  }}
+                >
+                  <span
+                    className="h-3 w-3 rounded-full"
+                    style={{ backgroundColor: option.swatchVar }}
+                    aria-hidden="true"
+                  />
+                  <span>{option.label}</span>
+                </button>
+              );
+            })}
+          </div>
+
+          {/* Margin Note */}
+          <textarea
+            rows={2}
+            value={highlightDraft.noteText}
+            onChange={(e) =>
+              setHighlightDraft((prev) => (prev ? { ...prev, noteText: e.target.value } : prev))
+            }
+            onCompositionStart={() => setComposingState(true)}
+            onCompositionEnd={() => setComposingState(false)}
+            onKeyDown={(e) => {
+              if (composingRef.current || isComposing || e.nativeEvent.isComposing || e.keyCode === 229) {
+                return;
+              }
+              if (e.key === 'Escape') {
+                e.preventDefault();
+                setHighlightDraft(null);
+              }
+            }}
+            placeholder="Ghi chú lề lâm sàng (tiếng Việt Telex/VNI an toàn)..."
+            aria-label="Ghi chú lề"
+            className="w-full rounded-lg border p-2.5 text-xs outline-none"
+            style={{
+              backgroundColor: 'var(--bg-card)',
+              borderColor: 'var(--border-strong)',
+              color: 'var(--text-primary)',
+            }}
+          />
+
+          {/* Term Tags + Suggestions */}
+          <div className="flex flex-col gap-2">
+            <div className="flex flex-wrap items-center gap-1.5">
+              {highlightDraft.termTags.map((tag) => (
+                <button
+                  key={tag}
+                  type="button"
+                  onClick={() => toggleDraftTag(tag)}
+                  className="inline-flex min-h-9 items-center gap-1 rounded-md border px-2 text-xs font-medium"
+                  style={{
+                    backgroundColor: 'var(--accent-soft)',
+                    borderColor: 'var(--accent)',
+                    color: 'var(--text-primary)',
+                  }}
+                  title="Bấm để gỡ thẻ thuật ngữ"
+                >
+                  <span>{tag}</span>
+                  <X size={12} aria-hidden="true" />
+                </button>
+              ))}
+              {highlightDraft.suggestedTags
+                .filter(
+                  (sug) =>
+                    !highlightDraft.termTags.some((t) => t.toLowerCase() === sug.toLowerCase()),
+                )
+                .map((sug) => (
+                  <button
+                    key={sug}
+                    type="button"
+                    onClick={() => toggleDraftTag(sug)}
+                    className="inline-flex min-h-9 items-center gap-1 rounded-md border border-dashed px-2 text-xs"
+                    style={{
+                      backgroundColor: 'var(--bg-card)',
+                      borderColor: 'var(--border-strong)',
+                      color: 'var(--text-secondary)',
+                    }}
+                    title="Gợi ý thuật ngữ từ trích đoạn"
+                  >
+                    <Plus size={12} aria-hidden="true" />
+                    <span>{sug}</span>
+                  </button>
+                ))}
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2">
+              <input
+                type="text"
+                value={customTagInput}
+                onChange={(e) => setCustomTagInput(e.target.value)}
+                onCompositionStart={() => setComposingState(true)}
+                onCompositionEnd={() => setComposingState(false)}
+                onKeyDown={(e) => {
+                  if (composingRef.current || isComposing || e.nativeEvent.isComposing || e.keyCode === 229) {
+                    return;
+                  }
+                  if (e.key === 'Enter') {
+                    e.preventDefault();
+                    addCustomTagToDraft();
+                  } else if (e.key === 'Escape') {
+                    e.preventDefault();
+                    setHighlightDraft(null);
+                  }
+                }}
+                placeholder="Thêm thẻ thuật ngữ (ví dụ: Đường thở khó)..."
+                aria-label="Thêm thẻ thuật ngữ"
+                className="min-h-12 min-w-0 flex-1 rounded-lg border px-2.5 text-xs outline-none md:min-h-9"
+                style={{
+                  backgroundColor: 'var(--bg-card)',
+                  borderColor: 'var(--border-strong)',
+                  color: 'var(--text-primary)',
+                }}
+              />
+              <button
+                type="button"
+                onClick={addCustomTagToDraft}
+                className="ghost-btn md:h-9"
+              >
+                <Plus size={13} aria-hidden="true" />
+                <span>Thêm thẻ</span>
+              </button>
+            </div>
+          </div>
+
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            {highlightDraft.mode === 'edit' && highlightDraft.highlightId ? (
+              <button
+                type="button"
+                disabled={isSavingHighlight}
+                onClick={() => void handleDeleteHighlight(highlightDraft.highlightId!)}
+                className="ghost-btn md:h-9"
+                style={{ color: 'var(--danger)' }}
+              >
+                <Trash2 size={13} aria-hidden="true" />
+                <span>Xóa highlight</span>
+              </button>
+            ) : (
+              <span className="text-[11px]" style={{ color: 'var(--text-muted)' }}>
+                Thẻ thuật ngữ sẽ xuất hiện trực tiếp trong KnowledgeIndex.
+              </span>
+            )}
+
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={() => setHighlightDraft(null)}
+                className="ghost-btn md:h-9"
+              >
+                Hủy
+              </button>
+              <button
+                type="button"
+                disabled={isSavingHighlight}
+                onClick={() => void handleSaveHighlight()}
+                className="primary-btn md:h-9"
+              >
+                {isSavingHighlight ? 'Đang lưu...' : 'Lưu highlight'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Virtualized Multi-Page Scroll Viewport */}
+      <div
+        ref={scrollContainerRef}
+        onScroll={handleScroll}
+        className="flex-1 overflow-auto p-3 md:p-4"
+        style={{ backgroundColor: 'var(--bg-recessed)' }}
+      >
+        <div
+          className="mx-auto flex flex-col items-center gap-4"
+          style={{ minHeight: `${pageLayoutSlots.totalHeightPx}px` }}
+        >
+          {pageLayoutSlots.slots.map((slot) => {
+            const idx = slot.pageIndex;
+            const inWindow = idx >= windowStart && idx <= windowEnd;
+            if (!inWindow) {
+              return (
+                <div
+                  key={`placeholder-${idx}`}
+                  data-page-placeholder={idx}
+                  aria-hidden="true"
+                  className="shrink-0 rounded-sm border border-dashed"
+                  style={{
+                    width: `${slot.widthPx}px`,
+                    height: `${slot.heightPx}px`,
+                    borderColor: 'var(--border)',
+                    backgroundColor: 'var(--bg-card)',
+                  }}
+                />
+              );
+            }
+
+            const metrics: PdfPageMetrics = metricsByPage[idx] ?? {
+              pageIndex: idx,
+              widthPt: fallbackDims.widthPt,
+              heightPt: fallbackDims.heightPt,
+              label: null,
+            };
+            const pageHighlights = highlightsByPage.get(idx) ?? [];
+            const pageSearchInfo = searchRectsByPage.get(idx);
+
+            return (
+              <PdfPageCanvas
+                key={`page-${book.id}-${idx}`}
+                bookId={book.id}
+                metrics={metrics}
+                scalePermille={scalePermille}
+                displayWidthPx={slot.widthPx}
+                displayHeightPx={slot.heightPx}
+                highlights={pageHighlights}
+                activeHighlightId={selectedHighlightId}
+                searchRects={pageSearchInfo?.rects}
+                activeSearchRect={pageSearchInfo?.hasActiveHit}
+                onSelectHighlight={handleSelectHighlight}
+                onTextSelection={handleTextSelection}
+                onPageTap={onPageTap ? () => onPageTap() : undefined}
+                onError={reportError}
+              />
+            );
+          })}
+        </div>
+      </div>
+    </section>
+  );
+}

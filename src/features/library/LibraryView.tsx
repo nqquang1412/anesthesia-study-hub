@@ -1,0 +1,409 @@
+import { BookOpen, Maximize2, Minimize2, PanelLeft } from 'lucide-react';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import {
+  ashApi,
+  type LibraryBook,
+  type LibraryBookmark,
+  type LibraryHighlight,
+  type PdfTocItem,
+} from '../../lib/tauriApi';
+import { isAndroidPlatform, LibrarySidebar } from './LibrarySidebar';
+import { PdfReaderPane } from './PdfReaderPane';
+
+export interface LibraryJumpTarget {
+  bookId: string;
+  pageIndex: number;
+  highlightId?: string | null;
+  seq?: number;
+}
+
+export interface LibraryViewProps {
+  initialBookId?: string | null;
+  jumpTarget?: LibraryJumpTarget | null;
+  onActiveBookChange?: (book: LibraryBook | null) => void;
+  hideMobileChrome?: boolean;
+  onToggleMobileChrome?: () => void;
+  onSetMobileChromeHidden?: (hidden: boolean) => void;
+}
+
+export function LibraryView({
+  initialBookId = null,
+  jumpTarget = null,
+  onActiveBookChange,
+  hideMobileChrome = false,
+  onToggleMobileChrome,
+  onSetMobileChromeHidden,
+}: LibraryViewProps) {
+  const unmountedRef = useRef<boolean>(false);
+  const tocGenRef = useRef<number>(0);
+  const booksRef = useRef<LibraryBook[]>([]);
+
+  const [platform, setPlatform] = useState<string>('windows');
+  const [books, setBooks] = useState<LibraryBook[]>([]);
+  booksRef.current = books;
+  const [selectedBookId, setSelectedBookId] = useState<string | null>(
+    jumpTarget?.bookId ?? initialBookId ?? null,
+  );
+  const [tocItems, setTocItems] = useState<PdfTocItem[]>([]);
+  const [bookmarks, setBookmarks] = useState<LibraryBookmark[]>([]);
+  const [highlights, setHighlights] = useState<LibraryHighlight[]>([]);
+
+  const [readerJumpPage, setReaderJumpPage] = useState<number | null>(
+    jumpTarget?.pageIndex ?? null,
+  );
+  const [readerJumpSeq, setReaderJumpSeq] = useState<number>(jumpTarget?.seq ?? 0);
+  const [activeHighlightId, setActiveHighlightId] = useState<string | null>(
+    jumpTarget?.highlightId ?? null,
+  );
+
+  const [isLoadingBooks, setIsLoadingBooks] = useState<boolean>(true);
+  const [isImporting, setIsImporting] = useState<boolean>(false);
+  const [statusMessage, setStatusMessage] = useState<string | null>(null);
+  const [errorMessage, setErrorMessage] = useState<string | null>(null);
+
+  const [mobileDrawerOpen, setMobileDrawerOpen] = useState<boolean>(false);
+  const [desktopSidebarOpen, setDesktopSidebarOpen] = useState<boolean>(true);
+
+  useEffect(() => {
+    unmountedRef.current = false;
+    return () => {
+      unmountedRef.current = true;
+    };
+  }, []);
+
+  const loadBooks = useCallback(async (preferredBookId?: string | null) => {
+    setIsLoadingBooks(true);
+    try {
+      const list = await ashApi.libraryListBooks();
+      if (unmountedRef.current) {
+        return;
+      }
+      setBooks(list);
+      setSelectedBookId((prev) => {
+        const candidate = preferredBookId ?? prev;
+        if (candidate && list.some((b) => b.id === candidate)) {
+          return candidate;
+        }
+        return list[0]?.id ?? null;
+      });
+    } catch (err) {
+      if (!unmountedRef.current) {
+        setErrorMessage(String(err));
+      }
+    } finally {
+      if (!unmountedRef.current) {
+        setIsLoadingBooks(false);
+      }
+    }
+  }, []);
+
+  useEffect(() => {
+    void Promise.resolve(ashApi.spikeGetRuntimeInfo())
+      .then((info) => {
+        if (!unmountedRef.current) {
+          setPlatform(info.platform);
+        }
+      })
+      .catch(() => {});
+    void loadBooks(jumpTarget?.bookId ?? initialBookId);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [loadBooks]);
+
+  // Apply external jumpTarget from CommandPalette or QBank citation
+  useEffect(() => {
+    if (!jumpTarget) {
+      return;
+    }
+    setSelectedBookId(jumpTarget.bookId);
+    setReaderJumpPage(jumpTarget.pageIndex);
+    setReaderJumpSeq((seq) => seq + 1);
+    setActiveHighlightId(jumpTarget.highlightId ?? null);
+    setMobileDrawerOpen(false);
+    if (!booksRef.current.some((b) => b.id === jumpTarget.bookId)) {
+      void loadBooks(jumpTarget.bookId);
+    }
+  }, [jumpTarget, loadBooks]);
+
+  const selectedBook = books.find((b) => b.id === selectedBookId) ?? null;
+
+  useEffect(() => {
+    onActiveBookChange?.(selectedBook);
+  }, [selectedBook, onActiveBookChange]);
+
+  // Load TOC lazily after selecting a book
+  useEffect(() => {
+    if (!selectedBookId) {
+      setTocItems([]);
+      setBookmarks([]);
+      setHighlights([]);
+      return;
+    }
+    const gen = ++tocGenRef.current;
+    setTocItems([]);
+    ashApi
+      .libraryGetToc(selectedBookId)
+      .then((items) => {
+        if (!unmountedRef.current && tocGenRef.current === gen) {
+          setTocItems(items);
+        }
+      })
+      .catch(() => {
+        if (!unmountedRef.current && tocGenRef.current === gen) {
+          setTocItems([]);
+        }
+      });
+  }, [selectedBookId]);
+
+  const handleImportPdf = async () => {
+    if (isImporting) {
+      return;
+    }
+    setIsImporting(true);
+    setErrorMessage(null);
+    setStatusMessage(null);
+    try {
+      let result = null;
+      if (isAndroidPlatform(platform)) {
+        result = await ashApi.libraryPickAndImportPdfAndroid();
+      } else {
+        const pickedPath = await ashApi.libraryPickPdfFile();
+        if (!pickedPath) {
+          return;
+        }
+        result = await ashApi.libraryImportPdfPath(pickedPath);
+      }
+      if (unmountedRef.current || !result) {
+        return;
+      }
+      await loadBooks(result.book.id);
+      setSelectedBookId(result.book.id);
+      setReaderJumpPage(null);
+      setActiveHighlightId(null);
+      setStatusMessage(
+        result.deduplicated
+          ? `Sách đã tồn tại trong tủ sách: ${result.book.title}`
+          : `Đã nhập sách: ${result.book.title}`,
+      );
+      setMobileDrawerOpen(false);
+    } catch (err) {
+      if (!unmountedRef.current) {
+        setErrorMessage(String(err));
+      }
+    } finally {
+      if (!unmountedRef.current) {
+        setIsImporting(false);
+      }
+    }
+  };
+
+  const handleUpdateBookMetadata = async (
+    bookId: string,
+    input: {
+      title: string;
+      authors: string;
+      citationAliases: string[];
+      pageLabelOffset: number;
+    },
+  ) => {
+    setErrorMessage(null);
+    const updated = await ashApi.libraryUpdateBookMetadata(bookId, input);
+    if (unmountedRef.current) {
+      return;
+    }
+    setBooks((prev) => prev.map((b) => (b.id === updated.id ? updated : b)));
+    setStatusMessage('Đã cập nhật thông tin sách.');
+  };
+
+  const handleDeleteBook = async (bookId: string) => {
+    setErrorMessage(null);
+    await ashApi.libraryDeleteBook(bookId);
+    if (unmountedRef.current) {
+      return;
+    }
+    const remaining = books.filter((b) => b.id !== bookId);
+    setBooks(remaining);
+    if (selectedBookId === bookId) {
+      setSelectedBookId(remaining[0]?.id ?? null);
+      setReaderJumpPage(null);
+      setActiveHighlightId(null);
+    }
+    setStatusMessage('Đã xóa sách khỏi tủ sách.');
+  };
+
+  const handleSidebarJump = (pageIndex: number, highlightId?: string | null) => {
+    setReaderJumpPage(pageIndex);
+    setReaderJumpSeq((seq) => seq + 1);
+    setActiveHighlightId(highlightId ?? null);
+    setMobileDrawerOpen(false);
+  };
+
+  const handleRenameBookmark = async (bookmarkId: string, label: string) => {
+    const updated = await ashApi.libraryUpdateBookmark(bookmarkId, label);
+    if (!unmountedRef.current) {
+      setBookmarks((prev) => prev.map((b) => (b.id === updated.id ? updated : b)));
+    }
+  };
+
+  const handleDeleteBookmark = async (bookmarkId: string) => {
+    await ashApi.libraryDeleteBookmark(bookmarkId);
+    if (!unmountedRef.current) {
+      setBookmarks((prev) => prev.filter((b) => b.id !== bookmarkId));
+    }
+  };
+
+  const handlePageTap = () => {
+    if (onToggleMobileChrome) {
+      onToggleMobileChrome();
+    } else if (onSetMobileChromeHidden) {
+      onSetMobileChromeHidden(!hideMobileChrome);
+    }
+  };
+
+  return (
+    <div className="flex h-full min-h-0 flex-col gap-3 p-3 md:p-4">
+      {/* Compact bar for Mobile drawer & Desktop sidebar toggle */}
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div className="flex items-center gap-2">
+          <button
+            type="button"
+            onClick={() => setMobileDrawerOpen((prev) => !prev)}
+            className="inline-flex min-h-12 items-center gap-2 rounded-lg border px-3 text-xs font-medium md:hidden"
+            style={{
+              backgroundColor: 'var(--bg-card)',
+              borderColor: 'var(--border-strong)',
+              color: 'var(--text-primary)',
+            }}
+          >
+            <PanelLeft size={16} aria-hidden="true" />
+            <span>{mobileDrawerOpen ? 'Đóng tủ sách' : 'Tủ sách & Mục lục'}</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setDesktopSidebarOpen((prev) => !prev)}
+            className="ghost-btn hidden md:inline-flex"
+            aria-pressed={desktopSidebarOpen}
+          >
+            <PanelLeft size={14} aria-hidden="true" />
+            <span>{desktopSidebarOpen ? 'Ẩn tủ sách' : 'Hiện tủ sách'}</span>
+          </button>
+
+          {selectedBook && (
+            <span
+              className="hidden truncate text-xs font-medium sm:inline"
+              style={{ color: 'var(--text-secondary)' }}
+            >
+              {selectedBook.title}
+            </span>
+          )}
+        </div>
+
+        {(onToggleMobileChrome || onSetMobileChromeHidden) && (
+          <button
+            type="button"
+            onClick={handlePageTap}
+            className="inline-flex min-h-12 items-center gap-1.5 rounded-lg border px-3 text-xs font-medium md:hidden"
+            style={{
+              backgroundColor: hideMobileChrome ? 'var(--accent-soft)' : 'var(--bg-card)',
+              borderColor: hideMobileChrome ? 'var(--accent)' : 'var(--border)',
+              color: hideMobileChrome ? 'var(--accent)' : 'var(--text-secondary)',
+            }}
+          >
+            {hideMobileChrome ? (
+              <Minimize2 size={15} aria-hidden="true" />
+            ) : (
+              <Maximize2 size={15} aria-hidden="true" />
+            )}
+            <span>{hideMobileChrome ? 'Hiện thanh điều hướng' : 'Đọc toàn màn hình'}</span>
+          </button>
+        )}
+      </div>
+
+      {/* Main Layout: Sidebar + Virtualized PDF Reader */}
+      <div
+        className={`grid min-h-0 flex-1 gap-3 ${
+          desktopSidebarOpen ? 'md:grid-cols-[312px_minmax(0,1fr)]' : 'md:grid-cols-1'
+        }`}
+      >
+        {/* Mobile collapsible drawer OR Desktop persistent sidebar */}
+        <div
+          className={`${mobileDrawerOpen ? 'block' : 'hidden'} ${
+            desktopSidebarOpen ? 'md:block' : 'md:hidden'
+          } min-h-0`}
+        >
+          <LibrarySidebar
+            books={books}
+            selectedBookId={selectedBookId}
+            platform={platform}
+            tocItems={tocItems}
+            bookmarks={bookmarks}
+            highlights={highlights}
+            activeHighlightId={activeHighlightId}
+            isImporting={isImporting}
+            statusMessage={statusMessage}
+            errorMessage={errorMessage}
+            onSelectBook={(id) => {
+              setSelectedBookId(id);
+              setReaderJumpPage(null);
+              setActiveHighlightId(null);
+              setMobileDrawerOpen(false);
+            }}
+            onImportPdf={() => void handleImportPdf()}
+            onUpdateBookMetadata={handleUpdateBookMetadata}
+            onDeleteBook={handleDeleteBook}
+            onJumpToPage={handleSidebarJump}
+            onRenameBookmark={handleRenameBookmark}
+            onDeleteBookmark={handleDeleteBookmark}
+          />
+        </div>
+
+        {/* PDF Reader Stage */}
+        <div className="min-h-0 min-w-0 flex-1">
+          {selectedBook ? (
+            <PdfReaderPane
+              book={selectedBook}
+              jumpToPage={readerJumpPage}
+              jumpSeq={readerJumpSeq}
+              activeHighlightId={activeHighlightId}
+              externalHighlights={highlights}
+              externalBookmarks={bookmarks}
+              onHighlightsChanged={setHighlights}
+              onBookmarksChanged={setBookmarks}
+              onSelectHighlight={setActiveHighlightId}
+              onPageTap={handlePageTap}
+              onError={(msg) => setErrorMessage(msg)}
+            />
+          ) : (
+            <div
+              className="flex h-full min-h-80 flex-col items-center justify-center gap-3 rounded-xl border border-dashed p-6 text-center"
+              style={{
+                borderColor: 'var(--border-strong)',
+                backgroundColor: 'var(--bg-card)',
+              }}
+            >
+              <BookOpen size={28} style={{ color: 'var(--text-muted)' }} aria-hidden="true" />
+              <div className="flex flex-col gap-1">
+                <p className="text-sm font-medium" style={{ color: 'var(--text-primary)' }}>
+                  {isLoadingBooks ? 'Đang tải tủ sách PDF...' : 'Chưa có sách PDF đang mở'}
+                </p>
+                <p className="text-xs" style={{ color: 'var(--text-muted)' }}>
+                  Nhập sách giáo khoa gây mê hồi sức định dạng PDF để đọc đa trang, đánh dấu 5 màu và lập chỉ mục thuật ngữ.
+                </p>
+              </div>
+              {!isLoadingBooks && (
+                <button
+                  type="button"
+                  disabled={isImporting}
+                  onClick={() => void handleImportPdf()}
+                  className="primary-btn"
+                >
+                  {isAndroidPlatform(platform) ? 'Chọn PDF qua SAF' : 'Nhập sách PDF đầu tiên'}
+                </button>
+              )}
+            </div>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+}

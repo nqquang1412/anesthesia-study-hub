@@ -1,0 +1,758 @@
+import {
+  BookOpen,
+  Bookmark,
+  Check,
+  FilePlus2,
+  Highlighter,
+  ListTree,
+  Pencil,
+  Trash2,
+  X,
+} from 'lucide-react';
+import { type FormEvent, type KeyboardEvent as ReactKeyboardEvent, useEffect, useRef, useState } from 'react';
+import {
+  ashApi,
+  type LibraryBook,
+  type LibraryBookmark,
+  type LibraryHighlight,
+  type PdfTocItem,
+} from '../../lib/tauriApi';
+import { resolveHighlightColorOption } from './PdfPageCanvas';
+
+export type LibrarySidebarTab = 'toc' | 'bookmarks' | 'highlights';
+
+export interface LibrarySidebarProps {
+  books: readonly LibraryBook[];
+  selectedBookId: string | null;
+  platform: string;
+  tocItems: readonly PdfTocItem[];
+  bookmarks: readonly LibraryBookmark[];
+  highlights: readonly LibraryHighlight[];
+  activeHighlightId: string | null;
+  isImporting: boolean;
+  statusMessage: string | null;
+  errorMessage: string | null;
+  onSelectBook: (bookId: string) => void;
+  onImportPdf: () => void;
+  onUpdateBookMetadata: (
+    bookId: string,
+    input: {
+      title: string;
+      authors: string;
+      citationAliases: string[];
+      pageLabelOffset: number;
+    },
+  ) => Promise<void>;
+  onDeleteBook: (bookId: string) => Promise<void>;
+  onJumpToPage: (pageIndex: number, highlightId?: string | null) => void;
+  onRenameBookmark: (bookmarkId: string, label: string) => Promise<void>;
+  onDeleteBookmark: (bookmarkId: string) => Promise<void>;
+}
+
+function formatMiB(bytes: number): string {
+  if (!Number.isFinite(bytes) || bytes <= 0) {
+    return '0,0 MiB';
+  }
+  return `${(bytes / (1024 * 1024)).toFixed(1)} MiB`;
+}
+
+export function LibrarySidebar({
+  books,
+  selectedBookId,
+  platform,
+  tocItems,
+  bookmarks,
+  highlights,
+  activeHighlightId,
+  isImporting,
+  statusMessage,
+  errorMessage,
+  onSelectBook,
+  onImportPdf,
+  onUpdateBookMetadata,
+  onDeleteBook,
+  onJumpToPage,
+  onRenameBookmark,
+  onDeleteBookmark,
+}: LibrarySidebarProps) {
+  const composingRef = useRef<boolean>(false);
+  const [isComposing, setIsComposing] = useState<boolean>(false);
+  const [activeTab, setActiveTab] = useState<LibrarySidebarTab>('toc');
+
+  const selectedBook = books.find((b) => b.id === selectedBookId) ?? null;
+
+  const [editingMeta, setEditingMeta] = useState<boolean>(false);
+  const [metaTitle, setMetaTitle] = useState<string>('');
+  const [metaAuthors, setMetaAuthors] = useState<string>('');
+  const [metaAliases, setMetaAliases] = useState<string>('');
+  const [metaOffset, setMetaOffset] = useState<string>('0');
+  const [isSavingMeta, setIsSavingMeta] = useState<boolean>(false);
+
+  const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
+  const [isDeletingBook, setIsDeletingBook] = useState<boolean>(false);
+
+  const [editingBookmarkId, setEditingBookmarkId] = useState<string | null>(null);
+  const [editingBookmarkLabel, setEditingBookmarkLabel] = useState<string>('');
+
+  const setComposingState = (next: boolean) => {
+    composingRef.current = next;
+    setIsComposing(next);
+  };
+
+  useEffect(() => {
+    setEditingMeta(false);
+    setConfirmDeleteId(null);
+    setEditingBookmarkId(null);
+    if (selectedBook) {
+      setMetaTitle(selectedBook.title);
+      setMetaAuthors(selectedBook.authors);
+      setMetaAliases(selectedBook.citationAliases.join(', '));
+      setMetaOffset(String(selectedBook.pageLabelOffset));
+    }
+  }, [selectedBook?.id]);
+
+  const startEditMetadata = () => {
+    if (!selectedBook) {
+      return;
+    }
+    setMetaTitle(selectedBook.title);
+    setMetaAuthors(selectedBook.authors);
+    setMetaAliases(selectedBook.citationAliases.join(', '));
+    setMetaOffset(String(selectedBook.pageLabelOffset));
+    setEditingMeta(true);
+  };
+
+  const handleSaveMetadata = async (event: FormEvent) => {
+    event.preventDefault();
+    if (!selectedBook || composingRef.current || isComposing || isSavingMeta) {
+      return;
+    }
+    const parsedAliases = metaAliases
+      .split(',')
+      .map((s) => s.trim())
+      .filter((s) => s.length > 0);
+    const parsedOffset = Number.parseInt(metaOffset, 10);
+    setIsSavingMeta(true);
+    try {
+      await onUpdateBookMetadata(selectedBook.id, {
+        title: metaTitle.trim() || selectedBook.title,
+        authors: metaAuthors.trim(),
+        citationAliases: parsedAliases,
+        pageLabelOffset: Number.isFinite(parsedOffset) ? parsedOffset : 0,
+      });
+      setEditingMeta(false);
+    } finally {
+      setIsSavingMeta(false);
+    }
+  };
+
+  const handleConfirmDelete = async (bookId: string) => {
+    if (isDeletingBook) {
+      return;
+    }
+    setIsDeletingBook(true);
+    try {
+      await onDeleteBook(bookId);
+      setConfirmDeleteId(null);
+    } finally {
+      setIsDeletingBook(false);
+    }
+  };
+
+  const handleSaveBookmarkRename = async (event: FormEvent, bookmarkId: string) => {
+    event.preventDefault();
+    if (composingRef.current || isComposing) {
+      return;
+    }
+    const clean = editingBookmarkLabel.trim();
+    if (!clean) {
+      return;
+    }
+    await onRenameBookmark(bookmarkId, clean);
+    setEditingBookmarkId(null);
+  };
+
+  const renderTocTree = (items: readonly PdfTocItem[], keyPrefix = 'toc'): React.ReactNode => {
+    return items.map((item, idx) => {
+      const nodeKey = `${keyPrefix}-${idx}`;
+      const indentPx = Math.min(48, item.depth * 12);
+      const clickable = item.pageIndex !== null;
+      return (
+        <div key={nodeKey} className="flex flex-col gap-0.5">
+          <button
+            type="button"
+            disabled={!clickable}
+            onClick={() => {
+              if (item.pageIndex !== null) {
+                onJumpToPage(item.pageIndex);
+              }
+            }}
+            className="flex min-h-11 w-full items-center justify-between gap-2 rounded-lg border border-transparent px-2.5 py-1.5 text-left text-xs transition-colors hover:border-[var(--border)] hover:bg-[var(--bg-raised)] disabled:opacity-50 md:min-h-8"
+            style={{
+              paddingLeft: `${10 + indentPx}px`,
+              color: clickable ? 'var(--text-primary)' : 'var(--text-muted)',
+            }}
+          >
+            <span className="min-w-0 flex-1 truncate">{item.title || 'Mục không tiêu đề'}</span>
+            {item.pageIndex !== null && (
+              <span
+                className="font-mono tabular-nums shrink-0 text-[11px]"
+                style={{ color: 'var(--text-muted)' }}
+              >
+                {item.pageIndex + 1}
+              </span>
+            )}
+          </button>
+          {item.children.length > 0 && renderTocTree(item.children, nodeKey)}
+        </div>
+      );
+    });
+  };
+
+  const handleInputEsc = (
+    event: ReactKeyboardEvent<HTMLInputElement>,
+    onEsc: () => void,
+  ) => {
+    if (composingRef.current || isComposing || event.nativeEvent.isComposing || event.keyCode === 229) {
+      return;
+    }
+    if (event.key === 'Escape') {
+      event.preventDefault();
+      onEsc();
+    }
+  };
+
+  return (
+    <aside
+      aria-label="Tủ sách và điều hướng tài liệu"
+      className="flex h-full min-h-0 flex-col gap-3 overflow-hidden rounded-xl border p-3"
+      style={{
+        backgroundColor: 'var(--bg-card)',
+        borderColor: 'var(--border)',
+      }}
+    >
+      {/* Bookshelf Header + Import PDF */}
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div className="flex items-center gap-2 text-sm font-semibold">
+          <BookOpen size={15} style={{ color: 'var(--accent)' }} aria-hidden="true" />
+          <span>Tủ sách</span>
+          <span
+            className="font-mono tabular-nums rounded px-1.5 py-0.5 text-[11px] font-medium"
+            style={{
+              backgroundColor: 'var(--bg-recessed)',
+              color: 'var(--text-muted)',
+            }}
+          >
+            {books.length}
+          </span>
+        </div>
+
+        <button
+          type="button"
+          disabled={isImporting}
+          onClick={onImportPdf}
+          className="primary-btn md:h-9 md:px-3 md:text-xs"
+        >
+          <FilePlus2 size={14} aria-hidden="true" />
+          <span>{isImporting ? 'Đang nhập...' : platform === 'android' ? 'Nhập PDF (SAF)' : 'Nhập PDF'}</span>
+        </button>
+      </div>
+
+      {(errorMessage || statusMessage) && (
+        <div
+          className="rounded-lg border px-2.5 py-1.5 text-xs"
+          style={{
+            borderColor: 'var(--border)',
+            backgroundColor: errorMessage ? 'var(--danger-soft)' : 'var(--bg-recessed)',
+            color: errorMessage ? 'var(--danger)' : 'var(--text-secondary)',
+          }}
+        >
+          {errorMessage ?? statusMessage}
+        </div>
+      )}
+
+      {/* Book List */}
+      <div className="flex max-h-52 flex-col gap-1.5 overflow-y-auto pr-0.5">
+        {books.length > 0 ? (
+          books.map((book) => {
+            const active = book.id === selectedBookId;
+            return (
+              <div
+                key={book.id}
+                className="flex flex-col gap-1.5 rounded-xl border p-2.5 transition-colors"
+                style={{
+                  background: active ? 'var(--active-pill-bg)' : 'var(--bg-recessed)',
+                  borderColor: active ? 'var(--active-pill-border)' : 'var(--border)',
+                  boxShadow: active ? 'var(--active-pill-shadow)' : undefined,
+                }}
+              >
+                <button
+                  type="button"
+                  onClick={() => onSelectBook(book.id)}
+                  className="flex w-full flex-col gap-0.5 text-left"
+                >
+                  <span
+                    className="line-clamp-1 text-xs font-medium"
+                    style={{ color: 'var(--text-primary)' }}
+                  >
+                    {book.title}
+                  </span>
+                  <span
+                    className="line-clamp-1 text-[11px]"
+                    style={{ color: 'var(--text-secondary)' }}
+                  >
+                    {book.authors || 'Chưa rõ tác giả'}
+                  </span>
+                  <span
+                    className="font-mono tabular-nums text-[11px]"
+                    style={{ color: 'var(--text-muted)' }}
+                  >
+                    {book.pageCount} trang · {formatMiB(book.fileSizeBytes)}
+                  </span>
+                </button>
+
+                {active && (
+                  <div className="flex flex-wrap items-center justify-between gap-1.5 border-t pt-1.5" style={{ borderColor: 'var(--border)' }}>
+                    <button
+                      type="button"
+                      onClick={startEditMetadata}
+                      className="inline-flex min-h-11 items-center gap-1 rounded-md border px-2 text-[11px] font-medium md:min-h-7"
+                      style={{
+                        backgroundColor: 'var(--bg-card)',
+                        borderColor: 'var(--border)',
+                        color: 'var(--text-secondary)',
+                      }}
+                    >
+                      <Pencil size={12} aria-hidden="true" />
+                      <span>Sửa thông tin</span>
+                    </button>
+
+                    {confirmDeleteId === book.id ? (
+                      <div className="flex items-center gap-1">
+                        <button
+                          type="button"
+                          disabled={isDeletingBook}
+                          onClick={() => void handleConfirmDelete(book.id)}
+                          className="inline-flex min-h-11 items-center gap-1 rounded-md border px-2 text-[11px] font-medium md:min-h-7"
+                          style={{
+                            backgroundColor: 'var(--danger-soft)',
+                            borderColor: 'var(--danger)',
+                            color: 'var(--danger)',
+                          }}
+                        >
+                          <span>{isDeletingBook ? 'Đang xóa...' : 'Xác nhận xóa'}</span>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setConfirmDeleteId(null)}
+                          className="inline-flex min-h-11 items-center rounded-md border px-2 text-[11px] md:min-h-7"
+                          style={{
+                            backgroundColor: 'var(--bg-card)',
+                            borderColor: 'var(--border)',
+                            color: 'var(--text-muted)',
+                          }}
+                        >
+                          Hủy
+                        </button>
+                      </div>
+                    ) : (
+                      <button
+                        type="button"
+                        onClick={() => setConfirmDeleteId(book.id)}
+                        className="inline-flex min-h-11 items-center gap-1 rounded-md border px-2 text-[11px] font-medium md:min-h-7"
+                        style={{
+                          backgroundColor: 'var(--bg-card)',
+                          borderColor: 'var(--border)',
+                          color: 'var(--text-muted)',
+                        }}
+                      >
+                        <Trash2 size={12} aria-hidden="true" />
+                        <span>Xóa</span>
+                      </button>
+                    )}
+                  </div>
+                )}
+              </div>
+            );
+          })
+        ) : (
+          <div
+            className="rounded-lg border border-dashed p-3 text-xs"
+            style={{ borderColor: 'var(--border)', color: 'var(--text-muted)' }}
+          >
+            Chưa có sách PDF nào. Nhấn Nhập PDF để thêm giáo trình.
+          </div>
+        )}
+      </div>
+
+      {/* Inline Metadata Edit Form */}
+      {editingMeta && selectedBook && (
+        <form
+          onSubmit={(e) => void handleSaveMetadata(e)}
+          className="flex flex-col gap-2 rounded-xl border p-2.5"
+          style={{
+            borderColor: 'var(--border-strong)',
+            backgroundColor: 'var(--bg-recessed)',
+          }}
+        >
+          <div className="flex items-center justify-between text-xs font-medium">
+            <span>Thông tin trích dẫn sách</span>
+            <button
+              type="button"
+              onClick={() => setEditingMeta(false)}
+              aria-label="Đóng biểu mẫu sửa sách"
+              style={{ color: 'var(--text-muted)' }}
+            >
+              <X size={14} aria-hidden="true" />
+            </button>
+          </div>
+
+          <input
+            type="text"
+            value={metaTitle}
+            onChange={(e) => setMetaTitle(e.target.value)}
+            onCompositionStart={() => setComposingState(true)}
+            onCompositionEnd={() => setComposingState(false)}
+            onKeyDown={(e) => handleInputEsc(e, () => setEditingMeta(false))}
+            placeholder="Tên sách"
+            aria-label="Tên sách"
+            className="min-h-11 rounded-lg border px-2.5 text-xs outline-none md:min-h-8"
+            style={{
+              backgroundColor: 'var(--bg-card)',
+              borderColor: 'var(--border-strong)',
+              color: 'var(--text-primary)',
+            }}
+          />
+
+          <input
+            type="text"
+            value={metaAuthors}
+            onChange={(e) => setMetaAuthors(e.target.value)}
+            onCompositionStart={() => setComposingState(true)}
+            onCompositionEnd={() => setComposingState(false)}
+            onKeyDown={(e) => handleInputEsc(e, () => setEditingMeta(false))}
+            placeholder="Tác giả"
+            aria-label="Tác giả"
+            className="min-h-11 rounded-lg border px-2.5 text-xs outline-none md:min-h-8"
+            style={{
+              backgroundColor: 'var(--bg-card)',
+              borderColor: 'var(--border-strong)',
+              color: 'var(--text-primary)',
+            }}
+          />
+
+          <input
+            type="text"
+            value={metaAliases}
+            onChange={(e) => setMetaAliases(e.target.value)}
+            onCompositionStart={() => setComposingState(true)}
+            onCompositionEnd={() => setComposingState(false)}
+            onKeyDown={(e) => handleInputEsc(e, () => setEditingMeta(false))}
+            placeholder="Biệt danh trích dẫn (cách nhau dấu phẩy: Millers, Miller 9e)"
+            aria-label="Biệt danh trích dẫn"
+            className="min-h-11 rounded-lg border px-2.5 text-xs outline-none md:min-h-8"
+            style={{
+              backgroundColor: 'var(--bg-card)',
+              borderColor: 'var(--border-strong)',
+              color: 'var(--text-primary)',
+            }}
+          />
+
+          <div className="flex items-center justify-between gap-2">
+            <label htmlFor="book-offset-input" className="text-[11px]" style={{ color: 'var(--text-muted)' }}>
+              Bù số trang in
+            </label>
+            <input
+              id="book-offset-input"
+              type="number"
+              value={metaOffset}
+              onChange={(e) => setMetaOffset(e.target.value)}
+              onCompositionStart={() => setComposingState(true)}
+              onCompositionEnd={() => setComposingState(false)}
+              onKeyDown={(e) => handleInputEsc(e, () => setEditingMeta(false))}
+              className="font-mono tabular-nums min-h-11 w-24 rounded-lg border px-2 text-center text-xs outline-none md:min-h-8"
+              style={{
+                backgroundColor: 'var(--bg-card)',
+                borderColor: 'var(--border-strong)',
+                color: 'var(--text-primary)',
+              }}
+            />
+          </div>
+
+          <div className="flex justify-end gap-1.5">
+            <button
+              type="button"
+              onClick={() => setEditingMeta(false)}
+              className="ghost-btn md:h-8"
+            >
+              Hủy
+            </button>
+            <button
+              type="submit"
+              disabled={isSavingMeta}
+              className="primary-btn md:h-8 md:px-3 md:text-xs"
+            >
+              {isSavingMeta ? 'Đang lưu...' : 'Lưu thông tin'}
+            </button>
+          </div>
+        </form>
+      )}
+
+      {/* 3 Internal Navigation Tabs: Mục lục TOC, Bookmark, Highlight & Ghi chú */}
+      <div
+        role="tablist"
+        aria-label="Điều hướng nội dung sách"
+        className="grid grid-cols-3 gap-1 rounded-lg border p-1"
+        style={{
+          borderColor: 'var(--border)',
+          backgroundColor: 'var(--bg-recessed)',
+        }}
+      >
+        <button
+          type="button"
+          role="tab"
+          aria-selected={activeTab === 'toc'}
+          onClick={() => setActiveTab('toc')}
+          className="inline-flex min-h-12 items-center justify-center gap-1 rounded-md px-1.5 text-[11px] font-medium md:min-h-8"
+          style={{
+            background: activeTab === 'toc' ? 'var(--active-pill-bg)' : 'transparent',
+            color: activeTab === 'toc' ? 'var(--text-primary)' : 'var(--text-muted)',
+          }}
+        >
+          <ListTree size={13} aria-hidden="true" />
+          <span>Mục lục</span>
+        </button>
+
+        <button
+          type="button"
+          role="tab"
+          aria-selected={activeTab === 'bookmarks'}
+          onClick={() => setActiveTab('bookmarks')}
+          className="inline-flex min-h-12 items-center justify-center gap-1 rounded-md px-1.5 text-[11px] font-medium md:min-h-8"
+          style={{
+            background: activeTab === 'bookmarks' ? 'var(--active-pill-bg)' : 'transparent',
+            color: activeTab === 'bookmarks' ? 'var(--text-primary)' : 'var(--text-muted)',
+          }}
+        >
+          <Bookmark size={13} aria-hidden="true" />
+          <span className="tabular-nums">Dấu ({bookmarks.length})</span>
+        </button>
+
+        <button
+          type="button"
+          role="tab"
+          aria-selected={activeTab === 'highlights'}
+          onClick={() => setActiveTab('highlights')}
+          className="inline-flex min-h-12 items-center justify-center gap-1 rounded-md px-1.5 text-[11px] font-medium md:min-h-8"
+          style={{
+            background: activeTab === 'highlights' ? 'var(--active-pill-bg)' : 'transparent',
+            color: activeTab === 'highlights' ? 'var(--text-primary)' : 'var(--text-muted)',
+          }}
+        >
+          <Highlighter size={13} aria-hidden="true" />
+          <span className="tabular-nums">Ghi chú ({highlights.length})</span>
+        </button>
+      </div>
+
+      {/* Tab Panel Body */}
+      <div role="tabpanel" className="min-h-0 flex-1 overflow-y-auto pr-0.5">
+        {!selectedBook ? (
+          <p className="p-2 text-xs" style={{ color: 'var(--text-muted)' }}>
+            Chọn một sách trong tủ sách để xem mục lục, dấu trang và highlight.
+          </p>
+        ) : activeTab === 'toc' ? (
+          tocItems.length > 0 ? (
+            <div className="flex flex-col gap-0.5">{renderTocTree(tocItems)}</div>
+          ) : (
+            <p className="p-2 text-xs" style={{ color: 'var(--text-muted)' }}>
+              Tài liệu này chưa có mục lục nhúng.
+            </p>
+          )
+        ) : activeTab === 'bookmarks' ? (
+          bookmarks.length > 0 ? (
+            <div className="flex flex-col gap-1.5">
+              {bookmarks.map((bm) => (
+                <div
+                  key={bm.id}
+                  className="flex flex-col gap-1.5 rounded-lg border p-2"
+                  style={{
+                    borderColor: 'var(--border)',
+                    backgroundColor: 'var(--bg-recessed)',
+                  }}
+                >
+                  {editingBookmarkId === bm.id ? (
+                    <form
+                      onSubmit={(e) => void handleSaveBookmarkRename(e, bm.id)}
+                      className="flex items-center gap-1"
+                    >
+                      <input
+                        type="text"
+                        value={editingBookmarkLabel}
+                        onChange={(e) => setEditingBookmarkLabel(e.target.value)}
+                        onCompositionStart={() => setComposingState(true)}
+                        onCompositionEnd={() => setComposingState(false)}
+                        onKeyDown={(e) => handleInputEsc(e, () => setEditingBookmarkId(null))}
+                        aria-label="Sửa nhãn dấu trang"
+                        className="min-h-10 min-w-0 flex-1 rounded border px-2 text-xs outline-none md:min-h-7"
+                        style={{
+                          backgroundColor: 'var(--bg-card)',
+                          borderColor: 'var(--border-strong)',
+                          color: 'var(--text-primary)',
+                        }}
+                      />
+                      <button
+                        type="submit"
+                        aria-label="Lưu nhãn dấu trang"
+                        className="inline-flex min-h-10 min-w-10 items-center justify-center rounded border md:min-h-7 md:min-w-7"
+                        style={{
+                          backgroundColor: 'var(--accent-soft)',
+                          borderColor: 'var(--accent)',
+                          color: 'var(--accent)',
+                        }}
+                      >
+                        <Check size={13} aria-hidden="true" />
+                      </button>
+                    </form>
+                  ) : (
+                    <div className="flex items-center justify-between gap-2">
+                      <button
+                        type="button"
+                        onClick={() => onJumpToPage(bm.pageIndex)}
+                        className="min-w-0 flex-1 text-left text-xs font-medium"
+                        style={{ color: 'var(--text-primary)' }}
+                      >
+                        {bm.label}
+                      </button>
+                      <span
+                        className="font-mono tabular-nums shrink-0 text-[11px]"
+                        style={{ color: 'var(--text-muted)' }}
+                      >
+                        tr. {bm.pageIndex + 1}
+                      </span>
+                    </div>
+                  )}
+
+                  <div className="flex items-center justify-end gap-1">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setEditingBookmarkId(bm.id);
+                        setEditingBookmarkLabel(bm.label);
+                      }}
+                      className="inline-flex min-h-9 items-center gap-1 rounded px-2 text-[11px] md:min-h-6"
+                      style={{ color: 'var(--text-secondary)' }}
+                    >
+                      <Pencil size={11} aria-hidden="true" />
+                      <span>Đổi tên</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => void onDeleteBookmark(bm.id)}
+                      className="inline-flex min-h-9 items-center gap-1 rounded px-2 text-[11px] md:min-h-6"
+                      style={{ color: 'var(--danger)' }}
+                    >
+                      <Trash2 size={11} aria-hidden="true" />
+                      <span>Xóa</span>
+                    </button>
+                  </div>
+                </div>
+              ))}
+            </div>
+          ) : (
+            <p className="p-2 text-xs" style={{ color: 'var(--text-muted)' }}>
+              Chưa có dấu trang nào trong sách này.
+            </p>
+          )
+        ) : highlights.length > 0 ? (
+          <div className="flex flex-col gap-2">
+            {highlights.map((hl) => {
+              const colorMeta = resolveHighlightColorOption(hl.colorKey);
+              const isSelected = hl.id === activeHighlightId;
+              return (
+                <button
+                  key={hl.id}
+                  type="button"
+                  onClick={() => onJumpToPage(hl.pageIndex, hl.id)}
+                  className="flex w-full flex-col gap-1.5 rounded-lg border p-2.5 text-left transition-colors"
+                  style={{
+                    backgroundColor: isSelected ? 'var(--bg-raised)' : 'var(--bg-recessed)',
+                    borderColor: isSelected ? colorMeta.swatchVar : 'var(--border)',
+                  }}
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="inline-flex items-center gap-1.5 text-[11px] font-medium">
+                      <span
+                        className="h-2.5 w-2.5 rounded-full"
+                        style={{ backgroundColor: colorMeta.swatchVar }}
+                        aria-hidden="true"
+                      />
+                      <span style={{ color: 'var(--text-secondary)' }}>{colorMeta.label}</span>
+                    </span>
+                    <span
+                      className="font-mono tabular-nums text-[11px]"
+                      style={{ color: 'var(--text-muted)' }}
+                    >
+                      tr. {hl.pageIndex + 1}
+                    </span>
+                  </div>
+
+                  <p
+                    className="reading-copy line-clamp-2 text-xs"
+                    style={{ color: 'var(--text-primary)' }}
+                  >
+                    {hl.quotedText}
+                  </p>
+
+                  {hl.noteText && (
+                    <p
+                      className="line-clamp-2 border-l-2 pl-2 text-[11px]"
+                      style={{
+                        borderColor: colorMeta.swatchVar,
+                        color: 'var(--text-secondary)',
+                      }}
+                    >
+                      {hl.noteText}
+                    </p>
+                  )}
+
+                  {hl.termTags.length > 0 && (
+                    <div className="flex flex-wrap gap-1">
+                      {hl.termTags.map((tag) => (
+                        <span
+                          key={tag}
+                          className="rounded px-1.5 py-0.5 text-[10px] font-medium"
+                          style={{
+                            backgroundColor: 'var(--accent-soft)',
+                            color: 'var(--accent)',
+                          }}
+                        >
+                          {tag}
+                        </span>
+                      ))}
+                    </div>
+                  )}
+                </button>
+              );
+            })}
+          </div>
+        ) : (
+          <p className="p-2 text-xs" style={{ color: 'var(--text-muted)' }}>
+            Kéo chọn văn bản trên trang PDF để tạo highlight 5 màu và ghi chú lề.
+          </p>
+        )}
+      </div>
+    </aside>
+  );
+}
+
+export function isAndroidPlatform(platform: string): boolean {
+  return platform.toLowerCase() === 'android';
+}
+
+export async function refreshBookHighlightsAndBookmarks(bookId: string) {
+  const [highlights, bookmarks] = await Promise.all([
+    ashApi.libraryListHighlights(bookId),
+    ashApi.libraryListBookmarks(bookId),
+  ]);
+  return { highlights, bookmarks };
+}
