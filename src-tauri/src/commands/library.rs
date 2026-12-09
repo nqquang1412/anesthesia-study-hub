@@ -1,0 +1,1118 @@
+use crate::commands::ScopedDirFileCleanupGuard;
+use crate::commands::spike::{AppState, DbManager};
+use ash_core::knowledge::{
+    KnowledgeIndex, KnowledgeIndexStats, MatchedTermSpan, ResolvedCitation, TermEvidenceItem,
+    resolve_citation_against_books,
+};
+use ash_core::library::{
+    BookImportResult, CreateHighlightInput, LibraryBookRecord, LibraryBookmarkRecord,
+    LibraryHighlightRecord, LibraryStoreError, PdfEngine, PdfPageMetrics, PdfPageTextLayout,
+    PdfSearchBatchResult, PdfTocItem, ReadingPositionRecord, UpdateBookMetadataInput,
+    UpdateHighlightInput, create_bookmark, create_highlight, delete_bookmark, delete_highlight,
+    delete_library_book, get_library_book, get_reading_position, import_pdf_book_from_path,
+    list_bookmarks, list_highlights, list_library_books, register_imported_pdf_in_library,
+    suggest_highlight_term_tags, update_bookmark, update_highlight, update_library_book_metadata,
+    upsert_reading_position,
+};
+use ash_core::qbank::preview::{
+    QBankPreviewDetail, QBankPreviewListItem, get_active_question_preview,
+    list_active_questions_preview,
+};
+use ash_storage::StorageLayout;
+use serde::Serialize;
+use std::sync::atomic::Ordering;
+use std::sync::{Arc, RwLock};
+use std::time::Instant;
+use tauri::State;
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct LibraryOpenBookMetadataDto {
+    pub book_id: String,
+    pub page_count: u32,
+    pub first_page_width_pt: f32,
+    pub first_page_height_pt: f32,
+    pub title: Option<String>,
+    pub author: Option<String>,
+    pub open_ms: f64,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct LibraryOpenBookDto {
+    pub book: LibraryBookRecord,
+    pub metadata: LibraryOpenBookMetadataDto,
+    pub position: Option<ReadingPositionRecord>,
+}
+
+pub(crate) fn refresh_knowledge_index(
+    db_manager: &DbManager,
+    knowledge_index: &RwLock<KnowledgeIndex>,
+) -> Result<(), String> {
+    let rebuilt = db_manager
+        .with_conn(|conn| KnowledgeIndex::rebuild_from_db(conn).map_err(|e| e.to_string()))?;
+    let mut guard = knowledge_index
+        .write()
+        .unwrap_or_else(|e| e.into_inner());
+    *guard = rebuilt;
+    Ok(())
+}
+
+fn populate_book_file_size(layout: &StorageLayout, book: &mut LibraryBookRecord) {
+    if book.file_size_bytes != 0 {
+        return;
+    }
+    if let Ok(safe_rel) = ash_storage::validate_safe_rel_path(&book.file_rel_path) {
+        let abs = layout.root.join(safe_rel);
+        if let Ok(md) = std::fs::symlink_metadata(&abs)
+            && !crate::is_symlink_or_reparse(&md)
+            && md.is_file()
+        {
+            book.file_size_bytes = md.len();
+        }
+    }
+}
+
+fn is_file_owned_by_registered_book(
+    conn: &ash_core::db::Connection,
+    dest_path_raw: &str,
+    books_dir: &std::path::Path,
+) -> Result<bool, String> {
+    let Ok(abs_file) = super::reject_unsafe_path_syntax(dest_path_raw) else {
+        return Ok(false);
+    };
+    let Ok(abs_books_dir) = std::path::absolute(books_dir) else {
+        return Ok(false);
+    };
+    if !super::path_is_strictly_inside_dir(&abs_file, &abs_books_dir) {
+        return Ok(false);
+    }
+    let Some(file_name) = abs_file.file_name().and_then(|s| s.to_str()) else {
+        return Ok(false);
+    };
+    let rel = format!("library/books/{file_name}");
+    let books = list_library_books(conn).map_err(|e| e.to_string())?;
+    Ok(books.iter().any(|b| b.file_rel_path == rel))
+}
+
+pub(crate) fn register_android_picked_pdf_blocking(
+    db_manager: &DbManager,
+    layout: &StorageLayout,
+    pdf_engine: &PdfEngine,
+    book_id_raw: &str,
+    dest_path_raw: &str,
+    now_ms: i64,
+) -> Result<BookImportResult, String> {
+    let already_owned = db_manager.with_conn(|conn| {
+        is_file_owned_by_registered_book(conn, dest_path_raw, &layout.library_books_dir)
+    })?;
+    let mut cleanup_guard = if already_owned {
+        ScopedDirFileCleanupGuard::new("", &layout.library_books_dir)
+    } else {
+        ScopedDirFileCleanupGuard::new(dest_path_raw, &layout.library_books_dir)
+    };
+
+    let staged_pdf_path =
+        super::validate_input_file_path(dest_path_raw, Some(&layout.library_books_dir))?;
+    let abs_books_dir = std::path::absolute(&layout.library_books_dir)
+        .map_err(|e| format!("resolve library_books_dir failed: {e}"))?;
+    if !super::path_is_strictly_inside_dir(&staged_pdf_path, &abs_books_dir) {
+        return Err(format!(
+            "picked PDF must reside strictly inside {}",
+            abs_books_dir.display()
+        ));
+    }
+
+    let parsed_book_id =
+        ash_storage::validate_book_uuid(book_id_raw).map_err(|e| e.to_string())?;
+
+    let result = db_manager.with_conn_mut(|conn| {
+        register_imported_pdf_in_library(
+            conn,
+            layout,
+            pdf_engine,
+            parsed_book_id,
+            &staged_pdf_path,
+            None,
+            now_ms,
+        )
+        .map_err(|e| e.to_string())
+    })?;
+
+    if !result.deduplicated {
+        cleanup_guard.disarm();
+    }
+    Ok(result)
+}
+
+pub(crate) fn open_library_book_blocking(
+    db_manager: &DbManager,
+    layout: &StorageLayout,
+    pdf_engine: &PdfEngine,
+    book_id: &str,
+    now_ms: i64,
+) -> Result<LibraryOpenBookDto, String> {
+    let parsed_uuid = ash_storage::validate_book_uuid(book_id).map_err(|e| e.to_string())?;
+    let (mut book, position) = db_manager.with_conn(|conn| {
+        let book = get_library_book(conn, book_id)
+            .map_err(|e| e.to_string())?
+            .ok_or_else(|| LibraryStoreError::BookNotFound(book_id.to_string()).to_string())?;
+        let position = get_reading_position(conn, book_id).map_err(|e| e.to_string())?;
+        Ok((book, position))
+    })?;
+
+    let safe_rel =
+        ash_storage::validate_safe_rel_path(&book.file_rel_path).map_err(|e| e.to_string())?;
+    let pdf_path = layout.root.join(safe_rel);
+    let md = std::fs::symlink_metadata(&pdf_path)
+        .map_err(|e| format!("cannot inspect library PDF {}: {e}", pdf_path.display()))?;
+    if crate::is_symlink_or_reparse(&md) || !md.is_file() {
+        return Err("library PDF path must be a regular non-symlink file".into());
+    }
+    book.file_size_bytes = md.len();
+
+    let started = Instant::now();
+    let meta = pdf_engine
+        .open_book(parsed_uuid, pdf_path)
+        .map_err(|e| e.to_string())?;
+    let open_ms = started.elapsed().as_secs_f64() * 1000.0;
+
+    db_manager.with_conn(|conn| {
+        conn.execute(
+            "UPDATE library_books SET last_opened_ms = ?1 WHERE id = ?2",
+            (now_ms, book_id),
+        )
+        .map(|_| ())
+        .map_err(|e| e.to_string())
+    })?;
+    book.last_opened_ms = Some(now_ms);
+
+    Ok(LibraryOpenBookDto {
+        book,
+        metadata: LibraryOpenBookMetadataDto {
+            book_id: meta.book_id.to_string(),
+            page_count: meta.page_count,
+            first_page_width_pt: meta.first_page_width_pt,
+            first_page_height_pt: meta.first_page_height_pt,
+            title: meta.title,
+            author: meta.author,
+            open_ms,
+        },
+        position,
+    })
+}
+
+#[tauri::command]
+pub async fn library_pick_pdf_file() -> Result<Option<String>, String> {
+    #[cfg(windows)]
+    {
+        tokio::task::spawn_blocking(crate::platform::win_dialog::pick_pdf_file_dialog)
+            .await
+            .map_err(|e| format!("join library_pick_pdf_file failed: {e}"))?
+            .map(|opt| opt.map(|p| p.to_string_lossy().into_owned()))
+    }
+    #[cfg(not(windows))]
+    {
+        Err("Desktop PDF picker is only supported on Windows".into())
+    }
+}
+
+#[tauri::command]
+pub async fn library_import_pdf_path(
+    state: State<'_, AppState>,
+    path: String,
+) -> Result<BookImportResult, String> {
+    let pdf_path = super::validate_input_file_path(&path, Some(&state.storage_layout.root))?;
+    let now_ms = super::current_epoch_ms()?;
+    let db_manager = Arc::clone(&state.db_manager);
+    let pdf_engine = Arc::clone(&state.pdf_engine);
+    let layout = state.storage_layout.clone();
+
+    tokio::task::spawn_blocking(move || {
+        db_manager.with_conn_mut(|conn| {
+            import_pdf_book_from_path(conn, &layout, &pdf_engine, &pdf_path, now_ms)
+                .map_err(|e| e.to_string())
+        })
+    })
+    .await
+    .map_err(|e| format!("join library_import_pdf_path failed: {e}"))?
+}
+
+#[tauri::command]
+pub async fn library_pick_and_import_pdf_android(
+    app: tauri::AppHandle,
+    state: State<'_, AppState>,
+) -> Result<BookImportResult, String> {
+    let picked = ash_android_bridge::pick_and_import_pdf(&app)
+        .await
+        .map_err(|e| e.to_string())?;
+    let now_ms = super::current_epoch_ms()?;
+    let db_manager = Arc::clone(&state.db_manager);
+    let pdf_engine = Arc::clone(&state.pdf_engine);
+    let layout = state.storage_layout.clone();
+
+    tokio::task::spawn_blocking(move || {
+        register_android_picked_pdf_blocking(
+            &db_manager,
+            &layout,
+            &pdf_engine,
+            &picked.book_id,
+            &picked.dest_path,
+            now_ms,
+        )
+    })
+    .await
+    .map_err(|e| format!("join library_pick_and_import_pdf_android failed: {e}"))?
+}
+
+#[tauri::command]
+pub async fn library_list_books(
+    state: State<'_, AppState>,
+) -> Result<Vec<LibraryBookRecord>, String> {
+    let db_manager = Arc::clone(&state.db_manager);
+    let layout = state.storage_layout.clone();
+
+    tokio::task::spawn_blocking(move || {
+        let mut books =
+            db_manager.with_conn(|conn| list_library_books(conn).map_err(|e| e.to_string()))?;
+        for book in &mut books {
+            populate_book_file_size(&layout, book);
+        }
+        Ok(books)
+    })
+    .await
+    .map_err(|e| format!("join library_list_books failed: {e}"))?
+}
+
+#[tauri::command]
+pub async fn library_get_book(
+    state: State<'_, AppState>,
+    book_id: String,
+) -> Result<Option<LibraryBookRecord>, String> {
+    let db_manager = Arc::clone(&state.db_manager);
+    let layout = state.storage_layout.clone();
+
+    tokio::task::spawn_blocking(move || {
+        let mut maybe_book = db_manager
+            .with_conn(|conn| get_library_book(conn, &book_id).map_err(|e| e.to_string()))?;
+        if let Some(ref mut book) = maybe_book {
+            populate_book_file_size(&layout, book);
+        }
+        Ok(maybe_book)
+    })
+    .await
+    .map_err(|e| format!("join library_get_book failed: {e}"))?
+}
+
+#[tauri::command]
+pub async fn library_update_book_metadata(
+    state: State<'_, AppState>,
+    book_id: String,
+    input: UpdateBookMetadataInput,
+) -> Result<LibraryBookRecord, String> {
+    let now_ms = super::current_epoch_ms()?;
+    let db_manager = Arc::clone(&state.db_manager);
+    let knowledge_index = Arc::clone(&state.knowledge_index);
+    let layout = state.storage_layout.clone();
+
+    tokio::task::spawn_blocking(move || {
+        let mut updated = db_manager.with_conn_mut(|conn| {
+            update_library_book_metadata(conn, &book_id, input, now_ms).map_err(|e| e.to_string())
+        })?;
+        refresh_knowledge_index(&db_manager, &knowledge_index)?;
+        populate_book_file_size(&layout, &mut updated);
+        Ok(updated)
+    })
+    .await
+    .map_err(|e| format!("join library_update_book_metadata failed: {e}"))?
+}
+
+#[tauri::command]
+pub async fn library_delete_book(
+    state: State<'_, AppState>,
+    book_id: String,
+) -> Result<(), String> {
+    let now_ms = super::current_epoch_ms()?;
+    let db_manager = Arc::clone(&state.db_manager);
+    let pdf_engine = Arc::clone(&state.pdf_engine);
+    let knowledge_index = Arc::clone(&state.knowledge_index);
+    let layout = state.storage_layout.clone();
+
+    tokio::task::spawn_blocking(move || {
+        db_manager.with_conn_mut(|conn| {
+            delete_library_book(conn, &layout, &pdf_engine, &book_id, now_ms)
+                .map_err(|e| e.to_string())
+        })?;
+        refresh_knowledge_index(&db_manager, &knowledge_index)?;
+        Ok(())
+    })
+    .await
+    .map_err(|e| format!("join library_delete_book failed: {e}"))?
+}
+
+#[tauri::command]
+pub async fn library_open_book(
+    state: State<'_, AppState>,
+    book_id: String,
+) -> Result<LibraryOpenBookDto, String> {
+    let now_ms = super::current_epoch_ms()?;
+    let db_manager = Arc::clone(&state.db_manager);
+    let pdf_engine = Arc::clone(&state.pdf_engine);
+    let layout = state.storage_layout.clone();
+
+    tokio::task::spawn_blocking(move || {
+        open_library_book_blocking(&db_manager, &layout, &pdf_engine, &book_id, now_ms)
+    })
+    .await
+    .map_err(|e| format!("join library_open_book failed: {e}"))?
+}
+
+#[tauri::command]
+pub async fn library_close_book(
+    state: State<'_, AppState>,
+    book_id: String,
+) -> Result<(), String> {
+    let parsed_id = ash_storage::validate_book_uuid(&book_id).map_err(|e| e.to_string())?;
+    let engine = Arc::clone(&state.pdf_engine);
+    tokio::task::spawn_blocking(move || engine.close_book(parsed_id))
+        .await
+        .map_err(|e| format!("join library_close_book failed: {e}"))?
+        .map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+pub async fn library_get_page_metrics_window(
+    state: State<'_, AppState>,
+    book_id: String,
+    start_page: u32,
+    count: u32,
+) -> Result<Vec<PdfPageMetrics>, String> {
+    let parsed_id = ash_storage::validate_book_uuid(&book_id).map_err(|e| e.to_string())?;
+    let engine = Arc::clone(&state.pdf_engine);
+    tokio::task::spawn_blocking(move || engine.get_page_metrics_window(parsed_id, start_page, count))
+        .await
+        .map_err(|e| format!("join library_get_page_metrics_window failed: {e}"))?
+        .map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+pub async fn library_get_page_text_layout(
+    state: State<'_, AppState>,
+    book_id: String,
+    page_index: u32,
+) -> Result<PdfPageTextLayout, String> {
+    let parsed_id = ash_storage::validate_book_uuid(&book_id).map_err(|e| e.to_string())?;
+    let engine = Arc::clone(&state.pdf_engine);
+    tokio::task::spawn_blocking(move || engine.extract_page_text_layout(parsed_id, page_index))
+        .await
+        .map_err(|e| format!("join library_get_page_text_layout failed: {e}"))?
+        .map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+pub async fn library_get_toc(
+    state: State<'_, AppState>,
+    book_id: String,
+) -> Result<Vec<PdfTocItem>, String> {
+    let parsed_id = ash_storage::validate_book_uuid(&book_id).map_err(|e| e.to_string())?;
+    let engine = Arc::clone(&state.pdf_engine);
+    tokio::task::spawn_blocking(move || engine.extract_toc(parsed_id))
+        .await
+        .map_err(|e| format!("join library_get_toc failed: {e}"))?
+        .map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+pub async fn library_resolve_printed_page(
+    state: State<'_, AppState>,
+    book_id: String,
+    printed_label: String,
+) -> Result<Option<u32>, String> {
+    let parsed_id = ash_storage::validate_book_uuid(&book_id).map_err(|e| e.to_string())?;
+    let db_manager = Arc::clone(&state.db_manager);
+    let engine = Arc::clone(&state.pdf_engine);
+
+    tokio::task::spawn_blocking(move || {
+        let offset = db_manager.with_conn(|conn| {
+            get_library_book(conn, &book_id)
+                .map(|opt| opt.map(|b| b.page_label_offset).unwrap_or(0))
+                .map_err(|e| e.to_string())
+        })?;
+        engine
+            .resolve_printed_page_label(parsed_id, &printed_label, offset)
+            .map_err(|e| e.to_string())
+    })
+    .await
+    .map_err(|e| format!("join library_resolve_printed_page failed: {e}"))?
+}
+
+#[tauri::command]
+pub fn library_prefetch_pages(
+    state: State<'_, AppState>,
+    book_id: String,
+    center_page: u32,
+    scale_permille: u32,
+) -> Result<(), String> {
+    let parsed_id = ash_storage::validate_book_uuid(&book_id).map_err(|e| e.to_string())?;
+    state
+        .pdf_engine
+        .prefetch_adjacent_pages(parsed_id, center_page, scale_permille);
+    Ok(())
+}
+
+#[tauri::command]
+pub fn library_begin_book_search(state: State<'_, AppState>) -> u64 {
+    state.pdf_search_seq.fetch_add(1, Ordering::AcqRel) + 1
+}
+
+#[tauri::command]
+pub fn library_cancel_book_search(state: State<'_, AppState>) -> u64 {
+    state.pdf_search_seq.fetch_add(1, Ordering::AcqRel) + 1
+}
+
+#[tauri::command]
+pub async fn library_search_book_batch(
+    state: State<'_, AppState>,
+    book_id: String,
+    query: String,
+    start_page: u32,
+    max_pages: u32,
+    search_seq: u64,
+) -> Result<PdfSearchBatchResult, String> {
+    let parsed_id = ash_storage::validate_book_uuid(&book_id).map_err(|e| e.to_string())?;
+    let engine = Arc::clone(&state.pdf_engine);
+    let seq_counter = Arc::clone(&state.pdf_search_seq);
+
+    tokio::task::spawn_blocking(move || {
+        engine
+            .search_book_batch(
+                parsed_id,
+                &query,
+                start_page,
+                max_pages,
+                &seq_counter,
+                search_seq,
+            )
+            .map_err(|e| e.to_string())
+    })
+    .await
+    .map_err(|e| format!("join library_search_book_batch failed: {e}"))?
+}
+
+#[tauri::command]
+pub async fn library_get_reading_position(
+    state: State<'_, AppState>,
+    book_id: String,
+) -> Result<Option<ReadingPositionRecord>, String> {
+    let db_manager = Arc::clone(&state.db_manager);
+    tokio::task::spawn_blocking(move || {
+        db_manager.with_conn(|conn| get_reading_position(conn, &book_id).map_err(|e| e.to_string()))
+    })
+    .await
+    .map_err(|e| format!("join library_get_reading_position failed: {e}"))?
+}
+
+#[tauri::command]
+pub async fn library_save_reading_position(
+    state: State<'_, AppState>,
+    book_id: String,
+    page_index: u32,
+    scroll_offset_permille: i32,
+    zoom_permille: i32,
+) -> Result<ReadingPositionRecord, String> {
+    let now_ms = super::current_epoch_ms()?;
+    let db_manager = Arc::clone(&state.db_manager);
+    tokio::task::spawn_blocking(move || {
+        db_manager.with_conn(|conn| {
+            upsert_reading_position(
+                conn,
+                &book_id,
+                page_index,
+                scroll_offset_permille,
+                zoom_permille,
+                now_ms,
+            )
+            .map_err(|e| e.to_string())
+        })
+    })
+    .await
+    .map_err(|e| format!("join library_save_reading_position failed: {e}"))?
+}
+
+#[tauri::command]
+pub async fn library_list_bookmarks(
+    state: State<'_, AppState>,
+    book_id: String,
+) -> Result<Vec<LibraryBookmarkRecord>, String> {
+    let db_manager = Arc::clone(&state.db_manager);
+    tokio::task::spawn_blocking(move || {
+        db_manager.with_conn(|conn| list_bookmarks(conn, &book_id).map_err(|e| e.to_string()))
+    })
+    .await
+    .map_err(|e| format!("join library_list_bookmarks failed: {e}"))?
+}
+
+#[tauri::command]
+pub async fn library_create_bookmark(
+    state: State<'_, AppState>,
+    book_id: String,
+    page_index: u32,
+    label: String,
+) -> Result<LibraryBookmarkRecord, String> {
+    let now_ms = super::current_epoch_ms()?;
+    let db_manager = Arc::clone(&state.db_manager);
+    let knowledge_index = Arc::clone(&state.knowledge_index);
+
+    tokio::task::spawn_blocking(move || {
+        let bookmark = db_manager.with_conn_mut(|conn| {
+            create_bookmark(conn, &book_id, page_index, &label, now_ms).map_err(|e| e.to_string())
+        })?;
+        refresh_knowledge_index(&db_manager, &knowledge_index)?;
+        Ok(bookmark)
+    })
+    .await
+    .map_err(|e| format!("join library_create_bookmark failed: {e}"))?
+}
+
+#[tauri::command]
+pub async fn library_update_bookmark(
+    state: State<'_, AppState>,
+    bookmark_id: String,
+    label: String,
+) -> Result<LibraryBookmarkRecord, String> {
+    let now_ms = super::current_epoch_ms()?;
+    let db_manager = Arc::clone(&state.db_manager);
+    let knowledge_index = Arc::clone(&state.knowledge_index);
+
+    tokio::task::spawn_blocking(move || {
+        let bookmark = db_manager.with_conn_mut(|conn| {
+            update_bookmark(conn, &bookmark_id, &label, now_ms).map_err(|e| e.to_string())
+        })?;
+        refresh_knowledge_index(&db_manager, &knowledge_index)?;
+        Ok(bookmark)
+    })
+    .await
+    .map_err(|e| format!("join library_update_bookmark failed: {e}"))?
+}
+
+#[tauri::command]
+pub async fn library_delete_bookmark(
+    state: State<'_, AppState>,
+    bookmark_id: String,
+) -> Result<(), String> {
+    let now_ms = super::current_epoch_ms()?;
+    let db_manager = Arc::clone(&state.db_manager);
+    let knowledge_index = Arc::clone(&state.knowledge_index);
+
+    tokio::task::spawn_blocking(move || {
+        db_manager.with_conn_mut(|conn| {
+            delete_bookmark(conn, &bookmark_id, now_ms).map_err(|e| e.to_string())
+        })?;
+        refresh_knowledge_index(&db_manager, &knowledge_index)?;
+        Ok(())
+    })
+    .await
+    .map_err(|e| format!("join library_delete_bookmark failed: {e}"))?
+}
+
+#[tauri::command]
+pub async fn library_list_highlights(
+    state: State<'_, AppState>,
+    book_id: String,
+    page_index: Option<u32>,
+) -> Result<Vec<LibraryHighlightRecord>, String> {
+    let db_manager = Arc::clone(&state.db_manager);
+    tokio::task::spawn_blocking(move || {
+        db_manager
+            .with_conn(|conn| list_highlights(conn, &book_id, page_index).map_err(|e| e.to_string()))
+    })
+    .await
+    .map_err(|e| format!("join library_list_highlights failed: {e}"))?
+}
+
+#[tauri::command]
+pub async fn library_create_highlight(
+    state: State<'_, AppState>,
+    input: CreateHighlightInput,
+) -> Result<LibraryHighlightRecord, String> {
+    let now_ms = super::current_epoch_ms()?;
+    let db_manager = Arc::clone(&state.db_manager);
+    let knowledge_index = Arc::clone(&state.knowledge_index);
+
+    tokio::task::spawn_blocking(move || {
+        let highlight = db_manager.with_conn_mut(|conn| {
+            create_highlight(conn, input, now_ms).map_err(|e| e.to_string())
+        })?;
+        refresh_knowledge_index(&db_manager, &knowledge_index)?;
+        Ok(highlight)
+    })
+    .await
+    .map_err(|e| format!("join library_create_highlight failed: {e}"))?
+}
+
+#[tauri::command]
+pub async fn library_update_highlight(
+    state: State<'_, AppState>,
+    highlight_id: String,
+    input: UpdateHighlightInput,
+) -> Result<LibraryHighlightRecord, String> {
+    let now_ms = super::current_epoch_ms()?;
+    let db_manager = Arc::clone(&state.db_manager);
+    let knowledge_index = Arc::clone(&state.knowledge_index);
+
+    tokio::task::spawn_blocking(move || {
+        let highlight = db_manager.with_conn_mut(|conn| {
+            update_highlight(conn, &highlight_id, input, now_ms).map_err(|e| e.to_string())
+        })?;
+        refresh_knowledge_index(&db_manager, &knowledge_index)?;
+        Ok(highlight)
+    })
+    .await
+    .map_err(|e| format!("join library_update_highlight failed: {e}"))?
+}
+
+#[tauri::command]
+pub async fn library_delete_highlight(
+    state: State<'_, AppState>,
+    highlight_id: String,
+) -> Result<(), String> {
+    let now_ms = super::current_epoch_ms()?;
+    let db_manager = Arc::clone(&state.db_manager);
+    let knowledge_index = Arc::clone(&state.knowledge_index);
+
+    tokio::task::spawn_blocking(move || {
+        db_manager.with_conn_mut(|conn| {
+            delete_highlight(conn, &highlight_id, now_ms).map_err(|e| e.to_string())
+        })?;
+        refresh_knowledge_index(&db_manager, &knowledge_index)?;
+        Ok(())
+    })
+    .await
+    .map_err(|e| format!("join library_delete_highlight failed: {e}"))?
+}
+
+#[tauri::command]
+pub fn library_suggest_term_tags(quoted_text: String) -> Vec<String> {
+    suggest_highlight_term_tags(&quoted_text)
+}
+
+#[tauri::command]
+pub fn knowledge_get_stats(state: State<'_, AppState>) -> Result<KnowledgeIndexStats, String> {
+    let guard = state
+        .knowledge_index
+        .read()
+        .unwrap_or_else(|e| e.into_inner());
+    Ok(guard.stats())
+}
+
+#[tauri::command]
+pub fn knowledge_scan_text(
+    state: State<'_, AppState>,
+    text: String,
+) -> Result<Vec<MatchedTermSpan>, String> {
+    let guard = state
+        .knowledge_index
+        .read()
+        .unwrap_or_else(|e| e.into_inner());
+    Ok(guard.scan_text(&text))
+}
+
+#[tauri::command]
+pub fn knowledge_lookup_term(
+    state: State<'_, AppState>,
+    term: String,
+) -> Result<Vec<TermEvidenceItem>, String> {
+    let guard = state
+        .knowledge_index
+        .read()
+        .unwrap_or_else(|e| e.into_inner());
+    Ok(guard.lookup_term(&term))
+}
+
+#[tauri::command]
+pub async fn knowledge_resolve_citation(
+    state: State<'_, AppState>,
+    reference_source: String,
+) -> Result<Option<ResolvedCitation>, String> {
+    let db_manager = Arc::clone(&state.db_manager);
+    let pdf_engine = Arc::clone(&state.pdf_engine);
+
+    tokio::task::spawn_blocking(move || {
+        let books =
+            db_manager.with_conn(|conn| list_library_books(conn).map_err(|e| e.to_string()))?;
+        Ok(resolve_citation_against_books(
+            &reference_source,
+            &books,
+            Some(&pdf_engine),
+        ))
+    })
+    .await
+    .map_err(|e| format!("join knowledge_resolve_citation failed: {e}"))?
+}
+
+#[tauri::command]
+pub async fn qbank_list_preview_questions(
+    state: State<'_, AppState>,
+    limit: Option<u32>,
+    offset: Option<u32>,
+) -> Result<Vec<QBankPreviewListItem>, String> {
+    let db_manager = Arc::clone(&state.db_manager);
+    let effective_limit = limit.unwrap_or(50);
+    let effective_offset = offset.unwrap_or(0);
+
+    tokio::task::spawn_blocking(move || {
+        db_manager.with_conn(|conn| {
+            list_active_questions_preview(conn, effective_limit, effective_offset)
+                .map_err(|e| e.to_string())
+        })
+    })
+    .await
+    .map_err(|e| format!("join qbank_list_preview_questions failed: {e}"))?
+}
+
+#[tauri::command]
+pub async fn qbank_get_preview_question(
+    state: State<'_, AppState>,
+    question_id: i64,
+) -> Result<Option<QBankPreviewDetail>, String> {
+    let db_manager = Arc::clone(&state.db_manager);
+    let knowledge_index = Arc::clone(&state.knowledge_index);
+
+    tokio::task::spawn_blocking(move || {
+        let knowledge = knowledge_index
+            .read()
+            .unwrap_or_else(|e| e.into_inner());
+        db_manager.with_conn(|conn| {
+            get_active_question_preview(conn, question_id, &knowledge).map_err(|e| e.to_string())
+        })
+    })
+    .await
+    .map_err(|e| format!("join qbank_get_preview_question failed: {e}"))?
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::commands::slice1::execute_backup_restore;
+    use crate::commands::spike::DbManager;
+    use crate::protocols::ashmedia::{DEFAULT_MEDIA_CACHE_MAX_BYTES, MediaTileCache};
+    use crate::test_support::{acquire_test_pdf_engine, build_single_page_pdf};
+    use ash_core::backup::{BackupOptions, create_backup_zip};
+    use ash_core::library::NormalizedHighlightRect;
+    use ash_storage::resolve_windows_data_root;
+    use std::sync::Mutex;
+    use std::sync::atomic::AtomicU64;
+    use uuid::Uuid;
+
+    #[test]
+    fn backup_restore_closes_open_pdfs_and_rebuilds_knowledge_index() {
+        let engine_guard = acquire_test_pdf_engine();
+        let pdf_engine = Arc::clone(&engine_guard.engine);
+        let tmp = tempfile::tempdir().unwrap();
+        let layout = resolve_windows_data_root(tmp.path()).unwrap();
+        let db_path = layout.db_dir.join("anesthesia.sqlite");
+        let db_manager = Arc::new(DbManager::open(&db_path, &layout.backups_dir).unwrap());
+        let media_cache = Arc::new(Mutex::new(MediaTileCache::new(DEFAULT_MEDIA_CACHE_MAX_BYTES)));
+        let knowledge_index = Arc::new(RwLock::new(KnowledgeIndex::empty()));
+
+        let src_pdf = tmp.path().join("Airway_Guide.pdf");
+        std::fs::write(&src_pdf, build_single_page_pdf("Succinylcholine airway")).unwrap();
+
+        let imported = db_manager
+            .with_conn_mut(|conn| {
+                import_pdf_book_from_path(conn, &layout, &pdf_engine, &src_pdf, 1000)
+                    .map_err(|e| e.to_string())
+            })
+            .unwrap();
+
+        let hl_before = db_manager
+            .with_conn_mut(|conn| {
+                create_highlight(
+                    conn,
+                    CreateHighlightInput {
+                        book_id: imported.book.id.clone(),
+                        page_index: 0,
+                        rects: vec![NormalizedHighlightRect {
+                            x: 0.1,
+                            y: 0.2,
+                            w: 0.3,
+                            h: 0.04,
+                        }],
+                        color_key: "amber".to_string(),
+                        quoted_text: "Succinylcholine onset is rapid".to_string(),
+                        note_text: "RSI agent".to_string(),
+                        term_tags: vec!["Succinylcholine".to_string()],
+                    },
+                    1100,
+                )
+                .map_err(|e| e.to_string())
+            })
+            .unwrap();
+
+        refresh_knowledge_index(&db_manager, &knowledge_index).unwrap();
+        assert_eq!(
+            knowledge_index
+                .read()
+                .unwrap()
+                .lookup_term("Succinylcholine")
+                .len(),
+            1
+        );
+
+        let backup_zip = layout.backups_dir.join("slice2_restore_test.zip");
+        db_manager
+            .with_conn(|conn| {
+                create_backup_zip(
+                    conn,
+                    &layout,
+                    &backup_zip,
+                    BackupOptions { include_pdfs: true },
+                    "2026-12-10T10:00:00Z",
+                )
+                .map(|_| ())
+                .map_err(|e| e.to_string())
+            })
+            .unwrap();
+
+        db_manager
+            .with_conn_mut(|conn| {
+                delete_highlight(conn, &hl_before.id, 2000).map_err(|e| e.to_string())?;
+                create_highlight(
+                    conn,
+                    CreateHighlightInput {
+                        book_id: imported.book.id.clone(),
+                        page_index: 0,
+                        rects: vec![NormalizedHighlightRect {
+                            x: 0.1,
+                            y: 0.3,
+                            w: 0.3,
+                            h: 0.04,
+                        }],
+                        color_key: "teal".to_string(),
+                        quoted_text: "Rocuronium reversal".to_string(),
+                        note_text: "Post backup".to_string(),
+                        term_tags: vec!["Rocuronium".to_string()],
+                    },
+                    2100,
+                )
+                .map(|_| ())
+                .map_err(|e| e.to_string())
+            })
+            .unwrap();
+        refresh_knowledge_index(&db_manager, &knowledge_index).unwrap();
+        assert!(
+            knowledge_index
+                .read()
+                .unwrap()
+                .lookup_term("Succinylcholine")
+                .is_empty()
+        );
+        assert_eq!(
+            knowledge_index
+                .read()
+                .unwrap()
+                .lookup_term("Rocuronium")
+                .len(),
+            1
+        );
+
+        let book_uuid = Uuid::parse_str(&imported.book.id).unwrap();
+        let disk_pdf = layout.root.join(&imported.book.file_rel_path);
+        pdf_engine.open_book(book_uuid, disk_pdf).unwrap();
+        assert_eq!(pdf_engine.memory_stats().open_doc_count, 1);
+
+        let restored = execute_backup_restore(
+            &db_manager,
+            &pdf_engine,
+            &media_cache,
+            &knowledge_index,
+            &layout,
+            &backup_zip,
+        )
+        .expect("restore helper must succeed");
+        assert_eq!(restored.schema_version, 1);
+        assert_eq!(pdf_engine.memory_stats().open_doc_count, 0);
+
+        let idx = knowledge_index.read().unwrap();
+        assert_eq!(idx.lookup_term("Succinylcholine").len(), 1);
+        assert!(idx.lookup_term("Rocuronium").is_empty());
+    }
+
+    #[test]
+    fn open_book_populates_file_size_and_dto_camel_case_and_bookmark_refreshes_index() {
+        let engine_guard = acquire_test_pdf_engine();
+        let pdf_engine = Arc::clone(&engine_guard.engine);
+        let tmp = tempfile::tempdir().unwrap();
+        let layout = resolve_windows_data_root(tmp.path()).unwrap();
+        let db_path = layout.db_dir.join("anesthesia.sqlite");
+        let db_manager = Arc::new(DbManager::open(&db_path, &layout.backups_dir).unwrap());
+        let knowledge_index = Arc::new(RwLock::new(KnowledgeIndex::empty()));
+
+        let src_pdf = tmp.path().join("Miller_Airway.pdf");
+        let pdf_bytes = build_single_page_pdf("Propofol induction");
+        std::fs::write(&src_pdf, &pdf_bytes).unwrap();
+
+        let imported = db_manager
+            .with_conn_mut(|conn| {
+                import_pdf_book_from_path(conn, &layout, &pdf_engine, &src_pdf, 1000)
+                    .map_err(|e| e.to_string())
+            })
+            .unwrap();
+
+        let mut listed = db_manager
+            .with_conn(|conn| list_library_books(conn).map_err(|e| e.to_string()))
+            .unwrap();
+        assert_eq!(listed[0].file_size_bytes, 0);
+        populate_book_file_size(&layout, &mut listed[0]);
+        assert_eq!(listed[0].file_size_bytes, pdf_bytes.len() as u64);
+
+        let opened = open_library_book_blocking(
+            &db_manager,
+            &layout,
+            &pdf_engine,
+            &imported.book.id,
+            5000,
+        )
+        .unwrap();
+        assert_eq!(opened.book.file_size_bytes, pdf_bytes.len() as u64);
+        assert_eq!(opened.book.last_opened_ms, Some(5000));
+        assert_eq!(opened.metadata.book_id, imported.book.id);
+        assert_eq!(opened.metadata.page_count, 1);
+        assert!(opened.position.is_none());
+
+        let dto_json = serde_json::to_value(&opened).unwrap();
+        assert!(dto_json.get("book").is_some());
+        assert!(dto_json["metadata"].get("firstPageWidthPt").is_some());
+        assert!(dto_json["metadata"].get("openMs").is_some());
+
+        // Create bookmark -> refresh_knowledge_index -> scan_text finds it
+        db_manager
+            .with_conn_mut(|conn| {
+                create_bookmark(conn, &imported.book.id, 0, "Phản vệ chu phẫu", 6000)
+                    .map(|_| ())
+                    .map_err(|e| e.to_string())
+            })
+            .unwrap();
+        refresh_knowledge_index(&db_manager, &knowledge_index).unwrap();
+        let spans = knowledge_index
+            .read()
+            .unwrap()
+            .scan_text("Xử trí Phản vệ chu phẫu trong phòng mổ.");
+        assert_eq!(spans.len(), 1);
+        assert_eq!(spans[0].matched_text, "Phản vệ chu phẫu");
+
+        // Search batch sequence check
+        let seq = AtomicU64::new(1);
+        let book_uuid = Uuid::parse_str(&imported.book.id).unwrap();
+        let batch_ok = pdf_engine
+            .search_book_batch(book_uuid, "Propofol", 0, 5, &seq, 1)
+            .unwrap();
+        assert!(batch_ok.done);
+        assert!(!batch_ok.cancelled);
+        assert_eq!(batch_ok.hits.len(), 1);
+
+        seq.store(2, Ordering::Release);
+        let batch_cancelled = pdf_engine
+            .search_book_batch(book_uuid, "Propofol", 0, 5, &seq, 1)
+            .unwrap();
+        assert!(batch_cancelled.cancelled);
+
+        let _ = pdf_engine.close_all_books();
+    }
+
+    #[test]
+    fn android_registration_helper_enforces_books_dir_and_cleans_invalid_or_duplicate_files() {
+        let engine_guard = acquire_test_pdf_engine();
+        let pdf_engine = Arc::clone(&engine_guard.engine);
+        let tmp = tempfile::tempdir().unwrap();
+        let layout = resolve_windows_data_root(tmp.path()).unwrap();
+        let db_path = layout.db_dir.join("anesthesia.sqlite");
+        let db_manager = Arc::new(DbManager::open(&db_path, &layout.backups_dir).unwrap());
+
+        // Reject path outside library_books_dir
+        let outside_pdf = layout.tmp_dir.join("outside.pdf");
+        std::fs::write(&outside_pdf, build_single_page_pdf("Outside")).unwrap();
+        let outside_id = Uuid::new_v4().to_string();
+        assert!(
+            register_android_picked_pdf_blocking(
+                &db_manager,
+                &layout,
+                &pdf_engine,
+                &outside_id,
+                &outside_pdf.display().to_string(),
+                1000,
+            )
+            .is_err()
+        );
+        assert!(outside_pdf.is_file(), "outside file must not be deleted");
+
+        // Reject non-PDF inside library_books_dir and clean it up
+        let bad_id = Uuid::new_v4().to_string();
+        let bad_dest = layout.library_books_dir.join(format!("{bad_id}.pdf"));
+        std::fs::write(&bad_dest, b"NOT_A_PDF_HEADER").unwrap();
+        assert!(
+            register_android_picked_pdf_blocking(
+                &db_manager,
+                &layout,
+                &pdf_engine,
+                &bad_id,
+                &bad_dest.display().to_string(),
+                1000,
+            )
+            .is_err()
+        );
+        assert!(!bad_dest.exists(), "invalid staged PDF must be cleaned up");
+
+        // Register first valid PDF in library_books_dir
+        let first_id = Uuid::new_v4().to_string();
+        let first_dest = layout.library_books_dir.join(format!("{first_id}.pdf"));
+        let pdf_bytes = build_single_page_pdf("Sevoflurane MAC");
+        std::fs::write(&first_dest, &pdf_bytes).unwrap();
+        let res1 = register_android_picked_pdf_blocking(
+            &db_manager,
+            &layout,
+            &pdf_engine,
+            &first_id,
+            &first_dest.display().to_string(),
+            2000,
+        )
+        .unwrap();
+        assert!(!res1.deduplicated);
+        assert!(first_dest.is_file());
+
+        // Duplicate content with a new UUID cleans up the duplicate file
+        let dup_id = Uuid::new_v4().to_string();
+        let dup_dest = layout.library_books_dir.join(format!("{dup_id}.pdf"));
+        std::fs::write(&dup_dest, &pdf_bytes).unwrap();
+        let res2 = register_android_picked_pdf_blocking(
+            &db_manager,
+            &layout,
+            &pdf_engine,
+            &dup_id,
+            &dup_dest.display().to_string(),
+            3000,
+        )
+        .unwrap();
+        assert!(res2.deduplicated);
+        assert_eq!(res2.book.id, first_id);
+        assert!(!dup_dest.exists(), "duplicate staged PDF must be cleaned up");
+        assert!(first_dest.is_file(), "original registered PDF must stay");
+
+        // Re-attempting with an already-registered path fails WITHOUT deleting first_dest
+        assert!(
+            register_android_picked_pdf_blocking(
+                &db_manager,
+                &layout,
+                &pdf_engine,
+                &first_id,
+                &first_dest.display().to_string(),
+                4000,
+            )
+            .is_err()
+        );
+        assert!(
+            first_dest.is_file(),
+            "owned registered PDF must NEVER be deleted on collision"
+        );
+    }
+}

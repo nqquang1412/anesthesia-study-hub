@@ -1,7 +1,57 @@
+pub mod library;
 pub mod slice1;
 pub mod spike;
 
 use std::path::{Component, Path, PathBuf, Prefix};
+use std::time::{SystemTime, UNIX_EPOCH};
+
+pub(crate) fn current_epoch_ms() -> Result<i64, String> {
+    let dur = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map_err(|e| format!("system clock error: {e}"))?;
+    i64::try_from(dur.as_millis()).map_err(|_| "system clock overflow".to_string())
+}
+
+pub(crate) struct ScopedDirFileCleanupGuard(Option<PathBuf>);
+
+impl ScopedDirFileCleanupGuard {
+    pub(crate) fn new(raw_path: &str, allowed_dir: &Path) -> Self {
+        let Ok(abs_file) = reject_unsafe_path_syntax(raw_path) else {
+            return Self(None);
+        };
+        let Ok(abs_dir) = std::path::absolute(allowed_dir) else {
+            return Self(None);
+        };
+        if abs_dir.components().any(|c| matches!(c, Component::ParentDir)) {
+            return Self(None);
+        }
+        if path_is_strictly_inside_dir(&abs_file, &abs_dir) {
+            Self(Some(abs_file))
+        } else {
+            Self(None)
+        }
+    }
+
+    pub(crate) fn disarm(&mut self) {
+        self.0 = None;
+    }
+}
+
+impl Drop for ScopedDirFileCleanupGuard {
+    fn drop(&mut self) {
+        if let Some(path) = self.0.take()
+            && let Some(parent) = path.parent()
+            && let Ok(parent_md) = std::fs::symlink_metadata(parent)
+            && !crate::is_symlink_or_reparse(&parent_md)
+            && parent_md.is_dir()
+            && let Ok(md) = std::fs::symlink_metadata(&path)
+            && !crate::is_symlink_or_reparse(&md)
+            && md.is_file()
+        {
+            let _ = std::fs::remove_file(path);
+        }
+    }
+}
 
 pub(crate) fn reject_unsafe_path_syntax(raw: &str) -> Result<PathBuf, String> {
     let trimmed = raw.trim();

@@ -1,4 +1,4 @@
-use ash_core::library::PdfEngine;
+use ash_core::library::{PdfEngine, TileRegion};
 use std::sync::Arc;
 use thiserror::Error;
 use uuid::Uuid;
@@ -8,12 +8,40 @@ pub struct ParsedPdfTileUri {
     pub book_id: Uuid,
     pub page_index: u32,
     pub scale_permille: u32,
+    pub tile: TileRegion,
 }
 
 #[derive(Debug, Error)]
 pub enum ProtocolError {
     #[error("bad request: {0}")]
     BadRequest(String),
+}
+
+fn parse_tile_region(query: Option<&str>) -> Result<TileRegion, String> {
+    let mut seen_tile: Option<TileRegion> = None;
+    if let Some(q) = query {
+        for pair in q.split('&').filter(|s| !s.is_empty()) {
+            if pair == "tile" {
+                return Err("missing tile query value".into());
+            }
+            if let Some((k, v)) = pair.split_once('=')
+                && k == "tile"
+            {
+                if seen_tile.is_some() {
+                    return Err("duplicate tile query param".into());
+                }
+                let parsed = match v {
+                    "0_0" => TileRegion::Quad { row: 0, col: 0 },
+                    "0_1" => TileRegion::Quad { row: 0, col: 1 },
+                    "1_0" => TileRegion::Quad { row: 1, col: 0 },
+                    "1_1" => TileRegion::Quad { row: 1, col: 1 },
+                    _ => return Err(format!("invalid tile query param: {v}")),
+                };
+                seen_tile = Some(parsed);
+            }
+        }
+    }
+    Ok(seen_tile.unwrap_or(TileRegion::Full))
 }
 
 pub fn parse_pdf_tile_uri(
@@ -47,11 +75,13 @@ pub fn parse_pdf_tile_uri(
 
     let scale_permille =
         super::parse_scale_permille(query).map_err(ProtocolError::BadRequest)?;
+    let tile = parse_tile_region(query).map_err(ProtocolError::BadRequest)?;
 
     Ok(ParsedPdfTileUri {
         book_id,
         page_index,
         scale_permille,
+        tile,
     })
 }
 
@@ -65,7 +95,12 @@ pub fn handle_ashpdf_request(
         Err(err) => return super::text_response(http::StatusCode::BAD_REQUEST, &err.to_string()),
     };
 
-    match engine.render_page_png(parsed.book_id, parsed.page_index, parsed.scale_permille) {
+    match engine.render_page_tile_png(
+        parsed.book_id,
+        parsed.page_index,
+        parsed.scale_permille,
+        parsed.tile,
+    ) {
         Ok(png) => http::Response::builder()
             .status(http::StatusCode::OK)
             .header(http::header::CONTENT_TYPE, "image/png")
@@ -74,6 +109,9 @@ pub fn handle_ashpdf_request(
             .header(http::header::ACCESS_CONTROL_ALLOW_ORIGIN, "*")
             .body(png)
             .expect("png response builder must succeed"),
+        Err(err @ ash_core::library::PdfError::InvalidTile { .. }) => {
+            super::text_response(http::StatusCode::BAD_REQUEST, &err.to_string())
+        }
         Err(
             err @ (ash_core::library::PdfError::BookNotOpen(_)
             | ash_core::library::PdfError::PageOutOfBounds { .. }
@@ -86,57 +124,7 @@ pub fn handle_ashpdf_request(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::path::PathBuf;
-    use std::sync::OnceLock;
-
-    fn shared_test_engine() -> Arc<PdfEngine> {
-        static ENGINE: OnceLock<Arc<PdfEngine>> = OnceLock::new();
-        Arc::clone(ENGINE.get_or_init(|| {
-            let pdfium_path = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
-                .join("vendor")
-                .join("pdfium")
-                .join("win-x64")
-                .join("pdfium.dll");
-            Arc::new(PdfEngine::new(Some(pdfium_path), 1024 * 1024).unwrap())
-        }))
-    }
-
-    fn build_single_page_pdf(text: &str) -> Vec<u8> {
-        let stream = format!("BT /F1 18 Tf 72 720 Td ({text}) Tj ET");
-        let objs = [
-            "1 0 obj\n<< /Type /Catalog /Pages 2 0 R >>\nendobj\n".to_string(),
-            "2 0 obj\n<< /Type /Pages /Kids [4 0 R] /Count 1 >>\nendobj\n".to_string(),
-            "3 0 obj\n<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>\nendobj\n"
-                .to_string(),
-            "4 0 obj\n<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 3 0 R >> >> /Contents 5 0 R >>\nendobj\n"
-                .to_string(),
-            format!(
-                "5 0 obj\n<< /Length {} >>\nstream\n{stream}\nendstream\nendobj\n",
-                stream.len()
-            ),
-        ];
-
-        let mut out = Vec::from(&b"%PDF-1.4\n"[..]);
-        let mut offsets = Vec::with_capacity(objs.len());
-        for obj in &objs {
-            offsets.push(out.len());
-            out.extend_from_slice(obj.as_bytes());
-        }
-        let xref_pos = out.len();
-        out.extend_from_slice(format!("xref\n0 {}\n", objs.len() + 1).as_bytes());
-        out.extend_from_slice(b"0000000000 65535 f \n");
-        for off in offsets {
-            out.extend_from_slice(format!("{off:010} 00000 n \n").as_bytes());
-        }
-        out.extend_from_slice(
-            format!(
-                "trailer\n<< /Size {} /Root 1 0 R >>\nstartxref\n{xref_pos}\n%%EOF\n",
-                objs.len() + 1
-            )
-            .as_bytes(),
-        );
-        out
-    }
+    use crate::test_support::{acquire_test_pdf_engine, build_single_page_pdf};
 
     #[test]
     fn parses_valid_render_uri_and_clamps_scale() {
@@ -148,6 +136,7 @@ mod tests {
                 book_id: id,
                 page_index: 12,
                 scale_permille: 1500,
+                tile: TileRegion::Full,
             }
         );
 
@@ -160,7 +149,8 @@ mod tests {
 
     #[test]
     fn rejects_path_traversal_and_bad_uuid_with_400() {
-        let engine = shared_test_engine();
+        let guard = acquire_test_pdf_engine();
+        let engine = Arc::clone(&guard.engine);
         let r1 = handle_ashpdf_request(Arc::clone(&engine), "/render/../../secret/0", None);
         assert_eq!(r1.status(), http::StatusCode::BAD_REQUEST);
 
@@ -170,7 +160,8 @@ mod tests {
 
     #[test]
     fn returns_404_for_unopened_book_and_out_of_bounds_page() {
-        let engine = shared_test_engine();
+        let guard = acquire_test_pdf_engine();
+        let engine = Arc::clone(&guard.engine);
         let missing_id = Uuid::new_v4();
         let r1 = handle_ashpdf_request(
             Arc::clone(&engine),
@@ -198,7 +189,8 @@ mod tests {
 
     #[test]
     fn returns_200_png_with_private_cache_control_header() {
-        let engine = shared_test_engine();
+        let guard = acquire_test_pdf_engine();
+        let engine = Arc::clone(&guard.engine);
         let tmp_dir = std::env::temp_dir();
         let pdf_path = tmp_dir.join(format!("ash_proto_ok_{}.pdf", Uuid::new_v4()));
         std::fs::write(&pdf_path, build_single_page_pdf("Airway")).unwrap();
@@ -224,6 +216,105 @@ mod tests {
             Some("private, max-age=300")
         );
         assert!(resp.body().starts_with(b"\x89PNG\r\n\x1a\n"));
+
+        let _ = engine.close_book(open_id);
+        let _ = std::fs::remove_file(pdf_path);
+    }
+
+    #[test]
+    fn parses_quad_tile_query_and_rejects_malformed_tile_with_400() {
+        let guard = acquire_test_pdf_engine();
+        let engine = Arc::clone(&guard.engine);
+        let id = Uuid::new_v4();
+
+        let parsed =
+            parse_pdf_tile_uri(&format!("/render/{id}/3"), Some("scale=2000&tile=1_0")).unwrap();
+        assert_eq!(
+            parsed,
+            ParsedPdfTileUri {
+                book_id: id,
+                page_index: 3,
+                scale_permille: 2000,
+                tile: TileRegion::Quad { row: 1, col: 0 },
+            }
+        );
+
+        for (query, expected_tile) in [
+            ("tile=0_0&scale=2000", TileRegion::Quad { row: 0, col: 0 }),
+            ("scale=2000&tile=0_1", TileRegion::Quad { row: 0, col: 1 }),
+            ("scale=2000&tile=1_1", TileRegion::Quad { row: 1, col: 1 }),
+            ("scale=1500", TileRegion::Full),
+        ] {
+            let ok = parse_pdf_tile_uri(&format!("/render/{id}/0"), Some(query)).unwrap();
+            assert_eq!(ok.tile, expected_tile);
+        }
+
+        for bad_query in [
+            "scale=2000&tile=2_0",
+            "scale=2000&tile=0_2",
+            "scale=2000&tile=bad",
+            "scale=2000&tile=",
+            "scale=2000&tile",
+            "scale=2000&tile=0_0&tile=0_1",
+        ] {
+            assert!(
+                parse_pdf_tile_uri(&format!("/render/{id}/0"), Some(bad_query)).is_err(),
+                "expected parse error for query {bad_query:?}"
+            );
+            let resp = handle_ashpdf_request(
+                Arc::clone(&engine),
+                &format!("/render/{id}/0"),
+                Some(bad_query),
+            );
+            assert_eq!(
+                resp.status(),
+                http::StatusCode::BAD_REQUEST,
+                "expected 400 for query {bad_query:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn returns_200_png_for_quad_tile_endpoint() {
+        let guard = acquire_test_pdf_engine();
+        let engine = Arc::clone(&guard.engine);
+        let tmp_dir = std::env::temp_dir();
+        let pdf_path = tmp_dir.join(format!("ash_proto_quad_{}.pdf", Uuid::new_v4()));
+        std::fs::write(&pdf_path, build_single_page_pdf("Quad tile render")).unwrap();
+        let open_id = Uuid::new_v4();
+        engine.open_book(open_id, pdf_path.clone()).unwrap();
+
+        let full_resp = handle_ashpdf_request(
+            Arc::clone(&engine),
+            &format!("/render/{open_id}/0"),
+            Some("scale=2000"),
+        );
+        assert_eq!(full_resp.status(), http::StatusCode::OK);
+
+        let tile_resp = handle_ashpdf_request(
+            Arc::clone(&engine),
+            &format!("/render/{open_id}/0"),
+            Some("scale=2000&tile=1_1"),
+        );
+        assert_eq!(tile_resp.status(), http::StatusCode::OK);
+        assert_eq!(
+            tile_resp
+                .headers()
+                .get(http::header::CONTENT_TYPE)
+                .and_then(|v| v.to_str().ok()),
+            Some("image/png")
+        );
+        assert!(tile_resp.body().starts_with(b"\x89PNG\r\n\x1a\n"));
+
+        let png_dims = |png: &[u8]| -> (u32, u32) {
+            let w = u32::from_be_bytes(png[16..20].try_into().unwrap());
+            let h = u32::from_be_bytes(png[20..24].try_into().unwrap());
+            (w, h)
+        };
+        let (full_w, full_h) = png_dims(full_resp.body());
+        let (tile_w, tile_h) = png_dims(tile_resp.body());
+        assert!(tile_w > 0 && tile_w < full_w);
+        assert!(tile_h > 0 && tile_h < full_h);
 
         let _ = engine.close_book(open_id);
         let _ = std::fs::remove_file(pdf_path);

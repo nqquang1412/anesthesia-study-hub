@@ -8,6 +8,22 @@ describe('buildPdfTileUrl', () => {
     expect(buildPdfTileUrl(id, 0, 9999)).toBe(`https://ashpdf.localhost/render/${id}/0?scale=3000`);
     expect(buildPdfTileUrl(id, -3, 100)).toBe(`https://ashpdf.localhost/render/${id}/0?scale=500`);
   });
+
+  it('builds_quad_tile_ashpdf_url_and_clamps_scale', () => {
+    const id = '550e8400-e29b-41d4-a716-446655440000';
+    expect(buildPdfTileUrl(id, 4, 2000, { row: 1, col: 0 })).toBe(
+      `https://ashpdf.localhost/render/${id}/4?scale=2000&tile=1_0`,
+    );
+    expect(buildPdfTileUrl(id, 0, 9999, { row: 0, col: 1 })).toBe(
+      `https://ashpdf.localhost/render/${id}/0?scale=3000&tile=0_1`,
+    );
+    expect(() =>
+      buildPdfTileUrl(id, 0, 2000, { row: 2 as 0 | 1, col: 0 }),
+    ).toThrow();
+    expect(() =>
+      buildPdfTileUrl(id, 0, 2000, { row: 0, col: -1 as 0 | 1 }),
+    ).toThrow();
+  });
 });
 
 describe('buildSvgMediaUrl', () => {

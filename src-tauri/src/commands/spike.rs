@@ -1,5 +1,6 @@
 use crate::protocols::ashmedia::MediaTileCache;
 use ash_core::db::{Connection, open_database};
+use ash_core::knowledge::KnowledgeIndex;
 use ash_core::library::{
     DEFAULT_TILE_CACHE_MAX_BYTES, MAX_OPEN_DOCUMENTS, PdfEngine, PdfMemoryStats, PdfPageTextLayout,
 };
@@ -7,7 +8,8 @@ use ash_core::svg::AshSvgRenderer;
 use ash_storage::StorageLayout;
 use serde::Serialize;
 use std::path::{Path, PathBuf};
-use std::sync::{Arc, Mutex};
+use std::sync::atomic::AtomicU64;
+use std::sync::{Arc, Mutex, RwLock};
 use std::time::Instant;
 use tauri::State;
 use uuid::Uuid;
@@ -99,6 +101,8 @@ pub struct AppState {
     pub svg_renderer: Arc<AshSvgRenderer>,
     pub media_cache: Arc<Mutex<MediaTileCache>>,
     pub db_manager: Arc<DbManager>,
+    pub knowledge_index: Arc<RwLock<KnowledgeIndex>>,
+    pub pdf_search_seq: Arc<AtomicU64>,
     pub storage_layout: StorageLayout,
     pub platform: &'static str,
 }

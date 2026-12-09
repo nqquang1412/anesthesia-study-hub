@@ -1,17 +1,21 @@
+use crate::commands::ScopedDirFileCleanupGuard;
 use crate::commands::spike::{AppState, DbManager};
+use crate::protocols::ashmedia::MediaTileCache;
 use ash_core::backup::{
     BackupOptions, create_backup_zip, prune_verified_backups, restore_backup_zip,
 };
 use ash_core::db::FtsSearchHit;
+use ash_core::knowledge::KnowledgeIndex;
+use ash_core::library::PdfEngine;
 use ash_core::qbank::{ImportSummary, QBankStats, import_gmhs_zip, query_qbank_stats};
 use ash_core::svg::AshSvgRenderer;
 use ash_storage::StorageLayout;
 use serde::Serialize;
 use sha2::{Digest, Sha256};
 use std::fmt::Write as _;
-use std::path::{Path, PathBuf};
-use std::sync::Arc;
-use std::time::{Instant, SystemTime, UNIX_EPOCH};
+use std::path::Path;
+use std::sync::{Arc, Mutex, RwLock};
+use std::time::Instant;
 use tauri::State;
 
 const SELF_CHECK_SVG: &str = r##"<svg xmlns="http://www.w3.org/2000/svg" width="320" height="120" viewBox="0 0 320 120" role="img" aria-label="Kiểm tra vẽ SVG Arimo">
@@ -50,45 +54,7 @@ pub struct RestoreResultDto {
     pub restored_pdfs: usize,
 }
 
-struct TempZipCleanupGuard(Option<PathBuf>);
-
-impl TempZipCleanupGuard {
-    fn new(raw_path: &str, tmp_dir: &Path) -> Self {
-        let Ok(abs_file) = crate::commands::reject_unsafe_path_syntax(raw_path) else {
-            return Self(None);
-        };
-        let Ok(abs_tmp) = std::path::absolute(tmp_dir) else {
-            return Self(None);
-        };
-        if abs_tmp
-            .components()
-            .any(|c| matches!(c, std::path::Component::ParentDir))
-        {
-            return Self(None);
-        }
-        if crate::commands::path_is_strictly_inside_dir(&abs_file, &abs_tmp) {
-            Self(Some(abs_file))
-        } else {
-            Self(None)
-        }
-    }
-}
-
-impl Drop for TempZipCleanupGuard {
-    fn drop(&mut self) {
-        if let Some(path) = self.0.take()
-            && let Some(parent) = path.parent()
-            && let Ok(parent_md) = std::fs::symlink_metadata(parent)
-            && !crate::is_symlink_or_reparse(&parent_md)
-            && parent_md.is_dir()
-            && let Ok(md) = std::fs::symlink_metadata(&path)
-            && !crate::is_symlink_or_reparse(&md)
-            && md.is_file()
-        {
-            let _ = std::fs::remove_file(path);
-        }
-    }
-}
+type TempZipCleanupGuard = ScopedDirFileCleanupGuard;
 
 fn should_prune_backups(archive_path: &Path, backups_dir: &Path) -> Result<bool, String> {
     let abs_archive = std::path::absolute(archive_path)
@@ -110,47 +76,13 @@ fn sha256_hex(bytes: &[u8]) -> String {
     out
 }
 
-fn current_epoch_ms() -> Result<i64, String> {
-    let dur = SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .map_err(|e| format!("system clock error: {e}"))?;
-    i64::try_from(dur.as_millis()).map_err(|_| "system clock overflow".to_string())
-}
-
-fn format_utc_timestamps(epoch_ms: i64) -> (String, String) {
-    let secs = epoch_ms.div_euclid(1000);
-    let millis = epoch_ms.rem_euclid(1000);
-    let days = secs.div_euclid(86_400);
-    let sod = secs.rem_euclid(86_400);
-
-    let hour = sod / 3600;
-    let minute = (sod % 3600) / 60;
-    let second = sod % 60;
-
-    // Howard Hinnant's civil-from-days algorithm
-    let z = days + 719_468;
-    let era = if z >= 0 { z } else { z - 146_096 } / 146_097;
-    let doe = (z - era * 146_097) as u64;
-    let yoe = (doe - doe / 1460 + doe / 36524 - doe / 146_096) / 365;
-    let y = (yoe as i64) + era * 400;
-    let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
-    let mp = (5 * doy + 2) / 153;
-    let d = doy - (153 * mp + 2) / 5 + 1;
-    let m = if mp < 10 { mp + 3 } else { mp - 9 };
-    let year = y + i64::from(m <= 2);
-
-    let rfc3339 = format!("{year:04}-{m:02}-{d:02}T{hour:02}:{minute:02}:{second:02}.{millis:03}Z");
-    let file_stamp = format!("{year:04}{m:02}{d:02}T{hour:02}{minute:02}{second:02}_{millis:03}Z");
-    (rfc3339, file_stamp)
-}
-
 fn import_gmhs_zip_blocking(
     db_manager: &DbManager,
     layout: &StorageLayout,
     renderer: &AshSvgRenderer,
     zip_path: &Path,
 ) -> Result<ImportSummary, String> {
-    let now_ms = current_epoch_ms()?;
+    let now_ms = super::current_epoch_ms()?;
     db_manager.with_conn_mut(|conn| {
         import_gmhs_zip(conn, layout, renderer, zip_path, now_ms).map_err(|e| e.to_string())
     })
@@ -339,13 +271,40 @@ pub async fn secret_sealer_self_check(
     }
 }
 
+fn format_utc_timestamps(epoch_ms: i64) -> (String, String) {
+    let secs = epoch_ms.div_euclid(1000);
+    let millis = epoch_ms.rem_euclid(1000);
+    let days = secs.div_euclid(86_400);
+    let sod = secs.rem_euclid(86_400);
+
+    let hour = sod / 3600;
+    let minute = (sod % 3600) / 60;
+    let second = sod % 60;
+
+    // Howard Hinnant's civil-from-days algorithm
+    let z = days + 719_468;
+    let era = if z >= 0 { z } else { z - 146_096 } / 146_097;
+    let doe = (z - era * 146_097) as u64;
+    let yoe = (doe - doe / 1460 + doe / 36524 - doe / 146_096) / 365;
+    let y = (yoe as i64) + era * 400;
+    let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
+    let mp = (5 * doy + 2) / 153;
+    let d = doy - (153 * mp + 2) / 5 + 1;
+    let m = if mp < 10 { mp + 3 } else { mp - 9 };
+    let year = y + i64::from(m <= 2);
+
+    let rfc3339 = format!("{year:04}-{m:02}-{d:02}T{hour:02}:{minute:02}:{second:02}.{millis:03}Z");
+    let file_stamp = format!("{year:04}{m:02}{d:02}T{hour:02}{minute:02}{second:02}_{millis:03}Z");
+    (rfc3339, file_stamp)
+}
+
 #[tauri::command]
 pub async fn backup_create_archive(
     state: State<'_, AppState>,
     dest_path: Option<String>,
     include_pdfs: bool,
 ) -> Result<BackupResultDto, String> {
-    let (now_rfc3339, file_stamp) = format_utc_timestamps(current_epoch_ms()?);
+    let (now_rfc3339, file_stamp) = format_utc_timestamps(super::current_epoch_ms()?);
     let target_zip = match dest_path {
         Some(raw) => super::validate_output_file_path(&raw, Some(&state.storage_layout.root))?,
         None => state
@@ -388,6 +347,38 @@ pub async fn backup_create_archive(
     .map_err(|e| format!("join backup_create_archive failed: {e}"))?
 }
 
+pub(crate) fn execute_backup_restore(
+    db_manager: &DbManager,
+    pdf_engine: &PdfEngine,
+    media_cache: &Mutex<MediaTileCache>,
+    knowledge_index: &RwLock<KnowledgeIndex>,
+    layout: &StorageLayout,
+    validated_zip: &Path,
+) -> Result<RestoreResultDto, String> {
+    pdf_engine.close_all_books().map_err(|e| e.to_string())?;
+    media_cache
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .clear();
+
+    let res = db_manager.run_with_closed_db(|| {
+        restore_backup_zip(layout, validated_zip).map_err(|e| e.to_string())
+    })?;
+
+    media_cache
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .clear();
+
+    crate::commands::library::refresh_knowledge_index(db_manager, knowledge_index)?;
+
+    Ok(RestoreResultDto {
+        schema_version: res.schema_version,
+        restored_files: res.restored_files,
+        restored_pdfs: res.restored_pdfs,
+    })
+}
+
 #[tauri::command]
 pub async fn backup_restore_archive(
     state: State<'_, AppState>,
@@ -396,29 +387,20 @@ pub async fn backup_restore_archive(
     let validated_zip =
         super::validate_input_file_path(&zip_path, Some(&state.storage_layout.root))?;
     let db_manager = Arc::clone(&state.db_manager);
+    let pdf_engine = Arc::clone(&state.pdf_engine);
     let media_cache = Arc::clone(&state.media_cache);
+    let knowledge_index = Arc::clone(&state.knowledge_index);
     let layout = state.storage_layout.clone();
 
     tokio::task::spawn_blocking(move || {
-        media_cache
-            .lock()
-            .unwrap_or_else(|e| e.into_inner())
-            .clear();
-
-        let res = db_manager.run_with_closed_db(|| {
-            restore_backup_zip(&layout, &validated_zip).map_err(|e| e.to_string())
-        })?;
-
-        media_cache
-            .lock()
-            .unwrap_or_else(|e| e.into_inner())
-            .clear();
-
-        Ok(RestoreResultDto {
-            schema_version: res.schema_version,
-            restored_files: res.restored_files,
-            restored_pdfs: res.restored_pdfs,
-        })
+        execute_backup_restore(
+            &db_manager,
+            &pdf_engine,
+            &media_cache,
+            &knowledge_index,
+            &layout,
+            &validated_zip,
+        )
     })
     .await
     .map_err(|e| format!("join backup_restore_archive failed: {e}"))?

@@ -1,6 +1,8 @@
 pub mod commands;
+pub mod platform;
 pub mod protocols;
 
+use ash_core::knowledge::KnowledgeIndex;
 use ash_core::library::{DEFAULT_TILE_CACHE_MAX_BYTES, PdfEngine};
 use ash_core::svg::AshSvgRenderer;
 use ash_storage::StorageLayout;
@@ -8,7 +10,8 @@ use commands::spike::{AppState, DbManager};
 use protocols::ashmedia::{DEFAULT_MEDIA_CACHE_MAX_BYTES, MediaTileCache};
 #[cfg(not(target_os = "android"))]
 use std::path::{Path, PathBuf};
-use std::sync::{Arc, Mutex};
+use std::sync::atomic::AtomicU64;
+use std::sync::{Arc, Mutex, RwLock};
 use tauri::Manager;
 
 pub(crate) fn is_symlink_or_reparse(md: &std::fs::Metadata) -> bool {
@@ -175,6 +178,12 @@ pub fn run() {
                 DbManager::open(&db_path, &storage_layout.backups_dir)
                     .map_err(|e| format!("initialize DbManager failed: {e}"))?,
             );
+            let initial_knowledge = db_manager.with_conn(|conn| {
+                KnowledgeIndex::rebuild_from_db(conn)
+                    .map_err(|e| format!("initialize KnowledgeIndex failed: {e}"))
+            })?;
+            let knowledge_index = Arc::new(RwLock::new(initial_knowledge));
+            let pdf_search_seq = Arc::new(AtomicU64::new(0));
 
             let platform = if cfg!(target_os = "android") {
                 "android"
@@ -187,6 +196,8 @@ pub fn run() {
                 svg_renderer,
                 media_cache,
                 db_manager,
+                knowledge_index,
+                pdf_search_seq,
                 storage_layout,
                 platform,
             });
@@ -195,6 +206,13 @@ pub fn run() {
         .register_asynchronous_uri_scheme_protocol("ashpdf", |ctx, request, responder| {
             if request.method() == http::Method::OPTIONS {
                 responder.respond(protocols::cors_preflight_response());
+                return;
+            }
+            if request.method() != http::Method::GET {
+                responder.respond(protocols::text_response(
+                    http::StatusCode::METHOD_NOT_ALLOWED,
+                    "method not allowed",
+                ));
                 return;
             }
 
@@ -258,9 +276,114 @@ pub fn run() {
             commands::slice1::secret_sealer_self_check,
             commands::slice1::backup_create_archive,
             commands::slice1::backup_restore_archive,
+            commands::library::library_pick_pdf_file,
+            commands::library::library_import_pdf_path,
+            commands::library::library_pick_and_import_pdf_android,
+            commands::library::library_list_books,
+            commands::library::library_get_book,
+            commands::library::library_update_book_metadata,
+            commands::library::library_delete_book,
+            commands::library::library_open_book,
+            commands::library::library_close_book,
+            commands::library::library_get_page_metrics_window,
+            commands::library::library_get_page_text_layout,
+            commands::library::library_get_toc,
+            commands::library::library_resolve_printed_page,
+            commands::library::library_prefetch_pages,
+            commands::library::library_begin_book_search,
+            commands::library::library_cancel_book_search,
+            commands::library::library_search_book_batch,
+            commands::library::library_get_reading_position,
+            commands::library::library_save_reading_position,
+            commands::library::library_list_bookmarks,
+            commands::library::library_create_bookmark,
+            commands::library::library_update_bookmark,
+            commands::library::library_delete_bookmark,
+            commands::library::library_list_highlights,
+            commands::library::library_create_highlight,
+            commands::library::library_update_highlight,
+            commands::library::library_delete_highlight,
+            commands::library::library_suggest_term_tags,
+            commands::library::knowledge_get_stats,
+            commands::library::knowledge_scan_text,
+            commands::library::knowledge_lookup_term,
+            commands::library::knowledge_resolve_citation,
+            commands::library::qbank_list_preview_questions,
+            commands::library::qbank_get_preview_question,
         ])
         .run(tauri::generate_context!())
         .expect("error while running Anesthesia Study Hub");
+}
+
+#[cfg(test)]
+pub(crate) mod test_support {
+    use ash_core::library::{DEFAULT_TILE_CACHE_MAX_BYTES, PdfEngine};
+    use std::path::PathBuf;
+    use std::sync::{Arc, Mutex, MutexGuard, OnceLock};
+
+    pub(crate) struct TestEngineGuard {
+        _lock: MutexGuard<'static, ()>,
+        pub(crate) engine: Arc<PdfEngine>,
+    }
+
+    pub(crate) fn acquire_test_pdf_engine() -> TestEngineGuard {
+        static LOCK: OnceLock<Mutex<()>> = OnceLock::new();
+        static ENGINE: OnceLock<Arc<PdfEngine>> = OnceLock::new();
+        let lock = LOCK
+            .get_or_init(|| Mutex::new(()))
+            .lock()
+            .unwrap_or_else(|e| e.into_inner());
+        let engine = Arc::clone(ENGINE.get_or_init(|| {
+            let pdfium_path = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+                .join("vendor")
+                .join("pdfium")
+                .join("win-x64")
+                .join("pdfium.dll");
+            Arc::new(PdfEngine::new(Some(pdfium_path), DEFAULT_TILE_CACHE_MAX_BYTES).unwrap())
+        }));
+        let _ = engine.close_all_books();
+        TestEngineGuard {
+            _lock: lock,
+            engine,
+        }
+    }
+
+    pub(crate) fn build_single_page_pdf(text: &str) -> Vec<u8> {
+        let stream = format!("BT /F1 18 Tf 72 720 Td ({text}) Tj ET");
+        let objs = [
+            "1 0 obj\n<< /Type /Catalog /Pages 2 0 R >>\nendobj\n".to_string(),
+            "2 0 obj\n<< /Type /Pages /Kids [4 0 R] /Count 1 >>\nendobj\n".to_string(),
+            "3 0 obj\n<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>\nendobj\n"
+                .to_string(),
+            "4 0 obj\n<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 3 0 R >> >> /Contents 5 0 R >>\nendobj\n"
+                .to_string(),
+            format!(
+                "5 0 obj\n<< /Length {} >>\nstream\n{stream}\nendstream\nendobj\n",
+                stream.len()
+            ),
+        ];
+
+        let mut out = Vec::from(&b"%PDF-1.4\n"[..]);
+        let mut offsets = Vec::with_capacity(objs.len());
+        for obj in &objs {
+            offsets.push(out.len());
+            out.extend_from_slice(obj.as_bytes());
+        }
+        let xref_pos = out.len();
+        out.extend_from_slice(format!("xref\n0 {}\n", objs.len() + 1).as_bytes());
+        out.extend_from_slice(b"0000000000 65535 f \n");
+        for off in offsets {
+            out.extend_from_slice(format!("{off:010} 00000 n \n").as_bytes());
+        }
+        out.extend_from_slice(
+            format!(
+                "trailer\n<< /Size {} /Root 1 0 R >>\nstartxref\n{xref_pos}\n%%EOF\n",
+                objs.len() + 1
+            )
+            .as_bytes(),
+        );
+        out
+    }
 }
 
 #[cfg(all(test, not(target_os = "android")))]
