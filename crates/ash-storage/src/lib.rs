@@ -1,3 +1,6 @@
+pub mod atomic;
+pub mod secrets;
+
 use std::fs;
 use std::path::{Component, Path, PathBuf, Prefix};
 use thiserror::Error;
@@ -19,6 +22,16 @@ pub enum StorageError {
     InvalidRelativePath(String),
     #[error("invalid book uuid: {0}")]
     InvalidBookUuid(String),
+    #[error("invalid secret alias: {0}")]
+    InvalidSecretAlias(String),
+    #[error("invalid sha256 digest: {0}")]
+    InvalidSha256(String),
+    #[error("sha256 digest mismatch: expected {expected}, actual {actual}")]
+    DigestMismatch { expected: String, actual: String },
+    #[error("secret seal failed: {0}")]
+    SecretSealFailed(String),
+    #[error("secret unseal failed: {0}")]
+    SecretUnsealFailed(String),
     #[error("io error: {0}")]
     Io(#[from] std::io::Error),
 }
@@ -35,20 +48,15 @@ pub struct StorageLayout {
     pub tmp_dir: PathBuf,
 }
 
-fn is_symlink_or_reparse(md: &fs::Metadata) -> bool {
-    if md.file_type().is_symlink() {
+pub(crate) fn is_symlink_or_reparse(md: &fs::Metadata) -> bool {
+    #[cfg(windows)]
+    if (md.file_attributes() & FILE_ATTRIBUTE_REPARSE_POINT) != 0 {
         return true;
     }
-    #[cfg(windows)]
-    {
-        if (md.file_attributes() & FILE_ATTRIBUTE_REPARSE_POINT) != 0 {
-            return true;
-        }
-    }
-    false
+    md.file_type().is_symlink()
 }
 
-fn check_existing_not_symlink(path: &Path, must_be_dir: bool) -> Result<(), StorageError> {
+pub(crate) fn check_existing_not_symlink(path: &Path, must_be_dir: bool) -> Result<(), StorageError> {
     match fs::symlink_metadata(path) {
         Ok(md) => {
             if is_symlink_or_reparse(&md) {
