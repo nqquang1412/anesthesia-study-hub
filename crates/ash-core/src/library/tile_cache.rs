@@ -2,10 +2,17 @@ use lru::LruCache;
 use uuid::Uuid;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum TileRegion {
+    Full,
+    Quad { row: u8, col: u8 },
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct TileCacheKey {
     pub book_id: Uuid,
     pub page_index: u32,
     pub scale_permille: u32,
+    pub tile: TileRegion,
 }
 
 pub struct TileLruCache {
@@ -25,6 +32,10 @@ impl TileLruCache {
 
     pub fn get(&mut self, key: &TileCacheKey) -> Option<Vec<u8>> {
         self.entries.get(key).cloned()
+    }
+
+    pub fn contains_key(&self, key: &TileCacheKey) -> bool {
+        self.entries.contains(key)
     }
 
     pub fn insert(&mut self, key: TileCacheKey, bytes: Vec<u8>) {
@@ -60,6 +71,11 @@ impl TileLruCache {
                 self.current_bytes = self.current_bytes.saturating_sub(removed.len());
             }
         }
+    }
+
+    pub fn clear(&mut self) {
+        self.entries.clear();
+        self.current_bytes = 0;
     }
 
     pub fn stats(&self) -> (usize, usize) {

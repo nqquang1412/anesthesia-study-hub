@@ -1,8 +1,11 @@
 use ash_core::library::{
-    PdfEngine, PdfError, TileCacheKey, TileLruCache,
+    PdfEngine, PdfError, PdfTocItem, TileCacheKey, TileLruCache, TileRegion,
 };
+use image::GenericImageView;
+use std::collections::BTreeMap;
 use std::path::PathBuf;
 use std::sync::Arc;
+use std::sync::atomic::{AtomicU64, Ordering};
 use uuid::Uuid;
 
 fn win_pdfium_path() -> PathBuf {
@@ -27,6 +30,68 @@ fn escape_pdf_literal(s: &str) -> String {
         }
     }
     out
+}
+
+fn encode_hex_text_with_cmap(
+    texts: &[&str],
+) -> (Vec<String>, String) {
+    // Map ASCII 0x20..=0x7E directly, and assign non-ASCII BMP chars to 0x80..=0xFF.
+    let mut non_ascii_map: BTreeMap<char, u8> = BTreeMap::new();
+    let mut next_code: u8 = 0x80;
+    let mut encoded_pages = Vec::with_capacity(texts.len());
+
+    for text in texts {
+        let mut hex = String::with_capacity(text.len() * 2);
+        for ch in text.chars() {
+            let byte = if (' '..='~').contains(&ch) {
+                ch as u8
+            } else if let Some(&existing) = non_ascii_map.get(&ch) {
+                existing
+            } else {
+                assert!(next_code < 0xFF, "too many unique non-ASCII chars in test fixture");
+                let code = next_code;
+                next_code += 1;
+                non_ascii_map.insert(ch, code);
+                code
+            };
+            hex.push_str(&format!("{byte:02X}"));
+        }
+        encoded_pages.push(hex);
+    }
+
+    let mut bfchar = String::new();
+    for (&ch, &code) in &non_ascii_map {
+        bfchar.push_str(&format!("<{code:02X}> <{:04X}>\n", ch as u32));
+    }
+
+    let cmap = format!(
+        "/CIDInit /ProcSet findresource begin\n\
+         12 dict begin\n\
+         begincmap\n\
+         /CIDSystemInfo << /Registry (Adobe) /Ordering (UCS) /Supplement 0 >> def\n\
+         /CMapName /Adobe-Identity-UCS def\n\
+         /CMapType 2 def\n\
+         1 begincodespacerange\n\
+         <00> <FF>\n\
+         endcodespacerange\n\
+         1 beginbfrange\n\
+         <20> <7E> <0020>\n\
+         endbfrange\n\
+         {count} beginbfchar\n\
+         {bfchar}endbfchar\n\
+         endcmap\n\
+         CMapName currentdict /CMap defineresource pop\n\
+         end\n\
+         end\n",
+        count = non_ascii_map.len().max(1),
+        bfchar = if bfchar.is_empty() {
+            "<20> <0020>\n".to_string()
+        } else {
+            bfchar
+        }
+    );
+
+    (encoded_pages, cmap)
 }
 
 fn build_test_pdf_bytes(page_texts: &[&str]) -> Vec<u8> {
@@ -84,20 +149,235 @@ fn build_test_pdf_bytes(page_texts: &[&str]) -> Vec<u8> {
         );
     }
 
-    let xref_offset = out.len();
-    out.extend_from_slice(format!("xref\n0 {}\n", total_objs + 1).as_bytes());
-    out.extend_from_slice(b"0000000000 65535 f \n");
-    for off in offsets.iter().skip(1) {
-        out.extend_from_slice(format!("{off:010} 00000 n \n").as_bytes());
+    finalize_pdf(out, &offsets, 1)
+}
+
+fn build_unicode_test_pdf_bytes(page_texts: &[&str]) -> Vec<u8> {
+    let (encoded_pages, cmap) = encode_hex_text_with_cmap(page_texts);
+    let mut out = Vec::new();
+    out.extend_from_slice(b"%PDF-1.4\n");
+
+    let page_count = page_texts.len();
+    // 1: Catalog, 2: Pages, 3: Font, 4: FontDescriptor, 5: ToUnicode CMap, 6..: pages + contents
+    let total_objs = 5 + page_count * 2;
+    let mut offsets = vec![0usize; total_objs + 1];
+
+    let mut kids = String::new();
+    for i in 0..page_count {
+        let page_obj = 6 + i * 2;
+        if i > 0 {
+            kids.push(' ');
+        }
+        kids.push_str(&format!("{page_obj} 0 R"));
     }
+
+    offsets[1] = out.len();
+    out.extend_from_slice(b"1 0 obj\n<< /Type /Catalog /Pages 2 0 R >>\nendobj\n");
+
+    offsets[2] = out.len();
+    out.extend_from_slice(
+        format!("2 0 obj\n<< /Type /Pages /Kids [{kids}] /Count {page_count} >>\nendobj\n")
+            .as_bytes(),
+    );
+
+    let widths = vec!["556"; 224].join(" ");
+    offsets[3] = out.len();
     out.extend_from_slice(
         format!(
-            "trailer\n<< /Size {} /Root 1 0 R >>\nstartxref\n{xref_offset}\n%%EOF\n",
-            total_objs + 1
+            "3 0 obj\n<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /FirstChar 32 /LastChar 255 /Widths [{widths}] /FontDescriptor 4 0 R /ToUnicode 5 0 R >>\nendobj\n"
         )
         .as_bytes(),
     );
 
+    offsets[4] = out.len();
+    out.extend_from_slice(
+        b"4 0 obj\n<< /Type /FontDescriptor /FontName /Helvetica /Flags 32 /FontBBox [-166 -225 1000 931] /ItalicAngle 0 /Ascent 718 /Descent -207 /CapHeight 718 /StemV 88 >>\nendobj\n",
+    );
+
+    offsets[5] = out.len();
+    out.extend_from_slice(
+        format!(
+            "5 0 obj\n<< /Length {} >>\nstream\n{}endstream\nendobj\n",
+            cmap.len(),
+            cmap
+        )
+        .as_bytes(),
+    );
+
+    for (i, hex) in encoded_pages.iter().enumerate() {
+        let page_obj = 6 + i * 2;
+        let content_obj = page_obj + 1;
+
+        offsets[page_obj] = out.len();
+        out.extend_from_slice(
+            format!(
+                "{page_obj} 0 obj\n<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 3 0 R >> >> /Contents {content_obj} 0 R >>\nendobj\n"
+            )
+            .as_bytes(),
+        );
+
+        let stream = format!("BT /F1 18 Tf 72 720 Td <{hex}> Tj ET");
+        offsets[content_obj] = out.len();
+        out.extend_from_slice(
+            format!(
+                "{content_obj} 0 obj\n<< /Length {} >>\nstream\n{}\nendstream\nendobj\n",
+                stream.len(),
+                stream
+            )
+            .as_bytes(),
+        );
+    }
+
+    finalize_pdf(out, &offsets, 1)
+}
+
+fn build_quadrant_test_pdf_bytes() -> Vec<u8> {
+    let mut out = Vec::new();
+    out.extend_from_slice(b"%PDF-1.4\n");
+
+    let mut offsets = vec![0usize; 6];
+    offsets[1] = out.len();
+    out.extend_from_slice(b"1 0 obj\n<< /Type /Catalog /Pages 2 0 R >>\nendobj\n");
+
+    offsets[2] = out.len();
+    out.extend_from_slice(b"2 0 obj\n<< /Type /Pages /Kids [4 0 R] /Count 1 >>\nendobj\n");
+
+    offsets[3] = out.len();
+    out.extend_from_slice(
+        b"3 0 obj\n<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>\nendobj\n",
+    );
+
+    offsets[4] = out.len();
+    out.extend_from_slice(
+        b"4 0 obj\n<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 3 0 R >> >> /Contents 5 0 R >>\nendobj\n",
+    );
+
+    // Draw bold text into all four quadrants of the 612x792 page:
+    // Top-Left (x=72, y=680), Top-Right (x=380, y=680),
+    // Bottom-Left (x=72, y=140), Bottom-Right (x=380, y=140).
+    let stream = concat!(
+        "BT /F1 24 Tf 72 680 Td (QUAD TOP LEFT) Tj ET\n",
+        "BT /F1 24 Tf 360 680 Td (QUAD TOP RIGHT) Tj ET\n",
+        "BT /F1 24 Tf 72 140 Td (QUAD BOT LEFT) Tj ET\n",
+        "BT /F1 24 Tf 360 140 Td (QUAD BOT RIGHT) Tj ET"
+    );
+    offsets[5] = out.len();
+    out.extend_from_slice(
+        format!(
+            "5 0 obj\n<< /Length {} >>\nstream\n{}\nendstream\nendobj\n",
+            stream.len(),
+            stream
+        )
+        .as_bytes(),
+    );
+
+    finalize_pdf(out, &offsets, 1)
+}
+
+fn build_toc_and_pagelabels_pdf_bytes() -> Vec<u8> {
+    let mut out = Vec::new();
+    out.extend_from_slice(b"%PDF-1.4\n");
+
+    // 1: Catalog, 2: Pages, 3: Font
+    // 4..11: 4 pages + 4 contents (pages at 4, 6, 8, 10)
+    // 12: Outlines root, 13: Ch1 (page 0), 14: Sec 1.1 (page 1), 15: Ch2 (page 2 via GoTo action)
+    // 16: Info dictionary (Title, Author)
+    let mut offsets = vec![0usize; 17];
+
+    offsets[1] = out.len();
+    out.extend_from_slice(
+        b"1 0 obj\n<< /Type /Catalog /Pages 2 0 R /Outlines 12 0 R /PageLabels << /Nums [ 0 << /S /r >> 2 << /S /D >> ] >> >>\nendobj\n",
+    );
+
+    offsets[2] = out.len();
+    out.extend_from_slice(
+        b"2 0 obj\n<< /Type /Pages /Kids [4 0 R 6 0 R 8 0 R 10 0 R] /Count 4 >>\nendobj\n",
+    );
+
+    offsets[3] = out.len();
+    out.extend_from_slice(
+        b"3 0 obj\n<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>\nendobj\n",
+    );
+
+    let page_texts = ["Front i", "Front ii", "Body 1", "Body 2"];
+    for (i, text) in page_texts.iter().enumerate() {
+        let page_obj = 4 + i * 2;
+        let content_obj = page_obj + 1;
+
+        offsets[page_obj] = out.len();
+        out.extend_from_slice(
+            format!(
+                "{page_obj} 0 obj\n<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 3 0 R >> >> /Contents {content_obj} 0 R >>\nendobj\n"
+            )
+            .as_bytes(),
+        );
+
+        let stream = format!("BT /F1 18 Tf 72 720 Td ({}) Tj ET", escape_pdf_literal(text));
+        offsets[content_obj] = out.len();
+        out.extend_from_slice(
+            format!(
+                "{content_obj} 0 obj\n<< /Length {} >>\nstream\n{}\nendstream\nendobj\n",
+                stream.len(),
+                stream
+            )
+            .as_bytes(),
+        );
+    }
+
+    offsets[12] = out.len();
+    out.extend_from_slice(
+        b"12 0 obj\n<< /Type /Outlines /First 13 0 R /Last 15 0 R /Count 3 >>\nendobj\n",
+    );
+
+    offsets[13] = out.len();
+    out.extend_from_slice(
+        b"13 0 obj\n<< /Title (Chapter 1: Airway) /Parent 12 0 R /Next 15 0 R /First 14 0 R /Last 14 0 R /Count 1 /Dest [4 0 R /Fit] >>\nendobj\n",
+    );
+
+    offsets[14] = out.len();
+    out.extend_from_slice(
+        b"14 0 obj\n<< /Title (1.1 Rapid Sequence) /Parent 13 0 R /Dest [6 0 R /Fit] >>\nendobj\n",
+    );
+
+    offsets[15] = out.len();
+    out.extend_from_slice(
+        b"15 0 obj\n<< /Title (Chapter 2: Pharmacology) /Parent 12 0 R /Prev 13 0 R /A << /S /GoTo /D [8 0 R /Fit] >> >>\nendobj\n",
+    );
+
+    offsets[16] = out.len();
+    out.extend_from_slice(
+        b"16 0 obj\n<< /Title (Miller Airway Manual) /Author (R. Miller) >>\nendobj\n",
+    );
+
+    finalize_pdf_with_info(out, &offsets, 1, Some(16))
+}
+
+fn finalize_pdf(out: Vec<u8>, offsets: &[usize], root_obj: usize) -> Vec<u8> {
+    finalize_pdf_with_info(out, offsets, root_obj, None)
+}
+
+fn finalize_pdf_with_info(
+    mut out: Vec<u8>,
+    offsets: &[usize],
+    root_obj: usize,
+    info_obj: Option<usize>,
+) -> Vec<u8> {
+    let xref_offset = out.len();
+    out.extend_from_slice(format!("xref\n0 {}\n", offsets.len()).as_bytes());
+    out.extend_from_slice(b"0000000000 65535 f \n");
+    for off in offsets.iter().skip(1) {
+        out.extend_from_slice(format!("{off:010} 00000 n \n").as_bytes());
+    }
+    let info_entry = info_obj
+        .map(|id| format!(" /Info {id} 0 R"))
+        .unwrap_or_default();
+    out.extend_from_slice(
+        format!(
+            "trailer\n<< /Size {} /Root {root_obj} 0 R{info_entry} >>\nstartxref\n{xref_offset}\n%%EOF\n",
+            offsets.len()
+        )
+        .as_bytes(),
+    );
     out
 }
 
@@ -109,16 +389,19 @@ fn tile_lru_cache_strictly_caps_bytes_and_evicts_oldest() {
         book_id,
         page_index: 0,
         scale_permille: 1000,
+        tile: TileRegion::Full,
     };
     let k1 = TileCacheKey {
         book_id,
         page_index: 1,
         scale_permille: 1000,
+        tile: TileRegion::Full,
     };
     let k2 = TileCacheKey {
         book_id,
         page_index: 2,
         scale_permille: 1000,
+        tile: TileRegion::Full,
     };
 
     cache.insert(k0, vec![1u8; 40]);
@@ -142,6 +425,7 @@ fn tile_lru_cache_clear_book_reclaims_all_bytes() {
             book_id: book_a,
             page_index: 0,
             scale_permille: 1000,
+            tile: TileRegion::Full,
         },
         vec![0xAA; 120],
     );
@@ -150,6 +434,7 @@ fn tile_lru_cache_clear_book_reclaims_all_bytes() {
             book_id: book_a,
             page_index: 1,
             scale_permille: 1500,
+            tile: TileRegion::Full,
         },
         vec![0xBB; 80],
     );
@@ -158,6 +443,7 @@ fn tile_lru_cache_clear_book_reclaims_all_bytes() {
             book_id: book_b,
             page_index: 0,
             scale_permille: 1000,
+            tile: TileRegion::Full,
         },
         vec![0xCC; 55],
     );
@@ -262,4 +548,316 @@ fn pdf_engine_handles_concurrent_multithread_render_requests_without_panic() {
     for h in handles {
         h.join().unwrap();
     }
+}
+
+#[test]
+fn quad_tile_renders_all_four_quadrants_within_cache_cap() {
+    let tmp = tempfile::tempdir().unwrap();
+    let pdf_path = tmp.path().join("quadrant.pdf");
+    std::fs::write(&pdf_path, build_quadrant_test_pdf_bytes()).unwrap();
+
+    let max_cache_bytes = 512 * 1024;
+    let engine = PdfEngine::new(Some(win_pdfium_path()), max_cache_bytes).unwrap();
+    let book_id = Uuid::new_v4();
+    engine.open_book(book_id, pdf_path).unwrap();
+
+    let full_png = engine
+        .render_page_tile_png(book_id, 0, 2000, TileRegion::Full)
+        .unwrap();
+    let full_img = image::load_from_memory(&full_png).unwrap();
+    let (full_w, full_h) = full_img.dimensions();
+
+    let mut tiles = Vec::new();
+    for row in 0..=1u8 {
+        for col in 0..=1u8 {
+            let png = engine
+                .render_page_tile_png(book_id, 0, 2000, TileRegion::Quad { row, col })
+                .unwrap();
+            assert!(png.starts_with(b"\x89PNG\r\n\x1a\n"));
+            let decoded = image::load_from_memory(&png).unwrap();
+            let rgba = decoded.to_rgba8();
+            let has_non_white = rgba
+                .pixels()
+                .any(|p| p[0] < 245 || p[1] < 245 || p[2] < 245);
+            assert!(
+                has_non_white,
+                "expected quadrant ({row}, {col}) to contain rendered text pixels"
+            );
+            tiles.push(((row, col), decoded.dimensions()));
+        }
+    }
+
+    let d00 = tiles[0].1;
+    let d01 = tiles[1].1;
+    let d10 = tiles[2].1;
+    let d11 = tiles[3].1;
+
+    assert_eq!(d00.0 + d01.0, full_w);
+    assert_eq!(d10.0 + d11.0, full_w);
+    assert_eq!(d00.1 + d10.1, full_h);
+    assert_eq!(d01.1 + d11.1, full_h);
+    assert_eq!(d00.1, d01.1);
+    assert_eq!(d10.1, d11.1);
+    assert_eq!(d00.0, d10.0);
+    assert_eq!(d01.0, d11.0);
+
+    assert!(engine.memory_stats().tile_cache_bytes <= max_cache_bytes);
+
+    let invalid = engine.render_page_tile_png(book_id, 0, 2000, TileRegion::Quad { row: 2, col: 0 });
+    assert!(matches!(invalid, Err(PdfError::InvalidTile { row: 2, col: 0 })));
+}
+
+#[test]
+fn extracts_pdf_toc_and_resolves_printed_page_labels_with_offset() {
+    let tmp = tempfile::tempdir().unwrap();
+    let toc_pdf = tmp.path().join("toc_labels.pdf");
+    std::fs::write(&toc_pdf, build_toc_and_pagelabels_pdf_bytes()).unwrap();
+
+    let engine = PdfEngine::new(Some(win_pdfium_path()), 2 * 1024 * 1024).unwrap();
+    let book_a = Uuid::new_v4();
+    let meta_a = engine.open_book(book_a, toc_pdf).unwrap();
+    assert_eq!(meta_a.title.as_deref(), Some("Miller Airway Manual"));
+    assert_eq!(meta_a.author.as_deref(), Some("R. Miller"));
+
+    let toc = engine.extract_toc(book_a).unwrap();
+    assert_eq!(
+        toc,
+        vec![
+            PdfTocItem {
+                title: "Chapter 1: Airway".to_string(),
+                page_index: Some(0),
+                depth: 0,
+                children: vec![PdfTocItem {
+                    title: "1.1 Rapid Sequence".to_string(),
+                    page_index: Some(1),
+                    depth: 1,
+                    children: vec![],
+                }],
+            },
+            PdfTocItem {
+                title: "Chapter 2: Pharmacology".to_string(),
+                page_index: Some(2),
+                depth: 0,
+                children: vec![],
+            },
+        ]
+    );
+
+    let metrics = engine.get_page_metrics_window(book_a, 0, 4).unwrap();
+    assert_eq!(metrics.len(), 4);
+    let labels: Vec<Option<&str>> = metrics.iter().map(|m| m.label.as_deref()).collect();
+    assert_eq!(
+        labels,
+        vec![Some("i"), Some("ii"), Some("1"), Some("2")]
+    );
+
+    assert_eq!(
+        engine.resolve_printed_page_label(book_a, "ii", 0).unwrap(),
+        Some(1)
+    );
+    assert_eq!(
+        engine.resolve_printed_page_label(book_a, "2", 0).unwrap(),
+        Some(3)
+    );
+
+    let plain_pages: Vec<&str> = (0..16).map(|_| "Plain textbook page").collect();
+    let plain_pdf = tmp.path().join("no_labels.pdf");
+    std::fs::write(&plain_pdf, build_test_pdf_bytes(&plain_pages)).unwrap();
+    let book_b = Uuid::new_v4();
+    engine.open_book(book_b, plain_pdf).unwrap();
+
+    assert_eq!(
+        engine.resolve_printed_page_label(book_b, "10", 4).unwrap(),
+        Some(13)
+    );
+    assert_eq!(
+        engine.resolve_printed_page_label(book_b, "50", 4).unwrap(),
+        Some(15)
+    );
+}
+
+#[test]
+fn high_priority_render_preempts_low_priority_and_search_seq_cancels_batch() {
+    let tmp = tempfile::tempdir().unwrap();
+    let pdf_path = tmp.path().join("vietnamese_search.pdf");
+    std::fs::write(
+        &pdf_path,
+        build_unicode_test_pdf_bytes(&[
+            "Trang mo dau",
+            "Giai phau duong tho",
+            "Danh gia Mallampati",
+            "Tien me va khoi me",
+            "Đặt nội khí quản khó",
+            "Theo doi sau dat ong",
+        ]),
+    )
+    .unwrap();
+
+    let engine = Arc::new(PdfEngine::new(Some(win_pdfium_path()), 4 * 1024 * 1024).unwrap());
+    let book_id = Uuid::new_v4();
+    engine.open_book(book_id, pdf_path).unwrap();
+
+    let seq = AtomicU64::new(1);
+    let res = engine
+        .search_book_batch(book_id, "dat noi khi quan", 0, 6, &seq, 1)
+        .unwrap();
+    assert!(!res.cancelled);
+    assert!(res.done);
+    assert_eq!(res.scanned_pages, 6);
+    assert_eq!(res.next_page_index, None);
+    let p4_layout = engine.extract_page_text_layout(book_id, 4).unwrap();
+    assert!(
+        !res.hits.is_empty(),
+        "expected search hit for 'dat noi khi quan', page 4 layout: {p4_layout:?}"
+    );
+    assert_eq!(res.hits[0].page_index, 4);
+    assert!(!res.hits[0].rects.is_empty());
+    for rect in &res.hits[0].rects {
+        assert!((0.0..=1.0).contains(&rect.x));
+        assert!((0.0..=1.0).contains(&rect.y));
+        assert!((0.0..=1.0).contains(&rect.w));
+        assert!((0.0..=1.0).contains(&rect.h));
+        assert!(rect.w > 0.0 && rect.h > 0.0);
+    }
+
+    seq.store(2, Ordering::Release);
+    let cancelled = engine
+        .search_book_batch(book_id, "dat noi khi quan", 0, 6, &seq, 1)
+        .unwrap();
+    assert!(cancelled.cancelled);
+    assert!(!cancelled.done);
+
+    let mut handles = Vec::new();
+    for page in 0..6u32 {
+        let eng = Arc::clone(&engine);
+        handles.push(std::thread::spawn(move || {
+            eng.prefetch_adjacent_pages(book_id, page, 1000);
+            let png = eng
+                .render_page_tile_png(book_id, page, 1000, TileRegion::Full)
+                .unwrap();
+            assert!(png.starts_with(b"\x89PNG\r\n\x1a\n"));
+        }));
+    }
+    for h in handles {
+        h.join().unwrap();
+    }
+
+    engine.close_all_books().unwrap();
+    assert_eq!(engine.memory_stats().open_doc_count, 0);
+}
+
+#[test]
+fn search_book_batch_paginates_linearly_and_clamps_max_pages() {
+    let tmp = tempfile::tempdir().unwrap();
+    let pdf_path = tmp.path().join("batch_linear.pdf");
+    std::fs::write(
+        &pdf_path,
+        build_unicode_test_pdf_bytes(&[
+            "Page zero",
+            "Propofol bolus",
+            "Sevoflurane MAC",
+            "Propofol infusion",
+            "Fentanyl dose",
+        ]),
+    )
+    .unwrap();
+
+    let engine = PdfEngine::new(Some(win_pdfium_path()), 1024 * 1024).unwrap();
+    let book_id = Uuid::new_v4();
+    engine.open_book(book_id, pdf_path).unwrap();
+
+    let seq = AtomicU64::new(7);
+    let b1 = engine
+        .search_book_batch(book_id, "propofol", 0, 2, &seq, 7)
+        .unwrap();
+    assert_eq!(b1.scanned_pages, 2);
+    assert_eq!(b1.next_page_index, Some(2));
+    assert!(!b1.done);
+    assert!(!b1.cancelled);
+    assert_eq!(b1.hits.len(), 1);
+    assert_eq!(b1.hits[0].page_index, 1);
+
+    // max_pages = 0 clamps to 1
+    let b2 = engine
+        .search_book_batch(book_id, "propofol", 2, 0, &seq, 7)
+        .unwrap();
+    assert_eq!(b2.scanned_pages, 1);
+    assert_eq!(b2.next_page_index, Some(3));
+    assert!(!b2.done);
+    assert!(b2.hits.is_empty());
+
+    let b3 = engine
+        .search_book_batch(book_id, "propofol", 3, 10, &seq, 7)
+        .unwrap();
+    assert_eq!(b3.scanned_pages, 2);
+    assert_eq!(b3.next_page_index, None);
+    assert!(b3.done);
+    assert_eq!(b3.hits.len(), 1);
+    assert_eq!(b3.hits[0].page_index, 3);
+
+    // start_page >= page_count returns done immediately with 0 scanned pages
+    let b_eof = engine
+        .search_book_batch(book_id, "propofol", 5, 10, &seq, 7)
+        .unwrap();
+    assert_eq!(b_eof.scanned_pages, 0);
+    assert_eq!(b_eof.next_page_index, None);
+    assert!(b_eof.done);
+    assert!(!b_eof.cancelled);
+    assert!(b_eof.hits.is_empty());
+}
+
+#[test]
+fn reopen_same_book_id_invalidates_text_layout_and_tile_caches() {
+    let tmp = tempfile::tempdir().unwrap();
+    let pdf_v1 = tmp.path().join("v1.pdf");
+    let pdf_v2 = tmp.path().join("v2.pdf");
+    std::fs::write(&pdf_v1, build_test_pdf_bytes(&["First edition text"])).unwrap();
+    std::fs::write(&pdf_v2, build_test_pdf_bytes(&["Second edition text"])).unwrap();
+
+    let engine = PdfEngine::new(Some(win_pdfium_path()), 1024 * 1024).unwrap();
+    let book_id = Uuid::new_v4();
+
+    engine.open_book(book_id, pdf_v1).unwrap();
+    let l1 = engine.extract_page_text_layout(book_id, 0).unwrap();
+    assert!(l1.spans.iter().any(|s| s.text == "First"));
+    let _ = engine.render_page_png(book_id, 0, 1000).unwrap();
+
+    engine.open_book(book_id, pdf_v2).unwrap();
+    let l2 = engine.extract_page_text_layout(book_id, 0).unwrap();
+    let joined: String = l2
+        .spans
+        .iter()
+        .map(|s| s.text.as_str())
+        .collect::<Vec<_>>()
+        .join(" ");
+    assert!(
+        joined.contains("Second"),
+        "expected invalidated cache on reopen, got '{joined}'"
+    );
+    assert!(!joined.contains("First"));
+}
+
+#[test]
+fn get_page_metrics_window_caps_at_200_and_handles_out_of_range() {
+    let tmp = tempfile::tempdir().unwrap();
+    let pages: Vec<&str> = vec!["Page text"; 205];
+    let pdf_path = tmp.path().join("many_pages.pdf");
+    std::fs::write(&pdf_path, build_test_pdf_bytes(&pages)).unwrap();
+
+    let engine = PdfEngine::new(Some(win_pdfium_path()), 1024 * 1024).unwrap();
+    let book_id = Uuid::new_v4();
+    engine.open_book(book_id, pdf_path).unwrap();
+
+    let w1 = engine.get_page_metrics_window(book_id, 0, 500).unwrap();
+    assert_eq!(w1.len(), 200);
+    assert_eq!(w1[0].page_index, 0);
+    assert_eq!(w1[199].page_index, 199);
+
+    let w2 = engine.get_page_metrics_window(book_id, 200, 50).unwrap();
+    assert_eq!(w2.len(), 5);
+    assert_eq!(w2[0].page_index, 200);
+    assert_eq!(w2[4].page_index, 204);
+
+    let w_empty = engine.get_page_metrics_window(book_id, 205, 10).unwrap();
+    assert!(w_empty.is_empty());
 }

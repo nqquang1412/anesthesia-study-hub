@@ -1,21 +1,31 @@
-use crate::library::tile_cache::{TileCacheKey, TileLruCache};
-use crossbeam_channel::{Sender, bounded, unbounded};
+use crate::library::search::{
+    PdfSearchBatchResult, PdfSearchHit, search_page_layout_with_boxes,
+};
+use crate::library::tile_cache::{TileCacheKey, TileLruCache, TileRegion};
+use crossbeam_channel::{Sender, bounded, select_biased, unbounded};
 use image::ImageEncoder;
 use image::codecs::png::{CompressionType, FilterType, PngEncoder};
 use lru::LruCache;
 use pdfium_render::prelude::*;
 use serde::Serialize;
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::num::NonZeroUsize;
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 use std::thread::JoinHandle;
 use thiserror::Error;
+use unicode_normalization::char::is_combining_mark;
 use uuid::Uuid;
 
 pub const DEFAULT_TILE_CACHE_MAX_BYTES: usize = 96 * 1024 * 1024;
+pub const DEFAULT_TEXT_LAYOUT_CACHE_PAGES: usize = 16;
 pub const MAX_OPEN_DOCUMENTS: usize = 2;
+pub const MAX_TOC_ITEMS: usize = 4000;
+pub const MAX_TOC_DEPTH: u8 = 12;
+
+const MAX_METRICS_WINDOW: u32 = 200;
+const LOW_PRIORITY_QUEUE_CAP: usize = 32;
 
 #[derive(Debug, Error)]
 pub enum PdfError {
@@ -27,6 +37,8 @@ pub enum PdfError {
     BookNotOpen(Uuid),
     #[error("page index {page_index} out of bounds (page_count={page_count})")]
     PageOutOfBounds { page_index: u32, page_count: u32 },
+    #[error("invalid quad tile coordinates: row={row}, col={col}")]
+    InvalidTile { row: u8, col: u8 },
     #[error("PDFium render failed: {0}")]
     RenderFailed(String),
     #[error("PDFium worker closed")]
@@ -39,6 +51,8 @@ pub struct PdfBookMetadata {
     pub page_count: u32,
     pub first_page_width_pt: f32,
     pub first_page_height_pt: f32,
+    pub title: Option<String>,
+    pub author: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -65,13 +79,31 @@ pub struct PdfMemoryStats {
     pub tile_cache_entries: usize,
 }
 
+#[derive(Debug, Clone, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PdfPageMetrics {
+    pub page_index: u32,
+    pub width_pt: f32,
+    pub height_pt: f32,
+    pub label: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PdfTocItem {
+    pub title: String,
+    pub page_index: Option<u32>,
+    pub depth: u8,
+    pub children: Vec<PdfTocItem>,
+}
+
 struct RawRenderedBitmap {
     width: u32,
     height: u32,
     rgba: Vec<u8>,
 }
 
-enum WorkerCommand {
+enum HighPriorityCommand {
     OpenBook {
         book_id: Uuid,
         file_path: PathBuf,
@@ -81,10 +113,14 @@ enum WorkerCommand {
         book_id: Uuid,
         reply: Sender<Result<(), PdfError>>,
     },
-    RenderPageRaw {
+    CloseAllBooks {
+        reply: Sender<Result<(), PdfError>>,
+    },
+    RenderTileRaw {
         book_id: Uuid,
         page_index: u32,
         scale_permille: u32,
+        tile: TileRegion,
         reply: Sender<Result<RawRenderedBitmap, PdfError>>,
     },
     ExtractTextLayout {
@@ -92,50 +128,135 @@ enum WorkerCommand {
         page_index: u32,
         reply: Sender<Result<PdfPageTextLayout, PdfError>>,
     },
+    GetPageMetricsWindow {
+        book_id: Uuid,
+        start_page: u32,
+        count: u32,
+        reply: Sender<Result<Vec<PdfPageMetrics>, PdfError>>,
+    },
+    ExtractToc {
+        book_id: Uuid,
+        reply: Sender<Result<Vec<PdfTocItem>, PdfError>>,
+    },
+    ResolvePrintedPageLabel {
+        book_id: Uuid,
+        printed_label: String,
+        page_label_offset: i32,
+        reply: Sender<Result<Option<u32>, PdfError>>,
+    },
+}
+
+enum LowPriorityCommand {
+    PrefetchTile {
+        book_id: Uuid,
+        page_index: u32,
+        scale_permille: u32,
+        tile: TileRegion,
+        expected_gen: u64,
+    },
+    ExtractSearchPage {
+        book_id: Uuid,
+        page_index: u32,
+        reply: Sender<Result<(PdfPageTextLayout, Option<String>), PdfError>>,
+    },
 }
 
 struct CachedBook<'a> {
     doc: PdfDocument<'a>,
+    cached_page_labels: Option<Vec<Option<String>>>,
 }
 
-struct TileCacheState {
-    cache: TileLruCache,
+struct TextLayoutLruCache {
+    entries: LruCache<(Uuid, u32), Arc<PdfPageTextLayout>>,
+}
+
+impl TextLayoutLruCache {
+    fn new(max_pages: usize) -> Self {
+        let cap = NonZeroUsize::new(max_pages.max(1)).expect("text layout cache cap > 0");
+        Self {
+            entries: LruCache::new(cap),
+        }
+    }
+
+    fn get(&mut self, key: &(Uuid, u32)) -> Option<Arc<PdfPageTextLayout>> {
+        self.entries.get(key).cloned()
+    }
+
+    fn insert(&mut self, key: (Uuid, u32), layout: Arc<PdfPageTextLayout>) {
+        self.entries.put(key, layout);
+    }
+
+    fn remove_book(&mut self, book_id: Uuid) {
+        let keys: Vec<(Uuid, u32)> = self
+            .entries
+            .iter()
+            .filter_map(|(k, _)| if k.0 == book_id { Some(*k) } else { None })
+            .collect();
+        for key in keys {
+            self.entries.pop(&key);
+        }
+    }
+
+    fn clear(&mut self) {
+        self.entries.clear();
+    }
+}
+
+struct EngineCacheState {
+    tile_cache: TileLruCache,
+    text_layouts: TextLayoutLruCache,
     generations: HashMap<Uuid, u64>,
+    page_counts: HashMap<Uuid, u32>,
     next_gen: u64,
 }
 
-impl TileCacheState {
+impl EngineCacheState {
     fn new(max_bytes: usize) -> Self {
         Self {
-            cache: TileLruCache::new(max_bytes),
+            tile_cache: TileLruCache::new(max_bytes),
+            text_layouts: TextLayoutLruCache::new(DEFAULT_TEXT_LAYOUT_CACHE_PAGES),
             generations: HashMap::new(),
+            page_counts: HashMap::new(),
             next_gen: 1,
         }
     }
 
-    fn mark_opened(&mut self, book_id: Uuid) {
-        self.cache.remove_book(book_id);
+    fn mark_opened(&mut self, book_id: Uuid, page_count: u32) {
+        self.tile_cache.remove_book(book_id);
+        self.text_layouts.remove_book(book_id);
         let generation = self.next_gen;
         self.next_gen = self.next_gen.wrapping_add(1).max(1);
         self.generations.insert(book_id, generation);
+        self.page_counts.insert(book_id, page_count);
     }
 
     fn mark_closed(&mut self, book_id: Uuid) {
         self.generations.remove(&book_id);
-        self.cache.remove_book(book_id);
+        self.page_counts.remove(&book_id);
+        self.tile_cache.remove_book(book_id);
+        self.text_layouts.remove_book(book_id);
+    }
+
+    fn mark_all_closed(&mut self) {
+        self.generations.clear();
+        self.page_counts.clear();
+        self.tile_cache.clear();
+        self.text_layouts.clear();
     }
 }
 
 pub struct PdfEngine {
-    cmd_tx: Option<Sender<WorkerCommand>>,
+    high_tx: Option<Sender<HighPriorityCommand>>,
+    low_tx: Option<Sender<LowPriorityCommand>>,
     worker_handle: Option<JoinHandle<()>>,
-    tile_cache: Arc<Mutex<TileCacheState>>,
+    cache_state: Arc<Mutex<EngineCacheState>>,
     open_doc_count: Arc<AtomicUsize>,
 }
 
 impl Drop for PdfEngine {
     fn drop(&mut self) {
-        self.cmd_tx.take();
+        self.high_tx.take();
+        self.low_tx.take();
         if let Some(handle) = self.worker_handle.take() {
             let _ = handle.join();
         }
@@ -176,11 +297,45 @@ fn bind_pdfium_library(
     }
 }
 
-fn render_raw_page(
+fn compute_target_page_size(width_pt: f32, height_pt: f32, scale_permille: u32) -> (i32, i32) {
+    let safe_w = width_pt.max(1.0);
+    let safe_h = height_pt.max(1.0);
+    let scale_factor = (scale_permille as f32) / 1000.0;
+    let target_w = ((safe_w * scale_factor * (96.0 / 72.0)).round() as i32).clamp(160, 3600);
+    let target_h = ((target_w as f32 * (safe_h / safe_w)).round() as i32).max(1);
+    (target_w, target_h)
+}
+
+fn encode_rgba_to_png(raw: &RawRenderedBitmap) -> Result<Vec<u8>, PdfError> {
+    let mut png_bytes = Vec::with_capacity((raw.width * raw.height) as usize / 4);
+    let encoder = PngEncoder::new_with_quality(
+        &mut png_bytes,
+        CompressionType::Fast,
+        FilterType::Sub,
+    );
+    encoder
+        .write_image(
+            &raw.rgba,
+            raw.width,
+            raw.height,
+            image::ExtendedColorType::Rgba8,
+        )
+        .map_err(|e| PdfError::RenderFailed(format!("png encode failed: {e}")))?;
+    Ok(png_bytes)
+}
+
+fn render_raw_page_tile(
     doc: &PdfDocument<'_>,
     page_index: u32,
     scale_permille: u32,
+    tile: TileRegion,
 ) -> Result<RawRenderedBitmap, PdfError> {
+    if let TileRegion::Quad { row, col } = tile
+        && (row > 1 || col > 1)
+    {
+        return Err(PdfError::InvalidTile { row, col });
+    }
+
     let page_count = doc.pages().len() as u32;
     let idx = PdfPageIndex::try_from(page_index).map_err(|_| PdfError::PageOutOfBounds {
         page_index,
@@ -198,14 +353,48 @@ fn render_raw_page(
         .get(idx)
         .map_err(|e| PdfError::RenderFailed(format!("load page {page_index}: {e}")))?;
 
-    let scale_factor = (scale_permille as f32) / 1000.0;
-    let target_px = ((page.width().value * scale_factor * (96.0 / 72.0)).round() as i32)
-        .clamp(160, 3200);
+    let (full_w, full_h) =
+        compute_target_page_size(page.width().value, page.height().value, scale_permille);
 
-    let config = PdfRenderConfig::new().set_target_width(target_px);
-    let bitmap = page
-        .render_with_config(&config)
-        .map_err(|e| PdfError::RenderFailed(format!("render page {page_index}: {e}")))?;
+    let bitmap = match tile {
+        TileRegion::Full => {
+            let config = PdfRenderConfig::new().set_fixed_size(full_w, full_h);
+            page.render_with_config(&config)
+                .map_err(|e| PdfError::RenderFailed(format!("render page {page_index}: {e}")))?
+        }
+        TileRegion::Quad { row, col } => {
+            let mid_x = full_w / 2;
+            let mid_y = full_h / 2;
+            let (tile_x, tile_w) = if col == 0 {
+                (0, mid_x)
+            } else {
+                (mid_x, full_w - mid_x)
+            };
+            let (tile_y, tile_h) = if row == 0 {
+                (0, mid_y)
+            } else {
+                (mid_y, full_h - mid_y)
+            };
+            if tile_w <= 0 || tile_h <= 0 {
+                return Err(PdfError::RenderFailed(format!(
+                    "degenerate quad tile size {tile_w}x{tile_h} for page {page_index}"
+                )));
+            }
+
+            let mut bmp = PdfBitmap::empty(tile_w, tile_h, PdfBitmapFormat::BGRA)
+                .map_err(|e| PdfError::RenderFailed(format!("allocate tile bitmap: {e}")))?;
+            let config = PdfRenderConfig::new()
+                .set_fixed_size(full_w, full_h)
+                .set_origin(-tile_x, -tile_y)
+                .set_clear_color(PdfColor::WHITE);
+            page.render_into_bitmap_with_config(&mut bmp, &config).map_err(|e| {
+                PdfError::RenderFailed(format!(
+                    "render quad tile ({row},{col}) page {page_index}: {e}"
+                ))
+            })?;
+            bmp
+        }
+    };
 
     let width = u32::try_from(bitmap.width())
         .map_err(|_| PdfError::RenderFailed("negative bitmap width".into()))?;
@@ -220,10 +409,16 @@ fn render_raw_page(
     })
 }
 
-fn extract_layout_from_page(
+fn normalized_page_label(page: &PdfPage<'_>) -> Option<String> {
+    page.label()
+        .map(|s| s.trim().to_string())
+        .filter(|s| !s.is_empty())
+}
+
+fn extract_layout_and_label_from_page(
     doc: &PdfDocument<'_>,
     page_index: u32,
-) -> Result<PdfPageTextLayout, PdfError> {
+) -> Result<(PdfPageTextLayout, Option<String>), PdfError> {
     let page_count = doc.pages().len() as u32;
     let idx = PdfPageIndex::try_from(page_index).map_err(|_| PdfError::PageOutOfBounds {
         page_index,
@@ -240,6 +435,7 @@ fn extract_layout_from_page(
         .pages()
         .get(idx)
         .map_err(|e| PdfError::RenderFailed(format!("load page {page_index}: {e}")))?;
+    let page_label = normalized_page_label(&page);
     let width_pt = page.width().value.max(1.0);
     let height_pt = page.height().value.max(1.0);
     let text_page = page
@@ -252,7 +448,8 @@ fn extract_layout_from_page(
     let mut min_y = 0.0f32;
     let mut max_r = 0.0f32;
     let mut max_b = 0.0f32;
-    let mut prev_h = 0.0f32;
+    let mut word_line_y = 0.0f32;
+    let mut word_line_h = 0.0f32;
 
     let flush_word = |spans: &mut Vec<PdfCharBox>,
                       active_text: &mut String,
@@ -287,13 +484,33 @@ fn extract_layout_from_page(
             continue;
         }
 
-        let bounds = match ch.tight_bounds().or_else(|_| ch.loose_bounds()) {
-            Ok(b) => b,
-            Err(_) => {
+        let loose = ch
+            .loose_bounds()
+            .ok()
+            .filter(|b| b.right().value > b.left().value && b.top().value > b.bottom().value);
+        let tight = ch
+            .tight_bounds()
+            .ok()
+            .filter(|b| b.right().value > b.left().value && b.top().value > b.bottom().value);
+
+        let bounds = match (tight, loose) {
+            (Some(t), Some(l)) => {
+                let lh = l.top().value - l.bottom().value;
+                let th = t.top().value - t.bottom().value;
+                if th >= lh * 0.05 { t } else { l }
+            }
+            (Some(t), None) => t,
+            (None, Some(l)) => l,
+            (None, None) => {
+                if is_combining_mark(c) && !active_text.is_empty() {
+                    active_text.push(c);
+                    continue;
+                }
                 flush_word(&mut spans, &mut active_text, min_x, min_y, max_r, max_b);
                 continue;
             }
         };
+        let line_bounds = loose.unwrap_or(bounds);
 
         let cx = (bounds.left().value / width_pt).clamp(0.0, 1.0);
         let cy = (1.0 - bounds.top().value / height_pt).clamp(0.0, 1.0);
@@ -302,7 +519,14 @@ fn extract_layout_from_page(
         let ch_w = cr - cx;
         let ch_h = cb - cy;
 
+        let ly = (1.0 - line_bounds.top().value / height_pt).clamp(0.0, 1.0);
+        let lb = (1.0 - line_bounds.bottom().value / height_pt).clamp(ly, 1.0);
+        let lh = (lb - ly).max(ch_h);
+
         if ch_w <= 0.0 || ch_h <= 0.0 {
+            if is_combining_mark(c) && !active_text.is_empty() {
+                active_text.push(c);
+            }
             continue;
         }
 
@@ -312,10 +536,11 @@ fn extract_layout_from_page(
             min_y = cy;
             max_r = cr;
             max_b = cb;
-            prev_h = ch_h;
+            word_line_y = ly;
+            word_line_h = lh;
         } else {
-            let ref_h = prev_h.max(ch_h);
-            let same_line = (cy - min_y).abs() <= ref_h * 0.75;
+            let ref_h = word_line_h.max(lh);
+            let same_line = (ly - word_line_y).abs() <= ref_h * 0.65;
             let small_gap = cx >= min_x - ref_h * 0.25 && (cx - max_r) <= ref_h * 0.45;
             if same_line && small_gap {
                 active_text.push(c);
@@ -323,7 +548,8 @@ fn extract_layout_from_page(
                 min_y = min_y.min(cy);
                 max_r = max_r.max(cr);
                 max_b = max_b.max(cb);
-                prev_h = ref_h;
+                word_line_y = word_line_y.min(ly);
+                word_line_h = ref_h;
             } else {
                 flush_word(&mut spans, &mut active_text, min_x, min_y, max_r, max_b);
                 active_text.push(c);
@@ -331,26 +557,427 @@ fn extract_layout_from_page(
                 min_y = cy;
                 max_r = cr;
                 max_b = cb;
-                prev_h = ch_h;
+                word_line_y = ly;
+                word_line_h = lh;
             }
         }
     }
 
     flush_word(&mut spans, &mut active_text, min_x, min_y, max_r, max_b);
 
-    Ok(PdfPageTextLayout {
-        page_index,
-        width_pt,
-        height_pt,
-        spans,
-    })
+    Ok((
+        PdfPageTextLayout {
+            page_index,
+            width_pt,
+            height_pt,
+            spans,
+        },
+        page_label,
+    ))
+}
+
+fn bookmark_page_index(bookmark: &PdfBookmark<'_>, page_count: u32) -> Option<u32> {
+    let raw_idx = if let Some(dest) = bookmark.destination() {
+        dest.page_index().ok()
+    } else if let Some(action) = bookmark.action() {
+        action
+            .as_local_destination_action()
+            .and_then(|local| local.destination().ok())
+            .and_then(|dest| dest.page_index().ok())
+    } else {
+        None
+    };
+    raw_idx
+        .and_then(|idx| u32::try_from(idx).ok())
+        .filter(|&idx| idx < page_count)
+}
+
+fn collect_toc_siblings<'a>(
+    first: Option<PdfBookmark<'a>>,
+    depth: u8,
+    page_count: u32,
+    visited: &mut HashSet<PdfBookmark<'a>>,
+    total_items: &mut usize,
+) -> Vec<PdfTocItem> {
+    let mut items = Vec::new();
+    let mut current = first;
+    while let Some(bm) = current {
+        if *total_items >= MAX_TOC_ITEMS {
+            break;
+        }
+        if !visited.insert(bm.clone()) {
+            break;
+        }
+        *total_items += 1;
+
+        let title = bm
+            .title()
+            .map(|s| s.trim().to_string())
+            .unwrap_or_default();
+        let page_index = bookmark_page_index(&bm, page_count);
+        let children = if depth < MAX_TOC_DEPTH && *total_items < MAX_TOC_ITEMS {
+            collect_toc_siblings(
+                bm.first_child(),
+                depth + 1,
+                page_count,
+                visited,
+                total_items,
+            )
+        } else {
+            Vec::new()
+        };
+
+        items.push(PdfTocItem {
+            title,
+            page_index,
+            depth,
+            children,
+        });
+
+        current = bm.next_sibling();
+    }
+    items
+}
+
+fn extract_toc_from_doc(doc: &PdfDocument<'_>) -> Vec<PdfTocItem> {
+    let page_count = doc.pages().len() as u32;
+    let mut visited = HashSet::new();
+    let mut total_items = 0usize;
+    collect_toc_siblings(
+        doc.bookmarks().root(),
+        0,
+        page_count,
+        &mut visited,
+        &mut total_items,
+    )
+}
+
+fn get_page_metrics_window_from_doc(
+    doc: &PdfDocument<'_>,
+    start_page: u32,
+    count: u32,
+) -> Result<Vec<PdfPageMetrics>, PdfError> {
+    let page_count = doc.pages().len() as u32;
+    let capped_count = count.min(MAX_METRICS_WINDOW);
+    if start_page >= page_count || capped_count == 0 {
+        return Ok(Vec::new());
+    }
+
+    let end_page = start_page.saturating_add(capped_count).min(page_count);
+    let mut metrics = Vec::with_capacity((end_page - start_page) as usize);
+    for page_index in start_page..end_page {
+        let idx = PdfPageIndex::try_from(page_index).map_err(|_| PdfError::PageOutOfBounds {
+            page_index,
+            page_count,
+        })?;
+        let page = doc
+            .pages()
+            .get(idx)
+            .map_err(|e| PdfError::RenderFailed(format!("load page {page_index}: {e}")))?;
+        let label = normalized_page_label(&page);
+        metrics.push(PdfPageMetrics {
+            page_index,
+            width_pt: page.width().value,
+            height_pt: page.height().value,
+            label,
+        });
+    }
+    Ok(metrics)
+}
+
+fn ensure_page_labels_cached<'b>(
+    book: &'b mut CachedBook<'_>,
+) -> Result<&'b [Option<String>], PdfError> {
+    if book.cached_page_labels.is_none() {
+        let page_count = book.doc.pages().len() as u32;
+        let mut labels = Vec::with_capacity(page_count as usize);
+        for page_index in 0..page_count {
+            let idx = PdfPageIndex::try_from(page_index).map_err(|_| PdfError::PageOutOfBounds {
+                page_index,
+                page_count,
+            })?;
+            let page = book
+                .doc
+                .pages()
+                .get(idx)
+                .map_err(|e| PdfError::RenderFailed(format!("load page {page_index}: {e}")))?;
+            labels.push(normalized_page_label(&page));
+        }
+        book.cached_page_labels = Some(labels);
+    }
+    Ok(book
+        .cached_page_labels
+        .as_deref()
+        .expect("cached_page_labels initialized"))
+}
+
+fn resolve_printed_page_label_for_book(
+    book: &mut CachedBook<'_>,
+    printed_label: &str,
+    page_label_offset: i32,
+) -> Result<Option<u32>, PdfError> {
+    let needle = printed_label.trim();
+    if needle.is_empty() {
+        return Ok(None);
+    }
+
+    let page_count = book.doc.pages().len() as u32;
+    if page_count == 0 {
+        return Ok(None);
+    }
+
+    let labels = ensure_page_labels_cached(book)?;
+    let has_any_labels = labels.iter().any(|l| l.is_some());
+
+    if let Some(exact_idx) = labels.iter().position(|l| l.as_deref() == Some(needle)) {
+        return Ok(Some(exact_idx as u32));
+    }
+    if let Some(ci_idx) = labels
+        .iter()
+        .position(|l| l.as_deref().is_some_and(|s| s.eq_ignore_ascii_case(needle)))
+    {
+        return Ok(Some(ci_idx as u32));
+    }
+
+    if !has_any_labels
+        && let Ok(printed_num) = needle.parse::<i64>()
+        && printed_num >= 1
+    {
+        let raw_idx = (printed_num - 1).saturating_add(i64::from(page_label_offset));
+        let clamped = raw_idx.clamp(0, i64::from(page_count - 1)) as u32;
+        return Ok(Some(clamped));
+    }
+
+    Ok(None)
+}
+
+fn handle_high_priority_command<'a>(
+    cmd: HighPriorityCommand,
+    pdfium: &'a Pdfium,
+    open_docs: &mut LruCache<Uuid, CachedBook<'a>>,
+    cache_state: &Arc<Mutex<EngineCacheState>>,
+    open_doc_count: &Arc<AtomicUsize>,
+) {
+    match cmd {
+        HighPriorityCommand::OpenBook {
+            book_id,
+            file_path,
+            reply,
+        } => {
+            if !file_path.is_file() {
+                let _ = reply.send(Err(PdfError::FileNotFound(file_path)));
+                return;
+            }
+
+            let res = match pdfium.load_pdf_from_file(&file_path, None) {
+                Ok(doc) => {
+                    let page_count = doc.pages().len() as u32;
+                    if page_count == 0 {
+                        Err(PdfError::RenderFailed("PDF contains 0 pages".into()))
+                    } else {
+                        let page_dims = doc
+                            .pages()
+                            .get(0)
+                            .map(|p| (p.width().value, p.height().value));
+                        match page_dims {
+                            Ok((first_page_width_pt, first_page_height_pt)) => {
+                                let meta = doc.metadata();
+                                let title = meta
+                                    .get(PdfDocumentMetadataTagType::Title)
+                                    .map(|t| t.value().trim().to_string())
+                                    .filter(|s| !s.is_empty());
+                                let author = meta
+                                    .get(PdfDocumentMetadataTagType::Author)
+                                    .map(|t| t.value().trim().to_string())
+                                    .filter(|s| !s.is_empty());
+
+                                if open_docs.contains(&book_id) {
+                                    open_docs.pop(&book_id);
+                                    if let Ok(mut state) = cache_state.lock() {
+                                        state.mark_closed(book_id);
+                                    }
+                                } else if open_docs.len() >= MAX_OPEN_DOCUMENTS
+                                    && let Some((evicted_id, _)) = open_docs.pop_lru()
+                                    && let Ok(mut state) = cache_state.lock()
+                                {
+                                    state.mark_closed(evicted_id);
+                                }
+
+                                if let Ok(mut state) = cache_state.lock() {
+                                    state.mark_opened(book_id, page_count);
+                                }
+                                open_docs.put(
+                                    book_id,
+                                    CachedBook {
+                                        doc,
+                                        cached_page_labels: None,
+                                    },
+                                );
+                                open_doc_count.store(open_docs.len(), Ordering::Release);
+
+                                Ok(PdfBookMetadata {
+                                    book_id,
+                                    page_count,
+                                    first_page_width_pt,
+                                    first_page_height_pt,
+                                    title,
+                                    author,
+                                })
+                            }
+                            Err(e) => Err(PdfError::RenderFailed(format!(
+                                "inspect page 0 failed: {e}"
+                            ))),
+                        }
+                    }
+                }
+                Err(e) => Err(PdfError::RenderFailed(format!(
+                    "load {}: {e}",
+                    file_path.display()
+                ))),
+            };
+            let _ = reply.send(res);
+        }
+        HighPriorityCommand::CloseBook { book_id, reply } => {
+            open_docs.pop(&book_id);
+            if let Ok(mut state) = cache_state.lock() {
+                state.mark_closed(book_id);
+            }
+            open_doc_count.store(open_docs.len(), Ordering::Release);
+            let _ = reply.send(Ok(()));
+        }
+        HighPriorityCommand::CloseAllBooks { reply } => {
+            open_docs.clear();
+            if let Ok(mut state) = cache_state.lock() {
+                state.mark_all_closed();
+            }
+            open_doc_count.store(0, Ordering::Release);
+            let _ = reply.send(Ok(()));
+        }
+        HighPriorityCommand::RenderTileRaw {
+            book_id,
+            page_index,
+            scale_permille,
+            tile,
+            reply,
+        } => {
+            let res = match open_docs.get(&book_id) {
+                Some(book) => render_raw_page_tile(&book.doc, page_index, scale_permille, tile),
+                None => Err(PdfError::BookNotOpen(book_id)),
+            };
+            let _ = reply.send(res);
+        }
+        HighPriorityCommand::ExtractTextLayout {
+            book_id,
+            page_index,
+            reply,
+        } => {
+            let res = match open_docs.get(&book_id) {
+                Some(book) => extract_layout_and_label_from_page(&book.doc, page_index)
+                    .map(|(layout, _)| layout),
+                None => Err(PdfError::BookNotOpen(book_id)),
+            };
+            let _ = reply.send(res);
+        }
+        HighPriorityCommand::GetPageMetricsWindow {
+            book_id,
+            start_page,
+            count,
+            reply,
+        } => {
+            let res = match open_docs.get(&book_id) {
+                Some(book) => get_page_metrics_window_from_doc(&book.doc, start_page, count),
+                None => Err(PdfError::BookNotOpen(book_id)),
+            };
+            let _ = reply.send(res);
+        }
+        HighPriorityCommand::ExtractToc { book_id, reply } => {
+            let res = match open_docs.get(&book_id) {
+                Some(book) => Ok(extract_toc_from_doc(&book.doc)),
+                None => Err(PdfError::BookNotOpen(book_id)),
+            };
+            let _ = reply.send(res);
+        }
+        HighPriorityCommand::ResolvePrintedPageLabel {
+            book_id,
+            printed_label,
+            page_label_offset,
+            reply,
+        } => {
+            let res = match open_docs.get_mut(&book_id) {
+                Some(book) => {
+                    resolve_printed_page_label_for_book(book, &printed_label, page_label_offset)
+                }
+                None => Err(PdfError::BookNotOpen(book_id)),
+            };
+            let _ = reply.send(res);
+        }
+    }
+}
+
+fn handle_low_priority_command(
+    cmd: LowPriorityCommand,
+    open_docs: &mut LruCache<Uuid, CachedBook<'_>>,
+    cache_state: &Arc<Mutex<EngineCacheState>>,
+) {
+    match cmd {
+        LowPriorityCommand::PrefetchTile {
+            book_id,
+            page_index,
+            scale_permille,
+            tile,
+            expected_gen,
+        } => {
+            let key = TileCacheKey {
+                book_id,
+                page_index,
+                scale_permille,
+                tile,
+            };
+            if let Ok(state) = cache_state.lock() {
+                if state.generations.get(&book_id).copied() != Some(expected_gen) {
+                    return;
+                }
+                if state.tile_cache.contains_key(&key) {
+                    return;
+                }
+            }
+
+            let Some(book) = open_docs.peek(&book_id) else {
+                return;
+            };
+            let Ok(raw) = render_raw_page_tile(&book.doc, page_index, scale_permille, tile) else {
+                return;
+            };
+            let Ok(png_bytes) = encode_rgba_to_png(&raw) else {
+                return;
+            };
+
+            if let Ok(mut state) = cache_state.lock()
+                && state.generations.get(&book_id).copied() == Some(expected_gen)
+            {
+                state.tile_cache.insert(key, png_bytes);
+            }
+        }
+        LowPriorityCommand::ExtractSearchPage {
+            book_id,
+            page_index,
+            reply,
+        } => {
+            let res = match open_docs.peek(&book_id) {
+                Some(book) => extract_layout_and_label_from_page(&book.doc, page_index),
+                None => Err(PdfError::BookNotOpen(book_id)),
+            };
+            let _ = reply.send(res);
+        }
+    }
 }
 
 fn run_pdfium_worker(
     pdfium_lib_path: Option<PathBuf>,
-    cmd_rx: crossbeam_channel::Receiver<WorkerCommand>,
+    high_rx: crossbeam_channel::Receiver<HighPriorityCommand>,
+    low_rx: crossbeam_channel::Receiver<LowPriorityCommand>,
     init_tx: Sender<Result<(), PdfError>>,
-    tile_cache: Arc<Mutex<TileCacheState>>,
+    cache_state: Arc<Mutex<EngineCacheState>>,
     open_doc_count: Arc<AtomicUsize>,
 ) {
     let bindings = match bind_pdfium_library(pdfium_lib_path.as_deref()) {
@@ -366,125 +993,75 @@ fn run_pdfium_worker(
 
     let cap = NonZeroUsize::new(MAX_OPEN_DOCUMENTS).expect("MAX_OPEN_DOCUMENTS must be > 0");
     let mut open_docs: LruCache<Uuid, CachedBook<'_>> = LruCache::new(cap);
+    let mut low_open = true;
 
-    while let Ok(cmd) = cmd_rx.recv() {
-        match cmd {
-            WorkerCommand::OpenBook {
-                book_id,
-                file_path,
-                reply,
-            } => {
-                if !file_path.is_file() {
-                    let _ = reply.send(Err(PdfError::FileNotFound(file_path)));
-                    continue;
+    loop {
+        if !low_open {
+            match high_rx.recv() {
+                Ok(cmd) => handle_high_priority_command(
+                    cmd,
+                    &pdfium,
+                    &mut open_docs,
+                    &cache_state,
+                    &open_doc_count,
+                ),
+                Err(_) => break,
+            }
+            continue;
+        }
+
+        select_biased! {
+            recv(high_rx) -> msg => match msg {
+                Ok(cmd) => handle_high_priority_command(
+                    cmd,
+                    &pdfium,
+                    &mut open_docs,
+                    &cache_state,
+                    &open_doc_count,
+                ),
+                Err(_) => break,
+            },
+            recv(low_rx) -> msg => match msg {
+                Ok(cmd) => handle_low_priority_command(cmd, &mut open_docs, &cache_state),
+                Err(_) => {
+                    low_open = false;
                 }
-
-                let res = match pdfium.load_pdf_from_file(&file_path, None) {
-                    Ok(doc) => {
-                        let page_count = doc.pages().len() as u32;
-                        if page_count == 0 {
-                            Err(PdfError::RenderFailed("PDF contains 0 pages".into()))
-                        } else {
-                            let page_dims = doc.pages().get(0).map(|p| {
-                                (p.width().value, p.height().value)
-                            });
-                            match page_dims {
-                                Ok((first_page_width_pt, first_page_height_pt)) => {
-                                    if open_docs.contains(&book_id) {
-                                        open_docs.pop(&book_id);
-                                        if let Ok(mut state) = tile_cache.lock() {
-                                            state.mark_closed(book_id);
-                                        }
-                                    } else if open_docs.len() >= MAX_OPEN_DOCUMENTS
-                                        && let Some((evicted_id, _)) = open_docs.pop_lru()
-                                        && let Ok(mut state) = tile_cache.lock()
-                                    {
-                                        state.mark_closed(evicted_id);
-                                    }
-
-                                    if let Ok(mut state) = tile_cache.lock() {
-                                        state.mark_opened(book_id);
-                                    }
-                                    open_docs.put(book_id, CachedBook { doc });
-                                    open_doc_count.store(open_docs.len(), Ordering::Release);
-
-                                    Ok(PdfBookMetadata {
-                                        book_id,
-                                        page_count,
-                                        first_page_width_pt,
-                                        first_page_height_pt,
-                                    })
-                                }
-                                Err(e) => Err(PdfError::RenderFailed(format!(
-                                    "inspect page 0 failed: {e}"
-                                ))),
-                            }
-                        }
-                    }
-                    Err(e) => Err(PdfError::RenderFailed(format!(
-                        "load {}: {e}",
-                        file_path.display()
-                    ))),
-                };
-                let _ = reply.send(res);
-            }
-            WorkerCommand::CloseBook { book_id, reply } => {
-                open_docs.pop(&book_id);
-                if let Ok(mut state) = tile_cache.lock() {
-                    state.mark_closed(book_id);
-                }
-                open_doc_count.store(open_docs.len(), Ordering::Release);
-                let _ = reply.send(Ok(()));
-            }
-            WorkerCommand::RenderPageRaw {
-                book_id,
-                page_index,
-                scale_permille,
-                reply,
-            } => {
-                let res = match open_docs.get(&book_id) {
-                    Some(book) => render_raw_page(&book.doc, page_index, scale_permille),
-                    None => Err(PdfError::BookNotOpen(book_id)),
-                };
-                let _ = reply.send(res);
-            }
-            WorkerCommand::ExtractTextLayout {
-                book_id,
-                page_index,
-                reply,
-            } => {
-                let res = match open_docs.get(&book_id) {
-                    Some(book) => extract_layout_from_page(&book.doc, page_index),
-                    None => Err(PdfError::BookNotOpen(book_id)),
-                };
-                let _ = reply.send(res);
-            }
+            },
         }
     }
 }
 
 impl PdfEngine {
     pub fn new(pdfium_lib_path: Option<PathBuf>, max_cache_bytes: usize) -> Result<Self, PdfError> {
-        let (cmd_tx, cmd_rx) = unbounded::<WorkerCommand>();
+        let (high_tx, high_rx) = unbounded::<HighPriorityCommand>();
+        let (low_tx, low_rx) = bounded::<LowPriorityCommand>(LOW_PRIORITY_QUEUE_CAP);
         let (init_tx, init_rx) = bounded::<Result<(), PdfError>>(1);
-        let tile_cache = Arc::new(Mutex::new(TileCacheState::new(max_cache_bytes)));
+        let cache_state = Arc::new(Mutex::new(EngineCacheState::new(max_cache_bytes)));
         let open_doc_count = Arc::new(AtomicUsize::new(0));
 
-        let cache_clone = Arc::clone(&tile_cache);
+        let cache_clone = Arc::clone(&cache_state);
         let count_clone = Arc::clone(&open_doc_count);
 
         let worker_handle = std::thread::Builder::new()
             .name("ash-pdfium-worker".into())
             .spawn(move || {
-                run_pdfium_worker(pdfium_lib_path, cmd_rx, init_tx, cache_clone, count_clone);
+                run_pdfium_worker(
+                    pdfium_lib_path,
+                    high_rx,
+                    low_rx,
+                    init_tx,
+                    cache_clone,
+                    count_clone,
+                );
             })
             .map_err(|e| PdfError::BindingFailed(format!("spawn worker thread: {e}")))?;
 
         match init_rx.recv() {
             Ok(Ok(())) => Ok(Self {
-                cmd_tx: Some(cmd_tx),
+                high_tx: Some(high_tx),
+                low_tx: Some(low_tx),
                 worker_handle: Some(worker_handle),
-                tile_cache,
+                cache_state,
                 open_doc_count,
             }),
             Ok(Err(err)) => {
@@ -498,14 +1075,18 @@ impl PdfEngine {
         }
     }
 
-    fn sender(&self) -> Result<&Sender<WorkerCommand>, PdfError> {
-        self.cmd_tx.as_ref().ok_or(PdfError::WorkerClosed)
+    fn high_sender(&self) -> Result<&Sender<HighPriorityCommand>, PdfError> {
+        self.high_tx.as_ref().ok_or(PdfError::WorkerClosed)
+    }
+
+    fn low_sender(&self) -> Result<&Sender<LowPriorityCommand>, PdfError> {
+        self.low_tx.as_ref().ok_or(PdfError::WorkerClosed)
     }
 
     pub fn open_book(&self, book_id: Uuid, file_path: PathBuf) -> Result<PdfBookMetadata, PdfError> {
         let (reply_tx, reply_rx) = bounded(1);
-        self.sender()?
-            .send(WorkerCommand::OpenBook {
+        self.high_sender()?
+            .send(HighPriorityCommand::OpenBook {
                 book_id,
                 file_path,
                 reply: reply_tx,
@@ -516,11 +1097,19 @@ impl PdfEngine {
 
     pub fn close_book(&self, book_id: Uuid) -> Result<(), PdfError> {
         let (reply_tx, reply_rx) = bounded(1);
-        self.sender()?
-            .send(WorkerCommand::CloseBook {
+        self.high_sender()?
+            .send(HighPriorityCommand::CloseBook {
                 book_id,
                 reply: reply_tx,
             })
+            .map_err(|_| PdfError::WorkerClosed)?;
+        reply_rx.recv().map_err(|_| PdfError::WorkerClosed)?
+    }
+
+    pub fn close_all_books(&self) -> Result<(), PdfError> {
+        let (reply_tx, reply_rx) = bounded(1);
+        self.high_sender()?
+            .send(HighPriorityCommand::CloseAllBooks { reply: reply_tx })
             .map_err(|_| PdfError::WorkerClosed)?;
         reply_rx.recv().map_err(|_| PdfError::WorkerClosed)?
     }
@@ -531,15 +1120,32 @@ impl PdfEngine {
         page_index: u32,
         scale_permille: u32,
     ) -> Result<Vec<u8>, PdfError> {
+        self.render_page_tile_png(book_id, page_index, scale_permille, TileRegion::Full)
+    }
+
+    pub fn render_page_tile_png(
+        &self,
+        book_id: Uuid,
+        page_index: u32,
+        scale_permille: u32,
+        tile: TileRegion,
+    ) -> Result<Vec<u8>, PdfError> {
+        if let TileRegion::Quad { row, col } = tile
+            && (row > 1 || col > 1)
+        {
+            return Err(PdfError::InvalidTile { row, col });
+        }
+
         let clamped_scale = scale_permille.clamp(500, 3000);
         let key = TileCacheKey {
             book_id,
             page_index,
             scale_permille: clamped_scale,
+            tile,
         };
 
-        let pre_gen = if let Ok(mut state) = self.tile_cache.lock() {
-            if let Some(cached_png) = state.cache.get(&key) {
+        let pre_gen = if let Ok(mut state) = self.cache_state.lock() {
+            if let Some(cached_png) = state.tile_cache.get(&key) {
                 return Ok(cached_png);
             }
             state.generations.get(&book_id).copied()
@@ -548,39 +1154,95 @@ impl PdfEngine {
         };
 
         let (reply_tx, reply_rx) = bounded(1);
-        self.sender()?
-            .send(WorkerCommand::RenderPageRaw {
+        self.high_sender()?
+            .send(HighPriorityCommand::RenderTileRaw {
                 book_id,
                 page_index,
                 scale_permille: clamped_scale,
+                tile,
                 reply: reply_tx,
             })
             .map_err(|_| PdfError::WorkerClosed)?;
 
         let raw = reply_rx.recv().map_err(|_| PdfError::WorkerClosed)??;
-        let mut png_bytes = Vec::with_capacity((raw.width * raw.height) as usize / 4);
-        let encoder = PngEncoder::new_with_quality(
-            &mut png_bytes,
-            CompressionType::Fast,
-            FilterType::Sub,
-        );
-        encoder
-            .write_image(
-                &raw.rgba,
-                raw.width,
-                raw.height,
-                image::ExtendedColorType::Rgba8,
-            )
-            .map_err(|e| PdfError::RenderFailed(format!("png encode failed: {e}")))?;
+        let png_bytes = encode_rgba_to_png(&raw)?;
 
         if let Some(expected_gen) = pre_gen
-            && let Ok(mut state) = self.tile_cache.lock()
+            && let Ok(mut state) = self.cache_state.lock()
             && state.generations.get(&book_id).copied() == Some(expected_gen)
         {
-            state.cache.insert(key, png_bytes.clone());
+            state.tile_cache.insert(key, png_bytes.clone());
         }
 
         Ok(png_bytes)
+    }
+
+    pub fn prefetch_adjacent_pages(&self, book_id: Uuid, center_page: u32, scale_permille: u32) {
+        let Some(low_tx) = self.low_tx.as_ref() else {
+            return;
+        };
+        let clamped_scale = scale_permille.clamp(500, 3000);
+
+        let Ok(state) = self.cache_state.lock() else {
+            return;
+        };
+        let Some(expected_gen) = state.generations.get(&book_id).copied() else {
+            return;
+        };
+        let Some(page_count) = state.page_counts.get(&book_id).copied() else {
+            return;
+        };
+
+        let mut candidates = Vec::with_capacity(2);
+        if let Some(prev) = center_page.checked_sub(1)
+            && prev < page_count
+        {
+            candidates.push(prev);
+        }
+        if let Some(next) = center_page.checked_add(1)
+            && next < page_count
+        {
+            candidates.push(next);
+        }
+
+        let regions: Vec<TileRegion> = if clamped_scale >= 1750 {
+            vec![
+                TileRegion::Quad { row: 0, col: 0 },
+                TileRegion::Quad { row: 0, col: 1 },
+                TileRegion::Quad { row: 1, col: 0 },
+                TileRegion::Quad { row: 1, col: 1 },
+            ]
+        } else {
+            vec![TileRegion::Full]
+        };
+
+        let mut pending = Vec::new();
+        for page_index in candidates {
+            for &tile in &regions {
+                let key = TileCacheKey {
+                    book_id,
+                    page_index,
+                    scale_permille: clamped_scale,
+                    tile,
+                };
+                if !state.tile_cache.contains_key(&key) {
+                    pending.push(LowPriorityCommand::PrefetchTile {
+                        book_id,
+                        page_index,
+                        scale_permille: clamped_scale,
+                        tile,
+                        expected_gen,
+                    });
+                }
+            }
+        }
+        drop(state);
+
+        for cmd in pending {
+            if low_tx.try_send(cmd).is_err() {
+                break;
+            }
+        }
     }
 
     pub fn extract_page_text_layout(
@@ -588,22 +1250,187 @@ impl PdfEngine {
         book_id: Uuid,
         page_index: u32,
     ) -> Result<PdfPageTextLayout, PdfError> {
+        let pre_gen = if let Ok(mut state) = self.cache_state.lock() {
+            if let Some(cached) = state.text_layouts.get(&(book_id, page_index)) {
+                return Ok((*cached).clone());
+            }
+            state.generations.get(&book_id).copied()
+        } else {
+            None
+        };
+
         let (reply_tx, reply_rx) = bounded(1);
-        self.sender()?
-            .send(WorkerCommand::ExtractTextLayout {
+        self.high_sender()?
+            .send(HighPriorityCommand::ExtractTextLayout {
                 book_id,
                 page_index,
+                reply: reply_tx,
+            })
+            .map_err(|_| PdfError::WorkerClosed)?;
+        let layout = reply_rx.recv().map_err(|_| PdfError::WorkerClosed)??;
+
+        if let Some(expected_gen) = pre_gen
+            && let Ok(mut state) = self.cache_state.lock()
+            && state.generations.get(&book_id).copied() == Some(expected_gen)
+        {
+            state
+                .text_layouts
+                .insert((book_id, page_index), Arc::new(layout.clone()));
+        }
+
+        Ok(layout)
+    }
+
+    pub fn get_page_metrics_window(
+        &self,
+        book_id: Uuid,
+        start_page: u32,
+        count: u32,
+    ) -> Result<Vec<PdfPageMetrics>, PdfError> {
+        let (reply_tx, reply_rx) = bounded(1);
+        self.high_sender()?
+            .send(HighPriorityCommand::GetPageMetricsWindow {
+                book_id,
+                start_page,
+                count: count.min(MAX_METRICS_WINDOW),
                 reply: reply_tx,
             })
             .map_err(|_| PdfError::WorkerClosed)?;
         reply_rx.recv().map_err(|_| PdfError::WorkerClosed)?
     }
 
+    pub fn extract_toc(&self, book_id: Uuid) -> Result<Vec<PdfTocItem>, PdfError> {
+        let (reply_tx, reply_rx) = bounded(1);
+        self.high_sender()?
+            .send(HighPriorityCommand::ExtractToc {
+                book_id,
+                reply: reply_tx,
+            })
+            .map_err(|_| PdfError::WorkerClosed)?;
+        reply_rx.recv().map_err(|_| PdfError::WorkerClosed)?
+    }
+
+    pub fn resolve_printed_page_label(
+        &self,
+        book_id: Uuid,
+        printed_label: &str,
+        page_label_offset: i32,
+    ) -> Result<Option<u32>, PdfError> {
+        let (reply_tx, reply_rx) = bounded(1);
+        self.high_sender()?
+            .send(HighPriorityCommand::ResolvePrintedPageLabel {
+                book_id,
+                printed_label: printed_label.to_string(),
+                page_label_offset,
+                reply: reply_tx,
+            })
+            .map_err(|_| PdfError::WorkerClosed)?;
+        reply_rx.recv().map_err(|_| PdfError::WorkerClosed)?
+    }
+
+    pub fn search_book_batch(
+        &self,
+        book_id: Uuid,
+        query: &str,
+        start_page: u32,
+        max_pages: u32,
+        search_seq: &AtomicU64,
+        expected_seq: u64,
+    ) -> Result<PdfSearchBatchResult, PdfError> {
+        if search_seq.load(Ordering::Acquire) != expected_seq {
+            return Ok(PdfSearchBatchResult {
+                query: query.to_string(),
+                scanned_pages: 0,
+                next_page_index: Some(start_page),
+                done: false,
+                cancelled: true,
+                hits: Vec::new(),
+            });
+        }
+
+        let page_count = self
+            .cache_state
+            .lock()
+            .ok()
+            .and_then(|state| state.page_counts.get(&book_id).copied())
+            .ok_or(PdfError::BookNotOpen(book_id))?;
+
+        if start_page >= page_count || query.trim().is_empty() {
+            return Ok(PdfSearchBatchResult {
+                query: query.to_string(),
+                scanned_pages: 0,
+                next_page_index: None,
+                done: true,
+                cancelled: false,
+                hits: Vec::new(),
+            });
+        }
+
+        let batch_pages = max_pages.clamp(1, 32);
+        let end_page = start_page.saturating_add(batch_pages).min(page_count);
+        let mut scanned_pages = 0u32;
+        let mut hits: Vec<PdfSearchHit> = Vec::new();
+        let low_tx = self.low_sender()?;
+
+        for page_index in start_page..end_page {
+            if search_seq.load(Ordering::Acquire) != expected_seq {
+                return Ok(PdfSearchBatchResult {
+                    query: query.to_string(),
+                    scanned_pages,
+                    next_page_index: Some(page_index),
+                    done: false,
+                    cancelled: true,
+                    hits,
+                });
+            }
+
+            let (reply_tx, reply_rx) = bounded(1);
+            low_tx
+                .send(LowPriorityCommand::ExtractSearchPage {
+                    book_id,
+                    page_index,
+                    reply: reply_tx,
+                })
+                .map_err(|_| PdfError::WorkerClosed)?;
+
+            let (layout, page_label) = reply_rx.recv().map_err(|_| PdfError::WorkerClosed)??;
+
+            if search_seq.load(Ordering::Acquire) != expected_seq {
+                return Ok(PdfSearchBatchResult {
+                    query: query.to_string(),
+                    scanned_pages,
+                    next_page_index: Some(page_index),
+                    done: false,
+                    cancelled: true,
+                    hits,
+                });
+            }
+
+            scanned_pages += 1;
+            hits.extend(search_page_layout_with_boxes(
+                &layout,
+                page_label.as_deref(),
+                query,
+            ));
+        }
+
+        let done = end_page >= page_count;
+        let next_page_index = (!done).then_some(end_page);
+        Ok(PdfSearchBatchResult {
+            query: query.to_string(),
+            scanned_pages,
+            next_page_index,
+            done,
+            cancelled: false,
+            hits,
+        })
+    }
+
     pub fn memory_stats(&self) -> PdfMemoryStats {
         let (tile_cache_entries, tile_cache_bytes) = self
-            .tile_cache
+            .cache_state
             .lock()
-            .map(|state| state.cache.stats())
+            .map(|state| state.tile_cache.stats())
             .unwrap_or((0, 0));
 
         PdfMemoryStats {
