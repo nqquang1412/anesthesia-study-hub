@@ -3,6 +3,7 @@ resolver = "2"
 members = [
     "crates/ash-storage",
     "crates/ash-core",
+    "src-tauri",
 ]
 
 [profile.release]
