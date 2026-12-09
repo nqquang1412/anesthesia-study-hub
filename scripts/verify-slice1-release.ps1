@@ -13,16 +13,24 @@ if (-not (Test-Path (Join-Path $repoRoot 'Cargo.toml'))) {
     throw "Unable to locate workspace Cargo.toml from $PSScriptRoot"
 }
 
-$rustToolchainCandidates = @('C:\Users\JimmyNgo\.rustup\toolchains\stable-x86_64-pc-windows-msvc\bin')
+$rustToolchainCandidates = @()
+if ($env:RUSTUP_HOME) {
+    $rustToolchainCandidates += (Join-Path $env:RUSTUP_HOME 'toolchains\stable-x86_64-pc-windows-msvc\bin')
+}
 if ($env:USERPROFILE) {
     $rustToolchainCandidates += (Join-Path $env:USERPROFILE '.rustup\toolchains\stable-x86_64-pc-windows-msvc\bin')
 }
+$rustToolchainCandidates += 'C:\Users\JimmyNgo\.rustup\toolchains\stable-x86_64-pc-windows-msvc\bin'
 $rustToolchainBin = @($rustToolchainCandidates | Where-Object { $_ -and (Test-Path $_) }) | Select-Object -First 1
 
-$cargoCandidates = @('C:\Users\JimmyNgo\.cargo\bin')
+$cargoCandidates = @()
+if ($env:CARGO_HOME) {
+    $cargoCandidates += (Join-Path $env:CARGO_HOME 'bin')
+}
 if ($env:USERPROFILE) {
     $cargoCandidates += (Join-Path $env:USERPROFILE '.cargo\bin')
 }
+$cargoCandidates += 'C:\Users\JimmyNgo\.cargo\bin'
 $cargoBin = @($cargoCandidates | Where-Object { $_ -and (Test-Path $_) }) | Select-Object -First 1
 
 $prependRust = @(@($rustToolchainBin, $cargoBin) | Where-Object { $_ })

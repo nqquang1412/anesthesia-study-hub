@@ -1,9 +1,10 @@
 mod common;
 
 use std::collections::BTreeSet;
-use std::fs::{self, File};
+use std::fs::{self, File, OpenOptions};
 use std::io::{self, Read, Write};
 use std::path::Path;
+use std::time::{Duration, UNIX_EPOCH};
 
 use ash_core::backup::service::restore_backup_zip_with_fault;
 use ash_core::backup::{
@@ -532,4 +533,283 @@ fn prune_verified_backups_retains_latest_seven_only() {
         .unwrap();
     assert_eq!(db_entry.sha256.len(), 64);
     assert!(db_entry.size_bytes > 0);
+}
+
+#[test]
+fn restore_accepts_high_compression_sparse_database_and_pdf_backup() {
+    let tmp = tempfile::tempdir().unwrap();
+    let (layout, conn, _flashcard_name, _book_name) = setup_populated_store(tmp.path());
+
+    // Create a large zero-filled freelist in SQLite (>250:1 Deflate ratio) + sparse PDF (>250:1).
+    conn.pragma_update(None, "secure_delete", "ON").unwrap();
+    let book_sha = "1".repeat(64);
+    conn.execute(
+        "INSERT INTO library_books (
+            id, title, file_rel_path, file_sha256, page_count, created_ms, updated_ms
+        ) VALUES (
+            'book-sparse', 'Sparse Reference', 'library/books/sparse-ref.pdf', ?1, 1, 1000, 1000
+        )",
+        [&book_sha],
+    )
+    .unwrap();
+    let four_mib_spaces = " ".repeat(4 * 1024 * 1024);
+    for idx in 0..5 {
+        conn.execute(
+            "INSERT INTO library_highlights (
+                id, book_id, page_index, rects_json, color_key, quoted_text, note_text, created_ms, updated_ms
+            ) VALUES (
+                ?1, 'book-sparse', 0, '[]', 'amber', ?2, '', 1000, 1000
+            )",
+            rusqlite::params![format!("hl-sparse-{idx}"), &four_mib_spaces],
+        )
+        .unwrap();
+    }
+    conn.execute("DELETE FROM library_highlights WHERE book_id = 'book-sparse'", [])
+        .unwrap();
+
+    let sparse_pdf_name = format!("{}.pdf", Uuid::new_v4());
+    let mut sparse_pdf_bytes = b"%PDF-1.7\n%".to_vec();
+    sparse_pdf_bytes.extend(std::iter::repeat_n(b' ', 4 * 1024 * 1024));
+    sparse_pdf_bytes.extend_from_slice(b"\n%%EOF\n");
+    fs::write(
+        layout.library_books_dir.join(&sparse_pdf_name),
+        &sparse_pdf_bytes,
+    )
+    .unwrap();
+
+    let sparse_zip = layout.backups_dir.join("sparse_backup.zip");
+    create_backup_zip(
+        &conn,
+        &layout,
+        &sparse_zip,
+        BackupOptions { include_pdfs: true },
+        "2026-12-09T14:00:00Z",
+    )
+    .unwrap();
+    drop(conn);
+
+    // Confirm both Database and PdfBook entries actually compressed >250:1 in the archive.
+    let expected_pdf_entry = format!("library/books/{sparse_pdf_name}");
+    {
+        let mut archive = ZipArchive::new(File::open(&sparse_zip).unwrap()).unwrap();
+        let db_entry = archive.by_name("db/anesthesia.sqlite").unwrap();
+        let db_ratio = db_entry.size() / db_entry.compressed_size().max(1);
+        assert!(
+            db_ratio > 250,
+            "expected sparse SQLite compression ratio > 250, got {db_ratio}"
+        );
+        drop(db_entry);
+
+        let pdf_entry = archive.by_name(&expected_pdf_entry).unwrap();
+        let pdf_ratio = pdf_entry.size() / pdf_entry.compressed_size().max(1);
+        assert!(
+            pdf_ratio > 250,
+            "expected sparse PDF compression ratio > 250, got {pdf_ratio}"
+        );
+    }
+
+    // Remove PDF and restore from the >250:1 backup archive.
+    fs::remove_file(layout.library_books_dir.join(&sparse_pdf_name)).unwrap();
+    let restored = restore_backup_zip(&layout, &sparse_zip).unwrap();
+    assert_eq!(restored.schema_version, CURRENT_SCHEMA_VERSION);
+    assert_eq!(
+        fs::read(layout.library_books_dir.join(&sparse_pdf_name)).unwrap(),
+        sparse_pdf_bytes
+    );
+
+    let reopened =
+        open_database(&layout.db_dir.join("anesthesia.sqlite"), &layout.backups_dir).unwrap();
+    verify_database_integrity(&reopened).unwrap();
+    let book_count: i64 = reopened
+        .query_row(
+            "SELECT COUNT(*) FROM library_books WHERE id = 'book-sparse'",
+            [],
+            |r| r.get(0),
+        )
+        .unwrap();
+    assert_eq!(book_count, 1);
+}
+
+#[test]
+fn restore_rejects_empty_sqlite_with_user_version_one() {
+    let tmp = tempfile::tempdir().unwrap();
+    let (layout, conn, _flashcard_name, _book_name) = setup_populated_store(tmp.path());
+
+    let valid_zip = layout.backups_dir.join("valid_for_empty_db_test.zip");
+    create_backup_zip(
+        &conn,
+        &layout,
+        &valid_zip,
+        BackupOptions::default(),
+        "2026-12-09T14:30:00Z",
+    )
+    .unwrap();
+    drop(conn);
+
+    // 1. Empty SQLite database with PRAGMA user_version = 1 and matching SHA-256
+    let empty_db_path = tmp.path().join("empty_v1.sqlite");
+    {
+        let empty_conn = rusqlite::Connection::open(&empty_db_path).unwrap();
+        empty_conn
+            .execute_batch("PRAGMA journal_mode = DELETE; PRAGMA user_version = 1;")
+            .unwrap();
+    }
+    let empty_db_bytes = fs::read(&empty_db_path).unwrap();
+    let empty_db_sha = sha256_bytes(&empty_db_bytes);
+    let empty_db_len = empty_db_bytes.len() as u64;
+
+    let empty_db_zip = tmp.path().join("empty_v1_backup.zip");
+    rewrite_zip_with_transforms(&valid_zip, &empty_db_zip, |name, bytes| {
+        if name == "db/anesthesia.sqlite" {
+            Some((name.to_string(), empty_db_bytes.clone()))
+        } else if name == "backup-manifest.json" {
+            let mut manifest: BackupManifest = serde_json::from_slice(&bytes).unwrap();
+            for f in &mut manifest.files {
+                if f.path == "db/anesthesia.sqlite" {
+                    f.sha256 = empty_db_sha.clone();
+                    f.size_bytes = empty_db_len;
+                }
+            }
+            Some((
+                name.to_string(),
+                serde_json::to_vec_pretty(&manifest).unwrap(),
+            ))
+        } else {
+            Some((name.to_string(), bytes))
+        }
+    });
+
+    let err_empty = restore_backup_zip(&layout, &empty_db_zip).unwrap_err();
+    assert!(
+        matches!(err_empty, BackupError::CorruptDatabase(_)),
+        "expected CorruptDatabase for empty user_version=1 SQLite, got {err_empty:?}"
+    );
+
+    // 2. Partial schema missing search_fts virtual table must also be rejected
+    let partial_db_path = tmp.path().join("partial_v1.sqlite");
+    {
+        let partial_conn = open_database(&partial_db_path, &layout.backups_dir).unwrap();
+        partial_conn
+            .execute_batch("PRAGMA journal_mode = DELETE; DROP TABLE search_fts;")
+            .unwrap();
+    }
+    let partial_db_bytes = fs::read(&partial_db_path).unwrap();
+    let partial_db_sha = sha256_bytes(&partial_db_bytes);
+    let partial_db_len = partial_db_bytes.len() as u64;
+
+    let partial_db_zip = tmp.path().join("partial_v1_backup.zip");
+    rewrite_zip_with_transforms(&valid_zip, &partial_db_zip, |name, bytes| {
+        if name == "db/anesthesia.sqlite" {
+            Some((name.to_string(), partial_db_bytes.clone()))
+        } else if name == "backup-manifest.json" {
+            let mut manifest: BackupManifest = serde_json::from_slice(&bytes).unwrap();
+            for f in &mut manifest.files {
+                if f.path == "db/anesthesia.sqlite" {
+                    f.sha256 = partial_db_sha.clone();
+                    f.size_bytes = partial_db_len;
+                }
+            }
+            Some((
+                name.to_string(),
+                serde_json::to_vec_pretty(&manifest).unwrap(),
+            ))
+        } else {
+            Some((name.to_string(), bytes))
+        }
+    });
+
+    let err_partial = restore_backup_zip(&layout, &partial_db_zip).unwrap_err();
+    assert!(
+        matches!(err_partial, BackupError::CorruptDatabase(_)),
+        "expected CorruptDatabase for DB missing search_fts, got {err_partial:?}"
+    );
+
+    // Verify live database remained untouched
+    let live_conn =
+        open_database(&layout.db_dir.join("anesthesia.sqlite"), &layout.backups_dir).unwrap();
+    let stats = query_qbank_stats(&live_conn).unwrap();
+    assert_eq!(stats.question_count, 5);
+}
+
+#[test]
+fn prune_verified_backups_orders_mixed_rfc3339_timestamps_and_mtime_before_filename() {
+    let tmp = tempfile::tempdir().unwrap();
+    let (layout, conn, _flashcard_name, _book_name) = setup_populated_store(tmp.path());
+
+    // Adversarial filenames (old_* starts with 'z_', new_* starts with 'a_') and mixed RFC3339
+    // formats (Z, .500Z, .999Z, +07:00, -05:00) where raw ASCII sorting fails completely.
+    let cases = [
+        ("z_old_01.zip", "2026-12-09T16:31:45.500+07:00", false), // 09:31:45.500Z -> prune
+        ("z_old_02.zip", "2026-12-09T10:00:00Z", false),           // 10:00:00.000Z -> prune
+        ("z_old_03.zip", "2026-12-09T10:00:00.500Z", false),       // 10:00:00.500Z -> prune
+        ("a_new_04.zip", "2026-12-09T16:00:00+05:00", true),       // 11:00:00.000Z -> keep
+        ("a_new_05.zip", "2026-12-09T11:30:00Z", true),            // 11:30:00.000Z -> keep
+        ("a_new_06.zip", "2026-12-09T11:30:00.999Z", true),        // 11:30:00.999Z -> keep
+        ("a_new_07.zip", "2026-12-09T07:00:00-05:00", true),       // 12:00:00.000Z -> keep
+        ("a_new_08.zip", "2026-12-09T12:30:00Z", true),            // 12:30:00.000Z -> keep
+        ("a_new_09.zip", "2026-12-09T19:30:00.125+07:00", true),   // 12:30:00.125Z -> keep
+        ("a_new_10.zip", "2026-12-09T08:00:00-05:00", true),       // 13:00:00.000Z -> keep
+    ];
+
+    for (name, ts, _) in cases {
+        create_backup_zip(
+            &conn,
+            &layout,
+            &layout.backups_dir.join(name),
+            BackupOptions::default(),
+            ts,
+        )
+        .unwrap();
+    }
+
+    let deleted = prune_verified_backups(&layout.backups_dir, 7).unwrap();
+    assert_eq!(deleted, 3);
+    for (name, _, should_keep) in cases {
+        let p = layout.backups_dir.join(name);
+        assert_eq!(
+            p.is_file(),
+            should_keep,
+            "unexpected retention state for {name} ({should_keep})"
+        );
+    }
+
+    // Tie-break test: identical created_at_utc must prioritize modified_nanos over file_name.
+    let tie_dir = tmp.path().join("tie_backups");
+    fs::create_dir_all(&tie_dir).unwrap();
+    let older_mtime_zip = tie_dir.join("z_older_mtime.zip");
+    let newer_mtime_zip = tie_dir.join("a_newer_mtime.zip");
+    create_backup_zip(
+        &conn,
+        &layout,
+        &older_mtime_zip,
+        BackupOptions::default(),
+        "2026-12-09T15:00:00Z",
+    )
+    .unwrap();
+    create_backup_zip(
+        &conn,
+        &layout,
+        &newer_mtime_zip,
+        BackupOptions::default(),
+        "2026-12-09T15:00:00Z",
+    )
+    .unwrap();
+
+    OpenOptions::new()
+        .write(true)
+        .open(&older_mtime_zip)
+        .unwrap()
+        .set_modified(UNIX_EPOCH + Duration::from_secs(1_700_000_000))
+        .unwrap();
+    OpenOptions::new()
+        .write(true)
+        .open(&newer_mtime_zip)
+        .unwrap()
+        .set_modified(UNIX_EPOCH + Duration::from_secs(1_700_001_000))
+        .unwrap();
+
+    let tie_deleted = prune_verified_backups(&tie_dir, 1).unwrap();
+    assert_eq!(tie_deleted, 1);
+    assert!(!older_mtime_zip.exists(), "older mtime must be pruned even with 'z_' prefix");
+    assert!(newer_mtime_zip.is_file(), "newer mtime must be retained even with 'a_' prefix");
 }

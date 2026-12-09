@@ -17,7 +17,9 @@ use crate::backup::{
     BACKUP_FORMAT_V1, BackupError, BackupManifest, BackupManifestFile, BackupOptions, BackupResult,
     RestoreResult,
 };
+use crate::db::schema_v1::SCHEMA_V1_CORE_TABLES;
 use crate::db::{CURRENT_SCHEMA_VERSION, DbError, verify_database_integrity};
+use crate::time::{UtcInstant, parse_rfc3339_utc};
 
 const STREAM_BUFFER_BYTES: usize = 64 * 1024;
 const MIN_ARCHIVE_BYTES: u64 = 22;
@@ -133,9 +135,9 @@ pub fn create_backup_zip(
     options: BackupOptions,
     now_rfc3339: &str,
 ) -> Result<BackupResult, BackupError> {
-    if now_rfc3339.trim().is_empty() {
+    if parse_rfc3339_utc(now_rfc3339).is_none() {
         return Err(BackupError::InvalidArchive(
-            "created_at_utc timestamp must not be empty".into(),
+            "created_at_utc timestamp must be a valid RFC3339 UTC or offset timestamp".into(),
         ));
     }
 
@@ -347,7 +349,7 @@ pub fn prune_verified_backups(backups_dir: &Path, keep_count: usize) -> Result<u
     }
 
     struct VerifiedBackupCandidate {
-        created_at_utc: String,
+        created_at: UtcInstant,
         modified_nanos: u128,
         file_name: String,
         path: PathBuf,
@@ -374,13 +376,16 @@ pub fn prune_verified_backups(backups_dir: &Path, keep_count: usize) -> Result<u
         let Ok(manifest) = inspect_backup_zip(&path) else {
             continue;
         };
+        let Some(created_at) = parse_rfc3339_utc(&manifest.created_at_utc) else {
+            continue;
+        };
         let modified_nanos = md
             .modified()
             .ok()
             .and_then(|t| t.duration_since(UNIX_EPOCH).ok())
             .map_or(0, |d| d.as_nanos());
         candidates.push(VerifiedBackupCandidate {
-            created_at_utc: manifest.created_at_utc,
+            created_at,
             modified_nanos,
             file_name,
             path,
@@ -392,10 +397,10 @@ pub fn prune_verified_backups(backups_dir: &Path, keep_count: usize) -> Result<u
     }
 
     candidates.sort_by(|a, b| {
-        a.created_at_utc
-            .cmp(&b.created_at_utc)
-            .then_with(|| a.file_name.cmp(&b.file_name))
+        a.created_at
+            .cmp(&b.created_at)
             .then_with(|| a.modified_nanos.cmp(&b.modified_nanos))
+            .then_with(|| a.file_name.cmp(&b.file_name))
     });
 
     let delete_count = candidates.len() - keep_count;
@@ -811,15 +816,20 @@ fn scan_and_verify_manifest(
 }
 
 fn entry_take_cap(scanned: &ScannedEntry, remaining_total: u64) -> u64 {
-    let ratio_cap = scanned
-        .compressed_size
-        .max(64)
-        .saturating_mul(MAX_COMPRESSION_RATIO);
-    scanned
-        .kind
-        .max_bytes()
-        .min(remaining_total)
-        .min(ratio_cap)
+    let base_cap = scanned.kind.max_bytes().min(remaining_total);
+    match scanned.kind {
+        // Sparse zero-filled SQLite freelist pages and large PDFs legitimately compress >250:1;
+        // they remain bounded by MAX_DB_BYTES / MAX_PDF_BYTES (2 GiB), MAX_TOTAL_EXPANDED_BYTES
+        // (16 GiB), streaming 64 KiB extraction, declared size checks, and SHA-256 verification.
+        EntryKind::Database | EntryKind::PdfBook => base_cap,
+        EntryKind::Manifest | EntryKind::Svg | EntryKind::Flashcard => {
+            let ratio_cap = scanned
+                .compressed_size
+                .max(64)
+                .saturating_mul(MAX_COMPRESSION_RATIO);
+            base_cap.min(ratio_cap)
+        }
+    }
 }
 
 fn read_manifest_entry(
@@ -876,9 +886,9 @@ fn validate_manifest_against_entries(
             manifest.schema_version,
         ));
     }
-    if manifest.created_at_utc.trim().is_empty() {
+    if parse_rfc3339_utc(&manifest.created_at_utc).is_none() {
         return Err(BackupError::InvalidArchive(
-            "manifest created_at_utc is empty".into(),
+            "manifest created_at_utc must be a valid RFC3339 UTC or offset timestamp".into(),
         ));
     }
 
@@ -1070,6 +1080,28 @@ fn verify_staged_sqlite(staged_db_path: &Path, manifest_schema_version: i32) -> 
         return Err(BackupError::CorruptDatabase(format!(
             "staged database schema version {version} mismatches manifest {manifest_schema_version}"
         )));
+    }
+
+    let mut table_stmt = conn
+        .prepare("SELECT name, COALESCE(sql, '') FROM sqlite_master WHERE type = 'table'")
+        .map_err(|e| BackupError::CorruptDatabase(e.to_string()))?;
+    let existing_tables: BTreeMap<String, String> = table_stmt
+        .query_map([], |row| Ok((row.get::<_, String>(0)?, row.get::<_, String>(1)?)))
+        .map_err(|e| BackupError::CorruptDatabase(e.to_string()))?
+        .collect::<Result<BTreeMap<String, String>, _>>()
+        .map_err(|e| BackupError::CorruptDatabase(e.to_string()))?;
+
+    for required_table in SCHEMA_V1_CORE_TABLES {
+        let Some(sql) = existing_tables.get(*required_table) else {
+            return Err(BackupError::CorruptDatabase(format!(
+                "staged database missing required Schema v1 table '{required_table}'"
+            )));
+        };
+        if *required_table == "search_fts" && !sql.to_ascii_lowercase().contains("fts5") {
+            return Err(BackupError::CorruptDatabase(
+                "staged database search_fts is not an FTS5 virtual table".into(),
+            ));
+        }
     }
 
     match verify_database_integrity(&conn) {

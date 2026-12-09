@@ -55,9 +55,10 @@ class AshSafStoragePlugin(private val activity: Activity) : Plugin(activity) {
             return null
         }
 
+        val scheme = uri.scheme
         val authority = uri.authority ?: ""
-        if (!SafValidators.isLocalDocumentAuthority(authority)) {
-            invoke.reject("Chỉ cho phép tệp $fileKindLabel lưu cục bộ trên máy (từ chối nguồn: $authority)")
+        if (!SafValidators.isSupportedDocumentUri(scheme, uri.authority)) {
+            invoke.reject("Chỉ cho phép tệp $fileKindLabel lưu cục bộ trên máy qua SAF content:// (từ chối nguồn: ${scheme ?: "null"}://$authority)")
             return null
         }
 
@@ -70,6 +71,7 @@ class AshSafStoragePlugin(private val activity: Activity) : Plugin(activity) {
         fileName: String,
         maxBytes: Long?,
         fileKindLabel: String,
+        sizeLimitCheck: ((Long) -> Boolean)? = null,
     ): Pair<File, Long> {
         val targetDir = File(activity.filesDir, relativeDir)
         if (!targetDir.exists() && !targetDir.mkdirs()) {
@@ -89,13 +91,19 @@ class AshSafStoragePlugin(private val activity: Activity) : Plugin(activity) {
                     while (true) {
                         val read = input.read(buffer)
                         if (read <= 0) break
-                        if (maxBytes != null && (totalBytes > maxBytes - read)) {
+                        val overflow = read.toLong() > Long.MAX_VALUE - totalBytes
+                        val nextTotal = if (overflow) Long.MAX_VALUE else totalBytes + read
+                        val withinLimit = !overflow &&
+                            (maxBytes == null || SafValidators.isWithinSizeLimit(nextTotal, maxBytes)) &&
+                            (sizeLimitCheck == null || sizeLimitCheck(nextTotal))
+                        if (!withinLimit) {
+                            val limitMiB = (maxBytes ?: SafValidators.MAX_IMPORT_ZIP_BYTES) / (1024L * 1024L)
                             throw IllegalStateException(
-                                "Tệp $fileKindLabel vượt quá giới hạn tối đa ${maxBytes / (1024 * 1024)} MiB",
+                                "Tệp $fileKindLabel vượt quá giới hạn tối đa $limitMiB MiB",
                             )
                         }
                         output.write(buffer, 0, read)
-                        totalBytes += read
+                        totalBytes = nextTotal
                     }
                     output.fd.sync()
                 }
@@ -149,6 +157,7 @@ class AshSafStoragePlugin(private val activity: Activity) : Plugin(activity) {
                     fileName = "$zipId.zip",
                     maxBytes = SafValidators.MAX_IMPORT_ZIP_BYTES,
                     fileKindLabel = "ZIP",
+                    sizeLimitCheck = SafValidators::isWithinZipSizeLimit,
                 )
 
                 val ret = JSObject().apply {

@@ -40,6 +40,7 @@ struct MediaCacheKey {
 pub struct MediaTileCache {
     max_bytes: usize,
     current_bytes: usize,
+    epoch: u64,
     entries: LruCache<MediaCacheKey, Vec<u8>>,
 }
 
@@ -48,8 +49,13 @@ impl MediaTileCache {
         Self {
             max_bytes,
             current_bytes: 0,
+            epoch: 0,
             entries: LruCache::unbounded(),
         }
+    }
+
+    pub fn epoch(&self) -> u64 {
+        self.epoch
     }
 
     pub fn get(&mut self, sha256: &str, scale_permille: u32) -> Option<Vec<u8>> {
@@ -85,9 +91,24 @@ impl MediaTileCache {
         self.entries.put(key, png_bytes);
     }
 
+    pub fn insert_if_epoch(
+        &mut self,
+        sha256: String,
+        scale_permille: u32,
+        png_bytes: Vec<u8>,
+        expected_epoch: u64,
+    ) -> bool {
+        if self.epoch != expected_epoch {
+            return false;
+        }
+        self.insert(sha256, scale_permille, png_bytes);
+        true
+    }
+
     pub fn clear(&mut self) {
         self.entries.clear();
         self.current_bytes = 0;
+        self.epoch = self.epoch.wrapping_add(1);
     }
 
     pub fn stats(&self) -> (usize, usize) {
@@ -240,12 +261,13 @@ fn handle_svg_request(
     sha256: &str,
     scale_permille: u32,
 ) -> http::Response<Vec<u8>> {
-    {
+    let observed_epoch = {
         let mut guard = cache.lock().unwrap_or_else(|e| e.into_inner());
         if let Some(cached_png) = guard.get(sha256, scale_permille) {
             return binary_media_response("image/png", cached_png);
         }
-    }
+        guard.epoch()
+    };
 
     let svg_path = layout.media_svg_dir.join(format!("{sha256}.svg"));
     let svg_bytes = match read_regular_non_symlink_file(
@@ -274,7 +296,12 @@ fn handle_svg_request(
 
     {
         let mut guard = cache.lock().unwrap_or_else(|e| e.into_inner());
-        guard.insert(sha256.to_owned(), scale_permille, rendered.png_bytes.clone());
+        guard.insert_if_epoch(
+            sha256.to_owned(),
+            scale_permille,
+            rendered.png_bytes.clone(),
+            observed_epoch,
+        );
     }
 
     binary_media_response("image/png", rendered.png_bytes)
@@ -473,6 +500,24 @@ mod tests {
 
         cache.clear();
         assert_eq!(cache.stats(), (0, 0));
+    }
+
+    #[test]
+    fn insert_if_epoch_drops_stale_epoch_and_accepts_current_epoch() {
+        let mut cache = MediaTileCache::new(DEFAULT_MEDIA_CACHE_MAX_BYTES);
+        let stale_epoch = cache.epoch();
+        cache.clear();
+        let current_epoch = cache.epoch();
+        assert_ne!(stale_epoch, current_epoch);
+
+        let sha = "e".repeat(64);
+        assert!(!cache.insert_if_epoch(sha.clone(), 1000, vec![1, 2, 3], stale_epoch));
+        assert!(cache.get(&sha, 1000).is_none());
+        assert_eq!(cache.stats(), (0, 0));
+
+        assert!(cache.insert_if_epoch(sha.clone(), 1000, vec![4, 5, 6], current_epoch));
+        assert_eq!(cache.get(&sha, 1000), Some(vec![4, 5, 6]));
+        assert_eq!(cache.stats(), (1, 3));
     }
 
     #[test]

@@ -764,6 +764,48 @@ const STATIC_CORE_DDL: &[&str] = &[
      END",
 ];
 
+/// All core Schema v1 tables across Groups A–E (including the `search_fts` virtual table).
+pub(crate) const SCHEMA_V1_CORE_TABLES: &[&str] = &[
+    // Group A
+    "qbank_sources",
+    "qbank_releases",
+    "qbank_modules",
+    "qbank_lessons",
+    "questions",
+    "question_revisions",
+    "question_heads",
+    "answer_options",
+    "clinical_cases",
+    "clinical_case_revisions",
+    "clinical_case_members",
+    "media_assets",
+    "question_revision_media",
+    "qbank_release_questions",
+    "qbank_release_question_media",
+    "import_runs",
+    // Group B
+    "study_sessions",
+    "study_session_items",
+    "answer_attempts",
+    // Group C
+    "library_books",
+    "reading_positions",
+    "library_bookmarks",
+    "library_highlights",
+    // Group D
+    "flashcard_decks",
+    "flashcards",
+    "flashcard_media_blobs",
+    "srs_cards",
+    "srs_review_logs",
+    // Group E
+    "search_fts",
+    "sync_device_state",
+    "sync_outbox",
+    "sync_applied_events",
+    "sync_tombstones",
+];
+
 /// Builds the complete ordered list of DDL statements for Schema v1.
 pub(crate) fn schema_v1_statements() -> Vec<String> {
     let mut statements: Vec<String> = STATIC_CORE_DDL.iter().map(|s| (*s).to_string()).collect();

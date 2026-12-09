@@ -33,6 +33,44 @@ pub(crate) fn reject_unsafe_path_syntax(raw: &str) -> Result<PathBuf, String> {
     std::path::absolute(path).map_err(|e| format!("resolve path failed: {e}"))
 }
 
+pub(crate) fn path_starts_with_dir(abs_path: &Path, abs_dir: &Path) -> bool {
+    #[cfg(windows)]
+    {
+        let mut path_comps = abs_path.components();
+        for dir_comp in abs_dir.components() {
+            let Some(path_comp) = path_comps.next() else {
+                return false;
+            };
+            let matches = match (path_comp, dir_comp) {
+                (Component::Prefix(a), Component::Prefix(b)) => a
+                    .as_os_str()
+                    .to_string_lossy()
+                    .eq_ignore_ascii_case(&b.as_os_str().to_string_lossy()),
+                (Component::RootDir, Component::RootDir)
+                | (Component::CurDir, Component::CurDir)
+                | (Component::ParentDir, Component::ParentDir) => true,
+                (Component::Normal(a), Component::Normal(b)) => {
+                    a.to_string_lossy().to_lowercase() == b.to_string_lossy().to_lowercase()
+                }
+                _ => false,
+            };
+            if !matches {
+                return false;
+            }
+        }
+        true
+    }
+    #[cfg(not(windows))]
+    {
+        abs_path.starts_with(abs_dir)
+    }
+}
+
+pub(crate) fn path_is_strictly_inside_dir(abs_path: &Path, abs_dir: &Path) -> bool {
+    path_starts_with_dir(abs_path, abs_dir)
+        && abs_path.components().count() > abs_dir.components().count()
+}
+
 fn check_android_containment(abs: &Path, android_allowed_dir: Option<&Path>) -> Result<(), String> {
     #[cfg(target_os = "android")]
     {

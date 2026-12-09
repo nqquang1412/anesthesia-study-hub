@@ -54,18 +54,33 @@ struct TempZipCleanupGuard(Option<PathBuf>);
 
 impl TempZipCleanupGuard {
     fn new(raw_path: &str, tmp_dir: &Path) -> Self {
-        let candidate = Path::new(raw_path.trim());
-        let tracked = match (std::path::absolute(candidate), std::path::absolute(tmp_dir)) {
-            (Ok(abs_file), Ok(abs_tmp)) if abs_file.starts_with(&abs_tmp) => Some(abs_file),
-            _ => None,
+        let Ok(abs_file) = crate::commands::reject_unsafe_path_syntax(raw_path) else {
+            return Self(None);
         };
-        Self(tracked)
+        let Ok(abs_tmp) = std::path::absolute(tmp_dir) else {
+            return Self(None);
+        };
+        if abs_tmp
+            .components()
+            .any(|c| matches!(c, std::path::Component::ParentDir))
+        {
+            return Self(None);
+        }
+        if crate::commands::path_is_strictly_inside_dir(&abs_file, &abs_tmp) {
+            Self(Some(abs_file))
+        } else {
+            Self(None)
+        }
     }
 }
 
 impl Drop for TempZipCleanupGuard {
     fn drop(&mut self) {
         if let Some(path) = self.0.take()
+            && let Some(parent) = path.parent()
+            && let Ok(parent_md) = std::fs::symlink_metadata(parent)
+            && !crate::is_symlink_or_reparse(&parent_md)
+            && parent_md.is_dir()
             && let Ok(md) = std::fs::symlink_metadata(&path)
             && !crate::is_symlink_or_reparse(&md)
             && md.is_file()
@@ -73,6 +88,17 @@ impl Drop for TempZipCleanupGuard {
             let _ = std::fs::remove_file(path);
         }
     }
+}
+
+fn should_prune_backups(archive_path: &Path, backups_dir: &Path) -> Result<bool, String> {
+    let abs_archive = std::path::absolute(archive_path)
+        .map_err(|e| format!("resolve backup path failed: {e}"))?;
+    let abs_backups = std::path::absolute(backups_dir)
+        .map_err(|e| format!("resolve backups dir failed: {e}"))?;
+    Ok(crate::commands::path_is_strictly_inside_dir(
+        &abs_archive,
+        &abs_backups,
+    ))
 }
 
 fn sha256_hex(bytes: &[u8]) -> String {
@@ -343,11 +369,7 @@ pub async fn backup_create_archive(
             .map_err(|e| e.to_string())
         })?;
 
-        let abs_archive = std::path::absolute(&res.archive_path)
-            .map_err(|e| format!("resolve backup path failed: {e}"))?;
-        let abs_backups = std::path::absolute(&layout.backups_dir)
-            .map_err(|e| format!("resolve backups dir failed: {e}"))?;
-        let pruned_count = if abs_archive.starts_with(&abs_backups) {
+        let pruned_count = if should_prune_backups(&res.archive_path, &layout.backups_dir)? {
             prune_verified_backups(&layout.backups_dir, 7).map_err(|e| e.to_string())?
         } else {
             0
@@ -378,6 +400,11 @@ pub async fn backup_restore_archive(
     let layout = state.storage_layout.clone();
 
     tokio::task::spawn_blocking(move || {
+        media_cache
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .clear();
+
         let res = db_manager.run_with_closed_db(|| {
             restore_backup_zip(&layout, &validated_zip).map_err(|e| e.to_string())
         })?;
@@ -540,6 +567,76 @@ mod tests {
                 validate_output_file_path(bad, None).is_err(),
                 "output validator should reject {bad:?}"
             );
+        }
+    }
+
+    #[test]
+    fn temp_zip_cleanup_guard_never_deletes_parent_traversal_or_outside_files() {
+        let tmp = tempfile::tempdir().unwrap();
+        let layout = resolve_windows_data_root(tmp.path()).unwrap();
+
+        let victim_file = layout.secrets_dir.join("keep_me.txt");
+        std::fs::write(&victim_file, b"must survive").unwrap();
+
+        // Both forward-slash and backslash traversal strings pointing out of tmp_dir must be disarmed.
+        let slash_traversal = format!("{}/../secrets/keep_me.txt", layout.tmp_dir.display());
+        drop(TempZipCleanupGuard::new(&slash_traversal, &layout.tmp_dir));
+        assert!(
+            victim_file.is_file(),
+            "TempZipCleanupGuard must never delete tmp/../victim"
+        );
+
+        let backslash_traversal = format!("{}\\..\\secrets\\keep_me.txt", layout.tmp_dir.display());
+        drop(TempZipCleanupGuard::new(
+            &backslash_traversal,
+            &layout.tmp_dir,
+        ));
+        assert!(
+            victim_file.is_file(),
+            "TempZipCleanupGuard must never delete tmp\\..\\victim"
+        );
+
+        // Passing tmp_dir itself or an adjacent directory prefix must also do nothing.
+        drop(TempZipCleanupGuard::new(
+            &layout.tmp_dir.display().to_string(),
+            &layout.tmp_dir,
+        ));
+        assert!(layout.tmp_dir.is_dir());
+
+        // A valid temporary ZIP strictly inside tmp_dir IS removed on Drop.
+        let valid_tmp_zip = layout.tmp_dir.join("picked_import.zip");
+        std::fs::write(&valid_tmp_zip, b"PK\x05\x06").unwrap();
+        #[cfg(windows)]
+        let valid_raw = valid_tmp_zip.display().to_string().to_uppercase();
+        #[cfg(not(windows))]
+        let valid_raw = valid_tmp_zip.display().to_string();
+
+        drop(TempZipCleanupGuard::new(&valid_raw, &layout.tmp_dir));
+        assert!(
+            !valid_tmp_zip.exists(),
+            "valid temporary ZIP inside tmp_dir should be cleaned up on Drop"
+        );
+    }
+
+    #[test]
+    fn backup_prune_check_matches_case_insensitively_on_windows() {
+        #[cfg(windows)]
+        {
+            let archive = Path::new(r"d:\Dev\ASH\Data\Backups\custom.zip");
+            let backups_dir = Path::new(r"D:\dev\ash\data\backups");
+            assert!(should_prune_backups(archive, backups_dir).unwrap());
+
+            let sibling = Path::new(r"D:\dev\ash\data\backups_other\custom.zip");
+            assert!(!should_prune_backups(sibling, backups_dir).unwrap());
+        }
+        #[cfg(not(windows))]
+        {
+            let archive = Path::new("/tmp/ash/data/backups/custom.zip");
+            let backups_dir = Path::new("/tmp/ash/data/backups");
+            assert!(should_prune_backups(archive, backups_dir).unwrap());
+
+            let sibling = Path::new("/tmp/ash/data/backups_other/custom.zip");
+            assert!(!should_prune_backups(sibling, backups_dir).unwrap());
         }
     }
 }

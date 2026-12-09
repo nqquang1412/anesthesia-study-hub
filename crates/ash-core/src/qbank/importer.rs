@@ -188,9 +188,10 @@ where
     let mut srs_cards_reset = 0usize;
     for (question, outcome) in payload.questions.iter().zip(&outcomes) {
         update_question_head(&tx, outcome)?;
-        if outcome
-            .previous_active_revision_id
-            .is_some_and(|prev| prev != outcome.new_revision_id)
+        if outcome.revision_changed
+            && outcome
+                .previous_active_revision_id
+                .is_some_and(|prev| prev != outcome.new_revision_id)
         {
             let reset_rows = tx.execute(
                 "UPDATE srs_cards

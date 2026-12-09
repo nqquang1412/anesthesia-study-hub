@@ -20,6 +20,21 @@ class AshAndroidBridgeUnitTest {
     }
 
     @Test
+    fun isSupportedDocumentUri_requires_content_scheme_and_local_authority() {
+        assertTrue(SafValidators.isSupportedDocumentUri("content", "com.android.externalstorage.documents"))
+        assertTrue(SafValidators.isSupportedDocumentUri("content", "com.android.providers.downloads.documents"))
+        assertTrue(SafValidators.isSupportedDocumentUri("content", "com.android.providers.media.documents"))
+
+        assertFalse(SafValidators.isSupportedDocumentUri("file", "com.android.externalstorage.documents"))
+        assertFalse(SafValidators.isSupportedDocumentUri("http", "com.android.externalstorage.documents"))
+        assertFalse(SafValidators.isSupportedDocumentUri(null, "com.android.externalstorage.documents"))
+        assertFalse(SafValidators.isSupportedDocumentUri("", "com.android.externalstorage.documents"))
+        assertFalse(SafValidators.isSupportedDocumentUri("content", "com.google.android.apps.docs.storage"))
+        assertFalse(SafValidators.isSupportedDocumentUri("content", null))
+        assertFalse(SafValidators.isSupportedDocumentUri("content", ""))
+    }
+
+    @Test
     fun safValidators_enforces_zip_import_size_cap_and_mime_list() {
         assertEquals(64L * 1024L * 1024L, SafValidators.MAX_IMPORT_ZIP_BYTES)
         assertTrue(SafValidators.ZIP_IMPORT_MIME_TYPES.contains("application/zip"))
@@ -28,9 +43,13 @@ class AshAndroidBridgeUnitTest {
         assertTrue(SafValidators.isWithinZipSizeLimit(0L))
         assertTrue(SafValidators.isWithinZipSizeLimit(1024L))
         assertTrue(SafValidators.isWithinZipSizeLimit(SafValidators.MAX_IMPORT_ZIP_BYTES))
+        assertTrue(SafValidators.isWithinSizeLimit(512L, 1024L))
+        assertTrue(SafValidators.isWithinSizeLimit(1024L, 1024L))
 
         assertFalse(SafValidators.isWithinZipSizeLimit(-1L))
         assertFalse(SafValidators.isWithinZipSizeLimit(SafValidators.MAX_IMPORT_ZIP_BYTES + 1L))
+        assertFalse(SafValidators.isWithinSizeLimit(1025L, 1024L))
+        assertFalse(SafValidators.isWithinSizeLimit(0L, -1L))
     }
 
     @Test

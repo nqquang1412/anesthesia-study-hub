@@ -443,3 +443,110 @@ fn rolls_back_atomically_on_injected_failure_before_commit() {
     );
     verify_database_integrity(&conn).unwrap();
 }
+
+#[test]
+fn unchanged_question_with_diverged_head_does_not_reset_srs_cards() {
+    let tmp = tempfile::tempdir().unwrap();
+    let layout = resolve_windows_data_root(tmp.path()).unwrap();
+    let db_path = layout.db_dir.join("anesthesia.sqlite");
+    let mut conn = open_database(&db_path, &layout.backups_dir).unwrap();
+    let renderer = AshSvgRenderer::new_with_bundled_arimo().unwrap();
+
+    // 1. Import v1
+    let v1_zip = tmp.path().join("gmhs_v1.zip");
+    let mut v1_fixture = GmhsSyntheticFixture::new();
+    v1_fixture.write_zip(&v1_zip);
+    let now_v1 = 1_893_456_000_000i64;
+    import_gmhs_zip(&mut conn, &layout, &renderer, &v1_zip, now_v1).unwrap();
+
+    let (q1_id, q1_rev1_id): (i64, i64) = conn
+        .query_row(
+            "SELECT q.id, h.active_revision_id
+             FROM questions AS q
+             JOIN question_heads AS h ON h.question_id = q.id
+             WHERE q.external_id = 'LAB-Q1'",
+            [],
+            |r| Ok((r.get(0)?, r.get(1)?)),
+        )
+        .unwrap();
+
+    // 2. Import v2 changing LAB-Q1 -> creates rev2 and moves head to rev2
+    let v2_zip = tmp.path().join("gmhs_v2.zip");
+    let mut v2_fixture = GmhsSyntheticFixture::new();
+    v2_fixture.set_edition(2);
+    let q1_v2_stem = "LAB-Q1 bản v2 chuẩn";
+    v2_fixture.set_question_stem("LAB-Q1", q1_v2_stem);
+    v2_fixture.write_zip(&v2_zip);
+    let now_v2 = now_v1 + 60_000;
+    import_gmhs_zip(&mut conn, &layout, &renderer, &v2_zip, now_v2).unwrap();
+
+    let q1_rev2_id: i64 = conn
+        .query_row(
+            "SELECT upstream_revision_id FROM question_heads WHERE question_id = ?1",
+            [q1_id],
+            |r| r.get(0),
+        )
+        .unwrap();
+    assert_ne!(q1_rev1_id, q1_rev2_id);
+
+    // Pin active_revision_id back to rev1 while upstream_revision_id stays rev2,
+    // and attach an SRS card pinned to rev1 with a future due date.
+    conn.execute(
+        "UPDATE question_heads SET active_revision_id = ?1 WHERE question_id = ?2",
+        rusqlite::params![q1_rev1_id, q1_id],
+    )
+    .unwrap();
+    let future_due = now_v2 + 86_400_000;
+    conn.execute(
+        "INSERT INTO srs_cards (
+            card_id, card_kind, question_id, flashcard_id, pinned_revision_id,
+            state, stability, difficulty, due_epoch_ms, last_review_epoch_ms,
+            reps, lapses, is_suspended, created_ms, updated_ms
+        ) VALUES (
+            'qbank:gmhs:LAB-CATALOG:LAB-Q1', 'qbank', ?1, NULL, ?2,
+            'review', 7.0, 4.0, ?3, ?4, 3, 0, 0, ?4, ?4
+        )",
+        rusqlite::params![q1_id, q1_rev1_id, future_due, now_v2],
+    )
+    .unwrap();
+
+    // 3. Import v3 changing only LAB-Q2 (LAB-Q1 matches upstream rev2 unchanged!)
+    let v3_zip = tmp.path().join("gmhs_v3.zip");
+    let mut v3_fixture = GmhsSyntheticFixture::new();
+    v3_fixture.set_edition(3);
+    v3_fixture.set_question_stem("LAB-Q1", q1_v2_stem);
+    v3_fixture.set_question_stem("LAB-Q2", "LAB-Q2 bản v3 thay đổi");
+    v3_fixture.write_zip(&v3_zip);
+
+    let now_v3 = now_v2 + 60_000;
+    let s3 = import_gmhs_zip(&mut conn, &layout, &renderer, &v3_zip, now_v3).unwrap();
+    assert!(!s3.replay);
+    assert_eq!(s3.changed_count, 1);
+    assert_eq!(s3.unchanged_count, 4);
+    assert_eq!(
+        s3.srs_cards_reset, 0,
+        "unchanged question must not reset srs_cards even if active_revision_id != upstream_revision_id"
+    );
+
+    let (active_after, upstream_after): (i64, i64) = conn
+        .query_row(
+            "SELECT active_revision_id, upstream_revision_id
+             FROM question_heads WHERE question_id = ?1",
+            [q1_id],
+            |r| Ok((r.get(0)?, r.get(1)?)),
+        )
+        .unwrap();
+    assert_eq!(active_after, q1_rev1_id);
+    assert_eq!(upstream_after, q1_rev2_id);
+
+    let (due_after, pinned_after): (i64, Option<i64>) = conn
+        .query_row(
+            "SELECT due_epoch_ms, pinned_revision_id
+             FROM srs_cards WHERE card_id = 'qbank:gmhs:LAB-CATALOG:LAB-Q1'",
+            [],
+            |r| Ok((r.get(0)?, r.get(1)?)),
+        )
+        .unwrap();
+    assert_eq!(due_after, future_due);
+    assert_eq!(pinned_after, Some(q1_rev1_id));
+}

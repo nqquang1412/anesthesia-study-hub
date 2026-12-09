@@ -5,6 +5,7 @@ use crate::qbank::canonical_json::{
     StrictJsonValue, canonical_import_json, canonical_object_json, digest_canonical_object,
     sha256_import_text,
 };
+use crate::time::{UtcInstant, parse_rfc3339_utc};
 
 pub const IMPORT_COMPARISON_VERSION: i64 = 1;
 
@@ -1969,19 +1970,13 @@ pub(crate) fn is_windows_reserved_device_name(seg: &str) -> bool {
     false
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
-struct UtcInstant {
-    utc_seconds: i64,
-    trimmed_frac: String,
-}
-
 fn require_zoned_date(
     map: &JsonMap,
     key: &str,
     code: &'static str,
 ) -> Result<(String, UtcInstant), QBankImportError> {
     let raw = require_text(map, key, code)?;
-    let instant = parse_zoned_date(raw).ok_or(QBankImportError::InvalidPayload(code))?;
+    let instant = parse_rfc3339_utc(raw).ok_or(QBankImportError::InvalidPayload(code))?;
     Ok((raw.to_owned(), instant))
 }
 
@@ -1997,113 +1992,4 @@ fn require_source_dates(
         return Err(QBankImportError::InvalidPayload(code));
     }
     Ok((created, updated))
-}
-
-fn parse_zoned_date(s: &str) -> Option<UtcInstant> {
-    // Expected: YYYY-MM-DDTHH:MM:SS(.digits)?(Z|[+-]HH:MM)
-    let b = s.as_bytes();
-    if b.len() < 20 {
-        return None;
-    }
-    if b[4] != b'-' || b[7] != b'-' || b[10] != b'T' || b[13] != b':' || b[16] != b':' {
-        return None;
-    }
-    let year: i64 = parse_fixed_digits(&b[0..4])?;
-    let month: u8 = parse_fixed_digits(&b[5..7])? as u8;
-    let day: u8 = parse_fixed_digits(&b[8..10])? as u8;
-    let hour: i64 = parse_fixed_digits(&b[11..13])?;
-    let minute: i64 = parse_fixed_digits(&b[14..16])?;
-    let second: i64 = parse_fixed_digits(&b[17..19])?;
-
-    if !(1..=12).contains(&month) {
-        return None;
-    }
-    let max_day = days_in_month(year, month);
-    if day < 1 || day > max_day || hour > 23 || minute > 59 || second > 59 {
-        return None;
-    }
-
-    let mut pos = 19;
-    let mut trimmed_frac = String::new();
-    if b.get(pos) == Some(&b'.') {
-        pos += 1;
-        let frac_start = pos;
-        while b.get(pos).is_some_and(u8::is_ascii_digit) {
-            pos += 1;
-        }
-        if pos == frac_start {
-            return None;
-        }
-        let frac_str = std::str::from_utf8(&b[frac_start..pos]).ok()?;
-        trimmed_frac = frac_str.trim_end_matches('0').to_owned();
-    }
-
-    let offset_seconds: i64 = match b.get(pos) {
-        Some(&b'Z') => {
-            pos += 1;
-            0
-        }
-        Some(&b'+') | Some(&b'-') => {
-            let sign = if b[pos] == b'+' { 1 } else { -1 };
-            pos += 1;
-            if b.len() != pos + 5 || b[pos + 2] != b':' {
-                return None;
-            }
-            let off_h = parse_fixed_digits(&b[pos..pos + 2])?;
-            let off_m = parse_fixed_digits(&b[pos + 3..pos + 5])?;
-            if off_h > 23 || off_m > 59 {
-                return None;
-            }
-            pos += 5;
-            sign * (off_h * 3600 + off_m * 60)
-        }
-        _ => return None,
-    };
-
-    if pos != b.len() {
-        return None;
-    }
-
-    let days = days_from_civil(year, i64::from(month), i64::from(day));
-    let utc_seconds = days * 86_400 + hour * 3600 + minute * 60 + second - offset_seconds;
-
-    Some(UtcInstant {
-        utc_seconds,
-        trimmed_frac,
-    })
-}
-
-fn parse_fixed_digits(slice: &[u8]) -> Option<i64> {
-    if slice.is_empty() || !slice.iter().all(u8::is_ascii_digit) {
-        return None;
-    }
-    std::str::from_utf8(slice).ok()?.parse::<i64>().ok()
-}
-
-fn is_leap_year(year: i64) -> bool {
-    (year % 4 == 0 && year % 100 != 0) || (year % 400 == 0)
-}
-
-fn days_in_month(year: i64, month: u8) -> u8 {
-    match month {
-        1 | 3 | 5 | 7 | 8 | 10 | 12 => 31,
-        4 | 6 | 9 | 11 => 30,
-        2 => {
-            if is_leap_year(year) {
-                29
-            } else {
-                28
-            }
-        }
-        _ => 0,
-    }
-}
-
-fn days_from_civil(year: i64, month: i64, day: i64) -> i64 {
-    let y = if month <= 2 { year - 1 } else { year };
-    let era = if y >= 0 { y } else { y - 399 } / 400;
-    let yoe = y - era * 400;
-    let doy = (153 * (month + if month > 2 { -3 } else { 9 }) + 2) / 5 + day - 1;
-    let doe = yoe * 365 + yoe / 4 - yoe / 100 + doy;
-    era * 146_097 + doe - 719_468
 }

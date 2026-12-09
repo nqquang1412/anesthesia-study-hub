@@ -148,6 +148,10 @@ export function App() {
   const [importSummary, setImportSummary] = useState<ImportSummary | null>(null);
   const [importMs, setImportMs] = useState<number | null>(null);
   const [qbankStats, setQbankStats] = useState<QBankStats | null>(null);
+  const [qbankStatsError, setQbankStatsError] = useState<string | null>(null);
+  const [isSlice1Busy, setIsSlice1Busy] = useState<boolean>(false);
+  const slice1BusyRef = useRef<boolean>(false);
+  const ftsReqSeqRef = useRef<number>(0);
   const [ftsQuery, setFtsQuery] = useState<string>('');
   const [ftsHits, setFtsHits] = useState<FtsSearchHit[]>([]);
   const [ftsMs, setFtsMs] = useState<number | null>(null);
@@ -166,9 +170,17 @@ export function App() {
   }, []);
 
   const refreshQBankStats = useCallback(() => {
+    setQbankStatsError(null);
     invoke<QBankStats>('qbank_get_stats')
-      .then((stats) => setQbankStats(stats))
-      .catch((err) => setSlice1Error(String(err)));
+      .then((stats) => {
+        setQbankStats(stats);
+        setQbankStatsError(null);
+      })
+      .catch((err) => {
+        const msg = String(err);
+        setQbankStatsError(msg);
+        setSlice1Error(msg);
+      });
   }, []);
 
   useEffect(() => {
@@ -268,80 +280,99 @@ export function App() {
     }
   };
 
-  const handleSvgSelfCheck = async () => {
-    setSlice1Error(null);
-    setSlice1Status('Đang chạy svg_render_self_check (resvg + Arimo)...');
+  const runSlice1Action = async (action: () => Promise<void>) => {
+    if (slice1BusyRef.current) {
+      return;
+    }
+    slice1BusyRef.current = true;
+    setIsSlice1Busy(true);
     try {
-      const res = await invoke<SvgSelfCheckResult>('svg_render_self_check');
-      svgImgStartRef.current = performance.now();
-      setSvgRunSeq((seq) => seq + 1);
-      setSvgCheck(res);
-      setSvgImgStatus('Đang nạp PNG qua ashmedia://...');
-      setSlice1Status(
-        `SVG Arimo OK: ${res.width}x${res.height} px, ${res.pngBytes} B (${res.renderMs.toFixed(2)} ms)`,
-      );
-    } catch (err) {
-      setSlice1Error(String(err));
-      setSlice1Status('svg_render_self_check thất bại');
+      await action();
+    } finally {
+      slice1BusyRef.current = false;
+      setIsSlice1Busy(false);
     }
   };
 
-  const handleSecretSealerSelfCheck = async () => {
-    setSlice1Error(null);
-    setSlice1Status('Đang kiểm tra DPAPI / AndroidKeyStore...');
-    try {
-      const res = await invoke<string>('secret_sealer_self_check');
-      setSecretSealerStatus(res);
-      setSlice1Status(`Secret Sealer: ${res}`);
-    } catch (err) {
-      const msg = String(err);
-      setSecretSealerStatus(`Lỗi: ${msg}`);
-      setSlice1Error(msg);
-      setSlice1Status('Kiểm tra Secret Sealer thất bại');
-    }
-  };
+  const handleSvgSelfCheck = async () =>
+    runSlice1Action(async () => {
+      setSlice1Error(null);
+      setSlice1Status('Đang chạy svg_render_self_check (resvg + Arimo)...');
+      try {
+        const res = await invoke<SvgSelfCheckResult>('svg_render_self_check');
+        svgImgStartRef.current = performance.now();
+        setSvgRunSeq((seq) => seq + 1);
+        setSvgCheck(res);
+        setSvgImgStatus('Đang nạp PNG qua ashmedia://...');
+        setSlice1Status(
+          `SVG Arimo OK: ${res.width}x${res.height} px, ${res.pngBytes} B (${res.renderMs.toFixed(2)} ms)`,
+        );
+      } catch (err) {
+        setSlice1Error(String(err));
+        setSlice1Status('svg_render_self_check thất bại');
+      }
+    });
 
-  const handleImportGmhsPath = async () => {
-    setSlice1Error(null);
-    setSlice1Status('Đang nhập gói GMHS v1 (.zip)...');
-    const started = performance.now();
-    try {
-      const summary = await invoke<ImportSummary>('qbank_import_gmhs_zip', {
-        path: gmhsZipPath,
-      });
-      const elapsed = performance.now() - started;
-      setImportSummary(summary);
-      setImportMs(elapsed);
-      setSlice1Status(
-        `Đã nhập GMHS ${summary.catalogId} v${summary.catalogVersion} trong ${elapsed.toFixed(1)} ms`,
-      );
-      refreshQBankStats();
-    } catch (err) {
-      setSlice1Error(String(err));
-      setSlice1Status('Nhập gói GMHS v1 thất bại');
-    }
-  };
+  const handleSecretSealerSelfCheck = async () =>
+    runSlice1Action(async () => {
+      setSlice1Error(null);
+      setSlice1Status('Đang kiểm tra DPAPI / AndroidKeyStore...');
+      try {
+        const res = await invoke<string>('secret_sealer_self_check');
+        setSecretSealerStatus(res);
+        setSlice1Status(`Secret Sealer: ${res}`);
+      } catch (err) {
+        const msg = String(err);
+        setSecretSealerStatus(`Lỗi: ${msg}`);
+        setSlice1Error(msg);
+        setSlice1Status('Kiểm tra Secret Sealer thất bại');
+      }
+    });
 
-  const handleAndroidSafImportGmhs = async () => {
-    setSlice1Error(null);
-    setSlice1Status('Đang mở Android SAF chọn gói GMHS v1 (.zip)...');
-    const started = performance.now();
-    try {
-      const summary = await invoke<ImportSummary>('qbank_pick_and_import_gmhs_zip_android');
-      const elapsed = performance.now() - started;
-      setImportSummary(summary);
-      setImportMs(elapsed);
-      setSlice1Status(
-        `Đã nhập SAF GMHS ${summary.catalogId} v${summary.catalogVersion} trong ${elapsed.toFixed(1)} ms`,
-      );
-      refreshQBankStats();
-    } catch (err) {
-      setSlice1Error(String(err));
-      setSlice1Status('Nhập SAF GMHS v1 thất bại');
-    }
-  };
+  const handleImportGmhsPath = async () =>
+    runSlice1Action(async () => {
+      setSlice1Error(null);
+      setSlice1Status('Đang nhập gói GMHS v1 (.zip)...');
+      const started = performance.now();
+      try {
+        const summary = await invoke<ImportSummary>('qbank_import_gmhs_zip', {
+          path: gmhsZipPath,
+        });
+        const elapsed = performance.now() - started;
+        setImportSummary(summary);
+        setImportMs(elapsed);
+        setSlice1Status(
+          `Đã nhập GMHS ${summary.catalogId} v${summary.catalogVersion} trong ${elapsed.toFixed(1)} ms`,
+        );
+        refreshQBankStats();
+      } catch (err) {
+        setSlice1Error(String(err));
+        setSlice1Status('Nhập gói GMHS v1 thất bại');
+      }
+    });
+
+  const handleAndroidSafImportGmhs = async () =>
+    runSlice1Action(async () => {
+      setSlice1Error(null);
+      setSlice1Status('Đang mở Android SAF chọn gói GMHS v1 (.zip)...');
+      const started = performance.now();
+      try {
+        const summary = await invoke<ImportSummary>('qbank_pick_and_import_gmhs_zip_android');
+        const elapsed = performance.now() - started;
+        setImportSummary(summary);
+        setImportMs(elapsed);
+        setSlice1Status(
+          `Đã nhập SAF GMHS ${summary.catalogId} v${summary.catalogVersion} trong ${elapsed.toFixed(1)} ms`,
+        );
+        refreshQBankStats();
+      } catch (err) {
+        setSlice1Error(String(err));
+        setSlice1Status('Nhập SAF GMHS v1 thất bại');
+      }
+    });
 
   const runFtsSearch = async (queryText: string) => {
+    const reqId = ++ftsReqSeqRef.current;
     setSlice1Error(null);
     setSlice1Status('Đang truy vấn FTS5 tiếng Việt...');
     const started = performance.now();
@@ -351,11 +382,17 @@ export function App() {
         entityKind: null,
         limit: 20,
       });
+      if (reqId !== ftsReqSeqRef.current) {
+        return;
+      }
       const elapsed = performance.now() - started;
       setFtsHits(hits);
       setFtsMs(elapsed);
       setSlice1Status(`FTS5 trả ${hits.length} kết quả trong ${elapsed.toFixed(2)} ms`);
     } catch (err) {
+      if (reqId !== ftsReqSeqRef.current) {
+        return;
+      }
       setSlice1Error(String(err));
       setSlice1Status('Truy vấn FTS5 thất bại');
     }
@@ -366,49 +403,51 @@ export function App() {
     await runFtsSearch(ftsQuery);
   };
 
-  const handleCreateBackup = async () => {
-    setSlice1Error(null);
-    setSlice1Status('Đang tạo bản sao lưu ash_backup_v1.zip...');
-    const started = performance.now();
-    try {
-      const trimmedDest = backupDestInput.trim();
-      const res = await invoke<BackupResult>('backup_create_archive', {
-        destPath: trimmedDest.length > 0 ? trimmedDest : null,
-        includePdfs: includePdfsBackup,
-      });
-      const elapsed = performance.now() - started;
-      setBackupResult(res);
-      setBackupMs(elapsed);
-      setRestoreZipInput(res.archivePath);
-      setSlice1Status(
-        `Đã tạo backup ${res.fileCount} tệp (${res.archiveBytes} B) trong ${elapsed.toFixed(1)} ms`,
-      );
-    } catch (err) {
-      setSlice1Error(String(err));
-      setSlice1Status('Tạo bản sao lưu thất bại');
-    }
-  };
+  const handleCreateBackup = async () =>
+    runSlice1Action(async () => {
+      setSlice1Error(null);
+      setSlice1Status('Đang tạo bản sao lưu ash_backup_v1.zip...');
+      const started = performance.now();
+      try {
+        const trimmedDest = backupDestInput.trim();
+        const res = await invoke<BackupResult>('backup_create_archive', {
+          destPath: trimmedDest.length > 0 ? trimmedDest : null,
+          includePdfs: includePdfsBackup,
+        });
+        const elapsed = performance.now() - started;
+        setBackupResult(res);
+        setBackupMs(elapsed);
+        setRestoreZipInput(res.archivePath);
+        setSlice1Status(
+          `Đã tạo backup ${res.fileCount} tệp (${res.archiveBytes} B) trong ${elapsed.toFixed(1)} ms`,
+        );
+      } catch (err) {
+        setSlice1Error(String(err));
+        setSlice1Status('Tạo bản sao lưu thất bại');
+      }
+    });
 
-  const handleRestoreBackup = async () => {
-    setSlice1Error(null);
-    setSlice1Status('Đang khôi phục từ ash_backup_v1.zip...');
-    const started = performance.now();
-    try {
-      const res = await invoke<RestoreResult>('backup_restore_archive', {
-        zipPath: restoreZipInput,
-      });
-      const elapsed = performance.now() - started;
-      setRestoreResult(res);
-      setRestoreMs(elapsed);
-      setSlice1Status(
-        `Đã khôi phục schema v${res.schemaVersion}: ${res.restoredFiles} tệp trong ${elapsed.toFixed(1)} ms`,
-      );
-      refreshQBankStats();
-    } catch (err) {
-      setSlice1Error(String(err));
-      setSlice1Status('Khôi phục bản sao lưu thất bại');
-    }
-  };
+  const handleRestoreBackup = async () =>
+    runSlice1Action(async () => {
+      setSlice1Error(null);
+      setSlice1Status('Đang khôi phục từ ash_backup_v1.zip...');
+      const started = performance.now();
+      try {
+        const res = await invoke<RestoreResult>('backup_restore_archive', {
+          zipPath: restoreZipInput,
+        });
+        const elapsed = performance.now() - started;
+        setRestoreResult(res);
+        setRestoreMs(elapsed);
+        setSlice1Status(
+          `Đã khôi phục schema v${res.schemaVersion}: ${res.restoredFiles} tệp trong ${elapsed.toFixed(1)} ms`,
+        );
+        refreshQBankStats();
+      } catch (err) {
+        setSlice1Error(String(err));
+        setSlice1Status('Khôi phục bản sao lưu thất bại');
+      }
+    });
 
   const handleJumpSubmit = (e: React.FormEvent) => {
     e.preventDefault();
@@ -747,12 +786,15 @@ export function App() {
               <div className="font-mono tabular-nums max-w-full break-words rounded-md border px-2.5 py-1.5 text-xs" style={{ borderColor: 'var(--ash-border)', backgroundColor: 'var(--ash-surface-alt)' }}>
                 {qbankStats
                   ? `Sources: ${qbankStats.sourceCount} · Releases: ${qbankStats.releaseCount} · Modules: ${qbankStats.moduleCount} · Lessons: ${qbankStats.lessonCount} · Questions: ${qbankStats.questionCount} · Cases: ${qbankStats.caseCount} · SVG: ${qbankStats.svgAssetCount}`
-                  : 'Đang tải QBankStats...'}
+                  : qbankStatsError
+                    ? `Không tải được QBankStats: ${qbankStatsError}`
+                    : 'Đang tải QBankStats...'}
               </div>
               <button
                 type="button"
+                disabled={isSlice1Busy}
                 onClick={() => refreshQBankStats()}
-                className="inline-flex min-h-11 items-center gap-1.5 rounded-md border px-3 text-xs font-medium"
+                className="inline-flex min-h-11 items-center gap-1.5 rounded-md border px-3 text-xs font-medium disabled:opacity-50"
                 style={{
                   backgroundColor: 'var(--ash-surface-alt)',
                   borderColor: 'var(--ash-border)',
@@ -778,8 +820,9 @@ export function App() {
                 <div className="flex flex-wrap gap-2">
                   <button
                     type="button"
+                    disabled={isSlice1Busy}
                     onClick={() => void handleSvgSelfCheck()}
-                    className="inline-flex min-h-11 items-center gap-2 rounded-md px-3 text-xs font-medium"
+                    className="inline-flex min-h-11 items-center gap-2 rounded-md px-3 text-xs font-medium disabled:opacity-50"
                     style={{ backgroundColor: 'var(--ash-accent)', color: 'var(--ash-accent-text)' }}
                   >
                     <ImageIcon size={14} />
@@ -787,8 +830,9 @@ export function App() {
                   </button>
                   <button
                     type="button"
+                    disabled={isSlice1Busy}
                     onClick={() => void handleSecretSealerSelfCheck()}
-                    className="inline-flex min-h-11 items-center gap-2 rounded-md border px-3 text-xs font-medium"
+                    className="inline-flex min-h-11 items-center gap-2 rounded-md border px-3 text-xs font-medium disabled:opacity-50"
                     style={{
                       backgroundColor: 'var(--ash-surface)',
                       borderColor: 'var(--ash-border)',
@@ -801,9 +845,9 @@ export function App() {
                 </div>
               </div>
 
-              <div className="flex flex-wrap items-center justify-between gap-2 rounded border px-2.5 py-2 text-xs" style={{ borderColor: 'var(--ash-border)', backgroundColor: 'var(--ash-surface)' }}>
+              <div className="flex min-w-0 flex-wrap items-center justify-between gap-2 rounded border px-2.5 py-2 text-xs" style={{ borderColor: 'var(--ash-border)', backgroundColor: 'var(--ash-surface)' }}>
                 <span style={{ color: 'var(--ash-text-muted)' }}>Secret Sealer (DPAPI / AndroidKeyStore):</span>
-                <span className="font-mono" style={{ color: 'var(--ash-cobalt)' }}>{secretSealerStatus}</span>
+                <span className="font-mono min-w-0 break-words" style={{ color: 'var(--ash-cobalt)' }}>{secretSealerStatus}</span>
               </div>
 
               {svgCheck ? (
@@ -865,8 +909,9 @@ export function App() {
                   />
                   <button
                     type="button"
+                    disabled={isSlice1Busy}
                     onClick={() => void handleImportGmhsPath()}
-                    className="inline-flex min-h-11 shrink-0 items-center gap-2 rounded-md px-3 text-xs font-medium"
+                    className="inline-flex min-h-11 shrink-0 items-center gap-2 rounded-md px-3 text-xs font-medium disabled:opacity-50"
                     style={{ backgroundColor: 'var(--ash-accent)', color: 'var(--ash-accent-text)' }}
                   >
                     <FolderOpen size={14} />
@@ -875,8 +920,9 @@ export function App() {
                   {runtimeInfo?.platform === 'android' && (
                     <button
                       type="button"
+                      disabled={isSlice1Busy}
                       onClick={() => void handleAndroidSafImportGmhs()}
-                      className="inline-flex min-h-11 shrink-0 items-center gap-2 rounded-md border px-3 text-xs font-medium"
+                      className="inline-flex min-h-11 shrink-0 items-center gap-2 rounded-md border px-3 text-xs font-medium disabled:opacity-50"
                       style={{
                         backgroundColor: 'var(--ash-surface)',
                         borderColor: 'var(--ash-border)',
@@ -924,6 +970,7 @@ export function App() {
               <form onSubmit={(e) => void handleSearchFts(e)} className="flex min-w-0 flex-wrap gap-2">
                 <input
                   id="fts-query-input"
+                  aria-label="Từ khóa tìm kiếm FTS5 tiếng Việt"
                   type="text"
                   value={ftsQuery}
                   onChange={(e) => setFtsQuery(e.target.value)}
@@ -954,7 +1001,7 @@ export function App() {
                       setFtsQuery(preset);
                       void runFtsSearch(preset);
                     }}
-                    className="inline-flex min-h-9 items-center rounded border px-2.5 text-xs"
+                    className="inline-flex min-h-11 items-center rounded border px-2.5 text-xs"
                     style={{
                       backgroundColor: 'var(--ash-surface)',
                       borderColor: 'var(--ash-border)',
@@ -1019,6 +1066,7 @@ export function App() {
               <div className="flex min-w-0 flex-wrap gap-2">
                 <input
                   id="backup-dest-input"
+                  aria-label="Đường dẫn tệp sao lưu đích (tùy chọn)"
                   type="text"
                   value={backupDestInput}
                   onChange={(e) => setBackupDestInput(e.target.value)}
@@ -1032,8 +1080,9 @@ export function App() {
                 />
                 <button
                   type="button"
+                  disabled={isSlice1Busy}
                   onClick={() => void handleCreateBackup()}
-                  className="inline-flex min-h-11 shrink-0 items-center gap-2 rounded-md px-3 text-xs font-medium"
+                  className="inline-flex min-h-11 shrink-0 items-center gap-2 rounded-md px-3 text-xs font-medium disabled:opacity-50"
                   style={{ backgroundColor: 'var(--ash-accent)', color: 'var(--ash-accent-text)' }}
                 >
                   <Archive size={14} />
@@ -1056,6 +1105,7 @@ export function App() {
               <div className="flex min-w-0 flex-wrap gap-2">
                 <input
                   id="restore-zip-input"
+                  aria-label="Đường dẫn tệp sao lưu để khôi phục"
                   type="text"
                   value={restoreZipInput}
                   onChange={(e) => setRestoreZipInput(e.target.value)}
@@ -1069,8 +1119,9 @@ export function App() {
                 />
                 <button
                   type="button"
+                  disabled={isSlice1Busy}
                   onClick={() => void handleRestoreBackup()}
-                  className="inline-flex min-h-11 shrink-0 items-center gap-2 rounded-md border px-3 text-xs font-medium"
+                  className="inline-flex min-h-11 shrink-0 items-center gap-2 rounded-md border px-3 text-xs font-medium disabled:opacity-50"
                   style={{
                     backgroundColor: 'var(--ash-surface)',
                     borderColor: 'var(--ash-border)',

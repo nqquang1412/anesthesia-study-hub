@@ -18,7 +18,15 @@ object SafValidators {
         return authority in LOCAL_AUTHORITIES
     }
 
+    fun isSupportedDocumentUri(scheme: String?, authority: String?): Boolean {
+        return scheme == "content" && isLocalDocumentAuthority(authority ?: "")
+    }
+
+    fun isWithinSizeLimit(byteLength: Long, maxBytes: Long): Boolean {
+        return maxBytes >= 0L && byteLength in 0L..maxBytes
+    }
+
     fun isWithinZipSizeLimit(byteLength: Long): Boolean {
-        return byteLength in 0L..MAX_IMPORT_ZIP_BYTES
+        return isWithinSizeLimit(byteLength, MAX_IMPORT_ZIP_BYTES)
     }
 }
