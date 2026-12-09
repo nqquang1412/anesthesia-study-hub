@@ -651,24 +651,49 @@ impl KnowledgeIndex {
                 continue;
             }
 
+            let c_start = norm_byte_to_cluster[abs_start];
             let start_on_cluster_boundary = abs_start == 0
                 || norm_byte_to_cluster[abs_start - 1] != norm_byte_to_cluster[abs_start];
-            let end_on_cluster_boundary = abs_end == norm_buf.len()
-                || norm_byte_to_cluster[abs_end - 1] != norm_byte_to_cluster[abs_end];
-
-            let c_start = norm_byte_to_cluster[abs_start];
-            let c_end = norm_byte_to_cluster[abs_end - 1];
-
             let leading_boundary_ok = c_start == 0 || !clusters[c_start - 1].is_word_char;
-            let trailing_boundary_ok =
-                c_end + 1 >= clusters.len() || !clusters[c_end + 1].is_word_char;
 
-            if start_on_cluster_boundary
-                && end_on_cluster_boundary
-                && leading_boundary_ok
-                && trailing_boundary_ok
-            {
-                let pattern_idx = mat.pattern().as_usize();
+            if !start_on_cluster_boundary || !leading_boundary_ok {
+                cursor = cluster_norm_start[c_start + 1].max(abs_start + 1);
+                continue;
+            }
+
+            let mut matched_span: Option<(usize, usize, usize)> = None;
+            let mut candidate_end = abs_end;
+            let mut candidate_pat = mat.pattern().as_usize();
+
+            loop {
+                let end_on_cluster_boundary = candidate_end == norm_buf.len()
+                    || norm_byte_to_cluster[candidate_end - 1]
+                        != norm_byte_to_cluster[candidate_end];
+                let c_end = norm_byte_to_cluster[candidate_end - 1];
+                let trailing_boundary_ok =
+                    c_end + 1 >= clusters.len() || !clusters[c_end + 1].is_word_char;
+
+                if end_on_cluster_boundary && trailing_boundary_ok {
+                    matched_span = Some((candidate_pat, c_end, candidate_end));
+                    break;
+                }
+
+                // Retry shorter matches anchored at abs_start before advancing past c_start.
+                let limit = cluster_norm_start[c_end];
+                if limit <= abs_start {
+                    break;
+                }
+                let Some(shorter) = matcher.find(&norm_buf[abs_start..limit]) else {
+                    break;
+                };
+                if shorter.start() != 0 || shorter.end() == 0 {
+                    break;
+                }
+                candidate_end = abs_start + shorter.end();
+                candidate_pat = shorter.pattern().as_usize();
+            }
+
+            if let Some((pattern_idx, c_end, span_end)) = matched_span {
                 let canonical_term = self.canonical_terms[pattern_idx].clone();
                 let evidence_count = self.evidence_lists[pattern_idx].len();
                 let orig_byte_start = clusters[c_start].orig_byte_start;
@@ -680,7 +705,7 @@ impl KnowledgeIndex {
                     canonical_term,
                     evidence_count,
                 });
-                cursor = abs_end;
+                cursor = span_end;
             } else {
                 cursor = cluster_norm_start[c_start + 1].max(abs_start + 1);
             }

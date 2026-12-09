@@ -677,3 +677,109 @@ fn verifies_camel_case_serde_leftmost_longest_and_boundary_lengths() {
     assert!(res_json.get("printedPage").is_some());
     assert!(res_json.get("confidence").is_some());
 }
+
+#[test]
+fn falls_back_to_shorter_prefix_when_longer_match_fails_trailing_boundary() {
+    let conn = open_in_memory_database().unwrap();
+    let book_id = Uuid::new_v4().to_string();
+    insert_test_book(&conn, &book_id, "Preoperative Risk", 100, 1_700_000_000_000);
+
+    insert_test_highlight(
+        &conn,
+        TestHighlight {
+            id: "hl-asa",
+            book_id: &book_id,
+            page_index: 5,
+            quoted_text: "ASA physical status classification and Mallampati score",
+            note_text: "Risk stratification",
+            term_tags_json: r#"["ASA", "ASA I", "Mallampati", "Mallampati I"]"#,
+            updated_ms: 1_700_000_001_000,
+            deleted_at_ms: None,
+        },
+    );
+
+    let index = KnowledgeIndex::rebuild_from_db(&conn).unwrap();
+    let text = "Patient is ASA II with Mallampati II airway, unlike ASA I or Mallampati I.";
+    let spans = index.scan_text(text);
+    let pairs: Vec<(&str, &str)> = spans
+        .iter()
+        .map(|s| (s.matched_text.as_str(), s.canonical_term.as_str()))
+        .collect();
+    assert_eq!(
+        pairs,
+        vec![
+            ("ASA", "asa"),
+            ("Mallampati", "mallampati"),
+            ("ASA I", "asa i"),
+            ("Mallampati I", "mallampati i"),
+        ]
+    );
+    for span in &spans {
+        assert_eq!(
+            slice_utf16(text, span.start_utf16, span.end_utf16),
+            span.matched_text
+        );
+    }
+}
+
+#[test]
+fn citation_resolution_is_alias_order_independent_and_preserves_section_page_labels() {
+    // Regression: section-page labels starting with Roman letters must not be truncated
+    for (raw, expected_page) in [
+        ("Miller's Anesthesia, p. C-12", "C-12"),
+        ("Miller's Anesthesia, p. I-12", "I-12"),
+        ("Miller's Anesthesia, tr. D-5", "D-5"),
+        ("Miller's Anesthesia, pp. 1142-1145", "1142"),
+        ("Miller's Anesthesia, pp. xiv–xvi", "xiv"),
+    ] {
+        let parsed = parse_reference_source(raw);
+        assert_eq!(
+            parsed.printed_page.as_deref(),
+            Some(expected_page),
+            "unexpected printed_page for {raw:?}"
+        );
+    }
+
+    // Regression: short partial alias before exact alias must not shadow the exact alias score
+    let miller_id = Uuid::new_v4().to_string();
+    let comp_id = Uuid::new_v4().to_string();
+    let books = vec![
+        LibraryBookRecord {
+            id: miller_id.clone(),
+            title: "Textbook Alpha".to_string(),
+            authors: "Ronald Miller".to_string(),
+            citation_aliases: vec![
+                "Miller".to_string(),
+                "Miller's Anesthesia".to_string(),
+            ],
+            page_label_offset: 0,
+            file_rel_path: format!("library/books/{miller_id}.pdf"),
+            file_sha256: "e".repeat(64),
+            page_count: 2000,
+            file_size_bytes: 100,
+            last_opened_ms: None,
+            created_ms: 0,
+            updated_ms: 0,
+        },
+        LibraryBookRecord {
+            id: comp_id.clone(),
+            title: "Textbook Beta".to_string(),
+            authors: "Other".to_string(),
+            citation_aliases: vec!["Miller's".to_string()],
+            page_label_offset: 0,
+            file_rel_path: format!("library/books/{comp_id}.pdf"),
+            file_sha256: "f".repeat(64),
+            page_count: 500,
+            file_size_bytes: 100,
+            last_opened_ms: None,
+            created_ms: 0,
+            updated_ms: 0,
+        },
+    ];
+
+    let resolved = resolve_citation_against_books("Miller's Anesthesia, p. 100", &books, None)
+        .expect("exact alias should outrank shorter partial alias on competing book");
+    assert_eq!(resolved.book_id, miller_id);
+    assert_eq!(resolved.confidence, "alias");
+    assert_eq!(resolved.page_index, 99);
+}

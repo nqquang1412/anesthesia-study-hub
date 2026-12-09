@@ -177,12 +177,17 @@ fn extract_first_page_token(raw_tail: &str) -> Option<String> {
     }
 
     // Handle page ranges like "1142-1145" or "xiv–xvi" by taking the start page,
-    // while keeping alphanumeric page labels like "A-12" intact.
-    let candidate = if let Some((left, _right)) = first_chunk.split_once(['-', '–', '—']) {
+    // while keeping alphanumeric section-page labels like "A-12", "C-12", "I-12", "D-5" intact.
+    let candidate = if let Some((left, right)) = first_chunk.split_once(['-', '–', '—']) {
         let left_lower = left.to_ascii_lowercase();
-        if (!left.is_empty() && left.bytes().all(|b| b.is_ascii_digit()))
-            || is_valid_roman_numeral(&left_lower)
-        {
+        let right_lower = right.to_ascii_lowercase();
+        let both_digits = !left.is_empty()
+            && !right.is_empty()
+            && left.bytes().all(|b| b.is_ascii_digit())
+            && right.bytes().all(|b| b.is_ascii_digit());
+        let both_roman =
+            is_valid_roman_numeral(&left_lower) && is_valid_roman_numeral(&right_lower);
+        if both_digits || both_roman {
             left
         } else {
             first_chunk
@@ -533,28 +538,39 @@ fn score_book_match(
         return Some((400, hint_compact.len(), "exact"));
     }
 
+    let mut best_alias_match: Option<(u32, usize, &'static str)> = None;
     for alias in &book.citation_aliases {
         let (alias_compact, alias_words) = normalize_citation_keys(alias);
         if alias_compact.is_empty() {
             continue;
         }
-        if !hint_compact.is_empty() && alias_compact == hint_compact {
-            return Some((350, alias_compact.len(), "alias"));
-        }
-        if alias_compact.len() >= 3
+        let candidate = if !hint_compact.is_empty() && alias_compact == hint_compact {
+            Some((350, alias_compact.len(), "alias"))
+        } else if alias_compact.len() >= 3
             && (contains_whole_phrase(hint_compact, &alias_compact)
                 || contains_whole_phrase(raw_compact, &alias_compact)
                 || contains_whole_phrase(hint_words, &alias_words)
                 || contains_whole_phrase(raw_words, &alias_words))
         {
-            return Some((280, alias_compact.len(), "alias"));
-        }
-        if hint_compact.len() >= 4
+            Some((280, alias_compact.len(), "alias"))
+        } else if hint_compact.len() >= 4
             && (contains_whole_phrase(&alias_compact, hint_compact)
                 || contains_whole_phrase(&alias_words, hint_words))
         {
-            return Some((260, hint_compact.len(), "alias"));
+            Some((260, hint_compact.len(), "alias"))
+        } else {
+            None
+        };
+
+        if let Some((tier, tie_len, confidence)) = candidate
+            && best_alias_match
+                .is_none_or(|(best_tier, best_len, _)| (tier, tie_len) > (best_tier, best_len))
+        {
+            best_alias_match = Some((tier, tie_len, confidence));
         }
+    }
+    if best_alias_match.is_some() {
+        return best_alias_match;
     }
 
     if hint_compact.len() >= 4
