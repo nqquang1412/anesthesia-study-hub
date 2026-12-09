@@ -1,6 +1,8 @@
 [workspace]
 resolver = "2"
-members = []
+members = [
+    "crates/ash-storage",
+]
 
 [profile.release]
 opt-level = "s"
