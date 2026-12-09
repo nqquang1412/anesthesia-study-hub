@@ -20,15 +20,7 @@ pub fn parse_pdf_tile_uri(
     uri_path: &str,
     query: Option<&str>,
 ) -> Result<ParsedPdfTileUri, ProtocolError> {
-    if uri_path.is_empty() || uri_path.contains('\0') || uri_path.contains('\\') {
-        return Err(ProtocolError::BadRequest("invalid uri path".into()));
-    }
-    let lower = uri_path.to_ascii_lowercase();
-    if lower.contains("..") || lower.contains("%2e") || lower.contains("%5c") {
-        return Err(ProtocolError::BadRequest("path traversal rejected".into()));
-    }
-
-    let trimmed = uri_path.trim_start_matches('/');
+    let trimmed = super::validate_safe_uri_path(uri_path).map_err(ProtocolError::BadRequest)?;
     let mut parts = trimmed.split('/');
     let route = parts.next();
     let book_raw = parts.next();
@@ -53,34 +45,14 @@ pub fn parse_pdf_tile_uri(
         .parse()
         .map_err(|_| ProtocolError::BadRequest(format!("page_index overflow: {page_str}")))?;
 
-    let mut scale_permille = 1000u32;
-    if let Some(q) = query {
-        for pair in q.split('&').filter(|s| !s.is_empty()) {
-            if let Some((k, v)) = pair.split_once('=')
-                && k == "scale"
-            {
-                let parsed: u32 = v.parse().map_err(|_| {
-                    ProtocolError::BadRequest(format!("invalid scale query param: {v}"))
-                })?;
-                scale_permille = parsed.clamp(500, 3000);
-            }
-        }
-    }
+    let scale_permille =
+        super::parse_scale_permille(query).map_err(ProtocolError::BadRequest)?;
 
     Ok(ParsedPdfTileUri {
         book_id,
         page_index,
         scale_permille,
     })
-}
-
-fn text_response(status: http::StatusCode, msg: &str) -> http::Response<Vec<u8>> {
-    http::Response::builder()
-        .status(status)
-        .header(http::header::CONTENT_TYPE, "text/plain; charset=utf-8")
-        .header(http::header::ACCESS_CONTROL_ALLOW_ORIGIN, "*")
-        .body(msg.as_bytes().to_vec())
-        .expect("static response builder must succeed")
 }
 
 pub fn handle_ashpdf_request(
@@ -90,7 +62,7 @@ pub fn handle_ashpdf_request(
 ) -> http::Response<Vec<u8>> {
     let parsed = match parse_pdf_tile_uri(uri_path, query) {
         Ok(p) => p,
-        Err(err) => return text_response(http::StatusCode::BAD_REQUEST, &err.to_string()),
+        Err(err) => return super::text_response(http::StatusCode::BAD_REQUEST, &err.to_string()),
     };
 
     match engine.render_page_png(parsed.book_id, parsed.page_index, parsed.scale_permille) {
@@ -106,8 +78,8 @@ pub fn handle_ashpdf_request(
             err @ (ash_core::library::PdfError::BookNotOpen(_)
             | ash_core::library::PdfError::PageOutOfBounds { .. }
             | ash_core::library::PdfError::FileNotFound(_)),
-        ) => text_response(http::StatusCode::NOT_FOUND, &err.to_string()),
-        Err(err) => text_response(http::StatusCode::INTERNAL_SERVER_ERROR, &err.to_string()),
+        ) => super::text_response(http::StatusCode::NOT_FOUND, &err.to_string()),
+        Err(err) => super::text_response(http::StatusCode::INTERNAL_SERVER_ERROR, &err.to_string()),
     }
 }
 
@@ -115,13 +87,18 @@ pub fn handle_ashpdf_request(
 mod tests {
     use super::*;
     use std::path::PathBuf;
+    use std::sync::OnceLock;
 
-    fn win_pdfium_path() -> PathBuf {
-        PathBuf::from(env!("CARGO_MANIFEST_DIR"))
-            .join("vendor")
-            .join("pdfium")
-            .join("win-x64")
-            .join("pdfium.dll")
+    fn shared_test_engine() -> Arc<PdfEngine> {
+        static ENGINE: OnceLock<Arc<PdfEngine>> = OnceLock::new();
+        Arc::clone(ENGINE.get_or_init(|| {
+            let pdfium_path = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+                .join("vendor")
+                .join("pdfium")
+                .join("win-x64")
+                .join("pdfium.dll");
+            Arc::new(PdfEngine::new(Some(pdfium_path), 1024 * 1024).unwrap())
+        }))
     }
 
     fn build_single_page_pdf(text: &str) -> Vec<u8> {
@@ -183,7 +160,7 @@ mod tests {
 
     #[test]
     fn rejects_path_traversal_and_bad_uuid_with_400() {
-        let engine = Arc::new(PdfEngine::new(Some(win_pdfium_path()), 1024 * 1024).unwrap());
+        let engine = shared_test_engine();
         let r1 = handle_ashpdf_request(Arc::clone(&engine), "/render/../../secret/0", None);
         assert_eq!(r1.status(), http::StatusCode::BAD_REQUEST);
 
@@ -193,7 +170,7 @@ mod tests {
 
     #[test]
     fn returns_404_for_unopened_book_and_out_of_bounds_page() {
-        let engine = Arc::new(PdfEngine::new(Some(win_pdfium_path()), 1024 * 1024).unwrap());
+        let engine = shared_test_engine();
         let missing_id = Uuid::new_v4();
         let r1 = handle_ashpdf_request(
             Arc::clone(&engine),
@@ -221,7 +198,7 @@ mod tests {
 
     #[test]
     fn returns_200_png_with_private_cache_control_header() {
-        let engine = Arc::new(PdfEngine::new(Some(win_pdfium_path()), 1024 * 1024).unwrap());
+        let engine = shared_test_engine();
         let tmp_dir = std::env::temp_dir();
         let pdf_path = tmp_dir.join(format!("ash_proto_ok_{}.pdf", Uuid::new_v4()));
         std::fs::write(&pdf_path, build_single_page_pdf("Airway")).unwrap();

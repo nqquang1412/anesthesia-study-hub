@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { buildPdfTileUrl } from './protocol';
+import { buildPdfTileUrl, buildSvgMediaUrl } from './protocol';
 
 describe('buildPdfTileUrl', () => {
   it('builds_https_ashpdf_localhost_url_with_clamped_scale', () => {
@@ -7,5 +7,22 @@ describe('buildPdfTileUrl', () => {
     expect(buildPdfTileUrl(id, 4, 1500)).toBe(`https://ashpdf.localhost/render/${id}/4?scale=1500`);
     expect(buildPdfTileUrl(id, 0, 9999)).toBe(`https://ashpdf.localhost/render/${id}/0?scale=3000`);
     expect(buildPdfTileUrl(id, -3, 100)).toBe(`https://ashpdf.localhost/render/${id}/0?scale=500`);
+  });
+});
+
+describe('buildSvgMediaUrl', () => {
+  it('builds_https_ashmedia_localhost_svg_url_and_rejects_bad_sha256', () => {
+    const sha = 'a'.repeat(64);
+    expect(buildSvgMediaUrl(sha)).toBe(`https://ashmedia.localhost/svg/${sha}?scale=1000`);
+    expect(buildSvgMediaUrl(sha, 1500)).toBe(`https://ashmedia.localhost/svg/${sha}?scale=1500`);
+    expect(buildSvgMediaUrl(sha, 9999)).toBe(`https://ashmedia.localhost/svg/${sha}?scale=3000`);
+    expect(buildSvgMediaUrl(sha, 100)).toBe(`https://ashmedia.localhost/svg/${sha}?scale=500`);
+    expect(buildSvgMediaUrl(sha, Number.NaN)).toBe(`https://ashmedia.localhost/svg/${sha}?scale=1000`);
+
+    expect(() => buildSvgMediaUrl('')).toThrow();
+    expect(() => buildSvgMediaUrl('not-a-sha256')).toThrow();
+    expect(() => buildSvgMediaUrl('A'.repeat(64))).toThrow();
+    expect(() => buildSvgMediaUrl(`${'a'.repeat(63)}g`)).toThrow();
+    expect(() => buildSvgMediaUrl(`../${'a'.repeat(61)}`)).toThrow();
   });
 });

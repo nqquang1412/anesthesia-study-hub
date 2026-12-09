@@ -2,12 +2,26 @@ pub mod commands;
 pub mod protocols;
 
 use ash_core::library::{DEFAULT_TILE_CACHE_MAX_BYTES, PdfEngine};
+use ash_core::svg::AshSvgRenderer;
 use ash_storage::StorageLayout;
-use commands::spike::AppState;
+use commands::spike::{AppState, DbManager};
+use protocols::ashmedia::{DEFAULT_MEDIA_CACHE_MAX_BYTES, MediaTileCache};
 #[cfg(not(target_os = "android"))]
 use std::path::{Path, PathBuf};
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 use tauri::Manager;
+
+pub(crate) fn is_symlink_or_reparse(md: &std::fs::Metadata) -> bool {
+    #[cfg(windows)]
+    {
+        use std::os::windows::fs::MetadataExt;
+        const FILE_ATTRIBUTE_REPARSE_POINT: u32 = 0x0400;
+        if (md.file_attributes() & FILE_ATTRIBUTE_REPARSE_POINT) != 0 {
+            return true;
+        }
+    }
+    md.file_type().is_symlink()
+}
 
 #[cfg(not(target_os = "android"))]
 fn is_tauri_workspace_root(dir: &Path) -> bool {
@@ -149,6 +163,18 @@ pub fn run() {
                 PdfEngine::new(None, DEFAULT_TILE_CACHE_MAX_BYTES)
                     .map_err(|e| format!("initialize PdfEngine failed: {e}"))?,
             );
+            let svg_renderer = Arc::new(
+                AshSvgRenderer::new_with_bundled_arimo()
+                    .map_err(|e| format!("initialize AshSvgRenderer failed: {e}"))?,
+            );
+            let media_cache = Arc::new(Mutex::new(MediaTileCache::new(
+                DEFAULT_MEDIA_CACHE_MAX_BYTES,
+            )));
+            let db_path = storage_layout.db_dir.join("anesthesia.sqlite");
+            let db_manager = Arc::new(
+                DbManager::open(&db_path, &storage_layout.backups_dir)
+                    .map_err(|e| format!("initialize DbManager failed: {e}"))?,
+            );
 
             let platform = if cfg!(target_os = "android") {
                 "android"
@@ -158,6 +184,9 @@ pub fn run() {
 
             app.manage(AppState {
                 pdf_engine,
+                svg_renderer,
+                media_cache,
+                db_manager,
                 storage_layout,
                 platform,
             });
@@ -165,14 +194,7 @@ pub fn run() {
         })
         .register_asynchronous_uri_scheme_protocol("ashpdf", |ctx, request, responder| {
             if request.method() == http::Method::OPTIONS {
-                let resp = http::Response::builder()
-                    .status(http::StatusCode::NO_CONTENT)
-                    .header(http::header::ACCESS_CONTROL_ALLOW_ORIGIN, "*")
-                    .header(http::header::ACCESS_CONTROL_ALLOW_METHODS, "GET, OPTIONS")
-                    .header(http::header::ACCESS_CONTROL_ALLOW_HEADERS, "*")
-                    .body(Vec::new())
-                    .expect("preflight response builder must succeed");
-                responder.respond(resp);
+                responder.respond(protocols::cors_preflight_response());
                 return;
             }
 
@@ -189,6 +211,37 @@ pub fn run() {
                 responder.respond(response);
             });
         })
+        .register_asynchronous_uri_scheme_protocol("ashmedia", |ctx, request, responder| {
+            if request.method() == http::Method::OPTIONS {
+                responder.respond(protocols::cors_preflight_response());
+                return;
+            }
+            if request.method() != http::Method::GET {
+                responder.respond(protocols::text_response(
+                    http::StatusCode::METHOD_NOT_ALLOWED,
+                    "method not allowed",
+                ));
+                return;
+            }
+
+            let state = ctx.app_handle().state::<AppState>();
+            let layout = state.storage_layout.clone();
+            let renderer = Arc::clone(&state.svg_renderer);
+            let cache = Arc::clone(&state.media_cache);
+            let uri_path = request.uri().path().to_string();
+            let query = request.uri().query().map(str::to_string);
+
+            tauri::async_runtime::spawn_blocking(move || {
+                let response = protocols::ashmedia::handle_ashmedia_request(
+                    &layout,
+                    &renderer,
+                    &cache,
+                    &uri_path,
+                    query.as_deref(),
+                );
+                responder.respond(response);
+            });
+        })
         .invoke_handler(tauri::generate_handler![
             commands::spike::spike_get_runtime_info,
             commands::spike::spike_open_pdf_path,
@@ -197,6 +250,14 @@ pub fn run() {
             commands::spike::spike_close_book,
             commands::spike::spike_pick_and_import_pdf,
             commands::spike::spike_seal_unseal_self_check,
+            commands::slice1::qbank_import_gmhs_zip,
+            commands::slice1::qbank_pick_and_import_gmhs_zip_android,
+            commands::slice1::qbank_get_stats,
+            commands::slice1::qbank_search_fts,
+            commands::slice1::svg_render_self_check,
+            commands::slice1::secret_sealer_self_check,
+            commands::slice1::backup_create_archive,
+            commands::slice1::backup_restore_archive,
         ])
         .run(tauri::generate_context!())
         .expect("error while running Anesthesia Study Hub");

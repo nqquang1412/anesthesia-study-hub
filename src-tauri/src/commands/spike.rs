@@ -1,16 +1,104 @@
+use crate::protocols::ashmedia::MediaTileCache;
+use ash_core::db::{Connection, open_database};
 use ash_core::library::{
     DEFAULT_TILE_CACHE_MAX_BYTES, MAX_OPEN_DOCUMENTS, PdfEngine, PdfMemoryStats, PdfPageTextLayout,
 };
+use ash_core::svg::AshSvgRenderer;
 use ash_storage::StorageLayout;
 use serde::Serialize;
-use std::path::{Component, Path, PathBuf};
-use std::sync::Arc;
+use std::path::{Path, PathBuf};
+use std::sync::{Arc, Mutex};
 use std::time::Instant;
 use tauri::State;
 use uuid::Uuid;
 
+pub struct DbManager {
+    conn: Mutex<Option<Connection>>,
+    db_path: PathBuf,
+    backups_dir: PathBuf,
+}
+
+impl DbManager {
+    pub fn open(db_path: &Path, backups_dir: &Path) -> Result<Self, String> {
+        let conn = open_database(db_path, backups_dir)
+            .map_err(|e| format!("open database failed: {e}"))?;
+        Ok(Self {
+            conn: Mutex::new(Some(conn)),
+            db_path: db_path.to_path_buf(),
+            backups_dir: backups_dir.to_path_buf(),
+        })
+    }
+
+    fn ensure_open<'a>(
+        guard: &'a mut Option<Connection>,
+        db_path: &Path,
+        backups_dir: &Path,
+    ) -> Result<&'a mut Connection, String> {
+        if guard.is_none() {
+            let reopened = open_database(db_path, backups_dir)
+                .map_err(|e| format!("reopen database failed: {e}"))?;
+            *guard = Some(reopened);
+        }
+        Ok(guard.as_mut().expect("database connection initialized"))
+    }
+
+    pub fn with_conn<T, F>(&self, f: F) -> Result<T, String>
+    where
+        F: FnOnce(&Connection) -> Result<T, String>,
+    {
+        let mut guard = self
+            .conn
+            .lock()
+            .map_err(|_| "database mutex poisoned".to_string())?;
+        let conn = Self::ensure_open(&mut guard, &self.db_path, &self.backups_dir)?;
+        f(conn)
+    }
+
+    pub fn with_conn_mut<T, F>(&self, f: F) -> Result<T, String>
+    where
+        F: FnOnce(&mut Connection) -> Result<T, String>,
+    {
+        let mut guard = self
+            .conn
+            .lock()
+            .map_err(|_| "database mutex poisoned".to_string())?;
+        let conn = Self::ensure_open(&mut guard, &self.db_path, &self.backups_dir)?;
+        f(conn)
+    }
+
+    pub fn run_with_closed_db<T, F>(&self, f: F) -> Result<T, String>
+    where
+        F: FnOnce() -> Result<T, String>,
+    {
+        let mut guard = self
+            .conn
+            .lock()
+            .map_err(|_| "database mutex poisoned".to_string())?;
+        if let Some(conn) = guard.take() {
+            drop(conn);
+        }
+
+        let op_res = f();
+        let reopen_res = open_database(&self.db_path, &self.backups_dir)
+            .map(|conn| {
+                *guard = Some(conn);
+            })
+            .map_err(|e| format!("reopen database failed: {e}"));
+
+        match (op_res, reopen_res) {
+            (Ok(val), Ok(())) => Ok(val),
+            (Ok(_), Err(reopen_err)) => Err(reopen_err),
+            (Err(op_err), Ok(())) => Err(op_err),
+            (Err(op_err), Err(reopen_err)) => Err(format!("{op_err}; {reopen_err}")),
+        }
+    }
+}
+
 pub struct AppState {
     pub pdf_engine: Arc<PdfEngine>,
+    pub svg_renderer: Arc<AshSvgRenderer>,
+    pub media_cache: Arc<Mutex<MediaTileCache>>,
+    pub db_manager: Arc<DbManager>,
     pub storage_layout: StorageLayout,
     pub platform: &'static str,
 }
@@ -36,40 +124,7 @@ pub struct SpikeOpenPdfResult {
 }
 
 fn validate_open_pdf_path(raw: &str, layout: &StorageLayout) -> Result<PathBuf, String> {
-    let trimmed = raw.trim();
-    if trimmed.is_empty() || trimmed.contains('\0') {
-        return Err("empty or invalid PDF path".into());
-    }
-    if trimmed.starts_with(r"\\") {
-        return Err("UNC paths are not permitted".into());
-    }
-
-    let path = Path::new(trimmed);
-    for comp in path.components() {
-        if matches!(comp, Component::ParentDir) {
-            return Err("parent path traversal (..) is not permitted".into());
-        }
-    }
-
-    let abs = std::path::absolute(path).map_err(|e| format!("resolve path failed: {e}"))?;
-    let md = std::fs::symlink_metadata(&abs)
-        .map_err(|e| format!("cannot inspect PDF file {}: {e}", abs.display()))?;
-    if md.file_type().is_symlink() || !md.is_file() {
-        return Err("target must be a regular non-symlink PDF file".into());
-    }
-
-    #[cfg(target_os = "android")]
-    {
-        let books_abs = std::path::absolute(&layout.library_books_dir)
-            .map_err(|e| format!("resolve books dir failed: {e}"))?;
-        if !abs.starts_with(&books_abs) {
-            return Err("Android PDF paths must reside inside ash_data/library/books".into());
-        }
-    }
-    #[cfg(not(target_os = "android"))]
-    let _ = layout;
-
-    Ok(abs)
+    super::validate_input_file_path(raw, Some(&layout.library_books_dir))
 }
 
 #[tauri::command]

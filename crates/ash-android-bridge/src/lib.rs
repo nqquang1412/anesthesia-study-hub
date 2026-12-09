@@ -26,6 +26,13 @@ pub struct PickAndImportResult {
     pub byte_length: u64,
 }
 
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PickZipResult {
+    pub dest_path: String,
+    pub byte_length: u64,
+}
+
 #[cfg(target_os = "android")]
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -96,17 +103,39 @@ pub fn init_key_sealer<R: Runtime>() -> TauriPlugin<R> {
         .build()
 }
 
+#[cfg(target_os = "android")]
+async fn run_saf_plugin_async<R: Runtime, T: serde::de::DeserializeOwned>(
+    app: &AppHandle<R>,
+    method: &str,
+) -> Result<T, BridgeError> {
+    let handle = app.state::<SafBridgeHandle<R>>();
+    handle
+        .0
+        .run_mobile_plugin_async::<T>(method, serde_json::json!({}))
+        .await
+        .map_err(|e| BridgeError::InvokeFailed(e.to_string()))
+}
+
 pub async fn pick_and_import_pdf<R: Runtime>(
     app: &AppHandle<R>,
 ) -> Result<PickAndImportResult, BridgeError> {
     #[cfg(target_os = "android")]
     {
-        let handle = app.state::<SafBridgeHandle<R>>();
-        handle
-            .0
-            .run_mobile_plugin_async::<PickAndImportResult>("pickAndImportPdf", serde_json::json!({}))
-            .await
-            .map_err(|e| BridgeError::InvokeFailed(e.to_string()))
+        run_saf_plugin_async(app, "pickAndImportPdf").await
+    }
+    #[cfg(not(target_os = "android"))]
+    {
+        let _ = app;
+        Err(BridgeError::UnsupportedPlatform)
+    }
+}
+
+pub async fn pick_and_import_zip<R: Runtime>(
+    app: &AppHandle<R>,
+) -> Result<PickZipResult, BridgeError> {
+    #[cfg(target_os = "android")]
+    {
+        run_saf_plugin_async(app, "pickAndImportZip").await
     }
     #[cfg(not(target_os = "android"))]
     {

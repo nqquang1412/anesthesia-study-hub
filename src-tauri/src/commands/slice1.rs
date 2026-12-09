@@ -1,0 +1,545 @@
+use crate::commands::spike::{AppState, DbManager};
+use ash_core::backup::{
+    BackupOptions, create_backup_zip, prune_verified_backups, restore_backup_zip,
+};
+use ash_core::db::FtsSearchHit;
+use ash_core::qbank::{ImportSummary, QBankStats, import_gmhs_zip, query_qbank_stats};
+use ash_core::svg::AshSvgRenderer;
+use ash_storage::StorageLayout;
+use serde::Serialize;
+use sha2::{Digest, Sha256};
+use std::fmt::Write as _;
+use std::path::{Path, PathBuf};
+use std::sync::Arc;
+use std::time::{Instant, SystemTime, UNIX_EPOCH};
+use tauri::State;
+
+const SELF_CHECK_SVG: &str = r##"<svg xmlns="http://www.w3.org/2000/svg" width="320" height="120" viewBox="0 0 320 120" role="img" aria-label="Kiểm tra vẽ SVG Arimo">
+  <rect x="0" y="0" width="320" height="120" rx="8" fill="#0f2532"/>
+  <rect x="8" y="8" width="304" height="10" rx="4" fill="#147d73"/>
+  <text x="16" y="54" fill="#f1f5f9" font-family="Arial" font-size="19" font-weight="700">Gây mê hồi sức — GMHS v1</text>
+  <text x="16" y="88" fill="#94a3b8" font-family="Arial" font-size="15" font-weight="400">Đường thở khó · EtCO2 35 mmHg</text>
+</svg>"##;
+
+#[derive(Debug, Clone, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SvgSelfCheckResult {
+    pub sha256: String,
+    pub width: u32,
+    pub height: u32,
+    pub png_bytes: usize,
+    pub render_ms: f64,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct BackupResultDto {
+    pub archive_path: String,
+    pub archive_sha256: String,
+    pub archive_bytes: u64,
+    pub file_count: usize,
+    pub includes_pdfs: bool,
+    pub pruned_count: usize,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct RestoreResultDto {
+    pub schema_version: i32,
+    pub restored_files: usize,
+    pub restored_pdfs: usize,
+}
+
+struct TempZipCleanupGuard(Option<PathBuf>);
+
+impl TempZipCleanupGuard {
+    fn new(raw_path: &str, tmp_dir: &Path) -> Self {
+        let candidate = Path::new(raw_path.trim());
+        let tracked = match (std::path::absolute(candidate), std::path::absolute(tmp_dir)) {
+            (Ok(abs_file), Ok(abs_tmp)) if abs_file.starts_with(&abs_tmp) => Some(abs_file),
+            _ => None,
+        };
+        Self(tracked)
+    }
+}
+
+impl Drop for TempZipCleanupGuard {
+    fn drop(&mut self) {
+        if let Some(path) = self.0.take()
+            && let Ok(md) = std::fs::symlink_metadata(&path)
+            && !crate::is_symlink_or_reparse(&md)
+            && md.is_file()
+        {
+            let _ = std::fs::remove_file(path);
+        }
+    }
+}
+
+fn sha256_hex(bytes: &[u8]) -> String {
+    let digest = Sha256::digest(bytes);
+    let mut out = String::with_capacity(64);
+    for b in digest {
+        let _ = write!(&mut out, "{b:02x}");
+    }
+    out
+}
+
+fn current_epoch_ms() -> Result<i64, String> {
+    let dur = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map_err(|e| format!("system clock error: {e}"))?;
+    i64::try_from(dur.as_millis()).map_err(|_| "system clock overflow".to_string())
+}
+
+fn format_utc_timestamps(epoch_ms: i64) -> (String, String) {
+    let secs = epoch_ms.div_euclid(1000);
+    let millis = epoch_ms.rem_euclid(1000);
+    let days = secs.div_euclid(86_400);
+    let sod = secs.rem_euclid(86_400);
+
+    let hour = sod / 3600;
+    let minute = (sod % 3600) / 60;
+    let second = sod % 60;
+
+    // Howard Hinnant's civil-from-days algorithm
+    let z = days + 719_468;
+    let era = if z >= 0 { z } else { z - 146_096 } / 146_097;
+    let doe = (z - era * 146_097) as u64;
+    let yoe = (doe - doe / 1460 + doe / 36524 - doe / 146_096) / 365;
+    let y = (yoe as i64) + era * 400;
+    let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
+    let mp = (5 * doy + 2) / 153;
+    let d = doy - (153 * mp + 2) / 5 + 1;
+    let m = if mp < 10 { mp + 3 } else { mp - 9 };
+    let year = y + i64::from(m <= 2);
+
+    let rfc3339 = format!("{year:04}-{m:02}-{d:02}T{hour:02}:{minute:02}:{second:02}.{millis:03}Z");
+    let file_stamp = format!("{year:04}{m:02}{d:02}T{hour:02}{minute:02}{second:02}_{millis:03}Z");
+    (rfc3339, file_stamp)
+}
+
+fn import_gmhs_zip_blocking(
+    db_manager: &DbManager,
+    layout: &StorageLayout,
+    renderer: &AshSvgRenderer,
+    zip_path: &Path,
+) -> Result<ImportSummary, String> {
+    let now_ms = current_epoch_ms()?;
+    db_manager.with_conn_mut(|conn| {
+        import_gmhs_zip(conn, layout, renderer, zip_path, now_ms).map_err(|e| e.to_string())
+    })
+}
+
+pub fn run_svg_render_self_check(
+    layout: &StorageLayout,
+    renderer: &AshSvgRenderer,
+) -> Result<SvgSelfCheckResult, String> {
+    let svg_bytes = SELF_CHECK_SVG.as_bytes();
+    let sha256 = sha256_hex(svg_bytes);
+    ash_storage::atomic::write_svg_blob(layout, &sha256, svg_bytes).map_err(|e| e.to_string())?;
+
+    let started = Instant::now();
+    let rendered = renderer
+        .render_svg_to_png(svg_bytes, 1500)
+        .map_err(|e| e.to_string())?;
+    let render_ms = started.elapsed().as_secs_f64() * 1000.0;
+
+    Ok(SvgSelfCheckResult {
+        sha256,
+        width: rendered.width,
+        height: rendered.height,
+        png_bytes: rendered.png_bytes.len(),
+        render_ms,
+    })
+}
+
+#[cfg(windows)]
+pub fn run_windows_dpapi_self_check(layout: &StorageLayout) -> Result<String, String> {
+    let alias = format!("ash_slice1_probe_{}", uuid::Uuid::new_v4().simple());
+    let secret = b"ash_slice1_dpapi_roundtrip_probe";
+    let sealed_path = ash_storage::secrets::write_sealed_secret(layout, &alias, secret)
+        .map_err(|e| e.to_string())?;
+
+    let check_res = (|| -> Result<String, String> {
+        let envelope = std::fs::read_to_string(&sealed_path)
+            .map_err(|e| format!("read sealed DPAPI file failed: {e}"))?;
+        if !envelope.starts_with(ash_storage::secrets::DPAPI_ENVELOPE_PREFIX) {
+            return Err("DPAPI envelope prefix mismatch".into());
+        }
+        let unsealed =
+            ash_storage::secrets::read_sealed_secret(layout, &alias).map_err(|e| e.to_string())?;
+        if unsealed == secret {
+            Ok("PASS (Windows DPAPI CRYPTPROTECT_UI_FORBIDDEN round-trip)".into())
+        } else {
+            Err("Windows DPAPI round-trip mismatch".into())
+        }
+    })();
+
+    let cleanup_res = ash_storage::secrets::delete_sealed_secret(layout, &alias)
+        .map_err(|e| format!("cleanup sealed secret failed: {e}"));
+
+    match (check_res, cleanup_res) {
+        (Ok(status), Ok(())) => Ok(status),
+        (Ok(_), Err(cleanup_err)) => Err(cleanup_err),
+        (Err(err), Ok(())) => Err(err),
+        (Err(err), Err(cleanup_err)) => Err(format!("{err}; {cleanup_err}")),
+    }
+}
+
+#[tauri::command]
+pub async fn qbank_import_gmhs_zip(
+    state: State<'_, AppState>,
+    path: String,
+) -> Result<ImportSummary, String> {
+    let zip_path = super::validate_input_file_path(&path, Some(&state.storage_layout.root))?;
+    let db_manager = Arc::clone(&state.db_manager);
+    let layout = state.storage_layout.clone();
+    let renderer = Arc::clone(&state.svg_renderer);
+
+    tokio::task::spawn_blocking(move || {
+        import_gmhs_zip_blocking(&db_manager, &layout, &renderer, &zip_path)
+    })
+    .await
+    .map_err(|e| format!("join qbank_import_gmhs_zip failed: {e}"))?
+}
+
+#[tauri::command]
+pub async fn qbank_pick_and_import_gmhs_zip_android(
+    app: tauri::AppHandle,
+    state: State<'_, AppState>,
+) -> Result<ImportSummary, String> {
+    let picked = ash_android_bridge::pick_and_import_zip(&app)
+        .await
+        .map_err(|e| e.to_string())?;
+    let cleanup_guard =
+        TempZipCleanupGuard::new(&picked.dest_path, &state.storage_layout.tmp_dir);
+    let zip_path = super::validate_input_file_path(
+        &picked.dest_path,
+        Some(&state.storage_layout.tmp_dir),
+    )?;
+
+    let db_manager = Arc::clone(&state.db_manager);
+    let layout = state.storage_layout.clone();
+    let renderer = Arc::clone(&state.svg_renderer);
+
+    tokio::task::spawn_blocking(move || {
+        let _guard = cleanup_guard;
+        import_gmhs_zip_blocking(&db_manager, &layout, &renderer, &zip_path)
+    })
+    .await
+    .map_err(|e| format!("join qbank_pick_and_import_gmhs_zip_android failed: {e}"))?
+}
+
+#[tauri::command]
+pub async fn qbank_get_stats(state: State<'_, AppState>) -> Result<QBankStats, String> {
+    let db_manager = Arc::clone(&state.db_manager);
+    tokio::task::spawn_blocking(move || {
+        db_manager.with_conn(|conn| query_qbank_stats(conn).map_err(|e| e.to_string()))
+    })
+    .await
+    .map_err(|e| format!("join qbank_get_stats failed: {e}"))?
+}
+
+#[tauri::command]
+pub async fn qbank_search_fts(
+    state: State<'_, AppState>,
+    query: String,
+    entity_kind: Option<String>,
+    limit: Option<u32>,
+) -> Result<Vec<FtsSearchHit>, String> {
+    let db_manager = Arc::clone(&state.db_manager);
+    tokio::task::spawn_blocking(move || {
+        let normalized_kind = entity_kind
+            .as_deref()
+            .map(str::trim)
+            .filter(|s| !s.is_empty());
+        let effective_limit = limit.unwrap_or(20);
+        db_manager.with_conn(|conn| {
+            ash_core::db::fts::search_fts(conn, &query, normalized_kind, effective_limit)
+                .map_err(|e| e.to_string())
+        })
+    })
+    .await
+    .map_err(|e| format!("join qbank_search_fts failed: {e}"))?
+}
+
+#[tauri::command]
+pub async fn svg_render_self_check(
+    state: State<'_, AppState>,
+) -> Result<SvgSelfCheckResult, String> {
+    let layout = state.storage_layout.clone();
+    let renderer = Arc::clone(&state.svg_renderer);
+    tokio::task::spawn_blocking(move || run_svg_render_self_check(&layout, &renderer))
+        .await
+        .map_err(|e| format!("join svg_render_self_check failed: {e}"))?
+}
+
+#[tauri::command]
+pub async fn secret_sealer_self_check(
+    app: tauri::AppHandle,
+    state: State<'_, AppState>,
+) -> Result<String, String> {
+    #[cfg(windows)]
+    {
+        let _ = app;
+        let layout = state.storage_layout.clone();
+        tokio::task::spawn_blocking(move || run_windows_dpapi_self_check(&layout))
+            .await
+            .map_err(|e| format!("join secret_sealer_self_check failed: {e}"))?
+    }
+
+    #[cfg(target_os = "android")]
+    {
+        let _ = state;
+        let alias = "ash_slice1_keystore_v1";
+        let secret = "ash_slice1_keystore_roundtrip_probe";
+        let envelope = ash_android_bridge::seal_secret(&app, alias, secret)
+            .await
+            .map_err(|e| e.to_string())?;
+        let unsealed = ash_android_bridge::unseal_secret(&app, alias, &envelope)
+            .await
+            .map_err(|e| e.to_string())?;
+        if unsealed == secret && envelope.starts_with("v1:") {
+            Ok("PASS (AndroidKeyStore AES-256-GCM round-trip)".into())
+        } else {
+            Err("AndroidKeyStore round-trip mismatch".into())
+        }
+    }
+
+    #[cfg(all(not(windows), not(target_os = "android")))]
+    {
+        let _ = (app, state);
+        Err("secret_sealer_self_check is only supported on Windows and Android".into())
+    }
+}
+
+#[tauri::command]
+pub async fn backup_create_archive(
+    state: State<'_, AppState>,
+    dest_path: Option<String>,
+    include_pdfs: bool,
+) -> Result<BackupResultDto, String> {
+    let (now_rfc3339, file_stamp) = format_utc_timestamps(current_epoch_ms()?);
+    let target_zip = match dest_path {
+        Some(raw) => super::validate_output_file_path(&raw, Some(&state.storage_layout.root))?,
+        None => state
+            .storage_layout
+            .backups_dir
+            .join(format!("ash_backup_{file_stamp}.zip")),
+    };
+
+    let db_manager = Arc::clone(&state.db_manager);
+    let layout = state.storage_layout.clone();
+
+    tokio::task::spawn_blocking(move || {
+        let res = db_manager.with_conn(|conn| {
+            create_backup_zip(
+                conn,
+                &layout,
+                &target_zip,
+                BackupOptions { include_pdfs },
+                &now_rfc3339,
+            )
+            .map_err(|e| e.to_string())
+        })?;
+
+        let abs_archive = std::path::absolute(&res.archive_path)
+            .map_err(|e| format!("resolve backup path failed: {e}"))?;
+        let abs_backups = std::path::absolute(&layout.backups_dir)
+            .map_err(|e| format!("resolve backups dir failed: {e}"))?;
+        let pruned_count = if abs_archive.starts_with(&abs_backups) {
+            prune_verified_backups(&layout.backups_dir, 7).map_err(|e| e.to_string())?
+        } else {
+            0
+        };
+
+        Ok(BackupResultDto {
+            archive_path: res.archive_path.display().to_string(),
+            archive_sha256: res.archive_sha256,
+            archive_bytes: res.archive_bytes,
+            file_count: res.file_count,
+            includes_pdfs: res.includes_pdfs,
+            pruned_count,
+        })
+    })
+    .await
+    .map_err(|e| format!("join backup_create_archive failed: {e}"))?
+}
+
+#[tauri::command]
+pub async fn backup_restore_archive(
+    state: State<'_, AppState>,
+    zip_path: String,
+) -> Result<RestoreResultDto, String> {
+    let validated_zip =
+        super::validate_input_file_path(&zip_path, Some(&state.storage_layout.root))?;
+    let db_manager = Arc::clone(&state.db_manager);
+    let media_cache = Arc::clone(&state.media_cache);
+    let layout = state.storage_layout.clone();
+
+    tokio::task::spawn_blocking(move || {
+        let res = db_manager.run_with_closed_db(|| {
+            restore_backup_zip(&layout, &validated_zip).map_err(|e| e.to_string())
+        })?;
+
+        media_cache
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .clear();
+
+        Ok(RestoreResultDto {
+            schema_version: res.schema_version,
+            restored_files: res.restored_files,
+            restored_pdfs: res.restored_pdfs,
+        })
+    })
+    .await
+    .map_err(|e| format!("join backup_restore_archive failed: {e}"))?
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::commands::{validate_input_file_path, validate_output_file_path};
+    use crate::protocols::ashmedia::{DEFAULT_MEDIA_CACHE_MAX_BYTES, MediaTileCache};
+    use ash_core::svg::AshSvgRenderer;
+    use ash_storage::resolve_windows_data_root;
+    use std::sync::Mutex;
+
+    #[test]
+    fn svg_render_self_check_produces_valid_arimo_png_metrics() {
+        let tmp = tempfile::tempdir().unwrap();
+        let layout = resolve_windows_data_root(tmp.path()).unwrap();
+        let renderer = AshSvgRenderer::new_with_bundled_arimo().unwrap();
+
+        let res = run_svg_render_self_check(&layout, &renderer)
+            .expect("svg render self check must succeed");
+        assert_eq!(res.sha256.len(), 64);
+        assert!(
+            res.sha256
+                .bytes()
+                .all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f'))
+        );
+        assert!(res.width > 0);
+        assert!(res.height > 0);
+        assert!(res.png_bytes > 0);
+        assert!(res.render_ms >= 0.0);
+        assert!(
+            layout
+                .media_svg_dir
+                .join(format!("{}.svg", res.sha256))
+                .is_file()
+        );
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn windows_dpapi_self_check_round_trips_in_secrets_dir() {
+        let tmp = tempfile::tempdir().unwrap();
+        let layout = resolve_windows_data_root(tmp.path()).unwrap();
+
+        let status =
+            run_windows_dpapi_self_check(&layout).expect("Windows DPAPI self check must succeed");
+        assert_eq!(
+            status,
+            "PASS (Windows DPAPI CRYPTPROTECT_UI_FORBIDDEN round-trip)"
+        );
+
+        let remaining: Vec<_> = std::fs::read_dir(&layout.secrets_dir)
+            .unwrap()
+            .filter_map(Result::ok)
+            .collect();
+        assert!(
+            remaining.is_empty(),
+            "self-check must clean up probe secret"
+        );
+    }
+
+    #[test]
+    fn db_manager_releases_lock_during_restore_and_clears_media_cache() {
+        let tmp = tempfile::tempdir().unwrap();
+        let layout = resolve_windows_data_root(tmp.path()).unwrap();
+        let db_path = layout.db_dir.join("anesthesia.sqlite");
+        let db_manager = DbManager::open(&db_path, &layout.backups_dir).unwrap();
+
+        db_manager
+            .with_conn_mut(|conn| {
+                conn.execute(
+                    "INSERT INTO flashcard_decks (
+                        id, name, description, color_token, sort_order, is_default, created_ms, updated_ms
+                    ) VALUES ('deck-1', 'Airway', NULL, NULL, 0, 1, 100, 100)",
+                    [],
+                )
+                .map(|_| ())
+                .map_err(|e| e.to_string())
+            })
+            .unwrap();
+
+        let backup_zip = layout.backups_dir.join("test_backup.zip");
+        db_manager
+            .with_conn(|conn| {
+                create_backup_zip(
+                    conn,
+                    &layout,
+                    &backup_zip,
+                    BackupOptions {
+                        include_pdfs: false,
+                    },
+                    "2026-12-09T15:51:52Z",
+                )
+                .map(|_| ())
+                .map_err(|e| e.to_string())
+            })
+            .unwrap();
+
+        db_manager
+            .with_conn_mut(|conn| {
+                conn.execute(
+                    "INSERT INTO flashcard_decks (
+                        id, name, description, color_token, sort_order, is_default, created_ms, updated_ms
+                    ) VALUES ('deck-after', 'Post Backup', NULL, NULL, 1, 0, 200, 200)",
+                    [],
+                )
+                .map(|_| ())
+                .map_err(|e| e.to_string())
+            })
+            .unwrap();
+
+        let cache = Mutex::new(MediaTileCache::new(DEFAULT_MEDIA_CACHE_MAX_BYTES));
+        cache
+            .lock()
+            .unwrap()
+            .insert("d".repeat(64), 1000, vec![1, 2, 3, 4]);
+        assert_eq!(cache.lock().unwrap().stats(), (1, 4));
+
+        let restored = db_manager
+            .run_with_closed_db(|| restore_backup_zip(&layout, &backup_zip).map_err(|e| e.to_string()))
+            .expect("restore_backup_zip must succeed with closed db handle");
+        cache.lock().unwrap().clear();
+
+        assert_eq!(restored.schema_version, 1);
+        assert_eq!(cache.lock().unwrap().stats(), (0, 0));
+
+        let deck_count: i64 = db_manager
+            .with_conn(|conn| {
+                conn.query_row("SELECT COUNT(*) FROM flashcard_decks", [], |r| r.get(0))
+                    .map_err(|e| e.to_string())
+            })
+            .unwrap();
+        assert_eq!(deck_count, 1);
+    }
+
+    #[test]
+    fn rejects_invalid_and_traversal_user_paths() {
+        for bad in ["", "   ", "foo\0bar.zip", r"\\server\share\a.zip", "../a.zip"] {
+            assert!(
+                validate_input_file_path(bad, None).is_err(),
+                "input validator should reject {bad:?}"
+            );
+            assert!(
+                validate_output_file_path(bad, None).is_err(),
+                "output validator should reject {bad:?}"
+            );
+        }
+    }
+}

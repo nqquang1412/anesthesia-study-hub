@@ -2,6 +2,7 @@ package app.anesthesiastudyhub.bridge
 
 import android.app.Activity
 import android.content.Intent
+import android.net.Uri
 import androidx.activity.result.ActivityResult
 import app.tauri.annotation.ActivityCallback
 import app.tauri.annotation.Command
@@ -11,6 +12,7 @@ import app.tauri.plugin.JSObject
 import app.tauri.plugin.Plugin
 import java.io.File
 import java.io.FileOutputStream
+import java.io.IOException
 import java.util.UUID
 import java.util.concurrent.Executors
 
@@ -27,64 +29,101 @@ class AshSafStoragePlugin(private val activity: Activity) : Plugin(activity) {
         startActivityForResult(invoke, intent, "handlePdfPicked")
     }
 
-    @ActivityCallback
-    fun handlePdfPicked(invoke: Invoke, result: ActivityResult) {
+    @Command
+    fun pickAndImportZip(invoke: Invoke) {
+        val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
+            addCategory(Intent.CATEGORY_OPENABLE)
+            type = "*/*"
+            putExtra(Intent.EXTRA_MIME_TYPES, SafValidators.ZIP_IMPORT_MIME_TYPES.toTypedArray())
+        }
+        startActivityForResult(invoke, intent, "handleZipPicked")
+    }
+
+    private fun extractValidatedLocalUri(
+        invoke: Invoke,
+        result: ActivityResult,
+        fileKindLabel: String,
+    ): Uri? {
         if (result.resultCode != Activity.RESULT_OK) {
-            invoke.reject("Người dùng đã hủy chọn tệp PDF")
-            return
+            invoke.reject("Người dùng đã hủy chọn tệp $fileKindLabel")
+            return null
         }
 
         val uri = result.data?.data
         if (uri == null) {
-            invoke.reject("Không nhận được URI tệp PDF từ hệ thống")
-            return
+            invoke.reject("Không nhận được URI tệp $fileKindLabel từ hệ thống")
+            return null
         }
 
         val authority = uri.authority ?: ""
         if (!SafValidators.isLocalDocumentAuthority(authority)) {
-            invoke.reject("Chỉ cho phép tệp PDF lưu cục bộ trên máy (từ chối nguồn: $authority)")
-            return
+            invoke.reject("Chỉ cho phép tệp $fileKindLabel lưu cục bộ trên máy (từ chối nguồn: $authority)")
+            return null
         }
 
-        copyExecutor.execute {
-            var tmpFile: File? = null
-            try {
-                val booksDir = File(activity.filesDir, "ash_data/library/books")
-                if (!booksDir.exists() && !booksDir.mkdirs()) {
-                    invoke.reject("Không thể tạo thư mục lưu sách nội bộ")
-                    return@execute
-                }
+        return uri
+    }
 
-                val bookId = UUID.randomUUID().toString()
-                val destFile = File(booksDir, "$bookId.pdf")
-                tmpFile = File(booksDir, "$bookId.pdf.tmp")
+    private fun copyUriStreamToPrivateFile(
+        uri: Uri,
+        relativeDir: String,
+        fileName: String,
+        maxBytes: Long?,
+        fileKindLabel: String,
+    ): Pair<File, Long> {
+        val targetDir = File(activity.filesDir, relativeDir)
+        if (!targetDir.exists() && !targetDir.mkdirs()) {
+            throw IOException("Không thể tạo thư mục lưu $fileKindLabel nội bộ")
+        }
 
-                var totalBytes = 0L
-                val inputStream = activity.contentResolver.openInputStream(uri)
-                if (inputStream == null) {
-                    invoke.reject("Không thể đọc luồng dữ liệu PDF đã chọn")
-                    return@execute
-                }
+        val destFile = File(targetDir, fileName)
+        var tmpFile: File? = File(targetDir, "$fileName.tmp")
+        try {
+            var totalBytes = 0L
+            val inputStream = activity.contentResolver.openInputStream(uri)
+                ?: throw IOException("Không thể đọc luồng dữ liệu $fileKindLabel đã chọn")
 
-                inputStream.use { input ->
-                    FileOutputStream(tmpFile).use { output ->
-                        val buffer = ByteArray(64 * 1024)
-                        while (true) {
-                            val read = input.read(buffer)
-                            if (read <= 0) break
-                            output.write(buffer, 0, read)
-                            totalBytes += read
+            inputStream.use { input ->
+                FileOutputStream(tmpFile).use { output ->
+                    val buffer = ByteArray(64 * 1024)
+                    while (true) {
+                        val read = input.read(buffer)
+                        if (read <= 0) break
+                        if (maxBytes != null && (totalBytes > maxBytes - read)) {
+                            throw IllegalStateException(
+                                "Tệp $fileKindLabel vượt quá giới hạn tối đa ${maxBytes / (1024 * 1024)} MiB",
+                            )
                         }
-                        output.fd.sync()
+                        output.write(buffer, 0, read)
+                        totalBytes += read
                     }
+                    output.fd.sync()
                 }
+            }
 
-                if (!tmpFile.renameTo(destFile)) {
-                    invoke.reject("Không thể hoàn tất lưu tệp PDF vào kho nội bộ")
-                    tmpFile.delete()
-                    return@execute
-                }
-                tmpFile = null
+            if (tmpFile?.renameTo(destFile) != true) {
+                throw IOException("Không thể hoàn tất lưu tệp $fileKindLabel vào kho nội bộ")
+            }
+            tmpFile = null
+            return destFile to totalBytes
+        } finally {
+            tmpFile?.delete()
+        }
+    }
+
+    @ActivityCallback
+    fun handlePdfPicked(invoke: Invoke, result: ActivityResult) {
+        val uri = extractValidatedLocalUri(invoke, result, "PDF") ?: return
+        copyExecutor.execute {
+            try {
+                val bookId = UUID.randomUUID().toString()
+                val (destFile, totalBytes) = copyUriStreamToPrivateFile(
+                    uri = uri,
+                    relativeDir = "ash_data/library/books",
+                    fileName = "$bookId.pdf",
+                    maxBytes = null,
+                    fileKindLabel = "PDF",
+                )
 
                 val ret = JSObject().apply {
                     put("bookId", bookId)
@@ -93,8 +132,32 @@ class AshSafStoragePlugin(private val activity: Activity) : Plugin(activity) {
                 }
                 invoke.resolve(ret)
             } catch (err: Exception) {
-                tmpFile?.delete()
                 invoke.reject("Lỗi sao chép PDF qua SAF: ${err.message ?: err.javaClass.simpleName}")
+            }
+        }
+    }
+
+    @ActivityCallback
+    fun handleZipPicked(invoke: Invoke, result: ActivityResult) {
+        val uri = extractValidatedLocalUri(invoke, result, "ZIP") ?: return
+        copyExecutor.execute {
+            try {
+                val zipId = UUID.randomUUID().toString()
+                val (destFile, totalBytes) = copyUriStreamToPrivateFile(
+                    uri = uri,
+                    relativeDir = "ash_data/tmp",
+                    fileName = "$zipId.zip",
+                    maxBytes = SafValidators.MAX_IMPORT_ZIP_BYTES,
+                    fileKindLabel = "ZIP",
+                )
+
+                val ret = JSObject().apply {
+                    put("destPath", destFile.absolutePath)
+                    put("byteLength", totalBytes)
+                }
+                invoke.resolve(ret)
+            } catch (err: Exception) {
+                invoke.reject("Lỗi sao chép ZIP qua SAF: ${err.message ?: err.javaClass.simpleName}")
             }
         }
     }
