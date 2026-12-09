@@ -1,6 +1,7 @@
 pub mod canonical_json;
 pub mod gmhs_payload;
 pub mod gmhs_zip;
+pub mod importer;
 
 pub use canonical_json::{
     DEFAULT_MAX_JSON_NODES, StrictJsonValue, canonical_import_json, parse_strict_json_object,
@@ -12,6 +13,7 @@ pub use gmhs_payload::{
     ImportRelease, ValidatedGmhsPayload,
 };
 pub use gmhs_zip::{VerifiedGmhsArchive, read_and_verify_gmhs_zip};
+pub use importer::{ImportSummary, QBankStats, import_gmhs_zip, query_qbank_stats};
 
 use thiserror::Error;
 
@@ -40,5 +42,11 @@ pub enum QBankImportError {
 impl From<crate::svg::SvgError> for QBankImportError {
     fn from(err: crate::svg::SvgError) -> Self {
         Self::InvalidSvg(err.to_string())
+    }
+}
+
+impl From<rusqlite::Error> for QBankImportError {
+    fn from(err: rusqlite::Error) -> Self {
+        Self::Db(crate::db::DbError::from(err))
     }
 }
