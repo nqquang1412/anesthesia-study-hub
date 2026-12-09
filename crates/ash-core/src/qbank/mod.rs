@@ -2,6 +2,7 @@ pub mod canonical_json;
 pub mod gmhs_payload;
 pub mod gmhs_zip;
 pub mod importer;
+pub mod preview;
 
 pub use canonical_json::{
     DEFAULT_MAX_JSON_NODES, StrictJsonValue, canonical_import_json, parse_strict_json_object,
@@ -14,6 +15,10 @@ pub use gmhs_payload::{
 };
 pub use gmhs_zip::{VerifiedGmhsArchive, read_and_verify_gmhs_zip};
 pub use importer::{ImportSummary, QBankStats, import_gmhs_zip, query_qbank_stats};
+pub use preview::{
+    QBankPreviewDetail, QBankPreviewListItem, QBankPreviewMedia, QBankPreviewOption,
+    get_active_question_preview, list_active_questions_preview,
+};
 
 use thiserror::Error;
 
