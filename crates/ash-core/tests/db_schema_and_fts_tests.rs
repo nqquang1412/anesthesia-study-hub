@@ -658,15 +658,33 @@ fn fts5_matches_vietnamese_diacritics_d_stroke_and_escapes_punctuation() {
     .unwrap();
 
     let hits_folded = search_fts(&conn, "duong tho", None, 10).unwrap();
+    let hit_folded_q1 = hits_folded
+        .iter()
+        .find(|h| h.entity_id == "qbank:1")
+        .unwrap_or_else(|| panic!("folded 'duong tho' should match qbank:1, got {hits_folded:?}"));
     assert!(
-        hits_folded.iter().any(|h| h.entity_id == "qbank:1"),
-        "folded 'duong tho' should match qbank:1, got {hits_folded:?}"
+        hit_folded_q1.snippet.contains("Quản lý đường thở khó"),
+        "unaccented query snippet must preserve NFC diacritics & casing, got {:?}",
+        hit_folded_q1.snippet
+    );
+    let hit_folded_q2 = hits_folded
+        .iter()
+        .find(|h| h.entity_id == "qbank:2")
+        .unwrap_or_else(|| panic!("folded 'duong tho' should match qbank:2, got {hits_folded:?}"));
+    assert_eq!(
+        hit_folded_q2.snippet,
+        "Gây tê tại chỗ đường thở với lidocaine."
     );
 
     let hits_diacritic = search_fts(&conn, "đường thở", None, 10).unwrap();
+    let hit_dia_q1 = hits_diacritic
+        .iter()
+        .find(|h| h.entity_id == "qbank:1")
+        .expect("diacritic 'đường thở' should match qbank:1");
     assert!(
-        hits_diacritic.iter().any(|h| h.entity_id == "qbank:1"),
-        "diacritic 'đường thở' should match qbank:1"
+        hit_dia_q1.snippet.contains("Quản lý đường thở khó"),
+        "accented query snippet must preserve NFC diacritics & casing, got {:?}",
+        hit_dia_q1.snippet
     );
     assert!(
         !hits_diacritic.iter().any(|h| h.entity_id == "qbank:3"),
@@ -674,22 +692,53 @@ fn fts5_matches_vietnamese_diacritics_d_stroke_and_escapes_punctuation() {
     );
 
     let hits_d_stroke = search_fts(&conn, "dat noi khi quan", None, 10).unwrap();
+    let hit_d_stroke_q2 = hits_d_stroke
+        .iter()
+        .find(|h| h.entity_id == "qbank:2")
+        .expect("folded 'dat noi khi quan' should match qbank:2 via đ -> d folding");
     assert!(
-        hits_d_stroke.iter().any(|h| h.entity_id == "qbank:2"),
-        "folded 'dat noi khi quan' should match qbank:2 via đ -> d folding"
+        hit_d_stroke_q2.snippet.contains("Đặt nội khí quản"),
+        "unaccented d-stroke snippet must preserve 'Đặt' NFC casing, got {:?}",
+        hit_d_stroke_q2.snippet
     );
 
     // Decomposed NFD query must normalize to NFC before routing to *_nfc
     let hits_nfd = search_fts(&conn, "ga\u{0302}y me\u{0302}", None, 10).unwrap();
+    let hit_nfd_q4 = hits_nfd
+        .iter()
+        .find(|h| h.entity_id == "qbank:4")
+        .expect("NFD decomposed 'ga\\u{0302}y me\\u{0302}' must match NFC 'Gây mê'");
     assert!(
-        hits_nfd.iter().any(|h| h.entity_id == "qbank:4"),
-        "NFD decomposed 'ga\\u{{0302}}y me\\u{{0302}}' must match NFC 'Gây mê'"
+        hit_nfd_q4.snippet.contains("Gây mê"),
+        "NFD query snippet must preserve NFC 'Gây mê', got {:?}",
+        hit_nfd_q4.snippet
     );
     let hits_nfd_me = search_fts(&conn, "me\u{0302}", None, 10).unwrap();
     assert!(
         hits_nfd_me.iter().any(|h| h.entity_id == "qbank:4"),
         "NFD decomposed 'me\\u{{0302}}' must match NFC 'mê'"
     );
+
+    // Long body (>24 words): unaccented match near the end still produces an NFC windowed snippet
+    upsert_search_document(
+        &conn,
+        "qbank_question",
+        "qbank:long",
+        "Ghi chú hồi sức",
+        "Một hai ba bốn năm sáu bảy tám chín mười mười một mười hai mười ba mười bốn mười lăm mười sáu mười bảy mười tám mười chín hai mươi đặt ống nội khí quản cấp cứu.",
+    )
+    .unwrap();
+    let hits_long = search_fts(&conn, "ong noi khi quan cap cuu", None, 10).unwrap();
+    let hit_long = hits_long
+        .iter()
+        .find(|h| h.entity_id == "qbank:long")
+        .expect("long document should match unaccented query");
+    assert!(
+        hit_long.snippet.starts_with("...") && hit_long.snippet.contains("đặt ống nội khí quản cấp cứu."),
+        "windowed NFC snippet should preserve ellipsis and accented match, got {:?}",
+        hit_long.snippet
+    );
+    delete_search_document(&conn, "qbank_question", "qbank:long").unwrap();
 
     // Case-insensitive matching on Vietnamese diacritics and Đ/đ
     for q in ["đặt", "Đặt", "ĐẶT"] {

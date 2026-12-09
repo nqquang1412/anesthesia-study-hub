@@ -48,42 +48,53 @@ fn create_pre_migration_backup(
     Ok(())
 }
 
+fn check_supported_version(version: i32) -> Result<(), DbError> {
+    if version < 0 {
+        return Err(DbError::IntegrityFailed(format!(
+            "invalid negative schema user_version: {version}"
+        )));
+    }
+    if version > CURRENT_SCHEMA_VERSION {
+        return Err(DbError::UnsupportedFutureSchema {
+            found: version,
+            supported: CURRENT_SCHEMA_VERSION,
+        });
+    }
+    Ok(())
+}
+
 fn migrate_if_needed(
     conn: &mut Connection,
     backup_dir: Option<&Path>,
 ) -> Result<(), DbError> {
-    let current_version: i32 =
+    let initial_version: i32 =
         conn.pragma_query_value(None, "user_version", |row| row.get(0))?;
-
-    if current_version < 0 {
-        return Err(DbError::IntegrityFailed(format!(
-            "invalid negative schema user_version: {current_version}"
-        )));
-    }
-    if current_version > CURRENT_SCHEMA_VERSION {
-        return Err(DbError::UnsupportedFutureSchema {
-            found: current_version,
-            supported: CURRENT_SCHEMA_VERSION,
-        });
+    check_supported_version(initial_version)?;
+    if initial_version == CURRENT_SCHEMA_VERSION {
+        return Ok(());
     }
 
-    if current_version < CURRENT_SCHEMA_VERSION {
-        if current_version > 0
+    let tx = conn.transaction_with_behavior(TransactionBehavior::Exclusive)?;
+    let locked_version: i32 =
+        tx.pragma_query_value(None, "user_version", |row| row.get(0))?;
+    check_supported_version(locked_version)?;
+
+    if locked_version < CURRENT_SCHEMA_VERSION {
+        if locked_version > 0
             && let Some(dir) = backup_dir
         {
-            create_pre_migration_backup(conn, dir, current_version)?;
+            create_pre_migration_backup(&tx, dir, locked_version)?;
         }
 
-        let tx = conn.transaction_with_behavior(TransactionBehavior::Exclusive)?;
-        if current_version == 0 {
+        if locked_version == 0 {
             for stmt in schema_v1_statements() {
                 tx.execute_batch(&stmt)?;
             }
         }
         tx.pragma_update(None, "user_version", CURRENT_SCHEMA_VERSION)?;
-        tx.commit()?;
     }
 
+    tx.commit()?;
     Ok(())
 }
 
@@ -172,5 +183,37 @@ mod tests {
             .pragma_query_value(None, "user_version", |r| r.get(0))
             .unwrap();
         assert_eq!(version, CURRENT_SCHEMA_VERSION);
+    }
+
+    #[test]
+    fn concurrent_open_database_initializes_schema_once_without_toctou_race() {
+        use std::sync::{Arc, Barrier};
+
+        let tmp = tempfile::tempdir().unwrap();
+        let db_path = tmp.path().join("concurrent.sqlite");
+        let backup_dir = tmp.path().join("backups");
+
+        let thread_count = 6;
+        let barrier = Arc::new(Barrier::new(thread_count));
+        let mut handles = Vec::with_capacity(thread_count);
+
+        for _ in 0..thread_count {
+            let b = Arc::clone(&barrier);
+            let db = db_path.clone();
+            let bak = backup_dir.clone();
+            handles.push(std::thread::spawn(move || {
+                b.wait();
+                let conn = open_database(&db, &bak).unwrap();
+                let version: i32 = conn
+                    .pragma_query_value(None, "user_version", |r| r.get(0))
+                    .unwrap();
+                assert_eq!(version, CURRENT_SCHEMA_VERSION);
+                verify_database_integrity(&conn).unwrap();
+            }));
+        }
+
+        for h in handles {
+            h.join().unwrap();
+        }
     }
 }
