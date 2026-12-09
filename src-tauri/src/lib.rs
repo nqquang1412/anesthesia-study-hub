@@ -44,10 +44,18 @@ fn resolve_desktop_project_root() -> Result<PathBuf, String> {
 fn init_storage_layout<R: tauri::Runtime>(_app: &tauri::AppHandle<R>) -> Result<StorageLayout, String> {
     #[cfg(target_os = "android")]
     {
-        let files_dir = _app
+        let data_dir = _app
             .path()
             .app_local_data_dir()
             .map_err(|e| format!("resolve app_local_data_dir failed: {e}"))?;
+        let files_dir = if data_dir.ends_with("files") {
+            data_dir
+        } else {
+            let candidate = data_dir.join("files");
+            std::fs::create_dir_all(&candidate)
+                .map_err(|e| format!("create android files dir failed: {e}"))?;
+            candidate
+        };
         ash_storage::resolve_android_data_root(&files_dir).map_err(|e| e.to_string())
     }
 

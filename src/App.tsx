@@ -107,6 +107,9 @@ export function App() {
     const onCompositionStart = () => setIsComposing(true);
     const onCompositionEnd = () => setIsComposing(false);
     const onKeyDown = (event: KeyboardEvent) => {
+      if (event.ctrlKey || event.metaKey || event.altKey) {
+        return;
+      }
       if (!TRACKED_STUDY_KEYS.has(event.key)) {
         return;
       }
