@@ -1,0 +1,432 @@
+import {
+  BookOpen,
+  Layers,
+  LayoutGrid,
+  Moon,
+  PanelLeftClose,
+  PanelLeftOpen,
+  Search,
+  Settings,
+  Stethoscope,
+  Sun,
+  Type,
+} from 'lucide-react';
+import { type ReactNode, useState } from 'react';
+
+export type AppSection = 'library' | 'qbank-preview' | 'settings' | 'dashboard' | 'flashcards';
+
+export interface AppShellProps {
+  activeSection: AppSection;
+  onSelectSection: (s: AppSection) => void;
+  theme: 'dark' | 'light';
+  onToggleTheme: () => void;
+  serifReading: boolean;
+  onToggleSerif: () => void;
+  hideMobileChrome?: boolean;
+  onOpenCommandPalette: () => void;
+  breadcrumbTitle: string;
+  breadcrumbSub?: string;
+  children: ReactNode;
+}
+
+interface NavItemConfig {
+  id: AppSection;
+  label: string;
+  badge?: string;
+  icon: typeof BookOpen;
+}
+
+const PRIMARY_NAV_ITEMS: NavItemConfig[] = [
+  { id: 'library', label: 'Thư viện PDF', icon: BookOpen },
+  { id: 'qbank-preview', label: 'QBank Preview', icon: Stethoscope },
+  { id: 'settings', label: 'Cài đặt', icon: Settings },
+];
+
+const UPCOMING_NAV_ITEMS: NavItemConfig[] = [
+  { id: 'dashboard', label: 'Tổng quan', badge: 'Sắp mở', icon: LayoutGrid },
+  { id: 'flashcards', label: 'Thẻ Cloze', badge: 'Sắp mở', icon: Layers },
+];
+
+function SectionIcon({ section, size }: { section: AppSection; size: number }) {
+  switch (section) {
+    case 'library':
+      return <BookOpen size={size} aria-hidden="true" />;
+    case 'qbank-preview':
+      return <Stethoscope size={size} aria-hidden="true" />;
+    case 'settings':
+      return <Settings size={size} aria-hidden="true" />;
+    case 'dashboard':
+      return <LayoutGrid size={size} aria-hidden="true" />;
+    case 'flashcards':
+      return <Layers size={size} aria-hidden="true" />;
+  }
+}
+
+export function AppShell({
+  activeSection,
+  onSelectSection,
+  theme,
+  onToggleTheme,
+  serifReading,
+  onToggleSerif,
+  hideMobileChrome = false,
+  onOpenCommandPalette,
+  breadcrumbTitle,
+  breadcrumbSub,
+  children,
+}: AppShellProps) {
+  const [sidebarCollapsed, setSidebarCollapsed] = useState<boolean>(false);
+
+  const isUpcomingActive = activeSection === 'dashboard' || activeSection === 'flashcards';
+
+  return (
+    <div
+      data-theme={theme}
+      className={`ash-shell ${sidebarCollapsed ? 'is-collapsed' : ''} ${serifReading ? 'reading-serif' : ''}`}
+    >
+      <aside className="sidebar" aria-label="Điều hướng chính">
+        <div className="sb-head">
+          {!sidebarCollapsed ? (
+            <span className="brand-lockup">
+              <span className="brand-dot">
+                <Stethoscope size={14} aria-hidden="true" />
+              </span>
+              <span>Anesthesia</span>
+            </span>
+          ) : (
+            <span className="brand-dot" title="Anesthesia Study Hub">
+              <Stethoscope size={14} aria-hidden="true" />
+            </span>
+          )}
+
+          {!sidebarCollapsed && (
+            <button
+              type="button"
+              onClick={() => setSidebarCollapsed(true)}
+              className="sb-collapse-btn"
+              title="Thu gọn thanh bên"
+              aria-label="Thu gọn thanh bên"
+            >
+              <PanelLeftClose size={15} aria-hidden="true" />
+            </button>
+          )}
+        </div>
+
+        {!sidebarCollapsed ? (
+          <button
+            type="button"
+            onClick={onOpenCommandPalette}
+            className="sb-search"
+            aria-label="Tìm nhanh (Ctrl+K)"
+          >
+            <span className="inline-flex items-center gap-2">
+              <Search size={14} aria-hidden="true" />
+              <span>Tìm nhanh</span>
+            </span>
+            <span className="inline-flex items-center gap-1">
+              <span className="keycap">Ctrl</span>
+              <span className="keycap">K</span>
+            </span>
+          </button>
+        ) : (
+          <div className="flex flex-col items-center gap-1">
+            <button
+              type="button"
+              onClick={() => setSidebarCollapsed(false)}
+              className="sb-collapse-btn"
+              title="Mở rộng thanh bên"
+              aria-label="Mở rộng thanh bên"
+            >
+              <PanelLeftOpen size={16} aria-hidden="true" />
+            </button>
+            <button
+              type="button"
+              onClick={onOpenCommandPalette}
+              className="sb-collapse-btn"
+              title="Tìm nhanh (Ctrl+K)"
+              aria-label="Tìm nhanh (Ctrl+K)"
+            >
+              <Search size={16} aria-hidden="true" />
+            </button>
+          </div>
+        )}
+
+        <div className="sb-divider" />
+        {!sidebarCollapsed && <span className="sb-section-label">Điều hướng</span>}
+
+        <nav className="sb-nav" aria-label="4 trụ cột chính">
+          {PRIMARY_NAV_ITEMS.map((item) => {
+            const Icon = item.icon;
+            const isActive = activeSection === item.id;
+            return (
+              <button
+                key={item.id}
+                type="button"
+                onClick={() => onSelectSection(item.id)}
+                className="sb-row"
+                title={item.label}
+                aria-label={item.label}
+                aria-current={isActive ? 'page' : undefined}
+              >
+                <span className="inline-flex justify-center">
+                  <Icon size={17} aria-hidden="true" />
+                </span>
+                {!sidebarCollapsed && <span className="truncate">{item.label}</span>}
+                {!sidebarCollapsed && item.badge && (
+                  <span className="font-mono text-xs" style={{ color: 'var(--text-muted)' }}>
+                    {item.badge}
+                  </span>
+                )}
+              </button>
+            );
+          })}
+        </nav>
+
+        <div className="sb-divider" />
+        {!sidebarCollapsed && <span className="sb-section-label">Sắp mở (Slice 3–4)</span>}
+
+        <nav className="sb-nav" aria-label="Tính năng sắp mở">
+          {UPCOMING_NAV_ITEMS.map((item) => {
+            const Icon = item.icon;
+            const isActive = activeSection === item.id;
+            return (
+              <button
+                key={item.id}
+                type="button"
+                onClick={() => onSelectSection(item.id)}
+                className="sb-row"
+                title={`${item.label} · ${item.badge ?? ''}`}
+                aria-label={item.label}
+                aria-current={isActive ? 'page' : undefined}
+              >
+                <span className="inline-flex justify-center">
+                  <Icon size={17} aria-hidden="true" />
+                </span>
+                {!sidebarCollapsed && <span className="truncate">{item.label}</span>}
+                {!sidebarCollapsed && item.badge && (
+                  <span className="font-mono text-[11px]" style={{ color: 'var(--text-muted)' }}>
+                    {item.badge}
+                  </span>
+                )}
+              </button>
+            );
+          })}
+        </nav>
+
+        <div className="sb-footer">
+          {!sidebarCollapsed ? (
+            <div className="flex gap-2">
+              <button
+                type="button"
+                onClick={onToggleTheme}
+                className="ghost-btn flex-1 justify-center"
+                title={
+                  theme === 'dark'
+                    ? 'Đang dùng Matte Obsidian · chuyển sang Warm Archival Ivory'
+                    : 'Đang dùng Warm Archival Ivory · chuyển sang Matte Obsidian'
+                }
+                aria-label={theme === 'dark' ? 'Chuyển sang giao diện Sáng' : 'Chuyển sang giao diện Tối'}
+              >
+                {theme === 'dark' ? (
+                  <Moon size={14} aria-hidden="true" />
+                ) : (
+                  <Sun size={14} aria-hidden="true" />
+                )}
+                <span>{theme === 'dark' ? 'Tối' : 'Sáng'}</span>
+              </button>
+              <button
+                type="button"
+                onClick={onToggleSerif}
+                aria-pressed={serifReading}
+                className={`ghost-btn flex-1 justify-center ${serifReading ? 'is-active' : ''}`}
+                title="Chuyển kiểu chữ đọc sách Serif / Sans"
+                aria-label={serifReading ? 'Đang bật chữ Serif' : 'Đang bật chữ Sans'}
+              >
+                <Type size={14} aria-hidden="true" />
+                <span>{serifReading ? 'Serif' : 'Sans'}</span>
+              </button>
+            </div>
+          ) : (
+            <div className="flex flex-col items-center gap-1">
+              <button
+                type="button"
+                onClick={onToggleTheme}
+                className="sb-row"
+                title={theme === 'dark' ? 'Chuyển sang Warm Archival Ivory' : 'Chuyển sang Matte Obsidian'}
+                aria-label="Đổi giao diện Sáng / Tối"
+              >
+                {theme === 'dark' ? (
+                  <Moon size={16} aria-hidden="true" />
+                ) : (
+                  <Sun size={16} aria-hidden="true" />
+                )}
+              </button>
+              <button
+                type="button"
+                onClick={onToggleSerif}
+                aria-pressed={serifReading}
+                className="sb-row"
+                title={serifReading ? 'Kiểu chữ đọc: Serif' : 'Kiểu chữ đọc: Sans'}
+                aria-label="Đổi kiểu chữ Serif / Sans"
+              >
+                <Type size={16} aria-hidden="true" />
+              </button>
+            </div>
+          )}
+        </div>
+      </aside>
+
+      <header className="top-crumb" aria-label="Thanh tiêu đề">
+        <div className="crumb-left">
+          <SectionIcon section={activeSection} size={16} />
+          <span className="truncate">{breadcrumbTitle}</span>
+          {breadcrumbSub && (
+            <>
+              <span style={{ color: 'var(--text-muted)' }}>·</span>
+              <span className="truncate font-normal" style={{ color: 'var(--text-secondary)' }}>
+                {breadcrumbSub}
+              </span>
+            </>
+          )}
+        </div>
+
+        <div className="flex shrink-0 items-center gap-3">
+          <button
+            type="button"
+            onClick={onOpenCommandPalette}
+            className="ghost-btn"
+            aria-label="Mở bảng lệnh nhanh"
+          >
+            <Search size={14} aria-hidden="true" />
+            <span>Bảng lệnh</span>
+            <span className="keycap">Ctrl+K</span>
+          </button>
+          <span
+            className="inline-flex items-center gap-1.5 text-xs"
+            style={{ color: 'var(--text-muted)' }}
+          >
+            <span
+              className="inline-block h-1.5 w-1.5 rounded-full"
+              style={{ backgroundColor: 'var(--ok)' }}
+              aria-hidden="true"
+            />
+            <span>Ngoại tuyến</span>
+          </span>
+        </div>
+      </header>
+
+      <header
+        className={`mobile-topbar ${hideMobileChrome ? 'is-hidden' : ''}`}
+        aria-label="Thanh tiêu đề di động"
+      >
+        <div className="flex min-w-0 flex-1 items-center gap-2 pl-1">
+          <SectionIcon section={activeSection} size={16} />
+          <div className="min-w-0">
+            <div className="truncate text-sm font-medium">{breadcrumbTitle}</div>
+            {breadcrumbSub && (
+              <div className="truncate text-xs" style={{ color: 'var(--text-muted)' }}>
+                {breadcrumbSub}
+              </div>
+            )}
+          </div>
+        </div>
+
+        <div className="flex shrink-0 items-center gap-1">
+          <button
+            type="button"
+            onClick={onOpenCommandPalette}
+            className="inline-flex min-h-12 min-w-12 items-center justify-center rounded-lg border"
+            style={{
+              backgroundColor: 'var(--bg-card)',
+              borderColor: 'var(--border)',
+              color: 'var(--text-secondary)',
+            }}
+            aria-label="Tìm nhanh"
+          >
+            <Search size={18} aria-hidden="true" />
+          </button>
+          <button
+            type="button"
+            onClick={onToggleSerif}
+            aria-pressed={serifReading}
+            className="inline-flex min-h-12 min-w-12 items-center justify-center rounded-lg border text-xs font-medium"
+            style={{
+              backgroundColor: serifReading ? 'var(--bg-raised)' : 'var(--bg-card)',
+              borderColor: serifReading ? 'var(--border-strong)' : 'var(--border)',
+              color: serifReading ? 'var(--text-primary)' : 'var(--text-secondary)',
+            }}
+            aria-label={serifReading ? 'Kiểu chữ Serif' : 'Kiểu chữ Sans'}
+          >
+            <Type size={18} aria-hidden="true" />
+          </button>
+          <button
+            type="button"
+            onClick={onToggleTheme}
+            className="inline-flex min-h-12 min-w-12 items-center justify-center rounded-lg border"
+            style={{
+              backgroundColor: 'var(--bg-card)',
+              borderColor: 'var(--border)',
+              color: 'var(--text-secondary)',
+            }}
+            aria-label={theme === 'dark' ? 'Chuyển sang giao diện Sáng' : 'Chuyển sang giao diện Tối'}
+          >
+            {theme === 'dark' ? (
+              <Moon size={18} aria-hidden="true" />
+            ) : (
+              <Sun size={18} aria-hidden="true" />
+            )}
+          </button>
+        </div>
+      </header>
+
+      <main className={`main-stage ${hideMobileChrome ? 'pb-4 md:pb-0' : 'pb-24 md:pb-0'}`}>
+        {children}
+      </main>
+
+      <nav
+        className={`floating-pill ${hideMobileChrome ? 'is-hidden' : ''}`}
+        aria-label="Điều hướng di động 4 trụ cột"
+      >
+        <button
+          type="button"
+          onClick={() => onSelectSection('library')}
+          className="pill-tab min-h-12"
+          aria-current={activeSection === 'library' ? 'page' : undefined}
+        >
+          <BookOpen size={18} aria-hidden="true" />
+          <span>Thư viện</span>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => onSelectSection('qbank-preview')}
+          className="pill-tab min-h-12"
+          aria-current={activeSection === 'qbank-preview' ? 'page' : undefined}
+        >
+          <Stethoscope size={18} aria-hidden="true" />
+          <span>QBank</span>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => onSelectSection('settings')}
+          className="pill-tab min-h-12"
+          aria-current={activeSection === 'settings' ? 'page' : undefined}
+        >
+          <Settings size={18} aria-hidden="true" />
+          <span>Cài đặt</span>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => onSelectSection('dashboard')}
+          className="pill-tab min-h-12"
+          aria-current={isUpcomingActive ? 'page' : undefined}
+        >
+          <LayoutGrid size={18} aria-hidden="true" />
+          <span>Sắp mở</span>
+        </button>
+      </nav>
+    </div>
+  );
+}

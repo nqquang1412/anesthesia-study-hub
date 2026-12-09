@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { shouldIgnoreGlobalShortcut } from './keyboard';
+import { isGlobalChordShortcut, shouldIgnoreGlobalShortcut } from './keyboard';
 
 describe('shouldIgnoreGlobalShortcut', () => {
   it('ignores_shortcuts_inside_input_textarea_and_contenteditable', () => {
@@ -23,5 +23,139 @@ describe('shouldIgnoreGlobalShortcut', () => {
   it('allows_study_shortcuts_outside_inputs_when_not_composing', () => {
     const button = document.createElement('button');
     expect(shouldIgnoreGlobalShortcut({ isComposing: false, keyCode: 72 }, button, false)).toBe(false);
+  });
+});
+
+describe('isGlobalChordShortcut', () => {
+  it('detects_ctrl_k_and_ctrl_f_only_when_not_composing', () => {
+    const searchInput = document.createElement('input');
+    document.body.appendChild(searchInput);
+    searchInput.focus();
+
+    try {
+      expect(document.activeElement).toBe(searchInput);
+
+      expect(
+        isGlobalChordShortcut(
+          {
+            ctrlKey: true,
+            metaKey: false,
+            altKey: false,
+            key: 'k',
+            isComposing: false,
+            keyCode: 75,
+          },
+          'k',
+          false,
+        ),
+      ).toBe(true);
+
+      expect(
+        isGlobalChordShortcut(
+          {
+            ctrlKey: false,
+            metaKey: true,
+            altKey: false,
+            key: 'K',
+            isComposing: false,
+            keyCode: 75,
+          },
+          'k',
+          false,
+        ),
+      ).toBe(true);
+
+      expect(
+        isGlobalChordShortcut(
+          {
+            ctrlKey: true,
+            metaKey: false,
+            altKey: false,
+            key: 'f',
+            isComposing: false,
+            keyCode: 70,
+          },
+          'f',
+          false,
+        ),
+      ).toBe(true);
+
+      expect(
+        isGlobalChordShortcut(
+          {
+            ctrlKey: true,
+            metaKey: false,
+            altKey: false,
+            key: 'k',
+            isComposing: true,
+            keyCode: 75,
+          },
+          'k',
+          false,
+        ),
+      ).toBe(false);
+
+      expect(
+        isGlobalChordShortcut(
+          {
+            ctrlKey: true,
+            metaKey: false,
+            altKey: false,
+            key: 'f',
+            isComposing: false,
+            keyCode: 229,
+          },
+          'f',
+          false,
+        ),
+      ).toBe(false);
+
+      expect(
+        isGlobalChordShortcut(
+          {
+            ctrlKey: true,
+            metaKey: false,
+            altKey: false,
+            key: 'k',
+            isComposing: false,
+            keyCode: 75,
+          },
+          'k',
+          true,
+        ),
+      ).toBe(false);
+
+      expect(
+        isGlobalChordShortcut(
+          {
+            ctrlKey: false,
+            metaKey: false,
+            altKey: false,
+            key: 'k',
+            isComposing: false,
+            keyCode: 75,
+          },
+          'k',
+          false,
+        ),
+      ).toBe(false);
+
+      expect(
+        isGlobalChordShortcut(
+          {
+            ctrlKey: true,
+            metaKey: false,
+            altKey: true,
+            key: 'k',
+            isComposing: false,
+            keyCode: 75,
+          },
+          'k',
+          false,
+        ),
+      ).toBe(false);
+    } finally {
+      searchInput.remove();
+    }
   });
 });

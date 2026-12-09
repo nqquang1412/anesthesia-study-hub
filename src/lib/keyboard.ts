@@ -37,3 +37,17 @@ export function shouldIgnoreGlobalShortcut(
   }
   return false;
 }
+
+export function isGlobalChordShortcut(
+  event: Pick<KeyboardEvent, 'ctrlKey' | 'metaKey' | 'altKey' | 'key' | 'isComposing' | 'keyCode'>,
+  expectedKey: string,
+  isExplicitlyComposing: boolean,
+): boolean {
+  if (event.isComposing || event.keyCode === 229 || isExplicitlyComposing) {
+    return false;
+  }
+  if (event.altKey || (!event.ctrlKey && !event.metaKey)) {
+    return false;
+  }
+  return event.key.toLowerCase() === expectedKey.toLowerCase();
+}
