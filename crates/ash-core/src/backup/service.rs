@@ -1,0 +1,1375 @@
+use std::collections::{BTreeMap, HashSet};
+use std::fmt::Write as _;
+use std::fs::{self, File, OpenOptions};
+use std::io::{self, BufReader, ErrorKind, Read, Write};
+use std::path::{Path, PathBuf};
+use std::time::{Duration, UNIX_EPOCH};
+
+use ash_storage::atomic::validate_sha256_hex;
+use ash_storage::{StorageError, StorageLayout, validate_safe_rel_path};
+use rusqlite::{Connection, OpenFlags};
+use sha2::{Digest, Sha256};
+use uuid::Uuid;
+use zip::write::SimpleFileOptions;
+use zip::{CompressionMethod, ZipArchive, ZipWriter};
+
+use crate::backup::{
+    BACKUP_FORMAT_V1, BackupError, BackupManifest, BackupManifestFile, BackupOptions, BackupResult,
+    RestoreResult,
+};
+use crate::db::{CURRENT_SCHEMA_VERSION, DbError, verify_database_integrity};
+
+const STREAM_BUFFER_BYTES: usize = 64 * 1024;
+const MIN_ARCHIVE_BYTES: u64 = 22;
+const MAX_ARCHIVE_ENTRIES: usize = 100_000;
+const MAX_ENTRY_NAME_BYTES: usize = 256;
+const MAX_MANIFEST_BYTES: u64 = 16 * 1024 * 1024;
+const MAX_DB_BYTES: u64 = 2 * 1024 * 1024 * 1024;
+const MAX_SVG_BYTES: u64 = 1024 * 1024;
+const MAX_FLASHCARD_BYTES: u64 = 16 * 1024 * 1024;
+const MAX_PDF_BYTES: u64 = 2 * 1024 * 1024 * 1024;
+const MAX_TOTAL_EXPANDED_BYTES: u64 = 16 * 1024 * 1024 * 1024;
+const MAX_COMPRESSION_RATIO: u64 = 200;
+const SQLITE_HEADER_MAGIC: &[u8; 16] = b"SQLite format 3\0";
+
+const DB_FILENAME: &str = "anesthesia.sqlite";
+const DB_ARCHIVE_PATH: &str = "db/anesthesia.sqlite";
+const MANIFEST_ARCHIVE_PATH: &str = "backup-manifest.json";
+const SQLITE_SIDECARS: [&str; 4] = [
+    "anesthesia.sqlite",
+    "anesthesia.sqlite-wal",
+    "anesthesia.sqlite-shm",
+    "anesthesia.sqlite-journal",
+];
+
+#[cfg(windows)]
+use std::os::windows::fs::MetadataExt;
+
+#[cfg(windows)]
+const FILE_ATTRIBUTE_REPARSE_POINT: u32 = 0x0400;
+
+struct TempDirGuard {
+    path: PathBuf,
+    armed: bool,
+}
+
+impl TempDirGuard {
+    fn new(path: PathBuf) -> Self {
+        Self { path, armed: true }
+    }
+
+    fn disarm(&mut self) {
+        self.armed = false;
+    }
+}
+
+impl Drop for TempDirGuard {
+    fn drop(&mut self) {
+        if self.armed {
+            let _ = fs::remove_dir_all(&self.path);
+        }
+    }
+}
+
+struct TempFileGuard {
+    path: PathBuf,
+    armed: bool,
+}
+
+impl TempFileGuard {
+    fn new(path: PathBuf) -> Self {
+        Self { path, armed: true }
+    }
+
+    fn disarm(&mut self) {
+        self.armed = false;
+    }
+}
+
+impl Drop for TempFileGuard {
+    fn drop(&mut self) {
+        if self.armed {
+            let _ = fs::remove_file(&self.path);
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum EntryKind {
+    Manifest,
+    Database,
+    Svg,
+    Flashcard,
+    PdfBook,
+}
+
+impl EntryKind {
+    fn max_bytes(self) -> u64 {
+        match self {
+            Self::Manifest => MAX_MANIFEST_BYTES,
+            Self::Database => MAX_DB_BYTES,
+            Self::Svg => MAX_SVG_BYTES,
+            Self::Flashcard => MAX_FLASHCARD_BYTES,
+            Self::PdfBook => MAX_PDF_BYTES,
+        }
+    }
+}
+
+struct ScannedEntry {
+    index: usize,
+    name: String,
+    kind: EntryKind,
+    compressed_size: u64,
+    declared_size: u64,
+}
+
+/// Creates a streaming `ASH_BACKUP_V1` `.zip` archive from a consistent online SQLite
+/// snapshot and live media assets, excluding `secrets/` and WAL/SHM journals, and
+/// omitting `library/books/` PDFs unless `options.include_pdfs` is `true`.
+pub fn create_backup_zip(
+    conn: &Connection,
+    layout: &StorageLayout,
+    dest_zip: &Path,
+    options: BackupOptions,
+    now_rfc3339: &str,
+) -> Result<BackupResult, BackupError> {
+    if now_rfc3339.trim().is_empty() {
+        return Err(BackupError::InvalidArchive(
+            "created_at_utc timestamp must not be empty".into(),
+        ));
+    }
+
+    validate_layout_dirs(layout)?;
+    verify_database_integrity(conn)?;
+
+    let dest_parent = ensure_safe_dest_parent(dest_zip)?;
+    check_existing_not_symlink(dest_zip, false)?;
+    if let Ok(md) = fs::symlink_metadata(dest_zip)
+        && md.is_dir()
+    {
+        return Err(BackupError::InvalidArchive(format!(
+            "backup destination is a directory: {}",
+            dest_zip.display()
+        )));
+    }
+
+    let stage_dir = layout
+        .tmp_dir
+        .join(format!("backup_stage_{}", Uuid::new_v4()));
+    fs::create_dir(&stage_dir)?;
+    let _stage_guard = TempDirGuard::new(stage_dir.clone());
+
+    let snap_db_path = stage_dir.join(DB_FILENAME);
+    let schema_version = create_consistent_db_snapshot(conn, &snap_db_path)?;
+
+    let mut source_entries: Vec<(String, PathBuf)> = vec![(DB_ARCHIVE_PATH.to_string(), snap_db_path)];
+    collect_dir_files(&layout.media_svg_dir, "media/svg", &mut source_entries)?;
+    collect_dir_files(
+        &layout.media_flashcards_dir,
+        "media/flashcards",
+        &mut source_entries,
+    )?;
+    if options.include_pdfs {
+        collect_dir_files(
+            &layout.library_books_dir,
+            "library/books",
+            &mut source_entries,
+        )?;
+    }
+    source_entries.sort_by(|a, b| a.0.cmp(&b.0));
+
+    let tmp_zip_path = dest_parent.join(format!(".ash_tmp_{}.zip", Uuid::new_v4()));
+    let mut tmp_zip_guard = TempFileGuard::new(tmp_zip_path.clone());
+
+    let mut manifest_files = Vec::with_capacity(source_entries.len());
+    let mut buf = vec![0u8; STREAM_BUFFER_BYTES];
+
+    {
+        let out_file = OpenOptions::new()
+            .write(true)
+            .create_new(true)
+            .open(&tmp_zip_path)?;
+        let mut zip_writer = ZipWriter::new(out_file);
+        let zip_opts = SimpleFileOptions::default().compression_method(CompressionMethod::Deflated);
+
+        for (archive_path, disk_path) in &source_entries {
+            let mut src_file = File::open(disk_path)?;
+            zip_writer
+                .start_file(archive_path, zip_opts)
+                .map_err(map_zip_err)?;
+            let (size_bytes, sha256) = stream_copy_and_hash(&mut src_file, &mut zip_writer, &mut buf)?;
+            manifest_files.push(BackupManifestFile {
+                path: archive_path.clone(),
+                sha256,
+                size_bytes,
+            });
+        }
+
+        let manifest = BackupManifest {
+            format: BACKUP_FORMAT_V1.to_string(),
+            schema_version,
+            created_at_utc: now_rfc3339.to_string(),
+            includes_pdfs: options.include_pdfs,
+            files: manifest_files,
+        };
+        let manifest_bytes = serde_json::to_vec_pretty(&manifest)?;
+        zip_writer
+            .start_file(MANIFEST_ARCHIVE_PATH, zip_opts)
+            .map_err(map_zip_err)?;
+        zip_writer.write_all(&manifest_bytes)?;
+
+        let finished_file = zip_writer.finish().map_err(map_zip_err)?;
+        finished_file.sync_all()?;
+        manifest_files = manifest.files;
+    }
+
+    let (archive_bytes, archive_sha256) = stream_file_sha256(&tmp_zip_path, &mut buf)?;
+    check_existing_not_symlink(dest_zip, false)?;
+    fs::rename(&tmp_zip_path, dest_zip)?;
+    tmp_zip_guard.disarm();
+
+    Ok(BackupResult {
+        archive_path: dest_zip.to_path_buf(),
+        archive_sha256,
+        archive_bytes,
+        file_count: manifest_files.len(),
+        includes_pdfs: options.include_pdfs,
+    })
+}
+
+/// Validates structure and reads `backup-manifest.json` from an `ASH_BACKUP_V1` `.zip`
+/// archive without extracting payload files or modifying live storage.
+pub fn inspect_backup_zip(zip_path: &Path) -> Result<BackupManifest, BackupError> {
+    let mut archive = open_verified_zip_reader(zip_path)?;
+    let (manifest, _) = scan_and_verify_manifest(&mut archive)?;
+    Ok(manifest)
+}
+
+/// Verifies an `ASH_BACKUP_V1` `.zip` archive in staging (SHA-256, size, SQLite
+/// schema version, integrity, and foreign keys) and atomically swaps it into live
+/// storage with automatic rollback from `pre_restore_rollback_<uuid>` on swap error.
+pub fn restore_backup_zip(
+    layout: &StorageLayout,
+    zip_path: &Path,
+) -> Result<RestoreResult, BackupError> {
+    restore_backup_zip_with_fault(layout, zip_path, || Ok(()))
+}
+
+/// Internal restore helper allowing deterministic post-DB-swap I/O fault injection in
+/// integration tests without enabling `#[cfg(test)]` on `ash-core`.
+#[doc(hidden)]
+pub fn restore_backup_zip_with_fault<F>(
+    layout: &StorageLayout,
+    zip_path: &Path,
+    after_db_swap_fault: F,
+) -> Result<RestoreResult, BackupError>
+where
+    F: FnOnce() -> io::Result<()>,
+{
+    validate_layout_dirs(layout)?;
+    let mut archive = open_verified_zip_reader(zip_path)?;
+    let (manifest, scanned_entries) = scan_and_verify_manifest(&mut archive)?;
+
+    let stage_dir = layout
+        .tmp_dir
+        .join(format!("restore_stage_{}", Uuid::new_v4()));
+    fs::create_dir(&stage_dir)?;
+    let _stage_guard = TempDirGuard::new(stage_dir.clone());
+
+    let expected_by_path: BTreeMap<&str, &BackupManifestFile> = manifest
+        .files
+        .iter()
+        .map(|f| (f.path.as_str(), f))
+        .collect();
+
+    extract_and_verify_payloads(&mut archive, &scanned_entries, &expected_by_path, &stage_dir)?;
+
+    let staged_db_path = stage_dir.join("db").join(DB_FILENAME);
+    verify_staged_sqlite(&staged_db_path, manifest.schema_version)?;
+
+    let rollback_dir = layout
+        .tmp_dir
+        .join(format!("pre_restore_rollback_{}", Uuid::new_v4()));
+    fs::create_dir(&rollback_dir)?;
+    let mut rollback_guard = TempDirGuard::new(rollback_dir.clone());
+
+    snapshot_live_for_rollback(layout, &rollback_dir, manifest.includes_pdfs)?;
+
+    if let Err(swap_err) = execute_live_swap(
+        layout,
+        &stage_dir,
+        &staged_db_path,
+        manifest.includes_pdfs,
+        after_db_swap_fault,
+    ) {
+        if let Err(rb_err) = rollback_from_snapshot(&rollback_dir, layout, manifest.includes_pdfs) {
+            rollback_guard.disarm();
+            return Err(BackupError::SwapFailedRolledBack(format!(
+                "{swap_err}; rollback also failed: {rb_err}"
+            )));
+        }
+        return Err(BackupError::SwapFailedRolledBack(swap_err.to_string()));
+    }
+
+    let restored_pdfs = manifest
+        .files
+        .iter()
+        .filter(|f| f.path.starts_with("library/books/"))
+        .count();
+
+    Ok(RestoreResult {
+        schema_version: manifest.schema_version,
+        restored_files: manifest.files.len(),
+        restored_pdfs,
+    })
+}
+
+/// Retains the `keep_count` newest verified `ASH_BACKUP_V1` `.zip` archives in
+/// `backups_dir` and deletes older verified `.zip` archives, leaving non-backup files
+/// (such as `pre_migrate_*.sqlite`) untouched.
+pub fn prune_verified_backups(backups_dir: &Path, keep_count: usize) -> Result<usize, BackupError> {
+    match fs::symlink_metadata(backups_dir) {
+        Ok(md) => {
+            if is_symlink_or_reparse(&md) {
+                return Err(BackupError::Storage(StorageError::SymlinkDetected(
+                    backups_dir.to_path_buf(),
+                )));
+            }
+            if !md.is_dir() {
+                return Err(BackupError::Storage(StorageError::ForbiddenRoot(format!(
+                    "expected backups directory at {}",
+                    backups_dir.display()
+                ))));
+            }
+        }
+        Err(err) if err.kind() == ErrorKind::NotFound => return Ok(0),
+        Err(err) => return Err(BackupError::Io(err)),
+    }
+
+    struct VerifiedBackupCandidate {
+        created_at_utc: String,
+        modified_nanos: u128,
+        file_name: String,
+        path: PathBuf,
+    }
+
+    let mut candidates = Vec::new();
+    for entry_res in fs::read_dir(backups_dir)? {
+        let entry = entry_res?;
+        let path = entry.path();
+        let md = fs::symlink_metadata(&path)?;
+        if is_symlink_or_reparse(&md) || !md.is_file() {
+            continue;
+        }
+        let Some(file_name_os) = path.file_name() else {
+            continue;
+        };
+        let file_name = file_name_os.to_string_lossy().into_owned();
+        if file_name.starts_with(".ash_tmp_")
+            || file_name.starts_with(".tmp_")
+            || !file_name.to_ascii_lowercase().ends_with(".zip")
+        {
+            continue;
+        }
+        let Ok(manifest) = inspect_backup_zip(&path) else {
+            continue;
+        };
+        let modified_nanos = md
+            .modified()
+            .ok()
+            .and_then(|t| t.duration_since(UNIX_EPOCH).ok())
+            .map_or(0, |d| d.as_nanos());
+        candidates.push(VerifiedBackupCandidate {
+            created_at_utc: manifest.created_at_utc,
+            modified_nanos,
+            file_name,
+            path,
+        });
+    }
+
+    if candidates.len() <= keep_count {
+        return Ok(0);
+    }
+
+    candidates.sort_by(|a, b| {
+        a.created_at_utc
+            .cmp(&b.created_at_utc)
+            .then_with(|| a.file_name.cmp(&b.file_name))
+            .then_with(|| a.modified_nanos.cmp(&b.modified_nanos))
+    });
+
+    let delete_count = candidates.len() - keep_count;
+    let mut deleted = 0usize;
+    for candidate in candidates.into_iter().take(delete_count) {
+        fs::remove_file(&candidate.path)?;
+        deleted += 1;
+    }
+
+    Ok(deleted)
+}
+
+fn is_symlink_or_reparse(md: &fs::Metadata) -> bool {
+    #[cfg(windows)]
+    if (md.file_attributes() & FILE_ATTRIBUTE_REPARSE_POINT) != 0 {
+        return true;
+    }
+    md.file_type().is_symlink()
+}
+
+fn check_existing_not_symlink(path: &Path, must_be_dir: bool) -> Result<(), BackupError> {
+    match fs::symlink_metadata(path) {
+        Ok(md) => {
+            if is_symlink_or_reparse(&md) {
+                return Err(BackupError::Storage(StorageError::SymlinkDetected(
+                    path.to_path_buf(),
+                )));
+            }
+            if must_be_dir && !md.is_dir() {
+                return Err(BackupError::Storage(StorageError::ForbiddenRoot(format!(
+                    "expected directory at {}",
+                    path.display()
+                ))));
+            }
+            Ok(())
+        }
+        Err(err) if err.kind() == ErrorKind::NotFound => Ok(()),
+        Err(err) => Err(BackupError::Io(err)),
+    }
+}
+
+fn validate_layout_dirs(layout: &StorageLayout) -> Result<(), BackupError> {
+    let dirs = [
+        layout.root.as_path(),
+        layout.db_dir.as_path(),
+        layout.media_svg_dir.as_path(),
+        layout.media_flashcards_dir.as_path(),
+        layout.library_books_dir.as_path(),
+        layout.tmp_dir.as_path(),
+    ];
+    for dir in dirs {
+        check_existing_not_symlink(dir, true)?;
+        let md = fs::symlink_metadata(dir)?;
+        if !md.is_dir() {
+            return Err(BackupError::Storage(StorageError::ForbiddenRoot(format!(
+                "missing directory at {}",
+                dir.display()
+            ))));
+        }
+    }
+    Ok(())
+}
+
+fn ensure_safe_dest_parent(dest_zip: &Path) -> Result<&Path, BackupError> {
+    let parent = match dest_zip.parent() {
+        Some(p) if !p.as_os_str().is_empty() => p,
+        _ => {
+            return Err(BackupError::Storage(StorageError::InvalidRelativePath(
+                dest_zip.display().to_string(),
+            )));
+        }
+    };
+
+    check_existing_not_symlink(parent, true)?;
+    fs::create_dir_all(parent)?;
+    check_existing_not_symlink(parent, true)?;
+    Ok(parent)
+}
+
+fn create_consistent_db_snapshot(
+    conn: &Connection,
+    snap_db_path: &Path,
+) -> Result<i32, BackupError> {
+    let mut snap_conn = Connection::open(snap_db_path)?;
+    {
+        let backup = rusqlite::backup::Backup::new(conn, &mut snap_conn)?;
+        backup.run_to_completion(100, Duration::from_millis(5), None)?;
+    }
+
+    snap_conn.execute_batch(
+        "PRAGMA foreign_keys = ON;
+         PRAGMA journal_mode = DELETE;
+         PRAGMA wal_checkpoint(TRUNCATE);",
+    )?;
+    verify_database_integrity(&snap_conn)?;
+
+    let schema_version: i32 =
+        snap_conn.pragma_query_value(None, "user_version", |row| row.get(0))?;
+    if schema_version <= 0 {
+        return Err(BackupError::CorruptDatabase(format!(
+            "invalid schema user_version: {schema_version}"
+        )));
+    }
+    if schema_version > CURRENT_SCHEMA_VERSION {
+        return Err(BackupError::UnsupportedSchemaVersion(schema_version));
+    }
+
+    drop(snap_conn);
+    Ok(schema_version)
+}
+
+fn is_sqlite_sidecar_suffix(lower_name: &str) -> bool {
+    lower_name.ends_with("-wal")
+        || lower_name.ends_with("-shm")
+        || lower_name.ends_with("-journal")
+}
+
+fn is_windows_reserved_name(segment: &str) -> bool {
+    let stem = segment.split('.').next().unwrap_or(segment);
+    let upper = stem.to_ascii_uppercase();
+    matches!(
+        upper.as_str(),
+        "CON"
+            | "PRN"
+            | "AUX"
+            | "NUL"
+            | "COM1"
+            | "COM2"
+            | "COM3"
+            | "COM4"
+            | "COM5"
+            | "COM6"
+            | "COM7"
+            | "COM8"
+            | "COM9"
+            | "LPT1"
+            | "LPT2"
+            | "LPT3"
+            | "LPT4"
+            | "LPT5"
+            | "LPT6"
+            | "LPT7"
+            | "LPT8"
+            | "LPT9"
+    )
+}
+
+fn check_forbidden_path_syntax(raw_name: &str, allow_trailing_slash: bool) -> Result<(), BackupError> {
+    let trimmed = if allow_trailing_slash {
+        raw_name.trim_end_matches('/')
+    } else {
+        raw_name
+    };
+    let lower = trimmed.to_ascii_lowercase();
+
+    if lower == "secrets"
+        || lower.starts_with("secrets/")
+        || is_sqlite_sidecar_suffix(&lower)
+    {
+        return Err(BackupError::ForbiddenEntry(raw_name.to_string()));
+    }
+
+    if raw_name.is_empty()
+        || raw_name.len() > MAX_ENTRY_NAME_BYTES
+        || raw_name.contains('\0')
+        || raw_name.contains('\\')
+        || raw_name.contains(':')
+        || raw_name.starts_with('/')
+        || (!allow_trailing_slash && raw_name.ends_with('/'))
+        || trimmed.contains("//")
+        || raw_name.chars().any(char::is_control)
+    {
+        return Err(BackupError::ForbiddenEntry(raw_name.to_string()));
+    }
+
+    for seg in trimmed.split('/') {
+        if seg.is_empty()
+            || seg == "."
+            || seg == ".."
+            || seg.ends_with(' ')
+            || seg.ends_with('.')
+            || is_windows_reserved_name(seg)
+        {
+            return Err(BackupError::ForbiddenEntry(raw_name.to_string()));
+        }
+    }
+
+    Ok(())
+}
+
+fn classify_backup_entry_name(name: &str) -> Result<EntryKind, BackupError> {
+    check_forbidden_path_syntax(name, false)?;
+    validate_safe_rel_path(name).map_err(|_| BackupError::ForbiddenEntry(name.to_string()))?;
+
+    if name == MANIFEST_ARCHIVE_PATH {
+        Ok(EntryKind::Manifest)
+    } else if name == DB_ARCHIVE_PATH {
+        Ok(EntryKind::Database)
+    } else if name.starts_with("media/svg/") {
+        Ok(EntryKind::Svg)
+    } else if name.starts_with("media/flashcards/") {
+        Ok(EntryKind::Flashcard)
+    } else if name.starts_with("library/books/") {
+        Ok(EntryKind::PdfBook)
+    } else {
+        Err(BackupError::ForbiddenEntry(name.to_string()))
+    }
+}
+
+fn collect_dir_files(
+    dir: &Path,
+    archive_prefix: &str,
+    out: &mut Vec<(String, PathBuf)>,
+) -> Result<(), BackupError> {
+    let md = match fs::symlink_metadata(dir) {
+        Ok(md) => md,
+        Err(err) if err.kind() == ErrorKind::NotFound => return Ok(()),
+        Err(err) => return Err(BackupError::Io(err)),
+    };
+    if is_symlink_or_reparse(&md) || !md.is_dir() {
+        return Ok(());
+    }
+
+    let mut entries: Vec<_> = fs::read_dir(dir)?.collect::<Result<Vec<_>, _>>()?;
+    entries.sort_by_key(|e| e.file_name());
+
+    for entry in entries {
+        let path = entry.path();
+        let entry_md = fs::symlink_metadata(&path)?;
+        if is_symlink_or_reparse(&entry_md) {
+            continue;
+        }
+        let name_os = entry.file_name();
+        let Some(name) = name_os.to_str() else {
+            return Err(BackupError::InvalidArchive(format!(
+                "non-utf8 filename in {}",
+                dir.display()
+            )));
+        };
+        if name.starts_with(".ash_tmp_") || name.starts_with(".tmp_") {
+            continue;
+        }
+        let archive_path = format!("{archive_prefix}/{name}");
+        if entry_md.is_dir() {
+            collect_dir_files(&path, &archive_path, out)?;
+        } else if entry_md.is_file() {
+            if is_sqlite_sidecar_suffix(&archive_path.to_ascii_lowercase()) {
+                continue;
+            }
+            classify_backup_entry_name(&archive_path)?;
+            out.push((archive_path, path));
+        }
+    }
+
+    Ok(())
+}
+
+fn format_sha256(digest: &[u8]) -> String {
+    let mut out = String::with_capacity(64);
+    for byte in digest {
+        let _ = write!(&mut out, "{byte:02x}");
+    }
+    out
+}
+
+fn stream_copy_and_hash<R: Read, W: Write>(
+    reader: &mut R,
+    writer: &mut W,
+    buf: &mut [u8],
+) -> Result<(u64, String), BackupError> {
+    let mut hasher = Sha256::new();
+    let mut total = 0u64;
+    loop {
+        let n = reader.read(buf)?;
+        if n == 0 {
+            break;
+        }
+        hasher.update(&buf[..n]);
+        writer.write_all(&buf[..n])?;
+        total = total
+            .checked_add(n as u64)
+            .ok_or_else(|| BackupError::InvalidArchive("byte count overflow".into()))?;
+    }
+    Ok((total, format_sha256(&hasher.finalize())))
+}
+
+fn stream_file_sha256(path: &Path, buf: &mut [u8]) -> Result<(u64, String), BackupError> {
+    let mut file = File::open(path)?;
+    let mut sink = io::sink();
+    stream_copy_and_hash(&mut file, &mut sink, buf)
+}
+
+fn map_zip_err(err: zip::result::ZipError) -> BackupError {
+    match err {
+        zip::result::ZipError::Io(io_err) => BackupError::Io(io_err),
+        other => BackupError::InvalidArchive(other.to_string()),
+    }
+}
+
+fn open_verified_zip_reader(zip_path: &Path) -> Result<ZipArchive<BufReader<File>>, BackupError> {
+    let meta = fs::symlink_metadata(zip_path)?;
+    if is_symlink_or_reparse(&meta) {
+        return Err(BackupError::Storage(StorageError::SymlinkDetected(
+            zip_path.to_path_buf(),
+        )));
+    }
+    if !meta.is_file() {
+        return Err(BackupError::InvalidArchive(format!(
+            "backup archive is not a regular file: {}",
+            zip_path.display()
+        )));
+    }
+    if meta.len() < MIN_ARCHIVE_BYTES {
+        return Err(BackupError::InvalidArchive(
+            "backup archive smaller than minimum zip size".into(),
+        ));
+    }
+
+    let file = File::open(zip_path)?;
+    let handle_meta = file.metadata()?;
+    if is_symlink_or_reparse(&handle_meta) || !handle_meta.is_file() {
+        return Err(BackupError::InvalidArchive(
+            "backup archive handle is not a regular file".into(),
+        ));
+    }
+
+    ZipArchive::new(BufReader::new(file)).map_err(map_zip_err)
+}
+
+fn scan_and_verify_manifest(
+    archive: &mut ZipArchive<BufReader<File>>,
+) -> Result<(BackupManifest, Vec<ScannedEntry>), BackupError> {
+    if archive.is_empty() || archive.len() > MAX_ARCHIVE_ENTRIES {
+        return Err(BackupError::InvalidArchive(format!(
+            "invalid backup entry count: {}",
+            archive.len()
+        )));
+    }
+
+    let mut seen_lower = HashSet::with_capacity(archive.len());
+    let mut scanned = Vec::with_capacity(archive.len());
+    let mut manifest_idx = None;
+
+    for idx in 0..archive.len() {
+        let entry = archive.by_index(idx).map_err(map_zip_err)?;
+        let raw_name = entry.name_raw().to_vec();
+        let name = std::str::from_utf8(&raw_name)
+            .map_err(|_| BackupError::InvalidArchive("non-utf8 entry name in zip".into()))?;
+
+        check_forbidden_path_syntax(name, entry.is_dir())?;
+        if entry.is_symlink() {
+            return Err(BackupError::ForbiddenEntry(name.to_string()));
+        }
+        if let Some(mode) = entry.unix_mode() {
+            let file_type = mode >> 12;
+            if file_type != 0 && file_type != 8 {
+                return Err(BackupError::ForbiddenEntry(name.to_string()));
+            }
+        }
+        if entry.is_dir() {
+            return Err(BackupError::InvalidArchive(format!(
+                "unexpected directory entry: {name}"
+            )));
+        }
+        if entry.encrypted() {
+            return Err(BackupError::InvalidArchive(format!(
+                "encrypted entry is not supported: {name}"
+            )));
+        }
+        if !matches!(
+            entry.compression(),
+            CompressionMethod::Stored | CompressionMethod::Deflated
+        ) {
+            return Err(BackupError::InvalidArchive(format!(
+                "unsupported compression method for {name}"
+            )));
+        }
+
+        let kind = classify_backup_entry_name(name)?;
+        if !seen_lower.insert(name.to_ascii_lowercase()) {
+            return Err(BackupError::InvalidArchive(format!(
+                "case-insensitive duplicate zip entry: {name}"
+            )));
+        }
+
+        let compressed_size = entry.compressed_size();
+        let declared_size = entry.size();
+        if entry.compression() == CompressionMethod::Stored && declared_size != compressed_size {
+            return Err(BackupError::InvalidArchive(format!(
+                "stored entry size mismatch for {name}"
+            )));
+        }
+
+        if kind == EntryKind::Manifest {
+            manifest_idx = Some(idx);
+        }
+
+        scanned.push(ScannedEntry {
+            index: idx,
+            name: name.to_string(),
+            kind,
+            compressed_size,
+            declared_size,
+        });
+    }
+
+    let manifest_entry_idx = manifest_idx
+        .ok_or_else(|| BackupError::InvalidArchive("missing backup-manifest.json".into()))?;
+    let manifest = read_manifest_entry(archive, &scanned[manifest_entry_idx])?;
+    validate_manifest_against_entries(&manifest, &scanned)?;
+
+    Ok((manifest, scanned))
+}
+
+fn entry_take_cap(scanned: &ScannedEntry, remaining_total: u64) -> u64 {
+    let ratio_cap = scanned
+        .compressed_size
+        .max(64)
+        .saturating_mul(MAX_COMPRESSION_RATIO);
+    scanned
+        .kind
+        .max_bytes()
+        .min(remaining_total)
+        .min(ratio_cap)
+}
+
+fn read_manifest_entry(
+    archive: &mut ZipArchive<BufReader<File>>,
+    meta: &ScannedEntry,
+) -> Result<BackupManifest, BackupError> {
+    let take_cap = entry_take_cap(meta, MAX_MANIFEST_BYTES);
+    if meta.declared_size == 0 || meta.declared_size > take_cap {
+        return Err(BackupError::InvalidArchive(
+            "backup-manifest.json exceeds size or compression limit".into(),
+        ));
+    }
+
+    let mut entry = archive.by_index(meta.index).map_err(map_zip_err)?;
+    let mut bytes = Vec::with_capacity((meta.declared_size.min(64 * 1024)) as usize);
+    (&mut entry)
+        .take(take_cap.saturating_add(1))
+        .read_to_end(&mut bytes)
+        .map_err(|err| match err.kind() {
+            ErrorKind::InvalidData | ErrorKind::UnexpectedEof => {
+                BackupError::InvalidArchive(format!("corrupt backup-manifest.json: {err}"))
+            }
+            _ => BackupError::Io(err),
+        })?;
+
+    if (bytes.len() as u64) > take_cap || (bytes.len() as u64) != meta.declared_size {
+        return Err(BackupError::InvalidArchive(
+            "backup-manifest.json size mismatch".into(),
+        ));
+    }
+
+    let manifest: BackupManifest = serde_json::from_slice(&bytes)?;
+    Ok(manifest)
+}
+
+fn validate_manifest_against_entries(
+    manifest: &BackupManifest,
+    scanned: &[ScannedEntry],
+) -> Result<(), BackupError> {
+    if manifest.format != BACKUP_FORMAT_V1 {
+        return Err(BackupError::InvalidArchive(format!(
+            "unsupported backup format '{}'",
+            manifest.format
+        )));
+    }
+    if manifest.schema_version <= 0 {
+        return Err(BackupError::CorruptDatabase(format!(
+            "invalid manifest schema version: {}",
+            manifest.schema_version
+        )));
+    }
+    if manifest.schema_version > CURRENT_SCHEMA_VERSION {
+        return Err(BackupError::UnsupportedSchemaVersion(
+            manifest.schema_version,
+        ));
+    }
+    if manifest.created_at_utc.trim().is_empty() {
+        return Err(BackupError::InvalidArchive(
+            "manifest created_at_utc is empty".into(),
+        ));
+    }
+
+    let archive_paths: HashSet<&str> = scanned
+        .iter()
+        .filter(|e| e.kind != EntryKind::Manifest)
+        .map(|e| e.name.as_str())
+        .collect();
+
+    let mut manifest_paths = HashSet::with_capacity(manifest.files.len());
+    let mut manifest_lower = HashSet::with_capacity(manifest.files.len());
+    let mut has_db = false;
+
+    for file in &manifest.files {
+        let kind = classify_backup_entry_name(&file.path)?;
+        if kind == EntryKind::Manifest {
+            return Err(BackupError::InvalidArchive(
+                "manifest must not list backup-manifest.json".into(),
+            ));
+        }
+        if kind == EntryKind::PdfBook && !manifest.includes_pdfs {
+            return Err(BackupError::InvalidArchive(format!(
+                "manifest marks includes_pdfs=false but lists {}",
+                file.path
+            )));
+        }
+        if kind == EntryKind::Database {
+            has_db = true;
+        }
+        validate_sha256_hex(&file.sha256)
+            .map_err(|e| BackupError::InvalidArchive(e.to_string()))?;
+
+        if !manifest_lower.insert(file.path.to_ascii_lowercase()) {
+            return Err(BackupError::InvalidArchive(format!(
+                "duplicate manifest entry: {}",
+                file.path
+            )));
+        }
+        if !archive_paths.contains(file.path.as_str()) {
+            return Err(BackupError::InvalidArchive(format!(
+                "manifest entry missing from archive: {}",
+                file.path
+            )));
+        }
+        manifest_paths.insert(file.path.as_str());
+    }
+
+    if !has_db {
+        return Err(BackupError::InvalidArchive(
+            "manifest missing db/anesthesia.sqlite".into(),
+        ));
+    }
+    if manifest_paths.len() != archive_paths.len() {
+        return Err(BackupError::InvalidArchive(
+            "archive contains unlisted entries".into(),
+        ));
+    }
+
+    Ok(())
+}
+
+fn extract_and_verify_payloads(
+    archive: &mut ZipArchive<BufReader<File>>,
+    scanned: &[ScannedEntry],
+    expected_by_path: &BTreeMap<&str, &BackupManifestFile>,
+    stage_dir: &Path,
+) -> Result<(), BackupError> {
+    let mut total_expanded = 0u64;
+    let mut buf = vec![0u8; STREAM_BUFFER_BYTES];
+
+    for meta in scanned {
+        if meta.kind == EntryKind::Manifest {
+            continue;
+        }
+        let expected = expected_by_path.get(meta.name.as_str()).ok_or_else(|| {
+            BackupError::InvalidArchive(format!("unlisted archive entry: {}", meta.name))
+        })?;
+
+        let remaining = MAX_TOTAL_EXPANDED_BYTES.saturating_sub(total_expanded);
+        let take_cap = entry_take_cap(meta, remaining);
+        if meta.declared_size > take_cap {
+            return Err(BackupError::InvalidArchive(format!(
+                "entry '{}' exceeds size or compression limit",
+                meta.name
+            )));
+        }
+
+        let rel_path = validate_safe_rel_path(&meta.name)?;
+        let dest_path = stage_dir.join(rel_path);
+        if let Some(parent) = dest_path.parent() {
+            fs::create_dir_all(parent)?;
+        }
+
+        let mut entry = archive.by_index(meta.index).map_err(map_zip_err)?;
+        let (written_bytes, actual_sha256) = {
+            let mut out_file = OpenOptions::new()
+                .write(true)
+                .create_new(true)
+                .open(&dest_path)?;
+            let mut hasher = Sha256::new();
+            let mut written = 0u64;
+            let mut limited = (&mut entry).take(take_cap.saturating_add(1));
+
+            loop {
+                let n = limited.read(&mut buf).map_err(|err| match err.kind() {
+                    ErrorKind::InvalidData | ErrorKind::UnexpectedEof => {
+                        BackupError::InvalidArchive(format!(
+                            "corrupt zip stream for '{}': {err}",
+                            meta.name
+                        ))
+                    }
+                    _ => BackupError::Io(err),
+                })?;
+                if n == 0 {
+                    break;
+                }
+                written = written
+                    .checked_add(n as u64)
+                    .ok_or_else(|| BackupError::InvalidArchive("entry size overflow".into()))?;
+                if written > take_cap {
+                    return Err(BackupError::InvalidArchive(format!(
+                        "entry '{}' exceeds decompression limit",
+                        meta.name
+                    )));
+                }
+                hasher.update(&buf[..n]);
+                out_file.write_all(&buf[..n])?;
+            }
+            out_file.sync_all()?;
+            (written, format_sha256(&hasher.finalize()))
+        };
+
+        if written_bytes != meta.declared_size {
+            return Err(BackupError::InvalidArchive(format!(
+                "zip header size mismatch for '{}'",
+                meta.name
+            )));
+        }
+        if actual_sha256 != expected.sha256 {
+            return Err(BackupError::DigestMismatch {
+                path: meta.name.clone(),
+            });
+        }
+        if written_bytes != expected.size_bytes {
+            return Err(BackupError::InvalidArchive(format!(
+                "manifest size mismatch for '{}'",
+                meta.name
+            )));
+        }
+
+        total_expanded = total_expanded
+            .checked_add(written_bytes)
+            .ok_or_else(|| BackupError::InvalidArchive("expanded archive overflow".into()))?;
+    }
+
+    Ok(())
+}
+
+fn verify_staged_sqlite(staged_db_path: &Path, manifest_schema_version: i32) -> Result<(), BackupError> {
+    let mut header = [0u8; 16];
+    {
+        let mut f = File::open(staged_db_path)
+            .map_err(|e| BackupError::CorruptDatabase(format!("cannot open staged db: {e}")))?;
+        let read = f.read(&mut header).map_err(|e| {
+            BackupError::CorruptDatabase(format!("cannot read sqlite header: {e}"))
+        })?;
+        if read != SQLITE_HEADER_MAGIC.len() || &header != SQLITE_HEADER_MAGIC {
+            return Err(BackupError::CorruptDatabase(
+                "staged database lacks valid SQLite magic header".into(),
+            ));
+        }
+    }
+
+    let conn = Connection::open_with_flags(staged_db_path, OpenFlags::SQLITE_OPEN_READ_ONLY)
+        .map_err(|e| BackupError::CorruptDatabase(e.to_string()))?;
+
+    let version: i32 = conn
+        .pragma_query_value(None, "user_version", |row| row.get(0))
+        .map_err(|e| BackupError::CorruptDatabase(e.to_string()))?;
+    if version <= 0 {
+        return Err(BackupError::CorruptDatabase(format!(
+            "invalid staged database schema version: {version}"
+        )));
+    }
+    if version > CURRENT_SCHEMA_VERSION {
+        return Err(BackupError::UnsupportedSchemaVersion(version));
+    }
+    if version != manifest_schema_version {
+        return Err(BackupError::CorruptDatabase(format!(
+            "staged database schema version {version} mismatches manifest {manifest_schema_version}"
+        )));
+    }
+
+    match verify_database_integrity(&conn) {
+        Ok(()) => Ok(()),
+        Err(DbError::UnsupportedFutureSchema { found, .. }) => {
+            Err(BackupError::UnsupportedSchemaVersion(found))
+        }
+        Err(err) => Err(BackupError::CorruptDatabase(err.to_string())),
+    }
+}
+
+fn stream_copy_file(src: &Path, dst: &Path, buf: &mut [u8]) -> Result<(), BackupError> {
+    if let Some(parent) = dst.parent() {
+        fs::create_dir_all(parent)?;
+    }
+    let mut src_file = File::open(src)?;
+    let mut dst_file = OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .open(dst)?;
+    loop {
+        let n = src_file.read(buf)?;
+        if n == 0 {
+            break;
+        }
+        dst_file.write_all(&buf[..n])?;
+    }
+    dst_file.sync_all()?;
+    Ok(())
+}
+
+fn copy_dir_tree(src_dir: &Path, dst_dir: &Path, buf: &mut [u8]) -> Result<(), BackupError> {
+    fs::create_dir_all(dst_dir)?;
+    let md = match fs::symlink_metadata(src_dir) {
+        Ok(md) => md,
+        Err(err) if err.kind() == ErrorKind::NotFound => return Ok(()),
+        Err(err) => return Err(BackupError::Io(err)),
+    };
+    if is_symlink_or_reparse(&md) || !md.is_dir() {
+        return Ok(());
+    }
+
+    for entry_res in fs::read_dir(src_dir)? {
+        let entry = entry_res?;
+        let src_path = entry.path();
+        let entry_md = fs::symlink_metadata(&src_path)?;
+        if is_symlink_or_reparse(&entry_md) {
+            continue;
+        }
+        let dst_path = dst_dir.join(entry.file_name());
+        if entry_md.is_dir() {
+            copy_dir_tree(&src_path, &dst_path, buf)?;
+        } else if entry_md.is_file() {
+            stream_copy_file(&src_path, &dst_path, buf)?;
+        }
+    }
+    Ok(())
+}
+
+fn clear_dir_contents(dir: &Path) -> Result<(), BackupError> {
+    let md = match fs::symlink_metadata(dir) {
+        Ok(md) => md,
+        Err(err) if err.kind() == ErrorKind::NotFound => return Ok(()),
+        Err(err) => return Err(BackupError::Io(err)),
+    };
+    if is_symlink_or_reparse(&md) {
+        return Err(BackupError::Storage(StorageError::SymlinkDetected(
+            dir.to_path_buf(),
+        )));
+    }
+    if !md.is_dir() {
+        return Err(BackupError::Storage(StorageError::ForbiddenRoot(format!(
+            "expected directory at {}",
+            dir.display()
+        ))));
+    }
+
+    for entry_res in fs::read_dir(dir)? {
+        let entry = entry_res?;
+        let path = entry.path();
+        let entry_md = fs::symlink_metadata(&path)?;
+        if is_symlink_or_reparse(&entry_md) {
+            if entry_md.is_dir() {
+                fs::remove_dir(&path)?;
+            } else {
+                fs::remove_file(&path)?;
+            }
+        } else if entry_md.is_dir() {
+            fs::remove_dir_all(&path)?;
+        } else {
+            fs::remove_file(&path)?;
+        }
+    }
+    Ok(())
+}
+
+fn sync_dir_contents(src_dir: &Path, dst_dir: &Path, move_files: bool) -> Result<(), BackupError> {
+    clear_dir_contents(dst_dir)?;
+    let src_md = match fs::symlink_metadata(src_dir) {
+        Ok(md) => md,
+        Err(err) if err.kind() == ErrorKind::NotFound => return Ok(()),
+        Err(err) => return Err(BackupError::Io(err)),
+    };
+    if !src_md.is_dir() {
+        return Ok(());
+    }
+
+    let mut buf = vec![0u8; STREAM_BUFFER_BYTES];
+    install_dir_tree(src_dir, dst_dir, move_files, &mut buf)
+}
+
+fn install_dir_tree(
+    src_dir: &Path,
+    dst_dir: &Path,
+    move_files: bool,
+    buf: &mut [u8],
+) -> Result<(), BackupError> {
+    fs::create_dir_all(dst_dir)?;
+    for entry_res in fs::read_dir(src_dir)? {
+        let entry = entry_res?;
+        let src_path = entry.path();
+        let entry_md = fs::symlink_metadata(&src_path)?;
+        if is_symlink_or_reparse(&entry_md) {
+            continue;
+        }
+        let dst_path = dst_dir.join(entry.file_name());
+        if entry_md.is_dir() {
+            install_dir_tree(&src_path, &dst_path, move_files, buf)?;
+        } else if entry_md.is_file() {
+            if move_files {
+                if fs::rename(&src_path, &dst_path).is_err() {
+                    stream_copy_file(&src_path, &dst_path, buf)?;
+                    let _ = fs::remove_file(&src_path);
+                }
+            } else {
+                stream_copy_file(&src_path, &dst_path, buf)?;
+            }
+        }
+    }
+    Ok(())
+}
+
+fn snapshot_live_for_rollback(
+    layout: &StorageLayout,
+    rollback_dir: &Path,
+    include_pdfs: bool,
+) -> Result<(), BackupError> {
+    let mut buf = vec![0u8; STREAM_BUFFER_BYTES];
+    let rb_db_dir = rollback_dir.join("db");
+    fs::create_dir_all(&rb_db_dir)?;
+
+    for sidecar in SQLITE_SIDECARS {
+        let live_path = layout.db_dir.join(sidecar);
+        match fs::symlink_metadata(&live_path) {
+            Ok(md) => {
+                if is_symlink_or_reparse(&md) {
+                    return Err(BackupError::Storage(StorageError::SymlinkDetected(
+                        live_path,
+                    )));
+                }
+                if md.is_file() {
+                    stream_copy_file(&live_path, &rb_db_dir.join(sidecar), &mut buf)?;
+                }
+            }
+            Err(err) if err.kind() == ErrorKind::NotFound => {}
+            Err(err) => return Err(BackupError::Io(err)),
+        }
+    }
+
+    copy_dir_tree(
+        &layout.media_svg_dir,
+        &rollback_dir.join("media").join("svg"),
+        &mut buf,
+    )?;
+    copy_dir_tree(
+        &layout.media_flashcards_dir,
+        &rollback_dir.join("media").join("flashcards"),
+        &mut buf,
+    )?;
+    if include_pdfs {
+        copy_dir_tree(
+            &layout.library_books_dir,
+            &rollback_dir.join("library").join("books"),
+            &mut buf,
+        )?;
+    }
+
+    Ok(())
+}
+
+fn remove_file_if_exists(path: &Path) -> Result<(), BackupError> {
+    match fs::symlink_metadata(path) {
+        Ok(md) => {
+            if is_symlink_or_reparse(&md) {
+                return Err(BackupError::Storage(StorageError::SymlinkDetected(
+                    path.to_path_buf(),
+                )));
+            }
+            fs::remove_file(path)?;
+            Ok(())
+        }
+        Err(err) if err.kind() == ErrorKind::NotFound => Ok(()),
+        Err(err) => Err(BackupError::Io(err)),
+    }
+}
+
+fn install_db_file(src_db: &Path, dst_db: &Path) -> Result<(), BackupError> {
+    check_existing_not_symlink(dst_db, false)?;
+    if fs::rename(src_db, dst_db).is_ok() {
+        return Ok(());
+    }
+    let parent = dst_db.parent().ok_or_else(|| {
+        BackupError::Storage(StorageError::InvalidRelativePath(
+            dst_db.display().to_string(),
+        ))
+    })?;
+    let tmp_db = parent.join(format!(".ash_tmp_{}.sqlite", Uuid::new_v4()));
+    let mut tmp_guard = TempFileGuard::new(tmp_db.clone());
+    let mut buf = vec![0u8; STREAM_BUFFER_BYTES];
+    stream_copy_file(src_db, &tmp_db, &mut buf)?;
+    fs::rename(&tmp_db, dst_db)?;
+    tmp_guard.disarm();
+    Ok(())
+}
+
+fn execute_live_swap<F>(
+    layout: &StorageLayout,
+    stage_dir: &Path,
+    staged_db_path: &Path,
+    include_pdfs: bool,
+    after_db_swap_fault: F,
+) -> Result<(), BackupError>
+where
+    F: FnOnce() -> io::Result<()>,
+{
+    for sidecar in &SQLITE_SIDECARS[1..] {
+        remove_file_if_exists(&layout.db_dir.join(sidecar))?;
+    }
+
+    let live_db_path = layout.db_dir.join(DB_FILENAME);
+    install_db_file(staged_db_path, &live_db_path)?;
+
+    after_db_swap_fault()?;
+
+    sync_dir_contents(
+        &stage_dir.join("media").join("svg"),
+        &layout.media_svg_dir,
+        true,
+    )?;
+    sync_dir_contents(
+        &stage_dir.join("media").join("flashcards"),
+        &layout.media_flashcards_dir,
+        true,
+    )?;
+    if include_pdfs {
+        sync_dir_contents(
+            &stage_dir.join("library").join("books"),
+            &layout.library_books_dir,
+            true,
+        )?;
+    }
+
+    Ok(())
+}
+
+fn rollback_from_snapshot(
+    rollback_dir: &Path,
+    layout: &StorageLayout,
+    include_pdfs: bool,
+) -> Result<(), BackupError> {
+    for sidecar in SQLITE_SIDECARS {
+        remove_file_if_exists(&layout.db_dir.join(sidecar))?;
+    }
+
+    let rb_db_dir = rollback_dir.join("db");
+    let mut buf = vec![0u8; STREAM_BUFFER_BYTES];
+    for sidecar in SQLITE_SIDECARS {
+        let src = rb_db_dir.join(sidecar);
+        if src.is_file() {
+            stream_copy_file(&src, &layout.db_dir.join(sidecar), &mut buf)?;
+        }
+    }
+
+    sync_dir_contents(
+        &rollback_dir.join("media").join("svg"),
+        &layout.media_svg_dir,
+        false,
+    )?;
+    sync_dir_contents(
+        &rollback_dir.join("media").join("flashcards"),
+        &layout.media_flashcards_dir,
+        false,
+    )?;
+    if include_pdfs {
+        sync_dir_contents(
+            &rollback_dir.join("library").join("books"),
+            &layout.library_books_dir,
+            false,
+        )?;
+    }
+
+    Ok(())
+}
