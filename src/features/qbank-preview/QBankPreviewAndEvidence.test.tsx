@@ -502,6 +502,103 @@ describe('QBankPreviewView & MobileEvidenceSheet', () => {
     expect(mockedApi.libraryCloseBook).toHaveBeenCalledWith(BOOK_BARASH.id);
   });
 
+  it('closes_desktop_inspector_split_pane_when_switching_questions_and_keeps_pdf_split_intact', async () => {
+    setViewportDesktop(true);
+    const QUESTION_DETAIL_2: QBankPreviewDetail = {
+      ...QUESTION_DETAIL,
+      questionId: 102,
+      revisionId: 1002,
+      externalId: 'MH-02',
+      stem: 'Theo dõi EtCO2 tăng sớm trong gây mê.',
+      stemTermSpans: [],
+      keyLearningPoint: 'Kiểm soát thông khí và làm mát tích cực.',
+      keyLearningTermSpans: [],
+      media: [],
+    };
+    mockedApi.qbankListPreviewQuestions.mockResolvedValueOnce([
+      {
+        questionId: 101,
+        externalId: 'MH-01',
+        moduleName: 'Cấp cứu Gây mê',
+        lessonName: 'Sốt cao ác tính',
+        stemExcerpt: 'Bệnh nhân tăng thân nhiệt ác tính cần truyền Dantrolene ngay lập tức.',
+        referenceSource: "Miller's Anesthesia, 9th ed., tr. 15",
+        hasSvg: true,
+      },
+      {
+        questionId: 102,
+        externalId: 'MH-02',
+        moduleName: 'Cấp cứu Gây mê',
+        lessonName: 'Theo dõi hô hấp',
+        stemExcerpt: 'Theo dõi EtCO2 tăng sớm trong gây mê.',
+        referenceSource: "Miller's Anesthesia, 9th ed., tr. 15",
+        hasSvg: false,
+      },
+    ]);
+    mockedApi.qbankGetPreviewQuestion.mockImplementation(async (id) =>
+      id === 102 ? QUESTION_DETAIL_2 : QUESTION_DETAIL,
+    );
+
+    await act(async () => {
+      root!.render(<QBankPreviewView />);
+    });
+
+    expect(
+      container!.querySelector('aside[aria-label="Khung tra cứu thuật ngữ và sách gốc"]'),
+    ).toBeNull();
+
+    const termLinks = Array.from(
+      container!.querySelectorAll('button.term-link'),
+    ) as HTMLButtonElement[];
+    await act(async () => {
+      termLinks[0].click();
+    });
+
+    const inspectorAside = container!.querySelector(
+      'aside[aria-label="Khung tra cứu thuật ngữ và sách gốc"]',
+    );
+    expect(inspectorAside).not.toBeNull();
+    expect(inspectorAside?.textContent).toContain('Dantrolene 2.5 mg/kg IV bolus');
+
+    // Switch to next question -> stale empty inspector split pane must close cleanly
+    const nextBtn = container!.querySelector(
+      'button[aria-label="Câu hỏi tiếp theo"]',
+    ) as HTMLButtonElement;
+    expect(nextBtn).not.toBeNull();
+
+    await act(async () => {
+      nextBtn.click();
+    });
+
+    expect(mockedApi.qbankGetPreviewQuestion).toHaveBeenCalledWith(102);
+    expect(container!.textContent).toContain('MH-02');
+    expect(
+      container!.querySelector('aside[aria-label="Khung tra cứu thuật ngữ và sách gốc"]'),
+    ).toBeNull();
+
+    // Open PDF split pane on question 102, then switch back to 101 -> PDF split stays intact
+    const citationBtn = container!.querySelector(
+      'button[data-testid="qbank-citation-btn"]',
+    ) as HTMLButtonElement;
+    await act(async () => {
+      citationBtn.click();
+    });
+    expect(container!.querySelector('[data-page-canvas="14"]')).not.toBeNull();
+
+    const prevBtn = container!.querySelector(
+      'button[aria-label="Câu hỏi trước"]',
+    ) as HTMLButtonElement;
+    await act(async () => {
+      prevBtn.click();
+    });
+
+    expect(mockedApi.qbankGetPreviewQuestion).toHaveBeenCalledWith(101);
+    expect(
+      container!.querySelector('aside[aria-label="Khung tra cứu thuật ngữ và sách gốc"]'),
+    ).not.toBeNull();
+    expect(container!.querySelector('[data-page-canvas="14"]')).not.toBeNull();
+  });
+
   it('respects_activeLibraryBookId_ref_on_prop_update_and_handles_escape_with_ime_guard', async () => {
     setViewportDesktop(false);
 

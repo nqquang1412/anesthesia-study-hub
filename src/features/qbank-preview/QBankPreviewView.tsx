@@ -205,6 +205,13 @@ export function QBankPreviewView({
 
   // Load full question revision + Aho-Corasick spans when activeQuestionId changes
   useEffect(() => {
+    termLookupSeqRef.current += 1;
+    setIsLoadingTerm(false);
+    setSelectedTerm(null);
+    setTermEvidence([]);
+    setTermError(null);
+    setDesktopRightTab((prev) => (prev === 'inspector' ? null : prev));
+
     if (activeQuestionId === null) {
       setDetail(null);
       return;
@@ -216,9 +223,6 @@ export function QBankPreviewView({
     setPickedOrdinal(null);
     setQuizChecked(false);
     setCitationStatus(null);
-    setSelectedTerm(null);
-    setTermEvidence([]);
-    setTermError(null);
 
     void Promise.resolve(ashApi.qbankGetPreviewQuestion(activeQuestionId))
       .then((res) => {
