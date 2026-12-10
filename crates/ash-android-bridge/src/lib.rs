@@ -33,6 +33,14 @@ pub struct PickZipResult {
     pub byte_length: u64,
 }
 
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PickedImageResult {
+    pub dest_path: String,
+    pub mime_type: String,
+    pub byte_length: u64,
+}
+
 #[cfg(target_os = "android")]
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -69,6 +77,9 @@ struct SafBridgeHandle<R: Runtime>(tauri::plugin::PluginHandle<R>);
 #[cfg(target_os = "android")]
 struct KeySealerHandle<R: Runtime>(tauri::plugin::PluginHandle<R>);
 
+#[cfg(target_os = "android")]
+struct MediaCaptureHandle<R: Runtime>(tauri::plugin::PluginHandle<R>);
+
 pub fn init_saf<R: Runtime>() -> TauriPlugin<R> {
     Builder::new("ash-saf-storage")
         .setup(|app, api| {
@@ -103,12 +114,42 @@ pub fn init_key_sealer<R: Runtime>() -> TauriPlugin<R> {
         .build()
 }
 
+pub fn init_media_capture<R: Runtime>() -> TauriPlugin<R> {
+    Builder::new("ash-media-capture")
+        .setup(|app, api| {
+            #[cfg(target_os = "android")]
+            {
+                let handle = api.register_android_plugin(BRIDGE_PACKAGE, "AshMediaCapturePlugin")?;
+                app.manage(MediaCaptureHandle(handle));
+            }
+            #[cfg(not(target_os = "android"))]
+            {
+                let _ = (app, api);
+            }
+            Ok(())
+        })
+        .build()
+}
+
 #[cfg(target_os = "android")]
 async fn run_saf_plugin_async<R: Runtime, T: serde::de::DeserializeOwned>(
     app: &AppHandle<R>,
     method: &str,
 ) -> Result<T, BridgeError> {
     let handle = app.state::<SafBridgeHandle<R>>();
+    handle
+        .0
+        .run_mobile_plugin_async::<T>(method, serde_json::json!({}))
+        .await
+        .map_err(|e| BridgeError::InvokeFailed(e.to_string()))
+}
+
+#[cfg(target_os = "android")]
+async fn run_media_capture_async<R: Runtime, T: serde::de::DeserializeOwned>(
+    app: &AppHandle<R>,
+    method: &str,
+) -> Result<T, BridgeError> {
+    let handle = app.state::<MediaCaptureHandle<R>>();
     handle
         .0
         .run_mobile_plugin_async::<T>(method, serde_json::json!({}))
@@ -136,6 +177,34 @@ pub async fn pick_and_import_zip<R: Runtime>(
     #[cfg(target_os = "android")]
     {
         run_saf_plugin_async(app, "pickAndImportZip").await
+    }
+    #[cfg(not(target_os = "android"))]
+    {
+        let _ = app;
+        Err(BridgeError::UnsupportedPlatform)
+    }
+}
+
+pub async fn pick_flashcard_image<R: Runtime>(
+    app: &AppHandle<R>,
+) -> Result<PickedImageResult, BridgeError> {
+    #[cfg(target_os = "android")]
+    {
+        run_media_capture_async(app, "pickImage").await
+    }
+    #[cfg(not(target_os = "android"))]
+    {
+        let _ = app;
+        Err(BridgeError::UnsupportedPlatform)
+    }
+}
+
+pub async fn capture_flashcard_image<R: Runtime>(
+    app: &AppHandle<R>,
+) -> Result<PickedImageResult, BridgeError> {
+    #[cfg(target_os = "android")]
+    {
+        run_media_capture_async(app, "captureImage").await
     }
     #[cfg(not(target_os = "android"))]
     {

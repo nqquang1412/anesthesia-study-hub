@@ -160,6 +160,7 @@ pub fn run() {
     tauri::Builder::default()
         .plugin(ash_android_bridge::init_saf())
         .plugin(ash_android_bridge::init_key_sealer())
+        .plugin(ash_android_bridge::init_media_capture())
         .setup(|app| {
             let storage_layout = init_storage_layout(app.handle())?;
             let pdf_engine = Arc::new(
@@ -178,6 +179,9 @@ pub fn run() {
                 DbManager::open(&db_path, &storage_layout.backups_dir)
                     .map_err(|e| format!("initialize DbManager failed: {e}"))?,
             );
+            let startup_now_ms = commands::current_epoch_ms()?;
+            commands::study::sweep_expired_exam_sessions_blocking(&db_manager, startup_now_ms)
+                .map_err(|e| format!("sweep expired exam sessions failed: {e}"))?;
             let initial_knowledge = db_manager.with_conn(|conn| {
                 KnowledgeIndex::rebuild_from_db(conn)
                     .map_err(|e| format!("initialize KnowledgeIndex failed: {e}"))
@@ -312,6 +316,35 @@ pub fn run() {
             commands::library::knowledge_resolve_citation,
             commands::library::qbank_list_preview_questions,
             commands::library::qbank_get_preview_question,
+            commands::study::qbank_get_filter_catalog,
+            commands::study::study_list_sessions,
+            commands::study::study_create_session,
+            commands::study::study_get_session_state,
+            commands::study::study_observe_clock,
+            commands::study::study_update_item_draft,
+            commands::study::study_lock_exam_case_step,
+            commands::study::study_submit_tutor_item,
+            commands::study::study_pause_tutor_session,
+            commands::study::study_resume_tutor_session,
+            commands::study::study_finish_or_abandon_session,
+            commands::study::srs_override_review,
+            commands::study::srs_get_queue_counts,
+            commands::flashcards::flashcard_list_decks,
+            commands::flashcards::flashcard_create_deck,
+            commands::flashcards::flashcard_update_deck,
+            commands::flashcards::flashcard_delete_deck,
+            commands::flashcards::flashcard_list_cards,
+            commands::flashcards::flashcard_create_card,
+            commands::flashcards::flashcard_update_card,
+            commands::flashcards::flashcard_delete_card,
+            commands::flashcards::flashcard_get_due_queue,
+            commands::flashcards::flashcard_review_card,
+            commands::flashcards::flashcard_set_suspended,
+            commands::flashcards::flashcard_pick_image_file,
+            commands::flashcards::flashcard_import_image_path,
+            commands::flashcards::flashcard_import_image_bytes,
+            commands::flashcards::flashcard_pick_image_android,
+            commands::flashcards::flashcard_capture_image_android,
         ])
         .run(tauri::generate_context!())
         .expect("error while running Anesthesia Study Hub");

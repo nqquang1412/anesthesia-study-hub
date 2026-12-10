@@ -79,4 +79,48 @@ class AshAndroidBridgeUnitTest {
         }
         assertTrue(threwOnTruncated)
     }
+
+    @Test
+    fun mediaCaptureValidators_checks_size_magic_and_camera_sample_size() {
+        assertEquals(5L * 1024L * 1024L, MediaCaptureValidators.MAX_FLASHCARD_IMAGE_BYTES)
+        assertEquals(2048, MediaCaptureValidators.MAX_CAMERA_LONG_EDGE_PX)
+
+        // Magic byte detection for PNG, JPEG, WebP
+        val pngHeader = byteArrayOf(0x89.toByte(), 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, 0x00)
+        assertEquals("png", MediaCaptureValidators.detectImageExtension(pngHeader))
+
+        val jpegHeader = byteArrayOf(0xFF.toByte(), 0xD8.toByte(), 0xFF.toByte(), 0xE0.toByte())
+        assertEquals("jpg", MediaCaptureValidators.detectImageExtension(jpegHeader))
+
+        val webpHeader = "RIFF\u0010\u0000\u0000\u0000WEBP".toByteArray(Charsets.ISO_8859_1)
+        assertEquals("webp", MediaCaptureValidators.detectImageExtension(webpHeader))
+
+        // Reject fake or truncated headers
+        assertEquals(null, MediaCaptureValidators.detectImageExtension(byteArrayOf()))
+        assertEquals(null, MediaCaptureValidators.detectImageExtension("NOT_AN_IMAGE".toByteArray()))
+        assertEquals(null, MediaCaptureValidators.detectImageExtension(byteArrayOf(0xFF.toByte(), 0xD8.toByte())))
+        assertEquals(null, MediaCaptureValidators.detectImageExtension("RIFF1234WAVE".toByteArray()))
+
+        // Camera sample size scales down large edges to <= 2048
+        assertEquals(1, MediaCaptureValidators.computeSampleSize(1200, 900, 2048))
+        assertEquals(1, MediaCaptureValidators.computeSampleSize(2048, 1536, 2048))
+        assertEquals(2, MediaCaptureValidators.computeSampleSize(4000, 3000, 2048))
+        assertEquals(2, MediaCaptureValidators.computeSampleSize(4096, 2048, 2048))
+        assertEquals(4, MediaCaptureValidators.computeSampleSize(4097, 3072, 2048))
+        assertEquals(4, MediaCaptureValidators.computeSampleSize(8000, 6000, 2048))
+        assertEquals(1, MediaCaptureValidators.computeSampleSize(0, 100, 2048))
+
+        // URI scheme and size limits
+        assertTrue(MediaCaptureValidators.isSupportedImageUriScheme("content"))
+        assertFalse(MediaCaptureValidators.isSupportedImageUriScheme("file"))
+        assertFalse(MediaCaptureValidators.isSupportedImageUriScheme("http"))
+        assertFalse(MediaCaptureValidators.isSupportedImageUriScheme("https"))
+        assertFalse(MediaCaptureValidators.isSupportedImageUriScheme(null))
+
+        assertTrue(MediaCaptureValidators.isWithinImageSizeLimit(1L))
+        assertTrue(MediaCaptureValidators.isWithinImageSizeLimit(MediaCaptureValidators.MAX_FLASHCARD_IMAGE_BYTES))
+        assertFalse(MediaCaptureValidators.isWithinImageSizeLimit(0L))
+        assertFalse(MediaCaptureValidators.isWithinImageSizeLimit(-1L))
+        assertFalse(MediaCaptureValidators.isWithinImageSizeLimit(MediaCaptureValidators.MAX_FLASHCARD_IMAGE_BYTES + 1L))
+    }
 }

@@ -1,9 +1,60 @@
+pub mod flashcards;
 pub mod library;
 pub mod slice1;
 pub mod spike;
+pub mod study;
 
+use ash_core::srs::SrsRating;
 use std::path::{Component, Path, PathBuf, Prefix};
 use std::time::{SystemTime, UNIX_EPOCH};
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct SrsRatingParam(pub SrsRating);
+
+impl<'de> serde::Deserialize<'de> for SrsRatingParam {
+    fn deserialize<D>(deserializer: D) -> Result<Self, D::Error>
+    where
+        D: serde::Deserializer<'de>,
+    {
+        struct SrsRatingVisitor;
+
+        impl<'de> serde::de::Visitor<'de> for SrsRatingVisitor {
+            type Value = SrsRatingParam;
+
+            fn expecting(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+                f.write_str("an SRS rating (1..=4 or 'again'|'hard'|'good'|'easy')")
+            }
+
+            fn visit_i64<E: serde::de::Error>(self, v: i64) -> Result<Self::Value, E> {
+                i32::try_from(v)
+                    .ok()
+                    .and_then(SrsRating::from_i32)
+                    .map(SrsRatingParam)
+                    .ok_or_else(|| E::custom(format!("invalid SRS rating {v}; expected 1..=4")))
+            }
+
+            fn visit_u64<E: serde::de::Error>(self, v: u64) -> Result<Self::Value, E> {
+                i32::try_from(v)
+                    .ok()
+                    .and_then(SrsRating::from_i32)
+                    .map(SrsRatingParam)
+                    .ok_or_else(|| E::custom(format!("invalid SRS rating {v}; expected 1..=4")))
+            }
+
+            fn visit_str<E: serde::de::Error>(self, v: &str) -> Result<Self::Value, E> {
+                match v.trim().to_ascii_lowercase().as_str() {
+                    "again" | "1" => Ok(SrsRatingParam(SrsRating::Again)),
+                    "hard" | "2" => Ok(SrsRatingParam(SrsRating::Hard)),
+                    "good" | "3" => Ok(SrsRatingParam(SrsRating::Good)),
+                    "easy" | "4" => Ok(SrsRatingParam(SrsRating::Easy)),
+                    _ => Err(E::custom(format!("invalid SRS rating '{v}'"))),
+                }
+            }
+        }
+
+        deserializer.deserialize_any(SrsRatingVisitor)
+    }
+}
 
 pub(crate) fn current_epoch_ms() -> Result<i64, String> {
     let dur = SystemTime::now()

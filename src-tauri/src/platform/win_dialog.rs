@@ -9,6 +9,9 @@ use windows_sys::Win32::UI::Controls::Dialogs::{
 
 const PDF_FILTER_SPEC: &str = "Tài liệu PDF (*.pdf)\0*.pdf\0\0";
 const PICKER_TITLE: &str = "Chọn tài liệu PDF\0";
+const IMAGE_FILTER_SPEC: &str =
+    "Ảnh thẻ học (*.png;*.jpg;*.jpeg;*.webp)\0*.png;*.jpg;*.jpeg;*.webp\0\0";
+const IMAGE_PICKER_TITLE: &str = "Chọn ảnh cho thẻ học\0";
 const MAX_WIN32_PATH_UTF16: usize = 4096;
 
 fn encode_utf16_units(text: &str) -> Vec<u16> {
@@ -23,9 +26,9 @@ fn decode_selected_wide_path(buf: &[u16]) -> Option<PathBuf> {
     Some(PathBuf::from(OsString::from_wide(&buf[..nul_pos])))
 }
 
-pub fn pick_pdf_file_dialog() -> Result<Option<PathBuf>, String> {
-    let filter_wide = encode_utf16_units(PDF_FILTER_SPEC);
-    let title_wide = encode_utf16_units(PICKER_TITLE);
+fn pick_open_file_dialog(filter_spec: &str, title: &str) -> Result<Option<PathBuf>, String> {
+    let filter_wide = encode_utf16_units(filter_spec);
+    let title_wide = encode_utf16_units(title);
     let mut file_buf = vec![0u16; MAX_WIN32_PATH_UTF16];
 
     let mut ofn = OPENFILENAMEW {
@@ -58,6 +61,14 @@ pub fn pick_pdf_file_dialog() -> Result<Option<PathBuf>, String> {
     }
 }
 
+pub fn pick_pdf_file_dialog() -> Result<Option<PathBuf>, String> {
+    pick_open_file_dialog(PDF_FILTER_SPEC, PICKER_TITLE)
+}
+
+pub fn pick_image_file_dialog() -> Result<Option<PathBuf>, String> {
+    pick_open_file_dialog(IMAGE_FILTER_SPEC, IMAGE_PICKER_TITLE)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -81,5 +92,14 @@ mod tests {
             decode_selected_wide_path(&buf),
             Some(PathBuf::from(sample))
         );
+    }
+
+    #[test]
+    fn encodes_double_nul_terminated_unicode_image_filter() {
+        let units = encode_utf16_units(IMAGE_FILTER_SPEC);
+        assert!(units.ends_with(&[0, 0]));
+        let nul_count = units.iter().filter(|&&u| u == 0).count();
+        assert_eq!(nul_count, 3);
+        assert!(IMAGE_FILTER_SPEC.contains("*.png;*.jpg;*.jpeg;*.webp"));
     }
 }
