@@ -329,8 +329,8 @@ describe('DashboardView', () => {
     expect(container!.querySelector('[data-testid="kpi-fsrs-retention"]')?.textContent).toBe('—');
     expect(container!.textContent).toContain('0 / 0 câu');
     expect(container!.textContent).toContain('Chưa có dữ liệu trả lời trong 30 ngày qua');
-    expect(container!.textContent).toContain('Ôn 0 câu MCQ');
-    expect(container!.textContent).toContain('Ôn 0 thẻ Cloze');
+    expect(container!.textContent).toContain('Bắt đầu học MCQ');
+    expect(container!.textContent).toContain('Mở kho thẻ Cloze');
   });
 
   it('renders populated metrics, pure SVG charts, and dispatches click callbacks', async () => {
@@ -429,5 +429,71 @@ describe('DashboardView', () => {
       heatmapRect!.dispatchEvent(new MouseEvent('click', { bubbles: true }));
     });
     expect(container!.textContent).toContain('2026-12-10: 6 câu QBank · 5 lượt FSRS');
+  });
+
+  it('formats large QBank totals, recent book tooltips, single-day trend hint, and full-width modules', async () => {
+    const snap = makePopulatedSnapshot();
+    snap.queue.qbankDueCount = 0;
+    snap.queue.flashcardDueCount = 0;
+    snap.queue.totalDueCount = 0;
+    snap.queue.qbankTotalCount = 1;
+    snap.mastery = {
+      mastered: 0,
+      learning: 2,
+      needsReview: 0,
+      unseen: 6739,
+      totalActive: 6741,
+    };
+    snap.recentBook = {
+      bookId: 'book-miller',
+      title: 'Miller Anesthesia 10th Edition Very Long Medical Book Title For Tooltip',
+      authors: 'Michael A. Gropper, Neal H. Cohen',
+      pageIndex: 233,
+      pageCount: 3393,
+      lastOpenedMs: 1_765_320_000_000,
+    };
+    snap.trend30d = [
+      {
+        dateYmd: '2026-12-10',
+        labelDm: '10/12',
+        attemptsTotal: 2,
+        attemptsCorrect: 2,
+        accuracyPercent: 100.0,
+        srsReviews: 2,
+        srsPassed: 2,
+        srsRetentionPercent: 100.0,
+        activityTotal: 4,
+      },
+    ];
+
+    vi.mocked(ashApi.dashboardGetSnapshot).mockResolvedValueOnce(snap);
+    await act(async () => {
+      root!.render(
+        <DashboardView
+          theme="dark"
+          onStartMcqDue={vi.fn()}
+          onStartFlashcardsDue={vi.fn()}
+          onOpenWorkbenchDefault={vi.fn()}
+          onResumeSession={vi.fn()}
+          onOpenModule={vi.fn()}
+          onOpenBook={vi.fn()}
+          onOpenSettings={vi.fn()}
+        />,
+      );
+    });
+    await flushUi();
+
+    expect(container!.textContent).toContain('MCQ: 0 đến hạn · 6.741 câu');
+    expect(container!.textContent).toContain('Bắt đầu học MCQ');
+    expect(container!.textContent).toContain('Mở kho thẻ Cloze');
+    expect(container!.textContent).toContain('6.741 câu hoạt động');
+    expect(container!.textContent).toContain('Trang 234/3.393');
+    expect(container!.textContent).toContain('Cần thêm ngày học để vẽ đường xu hướng');
+    expect(container!.querySelector('.dash-bottom-grid')).toBeNull();
+    expect(container!.querySelector('.module-matrix')).not.toBeNull();
+    const bookTitleEl = container!.querySelector(
+      'span[title="Miller Anesthesia 10th Edition Very Long Medical Book Title For Tooltip"]',
+    );
+    expect(bookTitleEl).not.toBeNull();
   });
 });

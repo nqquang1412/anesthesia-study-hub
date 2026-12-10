@@ -17,6 +17,7 @@ import {
 import {
   type FormEvent,
   type KeyboardEvent as ReactKeyboardEvent,
+  type ReactNode,
   useCallback,
   useEffect,
   useLayoutEffect,
@@ -61,6 +62,7 @@ export interface PdfHighlightClozeTarget {
 export interface PdfReaderPaneProps {
   book: LibraryBook;
   compact?: boolean;
+  toolbarLeftSlot?: ReactNode;
   jumpToPage?: number | null;
   jumpSeq?: number;
   activeHighlightId?: string | null;
@@ -116,6 +118,7 @@ function clampScale(scale: number): number {
 export function PdfReaderPane({
   book,
   compact = false,
+  toolbarLeftSlot = null,
   jumpToPage = null,
   jumpSeq = 0,
   activeHighlightId = null,
@@ -1997,6 +2000,7 @@ export function PdfReaderPane({
       >
         {/* Page navigation + jump */}
         <div className="flex flex-wrap items-center gap-1.5">
+          {toolbarLeftSlot}
           <button
             type="button"
             disabled={visiblePage <= 0}
@@ -2067,34 +2071,6 @@ export function PdfReaderPane({
 
         {/* Zoom + Bookmark + Ctrl+F */}
         <div className="flex flex-wrap items-center gap-1.5">
-          {!compact && (
-            <div className="hidden items-center gap-1 md:flex">
-              {HIGHLIGHT_COLOR_OPTIONS.map((option, idx) => (
-                <button
-                  key={option.key}
-                  type="button"
-                  onClick={() => setPreferredColor(option.key)}
-                  aria-pressed={preferredColor === option.key}
-                  title={`Màu highlight mặc định: ${option.label} (phím ${idx + 1})`}
-                  aria-label={`Chọn màu highlight ${option.label}`}
-                  className="inline-flex min-h-12 min-w-12 items-center justify-center rounded-md border md:h-7 md:w-7 md:min-h-7 md:min-w-7"
-                  style={{
-                    backgroundColor:
-                      preferredColor === option.key ? 'var(--bg-card)' : 'transparent',
-                    borderColor:
-                      preferredColor === option.key ? 'var(--border-strong)' : 'transparent',
-                  }}
-                >
-                  <span
-                    className="h-3.5 w-3.5 rounded-full"
-                    style={{ backgroundColor: option.swatchVar }}
-                    aria-hidden="true"
-                  />
-                </button>
-              ))}
-            </div>
-          )}
-
           <div
             className="flex items-center gap-1"
             title="Giữ Ctrl + lăn chuột để phóng to/thu nhỏ"

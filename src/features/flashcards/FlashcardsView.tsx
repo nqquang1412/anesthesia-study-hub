@@ -41,7 +41,18 @@ export interface FlashcardsViewProps {
 type FlashcardTabMode = 'review' | 'browse';
 type CardStatusFilter = 'all' | 'active' | 'suspended';
 
-const DECK_COLOR_TOKENS = ['teal', 'cobalt', 'emerald', 'amber', 'rose'] as const;
+const DECK_COLOR_OPTIONS = [
+  { token: 'teal', label: 'Xanh ngọc', cssVar: 'var(--accent)' },
+  { token: 'cobalt', label: 'Xanh lam', cssVar: 'var(--info)' },
+  { token: 'emerald', label: 'Lục bảo', cssVar: 'var(--ok)' },
+  { token: 'amber', label: 'Vàng hổ phách', cssVar: 'var(--warn)' },
+  { token: 'rose', label: 'San hô', cssVar: 'var(--coral)' },
+] as const;
+
+function resolveDeckColorVar(token: string | null | undefined): string {
+  return DECK_COLOR_OPTIONS.find((item) => item.token === token)?.cssVar ?? 'var(--accent)';
+}
+
 const BROWSE_PAGE_SIZE = 200;
 const MAX_AUTO_EXPAND_BROWSE_LIMIT = 10_000;
 
@@ -140,6 +151,8 @@ export function FlashcardsView({
   const [deckDescInput, setDeckDescInput] = useState<string>('');
   const [deckColorInput, setDeckColorInput] = useState<string>('teal');
   const [isSavingDeck, setIsSavingDeck] = useState<boolean>(false);
+  const [confirmDeleteDeckId, setConfirmDeleteDeckId] = useState<string | null>(null);
+  const [confirmDeleteCardId, setConfirmDeleteCardId] = useState<string | null>(null);
 
   const activeReviewItem = dueQueue[0] ?? null;
   const selectedDeck = useMemo(
@@ -381,7 +394,7 @@ export function FlashcardsView({
         return;
       }
 
-      if (e.key === '1' || e.key === '2' || e.key === '3' || e.key === '4') {
+      if (isRevealed && (e.key === '1' || e.key === '2' || e.key === '3' || e.key === '4')) {
         if (isSingleKeyShortcut(e, e.key, activeEl, composing)) {
           e.preventDefault();
           const ratingCode = Number.parseInt(e.key, 10) as SrsRatingCode;
@@ -394,9 +407,10 @@ export function FlashcardsView({
     return () => {
       window.removeEventListener('keydown', onKeyDown);
     };
-  }, [activeReviewItem, handleSubmitReview, isModalOpen, isSubmittingReview, mode]);
+  }, [activeReviewItem, handleSubmitReview, isModalOpen, isRevealed, isSubmittingReview, mode]);
 
   const handleOpenCreateDeck = () => {
+    setConfirmDeleteDeckId(null);
     setDeckFormMode('create');
     setDeckNameInput('');
     setDeckDescInput('');
@@ -408,6 +422,7 @@ export function FlashcardsView({
     if (!selectedDeck) {
       return;
     }
+    setConfirmDeleteDeckId(null);
     setDeckFormMode('edit');
     setDeckNameInput(selectedDeck.name);
     setDeckDescInput(selectedDeck.description ?? '');
@@ -475,6 +490,7 @@ export function FlashcardsView({
         return;
       }
       setDecks((prev) => prev.filter((d) => d.id !== selectedDeck.id));
+      setConfirmDeleteDeckId(null);
       setBrowseLimit(BROWSE_PAGE_SIZE);
       setHasMoreCards(false);
       setSelectedDeckId(null);
@@ -501,6 +517,21 @@ export function FlashcardsView({
       setDueQueue((prev) =>
         updatedSrs.isSuspended ? prev.filter((item) => item.card.id !== card.id) : prev,
       );
+      setQueueCounts((prev) =>
+        prev
+          ? {
+              ...prev,
+              flashcardSuspendedCount:
+                prev.flashcardSuspendedCount !== undefined
+                  ? Math.max(0, prev.flashcardSuspendedCount + (updatedSrs.isSuspended ? 1 : -1))
+                  : undefined,
+              suspendedCount: Math.max(
+                0,
+                prev.suspendedCount + (updatedSrs.isSuspended ? 1 : -1),
+              ),
+            }
+          : prev,
+      );
       refreshCountsSilently();
     } catch (err) {
       if (!unmountedRef.current) {
@@ -516,6 +547,7 @@ export function FlashcardsView({
       if (unmountedRef.current) {
         return;
       }
+      setConfirmDeleteCardId(null);
       setCards((prev) => prev.filter((c) => c.id !== cardId));
       setDueQueue((prev) => prev.filter((item) => item.card.id !== cardId));
       if (focusedCardId === cardId) {
@@ -563,10 +595,21 @@ export function FlashcardsView({
           decks.reduce((sum, d) => sum + d.cardCount, 0)),
     cards.length,
   );
+  const displayDueCount =
+    selectedDeckId === null &&
+    dueQueue.length >= 100 &&
+    queueCounts &&
+    queueCounts.flashcardDueCount > dueQueue.length
+      ? queueCounts.flashcardDueCount
+      : dueQueue.length;
   const suspendedCount =
-    queueCounts?.suspendedCount ?? cards.filter((c) => c.isSuspended).length;
+    selectedDeckId === null && queueCounts?.flashcardSuspendedCount !== undefined
+      ? queueCounts.flashcardSuspendedCount
+      : cards.filter((c) => c.isSuspended).length;
 
   const handleSelectDeck = (nextDeckId: string | null) => {
+    setConfirmDeleteDeckId(null);
+    setConfirmDeleteCardId(null);
     setBrowseLimit(BROWSE_PAGE_SIZE);
     setHasMoreCards(false);
     setSelectedDeckId(nextDeckId);
@@ -575,70 +618,73 @@ export function FlashcardsView({
   return (
     <div className="mx-auto flex w-full max-w-6xl flex-col gap-4 p-4 pb-24 md:p-6 md:pb-8">
       <header
-        className="flex flex-wrap items-center justify-between gap-4 rounded-xl border p-4"
-        style={{
-          borderColor: 'var(--border)',
-          backgroundColor: 'var(--bg-card)',
-        }}
-      >
-        <div className="flex flex-col gap-1">
-          <div className="flex items-center gap-2">
-            <Layers size={18} style={{ color: 'var(--accent)' }} aria-hidden="true" />
-            <h1
-              className="m-0 text-base font-semibold"
-              style={{ color: 'var(--text-primary)' }}
-            >
-              Thẻ ghi nhớ FSRS-5
-            </h1>
-          </div>
-          <div
-            className="flex flex-wrap items-center gap-3 text-xs tabular-nums"
-            style={{ color: 'var(--text-secondary)' }}
-          >
-            <span>Đến hạn: {dueQueue.length}</span>
-            <span>Tổng thẻ: {totalCardsCount}</span>
-            <span>Tạm hoãn: {suspendedCount}</span>
-          </div>
-        </div>
-
-        <div className="flex flex-wrap items-center gap-2">
-          <button
-            type="button"
-            onClick={() => setMode('review')}
-            className={`ghost-btn min-h-12 md:h-9 md:min-h-9 ${mode === 'review' ? 'is-active' : ''}`}
-          >
-            <span>Ôn tập ({dueQueue.length})</span>
-          </button>
-          <button
-            type="button"
-            onClick={() => setMode('browse')}
-            className={`ghost-btn min-h-12 md:h-9 md:min-h-9 ${mode === 'browse' ? 'is-active' : ''}`}
-          >
-            <span>Quản lý thẻ ({cards.length})</span>
-          </button>
-          <button
-            type="button"
-            onClick={() => {
-              setEditingCard(null);
-              setIsEditorOpen(true);
-            }}
-            className="primary-btn min-h-12 px-4 md:h-9 md:min-h-9"
-          >
-            <Plus size={15} aria-hidden="true" />
-            <span>Tạo thẻ mới</span>
-          </button>
-        </div>
-      </header>
-
-      <section
-        aria-label="Quản lý bộ thẻ"
+        aria-label="Thẻ ghi nhớ và quản lý bộ thẻ"
         className="flex flex-col gap-3 rounded-xl border p-4"
         style={{
           borderColor: 'var(--border)',
           backgroundColor: 'var(--bg-card)',
         }}
       >
-        <div className="flex flex-wrap items-center justify-between gap-2">
+        <div className="flex flex-wrap items-center justify-between gap-4">
+          <div className="flex flex-col gap-1">
+            <div className="flex items-center gap-2">
+              <Layers size={18} style={{ color: 'var(--accent)' }} aria-hidden="true" />
+              <h1
+                className="m-0 text-base font-semibold"
+                style={{ color: 'var(--text-primary)' }}
+              >
+                Thẻ ghi nhớ FSRS-5
+              </h1>
+            </div>
+            <div
+              className="flex flex-wrap items-center gap-3 text-xs tabular-nums"
+              style={{ color: 'var(--text-secondary)' }}
+            >
+              <span>Đến hạn: {displayDueCount}</span>
+              <span>Tổng thẻ: {totalCardsCount}</span>
+              <span>Tạm hoãn: {suspendedCount}</span>
+            </div>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={() => {
+                setConfirmDeleteCardId(null);
+                setMode('review');
+              }}
+              className={`ghost-btn min-h-12 md:h-9 md:min-h-9 ${mode === 'review' ? 'is-active' : ''}`}
+            >
+              <span>Ôn tập ({displayDueCount})</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setConfirmDeleteCardId(null);
+                setMode('browse');
+              }}
+              className={`ghost-btn min-h-12 md:h-9 md:min-h-9 ${mode === 'browse' ? 'is-active' : ''}`}
+            >
+              <span>Quản lý thẻ ({deckTotal})</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setEditingCard(null);
+                setIsEditorOpen(true);
+              }}
+              className="primary-btn min-h-12 px-4 md:h-9 md:min-h-9"
+            >
+              <Plus size={15} aria-hidden="true" />
+              <span>Tạo thẻ mới</span>
+            </button>
+          </div>
+        </div>
+
+        <div
+          className="flex flex-wrap items-center justify-between gap-2 border-t pt-3"
+          style={{ borderColor: 'var(--border)' }}
+        >
           <div className="flex flex-wrap items-center gap-2">
             <button
               type="button"
@@ -655,6 +701,11 @@ export function FlashcardsView({
                 onClick={() => handleSelectDeck(deck.id)}
                 className={`ghost-btn min-h-12 tabular-nums md:h-8 md:min-h-8 ${selectedDeckId === deck.id ? 'is-active' : ''}`}
               >
+                <span
+                  aria-hidden="true"
+                  className="h-2 w-2 shrink-0 rounded-full"
+                  style={{ backgroundColor: resolveDeckColorVar(deck.colorToken) }}
+                />
                 <span>{deck.name}</span>
                 <span className="font-mono text-[11px]" style={{ color: 'var(--text-muted)' }}>
                   {deck.cardCount}
@@ -672,26 +723,56 @@ export function FlashcardsView({
               <FolderPlus size={14} aria-hidden="true" />
               <span>Bộ thẻ mới</span>
             </button>
-            <button
-              type="button"
-              disabled={!selectedDeck}
-              onClick={handleOpenEditDeck}
-              aria-label="Sửa bộ thẻ đang chọn"
-              className="ghost-btn min-h-12 disabled:opacity-40 md:h-8 md:min-h-8"
-            >
-              <Edit3 size={14} aria-hidden="true" />
-              <span>Sửa bộ thẻ</span>
-            </button>
-            <button
-              type="button"
-              disabled={!selectedDeck || selectedDeck.isDefault}
-              onClick={() => void handleDeleteSelectedDeck()}
-              aria-label="Xóa bộ thẻ đang chọn"
-              className="ghost-btn min-h-12 disabled:opacity-40 md:h-8 md:min-h-8"
-            >
-              <Trash2 size={14} aria-hidden="true" />
-              <span>Xóa bộ thẻ</span>
-            </button>
+
+            {selectedDeck && (
+              <button
+                type="button"
+                onClick={handleOpenEditDeck}
+                aria-label="Sửa bộ thẻ đang chọn"
+                className="ghost-btn min-h-12 md:h-8 md:min-h-8"
+              >
+                <Edit3 size={14} aria-hidden="true" />
+                <span>Sửa bộ thẻ</span>
+              </button>
+            )}
+
+            {selectedDeck && !selectedDeck.isDefault && (
+              confirmDeleteDeckId === selectedDeck.id ? (
+                <div className="flex items-center gap-1.5">
+                  <button
+                    type="button"
+                    aria-label="Xác nhận xóa bộ thẻ"
+                    onClick={() => void handleDeleteSelectedDeck()}
+                    className="ghost-btn min-h-12 md:h-8 md:min-h-8"
+                    style={{
+                      backgroundColor: 'var(--danger-soft)',
+                      borderColor: 'var(--danger)',
+                      color: 'var(--danger)',
+                    }}
+                  >
+                    <Trash2 size={14} aria-hidden="true" />
+                    <span>Xác nhận xóa</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setConfirmDeleteDeckId(null)}
+                    className="ghost-btn min-h-12 md:h-8 md:min-h-8"
+                  >
+                    <span>Hủy</span>
+                  </button>
+                </div>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => setConfirmDeleteDeckId(selectedDeck.id)}
+                  aria-label="Xóa bộ thẻ đang chọn"
+                  className="ghost-btn min-h-12 md:h-8 md:min-h-8"
+                >
+                  <Trash2 size={14} aria-hidden="true" />
+                  <span>Xóa bộ thẻ</span>
+                </button>
+              )
+            )}
           </div>
         </div>
 
@@ -747,9 +828,9 @@ export function FlashcardsView({
                 onChange={(e) => setDeckColorInput(e.target.value)}
                 className="field-input min-h-12 w-auto md:min-h-8"
               >
-                {DECK_COLOR_TOKENS.map((token) => (
-                  <option key={token} value={token}>
-                    {token}
+                {DECK_COLOR_OPTIONS.map((opt) => (
+                  <option key={opt.token} value={opt.token}>
+                    {opt.label}
                   </option>
                 ))}
               </select>
@@ -774,7 +855,7 @@ export function FlashcardsView({
             </div>
           </div>
         )}
-      </section>
+      </header>
 
       {errorMessage && (
         <p
@@ -968,36 +1049,50 @@ export function FlashcardsView({
                 </div>
               </div>
 
-              <div className="fsrs-row" role="group" aria-label="Chấm mức độ nhớ FSRS-5">
-                {FSRS_RATING_META.map((item) => {
-                  const intervalLabel = getIntervalLabel(
-                    activeReviewItem.intervalPreviews,
-                    item.rating,
-                  );
-                  return (
-                    <button
-                      key={item.rating}
-                      type="button"
-                      disabled={isSubmittingReview}
-                      onClick={() =>
-                        void handleSubmitReview(activeReviewItem.card.id, item.rating)
-                      }
-                      className="rate-btn min-h-12 disabled:opacity-50"
-                    >
-                      <span className="inline-flex items-center gap-1.5">
-                        <span className="keycap">{item.rating}</span>
-                        <span>{item.label}</span>
-                      </span>
-                      <span
-                        className="font-mono text-[11px] tabular-nums"
-                        style={{ color: 'var(--text-muted)' }}
+              {!isRevealed ? (
+                <button
+                  type="button"
+                  data-testid="flashcard-reveal-btn"
+                  onClick={() => setIsRevealed(true)}
+                  className="primary-btn min-h-12 w-full justify-center"
+                >
+                  <span>Hiện đáp án</span>
+                  <span className="font-mono text-xs" style={{ color: 'inherit', opacity: 0.72 }}>
+                    (Space)
+                  </span>
+                </button>
+              ) : (
+                <div className="fsrs-row" role="group" aria-label="Chấm mức độ nhớ FSRS-5">
+                  {FSRS_RATING_META.map((item) => {
+                    const intervalLabel = getIntervalLabel(
+                      activeReviewItem.intervalPreviews,
+                      item.rating,
+                    );
+                    return (
+                      <button
+                        key={item.rating}
+                        type="button"
+                        disabled={isSubmittingReview}
+                        onClick={() =>
+                          void handleSubmitReview(activeReviewItem.card.id, item.rating)
+                        }
+                        className="rate-btn min-h-12 disabled:opacity-50"
                       >
-                        {intervalLabel}
-                      </span>
-                    </button>
-                  );
-                })}
-              </div>
+                        <span className="inline-flex items-center gap-1.5">
+                          <span className="keycap">{item.rating}</span>
+                          <span>{item.label}</span>
+                        </span>
+                        <span
+                          className="font-mono text-[11px] tabular-nums"
+                          style={{ color: 'var(--text-muted)' }}
+                        >
+                          {intervalLabel}
+                        </span>
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
             </section>
           ) : (
             <section aria-label="Chồng thẻ vuốt 4 hướng FSRS-5">
@@ -1213,15 +1308,41 @@ export function FlashcardsView({
                             </>
                           )}
                         </button>
-                        <button
-                          type="button"
-                          aria-label={`Xóa thẻ ${card.id}`}
-                          onClick={() => void handleDeleteCard(card.id)}
-                          className="ghost-btn min-h-12 text-xs md:h-8 md:min-h-8"
-                        >
-                          <Trash2 size={12} aria-hidden="true" />
-                          <span>Xóa</span>
-                        </button>
+                        {confirmDeleteCardId === card.id ? (
+                          <div className="flex items-center gap-1.5">
+                            <button
+                              type="button"
+                              aria-label={`Xác nhận xóa thẻ ${card.id}`}
+                              onClick={() => void handleDeleteCard(card.id)}
+                              className="ghost-btn min-h-12 text-xs md:h-8 md:min-h-8"
+                              style={{
+                                backgroundColor: 'var(--danger-soft)',
+                                borderColor: 'var(--danger)',
+                                color: 'var(--danger)',
+                              }}
+                            >
+                              <Trash2 size={12} aria-hidden="true" />
+                              <span>Xác nhận xóa</span>
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => setConfirmDeleteCardId(null)}
+                              className="ghost-btn min-h-12 text-xs md:h-8 md:min-h-8"
+                            >
+                              <span>Hủy</span>
+                            </button>
+                          </div>
+                        ) : (
+                          <button
+                            type="button"
+                            aria-label={`Xóa thẻ ${card.id}`}
+                            onClick={() => setConfirmDeleteCardId(card.id)}
+                            className="ghost-btn min-h-12 text-xs md:h-8 md:min-h-8"
+                          >
+                            <Trash2 size={12} aria-hidden="true" />
+                            <span>Xóa</span>
+                          </button>
+                        )}
                       </div>
                     </div>
 

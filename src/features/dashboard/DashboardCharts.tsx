@@ -5,6 +5,13 @@ import {
   type HeatmapDayCell,
 } from '../../lib/tauriApi';
 
+export function formatIntVi(value: number | null | undefined): string {
+  if (value === null || value === undefined || !Number.isFinite(value)) {
+    return '0';
+  }
+  return Math.trunc(value).toLocaleString('vi-VN');
+}
+
 export function formatPercentVi(value: number | null | undefined): string {
   if (value === null || value === undefined || !Number.isFinite(value)) {
     return '—';
@@ -101,13 +108,17 @@ export function AccuracyTrendChart({ points }: AccuracyTrendChartProps) {
                 <span>
                   {selectedEntry.pt.labelDm}:{' '}
                   <strong>{formatPercentVi(selectedEntry.val)}</strong> (
-                  {selectedEntry.pt.attemptsCorrect}/{selectedEntry.pt.attemptsTotal} câu)
+                  {formatIntVi(selectedEntry.pt.attemptsCorrect)}/
+                  {formatIntVi(selectedEntry.pt.attemptsTotal)} câu)
+                  {nonNullEntries.length === 1 && ' · Cần thêm ngày học để vẽ đường xu hướng'}
                 </span>
               ) : (
                 <span>
                   {selectedEntry.pt.labelDm}:{' '}
                   <strong>{formatPercentVi(selectedEntry.val)}</strong> (
-                  {selectedEntry.pt.srsPassed}/{selectedEntry.pt.srsReviews} lượt FSRS)
+                  {formatIntVi(selectedEntry.pt.srsPassed)}/
+                  {formatIntVi(selectedEntry.pt.srsReviews)} lượt FSRS)
+                  {nonNullEntries.length === 1 && ' · Cần thêm ngày học để vẽ đường xu hướng'}
                 </span>
               )
             ) : (
@@ -219,6 +230,9 @@ export function AccuracyTrendChart({ points }: AccuracyTrendChartProps) {
               onMouseEnter={() => setActiveIdx(idx)}
               onClick={() => setActiveIdx(idx)}
             >
+              {nonNullEntries.length === 1 && (
+                <circle cx={x} cy={y} r={8} fill={strokeColor} fillOpacity="0.16" />
+              )}
               <circle cx={x} cy={y} r={10} fill="transparent" />
               <circle
                 cx={x}
@@ -319,13 +333,13 @@ export function ActivityHeatmapChart({
           <div className="panel-sub" style={{ marginTop: '2px' }}>
             {hoveredCell ? (
               <span>
-                {hoveredCell.dateYmd}: {hoveredCell.attemptsCount} câu QBank ·{' '}
-                {hoveredCell.srsReviewsCount} lượt FSRS
+                {hoveredCell.dateYmd}: {formatIntVi(hoveredCell.attemptsCount)} câu QBank ·{' '}
+                {formatIntVi(hoveredCell.srsReviewsCount)} lượt FSRS
               </span>
             ) : (
               <span>
-                Chuỗi hiện tại: <strong>{currentStreakDays}</strong> ngày · Kỷ lục:{' '}
-                <strong>{longestStreakDays}</strong> ngày
+                Chuỗi hiện tại: <strong>{formatIntVi(currentStreakDays)}</strong> ngày · Kỷ lục:{' '}
+                <strong>{formatIntVi(longestStreakDays)}</strong> ngày
               </span>
             )}
           </div>
@@ -408,7 +422,8 @@ export function FsrsForecastChart({ buckets, overdueCount }: FsrsForecastChartPr
           Dự báo FSRS 7 ngày tới
         </span>
         <span className="panel-sub">
-          {totalWeek} thẻ {overdueCount > 0 ? `(gồm ${overdueCount} quá hạn)` : ''}
+          {formatIntVi(totalWeek)} thẻ{' '}
+          {overdueCount > 0 ? `(gồm ${formatIntVi(overdueCount)} quá hạn)` : ''}
         </span>
       </div>
 
@@ -419,7 +434,11 @@ export function FsrsForecastChart({ buckets, overdueCount }: FsrsForecastChartPr
             b.totalDue > 0 ? Math.round((b.qbankDue / b.totalDue) * totalPx) : 0;
           const flashPx = Math.max(0, totalPx - qbankPx);
           return (
-            <div key={b.dateYmd} className="forecast-col" title={`${b.dateYmd}: ${b.totalDue} thẻ`}>
+            <div
+              key={b.dateYmd}
+              className="forecast-col"
+              title={`${b.dateYmd}: ${formatIntVi(b.totalDue)} thẻ`}
+            >
               <span
                 style={{
                   fontSize: '11px',
@@ -427,7 +446,7 @@ export function FsrsForecastChart({ buckets, overdueCount }: FsrsForecastChartPr
                   color: b.isToday ? 'var(--accent)' : 'var(--text-secondary)',
                 }}
               >
-                {b.totalDue}
+                {formatIntVi(b.totalDue)}
               </span>
               <svg
                 width="22"

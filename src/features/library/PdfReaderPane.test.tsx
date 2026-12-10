@@ -1459,4 +1459,58 @@ describe('LibraryView resilience & mobile targets', () => {
     });
     expect(mockedApi.libraryUpdateHighlight).toHaveBeenCalledTimes(1);
   });
+
+  it('collapses_multi_book_list_into_book_switcher_and_adds_toc_tooltips', async () => {
+    const secondBook: LibraryBook = {
+      ...TEST_BOOK,
+      id: '33333333-3333-4333-8333-333333333333',
+      title: 'Morgan & Mikhail Clinical Anesthesiology 7e Long Title',
+      authors: 'John F. Butterworth',
+      pageCount: 1879,
+      lastOpenedMs: null,
+    };
+    mockedApi.libraryListBooks.mockResolvedValueOnce([TEST_BOOK, secondBook]);
+    mockedApi.libraryGetToc.mockResolvedValue([
+      {
+        title: '1. Phạm vi thực hành gây mê hiện đại với tiêu đề rất dài cần tooltip',
+        pageIndex: 0,
+        depth: 0,
+        children: [],
+      },
+    ]);
+
+    await act(async () => {
+      root!.render(<LibraryView />);
+    });
+
+    // Collapsed by default when 2+ books exist: only active book card is rendered
+    expect(container!.querySelectorAll('[data-library-book-card]')).toHaveLength(1);
+    const switchBtn = container!.querySelector(
+      '[data-testid="library-switch-book-btn"]',
+    ) as HTMLButtonElement;
+    expect(switchBtn).not.toBeNull();
+    expect(switchBtn.textContent).toContain('Đổi sách (2)');
+
+    // TOC button carries native title tooltip for truncated chapter text
+    const tocBtn = container!.querySelector(
+      'button[title="1. Phạm vi thực hành gây mê hiện đại với tiêu đề rất dài cần tooltip"]',
+    );
+    expect(tocBtn).not.toBeNull();
+
+    // Expand switcher -> both book cards appear
+    await act(async () => {
+      switchBtn.click();
+    });
+    expect(container!.querySelectorAll('[data-library-book-card]')).toHaveLength(2);
+
+    // Selecting the second book switches selection and collapses list back down
+    const secondCardBtn = container!.querySelector(
+      `[data-library-book-card="${secondBook.id}"] button`,
+    ) as HTMLButtonElement;
+    await act(async () => {
+      secondCardBtn.click();
+    });
+    expect(container!.querySelectorAll('[data-library-book-card]')).toHaveLength(1);
+    expect(container!.textContent).toContain(secondBook.title);
+  });
 });

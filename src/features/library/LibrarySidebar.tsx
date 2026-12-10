@@ -158,6 +158,13 @@ export function LibrarySidebar({
   const [editingBookmarkLabel, setEditingBookmarkLabel] = useState<string>('');
   const [expandedTocKeys, setExpandedTocKeys] = useState<Record<string, boolean>>({});
   const [tocFilter, setTocFilter] = useState<string>('');
+  const [bookshelfExpanded, setBookshelfExpanded] = useState<boolean>(false);
+
+  useEffect(() => {
+    if (books.length <= 1) {
+      setBookshelfExpanded(false);
+    }
+  }, [books.length]);
 
   const setComposingState = (next: boolean) => {
     composingRef.current = next;
@@ -323,6 +330,7 @@ export function LibrarySidebar({
             <button
               type="button"
               disabled={!clickable}
+              title={item.title || 'Mục không tiêu đề'}
               onClick={() => {
                 if (item.pageIndex !== null) {
                   onJumpToPage(item.pageIndex);
@@ -365,6 +373,138 @@ export function LibrarySidebar({
       event.preventDefault();
       onEsc();
     }
+  };
+
+  const renderBookCard = (book: LibraryBook, showSwitcherToggle: boolean) => {
+    const active = book.id === selectedBookId;
+    const authorDisplay = book.authors || 'Chưa rõ tác giả';
+    return (
+      <div
+        key={book.id}
+        data-library-book-card={book.id}
+        className="flex flex-col gap-1.5 rounded-xl border p-2.5 transition-colors"
+        style={{
+          background: active ? 'var(--active-pill-bg)' : 'var(--bg-recessed)',
+          borderColor: active ? 'var(--active-pill-border)' : 'var(--border)',
+          boxShadow: active ? 'var(--active-pill-shadow)' : undefined,
+        }}
+      >
+        <button
+          type="button"
+          onClick={() => {
+            onSelectBook(book.id);
+            setBookshelfExpanded(false);
+          }}
+          className="flex min-h-12 w-full flex-col justify-center gap-0.5 text-left md:min-h-0"
+        >
+          <span
+            title={book.title}
+            className="line-clamp-1 text-xs font-medium"
+            style={{ color: 'var(--text-primary)' }}
+          >
+            {book.title}
+          </span>
+          <span
+            title={authorDisplay}
+            className="line-clamp-1 text-[11px]"
+            style={{ color: 'var(--text-secondary)' }}
+          >
+            {authorDisplay}
+          </span>
+          <span
+            className="font-mono tabular-nums text-[11px]"
+            style={{ color: 'var(--text-muted)' }}
+          >
+            {book.pageCount.toLocaleString('vi-VN')} trang · {formatMiB(book.fileSizeBytes)}
+          </span>
+        </button>
+
+        {active && (
+          <div
+            className="flex flex-wrap items-center justify-between gap-1.5 border-t pt-1.5"
+            style={{ borderColor: 'var(--border)' }}
+          >
+            <div className="flex flex-wrap items-center gap-1">
+              <button
+                type="button"
+                onClick={startEditMetadata}
+                className="inline-flex min-h-12 items-center gap-1 rounded-md border px-2 text-[11px] font-medium md:min-h-7"
+                style={{
+                  backgroundColor: 'var(--bg-card)',
+                  borderColor: 'var(--border)',
+                  color: 'var(--text-secondary)',
+                }}
+              >
+                <Pencil size={12} aria-hidden="true" />
+                <span>Sửa thông tin</span>
+              </button>
+
+              {showSwitcherToggle && books.length > 1 && (
+                <button
+                  type="button"
+                  data-testid="library-switch-book-btn"
+                  aria-expanded={bookshelfExpanded}
+                  onClick={() => setBookshelfExpanded((prev) => !prev)}
+                  className="inline-flex min-h-12 items-center gap-1 rounded-md border px-2 text-[11px] font-medium md:min-h-7"
+                  style={{
+                    backgroundColor: 'var(--bg-card)',
+                    borderColor: 'var(--border-strong)',
+                    color: 'var(--text-primary)',
+                  }}
+                >
+                  <span>Đổi sách ({books.length})</span>
+                  <ChevronDown size={12} aria-hidden="true" />
+                </button>
+              )}
+            </div>
+
+            {confirmDeleteId === book.id ? (
+              <div className="flex items-center gap-1">
+                <button
+                  type="button"
+                  disabled={isDeletingBook}
+                  onClick={() => void handleConfirmDelete(book.id)}
+                  className="inline-flex min-h-12 items-center gap-1 rounded-md border px-2 text-[11px] font-medium md:min-h-7"
+                  style={{
+                    backgroundColor: 'var(--danger-soft)',
+                    borderColor: 'var(--danger)',
+                    color: 'var(--danger)',
+                  }}
+                >
+                  <span>{isDeletingBook ? 'Đang xóa...' : 'Xác nhận xóa'}</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setConfirmDeleteId(null)}
+                  className="inline-flex min-h-12 min-w-12 items-center justify-center rounded-md border px-2 text-[11px] md:min-h-7 md:min-w-0"
+                  style={{
+                    backgroundColor: 'var(--bg-card)',
+                    borderColor: 'var(--border)',
+                    color: 'var(--text-muted)',
+                  }}
+                >
+                  Hủy
+                </button>
+              </div>
+            ) : (
+              <button
+                type="button"
+                onClick={() => setConfirmDeleteId(book.id)}
+                className="inline-flex min-h-12 min-w-12 items-center justify-center gap-1 rounded-md border px-2 text-[11px] font-medium md:min-h-7 md:min-w-0"
+                style={{
+                  backgroundColor: 'var(--bg-card)',
+                  borderColor: 'var(--border)',
+                  color: 'var(--text-muted)',
+                }}
+              >
+                <Trash2 size={12} aria-hidden="true" />
+                <span>Xóa</span>
+              </button>
+            )}
+          </div>
+        )}
+      </div>
+    );
   };
 
   return (
@@ -416,119 +556,40 @@ export function LibrarySidebar({
         </div>
       )}
 
-      {/* Book List */}
-      <div className="flex max-h-52 flex-col gap-1.5 overflow-y-auto pr-0.5">
-        {books.length > 0 ? (
-          books.map((book) => {
-            const active = book.id === selectedBookId;
-            return (
-              <div
-                key={book.id}
-                className="flex flex-col gap-1.5 rounded-xl border p-2.5 transition-colors"
-                style={{
-                  background: active ? 'var(--active-pill-bg)' : 'var(--bg-recessed)',
-                  borderColor: active ? 'var(--active-pill-border)' : 'var(--border)',
-                  boxShadow: active ? 'var(--active-pill-shadow)' : undefined,
-                }}
-              >
-                <button
-                  type="button"
-                  onClick={() => onSelectBook(book.id)}
-                  className="flex min-h-12 w-full flex-col justify-center gap-0.5 text-left md:min-h-0"
-                >
-                  <span
-                    className="line-clamp-1 text-xs font-medium"
-                    style={{ color: 'var(--text-primary)' }}
-                  >
-                    {book.title}
-                  </span>
-                  <span
-                    className="line-clamp-1 text-[11px]"
-                    style={{ color: 'var(--text-secondary)' }}
-                  >
-                    {book.authors || 'Chưa rõ tác giả'}
-                  </span>
-                  <span
-                    className="font-mono tabular-nums text-[11px]"
-                    style={{ color: 'var(--text-muted)' }}
-                  >
-                    {book.pageCount} trang · {formatMiB(book.fileSizeBytes)}
-                  </span>
-                </button>
-
-                {active && (
-                  <div className="flex flex-wrap items-center justify-between gap-1.5 border-t pt-1.5" style={{ borderColor: 'var(--border)' }}>
-                    <button
-                      type="button"
-                      onClick={startEditMetadata}
-                      className="inline-flex min-h-12 items-center gap-1 rounded-md border px-2 text-[11px] font-medium md:min-h-7"
-                      style={{
-                        backgroundColor: 'var(--bg-card)',
-                        borderColor: 'var(--border)',
-                        color: 'var(--text-secondary)',
-                      }}
-                    >
-                      <Pencil size={12} aria-hidden="true" />
-                      <span>Sửa thông tin</span>
-                    </button>
-
-                    {confirmDeleteId === book.id ? (
-                      <div className="flex items-center gap-1">
-                        <button
-                          type="button"
-                          disabled={isDeletingBook}
-                          onClick={() => void handleConfirmDelete(book.id)}
-                          className="inline-flex min-h-12 items-center gap-1 rounded-md border px-2 text-[11px] font-medium md:min-h-7"
-                          style={{
-                            backgroundColor: 'var(--danger-soft)',
-                            borderColor: 'var(--danger)',
-                            color: 'var(--danger)',
-                          }}
-                        >
-                          <span>{isDeletingBook ? 'Đang xóa...' : 'Xác nhận xóa'}</span>
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => setConfirmDeleteId(null)}
-                          className="inline-flex min-h-12 min-w-12 items-center justify-center rounded-md border px-2 text-[11px] md:min-h-7 md:min-w-0"
-                          style={{
-                            backgroundColor: 'var(--bg-card)',
-                            borderColor: 'var(--border)',
-                            color: 'var(--text-muted)',
-                          }}
-                        >
-                          Hủy
-                        </button>
-                      </div>
-                    ) : (
-                      <button
-                        type="button"
-                        onClick={() => setConfirmDeleteId(book.id)}
-                        className="inline-flex min-h-12 min-w-12 items-center justify-center gap-1 rounded-md border px-2 text-[11px] font-medium md:min-h-7 md:min-w-0"
-                        style={{
-                          backgroundColor: 'var(--bg-card)',
-                          borderColor: 'var(--border)',
-                          color: 'var(--text-muted)',
-                        }}
-                      >
-                        <Trash2 size={12} aria-hidden="true" />
-                        <span>Xóa</span>
-                      </button>
-                    )}
-                  </div>
-                )}
-              </div>
-            );
-          })
-        ) : (
-          <div
-            className="rounded-lg border border-dashed p-3 text-xs"
-            style={{ borderColor: 'var(--border)', color: 'var(--text-muted)' }}
-          >
-            Chưa có sách PDF nào. Nhấn Nhập PDF để thêm giáo trình.
+      {/* Collapsible Book Switcher / List */}
+      {books.length === 0 ? (
+        <div
+          className="rounded-lg border border-dashed p-3 text-xs"
+          style={{ borderColor: 'var(--border)', color: 'var(--text-muted)' }}
+        >
+          Chưa có sách PDF nào. Nhấn Nhập PDF để thêm giáo trình.
+        </div>
+      ) : books.length > 1 && selectedBook && !bookshelfExpanded ? (
+        renderBookCard(selectedBook, true)
+      ) : (
+        <div className="flex flex-col gap-1.5">
+          {books.length > 1 && selectedBook && (
+            <button
+              type="button"
+              data-testid="library-switch-book-btn"
+              aria-expanded={true}
+              onClick={() => setBookshelfExpanded(false)}
+              className="inline-flex min-h-12 w-full items-center justify-between rounded-lg border px-2.5 text-[11px] font-medium md:min-h-7"
+              style={{
+                backgroundColor: 'var(--bg-recessed)',
+                borderColor: 'var(--border)',
+                color: 'var(--text-secondary)',
+              }}
+            >
+              <span>Thu gọn danh sách ({books.length} sách)</span>
+              <ChevronDown size={13} className="rotate-180" aria-hidden="true" />
+            </button>
+          )}
+          <div className="flex max-h-72 flex-col gap-1.5 overflow-y-auto pr-0.5">
+            {books.map((book) => renderBookCard(book, false))}
           </div>
-        )}
-      </div>
+        </div>
+      )}
 
       {/* Inline Metadata Edit Form */}
       {editingMeta && selectedBook && (

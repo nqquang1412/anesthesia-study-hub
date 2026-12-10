@@ -870,7 +870,11 @@ pub fn list_library_books(conn: &Connection) -> Result<Vec<LibraryBookRecord>, L
         "SELECT id, title, authors, citation_aliases_json, page_label_offset,
                 file_rel_path, file_sha256, page_count, last_opened_ms, created_ms, updated_ms
          FROM library_books
-         ORDER BY COALESCE(last_opened_ms, created_ms) DESC, updated_ms DESC, id ASC",
+         ORDER BY
+             CASE WHEN last_opened_ms IS NOT NULL THEN 0 ELSE 1 END ASC,
+             COALESCE(last_opened_ms, created_ms) DESC,
+             updated_ms DESC,
+             id ASC",
     )?;
     let rows = stmt
         .query_map([], row_to_book_record)?

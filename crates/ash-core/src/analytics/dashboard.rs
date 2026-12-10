@@ -387,7 +387,7 @@ pub fn query_dashboard_snapshot(
         }
     }
 
-    // 3. Most recently opened PDF book.
+    // 3. Most recently opened PDF book (books with reading history beat newly imported unopened books).
     let recent_book = tx
         .query_row(
             "SELECT
@@ -399,7 +399,11 @@ pub fn query_dashboard_snapshot(
                 COALESCE(rp.updated_ms, lb.last_opened_ms, lb.updated_ms) AS sort_ms
              FROM library_books AS lb
              LEFT JOIN reading_positions AS rp ON rp.book_id = lb.id
-             ORDER BY sort_ms DESC, lb.created_ms DESC, lb.id ASC
+             ORDER BY
+                 CASE WHEN rp.updated_ms IS NOT NULL OR lb.last_opened_ms IS NOT NULL THEN 0 ELSE 1 END ASC,
+                 sort_ms DESC,
+                 lb.created_ms DESC,
+                 lb.id ASC
              LIMIT 1",
             [],
             |row| {

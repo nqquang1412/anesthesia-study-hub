@@ -8,6 +8,7 @@ import {
   ActivityHeatmapChart,
   FsrsForecastChart,
   formatDeltaVi,
+  formatIntVi,
   formatPercentVi,
 } from './DashboardCharts';
 
@@ -92,6 +93,8 @@ export function DashboardView({
   const retentionDelta = formatDeltaVi(snapshot?.fsrsRetention30d.deltaPercent);
 
   const totalActive = snapshot?.mastery.totalActive ?? 0;
+  const qbankPoolTotal =
+    totalActive > 0 ? totalActive : (snapshot?.queue.qbankTotalCount ?? 0);
   const pctSegment = (count: number) =>
     totalActive > 0 ? `${((count / totalActive) * 100).toFixed(2)}%` : '0%';
 
@@ -139,17 +142,19 @@ export function DashboardView({
                 <div>
                   <span className="stat-label">Hàng đợi ôn tập FSRS hôm nay</span>
                   <div className="stat-figure" style={{ marginTop: '6px' }}>
-                    {snapshot.queue.totalDueCount} mục đến hạn
+                    {formatIntVi(snapshot.queue.totalDueCount)} mục đến hạn
                   </div>
                   <div className="stat-meta" style={{ marginTop: '6px' }}>
                     <span>
-                      MCQ: {snapshot.queue.qbankDueCount}/{snapshot.queue.qbankTotalCount}
+                      MCQ: {formatIntVi(snapshot.queue.qbankDueCount)} đến hạn ·{' '}
+                      {formatIntVi(qbankPoolTotal)} câu
                     </span>
                     <span>
-                      Cloze: {snapshot.queue.flashcardDueCount}/{snapshot.queue.flashcardTotalCount}
+                      Cloze: {formatIntVi(snapshot.queue.flashcardDueCount)}/
+                      {formatIntVi(snapshot.queue.flashcardTotalCount)}
                     </span>
                     {snapshot.queue.suspendedCount > 0 && (
-                      <span>Tạm hoãn: {snapshot.queue.suspendedCount}</span>
+                      <span>Tạm hoãn: {formatIntVi(snapshot.queue.suspendedCount)}</span>
                     )}
                   </div>
                 </div>
@@ -162,7 +167,11 @@ export function DashboardView({
                     data-testid="dash-cta-mcq-due"
                   >
                     <Play size={15} aria-hidden="true" />
-                    <span>Ôn {snapshot.queue.qbankDueCount} câu MCQ</span>
+                    <span>
+                      {snapshot.queue.qbankDueCount > 0
+                        ? `Ôn ${formatIntVi(snapshot.queue.qbankDueCount)} câu MCQ`
+                        : 'Bắt đầu học MCQ'}
+                    </span>
                   </button>
                   <button
                     type="button"
@@ -170,7 +179,11 @@ export function DashboardView({
                     onClick={onStartFlashcardsDue}
                     data-testid="dash-cta-flashcards-due"
                   >
-                    <span>Ôn {snapshot.queue.flashcardDueCount} thẻ Cloze</span>
+                    <span>
+                      {snapshot.queue.flashcardDueCount > 0
+                        ? `Ôn ${formatIntVi(snapshot.queue.flashcardDueCount)} thẻ Cloze`
+                        : 'Mở kho thẻ Cloze'}
+                    </span>
                   </button>
                 </div>
               </div>
@@ -243,40 +256,51 @@ export function DashboardView({
                   }}
                 >
                   {snapshot.recentBook ? (
-                    <div className="resumable-card">
-                      <div style={{ minWidth: 0 }}>
-                        <div
-                          style={{
-                            fontSize: '13px',
-                            fontWeight: 500,
-                            color: 'var(--text-primary)',
-                            overflow: 'hidden',
-                            textOverflow: 'ellipsis',
-                            whiteSpace: 'nowrap',
-                            display: 'flex',
-                            alignItems: 'center',
-                            gap: '6px',
-                          }}
-                        >
-                          <BookOpen size={14} style={{ flexShrink: 0, color: 'var(--accent)' }} aria-hidden="true" />
-                          <span>{snapshot.recentBook.title}</span>
+                    (() => {
+                      const recentMeta = `Trang ${formatIntVi(snapshot.recentBook.pageIndex + 1)}/${formatIntVi(snapshot.recentBook.pageCount)}${snapshot.recentBook.authors ? ` · ${snapshot.recentBook.authors}` : ''}`;
+                      return (
+                        <div className="resumable-card">
+                          <div style={{ minWidth: 0, flex: 1 }}>
+                            <div
+                              style={{
+                                fontSize: '13px',
+                                fontWeight: 500,
+                                color: 'var(--text-primary)',
+                                display: 'flex',
+                                alignItems: 'center',
+                                gap: '6px',
+                                minWidth: 0,
+                              }}
+                            >
+                              <BookOpen size={14} style={{ flexShrink: 0, color: 'var(--accent)' }} aria-hidden="true" />
+                              <span
+                                className="min-w-0 flex-1 truncate"
+                                title={snapshot.recentBook.title}
+                              >
+                                {snapshot.recentBook.title}
+                              </span>
+                            </div>
+                            <div
+                              className="panel-sub truncate"
+                              style={{ marginTop: '2px' }}
+                              title={recentMeta}
+                            >
+                              {recentMeta}
+                            </div>
+                          </div>
+                          <button
+                            type="button"
+                            className="secondary-btn"
+                            style={{ flexShrink: 0 }}
+                            onClick={() =>
+                              onOpenBook(snapshot.recentBook!.bookId, snapshot.recentBook!.pageIndex)
+                            }
+                          >
+                            Đọc tiếp
+                          </button>
                         </div>
-                        <div className="panel-sub" style={{ marginTop: '2px' }}>
-                          Trang {snapshot.recentBook.pageIndex + 1}/{snapshot.recentBook.pageCount}
-                          {snapshot.recentBook.authors ? ` · ${snapshot.recentBook.authors}` : ''}
-                        </div>
-                      </div>
-                      <button
-                        type="button"
-                        className="secondary-btn"
-                        style={{ flexShrink: 0 }}
-                        onClick={() =>
-                          onOpenBook(snapshot.recentBook!.bookId, snapshot.recentBook!.pageIndex)
-                        }
-                      >
-                        Đọc tiếp
-                      </button>
-                    </div>
+                      );
+                    })()
                   ) : (
                     <div
                       style={{
@@ -306,7 +330,8 @@ export function DashboardView({
               </div>
               <div className="stat-meta">
                 <span>
-                  {snapshot.tutorAccuracy.correct} / {snapshot.tutorAccuracy.total} câu đã nộp
+                  {formatIntVi(snapshot.tutorAccuracy.correct)} /{' '}
+                  {formatIntVi(snapshot.tutorAccuracy.total)} câu đã nộp
                 </span>
                 {tutorDelta !== null && (
                   <span
@@ -331,7 +356,8 @@ export function DashboardView({
               </div>
               <div className="stat-meta">
                 <span>
-                  {snapshot.examScore.correct} / {snapshot.examScore.total} câu
+                  {formatIntVi(snapshot.examScore.correct)} /{' '}
+                  {formatIntVi(snapshot.examScore.total)} câu
                 </span>
                 {examDelta !== null && (
                   <span
@@ -356,7 +382,8 @@ export function DashboardView({
               </div>
               <div className="stat-meta">
                 <span>
-                  {snapshot.fsrsRetention30d.passed} / {snapshot.fsrsRetention30d.total} lượt ôn
+                  {formatIntVi(snapshot.fsrsRetention30d.passed)} /{' '}
+                  {formatIntVi(snapshot.fsrsRetention30d.total)} lượt ôn
                 </span>
                 {retentionDelta !== null && (
                   <span
@@ -384,7 +411,7 @@ export function DashboardView({
                   <span style={{ fontSize: '13px', fontWeight: 500, color: 'var(--text-primary)' }}>
                     Phân bố mức nắm vững QBank
                   </span>
-                  <span className="panel-sub">{totalActive} câu hoạt động</span>
+                  <span className="panel-sub">{formatIntVi(totalActive)} câu hoạt động</span>
                 </div>
 
                 <div className="mastery-bar" role="img" aria-label="Thanh phân bố nắm vững">
@@ -392,6 +419,7 @@ export function DashboardView({
                     <div
                       style={{
                         width: pctSegment(snapshot.mastery.mastered),
+                        minWidth: '3px',
                         background: 'var(--ok)',
                       }}
                     />
@@ -400,6 +428,7 @@ export function DashboardView({
                     <div
                       style={{
                         width: pctSegment(snapshot.mastery.learning),
+                        minWidth: '3px',
                         background: 'var(--info)',
                       }}
                     />
@@ -408,6 +437,7 @@ export function DashboardView({
                     <div
                       style={{
                         width: pctSegment(snapshot.mastery.needsReview),
+                        minWidth: '3px',
                         background: 'var(--warn)',
                       }}
                     />
@@ -416,6 +446,7 @@ export function DashboardView({
                     <div
                       style={{
                         width: pctSegment(snapshot.mastery.unseen),
+                        minWidth: '3px',
                         background: 'var(--border-strong)',
                       }}
                     />
@@ -425,19 +456,19 @@ export function DashboardView({
                 <div className="mastery-legend">
                   <span className="legend-item">
                     <span className="legend-dot" style={{ background: 'var(--ok)' }} />
-                    Thành thạo {snapshot.mastery.mastered}
+                    Thành thạo {formatIntVi(snapshot.mastery.mastered)}
                   </span>
                   <span className="legend-item">
                     <span className="legend-dot" style={{ background: 'var(--info)' }} />
-                    Đang học {snapshot.mastery.learning}
+                    Đang học {formatIntVi(snapshot.mastery.learning)}
                   </span>
                   <span className="legend-item">
                     <span className="legend-dot" style={{ background: 'var(--warn)' }} />
-                    Cần ôn {snapshot.mastery.needsReview}
+                    Cần ôn {formatIntVi(snapshot.mastery.needsReview)}
                   </span>
                   <span className="legend-item">
                     <span className="legend-dot" style={{ background: 'var(--border-strong)' }} />
-                    Chưa làm {snapshot.mastery.unseen}
+                    Chưa làm {formatIntVi(snapshot.mastery.unseen)}
                   </span>
                 </div>
               </div>
@@ -449,101 +480,110 @@ export function DashboardView({
             </div>
           </section>
 
-          <div className="dash-bottom-grid">
-            <ActivityHeatmapChart
-              cells={snapshot.heatmap26w}
-              currentStreakDays={snapshot.currentStreakDays}
-              longestStreakDays={snapshot.longestStreakDays}
-            />
+          <ActivityHeatmapChart
+            cells={snapshot.heatmap26w}
+            currentStreakDays={snapshot.currentStreakDays}
+            longestStreakDays={snapshot.longestStreakDays}
+          />
 
-            <section className="chart-panel" aria-label="Ma trận năng lực theo chuyên đề">
-              <div className="panel-head">
-                <h3 className="panel-title">Năng lực theo chuyên đề</h3>
-                <span className="panel-sub">{snapshot.modules.length} chuyên đề</span>
+          <section className="chart-panel" aria-label="Ma trận năng lực theo chuyên đề">
+            <div className="panel-head">
+              <h3 className="panel-title">Năng lực theo chuyên đề</h3>
+              <span className="panel-sub">{formatIntVi(snapshot.modules.length)} chuyên đề</span>
+            </div>
+
+            {snapshot.modules.length === 0 ? (
+              <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
+                <p className="panel-sub" style={{ margin: 0 }}>
+                  Chưa có gói câu hỏi QBank nào được nhập. Vào Cài đặt để nhập gói GMHS.
+                </p>
+                <div>
+                  <button type="button" className="secondary-btn" onClick={onOpenSettings}>
+                    <Settings size={14} aria-hidden="true" />
+                    <span>Mở Cài đặt nhập gói</span>
+                  </button>
+                </div>
               </div>
+            ) : (
+              <div className="module-matrix">
+                {snapshot.modules.map((mod) => {
+                  const tot = Math.max(1, mod.totalQuestions);
+                  const modTitle = `${mod.code}. ${mod.name}`;
+                  return (
+                    <button
+                      key={mod.externalId}
+                      type="button"
+                      className="module-row-btn"
+                      data-testid={`dash-module-${mod.externalId}`}
+                      onClick={() => onOpenModule(mod.externalId)}
+                    >
+                      <div className="panel-head" style={{ width: '100%', flexWrap: 'nowrap' }}>
+                        <span
+                          title={modTitle}
+                          style={{
+                            fontSize: '13px',
+                            fontWeight: 500,
+                            color: 'var(--text-primary)',
+                            minWidth: 0,
+                            overflow: 'hidden',
+                            textOverflow: 'ellipsis',
+                            whiteSpace: 'nowrap',
+                          }}
+                        >
+                          {modTitle}
+                        </span>
+                        <span className="panel-sub" style={{ flexShrink: 0 }}>
+                          {formatPercentVi(mod.accuracyPercent)} ({formatIntVi(mod.attemptsCorrect)}/
+                          {formatIntVi(mod.attemptsTotal)})
+                        </span>
+                      </div>
 
-              {snapshot.modules.length === 0 ? (
-                <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
-                  <p className="panel-sub" style={{ margin: 0 }}>
-                    Chưa có gói câu hỏi QBank nào được nhập. Vào Cài đặt để nhập gói GMHS.
-                  </p>
-                  <div>
-                    <button type="button" className="secondary-btn" onClick={onOpenSettings}>
-                      <Settings size={14} aria-hidden="true" />
-                      <span>Mở Cài đặt nhập gói</span>
-                    </button>
-                  </div>
-                </div>
-              ) : (
-                <div className="module-matrix">
-                  {snapshot.modules.map((mod) => {
-                    const tot = Math.max(1, mod.totalQuestions);
-                    return (
-                      <button
-                        key={mod.externalId}
-                        type="button"
-                        className="module-row-btn"
-                        data-testid={`dash-module-${mod.externalId}`}
-                        onClick={() => onOpenModule(mod.externalId)}
-                      >
-                        <div className="panel-head" style={{ width: '100%' }}>
-                          <span
+                      <div className="mastery-bar" style={{ width: '100%', height: '6px' }}>
+                        {mod.mastered > 0 && (
+                          <div
                             style={{
-                              fontSize: '13px',
-                              fontWeight: 500,
-                              color: 'var(--text-primary)',
+                              width: `${((mod.mastered / tot) * 100).toFixed(2)}%`,
+                              minWidth: '3px',
+                              background: 'var(--ok)',
                             }}
-                          >
-                            {mod.code}. {mod.name}
-                          </span>
-                          <span className="panel-sub">
-                            {formatPercentVi(mod.accuracyPercent)} ({mod.attemptsCorrect}/
-                            {mod.attemptsTotal})
-                          </span>
-                        </div>
+                          />
+                        )}
+                        {mod.learning > 0 && (
+                          <div
+                            style={{
+                              width: `${((mod.learning / tot) * 100).toFixed(2)}%`,
+                              minWidth: '3px',
+                              background: 'var(--info)',
+                            }}
+                          />
+                        )}
+                        {mod.needsReview > 0 && (
+                          <div
+                            style={{
+                              width: `${((mod.needsReview / tot) * 100).toFixed(2)}%`,
+                              minWidth: '3px',
+                              background: 'var(--warn)',
+                            }}
+                          />
+                        )}
+                      </div>
 
-                        <div className="mastery-bar" style={{ width: '100%', height: '6px' }}>
-                          {mod.mastered > 0 && (
-                            <div
-                              style={{
-                                width: `${((mod.mastered / tot) * 100).toFixed(2)}%`,
-                                background: 'var(--ok)',
-                              }}
-                            />
-                          )}
-                          {mod.learning > 0 && (
-                            <div
-                              style={{
-                                width: `${((mod.learning / tot) * 100).toFixed(2)}%`,
-                                background: 'var(--info)',
-                              }}
-                            />
-                          )}
-                          {mod.needsReview > 0 && (
-                            <div
-                              style={{
-                                width: `${((mod.needsReview / tot) * 100).toFixed(2)}%`,
-                                background: 'var(--warn)',
-                              }}
-                            />
-                          )}
-                        </div>
-
-                        <div className="panel-head" style={{ width: '100%' }}>
-                          <span className="panel-sub">
-                            Thành thạo {mod.mastered}/{mod.totalQuestions} câu
-                          </span>
-                          <span className="panel-sub">
-                            {mod.dueSrsCount > 0 ? `${mod.dueSrsCount} câu đến hạn` : 'Mở phiên học'}
-                          </span>
-                        </div>
-                      </button>
-                    );
-                  })}
-                </div>
-              )}
-            </section>
-          </div>
+                      <div className="panel-head" style={{ width: '100%' }}>
+                        <span className="panel-sub">
+                          Thành thạo {formatIntVi(mod.mastered)}/{formatIntVi(mod.totalQuestions)} câu
+                        </span>
+                        <span className="panel-sub">
+                          {mod.dueSrsCount > 0
+                            ? `${formatIntVi(mod.dueSrsCount)} câu đến hạn`
+                            : 'Mở phiên học'}
+                        </span>
+                      </div>
+                    </button>
+                  );
+                })}
+              </div>
+            )}
+          </section>
         </>
       )}
     </div>

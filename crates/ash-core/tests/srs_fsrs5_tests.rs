@@ -434,6 +434,14 @@ fn srs_review_is_idempotent_by_idempotency_key_and_respects_immutability_trigger
     let counts_after = query_srs_queue_counts(&conn, t0 + 1_000).unwrap();
     assert_eq!(counts_after.flashcard_due_count, 0);
     assert_eq!(counts_after.suspended_count, 1);
+    assert_eq!(counts_after.flashcard_suspended_count, 1);
+
+    // Suspending a QBank card increases suspended_count but NOT flashcard_suspended_count
+    let qbank_card = ensure_qbank_srs_card(&conn, q1_id, q1_rev_id, t0 + 1_100).unwrap();
+    set_srs_card_suspended(&mut conn, &qbank_card.card_id, true, t0 + 1_200).unwrap();
+    let counts_mixed = query_srs_queue_counts(&conn, t0 + 1_200).unwrap();
+    assert_eq!(counts_mixed.suspended_count, 2);
+    assert_eq!(counts_mixed.flashcard_suspended_count, 1);
 
     // Soft-deleted flashcard must be rejected by ensure_flashcard_srs_card
     conn.execute(

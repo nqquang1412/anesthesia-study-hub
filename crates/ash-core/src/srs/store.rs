@@ -178,6 +178,8 @@ pub struct SrsQueueCounts {
     pub qbank_total_count: i64,
     pub flashcard_total_count: i64,
     pub suspended_count: i64,
+    #[serde(default)]
+    pub flashcard_suspended_count: i64,
 }
 
 /// Input payload for recording one SRS review transition.
@@ -662,8 +664,9 @@ pub fn query_srs_queue_counts(
         return Err(SrsError::InvalidInput("now_ms must be non-negative"));
     }
 
-    let (qbank_due, flashcard_due, qbank_total, flashcard_total, suspended) = conn.query_row(
-        "SELECT
+    let (qbank_due, flashcard_due, qbank_total, flashcard_total, suspended, flashcard_suspended) =
+        conn.query_row(
+            "SELECT
             COALESCE(SUM(CASE
                 WHEN c.card_kind = 'qbank'
                  AND c.is_suspended = 0
@@ -688,21 +691,27 @@ pub fn query_srs_queue_counts(
                 WHEN c.is_suspended = 1
                  AND ((c.card_kind = 'qbank' AND COALESCE(qh.availability, 'active') = 'active')
                    OR (c.card_kind = 'flashcard' AND fc.deleted_at_ms IS NULL))
+                THEN 1 ELSE 0 END), 0),
+            COALESCE(SUM(CASE
+                WHEN c.is_suspended = 1
+                 AND c.card_kind = 'flashcard'
+                 AND fc.deleted_at_ms IS NULL
                 THEN 1 ELSE 0 END), 0)
          FROM srs_cards AS c
          LEFT JOIN question_heads AS qh ON qh.question_id = c.question_id
          LEFT JOIN flashcards AS fc ON fc.id = c.flashcard_id",
-        [now_ms],
-        |row| {
-            Ok((
-                row.get::<_, i64>(0)?,
-                row.get::<_, i64>(1)?,
-                row.get::<_, i64>(2)?,
-                row.get::<_, i64>(3)?,
-                row.get::<_, i64>(4)?,
-            ))
-        },
-    )?;
+            [now_ms],
+            |row| {
+                Ok((
+                    row.get::<_, i64>(0)?,
+                    row.get::<_, i64>(1)?,
+                    row.get::<_, i64>(2)?,
+                    row.get::<_, i64>(3)?,
+                    row.get::<_, i64>(4)?,
+                    row.get::<_, i64>(5)?,
+                ))
+            },
+        )?;
 
     Ok(SrsQueueCounts {
         qbank_due_count: qbank_due,
@@ -711,6 +720,7 @@ pub fn query_srs_queue_counts(
         qbank_total_count: qbank_total,
         flashcard_total_count: flashcard_total,
         suspended_count: suspended,
+        flashcard_suspended_count: flashcard_suspended,
     })
 }
 

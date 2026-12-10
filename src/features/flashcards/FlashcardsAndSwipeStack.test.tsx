@@ -197,7 +197,8 @@ function makeQueueCounts(): SrsQueueCounts {
     totalDueCount: 6,
     qbankTotalCount: 20,
     flashcardTotalCount: 2,
-    suspendedCount: 0,
+    suspendedCount: 5,
+    flashcardSuspendedCount: 0,
   };
 }
 
@@ -359,13 +360,24 @@ describe('FlashcardsView, FlashcardEditorModal, and SwipeableClozeStack', () => 
       root!.render(<FlashcardsView />);
     });
 
-    // Open new deck form
+    // Open new deck form -> verify Vietnamese color options are shown
     const newDeckBtn = Array.from(container!.querySelectorAll('button')).find((b) =>
       b.textContent?.includes('Bộ thẻ mới'),
     ) as HTMLButtonElement;
     await act(async () => {
       newDeckBtn.click();
     });
+
+    const colorSelect = container!.querySelector('select[aria-label="Màu bộ thẻ"]') as HTMLSelectElement;
+    expect(Array.from(colorSelect.options).map((o) => o.textContent)).toEqual([
+      'Xanh ngọc',
+      'Xanh lam',
+      'Lục bảo',
+      'Vàng hổ phách',
+      'San hô',
+    ]);
+    // Header Tạm hoãn isolates flashcards from QBank suspendedCount (5 vs 0)
+    expect(container!.textContent).toContain('Tạm hoãn: 0');
 
     const deckNameInput = container!.querySelector(
       'input[aria-label="Tên bộ thẻ"]',
@@ -434,12 +446,19 @@ describe('FlashcardsView, FlashcardEditorModal, and SwipeableClozeStack', () => 
     );
     expect(container!.textContent).toContain('Dược lý Lâm sàng');
 
-    // Delete custom deck
+    // Delete custom deck -> requires inline confirmation before executing delete
     const deleteDeckBtn = container!.querySelector(
       'button[aria-label="Xóa bộ thẻ đang chọn"]',
     ) as HTMLButtonElement;
     await act(async () => {
       deleteDeckBtn.click();
+    });
+    expect(mockedApi.flashcardDeleteDeck).not.toHaveBeenCalled();
+    const confirmDeleteDeckBtn = container!.querySelector(
+      'button[aria-label="Xác nhận xóa bộ thẻ"]',
+    ) as HTMLButtonElement;
+    await act(async () => {
+      confirmDeleteDeckBtn.click();
     });
     expect(mockedApi.flashcardDeleteDeck).toHaveBeenCalledWith('deck-pharma');
 
@@ -486,13 +505,8 @@ describe('FlashcardsView, FlashcardEditorModal, and SwipeableClozeStack', () => 
       );
     });
 
-    // Switch to Cloze tab
-    const clozeTab = Array.from(container!.querySelectorAll('button')).find((b) =>
-      b.textContent?.includes('Thẻ Cloze'),
-    ) as HTMLButtonElement;
-    await act(async () => {
-      clozeTab.click();
-    });
+    // Cloze tab is active by default when creating a new flashcard
+    expect(container!.querySelector('textarea[aria-label="Nội dung Cloze"]')).not.toBeNull();
 
     const clozeTextarea = container!.querySelector(
       'textarea[aria-label="Nội dung Cloze"]',
@@ -664,6 +678,14 @@ describe('FlashcardsView, FlashcardEditorModal, and SwipeableClozeStack', () => 
     expect(imgs).toContain(`https://ashmedia.localhost/flashcard/${SHA_ANDROID_PICK}`);
     expect(imgs).toContain(`https://ashmedia.localhost/flashcard/${SHA_ANDROID_CAM}`);
 
+    // Switch to Basic card tab explicitly (default is now Cloze)
+    const basicTab = Array.from(container!.querySelectorAll('button')).find((b) =>
+      b.textContent?.includes('Thẻ cơ bản'),
+    ) as HTMLButtonElement;
+    await act(async () => {
+      basicTab.click();
+    });
+
     const frontInput = container!.querySelector(
       'textarea[aria-label="Mặt trước thẻ"]',
     ) as HTMLTextAreaElement;
@@ -700,8 +722,16 @@ describe('FlashcardsView, FlashcardEditorModal, and SwipeableClozeStack', () => 
       root!.render(<FlashcardsView />);
     });
 
-    // Initially cloze answer is hidden
+    // Initially cloze answer is hidden, reveal button is visible, and FSRS 1-4 buttons are hidden
     expect(container!.querySelector('.cloze-blank')?.textContent).toBe('[...]');
+    expect(container!.querySelector('[data-testid="flashcard-reveal-btn"]')).not.toBeNull();
+    expect(container!.querySelector('.fsrs-row')).toBeNull();
+
+    // Pressing 1 before reveal must NOT submit a rating
+    await act(async () => {
+      window.dispatchEvent(new KeyboardEvent('keydown', { key: '1', bubbles: true }));
+    });
+    expect(mockedApi.flashcardReviewCard).not.toHaveBeenCalled();
 
     // IME composing Space must NOT flip card
     await act(async () => {
@@ -788,12 +818,20 @@ describe('FlashcardsView, FlashcardEditorModal, and SwipeableClozeStack', () => 
     });
     expect(mockedApi.flashcardReviewCard).toHaveBeenCalledTimes(1);
 
-    // Switch back to review tab and rate second card with '4'
+    // Switch back to review tab: key '4' is blocked before revealing, then reveal + rate works
     const reviewTab = Array.from(container!.querySelectorAll('button')).find((b) =>
       b.textContent?.includes('Ôn tập'),
     ) as HTMLButtonElement;
     await act(async () => {
       reviewTab.click();
+    });
+    await act(async () => {
+      window.dispatchEvent(new KeyboardEvent('keydown', { key: '4', bubbles: true }));
+    });
+    expect(mockedApi.flashcardReviewCard).toHaveBeenCalledTimes(1);
+
+    await act(async () => {
+      window.dispatchEvent(new KeyboardEvent('keydown', { key: ' ', bubbles: true }));
     });
     await act(async () => {
       window.dispatchEvent(new KeyboardEvent('keydown', { key: '4', bubbles: true }));
@@ -1018,6 +1056,14 @@ describe('FlashcardsView, FlashcardEditorModal, and SwipeableClozeStack', () => 
     ) as HTMLButtonElement;
     await act(async () => {
       deleteCardBtn.click();
+    });
+    expect(mockedApi.flashcardDeleteCard).not.toHaveBeenCalled();
+
+    const confirmDeleteCardBtn = container!.querySelector(
+      'button[aria-label="Xác nhận xóa thẻ fc-cloze-1"]',
+    ) as HTMLButtonElement;
+    await act(async () => {
+      confirmDeleteCardBtn.click();
     });
     expect(mockedApi.flashcardDeleteCard).toHaveBeenCalledWith('fc-cloze-1');
   });

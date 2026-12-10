@@ -362,13 +362,13 @@ export function LibraryView({
 
   return (
     <div className="flex h-full min-h-0 flex-col gap-3 p-3 md:p-4">
-      {/* Compact bar for Mobile drawer & Desktop sidebar toggle */}
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <div className="flex items-center gap-2">
+      {/* Compact bar for Mobile drawer & fullscreen toggle */}
+      <div className="flex flex-wrap items-center justify-between gap-2 md:hidden">
+        <div className="flex min-w-0 flex-1 items-center gap-2">
           <button
             type="button"
             onClick={() => setMobileDrawerOpen((prev) => !prev)}
-            className="inline-flex min-h-12 items-center gap-2 rounded-lg border px-3 text-xs font-medium md:hidden"
+            className="inline-flex min-h-12 items-center gap-2 rounded-lg border px-3 text-xs font-medium"
             style={{
               backgroundColor: 'var(--bg-card)',
               borderColor: 'var(--border-strong)',
@@ -379,18 +379,9 @@ export function LibraryView({
             <span>{mobileDrawerOpen ? 'Đóng tủ sách' : 'Tủ sách & Mục lục'}</span>
           </button>
 
-          <button
-            type="button"
-            onClick={() => setDesktopSidebarOpen((prev) => !prev)}
-            className="ghost-btn hidden md:inline-flex"
-            aria-pressed={desktopSidebarOpen}
-          >
-            <PanelLeft size={14} aria-hidden="true" />
-            <span>{desktopSidebarOpen ? 'Ẩn tủ sách' : 'Hiện tủ sách'}</span>
-          </button>
-
           {selectedBook && (
             <span
+              title={selectedBook.title}
               className="hidden truncate text-xs font-medium sm:inline"
               style={{ color: 'var(--text-secondary)' }}
             >
@@ -403,7 +394,7 @@ export function LibraryView({
           <button
             type="button"
             onClick={handlePageTap}
-            className="inline-flex min-h-12 items-center gap-1.5 rounded-lg border px-3 text-xs font-medium md:hidden"
+            className="inline-flex min-h-12 items-center gap-1.5 rounded-lg border px-3 text-xs font-medium"
             style={{
               backgroundColor: hideMobileChrome ? 'var(--accent-soft)' : 'var(--bg-card)',
               borderColor: hideMobileChrome ? 'var(--accent)' : 'var(--border)',
@@ -469,6 +460,18 @@ export function LibraryView({
               <div className="min-h-0 flex-1">
                 <PdfReaderPane
                   book={selectedBook}
+                  toolbarLeftSlot={
+                    <button
+                      type="button"
+                      onClick={() => setDesktopSidebarOpen((prev) => !prev)}
+                      className="ghost-btn hidden md:inline-flex md:h-9 md:min-h-9"
+                      aria-pressed={desktopSidebarOpen}
+                      aria-label={desktopSidebarOpen ? 'Ẩn tủ sách' : 'Hiện tủ sách'}
+                    >
+                      <PanelLeft size={14} aria-hidden="true" />
+                      <span>{desktopSidebarOpen ? 'Ẩn tủ sách' : 'Hiện tủ sách'}</span>
+                    </button>
+                  }
                   jumpToPage={readerJumpPage}
                   jumpSeq={readerJumpSeq}
                   activeHighlightId={activeHighlightId}

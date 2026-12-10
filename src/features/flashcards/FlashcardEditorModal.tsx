@@ -87,7 +87,7 @@ export function FlashcardEditorModal({
     initialDeckId ?? decks.find((d) => d.isDefault)?.id ?? decks[0]?.id ?? 'deck-default';
 
   const [deckId, setDeckId] = useState<string>(defaultDeckId);
-  const [cardType, setCardType] = useState<FlashcardCardType>('basic');
+  const [cardType, setCardType] = useState<FlashcardCardType>('cloze');
   const [front, setFront] = useState<string>('');
   const [back, setBack] = useState<string>('');
   const [clozeTemplate, setClozeTemplate] = useState<string>('');
@@ -125,7 +125,7 @@ export function FlashcardEditorModal({
         setImageRefs(editingCard.imageRefs ?? []);
       } else {
         setDeckId(defaultDeckId);
-        setCardType('basic');
+        setCardType('cloze');
         setFront('');
         setBack('');
         setClozeTemplate('');
@@ -390,22 +390,22 @@ export function FlashcardEditorModal({
             <button
               type="button"
               onClick={() => {
-                setCardType('basic');
-                setErrorMessage(null);
-              }}
-              className={`ghost-btn min-h-12 md:h-8 md:min-h-8 ${cardType === 'basic' ? 'is-active' : ''}`}
-            >
-              <span>Thẻ cơ bản</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => {
                 setCardType('cloze');
                 setErrorMessage(null);
               }}
               className={`ghost-btn min-h-12 md:h-8 md:min-h-8 ${cardType === 'cloze' ? 'is-active' : ''}`}
             >
               <span>Thẻ Cloze</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setCardType('basic');
+                setErrorMessage(null);
+              }}
+              className={`ghost-btn min-h-12 md:h-8 md:min-h-8 ${cardType === 'basic' ? 'is-active' : ''}`}
+            >
+              <span>Thẻ cơ bản</span>
             </button>
           </div>
 

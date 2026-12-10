@@ -806,3 +806,54 @@ fn suggests_deterministic_clinical_term_tags_strictly_from_quote() {
         assert!(nfc_ref.contains(tag));
     }
 }
+
+#[test]
+fn list_library_books_sorts_opened_books_before_newer_unopened_imports() {
+    let tmp = tempfile::tempdir().unwrap();
+    let project_root = tmp.path().join("project");
+    fs::create_dir_all(&project_root).unwrap();
+    let layout = resolve_windows_data_root(&project_root).unwrap();
+    let mut conn = open_database(&layout.db_dir.join("anesthesia.sqlite"), &layout.backups_dir).unwrap();
+    let pdf_engine = shared_pdf_engine();
+
+    let book_a_path = tmp.path().join("book_a.pdf");
+    let book_b_path = tmp.path().join("book_b.pdf");
+    fs::write(
+        &book_a_path,
+        build_test_pdf_with_info(&["A1", "A2"], Some("Book A"), Some("Author A")),
+    )
+    .unwrap();
+    fs::write(
+        &book_b_path,
+        build_test_pdf_with_info(&["B1", "B2"], Some("Book B"), Some("Author B")),
+    )
+    .unwrap();
+
+    let book_a = import_pdf_book_from_path(
+        &mut conn,
+        &layout,
+        &pdf_engine,
+        &book_a_path,
+        1_700_000_000_000,
+    )
+    .unwrap()
+    .book;
+    upsert_reading_position(&conn, &book_a.id, 1, 0, 1000, 1_700_000_010_000).unwrap();
+
+    // Newer import with last_opened_ms = NULL must appear AFTER opened book_a
+    let book_b = import_pdf_book_from_path(
+        &mut conn,
+        &layout,
+        &pdf_engine,
+        &book_b_path,
+        1_700_000_500_000,
+    )
+    .unwrap()
+    .book;
+    assert!(book_b.last_opened_ms.is_none());
+
+    let ordered = list_library_books(&conn).unwrap();
+    assert_eq!(ordered.len(), 2);
+    assert_eq!(ordered[0].id, book_a.id);
+    assert_eq!(ordered[1].id, book_b.id);
+}

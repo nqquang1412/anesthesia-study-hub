@@ -362,3 +362,49 @@ fn dashboard_computes_mastery_v1_separated_tutor_exam_modules_forecast_and_tz_bo
     let tx = conn.transaction_with_behavior(TransactionBehavior::Immediate).unwrap();
     tx.rollback().unwrap();
 }
+
+#[test]
+fn recent_book_prioritizes_opened_book_over_newer_unopened_imports() {
+    let tmp = tempdir().unwrap();
+    let layout = resolve_windows_data_root(tmp.path()).unwrap();
+    let mut conn = open_database(&layout.db_dir.join("anesthesia.sqlite"), &layout.backups_dir).unwrap();
+    let t0 = 1_796_896_800_000i64;
+
+    // Book A opened at t0 (e.g., Miller p.234)
+    conn.execute(
+        "INSERT INTO library_books (
+            id, title, authors, citation_aliases_json, page_label_offset,
+            file_rel_path, file_sha256, page_count, last_opened_ms, created_ms, updated_ms
+         ) VALUES (
+            '11111111-1111-4111-8111-111111111111', 'Miller Anesthesia', 'Gropper', '[]', 0,
+            'library/books/11111111-1111-4111-8111-111111111111.pdf', ?1, 3393, ?2, ?3, ?2
+         )",
+        params!["a".repeat(64), t0, t0 - 10_000],
+    )
+    .unwrap();
+    conn.execute(
+        "INSERT INTO reading_positions (book_id, page_index, scroll_offset_permille, zoom_permille, updated_ms)
+         VALUES ('11111111-1111-4111-8111-111111111111', 233, 0, 1000, ?1)",
+        [t0],
+    )
+    .unwrap();
+
+    // Book B imported much later with last_opened_ms = NULL
+    conn.execute(
+        "INSERT INTO library_books (
+            id, title, authors, citation_aliases_json, page_label_offset,
+            file_rel_path, file_sha256, page_count, last_opened_ms, created_ms, updated_ms
+         ) VALUES (
+            '22222222-2222-4222-8222-222222222222', 'Oxford Handbook', 'Allman', '[]', 0,
+            'library/books/22222222-2222-4222-8222-222222222222.pdf', ?1, 1273, NULL, ?2, ?2
+         )",
+        params!["b".repeat(64), t0 + 500_000],
+    )
+    .unwrap();
+
+    let snap = query_dashboard_snapshot(&mut conn, t0 + 600_000, 420).unwrap();
+    let recent = snap.recent_book.expect("recent_book present");
+    assert_eq!(recent.book_id, "11111111-1111-4111-8111-111111111111");
+    assert_eq!(recent.title, "Miller Anesthesia");
+    assert_eq!(recent.page_index, 233);
+}

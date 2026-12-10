@@ -585,6 +585,7 @@ export interface SrsQueueCounts {
   qbankTotalCount: number;
   flashcardTotalCount: number;
   suspendedCount: number;
+  flashcardSuspendedCount?: number;
 }
 
 export type StudyMode = 'tutor' | 'exam';
