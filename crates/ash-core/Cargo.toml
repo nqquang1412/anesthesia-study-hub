@@ -13,7 +13,7 @@ pdfium-render = "0.9"
 resvg = { version = "0.50", default-features = false, features = ["text"] }
 rusqlite = { version = "0.35", features = ["bundled", "backup"] }
 serde = { version = "1", features = ["derive"] }
-serde_json = "1"
+serde_json = { version = "1", features = ["float_roundtrip"] }
 sha2 = "0.11"
 thiserror = "2"
 unicode-normalization = "0.1"

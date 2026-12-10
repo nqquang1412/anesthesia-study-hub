@@ -6,6 +6,9 @@ use thiserror::Error;
 use uuid::Uuid;
 
 use crate::db::fts::{self, normalize_vietnamese_nfc};
+use crate::db::sync_outbox::{
+    enqueue_deck_upsert_by_id, enqueue_flashcard_upsert_by_id, enqueue_tombstone_event,
+};
 use crate::db::{DbError, resolve_local_device_id, write_sync_tombstone};
 use crate::flashcards::cloze::{
     ClozeBlank, derive_cloze_front_text, derive_cloze_revealed_text, parse_cloze_blanks,
@@ -376,8 +379,10 @@ pub fn ensure_default_deck(
              WHERE flashcard_decks.deleted_at_ms IS NOT NULL OR flashcard_decks.is_default = 0",
             params![DEFAULT_DECK_ID, DEFAULT_DECK_NAME, DEFAULT_DECK_COLOR, now_ms],
         )?;
-        get_active_deck(conn, DEFAULT_DECK_ID)?
-            .ok_or_else(|| FlashcardError::DeckNotFound(DEFAULT_DECK_ID.to_string()))
+        let deck = get_active_deck(conn, DEFAULT_DECK_ID)?
+            .ok_or_else(|| FlashcardError::DeckNotFound(DEFAULT_DECK_ID.to_string()))?;
+        enqueue_deck_upsert_by_id(conn, DEFAULT_DECK_ID, now_ms)?;
+        Ok(deck)
     })();
 
     match res {
@@ -445,6 +450,7 @@ pub fn create_deck(
 
     let deck = get_active_deck(&tx, &id)?
         .ok_or_else(|| FlashcardError::DeckNotFound(id.clone()))?;
+    enqueue_deck_upsert_by_id(&tx, &id, now_ms)?;
     tx.commit()?;
     Ok(deck)
 }
@@ -512,6 +518,7 @@ pub fn update_deck(
         }
     }
 
+    enqueue_deck_upsert_by_id(&tx, &trimmed_id, now_ms)?;
     tx.commit()?;
     Ok(updated)
 }
@@ -564,6 +571,7 @@ pub fn delete_deck(
 
     let source_device_id = resolve_local_device_id(&tx)?;
     write_sync_tombstone(&tx, "flashcard_deck", &trimmed_id, now_ms, &source_device_id)?;
+    enqueue_tombstone_event(&tx, "flashcard_deck", &trimmed_id, now_ms, &source_device_id)?;
     tx.commit()?;
     Ok(())
 }
@@ -747,7 +755,7 @@ fn resolve_target_deck_for_write(
     }
 }
 
-fn upsert_flashcard_fts(conn: &Connection, card: &FlashcardRecord) -> Result<(), FlashcardError> {
+pub fn upsert_flashcard_fts(conn: &Connection, card: &FlashcardRecord) -> Result<(), FlashcardError> {
     let mut body_parts = Vec::new();
     if let Some(tpl) = &card.cloze_template {
         let revealed = derive_cloze_revealed_text(tpl);
@@ -928,6 +936,7 @@ pub fn create_flashcard(
     let record = get_flashcard(&tx, &card_id)?
         .ok_or_else(|| FlashcardError::CardNotFound(card_id.clone()))?;
     upsert_flashcard_fts(&tx, &record)?;
+    enqueue_flashcard_upsert_by_id(&tx, &card_id, now_ms)?;
     tx.commit()?;
     Ok(record)
 }
@@ -992,6 +1001,7 @@ pub fn update_flashcard(
     let record = get_flashcard(&tx, &trimmed_id)?
         .ok_or_else(|| FlashcardError::CardNotFound(trimmed_id.clone()))?;
     upsert_flashcard_fts(&tx, &record)?;
+    enqueue_flashcard_upsert_by_id(&tx, &trimmed_id, now_ms)?;
     tx.commit()?;
     Ok(record)
 }
@@ -1025,6 +1035,7 @@ pub fn delete_flashcard(
     fts::delete_search_document(&tx, FLASHCARD_FTS_ENTITY_KIND, &trimmed_id)?;
     let source_device_id = resolve_local_device_id(&tx)?;
     write_sync_tombstone(&tx, "flashcard", &trimmed_id, now_ms, &source_device_id)?;
+    enqueue_tombstone_event(&tx, "flashcard", &trimmed_id, now_ms, &source_device_id)?;
     tx.commit()?;
     Ok(())
 }
@@ -1227,6 +1238,7 @@ pub fn set_flashcard_suspended(
         .ok_or_else(|| FlashcardError::CardNotFound(trimmed_id.clone()))?;
     let srs_card = ensure_flashcard_srs_card(&tx, &trimmed_id, now_ms)?;
     let updated = set_srs_card_suspended_in_tx(&tx, &srs_card.card_id, is_suspended, now_ms)?;
+    enqueue_deck_upsert_by_id(&tx, &trimmed_id, now_ms)?;
     tx.commit()?;
     Ok(updated)
 }

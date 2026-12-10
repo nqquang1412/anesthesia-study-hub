@@ -6,6 +6,7 @@ use thiserror::Error;
 use uuid::Uuid;
 
 use crate::db::DbError;
+use crate::db::sync_outbox::{enqueue_srs_card_suspended_by_id, enqueue_srs_review_log_by_id};
 use crate::srs::advisor::clamp_active_focus_ms;
 use crate::srs::fsrs5::{
     FSRS5_SCHEDULER_VERSION, FsrsEngine, FsrsState, RatingIntervalPreview, ReplayLogEntry,
@@ -446,6 +447,7 @@ pub fn record_srs_review_in_tx(
         &final_state,
         input.review_epoch_ms.max(card.updated_ms),
     )?;
+    enqueue_srs_review_log_by_id(conn, &log.id, input.review_epoch_ms)?;
     let preview_at = input
         .review_epoch_ms
         .max(updated_card.last_review_epoch_ms.unwrap_or(input.review_epoch_ms));
@@ -573,6 +575,7 @@ pub fn override_srs_review(
         &replayed_state,
         now_ms.max(card.updated_ms),
     )?;
+    enqueue_srs_review_log_by_id(&tx, &inserted_log.id, now_ms)?;
     let preview_at = now_ms.max(updated_card.last_review_epoch_ms.unwrap_or(now_ms));
     let interval_previews = engine.preview_intervals(&updated_card.to_fsrs_state(), preview_at);
 
@@ -610,6 +613,7 @@ pub fn set_srs_card_suspended_in_tx(
     if updated == 0 {
         return Err(SrsError::CardNotFound(trimmed_id.to_string()));
     }
+    enqueue_srs_card_suspended_by_id(conn, trimmed_id, now_ms)?;
 
     get_srs_card(conn, trimmed_id)?.ok_or_else(|| SrsError::CardNotFound(trimmed_id.to_string()))
 }

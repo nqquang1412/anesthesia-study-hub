@@ -1,0 +1,1117 @@
+#[path = "../../ash-core/tests/common/gmhs_fixture.rs"]
+mod gmhs_fixture;
+
+use std::collections::BTreeMap;
+use std::fs::{self, File};
+use std::io::Write;
+use std::path::{Path, PathBuf};
+use std::sync::{Arc, Mutex, MutexGuard, OnceLock};
+
+use ash_core::db::{
+    canonical_json_and_sha256, ensure_sync_device_state, fts::search_fts,
+    mark_sync_paused_after_restore, open_database,
+};
+use ash_core::flashcards::media::ingest_flashcard_image_bytes;
+use ash_core::flashcards::store::{
+    CreateFlashcardInput, UpdateFlashcardInput, create_deck, create_flashcard, delete_deck,
+    delete_flashcard, get_flashcard, list_decks, review_flashcard, update_flashcard,
+};
+use ash_core::flashcards::{FlashcardCardType, FlashcardImageRef, FlashcardSourceKind};
+use ash_core::knowledge::KnowledgeIndex;
+use ash_core::library::PdfEngine;
+use ash_core::library::store::{
+    CreateHighlightInput, NormalizedHighlightRect, UpdateHighlightInput, create_bookmark,
+    create_highlight, delete_bookmark, delete_highlight, get_library_book, get_reading_position,
+    list_bookmarks, list_highlights, register_imported_pdf_in_library, update_highlight,
+    upsert_reading_position,
+};
+use ash_core::qbank::importer::import_gmhs_zip;
+use ash_core::qbank::session::{
+    CreateStudySessionInput, QuestionPoolFilter, StudyMode, StudySessionStatus,
+    create_study_session, finish_or_abandon_session, get_study_session_state, list_study_sessions,
+    submit_tutor_item,
+};
+use ash_core::srs::{SrsRating, get_srs_card, override_srs_review, qbank_card_id};
+use ash_core::svg::AshSvgRenderer;
+use ash_storage::{StorageLayout, resolve_android_data_root};
+use ash_sync::{
+    SYNC_FORMAT_V1, SyncEnvelope, SyncError, SyncEventRecord, apply_sync_envelope,
+    backfill_local_state_to_outbox, export_sync_zip, import_sync_zip,
+};
+use gmhs_fixture::GmhsSyntheticFixture;
+use rusqlite::{Connection, OptionalExtension};
+use serde_json::json;
+use tempfile::TempDir;
+use uuid::Uuid;
+use zip::CompressionMethod;
+use zip::write::SimpleFileOptions;
+
+const ONE_BY_ONE_PNG: &[u8] = &[
+    0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, 0x00, 0x00, 0x00, 0x0D, 0x49, 0x48, 0x44,
+    0x52, 0x00, 0x00, 0x00, 0x01, 0x00, 0x00, 0x00, 0x01, 0x08, 0x06, 0x00, 0x00, 0x00, 0x1F,
+    0x15, 0xC4, 0x89, 0x00, 0x00, 0x00, 0x0A, 0x49, 0x44, 0x41, 0x54, 0x78, 0x9C, 0x63, 0x00,
+    0x01, 0x00, 0x00, 0x05, 0x00, 0x01, 0x0D, 0x0A, 0x2D, 0xB4, 0x00, 0x00, 0x00, 0x00, 0x49,
+    0x45, 0x4E, 0x44, 0xAE, 0x42, 0x60, 0x82,
+];
+
+struct TestPdfEngineGuard {
+    _lock: MutexGuard<'static, ()>,
+    engine: Arc<PdfEngine>,
+}
+
+impl Drop for TestPdfEngineGuard {
+    fn drop(&mut self) {
+        let _ = self.engine.close_all_books();
+    }
+}
+
+fn acquire_pdf_engine() -> TestPdfEngineGuard {
+    static LOCK: OnceLock<Mutex<()>> = OnceLock::new();
+    static ENGINE: OnceLock<Arc<PdfEngine>> = OnceLock::new();
+    let lock = LOCK
+        .get_or_init(|| Mutex::new(()))
+        .lock()
+        .unwrap_or_else(|e| e.into_inner());
+    let pdfium_path = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+        .join("..")
+        .join("..")
+        .join("src-tauri")
+        .join("vendor")
+        .join("pdfium")
+        .join("win-x64")
+        .join("pdfium.dll");
+    let engine = Arc::clone(
+        ENGINE.get_or_init(|| Arc::new(PdfEngine::new(Some(pdfium_path), 512 * 1024).unwrap())),
+    );
+    let _ = engine.close_all_books();
+    TestPdfEngineGuard {
+        _lock: lock,
+        engine,
+    }
+}
+
+struct TestDevice {
+    _root: TempDir,
+    layout: StorageLayout,
+    conn: Connection,
+    device_id: String,
+}
+
+impl TestDevice {
+    fn new(now_ms: i64) -> Self {
+        let root = tempfile::tempdir().unwrap();
+        let layout = resolve_android_data_root(root.path()).unwrap();
+        let conn = open_database(&layout.db_dir.join("anesthesia.sqlite"), &layout.backups_dir).unwrap();
+        let device_id = ensure_sync_device_state(&conn, now_ms).unwrap();
+        Self {
+            _root: root,
+            layout,
+            conn,
+            device_id,
+        }
+    }
+
+    fn dir(&self) -> &Path {
+        self._root.path()
+    }
+}
+
+fn escape_pdf_literal(s: &str) -> String {
+    let mut out = String::with_capacity(s.len());
+    for ch in s.chars() {
+        match ch {
+            '\\' => out.push_str("\\\\"),
+            '(' => out.push_str("\\("),
+            ')' => out.push_str("\\)"),
+            _ => out.push(ch),
+        }
+    }
+    out
+}
+
+fn build_test_pdf_bytes(page_texts: &[&str], title: &str) -> Vec<u8> {
+    let mut out = Vec::new();
+    out.extend_from_slice(b"%PDF-1.4\n");
+
+    let page_count = page_texts.len();
+    let total_objs = 4 + page_count * 2;
+    let mut offsets = vec![0usize; total_objs + 1];
+
+    let mut kids = String::new();
+    for i in 0..page_count {
+        let page_obj = 4 + i * 2;
+        if i > 0 {
+            kids.push(' ');
+        }
+        kids.push_str(&format!("{page_obj} 0 R"));
+    }
+
+    offsets[1] = out.len();
+    out.extend_from_slice(b"1 0 obj\n<< /Type /Catalog /Pages 2 0 R >>\nendobj\n");
+
+    offsets[2] = out.len();
+    out.extend_from_slice(
+        format!("2 0 obj\n<< /Type /Pages /Kids [{kids}] /Count {page_count} >>\nendobj\n")
+            .as_bytes(),
+    );
+
+    offsets[3] = out.len();
+    out.extend_from_slice(
+        b"3 0 obj\n<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>\nendobj\n",
+    );
+
+    for (i, text) in page_texts.iter().enumerate() {
+        let page_obj = 4 + i * 2;
+        let content_obj = page_obj + 1;
+        offsets[page_obj] = out.len();
+        out.extend_from_slice(
+            format!(
+                "{page_obj} 0 obj\n<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 3 0 R >> >> /Contents {content_obj} 0 R >>\nendobj\n"
+            )
+            .as_bytes(),
+        );
+
+        let stream = format!("BT /F1 18 Tf 72 720 Td ({}) Tj ET", escape_pdf_literal(text));
+        offsets[content_obj] = out.len();
+        out.extend_from_slice(
+            format!(
+                "{content_obj} 0 obj\n<< /Length {} >>\nstream\n{}\nendstream\nendobj\n",
+                stream.len(),
+                stream
+            )
+            .as_bytes(),
+        );
+    }
+
+    let info_obj = 4 + page_count * 2;
+    offsets[info_obj] = out.len();
+    out.extend_from_slice(
+        format!(
+            "{info_obj} 0 obj\n<< /Title ({}) /Author (Sync Test) >>\nendobj\n",
+            escape_pdf_literal(title)
+        )
+        .as_bytes(),
+    );
+
+    let xref_offset = out.len();
+    out.extend_from_slice(format!("xref\n0 {}\n", offsets.len()).as_bytes());
+    out.extend_from_slice(b"0000000000 65535 f \n");
+    for off in offsets.iter().skip(1) {
+        out.extend_from_slice(format!("{off:010} 00000 n \n").as_bytes());
+    }
+    out.extend_from_slice(
+        format!(
+            "trailer\n<< /Size {} /Root 1 0 R /Info {info_obj} 0 R >>\nstartxref\n{xref_offset}\n%%EOF\n",
+            offsets.len()
+        )
+        .as_bytes(),
+    );
+    out
+}
+
+fn import_sample_gmhs(dev: &mut TestDevice, now_ms: i64) {
+    let zip_path = dev.dir().join("sample_gmhs.zip");
+    let mut fixture = GmhsSyntheticFixture::new();
+    fixture.write_zip(&zip_path);
+    let renderer = AshSvgRenderer::new_with_bundled_arimo().unwrap();
+    import_gmhs_zip(&mut dev.conn, &dev.layout, &renderer, &zip_path, now_ms).unwrap();
+}
+
+fn import_sample_pdf(dev: &mut TestDevice, book_id: Uuid, now_ms: i64) -> String {
+    let pdf_path = dev.dir().join(format!("{book_id}.pdf"));
+    fs::write(
+        &pdf_path,
+        build_test_pdf_bytes(
+            &[
+                "Airway pharmacology Propofol induction overview",
+                "MAC sevoflurane hemodynamic response",
+            ],
+            "Morgan Mikhail Extract",
+        ),
+    )
+    .unwrap();
+    let guard = acquire_pdf_engine();
+    let res = register_imported_pdf_in_library(
+        &mut dev.conn,
+        &dev.layout,
+        &guard.engine,
+        book_id,
+        &pdf_path,
+        Some("Morgan Mikhail.pdf"),
+        now_ms,
+    )
+    .unwrap();
+    res.book.id
+}
+
+#[test]
+fn fsrs_replay_supersedes_collision_missing_parent_defer_and_qbank_idem_collision() {
+    let mut dev_a = TestDevice::new(1_700_000_000_000);
+    let mut dev_b = TestDevice::new(1_700_000_000_000);
+    import_sample_gmhs(&mut dev_a, 1_700_000_000_000);
+    import_sample_gmhs(&mut dev_b, 1_700_000_000_000);
+
+    let card = create_flashcard(
+        &mut dev_a.conn,
+        CreateFlashcardInput {
+            deck_id: None,
+            card_type: FlashcardCardType::Basic,
+            front: "Liễu khởi mê Propofol".into(),
+            back: "1.5 - 2.5 mg/kg IV".into(),
+            cloze_template: None,
+            extra_note: None,
+            image_refs: Vec::new(),
+            source_kind: FlashcardSourceKind::Manual,
+            source_ref: None,
+            source_question_id: None,
+            source_highlight_id: None,
+        },
+        1_700_000_010_000,
+    )
+    .unwrap();
+
+    let rev_a1 = review_flashcard(
+        &mut dev_a.conn,
+        &card.id,
+        SrsRating::Good,
+        "fc-rev-1",
+        Some(8_000),
+        1_700_000_020_000,
+    )
+    .unwrap();
+
+    // Create a local QBank attempt on Device A (attempt_id = 1, idempotency_key = "qbank-attempt:1")
+    // AND a different local QBank attempt on Device B (also attempt_id = 1, "qbank-attempt:1")
+    let ki_a = KnowledgeIndex::rebuild_from_db(&dev_a.conn).unwrap();
+    let sess_a = create_study_session(
+        &mut dev_a.conn,
+        CreateStudySessionInput {
+            mode: StudyMode::Tutor,
+            title: Some("Tutor A".into()),
+            pool: QuestionPoolFilter::All,
+            module_external_ids: Vec::new(),
+            lesson_external_ids: Vec::new(),
+            difficulties: Vec::new(),
+            question_limit: Some(1),
+            keep_case_order: false,
+            shuffle: false,
+            time_limit_seconds: None,
+        },
+        &ki_a,
+        1_700_000_030_000,
+    )
+    .unwrap();
+    let opt_a = sess_a.active_item.options[0].ordinal;
+    let submitted_a = submit_tutor_item(
+        &mut dev_a.conn,
+        &sess_a.session.id,
+        1,
+        opt_a,
+        5_000,
+        &ki_a,
+        1_700_000_035_000,
+    )
+    .unwrap();
+    assert_eq!(submitted_a.session.status, StudySessionStatus::Submitted);
+
+    let ki_b = KnowledgeIndex::rebuild_from_db(&dev_b.conn).unwrap();
+    let sess_b = create_study_session(
+        &mut dev_b.conn,
+        CreateStudySessionInput {
+            mode: StudyMode::Tutor,
+            title: Some("Tutor B".into()),
+            pool: QuestionPoolFilter::All,
+            module_external_ids: Vec::new(),
+            lesson_external_ids: Vec::new(),
+            difficulties: Vec::new(),
+            question_limit: Some(2),
+            keep_case_order: false,
+            shuffle: false,
+            time_limit_seconds: None,
+        },
+        &ki_b,
+        1_700_000_050_000,
+    )
+    .unwrap();
+    let state_b2 = get_study_session_state(&mut dev_b.conn, &sess_b.session.id, Some(2), &ki_b, 1_700_000_051_000).unwrap();
+    let opt_b2 = state_b2.active_item.options[0].ordinal;
+    submit_tutor_item(
+        &mut dev_b.conn,
+        &sess_b.session.id,
+        2,
+        opt_b2,
+        6_000,
+        &ki_b,
+        1_700_000_055_000,
+    )
+    .unwrap();
+    finish_or_abandon_session(
+        &mut dev_b.conn,
+        &sess_b.session.id,
+        false,
+        &BTreeMap::new(),
+        &ki_b,
+        1_700_000_060_000,
+    )
+    .unwrap();
+
+    // Sync A -> B first so both share `rev_a1.log.id` and QBank attempts don't collide on "qbank-attempt:1".
+    let zip_a1 = dev_a.dir().join("sync_a1.zip");
+    export_sync_zip(&mut dev_a.conn, &dev_a.layout, &zip_a1, 1_700_000_070_000).unwrap();
+    let imp_b1 = import_sync_zip(&mut dev_b.conn, &dev_b.layout, &zip_a1, 1_700_000_080_000).unwrap();
+    assert_eq!(imp_b1.sessions_imported, 1);
+
+    let b_logs_count: i64 = dev_b
+        .conn
+        .query_row("SELECT COUNT(*) FROM srs_review_logs", [], |r| r.get(0))
+        .unwrap();
+    assert_eq!(b_logs_count, 3, "B should have its own log + A's flashcard & QBank logs");
+    let namespaced_key: Option<String> = dev_b
+        .conn
+        .query_row(
+            "SELECT idempotency_key FROM srs_review_logs WHERE idempotency_key LIKE 'sync:%'",
+            [],
+            |r| r.get(0),
+        )
+        .optional()
+        .unwrap();
+    assert!(
+        namespaced_key
+            .as_deref()
+            .is_some_and(|k| k.starts_with(&format!("sync:{}:", dev_a.device_id))),
+        "colliding qbank-attempt:1 key should be deterministically namespaced"
+    );
+
+    // Concurrent supersedes collision: both A and B offline override `rev_a1.log.id` at different times.
+    override_srs_review(
+        &mut dev_a.conn,
+        &rev_a1.log.id,
+        SrsRating::Hard,
+        "override-a",
+        1_700_000_100_000,
+    )
+    .unwrap();
+    override_srs_review(
+        &mut dev_b.conn,
+        &rev_a1.log.id,
+        SrsRating::Easy,
+        "override-b",
+        1_700_000_150_000,
+    )
+    .unwrap();
+
+    // Exchange ZIPs both ways -> both converge on identical FSRS card state and valid non-branching chain.
+    let zip_a2 = dev_a.dir().join("sync_a2.zip");
+    let zip_b2 = dev_b.dir().join("sync_b2.zip");
+    export_sync_zip(&mut dev_a.conn, &dev_a.layout, &zip_a2, 1_700_000_200_000).unwrap();
+    export_sync_zip(&mut dev_b.conn, &dev_b.layout, &zip_b2, 1_700_000_200_000).unwrap();
+
+    import_sync_zip(&mut dev_a.conn, &dev_a.layout, &zip_b2, 1_700_000_210_000).unwrap();
+    import_sync_zip(&mut dev_b.conn, &dev_b.layout, &zip_a2, 1_700_000_210_000).unwrap();
+
+    let srs_id = rev_a1.card.card_id.clone();
+    let card_a = get_srs_card(&dev_a.conn, &srs_id).unwrap().unwrap();
+    let card_b = get_srs_card(&dev_b.conn, &srs_id).unwrap().unwrap();
+    assert_eq!(card_a.state, card_b.state);
+    assert!((card_a.stability - card_b.stability).abs() < 1e-9);
+    assert!((card_a.difficulty - card_b.difficulty).abs() < 1e-9);
+    assert_eq!(card_a.due_epoch_ms, card_b.due_epoch_ms);
+    assert_eq!(card_a.reps, card_b.reps);
+    assert_eq!(card_a.lapses, card_b.lapses);
+
+    // Verify 1-to-1 supersedes chain invariant: no parent has >1 child.
+    let multi_children: i64 = dev_a
+        .conn
+        .query_row(
+            "SELECT COUNT(*) FROM (
+                SELECT supersedes_log_id FROM srs_review_logs
+                WHERE supersedes_log_id IS NOT NULL
+                GROUP BY supersedes_log_id HAVING COUNT(*) > 1
+             )",
+            [],
+            |r| r.get(0),
+        )
+        .unwrap();
+    assert_eq!(multi_children, 0);
+
+    // Test out-of-order missing-parent supersede deferral on fresh Device C.
+    let mut dev_c = TestDevice::new(1_700_000_000_000);
+    let orphan_payload = json!({
+        "id": "log-orphan-override",
+        "cardKind": "flashcard",
+        "flashcardId": card.id,
+        "questionKey": null,
+        "cardCreatedMs": 1_700_000_010_000i64,
+        "idempotencyKey": "orphan-override",
+        "supersedesLogId": "parent-log-not-yet-arrived",
+        "attemptSessionId": null,
+        "attemptItemOrdinal": null,
+        "rating": 2,
+        "ratingSource": "user_override",
+        "stateBefore": "new",
+        "stateAfter": "learning",
+        "stabilityBefore": 0.0,
+        "stabilityAfter": 1.0,
+        "difficultyBefore": 0.0,
+        "difficultyAfter": 5.0,
+        "elapsedDays": 0.0,
+        "scheduledDays": 1,
+        "reviewEpochMs": 1_700_000_090_000i64,
+        "dueEpochMsAfter": 1_700_086_490_000i64,
+        "activeFocusMs": 4_000,
+        "schedulerVersion": "fsrs-5",
+        "sourceDeviceId": "remote-dev-z",
+        "createdMs": 1_700_000_090_000i64,
+    });
+    let (_, orphan_sha) = canonical_json_and_sha256(&orphan_payload).unwrap();
+    let orphan_env = SyncEnvelope {
+        format: SYNC_FORMAT_V1.to_string(),
+        schema_version: 1,
+        source_device_id: "remote-dev-z".to_string(),
+        generated_at_ms: 1_700_000_100_000,
+        events: vec![SyncEventRecord {
+            event_id: "evt-orphan-1".to_string(),
+            device_seq: 1,
+            namespace: "srs".to_string(),
+            event_type: "review_log".to_string(),
+            entity_key: "srs-log:log-orphan-override".to_string(),
+            payload: orphan_payload,
+            payload_sha256: orphan_sha,
+            required_blob_sha256s: Vec::new(),
+            created_ms: 1_700_000_090_000,
+        }],
+    };
+
+    // First import A's flashcard without logs? Simpler: apply zip_a1 on C first, then send orphan_env whose parent is missing!
+    let flashcard_only_report = import_sync_zip(&mut dev_c.conn, &dev_c.layout, &zip_a1, 1_700_000_110_000).unwrap();
+    assert!(flashcard_only_report.events_applied >= 1);
+
+    let rep_orphan1 = apply_sync_envelope(
+        &mut dev_c.conn,
+        &dev_c.layout,
+        &orphan_env,
+        |_| Ok(None),
+        1_700_000_120_000,
+    )
+    .unwrap();
+    assert_eq!(rep_orphan1.events_deferred, 1);
+    assert_eq!(rep_orphan1.events_applied, 0);
+
+    // Ensure deferred event was NOT marked as applied.
+    let applied_orphan: Option<i64> = dev_c
+        .conn
+        .query_row(
+            "SELECT 1 FROM sync_applied_events WHERE event_id = 'evt-orphan-1'",
+            [],
+            |r| r.get(0),
+        )
+        .optional()
+        .unwrap();
+    assert!(applied_orphan.is_none());
+
+    // Now supply the missing parent log from remote-dev-z and re-apply orphan_env.
+    let parent_payload = json!({
+        "id": "parent-log-not-yet-arrived",
+        "cardKind": "flashcard",
+        "flashcardId": card.id,
+        "questionKey": null,
+        "cardCreatedMs": 1_700_000_010_000i64,
+        "idempotencyKey": "parent-log-key",
+        "supersedesLogId": null,
+        "attemptSessionId": null,
+        "attemptItemOrdinal": null,
+        "rating": 3,
+        "ratingSource": "manual",
+        "stateBefore": "new",
+        "stateAfter": "review",
+        "stabilityBefore": 0.0,
+        "stabilityAfter": 2.3,
+        "difficultyBefore": 0.0,
+        "difficultyAfter": 5.0,
+        "elapsedDays": 0.0,
+        "scheduledDays": 2,
+        "reviewEpochMs": 1_700_000_085_000i64,
+        "dueEpochMsAfter": 1_700_172_885_000i64,
+        "activeFocusMs": 3_000,
+        "schedulerVersion": "fsrs-5",
+        "sourceDeviceId": "remote-dev-z",
+        "createdMs": 1_700_000_085_000i64,
+    });
+    let (_, parent_sha) = canonical_json_and_sha256(&parent_payload).unwrap();
+    let parent_env = SyncEnvelope {
+        format: SYNC_FORMAT_V1.to_string(),
+        schema_version: 1,
+        source_device_id: "remote-dev-z".to_string(),
+        generated_at_ms: 1_700_000_125_000,
+        events: vec![SyncEventRecord {
+            event_id: "evt-parent-1".to_string(),
+            device_seq: 2,
+            namespace: "srs".to_string(),
+            event_type: "review_log".to_string(),
+            entity_key: "srs-log:parent-log-not-yet-arrived".to_string(),
+            payload: parent_payload,
+            payload_sha256: parent_sha,
+            required_blob_sha256s: Vec::new(),
+            created_ms: 1_700_000_085_000,
+        }],
+    };
+    apply_sync_envelope(&mut dev_c.conn, &dev_c.layout, &parent_env, |_| Ok(None), 1_700_000_130_000)
+        .unwrap();
+
+    let rep_orphan2 = apply_sync_envelope(
+        &mut dev_c.conn,
+        &dev_c.layout,
+        &orphan_env,
+        |_| Ok(None),
+        1_700_000_135_000,
+    )
+    .unwrap();
+    assert_eq!(rep_orphan2.events_deferred, 0);
+    assert_eq!(rep_orphan2.events_applied, 1);
+}
+
+#[test]
+fn lww_tombstones_preserve_deletes_revivals_and_same_envelope_highlight_links() {
+    let mut dev_a = TestDevice::new(1_700_000_000_000);
+    let mut dev_b = TestDevice::new(1_700_000_000_000);
+    let shared_book_uuid = Uuid::new_v4();
+    let book_a_id = import_sample_pdf(&mut dev_a, shared_book_uuid, 1_700_000_000_000);
+    let book_b_id = import_sample_pdf(&mut dev_b, shared_book_uuid, 1_700_000_000_000);
+    assert_eq!(book_a_id, book_b_id);
+
+    // 1. Same-envelope highlight + flashcard referencing `source_highlight_id` + bookmark + deck
+    let hl_keep = create_highlight(
+        &mut dev_a.conn,
+        CreateHighlightInput {
+            book_id: book_a_id.clone(),
+            page_index: 0,
+            rects: vec![NormalizedHighlightRect {
+                x: 0.1,
+                y: 0.2,
+                w: 0.3,
+                h: 0.05,
+            }],
+            color_key: "amber".into(),
+            quoted_text: "Propofol induction overview".into(),
+            note_text: "Same envelope note".into(),
+            term_tags: vec!["propofol".into()],
+        },
+        1_700_000_010_000,
+    )
+    .unwrap();
+    let deck = create_deck(
+        &mut dev_a.conn,
+        "Dược lý gây mê",
+        Some("Deck sync test"),
+        Some("cobalt"),
+        1_700_000_011_000,
+    )
+    .unwrap();
+    let card_linked = create_flashcard(
+        &mut dev_a.conn,
+        CreateFlashcardInput {
+            deck_id: Some(deck.id.clone()),
+            card_type: FlashcardCardType::Basic,
+            front: "Linked card front".into(),
+            back: "Linked card back".into(),
+            cloze_template: None,
+            extra_note: None,
+            image_refs: Vec::new(),
+            source_kind: FlashcardSourceKind::LibraryHighlight,
+            source_ref: Some(json!({ "bookId": book_a_id })),
+            source_question_id: None,
+            source_highlight_id: Some(hl_keep.id.clone()),
+        },
+        1_700_000_012_000,
+    )
+    .unwrap();
+    let bm = create_bookmark(&mut dev_a.conn, &book_a_id, 1, "SEVO page", 1_700_000_013_000).unwrap();
+
+    let zip_1 = dev_a.dir().join("sync_1.zip");
+    export_sync_zip(&mut dev_a.conn, &dev_a.layout, &zip_1, 1_700_000_020_000).unwrap();
+    import_sync_zip(&mut dev_b.conn, &dev_b.layout, &zip_1, 1_700_000_025_000).unwrap();
+
+    let synced_card = get_flashcard(&dev_b.conn, &card_linked.id).unwrap().unwrap();
+    assert_eq!(
+        synced_card.source_highlight_id.as_deref(),
+        Some(hl_keep.id.as_str()),
+        "event_priority must apply highlight before flashcard in the same envelope"
+    );
+
+    // 2. delete >= edit wins for highlight & bookmark
+    update_highlight(
+        &mut dev_b.conn,
+        &hl_keep.id,
+        UpdateHighlightInput {
+            color_key: "teal".into(),
+            note_text: "Edited at t=30s".into(),
+            term_tags: vec!["propofol".into()],
+        },
+        1_700_000_030_000,
+    )
+    .unwrap();
+    delete_highlight(&mut dev_a.conn, &hl_keep.id, 1_700_000_030_000).unwrap();
+    delete_bookmark(&mut dev_a.conn, &bm.id, 1_700_000_031_000).unwrap();
+
+    // 3. edit > delete revives flashcard cleanly on both devices
+    delete_flashcard(&mut dev_b.conn, &card_linked.id, 1_700_000_040_000).unwrap();
+    update_flashcard(
+        &mut dev_a.conn,
+        &card_linked.id,
+        UpdateFlashcardInput {
+            deck_id: Some(deck.id.clone()),
+            card_type: FlashcardCardType::Basic,
+            front: "Edited newer front".into(),
+            back: "Edited newer back".into(),
+            cloze_template: None,
+            extra_note: None,
+            image_refs: Vec::new(),
+            source_kind: FlashcardSourceKind::LibraryHighlight,
+            source_ref: Some(json!({ "bookId": book_a_id })),
+            source_question_id: None,
+            source_highlight_id: None,
+        },
+        1_700_000_050_000,
+    )
+    .unwrap();
+
+    let zip_a = dev_a.dir().join("sync_lww_a.zip");
+    let zip_b = dev_b.dir().join("sync_lww_b.zip");
+    export_sync_zip(&mut dev_a.conn, &dev_a.layout, &zip_a, 1_700_000_060_000).unwrap();
+    export_sync_zip(&mut dev_b.conn, &dev_b.layout, &zip_b, 1_700_000_060_000).unwrap();
+
+    import_sync_zip(&mut dev_a.conn, &dev_a.layout, &zip_b, 1_700_000_070_000).unwrap();
+    import_sync_zip(&mut dev_b.conn, &dev_b.layout, &zip_a, 1_700_000_070_000).unwrap();
+
+    assert!(list_highlights(&dev_a.conn, &book_a_id, None).unwrap().is_empty());
+    assert!(list_highlights(&dev_b.conn, &book_b_id, None).unwrap().is_empty());
+    assert!(list_bookmarks(&dev_a.conn, &book_a_id).unwrap().is_empty());
+    assert!(list_bookmarks(&dev_b.conn, &book_b_id).unwrap().is_empty());
+
+    let card_a_after = get_flashcard(&dev_a.conn, &card_linked.id).unwrap().unwrap();
+    let card_b_after = get_flashcard(&dev_b.conn, &card_linked.id).unwrap().unwrap();
+    assert_eq!(card_a_after.front, "Edited newer front");
+    assert_eq!(card_b_after.front, "Edited newer front");
+
+    // 4. Deck delete succeeds once no active cards belong to it (delete card then deck)
+    delete_flashcard(&mut dev_a.conn, &card_linked.id, 1_700_000_080_000).unwrap();
+    delete_deck(&mut dev_a.conn, &deck.id, 1_700_000_090_000).unwrap();
+    let zip_a_del = dev_a.dir().join("sync_deck_del.zip");
+    export_sync_zip(&mut dev_a.conn, &dev_a.layout, &zip_a_del, 1_700_000_095_000).unwrap();
+    import_sync_zip(&mut dev_b.conn, &dev_b.layout, &zip_a_del, 1_700_000_100_000).unwrap();
+    let decks_b = list_decks(&dev_b.conn).unwrap();
+    assert!(!decks_b.iter().any(|d| d.id == deck.id));
+}
+
+#[test]
+fn terminal_qbank_session_sync_works_and_rejects_in_progress_or_paused() {
+    let mut dev_a = TestDevice::new(1_700_000_000_000);
+    let mut dev_b = TestDevice::new(1_700_000_000_000);
+    import_sample_gmhs(&mut dev_a, 1_700_000_000_000);
+    import_sample_gmhs(&mut dev_b, 1_700_000_000_000);
+
+    // Device A runs one abandoned local session first so local autoincrement IDs advance.
+    let ki_a = KnowledgeIndex::rebuild_from_db(&dev_a.conn).unwrap();
+    let s_a = create_study_session(
+        &mut dev_a.conn,
+        CreateStudySessionInput {
+            mode: StudyMode::Tutor,
+            title: Some("Local A".into()),
+            pool: QuestionPoolFilter::All,
+            module_external_ids: Vec::new(),
+            lesson_external_ids: Vec::new(),
+            difficulties: Vec::new(),
+            question_limit: Some(1),
+            keep_case_order: false,
+            shuffle: false,
+            time_limit_seconds: None,
+        },
+        &ki_a,
+        1_700_000_010_000,
+    )
+    .unwrap();
+    finish_or_abandon_session(
+        &mut dev_a.conn,
+        &s_a.session.id,
+        true,
+        &BTreeMap::new(),
+        &ki_a,
+        1_700_000_015_000,
+    )
+    .unwrap();
+
+    // Device B completes a submitted Tutor session + an abandoned Exam session.
+    let ki_b = KnowledgeIndex::rebuild_from_db(&dev_b.conn).unwrap();
+    let s_b1 = create_study_session(
+        &mut dev_b.conn,
+        CreateStudySessionInput {
+            mode: StudyMode::Tutor,
+            title: Some("B Tutor".into()),
+            pool: QuestionPoolFilter::All,
+            module_external_ids: Vec::new(),
+            lesson_external_ids: Vec::new(),
+            difficulties: Vec::new(),
+            question_limit: Some(1),
+            keep_case_order: false,
+            shuffle: false,
+            time_limit_seconds: None,
+        },
+        &ki_b,
+        1_700_000_020_000,
+    )
+    .unwrap();
+    let opt = s_b1.active_item.options[0].ordinal;
+    let submitted_b1 = submit_tutor_item(
+        &mut dev_b.conn,
+        &s_b1.session.id,
+        1,
+        opt,
+        4_500,
+        &ki_b,
+        1_700_000_025_000,
+    )
+    .unwrap();
+    assert_eq!(submitted_b1.session.status, StudySessionStatus::Submitted);
+
+    let s_b2 = create_study_session(
+        &mut dev_b.conn,
+        CreateStudySessionInput {
+            mode: StudyMode::Exam,
+            title: Some("B Exam Abandoned".into()),
+            pool: QuestionPoolFilter::All,
+            module_external_ids: Vec::new(),
+            lesson_external_ids: Vec::new(),
+            difficulties: Vec::new(),
+            question_limit: Some(2),
+            keep_case_order: true,
+            shuffle: false,
+            time_limit_seconds: Some(300),
+        },
+        &ki_b,
+        1_700_000_040_000,
+    )
+    .unwrap();
+    finish_or_abandon_session(
+        &mut dev_b.conn,
+        &s_b2.session.id,
+        true,
+        &BTreeMap::new(),
+        &ki_b,
+        1_700_000_045_000,
+    )
+    .unwrap();
+
+    let zip_b = dev_b.dir().join("sync_sessions_b.zip");
+    export_sync_zip(&mut dev_b.conn, &dev_b.layout, &zip_b, 1_700_000_050_000).unwrap();
+    let report = import_sync_zip(&mut dev_a.conn, &dev_a.layout, &zip_b, 1_700_000_055_000).unwrap();
+    assert_eq!(report.sessions_imported, 2);
+
+    let sessions_a = list_study_sessions(&dev_a.conn, 10).unwrap();
+    assert_eq!(sessions_a.len(), 3);
+    assert!(sessions_a.iter().any(|s| s.id == s_b1.session.id && s.status == StudySessionStatus::Submitted));
+    assert!(sessions_a.iter().any(|s| s.id == s_b2.session.id && s.status == StudySessionStatus::Abandoned));
+
+    // Reject forged non-terminal `in_progress` or `paused` session_completed events.
+    for bad_status in ["in_progress", "paused"] {
+        let bad_payload = json!({
+            "id": format!("bad-session-{bad_status}"),
+            "mode": "tutor",
+            "status": bad_status,
+            "title": "Illegal live session",
+            "filterSnapshot": {},
+            "keepCaseOrder": false,
+            "totalItems": 1,
+            "currentItemOrdinal": 1,
+            "timeLimitSeconds": null,
+            "startedEpochMs": 1_700_000_000_000i64,
+            "deadlineEpochMs": null,
+            "lastObservedEpochMs": 1_700_000_001_000i64,
+            "submittedEpochMs": null,
+            "abandonedEpochMs": null,
+            "submissionReason": null,
+            "answeredCount": 0,
+            "correctCount": 0,
+            "incorrectCount": 0,
+            "unansweredCount": 1,
+            "createdAtUtc": "2023-11-14T22:13:20Z",
+            "updatedAtUtc": "2023-11-14T22:13:21Z",
+            "items": [{
+                "itemOrdinal": 1,
+                "providerKey": "gmhs",
+                "catalogExternalId": "LAB-CATALOG",
+                "questionExternalId": "q-1",
+                "revisionPresentationSha256": "abc",
+                "draftOptionOrdinal": null,
+                "isFlagged": false,
+                "isSubmitted": false,
+                "updatedAtUtc": "2023-11-14T22:13:21Z",
+                "attempt": null
+            }]
+        });
+        let (_, sha) = canonical_json_and_sha256(&bad_payload).unwrap();
+        let bad_env = SyncEnvelope {
+            format: SYNC_FORMAT_V1.to_string(),
+            schema_version: 1,
+            source_device_id: "remote-bad".to_string(),
+            generated_at_ms: 1_700_000_060_000,
+            events: vec![SyncEventRecord {
+                event_id: format!("evt-bad-{bad_status}"),
+                device_seq: 1,
+                namespace: "qbank".to_string(),
+                event_type: "session_completed".to_string(),
+                entity_key: format!("session:bad-session-{bad_status}"),
+                payload: bad_payload,
+                payload_sha256: sha,
+                required_blob_sha256s: Vec::new(),
+                created_ms: 1_700_000_060_000,
+            }],
+        };
+        let err = apply_sync_envelope(&mut dev_a.conn, &dev_a.layout, &bad_env, |_| Ok(None), 1_700_000_061_000)
+            .unwrap_err();
+        assert!(matches!(err, SyncError::ForbiddenContent(_)));
+    }
+}
+
+#[test]
+fn blob_media_sync_fts_indexing_and_digest_mismatch() {
+    let mut dev_a = TestDevice::new(1_700_000_000_000);
+    let mut dev_b = TestDevice::new(1_700_000_000_000);
+
+    let blob = ingest_flashcard_image_bytes(
+        &mut dev_a.conn,
+        &dev_a.layout,
+        ONE_BY_ONE_PNG,
+        1_700_000_010_000,
+    )
+    .unwrap();
+    let card = create_flashcard(
+        &mut dev_a.conn,
+        CreateFlashcardInput {
+            deck_id: None,
+            card_type: FlashcardCardType::Basic,
+            front: "Sơ đồ ống nội khí quản".into(),
+            back: "Kích thước chuẩn 7.0 - 7.5 mm".into(),
+            cloze_template: None,
+            extra_note: None,
+            image_refs: vec![FlashcardImageRef {
+                sha256: blob.sha256.clone(),
+                caption: Some("Airway diagram".into()),
+            }],
+            source_kind: FlashcardSourceKind::Manual,
+            source_ref: None,
+            source_question_id: None,
+            source_highlight_id: None,
+        },
+        1_700_000_020_000,
+    )
+    .unwrap();
+
+    let zip_path = dev_a.dir().join("sync_blob.zip");
+    let exp = export_sync_zip(&mut dev_a.conn, &dev_a.layout, &zip_path, 1_700_000_030_000).unwrap();
+    assert_eq!(exp.blob_count, 1);
+
+    let rep = import_sync_zip(&mut dev_b.conn, &dev_b.layout, &zip_path, 1_700_000_040_000).unwrap();
+    assert_eq!(rep.blobs_imported, 1);
+    let expected_blob_path = dev_b.layout.media_flashcards_dir.join(format!("{}.png", blob.sha256));
+    assert!(expected_blob_path.is_file());
+    assert_eq!(fs::read(&expected_blob_path).unwrap(), ONE_BY_ONE_PNG);
+
+    let fts_hits = search_fts(&dev_b.conn, "ống nội khí quản", Some("flashcard"), 10).unwrap();
+    assert_eq!(fts_hits.len(), 1);
+    assert_eq!(fts_hits[0].entity_id, card.id);
+
+    // Tampered blob fails with DigestMismatch
+    backfill_local_state_to_outbox(&mut dev_a.conn, 1_700_000_050_000).unwrap();
+    let tampered_payload = json!({
+        "id": "card-corrupt-blob",
+        "deckId": "default",
+        "cardType": "basic",
+        "front": "Tampered",
+        "back": "Tampered",
+        "clozeTemplate": null,
+        "extraNote": null,
+        "imageRefs": [{ "sha256": blob.sha256, "caption": null }],
+        "sourceKind": "manual",
+        "sourceRef": null,
+        "sourceQuestionKey": null,
+        "sourceHighlightId": null,
+        "createdMs": 1_700_000_055_000i64,
+        "updatedMs": 1_700_000_055_000i64,
+    });
+    let (_, sha) = canonical_json_and_sha256(&tampered_payload).unwrap();
+    let bad_env = SyncEnvelope {
+        format: SYNC_FORMAT_V1.to_string(),
+        schema_version: 1,
+        source_device_id: "remote-corrupt".to_string(),
+        generated_at_ms: 1_700_000_060_000,
+        events: vec![SyncEventRecord {
+            event_id: "evt-corrupt-blob".to_string(),
+            device_seq: 1,
+            namespace: "flashcards".to_string(),
+            event_type: "flashcard_upsert".to_string(),
+            entity_key: "flashcard:card-corrupt-blob".to_string(),
+            payload: tampered_payload,
+            payload_sha256: sha,
+            required_blob_sha256s: vec![blob.sha256],
+            created_ms: 1_700_000_055_000,
+        }],
+    };
+    let mut dev_c = TestDevice::new(1_700_000_000_000);
+    let err = apply_sync_envelope(
+        &mut dev_c.conn,
+        &dev_c.layout,
+        &bad_env,
+        |_| Ok(Some(b"NOT_MATCHING_PNG_BYTES".to_vec())),
+        1_700_000_065_000,
+    )
+    .unwrap_err();
+    assert!(matches!(err, SyncError::DigestMismatch { .. }));
+}
+
+#[test]
+fn defers_missing_qbank_and_pdf_until_imported_then_applies_on_resync() {
+    let mut dev_a = TestDevice::new(1_700_000_000_000);
+    let mut dev_c = TestDevice::new(1_700_000_000_000);
+
+    import_sample_gmhs(&mut dev_a, 1_700_000_000_000);
+    let book_uuid = Uuid::new_v4();
+    let book_id = import_sample_pdf(&mut dev_a, book_uuid, 1_700_000_001_000);
+
+    // Create QBank session + answer + annotation on PDF + reading position on A
+    let ki_a = KnowledgeIndex::rebuild_from_db(&dev_a.conn).unwrap();
+    let sess_a = create_study_session(
+        &mut dev_a.conn,
+        CreateStudySessionInput {
+            mode: StudyMode::Tutor,
+            title: Some("Deferred Tutor".into()),
+            pool: QuestionPoolFilter::All,
+            module_external_ids: Vec::new(),
+            lesson_external_ids: Vec::new(),
+            difficulties: Vec::new(),
+            question_limit: Some(1),
+            keep_case_order: false,
+            shuffle: false,
+            time_limit_seconds: None,
+        },
+        &ki_a,
+        1_700_000_010_000,
+    )
+    .unwrap();
+    let opt = sess_a.active_item.options[0].ordinal;
+    let submitted_a = submit_tutor_item(
+        &mut dev_a.conn,
+        &sess_a.session.id,
+        1,
+        opt,
+        4_200,
+        &ki_a,
+        1_700_000_015_000,
+    )
+    .unwrap();
+    assert_eq!(submitted_a.session.status, StudySessionStatus::Submitted);
+
+    create_highlight(
+        &mut dev_a.conn,
+        CreateHighlightInput {
+            book_id: book_id.clone(),
+            page_index: 1,
+            rects: vec![NormalizedHighlightRect {
+                x: 0.1,
+                y: 0.3,
+                w: 0.4,
+                h: 0.04,
+            }],
+            color_key: "cobalt".into(),
+            quoted_text: "MAC sevoflurane".into(),
+            note_text: "Deferred PDF highlight".into(),
+            term_tags: vec!["sevoflurane".into()],
+        },
+        1_700_000_030_000,
+    )
+    .unwrap();
+    create_bookmark(&mut dev_a.conn, &book_id, 1, "Ch 2", 1_700_000_032_000).unwrap();
+    upsert_reading_position(&dev_a.conn, &book_id, 1, 450, 1100, 1_700_000_035_000).unwrap();
+
+    let zip_path = dev_a.dir().join("sync_defer.zip");
+    export_sync_zip(&mut dev_a.conn, &dev_a.layout, &zip_path, 1_700_000_040_000).unwrap();
+
+    // First sync to completely empty Device C -> QBank & PDF events must defer cleanly
+    let rep1 = import_sync_zip(&mut dev_c.conn, &dev_c.layout, &zip_path, 1_700_000_050_000).unwrap();
+    assert!(rep1.events_deferred >= 6);
+    assert!(list_study_sessions(&dev_c.conn, 10).unwrap().is_empty());
+
+    // Now import matching GMHS ZIP and PDF onto Device C, then re-import same sync ZIP
+    import_sample_gmhs(&mut dev_c, 1_700_000_060_000);
+    import_sample_pdf(&mut dev_c, book_uuid, 1_700_000_065_000);
+
+    let rep2 = import_sync_zip(&mut dev_c.conn, &dev_c.layout, &zip_path, 1_700_000_070_000).unwrap();
+    assert_eq!(rep2.events_deferred, 0);
+    assert_eq!(rep2.sessions_imported, 1);
+    assert_eq!(list_highlights(&dev_c.conn, &book_id, None).unwrap().len(), 1);
+    assert_eq!(list_bookmarks(&dev_c.conn, &book_id).unwrap().len(), 1);
+    assert_eq!(get_reading_position(&dev_c.conn, &book_id).unwrap().unwrap().page_index, 1);
+    assert!(get_library_book(&dev_c.conn, &book_id).unwrap().is_some());
+
+    let q_srs = qbank_card_id(1, &sess_a.active_item.external_id);
+    assert!(get_srs_card(&dev_c.conn, &q_srs).unwrap().unwrap().reps >= 1);
+}
+
+#[test]
+fn rejects_forbidden_zip_entries_and_handles_paused_after_restore() {
+    let mut dev = TestDevice::new(1_700_000_000_000);
+
+    for bad_name in [
+        "db/anesthesia.sqlite",
+        "anesthesia.sqlite-wal",
+        "secrets/google_drive_oauth_v1.bin",
+        "../evil.json",
+        "library/books/book.pdf",
+    ] {
+        let zip_path = dev
+            .dir()
+            .join(format!("bad_{}.zip", Uuid::new_v4().simple()));
+        let f = File::create(&zip_path).unwrap();
+        let mut zw = zip::ZipWriter::new(f);
+        let opts = SimpleFileOptions::default().compression_method(CompressionMethod::Stored);
+        zw.start_file(bad_name, opts).unwrap();
+        zw.write_all(b"forbidden").unwrap();
+        zw.finish().unwrap();
+
+        let err = import_sync_zip(&mut dev.conn, &dev.layout, &zip_path, 1_700_000_010_000)
+            .unwrap_err();
+        assert!(
+            matches!(err, SyncError::ForbiddenContent(_)),
+            "expected ForbiddenContent for '{bad_name}', got {err:?}"
+        );
+    }
+
+    // `mark_sync_paused_after_restore` ignores unconfigured disabled sync, pauses configured sync.
+    assert!(!mark_sync_paused_after_restore(&dev.conn, 1_700_000_020_000).unwrap());
+    let status_still: String = dev
+        .conn
+        .query_row(
+            "SELECT sync_status FROM sync_device_state WHERE singleton_id = 1",
+            [],
+            |r| r.get(0),
+        )
+        .unwrap();
+    assert_eq!(status_still, "disabled");
+
+    dev.conn
+        .execute(
+            "UPDATE sync_device_state SET sync_status = 'ready', drive_folder_id = 'folder-123' WHERE singleton_id = 1",
+            [],
+        )
+        .unwrap();
+    assert!(mark_sync_paused_after_restore(&dev.conn, 1_700_000_030_000).unwrap());
+    let (status_paused, err_code): (String, Option<String>) = dev
+        .conn
+        .query_row(
+            "SELECT sync_status, last_error_code FROM sync_device_state WHERE singleton_id = 1",
+            [],
+            |r| Ok((r.get(0)?, r.get(1)?)),
+        )
+        .unwrap();
+    assert_eq!(status_paused, "paused_after_restore");
+    assert_eq!(err_code.as_deref(), Some("restored_from_backup"));
+}

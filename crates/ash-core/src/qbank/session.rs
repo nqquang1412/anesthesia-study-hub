@@ -7,6 +7,7 @@ use thiserror::Error;
 use uuid::Uuid;
 
 use crate::db::DbError;
+use crate::db::sync_outbox::enqueue_completed_session_by_id;
 use crate::knowledge::{KnowledgeIndex, MatchedTermSpan};
 use crate::qbank::preview::{QBankPreviewMedia, load_revision_media, load_revision_options};
 use crate::srs::advisor::RatingAdvisorInput;
@@ -1712,6 +1713,7 @@ fn finalize_session_in_tx(
              WHERE id = ?3",
             params![effective_now, now_utc, session_id],
         )?;
+        enqueue_completed_session_by_id(tx, session_id, effective_now)?;
         return Ok(());
     }
 
@@ -1771,6 +1773,7 @@ fn finalize_session_in_tx(
             session_id,
         ],
     )?;
+    enqueue_completed_session_by_id(tx, session_id, effective_now)?;
 
     Ok(())
 }

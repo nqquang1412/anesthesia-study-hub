@@ -1,8 +1,14 @@
 pub mod fts;
 pub mod migrator;
 pub mod schema_v1;
+pub mod sync_outbox;
 
 pub use migrator::{open_database, open_in_memory_database, verify_database_integrity};
+pub use sync_outbox::{
+    ASH_SYNC_UUID_NAMESPACE, canonical_json_and_sha256, deterministic_sync_event_id,
+    enqueue_outbox_event_if_initialized, ensure_sync_device_state, mark_sync_paused_after_restore,
+    sha256_hex_bytes, sort_json_value_keys,
+};
 use rusqlite::{OptionalExtension, params};
 pub use rusqlite::{Connection, TransactionBehavior};
 use serde::{Deserialize, Serialize};

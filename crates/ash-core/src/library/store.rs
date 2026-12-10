@@ -13,6 +13,10 @@ use unicode_normalization::char::is_combining_mark;
 use uuid::Uuid;
 
 use crate::db::fts::{fold_vietnamese_search_text, normalize_vietnamese_nfc};
+use crate::db::sync_outbox::{
+    enqueue_book_metadata_by_id, enqueue_bookmark_upsert_by_id, enqueue_highlight_upsert_by_id,
+    enqueue_reading_position_by_book_id, enqueue_tombstone_event,
+};
 use crate::db::{DbError, fts, resolve_local_device_id, write_sync_tombstone};
 use crate::library::pdf_engine::{PdfBookMetadata, PdfEngine, PdfError};
 use crate::library::search::NormalizedRect;
@@ -471,7 +475,7 @@ fn find_book_by_sha256(
     Ok(record)
 }
 
-fn upsert_book_fts(conn: &Connection, book: &LibraryBookRecord) -> Result<(), LibraryStoreError> {
+pub fn upsert_book_fts(conn: &Connection, book: &LibraryBookRecord) -> Result<(), LibraryStoreError> {
     let mut body_parts = Vec::new();
     if !book.authors.trim().is_empty() {
         body_parts.push(book.authors.as_str());
@@ -491,7 +495,7 @@ fn upsert_book_fts(conn: &Connection, book: &LibraryBookRecord) -> Result<(), Li
     Ok(())
 }
 
-fn upsert_bookmark_fts(
+pub fn upsert_bookmark_fts(
     conn: &Connection,
     bookmark: &LibraryBookmarkRecord,
     book_title: &str,
@@ -512,7 +516,7 @@ fn upsert_bookmark_fts(
     Ok(())
 }
 
-fn upsert_highlight_fts(
+pub fn upsert_highlight_fts(
     conn: &Connection,
     highlight: &LibraryHighlightRecord,
     book_title: &str,
@@ -614,6 +618,7 @@ fn persist_imported_book(
         updated_ms: now_ms,
     };
     upsert_book_fts(&tx, &book)?;
+    enqueue_book_metadata_by_id(&tx, &book.id, now_ms)?;
     tx.commit()?;
 
     Ok(BookImportResult {
@@ -971,6 +976,7 @@ pub fn update_library_book_metadata(
         upsert_highlight_fts(&tx, hl, &updated.title)?;
     }
 
+    enqueue_book_metadata_by_id(&tx, book_id, now_ms)?;
     tx.commit()?;
     Ok(updated)
 }
@@ -1024,6 +1030,7 @@ pub fn delete_library_book(
     for (bm_id, deleted_at) in &bookmark_rows {
         if deleted_at.is_none() {
             write_sync_tombstone(&tx, "library_bookmark", bm_id, now_ms, &source_device_id)?;
+            enqueue_tombstone_event(&tx, "library_bookmark", bm_id, now_ms, &source_device_id)?;
         }
         fts::delete_search_document(&tx, LIBRARY_BOOKMARK_FTS_ENTITY_KIND, bm_id)?;
     }
@@ -1038,6 +1045,7 @@ pub fn delete_library_book(
     for (hl_id, deleted_at) in &highlight_rows {
         if deleted_at.is_none() {
             write_sync_tombstone(&tx, "library_highlight", hl_id, now_ms, &source_device_id)?;
+            enqueue_tombstone_event(&tx, "library_highlight", hl_id, now_ms, &source_device_id)?;
         }
         fts::delete_search_document(&tx, LIBRARY_HIGHLIGHT_FTS_ENTITY_KIND, hl_id)?;
     }
@@ -1140,6 +1148,7 @@ pub fn upsert_reading_position(
             "UPDATE library_books SET last_opened_ms = ?1 WHERE id = ?2",
             params![now_ms, book_id],
         )?;
+        enqueue_reading_position_by_book_id(conn, book_id, now_ms)?;
 
         Ok(ReadingPositionRecord {
             book_id: book_id.to_string(),
@@ -1245,6 +1254,7 @@ pub fn create_bookmark(
         updated_ms: now_ms,
     };
     upsert_bookmark_fts(&tx, &bookmark, &book_title)?;
+    enqueue_bookmark_upsert_by_id(&tx, &bookmark.id, now_ms)?;
     tx.commit()?;
     Ok(bookmark)
 }
@@ -1326,6 +1336,7 @@ pub fn update_bookmark(
         updated_ms: now_ms,
     };
     upsert_bookmark_fts(&tx, &bookmark, &book_title)?;
+    enqueue_bookmark_upsert_by_id(&tx, &bookmark.id, now_ms)?;
     tx.commit()?;
     Ok(bookmark)
 }
@@ -1352,6 +1363,7 @@ pub fn delete_bookmark(
     let source_device_id = resolve_local_device_id(&tx)?;
     fts::delete_search_document(&tx, LIBRARY_BOOKMARK_FTS_ENTITY_KIND, bookmark_id)?;
     write_sync_tombstone(&tx, "library_bookmark", bookmark_id, now_ms, &source_device_id)?;
+    enqueue_tombstone_event(&tx, "library_bookmark", bookmark_id, now_ms, &source_device_id)?;
     tx.commit()?;
     Ok(())
 }
@@ -1468,6 +1480,7 @@ pub fn create_highlight(
         updated_ms: now_ms,
     };
     upsert_highlight_fts(&tx, &highlight, &book_title)?;
+    enqueue_highlight_upsert_by_id(&tx, &highlight.id, now_ms)?;
     tx.commit()?;
     Ok(highlight)
 }
@@ -1591,6 +1604,7 @@ pub fn update_highlight(
         updated_ms: now_ms,
     };
     upsert_highlight_fts(&tx, &highlight, &book_title)?;
+    enqueue_highlight_upsert_by_id(&tx, &highlight.id, now_ms)?;
     tx.commit()?;
     Ok(highlight)
 }
@@ -1619,6 +1633,13 @@ pub fn delete_highlight(
     let source_device_id = resolve_local_device_id(&tx)?;
     fts::delete_search_document(&tx, LIBRARY_HIGHLIGHT_FTS_ENTITY_KIND, highlight_id)?;
     write_sync_tombstone(
+        &tx,
+        "library_highlight",
+        highlight_id,
+        now_ms,
+        &source_device_id,
+    )?;
+    enqueue_tombstone_event(
         &tx,
         "library_highlight",
         highlight_id,

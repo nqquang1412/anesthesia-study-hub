@@ -135,6 +135,24 @@ dependencies = [
 ]
 
 [[package]]
+name = "ash-sync"
+version = "0.1.0"
+dependencies = [
+ "ash-core",
+ "ash-storage",
+ "base64 0.23.1",
+ "rusqlite",
+ "serde",
+ "serde_json",
+ "sha2",
+ "tempfile",
+ "thiserror 2.0.21",
+ "uuid",
+ "windows-sys 0.61.2",
+ "zip",
+]
+
+[[package]]
 name = "async-channel"
 version = "2.5.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"

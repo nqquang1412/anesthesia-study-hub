@@ -1,0 +1,27 @@
+[package]
+name = "ash-sync"
+version = "0.1.0"
+edition = "2024"
+
+[dependencies]
+ash-core = { path = "../ash-core" }
+ash-storage = { path = "../ash-storage" }
+base64 = "0.23"
+rusqlite = { version = "0.35", features = ["bundled", "backup"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = { version = "1", features = ["float_roundtrip"] }
+sha2 = "0.11"
+thiserror = "2"
+uuid = { version = "1", features = ["v4", "v5", "serde"] }
+zip = { version = "2", default-features = false, features = ["deflate"] }
+
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "0.61", features = [
+    "Win32_Foundation",
+    "Win32_Networking_WinHttp",
+    "Win32_UI_Shell",
+    "Win32_UI_WindowsAndMessaging",
+] }
+
+[dev-dependencies]
+tempfile = "3"
