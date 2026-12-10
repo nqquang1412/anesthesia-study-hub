@@ -11,6 +11,8 @@ pub struct ParsedCitation {
     pub raw: String,
     pub book_hint: String,
     pub printed_page: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub pdf_page: Option<u32>,
     pub chapter_hint: Option<String>,
 }
 
@@ -78,9 +80,28 @@ fn parse_roman_value(s: &str) -> Option<u32> {
     Some(total)
 }
 
+fn slice_after_folded_prefix(nfc: &str, prefix_len: usize) -> &str {
+    let folded = fold_vietnamese_search_text(nfc);
+    if nfc.is_char_boundary(prefix_len)
+        && folded.len() >= prefix_len
+        && fold_vietnamese_search_text(&nfc[..prefix_len]) == folded[..prefix_len]
+    {
+        return &nfc[prefix_len..];
+    }
+    let mut cut = nfc.len();
+    for (idx, ch) in nfc.char_indices() {
+        let end = idx + ch.len_utf8();
+        if fold_vietnamese_search_text(&nfc[..end]).len() >= prefix_len {
+            cut = end;
+            break;
+        }
+    }
+    &nfc[cut..]
+}
+
 fn split_citation_segments(nfc: &str) -> Vec<String> {
     let mut rough = Vec::new();
-    for part in nfc.split([',', ';', '·', '•', '|']) {
+    for part in nfc.split([',', '·', '•', '|']) {
         let trimmed = part.trim();
         if trimmed.is_empty() {
             continue;
@@ -88,8 +109,11 @@ fn split_citation_segments(nfc: &str) -> Vec<String> {
         if let Some((left, right)) = trimmed.split_once(':') {
             let right_trimmed = right.trim();
             let right_folded = fold_vietnamese_search_text(right_trimmed);
-            if starts_with_chapter_prefix(&right_folded).is_some()
+            if extract_chapter_from_segment(right_trimmed).is_some()
+                || starts_with_chapter_prefix(&right_folded).is_some_and(|(_, strict)| !strict)
                 || starts_with_page_prefix(&right_folded).is_some()
+                || extract_pdf_page_from_segment(right_trimmed).is_some()
+                || extract_page_from_segment(right_trimmed).is_some()
             {
                 if !left.trim().is_empty() {
                     rough.push(left.trim().to_string());
@@ -105,9 +129,63 @@ fn split_citation_segments(nfc: &str) -> Vec<String> {
     rough
 }
 
+/// Splits a multi-source citation string on `;` outside parentheses.
+pub fn split_reference_sources(raw: &str) -> Vec<String> {
+    let trimmed = raw.trim();
+    if trimmed.is_empty() {
+        return Vec::new();
+    }
+    let mut out = Vec::new();
+    let mut paren_depth = 0usize;
+    let mut start = 0usize;
+    for (idx, ch) in trimmed.char_indices() {
+        match ch {
+            '(' => paren_depth += 1,
+            ')' => paren_depth = paren_depth.saturating_sub(1),
+            ';' if paren_depth == 0 => {
+                let piece = trimmed[start..idx].trim();
+                if !piece.is_empty() {
+                    out.push(piece.to_string());
+                }
+                start = idx + ch.len_utf8();
+            }
+            _ => {}
+        }
+    }
+    let tail = trimmed[start..].trim();
+    if !tail.is_empty() {
+        out.push(tail.to_string());
+    }
+    out
+}
+
+fn starts_with_word_prefix(folded: &str, prefixes: &[&str]) -> Option<usize> {
+    for prefix in prefixes {
+        if let Some(after) = folded.strip_prefix(prefix) {
+            if prefix.ends_with('.') {
+                if after.is_empty()
+                    || after
+                        .chars()
+                        .next()
+                        .is_some_and(|c| c.is_whitespace() || c.is_ascii_alphanumeric() || c == ':')
+                {
+                    return Some(prefix.len());
+                }
+            } else if after
+                .chars()
+                .next()
+                .is_some_and(|c| c.is_whitespace() || matches!(c, ':' | '=' | '.' | '-'))
+            {
+                return Some(prefix.len());
+            }
+        }
+    }
+    None
+}
+
 fn starts_with_page_prefix(folded: &str) -> Option<usize> {
     const PAGE_PREFIXES: &[&str] = &[
-        "pages", "page", "trang", "pp.", "pp", "pg.", "pg", "tr.", "tr", "p.", "p",
+        "pages", "page", "trang", "slides", "slide", "pp.", "pp", "pg.", "pg", "tr.", "tr", "p.", "p",
     ];
     for prefix in PAGE_PREFIXES {
         if let Some(after) = folded.strip_prefix(prefix) {
@@ -132,11 +210,19 @@ fn starts_with_page_prefix(folded: &str) -> Option<usize> {
     None
 }
 
-fn starts_with_chapter_prefix(folded: &str) -> Option<usize> {
-    const CHAPTER_PREFIXES: &[&str] = &[
-        "chapters", "chapter", "chuong", "chap.", "chap", "ch.", "ch",
+fn starts_with_chapter_prefix(folded: &str) -> Option<(usize, bool)> {
+    const CHAPTER_PREFIXES: &[(&str, bool)] = &[
+        ("chapters", false),
+        ("chapter", false),
+        ("chuong", false),
+        ("chap.", false),
+        ("chap", false),
+        ("ch.", false),
+        ("ch", false),
+        ("bai", true),
+        ("muc", true),
     ];
-    for prefix in CHAPTER_PREFIXES {
+    for &(prefix, require_num_or_roman) in CHAPTER_PREFIXES {
         if let Some(after) = folded.strip_prefix(prefix) {
             if prefix.ends_with('.') {
                 if after.is_empty()
@@ -145,18 +231,35 @@ fn starts_with_chapter_prefix(folded: &str) -> Option<usize> {
                         .next()
                         .is_some_and(|c| c.is_whitespace() || c.is_ascii_alphanumeric() || c == ':')
                 {
-                    return Some(prefix.len());
+                    return Some((prefix.len(), require_num_or_roman));
                 }
             } else if after
                 .chars()
                 .next()
                 .is_some_and(|c| c.is_whitespace() || matches!(c, ':' | '-'))
             {
-                return Some(prefix.len());
+                return Some((prefix.len(), require_num_or_roman));
             }
         }
     }
     None
+}
+
+fn strip_electronic_page_suffix(token: &str) -> &str {
+    let Some(dot_idx) = token.rfind('.') else {
+        return token;
+    };
+    let prefix = &token[..dot_idx];
+    let suffix = &token[dot_idx + 1..];
+    if !prefix.is_empty()
+        && suffix.len() >= 2
+        && suffix.as_bytes()[0].eq_ignore_ascii_case(&b'e')
+        && suffix[1..].bytes().all(|b| b.is_ascii_digit())
+    {
+        prefix
+    } else {
+        token
+    }
 }
 
 fn extract_first_page_token(raw_tail: &str) -> Option<String> {
@@ -176,24 +279,26 @@ fn extract_first_page_token(raw_tail: &str) -> Option<String> {
         return None;
     }
 
-    // Handle page ranges like "1142-1145" or "xiv–xvi" by taking the start page,
+    // Handle page ranges like "1142-1145", "1374-1397.e3", or "xiv–xvi" by taking the start page,
     // while keeping alphanumeric section-page labels like "A-12", "C-12", "I-12", "D-5" intact.
     let candidate = if let Some((left, right)) = first_chunk.split_once(['-', '–', '—']) {
-        let left_lower = left.to_ascii_lowercase();
-        let right_lower = right.to_ascii_lowercase();
-        let both_digits = !left.is_empty()
-            && !right.is_empty()
-            && left.bytes().all(|b| b.is_ascii_digit())
-            && right.bytes().all(|b| b.is_ascii_digit());
+        let left_clean = strip_electronic_page_suffix(left);
+        let right_clean = strip_electronic_page_suffix(right);
+        let left_lower = left_clean.to_ascii_lowercase();
+        let right_lower = right_clean.to_ascii_lowercase();
+        let both_digits = !left_clean.is_empty()
+            && !right_clean.is_empty()
+            && left_clean.bytes().all(|b| b.is_ascii_digit())
+            && right_clean.bytes().all(|b| b.is_ascii_digit());
         let both_roman =
             is_valid_roman_numeral(&left_lower) && is_valid_roman_numeral(&right_lower);
         if both_digits || both_roman {
-            left
+            left_clean
         } else {
-            first_chunk
+            strip_electronic_page_suffix(first_chunk)
         }
     } else {
-        first_chunk
+        strip_electronic_page_suffix(first_chunk)
     };
 
     let candidate_lower = candidate.to_ascii_lowercase();
@@ -210,37 +315,52 @@ fn extract_first_page_token(raw_tail: &str) -> Option<String> {
     }
 }
 
-fn extract_page_from_segment(seg: &str) -> Option<String> {
+fn extract_pdf_page_from_segment(seg: &str) -> Option<u32> {
     let nfc = normalize_vietnamese_nfc(seg.trim());
     let folded = fold_vietnamese_search_text(&nfc);
-    let prefix_len = starts_with_page_prefix(&folded)?;
-    // `folded` and `nfc` share ASCII prefix lengths for all page markers (`p.`, `pp.`, `tr.`, `trang`, `page`, `pages`, `pg.`).
-    let tail = nfc.get(prefix_len..)?;
+    let prefix_len = starts_with_word_prefix(&folded, &["pdf"])?;
+    let after_pdf = slice_after_folded_prefix(&nfc, prefix_len)
+        .trim_start_matches(|c: char| c.is_whitespace() || matches!(c, ':' | '.' | '='));
+    if after_pdf.is_empty() {
+        return None;
+    }
+    let after_folded = fold_vietnamese_search_text(after_pdf);
+    let tok_tail = if let Some(page_prefix_len) = starts_with_page_prefix(&after_folded) {
+        slice_after_folded_prefix(after_pdf, page_prefix_len)
+    } else {
+        after_pdf
+    };
+    let token = extract_first_page_token(tok_tail)?;
+    token.parse::<u32>().ok().filter(|&n| n >= 1)
+}
+
+fn extract_page_from_segment(seg: &str) -> Option<String> {
+    if extract_pdf_page_from_segment(seg).is_some() {
+        return None;
+    }
+    let nfc = normalize_vietnamese_nfc(seg.trim());
+    let folded = fold_vietnamese_search_text(&nfc);
+    let working_nfc = if let Some(book_len) = starts_with_word_prefix(&folded, &["book"]) {
+        let after_book = slice_after_folded_prefix(&nfc, book_len)
+            .trim_start_matches(|c: char| c.is_whitespace() || matches!(c, ':' | '='));
+        if after_book.is_empty() {
+            return None;
+        }
+        after_book
+    } else {
+        nfc.as_str()
+    };
+    let working_folded = fold_vietnamese_search_text(working_nfc);
+    let prefix_len = starts_with_page_prefix(&working_folded)?;
+    let tail = slice_after_folded_prefix(working_nfc, prefix_len);
     extract_first_page_token(tail)
 }
 
 fn extract_chapter_from_segment(seg: &str) -> Option<String> {
     let nfc = normalize_vietnamese_nfc(seg.trim());
     let folded = fold_vietnamese_search_text(&nfc);
-    let prefix_len = starts_with_chapter_prefix(&folded)?;
-
-    // Advance past the matched word in `nfc` by matching folded token char-for-char or word count.
-    let tail = if nfc.is_char_boundary(prefix_len)
-        && fold_vietnamese_search_text(&nfc[..prefix_len]) == folded[..prefix_len]
-    {
-        &nfc[prefix_len..]
-    } else {
-        // Handles "Chương ..." where UTF-8 length of "Chương" (7 bytes) differs from "chuong" (6 bytes).
-        let mut cut = 0usize;
-        for (idx, ch) in nfc.char_indices() {
-            let end = idx + ch.len_utf8();
-            if fold_vietnamese_search_text(&nfc[..end]).len() >= prefix_len {
-                cut = end;
-                break;
-            }
-        }
-        &nfc[cut..]
-    };
+    let (prefix_len, require_num_or_roman) = starts_with_chapter_prefix(&folded)?;
+    let tail = slice_after_folded_prefix(&nfc, prefix_len);
 
     let cleaned = tail
         .trim_start_matches(|c: char| c.is_whitespace() || matches!(c, ':' | '.' | '-' | '–' | '—'))
@@ -254,11 +374,19 @@ fn extract_chapter_from_segment(seg: &str) -> Option<String> {
         .next()
         .unwrap_or("")
         .trim();
-    if first_tok.is_empty() {
-        Some(cleaned.to_string())
+    let candidate = if first_tok.is_empty() {
+        cleaned
     } else {
-        Some(first_tok.to_string())
+        first_tok
+    };
+    if require_num_or_roman {
+        let valid_num_or_roman = candidate.bytes().next().is_some_and(|b| b.is_ascii_digit())
+            || is_valid_roman_numeral(&candidate.to_ascii_lowercase());
+        if !valid_num_or_roman {
+            return None;
+        }
     }
+    Some(candidate.to_string())
 }
 
 fn is_edition_or_volume_segment(seg: &str) -> bool {
@@ -281,10 +409,6 @@ fn is_edition_or_volume_segment(seg: &str) -> bool {
     {
         return true;
     }
-    if clean.contains("tai ban") || clean.contains("xuat ban") {
-        return true;
-    }
-
     let words: Vec<&str> = clean
         .split_whitespace()
         .map(|w| w.trim_matches('.'))
@@ -293,21 +417,46 @@ fn is_edition_or_volume_segment(seg: &str) -> bool {
     if words.is_empty() {
         return true;
     }
+    if words.len() <= 5 && (clean.contains("tai ban") || clean.contains("xuat ban")) {
+        return true;
+    }
 
-    // Edition segments like "9th ed.", "2nd edition", "ed. 9", "revised ed."
+    // Standalone edition segments like "9th ed.", "2nd edition", "ed. 9", "revised ed.", "(Fifth Edition)"
     let has_ed_word = words.iter().any(|&w| matches!(w, "ed" | "edition"));
-    if has_ed_word {
-        let has_num_or_ord = words.iter().any(|&w| {
-            w.bytes().next().is_some_and(|b| b.is_ascii_digit())
-                || matches!(w, "revised" | "rev" | "updated" | "international")
+    if has_ed_word && words.len() <= 4 {
+        let all_edition_tokens = words.iter().all(|&w| {
+            matches!(
+                w,
+                "ed" | "edition"
+                    | "revised"
+                    | "rev"
+                    | "updated"
+                    | "international"
+                    | "global"
+                    | "american"
+                    | "first"
+                    | "second"
+                    | "third"
+                    | "fourth"
+                    | "fifth"
+                    | "sixth"
+                    | "seventh"
+                    | "eighth"
+                    | "ninth"
+                    | "tenth"
+                    | "eleventh"
+                    | "twelfth"
+            ) || w.bytes().all(|b| b.is_ascii_digit())
+                || is_ordinal_edition_token(w)
         });
-        if has_num_or_ord || words.len() <= 2 {
+        if all_edition_tokens {
             return true;
         }
     }
 
     // Volume segments like "Vol. 2", "Volume II", "Tập 1" (avoid matching titles like "Volume Overload")
-    matches!(words[0], "vol" | "volume" | "tap")
+    words.len() == 2
+        && matches!(words[0], "vol" | "volume" | "tap")
         && words.get(1).is_some_and(|&w| {
             w.bytes().all(|b| b.is_ascii_digit()) || is_valid_roman_numeral(w)
         })
@@ -370,24 +519,165 @@ fn strip_inline_trailing_markers(segment: &str) -> (String, Option<String>, Opti
     (working, found_chapter, found_page)
 }
 
-pub fn parse_reference_source(raw: &str) -> ParsedCitation {
+fn extract_and_strip_paren_locators(input: &str) -> (String, Option<String>, Option<u32>) {
+    let mut top_spans = Vec::new();
+    let mut depth = 0usize;
+    let mut open_idx = 0usize;
+    for (idx, ch) in input.char_indices() {
+        if ch == '(' {
+            if depth == 0 {
+                open_idx = idx;
+            }
+            depth += 1;
+        } else if ch == ')' && depth > 0 {
+            depth -= 1;
+            if depth == 0 {
+                top_spans.push((open_idx, idx + 1));
+            }
+        }
+    }
+
+    if top_spans.is_empty() {
+        return (input.to_string(), None, None);
+    }
+
+    let mut printed_page: Option<String> = None;
+    let mut pdf_page: Option<u32> = None;
+    let mut remove_spans = Vec::new();
+
+    for (start, end) in top_spans {
+        let inner = input[start + 1..end - 1].trim();
+        let inner_folded = fold_vietnamese_search_text(inner);
+        let is_doi_or_url = inner_folded.starts_with("doi/url:")
+            || inner_folded.starts_with("doi:")
+            || inner_folded.starts_with("url:");
+        let mut matched_locator = false;
+
+        for sub in inner.split([',', ';']) {
+            let trimmed = sub.trim();
+            if trimmed.is_empty() {
+                continue;
+            }
+            if let Some(pdf_num) = extract_pdf_page_from_segment(trimmed) {
+                if pdf_page.is_none() {
+                    pdf_page = Some(pdf_num);
+                }
+                matched_locator = true;
+            } else if let Some(page) = extract_page_from_segment(trimmed) {
+                if printed_page.is_none() {
+                    printed_page = Some(page);
+                }
+                matched_locator = true;
+            }
+        }
+
+        if matched_locator || is_doi_or_url {
+            remove_spans.push((start, end));
+        }
+    }
+
+    if remove_spans.is_empty() {
+        return (input.to_string(), printed_page, pdf_page);
+    }
+
+    let mut stripped = String::with_capacity(input.len());
+    let mut cursor = 0usize;
+    for (start, end) in remove_spans {
+        if cursor < start {
+            stripped.push_str(&input[cursor..start]);
+        }
+        cursor = end;
+    }
+    if cursor < input.len() {
+        stripped.push_str(&input[cursor..]);
+    }
+
+    (collapse_spaces(&stripped), printed_page, pdf_page)
+}
+
+fn strip_trailing_emdash_metadata(input: &str) -> (String, Option<String>, Option<u32>) {
+    let Some(em_idx) = input.rfind('—') else {
+        return (input.to_string(), None, None);
+    };
+    let tail = input[em_idx + '—'.len_utf8()..].trim();
+    if tail.is_empty() {
+        return (input[..em_idx].trim_end().to_string(), None, None);
+    }
+
+    let first_part = tail.split([',', ';']).next().unwrap_or("").trim();
+    let folded = fold_vietnamese_search_text(first_part);
+    let is_rec_code = folded.starts_with('r')
+        && folded.as_bytes().get(1).is_some_and(|b| b.is_ascii_digit());
+    let is_meta = is_rec_code
+        || starts_with_word_prefix(
+            &folded,
+            &[
+                "slides", "slide", "pdf", "book", "table", "tables", "fig.", "fig", "figure",
+                "box", "pp.", "pp", "p.", "p", "tr.", "tr", "trang",
+            ],
+        )
+        .is_some();
+
+    if !is_meta {
+        return (input.to_string(), None, None);
+    }
+
+    let pdf_page = extract_pdf_page_from_segment(first_part);
+    let printed_page = if pdf_page.is_none() {
+        extract_page_from_segment(first_part)
+    } else {
+        None
+    };
+
+    (input[..em_idx].trim_end().to_string(), printed_page, pdf_page)
+}
+
+fn trim_unmatched_trailing_rparen(mut s: &str) -> &str {
+    loop {
+        let trimmed = s.trim_end();
+        if let Some(without_rparen) = trimmed.strip_suffix(')') {
+            let open_count = trimmed.bytes().filter(|&b| b == b'(').count();
+            let close_count = trimmed.bytes().filter(|&b| b == b')').count();
+            if close_count > open_count {
+                s = without_rparen;
+                continue;
+            }
+        }
+        return trimmed;
+    }
+}
+
+fn parse_single_reference_source(raw: &str) -> ParsedCitation {
     let nfc = normalize_vietnamese_nfc(raw.trim());
     if nfc.is_empty() {
         return ParsedCitation {
             raw: raw.to_string(),
             book_hint: String::new(),
             printed_page: None,
+            pdf_page: None,
             chapter_hint: None,
         };
     }
 
-    let segments = split_citation_segments(&nfc);
-    let mut book_parts = Vec::new();
-    let mut printed_page: Option<String> = None;
+    let (without_parens, paren_printed_page, paren_pdf_page) =
+        extract_and_strip_paren_locators(&nfc);
+    let (working, em_printed_page, em_pdf_page) = strip_trailing_emdash_metadata(&without_parens);
+
+    let mut printed_page = paren_printed_page.or(em_printed_page);
+    let mut pdf_page = paren_pdf_page.or(em_pdf_page);
     let mut chapter_hint: Option<String> = None;
+    let mut book_parts = Vec::new();
     let mut saw_metadata = false;
 
+    let segments = split_citation_segments(&working);
     for seg in segments {
+        if let Some(pdf_num) = extract_pdf_page_from_segment(&seg) {
+            if pdf_page.is_none() {
+                pdf_page = Some(pdf_num);
+            }
+            saw_metadata = true;
+            continue;
+        }
         if let Some(page) = extract_page_from_segment(&seg) {
             if printed_page.is_none() {
                 printed_page = Some(page);
@@ -415,8 +705,8 @@ pub fn parse_reference_source(raw: &str) -> ParsedCitation {
             if printed_page.is_none() {
                 printed_page = inline_pg;
             }
-            let cleaned = stripped
-                .trim_end_matches([',', ';', ':', '·', '-'])
+            let cleaned = trim_unmatched_trailing_rparen(&stripped)
+                .trim_end_matches([',', ';', ':', '·', '-', '—'])
                 .trim();
             if !cleaned.is_empty() {
                 book_parts.push(cleaned.to_string());
@@ -424,13 +714,39 @@ pub fn parse_reference_source(raw: &str) -> ParsedCitation {
         }
     }
 
-    let book_hint = book_parts.join(", ");
+    let book_hint = trim_unmatched_trailing_rparen(&book_parts.join(", ")).to_string();
     ParsedCitation {
         raw: raw.to_string(),
         book_hint,
         printed_page,
+        pdf_page,
         chapter_hint,
     }
+}
+
+/// Parses every source entry in a multi-source (`;`-separated) citation string.
+pub fn parse_reference_sources(raw: &str) -> Vec<ParsedCitation> {
+    split_reference_sources(raw)
+        .into_iter()
+        .map(|entry| parse_single_reference_source(&entry))
+        .collect()
+}
+
+/// Parses the primary source entry of a citation string.
+pub fn parse_reference_source(raw: &str) -> ParsedCitation {
+    let sources = split_reference_sources(raw);
+    let Some(first) = sources.into_iter().next() else {
+        return ParsedCitation {
+            raw: raw.to_string(),
+            book_hint: String::new(),
+            printed_page: None,
+            pdf_page: None,
+            chapter_hint: None,
+        };
+    };
+    let mut parsed = parse_single_reference_source(&first);
+    parsed.raw = raw.to_string();
+    parsed
 }
 
 fn normalize_citation_keys(input: &str) -> (String, String) {
@@ -490,7 +806,7 @@ fn contains_whole_phrase(haystack: &str, needle: &str) -> bool {
 }
 
 fn is_citation_stopword(tok: &str) -> bool {
-    matches!(
+    if matches!(
         tok,
         "ed" | "edition"
             | "the"
@@ -511,31 +827,108 @@ fn is_citation_stopword(tok: &str) -> bool {
             | "ch"
             | "chapter"
             | "chuong"
+            | "bai"
+            | "muc"
             | "p"
             | "pp"
             | "tr"
             | "trang"
             | "page"
             | "pages"
-    )
+            | "book"
+            | "pdf"
+            | "slide"
+            | "slides"
+    ) {
+        return true;
+    }
+    is_ordinal_edition_token(tok)
+}
+
+fn is_ordinal_edition_token(tok: &str) -> bool {
+    let lower = tok.trim_end_matches('.').to_ascii_lowercase();
+    for suffix in ["st", "nd", "rd", "th"] {
+        if let Some(num) = lower.strip_suffix(suffix)
+            && !num.is_empty()
+            && num.bytes().all(|b| b.is_ascii_digit())
+        {
+            return true;
+        }
+    }
+    false
+}
+
+fn strip_trailing_edition(input: &str) -> String {
+    let mut working = input.trim().to_string();
+    loop {
+        let trimmed = working.trim_end_matches(|c: char| c.is_whitespace() || matches!(c, ',' | '.'));
+        if trimmed.is_empty() {
+            return String::new();
+        }
+
+        // Strip trailing parenthesized edition like "(Fifth Edition)" or "(10th Ed.)"
+        if trimmed.ends_with(')')
+            && let Some(open_idx) = trimmed.rfind('(')
+        {
+            let before = trimmed[..open_idx].trim();
+            let inside = &trimmed[open_idx + 1..trimmed.len() - 1];
+            if !before.is_empty() && is_edition_or_volume_segment(inside) {
+                working = before.to_string();
+                continue;
+            }
+        }
+
+        let words: Vec<&str> = trimmed.split_whitespace().collect();
+        if words.len() >= 3 {
+            let last_two = format!("{} {}", words[words.len() - 2], words[words.len() - 1]);
+            if is_edition_or_volume_segment(&last_two) {
+                let prefix = trimmed[..trimmed.len() - last_two.len()]
+                    .trim_end_matches(|c: char| c.is_whitespace() || matches!(c, ',' | '.'));
+                if !prefix.is_empty() {
+                    working = prefix.to_string();
+                    continue;
+                }
+            }
+        }
+        if words.len() >= 2 {
+            let last_one = words[words.len() - 1];
+            if is_edition_or_volume_segment(last_one) {
+                let prefix = trimmed[..trimmed.len() - last_one.len()]
+                    .trim_end_matches(|c: char| c.is_whitespace() || matches!(c, ',' | '.'));
+                if !prefix.is_empty() {
+                    working = prefix.to_string();
+                    continue;
+                }
+            }
+        }
+
+        return trimmed.to_string();
+    }
 }
 
 fn score_book_match(
     hint_compact: &str,
     hint_words: &str,
+    hint_base_compact: &str,
+    hint_base_words: &str,
     raw_compact: &str,
     raw_words: &str,
     book: &LibraryBookRecord,
 ) -> Option<(u32, usize, &'static str)> {
     let (title_compact, title_words) = normalize_citation_keys(&book.title);
     let parsed_title = parse_reference_source(&book.title);
-    let (title_base_compact, title_base_words) = normalize_citation_keys(&parsed_title.book_hint);
+    let title_stripped = strip_trailing_edition(&parsed_title.book_hint);
+    let (title_base_compact, title_base_words) = normalize_citation_keys(&title_stripped);
 
-    if !hint_compact.is_empty()
-        && (title_compact == hint_compact
-            || (!title_base_compact.is_empty() && title_base_compact == hint_compact))
-    {
+    if !hint_compact.is_empty() && title_compact == hint_compact {
         return Some((400, hint_compact.len(), "exact"));
+    }
+
+    if !hint_base_compact.is_empty()
+        && (title_compact == hint_base_compact
+            || (!title_base_compact.is_empty() && title_base_compact == hint_base_compact))
+    {
+        return Some((390, hint_base_compact.len(), "exact"));
     }
 
     let mut best_alias_match: Option<(u32, usize, &'static str)> = None;
@@ -545,19 +938,26 @@ fn score_book_match(
             continue;
         }
         let candidate = if !hint_compact.is_empty() && alias_compact == hint_compact {
+            Some((360, alias_compact.len(), "alias"))
+        } else if !hint_base_compact.is_empty() && alias_compact == hint_base_compact {
             Some((350, alias_compact.len(), "alias"))
         } else if alias_compact.len() >= 3
             && (contains_whole_phrase(hint_compact, &alias_compact)
+                || contains_whole_phrase(hint_base_compact, &alias_compact)
                 || contains_whole_phrase(raw_compact, &alias_compact)
                 || contains_whole_phrase(hint_words, &alias_words)
+                || contains_whole_phrase(hint_base_words, &alias_words)
                 || contains_whole_phrase(raw_words, &alias_words))
         {
             Some((280, alias_compact.len(), "alias"))
-        } else if hint_compact.len() >= 4
+        } else if (hint_compact.len() >= 4
             && (contains_whole_phrase(&alias_compact, hint_compact)
-                || contains_whole_phrase(&alias_words, hint_words))
+                || contains_whole_phrase(&alias_words, hint_words)))
+            || (hint_base_compact.len() >= 4
+                && (contains_whole_phrase(&alias_compact, hint_base_compact)
+                    || contains_whole_phrase(&alias_words, hint_base_words)))
         {
-            Some((260, hint_compact.len(), "alias"))
+            Some((260, hint_compact.len().max(hint_base_compact.len()), "alias"))
         } else {
             None
         };
@@ -573,25 +973,39 @@ fn score_book_match(
         return best_alias_match;
     }
 
-    if hint_compact.len() >= 4
+    if (hint_compact.len() >= 4
         && (contains_whole_phrase(&title_compact, hint_compact)
             || contains_whole_phrase(&title_words, hint_words)
             || contains_whole_phrase(hint_compact, &title_base_compact)
-            || contains_whole_phrase(hint_words, &title_base_words))
+            || contains_whole_phrase(hint_words, &title_base_words)))
+        || (hint_base_compact.len() >= 4
+            && (contains_whole_phrase(&title_compact, hint_base_compact)
+                || contains_whole_phrase(&title_words, hint_base_words)
+                || contains_whole_phrase(hint_base_compact, &title_base_compact)
+                || contains_whole_phrase(hint_base_words, &title_base_words)))
     {
-        let matched_len = hint_compact.len().min(title_base_compact.len().max(4));
+        let matched_len = hint_base_compact
+            .len()
+            .max(4)
+            .min(title_base_compact.len().max(4));
         return Some((240, matched_len, "partial"));
     }
 
     // Token overlap fallback: require >= 2 matching content tokens covering >= 75% of hint tokens
-    // (or 100% if hint has multiple content tokens) to avoid jumping to an unrelated textbook.
-    let hint_tokens: Vec<&str> = hint_words
+    // to avoid jumping to an unrelated textbook.
+    let overlap_source = if !hint_base_words.is_empty() {
+        hint_base_words
+    } else {
+        hint_words
+    };
+    let hint_tokens: Vec<&str> = overlap_source
         .split_whitespace()
         .filter(|t| t.len() >= 2 && !is_citation_stopword(t))
         .collect();
     if hint_tokens.len() >= 2 {
         let (authors_compact, authors_words) = normalize_citation_keys(&book.authors);
-        let mut combined_words = format!("{title_words} {title_compact} {authors_words} {authors_compact}");
+        let mut combined_words =
+            format!("{title_words} {title_compact} {authors_words} {authors_compact}");
         for alias in &book.citation_aliases {
             let (ac, aw) = normalize_citation_keys(alias);
             combined_words.push(' ');
@@ -615,10 +1029,17 @@ fn score_book_match(
 
 fn resolve_page_index_for_book(
     book: &LibraryBookRecord,
+    pdf_page: Option<u32>,
     printed_label: Option<&str>,
     pdf_engine: Option<&PdfEngine>,
 ) -> u32 {
     let max_page_idx = book.page_count.saturating_sub(1);
+    if let Some(pdf_num) = pdf_page
+        && pdf_num >= 1
+    {
+        return pdf_num.saturating_sub(1).min(max_page_idx);
+    }
+
     let Some(raw_label) = printed_label.map(str::trim).filter(|s| !s.is_empty()) else {
         return 0;
     };
@@ -657,38 +1078,68 @@ pub fn resolve_citation_against_books(
         return None;
     }
 
-    let parsed = parse_reference_source(raw_reference);
-    let (hint_compact, hint_words) = normalize_citation_keys(&parsed.book_hint);
-    let (raw_compact, raw_words) = normalize_citation_keys(&parsed.raw);
-    if hint_compact.is_empty() && raw_compact.is_empty() {
-        return None;
-    }
+    let parsed_entries = parse_reference_sources(raw_reference);
+    let mut best: Option<(u32, usize, std::cmp::Reverse<usize>, &'static str, &LibraryBookRecord, &ParsedCitation)> =
+        None;
 
-    let mut best: Option<(u32, usize, &'static str, &LibraryBookRecord)> = None;
-    for book in books {
-        let Some((tier, tie_len, confidence)) =
-            score_book_match(&hint_compact, &hint_words, &raw_compact, &raw_words, book)
-        else {
+    for (source_idx, parsed) in parsed_entries.iter().enumerate() {
+        let (hint_compact, hint_words) = normalize_citation_keys(&parsed.book_hint);
+        let hint_stripped = strip_trailing_edition(&parsed.book_hint);
+        let (hint_base_compact, hint_base_words) = normalize_citation_keys(&hint_stripped);
+        let (raw_compact, raw_words) = normalize_citation_keys(&parsed.raw);
+        if hint_compact.is_empty() && raw_compact.is_empty() {
             continue;
-        };
-        let replace = match best {
-            None => true,
-            Some((best_tier, best_tie, _, _)) => (tier, tie_len) > (best_tier, best_tie),
-        };
-        if replace {
-            best = Some((tier, tie_len, confidence, book));
+        }
+
+        for book in books {
+            let Some((tier, tie_len, confidence)) = score_book_match(
+                &hint_compact,
+                &hint_words,
+                &hint_base_compact,
+                &hint_base_words,
+                &raw_compact,
+                &raw_words,
+                book,
+            ) else {
+                continue;
+            };
+            let cand_rank = (tier, tie_len, std::cmp::Reverse(source_idx));
+            let replace = match best {
+                None => true,
+                Some((best_tier, best_tie, best_idx, _, _, _)) => {
+                    cand_rank > (best_tier, best_tie, best_idx)
+                }
+            };
+            if replace {
+                best = Some((
+                    tier,
+                    tie_len,
+                    std::cmp::Reverse(source_idx),
+                    confidence,
+                    book,
+                    parsed,
+                ));
+            }
         }
     }
 
-    let (_, _, confidence, matched_book) = best?;
-    let page_index =
-        resolve_page_index_for_book(matched_book, parsed.printed_page.as_deref(), pdf_engine);
+    let (_, _, _, confidence, matched_book, winning_parsed) = best?;
+    let page_index = resolve_page_index_for_book(
+        matched_book,
+        winning_parsed.pdf_page,
+        winning_parsed.printed_page.as_deref(),
+        pdf_engine,
+    );
+    let printed_page = winning_parsed
+        .printed_page
+        .clone()
+        .or_else(|| winning_parsed.pdf_page.map(|p| format!("PDF {p}")));
 
     Some(ResolvedCitation {
         book_id: matched_book.id.clone(),
         book_title: matched_book.title.clone(),
         page_index,
-        printed_page: parsed.printed_page,
+        printed_page,
         confidence,
     })
 }
@@ -727,5 +1178,83 @@ mod tests {
         assert_eq!(p6.book_hint, "Bài giảng Gây mê Hồi sức");
         assert_eq!(p6.chapter_hint.as_deref(), Some("4"));
         assert_eq!(p6.printed_page.as_deref(), Some("xiv"));
+    }
+
+    #[test]
+    fn parses_real_gmhs_multi_source_and_paren_citations() {
+        let m1 = parse_reference_source(
+            "Miller's Anesthesia 10th Ed, Ch. 44: Perioperative Acid–Base Balance (book pp. 1374-1397.e3)",
+        );
+        assert_eq!(m1.book_hint, "Miller's Anesthesia 10th Ed");
+        assert_eq!(m1.chapter_hint.as_deref(), Some("44"));
+        assert_eq!(m1.printed_page.as_deref(), Some("1374"));
+        assert_eq!(m1.pdf_page, None);
+
+        let m2 = parse_reference_source("Miller's Anesthesia 10th Ed, Ch. 13 (tr. 276)");
+        assert_eq!(m2.book_hint, "Miller's Anesthesia 10th Ed");
+        assert_eq!(m2.chapter_hint.as_deref(), Some("13"));
+        assert_eq!(m2.printed_page.as_deref(), Some("276"));
+        assert_eq!(m2.pdf_page, None);
+
+        let mm = parse_reference_source(
+            "Morgan & Mikhail's Clinical Anesthesiology 7th Ed, Ch. 27: Anesthesia for Neurosurgery (PDF pp. 966-996)",
+        );
+        assert_eq!(
+            mm.book_hint,
+            "Morgan & Mikhail's Clinical Anesthesiology 7th Ed"
+        );
+        assert_eq!(mm.chapter_hint.as_deref(), Some("27"));
+        assert_eq!(mm.printed_page, None);
+        assert_eq!(mm.pdf_page, Some(966));
+
+        let ox = parse_reference_source(
+            "Oxford Handbook of Anaesthesia 5th Ed, Ch. 21: Neurosurgery (pp. 557-588, PDF 578-609)",
+        );
+        assert_eq!(ox.book_hint, "Oxford Handbook of Anaesthesia 5th Ed");
+        assert_eq!(ox.chapter_hint.as_deref(), Some("21"));
+        assert_eq!(ox.printed_page.as_deref(), Some("557"));
+        assert_eq!(ox.pdf_page, Some(578));
+
+        let gt = parse_reference_source(
+            "Giáo trình Gây mê Hồi sức (ĐHYK Phạm Ngọc Thạch), Bài 9: ĐẠI CƯƠNG GÂY TÊ (PDF pp. 83-91)",
+        );
+        assert_eq!(gt.book_hint, "Giáo trình Gây mê Hồi sức (ĐHYK Phạm Ngọc Thạch)");
+        assert_eq!(gt.chapter_hint.as_deref(), Some("9"));
+        assert_eq!(gt.pdf_page, Some(83));
+
+        let slide1 = parse_reference_source(
+            "Rối loạn cân bằng kiềm – toan - PGS.TS.BS Nguyễn Thị Thanh - ĐHYK Phạm Ngọc Thạch · Slide 14, 32, 33",
+        );
+        assert_eq!(slide1.printed_page.as_deref(), Some("14"));
+        assert_eq!(slide1.pdf_page, None);
+
+        let slide2 = parse_reference_source(
+            "Cập nhật điều trị tăng áp lực nội sọ - BS.CK2 Nguyễn Ngọc Anh - 2026) — Slide 14",
+        );
+        assert_eq!(
+            slide2.book_hint,
+            "Cập nhật điều trị tăng áp lực nội sọ - BS.CK2 Nguyễn Ngọc Anh - 2026"
+        );
+        assert_eq!(slide2.printed_page.as_deref(), Some("14"));
+
+        let dc = parse_reference_source(
+            "Đại cương về vô cảm - Bộ môn GMHS - ĐHYK Phạm Ngọc Thạch · PDF pp. 5-19",
+        );
+        assert_eq!(dc.pdf_page, Some(5));
+        assert_eq!(dc.printed_page, None);
+
+        let sccm = parse_reference_source(
+            "SCCM / ESICM (Surviving Sepsis Campaign) (2021), Surviving Sepsis Campaign: International Guidelines for Management of Sepsis and Septic Shock 2021 (DOI/URL: 10.1007/s00134-021-06506-y, PDF pp. 1-67)",
+        );
+        assert_eq!(sccm.pdf_page, Some(1));
+
+        let multi = split_reference_sources(
+            "Cập nhật điều trị tăng áp lực nội sọ - BS.CK2 Nguyễn Ngọc Anh - 2026 · Slide 22; De Moraes FM et al. (Neurocrit Care 2022;37(1):219-227); Miller's Anesthesia 10th Ed., Ch. 80",
+        );
+        assert_eq!(multi.len(), 3);
+        assert_eq!(
+            multi[1],
+            "De Moraes FM et al. (Neurocrit Care 2022;37(1):219-227)"
+        );
     }
 }

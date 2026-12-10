@@ -100,6 +100,35 @@ function formatOptionLetter(
   return OPTION_LETTERS[fallbackIndex] ?? String(opt.ordinal);
 }
 
+export function splitCitationSources(raw: string): string[] {
+  const trimmed = raw.trim();
+  if (!trimmed) {
+    return [];
+  }
+  const parts: string[] = [];
+  let parenDepth = 0;
+  let start = 0;
+  for (let i = 0; i < trimmed.length; i += 1) {
+    const ch = trimmed[i];
+    if (ch === '(') {
+      parenDepth += 1;
+    } else if (ch === ')') {
+      parenDepth = Math.max(0, parenDepth - 1);
+    } else if (ch === ';' && parenDepth === 0) {
+      const piece = trimmed.slice(start, i).trim();
+      if (piece) {
+        parts.push(piece);
+      }
+      start = i + 1;
+    }
+  }
+  const tail = trimmed.slice(start).trim();
+  if (tail) {
+    parts.push(tail);
+  }
+  return parts;
+}
+
 function splitDiscrepancyNote(
   rawText: string,
   termSpans: readonly MatchedTermSpan[],
@@ -346,7 +375,8 @@ export function WorkbenchView({
   const [termError, setTermError] = useState<string | null>(null);
 
   const [citationStatus, setCitationStatus] = useState<string | null>(null);
-  const [isResolvingCitation, setIsResolvingCitation] = useState<boolean>(false);
+  const [resolvingCitationSource, setResolvingCitationSource] = useState<string | null>(null);
+  const isResolvingCitation = resolvingCitationSource !== null;
 
   const [evidenceTarget, setEvidenceTarget] = useState<EvidenceTarget | null>(null);
   const [fetchedEvidenceBook, setFetchedEvidenceBook] = useState<LibraryBook | null>(null);
@@ -1316,7 +1346,7 @@ export function WorkbenchView({
       }
       const seq = ++citationSeqRef.current;
       setCitationStatus(null);
-      setIsResolvingCitation(true);
+      setResolvingCitationSource(referenceSource);
       try {
         const resolved = await ashApi.knowledgeResolveCitation(referenceSource);
         if (unmountedRef.current || citationSeqRef.current !== seq) {
@@ -1335,7 +1365,7 @@ export function WorkbenchView({
         }
       } finally {
         if (!unmountedRef.current && citationSeqRef.current === seq) {
-          setIsResolvingCitation(false);
+          setResolvingCitationSource(null);
         }
       }
     },
@@ -1808,6 +1838,7 @@ export function WorkbenchView({
     const splitPoint = keyLearningPoint
       ? splitDiscrepancyNote(keyLearningPoint, keyLearningTermSpans)
       : null;
+    const citationSources = referenceSource ? splitCitationSources(referenceSource) : [];
 
     return (
       <div className="explain-pane">
@@ -1958,22 +1989,31 @@ export function WorkbenchView({
           </div>
         </div>
 
-        {(referenceSource || citationStatus) && (
+        {(citationSources.length > 0 || citationStatus) && (
           <div className="flex flex-col gap-1.5 pt-1">
-            {referenceSource && (
-              <button
-                type="button"
-                data-testid="workbench-citation-btn"
-                disabled={isResolvingCitation}
-                onClick={() => void handleResolveCitation(referenceSource)}
-                className="citation-card-btn disabled:opacity-50"
-              >
-                <BookOpen size={14} className="mt-0.5 shrink-0" aria-hidden="true" />
-                <span className="min-w-0 flex-1 break-words">
-                  {isResolvingCitation ? 'Đang định vị PDF...' : referenceSource}
-                </span>
-              </button>
+            {citationSources.length > 1 && (
+              <span className="text-[11px] font-medium" style={{ color: 'var(--text-muted)' }}>
+                Nguồn tham khảo ({citationSources.length})
+              </span>
             )}
+            {citationSources.map((src, idx) => {
+              const isRowResolving = resolvingCitationSource === src;
+              return (
+                <button
+                  key={`${idx}:${src}`}
+                  type="button"
+                  data-testid="workbench-citation-btn"
+                  disabled={isResolvingCitation}
+                  onClick={() => void handleResolveCitation(src)}
+                  className="citation-card-btn disabled:opacity-50"
+                >
+                  <BookOpen size={14} className="mt-0.5 shrink-0" aria-hidden="true" />
+                  <span className="min-w-0 flex-1 break-words">
+                    {isRowResolving ? 'Đang định vị PDF...' : src}
+                  </span>
+                </button>
+              );
+            })}
             {citationStatus && (
               <p className="m-0 text-xs" style={{ color: 'var(--warn)' }}>
                 {citationStatus}

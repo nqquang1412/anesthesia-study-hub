@@ -783,3 +783,128 @@ fn citation_resolution_is_alias_order_independent_and_preserves_section_page_lab
     assert_eq!(resolved.confidence, "alias");
     assert_eq!(resolved.page_index, 99);
 }
+
+#[test]
+fn resolves_real_gmhs_multi_source_pdf_pp_book_pp_and_edition_preference() {
+    let miller_9_id = Uuid::new_v4().to_string();
+    let miller_10_id = Uuid::new_v4().to_string();
+    let mm_7_id = Uuid::new_v4().to_string();
+    let oxford_5_id = Uuid::new_v4().to_string();
+    let mgh_10_id = Uuid::new_v4().to_string();
+    let gtpnt_id = Uuid::new_v4().to_string();
+
+    let make_book = |id: &str, title: &str, offset: i32, aliases: Vec<&str>| LibraryBookRecord {
+        id: id.to_string(),
+        title: title.to_string(),
+        authors: "Anesthesia Reference".to_string(),
+        citation_aliases: aliases.into_iter().map(str::to_string).collect(),
+        page_label_offset: offset,
+        file_rel_path: format!("library/books/{id}.pdf"),
+        file_sha256: "a".repeat(64),
+        page_count: 3500,
+        file_size_bytes: 2048,
+        last_opened_ms: None,
+        created_ms: 0,
+        updated_ms: 0,
+    };
+
+    let books = vec![
+        make_book(&miller_9_id, "Miller's Anesthesia 9th Ed", 10, vec![]),
+        make_book(&miller_10_id, "Miller's Anesthesia 10th Ed", 15, vec![]),
+        make_book(
+            &mm_7_id,
+            "Morgan & Mikhail's Clinical Anesthesiology 7th Ed",
+            25,
+            vec![],
+        ),
+        make_book(
+            &oxford_5_id,
+            "Oxford Handbook of Anaesthesia 5th Ed",
+            21,
+            vec![],
+        ),
+        make_book(
+            &mgh_10_id,
+            "MGH Clinical Anesthesia Procedures 10th Ed",
+            30,
+            vec![],
+        ),
+        make_book(
+            &gtpnt_id,
+            "Giáo trình Gây mê Hồi sức",
+            8,
+            vec!["Giáo trình Gây mê Hồi sức (ĐHYK Phạm Ngọc Thạch)"],
+        ),
+    ];
+
+    // Edition preference: 10th Ed must outrank 9th Ed when both exist
+    let miller_10 = resolve_citation_against_books(
+        "Miller's Anesthesia 10th Ed, Ch. 53: Anesthesia for Neurologic Surgery and Neurointerventions (book pp. 1740-1783.e9)",
+        &books,
+        None,
+    )
+    .expect("Miller 10th Ed book pp. citation should resolve");
+    assert_eq!(miller_10.book_id, miller_10_id);
+    assert_eq!(miller_10.printed_page.as_deref(), Some("1740"));
+    assert_eq!(miller_10.page_index, 1739 + 15);
+
+    // Direct PDF pp. bypasses page_label_offset (25 must NOT be added to 966)
+    let mm_resolved = resolve_citation_against_books(
+        "Morgan & Mikhail's Clinical Anesthesiology 7th Ed, Ch. 27: Anesthesia for Neurosurgery (PDF pp. 966-996)",
+        &books,
+        None,
+    )
+    .expect("Morgan & Mikhail PDF pp. should resolve");
+    assert_eq!(mm_resolved.book_id, mm_7_id);
+    assert_eq!(mm_resolved.page_index, 965);
+    assert_eq!(mm_resolved.printed_page.as_deref(), Some("PDF 966"));
+
+    // Both printed and direct PDF in Oxford: direct PDF wins for page_index while preserving printed_page
+    let ox_resolved = resolve_citation_against_books(
+        "Oxford Handbook of Anaesthesia 5th Ed, Ch. 21: Neurosurgery (pp. 557-588, PDF 578-609)",
+        &books,
+        None,
+    )
+    .expect("Oxford dual pp/PDF citation should resolve");
+    assert_eq!(ox_resolved.book_id, oxford_5_id);
+    assert_eq!(ox_resolved.page_index, 577);
+    assert_eq!(ox_resolved.printed_page.as_deref(), Some("557"));
+
+    // Multi-source citation where first source is unmatched slide/guideline: resolves later textbook with ITS OWN page (no slide page leak)
+    let multi_no_leak = resolve_citation_against_books(
+        "Cập nhật điều trị tăng áp lực nội sọ - BS.CK2 Nguyễn Ngọc Anh - 2026) — Slide 14; MGH Clinical Anesthesia Procedures 10th Ed, Chapter 26: Anesthesia for Abdominal Surgery (PDF pp. 464-477)",
+        &books,
+        None,
+    )
+    .expect("Second source in multi-source citation should resolve cleanly");
+    assert_eq!(multi_no_leak.book_id, mgh_10_id);
+    assert_eq!(multi_no_leak.page_index, 463);
+
+    // Multi-source where Slide 4 appears before a chapter-only textbook reference: never leaks "4" onto textbook
+    let chapter_only_no_leak = resolve_citation_against_books(
+        "Rối loạn cân bằng kiềm – toan - PGS.TS.BS Nguyễn Thị Thanh · Slide 14; Miller's Anesthesia 10th Ed., Ch. 43",
+        &books,
+        None,
+    )
+    .expect("Textbook without page in multi-source must not inherit slide number from source 0");
+    assert_eq!(chapter_only_no_leak.book_id, miller_10_id);
+    assert_eq!(chapter_only_no_leak.page_index, 0);
+    assert_eq!(chapter_only_no_leak.printed_page, None);
+
+    // Vietnamese textbook with Bài 9 + PDF pp. 83-91
+    let gtpnt_resolved = resolve_citation_against_books(
+        "Giáo trình Gây mê Hồi sức (ĐHYK Phạm Ngọc Thạch), Bài 9: ĐẠI CƯƠNG GÂY TÊ (PDF pp. 83-91)",
+        &books,
+        None,
+    )
+    .expect("Giáo trình GMHS Bài 9 should resolve directly to PDF page 83");
+    assert_eq!(gtpnt_resolved.book_id, gtpnt_id);
+    assert_eq!(gtpnt_resolved.page_index, 82);
+
+    // Bracketed Mục citation
+    let parsed_muc = parse_reference_source(
+        "Tăng áp lực nội sọ: Sinh lý bệnh & Điều trị (Bài đọc) - BS.CK2 Nguyễn Ngọc Anh · Mục 2",
+    );
+    assert_eq!(parsed_muc.chapter_hint.as_deref(), Some("2"));
+    assert!(!parsed_muc.book_hint.is_empty());
+}

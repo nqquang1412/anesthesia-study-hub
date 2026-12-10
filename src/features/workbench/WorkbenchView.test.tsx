@@ -1857,4 +1857,58 @@ describe('WorkbenchView', () => {
     expect(container!.querySelector('.split-pane')).toBeNull();
     expect(baseItem1.stem).toBe(TUTOR_STEM);
   });
+
+  it('splits multi-source citations outside parentheses and resolves each source individually', async () => {
+    setViewportDesktop(true);
+    const multiRef =
+      "De Moraes FM et al. (Neurocrit Care 2022;37(1):219-227); Miller's Anesthesia 10th Ed, Ch. 80: Neurocritical Care (book pp. 2570-2595.e8); Oxford Handbook of Anaesthesia 5th Ed, Ch. 21 (pp. 557-588, PDF 578-609)";
+    const revealedItem: StudySessionItemDetailDto = {
+      ...makeTutorItem(true, 1),
+      referenceSource: multiRef,
+    };
+    mockedApi.studyCreateSession.mockResolvedValueOnce({
+      ...makeTutorState(true, 1),
+      activeItem: revealedItem,
+    });
+    mockedApi.knowledgeResolveCitation.mockResolvedValueOnce({
+      bookId: BOOK_MILLER.id,
+      bookTitle: BOOK_MILLER.title,
+      pageIndex: 2569,
+      printedPage: '2570',
+      confidence: 'exact',
+    });
+
+    await act(async () => {
+      root!.render(<WorkbenchView />);
+    });
+
+    const startTutorBtn = Array.from(container!.querySelectorAll('button')).find((b) =>
+      b.textContent?.includes('Bắt đầu phiên Tutor'),
+    ) as HTMLButtonElement;
+    await act(async () => {
+      startTutorBtn.click();
+    });
+
+    const citationButtons = Array.from(
+      container!.querySelectorAll('button[data-testid="workbench-citation-btn"]'),
+    ) as HTMLButtonElement[];
+    expect(citationButtons).toHaveLength(3);
+    expect(citationButtons[0].textContent).toBe(
+      'De Moraes FM et al. (Neurocrit Care 2022;37(1):219-227)',
+    );
+    expect(citationButtons[1].textContent).toBe(
+      "Miller's Anesthesia 10th Ed, Ch. 80: Neurocritical Care (book pp. 2570-2595.e8)",
+    );
+    expect(container!.textContent).toContain('Nguồn tham khảo (3)');
+
+    await act(async () => {
+      citationButtons[1].click();
+    });
+
+    expect(mockedApi.knowledgeResolveCitation).toHaveBeenCalledTimes(1);
+    expect(mockedApi.knowledgeResolveCitation).toHaveBeenCalledWith(
+      "Miller's Anesthesia 10th Ed, Ch. 80: Neurocritical Care (book pp. 2570-2595.e8)",
+    );
+    expect(mockedApi.libraryOpenBook).toHaveBeenCalledWith(BOOK_MILLER.id);
+  });
 });

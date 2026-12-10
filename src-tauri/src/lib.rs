@@ -157,6 +157,13 @@ fn init_storage_layout<R: tauri::Runtime>(_app: &tauri::AppHandle<R>) -> Result<
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
+    #[cfg(windows)]
+    let _single_instance_guard = match platform::win_single_instance::try_acquire_single_instance() {
+        platform::win_single_instance::AcquireResult::Acquired(guard) => Some(guard),
+        platform::win_single_instance::AcquireResult::AlreadyRunning => return,
+        platform::win_single_instance::AcquireResult::Unavailable => None,
+    };
+
     tauri::Builder::default()
         .plugin(ash_android_bridge::init_saf())
         .plugin(ash_android_bridge::init_key_sealer())
