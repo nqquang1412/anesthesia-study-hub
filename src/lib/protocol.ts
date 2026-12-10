@@ -10,6 +10,10 @@ function clampScalePermille(scalePermille: number): number {
   return Math.min(3000, Math.max(500, rawScale));
 }
 
+export function buildPdfCoverUrl(bookId: string): string {
+  return `https://ashpdf.localhost/cover/${encodeURIComponent(bookId)}`;
+}
+
 export function buildPdfTileUrl(
   bookId: string,
   pageIndex: number,

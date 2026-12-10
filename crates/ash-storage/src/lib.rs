@@ -41,6 +41,7 @@ pub struct StorageLayout {
     pub root: PathBuf,
     pub db_dir: PathBuf,
     pub library_books_dir: PathBuf,
+    pub library_covers_dir: PathBuf,
     pub media_svg_dir: PathBuf,
     pub media_flashcards_dir: PathBuf,
     pub secrets_dir: PathBuf,
@@ -107,6 +108,7 @@ fn build_layout(root: PathBuf) -> Result<StorageLayout, StorageError> {
     let db_dir = root.join("db");
     let library_dir = root.join("library");
     let library_books_dir = library_dir.join("books");
+    let library_covers_dir = library_dir.join("covers");
     let media_dir = root.join("media");
     let media_svg_dir = media_dir.join("svg");
     let media_flashcards_dir = media_dir.join("flashcards");
@@ -118,6 +120,7 @@ fn build_layout(root: PathBuf) -> Result<StorageLayout, StorageError> {
         &db_dir,
         &library_dir,
         &library_books_dir,
+        &library_covers_dir,
         &media_dir,
         &media_svg_dir,
         &media_flashcards_dir,
@@ -132,6 +135,7 @@ fn build_layout(root: PathBuf) -> Result<StorageLayout, StorageError> {
         root,
         db_dir,
         library_books_dir,
+        library_covers_dir,
         media_svg_dir,
         media_flashcards_dir,
         secrets_dir,

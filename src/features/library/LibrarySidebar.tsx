@@ -1,4 +1,5 @@
 import {
+  ArrowLeft,
   BookOpen,
   Bookmark,
   Check,
@@ -20,6 +21,7 @@ import {
   useRef,
   useState,
 } from 'react';
+import { buildPdfCoverUrl } from '../../lib/protocol';
 import {
   ashApi,
   type LibraryBook,
@@ -43,6 +45,7 @@ export interface LibrarySidebarProps {
   statusMessage: string | null;
   errorMessage: string | null;
   onSelectBook: (bookId: string) => void;
+  onOpenBookshelf?: () => void;
   onImportPdf: () => void;
   onUpdateBookMetadata: (
     bookId: string,
@@ -131,6 +134,7 @@ export function LibrarySidebar({
   statusMessage,
   errorMessage,
   onSelectBook,
+  onOpenBookshelf,
   onImportPdf,
   onUpdateBookMetadata,
   onDeleteBook,
@@ -159,6 +163,11 @@ export function LibrarySidebar({
   const [expandedTocKeys, setExpandedTocKeys] = useState<Record<string, boolean>>({});
   const [tocFilter, setTocFilter] = useState<string>('');
   const [bookshelfExpanded, setBookshelfExpanded] = useState<boolean>(false);
+  const [miniCoverFailed, setMiniCoverFailed] = useState<boolean>(false);
+
+  useEffect(() => {
+    setMiniCoverFailed(false);
+  }, [selectedBook?.id]);
 
   useEffect(() => {
     if (books.length <= 1) {
@@ -556,13 +565,145 @@ export function LibrarySidebar({
         </div>
       )}
 
-      {/* Collapsible Book Switcher / List */}
+      {/* Collapsible Book Switcher / Compact Active Mini-Cover Card */}
       {books.length === 0 ? (
         <div
           className="rounded-lg border border-dashed p-3 text-xs"
           style={{ borderColor: 'var(--border)', color: 'var(--text-muted)' }}
         >
           Chưa có sách PDF nào. Nhấn Nhập PDF để thêm giáo trình.
+        </div>
+      ) : onOpenBookshelf && selectedBook ? (
+        <div
+          data-library-book-card={selectedBook.id}
+          className="flex flex-col gap-2 rounded-xl border p-2.5"
+          style={{
+            background: 'var(--active-pill-bg)',
+            borderColor: 'var(--active-pill-border)',
+            boxShadow: 'var(--active-pill-shadow)',
+          }}
+        >
+          <div className="flex items-start gap-2.5">
+            <div
+              className="h-14 w-10 shrink-0 overflow-hidden rounded border"
+              style={{ borderColor: 'var(--border-strong)', backgroundColor: 'var(--bg-recessed)' }}
+            >
+              {!miniCoverFailed ? (
+                <img
+                  src={buildPdfCoverUrl(selectedBook.id)}
+                  alt={`Bìa ${selectedBook.title}`}
+                  className="h-full w-full object-cover object-top"
+                  onError={() => setMiniCoverFailed(true)}
+                />
+              ) : (
+                <div className="flex h-full w-full items-center justify-center">
+                  <BookOpen size={14} style={{ color: 'var(--accent)' }} aria-hidden="true" />
+                </div>
+              )}
+            </div>
+            <div className="flex min-w-0 flex-1 flex-col gap-0.5">
+              <span
+                title={selectedBook.title}
+                className="line-clamp-2 text-xs font-medium leading-snug"
+                style={{ color: 'var(--text-primary)' }}
+              >
+                {selectedBook.title}
+              </span>
+              <span
+                title={selectedBook.authors || 'Chưa rõ tác giả'}
+                className="line-clamp-1 text-[11px]"
+                style={{ color: 'var(--text-secondary)' }}
+              >
+                {selectedBook.authors || 'Chưa rõ tác giả'}
+              </span>
+              <span
+                className="font-mono tabular-nums text-[11px]"
+                style={{ color: 'var(--text-muted)' }}
+              >
+                {selectedBook.pageCount.toLocaleString('vi-VN')} tr. · {formatMiB(selectedBook.fileSizeBytes)}
+              </span>
+            </div>
+          </div>
+
+          <div
+            className="flex flex-wrap items-center justify-between gap-1.5 border-t pt-1.5"
+            style={{ borderColor: 'var(--border)' }}
+          >
+            <div className="flex flex-wrap items-center gap-1">
+              <button
+                type="button"
+                onClick={onOpenBookshelf}
+                data-testid="sidebar-open-shelf-btn"
+                className="inline-flex min-h-12 items-center gap-1 rounded-md border px-2 text-[11px] font-medium md:min-h-7"
+                style={{
+                  backgroundColor: 'var(--bg-card)',
+                  borderColor: 'var(--border-strong)',
+                  color: 'var(--text-primary)',
+                }}
+              >
+                <ArrowLeft size={11} aria-hidden="true" />
+                <span>Kệ sách ({books.length})</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={startEditMetadata}
+                className="inline-flex min-h-12 items-center gap-1 rounded-md border px-2 text-[11px] font-medium md:min-h-7"
+                style={{
+                  backgroundColor: 'var(--bg-card)',
+                  borderColor: 'var(--border)',
+                  color: 'var(--text-secondary)',
+                }}
+              >
+                <Pencil size={12} aria-hidden="true" />
+                <span>Sửa thông tin</span>
+              </button>
+            </div>
+
+            {confirmDeleteId === selectedBook.id ? (
+              <div className="flex items-center gap-1">
+                <button
+                  type="button"
+                  disabled={isDeletingBook}
+                  onClick={() => void handleConfirmDelete(selectedBook.id)}
+                  className="inline-flex min-h-12 items-center gap-1 rounded-md border px-2 text-[11px] font-medium md:min-h-7"
+                  style={{
+                    backgroundColor: 'var(--danger-soft)',
+                    borderColor: 'var(--danger)',
+                    color: 'var(--danger)',
+                  }}
+                >
+                  <span>{isDeletingBook ? 'Đang xóa...' : 'Xác nhận xóa'}</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setConfirmDeleteId(null)}
+                  className="inline-flex min-h-12 min-w-12 items-center justify-center rounded-md border px-2 text-[11px] md:min-h-7 md:min-w-0"
+                  style={{
+                    backgroundColor: 'var(--bg-card)',
+                    borderColor: 'var(--border)',
+                    color: 'var(--text-muted)',
+                  }}
+                >
+                  Hủy
+                </button>
+              </div>
+            ) : (
+              <button
+                type="button"
+                onClick={() => setConfirmDeleteId(selectedBook.id)}
+                className="inline-flex min-h-12 min-w-12 items-center justify-center gap-1 rounded-md border px-2 text-[11px] font-medium md:min-h-7 md:min-w-0"
+                style={{
+                  backgroundColor: 'var(--bg-card)',
+                  borderColor: 'var(--border)',
+                  color: 'var(--text-muted)',
+                }}
+              >
+                <Trash2 size={12} aria-hidden="true" />
+                <span>Xóa</span>
+              </button>
+            )}
+          </div>
         </div>
       ) : books.length > 1 && selectedBook && !bookshelfExpanded ? (
         renderBookCard(selectedBook, true)

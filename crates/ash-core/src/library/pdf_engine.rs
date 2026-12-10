@@ -144,6 +144,12 @@ enum HighPriorityCommand {
         page_label_offset: i32,
         reply: Sender<Result<Option<u32>, PdfError>>,
     },
+    RenderCoverThumbnail {
+        book_id: Option<Uuid>,
+        file_path: PathBuf,
+        max_width_px: u32,
+        reply: Sender<Result<RawRenderedBitmap, PdfError>>,
+    },
 }
 
 enum LowPriorityCommand {
@@ -418,6 +424,55 @@ fn render_raw_page_tile(
         .map_err(|_| PdfError::RenderFailed("negative bitmap width".into()))?;
     let height = u32::try_from(bitmap.height())
         .map_err(|_| PdfError::RenderFailed("negative bitmap height".into()))?;
+    let rgba = bitmap.as_rgba_bytes();
+
+    Ok(RawRenderedBitmap {
+        width,
+        height,
+        rgba,
+    })
+}
+
+fn render_cover_page_zero(
+    doc: &PdfDocument<'_>,
+    max_width_px: u32,
+) -> Result<RawRenderedBitmap, PdfError> {
+    let page_count = doc.pages().len() as u32;
+    if page_count == 0 {
+        return Err(PdfError::PageOutOfBounds {
+            page_index: 0,
+            page_count: 0,
+        });
+    }
+    let idx = PdfPageIndex::try_from(0u32).map_err(|_| PdfError::PageOutOfBounds {
+        page_index: 0,
+        page_count,
+    })?;
+    let page = doc
+        .pages()
+        .get(idx)
+        .map_err(|e| PdfError::RenderFailed(format!("load cover page 0: {e}")))?;
+    let safe_w = page.width().value.max(1.0);
+    let safe_h = page.height().value.max(1.0);
+    let target_w = max_width_px.clamp(120, 480) as i32;
+    let target_h = ((target_w as f32) * (safe_h / safe_w))
+        .round()
+        .clamp(120.0, 720.0) as i32;
+
+    let config = PdfRenderConfig::new()
+        .set_fixed_size(target_w, target_h)
+        .set_clear_color(PdfColor::WHITE)
+        .set_text_smoothing(true)
+        .set_image_smoothing(true)
+        .set_path_smoothing(true);
+    let bitmap = page
+        .render_with_config(&config)
+        .map_err(|e| PdfError::RenderFailed(format!("render cover page 0: {e}")))?;
+
+    let width = u32::try_from(bitmap.width())
+        .map_err(|_| PdfError::RenderFailed("negative cover bitmap width".into()))?;
+    let height = u32::try_from(bitmap.height())
+        .map_err(|_| PdfError::RenderFailed("negative cover bitmap height".into()))?;
     let rgba = bitmap.as_rgba_bytes();
 
     Ok(RawRenderedBitmap {
@@ -1008,6 +1063,29 @@ fn handle_high_priority_command<'a>(
             };
             let _ = reply.send(res);
         }
+        HighPriorityCommand::RenderCoverThumbnail {
+            book_id,
+            file_path,
+            max_width_px,
+            reply,
+        } => {
+            let res = if let Some(id) = book_id
+                && let Some(open_book) = open_docs.peek(&id)
+            {
+                render_cover_page_zero(&open_book.doc, max_width_px)
+            } else if !file_path.is_file() {
+                Err(PdfError::FileNotFound(file_path))
+            } else {
+                match pdfium.load_pdf_from_file(&file_path, None) {
+                    Ok(doc) => render_cover_page_zero(&doc, max_width_px),
+                    Err(e) => Err(PdfError::RenderFailed(format!(
+                        "load cover {}: {e}",
+                        file_path.display()
+                    ))),
+                }
+            };
+            let _ = reply.send(res);
+        }
     }
 }
 
@@ -1218,6 +1296,25 @@ impl PdfEngine {
         scale_permille: u32,
     ) -> Result<Vec<u8>, PdfError> {
         self.render_page_tile_png(book_id, page_index, scale_permille, TileRegion::Full)
+    }
+
+    pub fn render_cover_thumbnail_png(
+        &self,
+        book_id: Option<Uuid>,
+        file_path: PathBuf,
+        max_width_px: u32,
+    ) -> Result<Vec<u8>, PdfError> {
+        let (reply_tx, reply_rx) = bounded(1);
+        self.high_sender()?
+            .send(HighPriorityCommand::RenderCoverThumbnail {
+                book_id,
+                file_path,
+                max_width_px,
+                reply: reply_tx,
+            })
+            .map_err(|_| PdfError::WorkerClosed)?;
+        let raw = reply_rx.recv().map_err(|_| PdfError::WorkerClosed)??;
+        encode_rgba_to_png(&raw)
     }
 
     pub fn render_page_tile_png(

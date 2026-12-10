@@ -1,0 +1,564 @@
+import { BookOpen, FilePlus2, Pencil, Search, Trash2, X } from 'lucide-react';
+import { type FormEvent, useMemo, useRef, useState } from 'react';
+import { buildPdfCoverUrl } from '../../lib/protocol';
+import type { LibraryBook, UpdateBookMetadataInput } from '../../lib/tauriApi';
+
+export interface LibraryBookshelfProps {
+  books: readonly LibraryBook[];
+  platform: string;
+  isLoading: boolean;
+  isImporting: boolean;
+  statusMessage: string | null;
+  errorMessage: string | null;
+  onOpenBook: (bookId: string) => void;
+  onImportPdf: () => void;
+  onUpdateBookMetadata: (
+    bookId: string,
+    input: UpdateBookMetadataInput,
+  ) => Promise<boolean | void>;
+  onDeleteBook: (bookId: string) => Promise<boolean | void>;
+}
+
+function foldBookSearch(text: string): string {
+  return text
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/[đĐ]/g, 'd')
+    .toLowerCase();
+}
+
+function formatMiB(bytes: number): string {
+  if (!Number.isFinite(bytes) || bytes <= 0) {
+    return '0,0 MiB';
+  }
+  return `${(bytes / (1024 * 1024)).toFixed(1)} MiB`;
+}
+
+export function LibraryBookshelf({
+  books,
+  platform,
+  isLoading,
+  isImporting,
+  statusMessage,
+  errorMessage,
+  onOpenBook,
+  onImportPdf,
+  onUpdateBookMetadata,
+  onDeleteBook,
+}: LibraryBookshelfProps) {
+  const composingRef = useRef<boolean>(false);
+  const [searchQuery, setSearchQuery] = useState<string>('');
+  const [failedCovers, setFailedCovers] = useState<Record<string, boolean>>({});
+
+  const [editingBookId, setEditingBookId] = useState<string | null>(null);
+  const [metaTitle, setMetaTitle] = useState<string>('');
+  const [metaAuthors, setMetaAuthors] = useState<string>('');
+  const [metaAliases, setMetaAliases] = useState<string>('');
+  const [metaOffset, setMetaOffset] = useState<string>('0');
+  const [isSavingMeta, setIsSavingMeta] = useState<boolean>(false);
+
+  const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
+  const [isDeletingBook, setIsDeletingBook] = useState<boolean>(false);
+
+  const totalPages = useMemo(
+    () => books.reduce((sum, b) => sum + b.pageCount, 0),
+    [books],
+  );
+
+  const filteredBooks = useMemo(() => {
+    const q = foldBookSearch(searchQuery.trim());
+    if (!q) {
+      return books;
+    }
+    return books.filter((b) => {
+      const haystack = foldBookSearch(
+        [b.title, b.authors, b.citationAliases.join(' ')].join(' '),
+      );
+      return haystack.includes(q);
+    });
+  }, [books, searchQuery]);
+
+  const startEdit = (book: LibraryBook) => {
+    setConfirmDeleteId(null);
+    setEditingBookId(book.id);
+    setMetaTitle(book.title);
+    setMetaAuthors(book.authors);
+    setMetaAliases(book.citationAliases.join(', '));
+    setMetaOffset(String(book.pageLabelOffset));
+  };
+
+  const handleSaveMetadata = async (event: FormEvent) => {
+    event.preventDefault();
+    if (!editingBookId || composingRef.current || isSavingMeta) {
+      return;
+    }
+    const targetBook = books.find((b) => b.id === editingBookId);
+    if (!targetBook) {
+      return;
+    }
+    const parsedAliases = metaAliases
+      .split(',')
+      .map((s) => s.trim())
+      .filter((s) => s.length > 0);
+    const parsedOffset = Number.parseInt(metaOffset, 10);
+    setIsSavingMeta(true);
+    try {
+      const ok = await onUpdateBookMetadata(targetBook.id, {
+        title: metaTitle.trim() || targetBook.title,
+        authors: metaAuthors.trim(),
+        citationAliases: parsedAliases,
+        pageLabelOffset: Number.isFinite(parsedOffset) ? parsedOffset : 0,
+      });
+      if (ok !== false) {
+        setEditingBookId(null);
+      }
+    } finally {
+      setIsSavingMeta(false);
+    }
+  };
+
+  const handleConfirmDelete = async (bookId: string) => {
+    if (isDeletingBook) {
+      return;
+    }
+    setIsDeletingBook(true);
+    try {
+      const ok = await onDeleteBook(bookId);
+      if (ok !== false) {
+        setConfirmDeleteId(null);
+      }
+    } finally {
+      setIsDeletingBook(false);
+    }
+  };
+
+  const isAndroid = platform.toLowerCase() === 'android';
+
+  return (
+    <div
+      data-testid="library-bookshelf"
+      className="mx-auto flex h-full min-h-0 w-full max-w-6xl flex-col gap-4 overflow-y-auto p-4 pb-24 md:p-6 md:pb-8"
+    >
+      {/* Header + Search + Import */}
+      <div
+        className="flex flex-wrap items-center justify-between gap-3 rounded-xl border p-4"
+        style={{
+          backgroundColor: 'var(--bg-card)',
+          borderColor: 'var(--border)',
+        }}
+      >
+        <div className="flex flex-col gap-1">
+          <div className="flex items-center gap-2">
+            <BookOpen size={18} style={{ color: 'var(--accent)' }} aria-hidden="true" />
+            <h1 className="m-0 text-base font-semibold" style={{ color: 'var(--text-primary)' }}>
+              Tủ sách PDF
+            </h1>
+            <span
+              className="font-mono tabular-nums rounded-md px-2 py-0.5 text-[11px]"
+              style={{
+                backgroundColor: 'var(--bg-recessed)',
+                color: 'var(--text-muted)',
+              }}
+            >
+              {books.length} cuốn · {totalPages.toLocaleString('vi-VN')} trang
+            </span>
+          </div>
+          <p className="m-0 text-xs" style={{ color: 'var(--text-secondary)' }}>
+            Chọn bìa sách để mở trình đọc PDF · Sách vừa đọc luôn xếp đầu tiên
+          </p>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2">
+          {books.length > 0 && (
+            <label className="relative flex min-w-[210px] items-center">
+              <Search
+                size={13}
+                aria-hidden="true"
+                className="pointer-events-none absolute left-2.5"
+                style={{ color: 'var(--text-muted)' }}
+              />
+              <input
+                type="search"
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                onCompositionStart={() => {
+                  composingRef.current = true;
+                }}
+                onCompositionEnd={() => {
+                  composingRef.current = false;
+                }}
+                placeholder="Tìm tên sách, tác giả..."
+                aria-label="Tìm sách trong tủ sách"
+                className="field-input min-h-12 pl-8 text-xs md:min-h-9"
+              />
+            </label>
+          )}
+
+          <button
+            type="button"
+            disabled={isImporting}
+            onClick={onImportPdf}
+            className="primary-btn min-h-12 px-4 md:min-h-9 md:text-xs"
+          >
+            <FilePlus2 size={14} aria-hidden="true" />
+            <span>{isImporting ? 'Đang nhập...' : isAndroid ? 'Nhập PDF (SAF)' : 'Nhập PDF'}</span>
+          </button>
+        </div>
+      </div>
+
+      {(errorMessage || statusMessage) && (
+        <div
+          role={errorMessage ? 'alert' : 'status'}
+          className="rounded-xl border px-3.5 py-2.5 text-xs"
+          style={{
+            borderColor: errorMessage ? 'var(--danger)' : 'var(--border)',
+            backgroundColor: errorMessage ? 'var(--danger-soft)' : 'var(--bg-card)',
+            color: errorMessage ? 'var(--danger)' : 'var(--text-secondary)',
+          }}
+        >
+          {errorMessage ?? statusMessage}
+        </div>
+      )}
+
+      {/* Inline Book Metadata Editor */}
+      {editingBookId && (
+        <form
+          onSubmit={(e) => void handleSaveMetadata(e)}
+          className="flex flex-col gap-3 rounded-xl border p-4"
+          style={{
+            borderColor: 'var(--border-strong)',
+            backgroundColor: 'var(--bg-card)',
+          }}
+        >
+          <div className="flex items-center justify-between gap-2">
+            <span className="text-xs font-semibold" style={{ color: 'var(--text-primary)' }}>
+              Cập nhật thông tin sách & nhãn trích dẫn
+            </span>
+            <button
+              type="button"
+              onClick={() => setEditingBookId(null)}
+              aria-label="Đóng biểu mẫu sửa sách"
+              className="ghost-btn min-h-12 min-w-12 md:h-8 md:min-h-8 md:min-w-8"
+            >
+              <X size={14} aria-hidden="true" />
+            </button>
+          </div>
+
+          <div className="grid gap-3 md:grid-cols-2">
+            <label className="flex flex-col gap-1 text-xs">
+              <span style={{ color: 'var(--text-secondary)' }}>Tên sách</span>
+              <input
+                type="text"
+                value={metaTitle}
+                onChange={(e) => setMetaTitle(e.target.value)}
+                onCompositionStart={() => {
+                  composingRef.current = true;
+                }}
+                onCompositionEnd={() => {
+                  composingRef.current = false;
+                }}
+                aria-label="Tên sách"
+                className="field-input min-h-12 md:min-h-8"
+              />
+            </label>
+            <label className="flex flex-col gap-1 text-xs">
+              <span style={{ color: 'var(--text-secondary)' }}>Tác giả</span>
+              <input
+                type="text"
+                value={metaAuthors}
+                onChange={(e) => setMetaAuthors(e.target.value)}
+                onCompositionStart={() => {
+                  composingRef.current = true;
+                }}
+                onCompositionEnd={() => {
+                  composingRef.current = false;
+                }}
+                aria-label="Tác giả"
+                className="field-input min-h-12 md:min-h-8"
+              />
+            </label>
+            <label className="flex flex-col gap-1 text-xs">
+              <span style={{ color: 'var(--text-secondary)' }}>Biệt danh trích dẫn (cách dấu phẩy)</span>
+              <input
+                type="text"
+                value={metaAliases}
+                onChange={(e) => setMetaAliases(e.target.value)}
+                onCompositionStart={() => {
+                  composingRef.current = true;
+                }}
+                onCompositionEnd={() => {
+                  composingRef.current = false;
+                }}
+                aria-label="Biệt danh trích dẫn"
+                className="field-input min-h-12 md:min-h-8"
+              />
+            </label>
+            <label className="flex flex-col gap-1 text-xs">
+              <span style={{ color: 'var(--text-secondary)' }}>Bù số trang in</span>
+              <input
+                type="number"
+                value={metaOffset}
+                onChange={(e) => setMetaOffset(e.target.value)}
+                aria-label="Bù số trang in"
+                className="field-input font-mono tabular-nums min-h-12 md:min-h-8"
+              />
+            </label>
+          </div>
+
+          <div className="flex justify-end gap-2">
+            <button
+              type="button"
+              onClick={() => setEditingBookId(null)}
+              className="ghost-btn min-h-12 md:h-8 md:min-h-8"
+            >
+              Hủy
+            </button>
+            <button
+              type="submit"
+              disabled={isSavingMeta}
+              className="primary-btn min-h-12 md:h-8 md:min-h-8 md:text-xs"
+            >
+              {isSavingMeta ? 'Đang lưu...' : 'Lưu thông tin'}
+            </button>
+          </div>
+        </form>
+      )}
+
+      {/* Gallery Body */}
+      {isLoading && books.length === 0 ? (
+        <div
+          className="rounded-xl border border-dashed p-8 text-center text-sm"
+          style={{
+            borderColor: 'var(--border)',
+            backgroundColor: 'var(--bg-card)',
+            color: 'var(--text-muted)',
+          }}
+        >
+          Đang tải tủ sách PDF...
+        </div>
+      ) : books.length === 0 ? (
+        <div
+          className="flex flex-col items-center justify-center gap-3 rounded-xl border border-dashed p-10 text-center"
+          style={{
+            borderColor: 'var(--border-strong)',
+            backgroundColor: 'var(--bg-card)',
+          }}
+        >
+          <BookOpen size={30} style={{ color: 'var(--text-muted)' }} aria-hidden="true" />
+          <div className="flex flex-col gap-1">
+            <p className="m-0 text-sm font-medium" style={{ color: 'var(--text-primary)' }}>
+              Tủ sách chưa có giáo trình PDF nào
+            </p>
+            <p className="m-0 text-xs" style={{ color: 'var(--text-muted)' }}>
+              Nhập sách giáo khoa gây mê hồi sức định dạng PDF để đọc đa trang, đánh dấu 5 màu và tự động tạo thẻ Cloze.
+            </p>
+          </div>
+          <button
+            type="button"
+            disabled={isImporting}
+            onClick={onImportPdf}
+            className="primary-btn min-h-12 px-4 md:min-h-9"
+          >
+            {isAndroid ? 'Chọn PDF qua SAF' : 'Nhập sách PDF đầu tiên'}
+          </button>
+        </div>
+      ) : filteredBooks.length === 0 ? (
+        <div
+          className="rounded-xl border p-8 text-center text-xs"
+          style={{
+            borderColor: 'var(--border)',
+            backgroundColor: 'var(--bg-card)',
+            color: 'var(--text-muted)',
+          }}
+        >
+          Không tìm thấy sách nào khớp "{searchQuery}".
+        </div>
+      ) : (
+        <div className="bookshelf-grid">
+          {filteredBooks.map((book, idx) => {
+            const hasReadPage =
+              typeof book.lastReadPageIndex === 'number' && Number.isFinite(book.lastReadPageIndex);
+            const currentPageNum = hasReadPage
+              ? Math.min(book.pageCount, Math.max(1, book.lastReadPageIndex! + 1))
+              : 0;
+            const progressPct = hasReadPage
+              ? Math.min(100, Math.max(1, Math.round((currentPageNum / Math.max(1, book.pageCount)) * 100)))
+              : 0;
+            const isRecentActive = idx === 0 && book.lastOpenedMs !== null;
+            const coverFailed = Boolean(failedCovers[book.id]);
+
+            return (
+              <article
+                key={book.id}
+                data-testid={`bookshelf-card-${book.id}`}
+                data-library-book-card={book.id}
+                className="book-cover-card"
+              >
+                <button
+                  type="button"
+                  onClick={() => onOpenBook(book.id)}
+                  aria-label={`Mở sách ${book.title}`}
+                  className="book-cover-trigger"
+                >
+                  <div className="book-cover-frame">
+                    {!coverFailed ? (
+                      <img
+                        src={buildPdfCoverUrl(book.id)}
+                        alt={`Bìa sách ${book.title}`}
+                        loading="lazy"
+                        className="h-full w-full object-cover object-top"
+                        onError={() =>
+                          setFailedCovers((prev) => ({
+                            ...prev,
+                            [book.id]: true,
+                          }))
+                        }
+                      />
+                    ) : (
+                      <div className="book-cover-fallback">
+                        <BookOpen size={22} style={{ color: 'var(--accent)' }} aria-hidden="true" />
+                        <span className="line-clamp-3 text-xs font-semibold leading-snug">
+                          {book.title}
+                        </span>
+                        <span className="line-clamp-1 text-[10px]" style={{ color: 'var(--text-muted)' }}>
+                          {book.authors || 'Giáo trình PDF'}
+                        </span>
+                      </div>
+                    )}
+
+                    {hasReadPage && (
+                      <span
+                        className="book-cover-badge"
+                        style={
+                          isRecentActive
+                            ? {
+                                borderColor: 'var(--accent)',
+                                color: 'var(--text-primary)',
+                              }
+                            : undefined
+                        }
+                      >
+                        {isRecentActive ? `Đang đọc · tr. ${currentPageNum.toLocaleString('vi-VN')}` : `tr. ${currentPageNum.toLocaleString('vi-VN')}`}
+                      </span>
+                    )}
+                  </div>
+
+                  <div className="flex min-w-0 flex-col gap-1 px-0.5 text-left">
+                    <span
+                      title={book.title}
+                      className="line-clamp-2 text-[13px] font-medium leading-snug"
+                      style={{ color: 'var(--text-primary)' }}
+                    >
+                      {book.title}
+                    </span>
+                    <span
+                      title={book.authors || 'Chưa rõ tác giả'}
+                      className="line-clamp-1 text-[11px]"
+                      style={{ color: 'var(--text-secondary)' }}
+                    >
+                      {book.authors || 'Chưa rõ tác giả'}
+                    </span>
+
+                    {hasReadPage && (
+                      <div
+                        className="mt-0.5 h-1 w-full overflow-hidden rounded-full"
+                        style={{ backgroundColor: 'var(--bg-recessed)' }}
+                        aria-label={`Đã đọc ${progressPct}%`}
+                      >
+                        <div
+                          className="h-full rounded-full"
+                          style={{
+                            width: `${progressPct}%`,
+                            minWidth: '3px',
+                            backgroundColor: isRecentActive ? 'var(--accent)' : 'var(--text-secondary)',
+                          }}
+                        />
+                      </div>
+                    )}
+
+                    <span
+                      className="font-mono tabular-nums text-[11px]"
+                      style={{ color: 'var(--text-muted)' }}
+                    >
+                      {book.pageCount.toLocaleString('vi-VN')} tr. · {formatMiB(book.fileSizeBytes)}
+                      {book.highlightCount && book.highlightCount > 0
+                        ? ` · ${book.highlightCount} ghi chú`
+                        : !hasReadPage && book.lastOpenedMs === null
+                          ? ' · Chưa mở'
+                          : ''}
+                    </span>
+                  </div>
+                </button>
+
+                <div
+                  className="flex flex-wrap items-center justify-between gap-1.5 border-t pt-2"
+                  style={{ borderColor: 'var(--border)' }}
+                >
+                  <button
+                    type="button"
+                    onClick={() => startEdit(book)}
+                    aria-label={`Sửa thông tin ${book.title}`}
+                    className="inline-flex min-h-12 items-center gap-1 rounded-md border px-2 text-[11px] font-medium md:min-h-7"
+                    style={{
+                      backgroundColor: 'var(--bg-recessed)',
+                      borderColor: 'var(--border)',
+                      color: 'var(--text-secondary)',
+                    }}
+                  >
+                    <Pencil size={11} aria-hidden="true" />
+                    <span>Sửa</span>
+                  </button>
+
+                  {confirmDeleteId === book.id ? (
+                    <div className="flex items-center gap-1">
+                      <button
+                        type="button"
+                        disabled={isDeletingBook}
+                        onClick={() => void handleConfirmDelete(book.id)}
+                        className="inline-flex min-h-12 items-center rounded-md border px-2 text-[11px] font-medium md:min-h-7"
+                        style={{
+                          backgroundColor: 'var(--danger-soft)',
+                          borderColor: 'var(--danger)',
+                          color: 'var(--danger)',
+                        }}
+                      >
+                        <span>{isDeletingBook ? 'Đang xóa...' : 'Xác nhận xóa'}</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setConfirmDeleteId(null)}
+                        className="inline-flex min-h-12 min-w-12 items-center justify-center rounded-md border px-2 text-[11px] md:min-h-7 md:min-w-0"
+                        style={{
+                          backgroundColor: 'var(--bg-recessed)',
+                          borderColor: 'var(--border)',
+                          color: 'var(--text-muted)',
+                        }}
+                      >
+                        Hủy
+                      </button>
+                    </div>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={() => setConfirmDeleteId(book.id)}
+                      aria-label={`Xóa sách ${book.title}`}
+                      className="inline-flex min-h-12 min-w-12 items-center justify-center gap-1 rounded-md border px-2 text-[11px] font-medium md:min-h-7 md:min-w-0"
+                      style={{
+                        backgroundColor: 'var(--bg-recessed)',
+                        borderColor: 'var(--border)',
+                        color: 'var(--text-muted)',
+                      }}
+                    >
+                      <Trash2 size={11} aria-hidden="true" />
+                      <span>Xóa</span>
+                    </button>
+                  )}
+                </div>
+              </article>
+            );
+          })}
+        </div>
+      )}
+    </div>
+  );
+}

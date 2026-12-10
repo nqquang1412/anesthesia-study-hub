@@ -1,4 +1,4 @@
-import { BookOpen, Maximize2, Minimize2, PanelLeft } from 'lucide-react';
+import { ArrowLeft, BookOpen, Maximize2, Minimize2, PanelLeft } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ashApi,
@@ -8,6 +8,7 @@ import {
   type PdfTocItem,
 } from '../../lib/tauriApi';
 import { InlineClozeDrawer, type InlineClozeSeed } from '../flashcards/InlineClozeDrawer';
+import { LibraryBookshelf } from './LibraryBookshelf';
 import { isAndroidPlatform, LibrarySidebar } from './LibrarySidebar';
 import { type PdfHighlightClozeTarget, PdfReaderPane } from './PdfReaderPane';
 
@@ -20,6 +21,7 @@ export interface LibraryJumpTarget {
 
 export interface LibraryViewProps {
   initialBookId?: string | null;
+  initialViewMode?: 'shelf' | 'reader';
   jumpTarget?: LibraryJumpTarget | null;
   onActiveBookChange?: (book: LibraryBook | null) => void;
   hideMobileChrome?: boolean;
@@ -45,6 +47,7 @@ function isMobileViewport(): boolean {
 
 export function LibraryView({
   initialBookId = null,
+  initialViewMode,
   jumpTarget = null,
   onActiveBookChange,
   hideMobileChrome = false,
@@ -85,6 +88,9 @@ export function LibraryView({
 
   const [mobileDrawerOpen, setMobileDrawerOpen] = useState<boolean>(false);
   const [desktopSidebarOpen, setDesktopSidebarOpen] = useState<boolean>(true);
+  const [viewMode, setViewMode] = useState<'shelf' | 'reader'>(
+    () => initialViewMode ?? (jumpTarget || initialBookId ? 'reader' : 'shelf'),
+  );
   const [inlineClozeTarget, setInlineClozeTarget] = useState<PdfHighlightClozeTarget | null>(null);
 
   useEffect(() => {
@@ -144,6 +150,7 @@ export function LibraryView({
     setReaderJumpSeq((seq) => seq + 1);
     setActiveHighlightId(jumpTarget.highlightId ?? null);
     setMobileDrawerOpen(false);
+    setViewMode('reader');
     if (
       booksLoadCompletedRef.current &&
       !booksLoadInFlightRef.current &&
@@ -178,8 +185,8 @@ export function LibraryView({
   ]);
 
   useEffect(() => {
-    onActiveBookChange?.(selectedBook);
-  }, [selectedBook, onActiveBookChange]);
+    onActiveBookChange?.(viewMode === 'reader' ? selectedBook : null);
+  }, [selectedBook, viewMode, onActiveBookChange]);
 
   // Clear stale book sidebar data immediately on book switch; TOC loads once open_book completes
   useEffect(() => {
@@ -240,6 +247,7 @@ export function LibraryView({
           : `Đã nhập sách: ${result.book.title}`,
       );
       setMobileDrawerOpen(false);
+      setViewMode('reader');
     } catch (err) {
       if (!unmountedRef.current) {
         setErrorMessage(String(err));
@@ -285,16 +293,20 @@ export function LibraryView({
         return false;
       }
       const wasSelected = selectedBookIdRef.current === bookId;
-      setBooks((prev) => prev.filter((b) => b.id !== bookId));
+      const remainingBooks = booksRef.current.filter((b) => b.id !== bookId);
+      setBooks(remainingBooks);
       setSelectedBookId((prevSel) => {
         if (prevSel !== bookId) {
           return prevSel;
         }
-        return booksRef.current.find((b) => b.id !== bookId)?.id ?? null;
+        return remainingBooks[0]?.id ?? null;
       });
       if (wasSelected) {
         setReaderJumpPage(null);
         setActiveHighlightId(null);
+      }
+      if (remainingBooks.length === 0) {
+        setViewMode('shelf');
       }
       setStatusMessage('Đã xóa sách khỏi tủ sách.');
       return true;
@@ -360,11 +372,58 @@ export function LibraryView({
     }
   };
 
+  const handleReturnToShelf = () => {
+    setMobileDrawerOpen(false);
+    setViewMode('shelf');
+    if (hideMobileChrome && onSetMobileChromeHidden) {
+      onSetMobileChromeHidden(false);
+    }
+  };
+
+  if (viewMode === 'shelf') {
+    return (
+      <LibraryBookshelf
+        books={books}
+        platform={platform}
+        isLoading={isLoadingBooks}
+        isImporting={isImporting}
+        statusMessage={statusMessage}
+        errorMessage={errorMessage}
+        onOpenBook={(bookId) => {
+          setErrorMessage(null);
+          setSelectedBookId(bookId);
+          setReaderJumpPage(null);
+          setActiveHighlightId(null);
+          setMobileDrawerOpen(false);
+          setViewMode('reader');
+        }}
+        onImportPdf={() => void handleImportPdf()}
+        onUpdateBookMetadata={handleUpdateBookMetadata}
+        onDeleteBook={handleDeleteBook}
+      />
+    );
+  }
+
   return (
     <div className="flex h-full min-h-0 flex-col gap-3 p-3 md:p-4">
-      {/* Compact bar for Mobile drawer & fullscreen toggle */}
+      {/* Compact bar for Mobile drawer, Shelf return & fullscreen toggle */}
       <div className="flex flex-wrap items-center justify-between gap-2 md:hidden">
         <div className="flex min-w-0 flex-1 items-center gap-2">
+          <button
+            type="button"
+            data-testid="library-mobile-back-to-shelf-btn"
+            onClick={handleReturnToShelf}
+            className="inline-flex min-h-12 items-center gap-1.5 rounded-lg border px-2.5 text-xs font-medium"
+            style={{
+              backgroundColor: 'var(--bg-card)',
+              borderColor: 'var(--border)',
+              color: 'var(--text-primary)',
+            }}
+          >
+            <ArrowLeft size={15} aria-hidden="true" />
+            <span>Kệ sách</span>
+          </button>
+
           <button
             type="button"
             onClick={() => setMobileDrawerOpen((prev) => !prev)}
@@ -376,7 +435,7 @@ export function LibraryView({
             }}
           >
             <PanelLeft size={16} aria-hidden="true" />
-            <span>{mobileDrawerOpen ? 'Đóng tủ sách' : 'Tủ sách & Mục lục'}</span>
+            <span>{mobileDrawerOpen ? 'Đóng mục lục' : 'Mục lục'}</span>
           </button>
 
           {selectedBook && (
@@ -440,6 +499,7 @@ export function LibraryView({
               setActiveHighlightId(null);
               setMobileDrawerOpen(false);
             }}
+            onOpenBookshelf={handleReturnToShelf}
             onImportPdf={() => void handleImportPdf()}
             onUpdateBookMetadata={handleUpdateBookMetadata}
             onDeleteBook={handleDeleteBook}
@@ -461,16 +521,28 @@ export function LibraryView({
                 <PdfReaderPane
                   book={selectedBook}
                   toolbarLeftSlot={
-                    <button
-                      type="button"
-                      onClick={() => setDesktopSidebarOpen((prev) => !prev)}
-                      className="ghost-btn hidden md:inline-flex md:h-9 md:min-h-9"
-                      aria-pressed={desktopSidebarOpen}
-                      aria-label={desktopSidebarOpen ? 'Ẩn tủ sách' : 'Hiện tủ sách'}
-                    >
-                      <PanelLeft size={14} aria-hidden="true" />
-                      <span>{desktopSidebarOpen ? 'Ẩn tủ sách' : 'Hiện tủ sách'}</span>
-                    </button>
+                    <div className="hidden items-center gap-1.5 md:flex">
+                      <button
+                        type="button"
+                        data-testid="library-back-to-shelf-btn"
+                        onClick={handleReturnToShelf}
+                        className="ghost-btn md:h-9 md:min-h-9"
+                        title="Quay lại kệ trưng bày bìa sách"
+                      >
+                        <ArrowLeft size={14} aria-hidden="true" />
+                        <span>Tủ sách ({books.length})</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setDesktopSidebarOpen((prev) => !prev)}
+                        className="ghost-btn md:h-9 md:min-h-9"
+                        aria-pressed={desktopSidebarOpen}
+                        aria-label={desktopSidebarOpen ? 'Ẩn mục lục' : 'Hiện mục lục'}
+                      >
+                        <PanelLeft size={14} aria-hidden="true" />
+                        <span>{desktopSidebarOpen ? 'Ẩn mục lục' : 'Hiện mục lục'}</span>
+                      </button>
+                    </div>
                   }
                   jumpToPage={readerJumpPage}
                   jumpSeq={readerJumpSeq}

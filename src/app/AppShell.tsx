@@ -11,7 +11,7 @@ import {
   Sun,
   Type,
 } from 'lucide-react';
-import { type ReactNode, useEffect, useRef, useState } from 'react';
+import { type ReactNode, useEffect, useLayoutEffect, useRef, useState } from 'react';
 
 export type AppSection = 'workbench' | 'library' | 'flashcards' | 'settings' | 'dashboard';
 
@@ -28,6 +28,7 @@ export interface AppShellProps {
   onOpenCommandPalette: () => void;
   breadcrumbTitle: string;
   breadcrumbSub?: string;
+  navBadges?: Partial<Record<AppSection, number>>;
   children: ReactNode;
 }
 
@@ -74,6 +75,7 @@ export function AppShell({
   onOpenCommandPalette,
   breadcrumbTitle,
   breadcrumbSub,
+  navBadges,
   children,
 }: AppShellProps) {
   const [sidebarCollapsed, setSidebarCollapsed] = useState<boolean>(false);
@@ -81,6 +83,27 @@ export function AppShell({
   sidebarCollapsedRef.current = sidebarCollapsed;
   const prevManualCollapsedRef = useRef<boolean | null>(null);
   const prevAutoCollapseRef = useRef<boolean>(false);
+  const navBtnRefs = useRef<Partial<Record<AppSection, HTMLButtonElement | null>>>({});
+  const [navIndicator, setNavIndicator] = useState<{ top: number; height: number } | null>(null);
+
+  useLayoutEffect(() => {
+    const syncIndicator = () => {
+      const activeBtn = navBtnRefs.current[activeSection];
+      if (!activeBtn || activeBtn.offsetHeight <= 0) {
+        setNavIndicator(null);
+        return;
+      }
+      setNavIndicator({
+        top: activeBtn.offsetTop,
+        height: activeBtn.offsetHeight,
+      });
+    };
+    syncIndicator();
+    window.addEventListener('resize', syncIndicator);
+    return () => {
+      window.removeEventListener('resize', syncIndicator);
+    };
+  }, [activeSection, sidebarCollapsed]);
 
   useEffect(() => {
     if (autoCollapseSidebar && !prevAutoCollapseRef.current) {
@@ -172,14 +195,31 @@ export function AppShell({
         <div className="sb-divider" />
         {!sidebarCollapsed && <span className="sb-section-label">Điều hướng</span>}
 
-        <nav className="sb-nav" aria-label="4 trụ cột chính">
-          {PRIMARY_NAV_ITEMS.map((item) => {
+        <nav className={`sb-nav ${navIndicator ? 'has-indicator' : ''}`} aria-label="4 trụ cột chính">
+          {navIndicator && (
+            <span
+              data-testid="sb-active-indicator"
+              aria-hidden="true"
+              className="sb-active-indicator"
+              style={{
+                transform: `translateY(${navIndicator.top}px)`,
+                height: `${navIndicator.height}px`,
+              }}
+            />
+          )}
+          {PRIMARY_NAV_ITEMS.map((item, idx) => {
             const Icon = item.icon;
             const isActive = activeSection === item.id;
             const isNavLocked = commandPaletteLocked && !isActive;
+            const badgeCount = navBadges?.[item.id];
+            const badgeText =
+              badgeCount !== undefined && badgeCount > 0 ? String(badgeCount) : item.badge;
             return (
               <button
                 key={item.id}
+                ref={(el) => {
+                  navBtnRefs.current[item.id] = el;
+                }}
                 type="button"
                 disabled={isNavLocked}
                 aria-disabled={isNavLocked || undefined}
@@ -188,7 +228,7 @@ export function AppShell({
                 title={
                   isNavLocked
                     ? 'Đang trong chế độ Thi nghiêm ngặt — nộp bài hoặc thoát phiên để chuyển mục'
-                    : item.label
+                    : `${item.label} (Alt+${idx + 1})`
                 }
                 aria-label={item.label}
                 aria-current={isActive ? 'page' : undefined}
@@ -197,9 +237,9 @@ export function AppShell({
                   <Icon size={17} aria-hidden="true" />
                 </span>
                 {!sidebarCollapsed && <span className="truncate">{item.label}</span>}
-                {!sidebarCollapsed && item.badge && (
-                  <span className="font-mono text-xs" style={{ color: 'var(--text-muted)' }}>
-                    {item.badge}
+                {!sidebarCollapsed && badgeText && (
+                  <span className="font-mono text-xs tabular-nums" style={{ color: 'var(--text-muted)' }}>
+                    {badgeText}
                   </span>
                 )}
               </button>
@@ -271,7 +311,7 @@ export function AppShell({
       </aside>
 
       <header className="top-crumb" aria-label="Thanh tiêu đề">
-        <div className="crumb-left">
+        <div key={breadcrumbTitle} className="crumb-left ash-crumb-enter">
           <SectionIcon section={activeSection} size={16} />
           <span className="truncate">{breadcrumbTitle}</span>
           {breadcrumbSub && (
@@ -396,7 +436,9 @@ export function AppShell({
       </header>
 
       <main className={`main-stage ${hideMobileChrome ? 'pb-4 md:pb-0' : 'pb-24 md:pb-0'}`}>
-        {children}
+        <div key={activeSection} className="ash-view-stage">
+          {children}
+        </div>
       </main>
 
       <nav

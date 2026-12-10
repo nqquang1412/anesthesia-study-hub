@@ -954,3 +954,28 @@ fn renders_hidpi_192dpi_png_and_splits_td_positioned_words_without_space_char() 
     let span_texts: Vec<&str> = layout.spans.iter().map(|s| s.text.as_str()).collect();
     assert_eq!(span_texts, vec!["Anesthesia", "Care"]);
 }
+
+#[test]
+fn render_cover_thumbnail_png_scales_page_zero_without_leaving_open_docs() {
+    let tmp = tempfile::tempdir().unwrap();
+    let pdf_path = tmp.path().join("cover_test.pdf");
+    std::fs::write(&pdf_path, build_test_pdf_bytes(&["Cover Title Page", "Chapter 1"])).unwrap();
+
+    let guard = acquire_test_pdf_engine();
+    let engine = Arc::clone(&guard.engine);
+    assert_eq!(engine.memory_stats().open_doc_count, 0);
+
+    let png = engine
+        .render_cover_thumbnail_png(None, pdf_path.clone(), 280)
+        .unwrap();
+    assert!(png.starts_with(b"\x89PNG\r\n\x1a\n"));
+    let img = image::load_from_memory(&png).unwrap();
+    assert_eq!(img.width(), 280);
+    assert!(img.height() > 300);
+    assert_eq!(engine.memory_stats().open_doc_count, 0);
+
+    let missing_err = engine
+        .render_cover_thumbnail_png(None, tmp.path().join("missing.pdf"), 280)
+        .unwrap_err();
+    assert!(matches!(missing_err, PdfError::FileNotFound(_)));
+}

@@ -1,0 +1,63 @@
+import { afterEach, describe, expect, it } from 'vitest';
+import {
+  BUILTIN_STUDY_PRESETS,
+  CUSTOM_STUDY_PRESETS_STORAGE_KEY,
+  loadCustomStudyPresets,
+  resolvePresetModules,
+  saveCustomStudyPresets,
+  type StudyPreset,
+} from './studyPresets';
+
+describe('studyPresets', () => {
+  afterEach(() => {
+    window.localStorage.clear();
+  });
+
+  it('defines unique curated Exam and Tutor presets covering school and specialty formats', () => {
+    const ids = new Set(BUILTIN_STUDY_PRESETS.map((p) => p.id));
+    expect(ids.size).toBe(BUILTIN_STUDY_PRESETS.length);
+    const examPresets = BUILTIN_STUDY_PRESETS.filter((p) => p.category === 'exam');
+    const tutorPresets = BUILTIN_STUDY_PRESETS.filter((p) => p.category === 'tutor');
+    expect(examPresets.length).toBeGreaterThanOrEqual(5);
+    expect(tutorPresets.length).toBeGreaterThanOrEqual(5);
+    expect(examPresets.some((p) => p.id === 'exam-hmu-nt' && p.questionLimit === 100 && p.examMinutes === 90)).toBe(true);
+  });
+
+  it('intersects preset module IDs safely against partial or synthetic catalogs', () => {
+    expect(
+      resolvePresetModules(
+        ['mod-01-gmhs-co-so', 'mod-02-gmhs-co-ban', 'mod-missing'],
+        [{ externalId: 'mod-02-gmhs-co-ban' }, { externalId: 'mod-09' }],
+      ),
+    ).toEqual(['mod-02-gmhs-co-ban']);
+
+    expect(
+      resolvePresetModules(['mod-01-gmhs-co-so'], [{ externalId: 'synthetic-mod-1' }]),
+    ).toEqual([]);
+
+    expect(resolvePresetModules([], [{ externalId: 'mod-01-gmhs-co-so' }])).toEqual([]);
+  });
+
+  it('round-trips custom presets through localStorage and recovers from corrupt JSON', () => {
+    window.localStorage.setItem(CUSTOM_STUDY_PRESETS_STORAGE_KEY, '{broken-json');
+    expect(loadCustomStudyPresets()).toEqual([]);
+
+    const custom: StudyPreset = {
+      id: 'custom-1',
+      category: 'custom',
+      name: 'Đề ôn riêng của tôi',
+      subtitle: '40 câu · 45 phút',
+      badge: '40c/45p',
+      mode: 'exam',
+      pool: 'unanswered',
+      moduleExternalIds: ['mod-06-hoi-suc-chuyen-nganh'],
+      difficulties: [3, 4],
+      questionLimit: 40,
+      examMinutes: 45,
+      keepCaseOrder: true,
+      shuffle: false,
+    };
+    saveCustomStudyPresets([custom]);
+    expect(loadCustomStudyPresets()).toEqual([custom]);
+  });
+});

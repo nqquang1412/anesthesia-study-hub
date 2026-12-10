@@ -723,11 +723,17 @@ fn delete_book_tombstones_annotations_cleans_fts_and_respects_fk() {
     )
     .unwrap();
 
+    // Seed cached cover PNG in library/covers to verify book deletion removes it
+    let cover_path = layout.library_covers_dir.join(format!("{}.png", book.id));
+    fs::write(&cover_path, b"\x89PNG\r\n\x1a\nFAKE_COVER").unwrap();
+    assert!(cover_path.is_file());
+
     let delete_ts = 1_700_000_300_000i64;
     delete_library_book(&mut conn, &layout, &pdf_engine, &book.id, delete_ts).unwrap();
 
     assert_eq!(pdf_engine.memory_stats().open_doc_count, 0);
     assert!(!pdf_disk_path.exists());
+    assert!(!cover_path.exists());
     assert!(get_library_book(&conn, &book.id).unwrap().is_none());
     assert!(get_reading_position(&conn, &book.id).unwrap().is_none());
     assert!(list_bookmarks(&conn, &book.id).unwrap().is_empty());
@@ -855,5 +861,9 @@ fn list_library_books_sorts_opened_books_before_newer_unopened_imports() {
     let ordered = list_library_books(&conn).unwrap();
     assert_eq!(ordered.len(), 2);
     assert_eq!(ordered[0].id, book_a.id);
+    assert_eq!(ordered[0].last_read_page_index, Some(1));
+    assert_eq!(ordered[0].highlight_count, 0);
     assert_eq!(ordered[1].id, book_b.id);
+    assert_eq!(ordered[1].last_read_page_index, None);
+    assert_eq!(ordered[1].highlight_count, 0);
 }

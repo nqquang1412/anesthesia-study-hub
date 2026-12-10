@@ -1,5 +1,16 @@
-import { Check, Clock, Eye, Play, RefreshCw, Settings, ShieldAlert, Stethoscope } from 'lucide-react';
-import { useState } from 'react';
+import {
+  BookmarkPlus,
+  Check,
+  Clock,
+  Eye,
+  Play,
+  RefreshCw,
+  Settings,
+  ShieldAlert,
+  Stethoscope,
+  Trash2,
+} from 'lucide-react';
+import { type FormEvent, useMemo, useState } from 'react';
 import {
   type QBankFilterCatalog,
   type QuestionPoolFilter,
@@ -7,6 +18,14 @@ import {
   type StudyMode,
   type StudySessionSummaryDto,
 } from '../../lib/tauriApi';
+import {
+  BUILTIN_STUDY_PRESETS,
+  loadCustomStudyPresets,
+  resolvePresetModules,
+  saveCustomStudyPresets,
+  type StudyPreset,
+  type StudyPresetCategory,
+} from './studyPresets';
 
 export interface StudySetupPanelProps {
   catalog: QBankFilterCatalog | null;
@@ -37,8 +56,8 @@ const POOL_OPTIONS: readonly {
   { id: 'flagged', label: 'Đã gắn cờ', countKey: 'flaggedCount' },
 ];
 
-const QUESTION_LIMIT_PRESETS: readonly (number | null)[] = [5, 10, 20, 40, null];
-const EXAM_MINUTE_PRESETS: readonly number[] = [10, 15, 30, 60];
+const QUESTION_LIMIT_PRESETS: readonly (number | null)[] = [5, 10, 20, 40, 60, 80, 100, null];
+const EXAM_MINUTE_PRESETS: readonly number[] = [15, 30, 45, 60, 90, 120];
 
 function formatViNumber(value: number): string {
   return value.toLocaleString('vi-VN');
@@ -91,17 +110,99 @@ export function StudySetupPanel({
       : 15,
   );
   const [customTitle, setCustomTitle] = useState<string>(initialPreset?.title ?? '');
+  const [presetCategory, setPresetCategory] = useState<StudyPresetCategory>(() =>
+    initialPreset?.mode === 'tutor' ? 'tutor' : 'exam',
+  );
+  const [activePresetId, setActivePresetId] = useState<string | null>(null);
+  const [customPresets, setCustomPresets] = useState<StudyPreset[]>(() => loadCustomStudyPresets());
+  const [isSavePresetOpen, setIsSavePresetOpen] = useState<boolean>(false);
+  const [savePresetName, setSavePresetName] = useState<string>('');
 
   const toggleModule = (externalId: string) => {
+    setActivePresetId(null);
     setSelectedModules((prev) =>
       prev.includes(externalId) ? prev.filter((id) => id !== externalId) : [...prev, externalId],
     );
   };
 
   const toggleDifficulty = (diff: number) => {
+    setActivePresetId(null);
     setSelectedDifficulties((prev) =>
       prev.includes(diff) ? prev.filter((d) => d !== diff) : [...prev, diff],
     );
+  };
+
+  const examBuiltinPresets = useMemo(
+    () => BUILTIN_STUDY_PRESETS.filter((p) => p.category === 'exam'),
+    [],
+  );
+  const tutorBuiltinPresets = useMemo(
+    () => BUILTIN_STUDY_PRESETS.filter((p) => p.category === 'tutor'),
+    [],
+  );
+  const visiblePresets =
+    presetCategory === 'exam'
+      ? examBuiltinPresets
+      : presetCategory === 'tutor'
+        ? tutorBuiltinPresets
+        : customPresets;
+
+  const applyStudyPreset = (preset: StudyPreset) => {
+    setActivePresetId(preset.id);
+    setMode(preset.mode);
+    setPool(preset.pool);
+    setSelectedModules(resolvePresetModules(preset.moduleExternalIds, catalog?.modules ?? []));
+    setSelectedDifficulties([...preset.difficulties]);
+    setQuestionLimit(preset.questionLimit);
+    setExamMinutes(preset.examMinutes);
+    setKeepCaseOrder(preset.keepCaseOrder);
+    setShuffle(preset.shuffle);
+    setCustomTitle(preset.name);
+  };
+
+  const handleSaveCustomPreset = (event: FormEvent) => {
+    event.preventDefault();
+    const trimmedName = savePresetName.trim();
+    if (!trimmedName) {
+      return;
+    }
+    const safeMinutes = Math.max(1, Math.min(240, Math.trunc(Number.isFinite(examMinutes) ? examMinutes : 15)));
+    const newId =
+      typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
+        ? `custom-${crypto.randomUUID()}`
+        : `custom-${Date.now()}`;
+    const limitBadge = questionLimit === null ? 'Tất cả' : `${questionLimit}c`;
+    const newPreset: StudyPreset = {
+      id: newId,
+      category: 'custom',
+      name: trimmedName,
+      subtitle: `${mode === 'exam' ? `Exam ${safeMinutes} phút` : 'Tutor'} · ${scopeSummary}${difficultySummary} · ${limitSummary}`,
+      badge: mode === 'exam' ? `${limitBadge}/${safeMinutes}p` : `${limitBadge}`,
+      mode,
+      pool,
+      moduleExternalIds: [...selectedModules],
+      difficulties: [...selectedDifficulties],
+      questionLimit,
+      examMinutes: safeMinutes,
+      keepCaseOrder,
+      shuffle,
+    };
+    const next = [newPreset, ...customPresets];
+    setCustomPresets(next);
+    saveCustomStudyPresets(next);
+    setPresetCategory('custom');
+    setActivePresetId(newPreset.id);
+    setSavePresetName('');
+    setIsSavePresetOpen(false);
+  };
+
+  const handleDeleteCustomPreset = (presetId: string) => {
+    const next = customPresets.filter((p) => p.id !== presetId);
+    setCustomPresets(next);
+    saveCustomStudyPresets(next);
+    if (activePresetId === presetId) {
+      setActivePresetId(null);
+    }
   };
 
   const handleLaunch = () => {
@@ -242,6 +343,151 @@ export function StudySetupPanel({
           {errorMessage}
         </div>
       )}
+
+      {/* Study Presets Strip */}
+      <section
+        aria-label="Mẫu đề nhanh"
+        className="flex flex-col gap-3 rounded-xl border p-4"
+        style={{ backgroundColor: 'var(--bg-card)', borderColor: 'var(--border)' }}
+      >
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="text-xs font-semibold" style={{ color: 'var(--text-primary)' }}>
+              Mẫu đề nhanh
+            </span>
+            <div className="segmented" role="tablist" aria-label="Phân loại mẫu đề">
+              <button
+                type="button"
+                role="tab"
+                aria-selected={presetCategory === 'exam'}
+                onClick={() => setPresetCategory('exam')}
+                className={`segmented-btn min-h-12 md:min-h-8 ${presetCategory === 'exam' ? 'is-active' : ''}`}
+              >
+                Đề thi Exam ({examBuiltinPresets.length})
+              </button>
+              <button
+                type="button"
+                role="tab"
+                aria-selected={presetCategory === 'tutor'}
+                onClick={() => setPresetCategory('tutor')}
+                className={`segmented-btn min-h-12 md:min-h-8 ${presetCategory === 'tutor' ? 'is-active' : ''}`}
+              >
+                Luyện Tutor ({tutorBuiltinPresets.length})
+              </button>
+              <button
+                type="button"
+                role="tab"
+                aria-selected={presetCategory === 'custom'}
+                onClick={() => setPresetCategory('custom')}
+                className={`segmented-btn min-h-12 md:min-h-8 ${presetCategory === 'custom' ? 'is-active' : ''}`}
+              >
+                Của tôi ({customPresets.length})
+              </button>
+            </div>
+          </div>
+
+          <button
+            type="button"
+            data-testid="save-custom-preset-btn"
+            onClick={() => setIsSavePresetOpen((prev) => !prev)}
+            className="ghost-btn min-h-12 md:h-8 md:min-h-8"
+          >
+            <BookmarkPlus size={13} aria-hidden="true" />
+            <span>Lưu cấu hình hiện tại</span>
+          </button>
+        </div>
+
+        {isSavePresetOpen && (
+          <form
+            onSubmit={handleSaveCustomPreset}
+            className="flex flex-wrap items-center gap-2 rounded-lg border p-2.5"
+            style={{ borderColor: 'var(--border-strong)', backgroundColor: 'var(--bg-page)' }}
+          >
+            <input
+              type="text"
+              value={savePresetName}
+              onChange={(e) => setSavePresetName(e.target.value)}
+              placeholder="Ví dụ: Đề Y Huế 60 câu · Độ khó 3-4..."
+              aria-label="Tên mẫu đề tự lưu"
+              className="field-input min-h-12 min-w-[220px] flex-1 md:min-h-8"
+            />
+            <button type="submit" className="primary-btn min-h-12 px-3 text-xs md:h-8 md:min-h-8">
+              Lưu mẫu
+            </button>
+            <button
+              type="button"
+              onClick={() => setIsSavePresetOpen(false)}
+              className="ghost-btn min-h-12 md:h-8 md:min-h-8"
+            >
+              Hủy
+            </button>
+          </form>
+        )}
+
+        {visiblePresets.length === 0 ? (
+          <p className="m-0 text-xs" style={{ color: 'var(--text-muted)' }}>
+            Chưa có mẫu đề tự lưu nào. Chọn chuyên đề và thông số bên dưới rồi bấm "Lưu cấu hình hiện tại".
+          </p>
+        ) : (
+          <div className="preset-grid">
+            {visiblePresets.map((preset) => {
+              const selected = activePresetId === preset.id;
+              return (
+                <div
+                  key={preset.id}
+                  className={`preset-card ${selected ? 'is-selected' : ''}`}
+                >
+                  <div className="flex items-start justify-between gap-2">
+                    <button
+                      type="button"
+                      data-testid={`study-preset-${preset.id}`}
+                      aria-pressed={selected}
+                      onClick={() => applyStudyPreset(preset)}
+                      className="flex min-h-12 min-w-0 flex-1 flex-col items-start gap-1 text-left md:min-h-0"
+                    >
+                      <span
+                        className="text-xs font-medium leading-snug"
+                        style={{ color: 'var(--text-primary)' }}
+                      >
+                        {preset.name}
+                      </span>
+                      <span
+                        className="line-clamp-2 text-[11px] leading-4"
+                        style={{ color: 'var(--text-muted)' }}
+                      >
+                        {preset.subtitle}
+                      </span>
+                    </button>
+
+                    <div className="flex shrink-0 items-center gap-1">
+                      <span
+                        className="font-mono tabular-nums rounded px-1.5 py-0.5 text-[10px] font-medium"
+                        style={{
+                          backgroundColor: preset.mode === 'exam' ? 'var(--warn-soft)' : 'var(--accent-soft)',
+                          color: preset.mode === 'exam' ? 'var(--warn)' : 'var(--accent)',
+                        }}
+                      >
+                        {preset.badge}
+                      </span>
+                      {preset.category === 'custom' && (
+                        <button
+                          type="button"
+                          onClick={() => handleDeleteCustomPreset(preset.id)}
+                          aria-label={`Xóa mẫu đề ${preset.name}`}
+                          className="inline-flex min-h-12 min-w-12 items-center justify-center rounded-md hover:bg-[var(--bg-card)] md:min-h-6 md:min-w-6"
+                          style={{ color: 'var(--text-muted)' }}
+                        >
+                          <Trash2 size={12} aria-hidden="true" />
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        )}
+      </section>
 
       <div className="grid items-start gap-5 lg:grid-cols-[minmax(0,1.45fr)_minmax(310px,0.95fr)]">
         {/* Left: Pool & Module Checklist */}
@@ -385,7 +631,7 @@ export function StudySetupPanel({
               <span className="text-xs font-medium" style={{ color: 'var(--text-secondary)' }}>
                 Số lượng câu
               </span>
-              <div className="setup-seg-track grid-cols-5" role="group" aria-label="Số lượng câu">
+              <div className="setup-seg-track grid-cols-4" role="group" aria-label="Số lượng câu">
                 {QUESTION_LIMIT_PRESETS.map((limitVal) => {
                   const active = questionLimit === limitVal;
                   return (
@@ -393,7 +639,10 @@ export function StudySetupPanel({
                       key={String(limitVal ?? 'all')}
                       type="button"
                       aria-pressed={active}
-                      onClick={() => setQuestionLimit(limitVal)}
+                      onClick={() => {
+                        setActivePresetId(null);
+                        setQuestionLimit(limitVal);
+                      }}
                       className="setup-seg-btn px-1.5"
                     >
                       <span className="font-mono tabular-nums">

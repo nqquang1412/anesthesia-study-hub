@@ -1,5 +1,17 @@
 import { describe, expect, it } from 'vitest';
-import { buildFlashcardMediaUrl, buildPdfTileUrl, buildSvgMediaUrl } from './protocol';
+import {
+  buildFlashcardMediaUrl,
+  buildPdfCoverUrl,
+  buildPdfTileUrl,
+  buildSvgMediaUrl,
+} from './protocol';
+
+describe('buildPdfCoverUrl', () => {
+  it('builds_https_ashpdf_localhost_cover_url', () => {
+    const id = '550e8400-e29b-41d4-a716-446655440000';
+    expect(buildPdfCoverUrl(id)).toBe(`https://ashpdf.localhost/cover/${id}`);
+  });
+});
 
 describe('buildPdfTileUrl', () => {
   it('builds_https_ashpdf_localhost_url_with_clamped_scale', () => {

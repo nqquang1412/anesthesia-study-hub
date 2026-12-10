@@ -90,6 +90,10 @@ pub struct LibraryBookRecord {
     pub last_opened_ms: Option<i64>,
     pub created_ms: i64,
     pub updated_ms: i64,
+    #[serde(default)]
+    pub last_read_page_index: Option<u32>,
+    #[serde(default)]
+    pub highlight_count: u32,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -440,6 +444,12 @@ fn row_to_book_record(row: &rusqlite::Row<'_>) -> rusqlite::Result<LibraryBookRe
     let citation_aliases: Vec<String> = serde_json::from_str(&aliases_json).unwrap_or_default();
     let page_count_raw: i64 = row.get(7)?;
     let page_count = u32::try_from(page_count_raw.max(1)).unwrap_or(u32::MAX);
+    let last_read_raw: Option<i64> = row.get(11)?;
+    let last_read_page_index = last_read_raw
+        .and_then(|v| u32::try_from(v.max(0)).ok())
+        .map(|v| v.min(page_count.saturating_sub(1)));
+    let highlight_count_raw: i64 = row.get(12)?;
+    let highlight_count = u32::try_from(highlight_count_raw.max(0)).unwrap_or(u32::MAX);
 
     Ok(LibraryBookRecord {
         id: row.get(0)?,
@@ -454,6 +464,8 @@ fn row_to_book_record(row: &rusqlite::Row<'_>) -> rusqlite::Result<LibraryBookRe
         last_opened_ms: row.get(8)?,
         created_ms: row.get(9)?,
         updated_ms: row.get(10)?,
+        last_read_page_index,
+        highlight_count,
     })
 }
 
@@ -463,10 +475,14 @@ fn find_book_by_sha256(
 ) -> Result<Option<LibraryBookRecord>, LibraryStoreError> {
     let record = conn
         .query_row(
-            "SELECT id, title, authors, citation_aliases_json, page_label_offset,
-                    file_rel_path, file_sha256, page_count, last_opened_ms, created_ms, updated_ms
-             FROM library_books
-             WHERE file_sha256 = ?1
+            "SELECT lb.id, lb.title, lb.authors, lb.citation_aliases_json, lb.page_label_offset,
+                    lb.file_rel_path, lb.file_sha256, lb.page_count, lb.last_opened_ms, lb.created_ms, lb.updated_ms,
+                    rp.page_index,
+                    (SELECT COUNT(*) FROM library_highlights AS lh
+                     WHERE lh.book_id = lb.id AND lh.deleted_at_ms IS NULL) AS highlight_count
+             FROM library_books AS lb
+             LEFT JOIN reading_positions AS rp ON rp.book_id = lb.id
+             WHERE lb.file_sha256 = ?1
              LIMIT 1",
             params![sha256],
             row_to_book_record,
@@ -616,6 +632,8 @@ fn persist_imported_book(
         last_opened_ms: None,
         created_ms: now_ms,
         updated_ms: now_ms,
+        last_read_page_index: None,
+        highlight_count: 0,
     };
     upsert_book_fts(&tx, &book)?;
     enqueue_book_metadata_by_id(&tx, &book.id, now_ms)?;
@@ -867,14 +885,18 @@ pub fn register_imported_pdf_in_library(
 
 pub fn list_library_books(conn: &Connection) -> Result<Vec<LibraryBookRecord>, LibraryStoreError> {
     let mut stmt = conn.prepare(
-        "SELECT id, title, authors, citation_aliases_json, page_label_offset,
-                file_rel_path, file_sha256, page_count, last_opened_ms, created_ms, updated_ms
-         FROM library_books
+        "SELECT lb.id, lb.title, lb.authors, lb.citation_aliases_json, lb.page_label_offset,
+                lb.file_rel_path, lb.file_sha256, lb.page_count, lb.last_opened_ms, lb.created_ms, lb.updated_ms,
+                rp.page_index,
+                (SELECT COUNT(*) FROM library_highlights AS lh
+                 WHERE lh.book_id = lb.id AND lh.deleted_at_ms IS NULL) AS highlight_count
+         FROM library_books AS lb
+         LEFT JOIN reading_positions AS rp ON rp.book_id = lb.id
          ORDER BY
-             CASE WHEN last_opened_ms IS NOT NULL THEN 0 ELSE 1 END ASC,
-             COALESCE(last_opened_ms, created_ms) DESC,
-             updated_ms DESC,
-             id ASC",
+             CASE WHEN lb.last_opened_ms IS NOT NULL THEN 0 ELSE 1 END ASC,
+             COALESCE(lb.last_opened_ms, lb.created_ms) DESC,
+             lb.updated_ms DESC,
+             lb.id ASC",
     )?;
     let rows = stmt
         .query_map([], row_to_book_record)?
@@ -891,10 +913,14 @@ pub fn get_library_book(
     }
     let record = conn
         .query_row(
-            "SELECT id, title, authors, citation_aliases_json, page_label_offset,
-                    file_rel_path, file_sha256, page_count, last_opened_ms, created_ms, updated_ms
-             FROM library_books
-             WHERE id = ?1",
+            "SELECT lb.id, lb.title, lb.authors, lb.citation_aliases_json, lb.page_label_offset,
+                    lb.file_rel_path, lb.file_sha256, lb.page_count, lb.last_opened_ms, lb.created_ms, lb.updated_ms,
+                    rp.page_index,
+                    (SELECT COUNT(*) FROM library_highlights AS lh
+                     WHERE lh.book_id = lb.id AND lh.deleted_at_ms IS NULL) AS highlight_count
+             FROM library_books AS lb
+             LEFT JOIN reading_positions AS rp ON rp.book_id = lb.id
+             WHERE lb.id = ?1",
             params![book_id],
             row_to_book_record,
         )
@@ -1096,6 +1122,14 @@ pub fn delete_library_book(
         }
         Err(err) if err.kind() == ErrorKind::NotFound => {}
         Err(err) => return Err(LibraryStoreError::Io(err)),
+    }
+
+    let cover_path = layout.library_covers_dir.join(format!("{book_id}.png"));
+    if let Ok(md) = fs::symlink_metadata(&cover_path)
+        && !is_symlink_or_reparse(&md)
+        && md.is_file()
+    {
+        let _ = fs::remove_file(&cover_path);
     }
 
     Ok(())

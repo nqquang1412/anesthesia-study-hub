@@ -478,6 +478,8 @@ fn parses_and_resolves_english_and_vietnamese_citations_against_aliases_and_page
             last_opened_ms: None,
             created_ms: 1_700_000_000_000,
             updated_ms: 1_700_000_000_000,
+            last_read_page_index: None,
+            highlight_count: 0,
         },
         LibraryBookRecord {
             id: vn_book_id.to_string(),
@@ -492,6 +494,8 @@ fn parses_and_resolves_english_and_vietnamese_citations_against_aliases_and_page
             last_opened_ms: None,
             created_ms: 1_700_000_000_000,
             updated_ms: 1_700_000_000_000,
+            last_read_page_index: None,
+            highlight_count: 0,
         },
     ];
 
@@ -668,6 +672,8 @@ fn verifies_camel_case_serde_leftmost_longest_and_boundary_lengths() {
         last_opened_ms: None,
         created_ms: 0,
         updated_ms: 0,
+        last_read_page_index: None,
+        highlight_count: 0,
     };
     let resolved = resolve_citation_against_books("Cẩm nang Đường thở, tr. 4", &[book], None).unwrap();
     let res_json = serde_json::to_value(&resolved).unwrap();
@@ -760,6 +766,8 @@ fn citation_resolution_is_alias_order_independent_and_preserves_section_page_lab
             last_opened_ms: None,
             created_ms: 0,
             updated_ms: 0,
+            last_read_page_index: None,
+            highlight_count: 0,
         },
         LibraryBookRecord {
             id: comp_id.clone(),
@@ -774,6 +782,8 @@ fn citation_resolution_is_alias_order_independent_and_preserves_section_page_lab
             last_opened_ms: None,
             created_ms: 0,
             updated_ms: 0,
+            last_read_page_index: None,
+            highlight_count: 0,
         },
     ];
 
@@ -806,6 +816,8 @@ fn resolves_real_gmhs_multi_source_pdf_pp_book_pp_and_edition_preference() {
         last_opened_ms: None,
         created_ms: 0,
         updated_ms: 0,
+        last_read_page_index: None,
+        highlight_count: 0,
     };
 
     let books = vec![

@@ -1911,4 +1911,83 @@ describe('WorkbenchView', () => {
     );
     expect(mockedApi.libraryOpenBook).toHaveBeenCalledWith(BOOK_MILLER.id);
   });
+
+  it('applies_school_exam_presets_and_saves_deletes_custom_presets_in_StudySetupPanel', async () => {
+    window.localStorage.clear();
+
+    await act(async () => {
+      root!.render(<WorkbenchView />);
+    });
+
+    // Click HMU Nội trú Exam preset -> switches mode to Exam, 100 questions, 90 minutes, diffs 3-5
+    const hmuBtn = container!.querySelector(
+      '[data-testid="study-preset-exam-hmu-nt"]',
+    ) as HTMLButtonElement;
+    expect(hmuBtn).not.toBeNull();
+    await act(async () => {
+      hmuBtn.click();
+    });
+
+    const examLaunchBtn = Array.from(container!.querySelectorAll('button')).find((b) =>
+      b.textContent?.includes('Bắt đầu bài thi Exam'),
+    ) as HTMLButtonElement;
+    expect(examLaunchBtn).toBeDefined();
+    expect(container!.textContent).toContain('Exam · Tất cả 1 chuyên đề');
+    expect(container!.textContent).toContain('Độ khó 3, 4, 5 · 100 câu');
+
+    await act(async () => {
+      examLaunchBtn.click();
+    });
+    expect(mockedApi.studyCreateSession).toHaveBeenCalledWith(
+      expect.objectContaining({
+        mode: 'exam',
+        title: 'Nội trú · Y Hà Nội (HMU)',
+        questionLimit: 100,
+        difficulties: [3, 4, 5],
+        timeLimitSeconds: 5400,
+        keepCaseOrder: true,
+        shuffle: true,
+      }),
+    );
+
+    // Re-mount setup screen -> save current configuration as custom preset, then delete it
+    mockedApi.studyListSessions.mockResolvedValueOnce([]);
+    await act(async () => {
+      root!.render(<WorkbenchView />);
+    });
+
+    const openSavePresetBtn = container!.querySelector(
+      '[data-testid="save-custom-preset-btn"]',
+    ) as HTMLButtonElement;
+    await act(async () => {
+      openSavePresetBtn.click();
+    });
+
+    const presetNameInput = container!.querySelector(
+      'input[aria-label="Tên mẫu đề tự lưu"]',
+    ) as HTMLInputElement;
+    await act(async () => {
+      const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')?.set;
+      setter?.call(presetNameInput, 'Đề riêng Y Huế');
+      presetNameInput.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    const confirmSaveBtn = Array.from(container!.querySelectorAll('button')).find(
+      (b) => b.textContent?.trim() === 'Lưu mẫu',
+    ) as HTMLButtonElement;
+    await act(async () => {
+      confirmSaveBtn.click();
+    });
+
+    expect(container!.textContent).toContain('Của tôi (1)');
+    expect(container!.textContent).toContain('Đề riêng Y Huế');
+
+    const delPresetBtn = container!.querySelector(
+      'button[aria-label="Xóa mẫu đề Đề riêng Y Huế"]',
+    ) as HTMLButtonElement;
+    await act(async () => {
+      delPresetBtn.click();
+    });
+    expect(container!.textContent).toContain('Của tôi (0)');
+    window.localStorage.clear();
+  });
 });

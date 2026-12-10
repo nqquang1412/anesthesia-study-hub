@@ -1089,4 +1089,64 @@ describe('App integration smoke', () => {
       container!.querySelector('[data-testid="mock-workbench"]')?.getAttribute('data-question-id'),
     ).toBe('');
   });
+
+  it('mounts_ash_view_stage_and_supports_Alt_1_to_5_with_strict_exam_and_dialog_guards', async () => {
+    await act(async () => {
+      root!.render(<App />);
+    });
+
+    expect(container!.querySelector('.ash-view-stage')).not.toBeNull();
+    expect(container!.querySelector('[data-testid="dashboard-view"]')).not.toBeNull();
+
+    // Alt+3 switches to Library
+    await act(async () => {
+      window.dispatchEvent(new KeyboardEvent('keydown', { key: '3', altKey: true, bubbles: true }));
+    });
+    expect(container!.querySelector('[data-testid="mock-library"]')).not.toBeNull();
+
+    // Alt+2 switches to Workbench
+    await act(async () => {
+      window.dispatchEvent(new KeyboardEvent('keydown', { key: '2', altKey: true, bubbles: true }));
+    });
+    expect(container!.querySelector('[data-testid="mock-workbench"]')).not.toBeNull();
+
+    // Strict Exam lock blocks Alt+1 navigation away from Workbench
+    const examOnBtn = Array.from(container!.querySelectorAll('button')).find(
+      (b) => b.textContent === 'mock-exam-focus-on',
+    ) as HTMLButtonElement;
+    await act(async () => {
+      examOnBtn.click();
+    });
+    await act(async () => {
+      window.dispatchEvent(new KeyboardEvent('keydown', { key: '1', altKey: true, bubbles: true }));
+    });
+    expect(container!.querySelector('[data-testid="mock-workbench"]')).not.toBeNull();
+    expect(container!.querySelector('[data-testid="dashboard-view"]')).toBeNull();
+
+    // Turning off Exam allows Alt+4 to switch to Flashcards
+    const examOffBtn = Array.from(container!.querySelectorAll('button')).find(
+      (b) => b.textContent === 'mock-exam-focus-off',
+    ) as HTMLButtonElement;
+    await act(async () => {
+      examOffBtn.click();
+    });
+    await act(async () => {
+      window.dispatchEvent(new KeyboardEvent('keydown', { key: '4', altKey: true, bubbles: true }));
+    });
+    expect(container!.querySelector('[data-testid="mock-flashcards"]')).not.toBeNull();
+
+    // Open <dialog open> blocks Alt+5
+    const dlg = document.createElement('dialog');
+    dlg.setAttribute('open', '');
+    document.body.appendChild(dlg);
+    try {
+      await act(async () => {
+        window.dispatchEvent(new KeyboardEvent('keydown', { key: '5', altKey: true, bubbles: true }));
+      });
+      expect(container!.querySelector('[data-testid="mock-flashcards"]')).not.toBeNull();
+      expect(container!.querySelector('[data-testid="mock-settings"]')).toBeNull();
+    } finally {
+      dlg.remove();
+    }
+  });
 });

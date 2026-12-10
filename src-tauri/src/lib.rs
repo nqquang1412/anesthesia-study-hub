@@ -253,13 +253,16 @@ pub fn run() {
                 return;
             }
 
-            let engine = Arc::clone(&ctx.app_handle().state::<AppState>().pdf_engine);
+            let state = ctx.app_handle().state::<AppState>();
+            let engine = Arc::clone(&state.pdf_engine);
+            let layout = state.storage_layout.clone();
             let uri_path = request.uri().path().to_string();
             let query = request.uri().query().map(str::to_string);
 
             tauri::async_runtime::spawn_blocking(move || {
                 let response = protocols::ashpdf::handle_ashpdf_request(
                     engine,
+                    &layout,
                     &uri_path,
                     query.as_deref(),
                 );

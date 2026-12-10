@@ -71,6 +71,7 @@ fn creates_idempotent_layout_under_valid_project_root() {
     assert_eq!(l1, l2);
     assert!(l1.root.ends_with("data"));
     assert!(l1.library_books_dir.is_dir());
+    assert!(l1.library_covers_dir.is_dir());
     assert!(l1.secrets_dir.is_dir());
 }
 

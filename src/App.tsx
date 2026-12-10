@@ -9,7 +9,11 @@ import {
   WorkbenchView,
   type WorkbenchLaunchPreset,
 } from './features/workbench/WorkbenchView';
-import { isGlobalChordShortcut, shouldIgnoreGlobalShortcut } from './lib/keyboard';
+import {
+  isAltChordShortcut,
+  isGlobalChordShortcut,
+  shouldIgnoreGlobalShortcut,
+} from './lib/keyboard';
 import { type LibraryBook } from './lib/tauriApi';
 
 function getInitialTheme(): 'dark' | 'light' {
@@ -52,6 +56,8 @@ export function App() {
   const [theme, setTheme] = useState<'dark' | 'light'>(getInitialTheme);
   const [serifReading, setSerifReading] = useState<boolean>(getInitialSerifReading);
   const [paletteOpen, setPaletteOpen] = useState<boolean>(false);
+  const paletteOpenRef = useRef<boolean>(paletteOpen);
+  paletteOpenRef.current = paletteOpen;
   const [hideMobileChrome, setHideMobileChrome] = useState<boolean>(false);
   const [isExamFocused, setIsExamFocused] = useState<boolean>(false);
   const isExamFocusedRef = useRef<boolean>(isExamFocused);
@@ -95,12 +101,41 @@ export function App() {
     }
   }, [isExamFocused]);
 
+  const handleSelectSection = useCallback((nextSection: AppSection) => {
+    if (isExamFocusedRef.current) {
+      return;
+    }
+    setActiveSection(nextSection);
+    setSelectedQuestionId(null);
+    setSelectedFlashcardId(null);
+    setInitialSessionId(null);
+    setLaunchPreset(null);
+    if (nextSection === 'library') {
+      setInitialBookId(null);
+      setJumpTarget(null);
+      setLibraryMountKey((k) => k + 1);
+    } else {
+      setHideMobileChrome(false);
+    }
+    if (nextSection !== 'workbench') {
+      setIsExamFocused(false);
+      setWorkbenchSplitOpen(false);
+    }
+  }, []);
+
   useEffect(() => {
     const onCompositionStart = () => {
       composingRef.current = true;
     };
     const onCompositionEnd = () => {
       composingRef.current = false;
+    };
+    const altSectionMap: Record<string, AppSection> = {
+      '1': 'dashboard',
+      '2': 'workbench',
+      '3': 'library',
+      '4': 'flashcards',
+      '5': 'settings',
     };
     const onKeyDown = (event: KeyboardEvent) => {
       if (shouldIgnoreGlobalShortcut(event, document.activeElement, composingRef.current)) {
@@ -112,6 +147,18 @@ export function App() {
         }
         event.preventDefault();
         setPaletteOpen((prev) => !prev);
+        return;
+      }
+      if (
+        !event.shiftKey &&
+        !isExamFocusedRef.current &&
+        !paletteOpenRef.current &&
+        document.querySelector('dialog[open]') === null &&
+        event.key in altSectionMap &&
+        isAltChordShortcut(event, event.key, document.activeElement, composingRef.current)
+      ) {
+        event.preventDefault();
+        handleSelectSection(altSectionMap[event.key]);
       }
     };
 
@@ -123,7 +170,7 @@ export function App() {
       window.removeEventListener('compositionend', onCompositionEnd, true);
       window.removeEventListener('keydown', onKeyDown);
     };
-  }, []);
+  }, [handleSelectSection]);
 
   const toggleTheme = useCallback(() => {
     setTheme((prev) => (prev === 'dark' ? 'light' : 'dark'));
@@ -131,24 +178,6 @@ export function App() {
 
   const toggleSerifReading = useCallback(() => {
     setSerifReading((prev) => !prev);
-  }, []);
-
-  const handleSelectSection = useCallback((nextSection: AppSection) => {
-    if (isExamFocusedRef.current) {
-      return;
-    }
-    setActiveSection(nextSection);
-    setSelectedQuestionId(null);
-    setSelectedFlashcardId(null);
-    setInitialSessionId(null);
-    setLaunchPreset(null);
-    if (nextSection !== 'library') {
-      setHideMobileChrome(false);
-    }
-    if (nextSection !== 'workbench') {
-      setIsExamFocused(false);
-      setWorkbenchSplitOpen(false);
-    }
   }, []);
 
   const handleOpenBookFromPalette = useCallback((bookId: string) => {

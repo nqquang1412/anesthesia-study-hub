@@ -1,4 +1,6 @@
 use ash_core::library::{PdfEngine, TileRegion};
+use ash_storage::StorageLayout;
+use std::io::ErrorKind;
 use std::sync::Arc;
 use thiserror::Error;
 use uuid::Uuid;
@@ -9,6 +11,12 @@ pub struct ParsedPdfTileUri {
     pub page_index: u32,
     pub scale_permille: u32,
     pub tile: TileRegion,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum ParsedPdfUri {
+    Render(ParsedPdfTileUri),
+    Cover { book_id: Uuid },
 }
 
 #[derive(Debug, Error)]
@@ -85,14 +93,114 @@ pub fn parse_pdf_tile_uri(
     })
 }
 
+pub fn parse_pdf_uri(
+    uri_path: &str,
+    query: Option<&str>,
+) -> Result<ParsedPdfUri, ProtocolError> {
+    let trimmed = super::validate_safe_uri_path(uri_path).map_err(ProtocolError::BadRequest)?;
+    let mut parts = trimmed.split('/');
+    if parts.next() == Some("cover") {
+        let book_raw = parts
+            .next()
+            .ok_or_else(|| ProtocolError::BadRequest("missing book_id".into()))?;
+        if parts.next().is_some() {
+            return Err(ProtocolError::BadRequest(format!(
+                "expected /cover/<book_id>, got {uri_path}"
+            )));
+        }
+        let book_id = ash_storage::validate_book_uuid(book_raw)
+            .map_err(|_| ProtocolError::BadRequest(format!("invalid book_id: {book_raw}")))?;
+        return Ok(ParsedPdfUri::Cover { book_id });
+    }
+    parse_pdf_tile_uri(uri_path, query).map(ParsedPdfUri::Render)
+}
+
+fn png_response(png: Vec<u8>, cache_control: &str) -> http::Response<Vec<u8>> {
+    http::Response::builder()
+        .status(http::StatusCode::OK)
+        .header(http::header::CONTENT_TYPE, "image/png")
+        .header(http::header::CONTENT_LENGTH, png.len().to_string())
+        .header(http::header::CACHE_CONTROL, cache_control)
+        .header(http::header::ACCESS_CONTROL_ALLOW_ORIGIN, "*")
+        .body(png)
+        .expect("png response builder must succeed")
+}
+
+fn handle_cover_request(
+    engine: Arc<PdfEngine>,
+    layout: &StorageLayout,
+    book_id: Uuid,
+) -> http::Response<Vec<u8>> {
+    let cover_path = layout.library_covers_dir.join(format!("{book_id}.png"));
+    match std::fs::symlink_metadata(&cover_path) {
+        Ok(md) => {
+            if crate::is_symlink_or_reparse(&md) {
+                return super::text_response(http::StatusCode::BAD_REQUEST, "cover symlink rejected");
+            }
+            if md.is_file()
+                && let Ok(cached) = std::fs::read(&cover_path)
+                && cached.starts_with(b"\x89PNG\r\n\x1a\n")
+            {
+                return png_response(cached, "private, max-age=86400");
+            }
+        }
+        Err(err) if err.kind() == ErrorKind::NotFound => {}
+        Err(err) => {
+            return super::text_response(http::StatusCode::INTERNAL_SERVER_ERROR, &err.to_string());
+        }
+    }
+
+    let pdf_path = layout.library_books_dir.join(format!("{book_id}.pdf"));
+    match std::fs::symlink_metadata(&pdf_path) {
+        Ok(md) => {
+            if crate::is_symlink_or_reparse(&md) {
+                return super::text_response(http::StatusCode::BAD_REQUEST, "pdf symlink rejected");
+            }
+            if !md.is_file() {
+                return super::text_response(http::StatusCode::NOT_FOUND, "pdf file not found");
+            }
+        }
+        Err(err) if err.kind() == ErrorKind::NotFound => {
+            return super::text_response(http::StatusCode::NOT_FOUND, "pdf file not found");
+        }
+        Err(err) => {
+            return super::text_response(http::StatusCode::INTERNAL_SERVER_ERROR, &err.to_string());
+        }
+    }
+
+    match engine.render_cover_thumbnail_png(Some(book_id), pdf_path, 320) {
+        Ok(png) => {
+            if matches!(
+                std::fs::symlink_metadata(&layout.library_covers_dir),
+                Err(err) if err.kind() == ErrorKind::NotFound
+            ) {
+                let _ = std::fs::create_dir_all(&layout.library_covers_dir);
+            }
+            let _ = ash_storage::atomic::atomic_write_bytes(&cover_path, &png);
+            png_response(png, "private, max-age=86400")
+        }
+        Err(
+            err @ (ash_core::library::PdfError::PageOutOfBounds { .. }
+            | ash_core::library::PdfError::FileNotFound(_)),
+        ) => super::text_response(http::StatusCode::NOT_FOUND, &err.to_string()),
+        Err(err) => super::text_response(http::StatusCode::INTERNAL_SERVER_ERROR, &err.to_string()),
+    }
+}
+
 pub fn handle_ashpdf_request(
     engine: Arc<PdfEngine>,
+    layout: &StorageLayout,
     uri_path: &str,
     query: Option<&str>,
 ) -> http::Response<Vec<u8>> {
-    let parsed = match parse_pdf_tile_uri(uri_path, query) {
+    let parsed = match parse_pdf_uri(uri_path, query) {
         Ok(p) => p,
         Err(err) => return super::text_response(http::StatusCode::BAD_REQUEST, &err.to_string()),
+    };
+
+    let parsed = match parsed {
+        ParsedPdfUri::Cover { book_id } => return handle_cover_request(engine, layout, book_id),
+        ParsedPdfUri::Render(tile_uri) => tile_uri,
     };
 
     match engine.render_page_tile_png(
@@ -101,14 +209,7 @@ pub fn handle_ashpdf_request(
         parsed.scale_permille,
         parsed.tile,
     ) {
-        Ok(png) => http::Response::builder()
-            .status(http::StatusCode::OK)
-            .header(http::header::CONTENT_TYPE, "image/png")
-            .header(http::header::CONTENT_LENGTH, png.len().to_string())
-            .header(http::header::CACHE_CONTROL, "private, max-age=300")
-            .header(http::header::ACCESS_CONTROL_ALLOW_ORIGIN, "*")
-            .body(png)
-            .expect("png response builder must succeed"),
+        Ok(png) => png_response(png, "private, max-age=300"),
         Err(err @ ash_core::library::PdfError::InvalidTile { .. }) => {
             super::text_response(http::StatusCode::BAD_REQUEST, &err.to_string())
         }
@@ -149,26 +250,50 @@ mod tests {
 
     #[test]
     fn rejects_path_traversal_and_bad_uuid_with_400() {
+        let tmp = tempfile::tempdir().unwrap();
+        let layout = ash_storage::resolve_windows_data_root(tmp.path()).unwrap();
         let guard = acquire_test_pdf_engine();
         let engine = Arc::clone(&guard.engine);
-        let r1 = handle_ashpdf_request(Arc::clone(&engine), "/render/../../secret/0", None);
+        let r1 = handle_ashpdf_request(
+            Arc::clone(&engine),
+            &layout,
+            "/render/../../secret/0",
+            None,
+        );
         assert_eq!(r1.status(), http::StatusCode::BAD_REQUEST);
 
-        let r2 = handle_ashpdf_request(engine, "/render/not-a-uuid/0", None);
+        let r2 = handle_ashpdf_request(Arc::clone(&engine), &layout, "/render/not-a-uuid/0", None);
         assert_eq!(r2.status(), http::StatusCode::BAD_REQUEST);
+
+        let r3 = handle_ashpdf_request(Arc::clone(&engine), &layout, "/cover/../../secret", None);
+        assert_eq!(r3.status(), http::StatusCode::BAD_REQUEST);
+
+        let r4 = handle_ashpdf_request(engine, &layout, "/cover/not-a-uuid", None);
+        assert_eq!(r4.status(), http::StatusCode::BAD_REQUEST);
     }
 
     #[test]
     fn returns_404_for_unopened_book_and_out_of_bounds_page() {
+        let tmp = tempfile::tempdir().unwrap();
+        let layout = ash_storage::resolve_windows_data_root(tmp.path()).unwrap();
         let guard = acquire_test_pdf_engine();
         let engine = Arc::clone(&guard.engine);
         let missing_id = Uuid::new_v4();
         let r1 = handle_ashpdf_request(
             Arc::clone(&engine),
+            &layout,
             &format!("/render/{missing_id}/0"),
             Some("scale=1000"),
         );
         assert_eq!(r1.status(), http::StatusCode::NOT_FOUND);
+
+        let r_cover = handle_ashpdf_request(
+            Arc::clone(&engine),
+            &layout,
+            &format!("/cover/{missing_id}"),
+            None,
+        );
+        assert_eq!(r_cover.status(), http::StatusCode::NOT_FOUND);
 
         let tmp_dir = std::env::temp_dir();
         let pdf_path = tmp_dir.join(format!("ash_proto_test_{}.pdf", Uuid::new_v4()));
@@ -178,6 +303,7 @@ mod tests {
 
         let r2 = handle_ashpdf_request(
             Arc::clone(&engine),
+            &layout,
             &format!("/render/{open_id}/999"),
             Some("scale=1000"),
         );
@@ -189,6 +315,8 @@ mod tests {
 
     #[test]
     fn returns_200_png_with_private_cache_control_header() {
+        let tmp = tempfile::tempdir().unwrap();
+        let layout = ash_storage::resolve_windows_data_root(tmp.path()).unwrap();
         let guard = acquire_test_pdf_engine();
         let engine = Arc::clone(&guard.engine);
         let tmp_dir = std::env::temp_dir();
@@ -199,6 +327,7 @@ mod tests {
 
         let resp = handle_ashpdf_request(
             Arc::clone(&engine),
+            &layout,
             &format!("/render/{open_id}/0"),
             Some("scale=1000"),
         );
@@ -263,6 +392,8 @@ mod tests {
             );
             let resp = handle_ashpdf_request(
                 Arc::clone(&engine),
+                &ash_storage::resolve_windows_data_root(tempfile::tempdir().unwrap().path())
+                    .unwrap(),
                 &format!("/render/{id}/0"),
                 Some(bad_query),
             );
@@ -275,7 +406,39 @@ mod tests {
     }
 
     #[test]
+    fn renders_caches_and_serves_book_cover_png_at_ashpdf_cover_route() {
+        let tmp = tempfile::tempdir().unwrap();
+        let layout = ash_storage::resolve_windows_data_root(tmp.path()).unwrap();
+        let guard = acquire_test_pdf_engine();
+        let engine = Arc::clone(&guard.engine);
+        let book_id = Uuid::new_v4();
+        let pdf_path = layout.library_books_dir.join(format!("{book_id}.pdf"));
+        std::fs::write(&pdf_path, build_single_page_pdf("Miller Cover Page")).unwrap();
+
+        let resp1 = handle_ashpdf_request(
+            Arc::clone(&engine),
+            &layout,
+            &format!("/cover/{book_id}"),
+            None,
+        );
+        assert_eq!(resp1.status(), http::StatusCode::OK);
+        assert!(resp1.body().starts_with(b"\x89PNG\r\n\x1a\n"));
+        assert_eq!(engine.memory_stats().open_doc_count, 0);
+
+        let cover_file = layout.library_covers_dir.join(format!("{book_id}.png"));
+        assert!(cover_file.is_file());
+
+        // Second request still succeeds even after removing PDF because disk cache serves it
+        std::fs::remove_file(&pdf_path).unwrap();
+        let resp2 = handle_ashpdf_request(engine, &layout, &format!("/cover/{book_id}"), None);
+        assert_eq!(resp2.status(), http::StatusCode::OK);
+        assert_eq!(resp1.body(), resp2.body());
+    }
+
+    #[test]
     fn returns_200_png_for_quad_tile_endpoint() {
+        let tmp = tempfile::tempdir().unwrap();
+        let layout = ash_storage::resolve_windows_data_root(tmp.path()).unwrap();
         let guard = acquire_test_pdf_engine();
         let engine = Arc::clone(&guard.engine);
         let tmp_dir = std::env::temp_dir();
@@ -286,6 +449,7 @@ mod tests {
 
         let full_resp = handle_ashpdf_request(
             Arc::clone(&engine),
+            &layout,
             &format!("/render/{open_id}/0"),
             Some("scale=2000"),
         );
@@ -293,6 +457,7 @@ mod tests {
 
         let tile_resp = handle_ashpdf_request(
             Arc::clone(&engine),
+            &layout,
             &format!("/render/{open_id}/0"),
             Some("scale=2000&tile=1_1"),
         );

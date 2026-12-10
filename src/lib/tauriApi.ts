@@ -321,6 +321,8 @@ export interface LibraryBook {
   lastOpenedMs: number | null;
   createdMs: number;
   updatedMs: number;
+  lastReadPageIndex?: number | null;
+  highlightCount?: number;
 }
 
 export interface BookImportResult {

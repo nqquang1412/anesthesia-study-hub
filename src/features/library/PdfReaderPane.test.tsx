@@ -912,7 +912,7 @@ describe('LibraryView resilience & mobile targets', () => {
     }));
 
     await act(async () => {
-      root!.render(<LibraryView onToggleMobileChrome={onToggleMobileChrome} />);
+      root!.render(<LibraryView initialViewMode="reader" onToggleMobileChrome={onToggleMobileChrome} />);
     });
 
     // Collapsed mouseup on desktop PDF surface must NOT toggle mobile chrome
@@ -963,7 +963,7 @@ describe('LibraryView resilience & mobile targets', () => {
     ]);
 
     await act(async () => {
-      root!.render(<LibraryView />);
+      root!.render(<LibraryView initialViewMode="reader" />);
     });
 
     expect(mockedApi.libraryGetToc).not.toHaveBeenCalled();
@@ -1020,7 +1020,7 @@ describe('LibraryView resilience & mobile targets', () => {
     ]);
 
     await act(async () => {
-      root!.render(<LibraryView />);
+      root!.render(<LibraryView initialViewMode="reader" />);
     });
 
     // Chapters start collapsed by default -> sub-items are hidden
@@ -1460,7 +1460,14 @@ describe('LibraryView resilience & mobile targets', () => {
     expect(mockedApi.libraryUpdateHighlight).toHaveBeenCalledTimes(1);
   });
 
-  it('collapses_multi_book_list_into_book_switcher_and_adds_toc_tooltips', async () => {
+  it('opens_bookshelf_cover_gallery_with_progress_search_and_returns_cleanly_from_reader', async () => {
+    const firstOpenedBook: LibraryBook = {
+      ...TEST_BOOK,
+      pageCount: 3393,
+      lastOpenedMs: 2000,
+      lastReadPageIndex: 233,
+      highlightCount: 2,
+    };
     const secondBook: LibraryBook = {
       ...TEST_BOOK,
       id: '33333333-3333-4333-8333-333333333333',
@@ -1468,8 +1475,10 @@ describe('LibraryView resilience & mobile targets', () => {
       authors: 'John F. Butterworth',
       pageCount: 1879,
       lastOpenedMs: null,
+      lastReadPageIndex: null,
+      highlightCount: 0,
     };
-    mockedApi.libraryListBooks.mockResolvedValueOnce([TEST_BOOK, secondBook]);
+    mockedApi.libraryListBooks.mockResolvedValueOnce([firstOpenedBook, secondBook]);
     mockedApi.libraryGetToc.mockResolvedValue([
       {
         title: '1. Phạm vi thực hành gây mê hiện đại với tiêu đề rất dài cần tooltip',
@@ -1483,34 +1492,53 @@ describe('LibraryView resilience & mobile targets', () => {
       root!.render(<LibraryView />);
     });
 
-    // Collapsed by default when 2+ books exist: only active book card is rendered
-    expect(container!.querySelectorAll('[data-library-book-card]')).toHaveLength(1);
-    const switchBtn = container!.querySelector(
-      '[data-testid="library-switch-book-btn"]',
-    ) as HTMLButtonElement;
-    expect(switchBtn).not.toBeNull();
-    expect(switchBtn.textContent).toContain('Đổi sách (2)');
-
-    // TOC button carries native title tooltip for truncated chapter text
-    const tocBtn = container!.querySelector(
-      'button[title="1. Phạm vi thực hành gây mê hiện đại với tiêu đề rất dài cần tooltip"]',
-    );
-    expect(tocBtn).not.toBeNull();
-
-    // Expand switcher -> both book cards appear
-    await act(async () => {
-      switchBtn.click();
-    });
+    // Direct entry to LibraryView lands on visual Bookshelf Gallery
+    expect(container!.querySelector('[data-testid="library-bookshelf"]')).not.toBeNull();
     expect(container!.querySelectorAll('[data-library-book-card]')).toHaveLength(2);
+    expect(container!.textContent).toContain('Đang đọc · tr. 234');
+    expect(container!.textContent).toContain('2 ghi chú');
 
-    // Selecting the second book switches selection and collapses list back down
+    const coverImages = Array.from(
+      container!.querySelectorAll('[data-testid="library-bookshelf"] img'),
+    ) as HTMLImageElement[];
+    expect(coverImages).toHaveLength(2);
+    expect(coverImages[0].getAttribute('src')).toBe(`https://ashpdf.localhost/cover/${firstOpenedBook.id}`);
+    expect(coverImages[1].getAttribute('src')).toBe(`https://ashpdf.localhost/cover/${secondBook.id}`);
+
+    // Diacritic-folded bookshelf search filters down to Morgan & Mikhail
+    const shelfSearch = container!.querySelector(
+      'input[aria-label="Tìm sách trong tủ sách"]',
+    ) as HTMLInputElement;
+    await act(async () => {
+      const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')?.set;
+      setter?.call(shelfSearch, 'butterworth');
+      shelfSearch.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    expect(container!.querySelectorAll('[data-library-book-card]')).toHaveLength(1);
+    expect(container!.textContent).toContain(secondBook.title);
+
+    // Clicking the book card enters reader mode with TOC tooltips and Back-to-Shelf button
     const secondCardBtn = container!.querySelector(
-      `[data-library-book-card="${secondBook.id}"] button`,
+      `[data-testid="bookshelf-card-${secondBook.id}"] button[aria-label^="Mở sách"]`,
     ) as HTMLButtonElement;
     await act(async () => {
       secondCardBtn.click();
     });
-    expect(container!.querySelectorAll('[data-library-book-card]')).toHaveLength(1);
-    expect(container!.textContent).toContain(secondBook.title);
+    expect(container!.querySelector('[data-testid="library-bookshelf"]')).toBeNull();
+    expect(
+      container!.querySelector(
+        'button[title="1. Phạm vi thực hành gây mê hiện đại với tiêu đề rất dài cần tooltip"]',
+      ),
+    ).not.toBeNull();
+
+    // Clicking ← Tủ sách (2) returns to the cover bookshelf gallery
+    const backBtn = container!.querySelector(
+      '[data-testid="library-back-to-shelf-btn"]',
+    ) as HTMLButtonElement;
+    expect(backBtn).not.toBeNull();
+    await act(async () => {
+      backBtn.click();
+    });
+    expect(container!.querySelector('[data-testid="library-bookshelf"]')).not.toBeNull();
   });
 });
