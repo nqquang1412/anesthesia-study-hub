@@ -167,4 +167,67 @@ class AshAndroidBridgeUnitTest {
             MediaCaptureValidators.resolveExifTransform(99),
         )
     }
+
+    @Test
+    fun googleAuthValidators_enforces_strict_google_hosts_methods_and_internal_paths() {
+        assertEquals(
+            "https://oauth2.googleapis.com/token",
+            GoogleAuthValidators.validateGoogleHttpsUrl("https://oauth2.googleapis.com/token"),
+        )
+        assertEquals(
+            "https://www.googleapis.com/drive/v3/files?fields=id",
+            GoogleAuthValidators.validateGoogleHttpsUrl("https://WWW.GOOGLEAPIS.COM/drive/v3/files?fields=id"),
+        )
+
+        for (bad in listOf(
+            "",
+            "http://oauth2.googleapis.com/token",
+            "https://evil.example.com/drive/v3/files",
+            "https://accounts.google.com/o/oauth2/v2/auth",
+            "https://www.googleapis.com:8443/drive/v3/files",
+            "https://user@www.googleapis.com/drive/v3/files",
+            "https://www.googleapis.com/drive/v3/files#frag",
+            "https://www.googleapis.com\\bad",
+        )) {
+            var rejected = false
+            try {
+                GoogleAuthValidators.validateGoogleHttpsUrl(bad)
+            } catch (_: IllegalArgumentException) {
+                rejected = true
+            }
+            assertTrue("expected rejection for $bad", rejected)
+        }
+
+        assertEquals("PATCH", GoogleAuthValidators.normalizeHttpMethod("patch"))
+        var badMethodRejected = false
+        try {
+            GoogleAuthValidators.normalizeHttpMethod("TRACE")
+        } catch (_: IllegalArgumentException) {
+            badMethodRejected = true
+        }
+        assertTrue(badMethodRejected)
+
+        val tmpFilesDir = java.nio.file.Files.createTempDirectory("ash_bridge_test").toFile()
+        try {
+            val ashData = java.io.File(tmpFilesDir, "ash_data").apply { mkdirs() }
+            val validFile = java.io.File(ashData, "tmp/test.zip")
+            val resolved = GoogleAuthValidators.resolveSafeInternalFile(tmpFilesDir, validFile.absolutePath)
+            assertEquals(validFile.canonicalFile, resolved)
+
+            var escaped = false
+            try {
+                GoogleAuthValidators.resolveSafeInternalFile(
+                    tmpFilesDir,
+                    java.io.File(tmpFilesDir, "outside.zip").absolutePath,
+                )
+            } catch (_: SecurityException) {
+                escaped = true
+            }
+            assertTrue(escaped)
+        } finally {
+            tmpFilesDir.deleteRecursively()
+        }
+
+        assertEquals("a_b_backup_demo.zip", GoogleAuthValidators.sanitizeZipExportFilename("a/b\\backup_demo"))
+    }
 }

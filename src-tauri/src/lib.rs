@@ -161,6 +161,7 @@ pub fn run() {
         .plugin(ash_android_bridge::init_saf())
         .plugin(ash_android_bridge::init_key_sealer())
         .plugin(ash_android_bridge::init_media_capture())
+        .plugin(ash_android_bridge::init_google_auth())
         .setup(|app| {
             let storage_layout = init_storage_layout(app.handle())?;
             let pdf_engine = Arc::new(
@@ -182,6 +183,11 @@ pub fn run() {
             let startup_now_ms = commands::current_epoch_ms()?;
             commands::study::sweep_expired_exam_sessions_blocking(&db_manager, startup_now_ms)
                 .map_err(|e| format!("sweep expired exam sessions failed: {e}"))?;
+            db_manager.with_conn(|conn| {
+                ash_core::db::ensure_sync_device_state(conn, startup_now_ms)
+                    .map(|_| ())
+                    .map_err(|e| e.to_string())
+            })?;
             let initial_knowledge = db_manager.with_conn(|conn| {
                 KnowledgeIndex::rebuild_from_db(conn)
                     .map_err(|e| format!("initialize KnowledgeIndex failed: {e}"))
@@ -189,6 +195,23 @@ pub fn run() {
             let knowledge_index = Arc::new(RwLock::new(initial_knowledge));
             let knowledge_refresh_lock = Arc::new(Mutex::new(()));
             let pdf_search_seq = Arc::new(AtomicU64::new(0));
+
+            let auto_backup_db = Arc::clone(&db_manager);
+            let auto_backup_layout = storage_layout.clone();
+            let _ = std::thread::Builder::new()
+                .name("ash-daily-auto-backup".into())
+                .spawn(move || {
+                    let _ = auto_backup_db.with_conn(|conn| {
+                        ash_core::backup::ensure_daily_auto_backup(
+                            conn,
+                            &auto_backup_layout,
+                            startup_now_ms,
+                            7,
+                        )
+                        .map(|_| ())
+                        .map_err(|e| e.to_string())
+                    });
+                });
 
             let platform = if cfg!(target_os = "android") {
                 "android"
@@ -345,6 +368,22 @@ pub fn run() {
             commands::flashcards::flashcard_import_image_bytes,
             commands::flashcards::flashcard_pick_image_android,
             commands::flashcards::flashcard_capture_image_android,
+            commands::analytics::dashboard_get_snapshot,
+            commands::slice1::backup_list_verified,
+            commands::slice1::backup_run_daily_auto_check,
+            commands::slice1::backup_export_zip_dialog,
+            commands::slice1::backup_restore_zip_dialog,
+            commands::sync::sync_get_status,
+            commands::sync::sync_export_local_zip,
+            commands::sync::sync_import_local_zip,
+            commands::sync::sync_google_sign_in,
+            commands::sync::sync_google_sign_out,
+            commands::sync::sync_google_run_now,
+            commands::sync::sync_resume_after_restore,
+            commands::sync::sync_reset_from_drive,
+            commands::sync::sync_drive_list_books,
+            commands::sync::sync_drive_upload_book,
+            commands::sync::sync_drive_download_book,
         ])
         .run(tauri::generate_context!())
         .expect("error while running Anesthesia Study Hub");

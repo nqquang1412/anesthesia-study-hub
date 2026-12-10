@@ -1,13 +1,66 @@
+use std::collections::BTreeMap;
 use std::path::PathBuf;
 
 fn main() {
     println!("cargo:rerun-if-env-changed=TAURI_ANDROID_PROJECT_PATH");
     tauri_build::build();
 
+    let manifest_dir = PathBuf::from(
+        std::env::var("CARGO_MANIFEST_DIR").expect("CARGO_MANIFEST_DIR must be set"),
+    );
+
+    let env_local = manifest_dir.join("../.env.local");
+    println!("cargo:rerun-if-changed={}", env_local.display());
+    println!("cargo:rerun-if-env-changed=ASH_GOOGLE_DESKTOP_CLIENT_ID");
+    println!("cargo:rerun-if-env-changed=ASH_GOOGLE_DESKTOP_CLIENT_SECRET");
+    println!("cargo:rerun-if-env-changed=ASH_GOOGLE_DRIVE_FOLDER_NAME");
+
+    let mut env_map = BTreeMap::new();
+    if let Ok(content) = std::fs::read_to_string(&env_local) {
+        for raw_line in content.lines() {
+            let line = raw_line.trim();
+            if line.is_empty() || line.starts_with('#') {
+                continue;
+            }
+            if let Some((k, v)) = line.split_once('=') {
+                let key = k.trim();
+                let mut val = v.trim();
+                if ((val.starts_with('"') && val.ends_with('"'))
+                    || (val.starts_with('\'') && val.ends_with('\'')))
+                    && val.len() >= 2
+                {
+                    val = &val[1..val.len() - 1];
+                }
+                if !key.is_empty() {
+                    env_map.insert(key.to_string(), val.to_string());
+                }
+            }
+        }
+    }
+
+    for key in [
+        "ASH_GOOGLE_DESKTOP_CLIENT_ID",
+        "ASH_GOOGLE_DESKTOP_CLIENT_SECRET",
+    ] {
+        let val = std::env::var(key)
+            .ok()
+            .filter(|s| !s.trim().is_empty())
+            .or_else(|| env_map.get(key).cloned())
+            .unwrap_or_default()
+            .replace(['\r', '\n'], "");
+        println!("cargo:rustc-env={key}={val}");
+    }
+
+    let folder_name = std::env::var("ASH_GOOGLE_DRIVE_FOLDER_NAME")
+        .ok()
+        .filter(|s| !s.trim().is_empty())
+        .or_else(|| env_map.get("ASH_GOOGLE_DRIVE_FOLDER_NAME").cloned())
+        .filter(|s| !s.trim().is_empty())
+        .unwrap_or_else(|| "AnesthesiaStudyHub".to_string())
+        .replace(['\r', '\n'], "");
+    println!("cargo:rustc-env=ASH_GOOGLE_DRIVE_FOLDER_NAME={folder_name}");
+
     if std::env::var("CARGO_CFG_TARGET_OS").as_deref() == Ok("windows") {
-        let manifest_dir = PathBuf::from(
-            std::env::var("CARGO_MANIFEST_DIR").expect("CARGO_MANIFEST_DIR must be set"),
-        );
         let src_dll = manifest_dir.join("vendor/pdfium/win-x64/pdfium.dll");
         println!("cargo:rerun-if-changed={}", src_dll.display());
 

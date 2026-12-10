@@ -1,1 +1,3 @@
 -keep class app.anesthesiastudyhub.bridge.** { *; }
+-keepclassmembers class app.anesthesiastudyhub.bridge.** { *; }
+-dontwarn com.google.android.gms.**

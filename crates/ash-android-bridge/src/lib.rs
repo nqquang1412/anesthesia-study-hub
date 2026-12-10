@@ -35,10 +35,67 @@ pub struct PickZipResult {
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
+pub struct ExportZipResult {
+    pub byte_length: u64,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub struct PickedImageResult {
     pub dest_path: String,
     pub mime_type: String,
     pub byte_length: u64,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AuthorizeDriveResult {
+    pub access_token: String,
+    pub expires_at_ms: i64,
+    pub scope: String,
+    pub account_email: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct GoogleApiHttpHeader {
+    pub name: String,
+    pub value: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct GoogleApiHttpRequest {
+    pub method: String,
+    pub url: String,
+    pub headers_json: Option<String>,
+    pub body_base64: Option<String>,
+    pub body_file_path: Option<String>,
+    pub dest_file_path: Option<String>,
+    pub max_bytes: Option<u64>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct GoogleApiHttpResponse {
+    pub status: u16,
+    pub headers: Vec<GoogleApiHttpHeader>,
+    pub body_base64: String,
+}
+
+#[cfg(target_os = "android")]
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct ExportZipArgs<'a> {
+    source_path: &'a str,
+    suggested_filename: &'a str,
+}
+
+#[cfg(target_os = "android")]
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct AuthorizeDriveArgs {
+    interactive: bool,
 }
 
 #[cfg(target_os = "android")]
@@ -79,6 +136,9 @@ struct KeySealerHandle<R: Runtime>(tauri::plugin::PluginHandle<R>);
 
 #[cfg(target_os = "android")]
 struct MediaCaptureHandle<R: Runtime>(tauri::plugin::PluginHandle<R>);
+
+#[cfg(target_os = "android")]
+struct GoogleAuthHandle<R: Runtime>(tauri::plugin::PluginHandle<R>);
 
 pub fn init_saf<R: Runtime>() -> TauriPlugin<R> {
     Builder::new("ash-saf-storage")
@@ -121,6 +181,23 @@ pub fn init_media_capture<R: Runtime>() -> TauriPlugin<R> {
             {
                 let handle = api.register_android_plugin(BRIDGE_PACKAGE, "AshMediaCapturePlugin")?;
                 app.manage(MediaCaptureHandle(handle));
+            }
+            #[cfg(not(target_os = "android"))]
+            {
+                let _ = (app, api);
+            }
+            Ok(())
+        })
+        .build()
+}
+
+pub fn init_google_auth<R: Runtime>() -> TauriPlugin<R> {
+    Builder::new("ash-google-auth")
+        .setup(|app, api| {
+            #[cfg(target_os = "android")]
+            {
+                let handle = api.register_android_plugin(BRIDGE_PACKAGE, "AshGoogleAuthPlugin")?;
+                app.manage(GoogleAuthHandle(handle));
             }
             #[cfg(not(target_os = "android"))]
             {
@@ -181,6 +258,33 @@ pub async fn pick_and_import_zip<R: Runtime>(
     #[cfg(not(target_os = "android"))]
     {
         let _ = app;
+        Err(BridgeError::UnsupportedPlatform)
+    }
+}
+
+pub async fn export_zip_to_saf<R: Runtime>(
+    app: &AppHandle<R>,
+    source_path: &str,
+    suggested_filename: &str,
+) -> Result<ExportZipResult, BridgeError> {
+    #[cfg(target_os = "android")]
+    {
+        let handle = app.state::<SafBridgeHandle<R>>();
+        handle
+            .0
+            .run_mobile_plugin_async::<ExportZipResult>(
+                "exportZipToSaf",
+                ExportZipArgs {
+                    source_path,
+                    suggested_filename,
+                },
+            )
+            .await
+            .map_err(|e| BridgeError::InvokeFailed(e.to_string()))
+    }
+    #[cfg(not(target_os = "android"))]
+    {
+        let _ = (app, source_path, suggested_filename);
         Err(BridgeError::UnsupportedPlatform)
     }
 }
@@ -259,6 +363,49 @@ pub async fn unseal_secret<R: Runtime>(
     #[cfg(not(target_os = "android"))]
     {
         let _ = (app, alias, envelope);
+        Err(BridgeError::UnsupportedPlatform)
+    }
+}
+
+pub async fn authorize_drive<R: Runtime>(
+    app: &AppHandle<R>,
+    interactive: bool,
+) -> Result<AuthorizeDriveResult, BridgeError> {
+    #[cfg(target_os = "android")]
+    {
+        let handle = app.state::<GoogleAuthHandle<R>>();
+        handle
+            .0
+            .run_mobile_plugin_async::<AuthorizeDriveResult>(
+                "authorizeDrive",
+                AuthorizeDriveArgs { interactive },
+            )
+            .await
+            .map_err(|e| BridgeError::InvokeFailed(e.to_string()))
+    }
+    #[cfg(not(target_os = "android"))]
+    {
+        let _ = (app, interactive);
+        Err(BridgeError::UnsupportedPlatform)
+    }
+}
+
+pub async fn google_api_request<R: Runtime>(
+    app: &AppHandle<R>,
+    request: GoogleApiHttpRequest,
+) -> Result<GoogleApiHttpResponse, BridgeError> {
+    #[cfg(target_os = "android")]
+    {
+        let handle = app.state::<GoogleAuthHandle<R>>();
+        handle
+            .0
+            .run_mobile_plugin_async::<GoogleApiHttpResponse>("googleApiRequest", request)
+            .await
+            .map_err(|e| BridgeError::InvokeFailed(e.to_string()))
+    }
+    #[cfg(not(target_os = "android"))]
+    {
+        let _ = (app, request);
         Err(BridgeError::UnsupportedPlatform)
     }
 }

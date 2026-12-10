@@ -6,19 +6,31 @@ import android.net.Uri
 import androidx.activity.result.ActivityResult
 import app.tauri.annotation.ActivityCallback
 import app.tauri.annotation.Command
+import app.tauri.annotation.InvokeArg
 import app.tauri.annotation.TauriPlugin
 import app.tauri.plugin.Invoke
 import app.tauri.plugin.JSObject
 import app.tauri.plugin.Plugin
 import java.io.File
+import java.io.FileInputStream
 import java.io.FileOutputStream
 import java.io.IOException
 import java.util.UUID
 import java.util.concurrent.Executors
 
+@InvokeArg
+internal class ExportZipArgs {
+    var sourcePath: String? = null
+    var suggestedFilename: String? = null
+}
+
 @TauriPlugin
 class AshSafStoragePlugin(private val activity: Activity) : Plugin(activity) {
     private val copyExecutor = Executors.newSingleThreadExecutor()
+    private val exportLock = Any()
+
+    @Volatile
+    private var pendingExportSourceFile: File? = null
 
     @Command
     fun pickAndImportPdf(invoke: Invoke) {
@@ -37,6 +49,45 @@ class AshSafStoragePlugin(private val activity: Activity) : Plugin(activity) {
             putExtra(Intent.EXTRA_MIME_TYPES, SafValidators.ZIP_IMPORT_MIME_TYPES.toTypedArray())
         }
         startActivityForResult(invoke, intent, "handleZipPicked")
+    }
+
+    @Command
+    fun exportZipToSaf(invoke: Invoke) {
+        val args = invoke.parseArgs(ExportZipArgs::class.java)
+        val rawPath = args.sourcePath
+        if (rawPath.isNullOrBlank()) {
+            invoke.reject("Thiếu đường dẫn tệp ZIP nguồn để xuất qua SAF")
+            return
+        }
+
+        val sourceFile = try {
+            GoogleAuthValidators.resolveSafeInternalFile(activity.filesDir, rawPath, "ash_data")
+        } catch (err: Exception) {
+            invoke.reject("Đường dẫn xuất ZIP không hợp lệ: ${err.message ?: err.javaClass.simpleName}")
+            return
+        }
+        if (!sourceFile.isFile) {
+            invoke.reject("Tệp ZIP nguồn không tồn tại trong kho nội bộ")
+            return
+        }
+
+        val suggestedName = try {
+            GoogleAuthValidators.sanitizeZipExportFilename(args.suggestedFilename)
+        } catch (err: Exception) {
+            invoke.reject("Tên tệp ZIP không hợp lệ: ${err.message ?: err.javaClass.simpleName}")
+            return
+        }
+
+        synchronized(exportLock) {
+            pendingExportSourceFile = sourceFile
+        }
+
+        val intent = Intent(Intent.ACTION_CREATE_DOCUMENT).apply {
+            addCategory(Intent.CATEGORY_OPENABLE)
+            type = "application/zip"
+            putExtra(Intent.EXTRA_TITLE, suggestedName)
+        }
+        startActivityForResult(invoke, intent, "handleZipExported")
     }
 
     private fun extractValidatedLocalUri(
@@ -167,6 +218,46 @@ class AshSafStoragePlugin(private val activity: Activity) : Plugin(activity) {
                 invoke.resolve(ret)
             } catch (err: Exception) {
                 invoke.reject("Lỗi sao chép ZIP qua SAF: ${err.message ?: err.javaClass.simpleName}")
+            }
+        }
+    }
+
+    @ActivityCallback
+    fun handleZipExported(invoke: Invoke, result: ActivityResult) {
+        val sourceFile = synchronized(exportLock) {
+            val f = pendingExportSourceFile
+            pendingExportSourceFile = null
+            f
+        }
+        if (sourceFile == null || !sourceFile.isFile) {
+            invoke.reject("Tệp ZIP nguồn không còn sẵn sàng để xuất")
+            return
+        }
+
+        val uri = extractValidatedLocalUri(invoke, result, "ZIP") ?: return
+        copyExecutor.execute {
+            try {
+                var totalBytes = 0L
+                val outputStream = activity.contentResolver.openOutputStream(uri, "w")
+                    ?: throw IOException("Không thể mở đích lưu ZIP qua SAF")
+                outputStream.use { output ->
+                    FileInputStream(sourceFile).use { input ->
+                        val buffer = ByteArray(64 * 1024)
+                        while (true) {
+                            val read = input.read(buffer)
+                            if (read <= 0) break
+                            output.write(buffer, 0, read)
+                            totalBytes += read.toLong()
+                        }
+                        output.flush()
+                    }
+                }
+                val ret = JSObject().apply {
+                    put("byteLength", totalBytes)
+                }
+                invoke.resolve(ret)
+            } catch (err: Exception) {
+                invoke.reject("Lỗi ghi tệp ZIP qua SAF: ${err.message ?: err.javaClass.simpleName}")
             }
         }
     }

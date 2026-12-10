@@ -11,6 +11,8 @@ crate-type = ["staticlib", "cdylib", "rlib"]
 ash-android-bridge = { path = "../crates/ash-android-bridge" }
 ash-core = { path = "../crates/ash-core" }
 ash-storage = { path = "../crates/ash-storage" }
+ash-sync = { path = "../crates/ash-sync" }
+base64 = "0.23"
 http = "1"
 lru = "0.19"
 serde = { version = "1", features = ["derive"] }

@@ -2,7 +2,8 @@ use crate::commands::ScopedDirFileCleanupGuard;
 use crate::commands::spike::{AppState, DbManager};
 use crate::protocols::ashmedia::MediaTileCache;
 use ash_core::backup::{
-    BackupOptions, create_backup_zip, prune_verified_backups, restore_backup_zip,
+    AutoBackupOutcome, BackupEntrySummary, BackupOptions, create_backup_zip,
+    ensure_daily_auto_backup, list_verified_backups, prune_verified_backups, restore_backup_zip,
 };
 use ash_core::db::FtsSearchHit;
 use ash_core::knowledge::KnowledgeIndex;
@@ -52,6 +53,7 @@ pub struct RestoreResultDto {
     pub schema_version: i32,
     pub restored_files: usize,
     pub restored_pdfs: usize,
+    pub sync_paused: bool,
 }
 
 type TempZipCleanupGuard = ScopedDirFileCleanupGuard;
@@ -398,10 +400,16 @@ pub(crate) fn execute_backup_restore(
         knowledge_refresh_lock,
     )?;
 
+    let now_ms = super::current_epoch_ms()?;
+    let sync_paused = db_manager.with_conn(|conn| {
+        ash_core::db::mark_sync_paused_after_restore(conn, now_ms).map_err(|e| e.to_string())
+    })?;
+
     Ok(RestoreResultDto {
         schema_version: res.schema_version,
         restored_files: res.restored_files,
         restored_pdfs: res.restored_pdfs,
+        sync_paused,
     })
 }
 
@@ -432,6 +440,206 @@ pub async fn backup_restore_archive(
     })
     .await
     .map_err(|e| format!("join backup_restore_archive failed: {e}"))?
+}
+
+#[tauri::command]
+pub async fn backup_list_verified(
+    state: State<'_, AppState>,
+) -> Result<Vec<BackupEntrySummary>, String> {
+    let backups_dir = state.storage_layout.backups_dir.clone();
+    tokio::task::spawn_blocking(move || {
+        list_verified_backups(&backups_dir).map_err(|e| e.to_string())
+    })
+    .await
+    .map_err(|e| format!("join backup_list_verified failed: {e}"))?
+}
+
+#[tauri::command]
+pub async fn backup_run_daily_auto_check(
+    state: State<'_, AppState>,
+) -> Result<AutoBackupOutcome, String> {
+    let now_ms = super::current_epoch_ms()?;
+    let db_manager = Arc::clone(&state.db_manager);
+    let layout = state.storage_layout.clone();
+    tokio::task::spawn_blocking(move || {
+        db_manager.with_conn(|conn| {
+            ensure_daily_auto_backup(conn, &layout, now_ms, 7).map_err(|e| e.to_string())
+        })
+    })
+    .await
+    .map_err(|e| format!("join backup_run_daily_auto_check failed: {e}"))?
+}
+
+#[tauri::command]
+pub async fn backup_export_zip_dialog(
+    app: tauri::AppHandle,
+    state: State<'_, AppState>,
+    include_pdfs: bool,
+) -> Result<Option<BackupResultDto>, String> {
+    let now_ms = super::current_epoch_ms()?;
+    let (now_rfc3339, file_stamp) = format_utc_timestamps(now_ms);
+    let default_name = format!("ash_backup_{file_stamp}.zip");
+    let db_manager = Arc::clone(&state.db_manager);
+    let layout = state.storage_layout.clone();
+
+    #[cfg(target_os = "android")]
+    {
+        let staged_zip = layout
+            .tmp_dir
+            .join(format!("ash_backup_export_{}.zip", uuid::Uuid::new_v4()));
+        let mut guard =
+            ScopedDirFileCleanupGuard::new(&staged_zip.display().to_string(), &layout.tmp_dir);
+        let export_path = staged_zip.clone();
+
+        let res = tokio::task::spawn_blocking(move || {
+            db_manager.with_conn(|conn| {
+                create_backup_zip(
+                    conn,
+                    &layout,
+                    &export_path,
+                    BackupOptions { include_pdfs },
+                    &now_rfc3339,
+                )
+                .map_err(|e| e.to_string())
+            })
+        })
+        .await
+        .map_err(|e| format!("join backup_export_zip_dialog failed: {e}"))??;
+
+        let saf_res = match ash_android_bridge::export_zip_to_saf(
+            &app,
+            &staged_zip.display().to_string(),
+            &default_name,
+        )
+        .await
+        {
+            Ok(r) => r,
+            Err(err) => {
+                let msg = err.to_string();
+                if msg.contains("hủy") {
+                    drop(guard);
+                    return Ok(None);
+                }
+                return Err(msg);
+            }
+        };
+        guard.disarm();
+        let _ = std::fs::remove_file(&staged_zip);
+        return Ok(Some(BackupResultDto {
+            archive_path: default_name,
+            archive_sha256: res.archive_sha256,
+            archive_bytes: saf_res.byte_length,
+            file_count: res.file_count,
+            includes_pdfs: res.includes_pdfs,
+            pruned_count: 0,
+        }));
+    }
+
+    #[cfg(not(target_os = "android"))]
+    {
+        let _ = app;
+        #[cfg(windows)]
+        let target_zip = {
+            let Some(picked) = crate::platform::win_dialog::pick_zip_save_dialog(&default_name)? else {
+                return Ok(None);
+            };
+            super::validate_output_file_path(&picked.display().to_string(), None)?
+        };
+        #[cfg(not(windows))]
+        let target_zip = {
+            let _ = default_name;
+            return Err("Chưa hỗ trợ hộp thoại lưu tệp trên nền tảng này".into());
+        };
+
+        let res = tokio::task::spawn_blocking(move || {
+            db_manager.with_conn(|conn| {
+                create_backup_zip(
+                    conn,
+                    &layout,
+                    &target_zip,
+                    BackupOptions { include_pdfs },
+                    &now_rfc3339,
+                )
+                .map_err(|e| e.to_string())
+            })
+        })
+        .await
+        .map_err(|e| format!("join backup_export_zip_dialog failed: {e}"))??;
+
+        Ok(Some(BackupResultDto {
+            archive_path: res.archive_path.display().to_string(),
+            archive_sha256: res.archive_sha256,
+            archive_bytes: res.archive_bytes,
+            file_count: res.file_count,
+            includes_pdfs: res.includes_pdfs,
+            pruned_count: 0,
+        }))
+    }
+}
+
+#[tauri::command]
+pub async fn backup_restore_zip_dialog(
+    app: tauri::AppHandle,
+    state: State<'_, AppState>,
+) -> Result<Option<RestoreResultDto>, String> {
+    let db_manager = Arc::clone(&state.db_manager);
+    let pdf_engine = Arc::clone(&state.pdf_engine);
+    let media_cache = Arc::clone(&state.media_cache);
+    let knowledge_index = Arc::clone(&state.knowledge_index);
+    let knowledge_refresh_lock = Arc::clone(&state.knowledge_refresh_lock);
+    let layout = state.storage_layout.clone();
+
+    #[cfg(target_os = "android")]
+    let (_cleanup_guard, validated_zip) = {
+        let picked = match ash_android_bridge::pick_and_import_zip(&app).await {
+            Ok(p) => p,
+            Err(err) => {
+                let msg = err.to_string();
+                if msg.contains("hủy") {
+                    return Ok(None);
+                }
+                return Err(msg);
+            }
+        };
+        let guard = ScopedDirFileCleanupGuard::new(&picked.dest_path, &layout.tmp_dir);
+        let path = super::validate_input_file_path(&picked.dest_path, Some(&layout.tmp_dir))?;
+        (guard, path)
+    };
+
+    #[cfg(not(target_os = "android"))]
+    let (_cleanup_guard, validated_zip) = {
+        let _ = app;
+        #[cfg(windows)]
+        let path = {
+            let Some(picked) = crate::platform::win_dialog::pick_zip_open_dialog()? else {
+                return Ok(None);
+            };
+            super::validate_input_file_path(&picked.display().to_string(), None)?
+        };
+        #[cfg(not(windows))]
+        let path = {
+            return Err("Chưa hỗ trợ hộp thoại chọn tệp trên nền tảng này".into());
+        };
+        let unused_guard = ScopedDirFileCleanupGuard::new("", &layout.tmp_dir);
+        (unused_guard, path)
+    };
+
+    let restored = tokio::task::spawn_blocking(move || {
+        let _hold = _cleanup_guard;
+        execute_backup_restore(
+            &db_manager,
+            &pdf_engine,
+            &media_cache,
+            &knowledge_index,
+            &knowledge_refresh_lock,
+            &layout,
+            &validated_zip,
+        )
+    })
+    .await
+    .map_err(|e| format!("join backup_restore_zip_dialog failed: {e}"))??;
+
+    Ok(Some(restored))
 }
 
 #[cfg(test)]

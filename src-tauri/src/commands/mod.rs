@@ -1,8 +1,10 @@
+pub mod analytics;
 pub mod flashcards;
 pub mod library;
 pub mod slice1;
 pub mod spike;
 pub mod study;
+pub mod sync;
 
 use ash_core::srs::SrsRating;
 use std::path::{Component, Path, PathBuf, Prefix};
