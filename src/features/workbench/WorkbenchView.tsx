@@ -54,7 +54,7 @@ import { type PdfHighlightClozeTarget, PdfReaderPane } from '../library/PdfReade
 import { BedsideVitalsBar } from './BedsideVitalsBar';
 import { ClinicalText } from './ClinicalText';
 import { StudySetupPanel } from './StudySetupPanel';
-import { useFocusStopwatch } from './useFocusStopwatch';
+import { clampActiveFocusMs, useFocusStopwatch } from './useFocusStopwatch';
 
 export interface WorkbenchViewProps {
   selectedQuestionId?: number | null;
@@ -128,6 +128,24 @@ function queryIsDesktop(): boolean {
   return window.innerWidth >= 768;
 }
 
+function queryIsWideSplit(): boolean {
+  if (typeof window === 'undefined') {
+    return true;
+  }
+  if (typeof window.matchMedia === 'function') {
+    const wideMql = window.matchMedia('(min-width: 1121px)');
+    if (wideMql && wideMql.matches) {
+      return true;
+    }
+    const desktopMql = window.matchMedia('(min-width: 768px)');
+    if (desktopMql?.matches && window.innerWidth >= 1121) {
+      return true;
+    }
+    return false;
+  }
+  return window.innerWidth >= 1121;
+}
+
 function closeBookSafely(bookId: string) {
   if (typeof ashApi.libraryCloseBook !== 'function') {
     return;
@@ -188,6 +206,7 @@ export function WorkbenchView({
   const activeLibraryBookIdRef = useRef<string | null>(activeLibraryBookId);
   activeLibraryBookIdRef.current = activeLibraryBookId;
   const focusMsByItemRef = useRef<Record<number, number>>({});
+  const lastSessionIdRef = useRef<string | null>(null);
   const observeExpiredFiredRef = useRef(false);
   const observeInFlightRef = useRef(false);
   const splitterCleanupRef = useRef<(() => void) | null>(null);
@@ -198,6 +217,7 @@ export function WorkbenchView({
   } | null>(null);
 
   const [isDesktop, setIsDesktop] = useState<boolean>(() => queryIsDesktop());
+  const [isWideSplit, setIsWideSplit] = useState<boolean>(() => queryIsWideSplit());
   const [viewMode, setViewMode] = useState<WorkbenchViewMode>(() =>
     initialSessionId ? 'session' : selectedQuestionId != null ? 'quickPreview' : 'setup',
   );
@@ -260,6 +280,11 @@ export function WorkbenchView({
     currentSession?.mode === 'exam' &&
     currentSession.status === 'inProgress';
 
+  const initialItemFocusMs =
+    viewMode === 'session' && activeItem
+      ? clampActiveFocusMs(focusMsByItemRef.current[activeItem.itemOrdinal] ?? 0)
+      : 0;
+
   const stopwatch = useFocusStopwatch({
     isActive:
       viewMode === 'session' &&
@@ -272,8 +297,10 @@ export function WorkbenchView({
       viewMode === 'session' && currentSession && activeItem
         ? `${currentSession.id}:${activeItem.itemOrdinal}`
         : null,
+    initialMs: initialItemFocusMs,
     tickIntervalMs: 1000,
   });
+  const { getActiveFocusMs } = stopwatch;
 
   // Unmount cleanup
   useEffect(() => {
@@ -295,29 +322,44 @@ export function WorkbenchView({
     };
   }, [onFocusedModeChange]);
 
-  // Desktop vs Mobile media query
+  // Desktop vs Mobile & Wide Split media queries
   useEffect(() => {
     if (typeof window === 'undefined') {
       return;
     }
-    const update = () => setIsDesktop(queryIsDesktop());
+    const update = () => {
+      setIsDesktop(queryIsDesktop());
+      setIsWideSplit(queryIsWideSplit());
+    };
     update();
-    const mql =
+    const mqlDesktop =
       typeof window.matchMedia === 'function'
         ? window.matchMedia('(min-width: 768px)')
         : null;
-    if (mql) {
+    const mqlWide =
+      typeof window.matchMedia === 'function'
+        ? window.matchMedia('(min-width: 1121px)')
+        : null;
+    const cleanups: (() => void)[] = [];
+    for (const mql of [mqlDesktop, mqlWide]) {
+      if (!mql) {
+        continue;
+      }
       if (typeof mql.addEventListener === 'function') {
         mql.addEventListener('change', update);
-        return () => mql.removeEventListener('change', update);
-      }
-      if (typeof mql.addListener === 'function') {
+        cleanups.push(() => mql.removeEventListener('change', update));
+      } else if (typeof mql.addListener === 'function') {
         mql.addListener(update);
-        return () => mql.removeListener(update);
+        cleanups.push(() => mql.removeListener(update));
       }
     }
     window.addEventListener('resize', update);
-    return () => window.removeEventListener('resize', update);
+    cleanups.push(() => window.removeEventListener('resize', update));
+    return () => {
+      for (const fn of cleanups) {
+        fn();
+      }
+    };
   }, []);
 
   // Strict Exam Isolation notification & pane lockdown
@@ -364,6 +406,10 @@ export function WorkbenchView({
   }, [loadSetupData]);
 
   const applySessionState = useCallback((next: StudySessionStateDto) => {
+    if (lastSessionIdRef.current !== next.session.id) {
+      lastSessionIdRef.current = next.session.id;
+      focusMsByItemRef.current = {};
+    }
     setSessionState(next);
     setSessionError(null);
     setCitationStatus(null);
@@ -423,6 +469,7 @@ export function WorkbenchView({
   useEffect(() => {
     if (initialSessionId) {
       focusMsByItemRef.current = {};
+      lastSessionIdRef.current = null;
       void loadSessionById(initialSessionId);
     }
   }, [initialSessionId, loadSessionById]);
@@ -670,6 +717,7 @@ export function WorkbenchView({
     setIsCreatingSession(true);
     setSetupError(null);
     focusMsByItemRef.current = {};
+    lastSessionIdRef.current = null;
     try {
       const dto = await ashApi.studyCreateSession(input);
       if (unmountedRef.current) {
@@ -698,6 +746,7 @@ export function WorkbenchView({
     setIsCreatingSession(true);
     setSetupError(null);
     focusMsByItemRef.current = {};
+    lastSessionIdRef.current = null;
     try {
       const dto =
         summary.status === 'paused'
@@ -720,11 +769,11 @@ export function WorkbenchView({
     }
   };
 
-  const captureCurrentItemFocus = () => {
+  const captureCurrentItemFocus = useCallback(() => {
     if (currentSession && activeItem && !activeItem.isLocked && !activeItem.isSubmitted) {
-      focusMsByItemRef.current[activeItem.itemOrdinal] = stopwatch.getActiveFocusMs();
+      focusMsByItemRef.current[activeItem.itemOrdinal] = clampActiveFocusMs(getActiveFocusMs());
     }
-  };
+  }, [currentSession, activeItem, getActiveFocusMs]);
 
   const handleJumpSessionOrdinal = useCallback(
     (nextOrdinal: number) => {
@@ -734,7 +783,7 @@ export function WorkbenchView({
       captureCurrentItemFocus();
       void loadSessionById(currentSession.id, nextOrdinal);
     },
-    [currentSession, isSessionBusy, loadSessionById],
+    [currentSession, isSessionBusy, captureCurrentItemFocus, loadSessionById],
   );
 
   const handlePickSessionOption = useCallback(
@@ -816,7 +865,8 @@ export function WorkbenchView({
       return;
     }
 
-    const focusMs = stopwatch.getActiveFocusMs();
+    const focusMs = clampActiveFocusMs(getActiveFocusMs());
+    focusMsByItemRef.current[activeItem.itemOrdinal] = focusMs;
     setIsSessionBusy(true);
     setSessionError(null);
     try {
@@ -838,7 +888,7 @@ export function WorkbenchView({
         setIsSessionBusy(false);
       }
     }
-  }, [currentSession, activeItem, selectedOptionOrdinal, isSessionBusy, stopwatch, applySessionState]);
+  }, [currentSession, activeItem, selectedOptionOrdinal, isSessionBusy, getActiveFocusMs, applySessionState]);
 
   const handleLockExamCaseStep = useCallback(async () => {
     if (
@@ -876,7 +926,7 @@ export function WorkbenchView({
         setIsSessionBusy(false);
       }
     }
-  }, [currentSession, activeItem, selectedOptionOrdinal, isSessionBusy, applySessionState]);
+  }, [currentSession, activeItem, selectedOptionOrdinal, isSessionBusy, captureCurrentItemFocus, applySessionState]);
 
   const handlePauseOrResumeTutor = useCallback(async () => {
     if (!currentSession || currentSession.mode !== 'tutor' || isSessionBusy) {
@@ -914,7 +964,14 @@ export function WorkbenchView({
       }
       captureCurrentItemFocus();
       const focusMap =
-        currentSession.mode === 'exam' && !abandon ? { ...focusMsByItemRef.current } : null;
+        currentSession.mode === 'exam' && !abandon
+          ? Object.fromEntries(
+              Object.entries(focusMsByItemRef.current).map(([ord, ms]) => [
+                ord,
+                clampActiveFocusMs(ms),
+              ]),
+            )
+          : null;
       setIsSessionBusy(true);
       setSessionError(null);
       try {
@@ -926,6 +983,8 @@ export function WorkbenchView({
         if (!unmountedRef.current) {
           applySessionState(next);
           if (abandon) {
+            focusMsByItemRef.current = {};
+            lastSessionIdRef.current = null;
             setViewMode('setup');
             void loadSetupData();
           }
@@ -940,7 +999,7 @@ export function WorkbenchView({
         }
       }
     },
-    [currentSession, isSessionBusy, applySessionState, loadSetupData],
+    [currentSession, isSessionBusy, captureCurrentItemFocus, applySessionState, loadSetupData],
   );
 
   const handleOverrideSrsRating = useCallback(
@@ -1165,6 +1224,10 @@ export function WorkbenchView({
       if (isStrictExam) {
         return;
       }
+      if (!isDesktop) {
+        setSelectedTerm(null);
+        setMobileSheetOpen(false);
+      }
       if (item && item.highlightId) {
         setInlineClozeSeed({
           quotedText: item.quoteText || term,
@@ -1189,12 +1252,16 @@ export function WorkbenchView({
         sourceQuestionExternalId: extId ?? null,
       });
     },
-    [isStrictExam, viewMode, activeItem, previewDetail],
+    [isStrictExam, isDesktop, viewMode, activeItem, previewDetail],
   );
 
   const handleOpenInlineClozeFromQuestion = useCallback(() => {
     if (isStrictExam) {
       return;
+    }
+    if (!isDesktop) {
+      setSelectedTerm(null);
+      setMobileSheetOpen(false);
     }
     if (viewMode === 'session' && activeItem && !activeItem.isLocked) {
       const reveal =
@@ -1224,7 +1291,7 @@ export function WorkbenchView({
         sourceQuestionExternalId: previewDetail.externalId,
       });
     }
-  }, [isStrictExam, viewMode, activeItem, currentSession, previewDetail, previewChecked]);
+  }, [isStrictExam, isDesktop, viewMode, activeItem, currentSession, previewDetail, previewChecked]);
 
   // Splitter pointer drag (35%..65%)
   const handleSplitterPointerDown = (event: ReactPointerEvent<HTMLDivElement>) => {
@@ -1441,9 +1508,10 @@ export function WorkbenchView({
     (q) => q.questionId === activePreviewQuestionId,
   );
 
-  const deskLeftPct = isDesktop && !isStrictExam && splitOpen ? splitPct : 100;
-  const splitRightPct = 100 - deskLeftPct;
   const showDesktopSplit = isDesktop && !isStrictExam && splitOpen;
+  const isSideBySideSplit = showDesktopSplit && isWideSplit;
+  const deskLeftPct = isSideBySideSplit ? splitPct : 100;
+  const splitRightPct = isSideBySideSplit ? 100 - deskLeftPct : 100;
 
   const renderDesktopSplitRightPane = () => {
     if (!showDesktopSplit) {
@@ -1451,17 +1519,19 @@ export function WorkbenchView({
     }
     return (
       <>
-        <div
-          className={`splitter ${isDraggingSplitter ? 'is-dragging' : ''}`}
-          style={{ order: 2 }}
-          role="separator"
-          aria-orientation="vertical"
-          aria-label="Điều chỉnh tỷ lệ chia đôi"
-          aria-valuenow={splitPct}
-          aria-valuemin={35}
-          aria-valuemax={65}
-          onPointerDown={handleSplitterPointerDown}
-        />
+        {isSideBySideSplit && (
+          <div
+            className={`splitter ${isDraggingSplitter ? 'is-dragging' : ''}`}
+            style={{ order: 2 }}
+            role="separator"
+            aria-orientation="vertical"
+            aria-label="Điều chỉnh tỷ lệ chia đôi"
+            aria-valuenow={splitPct}
+            aria-valuemin={35}
+            aria-valuemax={65}
+            onPointerDown={handleSplitterPointerDown}
+          />
+        )}
         <aside
           className="split-pane"
           style={{

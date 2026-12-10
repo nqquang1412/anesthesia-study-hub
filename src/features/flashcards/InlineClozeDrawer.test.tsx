@@ -1,0 +1,158 @@
+import { act, useState } from 'react';
+import { createRoot, type Root } from 'react-dom/client';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+
+vi.mock('../../lib/tauriApi', () => ({
+  ashApi: {
+    flashcardListDecks: vi.fn(),
+    flashcardCreateCard: vi.fn(),
+  },
+}));
+
+import { ashApi, type FlashcardDeckRecord, type FlashcardRecord } from '../../lib/tauriApi';
+import { InlineClozeDrawer } from './InlineClozeDrawer';
+
+const mockedApi = vi.mocked(ashApi);
+
+const DEFAULT_DECK: FlashcardDeckRecord = {
+  id: 'deck-default',
+  name: 'Bộ thẻ mặc định',
+  description: null,
+  colorToken: 'teal',
+  sortOrder: 0,
+  isDefault: true,
+  cardCount: 0,
+  createdMs: 1000,
+  updatedMs: 1000,
+};
+
+let container: HTMLDivElement | null = null;
+let root: Root | null = null;
+
+beforeEach(() => {
+  container = document.createElement('div');
+  document.body.appendChild(container);
+  root = createRoot(container);
+  vi.resetAllMocks();
+
+  mockedApi.flashcardListDecks.mockResolvedValue([DEFAULT_DECK]);
+  mockedApi.flashcardCreateCard.mockResolvedValue({
+    id: 'fc-1',
+    deckId: 'deck-default',
+    deckName: 'Bộ thẻ mặc định',
+    cardType: 'cloze',
+    front: 'Liều {{...}}',
+    back: '',
+    clozeTemplate: 'Liều {{c1::Dantrolene}}',
+    extraNote: 'Ghi chú giữ nguyên',
+    imageRefs: [],
+    sourceKind: 'libraryHighlight',
+    sourceRef: {},
+    sourceQuestionId: null,
+    sourceHighlightId: 'hl-1',
+    bookId: 'book-1',
+    bookTitle: 'Miller',
+    pageIndex: 14,
+    isSuspended: false,
+    dueEpochMs: 1_750_000_000_000,
+    createdMs: 1_750_000_000_000,
+    updatedMs: 1_750_000_000_000,
+  } satisfies FlashcardRecord);
+});
+
+afterEach(async () => {
+  if (root) {
+    await act(async () => {
+      root?.unmount();
+    });
+  }
+  container?.remove();
+  container = null;
+  root = null;
+});
+
+describe('InlineClozeDrawer', () => {
+  it('preserves_saved_confirmation_and_edits_when_parent_rerenders_with_fresh_inline_seed_literal', async () => {
+    function ParentWithUnstableSeed({
+      highlightId,
+      quotedText,
+    }: {
+      highlightId: string;
+      quotedText: string;
+    }) {
+      const [statusMessage, setStatusMessage] = useState('Chưa lưu');
+      return (
+        <div>
+          <span data-testid="parent-status">{statusMessage}</span>
+          <InlineClozeDrawer
+            seed={{
+              quotedText,
+              extraNote: 'Ghi chú ban đầu',
+              bookId: 'book-1',
+              bookTitle: 'Miller',
+              pageIndex: 14,
+              highlightId,
+              sourceKind: 'libraryHighlight',
+            }}
+            onClose={vi.fn()}
+            onSaved={(card) => setStatusMessage(`Đã lưu ${card.id}`)}
+          />
+        </div>
+      );
+    }
+
+    await act(async () => {
+      root!.render(<ParentWithUnstableSeed highlightId="hl-1" quotedText="Liều Dantrolene" />);
+    });
+
+    const textarea = container!.querySelector('textarea') as HTMLTextAreaElement;
+    const noteInput = container!.querySelector(
+      'input[aria-label="Ghi chú bổ sung cho thẻ"]',
+    ) as HTMLInputElement;
+
+    const start = textarea.value.indexOf('Dantrolene');
+    textarea.setSelectionRange(start, start + 'Dantrolene'.length);
+
+    const wrapBtn = Array.from(container!.querySelectorAll('button')).find((b) =>
+      b.textContent?.includes('Bọc {{c1::...}}'),
+    ) as HTMLButtonElement;
+    await act(async () => {
+      wrapBtn.click();
+    });
+
+    const nativeInputValueSetter = Object.getOwnPropertyDescriptor(
+      HTMLInputElement.prototype,
+      'value',
+    )?.set;
+    await act(async () => {
+      nativeInputValueSetter?.call(noteInput, 'Ghi chú giữ nguyên');
+      noteInput.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+
+    const saveBtn = Array.from(container!.querySelectorAll('button')).find((b) =>
+      b.textContent?.includes('Lưu vào FSRS'),
+    ) as HTMLButtonElement;
+    await act(async () => {
+      saveBtn.click();
+    });
+
+    expect(container!.querySelector('[data-testid="parent-status"]')?.textContent).toBe('Đã lưu fc-1');
+    expect(container!.textContent).toContain('Đã lưu vào Bộ thẻ mặc định');
+    expect((container!.querySelector('textarea') as HTMLTextAreaElement).value).toBe(
+      'Liều {{c1::Dantrolene}}',
+    );
+    expect(
+      (container!.querySelector('input[aria-label="Ghi chú bổ sung cho thẻ"]') as HTMLInputElement)
+        .value,
+    ).toBe('Ghi chú giữ nguyên');
+
+    // Switching to a genuinely different seed content resets the drawer
+    await act(async () => {
+      root!.render(<ParentWithUnstableSeed highlightId="hl-2" quotedText="Propofol 2 mg/kg" />);
+    });
+    expect((container!.querySelector('textarea') as HTMLTextAreaElement).value).toBe('Propofol 2 mg/kg');
+    expect(container!.textContent).not.toContain('Đã lưu vào Bộ thẻ mặc định');
+  });
+});

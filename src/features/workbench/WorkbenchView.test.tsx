@@ -134,22 +134,42 @@ function makeMetrics(pageCount: number): PdfPageMetrics[] {
   }));
 }
 
-function setViewportDesktop(desktop: boolean) {
+function setViewportWidth(width: number) {
   Object.defineProperty(window, 'innerWidth', {
     writable: true,
     configurable: true,
-    value: desktop ? 1280 : 390,
+    value: width,
   });
-  window.matchMedia = vi.fn().mockImplementation((query: string) => ({
-    matches: query.includes('min-width: 768px') ? desktop : false,
-    media: query,
-    onchange: null,
-    addListener: vi.fn(),
-    removeListener: vi.fn(),
-    addEventListener: vi.fn(),
-    removeEventListener: vi.fn(),
-    dispatchEvent: vi.fn(),
-  }));
+  window.matchMedia = vi.fn().mockImplementation((query: string) => {
+    const minMatch = /\(min-width:\s*(\d+(?:\.\d+)?)px\)/.exec(query);
+    if (minMatch) {
+      return {
+        matches: width >= Number.parseFloat(minMatch[1]),
+        media: query,
+        onchange: null,
+        addListener: vi.fn(),
+        removeListener: vi.fn(),
+        addEventListener: vi.fn(),
+        removeEventListener: vi.fn(),
+        dispatchEvent: vi.fn(),
+      };
+    }
+    const maxMatch = /\(max-width:\s*(\d+(?:\.\d+)?)px\)/.exec(query);
+    return {
+      matches: maxMatch ? width <= Number.parseFloat(maxMatch[1]) : false,
+      media: query,
+      onchange: null,
+      addListener: vi.fn(),
+      removeListener: vi.fn(),
+      addEventListener: vi.fn(),
+      removeEventListener: vi.fn(),
+      dispatchEvent: vi.fn(),
+    };
+  });
+}
+
+function setViewportDesktop(desktop: boolean) {
+  setViewportWidth(desktop ? 1280 : 390);
 }
 
 function makeTutorItem(submitted: boolean, itemOrdinal = 1): StudySessionItemDetailDto {
@@ -1314,5 +1334,299 @@ describe('WorkbenchView', () => {
     });
     expect(container!.textContent).toContain('QB-301');
     expect(container!.textContent).toContain('Điều trị ngộ độc thuốc tê toàn thân.');
+  });
+
+  it('keeps_saved_confirmation_in_LibraryView_when_statusMessage_updates_on_save', async () => {
+    await act(async () => {
+      root!.render(
+        <LibraryView
+          jumpTarget={{
+            bookId: BOOK_MILLER.id,
+            pageIndex: 14,
+            seq: 1,
+          }}
+        />,
+      );
+    });
+
+    const hlPin = container!.querySelector('[data-highlight-pin="hl-dantrolene-1"]') as HTMLButtonElement;
+    await act(async () => {
+      hlPin.click();
+    });
+
+    const createClozeBtn = Array.from(container!.querySelectorAll('button')).find((b) =>
+      b.textContent?.includes('Tạo thẻ Cloze'),
+    ) as HTMLButtonElement;
+    await act(async () => {
+      createClozeBtn.click();
+    });
+
+    const drawer = container!.querySelector('.inline-cloze-drawer') as HTMLElement;
+    const textarea = drawer.querySelector('textarea') as HTMLTextAreaElement;
+    const start = textarea.value.indexOf('Dantrolene');
+    textarea.setSelectionRange(start, start + 'Dantrolene'.length);
+
+    const wrapBtn = Array.from(drawer.querySelectorAll('button')).find((b) =>
+      b.textContent?.includes('Bọc {{c1::...}}'),
+    ) as HTMLButtonElement;
+    await act(async () => {
+      wrapBtn.click();
+    });
+
+    const saveBtn = Array.from(drawer.querySelectorAll('button')).find((b) =>
+      b.textContent?.includes('Lưu vào FSRS'),
+    ) as HTMLButtonElement;
+    await act(async () => {
+      saveBtn.click();
+    });
+
+    // LibraryView updates statusMessage on save -> re-renders, must NOT wipe savedCard or cloze edits
+    expect(container!.textContent).toContain('Đã tạo thẻ Cloze vào Bộ thẻ mặc định.');
+    expect(drawer.textContent).toContain('Đã lưu vào Bộ thẻ mặc định');
+    expect((drawer.querySelector('textarea') as HTMLTextAreaElement).value).toContain(
+      '{{c1::Dantrolene}}',
+    );
+  });
+
+  it('accumulates_active_focus_ms_across_unsubmitted_item_revisits_and_clamps_correctly', async () => {
+    vi.useFakeTimers();
+
+    mockedApi.studyCreateSession.mockResolvedValueOnce(makeTutorState(false, 1));
+    mockedApi.studyGetSessionState
+      .mockResolvedValueOnce(makeTutorState(false, 2))
+      .mockResolvedValueOnce(makeTutorState(false, 1));
+    mockedApi.studySubmitTutorItem.mockResolvedValueOnce(makeTutorState(true, 1));
+
+    await act(async () => {
+      root!.render(<WorkbenchView />);
+    });
+
+    const startTutorBtn = Array.from(container!.querySelectorAll('button')).find((b) =>
+      b.textContent?.includes('Bắt đầu phiên Tutor'),
+    ) as HTMLButtonElement;
+    await act(async () => {
+      startTutorBtn.click();
+    });
+
+    // Visit item 1 for 2000ms
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(2000);
+    });
+
+    // Jump to item 2 and spend 1500ms
+    const nav2 = Array.from(container!.querySelectorAll('.workbench-subbar button')).find(
+      (b) => b.textContent?.trim() === '2',
+    ) as HTMLButtonElement;
+    await act(async () => {
+      nav2.click();
+    });
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(1500);
+    });
+
+    // Revisit unsubmitted item 1 and spend another 1200ms
+    const nav1 = Array.from(container!.querySelectorAll('.workbench-subbar button')).find(
+      (b) => b.textContent?.trim() === '1',
+    ) as HTMLButtonElement;
+    await act(async () => {
+      nav1.click();
+    });
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(1200);
+    });
+
+    // Pick option 1 and submit -> accumulated focus must include prior 2000ms + current 1200ms
+    await act(async () => {
+      window.dispatchEvent(new KeyboardEvent('keydown', { key: '1', bubbles: true }));
+    });
+    await act(async () => {
+      window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+    });
+
+    expect(mockedApi.studySubmitTutorItem).toHaveBeenCalledTimes(1);
+    const submittedFocusMs = mockedApi.studySubmitTutorItem.mock.calls[0][3];
+    expect(submittedFocusMs).toBeGreaterThanOrEqual(3100);
+    expect(submittedFocusMs).toBeLessThanOrEqual(300_000);
+
+    // Also verify Exam mode accumulates per-item focusMap across revisits on Finish
+    const examState1: StudySessionStateDto = {
+      ...makeTutorState(false, 1),
+      session: {
+        ...makeTutorState(false, 1).session,
+        id: 'sess-exam-focus',
+        mode: 'exam',
+        timeLimitSeconds: 600,
+        remainingMs: 600_000,
+      },
+    };
+    const examState2: StudySessionStateDto = {
+      ...examState1,
+      session: { ...examState1.session, currentItemOrdinal: 2 },
+      activeItem: makeTutorItem(false, 2),
+    };
+    const examSubmitted: StudySessionStateDto = {
+      ...examState1,
+      session: { ...examState1.session, status: 'submitted', remainingMs: null },
+    };
+
+    mockedApi.studyCreateSession.mockResolvedValueOnce(examState1);
+    mockedApi.studyGetSessionState
+      .mockResolvedValueOnce(examState2)
+      .mockResolvedValueOnce(examState1);
+    mockedApi.studyFinishOrAbandonSession.mockResolvedValueOnce(examSubmitted);
+
+    const setupBtn = Array.from(container!.querySelectorAll('.workbench-subbar button')).find((b) =>
+      b.textContent?.includes('Thiết lập'),
+    ) as HTMLButtonElement;
+    await act(async () => {
+      setupBtn.click();
+    });
+
+    const examModeBtn = Array.from(container!.querySelectorAll('button')).find((b) =>
+      b.textContent?.startsWith('Exam'),
+    ) as HTMLButtonElement;
+    await act(async () => {
+      examModeBtn.click();
+    });
+    const startExamBtn = Array.from(container!.querySelectorAll('button')).find((b) =>
+      b.textContent?.includes('Bắt đầu bài thi Exam'),
+    ) as HTMLButtonElement;
+    await act(async () => {
+      startExamBtn.click();
+    });
+
+    // Item 1: 2000ms
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(2000);
+    });
+    const examNav2 = Array.from(container!.querySelectorAll('.workbench-subbar button')).find(
+      (b) => b.textContent?.trim() === '2',
+    ) as HTMLButtonElement;
+    await act(async () => {
+      examNav2.click();
+    });
+    // Item 2: 1500ms
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(1500);
+    });
+    const examNav1 = Array.from(container!.querySelectorAll('.workbench-subbar button')).find(
+      (b) => b.textContent?.trim() === '1',
+    ) as HTMLButtonElement;
+    await act(async () => {
+      examNav1.click();
+    });
+    // Item 1 revisit: 1000ms
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(1000);
+    });
+
+    const finishExamBtn = Array.from(container!.querySelectorAll('button')).find((b) =>
+      b.textContent?.includes('Nộp bài thi'),
+    ) as HTMLButtonElement;
+    await act(async () => {
+      finishExamBtn.click();
+    });
+
+    expect(mockedApi.studyFinishOrAbandonSession).toHaveBeenCalledTimes(1);
+    const focusMap = mockedApi.studyFinishOrAbandonSession.mock.calls[0][2] as Record<
+      number,
+      number
+    >;
+    expect(focusMap[1]).toBeGreaterThanOrEqual(2900);
+    expect(focusMap[2]).toBeGreaterThanOrEqual(1400);
+  });
+
+  it('stacks_split_view_full_width_at_768_to_1120px_and_dismisses_mobile_term_popover_on_create_flashcard', async () => {
+    // 1. 768px-1120px viewport: split panes must use 100% width instead of half-width squishing
+    setViewportWidth(900);
+    mockedApi.studyCreateSession.mockResolvedValueOnce(makeTutorState(false, 1));
+
+    await act(async () => {
+      root!.render(<WorkbenchView />);
+    });
+
+    const startTutorBtn = Array.from(container!.querySelectorAll('button')).find((b) =>
+      b.textContent?.includes('Bắt đầu phiên Tutor'),
+    ) as HTMLButtonElement;
+    await act(async () => {
+      startTutorBtn.click();
+    });
+
+    await act(async () => {
+      window.dispatchEvent(new KeyboardEvent('keydown', { key: '\\', ctrlKey: true, bubbles: true }));
+    });
+
+    const deskPane = container!.querySelector('.desk-pane') as HTMLElement;
+    const splitPane = container!.querySelector('.split-pane') as HTMLElement;
+    expect(splitPane).not.toBeNull();
+    expect(deskPane.style.width).toBe('100%');
+    expect(splitPane.style.width).toBe('100%');
+
+    // 2. Mobile (< 768px): clicking "Tạo Flashcard" inside mobile-term-popover dismisses popover
+    setViewportWidth(390);
+    mockedApi.studyCreateSession.mockResolvedValueOnce(makeTutorState(false, 1));
+
+    await act(async () => {
+      root!.render(<WorkbenchView key="mobile-popover-test" />);
+    });
+
+    const mobStartBtn = Array.from(container!.querySelectorAll('button')).find((b) =>
+      b.textContent?.includes('Bắt đầu phiên Tutor'),
+    ) as HTMLButtonElement;
+    await act(async () => {
+      mobStartBtn.click();
+    });
+
+    const termBtn = container!.querySelector('button.term-link') as HTMLButtonElement;
+    await act(async () => {
+      termBtn.click();
+    });
+
+    const popover = container!.querySelector('[data-testid="mobile-term-popover"]') as HTMLElement;
+    expect(popover).not.toBeNull();
+
+    const createFlashcardBtn = Array.from(popover.querySelectorAll('button')).find((b) =>
+      b.textContent?.includes('Tạo Flashcard'),
+    ) as HTMLButtonElement;
+    expect(createFlashcardBtn).toBeDefined();
+    await act(async () => {
+      createFlashcardBtn.click();
+    });
+
+    expect(container!.querySelector('[data-testid="mobile-term-popover"]')).toBeNull();
+    expect(container!.querySelector('.inline-cloze-drawer')).not.toBeNull();
+  });
+
+  it('enforces_48dp_mobile_tap_targets_in_StudySetupPanel', async () => {
+    setViewportWidth(390);
+
+    await act(async () => {
+      root!.render(<WorkbenchView />);
+    });
+
+    // Click module filter button so "Bỏ chọn (1)" appears
+    const modBtn = Array.from(container!.querySelectorAll('button')).find((b) =>
+      b.textContent?.includes('Cấp cứu Gây mê'),
+    ) as HTMLButtonElement;
+    await act(async () => {
+      modBtn.click();
+    });
+
+    const clearModulesBtn = Array.from(container!.querySelectorAll('button')).find((b) =>
+      b.textContent?.includes('Bỏ chọn (1)'),
+    ) as HTMLButtonElement;
+    expect(clearModulesBtn).toBeDefined();
+    expect(clearModulesBtn.className).toContain('min-h-12');
+    expect(clearModulesBtn.className).toContain('min-w-12');
+
+    const labels = Array.from(container!.querySelectorAll('label'));
+    const keepCaseLabel = labels.find((l) =>
+      l.textContent?.includes('Giữ liền mạch ca lâm sàng tuần tự'),
+    ) as HTMLLabelElement;
+    const shuffleLabel = labels.find((l) => l.textContent?.includes('Trộn thứ tự')) as HTMLLabelElement;
+    expect(keepCaseLabel.className).toContain('min-h-12');
+    expect(keepCaseLabel.className).toContain('min-w-12');
+    expect(shuffleLabel.className).toContain('min-h-12');
+    expect(shuffleLabel.className).toContain('min-w-12');
   });
 });

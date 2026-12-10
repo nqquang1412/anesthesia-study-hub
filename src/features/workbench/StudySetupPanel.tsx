@@ -323,7 +323,7 @@ export function StudySetupPanel({
                   <button
                     type="button"
                     onClick={() => setSelectedModules([])}
-                    className="text-xs"
+                    className="inline-flex min-h-12 min-w-12 items-center justify-center rounded-lg px-2 text-xs font-medium md:min-h-8 md:min-w-0"
                     style={{ color: 'var(--accent)' }}
                   >
                     Bỏ chọn ({selectedModules.length})
@@ -389,7 +389,7 @@ export function StudySetupPanel({
                       type="button"
                       aria-pressed={active}
                       onClick={() => setQuestionLimit(limitVal)}
-                      className={`ghost-btn min-h-12 md:min-h-9 ${active ? 'is-active' : ''}`}
+                      className={`ghost-btn min-h-12 min-w-12 md:min-h-9 md:min-w-0 ${active ? 'is-active' : ''}`}
                     >
                       <span className="font-mono tabular-nums">
                         {limitVal === null ? 'Tất cả' : limitVal}
@@ -418,7 +418,7 @@ export function StudySetupPanel({
                     type="button"
                     aria-pressed={examMinutes === mins}
                     onClick={() => setExamMinutes(mins)}
-                    className={`ghost-btn min-h-12 md:h-8 md:min-h-8 ${examMinutes === mins ? 'is-active' : ''}`}
+                    className={`ghost-btn min-h-12 min-w-12 md:h-8 md:min-h-8 md:min-w-0 ${examMinutes === mins ? 'is-active' : ''}`}
                   >
                     <span className="font-mono tabular-nums">{mins}p</span>
                   </button>
@@ -437,23 +437,25 @@ export function StudySetupPanel({
           )}
 
           {/* Case Order, Shuffle & Optional Title */}
-          <div className="flex flex-wrap items-center gap-4 text-xs">
-            <label className="inline-flex cursor-pointer items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2 text-xs md:gap-4">
+            <label className="inline-flex min-h-12 min-w-12 cursor-pointer items-center gap-2 rounded-lg px-1 md:min-h-8 md:min-w-0 md:px-0">
               <input
                 type="checkbox"
                 checked={keepCaseOrder}
                 onChange={(e) => setKeepCaseOrder(e.target.checked)}
+                className="h-5 w-5 md:h-4 md:w-4"
               />
               <span style={{ color: 'var(--text-secondary)' }}>
                 Giữ liền mạch ca lâm sàng tuần tự
               </span>
             </label>
 
-            <label className="inline-flex cursor-pointer items-center gap-2">
+            <label className="inline-flex min-h-12 min-w-12 cursor-pointer items-center gap-2 rounded-lg px-1 md:min-h-8 md:min-w-0 md:px-0">
               <input
                 type="checkbox"
                 checked={shuffle}
                 onChange={(e) => setShuffle(e.target.checked)}
+                className="h-5 w-5 md:h-4 md:w-4"
               />
               <span style={{ color: 'var(--text-secondary)' }}>Trộn thứ tự</span>
             </label>

@@ -61,6 +61,19 @@ export function InlineClozeDrawer({
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [savedCard, setSavedCard] = useState<FlashcardRecord | null>(null);
 
+  const seedKey = JSON.stringify([
+    seed.sourceKind,
+    seed.quotedText,
+    seed.extraNote ?? '',
+    seed.bookId ?? null,
+    seed.bookTitle ?? null,
+    seed.pageIndex ?? null,
+    seed.highlightId ?? null,
+    seed.sourceQuestionId ?? null,
+    seed.sourceQuestionExternalId ?? null,
+  ]);
+  const prevSeedKeyRef = useRef<string>(seedKey);
+
   useEffect(() => {
     unmountedRef.current = false;
     return () => {
@@ -69,11 +82,15 @@ export function InlineClozeDrawer({
   }, []);
 
   useEffect(() => {
+    if (prevSeedKeyRef.current === seedKey) {
+      return;
+    }
+    prevSeedKeyRef.current = seedKey;
     setClozeTemplate(seed.quotedText.trim());
     setExtraNote(seed.extraNote?.trim() ?? '');
     setErrorMessage(null);
     setSavedCard(null);
-  }, [seed]);
+  }, [seedKey, seed.quotedText, seed.extraNote]);
 
   useEffect(() => {
     if (typeof ashApi.flashcardListDecks !== 'function') {

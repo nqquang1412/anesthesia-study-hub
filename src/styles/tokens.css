@@ -1161,6 +1161,23 @@ dialog.cmd-dialog::backdrop {
       flex-direction: column;
       height: auto;
       min-height: 0;
+      overflow-y: auto;
+    }
+
+    .desk-pane,
+    .split-pane {
+      width: 100% !important;
+      min-width: 0;
+      flex-shrink: 0;
+    }
+
+    .desk-pane {
+      overflow-y: visible;
+    }
+
+    .split-pane {
+      min-height: 480px;
+      border-top: 1px solid var(--border);
     }
 
     .splitter {

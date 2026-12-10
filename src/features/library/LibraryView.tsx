@@ -1,5 +1,5 @@
 import { BookOpen, Maximize2, Minimize2, PanelLeft } from 'lucide-react';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ashApi,
   type LibraryBook,
@@ -7,7 +7,7 @@ import {
   type LibraryHighlight,
   type PdfTocItem,
 } from '../../lib/tauriApi';
-import { InlineClozeDrawer } from '../flashcards/InlineClozeDrawer';
+import { InlineClozeDrawer, type InlineClozeSeed } from '../flashcards/InlineClozeDrawer';
 import { isAndroidPlatform, LibrarySidebar } from './LibrarySidebar';
 import { type PdfHighlightClozeTarget, PdfReaderPane } from './PdfReaderPane';
 
@@ -154,6 +154,28 @@ export function LibraryView({
   }, [jumpTarget, loadBooks]);
 
   const selectedBook = books.find((b) => b.id === selectedBookId) ?? null;
+
+  const inlineClozeSeed = useMemo<InlineClozeSeed | null>(() => {
+    if (!inlineClozeTarget) {
+      return null;
+    }
+    return {
+      quotedText: inlineClozeTarget.quotedText,
+      extraNote: inlineClozeTarget.noteText,
+      bookId: inlineClozeTarget.bookId,
+      bookTitle: inlineClozeTarget.bookTitle,
+      pageIndex: inlineClozeTarget.pageIndex,
+      highlightId: inlineClozeTarget.highlightId ?? null,
+      sourceKind: 'libraryHighlight',
+    };
+  }, [
+    inlineClozeTarget?.bookId,
+    inlineClozeTarget?.bookTitle,
+    inlineClozeTarget?.highlightId,
+    inlineClozeTarget?.noteText,
+    inlineClozeTarget?.pageIndex,
+    inlineClozeTarget?.quotedText,
+  ]);
 
   useEffect(() => {
     onActiveBookChange?.(selectedBook);
@@ -461,18 +483,10 @@ export function LibraryView({
                   onError={handleReaderError}
                 />
               </div>
-              {inlineClozeTarget && inlineClozeTarget.bookId === selectedBook.id && (
+              {inlineClozeSeed && inlineClozeSeed.bookId === selectedBook.id && (
                 <div className="mt-2 shrink-0 overflow-hidden rounded-xl border" style={{ borderColor: 'var(--border)' }}>
                   <InlineClozeDrawer
-                    seed={{
-                      quotedText: inlineClozeTarget.quotedText,
-                      extraNote: inlineClozeTarget.noteText,
-                      bookId: inlineClozeTarget.bookId,
-                      bookTitle: inlineClozeTarget.bookTitle,
-                      pageIndex: inlineClozeTarget.pageIndex,
-                      highlightId: inlineClozeTarget.highlightId ?? null,
-                      sourceKind: 'libraryHighlight',
-                    }}
+                    seed={inlineClozeSeed}
                     compact={true}
                     onClose={() => setInlineClozeTarget(null)}
                     onSaved={(card) => {
