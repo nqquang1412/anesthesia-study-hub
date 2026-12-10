@@ -284,8 +284,8 @@ export function CommandPalette({
       {
         id: 'nav:settings',
         group: 'Điều hướng',
-        title: 'Cài đặt, Nhập GMHS v1 & Sao lưu',
-        subtitle: 'Quản lý dữ liệu, FTS5, sao lưu và đồng bộ Google Drive',
+        title: 'Cài đặt & Đồng bộ',
+        subtitle: 'Giao diện đọc, nhập bộ đề, sao lưu và Google Drive',
         meta: 'Cài đặt',
         run: () => onSelectSection('settings'),
       },

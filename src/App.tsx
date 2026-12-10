@@ -304,7 +304,7 @@ export function App() {
     breadcrumbSub = 'FSRS-5 · Ghi nhớ chủ động';
   } else if (activeSection === 'settings') {
     breadcrumbTitle = 'Cài đặt';
-    breadcrumbSub = 'GMHS v1 · FTS5 · Sao lưu';
+    breadcrumbSub = 'Hiển thị · Học liệu · Đồng bộ';
   } else if (activeSection === 'dashboard') {
     breadcrumbTitle = 'Tổng quan';
     breadcrumbSub = 'Năng lực · Lịch ôn tập FSRS-5';

@@ -709,14 +709,49 @@ describe('CommandPalette', () => {
 });
 
 describe('SettingsView', () => {
-  it('renders_slice1_and_slice2_diagnostics_and_gates_telex_shortcuts', async () => {
+  it('renders_four_clean_tabs_and_gates_telex_shortcuts_in_diagnostics_tab', async () => {
+    const onToggleTheme = vi.fn();
+    const onToggleSerif = vi.fn();
+
     await act(async () => {
-      root!.render(<SettingsView theme="dark" onToggleTheme={vi.fn()} />);
+      root!.render(
+        <SettingsView
+          theme="dark"
+          onToggleTheme={onToggleTheme}
+          serifReading={false}
+          onToggleSerif={onToggleSerif}
+        />,
+      );
     });
 
     expect(mockedApi.spikeGetRuntimeInfo).toHaveBeenCalled();
     expect(mockedApi.qbankGetStats).toHaveBeenCalled();
     expect(mockedApi.knowledgeGetStats).toHaveBeenCalled();
+
+    // Default tab is Chung (General), keeping technical diagnostics hidden
+    expect(container!.textContent).toContain('Hiển thị');
+    expect(container!.textContent).toContain('Kho học tập');
+    expect(container!.querySelector('#settings-telex-input')).toBeNull();
+    expect(container!.querySelector('[data-testid="sync-and-backup-panel"]')).toBeNull();
+
+    // Switch to Học liệu tab
+    await act(async () => {
+      (container!.querySelector('#settings-tab-content') as HTMLButtonElement).click();
+    });
+    const gmhsInput = container!.querySelector('#settings-gmhs-zip-input') as HTMLInputElement;
+    expect(gmhsInput).not.toBeNull();
+    expect(gmhsInput.value).toBe('');
+
+    // Switch to Đồng bộ & Sao lưu tab
+    await act(async () => {
+      (container!.querySelector('#settings-tab-sync') as HTMLButtonElement).click();
+    });
+    expect(container!.querySelector('[data-testid="sync-and-backup-panel"]')).not.toBeNull();
+
+    // Switch to Kỹ thuật tab
+    await act(async () => {
+      (container!.querySelector('#settings-tab-diagnostics') as HTMLButtonElement).click();
+    });
     expect(container!.textContent).toContain('12 thuật ngữ');
     expect(container!.textContent).toContain('Questions: 42');
 

@@ -1,12 +1,8 @@
 import {
   Archive,
-  BookOpen,
-  Database,
-  FileArchive,
   FileUp,
   FolderOpen,
   Image as ImageIcon,
-  Keyboard,
   Moon,
   RefreshCw,
   RotateCcw,
@@ -18,7 +14,6 @@ import {
 import { type FormEvent, useCallback, useEffect, useRef, useState } from 'react';
 import { shouldIgnoreGlobalShortcut } from '../../lib/keyboard';
 import { buildSvgMediaUrl } from '../../lib/protocol';
-import { SyncAndBackupPanel } from './SyncAndBackupPanel';
 import {
   ashApi,
   type BackupResult,
@@ -31,22 +26,36 @@ import {
   type SpikeRuntimeInfo,
   type SvgSelfCheckResult,
 } from '../../lib/tauriApi';
+import { SyncAndBackupPanel } from './SyncAndBackupPanel';
+
+export type SettingsTab = 'general' | 'content' | 'sync' | 'diagnostics';
 
 export interface SettingsViewProps {
   theme?: 'dark' | 'light';
   onToggleTheme?: () => void;
   serifReading?: boolean;
   onToggleSerif?: () => void;
+  initialTab?: SettingsTab;
 }
+
+const SETTINGS_TABS: { id: SettingsTab; label: string }[] = [
+  { id: 'general', label: 'Chung' },
+  { id: 'content', label: 'Học liệu' },
+  { id: 'sync', label: 'Đồng bộ & Sao lưu' },
+  { id: 'diagnostics', label: 'Kỹ thuật' },
+];
 
 const TRACKED_STUDY_KEYS = new Set(['1', '2', '3', '4', 'h', 'H', 'c', 'C', ' ', 'Enter']);
 
 export function SettingsView({
-  theme,
+  theme = 'dark',
   onToggleTheme,
-  serifReading,
+  serifReading = false,
   onToggleSerif,
+  initialTab = 'general',
 }: SettingsViewProps) {
+  const [activeTab, setActiveTab] = useState<SettingsTab>(initialTab);
+
   const [runtimeInfo, setRuntimeInfo] = useState<SpikeRuntimeInfo | null>(null);
   const [runtimeError, setRuntimeError] = useState<string | null>(null);
 
@@ -56,6 +65,8 @@ export function SettingsView({
     tile_cache_entries: 0,
   });
   const [knowledgeStats, setKnowledgeStats] = useState<KnowledgeIndexStats | null>(null);
+  const [bookCount, setBookCount] = useState<number | null>(null);
+  const [backupCount, setBackupCount] = useState<number | null>(null);
 
   const [telexInput, setTelexInput] = useState<string>('');
   const [telexNote, setTelexNote] = useState<string>('');
@@ -67,7 +78,7 @@ export function SettingsView({
   const [keystoreStatus, setKeystoreStatus] = useState<string>('Chưa kiểm tra');
   const [secretSealerStatus, setSecretSealerStatus] = useState<string>('Chưa kiểm tra');
 
-  const [slice1Status, setSlice1Status] = useState<string>('Sẵn sàng kiểm chứng Slice 1 & 2');
+  const [slice1Status, setSlice1Status] = useState<string>('Sẵn sàng');
   const [slice1Error, setSlice1Error] = useState<string | null>(null);
   const [isBusy, setIsBusy] = useState<boolean>(false);
   const busyRef = useRef<boolean>(false);
@@ -77,9 +88,7 @@ export function SettingsView({
   const [svgImgStatus, setSvgImgStatus] = useState<string>('Chưa kiểm tra');
   const svgImgStartRef = useRef<number>(0);
 
-  const [gmhsZipPath, setGmhsZipPath] = useState<string>(
-    'd:\\Dev\\anesthesia-study-hub-rs\\data\\tmp\\gmhs_slice1_test.zip',
-  );
+  const [gmhsZipPath, setGmhsZipPath] = useState<string>('');
   const [importSummary, setImportSummary] = useState<ImportSummary | null>(null);
   const [importMs, setImportMs] = useState<number | null>(null);
   const [qbankStats, setQbankStats] = useState<QBankStats | null>(null);
@@ -127,23 +136,37 @@ export function SettingsView({
       });
   }, []);
 
+  const refreshSummaryCounts = useCallback(() => {
+    if (typeof ashApi.libraryListBooks === 'function') {
+      ashApi
+        .libraryListBooks()
+        .then((books) => setBookCount(books.length))
+        .catch(() => {});
+    }
+    if (typeof ashApi.backupListVerified === 'function') {
+      ashApi
+        .backupListVerified()
+        .then((list) => setBackupCount(list.length))
+        .catch(() => {});
+    }
+  }, []);
+
   useEffect(() => {
     ashApi
       .spikeGetRuntimeInfo()
-      .then((info) => {
-        setRuntimeInfo(info);
-        if (info.platform === 'android') {
-          setGmhsZipPath('');
-        }
-      })
+      .then((info) => setRuntimeInfo(info))
       .catch((err) => setRuntimeError(String(err)));
 
     refreshMetrics();
     refreshQBankStats();
     refreshKnowledgeStats();
-  }, [refreshMetrics, refreshQBankStats, refreshKnowledgeStats]);
+    refreshSummaryCounts();
+  }, [refreshMetrics, refreshQBankStats, refreshKnowledgeStats, refreshSummaryCounts]);
 
   useEffect(() => {
+    if (activeTab !== 'diagnostics') {
+      return;
+    }
     const onCompositionStart = () => setIsComposing(true);
     const onCompositionEnd = () => setIsComposing(false);
     const onKeyDown = (event: KeyboardEvent) => {
@@ -168,7 +191,7 @@ export function SettingsView({
       window.removeEventListener('compositionend', onCompositionEnd, true);
       window.removeEventListener('keydown', onKeyDown);
     };
-  }, [isComposing]);
+  }, [activeTab, isComposing]);
 
   const runBusyAction = async (action: () => Promise<void>) => {
     if (busyRef.current) {
@@ -187,26 +210,25 @@ export function SettingsView({
   const handleSvgSelfCheck = async () =>
     runBusyAction(async () => {
       setSlice1Error(null);
-      setSlice1Status('Đang chạy svg_render_self_check (resvg + Arimo)...');
+      setSlice1Status('Đang kiểm tra vẽ SVG Arimo...');
       try {
         const res = await ashApi.svgRenderSelfCheck();
         svgImgStartRef.current = performance.now();
         setSvgRunSeq((seq) => seq + 1);
         setSvgCheck(res);
-        setSvgImgStatus('Đang nạp PNG qua ashmedia://...');
+        setSvgImgStatus('Đang tải ảnh...');
         setSlice1Status(
-          `SVG Arimo OK: ${res.width}x${res.height} px, ${res.pngBytes} B (${res.renderMs.toFixed(2)} ms)`,
+          `SVG Arimo đạt: ${res.width}x${res.height} px, ${res.pngBytes} B (${res.renderMs.toFixed(2)} ms)`,
         );
       } catch (err) {
         setSlice1Error(String(err));
-        setSlice1Status('svg_render_self_check thất bại');
+        setSlice1Status('Kiểm tra SVG thất bại');
       }
     });
 
   const handleSecretSealerSelfCheck = async () =>
     runBusyAction(async () => {
       setSlice1Error(null);
-      setSlice1Status('Đang kiểm tra DPAPI / AndroidKeyStore...');
       try {
         const res = await ashApi.secretSealerSelfCheck();
         setSecretSealerStatus(res);
@@ -215,7 +237,6 @@ export function SettingsView({
         const msg = String(err);
         setSecretSealerStatus(`Lỗi: ${msg}`);
         setSlice1Error(msg);
-        setSlice1Status('Kiểm tra Secret Sealer thất bại');
       }
     });
 
@@ -233,28 +254,32 @@ export function SettingsView({
   const handleImportGmhsPath = async () =>
     runBusyAction(async () => {
       setSlice1Error(null);
-      setSlice1Status('Đang nhập gói GMHS v1 (.zip)...');
+      const trimmed = gmhsZipPath.trim();
+      if (!trimmed) {
+        setSlice1Error('Chưa nhập đường dẫn tệp .zip');
+        return;
+      }
+      setSlice1Status('Đang nhập bộ đề GMHS...');
       const started = performance.now();
       try {
-        const summary = await ashApi.qbankImportGmhsZip(gmhsZipPath);
+        const summary = await ashApi.qbankImportGmhsZip(trimmed);
         const elapsed = performance.now() - started;
         setImportSummary(summary);
         setImportMs(elapsed);
         setSlice1Status(
-          `Đã nhập GMHS ${summary.catalogId} v${summary.catalogVersion} trong ${elapsed.toFixed(1)} ms`,
+          `Đã nhập ${summary.catalogId} v${summary.catalogVersion} trong ${elapsed.toFixed(1)} ms`,
         );
         refreshQBankStats();
         refreshKnowledgeStats();
       } catch (err) {
         setSlice1Error(String(err));
-        setSlice1Status('Nhập gói GMHS v1 thất bại');
       }
     });
 
   const handleAndroidSafImportGmhs = async () =>
     runBusyAction(async () => {
       setSlice1Error(null);
-      setSlice1Status('Đang mở Android SAF chọn gói GMHS v1 (.zip)...');
+      setSlice1Status('Đang mở chọn tệp bộ đề...');
       const started = performance.now();
       try {
         const summary = await ashApi.qbankPickAndImportGmhsZipAndroid();
@@ -262,20 +287,18 @@ export function SettingsView({
         setImportSummary(summary);
         setImportMs(elapsed);
         setSlice1Status(
-          `Đã nhập SAF GMHS ${summary.catalogId} v${summary.catalogVersion} trong ${elapsed.toFixed(1)} ms`,
+          `Đã nhập ${summary.catalogId} v${summary.catalogVersion} trong ${elapsed.toFixed(1)} ms`,
         );
         refreshQBankStats();
         refreshKnowledgeStats();
       } catch (err) {
         setSlice1Error(String(err));
-        setSlice1Status('Nhập SAF GMHS v1 thất bại');
       }
     });
 
   const runFtsSearch = async (queryText: string) => {
     const reqId = ++ftsReqSeqRef.current;
     setSlice1Error(null);
-    setSlice1Status('Đang truy vấn FTS5 tiếng Việt...');
     const started = performance.now();
     try {
       const hits = await ashApi.qbankSearchFts(queryText, null, 20);
@@ -285,13 +308,11 @@ export function SettingsView({
       const elapsed = performance.now() - started;
       setFtsHits(hits);
       setFtsMs(elapsed);
-      setSlice1Status(`FTS5 trả ${hits.length} kết quả trong ${elapsed.toFixed(2)} ms`);
     } catch (err) {
       if (reqId !== ftsReqSeqRef.current) {
         return;
       }
       setSlice1Error(String(err));
-      setSlice1Status('Truy vấn FTS5 thất bại');
     }
   };
 
@@ -303,7 +324,6 @@ export function SettingsView({
   const handleCreateBackup = async () =>
     runBusyAction(async () => {
       setSlice1Error(null);
-      setSlice1Status('Đang tạo bản sao lưu ash_backup_v1.zip...');
       const started = performance.now();
       try {
         const trimmedDest = backupDestInput.trim();
@@ -315,708 +335,633 @@ export function SettingsView({
         setBackupResult(res);
         setBackupMs(elapsed);
         setRestoreZipInput(res.archivePath);
-        setSlice1Status(
-          `Đã tạo backup ${res.fileCount} tệp (${res.archiveBytes} B) trong ${elapsed.toFixed(1)} ms`,
-        );
+        refreshSummaryCounts();
       } catch (err) {
         setSlice1Error(String(err));
-        setSlice1Status('Tạo bản sao lưu thất bại');
       }
     });
 
   const handleRestoreBackup = async () =>
     runBusyAction(async () => {
       setSlice1Error(null);
-      setSlice1Status('Đang khôi phục từ ash_backup_v1.zip...');
       const started = performance.now();
       try {
         const res = await ashApi.backupRestoreArchive(restoreZipInput);
         const elapsed = performance.now() - started;
         setRestoreResult(res);
         setRestoreMs(elapsed);
-        setSlice1Status(
-          `Đã khôi phục schema v${res.schemaVersion}: ${res.restoredFiles} tệp trong ${elapsed.toFixed(1)} ms`,
-        );
         refreshQBankStats();
         refreshKnowledgeStats();
         refreshMetrics();
+        refreshSummaryCounts();
       } catch (err) {
         setSlice1Error(String(err));
-        setSlice1Status('Khôi phục bản sao lưu thất bại');
       }
     });
 
   const cacheMiB = (pdfMetrics.tile_cache_bytes / (1024 * 1024)).toFixed(2);
+  const isLightTheme = theme === 'light';
 
   return (
-    <div className="mx-auto flex w-full max-w-6xl flex-col gap-4 px-4 py-4 md:px-7 md:py-6">
-      <section
-        aria-label="Thông tin hệ thống và Giao diện"
-        className="flex flex-col gap-4 rounded-xl border p-4"
-        style={{ backgroundColor: 'var(--bg-card)', borderColor: 'var(--border)' }}
-      >
-        <div className="flex flex-wrap items-start justify-between gap-3">
-          <div className="min-w-0">
-            <h1 className="text-base font-semibold tracking-tight">
-              Cài đặt, Nhập gói GMHS v1 &amp; Tự kiểm tra Hệ thống
-            </h1>
-            <p className="font-mono mt-1 break-all text-xs" style={{ color: runtimeError ? 'var(--danger)' : 'var(--text-muted)' }}>
-              {runtimeError
-                ? runtimeError
-                : runtimeInfo
-                  ? `${runtimeInfo.platform.toUpperCase()} · Kho: ${runtimeInfo.dataRoot}`
-                  : 'Đang đọc thông tin runtime...'}
-            </p>
-          </div>
+    <div className="settings-wrap" data-testid="settings-view">
+      <h1 className="settings-title">Cài đặt</h1>
 
-          {(onToggleTheme || onToggleSerif) && (
-            <div className="flex flex-wrap items-center gap-2">
-              {onToggleTheme && (
-                <button
-                  type="button"
-                  onClick={onToggleTheme}
-                  className="inline-flex min-h-12 items-center gap-2 rounded-lg border px-3 text-xs font-medium md:min-h-10"
-                  style={{
-                    backgroundColor: 'var(--bg-raised)',
-                    borderColor: 'var(--border-strong)',
-                    color: 'var(--text-primary)',
-                  }}
-                >
-                  {theme === 'dark' ? (
-                    <Moon size={15} aria-hidden="true" />
-                  ) : (
-                    <Sun size={15} aria-hidden="true" />
-                  )}
-                  <span>{theme === 'dark' ? 'Matte Obsidian (Tối)' : 'Warm Archival Ivory (Sáng)'}</span>
-                </button>
-              )}
-              {onToggleSerif && (
-                <button
-                  type="button"
-                  onClick={onToggleSerif}
-                  aria-pressed={serifReading}
-                  className="inline-flex min-h-12 items-center gap-2 rounded-lg border px-3 text-xs font-medium md:min-h-10"
-                  style={{
-                    backgroundColor: serifReading ? 'var(--accent-soft)' : 'var(--bg-raised)',
-                    borderColor: serifReading ? 'var(--accent)' : 'var(--border-strong)',
-                    color: 'var(--text-primary)',
-                  }}
-                >
-                  <Type size={15} aria-hidden="true" />
-                  <span>{serifReading ? 'Kiểu chữ đọc: Serif' : 'Kiểu chữ đọc: Sans'}</span>
-                </button>
-              )}
-            </div>
-          )}
-        </div>
-
-        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-          <div
-            className="rounded-lg border p-3"
-            style={{ borderColor: 'var(--border)', backgroundColor: 'var(--bg-raised)' }}
+      <div className="settings-tabs" role="tablist" aria-label="Nhóm cài đặt">
+        {SETTINGS_TABS.map((tab) => (
+          <button
+            key={tab.id}
+            type="button"
+            role="tab"
+            id={`settings-tab-${tab.id}`}
+            aria-selected={activeTab === tab.id}
+            aria-controls={`settings-panel-${tab.id}`}
+            onClick={() => setActiveTab(tab.id)}
+            className="settings-tab"
           >
-            <div className="flex items-center justify-between text-xs" style={{ color: 'var(--text-muted)' }}>
-              <span>LRU Cache PDFium</span>
+            {tab.label}
+          </button>
+        ))}
+      </div>
+
+      {slice1Error && (
+        <div
+          role="alert"
+          className="settings-alert"
+          style={{ borderColor: 'var(--danger)', color: 'var(--danger)' }}
+        >
+          {slice1Error}
+        </div>
+      )}
+
+      {/* TAB 1: CHUNG */}
+      {activeTab === 'general' && (
+        <div
+          id="settings-panel-general"
+          role="tabpanel"
+          aria-labelledby="settings-tab-general"
+          className="flex flex-col gap-6"
+        >
+          <section className="settings-section" aria-label="Hiển thị">
+            <h2 className="settings-section-title">Hiển thị</h2>
+
+            <div className="settings-group">
+              <div className="settings-row">
+                <div className="settings-row-main">
+                  <div className="settings-row-label">Giao diện</div>
+                  <div className="settings-row-desc">
+                    Nền tối cho ca đêm hoặc nền giấy ngà ấm
+                  </div>
+                </div>
+                <div className="settings-segmented" role="group" aria-label="Chọn giao diện">
+                  <button
+                    type="button"
+                    aria-pressed={!isLightTheme}
+                    onClick={() => {
+                      if (isLightTheme) {
+                        onToggleTheme?.();
+                      }
+                    }}
+                    className="settings-seg-btn"
+                  >
+                    <Moon size={15} strokeWidth={1.5} aria-hidden="true" />
+                    <span>Tối</span>
+                  </button>
+                  <button
+                    type="button"
+                    aria-pressed={isLightTheme}
+                    onClick={() => {
+                      if (!isLightTheme) {
+                        onToggleTheme?.();
+                      }
+                    }}
+                    className="settings-seg-btn"
+                  >
+                    <Sun size={15} strokeWidth={1.5} aria-hidden="true" />
+                    <span>Sáng</span>
+                  </button>
+                </div>
+              </div>
+
+              <div className="settings-row">
+                <div className="settings-row-main">
+                  <div className="settings-row-label">Phông chữ đọc</div>
+                  <div className="settings-row-desc">
+                    Áp dụng cho văn bản câu hỏi và giải thích
+                  </div>
+                </div>
+                <div className="settings-segmented" role="group" aria-label="Chọn phông chữ đọc">
+                  <button
+                    type="button"
+                    aria-pressed={!serifReading}
+                    onClick={() => {
+                      if (serifReading) {
+                        onToggleSerif?.();
+                      }
+                    }}
+                    className="settings-seg-btn"
+                  >
+                    <Type size={15} strokeWidth={1.5} aria-hidden="true" />
+                    <span>Sans</span>
+                  </button>
+                  <button
+                    type="button"
+                    aria-pressed={Boolean(serifReading)}
+                    onClick={() => {
+                      if (!serifReading) {
+                        onToggleSerif?.();
+                      }
+                    }}
+                    className="settings-seg-btn"
+                  >
+                    <Type size={15} strokeWidth={1.5} aria-hidden="true" />
+                    <span>Serif</span>
+                  </button>
+                </div>
+              </div>
+            </div>
+          </section>
+
+          <section className="settings-section" aria-label="Kho học tập">
+            <h2 className="settings-section-title">Kho học tập</h2>
+
+            <div className="settings-group settings-stats-strip">
+              <div className="settings-stat-cell">
+                <span className="settings-row-desc">Câu hỏi QBank</span>
+                <span className="settings-stat-num">
+                  {qbankStats ? qbankStats.questionCount : '—'}
+                </span>
+                <span className="settings-row-meta">
+                  {qbankStats ? `${qbankStats.moduleCount} chuyên đề` : 'Chưa tải'}
+                </span>
+              </div>
+
+              <div className="settings-stat-cell">
+                <span className="settings-row-desc">Sách PDF</span>
+                <span className="settings-stat-num">
+                  {bookCount !== null ? bookCount : '—'}
+                </span>
+                <span className="settings-row-meta">Thư viện trên máy</span>
+              </div>
+
+              <div className="settings-stat-cell">
+                <span className="settings-row-desc">Bản sao lưu</span>
+                <span className="settings-stat-num">
+                  {backupCount !== null ? backupCount : '—'}
+                </span>
+                <span className="settings-row-meta">Giữ tối đa 7 bản</span>
+              </div>
+            </div>
+          </section>
+        </div>
+      )}
+
+      {/* TAB 2: HỌC LIỆU */}
+      {activeTab === 'content' && (
+        <div
+          id="settings-panel-content"
+          role="tabpanel"
+          aria-labelledby="settings-tab-content"
+          className="flex flex-col gap-6"
+        >
+          <section className="settings-section" aria-label="Ngân hàng câu hỏi">
+            <div className="flex items-center justify-between gap-2">
+              <h2 className="settings-section-title">Ngân hàng câu hỏi</h2>
               <button
                 type="button"
-                onClick={refreshMetrics}
-                className="inline-flex min-h-12 min-w-12 items-center justify-center gap-1 rounded px-1.5 text-xs md:min-h-8 md:min-w-8"
-                style={{ color: 'var(--text-secondary)' }}
-                aria-label="Làm mới chỉ số bộ nhớ PDF"
+                disabled={isBusy}
+                onClick={refreshQBankStats}
+                className="settings-btn-ghost"
               >
-                <RefreshCw size={12} aria-hidden="true" />
+                <RefreshCw size={15} strokeWidth={1.5} aria-hidden="true" />
+                <span>Làm mới</span>
               </button>
             </div>
-            <div className="font-mono tabular-nums mt-1 text-base font-semibold">
-              {cacheMiB} MiB
-            </div>
-            <div className="font-mono tabular-nums mt-0.5 text-xs" style={{ color: 'var(--text-muted)' }}>
-              {pdfMetrics.tile_cache_entries} tiles
-            </div>
-          </div>
 
-          <div
-            className="rounded-lg border p-3"
-            style={{ borderColor: 'var(--border)', backgroundColor: 'var(--bg-raised)' }}
-          >
-            <div className="text-xs" style={{ color: 'var(--text-muted)' }}>
-              Tài liệu PDF đang mở
+            <div className="settings-group settings-stats-strip settings-stats-strip--4">
+              <div className="settings-stat-cell">
+                <span className="settings-row-desc">Câu hỏi</span>
+                <span className="settings-stat-num">
+                  {qbankStats ? qbankStats.questionCount : '—'}
+                </span>
+              </div>
+              <div className="settings-stat-cell">
+                <span className="settings-row-desc">Chuyên đề</span>
+                <span className="settings-stat-num">
+                  {qbankStats ? qbankStats.moduleCount : '—'}
+                </span>
+              </div>
+              <div className="settings-stat-cell">
+                <span className="settings-row-desc">Ca lâm sàng</span>
+                <span className="settings-stat-num">
+                  {qbankStats ? qbankStats.caseCount : '—'}
+                </span>
+              </div>
+              <div className="settings-stat-cell">
+                <span className="settings-row-desc">Hình minh họa</span>
+                <span className="settings-stat-num">
+                  {qbankStats ? qbankStats.svgAssetCount : '—'}
+                </span>
+              </div>
             </div>
-            <div className="font-mono tabular-nums mt-1 text-base font-semibold">
-              {pdfMetrics.open_doc_count} / {runtimeInfo?.maxOpenDocs ?? 2}
-            </div>
-            <div className="font-mono tabular-nums mt-0.5 text-xs" style={{ color: 'var(--text-muted)' }}>
-              Trần bộ nhớ: {runtimeInfo ? `${Math.round(runtimeInfo.maxCacheBytes / (1024 * 1024))} MiB` : '96 MiB'}
-            </div>
-          </div>
+          </section>
 
-          <div
-            className="rounded-lg border p-3"
-            style={{ borderColor: 'var(--border)', backgroundColor: 'var(--bg-raised)' }}
-          >
-            <div className="flex items-center justify-between text-xs" style={{ color: 'var(--text-muted)' }}>
-              <span className="inline-flex items-center gap-1">
-                <BookOpen size={12} aria-hidden="true" />
-                <span>KnowledgeIndex</span>
-              </span>
-              <button
-                type="button"
-                onClick={refreshKnowledgeStats}
-                className="inline-flex min-h-12 min-w-12 items-center justify-center gap-1 rounded px-1.5 text-xs md:min-h-8 md:min-w-8"
-                style={{ color: 'var(--text-secondary)' }}
-                aria-label="Làm mới chỉ số KnowledgeIndex"
-              >
-                <RefreshCw size={12} aria-hidden="true" />
-              </button>
-            </div>
-            <div className="font-mono tabular-nums mt-1 text-base font-semibold" style={{ color: 'var(--info)' }}>
-              {knowledgeStats ? `${knowledgeStats.uniqueTermCount} thuật ngữ` : '—'}
-            </div>
-            <div className="font-mono tabular-nums mt-0.5 text-xs" style={{ color: 'var(--text-muted)' }}>
-              {knowledgeStats
-                ? `${knowledgeStats.evidenceCount} dẫn chứng · ${knowledgeStats.buildMs} ms`
-                : 'Đang nạp...'}
-            </div>
-          </div>
+          <section className="settings-section" aria-label="Nhập bộ đề GMHS">
+            <h2 className="settings-section-title">Nhập bộ đề GMHS (.zip)</h2>
 
-          <div
-            className="rounded-lg border p-3"
-            style={{ borderColor: 'var(--border)', backgroundColor: 'var(--bg-raised)' }}
-          >
-            <div className="text-xs" style={{ color: 'var(--text-muted)' }}>
-              Trạng thái kiểm chứng
-            </div>
-            <div
-              className="mt-1 break-words text-xs font-medium"
-              style={{ color: slice1Error ? 'var(--danger)' : 'var(--ok)' }}
-            >
-              {slice1Error ?? slice1Status}
-            </div>
-          </div>
-        </div>
-      </section>
+            <div className="settings-group">
+              <div className="settings-row">
+                <div className="settings-row-main">
+                  <label htmlFor="settings-gmhs-zip-input" className="settings-row-label block">
+                    Tệp gói GMHS v1
+                  </label>
+                  <div className="settings-row-desc">
+                    Nhập câu hỏi mới hoặc cập nhật phiên bản đề không làm mất lịch FSRS
+                  </div>
+                </div>
 
-      <SyncAndBackupPanel
-        onDataChanged={() => {
-          refreshQBankStats();
-          refreshKnowledgeStats();
-          refreshMetrics();
-        }}
-      />
-
-      <section
-        aria-label="Nhập gói GMHS v1 và thống kê QBank"
-        className="flex min-w-0 flex-col gap-4 rounded-xl border p-4"
-        style={{ backgroundColor: 'var(--bg-card)', borderColor: 'var(--border)' }}
-      >
-        <div className="flex flex-wrap items-center justify-between gap-3 border-b pb-3" style={{ borderColor: 'var(--border)' }}>
-          <div className="flex items-center gap-2 text-sm font-semibold">
-            <Database size={16} aria-hidden="true" />
-            <span>Dữ liệu QBank (SQLite Schema v1 + GMHS v1)</span>
-          </div>
-
-          <div className="flex min-w-0 flex-wrap items-center gap-2">
-            <div
-              className="font-mono tabular-nums max-w-full break-words rounded-md border px-2.5 py-1.5 text-xs"
-              style={{ borderColor: 'var(--border)', backgroundColor: 'var(--bg-raised)' }}
-            >
-              {qbankStats
-                ? `Sources: ${qbankStats.sourceCount} · Releases: ${qbankStats.releaseCount} · Modules: ${qbankStats.moduleCount} · Lessons: ${qbankStats.lessonCount} · Questions: ${qbankStats.questionCount} · Cases: ${qbankStats.caseCount} · SVG: ${qbankStats.svgAssetCount}`
-                : qbankStatsError
-                  ? `Không tải được QBankStats: ${qbankStatsError}`
-                  : 'Đang tải QBankStats...'}
-            </div>
-            <button
-              type="button"
-              disabled={isBusy}
-              onClick={refreshQBankStats}
-              className="inline-flex min-h-12 items-center gap-1.5 rounded-lg border px-3 text-xs font-medium disabled:opacity-50 md:min-h-10"
-              style={{
-                backgroundColor: 'var(--bg-raised)',
-                borderColor: 'var(--border-strong)',
-                color: 'var(--text-primary)',
-              }}
-            >
-              <RefreshCw size={14} aria-hidden="true" />
-              <span>Làm mới QBankStats</span>
-            </button>
-          </div>
-        </div>
-
-        <div className="grid min-w-0 gap-4 lg:grid-cols-12">
-          <div
-            className="flex min-w-0 flex-col gap-3 rounded-lg border p-3 lg:col-span-6"
-            style={{ borderColor: 'var(--border)', backgroundColor: 'var(--bg-raised)' }}
-          >
-            <div className="flex items-center gap-2 text-sm font-medium">
-              <FileArchive size={16} aria-hidden="true" />
-              <span>Nhập gói GMHS v1 (.zip)</span>
-            </div>
-
-            <div className="flex min-w-0 flex-col gap-1.5">
-              <label htmlFor="settings-gmhs-zip-input" className="text-xs" style={{ color: 'var(--text-muted)' }}>
-                Đường dẫn gói GMHS v1 .zip (Desktop) hoặc chọn qua Android SAF
-              </label>
-              <div className="flex min-w-0 flex-wrap gap-2">
-                <input
-                  id="settings-gmhs-zip-input"
-                  type="text"
-                  value={gmhsZipPath}
-                  onChange={(e) => setGmhsZipPath(e.target.value)}
-                  placeholder="Nhập đường dẫn tệp GMHS v1 .zip..."
-                  className="font-mono min-h-12 min-w-0 w-full flex-1 basis-48 rounded-lg border px-3 text-xs outline-none md:min-h-10"
-                  style={{
-                    backgroundColor: 'var(--bg-card)',
-                    borderColor: 'var(--border-strong)',
-                    color: 'var(--text-primary)',
-                  }}
-                />
-                <button
-                  type="button"
-                  disabled={isBusy}
-                  onClick={() => void handleImportGmhsPath()}
-                  className="inline-flex min-h-12 shrink-0 items-center gap-2 rounded-lg px-3 text-xs font-medium disabled:opacity-50 md:min-h-10"
-                  style={{ backgroundColor: 'var(--accent)', color: 'var(--ash-accent-text)' }}
-                >
-                  <FolderOpen size={14} aria-hidden="true" />
-                  <span>Nhập GMHS .zip</span>
-                </button>
                 {runtimeInfo?.platform === 'android' && (
                   <button
                     type="button"
                     disabled={isBusy}
                     onClick={() => void handleAndroidSafImportGmhs()}
-                    className="inline-flex min-h-12 shrink-0 items-center gap-2 rounded-lg border px-3 text-xs font-medium disabled:opacity-50 md:min-h-10"
-                    style={{
-                      backgroundColor: 'var(--bg-card)',
-                      borderColor: 'var(--border-strong)',
-                      color: 'var(--text-primary)',
-                    }}
+                    className="settings-btn-primary"
                   >
-                    <FileUp size={14} aria-hidden="true" />
-                    <span>Chọn GMHS qua SAF</span>
+                    <FileUp size={15} strokeWidth={1.5} aria-hidden="true" />
+                    <span>Chọn tệp .zip</span>
                   </button>
                 )}
               </div>
-            </div>
 
-            {importSummary ? (
-              <div
-                className="font-mono tabular-nums flex min-w-0 flex-col gap-1 rounded-md border p-2.5 text-xs"
-                style={{ borderColor: 'var(--border)', backgroundColor: 'var(--bg-card)' }}
-              >
-                <div className="break-words">
-                  Catalog: {importSummary.catalogId} v{importSummary.catalogVersion} · Release #{importSummary.releaseId} · replay={String(importSummary.replay)} · {importMs !== null ? `${importMs.toFixed(1)} ms` : '—'}
-                </div>
-                <div style={{ color: 'var(--ok)' }}>
-                  new={importSummary.newCount} · changed={importSummary.changedCount} · unchanged={importSummary.unchangedCount} · svg={importSummary.svgAssetCount} · srsReset={importSummary.srsCardsReset}
-                </div>
-                <div className="break-all" style={{ color: 'var(--text-muted)' }}>
-                  runId: {importSummary.runId}
-                </div>
-              </div>
-            ) : (
-              <div
-                className="rounded-md border border-dashed p-3 text-xs"
-                style={{ borderColor: 'var(--border)', color: 'var(--text-muted)' }}
-              >
-                Chưa nhập gói GMHS v1 nào trong phiên này.
-              </div>
-            )}
-          </div>
-
-          <div
-            className="flex min-w-0 flex-col gap-3 rounded-lg border p-3 lg:col-span-6"
-            style={{ borderColor: 'var(--border)', backgroundColor: 'var(--bg-raised)' }}
-          >
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <div className="flex items-center gap-2 text-sm font-medium">
-                <Search size={16} aria-hidden="true" />
-                <span>Tìm kiếm FTS5 tiếng Việt (có dấu &amp; không dấu / đ)</span>
-              </div>
-              <span className="font-mono tabular-nums text-xs" style={{ color: 'var(--ok)' }}>
-                {ftsMs !== null ? `${ftsHits.length} hits · ${ftsMs.toFixed(2)} ms` : 'Chưa tìm'}
-              </span>
-            </div>
-
-            <form onSubmit={(e) => void handleSearchFts(e)} className="flex min-w-0 flex-wrap gap-2">
-              <input
-                id="settings-fts-query-input"
-                aria-label="Từ khóa tìm kiếm FTS5 tiếng Việt"
-                type="text"
-                value={ftsQuery}
-                onChange={(e) => setFtsQuery(e.target.value)}
-                placeholder="Ví dụ: đường thở khó hoặc duong tho kho..."
-                className="min-h-12 min-w-0 w-full flex-1 basis-48 rounded-lg border px-3 text-sm outline-none md:min-h-10"
-                style={{
-                  backgroundColor: 'var(--bg-card)',
-                  borderColor: 'var(--border-strong)',
-                  color: 'var(--text-primary)',
-                }}
-              />
-              <button
-                type="submit"
-                className="inline-flex min-h-12 shrink-0 items-center gap-2 rounded-lg px-4 text-xs font-medium md:min-h-10"
-                style={{ backgroundColor: 'var(--accent)', color: 'var(--ash-accent-text)' }}
-              >
-                <Search size={14} aria-hidden="true" />
-                <span>Tìm FTS5</span>
-              </button>
-            </form>
-
-            <div className="flex flex-wrap gap-1.5">
-              {['đường thở khó', 'duong tho kho', 'gây mê hồi sức'].map((preset) => (
-                <button
-                  key={preset}
-                  type="button"
-                  onClick={() => {
-                    setFtsQuery(preset);
-                    void runFtsSearch(preset);
-                  }}
-                  className="inline-flex min-h-12 items-center rounded-md border px-2.5 text-xs md:min-h-9"
-                  style={{
-                    backgroundColor: 'var(--bg-card)',
-                    borderColor: 'var(--border)',
-                    color: 'var(--text-secondary)',
-                  }}
-                >
-                  {preset}
-                </button>
-              ))}
-            </div>
-
-            <div className="flex max-h-56 flex-col gap-2 overflow-auto">
-              {ftsHits.length > 0 ? (
-                ftsHits.map((hit) => (
-                  <div
-                    key={`${hit.entity_kind}:${hit.entity_id}`}
-                    className="rounded-md border p-2 text-xs"
-                    style={{ borderColor: 'var(--border)', backgroundColor: 'var(--bg-card)' }}
+              <div className="settings-row">
+                <div className="flex w-full flex-wrap items-center gap-2">
+                  <input
+                    id="settings-gmhs-zip-input"
+                    type="text"
+                    value={gmhsZipPath}
+                    onChange={(e) => setGmhsZipPath(e.target.value)}
+                    placeholder="Đường dẫn tệp GMHS v1 (.zip)"
+                    className="settings-input font-mono min-w-0 flex-1"
+                  />
+                  <button
+                    type="button"
+                    disabled={isBusy}
+                    onClick={() => void handleImportGmhsPath()}
+                    className="settings-btn-primary shrink-0"
                   >
-                    <div className="flex flex-wrap items-center justify-between gap-2">
-                      <span className="font-mono font-semibold" style={{ color: 'var(--info)' }}>
-                        [{hit.entity_kind}] {hit.entity_id}
-                      </span>
-                      <span className="font-mono tabular-nums" style={{ color: 'var(--text-muted)' }}>
-                        rank: {hit.rank.toFixed(3)}
-                      </span>
-                    </div>
-                    <div className="mt-1 font-medium">{hit.title_nfc}</div>
-                    <div className="mt-0.5" style={{ color: 'var(--text-muted)' }}>
-                      {hit.snippet}
-                    </div>
-                  </div>
-                ))
-              ) : (
-                <div
-                  className="rounded-md border border-dashed p-3 text-xs"
-                  style={{ borderColor: 'var(--border)', color: 'var(--text-muted)' }}
-                >
-                  Nhập từ khóa tiếng Việt có dấu hoặc không dấu (kể cả chữ đ/d) rồi nhấn Tìm FTS5.
+                    <FolderOpen size={15} strokeWidth={1.5} aria-hidden="true" />
+                    <span>Nhập gói</span>
+                  </button>
+                </div>
+              </div>
+
+              {importSummary && (
+                <div className="settings-inline-note" style={{ color: 'var(--ok)' }}>
+                  {importSummary.catalogId} v{importSummary.catalogVersion} · +{importSummary.newCount} mới · {importSummary.changedCount} cập nhật · {importSummary.svgAssetCount} SVG · {importMs !== null ? `${importMs.toFixed(1)} ms` : '—'}
                 </div>
               )}
             </div>
-          </div>
+          </section>
+        </div>
+      )}
 
-          <div
-            className="flex min-w-0 flex-col gap-3 rounded-lg border p-3 lg:col-span-6"
-            style={{ borderColor: 'var(--border)', backgroundColor: 'var(--bg-raised)' }}
-          >
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <div className="flex items-center gap-2 text-sm font-medium">
-                <ImageIcon size={16} aria-hidden="true" />
-                <span>Vẽ SVG nội tuyến (resvg + Arimo) &amp; Secret Sealer</span>
-              </div>
-              <div className="flex flex-wrap gap-2">
-                <button
-                  type="button"
-                  disabled={isBusy}
-                  onClick={() => void handleSvgSelfCheck()}
-                  className="inline-flex min-h-12 items-center gap-2 rounded-lg px-3 text-xs font-medium disabled:opacity-50 md:min-h-10"
-                  style={{ backgroundColor: 'var(--accent)', color: 'var(--ash-accent-text)' }}
-                >
-                  <ImageIcon size={14} aria-hidden="true" />
-                  <span>Kiểm tra SVG Arimo</span>
-                </button>
-                <button
-                  type="button"
-                  disabled={isBusy}
-                  onClick={() => void handleSecretSealerSelfCheck()}
-                  className="inline-flex min-h-12 items-center gap-2 rounded-lg border px-3 text-xs font-medium disabled:opacity-50 md:min-h-10"
-                  style={{
-                    backgroundColor: 'var(--bg-card)',
-                    borderColor: 'var(--border-strong)',
-                    color: 'var(--text-primary)',
-                  }}
-                >
-                  <ShieldCheck size={14} aria-hidden="true" />
-                  <span>Kiểm tra DPAPI / Keystore</span>
-                </button>
-              </div>
-            </div>
+      {/* TAB 3: ĐỒNG BỘ & SAO LƯU */}
+      {activeTab === 'sync' && (
+        <div
+          id="settings-panel-sync"
+          role="tabpanel"
+          aria-labelledby="settings-tab-sync"
+        >
+          <SyncAndBackupPanel
+            onDataChanged={() => {
+              refreshQBankStats();
+              refreshKnowledgeStats();
+              refreshMetrics();
+              refreshSummaryCounts();
+            }}
+          />
+        </div>
+      )}
 
-            <div
-              className="flex min-w-0 flex-wrap items-center justify-between gap-2 rounded-md border px-2.5 py-2 text-xs"
-              style={{ borderColor: 'var(--border)', backgroundColor: 'var(--bg-card)' }}
-            >
-              <span style={{ color: 'var(--text-muted)' }}>Secret Sealer (DPAPI / AndroidKeyStore):</span>
-              <span className="font-mono min-w-0 break-words" style={{ color: 'var(--info)' }}>
-                {secretSealerStatus}
-              </span>
-            </div>
-
-            <div
-              className="flex min-w-0 flex-wrap items-center justify-between gap-2 rounded-md border px-2.5 py-2 text-xs"
-              style={{ borderColor: 'var(--border)', backgroundColor: 'var(--bg-card)' }}
-            >
-              <span style={{ color: 'var(--text-muted)' }}>AndroidKeyStore Bridge (Slice 0):</span>
-              <div className="flex items-center gap-2">
-                <span className="font-mono break-words" style={{ color: 'var(--info)' }}>
-                  {keystoreStatus}
-                </span>
-                <button
-                  type="button"
-                  disabled={isBusy}
-                  onClick={() => void handleKeystoreBridgeSelfCheck()}
-                  className="inline-flex min-h-12 items-center gap-1 rounded-md border px-2.5 text-xs font-medium md:min-h-9"
-                  style={{
-                    backgroundColor: 'var(--bg-raised)',
-                    borderColor: 'var(--border-strong)',
-                    color: 'var(--text-primary)',
-                  }}
-                >
-                  <ShieldCheck size={13} aria-hidden="true" />
-                  <span>Tự kiểm tra Bridge</span>
-                </button>
-              </div>
-            </div>
-
-            {svgCheck ? (
-              <div
-                className="flex min-w-0 flex-col gap-2 rounded-md border p-2.5"
-                style={{ borderColor: 'var(--border)', backgroundColor: 'var(--bg-card)' }}
+      {/* TAB 4: KỸ THUẬT */}
+      {activeTab === 'diagnostics' && (
+        <div
+          id="settings-panel-diagnostics"
+          role="tabpanel"
+          aria-labelledby="settings-tab-diagnostics"
+          className="flex flex-col gap-6"
+        >
+          <section className="settings-section" aria-label="Thông số hệ thống">
+            <div className="flex items-center justify-between gap-2">
+              <h2 className="settings-section-title">Hệ thống &amp; Bộ nhớ</h2>
+              <button
+                type="button"
+                disabled={isBusy}
+                onClick={() => {
+                  refreshMetrics();
+                  refreshQBankStats();
+                  refreshKnowledgeStats();
+                }}
+                className="settings-btn-ghost"
               >
-                <div className="font-mono tabular-nums break-all text-xs" style={{ color: 'var(--text-muted)' }}>
-                  sha256: {svgCheck.sha256}
-                </div>
-                <div className="font-mono tabular-nums break-words text-xs" style={{ color: 'var(--ok)' }}>
-                  {svgCheck.width} x {svgCheck.height} px · {svgCheck.pngBytes} B · resvg {svgCheck.renderMs.toFixed(2)} ms · {svgImgStatus}
-                </div>
-                <img
-                  key={svgRunSeq}
-                  src={buildSvgMediaUrl(svgCheck.sha256, 1500)}
-                  alt="gmhs svg arimo self check"
-                  onLoad={() => {
-                    const elapsed = performance.now() - svgImgStartRef.current;
-                    setSvgImgStatus(`ashmedia:// PNG (${elapsed.toFixed(1)} ms)`);
-                  }}
-                  onError={() => {
-                    setSvgImgStatus('Lỗi nạp ảnh qua ashmedia://');
-                  }}
-                  className="h-auto max-w-full rounded border"
-                  style={{ borderColor: 'var(--border)' }}
-                />
-              </div>
-            ) : (
-              <div
-                className="rounded-md border border-dashed p-3 text-xs"
-                style={{ borderColor: 'var(--border)', color: 'var(--text-muted)' }}
-              >
-                Nhấn &ldquo;Kiểm tra SVG Arimo&rdquo; để vẽ SVG tiếng Việt qua resvg và tải từ https://ashmedia.localhost/svg/...
-              </div>
-            )}
-          </div>
+                <RefreshCw size={15} strokeWidth={1.5} aria-hidden="true" />
+                <span>Làm mới</span>
+              </button>
+            </div>
 
-          <div
-            className="flex min-w-0 flex-col gap-3 rounded-lg border p-3 lg:col-span-6"
-            style={{ borderColor: 'var(--border)', backgroundColor: 'var(--bg-raised)' }}
-          >
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <div className="flex items-center gap-2 text-sm font-medium">
-                <Archive size={16} aria-hidden="true" />
-                <span>Sao lưu &amp; Khôi phục (ash_backup_v1.zip)</span>
+            <div className="settings-group">
+              <div className="settings-row">
+                <div className="settings-row-main">
+                  <div className="settings-row-label">Kho dữ liệu</div>
+                  <div className="settings-row-meta break-all">
+                    {runtimeError
+                      ? runtimeError
+                      : runtimeInfo
+                        ? `${runtimeInfo.platform.toUpperCase()} · ${runtimeInfo.dataRoot}`
+                        : 'Đang đọc runtime...'}
+                  </div>
+                </div>
+                <div className="settings-row-meta">{slice1Status}</div>
               </div>
-              <label className="inline-flex min-h-12 cursor-pointer items-center gap-2 text-xs md:min-h-10">
+
+              <div className="settings-row">
+                <div className="settings-row-main">
+                  <div className="settings-row-label">Bộ nhớ PDFium &amp; KnowledgeIndex</div>
+                  <div className="settings-row-meta">
+                    Cache {cacheMiB} MiB ({pdfMetrics.tile_cache_entries} tiles) · Mở {pdfMetrics.open_doc_count}/2 ·{' '}
+                    {knowledgeStats
+                      ? `${knowledgeStats.uniqueTermCount} thuật ngữ (${knowledgeStats.evidenceCount} dẫn chứng · ${knowledgeStats.buildMs} ms)`
+                      : 'Chưa lập chỉ mục'}
+                  </div>
+                </div>
+              </div>
+
+              <div className="settings-row">
+                <div className="settings-row-main">
+                  <div className="settings-row-label">Thống kê Schema v1</div>
+                  <div className="settings-row-meta">
+                    {qbankStats
+                      ? `Sources: ${qbankStats.sourceCount} · Releases: ${qbankStats.releaseCount} · Modules: ${qbankStats.moduleCount} · Lessons: ${qbankStats.lessonCount} · Questions: ${qbankStats.questionCount} · Cases: ${qbankStats.caseCount} · SVG: ${qbankStats.svgAssetCount}`
+                      : qbankStatsError ?? 'Đang tải...'}
+                  </div>
+                </div>
+              </div>
+            </div>
+          </section>
+
+          <section className="settings-section" aria-label="Công cụ kiểm thử nội bộ">
+            <h2 className="settings-section-title">Tìm kiếm FTS5 &amp; Mã hóa phần cứng</h2>
+
+            <div className="settings-group">
+              <div className="settings-row">
+                <form onSubmit={(e) => void handleSearchFts(e)} className="flex w-full flex-wrap items-center gap-2">
+                  <input
+                    id="settings-fts-query-input"
+                    aria-label="Từ khóa tìm kiếm FTS5 tiếng Việt"
+                    type="text"
+                    value={ftsQuery}
+                    onChange={(e) => setFtsQuery(e.target.value)}
+                    placeholder="Thử FTS5 tiếng Việt (ví dụ: đường thở khó)"
+                    className="settings-input min-w-0 flex-1"
+                  />
+                  <button type="submit" className="settings-btn-secondary shrink-0">
+                    <Search size={15} strokeWidth={1.5} aria-hidden="true" />
+                    <span>Tìm FTS5</span>
+                  </button>
+                </form>
+
+                <div className="flex w-full flex-wrap items-center gap-2 pt-1">
+                  {(['đường thở khó', 'duong tho kho', 'gây mê hồi sức'] as const).map((preset) => (
+                    <button
+                      key={preset}
+                      type="button"
+                      onClick={() => {
+                        setFtsQuery(preset);
+                        void runFtsSearch(preset);
+                      }}
+                      className="settings-btn-ghost"
+                    >
+                      {preset}
+                    </button>
+                  ))}
+                  {ftsMs !== null && (
+                    <span className="settings-row-meta ml-auto" style={{ color: 'var(--ok)' }}>
+                      {ftsHits.length} hits · {ftsMs.toFixed(2)} ms
+                    </span>
+                  )}
+                </div>
+
+                {ftsHits.length > 0 && (
+                  <div className="mt-2 flex max-h-48 w-full flex-col gap-2 overflow-auto">
+                    {ftsHits.map((hit) => (
+                      <div
+                        key={`${hit.entity_kind}:${hit.entity_id}`}
+                        className="border-t pt-2 text-xs"
+                        style={{ borderColor: 'var(--border)' }}
+                      >
+                        <div className="settings-row-meta">
+                          [{hit.entity_kind}] {hit.entity_id} · rank {hit.rank.toFixed(3)}
+                        </div>
+                        <div className="mt-0.5 font-medium">{hit.title_nfc}</div>
+                        <div className="settings-row-desc">{hit.snippet}</div>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+
+              <div className="settings-row">
+                <div className="settings-row-main">
+                  <div className="settings-row-label">Vẽ SVG Arimo &amp; Secret Sealer</div>
+                  <div className="settings-row-meta">
+                    Sealer: {secretSealerStatus} · Bridge: {keystoreStatus}
+                  </div>
+                </div>
+                <div className="settings-row-actions">
+                  <button
+                    type="button"
+                    disabled={isBusy}
+                    onClick={() => void handleSvgSelfCheck()}
+                    className="settings-btn-secondary"
+                  >
+                    <ImageIcon size={15} strokeWidth={1.5} aria-hidden="true" />
+                    <span>SVG Arimo</span>
+                  </button>
+                  <button
+                    type="button"
+                    disabled={isBusy}
+                    onClick={() => void handleSecretSealerSelfCheck()}
+                    className="settings-btn-secondary"
+                  >
+                    <ShieldCheck size={15} strokeWidth={1.5} aria-hidden="true" />
+                    <span>DPAPI / Keystore</span>
+                  </button>
+                  <button
+                    type="button"
+                    disabled={isBusy}
+                    onClick={() => void handleKeystoreBridgeSelfCheck()}
+                    className="settings-btn-ghost"
+                  >
+                    <span>Bridge</span>
+                  </button>
+                </div>
+              </div>
+
+              {svgCheck && (
+                <div className="settings-row">
+                  <div className="w-full">
+                    <div className="settings-row-meta">
+                      {svgCheck.width}x{svgCheck.height} px · {svgCheck.pngBytes} B · {svgCheck.renderMs.toFixed(2)} ms · {svgImgStatus}
+                    </div>
+                    <img
+                      key={svgRunSeq}
+                      src={buildSvgMediaUrl(svgCheck.sha256, 1500)}
+                      alt="gmhs svg arimo self check"
+                      onLoad={() => {
+                        const elapsed = performance.now() - svgImgStartRef.current;
+                        setSvgImgStatus(`ashmedia OK (${elapsed.toFixed(1)} ms)`);
+                      }}
+                      onError={() => setSvgImgStatus('Lỗi ashmedia')}
+                      className="mt-2 h-auto max-w-full rounded border"
+                      style={{ borderColor: 'var(--border)' }}
+                    />
+                  </div>
+                </div>
+              )}
+            </div>
+          </section>
+
+          <section className="settings-section" aria-label="Sao lưu đường dẫn thủ công">
+            <h2 className="settings-section-title">Sao lưu đường dẫn thủ công</h2>
+
+            <div className="settings-group">
+              <div className="settings-row">
+                <div className="settings-row-main">
+                  <div className="settings-row-label">Bao gồm PDF (includePdfs)</div>
+                </div>
                 <input
                   id="settings-backup-include-pdfs"
                   type="checkbox"
                   checked={includePdfsBackup}
                   onChange={(e) => setIncludePdfsBackup(e.target.checked)}
                 />
-                <span>Bao gồm PDF (includePdfs)</span>
-              </label>
-            </div>
+              </div>
 
-            <div className="flex min-w-0 flex-wrap gap-2">
-              <input
-                id="settings-backup-dest-input"
-                aria-label="Đường dẫn tệp sao lưu đích (tùy chọn)"
-                type="text"
-                value={backupDestInput}
-                onChange={(e) => setBackupDestInput(e.target.value)}
-                placeholder="Để trống để ghi mặc định vào data/backups/ash_backup_*.zip"
-                className="font-mono min-h-12 min-w-0 w-full flex-1 basis-48 rounded-lg border px-3 text-xs outline-none md:min-h-10"
-                style={{
-                  backgroundColor: 'var(--bg-card)',
-                  borderColor: 'var(--border-strong)',
-                  color: 'var(--text-primary)',
-                }}
-              />
-              <button
-                type="button"
-                disabled={isBusy}
-                onClick={() => void handleCreateBackup()}
-                className="inline-flex min-h-12 shrink-0 items-center gap-2 rounded-lg px-3 text-xs font-medium disabled:opacity-50 md:min-h-10"
-                style={{ backgroundColor: 'var(--accent)', color: 'var(--ash-accent-text)' }}
-              >
-                <Archive size={14} aria-hidden="true" />
-                <span>Tạo Backup</span>
-              </button>
-            </div>
-
-            {backupResult && (
-              <div
-                className="font-mono tabular-nums flex min-w-0 flex-col gap-1 rounded-md border p-2 text-xs"
-                style={{ borderColor: 'var(--border)', backgroundColor: 'var(--bg-card)' }}
-              >
-                <div className="break-all">path: {backupResult.archivePath}</div>
-                <div className="break-words" style={{ color: 'var(--ok)' }}>
-                  {backupResult.archiveBytes} B · files={backupResult.fileCount} · includesPdfs={String(backupResult.includesPdfs)} · pruned={backupResult.prunedCount} · {backupMs !== null ? `${backupMs.toFixed(1)} ms` : '—'}
+              <div className="settings-row">
+                <div className="flex w-full flex-wrap items-center gap-2">
+                  <input
+                    id="settings-backup-dest-input"
+                    aria-label="Đường dẫn tệp sao lưu đích"
+                    type="text"
+                    value={backupDestInput}
+                    onChange={(e) => setBackupDestInput(e.target.value)}
+                    placeholder="Để trống để ghi vào data/backups/"
+                    className="settings-input font-mono min-w-0 flex-1"
+                  />
+                  <button
+                    type="button"
+                    disabled={isBusy}
+                    onClick={() => void handleCreateBackup()}
+                    className="settings-btn-secondary shrink-0"
+                  >
+                    <Archive size={15} strokeWidth={1.5} aria-hidden="true" />
+                    <span>Tạo Backup</span>
+                  </button>
                 </div>
-                <div className="break-all" style={{ color: 'var(--text-muted)' }}>
-                  sha256: {backupResult.archiveSha256}
+                {backupResult && (
+                  <div className="settings-row-meta w-full break-all" style={{ color: 'var(--ok)' }}>
+                    {backupResult.archivePath} · {backupResult.archiveBytes} B · {backupMs !== null ? `${backupMs.toFixed(1)} ms` : '—'}
+                  </div>
+                )}
+              </div>
+
+              <div className="settings-row">
+                <div className="flex w-full flex-wrap items-center gap-2">
+                  <input
+                    id="settings-restore-zip-input"
+                    aria-label="Đường dẫn tệp sao lưu để khôi phục"
+                    type="text"
+                    value={restoreZipInput}
+                    onChange={(e) => setRestoreZipInput(e.target.value)}
+                    placeholder="Đường dẫn tệp ash_backup_*.zip"
+                    className="settings-input font-mono min-w-0 flex-1"
+                  />
+                  <button
+                    type="button"
+                    disabled={isBusy}
+                    onClick={() => void handleRestoreBackup()}
+                    className="settings-btn-secondary shrink-0"
+                  >
+                    <RotateCcw size={15} strokeWidth={1.5} aria-hidden="true" />
+                    <span>Khôi phục Backup</span>
+                  </button>
+                </div>
+                {restoreResult && (
+                  <div className="settings-row-meta w-full" style={{ color: 'var(--ok)' }}>
+                    Khôi phục schema v{restoreResult.schemaVersion} · {restoreResult.restoredFiles} tệp · {restoreMs !== null ? `${restoreMs.toFixed(1)} ms` : '—'}
+                  </div>
+                )}
+              </div>
+            </div>
+          </section>
+
+          <section className="settings-section" aria-label="Kiểm thử bộ gõ Telex và phím tắt">
+            <div className="flex items-center justify-between gap-2">
+              <h2 className="settings-section-title">Bộ gõ Telex / VNI &amp; Phím tắt</h2>
+              <span className="settings-row-meta">
+                {isComposing ? 'IME composing' : 'IME idle'} · Hits: {shortcutHits} ({lastShortcutKey})
+              </span>
+            </div>
+
+            <div className="settings-group">
+              <div className="settings-row">
+                <div className="grid w-full gap-3 md:grid-cols-3">
+                  <div className="flex flex-col gap-1.5">
+                    <label htmlFor="settings-telex-input" className="settings-row-desc">
+                      Kiểm tra UniKey / Gboard
+                    </label>
+                    <input
+                      id="settings-telex-input"
+                      type="text"
+                      value={telexInput}
+                      onChange={(e) => setTelexInput(e.target.value)}
+                      placeholder="Gõ tiếng Việt có dấu"
+                      className="settings-input"
+                    />
+                  </div>
+
+                  <div className="flex flex-col gap-1.5">
+                    <label htmlFor="settings-clipboard-probe" className="settings-row-desc">
+                      Dán từ PDF (Ctrl+C)
+                    </label>
+                    <input
+                      id="settings-clipboard-probe"
+                      type="text"
+                      value={clipboardProbe}
+                      onChange={(e) => setClipboardProbe(e.target.value)}
+                      placeholder="Dán chữ từ PDF"
+                      className="settings-input font-mono"
+                    />
+                  </div>
+
+                  <div className="flex flex-col gap-1.5">
+                    <label htmlFor="settings-telex-note" className="settings-row-desc">
+                      Ghi chú nhiều dòng
+                    </label>
+                    <textarea
+                      id="settings-telex-note"
+                      rows={2}
+                      value={telexNote}
+                      onChange={(e) => setTelexNote(e.target.value)}
+                      placeholder="Gõ câu lâm sàng"
+                      className="settings-input py-2"
+                    />
+                  </div>
                 </div>
               </div>
-            )}
-
-            <div className="flex min-w-0 flex-wrap gap-2">
-              <input
-                id="settings-restore-zip-input"
-                aria-label="Đường dẫn tệp sao lưu để khôi phục"
-                type="text"
-                value={restoreZipInput}
-                onChange={(e) => setRestoreZipInput(e.target.value)}
-                placeholder="Đường dẫn tệp ash_backup_*.zip để khôi phục..."
-                className="font-mono min-h-12 min-w-0 w-full flex-1 basis-48 rounded-lg border px-3 text-xs outline-none md:min-h-10"
-                style={{
-                  backgroundColor: 'var(--bg-card)',
-                  borderColor: 'var(--border-strong)',
-                  color: 'var(--text-primary)',
-                }}
-              />
-              <button
-                type="button"
-                disabled={isBusy}
-                onClick={() => void handleRestoreBackup()}
-                className="inline-flex min-h-12 shrink-0 items-center gap-2 rounded-lg border px-3 text-xs font-medium disabled:opacity-50 md:min-h-10"
-                style={{
-                  backgroundColor: 'var(--bg-card)',
-                  borderColor: 'var(--border-strong)',
-                  color: 'var(--text-primary)',
-                }}
-              >
-                <RotateCcw size={14} aria-hidden="true" />
-                <span>Khôi phục Backup</span>
-              </button>
             </div>
-
-            {restoreResult && (
-              <div
-                className="font-mono tabular-nums rounded-md border p-2 text-xs"
-                style={{ borderColor: 'var(--border)', backgroundColor: 'var(--bg-card)', color: 'var(--ok)' }}
-              >
-                Khôi phục OK: schema v{restoreResult.schemaVersion} · restoredFiles={restoreResult.restoredFiles} · restoredPdfs={restoreResult.restoredPdfs} · {restoreMs !== null ? `${restoreMs.toFixed(1)} ms` : '—'}
-              </div>
-            )}
-          </div>
+          </section>
         </div>
-      </section>
-
-      <section
-        aria-label="Kiểm thử bộ gõ Telex và phím tắt"
-        className="flex flex-col gap-3 rounded-xl border p-4"
-        style={{ backgroundColor: 'var(--bg-card)', borderColor: 'var(--border)' }}
-      >
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <div className="flex items-center gap-2 text-sm font-semibold">
-            <Keyboard size={16} aria-hidden="true" />
-            <span>Kiểm thử gõ Telex / VNI &amp; An toàn Phím tắt</span>
-          </div>
-          <div className="flex items-center gap-2">
-            <span
-              className="font-mono tabular-nums rounded px-2 py-0.5 text-xs font-medium"
-              style={{ backgroundColor: 'var(--bg-raised)', color: isComposing ? 'var(--info)' : 'var(--text-muted)' }}
-            >
-              {isComposing ? 'IME composing' : 'IME idle'}
-            </span>
-            <span
-              className="font-mono tabular-nums rounded px-2 py-0.5 text-xs font-medium"
-              style={{ backgroundColor: 'var(--bg-raised)', color: 'var(--warn)' }}
-            >
-              Hits: {shortcutHits} ({lastShortcutKey})
-            </span>
-          </div>
-        </div>
-
-        <div className="grid gap-3 md:grid-cols-3">
-          <div className="flex flex-col gap-1.5">
-            <label htmlFor="settings-telex-input" className="text-xs font-medium" style={{ color: 'var(--text-muted)' }}>
-              Ô kiểm tra UniKey / Gboard (gõ: gây mê hồi sức)
-            </label>
-            <input
-              id="settings-telex-input"
-              type="text"
-              value={telexInput}
-              onChange={(e) => setTelexInput(e.target.value)}
-              placeholder="Gõ tiếng Việt có dấu..."
-              className="min-h-12 rounded-lg border px-3 text-sm outline-none md:min-h-10"
-              style={{
-                backgroundColor: 'var(--bg-raised)',
-                borderColor: 'var(--border-strong)',
-                color: 'var(--text-primary)',
-              }}
-            />
-          </div>
-
-          <div className="flex flex-col gap-1.5">
-            <label htmlFor="settings-clipboard-probe" className="text-xs font-medium" style={{ color: 'var(--text-muted)' }}>
-              Ô kiểm chứng văn bản sao chép (Ctrl+C từ PDF)
-            </label>
-            <input
-              id="settings-clipboard-probe"
-              type="text"
-              value={clipboardProbe}
-              onChange={(e) => setClipboardProbe(e.target.value)}
-              placeholder="Dán đoạn chữ vừa chọn trên trang PDF..."
-              className="font-mono min-h-12 rounded-lg border px-3 text-xs outline-none md:min-h-10"
-              style={{
-                backgroundColor: 'var(--bg-raised)',
-                borderColor: 'var(--border-strong)',
-                color: 'var(--text-primary)',
-              }}
-            />
-          </div>
-
-          <div className="flex flex-col gap-1.5">
-            <label htmlFor="settings-telex-note" className="text-xs font-medium" style={{ color: 'var(--text-muted)' }}>
-              Ghi chú nhiều dòng và kiểm tra dán chữ
-            </label>
-            <textarea
-              id="settings-telex-note"
-              rows={2}
-              value={telexNote}
-              onChange={(e) => setTelexNote(e.target.value)}
-              placeholder="Gõ câu lâm sàng hoặc Ctrl+V văn bản PDF..."
-              className="min-h-12 rounded-lg border p-2.5 text-sm outline-none"
-              style={{
-                backgroundColor: 'var(--bg-raised)',
-                borderColor: 'var(--border-strong)',
-                color: 'var(--text-primary)',
-              }}
-            />
-          </div>
-        </div>
-      </section>
+      )}
     </div>
   );
 }

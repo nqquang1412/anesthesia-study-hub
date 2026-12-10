@@ -1,16 +1,12 @@
 import {
   Archive,
-  BookOpen,
   Cloud,
-  CloudOff,
   Download,
   FolderSync,
-  HardDriveDownload,
   LogIn,
   LogOut,
   RefreshCw,
   RotateCcw,
-  ShieldAlert,
   Upload,
 } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState } from 'react';
@@ -57,6 +53,37 @@ function formatEpochMsVi(epochMs: number | null | undefined): string {
     }).format(new Date(epochMs));
   } catch {
     return new Date(epochMs).toISOString();
+  }
+}
+
+function formatBackupTimestampVi(utcIso: string): string {
+  const parsed = Date.parse(utcIso);
+  if (!Number.isFinite(parsed)) {
+    return utcIso;
+  }
+  const dt = new Date(parsed);
+  const now = new Date();
+  const isSameLocalDay =
+    dt.getFullYear() === now.getFullYear() &&
+    dt.getMonth() === now.getMonth() &&
+    dt.getDate() === now.getDate();
+
+  try {
+    const timePart = new Intl.DateTimeFormat('vi-VN', {
+      hour: '2-digit',
+      minute: '2-digit',
+    }).format(dt);
+    if (isSameLocalDay) {
+      return `Hôm nay, ${timePart}`;
+    }
+    const datePart = new Intl.DateTimeFormat('vi-VN', {
+      day: '2-digit',
+      month: '2-digit',
+      year: 'numeric',
+    }).format(dt);
+    return `${datePart}, ${timePart}`;
+  } catch {
+    return utcIso;
   }
 }
 
@@ -179,12 +206,12 @@ export function SyncAndBackupPanel({ onDataChanged }: SyncAndBackupPanelProps) {
         return;
       }
       if (!res) {
-        setStatusMessage('Đã hủy xuất gói đồng bộ cục bộ.');
+        setStatusMessage('Đã hủy xuất gói đồng bộ');
         return;
       }
       setLocalExportResult(res);
       setStatusMessage(
-        `Đã xuất gói đồng bộ (${res.eventCount} sự kiện, ${res.blobCount} tệp media).`,
+        `Đã xuất gói đồng bộ (${res.eventCount} sự kiện, ${res.blobCount} tệp đính kèm)`,
       );
       await refreshPanelState();
     });
@@ -196,12 +223,12 @@ export function SyncAndBackupPanel({ onDataChanged }: SyncAndBackupPanelProps) {
         return;
       }
       if (!report) {
-        setStatusMessage('Đã hủy nhập gói đồng bộ cục bộ.');
+        setStatusMessage('Đã hủy nhập gói đồng bộ');
         return;
       }
       setApplyReport(report);
       setStatusMessage(
-        `Đã nhập gói đồng bộ: áp dụng ${report.eventsApplied} sự kiện, tính lại ${report.fsrsCardsReplayed} thẻ FSRS.`,
+        `Đã hợp nhất ${report.eventsApplied} sự kiện và tính lại ${report.fsrsCardsReplayed} thẻ FSRS`,
       );
       await refreshPanelState();
       onDataChanged?.();
@@ -216,8 +243,8 @@ export function SyncAndBackupPanel({ onDataChanged }: SyncAndBackupPanelProps) {
       setSyncStatus(updated);
       setStatusMessage(
         updated.accountLabel
-          ? `Đã kết nối Google Drive (${updated.accountLabel}).`
-          : 'Đã kết nối Google Drive thành công.',
+          ? `Đã kết nối Google Drive (${updated.accountLabel})`
+          : 'Đã kết nối Google Drive',
       );
     });
 
@@ -230,7 +257,7 @@ export function SyncAndBackupPanel({ onDataChanged }: SyncAndBackupPanelProps) {
       setSyncStatus(updated);
       setRemoteBooks(null);
       setCloudRunReport(null);
-      setStatusMessage('Đã ngắt kết nối tài khoản Google Drive khỏi thiết bị này.');
+      setStatusMessage('Đã đăng xuất khỏi Google Drive');
     });
 
   const handleGoogleSyncNow = () =>
@@ -242,7 +269,7 @@ export function SyncAndBackupPanel({ onDataChanged }: SyncAndBackupPanelProps) {
       setCloudRunReport(report);
       setApplyReport(report.applyReport);
       setStatusMessage(
-        `Đồng bộ Google Drive hoàn tất: đẩy ${report.uploadedEvents} sự kiện, kéo ${report.pulledEnvelopes} gói.`,
+        `Đã đồng bộ Google Drive (đẩy ${report.uploadedEvents}, nhận ${report.pulledEnvelopes} gói)`,
       );
       await refreshPanelState();
       onDataChanged?.();
@@ -255,7 +282,7 @@ export function SyncAndBackupPanel({ onDataChanged }: SyncAndBackupPanelProps) {
         return;
       }
       setSyncStatus(updated);
-      setStatusMessage('Đã mở khóa đồng bộ sau khi khôi phục sao lưu.');
+      setStatusMessage('Đã mở khóa đồng bộ sau khôi phục');
     });
 
   const handleResetFromDrive = () =>
@@ -265,9 +292,7 @@ export function SyncAndBackupPanel({ onDataChanged }: SyncAndBackupPanelProps) {
         return;
       }
       setApplyReport(report);
-      setStatusMessage(
-        `Đã đồng bộ lại từ Google Drive: áp dụng ${report.eventsApplied} sự kiện.`,
-      );
+      setStatusMessage(`Đã tải lại ${report.eventsApplied} sự kiện từ Google Drive`);
       await refreshPanelState();
       onDataChanged?.();
     });
@@ -279,7 +304,7 @@ export function SyncAndBackupPanel({ onDataChanged }: SyncAndBackupPanelProps) {
         return;
       }
       setRemoteBooks(list);
-      setStatusMessage(`Tìm thấy ${list.length} sách PDF trong thư mục Drive books/.`);
+      setStatusMessage(`Có ${list.length} sách PDF trên Google Drive`);
     });
 
   const handleUploadSelectedBook = () =>
@@ -291,7 +316,7 @@ export function SyncAndBackupPanel({ onDataChanged }: SyncAndBackupPanelProps) {
       if (unmountedRef.current) {
         return;
       }
-      setStatusMessage(`Đã tải lên Google Drive: ${entry.name} (${formatBytesVi(entry.sizeBytes)}).`);
+      setStatusMessage(`Đã tải lên ${entry.name} (${formatBytesVi(entry.sizeBytes)})`);
       const list = await ashApi.syncDriveListBooks();
       if (!unmountedRef.current) {
         setRemoteBooks(list);
@@ -305,7 +330,7 @@ export function SyncAndBackupPanel({ onDataChanged }: SyncAndBackupPanelProps) {
         return;
       }
       setStatusMessage(
-        `Đã tải sách "${imported.book.title}" về thư viện máy (${imported.book.pageCount} trang).`,
+        `Đã tải "${imported.book.title}" (${imported.book.pageCount} trang)`,
       );
       const list = await ashApi.syncDriveListBooks();
       if (!unmountedRef.current) {
@@ -324,8 +349,8 @@ export function SyncAndBackupPanel({ onDataChanged }: SyncAndBackupPanelProps) {
       setAutoBackupOutcome(outcome);
       setStatusMessage(
         outcome.created
-          ? `Đã tạo bản sao lưu hằng ngày mới (${outcome.verifiedCount}/7 bản được giữ lại).`
-          : `Hôm nay đã có bản sao lưu hợp lệ (${outcome.verifiedCount}/7 bản được giữ lại).`,
+          ? `Đã tạo bản sao lưu hôm nay (${outcome.verifiedCount}/7 bản)`
+          : `Hôm nay đã có bản sao lưu (${outcome.verifiedCount}/7 bản)`,
       );
       await refreshPanelState();
     });
@@ -337,11 +362,11 @@ export function SyncAndBackupPanel({ onDataChanged }: SyncAndBackupPanelProps) {
         return;
       }
       if (!res) {
-        setStatusMessage('Đã hủy xuất tệp sao lưu.');
+        setStatusMessage('Đã hủy xuất sao lưu');
         return;
       }
       setDialogBackupResult(res);
-      setStatusMessage(`Đã xuất sao lưu: ${res.archivePath}`);
+      setStatusMessage(`Đã lưu tệp sao lưu (${formatBytesVi(res.archiveBytes)})`);
       await refreshPanelState();
     });
 
@@ -352,13 +377,11 @@ export function SyncAndBackupPanel({ onDataChanged }: SyncAndBackupPanelProps) {
         return;
       }
       if (!res) {
-        setStatusMessage('Đã hủy khôi phục sao lưu.');
+        setStatusMessage('Đã hủy khôi phục sao lưu');
         return;
       }
       setDialogRestoreResult(res);
-      setStatusMessage(
-        `Khôi phục hoàn tất (${res.restoredFiles} tệp). Đồng bộ đám mây tạm dừng an toàn cho đến khi bạn xác nhận.`,
-      );
+      setStatusMessage(`Đã khôi phục ${res.restoredFiles} tệp`);
       await refreshPanelState();
       onDataChanged?.();
     });
@@ -379,60 +402,14 @@ export function SyncAndBackupPanel({ onDataChanged }: SyncAndBackupPanelProps) {
   );
 
   return (
-    <section
-      aria-label="Đồng bộ 2 lớp và Sao lưu hằng ngày"
+    <div
       data-testid="sync-and-backup-panel"
-      className="flex min-w-0 flex-col gap-4 rounded-xl border p-4"
-      style={{ backgroundColor: 'var(--bg-card)', borderColor: 'var(--border)' }}
+      className="flex flex-col gap-6"
     >
-      <div
-        className="flex flex-wrap items-center justify-between gap-3 border-b pb-3"
-        style={{ borderColor: 'var(--border)' }}
-      >
-        <div className="flex items-center gap-2 text-sm font-semibold">
-          <FolderSync size={16} aria-hidden="true" style={{ color: 'var(--accent)' }} />
-          <span>Đồng bộ Đa thiết bị (2 lớp) &amp; Sao lưu hằng ngày</span>
-        </div>
-
-        <div className="flex flex-wrap items-center gap-2">
-          {syncStatus && (
-            <span
-              className="font-mono tabular-nums rounded-md border px-2.5 py-1 text-xs font-medium"
-              data-testid="sync-status-badge"
-              style={{
-                borderColor: 'var(--border)',
-                backgroundColor: 'var(--bg-raised)',
-                color: syncMeta.color,
-              }}
-            >
-              {syncMeta.label}
-            </span>
-          )}
-          <button
-            type="button"
-            disabled={isBusy || loading}
-            onClick={() => void refreshPanelState()}
-            className="inline-flex min-h-12 items-center gap-1.5 rounded-lg border px-3 text-xs font-medium disabled:opacity-50 md:min-h-9"
-            style={{
-              backgroundColor: 'var(--bg-raised)',
-              borderColor: 'var(--border-strong)',
-              color: 'var(--text-primary)',
-            }}
-          >
-            <RefreshCw size={14} aria-hidden="true" />
-            <span>Làm mới</span>
-          </button>
-        </div>
-      </div>
-
       {statusMessage && (
         <div
-          className="rounded-lg border px-3 py-2 text-xs"
-          style={{
-            borderColor: 'var(--ok)',
-            backgroundColor: 'var(--bg-raised)',
-            color: 'var(--ok)',
-          }}
+          className="settings-alert"
+          style={{ borderColor: 'var(--border-strong)', color: 'var(--ok)' }}
         >
           {statusMessage}
         </div>
@@ -441,341 +418,188 @@ export function SyncAndBackupPanel({ onDataChanged }: SyncAndBackupPanelProps) {
       {errorMessage && (
         <div
           role="alert"
-          className="rounded-lg border px-3 py-2 text-xs"
-          style={{
-            borderColor: 'var(--danger)',
-            backgroundColor: 'var(--bg-raised)',
-            color: 'var(--danger)',
-          }}
+          className="settings-alert"
+          style={{ borderColor: 'var(--danger)', color: 'var(--danger)' }}
         >
           {errorMessage}
         </div>
       )}
 
-      {isPausedAfterRestore && (
-        <div
-          role="status"
-          data-testid="sync-paused-after-restore-banner"
-          className="flex flex-col gap-3 rounded-lg border p-3"
-          style={{
-            borderColor: 'var(--warn)',
-            backgroundColor: 'var(--bg-raised)',
-          }}
-        >
-          <div className="flex items-start gap-2">
-            <ShieldAlert
-              size={16}
-              aria-hidden="true"
-              style={{ color: 'var(--warn)', flexShrink: 0, marginTop: '2px' }}
-            />
-            <div className="min-w-0 flex-1 text-xs">
-              <div className="font-semibold" style={{ color: 'var(--warn)' }}>
-                Đồng bộ đám mây đang tạm dừng sau khi khôi phục sao lưu
-              </div>
-              <p className="mt-1 mb-0 leading-5" style={{ color: 'var(--text-secondary)' }}>
-                Cơ chế bảo vệ đã tạm dừng đẩy dữ liệu lên Google Drive để tránh ghi đè lịch sử trên máy khác. Hãy chọn giữ bản vừa khôi phục làm mốc mới hoặc tải lại các gói sự kiện từ Google Drive.
-              </p>
-            </div>
-          </div>
-
-          <div className="flex flex-wrap gap-2">
-            <button
-              type="button"
-              disabled={isBusy}
-              onClick={handleResumeAfterRestore}
-              data-testid="sync-resume-after-restore-btn"
-              className="inline-flex min-h-12 items-center gap-1.5 rounded-lg px-3 text-xs font-medium disabled:opacity-50 md:min-h-9"
-              style={{
-                backgroundColor: 'var(--accent)',
-                color: 'var(--ash-accent-text)',
-              }}
-            >
-              <FolderSync size={14} aria-hidden="true" />
-              <span>Tiếp tục đồng bộ từ bản hiện tại</span>
-            </button>
-
-            <button
-              type="button"
-              disabled={isBusy}
-              onClick={handleResetFromDrive}
-              data-testid="sync-reset-from-drive-btn"
-              className="inline-flex min-h-12 items-center gap-1.5 rounded-lg border px-3 text-xs font-medium disabled:opacity-50 md:min-h-9"
-              style={{
-                backgroundColor: 'var(--bg-card)',
-                borderColor: 'var(--border-strong)',
-                color: 'var(--text-primary)',
-              }}
-            >
-              <RotateCcw size={14} aria-hidden="true" />
-              <span>Tải lại trạng thái từ Google Drive</span>
-            </button>
-          </div>
-        </div>
-      )}
-
-      <div className="grid min-w-0 gap-4 lg:grid-cols-12">
-        {/* Layer 1: Local Encrypted/Deterministic Sync ZIP */}
-        <div
-          className="flex min-w-0 flex-col gap-3 rounded-lg border p-3 lg:col-span-6"
-          style={{ borderColor: 'var(--border)', backgroundColor: 'var(--bg-raised)' }}
-        >
-          <div className="flex items-center justify-between gap-2">
-            <div className="flex items-center gap-2 text-sm font-medium">
-              <Archive size={16} aria-hidden="true" />
-              <span>Lớp 1 · Đồng bộ cục bộ (ash_sync_v1.zip)</span>
-            </div>
-            <span className="font-mono text-[11px]" style={{ color: 'var(--text-muted)' }}>
-              Hoạt động 100% ngoại tuyến
-            </span>
-          </div>
-
-          {syncStatus ? (
-            <div
-              className="font-mono tabular-nums grid grid-cols-3 gap-2 rounded-md border p-2.5 text-xs"
-              style={{ borderColor: 'var(--border)', backgroundColor: 'var(--bg-card)' }}
-            >
-              <div className="min-w-0">
-                <div style={{ color: 'var(--text-muted)' }}>Device</div>
-                <div className="truncate font-medium" title={syncStatus.deviceId}>
-                  {syncStatus.deviceId.slice(0, 8)}
-                </div>
-              </div>
-              <div>
-                <div style={{ color: 'var(--text-muted)' }}>Outbox chờ</div>
-                <div className="font-semibold" data-testid="sync-pending-outbox">
-                  {syncStatus.pendingOutboxCount}
-                </div>
-              </div>
-              <div>
-                <div style={{ color: 'var(--text-muted)' }}>Đã áp dụng</div>
-                <div className="font-semibold">{syncStatus.appliedEventsCount}</div>
-              </div>
-            </div>
-          ) : (
-            <div
-              className="rounded-md border border-dashed p-2.5 text-xs"
-              style={{ borderColor: 'var(--border)', color: 'var(--text-muted)' }}
-            >
-              Đang đọc trạng thái thiết bị...
-            </div>
-          )}
-
-          <p className="m-0 text-xs leading-5" style={{ color: 'var(--text-secondary)' }}>
-            Xuất lịch sử ôn tập FSRS-5, nhật ký câu hỏi, thẻ Cloze và chú thích PDF ra tệp .zip tất định để hợp nhất an toàn sang máy khác mà không cần Internet.
-          </p>
-
-          <div className="flex flex-wrap gap-2">
-            <button
-              type="button"
-              disabled={isBusy}
-              onClick={handleExportLocalSyncZip}
-              data-testid="sync-export-local-btn"
-              className="inline-flex min-h-12 items-center gap-1.5 rounded-lg px-3 text-xs font-medium disabled:opacity-50 md:min-h-9"
-              style={{
-                backgroundColor: 'var(--accent)',
-                color: 'var(--ash-accent-text)',
-              }}
-            >
-              <Upload size={14} aria-hidden="true" />
-              <span>Xuất gói đồng bộ (.zip)</span>
-            </button>
-
-            <button
-              type="button"
-              disabled={isBusy}
-              onClick={handleImportLocalSyncZip}
-              data-testid="sync-import-local-btn"
-              className="inline-flex min-h-12 items-center gap-1.5 rounded-lg border px-3 text-xs font-medium disabled:opacity-50 md:min-h-9"
-              style={{
-                backgroundColor: 'var(--bg-card)',
-                borderColor: 'var(--border-strong)',
-                color: 'var(--text-primary)',
-              }}
-            >
-              <Download size={14} aria-hidden="true" />
-              <span>Nhập gói đồng bộ (.zip)</span>
-            </button>
-          </div>
-
-          {localExportResult && (
-            <div
-              className="font-mono tabular-nums break-all rounded-md border p-2 text-xs"
-              style={{ borderColor: 'var(--border)', backgroundColor: 'var(--bg-card)' }}
-            >
-              <div>Tệp xuất: {localExportResult.archivePath}</div>
-              <div style={{ color: 'var(--text-muted)' }}>
-                {formatBytesVi(localExportResult.archiveBytes)} · {localExportResult.eventCount} sự kiện · {localExportResult.blobCount} media
-              </div>
-            </div>
-          )}
-
-          {applyReport && (
-            <div
-              className="font-mono tabular-nums rounded-md border p-2 text-xs"
-              data-testid="sync-apply-report"
-              style={{
-                borderColor: 'var(--border)',
-                backgroundColor: 'var(--bg-card)',
-                color: 'var(--ok)',
-              }}
-            >
-              Hợp nhất: {applyReport.envelopesProcessed} gói · +{applyReport.eventsApplied} áp dụng · {applyReport.eventsSkipped} bỏ qua · {applyReport.fsrsCardsReplayed} FSRS tính lại · {applyReport.sessionsImported} phiên học
-            </div>
-          )}
-        </div>
-
-        {/* Layer 2: Google Drive Cloud Sync (Build-time OAuth only) */}
-        <div
-          className="flex min-w-0 flex-col gap-3 rounded-lg border p-3 lg:col-span-6"
-          style={{ borderColor: 'var(--border)', backgroundColor: 'var(--bg-raised)' }}
-        >
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <div className="flex items-center gap-2 text-sm font-medium">
-              {canSignInCloud ? (
-                <Cloud size={16} aria-hidden="true" />
-              ) : (
-                <CloudOff size={16} aria-hidden="true" />
-              )}
-              <span>Lớp 2 · Google Drive ({syncStatus?.driveFolderName ?? 'AnesthesiaStudyHub_Sync'})</span>
-            </div>
-          </div>
-
-          <div
-            className="font-mono tabular-nums flex flex-col gap-1 rounded-md border p-2.5 text-xs"
-            style={{ borderColor: 'var(--border)', backgroundColor: 'var(--bg-card)' }}
+      {/* 1. Google Drive Sync */}
+      <section className="settings-section" aria-label="Đồng bộ Google Drive">
+        <div className="flex items-center justify-between gap-2">
+          <h2 className="settings-section-title">Google Drive</h2>
+          <button
+            type="button"
+            disabled={isBusy || loading}
+            onClick={() => void refreshPanelState()}
+            className="settings-btn-ghost"
+            aria-label="Làm mới trạng thái đồng bộ"
           >
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <span style={{ color: 'var(--text-muted)' }}>Tài khoản Google:</span>
-              <span className="font-medium">
-                {syncStatus?.accountLabel ?? (isSignedIn ? 'Đã kết nối (drive.file)' : 'Chưa đăng nhập')}
-              </span>
+            <RefreshCw size={15} strokeWidth={1.5} aria-hidden="true" />
+            <span>Làm mới</span>
+          </button>
+        </div>
+
+        <div className="settings-group">
+          {isPausedAfterRestore && (
+            <div
+              role="status"
+              data-testid="sync-paused-after-restore-banner"
+              className="settings-row"
+              style={{ backgroundColor: 'var(--warn-soft)' }}
+            >
+              <div className="settings-row-main">
+                <div className="settings-row-label" style={{ color: 'var(--warn)' }}>
+                  Đồng bộ tạm dừng sau khi khôi phục sao lưu
+                </div>
+                <div className="settings-row-desc">
+                  Chọn giữ bản hiện tại hoặc tải lại lịch sử từ Google Drive
+                </div>
+              </div>
+              <div className="settings-row-actions">
+                <button
+                  type="button"
+                  disabled={isBusy}
+                  onClick={handleResumeAfterRestore}
+                  data-testid="sync-resume-after-restore-btn"
+                  className="settings-btn-primary"
+                >
+                  <FolderSync size={15} strokeWidth={1.5} aria-hidden="true" />
+                  <span>Tiếp tục từ bản hiện tại</span>
+                </button>
+                <button
+                  type="button"
+                  disabled={isBusy}
+                  onClick={handleResetFromDrive}
+                  data-testid="sync-reset-from-drive-btn"
+                  className="settings-btn-secondary"
+                >
+                  <RotateCcw size={15} strokeWidth={1.5} aria-hidden="true" />
+                  <span>Tải lại từ Drive</span>
+                </button>
+              </div>
             </div>
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <span style={{ color: 'var(--text-muted)' }}>Đồng bộ gần nhất:</span>
-              <span>{formatEpochMsVi(syncStatus?.lastSuccessfulSyncMs)}</span>
+          )}
+
+          <div className="settings-row">
+            <div className="settings-row-main">
+              <div className="flex items-center gap-2">
+                <span className="settings-row-label">
+                  {syncStatus?.accountLabel ?? 'Đồng bộ đám mây'}
+                </span>
+                <span
+                  className="inline-flex items-center gap-1.5 text-xs font-medium"
+                  data-testid="sync-status-badge"
+                  style={{ color: syncMeta.color }}
+                >
+                  <span
+                    className="settings-dot"
+                    style={{ backgroundColor: syncMeta.color }}
+                    aria-hidden="true"
+                  />
+                  <span>{syncMeta.label}</span>
+                </span>
+              </div>
+              <div className="settings-row-desc">
+                {syncStatus?.lastSuccessfulSyncMs
+                  ? `Cập nhật ${formatEpochMsVi(syncStatus.lastSuccessfulSyncMs)}`
+                  : `Thư mục ${syncStatus?.driveFolderName ?? 'AnesthesiaStudyHub'}`}
+                {syncStatus?.lastErrorCode ? ` · Mã lỗi: ${syncStatus.lastErrorCode}` : ''}
+              </div>
             </div>
-            {syncStatus?.lastErrorCode && (
-              <div className="break-words" style={{ color: 'var(--danger)' }}>
-                Mã lỗi: {syncStatus.lastErrorCode}
+
+            {canSignInCloud && (
+              <div className="settings-row-actions">
+                {!isSignedIn ? (
+                  <button
+                    type="button"
+                    disabled={isBusy || isPausedAfterRestore}
+                    onClick={handleGoogleSignIn}
+                    data-testid="sync-google-signin-btn"
+                    className="settings-btn-primary"
+                  >
+                    <LogIn size={15} strokeWidth={1.5} aria-hidden="true" />
+                    <span>Đăng nhập Google</span>
+                  </button>
+                ) : (
+                  <>
+                    <button
+                      type="button"
+                      disabled={isBusy || isPausedAfterRestore}
+                      onClick={handleGoogleSyncNow}
+                      data-testid="sync-google-run-now-btn"
+                      className="settings-btn-primary"
+                    >
+                      <Cloud size={15} strokeWidth={1.5} aria-hidden="true" />
+                      <span>Đồng bộ ngay</span>
+                    </button>
+                    <button
+                      type="button"
+                      disabled={isBusy}
+                      onClick={handleGoogleSignOut}
+                      data-testid="sync-google-signout-btn"
+                      className="settings-btn-ghost"
+                    >
+                      <LogOut size={15} strokeWidth={1.5} aria-hidden="true" />
+                      <span>Đăng xuất</span>
+                    </button>
+                  </>
+                )}
               </div>
             )}
           </div>
 
-          {!canSignInCloud ? (
-            <div
-              data-testid="sync-oauth-unconfigured-note"
-              className="rounded-md border border-dashed p-2.5 text-xs leading-5"
-              style={{ borderColor: 'var(--border)', color: 'var(--text-muted)' }}
-            >
-              Bản build này chưa gắn cấu hình OAuth Google Drive trong .env.local lúc biên dịch. Hãy xem hướng dẫn tại docs/guides/google-drive-oauth-setup.md để cấu hình Google Cloud Console (OAuth Client Desktop &amp; Android, phạm vi drive.file), hoặc dùng Lớp 1 đồng bộ qua tệp .zip ngay bây giờ.
-            </div>
-          ) : (
-            <div className="flex flex-wrap gap-2">
-              {!isSignedIn ? (
-                <button
-                  type="button"
-                  disabled={isBusy || isPausedAfterRestore}
-                  onClick={handleGoogleSignIn}
-                  data-testid="sync-google-signin-btn"
-                  className="inline-flex min-h-12 items-center gap-1.5 rounded-lg px-3 text-xs font-medium disabled:opacity-50 md:min-h-9"
-                  style={{
-                    backgroundColor: 'var(--accent)',
-                    color: 'var(--ash-accent-text)',
-                  }}
-                >
-                  <LogIn size={14} aria-hidden="true" />
-                  <span>Đăng nhập Google Drive</span>
-                </button>
-              ) : (
-                <>
-                  <button
-                    type="button"
-                    disabled={isBusy || isPausedAfterRestore}
-                    onClick={handleGoogleSyncNow}
-                    data-testid="sync-google-run-now-btn"
-                    className="inline-flex min-h-12 items-center gap-1.5 rounded-lg px-3 text-xs font-medium disabled:opacity-50 md:min-h-9"
-                    style={{
-                      backgroundColor: 'var(--accent)',
-                      color: 'var(--ash-accent-text)',
-                    }}
-                  >
-                    <FolderSync size={14} aria-hidden="true" />
-                    <span>Đồng bộ ngay</span>
-                  </button>
-
-                  <button
-                    type="button"
-                    disabled={isBusy}
-                    onClick={handleGoogleSignOut}
-                    data-testid="sync-google-signout-btn"
-                    className="inline-flex min-h-12 items-center gap-1.5 rounded-lg border px-3 text-xs font-medium disabled:opacity-50 md:min-h-9"
-                    style={{
-                      backgroundColor: 'var(--bg-card)',
-                      borderColor: 'var(--border-strong)',
-                      color: 'var(--text-primary)',
-                    }}
-                  >
-                    <LogOut size={14} aria-hidden="true" />
-                    <span>Đăng xuất Google</span>
-                  </button>
-                </>
-              )}
-            </div>
+          {!canSignInCloud && (
+            <details className="settings-details">
+              <summary>Chưa bật OAuth Google Drive · Xem cách cấu hình</summary>
+              <div
+                data-testid="sync-oauth-unconfigured-note"
+                className="settings-details-body"
+              >
+                Bản build này chưa gắn thông số OAuth trong .env.local lúc biên dịch. Hãy xem hướng dẫn tại docs/guides/google-drive-oauth-setup.md để cấu hình Google Cloud Console, hoặc dùng gói đồng bộ ngoại tuyến bên dưới.
+              </div>
+            </details>
           )}
 
           {cloudRunReport && (
             <div
-              className="font-mono tabular-nums rounded-md border p-2 text-xs"
+              className="settings-inline-note"
               data-testid="sync-cloud-run-report"
-              style={{
-                borderColor: 'var(--border)',
-                backgroundColor: 'var(--bg-card)',
-                color: 'var(--ok)',
-              }}
+              style={{ color: 'var(--ok)' }}
             >
               Đẩy: {cloudRunReport.uploadedEvents} sự kiện, {cloudRunReport.uploadedBlobs} media · Kéo: {cloudRunReport.pulledEnvelopes} gói · Áp dụng: {cloudRunReport.applyReport.eventsApplied}
             </div>
           )}
 
           {canUseDriveBooks && (
-            <div
-              className="flex flex-col gap-2 rounded-md border p-2.5"
-              style={{ borderColor: 'var(--border)', backgroundColor: 'var(--bg-card)' }}
-            >
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <span className="flex items-center gap-1.5 text-xs font-medium">
-                  <BookOpen size={14} aria-hidden="true" />
-                  <span>Sách PDF trên Drive (books/ · tùy chọn)</span>
-                </span>
+            <div className="settings-row">
+              <div className="settings-row-main">
+                <div className="settings-row-label">Sách PDF trên Drive</div>
+                <div className="settings-row-desc">
+                  Tải sách giáo khoa từ thư mục books/ giữa các máy
+                </div>
+              </div>
+              <div className="settings-row-actions">
                 <button
                   type="button"
                   disabled={isBusy}
                   onClick={handleLoadRemoteBooks}
                   data-testid="sync-drive-list-books-btn"
-                  className="inline-flex min-h-12 items-center gap-1 rounded-md border px-2.5 text-xs font-medium disabled:opacity-50 md:min-h-8"
-                  style={{
-                    backgroundColor: 'var(--bg-raised)',
-                    borderColor: 'var(--border-strong)',
-                    color: 'var(--text-primary)',
-                  }}
+                  className="settings-btn-secondary"
                 >
-                  <RefreshCw size={12} aria-hidden="true" />
-                  <span>Liệt kê PDF Drive</span>
+                  <RefreshCw size={15} strokeWidth={1.5} aria-hidden="true" />
+                  <span>Liệt kê sách</span>
                 </button>
               </div>
 
               {localBooks.length > 0 && (
-                <div className="flex flex-wrap items-center gap-2">
+                <div className="mt-2 flex w-full flex-wrap items-center gap-2">
                   <select
                     aria-label="Chọn sách PDF trên máy để tải lên Google Drive"
                     value={selectedUploadBookId}
                     onChange={(e) => setSelectedUploadBookId(e.target.value)}
-                    className="min-h-12 min-w-0 flex-1 rounded-md border px-2 text-xs md:min-h-8"
-                    style={{
-                      backgroundColor: 'var(--bg-raised)',
-                      borderColor: 'var(--border-strong)',
-                      color: 'var(--text-primary)',
-                    }}
+                    className="settings-input min-w-0 flex-1"
                   >
                     {localBooks.map((book) => (
                       <option key={book.id} value={book.id}>
@@ -788,35 +612,28 @@ export function SyncAndBackupPanel({ onDataChanged }: SyncAndBackupPanelProps) {
                     disabled={isBusy || !selectedUploadBookId}
                     onClick={handleUploadSelectedBook}
                     data-testid="sync-drive-upload-book-btn"
-                    className="inline-flex min-h-12 shrink-0 items-center gap-1 rounded-md border px-2.5 text-xs font-medium disabled:opacity-50 md:min-h-8"
-                    style={{
-                      backgroundColor: 'var(--bg-raised)',
-                      borderColor: 'var(--border-strong)',
-                      color: 'var(--text-primary)',
-                    }}
+                    className="settings-btn-secondary shrink-0"
                   >
-                    <Upload size={12} aria-hidden="true" />
-                    <span>Tải PDF lên Drive</span>
+                    <Upload size={15} strokeWidth={1.5} aria-hidden="true" />
+                    <span>Tải lên Drive</span>
                   </button>
                 </div>
               )}
 
               {remoteBooks !== null && (
-                <div className="flex max-h-40 flex-col gap-1.5 overflow-auto">
+                <div className="mt-2 flex w-full flex-col gap-2">
                   {remoteBooks.length === 0 ? (
-                    <div className="text-xs" style={{ color: 'var(--text-muted)' }}>
-                      Chưa có tệp PDF nào trong thư mục books/ trên Drive.
-                    </div>
+                    <div className="settings-row-desc">Chưa có tệp PDF nào trên Drive</div>
                   ) : (
                     remoteBooks.map((rb) => (
                       <div
                         key={rb.driveFileId}
-                        className="flex flex-wrap items-center justify-between gap-2 rounded border px-2 py-1.5 text-xs"
-                        style={{ borderColor: 'var(--border)', backgroundColor: 'var(--bg-raised)' }}
+                        className="flex flex-wrap items-center justify-between gap-2 border-t pt-2"
+                        style={{ borderColor: 'var(--border)' }}
                       >
                         <div className="min-w-0 flex-1">
-                          <div className="truncate font-medium">{rb.name}</div>
-                          <div className="font-mono tabular-nums" style={{ color: 'var(--text-muted)' }}>
+                          <div className="truncate text-sm font-medium">{rb.name}</div>
+                          <div className="settings-row-meta">
                             {formatBytesVi(rb.sizeBytes)} · {rb.localPresent ? 'Đã có trên máy' : 'Chưa tải về'}
                           </div>
                         </div>
@@ -826,13 +643,9 @@ export function SyncAndBackupPanel({ onDataChanged }: SyncAndBackupPanelProps) {
                             disabled={isBusy}
                             onClick={() => handleDownloadRemoteBook(rb)}
                             data-testid={`sync-drive-download-${rb.driveFileId}`}
-                            className="inline-flex min-h-12 shrink-0 items-center gap-1 rounded-md px-2.5 text-xs font-medium disabled:opacity-50 md:min-h-8"
-                            style={{
-                              backgroundColor: 'var(--accent)',
-                              color: 'var(--ash-accent-text)',
-                            }}
+                            className="settings-btn-secondary"
                           >
-                            <Download size={12} aria-hidden="true" />
+                            <Download size={15} strokeWidth={1.5} aria-hidden="true" />
                             <span>Tải về</span>
                           </button>
                         )}
@@ -844,129 +657,166 @@ export function SyncAndBackupPanel({ onDataChanged }: SyncAndBackupPanelProps) {
             </div>
           )}
         </div>
-      </div>
+      </section>
 
-      {/* Daily Verified Auto-Backup Rotation (max 7 copies) */}
-      <div
-        className="flex min-w-0 flex-col gap-3 rounded-lg border p-3"
-        style={{ borderColor: 'var(--border)', backgroundColor: 'var(--bg-raised)' }}
-      >
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <div className="flex items-center gap-2 text-sm font-medium">
-            <HardDriveDownload size={16} aria-hidden="true" />
-            <span>Sao lưu tự động hằng ngày (tối đa 7 bản đã xác minh SHA-256)</span>
-          </div>
+      {/* 2. Layer 1: Offline Local ZIP Sync */}
+      <section className="settings-section" aria-label="Đồng bộ ngoại tuyến">
+        <h2 className="settings-section-title">Đồng bộ ngoại tuyến</h2>
 
-          <label className="inline-flex min-h-12 cursor-pointer items-center gap-2 text-xs md:min-h-9">
-            <input
-              type="checkbox"
-              checked={includePdfsBackup}
-              onChange={(e) => setIncludePdfsBackup(e.target.checked)}
-            />
-            <span>Kèm PDF khi xuất qua hộp thoại</span>
-          </label>
-        </div>
-
-        <div className="flex flex-wrap gap-2">
-          <button
-            type="button"
-            disabled={isBusy}
-            onClick={handleRunDailyAutoBackupCheck}
-            data-testid="backup-daily-check-btn"
-            className="inline-flex min-h-12 items-center gap-1.5 rounded-lg border px-3 text-xs font-medium disabled:opacity-50 md:min-h-9"
-            style={{
-              backgroundColor: 'var(--bg-card)',
-              borderColor: 'var(--border-strong)',
-              color: 'var(--text-primary)',
-            }}
-          >
-            <RefreshCw size={14} aria-hidden="true" />
-            <span>Kiểm tra &amp; tạo sao lưu hôm nay</span>
-          </button>
-
-          <button
-            type="button"
-            disabled={isBusy}
-            onClick={handleExportBackupDialog}
-            data-testid="backup-export-dialog-btn"
-            className="inline-flex min-h-12 items-center gap-1.5 rounded-lg px-3 text-xs font-medium disabled:opacity-50 md:min-h-9"
-            style={{
-              backgroundColor: 'var(--accent)',
-              color: 'var(--ash-accent-text)',
-            }}
-          >
-            <Archive size={14} aria-hidden="true" />
-            <span>Xuất sao lưu qua hộp thoại...</span>
-          </button>
-
-          <button
-            type="button"
-            disabled={isBusy}
-            onClick={handleRestoreBackupDialog}
-            data-testid="backup-restore-dialog-btn"
-            className="inline-flex min-h-12 items-center gap-1.5 rounded-lg border px-3 text-xs font-medium disabled:opacity-50 md:min-h-9"
-            style={{
-              backgroundColor: 'var(--bg-card)',
-              borderColor: 'var(--border-strong)',
-              color: 'var(--text-primary)',
-            }}
-          >
-            <RotateCcw size={14} aria-hidden="true" />
-            <span>Khôi phục từ tệp sao lưu...</span>
-          </button>
-        </div>
-
-        {autoBackupOutcome && (
-          <div
-            className="font-mono tabular-nums rounded-md border p-2 text-xs"
-            style={{ borderColor: 'var(--border)', backgroundColor: 'var(--bg-card)' }}
-          >
-            Auto-backup: created={String(autoBackupOutcome.created)} · verified={autoBackupOutcome.verifiedCount} · pruned={autoBackupOutcome.prunedCount}
-          </div>
-        )}
-
-        {dialogBackupResult && (
-          <div
-            className="font-mono tabular-nums break-all rounded-md border p-2 text-xs"
-            style={{ borderColor: 'var(--border)', backgroundColor: 'var(--bg-card)', color: 'var(--ok)' }}
-          >
-            {dialogBackupResult.archivePath} ({formatBytesVi(dialogBackupResult.archiveBytes)}, {dialogBackupResult.fileCount} tệp)
-          </div>
-        )}
-
-        {dialogRestoreResult && (
-          <div
-            className="font-mono tabular-nums rounded-md border p-2 text-xs"
-            style={{ borderColor: 'var(--border)', backgroundColor: 'var(--bg-card)', color: 'var(--ok)' }}
-          >
-            Đã khôi phục schema v{dialogRestoreResult.schemaVersion} · {dialogRestoreResult.restoredFiles} tệp · {dialogRestoreResult.restoredPdfs} PDF
-          </div>
-        )}
-
-        <div className="flex flex-col gap-1.5" data-testid="verified-backups-list">
-          {verifiedBackups.length === 0 ? (
-            <div
-              className="rounded-md border border-dashed p-3 text-xs"
-              style={{ borderColor: 'var(--border)', color: 'var(--text-muted)' }}
-            >
-              Chưa có bản sao lưu tự động nào được ghi nhận trong data/backups/.
-            </div>
-          ) : (
-            verifiedBackups.map((entry) => (
-              <div
-                key={entry.fileName}
-                className="font-mono tabular-nums flex flex-wrap items-center justify-between gap-2 rounded-md border px-2.5 py-2 text-xs"
-                style={{ borderColor: 'var(--border)', backgroundColor: 'var(--bg-card)' }}
-              >
-                <span className="truncate font-medium">{entry.fileName}</span>
-                <span style={{ color: 'var(--text-muted)' }}>
-                  {entry.createdAtUtc} · v{entry.schemaVersion} · {entry.fileCount} tệp · {formatBytesVi(entry.archiveBytes)} · {entry.includesPdfs ? 'Có PDF' : 'Chỉ dữ liệu'}
-                </span>
+        <div className="settings-group">
+          <div className="settings-row">
+            <div className="settings-row-main">
+              <div className="settings-row-label">Gói đồng bộ (.zip)</div>
+              <div className="settings-row-desc">
+                <span data-testid="sync-pending-outbox" className="tabular-nums">
+                  {syncStatus ? syncStatus.pendingOutboxCount : 0}
+                </span>{' '}
+                thay đổi chờ ·{' '}
+                <span className="tabular-nums">{syncStatus ? syncStatus.appliedEventsCount : 0}</span>{' '}
+                đã hợp nhất
               </div>
-            ))
+            </div>
+
+            <div className="settings-row-actions">
+              <button
+                type="button"
+                disabled={isBusy}
+                onClick={handleExportLocalSyncZip}
+                data-testid="sync-export-local-btn"
+                className="settings-btn-secondary"
+              >
+                <Upload size={15} strokeWidth={1.5} aria-hidden="true" />
+                <span>Xuất gói .zip</span>
+              </button>
+              <button
+                type="button"
+                disabled={isBusy}
+                onClick={handleImportLocalSyncZip}
+                data-testid="sync-import-local-btn"
+                className="settings-btn-secondary"
+              >
+                <Download size={15} strokeWidth={1.5} aria-hidden="true" />
+                <span>Nhập gói .zip</span>
+              </button>
+            </div>
+          </div>
+
+          {localExportResult && (
+            <div className="settings-inline-note break-all">
+              {localExportResult.archivePath} · {formatBytesVi(localExportResult.archiveBytes)}
+            </div>
+          )}
+
+          {applyReport && (
+            <div
+              className="settings-inline-note"
+              data-testid="sync-apply-report"
+              style={{ color: 'var(--ok)' }}
+            >
+              Hợp nhất: {applyReport.envelopesProcessed} gói · +{applyReport.eventsApplied} áp dụng · {applyReport.eventsSkipped} bỏ qua · {applyReport.fsrsCardsReplayed} FSRS tính lại · {applyReport.sessionsImported} phiên học
+            </div>
           )}
         </div>
-      </div>
-    </section>
+      </section>
+
+      {/* 3. Daily Auto-Backup */}
+      <section className="settings-section" aria-label="Sao lưu dữ liệu">
+        <h2 className="settings-section-title">Sao lưu</h2>
+
+        <div className="settings-group">
+          <div className="settings-row">
+            <div className="settings-row-main">
+              <div className="settings-row-label">Sao lưu tự động hằng ngày</div>
+              <div className="settings-row-desc">
+                Tự lưu khi mở ứng dụng, giữ tối đa 7 bản mới nhất
+              </div>
+            </div>
+            <div className="settings-row-actions">
+              <button
+                type="button"
+                disabled={isBusy}
+                onClick={handleRunDailyAutoBackupCheck}
+                data-testid="backup-daily-check-btn"
+                className="settings-btn-secondary"
+              >
+                <Archive size={15} strokeWidth={1.5} aria-hidden="true" />
+                <span>Sao lưu ngay</span>
+              </button>
+              <button
+                type="button"
+                disabled={isBusy}
+                onClick={handleExportBackupDialog}
+                data-testid="backup-export-dialog-btn"
+                className="settings-btn-secondary"
+              >
+                <span>Xuất...</span>
+              </button>
+              <button
+                type="button"
+                disabled={isBusy}
+                onClick={handleRestoreBackupDialog}
+                data-testid="backup-restore-dialog-btn"
+                className="settings-btn-secondary"
+              >
+                <span>Khôi phục...</span>
+              </button>
+            </div>
+          </div>
+
+          <div className="settings-row">
+            <div className="settings-row-main">
+              <div className="settings-row-label">Kèm sách PDF khi xuất thủ công</div>
+              <div className="settings-row-desc">
+                Tăng dung lượng tệp .zip nếu đã nhập nhiều giáo trình lớn
+              </div>
+            </div>
+            <label className="inline-flex min-h-12 cursor-pointer items-center md:min-h-8">
+              <input
+                type="checkbox"
+                checked={includePdfsBackup}
+                onChange={(e) => setIncludePdfsBackup(e.target.checked)}
+                aria-label="Kèm sách PDF khi xuất thủ công"
+              />
+            </label>
+          </div>
+
+          {(autoBackupOutcome || dialogBackupResult || dialogRestoreResult) && (
+            <div className="settings-inline-note">
+              {autoBackupOutcome &&
+                `Hôm nay: ${autoBackupOutcome.verifiedCount}/7 bản được giữ`}
+              {dialogBackupResult &&
+                ` · Đã xuất ${formatBytesVi(dialogBackupResult.archiveBytes)}`}
+              {dialogRestoreResult &&
+                ` · Đã khôi phục ${dialogRestoreResult.restoredFiles} tệp`}
+            </div>
+          )}
+
+          <div data-testid="verified-backups-list">
+            {verifiedBackups.length === 0 ? (
+              <div className="settings-row">
+                <div className="settings-row-desc">Chưa có bản sao lưu nào</div>
+              </div>
+            ) : (
+              verifiedBackups.map((entry) => (
+                <div key={entry.fileName} className="settings-row">
+                  <div className="settings-row-main">
+                    <div className="settings-row-label">
+                      {formatBackupTimestampVi(entry.createdAtUtc)}
+                    </div>
+                    <div className="settings-row-meta truncate" title={entry.fileName}>
+                      {entry.fileName}
+                    </div>
+                  </div>
+                  <div className="settings-row-meta text-right">
+                    {formatBytesVi(entry.archiveBytes)} ·{' '}
+                    {entry.includesPdfs ? 'Gồm PDF' : 'Chỉ dữ liệu'}
+                  </div>
+                </div>
+              ))
+            )}
+          </div>
+        </div>
+      </section>
+    </div>
   );
 }
