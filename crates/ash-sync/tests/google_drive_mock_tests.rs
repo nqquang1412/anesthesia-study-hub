@@ -1,0 +1,897 @@
+use std::collections::HashMap;
+use std::fs;
+use std::path::{Path, PathBuf};
+use std::sync::{Arc, Mutex, MutexGuard, OnceLock};
+
+use ash_core::db::{ensure_sync_device_state, mark_sync_paused_after_restore, open_database};
+use ash_core::flashcards::media::ingest_flashcard_image_bytes;
+use ash_core::flashcards::store::{CreateFlashcardInput, create_flashcard, get_flashcard, list_flashcards, review_flashcard};
+use ash_core::flashcards::{FlashcardCardType, FlashcardImageRef, FlashcardSourceKind};
+use ash_core::library::PdfEngine;
+use ash_core::library::store::{get_library_book, list_library_books, register_imported_pdf_in_library};
+use ash_core::srs::{SrsRating, get_srs_card};
+use ash_storage::{StorageLayout, resolve_android_data_root};
+use ash_sync::{
+    DRIVE_FILE_SCOPE, GoogleDriveClient, HttpBody, HttpMethod, HttpRequest, HttpResponse,
+    OAuthBuildConfig, OAuthTokenStore, SealedOAuthToken, SyncError, SyncHttpClient,
+    SyncStatusKind, exchange_code_and_persist, validate_google_https_url,
+};
+use serde_json::{Value, json};
+use tempfile::TempDir;
+use uuid::Uuid;
+
+const ONE_BY_ONE_PNG: &[u8] = &[
+    0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, 0x00, 0x00, 0x00, 0x0D, 0x49, 0x48, 0x44,
+    0x52, 0x00, 0x00, 0x00, 0x01, 0x00, 0x00, 0x00, 0x01, 0x08, 0x06, 0x00, 0x00, 0x00, 0x1F,
+    0x15, 0xC4, 0x89, 0x00, 0x00, 0x00, 0x0A, 0x49, 0x44, 0x41, 0x54, 0x78, 0x9C, 0x63, 0x00,
+    0x01, 0x00, 0x00, 0x05, 0x00, 0x01, 0x0D, 0x0A, 0x2D, 0xB4, 0x00, 0x00, 0x00, 0x00, 0x49,
+    0x45, 0x4E, 0x44, 0xAE, 0x42, 0x60, 0x82,
+];
+
+struct TestPdfEngineGuard {
+    _lock: MutexGuard<'static, ()>,
+    engine: Arc<PdfEngine>,
+}
+
+impl Drop for TestPdfEngineGuard {
+    fn drop(&mut self) {
+        let _ = self.engine.close_all_books();
+    }
+}
+
+fn acquire_pdf_engine() -> TestPdfEngineGuard {
+    static LOCK: OnceLock<Mutex<()>> = OnceLock::new();
+    static ENGINE: OnceLock<Arc<PdfEngine>> = OnceLock::new();
+    let lock = LOCK
+        .get_or_init(|| Mutex::new(()))
+        .lock()
+        .unwrap_or_else(|e| e.into_inner());
+    let pdfium_path = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+        .join("..")
+        .join("..")
+        .join("src-tauri")
+        .join("vendor")
+        .join("pdfium")
+        .join("win-x64")
+        .join("pdfium.dll");
+    let engine = Arc::clone(
+        ENGINE.get_or_init(|| Arc::new(PdfEngine::new(Some(pdfium_path), 512 * 1024).unwrap())),
+    );
+    let _ = engine.close_all_books();
+    TestPdfEngineGuard {
+        _lock: lock,
+        engine,
+    }
+}
+
+fn build_test_pdf_bytes(text: &str, title: &str) -> Vec<u8> {
+    let mut out = Vec::new();
+    out.extend_from_slice(b"%PDF-1.4\n");
+    let mut offsets = [0usize; 7];
+
+    offsets[1] = out.len();
+    out.extend_from_slice(b"1 0 obj\n<< /Type /Catalog /Pages 2 0 R >>\nendobj\n");
+    offsets[2] = out.len();
+    out.extend_from_slice(b"2 0 obj\n<< /Type /Pages /Kids [4 0 R] /Count 1 >>\nendobj\n");
+    offsets[3] = out.len();
+    out.extend_from_slice(
+        b"3 0 obj\n<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>\nendobj\n",
+    );
+    offsets[4] = out.len();
+    out.extend_from_slice(
+        b"4 0 obj\n<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 3 0 R >> >> /Contents 5 0 R >>\nendobj\n",
+    );
+    let stream = format!("BT /F1 18 Tf 72 720 Td ({text}) Tj ET");
+    offsets[5] = out.len();
+    out.extend_from_slice(
+        format!(
+            "5 0 obj\n<< /Length {} >>\nstream\n{stream}\nendstream\nendobj\n",
+            stream.len()
+        )
+        .as_bytes(),
+    );
+    offsets[6] = out.len();
+    out.extend_from_slice(format!("6 0 obj\n<< /Title ({title}) >>\nendobj\n").as_bytes());
+
+    let xref_offset = out.len();
+    out.extend_from_slice(b"xref\n0 7\n0000000000 65535 f \n");
+    for off in offsets.iter().skip(1) {
+        out.extend_from_slice(format!("{off:010} 00000 n \n").as_bytes());
+    }
+    out.extend_from_slice(
+        format!("trailer\n<< /Size 7 /Root 1 0 R /Info 6 0 R >>\nstartxref\n{xref_offset}\n%%EOF\n")
+            .as_bytes(),
+    );
+    out
+}
+
+#[derive(Default)]
+struct InMemoryTokenStore {
+    token: Mutex<Option<SealedOAuthToken>>,
+}
+
+impl InMemoryTokenStore {
+    fn new(tok: Option<SealedOAuthToken>) -> Self {
+        Self {
+            token: Mutex::new(tok),
+        }
+    }
+}
+
+impl OAuthTokenStore for InMemoryTokenStore {
+    fn load(&self) -> Result<Option<SealedOAuthToken>, SyncError> {
+        Ok(self.token.lock().unwrap().clone())
+    }
+
+    fn save(&self, token: &SealedOAuthToken) -> Result<(), SyncError> {
+        *self.token.lock().unwrap() = Some(token.clone());
+        Ok(())
+    }
+
+    fn delete(&self) -> Result<(), SyncError> {
+        *self.token.lock().unwrap() = None;
+        Ok(())
+    }
+}
+
+#[derive(Clone)]
+struct MockDriveFile {
+    id: String,
+    name: String,
+    mime_type: String,
+    parents: Vec<String>,
+    bytes: Vec<u8>,
+    app_properties: HashMap<String, String>,
+    trashed: bool,
+}
+
+#[derive(Clone)]
+struct PendingResumableUpload {
+    name: String,
+    parents: Vec<String>,
+    mime_type: String,
+    app_properties: HashMap<String, String>,
+}
+
+#[derive(Default)]
+struct MockDriveState {
+    next_id: usize,
+    files: HashMap<String, MockDriveFile>,
+    resumables: HashMap<String, PendingResumableUpload>,
+    request_count: usize,
+    force_401_on_drive: bool,
+    reject_refresh: bool,
+}
+
+#[derive(Clone)]
+struct MockDriveHttpClient {
+    state: Arc<Mutex<MockDriveState>>,
+}
+
+impl MockDriveHttpClient {
+    fn new() -> Self {
+        Self {
+            state: Arc::new(Mutex::new(MockDriveState::default())),
+        }
+    }
+
+    fn request_count(&self) -> usize {
+        self.state.lock().unwrap().request_count
+    }
+
+    fn corrupt_remote_book_bytes(&self, file_id: &str, replacement: &[u8]) {
+        let mut st = self.state.lock().unwrap();
+        if let Some(f) = st.files.get_mut(file_id) {
+            f.bytes = replacement.to_vec();
+        }
+    }
+}
+
+impl SyncHttpClient for MockDriveHttpClient {
+    fn execute(&self, request: HttpRequest) -> Result<HttpResponse, SyncError> {
+        let parsed = validate_google_https_url(&request.url)?;
+        let mut st = self.state.lock().unwrap();
+        st.request_count += 1;
+
+        let body_bytes = match &request.body {
+            HttpBody::Empty => Vec::new(),
+            HttpBody::Bytes(b) => b.clone(),
+            HttpBody::FilePath(p) => fs::read(p)?,
+        };
+
+        if parsed.host == "oauth2.googleapis.com" && parsed.path_and_query.starts_with("/token") {
+            let body_str = String::from_utf8_lossy(&body_bytes);
+            if body_str.contains("grant_type=refresh_token") && st.reject_refresh {
+                return Ok(HttpResponse {
+                    status: 400,
+                    headers: Vec::new(),
+                    body: br#"{"error":"invalid_grant"}"#.to_vec(),
+                });
+            }
+            let payload = json!({
+                "access_token": "fresh-mock-access-token",
+                "refresh_token": "mock-refresh-token",
+                "expires_in": 3600,
+                "scope": DRIVE_FILE_SCOPE,
+            });
+            return Ok(HttpResponse {
+                status: 200,
+                headers: Vec::new(),
+                body: serde_json::to_vec(&payload)?,
+            });
+        }
+
+        let auth = request
+            .headers
+            .iter()
+            .find(|(k, _)| k.eq_ignore_ascii_case("Authorization"))
+            .map(|(_, v)| v.as_str())
+            .unwrap_or_default();
+        if auth != "Bearer mock-access-token" && auth != "Bearer fresh-mock-access-token" {
+            return Ok(HttpResponse {
+                status: 401,
+                headers: Vec::new(),
+                body: br#"{"error":"unauthorized"}"#.to_vec(),
+            });
+        }
+        if st.force_401_on_drive {
+            return Ok(HttpResponse {
+                status: 401,
+                headers: Vec::new(),
+                body: br#"{"error":{"code":401,"message":"Invalid Credentials"}}"#.to_vec(),
+            });
+        }
+
+        if parsed.path_and_query.starts_with("/drive/v3/about") {
+            return Ok(HttpResponse {
+                status: 200,
+                headers: Vec::new(),
+                body: serde_json::to_vec(&json!({
+                    "user": {
+                        "emailAddress": "doctor@anesthesia.local",
+                        "displayName": "Dr. Nguyen"
+                    }
+                }))?,
+            });
+        }
+
+        // Resumable PUT finish
+        if request.method == HttpMethod::Put
+            && let Some((_, upload_id)) = parsed.path_and_query.split_once("upload_id=")
+        {
+            let clean_uid = upload_id.split('&').next().unwrap_or(upload_id);
+            let pending = st.resumables.remove(clean_uid).ok_or_else(|| {
+                SyncError::DriveError("unknown mock resumable upload_id".into())
+            })?;
+            st.next_id += 1;
+            let file_id = format!("drive-file-{}", st.next_id);
+            let meta = MockDriveFile {
+                id: file_id.clone(),
+                name: pending.name,
+                mime_type: pending.mime_type,
+                parents: pending.parents,
+                bytes: body_bytes,
+                app_properties: pending.app_properties,
+                trashed: false,
+            };
+            let json_out = file_meta_json(&meta);
+            st.files.insert(file_id, meta);
+            return Ok(HttpResponse {
+                status: 200,
+                headers: Vec::new(),
+                body: serde_json::to_vec(&json_out)?,
+            });
+        }
+
+        // Resumable upload init
+        if request.method == HttpMethod::Post
+            && parsed.path_and_query.starts_with("/upload/drive/v3/files")
+            && parsed.path_and_query.contains("uploadType=resumable")
+        {
+            let v: Value = serde_json::from_slice(&body_bytes)?;
+            st.next_id += 1;
+            let uid = format!("up-{}", st.next_id);
+            st.resumables.insert(
+                uid.clone(),
+                PendingResumableUpload {
+                    name: v["name"].as_str().unwrap_or("book.pdf").to_string(),
+                    parents: v["parents"]
+                        .as_array()
+                        .map(|a| a.iter().filter_map(|x| x.as_str().map(str::to_string)).collect())
+                        .unwrap_or_default(),
+                    mime_type: v["mimeType"].as_str().unwrap_or("application/pdf").to_string(),
+                    app_properties: parse_app_props(&v["appProperties"]),
+                },
+            );
+            return Ok(HttpResponse {
+                status: 200,
+                headers: vec![(
+                    "Location".to_string(),
+                    format!("https://www.googleapis.com/upload/drive/v3/files?uploadType=resumable&upload_id={uid}"),
+                )],
+                body: Vec::new(),
+            });
+        }
+
+        // Multipart upload POST (create) or PATCH (update existing)
+        if parsed.path_and_query.starts_with("/upload/drive/v3/files")
+            && parsed.path_and_query.contains("uploadType=multipart")
+        {
+            let ct = request
+                .headers
+                .iter()
+                .find(|(k, _)| k.eq_ignore_ascii_case("Content-Type"))
+                .map(|(_, v)| v.as_str())
+                .unwrap_or_default();
+            let boundary = ct.split("boundary=").nth(1).unwrap_or_default().trim();
+            let (meta_json, media_bytes) = parse_multipart_related(boundary, &body_bytes);
+
+            if request.method == HttpMethod::Patch {
+                let path_only = parsed.path_and_query.split('?').next().unwrap_or_default();
+                let fid = path_only.trim_start_matches("/upload/drive/v3/files/");
+                let f = st.files.get_mut(fid).ok_or_else(|| {
+                    SyncError::HttpError {
+                        status: 404,
+                        message: "file not found".into(),
+                    }
+                })?;
+                if let Some(n) = meta_json["name"].as_str() {
+                    f.name = n.to_string();
+                }
+                f.bytes = media_bytes;
+                let json_out = file_meta_json(f);
+                return Ok(HttpResponse {
+                    status: 200,
+                    headers: Vec::new(),
+                    body: serde_json::to_vec(&json_out)?,
+                });
+            }
+
+            st.next_id += 1;
+            let file_id = format!("drive-file-{}", st.next_id);
+            let meta = MockDriveFile {
+                id: file_id.clone(),
+                name: meta_json["name"].as_str().unwrap_or("file").to_string(),
+                mime_type: "application/octet-stream".to_string(),
+                parents: meta_json["parents"]
+                    .as_array()
+                    .map(|a| a.iter().filter_map(|x| x.as_str().map(str::to_string)).collect())
+                    .unwrap_or_default(),
+                bytes: media_bytes,
+                app_properties: parse_app_props(&meta_json["appProperties"]),
+                trashed: false,
+            };
+            let json_out = file_meta_json(&meta);
+            st.files.insert(file_id, meta);
+            return Ok(HttpResponse {
+                status: 200,
+                headers: Vec::new(),
+                body: serde_json::to_vec(&json_out)?,
+            });
+        }
+
+        // Metadata folder create
+        if request.method == HttpMethod::Post && parsed.path_and_query.starts_with("/drive/v3/files")
+        {
+            let v: Value = serde_json::from_slice(&body_bytes)?;
+            st.next_id += 1;
+            let folder_id = format!("drive-folder-{}", st.next_id);
+            let meta = MockDriveFile {
+                id: folder_id.clone(),
+                name: v["name"].as_str().unwrap_or("Folder").to_string(),
+                mime_type: v["mimeType"]
+                    .as_str()
+                    .unwrap_or("application/vnd.google-apps.folder")
+                    .to_string(),
+                parents: v["parents"]
+                    .as_array()
+                    .map(|a| a.iter().filter_map(|x| x.as_str().map(str::to_string)).collect())
+                    .unwrap_or_default(),
+                bytes: Vec::new(),
+                app_properties: HashMap::new(),
+                trashed: false,
+            };
+            let json_out = file_meta_json(&meta);
+            st.files.insert(folder_id, meta);
+            return Ok(HttpResponse {
+                status: 200,
+                headers: Vec::new(),
+                body: serde_json::to_vec(&json_out)?,
+            });
+        }
+
+        // List files query
+        if request.method == HttpMethod::Get && parsed.path_and_query.starts_with("/drive/v3/files?")
+        {
+            let q = extract_query_param(&parsed.path_and_query, "q").unwrap_or_default();
+            let req_name = extract_q_eq(&q, "name");
+            let req_mime = extract_q_eq(&q, "mimeType");
+            let req_parent = extract_q_parent(&q);
+
+            let mut matched: Vec<Value> = st
+                .files
+                .values()
+                .filter(|f| !f.trashed)
+                .filter(|f| req_name.as_deref().is_none_or(|n| f.name == n))
+                .filter(|f| req_mime.as_deref().is_none_or(|m| f.mime_type == m))
+                .filter(|f| {
+                    req_parent
+                        .as_deref()
+                        .is_none_or(|p| f.parents.iter().any(|fp| fp == p))
+                })
+                .map(file_meta_json)
+                .collect();
+            matched.sort_by(|a, b| a["id"].as_str().cmp(&b["id"].as_str()));
+            return Ok(HttpResponse {
+                status: 200,
+                headers: Vec::new(),
+                body: serde_json::to_vec(&json!({ "files": matched }))?,
+            });
+        }
+
+        // Get file metadata or alt=media
+        if request.method == HttpMethod::Get
+            && parsed.path_and_query.starts_with("/drive/v3/files/")
+        {
+            let path_only = parsed.path_and_query.split('?').next().unwrap_or_default();
+            let fid = path_only.trim_start_matches("/drive/v3/files/");
+            let Some(file) = st.files.get(fid) else {
+                return Ok(HttpResponse {
+                    status: 404,
+                    headers: Vec::new(),
+                    body: br#"{"error":"not_found"}"#.to_vec(),
+                });
+            };
+            if parsed.path_and_query.contains("alt=media") {
+                return Ok(HttpResponse {
+                    status: 200,
+                    headers: Vec::new(),
+                    body: file.bytes.clone(),
+                });
+            }
+            return Ok(HttpResponse {
+                status: 200,
+                headers: Vec::new(),
+                body: serde_json::to_vec(&file_meta_json(file))?,
+            });
+        }
+
+        Err(SyncError::DriveError(format!(
+            "unhandled mock request: {} {}",
+            request.method.as_str(),
+            parsed.path_and_query
+        )))
+    }
+
+    fn execute_to_file(
+        &self,
+        request: HttpRequest,
+        dest_path: &Path,
+        max_bytes: u64,
+    ) -> Result<HttpResponse, SyncError> {
+        let mut resp = self.execute(request)?;
+        if (resp.body.len() as u64) > max_bytes {
+            return Err(SyncError::InvalidEnvelope("mock download exceeded max_bytes".into()));
+        }
+        if (200..300).contains(&resp.status) {
+            if let Some(parent) = dest_path.parent() {
+                fs::create_dir_all(parent)?;
+            }
+            fs::write(dest_path, &resp.body)?;
+            resp.body.clear();
+        }
+        Ok(resp)
+    }
+}
+
+fn parse_app_props(val: &Value) -> HashMap<String, String> {
+    let mut map = HashMap::new();
+    if let Some(obj) = val.as_object() {
+        for (k, v) in obj {
+            if let Some(s) = v.as_str() {
+                map.insert(k.clone(), s.to_string());
+            }
+        }
+    }
+    map
+}
+
+fn file_meta_json(f: &MockDriveFile) -> Value {
+    json!({
+        "id": f.id,
+        "name": f.name,
+        "size": f.bytes.len().to_string(),
+        "modifiedTime": "2026-12-10T09:00:00Z",
+        "trashed": f.trashed,
+        "appProperties": f.app_properties,
+    })
+}
+
+fn parse_multipart_related(boundary: &str, raw: &[u8]) -> (Value, Vec<u8>) {
+    let delim = format!("--{boundary}");
+    let text = raw;
+    let first = find_subslice(text, delim.as_bytes()).unwrap();
+    let after_first = &text[first + delim.len()..];
+    let second = find_subslice(after_first, delim.as_bytes()).unwrap();
+    let part1 = &after_first[..second];
+    let p1_body_start = find_subslice(part1, b"\r\n\r\n").unwrap() + 4;
+    let p1_json_bytes = part1[p1_body_start..].strip_suffix(b"\r\n").unwrap();
+    let meta: Value = serde_json::from_slice(p1_json_bytes).unwrap();
+
+    let after_second = &after_first[second + delim.len()..];
+    let close_delim = format!("\r\n--{boundary}--");
+    let third = find_subslice(after_second, close_delim.as_bytes()).unwrap();
+    let part2 = &after_second[..third];
+    let p2_body_start = find_subslice(part2, b"\r\n\r\n").unwrap() + 4;
+    let media = part2[p2_body_start..].to_vec();
+    (meta, media)
+}
+
+fn find_subslice(haystack: &[u8], needle: &[u8]) -> Option<usize> {
+    haystack.windows(needle.len()).position(|w| w == needle)
+}
+
+fn extract_query_param(pq: &str, name: &str) -> Option<String> {
+    let (_, query) = pq.split_once('?')?;
+    for pair in query.split('&') {
+        let (k, v) = pair.split_once('=').unwrap_or((pair, ""));
+        if k == name {
+            return Some(percent_decode(v));
+        }
+    }
+    None
+}
+
+fn percent_decode(raw: &str) -> String {
+    let b = raw.as_bytes();
+    let mut out = Vec::with_capacity(b.len());
+    let mut i = 0;
+    while i < b.len() {
+        if b[i] == b'%'
+            && i + 2 < b.len()
+            && let Ok(byte) = u8::from_str_radix(&raw[i + 1..i + 3], 16)
+        {
+            out.push(byte);
+            i += 3;
+            continue;
+        }
+        out.push(b[i]);
+        i += 1;
+    }
+    String::from_utf8_lossy(&out).into_owned()
+}
+
+fn extract_q_eq(q: &str, key: &str) -> Option<String> {
+    let needle = format!("{key}='");
+    let start = q.find(&needle)? + needle.len();
+    let rest = &q[start..];
+    let end = rest.find('\'')?;
+    Some(rest[..end].to_string())
+}
+
+fn extract_q_parent(q: &str) -> Option<String> {
+    let end = q.find("' in parents")?;
+    let prefix = &q[..end];
+    let start = prefix.rfind('\'')? + 1;
+    Some(prefix[start..].to_string())
+}
+
+fn test_config() -> OAuthBuildConfig {
+    OAuthBuildConfig {
+        client_id: "test-client-id.apps.googleusercontent.com".to_string(),
+        client_secret: Some("test-client-secret".to_string()),
+        drive_folder_name: "AnesthesiaStudyHub".to_string(),
+    }
+}
+
+fn valid_sealed_token(now_ms: i64) -> SealedOAuthToken {
+    SealedOAuthToken {
+        access_token: "mock-access-token".to_string(),
+        refresh_token: Some("mock-refresh-token".to_string()),
+        expires_at_ms: now_ms + 3_600_000,
+        scope: DRIVE_FILE_SCOPE.to_string(),
+        account_email: Some("doctor@anesthesia.local".to_string()),
+        account_name: Some("Dr. Nguyen".to_string()),
+        updated_ms: now_ms,
+    }
+}
+
+struct MockDevice {
+    _root: TempDir,
+    layout: StorageLayout,
+    conn: rusqlite::Connection,
+}
+
+impl MockDevice {
+    fn new(now_ms: i64) -> Self {
+        let root = tempfile::tempdir().unwrap();
+        let layout = resolve_android_data_root(root.path()).unwrap();
+        let conn = open_database(&layout.db_path(), &layout.backups_dir).unwrap();
+        ensure_sync_device_state(&conn, now_ms).unwrap();
+        Self {
+            _root: root,
+            layout,
+            conn,
+        }
+    }
+}
+
+trait LayoutExt {
+    fn db_path(&self) -> PathBuf;
+}
+
+impl LayoutExt for StorageLayout {
+    fn db_path(&self) -> PathBuf {
+        self.db_dir.join("anesthesia.sqlite")
+    }
+}
+
+#[test]
+fn validates_only_allowlisted_google_https_urls() {
+    assert!(validate_google_https_url("https://oauth2.googleapis.com/token").is_ok());
+    assert!(
+        validate_google_https_url("https://www.googleapis.com/drive/v3/files?fields=id").is_ok()
+    );
+
+    for bad in [
+        "",
+        "http://oauth2.googleapis.com/token",
+        "https://evil.example.com/drive/v3/files",
+        "https://accounts.google.com/o/oauth2/v2/auth",
+        "https://www.googleapis.com:8443/drive/v3/files",
+        "https://user@www.googleapis.com/drive/v3/files",
+        "https://www.googleapis.com/drive/v3/files#frag",
+        "https://www.googleapis.com\\bad",
+    ] {
+        assert!(
+            matches!(validate_google_https_url(bad), Err(SyncError::UnsafeUrl(_))),
+            "expected UnsafeUrl for '{bad}'"
+        );
+    }
+}
+
+#[test]
+fn drive_two_device_sync_roundtrip_and_oauth_exchange() {
+    let http = MockDriveHttpClient::new();
+    let cfg = test_config();
+    let now = 1_700_000_000_000;
+
+    let mut dev_a = MockDevice::new(now);
+    let mut dev_b = MockDevice::new(now);
+    let store_a = InMemoryTokenStore::new(None);
+    let store_b = InMemoryTokenStore::new(Some(valid_sealed_token(now)));
+
+    let tok_a = exchange_code_and_persist(
+        &http,
+        &cfg,
+        &store_a,
+        &dev_a.conn,
+        "auth-code-123",
+        "verifier-1234567890123456789012345678901234567890",
+        "http://127.0.0.1:41234/oauth2/callback",
+        now,
+    )
+    .unwrap();
+    assert_eq!(tok_a.account_email.as_deref(), Some("doctor@anesthesia.local"));
+
+    // Device A creates image + flashcard + review log, then pushes to Drive
+    let blob = ingest_flashcard_image_bytes(&mut dev_a.conn, &dev_a.layout, ONE_BY_ONE_PNG, now + 100)
+        .unwrap();
+    let card = create_flashcard(
+        &mut dev_a.conn,
+        CreateFlashcardInput {
+            deck_id: None,
+            card_type: FlashcardCardType::Basic,
+            front: "MAC của Isoflurane".into(),
+            back: "1.15%".into(),
+            cloze_template: None,
+            extra_note: None,
+            image_refs: vec![FlashcardImageRef {
+                sha256: blob.sha256.clone(),
+                caption: None,
+            }],
+            source_kind: FlashcardSourceKind::Manual,
+            source_ref: None,
+            source_question_id: None,
+            source_highlight_id: None,
+        },
+        now + 200,
+    )
+    .unwrap();
+    let rev_a = review_flashcard(
+        &mut dev_a.conn,
+        &card.id,
+        SrsRating::Good,
+        "drive-rev-a1",
+        Some(4_000),
+        now + 300,
+    )
+    .unwrap();
+
+    let client_a = GoogleDriveClient::new(&http, &store_a, cfg.clone());
+    let run_a1 = client_a.sync_now(&mut dev_a.conn, &dev_a.layout, now + 1_000).unwrap();
+    assert!(run_a1.uploaded_events >= 2);
+    assert_eq!(run_a1.uploaded_blobs, 1);
+
+    let status_a = client_a.get_sync_status(&dev_a.conn).unwrap();
+    assert_eq!(status_a.sync_status, SyncStatusKind::Ready);
+    assert_eq!(status_a.pending_outbox_count, 0);
+    assert!(status_a.drive_folder_id.is_some());
+
+    // Device B syncs from Drive -> receives blob, flashcard, and FSRS card state
+    let client_b = GoogleDriveClient::new(&http, &store_b, cfg);
+    let run_b1 = client_b.sync_now(&mut dev_b.conn, &dev_b.layout, now + 2_000).unwrap();
+    assert_eq!(run_b1.pulled_envelopes, 1);
+    assert_eq!(run_b1.apply_report.blobs_imported, 1);
+    let cards_b = list_flashcards(&dev_b.conn, None, 20, 0).unwrap();
+    assert_eq!(cards_b.len(), 1);
+    assert_eq!(cards_b[0].id, card.id);
+    assert!(get_srs_card(&dev_b.conn, &rev_a.card.card_id).unwrap().is_some());
+
+    // Device B reviews the card offline, then syncs back -> Device A converges on B's second review
+    let rev_b2 = review_flashcard(
+        &mut dev_b.conn,
+        &card.id,
+        SrsRating::Easy,
+        "drive-rev-b2",
+        Some(3_000),
+        now + 90_000_000,
+    )
+    .unwrap();
+    client_b
+        .sync_now(&mut dev_b.conn, &dev_b.layout, now + 90_001_000)
+        .unwrap();
+    let run_a2 = client_a
+        .sync_now(&mut dev_a.conn, &dev_a.layout, now + 90_002_000)
+        .unwrap();
+    assert_eq!(run_a2.apply_report.fsrs_cards_replayed, 1);
+    let srs_a2 = get_srs_card(&dev_a.conn, &rev_a.card.card_id).unwrap().unwrap();
+    assert_eq!(srs_a2.reps, rev_b2.card.reps);
+    assert_eq!(srs_a2.due_epoch_ms, rev_b2.card.due_epoch_ms);
+}
+
+#[test]
+fn http_401_sets_auth_required_without_losing_local_data() {
+    let http = MockDriveHttpClient::new();
+    let cfg = test_config();
+    let now = 1_700_000_000_000;
+    let mut dev = MockDevice::new(now);
+    let store = InMemoryTokenStore::new(Some(valid_sealed_token(now)));
+
+    let card = create_flashcard(
+        &mut dev.conn,
+        CreateFlashcardInput {
+            deck_id: None,
+            card_type: FlashcardCardType::Basic,
+            front: "Local card kept on 401".into(),
+            back: "Keep safe".into(),
+            cloze_template: None,
+            extra_note: None,
+            image_refs: Vec::new(),
+            source_kind: FlashcardSourceKind::Manual,
+            source_ref: None,
+            source_question_id: None,
+            source_highlight_id: None,
+        },
+        now + 100,
+    )
+    .unwrap();
+
+    {
+        let mut st = http.state.lock().unwrap();
+        st.force_401_on_drive = true;
+        st.reject_refresh = true;
+    }
+
+    let client = GoogleDriveClient::new(&http, &store, cfg);
+    let err = client.sync_now(&mut dev.conn, &dev.layout, now + 200).unwrap_err();
+    assert!(matches!(err, SyncError::AuthRequired));
+
+    let status = client.get_sync_status(&dev.conn).unwrap();
+    assert_eq!(status.sync_status, SyncStatusKind::AuthRequired);
+    assert!(get_flashcard(&dev.conn, &card.id).unwrap().is_some());
+}
+
+#[test]
+fn paused_after_restore_blocks_network_sync_until_resumed() {
+    let http = MockDriveHttpClient::new();
+    let cfg = test_config();
+    let now = 1_700_000_000_000;
+    let mut dev = MockDevice::new(now);
+    let store = InMemoryTokenStore::new(Some(valid_sealed_token(now)));
+
+    dev.conn
+        .execute(
+            "UPDATE sync_device_state SET sync_status = 'ready' WHERE singleton_id = 1",
+            [],
+        )
+        .unwrap();
+    assert!(mark_sync_paused_after_restore(&dev.conn, now + 50).unwrap());
+
+    let client = GoogleDriveClient::new(&http, &store, cfg);
+    let err = client.sync_now(&mut dev.conn, &dev.layout, now + 100).unwrap_err();
+    assert!(matches!(err, SyncError::PausedAfterRestore));
+    assert_eq!(
+        http.request_count(),
+        0,
+        "paused_after_restore must perform zero HTTP requests before confirmation"
+    );
+
+    client.resume_after_restore(&dev.conn, now + 200).unwrap();
+    let rep = client.sync_now(&mut dev.conn, &dev.layout, now + 300).unwrap();
+    assert_eq!(rep.synced_at_ms, now + 300);
+    assert!(http.request_count() > 0);
+}
+
+#[test]
+fn drive_books_upload_list_download_and_reject_sha256_mismatch() {
+    let http = MockDriveHttpClient::new();
+    let cfg = test_config();
+    let now = 1_700_000_000_000;
+    let mut dev_a = MockDevice::new(now);
+    let mut dev_b = MockDevice::new(now);
+    let store_a = InMemoryTokenStore::new(Some(valid_sealed_token(now)));
+    let store_b = InMemoryTokenStore::new(Some(valid_sealed_token(now)));
+
+    let pdf_path = dev_a._root.path().join("clinical_book.pdf");
+    fs::write(
+        &pdf_path,
+        build_test_pdf_bytes("Airway pharmacology chapter 1", "Clinical Guide"),
+    )
+    .unwrap();
+    let guard = acquire_pdf_engine();
+    let orig_uuid = Uuid::new_v4();
+    let imported_a = register_imported_pdf_in_library(
+        &mut dev_a.conn,
+        &dev_a.layout,
+        &guard.engine,
+        orig_uuid,
+        &pdf_path,
+        Some("clinical_book.pdf"),
+        now + 50,
+    )
+    .unwrap();
+
+    let client_a = GoogleDriveClient::new(&http, &store_a, cfg.clone());
+    let uploaded = client_a
+        .upload_book_pdf(&dev_a.conn, &dev_a.layout, &imported_a.book.id, now + 100)
+        .unwrap();
+    assert_eq!(uploaded.ash_sha256.as_deref(), Some(imported_a.book.file_sha256.as_str()));
+
+    let client_b = GoogleDriveClient::new(&http, &store_b, cfg);
+    let remote_books = client_b.list_remote_books(&dev_b.conn, now + 150).unwrap();
+    assert_eq!(remote_books.len(), 1);
+    assert!(!remote_books[0].local_present);
+
+    let imported_b = client_b
+        .download_book_pdf(
+            &mut dev_b.conn,
+            &dev_b.layout,
+            &guard.engine,
+            &uploaded.drive_file_id,
+            now + 200,
+        )
+        .unwrap();
+    assert_eq!(imported_b.book.file_sha256, imported_a.book.file_sha256);
+    assert!(get_library_book(&dev_b.conn, &imported_b.book.id).unwrap().is_some());
+    assert!(list_library_books(&dev_b.conn).unwrap().len() == 1);
+
+    let remote_books_after = client_b.list_remote_books(&dev_b.conn, now + 250).unwrap();
+    assert!(remote_books_after[0].local_present);
+
+    // Tampered remote PDF fails SHA-256 DigestMismatch on a third device
+    http.corrupt_remote_book_bytes(&uploaded.drive_file_id, b"%PDF-1.4\n%%TAMPERED");
+    let mut dev_c = MockDevice::new(now);
+    let store_c = InMemoryTokenStore::new(Some(valid_sealed_token(now)));
+    let client_c = GoogleDriveClient::new(&http, &store_c, test_config());
+    let err = client_c
+        .download_book_pdf(
+            &mut dev_c.conn,
+            &dev_c.layout,
+            &guard.engine,
+            &uploaded.drive_file_id,
+            now + 300,
+        )
+        .unwrap_err();
+    assert!(matches!(err, SyncError::DigestMismatch { .. }));
+}
