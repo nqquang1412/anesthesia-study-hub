@@ -435,5 +435,179 @@ fn srs_review_is_idempotent_by_idempotency_key_and_respects_immutability_trigger
     assert_eq!(counts_after.flashcard_due_count, 0);
     assert_eq!(counts_after.suspended_count, 1);
 
-    let _ = params![0];
+    // Soft-deleted flashcard must be rejected by ensure_flashcard_srs_card
+    conn.execute(
+        "INSERT INTO flashcards (id, deck_id, card_type, front, back, created_ms, updated_ms, deleted_at_ms)
+         VALUES ('fc-deleted', 'deck-default', 'basic', 'Deleted', 'Card', ?1, ?1, ?1)",
+        [t0],
+    )
+    .unwrap();
+    assert!(ensure_flashcard_srs_card(&conn, "fc-deleted", t0).is_err());
+}
+
+#[test]
+fn same_millisecond_reviews_match_deterministic_fsrs5_replay() {
+    let (_tmp, mut conn, _source_id, _q1_id, _q1_rev_id, _q1_ext_id) = setup_test_db_with_gmhs();
+    let t0 = 1_750_000_000_000i64;
+    let t_same = t0 + 5_000;
+    let engine = FsrsEngine::default_v5();
+
+    conn.execute(
+        "INSERT INTO flashcard_decks (id, name, is_default, created_ms, updated_ms)
+         VALUES ('deck-default', 'Mặc định', 1, ?1, ?1)",
+        [t0],
+    )
+    .unwrap();
+
+    // Exercise multiple cards so both UUID lexicographical orderings (R2.id < R1.id and R1.id < R2.id) occur.
+    for i in 0..16 {
+        let fc_id = format!("fc-same-ms-{i}");
+        conn.execute(
+            "INSERT INTO flashcards (id, deck_id, card_type, front, back, created_ms, updated_ms)
+             VALUES (?1, 'deck-default', 'basic', 'Same ms front', 'Same ms back', ?2, ?2)",
+            params![fc_id, t0],
+        )
+        .unwrap();
+        let card = ensure_flashcard_srs_card(&conn, &fc_id, t0).unwrap();
+
+        let r1 = record_srs_review(
+            &mut conn,
+            RecordSrsReviewInput {
+                card_id: card.card_id.clone(),
+                rating: SrsRating::Good,
+                rating_source: RatingSource::Manual,
+                idempotency_key: format!("same-ms-{i}-1"),
+                attempt_id: None,
+                active_focus_ms: Some(2_000),
+                review_epoch_ms: t_same,
+            },
+        )
+        .unwrap();
+        let r2 = record_srs_review(
+            &mut conn,
+            RecordSrsReviewInput {
+                card_id: card.card_id.clone(),
+                rating: SrsRating::Again,
+                rating_source: RatingSource::Manual,
+                idempotency_key: format!("same-ms-{i}-2"),
+                attempt_id: None,
+                active_focus_ms: Some(2_000),
+                review_epoch_ms: t_same,
+            },
+        )
+        .unwrap();
+
+        let entries = vec![
+            ReplayLogEntry {
+                id: r1.log.id.clone(),
+                supersedes_log_id: r1.log.supersedes_log_id.clone(),
+                rating: r1.log.rating,
+                review_epoch_ms: r1.log.review_epoch_ms,
+            },
+            ReplayLogEntry {
+                id: r2.log.id.clone(),
+                supersedes_log_id: r2.log.supersedes_log_id.clone(),
+                rating: r2.log.rating,
+                review_epoch_ms: r2.log.review_epoch_ms,
+            },
+        ];
+        let replayed = engine.replay(t0, &entries);
+        assert_eq!(r2.card.state, replayed.state);
+        assert!((r2.card.stability - replayed.stability).abs() < 1e-12);
+        assert!((r2.card.difficulty - replayed.difficulty).abs() < 1e-12);
+        assert_eq!(r2.card.scheduled_days, replayed.scheduled_days);
+        assert_eq!(r2.card.due_epoch_ms, replayed.due_epoch_ms);
+        assert_eq!(r2.card.reps, replayed.reps);
+        assert_eq!(r2.card.lapses, replayed.lapses);
+    }
+}
+
+#[test]
+fn fsrs5_step_sanitizes_non_finite_state_weights_and_retention() {
+    let t0 = 1_750_000_000_000i64;
+    let ratings = [
+        SrsRating::Again,
+        SrsRating::Hard,
+        SrsRating::Good,
+        SrsRating::Easy,
+    ];
+
+    let corrupted_states = [
+        FsrsState {
+            state: SrsCardStateKind::Review,
+            stability: f64::NAN,
+            difficulty: f64::NAN,
+            elapsed_days: 0.0,
+            scheduled_days: 3,
+            due_epoch_ms: t0,
+            last_review_epoch_ms: Some(t0 - MS_PER_DAY),
+            reps: 1,
+            lapses: 0,
+        },
+        FsrsState {
+            state: SrsCardStateKind::Review,
+            stability: f64::INFINITY,
+            difficulty: f64::INFINITY,
+            elapsed_days: 0.0,
+            scheduled_days: 3,
+            due_epoch_ms: t0,
+            last_review_epoch_ms: Some(t0 - MS_PER_DAY),
+            reps: 1,
+            lapses: 0,
+        },
+        FsrsState {
+            state: SrsCardStateKind::Learning,
+            stability: 5.0,
+            difficulty: f64::NEG_INFINITY,
+            elapsed_days: 0.0,
+            scheduled_days: 1,
+            due_epoch_ms: t0,
+            last_review_epoch_ms: Some(t0 - 1_000),
+            reps: 1,
+            lapses: 0,
+        },
+        FsrsState {
+            state: SrsCardStateKind::Review,
+            stability: f64::MAX,
+            difficulty: f64::NAN,
+            elapsed_days: 0.0,
+            scheduled_days: 10,
+            due_epoch_ms: t0,
+            last_review_epoch_ms: Some(t0 - 5 * MS_PER_DAY),
+            reps: 3,
+            lapses: 0,
+        },
+    ];
+
+    let mut bad_engine = FsrsEngine::default_v5();
+    bad_engine.desired_retention = f64::NAN;
+    for idx in [0, 4, 5, 6, 7, 8, 11, 15, 16, 17, 18] {
+        bad_engine.weights[idx] = if idx % 2 == 0 {
+            f64::NAN
+        } else {
+            f64::INFINITY
+        };
+    }
+    bad_engine.weights[1] = f64::NEG_INFINITY;
+
+    let engines = [FsrsEngine::default_v5(), bad_engine];
+    for engine in &engines {
+        for state in &corrupted_states {
+            for &rating in &ratings {
+                let outcome = engine.step(state, rating, t0);
+                assert!(
+                    outcome.after.stability.is_finite() && outcome.after.stability > 0.0,
+                    "stability must be finite positive, got {}",
+                    outcome.after.stability
+                );
+                assert!(
+                    outcome.after.difficulty.is_finite()
+                        && (0.0..=10.0).contains(&outcome.after.difficulty),
+                    "difficulty must be finite in [0, 10], got {}",
+                    outcome.after.difficulty
+                );
+                assert!(outcome.scheduled_days >= 0);
+            }
+        }
+    }
 }

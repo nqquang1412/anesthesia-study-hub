@@ -25,6 +25,7 @@ const MS_PER_DAY_F64: f64 = 86_400_000.0;
 const FSRS5_DECAY: f64 = -0.5;
 const FSRS5_FACTOR: f64 = 19.0 / 81.0;
 const MIN_STABILITY: f64 = 0.01;
+const MAX_STABILITY: f64 = 1_000_000.0;
 const MIN_DIFFICULTY: f64 = 1.0;
 const MAX_DIFFICULTY: f64 = 10.0;
 
@@ -347,23 +348,26 @@ impl FsrsEngine {
     ) -> (f64, f64) {
         if current.state == SrsCardStateKind::New
             || current.last_review_epoch_ms.is_none()
+            || !current.stability.is_finite()
             || current.stability <= 0.0
         {
             return (self.init_stability(rating), self.init_difficulty(rating));
         }
 
-        let next_d = self.next_difficulty(current.difficulty, rating);
+        let safe_stability = Self::sanitize_stability(current.stability, MIN_STABILITY);
+        let safe_difficulty = self.sanitize_difficulty(current.difficulty);
+        let next_d = self.next_difficulty(safe_difficulty, rating);
         let next_s = if elapsed_days < 1.0 {
-            self.short_term_stability(current.stability, rating)
+            self.short_term_stability(safe_stability, rating)
         } else {
-            let retrievability = Self::forgetting_curve(elapsed_days, current.stability);
+            let retrievability = Self::forgetting_curve(elapsed_days, safe_stability);
             match rating {
                 SrsRating::Again => {
-                    self.next_forget_stability(current.difficulty, current.stability, retrievability)
+                    self.next_forget_stability(safe_difficulty, safe_stability, retrievability)
                 }
                 SrsRating::Hard | SrsRating::Good | SrsRating::Easy => self.next_recall_stability(
-                    current.difficulty,
-                    current.stability,
+                    safe_difficulty,
+                    safe_stability,
                     retrievability,
                     rating,
                 ),
@@ -373,37 +377,86 @@ impl FsrsEngine {
         (next_s, next_d)
     }
 
+    fn weight(&self, idx: usize) -> f64 {
+        let w = self.weights[idx];
+        if w.is_finite() {
+            w
+        } else {
+            DEFAULT_FSRS5_WEIGHTS[idx]
+        }
+    }
+
+    fn sanitize_stability(raw: f64, fallback: f64) -> f64 {
+        if raw.is_finite() {
+            raw.clamp(MIN_STABILITY, MAX_STABILITY)
+        } else if fallback.is_finite() {
+            fallback.clamp(MIN_STABILITY, MAX_STABILITY)
+        } else {
+            MIN_STABILITY
+        }
+    }
+
+    fn sanitize_difficulty(&self, difficulty: f64) -> f64 {
+        if difficulty.is_finite() {
+            difficulty.clamp(MIN_DIFFICULTY, MAX_DIFFICULTY)
+        } else {
+            self.init_difficulty(SrsRating::Good)
+        }
+    }
+
     fn forgetting_curve(elapsed_days: f64, stability: f64) -> f64 {
-        let s = stability.max(MIN_STABILITY);
-        (1.0 + FSRS5_FACTOR * (elapsed_days.max(0.0) / s)).powf(FSRS5_DECAY)
+        let s = Self::sanitize_stability(stability, MIN_STABILITY);
+        let t = if elapsed_days.is_finite() {
+            elapsed_days.max(0.0)
+        } else {
+            0.0
+        };
+        let r = (1.0 + FSRS5_FACTOR * (t / s)).powf(FSRS5_DECAY);
+        if r.is_finite() {
+            r.clamp(0.0, 1.0)
+        } else {
+            0.0
+        }
     }
 
     fn init_stability(&self, rating: SrsRating) -> f64 {
         let idx = (rating.as_i32() - 1) as usize;
-        self.weights[idx].max(MIN_STABILITY)
+        Self::sanitize_stability(self.weight(idx), DEFAULT_FSRS5_WEIGHTS[idx])
     }
 
     fn init_difficulty(&self, rating: SrsRating) -> f64 {
         let g = f64::from(rating.as_i32());
-        let raw = self.weights[4] - (self.weights[5] * (g - 1.0)).exp() + 1.0;
-        raw.clamp(MIN_DIFFICULTY, MAX_DIFFICULTY)
+        let raw = self.weight(4) - (self.weight(5) * (g - 1.0)).exp() + 1.0;
+        if raw.is_finite() {
+            raw.clamp(MIN_DIFFICULTY, MAX_DIFFICULTY)
+        } else if raw.is_sign_negative() {
+            MIN_DIFFICULTY
+        } else {
+            DEFAULT_FSRS5_WEIGHTS[4].clamp(MIN_DIFFICULTY, MAX_DIFFICULTY)
+        }
     }
 
     fn next_difficulty(&self, difficulty: f64, rating: SrsRating) -> f64 {
-        let d = difficulty.clamp(MIN_DIFFICULTY, MAX_DIFFICULTY);
+        let d = self.sanitize_difficulty(difficulty);
         let g = f64::from(rating.as_i32());
-        let delta_d = -self.weights[6] * (g - 3.0);
+        let delta_d = -self.weight(6) * (g - 3.0);
         // FSRS-5 applies linear damping toward max difficulty before mean reversion to D_0(4).
         let damped = d + delta_d * ((10.0 - d) / 9.0);
         let mean_reversion_target = self.init_difficulty(SrsRating::Easy);
-        let reverted = self.weights[7] * mean_reversion_target + (1.0 - self.weights[7]) * damped;
-        reverted.clamp(MIN_DIFFICULTY, MAX_DIFFICULTY)
+        let w7 = self.weight(7);
+        let reverted = w7 * mean_reversion_target + (1.0 - w7) * damped;
+        if reverted.is_finite() {
+            reverted.clamp(MIN_DIFFICULTY, MAX_DIFFICULTY)
+        } else {
+            d
+        }
     }
 
     fn short_term_stability(&self, stability: f64, rating: SrsRating) -> f64 {
+        let s = Self::sanitize_stability(stability, MIN_STABILITY);
         let g = f64::from(rating.as_i32());
-        let factor = (self.weights[17] * (g - 3.0 + self.weights[18])).exp();
-        (stability.max(MIN_STABILITY) * factor).max(MIN_STABILITY)
+        let factor = (self.weight(17) * (g - 3.0 + self.weight(18))).exp();
+        Self::sanitize_stability(s * factor, s)
     }
 
     fn next_recall_stability(
@@ -413,42 +466,61 @@ impl FsrsEngine {
         retrievability: f64,
         rating: SrsRating,
     ) -> f64 {
-        let d = difficulty.clamp(MIN_DIFFICULTY, MAX_DIFFICULTY);
-        let s = stability.max(MIN_STABILITY);
+        let d = self.sanitize_difficulty(difficulty);
+        let s = Self::sanitize_stability(stability, MIN_STABILITY);
+        let r = if retrievability.is_finite() {
+            retrievability.clamp(0.0, 1.0)
+        } else {
+            0.0
+        };
         let hard_penalty = if rating == SrsRating::Hard {
-            self.weights[15]
+            self.weight(15)
         } else {
             1.0
         };
         let easy_bonus = if rating == SrsRating::Easy {
-            self.weights[16]
+            self.weight(16)
         } else {
             1.0
         };
-        let growth = self.weights[8].exp()
+        let growth = self.weight(8).exp()
             * (11.0 - d)
-            * s.powf(-self.weights[9])
-            * ((self.weights[10] * (1.0 - retrievability)).exp() - 1.0)
+            * s.powf(-self.weight(9))
+            * ((self.weight(10) * (1.0 - r)).exp() - 1.0)
             * hard_penalty
             * easy_bonus
             + 1.0;
-        (s * growth).max(MIN_STABILITY)
+        Self::sanitize_stability(s * growth, s)
     }
 
     fn next_forget_stability(&self, difficulty: f64, stability: f64, retrievability: f64) -> f64 {
-        let d = difficulty.clamp(MIN_DIFFICULTY, MAX_DIFFICULTY);
-        let s = stability.max(MIN_STABILITY);
-        let raw = self.weights[11]
-            * d.powf(-self.weights[12])
-            * ((s + 1.0).powf(self.weights[13]) - 1.0)
-            * (self.weights[14] * (1.0 - retrievability)).exp();
-        raw.min(s).max(MIN_STABILITY)
+        let d = self.sanitize_difficulty(difficulty);
+        let s = Self::sanitize_stability(stability, MIN_STABILITY);
+        let r = if retrievability.is_finite() {
+            retrievability.clamp(0.0, 1.0)
+        } else {
+            0.0
+        };
+        let raw = self.weight(11)
+            * d.powf(-self.weight(12))
+            * ((s + 1.0).powf(self.weight(13)) - 1.0)
+            * (self.weight(14) * (1.0 - r)).exp();
+        if raw.is_finite() {
+            raw.min(s).clamp(MIN_STABILITY, MAX_STABILITY)
+        } else {
+            s
+        }
     }
 
     fn next_interval(&self, stability: f64) -> i64 {
-        let retention = self.desired_retention.clamp(0.5, 0.99);
+        let retention = if self.desired_retention.is_finite() {
+            self.desired_retention.clamp(0.5, 0.99)
+        } else {
+            DEFAULT_DESIRED_RETENTION
+        };
+        let s = Self::sanitize_stability(stability, MIN_STABILITY);
         let factor_r = retention.powf(1.0 / FSRS5_DECAY) - 1.0;
-        let raw = (stability.max(MIN_STABILITY) / FSRS5_FACTOR) * factor_r;
+        let raw = (s / FSRS5_FACTOR) * factor_r;
         if !raw.is_finite() || raw <= 0.0 {
             return 0;
         }

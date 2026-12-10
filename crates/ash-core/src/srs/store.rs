@@ -264,7 +264,8 @@ pub fn ensure_qbank_srs_card(
             ?1, 'qbank', ?2, NULL, ?3,
             ?4, 'new', 0.0, 0.0, 0.0, 0,
             ?5, NULL, 0, 0, 0, ?5, ?5
-         )",
+         )
+         ON CONFLICT DO NOTHING",
         params![
             card_id,
             question_id,
@@ -274,7 +275,8 @@ pub fn ensure_qbank_srs_card(
         ],
     )?;
 
-    get_srs_card(conn, &card_id)?.ok_or(SrsError::CardNotFound(card_id))
+    get_srs_card_by_question(conn, question_id)?
+        .ok_or_else(|| SrsError::CardNotFound(card_id))
 }
 
 /// Ensures an `srs_cards` row exists for the given flashcard and returns it.
@@ -293,13 +295,15 @@ pub fn ensure_flashcard_srs_card(
 
     let exists: Option<i64> = conn
         .query_row(
-            "SELECT 1 FROM flashcards WHERE id = ?1",
+            "SELECT 1 FROM flashcards WHERE id = ?1 AND deleted_at_ms IS NULL",
             [trimmed_id],
             |row| row.get(0),
         )
         .optional()?;
     if exists.is_none() {
-        return Err(SrsError::InvalidInput("flashcard does not exist"));
+        return Err(SrsError::InvalidInput(
+            "flashcard does not exist or has been deleted",
+        ));
     }
 
     if let Some(existing) = get_srs_card_by_flashcard(conn, trimmed_id)? {
@@ -316,11 +320,13 @@ pub fn ensure_flashcard_srs_card(
             ?1, 'flashcard', NULL, ?2, NULL,
             ?3, 'new', 0.0, 0.0, 0.0, 0,
             ?4, NULL, 0, 0, 0, ?4, ?4
-         )",
+         )
+         ON CONFLICT DO NOTHING",
         params![card_id, trimmed_id, FSRS5_SCHEDULER_VERSION, now_ms],
     )?;
 
-    get_srs_card(conn, &card_id)?.ok_or(SrsError::CardNotFound(card_id))
+    get_srs_card_by_flashcard(conn, trimmed_id)?
+        .ok_or_else(|| SrsError::CardNotFound(card_id))
 }
 
 /// Fetches an `srs_cards` row by `card_id`.
@@ -389,7 +395,7 @@ pub fn record_srs_review_in_tx(
 
     let is_out_of_order = card
         .last_review_epoch_ms
-        .is_some_and(|prev_ms| input.review_epoch_ms < prev_ms);
+        .is_some_and(|prev_ms| input.review_epoch_ms <= prev_ms);
 
     let log_id = Uuid::new_v4().to_string();
     let before_state = if is_out_of_order {
@@ -440,8 +446,10 @@ pub fn record_srs_review_in_tx(
         &final_state,
         input.review_epoch_ms.max(card.updated_ms),
     )?;
-    let interval_previews =
-        engine.preview_intervals(&updated_card.to_fsrs_state(), input.review_epoch_ms);
+    let preview_at = input
+        .review_epoch_ms
+        .max(updated_card.last_review_epoch_ms.unwrap_or(input.review_epoch_ms));
+    let interval_previews = engine.preview_intervals(&updated_card.to_fsrs_state(), preview_at);
 
     Ok(SrsReviewOutcome {
         card: updated_card,
