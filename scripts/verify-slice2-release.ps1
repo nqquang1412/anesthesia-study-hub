@@ -42,6 +42,13 @@ if ($prependRust.Count -gt 0) {
 
 . (Join-Path $PSScriptRoot 'dev-env.ps1')
 
+if (-not (Get-Command cargo -ErrorAction SilentlyContinue)) {
+    throw 'cargo executable not found on PATH after configuring Rust toolchain.'
+}
+if (-not (Get-Command rustc -ErrorAction SilentlyContinue)) {
+    throw 'rustc executable not found on PATH after configuring Rust toolchain.'
+}
+
 function Invoke-CheckedStep {
     param(
         [Parameter(Mandatory = $true)][string]$Label,
@@ -126,6 +133,9 @@ function Assert-DistOfflineOnly {
         $totalBytes += $f.Length
     }
     $woffCount = @($distFiles | Where-Object { $_.Extension -eq '.woff2' }).Count
+    if ($woffCount -le 0) {
+        throw "Expected bundled offline .woff2 fonts in $DistDir, found $woffCount"
+    }
     Write-Host "DIST_OFFLINE_PASS=True files=$($distFiles.Count) woff2=$woffCount totalBytes=$totalBytes"
 }
 

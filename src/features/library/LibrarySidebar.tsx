@@ -367,7 +367,7 @@ export function LibrarySidebar({
                         <button
                           type="button"
                           onClick={() => setConfirmDeleteId(null)}
-                          className="inline-flex min-h-12 items-center rounded-md border px-2 text-[11px] md:min-h-7"
+                          className="inline-flex min-h-12 min-w-12 items-center justify-center rounded-md border px-2 text-[11px] md:min-h-7 md:min-w-0"
                           style={{
                             backgroundColor: 'var(--bg-card)',
                             borderColor: 'var(--border)',
@@ -381,7 +381,7 @@ export function LibrarySidebar({
                       <button
                         type="button"
                         onClick={() => setConfirmDeleteId(book.id)}
-                        className="inline-flex min-h-12 items-center gap-1 rounded-md border px-2 text-[11px] font-medium md:min-h-7"
+                        className="inline-flex min-h-12 min-w-12 items-center justify-center gap-1 rounded-md border px-2 text-[11px] font-medium md:min-h-7 md:min-w-0"
                         style={{
                           backgroundColor: 'var(--bg-card)',
                           borderColor: 'var(--border)',
@@ -606,7 +606,7 @@ export function LibrarySidebar({
                   {editingBookmarkId === bm.id ? (
                     <form
                       onSubmit={(e) => void handleSaveBookmarkRename(e, bm.id)}
-                      className="flex items-center gap-1"
+                      className="flex flex-wrap items-center gap-1"
                     >
                       <input
                         type="text"
@@ -634,6 +634,19 @@ export function LibrarySidebar({
                         }}
                       >
                         <Check size={13} aria-hidden="true" />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setEditingBookmarkId(null)}
+                        aria-label="Hủy đổi tên dấu trang"
+                        className="inline-flex min-h-12 min-w-12 items-center justify-center rounded border px-2 text-[11px] md:min-h-7 md:min-w-0"
+                        style={{
+                          backgroundColor: 'var(--bg-card)',
+                          borderColor: 'var(--border)',
+                          color: 'var(--text-muted)',
+                        }}
+                      >
+                        Hủy
                       </button>
                     </form>
                   ) : (
@@ -671,7 +684,7 @@ export function LibrarySidebar({
                     <button
                       type="button"
                       onClick={() => void handleDeleteBookmarkClick(bm.id)}
-                      className="inline-flex min-h-12 items-center gap-1 rounded px-2 text-[11px] md:min-h-6"
+                      className="inline-flex min-h-12 min-w-12 items-center justify-center gap-1 rounded px-2 text-[11px] md:min-h-6 md:min-w-0"
                       style={{ color: 'var(--danger)' }}
                     >
                       <Trash2 size={11} aria-hidden="true" />

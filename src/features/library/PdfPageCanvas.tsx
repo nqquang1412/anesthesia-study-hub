@@ -1,3 +1,4 @@
+import { Highlighter } from 'lucide-react';
 import { Fragment, useEffect, useRef, useState } from 'react';
 import { buildPdfTileUrl, type PdfQuadTile } from '../../lib/protocol';
 import {
@@ -53,8 +54,42 @@ export interface PdfPageCanvasProps {
   activeSearchRect?: boolean;
   onSelectHighlight?: (highlight: LibraryHighlight) => void;
   onTextSelection?: (pageIndex: number, quotedText: string, rects: NormalizedRect[]) => void;
+  onTouchSelectionChange?: (pageIndex: number, payload: PageSelectionPayload | null) => void;
+  disableSelection?: boolean;
   onPageTap?: (pageIndex: number) => void;
   onError?: (message: string) => void;
+}
+
+export interface PageSelectionPayload {
+  quotedText: string;
+  rects: NormalizedRect[];
+}
+
+export function extractPageSelectionPayload(
+  textLayer: HTMLElement | null,
+  surface: HTMLElement | null,
+): PageSelectionPayload | null {
+  if (!textLayer || !surface || typeof window === 'undefined') {
+    return null;
+  }
+  const selection = window.getSelection();
+  if (!selection || selection.isCollapsed || selection.rangeCount === 0) {
+    return null;
+  }
+  const range = selection.getRangeAt(0);
+  // Both range endpoints must remain inside the same page text layer (reject cross-page drags)
+  if (!textLayer.contains(range.startContainer) || !textLayer.contains(range.endContainer)) {
+    return null;
+  }
+  const quotedText = selection.toString().replace(/\s+/g, ' ').trim();
+  const rects = normalizeSelectionRects(
+    Array.from(range.getClientRects()),
+    surface.getBoundingClientRect(),
+  );
+  if (quotedText.length === 0 || rects.length === 0) {
+    return null;
+  }
+  return { quotedText, rects };
 }
 
 function pointHitsHighlight(
@@ -85,6 +120,8 @@ export function PdfPageCanvas({
   activeSearchRect = false,
   onSelectHighlight,
   onTextSelection,
+  onTouchSelectionChange,
+  disableSelection = false,
   onPageTap,
   onError,
 }: PdfPageCanvasProps) {
@@ -92,13 +129,26 @@ export function PdfPageCanvas({
   const textLayerRef = useRef<HTMLDivElement | null>(null);
   const onErrorRef = useRef(onError);
   onErrorRef.current = onError;
+  const onTextSelectionRef = useRef(onTextSelection);
+  onTextSelectionRef.current = onTextSelection;
+  const onTouchSelectionChangeRef = useRef(onTouchSelectionChange);
+  onTouchSelectionChangeRef.current = onTouchSelectionChange;
+  const usesExternalTouchBar = Boolean(onTouchSelectionChange);
+  const mouseDragActiveRef = useRef<boolean>(false);
+  const lastPointerTypeRef = useRef<string>('');
+  const capturingTouchHighlightRef = useRef<boolean>(false);
+  const pendingTouchPayloadRef = useRef<PageSelectionPayload | null>(null);
   const [textLayout, setTextLayout] = useState<PdfPageTextLayout | null>(null);
+  const [pendingTouchSelection, setPendingTouchSelection] = useState<PageSelectionPayload | null>(
+    null,
+  );
   const [loadedTiles, setLoadedTiles] = useState<{ key: string; ids: string[] }>({
     key: '',
     ids: [],
   });
 
   const pageIndex = metrics.pageIndex;
+  const hasTextSelectionHandler = Boolean(onTextSelection);
   const renderKey = `${bookId}:${pageIndex}:${scalePermille}`;
   const isQuadMode = scalePermille >= QUAD_TILE_THRESHOLD_PERMILLE;
   const expectedTileCount = isQuadMode ? 4 : 1;
@@ -139,32 +189,86 @@ export function PdfPageCanvas({
     };
   }, [bookId, pageIndex]);
 
+  useEffect(() => {
+    if (disableSelection || !hasTextSelectionHandler) {
+      capturingTouchHighlightRef.current = false;
+      pendingTouchPayloadRef.current = null;
+      setPendingTouchSelection(null);
+      onTouchSelectionChangeRef.current?.(pageIndex, null);
+      return;
+    }
+
+    capturingTouchHighlightRef.current = false;
+    pendingTouchPayloadRef.current = null;
+    setPendingTouchSelection(null);
+
+    const handleSelectionChange = () => {
+      if (mouseDragActiveRef.current) {
+        return;
+      }
+      const payload = extractPageSelectionPayload(textLayerRef.current, pageSurfaceRef.current);
+      if (onTouchSelectionChangeRef.current) {
+        onTouchSelectionChangeRef.current(pageIndex, payload);
+        return;
+      }
+      if (!payload && capturingTouchHighlightRef.current) {
+        // Preserve captured selection if pressing "Tạo highlight" collapsed the native range before click
+        return;
+      }
+      pendingTouchPayloadRef.current = payload;
+      setPendingTouchSelection(payload);
+    };
+
+    const handleWindowMouseUp = () => {
+      mouseDragActiveRef.current = false;
+      if (lastPointerTypeRef.current === 'touch') {
+        lastPointerTypeRef.current = '';
+      }
+      if (capturingTouchHighlightRef.current) {
+        window.setTimeout(() => {
+          if (capturingTouchHighlightRef.current) {
+            capturingTouchHighlightRef.current = false;
+            const payload = extractPageSelectionPayload(
+              textLayerRef.current,
+              pageSurfaceRef.current,
+            );
+            pendingTouchPayloadRef.current = payload;
+            setPendingTouchSelection(payload);
+          }
+        }, 120);
+      }
+    };
+
+    document.addEventListener('selectionchange', handleSelectionChange);
+    window.addEventListener('mouseup', handleWindowMouseUp);
+    window.addEventListener('pointercancel', handleWindowMouseUp);
+    return () => {
+      document.removeEventListener('selectionchange', handleSelectionChange);
+      window.removeEventListener('mouseup', handleWindowMouseUp);
+      window.removeEventListener('pointercancel', handleWindowMouseUp);
+      onTouchSelectionChangeRef.current?.(pageIndex, null);
+    };
+  }, [bookId, pageIndex, disableSelection, hasTextSelectionHandler]);
+
   const widthPt = Math.max(1, textLayout?.width_pt ?? metrics.widthPt ?? 612);
   const heightPt = Math.max(1, textLayout?.height_pt ?? metrics.heightPt ?? 792);
 
   const handleSurfaceMouseUp = (event: React.MouseEvent<HTMLDivElement>) => {
+    mouseDragActiveRef.current = false;
     const surface = pageSurfaceRef.current;
     if (!surface) {
       return;
     }
 
-    const selection = window.getSelection();
-    if (selection && !selection.isCollapsed && selection.rangeCount > 0) {
-      const range = selection.getRangeAt(0);
-      const textLayer = textLayerRef.current;
-      const intersectsText =
-        textLayer !== null &&
-        (textLayer.contains(range.startContainer) || textLayer.contains(range.endContainer));
-      if (intersectsText) {
-        const quotedText = selection.toString().replace(/\s+/g, ' ').trim();
-        const rects = normalizeSelectionRects(
-          Array.from(range.getClientRects()),
-          surface.getBoundingClientRect(),
-        );
-        if (quotedText.length > 0 && rects.length > 0) {
-          onTextSelection?.(pageIndex, quotedText, rects);
-          return;
-        }
+    if (!disableSelection && onTextSelection) {
+      const payload = extractPageSelectionPayload(textLayerRef.current, surface);
+      if (payload) {
+        pendingTouchPayloadRef.current = null;
+        setPendingTouchSelection(null);
+        onTouchSelectionChangeRef.current?.(pageIndex, null);
+        window.getSelection()?.removeAllRanges();
+        onTextSelection(pageIndex, payload.quotedText, payload.rects);
+        return;
       }
     }
 
@@ -203,6 +307,37 @@ export function PdfPageCanvas({
       ref={pageSurfaceRef}
       data-page-canvas={pageIndex}
       data-quad-mode={isQuadMode ? 'true' : 'false'}
+      onPointerDown={(e) => {
+        lastPointerTypeRef.current = e.pointerType;
+        if (e.pointerType === 'mouse') {
+          mouseDragActiveRef.current = true;
+        } else {
+          mouseDragActiveRef.current = false;
+        }
+      }}
+      onTouchStart={() => {
+        lastPointerTypeRef.current = 'touch';
+        mouseDragActiveRef.current = false;
+      }}
+      onTouchEnd={() => {
+        if (disableSelection || !onTextSelectionRef.current) {
+          return;
+        }
+        const payload = extractPageSelectionPayload(textLayerRef.current, pageSurfaceRef.current);
+        if (payload) {
+          if (onTouchSelectionChangeRef.current) {
+            onTouchSelectionChangeRef.current(pageIndex, payload);
+          } else {
+            pendingTouchPayloadRef.current = payload;
+            setPendingTouchSelection(payload);
+          }
+        }
+      }}
+      onMouseDown={() => {
+        if (lastPointerTypeRef.current !== 'touch') {
+          mouseDragActiveRef.current = true;
+        }
+      }}
       onMouseUp={handleSurfaceMouseUp}
       className="pdf-page-surface relative shrink-0 select-text overflow-hidden rounded-sm border shadow-sm"
       style={{
@@ -374,6 +509,59 @@ export function PdfPageCanvas({
           ? `${metrics.label} · #${pageIndex + 1}`
           : `${pageIndex + 1}`}
       </div>
+
+      {!usesExternalTouchBar &&
+        !disableSelection &&
+        hasTextSelectionHandler &&
+        pendingTouchSelection && (
+        <button
+          type="button"
+          data-testid={`touch-highlight-btn-${pageIndex}`}
+          onPointerDown={(e) => {
+            e.preventDefault();
+            e.stopPropagation();
+            capturingTouchHighlightRef.current = true;
+            const fresh = extractPageSelectionPayload(textLayerRef.current, pageSurfaceRef.current);
+            if (fresh) {
+              pendingTouchPayloadRef.current = fresh;
+            }
+          }}
+          onMouseDown={(e) => {
+            e.preventDefault();
+            e.stopPropagation();
+            capturingTouchHighlightRef.current = true;
+          }}
+          onMouseUp={(e) => e.stopPropagation()}
+          onTouchStart={(e) => {
+            e.stopPropagation();
+            capturingTouchHighlightRef.current = true;
+            const fresh = extractPageSelectionPayload(textLayerRef.current, pageSurfaceRef.current);
+            if (fresh) {
+              pendingTouchPayloadRef.current = fresh;
+            }
+          }}
+          onTouchEnd={(e) => e.stopPropagation()}
+          onClick={(e) => {
+            e.stopPropagation();
+            capturingTouchHighlightRef.current = false;
+            const payload =
+              extractPageSelectionPayload(textLayerRef.current, pageSurfaceRef.current) ??
+              pendingTouchPayloadRef.current;
+            pendingTouchPayloadRef.current = null;
+            setPendingTouchSelection(null);
+            window.getSelection()?.removeAllRanges();
+            if (payload) {
+              onTextSelectionRef.current?.(pageIndex, payload.quotedText, payload.rects);
+            }
+          }}
+          className={`primary-btn pointer-events-auto absolute z-40 min-h-12 min-w-12 px-3.5 text-xs font-medium shadow-md ${
+            (pendingTouchSelection.rects[0]?.y ?? 0.5) < 0.25 ? 'bottom-2 left-2' : 'top-2 left-2'
+          }`}
+        >
+          <Highlighter size={14} aria-hidden="true" />
+          <span>Tạo highlight</span>
+        </button>
+      )}
 
       {isImageLoading && (
         <div

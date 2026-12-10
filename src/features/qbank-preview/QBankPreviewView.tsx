@@ -260,6 +260,7 @@ export function QBankPreviewView({
   // Resolve evidence book for desktop split PdfReaderPane
   useEffect(() => {
     if (!isDesktop || desktopRightTab !== 'pdf' || !evidenceTarget) {
+      setEvidenceBookError(null);
       return;
     }
 
@@ -655,7 +656,7 @@ export function QBankPreviewView({
 
       {/* Main Content: Question Detail + Optional Desktop Right Split Pane */}
       <div
-        className={`grid min-h-0 flex-1 ${
+        className={`grid min-h-0 flex-1 grid-rows-[minmax(0,1fr)] ${
           hasDesktopSplit ? 'md:grid-cols-[minmax(0,1.15fr)_minmax(340px,0.95fr)]' : 'grid-cols-1'
         }`}
       >
@@ -1074,7 +1075,6 @@ export function QBankPreviewView({
                       jumpToPage={evidenceTarget.pageIndex}
                       jumpSeq={evidenceTarget.seq}
                       activeHighlightId={evidenceTarget.highlightId ?? null}
-                      onError={(msg) => setEvidenceBookError(msg)}
                     />
                   </div>
                 )

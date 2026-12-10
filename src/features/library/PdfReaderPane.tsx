@@ -35,6 +35,7 @@ import {
 import {
   HIGHLIGHT_COLOR_OPTIONS,
   type HighlightColorKey,
+  type PageSelectionPayload,
   PdfPageCanvas,
   QUAD_TILE_THRESHOLD_PERMILLE,
   resolveHighlightColorOption,
@@ -52,6 +53,7 @@ export interface PdfReaderPaneProps {
   onBookmarksChanged?: (bookmarks: LibraryBookmark[]) => void;
   onSelectHighlight?: (highlightId: string | null) => void;
   onCurrentPageChange?: (pageIndex: number) => void;
+  onBookOpened?: (bookId: string) => void;
   onPageTap?: () => void;
   onError?: (message: string) => void;
 }
@@ -105,6 +107,7 @@ export function PdfReaderPane({
   onBookmarksChanged,
   onSelectHighlight,
   onCurrentPageChange,
+  onBookOpened,
   onPageTap,
   onError,
 }: PdfReaderPaneProps) {
@@ -135,6 +138,8 @@ export function PdfReaderPane({
   onBookmarksChangedRef.current = onBookmarksChanged;
   const onSelectHighlightRef = useRef(onSelectHighlight);
   onSelectHighlightRef.current = onSelectHighlight;
+  const onBookOpenedRef = useRef(onBookOpened);
+  onBookOpenedRef.current = onBookOpened;
   const jumpToPageRef = useRef<number | null>(jumpToPage);
   jumpToPageRef.current = jumpToPage;
 
@@ -197,6 +202,17 @@ export function PdfReaderPane({
   const [highlightDraft, setHighlightDraft] = useState<HighlightDraft | null>(null);
   const [customTagInput, setCustomTagInput] = useState<string>('');
   const [isSavingHighlight, setIsSavingHighlight] = useState<boolean>(false);
+  const [pendingTouchSelection, setPendingTouchSelection] = useState<{
+    pageIndex: number;
+    quotedText: string;
+    rects: NormalizedRect[];
+  } | null>(null);
+  const pendingTouchRef = useRef<{
+    pageIndex: number;
+    quotedText: string;
+    rects: NormalizedRect[];
+  } | null>(null);
+  const capturingTouchBtnRef = useRef<boolean>(false);
 
   const [bookmarkPopoverOpen, setBookmarkPopoverOpen] = useState<boolean>(false);
   const [bookmarkLabelInput, setBookmarkLabelInput] = useState<string>('');
@@ -294,6 +310,56 @@ export function PdfReaderPane({
     return () => window.removeEventListener('resize', updateWidth);
   }, []);
 
+  const clearNativeSelection = useCallback(() => {
+    capturingTouchBtnRef.current = false;
+    pendingTouchRef.current = null;
+    setPendingTouchSelection(null);
+    if (typeof window !== 'undefined') {
+      window.getSelection()?.removeAllRanges();
+    }
+  }, []);
+
+  const handleTouchSelectionChange = useCallback(
+    (pageIndex: number, payload: PageSelectionPayload | null) => {
+      if (!payload) {
+        if (capturingTouchBtnRef.current) {
+          return;
+        }
+        if (pendingTouchRef.current?.pageIndex === pageIndex) {
+          pendingTouchRef.current = null;
+          setPendingTouchSelection(null);
+        }
+        return;
+      }
+      const next = { pageIndex, ...payload };
+      pendingTouchRef.current = next;
+      setPendingTouchSelection(next);
+    },
+    [],
+  );
+
+  useEffect(() => {
+    const onTouchBtnRelease = () => {
+      if (!capturingTouchBtnRef.current) {
+        return;
+      }
+      window.setTimeout(() => {
+        capturingTouchBtnRef.current = false;
+      }, 120);
+    };
+    window.addEventListener('mouseup', onTouchBtnRelease);
+    window.addEventListener('pointercancel', onTouchBtnRelease);
+    return () => {
+      window.removeEventListener('mouseup', onTouchBtnRelease);
+      window.removeEventListener('pointercancel', onTouchBtnRelease);
+    };
+  }, []);
+
+  const closeHighlightDraft = useCallback(() => {
+    setHighlightDraft(null);
+    clearNativeSelection();
+  }, [clearNativeSelection]);
+
   const cancelActiveSearch = useCallback((alwaysNotifyBackend = false) => {
     if (searchDebounceRef.current !== null) {
       window.clearTimeout(searchDebounceRef.current);
@@ -308,6 +374,16 @@ export function PdfReaderPane({
     }
     setIsSearching(false);
   }, []);
+
+  const closeSearchBar = useCallback(() => {
+    cancelActiveSearch(true);
+    setSearchOpen(false);
+    setSearchHits([]);
+    setExecutedQuery('');
+    setActiveHitIndex(0);
+    setScannedPagesCount(0);
+    clearNativeSelection();
+  }, [cancelActiveSearch, clearNativeSelection]);
 
   const flushDirtyPosition = useCallback(() => {
     if (saveTimerRef.current !== null) {
@@ -422,6 +498,7 @@ export function PdfReaderPane({
   useEffect(() => {
     flushDirtyPosition();
     cancelActiveSearch();
+    clearNativeSelection();
 
     const openGen = ++bookOpenGenRef.current;
     setOpenedBookKey(null);
@@ -456,6 +533,7 @@ export function PdfReaderPane({
         }
         const realCount = Math.max(1, openDto.metadata.pageCount || bookPageCountRef.current);
         setOpenedBookKey(book.id);
+        onBookOpenedRef.current?.(book.id);
         setOpenedMeta({
           bookId: book.id,
           pageCount: realCount,
@@ -495,6 +573,7 @@ export function PdfReaderPane({
   }, [
     book.id,
     cancelActiveSearch,
+    clearNativeSelection,
     ensureMetricsWindow,
     flushDirtyPosition,
     reportError,
@@ -625,11 +704,12 @@ export function PdfReaderPane({
   );
 
   const openBookmarkPopover = useCallback(() => {
+    clearNativeSelection();
     setBookmarkLabelInput(
       currentPageBookmark?.label ?? `Trang ${visiblePage + 1}`,
     );
     setBookmarkPopoverOpen(true);
-  }, [currentPageBookmark, visiblePage]);
+  }, [clearNativeSelection, currentPageBookmark, visiblePage]);
 
   // Global keyboard shortcuts: Ctrl+F opens search; single-key shortcuts strictly gated by IME & editable elements
   useEffect(() => {
@@ -639,6 +719,7 @@ export function PdfReaderPane({
     const onKeyDown = (event: KeyboardEvent) => {
       if (isGlobalChordShortcut(event, 'f', composingRef.current)) {
         event.preventDefault();
+        clearNativeSelection();
         setSearchOpen(true);
         requestAnimationFrame(() => {
           searchInputRef.current?.focus();
@@ -665,12 +746,11 @@ export function PdfReaderPane({
         }
       } else if (event.key === 'Escape') {
         if (highlightDraft) {
-          setHighlightDraft(null);
+          closeHighlightDraft();
         } else if (bookmarkPopoverOpen) {
           setBookmarkPopoverOpen(false);
         } else if (searchOpen) {
-          cancelActiveSearch(true);
-          setSearchOpen(false);
+          closeSearchBar();
         }
       }
     };
@@ -685,7 +765,9 @@ export function PdfReaderPane({
     };
   }, [
     bookmarkPopoverOpen,
-    cancelActiveSearch,
+    clearNativeSelection,
+    closeHighlightDraft,
+    closeSearchBar,
     highlightDraft,
     openBookmarkPopover,
     searchOpen,
@@ -818,13 +900,30 @@ export function PdfReaderPane({
     [book.id, cancelActiveSearch, pageCount, reportError, requestScrollToPage, visiblePage],
   );
 
-  const closeSearchBar = () => {
-    cancelActiveSearch(true);
-    setSearchOpen(false);
-    setSearchHits([]);
-    setExecutedQuery('');
-    setActiveHitIndex(0);
-  };
+  const scheduleDebouncedSearch = useCallback(
+    (rawValue: string) => {
+      if (searchDebounceRef.current !== null) {
+        window.clearTimeout(searchDebounceRef.current);
+        searchDebounceRef.current = null;
+      }
+      if (!rawValue.trim()) {
+        setSearchHits([]);
+        setExecutedQuery('');
+        setActiveHitIndex(0);
+        setScannedPagesCount(0);
+        return;
+      }
+      if (!composingRef.current) {
+        searchDebounceRef.current = window.setTimeout(() => {
+          searchDebounceRef.current = null;
+          if (!composingRef.current && !unmountedRef.current) {
+            void runBookSearch(rawValue);
+          }
+        }, 300);
+      }
+    },
+    [runBookSearch],
+  );
 
   const stepSearchHit = (delta: 1 | -1) => {
     if (searchHits.length === 0) {
@@ -838,21 +937,7 @@ export function PdfReaderPane({
   const handleSearchInputChange = (value: string) => {
     setSearchQuery(value);
     cancelActiveSearch();
-    if (!value.trim()) {
-      setSearchHits([]);
-      setExecutedQuery('');
-      setActiveHitIndex(0);
-      setScannedPagesCount(0);
-      return;
-    }
-    if (!composingRef.current) {
-      searchDebounceRef.current = window.setTimeout(() => {
-        searchDebounceRef.current = null;
-        if (!composingRef.current && !unmountedRef.current) {
-          void runBookSearch(value);
-        }
-      }, 300);
-    }
+    scheduleDebouncedSearch(value);
   };
 
   const handleSearchSubmit = (event: FormEvent) => {
@@ -913,6 +998,7 @@ export function PdfReaderPane({
   const handleTextSelection = useCallback(
     (pageIndex: number, quotedText: string, rects: NormalizedRect[]) => {
       const suggestSeq = ++suggestSeqRef.current;
+      clearNativeSelection();
       setCustomTagInput('');
       setHighlightDraft({
         mode: 'create',
@@ -936,11 +1022,12 @@ export function PdfReaderPane({
         })
         .catch(() => {});
     },
-    [preferredColor],
+    [clearNativeSelection, preferredColor],
   );
 
   const handleSelectHighlight = useCallback(
     (hl: LibraryHighlight) => {
+      clearNativeSelection();
       setSelectedHighlightId(hl.id);
       onSelectHighlightRef.current?.(hl.id);
       setCustomTagInput('');
@@ -970,7 +1057,7 @@ export function PdfReaderPane({
         })
         .catch(() => {});
     },
-    [],
+    [clearNativeSelection],
   );
 
   const toggleDraftTag = (tag: string) => {
@@ -1028,8 +1115,7 @@ export function PdfReaderPane({
         onHighlightsChangedRef.current?.(nextList);
         setSelectedHighlightId(created.id);
         onSelectHighlightRef.current?.(created.id);
-        setHighlightDraft(null);
-        window.getSelection()?.removeAllRanges();
+        closeHighlightDraft();
       } else if (highlightDraft.highlightId) {
         const updated = await ashApi.libraryUpdateHighlight(highlightDraft.highlightId, {
           colorKey: highlightDraft.colorKey,
@@ -1042,7 +1128,7 @@ export function PdfReaderPane({
         const nextList = highlights.map((item) => (item.id === updated.id ? updated : item));
         setHighlights(nextList);
         onHighlightsChangedRef.current?.(nextList);
-        setHighlightDraft(null);
+        closeHighlightDraft();
       }
     } catch (err) {
       reportError(String(err));
@@ -1071,7 +1157,7 @@ export function PdfReaderPane({
         setSelectedHighlightId(null);
         onSelectHighlightRef.current?.(null);
       }
-      setHighlightDraft(null);
+      closeHighlightDraft();
     } catch (err) {
       reportError(String(err));
     } finally {
@@ -1321,7 +1407,7 @@ export function PdfReaderPane({
                   data-zoom-preset={preset}
                   onClick={() => changeScale(preset)}
                   aria-pressed={active}
-                  className="font-mono tabular-nums min-h-12 rounded-lg border px-2.5 text-xs font-medium md:min-h-9"
+                  className="font-mono tabular-nums min-h-12 min-w-12 rounded-lg border px-2.5 text-xs font-medium md:min-h-9 md:min-w-0"
                   style={{
                     backgroundColor: active ? 'var(--active-pill-bg)' : 'var(--bg-card)',
                     background: active ? 'var(--active-pill-bg)' : undefined,
@@ -1367,7 +1453,7 @@ export function PdfReaderPane({
             onClick={openBookmarkPopover}
             aria-pressed={Boolean(currentPageBookmark)}
             aria-label={currentPageBookmark ? 'Chỉnh sửa dấu trang' : 'Đánh dấu trang này'}
-            className="inline-flex min-h-12 items-center gap-1.5 rounded-lg border px-2.5 text-xs font-medium md:min-h-9"
+            className="inline-flex min-h-12 min-w-12 items-center justify-center gap-1.5 rounded-lg border px-2.5 text-xs font-medium md:min-h-9 md:min-w-0"
             style={{
               backgroundColor: currentPageBookmark ? 'var(--accent-soft)' : 'var(--bg-card)',
               borderColor: currentPageBookmark ? 'var(--accent)' : 'var(--border)',
@@ -1384,19 +1470,17 @@ export function PdfReaderPane({
             type="button"
             data-testid="pdf-search-toggle"
             onClick={() => {
-              setSearchOpen((prev) => {
-                const next = !prev;
-                if (next) {
-                  requestAnimationFrame(() => searchInputRef.current?.focus());
-                } else {
-                  cancelActiveSearch(true);
-                }
-                return next;
-              });
+              if (searchOpen) {
+                closeSearchBar();
+              } else {
+                clearNativeSelection();
+                setSearchOpen(true);
+                requestAnimationFrame(() => searchInputRef.current?.focus());
+              }
             }}
             aria-pressed={searchOpen}
             aria-label="Tìm trong sách (Ctrl+F)"
-            className="inline-flex min-h-12 items-center gap-1.5 rounded-lg border px-2.5 text-xs font-medium md:min-h-9"
+            className="inline-flex min-h-12 min-w-12 items-center justify-center gap-1.5 rounded-lg border px-2.5 text-xs font-medium md:min-h-9 md:min-w-0"
             style={{
               backgroundColor: searchOpen ? 'var(--bg-raised)' : 'var(--bg-card)',
               borderColor: searchOpen ? 'var(--border-strong)' : 'var(--border)',
@@ -1466,7 +1550,7 @@ export function PdfReaderPane({
             type="button"
             onClick={() => setBookmarkPopoverOpen(false)}
             aria-label="Đóng khung dấu trang"
-            className="ghost-btn md:h-9"
+            className="ghost-btn min-w-12 md:h-9 md:min-w-9"
           >
             <X size={14} aria-hidden="true" />
           </button>
@@ -1491,7 +1575,10 @@ export function PdfReaderPane({
               value={searchQuery}
               onChange={(e) => handleSearchInputChange(e.target.value)}
               onCompositionStart={() => setComposingState(true)}
-              onCompositionEnd={() => setComposingState(false)}
+              onCompositionEnd={(e) => {
+                setComposingState(false);
+                scheduleDebouncedSearch(e.currentTarget.value);
+              }}
               onKeyDown={handleSearchKeyDown}
               placeholder="Tìm trong sách (có dấu hoặc không dấu)..."
               aria-label="Tìm văn bản trong sách PDF"
@@ -1617,7 +1704,7 @@ export function PdfReaderPane({
         <div
           role="dialog"
           aria-label="Tạo hoặc chỉnh sửa highlight và ghi chú lề"
-          className="flex flex-col gap-3 border-b px-4 py-3"
+          className="flex max-h-[65%] shrink-0 flex-col gap-2.5 overflow-y-auto border-b px-4 py-2.5 md:max-h-[60%] md:gap-3 md:py-3"
           style={{
             borderColor: 'var(--border-strong)',
             backgroundColor: 'var(--bg-sidebar)',
@@ -1634,7 +1721,7 @@ export function PdfReaderPane({
             </div>
             <button
               type="button"
-              onClick={() => setHighlightDraft(null)}
+              onClick={closeHighlightDraft}
               aria-label="Đóng khung ghi chú highlight"
               className="inline-flex min-h-12 min-w-12 items-center justify-center rounded-md md:min-h-7 md:min-w-7"
               style={{ color: 'var(--text-muted)' }}
@@ -1703,7 +1790,7 @@ export function PdfReaderPane({
               }
               if (e.key === 'Escape') {
                 e.preventDefault();
-                setHighlightDraft(null);
+                closeHighlightDraft();
               }
             }}
             placeholder="Ghi chú lề lâm sàng (tiếng Việt Telex/VNI an toàn)..."
@@ -1776,7 +1863,7 @@ export function PdfReaderPane({
                     addCustomTagToDraft();
                   } else if (e.key === 'Escape') {
                     e.preventDefault();
-                    setHighlightDraft(null);
+                    closeHighlightDraft();
                   }
                 }}
                 placeholder="Thêm thẻ thuật ngữ (ví dụ: Đường thở khó)..."
@@ -1820,7 +1907,7 @@ export function PdfReaderPane({
             <div className="flex items-center gap-2">
               <button
                 type="button"
-                onClick={() => setHighlightDraft(null)}
+                onClick={closeHighlightDraft}
                 className="ghost-btn md:h-9"
               >
                 Hủy
@@ -1838,11 +1925,59 @@ export function PdfReaderPane({
         </div>
       )}
 
+      {/* Touch Selection Action Strip (unclipped by scroll viewport and clear of mobile pill) */}
+      {!highlightDraft && pendingTouchSelection && (
+        <div
+          className="flex flex-wrap items-center justify-between gap-2 border-b px-4 py-2"
+          style={{
+            borderColor: 'var(--border-strong)',
+            backgroundColor: 'var(--bg-sidebar)',
+          }}
+        >
+          <span
+            className="min-w-0 flex-1 truncate text-xs"
+            style={{ color: 'var(--text-secondary)' }}
+          >
+            Đã chọn (tr. {pendingTouchSelection.pageIndex + 1}): {pendingTouchSelection.quotedText}
+          </span>
+          <button
+            type="button"
+            data-testid={`touch-highlight-btn-${pendingTouchSelection.pageIndex}`}
+            onPointerDown={(e) => {
+              e.preventDefault();
+              e.stopPropagation();
+              capturingTouchBtnRef.current = true;
+            }}
+            onMouseDown={(e) => {
+              e.preventDefault();
+              e.stopPropagation();
+              capturingTouchBtnRef.current = true;
+            }}
+            onTouchStart={(e) => {
+              e.stopPropagation();
+              capturingTouchBtnRef.current = true;
+            }}
+            onClick={(e) => {
+              e.stopPropagation();
+              const captured = pendingTouchRef.current;
+              clearNativeSelection();
+              if (captured) {
+                handleTextSelection(captured.pageIndex, captured.quotedText, captured.rects);
+              }
+            }}
+            className="primary-btn min-h-12 min-w-12 shrink-0 px-3.5 text-xs font-medium"
+          >
+            <Highlighter size={14} aria-hidden="true" />
+            <span>Tạo highlight</span>
+          </button>
+        </div>
+      )}
+
       {/* Virtualized Multi-Page Scroll Viewport */}
       <div
         ref={scrollContainerRef}
         onScroll={handleScroll}
-        className="flex-1 overflow-auto p-3 md:p-4"
+        className="min-h-0 flex-1 overflow-auto p-3 md:p-4"
         style={{ backgroundColor: 'var(--bg-recessed)' }}
       >
         <div
@@ -1851,7 +1986,8 @@ export function PdfReaderPane({
         >
           {pageLayoutSlots.slots.map((slot) => {
             const idx = slot.pageIndex;
-            const inWindow = idx >= windowStart && idx <= windowEnd;
+            const isBookReady = openedBookKey === book.id;
+            const inWindow = isBookReady && idx >= windowStart && idx <= windowEnd;
             if (!inWindow) {
               return (
                 <div
@@ -1892,6 +2028,8 @@ export function PdfReaderPane({
                 activeSearchRect={pageSearchInfo?.hasActiveHit}
                 onSelectHighlight={handleSelectHighlight}
                 onTextSelection={handleTextSelection}
+                onTouchSelectionChange={handleTouchSelectionChange}
+                disableSelection={Boolean(highlightDraft)}
                 onPageTap={onPageTap ? () => onPageTap() : undefined}
                 onError={reportError}
               />

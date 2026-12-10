@@ -102,6 +102,7 @@ pub struct AppState {
     pub media_cache: Arc<Mutex<MediaTileCache>>,
     pub db_manager: Arc<DbManager>,
     pub knowledge_index: Arc<RwLock<KnowledgeIndex>>,
+    pub knowledge_refresh_lock: Arc<Mutex<()>>,
     pub pdf_search_seq: Arc<AtomicU64>,
     pub storage_layout: StorageLayout,
     pub platform: &'static str,

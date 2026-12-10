@@ -26,6 +26,22 @@ export interface LibraryViewProps {
   onSetMobileChromeHidden?: (hidden: boolean) => void;
 }
 
+function isMobileViewport(): boolean {
+  if (typeof window === 'undefined') {
+    return false;
+  }
+  if (typeof window.matchMedia === 'function') {
+    if (window.matchMedia('(max-width: 767.98px)').matches) {
+      return true;
+    }
+    if (window.innerWidth < 768 && !window.matchMedia('(min-width: 768px)').matches) {
+      return true;
+    }
+    return false;
+  }
+  return window.innerWidth < 768;
+}
+
 export function LibraryView({
   initialBookId = null,
   jumpTarget = null,
@@ -47,6 +63,8 @@ export function LibraryView({
   const [selectedBookId, setSelectedBookId] = useState<string | null>(
     jumpTarget?.bookId ?? initialBookId ?? null,
   );
+  const selectedBookIdRef = useRef<string | null>(selectedBookId);
+  selectedBookIdRef.current = selectedBookId;
   const [tocItems, setTocItems] = useState<PdfTocItem[]>([]);
   const [bookmarks, setBookmarks] = useState<LibraryBookmark[]>([]);
   const [highlights, setHighlights] = useState<LibraryHighlight[]>([]);
@@ -139,19 +157,23 @@ export function LibraryView({
     onActiveBookChange?.(selectedBook);
   }, [selectedBook, onActiveBookChange]);
 
-  // Clear stale book sidebar data immediately on book switch and load TOC lazily
+  // Clear stale book sidebar data immediately on book switch; TOC loads once open_book completes
   useEffect(() => {
+    tocGenRef.current += 1;
     setTocItems([]);
     setBookmarks([]);
     setHighlights([]);
-    if (!selectedBookId) {
+  }, [selectedBookId]);
+
+  const handleBookOpened = useCallback((openedBookId: string) => {
+    if (openedBookId !== selectedBookIdRef.current) {
       return;
     }
     const gen = ++tocGenRef.current;
     ashApi
-      .libraryGetToc(selectedBookId)
+      .libraryGetToc(openedBookId)
       .then((items) => {
-        if (!unmountedRef.current && tocGenRef.current === gen) {
+        if (!unmountedRef.current && tocGenRef.current === gen && selectedBookIdRef.current === openedBookId) {
           setTocItems(items);
         }
       })
@@ -160,7 +182,7 @@ export function LibraryView({
           setTocItems([]);
         }
       });
-  }, [selectedBookId]);
+  }, []);
 
   const handleImportPdf = async () => {
     if (isImporting) {
@@ -237,16 +259,15 @@ export function LibraryView({
       if (unmountedRef.current) {
         return false;
       }
-      const nextFallbackId =
-        booksRef.current.filter((b) => b.id !== bookId)[0]?.id ?? null;
+      const wasSelected = selectedBookIdRef.current === bookId;
       setBooks((prev) => prev.filter((b) => b.id !== bookId));
       setSelectedBookId((prevSel) => {
         if (prevSel !== bookId) {
           return prevSel;
         }
-        return nextFallbackId;
+        return booksRef.current.find((b) => b.id !== bookId)?.id ?? null;
       });
-      if (selectedBookId === bookId) {
+      if (wasSelected) {
         setReaderJumpPage(null);
         setActiveHighlightId(null);
       }
@@ -304,6 +325,9 @@ export function LibraryView({
   }, []);
 
   const handlePageTap = () => {
+    if (!isMobileViewport()) {
+      return;
+    }
     if (onToggleMobileChrome) {
       onToggleMobileChrome();
     } else if (onSetMobileChromeHidden) {
@@ -373,13 +397,13 @@ export function LibraryView({
 
       {/* Main Layout: Sidebar + Virtualized PDF Reader */}
       <div
-        className={`grid min-h-0 flex-1 gap-3 ${
+        className={`flex min-h-0 flex-1 flex-col gap-3 md:grid md:grid-rows-[minmax(0,1fr)] ${
           desktopSidebarOpen ? 'md:grid-cols-[312px_minmax(0,1fr)]' : 'md:grid-cols-1'
         }`}
       >
         {/* Mobile collapsible drawer OR Desktop persistent sidebar */}
         <div
-          className={`${mobileDrawerOpen ? 'block' : 'hidden'} ${
+          className={`${mobileDrawerOpen ? 'flex flex-1 flex-col' : 'hidden'} ${
             desktopSidebarOpen ? 'md:block' : 'md:hidden'
           } min-h-0`}
         >
@@ -410,7 +434,11 @@ export function LibraryView({
         </div>
 
         {/* PDF Reader Stage */}
-        <div className="min-h-0 min-w-0 flex-1">
+        <div
+          className={`${
+            mobileDrawerOpen ? 'invisible h-0 overflow-hidden md:visible md:h-auto md:flex-1' : 'flex-1'
+          } flex min-h-0 min-w-0 flex-col`}
+        >
           {selectedBook ? (
             <PdfReaderPane
               book={selectedBook}
@@ -422,6 +450,7 @@ export function LibraryView({
               onHighlightsChanged={setHighlights}
               onBookmarksChanged={setBookmarks}
               onSelectHighlight={setActiveHighlightId}
+              onBookOpened={handleBookOpened}
               onPageTap={handlePageTap}
               onError={handleReaderError}
             />

@@ -21,7 +21,7 @@ use ash_core::qbank::preview::{
 use ash_storage::StorageLayout;
 use serde::Serialize;
 use std::sync::atomic::Ordering;
-use std::sync::{Arc, RwLock};
+use std::sync::{Arc, Mutex, RwLock};
 use std::time::Instant;
 use tauri::State;
 
@@ -48,7 +48,12 @@ pub struct LibraryOpenBookDto {
 pub(crate) fn refresh_knowledge_index(
     db_manager: &DbManager,
     knowledge_index: &RwLock<KnowledgeIndex>,
+    refresh_lock: &Mutex<()>,
 ) -> Result<(), String> {
+    // Serialize rebuilds outside db_manager so stale snapshots never overwrite newer commits.
+    let _refresh_guard = refresh_lock
+        .lock()
+        .map_err(|_| "knowledge refresh mutex poisoned".to_string())?;
     let rebuilt = db_manager
         .with_conn(|conn| KnowledgeIndex::rebuild_from_db(conn).map_err(|e| e.to_string()))?;
     let mut guard = knowledge_index
@@ -313,13 +318,14 @@ pub async fn library_update_book_metadata(
     let now_ms = super::current_epoch_ms()?;
     let db_manager = Arc::clone(&state.db_manager);
     let knowledge_index = Arc::clone(&state.knowledge_index);
+    let knowledge_refresh_lock = Arc::clone(&state.knowledge_refresh_lock);
     let layout = state.storage_layout.clone();
 
     tokio::task::spawn_blocking(move || {
         let mut updated = db_manager.with_conn_mut(|conn| {
             update_library_book_metadata(conn, &book_id, input, now_ms).map_err(|e| e.to_string())
         })?;
-        refresh_knowledge_index(&db_manager, &knowledge_index)?;
+        refresh_knowledge_index(&db_manager, &knowledge_index, &knowledge_refresh_lock)?;
         populate_book_file_size(&layout, &mut updated);
         Ok(updated)
     })
@@ -336,6 +342,7 @@ pub async fn library_delete_book(
     let db_manager = Arc::clone(&state.db_manager);
     let pdf_engine = Arc::clone(&state.pdf_engine);
     let knowledge_index = Arc::clone(&state.knowledge_index);
+    let knowledge_refresh_lock = Arc::clone(&state.knowledge_refresh_lock);
     let layout = state.storage_layout.clone();
 
     tokio::task::spawn_blocking(move || {
@@ -343,7 +350,7 @@ pub async fn library_delete_book(
             delete_library_book(conn, &layout, &pdf_engine, &book_id, now_ms)
                 .map_err(|e| e.to_string())
         })?;
-        refresh_knowledge_index(&db_manager, &knowledge_index)?;
+        refresh_knowledge_index(&db_manager, &knowledge_index, &knowledge_refresh_lock)?;
         Ok(())
     })
     .await
@@ -562,12 +569,13 @@ pub async fn library_create_bookmark(
     let now_ms = super::current_epoch_ms()?;
     let db_manager = Arc::clone(&state.db_manager);
     let knowledge_index = Arc::clone(&state.knowledge_index);
+    let knowledge_refresh_lock = Arc::clone(&state.knowledge_refresh_lock);
 
     tokio::task::spawn_blocking(move || {
         let bookmark = db_manager.with_conn_mut(|conn| {
             create_bookmark(conn, &book_id, page_index, &label, now_ms).map_err(|e| e.to_string())
         })?;
-        refresh_knowledge_index(&db_manager, &knowledge_index)?;
+        refresh_knowledge_index(&db_manager, &knowledge_index, &knowledge_refresh_lock)?;
         Ok(bookmark)
     })
     .await
@@ -583,12 +591,13 @@ pub async fn library_update_bookmark(
     let now_ms = super::current_epoch_ms()?;
     let db_manager = Arc::clone(&state.db_manager);
     let knowledge_index = Arc::clone(&state.knowledge_index);
+    let knowledge_refresh_lock = Arc::clone(&state.knowledge_refresh_lock);
 
     tokio::task::spawn_blocking(move || {
         let bookmark = db_manager.with_conn_mut(|conn| {
             update_bookmark(conn, &bookmark_id, &label, now_ms).map_err(|e| e.to_string())
         })?;
-        refresh_knowledge_index(&db_manager, &knowledge_index)?;
+        refresh_knowledge_index(&db_manager, &knowledge_index, &knowledge_refresh_lock)?;
         Ok(bookmark)
     })
     .await
@@ -603,12 +612,13 @@ pub async fn library_delete_bookmark(
     let now_ms = super::current_epoch_ms()?;
     let db_manager = Arc::clone(&state.db_manager);
     let knowledge_index = Arc::clone(&state.knowledge_index);
+    let knowledge_refresh_lock = Arc::clone(&state.knowledge_refresh_lock);
 
     tokio::task::spawn_blocking(move || {
         db_manager.with_conn_mut(|conn| {
             delete_bookmark(conn, &bookmark_id, now_ms).map_err(|e| e.to_string())
         })?;
-        refresh_knowledge_index(&db_manager, &knowledge_index)?;
+        refresh_knowledge_index(&db_manager, &knowledge_index, &knowledge_refresh_lock)?;
         Ok(())
     })
     .await
@@ -638,12 +648,13 @@ pub async fn library_create_highlight(
     let now_ms = super::current_epoch_ms()?;
     let db_manager = Arc::clone(&state.db_manager);
     let knowledge_index = Arc::clone(&state.knowledge_index);
+    let knowledge_refresh_lock = Arc::clone(&state.knowledge_refresh_lock);
 
     tokio::task::spawn_blocking(move || {
         let highlight = db_manager.with_conn_mut(|conn| {
             create_highlight(conn, input, now_ms).map_err(|e| e.to_string())
         })?;
-        refresh_knowledge_index(&db_manager, &knowledge_index)?;
+        refresh_knowledge_index(&db_manager, &knowledge_index, &knowledge_refresh_lock)?;
         Ok(highlight)
     })
     .await
@@ -659,12 +670,13 @@ pub async fn library_update_highlight(
     let now_ms = super::current_epoch_ms()?;
     let db_manager = Arc::clone(&state.db_manager);
     let knowledge_index = Arc::clone(&state.knowledge_index);
+    let knowledge_refresh_lock = Arc::clone(&state.knowledge_refresh_lock);
 
     tokio::task::spawn_blocking(move || {
         let highlight = db_manager.with_conn_mut(|conn| {
             update_highlight(conn, &highlight_id, input, now_ms).map_err(|e| e.to_string())
         })?;
-        refresh_knowledge_index(&db_manager, &knowledge_index)?;
+        refresh_knowledge_index(&db_manager, &knowledge_index, &knowledge_refresh_lock)?;
         Ok(highlight)
     })
     .await
@@ -679,12 +691,13 @@ pub async fn library_delete_highlight(
     let now_ms = super::current_epoch_ms()?;
     let db_manager = Arc::clone(&state.db_manager);
     let knowledge_index = Arc::clone(&state.knowledge_index);
+    let knowledge_refresh_lock = Arc::clone(&state.knowledge_refresh_lock);
 
     tokio::task::spawn_blocking(move || {
         db_manager.with_conn_mut(|conn| {
             delete_highlight(conn, &highlight_id, now_ms).map_err(|e| e.to_string())
         })?;
-        refresh_knowledge_index(&db_manager, &knowledge_index)?;
+        refresh_knowledge_index(&db_manager, &knowledge_index, &knowledge_refresh_lock)?;
         Ok(())
     })
     .await
@@ -814,6 +827,7 @@ mod tests {
         let db_manager = Arc::new(DbManager::open(&db_path, &layout.backups_dir).unwrap());
         let media_cache = Arc::new(Mutex::new(MediaTileCache::new(DEFAULT_MEDIA_CACHE_MAX_BYTES)));
         let knowledge_index = Arc::new(RwLock::new(KnowledgeIndex::empty()));
+        let knowledge_refresh_lock = Arc::new(Mutex::new(()));
 
         let src_pdf = tmp.path().join("Airway_Guide.pdf");
         std::fs::write(&src_pdf, build_single_page_pdf("Succinylcholine airway")).unwrap();
@@ -849,7 +863,7 @@ mod tests {
             })
             .unwrap();
 
-        refresh_knowledge_index(&db_manager, &knowledge_index).unwrap();
+        refresh_knowledge_index(&db_manager, &knowledge_index, &knowledge_refresh_lock).unwrap();
         assert_eq!(
             knowledge_index
                 .read()
@@ -899,7 +913,7 @@ mod tests {
                 .map_err(|e| e.to_string())
             })
             .unwrap();
-        refresh_knowledge_index(&db_manager, &knowledge_index).unwrap();
+        refresh_knowledge_index(&db_manager, &knowledge_index, &knowledge_refresh_lock).unwrap();
         assert!(
             knowledge_index
                 .read()
@@ -926,6 +940,7 @@ mod tests {
             &pdf_engine,
             &media_cache,
             &knowledge_index,
+            &knowledge_refresh_lock,
             &layout,
             &backup_zip,
         )
@@ -947,6 +962,7 @@ mod tests {
         let db_path = layout.db_dir.join("anesthesia.sqlite");
         let db_manager = Arc::new(DbManager::open(&db_path, &layout.backups_dir).unwrap());
         let knowledge_index = Arc::new(RwLock::new(KnowledgeIndex::empty()));
+        let knowledge_refresh_lock = Arc::new(Mutex::new(()));
 
         let src_pdf = tmp.path().join("Miller_Airway.pdf");
         let pdf_bytes = build_single_page_pdf("Propofol induction");
@@ -993,7 +1009,7 @@ mod tests {
                     .map_err(|e| e.to_string())
             })
             .unwrap();
-        refresh_knowledge_index(&db_manager, &knowledge_index).unwrap();
+        refresh_knowledge_index(&db_manager, &knowledge_index, &knowledge_refresh_lock).unwrap();
         let spans = knowledge_index
             .read()
             .unwrap()
@@ -1114,5 +1130,48 @@ mod tests {
             first_dest.is_file(),
             "owned registered PDF must NEVER be deleted on collision"
         );
+    }
+
+    #[test]
+    fn refresh_knowledge_index_serializes_concurrent_rebuilds() {
+        let engine_guard = acquire_test_pdf_engine();
+        let pdf_engine = Arc::clone(&engine_guard.engine);
+        let tmp = tempfile::tempdir().unwrap();
+        let layout = resolve_windows_data_root(tmp.path()).unwrap();
+        let db_path = layout.db_dir.join("anesthesia.sqlite");
+        let db_manager = Arc::new(DbManager::open(&db_path, &layout.backups_dir).unwrap());
+        let knowledge_index = Arc::new(RwLock::new(KnowledgeIndex::empty()));
+        let knowledge_refresh_lock = Arc::new(Mutex::new(()));
+
+        let src_pdf = tmp.path().join("Airway.pdf");
+        std::fs::write(&src_pdf, build_single_page_pdf("Rocuronium")).unwrap();
+        let imported = db_manager
+            .with_conn_mut(|conn| {
+                import_pdf_book_from_path(conn, &layout, &pdf_engine, &src_pdf, 1000)
+                    .map_err(|e| e.to_string())
+            })
+            .unwrap();
+
+        db_manager
+            .with_conn_mut(|conn| {
+                create_bookmark(conn, &imported.book.id, 0, "Sugammadex reversal", 1500)
+                    .map(|_| ())
+                    .map_err(|e| e.to_string())
+            })
+            .unwrap();
+
+        std::thread::scope(|s| {
+            for _ in 0..4 {
+                let db = Arc::clone(&db_manager);
+                let idx = Arc::clone(&knowledge_index);
+                let lock = Arc::clone(&knowledge_refresh_lock);
+                s.spawn(move || {
+                    refresh_knowledge_index(&db, &idx, &lock).unwrap();
+                });
+            }
+        });
+
+        let guard = knowledge_index.read().unwrap();
+        assert_eq!(guard.lookup_term("Sugammadex reversal").len(), 1);
     }
 }

@@ -318,6 +318,8 @@ export function AppShell({
       <header
         className={`mobile-topbar ${hideMobileChrome ? 'is-hidden' : ''}`}
         aria-label="Thanh tiêu đề di động"
+        aria-hidden={hideMobileChrome || undefined}
+        inert={hideMobileChrome ? true : undefined}
       >
         <div className="flex min-w-0 flex-1 items-center gap-2 pl-1">
           <SectionIcon section={activeSection} size={16} />
@@ -386,6 +388,8 @@ export function AppShell({
       <nav
         className={`floating-pill ${hideMobileChrome ? 'is-hidden' : ''}`}
         aria-label="Điều hướng di động 4 trụ cột"
+        aria-hidden={hideMobileChrome || undefined}
+        inert={hideMobileChrome ? true : undefined}
       >
         <button
           type="button"

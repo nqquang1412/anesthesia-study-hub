@@ -352,6 +352,7 @@ pub(crate) fn execute_backup_restore(
     pdf_engine: &PdfEngine,
     media_cache: &Mutex<MediaTileCache>,
     knowledge_index: &RwLock<KnowledgeIndex>,
+    knowledge_refresh_lock: &Mutex<()>,
     layout: &StorageLayout,
     validated_zip: &Path,
 ) -> Result<RestoreResultDto, String> {
@@ -370,7 +371,11 @@ pub(crate) fn execute_backup_restore(
         .unwrap_or_else(|e| e.into_inner())
         .clear();
 
-    crate::commands::library::refresh_knowledge_index(db_manager, knowledge_index)?;
+    crate::commands::library::refresh_knowledge_index(
+        db_manager,
+        knowledge_index,
+        knowledge_refresh_lock,
+    )?;
 
     Ok(RestoreResultDto {
         schema_version: res.schema_version,
@@ -390,6 +395,7 @@ pub async fn backup_restore_archive(
     let pdf_engine = Arc::clone(&state.pdf_engine);
     let media_cache = Arc::clone(&state.media_cache);
     let knowledge_index = Arc::clone(&state.knowledge_index);
+    let knowledge_refresh_lock = Arc::clone(&state.knowledge_refresh_lock);
     let layout = state.storage_layout.clone();
 
     tokio::task::spawn_blocking(move || {
@@ -398,6 +404,7 @@ pub async fn backup_restore_archive(
             &pdf_engine,
             &media_cache,
             &knowledge_index,
+            &knowledge_refresh_lock,
             &layout,
             &validated_zip,
         )

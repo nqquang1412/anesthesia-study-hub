@@ -88,6 +88,7 @@ export function MobileEvidenceSheet({
   // Resolve LibraryBook metadata when opening or changing target.bookId
   useEffect(() => {
     if (!isOpen || !target) {
+      setBookError(null);
       return;
     }
 
@@ -353,7 +354,7 @@ export function MobileEvidenceSheet({
         </div>
 
         <div
-          className="min-h-0 flex-1 overflow-y-auto p-3"
+          className="flex min-h-0 flex-1 flex-col overflow-y-auto p-3"
           style={{ overscrollBehavior: 'contain' }}
         >
           {!isOpen || !target ? null : bookError ? (
@@ -381,7 +382,6 @@ export function MobileEvidenceSheet({
               jumpToPage={target.pageIndex}
               jumpSeq={target.seq}
               activeHighlightId={target.highlightId ?? null}
-              onError={(msg) => setBookError(msg)}
             />
           )}
         </div>

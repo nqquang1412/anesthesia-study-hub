@@ -791,11 +791,58 @@ describe('App root integration & theme sync', () => {
 
     expect(pill?.classList.contains('is-hidden')).toBe(true);
     expect(mobileHeader?.classList.contains('is-hidden')).toBe(true);
+    expect(pill?.getAttribute('aria-hidden')).toBe('true');
+    expect(mobileHeader?.getAttribute('aria-hidden')).toBe('true');
+    expect(pill?.hasAttribute('inert')).toBe(true);
+    expect(mobileHeader?.hasAttribute('inert')).toBe(true);
 
     // Ctrl+K opens CommandPalette when not composing IME
     await act(async () => {
       window.dispatchEvent(new KeyboardEvent('keydown', { key: 'k', ctrlKey: true, bubbles: true }));
     });
     expect(container!.querySelector('dialog.cmd-dialog[open]')).not.toBeNull();
+  });
+
+  it('keeps_PdfReaderPane_mounted_on_non_fatal_reader_error_in_evidence_sheet', async () => {
+    setViewportDesktop(false);
+    mockedApi.libraryGetPageTextLayout.mockRejectedValueOnce(new Error('transient text layout error'));
+
+    await act(async () => {
+      root!.render(<QBankPreviewView />);
+    });
+
+    const citationBtn = container!.querySelector(
+      'button[data-testid="qbank-citation-btn"]',
+    ) as HTMLButtonElement;
+    await act(async () => {
+      citationBtn.click();
+    });
+
+    const sheet = container!.querySelector('.bottom-sheet') as HTMLElement;
+    expect(sheet.classList.contains('is-open')).toBe(true);
+    expect(sheet.querySelector('[data-page-canvas="14"]')).not.toBeNull();
+    expect(sheet.textContent).toContain('transient text layout error');
+  });
+
+  it('keeps_PdfReaderPane_mounted_on_non_fatal_reader_error_in_desktop_split_pane', async () => {
+    setViewportDesktop(true);
+    mockedApi.libraryGetPageTextLayout.mockRejectedValueOnce(new Error('transient desktop split error'));
+    await act(async () => {
+      root!.render(<QBankPreviewView />);
+    });
+
+    const desktopCitationBtn = container!.querySelector(
+      'button[data-testid="qbank-citation-btn"]',
+    ) as HTMLButtonElement;
+    await act(async () => {
+      desktopCitationBtn.click();
+    });
+
+    const desktopAside = container!.querySelector(
+      'aside[aria-label="Khung tra cứu thuật ngữ và sách gốc"]',
+    ) as HTMLElement;
+    expect(desktopAside).not.toBeNull();
+    expect(desktopAside.querySelector('[data-page-canvas="14"]')).not.toBeNull();
+    expect(desktopAside.textContent).toContain('transient desktop split error');
   });
 });

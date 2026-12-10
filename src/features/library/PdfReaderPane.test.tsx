@@ -647,6 +647,203 @@ describe('PdfReaderPane', () => {
     expect(container!.querySelector('[data-page-canvas="5"]')).not.toBeNull();
     expect(viewport.scrollTop).toBeGreaterThan(scrollTopAt100 * 1.8);
   });
+
+  it('gates_page_canvas_mount_until_libraryOpenBook_resolves', async () => {
+    let resolveOpen!: (val: Awaited<ReturnType<typeof ashApi.libraryOpenBook>>) => void;
+    mockedApi.libraryOpenBook.mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          resolveOpen = resolve;
+        }),
+    );
+
+    await act(async () => {
+      root!.render(<PdfReaderPane book={TEST_BOOK} jumpToPage={0} />);
+    });
+
+    // While open_book is pending, no PdfPageCanvas may mount or fire getPageTextLayout
+    expect(container!.querySelectorAll('[data-page-canvas]')).toHaveLength(0);
+    expect(container!.querySelector('[data-page-placeholder="0"]')).not.toBeNull();
+    expect(mockedApi.libraryGetPageTextLayout).not.toHaveBeenCalled();
+
+    await act(async () => {
+      resolveOpen({
+        book: TEST_BOOK,
+        metadata: {
+          bookId: TEST_BOOK.id,
+          pageCount: 10,
+          firstPageWidthPt: 612,
+          firstPageHeightPt: 792,
+          title: TEST_BOOK.title,
+          author: TEST_BOOK.authors,
+          openMs: 10,
+        },
+        position: null,
+      });
+    });
+
+    expect(container!.querySelector('[data-page-canvas="0"]')).not.toBeNull();
+    expect(mockedApi.libraryGetPageTextLayout).toHaveBeenCalledWith(TEST_BOOK.id, 0);
+  });
+
+  it('supports_android_touch_selectionchange_capture_and_rejects_cross_page_ranges', async () => {
+    await act(async () => {
+      root!.render(<PdfReaderPane book={TEST_BOOK} jumpToPage={0} />);
+    });
+
+    const page0 = container!.querySelector('[data-page-canvas="0"]') as HTMLElement;
+    const page1 = container!.querySelector('[data-page-canvas="1"]') as HTMLElement;
+    const span0 = page0.querySelector('.pdf-text-span') as HTMLElement;
+    const span1 = page1.querySelector('.pdf-text-span') as HTMLElement;
+    expect(span0).not.toBeNull();
+    expect(span1).not.toBeNull();
+
+    vi.spyOn(page0, 'getBoundingClientRect').mockReturnValue({
+      left: 0,
+      top: 0,
+      right: 600,
+      bottom: 800,
+      width: 600,
+      height: 800,
+      x: 0,
+      y: 0,
+      toJSON: () => ({}),
+    });
+
+    // Cross-page range (startContainer in page 0, endContainer in page 1) must be rejected
+    const crossRange = document.createRange();
+    crossRange.setStart(span0.firstChild!, 0);
+    crossRange.setEnd(span1.firstChild!, 3);
+    Object.defineProperty(crossRange, 'getClientRects', {
+      configurable: true,
+      value: () => [
+        { left: 60, top: 160, right: 180, bottom: 184, width: 120, height: 24, x: 60, y: 160, toJSON: () => ({}) },
+      ],
+    });
+
+    const sel = window.getSelection()!;
+    sel.removeAllRanges();
+    sel.addRange(crossRange);
+
+    await act(async () => {
+      document.dispatchEvent(new Event('selectionchange'));
+    });
+
+    expect(container!.querySelector('[data-testid="touch-highlight-btn-0"]')).toBeNull();
+    expect(container!.querySelector('[data-testid="touch-highlight-btn-1"]')).toBeNull();
+
+    // Intra-page selection shows floating "Tạo highlight" button without opening modal prematurely
+    const intraRange = document.createRange();
+    intraRange.setStart(span0.firstChild!, 0);
+    intraRange.setEnd(span0.firstChild!, span0.textContent!.length);
+    Object.defineProperty(intraRange, 'getClientRects', {
+      configurable: true,
+      value: () => [
+        { left: 60, top: 160, right: 180, bottom: 184, width: 120, height: 24, x: 60, y: 160, toJSON: () => ({}) },
+      ],
+    });
+
+    sel.removeAllRanges();
+    sel.addRange(intraRange);
+
+    await act(async () => {
+      document.dispatchEvent(new Event('selectionchange'));
+    });
+
+    const touchBtn = container!.querySelector('[data-testid="touch-highlight-btn-0"]') as HTMLButtonElement;
+    expect(touchBtn).not.toBeNull();
+    expect(touchBtn.textContent).toContain('Tạo highlight');
+    expect(touchBtn.className).toContain('min-h-12');
+    expect(container!.querySelector('div[role="dialog"]')).toBeNull();
+
+    // PointerDown captures selection before WebView collapses it, then click opens draft modal
+    let pointerEvt!: Event;
+    await act(async () => {
+      pointerEvt = new MouseEvent('pointerdown', { bubbles: true, cancelable: true });
+      touchBtn.dispatchEvent(pointerEvt);
+      sel.removeAllRanges();
+    });
+    expect(pointerEvt.defaultPrevented).toBe(true);
+
+    await act(async () => {
+      touchBtn.click();
+    });
+
+    const dialog = container!.querySelector('div[role="dialog"]');
+    expect(dialog).not.toBeNull();
+    expect(dialog?.textContent).toContain('Đánh dấu đoạn trích (trang 1)');
+    expect(dialog?.textContent).toContain('Trang1');
+    expect(container!.querySelector('[data-testid="touch-highlight-btn-0"]')).toBeNull();
+  });
+
+  it('retriggers_search_on_ime_compositionend_and_clears_hits_on_toggle_and_escape', async () => {
+    vi.useFakeTimers();
+
+    await act(async () => {
+      root!.render(<PdfReaderPane book={TEST_BOOK} jumpToPage={0} />);
+    });
+
+    await act(async () => {
+      window.dispatchEvent(new KeyboardEvent('keydown', { key: 'f', ctrlKey: true, bubbles: true }));
+    });
+
+    const searchInput = container!.querySelector('input[data-testid="pdf-search-input"]') as HTMLInputElement;
+    const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')?.set;
+
+    // Input during IME composition must wait until compositionend
+    await act(async () => {
+      searchInput.dispatchEvent(new CompositionEvent('compositionstart', { bubbles: true }));
+      setter?.call(searchInput, 'Propofol');
+      searchInput.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    await act(async () => {
+      vi.advanceTimersByTime(350);
+    });
+    expect(mockedApi.libraryBeginBookSearch).not.toHaveBeenCalled();
+
+    // compositionend starts the 300ms debounce and executes search
+    await act(async () => {
+      searchInput.dispatchEvent(new CompositionEvent('compositionend', { bubbles: true }));
+    });
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(300);
+    });
+
+    expect(mockedApi.libraryBeginBookSearch).toHaveBeenCalledTimes(1);
+    expect(container!.textContent).toContain('1 / 1');
+    expect(container!.querySelectorAll('[data-search-rect="true"]').length).toBeGreaterThan(0);
+
+    // Closing via toolbar toggle clears search rects and resets query state
+    const toggleBtn = container!.querySelector('button[data-testid="pdf-search-toggle"]') as HTMLButtonElement;
+    expect(toggleBtn.className).toContain('min-w-12');
+    await act(async () => {
+      toggleBtn.click();
+    });
+    expect(container!.querySelector('input[data-testid="pdf-search-input"]')).toBeNull();
+    expect(container!.querySelectorAll('[data-search-rect="true"]')).toHaveLength(0);
+
+    // Reopen, run a new search, blur input, and press global Escape -> closes & clears rects
+    await act(async () => {
+      toggleBtn.click();
+    });
+    const reopenedInput = container!.querySelector('input[data-testid="pdf-search-input"]') as HTMLInputElement;
+    await act(async () => {
+      setter?.call(reopenedInput, 'Sevoflurane');
+      reopenedInput.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(300);
+    });
+    expect(container!.querySelectorAll('[data-search-rect="true"]').length).toBeGreaterThan(0);
+
+    reopenedInput.blur();
+    (document.body as HTMLElement).focus();
+    await act(async () => {
+      window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    });
+    expect(container!.querySelector('input[data-testid="pdf-search-input"]')).toBeNull();
+    expect(container!.querySelectorAll('[data-search-rect="true"]')).toHaveLength(0);
+  });
 });
 
 describe('LibraryView resilience & mobile targets', () => {
@@ -687,5 +884,107 @@ describe('LibraryView resilience & mobile targets', () => {
 
     expect(mockedApi.libraryDeleteBook).toHaveBeenCalledWith(TEST_BOOK.id);
     expect(container!.textContent).toContain('Book referenced by flashcards');
+  });
+
+  it('guards_page_tap_chrome_toggle_to_mobile_and_provides_bookmark_rename_cancel', async () => {
+    mockedApi.libraryListBookmarks.mockResolvedValueOnce([
+      {
+        id: 'bm-1',
+        bookId: TEST_BOOK.id,
+        pageIndex: 0,
+        label: 'Khởi mê tĩnh mạch',
+        createdMs: 1000,
+        updatedMs: 1000,
+      },
+    ]);
+    const onToggleMobileChrome = vi.fn();
+
+    Object.defineProperty(window, 'innerWidth', { writable: true, configurable: true, value: 1280 });
+    window.matchMedia = vi.fn().mockImplementation((query: string) => ({
+      matches: query.includes('min-width: 768px'),
+      media: query,
+      onchange: null,
+      addListener: vi.fn(),
+      removeListener: vi.fn(),
+      addEventListener: vi.fn(),
+      removeEventListener: vi.fn(),
+      dispatchEvent: vi.fn(),
+    }));
+
+    await act(async () => {
+      root!.render(<LibraryView onToggleMobileChrome={onToggleMobileChrome} />);
+    });
+
+    // Collapsed mouseup on desktop PDF surface must NOT toggle mobile chrome
+    const page0 = container!.querySelector('[data-page-canvas="0"]') as HTMLElement;
+    await act(async () => {
+      page0.dispatchEvent(new MouseEvent('mouseup', { bubbles: true, clientX: 10, clientY: 10 }));
+    });
+    expect(onToggleMobileChrome).not.toHaveBeenCalled();
+
+    // Bookmark rename exposes visible touch-friendly Hủy button
+    const bookmarksTab = Array.from(container!.querySelectorAll('button[role="tab"]')).find((b) =>
+      b.textContent?.includes('Dấu (1)'),
+    ) as HTMLButtonElement;
+    await act(async () => {
+      bookmarksTab.click();
+    });
+
+    const renameBtn = Array.from(container!.querySelectorAll('button')).find((b) =>
+      b.textContent?.includes('Đổi tên'),
+    ) as HTMLButtonElement;
+    await act(async () => {
+      renameBtn.click();
+    });
+
+    const cancelRenameBtn = container!.querySelector(
+      'button[aria-label="Hủy đổi tên dấu trang"]',
+    ) as HTMLButtonElement;
+    expect(cancelRenameBtn).not.toBeNull();
+    expect(cancelRenameBtn.className).toContain('min-h-12');
+    expect(cancelRenameBtn.className).toContain('min-w-12');
+
+    await act(async () => {
+      cancelRenameBtn.click();
+    });
+    expect(container!.querySelector('input[aria-label="Sửa nhãn dấu trang"]')).toBeNull();
+  });
+
+  it('defers_libraryGetToc_until_libraryOpenBook_resolves_in_LibraryView', async () => {
+    let resolveOpen!: (val: Awaited<ReturnType<typeof ashApi.libraryOpenBook>>) => void;
+    mockedApi.libraryOpenBook.mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          resolveOpen = resolve;
+        }),
+    );
+    mockedApi.libraryGetToc.mockResolvedValueOnce([
+      { title: 'Chương 1: Đường thở khó', pageIndex: 2, depth: 0, children: [] },
+    ]);
+
+    await act(async () => {
+      root!.render(<LibraryView />);
+    });
+
+    expect(mockedApi.libraryGetToc).not.toHaveBeenCalled();
+
+    await act(async () => {
+      resolveOpen({
+        book: TEST_BOOK,
+        metadata: {
+          bookId: TEST_BOOK.id,
+          pageCount: 10,
+          firstPageWidthPt: 612,
+          firstPageHeightPt: 792,
+          title: TEST_BOOK.title,
+          author: TEST_BOOK.authors,
+          openMs: 10,
+        },
+        position: null,
+      });
+    });
+
+    expect(mockedApi.libraryGetToc).toHaveBeenCalledWith(TEST_BOOK.id);
+    expect(container!.textContent).toContain('Chương 1: Đường thở khó');
   });
 });

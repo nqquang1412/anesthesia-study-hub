@@ -183,6 +183,7 @@ pub fn run() {
                     .map_err(|e| format!("initialize KnowledgeIndex failed: {e}"))
             })?;
             let knowledge_index = Arc::new(RwLock::new(initial_knowledge));
+            let knowledge_refresh_lock = Arc::new(Mutex::new(()));
             let pdf_search_seq = Arc::new(AtomicU64::new(0));
 
             let platform = if cfg!(target_os = "android") {
@@ -197,6 +198,7 @@ pub fn run() {
                 media_cache,
                 db_manager,
                 knowledge_index,
+                knowledge_refresh_lock,
                 pdf_search_seq,
                 storage_layout,
                 platform,
