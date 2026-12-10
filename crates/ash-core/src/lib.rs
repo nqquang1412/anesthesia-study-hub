@@ -1,5 +1,6 @@
 pub mod backup;
 pub mod db;
+pub mod flashcards;
 pub mod knowledge;
 pub mod library;
 pub mod qbank;

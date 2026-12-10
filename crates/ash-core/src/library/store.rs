@@ -5,7 +5,7 @@ use std::io::{ErrorKind, Read, Write};
 use std::path::{Path, PathBuf};
 
 use ash_storage::{StorageError, StorageLayout, validate_book_uuid, validate_safe_rel_path};
-use rusqlite::{Connection, OptionalExtension, Transaction, TransactionBehavior, params};
+use rusqlite::{Connection, OptionalExtension, TransactionBehavior, params};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use thiserror::Error;
@@ -13,14 +13,14 @@ use unicode_normalization::char::is_combining_mark;
 use uuid::Uuid;
 
 use crate::db::fts::{fold_vietnamese_search_text, normalize_vietnamese_nfc};
-use crate::db::{DbError, fts};
+use crate::db::{DbError, fts, resolve_local_device_id, write_sync_tombstone};
 use crate::library::pdf_engine::{PdfBookMetadata, PdfEngine, PdfError};
 use crate::library::search::NormalizedRect;
 
 pub const LIBRARY_BOOK_FTS_ENTITY_KIND: &str = "library_book";
 pub const LIBRARY_HIGHLIGHT_FTS_ENTITY_KIND: &str = "library_highlight";
 pub const LIBRARY_BOOKMARK_FTS_ENTITY_KIND: &str = "library_bookmark";
-pub const TOMBSTONE_TTL_MS: i64 = 180 * 24 * 60 * 60 * 1000;
+pub const TOMBSTONE_TTL_MS: i64 = crate::db::TOMBSTONE_TTL_MS;
 pub const HIGHLIGHT_COLORS: &[&str] = &["amber", "teal", "emerald", "cobalt", "rose"];
 
 const PDF_STREAM_BUFFER_BYTES: usize = 64 * 1024;
@@ -975,49 +975,6 @@ pub fn update_library_book_metadata(
     Ok(updated)
 }
 
-fn resolve_local_device_id(conn: &Connection) -> Result<String, LibraryStoreError> {
-    let device_id: Option<String> = conn
-        .query_row(
-            "SELECT device_id FROM sync_device_state WHERE singleton_id = 1",
-            [],
-            |row| row.get(0),
-        )
-        .optional()?;
-    Ok(device_id
-        .map(|s| s.trim().to_string())
-        .filter(|s| !s.is_empty())
-        .unwrap_or_else(|| "local-device".to_string()))
-}
-
-fn write_tombstone(
-    tx: &Transaction<'_>,
-    entity_kind: &str,
-    entity_id: &str,
-    deleted_at_ms: i64,
-    source_device_id: &str,
-) -> Result<(), LibraryStoreError> {
-    let expires_at_ms = deleted_at_ms
-        .checked_add(TOMBSTONE_TTL_MS)
-        .ok_or(LibraryStoreError::InvalidInput("tombstone expiry overflow"))?;
-    tx.execute(
-        "INSERT INTO sync_tombstones (
-            entity_kind, entity_id, deleted_at_ms, expires_at_ms, source_device_id
-         ) VALUES (?1, ?2, ?3, ?4, ?5)
-         ON CONFLICT(entity_kind, entity_id) DO UPDATE SET
-            deleted_at_ms = excluded.deleted_at_ms,
-            expires_at_ms = excluded.expires_at_ms,
-            source_device_id = excluded.source_device_id",
-        params![
-            entity_kind,
-            entity_id,
-            deleted_at_ms,
-            expires_at_ms,
-            source_device_id
-        ],
-    )?;
-    Ok(())
-}
-
 pub fn delete_library_book(
     conn: &mut Connection,
     layout: &StorageLayout,
@@ -1066,7 +1023,7 @@ pub fn delete_library_book(
 
     for (bm_id, deleted_at) in &bookmark_rows {
         if deleted_at.is_none() {
-            write_tombstone(&tx, "library_bookmark", bm_id, now_ms, &source_device_id)?;
+            write_sync_tombstone(&tx, "library_bookmark", bm_id, now_ms, &source_device_id)?;
         }
         fts::delete_search_document(&tx, LIBRARY_BOOKMARK_FTS_ENTITY_KIND, bm_id)?;
     }
@@ -1080,7 +1037,7 @@ pub fn delete_library_book(
 
     for (hl_id, deleted_at) in &highlight_rows {
         if deleted_at.is_none() {
-            write_tombstone(&tx, "library_highlight", hl_id, now_ms, &source_device_id)?;
+            write_sync_tombstone(&tx, "library_highlight", hl_id, now_ms, &source_device_id)?;
         }
         fts::delete_search_document(&tx, LIBRARY_HIGHLIGHT_FTS_ENTITY_KIND, hl_id)?;
     }
@@ -1394,7 +1351,7 @@ pub fn delete_bookmark(
 
     let source_device_id = resolve_local_device_id(&tx)?;
     fts::delete_search_document(&tx, LIBRARY_BOOKMARK_FTS_ENTITY_KIND, bookmark_id)?;
-    write_tombstone(&tx, "library_bookmark", bookmark_id, now_ms, &source_device_id)?;
+    write_sync_tombstone(&tx, "library_bookmark", bookmark_id, now_ms, &source_device_id)?;
     tx.commit()?;
     Ok(())
 }
@@ -1661,7 +1618,7 @@ pub fn delete_highlight(
 
     let source_device_id = resolve_local_device_id(&tx)?;
     fts::delete_search_document(&tx, LIBRARY_HIGHLIGHT_FTS_ENTITY_KIND, highlight_id)?;
-    write_tombstone(
+    write_sync_tombstone(
         &tx,
         "library_highlight",
         highlight_id,

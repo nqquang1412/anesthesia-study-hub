@@ -97,19 +97,20 @@ pub fn atomic_write_bytes(dest: &Path, bytes: &[u8]) -> Result<(), StorageError>
     Ok(())
 }
 
-pub fn write_svg_blob(
-    layout: &StorageLayout,
+fn write_verified_blob(
+    dir: &Path,
     expected_sha256: &str,
-    svg_bytes: &[u8],
+    file_ext: &str,
+    bytes: &[u8],
 ) -> Result<PathBuf, StorageError> {
     let expected = validate_sha256_hex(expected_sha256)?;
-    let actual = sha256_hex(svg_bytes);
+    let actual = sha256_hex(bytes);
     if actual != expected {
         return Err(StorageError::DigestMismatch { expected, actual });
     }
 
-    check_existing_not_symlink(&layout.media_svg_dir, true)?;
-    let dest = layout.media_svg_dir.join(format!("{expected}.svg"));
+    check_existing_not_symlink(dir, true)?;
+    let dest = dir.join(format!("{expected}.{file_ext}"));
 
     match fs::symlink_metadata(&dest) {
         Ok(md) => {
@@ -122,13 +123,40 @@ pub fn write_svg_blob(
                     return Ok(dest);
                 }
             }
-            atomic_write_bytes(&dest, svg_bytes)?;
+            atomic_write_bytes(&dest, bytes)?;
         }
         Err(err) if err.kind() == ErrorKind::NotFound => {
-            atomic_write_bytes(&dest, svg_bytes)?;
+            atomic_write_bytes(&dest, bytes)?;
         }
         Err(err) => return Err(StorageError::Io(err)),
     }
 
     Ok(dest)
+}
+
+pub fn write_svg_blob(
+    layout: &StorageLayout,
+    expected_sha256: &str,
+    svg_bytes: &[u8],
+) -> Result<PathBuf, StorageError> {
+    write_verified_blob(&layout.media_svg_dir, expected_sha256, "svg", svg_bytes)
+}
+
+pub fn write_flashcard_blob(
+    layout: &StorageLayout,
+    expected_sha256: &str,
+    file_ext: &str,
+    bytes: &[u8],
+) -> Result<PathBuf, StorageError> {
+    if !matches!(file_ext, "png" | "jpg" | "webp") {
+        return Err(StorageError::InvalidRelativePath(format!(
+            "unsupported flashcard blob extension: {file_ext}"
+        )));
+    }
+    write_verified_blob(
+        &layout.media_flashcards_dir,
+        expected_sha256,
+        file_ext,
+        bytes,
+    )
 }

@@ -1,4 +1,6 @@
-use ash_storage::atomic::{atomic_write_bytes, validate_sha256_hex, write_svg_blob};
+use ash_storage::atomic::{
+    atomic_write_bytes, validate_sha256_hex, write_flashcard_blob, write_svg_blob,
+};
 use ash_storage::secrets::{delete_sealed_secret, validate_secret_alias, DPAPI_ENVELOPE_PREFIX};
 use ash_storage::{resolve_windows_data_root, StorageError};
 use sha2::{Digest, Sha256};
@@ -107,5 +109,71 @@ fn atomic_write_and_svg_blob_store_verify_sha256_and_reject_symlinks() {
         }
         let err = atomic_write_bytes(&junction_dir.join("blocked.bin"), b"data").unwrap_err();
         assert!(matches!(err, StorageError::SymlinkDetected(_)));
+    }
+}
+
+#[test]
+fn write_flashcard_blob_validates_extension_sha256_and_rejects_symlinks() {
+    let tmp = tempfile::tempdir().unwrap();
+    let layout = resolve_windows_data_root(tmp.path()).unwrap();
+
+    for (ext, payload) in [
+        ("png", b"\x89PNG\r\n\x1a\npng-payload".as_slice()),
+        ("jpg", b"\xff\xd8\xff\xe0jpg-payload".as_slice()),
+        ("webp", b"RIFF\x10\x00\x00\x00WEBPwebp-payload".as_slice()),
+    ] {
+        let digest: String = Sha256::digest(payload)
+            .iter()
+            .map(|b| format!("{b:02x}"))
+            .collect();
+        let p1 = write_flashcard_blob(&layout, &digest, ext, payload).unwrap();
+        let p2 = write_flashcard_blob(&layout, &digest, ext, payload).unwrap();
+        assert_eq!(p1, p2);
+        assert!(p1.starts_with(&layout.media_flashcards_dir));
+        assert_eq!(
+            p1.file_name().and_then(|n| n.to_str()),
+            Some(format!("{digest}.{ext}").as_str())
+        );
+        assert_eq!(std::fs::read(&p1).unwrap(), payload);
+    }
+
+    let sample = b"sample";
+    let sample_sha: String = Sha256::digest(sample)
+        .iter()
+        .map(|b| format!("{b:02x}"))
+        .collect();
+    for bad_ext in ["", "svg", "jpeg", "gif", "PNG", "../png", "png/bad"] {
+        assert!(
+            matches!(
+                write_flashcard_blob(&layout, &sample_sha, bad_ext, sample).unwrap_err(),
+                StorageError::InvalidRelativePath(_)
+            ),
+            "should reject extension {bad_ext:?}"
+        );
+    }
+    assert!(matches!(
+        write_flashcard_blob(&layout, "BAD", "png", sample).unwrap_err(),
+        StorageError::InvalidSha256(_)
+    ));
+    assert!(matches!(
+        write_flashcard_blob(&layout, &"0".repeat(64), "png", sample).unwrap_err(),
+        StorageError::DigestMismatch { .. }
+    ));
+
+    #[cfg(windows)]
+    {
+        let target_file = tmp.path().join("outside.png");
+        std::fs::write(&target_file, b"outside").unwrap();
+        let outside_sha: String = Sha256::digest(b"outside")
+            .iter()
+            .map(|b| format!("{b:02x}"))
+            .collect();
+        let link_dest = layout
+            .media_flashcards_dir
+            .join(format!("{outside_sha}.png"));
+        if std::os::windows::fs::symlink_file(&target_file, &link_dest).is_ok() {
+            let err = write_flashcard_blob(&layout, &outside_sha, "png", b"outside").unwrap_err();
+            assert!(matches!(err, StorageError::SymlinkDetected(_)));
+        }
     }
 }
