@@ -126,7 +126,7 @@ export function SwipeableClozeStack({
     x: number;
     y: number;
   } | null>(null);
-  const suppressClickRef = useRef<boolean>(false);
+  const lastPointerTapAtRef = useRef<number>(0);
 
   const isRevealed = controlledRevealed ?? internalRevealed;
 
@@ -135,6 +135,7 @@ export function SwipeableClozeStack({
     setDragOffset({ x: 0, y: 0 });
     setIsDragging(false);
     pointerStartRef.current = null;
+    lastPointerTapAtRef.current = 0;
   }, [topCardId]);
 
   const setRevealed = (next: boolean) => {
@@ -206,10 +207,7 @@ export function SwipeableClozeStack({
     }
 
     if (distance <= SWIPE_TAP_MAX_PX) {
-      suppressClickRef.current = true;
-      queueMicrotask(() => {
-        suppressClickRef.current = false;
-      });
+      lastPointerTapAtRef.current = performance.now();
       setRevealed(!isRevealed);
       return;
     }
@@ -225,8 +223,11 @@ export function SwipeableClozeStack({
   };
 
   const handleCardClick = (e: React.MouseEvent<HTMLDivElement>) => {
-    if (suppressClickRef.current) {
-      suppressClickRef.current = false;
+    if (
+      lastPointerTapAtRef.current > 0 &&
+      performance.now() - lastPointerTapAtRef.current < 400
+    ) {
+      lastPointerTapAtRef.current = 0;
       return;
     }
     const targetEl = e.target as HTMLElement | null;
@@ -237,8 +238,12 @@ export function SwipeableClozeStack({
   };
 
   const handleCardKeyDown = (e: ReactKeyboardEvent<HTMLDivElement>) => {
+    if (e.nativeEvent.isComposing || e.keyCode === 229) {
+      return;
+    }
     if (e.key === 'Enter' || e.key === ' ') {
       e.preventDefault();
+      e.stopPropagation();
       setRevealed(!isRevealed);
     }
   };

@@ -1018,4 +1018,170 @@ describe('FlashcardsView, FlashcardEditorModal, and SwipeableClozeStack', () => 
     });
     expect(mockedApi.flashcardDeleteCard).toHaveBeenCalledWith('fc-cloze-1');
   });
+
+  it('prevents_double_flip_when_browser_synthesizes_click_after_pointerup_and_microtask', async () => {
+    const onRate = vi.fn();
+    const item = makeReviewItem(CARD_CLOZE_QBANK);
+
+    await act(async () => {
+      root!.render(<SwipeableClozeStack items={[item]} onRate={onRate} />);
+    });
+
+    const frontCard = () =>
+      container!.querySelector('[data-testid="swipe-front-card"]') as HTMLElement;
+
+    await act(async () => {
+      dispatchPointer(frontCard(), 'pointerdown', { clientX: 120, clientY: 120 });
+      dispatchPointer(frontCard(), 'pointerup', { clientX: 121, clientY: 121 });
+      // Allow microtasks to flush before the browser's synthesized click fires.
+      await Promise.resolve();
+      frontCard().dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }));
+    });
+
+    expect(container!.querySelector('.cloze-blank')?.textContent).toBe('Dantrolene 2.5 mg/kg IV');
+
+    // A second real tap (fast double-tap) flips cleanly back to hidden.
+    await act(async () => {
+      dispatchPointer(frontCard(), 'pointerdown', { clientX: 120, clientY: 120 });
+      dispatchPointer(frontCard(), 'pointerup', { clientX: 120, clientY: 120 });
+      await Promise.resolve();
+      frontCard().dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }));
+    });
+
+    expect(container!.querySelector('.cloze-blank')?.textContent).toBe('[...]');
+
+    // Direct assistive/keyboard click() without pointerdown still toggles.
+    await act(async () => {
+      frontCard().click();
+    });
+
+    expect(container!.querySelector('.cloze-blank')?.textContent).toBe('Dantrolene 2.5 mg/kg IV');
+  });
+
+  it('prevents_Space_double_flip_and_blocks_IME_on_focused_SwipeableClozeStack', async () => {
+    setViewportDesktop(false);
+
+    await act(async () => {
+      root!.render(<FlashcardsView />);
+    });
+
+    const frontCard = container!.querySelector('[data-testid="swipe-front-card"]') as HTMLElement;
+    frontCard.focus();
+
+    await act(async () => {
+      frontCard.dispatchEvent(
+        new KeyboardEvent('keydown', { key: ' ', isComposing: true, bubbles: true }),
+      );
+    });
+    expect(container!.querySelector('.cloze-blank')?.textContent).toBe('[...]');
+
+    await act(async () => {
+      frontCard.dispatchEvent(new KeyboardEvent('keydown', { key: ' ', bubbles: true }));
+    });
+    expect(container!.querySelector('.cloze-blank')?.textContent).toBe('Dantrolene 2.5 mg/kg IV');
+  });
+
+  it('discards_stale_async_image_import_when_FlashcardEditorModal_closes_and_reopens', async () => {
+    let resolveImport!: (blob: FlashcardMediaBlobRecord) => void;
+    const deferredImport = new Promise<FlashcardMediaBlobRecord>((resolve) => {
+      resolveImport = resolve;
+    });
+
+    mockedApi.flashcardPickImageFile.mockResolvedValue('D:\\images\\stale.png');
+    mockedApi.flashcardImportImagePath.mockReturnValue(deferredImport);
+
+    await act(async () => {
+      root!.render(
+        <FlashcardEditorModal
+          isOpen={true}
+          decks={[DEFAULT_DECK, CUSTOM_DECK]}
+          initialDeckId="deck-default"
+          editingCard={null}
+          platform="windows"
+          onClose={vi.fn()}
+          onSaved={vi.fn()}
+        />,
+      );
+    });
+
+    const pickerBtn = Array.from(container!.querySelectorAll('button')).find((b) =>
+      b.textContent?.includes('Chọn ảnh từ máy'),
+    ) as HTMLButtonElement;
+    await act(async () => {
+      pickerBtn.click();
+    });
+
+    // Close and reopen modal for another card before the in-flight image import settles
+    await act(async () => {
+      root!.render(
+        <FlashcardEditorModal
+          isOpen={false}
+          decks={[DEFAULT_DECK, CUSTOM_DECK]}
+          initialDeckId="deck-default"
+          editingCard={null}
+          platform="windows"
+          onClose={vi.fn()}
+          onSaved={vi.fn()}
+        />,
+      );
+    });
+
+    await act(async () => {
+      root!.render(
+        <FlashcardEditorModal
+          isOpen={true}
+          decks={[DEFAULT_DECK, CUSTOM_DECK]}
+          initialDeckId="deck-pharma"
+          editingCard={CARD_BASIC_LIB}
+          platform="windows"
+          onClose={vi.fn()}
+          onSaved={vi.fn()}
+        />,
+      );
+    });
+
+    await act(async () => {
+      resolveImport(makeMediaBlob(SHA_PICKER, 2048));
+      await Promise.resolve();
+    });
+
+    expect(container!.querySelectorAll('img')).toHaveLength(0);
+    const saveBtn = Array.from(container!.querySelectorAll('button')).find((b) =>
+      b.textContent?.includes('Lưu thẻ'),
+    ) as HTMLButtonElement;
+    expect(saveBtn.disabled).toBe(false);
+  });
+
+  it('suppresses_desktop_review_shortcuts_when_external_dialog_open_is_mounted', async () => {
+    setViewportDesktop(true);
+
+    await act(async () => {
+      root!.render(<FlashcardsView />);
+    });
+
+    const externalDialog = document.createElement('dialog');
+    externalDialog.setAttribute('open', '');
+    const externalBtn = document.createElement('button');
+    externalBtn.textContent = 'Command item';
+    externalDialog.appendChild(externalBtn);
+    document.body.appendChild(externalDialog);
+    externalBtn.focus();
+
+    try {
+      await act(async () => {
+        window.dispatchEvent(new KeyboardEvent('keydown', { key: ' ', bubbles: true }));
+        window.dispatchEvent(new KeyboardEvent('keydown', { key: '3', bubbles: true }));
+      });
+
+      expect(container!.querySelector('.cloze-blank')?.textContent).toBe('[...]');
+      expect(mockedApi.flashcardReviewCard).not.toHaveBeenCalled();
+    } finally {
+      externalDialog.remove();
+    }
+
+    await act(async () => {
+      window.dispatchEvent(new KeyboardEvent('keydown', { key: ' ', bubbles: true }));
+    });
+    expect(container!.querySelector('.cloze-blank')?.textContent).toBe('Dantrolene 2.5 mg/kg IV');
+  });
 });

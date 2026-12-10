@@ -81,6 +81,7 @@ export function FlashcardEditorModal({
   const composingRef = useRef<boolean>(false);
   const pressedOutsideRef = useRef<boolean>(false);
   const unmountedRef = useRef<boolean>(false);
+  const modalSessionRef = useRef<number>(0);
 
   const defaultDeckId =
     initialDeckId ?? decks.find((d) => d.isDefault)?.id ?? decks[0]?.id ?? 'deck-default';
@@ -108,6 +109,9 @@ export function FlashcardEditorModal({
     if (!dialog) {
       return;
     }
+    modalSessionRef.current += 1;
+    setIsAttachingImage(false);
+    setIsSaving(false);
     if (isOpen) {
       composingRef.current = false;
       setErrorMessage(null);
@@ -154,21 +158,25 @@ export function FlashcardEditorModal({
       setErrorMessage(IMAGE_TOO_LARGE_ERROR);
       return;
     }
+    const sessionId = modalSessionRef.current;
     setIsAttachingImage(true);
     try {
       const buffer = await file.arrayBuffer();
+      if (unmountedRef.current || modalSessionRef.current !== sessionId) {
+        return;
+      }
       const bytes = new Uint8Array(buffer);
       const blob = await ashApi.flashcardImportImageBytes(bytes);
-      if (unmountedRef.current) {
+      if (unmountedRef.current || modalSessionRef.current !== sessionId) {
         return;
       }
       setImageRefs((prev) => appendUniqueImageRef(prev, blob.sha256));
     } catch (err) {
-      if (!unmountedRef.current) {
+      if (!unmountedRef.current && modalSessionRef.current === sessionId) {
         setErrorMessage(err instanceof Error ? err.message : String(err));
       }
     } finally {
-      if (!unmountedRef.current) {
+      if (!unmountedRef.current && modalSessionRef.current === sessionId) {
         setIsAttachingImage(false);
       }
     }
@@ -196,24 +204,25 @@ export function FlashcardEditorModal({
     if (isAttachingImage) {
       return;
     }
+    const sessionId = modalSessionRef.current;
     setErrorMessage(null);
     setIsAttachingImage(true);
     try {
       const path = await ashApi.flashcardPickImageFile();
-      if (!path) {
+      if (!path || unmountedRef.current || modalSessionRef.current !== sessionId) {
         return;
       }
       const blob = await ashApi.flashcardImportImagePath(path);
-      if (unmountedRef.current) {
+      if (unmountedRef.current || modalSessionRef.current !== sessionId) {
         return;
       }
       setImageRefs((prev) => appendUniqueImageRef(prev, blob.sha256));
     } catch (err) {
-      if (!unmountedRef.current) {
+      if (!unmountedRef.current && modalSessionRef.current === sessionId) {
         setErrorMessage(err instanceof Error ? err.message : String(err));
       }
     } finally {
-      if (!unmountedRef.current) {
+      if (!unmountedRef.current && modalSessionRef.current === sessionId) {
         setIsAttachingImage(false);
       }
     }
@@ -223,6 +232,7 @@ export function FlashcardEditorModal({
     if (isAttachingImage) {
       return;
     }
+    const sessionId = modalSessionRef.current;
     setErrorMessage(null);
     setIsAttachingImage(true);
     try {
@@ -230,16 +240,16 @@ export function FlashcardEditorModal({
         source === 'camera'
           ? await ashApi.flashcardCaptureImageAndroid()
           : await ashApi.flashcardPickImageAndroid();
-      if (unmountedRef.current) {
+      if (unmountedRef.current || modalSessionRef.current !== sessionId) {
         return;
       }
       setImageRefs((prev) => appendUniqueImageRef(prev, blob.sha256));
     } catch (err) {
-      if (!unmountedRef.current) {
+      if (!unmountedRef.current && modalSessionRef.current === sessionId) {
         setErrorMessage(err instanceof Error ? err.message : String(err));
       }
     } finally {
-      if (!unmountedRef.current) {
+      if (!unmountedRef.current && modalSessionRef.current === sessionId) {
         setIsAttachingImage(false);
       }
     }

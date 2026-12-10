@@ -300,6 +300,13 @@ export function FlashcardsView({
         return;
       }
       const activeEl = typeof document !== 'undefined' ? document.activeElement : null;
+      if (
+        typeof document !== 'undefined' &&
+        (document.querySelector('dialog[open]') !== null ||
+          activeEl?.closest?.('dialog[open]') != null)
+      ) {
+        return;
+      }
       const composing = windowComposingRef.current || inputComposingRef.current;
 
       if (isSingleKeyShortcut(e, ' ', activeEl, composing)) {
@@ -751,6 +758,9 @@ export function FlashcardsView({
                 tabIndex={0}
                 onClick={() => setIsRevealed((prev) => !prev)}
                 onKeyDown={(e) => {
+                  if (e.nativeEvent.isComposing || e.keyCode === 229) {
+                    return;
+                  }
                   if (e.key === 'Enter') {
                     e.preventDefault();
                     setIsRevealed((prev) => !prev);
