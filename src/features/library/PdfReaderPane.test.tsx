@@ -22,6 +22,7 @@ vi.mock('../../lib/tauriApi', () => ({
     libraryUpdateHighlight: vi.fn(),
     libraryDeleteHighlight: vi.fn(),
     librarySuggestTermTags: vi.fn(),
+    libraryOpenExternalUrl: vi.fn(),
     libraryListBookmarks: vi.fn(),
     libraryCreateBookmark: vi.fn(),
     libraryDeleteBookmark: vi.fn(),
@@ -116,6 +117,7 @@ beforeEach(() => {
   mockedApi.libraryListHighlights.mockResolvedValue([]);
   mockedApi.libraryListBookmarks.mockResolvedValue([]);
   mockedApi.librarySuggestTermTags.mockResolvedValue(['Propofol']);
+  mockedApi.libraryOpenExternalUrl.mockResolvedValue(undefined);
   mockedApi.libraryResolvePrintedPage.mockResolvedValue(null);
   mockedApi.librarySaveReadingPosition.mockImplementation(
     async (bookId, pageIndex, scrollOffsetPermille, zoomPermille) => ({
@@ -1540,5 +1542,125 @@ describe('LibraryView resilience & mobile targets', () => {
       backBtn.click();
     });
     expect(container!.querySelector('[data-testid="library-bookshelf"]')).not.toBeNull();
+  });
+
+  it('clicks_internal_and_external_pdf_links_with_back_history_and_drag_safe_selection', async () => {
+    vi.useFakeTimers();
+    mockedApi.libraryGetPageTextLayout.mockImplementation(async (_bookId, pageIndex) => ({
+      page_index: pageIndex,
+      width_pt: 612,
+      height_pt: 792,
+      spans: [
+        {
+          text: `Trang${pageIndex + 1}`,
+          x: 0.1,
+          y: 0.2,
+          w: 0.2,
+          h: 0.03,
+        },
+      ],
+      links:
+        pageIndex === 0
+          ? [
+              {
+                x: 0.1,
+                y: 0.1,
+                w: 0.5,
+                h: 0.04,
+                target: { kind: 'internal', pageIndex: 4, yOffsetPermille: 420 },
+              },
+              {
+                x: 0.1,
+                y: 0.2,
+                w: 0.35,
+                h: 0.04,
+                target: { kind: 'external', url: 'https://pubmed.ncbi.nlm.nih.gov/999/' },
+              },
+            ]
+          : [],
+    }));
+
+    await act(async () => {
+      root!.render(<PdfReaderPane book={TEST_BOOK} />);
+    });
+
+    const pageSurface = container!.querySelector('[data-page-canvas="0"]') as HTMLElement;
+    expect(pageSurface).not.toBeNull();
+
+    const internalLinkBtn = container!.querySelector(
+      '[data-pdf-link="0"][data-pdf-link-kind="internal"]',
+    ) as HTMLButtonElement;
+    const externalLinkBtn = container!.querySelector(
+      '[data-pdf-link="1"][data-pdf-link-kind="external"]',
+    ) as HTMLButtonElement;
+    expect(internalLinkBtn).not.toBeNull();
+    expect(externalLinkBtn).not.toBeNull();
+    expect(internalLinkBtn.getAttribute('aria-label')).toBe('Đi tới trang 5');
+    expect(externalLinkBtn.getAttribute('aria-label')).toBe(
+      'Mở liên kết ngoài: https://pubmed.ncbi.nlm.nih.gov/999/',
+    );
+
+    // Dragging on the page surface sets data-selecting="true" so link hotspots yield to text selection
+    await act(async () => {
+      pageSurface.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, clientX: 20, clientY: 20 }));
+    });
+    expect(pageSurface.getAttribute('data-selecting')).toBe('true');
+    await act(async () => {
+      window.dispatchEvent(new MouseEvent('mouseup', { bubbles: true, clientX: 80, clientY: 20 }));
+    });
+    expect(pageSurface.getAttribute('data-selecting')).toBeNull();
+
+    // Click internal link -> jumps to page 5 (index 4, offset 420) and reveals Back button
+    await act(async () => {
+      internalLinkBtn.click();
+    });
+
+    const pageJumpInput = container!.querySelector(
+      'input[aria-label="Nhảy tới số trang hoặc nhãn trang in"]',
+    ) as HTMLInputElement;
+    expect(pageJumpInput.value).toBe('5');
+
+    await act(async () => {
+      vi.advanceTimersByTime(350);
+    });
+    expect(mockedApi.librarySaveReadingPosition).toHaveBeenCalledWith(TEST_BOOK.id, 4, 420, 1000);
+
+    const navBackBtn = container!.querySelector('[data-testid="pdf-nav-back-btn"]') as HTMLButtonElement;
+    expect(navBackBtn).not.toBeNull();
+    expect(navBackBtn.textContent).toContain('Tr. 1');
+
+    // Clicking Back returns to page 1 (index 0)
+    await act(async () => {
+      navBackBtn.click();
+    });
+    expect(pageJumpInput.value).toBe('1');
+    expect(container!.querySelector('[data-testid="pdf-nav-back-btn"]')).toBeNull();
+
+    // Alt+ArrowRight moves forward back to page 5, and Alt+ArrowLeft jumps back to page 1
+    await act(async () => {
+      window.dispatchEvent(
+        new KeyboardEvent('keydown', { key: 'ArrowRight', altKey: true, bubbles: true }),
+      );
+    });
+    expect(pageJumpInput.value).toBe('5');
+    expect(container!.querySelector('[data-testid="pdf-nav-back-btn"]')).not.toBeNull();
+
+    await act(async () => {
+      window.dispatchEvent(
+        new KeyboardEvent('keydown', { key: 'ArrowLeft', altKey: true, bubbles: true }),
+      );
+    });
+    expect(pageJumpInput.value).toBe('1');
+
+    // Click external link on page 1 -> opens sanitized URL via libraryOpenExternalUrl
+    const refreshedExternalLinkBtn = container!.querySelector(
+      '[data-pdf-link="1"][data-pdf-link-kind="external"]',
+    ) as HTMLButtonElement;
+    await act(async () => {
+      refreshedExternalLinkBtn.click();
+    });
+    expect(mockedApi.libraryOpenExternalUrl).toHaveBeenCalledWith(
+      'https://pubmed.ncbi.nlm.nih.gov/999/',
+    );
   });
 });

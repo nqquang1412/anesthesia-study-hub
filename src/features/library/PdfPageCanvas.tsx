@@ -5,6 +5,7 @@ import {
   ashApi,
   type LibraryHighlight,
   type NormalizedRect,
+  type PdfPageLink,
   type PdfPageMetrics,
   type PdfPageTextLayout,
 } from '../../lib/tauriApi';
@@ -55,6 +56,7 @@ export interface PdfPageCanvasProps {
   searchRects?: readonly NormalizedRect[];
   activeSearchRect?: boolean;
   onSelectHighlight?: (highlight: LibraryHighlight) => void;
+  onActivateLink?: (link: PdfPageLink, pageIndex: number) => void;
   onTextSelection?: (pageIndex: number, quotedText: string, rects: NormalizedRect[]) => void;
   onTouchSelectionChange?: (pageIndex: number, payload: PageSelectionPayload | null) => void;
   disableSelection?: boolean;
@@ -157,6 +159,7 @@ export function PdfPageCanvas({
   searchRects = [],
   activeSearchRect = false,
   onSelectHighlight,
+  onActivateLink,
   onTextSelection,
   onTouchSelectionChange,
   disableSelection = false,
@@ -169,11 +172,14 @@ export function PdfPageCanvas({
   onErrorRef.current = onError;
   const onTextSelectionRef = useRef(onTextSelection);
   onTextSelectionRef.current = onTextSelection;
+  const onActivateLinkRef = useRef(onActivateLink);
+  onActivateLinkRef.current = onActivateLink;
   const onTouchSelectionChangeRef = useRef(onTouchSelectionChange);
   onTouchSelectionChangeRef.current = onTouchSelectionChange;
   const usesExternalTouchBar = Boolean(onTouchSelectionChange);
   const mouseDragActiveRef = useRef<boolean>(false);
   const lastPointerTypeRef = useRef<string>('');
+  const linkPointerDownRef = useRef<{ x: number; y: number } | null>(null);
   const capturingTouchHighlightRef = useRef<boolean>(false);
   const pendingTouchPayloadRef = useRef<PageSelectionPayload | null>(null);
   const [textLayout, setTextLayout] = useState<PdfPageTextLayout | null>(null);
@@ -194,6 +200,7 @@ export function PdfPageCanvas({
   const pageKey = `${bookId}:${pageIndex}`;
   const effectiveRenderScale = renderScalePermille ?? scalePermille;
   const hasTextSelectionHandler = Boolean(onTextSelection);
+  const hasActivateLinkHandler = Boolean(onActivateLink);
   const renderKey = `${bookId}:${pageIndex}:${effectiveRenderScale}`;
   const isQuadMode = effectiveRenderScale >= QUAD_TILE_THRESHOLD_PERMILLE;
   const expectedTileCount = isQuadMode ? 4 : 1;
@@ -281,6 +288,8 @@ export function PdfPageCanvas({
     const handleWindowMouseUp = () => {
       const wasMouseDrag = mouseDragActiveRef.current;
       mouseDragActiveRef.current = false;
+      linkPointerDownRef.current = null;
+      pageSurfaceRef.current?.removeAttribute('data-selecting');
       if (lastPointerTypeRef.current === 'touch') {
         lastPointerTypeRef.current = '';
       }
@@ -313,10 +322,13 @@ export function PdfPageCanvas({
 
     document.addEventListener('selectionchange', handleSelectionChange);
     window.addEventListener('mouseup', handleWindowMouseUp);
+    window.addEventListener('pointerup', handleWindowMouseUp);
     window.addEventListener('pointercancel', handleWindowMouseUp);
     return () => {
+      pageSurfaceRef.current?.removeAttribute('data-selecting');
       document.removeEventListener('selectionchange', handleSelectionChange);
       window.removeEventListener('mouseup', handleWindowMouseUp);
+      window.removeEventListener('pointerup', handleWindowMouseUp);
       window.removeEventListener('pointercancel', handleWindowMouseUp);
       onTouchSelectionChangeRef.current?.(pageIndex, null);
     };
@@ -337,6 +349,7 @@ export function PdfPageCanvas({
     () => (textLayout ? groupSpansIntoTextLines(textLayout.spans) : []),
     [textLayout],
   );
+  const pageLinks = textLayout?.links ?? [];
   const lineScaleXs = useMemo(
     () =>
       textLines.map((line) =>
@@ -351,7 +364,9 @@ export function PdfPageCanvas({
 
   const handleSurfaceMouseUp = (event: React.MouseEvent<HTMLDivElement>) => {
     mouseDragActiveRef.current = false;
+    linkPointerDownRef.current = null;
     const surface = pageSurfaceRef.current;
+    surface?.removeAttribute('data-selecting');
     if (!surface) {
       return;
     }
@@ -427,13 +442,16 @@ export function PdfPageCanvas({
         lastPointerTypeRef.current = e.pointerType;
         if (e.pointerType === 'mouse') {
           mouseDragActiveRef.current = true;
+          pageSurfaceRef.current?.setAttribute('data-selecting', 'true');
         } else {
           mouseDragActiveRef.current = false;
+          pageSurfaceRef.current?.removeAttribute('data-selecting');
         }
       }}
       onTouchStart={() => {
         lastPointerTypeRef.current = 'touch';
         mouseDragActiveRef.current = false;
+        pageSurfaceRef.current?.removeAttribute('data-selecting');
       }}
       onTouchEnd={() => {
         if (disableSelection || !onTextSelectionRef.current) {
@@ -452,6 +470,7 @@ export function PdfPageCanvas({
       onMouseDown={() => {
         if (lastPointerTypeRef.current !== 'touch') {
           mouseDragActiveRef.current = true;
+          pageSurfaceRef.current?.setAttribute('data-selecting', 'true');
         }
       }}
       onMouseUp={handleSurfaceMouseUp}
@@ -583,6 +602,65 @@ export function PdfPageCanvas({
           );
         })}
       </div>
+
+      {/* Interactive PDF internal GoTo and sanitized external URI link hotspots */}
+      {pageLinks.length > 0 && !disableSelection && hasActivateLinkHandler && (
+        <div
+          className="pdf-link-layer pointer-events-none absolute inset-0 z-[25]"
+          aria-label={`Liên kết trong trang ${pageIndex + 1}`}
+        >
+          {pageLinks.map((link, idx) => {
+            const label =
+              link.target.kind === 'internal'
+                ? `Đi tới trang ${link.target.pageIndex + 1}`
+                : `Mở liên kết ngoài: ${link.target.url}`;
+            return (
+              <button
+                key={`link-${pageIndex}-${idx}`}
+                type="button"
+                data-pdf-link={idx}
+                data-pdf-link-kind={link.target.kind}
+                aria-label={label}
+                title={label}
+                className="pdf-link-hotspot pointer-events-auto absolute border-0 bg-transparent p-0"
+                style={{
+                  left: `${link.x * 100}%`,
+                  top: `${link.y * 100}%`,
+                  width: `${Math.max(link.w * 100, 0.6)}%`,
+                  height: `${Math.max(link.h * 100, 0.8)}%`,
+                }}
+                onPointerDown={(e) => {
+                  e.stopPropagation();
+                  linkPointerDownRef.current = { x: e.clientX, y: e.clientY };
+                }}
+                onMouseDown={(e) => {
+                  e.stopPropagation();
+                }}
+                onMouseUp={(e) => {
+                  e.stopPropagation();
+                }}
+                onTouchStart={(e) => {
+                  e.stopPropagation();
+                }}
+                onClick={(e) => {
+                  e.stopPropagation();
+                  e.preventDefault();
+                  const down = linkPointerDownRef.current;
+                  linkPointerDownRef.current = null;
+                  if (down && Math.hypot(e.clientX - down.x, e.clientY - down.y) > 8) {
+                    return;
+                  }
+                  if (typeof window !== 'undefined') {
+                    window.getSelection()?.removeAllRanges();
+                  }
+                  onTouchSelectionChangeRef.current?.(pageIndex, null);
+                  onActivateLinkRef.current?.(link, pageIndex);
+                }}
+              />
+            );
+          })}
+        </div>
+      )}
 
       {/* Accessible margin marker buttons for selecting highlights by keyboard or direct click */}
       {highlights.length > 0 && (

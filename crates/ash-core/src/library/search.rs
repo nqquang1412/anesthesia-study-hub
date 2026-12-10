@@ -244,6 +244,7 @@ mod tests {
                     h,
                 })
                 .collect(),
+            links: Vec::new(),
         }
     }
 

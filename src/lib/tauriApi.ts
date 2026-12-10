@@ -30,11 +30,31 @@ export interface PdfCharBox {
   h: number;
 }
 
+export type PdfLinkTarget =
+  | {
+      kind: 'internal';
+      pageIndex: number;
+      yOffsetPermille?: number | null;
+    }
+  | {
+      kind: 'external';
+      url: string;
+    };
+
+export interface PdfPageLink {
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+  target: PdfLinkTarget;
+}
+
 export interface PdfPageTextLayout {
   page_index: number;
   width_pt: number;
   height_pt: number;
   spans: PdfCharBox[];
+  links?: PdfPageLink[];
 }
 
 export interface PdfMemoryStats {
@@ -960,6 +980,7 @@ export const ashApi = {
     invoke<void>('library_delete_highlight', { highlightId }),
   librarySuggestTermTags: (quotedText: string) =>
     invoke<string[]>('library_suggest_term_tags', { quotedText }),
+  libraryOpenExternalUrl: (url: string) => invoke<void>('library_open_external_url', { url }),
 
   knowledgeGetStats: () => invoke<KnowledgeIndexStats>('knowledge_get_stats'),
   knowledgeScanText: (text: string) =>

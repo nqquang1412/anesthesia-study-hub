@@ -262,6 +262,32 @@
   color: transparent;
 }
 
+.pdf-page-surface[data-selecting="true"] .pdf-link-layer,
+.pdf-page-surface[data-selecting="true"] .pdf-link-hotspot {
+  pointer-events: none;
+}
+
+.pdf-link-hotspot {
+  cursor: pointer;
+  border-radius: 2px;
+  transition: background-color 120ms var(--ease), box-shadow 120ms var(--ease);
+}
+
+.pdf-link-hotspot:hover {
+  background: rgba(20, 184, 166, 0.14);
+  box-shadow: inset 0 -1.5px 0 rgba(20, 184, 166, 0.55);
+}
+
+.pdf-link-hotspot:active {
+  background: rgba(20, 184, 166, 0.24);
+}
+
+.pdf-link-hotspot:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+  background: rgba(20, 184, 166, 0.14);
+}
+
 .clue-mark {
   background: var(--warn-soft);
   color: var(--text-primary);

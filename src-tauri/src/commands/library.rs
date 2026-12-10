@@ -11,8 +11,8 @@ use ash_core::library::{
     UpdateHighlightInput, create_bookmark, create_highlight, delete_bookmark, delete_highlight,
     delete_library_book, get_library_book, get_reading_position, import_pdf_book_from_path,
     list_bookmarks, list_highlights, list_library_books, register_imported_pdf_in_library,
-    suggest_highlight_term_tags, update_bookmark, update_highlight, update_library_book_metadata,
-    upsert_reading_position,
+    sanitize_pdf_external_url, suggest_highlight_term_tags, update_bookmark, update_highlight,
+    update_library_book_metadata, upsert_reading_position,
 };
 use ash_core::qbank::has_active_in_progress_exam;
 use ash_core::qbank::preview::{
@@ -708,6 +708,45 @@ pub async fn library_delete_highlight(
 #[tauri::command]
 pub fn library_suggest_term_tags(quoted_text: String) -> Vec<String> {
     suggest_highlight_term_tags(&quoted_text)
+}
+
+#[tauri::command]
+pub async fn library_open_external_url(url: String) -> Result<(), String> {
+    let safe_url = sanitize_pdf_external_url(&url)
+        .ok_or_else(|| "Liên kết ngoài không hợp lệ hoặc không được phép mở.".to_string())?;
+
+    #[cfg(windows)]
+    {
+        tokio::task::spawn_blocking(move || {
+            use windows_sys::Win32::UI::Shell::ShellExecuteW;
+            use windows_sys::Win32::UI::WindowsAndMessaging::SW_SHOWNORMAL;
+
+            let op_w: Vec<u16> = "open\0".encode_utf16().collect();
+            let url_w: Vec<u16> = format!("{safe_url}\0").encode_utf16().collect();
+            let launch_res = unsafe {
+                ShellExecuteW(
+                    std::ptr::null_mut(),
+                    op_w.as_ptr(),
+                    url_w.as_ptr(),
+                    std::ptr::null(),
+                    std::ptr::null(),
+                    SW_SHOWNORMAL,
+                )
+            };
+            if (launch_res as isize) <= 32 {
+                return Err("Không thể mở liên kết ngoài trong trình duyệt mặc định.".to_string());
+            }
+            Ok(())
+        })
+        .await
+        .map_err(|e| format!("join library_open_external_url failed: {e}"))?
+    }
+
+    #[cfg(not(windows))]
+    {
+        let _ = safe_url;
+        Err("Mở liên kết ngoài trực tiếp hiện hỗ trợ trên Windows.".to_string())
+    }
 }
 
 #[tauri::command]

@@ -23,8 +23,10 @@ pub const DEFAULT_TEXT_LAYOUT_CACHE_PAGES: usize = 16;
 pub const MAX_OPEN_DOCUMENTS: usize = 2;
 pub const MAX_TOC_ITEMS: usize = 4000;
 pub const MAX_TOC_DEPTH: u8 = 12;
+pub const MAX_LINKS_PER_PAGE: usize = 2000;
 
 const MAX_METRICS_WINDOW: u32 = 200;
+const MAX_EXTERNAL_URL_BYTES: usize = 2048;
 const LOW_PRIORITY_QUEUE_CAP: usize = 32;
 
 #[derive(Debug, Error)]
@@ -64,12 +66,37 @@ pub struct PdfCharBox {
     pub h: f32,
 }
 
+#[derive(Debug, Clone, PartialEq, Serialize)]
+#[serde(tag = "kind", rename_all = "camelCase")]
+pub enum PdfLinkTarget {
+    #[serde(rename_all = "camelCase")]
+    Internal {
+        page_index: u32,
+        y_offset_permille: Option<u16>,
+    },
+    #[serde(rename_all = "camelCase")]
+    External {
+        url: String,
+    },
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PdfPageLink {
+    pub x: f32,
+    pub y: f32,
+    pub w: f32,
+    pub h: f32,
+    pub target: PdfLinkTarget,
+}
+
 #[derive(Debug, Clone, Serialize)]
 pub struct PdfPageTextLayout {
     pub page_index: u32,
     pub width_pt: f32,
     pub height_pt: f32,
     pub spans: Vec<PdfCharBox>,
+    pub links: Vec<PdfPageLink>,
 }
 
 #[derive(Debug, Clone, Copy, Serialize)]
@@ -488,9 +515,209 @@ fn normalized_page_label(page: &PdfPage<'_>) -> Option<String> {
         .filter(|s| !s.is_empty())
 }
 
+/// Validates and trims external PDF URI targets to safe `http://`, `https://`, or `mailto:` links.
+pub fn sanitize_pdf_external_url(raw: &str) -> Option<String> {
+    let trimmed = raw.trim();
+    if trimmed.is_empty() || trimmed.len() > MAX_EXTERNAL_URL_BYTES {
+        return None;
+    }
+    if trimmed.bytes().any(|b| {
+        b < 0x20 || b == 0x7F || b.is_ascii_whitespace() || matches!(b, b'"' | b'\'' | b'<' | b'>')
+    }) {
+        return None;
+    }
+
+    let lower = trimmed.to_ascii_lowercase();
+    if let Some(rest) = lower
+        .strip_prefix("https://")
+        .or_else(|| lower.strip_prefix("http://"))
+    {
+        let first = rest.as_bytes().first().copied()?;
+        if matches!(first, b'/' | b'?' | b'#') {
+            return None;
+        }
+        return Some(trimmed.to_string());
+    }
+
+    if let Some(rest) = lower.strip_prefix("mailto:") {
+        let addr_part = rest.split('?').next().unwrap_or("");
+        let (local, domain) = addr_part.split_once('@')?;
+        if local.is_empty() || domain.is_empty() || domain.contains('@') {
+            return None;
+        }
+        return Some(trimmed.to_string());
+    }
+
+    None
+}
+
+fn destination_vertical_pt(dest: &PdfDestination<'_>) -> Option<f32> {
+    match dest.view_settings().ok()? {
+        PdfDestinationViewSettings::SpecificCoordinatesAndZoom(_, Some(y), _)
+        | PdfDestinationViewSettings::FitPageHorizontallyToWindow(Some(y))
+        | PdfDestinationViewSettings::FitBoundsHorizontallyToWindow(Some(y)) => Some(y.value),
+        PdfDestinationViewSettings::FitPageToRectangle(rect) => Some(rect.top().value),
+        _ => None,
+    }
+}
+
+fn resolve_destination_target(
+    doc: &PdfDocument<'_>,
+    dest: &PdfDestination<'_>,
+    page_count: u32,
+    fallback_height_pt: f32,
+    target_heights: &mut HashMap<u32, f32>,
+) -> Option<PdfLinkTarget> {
+    let raw_idx = dest.page_index().ok()?;
+    let target_page_index = u32::try_from(raw_idx).ok().filter(|&idx| idx < page_count)?;
+
+    let y_offset_permille = destination_vertical_pt(dest).map(|y_pt| {
+        let target_height_pt = *target_heights.entry(target_page_index).or_insert_with(|| {
+            PdfPageIndex::try_from(target_page_index)
+                .ok()
+                .and_then(|idx| doc.pages().page_size(idx).ok())
+                .map(|rect| rect.height().value.max(1.0))
+                .unwrap_or(fallback_height_pt.max(1.0))
+        });
+        let ratio = (1.0 - (y_pt / target_height_pt)).clamp(0.0, 1.0);
+        (ratio * 1000.0).round() as u16
+    });
+
+    Some(PdfLinkTarget::Internal {
+        page_index: target_page_index,
+        y_offset_permille,
+    })
+}
+
+fn normalize_link_rect(
+    page: &PdfPage<'_>,
+    pdf_rect: PdfRect,
+    width_pt: f32,
+    height_pt: f32,
+) -> Option<(f32, f32, f32, f32)> {
+    const NORM_SCALE: i32 = 10_000;
+    let config = PdfRenderConfig::new().set_fixed_size(NORM_SCALE, NORM_SCALE);
+    let corners = [
+        (pdf_rect.left(), pdf_rect.bottom()),
+        (pdf_rect.left(), pdf_rect.top()),
+        (pdf_rect.right(), pdf_rect.bottom()),
+        (pdf_rect.right(), pdf_rect.top()),
+    ];
+
+    let mut min_x = f32::INFINITY;
+    let mut min_y = f32::INFINITY;
+    let mut max_x = f32::NEG_INFINITY;
+    let mut max_y = f32::NEG_INFINITY;
+    let mut converted_ok = true;
+
+    for (cx, cy) in corners {
+        match page.points_to_pixels(cx, cy, &config) {
+            Ok((px, py)) => {
+                let nx = (px as f32 / NORM_SCALE as f32).clamp(0.0, 1.0);
+                let ny = (py as f32 / NORM_SCALE as f32).clamp(0.0, 1.0);
+                min_x = min_x.min(nx);
+                min_y = min_y.min(ny);
+                max_x = max_x.max(nx);
+                max_y = max_y.max(ny);
+            }
+            Err(_) => {
+                converted_ok = false;
+                break;
+            }
+        }
+    }
+
+    let (x, y, r, b) = if converted_ok {
+        (min_x, min_y, max_x.max(min_x), max_y.max(min_y))
+    } else {
+        let nx0 = (pdf_rect.left().value / width_pt).clamp(0.0, 1.0);
+        let nx1 = (pdf_rect.right().value / width_pt).clamp(nx0, 1.0);
+        let ny0 = (1.0 - (pdf_rect.top().value / height_pt)).clamp(0.0, 1.0);
+        let ny1 = (1.0 - (pdf_rect.bottom().value / height_pt)).clamp(ny0, 1.0);
+        (nx0, ny0, nx1, ny1)
+    };
+
+    let w = (r - x).clamp(0.0, 1.0 - x);
+    let h = (b - y).clamp(0.0, 1.0 - y);
+    if w <= 0.0005 || h <= 0.0005 {
+        return None;
+    }
+    Some((x, y, w, h))
+}
+
+fn extract_links_from_page(
+    doc: &PdfDocument<'_>,
+    page: &PdfPage<'_>,
+    page_count: u32,
+    width_pt: f32,
+    height_pt: f32,
+) -> Vec<PdfPageLink> {
+    let mut links = Vec::new();
+    let mut target_heights: HashMap<u32, f32> = HashMap::new();
+
+    // Iterate page annotations rather than PdfPageLinksIterator to avoid duplicate links when non-link annotations precede links.
+    for annot in page.annotations().iter() {
+        if links.len() >= MAX_LINKS_PER_PAGE {
+            break;
+        }
+        let Some(link_annot) = annot.as_link_annotation() else {
+            continue;
+        };
+        let Ok(link) = link_annot.link() else {
+            continue;
+        };
+        let Ok(pdf_rect) = link.rect().or_else(|_| annot.bounds()) else {
+            continue;
+        };
+        if pdf_rect.right().value <= pdf_rect.left().value
+            || pdf_rect.top().value <= pdf_rect.bottom().value
+        {
+            continue;
+        }
+
+        let target = if let Some(dest) = link.destination() {
+            resolve_destination_target(doc, &dest, page_count, height_pt, &mut target_heights)
+        } else if let Some(action) = link.action() {
+            if let Some(local) = action.as_local_destination_action() {
+                local.destination().ok().and_then(|dest| {
+                    resolve_destination_target(
+                        doc,
+                        &dest,
+                        page_count,
+                        height_pt,
+                        &mut target_heights,
+                    )
+                })
+            } else if let Some(uri_action) = action.as_uri_action() {
+                uri_action
+                    .uri()
+                    .ok()
+                    .and_then(|raw| sanitize_pdf_external_url(&raw))
+                    .map(|url| PdfLinkTarget::External { url })
+            } else {
+                None
+            }
+        } else {
+            None
+        };
+
+        let Some(target) = target else {
+            continue;
+        };
+        let Some((x, y, w, h)) = normalize_link_rect(page, pdf_rect, width_pt, height_pt) else {
+            continue;
+        };
+
+        links.push(PdfPageLink { x, y, w, h, target });
+    }
+
+    links
+}
+
 fn extract_layout_and_label_from_page(
     doc: &PdfDocument<'_>,
     page_index: u32,
+    include_links: bool,
 ) -> Result<(PdfPageTextLayout, Option<String>), PdfError> {
     let page_count = doc.pages().len() as u32;
     let idx = PdfPageIndex::try_from(page_index).map_err(|_| PdfError::PageOutOfBounds {
@@ -717,12 +944,19 @@ fn extract_layout_and_label_from_page(
         &mut has_loose_x,
     );
 
+    let links = if include_links {
+        extract_links_from_page(doc, &page, page_count, width_pt, height_pt)
+    } else {
+        Vec::new()
+    };
+
     Ok((
         PdfPageTextLayout {
             page_index,
             width_pt,
             height_pt,
             spans,
+            links,
         },
         page_label,
     ))
@@ -1024,7 +1258,7 @@ fn handle_high_priority_command<'a>(
             reply,
         } => {
             let res = match open_docs.get(&book_id) {
-                Some(book) => extract_layout_and_label_from_page(&book.doc, page_index)
+                Some(book) => extract_layout_and_label_from_page(&book.doc, page_index, true)
                     .map(|(layout, _)| layout),
                 None => Err(PdfError::BookNotOpen(book_id)),
             };
@@ -1139,7 +1373,7 @@ fn handle_low_priority_command(
             reply,
         } => {
             let res = match open_docs.peek(&book_id) {
-                Some(book) => extract_layout_and_label_from_page(&book.doc, page_index),
+                Some(book) => extract_layout_and_label_from_page(&book.doc, page_index, false),
                 None => Err(PdfError::BookNotOpen(book_id)),
             };
             let _ = reply.send(res);

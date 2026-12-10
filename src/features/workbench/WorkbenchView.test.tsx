@@ -20,6 +20,7 @@ vi.mock('../../lib/tauriApi', () => ({
     libraryUpdateHighlight: vi.fn(),
     libraryDeleteHighlight: vi.fn(),
     librarySuggestTermTags: vi.fn(),
+    libraryOpenExternalUrl: vi.fn(),
     libraryListBookmarks: vi.fn(),
     libraryCreateBookmark: vi.fn(),
     libraryUpdateBookmark: vi.fn(),

@@ -1,4 +1,5 @@
 import {
+  ArrowLeft,
   Bookmark,
   ChevronDown,
   ChevronLeft,
@@ -32,6 +33,7 @@ import {
   type LibraryBookmark,
   type LibraryHighlight,
   type NormalizedRect,
+  type PdfPageLink,
   type PdfPageMetrics,
   type PdfSearchHit,
 } from '../../lib/tauriApi';
@@ -98,7 +100,13 @@ const PAGE_GAP_PX = 16;
 const METRICS_BATCH_SIZE = 200;
 const SEARCH_BATCH_PAGES = 15;
 const POSITION_SAVE_DEBOUNCE_MS = 350;
+const MAX_NAV_HISTORY = 30;
 const EMPTY_METRICS_BY_PAGE: Record<number, PdfPageMetrics> = {};
+
+interface NavHistoryEntry {
+  pageIndex: number;
+  scrollOffsetPermille: number;
+}
 
 function clampPage(page: number, pageCount: number): number {
   const safeMax = Math.max(0, pageCount - 1);
@@ -141,6 +149,8 @@ export function PdfReaderPane({
 
   const bookOpenGenRef = useRef<number>(0);
   const [openedBookKey, setOpenedBookKey] = useState<string | null>(null);
+  const openedBookKeyRef = useRef<string | null>(null);
+  openedBookKeyRef.current = openedBookKey;
   const positionLoadedRef = useRef<boolean>(false);
   const saveTimerRef = useRef<number | null>(null);
   const dirtyPositionRef = useRef<{
@@ -176,6 +186,7 @@ export function PdfReaderPane({
   const suggestSeqRef = useRef<number>(0);
   const fetchedWindowsRef = useRef<Set<number>>(new Set());
   const scrollRequestSeqRef = useRef<number>(0);
+  const prevExternalJumpRef = useRef<{ bookId: string; page: number; seq: number } | null>(null);
 
   const [isComposing, setIsComposing] = useState<boolean>(false);
   const [openedMeta, setOpenedMeta] = useState<{
@@ -246,6 +257,9 @@ export function PdfReaderPane({
   const [undoStack, setUndoStack] = useState<PdfHistoryEntry[]>([]);
   const undoStackRef = useRef<PdfHistoryEntry[]>([]);
   const redoStackRef = useRef<PdfHistoryEntry[]>([]);
+  const [navBackStack, setNavBackStack] = useState<NavHistoryEntry[]>([]);
+  const navBackStackRef = useRef<NavHistoryEntry[]>([]);
+  const navForwardStackRef = useRef<NavHistoryEntry[]>([]);
   const [isReplayingHistory, setIsReplayingHistory] = useState<boolean>(false);
   const isReplayingHistoryRef = useRef<boolean>(false);
   const [undoToast, setUndoToast] = useState<string | null>(null);
@@ -307,6 +321,34 @@ export function PdfReaderPane({
   const updateRedoStack = useCallback((next: PdfHistoryEntry[]) => {
     redoStackRef.current = next;
   }, []);
+
+  const updateNavBackStack = useCallback((next: NavHistoryEntry[]) => {
+    const capped = next.length > MAX_NAV_HISTORY ? next.slice(next.length - MAX_NAV_HISTORY) : next;
+    navBackStackRef.current = capped;
+    setNavBackStack(capped);
+  }, []);
+
+  const updateNavForwardStack = useCallback((next: NavHistoryEntry[]) => {
+    const capped = next.length > MAX_NAV_HISTORY ? next.slice(next.length - MAX_NAV_HISTORY) : next;
+    navForwardStackRef.current = capped;
+  }, []);
+
+  const pushNavBackEntry = useCallback(
+    (entry: NavHistoryEntry) => {
+      const prev = navBackStackRef.current[navBackStackRef.current.length - 1];
+      if (
+        prev &&
+        prev.pageIndex === entry.pageIndex &&
+        Math.abs(prev.scrollOffsetPermille - entry.scrollOffsetPermille) <= 40
+      ) {
+        updateNavForwardStack([]);
+        return;
+      }
+      updateNavBackStack([...navBackStackRef.current, entry]);
+      updateNavForwardStack([]);
+    },
+    [updateNavBackStack, updateNavForwardStack],
+  );
 
   const recordHistory = useCallback(
     (entry: PdfHistoryEntry) => {
@@ -605,7 +647,9 @@ export function PdfReaderPane({
 
     const openGen = ++bookOpenGenRef.current;
     setOpenedBookKey(null);
+    openedBookKeyRef.current = null;
     positionLoadedRef.current = false;
+    prevExternalJumpRef.current = null;
     fetchedWindowsRef.current.clear();
 
     const rawCount = Math.max(1, bookPageCountRef.current);
@@ -626,6 +670,8 @@ export function PdfReaderPane({
     setPaneError(null);
     updateUndoStack([]);
     updateRedoStack([]);
+    updateNavBackStack([]);
+    updateNavForwardStack([]);
     setUndoToast(null);
     if (undoToastTimerRef.current !== null) {
       window.clearTimeout(undoToastTimerRef.current);
@@ -697,6 +743,8 @@ export function PdfReaderPane({
     flushDirtyPosition,
     reportError,
     requestScrollToPage,
+    updateNavBackStack,
+    updateNavForwardStack,
     updateRedoStack,
     updateUndoStack,
   ]);
@@ -706,8 +754,27 @@ export function PdfReaderPane({
     if (jumpToPage === null || jumpToPage === undefined) {
       return;
     }
+    const clampedTarget = clampPage(jumpToPage, pageCount);
+    const prevHandled = prevExternalJumpRef.current;
+    const isNewSignal =
+      prevHandled === null ||
+      prevHandled.bookId !== book.id ||
+      prevHandled.page !== jumpToPage ||
+      prevHandled.seq !== jumpSeq;
+    prevExternalJumpRef.current = { bookId: book.id, page: jumpToPage, seq: jumpSeq };
+    if (
+      isNewSignal &&
+      openedBookKeyRef.current === book.id &&
+      positionLoadedRef.current &&
+      visiblePageRef.current !== clampedTarget
+    ) {
+      pushNavBackEntry({
+        pageIndex: visiblePageRef.current,
+        scrollOffsetPermille: scrollOffsetPermilleRef.current,
+      });
+    }
     requestScrollToPage(book.id, jumpToPage, 0, pageCount);
-  }, [book.id, jumpToPage, jumpSeq, pageCount, requestScrollToPage]);
+  }, [book.id, jumpToPage, jumpSeq, pageCount, pushNavBackEntry, requestScrollToPage]);
 
   // Lazy metrics fetch + prefetch adjacent pages on visiblePage / renderScalePermille change
   useEffect(() => {
@@ -886,6 +953,110 @@ export function PdfReaderPane({
       }
     },
     [requestScrollToPage],
+  );
+
+  const handleNavBack = useCallback(() => {
+    const stack = navBackStackRef.current;
+    const prev = stack[stack.length - 1];
+    if (!prev) {
+      return;
+    }
+    clearNativeSelection();
+    const current: NavHistoryEntry = {
+      pageIndex: visiblePageRef.current,
+      scrollOffsetPermille: scrollOffsetPermilleRef.current,
+    };
+    updateNavBackStack(stack.slice(0, -1));
+    updateNavForwardStack([...navForwardStackRef.current, current]);
+    requestScrollToPage(book.id, prev.pageIndex, prev.scrollOffsetPermille, pageCountRef.current);
+    schedulePositionSave(prev.pageIndex, prev.scrollOffsetPermille, scalePermilleRef.current);
+  }, [
+    book.id,
+    clearNativeSelection,
+    requestScrollToPage,
+    schedulePositionSave,
+    updateNavBackStack,
+    updateNavForwardStack,
+  ]);
+
+  const handleNavForward = useCallback(() => {
+    const stack = navForwardStackRef.current;
+    const next = stack[stack.length - 1];
+    if (!next) {
+      return;
+    }
+    clearNativeSelection();
+    const current: NavHistoryEntry = {
+      pageIndex: visiblePageRef.current,
+      scrollOffsetPermille: scrollOffsetPermilleRef.current,
+    };
+    updateNavForwardStack(stack.slice(0, -1));
+    updateNavBackStack([...navBackStackRef.current, current]);
+    requestScrollToPage(book.id, next.pageIndex, next.scrollOffsetPermille, pageCountRef.current);
+    schedulePositionSave(next.pageIndex, next.scrollOffsetPermille, scalePermilleRef.current);
+  }, [
+    book.id,
+    clearNativeSelection,
+    requestScrollToPage,
+    schedulePositionSave,
+    updateNavBackStack,
+    updateNavForwardStack,
+  ]);
+
+  const handleActivatePdfLink = useCallback(
+    async (link: PdfPageLink, sourcePageIndex: number) => {
+      clearNativeSelection();
+      if (link.target.kind === 'internal') {
+        const targetPage = clampPage(link.target.pageIndex, pageCountRef.current);
+        const targetOffset =
+          link.target.yOffsetPermille != null
+            ? Math.min(950, Math.max(0, Math.round(link.target.yOffsetPermille)))
+            : 0;
+        const originOffset =
+          sourcePageIndex === visiblePageRef.current ? scrollOffsetPermilleRef.current : 0;
+        if (targetPage !== sourcePageIndex || Math.abs(targetOffset - originOffset) > 40) {
+          pushNavBackEntry({
+            pageIndex: sourcePageIndex,
+            scrollOffsetPermille: originOffset,
+          });
+        }
+        requestScrollToPage(book.id, targetPage, targetOffset, pageCountRef.current);
+        schedulePositionSave(targetPage, targetOffset, scalePermilleRef.current);
+        return;
+      }
+
+      try {
+        await ashApi.libraryOpenExternalUrl(link.target.url);
+        if (!unmountedRef.current) {
+          showUndoToast('Đã mở liên kết ngoài trong trình duyệt');
+        }
+      } catch (err) {
+        if (unmountedRef.current) {
+          return;
+        }
+        try {
+          if (typeof navigator !== 'undefined' && navigator.clipboard?.writeText) {
+            await navigator.clipboard.writeText(link.target.url);
+            if (!unmountedRef.current) {
+              showUndoToast('Đã sao chép liên kết ngoài');
+            }
+            return;
+          }
+        } catch {
+          // Fall through to reportError
+        }
+        reportError(String(err));
+      }
+    },
+    [
+      book.id,
+      clearNativeSelection,
+      pushNavBackEntry,
+      reportError,
+      requestScrollToPage,
+      schedulePositionSave,
+      showUndoToast,
+    ],
   );
 
   const handleUndo = useCallback(async () => {
@@ -1337,6 +1508,32 @@ export function PdfReaderPane({
         }
       }
 
+      if (event.altKey && !event.ctrlKey && !event.metaKey && !composingRef.current) {
+        if (!event.isComposing && event.keyCode !== 229) {
+          const activeEl = document.activeElement;
+          const hasOpenNativeDialog =
+            document.querySelector('dialog[open]') !== null ||
+            activeEl?.closest?.('dialog[open]') != null;
+          if (
+            !hasOpenNativeDialog &&
+            !highlightDraft &&
+            !bookmarkPopoverOpen &&
+            !shouldIgnoreGlobalShortcut(event, activeEl, composingRef.current)
+          ) {
+            if (event.key === 'ArrowLeft' && navBackStackRef.current.length > 0) {
+              event.preventDefault();
+              handleNavBack();
+              return;
+            }
+            if (event.key === 'ArrowRight' && navForwardStackRef.current.length > 0) {
+              event.preventDefault();
+              handleNavForward();
+              return;
+            }
+          }
+        }
+      }
+
       if (event.ctrlKey || event.metaKey || event.altKey) {
         return;
       }
@@ -1380,6 +1577,8 @@ export function PdfReaderPane({
     clearNativeSelection,
     closeHighlightDraft,
     closeSearchBar,
+    handleNavBack,
+    handleNavForward,
     handleRedo,
     handleUndo,
     highlightDraft,
@@ -1596,6 +1795,12 @@ export function PdfReaderPane({
         return;
       }
       if (resolved !== null) {
+        if (visiblePageRef.current !== resolved) {
+          pushNavBackEntry({
+            pageIndex: visiblePageRef.current,
+            scrollOffsetPermille: scrollOffsetPermilleRef.current,
+          });
+        }
         changePage(resolved);
         return;
       }
@@ -1605,7 +1810,14 @@ export function PdfReaderPane({
 
     const parsed = Number.parseInt(trimmed, 10);
     if (Number.isFinite(parsed) && parsed >= 1) {
-      changePage(parsed - 1);
+      const clamped = clampPage(parsed - 1, pageCountRef.current);
+      if (visiblePageRef.current !== clamped) {
+        pushNavBackEntry({
+          pageIndex: visiblePageRef.current,
+          scrollOffsetPermille: scrollOffsetPermilleRef.current,
+        });
+      }
+      changePage(clamped);
     }
   };
 
@@ -2001,6 +2213,26 @@ export function PdfReaderPane({
         {/* Page navigation + jump */}
         <div className="flex flex-wrap items-center gap-1.5">
           {toolbarLeftSlot}
+          {navBackStack.length > 0 && (
+            <button
+              type="button"
+              data-testid="pdf-nav-back-btn"
+              onClick={handleNavBack}
+              aria-label={`Quay lại trang ${navBackStack[navBackStack.length - 1].pageIndex + 1}`}
+              title="Quay lại vị trí trước (Alt+←)"
+              className="inline-flex min-h-12 min-w-12 items-center gap-1 rounded-lg border px-2 text-xs font-medium md:min-h-9 md:min-w-0"
+              style={{
+                backgroundColor: 'var(--bg-card)',
+                borderColor: 'var(--border)',
+                color: 'var(--text-primary)',
+              }}
+            >
+              <ArrowLeft size={14} aria-hidden="true" />
+              <span className="font-mono tabular-nums">
+                Tr. {navBackStack[navBackStack.length - 1].pageIndex + 1}
+              </span>
+            </button>
+          )}
           <button
             type="button"
             disabled={visiblePage <= 0}
@@ -2487,6 +2719,7 @@ export function PdfReaderPane({
                 searchRects={pageSearchInfo?.rects}
                 activeSearchRect={pageSearchInfo?.hasActiveHit}
                 onSelectHighlight={handleSelectHighlight}
+                onActivateLink={(link, srcPage) => void handleActivatePdfLink(link, srcPage)}
                 onTextSelection={handleTextSelection}
                 onTouchSelectionChange={handleTouchSelectionChange}
                 disableSelection={Boolean(highlightDraft)}

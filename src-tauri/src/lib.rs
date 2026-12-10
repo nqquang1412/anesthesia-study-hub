@@ -344,6 +344,7 @@ pub fn run() {
             commands::library::library_update_highlight,
             commands::library::library_delete_highlight,
             commands::library::library_suggest_term_tags,
+            commands::library::library_open_external_url,
             commands::library::knowledge_get_stats,
             commands::library::knowledge_scan_text,
             commands::library::knowledge_lookup_term,

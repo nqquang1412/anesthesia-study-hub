@@ -1,5 +1,6 @@
 use ash_core::library::{
-    PdfEngine, PdfError, PdfTocItem, TileCacheKey, TileLruCache, TileRegion,
+    PdfEngine, PdfError, PdfLinkTarget, PdfTocItem, TileCacheKey, TileLruCache, TileRegion,
+    sanitize_pdf_external_url,
 };
 use image::GenericImageView;
 use std::collections::BTreeMap;
@@ -978,4 +979,189 @@ fn render_cover_thumbnail_png_scales_page_zero_without_leaving_open_docs() {
         .render_cover_thumbnail_png(None, tmp.path().join("missing.pdf"), 280)
         .unwrap_err();
     assert!(matches!(missing_err, PdfError::FileNotFound(_)));
+}
+
+fn build_links_test_pdf_bytes() -> Vec<u8> {
+    let mut out = Vec::new();
+    out.extend_from_slice(b"%PDF-1.4\n");
+
+    let mut offsets = vec![0usize; 15];
+
+    offsets[1] = out.len();
+    out.extend_from_slice(b"1 0 obj\n<< /Type /Catalog /Pages 2 0 R >>\nendobj\n");
+
+    offsets[2] = out.len();
+    out.extend_from_slice(
+        b"2 0 obj\n<< /Type /Pages /Kids [4 0 R 6 0 R 8 0 R] /Count 3 >>\nendobj\n",
+    );
+
+    offsets[3] = out.len();
+    out.extend_from_slice(
+        b"3 0 obj\n<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>\nendobj\n",
+    );
+
+    offsets[4] = out.len();
+    out.extend_from_slice(
+        b"4 0 obj\n<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 3 0 R >> >> /Annots [10 0 R 11 0 R 12 0 R 13 0 R 14 0 R] /Contents 5 0 R >>\nendobj\n",
+    );
+    let p0_stream = "BT /F1 14 Tf 60 704 Td (Go to page 3) Tj ET";
+    offsets[5] = out.len();
+    out.extend_from_slice(
+        format!(
+            "5 0 obj\n<< /Length {} >>\nstream\n{p0_stream}\nendstream\nendobj\n",
+            p0_stream.len()
+        )
+        .as_bytes(),
+    );
+
+    for (i, label) in ["Target Page 2", "Target Page 3"].iter().enumerate() {
+        let page_obj = 6 + i * 2;
+        let content_obj = page_obj + 1;
+        offsets[page_obj] = out.len();
+        out.extend_from_slice(
+            format!(
+                "{page_obj} 0 obj\n<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 3 0 R >> >> /Contents {content_obj} 0 R >>\nendobj\n"
+            )
+            .as_bytes(),
+        );
+        let stream = format!("BT /F1 14 Tf 72 720 Td ({label}) Tj ET");
+        offsets[content_obj] = out.len();
+        out.extend_from_slice(
+            format!(
+                "{content_obj} 0 obj\n<< /Length {} >>\nstream\n{stream}\nendstream\nendobj\n",
+                stream.len()
+            )
+            .as_bytes(),
+        );
+    }
+
+    // 10: Non-link annotation BEFORE links to ensure PdfPageAnnotations iteration never duplicates links.
+    offsets[10] = out.len();
+    out.extend_from_slice(
+        b"10 0 obj\n<< /Type /Annot /Subtype /Text /Rect [10 10 30 30] /Contents (Margin comment) >>\nendobj\n",
+    );
+
+    // 11: Direct /Dest XYZ link targeting page index 2 at vertical point y=396 (500 permille down on 792pt page)
+    offsets[11] = out.len();
+    out.extend_from_slice(
+        b"11 0 obj\n<< /Type /Annot /Subtype /Link /Rect [60 700 200 720] /Dest [8 0 R /XYZ 0 396 0] >>\nendobj\n",
+    );
+
+    // 12: /A /GoTo action targeting page index 1 with /Fit (no vertical offset)
+    offsets[12] = out.len();
+    out.extend_from_slice(
+        b"12 0 obj\n<< /Type /Annot /Subtype /Link /Rect [60 660 220 680] /A << /S /GoTo /D [6 0 R /Fit] >> >>\nendobj\n",
+    );
+
+    // 13: Safe external HTTPS URI link
+    offsets[13] = out.len();
+    out.extend_from_slice(
+        b"13 0 obj\n<< /Type /Annot /Subtype /Link /Rect [60 620 260 640] /A << /S /URI /URI (https://pubmed.ncbi.nlm.nih.gov/12345/) >> >>\nendobj\n",
+    );
+
+    // 14: Unsafe javascript: URI link (must be filtered out)
+    offsets[14] = out.len();
+    out.extend_from_slice(
+        b"14 0 obj\n<< /Type /Annot /Subtype /Link /Rect [60 580 180 600] /A << /S /URI /URI (javascript:alert\\(1\\)) >> >>\nendobj\n",
+    );
+
+    finalize_pdf(out, &offsets, 1)
+}
+
+#[test]
+fn sanitize_pdf_external_url_allows_only_safe_http_https_and_mailto_schemes() {
+    assert_eq!(
+        sanitize_pdf_external_url("https://pubmed.ncbi.nlm.nih.gov/12345/?q=test"),
+        Some("https://pubmed.ncbi.nlm.nih.gov/12345/?q=test".to_string())
+    );
+    assert_eq!(
+        sanitize_pdf_external_url("  http://shop.lww.com/  "),
+        Some("http://shop.lww.com/".to_string())
+    );
+    assert_eq!(
+        sanitize_pdf_external_url("HTTPS://Example.org/Path"),
+        Some("HTTPS://Example.org/Path".to_string())
+    );
+    assert_eq!(
+        sanitize_pdf_external_url("mailto:permissions@lww.com?subject=Reprint"),
+        Some("mailto:permissions@lww.com?subject=Reprint".to_string())
+    );
+
+    assert_eq!(sanitize_pdf_external_url(""), None);
+    assert_eq!(sanitize_pdf_external_url("   "), None);
+    assert_eq!(sanitize_pdf_external_url("javascript:alert(1)"), None);
+    assert_eq!(sanitize_pdf_external_url("file:///C:/Windows/System32/cmd.exe"), None);
+    assert_eq!(sanitize_pdf_external_url("data:text/html,<script>1</script>"), None);
+    assert_eq!(sanitize_pdf_external_url("https:///missing-host"), None);
+    assert_eq!(sanitize_pdf_external_url("mailto:not-an-email"), None);
+    assert_eq!(sanitize_pdf_external_url("https://evil.example/has space"), None);
+    assert_eq!(sanitize_pdf_external_url("https://evil.example/\"quoted\""), None);
+    assert_eq!(sanitize_pdf_external_url("https://evil.example/\nline"), None);
+    let oversized = format!("https://example.org/{}", "a".repeat(2050));
+    assert_eq!(sanitize_pdf_external_url(&oversized), None);
+}
+
+#[test]
+fn extracts_internal_goto_and_sanitized_external_links_without_duplicates() {
+    let tmp = tempfile::tempdir().unwrap();
+    let pdf_path = tmp.path().join("links_test.pdf");
+    std::fs::write(&pdf_path, build_links_test_pdf_bytes()).unwrap();
+
+    let guard = acquire_test_pdf_engine();
+    let engine = Arc::clone(&guard.engine);
+    let book_id = Uuid::new_v4();
+    engine.open_book(book_id, pdf_path).unwrap();
+
+    let layout = engine.extract_page_text_layout(book_id, 0).unwrap();
+    assert_eq!(
+        layout.links.len(),
+        3,
+        "expected exactly 3 valid links (filtering non-link Text annot and unsafe javascript URI), got {:?}",
+        layout.links
+    );
+
+    let first = &layout.links[0];
+    assert!((first.x - (60.0 / 612.0)).abs() < 0.01);
+    assert!((first.y - (1.0 - 720.0 / 792.0)).abs() < 0.01);
+    assert!((first.w - (140.0 / 612.0)).abs() < 0.01);
+    assert!((first.h - (20.0 / 792.0)).abs() < 0.01);
+    assert_eq!(
+        first.target,
+        PdfLinkTarget::Internal {
+            page_index: 2,
+            y_offset_permille: Some(500),
+        }
+    );
+
+    let second = &layout.links[1];
+    assert!((second.x - (60.0 / 612.0)).abs() < 0.01);
+    assert!((second.y - (1.0 - 680.0 / 792.0)).abs() < 0.01);
+    assert_eq!(
+        second.target,
+        PdfLinkTarget::Internal {
+            page_index: 1,
+            y_offset_permille: None,
+        }
+    );
+
+    let third = &layout.links[2];
+    assert_eq!(
+        third.target,
+        PdfLinkTarget::External {
+            url: "https://pubmed.ncbi.nlm.nih.gov/12345/".to_string(),
+        }
+    );
+
+    let serialized = serde_json::to_value(&layout.links).unwrap();
+    assert_eq!(serialized[0]["target"]["kind"], "internal");
+    assert_eq!(serialized[0]["target"]["pageIndex"], 2);
+    assert_eq!(serialized[0]["target"]["yOffsetPermille"], 500);
+    assert_eq!(serialized[1]["target"]["kind"], "internal");
+    assert_eq!(serialized[1]["target"]["pageIndex"], 1);
+    assert!(serialized[1]["target"]["yOffsetPermille"].is_null());
+    assert_eq!(serialized[2]["target"]["kind"], "external");
+    assert_eq!(
+        serialized[2]["target"]["url"],
+        "https://pubmed.ncbi.nlm.nih.gov/12345/"
+    );
 }
