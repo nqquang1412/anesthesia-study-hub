@@ -65,6 +65,7 @@ export interface WorkbenchViewProps {
   onOpenSettings?: () => void;
   activeLibraryBookId?: string | null;
   onFocusedModeChange?: (isFocusedExam: boolean) => void;
+  onSplitViewChange?: (isSplitOpen: boolean) => void;
 }
 
 type WorkbenchViewMode = 'setup' | 'session' | 'quickPreview';
@@ -188,6 +189,7 @@ export function WorkbenchView({
   onOpenSettings,
   activeLibraryBookId = null,
   onFocusedModeChange,
+  onSplitViewChange,
 }: WorkbenchViewProps) {
   const unmountedRef = useRef(false);
   const composingRef = useRef(false);
@@ -310,6 +312,7 @@ export function WorkbenchView({
       splitterCleanupRef.current?.();
       splitterCleanupRef.current = null;
       onFocusedModeChange?.(false);
+      onSplitViewChange?.(false);
       const openId = desktopOpenedBookIdRef.current;
       desktopOpenedBookIdRef.current = null;
       if (
@@ -320,7 +323,7 @@ export function WorkbenchView({
         closeBookSafely(openId);
       }
     };
-  }, [onFocusedModeChange]);
+  }, [onFocusedModeChange, onSplitViewChange]);
 
   // Desktop vs Mobile & Wide Split media queries
   useEffect(() => {
@@ -373,6 +376,10 @@ export function WorkbenchView({
       setShowClues(false);
     }
   }, [isStrictExam, onFocusedModeChange]);
+
+  useEffect(() => {
+    onSplitViewChange?.(isDesktop && !isStrictExam && splitOpen);
+  }, [isDesktop, isStrictExam, splitOpen, onSplitViewChange]);
 
   const loadSetupData = useCallback(async () => {
     const seq = ++setupSeqRef.current;

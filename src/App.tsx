@@ -2,9 +2,10 @@ import { BookOpen, Layers, LayoutGrid, Settings, Stethoscope } from 'lucide-reac
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { AppShell, type AppSection } from './app/AppShell';
 import { CommandPalette } from './app/CommandPalette';
+import { FlashcardsView } from './features/flashcards/FlashcardsView';
 import { type LibraryJumpTarget, LibraryView } from './features/library/LibraryView';
-import { QBankPreviewView } from './features/qbank-preview/QBankPreviewView';
 import { SettingsView } from './features/settings/SettingsView';
+import { WorkbenchView } from './features/workbench/WorkbenchView';
 import { isGlobalChordShortcut, shouldIgnoreGlobalShortcut } from './lib/keyboard';
 import { type LibraryBook } from './lib/tauriApi';
 
@@ -40,17 +41,20 @@ export function App() {
   const jumpSeqRef = useRef<number>(0);
   const composingRef = useRef<boolean>(false);
 
-  const [activeSection, setActiveSection] = useState<AppSection>('library');
+  const [activeSection, setActiveSection] = useState<AppSection>('workbench');
   const [theme, setTheme] = useState<'dark' | 'light'>(getInitialTheme);
   const [serifReading, setSerifReading] = useState<boolean>(getInitialSerifReading);
   const [paletteOpen, setPaletteOpen] = useState<boolean>(false);
   const [hideMobileChrome, setHideMobileChrome] = useState<boolean>(false);
+  const [isExamFocused, setIsExamFocused] = useState<boolean>(false);
+  const [workbenchSplitOpen, setWorkbenchSplitOpen] = useState<boolean>(false);
 
   const [activeBook, setActiveBook] = useState<LibraryBook | null>(null);
   const [initialBookId, setInitialBookId] = useState<string | null>(null);
   const [libraryMountKey, setLibraryMountKey] = useState<number>(0);
   const [jumpTarget, setJumpTarget] = useState<LibraryJumpTarget | null>(null);
   const [selectedQuestionId, setSelectedQuestionId] = useState<number | null>(null);
+  const [selectedFlashcardId, setSelectedFlashcardId] = useState<string | null>(null);
 
   useEffect(() => {
     const meta = document.querySelector('meta[name="color-scheme"]');
@@ -113,6 +117,10 @@ export function App() {
     if (nextSection !== 'library') {
       setHideMobileChrome(false);
     }
+    if (nextSection !== 'workbench') {
+      setIsExamFocused(false);
+      setWorkbenchSplitOpen(false);
+    }
   }, []);
 
   const handleOpenBookFromPalette = useCallback((bookId: string) => {
@@ -121,6 +129,8 @@ export function App() {
     setLibraryMountKey((k) => k + 1);
     setActiveSection('library');
     setHideMobileChrome(false);
+    setIsExamFocused(false);
+    setWorkbenchSplitOpen(false);
   }, []);
 
   const handleJumpToLibrary = useCallback(
@@ -134,32 +144,47 @@ export function App() {
       });
       setActiveSection('library');
       setHideMobileChrome(false);
+      setIsExamFocused(false);
+      setWorkbenchSplitOpen(false);
     },
     [],
   );
 
   const handleOpenQuestionFromPalette = useCallback((questionId: number) => {
     setSelectedQuestionId(questionId);
-    setActiveSection('qbank-preview');
+    setActiveSection('workbench');
     setHideMobileChrome(false);
+    setIsExamFocused(false);
   }, []);
 
-  let breadcrumbTitle = 'Thư viện PDF';
-  let breadcrumbSub: string | undefined = activeBook?.title;
+  const handleOpenFlashcardFromPalette = useCallback((flashcardId: string) => {
+    setSelectedFlashcardId(flashcardId);
+    setActiveSection('flashcards');
+    setHideMobileChrome(false);
+    setIsExamFocused(false);
+    setWorkbenchSplitOpen(false);
+  }, []);
 
-  if (activeSection === 'qbank-preview') {
-    breadcrumbTitle = 'QBank Preview';
-    breadcrumbSub = 'Tra cứu thuật ngữ cá nhân';
+  let breadcrumbTitle = 'Bàn học Lâm sàng';
+  let breadcrumbSub: string | undefined = 'Tutor / Exam · Bedside Vitals';
+
+  if (activeSection === 'library') {
+    breadcrumbTitle = 'Thư viện PDF';
+    breadcrumbSub = activeBook?.title;
+  } else if (activeSection === 'flashcards') {
+    breadcrumbTitle = 'Thẻ Cloze';
+    breadcrumbSub = 'FSRS-5 · Ghi nhớ chủ động';
   } else if (activeSection === 'settings') {
     breadcrumbTitle = 'Cài đặt';
     breadcrumbSub = 'GMHS v1 · FTS5 · Sao lưu';
   } else if (activeSection === 'dashboard') {
     breadcrumbTitle = 'Tổng quan';
-    breadcrumbSub = 'Lộ trình Slice 3–4';
-  } else if (activeSection === 'flashcards') {
-    breadcrumbTitle = 'Thẻ Cloze';
-    breadcrumbSub = 'Lộ trình Slice 3–4';
+    breadcrumbSub = 'Lộ trình Slice 4';
   }
+
+  const effectiveHideMobileChrome =
+    (activeSection === 'library' && hideMobileChrome) ||
+    (activeSection === 'workbench' && isExamFocused);
 
   return (
     <AppShell
@@ -169,11 +194,24 @@ export function App() {
       onToggleTheme={toggleTheme}
       serifReading={serifReading}
       onToggleSerif={toggleSerifReading}
-      hideMobileChrome={activeSection === 'library' && hideMobileChrome}
+      hideMobileChrome={effectiveHideMobileChrome}
+      autoCollapseSidebar={activeSection === 'workbench' && workbenchSplitOpen}
       onOpenCommandPalette={() => setPaletteOpen(true)}
       breadcrumbTitle={breadcrumbTitle}
       breadcrumbSub={breadcrumbSub}
     >
+      {activeSection === 'workbench' && (
+        <WorkbenchView
+          selectedQuestionId={selectedQuestionId}
+          onSelectQuestionId={setSelectedQuestionId}
+          onJumpToLibrary={handleJumpToLibrary}
+          onOpenSettings={() => handleSelectSection('settings')}
+          activeLibraryBookId={activeBook?.id ?? null}
+          onFocusedModeChange={setIsExamFocused}
+          onSplitViewChange={setWorkbenchSplitOpen}
+        />
+      )}
+
       {activeSection === 'library' && (
         <LibraryView
           key={libraryMountKey}
@@ -186,13 +224,11 @@ export function App() {
         />
       )}
 
-      {activeSection === 'qbank-preview' && (
-        <QBankPreviewView
-          selectedQuestionId={selectedQuestionId}
-          onSelectQuestionId={setSelectedQuestionId}
+      {activeSection === 'flashcards' && (
+        <FlashcardsView
+          initialCardId={selectedFlashcardId}
+          onJumpToQuestion={handleOpenQuestionFromPalette}
           onJumpToLibrary={handleJumpToLibrary}
-          onOpenSettings={() => handleSelectSection('settings')}
-          activeLibraryBookId={activeBook?.id ?? null}
         />
       )}
 
@@ -205,7 +241,7 @@ export function App() {
         />
       )}
 
-      {(activeSection === 'dashboard' || activeSection === 'flashcards') && (
+      {activeSection === 'dashboard' && (
         <div className="mx-auto flex w-full max-w-3xl flex-col gap-4 px-4 py-6 md:px-7 md:py-10">
           <section
             className="flex flex-col gap-4 rounded-xl border p-6"
@@ -213,42 +249,40 @@ export function App() {
           >
             <div className="flex items-center justify-between gap-2">
               <div className="flex items-center gap-2.5">
-                {activeSection === 'dashboard' ? (
-                  <LayoutGrid size={18} style={{ color: 'var(--accent)' }} aria-hidden="true" />
-                ) : (
-                  <Layers size={18} style={{ color: 'var(--info)' }} aria-hidden="true" />
-                )}
-                <h1 className="m-0 text-base font-semibold">
-                  {activeSection === 'dashboard'
-                    ? 'Tổng quan Học tập Lâm sàng'
-                    : 'Bộ thẻ Cloze & FSRS-5'}
-                </h1>
+                <LayoutGrid size={18} style={{ color: 'var(--accent)' }} aria-hidden="true" />
+                <h1 className="m-0 text-base font-semibold">Tổng quan Học tập Lâm sàng</h1>
               </div>
-              <span className="keycap">Lộ trình Slice 3–4</span>
+              <span className="keycap">Lộ trình Slice 4</span>
             </div>
 
             <p className="m-0 text-sm leading-6" style={{ color: 'var(--text-secondary)' }}>
-              {activeSection === 'dashboard'
-                ? 'Bảng tổng quan tiến độ học tập, chuỗi ngày ôn tập và thống kê câu hỏi theo từng chuyên đề đang được hoàn thiện ở Slice 3–4. Trong Slice 2, bạn đã có thể đọc sách giáo khoa PDF thuần, đánh dấu 5 màu và tra cứu thuật ngữ trực tiếp trên câu hỏi QBank.'
-                : 'Trình ôn tập thẻ Cloze và Basic theo thuật toán FSRS-5 sẽ kích hoạt ở Slice 4. Các thẻ Cloze và Basic hiện có trong kho SQLite đã được lập chỉ mục vào KnowledgeIndex để tra cứu ngay trong QBank Preview.'}
+              Bảng tổng quan tiến độ học tập, chuỗi ngày ôn tập và biểu đồ phân tích theo từng chuyên đề gây mê hồi sức sẽ được hoàn thiện ở Slice 4. Hiện tại bạn có thể luyện đề trên Bàn học Lâm sàng, đọc sách giáo khoa PDF thuần và ôn tập thẻ Cloze FSRS-5.
             </p>
 
             <div className="flex flex-wrap gap-2 pt-1">
               <button
                 type="button"
-                onClick={() => handleSelectSection('library')}
+                onClick={() => handleSelectSection('workbench')}
                 className="primary-btn min-h-12 md:min-h-9"
+              >
+                <Stethoscope size={15} aria-hidden="true" />
+                <span>Mở Bàn học</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => handleSelectSection('library')}
+                className="secondary-btn min-h-12 md:min-h-9"
               >
                 <BookOpen size={15} aria-hidden="true" />
                 <span>Mở Thư viện PDF</span>
               </button>
               <button
                 type="button"
-                onClick={() => handleSelectSection('qbank-preview')}
+                onClick={() => handleSelectSection('flashcards')}
                 className="secondary-btn min-h-12 md:min-h-9"
               >
-                <Stethoscope size={15} aria-hidden="true" />
-                <span>Mở QBank Preview</span>
+                <Layers size={15} aria-hidden="true" />
+                <span>Mở Thẻ Cloze</span>
               </button>
               <button
                 type="button"
@@ -269,6 +303,7 @@ export function App() {
         onSelectSection={handleSelectSection}
         onOpenBook={handleOpenBookFromPalette}
         onOpenQuestion={handleOpenQuestionFromPalette}
+        onOpenFlashcard={handleOpenFlashcardFromPalette}
         onToggleTheme={toggleTheme}
         onToggleSerif={toggleSerifReading}
         theme={theme}

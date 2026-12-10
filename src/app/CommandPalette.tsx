@@ -1,5 +1,6 @@
 import {
   BookOpen,
+  Layers,
   Moon,
   Search,
   Settings,
@@ -18,6 +19,7 @@ export interface CommandPaletteProps {
   onSelectSection: (section: AppSection) => void;
   onOpenBook: (bookId: string) => void;
   onOpenQuestion: (questionId: number) => void;
+  onOpenFlashcard?: (flashcardId: string) => void;
   onToggleTheme: () => void;
   onToggleSerif: () => void;
   theme: 'dark' | 'light';
@@ -26,7 +28,7 @@ export interface CommandPaletteProps {
 
 interface PaletteItem {
   id: string;
-  group: 'Sách PDF' | 'QBank (FTS5)' | 'Điều hướng' | 'Chế độ';
+  group: 'Sách PDF' | 'QBank (FTS5)' | 'Thẻ Cloze (FTS5)' | 'Điều hướng' | 'Chế độ';
   title: string;
   subtitle?: string;
   meta: string;
@@ -49,6 +51,7 @@ export function CommandPalette({
   onSelectSection,
   onOpenBook,
   onOpenQuestion,
+  onOpenFlashcard,
   onToggleTheme,
   onToggleSerif,
   theme,
@@ -228,10 +231,31 @@ export function CommandPalette({
             run: () => onOpenQuestion(questionId),
           });
         }
+        continue;
+      }
+
+      if (hit.entity_kind === 'flashcard') {
+        result.push({
+          id: `flashcard:${hit.entity_id}`,
+          group: 'Thẻ Cloze (FTS5)',
+          title: hit.title_nfc || 'Thẻ ghi nhớ',
+          subtitle: hit.snippet || undefined,
+          meta: 'Thẻ',
+          run: () =>
+            onOpenFlashcard ? onOpenFlashcard(hit.entity_id) : onSelectSection('flashcards'),
+        });
       }
     }
 
     const staticItems: PaletteItem[] = [
+      {
+        id: 'nav:workbench',
+        group: 'Điều hướng',
+        title: 'Bàn học Lâm sàng (Tutor / Exam)',
+        subtitle: 'Làm câu hỏi, ca tuần tự, Bedside Vitals & Split PDF',
+        meta: 'Bàn học',
+        run: () => onSelectSection('workbench'),
+      },
       {
         id: 'nav:library',
         group: 'Điều hướng',
@@ -241,12 +265,12 @@ export function CommandPalette({
         run: () => onSelectSection('library'),
       },
       {
-        id: 'nav:qbank-preview',
+        id: 'nav:flashcards',
         group: 'Điều hướng',
-        title: 'Xem trước QBank & Tra cứu thuật ngữ',
-        subtitle: 'Kiểm tra câu hỏi, SVG và trích dẫn sách gốc',
-        meta: 'QBank',
-        run: () => onSelectSection('qbank-preview'),
+        title: 'Bộ thẻ Cloze & FSRS-5',
+        subtitle: 'Ôn tập thẻ Cloze/Basic, gắn ảnh và vuốt 4 hướng',
+        meta: 'Thẻ',
+        run: () => onSelectSection('flashcards'),
       },
       {
         id: 'nav:settings',
@@ -287,7 +311,19 @@ export function CommandPalette({
     }
 
     return result;
-  }, [books, ftsHits, query, theme, serifReading, onOpenBook, onOpenQuestion, onSelectSection, onToggleTheme, onToggleSerif]);
+  }, [
+    books,
+    ftsHits,
+    query,
+    theme,
+    serifReading,
+    onOpenBook,
+    onOpenQuestion,
+    onOpenFlashcard,
+    onSelectSection,
+    onToggleTheme,
+    onToggleSerif,
+  ]);
 
   useEffect(() => {
     setActiveIndex(0);
@@ -377,7 +413,7 @@ export function CommandPalette({
           onCompositionStart={() => setComposingState(true)}
           onCompositionEnd={() => setComposingState(false)}
           onKeyDown={handleKeyDown}
-          placeholder="Tìm sách PDF, câu hỏi QBank (FTS5) hoặc lệnh nhanh..."
+          placeholder="Tìm sách PDF, câu hỏi QBank, thẻ Cloze (FTS5) hoặc lệnh nhanh..."
           aria-labelledby="cmdDialogTitle"
           className="min-h-11 min-w-0 flex-1 bg-transparent text-sm outline-none"
           style={{ color: 'var(--text-primary)' }}
@@ -436,6 +472,8 @@ export function CommandPalette({
                 <BookOpen size={15} style={{ color: 'var(--accent)' }} aria-hidden="true" />
               ) : item.group === 'QBank (FTS5)' ? (
                 <Stethoscope size={15} style={{ color: 'var(--info)' }} aria-hidden="true" />
+              ) : item.group === 'Thẻ Cloze (FTS5)' ? (
+                <Layers size={15} style={{ color: 'var(--accent)' }} aria-hidden="true" />
               ) : item.id === 'mode:theme' ? (
                 theme === 'dark' ? (
                   <Moon size={15} style={{ color: 'var(--text-muted)' }} aria-hidden="true" />
@@ -482,7 +520,7 @@ export function CommandPalette({
           })
         ) : (
           <div className="px-4 py-8 text-center text-sm" style={{ color: 'var(--text-muted)' }}>
-            Không tìm thấy sách PDF, câu hỏi QBank hoặc lệnh phù hợp.
+            Không tìm thấy sách PDF, câu hỏi QBank, thẻ Cloze hoặc lệnh phù hợp.
           </div>
         )}
       </div>

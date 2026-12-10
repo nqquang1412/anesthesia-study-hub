@@ -24,8 +24,56 @@ vi.mock('../lib/tauriApi', () => ({
 
 import { ashApi } from '../lib/tauriApi';
 import { SettingsView } from '../features/settings/SettingsView';
+import { App } from '../App';
 import { AppShell } from './AppShell';
 import { CommandPalette } from './CommandPalette';
+
+vi.mock('../features/workbench/WorkbenchView', () => ({
+  WorkbenchView: (props: {
+    selectedQuestionId?: number | null;
+    onFocusedModeChange?: (v: boolean) => void;
+    onSplitViewChange?: (v: boolean) => void;
+    onJumpToLibrary?: (bookId: string, pageIndex: number, highlightId?: string | null) => void;
+  }) => (
+    <div data-testid="mock-workbench" data-question-id={props.selectedQuestionId ?? ''}>
+      <button type="button" onClick={() => props.onFocusedModeChange?.(true)}>
+        mock-exam-focus-on
+      </button>
+      <button type="button" onClick={() => props.onFocusedModeChange?.(false)}>
+        mock-exam-focus-off
+      </button>
+      <button type="button" onClick={() => props.onSplitViewChange?.(true)}>
+        mock-split-on
+      </button>
+      <button type="button" onClick={() => props.onSplitViewChange?.(false)}>
+        mock-split-off
+      </button>
+    </div>
+  ),
+}));
+
+vi.mock('../features/library/LibraryView', () => ({
+  LibraryView: (props: { initialBookId?: string | null }) => (
+    <div data-testid="mock-library" data-book-id={props.initialBookId ?? ''} />
+  ),
+}));
+
+vi.mock('../features/flashcards/FlashcardsView', () => ({
+  FlashcardsView: (props: {
+    initialCardId?: string | null;
+    onJumpToQuestion?: (questionId: number) => void;
+    onJumpToLibrary?: (bookId: string, pageIndex: number, highlightId?: string | null) => void;
+  }) => (
+    <div data-testid="mock-flashcards" data-card-id={props.initialCardId ?? ''}>
+      <button type="button" onClick={() => props.onJumpToQuestion?.(77)}>
+        mock-jump-question
+      </button>
+      <button type="button" onClick={() => props.onJumpToLibrary?.('book-1', 12, 'hl-9')}>
+        mock-jump-library
+      </button>
+    </div>
+  ),
+}));
 
 const mockedApi = vi.mocked(ashApi);
 
@@ -61,6 +109,13 @@ beforeEach(() => {
       title_nfc: 'Đặt nội khí quản khó',
       snippet: 'Sử dụng chiến lược đường thở khó ASA',
       rank: -1.25,
+    },
+    {
+      entity_kind: 'flashcard',
+      entity_id: 'fc-99',
+      title_nfc: 'Thẻ Propofol liều dẫn mê',
+      snippet: '1.5–2.5 mg/kg IV cho người lớn khỏe mạnh',
+      rank: -0.95,
     },
   ]);
   mockedApi.spikeGetRuntimeInfo.mockResolvedValue({
@@ -133,23 +188,138 @@ describe('AppShell', () => {
 
     const mobilePill = container!.querySelector('nav.floating-pill');
     expect(mobilePill?.classList.contains('is-hidden')).toBe(true);
+    expect(mobilePill?.getAttribute('aria-hidden')).toBe('true');
+    expect(mobilePill?.hasAttribute('inert')).toBe(true);
 
     const pillButtons = Array.from(mobilePill!.querySelectorAll('button.pill-tab'));
     expect(pillButtons.map((b) => b.textContent?.trim())).toEqual([
+      'Học',
       'Thư viện',
-      'QBank',
+      'Thẻ',
       'Cài đặt',
-      'Sắp mở',
     ]);
     for (const btn of pillButtons) {
       expect(btn.classList.contains('min-h-12')).toBe(true);
     }
-    expect(pillButtons[0].getAttribute('aria-current')).toBe('page');
+    expect(pillButtons[1].getAttribute('aria-current')).toBe('page');
 
     await act(async () => {
-      (pillButtons[1] as HTMLButtonElement).click();
+      (pillButtons[0] as HTMLButtonElement).click();
     });
-    expect(onSelectSection).toHaveBeenCalledWith('qbank-preview');
+    expect(onSelectSection).toHaveBeenCalledWith('workbench');
+
+    await act(async () => {
+      (pillButtons[2] as HTMLButtonElement).click();
+    });
+    expect(onSelectSection).toHaveBeenCalledWith('flashcards');
+  });
+
+  it('auto_collapses_sidebar_during_split_view_and_restores_prior_state', async () => {
+    await act(async () => {
+      root!.render(
+        <AppShell
+          activeSection="workbench"
+          onSelectSection={vi.fn()}
+          theme="dark"
+          onToggleTheme={vi.fn()}
+          serifReading={false}
+          onToggleSerif={vi.fn()}
+          autoCollapseSidebar={false}
+          onOpenCommandPalette={vi.fn()}
+          breadcrumbTitle="Bàn học Lâm sàng"
+        >
+          <div>Nội dung</div>
+        </AppShell>,
+      );
+    });
+
+    const shell = container!.querySelector('.ash-shell') as HTMLElement;
+    expect(shell.classList.contains('is-collapsed')).toBe(false);
+
+    // Split View opens -> sidebar auto-collapses
+    await act(async () => {
+      root!.render(
+        <AppShell
+          activeSection="workbench"
+          onSelectSection={vi.fn()}
+          theme="dark"
+          onToggleTheme={vi.fn()}
+          serifReading={false}
+          onToggleSerif={vi.fn()}
+          autoCollapseSidebar={true}
+          onOpenCommandPalette={vi.fn()}
+          breadcrumbTitle="Bàn học Lâm sàng"
+        >
+          <div>Nội dung</div>
+        </AppShell>,
+      );
+    });
+    expect(shell.classList.contains('is-collapsed')).toBe(true);
+
+    // Split View closes -> restores prior expanded state
+    await act(async () => {
+      root!.render(
+        <AppShell
+          activeSection="workbench"
+          onSelectSection={vi.fn()}
+          theme="dark"
+          onToggleTheme={vi.fn()}
+          serifReading={false}
+          onToggleSerif={vi.fn()}
+          autoCollapseSidebar={false}
+          onOpenCommandPalette={vi.fn()}
+          breadcrumbTitle="Bàn học Lâm sàng"
+        >
+          <div>Nội dung</div>
+        </AppShell>,
+      );
+    });
+    expect(shell.classList.contains('is-collapsed')).toBe(false);
+
+    // User manually collapses sidebar, then Split View opens & closes -> remains collapsed
+    const collapseBtn = container!.querySelector('button[aria-label="Thu gọn thanh bên"]') as HTMLButtonElement;
+    await act(async () => {
+      collapseBtn.click();
+    });
+    expect(shell.classList.contains('is-collapsed')).toBe(true);
+
+    await act(async () => {
+      root!.render(
+        <AppShell
+          activeSection="workbench"
+          onSelectSection={vi.fn()}
+          theme="dark"
+          onToggleTheme={vi.fn()}
+          serifReading={false}
+          onToggleSerif={vi.fn()}
+          autoCollapseSidebar={true}
+          onOpenCommandPalette={vi.fn()}
+          breadcrumbTitle="Bàn học Lâm sàng"
+        >
+          <div>Nội dung</div>
+        </AppShell>,
+      );
+    });
+    expect(shell.classList.contains('is-collapsed')).toBe(true);
+
+    await act(async () => {
+      root!.render(
+        <AppShell
+          activeSection="workbench"
+          onSelectSection={vi.fn()}
+          theme="dark"
+          onToggleTheme={vi.fn()}
+          serifReading={false}
+          onToggleSerif={vi.fn()}
+          autoCollapseSidebar={false}
+          onOpenCommandPalette={vi.fn()}
+          breadcrumbTitle="Bàn học Lâm sàng"
+        >
+          <div>Nội dung</div>
+        </AppShell>,
+      );
+    });
+    expect(shell.classList.contains('is-collapsed')).toBe(true);
   });
 
   it('applies_light_theme_tokens_to_ash_shell_even_when_meta_color_scheme_is_dark', async () => {
@@ -237,11 +407,12 @@ describe('AppShell', () => {
 });
 
 describe('CommandPalette', () => {
-  it('searches_books_and_qbank_fts_and_respects_ime_composition', async () => {
+  it('searches_books_qbank_and_flashcard_fts_and_respects_ime_composition', async () => {
     vi.useFakeTimers();
     const onClose = vi.fn();
     const onOpenBook = vi.fn();
     const onOpenQuestion = vi.fn();
+    const onOpenFlashcard = vi.fn();
 
     await act(async () => {
       root!.render(
@@ -251,6 +422,7 @@ describe('CommandPalette', () => {
           onSelectSection={vi.fn()}
           onOpenBook={onOpenBook}
           onOpenQuestion={onOpenQuestion}
+          onOpenFlashcard={onOpenFlashcard}
           onToggleTheme={vi.fn()}
           onToggleSerif={vi.fn()}
           theme="dark"
@@ -260,6 +432,13 @@ describe('CommandPalette', () => {
     });
 
     expect(mockedApi.libraryListBooks).toHaveBeenCalledTimes(1);
+
+    const initialOptions = Array.from(container!.querySelectorAll('button[role="option"]')).map(
+      (btn) => btn.textContent ?? '',
+    );
+    expect(initialOptions.some((txt) => txt.includes('Bàn học Lâm sàng (Tutor / Exam)'))).toBe(true);
+    expect(initialOptions.some((txt) => txt.includes('Bộ thẻ Cloze & FSRS-5'))).toBe(true);
+    expect(initialOptions.some((txt) => txt.toLowerCase().includes('qbank preview'))).toBe(false);
 
     const input = container!.querySelector('#cmdSearchInput') as HTMLInputElement;
     expect(input).not.toBeNull();
@@ -297,11 +476,23 @@ describe('CommandPalette', () => {
     ) as HTMLButtonElement | undefined;
     expect(qbankOption).toBeDefined();
 
+    const flashcardOption = optionButtons.find((btn) =>
+      btn.textContent?.includes('Thẻ Propofol liều dẫn mê'),
+    ) as HTMLButtonElement | undefined;
+    expect(flashcardOption).toBeDefined();
+    expect(flashcardOption?.textContent).toContain('Thẻ Cloze (FTS5)');
+
     await act(async () => {
       qbankOption?.click();
     });
     expect(onOpenQuestion).toHaveBeenCalledWith(42);
     expect(onClose).toHaveBeenCalledTimes(1);
+
+    await act(async () => {
+      flashcardOption?.click();
+    });
+    expect(onOpenFlashcard).toHaveBeenCalledWith('fc-99');
+    expect(onClose).toHaveBeenCalledTimes(2);
   });
 
   it('guards_same_tick_cancel_during_composition_and_resets_isComposing_on_reopen', async () => {
@@ -406,5 +597,81 @@ describe('SettingsView', () => {
       window.dispatchEvent(new KeyboardEvent('keydown', { key: 'h', bubbles: true }));
     });
     expect(container!.textContent).toContain('Hits: 1 (h)');
+  });
+});
+
+describe('App integration smoke', () => {
+  it('defaults_to_workbench_wires_split_and_exam_chrome_and_jumps_from_flashcards', async () => {
+    await act(async () => {
+      root!.render(<App />);
+    });
+
+    const shell = container!.querySelector('.ash-shell') as HTMLElement;
+    expect(container!.querySelector('[data-testid="mock-workbench"]')).not.toBeNull();
+    expect(shell.classList.contains('is-collapsed')).toBe(false);
+
+    // Split View collapses desktop rail and restores it when closed
+    const splitOnBtn = Array.from(container!.querySelectorAll('button')).find(
+      (b) => b.textContent === 'mock-split-on',
+    ) as HTMLButtonElement;
+    await act(async () => {
+      splitOnBtn.click();
+    });
+    expect(shell.classList.contains('is-collapsed')).toBe(true);
+
+    const splitOffBtn = Array.from(container!.querySelectorAll('button')).find(
+      (b) => b.textContent === 'mock-split-off',
+    ) as HTMLButtonElement;
+    await act(async () => {
+      splitOffBtn.click();
+    });
+    expect(shell.classList.contains('is-collapsed')).toBe(false);
+
+    // Strict Exam focus hides mobile chrome
+    const examOnBtn = Array.from(container!.querySelectorAll('button')).find(
+      (b) => b.textContent === 'mock-exam-focus-on',
+    ) as HTMLButtonElement;
+    await act(async () => {
+      examOnBtn.click();
+    });
+    const mobilePill = container!.querySelector('nav.floating-pill');
+    expect(mobilePill?.classList.contains('is-hidden')).toBe(true);
+
+    // Switch to Flashcards via mobile pill -> clears exam focus and renders FlashcardsView
+    const cardsPillBtn = Array.from(mobilePill!.querySelectorAll('button.pill-tab')).find(
+      (b) => b.textContent?.includes('Thẻ'),
+    ) as HTMLButtonElement;
+    await act(async () => {
+      cardsPillBtn.click();
+    });
+    expect(mobilePill?.classList.contains('is-hidden')).toBe(false);
+    expect(container!.querySelector('[data-testid="mock-flashcards"]')).not.toBeNull();
+
+    // Jump from Flashcard source to Workbench question #77
+    const jumpQuestionBtn = Array.from(container!.querySelectorAll('button')).find(
+      (b) => b.textContent === 'mock-jump-question',
+    ) as HTMLButtonElement;
+    await act(async () => {
+      jumpQuestionBtn.click();
+    });
+    const workbenchEl = container!.querySelector('[data-testid="mock-workbench"]');
+    expect(workbenchEl?.getAttribute('data-question-id')).toBe('77');
+
+    // Switch to Dashboard placeholder and navigate back to Flashcards
+    const dashboardBtn = container!.querySelector(
+      'aside.sidebar button[aria-label="Tổng quan"]',
+    ) as HTMLButtonElement;
+    await act(async () => {
+      dashboardBtn.click();
+    });
+    expect(container!.textContent).toContain('Tổng quan Học tập Lâm sàng');
+
+    const openFlashcardsBtn = Array.from(container!.querySelectorAll('button')).find(
+      (b) => b.textContent?.includes('Mở Thẻ Cloze'),
+    ) as HTMLButtonElement;
+    await act(async () => {
+      openFlashcardsBtn.click();
+    });
+    expect(container!.querySelector('[data-testid="mock-flashcards"]')).not.toBeNull();
   });
 });

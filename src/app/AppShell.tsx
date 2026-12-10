@@ -11,9 +11,9 @@ import {
   Sun,
   Type,
 } from 'lucide-react';
-import { type ReactNode, useState } from 'react';
+import { type ReactNode, useEffect, useRef, useState } from 'react';
 
-export type AppSection = 'library' | 'qbank-preview' | 'settings' | 'dashboard' | 'flashcards';
+export type AppSection = 'workbench' | 'library' | 'flashcards' | 'settings' | 'dashboard';
 
 export interface AppShellProps {
   activeSection: AppSection;
@@ -23,6 +23,7 @@ export interface AppShellProps {
   serifReading: boolean;
   onToggleSerif: () => void;
   hideMobileChrome?: boolean;
+  autoCollapseSidebar?: boolean;
   onOpenCommandPalette: () => void;
   breadcrumbTitle: string;
   breadcrumbSub?: string;
@@ -37,28 +38,28 @@ interface NavItemConfig {
 }
 
 const PRIMARY_NAV_ITEMS: NavItemConfig[] = [
+  { id: 'workbench', label: 'Bàn học', icon: Stethoscope },
   { id: 'library', label: 'Thư viện PDF', icon: BookOpen },
-  { id: 'qbank-preview', label: 'QBank Preview', icon: Stethoscope },
+  { id: 'flashcards', label: 'Thẻ Cloze', icon: Layers },
   { id: 'settings', label: 'Cài đặt', icon: Settings },
 ];
 
 const UPCOMING_NAV_ITEMS: NavItemConfig[] = [
-  { id: 'dashboard', label: 'Tổng quan', badge: 'Sắp mở', icon: LayoutGrid },
-  { id: 'flashcards', label: 'Thẻ Cloze', badge: 'Sắp mở', icon: Layers },
+  { id: 'dashboard', label: 'Tổng quan', badge: 'Slice 4', icon: LayoutGrid },
 ];
 
 function SectionIcon({ section, size }: { section: AppSection; size: number }) {
   switch (section) {
+    case 'workbench':
+      return <Stethoscope size={size} aria-hidden="true" />;
     case 'library':
       return <BookOpen size={size} aria-hidden="true" />;
-    case 'qbank-preview':
-      return <Stethoscope size={size} aria-hidden="true" />;
+    case 'flashcards':
+      return <Layers size={size} aria-hidden="true" />;
     case 'settings':
       return <Settings size={size} aria-hidden="true" />;
     case 'dashboard':
       return <LayoutGrid size={size} aria-hidden="true" />;
-    case 'flashcards':
-      return <Layers size={size} aria-hidden="true" />;
   }
 }
 
@@ -70,14 +71,30 @@ export function AppShell({
   serifReading,
   onToggleSerif,
   hideMobileChrome = false,
+  autoCollapseSidebar = false,
   onOpenCommandPalette,
   breadcrumbTitle,
   breadcrumbSub,
   children,
 }: AppShellProps) {
   const [sidebarCollapsed, setSidebarCollapsed] = useState<boolean>(false);
+  const sidebarCollapsedRef = useRef<boolean>(sidebarCollapsed);
+  sidebarCollapsedRef.current = sidebarCollapsed;
+  const prevManualCollapsedRef = useRef<boolean | null>(null);
+  const prevAutoCollapseRef = useRef<boolean>(false);
 
-  const isUpcomingActive = activeSection === 'dashboard' || activeSection === 'flashcards';
+  useEffect(() => {
+    if (autoCollapseSidebar && !prevAutoCollapseRef.current) {
+      prevManualCollapsedRef.current = sidebarCollapsedRef.current;
+      setSidebarCollapsed(true);
+    } else if (!autoCollapseSidebar && prevAutoCollapseRef.current) {
+      if (prevManualCollapsedRef.current !== null) {
+        setSidebarCollapsed(prevManualCollapsedRef.current);
+        prevManualCollapsedRef.current = null;
+      }
+    }
+    prevAutoCollapseRef.current = autoCollapseSidebar;
+  }, [autoCollapseSidebar]);
 
   return (
     <div
@@ -183,7 +200,7 @@ export function AppShell({
         </nav>
 
         <div className="sb-divider" />
-        {!sidebarCollapsed && <span className="sb-section-label">Sắp mở (Slice 3–4)</span>}
+        {!sidebarCollapsed && <span className="sb-section-label">Sắp mở (Slice 4)</span>}
 
         <nav className="sb-nav" aria-label="Tính năng sắp mở">
           {UPCOMING_NAV_ITEMS.map((item) => {
@@ -393,6 +410,16 @@ export function AppShell({
       >
         <button
           type="button"
+          onClick={() => onSelectSection('workbench')}
+          className="pill-tab min-h-12"
+          aria-current={activeSection === 'workbench' ? 'page' : undefined}
+        >
+          <Stethoscope size={18} aria-hidden="true" />
+          <span>Học</span>
+        </button>
+
+        <button
+          type="button"
           onClick={() => onSelectSection('library')}
           className="pill-tab min-h-12"
           aria-current={activeSection === 'library' ? 'page' : undefined}
@@ -403,12 +430,12 @@ export function AppShell({
 
         <button
           type="button"
-          onClick={() => onSelectSection('qbank-preview')}
+          onClick={() => onSelectSection('flashcards')}
           className="pill-tab min-h-12"
-          aria-current={activeSection === 'qbank-preview' ? 'page' : undefined}
+          aria-current={activeSection === 'flashcards' ? 'page' : undefined}
         >
-          <Stethoscope size={18} aria-hidden="true" />
-          <span>QBank</span>
+          <Layers size={18} aria-hidden="true" />
+          <span>Thẻ</span>
         </button>
 
         <button
@@ -419,16 +446,6 @@ export function AppShell({
         >
           <Settings size={18} aria-hidden="true" />
           <span>Cài đặt</span>
-        </button>
-
-        <button
-          type="button"
-          onClick={() => onSelectSection('dashboard')}
-          className="pill-tab min-h-12"
-          aria-current={isUpcomingActive ? 'page' : undefined}
-        >
-          <LayoutGrid size={18} aria-hidden="true" />
-          <span>Sắp mở</span>
         </button>
       </nav>
     </div>
