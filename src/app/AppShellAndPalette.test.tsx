@@ -20,6 +20,21 @@ vi.mock('../lib/tauriApi', () => ({
     backupCreateArchive: vi.fn(),
     backupRestoreArchive: vi.fn(),
     dashboardGetSnapshot: vi.fn(),
+    syncGetStatus: vi.fn(),
+    syncExportLocalZip: vi.fn(),
+    syncImportLocalZip: vi.fn(),
+    syncGoogleSignIn: vi.fn(),
+    syncGoogleSignOut: vi.fn(),
+    syncGoogleRunNow: vi.fn(),
+    syncResumeAfterRestore: vi.fn(),
+    syncResetFromDrive: vi.fn(),
+    syncDriveListBooks: vi.fn(),
+    syncDriveUploadBook: vi.fn(),
+    syncDriveDownloadBook: vi.fn(),
+    backupListVerified: vi.fn(),
+    backupRunDailyAutoCheck: vi.fn(),
+    backupExportZipDialog: vi.fn(),
+    backupRestoreZipDialog: vi.fn(),
   },
 }));
 
@@ -241,6 +256,20 @@ beforeEach(() => {
     buildMs: 3,
   });
   mockedApi.dashboardGetSnapshot.mockResolvedValue(makeAppSmokeSnapshot());
+  mockedApi.syncGetStatus.mockResolvedValue({
+    deviceId: 'device-smoke-1',
+    syncStatus: 'disabled',
+    driveFolderId: null,
+    driveFolderName: 'AnesthesiaStudyHub_Sync',
+    accountLabel: null,
+    pendingOutboxCount: 0,
+    appliedEventsCount: 0,
+    lastSuccessfulSyncMs: null,
+    lastErrorCode: null,
+    oauthConfigured: false,
+    hasSealedToken: false,
+  });
+  mockedApi.backupListVerified.mockResolvedValue([]);
 });
 
 afterEach(async () => {

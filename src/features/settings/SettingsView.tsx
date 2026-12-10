@@ -18,6 +18,7 @@ import {
 import { type FormEvent, useCallback, useEffect, useRef, useState } from 'react';
 import { shouldIgnoreGlobalShortcut } from '../../lib/keyboard';
 import { buildSvgMediaUrl } from '../../lib/protocol';
+import { SyncAndBackupPanel } from './SyncAndBackupPanel';
 import {
   ashApi,
   type BackupResult,
@@ -494,6 +495,14 @@ export function SettingsView({
           </div>
         </div>
       </section>
+
+      <SyncAndBackupPanel
+        onDataChanged={() => {
+          refreshQBankStats();
+          refreshKnowledgeStats();
+          refreshMetrics();
+        }}
+      />
 
       <section
         aria-label="Nhập gói GMHS v1 và thống kê QBank"
