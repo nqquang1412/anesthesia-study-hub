@@ -19,23 +19,119 @@ vi.mock('../lib/tauriApi', () => ({
     qbankPickAndImportGmhsZipAndroid: vi.fn(),
     backupCreateArchive: vi.fn(),
     backupRestoreArchive: vi.fn(),
+    dashboardGetSnapshot: vi.fn(),
   },
 }));
 
-import { ashApi } from '../lib/tauriApi';
+import { ashApi, type DashboardSnapshot } from '../lib/tauriApi';
 import { SettingsView } from '../features/settings/SettingsView';
+import { type WorkbenchLaunchPreset } from '../features/workbench/WorkbenchView';
 import { App } from '../App';
 import { AppShell } from './AppShell';
 import { CommandPalette } from './CommandPalette';
 
+function makeAppSmokeSnapshot(): DashboardSnapshot {
+  return {
+    generatedEpochMs: 1_765_324_800_000,
+    tzOffsetMinutes: 420,
+    queue: {
+      qbankDueCount: 12,
+      flashcardDueCount: 5,
+      totalDueCount: 17,
+      qbankTotalCount: 42,
+      flashcardTotalCount: 18,
+      suspendedCount: 0,
+    },
+    resumableSessions: [
+      {
+        id: 'sess-smoke-1',
+        mode: 'tutor',
+        status: 'paused',
+        title: 'Tutor Đường thở',
+        answeredCount: 6,
+        totalItems: 20,
+        currentItemOrdinal: 7,
+        remainingMs: null,
+        updatedAtUtc: '2026-12-10T08:00:00Z',
+      },
+    ],
+    recentBook: null,
+    tutorAccuracy: {
+      correct: 15,
+      total: 20,
+      percent: 75,
+      recent30dCorrect: 15,
+      recent30dTotal: 20,
+      recent30dPercent: 75,
+      prev30dCorrect: 0,
+      prev30dTotal: 0,
+      prev30dPercent: null,
+      deltaPercent: null,
+    },
+    examScore: {
+      correct: 0,
+      total: 0,
+      percent: null,
+      recent30dCorrect: 0,
+      recent30dTotal: 0,
+      recent30dPercent: null,
+      prev30dCorrect: 0,
+      prev30dTotal: 0,
+      prev30dPercent: null,
+      deltaPercent: null,
+    },
+    fsrsRetention30d: {
+      passed: 18,
+      total: 20,
+      percent: 90,
+      prev30dPassed: 0,
+      prev30dTotal: 0,
+      prev30dPercent: null,
+      deltaPercent: null,
+    },
+    mastery: {
+      mastered: 10,
+      learning: 12,
+      needsReview: 5,
+      unseen: 15,
+      totalActive: 42,
+    },
+    modules: [],
+    trend30d: [],
+    heatmap26w: [],
+    currentStreakDays: 3,
+    longestStreakDays: 7,
+    forecast7d: [
+      {
+        dayOffset: 0,
+        dateYmd: '2026-12-10',
+        labelShort: 'Hôm nay',
+        qbankDue: 12,
+        flashcardDue: 5,
+        totalDue: 17,
+        isToday: true,
+      },
+    ],
+    forecastOverdueCount: 0,
+  };
+}
+
 vi.mock('../features/workbench/WorkbenchView', () => ({
   WorkbenchView: (props: {
     selectedQuestionId?: number | null;
+    initialSessionId?: string | null;
+    initialLaunchPreset?: WorkbenchLaunchPreset | null;
     onFocusedModeChange?: (v: boolean) => void;
     onSplitViewChange?: (v: boolean) => void;
     onJumpToLibrary?: (bookId: string, pageIndex: number, highlightId?: string | null) => void;
   }) => (
-    <div data-testid="mock-workbench" data-question-id={props.selectedQuestionId ?? ''}>
+    <div
+      data-testid="mock-workbench"
+      data-question-id={props.selectedQuestionId ?? ''}
+      data-session-id={props.initialSessionId ?? ''}
+      data-preset-auto={String(Boolean(props.initialLaunchPreset?.autoStart))}
+      data-preset-pool={props.initialLaunchPreset?.pool ?? ''}
+    >
       <button type="button" onClick={() => props.onFocusedModeChange?.(true)}>
         mock-exam-focus-on
       </button>
@@ -144,6 +240,7 @@ beforeEach(() => {
     evidenceCount: 19,
     buildMs: 3,
   });
+  mockedApi.dashboardGetSnapshot.mockResolvedValue(makeAppSmokeSnapshot());
 });
 
 afterEach(async () => {
@@ -193,25 +290,36 @@ describe('AppShell', () => {
 
     const pillButtons = Array.from(mobilePill!.querySelectorAll('button.pill-tab'));
     expect(pillButtons.map((b) => b.textContent?.trim())).toEqual([
+      'Tổng quan',
       'Học',
       'Thư viện',
       'Thẻ',
-      'Cài đặt',
     ]);
     for (const btn of pillButtons) {
       expect(btn.classList.contains('min-h-12')).toBe(true);
     }
-    expect(pillButtons[1].getAttribute('aria-current')).toBe('page');
+    expect(pillButtons[2].getAttribute('aria-current')).toBe('page');
 
     await act(async () => {
-      (pillButtons[0] as HTMLButtonElement).click();
+      (pillButtons[1] as HTMLButtonElement).click();
     });
     expect(onSelectSection).toHaveBeenCalledWith('workbench');
 
     await act(async () => {
-      (pillButtons[2] as HTMLButtonElement).click();
+      (pillButtons[3] as HTMLButtonElement).click();
     });
     expect(onSelectSection).toHaveBeenCalledWith('flashcards');
+
+    const mobileSettingsBtn = container!.querySelector(
+      'header.mobile-topbar button[aria-label="Cài đặt"]',
+    ) as HTMLButtonElement;
+    expect(mobileSettingsBtn).not.toBeNull();
+    expect(mobileSettingsBtn.classList.contains('min-h-12')).toBe(true);
+    expect(mobileSettingsBtn.classList.contains('min-w-12')).toBe(true);
+    await act(async () => {
+      mobileSettingsBtn.click();
+    });
+    expect(onSelectSection).toHaveBeenCalledWith('settings');
   });
 
   it('auto_collapses_sidebar_during_split_view_and_restores_prior_state', async () => {
@@ -436,6 +544,7 @@ describe('CommandPalette', () => {
     const initialOptions = Array.from(container!.querySelectorAll('button[role="option"]')).map(
       (btn) => btn.textContent ?? '',
     );
+    expect(initialOptions.some((txt) => txt.includes('Tổng quan Học tập & Tiến độ'))).toBe(true);
     expect(initialOptions.some((txt) => txt.includes('Bàn học Lâm sàng (Tutor / Exam)'))).toBe(true);
     expect(initialOptions.some((txt) => txt.includes('Bộ thẻ Cloze & FSRS-5'))).toBe(true);
     expect(initialOptions.some((txt) => txt.toLowerCase().includes('qbank preview'))).toBe(false);
@@ -601,14 +710,28 @@ describe('SettingsView', () => {
 });
 
 describe('App integration smoke', () => {
-  it('defaults_to_workbench_wires_split_and_exam_chrome_and_jumps_from_flashcards', async () => {
+  it('defaults_to_dashboard_wires_split_and_exam_chrome_and_jumps_from_flashcards', async () => {
     await act(async () => {
       root!.render(<App />);
     });
 
     const shell = container!.querySelector('.ash-shell') as HTMLElement;
-    expect(container!.querySelector('[data-testid="mock-workbench"]')).not.toBeNull();
+    expect(container!.querySelector('[data-testid="dashboard-view"]')).not.toBeNull();
+    expect(container!.querySelector('[data-testid="mock-workbench"]')).toBeNull();
     expect(shell.classList.contains('is-collapsed')).toBe(false);
+
+    // Launch Due MCQ from Dashboard Hero CTA -> opens Workbench with autoStart dueSrs preset
+    const mcqDueBtn = container!.querySelector(
+      '[data-testid="dash-cta-mcq-due"]',
+    ) as HTMLButtonElement;
+    expect(mcqDueBtn).not.toBeNull();
+    await act(async () => {
+      mcqDueBtn.click();
+    });
+    const workbenchAfterDue = container!.querySelector('[data-testid="mock-workbench"]');
+    expect(workbenchAfterDue).not.toBeNull();
+    expect(workbenchAfterDue?.getAttribute('data-preset-auto')).toBe('true');
+    expect(workbenchAfterDue?.getAttribute('data-preset-pool')).toBe('dueSrs');
 
     // Split View collapses desktop rail and restores it when closed
     const splitOnBtn = Array.from(container!.querySelectorAll('button')).find(
@@ -657,20 +780,20 @@ describe('App integration smoke', () => {
     const workbenchEl = container!.querySelector('[data-testid="mock-workbench"]');
     expect(workbenchEl?.getAttribute('data-question-id')).toBe('77');
 
-    // Switch to Dashboard placeholder and navigate back to Flashcards
+    // Switch back to Dashboard and navigate to Flashcards via Dashboard Cloze CTA
     const dashboardBtn = container!.querySelector(
       'aside.sidebar button[aria-label="Tổng quan"]',
     ) as HTMLButtonElement;
     await act(async () => {
       dashboardBtn.click();
     });
-    expect(container!.textContent).toContain('Tổng quan Học tập Lâm sàng');
+    expect(container!.querySelector('[data-testid="dashboard-view"]')).not.toBeNull();
 
-    const openFlashcardsBtn = Array.from(container!.querySelectorAll('button')).find(
-      (b) => b.textContent?.includes('Mở Thẻ Cloze'),
+    const flashcardsCtaBtn = container!.querySelector(
+      '[data-testid="dash-cta-flashcards-due"]',
     ) as HTMLButtonElement;
     await act(async () => {
-      openFlashcardsBtn.click();
+      flashcardsCtaBtn.click();
     });
     expect(container!.querySelector('[data-testid="mock-flashcards"]')).not.toBeNull();
   });
@@ -797,6 +920,13 @@ describe('App integration smoke', () => {
       root!.render(<App />);
     });
 
+    const workbenchNavBtn = container!.querySelector(
+      'aside.sidebar button[aria-label="Bàn học"]',
+    ) as HTMLButtonElement;
+    await act(async () => {
+      workbenchNavBtn.click();
+    });
+
     const openBtn = container!.querySelector(
       'button[aria-label="Mở bảng lệnh nhanh"]',
     ) as HTMLButtonElement;
@@ -805,6 +935,9 @@ describe('App integration smoke', () => {
     ) as HTMLButtonElement;
     const mobilePaletteBtn = container!.querySelector(
       'header.mobile-topbar button[aria-label="Tìm nhanh"]',
+    ) as HTMLButtonElement;
+    const mobileSettingsBtn = container!.querySelector(
+      'header.mobile-topbar button[aria-label="Cài đặt"]',
     ) as HTMLButtonElement;
 
     // Open CommandPalette before Strict Exam starts, then verify turning on Exam closes and locks it
@@ -826,10 +959,11 @@ describe('App integration smoke', () => {
     expect(mobileTopbar?.classList.contains('is-hidden')).toBe(true);
     expect(container!.querySelector('dialog[open]')).toBeNull();
 
-    // All CommandPalette triggers and Ctrl+K hotkey must be locked during Strict Exam
+    // All CommandPalette triggers, mobile Settings icon, and Ctrl+K hotkey must be locked during Strict Exam
     expect(openBtn.disabled).toBe(true);
     expect(sidebarPaletteBtn.disabled).toBe(true);
     expect(mobilePaletteBtn.disabled).toBe(true);
+    expect(mobileSettingsBtn.disabled).toBe(true);
 
     await act(async () => {
       window.dispatchEvent(new KeyboardEvent('keydown', { key: 'k', ctrlKey: true, bubbles: true }));
@@ -848,6 +982,7 @@ describe('App integration smoke', () => {
       examOffBtn.click();
     });
     expect(openBtn.disabled).toBe(false);
+    expect(mobileSettingsBtn.disabled).toBe(false);
     expect(mobilePill?.classList.contains('is-hidden')).toBe(false);
     expect(
       container!.querySelector('[data-testid="mock-workbench"]')?.getAttribute('data-question-id'),

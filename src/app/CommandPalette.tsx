@@ -1,6 +1,7 @@
 import {
   BookOpen,
   Layers,
+  LayoutGrid,
   Moon,
   Search,
   Settings,
@@ -249,6 +250,14 @@ export function CommandPalette({
 
     const staticItems: PaletteItem[] = [
       {
+        id: 'nav:dashboard',
+        group: 'Điều hướng',
+        title: 'Tổng quan Học tập & Tiến độ',
+        subtitle: 'Hàng đợi FSRS-5, chuỗi ngày học và phân tích module',
+        meta: 'Tổng quan',
+        run: () => onSelectSection('dashboard'),
+      },
+      {
         id: 'nav:workbench',
         group: 'Điều hướng',
         title: 'Bàn học Lâm sàng (Tutor / Exam)',
@@ -276,7 +285,7 @@ export function CommandPalette({
         id: 'nav:settings',
         group: 'Điều hướng',
         title: 'Cài đặt, Nhập GMHS v1 & Sao lưu',
-        subtitle: 'Quản lý dữ liệu, FTS5 và tự kiểm tra hệ thống',
+        subtitle: 'Quản lý dữ liệu, FTS5, sao lưu và đồng bộ Google Drive',
         meta: 'Cài đặt',
         run: () => onSelectSection('settings'),
       },
@@ -474,6 +483,8 @@ export function CommandPalette({
                 <Stethoscope size={15} style={{ color: 'var(--info)' }} aria-hidden="true" />
               ) : item.group === 'Thẻ Cloze (FTS5)' ? (
                 <Layers size={15} style={{ color: 'var(--accent)' }} aria-hidden="true" />
+              ) : item.id === 'nav:dashboard' ? (
+                <LayoutGrid size={15} style={{ color: 'var(--accent)' }} aria-hidden="true" />
               ) : item.id === 'mode:theme' ? (
                 theme === 'dark' ? (
                   <Moon size={15} style={{ color: 'var(--text-muted)' }} aria-hidden="true" />

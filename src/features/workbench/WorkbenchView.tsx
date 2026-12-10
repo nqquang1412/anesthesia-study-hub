@@ -56,11 +56,17 @@ import { ClinicalText } from './ClinicalText';
 import { StudySetupPanel } from './StudySetupPanel';
 import { clampActiveFocusMs, useFocusStopwatch } from './useFocusStopwatch';
 
+export interface WorkbenchLaunchPreset extends Partial<StudyCreateSessionInput> {
+  autoStart?: boolean;
+  seq?: number;
+}
+
 export interface WorkbenchViewProps {
   selectedQuestionId?: number | null;
   onSelectQuestionId?: (questionId: number | null) => void;
   initialSessionId?: string | null;
-  initialLaunchPreset?: Partial<StudyCreateSessionInput> | null;
+  initialSessionSeq?: number;
+  initialLaunchPreset?: WorkbenchLaunchPreset | null;
   onJumpToLibrary?: (bookId: string, pageIndex: number, highlightId?: string | null) => void;
   onOpenSettings?: () => void;
   activeLibraryBookId?: string | null;
@@ -184,6 +190,7 @@ export function WorkbenchView({
   selectedQuestionId = null,
   onSelectQuestionId,
   initialSessionId = null,
+  initialSessionSeq = 0,
   initialLaunchPreset = null,
   onJumpToLibrary,
   onOpenSettings,
@@ -484,7 +491,7 @@ export function WorkbenchView({
       lastSessionIdRef.current = null;
       void loadSessionById(initialSessionId);
     }
-  }, [initialSessionId, loadSessionById]);
+  }, [initialSessionId, initialSessionSeq, loadSessionById]);
 
   // Open selectedQuestionId in Quick Preview when not locked in active Exam
   useEffect(() => {
@@ -756,6 +763,33 @@ export function WorkbenchView({
       }
     }
   };
+
+  const lastAutoStartSeqRef = useRef<number | null>(null);
+  const handleStartSessionRef = useRef(handleStartSession);
+  handleStartSessionRef.current = handleStartSession;
+
+  useEffect(() => {
+    if (!initialLaunchPreset?.autoStart || isStrictExam) {
+      return;
+    }
+    const seq = initialLaunchPreset.seq ?? 0;
+    if (lastAutoStartSeqRef.current === seq) {
+      return;
+    }
+    lastAutoStartSeqRef.current = seq;
+    void handleStartSessionRef.current({
+      mode: initialLaunchPreset.mode ?? 'tutor',
+      title: initialLaunchPreset.title ?? null,
+      pool: initialLaunchPreset.pool ?? 'all',
+      moduleExternalIds: initialLaunchPreset.moduleExternalIds ?? [],
+      lessonExternalIds: initialLaunchPreset.lessonExternalIds ?? [],
+      difficulties: initialLaunchPreset.difficulties ?? [],
+      questionLimit: initialLaunchPreset.questionLimit ?? 20,
+      keepCaseOrder: initialLaunchPreset.keepCaseOrder ?? false,
+      shuffle: initialLaunchPreset.shuffle ?? true,
+      timeLimitSeconds: initialLaunchPreset.timeLimitSeconds ?? null,
+    });
+  }, [initialLaunchPreset, isStrictExam]);
 
   const handleResumeOrOpenSession = async (summary: StudySessionSummaryDto) => {
     if (isCreatingSession) {

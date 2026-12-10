@@ -39,14 +39,11 @@ interface NavItemConfig {
 }
 
 const PRIMARY_NAV_ITEMS: NavItemConfig[] = [
+  { id: 'dashboard', label: 'Tổng quan', icon: LayoutGrid },
   { id: 'workbench', label: 'Bàn học', icon: Stethoscope },
   { id: 'library', label: 'Thư viện PDF', icon: BookOpen },
   { id: 'flashcards', label: 'Thẻ Cloze', icon: Layers },
   { id: 'settings', label: 'Cài đặt', icon: Settings },
-];
-
-const UPCOMING_NAV_ITEMS: NavItemConfig[] = [
-  { id: 'dashboard', label: 'Tổng quan', badge: 'Slice 4', icon: LayoutGrid },
 ];
 
 function SectionIcon({ section, size }: { section: AppSection; size: number }) {
@@ -203,37 +200,6 @@ export function AppShell({
           })}
         </nav>
 
-        <div className="sb-divider" />
-        {!sidebarCollapsed && <span className="sb-section-label">Sắp mở (Slice 4)</span>}
-
-        <nav className="sb-nav" aria-label="Tính năng sắp mở">
-          {UPCOMING_NAV_ITEMS.map((item) => {
-            const Icon = item.icon;
-            const isActive = activeSection === item.id;
-            return (
-              <button
-                key={item.id}
-                type="button"
-                onClick={() => onSelectSection(item.id)}
-                className="sb-row"
-                title={`${item.label} · ${item.badge ?? ''}`}
-                aria-label={item.label}
-                aria-current={isActive ? 'page' : undefined}
-              >
-                <span className="inline-flex justify-center">
-                  <Icon size={17} aria-hidden="true" />
-                </span>
-                {!sidebarCollapsed && <span className="truncate">{item.label}</span>}
-                {!sidebarCollapsed && item.badge && (
-                  <span className="font-mono text-[11px]" style={{ color: 'var(--text-muted)' }}>
-                    {item.badge}
-                  </span>
-                )}
-              </button>
-            );
-          })}
-        </nav>
-
         <div className="sb-footer">
           {!sidebarCollapsed ? (
             <div className="flex gap-2">
@@ -359,6 +325,24 @@ export function AppShell({
           <button
             type="button"
             disabled={commandPaletteLocked}
+            onClick={() => onSelectSection('settings')}
+            className="inline-flex min-h-12 min-w-12 items-center justify-center rounded-lg border disabled:cursor-not-allowed disabled:opacity-40"
+            style={{
+              backgroundColor:
+                activeSection === 'settings' ? 'var(--accent-soft)' : 'var(--bg-card)',
+              borderColor:
+                activeSection === 'settings' ? 'var(--border-strong)' : 'var(--border)',
+              color:
+                activeSection === 'settings' ? 'var(--text-primary)' : 'var(--text-secondary)',
+            }}
+            aria-label="Cài đặt"
+            aria-current={activeSection === 'settings' ? 'page' : undefined}
+          >
+            <Settings size={18} aria-hidden="true" />
+          </button>
+          <button
+            type="button"
+            disabled={commandPaletteLocked}
             onClick={onOpenCommandPalette}
             className="inline-flex min-h-12 min-w-12 items-center justify-center rounded-lg border disabled:cursor-not-allowed disabled:opacity-40"
             style={{
@@ -416,6 +400,16 @@ export function AppShell({
       >
         <button
           type="button"
+          onClick={() => onSelectSection('dashboard')}
+          className="pill-tab min-h-12"
+          aria-current={activeSection === 'dashboard' ? 'page' : undefined}
+        >
+          <LayoutGrid size={18} aria-hidden="true" />
+          <span>Tổng quan</span>
+        </button>
+
+        <button
+          type="button"
           onClick={() => onSelectSection('workbench')}
           className="pill-tab min-h-12"
           aria-current={activeSection === 'workbench' ? 'page' : undefined}
@@ -442,16 +436,6 @@ export function AppShell({
         >
           <Layers size={18} aria-hidden="true" />
           <span>Thẻ</span>
-        </button>
-
-        <button
-          type="button"
-          onClick={() => onSelectSection('settings')}
-          className="pill-tab min-h-12"
-          aria-current={activeSection === 'settings' ? 'page' : undefined}
-        >
-          <Settings size={18} aria-hidden="true" />
-          <span>Cài đặt</span>
         </button>
       </nav>
     </div>

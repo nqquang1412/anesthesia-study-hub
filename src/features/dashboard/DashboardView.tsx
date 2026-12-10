@@ -141,7 +141,7 @@ export function DashboardView({
                   <button
                     type="button"
                     className="primary-btn"
-                    onClick={onStartMcqDue}
+                    onClick={snapshot.queue.qbankDueCount > 0 ? onStartMcqDue : onOpenWorkbenchDefault}
                     data-testid="dash-cta-mcq-due"
                   >
                     <Play size={15} />

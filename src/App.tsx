@@ -1,11 +1,14 @@
-import { BookOpen, Layers, LayoutGrid, Settings, Stethoscope } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { AppShell, type AppSection } from './app/AppShell';
 import { CommandPalette } from './app/CommandPalette';
+import { DashboardView } from './features/dashboard/DashboardView';
 import { FlashcardsView } from './features/flashcards/FlashcardsView';
 import { type LibraryJumpTarget, LibraryView } from './features/library/LibraryView';
 import { SettingsView } from './features/settings/SettingsView';
-import { WorkbenchView } from './features/workbench/WorkbenchView';
+import {
+  WorkbenchView,
+  type WorkbenchLaunchPreset,
+} from './features/workbench/WorkbenchView';
 import { isGlobalChordShortcut, shouldIgnoreGlobalShortcut } from './lib/keyboard';
 import { type LibraryBook } from './lib/tauriApi';
 
@@ -39,9 +42,11 @@ function getInitialSerifReading(): boolean {
 
 export function App() {
   const jumpSeqRef = useRef<number>(0);
+  const launchSeqRef = useRef<number>(0);
+  const sessionSeqRef = useRef<number>(0);
   const composingRef = useRef<boolean>(false);
 
-  const [activeSection, setActiveSection] = useState<AppSection>('workbench');
+  const [activeSection, setActiveSection] = useState<AppSection>('dashboard');
   const activeSectionRef = useRef<AppSection>(activeSection);
   activeSectionRef.current = activeSection;
   const [theme, setTheme] = useState<'dark' | 'light'>(getInitialTheme);
@@ -59,6 +64,9 @@ export function App() {
   const [jumpTarget, setJumpTarget] = useState<LibraryJumpTarget | null>(null);
   const [selectedQuestionId, setSelectedQuestionId] = useState<number | null>(null);
   const [selectedFlashcardId, setSelectedFlashcardId] = useState<string | null>(null);
+  const [initialSessionId, setInitialSessionId] = useState<string | null>(null);
+  const [initialSessionSeq, setInitialSessionSeq] = useState<number>(0);
+  const [launchPreset, setLaunchPreset] = useState<WorkbenchLaunchPreset | null>(null);
 
   useEffect(() => {
     const meta = document.querySelector('meta[name="color-scheme"]');
@@ -129,6 +137,8 @@ export function App() {
     setActiveSection(nextSection);
     setSelectedQuestionId(null);
     setSelectedFlashcardId(null);
+    setInitialSessionId(null);
+    setLaunchPreset(null);
     if (nextSection !== 'library') {
       setHideMobileChrome(false);
     }
@@ -144,6 +154,8 @@ export function App() {
     setLibraryMountKey((k) => k + 1);
     setSelectedQuestionId(null);
     setSelectedFlashcardId(null);
+    setInitialSessionId(null);
+    setLaunchPreset(null);
     setActiveSection('library');
     setHideMobileChrome(false);
     setIsExamFocused(false);
@@ -161,6 +173,8 @@ export function App() {
       });
       setSelectedQuestionId(null);
       setSelectedFlashcardId(null);
+      setInitialSessionId(null);
+      setLaunchPreset(null);
       setActiveSection('library');
       setHideMobileChrome(false);
       setIsExamFocused(false);
@@ -175,6 +189,8 @@ export function App() {
     }
     setSelectedQuestionId(questionId);
     setSelectedFlashcardId(null);
+    setInitialSessionId(null);
+    setLaunchPreset(null);
     if (activeSectionRef.current !== 'workbench') {
       setIsExamFocused(false);
     }
@@ -185,11 +201,97 @@ export function App() {
   const handleOpenFlashcardFromPalette = useCallback((flashcardId: string) => {
     setSelectedQuestionId(null);
     setSelectedFlashcardId(flashcardId);
+    setInitialSessionId(null);
+    setLaunchPreset(null);
     setActiveSection('flashcards');
     setHideMobileChrome(false);
     setIsExamFocused(false);
     setWorkbenchSplitOpen(false);
   }, []);
+
+  const handleStartMcqDue = useCallback(() => {
+    setSelectedQuestionId(null);
+    setSelectedFlashcardId(null);
+    setInitialSessionId(null);
+    setLaunchPreset({
+      mode: 'tutor',
+      pool: 'dueSrs',
+      questionLimit: 20,
+      shuffle: true,
+      keepCaseOrder: false,
+      autoStart: true,
+      seq: ++launchSeqRef.current,
+    });
+    setIsExamFocused(false);
+    setWorkbenchSplitOpen(false);
+    setHideMobileChrome(false);
+    setActiveSection('workbench');
+  }, []);
+
+  const handleOpenWorkbenchDefault = useCallback(() => {
+    setSelectedQuestionId(null);
+    setSelectedFlashcardId(null);
+    setInitialSessionId(null);
+    setLaunchPreset(null);
+    setIsExamFocused(false);
+    setWorkbenchSplitOpen(false);
+    setHideMobileChrome(false);
+    setActiveSection('workbench');
+  }, []);
+
+  const handleResumeSessionFromDashboard = useCallback((sessionId: string) => {
+    setSelectedQuestionId(null);
+    setSelectedFlashcardId(null);
+    setLaunchPreset(null);
+    setInitialSessionId(sessionId);
+    setInitialSessionSeq(++sessionSeqRef.current);
+    setIsExamFocused(false);
+    setWorkbenchSplitOpen(false);
+    setHideMobileChrome(false);
+    setActiveSection('workbench');
+  }, []);
+
+  const handleOpenModuleFromDashboard = useCallback((moduleExternalId: string) => {
+    setSelectedQuestionId(null);
+    setSelectedFlashcardId(null);
+    setInitialSessionId(null);
+    setLaunchPreset({
+      mode: 'tutor',
+      pool: 'all',
+      moduleExternalIds: [moduleExternalId],
+      questionLimit: 20,
+      shuffle: true,
+      keepCaseOrder: false,
+      autoStart: false,
+      seq: ++launchSeqRef.current,
+    });
+    setIsExamFocused(false);
+    setWorkbenchSplitOpen(false);
+    setHideMobileChrome(false);
+    setActiveSection('workbench');
+  }, []);
+
+  const handleStartFlashcardsDue = useCallback(() => {
+    setSelectedQuestionId(null);
+    setSelectedFlashcardId(null);
+    setInitialSessionId(null);
+    setLaunchPreset(null);
+    setHideMobileChrome(false);
+    setIsExamFocused(false);
+    setWorkbenchSplitOpen(false);
+    setActiveSection('flashcards');
+  }, []);
+
+  const handleOpenBookFromDashboard = useCallback(
+    (bookId: string, pageIndex?: number) => {
+      if (typeof pageIndex === 'number') {
+        handleJumpToLibrary(bookId, pageIndex);
+      } else {
+        handleOpenBookFromPalette(bookId);
+      }
+    },
+    [handleJumpToLibrary, handleOpenBookFromPalette],
+  );
 
   let breadcrumbTitle = 'Bàn học Lâm sàng';
   let breadcrumbSub: string | undefined = 'Tutor / Exam · Bedside Vitals';
@@ -205,7 +307,7 @@ export function App() {
     breadcrumbSub = 'GMHS v1 · FTS5 · Sao lưu';
   } else if (activeSection === 'dashboard') {
     breadcrumbTitle = 'Tổng quan';
-    breadcrumbSub = 'Lộ trình Slice 4';
+    breadcrumbSub = 'Năng lực · Lịch ôn tập FSRS-5';
   }
 
   const effectiveHideMobileChrome =
@@ -236,6 +338,9 @@ export function App() {
         <WorkbenchView
           selectedQuestionId={selectedQuestionId}
           onSelectQuestionId={setSelectedQuestionId}
+          initialSessionId={initialSessionId}
+          initialSessionSeq={initialSessionSeq}
+          initialLaunchPreset={launchPreset}
           onJumpToLibrary={handleJumpToLibrary}
           onOpenSettings={() => handleSelectSection('settings')}
           activeLibraryBookId={activeBook?.id ?? null}
@@ -274,59 +379,16 @@ export function App() {
       )}
 
       {activeSection === 'dashboard' && (
-        <div className="mx-auto flex w-full max-w-3xl flex-col gap-4 px-4 py-6 md:px-7 md:py-10">
-          <section
-            className="flex flex-col gap-4 rounded-xl border p-6"
-            style={{ backgroundColor: 'var(--bg-card)', borderColor: 'var(--border)' }}
-          >
-            <div className="flex items-center justify-between gap-2">
-              <div className="flex items-center gap-2.5">
-                <LayoutGrid size={18} style={{ color: 'var(--accent)' }} aria-hidden="true" />
-                <h1 className="m-0 text-base font-semibold">Tổng quan Học tập Lâm sàng</h1>
-              </div>
-              <span className="keycap">Lộ trình Slice 4</span>
-            </div>
-
-            <p className="m-0 text-sm leading-6" style={{ color: 'var(--text-secondary)' }}>
-              Bảng tổng quan tiến độ học tập, chuỗi ngày ôn tập và biểu đồ phân tích theo từng chuyên đề gây mê hồi sức sẽ được hoàn thiện ở Slice 4. Hiện tại bạn có thể luyện đề trên Bàn học Lâm sàng, đọc sách giáo khoa PDF thuần và ôn tập thẻ Cloze FSRS-5.
-            </p>
-
-            <div className="flex flex-wrap gap-2 pt-1">
-              <button
-                type="button"
-                onClick={() => handleSelectSection('workbench')}
-                className="primary-btn min-h-12 md:min-h-9"
-              >
-                <Stethoscope size={15} aria-hidden="true" />
-                <span>Mở Bàn học</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => handleSelectSection('library')}
-                className="secondary-btn min-h-12 md:min-h-9"
-              >
-                <BookOpen size={15} aria-hidden="true" />
-                <span>Mở Thư viện PDF</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => handleSelectSection('flashcards')}
-                className="secondary-btn min-h-12 md:min-h-9"
-              >
-                <Layers size={15} aria-hidden="true" />
-                <span>Mở Thẻ Cloze</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => handleSelectSection('settings')}
-                className="ghost-btn min-h-12 md:min-h-9"
-              >
-                <Settings size={15} aria-hidden="true" />
-                <span>Cài đặt</span>
-              </button>
-            </div>
-          </section>
-        </div>
+        <DashboardView
+          theme={theme}
+          onStartMcqDue={handleStartMcqDue}
+          onStartFlashcardsDue={handleStartFlashcardsDue}
+          onOpenWorkbenchDefault={handleOpenWorkbenchDefault}
+          onResumeSession={handleResumeSessionFromDashboard}
+          onOpenModule={handleOpenModuleFromDashboard}
+          onOpenBook={handleOpenBookFromDashboard}
+          onOpenSettings={() => handleSelectSection('settings')}
+        />
       )}
 
       <CommandPalette
