@@ -8,7 +8,7 @@ use ash_core::srs::{
     SrsCardKind, SrsCardStateKind, SrsRating, advise_qbank_rating, ensure_flashcard_srs_card,
     ensure_qbank_srs_card, flashcard_card_id, format_interval_label_vi, get_srs_card,
     override_srs_review, preview_srs_card_intervals, qbank_card_id, query_srs_queue_counts,
-    record_srs_review, set_srs_card_suspended,
+    recompute_srs_card_from_logs_in_tx, record_srs_review, set_srs_card_suspended,
 };
 use ash_core::svg::AshSvgRenderer;
 use ash_storage::resolve_windows_data_root;
@@ -610,4 +610,53 @@ fn fsrs5_step_sanitizes_non_finite_state_weights_and_retention() {
             }
         }
     }
+}
+
+#[test]
+fn recompute_srs_card_from_logs_in_tx_matches_full_replay() {
+    let (_tmp, mut conn, _source_id, q1_id, q1_rev_id, _q1_ext_id) = setup_test_db_with_gmhs();
+    let t0 = 1_750_000_000_000i64;
+    let card = ensure_qbank_srs_card(&conn, q1_id, q1_rev_id, t0).unwrap();
+
+    record_srs_review(
+        &mut conn,
+        RecordSrsReviewInput {
+            card_id: card.card_id.clone(),
+            rating: SrsRating::Good,
+            rating_source: RatingSource::Manual,
+            idempotency_key: "recompute-1".into(),
+            attempt_id: None,
+            active_focus_ms: Some(3_000),
+            review_epoch_ms: t0 + 10_000,
+        },
+    )
+    .unwrap();
+    let second = record_srs_review(
+        &mut conn,
+        RecordSrsReviewInput {
+            card_id: card.card_id.clone(),
+            rating: SrsRating::Easy,
+            rating_source: RatingSource::Manual,
+            idempotency_key: "recompute-2".into(),
+            attempt_id: None,
+            active_focus_ms: Some(3_000),
+            review_epoch_ms: t0 + 86_400_000,
+        },
+    )
+    .unwrap();
+
+    conn.execute(
+        "UPDATE srs_cards SET reps = 99, stability = 0.01, state = 'new' WHERE card_id = ?1",
+        [&card.card_id],
+    )
+    .unwrap();
+
+    let tx = conn.transaction().unwrap();
+    let recomputed = recompute_srs_card_from_logs_in_tx(&tx, &card.card_id, t0 + 90_000_000).unwrap();
+    tx.commit().unwrap();
+
+    assert_eq!(recomputed.state, second.card.state);
+    assert_eq!(recomputed.reps, second.card.reps);
+    assert!((recomputed.stability - second.card.stability).abs() < 1e-12);
+    assert_eq!(recomputed.due_epoch_ms, second.card.due_epoch_ms);
 }

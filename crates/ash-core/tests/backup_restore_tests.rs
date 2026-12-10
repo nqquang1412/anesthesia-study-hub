@@ -9,7 +9,8 @@ use std::time::{Duration, UNIX_EPOCH};
 use ash_core::backup::service::restore_backup_zip_with_fault;
 use ash_core::backup::{
     BACKUP_FORMAT_V1, BackupError, BackupManifest, BackupManifestFile, BackupOptions,
-    create_backup_zip, inspect_backup_zip, prune_verified_backups, restore_backup_zip,
+    create_backup_zip, ensure_daily_auto_backup, inspect_backup_zip, list_verified_backups,
+    prune_verified_backups, restore_backup_zip,
 };
 use ash_core::db::{CURRENT_SCHEMA_VERSION, fts, open_database, verify_database_integrity};
 use ash_core::qbank::{QBankStats, import_gmhs_zip, query_qbank_stats};
@@ -812,4 +813,29 @@ fn prune_verified_backups_orders_mixed_rfc3339_timestamps_and_mtime_before_filen
     assert_eq!(tie_deleted, 1);
     assert!(!older_mtime_zip.exists(), "older mtime must be pruned even with 'z_' prefix");
     assert!(newer_mtime_zip.is_file(), "newer mtime must be retained even with 'a_' prefix");
+}
+
+#[test]
+fn daily_auto_backup_is_idempotent_per_utc_day_and_retains_seven_newest_copies() {
+    let tmp = tempfile::tempdir().unwrap();
+    let (layout, conn, _flashcard_name, _book_name) = setup_populated_store(tmp.path());
+
+    // Simulate 9 consecutive UTC days
+    let base_ms = 1_796_000_000_000i64;
+    let day_ms = 86_400_000i64;
+    for day in 0..9 {
+        let ts = base_ms + day * day_ms;
+        let first = ensure_daily_auto_backup(&conn, &layout, ts, 7).unwrap();
+        assert!(first.created, "expected backup created on day {day}");
+        assert!(!first.backup.as_ref().unwrap().includes_pdfs);
+
+        // Same UTC day must be a no-op
+        let repeat = ensure_daily_auto_backup(&conn, &layout, ts + 3_600_000, 7).unwrap();
+        assert!(!repeat.created, "repeat on same UTC day must not create duplicate");
+    }
+
+    let entries = list_verified_backups(&layout.backups_dir).unwrap();
+    assert_eq!(entries.len(), 7);
+    assert!(entries[0].created_at_utc > entries[6].created_at_utc);
+    assert!(entries.iter().all(|e| !e.includes_pdfs));
 }

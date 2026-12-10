@@ -1,7 +1,8 @@
 pub mod service;
 
 pub use service::{
-    create_backup_zip, inspect_backup_zip, prune_verified_backups, restore_backup_zip,
+    create_backup_zip, ensure_daily_auto_backup, inspect_backup_zip, list_verified_backups,
+    prune_verified_backups, restore_backup_zip,
 };
 
 use std::path::PathBuf;
@@ -43,6 +44,28 @@ pub struct BackupResult {
     pub archive_bytes: u64,
     pub file_count: usize,
     pub includes_pdfs: bool,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct BackupEntrySummary {
+    pub file_name: String,
+    pub archive_path: PathBuf,
+    pub created_at_utc: String,
+    pub schema_version: i32,
+    pub file_count: usize,
+    pub includes_pdfs: bool,
+    pub archive_bytes: u64,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AutoBackupOutcome {
+    pub created: bool,
+    pub backup: Option<BackupResult>,
+    pub existing_today_path: Option<PathBuf>,
+    pub pruned_count: usize,
+    pub verified_count: usize,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]

@@ -1,3 +1,4 @@
+pub mod analytics;
 pub mod backup;
 pub mod db;
 pub mod flashcards;
@@ -6,4 +7,4 @@ pub mod library;
 pub mod qbank;
 pub mod srs;
 pub mod svg;
-pub(crate) mod time;
+pub mod time;

@@ -14,12 +14,14 @@ use zip::write::SimpleFileOptions;
 use zip::{CompressionMethod, ZipArchive, ZipWriter};
 
 use crate::backup::{
-    BACKUP_FORMAT_V1, BackupError, BackupManifest, BackupManifestFile, BackupOptions, BackupResult,
-    RestoreResult,
+    AutoBackupOutcome, BACKUP_FORMAT_V1, BackupEntrySummary, BackupError, BackupManifest,
+    BackupManifestFile, BackupOptions, BackupResult, RestoreResult,
 };
 use crate::db::schema_v1::SCHEMA_V1_CORE_TABLES;
 use crate::db::{CURRENT_SCHEMA_VERSION, DbError, verify_database_integrity};
-use crate::time::{UtcInstant, parse_rfc3339_utc};
+use crate::time::{
+    UtcInstant, format_epoch_ms_utc, format_utc_file_stamp, parse_rfc3339_utc, utc_date_ymd,
+};
 
 const STREAM_BUFFER_BYTES: usize = 64 * 1024;
 const MIN_ARCHIVE_BYTES: u64 = 22;
@@ -326,10 +328,21 @@ where
     })
 }
 
-/// Retains the `keep_count` newest verified `ASH_BACKUP_V1` `.zip` archives in
-/// `backups_dir` and deletes older verified `.zip` archives, leaving non-backup files
-/// (such as `pre_migrate_*.sqlite`) untouched.
-pub fn prune_verified_backups(backups_dir: &Path, keep_count: usize) -> Result<usize, BackupError> {
+struct VerifiedBackupCandidate {
+    created_at: UtcInstant,
+    created_at_utc: String,
+    schema_version: i32,
+    file_count: usize,
+    includes_pdfs: bool,
+    archive_bytes: u64,
+    modified_nanos: u128,
+    file_name: String,
+    path: PathBuf,
+}
+
+fn scan_verified_backup_candidates(
+    backups_dir: &Path,
+) -> Result<Vec<VerifiedBackupCandidate>, BackupError> {
     match fs::symlink_metadata(backups_dir) {
         Ok(md) => {
             if is_symlink_or_reparse(&md) {
@@ -344,15 +357,8 @@ pub fn prune_verified_backups(backups_dir: &Path, keep_count: usize) -> Result<u
                 ))));
             }
         }
-        Err(err) if err.kind() == ErrorKind::NotFound => return Ok(0),
+        Err(err) if err.kind() == ErrorKind::NotFound => return Ok(Vec::new()),
         Err(err) => return Err(BackupError::Io(err)),
-    }
-
-    struct VerifiedBackupCandidate {
-        created_at: UtcInstant,
-        modified_nanos: u128,
-        file_name: String,
-        path: PathBuf,
     }
 
     let mut candidates = Vec::new();
@@ -386,14 +392,15 @@ pub fn prune_verified_backups(backups_dir: &Path, keep_count: usize) -> Result<u
             .map_or(0, |d| d.as_nanos());
         candidates.push(VerifiedBackupCandidate {
             created_at,
+            created_at_utc: manifest.created_at_utc,
+            schema_version: manifest.schema_version,
+            file_count: manifest.files.len(),
+            includes_pdfs: manifest.includes_pdfs,
+            archive_bytes: md.len(),
             modified_nanos,
             file_name,
             path,
         });
-    }
-
-    if candidates.len() <= keep_count {
-        return Ok(0);
     }
 
     candidates.sort_by(|a, b| {
@@ -403,6 +410,36 @@ pub fn prune_verified_backups(backups_dir: &Path, keep_count: usize) -> Result<u
             .then_with(|| a.file_name.cmp(&b.file_name))
     });
 
+    Ok(candidates)
+}
+
+/// Lists all verified `ASH_BACKUP_V1` `.zip` archives in `backups_dir`, sorted newest-first.
+pub fn list_verified_backups(backups_dir: &Path) -> Result<Vec<BackupEntrySummary>, BackupError> {
+    let mut candidates = scan_verified_backup_candidates(backups_dir)?;
+    candidates.reverse();
+    Ok(candidates
+        .into_iter()
+        .map(|c| BackupEntrySummary {
+            file_name: c.file_name,
+            archive_path: c.path,
+            created_at_utc: c.created_at_utc,
+            schema_version: c.schema_version,
+            file_count: c.file_count,
+            includes_pdfs: c.includes_pdfs,
+            archive_bytes: c.archive_bytes,
+        })
+        .collect())
+}
+
+/// Retains the `keep_count` newest verified `ASH_BACKUP_V1` `.zip` archives in
+/// `backups_dir` and deletes older verified `.zip` archives, leaving non-backup files
+/// (such as `pre_migrate_*.sqlite`) untouched.
+pub fn prune_verified_backups(backups_dir: &Path, keep_count: usize) -> Result<usize, BackupError> {
+    let candidates = scan_verified_backup_candidates(backups_dir)?;
+    if candidates.len() <= keep_count {
+        return Ok(0);
+    }
+
     let delete_count = candidates.len() - keep_count;
     let mut deleted = 0usize;
     for candidate in candidates.into_iter().take(delete_count) {
@@ -411,6 +448,68 @@ pub fn prune_verified_backups(backups_dir: &Path, keep_count: usize) -> Result<u
     }
 
     Ok(deleted)
+}
+
+/// Ensures one verified non-PDF backup exists for today's UTC date (`YYYY-MM-DD`) and retains
+/// up to `keep_count` verified backups in `layout.backups_dir`.
+pub fn ensure_daily_auto_backup(
+    conn: &Connection,
+    layout: &StorageLayout,
+    now_epoch_ms: i64,
+    keep_count: usize,
+) -> Result<AutoBackupOutcome, BackupError> {
+    if now_epoch_ms < 0 {
+        return Err(BackupError::InvalidArchive(
+            "now_epoch_ms must be non-negative".into(),
+        ));
+    }
+
+    let today_ymd = utc_date_ymd(now_epoch_ms);
+    let existing_candidates = scan_verified_backup_candidates(&layout.backups_dir)?;
+    if let Some(existing_today) = existing_candidates
+        .iter()
+        .rev()
+        .find(|c| c.created_at.utc_date_ymd() == today_ymd)
+    {
+        return Ok(AutoBackupOutcome {
+            created: false,
+            backup: None,
+            existing_today_path: Some(existing_today.path.clone()),
+            pruned_count: 0,
+            verified_count: existing_candidates.len(),
+        });
+    }
+
+    let now_rfc3339 = format_epoch_ms_utc(now_epoch_ms);
+    let file_stamp = format_utc_file_stamp(now_epoch_ms);
+    let mut dest_zip = layout
+        .backups_dir
+        .join(format!("ash_backup_auto_{file_stamp}.zip"));
+    if dest_zip.exists() {
+        dest_zip = layout
+            .backups_dir
+            .join(format!("ash_backup_auto_{file_stamp}_{}.zip", Uuid::new_v4().simple()));
+    }
+
+    let backup = create_backup_zip(
+        conn,
+        layout,
+        &dest_zip,
+        BackupOptions {
+            include_pdfs: false,
+        },
+        &now_rfc3339,
+    )?;
+    let pruned_count = prune_verified_backups(&layout.backups_dir, keep_count.max(1))?;
+    let verified_count = scan_verified_backup_candidates(&layout.backups_dir)?.len();
+
+    Ok(AutoBackupOutcome {
+        created: true,
+        backup: Some(backup),
+        existing_today_path: Some(dest_zip),
+        pruned_count,
+        verified_count,
+    })
 }
 
 fn is_symlink_or_reparse(md: &fs::Metadata) -> bool {

@@ -627,6 +627,28 @@ pub fn set_srs_card_suspended(
     Ok(record)
 }
 
+/// Deterministically replays all review logs for `card_id` and persists the resulting
+/// `srs_cards` state within an existing transaction.
+pub fn recompute_srs_card_from_logs_in_tx(
+    conn: &Connection,
+    card_id: &str,
+    now_ms: i64,
+) -> Result<SrsCardRecord, SrsError> {
+    let trimmed_id = card_id.trim();
+    if trimmed_id.is_empty() {
+        return Err(SrsError::InvalidInput("card_id must not be empty"));
+    }
+    if now_ms < 0 {
+        return Err(SrsError::InvalidInput("now_ms must be non-negative"));
+    }
+
+    let card = get_srs_card(conn, trimmed_id)?
+        .ok_or_else(|| SrsError::CardNotFound(trimmed_id.to_string()))?;
+    let all_logs = load_card_replay_logs(conn, trimmed_id)?;
+    let replayed = FsrsEngine::default_v5().replay(card.created_ms, &all_logs);
+    update_card_fsrs_state(conn, trimmed_id, &replayed, now_ms.max(card.updated_ms))
+}
+
 /// Queries live SRS due/total counts across active QBank questions and non-deleted flashcards.
 pub fn query_srs_queue_counts(
     conn: &Connection,
