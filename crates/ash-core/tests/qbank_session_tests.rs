@@ -578,7 +578,52 @@ fn exam_enforces_strict_isolation_utc_timeout_and_sequential_case_lock() {
         .srs
         .as_ref()
         .expect("FSRS unlocked in Exam Review");
-    assert!(exam_srs1.last_log_id.is_some());
+    assert_eq!(exam_srs1.advised_rating, SrsRating::Good);
+    assert_eq!(exam_srs1.current_rating, Some(SrsRating::Good));
+    assert_eq!(exam_srs1.rating_source, Some(RatingSource::Auto));
+    let exam_log1_id = exam_srs1
+        .last_log_id
+        .clone()
+        .expect("last_log_id present in Exam Review");
+
+    // 1-tap FSRS override in Exam Review updates current_rating, last_log_id, and card schedule
+    let overridden_exam1 = override_srs_review(
+        &mut conn,
+        &exam_log1_id,
+        SrsRating::Easy,
+        "exam-review-override-q1",
+        t_timeout + 1_500,
+    )
+    .unwrap();
+    assert_eq!(
+        overridden_exam1.log.supersedes_log_id.as_deref(),
+        Some(exam_log1_id.as_str())
+    );
+    let review1_after_override =
+        get_study_session_state(&mut conn, &sid, Some(1), &knowledge, t_timeout + 1_600).unwrap();
+    let exam_srs1_after = review1_after_override
+        .active_item
+        .srs
+        .as_ref()
+        .expect("FSRS still present after Exam Review override");
+    assert_eq!(
+        exam_srs1_after.last_log_id.as_deref(),
+        Some(overridden_exam1.log.id.as_str())
+    );
+    assert_ne!(
+        exam_srs1_after.last_log_id.as_deref(),
+        Some(exam_log1_id.as_str())
+    );
+    assert_eq!(exam_srs1_after.current_rating, Some(SrsRating::Easy));
+    assert_eq!(
+        exam_srs1_after.rating_source,
+        Some(RatingSource::UserOverride)
+    );
+    assert_eq!(exam_srs1_after.due_epoch_ms, overridden_exam1.card.due_epoch_ms);
+    assert_eq!(
+        exam_srs1_after.scheduled_days,
+        overridden_exam1.card.scheduled_days
+    );
 
     // Step 3 (which was never reached during exam) is unlocked in Review and marked unanswered + wrong
     let review3 =
@@ -595,7 +640,7 @@ fn exam_enforces_strict_isolation_utc_timeout_and_sequential_case_lock() {
     let srs_logs_count: i64 = conn
         .query_row("SELECT COUNT(*) FROM srs_review_logs", [], |r| r.get(0))
         .unwrap();
-    assert_eq!(srs_logs_count, 5);
+    assert_eq!(srs_logs_count, 6);
 
     // Also confirm observe_session_clock directly triggers timeout when expired
     let exam2 = create_study_session(
