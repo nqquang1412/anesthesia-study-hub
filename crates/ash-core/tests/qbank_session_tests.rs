@@ -1,0 +1,1002 @@
+mod common;
+
+use std::collections::BTreeMap;
+
+use ash_core::db::open_database;
+use ash_core::knowledge::KnowledgeIndex;
+use ash_core::qbank::importer::import_gmhs_zip;
+use ash_core::qbank::session::{
+    BedsideVitals, CreateStudySessionInput, QuestionPoolFilter, StudyMode, StudySessionError,
+    StudySessionStatus, VitalsLabRow, create_study_session, finish_or_abandon_session,
+    get_qbank_filter_catalog, get_study_session_state, list_study_sessions, lock_exam_case_step,
+    observe_session_clock, pause_tutor_session, resume_tutor_session, submit_tutor_item,
+    sweep_expired_exam_sessions, update_session_item_draft,
+};
+use ash_core::srs::{RatingSource, SrsRating, override_srs_review};
+use ash_core::svg::AshSvgRenderer;
+use ash_storage::resolve_windows_data_root;
+use common::gmhs_fixture::GmhsSyntheticFixture;
+use rusqlite::{Connection, params};
+use tempfile::tempdir;
+
+fn setup_gmhs_and_knowledge_with_customizer(
+    customize: impl FnOnce(&mut GmhsSyntheticFixture),
+) -> (tempfile::TempDir, Connection, KnowledgeIndex) {
+    let tmp = tempdir().unwrap();
+    let layout = resolve_windows_data_root(tmp.path()).unwrap();
+    let db_path = layout.db_dir.join("anesthesia.sqlite");
+    let mut conn = open_database(&db_path, &layout.backups_dir).unwrap();
+    let renderer = AshSvgRenderer::new_with_bundled_arimo().unwrap();
+
+    let zip_path = tmp.path().join("gmhs_v1.zip");
+    let mut fixture = GmhsSyntheticFixture::new();
+    customize(&mut fixture);
+    fixture.write_zip(&zip_path);
+    import_gmhs_zip(&mut conn, &layout, &renderer, &zip_path, 1_893_456_000_000).unwrap();
+
+    let sha = "b".repeat(64);
+    let now_ms = 1_750_000_000_000i64;
+    conn.execute(
+        "INSERT INTO library_books (
+            id, title, authors, citation_aliases_json, page_label_offset,
+            file_rel_path, file_sha256, page_count, created_ms, updated_ms
+         ) VALUES ('11111111-1111-4111-8111-111111111111', 'Synthetic Handbook', 'Lab Author', '[]', 0,
+                   'library/books/11111111-1111-4111-8111-111111111111.pdf', ?1, 50, ?2, ?2)",
+        params![sha, now_ms],
+    )
+    .unwrap();
+    conn.execute(
+        "INSERT INTO library_highlights (
+            id, book_id, page_index, rects_json, color_key, quoted_text, note_text,
+            term_tags_json, created_ms, updated_ms, deleted_at_ms
+         ) VALUES (
+            '22222222-2222-4222-8222-222222222222',
+            '11111111-1111-4111-8111-111111111111',
+            3, '[{\"x\":0.1,\"y\":0.2,\"w\":0.4,\"h\":0.05}]', 'amber',
+            'Mô hình chuẩn và explicit flag trong tài liệu mẫu',
+            'Ghi chú kiểm thử phiên học',
+            '[\"Mô hình\", \"explicit flag\"]', ?1, ?1, NULL
+         )",
+        params![now_ms],
+    )
+    .unwrap();
+
+    let knowledge = KnowledgeIndex::rebuild_from_db(&conn).unwrap();
+    (tmp, conn, knowledge)
+}
+
+fn setup_gmhs_and_knowledge() -> (tempfile::TempDir, Connection, KnowledgeIndex) {
+    setup_gmhs_and_knowledge_with_customizer(|_| {})
+}
+
+#[test]
+fn tutor_session_grades_items_runs_fsrs_advisor_supports_pause_resume_and_rating_override() {
+    let (_tmp, mut conn, knowledge) = setup_gmhs_and_knowledge();
+    let t0 = 1_750_000_000_000i64;
+
+    let catalog = get_qbank_filter_catalog(&conn, t0).unwrap();
+    assert_eq!(catalog.total_questions, 5);
+    assert_eq!(catalog.unanswered_count, 5);
+    assert_eq!(catalog.due_srs_count, 0);
+    assert_eq!(catalog.incorrect_count, 0);
+    assert_eq!(catalog.flagged_count, 0);
+    assert_eq!(catalog.modules.len(), 2);
+
+    // Invalid inputs must fail cleanly before creating rows
+    assert!(matches!(
+        create_study_session(
+            &mut conn,
+            CreateStudySessionInput {
+                mode: StudyMode::Tutor,
+                title: None,
+                pool: QuestionPoolFilter::All,
+                module_external_ids: vec![],
+                lesson_external_ids: vec![],
+                difficulties: vec![],
+                question_limit: None,
+                keep_case_order: true,
+                shuffle: false,
+                time_limit_seconds: None,
+            },
+            &knowledge,
+            0,
+        ),
+        Err(StudySessionError::InvalidInput(_))
+    ));
+    assert!(matches!(
+        create_study_session(
+            &mut conn,
+            CreateStudySessionInput {
+                mode: StudyMode::Tutor,
+                title: None,
+                pool: QuestionPoolFilter::All,
+                module_external_ids: vec![],
+                lesson_external_ids: vec![],
+                difficulties: vec![],
+                question_limit: None,
+                keep_case_order: true,
+                shuffle: false,
+                time_limit_seconds: Some(300),
+            },
+            &knowledge,
+            t0,
+        ),
+        Err(StudySessionError::InvalidInput(_))
+    ));
+    assert!(matches!(
+        create_study_session(
+            &mut conn,
+            CreateStudySessionInput {
+                mode: StudyMode::Tutor,
+                title: None,
+                pool: QuestionPoolFilter::Incorrect,
+                module_external_ids: vec![],
+                lesson_external_ids: vec![],
+                difficulties: vec![],
+                question_limit: None,
+                keep_case_order: true,
+                shuffle: false,
+                time_limit_seconds: None,
+            },
+            &knowledge,
+            t0,
+        ),
+        Err(StudySessionError::NoMatchingQuestions)
+    ));
+
+    let state = create_study_session(
+        &mut conn,
+        CreateStudySessionInput {
+            mode: StudyMode::Tutor,
+            title: Some("  Tutor Gây mê  ".to_string()),
+            pool: QuestionPoolFilter::All,
+            module_external_ids: vec![],
+            lesson_external_ids: vec![],
+            difficulties: vec![],
+            question_limit: None,
+            keep_case_order: true,
+            shuffle: false,
+            time_limit_seconds: None,
+        },
+        &knowledge,
+        t0,
+    )
+    .unwrap();
+
+    let sid = state.session.id.clone();
+    assert_eq!(state.session.mode, StudyMode::Tutor);
+    assert_eq!(state.session.status, StudySessionStatus::InProgress);
+    assert_eq!(state.session.title, "Tutor Gây mê");
+    assert_eq!(state.session.total_items, 5);
+    assert_eq!(state.session.deadline_epoch_ms, None);
+    assert_eq!(state.session.unanswered_count, 5);
+    assert_eq!(state.nav_items.len(), 5);
+
+    // Item 1 (LAB-Q1): vitals NULL -> None, clues & stem term spans present BEFORE submit, answers & SRS stripped
+    let item1 = &state.active_item;
+    assert_eq!(item1.external_id, "LAB-Q1");
+    assert!(!item1.is_locked);
+    assert_eq!(item1.vitals, None);
+    assert_eq!(item1.media.len(), 1);
+    assert_eq!(item1.key_info_phrases, vec!["mock", "pattern 1"]);
+    assert!(
+        item1
+            .stem_term_spans
+            .iter()
+            .any(|s| s.canonical_term == "mô hình")
+    );
+    assert!(item1.key_learning_term_spans.is_empty());
+    assert_eq!(item1.attending_tip, None);
+    assert_eq!(item1.key_learning_point, None);
+    assert_eq!(item1.reference_source, None);
+    assert_eq!(item1.srs, None);
+    assert_eq!(item1.options.len(), 4);
+    for opt in &item1.options {
+        assert_eq!(opt.is_correct, None);
+        assert_eq!(opt.rationale, None);
+    }
+    let case1 = item1
+        .case_context
+        .as_ref()
+        .expect("LAB-Q1 is step 1 of LAB-CASE");
+    assert_eq!(case1.step_ordinal, 1);
+    assert_eq!(case1.total_steps, 3);
+    assert_eq!(
+        case1.step_new_info.as_deref(),
+        Some("Open geometric tile 1.")
+    );
+
+    // Item 2 (LAB-Q2) must be locked until item 1 is submitted
+    let state2_locked =
+        get_study_session_state(&mut conn, &sid, Some(2), &knowledge, t0 + 1_000).unwrap();
+    assert!(state2_locked.active_item.is_locked);
+    assert!(state2_locked.active_item.stem.is_empty());
+    assert!(state2_locked.active_item.options.is_empty());
+    assert_eq!(state2_locked.active_item.vitals, None);
+    assert_eq!(
+        state2_locked
+            .active_item
+            .case_context
+            .as_ref()
+            .and_then(|c| c.step_new_info.as_deref()),
+        None
+    );
+    assert!(matches!(
+        update_session_item_draft(&mut conn, &sid, 2, Some(3), None, t0 + 1_100),
+        Err(StudySessionError::ItemLocked(2))
+    ));
+    assert!(matches!(
+        submit_tutor_item(&mut conn, &sid, 2, 3, 2_000, &knowledge, t0 + 1_200),
+        Err(StudySessionError::ItemLocked(2))
+    ));
+
+    // Draft + flag round-trip on item 1 (flagging preserves draft)
+    update_session_item_draft(&mut conn, &sid, 1, Some(2), None, t0 + 2_000).unwrap();
+    update_session_item_draft(&mut conn, &sid, 1, None, Some(true), t0 + 2_100).unwrap();
+    update_session_item_draft(&mut conn, &sid, 1, None, Some(false), t0 + 2_200).unwrap();
+    let s_draft =
+        get_study_session_state(&mut conn, &sid, Some(1), &knowledge, t0 + 2_300).unwrap();
+    assert_eq!(s_draft.active_item.draft_option_ordinal, Some(2));
+    assert!(!s_draft.active_item.is_flagged);
+
+    // Submit item 1 (LAB-Q1, correct option = 2, focus = 2_500ms -> RatingAdvisor::Easy)
+    let submitted1 =
+        submit_tutor_item(&mut conn, &sid, 1, 2, 2_500, &knowledge, t0 + 5_000).unwrap();
+    assert_eq!(submitted1.session.status, StudySessionStatus::InProgress);
+    assert_eq!(submitted1.session.answered_count, 1);
+    assert_eq!(submitted1.session.correct_count, 1);
+    assert_eq!(submitted1.session.unanswered_count, 4);
+
+    let rev1 = &submitted1.active_item;
+    assert!(rev1.is_submitted);
+    assert_eq!(rev1.is_correct, Some(true));
+    assert_eq!(rev1.options[1].is_correct, Some(true));
+    assert!(rev1.options.iter().all(|o| o.rationale.is_some()));
+    assert_eq!(
+        rev1.attending_tip.as_deref(),
+        Some("Compare the drawn shapes.")
+    );
+    assert!(
+        rev1.key_learning_term_spans
+            .iter()
+            .any(|s| s.canonical_term == "explicit flag")
+    );
+    let srs1 = rev1.srs.as_ref().expect("SRS returned after Tutor submit");
+    assert_eq!(srs1.advised_rating, SrsRating::Easy);
+    assert_eq!(srs1.current_rating, Some(SrsRating::Easy));
+    assert_eq!(srs1.rating_source, Some(RatingSource::Auto));
+    assert_eq!(srs1.interval_previews.len(), 4);
+    let log1_id = srs1.last_log_id.clone().expect("last_log_id present");
+
+    // Re-submitting or updating draft on submitted Tutor item is forbidden
+    assert!(matches!(
+        submit_tutor_item(&mut conn, &sid, 1, 2, 2_500, &knowledge, t0 + 5_100),
+        Err(StudySessionError::ItemAlreadySubmitted(1))
+    ));
+    assert!(matches!(
+        update_session_item_draft(&mut conn, &sid, 1, Some(1), None, t0 + 5_200),
+        Err(StudySessionError::ItemAlreadySubmitted(1))
+    ));
+
+    // 1-tap override FSRS rating on item 1 -> reflected in reloaded session state
+    let overridden = override_srs_review(
+        &mut conn,
+        &log1_id,
+        SrsRating::Hard,
+        "tutor-override-q1",
+        t0 + 6_000,
+    )
+    .unwrap();
+    let after_override =
+        get_study_session_state(&mut conn, &sid, Some(1), &knowledge, t0 + 6_500).unwrap();
+    let srs1_after = after_override.active_item.srs.as_ref().unwrap();
+    assert_eq!(
+        srs1_after.last_log_id.as_deref(),
+        Some(overridden.log.id.as_str())
+    );
+    assert_eq!(srs1_after.current_rating, Some(SrsRating::Hard));
+    assert_eq!(srs1_after.rating_source, Some(RatingSource::UserOverride));
+
+    // Pause and resume Tutor session
+    let paused = pause_tutor_session(&mut conn, &sid, t0 + 7_000).unwrap();
+    assert_eq!(paused.status, StudySessionStatus::Paused);
+    assert_eq!(paused.paused_epoch_ms, Some(t0 + 7_000));
+    assert!(matches!(
+        submit_tutor_item(&mut conn, &sid, 2, 3, 2_500, &knowledge, t0 + 8_000),
+        Err(StudySessionError::SessionNotActive(_))
+    ));
+    let resumed = resume_tutor_session(&mut conn, &sid, &knowledge, t0 + 10_000).unwrap();
+    assert_eq!(resumed.session.status, StudySessionStatus::InProgress);
+    assert_eq!(resumed.session.paused_epoch_ms, None);
+
+    // Item 2 (LAB-Q2) is now unlocked and exposes BedsideVitals (enabled=true, empty abgOrLabs)
+    let state2_unlocked =
+        get_study_session_state(&mut conn, &sid, Some(2), &knowledge, t0 + 11_000).unwrap();
+    assert!(!state2_unlocked.active_item.is_locked);
+    assert_eq!(
+        state2_unlocked.active_item.vitals,
+        Some(BedsideVitals {
+            enabled: true,
+            rr: None,
+            bp: None,
+            temp: None,
+            hr: None,
+            spo2: None,
+            etco2: None,
+            abg_or_labs: vec![],
+        })
+    );
+    // Submit item 2 incorrectly (option 1, correct is 3) -> Again
+    let sub2 = submit_tutor_item(&mut conn, &sid, 2, 1, 5_000, &knowledge, t0 + 12_000).unwrap();
+    assert_eq!(sub2.active_item.is_correct, Some(false));
+    assert_eq!(
+        sub2.active_item.srs.as_ref().unwrap().advised_rating,
+        SrsRating::Again
+    );
+
+    // Item 3 (LAB-Q3) exposes BedsideVitals with abgOrLabs flag preserved verbatim
+    let state3 =
+        get_study_session_state(&mut conn, &sid, Some(3), &knowledge, t0 + 13_000).unwrap();
+    assert_eq!(
+        state3.active_item.vitals,
+        Some(BedsideVitals {
+            enabled: true,
+            rr: None,
+            bp: None,
+            temp: None,
+            hr: None,
+            spo2: None,
+            etco2: None,
+            abg_or_labs: vec![VitalsLabRow {
+                flag: "demo".to_string(),
+                label: "vector length".to_string(),
+                value: "3 units".to_string(),
+            }],
+        })
+    );
+    // Fast correct (<1500ms) -> RatingAdvisor blocks Easy and advises Good
+    let sub3 = submit_tutor_item(&mut conn, &sid, 3, 4, 800, &knowledge, t0 + 14_000).unwrap();
+    assert_eq!(
+        sub3.active_item.srs.as_ref().unwrap().advised_rating,
+        SrsRating::Good
+    );
+
+    // Item 4 (LAB-Q4): flag before submitting correctly -> Hard
+    update_session_item_draft(&mut conn, &sid, 4, None, Some(true), t0 + 15_000).unwrap();
+    let sub4 = submit_tutor_item(&mut conn, &sid, 4, 1, 2_500, &knowledge, t0 + 16_000).unwrap();
+    assert_eq!(
+        sub4.active_item.srs.as_ref().unwrap().advised_rating,
+        SrsRating::Hard
+    );
+
+    // Item 5 (LAB-Q5): vitals enabled with no abgOrLabs field, focus > 300_000ms clamped -> auto-completes session!
+    let state5 =
+        get_study_session_state(&mut conn, &sid, Some(5), &knowledge, t0 + 17_000).unwrap();
+    assert_eq!(
+        state5.active_item.vitals,
+        Some(BedsideVitals {
+            enabled: true,
+            rr: None,
+            bp: None,
+            temp: None,
+            hr: None,
+            spo2: None,
+            etco2: None,
+            abg_or_labs: vec![],
+        })
+    );
+    let sub5 = submit_tutor_item(&mut conn, &sid, 5, 2, 450_000, &knowledge, t0 + 18_000).unwrap();
+    assert_eq!(sub5.active_item.active_focus_ms, Some(300_000));
+    assert_eq!(sub5.session.status, StudySessionStatus::Submitted);
+    assert_eq!(sub5.session.submission_reason.as_deref(), Some("completed"));
+    assert_eq!(sub5.session.answered_count, 5);
+    assert_eq!(sub5.session.correct_count, 4);
+    assert_eq!(sub5.session.incorrect_count, 1);
+    assert_eq!(sub5.session.unanswered_count, 0);
+    assert_eq!(sub5.session.score_percent, Some(80.0));
+
+    let attempts_count: i64 = conn
+        .query_row(
+            "SELECT COUNT(*) FROM answer_attempts WHERE session_id = ?1",
+            [&sid],
+            |r| r.get(0),
+        )
+        .unwrap();
+    assert_eq!(attempts_count, 5);
+
+    let recent = list_study_sessions(&conn, 10).unwrap();
+    assert_eq!(recent.len(), 1);
+    assert_eq!(recent[0].id, sid);
+
+    let cat_after = get_qbank_filter_catalog(&conn, t0 + 19_000).unwrap();
+    assert_eq!(cat_after.unanswered_count, 0);
+    assert_eq!(cat_after.incorrect_count, 1);
+    assert_eq!(cat_after.flagged_count, 1);
+}
+
+#[test]
+fn exam_enforces_strict_isolation_utc_timeout_and_sequential_case_lock() {
+    let (_tmp, mut conn, knowledge) = setup_gmhs_and_knowledge();
+    let t_start = 1_750_000_000_000i64;
+
+    let exam = create_study_session(
+        &mut conn,
+        CreateStudySessionInput {
+            mode: StudyMode::Exam,
+            title: Some("Kỳ thi thử 10 phút".to_string()),
+            pool: QuestionPoolFilter::All,
+            module_external_ids: vec![],
+            lesson_external_ids: vec![],
+            difficulties: vec![],
+            question_limit: None,
+            keep_case_order: true,
+            shuffle: false,
+            time_limit_seconds: Some(600),
+        },
+        &knowledge,
+        t_start,
+    )
+    .unwrap();
+
+    let sid = exam.session.id.clone();
+    assert_eq!(exam.session.mode, StudyMode::Exam);
+    assert_eq!(exam.session.status, StudySessionStatus::InProgress);
+    assert_eq!(exam.session.deadline_epoch_ms, Some(t_start + 600_000));
+    assert_eq!(exam.session.remaining_ms, Some(600_000));
+
+    // Strict Exam Isolation on item 1 while InProgress
+    let item1 = &exam.active_item;
+    assert_eq!(item1.external_id, "LAB-Q1");
+    assert!(!item1.stem.is_empty());
+    assert_eq!(item1.options.len(), 4);
+    assert!(item1.key_info_phrases.is_empty());
+    assert!(item1.stem_term_spans.is_empty());
+    assert!(item1.key_learning_term_spans.is_empty());
+    assert_eq!(item1.attending_tip, None);
+    assert_eq!(item1.key_learning_point, None);
+    assert_eq!(item1.reference_source, None);
+    assert_eq!(item1.srs, None);
+    assert_eq!(item1.is_correct, None);
+    assert!(
+        item1
+            .options
+            .iter()
+            .all(|o| o.is_correct.is_none() && o.rationale.is_none())
+    );
+
+    // Exam cannot pause
+    assert!(matches!(
+        pause_tutor_session(&mut conn, &sid, t_start + 5_000),
+        Err(StudySessionError::ExamCannotPause)
+    ));
+
+    // Backward clock before started_epoch_ms must fail
+    assert!(matches!(
+        observe_session_clock(&mut conn, &sid, &knowledge, t_start - 1_000),
+        Err(StudySessionError::ClockMovedBackward { .. })
+    ));
+
+    // Step 2 (LAB-Q2) is locked (empty stem & options) until lock_exam_case_step(1)
+    let step2_locked =
+        get_study_session_state(&mut conn, &sid, Some(2), &knowledge, t_start + 10_000).unwrap();
+    assert!(step2_locked.active_item.is_locked);
+    assert!(step2_locked.active_item.stem.is_empty());
+    assert!(step2_locked.active_item.options.is_empty());
+    assert!(matches!(
+        update_session_item_draft(&mut conn, &sid, 2, Some(3), None, t_start + 11_000),
+        Err(StudySessionError::ItemLocked(2))
+    ));
+    assert!(matches!(
+        lock_exam_case_step(&mut conn, &sid, 2, 3, &knowledge, t_start + 12_000),
+        Err(StudySessionError::ItemLocked(2))
+    ));
+
+    // Lock step 1 with correct option 2 -> unlocks step 2 without grading or leaking answers
+    let after_lock1 =
+        lock_exam_case_step(&mut conn, &sid, 1, 2, &knowledge, t_start + 20_000).unwrap();
+    assert_eq!(after_lock1.active_item.item_ordinal, 2);
+    assert!(!after_lock1.active_item.is_locked);
+    assert!(!after_lock1.active_item.stem.is_empty());
+    assert_eq!(after_lock1.active_item.options.len(), 4);
+    assert!(after_lock1.active_item.key_info_phrases.is_empty());
+    assert!(after_lock1.active_item.stem_term_spans.is_empty());
+    assert_eq!(after_lock1.active_item.srs, None);
+
+    // Step 1 is locked from backward edits or re-locking, and 0 answer_attempts exist yet
+    assert!(matches!(
+        update_session_item_draft(&mut conn, &sid, 1, Some(1), None, t_start + 21_000),
+        Err(StudySessionError::ItemAlreadySubmitted(1))
+    ));
+    assert!(matches!(
+        lock_exam_case_step(&mut conn, &sid, 1, 1, &knowledge, t_start + 22_000),
+        Err(StudySessionError::ItemAlreadySubmitted(1))
+    ));
+    let attempts_before_submit: i64 = conn
+        .query_row(
+            "SELECT COUNT(*) FROM answer_attempts WHERE session_id = ?1",
+            [&sid],
+            |r| r.get(0),
+        )
+        .unwrap();
+    assert_eq!(attempts_before_submit, 0);
+
+    // Draft wrong option 1 on step 2, leave items 3, 4, 5 unanswered
+    update_session_item_draft(&mut conn, &sid, 2, Some(1), Some(false), t_start + 30_000).unwrap();
+
+    // Advance clock past UTC deadline -> sweep_expired_exam_sessions auto-submits
+    let t_timeout = t_start + 601_000;
+    let swept = sweep_expired_exam_sessions(&mut conn, t_timeout).unwrap();
+    assert_eq!(swept, vec![sid.clone()]);
+
+    let review1 =
+        get_study_session_state(&mut conn, &sid, Some(1), &knowledge, t_timeout + 1_000).unwrap();
+    assert_eq!(review1.session.status, StudySessionStatus::Submitted);
+    assert_eq!(
+        review1.session.submission_reason.as_deref(),
+        Some("timeout")
+    );
+    assert_eq!(review1.session.answered_count, 2);
+    assert_eq!(review1.session.correct_count, 1);
+    assert_eq!(review1.session.incorrect_count, 1);
+    assert_eq!(review1.session.unanswered_count, 3);
+    assert_eq!(review1.session.score_percent, Some(20.0));
+
+    // Review screen unlocks all explanations, Aho-Corasick spans, and FSRS state
+    assert!(!review1.active_item.is_locked);
+    assert_eq!(review1.active_item.is_correct, Some(true));
+    assert_eq!(review1.active_item.is_unanswered, Some(false));
+    assert_eq!(
+        review1.active_item.key_info_phrases,
+        vec!["mock", "pattern 1"]
+    );
+    assert!(
+        review1
+            .active_item
+            .stem_term_spans
+            .iter()
+            .any(|s| s.canonical_term == "mô hình")
+    );
+    assert!(
+        review1
+            .active_item
+            .key_learning_term_spans
+            .iter()
+            .any(|s| s.canonical_term == "explicit flag")
+    );
+    assert!(review1.active_item.attending_tip.is_some());
+    assert!(review1.active_item.key_learning_point.is_some());
+    assert!(review1.active_item.reference_source.is_some());
+    assert!(
+        review1
+            .active_item
+            .options
+            .iter()
+            .all(|o| o.is_correct.is_some() && o.rationale.is_some())
+    );
+    let exam_srs1 = review1
+        .active_item
+        .srs
+        .as_ref()
+        .expect("FSRS unlocked in Exam Review");
+    assert!(exam_srs1.last_log_id.is_some());
+
+    // Step 3 (which was never reached during exam) is unlocked in Review and marked unanswered + wrong
+    let review3 =
+        get_study_session_state(&mut conn, &sid, Some(3), &knowledge, t_timeout + 2_000).unwrap();
+    assert!(!review3.active_item.is_locked);
+    assert_eq!(review3.active_item.is_unanswered, Some(true));
+    assert_eq!(review3.active_item.is_correct, Some(false));
+    assert_eq!(review3.active_item.selected_option_ordinal, None);
+    assert_eq!(
+        review3.active_item.srs.as_ref().unwrap().advised_rating,
+        SrsRating::Again
+    );
+
+    let srs_logs_count: i64 = conn
+        .query_row("SELECT COUNT(*) FROM srs_review_logs", [], |r| r.get(0))
+        .unwrap();
+    assert_eq!(srs_logs_count, 5);
+
+    // Also confirm observe_session_clock directly triggers timeout when expired
+    let exam2 = create_study_session(
+        &mut conn,
+        CreateStudySessionInput {
+            mode: StudyMode::Exam,
+            title: None,
+            pool: QuestionPoolFilter::All,
+            module_external_ids: vec![],
+            lesson_external_ids: vec![],
+            difficulties: vec![],
+            question_limit: Some(2),
+            keep_case_order: true,
+            shuffle: false,
+            time_limit_seconds: Some(120),
+        },
+        &knowledge,
+        t_timeout + 5_000,
+    )
+    .unwrap();
+    let observed_timeout = observe_session_clock(
+        &mut conn,
+        &exam2.session.id,
+        &knowledge,
+        t_timeout + 5_000 + 121_000,
+    )
+    .unwrap();
+    assert_eq!(
+        observed_timeout.session.status,
+        StudySessionStatus::Submitted
+    );
+    assert_eq!(
+        observed_timeout.session.submission_reason.as_deref(),
+        Some("timeout")
+    );
+
+    // Calling finish_or_abandon_session on an already-submitted session returns SessionNotActive
+    assert!(matches!(
+        finish_or_abandon_session(
+            &mut conn,
+            &exam2.session.id,
+            false,
+            &BTreeMap::new(),
+            &knowledge,
+            t_timeout + 200_000,
+        ),
+        Err(StudySessionError::SessionNotActive(_))
+    ));
+}
+
+#[test]
+fn keep_case_order_never_splits_clinical_case_and_pins_immutable_revisions() {
+    let tmp = tempdir().unwrap();
+    let layout = resolve_windows_data_root(tmp.path()).unwrap();
+    let db_path = layout.db_dir.join("anesthesia.sqlite");
+    let mut conn = open_database(&db_path, &layout.backups_dir).unwrap();
+    let renderer = AshSvgRenderer::new_with_bundled_arimo().unwrap();
+
+    let zip_v1 = tmp.path().join("gmhs_v1.zip");
+    let mut fixture = GmhsSyntheticFixture::new();
+    fixture.write_zip(&zip_v1);
+    import_gmhs_zip(&mut conn, &layout, &renderer, &zip_v1, 1_893_456_000_000).unwrap();
+
+    let knowledge = KnowledgeIndex::rebuild_from_db(&conn).unwrap();
+    let t0 = 1_750_000_000_000i64;
+
+    // Even with small question_limit = 2, keep_case_order = true must keep all 3 steps contiguous
+    let small_limit = create_study_session(
+        &mut conn,
+        CreateStudySessionInput {
+            mode: StudyMode::Tutor,
+            title: None,
+            pool: QuestionPoolFilter::All,
+            module_external_ids: vec![],
+            lesson_external_ids: vec![],
+            difficulties: vec![],
+            question_limit: Some(2),
+            keep_case_order: true,
+            shuffle: false,
+            time_limit_seconds: None,
+        },
+        &knowledge,
+        t0,
+    )
+    .unwrap();
+
+    assert_eq!(small_limit.session.total_items, 3);
+    let ext_ids: Vec<&str> = small_limit
+        .nav_items
+        .iter()
+        .map(|i| i.external_id.as_str())
+        .collect();
+    assert_eq!(ext_ids, vec!["LAB-Q1", "LAB-Q2", "LAB-Q3"]);
+    let step_ords: Vec<Option<i32>> = small_limit
+        .nav_items
+        .iter()
+        .map(|i| i.case_step_ordinal)
+        .collect();
+    assert_eq!(step_ords, vec![Some(1), Some(2), Some(3)]);
+
+    let pinned_rev1 = small_limit.active_item.question_revision_id;
+    let stem_v1 = small_limit.active_item.stem.clone();
+
+    // Import edition 2 updating LAB-Q1's stem
+    let zip_v2 = tmp.path().join("gmhs_v2.zip");
+    fixture.set_edition(2);
+    fixture.set_question_stem("LAB-Q1", "Updated v2 stem for LAB-Q1.");
+    fixture.write_zip(&zip_v2);
+    import_gmhs_zip(&mut conn, &layout, &renderer, &zip_v2, 1_893_456_100_000).unwrap();
+
+    // Existing session stays pinned to immutable v1 revision
+    let existing_after_v2 = get_study_session_state(
+        &mut conn,
+        &small_limit.session.id,
+        Some(1),
+        &knowledge,
+        t0 + 5_000,
+    )
+    .unwrap();
+    assert_eq!(
+        existing_after_v2.active_item.question_revision_id,
+        pinned_rev1
+    );
+    assert_eq!(existing_after_v2.active_item.stem, stem_v1);
+
+    let sub_v1 = submit_tutor_item(
+        &mut conn,
+        &small_limit.session.id,
+        1,
+        2,
+        3_000,
+        &knowledge,
+        t0 + 6_000,
+    )
+    .unwrap();
+    assert_eq!(sub_v1.active_item.question_revision_id, pinned_rev1);
+
+    // New session after edition 2 pins the new active revision
+    let new_session = create_study_session(
+        &mut conn,
+        CreateStudySessionInput {
+            mode: StudyMode::Tutor,
+            title: None,
+            pool: QuestionPoolFilter::All,
+            module_external_ids: vec![],
+            lesson_external_ids: vec![],
+            difficulties: vec![],
+            question_limit: None,
+            keep_case_order: true,
+            shuffle: false,
+            time_limit_seconds: None,
+        },
+        &knowledge,
+        t0 + 10_000,
+    )
+    .unwrap();
+    assert_ne!(new_session.active_item.question_revision_id, pinned_rev1);
+    assert_eq!(new_session.active_item.stem, "Updated v2 stem for LAB-Q1.");
+}
+
+#[test]
+fn pool_filters_shuffle_abandon_vitals_scalars_and_clock_jitter_work_safely() {
+    let (_tmp, mut conn, knowledge) = setup_gmhs_and_knowledge_with_customizer(|fixture| {
+        fixture.question_mut("LAB-Q4").insert(
+            "vitals".to_string(),
+            serde_json::json!({
+                "enabled": true,
+                "rr": "18/min",
+                "bp": "110/70 mmHg",
+                "temp": "37.1 C",
+                "hr": "92 bpm",
+                "spo2": "98%",
+                "etco2": "36 mmHg",
+                "abgOrLabs": [{"flag": "high", "label": "Lactate", "value": "2.9 mmol/L"}]
+            }),
+        );
+    });
+    let t0 = 1_750_000_000_000i64;
+
+    // 2. Filter by module LAB-M1 -> returns LAB-Q2 and LAB-Q4
+    let m1_tutor = create_study_session(
+        &mut conn,
+        CreateStudySessionInput {
+            mode: StudyMode::Tutor,
+            title: None,
+            pool: QuestionPoolFilter::All,
+            module_external_ids: vec!["LAB-M1".to_string()],
+            lesson_external_ids: vec![],
+            difficulties: vec![],
+            question_limit: None,
+            keep_case_order: true,
+            shuffle: false,
+            time_limit_seconds: None,
+        },
+        &knowledge,
+        t0,
+    )
+    .unwrap();
+    assert_eq!(m1_tutor.session.total_items, 2);
+    // LAB-Q2 is unlocked because step 1 (LAB-Q1) is not in this filtered session
+    assert!(!m1_tutor.active_item.is_locked);
+    assert_eq!(m1_tutor.active_item.external_id, "LAB-Q2");
+
+    let q4_state = get_study_session_state(
+        &mut conn,
+        &m1_tutor.session.id,
+        Some(2),
+        &knowledge,
+        t0 + 1_000,
+    )
+    .unwrap();
+    assert_eq!(
+        q4_state.active_item.vitals,
+        Some(BedsideVitals {
+            enabled: true,
+            rr: Some("18/min".to_string()),
+            bp: Some("110/70 mmHg".to_string()),
+            temp: Some("37.1 C".to_string()),
+            hr: Some("92 bpm".to_string()),
+            spo2: Some("98%".to_string()),
+            etco2: Some("36 mmHg".to_string()),
+            abg_or_labs: vec![VitalsLabRow {
+                flag: "high".to_string(),
+                label: "Lactate".to_string(),
+                value: "2.9 mmol/L".to_string(),
+            }],
+        })
+    );
+
+    // Submit only Q2 wrong, leave Q4 unsubmitted, then finish Tutor early -> manual, 1 attempt only
+    submit_tutor_item(
+        &mut conn,
+        &m1_tutor.session.id,
+        1,
+        1,
+        3_000,
+        &knowledge,
+        t0 + 2_000,
+    )
+    .unwrap();
+    let tutor_early = finish_or_abandon_session(
+        &mut conn,
+        &m1_tutor.session.id,
+        false,
+        &BTreeMap::new(),
+        &knowledge,
+        t0 + 3_000,
+    )
+    .unwrap();
+    assert_eq!(tutor_early.session.status, StudySessionStatus::Submitted);
+    assert_eq!(
+        tutor_early.session.submission_reason.as_deref(),
+        Some("manual")
+    );
+    assert_eq!(tutor_early.session.answered_count, 1);
+    assert_eq!(tutor_early.session.incorrect_count, 1);
+    assert_eq!(tutor_early.session.unanswered_count, 1);
+
+    // 3. Test Pool filters: Incorrect -> 1 (LAB-Q2), Unanswered -> 4, DueSrs -> 1 (LAB-Q2 lapses -> due in 10 min)
+    let cat = get_qbank_filter_catalog(&conn, t0 + 3_000).unwrap();
+    assert_eq!(cat.incorrect_count, 1);
+    assert_eq!(cat.unanswered_count, 4);
+    assert_eq!(cat.due_srs_count, 0);
+    let cat_later = get_qbank_filter_catalog(&conn, t0 + 700_000).unwrap();
+    assert_eq!(cat_later.due_srs_count, 1);
+
+    let due_session = create_study_session(
+        &mut conn,
+        CreateStudySessionInput {
+            mode: StudyMode::Tutor,
+            title: None,
+            pool: QuestionPoolFilter::DueSrs,
+            module_external_ids: vec![],
+            lesson_external_ids: vec![],
+            difficulties: vec![],
+            question_limit: None,
+            keep_case_order: true,
+            shuffle: false,
+            time_limit_seconds: None,
+        },
+        &knowledge,
+        t0 + 700_000,
+    )
+    .unwrap();
+    assert_eq!(due_session.session.total_items, 1);
+    assert_eq!(due_session.active_item.external_id, "LAB-Q2");
+
+    // 4. Test shuffle + keep_case_order keeps 3-step case contiguous in step order 1..=3
+    let shuffled = create_study_session(
+        &mut conn,
+        CreateStudySessionInput {
+            mode: StudyMode::Tutor,
+            title: None,
+            pool: QuestionPoolFilter::All,
+            module_external_ids: vec![],
+            lesson_external_ids: vec![],
+            difficulties: vec![],
+            question_limit: None,
+            keep_case_order: true,
+            shuffle: true,
+            time_limit_seconds: None,
+        },
+        &knowledge,
+        t0 + 710_000,
+    )
+    .unwrap();
+    let case_positions: Vec<(usize, i32)> = shuffled
+        .nav_items
+        .iter()
+        .enumerate()
+        .filter_map(|(idx, item)| item.case_step_ordinal.map(|step| (idx, step)))
+        .collect();
+    assert_eq!(case_positions.len(), 3);
+    assert_eq!(case_positions[0].1, 1);
+    assert_eq!(case_positions[1].1, 2);
+    assert_eq!(case_positions[2].1, 3);
+    assert_eq!(case_positions[1].0, case_positions[0].0 + 1);
+    assert_eq!(case_positions[2].0, case_positions[1].0 + 1);
+
+    // Check LAB-Q1 (null vitals_json) yields vitals == None
+    let q1_ord = shuffled
+        .nav_items
+        .iter()
+        .find(|i| i.external_id == "LAB-Q1")
+        .unwrap()
+        .item_ordinal;
+    let q1_detail = get_study_session_state(
+        &mut conn,
+        &shuffled.session.id,
+        Some(q1_ord),
+        &knowledge,
+        t0 + 711_000,
+    )
+    .unwrap();
+    assert_eq!(q1_detail.active_item.vitals, None);
+
+    let advanced =
+        observe_session_clock(&mut conn, &shuffled.session.id, &knowledge, t0 + 712_000).unwrap();
+    assert_eq!(advanced.session.last_observed_epoch_ms, t0 + 712_000);
+
+    // Minor backward jitter (>= started_epoch_ms, < last_observed_epoch_ms) is clamped gracefully
+    let jitter_ok =
+        observe_session_clock(&mut conn, &shuffled.session.id, &knowledge, t0 + 711_500).unwrap();
+    assert_eq!(jitter_ok.session.last_observed_epoch_ms, t0 + 712_000);
+
+    // 5. Test keep_case_order = false unlocks all steps immediately & Exam abandon keeps isolation
+    let exam_abandoned = create_study_session(
+        &mut conn,
+        CreateStudySessionInput {
+            mode: StudyMode::Exam,
+            title: None,
+            pool: QuestionPoolFilter::All,
+            module_external_ids: vec![],
+            lesson_external_ids: vec![],
+            difficulties: vec![],
+            question_limit: None,
+            keep_case_order: false,
+            shuffle: false,
+            time_limit_seconds: Some(300),
+        },
+        &knowledge,
+        t0 + 720_000,
+    )
+    .unwrap();
+    let step2_unlocked = get_study_session_state(
+        &mut conn,
+        &exam_abandoned.session.id,
+        Some(2),
+        &knowledge,
+        t0 + 721_000,
+    )
+    .unwrap();
+    assert!(!step2_unlocked.active_item.is_locked);
+
+    let abandoned = finish_or_abandon_session(
+        &mut conn,
+        &exam_abandoned.session.id,
+        true,
+        &BTreeMap::new(),
+        &knowledge,
+        t0 + 722_000,
+    )
+    .unwrap();
+    assert_eq!(abandoned.session.status, StudySessionStatus::Abandoned);
+    assert_eq!(abandoned.session.submission_reason, None);
+    assert_eq!(abandoned.active_item.attending_tip, None);
+    assert_eq!(abandoned.active_item.srs, None);
+    assert!(abandoned.active_item.key_info_phrases.is_empty());
+    assert!(
+        abandoned
+            .active_item
+            .options
+            .iter()
+            .all(|o| o.is_correct.is_none() && o.rationale.is_none())
+    );
+
+    // Verify camelCase JSON serialization on StudySessionStateDto
+    let json = serde_json::to_value(&q4_state).unwrap();
+    assert!(json.get("session").is_some());
+    assert!(json.get("activeItem").is_some());
+    assert!(json.get("navItems").is_some());
+    assert!(json["activeItem"].get("vitals").is_some());
+    assert!(json["activeItem"]["vitals"].get("abgOrLabs").is_some());
+}

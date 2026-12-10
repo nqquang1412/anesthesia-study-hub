@@ -1,5 +1,5 @@
 use rusqlite::{Connection, OptionalExtension, params};
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 
 use crate::db::DbError;
 use crate::knowledge::{KnowledgeIndex, MatchedTermSpan};
@@ -29,7 +29,7 @@ pub struct QBankPreviewOption {
     pub rationale: String,
 }
 
-#[derive(Debug, Clone, PartialEq, Serialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct QBankPreviewMedia {
     pub ordinal: i32,
@@ -232,7 +232,7 @@ pub fn get_active_question_preview(
     }))
 }
 
-fn load_revision_options(
+pub(crate) fn load_revision_options(
     conn: &Connection,
     revision_id: i64,
 ) -> Result<Vec<QBankPreviewOption>, DbError> {
@@ -262,7 +262,7 @@ fn load_revision_options(
     rows.collect::<Result<Vec<_>, _>>().map_err(DbError::from)
 }
 
-fn load_revision_media(
+pub(crate) fn load_revision_media(
     conn: &Connection,
     revision_id: i64,
 ) -> Result<Vec<QBankPreviewMedia>, DbError> {

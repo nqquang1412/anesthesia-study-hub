@@ -3,6 +3,7 @@ pub mod gmhs_payload;
 pub mod gmhs_zip;
 pub mod importer;
 pub mod preview;
+pub mod session;
 
 pub use canonical_json::{
     DEFAULT_MAX_JSON_NODES, StrictJsonValue, canonical_import_json, parse_strict_json_object,
@@ -18,6 +19,16 @@ pub use importer::{ImportSummary, QBankStats, import_gmhs_zip, query_qbank_stats
 pub use preview::{
     QBankPreviewDetail, QBankPreviewListItem, QBankPreviewMedia, QBankPreviewOption,
     get_active_question_preview, list_active_questions_preview,
+};
+pub use session::{
+    BedsideVitals, ClinicalCaseStepContext, CreateStudySessionInput, QBankFilterCatalog,
+    QBankFilterLessonDto, QBankFilterModuleDto, QuestionPoolFilter, StudyMode, StudySessionError,
+    StudySessionItemDetailDto, StudySessionItemNavDto, StudySessionOptionDto,
+    StudySessionSrsStateDto, StudySessionStateDto, StudySessionStatus, StudySessionSummaryDto,
+    VitalsLabRow, create_study_session, finish_or_abandon_session, get_qbank_filter_catalog,
+    get_study_session_state, list_study_sessions, lock_exam_case_step, observe_session_clock,
+    pause_tutor_session, resume_tutor_session, submit_tutor_item, sweep_expired_exam_sessions,
+    update_session_item_draft,
 };
 
 use thiserror::Error;

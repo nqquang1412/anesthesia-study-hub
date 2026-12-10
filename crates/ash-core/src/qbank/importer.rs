@@ -15,6 +15,7 @@ use crate::qbank::gmhs_payload::{
 };
 use crate::qbank::gmhs_zip::{VerifiedGmhsArchive, read_and_verify_gmhs_zip};
 use crate::svg::{AshSvgRenderer, RENDERER_PROFILE_ID};
+use crate::time::format_epoch_ms_utc;
 
 const QBANK_FTS_ENTITY_KIND: &str = "qbank_question";
 
@@ -977,43 +978,4 @@ fn build_question_fts_fields(
     }
 
     (title, sections.join("\n"))
-}
-
-fn format_epoch_ms_utc(epoch_ms: i64) -> String {
-    let secs = epoch_ms.div_euclid(1000);
-    let millis = epoch_ms.rem_euclid(1000);
-    let days = secs.div_euclid(86_400);
-    let sod = secs.rem_euclid(86_400);
-
-    let hour = sod / 3600;
-    let minute = (sod % 3600) / 60;
-    let second = sod % 60;
-
-    // Howard Hinnant's civil-from-days algorithm
-    let z = days + 719_468;
-    let era = if z >= 0 { z } else { z - 146_096 } / 146_097;
-    let doe = (z - era * 146_097) as u64;
-    let yoe = (doe - doe / 1460 + doe / 36524 - doe / 146_096) / 365;
-    let y = (yoe as i64) + era * 400;
-    let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
-    let mp = (5 * doy + 2) / 153;
-    let d = doy - (153 * mp + 2) / 5 + 1;
-    let m = if mp < 10 { mp + 3 } else { mp - 9 };
-    let year = y + i64::from(m <= 2);
-
-    format!("{year:04}-{m:02}-{d:02}T{hour:02}:{minute:02}:{second:02}.{millis:03}Z")
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn formats_epoch_ms_to_utc_rfc3339() {
-        assert_eq!(format_epoch_ms_utc(0), "1970-01-01T00:00:00.000Z");
-        assert_eq!(
-            format_epoch_ms_utc(1_893_456_000_123),
-            "2030-01-01T00:00:00.123Z"
-        );
-    }
 }
