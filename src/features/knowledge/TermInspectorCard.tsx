@@ -9,6 +9,7 @@ export interface TermInspectorCardProps {
   compact?: boolean;
   onOpenEvidence: (bookId: string, pageIndex: number, highlightId?: string | null) => void;
   onOpenInLibrary?: (bookId: string, pageIndex: number, highlightId?: string | null) => void;
+  onCreateFlashcardFromTerm?: (term: string, item?: TermEvidenceItem) => void;
   onClose?: () => void;
 }
 
@@ -65,6 +66,7 @@ export function TermInspectorCard({
   compact = false,
   onOpenEvidence,
   onOpenInLibrary,
+  onCreateFlashcardFromTerm,
   onClose,
 }: TermInspectorCardProps) {
   return (
@@ -139,10 +141,20 @@ export function TermInspectorCard({
         </div>
       ) : items.length === 0 ? (
         <div
-          className="rounded-lg border border-dashed p-3 text-xs"
+          className="flex flex-col items-start gap-2.5 rounded-lg border border-dashed p-3 text-xs"
           style={{ borderColor: 'var(--border)', color: 'var(--text-muted)' }}
         >
-          Chưa có dẫn chứng cá nhân cho thuật ngữ này trong highlight, thẻ ghi nhớ hoặc dấu trang.
+          <span>Chưa có dẫn chứng cá nhân cho thuật ngữ này trong highlight, thẻ ghi nhớ hoặc dấu trang.</span>
+          {onCreateFlashcardFromTerm && (
+            <button
+              type="button"
+              onClick={() => onCreateFlashcardFromTerm(term)}
+              className="secondary-btn min-h-12 px-3 text-xs md:h-8 md:min-h-8"
+            >
+              <Layers size={13} aria-hidden="true" />
+              <span>Tạo Flashcard</span>
+            </button>
+          )}
         </div>
       ) : (
         <div
@@ -220,22 +232,24 @@ export function TermInspectorCard({
                   </div>
                 )}
 
-                {hasPdfTarget && item.bookId !== null && item.pageIndex !== null && (
+                {(hasPdfTarget || onCreateFlashcardFromTerm) && (
                   <div className="flex flex-wrap items-center gap-2 pt-0.5">
-                    <button
-                      type="button"
-                      onClick={() =>
-                        onOpenEvidence(item.bookId!, item.pageIndex!, item.highlightId)
-                      }
-                      className="primary-btn min-h-12 px-3 text-xs md:h-8 md:min-h-8"
-                    >
-                      <BookOpen size={13} aria-hidden="true" />
-                      <span className="tabular-nums">
-                        Mở trang PDF · tr. {item.pageIndex + 1}
-                      </span>
-                    </button>
+                    {hasPdfTarget && item.bookId !== null && item.pageIndex !== null && (
+                      <button
+                        type="button"
+                        onClick={() =>
+                          onOpenEvidence(item.bookId!, item.pageIndex!, item.highlightId)
+                        }
+                        className="primary-btn min-h-12 px-3 text-xs md:h-8 md:min-h-8"
+                      >
+                        <BookOpen size={13} aria-hidden="true" />
+                        <span className="tabular-nums">
+                          Mở trang PDF · tr. {item.pageIndex + 1}
+                        </span>
+                      </button>
+                    )}
 
-                    {!compact && onOpenInLibrary && (
+                    {hasPdfTarget && item.bookId !== null && item.pageIndex !== null && !compact && onOpenInLibrary && (
                       <button
                         type="button"
                         onClick={() =>
@@ -245,6 +259,17 @@ export function TermInspectorCard({
                       >
                         <ExternalLink size={13} aria-hidden="true" />
                         <span>Mở trong Thư viện</span>
+                      </button>
+                    )}
+
+                    {onCreateFlashcardFromTerm && (
+                      <button
+                        type="button"
+                        onClick={() => onCreateFlashcardFromTerm(term, item)}
+                        className="secondary-btn min-h-12 px-3 text-xs md:h-8 md:min-h-8"
+                      >
+                        <Layers size={13} aria-hidden="true" />
+                        <span>Tạo Flashcard</span>
                       </button>
                     )}
                   </div>

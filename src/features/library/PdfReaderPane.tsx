@@ -41,6 +41,15 @@ import {
   resolveHighlightColorOption,
 } from './PdfPageCanvas';
 
+export interface PdfHighlightClozeTarget {
+  highlightId?: string | null;
+  bookId: string;
+  bookTitle: string;
+  pageIndex: number;
+  quotedText: string;
+  noteText: string;
+}
+
 export interface PdfReaderPaneProps {
   book: LibraryBook;
   compact?: boolean;
@@ -54,6 +63,7 @@ export interface PdfReaderPaneProps {
   onSelectHighlight?: (highlightId: string | null) => void;
   onCurrentPageChange?: (pageIndex: number) => void;
   onBookOpened?: (bookId: string) => void;
+  onCreateClozeFromHighlight?: (target: PdfHighlightClozeTarget) => void;
   onPageTap?: () => void;
   onError?: (message: string) => void;
 }
@@ -108,6 +118,7 @@ export function PdfReaderPane({
   onSelectHighlight,
   onCurrentPageChange,
   onBookOpened,
+  onCreateClozeFromHighlight,
   onPageTap,
   onError,
 }: PdfReaderPaneProps) {
@@ -140,6 +151,8 @@ export function PdfReaderPane({
   onSelectHighlightRef.current = onSelectHighlight;
   const onBookOpenedRef = useRef(onBookOpened);
   onBookOpenedRef.current = onBookOpened;
+  const onCreateClozeFromHighlightRef = useRef(onCreateClozeFromHighlight);
+  onCreateClozeFromHighlightRef.current = onCreateClozeFromHighlight;
   const jumpToPageRef = useRef<number | null>(jumpToPage);
   jumpToPageRef.current = jumpToPage;
 
@@ -1139,6 +1152,61 @@ export function PdfReaderPane({
     }
   };
 
+  const handleCreateClozeFromDraft = async () => {
+    if (!highlightDraft || isSavingHighlight || !onCreateClozeFromHighlightRef.current) {
+      return;
+    }
+    if (highlightDraft.mode === 'edit' && highlightDraft.highlightId) {
+      onCreateClozeFromHighlightRef.current({
+        highlightId: highlightDraft.highlightId,
+        bookId: book.id,
+        bookTitle: book.title,
+        pageIndex: highlightDraft.pageIndex,
+        quotedText: highlightDraft.quotedText,
+        noteText: highlightDraft.noteText,
+      });
+      closeHighlightDraft();
+      return;
+    }
+
+    setIsSavingHighlight(true);
+    setPaneError(null);
+    try {
+      const created = await ashApi.libraryCreateHighlight({
+        bookId: book.id,
+        pageIndex: highlightDraft.pageIndex,
+        rects: highlightDraft.rects,
+        colorKey: highlightDraft.colorKey,
+        quotedText: highlightDraft.quotedText,
+        noteText: highlightDraft.noteText,
+        termTags: highlightDraft.termTags,
+      });
+      if (unmountedRef.current) {
+        return;
+      }
+      const nextList = [...highlights, created];
+      setHighlights(nextList);
+      onHighlightsChangedRef.current?.(nextList);
+      setSelectedHighlightId(created.id);
+      onSelectHighlightRef.current?.(created.id);
+      closeHighlightDraft();
+      onCreateClozeFromHighlightRef.current({
+        highlightId: created.id,
+        bookId: book.id,
+        bookTitle: book.title,
+        pageIndex: created.pageIndex,
+        quotedText: created.quotedText,
+        noteText: created.noteText,
+      });
+    } catch (err) {
+      reportError(String(err));
+    } finally {
+      if (!unmountedRef.current) {
+        setIsSavingHighlight(false);
+      }
+    }
+  };
+
   const handleDeleteHighlight = async (highlightId: string) => {
     if (isSavingHighlight) {
       return;
@@ -1904,7 +1972,17 @@ export function PdfReaderPane({
               </span>
             )}
 
-            <div className="flex items-center gap-2">
+            <div className="flex flex-wrap items-center gap-2">
+              {onCreateClozeFromHighlight && (
+                <button
+                  type="button"
+                  disabled={isSavingHighlight}
+                  onClick={() => void handleCreateClozeFromDraft()}
+                  className="secondary-btn md:h-9"
+                >
+                  {highlightDraft.mode === 'edit' ? 'Tạo thẻ Cloze' : 'Lưu & Tạo Cloze'}
+                </button>
+              )}
               <button
                 type="button"
                 onClick={closeHighlightDraft}

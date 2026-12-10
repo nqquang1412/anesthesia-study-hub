@@ -7,8 +7,9 @@ import {
   type LibraryHighlight,
   type PdfTocItem,
 } from '../../lib/tauriApi';
+import { InlineClozeDrawer } from '../flashcards/InlineClozeDrawer';
 import { isAndroidPlatform, LibrarySidebar } from './LibrarySidebar';
-import { PdfReaderPane } from './PdfReaderPane';
+import { type PdfHighlightClozeTarget, PdfReaderPane } from './PdfReaderPane';
 
 export interface LibraryJumpTarget {
   bookId: string;
@@ -84,6 +85,7 @@ export function LibraryView({
 
   const [mobileDrawerOpen, setMobileDrawerOpen] = useState<boolean>(false);
   const [desktopSidebarOpen, setDesktopSidebarOpen] = useState<boolean>(true);
+  const [inlineClozeTarget, setInlineClozeTarget] = useState<PdfHighlightClozeTarget | null>(null);
 
   useEffect(() => {
     unmountedRef.current = false;
@@ -163,6 +165,7 @@ export function LibraryView({
     setTocItems([]);
     setBookmarks([]);
     setHighlights([]);
+    setInlineClozeTarget(null);
   }, [selectedBookId]);
 
   const handleBookOpened = useCallback((openedBookId: string) => {
@@ -440,20 +443,45 @@ export function LibraryView({
           } flex min-h-0 min-w-0 flex-col`}
         >
           {selectedBook ? (
-            <PdfReaderPane
-              book={selectedBook}
-              jumpToPage={readerJumpPage}
-              jumpSeq={readerJumpSeq}
-              activeHighlightId={activeHighlightId}
-              externalHighlights={highlights}
-              externalBookmarks={bookmarks}
-              onHighlightsChanged={setHighlights}
-              onBookmarksChanged={setBookmarks}
-              onSelectHighlight={setActiveHighlightId}
-              onBookOpened={handleBookOpened}
-              onPageTap={handlePageTap}
-              onError={handleReaderError}
-            />
+            <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
+              <div className="min-h-0 flex-1">
+                <PdfReaderPane
+                  book={selectedBook}
+                  jumpToPage={readerJumpPage}
+                  jumpSeq={readerJumpSeq}
+                  activeHighlightId={activeHighlightId}
+                  externalHighlights={highlights}
+                  externalBookmarks={bookmarks}
+                  onHighlightsChanged={setHighlights}
+                  onBookmarksChanged={setBookmarks}
+                  onSelectHighlight={setActiveHighlightId}
+                  onBookOpened={handleBookOpened}
+                  onCreateClozeFromHighlight={setInlineClozeTarget}
+                  onPageTap={handlePageTap}
+                  onError={handleReaderError}
+                />
+              </div>
+              {inlineClozeTarget && inlineClozeTarget.bookId === selectedBook.id && (
+                <div className="mt-2 shrink-0 overflow-hidden rounded-xl border" style={{ borderColor: 'var(--border)' }}>
+                  <InlineClozeDrawer
+                    seed={{
+                      quotedText: inlineClozeTarget.quotedText,
+                      extraNote: inlineClozeTarget.noteText,
+                      bookId: inlineClozeTarget.bookId,
+                      bookTitle: inlineClozeTarget.bookTitle,
+                      pageIndex: inlineClozeTarget.pageIndex,
+                      highlightId: inlineClozeTarget.highlightId ?? null,
+                      sourceKind: 'libraryHighlight',
+                    }}
+                    compact={true}
+                    onClose={() => setInlineClozeTarget(null)}
+                    onSaved={(card) => {
+                      setStatusMessage(`Đã tạo thẻ Cloze vào ${card.deckName}.`);
+                    }}
+                  />
+                </div>
+              )}
+            </div>
           ) : (
             <div
               className="flex h-full min-h-80 flex-col items-center justify-center gap-3 rounded-xl border border-dashed p-6 text-center"

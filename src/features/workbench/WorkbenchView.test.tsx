@@ -1,0 +1,1318 @@
+import { act } from 'react';
+import { createRoot, type Root } from 'react-dom/client';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+
+vi.mock('../../lib/tauriApi', () => ({
+  ashApi: {
+    spikeGetRuntimeInfo: vi.fn(),
+    libraryListBooks: vi.fn(),
+    libraryGetBook: vi.fn(),
+    libraryGetToc: vi.fn(),
+    libraryOpenBook: vi.fn(),
+    libraryCloseBook: vi.fn(),
+    libraryGetPageMetricsWindow: vi.fn(),
+    libraryGetPageTextLayout: vi.fn(),
+    libraryPrefetchPages: vi.fn(),
+    libraryListHighlights: vi.fn(),
+    libraryCreateHighlight: vi.fn(),
+    libraryUpdateHighlight: vi.fn(),
+    libraryDeleteHighlight: vi.fn(),
+    librarySuggestTermTags: vi.fn(),
+    libraryListBookmarks: vi.fn(),
+    libraryCreateBookmark: vi.fn(),
+    libraryUpdateBookmark: vi.fn(),
+    libraryDeleteBookmark: vi.fn(),
+    libraryResolvePrintedPage: vi.fn(),
+    librarySaveReadingPosition: vi.fn(),
+    libraryBeginBookSearch: vi.fn(),
+    libraryCancelBookSearch: vi.fn(),
+    librarySearchBookBatch: vi.fn(),
+    knowledgeLookupTerm: vi.fn(),
+    knowledgeResolveCitation: vi.fn(),
+    qbankListPreviewQuestions: vi.fn(),
+    qbankGetPreviewQuestion: vi.fn(),
+    qbankGetFilterCatalog: vi.fn(),
+    studyListSessions: vi.fn(),
+    studyCreateSession: vi.fn(),
+    studyGetSessionState: vi.fn(),
+    studyObserveClock: vi.fn(),
+    studyUpdateItemDraft: vi.fn(),
+    studyLockExamCaseStep: vi.fn(),
+    studySubmitTutorItem: vi.fn(),
+    studyPauseTutorSession: vi.fn(),
+    studyResumeTutorSession: vi.fn(),
+    studyFinishOrAbandonSession: vi.fn(),
+    srsOverrideReview: vi.fn(),
+    flashcardListDecks: vi.fn(),
+    flashcardCreateCard: vi.fn(),
+  },
+}));
+
+import {
+  ashApi,
+  type FlashcardDeckRecord,
+  type FlashcardRecord,
+  type LibraryBook,
+  type LibraryHighlight,
+  type PdfPageMetrics,
+  type QBankFilterCatalog,
+  type SrsReviewOutcome,
+  type StudySessionItemDetailDto,
+  type StudySessionStateDto,
+} from '../../lib/tauriApi';
+import { TermInspectorCard } from '../knowledge/TermInspectorCard';
+import { LibraryView } from '../library/LibraryView';
+import { WorkbenchView } from './WorkbenchView';
+
+const mockedApi = vi.mocked(ashApi);
+
+const BOOK_MILLER: LibraryBook = {
+  id: '11111111-1111-4111-8111-111111111111',
+  title: "Miller's Anesthesia, 9th ed.",
+  authors: 'Michael A. Gropper',
+  citationAliases: ['Millers', 'Miller'],
+  pageLabelOffset: 0,
+  fileRelPath: 'library/books/11111111-1111-4111-8111-111111111111.pdf',
+  fileSha256: 'a'.repeat(64),
+  pageCount: 30,
+  fileSizeBytes: 512000,
+  lastOpenedMs: 1000,
+  createdMs: 1000,
+  updatedMs: 1000,
+};
+
+const SVG_SHA = 'c'.repeat(64);
+const TUTOR_STEM = 'Bệnh nhân tăng thân nhiệt ác tính cần truyền Dantrolene ngay lập tức.';
+const TUTOR_KEY_POINT = 'Truyền tĩnh mạch nhanh Dantrolene 2.5 mg/kg.';
+
+const DEFAULT_DECK: FlashcardDeckRecord = {
+  id: 'deck-default',
+  name: 'Bộ thẻ mặc định',
+  description: null,
+  colorToken: 'teal',
+  sortOrder: 0,
+  isDefault: true,
+  cardCount: 0,
+  createdMs: 1000,
+  updatedMs: 1000,
+};
+
+const FILTER_CATALOG: QBankFilterCatalog = {
+  totalQuestions: 4,
+  unansweredCount: 3,
+  dueSrsCount: 1,
+  incorrectCount: 0,
+  flaggedCount: 0,
+  modules: [
+    {
+      externalId: 'MOD-1',
+      code: 1,
+      name: 'Cấp cứu Gây mê',
+      orderIndex: 1,
+      questionCount: 4,
+      lessons: [
+        {
+          externalId: 'LES-1',
+          moduleExternalId: 'MOD-1',
+          name: 'Sốt cao ác tính',
+          orderIndex: 1,
+          questionCount: 4,
+        },
+      ],
+    },
+  ],
+};
+
+function makeMetrics(pageCount: number): PdfPageMetrics[] {
+  return Array.from({ length: pageCount }, (_, i) => ({
+    pageIndex: i,
+    widthPt: 612,
+    heightPt: 792,
+    label: String(i + 1),
+  }));
+}
+
+function setViewportDesktop(desktop: boolean) {
+  Object.defineProperty(window, 'innerWidth', {
+    writable: true,
+    configurable: true,
+    value: desktop ? 1280 : 390,
+  });
+  window.matchMedia = vi.fn().mockImplementation((query: string) => ({
+    matches: query.includes('min-width: 768px') ? desktop : false,
+    media: query,
+    onchange: null,
+    addListener: vi.fn(),
+    removeListener: vi.fn(),
+    addEventListener: vi.fn(),
+    removeEventListener: vi.fn(),
+    dispatchEvent: vi.fn(),
+  }));
+}
+
+function makeTutorItem(submitted: boolean, itemOrdinal = 1): StudySessionItemDetailDto {
+  const isItem2 = itemOrdinal === 2;
+  const stem = isItem2 ? 'Câu thứ hai không có manh mối.' : TUTOR_STEM;
+  return {
+    sessionItemId: 100 + itemOrdinal,
+    itemOrdinal,
+    questionId: 100 + itemOrdinal,
+    questionRevisionId: 1000 + itemOrdinal,
+    externalId: isItem2 ? 'MH-02' : 'MH-01',
+    moduleExternalId: 'MOD-1',
+    moduleName: 'Cấp cứu Gây mê',
+    lessonExternalId: 'LES-1',
+    lessonName: 'Sốt cao ác tính',
+    difficulty: 3,
+    isLocked: false,
+    isFlagged: false,
+    isSubmitted: submitted,
+    draftOptionOrdinal: submitted ? 1 : null,
+    selectedOptionOrdinal: submitted ? 1 : null,
+    isCorrect: submitted ? true : null,
+    isUnanswered: submitted ? false : null,
+    activeFocusMs: submitted ? 1200 : null,
+    stem,
+    keyInfoPhrases: isItem2 ? [] : ['tăng thân nhiệt ác tính', 'truyền Dantrolene'],
+    stemTermSpans: isItem2
+      ? []
+      : [
+          {
+            startUtf16: stem.indexOf('Dantrolene'),
+            endUtf16: stem.indexOf('Dantrolene') + 'Dantrolene'.length,
+            matchedText: 'Dantrolene',
+            canonicalTerm: 'dantrolene',
+            evidenceCount: 1,
+          },
+        ],
+    vitals: isItem2
+      ? null
+      : {
+          enabled: true,
+          hr: '118 /phút',
+          bp: '92/58 mmHg',
+          spo2: '94%',
+          etco2: '72 mmHg',
+          rr: '28 /phút',
+          temp: '38,9 °C',
+          abgOrLabs: [
+            { flag: 'high', label: 'K+', value: '6,1 mmol/L' },
+            { flag: 'normal', label: 'Na+', value: '139 mmol/L' },
+          ],
+        },
+    media: isItem2
+      ? []
+      : [
+          {
+            ordinal: 1,
+            assetSha256: SVG_SHA,
+            width: 480,
+            height: 220,
+            caption: 'Sơ đồ cấp cứu MH',
+          },
+        ],
+    options: [
+      {
+        ordinal: 1,
+        optionLabel: 'A',
+        optionText: 'Ngừng Sevoflurane và truyền Dantrolene',
+        isCorrect: submitted ? true : null,
+        rationale: submitted ? 'Dantrolene ức chế kênh RyR1.' : null,
+      },
+      {
+        ordinal: 2,
+        optionLabel: 'B',
+        optionText: 'Tiếp tục tăng nồng độ Sevoflurane',
+        isCorrect: submitted ? false : null,
+        rationale: submitted ? 'Thuốc mê bốc hơi làm nặng thêm cơn.' : null,
+      },
+      {
+        ordinal: 3,
+        optionLabel: 'C',
+        optionText: 'Tiêm thêm Succinylcholine',
+        isCorrect: submitted ? false : null,
+        rationale: submitted ? 'Succinylcholine là tác nhân khởi phát.' : null,
+      },
+      {
+        ordinal: 4,
+        optionLabel: 'D',
+        optionText: 'Chờ theo dõi thêm 30 phút',
+        isCorrect: submitted ? false : null,
+        rationale: submitted ? 'Trì hoãn làm tăng tử vong.' : null,
+      },
+    ],
+    attendingTip: submitted ? 'Theo dõi EtCO2 tăng sớm trước khi sốt cao.' : null,
+    keyLearningPoint: submitted ? TUTOR_KEY_POINT : null,
+    keyLearningTermSpans: submitted
+      ? [
+          {
+            startUtf16: TUTOR_KEY_POINT.indexOf('Dantrolene'),
+            endUtf16: TUTOR_KEY_POINT.indexOf('Dantrolene') + 'Dantrolene'.length,
+            matchedText: 'Dantrolene',
+            canonicalTerm: 'dantrolene',
+            evidenceCount: 1,
+          },
+        ]
+      : [],
+    referenceSource: submitted ? "Miller's Anesthesia, 9th ed., tr. 15" : null,
+    caseContext: null,
+    srs: submitted
+      ? {
+          cardId: 'qbank:1:MH-01',
+          state: 'learning',
+          stability: 2.5,
+          difficulty: 5.0,
+          scheduledDays: 1,
+          dueEpochMs: 1_750_086_400_000,
+          lastReviewEpochMs: 1_750_000_000_000,
+          reps: 1,
+          lapses: 0,
+          isSuspended: false,
+          lastLogId: 'log-1',
+          currentRating: 'good',
+          ratingSource: 'auto',
+          advisedRating: 'good',
+          advisedReasonCode: 'too_fast_for_easy',
+          intervalPreviews: [
+            { rating: 1, scheduledDays: 0, dueEpochMs: 1_750_000_600_000, labelVi: '10 phút' },
+            { rating: 2, scheduledDays: 1, dueEpochMs: 1_750_086_400_000, labelVi: '1 ngày' },
+            { rating: 3, scheduledDays: 3, dueEpochMs: 1_750_259_200_000, labelVi: '3 ngày' },
+            { rating: 4, scheduledDays: 7, dueEpochMs: 1_750_604_800_000, labelVi: '7 ngày' },
+          ],
+        }
+      : null,
+  };
+}
+
+function makeTutorState(submitted: boolean, currentOrdinal = 1): StudySessionStateDto {
+  return {
+    session: {
+      id: 'sess-tutor-1',
+      mode: 'tutor',
+      status: 'inProgress',
+      title: 'Tutor · 2 câu',
+      keepCaseOrder: true,
+      totalItems: 2,
+      currentItemOrdinal: currentOrdinal,
+      timeLimitSeconds: null,
+      startedEpochMs: 1_750_000_000_000,
+      deadlineEpochMs: null,
+      lastObservedEpochMs: 1_750_000_001_000,
+      remainingMs: null,
+      pausedEpochMs: null,
+      submittedEpochMs: null,
+      abandonedEpochMs: null,
+      submissionReason: null,
+      answeredCount: submitted ? 1 : 0,
+      correctCount: submitted ? 1 : 0,
+      incorrectCount: 0,
+      unansweredCount: submitted ? 1 : 2,
+      scorePercent: submitted ? 100 : null,
+      createdAtUtc: '2026-01-01T00:00:00Z',
+      updatedAtUtc: '2026-01-01T00:00:00Z',
+    },
+    activeItem: makeTutorItem(submitted, currentOrdinal),
+    navItems: [
+      {
+        sessionItemId: 101,
+        itemOrdinal: 1,
+        questionId: 101,
+        externalId: 'MH-01',
+        isLocked: false,
+        isFlagged: false,
+        isSubmitted: submitted,
+        hasDraft: submitted,
+        draftOptionOrdinal: submitted ? 1 : null,
+        isCorrect: submitted ? true : null,
+        isUnanswered: submitted ? false : null,
+        caseStepOrdinal: null,
+        caseTotalSteps: null,
+      },
+      {
+        sessionItemId: 102,
+        itemOrdinal: 2,
+        questionId: 102,
+        externalId: 'MH-02',
+        isLocked: false,
+        isFlagged: false,
+        isSubmitted: false,
+        hasDraft: false,
+        draftOptionOrdinal: null,
+        isCorrect: null,
+        isUnanswered: null,
+        caseStepOrdinal: null,
+        caseTotalSteps: null,
+      },
+    ],
+  };
+}
+
+let container: HTMLDivElement | null = null;
+let root: Root | null = null;
+
+beforeEach(() => {
+  container = document.createElement('div');
+  document.body.appendChild(container);
+  root = createRoot(container);
+
+  vi.resetAllMocks();
+  setViewportDesktop(true);
+
+  mockedApi.spikeGetRuntimeInfo.mockResolvedValue({
+    platform: 'windows',
+    dataRoot: 'd:\\Dev\\anesthesia-study-hub-rs\\data',
+    booksDir: 'd:\\Dev\\anesthesia-study-hub-rs\\data\\library\\books',
+    maxCacheBytes: 96 * 1024 * 1024,
+    maxOpenDocs: 2,
+  });
+  mockedApi.libraryListBooks.mockResolvedValue([BOOK_MILLER]);
+  mockedApi.libraryGetBook.mockResolvedValue(BOOK_MILLER);
+  mockedApi.libraryGetToc.mockResolvedValue([]);
+  mockedApi.libraryOpenBook.mockResolvedValue({
+    book: BOOK_MILLER,
+    metadata: {
+      bookId: BOOK_MILLER.id,
+      pageCount: 30,
+      firstPageWidthPt: 612,
+      firstPageHeightPt: 792,
+      title: BOOK_MILLER.title,
+      author: BOOK_MILLER.authors,
+      openMs: 6,
+    },
+    position: null,
+  });
+  mockedApi.libraryCloseBook.mockResolvedValue(undefined);
+  mockedApi.libraryGetPageMetricsWindow.mockImplementation(async (_id, start, count) =>
+    makeMetrics(30).slice(start, start + count),
+  );
+  mockedApi.libraryGetPageTextLayout.mockImplementation(async (_id, pageIndex) => ({
+    page_index: pageIndex,
+    width_pt: 612,
+    height_pt: 792,
+    spans: [{ text: 'Dantrolene 2.5 mg/kg IV', x: 0.1, y: 0.2, w: 0.3, h: 0.03 }],
+  }));
+  mockedApi.libraryPrefetchPages.mockResolvedValue(undefined);
+  mockedApi.libraryListHighlights.mockResolvedValue([
+    {
+      id: 'hl-dantrolene-1',
+      bookId: BOOK_MILLER.id,
+      pageIndex: 14,
+      rects: [{ x: 0.1, y: 0.2, w: 0.3, h: 0.03 }],
+      colorKey: 'amber',
+      quotedText: 'Liều nạp Dantrolene khởi đầu là 2,5 mg/kg tiêm tĩnh mạch nhanh.',
+      noteText: 'Pha 20 mg trong 60 mL nước cất.',
+      termTags: ['Dantrolene'],
+      createdMs: 1000,
+      updatedMs: 1000,
+    },
+  ] satisfies LibraryHighlight[]);
+  mockedApi.libraryListBookmarks.mockResolvedValue([]);
+  mockedApi.librarySuggestTermTags.mockResolvedValue(['Dantrolene']);
+  mockedApi.libraryResolvePrintedPage.mockResolvedValue(null);
+  mockedApi.librarySaveReadingPosition.mockResolvedValue({
+    bookId: BOOK_MILLER.id,
+    pageIndex: 14,
+    scrollOffsetPermille: 0,
+    zoomPermille: 1000,
+    updatedMs: 1000,
+  });
+  mockedApi.libraryBeginBookSearch.mockResolvedValue(1);
+  mockedApi.libraryCancelBookSearch.mockResolvedValue(1);
+  mockedApi.librarySearchBookBatch.mockResolvedValue({
+    query: '',
+    scannedPages: 0,
+    nextPageIndex: null,
+    done: true,
+    cancelled: false,
+    hits: [],
+  });
+  mockedApi.knowledgeLookupTerm.mockResolvedValue([
+    {
+      sourceKind: 'highlightTag',
+      sourceId: 'hl-dantrolene-1',
+      bookId: BOOK_MILLER.id,
+      bookTitle: BOOK_MILLER.title,
+      pageIndex: 14,
+      highlightId: 'hl-dantrolene-1',
+      quoteText: 'Liều nạp Dantrolene khởi đầu là 2,5 mg/kg tiêm tĩnh mạch nhanh.',
+      noteText: 'Pha 20 mg trong 60 mL nước cất.',
+      extraContext: null,
+      updatedMs: 5000,
+    },
+  ]);
+  mockedApi.knowledgeResolveCitation.mockResolvedValue({
+    bookId: BOOK_MILLER.id,
+    bookTitle: BOOK_MILLER.title,
+    pageIndex: 14,
+    printedPage: '15',
+    confidence: 'exact',
+  });
+  mockedApi.qbankGetFilterCatalog.mockResolvedValue(FILTER_CATALOG);
+  mockedApi.studyListSessions.mockResolvedValue([]);
+  mockedApi.studyUpdateItemDraft.mockResolvedValue(undefined);
+  mockedApi.flashcardListDecks.mockResolvedValue([DEFAULT_DECK]);
+  mockedApi.flashcardCreateCard.mockResolvedValue({
+    id: 'fc-created-1',
+    deckId: 'deck-default',
+    deckName: 'Bộ thẻ mặc định',
+    cardType: 'cloze',
+    front: 'Liều nạp {{...}} khởi đầu là 2,5 mg/kg.',
+    back: '',
+    clozeTemplate: 'Liều nạp {{c1::Dantrolene}} khởi đầu là 2,5 mg/kg.',
+    extraNote: null,
+    imageRefs: [],
+    sourceKind: 'libraryHighlight',
+    sourceRef: {},
+    sourceQuestionId: null,
+    sourceHighlightId: 'hl-dantrolene-1',
+    bookId: BOOK_MILLER.id,
+    bookTitle: BOOK_MILLER.title,
+    pageIndex: 14,
+    isSuspended: false,
+    dueEpochMs: 1_750_000_000_000,
+    createdMs: 1_750_000_000_000,
+    updatedMs: 1_750_000_000_000,
+  } satisfies FlashcardRecord);
+  mockedApi.qbankListPreviewQuestions.mockResolvedValue([]);
+  mockedApi.qbankGetPreviewQuestion.mockResolvedValue(null);
+});
+
+afterEach(async () => {
+  if (root) {
+    await act(async () => {
+      root?.unmount();
+    });
+  }
+  container?.remove();
+  container = null;
+  root = null;
+  vi.useRealTimers();
+});
+
+describe('WorkbenchView', () => {
+  it('runs_tutor_flow_with_faithful_vitals_clue_toggle_fsrs_override_split_pdf_swap_and_inline_cloze', async () => {
+    mockedApi.studyCreateSession.mockResolvedValueOnce(makeTutorState(false, 1));
+    mockedApi.studySubmitTutorItem.mockResolvedValueOnce(makeTutorState(true, 1));
+    mockedApi.studyGetSessionState.mockResolvedValueOnce(makeTutorState(false, 2));
+
+    const overrideOutcome: SrsReviewOutcome = {
+      card: {
+        cardId: 'qbank:1:MH-01',
+        cardKind: 'qbank',
+        questionId: 101,
+        flashcardId: null,
+        pinnedRevisionId: 1001,
+        schedulerVersion: 'fsrs-5',
+        state: 'review',
+        stability: 8.4,
+        difficulty: 4.5,
+        elapsedDays: 0,
+        scheduledDays: 7,
+        dueEpochMs: 1_750_604_800_000,
+        lastReviewEpochMs: 1_750_000_000_000,
+        reps: 1,
+        lapses: 0,
+        isSuspended: false,
+        createdMs: 1_750_000_000_000,
+        updatedMs: 1_750_000_005_000,
+      },
+      log: {
+        id: 'log-2',
+        cardId: 'qbank:1:MH-01',
+        idempotencyKey: 'override-1',
+        supersedesLogId: 'log-1',
+        attemptId: 1,
+        rating: 'easy',
+        ratingSource: 'userOverride',
+        stateBefore: 'learning',
+        stateAfter: 'review',
+        stabilityBefore: 2.5,
+        stabilityAfter: 8.4,
+        difficultyBefore: 5.0,
+        difficultyAfter: 4.5,
+        elapsedDays: 0,
+        scheduledDays: 7,
+        reviewEpochMs: 1_750_000_000_000,
+        dueEpochMsAfter: 1_750_604_800_000,
+        activeFocusMs: 1200,
+        schedulerVersion: 'fsrs-5',
+        sourceDeviceId: 'dev-1',
+        createdMs: 1_750_000_005_000,
+      },
+      idempotentReplay: false,
+      intervalPreviews: [
+        { rating: 1, scheduledDays: 0, dueEpochMs: 1_750_000_600_000, labelVi: '10 phút' },
+        { rating: 2, scheduledDays: 1, dueEpochMs: 1_750_086_400_000, labelVi: '1 ngày' },
+        { rating: 3, scheduledDays: 3, dueEpochMs: 1_750_259_200_000, labelVi: '3 ngày' },
+        { rating: 4, scheduledDays: 7, dueEpochMs: 1_750_604_800_000, labelVi: '7 ngày' },
+      ],
+    };
+    mockedApi.srsOverrideReview.mockResolvedValueOnce(overrideOutcome);
+
+    await act(async () => {
+      root!.render(<WorkbenchView />);
+    });
+
+    // Launch Tutor session from StudySetupPanel
+    const startTutorBtn = Array.from(container!.querySelectorAll('button')).find((b) =>
+      b.textContent?.includes('Bắt đầu phiên Tutor'),
+    ) as HTMLButtonElement;
+    expect(startTutorBtn).toBeDefined();
+
+    await act(async () => {
+      startTutorBtn.click();
+    });
+
+    expect(mockedApi.studyCreateSession).toHaveBeenCalledTimes(1);
+
+    // Bedside Vitals: scalar values rendered faithfully without invented abnormal classes; abgOrLabs uses source flag
+    const vitalsBar = container!.querySelector('[aria-label="Dải sinh hiệu lâm sàng"]') as HTMLElement;
+    expect(vitalsBar).not.toBeNull();
+    expect(vitalsBar.textContent).toContain('118 /phút');
+    expect(vitalsBar.textContent).toContain('92/58 mmHg');
+    const scalarChips = Array.from(vitalsBar.querySelectorAll('.vital-chip'));
+    expect(scalarChips.length).toBe(6);
+    expect(scalarChips.every((el) => !el.getAttribute('data-abg-flag'))).toBe(true);
+    expect(vitalsBar.querySelector('[data-abg-flag="high"]')).not.toBeNull();
+    expect(vitalsBar.querySelector('[data-abg-flag="normal"]')).toBeNull();
+    expect(vitalsBar.textContent).toContain('K+');
+    expect(vitalsBar.textContent).toContain('Na+');
+
+    // Clue toggle via H shortcut
+    expect(container!.querySelectorAll('mark.clue-mark')).toHaveLength(0);
+    await act(async () => {
+      window.dispatchEvent(new KeyboardEvent('keydown', { key: 'h', bubbles: true }));
+    });
+    expect(container!.querySelectorAll('mark.clue-mark').length).toBeGreaterThan(0);
+
+    await act(async () => {
+      window.dispatchEvent(new KeyboardEvent('keydown', { key: 'h', bubbles: true }));
+    });
+    expect(container!.querySelectorAll('mark.clue-mark')).toHaveLength(0);
+
+    // Select option 1 with '1' shortcut and submit with 'Enter'
+    await act(async () => {
+      window.dispatchEvent(new KeyboardEvent('keydown', { key: '1', bubbles: true }));
+    });
+    expect(mockedApi.studyUpdateItemDraft).toHaveBeenCalledWith('sess-tutor-1', 1, 1, null);
+
+    await act(async () => {
+      window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+    });
+    expect(mockedApi.studySubmitTutorItem).toHaveBeenCalledWith(
+      'sess-tutor-1',
+      1,
+      1,
+      expect.any(Number),
+    );
+
+    // Explanation + SVG media + RatingAdvisor + 4 FSRS-5 buttons visible
+    expect(container!.textContent).toContain('Dantrolene ức chế kênh RyR1.');
+    expect(
+      container!.querySelector(`img[src="https://ashmedia.localhost/svg/${SVG_SHA}?scale=1000"]`),
+    ).not.toBeNull();
+    const rateButtons = Array.from(container!.querySelectorAll('button.rate-btn')) as HTMLButtonElement[];
+    expect(rateButtons).toHaveLength(4);
+    expect(rateButtons[2].classList.contains('is-advised')).toBe(true);
+
+    // 1-tap FSRS override to Easy (4)
+    await act(async () => {
+      rateButtons[3].click();
+    });
+    expect(mockedApi.srsOverrideReview).toHaveBeenCalledWith('log-1', 4, expect.any(String));
+    const updatedRateButtons = Array.from(
+      container!.querySelectorAll('button.rate-btn'),
+    ) as HTMLButtonElement[];
+    expect(updatedRateButtons[3].classList.contains('is-advised')).toBe(true);
+
+    // Click Term link -> opens TermInspectorCard in right split pane
+    const termBtn = container!.querySelector('button.term-link') as HTMLButtonElement;
+    await act(async () => {
+      termBtn.click();
+    });
+    expect(mockedApi.knowledgeLookupTerm).toHaveBeenCalledWith('dantrolene');
+    expect(container!.textContent).toContain('Pha 20 mg trong 60 mL nước cất.');
+
+    // Click "Mở trang PDF bên cạnh" -> opens PdfReaderPane on page 14
+    const openPdfBtn = Array.from(container!.querySelectorAll('button')).find((b) =>
+      b.textContent?.includes('Mở trang PDF'),
+    ) as HTMLButtonElement;
+    await act(async () => {
+      openPdfBtn.click();
+    });
+    expect(mockedApi.libraryOpenBook).toHaveBeenCalledWith(BOOK_MILLER.id);
+    expect(container!.querySelector('[data-page-canvas="14"]')).not.toBeNull();
+
+    // Alt+S swaps sides
+    const deskPane = container!.querySelector('.desk-pane') as HTMLElement;
+    const splitPane = container!.querySelector('.split-pane') as HTMLElement;
+    expect(deskPane.style.order).toBe('1');
+    expect(splitPane.style.order).toBe('3');
+    await act(async () => {
+      window.dispatchEvent(new KeyboardEvent('keydown', { key: 's', altKey: true, bubbles: true }));
+    });
+    expect(deskPane.style.order).toBe('3');
+    expect(splitPane.style.order).toBe('1');
+
+    // Click highlight pin inside split PdfReaderPane -> "Tạo thẻ Cloze" -> InlineClozeDrawer -> Lưu vào FSRS
+    const hlPin = container!.querySelector('[data-highlight-pin="hl-dantrolene-1"]') as HTMLButtonElement;
+    expect(hlPin).not.toBeNull();
+    await act(async () => {
+      hlPin.click();
+    });
+
+    const createClozeFromHlBtn = Array.from(container!.querySelectorAll('button')).find((b) =>
+      b.textContent?.includes('Tạo thẻ Cloze'),
+    ) as HTMLButtonElement;
+    expect(createClozeFromHlBtn).toBeDefined();
+    await act(async () => {
+      createClozeFromHlBtn.click();
+    });
+
+    const inlineDrawer = container!.querySelector('.inline-cloze-drawer') as HTMLElement;
+    expect(inlineDrawer).not.toBeNull();
+    const clozeTextarea = inlineDrawer.querySelector('textarea') as HTMLTextAreaElement;
+    expect(clozeTextarea.value).toContain('Dantrolene');
+
+    // Select "Dantrolene" and click "Bọc {{c1::...}}"
+    const dStart = clozeTextarea.value.indexOf('Dantrolene');
+    clozeTextarea.setSelectionRange(dStart, dStart + 'Dantrolene'.length);
+    const wrapBtn = Array.from(inlineDrawer.querySelectorAll('button')).find((b) =>
+      b.textContent?.includes('Bọc {{c1::...}}'),
+    ) as HTMLButtonElement;
+    await act(async () => {
+      wrapBtn.click();
+    });
+    expect(clozeTextarea.value).toContain('{{c1::Dantrolene}}');
+
+    const saveClozeBtn = Array.from(inlineDrawer.querySelectorAll('button')).find((b) =>
+      b.textContent?.includes('Lưu vào FSRS'),
+    ) as HTMLButtonElement;
+    await act(async () => {
+      saveClozeBtn.click();
+    });
+    expect(mockedApi.flashcardCreateCard).toHaveBeenCalledWith(
+      expect.objectContaining({
+        cardType: 'cloze',
+        sourceKind: 'libraryHighlight',
+        sourceHighlightId: 'hl-dantrolene-1',
+      }),
+    );
+
+    // Ctrl+\ closes Split View and closes opened PDF book cleanly
+    await act(async () => {
+      window.dispatchEvent(new KeyboardEvent('keydown', { key: '\\', ctrlKey: true, bubbles: true }));
+    });
+    expect(container!.querySelector('.split-pane')).toBeNull();
+    expect(mockedApi.libraryCloseBook).toHaveBeenCalledWith(BOOK_MILLER.id);
+
+    // Jump to item 2 (no keyInfoPhrases) -> H button must be hidden
+    const item2NavBtn = Array.from(container!.querySelectorAll('.workbench-subbar button')).find(
+      (b) => b.textContent?.trim() === '2',
+    ) as HTMLButtonElement;
+    await act(async () => {
+      item2NavBtn.click();
+    });
+    expect(
+      Array.from(container!.querySelectorAll('.workbench-subbar button')).find((b) =>
+        b.textContent?.includes('Manh mối'),
+      ),
+    ).toBeUndefined();
+  });
+
+  it('enforces_strict_exam_isolation_sequential_case_lock_utc_timeout_and_exam_review_unlock', async () => {
+    vi.useFakeTimers();
+
+    const makeExamState = (opts: {
+      status: 'inProgress' | 'submitted';
+      activeOrdinal: number;
+      step1Committed: boolean;
+      remainingMs: number | null;
+    }): StudySessionStateDto => {
+      const { status, activeOrdinal, step1Committed, remainingMs } = opts;
+      const isSubmittedExam = status === 'submitted';
+      const step2Locked = !isSubmittedExam && !step1Committed;
+
+      const buildExamItem = (ord: 1 | 2): StudySessionItemDetailDto => {
+        if (ord === 2 && step2Locked) {
+          return {
+            sessionItemId: 202,
+            itemOrdinal: 2,
+            questionId: 202,
+            questionRevisionId: 2002,
+            externalId: 'CASE-02',
+            moduleExternalId: 'MOD-1',
+            moduleName: 'Cấp cứu Gây mê',
+            lessonExternalId: 'LES-1',
+            lessonName: 'Đường thở khó',
+            difficulty: 4,
+            isLocked: true,
+            isFlagged: false,
+            isSubmitted: false,
+            draftOptionOrdinal: null,
+            selectedOptionOrdinal: null,
+            isCorrect: null,
+            isUnanswered: null,
+            activeFocusMs: null,
+            stem: '',
+            keyInfoPhrases: [],
+            stemTermSpans: [],
+            vitals: null,
+            media: [],
+            options: [],
+            attendingTip: null,
+            keyLearningPoint: null,
+            keyLearningTermSpans: [],
+            referenceSource: null,
+            caseContext: {
+              caseRevisionId: 10,
+              caseExternalId: 'CASE-1',
+              scenarioBase: 'Bệnh nhân nữ 42 tuổi khởi mê chuỗi nhanh với Rocuronium.',
+              stepOrdinal: 2,
+              totalSteps: 2,
+              stepNewInfo: null,
+              previousStepItemOrdinal: 1,
+            },
+            srs: null,
+          };
+        }
+
+        const stem =
+          ord === 1
+            ? 'Không đặt được nội khí quản và không thông khí được sau Rocuronium.'
+            : 'Bước 2: Xuất hiện ngộ độc thuốc tê với QRS giãn rộng.';
+        return {
+          sessionItemId: 200 + ord,
+          itemOrdinal: 200 + ord - 200,
+          questionId: 200 + ord,
+          questionRevisionId: 2000 + ord,
+          externalId: ord === 1 ? 'CASE-01' : 'CASE-02',
+          moduleExternalId: 'MOD-1',
+          moduleName: 'Cấp cứu Gây mê',
+          lessonExternalId: 'LES-1',
+          lessonName: 'Đường thở khó',
+          difficulty: 4,
+          isLocked: false,
+          isFlagged: false,
+          isSubmitted: ord === 1 ? step1Committed || isSubmittedExam : isSubmittedExam,
+          draftOptionOrdinal: ord === 1 && step1Committed ? 2 : null,
+          selectedOptionOrdinal: isSubmittedExam ? (ord === 1 ? 2 : null) : null,
+          isCorrect: isSubmittedExam ? ord === 1 : null,
+          isUnanswered: isSubmittedExam ? ord === 2 : null,
+          activeFocusMs: isSubmittedExam ? 2400 : null,
+          stem,
+          keyInfoPhrases: isSubmittedExam ? ['Rocuronium'] : [],
+          stemTermSpans: isSubmittedExam
+            ? [
+                {
+                  startUtf16: Math.max(0, stem.indexOf('Rocuronium')),
+                  endUtf16: Math.max(0, stem.indexOf('Rocuronium')) + 'Rocuronium'.length,
+                  matchedText: 'Rocuronium',
+                  canonicalTerm: 'rocuronium',
+                  evidenceCount: 1,
+                },
+              ]
+            : [],
+          vitals: null,
+          media: [],
+          options: [
+            {
+              ordinal: 1,
+              optionLabel: 'A',
+              optionText: 'Neostigmine',
+              isCorrect: isSubmittedExam ? false : null,
+              rationale: isSubmittedExam ? 'Không hóa giải được phong bế sâu.' : null,
+            },
+            {
+              ordinal: 2,
+              optionLabel: 'B',
+              optionText: 'Sugammadex 16 mg/kg IV',
+              isCorrect: isSubmittedExam ? true : null,
+              rationale: isSubmittedExam ? 'Hóa giải tức thì liều giải cứu.' : null,
+            },
+          ],
+          attendingTip: isSubmittedExam ? 'Chuẩn bị đường thở phẫu thuật.' : null,
+          keyLearningPoint: isSubmittedExam ? 'Sugammadex 16 mg/kg.' : null,
+          keyLearningTermSpans: [],
+          referenceSource: isSubmittedExam ? "Miller's Anesthesia, 9th ed., tr. 15" : null,
+          caseContext: {
+            caseRevisionId: 10,
+            caseExternalId: 'CASE-1',
+            scenarioBase: 'Bệnh nhân nữ 42 tuổi khởi mê chuỗi nhanh với Rocuronium.',
+            stepOrdinal: ord,
+            totalSteps: 2,
+            stepNewInfo: ord === 1 ? 'Bước 1: SpO2 tụt còn 84%.' : 'Bước 2: Co giật sau phong bế.',
+            previousStepItemOrdinal: ord === 2 ? 1 : null,
+          },
+          srs: isSubmittedExam
+            ? {
+                cardId: `qbank:1:CASE-0${ord}`,
+                state: 'learning',
+                stability: 2.1,
+                difficulty: 5.2,
+                scheduledDays: 1,
+                dueEpochMs: 1_750_086_400_000,
+                lastReviewEpochMs: 1_750_000_000_000,
+                reps: 1,
+                lapses: 0,
+                isSuspended: false,
+                lastLogId: `exam-log-${ord}`,
+                currentRating: ord === 1 ? 'good' : 'again',
+                ratingSource: 'auto',
+                advisedRating: ord === 1 ? 'good' : 'again',
+                advisedReasonCode: ord === 1 ? 'standard_correct' : 'unanswered',
+                intervalPreviews: [
+                  { rating: 1, scheduledDays: 0, dueEpochMs: 1_750_000_600_000, labelVi: '10 phút' },
+                  { rating: 2, scheduledDays: 1, dueEpochMs: 1_750_086_400_000, labelVi: '1 ngày' },
+                  { rating: 3, scheduledDays: 3, dueEpochMs: 1_750_259_200_000, labelVi: '3 ngày' },
+                  { rating: 4, scheduledDays: 7, dueEpochMs: 1_750_604_800_000, labelVi: '7 ngày' },
+                ],
+              }
+            : null,
+        };
+      };
+
+      return {
+        session: {
+          id: 'sess-exam-1',
+          mode: 'exam',
+          status,
+          title: 'Exam · 2 câu',
+          keepCaseOrder: true,
+          totalItems: 2,
+          currentItemOrdinal: activeOrdinal,
+          timeLimitSeconds: 3,
+          startedEpochMs: 1_750_000_000_000,
+          deadlineEpochMs: 1_750_000_003_000,
+          lastObservedEpochMs: isSubmittedExam ? 1_750_000_003_000 : 1_750_000_000_000,
+          remainingMs,
+          pausedEpochMs: null,
+          submittedEpochMs: isSubmittedExam ? 1_750_000_003_000 : null,
+          abandonedEpochMs: null,
+          submissionReason: isSubmittedExam ? 'timeout' : null,
+          answeredCount: isSubmittedExam ? 1 : 0,
+          correctCount: isSubmittedExam ? 1 : 0,
+          incorrectCount: 0,
+          unansweredCount: isSubmittedExam ? 1 : 2,
+          scorePercent: isSubmittedExam ? 50 : null,
+          createdAtUtc: '2026-01-01T00:00:00Z',
+          updatedAtUtc: '2026-01-01T00:00:00Z',
+        },
+        activeItem: buildExamItem(activeOrdinal as 1 | 2),
+        navItems: [
+          {
+            sessionItemId: 201,
+            itemOrdinal: 1,
+            questionId: 201,
+            externalId: 'CASE-01',
+            isLocked: false,
+            isFlagged: false,
+            isSubmitted: step1Committed || isSubmittedExam,
+            hasDraft: step1Committed,
+            draftOptionOrdinal: step1Committed ? 2 : null,
+            isCorrect: isSubmittedExam ? true : null,
+            isUnanswered: isSubmittedExam ? false : null,
+            caseStepOrdinal: 1,
+            caseTotalSteps: 2,
+          },
+          {
+            sessionItemId: 202,
+            itemOrdinal: 2,
+            questionId: 202,
+            externalId: 'CASE-02',
+            isLocked: step2Locked,
+            isFlagged: false,
+            isSubmitted: isSubmittedExam,
+            hasDraft: false,
+            draftOptionOrdinal: null,
+            isCorrect: isSubmittedExam ? false : null,
+            isUnanswered: isSubmittedExam ? true : null,
+            caseStepOrdinal: 2,
+            caseTotalSteps: 2,
+          },
+        ],
+      };
+    };
+
+    const onFocusedModeChange = vi.fn();
+
+    mockedApi.studyCreateSession.mockResolvedValueOnce(
+      makeExamState({ status: 'inProgress', activeOrdinal: 1, step1Committed: false, remainingMs: 3000 }),
+    );
+    mockedApi.studyGetSessionState
+      .mockResolvedValueOnce(
+        makeExamState({ status: 'inProgress', activeOrdinal: 2, step1Committed: false, remainingMs: 3000 }),
+      )
+      .mockResolvedValueOnce(
+        makeExamState({ status: 'inProgress', activeOrdinal: 1, step1Committed: false, remainingMs: 3000 }),
+      )
+      .mockResolvedValueOnce(
+        makeExamState({ status: 'inProgress', activeOrdinal: 1, step1Committed: true, remainingMs: 2500 }),
+      );
+    mockedApi.studyLockExamCaseStep.mockResolvedValueOnce(
+      makeExamState({ status: 'inProgress', activeOrdinal: 2, step1Committed: true, remainingMs: 2500 }),
+    );
+    mockedApi.studyObserveClock.mockResolvedValueOnce(
+      makeExamState({ status: 'submitted', activeOrdinal: 1, step1Committed: true, remainingMs: null }),
+    );
+
+    await act(async () => {
+      root!.render(<WorkbenchView onFocusedModeChange={onFocusedModeChange} />);
+    });
+
+    const examRadioBtn = Array.from(container!.querySelectorAll('button')).find((b) =>
+      b.textContent?.startsWith('Exam'),
+    ) as HTMLButtonElement;
+    expect(examRadioBtn).toBeDefined();
+    await act(async () => {
+      examRadioBtn.click();
+    });
+
+    const startExamBtn = Array.from(container!.querySelectorAll('button')).find((b) =>
+      b.textContent?.includes('Bắt đầu bài thi Exam'),
+    ) as HTMLButtonElement;
+    await act(async () => {
+      startExamBtn.click();
+    });
+
+    // Strict Exam locks focus mode, hides H, Split PDF, Pause, FSRS, TermInspectorCard, MobileEvidenceSheet
+    expect(onFocusedModeChange).toHaveBeenCalledWith(true);
+    expect(
+      Array.from(container!.querySelectorAll('button')).find((b) =>
+        b.textContent?.includes('Manh mối'),
+      ),
+    ).toBeUndefined();
+    expect(
+      Array.from(container!.querySelectorAll('button')).find((b) =>
+        b.textContent?.includes('Chia đôi'),
+      ),
+    ).toBeUndefined();
+    expect(
+      Array.from(container!.querySelectorAll('button')).find((b) =>
+        b.textContent?.includes('Tạm dừng'),
+      ),
+    ).toBeUndefined();
+    expect(container!.querySelector('.fsrs-row')).toBeNull();
+    expect(container!.querySelector('.bottom-sheet')).toBeNull();
+
+    // Shortcuts Ctrl+\, H, C must stay locked during Exam
+    await act(async () => {
+      window.dispatchEvent(new KeyboardEvent('keydown', { key: '\\', ctrlKey: true, bubbles: true }));
+      window.dispatchEvent(new KeyboardEvent('keydown', { key: 'h', bubbles: true }));
+      window.dispatchEvent(new KeyboardEvent('keydown', { key: 'c', bubbles: true }));
+    });
+    expect(container!.querySelector('.split-pane')).toBeNull();
+    expect(container!.querySelector('.inline-cloze-drawer')).toBeNull();
+
+    // Navigate to locked step 2 -> shows locked notice
+    const nav2 = Array.from(container!.querySelectorAll('.workbench-subbar button')).find(
+      (b) => b.textContent?.trim() === '2',
+    ) as HTMLButtonElement;
+    await act(async () => {
+      nav2.click();
+    });
+    expect(container!.textContent).toContain('Hoàn thành bước trước để mở bước này');
+    expect(container!.querySelectorAll('.option-btn')).toHaveLength(0);
+
+    // Jump back to step 1, pick option 2, click "Khóa bước & sang bước tiếp"
+    const backBtn = Array.from(container!.querySelectorAll('button')).find((b) =>
+      b.textContent?.includes('Quay lại bước trước'),
+    ) as HTMLButtonElement;
+    await act(async () => {
+      backBtn.click();
+    });
+
+    const opt2 = container!.querySelectorAll('button.option-btn')[1] as HTMLButtonElement;
+    await act(async () => {
+      opt2.click();
+    });
+
+    const lockStepBtn = Array.from(container!.querySelectorAll('button')).find((b) =>
+      b.textContent?.includes('Khóa bước & sang bước tiếp'),
+    ) as HTMLButtonElement;
+    expect(lockStepBtn).toBeDefined();
+    await act(async () => {
+      lockStepBtn.click();
+    });
+
+    expect(mockedApi.studyLockExamCaseStep).toHaveBeenCalledWith('sess-exam-1', 1, 2);
+    // Step 2 is now unlocked!
+    expect(container!.textContent).toContain('Xuất hiện ngộ độc thuốc tê');
+
+    // Navigate back to step 1 -> options must be disabled after committing step
+    const nav1 = Array.from(container!.querySelectorAll('.workbench-subbar button')).find(
+      (b) => b.textContent?.trim() === '1',
+    ) as HTMLButtonElement;
+    await act(async () => {
+      nav1.click();
+    });
+    const step1Options = Array.from(
+      container!.querySelectorAll('button.option-btn'),
+    ) as HTMLButtonElement[];
+    expect(step1Options.every((b) => b.disabled)).toBe(true);
+
+    // Advance clock past deadline -> triggers studyObserveClock and unlocks Exam Review
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(3100);
+    });
+    expect(mockedApi.studyObserveClock).toHaveBeenCalledWith('sess-exam-1');
+    expect(onFocusedModeChange).toHaveBeenLastCalledWith(false);
+
+    // Exam Review unlocks explanations, FSRS-5 buttons, H clues, and Split PDF!
+    expect(container!.textContent).toContain('Hóa giải tức thì liều giải cứu.');
+    expect(container!.querySelectorAll('button.rate-btn')).toHaveLength(4);
+    expect(
+      Array.from(container!.querySelectorAll('button')).find((b) =>
+        b.textContent?.includes('Chia đôi'),
+      ),
+    ).toBeDefined();
+  });
+
+  it('guards_ime_telex_vni_composition_and_inline_cloze_inputs_from_shortcuts', async () => {
+    mockedApi.studyCreateSession.mockResolvedValueOnce(makeTutorState(false, 1));
+
+    await act(async () => {
+      root!.render(<WorkbenchView />);
+    });
+
+    const startTutorBtn = Array.from(container!.querySelectorAll('button')).find((b) =>
+      b.textContent?.includes('Bắt đầu phiên Tutor'),
+    ) as HTMLButtonElement;
+    await act(async () => {
+      startTutorBtn.click();
+    });
+
+    // Simulate active IME composition (Telex/VNI)
+    await act(async () => {
+      window.dispatchEvent(new CompositionEvent('compositionstart', { bubbles: true }));
+    });
+    await act(async () => {
+      window.dispatchEvent(new KeyboardEvent('keydown', { key: '1', bubbles: true }));
+      window.dispatchEvent(new KeyboardEvent('keydown', { key: 'h', bubbles: true }));
+      window.dispatchEvent(new KeyboardEvent('keydown', { key: 'c', bubbles: true }));
+      window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+      window.dispatchEvent(new KeyboardEvent('keydown', { key: '\\', ctrlKey: true, bubbles: true }));
+    });
+    expect(mockedApi.studyUpdateItemDraft).not.toHaveBeenCalled();
+    expect(mockedApi.studySubmitTutorItem).not.toHaveBeenCalled();
+    expect(container!.querySelectorAll('mark.clue-mark')).toHaveLength(0);
+    expect(container!.querySelector('.inline-cloze-drawer')).toBeNull();
+    expect(container!.querySelector('.split-pane')).toBeNull();
+
+    // Also reject keyCode 229 / isComposing: true even without compositionstart
+    await act(async () => {
+      window.dispatchEvent(new CompositionEvent('compositionend', { bubbles: true }));
+    });
+    await act(async () => {
+      window.dispatchEvent(
+        new KeyboardEvent('keydown', { key: 'h', isComposing: true, bubbles: true }),
+      );
+      window.dispatchEvent(
+        new KeyboardEvent('keydown', { key: '1', keyCode: 229, bubbles: true }),
+      );
+    });
+    expect(mockedApi.studyUpdateItemDraft).not.toHaveBeenCalled();
+    expect(container!.querySelectorAll('mark.clue-mark')).toHaveLength(0);
+
+    // Press 'c' normally to open InlineClozeDrawer, then focus its textarea -> shortcuts inside textarea must NOT trigger
+    await act(async () => {
+      window.dispatchEvent(new KeyboardEvent('keydown', { key: 'c', bubbles: true }));
+    });
+    const drawer = container!.querySelector('.inline-cloze-drawer') as HTMLElement;
+    expect(drawer).not.toBeNull();
+    const textarea = drawer.querySelector('textarea') as HTMLTextAreaElement;
+    textarea.focus();
+
+    await act(async () => {
+      textarea.dispatchEvent(new KeyboardEvent('keydown', { key: '1', bubbles: true }));
+      textarea.dispatchEvent(new KeyboardEvent('keydown', { key: 'h', bubbles: true }));
+      textarea.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+    });
+    expect(mockedApi.studyUpdateItemDraft).not.toHaveBeenCalled();
+    expect(mockedApi.studySubmitTutorItem).not.toHaveBeenCalled();
+    expect(container!.querySelectorAll('mark.clue-mark')).toHaveLength(0);
+  });
+
+  it('wires_create_cloze_into_LibraryView_and_TermInspectorCard', async () => {
+    await act(async () => {
+      root!.render(
+        <LibraryView
+          jumpTarget={{
+            bookId: BOOK_MILLER.id,
+            pageIndex: 14,
+            seq: 1,
+          }}
+        />,
+      );
+    });
+
+    const hlPin = container!.querySelector('[data-highlight-pin="hl-dantrolene-1"]') as HTMLButtonElement;
+    expect(hlPin).not.toBeNull();
+    await act(async () => {
+      hlPin.click();
+    });
+
+    const createClozeBtn = Array.from(container!.querySelectorAll('button')).find((b) =>
+      b.textContent?.includes('Tạo thẻ Cloze'),
+    ) as HTMLButtonElement;
+    expect(createClozeBtn).toBeDefined();
+    await act(async () => {
+      createClozeBtn.click();
+    });
+    expect(container!.querySelector('.inline-cloze-drawer')).not.toBeNull();
+
+    const onCreateFlashcardFromTerm = vi.fn();
+    await act(async () => {
+      root!.render(
+        <TermInspectorCard
+          term="dantrolene"
+          items={[
+            {
+              sourceKind: 'highlightTag',
+              sourceId: 'hl-dantrolene-1',
+              bookId: BOOK_MILLER.id,
+              bookTitle: BOOK_MILLER.title,
+              pageIndex: 14,
+              highlightId: 'hl-dantrolene-1',
+              quoteText: 'Liều nạp Dantrolene 2,5 mg/kg.',
+              noteText: '',
+              extraContext: null,
+              updatedMs: 1000,
+            },
+          ]}
+          onOpenEvidence={vi.fn()}
+          onCreateFlashcardFromTerm={onCreateFlashcardFromTerm}
+        />,
+      );
+    });
+
+    const createFromTermBtn = Array.from(container!.querySelectorAll('button')).find((b) =>
+      b.textContent?.includes('Tạo Flashcard'),
+    ) as HTMLButtonElement;
+    expect(createFromTermBtn).toBeDefined();
+    await act(async () => {
+      createFromTermBtn.click();
+    });
+    expect(onCreateFlashcardFromTerm).toHaveBeenCalledWith(
+      'dantrolene',
+      expect.objectContaining({ sourceId: 'hl-dantrolene-1' }),
+    );
+  });
+
+  it('supports_splitter_drag_clamping_quick_preview_and_mobile_evidence_sheet', async () => {
+    setViewportDesktop(true);
+    mockedApi.studyCreateSession.mockResolvedValueOnce(makeTutorState(true, 1));
+
+    await act(async () => {
+      root!.render(<WorkbenchView />);
+    });
+
+    const startTutorBtn = Array.from(container!.querySelectorAll('button')).find((b) =>
+      b.textContent?.includes('Bắt đầu phiên Tutor'),
+    ) as HTMLButtonElement;
+    await act(async () => {
+      startTutorBtn.click();
+    });
+
+    // Open Split PDF via Ctrl+\ and drag splitter to clamp between 35% and 65%
+    await act(async () => {
+      window.dispatchEvent(new KeyboardEvent('keydown', { key: '\\', ctrlKey: true, bubbles: true }));
+    });
+    const splitHost = container!.querySelector('.split-host') as HTMLElement;
+    const splitter = container!.querySelector('.splitter') as HTMLElement;
+    expect(splitHost).not.toBeNull();
+    expect(splitter).not.toBeNull();
+
+    vi.spyOn(splitHost, 'getBoundingClientRect').mockReturnValue({
+      left: 0,
+      top: 0,
+      right: 1000,
+      bottom: 600,
+      width: 1000,
+      height: 600,
+      x: 0,
+      y: 0,
+      toJSON: () => ({}),
+    });
+
+    await act(async () => {
+      splitter.dispatchEvent(new MouseEvent('pointerdown', { bubbles: true, clientX: 500 }));
+    });
+    await act(async () => {
+      window.dispatchEvent(new MouseEvent('pointermove', { bubbles: true, clientX: 800 }));
+    });
+    await act(async () => {
+      window.dispatchEvent(new MouseEvent('pointerup', { bubbles: true, clientX: 800 }));
+    });
+    expect((container!.querySelector('.desk-pane') as HTMLElement).style.width).toBe('65%');
+    expect((container!.querySelector('.split-pane') as HTMLElement).style.width).toBe('35%');
+
+    // Re-mount on Mobile viewport and open citation inside 72% Bottom Evidence Sheet
+    setViewportDesktop(false);
+    mockedApi.studyCreateSession.mockResolvedValueOnce(makeTutorState(true, 1));
+    await act(async () => {
+      root!.render(<WorkbenchView key="mobile-wb" />);
+    });
+    const mobStartTutorBtn = Array.from(container!.querySelectorAll('button')).find((b) =>
+      b.textContent?.includes('Bắt đầu phiên Tutor'),
+    ) as HTMLButtonElement;
+    await act(async () => {
+      mobStartTutorBtn.click();
+    });
+
+    const citationBtn = container!.querySelector(
+      'button[data-testid="workbench-citation-btn"]',
+    ) as HTMLButtonElement;
+    expect(citationBtn).not.toBeNull();
+    await act(async () => {
+      citationBtn.click();
+    });
+
+    expect(container!.querySelector('.bottom-sheet.is-open')).not.toBeNull();
+
+    // Quick QBank Preview fallback renders cleanly when selectedQuestionId is passed
+    mockedApi.qbankListPreviewQuestions.mockResolvedValueOnce([
+      {
+        questionId: 301,
+        externalId: 'QB-301',
+        moduleName: 'Dược lý Gây mê',
+        lessonName: 'Thuốc tê',
+        stemExcerpt: 'Điều trị ngộ độc thuốc tê toàn thân.',
+        referenceSource: "Miller's Anesthesia, 9th ed., tr. 15",
+        hasSvg: false,
+      },
+    ]);
+    mockedApi.qbankGetPreviewQuestion.mockResolvedValueOnce({
+      questionId: 301,
+      revisionId: 3001,
+      externalId: 'QB-301',
+      moduleName: 'Dược lý Gây mê',
+      lessonName: 'Thuốc tê',
+      difficulty: 2,
+      stem: 'Điều trị ngộ độc thuốc tê toàn thân.',
+      stemTermSpans: [],
+      options: [
+        {
+          ordinal: 1,
+          optionLabel: 'A',
+          optionText: 'Lipid Emulsion 20%',
+          isCorrect: true,
+          rationale: 'Nhũ dịch lipid kéo thuốc tê ra khỏi mô đích.',
+        },
+      ],
+      attendingTip: 'Tránh Vasopressin.',
+      keyLearningPoint: 'Bolus Lipid Emulsion 20% 1,5 mL/kg.',
+      keyLearningTermSpans: [],
+      referenceSource: "Miller's Anesthesia, 9th ed., tr. 15",
+      media: [],
+    });
+
+    await act(async () => {
+      root!.render(<WorkbenchView selectedQuestionId={301} />);
+    });
+    expect(container!.textContent).toContain('QB-301');
+    expect(container!.textContent).toContain('Điều trị ngộ độc thuốc tê toàn thân.');
+  });
+});
