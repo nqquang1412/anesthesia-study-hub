@@ -987,4 +987,183 @@ describe('LibraryView resilience & mobile targets', () => {
     expect(mockedApi.libraryGetToc).toHaveBeenCalledWith(TEST_BOOK.id);
     expect(container!.textContent).toContain('Chương 1: Đường thở khó');
   });
+
+  it('collapses_chapter_toc_by_default_and_filters_subitems_cleanly', async () => {
+    mockedApi.libraryGetToc.mockResolvedValueOnce([
+      {
+        title: '1. Phạm vi thực hành gây mê',
+        pageIndex: 144,
+        depth: 0,
+        children: [
+          { title: 'Điểm cốt lõi chương 1', pageIndex: 145, depth: 1, children: [] },
+          { title: 'Giới thiệu', pageIndex: 146, depth: 1, children: [] },
+        ],
+      },
+      {
+        title: '2. Gây mê và công bằng y tế',
+        pageIndex: 153,
+        depth: 0,
+        children: [{ title: 'Phần 1: Tổng quan', pageIndex: 154, depth: 1, children: [] }],
+      },
+      {
+        title: '3. Quản lý đường thở',
+        pageIndex: 200,
+        depth: 0,
+        children: [{ title: 'Đặt nội khí quản thức tỉnh', pageIndex: 210, depth: 1, children: [] }],
+      },
+      {
+        title: '4. Hồi sức tuần hoàn',
+        pageIndex: 250,
+        depth: 0,
+        children: [],
+      },
+    ]);
+
+    await act(async () => {
+      root!.render(<LibraryView />);
+    });
+
+    // Chapters start collapsed by default -> sub-items are hidden
+    expect(container!.textContent).toContain('1. Phạm vi thực hành gây mê');
+    expect(container!.textContent).not.toContain('Điểm cốt lõi chương 1');
+
+    // Expanding chapter 1 shows only its sub-items
+    const toggleCh1 = container!.querySelector('button[data-toc-toggle="toc-0"]') as HTMLButtonElement;
+    expect(toggleCh1).not.toBeNull();
+    await act(async () => {
+      toggleCh1.click();
+    });
+    expect(container!.textContent).toContain('Điểm cốt lõi chương 1');
+    expect(container!.textContent).not.toContain('Phần 1: Tổng quan');
+
+    // Quick filter searches across all sub-items and auto-expands matching parents
+    const filterInput = container!.querySelector('input[aria-label="Lọc mục lục"]') as HTMLInputElement;
+    await act(async () => {
+      const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')?.set;
+      setter?.call(filterInput, 'thuc tinh');
+      filterInput.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    expect(container!.textContent).toContain('Đặt nội khí quản thức tỉnh');
+    expect(container!.textContent).toContain('3. Quản lý đường thở');
+    expect(container!.textContent).not.toContain('1. Phạm vi thực hành gây mê');
+
+    // Clear filter and test Mở tất cả / Thu gọn
+    await act(async () => {
+      const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')?.set;
+      setter?.call(filterInput, '');
+      filterInput.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    const toggleAllBtn = container!.querySelector(
+      'button[data-testid="toc-expand-collapse-all"]',
+    ) as HTMLButtonElement;
+    await act(async () => {
+      toggleAllBtn.click(); // expand all (Thu gọn -> or Mở tất cả depending on chapter 1 still open -> Thu gọn first)
+    });
+    // Collapse all then expand all cleanly
+    if (!container!.textContent?.includes('Phần 1: Tổng quan')) {
+      await act(async () => {
+        toggleAllBtn.click();
+      });
+    }
+    expect(container!.textContent).toContain('Phần 1: Tổng quan');
+    expect(container!.textContent).toContain('Đặt nội khí quản thức tỉnh');
+  });
+
+  it('supports_ctrl_wheel_zoom_custom_badge_and_quiet_one_click_selection_pill', async () => {
+    mockedApi.libraryCreateHighlight.mockResolvedValueOnce({
+      id: 'hl-quick-1',
+      bookId: TEST_BOOK.id,
+      pageIndex: 0,
+      rects: [{ x: 0.1, y: 0.2, w: 0.2, h: 0.03 }],
+      colorKey: 'teal',
+      quotedText: 'Trang1',
+      noteText: '',
+      termTags: [],
+      createdMs: 1000,
+      updatedMs: 1000,
+    });
+
+    await act(async () => {
+      root!.render(<PdfReaderPane book={TEST_BOOK} jumpToPage={0} />);
+    });
+
+    const viewport = container!.querySelector('section > div.overflow-auto') as HTMLDivElement;
+    const wheelEv = new WheelEvent('wheel', {
+      bubbles: true,
+      cancelable: true,
+      ctrlKey: true,
+      deltaY: -120,
+    });
+    await act(async () => {
+      viewport.dispatchEvent(wheelEv);
+    });
+    expect(wheelEv.defaultPrevented).toBe(true);
+    expect(container!.querySelector('section')?.getAttribute('data-scale-permille')).toBe('1100');
+    expect(container!.querySelector('[data-testid="pdf-custom-zoom-badge"]')?.textContent).toBe('110%');
+
+    // Ctrl+0 resets zoom cleanly back to 100%
+    await act(async () => {
+      window.dispatchEvent(new KeyboardEvent('keydown', { key: '0', ctrlKey: true, bubbles: true }));
+    });
+    expect(container!.querySelector('section')?.getAttribute('data-scale-permille')).toBe('1000');
+
+    // Mouse drag selection on desktop shows floating pill WITHOUT auto-opening full modal dialog
+    const page0 = container!.querySelector('[data-page-canvas="0"]') as HTMLElement;
+    const span0 = page0.querySelector('.pdf-text-span') as HTMLElement;
+    vi.spyOn(page0, 'getBoundingClientRect').mockReturnValue({
+      left: 0,
+      top: 0,
+      right: 600,
+      bottom: 800,
+      width: 600,
+      height: 800,
+      x: 0,
+      y: 0,
+      toJSON: () => ({}),
+    });
+    const range = document.createRange();
+    range.setStart(span0.firstChild!, 0);
+    range.setEnd(span0.firstChild!, span0.textContent!.length);
+    Object.defineProperty(range, 'getClientRects', {
+      configurable: true,
+      value: () => [
+        { left: 60, top: 160, right: 180, bottom: 184, width: 120, height: 24, x: 60, y: 160, toJSON: () => ({}) },
+      ],
+    });
+    const sel = window.getSelection()!;
+    sel.removeAllRanges();
+    sel.addRange(range);
+
+    await act(async () => {
+      page0.dispatchEvent(new MouseEvent('mouseup', { bubbles: true, cancelable: true }));
+    });
+
+    expect(container!.querySelector('div[role="dialog"]')).toBeNull();
+    const popover = container!.querySelector('[data-testid="pdf-selection-popover"]');
+    expect(popover).not.toBeNull();
+
+    // 1-click quick highlight color saves directly without opening dialog
+    const tealDot = container!.querySelector('[data-testid="quick-hl-teal"]') as HTMLButtonElement;
+    await act(async () => {
+      tealDot.click();
+    });
+
+    expect(mockedApi.libraryCreateHighlight).toHaveBeenCalledTimes(1);
+    const callArg = mockedApi.libraryCreateHighlight.mock.calls[0][0];
+    expect(callArg).toMatchObject({
+      bookId: TEST_BOOK.id,
+      pageIndex: 0,
+      colorKey: 'teal',
+      quotedText: 'Trang1',
+      noteText: '',
+      termTags: [],
+    });
+    expect(callArg.rects).toHaveLength(1);
+    expect(callArg.rects[0].x).toBeCloseTo(0.1, 5);
+    expect(callArg.rects[0].y).toBeCloseTo(0.2, 5);
+    expect(callArg.rects[0].w).toBeCloseTo(0.2, 5);
+    expect(callArg.rects[0].h).toBeCloseTo(0.03, 5);
+    expect(container!.querySelector('div[role="dialog"]')).toBeNull();
+    expect(container!.querySelector('[data-testid="pdf-selection-popover"]')).toBeNull();
+  });
 });

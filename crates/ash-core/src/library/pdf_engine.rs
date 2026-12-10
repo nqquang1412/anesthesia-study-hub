@@ -297,12 +297,22 @@ fn bind_pdfium_library(
     }
 }
 
+const BASE_RENDER_DPI: f32 = 192.0;
+const MAX_RENDER_WIDTH_PX: i32 = 4800;
+const MAX_RENDER_HEIGHT_PX: i32 = 6400;
+
 fn compute_target_page_size(width_pt: f32, height_pt: f32, scale_permille: u32) -> (i32, i32) {
     let safe_w = width_pt.max(1.0);
     let safe_h = height_pt.max(1.0);
     let scale_factor = (scale_permille as f32) / 1000.0;
-    let target_w = ((safe_w * scale_factor * (96.0 / 72.0)).round() as i32).clamp(160, 3600);
-    let target_h = ((target_w as f32 * (safe_h / safe_w)).round() as i32).max(1);
+    let mut target_w = ((safe_w * scale_factor * (BASE_RENDER_DPI / 72.0)).round() as i32)
+        .clamp(320, MAX_RENDER_WIDTH_PX);
+    let mut target_h = ((target_w as f32 * (safe_h / safe_w)).round() as i32).max(1);
+    if target_h > MAX_RENDER_HEIGHT_PX {
+        target_h = MAX_RENDER_HEIGHT_PX;
+        target_w = ((target_h as f32 * (safe_w / safe_h)).round() as i32)
+            .clamp(320, MAX_RENDER_WIDTH_PX);
+    }
     (target_w, target_h)
 }
 
@@ -358,7 +368,12 @@ fn render_raw_page_tile(
 
     let bitmap = match tile {
         TileRegion::Full => {
-            let config = PdfRenderConfig::new().set_fixed_size(full_w, full_h);
+            let config = PdfRenderConfig::new()
+                .set_fixed_size(full_w, full_h)
+                .set_clear_color(PdfColor::WHITE)
+                .set_text_smoothing(true)
+                .set_image_smoothing(true)
+                .set_path_smoothing(true);
             page.render_with_config(&config)
                 .map_err(|e| PdfError::RenderFailed(format!("render page {page_index}: {e}")))?
         }
@@ -386,7 +401,10 @@ fn render_raw_page_tile(
             let config = PdfRenderConfig::new()
                 .set_fixed_size(full_w, full_h)
                 .set_origin(-tile_x, -tile_y)
-                .set_clear_color(PdfColor::WHITE);
+                .set_clear_color(PdfColor::WHITE)
+                .set_text_smoothing(true)
+                .set_image_smoothing(true)
+                .set_path_smoothing(true);
             page.render_into_bitmap_with_config(&mut bmp, &config).map_err(|e| {
                 PdfError::RenderFailed(format!(
                     "render quad tile ({row},{col}) page {page_index}: {e}"
@@ -450,13 +468,18 @@ fn extract_layout_and_label_from_page(
     let mut max_b = 0.0f32;
     let mut word_line_y = 0.0f32;
     let mut word_line_h = 0.0f32;
+    let mut has_loose_x = false;
+    let mut word_loose_x = 0.0f32;
+    let mut word_loose_r = 0.0f32;
 
     let flush_word = |spans: &mut Vec<PdfCharBox>,
                       active_text: &mut String,
                       min_x: f32,
                       min_y: f32,
                       max_r: f32,
-                      max_b: f32| {
+                      max_b: f32,
+                      has_loose_x: &mut bool| {
+        *has_loose_x = false;
         if !active_text.is_empty() {
             let w = (max_r - min_x).clamp(0.0, 1.0 - min_x);
             let h = (max_b - min_y).clamp(0.0, 1.0 - min_y);
@@ -476,11 +499,27 @@ fn extract_layout_and_label_from_page(
 
     for ch in text_page.chars().iter() {
         let Some(c) = ch.unicode_char() else {
-            flush_word(&mut spans, &mut active_text, min_x, min_y, max_r, max_b);
+            flush_word(
+                &mut spans,
+                &mut active_text,
+                min_x,
+                min_y,
+                max_r,
+                max_b,
+                &mut has_loose_x,
+            );
             continue;
         };
         if c == '\0' || c.is_whitespace() || c.is_control() {
-            flush_word(&mut spans, &mut active_text, min_x, min_y, max_r, max_b);
+            flush_word(
+                &mut spans,
+                &mut active_text,
+                min_x,
+                min_y,
+                max_r,
+                max_b,
+                &mut has_loose_x,
+            );
             continue;
         }
 
@@ -506,7 +545,15 @@ fn extract_layout_and_label_from_page(
                     active_text.push(c);
                     continue;
                 }
-                flush_word(&mut spans, &mut active_text, min_x, min_y, max_r, max_b);
+                flush_word(
+                    &mut spans,
+                    &mut active_text,
+                    min_x,
+                    min_y,
+                    max_r,
+                    max_b,
+                    &mut has_loose_x,
+                );
                 continue;
             }
         };
@@ -522,6 +569,20 @@ fn extract_layout_and_label_from_page(
         let ly = (1.0 - line_bounds.top().value / height_pt).clamp(0.0, 1.0);
         let lb = (1.0 - line_bounds.bottom().value / height_pt).clamp(ly, 1.0);
         let lh = (lb - ly).max(ch_h);
+        let (span_y, span_b) = if lb > ly && (lb - ly) <= ch_h * 2.5 {
+            (ly, lb)
+        } else {
+            (cy, cb)
+        };
+
+        let (char_has_loose_x, lx, lr) = match loose {
+            Some(l) => {
+                let nlx = (l.left().value / width_pt).clamp(0.0, 1.0);
+                let nlr = (l.right().value / width_pt).clamp(nlx, 1.0);
+                (nlr > nlx, nlx, nlr)
+            }
+            None => (false, cx, cr),
+        };
 
         if ch_w <= 0.0 || ch_h <= 0.0 {
             if is_combining_mark(c) && !active_text.is_empty() {
@@ -533,37 +594,73 @@ fn extract_layout_and_label_from_page(
         if active_text.is_empty() {
             active_text.push(c);
             min_x = cx;
-            min_y = cy;
+            min_y = span_y;
             max_r = cr;
-            max_b = cb;
+            max_b = span_b;
             word_line_y = ly;
             word_line_h = lh;
+            has_loose_x = char_has_loose_x;
+            word_loose_x = lx;
+            word_loose_r = lr;
         } else {
             let ref_h = word_line_h.max(lh);
             let same_line = (ly - word_line_y).abs() <= ref_h * 0.65;
-            let small_gap = cx >= min_x - ref_h * 0.25 && (cx - max_r) <= ref_h * 0.45;
+            let small_gap = if has_loose_x && char_has_loose_x {
+                lx >= word_loose_x - ref_h * 0.25 && (lx - word_loose_r) <= ref_h * 0.16
+            } else {
+                cx >= min_x - ref_h * 0.25 && (cx - max_r) <= ref_h * 0.25
+            };
             if same_line && small_gap {
                 active_text.push(c);
                 min_x = min_x.min(cx);
-                min_y = min_y.min(cy);
+                min_y = min_y.min(span_y);
                 max_r = max_r.max(cr);
-                max_b = max_b.max(cb);
+                max_b = max_b.max(span_b);
                 word_line_y = word_line_y.min(ly);
                 word_line_h = ref_h;
+                if char_has_loose_x {
+                    if has_loose_x {
+                        word_loose_x = word_loose_x.min(lx);
+                        word_loose_r = word_loose_r.max(lr);
+                    } else {
+                        has_loose_x = true;
+                        word_loose_x = lx;
+                        word_loose_r = lr;
+                    }
+                }
             } else {
-                flush_word(&mut spans, &mut active_text, min_x, min_y, max_r, max_b);
+                flush_word(
+                    &mut spans,
+                    &mut active_text,
+                    min_x,
+                    min_y,
+                    max_r,
+                    max_b,
+                    &mut has_loose_x,
+                );
                 active_text.push(c);
                 min_x = cx;
-                min_y = cy;
+                min_y = span_y;
                 max_r = cr;
-                max_b = cb;
+                max_b = span_b;
                 word_line_y = ly;
                 word_line_h = lh;
+                has_loose_x = char_has_loose_x;
+                word_loose_x = lx;
+                word_loose_r = lr;
             }
         }
     }
 
-    flush_word(&mut spans, &mut active_text, min_x, min_y, max_r, max_b);
+    flush_word(
+        &mut spans,
+        &mut active_text,
+        min_x,
+        min_y,
+        max_r,
+        max_b,
+        &mut has_loose_x,
+    );
 
     Ok((
         PdfPageTextLayout {

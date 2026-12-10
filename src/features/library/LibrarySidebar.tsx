@@ -2,14 +2,24 @@ import {
   BookOpen,
   Bookmark,
   Check,
+  ChevronDown,
+  ChevronRight,
   FilePlus2,
   Highlighter,
   ListTree,
   Pencil,
+  Search,
   Trash2,
   X,
 } from 'lucide-react';
-import { type FormEvent, type KeyboardEvent as ReactKeyboardEvent, useEffect, useRef, useState } from 'react';
+import {
+  type FormEvent,
+  type KeyboardEvent as ReactKeyboardEvent,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from 'react';
 import {
   ashApi,
   type LibraryBook,
@@ -56,6 +66,59 @@ function formatMiB(bytes: number): string {
   return `${(bytes / (1024 * 1024)).toFixed(1)} MiB`;
 }
 
+function foldTocSearch(text: string): string {
+  return text
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/[đĐ]/g, 'd')
+    .toLowerCase();
+}
+
+interface FilteredTocNode {
+  item: PdfTocItem;
+  nodeKey: string;
+  children: FilteredTocNode[];
+  forceExpand: boolean;
+}
+
+function collectExpandableKeys(
+  items: readonly PdfTocItem[],
+  prefix = 'toc',
+  out: string[] = [],
+): string[] {
+  items.forEach((item, idx) => {
+    const key = `${prefix}-${idx}`;
+    if (item.children.length > 0) {
+      out.push(key);
+      collectExpandableKeys(item.children, key, out);
+    }
+  });
+  return out;
+}
+
+function filterTocTree(
+  items: readonly PdfTocItem[],
+  foldedQuery: string,
+  prefix = 'toc',
+): FilteredTocNode[] {
+  const result: FilteredTocNode[] = [];
+  items.forEach((item, idx) => {
+    const nodeKey = `${prefix}-${idx}`;
+    const filteredChildren = filterTocTree(item.children, foldedQuery, nodeKey);
+    const titleMatches =
+      !foldedQuery || foldTocSearch(item.title || 'Mục không tiêu đề').includes(foldedQuery);
+    if (titleMatches || filteredChildren.length > 0) {
+      result.push({
+        item,
+        nodeKey,
+        children: filteredChildren,
+        forceExpand: Boolean(foldedQuery) && filteredChildren.length > 0,
+      });
+    }
+  });
+  return result;
+}
+
 export function LibrarySidebar({
   books,
   selectedBookId,
@@ -93,6 +156,8 @@ export function LibrarySidebar({
 
   const [editingBookmarkId, setEditingBookmarkId] = useState<string | null>(null);
   const [editingBookmarkLabel, setEditingBookmarkLabel] = useState<string>('');
+  const [expandedTocKeys, setExpandedTocKeys] = useState<Record<string, boolean>>({});
+  const [tocFilter, setTocFilter] = useState<string>('');
 
   const setComposingState = (next: boolean) => {
     composingRef.current = next;
@@ -194,38 +259,96 @@ export function LibrarySidebar({
     }
   };
 
-  const renderTocTree = (items: readonly PdfTocItem[], keyPrefix = 'toc'): React.ReactNode => {
-    return items.map((item, idx) => {
-      const nodeKey = `${keyPrefix}-${idx}`;
-      const indentPx = Math.min(48, item.depth * 12);
-      const clickable = item.pageIndex !== null;
+  useEffect(() => {
+    setTocFilter('');
+    if (tocItems.length > 0 && tocItems.length <= 3) {
+      const rootExpanded: Record<string, boolean> = {};
+      let hasRootChildren = false;
+      tocItems.forEach((item, idx) => {
+        if (item.children.length > 0) {
+          rootExpanded[`toc-${idx}`] = true;
+          hasRootChildren = true;
+        }
+      });
+      setExpandedTocKeys(hasRootChildren ? rootExpanded : {});
+    } else {
+      setExpandedTocKeys({});
+    }
+  }, [selectedBook?.id, tocItems]);
+
+  const expandableTocKeys = useMemo(() => collectExpandableKeys(tocItems), [tocItems]);
+  const foldedTocQuery = useMemo(() => foldTocSearch(tocFilter.trim()), [tocFilter]);
+  const filteredTocNodes = useMemo(
+    () => filterTocTree(tocItems, foldedTocQuery),
+    [tocItems, foldedTocQuery],
+  );
+  const hasAnyExpandedToc = expandableTocKeys.some((k) => Boolean(expandedTocKeys[k]));
+
+  const toggleTocKey = (nodeKey: string) => {
+    setExpandedTocKeys((prev) => ({
+      ...prev,
+      [nodeKey]: !prev[nodeKey],
+    }));
+  };
+
+  const renderTocTree = (nodes: readonly FilteredTocNode[], depth = 0): React.ReactNode => {
+    return nodes.map((node) => {
+      const { item, nodeKey, children, forceExpand } = node;
+      const hasChildren = children.length > 0;
+      const isExpanded = hasChildren && (forceExpand || Boolean(expandedTocKeys[nodeKey]));
+      const indentPx = Math.min(48, depth * 12);
+      const clickable = item.pageIndex !== null || hasChildren;
       return (
         <div key={nodeKey} className="flex flex-col gap-0.5">
-          <button
-            type="button"
-            disabled={!clickable}
-            onClick={() => {
-              if (item.pageIndex !== null) {
-                onJumpToPage(item.pageIndex);
-              }
-            }}
-            className="flex min-h-12 w-full items-center justify-between gap-2 rounded-lg border border-transparent px-2.5 py-1.5 text-left text-xs transition-colors hover:border-[var(--border)] hover:bg-[var(--bg-raised)] disabled:opacity-50 md:min-h-8"
-            style={{
-              paddingLeft: `${10 + indentPx}px`,
-              color: clickable ? 'var(--text-primary)' : 'var(--text-muted)',
-            }}
-          >
-            <span className="min-w-0 flex-1 truncate">{item.title || 'Mục không tiêu đề'}</span>
-            {item.pageIndex !== null && (
-              <span
-                className="font-mono tabular-nums shrink-0 text-[11px]"
+          <div className="flex items-center gap-0.5" style={{ paddingLeft: `${indentPx}px` }}>
+            {hasChildren ? (
+              <button
+                type="button"
+                data-toc-toggle={nodeKey}
+                aria-expanded={isExpanded}
+                aria-label={isExpanded ? 'Thu gọn mục con' : 'Mở rộng mục con'}
+                onClick={() => toggleTocKey(nodeKey)}
+                className="inline-flex min-h-12 min-w-12 shrink-0 items-center justify-center rounded-md hover:bg-[var(--bg-raised)] md:min-h-7 md:min-w-7"
                 style={{ color: 'var(--text-muted)' }}
               >
-                {item.pageIndex + 1}
-              </span>
+                {isExpanded ? (
+                  <ChevronDown size={13} aria-hidden="true" />
+                ) : (
+                  <ChevronRight size={13} aria-hidden="true" />
+                )}
+              </button>
+            ) : (
+              <span className="h-5 w-5 shrink-0 md:w-7" aria-hidden="true" />
             )}
-          </button>
-          {item.children.length > 0 && renderTocTree(item.children, nodeKey)}
+            <button
+              type="button"
+              disabled={!clickable}
+              onClick={() => {
+                if (item.pageIndex !== null) {
+                  onJumpToPage(item.pageIndex);
+                } else if (hasChildren) {
+                  toggleTocKey(nodeKey);
+                }
+              }}
+              className="flex min-h-12 min-w-0 flex-1 items-center justify-between gap-2 rounded-lg border border-transparent px-2 py-1.5 text-left text-xs transition-colors hover:border-[var(--border)] hover:bg-[var(--bg-raised)] disabled:opacity-50 md:min-h-8"
+              style={{
+                color: clickable ? 'var(--text-primary)' : 'var(--text-muted)',
+              }}
+            >
+              <span className={`min-w-0 flex-1 truncate ${depth === 0 && hasChildren ? 'font-medium' : ''}`}>
+                {item.title || 'Mục không tiêu đề'}
+              </span>
+              {item.pageIndex !== null && (
+                <span
+                  className="font-mono tabular-nums shrink-0 text-[11px]"
+                  style={{ color: 'var(--text-muted)' }}
+                >
+                  {item.pageIndex + 1}
+                </span>
+              )}
+            </button>
+          </div>
+          {isExpanded && renderTocTree(children, depth + 1)}
         </div>
       );
     });
@@ -585,7 +708,67 @@ export function LibrarySidebar({
           </p>
         ) : activeTab === 'toc' ? (
           tocItems.length > 0 ? (
-            <div className="flex flex-col gap-0.5">{renderTocTree(tocItems)}</div>
+            <div className="flex flex-col gap-1.5">
+              <div className="flex items-center gap-1.5 pb-0.5">
+                <div className="relative min-w-0 flex-1">
+                  <Search
+                    size={12}
+                    aria-hidden="true"
+                    className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2"
+                    style={{ color: 'var(--text-muted)' }}
+                  />
+                  <input
+                    type="search"
+                    value={tocFilter}
+                    onChange={(e) => setTocFilter(e.target.value)}
+                    onCompositionStart={() => setComposingState(true)}
+                    onCompositionEnd={() => setComposingState(false)}
+                    onKeyDown={(e) => handleInputEsc(e, () => setTocFilter(''))}
+                    placeholder="Lọc chương / mục..."
+                    aria-label="Lọc mục lục"
+                    className="min-h-12 w-full rounded-lg border pl-7 pr-2.5 text-xs outline-none md:min-h-8"
+                    style={{
+                      backgroundColor: 'var(--bg-recessed)',
+                      borderColor: 'var(--border)',
+                      color: 'var(--text-primary)',
+                    }}
+                  />
+                </div>
+                {expandableTocKeys.length > 0 && !foldedTocQuery && (
+                  <button
+                    type="button"
+                    data-testid="toc-expand-collapse-all"
+                    onClick={() => {
+                      if (hasAnyExpandedToc) {
+                        setExpandedTocKeys({});
+                      } else {
+                        const all: Record<string, boolean> = {};
+                        for (const key of expandableTocKeys) {
+                          all[key] = true;
+                        }
+                        setExpandedTocKeys(all);
+                      }
+                    }}
+                    className="inline-flex min-h-12 shrink-0 items-center rounded-lg border px-2 text-[11px] font-medium md:min-h-8"
+                    style={{
+                      backgroundColor: 'var(--bg-recessed)',
+                      borderColor: 'var(--border)',
+                      color: 'var(--text-secondary)',
+                    }}
+                  >
+                    {hasAnyExpandedToc ? 'Thu gọn' : 'Mở tất cả'}
+                  </button>
+                )}
+              </div>
+
+              {filteredTocNodes.length > 0 ? (
+                <div className="flex flex-col gap-0.5">{renderTocTree(filteredTocNodes)}</div>
+              ) : (
+                <p className="p-2 text-xs" style={{ color: 'var(--text-muted)' }}>
+                  Không tìm thấy mục nào khớp "{tocFilter}".
+                </p>
+              )}
+            </div>
           ) : (
             <p className="p-2 text-xs" style={{ color: 'var(--text-muted)' }}>
               Tài liệu này chưa có mục lục nhúng.

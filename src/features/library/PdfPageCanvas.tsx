@@ -1,5 +1,5 @@
 import { Highlighter } from 'lucide-react';
-import { Fragment, useEffect, useRef, useState } from 'react';
+import { Fragment, useEffect, useMemo, useRef, useState } from 'react';
 import { buildPdfTileUrl, type PdfQuadTile } from '../../lib/protocol';
 import {
   ashApi,
@@ -9,6 +9,7 @@ import {
   type PdfPageTextLayout,
 } from '../../lib/tauriApi';
 import { normalizeSelectionRects } from './selectionRects';
+import { extractSpacedTextFromRange, groupSpansIntoTextLines } from './textLayerLines';
 
 export type HighlightColorKey = 'amber' | 'teal' | 'emerald' | 'cobalt' | 'rose';
 
@@ -46,6 +47,7 @@ export interface PdfPageCanvasProps {
   bookId: string;
   metrics: PdfPageMetrics;
   scalePermille: number;
+  renderScalePermille?: number;
   displayWidthPx?: number;
   displayHeightPx?: number;
   highlights: readonly LibraryHighlight[];
@@ -65,6 +67,41 @@ export interface PageSelectionPayload {
   rects: NormalizedRect[];
 }
 
+let sharedMeasureCtx: CanvasRenderingContext2D | null | undefined;
+
+function getMeasureContext(): CanvasRenderingContext2D | null {
+  if (sharedMeasureCtx !== undefined) {
+    return sharedMeasureCtx;
+  }
+  if (typeof document === 'undefined' || (typeof navigator !== 'undefined' && /jsdom/i.test(navigator.userAgent))) {
+    sharedMeasureCtx = null;
+    return null;
+  }
+  try {
+    const canvas = document.createElement('canvas');
+    sharedMeasureCtx = canvas.getContext('2d');
+  } catch {
+    sharedMeasureCtx = null;
+  }
+  return sharedMeasureCtx ?? null;
+}
+
+function computeLineScaleX(text: string, targetWidthPx: number, fontSizePx: number): number | null {
+  if (!text || targetWidthPx <= 0 || fontSizePx <= 0) {
+    return null;
+  }
+  const ctx = getMeasureContext();
+  if (!ctx) {
+    return null;
+  }
+  ctx.font = `${fontSizePx}px sans-serif`;
+  const measuredWidth = ctx.measureText(text).width;
+  if (!Number.isFinite(measuredWidth) || measuredWidth <= 0) {
+    return null;
+  }
+  return Math.min(2.2, Math.max(0.45, targetWidthPx / measuredWidth));
+}
+
 export function extractPageSelectionPayload(
   textLayer: HTMLElement | null,
   surface: HTMLElement | null,
@@ -81,7 +118,7 @@ export function extractPageSelectionPayload(
   if (!textLayer.contains(range.startContainer) || !textLayer.contains(range.endContainer)) {
     return null;
   }
-  const quotedText = selection.toString().replace(/\s+/g, ' ').trim();
+  const quotedText = extractSpacedTextFromRange(range, textLayer);
   const rects = normalizeSelectionRects(
     Array.from(range.getClientRects()),
     surface.getBoundingClientRect(),
@@ -112,6 +149,7 @@ export function PdfPageCanvas({
   bookId,
   metrics,
   scalePermille,
+  renderScalePermille,
   displayWidthPx,
   displayHeightPx,
   highlights,
@@ -146,26 +184,47 @@ export function PdfPageCanvas({
     key: '',
     ids: [],
   });
+  const [committedUnderlay, setCommittedUnderlay] = useState<{
+    pageKey: string;
+    scalePermille: number;
+    isQuadMode: boolean;
+  } | null>(null);
 
   const pageIndex = metrics.pageIndex;
+  const pageKey = `${bookId}:${pageIndex}`;
+  const effectiveRenderScale = renderScalePermille ?? scalePermille;
   const hasTextSelectionHandler = Boolean(onTextSelection);
-  const renderKey = `${bookId}:${pageIndex}:${scalePermille}`;
-  const isQuadMode = scalePermille >= QUAD_TILE_THRESHOLD_PERMILLE;
+  const renderKey = `${bookId}:${pageIndex}:${effectiveRenderScale}`;
+  const isQuadMode = effectiveRenderScale >= QUAD_TILE_THRESHOLD_PERMILLE;
   const expectedTileCount = isQuadMode ? 4 : 1;
   const isImageLoading =
     loadedTiles.key !== renderKey || loadedTiles.ids.length < expectedTileCount;
+  const hasCommittedPage = committedUnderlay?.pageKey === pageKey;
 
   const markTileDone = (tileId: string) => {
     setLoadedTiles((prev) => {
-      if (prev.key !== renderKey) {
-        return { key: renderKey, ids: [tileId] };
-      }
-      if (prev.ids.includes(tileId)) {
+      const nextIds =
+        prev.key !== renderKey
+          ? [tileId]
+          : prev.ids.includes(tileId)
+            ? prev.ids
+            : [...prev.ids, tileId];
+      if (prev.key === renderKey && nextIds === prev.ids) {
         return prev;
       }
-      return { key: renderKey, ids: [...prev.ids, tileId] };
+      return { key: renderKey, ids: nextIds };
     });
   };
+
+  useEffect(() => {
+    if (loadedTiles.key === renderKey && loadedTiles.ids.length >= expectedTileCount) {
+      setCommittedUnderlay({
+        pageKey,
+        scalePermille: effectiveRenderScale,
+        isQuadMode,
+      });
+    }
+  }, [loadedTiles, renderKey, expectedTileCount, pageKey, effectiveRenderScale, isQuadMode]);
 
   useEffect(() => {
     let cancelled = false;
@@ -220,9 +279,22 @@ export function PdfPageCanvas({
     };
 
     const handleWindowMouseUp = () => {
+      const wasMouseDrag = mouseDragActiveRef.current;
       mouseDragActiveRef.current = false;
       if (lastPointerTypeRef.current === 'touch') {
         lastPointerTypeRef.current = '';
+      }
+      if (wasMouseDrag && !disableSelection && hasTextSelectionHandler) {
+        const payload = extractPageSelectionPayload(textLayerRef.current, pageSurfaceRef.current);
+        if (payload) {
+          if (onTouchSelectionChangeRef.current) {
+            onTouchSelectionChangeRef.current(pageIndex, payload);
+          } else {
+            pendingTouchPayloadRef.current = payload;
+            setPendingTouchSelection(payload);
+          }
+          return;
+        }
       }
       if (capturingTouchHighlightRef.current) {
         window.setTimeout(() => {
@@ -252,6 +324,30 @@ export function PdfPageCanvas({
 
   const widthPt = Math.max(1, textLayout?.width_pt ?? metrics.widthPt ?? 612);
   const heightPt = Math.max(1, textLayout?.height_pt ?? metrics.heightPt ?? 792);
+  const pageWidthPx =
+    displayWidthPx !== undefined && displayWidthPx > 0
+      ? displayWidthPx
+      : Math.max(260, Math.round((scalePermille / 1000) * 760));
+  const pageHeightPx =
+    displayHeightPx !== undefined && displayHeightPx > 0
+      ? displayHeightPx
+      : Math.max(120, Math.round(pageWidthPx * (heightPt / widthPt)));
+
+  const textLines = useMemo(
+    () => (textLayout ? groupSpansIntoTextLines(textLayout.spans) : []),
+    [textLayout],
+  );
+  const lineScaleXs = useMemo(
+    () =>
+      textLines.map((line) =>
+        computeLineScaleX(
+          line.text,
+          line.w * pageWidthPx,
+          Math.max(6, line.h * pageHeightPx * 0.92),
+        ),
+      ),
+    [textLines, pageWidthPx, pageHeightPx],
+  );
 
   const handleSurfaceMouseUp = (event: React.MouseEvent<HTMLDivElement>) => {
     mouseDragActiveRef.current = false;
@@ -260,17 +356,24 @@ export function PdfPageCanvas({
       return;
     }
 
-    if (!disableSelection && onTextSelection) {
+    if (!disableSelection && hasTextSelectionHandler) {
       const payload = extractPageSelectionPayload(textLayerRef.current, surface);
       if (payload) {
-        pendingTouchPayloadRef.current = null;
-        setPendingTouchSelection(null);
-        onTouchSelectionChangeRef.current?.(pageIndex, null);
-        window.getSelection()?.removeAllRanges();
-        onTextSelection(pageIndex, payload.quotedText, payload.rects);
+        if (onTouchSelectionChangeRef.current) {
+          pendingTouchPayloadRef.current = null;
+          setPendingTouchSelection(null);
+          onTouchSelectionChangeRef.current(pageIndex, payload);
+        } else {
+          pendingTouchPayloadRef.current = payload;
+          setPendingTouchSelection(payload);
+        }
         return;
       }
     }
+
+    pendingTouchPayloadRef.current = null;
+    setPendingTouchSelection(null);
+    onTouchSelectionChangeRef.current?.(pageIndex, null);
 
     // Collapsed click/tap: check if user tapped an existing highlight, otherwise toggle mobile chrome
     const bounds = surface.getBoundingClientRect();
@@ -287,19 +390,32 @@ export function PdfPageCanvas({
     onPageTap?.(pageIndex);
   };
 
+  const underlayStyle = useMemo<React.CSSProperties>(() => {
+    if (!hasCommittedPage || !committedUnderlay || committedUnderlay.isQuadMode) {
+      return { backgroundColor: '#FFFFFF' };
+    }
+    const underlayUrl = buildPdfTileUrl(bookId, pageIndex, committedUnderlay.scalePermille);
+    return {
+      backgroundColor: '#FFFFFF',
+      backgroundImage: `url("${underlayUrl}")`,
+      backgroundSize: '100% 100%',
+      backgroundRepeat: 'no-repeat',
+    };
+  }, [hasCommittedPage, committedUnderlay, bookId, pageIndex]);
+
   const surfaceStyle =
     displayWidthPx !== undefined && displayHeightPx !== undefined
       ? {
           width: `${displayWidthPx}px`,
           height: `${displayHeightPx}px`,
-          backgroundColor: '#FFFFFF',
+          ...underlayStyle,
         }
       : {
           width: `${Math.round((scalePermille / 1000) * 100)}%`,
-          maxWidth: `${Math.round((scalePermille / 1000) * 760)}px`,
+          maxWidth: `${Math.round((scalePermille / 1000) * 920)}px`,
           minWidth: '260px',
           aspectRatio: `${widthPt} / ${heightPt}`,
-          backgroundColor: '#FFFFFF',
+          ...underlayStyle,
         };
 
   return (
@@ -339,6 +455,13 @@ export function PdfPageCanvas({
         }
       }}
       onMouseUp={handleSurfaceMouseUp}
+      onCopy={(event) => {
+        const payload = extractPageSelectionPayload(textLayerRef.current, pageSurfaceRef.current);
+        if (payload && event.clipboardData) {
+          event.preventDefault();
+          event.clipboardData.setData('text/plain', payload.quotedText);
+        }
+      }}
       className="pdf-page-surface relative shrink-0 select-text overflow-hidden rounded-sm border shadow-sm"
       style={{
         ...surfaceStyle,
@@ -355,7 +478,7 @@ export function PdfPageCanvas({
             return (
               <img
                 key={tileId}
-                src={buildPdfTileUrl(bookId, pageIndex, scalePermille, tile)}
+                src={buildPdfTileUrl(bookId, pageIndex, effectiveRenderScale, tile)}
                 alt={`Trang ${pageIndex + 1} góc ${tile.row}-${tile.col}`}
                 draggable={false}
                 onLoad={() => markTileDone(tileId)}
@@ -370,7 +493,7 @@ export function PdfPageCanvas({
         </div>
       ) : (
         <img
-          src={buildPdfTileUrl(bookId, pageIndex, scalePermille)}
+          src={buildPdfTileUrl(bookId, pageIndex, effectiveRenderScale)}
           alt={`Trang PDF ${pageIndex + 1}`}
           draggable={false}
           onLoad={() => markTileDone('full')}
@@ -428,31 +551,37 @@ export function PdfPageCanvas({
         </div>
       )}
 
-      {/* Transparent PDFium character/word selection layer */}
+      {/* Transparent PDFium line-aligned character/word selection layer */}
       <div
         ref={textLayerRef}
         aria-label={`Lớp chữ chọn văn bản trang ${pageIndex + 1}`}
         className="absolute inset-0 z-20 overflow-hidden"
       >
-        {textLayout?.spans.map((span, idx) => (
-          <Fragment key={`${pageIndex}-span-${idx}`}>
-            <span
-              className="pdf-text-span absolute block select-text overflow-hidden whitespace-pre"
-              style={{
-                left: `${span.x * 100}%`,
-                top: `${span.y * 100}%`,
-                width: `${Math.max(span.w * 100, 0.4)}%`,
-                height: `${Math.max(span.h * 100, 0.8)}%`,
-                fontSize: `${Math.max(span.h * 100 * 0.92, 0.5)}cqh`,
-                lineHeight: 1,
-                color: 'transparent',
-              }}
-            >
-              {span.text}
-            </span>
-            {' '}
-          </Fragment>
-        ))}
+        {textLines.map((line, idx) => {
+          const scaleX = lineScaleXs[idx];
+          return (
+            <Fragment key={`${pageIndex}-line-${idx}`}>
+              <span
+                className="pdf-text-span absolute block select-text whitespace-pre"
+                style={{
+                  left: `${line.x * 100}%`,
+                  top: `${line.y * 100}%`,
+                  width: scaleX === null ? `${Math.max(line.w * 100, 0.4)}%` : undefined,
+                  height: `${Math.max(line.h * 100 * 1.08, 1.0)}%`,
+                  fontFamily: 'sans-serif',
+                  fontSize: `${Math.max(line.h * 100 * 0.92, 0.5)}cqh`,
+                  lineHeight: 1,
+                  color: 'transparent',
+                  transform: scaleX !== null ? `scaleX(${scaleX.toFixed(4)})` : undefined,
+                  transformOrigin: '0 0',
+                }}
+              >
+                {line.text}
+              </span>
+              {' '}
+            </Fragment>
+          );
+        })}
       </div>
 
       {/* Accessible margin marker buttons for selecting highlights by keyboard or direct click */}
@@ -563,7 +692,7 @@ export function PdfPageCanvas({
         </button>
       )}
 
-      {isImageLoading && (
+      {isImageLoading && !hasCommittedPage && (
         <div
           className="font-mono tabular-nums pointer-events-none absolute right-2 top-2 z-30 rounded px-2 py-0.5 text-[11px] font-medium"
           style={{

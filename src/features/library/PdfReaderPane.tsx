@@ -4,6 +4,7 @@ import {
   ChevronLeft,
   ChevronRight,
   ChevronUp,
+  Copy,
   Highlighter,
   Plus,
   Search,
@@ -160,6 +161,7 @@ export function PdfReaderPane({
   const activeSearchSeqRef = useRef<number>(0);
   const searchInFlightRef = useRef<boolean>(false);
   const searchDebounceRef = useRef<number | null>(null);
+  const wheelRenderTimerRef = useRef<number | null>(null);
   const suggestSeqRef = useRef<number>(0);
   const fetchedWindowsRef = useRef<Set<number>>(new Set());
   const scrollRequestSeqRef = useRef<number>(0);
@@ -198,6 +200,13 @@ export function PdfReaderPane({
   );
   const [scrollOffsetPermille, setScrollOffsetPermille] = useState<number>(0);
   const [scalePermille, setScalePermille] = useState<number>(1000);
+  const [renderScalePermille, setRenderScalePermille] = useState<number>(1000);
+  const visiblePageRef = useRef<number>(visiblePage);
+  visiblePageRef.current = visiblePage;
+  const scrollOffsetPermilleRef = useRef<number>(scrollOffsetPermille);
+  scrollOffsetPermilleRef.current = scrollOffsetPermille;
+  const scalePermilleRef = useRef<number>(scalePermille);
+  scalePermilleRef.current = scalePermille;
   const [pendingScroll, setPendingScroll] = useState<{
     bookId: string;
     pageIndex: number;
@@ -292,6 +301,10 @@ export function PdfReaderPane({
       if (searchDebounceRef.current !== null) {
         window.clearTimeout(searchDebounceRef.current);
         searchDebounceRef.current = null;
+      }
+      if (wheelRenderTimerRef.current !== null) {
+        window.clearTimeout(wheelRenderTimerRef.current);
+        wheelRenderTimerRef.current = null;
       }
       if (activeSearchSeqRef.current !== 0 || searchInFlightRef.current) {
         searchLaunchIdRef.current += 1;
@@ -419,7 +432,7 @@ export function PdfReaderPane({
 
   // Compute exact pixel dimensions & vertical offsets for every page slot
   const pageLayoutSlots = useMemo(() => {
-    const availW = Math.max(240, Math.min(760, containerWidth - 32));
+    const availW = Math.max(240, Math.min(920, containerWidth - 32));
     const slots: { pageIndex: number; widthPx: number; heightPx: number; topPx: number }[] = [];
     let topPx = 12;
     for (let i = 0; i < pageCount; i += 1) {
@@ -532,7 +545,12 @@ export function PdfReaderPane({
     setActiveHitIndex(0);
     setExecutedQuery('');
     setPaneError(null);
+    if (wheelRenderTimerRef.current !== null) {
+      window.clearTimeout(wheelRenderTimerRef.current);
+      wheelRenderTimerRef.current = null;
+    }
     setScalePermille(1000);
+    setRenderScalePermille(1000);
     requestScrollToPage(book.id, initialTarget, 0, rawCount);
 
     Promise.all([
@@ -571,7 +589,9 @@ export function PdfReaderPane({
             : 0;
 
         if (!hasJump && openDto.position) {
-          setScalePermille(clampScale(openDto.position.zoomPermille));
+          const nextZoom = clampScale(openDto.position.zoomPermille);
+          setScalePermille(nextZoom);
+          setRenderScalePermille(nextZoom);
         }
 
         requestScrollToPage(book.id, resolvedPage, resolvedOffset, realCount);
@@ -601,7 +621,7 @@ export function PdfReaderPane({
     requestScrollToPage(book.id, jumpToPage, 0, pageCount);
   }, [book.id, jumpToPage, jumpSeq, pageCount, requestScrollToPage]);
 
-  // Lazy metrics fetch + prefetch adjacent pages on visiblePage / scalePermille change
+  // Lazy metrics fetch + prefetch adjacent pages on visiblePage / renderScalePermille change
   useEffect(() => {
     onCurrentPageChangeRef.current?.(visiblePage);
     if (openedBookKey !== book.id) {
@@ -611,14 +631,14 @@ export function PdfReaderPane({
     if (visiblePage + 1 < pageCount) {
       ensureMetricsWindow(book.id, visiblePage + 1, pageCount, bookOpenGenRef.current);
     }
-    void Promise.resolve(ashApi.libraryPrefetchPages(book.id, visiblePage, scalePermille)).catch(
+    void Promise.resolve(ashApi.libraryPrefetchPages(book.id, visiblePage, renderScalePermille)).catch(
       () => {},
     );
   }, [
     book.id,
     openedBookKey,
     visiblePage,
-    scalePermille,
+    renderScalePermille,
     pageCount,
     ensureMetricsWindow,
   ]);
@@ -697,19 +717,66 @@ export function PdfReaderPane({
   );
 
   const changeScale = useCallback(
-    (nextScale: number) => {
+    (nextScale: number, immediateRender = true) => {
       const clamped = clampScale(nextScale);
+      const curPage = visiblePageRef.current;
+      const curOffset = scrollOffsetPermilleRef.current;
+      scalePermilleRef.current = clamped;
       setScalePermille(clamped);
       setPendingScroll({
         bookId: book.id,
-        pageIndex: visiblePage,
-        offsetPermille: scrollOffsetPermille,
+        pageIndex: curPage,
+        offsetPermille: curOffset,
         seq: ++scrollRequestSeqRef.current,
       });
-      schedulePositionSave(visiblePage, scrollOffsetPermille, clamped);
+      schedulePositionSave(curPage, curOffset, clamped);
+
+      if (wheelRenderTimerRef.current !== null) {
+        window.clearTimeout(wheelRenderTimerRef.current);
+        wheelRenderTimerRef.current = null;
+      }
+      if (immediateRender) {
+        setRenderScalePermille(clamped);
+      } else {
+        wheelRenderTimerRef.current = window.setTimeout(() => {
+          wheelRenderTimerRef.current = null;
+          if (!unmountedRef.current) {
+            setRenderScalePermille(clamped);
+          }
+        }, 90);
+      }
     },
-    [book.id, visiblePage, scrollOffsetPermille, schedulePositionSave],
+    [book.id, schedulePositionSave],
   );
+
+  // Ctrl+Wheel / trackpad pinch zoom with smooth debounced PDFium re-rasterization
+  useEffect(() => {
+    const el = scrollContainerRef.current;
+    if (!el) {
+      return;
+    }
+    const handleWheel = (event: WheelEvent) => {
+      if (!event.ctrlKey && !event.metaKey) {
+        return;
+      }
+      event.preventDefault();
+      if (!Number.isFinite(event.deltaY) || event.deltaY === 0) {
+        return;
+      }
+      const absY = Math.abs(event.deltaY);
+      const deltaPermille =
+        absY < 40
+          ? Math.round((-event.deltaY * 6) / 50) * 50 || (event.deltaY < 0 ? 50 : -50)
+          : event.deltaY < 0
+            ? 100
+            : -100;
+      changeScale(scalePermilleRef.current + deltaPermille, false);
+    };
+    el.addEventListener('wheel', handleWheel, { passive: false });
+    return () => {
+      el.removeEventListener('wheel', handleWheel);
+    };
+  }, [changeScale]);
 
   const currentPageBookmark = useMemo(
     () => bookmarks.find((bm) => bm.pageIndex === visiblePage) ?? null,
@@ -741,6 +808,24 @@ export function PdfReaderPane({
         return;
       }
 
+      if ((event.ctrlKey || event.metaKey) && !event.altKey && !composingRef.current) {
+        if (event.key === '+' || event.key === '=') {
+          event.preventDefault();
+          changeScale(scalePermilleRef.current + 150, true);
+          return;
+        }
+        if (event.key === '-' || event.key === '_') {
+          event.preventDefault();
+          changeScale(scalePermilleRef.current - 150, true);
+          return;
+        }
+        if (event.key === '0') {
+          event.preventDefault();
+          changeScale(1000, true);
+          return;
+        }
+      }
+
       if (event.ctrlKey || event.metaKey || event.altKey) {
         return;
       }
@@ -764,6 +849,8 @@ export function PdfReaderPane({
           setBookmarkPopoverOpen(false);
         } else if (searchOpen) {
           closeSearchBar();
+        } else if (pendingTouchRef.current) {
+          clearNativeSelection();
         }
       }
     };
@@ -778,6 +865,7 @@ export function PdfReaderPane({
     };
   }, [
     bookmarkPopoverOpen,
+    changeScale,
     clearNativeSelection,
     closeHighlightDraft,
     closeSearchBar,
@@ -1207,6 +1295,44 @@ export function PdfReaderPane({
     }
   };
 
+  const handleQuickCreateHighlight = async (
+    target: { pageIndex: number; quotedText: string; rects: NormalizedRect[] },
+    colorKey: HighlightColorKey,
+  ) => {
+    if (isSavingHighlight) {
+      return;
+    }
+    setPreferredColor(colorKey);
+    setIsSavingHighlight(true);
+    setPaneError(null);
+    clearNativeSelection();
+    try {
+      const created = await ashApi.libraryCreateHighlight({
+        bookId: book.id,
+        pageIndex: target.pageIndex,
+        rects: target.rects,
+        colorKey,
+        quotedText: target.quotedText,
+        noteText: '',
+        termTags: [],
+      });
+      if (unmountedRef.current) {
+        return;
+      }
+      const nextList = [...highlights, created];
+      setHighlights(nextList);
+      onHighlightsChangedRef.current?.(nextList);
+      setSelectedHighlightId(created.id);
+      onSelectHighlightRef.current?.(created.id);
+    } catch (err) {
+      reportError(String(err));
+    } finally {
+      if (!unmountedRef.current) {
+        setIsSavingHighlight(false);
+      }
+    }
+  };
+
   const handleDeleteHighlight = async (highlightId: string) => {
     if (isSavingHighlight) {
       return;
@@ -1336,7 +1462,7 @@ export function PdfReaderPane({
     <section
       aria-label={`Trình đọc PDF: ${book.title}`}
       data-scale-permille={scalePermille}
-      className="flex h-full min-h-0 flex-col overflow-hidden rounded-xl border"
+      className="relative flex h-full min-h-0 flex-col overflow-hidden rounded-xl border"
       style={{
         backgroundColor: 'var(--bg-card)',
         borderColor: 'var(--border)',
@@ -1450,12 +1576,16 @@ export function PdfReaderPane({
             </div>
           )}
 
-          <div className="flex items-center gap-1">
+          <div
+            className="flex items-center gap-1"
+            title="Giữ Ctrl + lăn chuột để phóng to/thu nhỏ"
+          >
             <button
               type="button"
               disabled={scalePermille <= MIN_SCALE_PERMILLE}
               onClick={() => changeScale(scalePermille - SCALE_STEP_PERMILLE)}
               aria-label="Thu nhỏ trang"
+              title="Thu nhỏ (Ctrl + -) · Giữ Ctrl + lăn chuột"
               className="inline-flex min-h-12 min-w-12 items-center justify-center rounded-lg border px-2 disabled:opacity-40 md:min-h-9 md:min-w-9"
               style={{
                 backgroundColor: 'var(--bg-card)',
@@ -1493,6 +1623,7 @@ export function PdfReaderPane({
               disabled={scalePermille >= MAX_SCALE_PERMILLE}
               onClick={() => changeScale(scalePermille + SCALE_STEP_PERMILLE)}
               aria-label="Phóng to trang"
+              title="Phóng to (Ctrl + +) · Giữ Ctrl + lăn chuột"
               className="inline-flex min-h-12 min-w-12 items-center justify-center rounded-lg border px-2 disabled:opacity-40 md:min-h-9 md:min-w-9"
               style={{
                 backgroundColor: 'var(--bg-card)',
@@ -1502,6 +1633,23 @@ export function PdfReaderPane({
             >
               <ZoomIn size={15} aria-hidden="true" />
             </button>
+
+            {!(ZOOM_PRESETS as readonly number[]).includes(scalePermille) && (
+              <button
+                type="button"
+                data-testid="pdf-custom-zoom-badge"
+                onClick={() => changeScale(1000)}
+                title="Bấm để về 100% (Ctrl+0) · Giữ Ctrl + lăn chuột"
+                className="font-mono tabular-nums min-h-12 rounded-lg border px-2 text-xs font-medium md:min-h-9"
+                style={{
+                  background: 'var(--active-pill-bg)',
+                  borderColor: 'var(--active-pill-border)',
+                  color: 'var(--text-primary)',
+                }}
+              >
+                {Math.round(scalePermille / 10)}%
+              </button>
+            )}
 
             {scalePermille >= QUAD_TILE_THRESHOLD_PERMILLE && (
               <span
@@ -1767,12 +1915,216 @@ export function PdfReaderPane({
         </div>
       )}
 
-      {/* Highlight Create / Edit Popover */}
+      {/* Virtualized Multi-Page Scroll Viewport */}
+      <div
+        ref={scrollContainerRef}
+        onScroll={handleScroll}
+        className="min-h-0 flex-1 overflow-auto p-3 md:p-4"
+        style={{ backgroundColor: 'var(--bg-recessed)' }}
+      >
+        <div
+          className="mx-auto flex flex-col items-center gap-4"
+          style={{ minHeight: `${pageLayoutSlots.totalHeightPx}px` }}
+        >
+          {pageLayoutSlots.slots.map((slot) => {
+            const idx = slot.pageIndex;
+            const isBookReady = openedBookKey === book.id;
+            const inWindow = isBookReady && idx >= windowStart && idx <= windowEnd;
+            if (!inWindow) {
+              return (
+                <div
+                  key={`placeholder-${idx}`}
+                  data-page-placeholder={idx}
+                  aria-hidden="true"
+                  className="shrink-0 rounded-sm border border-dashed"
+                  style={{
+                    width: `${slot.widthPx}px`,
+                    height: `${slot.heightPx}px`,
+                    borderColor: 'var(--border)',
+                    backgroundColor: 'var(--bg-card)',
+                  }}
+                />
+              );
+            }
+
+            const metrics: PdfPageMetrics = metricsByPage[idx] ?? {
+              pageIndex: idx,
+              widthPt: fallbackDims.widthPt,
+              heightPt: fallbackDims.heightPt,
+              label: null,
+            };
+            const pageHighlights = highlightsByPage.get(idx) ?? [];
+            const pageSearchInfo = searchRectsByPage.get(idx);
+
+            return (
+              <PdfPageCanvas
+                key={`page-${book.id}-${idx}`}
+                bookId={book.id}
+                metrics={metrics}
+                scalePermille={scalePermille}
+                renderScalePermille={renderScalePermille}
+                displayWidthPx={slot.widthPx}
+                displayHeightPx={slot.heightPx}
+                highlights={pageHighlights}
+                activeHighlightId={selectedHighlightId}
+                searchRects={pageSearchInfo?.rects}
+                activeSearchRect={pageSearchInfo?.hasActiveHit}
+                onSelectHighlight={handleSelectHighlight}
+                onTextSelection={handleTextSelection}
+                onTouchSelectionChange={handleTouchSelectionChange}
+                disableSelection={Boolean(highlightDraft)}
+                onPageTap={onPageTap ? () => onPageTap() : undefined}
+                onError={reportError}
+              />
+            );
+          })}
+        </div>
+      </div>
+
+      {/* Compact Floating Selection Pill (zero layout shift) */}
+      {!highlightDraft && pendingTouchSelection && (
+        <div
+          data-testid="pdf-selection-popover"
+          onMouseUp={(e) => e.stopPropagation()}
+          onClick={(e) => e.stopPropagation()}
+          className="absolute bottom-3 left-1/2 z-40 flex max-w-[calc(100%-24px)] -translate-x-1/2 flex-wrap items-center gap-1.5 rounded-full border px-2.5 py-1.5 shadow-lg"
+          style={{
+            borderColor: 'var(--border-strong)',
+            backgroundColor: 'var(--bg-card)',
+          }}
+        >
+          <div className="flex items-center gap-1" role="group" aria-label="Tô nhanh 5 màu">
+            {HIGHLIGHT_COLOR_OPTIONS.map((option) => (
+              <button
+                key={option.key}
+                type="button"
+                data-testid={`quick-hl-${option.key}`}
+                disabled={isSavingHighlight}
+                aria-label={`Highlight nhanh màu ${option.label}`}
+                title={`Highlight nhanh màu ${option.label}`}
+                onPointerDown={(e) => {
+                  e.preventDefault();
+                  e.stopPropagation();
+                  capturingTouchBtnRef.current = true;
+                }}
+                onMouseDown={(e) => {
+                  e.preventDefault();
+                  e.stopPropagation();
+                  capturingTouchBtnRef.current = true;
+                }}
+                onTouchStart={(e) => {
+                  e.stopPropagation();
+                  capturingTouchBtnRef.current = true;
+                }}
+                onClick={(e) => {
+                  e.stopPropagation();
+                  const captured = pendingTouchRef.current ?? pendingTouchSelection;
+                  if (captured) {
+                    void handleQuickCreateHighlight(captured, option.key);
+                  }
+                }}
+                className="inline-flex min-h-12 min-w-12 items-center justify-center rounded-full border transition-transform hover:scale-110 md:h-7 md:w-7 md:min-h-7 md:min-w-7"
+                style={{
+                  borderColor: preferredColor === option.key ? option.swatchVar : 'var(--border)',
+                  backgroundColor: 'var(--bg-recessed)',
+                }}
+              >
+                <span
+                  className="h-3.5 w-3.5 rounded-full"
+                  style={{ backgroundColor: option.swatchVar }}
+                  aria-hidden="true"
+                />
+              </button>
+            ))}
+          </div>
+
+          <span
+            className="h-4 w-px shrink-0"
+            style={{ backgroundColor: 'var(--border)' }}
+            aria-hidden="true"
+          />
+
+          <button
+            type="button"
+            aria-label="Sao chép đoạn đã chọn"
+            onPointerDown={(e) => {
+              e.preventDefault();
+              e.stopPropagation();
+              capturingTouchBtnRef.current = true;
+            }}
+            onMouseDown={(e) => {
+              e.preventDefault();
+              e.stopPropagation();
+              capturingTouchBtnRef.current = true;
+            }}
+            onClick={(e) => {
+              e.stopPropagation();
+              const captured = pendingTouchRef.current ?? pendingTouchSelection;
+              if (captured) {
+                void Promise.resolve(navigator.clipboard?.writeText(captured.quotedText)).catch(
+                  () => {},
+                );
+              }
+              clearNativeSelection();
+            }}
+            className="ghost-btn min-h-12 px-2.5 text-xs md:min-h-7"
+          >
+            <Copy size={13} aria-hidden="true" />
+            <span>Sao chép</span>
+          </button>
+
+          <button
+            type="button"
+            data-testid={`touch-highlight-btn-${pendingTouchSelection.pageIndex}`}
+            onPointerDown={(e) => {
+              e.preventDefault();
+              e.stopPropagation();
+              capturingTouchBtnRef.current = true;
+            }}
+            onMouseDown={(e) => {
+              e.preventDefault();
+              e.stopPropagation();
+              capturingTouchBtnRef.current = true;
+            }}
+            onTouchStart={(e) => {
+              e.stopPropagation();
+              capturingTouchBtnRef.current = true;
+            }}
+            onClick={(e) => {
+              e.stopPropagation();
+              const captured = pendingTouchRef.current ?? pendingTouchSelection;
+              clearNativeSelection();
+              if (captured) {
+                handleTextSelection(captured.pageIndex, captured.quotedText, captured.rects);
+              }
+            }}
+            className="secondary-btn min-h-12 min-w-12 shrink-0 px-3 text-xs font-medium md:min-h-7 md:min-w-0"
+          >
+            <Highlighter size={13} aria-hidden="true" />
+            <span>Tạo highlight</span>
+          </button>
+
+          <button
+            type="button"
+            aria-label="Bỏ chọn văn bản"
+            onClick={(e) => {
+              e.stopPropagation();
+              clearNativeSelection();
+            }}
+            className="inline-flex min-h-12 min-w-12 items-center justify-center rounded-full md:h-7 md:w-7 md:min-h-7 md:min-w-7"
+            style={{ color: 'var(--text-muted)' }}
+          >
+            <X size={13} aria-hidden="true" />
+          </button>
+        </div>
+      )}
+
+      {/* Highlight Note / Edit Dock (bottom-docked, opened on explicit click or existing highlight tap) */}
       {highlightDraft && (
         <div
           role="dialog"
           aria-label="Tạo hoặc chỉnh sửa highlight và ghi chú lề"
-          className="flex max-h-[65%] shrink-0 flex-col gap-2.5 overflow-y-auto border-b px-4 py-2.5 md:max-h-[60%] md:gap-3 md:py-3"
+          className="flex max-h-[50%] shrink-0 flex-col gap-2.5 overflow-y-auto border-t px-4 py-2.5 md:max-h-[45%] md:gap-3 md:py-3"
           style={{
             borderColor: 'var(--border-strong)',
             backgroundColor: 'var(--bg-sidebar)',
@@ -2002,119 +2354,6 @@ export function PdfReaderPane({
           </div>
         </div>
       )}
-
-      {/* Touch Selection Action Strip (unclipped by scroll viewport and clear of mobile pill) */}
-      {!highlightDraft && pendingTouchSelection && (
-        <div
-          className="flex flex-wrap items-center justify-between gap-2 border-b px-4 py-2"
-          style={{
-            borderColor: 'var(--border-strong)',
-            backgroundColor: 'var(--bg-sidebar)',
-          }}
-        >
-          <span
-            className="min-w-0 flex-1 truncate text-xs"
-            style={{ color: 'var(--text-secondary)' }}
-          >
-            Đã chọn (tr. {pendingTouchSelection.pageIndex + 1}): {pendingTouchSelection.quotedText}
-          </span>
-          <button
-            type="button"
-            data-testid={`touch-highlight-btn-${pendingTouchSelection.pageIndex}`}
-            onPointerDown={(e) => {
-              e.preventDefault();
-              e.stopPropagation();
-              capturingTouchBtnRef.current = true;
-            }}
-            onMouseDown={(e) => {
-              e.preventDefault();
-              e.stopPropagation();
-              capturingTouchBtnRef.current = true;
-            }}
-            onTouchStart={(e) => {
-              e.stopPropagation();
-              capturingTouchBtnRef.current = true;
-            }}
-            onClick={(e) => {
-              e.stopPropagation();
-              const captured = pendingTouchRef.current;
-              clearNativeSelection();
-              if (captured) {
-                handleTextSelection(captured.pageIndex, captured.quotedText, captured.rects);
-              }
-            }}
-            className="primary-btn min-h-12 min-w-12 shrink-0 px-3.5 text-xs font-medium"
-          >
-            <Highlighter size={14} aria-hidden="true" />
-            <span>Tạo highlight</span>
-          </button>
-        </div>
-      )}
-
-      {/* Virtualized Multi-Page Scroll Viewport */}
-      <div
-        ref={scrollContainerRef}
-        onScroll={handleScroll}
-        className="min-h-0 flex-1 overflow-auto p-3 md:p-4"
-        style={{ backgroundColor: 'var(--bg-recessed)' }}
-      >
-        <div
-          className="mx-auto flex flex-col items-center gap-4"
-          style={{ minHeight: `${pageLayoutSlots.totalHeightPx}px` }}
-        >
-          {pageLayoutSlots.slots.map((slot) => {
-            const idx = slot.pageIndex;
-            const isBookReady = openedBookKey === book.id;
-            const inWindow = isBookReady && idx >= windowStart && idx <= windowEnd;
-            if (!inWindow) {
-              return (
-                <div
-                  key={`placeholder-${idx}`}
-                  data-page-placeholder={idx}
-                  aria-hidden="true"
-                  className="shrink-0 rounded-sm border border-dashed"
-                  style={{
-                    width: `${slot.widthPx}px`,
-                    height: `${slot.heightPx}px`,
-                    borderColor: 'var(--border)',
-                    backgroundColor: 'var(--bg-card)',
-                  }}
-                />
-              );
-            }
-
-            const metrics: PdfPageMetrics = metricsByPage[idx] ?? {
-              pageIndex: idx,
-              widthPt: fallbackDims.widthPt,
-              heightPt: fallbackDims.heightPt,
-              label: null,
-            };
-            const pageHighlights = highlightsByPage.get(idx) ?? [];
-            const pageSearchInfo = searchRectsByPage.get(idx);
-
-            return (
-              <PdfPageCanvas
-                key={`page-${book.id}-${idx}`}
-                bookId={book.id}
-                metrics={metrics}
-                scalePermille={scalePermille}
-                displayWidthPx={slot.widthPx}
-                displayHeightPx={slot.heightPx}
-                highlights={pageHighlights}
-                activeHighlightId={selectedHighlightId}
-                searchRects={pageSearchInfo?.rects}
-                activeSearchRect={pageSearchInfo?.hasActiveHit}
-                onSelectHighlight={handleSelectHighlight}
-                onTextSelection={handleTextSelection}
-                onTouchSelectionChange={handleTouchSelectionChange}
-                disableSelection={Boolean(highlightDraft)}
-                onPageTap={onPageTap ? () => onPageTap() : undefined}
-                onError={reportError}
-              />
-            );
-          })}
-        </div>
-      </div>
     </section>
   );
 }

@@ -900,3 +900,57 @@ fn get_page_metrics_window_caps_at_200_and_handles_out_of_range() {
     let w_empty = engine.get_page_metrics_window(book_id, 205, 10).unwrap();
     assert!(w_empty.is_empty());
 }
+
+#[test]
+fn renders_hidpi_192dpi_png_and_splits_td_positioned_words_without_space_char() {
+    // Construct a PDF where "Anesthesia" and "Care" are separated by an explicit Td horizontal shift
+    // (~0.25em gap) without a literal 0x20 space character.
+    let mut out = Vec::new();
+    out.extend_from_slice(b"%PDF-1.4\n");
+    let mut offsets = vec![0usize; 6];
+    offsets[1] = out.len();
+    out.extend_from_slice(b"1 0 obj\n<< /Type /Catalog /Pages 2 0 R >>\nendobj\n");
+    offsets[2] = out.len();
+    out.extend_from_slice(b"2 0 obj\n<< /Type /Pages /Kids [4 0 R] /Count 1 >>\nendobj\n");
+    offsets[3] = out.len();
+    out.extend_from_slice(
+        b"3 0 obj\n<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>\nendobj\n",
+    );
+    offsets[4] = out.len();
+    out.extend_from_slice(
+        b"4 0 obj\n<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 3 0 R >> >> /Contents 5 0 R >>\nendobj\n",
+    );
+    // "Anesthesia" at 12pt is ~59pt wide; moving 63pt (~4pt word gap = ~0.33em) then "Care".
+    let stream = "BT /F1 12 Tf 72 720 Td (Anesthesia) Tj 63 0 Td (Care) Tj ET";
+    offsets[5] = out.len();
+    out.extend_from_slice(
+        format!(
+            "5 0 obj\n<< /Length {} >>\nstream\n{stream}\nendstream\nendobj\n",
+            stream.len()
+        )
+        .as_bytes(),
+    );
+    let pdf_bytes = finalize_pdf(out, &offsets, 1);
+
+    let tmp = tempfile::tempdir().unwrap();
+    let pdf_path = tmp.path().join("hidpi_td_spacing.pdf");
+    std::fs::write(&pdf_path, pdf_bytes).unwrap();
+
+    let guard = acquire_test_pdf_engine();
+    let engine = Arc::clone(&guard.engine);
+    let book_id = Uuid::new_v4();
+    engine.open_book(book_id, pdf_path).unwrap();
+
+    // Scale 1000 uses 192 DPI base -> 612pt * 192 / 72 = 1632px wide
+    let png = engine.render_page_png(book_id, 0, 1000).unwrap();
+    let img = image::load_from_memory(&png).unwrap();
+    assert!(
+        img.width() >= 1500,
+        "expected 192 DPI base render width >= 1500px, got {}",
+        img.width()
+    );
+
+    let layout = engine.extract_page_text_layout(book_id, 0).unwrap();
+    let span_texts: Vec<&str> = layout.spans.iter().map(|s| s.text.as_str()).collect();
+    assert_eq!(span_texts, vec!["Anesthesia", "Care"]);
+}
