@@ -1,0 +1,1021 @@
+import { act } from 'react';
+import { createRoot, type Root } from 'react-dom/client';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+
+vi.mock('../../lib/tauriApi', () => ({
+  ashApi: {
+    spikeGetRuntimeInfo: vi.fn(),
+    srsGetQueueCounts: vi.fn(),
+    flashcardListDecks: vi.fn(),
+    flashcardCreateDeck: vi.fn(),
+    flashcardUpdateDeck: vi.fn(),
+    flashcardDeleteDeck: vi.fn(),
+    flashcardListCards: vi.fn(),
+    flashcardCreateCard: vi.fn(),
+    flashcardUpdateCard: vi.fn(),
+    flashcardDeleteCard: vi.fn(),
+    flashcardGetDueQueue: vi.fn(),
+    flashcardReviewCard: vi.fn(),
+    flashcardSetSuspended: vi.fn(),
+    flashcardPickImageFile: vi.fn(),
+    flashcardImportImagePath: vi.fn(),
+    flashcardImportImageBytes: vi.fn(),
+    flashcardPickImageAndroid: vi.fn(),
+    flashcardCaptureImageAndroid: vi.fn(),
+  },
+}));
+
+import {
+  ashApi,
+  type FlashcardDeckRecord,
+  type FlashcardMediaBlobRecord,
+  type FlashcardRecord,
+  type FlashcardReviewItem,
+  type RatingIntervalPreview,
+  type SrsCardRecord,
+  type SrsQueueCounts,
+  type SrsReviewOutcome,
+} from '../../lib/tauriApi';
+import { FlashcardEditorModal, MAX_FLASHCARD_IMAGE_BYTES } from './FlashcardEditorModal';
+import { FlashcardsView } from './FlashcardsView';
+import { SwipeableClozeStack } from './SwipeableClozeStack';
+
+const mockedApi = vi.mocked(ashApi);
+
+const SHA_PICKER = '1'.repeat(64);
+const SHA_PASTE = '2'.repeat(64);
+const SHA_ANDROID_PICK = '3'.repeat(64);
+const SHA_ANDROID_CAM = '4'.repeat(64);
+
+const DEFAULT_DECK: FlashcardDeckRecord = {
+  id: 'deck-default',
+  name: 'Bộ thẻ mặc định',
+  description: 'Các thẻ ghi nhớ cốt lõi',
+  colorToken: 'teal',
+  sortOrder: 0,
+  isDefault: true,
+  cardCount: 2,
+  createdMs: 1000,
+  updatedMs: 1000,
+};
+
+const CUSTOM_DECK: FlashcardDeckRecord = {
+  id: 'deck-pharma',
+  name: 'Dược lý Gây mê',
+  description: 'Thuốc mê tĩnh mạch và thuốc giãn cơ',
+  colorToken: 'cobalt',
+  sortOrder: 1,
+  isDefault: false,
+  cardCount: 1,
+  createdMs: 2000,
+  updatedMs: 2000,
+};
+
+function makeIntervalPreviews(): [
+  RatingIntervalPreview,
+  RatingIntervalPreview,
+  RatingIntervalPreview,
+  RatingIntervalPreview,
+] {
+  return [
+    { rating: 1, scheduledDays: 0, dueEpochMs: 1_750_000_060_000, labelVi: '10 phút' },
+    { rating: 2, scheduledDays: 1, dueEpochMs: 1_750_086_400_000, labelVi: '1 ngày' },
+    { rating: 3, scheduledDays: 3, dueEpochMs: 1_750_259_200_000, labelVi: '3 ngày' },
+    { rating: 4, scheduledDays: 7, dueEpochMs: 1_750_604_800_000, labelVi: '7 ngày' },
+  ];
+}
+
+function makeSrsCard(flashcardId: string): SrsCardRecord {
+  return {
+    cardId: `srs-${flashcardId}`,
+    cardKind: 'flashcard',
+    questionId: null,
+    flashcardId,
+    pinnedRevisionId: null,
+    schedulerVersion: 'fsrs-5',
+    state: 'new',
+    stability: 0,
+    difficulty: 0,
+    elapsedDays: 0,
+    scheduledDays: 0,
+    dueEpochMs: 1_750_000_000_000,
+    lastReviewEpochMs: null,
+    reps: 0,
+    lapses: 0,
+    isSuspended: false,
+    createdMs: 1000,
+    updatedMs: 1000,
+  };
+}
+
+const CARD_CLOZE_QBANK: FlashcardRecord = {
+  id: 'fc-cloze-1',
+  deckId: 'deck-default',
+  deckName: 'Bộ thẻ mặc định',
+  cardType: 'cloze',
+  front: 'Liều cấp cứu sốt cao ác tính là {{...}}',
+  back: 'Dantrolene 2.5 mg/kg IV',
+  clozeTemplate: 'Liều cấp cứu sốt cao ác tính là {{c1::Dantrolene 2.5 mg/kg IV}}',
+  extraNote: 'Lặp lại mỗi 5 phút đến khi ổn định',
+  imageRefs: [{ sha256: SHA_PICKER, caption: 'Phác đồ cấp cứu' }],
+  sourceKind: 'qbank',
+  sourceRef: { questionExternalId: 'GMHS-001' },
+  sourceQuestionId: 101,
+  sourceHighlightId: null,
+  bookId: null,
+  bookTitle: null,
+  pageIndex: null,
+  isSuspended: false,
+  dueEpochMs: 1_750_000_000_000,
+  createdMs: 1000,
+  updatedMs: 1000,
+};
+
+const CARD_BASIC_LIB: FlashcardRecord = {
+  id: 'fc-basic-2',
+  deckId: 'deck-pharma',
+  deckName: 'Dược lý Gây mê',
+  cardType: 'basic',
+  front: 'Cơ chế tác dụng chính của Sugammadex là gì',
+  back: 'Bao bọc chọn lọc phân tử Rocuronium và Vecuronium trong huyết tương',
+  clozeTemplate: null,
+  extraNote: 'Không tác dụng lên Succinylcholine',
+  imageRefs: [],
+  sourceKind: 'libraryHighlight',
+  sourceRef: { bookTitle: 'Miller' },
+  sourceQuestionId: null,
+  sourceHighlightId: 'hl-99',
+  bookId: 'book-miller',
+  bookTitle: "Miller's Anesthesia",
+  pageIndex: 14,
+  isSuspended: false,
+  dueEpochMs: 1_750_000_000_000,
+  createdMs: 2000,
+  updatedMs: 2000,
+};
+
+function makeReviewItem(card: FlashcardRecord): FlashcardReviewItem {
+  return {
+    card,
+    srs: makeSrsCard(card.id),
+    clozeBlanks:
+      card.cardType === 'cloze'
+        ? [
+            {
+              index: 1,
+              answer: 'Dantrolene 2.5 mg/kg IV',
+              hint: null,
+              rawStartByte: 33,
+              rawEndByte: 63,
+            },
+          ]
+        : [],
+    intervalPreviews: makeIntervalPreviews(),
+  };
+}
+
+function makeMediaBlob(sha256: string, byteLength = 1024): FlashcardMediaBlobRecord {
+  return {
+    sha256,
+    mimeType: 'image/png',
+    fileExt: 'png',
+    byteLength,
+    width: 320,
+    height: 240,
+    createdMs: 1000,
+    diskPath: `media/flashcards/${sha256}.png`,
+    deduplicated: false,
+  };
+}
+
+function makeQueueCounts(): SrsQueueCounts {
+  return {
+    qbankDueCount: 4,
+    flashcardDueCount: 2,
+    totalDueCount: 6,
+    qbankTotalCount: 20,
+    flashcardTotalCount: 2,
+    suspendedCount: 0,
+  };
+}
+
+function setViewportDesktop(desktop: boolean) {
+  const width = desktop ? 1280 : 390;
+  Object.defineProperty(window, 'innerWidth', {
+    writable: true,
+    configurable: true,
+    value: width,
+  });
+  window.matchMedia = vi.fn().mockImplementation((query: string) => {
+    const minMatch = /\(min-width:\s*(\d+(?:\.\d+)?)px\)/.exec(query);
+    if (minMatch) {
+      return {
+        matches: width >= Number.parseFloat(minMatch[1]),
+        media: query,
+        onchange: null,
+        addListener: vi.fn(),
+        removeListener: vi.fn(),
+        addEventListener: vi.fn(),
+        removeEventListener: vi.fn(),
+        dispatchEvent: vi.fn(),
+      };
+    }
+    const maxMatch = /\(max-width:\s*(\d+(?:\.\d+)?)px\)/.exec(query);
+    return {
+      matches: maxMatch ? width <= Number.parseFloat(maxMatch[1]) : false,
+      media: query,
+      onchange: null,
+      addListener: vi.fn(),
+      removeListener: vi.fn(),
+      addEventListener: vi.fn(),
+      removeEventListener: vi.fn(),
+      dispatchEvent: vi.fn(),
+    };
+  });
+}
+
+function setInputValue(el: HTMLInputElement | HTMLTextAreaElement, value: string) {
+  const proto =
+    el instanceof HTMLTextAreaElement ? HTMLTextAreaElement.prototype : HTMLInputElement.prototype;
+  const setter = Object.getOwnPropertyDescriptor(proto, 'value')?.set;
+  setter?.call(el, value);
+  el.dispatchEvent(new Event('input', { bubbles: true }));
+  el.dispatchEvent(new Event('change', { bubbles: true }));
+}
+
+function dispatchPointer(
+  target: Element,
+  type: 'pointerdown' | 'pointermove' | 'pointerup' | 'pointercancel',
+  coords: { clientX: number; clientY: number; pointerId?: number },
+) {
+  const event = new MouseEvent(type, {
+    bubbles: true,
+    cancelable: true,
+    clientX: coords.clientX,
+    clientY: coords.clientY,
+    button: 0,
+  }) as MouseEvent & { pointerId: number; pointerType: string };
+  Object.defineProperty(event, 'pointerId', { value: coords.pointerId ?? 1 });
+  Object.defineProperty(event, 'pointerType', { value: 'touch' });
+  target.dispatchEvent(event);
+}
+
+let container: HTMLDivElement | null = null;
+let root: Root | null = null;
+
+beforeEach(() => {
+  container = document.createElement('div');
+  document.body.appendChild(container);
+  root = createRoot(container);
+  vi.resetAllMocks();
+  setViewportDesktop(true);
+
+  mockedApi.spikeGetRuntimeInfo.mockResolvedValue({
+    platform: 'windows',
+    dataRoot: 'D:\\ash-data',
+    booksDir: 'D:\\ash-data\\library',
+    maxCacheBytes: 128_000_000,
+    maxOpenDocs: 4,
+  });
+  mockedApi.srsGetQueueCounts.mockResolvedValue(makeQueueCounts());
+  mockedApi.flashcardListDecks.mockResolvedValue([DEFAULT_DECK, CUSTOM_DECK]);
+  mockedApi.flashcardListCards.mockResolvedValue([CARD_CLOZE_QBANK, CARD_BASIC_LIB]);
+  mockedApi.flashcardGetDueQueue.mockResolvedValue([
+    makeReviewItem(CARD_CLOZE_QBANK),
+    makeReviewItem(CARD_BASIC_LIB),
+  ]);
+  mockedApi.flashcardReviewCard.mockImplementation(async (flashcardId, rating) => {
+    const ratingMap = { 1: 'again', 2: 'hard', 3: 'good', 4: 'easy' } as const;
+    const normalized =
+      typeof rating === 'number' ? ratingMap[rating as 1 | 2 | 3 | 4] : rating;
+    return {
+      card: makeSrsCard(flashcardId),
+      log: {
+        id: `log-${flashcardId}`,
+        cardId: `srs-${flashcardId}`,
+        idempotencyKey: 'k-1',
+        supersedesLogId: null,
+        attemptId: null,
+        rating: normalized,
+        ratingSource: 'manual',
+        stateBefore: 'new',
+        stateAfter: 'learning',
+        stabilityBefore: 0,
+        stabilityAfter: 2.5,
+        difficultyBefore: 0,
+        difficultyAfter: 5.0,
+        elapsedDays: 0,
+        scheduledDays: 3,
+        reviewEpochMs: 1_750_000_000_000,
+        dueEpochMsAfter: 1_750_259_200_000,
+        activeFocusMs: 4200,
+        schedulerVersion: 'fsrs-5',
+        sourceDeviceId: null,
+        createdMs: 1_750_000_000_000,
+      },
+      idempotentReplay: false,
+      intervalPreviews: makeIntervalPreviews(),
+    } satisfies SrsReviewOutcome;
+  });
+});
+
+afterEach(async () => {
+  if (root) {
+    await act(async () => {
+      root?.unmount();
+    });
+  }
+  container?.remove();
+  container = null;
+  root = null;
+});
+
+describe('FlashcardsView, FlashcardEditorModal, and SwipeableClozeStack', () => {
+  it('supports_deck_create_update_delete_and_prevents_deleting_default_deck', async () => {
+    const newDeck: FlashcardDeckRecord = {
+      id: 'deck-new',
+      name: 'Hồi sức Nhi',
+      description: 'Liều thuốc nhi khoa',
+      colorToken: 'emerald',
+      sortOrder: 2,
+      isDefault: false,
+      cardCount: 0,
+      createdMs: 3000,
+      updatedMs: 3000,
+    };
+    const updatedDeck: FlashcardDeckRecord = {
+      ...CUSTOM_DECK,
+      name: 'Dược lý Lâm sàng',
+      description: 'Cập nhật mới',
+    };
+
+    mockedApi.flashcardCreateDeck.mockResolvedValue(newDeck);
+    mockedApi.flashcardUpdateDeck.mockResolvedValue(updatedDeck);
+    mockedApi.flashcardDeleteDeck.mockResolvedValue(undefined);
+
+    await act(async () => {
+      root!.render(<FlashcardsView />);
+    });
+
+    // Open new deck form
+    const newDeckBtn = Array.from(container!.querySelectorAll('button')).find((b) =>
+      b.textContent?.includes('Bộ thẻ mới'),
+    ) as HTMLButtonElement;
+    await act(async () => {
+      newDeckBtn.click();
+    });
+
+    const deckNameInput = container!.querySelector(
+      'input[aria-label="Tên bộ thẻ"]',
+    ) as HTMLInputElement;
+    const deckDescInput = container!.querySelector(
+      'input[aria-label="Mô tả bộ thẻ"]',
+    ) as HTMLInputElement;
+    await act(async () => {
+      setInputValue(deckNameInput, 'Hồi sức Nhi');
+      setInputValue(deckDescInput, 'Liều thuốc nhi khoa');
+    });
+
+    const saveDeckBtn = Array.from(container!.querySelectorAll('button')).find((b) =>
+      b.textContent?.includes('Tạo bộ thẻ'),
+    ) as HTMLButtonElement;
+    await act(async () => {
+      saveDeckBtn.click();
+    });
+
+    expect(mockedApi.flashcardCreateDeck).toHaveBeenCalledWith(
+      'Hồi sức Nhi',
+      'Liều thuốc nhi khoa',
+      expect.any(String),
+    );
+    expect(container!.textContent).toContain('Hồi sức Nhi');
+
+    // Select custom deck and edit it
+    const customDeckBtn = Array.from(container!.querySelectorAll('button')).find((b) =>
+      b.textContent?.includes('Dược lý Gây mê'),
+    ) as HTMLButtonElement;
+    await act(async () => {
+      customDeckBtn.click();
+    });
+
+    const editDeckBtn = container!.querySelector(
+      'button[aria-label="Sửa bộ thẻ đang chọn"]',
+    ) as HTMLButtonElement;
+    await act(async () => {
+      editDeckBtn.click();
+    });
+
+    const editNameInput = container!.querySelector(
+      'input[aria-label="Tên bộ thẻ"]',
+    ) as HTMLInputElement;
+    const editDescInput = container!.querySelector(
+      'input[aria-label="Mô tả bộ thẻ"]',
+    ) as HTMLInputElement;
+    await act(async () => {
+      setInputValue(editNameInput, 'Dược lý Lâm sàng');
+      setInputValue(editDescInput, 'Cập nhật mới');
+    });
+
+    const submitEditDeckBtn = Array.from(container!.querySelectorAll('button')).find((b) =>
+      b.textContent?.includes('Lưu bộ thẻ'),
+    ) as HTMLButtonElement;
+    await act(async () => {
+      submitEditDeckBtn.click();
+    });
+
+    expect(mockedApi.flashcardUpdateDeck).toHaveBeenCalledWith(
+      'deck-pharma',
+      'Dược lý Lâm sàng',
+      'Cập nhật mới',
+      expect.any(String),
+      expect.any(Number),
+    );
+    expect(container!.textContent).toContain('Dược lý Lâm sàng');
+
+    // Delete custom deck
+    const deleteDeckBtn = container!.querySelector(
+      'button[aria-label="Xóa bộ thẻ đang chọn"]',
+    ) as HTMLButtonElement;
+    await act(async () => {
+      deleteDeckBtn.click();
+    });
+    expect(mockedApi.flashcardDeleteDeck).toHaveBeenCalledWith('deck-pharma');
+
+    // Select default deck -> delete must not be enabled
+    const defaultDeckBtn = Array.from(container!.querySelectorAll('button')).find((b) =>
+      b.textContent?.includes('Bộ thẻ mặc định'),
+    ) as HTMLButtonElement;
+    await act(async () => {
+      defaultDeckBtn.click();
+    });
+    const deleteDefaultBtn = container!.querySelector(
+      'button[aria-label="Xóa bộ thẻ đang chọn"]',
+    ) as HTMLButtonElement | null;
+    expect(deleteDefaultBtn === null || deleteDefaultBtn.disabled).toBe(true);
+  });
+
+  it('creates_basic_and_cloze_cards_with_wrap_button_and_rejects_oversized_images_over_5MiB', async () => {
+    const createdCard: FlashcardRecord = {
+      ...CARD_CLOZE_QBANK,
+      id: 'fc-created',
+      clozeTemplate: 'Truyền {{c1::Propofol}} qua bơm tiêm điện',
+      imageRefs: [
+        { sha256: SHA_PICKER, caption: null },
+        { sha256: SHA_PASTE, caption: null },
+      ],
+    };
+    mockedApi.flashcardPickImageFile.mockResolvedValue('D:\\images\\airway.png');
+    mockedApi.flashcardImportImagePath.mockResolvedValue(makeMediaBlob(SHA_PICKER, 4096));
+    mockedApi.flashcardImportImageBytes.mockResolvedValue(makeMediaBlob(SHA_PASTE, 2048));
+    mockedApi.flashcardCreateCard.mockResolvedValue(createdCard);
+
+    const onSaved = vi.fn();
+
+    await act(async () => {
+      root!.render(
+        <FlashcardEditorModal
+          isOpen={true}
+          decks={[DEFAULT_DECK, CUSTOM_DECK]}
+          initialDeckId="deck-default"
+          platform="windows"
+          onClose={vi.fn()}
+          onSaved={onSaved}
+        />,
+      );
+    });
+
+    // Switch to Cloze tab
+    const clozeTab = Array.from(container!.querySelectorAll('button')).find((b) =>
+      b.textContent?.includes('Thẻ Cloze'),
+    ) as HTMLButtonElement;
+    await act(async () => {
+      clozeTab.click();
+    });
+
+    const clozeTextarea = container!.querySelector(
+      'textarea[aria-label="Nội dung Cloze"]',
+    ) as HTMLTextAreaElement;
+    await act(async () => {
+      setInputValue(clozeTextarea, 'Truyền Propofol qua bơm tiêm điện');
+    });
+
+    const start = clozeTextarea.value.indexOf('Propofol');
+    clozeTextarea.setSelectionRange(start, start + 'Propofol'.length);
+
+    const wrapBtn = Array.from(container!.querySelectorAll('button')).find((b) =>
+      b.textContent?.includes('Bọc {{c1::...}}'),
+    ) as HTMLButtonElement;
+    await act(async () => {
+      wrapBtn.click();
+    });
+
+    expect(clozeTextarea.value).toBe('Truyền {{c1::Propofol}} qua bơm tiêm điện');
+    expect(container!.querySelector('.cloze-blank')?.textContent).toBe('Propofol');
+
+    // Attach image via desktop picker (<= 5 MiB)
+    const pickerBtn = Array.from(container!.querySelectorAll('button')).find((b) =>
+      b.textContent?.includes('Chọn ảnh từ máy'),
+    ) as HTMLButtonElement;
+    await act(async () => {
+      pickerBtn.click();
+    });
+
+    expect(mockedApi.flashcardPickImageFile).toHaveBeenCalledTimes(1);
+    expect(mockedApi.flashcardImportImagePath).toHaveBeenCalledWith('D:\\images\\airway.png');
+
+    // Reject oversized clipboard paste (> 5 MiB) client-side BEFORE calling flashcardImportImageBytes
+    const oversizedFile = new File([new Uint8Array(0)], 'huge.png', { type: 'image/png' });
+    Object.defineProperty(oversizedFile, 'size', { value: MAX_FLASHCARD_IMAGE_BYTES + 1 });
+
+    const modalEl = container!.querySelector('[data-testid="flashcard-editor-dialog"]') as HTMLElement;
+    await act(async () => {
+      const pasteEvent = new Event('paste', { bubbles: true, cancelable: true }) as Event & {
+        clipboardData: unknown;
+      };
+      Object.defineProperty(pasteEvent, 'clipboardData', {
+        value: {
+          files: [oversizedFile],
+          items: [
+            {
+              kind: 'file',
+              type: 'image/png',
+              getAsFile: () => oversizedFile,
+            },
+          ],
+        },
+      });
+      modalEl.dispatchEvent(pasteEvent);
+    });
+
+    expect(mockedApi.flashcardImportImageBytes).not.toHaveBeenCalled();
+    expect(container!.textContent).toContain('5 MiB');
+    expect(container!.textContent).not.toContain('!');
+
+    // Reject oversized file selection (> 5 MiB) via file input
+    const fileInput = container!.querySelector(
+      'input[type="file"][aria-label="Chọn tệp ảnh đính kèm"]',
+    ) as HTMLInputElement;
+    await act(async () => {
+      Object.defineProperty(fileInput, 'files', {
+        value: [oversizedFile],
+        configurable: true,
+      });
+      fileInput.dispatchEvent(new Event('change', { bubbles: true }));
+    });
+    expect(mockedApi.flashcardImportImageBytes).not.toHaveBeenCalled();
+
+    // Valid clipboard paste (<= 5 MiB)
+    const validBytes = new Uint8Array([137, 80, 78, 71, 13, 10, 26, 10]);
+    const validFile = new File([validBytes], 'clip.png', { type: 'image/png' });
+    Object.defineProperty(validFile, 'arrayBuffer', {
+      value: async () => validBytes.buffer,
+    });
+
+    await act(async () => {
+      const pasteEvent = new Event('paste', { bubbles: true, cancelable: true }) as Event & {
+        clipboardData: unknown;
+      };
+      Object.defineProperty(pasteEvent, 'clipboardData', {
+        value: {
+          files: [validFile],
+          items: [
+            {
+              kind: 'file',
+              type: 'image/png',
+              getAsFile: () => validFile,
+            },
+          ],
+        },
+      });
+      modalEl.dispatchEvent(pasteEvent);
+    });
+
+    expect(mockedApi.flashcardImportImageBytes).toHaveBeenCalledTimes(1);
+
+    const imgs = Array.from(container!.querySelectorAll('img')).map((img) =>
+      img.getAttribute('src'),
+    );
+    expect(imgs).toContain(`https://ashmedia.localhost/flashcard/${SHA_PICKER}`);
+    expect(imgs).toContain(`https://ashmedia.localhost/flashcard/${SHA_PASTE}`);
+    expect(imgs.some((src) => src?.startsWith('data:'))).toBe(false);
+
+    // Save Cloze card
+    const saveBtn = Array.from(container!.querySelectorAll('button')).find((b) =>
+      b.textContent?.includes('Lưu thẻ'),
+    ) as HTMLButtonElement;
+    await act(async () => {
+      saveBtn.click();
+    });
+
+    expect(mockedApi.flashcardCreateCard).toHaveBeenCalledWith(
+      expect.objectContaining({
+        deckId: 'deck-default',
+        cardType: 'cloze',
+        clozeTemplate: 'Truyền {{c1::Propofol}} qua bơm tiêm điện',
+        imageRefs: [
+          { sha256: SHA_PICKER, caption: null },
+          { sha256: SHA_PASTE, caption: null },
+        ],
+      }),
+    );
+    expect(onSaved).toHaveBeenCalledWith(createdCard, false);
+  });
+
+  it('supports_android_photo_picker_and_camera_actions_and_basic_card_submission', async () => {
+    mockedApi.flashcardPickImageAndroid.mockResolvedValue(makeMediaBlob(SHA_ANDROID_PICK, 2048));
+    mockedApi.flashcardCaptureImageAndroid.mockResolvedValue(makeMediaBlob(SHA_ANDROID_CAM, 3072));
+    mockedApi.flashcardCreateCard.mockResolvedValue(CARD_BASIC_LIB);
+
+    await act(async () => {
+      root!.render(
+        <FlashcardEditorModal
+          isOpen={true}
+          decks={[DEFAULT_DECK, CUSTOM_DECK]}
+          initialDeckId="deck-pharma"
+          platform="android"
+          onClose={vi.fn()}
+          onSaved={vi.fn()}
+        />,
+      );
+    });
+
+    const photoBtn = Array.from(container!.querySelectorAll('button')).find((b) =>
+      b.textContent?.includes('Chọn từ thư viện ảnh'),
+    ) as HTMLButtonElement;
+    const camBtn = Array.from(container!.querySelectorAll('button')).find((b) =>
+      b.textContent?.includes('Chụp ảnh mới'),
+    ) as HTMLButtonElement;
+
+    expect(photoBtn).toBeDefined();
+    expect(camBtn).toBeDefined();
+
+    await act(async () => {
+      photoBtn.click();
+    });
+    await act(async () => {
+      camBtn.click();
+    });
+
+    const imgs = Array.from(container!.querySelectorAll('img')).map((img) =>
+      img.getAttribute('src'),
+    );
+    expect(imgs).toContain(`https://ashmedia.localhost/flashcard/${SHA_ANDROID_PICK}`);
+    expect(imgs).toContain(`https://ashmedia.localhost/flashcard/${SHA_ANDROID_CAM}`);
+
+    const frontInput = container!.querySelector(
+      'textarea[aria-label="Mặt trước thẻ"]',
+    ) as HTMLTextAreaElement;
+    const backInput = container!.querySelector(
+      'textarea[aria-label="Mặt sau thẻ"]',
+    ) as HTMLTextAreaElement;
+
+    await act(async () => {
+      setInputValue(frontInput, 'Cơ chế Sugammadex');
+      setInputValue(backInput, 'Gắn chọn lọc Rocuronium');
+    });
+
+    const saveBtn = Array.from(container!.querySelectorAll('button')).find((b) =>
+      b.textContent?.includes('Lưu thẻ'),
+    ) as HTMLButtonElement;
+    await act(async () => {
+      saveBtn.click();
+    });
+
+    expect(mockedApi.flashcardCreateCard).toHaveBeenCalledWith(
+      expect.objectContaining({
+        deckId: 'deck-pharma',
+        cardType: 'basic',
+        front: 'Cơ chế Sugammadex',
+        back: 'Gắn chọn lọc Rocuronium',
+      }),
+    );
+  });
+
+  it('handles_desktop_Space_flip_and_1_to_4_FSRS_rating_while_blocking_IME_inputs_and_modals', async () => {
+    setViewportDesktop(true);
+
+    await act(async () => {
+      root!.render(<FlashcardsView />);
+    });
+
+    // Initially cloze answer is hidden
+    expect(container!.querySelector('.cloze-blank')?.textContent).toBe('[...]');
+
+    // IME composing Space must NOT flip card
+    await act(async () => {
+      window.dispatchEvent(
+        new KeyboardEvent('keydown', { key: ' ', isComposing: true, bubbles: true }),
+      );
+      window.dispatchEvent(
+        new KeyboardEvent('keydown', { key: '1', keyCode: 229, bubbles: true }),
+      );
+    });
+    expect(container!.querySelector('.cloze-blank')?.textContent).toBe('[...]');
+    expect(mockedApi.flashcardReviewCard).not.toHaveBeenCalled();
+
+    // Composition window (compositionstart..compositionend) blocks shortcuts even if isComposing=false
+    await act(async () => {
+      window.dispatchEvent(new Event('compositionstart'));
+      window.dispatchEvent(new KeyboardEvent('keydown', { key: ' ', bubbles: true }));
+    });
+    expect(container!.querySelector('.cloze-blank')?.textContent).toBe('[...]');
+
+    await act(async () => {
+      window.dispatchEvent(new Event('compositionend'));
+    });
+
+    // Normal Space flips card and reveals Cloze answer + image via ashmedia.localhost
+    await act(async () => {
+      window.dispatchEvent(new KeyboardEvent('keydown', { key: ' ', bubbles: true }));
+    });
+    expect(container!.querySelector('.cloze-blank')?.textContent).toBe('Dantrolene 2.5 mg/kg IV');
+    const reviewImg = container!.querySelector('img');
+    expect(reviewImg?.getAttribute('src')).toBe(
+      `https://ashmedia.localhost/flashcard/${SHA_PICKER}`,
+    );
+
+    // Open editor modal -> shortcuts 1-4 and Space must be suppressed while modal is open
+    const createCardBtn = Array.from(container!.querySelectorAll('button')).find((b) =>
+      b.textContent?.includes('Tạo thẻ mới'),
+    ) as HTMLButtonElement;
+    await act(async () => {
+      createCardBtn.click();
+    });
+    await act(async () => {
+      window.dispatchEvent(new KeyboardEvent('keydown', { key: '3', bubbles: true }));
+    });
+    expect(mockedApi.flashcardReviewCard).not.toHaveBeenCalled();
+
+    // Close modal
+    const closeModalBtn = container!.querySelector(
+      'button[aria-label="Đóng hộp thoại thẻ"]',
+    ) as HTMLButtonElement;
+    await act(async () => {
+      closeModalBtn.click();
+    });
+
+    // Press '3' -> submits Good (3) with fresh idempotency key and activeFocusMs
+    await act(async () => {
+      window.dispatchEvent(new KeyboardEvent('keydown', { key: '3', bubbles: true }));
+    });
+    expect(mockedApi.flashcardReviewCard).toHaveBeenCalledTimes(1);
+    expect(mockedApi.flashcardReviewCard).toHaveBeenCalledWith(
+      'fc-cloze-1',
+      3,
+      expect.any(String),
+      expect.any(Number),
+    );
+    const firstIdemKey = mockedApi.flashcardReviewCard.mock.calls[0][2];
+
+    // Second card (Basic) should now be active and unflipped
+    expect(container!.textContent).toContain(CARD_BASIC_LIB.front);
+
+    // Switch to browse tab and type in search box -> 1..4 and Space must NOT fire review
+    const browseTab = Array.from(container!.querySelectorAll('button')).find((b) =>
+      b.textContent?.includes('Quản lý thẻ'),
+    ) as HTMLButtonElement;
+    await act(async () => {
+      browseTab.click();
+    });
+    const searchInput = container!.querySelector(
+      'input[aria-label="Tìm kiếm thẻ ghi nhớ"]',
+    ) as HTMLInputElement;
+    searchInput.focus();
+    await act(async () => {
+      searchInput.dispatchEvent(new KeyboardEvent('keydown', { key: '2', bubbles: true }));
+    });
+    expect(mockedApi.flashcardReviewCard).toHaveBeenCalledTimes(1);
+
+    // Switch back to review tab and rate second card with '4'
+    const reviewTab = Array.from(container!.querySelectorAll('button')).find((b) =>
+      b.textContent?.includes('Ôn tập'),
+    ) as HTMLButtonElement;
+    await act(async () => {
+      reviewTab.click();
+    });
+    await act(async () => {
+      window.dispatchEvent(new KeyboardEvent('keydown', { key: '4', bubbles: true }));
+    });
+    expect(mockedApi.flashcardReviewCard).toHaveBeenCalledTimes(2);
+    expect(mockedApi.flashcardReviewCard).toHaveBeenLastCalledWith(
+      'fc-basic-2',
+      4,
+      expect.any(String),
+      expect.any(Number),
+    );
+    expect(mockedApi.flashcardReviewCard.mock.calls[1][2]).not.toBe(firstIdemKey);
+  });
+
+  it('supports_mobile_tap_under_6px_to_flip_and_4way_swipe_beyond_56px_with_48dp_buttons', async () => {
+    const onRate = vi.fn();
+    const item = makeReviewItem(CARD_CLOZE_QBANK);
+
+    const { rerenderControlled } = (() => {
+      let currentRevealed = false;
+      const renderStack = (revealed: boolean) => {
+        currentRevealed = revealed;
+        root!.render(
+          <SwipeableClozeStack
+            items={[item]}
+            isRevealed={currentRevealed}
+            onRevealChange={(next) => {
+              renderStack(next);
+            }}
+            onRate={onRate}
+          />,
+        );
+      };
+      return { rerenderControlled: renderStack };
+    })();
+
+    await act(async () => {
+      rerenderControlled(false);
+    });
+
+    const frontCard = () =>
+      container!.querySelector('[data-testid="swipe-front-card"]') as HTMLElement;
+
+    // Swipe >= 56px BEFORE revealing must NOT rate
+    await act(async () => {
+      dispatchPointer(frontCard(), 'pointerdown', { clientX: 200, clientY: 200 });
+      dispatchPointer(frontCard(), 'pointermove', { clientX: 280, clientY: 200 });
+      dispatchPointer(frontCard(), 'pointerup', { clientX: 280, clientY: 200 });
+    });
+    expect(onRate).not.toHaveBeenCalled();
+    expect(container!.querySelector('.cloze-blank')?.textContent).toBe('[...]');
+
+    // Tap <= 6px flips and reveals Cloze answer
+    await act(async () => {
+      dispatchPointer(frontCard(), 'pointerdown', { clientX: 150, clientY: 150 });
+      dispatchPointer(frontCard(), 'pointermove', { clientX: 153, clientY: 154 });
+      dispatchPointer(frontCard(), 'pointerup', { clientX: 153, clientY: 154 });
+    });
+    expect(container!.querySelector('.cloze-blank')?.textContent).toBe('Dantrolene 2.5 mg/kg IV');
+
+    // 4-way swipe gestures after reveal:
+    // Left (dx <= -56) -> 1 (Lại)
+    await act(async () => {
+      dispatchPointer(frontCard(), 'pointerdown', { clientX: 200, clientY: 200 });
+      dispatchPointer(frontCard(), 'pointermove', { clientX: 140, clientY: 205 });
+      dispatchPointer(frontCard(), 'pointerup', { clientX: 140, clientY: 205 });
+    });
+    expect(onRate).toHaveBeenLastCalledWith('fc-cloze-1', 1);
+
+    // Right (dx >= 56) -> 3 (Tốt)
+    await act(async () => {
+      dispatchPointer(frontCard(), 'pointerdown', { clientX: 200, clientY: 200 });
+      dispatchPointer(frontCard(), 'pointermove', { clientX: 262, clientY: 202 });
+      dispatchPointer(frontCard(), 'pointerup', { clientX: 262, clientY: 202 });
+    });
+    expect(onRate).toHaveBeenLastCalledWith('fc-cloze-1', 3);
+
+    // Up (dy <= -56) -> 4 (Dễ)
+    await act(async () => {
+      dispatchPointer(frontCard(), 'pointerdown', { clientX: 200, clientY: 200 });
+      dispatchPointer(frontCard(), 'pointermove', { clientX: 204, clientY: 138 });
+      dispatchPointer(frontCard(), 'pointerup', { clientX: 204, clientY: 138 });
+    });
+    expect(onRate).toHaveBeenLastCalledWith('fc-cloze-1', 4);
+
+    // Down (dy >= 56) -> 2 (Khó)
+    await act(async () => {
+      dispatchPointer(frontCard(), 'pointerdown', { clientX: 200, clientY: 200 });
+      dispatchPointer(frontCard(), 'pointermove', { clientX: 202, clientY: 264 });
+      dispatchPointer(frontCard(), 'pointerup', { clientX: 202, clientY: 264 });
+    });
+    expect(onRate).toHaveBeenLastCalledWith('fc-cloze-1', 2);
+
+    // Dominant axis wins when both exceed 56px: dy=-95 beats dx=60 -> 4 (Dễ)
+    await act(async () => {
+      dispatchPointer(frontCard(), 'pointerdown', { clientX: 200, clientY: 200 });
+      dispatchPointer(frontCard(), 'pointermove', { clientX: 260, clientY: 105 });
+      dispatchPointer(frontCard(), 'pointerup', { clientX: 260, clientY: 105 });
+    });
+    expect(onRate).toHaveBeenLastCalledWith('fc-cloze-1', 4);
+
+    // Verify 4 accessible >= 48dp fallback rating buttons below
+    const rateButtons = Array.from(container!.querySelectorAll('.mobile-rate-btn')) as HTMLButtonElement[];
+    expect(rateButtons).toHaveLength(4);
+    for (const btn of rateButtons) {
+      expect(btn.className).toContain('min-h-12');
+      expect(btn.className).toContain('min-w-12');
+    }
+    expect(rateButtons[0].textContent).toContain('Lại');
+    expect(rateButtons[1].textContent).toContain('Khó');
+    expect(rateButtons[2].textContent).toContain('Tốt');
+    expect(rateButtons[3].textContent).toContain('Dễ');
+
+    await act(async () => {
+      rateButtons[1].click();
+    });
+    expect(onRate).toHaveBeenLastCalledWith('fc-cloze-1', 2);
+  });
+
+  it('renders_swipeable_stack_on_mobile_viewport_and_wires_source_jump_and_initialCardId', async () => {
+    setViewportDesktop(false);
+    const onJumpToQuestion = vi.fn();
+    const onJumpToLibrary = vi.fn();
+
+    await act(async () => {
+      root!.render(
+        <FlashcardsView
+          initialCardId="fc-basic-2"
+          onJumpToQuestion={onJumpToQuestion}
+          onJumpToLibrary={onJumpToLibrary}
+        />,
+      );
+    });
+
+    // initialCardId should focus fc-basic-2 in browse view and show its library jump button
+    const focusedCard = container!.querySelector('[data-focused-card="true"]');
+    expect(focusedCard?.textContent).toContain(CARD_BASIC_LIB.front);
+
+    const jumpLibraryBtn = Array.from(container!.querySelectorAll('button')).find((b) =>
+      b.textContent?.includes('Mở trang PDF nguồn'),
+    ) as HTMLButtonElement;
+    await act(async () => {
+      jumpLibraryBtn.click();
+    });
+    expect(onJumpToLibrary).toHaveBeenCalledWith('book-miller', 14, 'hl-99');
+
+    // Switch to review mode on mobile -> renders SwipeableClozeStack and QBank source jump
+    const reviewTab = Array.from(container!.querySelectorAll('button')).find((b) =>
+      b.textContent?.includes('Ôn tập'),
+    ) as HTMLButtonElement;
+    await act(async () => {
+      reviewTab.click();
+    });
+
+    expect(container!.querySelector('[data-testid="swipe-front-card"]')).not.toBeNull();
+    const jumpQBankBtn = Array.from(container!.querySelectorAll('button')).find((b) =>
+      b.textContent?.includes('Mở câu hỏi nguồn'),
+    ) as HTMLButtonElement;
+    await act(async () => {
+      jumpQBankBtn.click();
+    });
+    expect(onJumpToQuestion).toHaveBeenCalledWith(101);
+
+    // Suspend, edit & delete actions from browse mode
+    const browseTab = Array.from(container!.querySelectorAll('button')).find((b) =>
+      b.textContent?.includes('Quản lý thẻ'),
+    ) as HTMLButtonElement;
+    await act(async () => {
+      browseTab.click();
+    });
+
+    // Edit an existing card via FlashcardEditorModal -> calls flashcardUpdateCard
+    mockedApi.flashcardUpdateCard.mockResolvedValue({
+      ...CARD_BASIC_LIB,
+      extraNote: 'Cập nhật ghi chú lâm sàng',
+    });
+    const editCardBtn = container!.querySelector(
+      'button[aria-label="Sửa thẻ fc-basic-2"]',
+    ) as HTMLButtonElement;
+    await act(async () => {
+      editCardBtn.click();
+    });
+    const noteField = container!.querySelector(
+      'input[aria-label="Ghi chú bổ sung"]',
+    ) as HTMLInputElement;
+    await act(async () => {
+      setInputValue(noteField, 'Cập nhật ghi chú lâm sàng');
+    });
+    const saveEditBtn = Array.from(container!.querySelectorAll('button')).find((b) =>
+      b.textContent?.includes('Lưu thẻ'),
+    ) as HTMLButtonElement;
+    await act(async () => {
+      saveEditBtn.click();
+    });
+    expect(mockedApi.flashcardUpdateCard).toHaveBeenCalledWith(
+      'fc-basic-2',
+      expect.objectContaining({
+        cardType: 'basic',
+        extraNote: 'Cập nhật ghi chú lâm sàng',
+      }),
+    );
+
+    mockedApi.flashcardSetSuspended.mockResolvedValue({
+      ...makeSrsCard('fc-cloze-1'),
+      isSuspended: true,
+    });
+    mockedApi.flashcardDeleteCard.mockResolvedValue(undefined);
+
+    const suspendCardBtn = container!.querySelector(
+      'button[aria-label="Tạm hoãn thẻ fc-cloze-1"]',
+    ) as HTMLButtonElement;
+    await act(async () => {
+      suspendCardBtn.click();
+    });
+    expect(mockedApi.flashcardSetSuspended).toHaveBeenCalledWith('fc-cloze-1', true);
+
+    const deleteCardBtn = container!.querySelector(
+      'button[aria-label="Xóa thẻ fc-cloze-1"]',
+    ) as HTMLButtonElement;
+    await act(async () => {
+      deleteCardBtn.click();
+    });
+    expect(mockedApi.flashcardDeleteCard).toHaveBeenCalledWith('fc-cloze-1');
+  });
+});

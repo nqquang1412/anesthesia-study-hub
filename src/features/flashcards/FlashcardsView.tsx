@@ -1,0 +1,1204 @@
+import {
+  BookOpen,
+  Clock,
+  Edit3,
+  ExternalLink,
+  FolderPlus,
+  Layers,
+  PauseCircle,
+  PlayCircle,
+  Plus,
+  RotateCcw,
+  Search,
+  Trash2,
+} from 'lucide-react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { isSingleKeyShortcut } from '../../lib/keyboard';
+import {
+  ashApi,
+  type FlashcardDeckRecord,
+  type FlashcardRecord,
+  type FlashcardReviewItem,
+  type SrsQueueCounts,
+  type SrsRatingCode,
+} from '../../lib/tauriApi';
+import { clampActiveFocusMs, useFocusStopwatch } from '../workbench/useFocusStopwatch';
+import { FlashcardEditorModal } from './FlashcardEditorModal';
+import {
+  ClozeContentText,
+  FSRS_RATING_META,
+  getIntervalLabel,
+  safeBuildFlashcardMediaUrl,
+  SwipeableClozeStack,
+} from './SwipeableClozeStack';
+
+export interface FlashcardsViewProps {
+  initialCardId?: string | null;
+  onJumpToQuestion?: (questionId: number) => void;
+  onJumpToLibrary?: (bookId: string, pageIndex: number, highlightId?: string | null) => void;
+}
+
+type FlashcardTabMode = 'review' | 'browse';
+type CardStatusFilter = 'all' | 'active' | 'suspended';
+
+const DECK_COLOR_TOKENS = ['teal', 'cobalt', 'emerald', 'amber', 'rose'] as const;
+
+function queryIsDesktop(): boolean {
+  if (typeof window === 'undefined') {
+    return true;
+  }
+  if (typeof window.matchMedia === 'function') {
+    const mql = window.matchMedia('(min-width: 768px)');
+    if (mql && typeof mql.matches === 'boolean') {
+      return mql.matches;
+    }
+  }
+  return window.innerWidth >= 768;
+}
+
+function foldVietnameseSearch(input: string): string {
+  return input
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/đ/g, 'd')
+    .replace(/Đ/g, 'd')
+    .toLowerCase()
+    .trim();
+}
+
+function makeReviewIdempotencyKey(cardId: string, seq: number): string {
+  if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
+    return `fc-review:${cardId}:${crypto.randomUUID()}`;
+  }
+  return `fc-review:${cardId}:${Date.now()}:${seq}`;
+}
+
+function formatFocusTimer(ms: number): string {
+  const totalSec = Math.max(0, Math.floor(ms / 1000));
+  const mins = Math.floor(totalSec / 60);
+  const secs = totalSec % 60;
+  return `${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
+}
+
+function describeCardStateVi(state: string): string {
+  switch (state) {
+    case 'new':
+      return 'Mới';
+    case 'learning':
+      return 'Đang học';
+    case 'review':
+      return 'Ôn tập';
+    case 'relearning':
+      return 'Học lại';
+    default:
+      return state;
+  }
+}
+
+export function FlashcardsView({
+  initialCardId = null,
+  onJumpToQuestion,
+  onJumpToLibrary,
+}: FlashcardsViewProps) {
+  const unmountedRef = useRef<boolean>(false);
+  const loadSeqRef = useRef<number>(0);
+  const reviewIdemSeqRef = useRef<number>(0);
+  const windowComposingRef = useRef<boolean>(false);
+  const inputComposingRef = useRef<boolean>(false);
+
+  const [isDesktop, setIsDesktop] = useState<boolean>(() => queryIsDesktop());
+  const [platform, setPlatform] = useState<string>('windows');
+
+  const [mode, setMode] = useState<FlashcardTabMode>(() =>
+    initialCardId ? 'browse' : 'review',
+  );
+  const [decks, setDecks] = useState<FlashcardDeckRecord[]>([]);
+  const [selectedDeckId, setSelectedDeckId] = useState<string | null>(null);
+  const [cards, setCards] = useState<FlashcardRecord[]>([]);
+  const [dueQueue, setDueQueue] = useState<FlashcardReviewItem[]>([]);
+  const [queueCounts, setQueueCounts] = useState<SrsQueueCounts | null>(null);
+  const [focusedCardId, setFocusedCardId] = useState<string | null>(initialCardId);
+
+  const [isLoading, setIsLoading] = useState<boolean>(true);
+  const [isRevealed, setIsRevealed] = useState<boolean>(false);
+  const [isSubmittingReview, setIsSubmittingReview] = useState<boolean>(false);
+  const [errorMessage, setErrorMessage] = useState<string | null>(null);
+
+  const [searchQuery, setSearchQuery] = useState<string>('');
+  const [statusFilter, setStatusFilter] = useState<CardStatusFilter>('all');
+
+  const [isEditorOpen, setIsEditorOpen] = useState<boolean>(false);
+  const [editingCard, setEditingCard] = useState<FlashcardRecord | null>(null);
+
+  const [deckFormMode, setDeckFormMode] = useState<'create' | 'edit' | null>(null);
+  const [deckNameInput, setDeckNameInput] = useState<string>('');
+  const [deckDescInput, setDeckDescInput] = useState<string>('');
+  const [deckColorInput, setDeckColorInput] = useState<string>('teal');
+  const [isSavingDeck, setIsSavingDeck] = useState<boolean>(false);
+
+  const activeReviewItem = dueQueue[0] ?? null;
+  const selectedDeck = useMemo(
+    () => decks.find((d) => d.id === selectedDeckId) ?? null,
+    [decks, selectedDeckId],
+  );
+
+  const isModalOpen = isEditorOpen || deckFormMode !== null;
+
+  const focusStopwatch = useFocusStopwatch({
+    isActive:
+      mode === 'review' &&
+      !isModalOpen &&
+      activeReviewItem !== null &&
+      !isSubmittingReview,
+    resetKey: activeReviewItem?.card.id ?? null,
+    tickIntervalMs: 1000,
+  });
+
+  useEffect(() => {
+    unmountedRef.current = false;
+    return () => {
+      unmountedRef.current = true;
+    };
+  }, []);
+
+  useEffect(() => {
+    const updateViewport = () => {
+      setIsDesktop(queryIsDesktop());
+    };
+    updateViewport();
+    window.addEventListener('resize', updateViewport);
+    return () => {
+      window.removeEventListener('resize', updateViewport);
+    };
+  }, []);
+
+  useEffect(() => {
+    if (typeof ashApi.spikeGetRuntimeInfo !== 'function') {
+      return;
+    }
+    void Promise.resolve(ashApi.spikeGetRuntimeInfo())
+      .then((info) => {
+        if (!unmountedRef.current && info?.platform) {
+          setPlatform(info.platform);
+        }
+      })
+      .catch(() => {});
+  }, []);
+
+  useEffect(() => {
+    if (initialCardId) {
+      setFocusedCardId(initialCardId);
+      setSelectedDeckId(null);
+      setMode('browse');
+    }
+  }, [initialCardId]);
+
+  const loadWorkspaceData = useCallback(async (deckFilter: string | null) => {
+    const seq = ++loadSeqRef.current;
+    setIsLoading(true);
+    setErrorMessage(null);
+    try {
+      const countsPromise =
+        typeof ashApi.srsGetQueueCounts === 'function'
+          ? ashApi.srsGetQueueCounts()
+          : Promise.resolve(null);
+
+      const [nextDecks, nextCards, nextDue, nextCounts] = await Promise.all([
+        ashApi.flashcardListDecks(),
+        ashApi.flashcardListCards(deckFilter, 200, 0),
+        ashApi.flashcardGetDueQueue(deckFilter, 100),
+        countsPromise,
+      ]);
+
+      if (unmountedRef.current || seq !== loadSeqRef.current) {
+        return;
+      }
+      setDecks(nextDecks);
+      setCards(nextCards);
+      setDueQueue(nextDue);
+      if (nextCounts) {
+        setQueueCounts(nextCounts);
+      }
+      setIsRevealed(false);
+    } catch (err) {
+      if (!unmountedRef.current && seq === loadSeqRef.current) {
+        setErrorMessage(err instanceof Error ? err.message : String(err));
+      }
+    } finally {
+      if (!unmountedRef.current && seq === loadSeqRef.current) {
+        setIsLoading(false);
+      }
+    }
+  }, []);
+
+  useEffect(() => {
+    void loadWorkspaceData(selectedDeckId);
+  }, [selectedDeckId, loadWorkspaceData]);
+
+  const refreshCountsSilently = useCallback(() => {
+    if (typeof ashApi.srsGetQueueCounts !== 'function') {
+      return;
+    }
+    void Promise.resolve(ashApi.srsGetQueueCounts())
+      .then((counts) => {
+        if (!unmountedRef.current && counts) {
+          setQueueCounts(counts);
+        }
+      })
+      .catch(() => {});
+  }, []);
+
+  const handleSubmitReview = useCallback(
+    async (cardId: string, rating: SrsRatingCode) => {
+      if (isSubmittingReview) {
+        return;
+      }
+      setIsSubmittingReview(true);
+      setErrorMessage(null);
+      const elapsedMs = clampActiveFocusMs(focusStopwatch.getActiveFocusMs());
+      const idempotencyKey = makeReviewIdempotencyKey(cardId, ++reviewIdemSeqRef.current);
+
+      try {
+        await ashApi.flashcardReviewCard(cardId, rating, idempotencyKey, elapsedMs);
+        if (unmountedRef.current) {
+          return;
+        }
+        setDueQueue((prev) => prev.filter((item) => item.card.id !== cardId));
+        setIsRevealed(false);
+        refreshCountsSilently();
+      } catch (err) {
+        if (!unmountedRef.current) {
+          setErrorMessage(err instanceof Error ? err.message : String(err));
+        }
+      } finally {
+        if (!unmountedRef.current) {
+          setIsSubmittingReview(false);
+        }
+      }
+    },
+    [focusStopwatch, isSubmittingReview, refreshCountsSilently],
+  );
+
+  useEffect(() => {
+    const onCompositionStart = () => {
+      windowComposingRef.current = true;
+    };
+    const onCompositionEnd = () => {
+      windowComposingRef.current = false;
+    };
+    window.addEventListener('compositionstart', onCompositionStart);
+    window.addEventListener('compositionend', onCompositionEnd);
+    return () => {
+      window.removeEventListener('compositionstart', onCompositionStart);
+      window.removeEventListener('compositionend', onCompositionEnd);
+    };
+  }, []);
+
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (isModalOpen || mode !== 'review' || !activeReviewItem || isSubmittingReview) {
+        return;
+      }
+      const activeEl = typeof document !== 'undefined' ? document.activeElement : null;
+      const composing = windowComposingRef.current || inputComposingRef.current;
+
+      if (isSingleKeyShortcut(e, ' ', activeEl, composing)) {
+        e.preventDefault();
+        setIsRevealed((prev) => !prev);
+        return;
+      }
+
+      if (e.key === '1' || e.key === '2' || e.key === '3' || e.key === '4') {
+        if (isSingleKeyShortcut(e, e.key, activeEl, composing)) {
+          e.preventDefault();
+          const ratingCode = Number.parseInt(e.key, 10) as SrsRatingCode;
+          void handleSubmitReview(activeReviewItem.card.id, ratingCode);
+        }
+      }
+    };
+
+    window.addEventListener('keydown', onKeyDown);
+    return () => {
+      window.removeEventListener('keydown', onKeyDown);
+    };
+  }, [activeReviewItem, handleSubmitReview, isModalOpen, isSubmittingReview, mode]);
+
+  const handleOpenCreateDeck = () => {
+    setDeckFormMode('create');
+    setDeckNameInput('');
+    setDeckDescInput('');
+    setDeckColorInput('teal');
+    setErrorMessage(null);
+  };
+
+  const handleOpenEditDeck = () => {
+    if (!selectedDeck) {
+      return;
+    }
+    setDeckFormMode('edit');
+    setDeckNameInput(selectedDeck.name);
+    setDeckDescInput(selectedDeck.description ?? '');
+    setDeckColorInput(selectedDeck.colorToken ?? 'teal');
+    setErrorMessage(null);
+  };
+
+  const handleSaveDeck = async () => {
+    const trimmedName = deckNameInput.trim();
+    if (!trimmedName) {
+      setErrorMessage('Vui lòng nhập tên bộ thẻ.');
+      return;
+    }
+    if (isSavingDeck) {
+      return;
+    }
+    setIsSavingDeck(true);
+    setErrorMessage(null);
+    try {
+      const trimmedDesc = deckDescInput.trim() || null;
+      if (deckFormMode === 'create') {
+        const created = await ashApi.flashcardCreateDeck(
+          trimmedName,
+          trimmedDesc,
+          deckColorInput,
+        );
+        if (unmountedRef.current) {
+          return;
+        }
+        setDecks((prev) => [...prev, created]);
+        setDeckFormMode(null);
+      } else if (deckFormMode === 'edit' && selectedDeck) {
+        const updated = await ashApi.flashcardUpdateDeck(
+          selectedDeck.id,
+          trimmedName,
+          trimmedDesc,
+          deckColorInput,
+          selectedDeck.sortOrder,
+        );
+        if (unmountedRef.current) {
+          return;
+        }
+        setDecks((prev) => prev.map((d) => (d.id === updated.id ? updated : d)));
+        setDeckFormMode(null);
+      }
+    } catch (err) {
+      if (!unmountedRef.current) {
+        setErrorMessage(err instanceof Error ? err.message : String(err));
+      }
+    } finally {
+      if (!unmountedRef.current) {
+        setIsSavingDeck(false);
+      }
+    }
+  };
+
+  const handleDeleteSelectedDeck = async () => {
+    if (!selectedDeck || selectedDeck.isDefault) {
+      return;
+    }
+    setErrorMessage(null);
+    try {
+      await ashApi.flashcardDeleteDeck(selectedDeck.id);
+      if (unmountedRef.current) {
+        return;
+      }
+      setDecks((prev) => prev.filter((d) => d.id !== selectedDeck.id));
+      setSelectedDeckId(null);
+      setDeckFormMode(null);
+    } catch (err) {
+      if (!unmountedRef.current) {
+        setErrorMessage(err instanceof Error ? err.message : String(err));
+      }
+    }
+  };
+
+  const handleToggleSuspendCard = async (card: FlashcardRecord) => {
+    setErrorMessage(null);
+    try {
+      const updatedSrs = await ashApi.flashcardSetSuspended(card.id, !card.isSuspended);
+      if (unmountedRef.current) {
+        return;
+      }
+      setCards((prev) =>
+        prev.map((c) =>
+          c.id === card.id ? { ...c, isSuspended: updatedSrs.isSuspended } : c,
+        ),
+      );
+      setDueQueue((prev) =>
+        updatedSrs.isSuspended ? prev.filter((item) => item.card.id !== card.id) : prev,
+      );
+      refreshCountsSilently();
+    } catch (err) {
+      if (!unmountedRef.current) {
+        setErrorMessage(err instanceof Error ? err.message : String(err));
+      }
+    }
+  };
+
+  const handleDeleteCard = async (cardId: string) => {
+    setErrorMessage(null);
+    try {
+      await ashApi.flashcardDeleteCard(cardId);
+      if (unmountedRef.current) {
+        return;
+      }
+      setCards((prev) => prev.filter((c) => c.id !== cardId));
+      setDueQueue((prev) => prev.filter((item) => item.card.id !== cardId));
+      if (focusedCardId === cardId) {
+        setFocusedCardId(null);
+      }
+      refreshCountsSilently();
+    } catch (err) {
+      if (!unmountedRef.current) {
+        setErrorMessage(err instanceof Error ? err.message : String(err));
+      }
+    }
+  };
+
+  const filteredCards = useMemo(() => {
+    const queryFolded = foldVietnameseSearch(searchQuery);
+    return cards.filter((card) => {
+      if (statusFilter === 'active' && card.isSuspended) {
+        return false;
+      }
+      if (statusFilter === 'suspended' && !card.isSuspended) {
+        return false;
+      }
+      if (!queryFolded) {
+        return true;
+      }
+      const haystack = foldVietnameseSearch(
+        [
+          card.front,
+          card.back,
+          card.clozeTemplate ?? '',
+          card.extraNote ?? '',
+          card.deckName,
+          card.bookTitle ?? '',
+        ].join(' '),
+      );
+      return haystack.includes(queryFolded);
+    });
+  }, [cards, searchQuery, statusFilter]);
+
+  const totalCardsCount = queueCounts?.flashcardTotalCount ?? cards.length;
+  const suspendedCount =
+    queueCounts?.suspendedCount ?? cards.filter((c) => c.isSuspended).length;
+
+  return (
+    <div className="mx-auto flex w-full max-w-6xl flex-col gap-4 p-4 pb-24 md:p-6 md:pb-8">
+      <header
+        className="flex flex-wrap items-center justify-between gap-4 rounded-xl border p-4"
+        style={{
+          borderColor: 'var(--border)',
+          backgroundColor: 'var(--bg-card)',
+        }}
+      >
+        <div className="flex flex-col gap-1">
+          <div className="flex items-center gap-2">
+            <Layers size={18} style={{ color: 'var(--accent)' }} aria-hidden="true" />
+            <h1
+              className="m-0 text-base font-semibold"
+              style={{ color: 'var(--text-primary)' }}
+            >
+              Thẻ ghi nhớ FSRS-5
+            </h1>
+          </div>
+          <div
+            className="flex flex-wrap items-center gap-3 text-xs tabular-nums"
+            style={{ color: 'var(--text-secondary)' }}
+          >
+            <span>Đến hạn: {dueQueue.length}</span>
+            <span>Tổng thẻ: {totalCardsCount}</span>
+            <span>Tạm hoãn: {suspendedCount}</span>
+          </div>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            onClick={() => setMode('review')}
+            className={`ghost-btn min-h-12 md:h-9 md:min-h-9 ${mode === 'review' ? 'is-active' : ''}`}
+          >
+            <span>Ôn tập ({dueQueue.length})</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => setMode('browse')}
+            className={`ghost-btn min-h-12 md:h-9 md:min-h-9 ${mode === 'browse' ? 'is-active' : ''}`}
+          >
+            <span>Quản lý thẻ ({cards.length})</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              setEditingCard(null);
+              setIsEditorOpen(true);
+            }}
+            className="primary-btn min-h-12 px-4 md:h-9 md:min-h-9"
+          >
+            <Plus size={15} aria-hidden="true" />
+            <span>Tạo thẻ mới</span>
+          </button>
+        </div>
+      </header>
+
+      <section
+        aria-label="Quản lý bộ thẻ"
+        className="flex flex-col gap-3 rounded-xl border p-4"
+        style={{
+          borderColor: 'var(--border)',
+          backgroundColor: 'var(--bg-card)',
+        }}
+      >
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={() => setSelectedDeckId(null)}
+              className={`ghost-btn min-h-12 tabular-nums md:h-8 md:min-h-8 ${selectedDeckId === null ? 'is-active' : ''}`}
+            >
+              <span>Tất cả bộ thẻ</span>
+            </button>
+
+            {decks.map((deck) => (
+              <button
+                key={deck.id}
+                type="button"
+                onClick={() => setSelectedDeckId(deck.id)}
+                className={`ghost-btn min-h-12 tabular-nums md:h-8 md:min-h-8 ${selectedDeckId === deck.id ? 'is-active' : ''}`}
+              >
+                <span>{deck.name}</span>
+                <span className="font-mono text-[11px]" style={{ color: 'var(--text-muted)' }}>
+                  {deck.cardCount}
+                </span>
+              </button>
+            ))}
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={handleOpenCreateDeck}
+              className="ghost-btn min-h-12 md:h-8 md:min-h-8"
+            >
+              <FolderPlus size={14} aria-hidden="true" />
+              <span>Bộ thẻ mới</span>
+            </button>
+            <button
+              type="button"
+              disabled={!selectedDeck}
+              onClick={handleOpenEditDeck}
+              aria-label="Sửa bộ thẻ đang chọn"
+              className="ghost-btn min-h-12 disabled:opacity-40 md:h-8 md:min-h-8"
+            >
+              <Edit3 size={14} aria-hidden="true" />
+              <span>Sửa bộ thẻ</span>
+            </button>
+            <button
+              type="button"
+              disabled={!selectedDeck || selectedDeck.isDefault}
+              onClick={() => void handleDeleteSelectedDeck()}
+              aria-label="Xóa bộ thẻ đang chọn"
+              className="ghost-btn min-h-12 disabled:opacity-40 md:h-8 md:min-h-8"
+            >
+              <Trash2 size={14} aria-hidden="true" />
+              <span>Xóa bộ thẻ</span>
+            </button>
+          </div>
+        </div>
+
+        {deckFormMode !== null && (
+          <div
+            className="flex flex-wrap items-end gap-3 rounded-lg border p-3"
+            style={{
+              borderColor: 'var(--border-strong)',
+              backgroundColor: 'var(--bg-page)',
+            }}
+          >
+            <label className="flex min-w-[180px] flex-1 flex-col gap-1 text-xs">
+              <span style={{ color: 'var(--text-secondary)' }}>Tên bộ thẻ</span>
+              <input
+                type="text"
+                aria-label="Tên bộ thẻ"
+                value={deckNameInput}
+                onChange={(e) => setDeckNameInput(e.target.value)}
+                onCompositionStart={() => {
+                  inputComposingRef.current = true;
+                }}
+                onCompositionEnd={() => {
+                  inputComposingRef.current = false;
+                }}
+                placeholder="Ví dụ: Gây mê Sản khoa"
+                className="field-input min-h-12 md:min-h-8"
+              />
+            </label>
+
+            <label className="flex min-w-[200px] flex-1 flex-col gap-1 text-xs">
+              <span style={{ color: 'var(--text-secondary)' }}>Mô tả</span>
+              <input
+                type="text"
+                aria-label="Mô tả bộ thẻ"
+                value={deckDescInput}
+                onChange={(e) => setDeckDescInput(e.target.value)}
+                onCompositionStart={() => {
+                  inputComposingRef.current = true;
+                }}
+                onCompositionEnd={() => {
+                  inputComposingRef.current = false;
+                }}
+                placeholder="Mô tả ngắn (tùy chọn)..."
+                className="field-input min-h-12 md:min-h-8"
+              />
+            </label>
+
+            <label className="flex flex-col gap-1 text-xs">
+              <span style={{ color: 'var(--text-secondary)' }}>Màu nhận diện</span>
+              <select
+                aria-label="Màu bộ thẻ"
+                value={deckColorInput}
+                onChange={(e) => setDeckColorInput(e.target.value)}
+                className="field-input min-h-12 w-auto md:min-h-8"
+              >
+                {DECK_COLOR_TOKENS.map((token) => (
+                  <option key={token} value={token}>
+                    {token}
+                  </option>
+                ))}
+              </select>
+            </label>
+
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={() => setDeckFormMode(null)}
+                className="ghost-btn min-h-12 md:h-8 md:min-h-8"
+              >
+                <span>Hủy</span>
+              </button>
+              <button
+                type="button"
+                disabled={isSavingDeck}
+                onClick={() => void handleSaveDeck()}
+                className="secondary-btn min-h-12 px-3 text-xs disabled:opacity-50 md:h-8 md:min-h-8"
+              >
+                <span>{deckFormMode === 'create' ? 'Tạo bộ thẻ' : 'Lưu bộ thẻ'}</span>
+              </button>
+            </div>
+          </div>
+        )}
+      </section>
+
+      {errorMessage && (
+        <p
+          role="alert"
+          className="m-0 rounded-xl border px-4 py-3 text-xs"
+          style={{
+            borderColor: 'var(--danger)',
+            backgroundColor: 'var(--danger-soft)',
+            color: 'var(--danger)',
+          }}
+        >
+          {errorMessage}
+        </p>
+      )}
+
+      {isLoading ? (
+        <div
+          className="rounded-xl border p-8 text-center text-sm"
+          style={{
+            borderColor: 'var(--border)',
+            backgroundColor: 'var(--bg-card)',
+            color: 'var(--text-muted)',
+          }}
+        >
+          Đang tải dữ liệu thẻ ghi nhớ...
+        </div>
+      ) : mode === 'review' ? (
+        activeReviewItem ? (
+          isDesktop ? (
+            <section
+              aria-label="Phiên ôn tập thẻ FSRS-5"
+              className="mx-auto flex w-full max-w-3xl flex-col gap-4"
+            >
+              <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+                <div className="flex flex-wrap items-center gap-2">
+                  <span
+                    className="rounded-md px-2 py-0.5 font-medium"
+                    style={{
+                      backgroundColor: 'var(--accent-soft)',
+                      color: 'var(--accent)',
+                    }}
+                  >
+                    {activeReviewItem.card.deckName}
+                  </span>
+                  <span style={{ color: 'var(--text-muted)' }}>
+                    {describeCardStateVi(activeReviewItem.srs.state)} ·{' '}
+                    {activeReviewItem.srs.reps} lượt ôn
+                  </span>
+                </div>
+
+                <div
+                  className="inline-flex items-center gap-1.5 font-mono tabular-nums"
+                  style={{ color: 'var(--text-muted)' }}
+                >
+                  <Clock size={13} aria-hidden="true" />
+                  <span>{formatFocusTimer(focusStopwatch.activeFocusMs)}</span>
+                </div>
+              </div>
+
+              <div
+                role="button"
+                tabIndex={0}
+                onClick={() => setIsRevealed((prev) => !prev)}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter') {
+                    e.preventDefault();
+                    setIsRevealed((prev) => !prev);
+                  }
+                }}
+                className="cloze-card"
+              >
+                <div className="flex flex-col gap-4">
+                  {activeReviewItem.card.cardType === 'cloze' ? (
+                    <div
+                      className="text-lg leading-8 font-normal"
+                      style={{ color: 'var(--text-primary)' }}
+                    >
+                      <ClozeContentText
+                        template={
+                          activeReviewItem.card.clozeTemplate ??
+                          activeReviewItem.card.front
+                        }
+                        revealed={isRevealed}
+                      />
+                    </div>
+                  ) : (
+                    <>
+                      <div
+                        className="text-lg leading-8 font-medium"
+                        style={{ color: 'var(--text-primary)' }}
+                      >
+                        {activeReviewItem.card.front}
+                      </div>
+                      {isRevealed && (
+                        <div
+                          className="border-t pt-4 text-base leading-7"
+                          style={{
+                            borderColor: 'var(--border)',
+                            color: 'var(--text-secondary)',
+                          }}
+                        >
+                          {activeReviewItem.card.back}
+                        </div>
+                      )}
+                    </>
+                  )}
+
+                  {isRevealed && activeReviewItem.card.extraNote && (
+                    <p
+                      className="m-0 rounded-lg border px-3 py-2 text-xs leading-5"
+                      style={{
+                        borderColor: 'var(--border)',
+                        backgroundColor: 'var(--bg-page)',
+                        color: 'var(--text-secondary)',
+                      }}
+                    >
+                      {activeReviewItem.card.extraNote}
+                    </p>
+                  )}
+
+                  {isRevealed && activeReviewItem.card.imageRefs.length > 0 && (
+                    <div className="flex flex-wrap gap-3">
+                      {activeReviewItem.card.imageRefs.map((ref) => {
+                        const mediaUrl = safeBuildFlashcardMediaUrl(ref.sha256);
+                        if (!mediaUrl) {
+                          return null;
+                        }
+                        return (
+                          <img
+                            key={ref.sha256}
+                            src={mediaUrl}
+                            alt={ref.caption ?? 'Ảnh minh họa thẻ ghi nhớ'}
+                            className="max-h-56 rounded-lg border object-contain"
+                            style={{ borderColor: 'var(--border)' }}
+                          />
+                        );
+                      })}
+                    </div>
+                  )}
+                </div>
+
+                <div className="flex flex-wrap items-center justify-between gap-2 pt-2">
+                  <span
+                    className="inline-flex items-center gap-2 text-xs"
+                    style={{ color: 'var(--text-muted)' }}
+                  >
+                    <RotateCcw size={13} aria-hidden="true" />
+                    <span>Nhấn</span>
+                    <span className="keycap">Space</span>
+                    <span>hoặc chạm thẻ để {isRevealed ? 'ẩn' : 'lật'} đáp án</span>
+                  </span>
+
+                  <div className="flex flex-wrap items-center gap-2">
+                    {activeReviewItem.card.sourceQuestionId !== null &&
+                      onJumpToQuestion && (
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            onJumpToQuestion(activeReviewItem.card.sourceQuestionId!);
+                          }}
+                          className="ghost-btn h-8 text-xs"
+                        >
+                          <ExternalLink size={13} aria-hidden="true" />
+                          <span>Mở câu hỏi nguồn</span>
+                        </button>
+                      )}
+                    {activeReviewItem.card.bookId !== null &&
+                      activeReviewItem.card.pageIndex !== null &&
+                      onJumpToLibrary && (
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            onJumpToLibrary(
+                              activeReviewItem.card.bookId!,
+                              activeReviewItem.card.pageIndex!,
+                              activeReviewItem.card.sourceHighlightId,
+                            );
+                          }}
+                          className="ghost-btn h-8 text-xs"
+                        >
+                          <BookOpen size={13} aria-hidden="true" />
+                          <span>Mở trang PDF nguồn</span>
+                        </button>
+                      )}
+                  </div>
+                </div>
+              </div>
+
+              <div className="fsrs-row" role="group" aria-label="Chấm mức độ nhớ FSRS-5">
+                {FSRS_RATING_META.map((item) => {
+                  const intervalLabel = getIntervalLabel(
+                    activeReviewItem.intervalPreviews,
+                    item.rating,
+                  );
+                  return (
+                    <button
+                      key={item.rating}
+                      type="button"
+                      disabled={isSubmittingReview}
+                      onClick={() =>
+                        void handleSubmitReview(activeReviewItem.card.id, item.rating)
+                      }
+                      className="rate-btn min-h-12 disabled:opacity-50"
+                    >
+                      <span className="inline-flex items-center gap-1.5">
+                        <span className="keycap">{item.rating}</span>
+                        <span>{item.label}</span>
+                      </span>
+                      <span
+                        className="font-mono text-[11px] tabular-nums"
+                        style={{ color: 'var(--text-muted)' }}
+                      >
+                        {intervalLabel}
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+            </section>
+          ) : (
+            <section aria-label="Chồng thẻ vuốt 4 hướng FSRS-5">
+              <SwipeableClozeStack
+                items={dueQueue}
+                isRevealed={isRevealed}
+                isSubmitting={isSubmittingReview}
+                onRevealChange={setIsRevealed}
+                onRate={handleSubmitReview}
+                onJumpToQuestion={onJumpToQuestion}
+                onJumpToLibrary={onJumpToLibrary}
+              />
+            </section>
+          )
+        ) : (
+          <div
+            className="flex flex-col items-center gap-3 rounded-xl border p-8 text-center"
+            style={{
+              borderColor: 'var(--border)',
+              backgroundColor: 'var(--bg-card)',
+            }}
+          >
+            <p className="m-0 text-sm font-medium" style={{ color: 'var(--text-primary)' }}>
+              Không còn thẻ đến hạn trong bộ lọc hiện tại
+            </p>
+            <p className="m-0 text-xs" style={{ color: 'var(--text-muted)' }}>
+              Bạn có thể tạo thẻ mới hoặc chuyển sang Quản lý thẻ để xem toàn bộ kho thẻ.
+            </p>
+            <div className="flex flex-wrap items-center justify-center gap-2 pt-1">
+              <button
+                type="button"
+                onClick={() => setMode('browse')}
+                className="ghost-btn min-h-12 md:h-9 md:min-h-9"
+              >
+                <span>Mở Quản lý thẻ</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setEditingCard(null);
+                  setIsEditorOpen(true);
+                }}
+                className="primary-btn min-h-12 px-4 md:h-9 md:min-h-9"
+              >
+                <Plus size={14} aria-hidden="true" />
+                <span>Tạo thẻ mới</span>
+              </button>
+            </div>
+          </div>
+        )
+      ) : (
+        <section aria-label="Danh sách thẻ ghi nhớ" className="flex flex-col gap-3">
+          <div
+            className="flex flex-wrap items-center justify-between gap-3 rounded-xl border p-3"
+            style={{
+              borderColor: 'var(--border)',
+              backgroundColor: 'var(--bg-card)',
+            }}
+          >
+            <label className="relative flex min-w-[220px] flex-1 items-center">
+              <Search
+                size={14}
+                style={{
+                  position: 'absolute',
+                  left: 12,
+                  color: 'var(--text-muted)',
+                  pointerEvents: 'none',
+                }}
+                aria-hidden="true"
+              />
+              <input
+                type="search"
+                aria-label="Tìm kiếm thẻ ghi nhớ"
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                onCompositionStart={() => {
+                  inputComposingRef.current = true;
+                }}
+                onCompositionEnd={() => {
+                  inputComposingRef.current = false;
+                }}
+                placeholder="Tìm nội dung mặt trước, Cloze, ghi chú..."
+                className="field-input min-h-12 pl-9 md:min-h-9"
+              />
+            </label>
+
+            <div className="flex items-center gap-2" role="group" aria-label="Lọc trạng thái thẻ">
+              {(
+                [
+                  { id: 'all', label: 'Tất cả' },
+                  { id: 'active', label: 'Đang học' },
+                  { id: 'suspended', label: 'Tạm hoãn' },
+                ] as const
+              ).map((opt) => (
+                <button
+                  key={opt.id}
+                  type="button"
+                  onClick={() => setStatusFilter(opt.id)}
+                  className={`ghost-btn min-h-12 md:h-9 md:min-h-9 ${statusFilter === opt.id ? 'is-active' : ''}`}
+                >
+                  <span>{opt.label}</span>
+                </button>
+              ))}
+            </div>
+          </div>
+
+          {filteredCards.length === 0 ? (
+            <div
+              className="rounded-xl border p-8 text-center text-xs"
+              style={{
+                borderColor: 'var(--border)',
+                backgroundColor: 'var(--bg-card)',
+                color: 'var(--text-muted)',
+              }}
+            >
+              Không tìm thấy thẻ nào khớp bộ lọc hiện tại.
+            </div>
+          ) : (
+            <div className="flex flex-col gap-3">
+              {filteredCards.map((card) => {
+                const isFocused = focusedCardId === card.id;
+                return (
+                  <article
+                    key={card.id}
+                    data-focused-card={isFocused ? 'true' : undefined}
+                    className="flex flex-col gap-3 rounded-xl border p-4"
+                    style={{
+                      borderColor: isFocused ? 'var(--accent)' : 'var(--border)',
+                      backgroundColor: 'var(--bg-card)',
+                    }}
+                  >
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div className="flex flex-wrap items-center gap-2 text-xs">
+                        <span
+                          className="rounded-md px-2 py-0.5 font-medium"
+                          style={{
+                            backgroundColor: 'var(--accent-soft)',
+                            color: 'var(--accent)',
+                          }}
+                        >
+                          {card.deckName}
+                        </span>
+                        <span style={{ color: 'var(--text-muted)' }}>
+                          {card.cardType === 'cloze' ? 'Cloze' : 'Thẻ cơ bản'}
+                        </span>
+                        {card.isSuspended && (
+                          <span
+                            className="rounded-md px-2 py-0.5 font-medium"
+                            style={{
+                              backgroundColor: 'var(--warn-soft)',
+                              color: 'var(--warn)',
+                            }}
+                          >
+                            Đang tạm hoãn
+                          </span>
+                        )}
+                      </div>
+
+                      <div className="flex flex-wrap items-center gap-2">
+                        {card.sourceQuestionId !== null && onJumpToQuestion && (
+                          <button
+                            type="button"
+                            onClick={() => onJumpToQuestion(card.sourceQuestionId!)}
+                            className="ghost-btn min-h-12 text-xs md:h-8 md:min-h-8"
+                          >
+                            <ExternalLink size={12} aria-hidden="true" />
+                            <span>Mở câu hỏi nguồn</span>
+                          </button>
+                        )}
+                        {card.bookId !== null && card.pageIndex !== null && onJumpToLibrary && (
+                          <button
+                            type="button"
+                            onClick={() =>
+                              onJumpToLibrary(
+                                card.bookId!,
+                                card.pageIndex!,
+                                card.sourceHighlightId,
+                              )
+                            }
+                            className="ghost-btn min-h-12 text-xs md:h-8 md:min-h-8"
+                          >
+                            <BookOpen size={12} aria-hidden="true" />
+                            <span>Mở trang PDF nguồn</span>
+                          </button>
+                        )}
+                        <button
+                          type="button"
+                          aria-label={`Sửa thẻ ${card.id}`}
+                          onClick={() => {
+                            setEditingCard(card);
+                            setIsEditorOpen(true);
+                          }}
+                          className="ghost-btn min-h-12 text-xs md:h-8 md:min-h-8"
+                        >
+                          <Edit3 size={12} aria-hidden="true" />
+                          <span>Sửa</span>
+                        </button>
+                        <button
+                          type="button"
+                          aria-label={`${card.isSuspended ? 'Kích hoạt lại' : 'Tạm hoãn'} thẻ ${card.id}`}
+                          onClick={() => void handleToggleSuspendCard(card)}
+                          className="ghost-btn min-h-12 text-xs md:h-8 md:min-h-8"
+                        >
+                          {card.isSuspended ? (
+                            <>
+                              <PlayCircle size={12} aria-hidden="true" />
+                              <span>Kích hoạt lại</span>
+                            </>
+                          ) : (
+                            <>
+                              <PauseCircle size={12} aria-hidden="true" />
+                              <span>Tạm hoãn</span>
+                            </>
+                          )}
+                        </button>
+                        <button
+                          type="button"
+                          aria-label={`Xóa thẻ ${card.id}`}
+                          onClick={() => void handleDeleteCard(card.id)}
+                          className="ghost-btn min-h-12 text-xs md:h-8 md:min-h-8"
+                        >
+                          <Trash2 size={12} aria-hidden="true" />
+                          <span>Xóa</span>
+                        </button>
+                      </div>
+                    </div>
+
+                    <div className="flex flex-col gap-2 text-sm">
+                      {card.cardType === 'cloze' ? (
+                        <div style={{ color: 'var(--text-primary)' }}>
+                          <ClozeContentText
+                            template={card.clozeTemplate ?? card.front}
+                            revealed={true}
+                          />
+                        </div>
+                      ) : (
+                        <>
+                          <div className="font-medium" style={{ color: 'var(--text-primary)' }}>
+                            {card.front}
+                          </div>
+                          <div style={{ color: 'var(--text-secondary)' }}>{card.back}</div>
+                        </>
+                      )}
+
+                      {card.extraNote && (
+                        <p className="m-0 text-xs" style={{ color: 'var(--text-muted)' }}>
+                          {card.extraNote}
+                        </p>
+                      )}
+
+                      {card.imageRefs.length > 0 && (
+                        <div className="flex flex-wrap gap-2 pt-1">
+                          {card.imageRefs.map((ref) => {
+                            const mediaUrl = safeBuildFlashcardMediaUrl(ref.sha256);
+                            if (!mediaUrl) {
+                              return null;
+                            }
+                            return (
+                              <img
+                                key={ref.sha256}
+                                src={mediaUrl}
+                                alt={ref.caption ?? 'Ảnh đính kèm thẻ ghi nhớ'}
+                                className="h-20 rounded-lg border object-contain"
+                                style={{ borderColor: 'var(--border)' }}
+                              />
+                            );
+                          })}
+                        </div>
+                      )}
+                    </div>
+                  </article>
+                );
+              })}
+            </div>
+          )}
+        </section>
+      )}
+
+      <FlashcardEditorModal
+        isOpen={isEditorOpen}
+        decks={decks}
+        initialDeckId={selectedDeckId}
+        editingCard={editingCard}
+        platform={platform}
+        onClose={() => {
+          setIsEditorOpen(false);
+          setEditingCard(null);
+        }}
+        onSaved={() => {
+          void loadWorkspaceData(selectedDeckId);
+        }}
+      />
+    </div>
+  );
+}
