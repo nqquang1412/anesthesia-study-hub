@@ -11,6 +11,7 @@ use ash_sync::OAuthTokenStore;
 use tauri::State;
 #[cfg(target_os = "android")]
 use {
+    ash_core::db::Connection,
     ash_storage::StorageLayout,
     ash_sync::{
         DRIVE_FILE_SCOPE, HttpBody, HttpRequest, HttpResponse, OAUTH_SECRET_ALIAS,
@@ -19,7 +20,6 @@ use {
     },
     base64::Engine as _,
     base64::engine::general_purpose::STANDARD as BASE64_STANDARD,
-    rusqlite::{Connection, params},
     std::fs,
     std::path::Path,
 };
@@ -263,7 +263,7 @@ fn ensure_android_fresh_token(
                      last_error_code = 'auth_required',
                      updated_ms = MAX(updated_ms, ?1)
                  WHERE singleton_id = 1",
-                params![now_ms],
+                [now_ms],
             );
             Err(SyncError::AuthRequired)
         }
@@ -594,7 +594,7 @@ pub async fn sync_google_sign_in(
                          last_error_code = NULL,
                          updated_ms = MAX(updated_ms, ?2)
                      WHERE singleton_id = 1",
-                    params![label, now_ms],
+                    (label.as_deref(), now_ms),
                 )
                 .map_err(|e| e.to_string())?;
                 let client = GoogleDriveClient::new(&http, &store, cfg);
