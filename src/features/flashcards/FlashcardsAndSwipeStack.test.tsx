@@ -837,6 +837,8 @@ describe('FlashcardsView, FlashcardEditorModal, and SwipeableClozeStack', () => 
     const frontCard = () =>
       container!.querySelector('[data-testid="swipe-front-card"]') as HTMLElement;
 
+    expect(frontCard().style.touchAction).toBe('pan-y');
+
     // Swipe >= 56px BEFORE revealing must NOT rate
     await act(async () => {
       dispatchPointer(frontCard(), 'pointerdown', { clientX: 200, clientY: 200 });
@@ -853,6 +855,7 @@ describe('FlashcardsView, FlashcardEditorModal, and SwipeableClozeStack', () => 
       dispatchPointer(frontCard(), 'pointerup', { clientX: 153, clientY: 154 });
     });
     expect(container!.querySelector('.cloze-blank')?.textContent).toBe('Dantrolene 2.5 mg/kg IV');
+    expect(frontCard().style.touchAction).toBe('none');
 
     // 4-way swipe gestures after reveal:
     // Left (dx <= -56) -> 1 (Lại)

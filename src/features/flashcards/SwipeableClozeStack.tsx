@@ -201,6 +201,17 @@ export function SwipeableClozeStack({
     pointerStartRef.current = null;
     setIsDragging(false);
     setDragOffset({ x: 0, y: 0 });
+    if (
+      typeof e.currentTarget.hasPointerCapture === 'function' &&
+      e.currentTarget.hasPointerCapture(e.pointerId) &&
+      typeof e.currentTarget.releasePointerCapture === 'function'
+    ) {
+      try {
+        e.currentTarget.releasePointerCapture(e.pointerId);
+      } catch {
+        // Ignore synthetic pointer event errors in tests
+      }
+    }
 
     if (cancelled) {
       return;
@@ -262,8 +273,16 @@ export function SwipeableClozeStack({
           tabIndex={0}
           data-testid="swipe-front-card"
           aria-label={isRevealed ? 'Thẻ đã lật đáp án, vuốt 4 hướng để chấm FSRS' : 'Chạm thẻ để lật đáp án'}
-          className={`swipe-front-card overflow-y-auto ${isDragging ? 'is-dragging' : ''}`}
+          className={[
+            'swipe-front-card overflow-y-auto',
+            isRevealed ? 'is-revealed' : '',
+            isDragging ? 'is-dragging' : '',
+          ]
+            .filter(Boolean)
+            .join(' ')}
           style={{
+            touchAction: isRevealed ? 'none' : 'pan-y',
+            userSelect: isRevealed ? 'none' : undefined,
             transform: isDragging
               ? `translate3d(${dragOffset.x}px, ${dragOffset.y}px, 0) rotate(${rotationDeg}deg)`
               : 'translate3d(0, 0, 0)',

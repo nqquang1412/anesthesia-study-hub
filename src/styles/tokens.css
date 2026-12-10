@@ -1127,6 +1127,12 @@ dialog.cmd-dialog::backdrop {
     transition: transform 180ms var(--ease);
     z-index: 3;
     cursor: grab;
+    touch-action: pan-y;
+  }
+
+  .swipe-front-card.is-revealed {
+    touch-action: none;
+    user-select: none;
   }
 
   .swipe-front-card.is-dragging {
