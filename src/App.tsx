@@ -354,6 +354,7 @@ export function App() {
           initialSessionSeq={initialSessionSeq}
           initialLaunchPreset={launchPreset}
           onJumpToLibrary={handleJumpToLibrary}
+          onOpenLibrary={() => handleSelectSection('library')}
           onOpenSettings={() => handleSelectSection('settings')}
           activeLibraryBookId={activeBook?.id ?? null}
           onFocusedModeChange={setIsExamFocused}

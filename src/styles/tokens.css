@@ -186,6 +186,41 @@
 }
 
 @layer base {
+  * {
+    scrollbar-width: thin;
+    scrollbar-color: rgba(237, 237, 237, 0.16) transparent;
+  }
+
+  [data-theme="light"] * {
+    scrollbar-color: rgba(31, 27, 22, 0.18) transparent;
+  }
+
+  *::-webkit-scrollbar {
+    width: 6px;
+    height: 6px;
+  }
+
+  *::-webkit-scrollbar-track {
+    background: transparent;
+  }
+
+  *::-webkit-scrollbar-thumb {
+    background: rgba(237, 237, 237, 0.16);
+    border-radius: 9999px;
+  }
+
+  *::-webkit-scrollbar-thumb:hover {
+    background: rgba(237, 237, 237, 0.28);
+  }
+
+  [data-theme="light"] *::-webkit-scrollbar-thumb {
+    background: rgba(31, 27, 22, 0.18);
+  }
+
+  [data-theme="light"] *::-webkit-scrollbar-thumb:hover {
+    background: rgba(31, 27, 22, 0.30);
+  }
+
   body {
     margin: 0;
     background-color: var(--bg-page);
@@ -817,34 +852,271 @@ dialog.cmd-dialog::backdrop {
   border: 1.5px solid var(--accent);
 }
 
-/* Slice 3: Study Workbench, Clinical Desk, FSRS-5, Inline Cloze & Mobile Swipe Stack */
+/* Slice 3: Study Workbench Option A, Clinical Desk, FSRS-5, Inline Cloze & Mobile Swipe Stack */
 @layer components {
+  .setup-pool-strip {
+    background: var(--bg-recessed);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 3px;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 3px;
+  }
+
+  .setup-pool-btn {
+    min-height: 34px;
+    padding: 0 10px;
+    border-radius: 7px;
+    border: 1px solid transparent;
+    background: transparent;
+    color: var(--text-secondary);
+    font-size: 12px;
+    font-weight: 500;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    transition: background-color 150ms var(--ease), border-color 150ms var(--ease), color 150ms var(--ease);
+  }
+
+  .setup-pool-btn:hover {
+    color: var(--text-primary);
+  }
+
+  .setup-pool-btn[aria-pressed="true"] {
+    background: var(--bg-card);
+    border-color: var(--border-strong);
+    color: var(--text-primary);
+    box-shadow: var(--inset-top);
+  }
+
+  .setup-module-grid {
+    display: grid;
+    grid-template-columns: 1fr;
+    gap: 6px;
+  }
+
+  @media (min-width: 640px) {
+    .setup-module-grid {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+  }
+
+  .setup-module-row {
+    display: grid;
+    grid-template-columns: 18px minmax(0, 1fr) auto;
+    align-items: center;
+    gap: 10px;
+    min-height: 40px;
+    padding: 8px 12px;
+    border-radius: 8px;
+    border: 1px solid var(--border);
+    background: var(--bg-page);
+    color: var(--text-secondary);
+    font-size: 12px;
+    text-align: left;
+    transition: background-color 140ms var(--ease), border-color 140ms var(--ease), color 140ms var(--ease);
+  }
+
+  .setup-module-row:hover {
+    background: var(--bg-raised);
+    color: var(--text-primary);
+  }
+
+  .setup-module-row[aria-pressed="true"] {
+    background: var(--bg-raised);
+    border-color: var(--border-strong);
+    color: var(--text-primary);
+    font-weight: 500;
+  }
+
+  .setup-check-box {
+    width: 16px;
+    height: 16px;
+    border-radius: 4px;
+    border: 1px solid var(--border-strong);
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+    color: transparent;
+    transition: background-color 140ms var(--ease), border-color 140ms var(--ease), color 140ms var(--ease);
+  }
+
+  .setup-module-row[aria-pressed="true"] .setup-check-box {
+    background: var(--text-primary);
+    border-color: var(--text-primary);
+    color: var(--bg-page);
+  }
+
+  .setup-seg-track {
+    background: var(--bg-recessed);
+    border: 1px solid var(--border);
+    border-radius: 9px;
+    padding: 3px;
+    display: grid;
+    gap: 3px;
+  }
+
+  .setup-seg-btn {
+    min-height: 32px;
+    padding: 0 10px;
+    border-radius: 6px;
+    border: 1px solid transparent;
+    background: transparent;
+    color: var(--text-secondary);
+    font-size: 12px;
+    font-weight: 500;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    transition: background-color 140ms var(--ease), border-color 140ms var(--ease), color 140ms var(--ease);
+  }
+
+  .setup-seg-btn:hover {
+    color: var(--text-primary);
+  }
+
+  .setup-seg-btn[aria-pressed="true"] {
+    background: var(--bg-card);
+    border-color: var(--border-strong);
+    color: var(--text-primary);
+    box-shadow: var(--inset-top);
+  }
+
   .workbench-subbar {
     min-height: 44px;
-    padding: 4px 24px;
+    padding: 6px 16px;
     border-bottom: 1px solid var(--border);
     background: var(--bg-page);
     display: flex;
     align-items: center;
     justify-content: space-between;
     gap: 12px;
-    flex-wrap: wrap;
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    flex-shrink: 0;
+  }
+
+  .workbench-body {
+    display: flex;
+    flex: 1;
+    min-width: 0;
+    min-height: 0;
+    overflow: hidden;
+  }
+
+  .q-nav-rail {
+    width: 58px;
+    flex-shrink: 0;
+    border-right: 1px solid var(--border);
+    background: var(--bg-sidebar);
+    display: flex;
+    flex-direction: column;
+    overflow-y: auto;
+    padding: 8px 6px;
+    gap: 4px;
+  }
+
+  .q-nav-item {
+    min-height: 34px;
+    width: 100%;
+    padding: 0 6px;
+    border-radius: 7px;
+    border: 1px solid transparent;
+    background: transparent;
+    color: var(--text-secondary);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 3px;
+    font-family: var(--font-mono);
+    font-variant-numeric: tabular-nums;
+    font-size: 12px;
+    font-weight: 500;
+    position: relative;
+    flex-shrink: 0;
+    transition: background-color 140ms var(--ease), border-color 140ms var(--ease), color 140ms var(--ease);
+  }
+
+  .q-nav-item:hover:not(:disabled) {
+    background: var(--bg-card);
+    color: var(--text-primary);
+  }
+
+  .q-nav-item[aria-current="step"] {
+    background: var(--bg-raised);
+    border-color: var(--border-strong);
+    color: var(--text-primary);
+    font-weight: 600;
+  }
+
+  .q-nav-item::before {
+    content: "";
+    position: absolute;
+    left: 2px;
+    top: 6px;
+    bottom: 6px;
+    width: 3px;
+    border-radius: 2px;
+    background: transparent;
+  }
+
+  .q-nav-item.is-correct {
+    color: var(--text-primary);
+  }
+
+  .q-nav-item.is-correct::before {
+    background: var(--ok);
+  }
+
+  .q-nav-item.is-wrong {
+    color: var(--text-primary);
+  }
+
+  .q-nav-item.is-wrong::before {
+    background: var(--danger);
+  }
+
+  .q-nav-item.is-draft {
+    color: var(--text-primary);
+  }
+
+  .q-nav-item.is-draft::before {
+    background: var(--border-strong);
+  }
+
+  .q-nav-item.is-flagged:not(.is-correct):not(.is-wrong)::before {
+    background: var(--warn);
+  }
+
+  .q-nav-item.is-locked {
+    opacity: 0.55;
   }
 
   .split-host {
     display: flex;
-    height: calc(100vh - 92px);
-    height: calc(100dvh - 92px);
-    min-height: 520px;
+    flex: 1;
+    min-width: 0;
+    min-height: 0;
   }
 
   .desk-pane {
-    padding: 20px 24px 28px;
+    padding: 20px 24px 32px;
     overflow-y: auto;
+    min-width: 320px;
+    min-height: 0;
+  }
+
+  .desk-content {
+    width: 100%;
+    max-width: 68ch;
+    margin: 0 auto;
     display: flex;
     flex-direction: column;
     gap: 16px;
-    min-width: 320px;
   }
 
   .splitter {
@@ -872,26 +1144,29 @@ dialog.cmd-dialog::backdrop {
     display: flex;
     flex-direction: column;
     min-width: 320px;
+    min-height: 0;
   }
 
   .split-head {
-    height: 40px;
-    padding: 0 16px;
+    height: 42px;
+    padding: 0 12px 0 16px;
     border-bottom: 1px solid var(--border);
     display: flex;
     align-items: center;
     justify-content: space-between;
-    gap: 12px;
+    gap: 8px;
     background: var(--bg-card);
+    flex-shrink: 0;
   }
 
   .split-body {
-    padding: 20px 24px;
+    padding: 20px 24px 32px;
     overflow-y: auto;
     display: flex;
     flex-direction: column;
     gap: 16px;
     flex: 1;
+    min-height: 0;
   }
 
   .monitor-bar {
@@ -939,7 +1214,8 @@ dialog.cmd-dialog::backdrop {
   }
 
   .stem-measure {
-    max-width: 64ch;
+    width: 100%;
+    max-width: 68ch;
     font-size: 15px;
     line-height: 24px;
     color: var(--text-primary);
@@ -950,27 +1226,45 @@ dialog.cmd-dialog::backdrop {
     display: flex;
     flex-direction: column;
     gap: 8px;
-    max-width: 64ch;
+    width: 100%;
+    max-width: 68ch;
   }
 
   .option-btn {
     width: 100%;
     text-align: left;
-    padding: 12px 16px;
+    padding: 12px 14px;
     border-radius: 10px;
     border: 1px solid var(--border);
     background: var(--bg-card);
     color: var(--text-primary);
     display: grid;
-    grid-template-columns: 24px 1fr 20px;
+    grid-template-columns: 28px minmax(0, 1fr) auto;
     align-items: center;
     gap: 12px;
-    transition: background-color 150ms var(--ease), border-color 150ms var(--ease);
+    transition: background-color 150ms var(--ease), border-color 150ms var(--ease), opacity 150ms var(--ease);
   }
 
   .option-btn:hover:not(:disabled) {
     background: var(--bg-raised);
     border-color: var(--border-strong);
+  }
+
+  .option-badge {
+    width: 26px;
+    height: 26px;
+    border-radius: 6px;
+    border: 1px solid var(--border-strong);
+    background: var(--bg-raised);
+    color: var(--text-secondary);
+    font-family: var(--font-mono);
+    font-variant-numeric: tabular-nums;
+    font-size: 12px;
+    font-weight: 500;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
   }
 
   .option-btn.is-selected {
@@ -979,9 +1273,21 @@ dialog.cmd-dialog::backdrop {
     box-shadow: var(--active-pill-shadow);
   }
 
+  .option-btn.is-selected .option-badge {
+    border-color: var(--accent);
+    background: var(--accent-soft);
+    color: var(--text-primary);
+  }
+
   .option-btn.is-correct {
     border-color: var(--ok);
     background: var(--ok-soft);
+  }
+
+  .option-btn.is-correct .option-badge {
+    border-color: var(--ok);
+    background: var(--ok-soft);
+    color: var(--ok);
   }
 
   .option-btn.is-wrong {
@@ -989,21 +1295,121 @@ dialog.cmd-dialog::backdrop {
     background: var(--danger-soft);
   }
 
+  .option-btn.is-wrong .option-badge {
+    border-color: var(--danger);
+    background: var(--danger-soft);
+    color: var(--danger);
+  }
+
+  .option-btn.is-struck {
+    opacity: 0.46;
+  }
+
+  .option-btn.is-struck .option-text {
+    text-decoration: line-through;
+  }
+
   .explanation-box {
-    max-width: 64ch;
+    width: 100%;
+    max-width: 68ch;
     background: var(--bg-card);
     border: 1px solid var(--border);
     border-radius: 12px;
     padding: 16px 20px;
     display: flex;
     flex-direction: column;
+    gap: 14px;
+  }
+
+  .explain-pane {
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+  }
+
+  .explain-takeaway {
+    border-left: 3px solid var(--border-strong);
+    background: var(--bg-card);
+    border-radius: 0 8px 8px 0;
+    padding: 12px 14px;
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+  }
+
+  .explain-discrepancy {
+    border-left: 3px solid var(--warn);
+    background: var(--warn-soft);
+    border-radius: 0 8px 8px 0;
+    padding: 10px 14px;
+    font-size: 13px;
+    line-height: 20px;
+    color: var(--text-primary);
+  }
+
+  .rationale-card {
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    background: var(--bg-card);
+    padding: 12px 14px;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+  }
+
+  .rationale-card.is-correct {
+    border-left: 3px solid var(--ok);
+  }
+
+  .rationale-card.is-picked-wrong {
+    border-left: 3px solid var(--danger);
+  }
+
+  .citation-card-btn {
+    width: 100%;
+    text-align: left;
+    display: flex;
+    align-items: flex-start;
+    gap: 10px;
+    padding: 10px 12px;
+    border-radius: 8px;
+    border: 1px solid var(--border-strong);
+    background: var(--bg-card);
+    color: var(--text-secondary);
+    font-size: 12px;
+    line-height: 18px;
+    transition: border-color 150ms var(--ease), background-color 150ms var(--ease), color 150ms var(--ease);
+  }
+
+  .citation-card-btn:hover:not(:disabled) {
+    background: var(--bg-raised);
+    color: var(--text-primary);
+  }
+
+  .workbench-action-bar {
+    min-height: 54px;
+    flex-shrink: 0;
+    border-top: 1px solid var(--border);
+    background: var(--bg-card);
+    padding: 8px 20px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
     gap: 12px;
+    flex-wrap: wrap;
   }
 
   .fsrs-row {
     display: grid;
     grid-template-columns: repeat(4, minmax(0, 1fr));
     gap: 8px;
+  }
+
+  .fsrs-row--dock {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px;
   }
 
   .rate-btn {
@@ -1020,6 +1426,14 @@ dialog.cmd-dialog::backdrop {
     font-size: 12px;
     font-weight: 500;
     transition: background-color 150ms var(--ease), border-color 150ms var(--ease);
+  }
+
+  .fsrs-row--dock .rate-btn {
+    flex-direction: row;
+    gap: 6px;
+    padding: 6px 10px;
+    min-height: 36px;
+    min-width: 0;
   }
 
   .rate-btn:hover {
@@ -1192,8 +1606,45 @@ dialog.cmd-dialog::backdrop {
   }
 
   @media (max-width: 767.98px) {
+    .setup-pool-btn,
+    .setup-module-row,
+    .setup-seg-btn {
+      min-height: 48px;
+    }
+
     .workbench-subbar {
-      padding: 8px 16px;
+      padding: 8px 12px;
+      flex-wrap: wrap;
+    }
+
+    .workbench-body {
+      flex-direction: column;
+    }
+
+    .q-nav-rail {
+      width: 100%;
+      border-right: 0;
+      border-bottom: 1px solid var(--border);
+      flex-direction: row;
+      overflow-x: auto;
+      overflow-y: hidden;
+      padding: 6px 12px;
+    }
+
+    .q-nav-item {
+      width: auto;
+      min-width: 48px;
+      min-height: 48px;
+      padding: 0 10px;
+    }
+
+    .q-nav-item::before {
+      left: 8px;
+      right: 8px;
+      top: auto;
+      bottom: 2px;
+      width: auto;
+      height: 3px;
     }
 
     .desk-pane,
@@ -1206,8 +1657,17 @@ dialog.cmd-dialog::backdrop {
       min-width: 0;
     }
 
+    .workbench-action-bar {
+      padding: 10px 14px calc(80px + env(safe-area-inset-bottom, 0px));
+    }
+
+    .workbench-action-bar.is-strict-exam {
+      padding-bottom: 12px;
+    }
+
     .option-btn,
     .rate-btn,
+    .fsrs-row--dock .rate-btn,
     .mobile-rate-btn {
       min-height: 48px;
       min-width: 48px;

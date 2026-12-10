@@ -11,6 +11,7 @@ import {
   Flag,
   Layers,
   Lock,
+  PanelLeft,
   Pause,
   Play,
   X,
@@ -33,6 +34,7 @@ import { buildSvgMediaUrl } from '../../lib/protocol';
 import {
   ashApi,
   type LibraryBook,
+  type MatchedTermSpan,
   type QBankFilterCatalog,
   type QBankPreviewDetail,
   type QBankPreviewListItem,
@@ -68,6 +70,7 @@ export interface WorkbenchViewProps {
   initialSessionSeq?: number;
   initialLaunchPreset?: WorkbenchLaunchPreset | null;
   onJumpToLibrary?: (bookId: string, pageIndex: number, highlightId?: string | null) => void;
+  onOpenLibrary?: () => void;
   onOpenSettings?: () => void;
   activeLibraryBookId?: string | null;
   onFocusedModeChange?: (isFocusedExam: boolean) => void;
@@ -83,6 +86,67 @@ const RATING_LABELS_VI: Record<SrsRating, string> = {
   good: 'Tốt',
   easy: 'Dễ',
 };
+
+const OPTION_LETTERS = ['A', 'B', 'C', 'D'] as const;
+
+function formatOptionLetter(
+  opt: { ordinal: number; optionLabel?: string | null },
+  fallbackIndex: number,
+): string {
+  const raw = opt.optionLabel?.trim();
+  if (raw) {
+    return raw;
+  }
+  return OPTION_LETTERS[fallbackIndex] ?? String(opt.ordinal);
+}
+
+function splitDiscrepancyNote(
+  rawText: string,
+  termSpans: readonly MatchedTermSpan[],
+): {
+  mainText: string;
+  mainSpans: MatchedTermSpan[];
+  discrepancyText: string | null;
+  discrepancySpans: MatchedTermSpan[];
+} {
+  const MARKER = '[LệchNguồn]';
+  const markerIdx = rawText.indexOf(MARKER);
+  if (markerIdx < 0) {
+    return {
+      mainText: rawText,
+      mainSpans: [...termSpans],
+      discrepancyText: null,
+      discrepancySpans: [],
+    };
+  }
+  const mainRaw = rawText.slice(0, markerIdx);
+  const mainText = mainRaw.trimEnd();
+  const afterRaw = rawText.slice(markerIdx + MARKER.length);
+  const leadingWs = afterRaw.length - afterRaw.trimStart().length;
+  const noteStart = markerIdx + MARKER.length + leadingWs;
+  const discrepancyText = afterRaw.trim();
+
+  const mainSpans = termSpans.filter((sp) => sp.endUtf16 <= mainText.length);
+  const discrepancySpans = discrepancyText
+    ? termSpans
+        .filter(
+          (sp) =>
+            sp.startUtf16 >= noteStart && sp.endUtf16 <= noteStart + discrepancyText.length,
+        )
+        .map((sp) => ({
+          ...sp,
+          startUtf16: sp.startUtf16 - noteStart,
+          endUtf16: sp.endUtf16 - noteStart,
+        }))
+    : [];
+
+  return {
+    mainText,
+    mainSpans,
+    discrepancyText: discrepancyText || null,
+    discrepancySpans,
+  };
+}
 
 export function ratingToCode(rating: SrsRating): SrsRatingCode {
   switch (rating) {
@@ -193,6 +257,7 @@ export function WorkbenchView({
   initialSessionSeq = 0,
   initialLaunchPreset = null,
   onJumpToLibrary,
+  onOpenLibrary,
   onOpenSettings,
   activeLibraryBookId = null,
   onFocusedModeChange,
@@ -262,11 +327,18 @@ export function WorkbenchView({
   const [previewChecked, setPreviewChecked] = useState<boolean>(false);
 
   // Split View & Knowledge Inspector & Mobile Sheet & Inline Cloze
+  const [navRailOpen, setNavRailOpen] = useState<boolean>(() => queryIsDesktop());
+  const [struckByItem, setStruckByItem] = useState<Record<number, number[]>>({});
+  const [previewStruck, setPreviewStruck] = useState<number[]>([]);
   const [splitOpen, setSplitOpen] = useState<boolean>(false);
   const [splitPct, setSplitPct] = useState<number>(50);
   const [splitSwapped, setSplitSwapped] = useState<boolean>(false);
   const [isDraggingSplitter, setIsDraggingSplitter] = useState<boolean>(false);
-  const [rightTab, setRightTab] = useState<'pdf' | 'inspector'>('pdf');
+  const [rightTab, setRightTab] = useState<'explanation' | 'pdf' | 'inspector'>('pdf');
+  const splitOpenRef = useRef(splitOpen);
+  splitOpenRef.current = splitOpen;
+  const rightTabRef = useRef(rightTab);
+  rightTabRef.current = rightTab;
 
   const [selectedTerm, setSelectedTerm] = useState<string | null>(null);
   const [termEvidence, setTermEvidence] = useState<TermEvidenceItem[]>([]);
@@ -390,6 +462,13 @@ export function WorkbenchView({
     onSplitViewChange?.(isDesktop && !isStrictExam && splitOpen);
   }, [isDesktop, isStrictExam, splitOpen, onSplitViewChange]);
 
+  useEffect(() => {
+    if (!isWideSplit && splitOpen && rightTab === 'explanation') {
+      setSplitOpen(false);
+      setRightTab('pdf');
+    }
+  }, [isWideSplit, splitOpen, rightTab]);
+
   const loadSetupData = useCallback(async () => {
     const seq = ++setupSeqRef.current;
     setIsLoadingSetup(true);
@@ -425,6 +504,7 @@ export function WorkbenchView({
     if (lastSessionIdRef.current !== next.session.id) {
       lastSessionIdRef.current = next.session.id;
       focusMsByItemRef.current = {};
+      setStruckByItem({});
     }
     if (next.session.mode === 'exam') {
       onSelectQuestionIdRef.current?.(null);
@@ -456,6 +536,23 @@ export function WorkbenchView({
       countdownAnchorRef.current = null;
       setExamRemainingMs(null);
       observeExpiredFiredRef.current = false;
+    }
+
+    const nextStrictExam =
+      next.session.mode === 'exam' && next.session.status === 'inProgress';
+    const nextRevealed =
+      !nextStrictExam &&
+      !next.activeItem.isLocked &&
+      ((next.session.mode === 'tutor' && next.activeItem.isSubmitted) ||
+        (next.session.mode === 'exam' && next.session.status === 'submitted'));
+    if (nextRevealed && queryIsDesktop() && queryIsWideSplit()) {
+      if (!splitOpenRef.current || rightTabRef.current === 'explanation') {
+        setRightTab('explanation');
+        setSplitOpen(true);
+      }
+    } else if (!nextRevealed && splitOpenRef.current && rightTabRef.current === 'explanation') {
+      setSplitOpen(false);
+      setRightTab('pdf');
     }
   }, []);
 
@@ -565,6 +662,7 @@ export function WorkbenchView({
     setPreviewError(null);
     setPreviewPickedOrdinal(null);
     setPreviewChecked(false);
+    setPreviewStruck([]);
     setCitationStatus(null);
     setSelectedTerm(null);
     setTermEvidence([]);
@@ -759,7 +857,11 @@ export function WorkbenchView({
         return;
       }
       setShowClues(false);
+      setStruckByItem({});
+      splitOpenRef.current = false;
+      rightTabRef.current = 'pdf';
       setSplitOpen(false);
+      setRightTab('pdf');
       setInlineClozeSeed(null);
       applySessionState(dto);
       setViewMode('session');
@@ -818,6 +920,11 @@ export function WorkbenchView({
         return;
       }
       setShowClues(false);
+      setStruckByItem({});
+      splitOpenRef.current = false;
+      rightTabRef.current = 'pdf';
+      setSplitOpen(false);
+      setRightTab('pdf');
       applySessionState(dto);
       setViewMode('session');
     } catch (err) {
@@ -860,6 +967,16 @@ export function WorkbenchView({
         return;
       }
       setSelectedOptionOrdinal(optionOrdinal);
+      setStruckByItem((prev) => {
+        const list = prev[activeItem.itemOrdinal];
+        if (!list || !list.includes(optionOrdinal)) {
+          return prev;
+        }
+        return {
+          ...prev,
+          [activeItem.itemOrdinal]: list.filter((ord) => ord !== optionOrdinal),
+        };
+      });
       void Promise.resolve(
         ashApi.studyUpdateItemDraft(
           currentSession.id,
@@ -1047,6 +1164,9 @@ export function WorkbenchView({
           if (abandon) {
             focusMsByItemRef.current = {};
             lastSessionIdRef.current = null;
+            setStruckByItem({});
+            setSplitOpen(false);
+            setRightTab('pdf');
             setViewMode('setup');
             void loadSetupData();
           }
@@ -1229,6 +1349,7 @@ export function WorkbenchView({
       closeBookSafely(prevBookId);
     }
     setSplitOpen(false);
+    setRightTab('pdf');
   }, []);
 
   const handleToggleSplitPane = useCallback(() => {
@@ -1236,6 +1357,22 @@ export function WorkbenchView({
       return;
     }
     if (splitOpen) {
+      if (rightTab === 'explanation') {
+        if (evidenceTarget) {
+          setRightTab('pdf');
+          return;
+        }
+        const preferredBook =
+          (activeLibraryBookIdRef.current
+            ? books.find((b) => b.id === activeLibraryBookIdRef.current)
+            : null) ?? books[0] ?? null;
+        if (preferredBook) {
+          openEvidence(preferredBook.id, 0, null, preferredBook.title);
+        } else {
+          setRightTab('pdf');
+        }
+        return;
+      }
       handleCloseSplitPane();
       return;
     }
@@ -1257,7 +1394,7 @@ export function WorkbenchView({
       setRightTab('pdf');
       setSplitOpen(true);
     }
-  }, [isStrictExam, isDesktop, splitOpen, handleCloseSplitPane, evidenceTarget, books, openEvidence]);
+  }, [isStrictExam, isDesktop, splitOpen, rightTab, handleCloseSplitPane, evidenceTarget, books, openEvidence]);
 
   const handleJumpToLibraryCleanly = useCallback(
     (bookId: string, pageIndex: number, highlightId?: string | null) => {
@@ -1354,6 +1491,53 @@ export function WorkbenchView({
       });
     }
   }, [isStrictExam, isDesktop, viewMode, activeItem, currentSession, previewDetail, previewChecked]);
+
+  const handleCheckPreview = useCallback(() => {
+    setPreviewChecked(true);
+    if (isDesktop && isWideSplit) {
+      setRightTab('explanation');
+      setSplitOpen(true);
+    }
+  }, [isDesktop, isWideSplit]);
+
+  const handleToggleSessionOptionStrike = useCallback(
+    (optionOrdinal: number) => {
+      if (
+        !currentSession ||
+        !activeItem ||
+        activeItem.isLocked ||
+        activeItem.isSubmitted ||
+        currentSession.status !== 'inProgress'
+      ) {
+        return;
+      }
+      setStruckByItem((prev) => {
+        const list = prev[activeItem.itemOrdinal] ?? [];
+        const nextList = list.includes(optionOrdinal)
+          ? list.filter((ord) => ord !== optionOrdinal)
+          : [...list, optionOrdinal];
+        return {
+          ...prev,
+          [activeItem.itemOrdinal]: nextList,
+        };
+      });
+    },
+    [currentSession, activeItem],
+  );
+
+  const handleTogglePreviewOptionStrike = useCallback(
+    (optionOrdinal: number) => {
+      if (previewChecked) {
+        return;
+      }
+      setPreviewStruck((prev) =>
+        prev.includes(optionOrdinal)
+          ? prev.filter((ord) => ord !== optionOrdinal)
+          : [...prev, optionOrdinal],
+      );
+    },
+    [previewChecked],
+  );
 
   // Splitter pointer drag (35%..65%)
   const handleSplitterPointerDown = (event: ReactPointerEvent<HTMLDivElement>) => {
@@ -1509,7 +1693,7 @@ export function WorkbenchView({
           void handleSubmitTutorItem();
         } else if (viewMode === 'quickPreview' && previewDetail && !previewChecked) {
           event.preventDefault();
-          setPreviewChecked(true);
+          handleCheckPreview();
         }
       }
     };
@@ -1537,6 +1721,7 @@ export function WorkbenchView({
     handleOverrideSrsRating,
     handleOpenInlineClozeFromQuestion,
     handleSubmitTutorItem,
+    handleCheckPreview,
   ]);
 
   const hasCluesAvailable = useMemo(() => {
@@ -1576,16 +1761,236 @@ export function WorkbenchView({
   const activePreviewIdx = previewQuestions.findIndex(
     (q) => q.questionId === activePreviewQuestionId,
   );
+  const isPreviewRevealed = viewMode === 'quickPreview' && previewDetail !== null && previewChecked;
+  const isRevealed = revealSessionAnswers || isPreviewRevealed;
 
   const showDesktopSplit = isDesktop && !isStrictExam && splitOpen;
   const isSideBySideSplit = showDesktopSplit && isWideSplit;
   const deskLeftPct = isSideBySideSplit ? splitPct : 100;
   const splitRightPct = isSideBySideSplit ? 100 - deskLeftPct : 100;
 
+  const renderExplanationContent = (params: {
+    verdict: {
+      isUnanswered: boolean | null;
+      isCorrect: boolean | null;
+      selectedLetter: string | null;
+      correctLetter: string | null;
+    } | null;
+    attendingTip: string | null;
+    keyLearningPoint: string | null;
+    keyLearningTermSpans: readonly MatchedTermSpan[];
+    keyInfoPhrases: readonly string[];
+    showCluesFlag: boolean;
+    options: readonly {
+      ordinal: number;
+      optionLabel?: string | null;
+      optionText: string;
+      isCorrect: boolean | null;
+      rationale: string | null;
+    }[];
+    pickedOrdinal: number | null;
+    referenceSource: string | null;
+    allowSidePopButton: boolean;
+  }) => {
+    const {
+      verdict,
+      attendingTip,
+      keyLearningPoint,
+      keyLearningTermSpans,
+      keyInfoPhrases,
+      showCluesFlag,
+      options,
+      pickedOrdinal,
+      referenceSource,
+      allowSidePopButton,
+    } = params;
+
+    const splitPoint = keyLearningPoint
+      ? splitDiscrepancyNote(keyLearningPoint, keyLearningTermSpans)
+      : null;
+
+    return (
+      <div className="explain-pane">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          {verdict ? (
+            <div className="flex flex-wrap items-center gap-2">
+              <span
+                className="inline-block h-2 w-2 rounded-full"
+                style={{
+                  backgroundColor: verdict.isCorrect ? 'var(--ok)' : 'var(--danger)',
+                }}
+                aria-hidden="true"
+              />
+              <span
+                className="text-sm font-semibold"
+                style={{
+                  color: verdict.isCorrect ? 'var(--ok)' : 'var(--danger)',
+                }}
+              >
+                {verdict.isUnanswered
+                  ? 'Chưa trả lời'
+                  : verdict.isCorrect
+                    ? 'Đáp án đúng'
+                    : 'Đáp án chưa chính xác'}
+              </span>
+              {!verdict.isCorrect && verdict.correctLetter && (
+                <span className="font-mono text-xs" style={{ color: 'var(--text-muted)' }}>
+                  {verdict.selectedLetter
+                    ? `Bạn chọn ${verdict.selectedLetter} · Đúng: ${verdict.correctLetter}`
+                    : `Đáp án đúng: ${verdict.correctLetter}`}
+                </span>
+              )}
+            </div>
+          ) : (
+            <span className="text-sm font-semibold" style={{ color: 'var(--text-primary)' }}>
+              Giải thích câu hỏi
+            </span>
+          )}
+
+          {allowSidePopButton && (
+            <button
+              type="button"
+              onClick={() => {
+                setRightTab('explanation');
+                setSplitOpen(true);
+              }}
+              className="ghost-btn md:h-7"
+            >
+              <Columns2 size={13} aria-hidden="true" />
+              <span>Mở ở cột phải</span>
+            </button>
+          )}
+        </div>
+
+        {attendingTip && (
+          <div className="explain-takeaway">
+            <span className="text-xs font-semibold" style={{ color: 'var(--text-primary)' }}>
+              Điểm lâm sàng cốt lõi
+            </span>
+            <div className="reading-copy text-xs leading-5" style={{ color: 'var(--text-primary)' }}>
+              {attendingTip}
+            </div>
+          </div>
+        )}
+
+        {splitPoint && (
+          <div className="flex flex-col gap-2.5">
+            <span className="text-xs font-medium" style={{ color: 'var(--text-secondary)' }}>
+              Giải thích chi tiết
+            </span>
+            {splitPoint.mainText && (
+              <p className="reading-copy m-0 text-sm leading-6" style={{ color: 'var(--text-primary)' }}>
+                <ClinicalText
+                  text={splitPoint.mainText}
+                  keyInfoPhrases={keyInfoPhrases}
+                  showClues={showCluesFlag}
+                  termSpans={splitPoint.mainSpans}
+                  selectedTerm={selectedTerm}
+                  onSelectTerm={(term) => void handleSelectTerm(term)}
+                />
+              </p>
+            )}
+            {splitPoint.discrepancyText && (
+              <div className="explain-discrepancy">
+                <span className="font-semibold" style={{ color: 'var(--warn)' }}>
+                  Lệch nguồn:{' '}
+                </span>
+                <ClinicalText
+                  text={splitPoint.discrepancyText}
+                  keyInfoPhrases={keyInfoPhrases}
+                  showClues={showCluesFlag}
+                  termSpans={splitPoint.discrepancySpans}
+                  selectedTerm={selectedTerm}
+                  onSelectTerm={(term) => void handleSelectTerm(term)}
+                />
+              </div>
+            )}
+          </div>
+        )}
+
+        <div className="flex flex-col gap-2">
+          <span className="text-xs font-medium" style={{ color: 'var(--text-secondary)' }}>
+            Phân tích các phương án
+          </span>
+          <div className="flex flex-col gap-2">
+            {options.map((opt, idx) => {
+              const letter = formatOptionLetter(opt, idx);
+              const isPicked = pickedOrdinal === opt.ordinal;
+              const isRight = opt.isCorrect === true;
+              const cardCls = isRight
+                ? 'is-correct'
+                : isPicked
+                  ? 'is-picked-wrong'
+                  : '';
+              return (
+                <div key={opt.ordinal} className={`rationale-card ${cardCls}`}>
+                  <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+                    <div className="flex min-w-0 items-center gap-2">
+                      <span className="option-badge">{letter}</span>
+                      <span className="font-medium" style={{ color: 'var(--text-primary)' }}>
+                        {opt.optionText}
+                      </span>
+                    </div>
+                    <span
+                      className="shrink-0 font-mono text-[11px] font-medium"
+                      style={{
+                        color: isRight
+                          ? 'var(--ok)'
+                          : isPicked
+                            ? 'var(--danger)'
+                            : 'var(--text-muted)',
+                      }}
+                    >
+                      {isRight ? 'Đáp án đúng' : isPicked ? 'Bạn chọn · Sai' : 'Sai'}
+                    </span>
+                  </div>
+                  {opt.rationale && (
+                    <p
+                      className="m-0 pl-[38px] text-xs leading-5"
+                      style={{ color: 'var(--text-secondary)' }}
+                    >
+                      {opt.rationale}
+                    </p>
+                  )}
+                </div>
+              );
+            })}
+          </div>
+        </div>
+
+        {(referenceSource || citationStatus) && (
+          <div className="flex flex-col gap-1.5 pt-1">
+            {referenceSource && (
+              <button
+                type="button"
+                data-testid="workbench-citation-btn"
+                disabled={isResolvingCitation}
+                onClick={() => void handleResolveCitation(referenceSource)}
+                className="citation-card-btn disabled:opacity-50"
+              >
+                <BookOpen size={14} className="mt-0.5 shrink-0" aria-hidden="true" />
+                <span className="min-w-0 flex-1 break-words">
+                  {isResolvingCitation ? 'Đang định vị PDF...' : referenceSource}
+                </span>
+              </button>
+            )}
+            {citationStatus && (
+              <p className="m-0 text-xs" style={{ color: 'var(--warn)' }}>
+                {citationStatus}
+              </p>
+            )}
+          </div>
+        )}
+      </div>
+    );
+  };
+
   const renderDesktopSplitRightPane = () => {
     if (!showDesktopSplit) {
       return null;
     }
+    const effectiveRightTab =
+      rightTab === 'explanation' && !isRevealed ? 'pdf' : rightTab;
     return (
       <>
         {isSideBySideSplit && (
@@ -1607,15 +2012,25 @@ export function WorkbenchView({
             width: `${splitRightPct}%`,
             order: splitSwapped ? 1 : 3,
           }}
-          aria-label="Khung tra cứu thuật ngữ và sách gốc"
+          aria-label="Khung giải thích, sách PDF và thuật ngữ"
         >
           <div className="split-head">
             <div className="flex min-w-0 items-center gap-1.5">
+              {isRevealed && (
+                <button
+                  type="button"
+                  aria-pressed={effectiveRightTab === 'explanation'}
+                  onClick={() => setRightTab('explanation')}
+                  className={`ghost-btn md:h-7 ${effectiveRightTab === 'explanation' ? 'is-active' : ''}`}
+                >
+                  <span>Giải thích</span>
+                </button>
+              )}
               <button
                 type="button"
-                aria-pressed={rightTab === 'pdf'}
+                aria-pressed={effectiveRightTab === 'pdf'}
                 onClick={() => setRightTab('pdf')}
-                className={`ghost-btn md:h-7 ${rightTab === 'pdf' ? 'is-active' : ''}`}
+                className={`ghost-btn md:h-7 ${effectiveRightTab === 'pdf' ? 'is-active' : ''}`}
               >
                 <BookOpen size={13} aria-hidden="true" />
                 <span className="tabular-nums truncate">
@@ -1626,9 +2041,9 @@ export function WorkbenchView({
               </button>
               <button
                 type="button"
-                aria-pressed={rightTab === 'inspector'}
+                aria-pressed={effectiveRightTab === 'inspector'}
                 onClick={() => setRightTab('inspector')}
-                className={`ghost-btn md:h-7 ${rightTab === 'inspector' ? 'is-active' : ''}`}
+                className={`ghost-btn md:h-7 ${effectiveRightTab === 'inspector' ? 'is-active' : ''}`}
               >
                 <span className="truncate">
                   {selectedTerm ? `Thuật ngữ · ${selectedTerm}` : 'Thuật ngữ'}
@@ -1637,7 +2052,18 @@ export function WorkbenchView({
             </div>
 
             <div className="flex shrink-0 items-center gap-1">
-              {rightTab === 'pdf' && evidenceTarget && onJumpToLibrary && (
+              {isSideBySideSplit && (
+                <button
+                  type="button"
+                  onClick={() => setSplitSwapped((prev) => !prev)}
+                  aria-label="Đổi bên"
+                  title="Đổi bên (Alt+S)"
+                  className="ghost-btn md:h-7 md:px-2"
+                >
+                  <ArrowLeftRight size={13} aria-hidden="true" />
+                </button>
+              )}
+              {effectiveRightTab === 'pdf' && evidenceTarget && onJumpToLibrary && (
                 <button
                   type="button"
                   onClick={() =>
@@ -1657,7 +2083,7 @@ export function WorkbenchView({
               <button
                 type="button"
                 onClick={handleCloseSplitPane}
-                aria-label="Đóng khung tra cứu bên cạnh"
+                aria-label="Đóng khung bên cạnh"
                 className="ghost-btn md:h-7 md:px-2"
               >
                 <X size={14} aria-hidden="true" />
@@ -1666,7 +2092,52 @@ export function WorkbenchView({
           </div>
 
           <div className="split-body">
-            {rightTab === 'inspector' ? (
+            {effectiveRightTab === 'explanation' && isRevealed ? (
+              viewMode === 'session' && activeItem ? (
+                renderExplanationContent({
+                  verdict: {
+                    isUnanswered: activeItem.isUnanswered,
+                    isCorrect: activeItem.isCorrect,
+                    selectedLetter: (() => {
+                      const idx = activeItem.options.findIndex(
+                        (o) => o.ordinal === selectedOptionOrdinal,
+                      );
+                      return idx >= 0
+                        ? formatOptionLetter(activeItem.options[idx], idx)
+                        : null;
+                    })(),
+                    correctLetter: (() => {
+                      const idx = activeItem.options.findIndex((o) => o.isCorrect === true);
+                      return idx >= 0
+                        ? formatOptionLetter(activeItem.options[idx], idx)
+                        : null;
+                    })(),
+                  },
+                  attendingTip: activeItem.attendingTip,
+                  keyLearningPoint: activeItem.keyLearningPoint,
+                  keyLearningTermSpans: activeItem.keyLearningTermSpans,
+                  keyInfoPhrases: activeItem.keyInfoPhrases,
+                  showCluesFlag: showClues,
+                  options: activeItem.options,
+                  pickedOrdinal: selectedOptionOrdinal,
+                  referenceSource: activeItem.referenceSource,
+                  allowSidePopButton: false,
+                })
+              ) : previewDetail ? (
+                renderExplanationContent({
+                  verdict: null,
+                  attendingTip: previewDetail.attendingTip,
+                  keyLearningPoint: previewDetail.keyLearningPoint,
+                  keyLearningTermSpans: previewDetail.keyLearningTermSpans,
+                  keyInfoPhrases: [],
+                  showCluesFlag: false,
+                  options: previewDetail.options,
+                  pickedOrdinal: previewPickedOrdinal,
+                  referenceSource: previewDetail.referenceSource,
+                  allowSidePopButton: false,
+                })
+              ) : null
+            ) : effectiveRightTab === 'inspector' ? (
               selectedTerm ? (
                 <TermInspectorCard
                   term={selectedTerm}
@@ -1685,7 +2156,7 @@ export function WorkbenchView({
                   className="rounded-lg border border-dashed p-4 text-xs"
                   style={{ borderColor: 'var(--border)', color: 'var(--text-muted)' }}
                 >
-                  Bấm vào thuật ngữ gạch chân trong đề bài để tra cứu dẫn chứng từ highlight và thẻ ghi nhớ của bạn.
+                  Bấm vào thuật ngữ gạch chân trong đề bài hoặc giải thích để tra cứu dẫn chứng từ highlight và thẻ ghi nhớ của bạn.
                 </div>
               )
             ) : evidenceTarget ? (
@@ -1722,10 +2193,46 @@ export function WorkbenchView({
               )
             ) : (
               <div
-                className="rounded-lg border border-dashed p-4 text-xs"
+                className="flex flex-col items-start gap-3 rounded-lg border border-dashed p-4 text-xs"
                 style={{ borderColor: 'var(--border)', color: 'var(--text-muted)' }}
               >
-                Chưa có sách PDF trong tủ sách. Hãy nhập sách PDF trong mục Thư viện để đọc song song tại đây.
+                {books.length === 0 ? (
+                  <>
+                    <span>
+                      Chưa có sách PDF trong tủ sách. Hãy nhập sách PDF (Miller&apos;s, Morgan &amp; Mikhail, MGH, Oxford...) trong Thư viện để đọc song song tại đây.
+                    </span>
+                    {onOpenLibrary && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setSplitOpen(false);
+                          onOpenLibrary();
+                        }}
+                        className="secondary-btn md:h-8 md:min-h-8"
+                      >
+                        <BookOpen size={13} aria-hidden="true" />
+                        <span>Mở Thư viện nhập PDF</span>
+                      </button>
+                    )}
+                  </>
+                ) : (
+                  <>
+                    <span>Chọn nhanh sách PDF trong tủ sách để mở song song:</span>
+                    <div className="flex flex-wrap gap-2">
+                      {books.slice(0, 6).map((b) => (
+                        <button
+                          key={b.id}
+                          type="button"
+                          onClick={() => openEvidence(b.id, 0, null, b.title)}
+                          className="secondary-btn md:h-8 md:min-h-8"
+                        >
+                          <BookOpen size={13} aria-hidden="true" />
+                          <span className="truncate max-w-[220px]">{b.title}</span>
+                        </button>
+                      ))}
+                    </div>
+                  </>
+                )}
               </div>
             )}
           </div>
@@ -1817,52 +2324,48 @@ export function WorkbenchView({
 
     return (
       <div
-        className="flex flex-col gap-2 border-t pt-3"
-        style={{ borderColor: 'var(--border)' }}
+        className="fsrs-row fsrs-row--dock"
+        role="group"
+        aria-label="Đánh giá FSRS-5 sau câu hỏi"
+        title={describeAdvisedReason(srs.advisedReasonCode)}
       >
-        <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
-          <span style={{ color: 'var(--text-secondary)' }}>
-            Đánh giá FSRS-5 sau câu hỏi
-            {srs.ratingSource === 'userOverride' ? ' (Đã chỉnh tay)' : ''}
-          </span>
-          <span className="text-[11px]" style={{ color: 'var(--text-muted)' }}>
-            {describeAdvisedReason(srs.advisedReasonCode)}
-          </span>
-        </div>
-
-        <div className="fsrs-row">
-          {previews.map((preview) => {
-            const code = Math.min(4, Math.max(1, Math.trunc(preview.rating))) as SrsRatingCode;
-            const ratingKey = codeToRating(code);
-            const isSelected = code === activeCode;
-            return (
-              <button
-                key={code}
-                type="button"
-                disabled={isOverridingSrs || !srs.lastLogId}
-                aria-pressed={isSelected}
-                onClick={() => void handleOverrideSrsRating(code)}
-                className={`rate-btn ${isSelected ? 'is-advised' : ''}`}
+        <span className="hidden text-xs font-medium lg:inline" style={{ color: 'var(--text-muted)' }}>
+          FSRS-5{srs.ratingSource === 'userOverride' ? ' · Đã chỉnh' : ''}:
+        </span>
+        {previews.map((preview) => {
+          const code = Math.min(4, Math.max(1, Math.trunc(preview.rating))) as SrsRatingCode;
+          const ratingKey = codeToRating(code);
+          const isSelected = code === activeCode;
+          return (
+            <button
+              key={code}
+              type="button"
+              disabled={isOverridingSrs || !srs.lastLogId}
+              aria-pressed={isSelected}
+              onClick={() => void handleOverrideSrsRating(code)}
+              className={`rate-btn ${isSelected ? 'is-advised' : ''}`}
+            >
+              <span className="whitespace-nowrap font-medium">
+                {code} · {RATING_LABELS_VI[ratingKey]}
+              </span>
+              <span
+                className="font-mono tabular-nums whitespace-nowrap text-[11px]"
+                style={{ color: isSelected ? 'var(--text-secondary)' : 'var(--text-muted)' }}
               >
-                <span className="font-medium">
-                  {code} · {RATING_LABELS_VI[ratingKey]}
-                </span>
-                <span className="font-mono tabular-nums" style={{ color: 'var(--text-muted)' }}>
-                  {preview.labelVi}
-                </span>
-              </button>
-            );
-          })}
-        </div>
+                {preview.labelVi}
+              </span>
+            </button>
+          );
+        })}
       </div>
     );
   };
 
   return (
     <div className="flex h-full min-h-0 flex-col">
-      {/* Subbar */}
+      {/* Compact Single-Row Subbar */}
       <div className="workbench-subbar">
-        <div className="flex min-w-0 flex-wrap items-center gap-2">
+        <div className="flex min-w-0 items-center gap-2">
           {!isStrictExam && (
             <button
               type="button"
@@ -1875,7 +2378,7 @@ export function WorkbenchView({
                 setViewMode('setup');
                 void loadSetupData();
               }}
-              className="ghost-btn min-h-12 md:h-8 md:min-h-8"
+              className="ghost-btn min-h-12 shrink-0 md:h-8 md:min-h-8"
             >
               <ArrowLeft size={14} aria-hidden="true" />
               <span>Thiết lập</span>
@@ -1884,60 +2387,26 @@ export function WorkbenchView({
 
           {viewMode === 'session' && currentSession && activeItem ? (
             <>
+              <button
+                type="button"
+                aria-expanded={navRailOpen}
+                aria-pressed={navRailOpen}
+                onClick={() => setNavRailOpen((prev) => !prev)}
+                className={`ghost-btn font-mono tabular-nums min-h-12 shrink-0 md:h-8 md:min-h-8 ${navRailOpen ? 'is-active' : ''}`}
+                title="Ẩn/hiện danh sách câu hỏi"
+              >
+                <PanelLeft size={14} aria-hidden="true" />
+                <span>
+                  Câu {activeItem.itemOrdinal}/{currentSession.totalItems}
+                </span>
+              </button>
+
               <span className="hidden truncate text-xs sm:inline" style={{ color: 'var(--text-secondary)' }}>
-                {activeItem.moduleName} /{' '}
+                {activeItem.moduleName} ·{' '}
                 <span className="font-mono font-medium" style={{ color: 'var(--text-primary)' }}>
                   {activeItem.externalId}
                 </span>
               </span>
-
-              <div className="flex flex-wrap items-center gap-1" role="group" aria-label="Điều hướng câu hỏi">
-                <button
-                  type="button"
-                  disabled={activeItem.itemOrdinal <= 1 || isSessionBusy}
-                  onClick={() => handleJumpSessionOrdinal(activeItem.itemOrdinal - 1)}
-                  aria-label="Câu hỏi trước"
-                  className="ghost-btn min-h-12 min-w-12 px-2 disabled:opacity-40 md:h-8 md:min-h-8 md:min-w-8"
-                >
-                  <ChevronLeft size={14} aria-hidden="true" />
-                </button>
-                {sessionState!.navItems.map((nav) => {
-                  const isCurrent = nav.itemOrdinal === activeItem.itemOrdinal;
-                  return (
-                    <button
-                      key={nav.sessionItemId}
-                      type="button"
-                      disabled={isSessionBusy}
-                      aria-pressed={isCurrent}
-                      onClick={() => handleJumpSessionOrdinal(nav.itemOrdinal)}
-                      className={`ghost-btn font-mono tabular-nums min-h-12 min-w-12 px-2 md:h-8 md:min-h-8 md:min-w-8 ${isCurrent ? 'is-active' : ''}`}
-                      style={
-                        nav.isLocked
-                          ? { opacity: 0.65 }
-                          : nav.isCorrect === true
-                            ? { borderColor: 'var(--ok)' }
-                            : nav.isCorrect === false
-                              ? { borderColor: 'var(--danger)' }
-                              : nav.hasDraft
-                                ? { borderColor: 'var(--accent)' }
-                                : undefined
-                      }
-                    >
-                      {nav.isLocked && <Lock size={11} aria-hidden="true" />}
-                      <span>{nav.itemOrdinal}</span>
-                    </button>
-                  );
-                })}
-                <button
-                  type="button"
-                  disabled={activeItem.itemOrdinal >= currentSession.totalItems || isSessionBusy}
-                  onClick={() => handleJumpSessionOrdinal(activeItem.itemOrdinal + 1)}
-                  aria-label="Câu hỏi tiếp theo"
-                  className="ghost-btn min-h-12 min-w-12 px-2 disabled:opacity-40 md:h-8 md:min-h-8 md:min-w-8"
-                >
-                  <ChevronRight size={14} aria-hidden="true" />
-                </button>
-              </div>
             </>
           ) : (
             <div className="flex items-center gap-1.5">
@@ -1982,7 +2451,7 @@ export function WorkbenchView({
 
         {/* Center Mode / Exam Clock */}
         {viewMode === 'session' && currentSession && (
-          <div className="flex items-center gap-2">
+          <div className="flex shrink-0 items-center gap-2">
             <span
               className="font-mono tabular-nums inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1 text-xs font-medium"
               style={{
@@ -2012,13 +2481,14 @@ export function WorkbenchView({
         )}
 
         {/* Right Controls (honoring Strict Exam Isolation) */}
-        <div className="flex flex-wrap items-center gap-2">
+        <div className="flex shrink-0 items-center gap-1.5">
           {hasCluesAvailable && (
             <button
               type="button"
               aria-pressed={showClues}
               onClick={() => setShowClues((prev) => !prev)}
               className={`ghost-btn min-h-12 md:h-8 md:min-h-8 ${showClues ? 'is-active' : ''}`}
+              title="Bật/tắt manh mối (H)"
             >
               <span
                 className="inline-block h-1.5 w-1.5 rounded-full"
@@ -2026,41 +2496,20 @@ export function WorkbenchView({
                 aria-hidden="true"
               />
               <span>Manh mối</span>
-              <span className="keycap">H</span>
             </button>
           )}
 
-          {isStrictExam && (
-            <span className="text-xs" style={{ color: 'var(--text-muted)' }}>
-              Phòng thi nghiêm ngặt
-            </span>
-          )}
-
           {!isStrictExam && isDesktop && (
-            <>
-              <button
-                type="button"
-                aria-pressed={splitOpen}
-                onClick={handleToggleSplitPane}
-                className={`ghost-btn min-h-12 md:h-8 md:min-h-8 ${splitOpen ? 'is-active' : ''}`}
-              >
-                <Columns2 size={14} aria-hidden="true" />
-                <span>Chia đôi</span>
-                <span className="keycap">Ctrl+\</span>
-              </button>
-
-              {splitOpen && (
-                <button
-                  type="button"
-                  onClick={() => setSplitSwapped((prev) => !prev)}
-                  className="ghost-btn md:h-8 md:min-h-8"
-                >
-                  <ArrowLeftRight size={14} aria-hidden="true" />
-                  <span>Đổi bên</span>
-                  <span className="keycap">Alt+S</span>
-                </button>
-              )}
-            </>
+            <button
+              type="button"
+              aria-pressed={splitOpen && rightTab === 'pdf'}
+              onClick={handleToggleSplitPane}
+              className={`ghost-btn min-h-12 md:h-8 md:min-h-8 ${splitOpen ? 'is-active' : ''}`}
+              title="Chia đôi / Sách PDF (Ctrl+\)"
+            >
+              <Columns2 size={14} aria-hidden="true" />
+              <span>Chia đôi</span>
+            </button>
           )}
 
           {!isStrictExam && !isDesktop && books.length > 0 && (
@@ -2085,27 +2534,15 @@ export function WorkbenchView({
               type="button"
               onClick={handleOpenInlineClozeFromQuestion}
               className="ghost-btn min-h-12 md:h-8 md:min-h-8"
+              title="Tạo thẻ Cloze (C)"
             >
               <Layers size={14} aria-hidden="true" />
               <span>Tạo Cloze</span>
-              <span className="keycap hidden md:inline-flex">C</span>
             </button>
           )}
 
           {viewMode === 'session' && currentSession && activeItem && !activeItem.isLocked && (
             <>
-              {!activeItem.isSubmitted && currentSession.status === 'inProgress' && (
-                <button
-                  type="button"
-                  aria-pressed={activeItem.isFlagged}
-                  onClick={handleToggleFlag}
-                  className={`ghost-btn min-h-12 md:h-8 md:min-h-8 ${activeItem.isFlagged ? 'is-active' : ''}`}
-                >
-                  <Flag size={14} aria-hidden="true" />
-                  <span>{activeItem.isFlagged ? 'Đã gắn cờ' : 'Gắn cờ'}</span>
-                </button>
-              )}
-
               {currentSession.mode === 'tutor' &&
                 (currentSession.status === 'inProgress' || currentSession.status === 'paused') && (
                   <button
@@ -2143,183 +2580,476 @@ export function WorkbenchView({
         </div>
       </div>
 
-      {/* Main Split Workspace */}
-      <div className="split-host min-h-0 flex-1" ref={splitHostRef}>
-        <section
-          className="desk-pane"
-          style={{
-            width: `${deskLeftPct}%`,
-            order: showDesktopSplit && splitSwapped ? 3 : 1,
-          }}
-          aria-label="Bàn lâm sàng QBank"
-        >
-          {sessionError && (
-            <div
-              className="rounded-xl border px-4 py-3 text-xs"
-              style={{
-                borderColor: 'var(--danger)',
-                backgroundColor: 'var(--danger-soft)',
-                color: 'var(--danger)',
-              }}
-            >
-              {sessionError}
-            </div>
-          )}
-
-          {viewMode === 'session' && currentSession && activeItem ? (
-            currentSession.status === 'paused' ? (
-              <div
-                className="flex max-w-[56ch] flex-col items-start gap-3 rounded-xl border p-6"
-                style={{ backgroundColor: 'var(--bg-card)', borderColor: 'var(--border)' }}
-              >
-                <h2 className="m-0 text-base font-semibold">Phiên Tutor đang tạm dừng</h2>
-                <p className="m-0 text-xs" style={{ color: 'var(--text-secondary)' }}>
-                  Đồng hồ tập trung đang tạm nghỉ. Bấm Tiếp tục để làm tiếp câu #{activeItem.itemOrdinal}.
-                </p>
+      {/* Main Body: Collapsible Question Navigator Rail + 2-Pane Split Workspace */}
+      <div className="workbench-body">
+        {viewMode === 'session' && sessionState && navRailOpen && (
+          <nav className="q-nav-rail" aria-label="Danh sách câu hỏi">
+            {sessionState.navItems.map((nav) => {
+              const isCurrent = nav.itemOrdinal === activeItem?.itemOrdinal;
+              const statusClass = nav.isLocked
+                ? 'is-locked'
+                : nav.isCorrect === true
+                  ? 'is-correct'
+                  : nav.isCorrect === false
+                    ? 'is-wrong'
+                    : nav.isFlagged
+                      ? 'is-flagged'
+                      : nav.hasDraft
+                        ? 'is-draft'
+                        : '';
+              return (
                 <button
+                  key={nav.sessionItemId}
                   type="button"
                   disabled={isSessionBusy}
-                  onClick={() => void handlePauseOrResumeTutor()}
-                  className="primary-btn min-h-12 md:min-h-9"
+                  aria-current={isCurrent ? 'step' : undefined}
+                  onClick={() => handleJumpSessionOrdinal(nav.itemOrdinal)}
+                  className={`q-nav-item ${statusClass}`}
                 >
-                  <Play size={14} aria-hidden="true" />
-                  <span>Tiếp tục phiên Tutor</span>
+                  {nav.isLocked && <Lock size={10} aria-hidden="true" />}
+                  <span>{nav.itemOrdinal}</span>
+                  {!nav.isLocked && nav.isFlagged && (
+                    <Flag size={10} style={{ color: 'var(--warn)' }} aria-hidden="true" />
+                  )}
                 </button>
-              </div>
-            ) : activeItem.isLocked ? (
-              <div
-                className="flex max-w-[56ch] flex-col items-start gap-3 rounded-xl border p-6"
-                style={{ backgroundColor: 'var(--bg-card)', borderColor: 'var(--border)' }}
-              >
-                <div className="flex items-center gap-2 text-base font-semibold">
-                  <Lock size={16} style={{ color: 'var(--warn)' }} aria-hidden="true" />
-                  <span>
-                    {activeItem.caseContext
-                      ? `Bước ${activeItem.caseContext.stepOrdinal}/${activeItem.caseContext.totalSteps} đang khóa`
-                      : `Câu #${activeItem.itemOrdinal} đang khóa`}
-                  </span>
+              );
+            })}
+          </nav>
+        )}
+
+        <div className="split-host min-h-0 flex-1" ref={splitHostRef}>
+          <section
+            className="desk-pane"
+            style={{
+              width: `${deskLeftPct}%`,
+              order: showDesktopSplit && splitSwapped ? 3 : 1,
+            }}
+            aria-label="Bàn lâm sàng QBank"
+          >
+            <div className="desk-content">
+              {sessionError && (
+                <div
+                  className="rounded-xl border px-4 py-3 text-xs"
+                  style={{
+                    borderColor: 'var(--danger)',
+                    backgroundColor: 'var(--danger-soft)',
+                    color: 'var(--danger)',
+                  }}
+                >
+                  {sessionError}
                 </div>
-                {activeItem.caseContext && (
-                  <p className="m-0 text-xs" style={{ color: 'var(--text-secondary)' }}>
-                    {activeItem.caseContext.scenarioBase}
-                  </p>
-                )}
-                <p className="m-0 text-sm" style={{ color: 'var(--text-primary)' }}>
-                  Hoàn thành bước trước để mở bước này
-                </p>
-                <button
-                  type="button"
-                  onClick={() =>
-                    handleJumpSessionOrdinal(
-                      activeItem.caseContext?.previousStepItemOrdinal ??
-                        Math.max(1, activeItem.itemOrdinal - 1),
-                    )
-                  }
-                  className="primary-btn min-h-12 md:min-h-9"
-                >
-                  <ArrowLeft size={14} aria-hidden="true" />
-                  <span>Quay lại bước trước</span>
-                </button>
-              </div>
-            ) : (
-              <>
-                {activeItem.caseContext && (
+              )}
+
+              {viewMode === 'session' && currentSession && activeItem ? (
+                currentSession.status === 'paused' ? (
                   <div
-                    className="flex max-w-[64ch] flex-col gap-1.5 rounded-xl border p-3.5"
-                    style={{
-                      borderColor: 'var(--border-strong)',
-                      backgroundColor: 'var(--bg-card)',
-                    }}
+                    className="flex max-w-[56ch] flex-col items-start gap-3 rounded-xl border p-6"
+                    style={{ backgroundColor: 'var(--bg-card)', borderColor: 'var(--border)' }}
                   >
-                    <div className="flex items-center justify-between gap-2 text-xs font-medium">
-                      <span style={{ color: 'var(--accent)' }}>
-                        Ca lâm sàng {activeItem.caseContext.caseExternalId} · Bước{' '}
-                        {activeItem.caseContext.stepOrdinal}/{activeItem.caseContext.totalSteps}
-                      </span>
-                      {currentSession.mode === 'exam' &&
-                        currentSession.status === 'inProgress' &&
-                        activeItem.isSubmitted && (
-                          <span className="keycap">Đã khóa bước</span>
-                        )}
-                    </div>
-                    <p className="reading-copy m-0 text-xs" style={{ color: 'var(--text-secondary)' }}>
-                      {activeItem.caseContext.scenarioBase}
+                    <h2 className="m-0 text-base font-semibold">Phiên Tutor đang tạm dừng</h2>
+                    <p className="m-0 text-xs" style={{ color: 'var(--text-secondary)' }}>
+                      Đồng hồ tập trung đang tạm nghỉ. Bấm Tiếp tục để làm tiếp câu #{activeItem.itemOrdinal}.
                     </p>
-                    {activeItem.caseContext.stepNewInfo && (
-                      <p className="reading-copy m-0 text-xs font-medium" style={{ color: 'var(--text-primary)' }}>
-                        {activeItem.caseContext.stepNewInfo}
+                    <button
+                      type="button"
+                      disabled={isSessionBusy}
+                      onClick={() => void handlePauseOrResumeTutor()}
+                      className="primary-btn min-h-12 md:min-h-9"
+                    >
+                      <Play size={14} aria-hidden="true" />
+                      <span>Tiếp tục phiên Tutor</span>
+                    </button>
+                  </div>
+                ) : activeItem.isLocked ? (
+                  <div
+                    className="flex max-w-[56ch] flex-col items-start gap-3 rounded-xl border p-6"
+                    style={{ backgroundColor: 'var(--bg-card)', borderColor: 'var(--border)' }}
+                  >
+                    <div className="flex items-center gap-2 text-base font-semibold">
+                      <Lock size={16} style={{ color: 'var(--warn)' }} aria-hidden="true" />
+                      <span>
+                        {activeItem.caseContext
+                          ? `Bước ${activeItem.caseContext.stepOrdinal}/${activeItem.caseContext.totalSteps} đang khóa`
+                          : `Câu #${activeItem.itemOrdinal} đang khóa`}
+                      </span>
+                    </div>
+                    {activeItem.caseContext && (
+                      <p className="m-0 text-xs" style={{ color: 'var(--text-secondary)' }}>
+                        {activeItem.caseContext.scenarioBase}
                       </p>
                     )}
-                  </div>
-                )}
-
-                <BedsideVitalsBar vitals={activeItem.vitals} />
-
-                <p className="stem-measure reading-copy">
-                  <ClinicalText
-                    text={activeItem.stem}
-                    keyInfoPhrases={isStrictExam ? [] : activeItem.keyInfoPhrases}
-                    showClues={!isStrictExam && showClues}
-                    termSpans={isStrictExam ? [] : activeItem.stemTermSpans}
-                    selectedTerm={selectedTerm}
-                    onSelectTerm={(term) => void handleSelectTerm(term)}
-                  />
-                </p>
-
-                {renderSvgMediaList(activeItem.media, activeItem.externalId)}
-
-                <div className="option-list" role="list" aria-label="Các lựa chọn trả lời">
-                  {activeItem.options.map((opt) => {
-                    const isPicked = selectedOptionOrdinal === opt.ordinal;
-                    const lockChoiceEdits =
-                      revealSessionAnswers ||
-                      activeItem.isSubmitted ||
-                      currentSession.status !== 'inProgress';
-
-                    let cls = '';
-                    if (revealSessionAnswers) {
-                      if (opt.isCorrect === true) {
-                        cls = 'is-correct';
-                      } else if (isPicked) {
-                        cls = 'is-wrong';
+                    <p className="m-0 text-sm" style={{ color: 'var(--text-primary)' }}>
+                      Hoàn thành bước trước để mở bước này
+                    </p>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        handleJumpSessionOrdinal(
+                          activeItem.caseContext?.previousStepItemOrdinal ??
+                            Math.max(1, activeItem.itemOrdinal - 1),
+                        )
                       }
-                    } else if (isPicked) {
-                      cls = 'is-selected';
-                    }
-
-                    return (
-                      <div key={opt.ordinal} role="listitem" className="flex flex-col gap-1">
-                        <button
-                          type="button"
-                          disabled={lockChoiceEdits}
-                          onClick={() => handlePickSessionOption(opt.ordinal)}
-                          className={`option-btn ${cls}`}
-                        >
-                          <span className="keycap">{opt.ordinal}</span>
-                          <span className="text-sm">{opt.optionText}</span>
-                          <span style={{ color: 'var(--ok)' }}>
-                            {revealSessionAnswers && opt.isCorrect === true ? (
-                              <Check size={16} aria-label="Đáp án đúng" />
-                            ) : null}
+                      className="primary-btn min-h-12 md:min-h-9"
+                    >
+                      <ArrowLeft size={14} aria-hidden="true" />
+                      <span>Quay lại bước trước</span>
+                    </button>
+                  </div>
+                ) : (
+                  <>
+                    {activeItem.caseContext && (
+                      <div
+                        className="flex flex-col gap-1.5 rounded-xl border p-3.5"
+                        style={{
+                          borderColor: 'var(--border-strong)',
+                          backgroundColor: 'var(--bg-card)',
+                        }}
+                      >
+                        <div className="flex items-center justify-between gap-2 text-xs font-medium">
+                          <span style={{ color: 'var(--accent)' }}>
+                            Ca lâm sàng {activeItem.caseContext.caseExternalId} · Bước{' '}
+                            {activeItem.caseContext.stepOrdinal}/{activeItem.caseContext.totalSteps}
                           </span>
-                        </button>
-                        {revealSessionAnswers && opt.rationale && (
-                          <p
-                            className="m-0 px-3 text-xs leading-5"
-                            style={{ color: 'var(--text-secondary)' }}
-                          >
-                            {opt.rationale}
+                          {currentSession.mode === 'exam' &&
+                            currentSession.status === 'inProgress' &&
+                            activeItem.isSubmitted && (
+                              <span className="keycap">Đã khóa bước</span>
+                            )}
+                        </div>
+                        <p className="reading-copy m-0 text-xs" style={{ color: 'var(--text-secondary)' }}>
+                          {activeItem.caseContext.scenarioBase}
+                        </p>
+                        {activeItem.caseContext.stepNewInfo && (
+                          <p className="reading-copy m-0 text-xs font-medium" style={{ color: 'var(--text-primary)' }}>
+                            {activeItem.caseContext.stepNewInfo}
                           </p>
                         )}
                       </div>
-                    );
-                  })}
+                    )}
+
+                    <BedsideVitalsBar vitals={activeItem.vitals} />
+
+                    <p className="stem-measure reading-copy">
+                      <ClinicalText
+                        text={activeItem.stem}
+                        keyInfoPhrases={isStrictExam ? [] : activeItem.keyInfoPhrases}
+                        showClues={!isStrictExam && showClues}
+                        termSpans={isStrictExam ? [] : activeItem.stemTermSpans}
+                        selectedTerm={selectedTerm}
+                        onSelectTerm={(term) => void handleSelectTerm(term)}
+                      />
+                    </p>
+
+                    {renderSvgMediaList(activeItem.media, activeItem.externalId)}
+
+                    <div className="option-list" role="list" aria-label="Các lựa chọn trả lời">
+                      {activeItem.options.map((opt, idx) => {
+                        const isPicked = selectedOptionOrdinal === opt.ordinal;
+                        const lockChoiceEdits =
+                          revealSessionAnswers ||
+                          activeItem.isSubmitted ||
+                          currentSession.status !== 'inProgress';
+                        const isStruck =
+                          !lockChoiceEdits &&
+                          (struckByItem[activeItem.itemOrdinal] ?? []).includes(opt.ordinal);
+                        const letter = formatOptionLetter(opt, idx);
+
+                        let cls = '';
+                        if (revealSessionAnswers) {
+                          if (opt.isCorrect === true) {
+                            cls = 'is-correct';
+                          } else if (isPicked) {
+                            cls = 'is-wrong';
+                          }
+                        } else if (isPicked) {
+                          cls = 'is-selected';
+                        } else if (isStruck) {
+                          cls = 'is-struck';
+                        }
+
+                        return (
+                          <div key={opt.ordinal} role="listitem">
+                            <button
+                              type="button"
+                              disabled={lockChoiceEdits}
+                              onClick={() => handlePickSessionOption(opt.ordinal)}
+                              onContextMenu={(ev) => {
+                                if (lockChoiceEdits) {
+                                  return;
+                                }
+                                ev.preventDefault();
+                                handleToggleSessionOptionStrike(opt.ordinal);
+                              }}
+                              className={`option-btn ${cls}`}
+                            >
+                              <span className="option-badge">{letter}</span>
+                              <span className="option-text text-sm">{opt.optionText}</span>
+                              <span>
+                                {revealSessionAnswers && opt.isCorrect === true ? (
+                                  <Check size={16} style={{ color: 'var(--ok)' }} aria-label="Đáp án đúng" />
+                                ) : revealSessionAnswers && isPicked && opt.isCorrect === false ? (
+                                  <X size={16} style={{ color: 'var(--danger)' }} aria-label="Đáp án sai đã chọn" />
+                                ) : null}
+                              </span>
+                            </button>
+                          </div>
+                        );
+                      })}
+                    </div>
+
+                    {revealSessionAnswers && !(showDesktopSplit && isSideBySideSplit) && (
+                      <div className="explanation-box">
+                        {renderExplanationContent({
+                          verdict: {
+                            isUnanswered: activeItem.isUnanswered,
+                            isCorrect: activeItem.isCorrect,
+                            selectedLetter: (() => {
+                              const idx = activeItem.options.findIndex(
+                                (o) => o.ordinal === selectedOptionOrdinal,
+                              );
+                              return idx >= 0
+                                ? formatOptionLetter(activeItem.options[idx], idx)
+                                : null;
+                            })(),
+                            correctLetter: (() => {
+                              const idx = activeItem.options.findIndex((o) => o.isCorrect === true);
+                              return idx >= 0
+                                ? formatOptionLetter(activeItem.options[idx], idx)
+                                : null;
+                            })(),
+                          },
+                          attendingTip: activeItem.attendingTip,
+                          keyLearningPoint: activeItem.keyLearningPoint,
+                          keyLearningTermSpans: activeItem.keyLearningTermSpans,
+                          keyInfoPhrases: activeItem.keyInfoPhrases,
+                          showCluesFlag: showClues,
+                          options: activeItem.options,
+                          pickedOrdinal: selectedOptionOrdinal,
+                          referenceSource: activeItem.referenceSource,
+                          allowSidePopButton: isDesktop && isWideSplit,
+                        })}
+                      </div>
+                    )}
+                  </>
+                )
+              ) : viewMode === 'quickPreview' ? (
+                previewError ? (
+                  <div
+                    className="rounded-xl border p-4 text-xs"
+                    style={{
+                      borderColor: 'var(--danger)',
+                      backgroundColor: 'var(--danger-soft)',
+                      color: 'var(--danger)',
+                    }}
+                  >
+                    {previewError}
+                  </div>
+                ) : isLoadingPreview && !previewDetail ? (
+                  <div
+                    className="rounded-xl border border-dashed p-6 text-sm"
+                    style={{ borderColor: 'var(--border)', color: 'var(--text-muted)' }}
+                  >
+                    Đang nạp nội dung câu hỏi QBank...
+                  </div>
+                ) : previewDetail ? (
+                  <>
+                    <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+                      <span style={{ color: 'var(--text-secondary)' }}>
+                        {previewDetail.moduleName} · {previewDetail.lessonName}
+                      </span>
+                      <span className="font-mono tabular-nums" style={{ color: 'var(--text-muted)' }}>
+                        {previewDetail.externalId} · Độ khó {previewDetail.difficulty}
+                      </span>
+                    </div>
+
+                    <p className="stem-measure reading-copy">
+                      <ClinicalText
+                        text={previewDetail.stem}
+                        termSpans={previewDetail.stemTermSpans}
+                        selectedTerm={selectedTerm}
+                        onSelectTerm={(term) => void handleSelectTerm(term)}
+                      />
+                    </p>
+
+                    {renderSvgMediaList(previewDetail.media, previewDetail.externalId)}
+
+                    <div className="option-list" role="list" aria-label="Các lựa chọn trả lời">
+                      {previewDetail.options.map((opt, idx) => {
+                        const isPicked = previewPickedOrdinal === opt.ordinal;
+                        const isStruck = !previewChecked && previewStruck.includes(opt.ordinal);
+                        const letter = formatOptionLetter(opt, idx);
+                        let cls = '';
+                        if (previewChecked) {
+                          if (opt.isCorrect) {
+                            cls = 'is-correct';
+                          } else if (isPicked) {
+                            cls = 'is-wrong';
+                          }
+                        } else if (isPicked) {
+                          cls = 'is-selected';
+                        } else if (isStruck) {
+                          cls = 'is-struck';
+                        }
+
+                        return (
+                          <div key={opt.ordinal} role="listitem">
+                            <button
+                              type="button"
+                              disabled={previewChecked}
+                              onClick={() => {
+                                setPreviewPickedOrdinal(opt.ordinal);
+                                setPreviewStruck((prev) => prev.filter((o) => o !== opt.ordinal));
+                              }}
+                              onContextMenu={(ev) => {
+                                if (previewChecked) {
+                                  return;
+                                }
+                                ev.preventDefault();
+                                handleTogglePreviewOptionStrike(opt.ordinal);
+                              }}
+                              className={`option-btn ${cls}`}
+                            >
+                              <span className="option-badge">{letter}</span>
+                              <span className="option-text text-sm">{opt.optionText}</span>
+                              <span>
+                                {previewChecked && opt.isCorrect ? (
+                                  <Check size={16} style={{ color: 'var(--ok)' }} aria-label="Đáp án đúng" />
+                                ) : previewChecked && isPicked && !opt.isCorrect ? (
+                                  <X size={16} style={{ color: 'var(--danger)' }} aria-label="Đáp án sai đã chọn" />
+                                ) : null}
+                              </span>
+                            </button>
+                          </div>
+                        );
+                      })}
+                    </div>
+
+                    {previewChecked && !(showDesktopSplit && isSideBySideSplit) && (
+                      <div className="explanation-box">
+                        {renderExplanationContent({
+                          verdict: null,
+                          attendingTip: previewDetail.attendingTip,
+                          keyLearningPoint: previewDetail.keyLearningPoint,
+                          keyLearningTermSpans: previewDetail.keyLearningTermSpans,
+                          keyInfoPhrases: [],
+                          showCluesFlag: false,
+                          options: previewDetail.options,
+                          pickedOrdinal: previewPickedOrdinal,
+                          referenceSource: previewDetail.referenceSource,
+                          allowSidePopButton: isDesktop && isWideSplit,
+                        })}
+                      </div>
+                    )}
+                  </>
+                ) : (
+                  <div
+                    className="rounded-xl border border-dashed p-6 text-sm"
+                    style={{ borderColor: 'var(--border)', color: 'var(--text-muted)' }}
+                  >
+                    Chưa có câu hỏi để duyệt nhanh. Hãy nhập gói GMHS v1 trong Cài đặt.
+                  </div>
+                )
+              ) : null}
+
+              {!isStrictExam && inlineClozeSeed && !showDesktopSplit && (
+                <div className="overflow-hidden rounded-xl border" style={{ borderColor: 'var(--border)' }}>
+                  <InlineClozeDrawer
+                    seed={inlineClozeSeed}
+                    compact={!isDesktop}
+                    onClose={() => setInlineClozeSeed(null)}
+                  />
+                </div>
+              )}
+            </div>
+          </section>
+
+          {renderDesktopSplitRightPane()}
+        </div>
+      </div>
+
+      {/* Contextual Bottom Action Bar */}
+      {(viewMode === 'session' && currentSession && activeItem && currentSession.status !== 'paused') ||
+      (viewMode === 'quickPreview' && previewDetail) ? (
+        <footer className={`workbench-action-bar${isStrictExam ? ' is-strict-exam' : ''}`}>
+          {viewMode === 'session' && currentSession && activeItem ? (
+            revealSessionAnswers ? (
+              <>
+                <div className="flex min-w-0 flex-1 flex-wrap items-center gap-2">
+                  {renderFsrsSection()}
+                </div>
+                <div className="flex shrink-0 items-center gap-2">
+                  <button
+                    type="button"
+                    disabled={activeItem.itemOrdinal <= 1 || isSessionBusy}
+                    onClick={() => handleJumpSessionOrdinal(activeItem.itemOrdinal - 1)}
+                    className="ghost-btn min-h-12 disabled:opacity-40 md:h-9 md:min-h-9"
+                  >
+                    <ChevronLeft size={14} aria-hidden="true" />
+                    <span>Trước</span>
+                  </button>
+                  {activeItem.itemOrdinal < currentSession.totalItems ? (
+                    <button
+                      type="button"
+                      disabled={isSessionBusy}
+                      onClick={() => handleJumpSessionOrdinal(activeItem.itemOrdinal + 1)}
+                      className="primary-btn min-h-12 md:min-h-9"
+                    >
+                      <span>Câu tiếp theo</span>
+                      <ChevronRight size={14} aria-hidden="true" />
+                    </button>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        handleCloseSplitPane();
+                        setViewMode('setup');
+                        void loadSetupData();
+                      }}
+                      className="secondary-btn min-h-12 md:min-h-9"
+                    >
+                      <ArrowLeft size={14} aria-hidden="true" />
+                      <span>Về Thiết lập</span>
+                    </button>
+                  )}
+                </div>
+              </>
+            ) : (
+              <>
+                <div className="flex min-w-0 flex-wrap items-center gap-3">
+                  {!activeItem.isLocked &&
+                    !activeItem.isSubmitted &&
+                    currentSession.status === 'inProgress' && (
+                      <button
+                        type="button"
+                        aria-pressed={activeItem.isFlagged}
+                        onClick={handleToggleFlag}
+                        className={`ghost-btn min-h-12 md:h-9 md:min-h-9 ${activeItem.isFlagged ? 'is-active' : ''}`}
+                      >
+                        <Flag size={14} aria-hidden="true" />
+                        <span>{activeItem.isFlagged ? 'Đã gắn cờ' : 'Gắn cờ'}</span>
+                      </button>
+                    )}
+                  <span className="hidden text-xs md:inline" style={{ color: 'var(--text-muted)' }}>
+                    {isStrictExam
+                      ? 'Phòng thi nghiêm ngặt · Khóa manh mối, tra cứu và chia đôi PDF'
+                      : 'Phím 1–4 chọn · Chuột phải gạch bỏ · Enter nộp đáp án'}
+                  </span>
                 </div>
 
-                {/* Action Row */}
-                <div className="flex max-w-[64ch] flex-wrap items-center justify-between gap-3">
+                <div className="flex shrink-0 flex-wrap items-center gap-2">
+                  <button
+                    type="button"
+                    disabled={activeItem.itemOrdinal <= 1 || isSessionBusy}
+                    onClick={() => handleJumpSessionOrdinal(activeItem.itemOrdinal - 1)}
+                    className="ghost-btn min-h-12 disabled:opacity-40 md:h-9 md:min-h-9"
+                  >
+                    <ChevronLeft size={14} aria-hidden="true" />
+                    <span>Trước</span>
+                  </button>
+
                   {currentSession.mode === 'tutor' &&
                     currentSession.status === 'inProgress' &&
+                    !activeItem.isLocked &&
                     !activeItem.isSubmitted && (
                       <button
                         type="button"
@@ -2334,6 +3064,7 @@ export function WorkbenchView({
                   {currentSession.mode === 'exam' &&
                     currentSession.status === 'inProgress' &&
                     activeItem.caseContext !== null &&
+                    !activeItem.isLocked &&
                     !activeItem.isSubmitted && (
                       <button
                         type="button"
@@ -2352,309 +3083,50 @@ export function WorkbenchView({
                       onClick={() => handleJumpSessionOrdinal(activeItem.itemOrdinal + 1)}
                       className="secondary-btn min-h-12 md:min-h-9"
                     >
-                      Câu tiếp theo
+                      <span>Câu tiếp theo</span>
+                      <ChevronRight size={14} aria-hidden="true" />
                     </button>
                   )}
                 </div>
-
-                {/* Revealed Explanation & FSRS-5 Panel */}
-                {revealSessionAnswers && (
-                  <div className="explanation-box">
-                    <div className="flex flex-wrap items-center justify-between gap-2">
-                      <span
-                        className="text-sm font-medium"
-                        style={{
-                          color: activeItem.isCorrect ? 'var(--ok)' : 'var(--danger)',
-                        }}
-                      >
-                        {activeItem.isUnanswered
-                          ? 'Chưa trả lời'
-                          : activeItem.isCorrect
-                            ? 'Đáp án đúng'
-                            : 'Đáp án chưa chính xác'}
-                      </span>
-
-                      {activeItem.referenceSource && (
-                        <button
-                          type="button"
-                          data-testid="workbench-citation-btn"
-                          disabled={isResolvingCitation}
-                          onClick={() => void handleResolveCitation(activeItem.referenceSource!)}
-                          className="secondary-btn min-h-12 px-3 text-xs disabled:opacity-50 md:h-8 md:min-h-8"
-                        >
-                          <BookOpen size={13} aria-hidden="true" />
-                          <span>
-                            {isResolvingCitation
-                              ? 'Đang định vị PDF...'
-                              : activeItem.referenceSource}
-                          </span>
-                        </button>
-                      )}
-                    </div>
-
-                    {citationStatus && (
-                      <p className="m-0 text-xs" style={{ color: 'var(--warn)' }}>
-                        {citationStatus}
-                      </p>
-                    )}
-
-                    {activeItem.keyLearningPoint && (
-                      <p
-                        className="reading-copy m-0 text-sm leading-6"
-                        style={{ color: 'var(--text-primary)' }}
-                      >
-                        <ClinicalText
-                          text={activeItem.keyLearningPoint}
-                          keyInfoPhrases={activeItem.keyInfoPhrases}
-                          showClues={showClues}
-                          termSpans={activeItem.keyLearningTermSpans}
-                          selectedTerm={selectedTerm}
-                          onSelectTerm={(term) => void handleSelectTerm(term)}
-                        />
-                      </p>
-                    )}
-
-                    {activeItem.attendingTip && (
-                      <div
-                        className="rounded-lg border p-3 text-xs leading-5"
-                        style={{
-                          borderColor: 'var(--border)',
-                          backgroundColor: 'var(--bg-page)',
-                          color: 'var(--text-secondary)',
-                        }}
-                      >
-                        <span className="font-medium" style={{ color: 'var(--text-primary)' }}>
-                          Điểm lâm sàng cốt lõi:{' '}
-                        </span>
-                        {activeItem.attendingTip}
-                      </div>
-                    )}
-
-                    {renderFsrsSection()}
-                  </div>
-                )}
               </>
             )
-          ) : viewMode === 'quickPreview' ? (
-            previewError ? (
-              <div
-                className="rounded-xl border p-4 text-xs"
-                style={{
-                  borderColor: 'var(--danger)',
-                  backgroundColor: 'var(--danger-soft)',
-                  color: 'var(--danger)',
-                }}
-              >
-                {previewError}
-              </div>
-            ) : isLoadingPreview && !previewDetail ? (
-              <div
-                className="rounded-xl border border-dashed p-6 text-sm"
-                style={{ borderColor: 'var(--border)', color: 'var(--text-muted)' }}
-              >
-                Đang nạp nội dung câu hỏi QBank...
-              </div>
-            ) : previewDetail ? (
-              <>
-                <div className="flex max-w-[64ch] flex-wrap items-center justify-between gap-2 text-xs">
-                  <span style={{ color: 'var(--text-secondary)' }}>
-                    {previewDetail.moduleName} · {previewDetail.lessonName}
-                  </span>
-                  <span className="font-mono tabular-nums" style={{ color: 'var(--text-muted)' }}>
-                    {previewDetail.externalId} · Độ khó {previewDetail.difficulty}
-                  </span>
-                </div>
-
-                <p className="stem-measure reading-copy">
-                  <ClinicalText
-                    text={previewDetail.stem}
-                    termSpans={previewDetail.stemTermSpans}
-                    selectedTerm={selectedTerm}
-                    onSelectTerm={(term) => void handleSelectTerm(term)}
-                  />
-                </p>
-
-                {renderSvgMediaList(previewDetail.media, previewDetail.externalId)}
-
-                <div className="option-list" role="list" aria-label="Các lựa chọn trả lời">
-                  {previewDetail.options.map((opt) => {
-                    const isPicked = previewPickedOrdinal === opt.ordinal;
-                    let cls = '';
-                    if (previewChecked) {
-                      if (opt.isCorrect) {
-                        cls = 'is-correct';
-                      } else if (isPicked) {
-                        cls = 'is-wrong';
-                      }
-                    } else if (isPicked) {
-                      cls = 'is-selected';
-                    }
-
-                    return (
-                      <div key={opt.ordinal} role="listitem" className="flex flex-col gap-1">
-                        <button
-                          type="button"
-                          disabled={previewChecked}
-                          onClick={() => setPreviewPickedOrdinal(opt.ordinal)}
-                          className={`option-btn ${cls}`}
-                        >
-                          <span className="keycap">{opt.ordinal}</span>
-                          <span className="text-sm">{opt.optionText}</span>
-                          <span style={{ color: 'var(--ok)' }}>
-                            {previewChecked && opt.isCorrect ? (
-                              <Check size={16} aria-label="Đáp án đúng" />
-                            ) : null}
-                          </span>
-                        </button>
-                        {previewChecked && opt.rationale && (
-                          <p
-                            className="m-0 px-3 text-xs leading-5"
-                            style={{ color: 'var(--text-secondary)' }}
-                          >
-                            {opt.rationale}
-                          </p>
-                        )}
-                      </div>
-                    );
-                  })}
-                </div>
-
-                {!previewChecked && (
-                  <div>
-                    <button
-                      type="button"
-                      onClick={() => setPreviewChecked(true)}
-                      className="primary-btn min-h-12 md:min-h-9"
-                    >
-                      Kiểm tra đáp án
-                    </button>
-                  </div>
-                )}
-
-                {previewChecked && (
-                  <div className="explanation-box">
-                    <div className="flex flex-wrap items-center justify-between gap-2">
-                      <span className="text-xs font-medium" style={{ color: 'var(--accent)' }}>
-                        Điểm cốt lõi ghi nhớ
-                      </span>
-                      {previewDetail.referenceSource && (
-                        <button
-                          type="button"
-                          data-testid="workbench-citation-btn"
-                          disabled={isResolvingCitation}
-                          onClick={() => void handleResolveCitation(previewDetail.referenceSource)}
-                          className="secondary-btn min-h-12 px-3 text-xs disabled:opacity-50 md:h-8 md:min-h-8"
-                        >
-                          <BookOpen size={13} aria-hidden="true" />
-                          <span>
-                            {isResolvingCitation
-                              ? 'Đang định vị PDF...'
-                              : previewDetail.referenceSource}
-                          </span>
-                        </button>
-                      )}
-                    </div>
-                    {citationStatus && (
-                      <p className="m-0 text-xs" style={{ color: 'var(--warn)' }}>
-                        {citationStatus}
-                      </p>
-                    )}
-                    {previewDetail.keyLearningPoint && (
-                      <p className="reading-copy m-0 text-sm leading-6">
-                        <ClinicalText
-                          text={previewDetail.keyLearningPoint}
-                          termSpans={previewDetail.keyLearningTermSpans}
-                          selectedTerm={selectedTerm}
-                          onSelectTerm={(term) => void handleSelectTerm(term)}
-                        />
-                      </p>
-                    )}
-                    {previewDetail.attendingTip && (
-                      <div
-                        className="rounded-lg border p-3 text-xs leading-5"
-                        style={{
-                          borderColor: 'var(--border)',
-                          backgroundColor: 'var(--bg-page)',
-                          color: 'var(--text-secondary)',
-                        }}
-                      >
-                        <span className="font-medium" style={{ color: 'var(--text-primary)' }}>
-                          Lưu ý lâm sàng:{' '}
-                        </span>
-                        {previewDetail.attendingTip}
-                      </div>
-                    )}
-                  </div>
-                )}
-              </>
-            ) : (
-              <div
-                className="rounded-xl border border-dashed p-6 text-sm"
-                style={{ borderColor: 'var(--border)', color: 'var(--text-muted)' }}
-              >
-                Chưa có câu hỏi để duyệt nhanh. Hãy nhập gói GMHS v1 trong Cài đặt.
-              </div>
-            )
-          ) : null}
-
-          {!isStrictExam && inlineClozeSeed && !showDesktopSplit && (
-            <div className="max-w-[64ch] overflow-hidden rounded-xl border" style={{ borderColor: 'var(--border)' }}>
-              <InlineClozeDrawer
-                seed={inlineClozeSeed}
-                compact={!isDesktop}
-                onClose={() => setInlineClozeSeed(null)}
-              />
-            </div>
-          )}
-        </section>
-
-        {renderDesktopSplitRightPane()}
-      </div>
-
-      {/* Superhuman Bottom Dock (Desktop) */}
-      <footer
-        className="hidden h-9 shrink-0 items-center justify-between gap-4 border-t px-6 text-xs md:flex"
-        style={{
-          backgroundColor: 'var(--bg-sidebar)',
-          borderColor: 'var(--border)',
-          color: 'var(--text-muted)',
-        }}
-      >
-        <div className="flex items-center gap-5 overflow-x-auto whitespace-nowrap">
-          <span className="inline-flex items-center gap-1.5">
-            <span className="keycap">1–4</span>
-            <span>{isStrictExam ? 'Chọn đáp án' : 'Chọn / Chấm FSRS'}</span>
-          </span>
-          {!isStrictExam && (
+          ) : (
             <>
-              <span className="inline-flex items-center gap-1.5">
-                <span className="keycap">Enter</span>
-                <span>Nộp đáp án</span>
+              <span className="text-xs" style={{ color: 'var(--text-muted)' }}>
+                {previewChecked
+                  ? 'Duyệt nhanh QBank · Không tính điểm FSRS'
+                  : 'Phím 1–4 chọn · Chuột phải gạch bỏ · Enter kiểm tra'}
               </span>
-              <span className="inline-flex items-center gap-1.5">
-                <span className="keycap">H</span>
-                <span>Manh mối</span>
-              </span>
-              <span className="inline-flex items-center gap-1.5">
-                <span className="keycap">C</span>
-                <span>Tạo Cloze</span>
-              </span>
-              <span className="inline-flex items-center gap-1.5">
-                <span className="keycap">Ctrl+\</span>
-                <span>Chia đôi PDF</span>
-              </span>
-              <span className="inline-flex items-center gap-1.5">
-                <span className="keycap">Alt+S</span>
-                <span>Đổi bên</span>
-              </span>
+              <div className="flex shrink-0 flex-wrap items-center gap-2">
+                {!previewChecked && (
+                  <button
+                    type="button"
+                    onClick={handleCheckPreview}
+                    className="primary-btn min-h-12 md:min-h-9"
+                  >
+                    Kiểm tra đáp án
+                  </button>
+                )}
+                <button
+                  type="button"
+                  disabled={activePreviewIdx < 0 || activePreviewIdx >= previewQuestions.length - 1}
+                  onClick={() => {
+                    if (activePreviewIdx >= 0 && activePreviewIdx < previewQuestions.length - 1) {
+                      const nextId = previewQuestions[activePreviewIdx + 1].questionId;
+                      setActivePreviewQuestionId(nextId);
+                      onSelectQuestionId?.(nextId);
+                    }
+                  }}
+                  className="secondary-btn min-h-12 disabled:opacity-40 md:min-h-9"
+                >
+                  <span>Câu tiếp theo</span>
+                  <ChevronRight size={14} aria-hidden="true" />
+                </button>
+              </div>
             </>
           )}
-          {isStrictExam && (
-            <span>Phòng thi nghiêm ngặt · Khóa manh mối, tra cứu và chia đôi PDF</span>
-          )}
-        </div>
-        <span className="shrink-0">Hỗ trợ bộ gõ tiếng Việt Telex / VNI</span>
-      </footer>
+        </footer>
+      ) : null}
 
       {/* Mobile Bottom Term Popover (< 768px, locked in Strict Exam) */}
       {!isDesktop && !isStrictExam && selectedTerm !== null && !mobileSheetOpen && (

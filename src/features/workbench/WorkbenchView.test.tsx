@@ -729,9 +729,9 @@ describe('WorkbenchView', () => {
     expect(mockedApi.libraryCloseBook).toHaveBeenCalledWith(BOOK_MILLER.id);
 
     // Jump to item 2 (no keyInfoPhrases) -> H button must be hidden
-    const item2NavBtn = Array.from(container!.querySelectorAll('.workbench-subbar button')).find(
-      (b) => b.textContent?.trim() === '2',
-    ) as HTMLButtonElement;
+    const item2NavBtn = Array.from(
+      container!.querySelectorAll('[aria-label="Danh sách câu hỏi"] button'),
+    ).find((b) => b.textContent?.trim() === '2') as HTMLButtonElement;
     await act(async () => {
       item2NavBtn.click();
     });
@@ -1027,9 +1027,9 @@ describe('WorkbenchView', () => {
     expect(container!.querySelector('.inline-cloze-drawer')).toBeNull();
 
     // Navigate to locked step 2 -> shows locked notice
-    const nav2 = Array.from(container!.querySelectorAll('.workbench-subbar button')).find(
-      (b) => b.textContent?.trim() === '2',
-    ) as HTMLButtonElement;
+    const nav2 = Array.from(
+      container!.querySelectorAll('[aria-label="Danh sách câu hỏi"] button'),
+    ).find((b) => b.textContent?.trim() === '2') as HTMLButtonElement;
     await act(async () => {
       nav2.click();
     });
@@ -1062,9 +1062,9 @@ describe('WorkbenchView', () => {
     expect(container!.textContent).toContain('Xuất hiện ngộ độc thuốc tê');
 
     // Navigate back to step 1 -> options must be disabled after committing step
-    const nav1 = Array.from(container!.querySelectorAll('.workbench-subbar button')).find(
-      (b) => b.textContent?.trim() === '1',
-    ) as HTMLButtonElement;
+    const nav1 = Array.from(
+      container!.querySelectorAll('[aria-label="Danh sách câu hỏi"] button'),
+    ).find((b) => b.textContent?.trim() === '1') as HTMLButtonElement;
     await act(async () => {
       nav1.click();
     });
@@ -1414,9 +1414,9 @@ describe('WorkbenchView', () => {
     });
 
     // Jump to item 2 and spend 1500ms
-    const nav2 = Array.from(container!.querySelectorAll('.workbench-subbar button')).find(
-      (b) => b.textContent?.trim() === '2',
-    ) as HTMLButtonElement;
+    const nav2 = Array.from(
+      container!.querySelectorAll('[aria-label="Danh sách câu hỏi"] button'),
+    ).find((b) => b.textContent?.trim() === '2') as HTMLButtonElement;
     await act(async () => {
       nav2.click();
     });
@@ -1425,9 +1425,9 @@ describe('WorkbenchView', () => {
     });
 
     // Revisit unsubmitted item 1 and spend another 1200ms
-    const nav1 = Array.from(container!.querySelectorAll('.workbench-subbar button')).find(
-      (b) => b.textContent?.trim() === '1',
-    ) as HTMLButtonElement;
+    const nav1 = Array.from(
+      container!.querySelectorAll('[aria-label="Danh sách câu hỏi"] button'),
+    ).find((b) => b.textContent?.trim() === '1') as HTMLButtonElement;
     await act(async () => {
       nav1.click();
     });
@@ -1499,9 +1499,9 @@ describe('WorkbenchView', () => {
     await act(async () => {
       await vi.advanceTimersByTimeAsync(2000);
     });
-    const examNav2 = Array.from(container!.querySelectorAll('.workbench-subbar button')).find(
-      (b) => b.textContent?.trim() === '2',
-    ) as HTMLButtonElement;
+    const examNav2 = Array.from(
+      container!.querySelectorAll('[aria-label="Danh sách câu hỏi"] button'),
+    ).find((b) => b.textContent?.trim() === '2') as HTMLButtonElement;
     await act(async () => {
       examNav2.click();
     });
@@ -1509,9 +1509,9 @@ describe('WorkbenchView', () => {
     await act(async () => {
       await vi.advanceTimersByTimeAsync(1500);
     });
-    const examNav1 = Array.from(container!.querySelectorAll('.workbench-subbar button')).find(
-      (b) => b.textContent?.trim() === '1',
-    ) as HTMLButtonElement;
+    const examNav1 = Array.from(
+      container!.querySelectorAll('[aria-label="Danh sách câu hỏi"] button'),
+    ).find((b) => b.textContent?.trim() === '1') as HTMLButtonElement;
     await act(async () => {
       examNav1.click();
     });
@@ -1755,5 +1755,106 @@ describe('WorkbenchView', () => {
       ),
     ).toBeDefined();
     expect(container!.textContent).toContain('Exam · Xem lại');
+    expect(container!.querySelector('.workbench-action-bar')?.textContent).not.toContain('Nộp đáp án');
+  });
+
+  it('auto_opens_option_a_explanation_pane_splits_lech_nguon_supports_strikeout_and_keeps_setup_checklist', async () => {
+    setViewportDesktop(true);
+    mockedApi.qbankGetFilterCatalog.mockResolvedValueOnce({
+      ...FILTER_CATALOG,
+      totalQuestions: 6741,
+      unansweredCount: 6741,
+    });
+
+    const baseItem1 = makeTutorItem(false, 1);
+    const submittedItem1: StudySessionItemDetailDto = {
+      ...makeTutorItem(true, 1),
+      keyLearningPoint:
+        'Nội dung nền ESPEN 2021. [LệchNguồn] Theo cập nhật GLIM, albumin phản ánh viêm cấp.',
+      keyLearningTermSpans: [],
+    };
+    mockedApi.studyCreateSession.mockResolvedValueOnce(makeTutorState(false, 1));
+    mockedApi.studySubmitTutorItem.mockResolvedValueOnce({
+      ...makeTutorState(true, 1),
+      activeItem: submittedItem1,
+    });
+    mockedApi.studyGetSessionState.mockResolvedValueOnce(makeTutorState(false, 2));
+
+    await act(async () => {
+      root!.render(<WorkbenchView />);
+    });
+
+    // Setup panel formats Vietnamese count (6.741) and renders structured module checklist rows
+    expect(container!.textContent).toContain('6.741');
+    const modRow = container!.querySelector('.setup-module-grid .setup-module-row') as HTMLButtonElement;
+    expect(modRow).not.toBeNull();
+    expect(modRow.getAttribute('aria-pressed')).toBe('false');
+    await act(async () => {
+      modRow.click();
+    });
+    expect(modRow.getAttribute('aria-pressed')).toBe('true');
+
+    const startTutorBtn = Array.from(container!.querySelectorAll('button')).find((b) =>
+      b.textContent?.includes('Bắt đầu phiên Tutor'),
+    ) as HTMLButtonElement;
+    await act(async () => {
+      startTutorBtn.click();
+    });
+
+    // Unsubmitted question keeps right split pane closed and offers bottom Nộp đáp án
+    expect(container!.querySelector('.split-pane')).toBeNull();
+    expect(container!.querySelector('.workbench-action-bar')?.textContent).toContain('Nộp đáp án');
+
+    // Right-click option B toggles .is-struck; clicking it clears .is-struck
+    const optButtons = Array.from(container!.querySelectorAll('.desk-pane button.option-btn')) as HTMLButtonElement[];
+    expect(optButtons).toHaveLength(4);
+    expect(optButtons[0].querySelector('.option-badge')?.textContent).toBe('A');
+    expect(optButtons[1].querySelector('.option-badge')?.textContent).toBe('B');
+
+    await act(async () => {
+      optButtons[1].dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true }));
+    });
+    expect(optButtons[1].classList.contains('is-struck')).toBe(true);
+
+    await act(async () => {
+      optButtons[1].click();
+    });
+    expect(optButtons[1].classList.contains('is-struck')).toBe(false);
+    expect(optButtons[1].classList.contains('is-selected')).toBe(true);
+
+    // Pick option A and submit -> right pane auto-opens to Giải thích tab cleanly
+    await act(async () => {
+      optButtons[0].click();
+    });
+    const submitBtn = Array.from(
+      container!.querySelectorAll('.workbench-action-bar button'),
+    ).find((b) => b.textContent?.includes('Nộp đáp án')) as HTMLButtonElement;
+    await act(async () => {
+      submitBtn.click();
+    });
+
+    const splitPane = container!.querySelector('.split-pane') as HTMLElement;
+    expect(splitPane).not.toBeNull();
+    expect(splitPane.querySelector('.explain-takeaway')?.textContent).toContain('Điểm lâm sàng cốt lõi');
+    expect(splitPane.querySelector('.explain-discrepancy')?.textContent).toContain('Lệch nguồn:');
+    expect(splitPane.querySelectorAll('.rationale-card')).toHaveLength(4);
+    expect(splitPane.querySelector('button.citation-card-btn')).not.toBeNull();
+    // Left desk options stay compact without inline rationales
+    expect(container!.querySelector('.desk-pane .explanation-box')).toBeNull();
+    // Bottom dock shows FSRS-5 and Câu tiếp theo, and hides Nộp đáp án
+    const actionBar = container!.querySelector('.workbench-action-bar') as HTMLElement;
+    expect(actionBar.querySelectorAll('button.rate-btn')).toHaveLength(4);
+    expect(actionBar.textContent).toContain('Câu tiếp theo');
+    expect(actionBar.textContent).not.toContain('Nộp đáp án');
+
+    // Moving to unsubmitted item 2 auto-closes explanation split pane
+    const nextBtn = Array.from(actionBar.querySelectorAll('button')).find((b) =>
+      b.textContent?.includes('Câu tiếp theo'),
+    ) as HTMLButtonElement;
+    await act(async () => {
+      nextBtn.click();
+    });
+    expect(container!.querySelector('.split-pane')).toBeNull();
+    expect(baseItem1.stem).toBe(TUTOR_STEM);
   });
 });
