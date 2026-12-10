@@ -493,7 +493,19 @@ pub fn update_deck(
         .ok_or_else(|| FlashcardError::DeckNotFound(trimmed_id.clone()))?;
 
     if existing.name != updated.name {
-        let active_cards = list_flashcards_in_conn(&tx, Some(&trimmed_id), MAX_LIST_LIMIT, 0)?;
+        let sql = format!(
+            "SELECT {FLASHCARD_SELECT_COLS}
+             {FLASHCARD_FROM_JOINS}
+             WHERE f.deleted_at_ms IS NULL
+               AND d.deleted_at_ms IS NULL
+               AND f.deck_id = ?1
+             ORDER BY f.updated_ms DESC, f.id ASC"
+        );
+        let active_cards: Vec<FlashcardRecord> = {
+            let mut stmt = tx.prepare(&sql)?;
+            let rows = stmt.query_map([&trimmed_id], map_flashcard_row)?;
+            rows.collect::<Result<Vec<_>, _>>()?
+        };
         for card in &active_cards {
             upsert_flashcard_fts(&tx, card)?;
         }
@@ -1009,7 +1021,8 @@ pub fn delete_flashcard(
     Ok(())
 }
 
-fn list_flashcards_in_conn(
+/// Lists active flashcards (optionally filtered to a single active deck).
+pub fn list_flashcards(
     conn: &Connection,
     deck_id: Option<&str>,
     limit: u32,
@@ -1042,16 +1055,6 @@ fn list_flashcards_in_conn(
     )?;
     rows.collect::<Result<Vec<_>, _>>()
         .map_err(FlashcardError::from)
-}
-
-/// Lists active flashcards (optionally filtered to a single active deck).
-pub fn list_flashcards(
-    conn: &Connection,
-    deck_id: Option<&str>,
-    limit: u32,
-    offset: u32,
-) -> Result<Vec<FlashcardRecord>, FlashcardError> {
-    list_flashcards_in_conn(conn, deck_id, limit, offset)
 }
 
 fn map_srs_card_from_offset(row: &Row<'_>, offset: usize) -> rusqlite::Result<SrsCardRecord> {

@@ -859,3 +859,96 @@ fn flashcard_due_queue_and_fsrs5_review_and_deck_guards() {
 
     verify_database_integrity(&conn).unwrap();
 }
+
+#[test]
+fn update_deck_resyncs_fts5_for_more_than_500_flashcards() {
+    let tmp = tempdir().unwrap();
+    let layout = resolve_windows_data_root(tmp.path()).unwrap();
+    let db_path = layout.db_dir.join("anesthesia.sqlite");
+    let mut conn = open_database(&db_path, &layout.backups_dir).unwrap();
+    let t0 = 1_750_000_000_000i64;
+
+    let deck = create_deck(&mut conn, "OldDeckAlpha", None, Some("teal"), t0).unwrap();
+
+    let mut first_card_id = String::new();
+    let mut card_505_id = String::new();
+    for i in 1..=505i64 {
+        let created = create_flashcard(
+            &mut conn,
+            CreateFlashcardInput {
+                deck_id: Some(deck.id.clone()),
+                card_type: FlashcardCardType::Basic,
+                front: format!("CardToken{i:04}"),
+                back: format!("Clinical note {i:04}"),
+                cloze_template: None,
+                extra_note: None,
+                image_refs: vec![],
+                source_kind: FlashcardSourceKind::Manual,
+                source_ref: None,
+                source_question_id: None,
+                source_highlight_id: None,
+            },
+            t0 + i,
+        )
+        .unwrap();
+        if i == 1 {
+            first_card_id = created.id.clone();
+        } else if i == 505 {
+            card_505_id = created.id;
+        }
+    }
+
+    assert_eq!(
+        fts::search_fts(
+            &conn,
+            "OldDeckAlpha CardToken0001",
+            Some(FLASHCARD_FTS_ENTITY_KIND),
+            10,
+        )
+        .unwrap()
+        .len(),
+        1
+    );
+
+    let renamed = update_deck(
+        &mut conn,
+        &deck.id,
+        "NewDeckBeta",
+        None,
+        Some("teal"),
+        None,
+        t0 + 1_000,
+    )
+    .unwrap();
+    assert_eq!(renamed.name, "NewDeckBeta");
+    assert_eq!(renamed.card_count, 505);
+
+    assert!(
+        fts::search_fts(&conn, "OldDeckAlpha", Some(FLASHCARD_FTS_ENTITY_KIND), 10)
+            .unwrap()
+            .is_empty(),
+        "no card should retain the old deck name in search_fts after update_deck"
+    );
+
+    let hit_first = fts::search_fts(
+        &conn,
+        "NewDeckBeta CardToken0001",
+        Some(FLASHCARD_FTS_ENTITY_KIND),
+        10,
+    )
+    .unwrap();
+    assert_eq!(hit_first.len(), 1);
+    assert_eq!(hit_first[0].entity_id, first_card_id);
+
+    let hit_505 = fts::search_fts(
+        &conn,
+        "NewDeckBeta CardToken0505",
+        Some(FLASHCARD_FTS_ENTITY_KIND),
+        10,
+    )
+    .unwrap();
+    assert_eq!(hit_505.len(), 1);
+    assert_eq!(hit_505[0].entity_id, card_505_id);
+
+    verify_database_integrity(&conn).unwrap();
+}
