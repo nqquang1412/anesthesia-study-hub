@@ -38,8 +38,13 @@ export function shouldIgnoreGlobalShortcut(
   return false;
 }
 
+export type KeyboardShortcutEvent = Pick<
+  KeyboardEvent,
+  'ctrlKey' | 'metaKey' | 'altKey' | 'key' | 'isComposing' | 'keyCode'
+>;
+
 export function isGlobalChordShortcut(
-  event: Pick<KeyboardEvent, 'ctrlKey' | 'metaKey' | 'altKey' | 'key' | 'isComposing' | 'keyCode'>,
+  event: KeyboardShortcutEvent,
   expectedKey: string,
   isExplicitlyComposing: boolean,
 ): boolean {
@@ -50,4 +55,51 @@ export function isGlobalChordShortcut(
     return false;
   }
   return event.key.toLowerCase() === expectedKey.toLowerCase();
+}
+
+export function isSingleKeyShortcut(
+  event: KeyboardShortcutEvent,
+  expectedKey: string,
+  activeElement: Element | null,
+  isExplicitlyComposing: boolean,
+): boolean {
+  if (shouldIgnoreGlobalShortcut(event, activeElement, isExplicitlyComposing)) {
+    return false;
+  }
+  if (event.ctrlKey || event.metaKey || event.altKey) {
+    return false;
+  }
+  if (expectedKey === ' ' || expectedKey.toLowerCase() === 'space') {
+    return event.key === ' ' || event.key === 'Spacebar';
+  }
+  return event.key.toLowerCase() === expectedKey.toLowerCase();
+}
+
+export function isAltChordShortcut(
+  event: KeyboardShortcutEvent,
+  expectedKey: string,
+  activeElement: Element | null,
+  isExplicitlyComposing: boolean,
+): boolean {
+  if (shouldIgnoreGlobalShortcut(event, activeElement, isExplicitlyComposing)) {
+    return false;
+  }
+  if (!event.altKey || event.ctrlKey || event.metaKey) {
+    return false;
+  }
+  return event.key.toLowerCase() === expectedKey.toLowerCase();
+}
+
+export function isSplitToggleShortcut(
+  event: KeyboardShortcutEvent,
+  activeElement: Element | null,
+  isExplicitlyComposing: boolean,
+): boolean {
+  if (shouldIgnoreGlobalShortcut(event, activeElement, isExplicitlyComposing)) {
+    return false;
+  }
+  if (event.altKey || (!event.ctrlKey && !event.metaKey)) {
+    return false;
+  }
+  return event.key === '\\';
 }

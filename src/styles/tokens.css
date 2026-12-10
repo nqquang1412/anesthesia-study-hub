@@ -816,3 +816,378 @@ dialog.cmd-dialog::backdrop {
   background: rgba(20, 184, 166, 0.34);
   border: 1.5px solid var(--accent);
 }
+
+/* Slice 3: Study Workbench, Clinical Desk, FSRS-5, Inline Cloze & Mobile Swipe Stack */
+@layer components {
+  .workbench-subbar {
+    min-height: 44px;
+    padding: 4px 24px;
+    border-bottom: 1px solid var(--border);
+    background: var(--bg-page);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    flex-wrap: wrap;
+  }
+
+  .split-host {
+    display: flex;
+    height: calc(100vh - 92px);
+    height: calc(100dvh - 92px);
+    min-height: 520px;
+  }
+
+  .desk-pane {
+    padding: 20px 24px 28px;
+    overflow-y: auto;
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+    min-width: 320px;
+  }
+
+  .splitter {
+    width: 1px;
+    background: var(--border);
+    cursor: col-resize;
+    flex-shrink: 0;
+    position: relative;
+    transition: background-color 150ms var(--ease);
+  }
+
+  .splitter::after {
+    content: "";
+    position: absolute;
+    inset: 0 -4px;
+  }
+
+  .splitter:hover,
+  .splitter.is-dragging {
+    background: var(--accent);
+  }
+
+  .split-pane {
+    background: var(--bg-sidebar);
+    display: flex;
+    flex-direction: column;
+    min-width: 320px;
+  }
+
+  .split-head {
+    height: 40px;
+    padding: 0 16px;
+    border-bottom: 1px solid var(--border);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    background: var(--bg-card);
+  }
+
+  .split-body {
+    padding: 20px 24px;
+    overflow-y: auto;
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+    flex: 1;
+  }
+
+  .monitor-bar {
+    background: var(--bg-card);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 12px 16px;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+
+  .monitor-top {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 16px;
+    flex-wrap: wrap;
+  }
+
+  .vitals-row {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 16px;
+    align-items: baseline;
+  }
+
+  .vital-chip {
+    display: inline-flex;
+    align-items: baseline;
+    gap: 6px;
+    font-size: 13px;
+  }
+
+  .vital-k {
+    color: var(--text-muted);
+    font-size: 12px;
+  }
+
+  .vital-v {
+    font-family: var(--font-mono);
+    font-variant-numeric: tabular-nums;
+    color: var(--text-primary);
+    font-weight: 500;
+  }
+
+  .stem-measure {
+    max-width: 64ch;
+    font-size: 15px;
+    line-height: 24px;
+    color: var(--text-primary);
+    margin: 0;
+  }
+
+  .option-list {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    max-width: 64ch;
+  }
+
+  .option-btn {
+    width: 100%;
+    text-align: left;
+    padding: 12px 16px;
+    border-radius: 10px;
+    border: 1px solid var(--border);
+    background: var(--bg-card);
+    color: var(--text-primary);
+    display: grid;
+    grid-template-columns: 24px 1fr 20px;
+    align-items: center;
+    gap: 12px;
+    transition: background-color 150ms var(--ease), border-color 150ms var(--ease);
+  }
+
+  .option-btn:hover:not(:disabled) {
+    background: var(--bg-raised);
+    border-color: var(--border-strong);
+  }
+
+  .option-btn.is-selected {
+    background: var(--active-pill-bg);
+    border-color: var(--accent);
+    box-shadow: var(--active-pill-shadow);
+  }
+
+  .option-btn.is-correct {
+    border-color: var(--ok);
+    background: var(--ok-soft);
+  }
+
+  .option-btn.is-wrong {
+    border-color: var(--danger);
+    background: var(--danger-soft);
+  }
+
+  .explanation-box {
+    max-width: 64ch;
+    background: var(--bg-card);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 16px 20px;
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+  }
+
+  .fsrs-row {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 8px;
+  }
+
+  .rate-btn {
+    padding: 8px;
+    border-radius: 8px;
+    border: 1px solid var(--border);
+    background: var(--bg-page);
+    color: var(--text-primary);
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 4px;
+    font-size: 12px;
+    font-weight: 500;
+    transition: background-color 150ms var(--ease), border-color 150ms var(--ease);
+  }
+
+  .rate-btn:hover {
+    border-color: var(--border-strong);
+    background: var(--bg-raised);
+  }
+
+  .rate-btn.is-advised {
+    border-color: var(--accent);
+    background: var(--accent-soft);
+  }
+
+  .inline-cloze-drawer {
+    background: var(--bg-card);
+    border-top: 1px solid var(--border);
+    padding: 16px 24px;
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    flex-shrink: 0;
+  }
+
+  .field-input,
+  .field-textarea {
+    width: 100%;
+    border-radius: 8px;
+    border: 1px solid var(--border-strong);
+    background: var(--bg-page);
+    padding: 8px 12px;
+    color: var(--text-primary);
+    font-size: 13px;
+    line-height: 20px;
+  }
+
+  .field-input:focus,
+  .field-textarea:focus {
+    outline: 2px solid var(--accent);
+    outline-offset: 1px;
+  }
+
+  .cloze-card {
+    background: var(--bg-card);
+    border: 1px solid var(--border-strong);
+    border-radius: 16px;
+    padding: 28px;
+    min-height: 240px;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    gap: 20px;
+    cursor: pointer;
+  }
+
+  .cloze-blank {
+    display: inline-block;
+    padding: 2px 8px;
+    border-radius: 4px;
+    background: var(--accent-soft);
+    color: var(--accent);
+    border: 1px solid var(--accent);
+    font-weight: 500;
+  }
+
+  .swipe-arena {
+    position: relative;
+    height: 376px;
+    touch-action: none;
+    user-select: none;
+  }
+
+  .swipe-layer-3 {
+    position: absolute;
+    left: 16px;
+    right: 16px;
+    top: 24px;
+    height: 340px;
+    border-radius: 16px;
+    background: var(--bg-card);
+    border: 1px solid var(--border);
+    opacity: 0.72;
+  }
+
+  .swipe-layer-2 {
+    position: absolute;
+    left: 8px;
+    right: 8px;
+    top: 12px;
+    height: 340px;
+    border-radius: 16px;
+    background: var(--bg-raised);
+    border: 1px solid var(--border-strong);
+  }
+
+  .swipe-front-card {
+    position: relative;
+    height: 340px;
+    border-radius: 16px;
+    background: var(--bg-card);
+    border: 1px solid var(--border-strong);
+    box-shadow: var(--inset-top);
+    padding: 20px;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    transition: transform 180ms var(--ease);
+    z-index: 3;
+    cursor: grab;
+  }
+
+  .swipe-front-card.is-dragging {
+    transition: none;
+    cursor: grabbing;
+  }
+
+  .mobile-rate-grid {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 8px;
+  }
+
+  .mobile-rate-btn {
+    min-height: 48px;
+    min-width: 48px;
+    border-radius: 10px;
+    border: 1px solid var(--border);
+    background: var(--bg-card);
+    color: var(--text-primary);
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 2px;
+    font-size: 12px;
+    font-weight: 500;
+  }
+
+  @media (max-width: 1120px) {
+    .split-host {
+      flex-direction: column;
+      height: auto;
+      min-height: 0;
+    }
+
+    .splitter {
+      display: none;
+    }
+  }
+
+  @media (max-width: 767.98px) {
+    .workbench-subbar {
+      padding: 8px 16px;
+    }
+
+    .desk-pane,
+    .split-body {
+      padding: 16px;
+      min-width: 0;
+    }
+
+    .split-pane {
+      min-width: 0;
+    }
+
+    .option-btn,
+    .rate-btn,
+    .mobile-rate-btn {
+      min-height: 48px;
+      min-width: 48px;
+    }
+  }
+}

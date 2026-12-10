@@ -303,6 +303,358 @@ export interface QBankPreviewDetail {
   media: QBankPreviewMedia[];
 }
 
+export type SrsRating = 'again' | 'hard' | 'good' | 'easy';
+export type SrsRatingCode = 1 | 2 | 3 | 4;
+export type SrsRatingInput = SrsRatingCode | SrsRating;
+export type SrsCardStateKind = 'new' | 'learning' | 'review' | 'relearning';
+export type SrsCardKind = 'qbank' | 'flashcard';
+export type RatingSource = 'auto' | 'userOverride' | 'manual';
+
+export interface RatingIntervalPreview {
+  rating: number;
+  scheduledDays: number;
+  dueEpochMs: number;
+  labelVi: string;
+}
+
+export interface SrsCardRecord {
+  cardId: string;
+  cardKind: SrsCardKind;
+  questionId: number | null;
+  flashcardId: string | null;
+  pinnedRevisionId: number | null;
+  schedulerVersion: string;
+  state: SrsCardStateKind;
+  stability: number;
+  difficulty: number;
+  elapsedDays: number;
+  scheduledDays: number;
+  dueEpochMs: number;
+  lastReviewEpochMs: number | null;
+  reps: number;
+  lapses: number;
+  isSuspended: boolean;
+  createdMs: number;
+  updatedMs: number;
+}
+
+export interface SrsReviewLogRecord {
+  id: string;
+  cardId: string;
+  idempotencyKey: string;
+  supersedesLogId: string | null;
+  attemptId: number | null;
+  rating: SrsRating;
+  ratingSource: RatingSource;
+  stateBefore: SrsCardStateKind;
+  stateAfter: SrsCardStateKind;
+  stabilityBefore: number;
+  stabilityAfter: number;
+  difficultyBefore: number;
+  difficultyAfter: number;
+  elapsedDays: number;
+  scheduledDays: number;
+  reviewEpochMs: number;
+  dueEpochMsAfter: number;
+  activeFocusMs: number | null;
+  schedulerVersion: string;
+  sourceDeviceId: string | null;
+  createdMs: number;
+}
+
+export interface SrsReviewOutcome {
+  card: SrsCardRecord;
+  log: SrsReviewLogRecord;
+  idempotentReplay: boolean;
+  intervalPreviews: [
+    RatingIntervalPreview,
+    RatingIntervalPreview,
+    RatingIntervalPreview,
+    RatingIntervalPreview,
+  ];
+}
+
+export interface SrsQueueCounts {
+  qbankDueCount: number;
+  flashcardDueCount: number;
+  totalDueCount: number;
+  qbankTotalCount: number;
+  flashcardTotalCount: number;
+  suspendedCount: number;
+}
+
+export type StudyMode = 'tutor' | 'exam';
+export type StudySessionStatus = 'inProgress' | 'paused' | 'submitted' | 'abandoned';
+export type QuestionPoolFilter = 'all' | 'unanswered' | 'dueSrs' | 'incorrect' | 'flagged';
+
+export interface QBankFilterLessonDto {
+  externalId: string;
+  moduleExternalId: string;
+  name: string;
+  orderIndex: number;
+  questionCount: number;
+}
+
+export interface QBankFilterModuleDto {
+  externalId: string;
+  code: number;
+  name: string;
+  orderIndex: number;
+  questionCount: number;
+  lessons: QBankFilterLessonDto[];
+}
+
+export interface QBankFilterCatalog {
+  totalQuestions: number;
+  unansweredCount: number;
+  dueSrsCount: number;
+  incorrectCount: number;
+  flaggedCount: number;
+  modules: QBankFilterModuleDto[];
+}
+
+export interface StudyCreateSessionInput {
+  mode: StudyMode;
+  title?: string | null;
+  pool?: QuestionPoolFilter;
+  moduleExternalIds?: string[];
+  lessonExternalIds?: string[];
+  difficulties?: number[];
+  questionLimit?: number | null;
+  keepCaseOrder?: boolean;
+  shuffle?: boolean;
+  timeLimitSeconds?: number | null;
+}
+
+export interface VitalsLabRow {
+  flag: string;
+  label: string;
+  value: string;
+}
+
+export interface BedsideVitals {
+  enabled: boolean;
+  rr: string | null;
+  bp: string | null;
+  temp: string | null;
+  hr: string | null;
+  spo2: string | null;
+  etco2: string | null;
+  abgOrLabs: VitalsLabRow[];
+}
+
+export interface ClinicalCaseStepContext {
+  caseRevisionId: number;
+  caseExternalId: string;
+  scenarioBase: string;
+  stepOrdinal: number;
+  totalSteps: number;
+  stepNewInfo: string | null;
+  previousStepItemOrdinal: number | null;
+}
+
+export interface StudySessionOptionDto {
+  ordinal: number;
+  optionLabel: string;
+  optionText: string;
+  isCorrect: boolean | null;
+  rationale: string | null;
+}
+
+export interface StudySessionSrsStateDto {
+  cardId: string;
+  state: SrsCardStateKind;
+  stability: number;
+  difficulty: number;
+  scheduledDays: number;
+  dueEpochMs: number;
+  lastReviewEpochMs: number | null;
+  reps: number;
+  lapses: number;
+  isSuspended: boolean;
+  lastLogId: string | null;
+  currentRating: SrsRating | null;
+  ratingSource: RatingSource | null;
+  advisedRating: SrsRating;
+  advisedReasonCode: string;
+  intervalPreviews: [
+    RatingIntervalPreview,
+    RatingIntervalPreview,
+    RatingIntervalPreview,
+    RatingIntervalPreview,
+  ];
+}
+
+export interface StudySessionItemNavDto {
+  sessionItemId: number;
+  itemOrdinal: number;
+  questionId: number;
+  externalId: string;
+  isLocked: boolean;
+  isFlagged: boolean;
+  isSubmitted: boolean;
+  hasDraft: boolean;
+  draftOptionOrdinal: number | null;
+  isCorrect: boolean | null;
+  isUnanswered: boolean | null;
+  caseStepOrdinal: number | null;
+  caseTotalSteps: number | null;
+}
+
+export interface StudySessionItemDetailDto {
+  sessionItemId: number;
+  itemOrdinal: number;
+  questionId: number;
+  questionRevisionId: number;
+  externalId: string;
+  moduleExternalId: string;
+  moduleName: string;
+  lessonExternalId: string;
+  lessonName: string;
+  difficulty: number;
+  isLocked: boolean;
+  isFlagged: boolean;
+  isSubmitted: boolean;
+  draftOptionOrdinal: number | null;
+  selectedOptionOrdinal: number | null;
+  isCorrect: boolean | null;
+  isUnanswered: boolean | null;
+  activeFocusMs: number | null;
+  stem: string;
+  keyInfoPhrases: string[];
+  stemTermSpans: MatchedTermSpan[];
+  vitals: BedsideVitals | null;
+  media: QBankPreviewMedia[];
+  options: StudySessionOptionDto[];
+  attendingTip: string | null;
+  keyLearningPoint: string | null;
+  keyLearningTermSpans: MatchedTermSpan[];
+  referenceSource: string | null;
+  caseContext: ClinicalCaseStepContext | null;
+  srs: StudySessionSrsStateDto | null;
+}
+
+export interface StudySessionSummaryDto {
+  id: string;
+  mode: StudyMode;
+  status: StudySessionStatus;
+  title: string;
+  keepCaseOrder: boolean;
+  totalItems: number;
+  currentItemOrdinal: number;
+  timeLimitSeconds: number | null;
+  startedEpochMs: number;
+  deadlineEpochMs: number | null;
+  lastObservedEpochMs: number;
+  remainingMs: number | null;
+  pausedEpochMs: number | null;
+  submittedEpochMs: number | null;
+  abandonedEpochMs: number | null;
+  submissionReason: string | null;
+  answeredCount: number;
+  correctCount: number;
+  incorrectCount: number;
+  unansweredCount: number;
+  scorePercent: number | null;
+  createdAtUtc: string;
+  updatedAtUtc: string;
+}
+
+export interface StudySessionStateDto {
+  session: StudySessionSummaryDto;
+  activeItem: StudySessionItemDetailDto;
+  navItems: StudySessionItemNavDto[];
+}
+
+export type FlashcardCardType = 'basic' | 'cloze';
+export type FlashcardSourceKind = 'manual' | 'qbank' | 'libraryHighlight';
+
+export interface FlashcardDeckRecord {
+  id: string;
+  name: string;
+  description: string | null;
+  colorToken: string | null;
+  sortOrder: number;
+  isDefault: boolean;
+  cardCount: number;
+  createdMs: number;
+  updatedMs: number;
+}
+
+export interface FlashcardImageRef {
+  sha256: string;
+  caption?: string | null;
+}
+
+export interface FlashcardMediaBlobRecord {
+  sha256: string;
+  mimeType: string;
+  fileExt: string;
+  byteLength: number;
+  width: number;
+  height: number;
+  createdMs: number;
+  diskPath: string;
+  deduplicated: boolean;
+}
+
+export interface FlashcardRecord {
+  id: string;
+  deckId: string;
+  deckName: string;
+  cardType: FlashcardCardType;
+  front: string;
+  back: string;
+  clozeTemplate: string | null;
+  extraNote: string | null;
+  imageRefs: FlashcardImageRef[];
+  sourceKind: FlashcardSourceKind;
+  sourceRef: unknown;
+  sourceQuestionId: number | null;
+  sourceHighlightId: string | null;
+  bookId: string | null;
+  bookTitle: string | null;
+  pageIndex: number | null;
+  isSuspended: boolean;
+  dueEpochMs: number | null;
+  createdMs: number;
+  updatedMs: number;
+}
+
+export interface ClozeBlank {
+  index: number;
+  answer: string;
+  hint: string | null;
+  rawStartByte: number;
+  rawEndByte: number;
+}
+
+export interface FlashcardReviewItem {
+  card: FlashcardRecord;
+  srs: SrsCardRecord;
+  clozeBlanks: ClozeBlank[];
+  intervalPreviews: [
+    RatingIntervalPreview,
+    RatingIntervalPreview,
+    RatingIntervalPreview,
+    RatingIntervalPreview,
+  ];
+}
+
+export interface FlashcardCardPayload {
+  deckId?: string | null;
+  cardType: FlashcardCardType;
+  front?: string;
+  back?: string;
+  clozeTemplate?: string | null;
+  extraNote?: string | null;
+  imageRefs?: FlashcardImageRef[];
+  sourceKind?: FlashcardSourceKind;
+  sourceRef?: unknown;
+  sourceQuestionId?: number | null;
+  sourceHighlightId?: string | null;
+}
+
 export const ashApi = {
   spikeGetRuntimeInfo: () => invoke<SpikeRuntimeInfo>('spike_get_runtime_info'),
   spikeOpenPdfPath: (path: string) => invoke<SpikeOpenPdfResult>('spike_open_pdf_path', { path }),
@@ -417,4 +769,150 @@ export const ashApi = {
     }),
   qbankGetPreviewQuestion: (questionId: number) =>
     invoke<QBankPreviewDetail | null>('qbank_get_preview_question', { questionId }),
+
+  qbankGetFilterCatalog: () => invoke<QBankFilterCatalog>('qbank_get_filter_catalog'),
+  studyListSessions: (limit?: number | null) =>
+    invoke<StudySessionSummaryDto[]>('study_list_sessions', { limit: limit ?? null }),
+  studyCreateSession: (input: StudyCreateSessionInput) =>
+    invoke<StudySessionStateDto>('study_create_session', { input }),
+  studyGetSessionState: (sessionId: string, itemOrdinal?: number | null) =>
+    invoke<StudySessionStateDto>('study_get_session_state', {
+      sessionId,
+      itemOrdinal: itemOrdinal ?? null,
+    }),
+  studyObserveClock: (sessionId: string) =>
+    invoke<StudySessionStateDto>('study_observe_clock', { sessionId }),
+  studyUpdateItemDraft: (
+    sessionId: string,
+    itemOrdinal: number,
+    draftOptionOrdinal?: number | null,
+    isFlagged?: boolean | null,
+  ) =>
+    invoke<void>('study_update_item_draft', {
+      sessionId,
+      itemOrdinal,
+      draftOptionOrdinal: draftOptionOrdinal ?? null,
+      isFlagged: isFlagged ?? null,
+    }),
+  studyLockExamCaseStep: (
+    sessionId: string,
+    itemOrdinal: number,
+    selectedOptionOrdinal: number,
+  ) =>
+    invoke<StudySessionStateDto>('study_lock_exam_case_step', {
+      sessionId,
+      itemOrdinal,
+      selectedOptionOrdinal,
+    }),
+  studySubmitTutorItem: (
+    sessionId: string,
+    itemOrdinal: number,
+    selectedOptionOrdinal: number,
+    activeFocusMs: number,
+  ) =>
+    invoke<StudySessionStateDto>('study_submit_tutor_item', {
+      sessionId,
+      itemOrdinal,
+      selectedOptionOrdinal,
+      activeFocusMs,
+    }),
+  studyPauseTutorSession: (sessionId: string) =>
+    invoke<StudySessionSummaryDto>('study_pause_tutor_session', { sessionId }),
+  studyResumeTutorSession: (sessionId: string) =>
+    invoke<StudySessionStateDto>('study_resume_tutor_session', { sessionId }),
+  studyFinishOrAbandonSession: (
+    sessionId: string,
+    abandon: boolean,
+    focusMsByItem?: Record<number, number> | null,
+  ) =>
+    invoke<StudySessionStateDto>('study_finish_or_abandon_session', {
+      sessionId,
+      abandon,
+      focusMsByItem: focusMsByItem ?? null,
+    }),
+  srsOverrideReview: (
+    targetLogId: string,
+    newRating: SrsRatingInput,
+    idempotencyKey: string,
+  ) =>
+    invoke<SrsReviewOutcome>('srs_override_review', {
+      targetLogId,
+      newRating,
+      idempotencyKey,
+    }),
+  srsGetQueueCounts: () => invoke<SrsQueueCounts>('srs_get_queue_counts'),
+
+  flashcardListDecks: () => invoke<FlashcardDeckRecord[]>('flashcard_list_decks'),
+  flashcardCreateDeck: (
+    name: string,
+    description?: string | null,
+    colorToken?: string | null,
+  ) =>
+    invoke<FlashcardDeckRecord>('flashcard_create_deck', {
+      name,
+      description: description ?? null,
+      colorToken: colorToken ?? null,
+    }),
+  flashcardUpdateDeck: (
+    deckId: string,
+    name: string,
+    description?: string | null,
+    colorToken?: string | null,
+    sortOrder?: number | null,
+  ) =>
+    invoke<FlashcardDeckRecord>('flashcard_update_deck', {
+      deckId,
+      name,
+      description: description ?? null,
+      colorToken: colorToken ?? null,
+      sortOrder: sortOrder ?? null,
+    }),
+  flashcardDeleteDeck: (deckId: string) =>
+    invoke<void>('flashcard_delete_deck', { deckId }),
+  flashcardListCards: (
+    deckId?: string | null,
+    limit?: number | null,
+    offset?: number | null,
+  ) =>
+    invoke<FlashcardRecord[]>('flashcard_list_cards', {
+      deckId: deckId ?? null,
+      limit: limit ?? null,
+      offset: offset ?? null,
+    }),
+  flashcardCreateCard: (input: FlashcardCardPayload) =>
+    invoke<FlashcardRecord>('flashcard_create_card', { input }),
+  flashcardUpdateCard: (flashcardId: string, input: FlashcardCardPayload) =>
+    invoke<FlashcardRecord>('flashcard_update_card', { flashcardId, input }),
+  flashcardDeleteCard: (flashcardId: string) =>
+    invoke<void>('flashcard_delete_card', { flashcardId }),
+  flashcardGetDueQueue: (deckId?: string | null, limit?: number | null) =>
+    invoke<FlashcardReviewItem[]>('flashcard_get_due_queue', {
+      deckId: deckId ?? null,
+      limit: limit ?? null,
+    }),
+  flashcardReviewCard: (
+    flashcardId: string,
+    rating: SrsRatingInput,
+    idempotencyKey: string,
+    activeFocusMs?: number | null,
+  ) =>
+    invoke<SrsReviewOutcome>('flashcard_review_card', {
+      flashcardId,
+      rating,
+      idempotencyKey,
+      activeFocusMs: activeFocusMs ?? null,
+    }),
+  flashcardSetSuspended: (flashcardId: string, isSuspended: boolean) =>
+    invoke<SrsCardRecord>('flashcard_set_suspended', { flashcardId, isSuspended }),
+  flashcardPickImageFile: () => invoke<string | null>('flashcard_pick_image_file'),
+  flashcardImportImagePath: (path: string) =>
+    invoke<FlashcardMediaBlobRecord>('flashcard_import_image_path', { path }),
+  flashcardImportImageBytes: (bytes: number[] | Uint8Array) =>
+    invoke<FlashcardMediaBlobRecord>('flashcard_import_image_bytes', {
+      bytes: Array.isArray(bytes) ? bytes : Array.from(bytes),
+    }),
+  flashcardPickImageAndroid: () =>
+    invoke<FlashcardMediaBlobRecord>('flashcard_pick_image_android'),
+  flashcardCaptureImageAndroid: () =>
+    invoke<FlashcardMediaBlobRecord>('flashcard_capture_image_android'),
 } as const;

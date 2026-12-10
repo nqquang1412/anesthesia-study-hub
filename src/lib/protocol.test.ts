@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { buildPdfTileUrl, buildSvgMediaUrl } from './protocol';
+import { buildFlashcardMediaUrl, buildPdfTileUrl, buildSvgMediaUrl } from './protocol';
 
 describe('buildPdfTileUrl', () => {
   it('builds_https_ashpdf_localhost_url_with_clamped_scale', () => {
@@ -40,5 +40,18 @@ describe('buildSvgMediaUrl', () => {
     expect(() => buildSvgMediaUrl('A'.repeat(64))).toThrow();
     expect(() => buildSvgMediaUrl(`${'a'.repeat(63)}g`)).toThrow();
     expect(() => buildSvgMediaUrl(`../${'a'.repeat(61)}`)).toThrow();
+  });
+});
+
+describe('buildFlashcardMediaUrl', () => {
+  it('builds_https_ashmedia_localhost_flashcard_url_and_rejects_bad_sha256', () => {
+    const sha = 'b'.repeat(64);
+    expect(buildFlashcardMediaUrl(sha)).toBe(`https://ashmedia.localhost/flashcard/${sha}`);
+
+    expect(() => buildFlashcardMediaUrl('')).toThrow();
+    expect(() => buildFlashcardMediaUrl('not-a-sha256')).toThrow();
+    expect(() => buildFlashcardMediaUrl('B'.repeat(64))).toThrow();
+    expect(() => buildFlashcardMediaUrl(`${'b'.repeat(63)}z`)).toThrow();
+    expect(() => buildFlashcardMediaUrl(`../${'b'.repeat(61)}`)).toThrow();
   });
 });

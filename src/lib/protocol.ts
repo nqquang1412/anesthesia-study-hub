@@ -37,3 +37,10 @@ export function buildSvgMediaUrl(sha256: string, scalePermille = 1000): string {
   const clampedScale = clampScalePermille(scalePermille);
   return `https://ashmedia.localhost/svg/${sha256}?scale=${clampedScale}`;
 }
+
+export function buildFlashcardMediaUrl(sha256: string): string {
+  if (!SHA256_HEX_RE.test(sha256)) {
+    throw new Error(`Invalid flashcard media sha256 digest: ${sha256}`);
+  }
+  return `https://ashmedia.localhost/flashcard/${sha256}`;
+}
