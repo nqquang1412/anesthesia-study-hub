@@ -10,7 +10,11 @@ pub mod oauth;
 pub mod winhttp;
 
 pub use backfill::backfill_local_state_to_outbox;
-pub use drive::GoogleDriveClient;
+pub use drive::{
+    BookUploadHttpOutput, BooksListHttpOutput, GoogleDriveClient, PreparedBookUpload,
+    PreparedBooksList, PreparedResetSnapshot, PreparedSyncBlob, PreparedSyncSnapshot,
+    ResetHttpOutput, StagedDriveBookDownload, SyncHttpOutput,
+};
 pub use error::SyncError;
 pub use http::{
     ALLOWED_GOOGLE_HOSTS, HttpBody, HttpMethod, HttpRequest, HttpResponse, ParsedGoogleUrl,
@@ -27,13 +31,14 @@ pub use model::{
 #[cfg(windows)]
 pub use oauth::WindowsDpapiTokenStore;
 #[cfg(windows)]
-pub use oauth::sign_in_desktop_loopback;
+pub use oauth::{sign_in_desktop_loopback, sign_in_desktop_loopback_http_only};
 pub use oauth::{
     DRIVE_FILE_SCOPE, GOOGLE_REVOKE_ENDPOINT, GOOGLE_TOKEN_ENDPOINT, GoogleAccountInfo,
     OAuthBuildConfig, OAUTH_SECRET_ALIAS, OAuthTokenStore, SealedOAuthToken,
-    ensure_valid_access_token, exchange_code_and_persist, fetch_drive_account_info,
-    generate_csrf_state, generate_pkce_verifier, pkce_challenge_s256, refresh_access_token,
-    sign_out,
+    ensure_valid_access_token, exchange_code_and_persist, exchange_code_for_sealed_token,
+    fetch_drive_account_info, generate_csrf_state, generate_pkce_verifier,
+    persist_signed_in_device_state, persist_signed_out_device_state, pkce_challenge_s256,
+    refresh_access_token, revoke_and_delete_sealed_token, sign_out,
 };
 #[cfg(windows)]
 pub use winhttp::WinHttpClient;

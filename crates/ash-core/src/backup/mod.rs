@@ -1,8 +1,9 @@
 pub mod service;
 
 pub use service::{
-    create_backup_zip, ensure_daily_auto_backup, inspect_backup_zip, list_verified_backups,
-    prune_verified_backups, restore_backup_zip,
+    create_backup_zip, ensure_daily_auto_backup, ensure_daily_auto_backup_with_snapshot,
+    inspect_backup_zip, list_verified_backups, prune_verified_backups, restore_backup_zip,
+    snapshot_database_for_backup,
 };
 
 use std::path::PathBuf;

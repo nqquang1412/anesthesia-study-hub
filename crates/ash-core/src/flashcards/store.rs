@@ -1238,7 +1238,6 @@ pub fn set_flashcard_suspended(
         .ok_or_else(|| FlashcardError::CardNotFound(trimmed_id.clone()))?;
     let srs_card = ensure_flashcard_srs_card(&tx, &trimmed_id, now_ms)?;
     let updated = set_srs_card_suspended_in_tx(&tx, &srs_card.card_id, is_suspended, now_ms)?;
-    enqueue_deck_upsert_by_id(&tx, &trimmed_id, now_ms)?;
     tx.commit()?;
     Ok(updated)
 }

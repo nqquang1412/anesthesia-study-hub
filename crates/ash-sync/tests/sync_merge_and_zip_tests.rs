@@ -9,12 +9,13 @@ use std::sync::{Arc, Mutex, MutexGuard, OnceLock};
 
 use ash_core::db::{
     canonical_json_and_sha256, ensure_sync_device_state, fts::search_fts,
-    mark_sync_paused_after_restore, open_database,
+    mark_sync_paused_after_restore, open_database, sha256_hex_bytes,
 };
 use ash_core::flashcards::media::ingest_flashcard_image_bytes;
 use ash_core::flashcards::store::{
     CreateFlashcardInput, UpdateFlashcardInput, create_deck, create_flashcard, delete_deck,
-    delete_flashcard, get_flashcard, list_decks, review_flashcard, update_flashcard,
+    delete_flashcard, get_flashcard, list_decks, review_flashcard, set_flashcard_suspended,
+    update_flashcard,
 };
 use ash_core::flashcards::{FlashcardCardType, FlashcardImageRef, FlashcardSourceKind};
 use ash_core::knowledge::KnowledgeIndex;
@@ -31,12 +32,14 @@ use ash_core::qbank::session::{
     create_study_session, finish_or_abandon_session, get_study_session_state, list_study_sessions,
     submit_tutor_item,
 };
-use ash_core::srs::{SrsRating, get_srs_card, override_srs_review, qbank_card_id};
+use ash_core::srs::{SrsRating, flashcard_card_id, get_srs_card, override_srs_review, qbank_card_id};
 use ash_core::svg::AshSvgRenderer;
 use ash_storage::{StorageLayout, resolve_android_data_root};
+use ash_sync::model::{SYNC_SCHEMA_VERSION, SyncArchiveManifestFile};
 use ash_sync::{
-    SYNC_FORMAT_V1, SyncEnvelope, SyncError, SyncEventRecord, apply_sync_envelope,
-    backfill_local_state_to_outbox, export_sync_zip, import_sync_zip,
+    SYNC_FORMAT_V1, SYNC_MANIFEST_PATH, SyncArchiveManifest, SyncEnvelope, SyncError,
+    SyncEventRecord, apply_sync_envelope, backfill_local_state_to_outbox, export_sync_zip,
+    import_sync_zip,
 };
 use gmhs_fixture::GmhsSyntheticFixture;
 use rusqlite::{Connection, OptionalExtension};
@@ -1114,4 +1117,234 @@ fn rejects_forbidden_zip_entries_and_handles_paused_after_restore() {
         .unwrap();
     assert_eq!(status_paused, "paused_after_restore");
     assert_eq!(err_code.as_deref(), Some("restored_from_backup"));
+}
+
+#[test]
+fn multi_step_supersedes_chain_rebases_cleanly_on_conflict() {
+    let now = 1_700_000_000_000;
+    let mut dev_a = TestDevice::new(now);
+    let mut dev_b = TestDevice::new(now);
+
+    let fc = create_flashcard(
+        &mut dev_a.conn,
+        CreateFlashcardInput {
+            deck_id: None,
+            card_type: FlashcardCardType::Basic,
+            front: "Supersedes chain".into(),
+            back: "Rebases cleanly".into(),
+            cloze_template: None,
+            extra_note: None,
+            image_refs: Vec::new(),
+            source_kind: FlashcardSourceKind::Manual,
+            source_ref: None,
+            source_question_id: None,
+            source_highlight_id: None,
+        },
+        now + 100,
+    )
+    .unwrap();
+    let r0 = review_flashcard(&mut dev_a.conn, &fc.id, SrsRating::Good, "k0", None, now + 200).unwrap();
+
+    let init_zip = dev_a.dir().join("init.zip");
+    export_sync_zip(&mut dev_a.conn, &dev_a.layout, &init_zip, now + 300).unwrap();
+    import_sync_zip(&mut dev_b.conn, &dev_b.layout, &init_zip, now + 400).unwrap();
+
+    // Device A builds a 3-step chain: r0 -> a1 -> a2 -> a3, where a1 lost a timestamp tie to b1
+    // but a2 & a3 are newer than b1 and must rebase onto b1 without deferring.
+    let r0_id = r0.log.id;
+    let a1 = override_srs_review(&mut dev_a.conn, &r0_id, SrsRating::Again, "ka1", now + 1_000).unwrap();
+    let a2 = override_srs_review(
+        &mut dev_a.conn,
+        &a1.log.id,
+        SrsRating::Good,
+        "ka2",
+        now + 6_000,
+    )
+    .unwrap();
+    let a3 = override_srs_review(
+        &mut dev_a.conn,
+        &a2.log.id,
+        SrsRating::Easy,
+        "ka3",
+        now + 7_000,
+    )
+    .unwrap();
+
+    let b1 = override_srs_review(&mut dev_b.conn, &r0_id, SrsRating::Hard, "kb1", now + 5_000).unwrap();
+    assert_ne!(b1.log.id, a1.log.id);
+
+    let chain_zip = dev_a.dir().join("chain.zip");
+    export_sync_zip(&mut dev_a.conn, &dev_a.layout, &chain_zip, now + 8_000).unwrap();
+    let rep = import_sync_zip(&mut dev_b.conn, &dev_b.layout, &chain_zip, now + 9_000).unwrap();
+    assert_eq!(rep.events_deferred, 0);
+
+    let srs_b = get_srs_card(&dev_b.conn, &flashcard_card_id(&fc.id)).unwrap().unwrap();
+    assert_eq!(srs_b.due_epoch_ms, a3.card.due_epoch_ms);
+}
+
+#[test]
+fn merge_applies_card_suspend_with_zero_outbox_echo() {
+    let now = 1_700_000_000_000;
+    let mut dev_a = TestDevice::new(now);
+    let mut dev_b = TestDevice::new(now);
+
+    let fc = create_flashcard(
+        &mut dev_a.conn,
+        CreateFlashcardInput {
+            deck_id: None,
+            card_type: FlashcardCardType::Basic,
+            front: "Suspend echo".into(),
+            back: "No outbox echo".into(),
+            cloze_template: None,
+            extra_note: None,
+            image_refs: Vec::new(),
+            source_kind: FlashcardSourceKind::Manual,
+            source_ref: None,
+            source_question_id: None,
+            source_highlight_id: None,
+        },
+        now + 100,
+    )
+    .unwrap();
+    set_flashcard_suspended(&mut dev_a.conn, &fc.id, true, now + 200).unwrap();
+
+    let zip_path = dev_a.dir().join("suspend.zip");
+    export_sync_zip(&mut dev_a.conn, &dev_a.layout, &zip_path, now + 300).unwrap();
+    import_sync_zip(&mut dev_b.conn, &dev_b.layout, &zip_path, now + 400).unwrap();
+
+    let card_b = get_flashcard(&dev_b.conn, &fc.id).unwrap().unwrap();
+    assert!(card_b.is_suspended);
+    let srs_b = get_srs_card(&dev_b.conn, &flashcard_card_id(&fc.id)).unwrap().unwrap();
+    assert!(srs_b.is_suspended);
+
+    let outbox_count_b: i64 = dev_b
+        .conn
+        .query_row("SELECT COUNT(*) FROM sync_outbox", [], |r| r.get(0))
+        .unwrap();
+    assert_eq!(outbox_count_b, 0);
+}
+
+#[test]
+fn deferred_annotation_upsert_preserves_existing_tombstone() {
+    let now = 1_700_000_000_000;
+    let mut dev_b = TestDevice::new(now);
+    let bm_id = Uuid::new_v4().to_string();
+    let hl_id = Uuid::new_v4().to_string();
+
+    dev_b
+        .conn
+        .execute(
+            "INSERT INTO sync_tombstones (entity_kind, entity_id, deleted_at_ms, expires_at_ms, source_device_id)
+             VALUES ('library_bookmark', ?1, ?2, ?3, 'dev-other'),
+                    ('library_highlight', ?4, ?2, ?3, 'dev-other')",
+            rusqlite::params![&bm_id, now + 500, now + 500 + 180 * 86_400_000, &hl_id],
+        )
+        .unwrap();
+
+    let missing_book_id = Uuid::new_v4().to_string();
+    let bm_payload = json!({
+        "id": bm_id,
+        "bookId": missing_book_id,
+        "bookFileSha256": "deadbeef",
+        "pageIndex": 0,
+        "label": "Later bookmark",
+        "createdMs": now + 100,
+        "updatedMs": now + 700,
+    });
+    let (_, bm_sha) = canonical_json_and_sha256(&bm_payload).unwrap();
+
+    let hl_payload = json!({
+        "id": hl_id,
+        "bookId": missing_book_id,
+        "bookFileSha256": "deadbeef",
+        "pageIndex": 0,
+        "rects": [{ "x": 0.1, "y": 0.2, "w": 0.3, "h": 0.04 }],
+        "colorKey": "amber",
+        "quotedText": "airway",
+        "noteText": "",
+        "termTags": [],
+        "createdMs": now + 100,
+        "updatedMs": now + 700,
+    });
+    let (_, hl_sha) = canonical_json_and_sha256(&hl_payload).unwrap();
+
+    let env = SyncEnvelope {
+        format: SYNC_FORMAT_V1.to_string(),
+        schema_version: 1,
+        source_device_id: "remote-device-1".to_string(),
+        generated_at_ms: now + 800,
+        events: vec![
+            SyncEventRecord {
+                event_id: Uuid::new_v4().to_string(),
+                device_seq: 1,
+                namespace: "pdf".into(),
+                event_type: "bookmark_upsert".into(),
+                entity_key: bm_id.clone(),
+                payload: bm_payload,
+                payload_sha256: bm_sha,
+                required_blob_sha256s: Vec::new(),
+                created_ms: now + 700,
+            },
+            SyncEventRecord {
+                event_id: Uuid::new_v4().to_string(),
+                device_seq: 2,
+                namespace: "pdf".into(),
+                event_type: "highlight_upsert".into(),
+                entity_key: hl_id.clone(),
+                payload: hl_payload,
+                payload_sha256: hl_sha,
+                required_blob_sha256s: Vec::new(),
+                created_ms: now + 700,
+            },
+        ],
+    };
+
+    let rep = apply_sync_envelope(&mut dev_b.conn, &dev_b.layout, &env, |_| Ok(None), now + 900).unwrap();
+    assert_eq!(rep.events_deferred, 2);
+
+    let tomb_count: i64 = dev_b
+        .conn
+        .query_row(
+            "SELECT COUNT(*) FROM sync_tombstones WHERE entity_id IN (?1, ?2)",
+            rusqlite::params![&bm_id, &hl_id],
+            |r| r.get(0),
+        )
+        .unwrap();
+    assert_eq!(tomb_count, 2);
+}
+
+#[test]
+fn rejects_small_zip_bomb_with_high_compression_ratio() {
+    let now = 1_700_000_000_000;
+    let mut dev = TestDevice::new(now);
+    let zip_path = dev.dir().join("small_bomb.zip");
+
+    let bloated_env = vec![b'A'; 512 * 1024];
+    let env_sha = sha256_hex_bytes(&bloated_env);
+    let manifest = SyncArchiveManifest {
+        format: SYNC_FORMAT_V1.to_string(),
+        schema_version: SYNC_SCHEMA_VERSION,
+        source_device_id: "remote-bomb".to_string(),
+        created_at_utc: "2026-01-01T00:00:00Z".to_string(),
+        files: vec![SyncArchiveManifestFile {
+            path: "envelopes/remote-bomb.json".to_string(),
+            sha256: env_sha,
+            size_bytes: bloated_env.len() as u64,
+        }],
+    };
+    let manifest_bytes = serde_json::to_vec(&manifest).unwrap();
+
+    {
+        let f = File::create(&zip_path).unwrap();
+        let mut zw = zip::ZipWriter::new(f);
+        let deflated = SimpleFileOptions::default().compression_method(CompressionMethod::Deflated);
+        zw.start_file("envelopes/remote-bomb.json", deflated).unwrap();
+        zw.write_all(&bloated_env).unwrap();
+        zw.start_file(SYNC_MANIFEST_PATH, deflated).unwrap();
+        zw.write_all(&manifest_bytes).unwrap();
+        zw.finish().unwrap();
+    }
+
+    let err = import_sync_zip(&mut dev.conn, &dev.layout, &zip_path, now + 100).unwrap_err();
+    assert!(matches!(err, SyncError::InvalidEnvelope(_)));
 }

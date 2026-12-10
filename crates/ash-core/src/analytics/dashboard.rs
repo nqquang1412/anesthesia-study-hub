@@ -785,6 +785,8 @@ pub fn query_dashboard_snapshot(
 
     let mut heatmap_26w = Vec::with_capacity(HEATMAP_DAYS as usize);
     let heatmap_start_idx = today_idx - (HEATMAP_DAYS - 1);
+    let first_monday =
+        heatmap_start_idx - i64::from(weekday_mon0_from_day_index(heatmap_start_idx));
     for i in 0..HEATMAP_DAYS {
         let day_idx = heatmap_start_idx + i;
         let acc = day_buckets.get(&day_idx);
@@ -794,7 +796,7 @@ pub fn query_dashboard_snapshot(
         heatmap_26w.push(HeatmapDayCell {
             date_ymd: format_ymd(day_idx),
             weekday_mon0: weekday_mon0_from_day_index(day_idx),
-            week_index: (i / 7) as i32,
+            week_index: ((day_idx - first_monday) / 7) as i32,
             attempts_count,
             srs_reviews_count,
             total_activity,

@@ -15,6 +15,7 @@ pub async fn dashboard_get_snapshot(
 
     tokio::task::spawn_blocking(move || {
         db_manager.with_conn_mut(|conn| {
+            let _ = ash_core::qbank::session::sweep_expired_exam_sessions(conn, now_ms);
             query_dashboard_snapshot(conn, now_ms, tz_offset_minutes).map_err(|e| e.to_string())
         })
     })

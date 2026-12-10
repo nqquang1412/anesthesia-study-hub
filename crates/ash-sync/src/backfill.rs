@@ -99,7 +99,12 @@ pub fn backfill_local_state_to_outbox(
 
     let log_ids = collect_text_col(
         &tx,
-        "SELECT id FROM srs_review_logs ORDER BY review_epoch_ms ASC, created_ms ASC, id ASC",
+        "SELECT l.id
+         FROM srs_review_logs AS l
+         JOIN srs_cards AS sc ON sc.card_id = l.card_id
+         LEFT JOIN flashcards AS f ON f.id = sc.flashcard_id
+         WHERE sc.flashcard_id IS NULL OR f.deleted_at_ms IS NULL
+         ORDER BY l.review_epoch_ms ASC, l.created_ms ASC, l.id ASC",
     )?;
     for id in &log_ids {
         enqueue_srs_review_log_by_id(&tx, id, now_ms)?;
@@ -107,7 +112,12 @@ pub fn backfill_local_state_to_outbox(
 
     let suspended_cards = collect_text_col(
         &tx,
-        "SELECT card_id FROM srs_cards WHERE is_suspended = 1 ORDER BY updated_ms ASC, card_id ASC",
+        "SELECT sc.card_id
+         FROM srs_cards AS sc
+         LEFT JOIN flashcards AS f ON f.id = sc.flashcard_id
+         WHERE sc.is_suspended = 1
+           AND (sc.flashcard_id IS NULL OR f.deleted_at_ms IS NULL)
+         ORDER BY sc.updated_ms ASC, sc.card_id ASC",
     )?;
     for id in &suspended_cards {
         enqueue_srs_card_suspended_by_id(&tx, id, now_ms)?;

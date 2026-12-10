@@ -209,7 +209,7 @@ class AshGoogleAuthPlugin(private val activity: Activity) : Plugin(activity) {
                 val responseStream = if (status in 200..299) {
                     conn.inputStream
                 } else {
-                    conn.errorStream ?: conn.inputStream
+                    conn.errorStream
                 }
 
                 val headersArr = JSArray()

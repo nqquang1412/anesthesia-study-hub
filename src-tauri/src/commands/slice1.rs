@@ -2,8 +2,9 @@ use crate::commands::ScopedDirFileCleanupGuard;
 use crate::commands::spike::{AppState, DbManager};
 use crate::protocols::ashmedia::MediaTileCache;
 use ash_core::backup::{
-    AutoBackupOutcome, BackupEntrySummary, BackupOptions, create_backup_zip,
-    ensure_daily_auto_backup, list_verified_backups, prune_verified_backups, restore_backup_zip,
+    AutoBackupOutcome, BackupEntrySummary, BackupError, BackupOptions, create_backup_zip,
+    ensure_daily_auto_backup_with_snapshot, list_verified_backups, prune_verified_backups,
+    restore_backup_zip, snapshot_database_for_backup,
 };
 use ash_core::db::FtsSearchHit;
 use ash_core::knowledge::KnowledgeIndex;
@@ -401,7 +402,8 @@ pub(crate) fn execute_backup_restore(
     )?;
 
     let now_ms = super::current_epoch_ms()?;
-    let sync_paused = db_manager.with_conn(|conn| {
+    let sync_paused = db_manager.with_conn_mut(|conn| {
+        let _ = ash_core::qbank::session::sweep_expired_exam_sessions(conn, now_ms);
         ash_core::db::mark_sync_paused_after_restore(conn, now_ms).map_err(|e| e.to_string())
     })?;
 
@@ -454,6 +456,15 @@ pub async fn backup_list_verified(
     .map_err(|e| format!("join backup_list_verified failed: {e}"))?
 }
 
+pub(crate) fn snapshot_db_for_auto_backup(
+    db_manager: &DbManager,
+    snap_path: &Path,
+) -> Result<i32, BackupError> {
+    db_manager
+        .with_conn(|conn| snapshot_database_for_backup(conn, snap_path).map_err(|e| e.to_string()))
+        .map_err(BackupError::CorruptDatabase)
+}
+
 #[tauri::command]
 pub async fn backup_run_daily_auto_check(
     state: State<'_, AppState>,
@@ -462,9 +473,10 @@ pub async fn backup_run_daily_auto_check(
     let db_manager = Arc::clone(&state.db_manager);
     let layout = state.storage_layout.clone();
     tokio::task::spawn_blocking(move || {
-        db_manager.with_conn(|conn| {
-            ensure_daily_auto_backup(conn, &layout, now_ms, 7).map_err(|e| e.to_string())
+        ensure_daily_auto_backup_with_snapshot(&layout, now_ms, 7, |snap_path| {
+            snapshot_db_for_auto_backup(&db_manager, snap_path)
         })
+        .map_err(|e| e.to_string())
     })
     .await
     .map_err(|e| format!("join backup_run_daily_auto_check failed: {e}"))?
@@ -540,7 +552,13 @@ pub async fn backup_export_zip_dialog(
         let _ = app;
         #[cfg(windows)]
         let target_zip = {
-            let Some(picked) = crate::platform::win_dialog::pick_zip_save_dialog(&default_name)? else {
+            let suggested = default_name.clone();
+            let picked = tokio::task::spawn_blocking(move || {
+                crate::platform::win_dialog::pick_zip_save_dialog(&suggested)
+            })
+            .await
+            .map_err(|e| format!("join pick_zip_save_dialog failed: {e}"))??;
+            let Some(picked) = picked else {
                 return Ok(None);
             };
             super::validate_output_file_path(&picked.display().to_string(), None)?
@@ -611,7 +629,12 @@ pub async fn backup_restore_zip_dialog(
         let _ = app;
         #[cfg(windows)]
         let path = {
-            let Some(picked) = crate::platform::win_dialog::pick_zip_open_dialog()? else {
+            let picked = tokio::task::spawn_blocking(|| {
+                crate::platform::win_dialog::pick_zip_open_dialog()
+            })
+            .await
+            .map_err(|e| format!("join pick_zip_open_dialog failed: {e}"))??;
+            let Some(picked) = picked else {
                 return Ok(None);
             };
             super::validate_input_file_path(&picked.display().to_string(), None)?

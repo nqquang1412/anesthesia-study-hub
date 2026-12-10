@@ -164,7 +164,28 @@ pub fn enqueue_outbox_event_if_initialized(
         return Ok(None);
     };
 
-    let event_id = deterministic_sync_event_id(namespace, event_type, entity_key, version_tag);
+    let (payload_json, payload_sha256) = canonical_json_and_sha256(payload)?;
+    let is_mutable_lww = matches!(
+        event_type,
+        "deck_upsert"
+            | "flashcard_upsert"
+            | "book_metadata"
+            | "book_reading_progress"
+            | "bookmark_upsert"
+            | "highlight_upsert"
+            | "card_suspended"
+    );
+    let effective_version_tag = if is_mutable_lww {
+        format!("{version_tag}:{payload_sha256}")
+    } else {
+        version_tag.to_string()
+    };
+    let event_id = deterministic_sync_event_id(
+        namespace,
+        event_type,
+        entity_key,
+        &effective_version_tag,
+    );
     let already_queued: Option<i64> = conn
         .query_row(
             "SELECT 1 FROM sync_outbox WHERE event_id = ?1",
@@ -175,8 +196,6 @@ pub fn enqueue_outbox_event_if_initialized(
     if already_queued.is_some() {
         return Ok(Some(event_id));
     }
-
-    let (payload_json, payload_sha256) = canonical_json_and_sha256(payload)?;
     let unique_blobs: BTreeSet<String> = required_blobs
         .iter()
         .map(|s| s.trim().to_ascii_lowercase())

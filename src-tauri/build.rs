@@ -38,16 +38,21 @@ fn main() {
         }
     }
 
+    let target_os = std::env::var("CARGO_CFG_TARGET_OS").unwrap_or_default();
     for key in [
         "ASH_GOOGLE_DESKTOP_CLIENT_ID",
         "ASH_GOOGLE_DESKTOP_CLIENT_SECRET",
     ] {
-        let val = std::env::var(key)
-            .ok()
-            .filter(|s| !s.trim().is_empty())
-            .or_else(|| env_map.get(key).cloned())
-            .unwrap_or_default()
-            .replace(['\r', '\n'], "");
+        let val = if target_os == "android" && key == "ASH_GOOGLE_DESKTOP_CLIENT_SECRET" {
+            String::new()
+        } else {
+            std::env::var(key)
+                .ok()
+                .filter(|s| !s.trim().is_empty())
+                .or_else(|| env_map.get(key).cloned())
+                .unwrap_or_default()
+                .replace(['\r', '\n'], "")
+        };
         println!("cargo:rustc-env={key}={val}");
     }
 

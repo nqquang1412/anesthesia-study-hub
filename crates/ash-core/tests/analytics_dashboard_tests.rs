@@ -347,6 +347,17 @@ fn dashboard_computes_mastery_v1_separated_tutor_exam_modules_forecast_and_tz_bo
     let snap_next = query_dashboard_snapshot(&mut conn, t_next_local_day, 420).unwrap();
     assert_eq!(snap_next.trend_30d.last().unwrap().date_ymd, "2026-12-11");
 
+    // Verify calendar-week Monday alignment on heatmap_26w
+    assert_eq!(snap.heatmap_26w.len(), 182);
+    for pair in snap.heatmap_26w.windows(2) {
+        let prev = &pair[0];
+        let curr = &pair[1];
+        assert!(
+            (curr.week_index, curr.weekday_mon0) > (prev.week_index, prev.weekday_mon0),
+            "heatmap cells must advance monotonically by (week_index, weekday_mon0): prev={prev:?} curr={curr:?}"
+        );
+    }
+
     // Verify read-only snapshot doesn't leave stray transactions open
     let tx = conn.transaction_with_behavior(TransactionBehavior::Immediate).unwrap();
     tx.rollback().unwrap();

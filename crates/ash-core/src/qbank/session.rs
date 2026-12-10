@@ -1372,6 +1372,7 @@ pub fn submit_tutor_item(
                 sid,
             ],
         )?;
+        enqueue_completed_session_by_id(&tx, sid, effective_now)?;
     } else {
         tx.execute(
             "UPDATE study_sessions
@@ -2438,7 +2439,7 @@ fn load_item_srs_dto(
         return Ok(None);
     };
 
-    let active_log: Option<(String, SrsRating, RatingSource)> = conn
+    let active_log_by_attempt: Option<(String, SrsRating, RatingSource)> = conn
         .query_row(
             "SELECT l.id, l.rating, l.rating_source
              FROM srs_review_logs AS l
@@ -2471,6 +2472,46 @@ fn load_item_srs_dto(
             },
         )
         .optional()?;
+
+    let active_log = if active_log_by_attempt.is_some() {
+        active_log_by_attempt
+    } else {
+        conn.query_row(
+            "SELECT l.id, l.rating, l.rating_source
+             FROM srs_review_logs AS l
+             JOIN answer_attempts AS aa ON aa.id = ?2
+             WHERE l.card_id = ?1
+               AND l.attempt_id IS NULL
+               AND l.review_epoch_ms = aa.submitted_epoch_ms
+               AND NOT EXISTS (
+                   SELECT 1 FROM srs_review_logs AS child
+                   WHERE child.supersedes_log_id = l.id
+               )
+             ORDER BY l.created_ms DESC, l.id DESC
+             LIMIT 1",
+            params![card_id, attempt.id],
+            |row| {
+                let rating_raw: i32 = row.get(1)?;
+                let source_raw: String = row.get(2)?;
+                let rating = SrsRating::from_i32(rating_raw).ok_or_else(|| {
+                    rusqlite::Error::InvalidColumnType(
+                        1,
+                        "rating".into(),
+                        rusqlite::types::Type::Integer,
+                    )
+                })?;
+                let source = RatingSource::from_db_str(&source_raw).ok_or_else(|| {
+                    rusqlite::Error::InvalidColumnType(
+                        2,
+                        "rating_source".into(),
+                        rusqlite::types::Type::Text,
+                    )
+                })?;
+                Ok((row.get(0)?, rating, source))
+            },
+        )
+        .optional()?
+    };
 
     let advice = advise_qbank_rating(RatingAdvisorInput {
         is_correct: attempt.is_correct,

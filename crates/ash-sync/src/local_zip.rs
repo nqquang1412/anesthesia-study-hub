@@ -8,6 +8,7 @@ use ash_core::time::format_epoch_ms_utc;
 use ash_storage::{StorageError, StorageLayout};
 use rusqlite::Connection;
 use serde_json::Value;
+use sha2::{Digest, Sha256};
 use uuid::Uuid;
 use zip::write::SimpleFileOptions;
 use zip::{CompressionMethod, ZipArchive, ZipWriter};
@@ -57,7 +58,7 @@ impl Drop for TempFileGuard {
     }
 }
 
-fn is_symlink_or_reparse(md: &fs::Metadata) -> bool {
+pub(crate) fn is_symlink_or_reparse(md: &fs::Metadata) -> bool {
     #[cfg(windows)]
     if (md.file_attributes() & FILE_ATTRIBUTE_REPARSE_POINT) != 0 {
         return true;
@@ -186,6 +187,12 @@ pub fn export_sync_zip(
         });
 
         for (archive_path, disk_path) in &blob_entries {
+            let blob_md = fs::symlink_metadata(disk_path)?;
+            if is_symlink_or_reparse(&blob_md) || !blob_md.is_file() {
+                return Err(SyncError::Storage(StorageError::SymlinkDetected(
+                    disk_path.clone(),
+                )));
+            }
             let blob_bytes = fs::read(disk_path)?;
             writer.start_file(archive_path, opts).map_err(map_zip_err)?;
             writer.write_all(&blob_bytes)?;
@@ -213,9 +220,7 @@ pub fn export_sync_zip(
         finished.sync_all()?;
     }
 
-    let archive_bytes_vec = fs::read(&tmp_zip_path)?;
-    let archive_sha256 = sha256_hex_bytes(&archive_bytes_vec);
-    let archive_bytes = archive_bytes_vec.len() as u64;
+    let (archive_sha256, archive_bytes) = stream_file_sha256(&tmp_zip_path)?;
     check_existing_not_symlink(dest_zip, false)?;
     fs::rename(&tmp_zip_path, dest_zip)?;
     tmp_guard.disarm();
@@ -320,8 +325,7 @@ pub fn import_sync_zip(
                 "stored size mismatch for {name}"
             )));
         }
-        if compressed > 0 && declared / compressed > MAX_COMPRESSION_RATIO && declared > 1024 * 1024
-        {
+        if declared > compressed.max(64).saturating_mul(MAX_COMPRESSION_RATIO) {
             return Err(SyncError::InvalidEnvelope(format!(
                 "suspicious compression ratio for {name}"
             )));
@@ -349,7 +353,8 @@ pub fn import_sync_zip(
     let m_idx = manifest_idx.ok_or_else(|| {
         SyncError::InvalidEnvelope("sync archive missing sync-manifest.json".into())
     })?;
-    let manifest_bytes = read_bounded_zip_entry(&mut archive, m_idx, MAX_MANIFEST_BYTES)?;
+    let manifest_declared = entries[m_idx].declared_size;
+    let manifest_bytes = read_bounded_zip_entry(&mut archive, m_idx, manifest_declared)?;
     let manifest: SyncArchiveManifest = serde_json::from_slice(&manifest_bytes)?;
     if manifest.format != SYNC_FORMAT_V1 || manifest.schema_version != SYNC_SCHEMA_VERSION {
         return Err(SyncError::InvalidEnvelope(
@@ -487,17 +492,48 @@ pub(crate) fn load_all_outbox_events(conn: &Connection) -> Result<Vec<SyncEventR
     rows.collect::<Result<Vec<_>, _>>().map_err(SyncError::from)
 }
 
+pub(crate) fn stream_file_sha256(path: &Path) -> Result<(String, u64), SyncError> {
+    use std::fmt::Write as _;
+
+    let mut file = File::open(path)?;
+    let mut hasher = Sha256::new();
+    let mut buf = [0u8; 65_536];
+    let mut total = 0u64;
+    loop {
+        let n = file.read(&mut buf)?;
+        if n == 0 {
+            break;
+        }
+        hasher.update(&buf[..n]);
+        total = total
+            .checked_add(n as u64)
+            .ok_or_else(|| SyncError::InvalidEnvelope("archive byte count overflow".into()))?;
+    }
+    let digest = hasher.finalize();
+    let mut hex = String::with_capacity(64);
+    for b in digest {
+        let _ = write!(&mut hex, "{b:02x}");
+    }
+    Ok((hex, total))
+}
+
 fn read_bounded_zip_entry(
     archive: &mut ZipArchive<BufReader<File>>,
     index: usize,
     limit: u64,
 ) -> Result<Vec<u8>, SyncError> {
     let entry = archive.by_index(index).map_err(map_zip_err)?;
-    let mut buf = Vec::with_capacity(usize::try_from(entry.size().min(limit)).unwrap_or(0));
-    entry.take(limit + 1).read_to_end(&mut buf)?;
-    if buf.len() as u64 > limit {
+    let declared_size = entry.size();
+    if declared_size > limit {
         return Err(SyncError::InvalidEnvelope(
-            "zip entry expanded beyond declared size limit".into(),
+            "zip entry declared size exceeds limit".into(),
+        ));
+    }
+    let mut buf = Vec::with_capacity(usize::try_from(declared_size).unwrap_or(0));
+    entry.take(limit + 1).read_to_end(&mut buf)?;
+    if buf.len() as u64 > limit || buf.len() as u64 != declared_size {
+        return Err(SyncError::InvalidEnvelope(
+            "zip entry expanded size mismatch or limit exceeded".into(),
         ));
     }
     Ok(buf)

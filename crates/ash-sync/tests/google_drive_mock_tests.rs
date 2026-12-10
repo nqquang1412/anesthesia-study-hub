@@ -1,21 +1,36 @@
+#[path = "../../ash-core/tests/common/gmhs_fixture.rs"]
+mod gmhs_fixture;
+
 use std::collections::HashMap;
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, MutexGuard, OnceLock};
 
-use ash_core::db::{ensure_sync_device_state, mark_sync_paused_after_restore, open_database};
+use ash_core::db::{
+    canonical_json_and_sha256, ensure_sync_device_state, mark_sync_paused_after_restore,
+    open_database,
+};
 use ash_core::flashcards::media::ingest_flashcard_image_bytes;
 use ash_core::flashcards::store::{CreateFlashcardInput, create_flashcard, get_flashcard, list_flashcards, review_flashcard};
 use ash_core::flashcards::{FlashcardCardType, FlashcardImageRef, FlashcardSourceKind};
+use ash_core::knowledge::KnowledgeIndex;
 use ash_core::library::PdfEngine;
 use ash_core::library::store::{get_library_book, list_library_books, register_imported_pdf_in_library};
-use ash_core::srs::{SrsRating, get_srs_card};
+use ash_core::qbank::importer::import_gmhs_zip;
+use ash_core::qbank::session::{
+    CreateStudySessionInput, QuestionPoolFilter, StudyMode, StudySessionStatus,
+    create_study_session, get_study_session_state, submit_tutor_item,
+};
+use ash_core::srs::{SrsRating, get_srs_card, override_srs_review, qbank_card_id};
+use ash_core::svg::AshSvgRenderer;
 use ash_storage::{StorageLayout, resolve_android_data_root};
 use ash_sync::{
     DRIVE_FILE_SCOPE, GoogleDriveClient, HttpBody, HttpMethod, HttpRequest, HttpResponse,
-    OAuthBuildConfig, OAuthTokenStore, SealedOAuthToken, SyncError, SyncHttpClient,
-    SyncStatusKind, exchange_code_and_persist, validate_google_https_url,
+    OAuthBuildConfig, OAuthTokenStore, SYNC_FORMAT_V1, SealedOAuthToken, SyncEnvelope, SyncError,
+    SyncEventRecord, SyncHttpClient, SyncStatusKind, apply_sync_envelope,
+    exchange_code_and_persist, validate_google_https_url,
 };
+use gmhs_fixture::GmhsSyntheticFixture;
 use serde_json::{Value, json};
 use tempfile::TempDir;
 use uuid::Uuid;
@@ -447,6 +462,16 @@ impl SyncHttpClient for MockDriveHttpClient {
                     status: 200,
                     headers: Vec::new(),
                     body: file.bytes.clone(),
+                });
+            }
+            if parsed.path_and_query.contains("fields=id,trashed") {
+                return Ok(HttpResponse {
+                    status: 200,
+                    headers: Vec::new(),
+                    body: serde_json::to_vec(&json!({
+                        "id": file.id,
+                        "trashed": file.trashed,
+                    }))?,
                 });
             }
             return Ok(HttpResponse {
@@ -894,4 +919,316 @@ fn drive_books_upload_list_download_and_reject_sha256_mismatch() {
         )
         .unwrap_err();
     assert!(matches!(err, SyncError::DigestMismatch { .. }));
+}
+
+#[test]
+fn reset_from_drive_rotates_device_id_wipes_outbox_and_recovers_own_remote_envelope() {
+    let http = MockDriveHttpClient::new();
+    let cfg = test_config();
+    let now = 1_700_000_000_000;
+    let mut dev = MockDevice::new(now);
+    let store = InMemoryTokenStore::new(Some(valid_sealed_token(now)));
+
+    let fc1 = create_flashcard(
+        &mut dev.conn,
+        CreateFlashcardInput {
+            deck_id: None,
+            card_type: FlashcardCardType::Basic,
+            front: "Saved remotely".into(),
+            back: "Recovered after reset".into(),
+            cloze_template: None,
+            extra_note: None,
+            image_refs: Vec::new(),
+            source_kind: FlashcardSourceKind::Manual,
+            source_ref: None,
+            source_question_id: None,
+            source_highlight_id: None,
+        },
+        now + 100,
+    )
+    .unwrap();
+
+    // Open a clean local DB that starts with the same old device_id and has its own stale outbox;
+    // reset_from_drive must rotate device_id, clear outbox, and replay {old_device_id}.json to restore `fc1`.
+    let client = GoogleDriveClient::new(&http, &store, cfg);
+    let old_device_id = client.get_sync_status(&dev.conn).unwrap().device_id;
+    client.sync_now(&mut dev.conn, &dev.layout, now + 200).unwrap();
+
+    let mut dev_recovered = MockDevice::new(now);
+    dev_recovered
+        .conn
+        .execute(
+            "UPDATE sync_device_state SET device_id = ?1 WHERE singleton_id = 1",
+            [&old_device_id],
+        )
+        .unwrap();
+    let fc2 = create_flashcard(
+        &mut dev_recovered.conn,
+        CreateFlashcardInput {
+            deck_id: None,
+            card_type: FlashcardCardType::Basic,
+            front: "Local unsynced draft".into(),
+            back: "Should leave outbox clean".into(),
+            cloze_template: None,
+            extra_note: None,
+            image_refs: Vec::new(),
+            source_kind: FlashcardSourceKind::Manual,
+            source_ref: None,
+            source_question_id: None,
+            source_highlight_id: None,
+        },
+        now + 300,
+    )
+    .unwrap();
+
+    let store_rec = InMemoryTokenStore::new(Some(valid_sealed_token(now)));
+    let client_rec = GoogleDriveClient::new(&http, &store_rec, test_config());
+    client_rec
+        .reset_from_drive(&mut dev_recovered.conn, &dev_recovered.layout, now + 400)
+        .unwrap();
+
+    let status = client_rec.get_sync_status(&dev_recovered.conn).unwrap();
+    assert_ne!(status.device_id, old_device_id);
+    assert_eq!(status.pending_outbox_count, 0);
+    assert_eq!(status.sync_status, SyncStatusKind::Ready);
+    assert!(get_flashcard(&dev_recovered.conn, &fc1.id).unwrap().is_some());
+    assert!(get_flashcard(&dev_recovered.conn, &fc2.id).unwrap().is_some());
+}
+
+#[test]
+fn drive_books_reject_paused_after_restore_without_http_requests() {
+    let http = MockDriveHttpClient::new();
+    let cfg = test_config();
+    let now = 1_700_000_000_000;
+    let mut dev = MockDevice::new(now);
+    let store = InMemoryTokenStore::new(Some(valid_sealed_token(now)));
+
+    let pdf_path = dev._root.path().join("paused_book.pdf");
+    fs::write(&pdf_path, build_test_pdf_bytes("Paused check", "Paused Book")).unwrap();
+    let guard = acquire_pdf_engine();
+    let imported = register_imported_pdf_in_library(
+        &mut dev.conn,
+        &dev.layout,
+        &guard.engine,
+        Uuid::new_v4(),
+        &pdf_path,
+        Some("paused_book.pdf"),
+        now + 50,
+    )
+    .unwrap();
+
+    dev.conn
+        .execute(
+            "UPDATE sync_device_state SET sync_status = 'ready' WHERE singleton_id = 1",
+            [],
+        )
+        .unwrap();
+    assert!(mark_sync_paused_after_restore(&dev.conn, now + 60).unwrap());
+
+    let client = GoogleDriveClient::new(&http, &store, cfg);
+    assert!(matches!(
+        client.list_remote_books(&dev.conn, now + 100),
+        Err(SyncError::PausedAfterRestore)
+    ));
+    assert!(matches!(
+        client.upload_book_pdf(&dev.conn, &dev.layout, &imported.book.id, now + 110),
+        Err(SyncError::PausedAfterRestore)
+    ));
+    assert!(matches!(
+        client.download_book_pdf(&mut dev.conn, &dev.layout, &guard.engine, "drive-file-1", now + 120),
+        Err(SyncError::PausedAfterRestore)
+    ));
+    assert_eq!(http.request_count(), 0);
+}
+
+#[test]
+fn drive_reuses_cached_root_folder_when_fields_omit_name() {
+    let http = MockDriveHttpClient::new();
+    let cfg = test_config();
+    let now = 1_700_000_000_000;
+    let mut dev = MockDevice::new(now);
+    let store = InMemoryTokenStore::new(Some(valid_sealed_token(now)));
+    let client = GoogleDriveClient::new(&http, &store, cfg);
+
+    client.sync_now(&mut dev.conn, &dev.layout, now + 100).unwrap();
+    let folder_count_after_first = {
+        let st = http.state.lock().unwrap();
+        st.files
+            .values()
+            .filter(|f| f.name == "AnesthesiaStudyHub" && !f.trashed)
+            .count()
+    };
+    assert_eq!(folder_count_after_first, 1);
+
+    client.sync_now(&mut dev.conn, &dev.layout, now + 200).unwrap();
+    let folder_count_after_second = {
+        let st = http.state.lock().unwrap();
+        st.files
+            .values()
+            .filter(|f| f.name == "AnesthesiaStudyHub" && !f.trashed)
+            .count()
+    };
+    assert_eq!(folder_count_after_second, 1);
+}
+
+#[test]
+fn tutor_final_item_enqueues_completed_session_and_syncs_imported_srs() {
+    let http = MockDriveHttpClient::new();
+    let cfg = test_config();
+    let now = 1_700_000_000_000;
+    let mut dev_a = MockDevice::new(now);
+    let mut dev_b = MockDevice::new(now);
+    let store_a = InMemoryTokenStore::new(Some(valid_sealed_token(now)));
+    let store_b = InMemoryTokenStore::new(Some(valid_sealed_token(now)));
+
+    let renderer = AshSvgRenderer::new_with_bundled_arimo().unwrap();
+    let gmhs_zip = dev_a._root.path().join("gmhs.zip");
+    let mut fixture = GmhsSyntheticFixture::new();
+    fixture.write_zip(&gmhs_zip);
+    import_gmhs_zip(&mut dev_a.conn, &dev_a.layout, &renderer, &gmhs_zip, now + 10).unwrap();
+    import_gmhs_zip(&mut dev_b.conn, &dev_b.layout, &renderer, &gmhs_zip, now + 10).unwrap();
+
+    let ki_a = KnowledgeIndex::rebuild_from_db(&dev_a.conn).unwrap();
+    let sess_a = create_study_session(
+        &mut dev_a.conn,
+        CreateStudySessionInput {
+            mode: StudyMode::Tutor,
+            title: Some("Single Tutor".into()),
+            pool: QuestionPoolFilter::All,
+            module_external_ids: Vec::new(),
+            lesson_external_ids: Vec::new(),
+            difficulties: Vec::new(),
+            question_limit: Some(1),
+            keep_case_order: false,
+            shuffle: false,
+            time_limit_seconds: None,
+        },
+        &ki_a,
+        now + 50,
+    )
+    .unwrap();
+
+    let first_opt = sess_a.active_item.options[0].ordinal;
+    let after_submit = submit_tutor_item(
+        &mut dev_a.conn,
+        &sess_a.session.id,
+        1,
+        first_opt,
+        3_500,
+        &ki_a,
+        now + 100,
+    )
+    .unwrap();
+    assert_eq!(after_submit.session.status, StudySessionStatus::Submitted);
+
+    let session_outbox_rows: i64 = dev_a
+        .conn
+        .query_row(
+            "SELECT COUNT(*) FROM sync_outbox WHERE event_type = 'session_completed'",
+            [],
+            |r| r.get(0),
+        )
+        .unwrap();
+    assert_eq!(session_outbox_rows, 1);
+
+    // Override review on Device A so the latest QBank review log has attempt_id = NULL.
+    let q_card_id = qbank_card_id(1, &sess_a.active_item.external_id);
+    let latest_log_id: String = dev_a
+        .conn
+        .query_row(
+            "SELECT id FROM srs_review_logs WHERE card_id = ?1 ORDER BY created_ms DESC LIMIT 1",
+            [&q_card_id],
+            |r| r.get(0),
+        )
+        .unwrap();
+    override_srs_review(&mut dev_a.conn, &latest_log_id, SrsRating::Easy, "tutor-override-1", now + 150)
+        .unwrap();
+
+    let client_a = GoogleDriveClient::new(&http, &store_a, cfg.clone());
+    client_a.sync_now(&mut dev_a.conn, &dev_a.layout, now + 200).unwrap();
+
+    let client_b = GoogleDriveClient::new(&http, &store_b, cfg);
+    let rep_b = client_b.sync_now(&mut dev_b.conn, &dev_b.layout, now + 300).unwrap();
+    assert_eq!(rep_b.apply_report.sessions_imported, 1);
+    assert_eq!(rep_b.apply_report.fsrs_cards_replayed, 1);
+
+    let ki_b = KnowledgeIndex::rebuild_from_db(&dev_b.conn).unwrap();
+    let loaded_b =
+        get_study_session_state(&mut dev_b.conn, &sess_a.session.id, Some(1), &ki_b, now + 350)
+            .unwrap();
+    let srs_b = loaded_b.active_item.srs.expect("srs must load via sync");
+    assert!(srs_b.reps >= 1);
+    assert_eq!(srs_b.current_rating, Some(SrsRating::Easy));
+
+    // Also verify `attempt_id IS NULL` fallback on a third device where review_log arrived
+    // without `attemptSessionId`/`attemptItemOrdinal` (legacy/manual-review envelope shape).
+    let mut dev_c = MockDevice::new(now);
+    import_gmhs_zip(&mut dev_c.conn, &dev_c.layout, &renderer, &gmhs_zip, now + 10).unwrap();
+    let legacy_events: Vec<SyncEventRecord> = {
+        let mut stmt = dev_a
+            .conn
+            .prepare(
+                "SELECT event_id, device_seq, namespace, event_type, entity_key,
+                        payload_json, required_blob_sha256s_json, created_ms
+                 FROM sync_outbox
+                 ORDER BY device_seq ASC",
+            )
+            .unwrap();
+        let rows = stmt
+            .query_map([], |r| {
+                let event_type: String = r.get(3)?;
+                let mut payload: Value = serde_json::from_str(&r.get::<_, String>(5)?).unwrap();
+                if event_type == "review_log"
+                    && let Some(obj) = payload.as_object_mut()
+                {
+                    obj.insert("attemptSessionId".to_string(), Value::Null);
+                    obj.insert("attemptItemOrdinal".to_string(), Value::Null);
+                }
+                let (_, payload_sha256) = canonical_json_and_sha256(&payload).unwrap();
+                let required_blob_sha256s: Vec<String> =
+                    serde_json::from_str(&r.get::<_, String>(6)?).unwrap();
+                Ok(SyncEventRecord {
+                    event_id: r.get(0)?,
+                    device_seq: r.get(1)?,
+                    namespace: r.get(2)?,
+                    event_type,
+                    entity_key: r.get(4)?,
+                    payload,
+                    payload_sha256,
+                    required_blob_sha256s,
+                    created_ms: r.get(7)?,
+                })
+            })
+            .unwrap();
+        rows.collect::<Result<Vec<_>, _>>().unwrap()
+    };
+    let legacy_env = SyncEnvelope {
+        format: SYNC_FORMAT_V1.to_string(),
+        schema_version: 1,
+        source_device_id: "device-a-legacy".to_string(),
+        generated_at_ms: now + 380,
+        events: legacy_events,
+    };
+    apply_sync_envelope(&mut dev_c.conn, &dev_c.layout, &legacy_env, |_| Ok(None), now + 400)
+        .unwrap();
+    let null_attempt_count: i64 = dev_c
+        .conn
+        .query_row(
+            "SELECT COUNT(*) FROM srs_review_logs WHERE card_id = ?1 AND attempt_id IS NULL",
+            [&q_card_id],
+            |r| r.get(0),
+        )
+        .unwrap();
+    assert!(null_attempt_count >= 1);
+
+    let ki_c = KnowledgeIndex::rebuild_from_db(&dev_c.conn).unwrap();
+    let loaded_c =
+        get_study_session_state(&mut dev_c.conn, &sess_a.session.id, Some(1), &ki_c, now + 420)
+            .unwrap();
+    let srs_c = loaded_c
+        .active_item
+        .srs
+        .expect("srs must load via attempt_id IS NULL fallback");
+    assert!(srs_c.last_log_id.is_some());
+    assert_eq!(srs_c.current_rating, Some(SrsRating::Easy));
 }

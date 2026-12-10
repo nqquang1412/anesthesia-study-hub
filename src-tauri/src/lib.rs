@@ -201,16 +201,17 @@ pub fn run() {
             let _ = std::thread::Builder::new()
                 .name("ash-daily-auto-backup".into())
                 .spawn(move || {
-                    let _ = auto_backup_db.with_conn(|conn| {
-                        ash_core::backup::ensure_daily_auto_backup(
-                            conn,
-                            &auto_backup_layout,
-                            startup_now_ms,
-                            7,
-                        )
-                        .map(|_| ())
-                        .map_err(|e| e.to_string())
-                    });
+                    let _ = ash_core::backup::ensure_daily_auto_backup_with_snapshot(
+                        &auto_backup_layout,
+                        startup_now_ms,
+                        7,
+                        |snap_path| {
+                            crate::commands::slice1::snapshot_db_for_auto_backup(
+                                &auto_backup_db,
+                                snap_path,
+                            )
+                        },
+                    );
                 });
 
             let platform = if cfg!(target_os = "android") {

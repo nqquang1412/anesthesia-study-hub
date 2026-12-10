@@ -3,20 +3,18 @@ use std::sync::Arc;
 use ash_core::library::BookImportResult;
 use ash_sync::{
     DEFAULT_DRIVE_FOLDER_NAME, GoogleDriveClient, LocalSyncExportResult, OAuthBuildConfig,
-    RemoteBookEntry, SyncApplyReport, SyncDeviceStatusDto, SyncRunReport, export_sync_zip,
-    import_sync_zip,
+    RemoteBookEntry, SyncApplyReport, SyncDeviceStatusDto, SyncError, SyncRunReport,
+    export_sync_zip, import_sync_zip,
 };
 #[cfg(not(windows))]
 use ash_sync::OAuthTokenStore;
 use tauri::State;
 #[cfg(target_os = "android")]
 use {
-    ash_core::db::Connection,
     ash_storage::StorageLayout,
     ash_sync::{
         DRIVE_FILE_SCOPE, HttpBody, HttpRequest, HttpResponse, OAUTH_SECRET_ALIAS,
-        SealedOAuthToken, SyncError, SyncHttpClient, fetch_drive_account_info,
-        validate_google_https_url,
+        SealedOAuthToken, SyncHttpClient, fetch_drive_account_info, validate_google_https_url,
     },
     base64::Engine as _,
     base64::engine::general_purpose::STANDARD as BASE64_STANDARD,
@@ -26,7 +24,7 @@ use {
 
 use crate::commands::ScopedDirFileCleanupGuard;
 use crate::commands::library::refresh_knowledge_index;
-use crate::commands::spike::AppState;
+use crate::commands::spike::{AppState, DbManager};
 
 pub(crate) fn oauth_build_config() -> OAuthBuildConfig {
     let desktop_client_id = option_env!("ASH_GOOGLE_DESKTOP_CLIENT_ID")
@@ -216,14 +214,37 @@ impl SyncHttpClient for AndroidBridgeHttpClient {
 }
 
 #[cfg(target_os = "android")]
-fn ensure_android_fresh_token(
+fn ensure_android_fresh_token_unlocked(
     app: &tauri::AppHandle,
+    db_manager: &DbManager,
     http: &AndroidBridgeHttpClient,
     store: &AndroidKeySealerTokenStore,
-    conn: &Connection,
+    reject_paused: bool,
     now_ms: i64,
 ) -> Result<(), SyncError> {
+    let sync_status = db_manager
+        .with_conn(|conn| {
+            ash_core::db::ensure_sync_device_state(conn, now_ms).map_err(|e| e.to_string())?;
+            let raw: String = conn
+                .query_row(
+                    "SELECT sync_status FROM sync_device_state WHERE singleton_id = 1",
+                    [],
+                    |r| r.get(0),
+                )
+                .unwrap_or_else(|_| "disabled".to_string());
+            Ok(raw)
+        })
+        .map_err(SyncError::DriveError)?;
+
+    if reject_paused && sync_status == "paused_after_restore" {
+        return Err(SyncError::PausedAfterRestore);
+    }
+
     let existing = store.load()?;
+    if sync_status == "disabled" && existing.is_none() {
+        return Err(SyncError::AuthRequired);
+    }
+
     let needs_silent_refresh = match &existing {
         None => true,
         Some(tok) => tok.expires_at_ms <= now_ms + 60_000 && tok.refresh_token.is_none(),
@@ -248,8 +269,16 @@ fn ensure_android_fresh_token(
                 access_token: auth.access_token,
                 refresh_token: None,
                 expires_at_ms: auth.expires_at_ms,
-                scope: auth.scope,
-                account_email: email.clone(),
+                scope: if auth.scope.trim().is_empty() {
+                    existing
+                        .as_ref()
+                        .map(|t| t.scope.clone())
+                        .filter(|s| !s.trim().is_empty())
+                        .unwrap_or_else(|| DRIVE_FILE_SCOPE.to_string())
+                } else {
+                    auth.scope
+                },
+                account_email: email,
                 account_name: display_name,
                 updated_ms: now_ms,
             };
@@ -257,17 +286,64 @@ fn ensure_android_fresh_token(
             Ok(())
         }
         Err(_) => {
-            let _ = conn.execute(
-                "UPDATE sync_device_state
-                 SET sync_status = 'auth_required',
-                     last_error_code = 'auth_required',
-                     updated_ms = MAX(updated_ms, ?1)
-                 WHERE singleton_id = 1",
-                [now_ms],
-            );
+            let _ = db_manager.with_conn(|conn| {
+                let _ = conn.execute(
+                    "UPDATE sync_device_state
+                     SET sync_status = CASE
+                             WHEN sync_status = 'paused_after_restore' THEN 'paused_after_restore'
+                             ELSE 'auth_required'
+                         END,
+                         last_error_code = 'auth_required',
+                         updated_ms = MAX(updated_ms, ?1)
+                     WHERE singleton_id = 1",
+                    [now_ms],
+                );
+                Ok(())
+            });
             Err(SyncError::AuthRequired)
         }
     }
+}
+
+#[cfg(target_os = "android")]
+fn run_drive_http_phase<T, F>(
+    app: &tauri::AppHandle,
+    db_manager: &DbManager,
+    http: &AndroidBridgeHttpClient,
+    store: &AndroidKeySealerTokenStore,
+    reject_paused: bool,
+    now_ms: i64,
+    mut op: F,
+) -> Result<T, SyncError>
+where
+    F: FnMut() -> Result<T, SyncError>,
+{
+    let had_cached = store.load()?.is_some();
+    ensure_android_fresh_token_unlocked(app, db_manager, http, store, reject_paused, now_ms)?;
+    match op() {
+        Err(SyncError::AuthRequired) if had_cached => {
+            let _ = store.delete();
+            ensure_android_fresh_token_unlocked(app, db_manager, http, store, reject_paused, now_ms)?;
+            op()
+        }
+        other => other,
+    }
+}
+
+#[cfg(not(target_os = "android"))]
+fn run_drive_http_phase<T, F>(
+    _app: &tauri::AppHandle,
+    _db_manager: &DbManager,
+    _http: &PlatformHttpClient,
+    _store: &PlatformTokenStore,
+    _reject_paused: bool,
+    _now_ms: i64,
+    mut op: F,
+) -> Result<T, SyncError>
+where
+    F: FnMut() -> Result<T, SyncError>,
+{
+    op()
 }
 
 #[cfg(all(not(windows), not(target_os = "android")))]
@@ -275,8 +351,8 @@ struct UnsupportedHttpClient;
 
 #[cfg(all(not(windows), not(target_os = "android")))]
 impl ash_sync::SyncHttpClient for UnsupportedHttpClient {
-    fn execute(&self, _request: ash_sync::HttpRequest) -> Result<ash_sync::HttpResponse, ash_sync::SyncError> {
-        Err(ash_sync::SyncError::OAuthNotConfigured)
+    fn execute(&self, _request: ash_sync::HttpRequest) -> Result<ash_sync::HttpResponse, SyncError> {
+        Err(SyncError::OAuthNotConfigured)
     }
 
     fn execute_to_file(
@@ -284,8 +360,8 @@ impl ash_sync::SyncHttpClient for UnsupportedHttpClient {
         _request: ash_sync::HttpRequest,
         _dest_path: &std::path::Path,
         _max_bytes: u64,
-    ) -> Result<ash_sync::HttpResponse, ash_sync::SyncError> {
-        Err(ash_sync::SyncError::OAuthNotConfigured)
+    ) -> Result<ash_sync::HttpResponse, SyncError> {
+        Err(SyncError::OAuthNotConfigured)
     }
 }
 
@@ -294,22 +370,30 @@ struct NoopTokenStore;
 
 #[cfg(all(not(windows), not(target_os = "android")))]
 impl OAuthTokenStore for NoopTokenStore {
-    fn load(&self) -> Result<Option<ash_sync::SealedOAuthToken>, ash_sync::SyncError> {
+    fn load(&self) -> Result<Option<ash_sync::SealedOAuthToken>, SyncError> {
         Ok(None)
     }
 
-    fn save(&self, _token: &ash_sync::SealedOAuthToken) -> Result<(), ash_sync::SyncError> {
-        Err(ash_sync::SyncError::OAuthNotConfigured)
+    fn save(&self, _token: &ash_sync::SealedOAuthToken) -> Result<(), SyncError> {
+        Err(SyncError::OAuthNotConfigured)
     }
 
-    fn delete(&self) -> Result<(), ash_sync::SyncError> {
+    fn delete(&self) -> Result<(), SyncError> {
         Ok(())
     }
 }
 
-fn with_drive_client<T, F>(_app: &tauri::AppHandle, layout: &ash_storage::StorageLayout, f: F) -> Result<T, String>
+fn with_drive_client<T, F>(
+    _app: &tauri::AppHandle,
+    layout: &ash_storage::StorageLayout,
+    f: F,
+) -> Result<T, String>
 where
-    F: FnOnce(&GoogleDriveClient<'_, crate::commands::sync::PlatformHttpClient, crate::commands::sync::PlatformTokenStore>, &PlatformHttpClient, &PlatformTokenStore) -> Result<T, String>,
+    F: FnOnce(
+        &GoogleDriveClient<'_, PlatformHttpClient, PlatformTokenStore>,
+        &PlatformHttpClient,
+        &PlatformTokenStore,
+    ) -> Result<T, String>,
 {
     let cfg = oauth_build_config();
     #[cfg(windows)]
@@ -431,7 +515,12 @@ pub async fn sync_export_local_zip(
             None => {
                 #[cfg(windows)]
                 {
-                    let Some(picked) = crate::platform::win_dialog::pick_zip_save_dialog("ash_sync_v1.zip")? else {
+                    let picked = tokio::task::spawn_blocking(|| {
+                        crate::platform::win_dialog::pick_zip_save_dialog("ash_sync_v1.zip")
+                    })
+                    .await
+                    .map_err(|e| format!("join pick_zip_save_dialog failed: {e}"))??;
+                    let Some(picked) = picked else {
                         return Ok(None);
                     };
                     super::validate_output_file_path(&picked.display().to_string(), None)?
@@ -492,7 +581,12 @@ pub async fn sync_import_local_zip(
             None => {
                 #[cfg(windows)]
                 {
-                    let Some(picked) = crate::platform::win_dialog::pick_zip_open_dialog()? else {
+                    let picked = tokio::task::spawn_blocking(|| {
+                        crate::platform::win_dialog::pick_zip_open_dialog()
+                    })
+                    .await
+                    .map_err(|e| format!("join pick_zip_open_dialog failed: {e}"))??;
+                    let Some(picked) = picked else {
                         return Ok(None);
                     };
                     super::validate_input_file_path(&picked.display().to_string(), None)?
@@ -537,9 +631,11 @@ pub async fn sync_google_sign_in(
             let cfg = oauth_build_config();
             let http = ash_sync::WinHttpClient::new();
             let store = ash_sync::WindowsDpapiTokenStore::new(layout.clone());
+            let token = ash_sync::sign_in_desktop_loopback_http_only(&http, &cfg, &store)
+                .map_err(|e| e.to_string())?;
             db_manager.with_conn(|conn| {
                 ash_core::db::ensure_sync_device_state(conn, now_ms).map_err(|e| e.to_string())?;
-                ash_sync::sign_in_desktop_loopback(&http, &cfg, &store, conn, now_ms)
+                ash_sync::persist_signed_in_device_state(conn, &token, now_ms)
                     .map_err(|e| e.to_string())?;
                 let client = GoogleDriveClient::new(&http, &store, cfg);
                 client.get_sync_status(conn).map_err(|e| e.to_string())
@@ -575,28 +671,16 @@ pub async fn sync_google_sign_in(
                 } else {
                     auth.scope
                 },
-                account_email: account_email.clone(),
-                account_name: account_name.clone(),
+                account_email,
+                account_name,
                 updated_ms: now_ms,
             };
             store.save(&token).map_err(|e| e.to_string())?;
 
-            let label = account_email.or(account_name);
             db_manager.with_conn(|conn| {
                 ash_core::db::ensure_sync_device_state(conn, now_ms).map_err(|e| e.to_string())?;
-                conn.execute(
-                    "UPDATE sync_device_state
-                     SET sync_status = CASE
-                             WHEN sync_status = 'paused_after_restore' THEN 'paused_after_restore'
-                             ELSE 'ready'
-                         END,
-                         account_label = COALESCE(?1, account_label),
-                         last_error_code = NULL,
-                         updated_ms = MAX(updated_ms, ?2)
-                     WHERE singleton_id = 1",
-                    (label.as_deref(), now_ms),
-                )
-                .map_err(|e| e.to_string())?;
+                ash_sync::persist_signed_in_device_state(conn, &token, now_ms)
+                    .map_err(|e| e.to_string())?;
                 let client = GoogleDriveClient::new(&http, &store, cfg);
                 client.get_sync_status(conn).map_err(|e| e.to_string())
             })
@@ -622,10 +706,14 @@ pub async fn sync_google_sign_out(
     let now_ms = super::current_epoch_ms()?;
 
     tokio::task::spawn_blocking(move || {
+        with_drive_client(&app, &layout, |_, http, store| {
+            ash_sync::revoke_and_delete_sealed_token(http, store).map_err(|e| e.to_string())
+        })?;
         db_manager.with_conn(|conn| {
             ash_core::db::ensure_sync_device_state(conn, now_ms).map_err(|e| e.to_string())?;
-            with_drive_client(&app, &layout, |client, http, store| {
-                ash_sync::sign_out(http, store, conn, now_ms).map_err(|e| e.to_string())?;
+            ash_sync::persist_signed_out_device_state(conn, now_ms)
+                .map_err(|e| e.to_string())?;
+            with_drive_client(&app, &layout, |client, _, _| {
                 client.get_sync_status(conn).map_err(|e| e.to_string())
             })
         })
@@ -646,28 +734,31 @@ pub async fn sync_google_run_now(
     let now_ms = super::current_epoch_ms()?;
 
     tokio::task::spawn_blocking(move || {
-        let report = db_manager.with_conn_mut(|conn| {
-            ash_core::db::ensure_sync_device_state(conn, now_ms).map_err(|e| e.to_string())?;
-            with_drive_client(&app, &layout, |client, _http, _store| {
-                #[cfg(target_os = "android")]
-                {
-                    let status_raw: String = conn
-                        .query_row(
-                            "SELECT sync_status FROM sync_device_state WHERE singleton_id = 1",
-                            [],
-                            |r| r.get(0),
-                        )
-                        .unwrap_or_else(|_| "disabled".to_string());
-                    if status_raw == "paused_after_restore" {
-                        return Err(SyncError::PausedAfterRestore.to_string());
-                    }
-                    ensure_android_fresh_token(&app, _http, _store, conn, now_ms)
-                        .map_err(|e| e.to_string())?;
-                }
+        let report = with_drive_client(&app, &layout, |client, http, store| {
+            let prepared = db_manager.with_conn_mut(|conn| {
                 client
-                    .sync_now(conn, &layout, now_ms)
+                    .prepare_sync_snapshot(conn, &layout, now_ms)
                     .map_err(|e| e.to_string())
-            })
+            })?;
+
+            let http_res = run_drive_http_phase(&app, &db_manager, http, store, true, now_ms, || {
+                client.execute_sync_http(&prepared, now_ms)
+            });
+
+            match http_res {
+                Ok(output) => db_manager.with_conn_mut(|conn| {
+                    client
+                        .commit_sync_results(conn, &layout, &output, now_ms)
+                        .map_err(|e| e.to_string())
+                }),
+                Err(err) => {
+                    let _ = db_manager.with_conn(|conn| {
+                        let _ = client.record_sync_failure(conn, &err, now_ms);
+                        Ok::<(), String>(())
+                    });
+                    Err(err.to_string())
+                }
+            }
         })?;
         refresh_knowledge_index(&db_manager, &knowledge_index, &knowledge_refresh_lock)?;
         Ok(report)
@@ -711,15 +802,34 @@ pub async fn sync_reset_from_drive(
     let now_ms = super::current_epoch_ms()?;
 
     tokio::task::spawn_blocking(move || {
-        let rep = db_manager.with_conn_mut(|conn| {
-            with_drive_client(&app, &layout, |client, _http, _store| {
-                #[cfg(target_os = "android")]
-                ensure_android_fresh_token(&app, _http, _store, conn, now_ms)
-                    .map_err(|e| e.to_string())?;
+        let rep = with_drive_client(&app, &layout, |client, http, store| {
+            let prepared = db_manager.with_conn(|conn| {
                 client
-                    .reset_from_drive(conn, &layout, now_ms)
+                    .prepare_reset_snapshot(conn, now_ms)
                     .map_err(|e| e.to_string())
-            })
+            })?;
+
+            let http_res =
+                run_drive_http_phase(&app, &db_manager, http, store, false, now_ms, || {
+                    client.execute_reset_http(&prepared, now_ms)
+                });
+
+            match http_res {
+                Ok(output) => db_manager.with_conn_mut(|conn| {
+                    client
+                        .commit_reset_results(conn, &layout, &prepared, &output, now_ms)
+                        .map_err(|e| e.to_string())
+                }),
+                Err(err) => {
+                    if matches!(err, SyncError::AuthRequired) {
+                        let _ = db_manager.with_conn(|conn| {
+                            let _ = client.record_sync_failure(conn, &err, now_ms);
+                            Ok::<(), String>(())
+                        });
+                    }
+                    Err(err.to_string())
+                }
+            }
         })?;
         refresh_knowledge_index(&db_manager, &knowledge_index, &knowledge_refresh_lock)?;
         Ok(rep)
@@ -738,15 +848,22 @@ pub async fn sync_drive_list_books(
     let now_ms = super::current_epoch_ms()?;
 
     tokio::task::spawn_blocking(move || {
-        db_manager.with_conn(|conn| {
-            with_drive_client(&app, &layout, |client, _http, _store| {
-                #[cfg(target_os = "android")]
-                ensure_android_fresh_token(&app, _http, _store, conn, now_ms)
-                    .map_err(|e| e.to_string())?;
+        with_drive_client(&app, &layout, |client, http, store| {
+            let prepared = db_manager.with_conn(|conn| {
                 client
-                    .list_remote_books(conn, now_ms)
+                    .prepare_books_list(conn, now_ms)
                     .map_err(|e| e.to_string())
+            })?;
+            let output = run_drive_http_phase(&app, &db_manager, http, store, true, now_ms, || {
+                client.execute_list_books_http(&prepared, now_ms)
             })
+            .map_err(|e| e.to_string())?;
+            db_manager.with_conn(|conn| {
+                client
+                    .persist_drive_folder_id(conn, &output.root_folder_id, now_ms)
+                    .map_err(|e| e.to_string())
+            })?;
+            Ok(output.entries)
         })
     })
     .await
@@ -764,15 +881,22 @@ pub async fn sync_drive_upload_book(
     let now_ms = super::current_epoch_ms()?;
 
     tokio::task::spawn_blocking(move || {
-        db_manager.with_conn(|conn| {
-            with_drive_client(&app, &layout, |client, _http, _store| {
-                #[cfg(target_os = "android")]
-                ensure_android_fresh_token(&app, _http, _store, conn, now_ms)
-                    .map_err(|e| e.to_string())?;
+        with_drive_client(&app, &layout, |client, http, store| {
+            let prepared = db_manager.with_conn(|conn| {
                 client
-                    .upload_book_pdf(conn, &layout, &book_id, now_ms)
+                    .prepare_book_upload(conn, &layout, &book_id, now_ms)
                     .map_err(|e| e.to_string())
+            })?;
+            let output = run_drive_http_phase(&app, &db_manager, http, store, true, now_ms, || {
+                client.execute_book_upload_http(&prepared, now_ms)
             })
+            .map_err(|e| e.to_string())?;
+            db_manager.with_conn(|conn| {
+                client
+                    .commit_book_upload(conn, &prepared, &output, now_ms)
+                    .map_err(|e| e.to_string())
+            })?;
+            Ok(output.entry)
         })
     })
     .await
@@ -793,13 +917,19 @@ pub async fn sync_drive_download_book(
     let now_ms = super::current_epoch_ms()?;
 
     tokio::task::spawn_blocking(move || {
-        let imported = db_manager.with_conn_mut(|conn| {
-            with_drive_client(&app, &layout, |client, _http, _store| {
-                #[cfg(target_os = "android")]
-                ensure_android_fresh_token(&app, _http, _store, conn, now_ms)
-                    .map_err(|e| e.to_string())?;
+        let imported = with_drive_client(&app, &layout, |client, http, store| {
+            db_manager.with_conn(|conn| {
                 client
-                    .download_book_pdf(conn, &layout, &pdf_engine, &drive_file_id, now_ms)
+                    .check_books_not_paused(conn, now_ms)
+                    .map_err(|e| e.to_string())
+            })?;
+            let staged = run_drive_http_phase(&app, &db_manager, http, store, true, now_ms, || {
+                client.execute_download_book_pdf_to_staged(&layout, &drive_file_id, now_ms)
+            })
+            .map_err(|e| e.to_string())?;
+            db_manager.with_conn_mut(|conn| {
+                client
+                    .commit_downloaded_book_pdf(conn, &layout, &pdf_engine, &staged, now_ms)
                     .map_err(|e| e.to_string())
             })
         })?;

@@ -1,8 +1,7 @@
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::fs;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
-use ash_core::db::sync_outbox::sha256_hex_bytes;
 use ash_core::db::ensure_sync_device_state;
 use ash_core::library::PdfEngine;
 use ash_core::library::store::{BookImportResult, register_imported_pdf_in_library};
@@ -18,11 +17,11 @@ use crate::http::{
     HttpBody, HttpMethod, HttpRequest, HttpResponse, MAX_REMOTE_BOOK_DOWNLOAD_BYTES, SyncHttpClient,
     build_multipart_related, escape_drive_query_literal, percent_encode, validate_google_https_url,
 };
-use crate::local_zip::load_all_outbox_events;
+use crate::local_zip::{is_symlink_or_reparse, load_all_outbox_events, stream_file_sha256};
 use crate::merge::apply_sync_envelope;
 use crate::model::{
     MAX_SYNC_ENVELOPE_BYTES, RemoteBookEntry, SYNC_FORMAT_V1, SYNC_SCHEMA_VERSION, SyncApplyReport,
-    SyncDeviceStatusDto, SyncEnvelope, SyncRunReport, SyncStatusKind,
+    SyncDeviceStatusDto, SyncEnvelope, SyncEventRecord, SyncRunReport, SyncStatusKind,
     validate_safe_sync_entry_name,
 };
 use crate::oauth::{
@@ -48,6 +47,7 @@ struct DriveFileListResponse {
 #[serde(rename_all = "camelCase")]
 struct DriveFileMeta {
     id: String,
+    #[serde(default)]
     name: String,
     #[serde(default)]
     size: Option<String>,
@@ -57,6 +57,90 @@ struct DriveFileMeta {
     trashed: Option<bool>,
     #[serde(default)]
     app_properties: HashMap<String, String>,
+}
+
+#[derive(Debug, Clone)]
+pub struct PreparedSyncBlob {
+    pub sha256: String,
+    pub ext: String,
+    pub disk_path: PathBuf,
+}
+
+#[derive(Debug, Clone)]
+pub struct PreparedSyncSnapshot {
+    pub device_id: String,
+    pub cached_root_folder_id: Option<String>,
+    pub events: Vec<SyncEventRecord>,
+    pub pending_count: usize,
+    pub max_seq: i64,
+    pub existing_local_blob_shas: HashSet<String>,
+    pub blobs_to_upload: Vec<PreparedSyncBlob>,
+}
+
+#[derive(Debug, Clone)]
+pub struct SyncHttpOutput {
+    pub root_folder_id: String,
+    pub uploaded_envelope_id: String,
+    pub max_seq: i64,
+    pub uploaded_blobs: usize,
+    pub pending_count: usize,
+    pub downloaded_envelopes: Vec<SyncEnvelope>,
+    pub downloaded_blobs: HashMap<String, Vec<u8>>,
+}
+
+#[derive(Debug, Clone)]
+pub struct PreparedResetSnapshot {
+    pub new_device_id: String,
+    pub cached_root_folder_id: Option<String>,
+}
+
+#[derive(Debug, Clone)]
+pub struct ResetHttpOutput {
+    pub root_folder_id: String,
+    pub downloaded_envelopes: Vec<SyncEnvelope>,
+    pub downloaded_blobs: HashMap<String, Vec<u8>>,
+}
+
+#[derive(Debug, Clone)]
+pub struct PreparedBooksList {
+    pub cached_root_folder_id: Option<String>,
+    pub local_shas: HashSet<String>,
+}
+
+#[derive(Debug, Clone)]
+pub struct BooksListHttpOutput {
+    pub root_folder_id: String,
+    pub entries: Vec<RemoteBookEntry>,
+}
+
+#[derive(Debug, Clone)]
+pub struct PreparedBookUpload {
+    pub book_id: String,
+    pub title: String,
+    pub file_sha256: String,
+    pub abs_pdf_path: PathBuf,
+    pub disk_len: u64,
+    pub cached_root_folder_id: Option<String>,
+}
+
+#[derive(Debug, Clone)]
+pub struct BookUploadHttpOutput {
+    pub root_folder_id: String,
+    pub entry: RemoteBookEntry,
+    pub drive_file_id_to_persist: Option<String>,
+}
+
+#[derive(Debug)]
+pub struct StagedDriveBookDownload {
+    pub staged_path: PathBuf,
+    pub preferred_uuid: Option<Uuid>,
+    pub display_name: String,
+}
+
+impl Drop for StagedDriveBookDownload {
+    fn drop(&mut self) {
+        let _ = fs::remove_file(&self.staged_path);
+    }
 }
 
 pub struct GoogleDriveClient<'a, H: SyncHttpClient, S: OAuthTokenStore> {
@@ -79,24 +163,30 @@ impl<'a, H: SyncHttpClient, S: OAuthTokenStore> GoogleDriveClient<'a, H, S> {
     }
 
     pub fn get_sync_status(&self, conn: &Connection) -> Result<SyncDeviceStatusDto, SyncError> {
-        let row: (String, String, Option<String>, Option<String>, Option<i64>, Option<String>) = conn
-            .query_row(
-                "SELECT device_id, sync_status, drive_folder_id, account_label,
-                        last_successful_sync_ms, last_error_code
-                 FROM sync_device_state
-                 WHERE singleton_id = 1",
-                [],
-                |r| {
-                    Ok((
-                        r.get(0)?,
-                        r.get(1)?,
-                        r.get(2)?,
-                        r.get(3)?,
-                        r.get(4)?,
-                        r.get(5)?,
-                    ))
-                },
-            )?;
+        let row: (
+            String,
+            String,
+            Option<String>,
+            Option<String>,
+            Option<i64>,
+            Option<String>,
+        ) = conn.query_row(
+            "SELECT device_id, sync_status, drive_folder_id, account_label,
+                    last_successful_sync_ms, last_error_code
+             FROM sync_device_state
+             WHERE singleton_id = 1",
+            [],
+            |r| {
+                Ok((
+                    r.get(0)?,
+                    r.get(1)?,
+                    r.get(2)?,
+                    r.get(3)?,
+                    r.get(4)?,
+                    r.get(5)?,
+                ))
+            },
+        )?;
         let pending_outbox_count: i64 = conn.query_row(
             "SELECT COUNT(*) FROM sync_outbox WHERE uploaded_ms IS NULL",
             [],
@@ -121,55 +211,281 @@ impl<'a, H: SyncHttpClient, S: OAuthTokenStore> GoogleDriveClient<'a, H, S> {
         })
     }
 
+    pub fn prepare_sync_snapshot(
+        &self,
+        conn: &mut Connection,
+        layout: &StorageLayout,
+        now_ms: i64,
+    ) -> Result<PreparedSyncSnapshot, SyncError> {
+        if now_ms < 0 {
+            return Err(SyncError::InvalidInput("now_ms must be non-negative"));
+        }
+        let device_id = ensure_sync_device_state(conn, now_ms)?;
+        if load_sync_status(conn)? == SyncStatusKind::PausedAfterRestore {
+            return Err(SyncError::PausedAfterRestore);
+        }
+
+        backfill_local_state_to_outbox(conn, now_ms)?;
+        let events = load_all_outbox_events(conn)?;
+        let pending_count: usize = conn
+            .query_row(
+                "SELECT COUNT(*) FROM sync_outbox WHERE uploaded_ms IS NULL",
+                [],
+                |r| r.get::<_, i64>(0),
+            )?
+            .max(0) as usize;
+        let max_seq = events.last().map(|e| e.device_seq).unwrap_or(0);
+        let cached_root_folder_id = load_cached_root_folder_id(conn)?;
+
+        let mut existing_local_blob_shas = HashSet::new();
+        let mut blob_ext_by_sha = HashMap::new();
+        {
+            let mut stmt = conn.prepare("SELECT sha256, file_ext FROM flashcard_media_blobs")?;
+            let rows = stmt.query_map([], |r| Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?)))?;
+            for row in rows {
+                let (sha, ext) = row?;
+                existing_local_blob_shas.insert(sha.clone());
+                blob_ext_by_sha.insert(sha, ext);
+            }
+        }
+
+        let mut needed_shas = Vec::new();
+        let mut seen_needed = HashSet::new();
+        for event in &events {
+            for sha in &event.required_blob_sha256s {
+                if seen_needed.insert(sha.clone()) {
+                    needed_shas.push(sha.clone());
+                }
+            }
+        }
+
+        let mut blobs_to_upload = Vec::new();
+        for sha in needed_shas {
+            let Some(ext) = blob_ext_by_sha.get(&sha) else {
+                continue;
+            };
+            let blob_name = format!("{sha}.{ext}");
+            validate_safe_sync_entry_name(&format!("blobs/{blob_name}"))?;
+            let disk_path = layout.media_flashcards_dir.join(&blob_name);
+            let md = match fs::symlink_metadata(&disk_path) {
+                Ok(md) => md,
+                Err(err) if err.kind() == std::io::ErrorKind::NotFound => continue,
+                Err(err) => return Err(SyncError::Io(err)),
+            };
+            if is_symlink_or_reparse(&md) || !md.is_file() {
+                return Err(SyncError::ForbiddenContent(format!("blobs/{blob_name}")));
+            }
+            blobs_to_upload.push(PreparedSyncBlob {
+                sha256: sha,
+                ext: ext.clone(),
+                disk_path,
+            });
+        }
+
+        Ok(PreparedSyncSnapshot {
+            device_id,
+            cached_root_folder_id,
+            events,
+            pending_count,
+            max_seq,
+            existing_local_blob_shas,
+            blobs_to_upload,
+        })
+    }
+
+    pub fn execute_sync_http(
+        &self,
+        prepared: &PreparedSyncSnapshot,
+        now_ms: i64,
+    ) -> Result<SyncHttpOutput, SyncError> {
+        let mut token =
+            ensure_valid_access_token(self.http, &self.config, self.token_store, now_ms)?;
+        let folders = self.ensure_sync_folders_unlocked(
+            &mut token,
+            prepared.cached_root_folder_id.as_deref(),
+            now_ms,
+        )?;
+
+        let remote_blobs = self.list_folder_files(&mut token, &folders.blobs_id, now_ms)?;
+        let mut remote_blob_by_sha = index_remote_blobs(&remote_blobs)?;
+
+        let mut uploaded_blobs = 0usize;
+        for blob in &prepared.blobs_to_upload {
+            if remote_blob_by_sha.contains_key(&blob.sha256) {
+                continue;
+            }
+            let blob_name = format!("{}.{}", blob.sha256, blob.ext);
+            let md = match fs::symlink_metadata(&blob.disk_path) {
+                Ok(md) => md,
+                Err(err) if err.kind() == std::io::ErrorKind::NotFound => continue,
+                Err(err) => return Err(SyncError::Io(err)),
+            };
+            if is_symlink_or_reparse(&md) || !md.is_file() {
+                return Err(SyncError::ForbiddenContent(format!("blobs/{blob_name}")));
+            }
+            let bytes = fs::read(&blob.disk_path)?;
+            let mime = match blob.ext.as_str() {
+                "png" => "image/png",
+                "jpg" => "image/jpeg",
+                "webp" => "image/webp",
+                _ => "application/octet-stream",
+            };
+            let uploaded = self.upload_multipart_file(
+                &mut token,
+                &folders.blobs_id,
+                &blob_name,
+                mime,
+                &bytes,
+                None,
+                now_ms,
+            )?;
+            remote_blob_by_sha.insert(blob.sha256.clone(), uploaded);
+            uploaded_blobs += 1;
+        }
+
+        let envelope = SyncEnvelope {
+            format: SYNC_FORMAT_V1.to_string(),
+            schema_version: SYNC_SCHEMA_VERSION,
+            source_device_id: prepared.device_id.clone(),
+            generated_at_ms: now_ms,
+            events: prepared.events.clone(),
+        };
+        let env_bytes = serde_json::to_vec(&envelope)?;
+        if env_bytes.len() > MAX_SYNC_ENVELOPE_BYTES {
+            return Err(SyncError::InvalidEnvelope(
+                "local sync envelope exceeds max budget".into(),
+            ));
+        }
+
+        let local_env_name = format!("{}.json", prepared.device_id);
+        validate_safe_sync_entry_name(&format!("envelopes/{local_env_name}"))?;
+        let remote_envelopes = self.list_folder_files(&mut token, &folders.envelopes_id, now_ms)?;
+        let existing_local_id = remote_envelopes
+            .iter()
+            .find(|f| f.name == local_env_name)
+            .map(|f| f.id.clone());
+
+        let uploaded_env = self.upload_multipart_file(
+            &mut token,
+            &folders.envelopes_id,
+            &local_env_name,
+            "application/json",
+            &env_bytes,
+            existing_local_id.as_deref(),
+            now_ms,
+        )?;
+
+        let downloaded_envelopes = self.download_remote_envelopes(
+            &mut token,
+            remote_envelopes,
+            Some(local_env_name.as_str()),
+            now_ms,
+        )?;
+        let downloaded_blobs = self.predownload_remote_blobs(
+            &mut token,
+            &downloaded_envelopes,
+            &remote_blob_by_sha,
+            &prepared.existing_local_blob_shas,
+            now_ms,
+        )?;
+
+        Ok(SyncHttpOutput {
+            root_folder_id: folders.root_id,
+            uploaded_envelope_id: uploaded_env.id,
+            max_seq: prepared.max_seq,
+            uploaded_blobs,
+            pending_count: prepared.pending_count,
+            downloaded_envelopes,
+            downloaded_blobs,
+        })
+    }
+
+    pub fn commit_sync_results(
+        &self,
+        conn: &mut Connection,
+        layout: &StorageLayout,
+        output: &SyncHttpOutput,
+        now_ms: i64,
+    ) -> Result<SyncRunReport, SyncError> {
+        persist_root_folder_id(conn, &output.root_folder_id, now_ms)?;
+        if output.max_seq > 0 {
+            conn.execute(
+                "UPDATE sync_outbox
+                 SET uploaded_ms = ?1,
+                     remote_file_id = ?2
+                 WHERE device_seq <= ?3 AND uploaded_ms IS NULL",
+                params![now_ms, &output.uploaded_envelope_id, output.max_seq],
+            )?;
+        }
+
+        let mut pulled_envelopes = 0usize;
+        let mut total_apply = SyncApplyReport::default();
+        for remote_env in &output.downloaded_envelopes {
+            let rep = apply_sync_envelope(
+                conn,
+                layout,
+                remote_env,
+                |req_sha| Ok(output.downloaded_blobs.get(req_sha).cloned()),
+                now_ms,
+            )?;
+            pulled_envelopes += 1;
+            merge_apply_report(&mut total_apply, &rep);
+        }
+
+        conn.execute(
+            "UPDATE sync_device_state
+             SET sync_status = 'ready',
+                 last_successful_sync_ms = ?1,
+                 last_error_code = NULL,
+                 updated_ms = MAX(updated_ms, ?1)
+             WHERE singleton_id = 1",
+            params![now_ms],
+        )?;
+
+        Ok(SyncRunReport {
+            uploaded_events: output.pending_count,
+            uploaded_blobs: output.uploaded_blobs,
+            pulled_envelopes,
+            apply_report: total_apply,
+            synced_at_ms: now_ms,
+        })
+    }
+
+    pub fn record_sync_failure(
+        &self,
+        conn: &Connection,
+        err: &SyncError,
+        now_ms: i64,
+    ) -> Result<(), SyncError> {
+        match err {
+            SyncError::AuthRequired => {
+                let code = if self.token_store.load().ok().flatten().is_none() {
+                    "auth_required"
+                } else {
+                    "http_401"
+                };
+                mark_auth_required(conn, now_ms, code)
+            }
+            SyncError::PausedAfterRestore => Ok(()),
+            SyncError::OAuthFailed(_) => mark_sync_error(conn, now_ms, "oauth_error"),
+            other => mark_sync_error(conn, now_ms, &classify_sync_error_code(other)),
+        }
+    }
+
     pub fn sync_now(
         &self,
         conn: &mut Connection,
         layout: &StorageLayout,
         now_ms: i64,
     ) -> Result<SyncRunReport, SyncError> {
-        if now_ms < 0 {
-            return Err(SyncError::InvalidInput("now_ms must be non-negative"));
-        }
-        let device_id = ensure_sync_device_state(conn, now_ms)?;
-        let current_status = load_sync_status(conn)?;
-        if current_status == SyncStatusKind::PausedAfterRestore {
-            return Err(SyncError::PausedAfterRestore);
-        }
-
-        let mut token = match ensure_valid_access_token(self.http, &self.config, self.token_store, now_ms) {
-            Ok(tok) => tok,
-            Err(SyncError::AuthRequired) => {
-                mark_auth_required(conn, now_ms, "auth_required")?;
-                return Err(SyncError::AuthRequired);
-            }
+        let prepared = self.prepare_sync_snapshot(conn, layout, now_ms)?;
+        match self.execute_sync_http(&prepared, now_ms) {
+            Ok(output) => self.commit_sync_results(conn, layout, &output, now_ms),
             Err(err) => {
-                mark_sync_error(conn, now_ms, "oauth_error")?;
-                return Err(err);
-            }
-        };
-
-        let result = self.run_sync_inner(conn, layout, &device_id, &mut token, now_ms);
-        match &result {
-            Ok(_) => {
-                conn.execute(
-                    "UPDATE sync_device_state
-                     SET sync_status = 'ready',
-                         last_successful_sync_ms = ?1,
-                         last_error_code = NULL,
-                         updated_ms = MAX(updated_ms, ?1)
-                     WHERE singleton_id = 1",
-                    params![now_ms],
-                )?;
-            }
-            Err(SyncError::AuthRequired) => {
-                mark_auth_required(conn, now_ms, "http_401")?;
-            }
-            Err(SyncError::PausedAfterRestore) => {}
-            Err(err) => {
-                mark_sync_error(conn, now_ms, &classify_sync_error_code(err))?;
+                let _ = self.record_sync_failure(conn, &err, now_ms);
+                Err(err)
             }
         }
-        result
     }
 
     pub fn resume_after_restore(&self, conn: &Connection, now_ms: i64) -> Result<(), SyncError> {
@@ -193,80 +509,94 @@ impl<'a, H: SyncHttpClient, S: OAuthTokenStore> GoogleDriveClient<'a, H, S> {
         Ok(())
     }
 
-    pub fn reset_from_drive(
+    pub fn prepare_reset_snapshot(
         &self,
-        conn: &mut Connection,
-        layout: &StorageLayout,
+        conn: &Connection,
         now_ms: i64,
-    ) -> Result<SyncApplyReport, SyncError> {
+    ) -> Result<PreparedResetSnapshot, SyncError> {
         if now_ms < 0 {
             return Err(SyncError::InvalidInput("now_ms must be non-negative"));
         }
-        let local_device_id = ensure_sync_device_state(conn, now_ms)?;
-        let mut token = match ensure_valid_access_token(self.http, &self.config, self.token_store, now_ms) {
-            Ok(tok) => tok,
-            Err(SyncError::AuthRequired) => {
-                mark_auth_required(conn, now_ms, "auth_required")?;
-                return Err(SyncError::AuthRequired);
-            }
-            Err(err) => return Err(err),
-        };
+        ensure_sync_device_state(conn, now_ms)?;
+        let cached_root_folder_id = load_cached_root_folder_id(conn)?;
+        Ok(PreparedResetSnapshot {
+            new_device_id: Uuid::new_v4().to_string(),
+            cached_root_folder_id,
+        })
+    }
 
-        let folders = match self.ensure_sync_folders(conn, &mut token, now_ms) {
-            Ok(f) => f,
-            Err(SyncError::AuthRequired) => {
-                mark_auth_required(conn, now_ms, "http_401")?;
-                return Err(SyncError::AuthRequired);
-            }
-            Err(err) => return Err(err),
-        };
-
+    pub fn execute_reset_http(
+        &self,
+        prepared: &PreparedResetSnapshot,
+        now_ms: i64,
+    ) -> Result<ResetHttpOutput, SyncError> {
+        let mut token =
+            ensure_valid_access_token(self.http, &self.config, self.token_store, now_ms)?;
+        let folders = self.ensure_sync_folders_unlocked(
+            &mut token,
+            prepared.cached_root_folder_id.as_deref(),
+            now_ms,
+        )?;
         let remote_blobs = self.list_folder_files(&mut token, &folders.blobs_id, now_ms)?;
         let remote_blob_by_sha = index_remote_blobs(&remote_blobs)?;
         let remote_envelopes = self.list_folder_files(&mut token, &folders.envelopes_id, now_ms)?;
 
-        let downloaded_envelopes = {
-            let mut pairs = Vec::new();
-            for env_meta in remote_envelopes {
-                if !env_meta.name.to_ascii_lowercase().ends_with(".json") {
-                    continue;
-                }
-                validate_safe_sync_entry_name(&format!("envelopes/{}", env_meta.name))?;
-                if env_meta.name == format!("{local_device_id}.json") {
-                    continue;
-                }
-                let bytes = self.download_file_bytes(
-                    &mut token,
-                    &env_meta.id,
-                    MAX_SYNC_ENVELOPE_BYTES,
-                    now_ms,
-                )?;
-                let envelope: SyncEnvelope = serde_json::from_slice(&bytes)?;
-                pairs.push(envelope);
-            }
-            pairs
-        };
+        // Skip only the newly rotated device_id so the device's own old remote envelope replays.
+        let skip_new_env = format!("{}.json", prepared.new_device_id);
+        let downloaded_envelopes = self.download_remote_envelopes(
+            &mut token,
+            remote_envelopes,
+            Some(skip_new_env.as_str()),
+            now_ms,
+        )?;
+        let downloaded_blobs = self.predownload_remote_blobs(
+            &mut token,
+            &downloaded_envelopes,
+            &remote_blob_by_sha,
+            &HashSet::new(),
+            now_ms,
+        )?;
 
-        conn.execute("DELETE FROM sync_applied_events", [])?;
+        Ok(ResetHttpOutput {
+            root_folder_id: folders.root_id,
+            downloaded_envelopes,
+            downloaded_blobs,
+        })
+    }
+
+    pub fn commit_reset_results(
+        &self,
+        conn: &mut Connection,
+        layout: &StorageLayout,
+        prepared: &PreparedResetSnapshot,
+        output: &ResetHttpOutput,
+        now_ms: i64,
+    ) -> Result<SyncApplyReport, SyncError> {
+        {
+            let tx = conn.transaction()?;
+            tx.execute("DELETE FROM sync_outbox", [])?;
+            tx.execute("DELETE FROM sync_applied_events", [])?;
+            tx.execute(
+                "UPDATE sync_device_state
+                 SET device_id = ?1,
+                     drive_folder_id = ?2,
+                     last_outbox_seq = 0,
+                     sync_status = 'ready',
+                     last_error_code = NULL,
+                     updated_ms = MAX(updated_ms, ?3)
+                 WHERE singleton_id = 1",
+                params![&prepared.new_device_id, &output.root_folder_id, now_ms],
+            )?;
+            tx.commit()?;
+        }
 
         let mut total = SyncApplyReport::default();
-        for envelope in downloaded_envelopes {
+        for envelope in &output.downloaded_envelopes {
             let rep = apply_sync_envelope(
                 conn,
                 layout,
-                &envelope,
-                |req_sha| {
-                    let Some(meta) = remote_blob_by_sha.get(req_sha) else {
-                        return Ok(None);
-                    };
-                    let blob_bytes = self.download_file_bytes(
-                        &mut token,
-                        &meta.id,
-                        MAX_BLOB_DOWNLOAD_BYTES as usize,
-                        now_ms,
-                    )?;
-                    Ok(Some(blob_bytes))
-                },
+                envelope,
+                |req_sha| Ok(output.downloaded_blobs.get(req_sha).cloned()),
                 now_ms,
             )?;
             merge_apply_report(&mut total, &rep);
@@ -284,27 +614,67 @@ impl<'a, H: SyncHttpClient, S: OAuthTokenStore> GoogleDriveClient<'a, H, S> {
         Ok(total)
     }
 
-    pub fn list_remote_books(
+    pub fn reset_from_drive(
+        &self,
+        conn: &mut Connection,
+        layout: &StorageLayout,
+        now_ms: i64,
+    ) -> Result<SyncApplyReport, SyncError> {
+        let prepared = self.prepare_reset_snapshot(conn, now_ms)?;
+        let output = match self.execute_reset_http(&prepared, now_ms) {
+            Ok(out) => out,
+            Err(SyncError::AuthRequired) => {
+                let code = if self.token_store.load().ok().flatten().is_none() {
+                    "auth_required"
+                } else {
+                    "http_401"
+                };
+                mark_auth_required(conn, now_ms, code)?;
+                return Err(SyncError::AuthRequired);
+            }
+            Err(err) => return Err(err),
+        };
+        self.commit_reset_results(conn, layout, &prepared, &output, now_ms)
+    }
+
+    pub fn prepare_books_list(
         &self,
         conn: &Connection,
         now_ms: i64,
-    ) -> Result<Vec<RemoteBookEntry>, SyncError> {
+    ) -> Result<PreparedBooksList, SyncError> {
         if now_ms < 0 {
             return Err(SyncError::InvalidInput("now_ms must be non-negative"));
         }
-        let mut token = ensure_valid_access_token(self.http, &self.config, self.token_store, now_ms)?;
-        let root_id = self.ensure_root_folder(conn, &mut token, now_ms)?;
-        let books_folder_id = self.ensure_child_folder(&mut token, &root_id, "books", now_ms)?;
-        let files = self.list_folder_files(&mut token, &books_folder_id, now_ms)?;
-
+        check_books_not_paused(conn)?;
+        let cached_root_folder_id = load_cached_root_folder_id(conn)?;
         let mut local_shas = HashSet::new();
         let mut stmt = conn.prepare("SELECT file_sha256 FROM library_books")?;
         let rows = stmt.query_map([], |r| r.get::<_, String>(0))?;
         for row in rows {
             local_shas.insert(row?);
         }
+        Ok(PreparedBooksList {
+            cached_root_folder_id,
+            local_shas,
+        })
+    }
 
-        let mut out = Vec::new();
+    pub fn execute_list_books_http(
+        &self,
+        prepared: &PreparedBooksList,
+        now_ms: i64,
+    ) -> Result<BooksListHttpOutput, SyncError> {
+        let mut token =
+            ensure_valid_access_token(self.http, &self.config, self.token_store, now_ms)?;
+        let root_id = self.resolve_root_folder_unlocked(
+            &mut token,
+            prepared.cached_root_folder_id.as_deref(),
+            now_ms,
+        )?;
+        let books_folder_id = self.ensure_child_folder(&mut token, &root_id, "books", now_ms)?;
+        let files = self.list_folder_files(&mut token, &books_folder_id, now_ms)?;
+
+        let mut entries = Vec::new();
         for f in files {
             if !f.name.to_ascii_lowercase().ends_with(".pdf") {
                 continue;
@@ -312,8 +682,8 @@ impl<'a, H: SyncHttpClient, S: OAuthTokenStore> GoogleDriveClient<'a, H, S> {
             let ash_sha256 = f.app_properties.get("ashSha256").cloned();
             let local_present = ash_sha256
                 .as_deref()
-                .is_some_and(|sha| local_shas.contains(sha));
-            out.push(RemoteBookEntry {
+                .is_some_and(|sha| prepared.local_shas.contains(sha));
+            entries.push(RemoteBookEntry {
                 drive_file_id: f.id,
                 name: f.name,
                 size_bytes: f
@@ -327,19 +697,44 @@ impl<'a, H: SyncHttpClient, S: OAuthTokenStore> GoogleDriveClient<'a, H, S> {
                 local_present,
             });
         }
-        Ok(out)
+
+        Ok(BooksListHttpOutput {
+            root_folder_id: root_id,
+            entries,
+        })
     }
 
-    pub fn upload_book_pdf(
+    pub fn persist_drive_folder_id(
+        &self,
+        conn: &Connection,
+        root_folder_id: &str,
+        now_ms: i64,
+    ) -> Result<(), SyncError> {
+        persist_root_folder_id(conn, root_folder_id, now_ms)
+    }
+
+    pub fn list_remote_books(
+        &self,
+        conn: &Connection,
+        now_ms: i64,
+    ) -> Result<Vec<RemoteBookEntry>, SyncError> {
+        let prepared = self.prepare_books_list(conn, now_ms)?;
+        let output = self.execute_list_books_http(&prepared, now_ms)?;
+        self.persist_drive_folder_id(conn, &output.root_folder_id, now_ms)?;
+        Ok(output.entries)
+    }
+
+    pub fn prepare_book_upload(
         &self,
         conn: &Connection,
         layout: &StorageLayout,
         book_id: &str,
         now_ms: i64,
-    ) -> Result<RemoteBookEntry, SyncError> {
+    ) -> Result<PreparedBookUpload, SyncError> {
         if now_ms < 0 {
             return Err(SyncError::InvalidInput("now_ms must be non-negative"));
         }
+        check_books_not_paused(conn)?;
         let trimmed = book_id.trim();
         if trimmed.is_empty() {
             return Err(SyncError::InvalidInput("book_id must not be empty"));
@@ -354,7 +749,9 @@ impl<'a, H: SyncHttpClient, S: OAuthTokenStore> GoogleDriveClient<'a, H, S> {
                 |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
             )
             .optional()?
-            .ok_or_else(|| SyncError::InvalidEnvelope(format!("library book not found: {trimmed}")))?;
+            .ok_or_else(|| {
+                SyncError::InvalidEnvelope(format!("library book not found: {trimmed}"))
+            })?;
 
         let safe_rel = validate_safe_rel_path(&rel_path)?;
         let abs_pdf_path = layout.root.join(safe_rel);
@@ -364,48 +761,87 @@ impl<'a, H: SyncHttpClient, S: OAuthTokenStore> GoogleDriveClient<'a, H, S> {
                 format!("PDF file missing on disk: {}", abs_pdf_path.display()),
             ))
         })?;
-        if md.file_type().is_symlink() || !md.is_file() {
+        if is_symlink_or_reparse(&md) || !md.is_file() {
             return Err(SyncError::ForbiddenContent(rel_path));
+        }
+
+        Ok(PreparedBookUpload {
+            book_id: trimmed.to_string(),
+            title,
+            file_sha256,
+            abs_pdf_path,
+            disk_len: md.len(),
+            cached_root_folder_id: load_cached_root_folder_id(conn)?,
+        })
+    }
+
+    pub fn execute_book_upload_http(
+        &self,
+        prepared: &PreparedBookUpload,
+        now_ms: i64,
+    ) -> Result<BookUploadHttpOutput, SyncError> {
+        let md = fs::symlink_metadata(&prepared.abs_pdf_path).map_err(|_| {
+            SyncError::Io(std::io::Error::new(
+                std::io::ErrorKind::NotFound,
+                format!(
+                    "PDF file missing on disk: {}",
+                    prepared.abs_pdf_path.display()
+                ),
+            ))
+        })?;
+        if is_symlink_or_reparse(&md) || !md.is_file() {
+            return Err(SyncError::ForbiddenContent(
+                prepared.abs_pdf_path.display().to_string(),
+            ));
         }
         let disk_len = md.len();
 
-        let mut token = ensure_valid_access_token(self.http, &self.config, self.token_store, now_ms)?;
-        let root_id = self.ensure_root_folder(conn, &mut token, now_ms)?;
+        let mut token =
+            ensure_valid_access_token(self.http, &self.config, self.token_store, now_ms)?;
+        let root_id = self.resolve_root_folder_unlocked(
+            &mut token,
+            prepared.cached_root_folder_id.as_deref(),
+            now_ms,
+        )?;
         let books_folder_id = self.ensure_child_folder(&mut token, &root_id, "books", now_ms)?;
 
         let existing = self.list_folder_files(&mut token, &books_folder_id, now_ms)?;
         if let Some(found) = existing.into_iter().find(|f| {
             f.app_properties
                 .get("ashSha256")
-                .is_some_and(|sha| sha == &file_sha256)
+                .is_some_and(|sha| sha == &prepared.file_sha256)
         }) {
-            return Ok(RemoteBookEntry {
-                drive_file_id: found.id,
-                name: found.name,
-                size_bytes: found
-                    .size
-                    .as_deref()
-                    .and_then(|s| s.parse::<u64>().ok())
-                    .unwrap_or(disk_len),
-                modified_time: found.modified_time,
-                ash_book_id: found
-                    .app_properties
-                    .get("ashBookId")
-                    .cloned()
-                    .or_else(|| Some(trimmed.to_string())),
-                ash_sha256: Some(file_sha256),
-                local_present: true,
+            return Ok(BookUploadHttpOutput {
+                root_folder_id: root_id,
+                entry: RemoteBookEntry {
+                    drive_file_id: found.id,
+                    name: found.name,
+                    size_bytes: found
+                        .size
+                        .as_deref()
+                        .and_then(|s| s.parse::<u64>().ok())
+                        .unwrap_or(disk_len),
+                    modified_time: found.modified_time,
+                    ash_book_id: found
+                        .app_properties
+                        .get("ashBookId")
+                        .cloned()
+                        .or_else(|| Some(prepared.book_id.clone())),
+                    ash_sha256: Some(prepared.file_sha256.clone()),
+                    local_present: true,
+                },
+                drive_file_id_to_persist: None,
             });
         }
 
-        let drive_name = build_remote_book_filename(&title, trimmed);
+        let drive_name = build_remote_book_filename(&prepared.title, &prepared.book_id);
         let meta = json!({
             "name": drive_name,
             "parents": [books_folder_id],
             "mimeType": "application/pdf",
             "appProperties": {
-                "ashBookId": trimmed,
-                "ashSha256": file_sha256,
+                "ashBookId": prepared.book_id,
+                "ashSha256": prepared.file_sha256,
             }
         });
         let meta_bytes = serde_json::to_vec(&meta)?;
@@ -446,7 +882,7 @@ impl<'a, H: SyncHttpClient, S: OAuthTokenStore> GoogleDriveClient<'a, H, S> {
                     ("Content-Type".to_string(), "application/pdf".to_string()),
                     ("Content-Length".to_string(), disk_len.to_string()),
                 ],
-                body: HttpBody::FilePath(abs_pdf_path),
+                body: HttpBody::FilePath(prepared.abs_pdf_path.clone()),
             },
             now_ms,
         )?;
@@ -458,36 +894,72 @@ impl<'a, H: SyncHttpClient, S: OAuthTokenStore> GoogleDriveClient<'a, H, S> {
         }
 
         let created: DriveFileMeta = serde_json::from_slice(&put_resp.body)?;
-        let _ = conn.execute(
-            "UPDATE library_books
-             SET drive_file_id = ?1,
-                 updated_ms = MAX(updated_ms, ?2)
-             WHERE id = ?3",
-            params![&created.id, now_ms, trimmed],
-        );
-        Ok(RemoteBookEntry {
-            drive_file_id: created.id,
-            name: created.name,
-            size_bytes: created
-                .size
-                .as_deref()
-                .and_then(|s| s.parse::<u64>().ok())
-                .unwrap_or(disk_len),
-            modified_time: created.modified_time,
-            ash_book_id: created.app_properties.get("ashBookId").cloned(),
-            ash_sha256: created.app_properties.get("ashSha256").cloned(),
-            local_present: true,
+        let created_id = created.id.clone();
+        Ok(BookUploadHttpOutput {
+            root_folder_id: root_id,
+            entry: RemoteBookEntry {
+                drive_file_id: created.id,
+                name: created.name,
+                size_bytes: created
+                    .size
+                    .as_deref()
+                    .and_then(|s| s.parse::<u64>().ok())
+                    .unwrap_or(disk_len),
+                modified_time: created.modified_time,
+                ash_book_id: created.app_properties.get("ashBookId").cloned(),
+                ash_sha256: created.app_properties.get("ashSha256").cloned(),
+                local_present: true,
+            },
+            drive_file_id_to_persist: Some(created_id),
         })
     }
 
-    pub fn download_book_pdf(
+    pub fn commit_book_upload(
         &self,
-        conn: &mut Connection,
+        conn: &Connection,
+        prepared: &PreparedBookUpload,
+        output: &BookUploadHttpOutput,
+        now_ms: i64,
+    ) -> Result<(), SyncError> {
+        persist_root_folder_id(conn, &output.root_folder_id, now_ms)?;
+        if let Some(drive_file_id) = output.drive_file_id_to_persist.as_deref() {
+            let _ = conn.execute(
+                "UPDATE library_books
+                 SET drive_file_id = ?1,
+                     updated_ms = MAX(updated_ms, ?2)
+                 WHERE id = ?3",
+                params![drive_file_id, now_ms, &prepared.book_id],
+            );
+        }
+        Ok(())
+    }
+
+    pub fn upload_book_pdf(
+        &self,
+        conn: &Connection,
         layout: &StorageLayout,
-        pdf_engine: &PdfEngine,
+        book_id: &str,
+        now_ms: i64,
+    ) -> Result<RemoteBookEntry, SyncError> {
+        let prepared = self.prepare_book_upload(conn, layout, book_id, now_ms)?;
+        let output = self.execute_book_upload_http(&prepared, now_ms)?;
+        self.commit_book_upload(conn, &prepared, &output, now_ms)?;
+        Ok(output.entry)
+    }
+
+    pub fn check_books_not_paused(&self, conn: &Connection, now_ms: i64) -> Result<(), SyncError> {
+        if now_ms < 0 {
+            return Err(SyncError::InvalidInput("now_ms must be non-negative"));
+        }
+        check_books_not_paused(conn)
+    }
+
+    pub fn execute_download_book_pdf_to_staged(
+        &self,
+        layout: &StorageLayout,
         drive_file_id: &str,
         now_ms: i64,
-    ) -> Result<BookImportResult, SyncError> {
+    ) -> Result<StagedDriveBookDownload, SyncError> {
         if now_ms < 0 {
             return Err(SyncError::InvalidInput("now_ms must be non-negative"));
         }
@@ -496,7 +968,8 @@ impl<'a, H: SyncHttpClient, S: OAuthTokenStore> GoogleDriveClient<'a, H, S> {
             return Err(SyncError::InvalidInput("invalid drive_file_id"));
         }
 
-        let mut token = ensure_valid_access_token(self.http, &self.config, self.token_store, now_ms)?;
+        let mut token =
+            ensure_valid_access_token(self.http, &self.config, self.token_store, now_ms)?;
         let meta_url = format!(
             "{DRIVE_FILES_URL}/{}?fields=id,name,size,modifiedTime,appProperties",
             percent_encode(clean_id)
@@ -523,14 +996,17 @@ impl<'a, H: SyncHttpClient, S: OAuthTokenStore> GoogleDriveClient<'a, H, S> {
         }
 
         let dl_url = format!("{DRIVE_FILES_URL}/{}?alt=media", percent_encode(clean_id));
-        let staged_path = layout.tmp_dir.join(format!("drive_book_{}.pdf", Uuid::new_v4()));
-        struct StagedFileGuard(std::path::PathBuf);
-        impl Drop for StagedFileGuard {
-            fn drop(&mut self) {
-                let _ = fs::remove_file(&self.0);
-            }
-        }
-        let _staged_guard = StagedFileGuard(staged_path.clone());
+        let staged_path = layout
+            .tmp_dir
+            .join(format!("drive_book_{}.pdf", Uuid::new_v4()));
+        let staged = StagedDriveBookDownload {
+            staged_path,
+            preferred_uuid: meta
+                .app_properties
+                .get("ashBookId")
+                .and_then(|s| Uuid::parse_str(s).ok()),
+            display_name: meta.name,
+        };
 
         let dl_resp = self.authed_execute_to_file(
             &mut token,
@@ -540,7 +1016,7 @@ impl<'a, H: SyncHttpClient, S: OAuthTokenStore> GoogleDriveClient<'a, H, S> {
                 headers: Vec::new(),
                 body: HttpBody::Empty,
             },
-            &staged_path,
+            &staged.staged_path,
             MAX_REMOTE_BOOK_DOWNLOAD_BYTES,
             now_ms,
         )?;
@@ -552,19 +1028,27 @@ impl<'a, H: SyncHttpClient, S: OAuthTokenStore> GoogleDriveClient<'a, H, S> {
         }
 
         if let Some(expected_sha) = meta.app_properties.get("ashSha256") {
-            let downloaded_bytes = fs::read(&staged_path)?;
-            let actual_sha = sha256_hex_bytes(&downloaded_bytes);
+            let (actual_sha, _) = stream_file_sha256(&staged.staged_path)?;
             if !actual_sha.eq_ignore_ascii_case(expected_sha) {
                 return Err(SyncError::DigestMismatch {
-                    path: format!("books/{}", meta.name),
+                    path: format!("books/{}", staged.display_name),
                 });
             }
         }
 
-        let preferred_uuid = meta
-            .app_properties
-            .get("ashBookId")
-            .and_then(|s| Uuid::parse_str(s).ok())
+        Ok(staged)
+    }
+
+    pub fn commit_downloaded_book_pdf(
+        &self,
+        conn: &mut Connection,
+        layout: &StorageLayout,
+        pdf_engine: &PdfEngine,
+        staged: &StagedDriveBookDownload,
+        now_ms: i64,
+    ) -> Result<BookImportResult, SyncError> {
+        let preferred_uuid = staged
+            .preferred_uuid
             .filter(|uuid| {
                 conn.query_row(
                     "SELECT 1 FROM library_books WHERE id = ?1",
@@ -583,135 +1067,40 @@ impl<'a, H: SyncHttpClient, S: OAuthTokenStore> GoogleDriveClient<'a, H, S> {
             layout,
             pdf_engine,
             preferred_uuid,
-            &staged_path,
-            Some(&meta.name),
+            &staged.staged_path,
+            Some(&staged.display_name),
             now_ms,
         )?;
         Ok(result)
     }
 
-    fn run_sync_inner(
+    pub fn download_book_pdf(
         &self,
         conn: &mut Connection,
         layout: &StorageLayout,
-        device_id: &str,
-        token: &mut SealedOAuthToken,
+        pdf_engine: &PdfEngine,
+        drive_file_id: &str,
         now_ms: i64,
-    ) -> Result<SyncRunReport, SyncError> {
-        let folders = self.ensure_sync_folders(conn, token, now_ms)?;
-        backfill_local_state_to_outbox(conn, now_ms)?;
+    ) -> Result<BookImportResult, SyncError> {
+        self.check_books_not_paused(conn, now_ms)?;
+        let staged = self.execute_download_book_pdf_to_staged(layout, drive_file_id, now_ms)?;
+        self.commit_downloaded_book_pdf(conn, layout, pdf_engine, &staged, now_ms)
+    }
 
-        let events = load_all_outbox_events(conn)?;
-        let pending_count: usize = conn
-            .query_row(
-                "SELECT COUNT(*) FROM sync_outbox WHERE uploaded_ms IS NULL",
-                [],
-                |r| r.get::<_, i64>(0),
-            )?
-            .max(0) as usize;
-        let max_seq = events.last().map(|e| e.device_seq).unwrap_or(0);
-
-        let remote_blobs = self.list_folder_files(token, &folders.blobs_id, now_ms)?;
-        let mut remote_blob_by_sha = index_remote_blobs(&remote_blobs)?;
-
-        let mut needed_blobs = HashSet::new();
-        for event in &events {
-            for sha in &event.required_blob_sha256s {
-                needed_blobs.insert(sha.clone());
-            }
-        }
-
-        let mut uploaded_blobs = 0usize;
-        for sha in needed_blobs {
-            if remote_blob_by_sha.contains_key(&sha) {
-                continue;
-            }
-            let ext: Option<String> = conn
-                .query_row(
-                    "SELECT file_ext FROM flashcard_media_blobs WHERE sha256 = ?1",
-                    params![&sha],
-                    |r| r.get(0),
-                )
-                .optional()?;
-            let Some(ext) = ext else {
-                continue;
-            };
-            let disk_path = layout.media_flashcards_dir.join(format!("{sha}.{ext}"));
-            if !disk_path.is_file() {
-                continue;
-            }
-            let blob_name = format!("{sha}.{ext}");
-            validate_safe_sync_entry_name(&format!("blobs/{blob_name}"))?;
-            let bytes = fs::read(&disk_path)?;
-            let mime = match ext.as_str() {
-                "png" => "image/png",
-                "jpg" => "image/jpeg",
-                "webp" => "image/webp",
-                _ => "application/octet-stream",
-            };
-            let uploaded = self.upload_multipart_file(
-                token,
-                &folders.blobs_id,
-                &blob_name,
-                mime,
-                &bytes,
-                None,
-                now_ms,
-            )?;
-            remote_blob_by_sha.insert(sha, uploaded);
-            uploaded_blobs += 1;
-        }
-
-        let envelope = SyncEnvelope {
-            format: SYNC_FORMAT_V1.to_string(),
-            schema_version: SYNC_SCHEMA_VERSION,
-            source_device_id: device_id.to_string(),
-            generated_at_ms: now_ms,
-            events,
-        };
-        let env_bytes = serde_json::to_vec(&envelope)?;
-        if env_bytes.len() > MAX_SYNC_ENVELOPE_BYTES {
-            return Err(SyncError::InvalidEnvelope(
-                "local sync envelope exceeds max budget".into(),
-            ));
-        }
-
-        let local_env_name = format!("{device_id}.json");
-        validate_safe_sync_entry_name(&format!("envelopes/{local_env_name}"))?;
-        let remote_envelopes = self.list_folder_files(token, &folders.envelopes_id, now_ms)?;
-        let existing_local_id = remote_envelopes
-            .iter()
-            .find(|f| f.name == local_env_name)
-            .map(|f| f.id.clone());
-
-        let uploaded_env = self.upload_multipart_file(
-            token,
-            &folders.envelopes_id,
-            &local_env_name,
-            "application/json",
-            &env_bytes,
-            existing_local_id.as_deref(),
-            now_ms,
-        )?;
-
-        if max_seq > 0 {
-            conn.execute(
-                "UPDATE sync_outbox
-                 SET uploaded_ms = ?1,
-                     remote_file_id = ?2
-                 WHERE device_seq <= ?3 AND uploaded_ms IS NULL",
-                params![now_ms, &uploaded_env.id, max_seq],
-            )?;
-        }
-
-        let mut pulled_envelopes = 0usize;
-        let mut total_apply = SyncApplyReport::default();
+    fn download_remote_envelopes(
+        &self,
+        token: &mut SealedOAuthToken,
+        remote_envelopes: Vec<DriveFileMeta>,
+        skip_env_name: Option<&str>,
+        now_ms: i64,
+    ) -> Result<Vec<SyncEnvelope>, SyncError> {
+        let mut envelopes = Vec::new();
         for env_meta in remote_envelopes {
             if !env_meta.name.to_ascii_lowercase().ends_with(".json") {
                 continue;
             }
             validate_safe_sync_entry_name(&format!("envelopes/{}", env_meta.name))?;
-            if env_meta.name == local_env_name {
+            if skip_env_name.is_some_and(|skip| env_meta.name == skip) {
                 continue;
             }
             let bytes = self.download_file_bytes(
@@ -720,14 +1109,29 @@ impl<'a, H: SyncHttpClient, S: OAuthTokenStore> GoogleDriveClient<'a, H, S> {
                 MAX_SYNC_ENVELOPE_BYTES,
                 now_ms,
             )?;
-            let remote_env: SyncEnvelope = serde_json::from_slice(&bytes)?;
-            let rep = apply_sync_envelope(
-                conn,
-                layout,
-                &remote_env,
-                |req_sha| {
+            let envelope: SyncEnvelope = serde_json::from_slice(&bytes)?;
+            envelopes.push(envelope);
+        }
+        Ok(envelopes)
+    }
+
+    fn predownload_remote_blobs(
+        &self,
+        token: &mut SealedOAuthToken,
+        envelopes: &[SyncEnvelope],
+        remote_blob_by_sha: &BTreeMap<String, DriveFileMeta>,
+        skip_local_shas: &HashSet<String>,
+        now_ms: i64,
+    ) -> Result<HashMap<String, Vec<u8>>, SyncError> {
+        let mut downloaded = HashMap::new();
+        for envelope in envelopes {
+            for event in &envelope.events {
+                for req_sha in &event.required_blob_sha256s {
+                    if skip_local_shas.contains(req_sha) || downloaded.contains_key(req_sha) {
+                        continue;
+                    }
                     let Some(blob_meta) = remote_blob_by_sha.get(req_sha) else {
-                        return Ok(None);
+                        continue;
                     };
                     let blob_bytes = self.download_file_bytes(
                         token,
@@ -735,30 +1139,20 @@ impl<'a, H: SyncHttpClient, S: OAuthTokenStore> GoogleDriveClient<'a, H, S> {
                         MAX_BLOB_DOWNLOAD_BYTES as usize,
                         now_ms,
                     )?;
-                    Ok(Some(blob_bytes))
-                },
-                now_ms,
-            )?;
-            pulled_envelopes += 1;
-            merge_apply_report(&mut total_apply, &rep);
+                    downloaded.insert(req_sha.clone(), blob_bytes);
+                }
+            }
         }
-
-        Ok(SyncRunReport {
-            uploaded_events: pending_count,
-            uploaded_blobs,
-            pulled_envelopes,
-            apply_report: total_apply,
-            synced_at_ms: now_ms,
-        })
+        Ok(downloaded)
     }
 
-    fn ensure_sync_folders(
+    fn ensure_sync_folders_unlocked(
         &self,
-        conn: &Connection,
         token: &mut SealedOAuthToken,
+        cached_root_id: Option<&str>,
         now_ms: i64,
     ) -> Result<SyncFolders, SyncError> {
-        let root_id = self.ensure_root_folder(conn, token, now_ms)?;
+        let root_id = self.resolve_root_folder_unlocked(token, cached_root_id, now_ms)?;
         let sync_id = self.ensure_child_folder(token, &root_id, "sync", now_ms)?;
         let envelopes_id = self.ensure_child_folder(token, &sync_id, "envelopes", now_ms)?;
         let blobs_id = self.ensure_child_folder(token, &sync_id, "blobs", now_ms)?;
@@ -770,21 +1164,13 @@ impl<'a, H: SyncHttpClient, S: OAuthTokenStore> GoogleDriveClient<'a, H, S> {
         })
     }
 
-    fn ensure_root_folder(
+    fn resolve_root_folder_unlocked(
         &self,
-        conn: &Connection,
         token: &mut SealedOAuthToken,
+        cached_root_id: Option<&str>,
         now_ms: i64,
     ) -> Result<String, SyncError> {
-        let existing_id: Option<String> = conn
-            .query_row(
-                "SELECT drive_folder_id FROM sync_device_state WHERE singleton_id = 1",
-                [],
-                |r| r.get(0),
-            )
-            .optional()?
-            .flatten();
-        if let Some(id) = existing_id
+        if let Some(id) = cached_root_id
             && !id.trim().is_empty()
         {
             let check_url = format!(
@@ -809,20 +1195,7 @@ impl<'a, H: SyncHttpClient, S: OAuthTokenStore> GoogleDriveClient<'a, H, S> {
             }
         }
 
-        let folder_id = self.find_or_create_folder(
-            token,
-            "root",
-            &self.config.drive_folder_name,
-            now_ms,
-        )?;
-        conn.execute(
-            "UPDATE sync_device_state
-             SET drive_folder_id = ?1,
-                 updated_ms = MAX(updated_ms, ?2)
-             WHERE singleton_id = 1",
-            params![&folder_id, now_ms],
-        )?;
-        Ok(folder_id)
+        self.find_or_create_folder(token, "root", &self.config.drive_folder_name, now_ms)
     }
 
     fn ensure_child_folder(
@@ -1071,7 +1444,9 @@ impl<'a, H: SyncHttpClient, S: OAuthTokenStore> GoogleDriveClient<'a, H, S> {
         now_ms: i64,
     ) -> Result<HttpResponse, SyncError> {
         set_bearer_header(&mut request.headers, &token.access_token);
-        let resp = self.http.execute_to_file(request.clone(), dest_path, max_bytes)?;
+        let resp = self
+            .http
+            .execute_to_file(request.clone(), dest_path, max_bytes)?;
         if resp.status == 401 {
             let refreshed = refresh_access_token(
                 self.http,
@@ -1093,7 +1468,6 @@ impl<'a, H: SyncHttpClient, S: OAuthTokenStore> GoogleDriveClient<'a, H, S> {
 }
 
 struct SyncFolders {
-    #[allow(dead_code)]
     root_id: String,
     #[allow(dead_code)]
     sync_id: String,
@@ -1106,7 +1480,9 @@ fn set_bearer_header(headers: &mut Vec<(String, String)>, access_token: &str) {
     headers.push(("Authorization".to_string(), format!("Bearer {access_token}")));
 }
 
-fn index_remote_blobs(files: &[DriveFileMeta]) -> Result<BTreeMap<String, DriveFileMeta>, SyncError> {
+fn index_remote_blobs(
+    files: &[DriveFileMeta],
+) -> Result<BTreeMap<String, DriveFileMeta>, SyncError> {
     let mut map = BTreeMap::new();
     for f in files {
         validate_safe_sync_entry_name(&format!("blobs/{}", f.name))?;
@@ -1115,6 +1491,44 @@ fn index_remote_blobs(files: &[DriveFileMeta]) -> Result<BTreeMap<String, DriveF
         }
     }
     Ok(map)
+}
+
+fn load_cached_root_folder_id(conn: &Connection) -> Result<Option<String>, SyncError> {
+    let id = conn
+        .query_row(
+            "SELECT drive_folder_id FROM sync_device_state WHERE singleton_id = 1",
+            [],
+            |r| r.get::<_, Option<String>>(0),
+        )
+        .optional()?
+        .flatten();
+    Ok(id)
+}
+
+fn persist_root_folder_id(
+    conn: &Connection,
+    folder_id: &str,
+    now_ms: i64,
+) -> Result<(), SyncError> {
+    conn.execute(
+        "UPDATE sync_device_state
+         SET drive_folder_id = ?1,
+             updated_ms = MAX(updated_ms, ?2)
+         WHERE singleton_id = 1",
+        params![folder_id, now_ms],
+    )?;
+    Ok(())
+}
+
+fn load_sync_status_opt(conn: &Connection) -> Result<Option<SyncStatusKind>, SyncError> {
+    let raw = conn
+        .query_row(
+            "SELECT sync_status FROM sync_device_state WHERE singleton_id = 1",
+            [],
+            |r| r.get::<_, String>(0),
+        )
+        .optional()?;
+    Ok(raw.map(|s| SyncStatusKind::from_db_str(&s)))
 }
 
 fn load_sync_status(conn: &Connection) -> Result<SyncStatusKind, SyncError> {
@@ -1126,10 +1540,20 @@ fn load_sync_status(conn: &Connection) -> Result<SyncStatusKind, SyncError> {
     Ok(SyncStatusKind::from_db_str(&raw))
 }
 
+fn check_books_not_paused(conn: &Connection) -> Result<(), SyncError> {
+    if load_sync_status_opt(conn)? == Some(SyncStatusKind::PausedAfterRestore) {
+        return Err(SyncError::PausedAfterRestore);
+    }
+    Ok(())
+}
+
 fn mark_auth_required(conn: &Connection, now_ms: i64, code: &str) -> Result<(), SyncError> {
     conn.execute(
         "UPDATE sync_device_state
-         SET sync_status = 'auth_required',
+         SET sync_status = CASE
+                 WHEN sync_status = 'paused_after_restore' THEN 'paused_after_restore'
+                 ELSE 'auth_required'
+             END,
              last_error_code = ?1,
              updated_ms = MAX(updated_ms, ?2)
          WHERE singleton_id = 1",
@@ -1141,7 +1565,10 @@ fn mark_auth_required(conn: &Connection, now_ms: i64, code: &str) -> Result<(), 
 fn mark_sync_error(conn: &Connection, now_ms: i64, code: &str) -> Result<(), SyncError> {
     conn.execute(
         "UPDATE sync_device_state
-         SET sync_status = 'error',
+         SET sync_status = CASE
+                 WHEN sync_status = 'paused_after_restore' THEN 'paused_after_restore'
+                 ELSE 'error'
+             END,
              last_error_code = ?1,
              updated_ms = MAX(updated_ms, ?2)
          WHERE singleton_id = 1",

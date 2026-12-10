@@ -275,14 +275,12 @@ pub fn fetch_drive_account_info(
     })
 }
 
-/// Exchanges a Google authorization code using PKCE `code_verifier` and persists the sealed token
-/// and `sync_device_state` status.
-#[allow(clippy::too_many_arguments)]
-pub fn exchange_code_and_persist(
+/// Exchanges a Google authorization code using PKCE `code_verifier`, fetches account info,
+/// and persists the sealed token without touching SQLite.
+pub fn exchange_code_for_sealed_token(
     http: &dyn SyncHttpClient,
     config: &OAuthBuildConfig,
     token_store: &dyn OAuthTokenStore,
-    conn: &Connection,
     code: &str,
     code_verifier: &str,
     redirect_uri: &str,
@@ -332,33 +330,69 @@ pub fn exchange_code_and_persist(
         refresh_token: parsed.refresh_token,
         expires_at_ms: now_ms + expires_in_ms,
         scope: parsed.scope.unwrap_or_else(|| DRIVE_FILE_SCOPE.to_string()),
-        account_email: account_email.clone(),
-        account_name: account_name.clone(),
+        account_email,
+        account_name,
         updated_ms: now_ms,
     };
     token_store.save(&token)?;
+    Ok(token)
+}
 
-    let label = account_email.or(account_name);
+/// Updates `sync_device_state` after OAuth sign-in while preserving any `paused_after_restore` lock.
+pub fn persist_signed_in_device_state(
+    conn: &Connection,
+    token: &SealedOAuthToken,
+    now_ms: i64,
+) -> Result<(), SyncError> {
+    let label = token.account_email.as_deref().or(token.account_name.as_deref());
     conn.execute(
         "UPDATE sync_device_state
-         SET sync_status = 'ready',
+         SET sync_status = CASE
+                 WHEN sync_status = 'paused_after_restore' THEN 'paused_after_restore'
+                 ELSE 'ready'
+             END,
              account_label = COALESCE(?1, account_label),
-             last_error_code = NULL,
+             last_error_code = CASE
+                 WHEN sync_status = 'paused_after_restore' THEN last_error_code
+                 ELSE NULL
+             END,
              updated_ms = MAX(updated_ms, ?2)
          WHERE singleton_id = 1",
         params![label, now_ms],
     )?;
+    Ok(())
+}
 
+/// Exchanges a Google authorization code using PKCE `code_verifier` and persists the sealed token
+/// and `sync_device_state` status.
+#[allow(clippy::too_many_arguments)]
+pub fn exchange_code_and_persist(
+    http: &dyn SyncHttpClient,
+    config: &OAuthBuildConfig,
+    token_store: &dyn OAuthTokenStore,
+    conn: &Connection,
+    code: &str,
+    code_verifier: &str,
+    redirect_uri: &str,
+    now_ms: i64,
+) -> Result<SealedOAuthToken, SyncError> {
+    let token = exchange_code_for_sealed_token(
+        http,
+        config,
+        token_store,
+        code,
+        code_verifier,
+        redirect_uri,
+        now_ms,
+    )?;
+    persist_signed_in_device_state(conn, &token, now_ms)?;
     Ok(token)
 }
 
-/// Revokes the stored token (best effort), clears sealed storage, and resets `sync_device_state`
-/// to `disabled` without deleting local study data.
-pub fn sign_out(
+/// Revokes any stored OAuth token (best effort) and clears sealed storage without holding a DB lock.
+pub fn revoke_and_delete_sealed_token(
     http: &dyn SyncHttpClient,
     token_store: &dyn OAuthTokenStore,
-    conn: &Connection,
-    now_ms: i64,
 ) -> Result<(), SyncError> {
     if let Ok(Some(token)) = token_store.load()
         && let Some(revoke_tok) = token
@@ -379,6 +413,14 @@ pub fn sign_out(
     }
 
     token_store.delete()?;
+    Ok(())
+}
+
+/// Resets `sync_device_state` to `disabled` after signing out without deleting local study data.
+pub fn persist_signed_out_device_state(
+    conn: &Connection,
+    now_ms: i64,
+) -> Result<(), SyncError> {
     conn.execute(
         "UPDATE sync_device_state
          SET sync_status = 'disabled',
@@ -392,20 +434,30 @@ pub fn sign_out(
     Ok(())
 }
 
-/// Performs interactive Windows Desktop OAuth 2.0 PKCE sign-in via a loopback TCP listener
-/// on `127.0.0.1:0` and `ShellExecuteW`.
-#[cfg(windows)]
-pub fn sign_in_desktop_loopback(
+/// Revokes the stored token (best effort), clears sealed storage, and resets `sync_device_state`
+/// to `disabled` without deleting local study data.
+pub fn sign_out(
     http: &dyn SyncHttpClient,
-    config: &OAuthBuildConfig,
     token_store: &dyn OAuthTokenStore,
     conn: &Connection,
     now_ms: i64,
+) -> Result<(), SyncError> {
+    revoke_and_delete_sealed_token(http, token_store)?;
+    persist_signed_out_device_state(conn, now_ms)
+}
+
+/// Performs interactive Windows Desktop OAuth 2.0 PKCE sign-in via a loopback TCP listener
+/// on `127.0.0.1:0` and `ShellExecuteW`, returning the sealed token without holding any SQLite lock.
+#[cfg(windows)]
+pub fn sign_in_desktop_loopback_http_only(
+    http: &dyn SyncHttpClient,
+    config: &OAuthBuildConfig,
+    token_store: &dyn OAuthTokenStore,
 ) -> Result<SealedOAuthToken, SyncError> {
     use std::io::{Read, Write};
     use std::net::TcpListener;
     use std::ptr::null;
-    use std::time::{Duration, Instant};
+    use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
     use windows_sys::Win32::UI::Shell::ShellExecuteW;
     use windows_sys::Win32::UI::WindowsAndMessaging::SW_SHOWNORMAL;
@@ -454,6 +506,7 @@ pub fn sign_in_desktop_loopback(
     }
 
     let deadline = Instant::now() + Duration::from_secs(180);
+    let mut bad_attempts = 0usize;
     loop {
         if Instant::now() >= deadline {
             return Err(SyncError::OAuthFailed(
@@ -463,15 +516,48 @@ pub fn sign_in_desktop_loopback(
 
         match listener.accept() {
             Ok((mut stream, _)) => {
-                let _ = stream.set_read_timeout(Some(Duration::from_secs(5)));
-                let mut buf = [0u8; 8192];
-                let n = stream.read(&mut buf).unwrap_or(0);
-                let req_str = String::from_utf8_lossy(&buf[..n]);
-                let first_line = req_str.lines().next().unwrap_or_default();
-                let target = first_line.split_whitespace().nth(1).unwrap_or_default();
+                // Inherit blocking semantics explicitly on Windows sockets after accept().
+                stream.set_nonblocking(false)?;
+                let _ = stream.set_read_timeout(Some(Duration::from_secs(2)));
+                let conn_deadline = Instant::now() + Duration::from_secs(5);
+                let mut buf = Vec::with_capacity(4096);
+                let mut chunk = [0u8; 1024];
+                while buf.len() < 8192 && Instant::now() < conn_deadline {
+                    match stream.read(&mut chunk) {
+                        Ok(0) => break,
+                        Ok(n) => {
+                            let take = n.min(8192 - buf.len());
+                            buf.extend_from_slice(&chunk[..take]);
+                            if buf.windows(4).any(|w| w == b"\r\n\r\n")
+                                || buf.windows(2).any(|w| w == b"\r\n")
+                            {
+                                break;
+                            }
+                        }
+                        Err(err)
+                            if matches!(
+                                err.kind(),
+                                std::io::ErrorKind::WouldBlock
+                                    | std::io::ErrorKind::TimedOut
+                                    | std::io::ErrorKind::Interrupted
+                            ) =>
+                        {
+                            continue;
+                        }
+                        Err(_) => break,
+                    }
+                }
 
-                // Ignore unrelated favicon requests cleanly while keeping listener open.
-                if !target.starts_with("/oauth2/callback") {
+                let req_str = String::from_utf8_lossy(&buf);
+                let first_line = req_str.lines().next().unwrap_or_default();
+                let mut parts = first_line.split_whitespace();
+                let method = parts.next().unwrap_or_default();
+                let target = parts.next().unwrap_or_default();
+
+                // Ignore unrelated browser requests (e.g. favicon.ico) cleanly while keeping listener open.
+                let is_callback = method == "GET"
+                    && (target == "/oauth2/callback" || target.starts_with("/oauth2/callback?"));
+                if !is_callback {
                     let _ = stream.write_all(
                         b"HTTP/1.1 404 Not Found\r\nConnection: close\r\nContent-Length: 0\r\n\r\n",
                     );
@@ -492,7 +578,11 @@ pub fn sign_in_desktop_loopback(
                         400,
                         "Phiên đăng nhập không hợp lệ — vui lòng thử lại từ ứng dụng.",
                     );
-                    return Err(SyncError::OAuthFailed("CSRF state mismatch".into()));
+                    bad_attempts += 1;
+                    if bad_attempts >= 16 {
+                        return Err(SyncError::OAuthFailed("repeated CSRF state mismatch".into()));
+                    }
+                    continue;
                 }
 
                 if let Some(err_val) = params.iter().find(|(k, _)| k == "error").map(|(_, v)| v) {
@@ -521,22 +611,37 @@ pub fn sign_in_desktop_loopback(
                     return Err(SyncError::OAuthFailed("missing authorization code".into()));
                 };
 
-                send_browser_html(
-                    &mut stream,
-                    200,
-                    "Đã kết nối Google Drive thành công. Bạn có thể đóng thẻ trình duyệt này và quay lại ứng dụng.",
-                );
+                let exchange_now_ms = SystemTime::now()
+                    .duration_since(UNIX_EPOCH)
+                    .map(|d| i64::try_from(d.as_millis()).unwrap_or(i64::MAX))
+                    .unwrap_or(0);
 
-                return exchange_code_and_persist(
+                match exchange_code_for_sealed_token(
                     http,
                     config,
                     token_store,
-                    conn,
                     &code,
                     &verifier,
                     &redirect_uri,
-                    now_ms,
-                );
+                    exchange_now_ms,
+                ) {
+                    Ok(token) => {
+                        send_browser_html(
+                            &mut stream,
+                            200,
+                            "Đã kết nối Google Drive thành công. Bạn có thể đóng thẻ trình duyệt này và quay lại ứng dụng.",
+                        );
+                        return Ok(token);
+                    }
+                    Err(err) => {
+                        send_browser_html(
+                            &mut stream,
+                            500,
+                            "Không thể hoàn tất xác thực Google Drive. Vui lòng quay lại ứng dụng để xem chi tiết.",
+                        );
+                        return Err(err);
+                    }
+                }
             }
             Err(err) if err.kind() == std::io::ErrorKind::WouldBlock => {
                 std::thread::sleep(Duration::from_millis(50));
@@ -546,13 +651,31 @@ pub fn sign_in_desktop_loopback(
     }
 }
 
+/// Interactive loopback sign-in convenience wrapper that also updates `sync_device_state`.
+#[cfg(windows)]
+pub fn sign_in_desktop_loopback(
+    http: &dyn SyncHttpClient,
+    config: &OAuthBuildConfig,
+    token_store: &dyn OAuthTokenStore,
+    conn: &Connection,
+    now_ms: i64,
+) -> Result<SealedOAuthToken, SyncError> {
+    let token = sign_in_desktop_loopback_http_only(http, config, token_store)?;
+    persist_signed_in_device_state(conn, &token, now_ms)?;
+    Ok(token)
+}
+
 #[cfg(windows)]
 fn send_browser_html(stream: &mut std::net::TcpStream, status: u16, message: &str) {
     use std::io::Write;
     let body = format!(
         "<!doctype html><html lang=\"vi\"><head><meta charset=\"utf-8\"><title>Anesthesia Study Hub</title></head><body style=\"font-family:system-ui,sans-serif;padding:40px;color:#111\"><p>{message}</p></body></html>"
     );
-    let status_text = if status == 200 { "OK" } else { "Bad Request" };
+    let status_text = match status {
+        200 => "OK",
+        500 => "Internal Server Error",
+        _ => "Bad Request",
+    };
     let header = format!(
         "HTTP/1.1 {status} {status_text}\r\nContent-Type: text/html; charset=utf-8\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
         body.len()

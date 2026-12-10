@@ -7,7 +7,7 @@ use ash_core::flashcards::media::ingest_flashcard_image_bytes;
 use ash_core::flashcards::store::{
     DEFAULT_DECK_ID, FLASHCARD_FTS_ENTITY_KIND, get_flashcard, upsert_flashcard_fts,
 };
-use ash_core::flashcards::{FlashcardCardType, FlashcardSourceKind, ensure_default_deck};
+use ash_core::flashcards::{FlashcardCardType, FlashcardSourceKind};
 use ash_core::library::store::{
     LIBRARY_BOOKMARK_FTS_ENTITY_KIND, LIBRARY_HIGHLIGHT_FTS_ENTITY_KIND, LibraryBookmarkRecord,
     LibraryHighlightRecord, NormalizedHighlightRect, get_library_book, upsert_book_fts,
@@ -16,7 +16,6 @@ use ash_core::library::store::{
 use ash_core::srs::{
     RatingSource, SrsCardStateKind, SrsRating, ensure_flashcard_srs_card, ensure_qbank_srs_card,
     flashcard_card_id, qbank_card_id, recompute_srs_card_from_logs_in_tx,
-    set_srs_card_suspended_in_tx,
 };
 use ash_storage::StorageLayout;
 use rusqlite::{Connection, OptionalExtension, TransactionBehavior, params};
@@ -331,6 +330,21 @@ where
         }
     }
 
+    let envelope_parent_by_log_id: HashMap<String, Option<String>> = envelope
+        .events
+        .iter()
+        .filter(|e| e.event_type == "review_log")
+        .filter_map(|e| {
+            let id = e.payload.get("id")?.as_str()?.to_string();
+            let sup = e
+                .payload
+                .get("supersedesLogId")
+                .and_then(Value::as_str)
+                .map(ToString::to_string);
+            Some((id, sup))
+        })
+        .collect();
+
     let ordered_indices = topological_sort_events(&envelope.events);
     let tx = conn.transaction_with_behavior(TransactionBehavior::Immediate)?;
     let mut replay_card_ids: BTreeSet<String> = BTreeSet::new();
@@ -365,6 +379,7 @@ where
             &envelope.source_device_id,
             event,
             now_ms,
+            &envelope_parent_by_log_id,
             &mut replay_card_ids,
             &mut report,
         )?;
@@ -509,18 +524,46 @@ fn record_applied_event(
     Ok(())
 }
 
+fn ensure_default_deck_no_outbox_in_tx(tx: &Connection) -> Result<(), SyncError> {
+    tx.execute(
+        "INSERT OR IGNORE INTO flashcard_decks (
+            id, name, description, color_token, sort_order, is_default,
+            created_ms, updated_ms, deleted_at_ms
+         ) VALUES (?1, 'Bộ thẻ mặc định', NULL, 'teal', 0, 1, 0, 0, NULL)",
+        params![DEFAULT_DECK_ID],
+    )?;
+    Ok(())
+}
+
+fn set_srs_card_suspended_no_outbox_in_tx(
+    tx: &Connection,
+    card_id: &str,
+    is_suspended: bool,
+    now_ms: i64,
+) -> Result<(), SyncError> {
+    tx.execute(
+        "UPDATE srs_cards
+         SET is_suspended = ?1,
+             updated_ms = MAX(updated_ms, ?2)
+         WHERE card_id = ?3",
+        params![i64::from(is_suspended), now_ms.max(0), card_id],
+    )?;
+    Ok(())
+}
+
 fn apply_single_event(
     tx: &Connection,
     source_device_id: &str,
     event: &SyncEventRecord,
     now_ms: i64,
+    envelope_parent_by_log_id: &HashMap<String, Option<String>>,
     replay_card_ids: &mut BTreeSet<String>,
     report: &mut SyncApplyReport,
 ) -> Result<ApplyOutcome, SyncError> {
     match event.event_type.as_str() {
-        "deck_upsert" => apply_deck_upsert(tx, &event.payload, now_ms),
+        "deck_upsert" => apply_deck_upsert(tx, &event.payload),
         "deck_tombstone" => apply_deck_tombstone(tx, &event.payload, now_ms),
-        "flashcard_upsert" => apply_flashcard_upsert(tx, &event.payload, now_ms),
+        "flashcard_upsert" => apply_flashcard_upsert(tx, &event.payload),
         "flashcard_tombstone" => apply_flashcard_tombstone(tx, &event.payload, now_ms),
         "book_metadata" => apply_book_metadata(tx, &event.payload),
         "reading_position" => apply_reading_position(tx, &event.payload),
@@ -529,7 +572,13 @@ fn apply_single_event(
         "highlight_upsert" => apply_highlight_upsert(tx, &event.payload, now_ms),
         "highlight_tombstone" => apply_highlight_tombstone(tx, &event.payload, now_ms),
         "session_completed" => apply_session_completed(tx, &event.payload, report),
-        "review_log" => apply_review_log(tx, source_device_id, &event.payload, replay_card_ids),
+        "review_log" => apply_review_log(
+            tx,
+            source_device_id,
+            &event.payload,
+            envelope_parent_by_log_id,
+            replay_card_ids,
+        ),
         "card_suspended" => apply_card_suspended(tx, &event.payload),
         other => Err(SyncError::InvalidEnvelope(format!(
             "unknown sync event_type: {other}"
@@ -585,7 +634,6 @@ fn upsert_tombstone(
 fn apply_deck_upsert(
     tx: &Connection,
     payload_val: &Value,
-    now_ms: i64,
 ) -> Result<ApplyOutcome, SyncError> {
     let p: DeckUpsertPayload = serde_json::from_value(payload_val.clone())?;
     if p.id.trim().is_empty() || p.name.trim().is_empty() {
@@ -617,7 +665,7 @@ fn apply_deck_upsert(
     }
 
     if p.id == DEFAULT_DECK_ID {
-        ensure_default_deck(tx, now_ms)?;
+        ensure_default_deck_no_outbox_in_tx(tx)?;
     }
 
     tx.execute(
@@ -755,7 +803,6 @@ fn resolve_question_id_and_revision(
 fn apply_flashcard_upsert(
     tx: &Connection,
     payload_val: &Value,
-    now_ms: i64,
 ) -> Result<ApplyOutcome, SyncError> {
     let p: FlashcardUpsertPayload = serde_json::from_value(payload_val.clone())?;
     if p.id.trim().is_empty() || p.front.trim().is_empty() {
@@ -798,7 +845,7 @@ fn apply_flashcard_upsert(
         if deck_active.is_some() {
             p.deck_id.clone()
         } else {
-            ensure_default_deck(tx, now_ms)?;
+            ensure_default_deck_no_outbox_in_tx(tx)?;
             DEFAULT_DECK_ID.to_string()
         }
     };
@@ -918,7 +965,7 @@ fn apply_flashcard_tombstone(
             )
             .optional()?;
         if has_srs.is_some() {
-            set_srs_card_suspended_in_tx(tx, &srs_id, true, p.deleted_at_ms.max(0))?;
+            set_srs_card_suspended_no_outbox_in_tx(tx, &srs_id, true, p.deleted_at_ms.max(0))?;
         }
         fts::delete_search_document(tx, FLASHCARD_FTS_ENTITY_KIND, &p.id)?;
     }
@@ -1057,21 +1104,27 @@ fn apply_bookmark_upsert(
     _now_ms: i64,
 ) -> Result<ApplyOutcome, SyncError> {
     let p: BookmarkUpsertPayload = serde_json::from_value(payload_val.clone())?;
-    if let Some(tomb_ms) = tombstone_deleted_at(tx, "library_bookmark", &p.id)? {
+    let tomb_to_clear = if let Some(tomb_ms) = tombstone_deleted_at(tx, "library_bookmark", &p.id)? {
         if tomb_ms >= p.updated_ms {
             return Ok(ApplyOutcome::Skipped);
         }
-        tx.execute(
-            "DELETE FROM sync_tombstones WHERE entity_kind = 'library_bookmark' AND entity_id = ?1",
-            params![&p.id],
-        )?;
-    }
+        true
+    } else {
+        false
+    };
 
     let Some((local_book_id, book_title, page_count)) =
         resolve_local_book_id(tx, &p.book_id, &p.book_file_sha256)?
     else {
         return Ok(ApplyOutcome::Deferred);
     };
+
+    if tomb_to_clear {
+        tx.execute(
+            "DELETE FROM sync_tombstones WHERE entity_kind = 'library_bookmark' AND entity_id = ?1",
+            params![&p.id],
+        )?;
+    }
 
     let existing: Option<(i64, Option<i64>)> = tx
         .query_row(
@@ -1171,21 +1224,27 @@ fn apply_highlight_upsert(
     _now_ms: i64,
 ) -> Result<ApplyOutcome, SyncError> {
     let p: HighlightUpsertPayload = serde_json::from_value(payload_val.clone())?;
-    if let Some(tomb_ms) = tombstone_deleted_at(tx, "library_highlight", &p.id)? {
+    let tomb_to_clear = if let Some(tomb_ms) = tombstone_deleted_at(tx, "library_highlight", &p.id)? {
         if tomb_ms >= p.updated_ms {
             return Ok(ApplyOutcome::Skipped);
         }
-        tx.execute(
-            "DELETE FROM sync_tombstones WHERE entity_kind = 'library_highlight' AND entity_id = ?1",
-            params![&p.id],
-        )?;
-    }
+        true
+    } else {
+        false
+    };
 
     let Some((local_book_id, book_title, page_count)) =
         resolve_local_book_id(tx, &p.book_id, &p.book_file_sha256)?
     else {
         return Ok(ApplyOutcome::Deferred);
     };
+
+    if tomb_to_clear {
+        tx.execute(
+            "DELETE FROM sync_tombstones WHERE entity_kind = 'library_highlight' AND entity_id = ?1",
+            params![&p.id],
+        )?;
+    }
 
     let existing: Option<(i64, Option<i64>)> = tx
         .query_row(
@@ -1598,6 +1657,7 @@ fn apply_review_log(
     tx: &Connection,
     source_device_id: &str,
     payload_val: &Value,
+    envelope_parent_by_log_id: &HashMap<String, Option<String>>,
     replay_card_ids: &mut BTreeSet<String>,
 ) -> Result<ApplyOutcome, SyncError> {
     let p: ReviewLogPayload = serde_json::from_value(payload_val.clone())?;
@@ -1665,7 +1725,29 @@ fn apply_review_log(
     let effective_supersedes = match p.supersedes_log_id.as_deref() {
         None => None,
         Some(parent_id) => {
-            match resolve_supersedes_target_in_tx(tx, parent_id, p.created_ms, &p.id)? {
+            let mut anchor_id = parent_id.to_string();
+            let mut visited = HashSet::new();
+            visited.insert(anchor_id.clone());
+            loop {
+                let exists_in_db: Option<i64> = tx
+                    .query_row(
+                        "SELECT 1 FROM srs_review_logs WHERE id = ?1",
+                        params![&anchor_id],
+                        |r| r.get(0),
+                    )
+                    .optional()?;
+                if exists_in_db.is_some() {
+                    break;
+                }
+                if let Some(Some(next_parent)) = envelope_parent_by_log_id.get(&anchor_id)
+                    && visited.insert(next_parent.clone())
+                {
+                    anchor_id = next_parent.clone();
+                } else {
+                    return Ok(ApplyOutcome::Deferred);
+                }
+            }
+            match resolve_supersedes_target_in_tx(tx, &anchor_id, p.created_ms, &p.id)? {
                 SupersedesResolution::Target(target) => Some(target),
                 SupersedesResolution::MissingParent => return Ok(ApplyOutcome::Deferred),
                 SupersedesResolution::LostTie => return Ok(ApplyOutcome::Skipped),
@@ -1746,18 +1828,32 @@ fn apply_review_log(
 
 fn apply_card_suspended(tx: &Connection, payload_val: &Value) -> Result<ApplyOutcome, SyncError> {
     let p: CardSuspendedPayload = serde_json::from_value(payload_val.clone())?;
-    let local_card_id = match p.card_kind.as_str() {
+    enum SuspendTarget {
+        Flashcard(String),
+        QBank { question_id: i64, revision_id: i64 },
+    }
+
+    let (local_card_id, target) = match p.card_kind.as_str() {
         "flashcard" => {
             let Some(fc_id) = p.flashcard_id.as_deref() else {
                 return Err(SyncError::InvalidEnvelope(
                     "flashcard card_suspended missing flashcard_id".into(),
                 ));
             };
-            let Some(cid) = ensure_flashcard_srs_card_including_deleted(tx, fc_id, p.updated_ms)?
-            else {
+            let fc_exists: Option<i64> = tx
+                .query_row(
+                    "SELECT 1 FROM flashcards WHERE id = ?1",
+                    params![fc_id],
+                    |r| r.get(0),
+                )
+                .optional()?;
+            if fc_exists.is_none() {
                 return Ok(ApplyOutcome::Deferred);
-            };
-            cid
+            }
+            (
+                flashcard_card_id(fc_id),
+                SuspendTarget::Flashcard(fc_id.to_string()),
+            )
         }
         "qbank" => {
             let Some(ref q_key) = p.question_key else {
@@ -1765,7 +1861,7 @@ fn apply_card_suspended(tx: &Connection, payload_val: &Value) -> Result<ApplyOut
                     "qbank card_suspended missing question_key".into(),
                 ));
             };
-            let Some((question_id, _)) = resolve_question_id_and_revision(tx, q_key)? else {
+            let Some((question_id, revision_id)) = resolve_question_id_and_revision(tx, q_key)? else {
                 return Ok(ApplyOutcome::Deferred);
             };
             let source_id: i64 = tx.query_row(
@@ -1773,7 +1869,13 @@ fn apply_card_suspended(tx: &Connection, payload_val: &Value) -> Result<ApplyOut
                 params![question_id],
                 |r| r.get(0),
             )?;
-            qbank_card_id(source_id, &q_key.external_id)
+            (
+                qbank_card_id(source_id, &q_key.external_id),
+                SuspendTarget::QBank {
+                    question_id,
+                    revision_id,
+                },
+            )
         }
         _ => return Ok(ApplyOutcome::Skipped),
     };
@@ -1785,13 +1887,27 @@ fn apply_card_suspended(tx: &Connection, payload_val: &Value) -> Result<ApplyOut
             |r| r.get(0),
         )
         .optional()?;
-    let Some(ex_updated) = existing_updated else {
-        return Ok(ApplyOutcome::Deferred);
-    };
-    if ex_updated >= p.updated_ms {
-        return Ok(ApplyOutcome::Skipped);
+
+    if let Some(ex_updated) = existing_updated {
+        if ex_updated >= p.updated_ms {
+            return Ok(ApplyOutcome::Skipped);
+        }
+    } else {
+        match target {
+            SuspendTarget::Flashcard(fc_id) => {
+                if ensure_flashcard_srs_card_including_deleted(tx, &fc_id, p.updated_ms)?.is_none() {
+                    return Ok(ApplyOutcome::Deferred);
+                }
+            }
+            SuspendTarget::QBank {
+                question_id,
+                revision_id,
+            } => {
+                ensure_qbank_srs_card(tx, question_id, revision_id, p.updated_ms.max(0))?;
+            }
+        }
     }
 
-    set_srs_card_suspended_in_tx(tx, &local_card_id, p.is_suspended, p.updated_ms)?;
+    set_srs_card_suspended_no_outbox_in_tx(tx, &local_card_id, p.is_suspended, p.updated_ms)?;
     Ok(ApplyOutcome::Applied)
 }

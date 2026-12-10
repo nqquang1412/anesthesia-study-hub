@@ -166,7 +166,37 @@ pub fn create_backup_zip(
     let snap_db_path = stage_dir.join(DB_FILENAME);
     let schema_version = create_consistent_db_snapshot(conn, &snap_db_path)?;
 
-    let mut source_entries: Vec<(String, PathBuf)> = vec![(DB_ARCHIVE_PATH.to_string(), snap_db_path)];
+    finalize_backup_zip_from_stage(
+        layout,
+        dest_parent,
+        &snap_db_path,
+        schema_version,
+        dest_zip,
+        options,
+        now_rfc3339,
+    )
+}
+
+/// Verifies integrity and writes a consistent standalone SQLite snapshot for backup packaging.
+pub fn snapshot_database_for_backup(
+    conn: &Connection,
+    snap_db_path: &Path,
+) -> Result<i32, BackupError> {
+    verify_database_integrity(conn)?;
+    create_consistent_db_snapshot(conn, snap_db_path)
+}
+
+fn finalize_backup_zip_from_stage(
+    layout: &StorageLayout,
+    dest_parent: &Path,
+    snap_db_path: &Path,
+    schema_version: i32,
+    dest_zip: &Path,
+    options: BackupOptions,
+    now_rfc3339: &str,
+) -> Result<BackupResult, BackupError> {
+    let mut source_entries: Vec<(String, PathBuf)> =
+        vec![(DB_ARCHIVE_PATH.to_string(), snap_db_path.to_path_buf())];
     collect_dir_files(&layout.media_svg_dir, "media/svg", &mut source_entries)?;
     collect_dir_files(
         &layout.media_flashcards_dir,
@@ -448,6 +478,84 @@ pub fn prune_verified_backups(backups_dir: &Path, keep_count: usize) -> Result<u
     }
 
     Ok(deleted)
+}
+
+/// Runs `ensure_daily_auto_backup` while holding a DB lock only during `snapshot_fn` (avoiding
+/// blocking UI/study queries across backup folder scans, ZIP compression, and pruning).
+pub fn ensure_daily_auto_backup_with_snapshot<F>(
+    layout: &StorageLayout,
+    now_epoch_ms: i64,
+    keep_count: usize,
+    snapshot_fn: F,
+) -> Result<AutoBackupOutcome, BackupError>
+where
+    F: FnOnce(&Path) -> Result<i32, BackupError>,
+{
+    if now_epoch_ms < 0 {
+        return Err(BackupError::InvalidArchive(
+            "now_epoch_ms must be non-negative".into(),
+        ));
+    }
+
+    let today_ymd = utc_date_ymd(now_epoch_ms);
+    let existing_candidates = scan_verified_backup_candidates(&layout.backups_dir)?;
+    if let Some(existing_today) = existing_candidates
+        .iter()
+        .rev()
+        .find(|c| c.created_at.utc_date_ymd() == today_ymd)
+    {
+        return Ok(AutoBackupOutcome {
+            created: false,
+            backup: None,
+            existing_today_path: Some(existing_today.path.clone()),
+            pruned_count: 0,
+            verified_count: existing_candidates.len(),
+        });
+    }
+
+    validate_layout_dirs(layout)?;
+    let now_rfc3339 = format_epoch_ms_utc(now_epoch_ms);
+    let file_stamp = format_utc_file_stamp(now_epoch_ms);
+    let mut dest_zip = layout
+        .backups_dir
+        .join(format!("ash_backup_auto_{file_stamp}.zip"));
+    if dest_zip.exists() {
+        dest_zip = layout
+            .backups_dir
+            .join(format!("ash_backup_auto_{file_stamp}_{}.zip", Uuid::new_v4().simple()));
+    }
+
+    let dest_parent = ensure_safe_dest_parent(&dest_zip)?;
+    check_existing_not_symlink(&dest_zip, false)?;
+    let stage_dir = layout
+        .tmp_dir
+        .join(format!("backup_stage_{}", Uuid::new_v4()));
+    fs::create_dir(&stage_dir)?;
+    let _stage_guard = TempDirGuard::new(stage_dir.clone());
+    let snap_db_path = stage_dir.join(DB_FILENAME);
+
+    let schema_version = snapshot_fn(&snap_db_path)?;
+    let backup = finalize_backup_zip_from_stage(
+        layout,
+        dest_parent,
+        &snap_db_path,
+        schema_version,
+        &dest_zip,
+        BackupOptions {
+            include_pdfs: false,
+        },
+        &now_rfc3339,
+    )?;
+    let pruned_count = prune_verified_backups(&layout.backups_dir, keep_count.max(1))?;
+    let verified_count = scan_verified_backup_candidates(&layout.backups_dir)?.len();
+
+    Ok(AutoBackupOutcome {
+        created: true,
+        backup: Some(backup),
+        existing_today_path: Some(dest_zip),
+        pruned_count,
+        verified_count,
+    })
 }
 
 /// Ensures one verified non-PDF backup exists for today's UTC date (`YYYY-MM-DD`) and retains
