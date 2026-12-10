@@ -95,6 +95,210 @@ export interface RestoreResult {
   schemaVersion: number;
   restoredFiles: number;
   restoredPdfs: number;
+  syncPaused?: boolean;
+}
+
+export interface QueueSummary {
+  qbankDueCount: number;
+  flashcardDueCount: number;
+  totalDueCount: number;
+  qbankTotalCount: number;
+  flashcardTotalCount: number;
+  suspendedCount: number;
+}
+
+export interface ActiveSessionCard {
+  id: string;
+  mode: string;
+  status: string;
+  title: string;
+  answeredCount: number;
+  totalItems: number;
+  currentItemOrdinal: number;
+  remainingMs: number | null;
+  updatedAtUtc: string;
+}
+
+export interface RecentBookCard {
+  bookId: string;
+  title: string;
+  authors: string;
+  pageIndex: number;
+  pageCount: number;
+  lastOpenedMs: number;
+}
+
+export interface AccuracyMetric {
+  correct: number;
+  total: number;
+  percent: number | null;
+  recent30dCorrect: number;
+  recent30dTotal: number;
+  recent30dPercent: number | null;
+  prev30dCorrect: number;
+  prev30dTotal: number;
+  prev30dPercent: number | null;
+  deltaPercent: number | null;
+}
+
+export interface RetentionMetric {
+  passed: number;
+  total: number;
+  percent: number | null;
+  prev30dPassed: number;
+  prev30dTotal: number;
+  prev30dPercent: number | null;
+  deltaPercent: number | null;
+}
+
+export interface MasteryBreakdown {
+  mastered: number;
+  learning: number;
+  needsReview: number;
+  unseen: number;
+  totalActive: number;
+}
+
+export interface ModuleCompetencyRow {
+  externalId: string;
+  code: number;
+  name: string;
+  orderIndex: number;
+  totalQuestions: number;
+  mastered: number;
+  learning: number;
+  needsReview: number;
+  unseen: number;
+  dueSrsCount: number;
+  attemptsCorrect: number;
+  attemptsTotal: number;
+  accuracyPercent: number | null;
+}
+
+export interface DailyTrendPoint {
+  dateYmd: string;
+  labelDm: string;
+  attemptsTotal: number;
+  attemptsCorrect: number;
+  accuracyPercent: number | null;
+  srsReviews: number;
+  srsPassed: number;
+  srsRetentionPercent: number | null;
+  activityTotal: number;
+}
+
+export interface HeatmapDayCell {
+  dateYmd: string;
+  weekdayMon0: number;
+  weekIndex: number;
+  attemptsCount: number;
+  srsReviewsCount: number;
+  totalActivity: number;
+  intensityLevel: number;
+}
+
+export interface ForecastDayBucket {
+  dayOffset: number;
+  dateYmd: string;
+  labelShort: string;
+  qbankDue: number;
+  flashcardDue: number;
+  totalDue: number;
+  isToday: boolean;
+}
+
+export interface DashboardSnapshot {
+  generatedEpochMs: number;
+  tzOffsetMinutes: number;
+  queue: QueueSummary;
+  resumableSessions: ActiveSessionCard[];
+  recentBook: RecentBookCard | null;
+  tutorAccuracy: AccuracyMetric;
+  examScore: AccuracyMetric;
+  fsrsRetention30d: RetentionMetric;
+  mastery: MasteryBreakdown;
+  modules: ModuleCompetencyRow[];
+  trend30d: DailyTrendPoint[];
+  heatmap26w: HeatmapDayCell[];
+  currentStreakDays: number;
+  longestStreakDays: number;
+  forecast7d: ForecastDayBucket[];
+  forecastOverdueCount: number;
+}
+
+export type SyncStatusKind =
+  | 'disabled'
+  | 'ready'
+  | 'pausedAfterRestore'
+  | 'authRequired'
+  | 'error';
+
+export interface SyncDeviceStatusDto {
+  deviceId: string;
+  syncStatus: SyncStatusKind;
+  driveFolderId: string | null;
+  driveFolderName: string;
+  accountLabel: string | null;
+  pendingOutboxCount: number;
+  appliedEventsCount: number;
+  lastSuccessfulSyncMs: number | null;
+  lastErrorCode: string | null;
+  oauthConfigured: boolean;
+  hasSealedToken: boolean;
+}
+
+export interface SyncApplyReport {
+  envelopesProcessed: number;
+  eventsApplied: number;
+  eventsSkipped: number;
+  eventsDeferred: number;
+  blobsImported: number;
+  fsrsCardsReplayed: number;
+  sessionsImported: number;
+}
+
+export interface LocalSyncExportResult {
+  archivePath: string;
+  archiveSha256: string;
+  archiveBytes: number;
+  eventCount: number;
+  blobCount: number;
+}
+
+export interface SyncRunReport {
+  uploadedEvents: number;
+  uploadedBlobs: number;
+  pulledEnvelopes: number;
+  applyReport: SyncApplyReport;
+  syncedAtMs: number;
+}
+
+export interface RemoteBookEntry {
+  driveFileId: string;
+  name: string;
+  sizeBytes: number;
+  modifiedTime: string | null;
+  ashBookId: string | null;
+  ashSha256: string | null;
+  localPresent: boolean;
+}
+
+export interface BackupEntrySummary {
+  fileName: string;
+  archivePath: string;
+  createdAtUtc: string;
+  schemaVersion: number;
+  fileCount: number;
+  includesPdfs: boolean;
+  archiveBytes: number;
+}
+
+export interface AutoBackupOutcome {
+  created: boolean;
+  backup: BackupResult | null;
+  existingTodayPath: string | null;
+  prunedCount: number;
+  verifiedCount: number;
 }
 
 export interface NormalizedRect {
@@ -915,4 +1119,35 @@ export const ashApi = {
     invoke<FlashcardMediaBlobRecord>('flashcard_pick_image_android'),
   flashcardCaptureImageAndroid: () =>
     invoke<FlashcardMediaBlobRecord>('flashcard_capture_image_android'),
+
+  dashboardGetSnapshot: (tzOffsetMinutes: number) =>
+    invoke<DashboardSnapshot>('dashboard_get_snapshot', { tzOffsetMinutes }),
+  backupListVerified: () => invoke<BackupEntrySummary[]>('backup_list_verified'),
+  backupRunDailyAutoCheck: () =>
+    invoke<AutoBackupOutcome>('backup_run_daily_auto_check'),
+  backupExportZipDialog: (includePdfs: boolean) =>
+    invoke<BackupResult | null>('backup_export_zip_dialog', { includePdfs }),
+  backupRestoreZipDialog: () =>
+    invoke<RestoreResult | null>('backup_restore_zip_dialog'),
+
+  syncGetStatus: () => invoke<SyncDeviceStatusDto>('sync_get_status'),
+  syncExportLocalZip: (destPath?: string | null) =>
+    invoke<LocalSyncExportResult | null>('sync_export_local_zip', {
+      destPath: destPath ?? null,
+    }),
+  syncImportLocalZip: (zipPath?: string | null) =>
+    invoke<SyncApplyReport | null>('sync_import_local_zip', {
+      zipPath: zipPath ?? null,
+    }),
+  syncGoogleSignIn: () => invoke<SyncDeviceStatusDto>('sync_google_sign_in'),
+  syncGoogleSignOut: () => invoke<SyncDeviceStatusDto>('sync_google_sign_out'),
+  syncGoogleRunNow: () => invoke<SyncRunReport>('sync_google_run_now'),
+  syncResumeAfterRestore: () =>
+    invoke<SyncDeviceStatusDto>('sync_resume_after_restore'),
+  syncResetFromDrive: () => invoke<SyncApplyReport>('sync_reset_from_drive'),
+  syncDriveListBooks: () => invoke<RemoteBookEntry[]>('sync_drive_list_books'),
+  syncDriveUploadBook: (bookId: string) =>
+    invoke<RemoteBookEntry>('sync_drive_upload_book', { bookId }),
+  syncDriveDownloadBook: (driveFileId: string) =>
+    invoke<BookImportResult>('sync_drive_download_book', { driveFileId }),
 } as const;
