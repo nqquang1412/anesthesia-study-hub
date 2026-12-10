@@ -1806,6 +1806,9 @@ export function WorkbenchView({
             onClick={() => {
               handleCloseSplitPane();
               setMobileSheetOpen(false);
+              if (viewMode === 'quickPreview') {
+                onSelectQuestionId?.(null);
+              }
               setViewMode('setup');
               void loadSetupData();
             }}

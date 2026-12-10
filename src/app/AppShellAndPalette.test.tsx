@@ -674,4 +674,166 @@ describe('App integration smoke', () => {
     });
     expect(container!.querySelector('[data-testid="mock-flashcards"]')).not.toBeNull();
   });
+
+  it('clears_stale_jump_targets_across_navigation_and_direct_section_clicks', async () => {
+    vi.useFakeTimers();
+    await act(async () => {
+      root!.render(<App />);
+    });
+
+    const openPaletteAndSearch = async (q: string) => {
+      const openBtn = container!.querySelector(
+        'button[aria-label="Mở bảng lệnh nhanh"]',
+      ) as HTMLButtonElement;
+      await act(async () => {
+        openBtn.click();
+      });
+      const input = container!.querySelector('#cmdSearchInput') as HTMLInputElement;
+      await act(async () => {
+        const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')?.set;
+        setter?.call(input, q);
+        input.dispatchEvent(new Event('input', { bubbles: true }));
+      });
+      await act(async () => {
+        vi.advanceTimersByTime(150);
+      });
+    };
+
+    // 1. Open question #42 from CommandPalette -> navigate away -> back to Bàn học clears stale question
+    await openPaletteAndSearch('khi quan');
+    const qOption = Array.from(container!.querySelectorAll('button[role="option"]')).find((b) =>
+      b.textContent?.includes('Đặt nội khí quản khó'),
+    ) as HTMLButtonElement;
+    await act(async () => {
+      qOption.click();
+    });
+    expect(
+      container!.querySelector('[data-testid="mock-workbench"]')?.getAttribute('data-question-id'),
+    ).toBe('42');
+
+    const libraryNavBtn = container!.querySelector(
+      'aside.sidebar button[aria-label="Thư viện PDF"]',
+    ) as HTMLButtonElement;
+    await act(async () => {
+      libraryNavBtn.click();
+    });
+    expect(container!.querySelector('[data-testid="mock-library"]')).not.toBeNull();
+
+    const workbenchNavBtn = container!.querySelector(
+      'aside.sidebar button[aria-label="Bàn học"]',
+    ) as HTMLButtonElement;
+    await act(async () => {
+      workbenchNavBtn.click();
+    });
+    expect(
+      container!.querySelector('[data-testid="mock-workbench"]')?.getAttribute('data-question-id'),
+    ).toBe('');
+
+    // 2. Open flashcard fc-99 from CommandPalette -> navigate away -> back to Thẻ Cloze clears stale flashcard
+    await openPaletteAndSearch('khi quan');
+    const fcOption = Array.from(container!.querySelectorAll('button[role="option"]')).find((b) =>
+      b.textContent?.includes('Thẻ Propofol liều dẫn mê'),
+    ) as HTMLButtonElement;
+    await act(async () => {
+      fcOption.click();
+    });
+    expect(
+      container!.querySelector('[data-testid="mock-flashcards"]')?.getAttribute('data-card-id'),
+    ).toBe('fc-99');
+
+    await act(async () => {
+      libraryNavBtn.click();
+    });
+    const flashcardsNavBtn = container!.querySelector(
+      'aside.sidebar button[aria-label="Thẻ Cloze"]',
+    ) as HTMLButtonElement;
+    await act(async () => {
+      flashcardsNavBtn.click();
+    });
+    expect(
+      container!.querySelector('[data-testid="mock-flashcards"]')?.getAttribute('data-card-id'),
+    ).toBe('');
+
+    // 3. Clicking Thẻ Cloze directly while on fc-99 clears stale card id
+    await openPaletteAndSearch('khi quan');
+    const fcOptionAgain = Array.from(container!.querySelectorAll('button[role="option"]')).find(
+      (b) => b.textContent?.includes('Thẻ Propofol liều dẫn mê'),
+    ) as HTMLButtonElement;
+    await act(async () => {
+      fcOptionAgain.click();
+    });
+    expect(
+      container!.querySelector('[data-testid="mock-flashcards"]')?.getAttribute('data-card-id'),
+    ).toBe('fc-99');
+    await act(async () => {
+      flashcardsNavBtn.click();
+    });
+    expect(
+      container!.querySelector('[data-testid="mock-flashcards"]')?.getAttribute('data-card-id'),
+    ).toBe('');
+
+    // 4. Clicking Bàn học directly while on #42 clears stale question id
+    await openPaletteAndSearch('khi quan');
+    const qOptionAgain = Array.from(container!.querySelectorAll('button[role="option"]')).find((b) =>
+      b.textContent?.includes('Đặt nội khí quản khó'),
+    ) as HTMLButtonElement;
+    await act(async () => {
+      qOptionAgain.click();
+    });
+    expect(
+      container!.querySelector('[data-testid="mock-workbench"]')?.getAttribute('data-question-id'),
+    ).toBe('42');
+    await act(async () => {
+      workbenchNavBtn.click();
+    });
+    expect(
+      container!.querySelector('[data-testid="mock-workbench"]')?.getAttribute('data-question-id'),
+    ).toBe('');
+  });
+
+  it('preserves_strict_exam_chrome_lock_when_command_palette_triggers_onOpenQuestion', async () => {
+    vi.useFakeTimers();
+    await act(async () => {
+      root!.render(<App />);
+    });
+
+    const examOnBtn = Array.from(container!.querySelectorAll('button')).find(
+      (b) => b.textContent === 'mock-exam-focus-on',
+    ) as HTMLButtonElement;
+    await act(async () => {
+      examOnBtn.click();
+    });
+
+    const mobilePill = container!.querySelector('nav.floating-pill');
+    const mobileTopbar = container!.querySelector('header.mobile-topbar');
+    expect(mobilePill?.classList.contains('is-hidden')).toBe(true);
+    expect(mobileTopbar?.classList.contains('is-hidden')).toBe(true);
+
+    // Open CommandPalette and trigger onOpenQuestion while Strict Exam is active in workbench
+    const openBtn = container!.querySelector(
+      'button[aria-label="Mở bảng lệnh nhanh"]',
+    ) as HTMLButtonElement;
+    await act(async () => {
+      openBtn.click();
+    });
+    const input = container!.querySelector('#cmdSearchInput') as HTMLInputElement;
+    await act(async () => {
+      const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')?.set;
+      setter?.call(input, 'khi quan');
+      input.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    await act(async () => {
+      vi.advanceTimersByTime(150);
+    });
+
+    const qOption = Array.from(container!.querySelectorAll('button[role="option"]')).find((b) =>
+      b.textContent?.includes('Đặt nội khí quản khó'),
+    ) as HTMLButtonElement;
+    await act(async () => {
+      qOption.click();
+    });
+
+    expect(mobilePill?.classList.contains('is-hidden')).toBe(true);
+    expect(mobileTopbar?.classList.contains('is-hidden')).toBe(true);
+  });
 });

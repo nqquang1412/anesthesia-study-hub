@@ -42,6 +42,8 @@ export function App() {
   const composingRef = useRef<boolean>(false);
 
   const [activeSection, setActiveSection] = useState<AppSection>('workbench');
+  const activeSectionRef = useRef<AppSection>(activeSection);
+  activeSectionRef.current = activeSection;
   const [theme, setTheme] = useState<'dark' | 'light'>(getInitialTheme);
   const [serifReading, setSerifReading] = useState<boolean>(getInitialSerifReading);
   const [paletteOpen, setPaletteOpen] = useState<boolean>(false);
@@ -114,6 +116,8 @@ export function App() {
 
   const handleSelectSection = useCallback((nextSection: AppSection) => {
     setActiveSection(nextSection);
+    setSelectedQuestionId(null);
+    setSelectedFlashcardId(null);
     if (nextSection !== 'library') {
       setHideMobileChrome(false);
     }
@@ -127,6 +131,8 @@ export function App() {
     setJumpTarget(null);
     setInitialBookId(bookId);
     setLibraryMountKey((k) => k + 1);
+    setSelectedQuestionId(null);
+    setSelectedFlashcardId(null);
     setActiveSection('library');
     setHideMobileChrome(false);
     setIsExamFocused(false);
@@ -142,6 +148,8 @@ export function App() {
         highlightId: highlightId ?? null,
         seq: ++jumpSeqRef.current,
       });
+      setSelectedQuestionId(null);
+      setSelectedFlashcardId(null);
       setActiveSection('library');
       setHideMobileChrome(false);
       setIsExamFocused(false);
@@ -152,12 +160,16 @@ export function App() {
 
   const handleOpenQuestionFromPalette = useCallback((questionId: number) => {
     setSelectedQuestionId(questionId);
+    setSelectedFlashcardId(null);
+    if (activeSectionRef.current !== 'workbench') {
+      setIsExamFocused(false);
+    }
     setActiveSection('workbench');
     setHideMobileChrome(false);
-    setIsExamFocused(false);
   }, []);
 
   const handleOpenFlashcardFromPalette = useCallback((flashcardId: string) => {
+    setSelectedQuestionId(null);
     setSelectedFlashcardId(flashcardId);
     setActiveSection('flashcards');
     setHideMobileChrome(false);

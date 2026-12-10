@@ -1629,4 +1629,25 @@ describe('WorkbenchView', () => {
     expect(shuffleLabel.className).toContain('min-h-12');
     expect(shuffleLabel.className).toContain('min-w-12');
   });
+
+  it('clears_selectedQuestionId_when_exiting_quickPreview_to_setup', async () => {
+    const onSelectQuestionId = vi.fn();
+
+    await act(async () => {
+      root!.render(
+        <WorkbenchView selectedQuestionId={101} onSelectQuestionId={onSelectQuestionId} />,
+      );
+    });
+
+    const backToSetupBtn = Array.from(
+      container!.querySelectorAll('.workbench-subbar button'),
+    ).find((b) => b.textContent?.includes('Thiết lập')) as HTMLButtonElement;
+    expect(backToSetupBtn).toBeDefined();
+
+    await act(async () => {
+      backToSetupBtn.click();
+    });
+
+    expect(onSelectQuestionId).toHaveBeenCalledWith(null);
+  });
 });
