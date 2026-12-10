@@ -1166,4 +1166,297 @@ describe('LibraryView resilience & mobile targets', () => {
     expect(container!.querySelector('div[role="dialog"]')).toBeNull();
     expect(container!.querySelector('[data-testid="pdf-selection-popover"]')).toBeNull();
   });
+
+  it('supports_ctrl_z_undo_and_ctrl_y_shift_z_redo_with_uuid_remap_on_recreated_highlights', async () => {
+    mockedApi.libraryCreateHighlight
+      .mockResolvedValueOnce({
+        id: 'hl-orig-1',
+        bookId: TEST_BOOK.id,
+        pageIndex: 0,
+        rects: [{ x: 0.1, y: 0.2, w: 0.2, h: 0.03 }],
+        colorKey: 'teal',
+        quotedText: 'Trang1',
+        noteText: '',
+        termTags: [],
+        createdMs: 1000,
+        updatedMs: 1000,
+      })
+      .mockResolvedValueOnce({
+        id: 'hl-redo-2',
+        bookId: TEST_BOOK.id,
+        pageIndex: 0,
+        rects: [{ x: 0.1, y: 0.2, w: 0.2, h: 0.03 }],
+        colorKey: 'teal',
+        quotedText: 'Trang1',
+        noteText: '',
+        termTags: [],
+        createdMs: 2000,
+        updatedMs: 2000,
+      });
+    mockedApi.libraryDeleteHighlight.mockResolvedValue(undefined);
+
+    await act(async () => {
+      root!.render(<PdfReaderPane book={TEST_BOOK} jumpToPage={0} />);
+    });
+
+    const undoBtn = container!.querySelector('button[data-testid="pdf-undo-btn"]') as HTMLButtonElement;
+    expect(undoBtn).not.toBeNull();
+    expect(undoBtn.disabled).toBe(true);
+
+    // Quick-create highlight via selection pill
+    const page0 = container!.querySelector('[data-page-canvas="0"]') as HTMLElement;
+    const span0 = page0.querySelector('.pdf-text-span') as HTMLElement;
+    vi.spyOn(page0, 'getBoundingClientRect').mockReturnValue({
+      left: 0,
+      top: 0,
+      right: 600,
+      bottom: 800,
+      width: 600,
+      height: 800,
+      x: 0,
+      y: 0,
+      toJSON: () => ({}),
+    });
+    const range = document.createRange();
+    range.setStart(span0.firstChild!, 0);
+    range.setEnd(span0.firstChild!, span0.textContent!.length);
+    Object.defineProperty(range, 'getClientRects', {
+      configurable: true,
+      value: () => [
+        { left: 60, top: 160, right: 180, bottom: 184, width: 120, height: 24, x: 60, y: 160, toJSON: () => ({}) },
+      ],
+    });
+    const sel = window.getSelection()!;
+    sel.removeAllRanges();
+    sel.addRange(range);
+
+    await act(async () => {
+      page0.dispatchEvent(new MouseEvent('mouseup', { bubbles: true, cancelable: true }));
+    });
+    await act(async () => {
+      (container!.querySelector('[data-testid="quick-hl-teal"]') as HTMLButtonElement).click();
+    });
+
+    expect(container!.querySelector('[data-highlight-rect="hl-orig-1"]')).not.toBeNull();
+    expect(undoBtn.disabled).toBe(false);
+
+    // Ctrl+Z deletes hl-orig-1 and displays undo toast
+    await act(async () => {
+      window.dispatchEvent(new KeyboardEvent('keydown', { key: 'z', ctrlKey: true, bubbles: true }));
+    });
+    expect(mockedApi.libraryDeleteHighlight).toHaveBeenNthCalledWith(1, 'hl-orig-1');
+    expect(container!.querySelector('[data-highlight-rect="hl-orig-1"]')).toBeNull();
+    expect(container!.querySelector('[data-testid="pdf-undo-toast"]')?.textContent).toContain(
+      'Đã hoàn tác highlight',
+    );
+    expect(undoBtn.disabled).toBe(true);
+
+    // Ctrl+Y recreates highlight with a fresh UUID (hl-redo-2)
+    await act(async () => {
+      window.dispatchEvent(new KeyboardEvent('keydown', { key: 'y', ctrlKey: true, bubbles: true }));
+    });
+    expect(mockedApi.libraryCreateHighlight).toHaveBeenCalledTimes(2);
+    expect(container!.querySelector('[data-highlight-rect="hl-redo-2"]')).not.toBeNull();
+    expect(undoBtn.disabled).toBe(false);
+
+    // Pressing Ctrl+Z again must delete the remapped NEW UUID (hl-redo-2)
+    await act(async () => {
+      window.dispatchEvent(new KeyboardEvent('keydown', { key: 'z', ctrlKey: true, bubbles: true }));
+    });
+    expect(mockedApi.libraryDeleteHighlight).toHaveBeenNthCalledWith(2, 'hl-redo-2');
+    expect(container!.querySelector('[data-highlight-rect="hl-redo-2"]')).toBeNull();
+  });
+
+  it('undoes_and_redoes_highlight_edits_and_deletions_via_ctrl_shift_z_and_toolbar_button', async () => {
+    const initialHighlight = {
+      id: 'hl-edit-1',
+      bookId: TEST_BOOK.id,
+      pageIndex: 0,
+      rects: [{ x: 0.1, y: 0.1, w: 0.3, h: 0.04 }],
+      colorKey: 'amber',
+      quotedText: 'Initial quote',
+      noteText: 'Old note',
+      termTags: ['TagA'],
+      createdMs: 1000,
+      updatedMs: 1000,
+    };
+    const editedHighlight = {
+      ...initialHighlight,
+      colorKey: 'rose',
+      noteText: 'Updated note',
+      termTags: ['TagA'],
+      updatedMs: 2000,
+    };
+    const recreatedAfterDelete = {
+      ...editedHighlight,
+      id: 'hl-restored-99',
+      updatedMs: 3000,
+    };
+
+    mockedApi.libraryListHighlights.mockResolvedValueOnce([initialHighlight]);
+    mockedApi.libraryUpdateHighlight
+      .mockResolvedValueOnce(editedHighlight)
+      .mockResolvedValueOnce(initialHighlight)
+      .mockResolvedValueOnce(editedHighlight);
+    mockedApi.libraryDeleteHighlight.mockResolvedValue(undefined);
+    mockedApi.libraryCreateHighlight.mockResolvedValueOnce(recreatedAfterDelete);
+
+    await act(async () => {
+      root!.render(<PdfReaderPane book={TEST_BOOK} jumpToPage={0} />);
+    });
+
+    // Edit highlight
+    await act(async () => {
+      (container!.querySelector('[data-highlight-pin="hl-edit-1"]') as HTMLButtonElement).click();
+    });
+    const roseBtn = container!.querySelector('button[data-hl-color="rose"]') as HTMLButtonElement;
+    const noteArea = container!.querySelector('textarea[aria-label="Ghi chú lề"]') as HTMLTextAreaElement;
+    const saveBtn = Array.from(container!.querySelectorAll('button')).find((b) =>
+      b.textContent?.includes('Lưu highlight'),
+    ) as HTMLButtonElement;
+    await act(async () => {
+      roseBtn.click();
+      const setter = Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')?.set;
+      setter?.call(noteArea, 'Updated note');
+      noteArea.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    await act(async () => {
+      saveBtn.click();
+    });
+
+    // Undo edit with Ctrl+Z
+    await act(async () => {
+      window.dispatchEvent(new KeyboardEvent('keydown', { key: 'z', ctrlKey: true, bubbles: true }));
+    });
+    expect(mockedApi.libraryUpdateHighlight).toHaveBeenNthCalledWith(2, 'hl-edit-1', {
+      colorKey: 'amber',
+      noteText: 'Old note',
+      termTags: ['TagA'],
+    });
+
+    // Redo edit with Ctrl+Shift+Z
+    await act(async () => {
+      window.dispatchEvent(
+        new KeyboardEvent('keydown', { key: 'Z', ctrlKey: true, shiftKey: true, bubbles: true }),
+      );
+    });
+    expect(mockedApi.libraryUpdateHighlight).toHaveBeenNthCalledWith(3, 'hl-edit-1', {
+      colorKey: 'rose',
+      noteText: 'Updated note',
+      termTags: ['TagA'],
+    });
+
+    // Delete highlight via edit drawer
+    await act(async () => {
+      (container!.querySelector('[data-highlight-pin="hl-edit-1"]') as HTMLButtonElement).click();
+    });
+    const delBtn = Array.from(container!.querySelectorAll('button')).find((b) =>
+      b.textContent?.includes('Xóa highlight'),
+    ) as HTMLButtonElement;
+    await act(async () => {
+      delBtn.click();
+    });
+    expect(container!.querySelector('[data-highlight-rect="hl-edit-1"]')).toBeNull();
+
+    // Ctrl+Z restores highlight with new UUID hl-restored-99
+    await act(async () => {
+      window.dispatchEvent(new KeyboardEvent('keydown', { key: 'z', ctrlKey: true, bubbles: true }));
+    });
+    expect(container!.querySelector('[data-highlight-rect="hl-restored-99"]')).not.toBeNull();
+
+    // Clicking toolbar Undo button removes restored highlight's previous edit or item cleanly
+    const undoBtn = container!.querySelector('button[data-testid="pdf-undo-btn"]') as HTMLButtonElement;
+    await act(async () => {
+      undoBtn.click();
+    });
+    expect(mockedApi.libraryUpdateHighlight).toHaveBeenNthCalledWith(4, 'hl-restored-99', {
+      colorKey: 'amber',
+      noteText: 'Old note',
+      termTags: ['TagA'],
+    });
+  });
+
+  it('ignores_ctrl_z_when_editing_search_input_note_textarea_or_during_ime_composition', async () => {
+    mockedApi.libraryListHighlights.mockResolvedValueOnce([
+      {
+        id: 'hl-guard-1',
+        bookId: TEST_BOOK.id,
+        pageIndex: 0,
+        rects: [{ x: 0.1, y: 0.1, w: 0.2, h: 0.03 }],
+        colorKey: 'amber',
+        quotedText: 'Trang1',
+        noteText: 'Original',
+        termTags: [],
+        createdMs: 1000,
+        updatedMs: 1000,
+      },
+    ]);
+    mockedApi.libraryUpdateHighlight.mockResolvedValueOnce({
+      id: 'hl-guard-1',
+      bookId: TEST_BOOK.id,
+      pageIndex: 0,
+      rects: [{ x: 0.1, y: 0.1, w: 0.2, h: 0.03 }],
+      colorKey: 'teal',
+      quotedText: 'Trang1',
+      noteText: 'Original',
+      termTags: [],
+      createdMs: 1000,
+      updatedMs: 2000,
+    });
+
+    await act(async () => {
+      root!.render(<PdfReaderPane book={TEST_BOOK} jumpToPage={0} />);
+    });
+
+    // Record one undoable action by editing hl-guard-1 -> teal
+    await act(async () => {
+      (container!.querySelector('[data-highlight-pin="hl-guard-1"]') as HTMLButtonElement).click();
+    });
+    await act(async () => {
+      (container!.querySelector('button[data-hl-color="teal"]') as HTMLButtonElement).click();
+    });
+    const saveBtn = Array.from(container!.querySelectorAll('button')).find((b) =>
+      b.textContent?.includes('Lưu highlight'),
+    ) as HTMLButtonElement;
+    await act(async () => {
+      saveBtn.click();
+    });
+    expect(mockedApi.libraryUpdateHighlight).toHaveBeenCalledTimes(1);
+
+    // 1. Open Ctrl+F search and dispatch Ctrl+Z inside search input -> must NOT trigger reader undo
+    await act(async () => {
+      window.dispatchEvent(new KeyboardEvent('keydown', { key: 'f', ctrlKey: true, bubbles: true }));
+    });
+    const searchInput = container!.querySelector('input[data-testid="pdf-search-input"]') as HTMLInputElement;
+    searchInput.focus();
+    await act(async () => {
+      searchInput.dispatchEvent(new KeyboardEvent('keydown', { key: 'z', ctrlKey: true, bubbles: true }));
+    });
+    expect(mockedApi.libraryUpdateHighlight).toHaveBeenCalledTimes(1);
+
+    // Close search bar so global focus is clear, then check IME compositionstart guard
+    await act(async () => {
+      searchInput.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    });
+    (document.body as HTMLElement).focus();
+    await act(async () => {
+      window.dispatchEvent(new CompositionEvent('compositionstart', { bubbles: true }));
+      window.dispatchEvent(new KeyboardEvent('keydown', { key: 'z', ctrlKey: true, bubbles: true }));
+    });
+    expect(mockedApi.libraryUpdateHighlight).toHaveBeenCalledTimes(1);
+    await act(async () => {
+      window.dispatchEvent(new CompositionEvent('compositionend', { bubbles: true }));
+    });
+
+    // 2. Open highlight draft textarea and dispatch Ctrl+Z inside textarea -> must NOT trigger reader undo
+    await act(async () => {
+      (container!.querySelector('[data-highlight-pin="hl-guard-1"]') as HTMLButtonElement).click();
+    });
+    const noteArea = container!.querySelector('textarea[aria-label="Ghi chú lề"]') as HTMLTextAreaElement;
+    noteArea.focus();
+    await act(async () => {
+      noteArea.dispatchEvent(new KeyboardEvent('keydown', { key: 'z', ctrlKey: true, bubbles: true }));
+    });
+    expect(mockedApi.libraryUpdateHighlight).toHaveBeenCalledTimes(1);
+  });
 });

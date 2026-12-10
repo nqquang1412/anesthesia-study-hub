@@ -9,6 +9,7 @@ import {
   Plus,
   Search,
   Trash2,
+  Undo2,
   X,
   ZoomIn,
   ZoomOut,
@@ -41,6 +42,12 @@ import {
   QUAD_TILE_THRESHOLD_PERMILLE,
   resolveHighlightColorOption,
 } from './PdfPageCanvas';
+import {
+  type PdfHistoryEntry,
+  pushHistoryEntry,
+  remapBookmarkIdInHistory,
+  remapHighlightIdInHistory,
+} from './pdfHistory';
 
 export interface PdfHighlightClozeTarget {
   highlightId?: string | null;
@@ -162,6 +169,7 @@ export function PdfReaderPane({
   const searchInFlightRef = useRef<boolean>(false);
   const searchDebounceRef = useRef<number | null>(null);
   const wheelRenderTimerRef = useRef<number | null>(null);
+  const undoToastTimerRef = useRef<number | null>(null);
   const suggestSeqRef = useRef<number>(0);
   const fetchedWindowsRef = useRef<Set<number>>(new Set());
   const scrollRequestSeqRef = useRef<number>(0);
@@ -218,12 +226,26 @@ export function PdfReaderPane({
   );
 
   const [highlights, setHighlights] = useState<LibraryHighlight[]>([]);
+  const highlightsRef = useRef<LibraryHighlight[]>(highlights);
+  highlightsRef.current = highlights;
   const [bookmarks, setBookmarks] = useState<LibraryBookmark[]>([]);
+  const bookmarksRef = useRef<LibraryBookmark[]>(bookmarks);
+  bookmarksRef.current = bookmarks;
   const [preferredColor, setPreferredColor] = useState<HighlightColorKey>('amber');
   const [selectedHighlightId, setSelectedHighlightId] = useState<string | null>(activeHighlightId);
+  const selectedHighlightIdRef = useRef<string | null>(selectedHighlightId);
+  selectedHighlightIdRef.current = selectedHighlightId;
   const [highlightDraft, setHighlightDraft] = useState<HighlightDraft | null>(null);
   const [customTagInput, setCustomTagInput] = useState<string>('');
   const [isSavingHighlight, setIsSavingHighlight] = useState<boolean>(false);
+  const isSavingHighlightRef = useRef<boolean>(isSavingHighlight);
+  isSavingHighlightRef.current = isSavingHighlight;
+  const [undoStack, setUndoStack] = useState<PdfHistoryEntry[]>([]);
+  const undoStackRef = useRef<PdfHistoryEntry[]>([]);
+  const redoStackRef = useRef<PdfHistoryEntry[]>([]);
+  const [isReplayingHistory, setIsReplayingHistory] = useState<boolean>(false);
+  const isReplayingHistoryRef = useRef<boolean>(false);
+  const [undoToast, setUndoToast] = useState<string | null>(null);
   const [pendingTouchSelection, setPendingTouchSelection] = useState<{
     pageIndex: number;
     quotedText: string;
@@ -239,6 +261,8 @@ export function PdfReaderPane({
   const [bookmarkPopoverOpen, setBookmarkPopoverOpen] = useState<boolean>(false);
   const [bookmarkLabelInput, setBookmarkLabelInput] = useState<string>('');
   const [isSavingBookmark, setIsSavingBookmark] = useState<boolean>(false);
+  const isSavingBookmarkRef = useRef<boolean>(isSavingBookmark);
+  isSavingBookmarkRef.current = isSavingBookmark;
 
   const [searchOpen, setSearchOpen] = useState<boolean>(false);
   const [searchQuery, setSearchQuery] = useState<string>('');
@@ -260,16 +284,62 @@ export function PdfReaderPane({
     onErrorRef.current?.(msg);
   }, []);
 
+  const applyHighlightsList = useCallback((nextList: LibraryHighlight[]) => {
+    highlightsRef.current = nextList;
+    setHighlights(nextList);
+    onHighlightsChangedRef.current?.(nextList);
+  }, []);
+
+  const applyBookmarksList = useCallback((nextList: LibraryBookmark[]) => {
+    bookmarksRef.current = nextList;
+    setBookmarks(nextList);
+    onBookmarksChangedRef.current?.(nextList);
+  }, []);
+
+  const updateUndoStack = useCallback((next: PdfHistoryEntry[]) => {
+    undoStackRef.current = next;
+    setUndoStack(next);
+  }, []);
+
+  const updateRedoStack = useCallback((next: PdfHistoryEntry[]) => {
+    redoStackRef.current = next;
+  }, []);
+
+  const recordHistory = useCallback(
+    (entry: PdfHistoryEntry) => {
+      updateUndoStack(pushHistoryEntry(undoStackRef.current, entry));
+      updateRedoStack([]);
+    },
+    [updateRedoStack, updateUndoStack],
+  );
+
+  const showUndoToast = useCallback((message: string) => {
+    setUndoToast(message);
+    if (undoToastTimerRef.current !== null) {
+      window.clearTimeout(undoToastTimerRef.current);
+    }
+    undoToastTimerRef.current = window.setTimeout(() => {
+      undoToastTimerRef.current = null;
+      if (!unmountedRef.current) {
+        setUndoToast(null);
+      }
+    }, 2200);
+  }, []);
+
   // Sync external highlights / bookmarks when managed by parent LibraryView
   useEffect(() => {
     if (externalHighlights) {
-      setHighlights([...externalHighlights]);
+      const next = [...externalHighlights];
+      highlightsRef.current = next;
+      setHighlights(next);
     }
   }, [externalHighlights]);
 
   useEffect(() => {
     if (externalBookmarks) {
-      setBookmarks([...externalBookmarks]);
+      const next = [...externalBookmarks];
+      bookmarksRef.current = next;
+      setBookmarks(next);
     }
   }, [externalBookmarks]);
 
@@ -305,6 +375,10 @@ export function PdfReaderPane({
       if (wheelRenderTimerRef.current !== null) {
         window.clearTimeout(wheelRenderTimerRef.current);
         wheelRenderTimerRef.current = null;
+      }
+      if (undoToastTimerRef.current !== null) {
+        window.clearTimeout(undoToastTimerRef.current);
+        undoToastTimerRef.current = null;
       }
       if (activeSearchSeqRef.current !== 0 || searchInFlightRef.current) {
         searchLaunchIdRef.current += 1;
@@ -538,13 +612,22 @@ export function PdfReaderPane({
     setOpenedMeta(null);
     setMetricsState({ bookId: book.id, byPage: {} });
     setHighlights([]);
+    highlightsRef.current = [];
     setBookmarks([]);
+    bookmarksRef.current = [];
     setHighlightDraft(null);
     setBookmarkPopoverOpen(false);
     setSearchHits([]);
     setActiveHitIndex(0);
     setExecutedQuery('');
     setPaneError(null);
+    updateUndoStack([]);
+    updateRedoStack([]);
+    setUndoToast(null);
+    if (undoToastTimerRef.current !== null) {
+      window.clearTimeout(undoToastTimerRef.current);
+      undoToastTimerRef.current = null;
+    }
     if (wheelRenderTimerRef.current !== null) {
       window.clearTimeout(wheelRenderTimerRef.current);
       wheelRenderTimerRef.current = null;
@@ -611,6 +694,8 @@ export function PdfReaderPane({
     flushDirtyPosition,
     reportError,
     requestScrollToPage,
+    updateRedoStack,
+    updateUndoStack,
   ]);
 
   // Respond to external jumpToPage / jumpSeq changes
@@ -791,6 +876,402 @@ export function PdfReaderPane({
     setBookmarkPopoverOpen(true);
   }, [clearNativeSelection, currentPageBookmark, visiblePage]);
 
+  const scrollIfDifferentPage = useCallback(
+    (targetBookId: string, pageIndex: number) => {
+      if (visiblePageRef.current !== pageIndex) {
+        requestScrollToPage(targetBookId, pageIndex, 0, pageCountRef.current);
+      }
+    },
+    [requestScrollToPage],
+  );
+
+  const handleUndo = useCallback(async () => {
+    if (
+      isReplayingHistoryRef.current ||
+      isSavingHighlightRef.current ||
+      isSavingBookmarkRef.current ||
+      unmountedRef.current
+    ) {
+      return;
+    }
+    const stack = undoStackRef.current;
+    const entry = stack[stack.length - 1];
+    if (!entry) {
+      return;
+    }
+
+    const targetBookId = book.id;
+    const openGen = bookOpenGenRef.current;
+    const remainingUndo = stack.slice(0, -1);
+
+    isReplayingHistoryRef.current = true;
+    setIsReplayingHistory(true);
+    setPaneError(null);
+
+    try {
+      switch (entry.kind) {
+        case 'highlight-create': {
+          await ashApi.libraryDeleteHighlight(entry.highlight.id);
+          if (unmountedRef.current || bookOpenGenRef.current !== openGen) {
+            return;
+          }
+          applyHighlightsList(
+            highlightsRef.current.filter((item) => item.id !== entry.highlight.id),
+          );
+          if (selectedHighlightIdRef.current === entry.highlight.id) {
+            setSelectedHighlightId(null);
+            onSelectHighlightRef.current?.(null);
+          }
+          updateUndoStack(remainingUndo);
+          updateRedoStack(pushHistoryEntry(redoStackRef.current, entry));
+          scrollIfDifferentPage(targetBookId, entry.highlight.pageIndex);
+          showUndoToast('Đã hoàn tác highlight');
+          break;
+        }
+        case 'highlight-update': {
+          const restored = await ashApi.libraryUpdateHighlight(entry.before.id, {
+            colorKey: entry.before.colorKey,
+            noteText: entry.before.noteText,
+            termTags: entry.before.termTags,
+          });
+          if (unmountedRef.current || bookOpenGenRef.current !== openGen) {
+            return;
+          }
+          const nextList = highlightsRef.current.some((item) => item.id === restored.id)
+            ? highlightsRef.current.map((item) => (item.id === restored.id ? restored : item))
+            : [...highlightsRef.current, restored];
+          applyHighlightsList(nextList);
+          updateUndoStack(remainingUndo);
+          updateRedoStack(
+            pushHistoryEntry(redoStackRef.current, {
+              kind: 'highlight-update',
+              before: restored,
+              after: entry.after,
+            }),
+          );
+          scrollIfDifferentPage(targetBookId, restored.pageIndex);
+          showUndoToast('Đã hoàn tác chỉnh sửa highlight');
+          break;
+        }
+        case 'highlight-delete': {
+          const restored = await ashApi.libraryCreateHighlight({
+            bookId: entry.highlight.bookId,
+            pageIndex: entry.highlight.pageIndex,
+            rects: entry.highlight.rects,
+            colorKey: entry.highlight.colorKey,
+            quotedText: entry.highlight.quotedText,
+            noteText: entry.highlight.noteText,
+            termTags: entry.highlight.termTags,
+          });
+          if (unmountedRef.current || bookOpenGenRef.current !== openGen) {
+            return;
+          }
+          const remappedUndo = remapHighlightIdInHistory(
+            remainingUndo,
+            entry.highlight.id,
+            restored.id,
+          );
+          const remappedRedo = remapHighlightIdInHistory(
+            redoStackRef.current,
+            entry.highlight.id,
+            restored.id,
+          );
+          applyHighlightsList([...highlightsRef.current, restored]);
+          setSelectedHighlightId(restored.id);
+          onSelectHighlightRef.current?.(restored.id);
+          updateUndoStack(remappedUndo);
+          updateRedoStack(
+            pushHistoryEntry(remappedRedo, {
+              kind: 'highlight-delete',
+              highlight: restored,
+            }),
+          );
+          scrollIfDifferentPage(targetBookId, restored.pageIndex);
+          showUndoToast('Đã khôi phục highlight');
+          break;
+        }
+        case 'bookmark-create': {
+          await ashApi.libraryDeleteBookmark(entry.bookmark.id);
+          if (unmountedRef.current || bookOpenGenRef.current !== openGen) {
+            return;
+          }
+          applyBookmarksList(bookmarksRef.current.filter((b) => b.id !== entry.bookmark.id));
+          updateUndoStack(remainingUndo);
+          updateRedoStack(pushHistoryEntry(redoStackRef.current, entry));
+          scrollIfDifferentPage(targetBookId, entry.bookmark.pageIndex);
+          showUndoToast('Đã hoàn tác dấu trang');
+          break;
+        }
+        case 'bookmark-update': {
+          const restored = await ashApi.libraryUpdateBookmark(
+            entry.before.id,
+            entry.before.label,
+          );
+          if (unmountedRef.current || bookOpenGenRef.current !== openGen) {
+            return;
+          }
+          const nextList = bookmarksRef.current.some((b) => b.id === restored.id)
+            ? bookmarksRef.current.map((b) => (b.id === restored.id ? restored : b))
+            : [...bookmarksRef.current, restored].sort((a, b) => a.pageIndex - b.pageIndex);
+          applyBookmarksList(nextList);
+          updateUndoStack(remainingUndo);
+          updateRedoStack(
+            pushHistoryEntry(redoStackRef.current, {
+              kind: 'bookmark-update',
+              before: restored,
+              after: entry.after,
+            }),
+          );
+          scrollIfDifferentPage(targetBookId, restored.pageIndex);
+          showUndoToast('Đã hoàn tác sửa dấu trang');
+          break;
+        }
+        case 'bookmark-delete': {
+          const restored = await ashApi.libraryCreateBookmark(
+            entry.bookmark.bookId,
+            entry.bookmark.pageIndex,
+            entry.bookmark.label,
+          );
+          if (unmountedRef.current || bookOpenGenRef.current !== openGen) {
+            return;
+          }
+          const remappedUndo = remapBookmarkIdInHistory(
+            remainingUndo,
+            entry.bookmark.id,
+            restored.id,
+          );
+          const remappedRedo = remapBookmarkIdInHistory(
+            redoStackRef.current,
+            entry.bookmark.id,
+            restored.id,
+          );
+          const nextList = [...bookmarksRef.current, restored].sort(
+            (a, b) => a.pageIndex - b.pageIndex,
+          );
+          applyBookmarksList(nextList);
+          updateUndoStack(remappedUndo);
+          updateRedoStack(
+            pushHistoryEntry(remappedRedo, {
+              kind: 'bookmark-delete',
+              bookmark: restored,
+            }),
+          );
+          scrollIfDifferentPage(targetBookId, restored.pageIndex);
+          showUndoToast('Đã khôi phục dấu trang');
+          break;
+        }
+      }
+    } catch (err) {
+      reportError(String(err));
+    } finally {
+      isReplayingHistoryRef.current = false;
+      if (!unmountedRef.current) {
+        setIsReplayingHistory(false);
+      }
+    }
+  }, [
+    applyBookmarksList,
+    applyHighlightsList,
+    book.id,
+    reportError,
+    scrollIfDifferentPage,
+    showUndoToast,
+    updateRedoStack,
+    updateUndoStack,
+  ]);
+
+  const handleRedo = useCallback(async () => {
+    if (
+      isReplayingHistoryRef.current ||
+      isSavingHighlightRef.current ||
+      isSavingBookmarkRef.current ||
+      unmountedRef.current
+    ) {
+      return;
+    }
+    const stack = redoStackRef.current;
+    const entry = stack[stack.length - 1];
+    if (!entry) {
+      return;
+    }
+
+    const targetBookId = book.id;
+    const openGen = bookOpenGenRef.current;
+    const remainingRedo = stack.slice(0, -1);
+
+    isReplayingHistoryRef.current = true;
+    setIsReplayingHistory(true);
+    setPaneError(null);
+
+    try {
+      switch (entry.kind) {
+        case 'highlight-create': {
+          const recreated = await ashApi.libraryCreateHighlight({
+            bookId: entry.highlight.bookId,
+            pageIndex: entry.highlight.pageIndex,
+            rects: entry.highlight.rects,
+            colorKey: entry.highlight.colorKey,
+            quotedText: entry.highlight.quotedText,
+            noteText: entry.highlight.noteText,
+            termTags: entry.highlight.termTags,
+          });
+          if (unmountedRef.current || bookOpenGenRef.current !== openGen) {
+            return;
+          }
+          const remappedUndo = remapHighlightIdInHistory(
+            undoStackRef.current,
+            entry.highlight.id,
+            recreated.id,
+          );
+          const remappedRedo = remapHighlightIdInHistory(
+            remainingRedo,
+            entry.highlight.id,
+            recreated.id,
+          );
+          applyHighlightsList([...highlightsRef.current, recreated]);
+          setSelectedHighlightId(recreated.id);
+          onSelectHighlightRef.current?.(recreated.id);
+          updateRedoStack(remappedRedo);
+          updateUndoStack(
+            pushHistoryEntry(remappedUndo, {
+              kind: 'highlight-create',
+              highlight: recreated,
+            }),
+          );
+          scrollIfDifferentPage(targetBookId, recreated.pageIndex);
+          showUndoToast('Đã làm lại highlight');
+          break;
+        }
+        case 'highlight-update': {
+          const updated = await ashApi.libraryUpdateHighlight(entry.after.id, {
+            colorKey: entry.after.colorKey,
+            noteText: entry.after.noteText,
+            termTags: entry.after.termTags,
+          });
+          if (unmountedRef.current || bookOpenGenRef.current !== openGen) {
+            return;
+          }
+          const nextList = highlightsRef.current.some((item) => item.id === updated.id)
+            ? highlightsRef.current.map((item) => (item.id === updated.id ? updated : item))
+            : [...highlightsRef.current, updated];
+          applyHighlightsList(nextList);
+          updateRedoStack(remainingRedo);
+          updateUndoStack(
+            pushHistoryEntry(undoStackRef.current, {
+              kind: 'highlight-update',
+              before: entry.before,
+              after: updated,
+            }),
+          );
+          scrollIfDifferentPage(targetBookId, updated.pageIndex);
+          showUndoToast('Đã làm lại chỉnh sửa highlight');
+          break;
+        }
+        case 'highlight-delete': {
+          await ashApi.libraryDeleteHighlight(entry.highlight.id);
+          if (unmountedRef.current || bookOpenGenRef.current !== openGen) {
+            return;
+          }
+          applyHighlightsList(
+            highlightsRef.current.filter((item) => item.id !== entry.highlight.id),
+          );
+          if (selectedHighlightIdRef.current === entry.highlight.id) {
+            setSelectedHighlightId(null);
+            onSelectHighlightRef.current?.(null);
+          }
+          updateRedoStack(remainingRedo);
+          updateUndoStack(pushHistoryEntry(undoStackRef.current, entry));
+          scrollIfDifferentPage(targetBookId, entry.highlight.pageIndex);
+          showUndoToast('Đã làm lại xóa highlight');
+          break;
+        }
+        case 'bookmark-create': {
+          const recreated = await ashApi.libraryCreateBookmark(
+            entry.bookmark.bookId,
+            entry.bookmark.pageIndex,
+            entry.bookmark.label,
+          );
+          if (unmountedRef.current || bookOpenGenRef.current !== openGen) {
+            return;
+          }
+          const remappedUndo = remapBookmarkIdInHistory(
+            undoStackRef.current,
+            entry.bookmark.id,
+            recreated.id,
+          );
+          const remappedRedo = remapBookmarkIdInHistory(
+            remainingRedo,
+            entry.bookmark.id,
+            recreated.id,
+          );
+          const nextList = [...bookmarksRef.current, recreated].sort(
+            (a, b) => a.pageIndex - b.pageIndex,
+          );
+          applyBookmarksList(nextList);
+          updateRedoStack(remappedRedo);
+          updateUndoStack(
+            pushHistoryEntry(remappedUndo, {
+              kind: 'bookmark-create',
+              bookmark: recreated,
+            }),
+          );
+          scrollIfDifferentPage(targetBookId, recreated.pageIndex);
+          showUndoToast('Đã làm lại dấu trang');
+          break;
+        }
+        case 'bookmark-update': {
+          const updated = await ashApi.libraryUpdateBookmark(entry.after.id, entry.after.label);
+          if (unmountedRef.current || bookOpenGenRef.current !== openGen) {
+            return;
+          }
+          const nextList = bookmarksRef.current.some((b) => b.id === updated.id)
+            ? bookmarksRef.current.map((b) => (b.id === updated.id ? updated : b))
+            : [...bookmarksRef.current, updated].sort((a, b) => a.pageIndex - b.pageIndex);
+          applyBookmarksList(nextList);
+          updateRedoStack(remainingRedo);
+          updateUndoStack(
+            pushHistoryEntry(undoStackRef.current, {
+              kind: 'bookmark-update',
+              before: entry.before,
+              after: updated,
+            }),
+          );
+          scrollIfDifferentPage(targetBookId, updated.pageIndex);
+          showUndoToast('Đã làm lại sửa dấu trang');
+          break;
+        }
+        case 'bookmark-delete': {
+          await ashApi.libraryDeleteBookmark(entry.bookmark.id);
+          if (unmountedRef.current || bookOpenGenRef.current !== openGen) {
+            return;
+          }
+          applyBookmarksList(bookmarksRef.current.filter((b) => b.id !== entry.bookmark.id));
+          updateRedoStack(remainingRedo);
+          updateUndoStack(pushHistoryEntry(undoStackRef.current, entry));
+          scrollIfDifferentPage(targetBookId, entry.bookmark.pageIndex);
+          showUndoToast('Đã làm lại gỡ dấu trang');
+          break;
+        }
+      }
+    } catch (err) {
+      reportError(String(err));
+    } finally {
+      isReplayingHistoryRef.current = false;
+      if (!unmountedRef.current) {
+        setIsReplayingHistory(false);
+      }
+    }
+  }, [
+    applyBookmarksList,
+    applyHighlightsList,
+    book.id,
+    reportError,
+    scrollIfDifferentPage,
+    showUndoToast,
+    updateRedoStack,
+    updateUndoStack,
+  ]);
+
   // Global keyboard shortcuts: Ctrl+F opens search; single-key shortcuts strictly gated by IME & editable elements
   useEffect(() => {
     const onCompositionStart = () => setComposingState(true);
@@ -809,6 +1290,33 @@ export function PdfReaderPane({
       }
 
       if ((event.ctrlKey || event.metaKey) && !event.altKey && !composingRef.current) {
+        if (!event.isComposing && event.keyCode !== 229) {
+          const activeEl = document.activeElement;
+          const hasOpenNativeDialog =
+            document.querySelector('dialog[open]') !== null ||
+            activeEl?.closest?.('dialog[open]') != null;
+          if (
+            !hasOpenNativeDialog &&
+            !highlightDraft &&
+            !bookmarkPopoverOpen &&
+            !shouldIgnoreGlobalShortcut(event, activeEl, composingRef.current)
+          ) {
+            const lowerKey = event.key.toLowerCase();
+            if (lowerKey === 'z' && !event.shiftKey) {
+              if (undoStackRef.current.length > 0) {
+                event.preventDefault();
+                void handleUndo();
+                return;
+              }
+            } else if ((lowerKey === 'z' && event.shiftKey) || (lowerKey === 'y' && !event.shiftKey)) {
+              if (redoStackRef.current.length > 0) {
+                event.preventDefault();
+                void handleRedo();
+                return;
+              }
+            }
+          }
+        }
         if (event.key === '+' || event.key === '=') {
           event.preventDefault();
           changeScale(scalePermilleRef.current + 150, true);
@@ -869,6 +1377,8 @@ export function PdfReaderPane({
     clearNativeSelection,
     closeHighlightDraft,
     closeSearchBar,
+    handleRedo,
+    handleUndo,
     highlightDraft,
     openBookmarkPopover,
     searchOpen,
@@ -1211,13 +1721,15 @@ export function PdfReaderPane({
         if (unmountedRef.current) {
           return;
         }
-        const nextList = [...highlights, created];
-        setHighlights(nextList);
-        onHighlightsChangedRef.current?.(nextList);
+        applyHighlightsList([...highlightsRef.current, created]);
+        recordHistory({ kind: 'highlight-create', highlight: created });
         setSelectedHighlightId(created.id);
         onSelectHighlightRef.current?.(created.id);
         closeHighlightDraft();
       } else if (highlightDraft.highlightId) {
+        const before = highlightsRef.current.find(
+          (item) => item.id === highlightDraft.highlightId,
+        );
         const updated = await ashApi.libraryUpdateHighlight(highlightDraft.highlightId, {
           colorKey: highlightDraft.colorKey,
           noteText: highlightDraft.noteText,
@@ -1226,9 +1738,13 @@ export function PdfReaderPane({
         if (unmountedRef.current) {
           return;
         }
-        const nextList = highlights.map((item) => (item.id === updated.id ? updated : item));
-        setHighlights(nextList);
-        onHighlightsChangedRef.current?.(nextList);
+        const nextList = highlightsRef.current.map((item) =>
+          item.id === updated.id ? updated : item,
+        );
+        applyHighlightsList(nextList);
+        if (before) {
+          recordHistory({ kind: 'highlight-update', before, after: updated });
+        }
         closeHighlightDraft();
       }
     } catch (err) {
@@ -1272,9 +1788,8 @@ export function PdfReaderPane({
       if (unmountedRef.current) {
         return;
       }
-      const nextList = [...highlights, created];
-      setHighlights(nextList);
-      onHighlightsChangedRef.current?.(nextList);
+      applyHighlightsList([...highlightsRef.current, created]);
+      recordHistory({ kind: 'highlight-create', highlight: created });
       setSelectedHighlightId(created.id);
       onSelectHighlightRef.current?.(created.id);
       closeHighlightDraft();
@@ -1319,9 +1834,8 @@ export function PdfReaderPane({
       if (unmountedRef.current) {
         return;
       }
-      const nextList = [...highlights, created];
-      setHighlights(nextList);
-      onHighlightsChangedRef.current?.(nextList);
+      applyHighlightsList([...highlightsRef.current, created]);
+      recordHistory({ kind: 'highlight-create', highlight: created });
       setSelectedHighlightId(created.id);
       onSelectHighlightRef.current?.(created.id);
     } catch (err) {
@@ -1337,6 +1851,7 @@ export function PdfReaderPane({
     if (isSavingHighlight) {
       return;
     }
+    const removed = highlightsRef.current.find((item) => item.id === highlightId);
     setIsSavingHighlight(true);
     setPaneError(null);
     try {
@@ -1344,9 +1859,10 @@ export function PdfReaderPane({
       if (unmountedRef.current) {
         return;
       }
-      const nextList = highlights.filter((item) => item.id !== highlightId);
-      setHighlights(nextList);
-      onHighlightsChangedRef.current?.(nextList);
+      applyHighlightsList(highlightsRef.current.filter((item) => item.id !== highlightId));
+      if (removed) {
+        recordHistory({ kind: 'highlight-delete', highlight: removed });
+      }
       if (selectedHighlightId === highlightId) {
         setSelectedHighlightId(null);
         onSelectHighlightRef.current?.(null);
@@ -1367,25 +1883,28 @@ export function PdfReaderPane({
       return;
     }
     const cleanLabel = bookmarkLabelInput.trim() || `Trang ${visiblePage + 1}`;
+    const existingBookmark = currentPageBookmark;
     setIsSavingBookmark(true);
     setPaneError(null);
     try {
-      if (currentPageBookmark) {
-        const updated = await ashApi.libraryUpdateBookmark(currentPageBookmark.id, cleanLabel);
+      if (existingBookmark) {
+        const updated = await ashApi.libraryUpdateBookmark(existingBookmark.id, cleanLabel);
         if (unmountedRef.current) {
           return;
         }
-        const nextList = bookmarks.map((b) => (b.id === updated.id ? updated : b));
-        setBookmarks(nextList);
-        onBookmarksChangedRef.current?.(nextList);
+        applyBookmarksList(
+          bookmarksRef.current.map((b) => (b.id === updated.id ? updated : b)),
+        );
+        recordHistory({ kind: 'bookmark-update', before: existingBookmark, after: updated });
       } else {
         const created = await ashApi.libraryCreateBookmark(book.id, visiblePage, cleanLabel);
         if (unmountedRef.current) {
           return;
         }
-        const nextList = [...bookmarks, created].sort((a, b) => a.pageIndex - b.pageIndex);
-        setBookmarks(nextList);
-        onBookmarksChangedRef.current?.(nextList);
+        applyBookmarksList(
+          [...bookmarksRef.current, created].sort((a, b) => a.pageIndex - b.pageIndex),
+        );
+        recordHistory({ kind: 'bookmark-create', bookmark: created });
       }
       setBookmarkPopoverOpen(false);
     } catch (err) {
@@ -1401,16 +1920,16 @@ export function PdfReaderPane({
     if (!currentPageBookmark || isSavingBookmark) {
       return;
     }
+    const removed = currentPageBookmark;
     setIsSavingBookmark(true);
     setPaneError(null);
     try {
-      await ashApi.libraryDeleteBookmark(currentPageBookmark.id);
+      await ashApi.libraryDeleteBookmark(removed.id);
       if (unmountedRef.current) {
         return;
       }
-      const nextList = bookmarks.filter((b) => b.id !== currentPageBookmark.id);
-      setBookmarks(nextList);
-      onBookmarksChangedRef.current?.(nextList);
+      applyBookmarksList(bookmarksRef.current.filter((b) => b.id !== removed.id));
+      recordHistory({ kind: 'bookmark-delete', bookmark: removed });
       setBookmarkPopoverOpen(false);
     } catch (err) {
       reportError(String(err));
@@ -1663,6 +2182,28 @@ export function PdfReaderPane({
               </span>
             )}
           </div>
+
+          <button
+            type="button"
+            data-testid="pdf-undo-btn"
+            disabled={
+              undoStack.length === 0 ||
+              isReplayingHistory ||
+              isSavingHighlight ||
+              isSavingBookmark
+            }
+            onClick={() => void handleUndo()}
+            aria-label="Hoàn tác (Ctrl+Z)"
+            title="Hoàn tác (Ctrl+Z) · Làm lại (Ctrl+Y / Ctrl+Shift+Z)"
+            className="inline-flex min-h-12 min-w-12 items-center justify-center rounded-lg border px-2 text-xs font-medium disabled:opacity-40 md:min-h-9 md:min-w-9"
+            style={{
+              backgroundColor: 'var(--bg-card)',
+              borderColor: 'var(--border)',
+              color: 'var(--text-secondary)',
+            }}
+          >
+            <Undo2 size={14} aria-hidden="true" />
+          </button>
 
           <button
             type="button"
@@ -1980,6 +2521,23 @@ export function PdfReaderPane({
           })}
         </div>
       </div>
+
+      {/* Non-shifting Undo/Redo Toast */}
+      {undoToast && (
+        <div
+          data-testid="pdf-undo-toast"
+          role="status"
+          aria-live="polite"
+          className="pointer-events-none absolute top-14 right-3 z-40 rounded-lg border px-2.5 py-1.5 text-xs font-medium shadow-md"
+          style={{
+            backgroundColor: 'var(--bg-card)',
+            borderColor: 'var(--border-strong)',
+            color: 'var(--text-primary)',
+          }}
+        >
+          {undoToast}
+        </div>
+      )}
 
       {/* Compact Floating Selection Pill (zero layout shift) */}
       {!highlightDraft && pendingTouchSelection && (
