@@ -14,6 +14,7 @@ use ash_core::library::{
     suggest_highlight_term_tags, update_bookmark, update_highlight, update_library_book_metadata,
     upsert_reading_position,
 };
+use ash_core::qbank::has_active_in_progress_exam;
 use ash_core::qbank::preview::{
     QBankPreviewDetail, QBankPreviewListItem, get_active_question_preview,
     list_active_questions_preview,
@@ -783,6 +784,25 @@ pub async fn qbank_list_preview_questions(
     .map_err(|e| format!("join qbank_list_preview_questions failed: {e}"))?
 }
 
+pub(crate) fn get_preview_question_blocking(
+    db_manager: &DbManager,
+    knowledge_index: &RwLock<KnowledgeIndex>,
+    question_id: i64,
+    now_ms: i64,
+) -> Result<Option<QBankPreviewDetail>, String> {
+    let knowledge = knowledge_index
+        .read()
+        .unwrap_or_else(|e| e.into_inner());
+    db_manager.with_conn_mut(|conn| {
+        if has_active_in_progress_exam(conn, now_ms).map_err(|e| e.to_string())? {
+            return Err(
+                "Phòng thi Exam đang hoạt động, không thể xem trước đáp án QBank.".to_string(),
+            );
+        }
+        get_active_question_preview(conn, question_id, &knowledge).map_err(|e| e.to_string())
+    })
+}
+
 #[tauri::command]
 pub async fn qbank_get_preview_question(
     state: State<'_, AppState>,
@@ -792,12 +812,8 @@ pub async fn qbank_get_preview_question(
     let knowledge_index = Arc::clone(&state.knowledge_index);
 
     tokio::task::spawn_blocking(move || {
-        let knowledge = knowledge_index
-            .read()
-            .unwrap_or_else(|e| e.into_inner());
-        db_manager.with_conn(|conn| {
-            get_active_question_preview(conn, question_id, &knowledge).map_err(|e| e.to_string())
-        })
+        let now_ms = crate::commands::current_epoch_ms()?;
+        get_preview_question_blocking(&db_manager, &knowledge_index, question_id, now_ms)
     })
     .await
     .map_err(|e| format!("join qbank_get_preview_question failed: {e}"))?
@@ -1173,5 +1189,178 @@ mod tests {
 
         let guard = knowledge_index.read().unwrap();
         assert_eq!(guard.lookup_term("Sugammadex reversal").len(), 1);
+    }
+
+    #[test]
+    fn strict_exam_blocks_qbank_fts_and_preview_ipc_until_exam_expires_or_submits() {
+        use crate::commands::slice1::search_fts_blocking;
+        use ash_core::db::fts::upsert_search_document;
+
+        let tmp = tempfile::tempdir().unwrap();
+        let layout = resolve_windows_data_root(tmp.path()).unwrap();
+        let db_path = layout.db_dir.join("anesthesia.sqlite");
+        let db_manager = Arc::new(DbManager::open(&db_path, &layout.backups_dir).unwrap());
+        let knowledge_index = Arc::new(RwLock::new(KnowledgeIndex::empty()));
+        let t0 = 1_750_000_000_000i64;
+        let sha = "a".repeat(64);
+
+        let question_id: i64 = db_manager
+            .with_conn_mut(|conn| {
+                let tx = conn.transaction().map_err(|e| e.to_string())?;
+                tx.execute(
+                    "INSERT INTO qbank_sources (id, provider_key, catalog_external_id, created_at_utc)
+                     VALUES (1, 'gmhs', 'cat-1', '2026-12-09T00:00:00Z')",
+                    [],
+                )
+                .map_err(|e| e.to_string())?;
+                tx.execute(
+                    "INSERT INTO qbank_releases (
+                        id, source_id, catalog_version, package_version, declared_scope,
+                        source_exported_at, source_archive_sha256, content_sha256,
+                        taxonomy_sha256, case_sha256, accepted_at_utc, logical_projection_json, is_published
+                     ) VALUES (1, 1, 1, '1.0', 'all', '2026-12-09T00:00:00Z', ?1, ?1, ?1, ?1,
+                               '2026-12-09T00:00:00Z', '{}', 0)",
+                    [&sha],
+                )
+                .map_err(|e| e.to_string())?;
+                tx.execute(
+                    "INSERT INTO qbank_modules (
+                        release_id, external_id, code, name, order_index, source_created_at, source_updated_at
+                     ) VALUES (1, 'mod-1', 1, 'Airway', 1, '2026-12-09T00:00:00Z', '2026-12-09T00:00:00Z')",
+                    [],
+                )
+                .map_err(|e| e.to_string())?;
+                tx.execute(
+                    "INSERT INTO qbank_lessons (
+                        release_id, module_external_id, external_id, name, order_index,
+                        source_created_at, source_updated_at
+                     ) VALUES (1, 'mod-1', 'les-1', 'RSI', 1, '2026-12-09T00:00:00Z', '2026-12-09T00:00:00Z')",
+                    [],
+                )
+                .map_err(|e| e.to_string())?;
+                tx.execute(
+                    "INSERT INTO questions (id, source_id, external_id) VALUES (101, 1, 'Q-101')",
+                    [],
+                )
+                .map_err(|e| e.to_string())?;
+                tx.execute(
+                    "INSERT INTO question_revisions (
+                        id, question_id, source_id, origin_release_id, revision_number, origin_kind,
+                        module_external_id, lesson_external_id, difficulty, stem,
+                        attending_tip, key_learning_point, reference_source, presentation_sha256
+                     ) VALUES (
+                        1001, 101, 1, 1, 1, 'original_import', 'mod-1', 'les-1', 3,
+                        'Succinylcholine rapid sequence induction',
+                        'Check potassium before induction', 'Succinylcholine releases K+',
+                        'Miller 9th Ch.34', ?1
+                     )",
+                    [&sha],
+                )
+                .map_err(|e| e.to_string())?;
+                for (ord, lbl, ok) in [(1, "A", 1), (2, "B", 0), (3, "C", 0), (4, "D", 0)] {
+                    tx.execute(
+                        "INSERT INTO answer_options (
+                            revision_id, ordinal, source_option_id, option_text, is_correct, rationale
+                         ) VALUES (1001, ?1, ?2, 'Option text', ?3, 'Detailed rationale')",
+                        (ord, lbl, ok),
+                    )
+                    .map_err(|e| e.to_string())?;
+                }
+                tx.execute(
+                    "INSERT INTO qbank_release_questions (
+                        release_id, source_id, question_id, revision_id, source_ordinal,
+                        source_record_sha256, source_revision_external_id, live_revision_external_id,
+                        academic_lifecycle, source_created_at, source_updated_at
+                     ) VALUES (
+                        1, 1, 101, 1001, 1, ?1, 'rev-1', 'rev-1', 'published',
+                        '2026-12-09T00:00:00Z', '2026-12-09T00:00:00Z'
+                     )",
+                    [&sha],
+                )
+                .map_err(|e| e.to_string())?;
+                tx.execute("UPDATE qbank_releases SET is_published = 1 WHERE id = 1", [])
+                    .map_err(|e| e.to_string())?;
+                tx.execute(
+                    "INSERT INTO question_heads (question_id, active_revision_id, upstream_revision_id, availability)
+                     VALUES (101, 1001, 1001, 'active')",
+                    [],
+                )
+                .map_err(|e| e.to_string())?;
+                upsert_search_document(
+                    &tx,
+                    "qbank_question",
+                    "101",
+                    "Succinylcholine RSI",
+                    "Succinylcholine releases K+ during burn",
+                )
+                .map_err(|e| e.to_string())?;
+                upsert_search_document(
+                    &tx,
+                    "library_book",
+                    "book-1",
+                    "Miller Succinylcholine Chapter",
+                    "Textbook reference on neuromuscular blockers",
+                )
+                .map_err(|e| e.to_string())?;
+
+                // Start an active Exam session with 600s deadline.
+                tx.execute(
+                    "INSERT INTO study_sessions (
+                        id, mode, status, title, filter_snapshot_json, keep_case_order, total_items,
+                        current_item_ordinal, time_limit_seconds, started_epoch_ms, deadline_epoch_ms,
+                        last_observed_epoch_ms, created_at_utc, updated_at_utc
+                     ) VALUES (
+                        'exam-active', 'exam', 'in_progress', 'Mock Exam', '{}', 1, 1,
+                        1, 600, ?1, ?2, ?1, '2026-12-09T00:00:00Z', '2026-12-09T00:00:00Z'
+                     )",
+                    (t0, t0 + 600_000),
+                )
+                .map_err(|e| e.to_string())?;
+                tx.execute(
+                    "INSERT INTO study_session_items (
+                        session_id, mode, item_ordinal, question_id, question_revision_id, updated_at_utc
+                     ) VALUES ('exam-active', 'exam', 1, 101, 1001, '2026-12-09T00:00:00Z')",
+                    [],
+                )
+                .map_err(|e| e.to_string())?;
+                tx.commit().map_err(|e| e.to_string())?;
+                Ok(101)
+            })
+            .unwrap();
+
+        // While Exam is active: QBank FTS hits are stripped, library_book remains, and preview is rejected.
+        let hits_during_exam =
+            search_fts_blocking(&db_manager, "Succinylcholine", None, Some(20), t0 + 5_000).unwrap();
+        assert_eq!(hits_during_exam.len(), 1);
+        assert_eq!(hits_during_exam[0].entity_kind, "library_book");
+        assert!(
+            search_fts_blocking(
+                &db_manager,
+                "Succinylcholine",
+                Some("qbank_question"),
+                Some(20),
+                t0 + 5_000
+            )
+            .unwrap()
+            .is_empty()
+        );
+        let preview_err =
+            get_preview_question_blocking(&db_manager, &knowledge_index, question_id, t0 + 5_000)
+                .unwrap_err();
+        assert!(preview_err.contains("Exam"));
+
+        // Once Exam deadline passes, sweep_expired_exam_sessions auto-submits and unlocks both endpoints.
+        let hits_after_expiry =
+            search_fts_blocking(&db_manager, "Succinylcholine", None, Some(20), t0 + 605_000)
+                .unwrap();
+        assert!(
+            hits_after_expiry
+                .iter()
+                .any(|hit| hit.entity_kind == "qbank_question" && hit.entity_id == "101")
+        );
+        let preview_after_expiry =
+            get_preview_question_blocking(&db_manager, &knowledge_index, question_id, t0 + 605_000)
+                .unwrap();
+        assert_eq!(preview_after_expiry.unwrap().question_id, question_id);
     }
 }

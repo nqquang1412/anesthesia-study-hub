@@ -1650,4 +1650,110 @@ describe('WorkbenchView', () => {
 
     expect(onSelectQuestionId).toHaveBeenCalledWith(null);
   });
+
+  it('blocks_selectedQuestionId_redirect_hides_setup_button_in_exam_and_suppresses_shortcuts_under_dialog_open', async () => {
+    const onSelectQuestionId = vi.fn();
+    const examInProgress: StudySessionStateDto = {
+      ...makeTutorState(false, 1),
+      session: {
+        ...makeTutorState(false, 1).session,
+        id: 'sess-exam-guard',
+        mode: 'exam',
+        status: 'inProgress',
+        timeLimitSeconds: 600,
+        remainingMs: 600_000,
+      },
+      activeItem: {
+        ...makeTutorItem(false, 1),
+        keyInfoPhrases: [],
+        stemTermSpans: [],
+        srs: null,
+      },
+    };
+    const examSubmitted: StudySessionStateDto = {
+      ...examInProgress,
+      session: {
+        ...examInProgress.session,
+        status: 'submitted',
+        remainingMs: null,
+      },
+    };
+
+    mockedApi.studyCreateSession.mockResolvedValueOnce(examInProgress);
+    mockedApi.studyFinishOrAbandonSession.mockResolvedValueOnce(examSubmitted);
+
+    await act(async () => {
+      root!.render(
+        <WorkbenchView selectedQuestionId={null} onSelectQuestionId={onSelectQuestionId} />,
+      );
+    });
+
+    const examRadioBtn = Array.from(container!.querySelectorAll('button')).find((b) =>
+      b.textContent?.startsWith('Exam'),
+    ) as HTMLButtonElement;
+    await act(async () => {
+      examRadioBtn.click();
+    });
+    const startExamBtn = Array.from(container!.querySelectorAll('button')).find((b) =>
+      b.textContent?.includes('Bắt đầu bài thi Exam'),
+    ) as HTMLButtonElement;
+    await act(async () => {
+      startExamBtn.click();
+    });
+
+    // "Thiết lập" button must be hidden during active Strict Exam
+    expect(
+      Array.from(container!.querySelectorAll('.workbench-subbar button')).find((b) =>
+        b.textContent?.includes('Thiết lập'),
+      ),
+    ).toBeUndefined();
+
+    // Injecting selectedQuestionId during active Exam must NOT open quickPreview and must clear it
+    await act(async () => {
+      root!.render(
+        <WorkbenchView selectedQuestionId={101} onSelectQuestionId={onSelectQuestionId} />,
+      );
+    });
+    expect(onSelectQuestionId).toHaveBeenCalledWith(null);
+    expect(container!.querySelectorAll('.option-btn')).toHaveLength(4);
+
+    // Mount an external <dialog open> -> keyboard shortcuts (1..4, H) must be suppressed
+    const externalDialog = document.createElement('dialog');
+    externalDialog.setAttribute('open', '');
+    const dialogBtn = document.createElement('button');
+    dialogBtn.textContent = 'Dialog Action';
+    externalDialog.appendChild(dialogBtn);
+    document.body.appendChild(externalDialog);
+    dialogBtn.focus();
+
+    try {
+      await act(async () => {
+        window.dispatchEvent(new KeyboardEvent('keydown', { key: '1', bubbles: true }));
+        window.dispatchEvent(new KeyboardEvent('keydown', { key: 'h', bubbles: true }));
+      });
+      expect(mockedApi.studyUpdateItemDraft).not.toHaveBeenCalled();
+    } finally {
+      externalDialog.remove();
+    }
+
+    // Re-render with cleared selectedQuestionId and finish Exam -> stays on Exam Review without redirecting
+    await act(async () => {
+      root!.render(
+        <WorkbenchView selectedQuestionId={null} onSelectQuestionId={onSelectQuestionId} />,
+      );
+    });
+    const finishBtn = Array.from(container!.querySelectorAll('button')).find((b) =>
+      b.textContent?.includes('Nộp bài thi'),
+    ) as HTMLButtonElement;
+    await act(async () => {
+      finishBtn.click();
+    });
+
+    expect(
+      Array.from(container!.querySelectorAll('.workbench-subbar button')).find((b) =>
+        b.textContent?.includes('Thiết lập'),
+      ),
+    ).toBeDefined();
+    expect(container!.textContent).toContain('Exam · Xem lại');
+  });
 });

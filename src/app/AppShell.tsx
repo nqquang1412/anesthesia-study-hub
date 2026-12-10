@@ -24,6 +24,7 @@ export interface AppShellProps {
   onToggleSerif: () => void;
   hideMobileChrome?: boolean;
   autoCollapseSidebar?: boolean;
+  commandPaletteLocked?: boolean;
   onOpenCommandPalette: () => void;
   breadcrumbTitle: string;
   breadcrumbSub?: string;
@@ -72,6 +73,7 @@ export function AppShell({
   onToggleSerif,
   hideMobileChrome = false,
   autoCollapseSidebar = false,
+  commandPaletteLocked = false,
   onOpenCommandPalette,
   breadcrumbTitle,
   breadcrumbSub,
@@ -132,8 +134,9 @@ export function AppShell({
         {!sidebarCollapsed ? (
           <button
             type="button"
+            disabled={commandPaletteLocked}
             onClick={onOpenCommandPalette}
-            className="sb-search"
+            className="sb-search disabled:cursor-not-allowed disabled:opacity-40"
             aria-label="Tìm nhanh (Ctrl+K)"
           >
             <span className="inline-flex items-center gap-2">
@@ -158,8 +161,9 @@ export function AppShell({
             </button>
             <button
               type="button"
+              disabled={commandPaletteLocked}
               onClick={onOpenCommandPalette}
-              className="sb-collapse-btn"
+              className="sb-collapse-btn disabled:cursor-not-allowed disabled:opacity-40"
               title="Tìm nhanh (Ctrl+K)"
               aria-label="Tìm nhanh (Ctrl+K)"
             >
@@ -310,8 +314,9 @@ export function AppShell({
         <div className="flex shrink-0 items-center gap-3">
           <button
             type="button"
+            disabled={commandPaletteLocked}
             onClick={onOpenCommandPalette}
-            className="ghost-btn"
+            className="ghost-btn disabled:cursor-not-allowed disabled:opacity-40"
             aria-label="Mở bảng lệnh nhanh"
           >
             <Search size={14} aria-hidden="true" />
@@ -353,8 +358,9 @@ export function AppShell({
         <div className="flex shrink-0 items-center gap-1">
           <button
             type="button"
+            disabled={commandPaletteLocked}
             onClick={onOpenCommandPalette}
-            className="inline-flex min-h-12 min-w-12 items-center justify-center rounded-lg border"
+            className="inline-flex min-h-12 min-w-12 items-center justify-center rounded-lg border disabled:cursor-not-allowed disabled:opacity-40"
             style={{
               backgroundColor: 'var(--bg-card)',
               borderColor: 'var(--border)',

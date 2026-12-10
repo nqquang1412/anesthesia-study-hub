@@ -207,6 +207,8 @@ export function WorkbenchView({
   const preserveDesktopBookRef = useRef<string | null>(null);
   const activeLibraryBookIdRef = useRef<string | null>(activeLibraryBookId);
   activeLibraryBookIdRef.current = activeLibraryBookId;
+  const onSelectQuestionIdRef = useRef(onSelectQuestionId);
+  onSelectQuestionIdRef.current = onSelectQuestionId;
   const focusMsByItemRef = useRef<Record<number, number>>({});
   const lastSessionIdRef = useRef<string | null>(null);
   const observeExpiredFiredRef = useRef(false);
@@ -417,6 +419,9 @@ export function WorkbenchView({
       lastSessionIdRef.current = next.session.id;
       focusMsByItemRef.current = {};
     }
+    if (next.session.mode === 'exam') {
+      onSelectQuestionIdRef.current?.(null);
+    }
     setSessionState(next);
     setSessionError(null);
     setCitationStatus(null);
@@ -483,7 +488,13 @@ export function WorkbenchView({
 
   // Open selectedQuestionId in Quick Preview when not locked in active Exam
   useEffect(() => {
-    if (selectedQuestionId != null && !isStrictExam) {
+    if (isStrictExam) {
+      if (selectedQuestionId != null) {
+        onSelectQuestionIdRef.current?.(null);
+      }
+      return;
+    }
+    if (selectedQuestionId != null) {
       setActivePreviewQuestionId(selectedQuestionId);
       setViewMode('quickPreview');
     }
@@ -1347,6 +1358,13 @@ export function WorkbenchView({
       }
 
       const activeEl = document.activeElement;
+      if (
+        document.querySelector('dialog[open]') !== null ||
+        activeEl?.closest?.('dialog[open]') != null
+      ) {
+        return;
+      }
+
       if (isSplitToggleShortcut(event, activeEl, composingRef.current)) {
         if (!isStrictExam && isDesktop) {
           event.preventDefault();
@@ -1801,22 +1819,24 @@ export function WorkbenchView({
       {/* Subbar */}
       <div className="workbench-subbar">
         <div className="flex min-w-0 flex-wrap items-center gap-2">
-          <button
-            type="button"
-            onClick={() => {
-              handleCloseSplitPane();
-              setMobileSheetOpen(false);
-              if (viewMode === 'quickPreview') {
-                onSelectQuestionId?.(null);
-              }
-              setViewMode('setup');
-              void loadSetupData();
-            }}
-            className="ghost-btn min-h-12 md:h-8 md:min-h-8"
-          >
-            <ArrowLeft size={14} aria-hidden="true" />
-            <span>Thiết lập</span>
-          </button>
+          {!isStrictExam && (
+            <button
+              type="button"
+              onClick={() => {
+                handleCloseSplitPane();
+                setMobileSheetOpen(false);
+                if (viewMode === 'quickPreview') {
+                  onSelectQuestionId?.(null);
+                }
+                setViewMode('setup');
+                void loadSetupData();
+              }}
+              className="ghost-btn min-h-12 md:h-8 md:min-h-8"
+            >
+              <ArrowLeft size={14} aria-hidden="true" />
+              <span>Thiết lập</span>
+            </button>
+          )}
 
           {viewMode === 'session' && currentSession && activeItem ? (
             <>

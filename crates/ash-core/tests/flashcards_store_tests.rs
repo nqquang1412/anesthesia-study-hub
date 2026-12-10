@@ -14,6 +14,7 @@ use ash_core::flashcards::{
     review_flashcard, set_flashcard_suspended, update_deck, update_flashcard,
 };
 use ash_core::knowledge::{KnowledgeIndex, TermSourceKind};
+use ash_core::library::delete_highlight;
 use ash_core::qbank::importer::import_gmhs_zip;
 use ash_core::srs::{RatingSource, SrsRating, flashcard_card_id, get_srs_card, query_srs_queue_counts};
 use ash_core::svg::AshSvgRenderer;
@@ -949,6 +950,117 @@ fn update_deck_resyncs_fts5_for_more_than_500_flashcards() {
     .unwrap();
     assert_eq!(hit_505.len(), 1);
     assert_eq!(hit_505[0].entity_id, card_505_id);
+
+    verify_database_integrity(&conn).unwrap();
+}
+
+#[test]
+fn update_flashcard_preserves_soft_deleted_source_highlight_and_rejects_new_deleted_highlight() {
+    let tmp = tempdir().unwrap();
+    let layout = resolve_windows_data_root(tmp.path()).unwrap();
+    let db_path = layout.db_dir.join("anesthesia.sqlite");
+    let mut conn = open_database(&db_path, &layout.backups_dir).unwrap();
+    let t0 = 1_750_000_000_000i64;
+    let (book_id, highlight_id, _question_id) =
+        seed_device_book_highlight_and_qbank(&tmp, &mut conn, &layout, t0);
+
+    // Seed a second soft-deleted highlight so we verify re-assigning to a different deleted highlight still fails.
+    conn.execute(
+        "INSERT INTO library_highlights (
+            id, book_id, page_index, rects_json, color_key, quoted_text, note_text,
+            term_tags_json, created_ms, updated_ms, deleted_at_ms
+         ) VALUES ('hl-other-deleted', ?1, 3, '[{\"x\":0.1,\"y\":0.2,\"w\":0.3,\"h\":0.04}]',
+                   'amber', 'Other deleted quote', '', '[]', ?2, ?2, ?2)",
+        params![book_id, t0],
+    )
+    .unwrap();
+
+    let custom_deck = create_deck(&mut conn, "Airway Notes", None, Some("teal"), t0 + 100).unwrap();
+    let img_bytes = make_real_png_bytes(16, 12);
+    let media = ingest_flashcard_image_bytes(&mut conn, &layout, &img_bytes, t0 + 150).unwrap();
+
+    let created = create_flashcard(
+        &mut conn,
+        CreateFlashcardInput {
+            deck_id: None,
+            card_type: FlashcardCardType::Basic,
+            front: "Succinylcholine burn risk".to_string(),
+            back: "Hyperkalemia after 24h".to_string(),
+            cloze_template: None,
+            extra_note: None,
+            image_refs: vec![],
+            source_kind: FlashcardSourceKind::LibraryHighlight,
+            source_ref: Some(json!({ "bookId": book_id, "pageIndex": 14 })),
+            source_question_id: None,
+            source_highlight_id: Some(highlight_id.clone()),
+        },
+        t0 + 200,
+    )
+    .unwrap();
+    assert_eq!(
+        created.source_highlight_id.as_deref(),
+        Some(highlight_id.as_str())
+    );
+
+    // Soft-delete the linked PDF highlight.
+    delete_highlight(&mut conn, &highlight_id, t0 + 300).unwrap();
+
+    // Updating front, deck, and image_refs while preserving the same source_highlight_id must succeed.
+    let updated = update_flashcard(
+        &mut conn,
+        &created.id,
+        UpdateFlashcardInput {
+            deck_id: Some(custom_deck.id.clone()),
+            card_type: FlashcardCardType::Basic,
+            front: "Succinylcholine burn contraindication".to_string(),
+            back: "Avoid >24h post-burn due to extrajunctional AChR upregulation".to_string(),
+            cloze_template: None,
+            extra_note: Some("Use rocuronium instead".to_string()),
+            image_refs: vec![FlashcardImageRef {
+                sha256: media.sha256,
+                caption: Some("Burn window".to_string()),
+            }],
+            source_kind: FlashcardSourceKind::LibraryHighlight,
+            source_ref: Some(json!({ "bookId": book_id, "pageIndex": 14 })),
+            source_question_id: None,
+            source_highlight_id: Some(format!("  {highlight_id}  ")),
+        },
+        t0 + 400,
+    )
+    .unwrap();
+    assert_eq!(updated.deck_id, custom_deck.id);
+    assert_eq!(updated.front, "Succinylcholine burn contraindication");
+    assert_eq!(updated.image_refs.len(), 1);
+    assert_eq!(
+        updated.source_highlight_id.as_deref(),
+        Some(highlight_id.as_str())
+    );
+    assert_eq!(updated.book_id, None);
+
+    // Re-assigning to a different soft-deleted highlight must still fail with SourceHighlightNotFound.
+    let err = update_flashcard(
+        &mut conn,
+        &created.id,
+        UpdateFlashcardInput {
+            deck_id: Some(custom_deck.id),
+            card_type: FlashcardCardType::Basic,
+            front: "Changed highlight".to_string(),
+            back: "Should fail".to_string(),
+            cloze_template: None,
+            extra_note: None,
+            image_refs: vec![],
+            source_kind: FlashcardSourceKind::LibraryHighlight,
+            source_ref: None,
+            source_question_id: None,
+            source_highlight_id: Some("hl-other-deleted".to_string()),
+        },
+        t0 + 500,
+    )
+    .unwrap_err();
+    assert!(matches!(
+        err,
+        FlashcardError::SourceHighlightNotFound(ref id) if id == "hl-other-deleted"
+    ));
 
     verify_database_integrity(&conn).unwrap();
 }

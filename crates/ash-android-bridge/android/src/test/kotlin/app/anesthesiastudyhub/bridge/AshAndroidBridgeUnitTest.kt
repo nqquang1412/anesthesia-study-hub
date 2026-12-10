@@ -123,4 +123,48 @@ class AshAndroidBridgeUnitTest {
         assertFalse(MediaCaptureValidators.isWithinImageSizeLimit(-1L))
         assertFalse(MediaCaptureValidators.isWithinImageSizeLimit(MediaCaptureValidators.MAX_FLASHCARD_IMAGE_BYTES + 1L))
     }
+
+    @Test
+    fun resolveExifTransform_mapsAllStandardExifOrientations() {
+        assertEquals(
+            MediaCaptureValidators.ExifOrientationTransform(0, false),
+            MediaCaptureValidators.resolveExifTransform(0),
+        )
+        assertEquals(
+            MediaCaptureValidators.ExifOrientationTransform(0, false),
+            MediaCaptureValidators.resolveExifTransform(1),
+        )
+        assertEquals(
+            MediaCaptureValidators.ExifOrientationTransform(0, true),
+            MediaCaptureValidators.resolveExifTransform(2),
+        )
+        assertEquals(
+            MediaCaptureValidators.ExifOrientationTransform(180, false),
+            MediaCaptureValidators.resolveExifTransform(3),
+        )
+        assertEquals(
+            MediaCaptureValidators.ExifOrientationTransform(180, true),
+            MediaCaptureValidators.resolveExifTransform(4),
+        )
+        assertEquals(
+            MediaCaptureValidators.ExifOrientationTransform(270, true),
+            MediaCaptureValidators.resolveExifTransform(5),
+        )
+        assertEquals(
+            MediaCaptureValidators.ExifOrientationTransform(90, false),
+            MediaCaptureValidators.resolveExifTransform(6),
+        )
+        assertEquals(
+            MediaCaptureValidators.ExifOrientationTransform(90, true),
+            MediaCaptureValidators.resolveExifTransform(7),
+        )
+        assertEquals(
+            MediaCaptureValidators.ExifOrientationTransform(270, false),
+            MediaCaptureValidators.resolveExifTransform(8),
+        )
+        assertEquals(
+            MediaCaptureValidators.ExifOrientationTransform(0, false),
+            MediaCaptureValidators.resolveExifTransform(99),
+        )
+    }
 }

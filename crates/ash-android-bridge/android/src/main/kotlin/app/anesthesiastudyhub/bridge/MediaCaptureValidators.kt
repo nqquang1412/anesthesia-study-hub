@@ -86,4 +86,23 @@ object MediaCaptureValidators {
     fun isWithinImageSizeLimit(byteLength: Long): Boolean {
         return byteLength in 1L..MAX_FLASHCARD_IMAGE_BYTES
     }
+
+    data class ExifOrientationTransform(
+        val rotationDegrees: Int,
+        val mirrorHorizontal: Boolean,
+    )
+
+    // Maps standard TIFF/EXIF orientation values (1..8) to Matrix ops (mirrorHorizontal first, then rotate CW).
+    fun resolveExifTransform(orientation: Int): ExifOrientationTransform {
+        return when (orientation) {
+            2 -> ExifOrientationTransform(rotationDegrees = 0, mirrorHorizontal = true)
+            3 -> ExifOrientationTransform(rotationDegrees = 180, mirrorHorizontal = false)
+            4 -> ExifOrientationTransform(rotationDegrees = 180, mirrorHorizontal = true)
+            5 -> ExifOrientationTransform(rotationDegrees = 270, mirrorHorizontal = true)
+            6 -> ExifOrientationTransform(rotationDegrees = 90, mirrorHorizontal = false)
+            7 -> ExifOrientationTransform(rotationDegrees = 90, mirrorHorizontal = true)
+            8 -> ExifOrientationTransform(rotationDegrees = 270, mirrorHorizontal = false)
+            else -> ExifOrientationTransform(rotationDegrees = 0, mirrorHorizontal = false)
+        }
+    }
 }

@@ -1187,4 +1187,136 @@ describe('FlashcardsView, FlashcardEditorModal, and SwipeableClozeStack', () => 
     });
     expect(container!.querySelector('.cloze-blank')?.textContent).toBe('Dantrolene 2.5 mg/kg IV');
   });
+
+  it('paginates_browse_cards_beyond_200_with_load_more_button', async () => {
+    const manyCards: FlashcardRecord[] = Array.from({ length: 201 }, (_, idx) => ({
+      ...CARD_BASIC_LIB,
+      id: `fc-page-${idx + 1}`,
+      front: `Thẻ thứ ${idx + 1}`,
+      back: `Đáp án ${idx + 1}`,
+      deckId: DEFAULT_DECK.id,
+      deckName: DEFAULT_DECK.name,
+    }));
+
+    mockedApi.flashcardListDecks.mockResolvedValue([{ ...DEFAULT_DECK, cardCount: 201 }]);
+    mockedApi.flashcardGetDueQueue.mockResolvedValue([]);
+    mockedApi.srsGetQueueCounts.mockResolvedValue({
+      ...makeQueueCounts(),
+      flashcardTotalCount: 201,
+    });
+    mockedApi.flashcardListCards.mockImplementation(async (_deckId, limit, offset) => {
+      const start = offset ?? 0;
+      const count = limit ?? 200;
+      return manyCards.slice(start, start + count);
+    });
+
+    await act(async () => {
+      root!.render(<FlashcardsView />);
+    });
+
+    const browseTab = Array.from(container!.querySelectorAll('button')).find((b) =>
+      b.textContent?.includes('Quản lý thẻ'),
+    ) as HTMLButtonElement;
+    await act(async () => {
+      browseTab.click();
+    });
+
+    expect(mockedApi.flashcardListCards).toHaveBeenCalledWith(null, 201, 0);
+    expect(container!.querySelectorAll('article')).toHaveLength(200);
+    expect(container!.textContent).toContain('Đang hiển thị 200 / 201 thẻ');
+
+    const loadMoreBtn = Array.from(container!.querySelectorAll('button')).find((b) =>
+      b.textContent?.includes('Tải thêm thẻ'),
+    ) as HTMLButtonElement;
+    expect(loadMoreBtn).toBeDefined();
+
+    await act(async () => {
+      loadMoreBtn.click();
+    });
+
+    expect(mockedApi.flashcardListCards).toHaveBeenLastCalledWith(null, 401, 0);
+    expect(container!.querySelectorAll('article')).toHaveLength(201);
+    expect(container!.textContent).toContain('Thẻ thứ 201');
+    expect(
+      Array.from(container!.querySelectorAll('button')).find((b) =>
+        b.textContent?.includes('Tải thêm thẻ'),
+      ),
+    ).toBeUndefined();
+  });
+
+  it('initialCardId_clears_filters_auto_expands_pages_beyond_200_and_scrolls_into_view', async () => {
+    const manyCards: FlashcardRecord[] = Array.from({ length: 210 }, (_, idx) => ({
+      ...CARD_BASIC_LIB,
+      id: `fc-jump-${idx + 1}`,
+      front: `Thẻ nhảy ${idx + 1}`,
+      back: `Chi tiết ${idx + 1}`,
+      isSuspended: false,
+      deckId: DEFAULT_DECK.id,
+      deckName: DEFAULT_DECK.name,
+    }));
+
+    mockedApi.flashcardListDecks.mockResolvedValue([{ ...DEFAULT_DECK, cardCount: 210 }]);
+    mockedApi.flashcardGetDueQueue.mockResolvedValue([]);
+    mockedApi.srsGetQueueCounts.mockResolvedValue({
+      ...makeQueueCounts(),
+      flashcardTotalCount: 210,
+    });
+    mockedApi.flashcardListCards.mockImplementation(async (_deckId, limit, offset) => {
+      const start = offset ?? 0;
+      const count = limit ?? 200;
+      return manyCards.slice(start, start + count);
+    });
+
+    const originalScrollIntoView = Element.prototype.scrollIntoView;
+    const scrollSpy = vi.fn();
+    Element.prototype.scrollIntoView = scrollSpy;
+
+    try {
+      await act(async () => {
+        root!.render(<FlashcardsView />);
+      });
+
+      const browseTab = Array.from(container!.querySelectorAll('button')).find((b) =>
+        b.textContent?.includes('Quản lý thẻ'),
+      ) as HTMLButtonElement;
+      await act(async () => {
+        browseTab.click();
+      });
+
+      const searchInput = container!.querySelector(
+        'input[aria-label="Tìm kiếm thẻ ghi nhớ"]',
+      ) as HTMLInputElement;
+      await act(async () => {
+        const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')?.set;
+        setter?.call(searchInput, 'khong-khop');
+        searchInput.dispatchEvent(new Event('input', { bubbles: true }));
+      });
+
+      const suspendedFilterBtn = Array.from(container!.querySelectorAll('button')).find(
+        (b) => b.textContent === 'Tạm hoãn',
+      ) as HTMLButtonElement;
+      await act(async () => {
+        suspendedFilterBtn.click();
+      });
+      expect(container!.querySelectorAll('article')).toHaveLength(0);
+
+      // Jump to card #205 via initialCardId -> resets filters, loads 401 limit, scrolls focused card
+      await act(async () => {
+        root!.render(<FlashcardsView initialCardId="fc-jump-205" />);
+      });
+
+      const resetSearchInput = container!.querySelector(
+        'input[aria-label="Tìm kiếm thẻ ghi nhớ"]',
+      ) as HTMLInputElement;
+      expect(resetSearchInput.value).toBe('');
+      expect(mockedApi.flashcardListCards).toHaveBeenLastCalledWith(null, 401, 0);
+
+      const focusedCard = container!.querySelector('[data-focused-card="true"]');
+      expect(focusedCard).not.toBeNull();
+      expect(focusedCard?.textContent).toContain('Thẻ nhảy 205');
+      expect(scrollSpy).toHaveBeenCalledWith({ block: 'nearest' });
+    } finally {
+      Element.prototype.scrollIntoView = originalScrollIntoView;
+    }
+  });
 });

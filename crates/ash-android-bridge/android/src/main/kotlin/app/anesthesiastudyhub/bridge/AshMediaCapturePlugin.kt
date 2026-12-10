@@ -6,6 +6,8 @@ import android.content.ClipData
 import android.content.Intent
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
+import android.graphics.Matrix
+import android.media.ExifInterface
 import android.net.Uri
 import android.os.Build
 import android.provider.MediaStore
@@ -174,12 +176,38 @@ class AshMediaCapturePlugin(private val activity: Activity) : Plugin(activity) {
         sourceFile: File,
         sampleSize: Int,
     ): Triple<File, String, Long> {
+        val exifOrientation = try {
+            ExifInterface(sourceFile.absolutePath).getAttributeInt(
+                ExifInterface.TAG_ORIENTATION,
+                ExifInterface.ORIENTATION_NORMAL,
+            )
+        } catch (_: IOException) {
+            ExifInterface.ORIENTATION_NORMAL
+        }
+        val exifTransform = MediaCaptureValidators.resolveExifTransform(exifOrientation)
+
         val decodeOpts = BitmapFactory.Options().apply {
             inSampleSize = sampleSize
             inPreferredConfig = Bitmap.Config.ARGB_8888
         }
-        val bitmap = BitmapFactory.decodeFile(sourceFile.absolutePath, decodeOpts)
+        val decoded = BitmapFactory.decodeFile(sourceFile.absolutePath, decodeOpts)
             ?: throw IllegalArgumentException("Không thể giải mã ảnh chụp từ camera")
+
+        var bitmap: Bitmap = decoded
+        if (exifTransform.rotationDegrees != 0 || exifTransform.mirrorHorizontal) {
+            val matrix = Matrix()
+            if (exifTransform.mirrorHorizontal) {
+                matrix.postScale(-1f, 1f)
+            }
+            if (exifTransform.rotationDegrees != 0) {
+                matrix.postRotate(exifTransform.rotationDegrees.toFloat())
+            }
+            val rotated = Bitmap.createBitmap(decoded, 0, 0, decoded.width, decoded.height, matrix, true)
+            if (rotated !== decoded) {
+                decoded.recycle()
+                bitmap = rotated
+            }
+        }
 
         try {
             val qualities = intArrayOf(85, 75, 70)

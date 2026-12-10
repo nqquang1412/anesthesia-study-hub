@@ -8,9 +8,10 @@ use ash_core::qbank::importer::import_gmhs_zip;
 use ash_core::qbank::session::{
     BedsideVitals, CreateStudySessionInput, QuestionPoolFilter, StudyMode, StudySessionError,
     StudySessionStatus, VitalsLabRow, create_study_session, finish_or_abandon_session,
-    get_qbank_filter_catalog, get_study_session_state, list_study_sessions, lock_exam_case_step,
-    observe_session_clock, pause_tutor_session, resume_tutor_session, submit_tutor_item,
-    sweep_expired_exam_sessions, update_session_item_draft,
+    get_qbank_filter_catalog, get_study_session_state, has_active_in_progress_exam,
+    list_study_sessions, lock_exam_case_step, observe_session_clock, pause_tutor_session,
+    resume_tutor_session, submit_tutor_item, sweep_expired_exam_sessions,
+    update_session_item_draft,
 };
 use ash_core::srs::{RatingSource, SrsRating, override_srs_review};
 use ash_core::svg::AshSvgRenderer;
@@ -522,11 +523,13 @@ fn exam_enforces_strict_isolation_utc_timeout_and_sequential_case_lock() {
 
     // Draft wrong option 1 on step 2, leave items 3, 4, 5 unanswered
     update_session_item_draft(&mut conn, &sid, 2, Some(1), Some(false), t_start + 30_000).unwrap();
+    assert!(has_active_in_progress_exam(&mut conn, t_start + 30_000).unwrap());
 
     // Advance clock past UTC deadline -> sweep_expired_exam_sessions auto-submits
     let t_timeout = t_start + 601_000;
+    assert!(!has_active_in_progress_exam(&mut conn, t_timeout).unwrap());
     let swept = sweep_expired_exam_sessions(&mut conn, t_timeout).unwrap();
-    assert_eq!(swept, vec![sid.clone()]);
+    assert!(swept.is_empty());
 
     let review1 =
         get_study_session_state(&mut conn, &sid, Some(1), &knowledge, t_timeout + 1_000).unwrap();

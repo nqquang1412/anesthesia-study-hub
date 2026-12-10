@@ -42,6 +42,8 @@ type FlashcardTabMode = 'review' | 'browse';
 type CardStatusFilter = 'all' | 'active' | 'suspended';
 
 const DECK_COLOR_TOKENS = ['teal', 'cobalt', 'emerald', 'amber', 'rose'] as const;
+const BROWSE_PAGE_SIZE = 200;
+const MAX_AUTO_EXPAND_BROWSE_LIMIT = 10_000;
 
 function queryIsDesktop(): boolean {
   if (typeof window === 'undefined') {
@@ -118,8 +120,11 @@ export function FlashcardsView({
   const [dueQueue, setDueQueue] = useState<FlashcardReviewItem[]>([]);
   const [queueCounts, setQueueCounts] = useState<SrsQueueCounts | null>(null);
   const [focusedCardId, setFocusedCardId] = useState<string | null>(initialCardId);
+  const [browseLimit, setBrowseLimit] = useState<number>(BROWSE_PAGE_SIZE);
+  const [hasMoreCards, setHasMoreCards] = useState<boolean>(false);
 
   const [isLoading, setIsLoading] = useState<boolean>(true);
+  const [isLoadingMore, setIsLoadingMore] = useState<boolean>(false);
   const [isRevealed, setIsRevealed] = useState<boolean>(false);
   const [isSubmittingReview, setIsSubmittingReview] = useState<boolean>(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
@@ -188,52 +193,113 @@ export function FlashcardsView({
   useEffect(() => {
     if (initialCardId) {
       setFocusedCardId(initialCardId);
+      setSearchQuery('');
+      setStatusFilter('all');
       setSelectedDeckId(null);
+      setBrowseLimit(BROWSE_PAGE_SIZE);
+      setHasMoreCards(false);
       setMode('browse');
     }
   }, [initialCardId]);
 
-  const loadWorkspaceData = useCallback(async (deckFilter: string | null) => {
-    const seq = ++loadSeqRef.current;
-    setIsLoading(true);
-    setErrorMessage(null);
-    try {
-      const countsPromise =
-        typeof ashApi.srsGetQueueCounts === 'function'
-          ? ashApi.srsGetQueueCounts()
-          : Promise.resolve(null);
+  const loadWorkspaceData = useCallback(
+    async (
+      deckFilter: string | null,
+      limit: number = BROWSE_PAGE_SIZE,
+      targetCardId: string | null = null,
+      isLoadMore: boolean = false,
+    ) => {
+      const seq = ++loadSeqRef.current;
+      if (isLoadMore) {
+        setIsLoadingMore(true);
+      } else {
+        setIsLoading(true);
+      }
+      setErrorMessage(null);
+      try {
+        const countsPromise =
+          typeof ashApi.srsGetQueueCounts === 'function'
+            ? ashApi.srsGetQueueCounts()
+            : Promise.resolve(null);
 
-      const [nextDecks, nextCards, nextDue, nextCounts] = await Promise.all([
-        ashApi.flashcardListDecks(),
-        ashApi.flashcardListCards(deckFilter, 200, 0),
-        ashApi.flashcardGetDueQueue(deckFilter, 100),
-        countsPromise,
-      ]);
+        const [nextDecks, initialBatch, nextDue, nextCounts] = await Promise.all([
+          ashApi.flashcardListDecks(),
+          ashApi.flashcardListCards(deckFilter, limit + 1, 0),
+          ashApi.flashcardGetDueQueue(deckFilter, 100),
+          countsPromise,
+        ]);
 
-      if (unmountedRef.current || seq !== loadSeqRef.current) {
-        return;
+        let currentLimit = limit;
+        let nextHasMore = initialBatch.length > currentLimit;
+        let nextCards = nextHasMore ? initialBatch.slice(0, currentLimit) : initialBatch;
+
+        while (
+          targetCardId &&
+          !nextCards.some((c) => c.id === targetCardId) &&
+          nextHasMore &&
+          currentLimit < MAX_AUTO_EXPAND_BROWSE_LIMIT
+        ) {
+          const prevCount = nextCards.length;
+          currentLimit += BROWSE_PAGE_SIZE;
+          const expandedBatch = await ashApi.flashcardListCards(deckFilter, currentLimit + 1, 0);
+          if (unmountedRef.current || seq !== loadSeqRef.current) {
+            return;
+          }
+          nextHasMore = expandedBatch.length > currentLimit;
+          nextCards = nextHasMore ? expandedBatch.slice(0, currentLimit) : expandedBatch;
+          if (nextCards.length <= prevCount) {
+            nextHasMore = false;
+            break;
+          }
+        }
+
+        if (unmountedRef.current || seq !== loadSeqRef.current) {
+          return;
+        }
+        setDecks(nextDecks);
+        setCards(nextCards);
+        setHasMoreCards(nextHasMore);
+        if (currentLimit !== limit) {
+          setBrowseLimit(currentLimit);
+        }
+        setDueQueue(nextDue);
+        if (nextCounts) {
+          setQueueCounts(nextCounts);
+        }
+        if (!isLoadMore) {
+          setIsRevealed(false);
+        }
+      } catch (err) {
+        if (!unmountedRef.current && seq === loadSeqRef.current) {
+          setErrorMessage(err instanceof Error ? err.message : String(err));
+        }
+      } finally {
+        if (!unmountedRef.current && seq === loadSeqRef.current) {
+          if (isLoadMore) {
+            setIsLoadingMore(false);
+          } else {
+            setIsLoading(false);
+          }
+        }
       }
-      setDecks(nextDecks);
-      setCards(nextCards);
-      setDueQueue(nextDue);
-      if (nextCounts) {
-        setQueueCounts(nextCounts);
-      }
-      setIsRevealed(false);
-    } catch (err) {
-      if (!unmountedRef.current && seq === loadSeqRef.current) {
-        setErrorMessage(err instanceof Error ? err.message : String(err));
-      }
-    } finally {
-      if (!unmountedRef.current && seq === loadSeqRef.current) {
-        setIsLoading(false);
-      }
-    }
-  }, []);
+    },
+    [],
+  );
 
   useEffect(() => {
-    void loadWorkspaceData(selectedDeckId);
-  }, [selectedDeckId, loadWorkspaceData]);
+    const targetCardId = selectedDeckId === null ? initialCardId : null;
+    void loadWorkspaceData(selectedDeckId, BROWSE_PAGE_SIZE, targetCardId);
+  }, [selectedDeckId, initialCardId, loadWorkspaceData]);
+
+  useEffect(() => {
+    if (mode !== 'browse' || !focusedCardId || typeof document === 'undefined') {
+      return;
+    }
+    const el = document.querySelector('[data-focused-card="true"]');
+    if (el && typeof el.scrollIntoView === 'function') {
+      el.scrollIntoView({ block: 'nearest' });
+    }
+  }, [mode, focusedCardId, cards]);
 
   const refreshCountsSilently = useCallback(() => {
     if (typeof ashApi.srsGetQueueCounts !== 'function') {
@@ -409,6 +475,8 @@ export function FlashcardsView({
         return;
       }
       setDecks((prev) => prev.filter((d) => d.id !== selectedDeck.id));
+      setBrowseLimit(BROWSE_PAGE_SIZE);
+      setHasMoreCards(false);
       setSelectedDeckId(null);
       setDeckFormMode(null);
     } catch (err) {
@@ -488,8 +556,21 @@ export function FlashcardsView({
   }, [cards, searchQuery, statusFilter]);
 
   const totalCardsCount = queueCounts?.flashcardTotalCount ?? cards.length;
+  const deckTotal = Math.max(
+    selectedDeck
+      ? selectedDeck.cardCount
+      : (queueCounts?.flashcardTotalCount ??
+          decks.reduce((sum, d) => sum + d.cardCount, 0)),
+    cards.length,
+  );
   const suspendedCount =
     queueCounts?.suspendedCount ?? cards.filter((c) => c.isSuspended).length;
+
+  const handleSelectDeck = (nextDeckId: string | null) => {
+    setBrowseLimit(BROWSE_PAGE_SIZE);
+    setHasMoreCards(false);
+    setSelectedDeckId(nextDeckId);
+  };
 
   return (
     <div className="mx-auto flex w-full max-w-6xl flex-col gap-4 p-4 pb-24 md:p-6 md:pb-8">
@@ -561,7 +642,7 @@ export function FlashcardsView({
           <div className="flex flex-wrap items-center gap-2">
             <button
               type="button"
-              onClick={() => setSelectedDeckId(null)}
+              onClick={() => handleSelectDeck(null)}
               className={`ghost-btn min-h-12 tabular-nums md:h-8 md:min-h-8 ${selectedDeckId === null ? 'is-active' : ''}`}
             >
               <span>Tất cả bộ thẻ</span>
@@ -571,7 +652,7 @@ export function FlashcardsView({
               <button
                 key={deck.id}
                 type="button"
-                onClick={() => setSelectedDeckId(deck.id)}
+                onClick={() => handleSelectDeck(deck.id)}
                 className={`ghost-btn min-h-12 tabular-nums md:h-8 md:min-h-8 ${selectedDeckId === deck.id ? 'is-active' : ''}`}
               >
                 <span>{deck.name}</span>
@@ -1190,6 +1271,33 @@ export function FlashcardsView({
                   </article>
                 );
               })}
+
+              {hasMoreCards && (
+                <div
+                  className="flex flex-wrap items-center justify-between gap-3 rounded-xl border px-4 py-3 text-xs"
+                  style={{
+                    borderColor: 'var(--border)',
+                    backgroundColor: 'var(--bg-card)',
+                    color: 'var(--text-secondary)',
+                  }}
+                >
+                  <span className="tabular-nums">
+                    Đang hiển thị {cards.length} / {deckTotal} thẻ
+                  </span>
+                  <button
+                    type="button"
+                    disabled={isLoadingMore}
+                    onClick={() => {
+                      const nextLimit = browseLimit + BROWSE_PAGE_SIZE;
+                      setBrowseLimit(nextLimit);
+                      void loadWorkspaceData(selectedDeckId, nextLimit, null, true);
+                    }}
+                    className="secondary-btn min-h-12 px-3 text-xs disabled:opacity-50 md:h-8 md:min-h-8"
+                  >
+                    <span>{isLoadingMore ? 'Đang tải...' : 'Tải thêm thẻ'}</span>
+                  </button>
+                </div>
+              )}
             </div>
           )}
         </section>
@@ -1206,7 +1314,7 @@ export function FlashcardsView({
           setEditingCard(null);
         }}
         onSaved={() => {
-          void loadWorkspaceData(selectedDeckId);
+          void loadWorkspaceData(selectedDeckId, browseLimit);
         }}
       />
     </div>

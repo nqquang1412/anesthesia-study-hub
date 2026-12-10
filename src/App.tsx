@@ -49,6 +49,8 @@ export function App() {
   const [paletteOpen, setPaletteOpen] = useState<boolean>(false);
   const [hideMobileChrome, setHideMobileChrome] = useState<boolean>(false);
   const [isExamFocused, setIsExamFocused] = useState<boolean>(false);
+  const isExamFocusedRef = useRef<boolean>(isExamFocused);
+  isExamFocusedRef.current = isExamFocused;
   const [workbenchSplitOpen, setWorkbenchSplitOpen] = useState<boolean>(false);
 
   const [activeBook, setActiveBook] = useState<LibraryBook | null>(null);
@@ -80,6 +82,12 @@ export function App() {
   }, [serifReading]);
 
   useEffect(() => {
+    if (isExamFocused) {
+      setPaletteOpen(false);
+    }
+  }, [isExamFocused]);
+
+  useEffect(() => {
     const onCompositionStart = () => {
       composingRef.current = true;
     };
@@ -91,6 +99,9 @@ export function App() {
         return;
       }
       if (isGlobalChordShortcut(event, 'k', composingRef.current)) {
+        if (isExamFocusedRef.current) {
+          return;
+        }
         event.preventDefault();
         setPaletteOpen((prev) => !prev);
       }
@@ -159,6 +170,9 @@ export function App() {
   );
 
   const handleOpenQuestionFromPalette = useCallback((questionId: number) => {
+    if (activeSectionRef.current === 'workbench' && isExamFocusedRef.current) {
+      return;
+    }
     setSelectedQuestionId(questionId);
     setSelectedFlashcardId(null);
     if (activeSectionRef.current !== 'workbench') {
@@ -208,7 +222,13 @@ export function App() {
       onToggleSerif={toggleSerifReading}
       hideMobileChrome={effectiveHideMobileChrome}
       autoCollapseSidebar={activeSection === 'workbench' && workbenchSplitOpen}
-      onOpenCommandPalette={() => setPaletteOpen(true)}
+      commandPaletteLocked={isExamFocused}
+      onOpenCommandPalette={() => {
+        if (isExamFocusedRef.current) {
+          return;
+        }
+        setPaletteOpen(true);
+      }}
       breadcrumbTitle={breadcrumbTitle}
       breadcrumbSub={breadcrumbSub}
     >
@@ -310,7 +330,7 @@ export function App() {
       )}
 
       <CommandPalette
-        isOpen={paletteOpen}
+        isOpen={paletteOpen && !isExamFocused}
         onClose={() => setPaletteOpen(false)}
         onSelectSection={handleSelectSection}
         onOpenBook={handleOpenBookFromPalette}

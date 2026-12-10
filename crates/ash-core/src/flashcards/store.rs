@@ -241,6 +241,7 @@ struct RawCardInput<'a> {
     source_ref: Option<&'a Value>,
     source_question_id: Option<i64>,
     source_highlight_id: Option<&'a str>,
+    existing_source_highlight_id: Option<&'a str>,
 }
 
 struct NormalizedCardFields {
@@ -691,12 +692,17 @@ fn validate_and_normalize_card_fields(
     let clean_highlight_id = match input.source_highlight_id {
         Some(raw_hl) => {
             let trimmed = validate_non_empty_id(raw_hl, "source_highlight_id must not be empty")?;
+            let is_preserved_existing = input
+                .existing_source_highlight_id
+                .is_some_and(|existing_hl| existing_hl == trimmed);
+            let sql = if is_preserved_existing {
+                // Keep existing FK linkage editable even if the source PDF highlight was soft-deleted.
+                "SELECT 1 FROM library_highlights WHERE id = ?1"
+            } else {
+                "SELECT 1 FROM library_highlights WHERE id = ?1 AND deleted_at_ms IS NULL"
+            };
             let exists: Option<i64> = conn
-                .query_row(
-                    "SELECT 1 FROM library_highlights WHERE id = ?1 AND deleted_at_ms IS NULL",
-                    [&trimmed],
-                    |row| row.get(0),
-                )
+                .query_row(sql, [&trimmed], |row| row.get(0))
                 .optional()?;
             if exists.is_none() {
                 return Err(FlashcardError::SourceHighlightNotFound(trimmed));
@@ -890,6 +896,7 @@ pub fn create_flashcard(
             source_ref: input.source_ref.as_ref(),
             source_question_id: input.source_question_id,
             source_highlight_id: input.source_highlight_id.as_deref(),
+            existing_source_highlight_id: None,
         },
     )?;
 
@@ -954,6 +961,7 @@ pub fn update_flashcard(
             source_ref: input.source_ref.as_ref(),
             source_question_id: input.source_question_id,
             source_highlight_id: input.source_highlight_id.as_deref(),
+            existing_source_highlight_id: existing.source_highlight_id.as_deref(),
         },
     )?;
 

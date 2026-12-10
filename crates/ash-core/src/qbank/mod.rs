@@ -26,9 +26,9 @@ pub use session::{
     StudySessionItemDetailDto, StudySessionItemNavDto, StudySessionOptionDto,
     StudySessionSrsStateDto, StudySessionStateDto, StudySessionStatus, StudySessionSummaryDto,
     VitalsLabRow, create_study_session, finish_or_abandon_session, get_qbank_filter_catalog,
-    get_study_session_state, list_study_sessions, lock_exam_case_step, observe_session_clock,
-    pause_tutor_session, resume_tutor_session, submit_tutor_item, sweep_expired_exam_sessions,
-    update_session_item_draft,
+    get_study_session_state, has_active_in_progress_exam, list_study_sessions,
+    lock_exam_case_step, observe_session_clock, pause_tutor_session, resume_tutor_session,
+    submit_tutor_item, sweep_expired_exam_sessions, update_session_item_draft,
 };
 
 use thiserror::Error;

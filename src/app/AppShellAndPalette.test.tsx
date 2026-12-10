@@ -797,6 +797,22 @@ describe('App integration smoke', () => {
       root!.render(<App />);
     });
 
+    const openBtn = container!.querySelector(
+      'button[aria-label="Mở bảng lệnh nhanh"]',
+    ) as HTMLButtonElement;
+    const sidebarPaletteBtn = container!.querySelector(
+      'aside.sidebar button[aria-label="Tìm nhanh (Ctrl+K)"]',
+    ) as HTMLButtonElement;
+    const mobilePaletteBtn = container!.querySelector(
+      'header.mobile-topbar button[aria-label="Tìm nhanh"]',
+    ) as HTMLButtonElement;
+
+    // Open CommandPalette before Strict Exam starts, then verify turning on Exam closes and locks it
+    await act(async () => {
+      openBtn.click();
+    });
+    expect(container!.querySelector('#cmdSearchInput')).not.toBeNull();
+
     const examOnBtn = Array.from(container!.querySelectorAll('button')).find(
       (b) => b.textContent === 'mock-exam-focus-on',
     ) as HTMLButtonElement;
@@ -808,32 +824,33 @@ describe('App integration smoke', () => {
     const mobileTopbar = container!.querySelector('header.mobile-topbar');
     expect(mobilePill?.classList.contains('is-hidden')).toBe(true);
     expect(mobileTopbar?.classList.contains('is-hidden')).toBe(true);
+    expect(container!.querySelector('dialog[open]')).toBeNull();
 
-    // Open CommandPalette and trigger onOpenQuestion while Strict Exam is active in workbench
-    const openBtn = container!.querySelector(
-      'button[aria-label="Mở bảng lệnh nhanh"]',
-    ) as HTMLButtonElement;
+    // All CommandPalette triggers and Ctrl+K hotkey must be locked during Strict Exam
+    expect(openBtn.disabled).toBe(true);
+    expect(sidebarPaletteBtn.disabled).toBe(true);
+    expect(mobilePaletteBtn.disabled).toBe(true);
+
     await act(async () => {
+      window.dispatchEvent(new KeyboardEvent('keydown', { key: 'k', ctrlKey: true, bubbles: true }));
       openBtn.click();
     });
-    const input = container!.querySelector('#cmdSearchInput') as HTMLInputElement;
-    await act(async () => {
-      const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')?.set;
-      setter?.call(input, 'khi quan');
-      input.dispatchEvent(new Event('input', { bubbles: true }));
-    });
-    await act(async () => {
-      vi.advanceTimersByTime(150);
-    });
+    expect(container!.querySelector('dialog[open]')).toBeNull();
+    expect(
+      container!.querySelector('[data-testid="mock-workbench"]')?.getAttribute('data-question-id'),
+    ).toBe('');
 
-    const qOption = Array.from(container!.querySelectorAll('button[role="option"]')).find((b) =>
-      b.textContent?.includes('Đặt nội khí quản khó'),
+    // Turning off Exam restores triggers without any queued post-exam question redirect
+    const examOffBtn = Array.from(container!.querySelectorAll('button')).find(
+      (b) => b.textContent === 'mock-exam-focus-off',
     ) as HTMLButtonElement;
     await act(async () => {
-      qOption.click();
+      examOffBtn.click();
     });
-
-    expect(mobilePill?.classList.contains('is-hidden')).toBe(true);
-    expect(mobileTopbar?.classList.contains('is-hidden')).toBe(true);
+    expect(openBtn.disabled).toBe(false);
+    expect(mobilePill?.classList.contains('is-hidden')).toBe(false);
+    expect(
+      container!.querySelector('[data-testid="mock-workbench"]')?.getAttribute('data-question-id'),
+    ).toBe('');
   });
 });

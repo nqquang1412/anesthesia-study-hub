@@ -759,6 +759,24 @@ pub fn sweep_expired_exam_sessions(
     Ok(swept)
 }
 
+/// Sweeps any expired Exam sessions and reports whether an active Exam is still in progress.
+pub fn has_active_in_progress_exam(
+    conn: &mut Connection,
+    now_ms: i64,
+) -> Result<bool, StudySessionError> {
+    sweep_expired_exam_sessions(conn, now_ms)?;
+    let exists: i64 = conn.query_row(
+        "SELECT EXISTS(
+            SELECT 1
+            FROM study_sessions
+            WHERE mode = 'exam' AND status = 'in_progress'
+        )",
+        [],
+        |row| row.get(0),
+    )?;
+    Ok(exists != 0)
+}
+
 /// Creates a persistent Tutor or Exam session pinning active immutable question revisions.
 pub fn create_study_session(
     conn: &mut Connection,
