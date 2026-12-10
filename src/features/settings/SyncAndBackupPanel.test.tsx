@@ -251,7 +251,6 @@ describe('SyncAndBackupPanel', () => {
         archiveBytes: 81920,
         fileCount: 3,
         includesPdfs: false,
-        prunedCount: 0,
       },
       existingTodayPath: null,
       prunedCount: 0,
@@ -298,5 +297,120 @@ describe('SyncAndBackupPanel', () => {
     });
     expect(mockedApi.syncGoogleSignOut).toHaveBeenCalledTimes(1);
     expect(container!.querySelector('[data-testid="sync-google-signin-btn"]')).not.toBeNull();
+  });
+
+  it('refreshes_status_on_401_error_shows_signout_with_token_and_allows_signin_when_paused', async () => {
+    mockedApi.syncGetStatus.mockResolvedValueOnce(
+      makeStatus({
+        syncStatus: 'pausedAfterRestore',
+        oauthConfigured: true,
+        hasSealedToken: false,
+      }),
+    );
+
+    await act(async () => {
+      root!.render(<SyncAndBackupPanel />);
+    });
+
+    const signInPausedBtn = container!.querySelector(
+      '[data-testid="sync-google-signin-btn"]',
+    ) as HTMLButtonElement;
+    const resetNoTokenBtn = container!.querySelector(
+      '[data-testid="sync-reset-from-drive-btn"]',
+    ) as HTMLButtonElement;
+    expect(signInPausedBtn.disabled).toBe(false);
+    expect(resetNoTokenBtn.disabled).toBe(true);
+    expect(container!.querySelector('[data-testid="sync-google-signout-btn"]')).toBeNull();
+
+    // Now simulate an active ready session whose sync fails with http_401 while keeping a sealed token
+    mockedApi.syncGetStatus
+      .mockResolvedValueOnce(
+        makeStatus({
+          syncStatus: 'ready',
+          oauthConfigured: true,
+          hasSealedToken: true,
+          accountLabel: 'bs.gayme@example.org',
+        }),
+      )
+      .mockResolvedValueOnce(
+        makeStatus({
+          syncStatus: 'authRequired',
+          oauthConfigured: true,
+          hasSealedToken: true,
+          lastErrorCode: 'http_401',
+        }),
+      );
+    mockedApi.syncGoogleRunNow.mockRejectedValueOnce(new Error('http_401'));
+
+    await act(async () => {
+      root!.render(<SyncAndBackupPanel key="reauth-flow" />);
+    });
+
+    await act(async () => {
+      (container!.querySelector('[data-testid="sync-google-run-now-btn"]') as HTMLButtonElement).click();
+    });
+
+    expect(container!.querySelector('[data-testid="sync-status-badge"]')?.textContent).toContain(
+      'Cần đăng nhập lại',
+    );
+    expect(container!.querySelector('[role="alert"]')?.textContent).toContain('http_401');
+    expect(container!.querySelector('[data-testid="sync-google-signin-btn"]')).not.toBeNull();
+    expect(container!.querySelector('[data-testid="sync-google-signout-btn"]')).not.toBeNull();
+  });
+
+  it('preserves_downloaded_book_success_when_followup_drive_list_fails', async () => {
+    const onDataChanged = vi.fn();
+    mockedApi.syncGetStatus.mockResolvedValue(
+      makeStatus({
+        syncStatus: 'ready',
+        oauthConfigured: true,
+        hasSealedToken: true,
+      }),
+    );
+    mockedApi.syncDriveListBooks
+      .mockResolvedValueOnce([
+        {
+          driveFileId: 'drv-pdf-2',
+          name: 'Barash_Airway.pdf',
+          sizeBytes: 1024 * 1024,
+          modifiedTime: '2026-12-10T07:00:00Z',
+          ashBookId: 'book-barash-1',
+          ashSha256: 'd'.repeat(64),
+          localPresent: false,
+        },
+      ])
+      .mockRejectedValueOnce(new Error('network blip'));
+    mockedApi.syncDriveDownloadBook.mockResolvedValueOnce({
+      book: {
+        id: 'book-barash-1',
+        title: 'Barash Clinical Anesthesia',
+        authors: 'Barash',
+        citationAliases: ['Barash'],
+        pageLabelOffset: 0,
+        fileRelPath: 'library/books/book-barash-1.pdf',
+        fileSha256: 'd'.repeat(64),
+        pageCount: 64,
+        fileSizeBytes: 1024 * 1024,
+        lastOpenedMs: 0,
+        createdMs: 1000,
+        updatedMs: 1000,
+      },
+      deduplicated: false,
+    });
+
+    await act(async () => {
+      root!.render(<SyncAndBackupPanel onDataChanged={onDataChanged} />);
+    });
+
+    await act(async () => {
+      (container!.querySelector('[data-testid="sync-drive-list-books-btn"]') as HTMLButtonElement).click();
+    });
+    await act(async () => {
+      (container!.querySelector('[data-testid="sync-drive-download-drv-pdf-2"]') as HTMLButtonElement).click();
+    });
+
+    expect(onDataChanged).toHaveBeenCalledTimes(1);
+    expect(container!.querySelector('[role="alert"]')).toBeNull();
+    expect(container!.textContent).toContain('Đã tải "Barash Clinical Anesthesia" (64 trang)');
   });
 });

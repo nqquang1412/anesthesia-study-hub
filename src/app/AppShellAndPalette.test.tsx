@@ -814,7 +814,7 @@ describe('App integration smoke', () => {
     });
     expect(shell.classList.contains('is-collapsed')).toBe(false);
 
-    // Strict Exam focus hides mobile chrome
+    // Strict Exam focus hides mobile chrome and locks non-active navigation (desktop + mobile)
     const examOnBtn = Array.from(container!.querySelectorAll('button')).find(
       (b) => b.textContent === 'mock-exam-focus-on',
     ) as HTMLButtonElement;
@@ -824,10 +824,37 @@ describe('App integration smoke', () => {
     const mobilePill = container!.querySelector('nav.floating-pill');
     expect(mobilePill?.classList.contains('is-hidden')).toBe(true);
 
-    // Switch to Flashcards via mobile pill -> clears exam focus and renders FlashcardsView
+    const desktopLibBtn = container!.querySelector(
+      'aside.sidebar button[aria-label="Thư viện PDF"]',
+    ) as HTMLButtonElement;
+    const desktopCardsBtn = container!.querySelector(
+      'aside.sidebar button[aria-label="Thẻ Cloze"]',
+    ) as HTMLButtonElement;
+    const desktopSettingsBtn = container!.querySelector(
+      'aside.sidebar button[aria-label="Cài đặt"]',
+    ) as HTMLButtonElement;
+    expect(desktopLibBtn.disabled).toBe(true);
+    expect(desktopCardsBtn.disabled).toBe(true);
+    expect(desktopSettingsBtn.disabled).toBe(true);
+
     const cardsPillBtn = Array.from(mobilePill!.querySelectorAll('button.pill-tab')).find(
       (b) => b.textContent?.includes('Thẻ'),
     ) as HTMLButtonElement;
+    expect(cardsPillBtn.disabled).toBe(true);
+    await act(async () => {
+      cardsPillBtn.click();
+    });
+    expect(container!.querySelector('[data-testid="mock-flashcards"]')).toBeNull();
+
+    const examOffForSwitchBtn = Array.from(container!.querySelectorAll('button')).find(
+      (b) => b.textContent === 'mock-exam-focus-off',
+    ) as HTMLButtonElement;
+    await act(async () => {
+      examOffForSwitchBtn.click();
+    });
+    expect(cardsPillBtn.disabled).toBe(false);
+
+    // Switch to Flashcards via mobile pill -> renders FlashcardsView
     await act(async () => {
       cardsPillBtn.click();
     });
@@ -1023,11 +1050,19 @@ describe('App integration smoke', () => {
     expect(mobileTopbar?.classList.contains('is-hidden')).toBe(true);
     expect(container!.querySelector('dialog[open]')).toBeNull();
 
-    // All CommandPalette triggers, mobile Settings icon, and Ctrl+K hotkey must be locked during Strict Exam
+    // All CommandPalette triggers, desktop/mobile nav away from Workbench, and Ctrl+K hotkey must be locked during Strict Exam
+    const desktopLibBtn = container!.querySelector(
+      'aside.sidebar button[aria-label="Thư viện PDF"]',
+    ) as HTMLButtonElement;
+    const desktopSettingsBtn = container!.querySelector(
+      'aside.sidebar button[aria-label="Cài đặt"]',
+    ) as HTMLButtonElement;
     expect(openBtn.disabled).toBe(true);
     expect(sidebarPaletteBtn.disabled).toBe(true);
     expect(mobilePaletteBtn.disabled).toBe(true);
     expect(mobileSettingsBtn.disabled).toBe(true);
+    expect(desktopLibBtn.disabled).toBe(true);
+    expect(desktopSettingsBtn.disabled).toBe(true);
 
     await act(async () => {
       window.dispatchEvent(new KeyboardEvent('keydown', { key: 'k', ctrlKey: true, bubbles: true }));
@@ -1047,6 +1082,8 @@ describe('App integration smoke', () => {
     });
     expect(openBtn.disabled).toBe(false);
     expect(mobileSettingsBtn.disabled).toBe(false);
+    expect(desktopLibBtn.disabled).toBe(false);
+    expect(desktopSettingsBtn.disabled).toBe(false);
     expect(mobilePill?.classList.contains('is-hidden')).toBe(false);
     expect(
       container!.querySelector('[data-testid="mock-workbench"]')?.getAttribute('data-question-id'),

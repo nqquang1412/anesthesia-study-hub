@@ -20,7 +20,7 @@
 
 ## 2. Cấu hình OAuth Client cho Windows Desktop (PKCE + Loopback)
 
-Windows sử dụng transport `WinHTTP` kết hợp máy chủ loopback tạm `http://127.0.0.1:<port>/callback` và PKCE (S256), mã phiên được mã hóa bằng **Windows DPAPI** (kèm `ASH_SYNC_DPAPI_v1` context).
+Windows sử dụng transport `WinHTTP` kết hợp máy chủ loopback tạm `http://127.0.0.1:<port>/oauth2/callback` và PKCE (S256), mã phiên được mã hóa bằng **Windows DPAPI** (`CRYPTPROTECT_UI_FORBIDDEN`, kèm `ASH_SYNC_DPAPI_v1` context).
 
 1. Trong Google Cloud Console, vào **APIs & Services -> Credentials -> Create Credentials -> OAuth client ID**.
 2. Chọn **Application type: Desktop app**, đặt tên ví dụ `Anesthesia Study Hub Desktop`.
@@ -67,5 +67,5 @@ Android không nhúng Desktop Client Secret vào APK. Thay vào đó, `AshGoogle
 | :--- | :--- |
 | Windows hiển thị `"Chưa gắn cấu hình OAuth Google Drive trong .env.local lúc biên dịch"` | Kiểm tra tệp `.env.local` tại thư mục gốc có `ASH_GOOGLE_DESKTOP_CLIENT_ID` hợp lệ và đã biên dịch lại sau khi tạo tệp. |
 | Android trả lỗi `DEVELOPER_ERROR` hoặc status code `10` | Kiểm tra lại **Package name** phải đúng `app.anesthesiastudyhub.rs` và SHA-1 trong Google Cloud Console khớp đúng keystore đang ký APK (debug vs release). |
-| Trạng thái hiển thị `pausedAfterRestore` | Sau khi khôi phục bản sao lưu `.zip`, đồng bộ đám mây tự động tạm dừng để bảo vệ dữ liệu trên thiết bị khác. Chọn **Tiếp tục đồng bộ từ bản hiện tại** hoặc **Tải lại trạng thái từ Google Drive** trong **Cài đặt**. |
-| `invalid_grant` hoặc hết hạn token | Nhấn **Đăng xuất Google** rồi **Đăng nhập Google Drive** lại để cấp lại refresh token / Play Services authorization. |
+| Trạng thái hiển thị `pausedAfterRestore` | Sau khi khôi phục bản sao lưu `.zip`, đồng bộ đám mây tự động tạm dừng để bảo vệ dữ liệu trên thiết bị khác. Chọn **Tiếp tục từ bản hiện tại** hoặc **Tải lại từ Drive** trong **Cài đặt -> Đồng bộ & Sao lưu**. |
+| `invalid_grant` hoặc hết hạn token | Nhấn **Đăng xuất** rồi **Đăng nhập Google** lại để cấp lại refresh token / Play Services authorization. |

@@ -11,6 +11,7 @@ vi.mock('../../lib/tauriApi', () => ({
 }));
 
 import { ashApi, type DashboardSnapshot } from '../../lib/tauriApi';
+import { formatDeltaVi } from './DashboardCharts';
 import { DashboardView } from './DashboardView';
 
 function makeEmptySnapshot(): DashboardSnapshot {
@@ -397,5 +398,36 @@ describe('DashboardView', () => {
 
     expect(onResumeSession).toHaveBeenCalledWith('sess-1');
     expect(onOpenBook).toHaveBeenCalledWith('book-1', 4);
+  });
+
+  it('normalizes_near_zero_delta_and_supports_touch_click_on_heatmap_cells', async () => {
+    expect(formatDeltaVi(-0.01)).toBe('0,0%');
+    expect(formatDeltaVi(-0.04)).toBe('0,0%');
+
+    vi.mocked(ashApi.dashboardGetSnapshot).mockResolvedValue(makePopulatedSnapshot());
+    await act(async () => {
+      root!.render(
+        <DashboardView
+          theme="light"
+          onStartMcqDue={vi.fn()}
+          onStartFlashcardsDue={vi.fn()}
+          onOpenWorkbenchDefault={vi.fn()}
+          onResumeSession={vi.fn()}
+          onOpenModule={vi.fn()}
+          onOpenBook={vi.fn()}
+          onOpenSettings={vi.fn()}
+        />,
+      );
+    });
+    await flushUi();
+
+    const heatmapRect = container!.querySelector(
+      'svg[aria-label^="Bản đồ nhiệt"] rect',
+    ) as SVGElement | null;
+    expect(heatmapRect).not.toBeNull();
+    await act(async () => {
+      heatmapRect!.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+    });
+    expect(container!.textContent).toContain('2026-12-10: 6 câu QBank · 5 lượt FSRS');
   });
 });

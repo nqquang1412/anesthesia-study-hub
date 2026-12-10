@@ -108,6 +108,7 @@ function getSyncStatusMeta(status: SyncStatusKind | undefined): {
 
 export function SyncAndBackupPanel({ onDataChanged }: SyncAndBackupPanelProps) {
   const unmountedRef = useRef(false);
+  const refreshSeqRef = useRef(0);
   const busyRef = useRef(false);
 
   const [syncStatus, setSyncStatus] = useState<SyncDeviceStatusDto | null>(null);
@@ -136,9 +137,14 @@ export function SyncAndBackupPanel({ onDataChanged }: SyncAndBackupPanelProps) {
     };
   }, []);
 
-  const refreshPanelState = useCallback(async () => {
+  const refreshPanelState = useCallback(async (opts?: { clearError?: boolean }) => {
+    const reqSeq = ++refreshSeqRef.current;
+    const clearError = opts?.clearError ?? true;
     if (!unmountedRef.current) {
       setLoading(true);
+      if (clearError) {
+        setErrorMessage(null);
+      }
     }
     try {
       const [statusData, backupsData, booksData] = await Promise.all([
@@ -152,7 +158,7 @@ export function SyncAndBackupPanel({ onDataChanged }: SyncAndBackupPanelProps) {
           ? ashApi.libraryListBooks().catch(() => [] as LibraryBook[])
           : Promise.resolve([] as LibraryBook[]),
       ]);
-      if (unmountedRef.current) {
+      if (unmountedRef.current || refreshSeqRef.current !== reqSeq) {
         return;
       }
       if (statusData) {
@@ -164,11 +170,11 @@ export function SyncAndBackupPanel({ onDataChanged }: SyncAndBackupPanelProps) {
         prev && booksData.some((b) => b.id === prev) ? prev : (booksData[0]?.id ?? ''),
       );
     } catch (err) {
-      if (!unmountedRef.current) {
+      if (!unmountedRef.current && refreshSeqRef.current === reqSeq) {
         setErrorMessage(String(err));
       }
     } finally {
-      if (!unmountedRef.current) {
+      if (!unmountedRef.current && refreshSeqRef.current === reqSeq) {
         setLoading(false);
       }
     }
@@ -184,6 +190,7 @@ export function SyncAndBackupPanel({ onDataChanged }: SyncAndBackupPanelProps) {
     }
     busyRef.current = true;
     setIsBusy(true);
+    setStatusMessage(null);
     setErrorMessage(null);
     try {
       await action();
@@ -262,17 +269,20 @@ export function SyncAndBackupPanel({ onDataChanged }: SyncAndBackupPanelProps) {
 
   const handleGoogleSyncNow = () =>
     void runBusy(async () => {
-      const report = await ashApi.syncGoogleRunNow();
-      if (unmountedRef.current) {
-        return;
+      try {
+        const report = await ashApi.syncGoogleRunNow();
+        if (unmountedRef.current) {
+          return;
+        }
+        setCloudRunReport(report);
+        setApplyReport(report.applyReport);
+        setStatusMessage(
+          `Đã đồng bộ Google Drive (đẩy ${report.uploadedEvents}, nhận ${report.pulledEnvelopes} gói)`,
+        );
+        onDataChanged?.();
+      } finally {
+        await refreshPanelState({ clearError: false });
       }
-      setCloudRunReport(report);
-      setApplyReport(report.applyReport);
-      setStatusMessage(
-        `Đã đồng bộ Google Drive (đẩy ${report.uploadedEvents}, nhận ${report.pulledEnvelopes} gói)`,
-      );
-      await refreshPanelState();
-      onDataChanged?.();
     });
 
   const handleResumeAfterRestore = () =>
@@ -287,14 +297,17 @@ export function SyncAndBackupPanel({ onDataChanged }: SyncAndBackupPanelProps) {
 
   const handleResetFromDrive = () =>
     void runBusy(async () => {
-      const report = await ashApi.syncResetFromDrive();
-      if (unmountedRef.current) {
-        return;
+      try {
+        const report = await ashApi.syncResetFromDrive();
+        if (unmountedRef.current) {
+          return;
+        }
+        setApplyReport(report);
+        setStatusMessage(`Đã tải lại ${report.eventsApplied} sự kiện từ Google Drive`);
+        onDataChanged?.();
+      } finally {
+        await refreshPanelState({ clearError: false });
       }
-      setApplyReport(report);
-      setStatusMessage(`Đã tải lại ${report.eventsApplied} sự kiện từ Google Drive`);
-      await refreshPanelState();
-      onDataChanged?.();
     });
 
   const handleLoadRemoteBooks = () =>
@@ -332,12 +345,26 @@ export function SyncAndBackupPanel({ onDataChanged }: SyncAndBackupPanelProps) {
       setStatusMessage(
         `Đã tải "${imported.book.title}" (${imported.book.pageCount} trang)`,
       );
-      const list = await ashApi.syncDriveListBooks();
-      if (!unmountedRef.current) {
-        setRemoteBooks(list);
-      }
-      await refreshPanelState();
+      await refreshPanelState({ clearError: false });
       onDataChanged?.();
+      try {
+        const list = await ashApi.syncDriveListBooks();
+        if (!unmountedRef.current) {
+          setRemoteBooks(list);
+        }
+      } catch {
+        if (!unmountedRef.current) {
+          setRemoteBooks((prev) =>
+            prev
+              ? prev.map((entry) =>
+                  entry.driveFileId === book.driveFileId
+                    ? { ...entry, localPresent: true }
+                    : entry,
+                )
+              : prev,
+          );
+        }
+      }
     });
 
   const handleRunDailyAutoBackupCheck = () =>
@@ -470,7 +497,9 @@ export function SyncAndBackupPanel({ onDataChanged }: SyncAndBackupPanelProps) {
                 </button>
                 <button
                   type="button"
-                  disabled={isBusy}
+                  disabled={
+                    isBusy || !syncStatus?.oauthConfigured || !syncStatus?.hasSealedToken
+                  }
                   onClick={handleResetFromDrive}
                   data-testid="sync-reset-from-drive-btn"
                   className="settings-btn-secondary"
@@ -514,7 +543,7 @@ export function SyncAndBackupPanel({ onDataChanged }: SyncAndBackupPanelProps) {
                 {!isSignedIn ? (
                   <button
                     type="button"
-                    disabled={isBusy || isPausedAfterRestore}
+                    disabled={isBusy}
                     onClick={handleGoogleSignIn}
                     data-testid="sync-google-signin-btn"
                     className="settings-btn-primary"
@@ -523,28 +552,28 @@ export function SyncAndBackupPanel({ onDataChanged }: SyncAndBackupPanelProps) {
                     <span>Đăng nhập Google</span>
                   </button>
                 ) : (
-                  <>
-                    <button
-                      type="button"
-                      disabled={isBusy || isPausedAfterRestore}
-                      onClick={handleGoogleSyncNow}
-                      data-testid="sync-google-run-now-btn"
-                      className="settings-btn-primary"
-                    >
-                      <Cloud size={15} strokeWidth={1.5} aria-hidden="true" />
-                      <span>Đồng bộ ngay</span>
-                    </button>
-                    <button
-                      type="button"
-                      disabled={isBusy}
-                      onClick={handleGoogleSignOut}
-                      data-testid="sync-google-signout-btn"
-                      className="settings-btn-ghost"
-                    >
-                      <LogOut size={15} strokeWidth={1.5} aria-hidden="true" />
-                      <span>Đăng xuất</span>
-                    </button>
-                  </>
+                  <button
+                    type="button"
+                    disabled={isBusy || isPausedAfterRestore}
+                    onClick={handleGoogleSyncNow}
+                    data-testid="sync-google-run-now-btn"
+                    className="settings-btn-primary"
+                  >
+                    <Cloud size={15} strokeWidth={1.5} aria-hidden="true" />
+                    <span>Đồng bộ ngay</span>
+                  </button>
+                )}
+                {Boolean(syncStatus?.hasSealedToken) && (
+                  <button
+                    type="button"
+                    disabled={isBusy}
+                    onClick={handleGoogleSignOut}
+                    data-testid="sync-google-signout-btn"
+                    className="settings-btn-ghost"
+                  >
+                    <LogOut size={15} strokeWidth={1.5} aria-hidden="true" />
+                    <span>Đăng xuất</span>
+                  </button>
                 )}
               </div>
             )}
@@ -770,7 +799,7 @@ export function SyncAndBackupPanel({ onDataChanged }: SyncAndBackupPanelProps) {
                 Tăng dung lượng tệp .zip nếu đã nhập nhiều giáo trình lớn
               </div>
             </div>
-            <label className="inline-flex min-h-12 cursor-pointer items-center md:min-h-8">
+            <label className="inline-flex min-h-12 min-w-12 cursor-pointer items-center justify-center md:min-h-8 md:min-w-0">
               <input
                 type="checkbox"
                 checked={includePdfsBackup}
@@ -782,12 +811,19 @@ export function SyncAndBackupPanel({ onDataChanged }: SyncAndBackupPanelProps) {
 
           {(autoBackupOutcome || dialogBackupResult || dialogRestoreResult) && (
             <div className="settings-inline-note">
-              {autoBackupOutcome &&
-                `Hôm nay: ${autoBackupOutcome.verifiedCount}/7 bản được giữ`}
-              {dialogBackupResult &&
-                ` · Đã xuất ${formatBytesVi(dialogBackupResult.archiveBytes)}`}
-              {dialogRestoreResult &&
-                ` · Đã khôi phục ${dialogRestoreResult.restoredFiles} tệp`}
+              {[
+                autoBackupOutcome
+                  ? `Hôm nay: ${autoBackupOutcome.verifiedCount}/7 bản được giữ`
+                  : null,
+                dialogBackupResult
+                  ? `Đã xuất ${formatBytesVi(dialogBackupResult.archiveBytes)}`
+                  : null,
+                dialogRestoreResult
+                  ? `Đã khôi phục ${dialogRestoreResult.restoredFiles} tệp`
+                  : null,
+              ]
+                .filter(Boolean)
+                .join(' · ')}
             </div>
           )}
 

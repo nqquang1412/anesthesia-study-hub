@@ -1,5 +1,5 @@
 import { ArrowRight, BookOpen, Clock, Play, RefreshCw, Settings } from 'lucide-react';
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import heroDarkImg from '../../assets/anesthesia_hero_dark.jpg';
 import heroLightImg from '../../assets/anesthesia_hero_light.jpg';
 import { ashApi, type DashboardSnapshot } from '../../lib/tauriApi';
@@ -45,21 +45,38 @@ export function DashboardView({
   onOpenBook,
   onOpenSettings,
 }: DashboardViewProps) {
+  const unmountedRef = useRef(false);
+  const reqSeqRef = useRef(0);
   const [snapshot, setSnapshot] = useState<DashboardSnapshot | null>(null);
   const [loading, setLoading] = useState<boolean>(true);
   const [error, setError] = useState<string | null>(null);
 
+  useEffect(() => {
+    unmountedRef.current = false;
+    return () => {
+      unmountedRef.current = true;
+    };
+  }, []);
+
   const loadSnapshot = useCallback(async () => {
+    const reqSeq = ++reqSeqRef.current;
     setLoading(true);
     setError(null);
     try {
       const tzOffsetMinutes = -new Date().getTimezoneOffset();
       const data = await ashApi.dashboardGetSnapshot(tzOffsetMinutes);
+      if (unmountedRef.current || reqSeqRef.current !== reqSeq) {
+        return;
+      }
       setSnapshot(data);
     } catch (err) {
-      setError(String(err));
+      if (!unmountedRef.current && reqSeqRef.current === reqSeq) {
+        setError(String(err));
+      }
     } finally {
-      setLoading(false);
+      if (!unmountedRef.current && reqSeqRef.current === reqSeq) {
+        setLoading(false);
+      }
     }
   }, []);
 
@@ -95,7 +112,7 @@ export function DashboardView({
           disabled={loading}
           aria-label="Làm mới tổng quan"
         >
-          <RefreshCw size={15} />
+          <RefreshCw size={15} aria-hidden="true" />
           <span>{loading ? 'Đang tải...' : 'Làm mới'}</span>
         </button>
       </div>
@@ -144,7 +161,7 @@ export function DashboardView({
                     onClick={snapshot.queue.qbankDueCount > 0 ? onStartMcqDue : onOpenWorkbenchDefault}
                     data-testid="dash-cta-mcq-due"
                   >
-                    <Play size={15} />
+                    <Play size={15} aria-hidden="true" />
                     <span>Ôn {snapshot.queue.qbankDueCount} câu MCQ</span>
                   </button>
                   <button
@@ -164,12 +181,12 @@ export function DashboardView({
                 <h2 className="panel-title">Tiếp tục phiên học</h2>
                 <button
                   type="button"
-                  className="secondary-btn"
-                  style={{ minHeight: '34px', padding: '4px 10px', fontSize: '12px' }}
+                  className="secondary-btn min-h-12 md:min-h-[34px]"
+                  style={{ padding: '4px 10px', fontSize: '12px' }}
                   onClick={onOpenWorkbenchDefault}
                 >
                   <span>Tạo đề mới</span>
-                  <ArrowRight size={14} />
+                  <ArrowRight size={14} aria-hidden="true" />
                 </button>
               </div>
 
@@ -200,7 +217,7 @@ export function DashboardView({
                           {sess.remainingMs !== null ? (
                             <>
                               {' '}
-                              · <Clock size={11} style={{ display: 'inline' }} />{' '}
+                              · <Clock size={11} style={{ display: 'inline' }} aria-hidden="true" />{' '}
                               {Math.ceil(sess.remainingMs / 60000)} phút
                             </>
                           ) : null}
@@ -241,7 +258,7 @@ export function DashboardView({
                             gap: '6px',
                           }}
                         >
-                          <BookOpen size={14} style={{ flexShrink: 0, color: 'var(--accent)' }} />
+                          <BookOpen size={14} style={{ flexShrink: 0, color: 'var(--accent)' }} aria-hidden="true" />
                           <span>{snapshot.recentBook.title}</span>
                         </div>
                         <div className="panel-sub" style={{ marginTop: '2px' }}>
@@ -271,7 +288,7 @@ export function DashboardView({
                     >
                       <span className="panel-sub">Chưa mở giáo trình PDF gần đây</span>
                       <button type="button" className="secondary-btn" onClick={onOpenSettings}>
-                        <Settings size={14} />
+                        <Settings size={14} aria-hidden="true" />
                         <span>Nhập dữ liệu</span>
                       </button>
                     </div>
@@ -452,7 +469,7 @@ export function DashboardView({
                   </p>
                   <div>
                     <button type="button" className="secondary-btn" onClick={onOpenSettings}>
-                      <Settings size={14} />
+                      <Settings size={14} aria-hidden="true" />
                       <span>Mở Cài đặt nhập gói</span>
                     </button>
                   </div>

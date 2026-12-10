@@ -16,8 +16,9 @@ export function formatDeltaVi(delta: number | null | undefined): string | null {
   if (delta === null || delta === undefined || !Number.isFinite(delta)) {
     return null;
   }
-  const sign = delta > 0 ? '+' : '';
-  return `${sign}${delta.toFixed(1).replace('.', ',')}%`;
+  const normalized = Math.abs(delta) < 0.05 ? 0 : delta;
+  const sign = normalized > 0 ? '+' : '';
+  return `${sign}${normalized.toFixed(1).replace('.', ',')}%`;
 }
 
 type TrendMetricMode = 'accuracy' | 'retention';
@@ -121,7 +122,10 @@ export function AccuracyTrendChart({ points }: AccuracyTrendChartProps) {
             role="tab"
             aria-selected={mode === 'accuracy'}
             className={`segmented-btn ${mode === 'accuracy' ? 'is-active' : ''}`}
-            onClick={() => setMode('accuracy')}
+            onClick={() => {
+              setMode('accuracy');
+              setActiveIdx(null);
+            }}
           >
             Chính xác QBank
           </button>
@@ -130,7 +134,10 @@ export function AccuracyTrendChart({ points }: AccuracyTrendChartProps) {
             role="tab"
             aria-selected={mode === 'retention'}
             className={`segmented-btn ${mode === 'retention' ? 'is-active' : ''}`}
-            onClick={() => setMode('retention')}
+            onClick={() => {
+              setMode('retention');
+              setActiveIdx(null);
+            }}
           >
             Giữ nhớ FSRS
           </button>
@@ -288,10 +295,20 @@ export function ActivityHeatmapChart({
     [cells, minWeek],
   );
 
+  const actualMinWeek =
+    visibleCells.length > 0
+      ? visibleCells.reduce((min, c) => Math.min(min, c.weekIndex), Number.POSITIVE_INFINITY)
+      : minWeek;
+  const actualMaxWeek =
+    visibleCells.length > 0
+      ? visibleCells.reduce((max, c) => Math.max(max, c.weekIndex), 0)
+      : minWeek + weeksWindow - 1;
+  const colCount = Math.max(1, actualMaxWeek - actualMinWeek + 1);
+
   const cellSize = 11;
   const gap = 3;
   const step = cellSize + gap;
-  const svgW = weeksWindow * step;
+  const svgW = colCount * step;
   const svgH = 7 * step;
 
   return (
@@ -345,7 +362,7 @@ export function ActivityHeatmapChart({
           onMouseLeave={() => setHoveredCell(null)}
         >
           {visibleCells.map((cell) => {
-            const x = (cell.weekIndex - minWeek) * step;
+            const x = (cell.weekIndex - actualMinWeek) * step;
             const y = cell.weekdayMon0 * step;
             const level = Math.max(0, Math.min(4, cell.intensityLevel));
             return (
@@ -363,6 +380,9 @@ export function ActivityHeatmapChart({
                 }
                 strokeWidth="1"
                 onMouseEnter={() => setHoveredCell(cell)}
+                onClick={() =>
+                  setHoveredCell((prev) => (prev?.dateYmd === cell.dateYmd ? null : cell))
+                }
               />
             );
           })}

@@ -134,6 +134,9 @@ export function App() {
   }, []);
 
   const handleSelectSection = useCallback((nextSection: AppSection) => {
+    if (isExamFocusedRef.current) {
+      return;
+    }
     setActiveSection(nextSection);
     setSelectedQuestionId(null);
     setSelectedFlashcardId(null);
@@ -149,6 +152,9 @@ export function App() {
   }, []);
 
   const handleOpenBookFromPalette = useCallback((bookId: string) => {
+    if (isExamFocusedRef.current) {
+      return;
+    }
     setJumpTarget(null);
     setInitialBookId(bookId);
     setLibraryMountKey((k) => k + 1);
@@ -164,6 +170,9 @@ export function App() {
 
   const handleJumpToLibrary = useCallback(
     (bookId: string, pageIndex: number, highlightId?: string | null) => {
+      if (isExamFocusedRef.current) {
+        return;
+      }
       setInitialBookId(bookId);
       setJumpTarget({
         bookId,
@@ -199,6 +208,9 @@ export function App() {
   }, []);
 
   const handleOpenFlashcardFromPalette = useCallback((flashcardId: string) => {
+    if (isExamFocusedRef.current) {
+      return;
+    }
     setSelectedQuestionId(null);
     setSelectedFlashcardId(flashcardId);
     setInitialSessionId(null);

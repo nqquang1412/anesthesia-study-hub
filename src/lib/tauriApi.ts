@@ -295,7 +295,7 @@ export interface BackupEntrySummary {
 
 export interface AutoBackupOutcome {
   created: boolean;
-  backup: BackupResult | null;
+  backup: Omit<BackupResult, 'prunedCount'> | null;
   existingTodayPath: string | null;
   prunedCount: number;
   verifiedCount: number;

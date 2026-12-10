@@ -460,14 +460,24 @@ export function WorkbenchView({
   }, []);
 
   const loadSessionById = useCallback(
-    async (sessionId: string, itemOrdinal?: number | null) => {
+    async (sessionId: string, itemOrdinal?: number | null, autoResumePaused = false) => {
       const seq = ++sessionSeqRef.current;
       setIsSessionBusy(true);
       setSessionError(null);
       try {
-        const dto = await ashApi.studyGetSessionState(sessionId, itemOrdinal ?? null);
+        let dto = await ashApi.studyGetSessionState(sessionId, itemOrdinal ?? null);
         if (unmountedRef.current || sessionSeqRef.current !== seq) {
           return;
+        }
+        if (
+          autoResumePaused &&
+          dto.session.mode === 'tutor' &&
+          dto.session.status === 'paused'
+        ) {
+          dto = await ashApi.studyResumeTutorSession(sessionId);
+          if (unmountedRef.current || sessionSeqRef.current !== seq) {
+            return;
+          }
         }
         applySessionState(dto);
         setViewMode('session');
@@ -489,7 +499,7 @@ export function WorkbenchView({
     if (initialSessionId) {
       focusMsByItemRef.current = {};
       lastSessionIdRef.current = null;
-      void loadSessionById(initialSessionId);
+      void loadSessionById(initialSessionId, null, true);
     }
   }, [initialSessionId, initialSessionSeq, loadSessionById]);
 

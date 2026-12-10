@@ -95,6 +95,16 @@ export function SettingsView({
   const [qbankStatsError, setQbankStatsError] = useState<string | null>(null);
 
   const ftsReqSeqRef = useRef<number>(0);
+  const ftsComposingRef = useRef<boolean>(false);
+  const unmountedRef = useRef<boolean>(false);
+  const loadSeqRef = useRef({
+    metrics: 0,
+    knowledge: 0,
+    qbank: 0,
+    books: 0,
+    backups: 0,
+    runtime: 0,
+  });
   const [ftsQuery, setFtsQuery] = useState<string>('');
   const [ftsHits, setFtsHits] = useState<FtsSearchHit[]>([]);
   const [ftsMs, setFtsMs] = useState<number | null>(null);
@@ -108,28 +118,45 @@ export function SettingsView({
   const [restoreMs, setRestoreMs] = useState<number | null>(null);
 
   const refreshMetrics = useCallback(() => {
+    const seq = ++loadSeqRef.current.metrics;
     ashApi
       .spikeGetPdfMetrics()
-      .then((m) => setPdfMetrics(m))
+      .then((m) => {
+        if (!unmountedRef.current && loadSeqRef.current.metrics === seq) {
+          setPdfMetrics(m);
+        }
+      })
       .catch(() => {});
   }, []);
 
   const refreshKnowledgeStats = useCallback(() => {
+    const seq = ++loadSeqRef.current.knowledge;
     ashApi
       .knowledgeGetStats()
-      .then((stats) => setKnowledgeStats(stats))
+      .then((stats) => {
+        if (!unmountedRef.current && loadSeqRef.current.knowledge === seq) {
+          setKnowledgeStats(stats);
+        }
+      })
       .catch(() => {});
   }, []);
 
   const refreshQBankStats = useCallback(() => {
+    const seq = ++loadSeqRef.current.qbank;
     setQbankStatsError(null);
     ashApi
       .qbankGetStats()
       .then((stats) => {
+        if (unmountedRef.current || loadSeqRef.current.qbank !== seq) {
+          return;
+        }
         setQbankStats(stats);
         setQbankStatsError(null);
       })
       .catch((err) => {
+        if (unmountedRef.current || loadSeqRef.current.qbank !== seq) {
+          return;
+        }
         const msg = String(err);
         setQbankStatsError(msg);
         setSlice1Error(msg);
@@ -138,29 +165,52 @@ export function SettingsView({
 
   const refreshSummaryCounts = useCallback(() => {
     if (typeof ashApi.libraryListBooks === 'function') {
+      const seq = ++loadSeqRef.current.books;
       ashApi
         .libraryListBooks()
-        .then((books) => setBookCount(books.length))
+        .then((books) => {
+          if (!unmountedRef.current && loadSeqRef.current.books === seq) {
+            setBookCount(books.length);
+          }
+        })
         .catch(() => {});
     }
     if (typeof ashApi.backupListVerified === 'function') {
+      const seq = ++loadSeqRef.current.backups;
       ashApi
         .backupListVerified()
-        .then((list) => setBackupCount(list.length))
+        .then((list) => {
+          if (!unmountedRef.current && loadSeqRef.current.backups === seq) {
+            setBackupCount(list.length);
+          }
+        })
         .catch(() => {});
     }
   }, []);
 
   useEffect(() => {
+    unmountedRef.current = false;
+    const runtimeSeq = ++loadSeqRef.current.runtime;
     ashApi
       .spikeGetRuntimeInfo()
-      .then((info) => setRuntimeInfo(info))
-      .catch((err) => setRuntimeError(String(err)));
+      .then((info) => {
+        if (!unmountedRef.current && loadSeqRef.current.runtime === runtimeSeq) {
+          setRuntimeInfo(info);
+        }
+      })
+      .catch((err) => {
+        if (!unmountedRef.current && loadSeqRef.current.runtime === runtimeSeq) {
+          setRuntimeError(String(err));
+        }
+      });
 
     refreshMetrics();
     refreshQBankStats();
     refreshKnowledgeStats();
     refreshSummaryCounts();
+    return () => {
+      unmountedRef.current = true;
+    };
   }, [refreshMetrics, refreshQBankStats, refreshKnowledgeStats, refreshSummaryCounts]);
 
   useEffect(() => {
@@ -203,7 +253,9 @@ export function SettingsView({
       await action();
     } finally {
       busyRef.current = false;
-      setIsBusy(false);
+      if (!unmountedRef.current) {
+        setIsBusy(false);
+      }
     }
   };
 
@@ -302,14 +354,14 @@ export function SettingsView({
     const started = performance.now();
     try {
       const hits = await ashApi.qbankSearchFts(queryText, null, 20);
-      if (reqId !== ftsReqSeqRef.current) {
+      if (unmountedRef.current || reqId !== ftsReqSeqRef.current) {
         return;
       }
       const elapsed = performance.now() - started;
       setFtsHits(hits);
       setFtsMs(elapsed);
     } catch (err) {
-      if (reqId !== ftsReqSeqRef.current) {
+      if (unmountedRef.current || reqId !== ftsReqSeqRef.current) {
         return;
       }
       setSlice1Error(String(err));
@@ -720,6 +772,20 @@ export function SettingsView({
                     type="text"
                     value={ftsQuery}
                     onChange={(e) => setFtsQuery(e.target.value)}
+                    onCompositionStart={() => {
+                      ftsComposingRef.current = true;
+                    }}
+                    onCompositionEnd={() => {
+                      ftsComposingRef.current = false;
+                    }}
+                    onKeyDown={(e) => {
+                      if (
+                        e.key === 'Enter' &&
+                        (ftsComposingRef.current || e.nativeEvent.isComposing || e.keyCode === 229)
+                      ) {
+                        e.preventDefault();
+                      }
+                    }}
                     placeholder="Thử FTS5 tiếng Việt (ví dụ: đường thở khó)"
                     className="settings-input min-w-0 flex-1"
                   />
@@ -834,17 +900,22 @@ export function SettingsView({
             <h2 className="settings-section-title">Sao lưu đường dẫn thủ công</h2>
 
             <div className="settings-group">
-              <div className="settings-row">
+              <label
+                htmlFor="settings-backup-include-pdfs"
+                className="settings-row min-h-12 cursor-pointer"
+              >
                 <div className="settings-row-main">
                   <div className="settings-row-label">Bao gồm PDF (includePdfs)</div>
                 </div>
-                <input
-                  id="settings-backup-include-pdfs"
-                  type="checkbox"
-                  checked={includePdfsBackup}
-                  onChange={(e) => setIncludePdfsBackup(e.target.checked)}
-                />
-              </div>
+                <span className="inline-flex min-h-12 min-w-12 items-center justify-center md:min-h-8 md:min-w-0">
+                  <input
+                    id="settings-backup-include-pdfs"
+                    type="checkbox"
+                    checked={includePdfsBackup}
+                    onChange={(e) => setIncludePdfsBackup(e.target.checked)}
+                  />
+                </span>
+              </label>
 
               <div className="settings-row">
                 <div className="flex w-full flex-wrap items-center gap-2">

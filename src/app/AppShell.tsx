@@ -176,13 +176,20 @@ export function AppShell({
           {PRIMARY_NAV_ITEMS.map((item) => {
             const Icon = item.icon;
             const isActive = activeSection === item.id;
+            const isNavLocked = commandPaletteLocked && !isActive;
             return (
               <button
                 key={item.id}
                 type="button"
+                disabled={isNavLocked}
+                aria-disabled={isNavLocked || undefined}
                 onClick={() => onSelectSection(item.id)}
-                className="sb-row"
-                title={item.label}
+                className="sb-row disabled:cursor-not-allowed disabled:opacity-45"
+                title={
+                  isNavLocked
+                    ? 'Đang trong chế độ Thi nghiêm ngặt — nộp bài hoặc thoát phiên để chuyển mục'
+                    : item.label
+                }
                 aria-label={item.label}
                 aria-current={isActive ? 'page' : undefined}
               >
@@ -400,8 +407,10 @@ export function AppShell({
       >
         <button
           type="button"
+          disabled={commandPaletteLocked && activeSection !== 'dashboard'}
+          aria-disabled={(commandPaletteLocked && activeSection !== 'dashboard') || undefined}
           onClick={() => onSelectSection('dashboard')}
-          className="pill-tab min-h-12"
+          className="pill-tab min-h-12 disabled:cursor-not-allowed disabled:opacity-45"
           aria-current={activeSection === 'dashboard' ? 'page' : undefined}
         >
           <LayoutGrid size={18} aria-hidden="true" />
@@ -410,8 +419,10 @@ export function AppShell({
 
         <button
           type="button"
+          disabled={commandPaletteLocked && activeSection !== 'workbench'}
+          aria-disabled={(commandPaletteLocked && activeSection !== 'workbench') || undefined}
           onClick={() => onSelectSection('workbench')}
-          className="pill-tab min-h-12"
+          className="pill-tab min-h-12 disabled:cursor-not-allowed disabled:opacity-45"
           aria-current={activeSection === 'workbench' ? 'page' : undefined}
         >
           <Stethoscope size={18} aria-hidden="true" />
@@ -420,8 +431,10 @@ export function AppShell({
 
         <button
           type="button"
+          disabled={commandPaletteLocked && activeSection !== 'library'}
+          aria-disabled={(commandPaletteLocked && activeSection !== 'library') || undefined}
           onClick={() => onSelectSection('library')}
-          className="pill-tab min-h-12"
+          className="pill-tab min-h-12 disabled:cursor-not-allowed disabled:opacity-45"
           aria-current={activeSection === 'library' ? 'page' : undefined}
         >
           <BookOpen size={18} aria-hidden="true" />
@@ -430,8 +443,10 @@ export function AppShell({
 
         <button
           type="button"
+          disabled={commandPaletteLocked && activeSection !== 'flashcards'}
+          aria-disabled={(commandPaletteLocked && activeSection !== 'flashcards') || undefined}
           onClick={() => onSelectSection('flashcards')}
-          className="pill-tab min-h-12"
+          className="pill-tab min-h-12 disabled:cursor-not-allowed disabled:opacity-45"
           aria-current={activeSection === 'flashcards' ? 'page' : undefined}
         >
           <Layers size={18} aria-hidden="true" />

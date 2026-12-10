@@ -158,8 +158,8 @@
   --accent-soft: rgba(15, 118, 110, 0.11);
   --ok: #16804A;
   --ok-soft: rgba(22, 128, 74, 0.11);
-  --warn: #C27803;
-  --warn-soft: rgba(194, 120, 3, 0.13);
+  --warn: #9A5B00;
+  --warn-soft: rgba(154, 91, 0, 0.12);
   --info: #1D4ED8;
   --info-soft: rgba(29, 78, 216, 0.10);
   --coral: #C24141;
@@ -1693,7 +1693,7 @@ dialog.cmd-dialog::backdrop {
     display: inline-flex;
     align-items: center;
     gap: 8px;
-    min-height: 40px;
+    min-height: 48px;
     padding: 0 12px;
     border-radius: 6px;
     border: 1px solid transparent;
@@ -1844,6 +1844,9 @@ dialog.cmd-dialog::backdrop {
   }
 
   .settings-details summary {
+    display: flex;
+    align-items: center;
+    min-height: 48px;
     padding: 12px 20px;
     font-size: 13px;
     line-height: 18px;
@@ -1883,6 +1886,10 @@ dialog.cmd-dialog::backdrop {
 
     .settings-seg-btn {
       min-height: 32px;
+    }
+
+    .settings-details summary {
+      min-height: 36px;
     }
 
     .settings-btn-primary,
