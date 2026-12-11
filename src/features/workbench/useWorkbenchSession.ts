@@ -1,0 +1,770 @@
+import { type MutableRefObject, useCallback, useEffect, useRef, useState } from 'react';
+import {
+  ashApi,
+  type LibraryBook,
+  type QBankFilterCatalog,
+  type SrsRatingCode,
+  type StudyCreateSessionInput,
+  type StudySessionStateDto,
+  type StudySessionSummaryDto,
+} from '../../lib/tauriApi';
+import type { WorkbenchLaunchPreset } from './WorkbenchView';
+import { clampActiveFocusMs, useFocusStopwatch } from './useFocusStopwatch';
+import { type WorkbenchViewMode, makeOverrideIdempotencyKey } from './workbenchHelpers';
+
+export interface UseWorkbenchSessionOptions {
+  unmountedRef: MutableRefObject<boolean>;
+  viewMode: WorkbenchViewMode;
+  initialSessionId: string | null;
+  initialSessionSeq: number;
+  initialLaunchPreset: WorkbenchLaunchPreset | null;
+  isStrictExam: boolean;
+  onSelectQuestionIdRef: MutableRefObject<((questionId: number | null) => void) | undefined>;
+  onBooksLoaded: (books: LibraryBook[]) => void;
+  onSessionViewEntered: () => void;
+  onSetupViewAbandon: () => void;
+  onBeforeSessionOpen: (clearClozeSeed: boolean) => void;
+  onSessionStateApplied: (next: StudySessionStateDto) => void;
+}
+
+export function useWorkbenchSession({
+  unmountedRef,
+  viewMode,
+  initialSessionId,
+  initialSessionSeq,
+  initialLaunchPreset,
+  isStrictExam,
+  onSelectQuestionIdRef,
+  onBooksLoaded,
+  onSessionViewEntered,
+  onSetupViewAbandon,
+  onBeforeSessionOpen,
+  onSessionStateApplied,
+}: UseWorkbenchSessionOptions) {
+  const setupSeqRef = useRef(0);
+  const sessionSeqRef = useRef(0);
+  const overrideSeqRef = useRef(0);
+  const focusMsByItemRef = useRef<Record<number, number>>({});
+  const lastSessionIdRef = useRef<string | null>(null);
+  const observeExpiredFiredRef = useRef(false);
+  const observeInFlightRef = useRef(false);
+  const countdownAnchorRef = useRef<{
+    sessionId: string;
+    baseRemainingMs: number;
+    capturedAtMs: number;
+  } | null>(null);
+
+  const onBooksLoadedRef = useRef(onBooksLoaded);
+  onBooksLoadedRef.current = onBooksLoaded;
+  const onSessionViewEnteredRef = useRef(onSessionViewEntered);
+  onSessionViewEnteredRef.current = onSessionViewEntered;
+  const onSetupViewAbandonRef = useRef(onSetupViewAbandon);
+  onSetupViewAbandonRef.current = onSetupViewAbandon;
+  const onBeforeSessionOpenRef = useRef(onBeforeSessionOpen);
+  onBeforeSessionOpenRef.current = onBeforeSessionOpen;
+  const onSessionStateAppliedRef = useRef(onSessionStateApplied);
+  onSessionStateAppliedRef.current = onSessionStateApplied;
+
+  // Setup state
+  const [catalog, setCatalog] = useState<QBankFilterCatalog | null>(null);
+  const [recentSessions, setRecentSessions] = useState<StudySessionSummaryDto[]>([]);
+  const [isLoadingSetup, setIsLoadingSetup] = useState<boolean>(true);
+  const [isCreatingSession, setIsCreatingSession] = useState<boolean>(false);
+  const [setupError, setSetupError] = useState<string | null>(null);
+
+  // Active persistent session state
+  const [sessionState, setSessionState] = useState<StudySessionStateDto | null>(null);
+  const [selectedOptionOrdinal, setSelectedOptionOrdinal] = useState<number | null>(null);
+  const [isSessionBusy, setIsSessionBusy] = useState<boolean>(false);
+  const [isOverridingSrs, setIsOverridingSrs] = useState<boolean>(false);
+  const [sessionError, setSessionError] = useState<string | null>(null);
+  const [showClues, setShowClues] = useState<boolean>(false);
+  const [examRemainingMs, setExamRemainingMs] = useState<number | null>(null);
+  const [struckByItem, setStruckByItem] = useState<Record<number, number[]>>({});
+
+  const currentSession = sessionState?.session ?? null;
+  const activeItem = sessionState?.activeItem ?? null;
+
+  const initialItemFocusMs =
+    viewMode === 'session' && activeItem
+      ? clampActiveFocusMs(focusMsByItemRef.current[activeItem.itemOrdinal] ?? 0)
+      : 0;
+
+  const stopwatch = useFocusStopwatch({
+    isActive:
+      viewMode === 'session' &&
+      currentSession !== null &&
+      activeItem !== null &&
+      !activeItem.isLocked &&
+      !activeItem.isSubmitted,
+    status: currentSession?.status,
+    resetKey:
+      viewMode === 'session' && currentSession && activeItem
+        ? `${currentSession.id}:${activeItem.itemOrdinal}`
+        : null,
+    initialMs: initialItemFocusMs,
+    tickIntervalMs: 1000,
+  });
+  const { getActiveFocusMs } = stopwatch;
+
+  const loadSetupData = useCallback(async () => {
+    const seq = ++setupSeqRef.current;
+    setIsLoadingSetup(true);
+    setSetupError(null);
+    try {
+      const [nextCatalog, nextSessions, nextBooks] = await Promise.all([
+        ashApi.qbankGetFilterCatalog(),
+        ashApi.studyListSessions(20),
+        ashApi.libraryListBooks().catch(() => [] as LibraryBook[]),
+      ]);
+      if (unmountedRef.current || setupSeqRef.current !== seq) {
+        return;
+      }
+      setCatalog(nextCatalog);
+      setRecentSessions(nextSessions);
+      onBooksLoadedRef.current(nextBooks);
+    } catch (err) {
+      if (!unmountedRef.current && setupSeqRef.current === seq) {
+        setSetupError(err instanceof Error ? err.message : String(err));
+      }
+    } finally {
+      if (!unmountedRef.current && setupSeqRef.current === seq) {
+        setIsLoadingSetup(false);
+      }
+    }
+  }, [unmountedRef]);
+
+  useEffect(() => {
+    void loadSetupData();
+  }, [loadSetupData]);
+
+  const applySessionState = useCallback(
+    (next: StudySessionStateDto) => {
+      if (lastSessionIdRef.current !== next.session.id) {
+        lastSessionIdRef.current = next.session.id;
+        focusMsByItemRef.current = {};
+        setStruckByItem({});
+      }
+      if (next.session.mode === 'exam') {
+        onSelectQuestionIdRef.current?.(null);
+      }
+      setSessionState(next);
+      setSessionError(null);
+      setSelectedOptionOrdinal(
+        next.activeItem.selectedOptionOrdinal ?? next.activeItem.draftOptionOrdinal ?? null,
+      );
+      if (
+        next.session.mode === 'exam' &&
+        next.session.status === 'inProgress' &&
+        next.session.remainingMs !== null
+      ) {
+        countdownAnchorRef.current = {
+          sessionId: next.session.id,
+          baseRemainingMs: next.session.remainingMs,
+          capturedAtMs: Date.now(),
+        };
+        setExamRemainingMs(next.session.remainingMs);
+        if (next.session.remainingMs > 0) {
+          observeExpiredFiredRef.current = false;
+        }
+      } else {
+        countdownAnchorRef.current = null;
+        setExamRemainingMs(null);
+        observeExpiredFiredRef.current = false;
+      }
+
+      onSessionStateAppliedRef.current(next);
+    },
+    [onSelectQuestionIdRef],
+  );
+
+  const loadSessionById = useCallback(
+    async (sessionId: string, itemOrdinal?: number | null, autoResumePaused = false) => {
+      const seq = ++sessionSeqRef.current;
+      setIsSessionBusy(true);
+      setSessionError(null);
+      try {
+        let dto = await ashApi.studyGetSessionState(sessionId, itemOrdinal ?? null);
+        if (unmountedRef.current || sessionSeqRef.current !== seq) {
+          return;
+        }
+        if (
+          autoResumePaused &&
+          dto.session.mode === 'tutor' &&
+          dto.session.status === 'paused'
+        ) {
+          dto = await ashApi.studyResumeTutorSession(sessionId);
+          if (unmountedRef.current || sessionSeqRef.current !== seq) {
+            return;
+          }
+        }
+        applySessionState(dto);
+        onSessionViewEnteredRef.current();
+      } catch (err) {
+        if (!unmountedRef.current && sessionSeqRef.current === seq) {
+          setSessionError(err instanceof Error ? err.message : String(err));
+        }
+      } finally {
+        if (!unmountedRef.current && sessionSeqRef.current === seq) {
+          setIsSessionBusy(false);
+        }
+      }
+    },
+    [applySessionState, unmountedRef],
+  );
+
+  // Open initialSessionId if provided
+  useEffect(() => {
+    if (initialSessionId) {
+      focusMsByItemRef.current = {};
+      lastSessionIdRef.current = null;
+      void loadSessionById(initialSessionId, null, true);
+    }
+  }, [initialSessionId, initialSessionSeq, loadSessionById]);
+
+  const handleObserveExamClock = useCallback(
+    async (sessionId: string) => {
+      if (observeInFlightRef.current) {
+        return;
+      }
+      observeInFlightRef.current = true;
+      try {
+        const dto = await ashApi.studyObserveClock(sessionId);
+        if (!unmountedRef.current) {
+          applySessionState(dto);
+        }
+      } catch (err) {
+        if (!unmountedRef.current) {
+          setSessionError(err instanceof Error ? err.message : String(err));
+        }
+      } finally {
+        observeInFlightRef.current = false;
+      }
+    },
+    [applySessionState, unmountedRef],
+  );
+
+  // Live UTC Exam Countdown & visibilitychange clock check
+  useEffect(() => {
+    if (
+      viewMode !== 'session' ||
+      !currentSession ||
+      currentSession.mode !== 'exam' ||
+      currentSession.status !== 'inProgress'
+    ) {
+      return undefined;
+    }
+
+    const syncClock = () => {
+      const anchor = countdownAnchorRef.current;
+      if (!anchor || anchor.sessionId !== currentSession.id) {
+        return;
+      }
+      const elapsed = Math.max(0, Date.now() - anchor.capturedAtMs);
+      const nextRem = Math.max(0, anchor.baseRemainingMs - elapsed);
+      setExamRemainingMs(nextRem);
+      if (nextRem === 0 && !observeExpiredFiredRef.current) {
+        observeExpiredFiredRef.current = true;
+        void handleObserveExamClock(currentSession.id);
+      }
+    };
+
+    syncClock();
+    const timer = window.setInterval(syncClock, 500);
+
+    const onVisibility = () => {
+      if (!document.hidden) {
+        void handleObserveExamClock(currentSession.id);
+      }
+    };
+    document.addEventListener('visibilitychange', onVisibility);
+
+    return () => {
+      window.clearInterval(timer);
+      document.removeEventListener('visibilitychange', onVisibility);
+    };
+  }, [
+    viewMode,
+    currentSession?.id,
+    currentSession?.mode,
+    currentSession?.status,
+    handleObserveExamClock,
+  ]);
+
+  const handleStartSession = async (input: StudyCreateSessionInput) => {
+    if (isCreatingSession) {
+      return;
+    }
+    setIsCreatingSession(true);
+    setSetupError(null);
+    focusMsByItemRef.current = {};
+    lastSessionIdRef.current = null;
+    try {
+      const dto = await ashApi.studyCreateSession(input);
+      if (unmountedRef.current) {
+        return;
+      }
+      setShowClues(false);
+      setStruckByItem({});
+      onBeforeSessionOpenRef.current(true);
+      applySessionState(dto);
+      onSessionViewEnteredRef.current();
+    } catch (err) {
+      if (!unmountedRef.current) {
+        setSetupError(err instanceof Error ? err.message : String(err));
+      }
+    } finally {
+      if (!unmountedRef.current) {
+        setIsCreatingSession(false);
+      }
+    }
+  };
+
+  const lastAutoStartSeqRef = useRef<number | null>(null);
+  const handleStartSessionRef = useRef(handleStartSession);
+  handleStartSessionRef.current = handleStartSession;
+
+  useEffect(() => {
+    if (!initialLaunchPreset?.autoStart || isStrictExam) {
+      return;
+    }
+    const seq = initialLaunchPreset.seq ?? 0;
+    if (lastAutoStartSeqRef.current === seq) {
+      return;
+    }
+    lastAutoStartSeqRef.current = seq;
+    void handleStartSessionRef.current({
+      mode: initialLaunchPreset.mode ?? 'tutor',
+      title: initialLaunchPreset.title ?? null,
+      pool: initialLaunchPreset.pool ?? 'all',
+      moduleExternalIds: initialLaunchPreset.moduleExternalIds ?? [],
+      lessonExternalIds: initialLaunchPreset.lessonExternalIds ?? [],
+      difficulties: initialLaunchPreset.difficulties ?? [],
+      questionLimit: initialLaunchPreset.questionLimit ?? 20,
+      keepCaseOrder: initialLaunchPreset.keepCaseOrder ?? false,
+      shuffle: initialLaunchPreset.shuffle ?? true,
+      timeLimitSeconds: initialLaunchPreset.timeLimitSeconds ?? null,
+    });
+  }, [initialLaunchPreset, isStrictExam]);
+
+  const handleResumeOrOpenSession = async (summary: StudySessionSummaryDto) => {
+    if (isCreatingSession) {
+      return;
+    }
+    setIsCreatingSession(true);
+    setSetupError(null);
+    focusMsByItemRef.current = {};
+    lastSessionIdRef.current = null;
+    try {
+      const dto =
+        summary.status === 'paused'
+          ? await ashApi.studyResumeTutorSession(summary.id)
+          : await ashApi.studyGetSessionState(summary.id);
+      if (unmountedRef.current) {
+        return;
+      }
+      setShowClues(false);
+      setStruckByItem({});
+      onBeforeSessionOpenRef.current(false);
+      applySessionState(dto);
+      onSessionViewEnteredRef.current();
+    } catch (err) {
+      if (!unmountedRef.current) {
+        setSetupError(err instanceof Error ? err.message : String(err));
+      }
+    } finally {
+      if (!unmountedRef.current) {
+        setIsCreatingSession(false);
+      }
+    }
+  };
+
+  const captureCurrentItemFocus = useCallback(() => {
+    if (currentSession && activeItem && !activeItem.isLocked && !activeItem.isSubmitted) {
+      focusMsByItemRef.current[activeItem.itemOrdinal] = clampActiveFocusMs(getActiveFocusMs());
+    }
+  }, [currentSession, activeItem, getActiveFocusMs]);
+
+  const handleJumpSessionOrdinal = useCallback(
+    (nextOrdinal: number) => {
+      if (!currentSession || isSessionBusy) {
+        return;
+      }
+      captureCurrentItemFocus();
+      void loadSessionById(currentSession.id, nextOrdinal);
+    },
+    [currentSession, isSessionBusy, captureCurrentItemFocus, loadSessionById],
+  );
+
+  const handlePickSessionOption = useCallback(
+    (optionOrdinal: number) => {
+      if (
+        !currentSession ||
+        !activeItem ||
+        activeItem.isLocked ||
+        activeItem.isSubmitted ||
+        currentSession.status !== 'inProgress'
+      ) {
+        return;
+      }
+      setSelectedOptionOrdinal(optionOrdinal);
+      setStruckByItem((prev) => {
+        const list = prev[activeItem.itemOrdinal];
+        if (!list || !list.includes(optionOrdinal)) {
+          return prev;
+        }
+        return {
+          ...prev,
+          [activeItem.itemOrdinal]: list.filter((ord) => ord !== optionOrdinal),
+        };
+      });
+      void Promise.resolve(
+        ashApi.studyUpdateItemDraft(
+          currentSession.id,
+          activeItem.itemOrdinal,
+          optionOrdinal,
+          null,
+        ),
+      ).catch((err) => {
+        if (!unmountedRef.current) {
+          setSessionError(err instanceof Error ? err.message : String(err));
+        }
+      });
+    },
+    [currentSession, activeItem, unmountedRef],
+  );
+
+  const handleToggleFlag = useCallback(() => {
+    if (
+      !currentSession ||
+      !activeItem ||
+      activeItem.isLocked ||
+      activeItem.isSubmitted ||
+      currentSession.status !== 'inProgress'
+    ) {
+      return;
+    }
+    const nextFlagged = !activeItem.isFlagged;
+    setSessionState((prev) => {
+      if (!prev) {
+        return prev;
+      }
+      return {
+        ...prev,
+        activeItem: { ...prev.activeItem, isFlagged: nextFlagged },
+        navItems: prev.navItems.map((n) =>
+          n.itemOrdinal === prev.activeItem.itemOrdinal ? { ...n, isFlagged: nextFlagged } : n,
+        ),
+      };
+    });
+    void Promise.resolve(
+      ashApi.studyUpdateItemDraft(
+        currentSession.id,
+        activeItem.itemOrdinal,
+        null,
+        nextFlagged,
+      ),
+    ).catch((err) => {
+      if (!unmountedRef.current) {
+        setSessionError(err instanceof Error ? err.message : String(err));
+      }
+    });
+  }, [currentSession, activeItem, unmountedRef]);
+
+  const handleSubmitTutorItem = useCallback(async () => {
+    if (
+      !currentSession ||
+      !activeItem ||
+      currentSession.mode !== 'tutor' ||
+      currentSession.status !== 'inProgress' ||
+      activeItem.isLocked ||
+      activeItem.isSubmitted ||
+      selectedOptionOrdinal === null ||
+      isSessionBusy
+    ) {
+      return;
+    }
+
+    const focusMs = clampActiveFocusMs(getActiveFocusMs());
+    focusMsByItemRef.current[activeItem.itemOrdinal] = focusMs;
+    setIsSessionBusy(true);
+    setSessionError(null);
+    try {
+      const next = await ashApi.studySubmitTutorItem(
+        currentSession.id,
+        activeItem.itemOrdinal,
+        selectedOptionOrdinal,
+        focusMs,
+      );
+      if (!unmountedRef.current) {
+        applySessionState(next);
+      }
+    } catch (err) {
+      if (!unmountedRef.current) {
+        setSessionError(err instanceof Error ? err.message : String(err));
+      }
+    } finally {
+      if (!unmountedRef.current) {
+        setIsSessionBusy(false);
+      }
+    }
+  }, [
+    currentSession,
+    activeItem,
+    selectedOptionOrdinal,
+    isSessionBusy,
+    getActiveFocusMs,
+    applySessionState,
+    unmountedRef,
+  ]);
+
+  const handleLockExamCaseStep = useCallback(async () => {
+    if (
+      !currentSession ||
+      !activeItem ||
+      currentSession.mode !== 'exam' ||
+      currentSession.status !== 'inProgress' ||
+      activeItem.caseContext === null ||
+      activeItem.isLocked ||
+      activeItem.isSubmitted ||
+      selectedOptionOrdinal === null ||
+      isSessionBusy
+    ) {
+      return;
+    }
+
+    captureCurrentItemFocus();
+    setIsSessionBusy(true);
+    setSessionError(null);
+    try {
+      const next = await ashApi.studyLockExamCaseStep(
+        currentSession.id,
+        activeItem.itemOrdinal,
+        selectedOptionOrdinal,
+      );
+      if (!unmountedRef.current) {
+        applySessionState(next);
+      }
+    } catch (err) {
+      if (!unmountedRef.current) {
+        setSessionError(err instanceof Error ? err.message : String(err));
+      }
+    } finally {
+      if (!unmountedRef.current) {
+        setIsSessionBusy(false);
+      }
+    }
+  }, [
+    currentSession,
+    activeItem,
+    selectedOptionOrdinal,
+    isSessionBusy,
+    captureCurrentItemFocus,
+    applySessionState,
+    unmountedRef,
+  ]);
+
+  const handlePauseOrResumeTutor = useCallback(async () => {
+    if (!currentSession || currentSession.mode !== 'tutor' || isSessionBusy) {
+      return;
+    }
+    setIsSessionBusy(true);
+    setSessionError(null);
+    try {
+      if (currentSession.status === 'inProgress') {
+        const summary = await ashApi.studyPauseTutorSession(currentSession.id);
+        if (!unmountedRef.current) {
+          setSessionState((prev) => (prev ? { ...prev, session: summary } : prev));
+        }
+      } else if (currentSession.status === 'paused') {
+        const next = await ashApi.studyResumeTutorSession(currentSession.id);
+        if (!unmountedRef.current) {
+          applySessionState(next);
+        }
+      }
+    } catch (err) {
+      if (!unmountedRef.current) {
+        setSessionError(err instanceof Error ? err.message : String(err));
+      }
+    } finally {
+      if (!unmountedRef.current) {
+        setIsSessionBusy(false);
+      }
+    }
+  }, [currentSession, isSessionBusy, applySessionState, unmountedRef]);
+
+  const handleFinishSession = useCallback(
+    async (abandon = false) => {
+      if (!currentSession || isSessionBusy) {
+        return;
+      }
+      captureCurrentItemFocus();
+      const focusMap =
+        currentSession.mode === 'exam' && !abandon
+          ? Object.fromEntries(
+              Object.entries(focusMsByItemRef.current).map(([ord, ms]) => [
+                ord,
+                clampActiveFocusMs(ms),
+              ]),
+            )
+          : null;
+      setIsSessionBusy(true);
+      setSessionError(null);
+      try {
+        const next = await ashApi.studyFinishOrAbandonSession(
+          currentSession.id,
+          abandon,
+          focusMap,
+        );
+        if (!unmountedRef.current) {
+          applySessionState(next);
+          if (abandon) {
+            focusMsByItemRef.current = {};
+            lastSessionIdRef.current = null;
+            setStruckByItem({});
+            onSetupViewAbandonRef.current();
+            void loadSetupData();
+          }
+        }
+      } catch (err) {
+        if (!unmountedRef.current) {
+          setSessionError(err instanceof Error ? err.message : String(err));
+        }
+      } finally {
+        if (!unmountedRef.current) {
+          setIsSessionBusy(false);
+        }
+      }
+    },
+    [
+      currentSession,
+      isSessionBusy,
+      captureCurrentItemFocus,
+      applySessionState,
+      loadSetupData,
+      unmountedRef,
+    ],
+  );
+
+  const handleOverrideSrsRating = useCallback(
+    async (ratingCode: SrsRatingCode) => {
+      if (
+        isStrictExam ||
+        isOverridingSrs ||
+        !activeItem?.srs ||
+        !activeItem.srs.lastLogId
+      ) {
+        return;
+      }
+
+      const logId = activeItem.srs.lastLogId;
+      const itemOrdinal = activeItem.itemOrdinal;
+      const idempotencyKey = makeOverrideIdempotencyKey(
+        logId,
+        ratingCode,
+        ++overrideSeqRef.current,
+      );
+
+      setIsOverridingSrs(true);
+      setSessionError(null);
+      try {
+        const outcome = await ashApi.srsOverrideReview(logId, ratingCode, idempotencyKey);
+        if (unmountedRef.current) {
+          return;
+        }
+        setSessionState((prev) => {
+          if (!prev || prev.activeItem.itemOrdinal !== itemOrdinal || !prev.activeItem.srs) {
+            return prev;
+          }
+          return {
+            ...prev,
+            activeItem: {
+              ...prev.activeItem,
+              srs: {
+                ...prev.activeItem.srs,
+                state: outcome.card.state,
+                stability: outcome.card.stability,
+                difficulty: outcome.card.difficulty,
+                scheduledDays: outcome.card.scheduledDays,
+                dueEpochMs: outcome.card.dueEpochMs,
+                lastReviewEpochMs: outcome.card.lastReviewEpochMs,
+                reps: outcome.card.reps,
+                lapses: outcome.card.lapses,
+                lastLogId: outcome.log.id,
+                currentRating: outcome.log.rating,
+                ratingSource: outcome.log.ratingSource,
+                intervalPreviews: outcome.intervalPreviews,
+              },
+            },
+          };
+        });
+      } catch (err) {
+        if (!unmountedRef.current) {
+          setSessionError(err instanceof Error ? err.message : String(err));
+        }
+      } finally {
+        if (!unmountedRef.current) {
+          setIsOverridingSrs(false);
+        }
+      }
+    },
+    [isStrictExam, isOverridingSrs, activeItem, unmountedRef],
+  );
+
+  const handleToggleSessionOptionStrike = useCallback(
+    (optionOrdinal: number) => {
+      if (
+        !currentSession ||
+        !activeItem ||
+        activeItem.isLocked ||
+        activeItem.isSubmitted ||
+        currentSession.status !== 'inProgress'
+      ) {
+        return;
+      }
+      setStruckByItem((prev) => {
+        const list = prev[activeItem.itemOrdinal] ?? [];
+        const nextList = list.includes(optionOrdinal)
+          ? list.filter((ord) => ord !== optionOrdinal)
+          : [...list, optionOrdinal];
+        return {
+          ...prev,
+          [activeItem.itemOrdinal]: nextList,
+        };
+      });
+    },
+    [currentSession, activeItem],
+  );
+
+  return {
+    catalog,
+    recentSessions,
+    isLoadingSetup,
+    isCreatingSession,
+    setupError,
+    sessionState,
+    currentSession,
+    activeItem,
+    selectedOptionOrdinal,
+    isSessionBusy,
+    isOverridingSrs,
+    sessionError,
+    setSessionError,
+    showClues,
+    setShowClues,
+    examRemainingMs,
+    struckByItem,
+    loadSetupData,
+    handleStartSession,
+    handleResumeOrOpenSession,
+    handleJumpSessionOrdinal,
+    handlePickSessionOption,
+    handleToggleFlag,
+    handleSubmitTutorItem,
+    handleLockExamCaseStep,
+    handlePauseOrResumeTutor,
+    handleFinishSession,
+    handleOverrideSrsRating,
+    handleToggleSessionOptionStrike,
+  };
+}

@@ -1131,18 +1131,36 @@ describe('WorkbenchView', () => {
         new KeyboardEvent('keydown', { key: 'h', isComposing: true, bubbles: true }),
       );
       window.dispatchEvent(
+        new KeyboardEvent('keydown', { key: 'c', isComposing: true, bubbles: true }),
+      );
+      window.dispatchEvent(
+        new KeyboardEvent('keydown', { key: 'Enter', isComposing: true, bubbles: true }),
+      );
+      window.dispatchEvent(
         new KeyboardEvent('keydown', { key: '1', keyCode: 229, bubbles: true }),
       );
     });
     expect(mockedApi.studyUpdateItemDraft).not.toHaveBeenCalled();
+    expect(mockedApi.studySubmitTutorItem).not.toHaveBeenCalled();
     expect(container!.querySelectorAll('mark.clue-mark')).toHaveLength(0);
+    expect(container!.querySelector('.inline-cloze-drawer')).toBeNull();
 
-    // Press 'c' normally to open InlineClozeDrawer, then focus its textarea -> shortcuts inside textarea must NOT trigger
+    // Press 'c' normally to open InlineClozeDrawer, then focus its input & textarea -> shortcuts must NOT trigger
     await act(async () => {
       window.dispatchEvent(new KeyboardEvent('keydown', { key: 'c', bubbles: true }));
     });
     const drawer = container!.querySelector('.inline-cloze-drawer') as HTMLElement;
     expect(drawer).not.toBeNull();
+    const drawerInput = drawer.querySelector('input') as HTMLInputElement | null;
+    if (drawerInput) {
+      drawerInput.focus();
+      await act(async () => {
+        drawerInput.dispatchEvent(new KeyboardEvent('keydown', { key: '1', bubbles: true }));
+        drawerInput.dispatchEvent(new KeyboardEvent('keydown', { key: 'h', bubbles: true }));
+        drawerInput.dispatchEvent(new KeyboardEvent('keydown', { key: 'c', bubbles: true }));
+        drawerInput.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+      });
+    }
     const textarea = drawer.querySelector('textarea') as HTMLTextAreaElement;
     textarea.focus();
 
