@@ -14,6 +14,23 @@ val tauriProperties = Properties().apply {
     }
 }
 
+val releaseKeystoreProperties = Properties().apply {
+    val propFile = rootProject.file("keystore.properties")
+    if (propFile.exists()) {
+        propFile.inputStream().use { load(it) }
+    }
+}
+val releaseStoreFileProp = releaseKeystoreProperties.getProperty("storeFile")?.trim().orEmpty()
+val releaseStorePasswordProp = releaseKeystoreProperties.getProperty("storePassword").orEmpty()
+val releaseKeyAliasProp = releaseKeystoreProperties.getProperty("keyAlias")?.trim().orEmpty()
+val releaseKeyPasswordProp = releaseKeystoreProperties.getProperty("keyPassword").orEmpty()
+val hasCustomReleaseKeystore =
+    releaseStoreFileProp.isNotEmpty() &&
+        releaseStorePasswordProp.isNotEmpty() &&
+        releaseKeyAliasProp.isNotEmpty() &&
+        releaseKeyPasswordProp.isNotEmpty() &&
+        rootProject.file(releaseStoreFileProp).isFile
+
 android {
     compileSdk = 36
     namespace = "app.anesthesiastudyhub.rs"
@@ -39,7 +56,16 @@ android {
             }
         }
         getByName("release") {
-            signingConfig = signingConfigs.getByName("debug")
+            signingConfig = if (hasCustomReleaseKeystore) {
+                signingConfigs.create("release") {
+                    storeFile = rootProject.file(releaseStoreFileProp)
+                    storePassword = releaseStorePasswordProp
+                    keyAlias = releaseKeyAliasProp
+                    keyPassword = releaseKeyPasswordProp
+                }
+            } else {
+                signingConfigs.getByName("debug")
+            }
             optimization {
                enable = true
             }

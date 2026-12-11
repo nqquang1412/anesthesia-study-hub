@@ -8,6 +8,8 @@ local.properties
 /node_modules/
 /dist/
 /dist-win/
+/dist-portable/
+src-tauri/gen/android/keystore.properties
 .env
 .env.*
 !.env.example

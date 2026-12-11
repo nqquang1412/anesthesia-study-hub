@@ -230,4 +230,50 @@ class AshAndroidBridgeUnitTest {
 
         assertEquals("a_b_backup_demo.zip", GoogleAuthValidators.sanitizeZipExportFilename("a/b\\backup_demo"))
     }
+
+    @Test
+    fun safValidators_isAllowedExternalUrl_matchesRustAllowlistAndBlocksUnsafeSchemes() {
+        assertEquals(2048, SafValidators.MAX_EXTERNAL_URL_BYTES)
+
+        assertTrue(SafValidators.isAllowedExternalUrl("https://example.org/ref?id=1"))
+        assertTrue(SafValidators.isAllowedExternalUrl("HTTP://pubmed.ncbi.nlm.nih.gov/123"))
+        assertTrue(SafValidators.isAllowedExternalUrl("mailto:doctor@example.org"))
+        assertTrue(SafValidators.isAllowedExternalUrl("  https://asa.org/guidelines  "))
+
+        for (bad in listOf(
+            null,
+            "",
+            "   ",
+            "javascript:alert(1)",
+            "file:///etc/passwd",
+            "content://com.android.externalstorage.documents/1",
+            "intent:#Intent;end",
+            "https://example.org/with space",
+            "https://example.org/\nline",
+            "https://example.org/\rline",
+            "https://example.org/\"quote",
+            "https://example.org/'sq",
+            "https://example.org/<tag>",
+            "https:///relative",
+            "https://?query",
+            "https://#frag",
+            "mailto:no-at-sign",
+            "mailto:@domain.com",
+            "mailto:user@a@b.com",
+            "https://example.org/" + "a".repeat(2040),
+        )) {
+            assertFalse("expected rejection for $bad", SafValidators.isAllowedExternalUrl(bad))
+        }
+    }
+
+    @Test
+    fun safValidators_sanitizeDisplayName_stripsPathsAndBlankValues() {
+        assertEquals("Miller 9e.pdf", SafValidators.sanitizeDisplayName("Miller 9e.pdf"))
+        assertEquals("Barash.pdf", SafValidators.sanitizeDisplayName("folder/sub\\Barash.pdf"))
+        assertEquals("Barash 8e.pdf", SafValidators.sanitizeDisplayName("  Barash 8e.pdf  "))
+
+        for (blank in listOf(null, "", "   ", ".", "..", "dir/")) {
+            assertEquals(null, SafValidators.sanitizeDisplayName(blank))
+        }
+    }
 }

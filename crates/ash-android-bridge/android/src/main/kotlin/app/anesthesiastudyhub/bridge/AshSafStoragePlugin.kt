@@ -1,14 +1,17 @@
 package app.anesthesiastudyhub.bridge
 
 import android.app.Activity
+import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.net.Uri
+import android.provider.OpenableColumns
 import androidx.activity.result.ActivityResult
 import app.tauri.annotation.ActivityCallback
 import app.tauri.annotation.Command
 import app.tauri.annotation.InvokeArg
 import app.tauri.annotation.TauriPlugin
 import app.tauri.plugin.Invoke
+import app.tauri.plugin.JSArray
 import app.tauri.plugin.JSObject
 import app.tauri.plugin.Plugin
 import java.io.File
@@ -22,6 +25,11 @@ import java.util.concurrent.Executors
 internal class ExportZipArgs {
     var sourcePath: String? = null
     var suggestedFilename: String? = null
+}
+
+@InvokeArg
+internal class OpenExternalUrlArgs {
+    var url: String? = null
 }
 
 @TauriPlugin
@@ -39,6 +47,37 @@ class AshSafStoragePlugin(private val activity: Activity) : Plugin(activity) {
             type = "application/pdf"
         }
         startActivityForResult(invoke, intent, "handlePdfPicked")
+    }
+
+    @Command
+    fun pickAndImportPdfs(invoke: Invoke) {
+        val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
+            addCategory(Intent.CATEGORY_OPENABLE)
+            type = "application/pdf"
+            putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true)
+        }
+        startActivityForResult(invoke, intent, "handlePdfsPicked")
+    }
+
+    @Command
+    fun openExternalUrl(invoke: Invoke) {
+        val args = invoke.parseArgs(OpenExternalUrlArgs::class.java)
+        val rawUrl = args.url?.trim().orEmpty()
+        if (!SafValidators.isAllowedExternalUrl(rawUrl)) {
+            invoke.reject("Liên kết ngoài không hợp lệ hoặc không được phép mở.")
+            return
+        }
+        try {
+            val intent = Intent(Intent.ACTION_VIEW, Uri.parse(rawUrl)).apply {
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            }
+            activity.startActivity(intent)
+            invoke.resolve(JSObject())
+        } catch (_: ActivityNotFoundException) {
+            invoke.reject("Không tìm thấy ứng dụng hỗ trợ mở liên kết ngoài trên thiết bị.")
+        } catch (err: Exception) {
+            invoke.reject("Không thể mở liên kết ngoài: ${err.message ?: err.javaClass.simpleName}")
+        }
     }
 
     @Command
@@ -170,12 +209,34 @@ class AshSafStoragePlugin(private val activity: Activity) : Plugin(activity) {
         }
     }
 
+    private fun queryDisplayName(uri: Uri): String? {
+        return try {
+            activity.contentResolver.query(
+                uri,
+                arrayOf(OpenableColumns.DISPLAY_NAME),
+                null,
+                null,
+                null,
+            )?.use { cursor ->
+                if (cursor.moveToFirst()) {
+                    val idx = cursor.getColumnIndex(OpenableColumns.DISPLAY_NAME)
+                    if (idx >= 0) SafValidators.sanitizeDisplayName(cursor.getString(idx)) else null
+                } else {
+                    null
+                }
+            }
+        } catch (_: Exception) {
+            null
+        }
+    }
+
     @ActivityCallback
     fun handlePdfPicked(invoke: Invoke, result: ActivityResult) {
         val uri = extractValidatedLocalUri(invoke, result, "PDF") ?: return
         copyExecutor.execute {
             try {
                 val bookId = UUID.randomUUID().toString()
+                val displayName = queryDisplayName(uri)
                 val (destFile, totalBytes) = copyUriStreamToPrivateFile(
                     uri = uri,
                     relativeDir = "ash_data/library/books",
@@ -188,11 +249,97 @@ class AshSafStoragePlugin(private val activity: Activity) : Plugin(activity) {
                     put("bookId", bookId)
                     put("destPath", destFile.absolutePath)
                     put("byteLength", totalBytes)
+                    if (displayName != null) {
+                        put("displayName", displayName)
+                    }
                 }
                 invoke.resolve(ret)
             } catch (err: Exception) {
                 invoke.reject("Lỗi sao chép PDF qua SAF: ${err.message ?: err.javaClass.simpleName}")
             }
+        }
+    }
+
+    @ActivityCallback
+    fun handlePdfsPicked(invoke: Invoke, result: ActivityResult) {
+        if (result.resultCode != Activity.RESULT_OK) {
+            invoke.reject("Người dùng đã hủy chọn tệp PDF")
+            return
+        }
+        val data = result.data
+        val uris = mutableListOf<Uri>()
+        val clipData = data?.clipData
+        if (clipData != null && clipData.itemCount > 0) {
+            for (i in 0 until clipData.itemCount) {
+                clipData.getItemAt(i)?.uri?.let { uris.add(it) }
+            }
+        } else {
+            data?.data?.let { uris.add(it) }
+        }
+        if (uris.isEmpty()) {
+            invoke.reject("Không nhận được URI tệp PDF từ hệ thống")
+            return
+        }
+
+        copyExecutor.execute {
+            val itemsArr = JSArray()
+            val errorsArr = JSArray()
+            for (uri in uris) {
+                val displayName = queryDisplayName(uri)
+                val scheme = uri.scheme
+                val authority = uri.authority ?: ""
+                if (!SafValidators.isSupportedDocumentUri(scheme, uri.authority)) {
+                    errorsArr.put(
+                        JSObject().apply {
+                            if (displayName != null) {
+                                put("displayName", displayName)
+                            }
+                            put(
+                                "reason",
+                                "Chỉ cho phép tệp PDF lưu cục bộ trên máy qua SAF content:// (từ chối nguồn: ${scheme ?: "null"}://$authority)",
+                            )
+                        },
+                    )
+                    continue
+                }
+                try {
+                    val bookId = UUID.randomUUID().toString()
+                    val (destFile, totalBytes) = copyUriStreamToPrivateFile(
+                        uri = uri,
+                        relativeDir = "ash_data/library/books",
+                        fileName = "$bookId.pdf",
+                        maxBytes = null,
+                        fileKindLabel = "PDF",
+                    )
+                    itemsArr.put(
+                        JSObject().apply {
+                            put("bookId", bookId)
+                            put("destPath", destFile.absolutePath)
+                            put("byteLength", totalBytes)
+                            if (displayName != null) {
+                                put("displayName", displayName)
+                            }
+                        },
+                    )
+                } catch (err: Exception) {
+                    errorsArr.put(
+                        JSObject().apply {
+                            if (displayName != null) {
+                                put("displayName", displayName)
+                            }
+                            put(
+                                "reason",
+                                "Lỗi sao chép PDF qua SAF: ${err.message ?: err.javaClass.simpleName}",
+                            )
+                        },
+                    )
+                }
+            }
+            val ret = JSObject().apply {
+                put("items", itemsArr)
+                put("errors", errorsArr)
+            }
+            invoke.resolve(ret)
         }
     }
 

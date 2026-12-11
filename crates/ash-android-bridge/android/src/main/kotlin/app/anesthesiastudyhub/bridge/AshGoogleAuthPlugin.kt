@@ -237,7 +237,7 @@ class AshGoogleAuthPlugin(private val activity: Activity) : Plugin(activity) {
                     if (parentDir != null && !parentDir.exists() && !parentDir.mkdirs()) {
                         throw IOException("Cannot create download tmp directory")
                     }
-                    val maxBytes = args.maxBytes?.coerceAtLeast(1L) ?: (512L * 1024L * 1024L)
+                    val maxBytes = args.maxBytes?.coerceAtLeast(1L) ?: (2L * 1024L * 1024L * 1024L)
                     var partFile: File? = File(destFile.parentFile, ".part_${UUID.randomUUID()}")
                     try {
                         var total = 0L

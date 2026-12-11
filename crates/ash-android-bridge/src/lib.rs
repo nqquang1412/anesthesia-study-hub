@@ -24,6 +24,35 @@ pub struct PickAndImportResult {
     pub book_id: String,
     pub dest_path: String,
     pub byte_length: u64,
+    #[serde(default)]
+    pub display_name: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PickedPdfBatchItem {
+    pub book_id: String,
+    pub dest_path: String,
+    pub byte_length: u64,
+    #[serde(default)]
+    pub display_name: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PickedPdfBatchError {
+    #[serde(default)]
+    pub display_name: Option<String>,
+    pub reason: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PickAndImportPdfsResult {
+    #[serde(default)]
+    pub items: Vec<PickedPdfBatchItem>,
+    #[serde(default)]
+    pub errors: Vec<PickedPdfBatchError>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -89,6 +118,13 @@ pub struct GoogleApiHttpResponse {
 struct ExportZipArgs<'a> {
     source_path: &'a str,
     suggested_filename: &'a str,
+}
+
+#[cfg(target_os = "android")]
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct OpenExternalUrlArgs<'a> {
+    url: &'a str,
 }
 
 #[cfg(target_os = "android")]
@@ -244,6 +280,44 @@ pub async fn pick_and_import_pdf<R: Runtime>(
     #[cfg(not(target_os = "android"))]
     {
         let _ = app;
+        Err(BridgeError::UnsupportedPlatform)
+    }
+}
+
+pub async fn pick_and_import_pdfs<R: Runtime>(
+    app: &AppHandle<R>,
+) -> Result<PickAndImportPdfsResult, BridgeError> {
+    #[cfg(target_os = "android")]
+    {
+        run_saf_plugin_async(app, "pickAndImportPdfs").await
+    }
+    #[cfg(not(target_os = "android"))]
+    {
+        let _ = app;
+        Err(BridgeError::UnsupportedPlatform)
+    }
+}
+
+pub async fn open_external_url<R: Runtime>(
+    app: &AppHandle<R>,
+    url: &str,
+) -> Result<(), BridgeError> {
+    #[cfg(target_os = "android")]
+    {
+        let handle = app.state::<SafBridgeHandle<R>>();
+        handle
+            .0
+            .run_mobile_plugin_async::<serde_json::Value>(
+                "openExternalUrl",
+                OpenExternalUrlArgs { url },
+            )
+            .await
+            .map(|_| ())
+            .map_err(|e| BridgeError::InvokeFailed(e.to_string()))
+    }
+    #[cfg(not(target_os = "android"))]
+    {
+        let _ = (app, url);
         Err(BridgeError::UnsupportedPlatform)
     }
 }
