@@ -162,7 +162,7 @@ describe('LibraryView Android multi-PDF SAF & post-import sync', () => {
     });
 
     const importBtn = Array.from(container!.querySelectorAll('button')).find((b) =>
-      b.textContent?.includes('SAF'),
+      b.textContent?.includes('Thêm sách PDF'),
     ) as HTMLButtonElement;
     expect(importBtn).toBeDefined();
 
@@ -220,7 +220,7 @@ describe('LibraryView Android multi-PDF SAF & post-import sync', () => {
     });
 
     const importBtn = Array.from(container!.querySelectorAll('button')).find((b) =>
-      b.textContent?.includes('SAF'),
+      b.textContent?.includes('Thêm sách PDF'),
     ) as HTMLButtonElement;
 
     await act(async () => {
@@ -240,7 +240,7 @@ describe('LibraryView Android multi-PDF SAF & post-import sync', () => {
     });
 
     const emptyImportBtn = Array.from(container!.querySelectorAll('button')).find((b) =>
-      b.textContent?.includes('Chọn một hoặc nhiều PDF qua SAF'),
+      b.textContent?.includes('Thêm sách PDF'),
     );
     expect(emptyImportBtn).toBeDefined();
 
@@ -253,7 +253,7 @@ describe('LibraryView Android multi-PDF SAF & post-import sync', () => {
     expect(shelf.className).toContain('pb-28');
 
     const headerImportBtn = Array.from(container!.querySelectorAll('button')).find((b) =>
-      b.textContent?.includes('Nhập nhiều PDF (SAF)'),
+      b.textContent?.includes('Thêm sách PDF'),
     );
     expect(headerImportBtn).toBeDefined();
 

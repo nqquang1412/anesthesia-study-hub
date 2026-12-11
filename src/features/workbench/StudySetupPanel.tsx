@@ -267,29 +267,21 @@ export function StudySetupPanel({
         >
           <div className="flex items-center gap-2 text-base font-semibold">
             <Stethoscope size={18} style={{ color: 'var(--accent)' }} aria-hidden="true" />
-            <span>Chưa có dữ liệu câu hỏi QBank</span>
+            <span>Thêm bộ câu hỏi đầu tiên</span>
           </div>
           <p className="m-0 text-sm" style={{ color: 'var(--text-secondary)' }}>
             {errorMessage ??
-              'Nhập gói GMHS v1 (.zip) trong Cài đặt để tạo phiên Tutor/Exam, mở Clinical Desk, Bedside Vitals và liên kết FSRS-5.'}
+              'Chọn bộ câu hỏi gây mê hồi sức định dạng .zip để bắt đầu luyện tập hoặc thi thử'}
           </p>
           <div className="flex flex-wrap gap-2">
-            <button
+            {errorMessage && <button
               type="button"
               onClick={onRefresh}
               className="secondary-btn min-h-12 md:min-h-9"
             >
               <RefreshCw size={14} aria-hidden="true" />
               <span>Tải lại</span>
-            </button>
-            <button
-              type="button"
-              onClick={onOpenQuickPreview}
-              className="ghost-btn min-h-12 md:min-h-9"
-            >
-              <Eye size={14} aria-hidden="true" />
-              <span>Duyệt nhanh QBank</span>
-            </button>
+            </button>}
             {onOpenSettings && (
               <button
                 type="button"
@@ -297,7 +289,7 @@ export function StudySetupPanel({
                 className="primary-btn min-h-12 md:min-h-9"
               >
                 <Settings size={14} aria-hidden="true" />
-                <span>Mở Cài đặt nhập GMHS</span>
+                <span>Thêm bộ câu hỏi (.zip)</span>
               </button>
             )}
           </div>

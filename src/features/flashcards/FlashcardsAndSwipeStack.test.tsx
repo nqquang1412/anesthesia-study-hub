@@ -519,7 +519,7 @@ describe('FlashcardsView, FlashcardEditorModal, and SwipeableClozeStack', () => 
     clozeTextarea.setSelectionRange(start, start + 'Propofol'.length);
 
     const wrapBtn = Array.from(container!.querySelectorAll('button')).find((b) =>
-      b.textContent?.includes('Bọc {{c1::...}}'),
+      b.textContent?.includes('Ẩn cụm từ đã chọn'),
     ) as HTMLButtonElement;
     await act(async () => {
       wrapBtn.click();

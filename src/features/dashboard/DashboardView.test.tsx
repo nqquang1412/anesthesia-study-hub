@@ -329,8 +329,8 @@ describe('DashboardView', () => {
     expect(container!.querySelector('[data-testid="kpi-fsrs-retention"]')?.textContent).toBe('—');
     expect(container!.textContent).toContain('0 / 0 câu');
     expect(container!.textContent).toContain('Chưa có dữ liệu trả lời trong 30 ngày qua');
-    expect(container!.textContent).toContain('Bắt đầu học MCQ');
-    expect(container!.textContent).toContain('Mở kho thẻ Cloze');
+    expect(container!.textContent).toContain('Thêm bộ câu hỏi');
+    expect(container!.textContent).toContain('Mở thẻ ghi nhớ');
   });
 
   it('renders populated metrics, pure SVG charts, and dispatches click callbacks', async () => {
@@ -484,8 +484,8 @@ describe('DashboardView', () => {
     await flushUi();
 
     expect(container!.textContent).toContain('MCQ: 0 đến hạn · 6.741 câu');
-    expect(container!.textContent).toContain('Bắt đầu học MCQ');
-    expect(container!.textContent).toContain('Mở kho thẻ Cloze');
+    expect(container!.textContent).toContain('Luyện thêm câu hỏi');
+    expect(container!.textContent).toContain('Mở thẻ ghi nhớ');
     expect(container!.textContent).toContain('6.741 câu hoạt động');
     expect(container!.textContent).toContain('Trang 234/3.393');
     expect(container!.textContent).toContain('Cần thêm ngày học để vẽ đường xu hướng');

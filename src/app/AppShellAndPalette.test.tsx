@@ -573,9 +573,9 @@ describe('CommandPalette', () => {
     const initialOptions = Array.from(container!.querySelectorAll('button[role="option"]')).map(
       (btn) => btn.textContent ?? '',
     );
-    expect(initialOptions.some((txt) => txt.includes('Tổng quan Học tập & Tiến độ'))).toBe(true);
-    expect(initialOptions.some((txt) => txt.includes('Bàn học Lâm sàng (Tutor / Exam)'))).toBe(true);
-    expect(initialOptions.some((txt) => txt.includes('Bộ thẻ Cloze & FSRS-5'))).toBe(true);
+    expect(initialOptions.some((txt) => txt.includes('Tổng quan học tập'))).toBe(true);
+    expect(initialOptions.some((txt) => txt.includes('Luyện câu hỏi'))).toBe(true);
+    expect(initialOptions.some((txt) => txt.includes('Thẻ ghi nhớ'))).toBe(true);
     expect(initialOptions.some((txt) => txt.toLowerCase().includes('qbank preview'))).toBe(false);
 
     const input = container!.querySelector('#cmdSearchInput') as HTMLInputElement;
@@ -618,7 +618,7 @@ describe('CommandPalette', () => {
       btn.textContent?.includes('Thẻ Propofol liều dẫn mê'),
     ) as HTMLButtonElement | undefined;
     expect(flashcardOption).toBeDefined();
-    expect(flashcardOption?.textContent).toContain('Thẻ Cloze (FTS5)');
+    expect(flashcardOption?.textContent).toContain('Thẻ ghi nhớ');
 
     await act(async () => {
       qbankOption?.click();
@@ -1149,4 +1149,23 @@ describe('App integration smoke', () => {
       dlg.remove();
     }
   });
+});
+
+
+it('opens the question import panel directly from an empty dashboard', async () => {
+  const snapshot = makeAppSmokeSnapshot();
+  snapshot.queue.qbankTotalCount = 0;
+  snapshot.queue.qbankDueCount = 0;
+  snapshot.queue.flashcardTotalCount = 0;
+  snapshot.queue.flashcardDueCount = 0;
+  snapshot.queue.totalDueCount = 0;
+  snapshot.mastery.totalActive = 0;
+  mockedApi.dashboardGetSnapshot.mockResolvedValue(snapshot);
+  await act(async () => { root!.render(<App />); });
+  const addQuestions = container!.querySelector('[data-testid="dash-cta-mcq-due"]') as HTMLButtonElement;
+  expect(addQuestions.textContent).toContain('Thêm bộ câu hỏi');
+  await act(async () => { addQuestions.click(); });
+  expect(container!.querySelector('#settings-tab-content')?.getAttribute('aria-selected')).toBe('true');
+  const panel = container!.querySelector('#settings-panel-content');
+  expect(panel?.querySelector('section')?.getAttribute('aria-label')).toBe('Nhập bộ đề GMHS');
 });

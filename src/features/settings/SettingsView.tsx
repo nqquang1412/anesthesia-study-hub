@@ -56,6 +56,8 @@ export function SettingsView({
 }: SettingsViewProps) {
   const [activeTab, setActiveTab] = useState<SettingsTab>(initialTab);
 
+  useEffect(() => setActiveTab(initialTab), [initialTab]);
+
   const [runtimeInfo, setRuntimeInfo] = useState<SpikeRuntimeInfo | null>(null);
   const [runtimeError, setRuntimeError] = useState<string | null>(null);
 
@@ -575,6 +577,64 @@ export function SettingsView({
           aria-labelledby="settings-tab-content"
           className="flex flex-col gap-6"
         >
+          <section className="settings-section" aria-label="Nhập bộ đề GMHS">
+            <h2 className="settings-section-title">Thêm bộ câu hỏi</h2>
+
+            <div className="settings-group">
+              <div className="settings-row">
+                <div className="settings-row-main">
+                  <label htmlFor="settings-gmhs-zip-input" className="settings-row-label block">
+                    Bộ câu hỏi gây mê hồi sức (.zip)
+                  </label>
+                  <div className="settings-row-desc">
+                    Chọn tệp GMHS v1 (.zip) để thêm câu hỏi hoặc cập nhật bộ đề đã có
+                  </div>
+                </div>
+
+                {runtimeInfo?.platform === 'android' && (
+                  <button
+                    type="button"
+                    disabled={isBusy}
+                    onClick={() => void handleAndroidSafImportGmhs()}
+                    className="settings-btn-primary"
+                  >
+                    <FileUp size={15} strokeWidth={1.5} aria-hidden="true" />
+                    <span>Chọn bộ câu hỏi (.zip)</span>
+                  </button>
+                )}
+              </div>
+
+              {runtimeInfo?.platform !== 'android' && (
+              <div className="settings-row">
+                <div className="flex w-full flex-wrap items-center gap-2">
+                  <input
+                    id="settings-gmhs-zip-input"
+                    type="text"
+                    value={gmhsZipPath}
+                    onChange={(e) => setGmhsZipPath(e.target.value)}
+                    placeholder="Đường dẫn tệp GMHS v1 (.zip)"
+                    className="settings-input font-mono min-w-0 flex-1"
+                  />
+                  <button
+                    type="button"
+                    disabled={isBusy}
+                    onClick={() => void handleImportGmhsPath()}
+                    className="settings-btn-primary shrink-0"
+                  >
+                    <FolderOpen size={15} strokeWidth={1.5} aria-hidden="true" />
+                    <span>Nhập gói</span>
+                  </button>
+                </div>
+              </div>
+              )}
+
+              {importSummary && (
+                <div className="settings-inline-note" style={{ color: 'var(--ok)' }}>
+                  {importSummary.catalogId} v{importSummary.catalogVersion} · +{importSummary.newCount} mới · {importSummary.changedCount} cập nhật · {importSummary.svgAssetCount} SVG · {importMs !== null ? `${importMs.toFixed(1)} ms` : '—'}
+                </div>
+              )}
+            </div>
+          </section>
           <section className="settings-section" aria-label="Ngân hàng câu hỏi">
             <div className="flex items-center justify-between gap-2">
               <h2 className="settings-section-title">Ngân hàng câu hỏi</h2>
@@ -617,62 +677,7 @@ export function SettingsView({
             </div>
           </section>
 
-          <section className="settings-section" aria-label="Nhập bộ đề GMHS">
-            <h2 className="settings-section-title">Nhập bộ đề GMHS (.zip)</h2>
 
-            <div className="settings-group">
-              <div className="settings-row">
-                <div className="settings-row-main">
-                  <label htmlFor="settings-gmhs-zip-input" className="settings-row-label block">
-                    Tệp gói GMHS v1
-                  </label>
-                  <div className="settings-row-desc">
-                    Nhập câu hỏi mới hoặc cập nhật phiên bản đề không làm mất lịch FSRS
-                  </div>
-                </div>
-
-                {runtimeInfo?.platform === 'android' && (
-                  <button
-                    type="button"
-                    disabled={isBusy}
-                    onClick={() => void handleAndroidSafImportGmhs()}
-                    className="settings-btn-primary"
-                  >
-                    <FileUp size={15} strokeWidth={1.5} aria-hidden="true" />
-                    <span>Chọn tệp .zip</span>
-                  </button>
-                )}
-              </div>
-
-              <div className="settings-row">
-                <div className="flex w-full flex-wrap items-center gap-2">
-                  <input
-                    id="settings-gmhs-zip-input"
-                    type="text"
-                    value={gmhsZipPath}
-                    onChange={(e) => setGmhsZipPath(e.target.value)}
-                    placeholder="Đường dẫn tệp GMHS v1 (.zip)"
-                    className="settings-input font-mono min-w-0 flex-1"
-                  />
-                  <button
-                    type="button"
-                    disabled={isBusy}
-                    onClick={() => void handleImportGmhsPath()}
-                    className="settings-btn-primary shrink-0"
-                  >
-                    <FolderOpen size={15} strokeWidth={1.5} aria-hidden="true" />
-                    <span>Nhập gói</span>
-                  </button>
-                </div>
-              </div>
-
-              {importSummary && (
-                <div className="settings-inline-note" style={{ color: 'var(--ok)' }}>
-                  {importSummary.catalogId} v{importSummary.catalogVersion} · +{importSummary.newCount} mới · {importSummary.changedCount} cập nhật · {importSummary.svgAssetCount} SVG · {importMs !== null ? `${importMs.toFixed(1)} ms` : '—'}
-                </div>
-              )}
-            </div>
-          </section>
         </div>
       )}
 

@@ -301,6 +301,7 @@ pub fn run() {
             });
         })
         .invoke_handler(tauri::generate_handler![
+            commands::spike::set_system_bar_theme,
             commands::spike::spike_get_runtime_info,
             commands::spike::spike_open_pdf_path,
             commands::spike::spike_get_page_text_layout,

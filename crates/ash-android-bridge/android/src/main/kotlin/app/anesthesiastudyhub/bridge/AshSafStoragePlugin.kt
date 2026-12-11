@@ -6,6 +6,7 @@ import android.content.Intent
 import android.net.Uri
 import android.provider.OpenableColumns
 import androidx.activity.result.ActivityResult
+import androidx.core.view.WindowCompat
 import app.tauri.annotation.ActivityCallback
 import app.tauri.annotation.Command
 import app.tauri.annotation.InvokeArg
@@ -32,8 +33,30 @@ internal class OpenExternalUrlArgs {
     var url: String? = null
 }
 
+@InvokeArg
+internal class SystemBarThemeArgs {
+    var theme: String? = null
+}
+
 @TauriPlugin
 class AshSafStoragePlugin(private val activity: Activity) : Plugin(activity) {
+    @Command
+    fun setSystemBarTheme(invoke: Invoke) {
+        val args = invoke.parseArgs(SystemBarThemeArgs::class.java)
+        if (args.theme != "light" && args.theme != "dark") {
+            invoke.reject("Invalid theme")
+            return
+        }
+        activity.runOnUiThread {
+            activity.getSharedPreferences("ash-display", Activity.MODE_PRIVATE)
+                .edit().putString("theme", args.theme).apply()
+            val controller = WindowCompat.getInsetsController(activity.window, activity.window.decorView)
+            controller.isAppearanceLightStatusBars = args.theme == "light"
+            controller.isAppearanceLightNavigationBars = args.theme == "light"
+            invoke.resolve(JSObject())
+        }
+    }
+
     private val copyExecutor = Executors.newSingleThreadExecutor()
     private val exportLock = Any()
 

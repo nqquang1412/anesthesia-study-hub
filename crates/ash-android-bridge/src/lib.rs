@@ -298,6 +298,29 @@ pub async fn pick_and_import_pdfs<R: Runtime>(
     }
 }
 
+pub async fn set_system_bar_theme<R: Runtime>(
+    app: &AppHandle<R>,
+    theme: &str,
+) -> Result<(), BridgeError> {
+    #[cfg(target_os = "android")]
+    {
+        app.state::<SafBridgeHandle<R>>()
+            .0
+            .run_mobile_plugin_async::<serde_json::Value>(
+                "setSystemBarTheme",
+                serde_json::json!({ "theme": theme }),
+            )
+            .await
+            .map(|_| ())
+            .map_err(|e| BridgeError::InvokeFailed(e.to_string()))
+    }
+    #[cfg(not(target_os = "android"))]
+    {
+        let _ = (app, theme);
+        Ok(())
+    }
+}
+
 pub async fn open_external_url<R: Runtime>(
     app: &AppHandle<R>,
     url: &str,

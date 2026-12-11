@@ -86,6 +86,23 @@ export function AppShell({
   const navBtnRefs = useRef<Partial<Record<AppSection, HTMLButtonElement | null>>>({});
   const [navIndicator, setNavIndicator] = useState<{ top: number; height: number } | null>(null);
 
+  useEffect(() => {
+    const viewport = window.visualViewport;
+    const syncViewport = () => {
+      document.documentElement.style.setProperty('--visible-height', `${viewport?.height ?? window.innerHeight}px`);
+      document.documentElement.style.setProperty('--visible-top', `${viewport?.offsetTop ?? 0}px`);
+    };
+    syncViewport();
+    viewport?.addEventListener('resize', syncViewport);
+    viewport?.addEventListener('scroll', syncViewport);
+    window.addEventListener('resize', syncViewport);
+    return () => {
+      viewport?.removeEventListener('resize', syncViewport);
+      viewport?.removeEventListener('scroll', syncViewport);
+      window.removeEventListener('resize', syncViewport);
+    };
+  }, []);
+
   useLayoutEffect(() => {
     const syncIndicator = () => {
       const activeBtn = navBtnRefs.current[activeSection];
@@ -401,37 +418,7 @@ export function AppShell({
           >
             <Search size={18} aria-hidden="true" />
           </button>
-          <button
-            type="button"
-            onClick={onToggleSerif}
-            aria-pressed={serifReading}
-            className="inline-flex min-h-12 min-w-12 items-center justify-center rounded-lg border text-xs font-medium"
-            style={{
-              backgroundColor: serifReading ? 'var(--bg-raised)' : 'var(--bg-card)',
-              borderColor: serifReading ? 'var(--border-strong)' : 'var(--border)',
-              color: serifReading ? 'var(--text-primary)' : 'var(--text-secondary)',
-            }}
-            aria-label={serifReading ? 'Kiểu chữ Serif' : 'Kiểu chữ Sans'}
-          >
-            <Type size={18} aria-hidden="true" />
-          </button>
-          <button
-            type="button"
-            onClick={onToggleTheme}
-            className="inline-flex min-h-12 min-w-12 items-center justify-center rounded-lg border"
-            style={{
-              backgroundColor: 'var(--bg-card)',
-              borderColor: 'var(--border)',
-              color: 'var(--text-secondary)',
-            }}
-            aria-label={theme === 'dark' ? 'Chuyển sang giao diện Sáng' : 'Chuyển sang giao diện Tối'}
-          >
-            {theme === 'dark' ? (
-              <Moon size={18} aria-hidden="true" />
-            ) : (
-              <Sun size={18} aria-hidden="true" />
-            )}
-          </button>
+
         </div>
       </header>
 

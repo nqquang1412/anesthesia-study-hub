@@ -25,11 +25,12 @@ export interface CommandPaletteProps {
   onToggleSerif: () => void;
   theme: 'dark' | 'light';
   serifReading: boolean;
+  onOpenContentSettings?: () => void;
 }
 
 interface PaletteItem {
   id: string;
-  group: 'Sách PDF' | 'QBank (FTS5)' | 'Thẻ Cloze (FTS5)' | 'Điều hướng' | 'Chế độ';
+  group: 'Sách PDF' | 'Câu hỏi' | 'Thẻ ghi nhớ' | 'Điều hướng' | 'Chế độ';
   title: string;
   subtitle?: string;
   meta: string;
@@ -57,6 +58,7 @@ export function CommandPalette({
   onToggleSerif,
   theme,
   serifReading,
+  onOpenContentSettings,
 }: CommandPaletteProps) {
   const dialogRef = useRef<HTMLDialogElement | null>(null);
   const inputRef = useRef<HTMLInputElement | null>(null);
@@ -67,6 +69,7 @@ export function CommandPalette({
   const [query, setQuery] = useState<string>('');
   const [isComposing, setIsComposing] = useState<boolean>(false);
   const [books, setBooks] = useState<LibraryBook[]>([]);
+  const [learningItemCount, setLearningItemCount] = useState<number | null>(null);
   const [ftsHits, setFtsHits] = useState<FtsSearchHit[]>([]);
   const [isLoadingBooks, setIsLoadingBooks] = useState<boolean>(false);
   const [isSearchingFts, setIsSearchingFts] = useState<boolean>(false);
@@ -117,6 +120,12 @@ export function CommandPalette({
       return;
     }
     let cancelled = false;
+    setLearningItemCount(null);
+    if (typeof ashApi.srsGetQueueCounts === 'function') {
+      void ashApi.srsGetQueueCounts().then((counts) => {
+        if (!cancelled) setLearningItemCount(counts.qbankTotalCount + counts.flashcardTotalCount);
+      }).catch(() => {});
+    }
     setIsLoadingBooks(true);
     ashApi
       .libraryListBooks()
@@ -213,7 +222,7 @@ export function CommandPalette({
             group: 'Sách PDF',
             title: hit.title_nfc || knownBook?.title || hit.entity_id,
             subtitle: hit.snippet || knownBook?.authors || undefined,
-            meta: knownBook ? `${knownBook.pageCount} trang` : 'FTS5',
+            meta: knownBook ? `${knownBook.pageCount} trang` : 'Sách PDF',
             run: () => onOpenBook(hit.entity_id),
           });
         }
@@ -225,7 +234,7 @@ export function CommandPalette({
         if (Number.isFinite(questionId) && questionId > 0) {
           result.push({
             id: `qbank:${hit.entity_id}`,
-            group: 'QBank (FTS5)',
+            group: 'Câu hỏi',
             title: hit.title_nfc || `Câu hỏi #${questionId}`,
             subtitle: hit.snippet || undefined,
             meta: `#${questionId}`,
@@ -238,7 +247,7 @@ export function CommandPalette({
       if (hit.entity_kind === 'flashcard') {
         result.push({
           id: `flashcard:${hit.entity_id}`,
-          group: 'Thẻ Cloze (FTS5)',
+          group: 'Thẻ ghi nhớ',
           title: hit.title_nfc || 'Thẻ ghi nhớ',
           subtitle: hit.snippet || undefined,
           meta: 'Thẻ',
@@ -252,23 +261,23 @@ export function CommandPalette({
       {
         id: 'nav:dashboard',
         group: 'Điều hướng',
-        title: 'Tổng quan Học tập & Tiến độ',
-        subtitle: 'Hàng đợi FSRS-5, chuỗi ngày học và phân tích module',
+        title: 'Tổng quan học tập',
+        subtitle: 'Lịch ôn tập và tiến độ theo chuyên đề',
         meta: 'Tổng quan',
         run: () => onSelectSection('dashboard'),
       },
       {
         id: 'nav:workbench',
         group: 'Điều hướng',
-        title: 'Bàn học Lâm sàng (Tutor / Exam)',
-        subtitle: 'Làm câu hỏi, ca tuần tự, Bedside Vitals & Split PDF',
+        title: 'Luyện câu hỏi',
+        subtitle: 'Luyện tập, thi thử và tra cứu giáo trình',
         meta: 'Bàn học',
         run: () => onSelectSection('workbench'),
       },
       {
         id: 'nav:library',
         group: 'Điều hướng',
-        title: 'Thư viện PDF thuần',
+        title: 'Thư viện PDF',
         subtitle: 'Mở tủ sách, đọc đa trang và ghi chú lề',
         meta: 'Thư viện',
         run: () => onSelectSection('library'),
@@ -276,8 +285,8 @@ export function CommandPalette({
       {
         id: 'nav:flashcards',
         group: 'Điều hướng',
-        title: 'Bộ thẻ Cloze & FSRS-5',
-        subtitle: 'Ôn tập thẻ Cloze/Basic, gắn ảnh và vuốt 4 hướng',
+        title: 'Thẻ ghi nhớ',
+        subtitle: 'Tạo thẻ và ôn tập theo lịch',
         meta: 'Thẻ',
         run: () => onSelectSection('flashcards'),
       },
@@ -294,8 +303,8 @@ export function CommandPalette({
         group: 'Chế độ',
         title:
           theme === 'dark'
-            ? 'Chuyển sang Giao diện Sáng (Warm Archival Ivory)'
-            : 'Chuyển sang Giao diện Tối (Matte Obsidian)',
+            ? 'Chuyển sang giao diện sáng'
+            : 'Chuyển sang giao diện tối',
         meta: theme === 'dark' ? 'Tối' : 'Sáng',
         run: onToggleTheme,
       },
@@ -422,7 +431,7 @@ export function CommandPalette({
           onCompositionStart={() => setComposingState(true)}
           onCompositionEnd={() => setComposingState(false)}
           onKeyDown={handleKeyDown}
-          placeholder="Tìm sách PDF, câu hỏi QBank, thẻ Cloze (FTS5) hoặc lệnh nhanh..."
+          placeholder="Tìm sách, câu hỏi hoặc thẻ ghi nhớ"
           aria-labelledby="cmdDialogTitle"
           className="min-h-11 min-w-0 flex-1 bg-transparent text-sm outline-none"
           style={{ color: 'var(--text-primary)' }}
@@ -455,10 +464,10 @@ export function CommandPalette({
       >
         <span>
           {isLoadingBooks || isSearchingFts
-            ? 'Đang tìm đồng thời thư viện PDF và FTS5...'
+            ? 'Đang tìm học liệu...'
             : `${items.length} kết quả`}
         </span>
-        <span className="tabular-nums font-mono">
+        <span className="hidden tabular-nums font-mono md:inline">
           {isComposing ? 'Đang gõ IME' : 'Enter để mở · Esc để đóng'}
         </span>
       </div>
@@ -479,9 +488,9 @@ export function CommandPalette({
             const icon =
               item.group === 'Sách PDF' ? (
                 <BookOpen size={15} style={{ color: 'var(--accent)' }} aria-hidden="true" />
-              ) : item.group === 'QBank (FTS5)' ? (
+              ) : item.group === 'Câu hỏi' ? (
                 <Stethoscope size={15} style={{ color: 'var(--info)' }} aria-hidden="true" />
-              ) : item.group === 'Thẻ Cloze (FTS5)' ? (
+              ) : item.group === 'Thẻ ghi nhớ' ? (
                 <Layers size={15} style={{ color: 'var(--accent)' }} aria-hidden="true" />
               ) : item.id === 'nav:dashboard' ? (
                 <LayoutGrid size={15} style={{ color: 'var(--accent)' }} aria-hidden="true" />
@@ -530,8 +539,17 @@ export function CommandPalette({
             );
           })
         ) : (
-          <div className="px-4 py-8 text-center text-sm" style={{ color: 'var(--text-muted)' }}>
-            Không tìm thấy sách PDF, câu hỏi QBank, thẻ Cloze hoặc lệnh phù hợp.
+          <div className="flex flex-col items-center gap-4 px-4 py-8 text-center text-sm" style={{ color: 'var(--text-secondary)' }}>
+            <p className="m-0">
+              {learningItemCount === 0 && books.length === 0
+                ? 'Kho học liệu đang trống. Thêm bộ câu hỏi hoặc sách PDF để bắt đầu tìm kiếm'
+                : 'Không tìm thấy học liệu phù hợp. Thử tên chủ đề hoặc từ khóa khác'}
+            </p>
+            {learningItemCount === 0 && books.length === 0 && onOpenContentSettings && (
+              <button type="button" className="primary-btn" onClick={() => { onClose(); onOpenContentSettings(); }}>
+                Thêm bộ câu hỏi
+              </button>
+            )}
           </div>
         )}
       </div>

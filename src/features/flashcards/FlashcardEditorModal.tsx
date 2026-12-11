@@ -344,7 +344,7 @@ export function FlashcardEditorModal({
       ref={dialogRef}
       data-testid="flashcard-editor-dialog"
       aria-label={editingCard ? 'Chỉnh sửa thẻ ghi nhớ' : 'Tạo thẻ ghi nhớ mới'}
-      className="cmd-dialog"
+      className="cmd-dialog flashcard-editor"
       onCancel={(e) => {
         e.preventDefault();
         if (!composingRef.current) {
@@ -384,7 +384,7 @@ export function FlashcardEditorModal({
         </button>
       </div>
 
-      <div className="flex flex-col gap-4 overflow-y-auto p-4">
+      <div className="flex min-h-0 flex-col gap-4 overflow-y-auto p-4">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex items-center gap-2" role="group" aria-label="Loại thẻ">
             <button
@@ -395,7 +395,7 @@ export function FlashcardEditorModal({
               }}
               className={`ghost-btn min-h-12 md:h-8 md:min-h-8 ${cardType === 'cloze' ? 'is-active' : ''}`}
             >
-              <span>Thẻ Cloze</span>
+              <span>Ẩn từ (Cloze)</span>
             </button>
             <button
               type="button"
@@ -485,7 +485,7 @@ export function FlashcardEditorModal({
                 onClick={handleWrapSelection}
                 className="ghost-btn min-h-12 md:h-8 md:min-h-8"
               >
-                <span>Bọc {'{{c1::...}}'}</span>
+                <span>Ẩn cụm từ đã chọn</span>
               </button>
             </div>
 
@@ -504,7 +504,7 @@ export function FlashcardEditorModal({
               onCompositionEnd={() => {
                 composingRef.current = false;
               }}
-              placeholder="Nhập câu văn tiếng Việt, bôi đen cụm từ và bấm Bọc {{c1::...}}"
+              placeholder="Nhập câu cần nhớ, chọn cụm từ rồi bấm Ẩn cụm từ đã chọn"
               className="field-textarea"
             />
 
@@ -552,7 +552,7 @@ export function FlashcardEditorModal({
         >
           <div className="flex flex-wrap items-center justify-between gap-2">
             <span className="text-xs font-medium" style={{ color: 'var(--text-secondary)' }}>
-              Ảnh đính kèm (tối đa 5 MiB · hỗ trợ dán Ctrl+V)
+              Ảnh đính kèm (tối đa 5 MiB)
             </span>
 
             <div className="flex flex-wrap items-center gap-2">
@@ -663,7 +663,7 @@ export function FlashcardEditorModal({
       </div>
 
       <div
-        className="flex items-center justify-end gap-2 border-t px-4 py-3"
+        className="flex shrink-0 items-center justify-end gap-2 border-t px-4 py-3"
         style={{ borderColor: 'var(--border)' }}
       >
         <button type="button" onClick={onClose} className="ghost-btn min-h-12 px-4 md:h-9 md:min-h-9">

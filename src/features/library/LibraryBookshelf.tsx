@@ -39,7 +39,6 @@ function formatMiB(bytes: number): string {
 
 export function LibraryBookshelf({
   books,
-  platform,
   isLoading,
   isImporting,
   statusMessage,
@@ -138,7 +137,6 @@ export function LibraryBookshelf({
     }
   };
 
-  const isAndroid = platform.toLowerCase() === 'android';
 
   return (
     <div
@@ -170,7 +168,7 @@ export function LibraryBookshelf({
             </span>
           </div>
           <p className="m-0 text-xs" style={{ color: 'var(--text-secondary)' }}>
-            Chọn bìa sách để mở trình đọc PDF · Sách vừa đọc luôn xếp đầu tiên
+            {books.length > 0 ? 'Sách vừa đọc được xếp đầu tiên' : 'Giáo trình gây mê hồi sức của bạn'}
           </p>
         </div>
 
@@ -200,15 +198,15 @@ export function LibraryBookshelf({
             </label>
           )}
 
-          <button
+          {books.length > 0 && <button
             type="button"
             disabled={isImporting}
             onClick={onImportPdf}
             className="primary-btn min-h-12 px-4 md:min-h-9 md:text-xs"
           >
             <FilePlus2 size={14} aria-hidden="true" />
-            <span>{isImporting ? 'Đang nhập...' : isAndroid ? 'Nhập nhiều PDF (SAF)' : 'Nhập PDF'}</span>
-          </button>
+            <span>{isImporting ? 'Đang nhập...' : 'Thêm sách PDF'}</span>
+          </button>}
         </div>
       </div>
 
@@ -369,7 +367,7 @@ export function LibraryBookshelf({
               Tủ sách chưa có giáo trình PDF nào
             </p>
             <p className="m-0 text-xs" style={{ color: 'var(--text-muted)' }}>
-              Nhập sách giáo khoa gây mê hồi sức định dạng PDF để đọc đa trang, đánh dấu 5 màu và tự động tạo thẻ Cloze.
+              Thêm giáo trình để đọc, đánh dấu đoạn quan trọng và tạo thẻ ghi nhớ
             </p>
           </div>
           <button
@@ -378,7 +376,7 @@ export function LibraryBookshelf({
             onClick={onImportPdf}
             className="primary-btn min-h-12 px-4 md:min-h-9"
           >
-            {isAndroid ? 'Chọn một hoặc nhiều PDF qua SAF' : 'Nhập sách PDF đầu tiên'}
+            {isImporting ? 'Đang thêm sách...' : 'Thêm sách PDF'}
           </button>
         </div>
       ) : filteredBooks.length === 0 ? (

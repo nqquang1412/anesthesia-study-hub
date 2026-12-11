@@ -808,6 +808,35 @@ dialog.cmd-dialog[open] {
   flex-direction: column;
 }
 
+dialog.cmd-dialog > :not(.cmd-list):not(.overflow-y-auto) {
+  flex-shrink: 0;
+}
+
+.dash-analytics {
+  display: contents;
+}
+
+.dash-empty-analytics {
+  display: none;
+}
+
+@media (max-width: 767.98px) {
+  dialog.cmd-dialog {
+    position: fixed;
+    inset: calc(var(--visible-top, 0px) + 12px) 12px auto;
+    margin: 0 auto;
+    max-height: calc(var(--visible-height, 100dvh) - 24px);
+  }
+
+  dialog.flashcard-editor {
+    height: calc(var(--visible-height, 100dvh) - 24px);
+  }
+
+  .flashcard-editor > .overflow-y-auto {
+    flex: 1 1 auto;
+  }
+}
+
 dialog.cmd-dialog:modal {
   overscroll-behavior: contain;
 }
@@ -2432,11 +2461,19 @@ dialog.cmd-dialog::backdrop {
 
     .settings-stats-strip,
     .settings-stats-strip--4 {
-      grid-template-columns: 1fr;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
     }
 
     .settings-stat-cell + .settings-stat-cell {
       border-left: 0;
+      border-top: 0;
+    }
+
+    .settings-stat-cell:nth-child(even) {
+      border-left: 1px solid var(--border);
+    }
+
+    .settings-stat-cell:nth-child(n + 3) {
       border-top: 1px solid var(--border);
     }
 

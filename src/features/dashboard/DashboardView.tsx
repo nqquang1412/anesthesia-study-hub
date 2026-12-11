@@ -21,6 +21,7 @@ export interface DashboardViewProps {
   onOpenModule: (moduleExternalId: string) => void;
   onOpenBook: (bookId: string, pageIndex?: number) => void;
   onOpenSettings: () => void;
+  onOpenLibrary?: () => void;
 }
 
 function getMonthHeadingVi(): string {
@@ -45,6 +46,7 @@ export function DashboardView({
   onOpenModule,
   onOpenBook,
   onOpenSettings,
+  onOpenLibrary,
 }: DashboardViewProps) {
   const unmountedRef = useRef(false);
   const reqSeqRef = useRef(0);
@@ -104,7 +106,7 @@ export function DashboardView({
         <div>
           <h1 className="dash-title">{headingText}</h1>
           <p className="panel-sub" style={{ margin: '4px 0 0' }}>
-            Tổng quan năng lực, lịch ôn tập FSRS-5 và phiên học đang mở
+            Lịch ôn tập và tiến độ học của bạn
           </p>
         </div>
 
@@ -140,10 +142,19 @@ export function DashboardView({
 
               <div className="hero-card-body">
                 <div>
-                  <span className="stat-label">Hàng đợi ôn tập FSRS hôm nay</span>
+                  <span className="stat-label">Học hôm nay</span>
                   <div className="stat-figure" style={{ marginTop: '6px' }}>
-                    {formatIntVi(snapshot.queue.totalDueCount)} mục đến hạn
+                    {qbankPoolTotal === 0 && snapshot.queue.flashcardTotalCount === 0
+                      ? 'Bắt đầu với bộ câu hỏi'
+                      : snapshot.queue.totalDueCount === 0
+                        ? 'Hôm nay đã ôn xong'
+                        : `${formatIntVi(snapshot.queue.totalDueCount)} mục cần ôn`}
                   </div>
+                  {qbankPoolTotal === 0 && snapshot.queue.flashcardTotalCount === 0 ? (
+                    <p className="panel-sub" style={{ margin: '12px 0 0' }}>
+                      Thêm bộ câu hỏi gây mê hồi sức để luyện tập và theo dõi tiến độ
+                    </p>
+                  ) : (
                   <div className="stat-meta" style={{ marginTop: '6px' }}>
                     <span>
                       MCQ: {formatIntVi(snapshot.queue.qbankDueCount)} đến hạn ·{' '}
@@ -157,20 +168,21 @@ export function DashboardView({
                       <span>Tạm hoãn: {formatIntVi(snapshot.queue.suspendedCount)}</span>
                     )}
                   </div>
+                  )}
                 </div>
 
                 <div style={{ display: 'flex', alignItems: 'center', gap: '10px', flexWrap: 'wrap' }}>
                   <button
                     type="button"
                     className="primary-btn"
-                    onClick={snapshot.queue.qbankDueCount > 0 ? onStartMcqDue : onOpenWorkbenchDefault}
+                    onClick={qbankPoolTotal === 0 ? onOpenSettings : snapshot.queue.qbankDueCount > 0 ? onStartMcqDue : onOpenWorkbenchDefault}
                     data-testid="dash-cta-mcq-due"
                   >
                     <Play size={15} aria-hidden="true" />
                     <span>
-                      {snapshot.queue.qbankDueCount > 0
+                      {qbankPoolTotal === 0 ? 'Thêm bộ câu hỏi' : snapshot.queue.qbankDueCount > 0
                         ? `Ôn ${formatIntVi(snapshot.queue.qbankDueCount)} câu MCQ`
-                        : 'Bắt đầu học MCQ'}
+                        : 'Luyện thêm câu hỏi'}
                     </span>
                   </button>
                   <button
@@ -182,7 +194,7 @@ export function DashboardView({
                     <span>
                       {snapshot.queue.flashcardDueCount > 0
                         ? `Ôn ${formatIntVi(snapshot.queue.flashcardDueCount)} thẻ Cloze`
-                        : 'Mở kho thẻ Cloze'}
+                        : 'Mở thẻ ghi nhớ'}
                     </span>
                   </button>
                 </div>
@@ -192,7 +204,7 @@ export function DashboardView({
             <section className="chart-panel" aria-label="Phiên học dở và tài liệu gần nhất">
               <div className="panel-head">
                 <h2 className="panel-title">Tiếp tục phiên học</h2>
-                <button
+                {qbankPoolTotal > 0 && <button
                   type="button"
                   className="secondary-btn min-h-12 md:min-h-[34px]"
                   style={{ padding: '4px 10px', fontSize: '12px' }}
@@ -200,13 +212,13 @@ export function DashboardView({
                 >
                   <span>Tạo đề mới</span>
                   <ArrowRight size={14} aria-hidden="true" />
-                </button>
+                </button>}
               </div>
 
               <div className="hero-side-stack">
                 {snapshot.resumableSessions.length === 0 ? (
                   <p className="panel-sub" style={{ margin: 0 }}>
-                    Chưa có phiên gia sư hoặc thi thử nào đang dang dở.
+                    Phiên luyện tập hoặc thi thử đang dở sẽ xuất hiện ở đây
                   </p>
                 ) : (
                   snapshot.resumableSessions.slice(0, 3).map((sess) => (
@@ -311,9 +323,9 @@ export function DashboardView({
                       }}
                     >
                       <span className="panel-sub">Chưa mở giáo trình PDF gần đây</span>
-                      <button type="button" className="secondary-btn" onClick={onOpenSettings}>
-                        <Settings size={14} aria-hidden="true" />
-                        <span>Nhập dữ liệu</span>
+                      <button type="button" className="secondary-btn" onClick={onOpenLibrary ?? onOpenSettings}>
+                        <BookOpen size={14} aria-hidden="true" />
+                        <span>Mở thư viện</span>
                       </button>
                     </div>
                   )}
@@ -322,6 +334,7 @@ export function DashboardView({
             </section>
           </div>
 
+          <div className={qbankPoolTotal === 0 && snapshot.queue.flashcardTotalCount === 0 ? 'dash-empty-analytics' : 'dash-analytics'}>
           <section className="kpi-grid" aria-label="Chỉ số độ chính xác và ghi nhớ">
             <article className="kpi-card">
               <span className="stat-label">Độ chính xác Gia sư</span>
@@ -584,6 +597,7 @@ export function DashboardView({
               </div>
             )}
           </section>
+          </div>
         </>
       )}
     </div>

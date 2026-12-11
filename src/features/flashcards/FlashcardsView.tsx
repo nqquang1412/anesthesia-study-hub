@@ -633,11 +633,11 @@ export function FlashcardsView({
                 className="m-0 text-base font-semibold"
                 style={{ color: 'var(--text-primary)' }}
               >
-                Thẻ ghi nhớ FSRS-5
+                Thẻ ghi nhớ
               </h1>
             </div>
             <div
-              className="flex flex-wrap items-center gap-3 text-xs tabular-nums"
+              className={`flex flex-wrap items-center gap-3 text-xs tabular-nums ${totalCardsCount === 0 ? 'hidden' : ''}`}
               style={{ color: 'var(--text-secondary)' }}
             >
               <span>Đến hạn: {displayDueCount}</span>
@@ -646,7 +646,7 @@ export function FlashcardsView({
             </div>
           </div>
 
-          <div className="flex flex-wrap items-center gap-2">
+          <div className={`flex flex-wrap items-center gap-2 ${totalCardsCount === 0 ? 'hidden' : ''}`}>
             <button
               type="button"
               onClick={() => {
@@ -682,7 +682,7 @@ export function FlashcardsView({
         </div>
 
         <div
-          className="flex flex-wrap items-center justify-between gap-2 border-t pt-3"
+          className={`flex flex-wrap items-center justify-between gap-2 border-t pt-3 ${totalCardsCount === 0 && decks.length <= 1 && !deckFormMode ? 'hidden' : ''}`}
           style={{ borderColor: 'var(--border)' }}
         >
           <div className="flex flex-wrap items-center gap-2">
@@ -1116,20 +1116,20 @@ export function FlashcardsView({
             }}
           >
             <p className="m-0 text-sm font-medium" style={{ color: 'var(--text-primary)' }}>
-              Không còn thẻ đến hạn trong bộ lọc hiện tại
+              {totalCardsCount === 0 ? 'Tạo thẻ ghi nhớ đầu tiên' : 'Đã ôn xong các thẻ đến hạn'}
             </p>
             <p className="m-0 text-xs" style={{ color: 'var(--text-muted)' }}>
-              Bạn có thể tạo thẻ mới hoặc chuyển sang Quản lý thẻ để xem toàn bộ kho thẻ.
+              {totalCardsCount === 0 ? 'Ghi lại kiến thức cần nhớ. Ứng dụng sẽ sắp lịch ôn cho từng thẻ' : 'Bạn có thể xem lại kho thẻ hoặc thêm kiến thức mới'}
             </p>
             <div className="flex flex-wrap items-center justify-center gap-2 pt-1">
-              <button
+              {totalCardsCount > 0 && <button
                 type="button"
                 onClick={() => setMode('browse')}
                 className="ghost-btn min-h-12 md:h-9 md:min-h-9"
               >
-                <span>Mở Quản lý thẻ</span>
-              </button>
-              <button
+                <span>Xem kho thẻ</span>
+              </button>}
+              {totalCardsCount === 0 && <button
                 type="button"
                 onClick={() => {
                   setEditingCard(null);
@@ -1139,7 +1139,7 @@ export function FlashcardsView({
               >
                 <Plus size={14} aria-hidden="true" />
                 <span>Tạo thẻ mới</span>
-              </button>
+              </button>}
             </div>
           </div>
         )

@@ -14,6 +14,16 @@ use std::time::Instant;
 use tauri::State;
 use uuid::Uuid;
 
+#[tauri::command]
+pub async fn set_system_bar_theme(app: tauri::AppHandle, theme: String) -> Result<(), String> {
+    if theme != "light" && theme != "dark" {
+        return Err("invalid theme".into());
+    }
+    ash_android_bridge::set_system_bar_theme(&app, &theme)
+        .await
+        .map_err(|error| error.to_string())
+}
+
 pub struct DbManager {
     conn: Mutex<Option<Connection>>,
     db_path: PathBuf,

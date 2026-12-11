@@ -4,7 +4,8 @@ import { CommandPalette } from './app/CommandPalette';
 import { DashboardView } from './features/dashboard/DashboardView';
 import { FlashcardsView } from './features/flashcards/FlashcardsView';
 import { type LibraryJumpTarget, LibraryView } from './features/library/LibraryView';
-import { SettingsView } from './features/settings/SettingsView';
+import { SettingsView, type SettingsTab } from './features/settings/SettingsView';
+import { invoke, isTauri } from '@tauri-apps/api/core';
 import {
   WorkbenchView,
   type WorkbenchLaunchPreset,
@@ -51,6 +52,7 @@ export function App() {
   const composingRef = useRef<boolean>(false);
 
   const [activeSection, setActiveSection] = useState<AppSection>('dashboard');
+  const [settingsTab, setSettingsTab] = useState<SettingsTab>('general');
   const activeSectionRef = useRef<AppSection>(activeSection);
   activeSectionRef.current = activeSection;
   const [theme, setTheme] = useState<'dark' | 'light'>(getInitialTheme);
@@ -80,6 +82,9 @@ export function App() {
       meta.setAttribute('content', theme);
     }
     document.documentElement.setAttribute('data-theme', theme);
+    if (isTauri()) {
+      void invoke('set_system_bar_theme', { theme }).catch(console.error);
+    }
     try {
       localStorage.setItem('ash-color-scheme', theme);
     } catch {
@@ -106,6 +111,7 @@ export function App() {
       return;
     }
     setActiveSection(nextSection);
+    if (nextSection === 'settings') setSettingsTab('general');
     setSelectedQuestionId(null);
     setSelectedFlashcardId(null);
     setInitialSessionId(null);
@@ -122,6 +128,11 @@ export function App() {
       setWorkbenchSplitOpen(false);
     }
   }, []);
+
+  const handleOpenContentSettings = useCallback(() => {
+    handleSelectSection('settings');
+    setSettingsTab('content');
+  }, [handleSelectSection]);
 
   useEffect(() => {
     const onCompositionStart = () => {
@@ -334,21 +345,21 @@ export function App() {
     [handleJumpToLibrary, handleOpenBookFromPalette],
   );
 
-  let breadcrumbTitle = 'Bàn học Lâm sàng';
-  let breadcrumbSub: string | undefined = 'Tutor / Exam · Bedside Vitals';
+  let breadcrumbTitle = 'Luyện câu hỏi';
+  let breadcrumbSub: string | undefined = 'Luyện tập và thi thử';
 
   if (activeSection === 'library') {
     breadcrumbTitle = 'Thư viện PDF';
     breadcrumbSub = activeBook?.title;
   } else if (activeSection === 'flashcards') {
-    breadcrumbTitle = 'Thẻ Cloze';
-    breadcrumbSub = 'FSRS-5 · Ghi nhớ chủ động';
+    breadcrumbTitle = 'Thẻ ghi nhớ';
+    breadcrumbSub = 'Ôn tập theo lịch';
   } else if (activeSection === 'settings') {
     breadcrumbTitle = 'Cài đặt';
     breadcrumbSub = 'Hiển thị · Học liệu · Đồng bộ';
   } else if (activeSection === 'dashboard') {
     breadcrumbTitle = 'Tổng quan';
-    breadcrumbSub = 'Năng lực · Lịch ôn tập FSRS-5';
+    breadcrumbSub = 'Lịch ôn và tiến độ học';
   }
 
   const effectiveHideMobileChrome =
@@ -384,7 +395,7 @@ export function App() {
           initialLaunchPreset={launchPreset}
           onJumpToLibrary={handleJumpToLibrary}
           onOpenLibrary={() => handleSelectSection('library')}
-          onOpenSettings={() => handleSelectSection('settings')}
+          onOpenSettings={handleOpenContentSettings}
           activeLibraryBookId={activeBook?.id ?? null}
           onFocusedModeChange={setIsExamFocused}
           onSplitViewChange={setWorkbenchSplitOpen}
@@ -413,6 +424,7 @@ export function App() {
 
       {activeSection === 'settings' && (
         <SettingsView
+          initialTab={settingsTab}
           theme={theme}
           onToggleTheme={toggleTheme}
           serifReading={serifReading}
@@ -429,11 +441,13 @@ export function App() {
           onResumeSession={handleResumeSessionFromDashboard}
           onOpenModule={handleOpenModuleFromDashboard}
           onOpenBook={handleOpenBookFromDashboard}
-          onOpenSettings={() => handleSelectSection('settings')}
+          onOpenSettings={handleOpenContentSettings}
+          onOpenLibrary={() => handleSelectSection('library')}
         />
       )}
 
       <CommandPalette
+        onOpenContentSettings={handleOpenContentSettings}
         isOpen={paletteOpen && !isExamFocused}
         onClose={() => setPaletteOpen(false)}
         onSelectSection={handleSelectSection}
