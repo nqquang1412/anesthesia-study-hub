@@ -1450,7 +1450,25 @@ describe('LibraryView resilience & mobile targets', () => {
       window.dispatchEvent(new CompositionEvent('compositionend', { bubbles: true }));
     });
 
-    // 2. Open highlight draft textarea and dispatch Ctrl+Z inside textarea -> must NOT trigger reader undo
+    // Reject isComposing: true / keyCode 229 for Ctrl++, b, and Ctrl+Z even without compositionstart
+    const readerSection = container!.querySelector('section[data-scale-permille]') as HTMLElement;
+    expect(readerSection.getAttribute('data-scale-permille')).toBe('1000');
+    await act(async () => {
+      window.dispatchEvent(
+        new KeyboardEvent('keydown', { key: '+', ctrlKey: true, isComposing: true, bubbles: true }),
+      );
+      window.dispatchEvent(
+        new KeyboardEvent('keydown', { key: 'z', ctrlKey: true, keyCode: 229, bubbles: true }),
+      );
+      window.dispatchEvent(
+        new KeyboardEvent('keydown', { key: 'b', isComposing: true, bubbles: true }),
+      );
+    });
+    expect(readerSection.getAttribute('data-scale-permille')).toBe('1000');
+    expect(mockedApi.libraryUpdateHighlight).toHaveBeenCalledTimes(1);
+    expect(container!.querySelector('input[aria-label="Nhãn dấu trang"]')).toBeNull();
+
+    // 2. Open highlight draft textarea and dispatch Ctrl+Z / Alt+ArrowLeft / Escape during composition -> must NOT undo, navigate, or close dock
     await act(async () => {
       (container!.querySelector('[data-highlight-pin="hl-guard-1"]') as HTMLButtonElement).click();
     });
@@ -1458,8 +1476,11 @@ describe('LibraryView resilience & mobile targets', () => {
     noteArea.focus();
     await act(async () => {
       noteArea.dispatchEvent(new KeyboardEvent('keydown', { key: 'z', ctrlKey: true, bubbles: true }));
+      noteArea.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowLeft', altKey: true, bubbles: true }));
+      noteArea.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', isComposing: true, bubbles: true }));
     });
     expect(mockedApi.libraryUpdateHighlight).toHaveBeenCalledTimes(1);
+    expect(container!.querySelector('textarea[aria-label="Ghi chú lề"]')).not.toBeNull();
   });
 
   it('opens_bookshelf_cover_gallery_with_progress_search_and_returns_cleanly_from_reader', async () => {

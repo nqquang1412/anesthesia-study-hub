@@ -1,0 +1,370 @@
+import {
+  type FormEvent,
+  type KeyboardEvent as ReactKeyboardEvent,
+  type MutableRefObject,
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from 'react';
+import { ashApi, type NormalizedRect, type PdfSearchHit } from '../../lib/tauriApi';
+import { clampPage } from './PdfReaderToolbar';
+
+const SEARCH_BATCH_PAGES = 15;
+
+export interface UsePdfBookSearchOptions {
+  bookId: string;
+  visiblePage: number;
+  pageCount: number;
+  unmountedRef: MutableRefObject<boolean>;
+  composingRef: MutableRefObject<boolean>;
+  isComposing: boolean;
+  setPaneError: (msg: string | null) => void;
+  reportError: (msg: string) => void;
+  clearNativeSelectionRef: MutableRefObject<() => void>;
+  requestScrollToPageRef: MutableRefObject<
+    (targetBookId: string, targetPage: number, offsetPermille?: number, totalPages?: number) => void
+  >;
+}
+
+export function usePdfBookSearch({
+  bookId,
+  visiblePage,
+  pageCount,
+  unmountedRef,
+  composingRef,
+  isComposing,
+  setPaneError,
+  reportError,
+  clearNativeSelectionRef,
+  requestScrollToPageRef,
+}: UsePdfBookSearchOptions) {
+  const searchLaunchIdRef = useRef<number>(0);
+  const activeSearchSeqRef = useRef<number>(0);
+  const searchInFlightRef = useRef<boolean>(false);
+  const searchDebounceRef = useRef<number | null>(null);
+
+  const [searchOpen, setSearchOpen] = useState<boolean>(false);
+  const [searchQuery, setSearchQuery] = useState<string>('');
+  const [executedQuery, setExecutedQuery] = useState<string>('');
+  const [isSearching, setIsSearching] = useState<boolean>(false);
+  const [searchHits, setSearchHits] = useState<PdfSearchHit[]>([]);
+  const [activeHitIndex, setActiveHitIndex] = useState<number>(0);
+  const [scannedPagesCount, setScannedPagesCount] = useState<number>(0);
+
+  useEffect(() => {
+    return () => {
+      if (searchDebounceRef.current !== null) {
+        window.clearTimeout(searchDebounceRef.current);
+        searchDebounceRef.current = null;
+      }
+      if (activeSearchSeqRef.current !== 0 || searchInFlightRef.current) {
+        searchLaunchIdRef.current += 1;
+        activeSearchSeqRef.current = 0;
+        searchInFlightRef.current = false;
+        void Promise.resolve(ashApi.libraryCancelBookSearch()).catch(() => {});
+      }
+    };
+  }, []);
+
+  const cancelActiveSearch = useCallback((alwaysNotifyBackend = false) => {
+    if (searchDebounceRef.current !== null) {
+      window.clearTimeout(searchDebounceRef.current);
+      searchDebounceRef.current = null;
+    }
+    searchLaunchIdRef.current += 1;
+    const hadActive = activeSearchSeqRef.current !== 0 || searchInFlightRef.current;
+    activeSearchSeqRef.current = 0;
+    searchInFlightRef.current = false;
+    if (hadActive || alwaysNotifyBackend) {
+      void Promise.resolve(ashApi.libraryCancelBookSearch()).catch(() => {});
+    }
+    setIsSearching(false);
+  }, []);
+
+  const closeSearchBar = useCallback(() => {
+    cancelActiveSearch(true);
+    setSearchOpen(false);
+    setSearchHits([]);
+    setExecutedQuery('');
+    setActiveHitIndex(0);
+    setScannedPagesCount(0);
+    clearNativeSelectionRef.current();
+  }, [cancelActiveSearch, clearNativeSelectionRef]);
+
+  const resetSearchForBook = useCallback(() => {
+    cancelActiveSearch();
+    setSearchHits([]);
+    setActiveHitIndex(0);
+    setExecutedQuery('');
+  }, [cancelActiveSearch]);
+
+  // 2-stage wrap-around batch search [visiblePage..pageCount) then [0..visiblePage)
+  const runBookSearch = useCallback(
+    async (rawQuery: string) => {
+      const trimmed = rawQuery.trim();
+      cancelActiveSearch();
+      setPaneError(null);
+
+      if (!trimmed) {
+        setSearchHits([]);
+        setExecutedQuery('');
+        setActiveHitIndex(0);
+        setScannedPagesCount(0);
+        return;
+      }
+
+      const launchId = ++searchLaunchIdRef.current;
+      searchInFlightRef.current = true;
+      setIsSearching(true);
+      setSearchHits([]);
+      setActiveHitIndex(0);
+      setScannedPagesCount(0);
+      setExecutedQuery(trimmed);
+
+      let seq = 0;
+      try {
+        seq = await ashApi.libraryBeginBookSearch();
+      } catch (err) {
+        if (launchId === searchLaunchIdRef.current) {
+          searchInFlightRef.current = false;
+          if (!unmountedRef.current) {
+            setIsSearching(false);
+            reportError(String(err));
+          }
+        }
+        return;
+      }
+
+      if (unmountedRef.current || launchId !== searchLaunchIdRef.current) {
+        return;
+      }
+      activeSearchSeqRef.current = seq;
+
+      const isActive = () => !unmountedRef.current && activeSearchSeqRef.current === seq;
+      const originPage = clampPage(visiblePage, pageCount);
+      let jumpedToFirstHit = false;
+      const accumulatedHits: PdfSearchHit[] = [];
+
+      const applyBatchHits = (batchHits: PdfSearchHit[]) => {
+        if (batchHits.length === 0) {
+          return;
+        }
+        accumulatedHits.push(...batchHits);
+        setSearchHits([...accumulatedHits]);
+        if (!jumpedToFirstHit) {
+          jumpedToFirstHit = true;
+          setActiveHitIndex(0);
+          requestScrollToPageRef.current(bookId, batchHits[0].pageIndex, 0, pageCount);
+        }
+      };
+
+      try {
+        // Stage 1: [originPage .. pageCount)
+        let cursor = originPage;
+        while (cursor < pageCount) {
+          if (!isActive()) {
+            return;
+          }
+          const res = await ashApi.librarySearchBookBatch(
+            bookId,
+            trimmed,
+            cursor,
+            SEARCH_BATCH_PAGES,
+            seq,
+          );
+          if (!isActive() || res.cancelled) {
+            return;
+          }
+          setScannedPagesCount((prev) => prev + res.scannedPages);
+          applyBatchHits(res.hits);
+          if (res.done || res.nextPageIndex === null || res.nextPageIndex <= cursor) {
+            break;
+          }
+          cursor = res.nextPageIndex;
+        }
+
+        // Stage 2: wrap around [0 .. originPage)
+        if (originPage > 0) {
+          let wrapCursor = 0;
+          while (wrapCursor < originPage) {
+            if (!isActive()) {
+              return;
+            }
+            const maxPages = Math.min(SEARCH_BATCH_PAGES, originPage - wrapCursor);
+            const res = await ashApi.librarySearchBookBatch(
+              bookId,
+              trimmed,
+              wrapCursor,
+              maxPages,
+              seq,
+            );
+            if (!isActive() || res.cancelled) {
+              return;
+            }
+            setScannedPagesCount((prev) => prev + res.scannedPages);
+            applyBatchHits(res.hits);
+            if (res.done || res.nextPageIndex === null || res.nextPageIndex <= wrapCursor) {
+              break;
+            }
+            wrapCursor = res.nextPageIndex;
+          }
+        }
+      } catch (err) {
+        if (isActive()) {
+          reportError(String(err));
+        }
+      } finally {
+        if (isActive()) {
+          activeSearchSeqRef.current = 0;
+          searchInFlightRef.current = false;
+          setIsSearching(false);
+        }
+      }
+    },
+    [
+      bookId,
+      cancelActiveSearch,
+      pageCount,
+      reportError,
+      requestScrollToPageRef,
+      setPaneError,
+      unmountedRef,
+      visiblePage,
+    ],
+  );
+
+  const scheduleDebouncedSearch = useCallback(
+    (rawValue: string) => {
+      if (searchDebounceRef.current !== null) {
+        window.clearTimeout(searchDebounceRef.current);
+        searchDebounceRef.current = null;
+      }
+      if (!rawValue.trim()) {
+        setSearchHits([]);
+        setExecutedQuery('');
+        setActiveHitIndex(0);
+        setScannedPagesCount(0);
+        return;
+      }
+      if (!composingRef.current) {
+        searchDebounceRef.current = window.setTimeout(() => {
+          searchDebounceRef.current = null;
+          if (!composingRef.current && !unmountedRef.current) {
+            void runBookSearch(rawValue);
+          }
+        }, 300);
+      }
+    },
+    [composingRef, runBookSearch, unmountedRef],
+  );
+
+  const stepSearchHit = useCallback(
+    (delta: 1 | -1) => {
+      if (searchHits.length === 0) {
+        return;
+      }
+      const nextIdx = (activeHitIndex + delta + searchHits.length) % searchHits.length;
+      setActiveHitIndex(nextIdx);
+      requestScrollToPageRef.current(bookId, searchHits[nextIdx].pageIndex, 0, pageCount);
+    },
+    [activeHitIndex, bookId, pageCount, requestScrollToPageRef, searchHits],
+  );
+
+  const handleSearchInputChange = useCallback(
+    (value: string) => {
+      setSearchQuery(value);
+      cancelActiveSearch();
+      scheduleDebouncedSearch(value);
+    },
+    [cancelActiveSearch, scheduleDebouncedSearch],
+  );
+
+  const handleSearchSubmit = useCallback(
+    (event: FormEvent) => {
+      event.preventDefault();
+      if (composingRef.current || isComposing) {
+        return;
+      }
+      if (searchDebounceRef.current !== null) {
+        window.clearTimeout(searchDebounceRef.current);
+        searchDebounceRef.current = null;
+      }
+      const trimmed = searchQuery.trim();
+      if (trimmed && trimmed === executedQuery && searchHits.length > 0 && !isSearching) {
+        stepSearchHit(1);
+        return;
+      }
+      void runBookSearch(searchQuery);
+    },
+    [
+      composingRef,
+      executedQuery,
+      isComposing,
+      isSearching,
+      runBookSearch,
+      searchHits.length,
+      searchQuery,
+      stepSearchHit,
+    ],
+  );
+
+  const handleSearchKeyDown = useCallback(
+    (event: ReactKeyboardEvent<HTMLInputElement>) => {
+      if (
+        composingRef.current ||
+        isComposing ||
+        event.nativeEvent.isComposing ||
+        event.keyCode === 229
+      ) {
+        return;
+      }
+      if (event.key === 'Escape') {
+        event.preventDefault();
+        closeSearchBar();
+      }
+    },
+    [closeSearchBar, composingRef, isComposing],
+  );
+
+  const searchRectsByPage = useMemo(() => {
+    const map = new Map<number, { rects: NormalizedRect[]; hasActiveHit: boolean }>();
+    searchHits.forEach((hit, idx) => {
+      const existing = map.get(hit.pageIndex);
+      const isCurrent = idx === activeHitIndex;
+      if (existing) {
+        existing.rects.push(...hit.rects);
+        if (isCurrent) {
+          existing.hasActiveHit = true;
+        }
+      } else {
+        map.set(hit.pageIndex, { rects: [...hit.rects], hasActiveHit: isCurrent });
+      }
+    });
+    return map;
+  }, [searchHits, activeHitIndex]);
+
+  const activeHit = searchHits[activeHitIndex] ?? null;
+
+  return {
+    searchOpen,
+    setSearchOpen,
+    searchQuery,
+    executedQuery,
+    isSearching,
+    searchHits,
+    activeHitIndex,
+    scannedPagesCount,
+    searchRectsByPage,
+    activeHit,
+    cancelActiveSearch,
+    closeSearchBar,
+    resetSearchForBook,
+    scheduleDebouncedSearch,
+    stepSearchHit,
+    handleSearchInputChange,
+    handleSearchSubmit,
+    handleSearchKeyDown,
+  };
+}
