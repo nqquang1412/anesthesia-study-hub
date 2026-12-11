@@ -42,6 +42,16 @@ npm run tauri -- build --no-bundle
 > [!NOTE]
 > `src-tauri/build.rs` có khai báo `cargo:rerun-if-changed=../.env.local`, vì vậy chỉnh sửa `.env.local` sẽ tự động kích hoạt biên dịch lại crate host.
 
+### Đóng gói bản dùng hằng ngày Windows Portable (`dist-portable`)
+
+Sau khi biên dịch Release, có thể tạo thư mục chạy trực tiếp không cần cài đặt MSI/NSIS bằng:
+
+```powershell
+.\scripts\package-windows-portable.ps1 -CreateDesktopShortcut -CreateStartMenuShortcut
+```
+
+Script sao chép `ash-app.exe`, `pdfium.dll` (đối chiếu SHA-256 khớp với `src-tauri/vendor/pdfium/win-x64/pdfium.dll`), và ghi `ash-project-root.txt` (UTF-8 không BOM) trỏ về thư mục gốc chứa `data/db/anesthesia.sqlite` và tủ sách PDF. Truyền `-Build` nếu muốn tự động biên dịch `npm run tauri -- build --no-bundle` trước khi đóng gói.
+
 ---
 
 ## 3. Cấu hình OAuth Client cho Android (`app.anesthesiastudyhub.rs`)
@@ -58,6 +68,24 @@ Android không nhúng Desktop Client Secret vào APK. Thay vào đó, `AshGoogle
    - **Package name:** `app.anesthesiastudyhub.rs` (khớp `applicationId` trong [`src-tauri/gen/android/app/build.gradle.kts`](../../src-tauri/gen/android/app/build.gradle.kts)).
    - **SHA-1 certificate fingerprint:** dán chuỗi SHA-1 vừa trích xuất.
 4. *(Tùy chọn)* Nếu muốn đổi tên thư mục Drive trên Android (mặc định `AnesthesiaStudyHub`), đặt biến `ASH_GOOGLE_DRIVE_FOLDER_NAME` trong `.env.local` trước khi build APK.
+
+### Ký APK phát hành cố định (`src-tauri/gen/android/keystore.properties`)
+
+Mặc định Gradle ký bản `release` bằng debug keystore nếu chưa cấu hình khóa riêng. Để giữ nguyên dữ liệu SQLite nội bộ và quyền SAF khi nâng cấp APK về sau, có thể tạo `src-tauri/gen/android/keystore.properties` (tệp này nằm trong `.gitignore`, **tuyệt đối không commit vào Git**):
+
+```properties
+storeFile=release-upload.jks
+storePassword=mat-khau-keystore
+keyAlias=anesthesia-release
+keyPassword=mat-khau-key
+```
+
+*(Đường dẫn `storeFile` tính tương đối theo `src-tauri/gen/android/`. Hãy sao lưu tệp `.jks` và mật khẩu ở nơi an toàn, đồng thời gắn SHA-1 của keystore này lên Google Cloud Console.)*
+
+### Giới hạn Drive `2 GiB` & luồng nhanh đưa 6 sách sang Android
+
+- Đồng bộ tệp sách Google Drive sử dụng truyền streaming/resumable tới tối đa **2 GiB** mỗi cuốn PDF (đủ cho sách giáo khoa > 600 MB mà không bị kẹt giới hạn cũ).
+- **Mẹo chép nhanh 6 cuốn sách sang Android:** dùng nút **Nhập nhiều PDF (SAF)** trên Tủ sách để chọn cả 6 tệp PDF qua USB/Files cùng lúc. Việc nhập thô ban đầu giữ `updated_ms = 0` nên không ghi đè metadata đã biên tập trên Windows; sau đó bấm nút **Đồng bộ từ Google Drive ngay** (1 chạm trên banner) để tải về đúng tên sách, bí danh trích dẫn, bookmark và highlight từ Drive.
 
 ---
 
