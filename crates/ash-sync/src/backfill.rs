@@ -41,7 +41,7 @@ pub fn backfill_local_state_to_outbox(
 
     let book_ids = collect_text_col(
         &tx,
-        "SELECT id FROM library_books ORDER BY created_ms ASC, id ASC",
+        "SELECT id FROM library_books WHERE updated_ms > 0 ORDER BY created_ms ASC, id ASC",
     )?;
     for id in &book_ids {
         enqueue_book_metadata_by_id(&tx, id, now_ms)?;

@@ -1232,3 +1232,56 @@ fn tutor_final_item_enqueues_completed_session_and_syncs_imported_srs() {
     assert!(srs_c.last_log_id.is_some());
     assert_eq!(srs_c.current_rating, Some(SrsRating::Easy));
 }
+
+#[test]
+fn remote_book_limit_allows_650mb_and_commit_upload_preserves_updated_ms() {
+    const {
+        assert!(
+            ash_sync::http::MAX_REMOTE_BOOK_DOWNLOAD_BYTES >= 2 * 1024 * 1024 * 1024,
+            "remote book download cap must allow >= 2 GiB (covers 650+ MiB textbooks)"
+        );
+        assert!(ash_sync::http::MAX_REMOTE_BOOK_DOWNLOAD_BYTES > 650 * 1024 * 1024);
+    }
+
+    let http = MockDriveHttpClient::new();
+    let cfg = test_config();
+    let now = 1_700_000_000_000;
+    let mut dev_a = MockDevice::new(now);
+    let store_a = InMemoryTokenStore::new(Some(valid_sealed_token(now)));
+
+    let pdf_path = dev_a._root.path().join("big_book_raw.pdf");
+    fs::write(
+        &pdf_path,
+        build_test_pdf_bytes("Airway pharmacology chapter 1", "Raw Guide"),
+    )
+    .unwrap();
+    let guard = acquire_pdf_engine();
+    let imported_a = register_imported_pdf_in_library(
+        &mut dev_a.conn,
+        &dev_a.layout,
+        &guard.engine,
+        Uuid::new_v4(),
+        &pdf_path,
+        Some("big_book_raw.pdf"),
+        now + 50,
+    )
+    .unwrap();
+    assert_eq!(imported_a.book.updated_ms, 0);
+
+    let client_a = GoogleDriveClient::new(&http, &store_a, cfg);
+    let uploaded = client_a
+        .upload_book_pdf(&dev_a.conn, &dev_a.layout, &imported_a.book.id, now + 100)
+        .unwrap();
+    assert!(!uploaded.drive_file_id.is_empty());
+
+    let (stored_drive_id, stored_updated_ms): (Option<String>, i64) = dev_a
+        .conn
+        .query_row(
+            "SELECT drive_file_id, updated_ms FROM library_books WHERE id = ?1",
+            [&imported_a.book.id],
+            |r| Ok((r.get(0)?, r.get(1)?)),
+        )
+        .unwrap();
+    assert_eq!(stored_drive_id.as_deref(), Some(uploaded.drive_file_id.as_str()));
+    assert_eq!(stored_updated_ms, 0);
+}

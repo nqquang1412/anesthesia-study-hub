@@ -925,10 +925,9 @@ impl<'a, H: SyncHttpClient, S: OAuthTokenStore> GoogleDriveClient<'a, H, S> {
         if let Some(drive_file_id) = output.drive_file_id_to_persist.as_deref() {
             let _ = conn.execute(
                 "UPDATE library_books
-                 SET drive_file_id = ?1,
-                     updated_ms = MAX(updated_ms, ?2)
-                 WHERE id = ?3",
-                params![drive_file_id, now_ms, &prepared.book_id],
+                 SET drive_file_id = ?1
+                 WHERE id = ?2",
+                params![drive_file_id, &prepared.book_id],
             );
         }
         Ok(())

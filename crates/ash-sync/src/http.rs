@@ -5,7 +5,7 @@ use crate::SyncError;
 
 pub const ALLOWED_GOOGLE_HOSTS: [&str; 2] = ["oauth2.googleapis.com", "www.googleapis.com"];
 pub const MAX_IN_MEMORY_HTTP_BYTES: usize = 64 * 1024 * 1024;
-pub const MAX_REMOTE_BOOK_DOWNLOAD_BYTES: u64 = 512 * 1024 * 1024;
+pub const MAX_REMOTE_BOOK_DOWNLOAD_BYTES: u64 = 2 * 1024 * 1024 * 1024;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ParsedGoogleUrl {

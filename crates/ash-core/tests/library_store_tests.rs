@@ -867,3 +867,64 @@ fn list_library_books_sorts_opened_books_before_newer_unopened_imports() {
     assert_eq!(ordered[1].last_read_page_index, None);
     assert_eq!(ordered[1].highlight_count, 0);
 }
+
+#[test]
+fn fresh_import_sets_updated_ms_zero_and_skips_book_metadata_outbox() {
+    let tmp = tempfile::tempdir().unwrap();
+    let project_root = tmp.path().join("project");
+    fs::create_dir_all(&project_root).unwrap();
+    let layout = resolve_windows_data_root(&project_root).unwrap();
+    let mut conn = open_database(&layout.db_dir.join("anesthesia.sqlite"), &layout.backups_dir).unwrap();
+    ash_core::db::ensure_sync_device_state(&conn, 1_700_000_000_000).unwrap();
+    let pdf_engine = shared_pdf_engine();
+
+    let src_pdf = tmp.path().join("miller_raw.pdf");
+    fs::write(
+        &src_pdf,
+        build_test_pdf_with_info(&["Airway Ch 1"], Some("Miller Raw"), Some("R. Miller")),
+    )
+    .unwrap();
+
+    let imported = import_pdf_book_from_path(
+        &mut conn,
+        &layout,
+        &pdf_engine,
+        &src_pdf,
+        1_700_000_000_000,
+    )
+    .unwrap();
+    assert_eq!(imported.book.created_ms, 1_700_000_000_000);
+    assert_eq!(imported.book.updated_ms, 0);
+
+    let outbox_count_before: i64 = conn
+        .query_row(
+            "SELECT COUNT(*) FROM sync_outbox WHERE event_type = 'book_metadata'",
+            [],
+            |r| r.get(0),
+        )
+        .unwrap();
+    assert_eq!(outbox_count_before, 0);
+
+    let updated = update_library_book_metadata(
+        &mut conn,
+        &imported.book.id,
+        UpdateBookMetadataInput {
+            title: "Miller's Anesthesia 9e".to_string(),
+            authors: "Gropper".to_string(),
+            citation_aliases: vec!["Miller 9e".to_string()],
+            page_label_offset: 18,
+        },
+        1_700_000_050_000,
+    )
+    .unwrap();
+    assert_eq!(updated.updated_ms, 1_700_000_050_000);
+
+    let outbox_count_after: i64 = conn
+        .query_row(
+            "SELECT COUNT(*) FROM sync_outbox WHERE event_type = 'book_metadata'",
+            [],
+            |r| r.get(0),
+        )
+        .unwrap();
+    assert_eq!(outbox_count_after, 1);
+}

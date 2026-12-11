@@ -606,7 +606,7 @@ fn persist_imported_book(
             id, title, authors, citation_aliases_json, page_label_offset,
             file_rel_path, file_sha256, page_count, drive_file_id,
             last_opened_ms, created_ms, updated_ms
-         ) VALUES (?1, ?2, ?3, ?4, 0, ?5, ?6, ?7, NULL, NULL, ?8, ?8)",
+         ) VALUES (?1, ?2, ?3, ?4, 0, ?5, ?6, ?7, NULL, NULL, ?8, 0)",
         params![
             &id,
             &prepared.title,
@@ -631,12 +631,11 @@ fn persist_imported_book(
         file_size_bytes: prepared.file_size_bytes,
         last_opened_ms: None,
         created_ms: now_ms,
-        updated_ms: now_ms,
+        updated_ms: 0,
         last_read_page_index: None,
         highlight_count: 0,
     };
     upsert_book_fts(&tx, &book)?;
-    enqueue_book_metadata_by_id(&tx, &book.id, now_ms)?;
     tx.commit()?;
 
     Ok(BookImportResult {

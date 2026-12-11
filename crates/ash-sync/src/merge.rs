@@ -1017,7 +1017,7 @@ fn apply_book_metadata(tx: &Connection, payload_val: &Value) -> Result<ApplyOutc
         params![&local_book_id],
         |r| r.get(0),
     )?;
-    if existing_updated >= p.updated_ms {
+    if p.updated_ms <= 0 || existing_updated >= p.updated_ms {
         return Ok(ApplyOutcome::Skipped);
     }
 

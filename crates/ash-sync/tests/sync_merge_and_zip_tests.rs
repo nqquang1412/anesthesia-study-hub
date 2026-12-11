@@ -21,10 +21,10 @@ use ash_core::flashcards::{FlashcardCardType, FlashcardImageRef, FlashcardSource
 use ash_core::knowledge::KnowledgeIndex;
 use ash_core::library::PdfEngine;
 use ash_core::library::store::{
-    CreateHighlightInput, NormalizedHighlightRect, UpdateHighlightInput, create_bookmark,
-    create_highlight, delete_bookmark, delete_highlight, get_library_book, get_reading_position,
-    list_bookmarks, list_highlights, register_imported_pdf_in_library, update_highlight,
-    upsert_reading_position,
+    CreateHighlightInput, NormalizedHighlightRect, UpdateBookMetadataInput, UpdateHighlightInput,
+    create_bookmark, create_highlight, delete_bookmark, delete_highlight, get_library_book,
+    get_reading_position, list_bookmarks, list_highlights, register_imported_pdf_in_library,
+    update_highlight, update_library_book_metadata, upsert_reading_position,
 };
 use ash_core::qbank::importer::import_gmhs_zip;
 use ash_core::qbank::session::{
@@ -979,6 +979,18 @@ fn defers_missing_qbank_and_pdf_until_imported_then_applies_on_resync() {
     import_sample_gmhs(&mut dev_a, 1_700_000_000_000);
     let book_uuid = Uuid::new_v4();
     let book_id = import_sample_pdf(&mut dev_a, book_uuid, 1_700_000_001_000);
+    update_library_book_metadata(
+        &mut dev_a.conn,
+        &book_id,
+        UpdateBookMetadataInput {
+            title: "Morgan Mikhail Extract".into(),
+            authors: "Sync Test".into(),
+            citation_aliases: vec!["Morgan".into()],
+            page_label_offset: 0,
+        },
+        1_700_000_002_000,
+    )
+    .unwrap();
 
     // Create QBank session + answer + annotation on PDF + reading position on A
     let ki_a = KnowledgeIndex::rebuild_from_db(&dev_a.conn).unwrap();
@@ -1347,4 +1359,122 @@ fn rejects_small_zip_bomb_with_high_compression_ratio() {
 
     let err = import_sync_zip(&mut dev.conn, &dev.layout, &zip_path, now + 100).unwrap_err();
     assert!(matches!(err, SyncError::InvalidEnvelope(_)));
+}
+
+#[test]
+fn raw_import_on_second_device_does_not_overwrite_curated_book_metadata_and_applies_deferred_on_resync() {
+    let mut dev_a = TestDevice::new(1_700_000_000_000);
+    let mut dev_b = TestDevice::new(1_700_000_000_000);
+
+    let pdf_bytes = build_test_pdf_bytes(
+        &["Airway Chapter 1", "Hemodynamics Chapter 2"],
+        "Raw Pdf Embedded Title",
+    );
+    let pdf_a_path = dev_a.dir().join("miller_win.pdf");
+    fs::write(&pdf_a_path, &pdf_bytes).unwrap();
+    let pdf_b_path = dev_b.dir().join("miller_android.pdf");
+    fs::write(&pdf_b_path, &pdf_bytes).unwrap();
+
+    let guard = acquire_pdf_engine();
+    let book_a_id = register_imported_pdf_in_library(
+        &mut dev_a.conn,
+        &dev_a.layout,
+        &guard.engine,
+        Uuid::new_v4(),
+        &pdf_a_path,
+        Some("miller_win.pdf"),
+        1_700_000_010_000,
+    )
+    .unwrap()
+    .book
+    .id;
+
+    update_library_book_metadata(
+        &mut dev_a.conn,
+        &book_a_id,
+        UpdateBookMetadataInput {
+            title: "Miller's Anesthesia 9e".to_string(),
+            authors: "Gropper".to_string(),
+            citation_aliases: vec!["Miller 9e".to_string()],
+            page_label_offset: 18,
+        },
+        1_700_000_020_000,
+    )
+    .unwrap();
+
+    create_highlight(
+        &mut dev_a.conn,
+        CreateHighlightInput {
+            book_id: book_a_id.clone(),
+            page_index: 0,
+            rects: vec![NormalizedHighlightRect {
+                x: 0.1,
+                y: 0.2,
+                w: 0.3,
+                h: 0.04,
+            }],
+            color_key: "amber".to_string(),
+            quoted_text: "Airway Chapter 1".to_string(),
+            note_text: "Curated highlight".to_string(),
+            term_tags: vec!["airway".to_string()],
+        },
+        1_700_000_030_000,
+    )
+    .unwrap();
+
+    let zip_a = dev_a.dir().join("sync_from_a.zip");
+    export_sync_zip(&mut dev_a.conn, &dev_a.layout, &zip_a, 1_700_000_040_000).unwrap();
+
+    // Device B syncs before importing the PDF -> book_metadata + highlight defer cleanly
+    let rep1 = import_sync_zip(&mut dev_b.conn, &dev_b.layout, &zip_a, 1_700_000_050_000).unwrap();
+    assert!(rep1.events_deferred >= 2);
+
+    // Device B imports the same raw PDF much later (T2 > T1_edit) under a fresh UUID
+    let book_b_id = register_imported_pdf_in_library(
+        &mut dev_b.conn,
+        &dev_b.layout,
+        &guard.engine,
+        Uuid::new_v4(),
+        &pdf_b_path,
+        Some("miller_android.pdf"),
+        1_700_000_999_000,
+    )
+    .unwrap()
+    .book
+    .id;
+
+    let book_b_raw = get_library_book(&dev_b.conn, &book_b_id).unwrap().unwrap();
+    assert_eq!(book_b_raw.updated_ms, 0);
+    let b_meta_outbox: i64 = dev_b
+        .conn
+        .query_row(
+            "SELECT COUNT(*) FROM sync_outbox WHERE event_type = 'book_metadata'",
+            [],
+            |r| r.get(0),
+        )
+        .unwrap();
+    assert_eq!(b_meta_outbox, 0);
+
+    // Re-applying A's sync zip restores curated metadata and deferred highlights onto B
+    let rep2 = import_sync_zip(&mut dev_b.conn, &dev_b.layout, &zip_a, 1_700_001_000_000).unwrap();
+    assert_eq!(rep2.events_deferred, 0);
+
+    let book_b_synced = get_library_book(&dev_b.conn, &book_b_id).unwrap().unwrap();
+    assert_eq!(book_b_synced.title, "Miller's Anesthesia 9e");
+    assert_eq!(book_b_synced.authors, "Gropper");
+    assert_eq!(book_b_synced.citation_aliases, vec!["Miller 9e".to_string()]);
+    assert_eq!(book_b_synced.page_label_offset, 18);
+    assert_eq!(book_b_synced.updated_ms, 1_700_000_020_000);
+    assert_eq!(list_highlights(&dev_b.conn, &book_b_id, None).unwrap().len(), 1);
+
+    // Syncing B back to A never overwrites A's curated metadata
+    let zip_b = dev_b.dir().join("sync_from_b.zip");
+    export_sync_zip(&mut dev_b.conn, &dev_b.layout, &zip_b, 1_700_001_010_000).unwrap();
+    import_sync_zip(&mut dev_a.conn, &dev_a.layout, &zip_b, 1_700_001_020_000).unwrap();
+
+    let book_a_after = get_library_book(&dev_a.conn, &book_a_id).unwrap().unwrap();
+    assert_eq!(book_a_after.title, "Miller's Anesthesia 9e");
+    assert_eq!(book_a_after.authors, "Gropper");
+    assert_eq!(book_a_after.citation_aliases, vec!["Miller 9e".to_string()]);
+    assert_eq!(book_a_after.page_label_offset, 18);
 }

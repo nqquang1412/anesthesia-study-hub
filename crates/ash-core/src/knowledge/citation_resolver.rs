@@ -1079,8 +1079,15 @@ pub fn resolve_citation_against_books(
     }
 
     let parsed_entries = parse_reference_sources(raw_reference);
-    let mut best: Option<(u32, usize, std::cmp::Reverse<usize>, &'static str, &LibraryBookRecord, &ParsedCitation)> =
-        None;
+    type CitationMatchCandidate<'a> = (
+        u32,
+        usize,
+        std::cmp::Reverse<usize>,
+        &'static str,
+        &'a LibraryBookRecord,
+        &'a ParsedCitation,
+    );
+    let mut best: Option<CitationMatchCandidate<'_>> = None;
 
     for (source_idx, parsed) in parsed_entries.iter().enumerate() {
         let (hint_compact, hint_words) = normalize_citation_keys(&parsed.book_hint);
