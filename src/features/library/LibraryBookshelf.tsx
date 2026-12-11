@@ -10,6 +10,9 @@ export interface LibraryBookshelfProps {
   isImporting: boolean;
   statusMessage: string | null;
   errorMessage: string | null;
+  showPostImportSyncAction?: boolean;
+  isSyncingAfterImport?: boolean;
+  onSyncAfterImport?: () => void;
   onOpenBook: (bookId: string) => void;
   onImportPdf: () => void;
   onUpdateBookMetadata: (
@@ -41,6 +44,9 @@ export function LibraryBookshelf({
   isImporting,
   statusMessage,
   errorMessage,
+  showPostImportSyncAction = false,
+  isSyncingAfterImport = false,
+  onSyncAfterImport,
   onOpenBook,
   onImportPdf,
   onUpdateBookMetadata,
@@ -209,14 +215,27 @@ export function LibraryBookshelf({
       {(errorMessage || statusMessage) && (
         <div
           role={errorMessage ? 'alert' : 'status'}
-          className="rounded-xl border px-3.5 py-2.5 text-xs"
+          className="flex flex-wrap items-center justify-between gap-2 rounded-xl border px-3.5 py-2.5 text-xs"
           style={{
             borderColor: errorMessage ? 'var(--danger)' : 'var(--border)',
             backgroundColor: errorMessage ? 'var(--danger-soft)' : 'var(--bg-card)',
             color: errorMessage ? 'var(--danger)' : 'var(--text-secondary)',
           }}
         >
-          {errorMessage ?? statusMessage}
+          <span className="min-w-0 flex-1">{errorMessage ?? statusMessage}</span>
+          {showPostImportSyncAction && onSyncAfterImport && (
+            <button
+              type="button"
+              data-testid="library-post-import-sync-btn"
+              disabled={isSyncingAfterImport}
+              onClick={onSyncAfterImport}
+              className="secondary-btn min-h-12 shrink-0 px-3 text-xs md:min-h-8"
+            >
+              {isSyncingAfterImport
+                ? 'Đang đồng bộ...'
+                : 'Đồng bộ ngay để áp dụng metadata & ghi chú'}
+            </button>
+          )}
         </div>
       )}
 

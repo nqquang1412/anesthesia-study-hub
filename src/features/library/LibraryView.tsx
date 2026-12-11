@@ -85,6 +85,8 @@ export function LibraryView({
   const [isImporting, setIsImporting] = useState<boolean>(false);
   const [statusMessage, setStatusMessage] = useState<string | null>(null);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  const [showPostImportSync, setShowPostImportSync] = useState<boolean>(false);
+  const [isSyncingAfterImport, setIsSyncingAfterImport] = useState<boolean>(false);
 
   const [mobileDrawerOpen, setMobileDrawerOpen] = useState<boolean>(false);
   const [desktopSidebarOpen, setDesktopSidebarOpen] = useState<boolean>(true);
@@ -223,17 +225,60 @@ export function LibraryView({
     setIsImporting(true);
     setErrorMessage(null);
     setStatusMessage(null);
+    setShowPostImportSync(false);
     try {
-      let result = null;
       if (isAndroidPlatform(platform)) {
-        result = await ashApi.libraryPickAndImportPdfAndroid();
-      } else {
-        const pickedPath = await ashApi.libraryPickPdfFile();
-        if (!pickedPath) {
+        const batch = await ashApi.libraryPickAndImportPdfsAndroid();
+        if (unmountedRef.current || !batch) {
           return;
         }
-        result = await ashApi.libraryImportPdfPath(pickedPath);
+        const allSuccess = [...batch.imported, ...batch.deduplicated];
+        if (allSuccess.length > 0) {
+          await loadBooks(allSuccess[0].book.id);
+          if (unmountedRef.current) {
+            return;
+          }
+          const syncSt = await Promise.resolve(ashApi.syncGetStatus?.()).catch(() => null);
+          if (!unmountedRef.current && syncSt?.syncStatus === 'ready' && syncSt.hasSealedToken) {
+            setShowPostImportSync(true);
+          }
+        }
+
+        if (allSuccess.length === 1 && batch.failed.length === 0) {
+          const single = allSuccess[0];
+          setSelectedBookId(single.book.id);
+          setReaderJumpPage(null);
+          setActiveHighlightId(null);
+          setStatusMessage(
+            single.deduplicated
+              ? `Sách đã tồn tại trong tủ sách: ${single.book.title}`
+              : `Đã nhập sách: ${single.book.title}`,
+          );
+          setMobileDrawerOpen(false);
+          setViewMode('reader');
+        } else {
+          const summaryParts: string[] = [`Đã nhập ${batch.imported.length} sách`];
+          if (batch.deduplicated.length > 0) {
+            summaryParts.push(`${batch.deduplicated.length} trùng lặp`);
+          }
+          if (batch.failed.length > 0) {
+            summaryParts.push(`${batch.failed.length} lỗi`);
+          }
+          const firstFail = batch.failed[0];
+          const detailSuffix = firstFail
+            ? ` (${firstFail.displayName ? `${firstFail.displayName}: ` : ''}${firstFail.reason})`
+            : '';
+          setStatusMessage(`${summaryParts.join(' · ')}${detailSuffix}`);
+          setViewMode('shelf');
+        }
+        return;
       }
+
+      const pickedPath = await ashApi.libraryPickPdfFile();
+      if (!pickedPath) {
+        return;
+      }
+      const result = await ashApi.libraryImportPdfPath(pickedPath);
       if (unmountedRef.current || !result) {
         return;
       }
@@ -255,6 +300,35 @@ export function LibraryView({
     } finally {
       if (!unmountedRef.current) {
         setIsImporting(false);
+      }
+    }
+  };
+
+  const handleSyncAfterImport = async () => {
+    if (isSyncingAfterImport) {
+      return;
+    }
+    setIsSyncingAfterImport(true);
+    setErrorMessage(null);
+    try {
+      const report = await ashApi.syncGoogleRunNow();
+      if (unmountedRef.current) {
+        return;
+      }
+      setShowPostImportSync(false);
+      await loadBooks(selectedBookIdRef.current);
+      if (!unmountedRef.current) {
+        setStatusMessage(
+          `Đã đồng bộ metadata & ghi chú (+${report?.applyReport?.eventsApplied ?? 0} cập nhật).`,
+        );
+      }
+    } catch (err) {
+      if (!unmountedRef.current) {
+        setErrorMessage(err instanceof Error ? err.message : String(err));
+      }
+    } finally {
+      if (!unmountedRef.current) {
+        setIsSyncingAfterImport(false);
       }
     }
   };
@@ -389,6 +463,9 @@ export function LibraryView({
         isImporting={isImporting}
         statusMessage={statusMessage}
         errorMessage={errorMessage}
+        showPostImportSyncAction={showPostImportSync}
+        isSyncingAfterImport={isSyncingAfterImport}
+        onSyncAfterImport={() => void handleSyncAfterImport()}
         onOpenBook={(bookId) => {
           setErrorMessage(null);
           setSelectedBookId(bookId);
@@ -515,6 +592,30 @@ export function LibraryView({
             mobileDrawerOpen ? 'invisible h-0 overflow-hidden md:visible md:h-auto md:flex-1' : 'flex-1'
           } flex min-h-0 min-w-0 flex-col`}
         >
+          {showPostImportSync && (
+            <div
+              role="status"
+              className="mb-2 flex flex-wrap items-center justify-between gap-2 rounded-xl border px-3 py-2 text-xs"
+              style={{
+                borderColor: 'var(--border)',
+                backgroundColor: 'var(--bg-card)',
+                color: 'var(--text-secondary)',
+              }}
+            >
+              <span className="min-w-0 flex-1">{statusMessage ?? 'Đã nhập sách mới.'}</span>
+              <button
+                type="button"
+                data-testid="library-post-import-sync-btn"
+                disabled={isSyncingAfterImport}
+                onClick={() => void handleSyncAfterImport()}
+                className="secondary-btn min-h-12 shrink-0 px-3 text-xs md:min-h-8"
+              >
+                {isSyncingAfterImport
+                  ? 'Đang đồng bộ...'
+                  : 'Đồng bộ ngay để áp dụng metadata & ghi chú'}
+              </button>
+            </div>
+          )}
           {selectedBook ? (
             <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
               <div className="min-h-0 flex-1">

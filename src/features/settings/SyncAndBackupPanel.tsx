@@ -342,9 +342,23 @@ export function SyncAndBackupPanel({ onDataChanged }: SyncAndBackupPanelProps) {
       if (unmountedRef.current) {
         return;
       }
-      setStatusMessage(
-        `Đã tải "${imported.book.title}" (${imported.book.pageCount} trang)`,
-      );
+      let msg = `Đã tải "${imported.book.title}" (${imported.book.pageCount} trang)`;
+      if (syncStatus?.syncStatus === 'ready' && syncStatus.hasSealedToken) {
+        try {
+          const report = await ashApi.syncGoogleRunNow();
+          if (!unmountedRef.current && report?.applyReport) {
+            setCloudRunReport(report);
+            msg += ` · Đã đồng bộ metadata/ghi chú (+${report.applyReport.eventsApplied})`;
+          }
+        } catch {
+          if (!unmountedRef.current) {
+            msg += ' · Chưa đồng bộ metadata tự động (thử lại sau)';
+          }
+        }
+      }
+      if (!unmountedRef.current) {
+        setStatusMessage(msg);
+      }
       await refreshPanelState({ clearError: false });
       onDataChanged?.();
       try {

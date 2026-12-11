@@ -350,6 +350,17 @@ export interface BookImportResult {
   deduplicated: boolean;
 }
 
+export interface LibraryBatchImportFailure {
+  displayName: string | null;
+  reason: string;
+}
+
+export interface LibraryBatchImportResult {
+  imported: BookImportResult[];
+  deduplicated: BookImportResult[];
+  failed: LibraryBatchImportFailure[];
+}
+
 export interface UpdateBookMetadataInput {
   title: string;
   authors: string;
@@ -913,6 +924,8 @@ export const ashApi = {
   libraryImportPdfPath: (path: string) => invoke<BookImportResult>('library_import_pdf_path', { path }),
   libraryPickAndImportPdfAndroid: () =>
     invoke<BookImportResult>('library_pick_and_import_pdf_android'),
+  libraryPickAndImportPdfsAndroid: () =>
+    invoke<LibraryBatchImportResult>('library_pick_and_import_pdfs_android'),
   libraryListBooks: () => invoke<LibraryBook[]>('library_list_books'),
   libraryGetBook: (bookId: string) => invoke<LibraryBook | null>('library_get_book', { bookId }),
   libraryUpdateBookMetadata: (bookId: string, input: UpdateBookMetadataInput) =>

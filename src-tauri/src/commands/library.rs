@@ -46,6 +46,21 @@ pub struct LibraryOpenBookDto {
     pub position: Option<ReadingPositionRecord>,
 }
 
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct LibraryBatchImportFailureDto {
+    pub display_name: Option<String>,
+    pub reason: String,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct LibraryBatchImportResultDto {
+    pub imported: Vec<BookImportResult>,
+    pub deduplicated: Vec<BookImportResult>,
+    pub failed: Vec<LibraryBatchImportFailureDto>,
+}
+
 pub(crate) fn refresh_knowledge_index(
     db_manager: &DbManager,
     knowledge_index: &RwLock<KnowledgeIndex>,
@@ -101,12 +116,13 @@ fn is_file_owned_by_registered_book(
     Ok(books.iter().any(|b| b.file_rel_path == rel))
 }
 
-pub(crate) fn register_android_picked_pdf_blocking(
+pub(crate) fn register_android_picked_pdf_with_name_blocking(
     db_manager: &DbManager,
     layout: &StorageLayout,
     pdf_engine: &PdfEngine,
     book_id_raw: &str,
     dest_path_raw: &str,
+    display_name: Option<&str>,
     now_ms: i64,
 ) -> Result<BookImportResult, String> {
     let already_owned = db_manager.with_conn(|conn| {
@@ -139,7 +155,7 @@ pub(crate) fn register_android_picked_pdf_blocking(
             pdf_engine,
             parsed_book_id,
             &staged_pdf_path,
-            None,
+            display_name,
             now_ms,
         )
         .map_err(|e| e.to_string())
@@ -149,6 +165,70 @@ pub(crate) fn register_android_picked_pdf_blocking(
         cleanup_guard.disarm();
     }
     Ok(result)
+}
+
+#[cfg_attr(not(test), allow(dead_code))]
+pub(crate) fn register_android_picked_pdf_blocking(
+    db_manager: &DbManager,
+    layout: &StorageLayout,
+    pdf_engine: &PdfEngine,
+    book_id_raw: &str,
+    dest_path_raw: &str,
+    now_ms: i64,
+) -> Result<BookImportResult, String> {
+    register_android_picked_pdf_with_name_blocking(
+        db_manager,
+        layout,
+        pdf_engine,
+        book_id_raw,
+        dest_path_raw,
+        None,
+        now_ms,
+    )
+}
+
+pub(crate) fn register_android_picked_batch_blocking(
+    db_manager: &DbManager,
+    layout: &StorageLayout,
+    pdf_engine: &PdfEngine,
+    picked: ash_android_bridge::PickAndImportPdfsResult,
+    now_ms: i64,
+) -> LibraryBatchImportResultDto {
+    let mut imported = Vec::new();
+    let mut deduplicated = Vec::new();
+    let mut failed: Vec<LibraryBatchImportFailureDto> = picked
+        .errors
+        .into_iter()
+        .map(|err| LibraryBatchImportFailureDto {
+            display_name: err.display_name,
+            reason: err.reason,
+        })
+        .collect();
+
+    for item in picked.items {
+        match register_android_picked_pdf_with_name_blocking(
+            db_manager,
+            layout,
+            pdf_engine,
+            &item.book_id,
+            &item.dest_path,
+            item.display_name.as_deref(),
+            now_ms,
+        ) {
+            Ok(res) if res.deduplicated => deduplicated.push(res),
+            Ok(res) => imported.push(res),
+            Err(reason) => failed.push(LibraryBatchImportFailureDto {
+                display_name: item.display_name,
+                reason,
+            }),
+        }
+    }
+
+    LibraryBatchImportResultDto {
+        imported,
+        deduplicated,
+        failed,
+    }
 }
 
 pub(crate) fn open_library_book_blocking(
@@ -258,17 +338,38 @@ pub async fn library_pick_and_import_pdf_android(
     let layout = state.storage_layout.clone();
 
     tokio::task::spawn_blocking(move || {
-        register_android_picked_pdf_blocking(
+        register_android_picked_pdf_with_name_blocking(
             &db_manager,
             &layout,
             &pdf_engine,
             &picked.book_id,
             &picked.dest_path,
+            picked.display_name.as_deref(),
             now_ms,
         )
     })
     .await
     .map_err(|e| format!("join library_pick_and_import_pdf_android failed: {e}"))?
+}
+
+#[tauri::command]
+pub async fn library_pick_and_import_pdfs_android(
+    app: tauri::AppHandle,
+    state: State<'_, AppState>,
+) -> Result<LibraryBatchImportResultDto, String> {
+    let picked = ash_android_bridge::pick_and_import_pdfs(&app)
+        .await
+        .map_err(|e| e.to_string())?;
+    let now_ms = super::current_epoch_ms()?;
+    let db_manager = Arc::clone(&state.db_manager);
+    let pdf_engine = Arc::clone(&state.pdf_engine);
+    let layout = state.storage_layout.clone();
+
+    tokio::task::spawn_blocking(move || {
+        register_android_picked_batch_blocking(&db_manager, &layout, &pdf_engine, picked, now_ms)
+    })
+    .await
+    .map_err(|e| format!("join library_pick_and_import_pdfs_android failed: {e}"))
 }
 
 #[tauri::command]
@@ -711,12 +812,13 @@ pub fn library_suggest_term_tags(quoted_text: String) -> Vec<String> {
 }
 
 #[tauri::command]
-pub async fn library_open_external_url(url: String) -> Result<(), String> {
+pub async fn library_open_external_url(app: tauri::AppHandle, url: String) -> Result<(), String> {
     let safe_url = sanitize_pdf_external_url(&url)
         .ok_or_else(|| "Liên kết ngoài không hợp lệ hoặc không được phép mở.".to_string())?;
 
     #[cfg(windows)]
     {
+        let _ = app;
         tokio::task::spawn_blocking(move || {
             use windows_sys::Win32::UI::Shell::ShellExecuteW;
             use windows_sys::Win32::UI::WindowsAndMessaging::SW_SHOWNORMAL;
@@ -742,10 +844,17 @@ pub async fn library_open_external_url(url: String) -> Result<(), String> {
         .map_err(|e| format!("join library_open_external_url failed: {e}"))?
     }
 
-    #[cfg(not(windows))]
+    #[cfg(target_os = "android")]
     {
-        let _ = safe_url;
-        Err("Mở liên kết ngoài trực tiếp hiện hỗ trợ trên Windows.".to_string())
+        ash_android_bridge::open_external_url(&app, &safe_url)
+            .await
+            .map_err(|e| e.to_string())
+    }
+
+    #[cfg(not(any(windows, target_os = "android")))]
+    {
+        let _ = (app, safe_url);
+        Err("Mở liên kết ngoài trực tiếp hiện hỗ trợ trên Windows và Android.".to_string())
     }
 }
 
@@ -1401,5 +1510,77 @@ mod tests {
             get_preview_question_blocking(&db_manager, &knowledge_index, question_id, t0 + 605_000)
                 .unwrap();
         assert_eq!(preview_after_expiry.unwrap().question_id, question_id);
+    }
+
+    #[test]
+    fn register_android_picked_batch_handles_valid_duplicate_and_invalid_without_leaking_files() {
+        let engine_guard = acquire_test_pdf_engine();
+        let pdf_engine = Arc::clone(&engine_guard.engine);
+        let tmp = tempfile::tempdir().unwrap();
+        let layout = resolve_windows_data_root(tmp.path()).unwrap();
+        let db_path = layout.db_dir.join("anesthesia.sqlite");
+        let db_manager = Arc::new(DbManager::open(&db_path, &layout.backups_dir).unwrap());
+
+        let pdf_bytes = build_single_page_pdf("Propofol induction");
+        let valid_id = Uuid::new_v4().to_string();
+        let valid_dest = layout.library_books_dir.join(format!("{valid_id}.pdf"));
+        std::fs::write(&valid_dest, &pdf_bytes).unwrap();
+
+        let dup_id = Uuid::new_v4().to_string();
+        let dup_dest = layout.library_books_dir.join(format!("{dup_id}.pdf"));
+        std::fs::write(&dup_dest, &pdf_bytes).unwrap();
+
+        let bad_id = Uuid::new_v4().to_string();
+        let bad_dest = layout.library_books_dir.join(format!("{bad_id}.pdf"));
+        std::fs::write(&bad_dest, b"NOT_A_PDF").unwrap();
+
+        let picked = ash_android_bridge::PickAndImportPdfsResult {
+            items: vec![
+                ash_android_bridge::PickedPdfBatchItem {
+                    book_id: valid_id.clone(),
+                    dest_path: valid_dest.display().to_string(),
+                    byte_length: pdf_bytes.len() as u64,
+                    display_name: Some("Miller_9e.pdf".to_string()),
+                },
+                ash_android_bridge::PickedPdfBatchItem {
+                    book_id: dup_id,
+                    dest_path: dup_dest.display().to_string(),
+                    byte_length: pdf_bytes.len() as u64,
+                    display_name: Some("Miller_9e_copy.pdf".to_string()),
+                },
+                ash_android_bridge::PickedPdfBatchItem {
+                    book_id: bad_id,
+                    dest_path: bad_dest.display().to_string(),
+                    byte_length: 9,
+                    display_name: Some("broken.pdf".to_string()),
+                },
+            ],
+            errors: vec![ash_android_bridge::PickedPdfBatchError {
+                display_name: Some("cloud.pdf".to_string()),
+                reason: "remote uri rejected".to_string(),
+            }],
+        };
+
+        let result = register_android_picked_batch_blocking(
+            &db_manager,
+            &layout,
+            &pdf_engine,
+            picked,
+            5000,
+        );
+
+        assert_eq!(result.imported.len(), 1);
+        assert!(result.imported[0].book.title.contains("Miller_9e"));
+        assert_eq!(result.deduplicated.len(), 1);
+        assert_eq!(result.deduplicated[0].book.id, valid_id);
+        assert_eq!(result.failed.len(), 2);
+        assert!(valid_dest.is_file());
+        assert!(!dup_dest.exists());
+        assert!(!bad_dest.exists());
+        assert_eq!(
+            std::fs::read_dir(&layout.library_books_dir).unwrap().count(),
+            1,
+            "duplicate and invalid staged PDFs must be cleaned up"
+        );
     }
 }

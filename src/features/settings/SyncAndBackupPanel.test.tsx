@@ -413,4 +413,130 @@ describe('SyncAndBackupPanel', () => {
     expect(container!.querySelector('[role="alert"]')).toBeNull();
     expect(container!.textContent).toContain('Đã tải "Barash Clinical Anesthesia" (64 trang)');
   });
+
+  it('auto_runs_google_sync_after_downloading_remote_book_when_signed_in_and_active', async () => {
+    const onDataChanged = vi.fn();
+    mockedApi.syncGetStatus.mockResolvedValue(
+      makeStatus({
+        syncStatus: 'ready',
+        oauthConfigured: true,
+        hasSealedToken: true,
+      }),
+    );
+    mockedApi.syncDriveListBooks.mockResolvedValue([
+      {
+        driveFileId: 'drv-pdf-miller',
+        name: 'Miller_9e.pdf',
+        sizeBytes: 649 * 1024 * 1024,
+        modifiedTime: '2026-12-10T07:00:00Z',
+        ashBookId: 'book-miller-9e',
+        ashSha256: 'e'.repeat(64),
+        localPresent: false,
+      },
+    ]);
+    mockedApi.syncDriveDownloadBook.mockResolvedValueOnce({
+      book: {
+        id: 'book-miller-9e',
+        title: 'Miller 9e',
+        authors: 'Gropper',
+        citationAliases: ['Miller 9e'],
+        pageLabelOffset: 0,
+        fileRelPath: 'library/books/book-miller-9e.pdf',
+        fileSha256: 'e'.repeat(64),
+        pageCount: 120,
+        fileSizeBytes: 649 * 1024 * 1024,
+        lastOpenedMs: 0,
+        createdMs: 1000,
+        updatedMs: 0,
+      },
+      deduplicated: false,
+    });
+    mockedApi.syncGoogleRunNow.mockResolvedValueOnce({
+      uploadedEvents: 0,
+      uploadedBlobs: 0,
+      pulledEnvelopes: 1,
+      syncedAtMs: 2000,
+      applyReport: {
+        envelopesProcessed: 1,
+        eventsApplied: 4,
+        eventsSkipped: 0,
+        eventsDeferred: 0,
+        blobsImported: 0,
+        fsrsCardsReplayed: 0,
+        sessionsImported: 0,
+      },
+    });
+
+    await act(async () => {
+      root!.render(<SyncAndBackupPanel onDataChanged={onDataChanged} />);
+    });
+
+    await act(async () => {
+      (container!.querySelector('[data-testid="sync-drive-list-books-btn"]') as HTMLButtonElement).click();
+    });
+    await act(async () => {
+      (container!.querySelector('[data-testid="sync-drive-download-drv-pdf-miller"]') as HTMLButtonElement).click();
+    });
+
+    expect(mockedApi.syncDriveDownloadBook).toHaveBeenCalledWith('drv-pdf-miller');
+    expect(mockedApi.syncGoogleRunNow).toHaveBeenCalledTimes(1);
+    expect(container!.querySelector('[role="alert"]')).toBeNull();
+    expect(container!.textContent).toContain('Đã tải "Miller 9e" (120 trang)');
+    expect(container!.textContent).toContain('Đã đồng bộ metadata/ghi chú (+4)');
+  });
+
+  it('keeps_book_download_success_and_skips_alert_if_auto_sync_after_download_fails', async () => {
+    const onDataChanged = vi.fn();
+    mockedApi.syncGetStatus.mockResolvedValue(
+      makeStatus({
+        syncStatus: 'ready',
+        oauthConfigured: true,
+        hasSealedToken: true,
+      }),
+    );
+    mockedApi.syncDriveListBooks.mockResolvedValue([
+      {
+        driveFileId: 'drv-pdf-miller-2',
+        name: 'Miller_9e.pdf',
+        sizeBytes: 649 * 1024 * 1024,
+        modifiedTime: '2026-12-10T07:00:00Z',
+        ashBookId: 'book-miller-9e-2',
+        ashSha256: 'f'.repeat(64),
+        localPresent: false,
+      },
+    ]);
+    mockedApi.syncDriveDownloadBook.mockResolvedValueOnce({
+      book: {
+        id: 'book-miller-9e-2',
+        title: 'Miller 9e',
+        authors: 'Gropper',
+        citationAliases: ['Miller 9e'],
+        pageLabelOffset: 0,
+        fileRelPath: 'library/books/book-miller-9e-2.pdf',
+        fileSha256: 'f'.repeat(64),
+        pageCount: 120,
+        fileSizeBytes: 649 * 1024 * 1024,
+        lastOpenedMs: 0,
+        createdMs: 1000,
+        updatedMs: 0,
+      },
+      deduplicated: false,
+    });
+    mockedApi.syncGoogleRunNow.mockRejectedValueOnce(new Error('network offline'));
+
+    await act(async () => {
+      root!.render(<SyncAndBackupPanel onDataChanged={onDataChanged} />);
+    });
+
+    await act(async () => {
+      (container!.querySelector('[data-testid="sync-drive-list-books-btn"]') as HTMLButtonElement).click();
+    });
+    await act(async () => {
+      (container!.querySelector('[data-testid="sync-drive-download-drv-pdf-miller-2"]') as HTMLButtonElement).click();
+    });
+
+    expect(mockedApi.syncGoogleRunNow).toHaveBeenCalledTimes(1);
+    expect(container!.querySelector('[role="alert"]')).toBeNull();
+    expect(container!.textContent).toContain('Đã tải "Miller 9e" (120 trang)');
+  });
 });

@@ -319,6 +319,7 @@ pub fn run() {
             commands::library::library_pick_pdf_file,
             commands::library::library_import_pdf_path,
             commands::library::library_pick_and_import_pdf_android,
+            commands::library::library_pick_and_import_pdfs_android,
             commands::library::library_list_books,
             commands::library::library_get_book,
             commands::library::library_update_book_metadata,
