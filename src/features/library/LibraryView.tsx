@@ -696,7 +696,7 @@ export function LibraryView({
                   onClick={() => void handleImportPdf()}
                   className="primary-btn"
                 >
-                  {isAndroidPlatform(platform) ? 'Chọn PDF qua SAF' : 'Nhập sách PDF đầu tiên'}
+                  {isAndroidPlatform(platform) ? 'Chọn một hoặc nhiều PDF qua SAF' : 'Nhập sách PDF đầu tiên'}
                 </button>
               )}
             </div>

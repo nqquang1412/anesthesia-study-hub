@@ -1991,4 +1991,53 @@ describe('WorkbenchView', () => {
     expect(container!.textContent).toContain('Của tôi (0)');
     window.localStorage.clear();
   });
+
+  it('renders_responsive_study_setup_grids_and_no_split_pane_on_390px_mobile', async () => {
+    setViewportDesktop(false);
+
+    await act(async () => {
+      root!.render(<WorkbenchView />);
+    });
+
+    const setupOuter = container!.querySelector('[data-testid="study-setup-panel"]') as HTMLElement | null;
+    if (setupOuter) {
+      expect(setupOuter.className).toContain('pb-28');
+    }
+
+    const limitGroup = container!.querySelector(
+      'div[role="group"][aria-label="Số lượng câu"]',
+    ) as HTMLElement;
+    expect(limitGroup.className).toContain('grid-cols-2');
+    expect(limitGroup.className).toContain('sm:grid-cols-4');
+
+    const diffGroup = container!.querySelector(
+      'div[role="group"][aria-label="Độ khó"]',
+    ) as HTMLElement;
+    expect(diffGroup.className).toContain('grid-cols-3');
+    expect(diffGroup.className).toContain('sm:grid-cols-5');
+
+    const diffBtns = Array.from(diffGroup.querySelectorAll('button'));
+    expect(diffBtns).toHaveLength(5);
+    expect(diffBtns.every((b) => b.getAttribute('aria-pressed') === 'false')).toBe(true);
+
+    const openSavePresetBtn = container!.querySelector(
+      '[data-testid="save-custom-preset-btn"]',
+    ) as HTMLButtonElement;
+    await act(async () => {
+      openSavePresetBtn.click();
+    });
+    const presetNameInput = container!.querySelector(
+      'input[aria-label="Tên mẫu đề tự lưu"]',
+    ) as HTMLInputElement;
+    expect(presetNameInput.className).toContain('min-w-0');
+    expect(presetNameInput.className).toContain('sm:min-w-[220px]');
+
+    const startTutorBtn = Array.from(container!.querySelectorAll('button')).find((b) =>
+      b.textContent?.includes('Bắt đầu phiên Tutor'),
+    ) as HTMLButtonElement;
+    await act(async () => {
+      startTutorBtn.click();
+    });
+    expect(container!.querySelector('section[aria-label^="Trình đọc PDF"]')).toBeNull();
+  });
 });

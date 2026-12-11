@@ -1663,4 +1663,82 @@ describe('LibraryView resilience & mobile targets', () => {
       'https://pubmed.ncbi.nlm.nih.gov/999/',
     );
   });
+
+  it('mobile_jump_back_button_and_selection_popover_keep_48dp_targets_and_viewport_bounds', async () => {
+    mockedApi.libraryGetPageTextLayout.mockImplementation(async (_bookId, pageIndex) => ({
+      page_index: pageIndex,
+      width_pt: 612,
+      height_pt: 792,
+      spans: [{ text: 'Propofol', x: 0.1, y: 0.2, w: 0.2, h: 0.03 }],
+      links:
+        pageIndex === 0
+          ? [{ x: 0.1, y: 0.1, w: 0.5, h: 0.04, target: { kind: 'internal', pageIndex: 3 } }]
+          : [],
+    }));
+
+    await act(async () => {
+      root!.render(<PdfReaderPane book={TEST_BOOK} />);
+    });
+
+    const internalLinkBtn = container!.querySelector(
+      '[data-pdf-link="0"][data-pdf-link-kind="internal"]',
+    ) as HTMLButtonElement;
+    await act(async () => {
+      internalLinkBtn.click();
+    });
+
+    const navBackBtn = container!.querySelector('[data-testid="pdf-nav-back-btn"]') as HTMLButtonElement;
+    expect(navBackBtn.className).toContain('min-h-12');
+    expect(navBackBtn.className).toContain('min-w-12');
+
+    // Trigger text selection on page 3 to reveal selection popover
+    const pageSurface = container!.querySelector('[data-page-canvas="3"]') as HTMLElement;
+    const textSpan = pageSurface.querySelector('.pdf-text-span') as HTMLElement;
+    expect(textSpan).not.toBeNull();
+    vi.spyOn(pageSurface, 'getBoundingClientRect').mockReturnValue({
+      left: 0,
+      top: 0,
+      right: 600,
+      bottom: 800,
+      width: 600,
+      height: 800,
+      x: 0,
+      y: 0,
+      toJSON: () => ({}),
+    });
+
+    const intraRange = document.createRange();
+    intraRange.setStart(textSpan.firstChild!, 0);
+    intraRange.setEnd(textSpan.firstChild!, textSpan.textContent!.length);
+    Object.defineProperty(intraRange, 'getClientRects', {
+      configurable: true,
+      value: () => [
+        { left: 60, top: 160, right: 180, bottom: 184, width: 120, height: 24, x: 60, y: 160, toJSON: () => ({}) },
+      ],
+    });
+
+    const sel = window.getSelection()!;
+    sel.removeAllRanges();
+    sel.addRange(intraRange);
+
+    await act(async () => {
+      document.dispatchEvent(new Event('selectionchange'));
+    });
+
+    const popover = container!.querySelector('[data-testid="pdf-selection-popover"]') as HTMLElement;
+    expect(popover).not.toBeNull();
+    expect(popover.className).toContain('calc(100vw-1.5rem)');
+
+    const createHlBtn = container!.querySelector('[data-testid="touch-highlight-btn-3"]') as HTMLButtonElement;
+    await act(async () => {
+      createHlBtn.dispatchEvent(new MouseEvent('pointerdown', { bubbles: true, cancelable: true }));
+      sel.removeAllRanges();
+    });
+    await act(async () => {
+      createHlBtn.click();
+    });
+    const dialog = container!.querySelector('[role="dialog"]') as HTMLElement;
+    expect(dialog).not.toBeNull();
+    expect(dialog.className).toContain('max-w-full');
+  });
 });

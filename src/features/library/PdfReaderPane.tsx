@@ -2754,7 +2754,7 @@ export function PdfReaderPane({
           data-testid="pdf-selection-popover"
           onMouseUp={(e) => e.stopPropagation()}
           onClick={(e) => e.stopPropagation()}
-          className="absolute bottom-3 left-1/2 z-40 flex max-w-[calc(100%-24px)] -translate-x-1/2 flex-wrap items-center gap-1.5 rounded-full border px-2.5 py-1.5 shadow-lg"
+          className="absolute bottom-3 left-1/2 z-40 flex max-w-[min(100%-24px,calc(100vw-1.5rem))] -translate-x-1/2 flex-wrap items-center gap-1.5 rounded-full border px-2.5 py-1.5 shadow-lg"
           style={{
             borderColor: 'var(--border-strong)',
             backgroundColor: 'var(--bg-card)',
@@ -2891,7 +2891,7 @@ export function PdfReaderPane({
         <div
           role="dialog"
           aria-label="Tạo hoặc chỉnh sửa highlight và ghi chú lề"
-          className="flex max-h-[50%] shrink-0 flex-col gap-2.5 overflow-y-auto border-t px-4 py-2.5 md:max-h-[45%] md:gap-3 md:py-3"
+          className="flex max-h-[50%] max-w-full shrink-0 flex-col gap-2.5 overflow-y-auto border-t px-4 py-2.5 pb-24 md:max-h-[45%] md:gap-3 md:py-3 md:pb-3"
           style={{
             borderColor: 'var(--border-strong)',
             backgroundColor: 'var(--bg-sidebar)',

@@ -230,4 +230,49 @@ describe('LibraryView Android multi-PDF SAF & post-import sync', () => {
     expect(mockedApi.libraryPickAndImportPdfsAndroid).toHaveBeenCalledTimes(1);
     expect(container!.querySelector('[data-testid="library-post-import-sync-btn"]')).toBeNull();
   });
+
+  it('android_bookshelf_exposes_multi_pdf_labels_and_390px_safe_layout', async () => {
+    const book = makeBook('44444444-4444-4444-8444-444444444444', 'Miller 9e');
+    mockedApi.libraryListBooks.mockResolvedValueOnce([]);
+
+    await act(async () => {
+      root!.render(<LibraryView />);
+    });
+
+    const emptyImportBtn = Array.from(container!.querySelectorAll('button')).find((b) =>
+      b.textContent?.includes('Chọn một hoặc nhiều PDF qua SAF'),
+    );
+    expect(emptyImportBtn).toBeDefined();
+
+    mockedApi.libraryListBooks.mockResolvedValueOnce([book]);
+    await act(async () => {
+      root!.render(<LibraryView key="with-book" />);
+    });
+
+    const shelf = container!.querySelector('[data-testid="library-bookshelf"]') as HTMLElement;
+    expect(shelf.className).toContain('pb-28');
+
+    const headerImportBtn = Array.from(container!.querySelectorAll('button')).find((b) =>
+      b.textContent?.includes('Nhập nhiều PDF (SAF)'),
+    );
+    expect(headerImportBtn).toBeDefined();
+
+    const searchInput = container!.querySelector(
+      'input[aria-label="Tìm sách trong tủ sách"]',
+    ) as HTMLInputElement;
+    const searchLabel = searchInput.closest('label') as HTMLLabelElement;
+    expect(searchLabel.className).toContain('min-w-0');
+    expect(searchLabel.className).toContain('sm:min-w-[210px]');
+
+    const delBtn = container!.querySelector(
+      'button[aria-label="Xóa sách Miller 9e"]',
+    ) as HTMLButtonElement;
+    await act(async () => {
+      delBtn.click();
+    });
+    const confirmDelBtn = Array.from(container!.querySelectorAll('button')).find((b) =>
+      b.textContent?.includes('Xác nhận xóa'),
+    ) as HTMLButtonElement;
+    expect(confirmDelBtn.parentElement?.className).toContain('flex-wrap');
+  });
 });

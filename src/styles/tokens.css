@@ -1668,6 +1668,13 @@ dialog.cmd-dialog::backdrop {
       min-height: 48px;
     }
 
+    .setup-seg-btn {
+      white-space: normal;
+      text-align: center;
+      line-height: 1.2;
+      padding: 6px 8px;
+    }
+
     .workbench-subbar {
       padding: 8px 12px;
       flex-wrap: wrap;
@@ -2569,8 +2576,18 @@ dialog.cmd-dialog::backdrop {
 
   @media (max-width: 479.98px) {
     .bookshelf-grid {
-      grid-template-columns: repeat(auto-fill, minmax(144px, 1fr));
-      gap: 12px;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 10px;
+    }
+
+    .book-cover-card {
+      padding: 8px;
+    }
+  }
+
+  @media (max-width: 359.98px) {
+    .bookshelf-grid {
+      grid-template-columns: 1fr;
     }
   }
 

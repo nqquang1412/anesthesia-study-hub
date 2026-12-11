@@ -307,7 +307,10 @@ export function StudySetupPanel({
   }
 
   return (
-    <div className="mx-auto flex w-full max-w-6xl flex-col gap-5 px-4 py-5 pb-24 md:px-7 md:py-6">
+    <div
+      data-testid="study-setup-panel"
+      className="mx-auto flex w-full max-w-6xl flex-col gap-5 px-4 py-5 pb-28 md:px-7 md:py-6"
+    >
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h1
@@ -409,7 +412,7 @@ export function StudySetupPanel({
               onChange={(e) => setSavePresetName(e.target.value)}
               placeholder="Ví dụ: Đề Y Huế 60 câu · Độ khó 3-4..."
               aria-label="Tên mẫu đề tự lưu"
-              className="field-input min-h-12 min-w-[220px] flex-1 md:min-h-8"
+              className="field-input min-h-12 min-w-0 flex-1 sm:min-w-[220px] md:min-h-8"
             />
             <button type="submit" className="primary-btn min-h-12 px-3 text-xs md:h-8 md:min-h-8">
               Lưu mẫu
@@ -631,7 +634,7 @@ export function StudySetupPanel({
               <span className="text-xs font-medium" style={{ color: 'var(--text-secondary)' }}>
                 Số lượng câu
               </span>
-              <div className="setup-seg-track grid-cols-4" role="group" aria-label="Số lượng câu">
+              <div className="setup-seg-track grid-cols-2 sm:grid-cols-4" role="group" aria-label="Số lượng câu">
                 {QUESTION_LIMIT_PRESETS.map((limitVal) => {
                   const active = questionLimit === limitVal;
                   return (
@@ -666,7 +669,7 @@ export function StudySetupPanel({
                     : `Mức ${[...selectedDifficulties].sort((a, b) => a - b).join(', ')}`}
                 </span>
               </div>
-              <div className="setup-seg-track grid-cols-5" role="group" aria-label="Độ khó">
+              <div className="setup-seg-track grid-cols-3 sm:grid-cols-5" role="group" aria-label="Độ khó">
                 {[1, 2, 3, 4, 5].map((diff) => {
                   const active = selectedDifficulties.includes(diff);
                   return (

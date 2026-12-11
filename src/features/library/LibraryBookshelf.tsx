@@ -143,7 +143,7 @@ export function LibraryBookshelf({
   return (
     <div
       data-testid="library-bookshelf"
-      className="mx-auto flex h-full min-h-0 w-full max-w-6xl flex-col gap-4 overflow-y-auto p-4 pb-24 md:p-6 md:pb-8"
+      className="mx-auto flex h-full min-h-0 w-full max-w-6xl flex-col gap-4 overflow-y-auto p-4 pb-28 md:p-6 md:pb-8"
     >
       {/* Header + Search + Import */}
       <div
@@ -174,9 +174,9 @@ export function LibraryBookshelf({
           </p>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2">
+        <div className="flex w-full flex-wrap items-center gap-2 sm:w-auto">
           {books.length > 0 && (
-            <label className="relative flex min-w-[210px] items-center">
+            <label className="relative flex min-w-0 flex-1 items-center sm:min-w-[210px]">
               <Search
                 size={13}
                 aria-hidden="true"
@@ -207,7 +207,7 @@ export function LibraryBookshelf({
             className="primary-btn min-h-12 px-4 md:min-h-9 md:text-xs"
           >
             <FilePlus2 size={14} aria-hidden="true" />
-            <span>{isImporting ? 'Đang nhập...' : isAndroid ? 'Nhập PDF (SAF)' : 'Nhập PDF'}</span>
+            <span>{isImporting ? 'Đang nhập...' : isAndroid ? 'Nhập nhiều PDF (SAF)' : 'Nhập PDF'}</span>
           </button>
         </div>
       </div>
@@ -378,7 +378,7 @@ export function LibraryBookshelf({
             onClick={onImportPdf}
             className="primary-btn min-h-12 px-4 md:min-h-9"
           >
-            {isAndroid ? 'Chọn PDF qua SAF' : 'Nhập sách PDF đầu tiên'}
+            {isAndroid ? 'Chọn một hoặc nhiều PDF qua SAF' : 'Nhập sách PDF đầu tiên'}
           </button>
         </div>
       ) : filteredBooks.length === 0 ? (
@@ -529,7 +529,7 @@ export function LibraryBookshelf({
                   </button>
 
                   {confirmDeleteId === book.id ? (
-                    <div className="flex items-center gap-1">
+                    <div className="flex flex-wrap items-center gap-1">
                       <button
                         type="button"
                         disabled={isDeletingBook}
