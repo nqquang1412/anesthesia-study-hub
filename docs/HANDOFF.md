@@ -1,12 +1,12 @@
 # Handoff, Quy trình Kỹ thuật & TODO List — Anesthesia Study Hub RS
 
-> **Cập nhật lần cuối:** 2026-12-12 · Wave 0 đang chờ nghiệm thu trên Xiaomi và Google Drive.
+> **Cập nhật lần cuối:** 2026-12-13 · Đã kiểm tra giao diện Xiaomi. Wave 0 còn chờ nghiệm thu Google Drive hai chiều.
 > **Ngôn ngữ làm việc (`PO-20`):** Trao đổi & tài liệu tiếng Việt; giữ nguyên thuật ngữ y khoa và định danh kỹ thuật tiếng Anh (`FSRS-5`, `SAF`, `PDFium`, `OAuth`, `non-CDS`, v.v.).  
 > **Mục đích:** Tài liệu bàn giao sống để Codex hoặc bất kỳ AI agent / kỹ sư nào mở repo lên là nắm ngay hiện trạng, cách build/test an toàn, các bug đang mở và thứ tự việc cần làm.
 
 ---
 
-## 1. Ảnh chụp Trạng thái Hiện tại (`2026-12-12`)
+## 1. Ảnh chụp Trạng thái Hiện tại (`2026-12-13`)
 
 - **Mốc mã nguồn P0** trên nhánh `codex/wave-0-p0` là `62c5488`, tách từ `main` tại `26e6edb`. Bản build dùng mã nguồn của mốc này trước khi tạo commit.
 - **Trạng thái Git** tại thời điểm kiểm tra là `main...origin/main [ahead 13]`. Năm thay đổi UI v2 chưa commit trong checkout gốc thuộc nhánh `feat/ui-v2-wave-1-tokens` và không nằm trong các bản build P0.
@@ -35,6 +35,13 @@
 - Đã đối chiếu tên JS/CSS nhúng trong cả ba bản build với `dist/` của Wave 0. Bản Portable trỏ về thư mục dự án gốc bằng `ash-project-root.txt` UTF-8 không BOM.
 - Xiaomi `fc1221ce` đã cập nhật bằng `adb install -r` ngày 12/12. SHA-256 của `base.apk` trên máy trùng bản ARM64 ở trên. `firstInstallTime` vẫn là `2026-12-11 20:24:01`. Lần khởi động khi máy còn khóa báo `COLD`, `TotalTime=174 ms`, chưa dùng làm số đo giao diện.
 - Trên Windows, tiến trình Portable phản hồi sau 5 giây, Working Set 46,42 MiB. Tiến trình thứ hai thoát với mã 0 và tiến trình đầu vẫn chạy. Chưa xác minh trực tiếp hộp thoại chọn ZIP trên Windows.
+
+### Kiểm tra giao diện Xiaomi ngày 13/12
+
+- Đối chiếu lại SHA-256 của APK trên thiết bị với bản ARM64. Từ Tổng quan, bấm **Thêm bộ câu hỏi** để mở Học liệu. Sau khi chuyển sang tab khác, mở **Tìm nhanh**, tìm một chuỗi không có kết quả rồi bấm **Thêm bộ câu hỏi**. Cả hai lần đều vào đúng tab, có nút chọn ZIP qua SAF và không có ô nhập đường dẫn Windows.
+- Khi chuyển từ tối sang sáng, Android bật cả `LIGHT_STATUS_BARS` và `LIGHT_NAVIGATION_BARS`. Sau khi chuyển về tối, cả hai cờ đều tắt. Đã trả ứng dụng về giao diện tối ban đầu.
+- Trong Tìm nhanh, bàn phím chiếm 833 px cuối màn hình. WebView co từ 2400 xuống 1567 px, trùng mép trên bàn phím. Ô tìm kiếm nhận được văn bản. Khi đóng, WebView trở lại 2400 px và `mInputShown=false`.
+- Cuối lượt kiểm tra, ứng dụng vẫn chạy cùng PID, `TOTAL PSS=119492 KB` tại tab Đồng bộ & Sao lưu. Không thực hiện đăng nhập, đăng xuất hay bấm đồng bộ thay PO.
 
 ---
 
@@ -155,7 +162,7 @@
 
 ### Còn chờ nghiệm thu Wave 0
 
-- Chưa xác minh đồng bộ Google Drive hai chiều giữa Windows Portable và Xiaomi. Chỉ cập nhật gate report và push sau khi nghiệm thu thực tế.
+- Trên Xiaomi, giao diện đã hiện **Đồng bộ ngay** và **Đăng xuất**. Trên Windows, lần đối chiếu chỉ đọc ngày 13/12 vẫn cho thấy `sync_status=disabled`, chưa có lần đồng bộ thành công. Chỉ cập nhật gate report và push sau khi nghiệm thu thực tế.
 - Mốc đối chiếu cục bộ trước khi thử Drive nằm tại `data/qa/wave-0-before-drive.json` trong dự án gốc, ngoài Git. Đã xác minh SHA-256 của 6 PDF khớp SQLite. Windows có 109 sự kiện chờ gửi, 0 sự kiện đã áp dụng, 0 bookmark và 2 highlight còn hiệu lực. Drive đang tắt tại thời điểm ghi mốc.
 - Khi Portable khởi động, ứng dụng tự nộp một phiên Exam 60 câu đã quá hạn (`submission_reason=timeout`). Hàng đợi tăng lên 170 sự kiện, gồm thêm 60 `review_log` và 1 `session_completed`. Lần đối chiếu ngay sau đó ghi nhận 6/6 sách giữ nguyên metadata, chưa đồng bộ Drive.
 - So sánh từng sách theo `file_sha256`. Kiểm tra `title`, `authors`, `citation_aliases_json`, `page_label_offset`, `page_count` và `updated_ms`. Cho phép `drive_file_id` và `last_opened_ms` thay đổi trong lúc đồng bộ và đọc sách.
@@ -186,8 +193,10 @@
 - [x] **Kiểm chứng phát hành tự động:** Chạy `.\scripts\verify-slice4-release.ps1` (`SLICE4_VERIFY_PASS=True`), `apksigner verify` (SHA-1 khớp `B2:9C:7E:...`), và quét nhị phân xác nhận Desktop Client Secret không lọt vào Android `.so`.
 - [ ] **Cài cập nhật APK lên điện thoại thật (`fc1221ce`) & test đồng bộ 2 chiều qua mạng thật:**
   - [x] Cài đè APK ARM64, kiểm tra SHA-256 bản đã cài và xác nhận thời điểm cài lần đầu không đổi.
-  - [ ] Kiểm chứng UI mới từ `9a04db4` (status/nav bar light/dark + `adjustResize` khi mở bàn phím).
-  - [ ] Đăng nhập Google Drive trên Windows Portable & Android Xiaomi (`0` lỗi `DEVELOPER_ERROR`).
+  - [x] Kiểm chứng thanh trạng thái, thanh điều hướng sáng/tối và `adjustResize` trên Xiaomi.
+  - [x] Kiểm chứng mở lại Học liệu qua Tìm nhanh trên Xiaomi sau khi đổi tab thủ công.
+  - [x] Xác nhận Xiaomi hiển thị trạng thái đã đăng nhập Google Drive.
+  - [ ] PO đăng nhập Google Drive trên Windows Portable bằng cùng tài khoản và xác nhận không có lỗi `DEVELOPER_ERROR`.
   - [ ] Đồng bộ chiều đi (Win → Drive), đưa 6 sách sang Android (Multi-SAF + 1 chạm sync hoặc tải thử cuốn `649 MB` từ Drive), tạo bookmark/highlight mới trên Android → đồng bộ ngược về Windows và xác nhận **metadata 6 sách trên Windows giữ nguyên 100%**.
 - [ ] **Hoàn tất phát hành nhánh `main`:** Cập nhật `docs/benchmarks/v1.0.x-hardening-gate-report.md`, cập nhật lại `docs/HANDOFF.md`, kiểm tra `git ls-files '*.jks' '*.keystore' '*keystore.properties' '.env.local'` rỗng, commit sạch và chạy `git push origin main`.
 
