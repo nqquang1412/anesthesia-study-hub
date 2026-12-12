@@ -1,6 +1,6 @@
 # Handoff, Quy trình Kỹ thuật & TODO List — Anesthesia Study Hub RS
 
-> **Cập nhật lần cuối:** `2026-12-12` (theo trạng thái thực tế trên `main`)  
+> **Cập nhật lần cuối:** 2026-12-12 · Wave 0 đang chờ nghiệm thu trên Xiaomi và Google Drive.
 > **Ngôn ngữ làm việc (`PO-20`):** Trao đổi & tài liệu tiếng Việt; giữ nguyên thuật ngữ y khoa và định danh kỹ thuật tiếng Anh (`FSRS-5`, `SAF`, `PDFium`, `OAuth`, `non-CDS`, v.v.).  
 > **Mục đích:** Tài liệu bàn giao sống để Codex hoặc bất kỳ AI agent / kỹ sư nào mở repo lên là nắm ngay hiện trạng, cách build/test an toàn, các bug đang mở và thứ tự việc cần làm.
 
@@ -8,28 +8,33 @@
 
 ## 1. Ảnh chụp Trạng thái Hiện tại (`2026-12-12`)
 
-- **Nhánh & Commit:** `main` · **`HEAD = e99c62c`** (`docs(handoff): add AGENTS.md and live docs/HANDOFF.md for Codex continuity`; mốc code gần nhất **`9a04db4`** `feat(ui): checkpoint navigation and platform polish`, `2026-12-12 00:15:19 +0700`).
-- **So với remote:** `main...origin/main [ahead 12]` (chưa push 12 commit lên GitHub).
+- **Mốc mã nguồn P0** trên nhánh `codex/wave-0-p0` là `62c5488`, tách từ `main` tại `26e6edb`. Bản build dùng mã nguồn của mốc này trước khi tạo commit.
+- **Trạng thái Git** tại thời điểm kiểm tra là `main...origin/main [ahead 13]`. Năm thay đổi UI v2 chưa commit trong checkout gốc thuộc nhánh `feat/ui-v2-wave-1-tokens` và không nằm trong các bản build P0.
 - **Tag & Phiên bản:** Tag gần nhất `v0.1.0`; `version` trong `package.json`, `src-tauri/Cargo.toml` và `src-tauri/tauri.conf.json` vẫn giữ nguyên `"0.1.0"` theo quyết định hiện tại của Product Owner (`PO`).
 
-### Kết quả kiểm thử tự động đã xác minh trên mốc code `9a04db4`
+### Kết quả kiểm thử tự động đã xác minh trên mốc code `62c5488`
 
 | Kiểm tra | Lệnh | Kết quả |
 | :--- | :--- | :--- |
 | Rust workspace tests | `cargo test --workspace` | **PASS — 166/166** (`ash-app`: 42, `ash-core`: 94, `ash-storage`: 9, `ash-sync`: 21) |
 | Rust linter | `cargo clippy --workspace --all-targets -- -D warnings` | **PASS — 0 warnings** |
 | TypeScript | `npx tsc --noEmit` | **PASS — 0 lỗi** |
-| Frontend Vitest | `Remove-Item Env:CI -ErrorAction SilentlyContinue; npm test -- --run` | **PASS — 19/19 file, 117/117 tests** (`4.94s`) |
-| Android Bridge JUnit | `.\gradlew.bat :ash-android-bridge:testDebugUnitTest --no-daemon` | **PASS — BUILD SUCCESSFUL** |
-| Quét TODO / stub | Tìm `TODO`/`FIXME`/`HACK`/`todo!`/`unimplemented!` | **0 kết quả** trong `src/`, `crates/`, `src-tauri/src/` |
+| Frontend Vitest | `Remove-Item Env:CI -ErrorAction SilentlyContinue; npm test -- --run` | **PASS — 19/19 file, 120/120 tests** |
+| Android Bridge JUnit | `.\gradlew.bat :ash-android-bridge:testDebugUnitTest --no-daemon` | **PASS — 9/9** |
+| Cổng phát hành | `.\scripts\verify-slice4-release.ps1` | **`SLICE4_VERIFY_PASS=True`** · 13 tệp ngoại tuyến, 8 font WOFF2 |
 
-> [!WARNING]
-> **Cảnh báo lệch commit của file build trên đĩa (`Stale Binaries`):**
-> - `dist-portable\AnesthesiaStudyHub\ash-app.exe` (`11,483,136` B, `2026-12-11 20:16:44`)
-> - `src-tauri\gen\android\app\build\outputs\apk\arm64\release\app-arm64-release.apk` (`21,492,711` B, `2026-12-11 20:19:05` — đang cài trên máy `fc1221ce`)
-> - `src-tauri\gen\android\app\build\outputs\apk\x86_64\release\app-x86_64-release.apk` (`23,226,601` B, `2026-12-11 20:19:05`)
->
-> Các nhị phân này được build từ commit **`cdd3548`**, **chưa bao gồm commit `9a04db4`** (đổi màu status/nav bar Android, `adjustResize`, tinh chỉnh điều hướng UI). Cần rebuild & cài lại APK trước khi nghiệm thu Chặng 1.
+### Bản nghiệm thu Wave 0 tại thư mục dự án gốc
+
+| Tệp | Dung lượng (byte) | SHA-256 |
+|---|---:|---|
+| `dist-portable\AnesthesiaStudyHub\ash-app.exe` | 11.498.496 | `fed2204161776262329e04155f14ec6e2f5584edc2986507422bb742fa2eaefe` |
+| `app-arm64-release.apk` | 21.525.503 | `38b923229ade5106b38a56489bfe7f9447ab92b10dfdc94867a659462b3377b5` |
+| `app-x86_64-release.apk` | 23.259.393 | `88e68ff33a078e2902f374e52be15ab60378259e26c21b7fb7f88330262e00f8` |
+
+- Hai APK nằm trong `src-tauri\gen\android\app\build\outputs\apk\<abi>\release\`. Chữ ký v2 và SHA-1 khớp chứng chỉ release, ELF và ZIP đạt 16 KiB. Bốn thư viện `.so` không có dấu hiệu Desktop Client Secret khi quét tĩnh.
+- Đã đối chiếu tên JS/CSS nhúng trong cả ba bản build với `dist/` của Wave 0. Bản Portable trỏ về thư mục dự án gốc bằng `ash-project-root.txt` UTF-8 không BOM.
+- Xiaomi `fc1221ce` đã cập nhật bằng `adb install -r` ngày 12/12. SHA-256 của `base.apk` trên máy trùng bản ARM64 ở trên. `firstInstallTime` vẫn là `2026-12-11 20:24:01`. Lần khởi động khi máy còn khóa báo `COLD`, `TotalTime=174 ms`, chưa dùng làm số đo giao diện.
+- Trên Windows, tiến trình Portable phản hồi sau 5 giây, Working Set 46,42 MiB. Tiến trình thứ hai thoát với mã 0 và tiến trình đầu vẫn chạy. Chưa xác minh trực tiếp hộp thoại chọn ZIP trên Windows.
 
 ---
 
@@ -141,41 +146,46 @@
 
 ## 5. Bug Đã Phát hiện & Hạn chế Hiện tại (`Known Bugs & Limitations`)
 
-### Bug & Vấn đề Mở (đã đối chiếu mã nguồn trên `9a04db4`)
-1. **Nhị phân Release & APK trên máy điện thoại cũ hơn `HEAD` (`cdd3548` vs `9a04db4`):** Chưa rebuild và chưa chạy lại `verify-slice4-release.ps1` sau commit `9a04db4`.
-2. **Đồng bộ Google Drive 2 chiều thực chiến qua mạng thật chưa chạy:** Mới test unit/mock + nhúng OAuth tĩnh; chưa xác minh đăng nhập + đồng bộ thật giữa `dist-portable` và `M2012K11AG` cùng bộ 6 sách (`~1.81 GiB`).
-3. **Bug kẹt tab `Học liệu` trong `SettingsView` (phát sinh từ `9a04db4`):**
-   - Vị trí: `src/App.tsx` (`#L111-L135`) và `src/features/settings/SettingsView.tsx` (`#L57-L59`).
-   - Nguyên nhân: `handleOpenContentSettings()` gọi `setSettingsTab('general')` rồi `setSettingsTab('content')` trong cùng React render batch, nên prop `initialTab` không đổi giá trị. Nếu người dùng đã từng mở `Học liệu`, tự bấm qua tab khác (vd. `Chung`/`Đồng bộ`), rồi bấm mở `Học liệu` lại từ `Ctrl+K`/Dashboard, `useEffect(() => setActiveTab(initialTab), [initialTab])` không kích hoạt lại. *(Sửa gọn bằng `settingsTabSeq` hoặc callback mở tab kèm counter.)*
-4. **UI Đồng bộ không hiển thị số sự kiện bị hoãn (`eventsDeferred`):**
-   - Vị trí: `src/features/settings/SyncAndBackupPanel.tsx` (`#L608-L616`, `#L753-L761`); backend đã tính đủ tại `crates/ash-sync/src/merge.rs` (`#L373-L390`).
-   - Tác động: Khi cài mới trên Android và đồng bộ trước khi nhập gói GMHS `.zip` / 6 PDF, UI chỉ hiện `Áp dụng: 0` mà không báo đang hoãn N sự kiện chờ học liệu gốc.
-5. **Khử trùng upload sách trên Drive không lưu `drive_file_id` cục bộ:**
-   - Vị trí: `crates/ash-sync/src/drive.rs` (`#L809-L835`). Khi thấy sách đã có trên Drive theo `ashSha256`, hàm trả `drive_file_id_to_persist: None` thay vì `Some(found.id)`, nên `library_books.drive_file_id` vẫn là `NULL`.
-6. **Upload sách lớn (`649 MB`) gửi một lượt `PUT` duy nhất, chưa chia chunk nối tiếp & chưa có thanh tiến trình:**
+### Đã sửa và kiểm thử tự động tại `62c5488`
+
+- `settingsTabSeq` giúp mở lại Học liệu sau khi đổi tab thủ công. Test đi từ Dashboard rồi mở lại bằng `Ctrl+K`.
+- Báo cáo Drive và ZIP hiển thị `eventsDeferred`. Nếu có sự kiện tạm hoãn, ứng dụng nhắc nhập GMHS `.zip` hoặc bổ sung PDF rồi đồng bộ lại.
+- Nhánh tìm thấy sách trùng `ashSha256` lưu `Some(found.id)`, giữ nguyên `updated_ms` và không tải lên thêm bản sao.
+- Windows File Picker điền đường dẫn vào ô nhập GMHS. Bấm `Nhập gói` để nhập. Hủy chọn vẫn giữ đường dẫn cũ. Android tiếp tục dùng SAF.
+
+### Còn chờ nghiệm thu Wave 0
+
+- Chưa xác minh đồng bộ Google Drive hai chiều giữa Windows Portable và Xiaomi. Chỉ cập nhật gate report và push sau khi nghiệm thu thực tế.
+- Mốc đối chiếu cục bộ trước khi thử Drive nằm tại `data/qa/wave-0-before-drive.json` trong dự án gốc, ngoài Git. Đã xác minh SHA-256 của 6 PDF khớp SQLite. Windows có 109 sự kiện chờ gửi, 0 sự kiện đã áp dụng, 0 bookmark và 2 highlight còn hiệu lực. Drive đang tắt tại thời điểm ghi mốc.
+- Khi Portable khởi động, ứng dụng tự nộp một phiên Exam 60 câu đã quá hạn (`submission_reason=timeout`). Hàng đợi tăng lên 170 sự kiện, gồm thêm 60 `review_log` và 1 `session_completed`. Lần đối chiếu ngay sau đó ghi nhận 6/6 sách giữ nguyên metadata, chưa đồng bộ Drive.
+- So sánh từng sách theo `file_sha256`. Kiểm tra `title`, `authors`, `citation_aliases_json`, `page_label_offset`, `page_count` và `updated_ms`. Cho phép `drive_file_id` và `last_opened_ms` thay đổi trong lúc đồng bộ và đọc sách.
+
+### Vấn đề P1
+
+1. **Upload sách lớn (`649 MB`) gửi một lượt `PUT` duy nhất, chưa chia chunk nối tiếp & chưa có thanh tiến trình:**
    - Vị trí: `crates/ash-sync/src/drive.rs` (`#L849-L888`), `crates/ash-sync/src/winhttp.rs` (`#L217-L233`), `AshGoogleAuthPlugin.kt` (`#L181-L198`). Nếu rớt mạng giữa chừng phải tải lại từ đầu và không báo `%` trên UI.
-7. **Đăng nhập Google Desktop không có nút Hủy trong app:**
+2. **Đăng nhập Google Desktop không có nút Hủy trong app:**
    - Vị trí: `crates/ash-sync/src/oauth.rs` (`#L508-L515`). Chờ callback `180` giây; nếu lỡ đóng tab trình duyệt thay vì bấm Cancel, UI khóa `isBusy` tới hết timeout.
 
 ### Hạn chế UX / Nền tảng đã biết
 - **Android SAF lọc 3 authority hệ thống** (`SafValidators.kt#L12-L24`: `externalstorage`, `downloads`, `media`): trên Xiaomi MIUI/HyperOS, phải chọn PDF/ZIP qua **Bộ nhớ trong / Tải xuống (Downloads)** chuẩn Android thay vì mục "Quản lý tệp" riêng của hãng hay mục Drive.
 - **Trình đọc PDF trên Android chưa có chụm 2 ngón (`pinch-to-zoom`):** `usePdfReaderShortcuts.ts#L62-L89` mới xử lý `Ctrl+Wheel`; hiện zoom qua nút `+`/`-`.
-- **Windows nhập gói GMHS `.zip` chưa có nút chọn tệp native:** `SettingsView.tsx#L607-L629` đang dùng ô text nhập đường dẫn (dù `win_dialog::pick_zip_open_dialog` đã có sẵn).
-- **Báo cáo Gate & Git:** `docs/benchmarks/v1.0.x-hardening-gate-report.md` còn ở mốc `724ecd0`; `main` còn `12` commit chưa push.
+- **Báo cáo Gate & Git** vẫn chờ kiểm chứng thực tế. Báo cáo tại `docs/benchmarks/v1.0.x-hardening-gate-report.md` phản ánh đợt offline ở `724ecd0`.
 
 ---
 
 ## 6. TODO List theo Ưu tiên (`P0` → `P1` → `P2`)
 
 ### P0 — Chốt trọn Chặng 1 (`v1.0.x`)
-- [ ] **Sửa các bug nhẹ trước lượt build cuối (tùy PO duyệt):**
-  - [ ] Fix kẹt `initialTab` trong `SettingsView.tsx` / `App.tsx`.
-  - [ ] Hiển thị `eventsDeferred` trong `SyncAndBackupPanel.tsx` (`+ nhắc nhập GMHS .zip / 6 PDF nếu > 0`).
-  - [ ] Lưu `drive_file_id_to_persist: Some(found.id)` khi khử trùng upload sách ở `drive.rs`.
-  - [ ] *(Tùy chọn)* Thêm nút `Chọn tệp .zip` qua Windows File Picker cho tab `Học liệu` ở `SettingsView.tsx`.
-- [ ] **Rebuild nhị phân sạch trên `HEAD` mới nhất:** Chạy `.\scripts\package-windows-portable.ps1 -Build` và build lại 2 APK Release Android (`--features tauri/custom-protocol`, ký `release-upload.jks`).
-- [ ] **Kiểm chứng phát hành đầy đủ:** Chạy `.\scripts\verify-slice4-release.ps1` (`SLICE4_VERIFY_PASS=True`), `apksigner verify` (SHA-1 khớp `B2:9C:7E:...`), và quét nhị phân xác nhận Desktop Client Secret không lọt vào Android `.so`.
+- [x] **Sửa ba lỗi P0 và bổ sung File Picker theo phương án A.**
+  - [x] Fix kẹt `initialTab` trong `SettingsView.tsx` / `App.tsx`.
+  - [x] Hiển thị `eventsDeferred` trong `SyncAndBackupPanel.tsx` (`+ nhắc nhập GMHS .zip / 6 PDF nếu > 0`).
+  - [x] Lưu `drive_file_id_to_persist: Some(found.id)` khi khử trùng upload sách ở `drive.rs`.
+  - [x] Thêm nút `Chọn tệp .zip` qua Windows File Picker cho tab `Học liệu` ở `SettingsView.tsx`.
+- [x] **Rebuild nhị phân sạch từ mã P0:** Chạy `.\scripts\package-windows-portable.ps1 -Build` và build lại 2 APK Release Android (`--features tauri/custom-protocol`, ký `release-upload.jks`).
+- [x] **Kiểm chứng phát hành tự động:** Chạy `.\scripts\verify-slice4-release.ps1` (`SLICE4_VERIFY_PASS=True`), `apksigner verify` (SHA-1 khớp `B2:9C:7E:...`), và quét nhị phân xác nhận Desktop Client Secret không lọt vào Android `.so`.
 - [ ] **Cài cập nhật APK lên điện thoại thật (`fc1221ce`) & test đồng bộ 2 chiều qua mạng thật:**
+  - [x] Cài đè APK ARM64, kiểm tra SHA-256 bản đã cài và xác nhận thời điểm cài lần đầu không đổi.
   - [ ] Kiểm chứng UI mới từ `9a04db4` (status/nav bar light/dark + `adjustResize` khi mở bàn phím).
   - [ ] Đăng nhập Google Drive trên Windows Portable & Android Xiaomi (`0` lỗi `DEVELOPER_ERROR`).
   - [ ] Đồng bộ chiều đi (Win → Drive), đưa 6 sách sang Android (Multi-SAF + 1 chạm sync hoặc tải thử cuốn `649 MB` từ Drive), tạo bookmark/highlight mới trên Android → đồng bộ ngược về Windows và xác nhận **metadata 6 sách trên Windows giữ nguyên 100%**.
