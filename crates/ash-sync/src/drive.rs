@@ -814,7 +814,7 @@ impl<'a, H: SyncHttpClient, S: OAuthTokenStore> GoogleDriveClient<'a, H, S> {
             return Ok(BookUploadHttpOutput {
                 root_folder_id: root_id,
                 entry: RemoteBookEntry {
-                    drive_file_id: found.id,
+                    drive_file_id: found.id.clone(),
                     name: found.name,
                     size_bytes: found
                         .size
@@ -830,7 +830,7 @@ impl<'a, H: SyncHttpClient, S: OAuthTokenStore> GoogleDriveClient<'a, H, S> {
                     ash_sha256: Some(prepared.file_sha256.clone()),
                     local_present: true,
                 },
-                drive_file_id_to_persist: None,
+                drive_file_id_to_persist: Some(found.id),
             });
         }
 

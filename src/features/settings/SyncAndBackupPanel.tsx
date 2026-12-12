@@ -29,6 +29,20 @@ export interface SyncAndBackupPanelProps {
   onDataChanged?: () => void;
 }
 
+function ApplyDetails({ report }: { report: SyncApplyReport }) {
+  return (
+    <>
+      {' · '}{report.eventsSkipped} bỏ qua · {report.fsrsCardsReplayed} FSRS tính lại · {report.sessionsImported} phiên học
+      {' · '}Tạm hoãn: {report.eventsDeferred}
+      {report.eventsDeferred > 0 && (
+        <div role="status" style={{ color: 'var(--text-primary)' }}>
+          Hãy nhập gói GMHS .zip hoặc bổ sung các sách còn thiếu trong bộ 6 PDF, rồi đồng bộ lại.
+        </div>
+      )}
+    </>
+  );
+}
+
 function formatBytesVi(bytes: number): string {
   if (!Number.isFinite(bytes) || bytes < 0) {
     return '0 B';
@@ -124,8 +138,9 @@ export function SyncAndBackupPanel({ onDataChanged }: SyncAndBackupPanelProps) {
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
   const [localExportResult, setLocalExportResult] = useState<LocalSyncExportResult | null>(null);
-  const [applyReport, setApplyReport] = useState<SyncApplyReport | null>(null);
-  const [cloudRunReport, setCloudRunReport] = useState<SyncRunReport | null>(null);
+  const [lastReport, setLastReport] = useState<SyncApplyReport | SyncRunReport | null>(null);
+  const cloudRunReport = lastReport && 'applyReport' in lastReport ? lastReport : null;
+  const applyReport = lastReport && 'eventsApplied' in lastReport ? lastReport : null;
   const [autoBackupOutcome, setAutoBackupOutcome] = useState<AutoBackupOutcome | null>(null);
   const [dialogBackupResult, setDialogBackupResult] = useState<BackupResult | null>(null);
   const [dialogRestoreResult, setDialogRestoreResult] = useState<RestoreResult | null>(null);
@@ -233,7 +248,7 @@ export function SyncAndBackupPanel({ onDataChanged }: SyncAndBackupPanelProps) {
         setStatusMessage('Đã hủy nhập gói đồng bộ');
         return;
       }
-      setApplyReport(report);
+      setLastReport(report);
       setStatusMessage(
         `Đã hợp nhất ${report.eventsApplied} sự kiện và tính lại ${report.fsrsCardsReplayed} thẻ FSRS`,
       );
@@ -263,7 +278,7 @@ export function SyncAndBackupPanel({ onDataChanged }: SyncAndBackupPanelProps) {
       }
       setSyncStatus(updated);
       setRemoteBooks(null);
-      setCloudRunReport(null);
+      setLastReport(null);
       setStatusMessage('Đã đăng xuất khỏi Google Drive');
     });
 
@@ -274,8 +289,7 @@ export function SyncAndBackupPanel({ onDataChanged }: SyncAndBackupPanelProps) {
         if (unmountedRef.current) {
           return;
         }
-        setCloudRunReport(report);
-        setApplyReport(report.applyReport);
+        setLastReport(report);
         setStatusMessage(
           `Đã đồng bộ Google Drive (đẩy ${report.uploadedEvents}, nhận ${report.pulledEnvelopes} gói)`,
         );
@@ -302,7 +316,7 @@ export function SyncAndBackupPanel({ onDataChanged }: SyncAndBackupPanelProps) {
         if (unmountedRef.current) {
           return;
         }
-        setApplyReport(report);
+        setLastReport(report);
         setStatusMessage(`Đã tải lại ${report.eventsApplied} sự kiện từ Google Drive`);
         onDataChanged?.();
       } finally {
@@ -347,7 +361,7 @@ export function SyncAndBackupPanel({ onDataChanged }: SyncAndBackupPanelProps) {
         try {
           const report = await ashApi.syncGoogleRunNow();
           if (!unmountedRef.current && report?.applyReport) {
-            setCloudRunReport(report);
+            setLastReport(report);
             msg += ` · Đã đồng bộ metadata/ghi chú (+${report.applyReport.eventsApplied})`;
           }
         } catch {
@@ -612,6 +626,7 @@ export function SyncAndBackupPanel({ onDataChanged }: SyncAndBackupPanelProps) {
               style={{ color: 'var(--ok)' }}
             >
               Đẩy: {cloudRunReport.uploadedEvents} sự kiện, {cloudRunReport.uploadedBlobs} media · Kéo: {cloudRunReport.pulledEnvelopes} gói · Áp dụng: {cloudRunReport.applyReport.eventsApplied}
+              <ApplyDetails report={cloudRunReport.applyReport} />
             </div>
           )}
 
@@ -756,7 +771,8 @@ export function SyncAndBackupPanel({ onDataChanged }: SyncAndBackupPanelProps) {
               data-testid="sync-apply-report"
               style={{ color: 'var(--ok)' }}
             >
-              Hợp nhất: {applyReport.envelopesProcessed} gói · +{applyReport.eventsApplied} áp dụng · {applyReport.eventsSkipped} bỏ qua · {applyReport.fsrsCardsReplayed} FSRS tính lại · {applyReport.sessionsImported} phiên học
+              Hợp nhất: {applyReport.envelopesProcessed} gói · +{applyReport.eventsApplied} áp dụng
+              <ApplyDetails report={applyReport} />
             </div>
           )}
         </div>

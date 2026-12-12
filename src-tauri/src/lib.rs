@@ -310,6 +310,7 @@ pub fn run() {
             commands::spike::spike_pick_and_import_pdf,
             commands::spike::spike_seal_unseal_self_check,
             commands::slice1::qbank_import_gmhs_zip,
+            commands::slice1::qbank_pick_gmhs_zip_windows,
             commands::slice1::qbank_pick_and_import_gmhs_zip_android,
             commands::slice1::qbank_get_stats,
             commands::slice1::qbank_search_fts,

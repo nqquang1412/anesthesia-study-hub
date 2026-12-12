@@ -53,6 +53,7 @@ export function App() {
 
   const [activeSection, setActiveSection] = useState<AppSection>('dashboard');
   const [settingsTab, setSettingsTab] = useState<SettingsTab>('general');
+  const [settingsTabSeq, setSettingsTabSeq] = useState(0);
   const activeSectionRef = useRef<AppSection>(activeSection);
   activeSectionRef.current = activeSection;
   const [theme, setTheme] = useState<'dark' | 'light'>(getInitialTheme);
@@ -106,12 +107,15 @@ export function App() {
     }
   }, [isExamFocused]);
 
-  const handleSelectSection = useCallback((nextSection: AppSection) => {
+  const handleSelectSection = useCallback((nextSection: AppSection, tab: SettingsTab = 'general') => {
     if (isExamFocusedRef.current) {
       return;
     }
     setActiveSection(nextSection);
-    if (nextSection === 'settings') setSettingsTab('general');
+    if (nextSection === 'settings') {
+      setSettingsTab(tab);
+      setSettingsTabSeq((seq) => seq + 1);
+    }
     setSelectedQuestionId(null);
     setSelectedFlashcardId(null);
     setInitialSessionId(null);
@@ -130,8 +134,7 @@ export function App() {
   }, []);
 
   const handleOpenContentSettings = useCallback(() => {
-    handleSelectSection('settings');
-    setSettingsTab('content');
+    handleSelectSection('settings', 'content');
   }, [handleSelectSection]);
 
   useEffect(() => {
@@ -425,6 +428,7 @@ export function App() {
       {activeSection === 'settings' && (
         <SettingsView
           initialTab={settingsTab}
+          settingsTabSeq={settingsTabSeq}
           theme={theme}
           onToggleTheme={toggleTheme}
           serifReading={serifReading}

@@ -16,6 +16,8 @@ vi.mock('../lib/tauriApi', () => ({
     secretSealerSelfCheck: vi.fn(),
     spikeSealUnsealSelfCheck: vi.fn(),
     qbankImportGmhsZip: vi.fn(),
+    qbankPickGmhsZipWindows: vi.fn(),
+    srsGetQueueCounts: vi.fn(),
     qbankPickAndImportGmhsZipAndroid: vi.fn(),
     backupCreateArchive: vi.fn(),
     backupRestoreArchive: vi.fn(),
@@ -256,6 +258,7 @@ beforeEach(() => {
     buildMs: 3,
   });
   mockedApi.dashboardGetSnapshot.mockResolvedValue(makeAppSmokeSnapshot());
+  mockedApi.srsGetQueueCounts.mockResolvedValue(makeAppSmokeSnapshot().queue);
   mockedApi.syncGetStatus.mockResolvedValue({
     deviceId: 'device-smoke-1',
     syncStatus: 'disabled',
@@ -1152,7 +1155,8 @@ describe('App integration smoke', () => {
 });
 
 
-it('opens the question import panel directly from an empty dashboard', async () => {
+it('opens Học liệu from the dashboard and reopens it via Ctrl+K after a manual tab change', async () => {
+  vi.useFakeTimers();
   const snapshot = makeAppSmokeSnapshot();
   snapshot.queue.qbankTotalCount = 0;
   snapshot.queue.qbankDueCount = 0;
@@ -1160,6 +1164,9 @@ it('opens the question import panel directly from an empty dashboard', async () 
   snapshot.queue.flashcardDueCount = 0;
   snapshot.queue.totalDueCount = 0;
   snapshot.mastery.totalActive = 0;
+  mockedApi.srsGetQueueCounts.mockResolvedValue(snapshot.queue);
+  mockedApi.libraryListBooks.mockResolvedValue([]);
+  mockedApi.qbankSearchFts.mockResolvedValue([]);
   mockedApi.dashboardGetSnapshot.mockResolvedValue(snapshot);
   await act(async () => { root!.render(<App />); });
   const addQuestions = container!.querySelector('[data-testid="dash-cta-mcq-due"]') as HTMLButtonElement;
@@ -1168,4 +1175,60 @@ it('opens the question import panel directly from an empty dashboard', async () 
   expect(container!.querySelector('#settings-tab-content')?.getAttribute('aria-selected')).toBe('true');
   const panel = container!.querySelector('#settings-panel-content');
   expect(panel?.querySelector('section')?.getAttribute('aria-label')).toBe('Nhập bộ đề GMHS');
+
+  for (const tab of ['general', 'sync']) {
+    await act(async () => {
+      container!.querySelector<HTMLButtonElement>(`#settings-tab-${tab}`)!.click();
+    });
+    expect(container!.querySelector('#settings-panel-content')).toBeNull();
+    await act(async () => {
+      window.dispatchEvent(new KeyboardEvent('keydown', { key: 'k', ctrlKey: true, bubbles: true }));
+    });
+    await act(async () => {
+      const input = container!.querySelector<HTMLInputElement>('#cmdSearchInput')!;
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(input, 'xyzxyz');
+      input.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    await act(async () => { vi.advanceTimersByTime(150); });
+    const add = container!.querySelector<HTMLButtonElement>('dialog .primary-btn')!;
+    expect(add.textContent).toContain('Thêm bộ câu hỏi');
+    await act(async () => { add.click(); });
+    expect(container!.querySelector('#settings-tab-content')?.getAttribute('aria-selected')).toBe('true');
+  }
+});
+
+it('keeps a picked Windows ZIP until explicit import, including on cancel or dialog error', async () => {
+  const path = 'D:\\Học liệu\\GMHS.zip';
+  mockedApi.qbankPickGmhsZipWindows.mockResolvedValueOnce(path).mockResolvedValueOnce(null)
+    .mockRejectedValueOnce(new Error('Không mở được hộp thoại'));
+  mockedApi.qbankImportGmhsZip.mockResolvedValue({
+    runId: 'run1', releaseId: 1, catalogId: 'GMHS', catalogVersion: 1, replay: false,
+    newCount: 12, changedCount: 0, unchangedCount: 0, svgAssetCount: 0, srsCardsReset: 0,
+  });
+  await act(async () => { root!.render(<SettingsView initialTab="content" />); });
+  const button = (label: string) => Array.from(container!.querySelectorAll('button'))
+    .find((b) => b.textContent === label)!;
+  const input = container!.querySelector<HTMLInputElement>('#settings-gmhs-zip-input')!;
+  for (let i = 0; i < 3; i++) {
+    await act(async () => { button('Chọn tệp .zip').click(); });
+    expect(input.value).toBe(path);
+    if (i < 2) expect(container!.querySelector('[role="alert"]')).toBeNull();
+  }
+  expect(container!.querySelector('[role="alert"]')?.textContent).toContain('Không mở được hộp thoại');
+  expect(mockedApi.qbankImportGmhsZip).not.toHaveBeenCalled();
+  await act(async () => { button('Nhập gói').click(); });
+  expect(mockedApi.qbankImportGmhsZip).toHaveBeenCalledWith(path);
+  expect(container!.textContent).toContain('GMHS v1 · +12 mới');
+  expect(container!.querySelector('[role="alert"]')).toBeNull();
+});
+
+it('keeps the SAF picker and hides Windows path controls on Android', async () => {
+  mockedApi.spikeGetRuntimeInfo.mockResolvedValue({
+    platform: 'android', dataRoot: '/files/ash_data', booksDir: '/files/ash_data/library/books',
+    maxCacheBytes: 1024, maxOpenDocs: 2,
+  });
+  await act(async () => { root!.render(<SettingsView initialTab="content" />); });
+  expect(container!.textContent).toContain('Chọn bộ câu hỏi (.zip)');
+  expect(container!.textContent).not.toContain('Chọn tệp .zip');
+  expect(container!.querySelector('#settings-gmhs-zip-input')).toBeNull();
 });

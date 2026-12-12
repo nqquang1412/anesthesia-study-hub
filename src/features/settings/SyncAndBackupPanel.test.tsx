@@ -136,6 +136,22 @@ describe('SyncAndBackupPanel', () => {
     expect(onDataChanged).toHaveBeenCalledTimes(1);
     expect(panel.querySelector('[data-testid="sync-apply-report"]')?.textContent).toContain('+7 áp dụng');
     expect(panel.querySelector('[data-testid="sync-apply-report"]')?.textContent).toContain('3 FSRS tính lại');
+    expect(panel.textContent).toContain('Tạm hoãn: 0');
+    expect(panel.textContent).not.toContain('GMHS .zip');
+  });
+
+  it('explains deferred ZIP events when no events could be applied', async () => {
+    mockedApi.syncImportLocalZip.mockResolvedValue({
+      envelopesProcessed: 1, eventsApplied: 0, eventsSkipped: 0, eventsDeferred: 7,
+      blobsImported: 0, fsrsCardsReplayed: 0, sessionsImported: 0,
+    });
+    await act(async () => { root!.render(<SyncAndBackupPanel />); });
+    await act(async () => {
+      container!.querySelector<HTMLButtonElement>('[data-testid="sync-import-local-btn"]')!.click();
+    });
+    const report = container!.querySelector('[data-testid="sync-apply-report"]')!;
+    expect(report.textContent).toContain('Tạm hoãn: 7');
+    expect(report.textContent).toMatch(/GMHS \.zip.*6 PDF.*đồng bộ lại/);
   });
 
   it('displays_paused_after_restore_banner_with_resume_and_reset_actions', async () => {
@@ -209,7 +225,7 @@ describe('SyncAndBackupPanel', () => {
         envelopesProcessed: 2,
         eventsApplied: 5,
         eventsSkipped: 0,
-        eventsDeferred: 0,
+        eventsDeferred: 3,
         blobsImported: 1,
         fsrsCardsReplayed: 2,
         sessionsImported: 1,
@@ -275,6 +291,9 @@ describe('SyncAndBackupPanel', () => {
     expect(container!.querySelector('[data-testid="sync-cloud-run-report"]')?.textContent).toContain(
       'Đẩy: 4 sự kiện, 1 media',
     );
+    expect(container!.querySelector('[data-testid="sync-cloud-run-report"]')?.textContent)
+      .toMatch(/Tạm hoãn: 3.*GMHS \.zip.*6 PDF/);
+    expect(container!.textContent?.match(/GMHS \.zip/g)).toHaveLength(1);
 
     await act(async () => {
       (container!.querySelector('[data-testid="sync-drive-list-books-btn"]') as HTMLButtonElement).click();
@@ -483,6 +502,9 @@ describe('SyncAndBackupPanel', () => {
     expect(container!.querySelector('[role="alert"]')).toBeNull();
     expect(container!.textContent).toContain('Đã tải "Miller 9e" (120 trang)');
     expect(container!.textContent).toContain('Đã đồng bộ metadata/ghi chú (+4)');
+    expect(container!.querySelector('[data-testid="sync-cloud-run-report"]')?.textContent)
+      .toContain('Tạm hoãn: 0');
+    expect(container!.textContent).not.toContain('GMHS .zip');
   });
 
   it('keeps_book_download_success_and_skips_alert_if_auto_sync_after_download_fails', async () => {

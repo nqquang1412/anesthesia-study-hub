@@ -148,6 +148,19 @@ pub fn run_windows_dpapi_self_check(layout: &StorageLayout) -> Result<String, St
 }
 
 #[tauri::command]
+pub async fn qbank_pick_gmhs_zip_windows() -> Result<Option<String>, String> {
+    #[cfg(windows)]
+    {
+        let picked = tokio::task::spawn_blocking(crate::platform::win_dialog::pick_zip_open_dialog)
+            .await
+            .map_err(|e| format!("join pick_zip_open_dialog failed: {e}"))??;
+        Ok(picked.map(|path| path.display().to_string()))
+    }
+    #[cfg(not(windows))]
+    Err("Chỉ hỗ trợ chọn đường dẫn GMHS trên Windows".into())
+}
+
+#[tauri::command]
 pub async fn qbank_import_gmhs_zip(
     state: State<'_, AppState>,
     path: String,

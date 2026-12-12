@@ -1284,4 +1284,28 @@ fn remote_book_limit_allows_650mb_and_commit_upload_preserves_updated_ms() {
         .unwrap();
     assert_eq!(stored_drive_id.as_deref(), Some(uploaded.drive_file_id.as_str()));
     assert_eq!(stored_updated_ms, 0);
+
+    // Simulate a local import without a Drive association, but with edited metadata.
+    dev_a
+        .conn
+        .execute(
+            "UPDATE library_books SET drive_file_id = NULL, updated_ms = ?1 WHERE id = ?2",
+            rusqlite::params![now + 150, imported_a.book.id],
+        )
+        .unwrap();
+    let file_count = http.state.lock().unwrap().files.len();
+    let matched = client_a
+        .upload_book_pdf(&dev_a.conn, &dev_a.layout, &imported_a.book.id, now + 200)
+        .unwrap();
+    assert_eq!(http.state.lock().unwrap().files.len(), file_count);
+    assert_eq!(matched.drive_file_id, uploaded.drive_file_id);
+    let stored: (Option<String>, i64) = dev_a
+        .conn
+        .query_row(
+            "SELECT drive_file_id, updated_ms FROM library_books WHERE id = ?1",
+            [&imported_a.book.id],
+            |r| Ok((r.get(0)?, r.get(1)?)),
+        )
+        .unwrap();
+    assert_eq!(stored, (Some(uploaded.drive_file_id), now + 150));
 }

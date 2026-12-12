@@ -904,6 +904,7 @@ export const ashApi = {
   spikeSealUnsealSelfCheck: () => invoke<string>('spike_seal_unseal_self_check'),
 
   qbankImportGmhsZip: (path: string) => invoke<ImportSummary>('qbank_import_gmhs_zip', { path }),
+  qbankPickGmhsZipWindows: () => invoke<string | null>('qbank_pick_gmhs_zip_windows'),
   qbankPickAndImportGmhsZipAndroid: () =>
     invoke<ImportSummary>('qbank_pick_and_import_gmhs_zip_android'),
   qbankGetStats: () => invoke<QBankStats>('qbank_get_stats'),

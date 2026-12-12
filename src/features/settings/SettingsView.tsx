@@ -36,6 +36,7 @@ export interface SettingsViewProps {
   serifReading?: boolean;
   onToggleSerif?: () => void;
   initialTab?: SettingsTab;
+  settingsTabSeq?: number;
 }
 
 const SETTINGS_TABS: { id: SettingsTab; label: string }[] = [
@@ -53,10 +54,11 @@ export function SettingsView({
   serifReading = false,
   onToggleSerif,
   initialTab = 'general',
+  settingsTabSeq = 0,
 }: SettingsViewProps) {
   const [activeTab, setActiveTab] = useState<SettingsTab>(initialTab);
 
-  useEffect(() => setActiveTab(initialTab), [initialTab]);
+  useEffect(() => setActiveTab(initialTab), [initialTab, settingsTabSeq]);
 
   const [runtimeInfo, setRuntimeInfo] = useState<SpikeRuntimeInfo | null>(null);
   const [runtimeError, setRuntimeError] = useState<string | null>(null);
@@ -302,6 +304,17 @@ export function SettingsView({
         setKeystoreStatus(res);
       } catch (err) {
         setKeystoreStatus(`Lỗi: ${String(err)}`);
+      }
+    });
+
+  const handlePickGmhsPath = async () =>
+    runBusyAction(async () => {
+      setSlice1Error(null);
+      try {
+        const path = await ashApi.qbankPickGmhsZipWindows();
+        if (path !== null) setGmhsZipPath(path);
+      } catch (err) {
+        setSlice1Error(String(err));
       }
     });
 
@@ -591,6 +604,17 @@ export function SettingsView({
                   </div>
                 </div>
 
+                {runtimeInfo?.platform === 'windows' && (
+                  <button
+                    type="button"
+                    disabled={isBusy}
+                    onClick={() => void handlePickGmhsPath()}
+                    className="settings-btn-ghost"
+                  >
+                    <FolderOpen size={15} strokeWidth={1.5} aria-hidden="true" />
+                    <span>Chọn tệp .zip</span>
+                  </button>
+                )}
                 {runtimeInfo?.platform === 'android' && (
                   <button
                     type="button"
@@ -621,7 +645,7 @@ export function SettingsView({
                     onClick={() => void handleImportGmhsPath()}
                     className="settings-btn-primary shrink-0"
                   >
-                    <FolderOpen size={15} strokeWidth={1.5} aria-hidden="true" />
+                    <FileUp size={15} strokeWidth={1.5} aria-hidden="true" />
                     <span>Nhập gói</span>
                   </button>
                 </div>

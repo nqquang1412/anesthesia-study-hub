@@ -12,7 +12,7 @@ const PICKER_TITLE: &str = "Chọn tài liệu PDF\0";
 const IMAGE_FILTER_SPEC: &str =
     "Ảnh thẻ học (*.png;*.jpg;*.jpeg;*.webp)\0*.png;*.jpg;*.jpeg;*.webp\0\0";
 const IMAGE_PICKER_TITLE: &str = "Chọn ảnh cho thẻ học\0";
-const ZIP_FILTER_SPEC: &str = "Tệp đồng bộ / sao lưu ZIP (*.zip)\0*.zip\0\0";
+const ZIP_FILTER_SPEC: &str = "Tệp ZIP (*.zip)\0*.zip\0\0";
 const ZIP_OPEN_TITLE: &str = "Chọn tệp ZIP để nhập hoặc khôi phục\0";
 const ZIP_SAVE_TITLE: &str = "Lưu tệp ZIP\0";
 const ZIP_DEF_EXT: &str = "zip\0";
