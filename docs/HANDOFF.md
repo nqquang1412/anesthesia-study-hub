@@ -8,11 +8,11 @@
 
 ## 1. Ảnh chụp Trạng thái Hiện tại (`2026-12-12`)
 
-- **Nhánh & Commit:** `main` · **`HEAD = 9a04db4`** (`feat(ui): checkpoint navigation and platform polish`, `2026-12-12 00:15:19 +0700`).
-- **So với remote:** `main...origin/main [ahead 11]` (chưa push 11 commit lên GitHub).
+- **Nhánh & Commit:** `main` · **`HEAD = e99c62c`** (`docs(handoff): add AGENTS.md and live docs/HANDOFF.md for Codex continuity`; mốc code gần nhất **`9a04db4`** `feat(ui): checkpoint navigation and platform polish`, `2026-12-12 00:15:19 +0700`).
+- **So với remote:** `main...origin/main [ahead 12]` (chưa push 12 commit lên GitHub).
 - **Tag & Phiên bản:** Tag gần nhất `v0.1.0`; `version` trong `package.json`, `src-tauri/Cargo.toml` và `src-tauri/tauri.conf.json` vẫn giữ nguyên `"0.1.0"` theo quyết định hiện tại của Product Owner (`PO`).
 
-### Kết quả kiểm thử tự động đã xác minh trên `HEAD` (`9a04db4`)
+### Kết quả kiểm thử tự động đã xác minh trên mốc code `9a04db4`
 
 | Kiểm tra | Lệnh | Kết quả |
 | :--- | :--- | :--- |
@@ -67,6 +67,8 @@
 - Kế hoạch Chặng 1: [`docs/plans/2026-12-11-phase-1-hardening-win-android-refactor.md`](./plans/2026-12-11-phase-1-hardening-win-android-refactor.md)
 - Hướng dẫn Google Drive OAuth & Keystore: [`docs/guides/google-drive-oauth-setup.md`](./guides/google-drive-oauth-setup.md)
 - Báo cáo Gate Chặng 1 (đang phản ánh đợt offline `724ecd0`, cần cập nhật lại sau đợt live): [`docs/benchmarks/v1.0.x-hardening-gate-report.md`](./benchmarks/v1.0.x-hardening-gate-report.md)
+- Bộ mockup UI v2 (7 màn hình Desktop + Mobile): [`docs/design/mockups-v2/README.md`](./design/mockups-v2/README.md)
+- Hệ thống thiết kế & Lộ trình áp dụng UI v2 ít rủi ro: [`docs/design/2026-12-12-ui-v2-design-system-and-rollout-plan.md`](./design/2026-12-12-ui-v2-design-system-and-rollout-plan.md)
 
 ---
 
@@ -159,7 +161,7 @@
 - **Android SAF lọc 3 authority hệ thống** (`SafValidators.kt#L12-L24`: `externalstorage`, `downloads`, `media`): trên Xiaomi MIUI/HyperOS, phải chọn PDF/ZIP qua **Bộ nhớ trong / Tải xuống (Downloads)** chuẩn Android thay vì mục "Quản lý tệp" riêng của hãng hay mục Drive.
 - **Trình đọc PDF trên Android chưa có chụm 2 ngón (`pinch-to-zoom`):** `usePdfReaderShortcuts.ts#L62-L89` mới xử lý `Ctrl+Wheel`; hiện zoom qua nút `+`/`-`.
 - **Windows nhập gói GMHS `.zip` chưa có nút chọn tệp native:** `SettingsView.tsx#L607-L629` đang dùng ô text nhập đường dẫn (dù `win_dialog::pick_zip_open_dialog` đã có sẵn).
-- **Báo cáo Gate & Git:** `docs/benchmarks/v1.0.x-hardening-gate-report.md` còn ở mốc `724ecd0`; `main` còn `11` commit chưa push.
+- **Báo cáo Gate & Git:** `docs/benchmarks/v1.0.x-hardening-gate-report.md` còn ở mốc `724ecd0`; `main` còn `12` commit chưa push.
 
 ---
 
@@ -186,10 +188,17 @@
 - [ ] Viết script 1 lệnh `scripts/build-android-release.ps1` tự động toàn bộ chuỗi `npm run build` → `cargo build --features tauri/custom-protocol` → `jniLibs` → `gradlew` → `apksigner` + check secret.
 - [ ] Gợi ý rõ trên UI Android SAF chọn từ **Bộ nhớ trong / Tải xuống** nếu người dùng mở nhầm nguồn không hợp lệ.
 
-### P2 — Các Chặng Lộ trình Tiếp theo (mỗi chặng brainstorm spec riêng)
-- [ ] **Chặng 2 (`v1.1`):** Tìm kiếm toàn văn xuyên 6 giáo trình PDF (**Cross-Book FTS5**, `Ctrl+K`) với CSDL cache tái tạo riêng `data/db/pdf_search_cache.sqlite` (tách khỏi auto-backup & Drive).
-- [ ] **Chặng 3 (`v1.2`):** Ôn thi sâu (**Weak-Spot / Leeches / Cram Mode / Error Taxonomy**) & thẻ **Image Occlusion** cắt trực tiếp từ PDF.
-- [ ] **Chặng 4 (`v1.3`):** Đặc thù Gây mê Hồi sức (`non-CDS`): **Lưu đồ xử trí khủng hoảng OSCE** & **Sổ tay Công thức/Thuốc** cho phép tự chỉnh sửa.
+### Áp dụng Giao diện UI v2 theo Lộ trình Ít Rủi ro *(chỉ bắt đầu sau khi chốt xong `P0` / `Wave 0`)*
+> Tham chiếu chuẩn: [`docs/design/2026-12-12-ui-v2-design-system-and-rollout-plan.md`](./design/2026-12-12-ui-v2-design-system-and-rollout-plan.md) & [`docs/design/mockups-v2/README.md`](./design/mockups-v2/README.md). Không chỉnh CSS/UI v2 trước khi có mốc git ổn định của Chặng 1.
+
+- [ ] **Wave 1 — Token & AppShell:** Cập nhật bảng màu Obsidian Slate / Warm Archival Ivory / Surgical Terracotta (`#C8553D`) / Monitor Semantics trong `src/styles/tokens.css`, thêm `data-surface-mode="hybrid" | "uniform"` + `.ash-paper-surface` ở `SettingsView` (`Chung`), giữ nguyên hợp đồng `data-theme="dark"|"light"` + Android `set_system_bar_theme` và đúng invariant của `AppShellAndPalette.test.tsx`.
+- [ ] **Wave 2 — Dashboard & Study Setup (`Mockup #6`, `#7`):** Nâng cấp `DashboardView.tsx`, `DashboardCharts.tsx` (Heatmap đúng 12 tuần xanh lá đơn sắc, bỏ chỉ số peer giả) và `StudySetupPanel.tsx` (tách Preset khỏi Exam/Tutor, 4 dòng `Question Pool` bấm lọc được, chọn nhiều độ khó, công tắc FSRS rõ nghĩa).
+- [ ] **Wave 3 — Bàn học, Monitor & Kệ sách (`Mockup #1`, `#5`):** Tinh chỉnh `WorkbenchQuestionPane`, `WorkbenchExplanationPanel`, `BedsideVitalsBar`, `LibraryBookshelf` (giữ `2` cột Mobile `>= 48 dp`), `PdfReaderToolbar`, `MobileEvidenceSheet` — **tuyệt đối không đụng logic render/chọn chữ/highlight/hotspot của `PdfPageCanvas.tsx`**.
+
+### P2 — Các Chặng Lộ trình Tiếp theo & UI v2 Wave 4 (mỗi chặng brainstorm spec riêng)
+- [ ] **Chặng 2 (`v1.1` · `Wave 4` theo `Mockup #2` & `#5`):** Tìm kiếm toàn văn xuyên 6 giáo trình PDF (**Cross-Book FTS5**, `Ctrl+K` kèm live preview trang PDF nền Ivory) với CSDL cache tái tạo riêng `data/db/pdf_search_cache.sqlite` (tách khỏi auto-backup & Drive).
+- [ ] **Chặng 3 (`v1.2` · `Wave 4` theo `Mockup #3`):** Ôn thi sâu (**Weak-Spot / Leeches / Cram Mode / Error Taxonomy**) & thẻ **Image Occlusion** cắt trực tiếp từ PDF (che mờ 100% opaque, ẩn đáp án/`Clinical Pearl` tới khi mở, tách Analytics khỏi lúc ôn thẻ).
+- [ ] **Chặng 4 (`v1.3` · `Wave 4` theo `Mockup #4` & `#5`):** Đặc thù Gây mê Hồi sức (`non-CDS`): **Lưu đồ xử trí khủng hoảng OSCE** & **Sổ tay Công thức/Thuốc** hệ mét (`cm`/`kg`) cho phép tự chỉnh sửa, luôn gắn banner `non-CDS`.
 
 ---
 
