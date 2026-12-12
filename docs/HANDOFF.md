@@ -1,0 +1,199 @@
+# Handoff, Quy trình Kỹ thuật & TODO List — Anesthesia Study Hub RS
+
+> **Cập nhật lần cuối:** `2026-12-12` (theo trạng thái thực tế trên `main`)  
+> **Ngôn ngữ làm việc (`PO-20`):** Trao đổi & tài liệu tiếng Việt; giữ nguyên thuật ngữ y khoa và định danh kỹ thuật tiếng Anh (`FSRS-5`, `SAF`, `PDFium`, `OAuth`, `non-CDS`, v.v.).  
+> **Mục đích:** Tài liệu bàn giao sống để Codex hoặc bất kỳ AI agent / kỹ sư nào mở repo lên là nắm ngay hiện trạng, cách build/test an toàn, các bug đang mở và thứ tự việc cần làm.
+
+---
+
+## 1. Ảnh chụp Trạng thái Hiện tại (`2026-12-12`)
+
+- **Nhánh & Commit:** `main` · **`HEAD = 9a04db4`** (`feat(ui): checkpoint navigation and platform polish`, `2026-12-12 00:15:19 +0700`).
+- **So với remote:** `main...origin/main [ahead 11]` (chưa push 11 commit lên GitHub).
+- **Tag & Phiên bản:** Tag gần nhất `v0.1.0`; `version` trong `package.json`, `src-tauri/Cargo.toml` và `src-tauri/tauri.conf.json` vẫn giữ nguyên `"0.1.0"` theo quyết định hiện tại của Product Owner (`PO`).
+
+### Kết quả kiểm thử tự động đã xác minh trên `HEAD` (`9a04db4`)
+
+| Kiểm tra | Lệnh | Kết quả |
+| :--- | :--- | :--- |
+| Rust workspace tests | `cargo test --workspace` | **PASS — 166/166** (`ash-app`: 42, `ash-core`: 94, `ash-storage`: 9, `ash-sync`: 21) |
+| Rust linter | `cargo clippy --workspace --all-targets -- -D warnings` | **PASS — 0 warnings** |
+| TypeScript | `npx tsc --noEmit` | **PASS — 0 lỗi** |
+| Frontend Vitest | `Remove-Item Env:CI -ErrorAction SilentlyContinue; npm test -- --run` | **PASS — 19/19 file, 117/117 tests** (`4.94s`) |
+| Android Bridge JUnit | `.\gradlew.bat :ash-android-bridge:testDebugUnitTest --no-daemon` | **PASS — BUILD SUCCESSFUL** |
+| Quét TODO / stub | Tìm `TODO`/`FIXME`/`HACK`/`todo!`/`unimplemented!` | **0 kết quả** trong `src/`, `crates/`, `src-tauri/src/` |
+
+> [!WARNING]
+> **Cảnh báo lệch commit của file build trên đĩa (`Stale Binaries`):**
+> - `dist-portable\AnesthesiaStudyHub\ash-app.exe` (`11,483,136` B, `2026-12-11 20:16:44`)
+> - `src-tauri\gen\android\app\build\outputs\apk\arm64\release\app-arm64-release.apk` (`21,492,711` B, `2026-12-11 20:19:05` — đang cài trên máy `fc1221ce`)
+> - `src-tauri\gen\android\app\build\outputs\apk\x86_64\release\app-x86_64-release.apk` (`23,226,601` B, `2026-12-11 20:19:05`)
+>
+> Các nhị phân này được build từ commit **`cdd3548`**, **chưa bao gồm commit `9a04db4`** (đổi màu status/nav bar Android, `adjustResize`, tinh chỉnh điều hướng UI). Cần rebuild & cài lại APK trước khi nghiệm thu Chặng 1.
+
+---
+
+## 2. Bối cảnh Dự án & Hiện trạng Cục bộ *(Không chứa Secret)*
+
+- **Kiến trúc:** Tauri v2 + Rust (`crates/ash-core`, `crates/ash-storage`, `crates/ash-sync`, `crates/ash-android-bridge`, `src-tauri`) + React 19 + TypeScript 5.8 + Vite 8 + Tailwind CSS v4 + SQLite `Schema v1` (`user_version = 1`) + PDFium (`win-x64`, `android-arm64`, `android-x64`) + `resvg`.
+- **Cấu hình cục bộ đã tạo (bị `.gitignore` chặn, TUYỆT ĐỐI không đọc/in giá trị bí mật):**
+  - `.env.local`: Đã điền cấu hình Google Desktop OAuth Client #1 (`ASH_GOOGLE_DESKTOP_CLIENT_ID`, `ASH_GOOGLE_DESKTOP_CLIENT_SECRET`, `ASH_GOOGLE_DRIVE_FOLDER_NAME=AnesthesiaStudyHub`).
+  - `src-tauri/gen/android/release-upload.jks` (`4,480` B, PKCS12, `RSA 4096`, alias `anesthesia-release`, hiệu lực đến `2054-04-28`) và `src-tauri/gen/android/keystore.properties` (`149` B, UTF-8 không BOM).
+  - **Vân tay chứng chỉ công khai (`anesthesia-release`):**
+    - `SHA-1`: `B2:9C:7E:34:E1:98:FE:58:5F:FD:20:80:D6:A8:04:6A:E6:2C:6D:06`
+    - `SHA-256`: `B9:ED:65:10:69:E5:50:36:31:D8:6B:31:23:42:AC:3D:6B:77:3D:DD:9E:21:F6:AF:04:E1:EB:90:38:0C:09:03`
+  - **Google Cloud Console:** PO đã tạo đủ OAuth Client #1 (`Desktop app`) và OAuth Client #2 (`Android`, package `app.anesthesiastudyhub.rs`, SHA-1 ở trên).
+- **Kho học liệu cục bộ (`data/`):** Có full QBank và 6 cuốn giáo trình PDF tại `data/library/books/` (tổng `1,948,673,670` B ≈ `1.81 GiB`, cuốn lớn nhất `649.27 MB`).
+- **Thiết bị test thật:** `Xiaomi M2012K11AG` (`fc1221ce`), ABI `arm64-v8a`, Android `17` (`SDK 37`), màn hình `1080×2400`, `440 dpi` (`48 dp = 132 px`).
+
+---
+
+## 3. Tiến trình Đã Hoàn tất (`Completed Milestones`)
+
+1. **Nền tảng `Slice 0` → `Slice 4` (`v1.0.0`):** SQLite `Schema v1` + FTS5 tiếng Việt + trigger bất biến `question_revisions`, nhập gói GMHS v1 (`.zip`), render SVG `resvg`, PDFium đa luồng (`ashpdf://`), Workbench QBank Tutor/Exam + Strict Exam + FSRS-5 + Bedside Vitals, Thẻ Cloze/Q&A + `SwipeableClozeStack`, Dashboard, Sao lưu tự động 7 ngày, Đồng bộ Lớp 1 (`ash_sync_v1.zip`) và Lớp 2 (`Google Drive drive.file`).
+2. **7 commit thực chiến hậu-Slice-4 (`db2f95f..1985d2c`):** Study Setup + Study Presets, Tutor/Exam 2 cột Split View, Citation Resolver đa nguồn, Kệ sách PDF có ảnh bìa, nâng độ nét & chọn chữ PDF, `Ctrl+Z`/`Ctrl+Y` undo/redo, Windows single-instance guard, link click được & jump-back history.
+3. **Chặng 1 Hardening (`eddb836..8592405`, đã merge vào `main`):**
+   - Nâng hạn mức tải sách streaming Drive lên **`2 GiB`** (`crates/ash-sync/src/http.rs`, `AshGoogleAuthPlugin.kt`).
+   - Sửa semantics `updated_ms`: bản nhập PDF thô giữ `updated_ms = 0`, không đẩy `book_metadata` rỗng và bỏ qua `updated_ms <= 0` khi hợp nhất (`store.rs`, `drive.rs`, `merge.rs`, `backfill.rs`).
+   - Thêm Android **Multi-PDF SAF** (`pickAndImportPdfs` + `library_pick_and_import_pdfs_android` + nút đồng bộ 1 chạm), mở liên kết ngoài Android qua `Intent.ACTION_VIEW` (`0` quyền thêm), và hỗ trợ `keystore.properties` tùy chọn trong `build.gradle.kts`.
+   - Tinh chỉnh Mobile UX (`390px–412dp`), tách gọn `WorkbenchView.tsx` (`3,213 → 519` dòng) và `PdfReaderPane.tsx` (`3,127 → 531` dòng), thêm `scripts/package-windows-portable.ps1` và cập nhật `docs/guides/google-drive-oauth-setup.md`.
+4. **Gia cố `.gitignore` (`cdd3548`) & Sinh Release Keystore + Build có OAuth thật (`2026-12-11`):**
+   - Đã chạy `apksigner verify` (v2 scheme, SHA-1 khớp `release-upload.jks`), kiểm tra `ash-app.exe` chứa Client ID/Secret và `libash_app.so` (`arm64-v8a` & `x86_64`) **không chứa** Desktop Client Secret, Windows Portable Smoke (`53.65 MiB` working set, single-instance pass), và Live QA trên máy thật `Xiaomi M2012K11AG` (`456 ms` cold start, `130.6–132.6 MB` PSS, `0` crash, vùng chạm `>= 48 dp` trên 5 màn hình).
+5. **Tinh chỉnh nền tảng & điều hướng UI (`9a04db4`, `2026-12-12 00:15`):** Thêm lệnh `set_system_bar_theme`, `android:windowSoftInputMode="adjustResize"`, gọn hóa copy điều hướng tiếng Việt, ẩn ô nhập đường dẫn tay GMHS trên Android và điều hướng tới tab `Học liệu`.
+
+### Bản đồ tài liệu tham chiếu
+- Đặc tả gốc: [`docs/specs/2026-12-09-anesthesia-study-hub-rs-design.md`](./specs/2026-12-09-anesthesia-study-hub-rs-design.md)
+- Lộ trình hậu-v1 & thiết kế Chặng 1: [`docs/specs/2026-12-11-post-v1-roadmap-and-phase1-hardening-design.md`](./specs/2026-12-11-post-v1-roadmap-and-phase1-hardening-design.md)
+- Kế hoạch Chặng 1: [`docs/plans/2026-12-11-phase-1-hardening-win-android-refactor.md`](./plans/2026-12-11-phase-1-hardening-win-android-refactor.md)
+- Hướng dẫn Google Drive OAuth & Keystore: [`docs/guides/google-drive-oauth-setup.md`](./guides/google-drive-oauth-setup.md)
+- Báo cáo Gate Chặng 1 (đang phản ánh đợt offline `724ecd0`, cần cập nhật lại sau đợt live): [`docs/benchmarks/v1.0.x-hardening-gate-report.md`](./benchmarks/v1.0.x-hardening-gate-report.md)
+
+---
+
+## 4. Quy trình Build, Test, Kiểm chứng & Bẫy Kỹ thuật (`Engineering Process & Pitfalls`)
+
+### Ràng buộc bất biến
+1. **Non-CDS & Offline-first:** Không đưa tư vấn điều trị tự động; không thêm CDN ngoài hay font mạng trong `dist/`.
+2. **SQLite `Schema v1`:** Không thay đổi `user_version = 1` ở Chặng 1 để giữ tương thích 100% với `data/db/anesthesia.sqlite` đang chứa full QBank và 6 sách thật.
+3. **Ranh giới lưu trữ:** Windows bắt buộc đọc `<project-root>/data/` (qua `ash-project-root.txt` UTF-8 không BOM cạnh `ash-app.exe`), tuyệt đối không ghi DB/PDF vào `%LOCALAPPDATA%`. Android giữ `allowBackup="false"`, `extractNativeLibs="false"`, `16 KiB` ELF alignment, `0` quyền Camera/Storage cấm.
+4. **An toàn dữ liệu người dùng & bí mật:**
+   - **Zero-Secret Exposure:** Tuyệt đối không in nội dung `.env.local`, `keystore.properties` hay token ra terminal/log/commit.
+   - **Không xóa dữ liệu app Android tự ý:** Không chạy `adb uninstall` hay `adb shell pm clear` nếu PO chưa xác nhận (hoặc chưa xuất sao lưu `.zip`).
+5. **An toàn bộ gõ tiếng Việt (`Telex`/`VNI`):** Mọi phím tắt mới phải chặn khi `event.isComposing || event.keyCode === 229` hoặc đang focus phần tử nhập liệu.
+
+### Lệnh chuẩn trên Windows PowerShell 5.1 *(dùng `;`, kiểm `$LASTEXITCODE`, không dùng `&&`)*
+
+1. **Nạp môi trường Android (bắt buộc trước khi build Android / chạy Gradle / `apksigner`):**
+   ```powershell
+   . .\scripts\dev-env.ps1
+   ```
+2. **Chạy kiểm thử & kiểm tĩnh nhanh:**
+   ```powershell
+   cargo test --workspace
+   cargo clippy --workspace --all-targets -- -D warnings
+   npx tsc --noEmit
+   Remove-Item Env:CI -ErrorAction SilentlyContinue; npm test -- --run
+   Push-Location src-tauri\gen\android; .\gradlew.bat :ash-android-bridge:testDebugUnitTest --no-daemon; Pop-Location
+   ```
+   > [!IMPORTANT]
+   > **Bẫy Vitest + `CI=1` trên Windows:** `Vitest v5.1.2` bị lỗi runner (`Vitest failed to find the runner`) nếu biến môi trường `CI=1` đang bật. Luôn xóa `Env:CI` khi chạy `npm test -- --run` (trong `scripts/verify-slice4-release.ps1` đã tự bọc xử lý này).
+3. **Build Windows Release + Portable (KHÔNG tạo shortcut theo lựa chọn PO):**
+   ```powershell
+   .\scripts\package-windows-portable.ps1 -Build
+   ```
+4. **Build Android Release APKs (`arm64-v8a` & `x86_64`) ký bằng `release-upload.jks`:**
+   > [!CAUTION]
+   > **Bẫy `tauri/custom-protocol`:** Phải chạy `npm run build` cập nhật `dist/` trước và **bắt buộc** truyền `--features tauri/custom-protocol` khi gọi `cargo build` cho Android. Nếu thiếu cờ này, `libash_app.so` sẽ trỏ về `http://localhost:1420/` thay vì gói `../dist` ngoại tuyến.
+   ```powershell
+   . .\scripts\dev-env.ps1
+   npm run build
+   $llvmBin = Join-Path $env:NDK_HOME 'toolchains\llvm\prebuilt\windows-x86_64\bin'
+   $env:CARGO_TARGET_AARCH64_LINUX_ANDROID_LINKER = Join-Path $llvmBin 'aarch64-linux-android26-clang.cmd'
+   $env:CC_aarch64_linux_android = Join-Path $llvmBin 'aarch64-linux-android26-clang.cmd'
+   $env:AR_aarch64_linux_android = Join-Path $llvmBin 'llvm-ar.exe'
+   $env:CARGO_TARGET_X86_64_LINUX_ANDROID_LINKER = Join-Path $llvmBin 'x86_64-linux-android26-clang.cmd'
+   $env:CC_x86_64_linux_android = Join-Path $llvmBin 'x86_64-linux-android26-clang.cmd'
+   $env:AR_x86_64_linux_android = Join-Path $llvmBin 'llvm-ar.exe'
+
+   cargo build --manifest-path src-tauri\Cargo.toml --lib --release --features tauri/custom-protocol --target aarch64-linux-android
+   cargo build --manifest-path src-tauri\Cargo.toml --lib --release --features tauri/custom-protocol --target x86_64-linux-android
+
+   Copy-Item -LiteralPath 'target\aarch64-linux-android\release\libash_app.so' -Destination 'src-tauri\gen\android\app\src\main\jniLibs\arm64-v8a\libash_app.so' -Force
+   Copy-Item -LiteralPath 'src-tauri\vendor\pdfium\android-arm64\libpdfium.so' -Destination 'src-tauri\gen\android\app\src\main\jniLibs\arm64-v8a\libpdfium.so' -Force
+   Copy-Item -LiteralPath 'target\x86_64-linux-android\release\libash_app.so' -Destination 'src-tauri\gen\android\app\src\main\jniLibs\x86_64\libash_app.so' -Force
+   Copy-Item -LiteralPath 'src-tauri\vendor\pdfium\android-x64\libpdfium.so' -Destination 'src-tauri\gen\android\app\src\main\jniLibs\x86_64\libpdfium.so' -Force
+
+   Push-Location src-tauri\gen\android
+   .\gradlew.bat :app:assembleArm64Release :app:assembleX86_64Release -x rustBuildArm64Release -x rustBuildX86_64Release --no-daemon
+   Pop-Location
+   ```
+5. **Xác minh cổng phát hành & chữ ký APK:**
+   ```powershell
+   . .\scripts\dev-env.ps1
+   .\scripts\verify-slice4-release.ps1
+   & "$env:ANDROID_HOME\build-tools\35.0.0\apksigner.bat" verify --verbose --print-certs src-tauri\gen\android\app\build\outputs\apk\arm64\release\app-arm64-release.apk
+   ```
+6. **Ghi chú `adb` trên Windows:** Nếu chạy `adb` trong phiên shell ngắn bị thoát sớm dễ làm rớt kết nối xác thực USB; hãy giữ một phiên `adb nodaemon server` chạy nền suốt quá trình cài/kiểm thử qua `adb`.
+
+---
+
+## 5. Bug Đã Phát hiện & Hạn chế Hiện tại (`Known Bugs & Limitations`)
+
+### Bug & Vấn đề Mở (đã đối chiếu mã nguồn trên `9a04db4`)
+1. **Nhị phân Release & APK trên máy điện thoại cũ hơn `HEAD` (`cdd3548` vs `9a04db4`):** Chưa rebuild và chưa chạy lại `verify-slice4-release.ps1` sau commit `9a04db4`.
+2. **Đồng bộ Google Drive 2 chiều thực chiến qua mạng thật chưa chạy:** Mới test unit/mock + nhúng OAuth tĩnh; chưa xác minh đăng nhập + đồng bộ thật giữa `dist-portable` và `M2012K11AG` cùng bộ 6 sách (`~1.81 GiB`).
+3. **Bug kẹt tab `Học liệu` trong `SettingsView` (phát sinh từ `9a04db4`):**
+   - Vị trí: `src/App.tsx` (`#L111-L135`) và `src/features/settings/SettingsView.tsx` (`#L57-L59`).
+   - Nguyên nhân: `handleOpenContentSettings()` gọi `setSettingsTab('general')` rồi `setSettingsTab('content')` trong cùng React render batch, nên prop `initialTab` không đổi giá trị. Nếu người dùng đã từng mở `Học liệu`, tự bấm qua tab khác (vd. `Chung`/`Đồng bộ`), rồi bấm mở `Học liệu` lại từ `Ctrl+K`/Dashboard, `useEffect(() => setActiveTab(initialTab), [initialTab])` không kích hoạt lại. *(Sửa gọn bằng `settingsTabSeq` hoặc callback mở tab kèm counter.)*
+4. **UI Đồng bộ không hiển thị số sự kiện bị hoãn (`eventsDeferred`):**
+   - Vị trí: `src/features/settings/SyncAndBackupPanel.tsx` (`#L608-L616`, `#L753-L761`); backend đã tính đủ tại `crates/ash-sync/src/merge.rs` (`#L373-L390`).
+   - Tác động: Khi cài mới trên Android và đồng bộ trước khi nhập gói GMHS `.zip` / 6 PDF, UI chỉ hiện `Áp dụng: 0` mà không báo đang hoãn N sự kiện chờ học liệu gốc.
+5. **Khử trùng upload sách trên Drive không lưu `drive_file_id` cục bộ:**
+   - Vị trí: `crates/ash-sync/src/drive.rs` (`#L809-L835`). Khi thấy sách đã có trên Drive theo `ashSha256`, hàm trả `drive_file_id_to_persist: None` thay vì `Some(found.id)`, nên `library_books.drive_file_id` vẫn là `NULL`.
+6. **Upload sách lớn (`649 MB`) gửi một lượt `PUT` duy nhất, chưa chia chunk nối tiếp & chưa có thanh tiến trình:**
+   - Vị trí: `crates/ash-sync/src/drive.rs` (`#L849-L888`), `crates/ash-sync/src/winhttp.rs` (`#L217-L233`), `AshGoogleAuthPlugin.kt` (`#L181-L198`). Nếu rớt mạng giữa chừng phải tải lại từ đầu và không báo `%` trên UI.
+7. **Đăng nhập Google Desktop không có nút Hủy trong app:**
+   - Vị trí: `crates/ash-sync/src/oauth.rs` (`#L508-L515`). Chờ callback `180` giây; nếu lỡ đóng tab trình duyệt thay vì bấm Cancel, UI khóa `isBusy` tới hết timeout.
+
+### Hạn chế UX / Nền tảng đã biết
+- **Android SAF lọc 3 authority hệ thống** (`SafValidators.kt#L12-L24`: `externalstorage`, `downloads`, `media`): trên Xiaomi MIUI/HyperOS, phải chọn PDF/ZIP qua **Bộ nhớ trong / Tải xuống (Downloads)** chuẩn Android thay vì mục "Quản lý tệp" riêng của hãng hay mục Drive.
+- **Trình đọc PDF trên Android chưa có chụm 2 ngón (`pinch-to-zoom`):** `usePdfReaderShortcuts.ts#L62-L89` mới xử lý `Ctrl+Wheel`; hiện zoom qua nút `+`/`-`.
+- **Windows nhập gói GMHS `.zip` chưa có nút chọn tệp native:** `SettingsView.tsx#L607-L629` đang dùng ô text nhập đường dẫn (dù `win_dialog::pick_zip_open_dialog` đã có sẵn).
+- **Báo cáo Gate & Git:** `docs/benchmarks/v1.0.x-hardening-gate-report.md` còn ở mốc `724ecd0`; `main` còn `11` commit chưa push.
+
+---
+
+## 6. TODO List theo Ưu tiên (`P0` → `P1` → `P2`)
+
+### P0 — Chốt trọn Chặng 1 (`v1.0.x`)
+- [ ] **Sửa các bug nhẹ trước lượt build cuối (tùy PO duyệt):**
+  - [ ] Fix kẹt `initialTab` trong `SettingsView.tsx` / `App.tsx`.
+  - [ ] Hiển thị `eventsDeferred` trong `SyncAndBackupPanel.tsx` (`+ nhắc nhập GMHS .zip / 6 PDF nếu > 0`).
+  - [ ] Lưu `drive_file_id_to_persist: Some(found.id)` khi khử trùng upload sách ở `drive.rs`.
+  - [ ] *(Tùy chọn)* Thêm nút `Chọn tệp .zip` qua Windows File Picker cho tab `Học liệu` ở `SettingsView.tsx`.
+- [ ] **Rebuild nhị phân sạch trên `HEAD` mới nhất:** Chạy `.\scripts\package-windows-portable.ps1 -Build` và build lại 2 APK Release Android (`--features tauri/custom-protocol`, ký `release-upload.jks`).
+- [ ] **Kiểm chứng phát hành đầy đủ:** Chạy `.\scripts\verify-slice4-release.ps1` (`SLICE4_VERIFY_PASS=True`), `apksigner verify` (SHA-1 khớp `B2:9C:7E:...`), và quét nhị phân xác nhận Desktop Client Secret không lọt vào Android `.so`.
+- [ ] **Cài cập nhật APK lên điện thoại thật (`fc1221ce`) & test đồng bộ 2 chiều qua mạng thật:**
+  - [ ] Kiểm chứng UI mới từ `9a04db4` (status/nav bar light/dark + `adjustResize` khi mở bàn phím).
+  - [ ] Đăng nhập Google Drive trên Windows Portable & Android Xiaomi (`0` lỗi `DEVELOPER_ERROR`).
+  - [ ] Đồng bộ chiều đi (Win → Drive), đưa 6 sách sang Android (Multi-SAF + 1 chạm sync hoặc tải thử cuốn `649 MB` từ Drive), tạo bookmark/highlight mới trên Android → đồng bộ ngược về Windows và xác nhận **metadata 6 sách trên Windows giữ nguyên 100%**.
+- [ ] **Hoàn tất phát hành nhánh `main`:** Cập nhật `docs/benchmarks/v1.0.x-hardening-gate-report.md`, cập nhật lại `docs/HANDOFF.md`, kiểm tra `git ls-files '*.jks' '*.keystore' '*keystore.properties' '.env.local'` rỗng, commit sạch và chạy `git push origin main`.
+
+### P1 — Cải thiện Độ tin cậy & Trải nghiệm Hàng ngày
+- [ ] Thêm cơ chế upload sách Google Drive dạng **chunked `Content-Range` nối tiếp + thanh tiến trình %** cho tệp `300–650 MB`.
+- [ ] Thêm nút **Hủy chờ đăng nhập Google** trên Windows Desktop (hủy TCP listener trước 180s).
+- [ ] Hỗ trợ **pinch-to-zoom** (2 ngón tay) mượt trên trình đọc PDF mobile.
+- [ ] Viết script 1 lệnh `scripts/build-android-release.ps1` tự động toàn bộ chuỗi `npm run build` → `cargo build --features tauri/custom-protocol` → `jniLibs` → `gradlew` → `apksigner` + check secret.
+- [ ] Gợi ý rõ trên UI Android SAF chọn từ **Bộ nhớ trong / Tải xuống** nếu người dùng mở nhầm nguồn không hợp lệ.
+
+### P2 — Các Chặng Lộ trình Tiếp theo (mỗi chặng brainstorm spec riêng)
+- [ ] **Chặng 2 (`v1.1`):** Tìm kiếm toàn văn xuyên 6 giáo trình PDF (**Cross-Book FTS5**, `Ctrl+K`) với CSDL cache tái tạo riêng `data/db/pdf_search_cache.sqlite` (tách khỏi auto-backup & Drive).
+- [ ] **Chặng 3 (`v1.2`):** Ôn thi sâu (**Weak-Spot / Leeches / Cram Mode / Error Taxonomy**) & thẻ **Image Occlusion** cắt trực tiếp từ PDF.
+- [ ] **Chặng 4 (`v1.3`):** Đặc thù Gây mê Hồi sức (`non-CDS`): **Lưu đồ xử trí khủng hoảng OSCE** & **Sổ tay Công thức/Thuốc** cho phép tự chỉnh sửa.
+
+---
+
+## 7. Quy ước Bàn giao cho Codex / Agent Kế tiếp
+
+1. **Khi bắt đầu phiên mới:** Đọc tệp `docs/HANDOFF.md` này và kiểm tra nhanh `git log -n 5 --oneline` + `git status -sb` để biết commit mới nhất so với bản build trên đĩa.
+2. **Khi hoàn thành một chặng/đợt sửa:** Cập nhật lại Mục 1 (`HEAD`, trạng thái test & độ mới của file build), Mục 5 (bug đã đóng / phát sinh mới) và đánh dấu `[x]` ở Mục 6 trước khi kết thúc phiên.
