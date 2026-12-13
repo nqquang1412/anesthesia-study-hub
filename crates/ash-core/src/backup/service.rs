@@ -164,7 +164,7 @@ pub fn create_backup_zip(
     let _stage_guard = TempDirGuard::new(stage_dir.clone());
 
     let snap_db_path = stage_dir.join(DB_FILENAME);
-    let schema_version = create_consistent_db_snapshot(conn, &snap_db_path)?;
+    let schema_version = create_consistent_db_snapshot(conn, &snap_db_path, false)?;
 
     finalize_backup_zip_from_stage(
         layout,
@@ -182,8 +182,18 @@ pub fn snapshot_database_for_backup(
     conn: &Connection,
     snap_db_path: &Path,
 ) -> Result<i32, BackupError> {
-    verify_database_integrity(conn)?;
-    create_consistent_db_snapshot(conn, snap_db_path)
+    // While the app owns the source connection, both copies can be checked independently.
+    // Restore its previous mapping limit even if validation fails. In-memory DBs omit this pragma.
+    use rusqlite::OptionalExtension;
+    let previous = conn.query_row("PRAGMA mmap_size", [], |row| row.get::<_, i64>(0)).optional()?;
+    if previous.is_some() {
+        conn.execute_batch("PRAGMA mmap_size=134217728;")?;
+    }
+    let result = create_consistent_db_snapshot(conn, snap_db_path, true);
+    if let Some(limit) = previous {
+        conn.pragma_update(None, "mmap_size", limit)?;
+    }
+    result
 }
 
 fn finalize_backup_zip_from_stage(
@@ -228,8 +238,16 @@ fn finalize_backup_zip_from_stage(
 
         for (archive_path, disk_path) in &source_entries {
             let mut src_file = File::open(disk_path)?;
+            // Daily snapshots favor fast DEFLATE while retaining the v1 ZIP format.
+            let entry_opts = if archive_path == DB_ARCHIVE_PATH && dest_parent == layout.backups_dir
+                && dest_zip.file_name().is_some_and(|n| n.to_string_lossy().starts_with("ash_backup_auto_"))
+            {
+                zip_opts.compression_level(Some(1))
+            } else {
+                zip_opts
+            };
             zip_writer
-                .start_file(archive_path, zip_opts)
+                .start_file(archive_path, entry_opts)
                 .map_err(map_zip_err)?;
             let (size_bytes, sha256) = stream_copy_and_hash(&mut src_file, &mut zip_writer, &mut buf)?;
             manifest_files.push(BackupManifestFile {
@@ -690,11 +708,20 @@ fn ensure_safe_dest_parent(dest_zip: &Path) -> Result<&Path, BackupError> {
 fn create_consistent_db_snapshot(
     conn: &Connection,
     snap_db_path: &Path,
+    verify_source: bool,
 ) -> Result<i32, BackupError> {
     let mut snap_conn = Connection::open(snap_db_path)?;
     {
         let backup = rusqlite::backup::Backup::new(conn, &mut snap_conn)?;
-        backup.run_to_completion(100, Duration::from_millis(5), None)?;
+        // Keep backoff for a busy source without sleeping after each 100-page chunk.
+        loop {
+            use rusqlite::backup::StepResult;
+            match backup.step(1024)? {
+                StepResult::Done => break,
+                StepResult::More => std::thread::yield_now(),
+                _ => std::thread::sleep(Duration::from_millis(5)),
+            }
+        }
     }
 
     snap_conn.execute_batch(
@@ -702,10 +729,24 @@ fn create_consistent_db_snapshot(
          PRAGMA journal_mode = DELETE;
          PRAGMA wal_checkpoint(TRUNCATE);",
     )?;
-    verify_database_integrity(&snap_conn)?;
-
     let schema_version: i32 =
         snap_conn.pragma_query_value(None, "user_version", |row| row.get(0))?;
+    if verify_source {
+        snap_conn.execute_batch("PRAGMA mmap_size=134217728;")?;
+        std::thread::scope(|scope| -> Result<(), BackupError> {
+            let check = std::thread::Builder::new().name("ash-snapshot-check".into())
+                .spawn_scoped(scope, move || verify_database_integrity(&snap_conn))?;
+            let live = verify_database_integrity(conn);
+            let staged = check.join().map_err(|_| {
+                BackupError::CorruptDatabase("snapshot integrity check interrupted".into())
+            })?;
+            live?;
+            staged?;
+            Ok(())
+        })?;
+    } else {
+        verify_database_integrity(&snap_conn)?;
+    }
     if schema_version <= 0 {
         return Err(BackupError::CorruptDatabase(format!(
             "invalid schema user_version: {schema_version}"
@@ -715,7 +756,6 @@ fn create_consistent_db_snapshot(
         return Err(BackupError::UnsupportedSchemaVersion(schema_version));
     }
 
-    drop(snap_conn);
     Ok(schema_version)
 }
 

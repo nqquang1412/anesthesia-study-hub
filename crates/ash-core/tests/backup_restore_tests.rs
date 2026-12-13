@@ -92,6 +92,9 @@ fn backup_excludes_secrets_wal_and_default_pdfs_while_optional_flag_includes_pdf
     let tmp = tempfile::tempdir().unwrap();
     let (layout, conn, flashcard_name, book_name) = setup_populated_store(tmp.path());
 
+    for suffix in ["", "-wal", "-shm", "-journal"] {
+        fs::write(layout.db_dir.join(format!("pdf_search_cache.sqlite{suffix}")), b"rebuildable").unwrap();
+    }
     // Ensure WAL sidecars exist while connection is open
     assert!(
         layout.db_dir.join("anesthesia.sqlite-wal").exists()
@@ -159,6 +162,9 @@ fn backup_excludes_secrets_wal_and_default_pdfs_while_optional_flag_includes_pdf
 
     let pdf_manifest = inspect_backup_zip(&pdf_zip).unwrap();
     assert!(pdf_manifest.includes_pdfs);
+    for archive in [&pdf_manifest, &manifest] {
+        assert!(archive.files.iter().all(|file| !file.path.contains("pdf_search_cache")));
+    }
     let expected_pdf_rel = format!("library/books/{book_name}");
     let expected_pdf_bytes = fs::read(layout.library_books_dir.join(&book_name)).unwrap();
     let pdf_entry = pdf_manifest
@@ -813,6 +819,28 @@ fn prune_verified_backups_orders_mixed_rfc3339_timestamps_and_mtime_before_filen
     assert_eq!(tie_deleted, 1);
     assert!(!older_mtime_zip.exists(), "older mtime must be pruned even with 'z_' prefix");
     assert!(newer_mtime_zip.is_file(), "newer mtime must be retained even with 'a_' prefix");
+}
+
+#[test]
+fn auto_snapshot_restores_connection_settings_and_refuses_broken_foreign_keys() {
+    use ash_core::backup::{ensure_daily_auto_backup_with_snapshot, snapshot_database_for_backup};
+    let tmp = tempfile::tempdir().unwrap();
+    let (layout, conn, _, _) = setup_populated_store(tmp.path());
+    conn.execute_batch("PRAGMA mmap_size=4194304").unwrap();
+    let mapping = || conn.query_row("PRAGMA mmap_size", [], |r| r.get::<_, i64>(0)).unwrap();
+    let before = mapping();
+    let run = |day| ensure_daily_auto_backup_with_snapshot(&layout, day, 7, |p| {
+        snapshot_database_for_backup(&conn, p)
+    });
+    let zip = run(1_796_000_000_000).unwrap().backup.unwrap().archive_path;
+    assert_eq!(mapping(), before);
+    assert!(inspect_backup_zip(&zip).is_ok());
+    conn.execute_batch("PRAGMA foreign_keys=OFF;
+        CREATE TABLE invalid_child(id INTEGER REFERENCES library_books(id));
+        INSERT INTO invalid_child VALUES(123);").unwrap();
+    assert!(run(1_796_086_400_000).is_err());
+    assert_eq!(mapping(), before);
+    assert_eq!(list_verified_backups(&layout.backups_dir).unwrap().len(), 1);
 }
 
 #[test]

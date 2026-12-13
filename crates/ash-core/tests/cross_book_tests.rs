@@ -109,3 +109,23 @@ fn phrase_boundaries_accents_and_stable_order() {
     assert!(b.replace);
     assert_eq!(b.hits.len(), 40);
 }
+
+#[test]
+fn full_cache_never_advances_the_checkpoint() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut w = writer(&dir.path().join(CACHE_FILE)).unwrap();
+    let s = source();
+    reconcile(&mut w, std::slice::from_ref(&s)).unwrap();
+    let pages: u32 = w.query_row("PRAGMA page_count", [], |r| r.get(0)).unwrap();
+    w.execute_batch(&format!("PRAGMA max_page_count={pages}"))
+        .unwrap();
+    let err = commit_pages(&mut w, &s, &[page(0, Some(&"long word ".repeat(20000)))]).unwrap_err();
+    assert_eq!(err.sqlite_error_code(), Some(rusqlite::ErrorCode::DiskFull));
+    assert_eq!(next(&w, &s, false).unwrap(), Some(0));
+    assert!(
+        search(&mut w, &Phrase::parse("long").unwrap(), None, None)
+            .unwrap()
+            .hits
+            .is_empty()
+    );
+}

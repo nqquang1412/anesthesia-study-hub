@@ -699,6 +699,9 @@ fn drive_two_device_sync_roundtrip_and_oauth_exchange() {
     .unwrap();
     assert_eq!(tok_a.account_email.as_deref(), Some("doctor@anesthesia.local"));
 
+    for suffix in ["", "-wal", "-shm", "-journal"] {
+        std::fs::write(dev_a.layout.db_dir.join(format!("pdf_search_cache.sqlite{suffix}")), b"private-index-only").unwrap();
+    }
     // Device A creates image + flashcard + review log, then pushes to Drive
     let blob = ingest_flashcard_image_bytes(&mut dev_a.conn, &dev_a.layout, ONE_BY_ONE_PNG, now + 100)
         .unwrap();
@@ -737,6 +740,9 @@ fn drive_two_device_sync_roundtrip_and_oauth_exchange() {
     let run_a1 = client_a.sync_now(&mut dev_a.conn, &dev_a.layout, now + 1_000).unwrap();
     assert!(run_a1.uploaded_events >= 2);
     assert_eq!(run_a1.uploaded_blobs, 1);
+    assert!(http.state.lock().unwrap().files.values().all(|file|
+        !file.name.contains("pdf_search_cache") && file.bytes != b"private-index-only"
+    ));
 
     let status_a = client_a.get_sync_status(&dev_a.conn).unwrap();
     assert_eq!(status_a.sync_status, SyncStatusKind::Ready);
