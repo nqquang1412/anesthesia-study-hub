@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { AppShell, type AppSection } from './app/AppShell';
+import { AppShell, type AppSection, type SurfaceMode } from './app/AppShell';
 import { CommandPalette } from './app/CommandPalette';
 import { DashboardView } from './features/dashboard/DashboardView';
 import { FlashcardsView } from './features/flashcards/FlashcardsView';
@@ -37,6 +37,18 @@ function getInitialTheme(): 'dark' | 'light' {
   return 'dark';
 }
 
+const SURFACE_MODE_KEY = 'ash-surface-mode';
+
+function getInitialSurfaceMode(): SurfaceMode {
+  try {
+    const saved = localStorage.getItem(SURFACE_MODE_KEY);
+    if (saved === 'hybrid' || saved === 'uniform') return saved;
+  } catch {
+    // Vẫn cho phép đổi nền trong phiên khi bộ nhớ bị chặn.
+  }
+  return typeof window !== 'undefined' && window.innerWidth < 768 ? 'uniform' : 'hybrid';
+}
+
 function getInitialSerifReading(): boolean {
   try {
     return localStorage.getItem('ash-reading-serif') === 'true';
@@ -57,6 +69,7 @@ export function App() {
   const activeSectionRef = useRef<AppSection>(activeSection);
   activeSectionRef.current = activeSection;
   const [theme, setTheme] = useState<'dark' | 'light'>(getInitialTheme);
+  const [surfaceMode, setSurfaceMode] = useState<SurfaceMode>(getInitialSurfaceMode);
   const [serifReading, setSerifReading] = useState<boolean>(getInitialSerifReading);
   const [paletteOpen, setPaletteOpen] = useState<boolean>(false);
   const paletteOpenRef = useRef<boolean>(paletteOpen);
@@ -92,6 +105,15 @@ export function App() {
       // Ignore storage errors inside restricted environments.
     }
   }, [theme]);
+
+  useEffect(() => {
+    document.documentElement.dataset.surfaceMode = surfaceMode;
+    try {
+      localStorage.setItem(SURFACE_MODE_KEY, surfaceMode);
+    } catch {
+      // Chỉ lưu trong phiên khi không truy cập được localStorage.
+    }
+  }, [surfaceMode]);
 
   useEffect(() => {
     try {
@@ -374,6 +396,8 @@ export function App() {
       activeSection={activeSection}
       onSelectSection={handleSelectSection}
       theme={theme}
+      surfaceMode={surfaceMode}
+      syncPanelOpen={activeSection === 'settings' && settingsTab === 'sync'}
       onToggleTheme={toggleTheme}
       serifReading={serifReading}
       onToggleSerif={toggleSerifReading}
@@ -429,7 +453,10 @@ export function App() {
         <SettingsView
           initialTab={settingsTab}
           settingsTabSeq={settingsTabSeq}
+          onTabChange={setSettingsTab}
           theme={theme}
+          surfaceMode={surfaceMode}
+          onSurfaceModeChange={setSurfaceMode}
           onToggleTheme={toggleTheme}
           serifReading={serifReading}
           onToggleSerif={toggleSerifReading}

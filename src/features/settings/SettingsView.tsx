@@ -12,6 +12,7 @@ import {
   Type,
 } from 'lucide-react';
 import { type FormEvent, useCallback, useEffect, useRef, useState } from 'react';
+import type { SurfaceMode } from '../../app/AppShell';
 import { shouldIgnoreGlobalShortcut } from '../../lib/keyboard';
 import { buildSvgMediaUrl } from '../../lib/protocol';
 import {
@@ -33,10 +34,13 @@ export type SettingsTab = 'general' | 'content' | 'sync' | 'diagnostics';
 export interface SettingsViewProps {
   theme?: 'dark' | 'light';
   onToggleTheme?: () => void;
+  surfaceMode?: SurfaceMode;
+  onSurfaceModeChange?: (mode: SurfaceMode) => void;
   serifReading?: boolean;
   onToggleSerif?: () => void;
   initialTab?: SettingsTab;
   settingsTabSeq?: number;
+  onTabChange?: (tab: SettingsTab) => void;
 }
 
 const SETTINGS_TABS: { id: SettingsTab; label: string }[] = [
@@ -51,10 +55,13 @@ const TRACKED_STUDY_KEYS = new Set(['1', '2', '3', '4', 'h', 'H', 'c', 'C', ' ',
 export function SettingsView({
   theme = 'dark',
   onToggleTheme,
+  surfaceMode = 'hybrid',
+  onSurfaceModeChange,
   serifReading = false,
   onToggleSerif,
   initialTab = 'general',
   settingsTabSeq = 0,
+  onTabChange,
 }: SettingsViewProps) {
   const [activeTab, setActiveTab] = useState<SettingsTab>(initialTab);
 
@@ -442,7 +449,10 @@ export function SettingsView({
             id={`settings-tab-${tab.id}`}
             aria-selected={activeTab === tab.id}
             aria-controls={`settings-panel-${tab.id}`}
-            onClick={() => setActiveTab(tab.id)}
+            onClick={() => {
+              setActiveTab(tab.id);
+              onTabChange?.(tab.id);
+            }}
             className="settings-tab"
           >
             {tab.label}
@@ -471,12 +481,12 @@ export function SettingsView({
           <section className="settings-section" aria-label="Hiển thị">
             <h2 className="settings-section-title">Hiển thị</h2>
 
-            <div className="settings-group">
+            <div className="settings-group ash-paper-surface">
               <div className="settings-row">
                 <div className="settings-row-main">
                   <div className="settings-row-label">Giao diện</div>
                   <div className="settings-row-desc">
-                    Nền tối cho ca đêm hoặc nền giấy ngà ấm
+                    Chọn nền sáng hoặc tối cho khung ứng dụng.
                   </div>
                 </div>
                 <div className="settings-segmented" role="group" aria-label="Chọn giao diện">
@@ -505,6 +515,42 @@ export function SettingsView({
                   >
                     <Sun size={15} strokeWidth={1.5} aria-hidden="true" />
                     <span>Sáng</span>
+                  </button>
+                </div>
+              </div>
+
+              <div className="settings-row">
+                <div className="settings-row-main">
+                  <div className="settings-row-label">Nền khi dùng giao diện tối</div>
+                  <div className="settings-row-desc" id="surface-mode-hint">
+                    {isLightTheme
+                      ? 'Lựa chọn này có hiệu lực khi chuyển sang giao diện tối.'
+                      : surfaceMode === 'uniform'
+                        ? 'Nền giấy ngà đã tắt để giảm chói khi trực đêm.'
+                        : 'Chọn Thuần tối để tắt nền giấy ngà khi trực đêm.'}
+                  </div>
+                </div>
+                <div
+                  className="settings-segmented"
+                  role="group"
+                  aria-label="Nền khi dùng giao diện tối"
+                  aria-describedby="surface-mode-hint"
+                >
+                  <button
+                    type="button"
+                    className="settings-seg-btn"
+                    aria-pressed={surfaceMode === 'hybrid'}
+                    onClick={() => onSurfaceModeChange?.('hybrid')}
+                  >
+                    Giấy ngà
+                  </button>
+                  <button
+                    type="button"
+                    className="settings-seg-btn"
+                    aria-pressed={surfaceMode === 'uniform'}
+                    onClick={() => onSurfaceModeChange?.('uniform')}
+                  >
+                    Thuần tối
                   </button>
                 </div>
               </div>

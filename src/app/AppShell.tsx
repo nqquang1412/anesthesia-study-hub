@@ -12,13 +12,17 @@ import {
   Type,
 } from 'lucide-react';
 import { type ReactNode, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { ashApi, type SyncStatusKind } from '../lib/tauriApi';
 
 export type AppSection = 'workbench' | 'library' | 'flashcards' | 'settings' | 'dashboard';
+export type SurfaceMode = 'hybrid' | 'uniform';
 
 export interface AppShellProps {
   activeSection: AppSection;
   onSelectSection: (s: AppSection) => void;
   theme: 'dark' | 'light';
+  surfaceMode?: SurfaceMode;
+  syncPanelOpen?: boolean;
   onToggleTheme: () => void;
   serifReading: boolean;
   onToggleSerif: () => void;
@@ -62,10 +66,52 @@ function SectionIcon({ section, size }: { section: AppSection; size: number }) {
   }
 }
 
+const SYNC_LABELS: Record<SyncStatusKind | 'loading' | 'unknown', string> = {
+  loading: 'Đang kiểm tra Drive…',
+  disabled: 'Ngoại tuyến',
+  ready: 'Google Drive',
+  pausedAfterRestore: 'Drive tạm dừng',
+  authRequired: 'Drive cần đăng nhập',
+  error: 'Lỗi đồng bộ Drive',
+  unknown: 'Chưa rõ trạng thái Drive',
+};
+
+function SyncStatusPill() {
+  const [status, setStatus] = useState<keyof typeof SYNC_LABELS>('loading');
+
+  useEffect(() => {
+    let cancelled = false;
+    ashApi
+      .syncGetStatus()
+      .then(({ syncStatus, hasSealedToken, oauthConfigured }) => {
+        if (cancelled) return;
+        if (syncStatus === 'ready' && (!oauthConfigured || !hasSealedToken)) {
+          setStatus(oauthConfigured ? 'authRequired' : 'disabled');
+        } else {
+          setStatus(syncStatus);
+        }
+      })
+      .catch(() => {
+        if (!cancelled) setStatus('unknown');
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  return (
+    <span className="sync-status-pill" data-status={status} role="status">
+      {SYNC_LABELS[status]}
+    </span>
+  );
+}
+
 export function AppShell({
   activeSection,
   onSelectSection,
   theme,
+  surfaceMode = 'hybrid',
+  syncPanelOpen = false,
   onToggleTheme,
   serifReading,
   onToggleSerif,
@@ -138,6 +184,7 @@ export function AppShell({
   return (
     <div
       data-theme={theme}
+      data-surface-mode={surfaceMode}
       className={`ash-shell ${sidebarCollapsed ? 'is-collapsed' : ''} ${serifReading ? 'reading-serif' : ''}`}
     >
       <aside className="sidebar" aria-label="Điều hướng chính">
@@ -273,8 +320,8 @@ export function AppShell({
                 className="ghost-btn flex-1 justify-center"
                 title={
                   theme === 'dark'
-                    ? 'Đang dùng Matte Obsidian · chuyển sang Warm Archival Ivory'
-                    : 'Đang dùng Warm Archival Ivory · chuyển sang Matte Obsidian'
+                    ? 'Đang dùng Obsidian Slate · chuyển sang Warm Archival Ivory'
+                    : 'Đang dùng Warm Archival Ivory · chuyển sang Obsidian Slate'
                 }
                 aria-label={theme === 'dark' ? 'Chuyển sang giao diện Sáng' : 'Chuyển sang giao diện Tối'}
               >
@@ -303,7 +350,7 @@ export function AppShell({
                 type="button"
                 onClick={onToggleTheme}
                 className="sb-row"
-                title={theme === 'dark' ? 'Chuyển sang Warm Archival Ivory' : 'Chuyển sang Matte Obsidian'}
+                title={theme === 'dark' ? 'Chuyển sang Warm Archival Ivory' : 'Chuyển sang Obsidian Slate'}
                 aria-label="Đổi giao diện Sáng / Tối"
               >
                 {theme === 'dark' ? (
@@ -350,20 +397,10 @@ export function AppShell({
             aria-label="Mở bảng lệnh nhanh"
           >
             <Search size={14} aria-hidden="true" />
-            <span>Bảng lệnh</span>
             <span className="keycap">Ctrl+K</span>
           </button>
-          <span
-            className="inline-flex items-center gap-1.5 text-xs"
-            style={{ color: 'var(--text-muted)' }}
-          >
-            <span
-              className="inline-block h-1.5 w-1.5 rounded-full"
-              style={{ backgroundColor: 'var(--ok)' }}
-              aria-hidden="true"
-            />
-            <span>Ngoại tuyến</span>
-          </span>
+          {/* Tab Đồng bộ hiển thị trạng thái trực tiếp. Đọc lại khi rời tab. */}
+          {!syncPanelOpen && <SyncStatusPill />}
         </div>
       </header>
 

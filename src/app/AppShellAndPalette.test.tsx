@@ -1,8 +1,14 @@
+import { invoke, isTauri } from '@tauri-apps/api/core';
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+
+vi.mock('@tauri-apps/api/core', () => ({
+  isTauri: vi.fn(() => false),
+  invoke: vi.fn().mockResolvedValue(undefined),
+}));
 
 vi.mock('../lib/tauriApi', () => ({
   ashApi: {
@@ -40,7 +46,7 @@ vi.mock('../lib/tauriApi', () => ({
   },
 }));
 
-import { ashApi, type DashboardSnapshot } from '../lib/tauriApi';
+import { ashApi, type DashboardSnapshot, type SyncDeviceStatusDto } from '../lib/tauriApi';
 import { SettingsView } from '../features/settings/SettingsView';
 import { type WorkbenchLaunchPreset } from '../features/workbench/WorkbenchView';
 import { App } from '../App';
@@ -189,9 +195,41 @@ vi.mock('../features/flashcards/FlashcardsView', () => ({
 }));
 
 const mockedApi = vi.mocked(ashApi);
+const offlineStatus: SyncDeviceStatusDto = {
+  deviceId: 'device-smoke-1',
+  syncStatus: 'disabled',
+  driveFolderId: null,
+  driveFolderName: 'AnesthesiaStudyHub_Sync',
+  accountLabel: null,
+  pendingOutboxCount: 0,
+  appliedEventsCount: 0,
+  lastSuccessfulSyncMs: null,
+  lastErrorCode: null,
+  oauthConfigured: false,
+  hasSealedToken: false,
+};
 
 let container: HTMLDivElement | null = null;
 let root: Root | null = null;
+
+async function clickButton(selector: string) {
+  await act(async () => {
+    container!.querySelector<HTMLButtonElement>(selector)!.click();
+  });
+}
+
+function contrastRatio(foreground: string, background: string) {
+  function luminance(hex: string) {
+    const [r, g, b] = [1, 3, 5].map((offset) => {
+      const v = Number.parseInt(hex.slice(offset, offset + 2), 16) / 255;
+      return v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4;
+    });
+    return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+  }
+  const a = luminance(foreground);
+  const b = luminance(background);
+  return (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05);
+}
 
 beforeEach(() => {
   container = document.createElement('div');
@@ -259,19 +297,7 @@ beforeEach(() => {
   });
   mockedApi.dashboardGetSnapshot.mockResolvedValue(makeAppSmokeSnapshot());
   mockedApi.srsGetQueueCounts.mockResolvedValue(makeAppSmokeSnapshot().queue);
-  mockedApi.syncGetStatus.mockResolvedValue({
-    deviceId: 'device-smoke-1',
-    syncStatus: 'disabled',
-    driveFolderId: null,
-    driveFolderName: 'AnesthesiaStudyHub_Sync',
-    accountLabel: null,
-    pendingOutboxCount: 0,
-    appliedEventsCount: 0,
-    lastSuccessfulSyncMs: null,
-    lastErrorCode: null,
-    oauthConfigured: false,
-    hasSealedToken: false,
-  });
+  mockedApi.syncGetStatus.mockResolvedValue(offlineStatus);
   mockedApi.backupListVerified.mockResolvedValue([]);
 });
 
@@ -284,6 +310,13 @@ afterEach(async () => {
   container?.remove();
   container = null;
   root = null;
+  document.documentElement.removeAttribute('data-surface-mode');
+  document.documentElement.removeAttribute('data-theme');
+  vi.restoreAllMocks();
+  localStorage.removeItem('ash-surface-mode');
+  localStorage.removeItem('ash-color-scheme');
+  vi.mocked(isTauri).mockReturnValue(false);
+  vi.unstubAllGlobals();
   vi.useRealTimers();
 });
 
@@ -474,6 +507,7 @@ describe('AppShell', () => {
     expect(tokensCss).toContain(':where(:root:has(> head > meta[name="color-scheme"][content="dark"]))');
     expect(tokensCss).toContain(':where(:root:has(> head > meta[name="color-scheme"][content="light"]))');
     expect(tokensCss).not.toMatch(/^:root\[data-theme=/m);
+    expect(tokensCss).not.toMatch(/(?:url\(|@import\s+)['"]?(?:https?:)?\/\//i);
 
     const themeCssStart = tokensCss.indexOf(':where(:root)');
     const baseLayerStart = tokensCss.indexOf('@layer base');
@@ -509,9 +543,10 @@ describe('AppShell', () => {
       const shell = container!.querySelector('.ash-shell') as HTMLElement;
       expect(shell.getAttribute('data-theme')).toBe('light');
       const lightComputed = getComputedStyle(shell);
-      expect(lightComputed.getPropertyValue('--bg-page').trim()).toBe('#F8F6F1');
+      expect(lightComputed.getPropertyValue('--bg-page').trim()).toBe('#FBF9F5');
       expect(lightComputed.getPropertyValue('--text-primary').trim()).toBe('#1F1B16');
-      expect(lightComputed.getPropertyValue('--ash-bg').trim()).toBe('#F8F6F1');
+      expect(lightComputed.getPropertyValue('--ash-bg').trim()).toBe('#FBF9F5');
+      expect(lightComputed.getPropertyValue('--accent').trim()).toBe('#B84730');
       expect(lightComputed.getPropertyValue('--ash-accent-text').trim()).toBe('#FFFDF9');
 
       // Also verify dark theme overrides light meta color-scheme cleanly
@@ -535,10 +570,48 @@ describe('AppShell', () => {
 
       const darkComputed = getComputedStyle(shell);
       expect(shell.getAttribute('data-theme')).toBe('dark');
-      expect(darkComputed.getPropertyValue('--bg-page').trim()).toBe('#131315');
+      expect(darkComputed.getPropertyValue('--bg-sidebar').trim()).toBe('#111317');
+      expect(darkComputed.getPropertyValue('--bg-page').trim()).toBe('#161A20');
+      expect(darkComputed.getPropertyValue('--bg-card').trim()).toBe('#1D222B');
       expect(darkComputed.getPropertyValue('--text-primary').trim()).toBe('#EDEDED');
-      expect(darkComputed.getPropertyValue('--ash-bg').trim()).toBe('#131315');
+      expect(darkComputed.getPropertyValue('--ash-bg').trim()).toBe('#161A20');
       expect(darkComputed.getPropertyValue('--ash-accent-text').trim()).toBe('#0C0E12');
+      expect(darkComputed.getPropertyValue('--monitor-ecg').trim()).toBe('#4CA87A');
+      expect(darkComputed.getPropertyValue('--monitor-capno').trim()).toBe('#E09F3E');
+      expect(darkComputed.getPropertyValue('--monitor-spo2').trim()).toBe('#4AA3DF');
+      expect(darkComputed.getPropertyValue('--monitor-alert').trim()).toBe('#D9534F');
+
+      const paper = document.createElement('div');
+      paper.className = 'ash-paper-surface';
+      shell.appendChild(paper);
+      const checkPaper = (background: string, recessed: string, ink: string) => {
+        const css = getComputedStyle(paper);
+        expect(css.getPropertyValue('--surface-paper-bg').trim()).toBe(background);
+        expect(css.getPropertyValue('--bg-recessed').trim()).toBe(recessed);
+        expect(css.getPropertyValue('--text-primary').trim()).toBe(ink);
+        const buttonText = css.getPropertyValue('--btn-primary-fg').trim();
+        const buttonBackground = css.getPropertyValue('--btn-primary-bg').trim();
+        const hoverBackground = css.getPropertyValue('--terracotta-ink').trim();
+        expect(css.getPropertyValue('--terracotta').trim()).toBe('#C8553D');
+        expect(buttonText).toBe('#FFFDF9');
+        expect(buttonBackground).toBe('#C35039');
+        expect(hoverBackground).toBe('#B84730');
+        for (const bg of [buttonBackground, hoverBackground]) {
+          expect(contrastRatio(buttonText, bg), `Chữ nút chính trên ${bg}`).toBeGreaterThanOrEqual(4.5);
+        }
+        for (const token of ['--text-primary', '--text-secondary', '--text-muted', '--accent', '--ok', '--warn', '--info', '--danger']) {
+          const color = css.getPropertyValue(token).trim();
+          for (const bg of [background, recessed]) {
+            expect(contrastRatio(color, bg), `${token} trên ${bg}`).toBeGreaterThanOrEqual(4.5);
+          }
+        }
+      };
+      checkPaper('#FBF9F5', '#F3EFE6', '#1F1B16');
+      expect(getComputedStyle(paper).getPropertyValue('--accent').trim()).toBe('#B84730');
+      shell.dataset.surfaceMode = 'uniform';
+      checkPaper('#1D222B', '#14181E', '#EDEDED');
+      shell.dataset.theme = 'light';
+      checkPaper('#FBF9F5', '#F3EFE6', '#1F1B16');
     } finally {
       styleEl.remove();
       meta.remove();
@@ -777,6 +850,161 @@ describe('SettingsView', () => {
 });
 
 describe('App integration smoke', () => {
+  it.each([
+    [767, null, 'uniform'],
+    [768, null, 'hybrid'],
+    [768, 'invalid', 'hybrid'],
+    [390, 'hybrid', 'hybrid'],
+    [1280, 'uniform', 'uniform'],
+  ] as const)('khởi tạo bề mặt ở %ipx với lựa chọn %s', async (width, saved, expected) => {
+    vi.stubGlobal('innerWidth', width);
+    if (saved) localStorage.setItem('ash-surface-mode', saved);
+    await act(async () => { root!.render(<App />); });
+    expect(document.documentElement.dataset.surfaceMode).toBe(expected);
+    expect(container!.querySelector('.ash-shell')?.getAttribute('data-surface-mode')).toBe(expected);
+  });
+
+  it('lưu nền giấy độc lập với theme và chỉ cập nhật thanh hệ thống khi đổi theme', async () => {
+    vi.mocked(isTauri).mockReturnValue(true);
+    localStorage.setItem('ash-color-scheme', 'dark');
+    await act(async () => { root!.render(<App />); });
+    const shell = container!.querySelector<HTMLElement>('.ash-shell')!;
+    expect(shell.dataset.surfaceMode).toBe('hybrid');
+    expect(invoke).toHaveBeenCalledWith('set_system_bar_theme', { theme: 'dark' });
+    await clickButton('.sidebar [aria-label="Cài đặt"]');
+    expect(container!.querySelector('#settings-panel-general .ash-paper-surface')).not.toBeNull();
+    await clickButton('[aria-label="Nền khi dùng giao diện tối"] button:last-child');
+    expect(container!.querySelector('#surface-mode-hint')?.textContent).toContain('đã tắt');
+    expect(container!.querySelector('[aria-label="Nền khi dùng giao diện tối"] [aria-pressed="true"]')?.textContent).toBe('Thuần tối');
+    expect(shell.dataset.surfaceMode).toBe('uniform');
+    expect(document.documentElement.dataset.surfaceMode).toBe('uniform');
+    expect(localStorage.getItem('ash-surface-mode')).toBe('uniform');
+    expect(localStorage.getItem('ash-color-scheme')).toBe('dark');
+    expect(invoke).toHaveBeenCalledTimes(1);
+
+    await clickButton('[aria-label="Chọn giao diện"] button:last-child');
+    expect(shell.dataset.theme).toBe('light');
+    expect(localStorage.getItem('ash-color-scheme')).toBe('light');
+    expect(invoke).toHaveBeenLastCalledWith('set_system_bar_theme', { theme: 'light' });
+    expect(localStorage.getItem('ash-surface-mode')).toBe('uniform');
+    expect(container!.querySelector('#surface-mode-hint')?.textContent).toContain('khi chuyển sang giao diện tối');
+    await clickButton('[aria-label="Nền khi dùng giao diện tối"] button:first-child');
+    expect(shell.dataset.theme).toBe('light');
+    expect(invoke).toHaveBeenCalledTimes(2);
+    await clickButton('[aria-label="Chọn giao diện"] button:first-child');
+    expect(shell.dataset.theme).toBe('dark');
+    expect(shell.dataset.surfaceMode).toBe('hybrid');
+    expect(invoke).toHaveBeenLastCalledWith('set_system_bar_theme', { theme: 'dark' });
+    await clickButton('[aria-label="Nền khi dùng giao diện tối"] button:last-child');
+    await act(async () => { root!.render(<App key="reload" />); });
+    expect(container!.querySelector('.ash-shell')?.getAttribute('data-surface-mode')).toBe('uniform');
+  });
+
+  it('dùng nền đồng nhất trên mobile khi lựa chọn lưu không hợp lệ và cho phép bật lại giấy ngà', async () => {
+    vi.stubGlobal('innerWidth', 390);
+    localStorage.setItem('ash-surface-mode', 'invalid');
+    await act(async () => { root!.render(<App />); });
+    expect(document.documentElement.dataset.surfaceMode).toBe('uniform');
+    await clickButton('.mobile-topbar [aria-label="Cài đặt"]');
+    await clickButton('[aria-label="Nền khi dùng giao diện tối"] button:first-child');
+    expect(document.documentElement.dataset.surfaceMode).toBe('hybrid');
+    expect(localStorage.getItem('ash-surface-mode')).toBe('hybrid');
+  });
+
+  it('vẫn chuyển được sang Thuần tối khi localStorage bị chặn', async () => {
+    const deny = () => { throw new DOMException('Bị chặn', 'SecurityError'); };
+    vi.spyOn(Storage.prototype, 'getItem').mockImplementation(deny);
+    vi.spyOn(Storage.prototype, 'setItem').mockImplementation(deny);
+    await act(async () => { root!.render(<App />); });
+    await clickButton('.sidebar [aria-label="Cài đặt"]');
+    await clickButton('[aria-label="Nền khi dùng giao diện tối"] button:last-child');
+    expect(document.documentElement.dataset.surfaceMode).toBe('uniform');
+    expect(document.documentElement.dataset.theme).toBe('dark');
+  });
+
+  it('chặn Ctrl+K và Alt+5 khi đang gõ tiếng Việt hoặc nhập liệu', async () => {
+    await act(async () => { root!.render(<App />); });
+    const tryShortcuts = async (ime: KeyboardEventInit) => {
+      await act(async () => {
+        window.dispatchEvent(new KeyboardEvent('keydown', { key: 'k', ctrlKey: true, ...ime }));
+        window.dispatchEvent(new KeyboardEvent('keydown', { key: '5', altKey: true, ...ime }));
+      });
+      expect(container!.querySelector('dialog[open]')).toBeNull();
+      expect(container!.querySelector('[data-testid="dashboard-view"]')).not.toBeNull();
+    };
+    await tryShortcuts({ isComposing: true });
+    await tryShortcuts({ keyCode: 229 });
+    for (const tag of ['input', 'textarea', 'select', 'div']) {
+      const input = document.createElement(tag);
+      if (tag === 'div') input.setAttribute('contenteditable', 'true');
+      container!.appendChild(input);
+      input.focus();
+      expect(document.activeElement).toBe(input);
+      await tryShortcuts({});
+      input.remove();
+    }
+    await act(async () => {
+      window.dispatchEvent(new KeyboardEvent('keydown', { key: 'k', ctrlKey: true }));
+    });
+    expect(container!.querySelector('dialog[open] #cmdSearchInput')).not.toBeNull();
+  });
+
+  it.each([
+    ['ready', 'Drive cần đăng nhập'],
+    ['pausedAfterRestore', 'Drive tạm dừng'],
+    ['authRequired', 'Drive cần đăng nhập'],
+    ['error', 'Lỗi đồng bộ Drive'],
+  ] as const)('hiển thị đúng trạng thái %s khi chưa có phiên Drive', async (syncStatus, label) => {
+    mockedApi.syncGetStatus.mockResolvedValue({ ...offlineStatus, oauthConfigured: true, syncStatus });
+    await act(async () => { root!.render(<App />); });
+    expect(container!.querySelector('.top-crumb [role="status"]')?.textContent).toBe(label);
+  });
+
+  it('không hiện kết quả cũ khi rời tab Đồng bộ trước khi truy vấn đầu tiên kết thúc', async () => {
+    let resolveFirst!: (status: SyncDeviceStatusDto) => void;
+    mockedApi.syncGetStatus.mockReturnValueOnce(new Promise((resolve) => { resolveFirst = resolve; }));
+    await act(async () => { root!.render(<App />); });
+    const pill = () => container!.querySelector('.sync-status-pill')?.textContent;
+    expect(pill()).toBe('Đang kiểm tra Drive…');
+    await clickButton('.sidebar [aria-label="Cài đặt"]');
+    await clickButton('#settings-tab-sync');
+    expect(pill()).toBeUndefined();
+    await clickButton('#settings-tab-general');
+    expect(pill()).toBe('Ngoại tuyến');
+    await act(async () => { resolveFirst({ ...offlineStatus, syncStatus: 'error' }); });
+    expect(pill()).toBe('Ngoại tuyến');
+  });
+
+  it('không báo Drive sẵn sàng khi thiết bị thiếu cấu hình OAuth', async () => {
+    mockedApi.syncGetStatus.mockResolvedValue({ ...offlineStatus, syncStatus: 'ready', hasSealedToken: true });
+    await act(async () => { root!.render(<App />); });
+    expect(container!.querySelector('.top-crumb [role="status"]')?.textContent).toBe('Ngoại tuyến');
+  });
+
+  it('không suy đoán trạng thái khi không đọc được thông tin Drive', async () => {
+    mockedApi.syncGetStatus.mockRejectedValueOnce(new Error('Không đọc được trạng thái'));
+    await act(async () => { root!.render(<App />); });
+    expect(container!.querySelector('.top-crumb [role="status"]')?.textContent).toBe('Chưa rõ trạng thái Drive');
+  });
+
+  it('hiển thị trạng thái Drive khi trở về từ bảng đồng bộ', async () => {
+    await act(async () => { root!.render(<App />); });
+    const header = container!.querySelector('.top-crumb')!;
+    expect(header.textContent).toContain('Ngoại tuyến');
+    await clickButton('.sidebar [aria-label="Cài đặt"]');
+    await clickButton('#settings-tab-sync');
+    expect(header.querySelector('.sync-status-pill')).toBeNull();
+    mockedApi.syncGetStatus.mockResolvedValue({
+      ...offlineStatus,
+      syncStatus: 'ready',
+      oauthConfigured: true,
+      hasSealedToken: true,
+    });
+    await clickButton('#settings-tab-general');
+    expect(header.textContent).toContain('Google Drive');
+    expect(header.textContent).not.toContain('Ngoại tuyến');
+  });
+
   it('defaults_to_dashboard_wires_split_and_exam_chrome_and_jumps_from_flashcards', async () => {
     await act(async () => {
       root!.render(<App />);
