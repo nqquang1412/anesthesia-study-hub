@@ -395,6 +395,7 @@ pub fn run() {
             commands::flashcards::flashcard_import_image_bytes,
             commands::flashcards::flashcard_pick_image_android,
             commands::flashcards::flashcard_capture_image_android,
+            commands::studio::studio_report,
             commands::analytics::dashboard_get_snapshot,
             commands::slice1::backup_list_verified,
             commands::slice1::backup_run_daily_auto_check,

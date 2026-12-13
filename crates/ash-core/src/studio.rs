@@ -1,0 +1,178 @@
+//! Analytics over completed, immutable attempts. No scheduler writes.
+use rusqlite::{Connection, params};
+use serde::{Deserialize, Serialize};
+use std::collections::BTreeMap;
+
+const DAY: i64 = 86_400_000;
+#[derive(Deserialize, Default)]
+#[serde(default, rename_all = "camelCase")]
+pub struct Filter {
+    pub as_of: Option<i64>,
+    pub groups: Vec<String>,
+    pub module: String,
+    pub lesson: String,
+    pub offset: usize,
+}
+#[derive(Serialize, Default)]
+#[serde(rename_all = "camelCase")]
+pub struct Row {
+    pub id: String,
+    pub title: String,
+    pub topic: String,
+    pub lesson: String,
+    pub reasons: Vec<String>,
+    pub updated: bool,
+    pub revision: i64,
+    pub evidence: String,
+    #[serde(skip)]
+    score: i64,
+    #[serde(skip)]
+    tie: i64,
+}
+#[derive(Serialize, Default)]
+#[serde(rename_all = "camelCase")]
+pub struct Page {
+    pub as_of: i64,
+    pub total: usize,
+    pub rows: Vec<Row>,
+    pub topics: BTreeMap<String, String>,
+    pub lessons: BTreeMap<String, String>,
+    pub skipped: i64,
+    pub samples: usize,
+}
+impl Page {
+    fn finish(mut self, offset: usize) -> Self {
+        self.rows.sort_by(|a, b| {
+            b.score
+                .cmp(&a.score)
+                .then_with(|| b.tie.cmp(&a.tie))
+                .then_with(|| a.id.cmp(&b.id))
+        });
+        self.total = self.rows.len();
+        self.rows = self.rows.into_iter().skip(offset).take(50).collect();
+        self
+    }
+}
+fn weak(good: i64, n: i64) -> bool {
+    n >= 5 && good * 10 < n * 7
+}
+fn slow(correct: bool, time: i64) -> bool {
+    correct && time >= 90_000
+}
+pub fn report(conn: &mut Connection, f: Filter, now: i64) -> rusqlite::Result<Page> {
+    let tx = conn.transaction()?;
+    let end = f.as_of.unwrap_or(now).clamp(0, now);
+    let mut page = Page {
+        as_of: end,
+        ..Default::default()
+    };
+    let mut stmt=tx.prepare("WITH history AS (
+      SELECT a.*,row_number() OVER(PARTITION BY a.question_id ORDER BY a.submitted_epoch_ms DESC,a.id DESC) AS pos
+      FROM answer_attempts a JOIN study_sessions s ON s.id=a.session_id
+      WHERE s.status='submitted' AND a.is_unanswered=0 AND a.submitted_epoch_ms BETWEEN ?1 AND ?2
+    ), latest AS (
+      SELECT h.*,r.stem,r.module_external_id AS mid,r.lesson_external_id AS lid,
+        m.name AS topic,l.name AS lesson,q.active_revision_id,
+        r.source_id||'/'||r.module_external_id AS mk, r.source_id||'/'||r.lesson_external_id AS lk
+      FROM history h JOIN question_revisions r ON r.id=h.question_revision_id
+      JOIN question_heads q ON q.question_id=h.question_id AND q.availability='active'
+      JOIN qbank_modules m ON m.release_id=r.origin_release_id AND m.external_id=r.module_external_id
+      JOIN qbank_lessons l ON l.release_id=r.origin_release_id AND l.external_id=r.lesson_external_id
+      WHERE h.pos=1
+    ) SELECT question_id,stem,mk,topic,lk,lesson,question_revision_id,active_revision_id,
+      is_correct,active_focus_ms,selected_option_ordinal,correct_option_ordinal,
+      SUM(is_correct) OVER(PARTITION BY mk),COUNT(*) OVER(PARTITION BY mk)
+      FROM latest")?;
+    let mut rows = stmt.query(params![end - 30 * DAY, end])?;
+    while let Some(r) = rows.next()? {
+        let mk: String = r.get(2)?;
+        let lk: String = r.get(4)?;
+        let topic: String = r.get(3)?;
+        let lesson: String = r.get(5)?;
+        page.topics.insert(mk.clone(), topic.clone());
+        if !f.module.is_empty() && f.module != mk {
+            continue;
+        }
+        page.lessons.insert(lk.clone(), lesson.clone());
+        if !f.lesson.is_empty() && f.lesson != lk {
+            continue;
+        }
+        page.samples += 1;
+        let (good, n): (i64, i64) = (r.get(12)?, r.get(13)?);
+        let time: i64 = r.get(9)?;
+        let correct: bool = r.get(8)?;
+        let mut reasons = vec![];
+        let mut score = 0;
+        let has = |k: &str| f.groups.is_empty() || f.groups.iter().any(|g| g == k);
+        if weak(good, n) && has("weak") {
+            reasons.push(format!("Chuyên đề yếu · {good}/{n} câu đúng"));
+            score = 1_000_000 - 100_000 * good / n;
+        }
+        if slow(correct, time) && has("slow") {
+            reasons.push(format!("Đúng sau {} giây", time / 1000));
+            score = score.max(time);
+        }
+        if reasons.is_empty() {
+            continue;
+        }
+        let revision = r.get(6)?;
+        let letter = |i: u8| char::from(b'A' + i - 1);
+        page.rows.push(Row {
+            id: r.get::<_, i64>(0)?.to_string(),
+            title: r.get(1)?,
+            topic,
+            lesson,
+            reasons,
+            revision,
+            updated: revision != r.get::<_, i64>(7)?,
+            evidence: format!(
+                "Lần gần nhất · Đã chọn {} · Đáp án {} · Bản #{}",
+                letter(r.get(10)?),
+                letter(r.get(11)?),
+                revision
+            ),
+            score,
+            tie: n,
+        });
+    }
+    page.skipped=tx.query_row("SELECT COUNT(*) FROM answer_attempts a JOIN study_sessions s ON s.id=a.session_id
+      JOIN question_revisions r ON r.id=a.question_revision_id JOIN question_heads q ON q.question_id=a.question_id AND q.availability='active'
+      WHERE s.status='submitted' AND a.is_unanswered=1 AND a.submitted_epoch_ms BETWEEN ?1 AND ?2
+      AND (?3='' OR r.source_id||'/'||r.module_external_id=?3) AND (?4='' OR r.source_id||'/'||r.lesson_external_id=?4)",
+      params![end-30*DAY,end,f.module,f.lesson],|r|r.get(0))?;
+    Ok(page.finish(f.offset))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn boundaries() {
+        assert!(!weak(0, 4));
+        assert!(weak(3, 5));
+        assert!(!weak(7, 10));
+        assert!(!slow(true, 89_999));
+        assert!(slow(true, 90_000));
+        assert!(!slow(false, 100_000));
+    }
+    #[test]
+    fn empty_and_paged() {
+        let mut c = crate::db::open_in_memory_database().unwrap();
+        assert_eq!(
+            report(&mut c, Filter::default(), 30 * DAY).unwrap().total,
+            0
+        );
+        let page = Page {
+            rows: (0..51)
+                .map(|i| Row {
+                    id: format!("{i:03}"),
+                    ..Default::default()
+                })
+                .collect(),
+            ..Default::default()
+        }
+        .finish(50);
+        assert_eq!(page.total, 51);
+        assert_eq!(page.rows[0].id, "050");
+    }
+}

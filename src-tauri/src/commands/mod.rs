@@ -4,6 +4,7 @@ pub mod flashcards;
 pub mod library;
 pub mod slice1;
 pub mod spike;
+pub mod studio;
 pub mod study;
 pub mod sync;
 

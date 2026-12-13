@@ -1,3 +1,4 @@
+import { Studio } from '../studio/Studio';
 import { ArrowRight, BookOpen, Clock, Play, RefreshCw, Layers } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { buildPdfCoverUrl } from '../../lib/protocol';
@@ -150,6 +151,7 @@ export function DashboardView({
     <div className="dash-wrap" data-testid="dashboard-view">
       <div className="dash-header">
         <h1 className="dash-title">Tổng quan học tập</h1>
+        <Studio resume={onResumeSession} />
         <button
           type="button"
           className="secondary-btn"

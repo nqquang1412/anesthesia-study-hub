@@ -2,13 +2,13 @@
 
 Ngày 13/12/2026 · Dự kiến `v1.2` · [Lộ trình hậu-v1](./2026-12-11-post-v1-roadmap-and-phase1-hardening-design.md) · [UI v2](../design/2026-12-12-ui-v2-design-system-and-rollout-plan.md) · [Ảnh 03](../design/mockups-v2/03-desktop-flashcard-image-occlusion.jpg) · [Bàn giao](../HANDOFF.md)
 
-**Đề xuất chờ PO duyệt.** Cơ sở là `ce67cb2` sau nghiệm thu Chặng 2. Chưa thay đổi ứng dụng, schema hay giao thức đồng bộ cho Chặng 3. Mọi ngưỡng và lựa chọn lưu trữ bên dưới đều là đề xuất.
+**PO đã duyệt ngày 13/12/2026** tại `33e34de` trên cơ sở `ce67cb2` sau nghiệm thu Chặng 2. Theo dõi triển khai trong HANDOFF.
 
 ## 1. Người học sẽ làm gì?
 
 Từ Tổng quan, mở **Điểm yếu** để chọn câu hay sai, câu đúng nhưng chậm hoặc thẻ khó nhớ. Xem bằng chứng theo bài rồi chọn **Ôn cấp tốc**. Sau một Exam chính thức, vào **Xem lại bài thi** để gắn nguyên nhân của từng lỗi và xem mình đã đổi đáp án ra sao. Khi đọc PDF, chọn **Tạo thẻ ảnh**, cắt hình, vẽ vùng che và lưu vào bộ thẻ. Thẻ mới dùng được ngoại tuyến ngay cả khi thiết bị nhận chưa có PDF.
 
-| Phần cần duyệt | Phương án đề xuất |
+| Phần đã duyệt | Phương án đã duyệt |
 | --- | --- |
 | Weak-Spot và Leeches | Dùng lịch sử thật trong 30 ngày cho câu hỏi, lấy đến 5 lần gần nhất mỗi câu. Thẻ khó nhớ dựa vào số lần quên khi ôn FSRS. Hiện số mẫu và lý do vào danh sách |
 | Cram Mode | Phiên tạm trong Rust, chọn câu hỏi hoặc thẻ. Không ghi lịch sử, không đổi lịch FSRS. Muốn ghi lịch thì mở luồng học thông thường |
