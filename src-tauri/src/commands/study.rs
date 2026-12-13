@@ -89,6 +89,9 @@ pub(crate) fn create_study_session_blocking(
         {
             return Err("Hãy kết thúc hoặc đóng phiên luyện nháp trước.".into());
         }
+        if input.mode == StudyMode::Exam {
+            db_manager.invalidate_images()?;
+        }
         create_study_session(conn, input.into(), &knowledge, now_ms).map_err(|e| e.to_string())
     })
 }
@@ -139,6 +142,9 @@ async fn run_practice(
                         .map_err(|e| e.to_string())?
                     {
                         return Err("Hãy nộp bài Exam trước khi luyện nháp.".into());
+                    }
+                    if input.mode == StudyMode::Exam {
+                        db.invalidate_images()?;
                     }
                     store.create(conn, input.into(), &knowledge, now).map(Some)
                 }

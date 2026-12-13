@@ -888,12 +888,22 @@ pub fn create_flashcard(
     input: CreateFlashcardInput,
     now_ms: i64,
 ) -> Result<FlashcardRecord, FlashcardError> {
+    let tx = conn.transaction_with_behavior(TransactionBehavior::Immediate)?;
+    let result = create_in_tx(&tx, input, now_ms)?;
+    tx.commit()?;
+    Ok(result)
+}
+
+pub(super) fn create_in_tx(
+    tx: &rusqlite::Transaction<'_>,
+    input: CreateFlashcardInput,
+    now_ms: i64,
+) -> Result<FlashcardRecord, FlashcardError> {
     validate_non_negative_ts(now_ms)?;
 
-    let tx = conn.transaction_with_behavior(TransactionBehavior::Immediate)?;
-    let deck_id = resolve_target_deck_for_write(&tx, input.deck_id.as_deref(), now_ms)?;
+    let deck_id = resolve_target_deck_for_write(tx, input.deck_id.as_deref(), now_ms)?;
     let normalized = validate_and_normalize_card_fields(
-        &tx,
+        tx,
         RawCardInput {
             card_type: input.card_type,
             front: &input.front,
@@ -932,12 +942,11 @@ pub fn create_flashcard(
         ],
     )?;
 
-    ensure_flashcard_srs_card(&tx, &card_id, now_ms)?;
-    let record = get_flashcard(&tx, &card_id)?
+    ensure_flashcard_srs_card(tx, &card_id, now_ms)?;
+    let record = get_flashcard(tx, &card_id)?
         .ok_or_else(|| FlashcardError::CardNotFound(card_id.clone()))?;
-    upsert_flashcard_fts(&tx, &record)?;
-    enqueue_flashcard_upsert_by_id(&tx, &card_id, now_ms)?;
-    tx.commit()?;
+    upsert_flashcard_fts(tx, &record)?;
+    enqueue_flashcard_upsert_by_id(tx, &card_id, now_ms)?;
     Ok(record)
 }
 
@@ -948,18 +957,29 @@ pub fn update_flashcard(
     input: UpdateFlashcardInput,
     now_ms: i64,
 ) -> Result<FlashcardRecord, FlashcardError> {
+    let tx = conn.transaction_with_behavior(TransactionBehavior::Immediate)?;
+    let result = update_in_tx(&tx, flashcard_id, input, now_ms)?;
+    tx.commit()?;
+    Ok(result)
+}
+
+pub(super) fn update_in_tx(
+    tx: &rusqlite::Transaction<'_>,
+    flashcard_id: &str,
+    input: UpdateFlashcardInput,
+    now_ms: i64,
+) -> Result<FlashcardRecord, FlashcardError> {
     validate_non_negative_ts(now_ms)?;
     let trimmed_id = validate_non_empty_id(flashcard_id, "flashcard_id must not be empty")?;
 
-    let tx = conn.transaction_with_behavior(TransactionBehavior::Immediate)?;
-    let existing = get_flashcard(&tx, &trimmed_id)?
+    let existing = get_flashcard(tx, &trimmed_id)?
         .ok_or_else(|| FlashcardError::CardNotFound(trimmed_id.clone()))?;
     let target_deck_id = match input.deck_id.as_deref() {
-        Some(raw) => resolve_target_deck_for_write(&tx, Some(raw), now_ms)?,
+        Some(raw) => resolve_target_deck_for_write(tx, Some(raw), now_ms)?,
         None => existing.deck_id,
     };
     let normalized = validate_and_normalize_card_fields(
-        &tx,
+        tx,
         RawCardInput {
             card_type: input.card_type,
             front: &input.front,
@@ -997,12 +1017,11 @@ pub fn update_flashcard(
         ],
     )?;
 
-    ensure_flashcard_srs_card(&tx, &trimmed_id, now_ms)?;
-    let record = get_flashcard(&tx, &trimmed_id)?
+    ensure_flashcard_srs_card(tx, &trimmed_id, now_ms)?;
+    let record = get_flashcard(tx, &trimmed_id)?
         .ok_or_else(|| FlashcardError::CardNotFound(trimmed_id.clone()))?;
-    upsert_flashcard_fts(&tx, &record)?;
-    enqueue_flashcard_upsert_by_id(&tx, &trimmed_id, now_ms)?;
-    tx.commit()?;
+    upsert_flashcard_fts(tx, &record)?;
+    enqueue_flashcard_upsert_by_id(tx, &trimmed_id, now_ms)?;
     Ok(record)
 }
 
@@ -1013,10 +1032,20 @@ pub fn delete_flashcard(
     flashcard_id: &str,
     now_ms: i64,
 ) -> Result<(), FlashcardError> {
+    let tx = conn.transaction_with_behavior(TransactionBehavior::Immediate)?;
+    delete_in_tx(&tx, flashcard_id, now_ms)?;
+    tx.commit()?;
+    Ok(())
+}
+
+pub(super) fn delete_in_tx(
+    tx: &rusqlite::Transaction<'_>,
+    flashcard_id: &str,
+    now_ms: i64,
+) -> Result<(), FlashcardError> {
     validate_non_negative_ts(now_ms)?;
     let trimmed_id = validate_non_empty_id(flashcard_id, "flashcard_id must not be empty")?;
 
-    let tx = conn.transaction_with_behavior(TransactionBehavior::Immediate)?;
     let changed = tx.execute(
         "UPDATE flashcards
          SET deleted_at_ms = ?1, updated_ms = ?1
@@ -1028,15 +1057,14 @@ pub fn delete_flashcard(
     }
 
     let srs_id = flashcard_card_id(&trimmed_id);
-    if get_srs_card(&tx, &srs_id)?.is_some() {
-        set_srs_card_suspended_in_tx(&tx, &srs_id, true, now_ms)?;
+    if get_srs_card(tx, &srs_id)?.is_some() {
+        set_srs_card_suspended_in_tx(tx, &srs_id, true, now_ms)?;
     }
 
-    fts::delete_search_document(&tx, FLASHCARD_FTS_ENTITY_KIND, &trimmed_id)?;
-    let source_device_id = resolve_local_device_id(&tx)?;
-    write_sync_tombstone(&tx, "flashcard", &trimmed_id, now_ms, &source_device_id)?;
-    enqueue_tombstone_event(&tx, "flashcard", &trimmed_id, now_ms, &source_device_id)?;
-    tx.commit()?;
+    fts::delete_search_document(tx, FLASHCARD_FTS_ENTITY_KIND, &trimmed_id)?;
+    let source_device_id = resolve_local_device_id(tx)?;
+    write_sync_tombstone(tx, "flashcard", &trimmed_id, now_ms, &source_device_id)?;
+    enqueue_tombstone_event(tx, "flashcard", &trimmed_id, now_ms, &source_device_id)?;
     Ok(())
 }
 

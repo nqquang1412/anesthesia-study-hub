@@ -1333,3 +1333,31 @@ fn exam_insights_track_case_lock_timeout_and_retroactive_tags() {
     assert!(old.items[&id].first.is_none());
     assert!(tag_error(&conn,sid,id,Some("invalid"),t+601_002).is_err());
 }
+
+#[test]
+fn studio_restores_both_generations_of_v1_without_backfilling_choices() {
+    use ash_core::backup::{BackupOptions, create_backup_zip, restore_backup_zip};
+    use ash_core::insights::{exam_report, tag_error};
+    let (tmp,mut conn,knowledge) = setup_gmhs_and_knowledge();
+    let layout = resolve_windows_data_root(tmp.path()).unwrap();
+    let now = 1_750_000_000_000;
+    let input = serde_json::from_str(r#"{"mode":"exam","timeLimitSeconds":600}"#).unwrap();
+    let exam = create_study_session(&mut conn,input,&knowledge,now).unwrap();
+    let sid = &exam.session.id;
+    let item = exam.active_item.session_item_id;
+    lock_exam_case_step(&mut conn,sid,1,1,&knowledge,now+10).unwrap();
+    observe_session_clock(&mut conn,sid,&knowledge,now+600_100).unwrap();
+    tag_error(&conn,sid,item,Some("reading"),now+601_000).unwrap();
+    for old in [false,true] {
+        if old { conn.execute_batch("DROP TABLE exam_item_insights").unwrap(); }
+        let zip = layout.backups_dir.join(format!("exam-{old}.zip"));
+        create_backup_zip(&conn,&layout,&zip,BackupOptions::default(),"2026-12-13T11:00:00Z").unwrap();
+        drop(conn);
+        restore_backup_zip(&layout,&zip).unwrap();
+        conn = open_database(&layout.db_dir.join("anesthesia.sqlite"),&layout.backups_dir).unwrap();
+        let report = exam_report(&conn,sid).unwrap();
+        let row = &report.items[&item];
+        assert_eq!(row.first, (!old).then_some(1));
+        assert_eq!(row.tag.as_deref(), (!old).then_some("reading"));
+    }
+}

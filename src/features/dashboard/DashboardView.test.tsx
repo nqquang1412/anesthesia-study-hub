@@ -433,7 +433,7 @@ describe('DashboardView', () => {
       expect(container!.querySelector('[role="alert"]')).toBeNull();
       await act(async () => { await vi.advanceTimersByTimeAsync(250); });
       expect(container!.textContent).toContain('Thêm bộ câu hỏi');
-      await act(async () => { container!.querySelector('button')!.click(); });
+      await act(async () => { container!.querySelector<HTMLButtonElement>('[aria-label="Làm mới tổng quan"]')!.click(); });
       await act(async () => { root!.render(null); });
       await vi.runAllTimersAsync();
       expect(load).toHaveBeenCalledTimes(3);
@@ -466,7 +466,7 @@ describe('DashboardView', () => {
     expect(container!.querySelector('[role="alert"]')?.textContent).toContain('offline');
     expect(container!.querySelector('.hero-card')).toBeNull();
     await act(async () => {
-      container!.querySelector('button')!.click();
+      container!.querySelector<HTMLButtonElement>('[aria-label="Làm mới tổng quan"]')!.click();
     });
     expect(container!.textContent).toContain('42 mục cần ôn');
     expect(container!.textContent).toContain('37 đến hạn');

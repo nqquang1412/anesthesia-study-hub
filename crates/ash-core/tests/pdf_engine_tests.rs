@@ -263,6 +263,10 @@ fn build_unicode_test_pdf_bytes(page_texts: &[&str]) -> Vec<u8> {
 }
 
 fn build_quadrant_test_pdf_bytes() -> Vec<u8> {
+    quadrant_rotation(0)
+}
+
+fn quadrant_rotation(rotation: i32) -> Vec<u8> {
     let mut out = Vec::new();
     out.extend_from_slice(b"%PDF-1.4\n");
 
@@ -280,7 +284,7 @@ fn build_quadrant_test_pdf_bytes() -> Vec<u8> {
 
     offsets[4] = out.len();
     out.extend_from_slice(
-        b"4 0 obj\n<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 3 0 R >> >> /Contents 5 0 R >>\nendobj\n",
+        format!("4 0 obj\n<< /Type /Page /Parent 2 0 R /Rotate {rotation} /MediaBox [0 0 612 792] /Resources << /Font << /F1 3 0 R >> >> /Contents 5 0 R >>\nendobj\n").as_bytes(),
     );
 
     // Draw bold text into all four quadrants of the 612x792 page:
@@ -1164,4 +1168,29 @@ fn extracts_internal_goto_and_sanitized_external_links_without_duplicates() {
         serialized[2]["target"]["url"],
         "https://pubmed.ncbi.nlm.nih.gov/12345/"
     );
+}
+
+#[test]
+fn studio_crop_matches_rotated_page_at_multiple_scales() {
+    let tmp = tempfile::tempdir().unwrap();
+    let guard = acquire_test_pdf_engine();
+    let engine = &guard.engine;
+    for angle in [0, 90, 180, 270] {
+        let path = tmp.path().join(format!("rotate-{angle}.pdf"));
+        std::fs::write(&path, quadrant_rotation(angle)).unwrap();
+        let id = Uuid::new_v4();
+        engine.open_book(id, path).unwrap();
+        for scale in [750, 1500] {
+            let full = image::load_from_memory(&engine.render_page_png(id, 0, scale).unwrap()).unwrap();
+            let (w, h) = full.dimensions();
+            let tile = TileRegion::Crop([0, 0, 500_000, 500_000]);
+            let bytes = engine.render_page_tile_png(id, 0, scale, tile).unwrap();
+            let actual = image::load_from_memory(&bytes).unwrap().into_rgba8();
+            let expected = full.crop_imm(0, 0, w.div_ceil(2), h.div_ceil(2)).into_rgba8();
+            assert_eq!(actual.dimensions(), expected.dimensions());
+            assert!(actual.pixels().any(|p| p[0] < 230));
+            assert!(actual == expected, "rotation={angle} scale={scale}");
+        }
+        engine.close_book(id).unwrap();
+    }
 }

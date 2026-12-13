@@ -23,6 +23,8 @@ import {
   type SrsRatingCode,
 } from '../../lib/tauriApi';
 import { clampActiveFocusMs, useFocusStopwatch } from '../workbench/useFocusStopwatch';
+import { ImageReview, isImage } from '../studio/ImageReview';
+import { ImageEditor } from '../studio/ImageEditor';
 import { FlashcardEditorModal } from './FlashcardEditorModal';
 import {
   ClozeContentText,
@@ -33,6 +35,7 @@ import {
 } from './SwipeableClozeStack';
 
 export interface FlashcardsViewProps {
+  onImageReview?: (active:boolean) => void;
   initialCardId?: string | null;
   onJumpToQuestion?: (questionId: number) => void;
   onJumpToLibrary?: (bookId: string, pageIndex: number, highlightId?: string | null) => void;
@@ -109,6 +112,7 @@ function describeCardStateVi(state: string): string {
 }
 
 export function FlashcardsView({
+  onImageReview,
   initialCardId = null,
   onJumpToQuestion,
   onJumpToLibrary,
@@ -155,6 +159,12 @@ export function FlashcardsView({
   const [confirmDeleteCardId, setConfirmDeleteCardId] = useState<string | null>(null);
 
   const activeReviewItem = dueQueue[0] ?? null;
+  const [imageEdit, setImageEdit] = useState<string>();
+  const imageActive = mode === 'review' && isImage(activeReviewItem?.card.sourceRef);
+  useEffect(() => {
+    onImageReview?.(imageActive);
+    return () => onImageReview?.(false);
+  }, [imageActive, onImageReview]);
   const selectedDeck = useMemo(
     () => decks.find((d) => d.id === selectedDeckId) ?? null,
     [decks, selectedDeckId],
@@ -375,7 +385,7 @@ export function FlashcardsView({
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
-      if (isModalOpen || mode !== 'review' || !activeReviewItem || isSubmittingReview) {
+      if (isModalOpen || mode !== 'review' || !activeReviewItem || isImage(activeReviewItem.card.sourceRef) || isSubmittingReview) {
         return;
       }
       const activeEl = typeof document !== 'undefined' ? document.activeElement : null;
@@ -884,7 +894,13 @@ export function FlashcardsView({
         </div>
       ) : mode === 'review' ? (
         activeReviewItem ? (
-          isDesktop ? (
+          imageActive ? (
+            <ImageReview key={activeReviewItem.card.id + ':' + activeReviewItem.card.updatedMs}
+              id={activeReviewItem.card.id} version={activeReviewItem.card.updatedMs}
+              front={activeReviewItem.card.front} review={activeReviewItem} busy={isSubmittingReview}
+              rate={(rating) => void handleSubmitReview(activeReviewItem.card.id, rating)}
+              skip={() => { setDueQueue(prev => prev.slice(1)); setIsRevealed(false); }} />
+          ) : isDesktop ? (
             <section
               aria-label="Phiên ôn tập thẻ FSRS-5"
               className="mx-auto flex w-full max-w-3xl flex-col gap-4"
@@ -1282,6 +1298,7 @@ export function FlashcardsView({
                           type="button"
                           aria-label={`Sửa thẻ ${card.id}`}
                           onClick={() => {
+                            if (isImage(card.sourceRef)) { setImageEdit(card.id); return; }
                             setEditingCard(card);
                             setIsEditorOpen(true);
                           }}
@@ -1424,6 +1441,10 @@ export function FlashcardsView({
         </section>
       )}
 
+      {imageEdit && <ImageEditor id={imageEdit} close={(saved) => {
+        setImageEdit(undefined);
+        if (saved) void loadWorkspaceData(selectedDeckId, browseLimit);
+      }} />}
       <FlashcardEditorModal
         isOpen={isEditorOpen}
         decks={decks}

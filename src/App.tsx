@@ -94,6 +94,7 @@ export function App() {
   const [isExamFocused, setIsExamFocused] = useState<boolean>(false);
   const isExamFocusedRef = useRef<boolean>(isExamFocused);
   isExamFocusedRef.current = isExamFocused;
+  const [imageReview, setImageReview] = useState(false);
   const [workbenchSplitOpen, setWorkbenchSplitOpen] = useState<boolean>(false);
 
   const [activeBook, setActiveBook] = useState<LibraryBook | null>(null);
@@ -419,7 +420,7 @@ export function App() {
       serifReading={serifReading}
       onToggleSerif={toggleSerifReading}
       hideMobileChrome={effectiveHideMobileChrome}
-      autoCollapseSidebar={activeSection === 'workbench' && workbenchSplitOpen}
+      autoCollapseSidebar={(activeSection === 'workbench' && workbenchSplitOpen) || (activeSection === 'flashcards' && imageReview)}
       commandPaletteLocked={isExamFocused}
       onOpenCommandPalette={() => {
         if (isExamFocusedRef.current) {
@@ -460,6 +461,7 @@ export function App() {
 
       {activeSection === 'flashcards' && (
         <FlashcardsView
+          onImageReview={setImageReview}
           initialCardId={selectedFlashcardId}
           onJumpToQuestion={handleOpenQuestionFromPalette}
           onJumpToLibrary={handleJumpToLibrary}

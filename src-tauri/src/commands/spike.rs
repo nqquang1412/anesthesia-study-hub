@@ -26,6 +26,9 @@ pub async fn set_system_bar_theme(app: tauri::AppHandle, theme: String) -> Resul
 }
 
 pub struct DbManager {
+    pub(crate) image_epoch: AtomicU64,
+    pub(crate) image_request: AtomicU64,
+    pub(crate) revealed_card: Mutex<Option<(String, i64)>>,
     pub cross_book: super::cross_book::Service,
     conn: Mutex<Option<Connection>>,
     practice: Mutex<PracticeStore>,
@@ -39,6 +42,9 @@ impl DbManager {
             .map_err(|e| format!("open database failed: {e}"))?;
         Ok(Self {
             cross_book: Default::default(),
+            image_epoch: AtomicU64::new(0),
+            image_request: AtomicU64::new(0),
+            revealed_card: Mutex::new(None),
             conn: Mutex::new(Some(conn)),
             practice: Mutex::new(PracticeStore::default()),
             db_path: db_path.to_path_buf(),
@@ -113,14 +119,22 @@ impl DbManager {
         })
     }
 
+    pub(crate) fn invalidate_images(&self) -> Result<(), String> {
+        self.image_epoch.fetch_add(1, std::sync::atomic::Ordering::AcqRel);
+        *self.revealed_card.lock().map_err(|_| "image lock")? = None;
+        Ok(())
+    }
+
     pub fn run_with_closed_db<T, F>(&self, f: F) -> Result<T, String>
     where
         F: FnOnce() -> Result<T, String>,
     {
+        self.image_epoch.fetch_add(1, std::sync::atomic::Ordering::AcqRel);
         let mut guard = self
             .conn
             .lock()
             .map_err(|_| "database mutex poisoned".to_string())?;
+        *self.revealed_card.lock().map_err(|_| "image lock")? = None;
         *self
             .practice
             .lock()

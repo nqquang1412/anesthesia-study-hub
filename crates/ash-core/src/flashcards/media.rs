@@ -49,7 +49,7 @@ pub struct FlashcardMediaBlobRecord {
     pub deduplicated: bool,
 }
 
-fn is_symlink_or_reparse(md: &fs::Metadata) -> bool {
+pub(super) fn is_symlink_or_reparse(md: &fs::Metadata) -> bool {
     #[cfg(windows)]
     if (md.file_attributes() & FILE_ATTRIBUTE_REPARSE_POINT) != 0 {
         return true;
@@ -261,9 +261,16 @@ pub fn ingest_flashcard_image_bytes(
         return Err(FlashcardError::InvalidInput("timestamp must be non-negative"));
     }
 
+    let tx = conn.transaction_with_behavior(TransactionBehavior::Immediate)?;
+    let result = ingest_in_tx(&tx, layout, bytes, now_ms)?;
+    tx.commit()?;
+    Ok(result)
+}
+
+pub(super) fn ingest_in_tx(tx: &rusqlite::Transaction<'_>, layout: &StorageLayout, bytes: &[u8], now_ms: i64)
+    -> Result<FlashcardMediaBlobRecord, FlashcardError> {
     let header = inspect_and_validate_image_bytes(bytes)?;
     let sha256 = sha256_bytes_hex(bytes);
-    let tx = conn.transaction_with_behavior(TransactionBehavior::Immediate)?;
 
     let existing: Option<(String, String, i64, i64, i64, i64)> = tx
         .query_row(
@@ -330,7 +337,6 @@ pub fn ingest_flashcard_image_bytes(
         }
     };
 
-    tx.commit()?;
     Ok(record)
 }
 

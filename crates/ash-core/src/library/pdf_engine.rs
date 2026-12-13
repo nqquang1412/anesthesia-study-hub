@@ -423,6 +423,25 @@ fn render_raw_page_tile(
             page.render_with_config(&config)
                 .map_err(|e| PdfError::RenderFailed(format!("render page {page_index}: {e}")))?
         }
+        TileRegion::Crop([l, t, r, b]) => {
+            const UNIT: i64 = 1_000_000;
+            if l >= r || t >= b || r > UNIT as u32 || b > UNIT as u32 {
+                return Err(PdfError::RenderFailed("Vùng cắt không hợp lệ".into()));
+            }
+            let edge = |v: u32, size: i32, round: i64| ((i64::from(v) * i64::from(size) + round) / UNIT) as i32;
+            let (x, y) = (edge(l, full_w, 0), edge(t, full_h, 0));
+            let (w, h) = (edge(r, full_w, UNIT - 1) - x, edge(b, full_h, UNIT - 1) - y);
+            if !(1..=8192).contains(&w) || !(1..=8192).contains(&h) || i64::from(w) * i64::from(h) > 8_000_000 {
+                return Err(PdfError::RenderFailed("Hãy thu nhỏ vùng cắt.".into()));
+            }
+            let mut bmp = PdfBitmap::empty(w, h, PdfBitmapFormat::BGRA)
+                .map_err(|e| PdfError::RenderFailed(e.to_string()))?;
+            let cfg = PdfRenderConfig::new().set_fixed_size(full_w, full_h)
+                .set_origin(-x, -y).set_clear_color(PdfColor::WHITE);
+            page.render_into_bitmap_with_config(&mut bmp, &cfg)
+                .map_err(|e| PdfError::RenderFailed(e.to_string()))?;
+            bmp
+        }
         TileRegion::Quad { row, col } => {
             let mid_x = full_w / 2;
             let mid_y = full_h / 2;

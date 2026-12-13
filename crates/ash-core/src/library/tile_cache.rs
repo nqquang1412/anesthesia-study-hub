@@ -4,6 +4,8 @@ use uuid::Uuid;
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum TileRegion {
     Full,
+    /// Left, top, right and bottom in millionths of the displayed page.
+    Crop([u32; 4]),
     Quad { row: u8, col: u8 },
 }
 

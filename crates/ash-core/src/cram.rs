@@ -167,7 +167,7 @@ impl PracticeStore {
             view.version = version;
             view.front = card.front;
             view.occlusion = card.source_ref.get("occlusion").is_some();
-            if p.revealed {
+            if p.revealed && !view.occlusion {
                 view.back = Some(
                     card.cloze_template
                         .as_deref()

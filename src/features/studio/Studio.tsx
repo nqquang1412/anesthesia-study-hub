@@ -2,6 +2,7 @@ import { invoke } from '@tauri-apps/api/core';
 import { useEffect, useRef, useState } from 'react';
 import { ChartNoAxesColumn, X } from 'lucide-react';
 import { ashApi } from '../../lib/tauriApi';
+import { ImageReview } from './ImageReview';
 import './studio.css';
 type Plan = { items: [string, number][]; session: string | null; removed: number; added: number };
 type Card = {
@@ -108,6 +109,7 @@ function Report({ close, resume }: { close: () => void; resume: (id: string) => 
       );
     } catch (e) {
       setError(String(e));
+      if (action === 'reveal' && card?.occlusion) throw e;
     } finally {
       setBusy(false);
     }
@@ -176,10 +178,23 @@ function Report({ close, resume }: { close: () => void; resume: (id: string) => 
         </p>
         {error && <p role="alert">{error}</p>}
         {card.id ? (
-          <section className="studio-list">
-            <h3>{card.front}</h3>
-            {card.back !== null && <p>{card.back}</p>}
-          </section>
+          card.occlusion ? (
+            <ImageReview
+              key={card.session + ':' + card.turn + ':' + card.skipped}
+              id={card.id}
+              version={card.version}
+              front={card.front}
+              busy={busy}
+              onFlip={() => act('reveal')}
+              skip={() => void act('skip')}
+              repeat={(again) => void act(again ? 'again' : 'known')}
+            />
+          ) : (
+            <section className="studio-list">
+              <h3>{card.front}</h3>
+              {card.back !== null && <p>{card.back}</p>}
+            </section>
+          )
         ) : (
           <h3>Đã hoàn tất phiên ôn</h3>
         )}
@@ -188,6 +203,7 @@ function Report({ close, resume }: { close: () => void; resume: (id: string) => 
             {card.id ? 'Bỏ phiên' : 'Đóng kết quả'}
           </button>
           {card.id &&
+            !card.occlusion &&
             (card.back === null ? (
               <button className="primary-btn" disabled={busy} onClick={() => void act('reveal')}>
                 Hiện đáp án

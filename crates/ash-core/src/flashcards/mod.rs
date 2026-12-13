@@ -1,5 +1,6 @@
 pub mod cloze;
 pub mod media;
+pub mod occlusion;
 pub mod store;
 
 pub use cloze::{ClozeBlank, derive_cloze_front_text, parse_cloze_blanks};

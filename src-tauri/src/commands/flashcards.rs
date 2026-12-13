@@ -12,6 +12,7 @@ use ash_core::flashcards::{
 use ash_core::knowledge::KnowledgeIndex;
 use ash_core::srs::{SrsCardRecord, SrsReviewOutcome};
 use ash_storage::StorageLayout;
+use ash_core::flashcards::{get_flashcard, occlusion};
 use serde::Deserialize;
 use serde_json::Value;
 use std::path::Path;
@@ -161,6 +162,10 @@ pub(crate) fn update_flashcard_blocking(
     now_ms: i64,
 ) -> Result<FlashcardRecord, String> {
     let card = db_manager.with_conn_mut(|conn| {
+        if get_flashcard(conn, flashcard_id).map_err(|e|e.to_string())?
+            .is_some_and(|card|card.source_ref.get("occlusion").is_some()) {
+            return Err("Hãy sửa thẻ trong trình chỉnh vùng che.".into());
+        }
         update_flashcard(conn, flashcard_id, input.into(), now_ms).map_err(|e| e.to_string())
     })?;
     refresh_knowledge_index(db_manager, knowledge_index, knowledge_refresh_lock)?;
@@ -333,6 +338,10 @@ pub async fn flashcard_list_cards(
     tokio::task::spawn_blocking(move || {
         db_manager.with_conn(|conn| {
             list_flashcards(conn, deck_id.as_deref(), effective_limit, effective_offset)
+                .map(|mut cards| {
+                    cards.iter_mut().for_each(occlusion::redact);
+                    cards
+                })
                 .map_err(|e| e.to_string())
         })
     })
@@ -420,6 +429,15 @@ pub async fn flashcard_get_due_queue(
     tokio::task::spawn_blocking(move || {
         db_manager.with_conn(|conn| {
             get_due_flashcard_queue(conn, deck_id.as_deref(), effective_limit, now_ms)
+                .map(|mut items| {
+                    for item in &mut items {
+                        if item.card.source_ref.get("occlusion").is_some() {
+                            item.cloze_blanks.clear();
+                            occlusion::redact(&mut item.card);
+                        }
+                    }
+                    items
+                })
                 .map_err(|e| e.to_string())
         })
     })
@@ -437,8 +455,19 @@ pub async fn flashcard_review_card(
 ) -> Result<SrsReviewOutcome, String> {
     let now_ms = super::current_epoch_ms()?;
     let db_manager = Arc::clone(&state.db_manager);
+    let layout = state.storage_layout.clone();
     tokio::task::spawn_blocking(move || {
-        db_manager.with_conn_mut(|conn| {
+        db_manager.with_practice(|conn, practice| {
+            super::studio::allowed(conn, practice, now_ms)?;
+            if let Some(card) = get_flashcard(conn, &flashcard_id).map_err(|e|e.to_string())?
+                && card.source_ref.get("occlusion").is_some() {
+                let mut permit = db_manager.revealed_card.lock().map_err(|_|"image lock")?;
+                if permit.as_ref() != Some(&(card.id.clone(), card.updated_ms)) {
+                    return Err("Hãy lật lại thẻ trước khi chấm.".into());
+                }
+                occlusion::face(&layout, &card, true).map_err(|e|e.to_string())?;
+                *permit = None;
+            }
             review_flashcard(
                 conn,
                 &flashcard_id,

@@ -19,6 +19,7 @@ import {
   type PendingTouchSelection,
   PdfQuickHighlightPill,
 } from './PdfQuickHighlightPill';
+import { ImageCreator } from '../studio/ImageEditor';
 import { PdfReaderToolbar } from './PdfReaderToolbar';
 import { PdfSearchBar } from './PdfSearchBar';
 import { usePdfAnnotations } from './usePdfAnnotations';
@@ -328,7 +329,7 @@ export function PdfReaderPane({
       {temporary?.length === 0 && <span role="status" className="px-3 py-1 text-xs">Không định vị được cụm từ trên trang này.</span>}
       <PdfReaderToolbar
         compact={compact}
-        toolbarLeftSlot={toolbarLeftSlot}
+        toolbarLeftSlot={<>{toolbarLeftSlot}<ImageCreator book={book} page={viewport.visiblePage} /></>}
         navBackStack={viewport.navBackStack}
         visiblePage={viewport.visiblePage}
         pageCount={viewport.pageCount}

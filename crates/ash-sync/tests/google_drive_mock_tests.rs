@@ -1315,3 +1315,42 @@ fn remote_book_limit_allows_650mb_and_commit_upload_preserves_updated_ms() {
         .unwrap();
     assert_eq!(stored, (Some(uploaded.drive_file_id), now + 150));
 }
+
+#[test]
+fn occlusion_roundtrips_without_the_pdf_through_mock_drive_and_zip() {
+    use ash_core::flashcards::occlusion::{Group, Question, Rect, Source, face, save};
+    use ash_sync::{export_sync_zip, import_sync_zip};
+    use uuid::Uuid;
+    let now = 1_700_000_000_000;
+    let mut a = MockDevice::new(now);
+    let mut b = MockDevice::new(now);
+    let mut c = MockDevice::new(now);
+    let rect = Rect { x: 0., y: 0., w: 1., h: 1. };
+    let group = Group {
+        group: Uuid::new_v4(), deck: None, expected: Default::default(),
+        source: Source { book: Uuid::new_v4(), file_sha: "d".repeat(64), page: 17, crop: rect },
+        questions: vec![Question { id: Uuid::new_v4(), rect, answer: "Lab".into(), pearl: None }],
+        confirm_delete: false, only_target: false,
+    };
+    save(&mut a.conn, &a.layout, group, Some(ONE_BY_ONE_PNG), now+1).unwrap();
+    let http = MockDriveHttpClient::new();
+    let sa = InMemoryTokenStore::new(Some(valid_sealed_token(now)));
+    let sb = InMemoryTokenStore::new(Some(valid_sealed_token(now)));
+    let ca = GoogleDriveClient::new(&http, &sa, test_config());
+    let cb = GoogleDriveClient::new(&http, &sb, test_config());
+    ca.sync_now(&mut a.conn, &a.layout, now+100).unwrap();
+    cb.sync_now(&mut b.conn, &b.layout, now+200).unwrap();
+    cb.sync_now(&mut b.conn, &b.layout, now+300).unwrap();
+    ash_sync::backfill_local_state_to_outbox(&mut b.conn, now+400).unwrap();
+    let zip = b._root.path().join("occlusion.zip");
+    export_sync_zip(&mut b.conn, &b.layout, &zip, now+500).unwrap();
+    for i in 0..2 {
+        import_sync_zip(&mut c.conn, &c.layout, &zip, now+600+i).unwrap();
+    }
+    for dev in [&a, &b, &c] {
+        let cards = list_flashcards(&dev.conn, None, 10, 0).unwrap();
+        assert_eq!(cards.len(), 1);
+        assert_eq!(face(&dev.layout, &cards[0], true).unwrap(), ONE_BY_ONE_PNG);
+        assert_ne!(face(&dev.layout, &cards[0], false).unwrap(), ONE_BY_ONE_PNG);
+    }
+}
