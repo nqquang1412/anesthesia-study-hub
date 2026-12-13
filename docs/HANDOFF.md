@@ -1,6 +1,6 @@
 # Handoff, Quy trình Kỹ thuật & TODO List — Anesthesia Study Hub RS
 
-> **Cập nhật lần cuối:** 2026-12-13 · Windows đã gửi 170 sự kiện lên Drive. Wave 0 còn chờ xác nhận học liệu trên Xiaomi và đồng bộ ngược về Windows.
+> **Cập nhật ngày 13/12/2026** · Wave 0 đạt nghiệm thu. Windows gửi 170 sự kiện, nhận lại 9 sự kiện qua Drive và giữ nguyên metadata 6/6 sách.
 > **Ngôn ngữ làm việc (`PO-20`):** Trao đổi & tài liệu tiếng Việt; giữ nguyên thuật ngữ y khoa và định danh kỹ thuật tiếng Anh (`FSRS-5`, `SAF`, `PDFium`, `OAuth`, `non-CDS`, v.v.).  
 > **Mục đích:** Tài liệu bàn giao sống để Codex hoặc bất kỳ AI agent / kỹ sư nào mở repo lên là nắm ngay hiện trạng, cách build/test an toàn, các bug đang mở và thứ tự việc cần làm.
 
@@ -9,7 +9,7 @@
 ## 1. Ảnh chụp Trạng thái Hiện tại (`2026-12-13`)
 
 - **Mốc mã nguồn P0** trên nhánh `codex/wave-0-p0` là `62c5488`, tách từ `main` tại `26e6edb`. Bản build dùng mã nguồn của mốc này trước khi tạo commit.
-- **Trạng thái Git** tại thời điểm kiểm tra là `main...origin/main [ahead 13]`. Năm thay đổi UI v2 chưa commit trong checkout gốc thuộc nhánh `feat/ui-v2-wave-1-tokens` và không nằm trong các bản build P0.
+- **Nhánh phát hành** là `main`. Năm tệp UI v2 sửa dở trong checkout gốc thuộc nhánh `feat/ui-v2-wave-1-tokens` và không nằm trong bản phát hành. Khi tiếp tục Wave 1, cần tích hợp mốc P0 vào nhánh này và giữ nguyên các thay đổi đang làm, nhất là trong `App.tsx`, `SettingsView.tsx` và `AppShellAndPalette.test.tsx`.
 - **Tag & Phiên bản:** Tag gần nhất `v0.1.0`; `version` trong `package.json`, `src-tauri/Cargo.toml` và `src-tauri/tauri.conf.json` vẫn giữ nguyên `"0.1.0"` theo quyết định hiện tại của Product Owner (`PO`).
 
 ### Kết quả kiểm thử tự động đã xác minh trên mốc code `62c5488`
@@ -78,7 +78,7 @@
 - Lộ trình hậu-v1 & thiết kế Chặng 1: [`docs/specs/2026-12-11-post-v1-roadmap-and-phase1-hardening-design.md`](./specs/2026-12-11-post-v1-roadmap-and-phase1-hardening-design.md)
 - Kế hoạch Chặng 1: [`docs/plans/2026-12-11-phase-1-hardening-win-android-refactor.md`](./plans/2026-12-11-phase-1-hardening-win-android-refactor.md)
 - Hướng dẫn Google Drive OAuth & Keystore: [`docs/guides/google-drive-oauth-setup.md`](./guides/google-drive-oauth-setup.md)
-- Báo cáo Gate Chặng 1 (đang phản ánh đợt offline `724ecd0`, cần cập nhật lại sau đợt live): [`docs/benchmarks/v1.0.x-hardening-gate-report.md`](./benchmarks/v1.0.x-hardening-gate-report.md)
+- [Báo cáo nghiệm thu Chặng 1 ngày 13/12 và phụ lục kiểm tra ngoại tuyến](./benchmarks/v1.0.x-hardening-gate-report.md)
 - Bộ mockup UI v2 (7 màn hình Desktop + Mobile): [`docs/design/mockups-v2/README.md`](./design/mockups-v2/README.md)
 - Hệ thống thiết kế & Lộ trình áp dụng UI v2 ít rủi ro: [`docs/design/2026-12-12-ui-v2-design-system-and-rollout-plan.md`](./design/2026-12-12-ui-v2-design-system-and-rollout-plan.md)
 
@@ -162,10 +162,11 @@
 - Nhánh tìm thấy sách trùng `ashSha256` lưu `Some(found.id)`, giữ nguyên `updated_ms` và không tải lên thêm bản sao.
 - Windows File Picker điền đường dẫn vào ô nhập GMHS. Bấm `Nhập gói` để nhập. Hủy chọn vẫn giữ đường dẫn cũ. Android tiếp tục dùng SAF.
 
-### Còn chờ nghiệm thu Wave 0
+### Nghiệm thu Wave 0 ngày 13/12/2026
 
-- Trên Xiaomi, giao diện đã hiện **Đồng bộ ngay** và **Đăng xuất**. Windows ghi nhận đồng bộ thành công lúc 07:23:21 ngày 13/12 (UTC+7), `sync_status=ready`. Cả 170 sự kiện đều có `uploaded_ms` và `remote_file_id`, không còn sự kiện chờ gửi. Có 1/6 sách có `drive_file_id` trên Windows. Con số này không cho biết Xiaomi đã nhập được bao nhiêu PDF qua SAF.
-- Windows chưa ghi nhận sự kiện trong `sync_applied_events`. Vẫn có 0 bookmark, 2 highlight và metadata 6/6 sách khớp mốc ban đầu. Cần đối chiếu lại sau khi nhận bookmark hoặc highlight mới từ Xiaomi rồi mới cập nhật gate report và push.
+- **Phạm vi PO duyệt** gồm thử cuốn lớn nhất trên Xiaomi và đối chiếu cả 6 sách trên Windows. Kệ Xiaomi có một PDF. Chưa thử nhập đồng thời 6 PDF qua Multi-SAF trên máy thật.
+- **Chiều đi** lúc 07:23:21 (UTC+7), Windows đã gửi 170/170 sự kiện lên Drive. Mỗi sự kiện đều có `uploaded_ms` và `remote_file_id`. Xiaomi báo nhận 1 gói.
+- **Chiều về** lúc 07:28:25, Windows áp dụng 9 sự kiện từ một thiết bị khác. Bookmark mới nằm trên đúng cuốn 649,27 MiB, 2.171 trang. SQLite ghi nhận 1 bookmark và 2 highlight còn hiệu lực, 0 sự kiện chờ gửi, `sync_status=ready` và không có mã lỗi. SHA-256 và metadata của cả 6 sách khớp mốc ban đầu.
 - Mốc đối chiếu cục bộ trước khi thử Drive nằm tại `data/qa/wave-0-before-drive.json` trong dự án gốc, ngoài Git. Đã xác minh SHA-256 của 6 PDF khớp SQLite. Windows có 109 sự kiện chờ gửi, 0 sự kiện đã áp dụng, 0 bookmark và 2 highlight còn hiệu lực. Drive đang tắt tại thời điểm ghi mốc.
 - Khi Portable khởi động, ứng dụng tự nộp một phiên Exam 60 câu đã quá hạn (`submission_reason=timeout`). Hàng đợi tăng lên 170 sự kiện, gồm thêm 60 `review_log` và 1 `session_completed`. Lần đối chiếu ngay sau đó ghi nhận 6/6 sách giữ nguyên metadata, chưa đồng bộ Drive.
 - So sánh từng sách theo `file_sha256`. Kiểm tra `title`, `authors`, `citation_aliases_json`, `page_label_offset`, `page_count` và `updated_ms`. Cho phép `drive_file_id` và `last_opened_ms` thay đổi trong lúc đồng bộ và đọc sách.
@@ -180,7 +181,7 @@
 ### Hạn chế UX / Nền tảng đã biết
 - **Android SAF lọc 3 authority hệ thống** (`SafValidators.kt#L12-L24`: `externalstorage`, `downloads`, `media`): trên Xiaomi MIUI/HyperOS, phải chọn PDF/ZIP qua **Bộ nhớ trong / Tải xuống (Downloads)** chuẩn Android thay vì mục "Quản lý tệp" riêng của hãng hay mục Drive.
 - **Trình đọc PDF trên Android chưa có chụm 2 ngón (`pinch-to-zoom`):** `usePdfReaderShortcuts.ts#L62-L89` mới xử lý `Ctrl+Wheel`; hiện zoom qua nút `+`/`-`.
-- **Báo cáo Gate & Git** vẫn chờ kiểm chứng thực tế. Báo cáo tại `docs/benchmarks/v1.0.x-hardening-gate-report.md` phản ánh đợt offline ở `724ecd0`.
+- **Windows single-instance** có thể không đưa được cửa sổ cũ lên nếu tiến trình giữ khóa nhưng không có cửa sổ khớp tiêu đề. Đã xử lý phiên chạy thử bị kẹt, chưa thay đổi cơ chế này trong mã.
 
 ---
 
@@ -194,15 +195,15 @@
   - [x] Thêm nút `Chọn tệp .zip` qua Windows File Picker cho tab `Học liệu` ở `SettingsView.tsx`.
 - [x] **Rebuild nhị phân sạch từ mã P0:** Chạy `.\scripts\package-windows-portable.ps1 -Build` và build lại 2 APK Release Android (`--features tauri/custom-protocol`, ký `release-upload.jks`).
 - [x] **Kiểm chứng phát hành tự động:** Chạy `.\scripts\verify-slice4-release.ps1` (`SLICE4_VERIFY_PASS=True`), `apksigner verify` (SHA-1 khớp `B2:9C:7E:...`), và quét nhị phân xác nhận Desktop Client Secret không lọt vào Android `.so`.
-- [ ] **Cài cập nhật APK lên điện thoại thật (`fc1221ce`) & test đồng bộ 2 chiều qua mạng thật:**
+- [x] **Cập nhật APK trên Xiaomi và thử Google Drive hai chiều qua mạng thật**
   - [x] Cài đè APK ARM64, kiểm tra SHA-256 bản đã cài và xác nhận thời điểm cài lần đầu không đổi.
   - [x] Kiểm chứng thanh trạng thái, thanh điều hướng sáng/tối và `adjustResize` trên Xiaomi.
   - [x] Kiểm chứng mở lại Học liệu qua Tìm nhanh trên Xiaomi sau khi đổi tab thủ công.
   - [x] Xác nhận Xiaomi hiển thị trạng thái đã đăng nhập Google Drive.
   - [x] Windows Portable đã đăng nhập và gửi 170/170 sự kiện lên Google Drive.
-  - [ ] Xác nhận Xiaomi dùng cùng tài khoản, nhận dữ liệu từ Windows và có đủ 6 PDF qua Multi-SAF hoặc Drive.
-  - [ ] Tạo bookmark hoặc highlight mới trên Xiaomi, đồng bộ Xiaomi → Drive → Windows, xác nhận dấu mới xuất hiện và **metadata 6 sách trên Windows giữ nguyên 100%**.
-- [ ] **Hoàn tất phát hành nhánh `main`:** Cập nhật `docs/benchmarks/v1.0.x-hardening-gate-report.md`, cập nhật lại `docs/HANDOFF.md`, kiểm tra `git ls-files '*.jks' '*.keystore' '*keystore.properties' '.env.local'` rỗng, commit sạch và chạy `git push origin main`.
+  - [x] Xiaomi nhận dữ liệu từ Drive và thử cuốn 649,27 MiB theo phương án PO chấp nhận.
+  - [x] Windows nhận bookmark mới từ Xiaomi qua Drive và giữ nguyên metadata 6/6 sách.
+- [x] **Phát hành trên `main`** gồm báo cáo nghiệm thu, HANDOFF và mã P0. Đã kiểm tra danh sách tệp được Git theo dõi và lịch sử commit gửi đi, không có tệp cấu hình bí mật hoặc keystore bị cấm.
 
 ### P1 — Cải thiện Độ tin cậy & Trải nghiệm Hàng ngày
 - [ ] Thêm cơ chế upload sách Google Drive dạng **chunked `Content-Range` nối tiếp + thanh tiến trình %** cho tệp `300–650 MB`.
