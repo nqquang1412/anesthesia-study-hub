@@ -20,6 +20,7 @@ export interface DashboardViewProps {
   onOpenModule: (moduleExternalId: string) => void;
   onOpenBook: (bookId: string, pageIndex?: number) => void;
   onOpenSettings: () => void;
+  onOpenResources?: () => void;
   onOpenLibrary?: () => void;
 }
 
@@ -65,6 +66,7 @@ export function DashboardView({
   onOpenModule,
   onOpenBook,
   onOpenSettings,
+  onOpenResources,
   onOpenLibrary,
 }: DashboardViewProps) {
   const unmountedRef = useRef(false);
@@ -151,6 +153,7 @@ export function DashboardView({
     <div className="dash-wrap" data-testid="dashboard-view">
       <div className="dash-header">
         <h1 className="dash-title">Tổng quan học tập</h1>
+        <button className="secondary-btn min-h-12" onClick={onOpenResources}>OSCE &amp; Sổ tay</button>
         <Studio resume={onResumeSession} />
         <button
           type="button"

@@ -105,7 +105,7 @@ fn matching(conn: &mut Connection, f: Filter, now: i64) -> rusqlite::Result<Page
         let mut stmt=tx.prepare("SELECT f.id,f.front,d.id,d.name,s.lapses,f.created_ms,f.updated_ms
         FROM flashcards f JOIN flashcard_decks d ON d.id=f.deck_id
         JOIN srs_cards s ON s.flashcard_id=f.id AND s.card_kind='flashcard'
-        WHERE f.deleted_at_ms IS NULL AND d.deleted_at_ms IS NULL AND s.is_suspended=0 AND f.created_ms<=?1")?;
+        WHERE json_type(f.source_ref_json,'$.osce') IS NULL AND f.deleted_at_ms IS NULL AND d.deleted_at_ms IS NULL AND s.is_suspended=0 AND f.created_ms<=?1")?;
         let mut rows = stmt.query([end])?;
         while let Some(r) = rows.next()? {
             let key: String = r.get(2)?;

@@ -312,6 +312,7 @@ export function SyncAndBackupPanel({ onDataChanged }: SyncAndBackupPanelProps) {
   const handleResetFromDrive = () =>
     void runBusy(async () => {
       try {
+        if ((syncStatus?.pendingOutboxCount ?? 0)>0 && !window.confirm('Còn thay đổi chưa gửi. Tải lại từ Drive có thể làm mất hàng đợi cục bộ. Tiếp tục?')) return;
         const report = await ashApi.syncResetFromDrive();
         if (unmountedRef.current) {
           return;
@@ -725,6 +726,7 @@ export function SyncAndBackupPanel({ onDataChanged }: SyncAndBackupPanelProps) {
           <div className="settings-row">
             <div className="settings-row-main">
               <div className="settings-row-label">Gói đồng bộ (.zip)</div>
+              <div className="settings-row-desc">Gói v1 có thẻ liên kết, không chứa lưu đồ và Sổ tay. Dùng sao lưu kho để giữ cả nháp và lịch sử luyện.</div>
               <div className="settings-row-desc">
                 <span data-testid="sync-pending-outbox" className="tabular-nums">
                   {syncStatus ? syncStatus.pendingOutboxCount : 0}

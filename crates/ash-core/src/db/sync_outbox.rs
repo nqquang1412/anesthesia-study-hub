@@ -105,6 +105,11 @@ pub fn mark_sync_paused_after_restore(conn: &Connection, now_ms: i64) -> Result<
         return Err(DbError::InvalidInput("now_ms must be non-negative"));
     }
 
+    // A restored snapshot can be older than the last immutable Drive batch.
+    // Allocate a fresh stream for future edits, keeping queued events unchanged.
+    if conn.query_row("SELECT EXISTS(SELECT 1 FROM sqlite_master WHERE name='study_resource_identity')",[],|r|r.get::<_,bool>(0))? {
+        conn.execute("INSERT OR REPLACE INTO study_resource_identity VALUES(1,?)",[Uuid::new_v4().to_string()])?;
+    }
     let state: Option<(String, Option<String>)> = conn
         .query_row(
             "SELECT sync_status, drive_folder_id FROM sync_device_state WHERE singleton_id = 1",

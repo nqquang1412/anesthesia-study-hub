@@ -35,6 +35,7 @@ import {
 } from './SwipeableClozeStack';
 
 export interface FlashcardsViewProps {
+  onOpenStation?: (id:string) => void;
   onImageReview?: (active:boolean) => void;
   initialCardId?: string | null;
   onJumpToQuestion?: (questionId: number) => void;
@@ -112,6 +113,7 @@ function describeCardStateVi(state: string): string {
 }
 
 export function FlashcardsView({
+  onOpenStation,
   onImageReview,
   initialCardId = null,
   onJumpToQuestion,
@@ -160,6 +162,8 @@ export function FlashcardsView({
 
   const activeReviewItem = dueQueue[0] ?? null;
   const [imageEdit, setImageEdit] = useState<string>();
+  const station = (source:unknown) => (source as {osce?:{itemId?:string}} | null)?.osce?.itemId;
+  const linked = station(activeReviewItem?.card.sourceRef);
   const imageActive = mode === 'review' && isImage(activeReviewItem?.card.sourceRef);
   useEffect(() => {
     onImageReview?.(imageActive);
@@ -385,7 +389,7 @@ export function FlashcardsView({
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
-      if (isModalOpen || mode !== 'review' || !activeReviewItem || isImage(activeReviewItem.card.sourceRef) || isSubmittingReview) {
+      if (isModalOpen || mode !== 'review' || !activeReviewItem || station(activeReviewItem.card.sourceRef) || isImage(activeReviewItem.card.sourceRef) || isSubmittingReview) {
         return;
       }
       const activeEl = typeof document !== 'undefined' ? document.activeElement : null;
@@ -894,7 +898,14 @@ export function FlashcardsView({
         </div>
       ) : mode === 'review' ? (
         activeReviewItem ? (
-          imageActive ? (
+          linked ? (
+            <section className="chart-panel">
+              <h2 className="panel-title">{activeReviewItem.card.front}</h2>
+              <p className="my-3">{activeReviewItem.card.back}</p>
+              <button className="primary-btn min-h-12" onClick={() => onOpenStation?.(linked)}>Mở trạm</button>
+              <button className="ghost-btn min-h-12" onClick={() => {setIsRevealed(false); setDueQueue(q => q.slice(1));}}>Bỏ qua</button>
+            </section>
+          ) : imageActive ? (
             <ImageReview key={activeReviewItem.card.id + ':' + activeReviewItem.card.updatedMs}
               id={activeReviewItem.card.id} version={activeReviewItem.card.updatedMs}
               front={activeReviewItem.card.front} review={activeReviewItem} busy={isSubmittingReview}
@@ -1294,6 +1305,9 @@ export function FlashcardsView({
                             <span>Mở trang PDF nguồn</span>
                           </button>
                         )}
+                        {station(card.sourceRef) ? (
+                          <button className="ghost-btn min-h-12" onClick={() => onOpenStation?.(station(card.sourceRef)!)}>Mở trạm</button>
+                        ) : <>
                         <button
                           type="button"
                           aria-label={`Sửa thẻ ${card.id}`}
@@ -1360,6 +1374,7 @@ export function FlashcardsView({
                             <span>Xóa</span>
                           </button>
                         )}
+                        </>}
                       </div>
                     </div>
 

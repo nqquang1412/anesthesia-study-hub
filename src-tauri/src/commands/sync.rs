@@ -735,6 +735,7 @@ pub async fn sync_google_run_now(
 
     tokio::task::spawn_blocking(move || {
         let report = with_drive_client(&app, &layout, |client, http, store| {
+            let epoch = db_manager.image_epoch.load(std::sync::atomic::Ordering::Acquire);
             let prepared = db_manager.with_conn_mut(|conn| {
                 client
                     .prepare_sync_snapshot(conn, &layout, now_ms)
@@ -747,6 +748,9 @@ pub async fn sync_google_run_now(
 
             match http_res {
                 Ok(output) => db_manager.with_conn_mut(|conn| {
+                    if db_manager.image_epoch.load(std::sync::atomic::Ordering::Acquire) != epoch {
+                        return Err("Kho đã thay đổi. Hãy đồng bộ lại.".into());
+                    }
                     client
                         .commit_sync_results(conn, &layout, &output, now_ms)
                         .map_err(|e| e.to_string())
@@ -803,6 +807,7 @@ pub async fn sync_reset_from_drive(
 
     tokio::task::spawn_blocking(move || {
         let rep = with_drive_client(&app, &layout, |client, http, store| {
+            let epoch = db_manager.image_epoch.load(std::sync::atomic::Ordering::Acquire);
             let prepared = db_manager.with_conn(|conn| {
                 client
                     .prepare_reset_snapshot(conn, now_ms)
@@ -816,6 +821,9 @@ pub async fn sync_reset_from_drive(
 
             match http_res {
                 Ok(output) => db_manager.with_conn_mut(|conn| {
+                    if db_manager.image_epoch.load(std::sync::atomic::Ordering::Acquire) != epoch {
+                        return Err("Kho đã thay đổi. Hãy đồng bộ lại.".into());
+                    }
                     client
                         .commit_reset_results(conn, &layout, &prepared, &output, now_ms)
                         .map_err(|e| e.to_string())

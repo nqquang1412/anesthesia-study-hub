@@ -3,6 +3,18 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 use ash_core::db::ensure_sync_device_state;
+use ash_core::resources;
+
+fn resource_error(e: impl std::fmt::Display) -> SyncError {
+    SyncError::InvalidEnvelope(format!("OSCE & Sổ tay: {e}"))
+}
+
+#[derive(Debug,Clone)]
+struct ResourceExchange {
+    downloaded: Vec<Vec<u8>>,
+    sent: Vec<(i64,String)>,
+}
+
 use ash_core::library::PdfEngine;
 use ash_core::library::store::{BookImportResult, register_imported_pdf_in_library};
 use ash_storage::{StorageLayout, validate_safe_rel_path};
@@ -68,6 +80,7 @@ pub struct PreparedSyncBlob {
 
 #[derive(Debug, Clone)]
 pub struct PreparedSyncSnapshot {
+    resources: Vec<(i64,String)>,
     pub device_id: String,
     pub cached_root_folder_id: Option<String>,
     pub events: Vec<SyncEventRecord>,
@@ -79,6 +92,8 @@ pub struct PreparedSyncSnapshot {
 
 #[derive(Debug, Clone)]
 pub struct SyncHttpOutput {
+    resources: Result<ResourceExchange,String>,
+    device_id: String,
     pub root_folder_id: String,
     pub uploaded_envelope_id: String,
     pub max_seq: i64,
@@ -96,6 +111,7 @@ pub struct PreparedResetSnapshot {
 
 #[derive(Debug, Clone)]
 pub struct ResetHttpOutput {
+    resources: ResourceExchange,
     pub root_folder_id: String,
     pub downloaded_envelopes: Vec<SyncEnvelope>,
     pub downloaded_blobs: HashMap<String, Vec<u8>>,
@@ -283,6 +299,7 @@ impl<'a, H: SyncHttpClient, S: OAuthTokenStore> GoogleDriveClient<'a, H, S> {
         }
 
         Ok(PreparedSyncSnapshot {
+            resources: resources::pending(conn).map_err(resource_error)?,
             device_id,
             cached_root_folder_id,
             events,
@@ -389,7 +406,11 @@ impl<'a, H: SyncHttpClient, S: OAuthTokenStore> GoogleDriveClient<'a, H, S> {
             now_ms,
         )?;
 
+        let resources = self.exchange_resources(&mut token, &folders.sync_id, &prepared.resources, now_ms)
+            .map_err(|e| e.to_string());
         Ok(SyncHttpOutput {
+            resources,
+            device_id: prepared.device_id.clone(),
             root_folder_id: folders.root_id,
             uploaded_envelope_id: uploaded_env.id,
             max_seq: prepared.max_seq,
@@ -407,6 +428,9 @@ impl<'a, H: SyncHttpClient, S: OAuthTokenStore> GoogleDriveClient<'a, H, S> {
         output: &SyncHttpOutput,
         now_ms: i64,
     ) -> Result<SyncRunReport, SyncError> {
+        if ensure_sync_device_state(conn,now_ms)?!=output.device_id || load_sync_status(conn)?==SyncStatusKind::PausedAfterRestore {
+            return Err(SyncError::PausedAfterRestore);
+        }
         persist_root_folder_id(conn, &output.root_folder_id, now_ms)?;
         if output.max_seq > 0 {
             conn.execute(
@@ -442,6 +466,8 @@ impl<'a, H: SyncHttpClient, S: OAuthTokenStore> GoogleDriveClient<'a, H, S> {
             params![now_ms],
         )?;
 
+        let exchange = output.resources.as_ref().map_err(|_|resource_error("Đã đồng bộ v1. Chưa thể đồng bộ học liệu, hãy thử lại."))?;
+        resources::apply_batches(conn,&exchange.downloaded,&exchange.sent).map_err(resource_error)?;
         Ok(SyncRunReport {
             uploaded_events: output.pending_count,
             uploaded_blobs: output.uploaded_blobs,
@@ -519,6 +545,9 @@ impl<'a, H: SyncHttpClient, S: OAuthTokenStore> GoogleDriveClient<'a, H, S> {
         }
         ensure_sync_device_state(conn, now_ms)?;
         let cached_root_folder_id = load_cached_root_folder_id(conn)?;
+        if !resources::pending(conn).map_err(resource_error)?.is_empty(){
+            return Err(resource_error("Còn học liệu chưa gửi. Hãy đồng bộ trước khi tải lại."));
+        }
         Ok(PreparedResetSnapshot {
             new_device_id: Uuid::new_v4().to_string(),
             cached_root_folder_id,
@@ -558,6 +587,7 @@ impl<'a, H: SyncHttpClient, S: OAuthTokenStore> GoogleDriveClient<'a, H, S> {
         )?;
 
         Ok(ResetHttpOutput {
+            resources:self.exchange_resources(&mut token,&folders.sync_id,&[],now_ms)?,
             root_folder_id: folders.root_id,
             downloaded_envelopes,
             downloaded_blobs,
@@ -572,10 +602,46 @@ impl<'a, H: SyncHttpClient, S: OAuthTokenStore> GoogleDriveClient<'a, H, S> {
         output: &ResetHttpOutput,
         now_ms: i64,
     ) -> Result<SyncApplyReport, SyncError> {
+        if !resources::pending(conn).map_err(resource_error)?.is_empty() {
+            return Err(resource_error(
+                "Có học liệu mới trong lúc tải lại, hãy đồng bộ trước.",
+            ));
+        }
+        let mut recovery = Connection::open_in_memory()?;
+        rusqlite::backup::Backup::new(conn, &mut recovery)?.run_to_completion(
+            128,
+            std::time::Duration::from_millis(2),
+            None,
+        )?;
+        let result = self.apply_reset(conn, layout, prepared, output, now_ms);
+        if result.is_err() {
+            rusqlite::backup::Backup::new(&recovery, conn)?.run_to_completion(
+                128,
+                std::time::Duration::from_millis(2),
+                None,
+            )?;
+        }
+        result
+    }
+
+    fn apply_reset(
+        &self,
+        conn: &mut Connection,
+        layout: &StorageLayout,
+        prepared: &PreparedResetSnapshot,
+        output: &ResetHttpOutput,
+        now_ms: i64,
+    ) -> Result<SyncApplyReport, SyncError> {
+        resources::apply_batches(conn, &output.resources.downloaded, &[])
+            .map_err(resource_error)?;
         {
             let tx = conn.transaction()?;
             tx.execute("DELETE FROM sync_outbox", [])?;
             tx.execute("DELETE FROM sync_applied_events", [])?;
+            tx.execute(
+                "INSERT OR REPLACE INTO study_resource_identity VALUES(1,?)",
+                [&prepared.new_device_id],
+            )?;
             tx.execute(
                 "UPDATE sync_device_state
                  SET device_id = ?1,
@@ -1086,6 +1152,58 @@ impl<'a, H: SyncHttpClient, S: OAuthTokenStore> GoogleDriveClient<'a, H, S> {
         self.commit_downloaded_book_pdf(conn, layout, pdf_engine, &staged, now_ms)
     }
 
+    // One immutable, content-addressed batch per revision. A retry after a lost HTTP
+    // response validates the existing object before acknowledging the local row.
+    fn exchange_resources(
+        &self,
+        token: &mut SealedOAuthToken,
+        parent: &str,
+        pending: &[(i64, String)],
+        now: i64,
+    ) -> Result<ResourceExchange, SyncError> {
+        let folder = self.ensure_child_folder(token, parent, "study-resources-v1", now)?;
+        let mut names = HashSet::new();
+        let mut downloaded = vec![];
+        let mut size = 0usize;
+        for meta in self.list_folder_files(token, &folder, now)? {
+            if !meta.name.ends_with(".json") {
+                continue;
+            }
+            let bytes = self.download_file_bytes(token, &meta.id, 600 * 1024, now)?;
+            size += bytes.len();
+            if size > 64 * 1024 * 1024 {
+                return Err(resource_error("Vượt dung lượng đồng bộ"));
+            }
+            resources::validate_batch(&bytes).map_err(resource_error)?;
+            let name = format!("{}.json", ash_core::db::sha256_hex_bytes(&bytes));
+            if name != meta.name {
+                return Err(resource_error("Sai SHA-256"));
+            }
+            if names.insert(name) {
+                downloaded.push(bytes)
+            }
+        }
+        for (_, raw) in pending {
+            resources::validate_batch(raw.as_bytes()).map_err(resource_error)?;
+            let name = format!("{}.json", ash_core::db::sha256_hex_bytes(raw.as_bytes()));
+            if names.insert(name.clone()) {
+                self.upload_multipart_file(
+                    token,
+                    &folder,
+                    &name,
+                    "application/json",
+                    raw.as_bytes(),
+                    None,
+                    now,
+                )?;
+            }
+        }
+        Ok(ResourceExchange {
+            downloaded,
+            sent: pending.to_vec(),
+        })
+    }
+
     fn download_remote_envelopes(
         &self,
         token: &mut SealedOAuthToken,
@@ -1468,7 +1586,6 @@ impl<'a, H: SyncHttpClient, S: OAuthTokenStore> GoogleDriveClient<'a, H, S> {
 
 struct SyncFolders {
     root_id: String,
-    #[allow(dead_code)]
     sync_id: String,
     envelopes_id: String,
     blobs_id: String,

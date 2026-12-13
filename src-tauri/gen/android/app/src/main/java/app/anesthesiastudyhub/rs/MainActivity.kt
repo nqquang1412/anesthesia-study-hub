@@ -16,7 +16,7 @@ class MainActivity : TauriActivity() {
           """(() => {
             const dialog = document.querySelector('dialog.cmd-dialog[open]') ||
               document.querySelector('dialog.studio-dialog[open]');
-            if (!dialog) return false;
+            if (!dialog) return !window.dispatchEvent(new Event('resource-back', {cancelable: true}));
             if (dialog.dispatchEvent(new Event('cancel', {cancelable: true}))) {
               dialog.close();
             }

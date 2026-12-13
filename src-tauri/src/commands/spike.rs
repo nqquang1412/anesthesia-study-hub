@@ -40,6 +40,7 @@ impl DbManager {
     pub fn open(db_path: &Path, backups_dir: &Path) -> Result<Self, String> {
         let conn = open_database(db_path, backups_dir)
             .map_err(|e| format!("open database failed: {e}"))?;
+        ash_core::resources::pause_all(&conn)?;
         Ok(Self {
             cross_book: Default::default(),
             image_epoch: AtomicU64::new(0),
@@ -60,6 +61,7 @@ impl DbManager {
         if guard.is_none() {
             let reopened = open_database(db_path, backups_dir)
                 .map_err(|e| format!("reopen database failed: {e}"))?;
+            ash_core::resources::pause_all(&reopened)?;
             *guard = Some(reopened);
         }
         Ok(guard.as_mut().expect("database connection initialized"))
@@ -145,10 +147,12 @@ impl DbManager {
 
         let op_res = f();
         let reopen_res = open_database(&self.db_path, &self.backups_dir)
-            .map(|conn| {
+            .map_err(|e| format!("reopen database failed: {e}"))
+            .and_then(|conn| {
+                ash_core::resources::pause_all(&conn)?;
                 *guard = Some(conn);
-            })
-            .map_err(|e| format!("reopen database failed: {e}"));
+                Ok(())
+            });
 
         match (op_res, reopen_res) {
             (Ok(val), Ok(())) => Ok(val),

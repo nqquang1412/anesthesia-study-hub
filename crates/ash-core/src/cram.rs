@@ -71,6 +71,7 @@ impl PracticeStore {
         for id in ids {
             if seen.insert(id)
                 && let Some(card) = get_flashcard(c, id).map_err(err)?
+                && card.source_ref.get("osce").is_none()
                 && !card.is_suspended
             {
                 items.push((card.id, card.updated_ms));

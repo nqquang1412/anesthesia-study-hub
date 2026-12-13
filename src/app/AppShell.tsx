@@ -1,5 +1,6 @@
 import {
   BookOpen,
+  Workflow,
   Layers,
   LayoutGrid,
   Moon,
@@ -14,7 +15,7 @@ import {
 import { type ReactNode, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { ashApi, type SyncStatusKind } from '../lib/tauriApi';
 
-export type AppSection = 'workbench' | 'library' | 'flashcards' | 'settings' | 'dashboard';
+export type AppSection = 'workbench' | 'library' | 'flashcards' | 'settings' | 'dashboard' | 'resources';
 export type SurfaceMode = 'hybrid' | 'uniform';
 
 export interface AppShellProps {
@@ -48,6 +49,7 @@ const PRIMARY_NAV_ITEMS: NavItemConfig[] = [
   { id: 'workbench', label: 'Bàn học', icon: Stethoscope },
   { id: 'library', label: 'Thư viện PDF', icon: BookOpen },
   { id: 'flashcards', label: 'Thẻ Cloze', icon: Layers },
+  { id: 'resources', label: 'OSCE & Sổ tay', icon: Workflow },
   { id: 'settings', label: 'Cài đặt', icon: Settings },
 ];
 
@@ -59,6 +61,8 @@ function SectionIcon({ section, size }: { section: AppSection; size: number }) {
       return <BookOpen size={size} aria-hidden="true" />;
     case 'flashcards':
       return <Layers size={size} aria-hidden="true" />;
+    case 'resources':
+      return <Workflow size={size} aria-hidden="true" />;
     case 'settings':
       return <Settings size={size} aria-hidden="true" />;
     case 'dashboard':

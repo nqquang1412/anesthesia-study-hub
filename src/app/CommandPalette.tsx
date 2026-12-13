@@ -298,6 +298,14 @@ export function CommandPalette({
         run: () => onSelectSection('flashcards'),
       },
       {
+        id: 'nav:resources',
+        group: 'Điều hướng',
+        title: 'OSCE & Sổ tay',
+        subtitle: 'Lưu đồ, công thức, thang điểm và thuốc',
+        meta: 'Học liệu',
+        run: () => onSelectSection('resources'),
+      },
+      {
         id: 'nav:settings',
         group: 'Điều hướng',
         title: 'Cài đặt & Đồng bộ',

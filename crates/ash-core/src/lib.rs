@@ -6,6 +6,7 @@ pub mod knowledge;
 pub mod library;
 pub mod qbank;
 pub mod srs;
+pub mod resources;
 pub mod studio;
 pub mod insights;
 mod cram;

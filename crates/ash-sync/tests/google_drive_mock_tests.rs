@@ -1364,3 +1364,88 @@ fn occlusion_roundtrips_without_the_pdf_through_mock_drive_and_zip() {
         assert_ne!(face(&dev.layout, &cards[0], false).unwrap(), ONE_BY_ONE_PNG);
     }
 }
+
+#[test]
+fn drive_study_resources_retry_after_upload_and_cross_device_notes() {
+    use ash_core::resources::{execute, pending};
+    let now = 1_700_000_000_000;
+    let http = MockDriveHttpClient::new();
+    let sa = InMemoryTokenStore::new(Some(valid_sealed_token(now)));
+    let sb = InMemoryTokenStore::new(Some(valid_sealed_token(now)));
+    let ca = GoogleDriveClient::new(&http, &sa, test_config());
+    let cb = GoogleDriveClient::new(&http, &sb, test_config());
+    let mut a = MockDevice::new(now);
+    let mut b = MockDevice::new(now);
+    let id = Uuid::new_v4().to_string();
+    let call = |dev: &mut MockDevice, op: &str, mut request: Value| {
+        request["requestId"] = json!(Uuid::new_v4());
+        request["itemId"] = json!(id);
+        let tx = dev.conn.transaction().unwrap();
+        let response = execute(&tx, op, &request, now, None).unwrap();
+        tx.commit().unwrap();
+        response
+    };
+    let body = json!({"kind":"osce","title":"QA","scope":"Tổng hợp","tags":"A",
+        "sources":[{"sourceId":"s","title":"QA","edition":"1","author":"QA","checked":"2026-12-13","version":"1","location":"p1","rights":"QA"}],
+        "nodes":[{"id":"one","kind":"end","source":"s","prompt":"A","answer":"B","edges":[]}]});
+    let rev = call(
+        &mut a,
+        "resource_save",
+        json!({"payload":body,"confirmed":true}),
+    )["revisionId"]
+        .clone();
+    call(
+        &mut a,
+        "resource_draft",
+        json!({"payload":{"title":"private-draft-only"}}),
+    );
+    let prepared = ca
+        .prepare_sync_snapshot(&mut a.conn, &a.layout, now + 1)
+        .unwrap();
+    drop(ca.execute_sync_http(&prepared, now + 2).unwrap());
+    assert_eq!(pending(&a.conn).unwrap().len(), 1);
+    ca.sync_now(&mut a.conn, &a.layout, now + 3).unwrap();
+    assert!(pending(&a.conn).unwrap().is_empty());
+    cb.sync_now(&mut b.conn, &b.layout, now + 4).unwrap();
+    assert_eq!(
+        call(&mut b, "resource_get", json!({}))["heads"][0]["revisionId"],
+        rev
+    );
+    for dev in [&mut a, &mut b] {
+        call(
+            dev,
+            "resource_schedule",
+            json!({"enabled":true,"baseRevisionId":rev}),
+        );
+    }
+    call(
+        &mut b,
+        "resource_note",
+        json!({"payload":{"text":"Đã xem","saved":true}}),
+    );
+    cb.sync_now(&mut b.conn, &b.layout, now + 5).unwrap();
+    ca.sync_now(&mut a.conn, &a.layout, now + 6).unwrap();
+    cb.sync_now(&mut b.conn, &b.layout, now + 7).unwrap();
+    assert_eq!(
+        call(&mut a, "resource_get", json!({}))["notes"][0]["payload"]["text"],
+        "Đã xem"
+    );
+    for dev in [&a, &b] {
+        assert_eq!(list_flashcards(&dev.conn, None, 20, 0).unwrap().len(), 1);
+    }
+    let state = http.state.lock().unwrap();
+    assert_eq!(
+        state
+            .files
+            .values()
+            .filter(|f| String::from_utf8_lossy(&f.bytes).contains("ASH_STUDY_RESOURCES_V1"))
+            .count(),
+        2
+    );
+    assert!(
+        state
+            .files
+            .values()
+            .all(|f| !String::from_utf8_lossy(&f.bytes).contains("private-draft-only"))
+    );
+}

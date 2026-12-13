@@ -1,0 +1,624 @@
+import { useEffect, useRef, useState } from 'react';
+import { BookOpen, GitBranch, Plus, ShieldCheck } from 'lucide-react';
+import {
+  banner,
+  create,
+  date,
+  kinds,
+  message,
+  request,
+  uid,
+  type Body,
+  type Catalog,
+  type Detail,
+  type Draft,
+  type Run,
+} from './model';
+import { Editor, Preview } from './Editor';
+import { Calculate, Citation, Practice } from './Practice';
+import './resources.css';
+
+type Props = { initial?: string; openBook: (id: string, page: number) => void; exit: () => void };
+type Match = { bookId: string; bookTitle: string; pageIndex: number; printedPage?: string };
+function Sources({
+  body,
+  itemId,
+  revisionId,
+  openBook,
+}: {
+  body: Body;
+  itemId: string;
+  revisionId: string;
+  openBook: Props['openBook'];
+}) {
+  const [matches, set] = useState<Record<string, Match[]>>({}),
+    [error, tell] = useState('');
+  async function find(source: string) {
+    try {
+      const found = await request<Match[]>('resource_sources', { itemId, revisionId, source });
+      set((prev) => ({ ...prev, [source]: found }));
+    } catch (e) {
+      tell(message(e));
+    }
+  }
+  return (
+    <section>
+      <h3>Nguồn đối chiếu</h3>
+      {body.sources.map((s) => (
+        <div key={s.sourceId}>
+          <Citation s={s} />
+          <button onClick={() => void find(s.sourceId)}>Tìm trong Thư viện PDF</button>
+          {matches[s.sourceId]?.length === 0 && <p>Chưa khớp sách và trang trong kho.</p>}
+          {matches[s.sourceId]?.map((m) => (
+            <button key={m.bookId} onClick={() => openBook(m.bookId, m.pageIndex)}>
+              {m.bookTitle} · Trang PDF {m.pageIndex + 1}
+            </button>
+          ))}
+        </div>
+      ))}
+      {error && <p role="alert">{error}</p>}
+    </section>
+  );
+}
+function Article({
+  detail: d,
+  edit,
+  openBook,
+  refresh,
+  close,
+  run,
+}: {
+  detail: Detail;
+  edit: (d: Draft) => void;
+  openBook: Props['openBook'];
+  refresh: (id: string) => void;
+  close: () => void;
+  run: (r: Run) => void;
+}) {
+  const h = d.heads[0],
+    b = h.payload,
+    rev = h.revisionId,
+    id = d.itemId;
+  const [note, update] = useState(d.notes[0]?.payload ?? { text: '', saved: false }),
+    [error, tell] = useState(''),
+    [busy, lock] = useState(false);
+  const [sources, show] = useState(() => window.innerWidth >= 1280);
+  const osce = b.kind === 'osce',
+    due = d.due != null && d.due <= Date.now();
+  const conflict = d.heads.length > 1 ? 'body' : d.notes.length > 1 ? 'note' : null;
+  async function action(op: string, data: object = {}) {
+    if (busy) return;
+    lock(true);
+    tell('');
+    try {
+      const result = await request<Run>(op, {
+        itemId: id,
+        revisionId: rev,
+        baseRevisionId: rev,
+        ...data,
+      });
+      if (op.startsWith('osce_')) run(result);
+      else if (op === 'resource_delete' || op === 'resource_resolve_conflict') close();
+      else refresh(id);
+    } catch (e) {
+      tell(message(e));
+    } finally {
+      lock(false);
+    }
+  }
+  const ref = <Sources body={b} itemId={id} revisionId={rev} openBook={openBook} />;
+  if (conflict) {
+    const versions = conflict === 'body' ? d.heads : d.notes;
+    return (
+      <section className="rs-panel">
+        <button onClick={close}>Danh mục</button>
+        <h2>So sánh phiên bản</h2>
+        <p>Chọn phiên bản cần giữ để tiếp tục.</p>
+        {error && <p role="alert">{error}</p>}
+        {versions.map((v, i) => {
+          const resolve = (both: boolean) =>
+            void action('resource_resolve_conflict', {
+              channel: conflict,
+              parents: versions.map((x) => x.revisionId),
+              keep: v.revisionId,
+              both,
+            });
+          return (
+            <article key={v.revisionId}>
+              <h3>
+                Bản {i + 1} · {date(v.updated)}
+              </h3>
+              {'kind' in v.payload ? (
+                <>
+                  <h3>{v.payload.title}</h3>
+                  <p>{v.payload.scope}</p>
+                  <Preview body={v.payload} />
+                  {v.payload.sources.map((s) => (
+                    <Citation key={s.sourceId} s={s} />
+                  ))}
+                </>
+              ) : (
+                <p>
+                  {v.payload.text} · {v.payload.saved ? 'Đã lưu' : 'Chưa lưu'}
+                </p>
+              )}
+              <button disabled={busy} onClick={() => resolve(false)}>
+                {v.deleted ? 'Xác nhận xóa' : 'Giữ bản này'}
+              </button>
+              {conflict === 'body' && !versions.some((x) => x.deleted) && i === 0 && (
+                <button disabled={busy} onClick={() => resolve(true)}>
+                  Giữ cả hai
+                </button>
+              )}
+            </article>
+          );
+        })}
+      </section>
+    );
+  }
+  return (
+    <div className={'rs-reading ' + (sources ? 'with-ref' : '')}>
+      <section className="rs-panel">
+        <div className="rs-row">
+          <button onClick={close}>Danh mục</button>
+          <small>
+            {d.pack
+              ? 'Mẫu tích hợp · ' +
+                d.pack.packVersion +
+                ' · ' +
+                d.pack.reviewer +
+                ' · ' +
+                d.pack.reviewedOn
+              : 'Cá nhân · Chưa được thẩm định'}
+          </small>
+        </div>
+        <h2>{b.title}</h2>
+        <p>
+          {b.sources[0].title} · {b.sources[0].version}
+        </p>
+        <p>{b.scope}</p>
+        {error && <p role="alert">{error}</p>}
+        <div className="rs-row">
+          {osce && (
+            <>
+              {due && (
+                <button
+                  disabled={busy}
+                  className="rs-primary"
+                  onClick={() => void action('osce_start', { mode: 'scheduled' })}
+                >
+                  Ôn theo lịch
+                </button>
+              )}
+              <button
+                disabled={busy}
+                className={due ? '' : 'rs-primary'}
+                onClick={() => void action('osce_start', { mode: 'free' })}
+              >
+                Luyện tự do
+              </button>
+              <button
+                disabled={busy}
+                onClick={() => void action('resource_schedule', { enabled: d.due == null })}
+              >
+                {d.due == null ? 'Đưa vào lịch ôn' : 'Tạm ngưng lịch'}
+              </button>
+            </>
+          )}
+          <button aria-expanded={sources} onClick={() => show(!sources)}>
+            {sources ? 'Ẩn nguồn' : 'Xem nguồn'}
+          </button>
+        </div>
+        {sources && <div className="rs-inline">{ref}</div>}
+        {osce && d.due != null && <small>Hạn ôn · {date(d.due)}</small>}
+        <Preview body={b} />
+        {b.formula && (
+          <Calculate f={b.formula} score={b.kind === 'score'} itemId={id} revisionId={rev} />
+        )}
+        <fieldset>
+          <legend>Ghi chú cá nhân</legend>
+          <textarea
+            aria-label="Ghi chú cá nhân"
+            value={note.text}
+            onChange={(e) => update({ ...note, text: e.target.value })}
+          />
+          <label className="rs-check">
+            <input
+              type="checkbox"
+              checked={note.saved}
+              onChange={(e) => update({ ...note, saved: e.target.checked })}
+            />
+            Đánh dấu đã lưu
+          </label>
+          <button
+            disabled={busy}
+            onClick={() =>
+              void action('resource_note', {
+                baseRevisionId: d.notes[0]?.revisionId ?? null,
+                payload: note,
+              })
+            }
+          >
+            Lưu ghi chú
+          </button>
+        </fieldset>
+        {d.history.length > 0 && (
+          <details>
+            <summary>Lịch sử trên máy</summary>
+            {d.history.map((x) => (
+              <button key={x.id} onClick={() => void action('osce_history', { runId: x.id })}>
+                {date(x.updated)}
+              </button>
+            ))}
+          </details>
+        )}
+        <div className="rs-row">
+          {!d.pack && (
+            <button onClick={() => edit({ itemId: id, baseRevisionId: rev, payload: b })}>
+              Chỉnh sửa
+            </button>
+          )}
+          <button
+            onClick={() =>
+              edit({
+                itemId: uid(),
+                baseRevisionId: null,
+                payload: { ...b, title: b.title + ' (bản sao)', origin: rev },
+              })
+            }
+          >
+            Tạo bản riêng
+          </button>
+          {!d.pack && (
+            <button
+              disabled={busy}
+              onClick={() => {
+                if (window.confirm('Xóa mục này và tạm ngưng lịch ôn liên kết?'))
+                  void action('resource_delete');
+              }}
+            >
+              Xóa mục
+            </button>
+          )}
+        </div>
+      </section>
+      {sources && <aside className="rs-panel rs-side">{ref}</aside>}
+    </div>
+  );
+}
+
+export function Resources({ initial, openBook, exit }: Props) {
+  const [osce, tab] = useState(true),
+    [query, search] = useState(''),
+    [filter, select] = useState(''),
+    [offset, page] = useState(0);
+  const [catalog, list] = useState<Catalog>(),
+    [detail, set] = useState<Detail>(),
+    [draft, edit] = useState<Draft>(),
+    [practice, run] = useState<Run>(),
+    [error, tell] = useState('');
+  const [epoch, reload] = useState(0),
+    seq = useRef(0),
+    menu = useRef<HTMLElement>(null),
+    scroll = useRef(0);
+  const focused = !!detail || !!draft || !!practice;
+  const previousFocus = useRef<HTMLElement | null>(null);
+  useEffect(() => {
+    if (!focused) {
+      previousFocus.current?.focus({ preventScroll: true });
+      return;
+    }
+    const heading = document.querySelector<HTMLElement>('.rs-root .rs-panel:not(.rs-menu) h2');
+    if (heading) {
+      heading.tabIndex = -1;
+      heading.focus({ preventScroll: true });
+    }
+  }, [detail, draft, practice?.runId, focused]);
+  function close() {
+    seq.current++;
+    set(undefined);
+    edit(undefined);
+    run(undefined);
+    tell('');
+    reload((x) => x + 1);
+  }
+  function train(r: Run) {
+    close();
+    run(r);
+  }
+  async function open(itemId: string) {
+    if (!focused) previousFocus.current = document.activeElement as HTMLElement;
+    const n = ++seq.current;
+    tell('');
+    try {
+      const d = await request<Detail>('resource_get', { itemId });
+      if (n === seq.current) {
+        tab(d.heads[0].payload.kind === 'osce');
+        set(d);
+        run(undefined);
+        edit(undefined);
+        reload((x) => x + 1);
+      }
+    } catch (e) {
+      if (n === seq.current) tell(message(e));
+    }
+  }
+  async function resume(runId: string) {
+    try {
+      let r = await request<Run>('osce_resume', { runId });
+      if (r.status === 'open' && !r.paused)
+        r = await request<Run>('osce_pause', { runId, action: 'pause', expectedSeq: r.seq });
+      train(r);
+    } catch (e) {
+      tell(message(e));
+      if (window.confirm('Không mở được lượt cũ. Giữ lịch sử và bỏ lượt này?')) {
+        try {
+          await request('osce_finish', { runId, action: 'abandon', confirmed: true, missing: true });
+          close();
+        } catch (e) {
+          tell(message(e));
+        }
+      }
+    }
+  }
+  useEffect(() => {
+    if (initial) void open(initial);
+    return () => {
+      seq.current++;
+    };
+  }, [initial]);
+  useEffect(() => {
+    let live = true;
+    const timer = setTimeout(
+      () =>
+        void request<Catalog>('resource_list', { osce, query, filter, offset }).then(
+          (c) => {
+            if (live) list(c);
+          },
+          (e) => {
+            if (live) tell(message(e));
+          },
+        ),
+      80,
+    );
+    return () => {
+      live = false;
+      clearTimeout(timer);
+    };
+  }, [osce, query, filter, offset, epoch]);
+  useEffect(() => {
+    if (!focused && menu.current) menu.current.scrollTop = scroll.current;
+    const back = (e: Event) => {
+      if (practice) return;
+      const layer = document.querySelector<HTMLDetailsElement>('.rs-root details[open]');
+      if (layer) {
+        layer.open = false;
+        layer.querySelector('summary')?.focus();
+        e.preventDefault();
+        return;
+      }
+      e.preventDefault();
+      if (draft && !window.dispatchEvent(new Event('resource-leave', { cancelable: true }))) return;
+      if (focused) close();
+      else exit();
+    };
+    const key = (e: KeyboardEvent) => {
+      if (
+        e.key !== 'Escape' ||
+        e.repeat ||
+        e.isComposing ||
+        e.keyCode === 229 ||
+        document.querySelector('dialog[open]') ||
+        (e.target as HTMLElement)?.closest?.('input,textarea,select,[contenteditable]')
+      )
+        return;
+      e.preventDefault();
+      window.dispatchEvent(new Event('resource-back', { cancelable: true }));
+    };
+    window.addEventListener('resource-back', back);
+    window.addEventListener('keydown', key);
+    return () => {
+      window.removeEventListener('resource-back', back);
+      window.removeEventListener('keydown', key);
+    };
+  }, [draft, practice, focused, exit]);
+  function changeTab(value: boolean) {
+    close();
+    tab(value);
+    page(0);
+    select('');
+    search('');
+    scroll.current = 0;
+  }
+  const name = osce ? 'Lưu đồ OSCE' : 'Sổ tay';
+  return (
+    <div className="rs-root">
+      <div className="rs-banner">
+        <ShieldCheck size={18} aria-hidden="true" />
+        <span>{banner}</span>
+      </div>
+      {error && (
+        <div role="alert">
+          {error} <button onClick={close}>Về danh mục</button>
+        </div>
+      )}
+      {draft ? (
+        <Editor
+          initial={draft}
+          done={(id) => {
+            edit(undefined);
+            void open(id);
+          }}
+          close={close}
+        />
+      ) : practice ? (
+        <Practice initial={practice} close={close} open={(id) => void open(id)} />
+      ) : (
+        <>
+          <div className="rs-tabs">
+            <button aria-pressed={osce} onClick={() => changeTab(true)}>
+              <GitBranch size={17} />
+              Lưu đồ OSCE
+            </button>
+            <button aria-pressed={!osce} onClick={() => changeTab(false)}>
+              <BookOpen size={17} />
+              Sổ tay
+            </button>
+          </div>
+          <div className={'rs-layout ' + (detail ? 'rs-detail' : '')}>
+            <nav
+              ref={menu}
+              className="rs-panel rs-menu"
+              aria-label="Danh mục học liệu"
+              onScroll={(e) => (scroll.current = e.currentTarget.scrollTop)}
+            >
+              {catalog?.active && (
+                <button className="rs-primary" onClick={() => void resume(catalog.active!)}>
+                  Mở lại lượt OSCE
+                </button>
+              )}
+              <label>
+                Tìm trong {name}
+                <input
+                  type="search"
+                  placeholder="Tên, viết tắt, chủ đề"
+                  value={query}
+                  onChange={(e) => {
+                    search(e.target.value);
+                    page(0);
+                  }}
+                />
+              </label>
+              <div className="rs-row">
+                <select
+                  aria-label="Lọc học liệu"
+                  value={filter}
+                  onChange={(e) => {
+                    select(e.target.value);
+                    page(0);
+                  }}
+                >
+                  <option value="">Tất cả</option>
+                  <option value="personal">Cá nhân</option>
+                  <option value="builtin">Mẫu tích hợp</option>
+                  <option value="saved">Đã lưu</option>
+                  {osce && <option value="due">Đến hạn</option>}
+                </select>
+                <button className="rs-primary" onClick={() => edit(create(osce ? 'osce' : 'formula'))}>
+                  <Plus size={16} />
+                  {osce ? 'Tạo trạm' : 'Thêm mục'}
+                </button>
+              </div>
+              {catalog && (
+                <>
+                  <small>
+                    {catalog.total} mục
+                    {catalog.pending > 0 ? ' · ' + catalog.pending + ' thay đổi chờ Drive' : ''}
+                  </small>
+                  {catalog.packErrors.map((reason) => (
+                    <p role="alert" key={reason}>
+                      {reason}
+                    </p>
+                  ))}
+                  {catalog.items.map((v) => (
+                    <button
+                      className="rs-entry"
+                      aria-current={detail?.itemId === v.itemId}
+                      key={v.itemId}
+                      onClick={() => void open(v.itemId)}
+                    >
+                      <small>
+                        {kinds[v.kind]} · {v.builtin ? 'Mẫu tích hợp' : 'Cá nhân'}
+                        {v.saved ? ' · Đã lưu' : ''}
+                      </small>
+                      <strong>{v.title}</strong>
+                      <small>
+                        {v.source} · {v.version}
+                      </small>
+                      {v.conflict ? (
+                        <strong>Cần so sánh</strong>
+                      ) : (
+                        osce && (
+                          <small>
+                            {v.due == null
+                              ? 'Chưa xếp lịch'
+                              : v.due <= Date.now()
+                                ? 'Đến hạn'
+                                : 'Ôn ' + date(v.due)}
+                            {v.last ? ' · Lần cuối ' + date(v.last) : ''}
+                          </small>
+                        )
+                      )}
+                    </button>
+                  ))}
+                  {!catalog.total && (
+                    <p>
+                      {filter === 'builtin'
+                        ? 'Chưa có mẫu được duyệt chuyên môn.'
+                        : filter || query
+                          ? 'Không tìm thấy mục phù hợp.'
+                          : 'Chưa có mục cá nhân. Hãy chuẩn bị nguồn trước khi biên soạn.'}
+                    </p>
+                  )}
+                  {catalog.total > 50 && (
+                    <div className="rs-row">
+                      <button disabled={!offset} onClick={() => page(offset - 50)}>
+                        Trước
+                      </button>
+                      <button disabled={offset + 50 >= catalog.total} onClick={() => page(offset + 50)}>
+                        Sau
+                      </button>
+                    </div>
+                  )}
+                  {catalog.drafts.length > 0 && <h3>Nháp trên máy</h3>}
+                  {catalog.drafts.map((v) => (
+                    <div key={v.itemId} className="rs-row">
+                      <button
+                        onClick={() =>
+                          void request<Draft>('resource_draft_get', v).then(edit, (e) =>
+                            tell(message(e)),
+                          )
+                        }
+                      >
+                        {v.title || 'Chưa đặt tên'}
+                      </button>
+                      <button
+                        onClick={() => {
+                          if (window.confirm('Xóa vĩnh viễn bản nháp này?'))
+                            void request('resource_discard', v).then(close, (e) => tell(message(e)));
+                        }}
+                      >
+                        Xóa nháp
+                      </button>
+                    </div>
+                  ))}
+                </>
+              )}
+            </nav>
+            {detail ? (
+              <Article
+                key={detail.itemId + detail.heads[0].revisionId + detail.notes[0]?.revisionId}
+                detail={detail}
+                edit={edit}
+                openBook={openBook}
+                refresh={(id) => void open(id)}
+                close={close}
+                run={train}
+              />
+            ) : (
+              <section className="rs-intro rs-panel">
+                {osce ? <GitBranch size={34} /> : <BookOpen size={34} />}
+                <h2>{name}</h2>
+                <p>
+                  {osce
+                    ? 'Chọn trạm để xem các nhánh hoặc tự kể lại từng bước. Bạn có thể xếp lịch ôn cho cả trạm.'
+                    : 'Chọn công thức, thang điểm hoặc thẻ thuốc. Dữ liệu bài tập giả định chỉ giữ trong lần mở này.'}
+                </p>
+              </section>
+            )}
+          </div>
+        </>
+      )}
+    </div>
+  );
+}

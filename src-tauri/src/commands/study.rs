@@ -91,6 +91,7 @@ pub(crate) fn create_study_session_blocking(
         }
         if input.mode == StudyMode::Exam {
             db_manager.invalidate_images()?;
+            ash_core::resources::pause_all(conn)?;
         }
         create_study_session(conn, input.into(), &knowledge, now_ms).map_err(|e| e.to_string())
     })
@@ -145,6 +146,7 @@ async fn run_practice(
                     }
                     if input.mode == StudyMode::Exam {
                         db.invalidate_images()?;
+                        ash_core::resources::pause_all(conn)?;
                     }
                     store.create(conn, input.into(), &knowledge, now).map(Some)
                 }

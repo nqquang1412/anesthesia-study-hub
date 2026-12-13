@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { AppShell, type AppSection, type SurfaceMode } from './app/AppShell';
 import { CommandPalette } from './app/CommandPalette';
+import { Resources } from './features/resources/Resources';
 import { DashboardView } from './features/dashboard/DashboardView';
 import { FlashcardsView } from './features/flashcards/FlashcardsView';
 import { type LibraryJumpTarget, LibraryView } from './features/library/LibraryView';
@@ -94,6 +95,7 @@ export function App() {
   const [isExamFocused, setIsExamFocused] = useState<boolean>(false);
   const isExamFocusedRef = useRef<boolean>(isExamFocused);
   isExamFocusedRef.current = isExamFocused;
+  const [station, setStation] = useState<string>();
   const [imageReview, setImageReview] = useState(false);
   const [workbenchSplitOpen, setWorkbenchSplitOpen] = useState<boolean>(false);
 
@@ -150,6 +152,9 @@ export function App() {
     if (isExamFocusedRef.current) {
       return;
     }
+    if (activeSectionRef.current === 'resources' && nextSection !== 'resources' &&
+        !window.dispatchEvent(new Event('resource-leave', {cancelable:true}))) return;
+    setStation(undefined);
     setActiveSection(nextSection);
     if (nextSection === 'settings') {
       setSettingsTab(tab);
@@ -397,6 +402,9 @@ export function App() {
   } else if (activeSection === 'flashcards') {
     breadcrumbTitle = 'Thẻ ghi nhớ';
     breadcrumbSub = 'Ôn tập theo lịch';
+  } else if (activeSection === 'resources') {
+    breadcrumbTitle = 'OSCE & Sổ tay';
+    breadcrumbSub = 'Học liệu cá nhân';
   } else if (activeSection === 'settings') {
     breadcrumbTitle = 'Cài đặt';
     breadcrumbSub = 'Hiển thị · Học liệu · Đồng bộ';
@@ -431,6 +439,9 @@ export function App() {
       breadcrumbTitle={breadcrumbTitle}
       breadcrumbSub={breadcrumbSub}
     >
+      {activeSection === 'resources' && !isExamFocused && (
+        <Resources initial={station} openBook={handleJumpToLibrary} exit={() => handleSelectSection('dashboard')} />
+      )}
       {activeSection === 'workbench' && (
         <WorkbenchView
           selectedQuestionId={selectedQuestionId}
@@ -461,6 +472,7 @@ export function App() {
 
       {activeSection === 'flashcards' && (
         <FlashcardsView
+          onOpenStation={(id) => {handleSelectSection('resources'); setStation(id);}}
           onImageReview={setImageReview}
           initialCardId={selectedFlashcardId}
           onJumpToQuestion={handleOpenQuestionFromPalette}
@@ -484,6 +496,7 @@ export function App() {
 
       {activeSection === 'dashboard' && (
         <DashboardView
+          onOpenResources={() => handleSelectSection('resources')}
           onStartMcqDue={handleStartMcqDue}
           onStartFlashcardsDue={handleStartFlashcardsDue}
           onOpenWorkbenchDefault={handleOpenWorkbenchDefault}

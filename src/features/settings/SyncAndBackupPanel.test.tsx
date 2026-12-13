@@ -191,9 +191,16 @@ describe('SyncAndBackupPanel', () => {
     const runNowBtn = container!.querySelector('[data-testid="sync-google-run-now-btn"]') as HTMLButtonElement;
     expect(runNowBtn.disabled).toBe(true);
 
-    await act(async () => {
-      (container!.querySelector('[data-testid="sync-reset-from-drive-btn"]') as HTMLButtonElement).click();
-    });
+    const confirm = vi.spyOn(window, 'confirm').mockReturnValueOnce(false).mockReturnValueOnce(true);
+    const reset = container!.querySelector<HTMLButtonElement>('[data-testid="sync-reset-from-drive-btn"]')!;
+    try {
+      await act(async () => reset.click());
+      expect(confirm).toHaveBeenCalledWith(expect.stringContaining('chưa gửi'));
+      expect(mockedApi.syncResetFromDrive).not.toHaveBeenCalled();
+      await act(async () => reset.click());
+    } finally {
+      confirm.mockRestore();
+    }
     expect(mockedApi.syncResetFromDrive).toHaveBeenCalledTimes(1);
     expect(onDataChanged).toHaveBeenCalledTimes(1);
 

@@ -899,6 +899,23 @@ pub(super) fn create_in_tx(
     input: CreateFlashcardInput,
     now_ms: i64,
 ) -> Result<FlashcardRecord, FlashcardError> {
+    reject_osce(input.source_ref.as_ref())?;
+    create_with_id(tx, input, Uuid::new_v4().to_string(), now_ms)
+}
+
+fn reject_osce(source: Option<&Value>) -> Result<(), FlashcardError> {
+    if source.and_then(|s| s.get("osce")).is_some() {
+        return Err(FlashcardError::InvalidInput("Hãy mở trạm OSCE."));
+    }
+    Ok(())
+}
+
+pub(crate) fn create_with_id(
+    tx: &rusqlite::Transaction<'_>,
+    input: CreateFlashcardInput,
+    card_id: String,
+    now_ms: i64,
+) -> Result<FlashcardRecord, FlashcardError> {
     validate_non_negative_ts(now_ms)?;
 
     let deck_id = resolve_target_deck_for_write(tx, input.deck_id.as_deref(), now_ms)?;
@@ -918,7 +935,6 @@ pub(super) fn create_in_tx(
         },
     )?;
 
-    let card_id = Uuid::new_v4().to_string();
     tx.execute(
         "INSERT INTO flashcards (
             id, deck_id, card_type, front, back, cloze_template, extra_note,
@@ -974,6 +990,8 @@ pub(super) fn update_in_tx(
 
     let existing = get_flashcard(tx, &trimmed_id)?
         .ok_or_else(|| FlashcardError::CardNotFound(trimmed_id.clone()))?;
+    reject_osce(Some(&existing.source_ref))?;
+    reject_osce(input.source_ref.as_ref())?;
     let target_deck_id = match input.deck_id.as_deref() {
         Some(raw) => resolve_target_deck_for_write(tx, Some(raw), now_ms)?,
         None => existing.deck_id,
@@ -1046,6 +1064,7 @@ pub(super) fn delete_in_tx(
     validate_non_negative_ts(now_ms)?;
     let trimmed_id = validate_non_empty_id(flashcard_id, "flashcard_id must not be empty")?;
 
+    if let Some(card) = get_flashcard(tx, &trimmed_id)? { reject_osce(Some(&card.source_ref))?; }
     let changed = tx.execute(
         "UPDATE flashcards
          SET deleted_at_ms = ?1, updated_ms = ?1
@@ -1227,6 +1246,7 @@ pub fn review_flashcard(
     let tx = conn.transaction_with_behavior(TransactionBehavior::Immediate)?;
     let card = get_flashcard(&tx, &trimmed_id)?
         .ok_or_else(|| FlashcardError::CardNotFound(trimmed_id.clone()))?;
+    reject_osce(Some(&card.source_ref))?;
     if card.is_suspended {
         return Err(FlashcardError::InvalidInput(
             "cannot review a suspended flashcard",
@@ -1262,9 +1282,10 @@ pub fn set_flashcard_suspended(
     let trimmed_id = validate_non_empty_id(flashcard_id, "flashcard_id must not be empty")?;
 
     let tx = conn.transaction_with_behavior(TransactionBehavior::Immediate)?;
-    let _ = get_flashcard(&tx, &trimmed_id)?
+    let card = get_flashcard(&tx, &trimmed_id)?
         .ok_or_else(|| FlashcardError::CardNotFound(trimmed_id.clone()))?;
     let srs_card = ensure_flashcard_srs_card(&tx, &trimmed_id, now_ms)?;
+    reject_osce(Some(&card.source_ref))?;
     let updated = set_srs_card_suspended_in_tx(&tx, &srs_card.card_id, is_suspended, now_ms)?;
     tx.commit()?;
     Ok(updated)
