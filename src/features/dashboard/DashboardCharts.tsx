@@ -1,9 +1,5 @@
-import { useEffect, useMemo, useState } from 'react';
-import {
-  type DailyTrendPoint,
-  type ForecastDayBucket,
-  type HeatmapDayCell,
-} from '../../lib/tauriApi';
+import { useMemo, useState } from 'react';
+import { type DailyTrendPoint, type ForecastDayBucket, type HeatmapDayCell } from '../../lib/tauriApi';
 
 export function formatIntVi(value: number | null | undefined): string {
   if (value === null || value === undefined || !Number.isFinite(value)) {
@@ -67,8 +63,7 @@ export function AccuracyTrendChart({ points }: AccuracyTrendChartProps) {
   const plotH = height - padY * 2;
 
   const toCoords = (idx: number, val: number) => {
-    const x =
-      points.length <= 1 ? padX + plotW / 2 : padX + (idx / (points.length - 1)) * plotW;
+    const x = points.length <= 1 ? padX + plotW / 2 : padX + (idx / (points.length - 1)) * plotW;
     const clamped = Math.max(0, Math.min(100, val));
     const y = padY + (1 - clamped / 100) * plotH;
     return { x, y };
@@ -106,18 +101,16 @@ export function AccuracyTrendChart({ points }: AccuracyTrendChartProps) {
             {selectedEntry && selectedEntry.val !== null ? (
               mode === 'accuracy' ? (
                 <span>
-                  {selectedEntry.pt.labelDm}:{' '}
-                  <strong>{formatPercentVi(selectedEntry.val)}</strong> (
+                  {selectedEntry.pt.labelDm}: <strong>{formatPercentVi(selectedEntry.val)}</strong> (
                   {formatIntVi(selectedEntry.pt.attemptsCorrect)}/
                   {formatIntVi(selectedEntry.pt.attemptsTotal)} câu)
                   {nonNullEntries.length === 1 && ' · Cần thêm ngày học để vẽ đường xu hướng'}
                 </span>
               ) : (
                 <span>
-                  {selectedEntry.pt.labelDm}:{' '}
-                  <strong>{formatPercentVi(selectedEntry.val)}</strong> (
-                  {formatIntVi(selectedEntry.pt.srsPassed)}/
-                  {formatIntVi(selectedEntry.pt.srsReviews)} lượt FSRS)
+                  {selectedEntry.pt.labelDm}: <strong>{formatPercentVi(selectedEntry.val)}</strong> (
+                  {formatIntVi(selectedEntry.pt.srsPassed)}/{formatIntVi(selectedEntry.pt.srsReviews)}{' '}
+                  lượt FSRS)
                   {nonNullEntries.length === 1 && ' · Cần thêm ngày học để vẽ đường xu hướng'}
                 </span>
               )
@@ -127,11 +120,10 @@ export function AccuracyTrendChart({ points }: AccuracyTrendChartProps) {
           </div>
         </div>
 
-        <div className="segmented" role="tablist" aria-label="Chọn chỉ số xu hướng">
+        <div className="segmented" role="group" aria-label="Chọn chỉ số xu hướng">
           <button
             type="button"
-            role="tab"
-            aria-selected={mode === 'accuracy'}
+            aria-pressed={mode === 'accuracy'}
             className={`segmented-btn ${mode === 'accuracy' ? 'is-active' : ''}`}
             onClick={() => {
               setMode('accuracy');
@@ -142,8 +134,7 @@ export function AccuracyTrendChart({ points }: AccuracyTrendChartProps) {
           </button>
           <button
             type="button"
-            role="tab"
-            aria-selected={mode === 'retention'}
+            aria-pressed={mode === 'retention'}
             className={`segmented-btn ${mode === 'retention' ? 'is-active' : ''}`}
             onClick={() => {
               setMode('retention');
@@ -155,6 +146,20 @@ export function AccuracyTrendChart({ points }: AccuracyTrendChartProps) {
         </div>
       </div>
 
+      {nonNullEntries.length > 1 && (
+        <select
+          className="field-input self-start"
+          aria-label="Xem chỉ số theo ngày"
+          value={selectedEntry?.idx ?? ''}
+          onChange={(e) => setActiveIdx(Number(e.target.value))}
+        >
+          {nonNullEntries.map(({ pt, idx }) => (
+            <option key={pt.dateYmd} value={idx}>
+              {pt.labelDm}
+            </option>
+          ))}
+        </select>
+      )}
       <svg
         viewBox={`0 0 ${width} ${height}`}
         className="w-full"
@@ -183,13 +188,7 @@ export function AccuracyTrendChart({ points }: AccuracyTrendChartProps) {
                 strokeWidth="1"
                 strokeDasharray={tick === 50 ? '4 4' : undefined}
               />
-              <text
-                x={0}
-                y={y + 4}
-                fill="var(--text-muted)"
-                fontSize="10"
-                fontFamily="var(--font-mono)"
-              >
+              <text x={0} y={y + 4} fill="var(--text-muted)" fontSize="10" fontFamily="var(--font-mono)">
                 {tick}%
               </text>
             </g>
@@ -280,129 +279,119 @@ interface ActivityHeatmapChartProps {
   longestStreakDays: number;
 }
 
-const HEATMAP_OPACITY = [0.0, 0.25, 0.48, 0.72, 1.0];
+const heatLevels = ['var(--bg-raised)', '#B6E1C7', '#7AC499', '#439966', '#20643F'];
 
 export function ActivityHeatmapChart({
   cells,
   currentStreakDays,
   longestStreakDays,
 }: ActivityHeatmapChartProps) {
-  const [weeksWindow, setWeeksWindow] = useState<12 | 26>(() =>
-    typeof window !== 'undefined' && window.innerWidth < 768 ? 12 : 26,
-  );
-  const [hoveredCell, setHoveredCell] = useState<HeatmapDayCell | null>(null);
-
-  useEffect(() => {
-    if (typeof window === 'undefined') return;
-    if (window.innerWidth < 768) {
-      setWeeksWindow(12);
-    }
-  }, []);
-
-  const maxWeekIndex = useMemo(
-    () => cells.reduce((max, c) => Math.max(max, c.weekIndex), 0),
-    [cells],
-  );
-  const minWeek = Math.max(0, maxWeekIndex - weeksWindow + 1);
-  const visibleCells = useMemo(
-    () => cells.filter((c) => c.weekIndex >= minWeek),
-    [cells, minWeek],
-  );
-
-  const actualMinWeek =
-    visibleCells.length > 0
-      ? visibleCells.reduce((min, c) => Math.min(min, c.weekIndex), Number.POSITIVE_INFINITY)
-      : minWeek;
-  const actualMaxWeek =
-    visibleCells.length > 0
-      ? visibleCells.reduce((max, c) => Math.max(max, c.weekIndex), 0)
-      : minWeek + weeksWindow - 1;
-  const colCount = Math.max(1, actualMaxWeek - actualMinWeek + 1);
-
-  const cellSize = 11;
-  const gap = 3;
-  const step = cellSize + gap;
-  const svgW = colCount * step;
-  const svgH = 7 * step;
+  const [weeksWindow, setWeeksWindow] = useState<12 | 26>(12);
+  const [picked, setPicked] = useState('');
+  const [hovered, setHovered] = useState('');
+  // Rust trả đủ ngày địa phương theo thứ tự tăng dần, kể cả hôm nay.
+  // Hai tuần lịch ở hai đầu có thể đều là tuần chưa đủ 7 ngày.
+  const days = cells.slice(-weeksWindow * 7);
+  const startWeek = days[0]?.weekIndex ?? 0;
+  const columns = (days.at(-1)?.weekIndex ?? startWeek) - startWeek + 1;
+  const selected = days.find((day) => day.dateYmd === (hovered || picked));
 
   return (
-    <div className="chart-panel">
+    <section className="chart-panel dash-heatmap">
       <div className="panel-head">
-        <div>
-          <h3 className="panel-title">Nhịp học tập đều đặn</h3>
-          <div className="panel-sub" style={{ marginTop: '2px' }}>
-            {hoveredCell ? (
-              <span>
-                {hoveredCell.dateYmd}: {formatIntVi(hoveredCell.attemptsCount)} câu QBank ·{' '}
-                {formatIntVi(hoveredCell.srsReviewsCount)} lượt FSRS
-              </span>
-            ) : (
-              <span>
-                Chuỗi hiện tại: <strong>{formatIntVi(currentStreakDays)}</strong> ngày · Kỷ lục:{' '}
-                <strong>{formatIntVi(longestStreakDays)}</strong> ngày
-              </span>
-            )}
+        <h2 className="panel-title">Nhịp học tập</h2>
+        <div className="segmented" role="group" aria-label="Khoảng thời gian heatmap">
+          {([12, 26] as const).map((weeks) => (
+            <button
+              type="button"
+              key={weeks}
+              aria-pressed={weeksWindow === weeks}
+              className={`segmented-btn ${weeksWindow === weeks ? 'is-active' : ''}`}
+              onClick={() => {
+                setWeeksWindow(weeks);
+                setPicked('');
+                setHovered('');
+              }}
+            >
+              {weeks} tuần
+            </button>
+          ))}
+        </div>
+      </div>
+      <div className="panel-sub">
+        Chuỗi hiện tại <strong>{formatIntVi(currentStreakDays)} ngày</strong> · Kỷ lục{' '}
+        <strong>{formatIntVi(longestStreakDays)} ngày</strong>
+      </div>
+      {days.length > 0 ? (
+        <>
+          <div className="heat-grid">
+            <div className="heat-weekdays" aria-hidden="true">
+              {['T2', 'T3', 'T4', 'T5', 'T6', 'T7', 'CN'].map((d) => (
+                <span key={d}>{d}</span>
+              ))}
+            </div>
+            <svg
+              viewBox={`0 0 ${columns * 20} 112`}
+              preserveAspectRatio="none"
+              role="img"
+              aria-label={`Bản đồ nhiệt hoạt động học tập ${weeksWindow} tuần`}
+              onMouseLeave={() => setHovered('')}
+            >
+              {days.map((cell) => (
+                <rect
+                  key={cell.dateYmd}
+                  x={(cell.weekIndex - startWeek) * 20 + 1}
+                  y={cell.weekdayMon0 * 16 + 1}
+                  width={18}
+                  height={14}
+                  rx={2}
+                  fill={heatLevels[cell.intensityLevel]}
+                  stroke={selected === cell ? 'var(--text-primary)' : 'transparent'}
+                  vectorEffect="non-scaling-stroke"
+                  onMouseEnter={() => setHovered(cell.dateYmd)}
+                  onClick={() => setPicked(cell.dateYmd)}
+                >
+                  <title>
+                    {cell.dateYmd} · {formatIntVi(cell.totalActivity)} lượt
+                  </title>
+                </rect>
+              ))}
+            </svg>
           </div>
-        </div>
-
-        <div className="segmented" role="tablist" aria-label="Khoảng thời gian heatmap">
-          <button
-            type="button"
-            role="tab"
-            aria-selected={weeksWindow === 12}
-            className={`segmented-btn ${weeksWindow === 12 ? 'is-active' : ''}`}
-            onClick={() => setWeeksWindow(12)}
-          >
-            12 tuần
-          </button>
-          <button
-            type="button"
-            role="tab"
-            aria-selected={weeksWindow === 26}
-            className={`segmented-btn ${weeksWindow === 26 ? 'is-active' : ''}`}
-            onClick={() => setWeeksWindow(26)}
-          >
-            26 tuần
-          </button>
-        </div>
-      </div>
-
-      <div style={{ overflowX: 'auto' }}>
-        <svg
-          viewBox={`0 0 ${svgW} ${svgH}`}
-          style={{ width: '100%', maxWidth: `${svgW * 1.45}px`, height: 'auto', display: 'block' }}
-          role="img"
-          aria-label={`Bản đồ nhiệt hoạt động học tập ${weeksWindow} tuần`}
-          onMouseLeave={() => setHoveredCell(null)}
-        >
-          {visibleCells.map((cell) => {
-            const x = (cell.weekIndex - actualMinWeek) * step;
-            const y = cell.weekdayMon0 * step;
-            const level = Math.max(0, Math.min(4, cell.intensityLevel));
-            return (
-              <rect
-                key={cell.dateYmd}
-                x={x}
-                y={y}
-                width={cellSize}
-                height={cellSize}
-                rx={2.5}
-                fill={level === 0 ? 'var(--bg-raised)' : 'var(--ok)'}
-                fillOpacity={level === 0 ? 1 : HEATMAP_OPACITY[level]}
-                stroke={
-                  hoveredCell?.dateYmd === cell.dateYmd ? 'var(--text-primary)' : 'transparent'
-                }
-                strokeWidth="1"
-                onMouseEnter={() => setHoveredCell(cell)}
-                onClick={() =>
-                  setHoveredCell((prev) => (prev?.dateYmd === cell.dateYmd ? null : cell))
-                }
-              />
-            );
-          })}
-        </svg>
-      </div>
-    </div>
+          <div className="panel-head">
+            <div className="mastery-legend" aria-label="Số lượt mỗi ngày">
+              {['0', '1–3', '4–9', '10–19', '20+'].map((label, i) => (
+                <span key={label} className="legend-item">
+                  <span className="legend-dot" style={{ background: heatLevels[i] }} />
+                  {label}
+                </span>
+              ))}
+            </div>
+            <select
+              aria-label="Xem hoạt động theo ngày"
+              className="field-input"
+              value={picked}
+              onChange={(e) => setPicked(e.target.value)}
+            >
+              <option value="">Chọn ngày</option>
+              {days
+                .slice()
+                .reverse()
+                .map((day) => (
+                  <option key={day.dateYmd}>{day.dateYmd}</option>
+                ))}
+            </select>
+          </div>
+          <div className="panel-sub" aria-live="polite">
+            {selected
+              ? `${selected.dateYmd}: ${formatIntVi(selected.attemptsCount)} câu QBank · ${formatIntVi(selected.srsReviewsCount)} lượt FSRS`
+              : `${days[0].dateYmd} – ${days.at(-1)?.dateYmd} · ${days.filter((d) => d.totalActivity > 0).length} ngày có hoạt động`}
+          </div>
+        </>
+      ) : (
+        <p className="panel-sub">Chưa có dữ liệu hoạt động.</p>
+      )}
+    </section>
   );
 }
 
@@ -412,77 +401,39 @@ interface FsrsForecastChartProps {
 }
 
 export function FsrsForecastChart({ buckets, overdueCount }: FsrsForecastChartProps) {
-  const maxTotal = Math.max(1, ...buckets.map((b) => b.totalDue));
-  const totalWeek = buckets.reduce((acc, b) => acc + b.totalDue, 0);
-
+  const max = Math.max(1, ...buckets.map((b) => b.totalDue));
+  const total = buckets.reduce((sum, b) => sum + b.totalDue, 0);
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
+    <div className="dash-forecast">
       <div className="panel-head">
-        <span style={{ fontSize: '13px', fontWeight: 500, color: 'var(--text-primary)' }}>
-          Dự báo FSRS 7 ngày tới
-        </span>
-        <span className="panel-sub">
-          {formatIntVi(totalWeek)} thẻ{' '}
-          {overdueCount > 0 ? `(gồm ${formatIntVi(overdueCount)} quá hạn)` : ''}
-        </span>
+        <h3 className="panel-title">Dự báo FSRS 7 ngày</h3>
+        <span className="panel-sub">{formatIntVi(total)} mục</span>
       </div>
-
-      <div className="forecast-strip" role="img" aria-label="Biểu đồ dự báo thẻ FSRS 7 ngày tới">
+      <div className="forecast-strip">
         {buckets.map((b) => {
-          const totalPx = b.totalDue === 0 ? 4 : Math.max(8, Math.round((b.totalDue / maxTotal) * 46));
-          const qbankPx =
-            b.totalDue > 0 ? Math.round((b.qbankDue / b.totalDue) * totalPx) : 0;
-          const flashPx = Math.max(0, totalPx - qbankPx);
+          const detail = `${b.dateYmd} · ${formatIntVi(b.qbankDue)} câu QBank · ${formatIntVi(b.flashcardDue)} thẻ`;
           return (
-            <div
-              key={b.dateYmd}
-              className="forecast-col"
-              title={`${b.dateYmd}: ${formatIntVi(b.totalDue)} thẻ`}
-            >
-              <span
-                style={{
-                  fontSize: '11px',
-                  fontFamily: 'var(--font-mono)',
-                  color: b.isToday ? 'var(--accent)' : 'var(--text-secondary)',
-                }}
-              >
-                {formatIntVi(b.totalDue)}
-              </span>
-              <svg
-                width="22"
-                height="48"
-                viewBox="0 0 22 48"
-                aria-hidden="true"
-                style={{ display: 'block' }}
-              >
-                {flashPx > 0 && (
-                  <rect
-                    x="3"
-                    y={48 - totalPx}
-                    width="16"
-                    height={flashPx}
-                    rx="2.5"
-                    fill={b.isToday ? 'var(--info)' : 'var(--border-strong)'}
-                  />
-                )}
-                {qbankPx > 0 && (
-                  <rect
-                    x="3"
-                    y={48 - qbankPx}
-                    width="16"
-                    height={qbankPx}
-                    rx="2.5"
-                    fill={b.isToday ? 'var(--accent)' : 'var(--text-muted)'}
-                  />
-                )}
-                {b.totalDue === 0 && (
-                  <rect x="3" y="44" width="16" height="4" rx="2" fill="var(--bg-raised)" />
-                )}
-              </svg>
-              <span style={{ fontSize: '11px', color: 'var(--text-muted)' }}>{b.labelShort}</span>
+            <div key={b.dateYmd} className="forecast-col" role="img" aria-label={detail} title={detail}>
+              <strong>{formatIntVi(b.totalDue)}</strong>
+              <div className="forecast-bar" style={{ height: `${(b.totalDue / max) * 64}px` }}>
+                <span style={{ flex: b.flashcardDue, background: 'var(--monitor-spo2)' }} />
+                <span style={{ flex: b.qbankDue, background: 'var(--monitor-capno)' }} />
+              </div>
+              <span>{b.labelShort}</span>
             </div>
           );
         })}
+      </div>
+      <div className="mastery-legend">
+        <span className="legend-item">
+          <span className="legend-dot bg-[var(--monitor-capno)]" />
+          QBank
+        </span>
+        <span className="legend-item">
+          <span className="legend-dot bg-[var(--monitor-spo2)]" />
+          Thẻ ghi nhớ
+        </span>
+        {overdueCount > 0 && <span>Hôm nay gồm {formatIntVi(overdueCount)} mục quá hạn</span>}
       </div>
     </div>
   );

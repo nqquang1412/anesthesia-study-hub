@@ -2010,6 +2010,134 @@ describe('WorkbenchView', () => {
     window.localStorage.clear();
   });
 
+  describe('Thiết lập phiên học', () => {
+    const button = (text: string, scope = '') => {
+      const match = Array.from(container!.querySelectorAll(`${scope} button`)).find(
+        (el) => el.textContent?.trim() === text,
+      );
+      expect(match, text).toBeDefined();
+      return match as HTMLButtonElement;
+    };
+    const click = async (el: HTMLElement) => { await act(async () => { el.click(); }); };
+    const fill = async (name: string, value: string) => {
+      const el = container!.querySelector(`input[aria-label="${name}"]`)!;
+      await act(async () => {
+        Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(el, value);
+        el.dispatchEvent(new Event('input', { bubbles: true }));
+      });
+    };
+    const pool = (index: number) => container!.querySelectorAll<HTMLButtonElement>('.setup-pool-btn')[index];
+    const difficulty = (n: number) => button(n ? String(n) : 'Tất cả', '[aria-label="Độ khó"]');
+    const launch = () => container!.querySelector<HTMLButtonElement>('.setup-launch .primary-btn')!;
+
+    afterEach(() => window.localStorage.clear());
+
+    it.each([17, null])('restores a custom preset with limit %s after switching Exam to Tutor', async (limit) => {
+      await act(async () => { root!.render(<WorkbenchView />); });
+      await click(container!.querySelector<HTMLButtonElement>('[data-testid="study-preset-exam-hmu-nt"]')!);
+      await click(button('Tutor'));
+      await click(difficulty(0));
+      await click(difficulty(2));
+      await click(difficulty(5));
+      await click(container!.querySelector<HTMLButtonElement>('.setup-module-row')!);
+      await click(button('Tất cả câu đến hạn'));
+      if (limit !== null) await fill('Số câu tùy chỉnh', String(limit));
+      const switches = container!.querySelectorAll<HTMLInputElement>('input[type=checkbox]');
+      expect(switches).toHaveLength(2);
+      await click(switches[0]);
+      await click(switches[1]);
+      await click(button('Lưu cấu hình hiện tại'));
+      await fill('Tên mẫu đề tự lưu', 'Ôn sáng');
+      await click(button('Lưu mẫu'));
+      await act(async () => { root!.render(<WorkbenchView key="reload" />); });
+      await click(button('Của tôi (1)'));
+      await click(container!.querySelector<HTMLButtonElement>('.preset-choice')!);
+      expect(pool(2).getAttribute('aria-pressed')).toBe('true');
+      expect(difficulty(2).getAttribute('aria-pressed')).toBe('true');
+      expect(difficulty(5).getAttribute('aria-pressed')).toBe('true');
+      mockedApi.studyCreateSession.mockResolvedValueOnce(makeTutorState(false));
+      await click(launch());
+      expect(mockedApi.studyCreateSession).toHaveBeenCalledWith(expect.objectContaining({
+        mode: 'tutor', pool: 'dueSrs', moduleExternalIds: ['MOD-1'], difficulties: [2, 5],
+        questionLimit: limit, title: 'Ôn sáng', keepCaseOrder: false, shuffle: false, timeLimitSeconds: null,
+      }));
+    });
+
+    it('uses only known upper bounds and retains filters after a no-match response', async () => {
+      mockedApi.qbankGetFilterCatalog.mockResolvedValueOnce({
+        ...FILTER_CATALOG, totalQuestions: 100, unansweredCount: 86, dueSrsCount: 12, incorrectCount: 24,
+        modules: [{ ...FILTER_CATALOG.modules[0], questionCount: 16 }],
+      });
+      await act(async () => { root!.render(<WorkbenchView />); });
+      await click(button('20', '[aria-label="Số lượng câu"]'));
+      await click(pool(2));
+      expect(container!.textContent).toContain('tối đa 12 câu phù hợp');
+      await click(container!.querySelector<HTMLButtonElement>('.setup-module-row')!);
+      await click(pool(3));
+      expect(container!.textContent).toContain('tối đa 16 câu phù hợp');
+      expect(container!.querySelectorAll('.setup-pool-btn[aria-pressed=true]')).toHaveLength(1);
+      await click(pool(4));
+      expect(container!.textContent).toContain('Không có câu hỏi phù hợp');
+      expect(launch().disabled).toBe(true);
+      await click(pool(1));
+      await click(difficulty(4));
+      await fill('Số câu tùy chỉnh', '13');
+      expect(container!.querySelector('.setup-launch [role=status]')).toBeNull();
+      mockedApi.studyCreateSession.mockRejectedValueOnce('no active questions matched the selected filters');
+      await click(launch());
+      expect(container!.querySelector('[role=alert]')?.textContent).toContain('Không có câu hỏi phù hợp');
+      expect(difficulty(4).getAttribute('aria-pressed')).toBe('true');
+      expect(pool(1).getAttribute('aria-pressed')).toBe('true');
+      await click(pool(0));
+      expect(pool(0).getAttribute('aria-pressed')).toBe('true');
+      expect(container!.querySelector('[role=alert]')).toBeNull();
+      expect(launch().disabled).toBe(false);
+    });
+
+    it('rejects blank, fractional, nonpositive and out-of-range input before saving or starting', async () => {
+      await act(async () => { root!.render(<WorkbenchView />); });
+      await click(button('Lưu cấu hình hiện tại'));
+      await fill('Tên mẫu đề tự lưu', 'Thử');
+      for (const bad of ['', '0', '-5', '2.5', '4294967296']) {
+        await fill('Số câu tùy chỉnh', bad);
+        expect(launch().disabled).toBe(true);
+        expect(button('Lưu mẫu').disabled).toBe(true);
+      }
+      await fill('Số câu tùy chỉnh', '3');
+      await click(button('Exam'));
+      await fill('Số phút làm bài Exam', '241');
+      expect(launch().disabled).toBe(true);
+      await fill('Số phút làm bài Exam', '47');
+      expect(launch().disabled).toBe(false);
+      expect(button('Lưu mẫu').disabled).toBe(false);
+      expect(mockedApi.studyCreateSession).not.toHaveBeenCalled();
+    });
+
+    it('recovers from unavailable filters and opens Học liệu for an empty catalog', async () => {
+      mockedApi.qbankGetFilterCatalog.mockRejectedValueOnce('offline').mockResolvedValueOnce({
+        totalQuestions: 0, unansweredCount: 0, dueSrsCount: 0, incorrectCount: 0, flaggedCount: 0, modules: [],
+      });
+      const open = vi.fn();
+      await act(async () => { root!.render(<WorkbenchView onOpenSettings={open} />); });
+      expect(container!.querySelector('[role=alert]')?.textContent).toContain('Không tải được');
+      expect(container!.querySelector('.setup-pool-btn')).toBeNull();
+      await click(button('Tải lại'));
+      await click(button('Thêm bộ câu hỏi (.zip)'));
+      expect(open).toHaveBeenCalledOnce();
+    });
+
+    it.each([false, true])('preserves explicit null on initial launch with autoStart=%s', async (autoStart) => {
+      mockedApi.studyCreateSession.mockResolvedValueOnce(makeTutorState(false));
+      await act(async () => {
+        root!.render(<WorkbenchView initialLaunchPreset={{ pool: 'dueSrs', questionLimit: null, autoStart }} />);
+      });
+      if (!autoStart) await click(launch());
+      expect(mockedApi.studyCreateSession).toHaveBeenCalledExactlyOnceWith(
+        expect.objectContaining({ pool: 'dueSrs', questionLimit: null }),
+      );
+    });
+  });
+
   it('renders_responsive_study_setup_grids_and_no_split_pane_on_390px_mobile', async () => {
     setViewportDesktop(false);
 
@@ -2032,11 +2160,13 @@ describe('WorkbenchView', () => {
       'div[role="group"][aria-label="Độ khó"]',
     ) as HTMLElement;
     expect(diffGroup.className).toContain('grid-cols-3');
-    expect(diffGroup.className).toContain('sm:grid-cols-5');
+    expect(diffGroup.className).toContain('sm:grid-cols-6');
 
     const diffBtns = Array.from(diffGroup.querySelectorAll('button'));
-    expect(diffBtns).toHaveLength(5);
-    expect(diffBtns.every((b) => b.getAttribute('aria-pressed') === 'false')).toBe(true);
+    expect(diffBtns).toHaveLength(6);
+    expect(diffBtns[0].textContent).toBe('Tất cả');
+    expect(diffBtns[0].getAttribute('aria-pressed')).toBe('true');
+    expect(diffBtns.slice(1).every((b) => b.getAttribute('aria-pressed') === 'false')).toBe(true);
 
     const openSavePresetBtn = container!.querySelector(
       '[data-testid="save-custom-preset-btn"]',

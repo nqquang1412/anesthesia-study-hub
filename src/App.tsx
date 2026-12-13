@@ -465,7 +465,6 @@ export function App() {
 
       {activeSection === 'dashboard' && (
         <DashboardView
-          theme={theme}
           onStartMcqDue={handleStartMcqDue}
           onStartFlashcardsDue={handleStartFlashcardsDue}
           onOpenWorkbenchDefault={handleOpenWorkbenchDefault}

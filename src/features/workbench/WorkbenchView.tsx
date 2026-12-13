@@ -274,6 +274,7 @@ export function WorkbenchView({
         isLoading={session.isLoadingSetup || session.isCreatingSession}
         isSubmitting={session.isCreatingSession}
         errorMessage={session.setupError}
+        onClearError={() => session.setSetupError(null)}
         initialPreset={initialLaunchPreset}
         onStartSession={(input) => void session.handleStartSession(input)}
         onResumeOrOpenSession={(sess) => void session.handleResumeOrOpenSession(sess)}

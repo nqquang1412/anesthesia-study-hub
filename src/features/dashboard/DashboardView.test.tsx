@@ -11,7 +11,7 @@ vi.mock('../../lib/tauriApi', () => ({
 }));
 
 import { ashApi, type DashboardSnapshot } from '../../lib/tauriApi';
-import { formatDeltaVi } from './DashboardCharts';
+import { ActivityHeatmapChart, FsrsForecastChart, formatDeltaVi } from './DashboardCharts';
 import { DashboardView } from './DashboardView';
 
 function makeEmptySnapshot(): DashboardSnapshot {
@@ -305,13 +305,113 @@ describe('DashboardView', () => {
     container = null;
   });
 
+  it.each(['2026-12-14', '2026-12-13'])(
+    'keeps the last 84 or 182 local dates through %s',
+    async (today) => {
+      const end = Date.parse(today);
+      const days = Array.from({ length: 182 }, (_, i) => {
+        const date = new Date(end - (181 - i) * 86400000);
+        const weekdayMon0 = (date.getUTCDay() + 6) % 7;
+        return {
+          dateYmd: date.toISOString().slice(0, 10),
+          weekdayMon0,
+          weekIndex: Math.floor((i + (today.endsWith('14') ? 1 : 0)) / 7),
+          attemptsCount: i,
+          srsReviewsCount: 0,
+          totalActivity: i,
+          intensityLevel: i === 0 ? 0 : 4,
+        };
+      });
+      await act(async () => {
+        root!.render(<ActivityHeatmapChart cells={days} currentStreakDays={3} longestStreakDays={7} />);
+      });
+      const check = (count: number) => {
+        const rects = Array.from(container!.querySelectorAll('rect'));
+        expect(rects).toHaveLength(count);
+        expect(rects.map((r) => r.textContent?.split(' · ')[0])).toEqual(
+          days.slice(-count).map((d) => d.dateYmd),
+        );
+        expect(new Set(rects.map((r) => r.getAttribute('x') + ',' + r.getAttribute('y'))).size).toBe(
+          count,
+        );
+      };
+      check(84);
+      const tabs = container!.querySelectorAll('button');
+      await act(async () => {
+        tabs[1].click();
+      });
+      check(182);
+      expect(container!.querySelector('rect')?.getAttribute('fill')).toBe('var(--bg-raised)');
+      await act(async () => {
+        tabs[0].click();
+      });
+      check(84);
+    },
+  );
+
+  it('shows seven forecast buckets with QBank and flashcards, counting overdue only once', async () => {
+    const buckets = Array.from({ length: 7 }, (_, i) => ({
+      dayOffset: i,
+      dateYmd: `2026-12-${10 + i}`,
+      isToday: i === 0,
+      labelShort: i ? `T${i + 1}` : 'Hôm nay',
+      qbankDue: i ? 1 : 8,
+      flashcardDue: i ? 0 : 4,
+      totalDue: i ? 1 : 12,
+    }));
+    await act(async () => {
+      root!.render(<FsrsForecastChart buckets={buckets} overdueCount={5} />);
+    });
+    const cols = container!.querySelectorAll('.forecast-col');
+    expect(cols).toHaveLength(7);
+    expect(cols[0].getAttribute('aria-label')).toContain('8 câu QBank · 4 thẻ');
+    expect(cols[0].querySelector('strong')?.textContent).toBe('12');
+    expect(container!.textContent).toContain('18 mục');
+    expect(container!.textContent).toContain('Hôm nay gồm 5 mục quá hạn');
+  });
+
+  it('keeps the due total distinct from the quick review limit and retries a failed snapshot', async () => {
+    const snap = makePopulatedSnapshot();
+    snap.queue.qbankDueCount = 37;
+    snap.queue.totalDueCount = 42;
+    vi.mocked(ashApi.dashboardGetSnapshot)
+      .mockRejectedValueOnce(new Error('offline'))
+      .mockResolvedValueOnce(snap);
+    const start = vi.fn();
+    await act(async () => {
+      root!.render(
+        <DashboardView
+          onStartMcqDue={start}
+          onStartFlashcardsDue={vi.fn()}
+          onOpenWorkbenchDefault={vi.fn()}
+          onResumeSession={vi.fn()}
+          onOpenModule={vi.fn()}
+          onOpenBook={vi.fn()}
+          onOpenSettings={vi.fn()}
+        />,
+      );
+    });
+    expect(container!.querySelector('[role="alert"]')?.textContent).toContain('offline');
+    expect(container!.querySelector('.hero-card')).toBeNull();
+    await act(async () => {
+      container!.querySelector('button')!.click();
+    });
+    expect(container!.textContent).toContain('42 mục cần ôn');
+    expect(container!.textContent).toContain('37 đến hạn');
+    const button = container!.querySelector<HTMLButtonElement>('[data-testid="dash-cta-mcq-due"]')!;
+    expect(button.textContent).toContain('Ôn tối đa 20 câu MCQ');
+    await act(async () => {
+      button.click();
+    });
+    expect(start).toHaveBeenCalledOnce();
+  });
+
   it('renders em-dash without fabricated percentages on empty database', async () => {
     vi.mocked(ashApi.dashboardGetSnapshot).mockResolvedValueOnce(makeEmptySnapshot());
 
     await act(async () => {
       root!.render(
         <DashboardView
-          theme="dark"
           onStartMcqDue={vi.fn()}
           onStartFlashcardsDue={vi.fn()}
           onOpenWorkbenchDefault={vi.fn()}
@@ -345,7 +445,6 @@ describe('DashboardView', () => {
     await act(async () => {
       root!.render(
         <DashboardView
-          theme="light"
           onStartMcqDue={onStartMcqDue}
           onStartFlashcardsDue={onStartFlashcardsDue}
           onOpenWorkbenchDefault={vi.fn()}
@@ -368,17 +467,15 @@ describe('DashboardView', () => {
     expect(container!.textContent).toContain('Morgan & Mikhail Lâm sàng');
     expect(container!.querySelectorAll('svg').length).toBeGreaterThanOrEqual(4);
 
-    const heroImg = container!.querySelector('img.hero-object-img') as HTMLImageElement | null;
-    expect(heroImg?.getAttribute('src')).toContain('anesthesia_hero_light');
+    expect(container!.querySelector('.dash-cover img')?.getAttribute('src')).toBe(
+      'https://ashpdf.localhost/cover/book-1',
+    );
+    expect(container!.querySelectorAll('.hero-card.ash-paper-surface')).toHaveLength(2);
 
     await act(async () => {
       (container!.querySelector('[data-testid="dash-cta-mcq-due"]') as HTMLButtonElement).click();
-      (
-        container!.querySelector('[data-testid="dash-cta-flashcards-due"]') as HTMLButtonElement
-      ).click();
-      (
-        container!.querySelector('[data-testid="dash-module-mod-airway"]') as HTMLButtonElement
-      ).click();
+      (container!.querySelector('[data-testid="dash-cta-flashcards-due"]') as HTMLButtonElement).click();
+      (container!.querySelector('[data-testid="dash-module-mod-airway"]') as HTMLButtonElement).click();
     });
 
     expect(onStartMcqDue).toHaveBeenCalledTimes(1);
@@ -408,7 +505,6 @@ describe('DashboardView', () => {
     await act(async () => {
       root!.render(
         <DashboardView
-          theme="light"
           onStartMcqDue={vi.fn()}
           onStartFlashcardsDue={vi.fn()}
           onOpenWorkbenchDefault={vi.fn()}
@@ -470,7 +566,6 @@ describe('DashboardView', () => {
     await act(async () => {
       root!.render(
         <DashboardView
-          theme="dark"
           onStartMcqDue={vi.fn()}
           onStartFlashcardsDue={vi.fn()}
           onOpenWorkbenchDefault={vi.fn()}

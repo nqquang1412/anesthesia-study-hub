@@ -154,6 +154,8 @@ vi.mock('../features/workbench/WorkbenchView', () => ({
       data-session-id={props.initialSessionId ?? ''}
       data-preset-auto={String(Boolean(props.initialLaunchPreset?.autoStart))}
       data-preset-pool={props.initialLaunchPreset?.pool ?? ''}
+      data-preset-limit={props.initialLaunchPreset?.questionLimit}
+      data-preset-mode={props.initialLaunchPreset?.mode}
     >
       <button type="button" onClick={() => props.onFocusedModeChange?.(true)}>
         mock-exam-focus-on
@@ -1027,6 +1029,8 @@ describe('App integration smoke', () => {
     expect(workbenchAfterDue).not.toBeNull();
     expect(workbenchAfterDue?.getAttribute('data-preset-auto')).toBe('true');
     expect(workbenchAfterDue?.getAttribute('data-preset-pool')).toBe('dueSrs');
+    expect(workbenchAfterDue?.getAttribute('data-preset-limit')).toBe('20');
+    expect(workbenchAfterDue?.getAttribute('data-preset-mode')).toBe('tutor');
 
     // Split View collapses desktop rail and restores it when closed
     const splitOnBtn = Array.from(container!.querySelectorAll('button')).find(

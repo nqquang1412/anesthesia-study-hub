@@ -71,7 +71,7 @@ export const BUILTIN_STUDY_PRESETS: readonly StudyPreset[] = [
     id: 'exam-hue-ct',
     category: 'exam',
     name: 'Thi thử · Y Huế / Y Cần Thơ',
-    subtitle: '60 câu · 60 phút · Độ khó 2–4 · Phủ 13 chuyên đề',
+    subtitle: '60 câu · 60 phút · Độ khó 2–4 · Tất cả chuyên đề',
     badge: '60c/60p',
     mode: 'exam',
     pool: 'all',
@@ -163,7 +163,7 @@ export const BUILTIN_STUDY_PRESETS: readonly StudyPreset[] = [
     id: 'tutor-foundations',
     category: 'tutor',
     name: 'Nền tảng GMHS & Dược lý',
-    subtitle: '20 câu · GMHS cơ sở, cơ bản & Dược lâm sàng (2.636 câu)',
+    subtitle: '20 câu · GMHS cơ sở, cơ bản & Dược lâm sàng',
     badge: '3 chuyên đề',
     mode: 'tutor',
     pool: 'all',
@@ -265,7 +265,7 @@ function sanitizeStoredPreset(raw: unknown): StudyPreset | null {
   const questionLimit =
     obj.questionLimit === null
       ? null
-      : typeof obj.questionLimit === 'number' && Number.isFinite(obj.questionLimit) && obj.questionLimit > 0
+      : typeof obj.questionLimit === 'number' && Number.isInteger(obj.questionLimit) && obj.questionLimit > 0 && obj.questionLimit <= 0xffff_ffff
         ? Math.trunc(obj.questionLimit)
         : 20;
   const examMinutes =
@@ -291,7 +291,7 @@ function sanitizeStoredPreset(raw: unknown): StudyPreset | null {
 }
 
 export function loadCustomStudyPresets(): StudyPreset[] {
-  if (typeof window === 'undefined' || !window.localStorage) {
+  if (typeof window === 'undefined') {
     return [];
   }
   try {
@@ -311,13 +311,11 @@ export function loadCustomStudyPresets(): StudyPreset[] {
   }
 }
 
-export function saveCustomStudyPresets(presets: readonly StudyPreset[]): void {
-  if (typeof window === 'undefined' || !window.localStorage) {
-    return;
-  }
+export function saveCustomStudyPresets(presets: readonly StudyPreset[]): boolean {
   try {
     window.localStorage.setItem(CUSTOM_STUDY_PRESETS_STORAGE_KEY, JSON.stringify(presets));
+    return true;
   } catch {
-    // Ignore storage quota errors in restricted WebViews
+    return false;
   }
 }

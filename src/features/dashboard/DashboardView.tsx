@@ -1,8 +1,7 @@
-import { ArrowRight, BookOpen, Clock, Play, RefreshCw, Settings } from 'lucide-react';
+import { ArrowRight, BookOpen, Clock, Play, RefreshCw, Layers } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import heroDarkImg from '../../assets/anesthesia_hero_dark.jpg';
-import heroLightImg from '../../assets/anesthesia_hero_light.jpg';
-import { ashApi, type DashboardSnapshot } from '../../lib/tauriApi';
+import { buildPdfCoverUrl } from '../../lib/protocol';
+import { ashApi, type DashboardSnapshot, type MasteryBreakdown } from '../../lib/tauriApi';
 import {
   AccuracyTrendChart,
   ActivityHeatmapChart,
@@ -13,7 +12,6 @@ import {
 } from './DashboardCharts';
 
 export interface DashboardViewProps {
-  theme: 'dark' | 'light';
   onStartMcqDue: () => void;
   onStartFlashcardsDue: () => void;
   onOpenWorkbenchDefault: () => void;
@@ -24,21 +22,41 @@ export interface DashboardViewProps {
   onOpenLibrary?: () => void;
 }
 
-function getMonthHeadingVi(): string {
-  try {
-    const now = new Date();
-    const formatted = new Intl.DateTimeFormat('vi-VN', {
-      month: 'long',
-      year: 'numeric',
-    }).format(now);
-    return formatted.charAt(0).toUpperCase() + formatted.slice(1);
-  } catch {
-    return 'Tổng quan học tập';
-  }
+function BookCover({ bookId }: { bookId: string }) {
+  const [failed, setFailed] = useState(false);
+  return (
+    <div className="dash-cover" aria-hidden="true">
+      {failed ? (
+        <BookOpen size={32} />
+      ) : (
+        <img src={buildPdfCoverUrl(bookId)} alt="" onError={() => setFailed(true)} />
+      )}
+    </div>
+  );
+}
+
+const masteryLevels = [
+  ['mastered', 'Thành thạo', 'var(--monitor-ecg)'],
+  ['learning', 'Đang học', 'var(--monitor-spo2)'],
+  ['needsReview', 'Cần ôn', 'var(--monitor-capno)'],
+  ['unseen', 'Chưa làm', 'var(--border-strong)'],
+] as const;
+
+function MasteryBar({ counts }: { counts: Omit<MasteryBreakdown, 'totalActive'> }) {
+  const description = masteryLevels
+    .map(([key, label]) => `${label} ${formatIntVi(counts[key])}`)
+    .join(' · ');
+  return (
+    <span className="mastery-bar" role="img" aria-label={description} title={description}>
+      {masteryLevels.map(
+        ([key, , background]) =>
+          counts[key] > 0 && <span key={key} style={{ flex: counts[key], background }} />,
+      )}
+    </span>
+  );
 }
 
 export function DashboardView({
-  theme,
   onStartMcqDue,
   onStartFlashcardsDue,
   onOpenWorkbenchDefault,
@@ -87,29 +105,19 @@ export function DashboardView({
     void loadSnapshot();
   }, [loadSnapshot]);
 
-  const heroSrc = theme === 'light' ? heroLightImg : heroDarkImg;
-  const headingText = getMonthHeadingVi();
-
+  const book = snapshot?.recentBook;
+  const due = snapshot?.queue.qbankDueCount ?? 0;
   const tutorDelta = formatDeltaVi(snapshot?.tutorAccuracy.deltaPercent);
   const examDelta = formatDeltaVi(snapshot?.examScore.deltaPercent);
   const retentionDelta = formatDeltaVi(snapshot?.fsrsRetention30d.deltaPercent);
 
   const totalActive = snapshot?.mastery.totalActive ?? 0;
-  const qbankPoolTotal =
-    totalActive > 0 ? totalActive : (snapshot?.queue.qbankTotalCount ?? 0);
-  const pctSegment = (count: number) =>
-    totalActive > 0 ? `${((count / totalActive) * 100).toFixed(2)}%` : '0%';
+  const qbankPoolTotal = totalActive > 0 ? totalActive : (snapshot?.queue.qbankTotalCount ?? 0);
 
   return (
     <div className="dash-wrap" data-testid="dashboard-view">
       <div className="dash-header">
-        <div>
-          <h1 className="dash-title">{headingText}</h1>
-          <p className="panel-sub" style={{ margin: '4px 0 0' }}>
-            Lịch ôn tập và tiến độ học của bạn
-          </p>
-        </div>
-
+        <h1 className="dash-title">Tổng quan học tập</h1>
         <button
           type="button"
           className="secondary-btn"
@@ -135,394 +143,189 @@ export function DashboardView({
       {snapshot && (
         <>
           <div className="hero-row">
-            <section className="hero-card" aria-label="Hàng đợi ôn tập FSRS hôm nay">
-              <div className="hero-object-wrap" aria-hidden="true">
-                <img src={heroSrc} alt="" className="hero-object-img" />
-              </div>
-
-              <div className="hero-card-body">
+            <section className="hero-card ash-paper-surface" aria-label="Hàng đợi ôn tập FSRS hôm nay">
+              <h2 className="panel-title">
+                <Layers size={17} /> Hàng đợi FSRS-5
+              </h2>
+              {qbankPoolTotal === 0 && snapshot.queue.flashcardTotalCount === 0 ? (
                 <div>
-                  <span className="stat-label">Học hôm nay</span>
-                  <div className="stat-figure" style={{ marginTop: '6px' }}>
-                    {qbankPoolTotal === 0 && snapshot.queue.flashcardTotalCount === 0
-                      ? 'Bắt đầu với bộ câu hỏi'
-                      : snapshot.queue.totalDueCount === 0
-                        ? 'Hôm nay đã ôn xong'
-                        : `${formatIntVi(snapshot.queue.totalDueCount)} mục cần ôn`}
-                  </div>
-                  {qbankPoolTotal === 0 && snapshot.queue.flashcardTotalCount === 0 ? (
-                    <p className="panel-sub" style={{ margin: '12px 0 0' }}>
-                      Thêm bộ câu hỏi gây mê hồi sức để luyện tập và theo dõi tiến độ
-                    </p>
-                  ) : (
-                  <div className="stat-meta" style={{ marginTop: '6px' }}>
+                  <p className="dash-headline">Bắt đầu với bộ câu hỏi</p>
+                  <p className="panel-sub">Thêm bộ câu hỏi để luyện tập và theo dõi lịch ôn.</p>
+                </div>
+              ) : (
+                <div>
+                  <p className="dash-headline">
+                    {snapshot.queue.totalDueCount === 0
+                      ? 'Hôm nay đã ôn xong'
+                      : `${formatIntVi(snapshot.queue.totalDueCount)} mục cần ôn`}
+                  </p>
+                  <div className="stat-meta">
                     <span>
-                      MCQ: {formatIntVi(snapshot.queue.qbankDueCount)} đến hạn ·{' '}
-                      {formatIntVi(qbankPoolTotal)} câu
+                      MCQ: {formatIntVi(due)} đến hạn · {formatIntVi(qbankPoolTotal)} câu
                     </span>
                     <span>
-                      Cloze: {formatIntVi(snapshot.queue.flashcardDueCount)}/
+                      Thẻ: {formatIntVi(snapshot.queue.flashcardDueCount)}/
                       {formatIntVi(snapshot.queue.flashcardTotalCount)}
                     </span>
                     {snapshot.queue.suspendedCount > 0 && (
                       <span>Tạm hoãn: {formatIntVi(snapshot.queue.suspendedCount)}</span>
                     )}
                   </div>
-                  )}
                 </div>
-
-                <div style={{ display: 'flex', alignItems: 'center', gap: '10px', flexWrap: 'wrap' }}>
-                  <button
-                    type="button"
-                    className="primary-btn"
-                    onClick={qbankPoolTotal === 0 ? onOpenSettings : snapshot.queue.qbankDueCount > 0 ? onStartMcqDue : onOpenWorkbenchDefault}
-                    data-testid="dash-cta-mcq-due"
-                  >
-                    <Play size={15} aria-hidden="true" />
-                    <span>
-                      {qbankPoolTotal === 0 ? 'Thêm bộ câu hỏi' : snapshot.queue.qbankDueCount > 0
-                        ? `Ôn ${formatIntVi(snapshot.queue.qbankDueCount)} câu MCQ`
+              )}
+              <div className="dash-actions">
+                <button
+                  type="button"
+                  className="primary-btn"
+                  data-testid="dash-cta-mcq-due"
+                  onClick={
+                    !qbankPoolTotal ? onOpenSettings : due ? onStartMcqDue : onOpenWorkbenchDefault
+                  }
+                >
+                  <Play size={14} aria-hidden="true" />
+                  {!qbankPoolTotal
+                    ? 'Thêm bộ câu hỏi'
+                    : due > 20
+                      ? 'Ôn tối đa 20 câu MCQ'
+                      : due
+                        ? `Ôn ${formatIntVi(due)} câu MCQ`
                         : 'Luyện thêm câu hỏi'}
-                    </span>
-                  </button>
-                  <button
-                    type="button"
-                    className="secondary-btn"
-                    onClick={onStartFlashcardsDue}
-                    data-testid="dash-cta-flashcards-due"
-                  >
-                    <span>
-                      {snapshot.queue.flashcardDueCount > 0
-                        ? `Ôn ${formatIntVi(snapshot.queue.flashcardDueCount)} thẻ Cloze`
-                        : 'Mở thẻ ghi nhớ'}
-                    </span>
-                  </button>
-                </div>
+                </button>
+                <button
+                  type="button"
+                  className="secondary-btn"
+                  data-testid="dash-cta-flashcards-due"
+                  onClick={onStartFlashcardsDue}
+                >
+                  {snapshot.queue.flashcardDueCount
+                    ? `Ôn ${formatIntVi(snapshot.queue.flashcardDueCount)} thẻ`
+                    : 'Mở thẻ ghi nhớ'}
+                </button>
               </div>
             </section>
 
-            <section className="chart-panel" aria-label="Phiên học dở và tài liệu gần nhất">
-              <div className="panel-head">
-                <h2 className="panel-title">Tiếp tục phiên học</h2>
-                {qbankPoolTotal > 0 && <button
-                  type="button"
-                  className="secondary-btn min-h-12 md:min-h-[34px]"
-                  style={{ padding: '4px 10px', fontSize: '12px' }}
-                  onClick={onOpenWorkbenchDefault}
-                >
-                  <span>Tạo đề mới</span>
-                  <ArrowRight size={14} aria-hidden="true" />
-                </button>}
-              </div>
-
-              <div className="hero-side-stack">
-                {snapshot.resumableSessions.length === 0 ? (
-                  <p className="panel-sub" style={{ margin: 0 }}>
-                    Phiên luyện tập hoặc thi thử đang dở sẽ xuất hiện ở đây
-                  </p>
-                ) : (
-                  snapshot.resumableSessions.slice(0, 3).map((sess) => (
-                    <div key={sess.id} className="resumable-card">
-                      <div style={{ minWidth: 0 }}>
-                        <div
-                          style={{
-                            fontSize: '13px',
-                            fontWeight: 500,
-                            color: 'var(--text-primary)',
-                            overflow: 'hidden',
-                            textOverflow: 'ellipsis',
-                            whiteSpace: 'nowrap',
-                          }}
-                        >
-                          {sess.title}
-                        </div>
-                        <div className="panel-sub" style={{ marginTop: '2px' }}>
-                          {sess.mode === 'exam' ? 'Thi thử' : 'Gia sư'} · {sess.answeredCount}/
-                          {sess.totalItems} câu
-                          {sess.remainingMs !== null ? (
-                            <>
-                              {' '}
-                              · <Clock size={11} style={{ display: 'inline' }} aria-hidden="true" />{' '}
-                              {Math.ceil(sess.remainingMs / 60000)} phút
-                            </>
-                          ) : null}
-                        </div>
-                      </div>
-                      <button
-                        type="button"
-                        className="secondary-btn"
-                        style={{ flexShrink: 0 }}
-                        onClick={() => onResumeSession(sess.id)}
-                      >
-                        Tiếp tục
-                      </button>
-                    </div>
-                  ))
-                )}
-
-                <div
-                  style={{
-                    borderTop: '1px solid var(--border)',
-                    paddingTop: '12px',
-                    marginTop: '4px',
-                  }}
-                >
-                  {snapshot.recentBook ? (
-                    (() => {
-                      const recentMeta = `Trang ${formatIntVi(snapshot.recentBook.pageIndex + 1)}/${formatIntVi(snapshot.recentBook.pageCount)}${snapshot.recentBook.authors ? ` · ${snapshot.recentBook.authors}` : ''}`;
-                      return (
-                        <div className="resumable-card">
-                          <div style={{ minWidth: 0, flex: 1 }}>
-                            <div
-                              style={{
-                                fontSize: '13px',
-                                fontWeight: 500,
-                                color: 'var(--text-primary)',
-                                display: 'flex',
-                                alignItems: 'center',
-                                gap: '6px',
-                                minWidth: 0,
-                              }}
-                            >
-                              <BookOpen size={14} style={{ flexShrink: 0, color: 'var(--accent)' }} aria-hidden="true" />
-                              <span
-                                className="min-w-0 flex-1 truncate"
-                                title={snapshot.recentBook.title}
-                              >
-                                {snapshot.recentBook.title}
-                              </span>
-                            </div>
-                            <div
-                              className="panel-sub truncate"
-                              style={{ marginTop: '2px' }}
-                              title={recentMeta}
-                            >
-                              {recentMeta}
-                            </div>
-                          </div>
-                          <button
-                            type="button"
-                            className="secondary-btn"
-                            style={{ flexShrink: 0 }}
-                            onClick={() =>
-                              onOpenBook(snapshot.recentBook!.bookId, snapshot.recentBook!.pageIndex)
-                            }
-                          >
-                            Đọc tiếp
-                          </button>
-                        </div>
-                      );
-                    })()
-                  ) : (
-                    <div
-                      style={{
-                        display: 'flex',
-                        alignItems: 'center',
-                        justifyContent: 'space-between',
-                        gap: '10px',
-                      }}
+            <section className="hero-card ash-paper-surface" aria-label="Đọc tiếp giáo trình">
+              <h2 className="panel-title">
+                <BookOpen size={17} /> Đọc tiếp giáo trình
+              </h2>
+              {book ? (
+                <div className="dash-book">
+                  <BookCover key={book.bookId} bookId={book.bookId} />
+                  <div className="min-w-0 flex-1">
+                    <span className="line-clamp-2 font-semibold" title={book.title}>
+                      {book.title}
+                    </span>
+                    {book.authors && (
+                      <p className="panel-sub truncate" title={book.authors}>
+                        {book.authors}
+                      </p>
+                    )}
+                    <p className="panel-sub mt-2">
+                      Trang {formatIntVi(book.pageIndex + 1)}/{formatIntVi(book.pageCount)}
+                    </p>
+                    <progress aria-label="Tiến độ đọc" max={book.pageCount} value={book.pageIndex + 1} />
+                    <button
+                      type="button"
+                      className="secondary-btn mt-3"
+                      onClick={() => onOpenBook(book.bookId, book.pageIndex)}
                     >
-                      <span className="panel-sub">Chưa mở giáo trình PDF gần đây</span>
-                      <button type="button" className="secondary-btn" onClick={onOpenLibrary ?? onOpenSettings}>
-                        <BookOpen size={14} aria-hidden="true" />
-                        <span>Mở thư viện</span>
-                      </button>
-                    </div>
-                  )}
+                      Đọc tiếp <ArrowRight size={14} aria-hidden="true" />
+                    </button>
+                  </div>
                 </div>
-              </div>
+              ) : (
+                <>
+                  <p className="panel-sub">
+                    Chưa mở giáo trình PDF gần đây. Chọn một cuốn trong Thư viện để bắt đầu đọc.
+                  </p>
+                  <button
+                    type="button"
+                    className="secondary-btn self-start"
+                    onClick={onOpenLibrary ?? onOpenSettings}
+                  >
+                    Mở thư viện <ArrowRight size={14} aria-hidden="true" />
+                  </button>
+                </>
+              )}
             </section>
           </div>
 
-          <div className={qbankPoolTotal === 0 && snapshot.queue.flashcardTotalCount === 0 ? 'dash-empty-analytics' : 'dash-analytics'}>
-          <section className="kpi-grid" aria-label="Chỉ số độ chính xác và ghi nhớ">
-            <article className="kpi-card">
-              <span className="stat-label">Độ chính xác Gia sư</span>
-              <div className="stat-figure" data-testid="kpi-tutor-percent">
-                {formatPercentVi(snapshot.tutorAccuracy.percent)}
-              </div>
-              <div className="stat-meta">
-                <span>
-                  {formatIntVi(snapshot.tutorAccuracy.correct)} /{' '}
-                  {formatIntVi(snapshot.tutorAccuracy.total)} câu đã nộp
-                </span>
-                {tutorDelta !== null && (
-                  <span
-                    style={{
-                      color:
-                        (snapshot.tutorAccuracy.deltaPercent ?? 0) >= 0
-                          ? 'var(--ok)'
-                          : 'var(--warn)',
-                      fontWeight: 500,
-                    }}
+          {snapshot.resumableSessions.length > 0 && (
+            <section className="dash-sessions" aria-label="Tiếp tục phiên học">
+              {snapshot.resumableSessions.map((sess) => (
+                <div className="resumable-card" key={sess.id}>
+                  <div className="min-w-0">
+                    <p className="truncate text-sm font-medium" title={sess.title}>
+                      {sess.title}
+                    </p>
+                    <p className="panel-sub">
+                      {sess.mode === 'exam' ? 'Thi thử' : 'Gia sư'} · {sess.answeredCount}/
+                      {sess.totalItems} câu
+                      {sess.remainingMs !== null && (
+                        <>
+                          {' '}
+                          · <Clock size={11} className="inline" /> {Math.ceil(sess.remainingMs / 60000)}{' '}
+                          phút
+                        </>
+                      )}
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    className="secondary-btn shrink-0"
+                    onClick={() => onResumeSession(sess.id)}
                   >
-                    30 ngày: {tutorDelta}
-                  </span>
-                )}
-              </div>
-            </article>
-
-            <article className="kpi-card">
-              <span className="stat-label">Điểm Thi thử (đã nộp)</span>
-              <div className="stat-figure" data-testid="kpi-exam-percent">
-                {formatPercentVi(snapshot.examScore.percent)}
-              </div>
-              <div className="stat-meta">
-                <span>
-                  {formatIntVi(snapshot.examScore.correct)} /{' '}
-                  {formatIntVi(snapshot.examScore.total)} câu
-                </span>
-                {examDelta !== null && (
-                  <span
-                    style={{
-                      color:
-                        (snapshot.examScore.deltaPercent ?? 0) >= 0
-                          ? 'var(--ok)'
-                          : 'var(--warn)',
-                      fontWeight: 500,
-                    }}
-                  >
-                    30 ngày: {examDelta}
-                  </span>
-                )}
-              </div>
-            </article>
-
-            <article className="kpi-card">
-              <span className="stat-label">Giữ nhớ FSRS (30 ngày)</span>
-              <div className="stat-figure" data-testid="kpi-fsrs-retention">
-                {formatPercentVi(snapshot.fsrsRetention30d.percent)}
-              </div>
-              <div className="stat-meta">
-                <span>
-                  {formatIntVi(snapshot.fsrsRetention30d.passed)} /{' '}
-                  {formatIntVi(snapshot.fsrsRetention30d.total)} lượt ôn
-                </span>
-                {retentionDelta !== null && (
-                  <span
-                    style={{
-                      color:
-                        (snapshot.fsrsRetention30d.deltaPercent ?? 0) >= 0
-                          ? 'var(--ok)'
-                          : 'var(--warn)',
-                      fontWeight: 500,
-                    }}
-                  >
-                    So kỳ trước: {retentionDelta}
-                  </span>
-                )}
-              </div>
-            </article>
-          </section>
-
-          <section className="chart-panel" aria-label="Xu hướng, mức nắm vững và dự báo FSRS">
-            <AccuracyTrendChart points={snapshot.trend30d} />
-
-            <div className="chart-footer-grid">
-              <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
-                <div className="panel-head">
-                  <span style={{ fontSize: '13px', fontWeight: 500, color: 'var(--text-primary)' }}>
-                    Phân bố mức nắm vững QBank
-                  </span>
-                  <span className="panel-sub">{formatIntVi(totalActive)} câu hoạt động</span>
-                </div>
-
-                <div className="mastery-bar" role="img" aria-label="Thanh phân bố nắm vững">
-                  {snapshot.mastery.mastered > 0 && (
-                    <div
-                      style={{
-                        width: pctSegment(snapshot.mastery.mastered),
-                        minWidth: '3px',
-                        background: 'var(--ok)',
-                      }}
-                    />
-                  )}
-                  {snapshot.mastery.learning > 0 && (
-                    <div
-                      style={{
-                        width: pctSegment(snapshot.mastery.learning),
-                        minWidth: '3px',
-                        background: 'var(--info)',
-                      }}
-                    />
-                  )}
-                  {snapshot.mastery.needsReview > 0 && (
-                    <div
-                      style={{
-                        width: pctSegment(snapshot.mastery.needsReview),
-                        minWidth: '3px',
-                        background: 'var(--warn)',
-                      }}
-                    />
-                  )}
-                  {snapshot.mastery.unseen > 0 && (
-                    <div
-                      style={{
-                        width: pctSegment(snapshot.mastery.unseen),
-                        minWidth: '3px',
-                        background: 'var(--border-strong)',
-                      }}
-                    />
-                  )}
-                </div>
-
-                <div className="mastery-legend">
-                  <span className="legend-item">
-                    <span className="legend-dot" style={{ background: 'var(--ok)' }} />
-                    Thành thạo {formatIntVi(snapshot.mastery.mastered)}
-                  </span>
-                  <span className="legend-item">
-                    <span className="legend-dot" style={{ background: 'var(--info)' }} />
-                    Đang học {formatIntVi(snapshot.mastery.learning)}
-                  </span>
-                  <span className="legend-item">
-                    <span className="legend-dot" style={{ background: 'var(--warn)' }} />
-                    Cần ôn {formatIntVi(snapshot.mastery.needsReview)}
-                  </span>
-                  <span className="legend-item">
-                    <span className="legend-dot" style={{ background: 'var(--border-strong)' }} />
-                    Chưa làm {formatIntVi(snapshot.mastery.unseen)}
-                  </span>
-                </div>
-              </div>
-
-              <FsrsForecastChart
-                buckets={snapshot.forecast7d}
-                overdueCount={snapshot.forecastOverdueCount}
-              />
-            </div>
-          </section>
-
-          <ActivityHeatmapChart
-            cells={snapshot.heatmap26w}
-            currentStreakDays={snapshot.currentStreakDays}
-            longestStreakDays={snapshot.longestStreakDays}
-          />
-
-          <section className="chart-panel" aria-label="Ma trận năng lực theo chuyên đề">
-            <div className="panel-head">
-              <h3 className="panel-title">Năng lực theo chuyên đề</h3>
-              <span className="panel-sub">{formatIntVi(snapshot.modules.length)} chuyên đề</span>
-            </div>
-
-            {snapshot.modules.length === 0 ? (
-              <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
-                <p className="panel-sub" style={{ margin: 0 }}>
-                  Chưa có gói câu hỏi QBank nào được nhập. Vào Cài đặt để nhập gói GMHS.
-                </p>
-                <div>
-                  <button type="button" className="secondary-btn" onClick={onOpenSettings}>
-                    <Settings size={14} aria-hidden="true" />
-                    <span>Mở Cài đặt nhập gói</span>
+                    Tiếp tục
                   </button>
                 </div>
-              </div>
-            ) : (
-              <div className="module-matrix">
-                {snapshot.modules.map((mod) => {
-                  const tot = Math.max(1, mod.totalQuestions);
-                  const modTitle = `${mod.code}. ${mod.name}`;
-                  return (
+              ))}
+            </section>
+          )}
+
+          <div
+            className={
+              qbankPoolTotal === 0 && snapshot.queue.flashcardTotalCount === 0
+                ? 'dash-empty-analytics'
+                : 'dash-analytics'
+            }
+          >
+            <div className="hero-row">
+              <section className="chart-panel" aria-label="Mức nắm vững và dự báo FSRS">
+                <div className="panel-head">
+                  <h2 className="panel-title">Mức nắm vững QBank</h2>
+                  <span className="panel-sub">{formatIntVi(totalActive)} câu hoạt động</span>
+                </div>
+                <MasteryBar counts={snapshot.mastery} />
+                <div className="mastery-legend">
+                  {masteryLevels.map(([key, label, background]) => (
+                    <span key={key} className="legend-item">
+                      <span className="legend-dot" style={{ background }} /> {label}{' '}
+                      {formatIntVi(snapshot.mastery[key])}
+                    </span>
+                  ))}
+                </div>
+                <FsrsForecastChart
+                  buckets={snapshot.forecast7d}
+                  overdueCount={snapshot.forecastOverdueCount}
+                />
+              </section>
+              <ActivityHeatmapChart
+                cells={snapshot.heatmap26w}
+                currentStreakDays={snapshot.currentStreakDays}
+                longestStreakDays={snapshot.longestStreakDays}
+              />
+            </div>
+
+            {qbankPoolTotal > 0 && (
+              <section className="chart-panel" aria-label="Ma trận năng lực theo chuyên đề">
+                <div className="panel-head">
+                  <h2 className="panel-title">Tiến độ theo chuyên đề</h2>
+                  <button type="button" className="secondary-btn" onClick={onOpenWorkbenchDefault}>
+                    Tạo đề mới <ArrowRight size={14} aria-hidden="true" />
+                  </button>
+                </div>
+                <div className="module-matrix">
+                  {snapshot.modules.map((mod) => (
                     <button
                       key={mod.externalId}
                       type="button"
@@ -530,73 +333,103 @@ export function DashboardView({
                       data-testid={`dash-module-${mod.externalId}`}
                       onClick={() => onOpenModule(mod.externalId)}
                     >
-                      <div className="panel-head" style={{ width: '100%', flexWrap: 'nowrap' }}>
-                        <span
-                          title={modTitle}
-                          style={{
-                            fontSize: '13px',
-                            fontWeight: 500,
-                            color: 'var(--text-primary)',
-                            minWidth: 0,
-                            overflow: 'hidden',
-                            textOverflow: 'ellipsis',
-                            whiteSpace: 'nowrap',
-                          }}
-                        >
-                          {modTitle}
-                        </span>
-                        <span className="panel-sub" style={{ flexShrink: 0 }}>
-                          {formatPercentVi(mod.accuracyPercent)} ({formatIntVi(mod.attemptsCorrect)}/
-                          {formatIntVi(mod.attemptsTotal)})
-                        </span>
-                      </div>
-
-                      <div className="mastery-bar" style={{ width: '100%', height: '6px' }}>
-                        {mod.mastered > 0 && (
-                          <div
-                            style={{
-                              width: `${((mod.mastered / tot) * 100).toFixed(2)}%`,
-                              minWidth: '3px',
-                              background: 'var(--ok)',
-                            }}
-                          />
-                        )}
-                        {mod.learning > 0 && (
-                          <div
-                            style={{
-                              width: `${((mod.learning / tot) * 100).toFixed(2)}%`,
-                              minWidth: '3px',
-                              background: 'var(--info)',
-                            }}
-                          />
-                        )}
-                        {mod.needsReview > 0 && (
-                          <div
-                            style={{
-                              width: `${((mod.needsReview / tot) * 100).toFixed(2)}%`,
-                              minWidth: '3px',
-                              background: 'var(--warn)',
-                            }}
-                          />
-                        )}
-                      </div>
-
-                      <div className="panel-head" style={{ width: '100%' }}>
-                        <span className="panel-sub">
-                          Thành thạo {formatIntVi(mod.mastered)}/{formatIntVi(mod.totalQuestions)} câu
-                        </span>
-                        <span className="panel-sub">
-                          {mod.dueSrsCount > 0
-                            ? `${formatIntVi(mod.dueSrsCount)} câu đến hạn`
-                            : 'Mở phiên học'}
-                        </span>
-                      </div>
+                      <strong>
+                        {mod.code}. {mod.name}
+                      </strong>
+                      <span className="panel-sub">
+                        Đúng {formatPercentVi(mod.accuracyPercent)} ({formatIntVi(mod.attemptsCorrect)}/
+                        {formatIntVi(mod.attemptsTotal)})
+                      </span>
+                      <span className="panel-sub">{formatIntVi(mod.dueSrsCount)} câu đến hạn</span>
+                      <span className="panel-sub">
+                        Thành thạo {formatIntVi(mod.mastered)}/{formatIntVi(mod.totalQuestions)} câu
+                        <MasteryBar counts={mod} />
+                      </span>
+                      <ArrowRight size={15} aria-hidden="true" />
                     </button>
-                  );
-                })}
-              </div>
+                  ))}
+                </div>
+              </section>
             )}
-          </section>
+
+            <section className="kpi-grid" aria-label="Chỉ số độ chính xác và ghi nhớ">
+              <article className="kpi-card">
+                <span className="stat-label">Độ chính xác Gia sư</span>
+                <div className="stat-figure" data-testid="kpi-tutor-percent">
+                  {formatPercentVi(snapshot.tutorAccuracy.percent)}
+                </div>
+                <div className="stat-meta">
+                  <span>
+                    {formatIntVi(snapshot.tutorAccuracy.correct)} /{' '}
+                    {formatIntVi(snapshot.tutorAccuracy.total)} câu đã nộp
+                  </span>
+                  {tutorDelta !== null && (
+                    <span
+                      style={{
+                        color:
+                          (snapshot.tutorAccuracy.deltaPercent ?? 0) >= 0 ? 'var(--ok)' : 'var(--warn)',
+                        fontWeight: 500,
+                      }}
+                    >
+                      30 ngày: {tutorDelta}
+                    </span>
+                  )}
+                </div>
+              </article>
+
+              <article className="kpi-card">
+                <span className="stat-label">Điểm Thi thử (đã nộp)</span>
+                <div className="stat-figure" data-testid="kpi-exam-percent">
+                  {formatPercentVi(snapshot.examScore.percent)}
+                </div>
+                <div className="stat-meta">
+                  <span>
+                    {formatIntVi(snapshot.examScore.correct)} / {formatIntVi(snapshot.examScore.total)}{' '}
+                    câu
+                  </span>
+                  {examDelta !== null && (
+                    <span
+                      style={{
+                        color: (snapshot.examScore.deltaPercent ?? 0) >= 0 ? 'var(--ok)' : 'var(--warn)',
+                        fontWeight: 500,
+                      }}
+                    >
+                      30 ngày: {examDelta}
+                    </span>
+                  )}
+                </div>
+              </article>
+
+              <article className="kpi-card">
+                <span className="stat-label">Giữ nhớ FSRS (30 ngày)</span>
+                <div className="stat-figure" data-testid="kpi-fsrs-retention">
+                  {formatPercentVi(snapshot.fsrsRetention30d.percent)}
+                </div>
+                <div className="stat-meta">
+                  <span>
+                    {formatIntVi(snapshot.fsrsRetention30d.passed)} /{' '}
+                    {formatIntVi(snapshot.fsrsRetention30d.total)} lượt ôn
+                  </span>
+                  {retentionDelta !== null && (
+                    <span
+                      style={{
+                        color:
+                          (snapshot.fsrsRetention30d.deltaPercent ?? 0) >= 0
+                            ? 'var(--ok)'
+                            : 'var(--warn)',
+                        fontWeight: 500,
+                      }}
+                    >
+                      So kỳ trước: {retentionDelta}
+                    </span>
+                  )}
+                </div>
+              </article>
+            </section>
+
+            <section className="chart-panel" aria-label="Xu hướng học tập">
+              <AccuracyTrendChart points={snapshot.trend30d} />
+            </section>
           </div>
         </>
       )}
