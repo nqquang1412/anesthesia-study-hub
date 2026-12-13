@@ -2,6 +2,21 @@
 
 **UI v2 0.2.0 chưa phát hành.** PO đã chốt phiên bản trên nhánh `codex/ui-v2-release-prep` tại `528906b`. Mốc QA mới nhất `9f21581` sửa thêm việc mở lại cửa sổ Windows. Bản phát hành hiện tại vẫn là Wave 0 ở `main` (`f841e41`). Xem [HANDOFF](../HANDOFF.md).
 
+## Bộ ứng viên để phân phối ngày 14/12/2026
+
+Dùng `dist-portable/ASH-0.2.0-candidate/` cùng [hướng dẫn cài mới và nâng cấp](../guides/2026-12-14-ui-v2-0.2.0.md). Đã chạy lại cổng trên tệp gốc với `SLICE4_VERIFY_PASS=True`. Đã so lại mã băm sau đóng gói và kiểm chữ ký v2 của cả hai APK ở thư mục ứng viên. Chưa gắn tag, merge hoặc công bố. Windows chưa ký Authenticode.
+
+| Tệp | Byte | SHA-256 |
+| --- | ---: | --- |
+| `ASH-0.2.0-android-arm64-v8a.apk` | 22.721.535 | `a4face3f21938fd0050b3ea27a68399e53db627a67250508aafe0d29702ee08c` |
+| `ASH-0.2.0-android-x86_64.apk` | 24.668.417 | `c5e2cddf2a8c5095c774492668b10b73486260924fcb4bc1070480c62d584b73` |
+| `ASH-0.2.0-windows-x64.zip` | 9.301.678 | `b33fa8e65a34dc89dca589bec91e306530580c3901a34913ee2efb490d23e44b` |
+| `HUONG-DAN.md` | 3.327 | `1d65ebf758921792277bc344d355f7987315da2b6afe75c2ebb417c28da2da19` |
+
+- ZIP Windows chỉ gồm EXE và PDFium đúng SHA-256 đã qua cổng, hướng dẫn và `Khoi-dong.cmd`. Không gửi marker chứa đường dẫn của máy dựng. Khi cài mới, trình khởi động chỉ tạo marker nếu chưa có, bằng UTF-8 không BOM trỏ đến thư mục giải nén. Khi nâng cấp giữ marker cũ. Đã kiểm CRC, giải nén vào thư mục riêng có dấu tiếng Việt trong `data/qa/`, mở và đóng thành công hai lần, không ghi lại marker lần hai. Kho mới có 0 câu, SQLite v1, `integrity_check=ok`.
+- Đã gỡ đúng gói đo `.w4qa` trên Xiaomi theo xác nhận của PO sau khi đối chiếu SHA-256. Gói chính 0.2.0 (2000) giữ lần cài đầu, gói `.qa` cũ vẫn có mặt.
+- [Bản thảo R1 và phiếu thẩm định](./2026-12-13-ui-v2-content-review.md) ở ngoài bộ cài. Chưa có phê duyệt chuyên môn hoặc quyền sử dụng. Nếu tích hợp phải dựng, ký và kiểm lại bộ mới. Các giới hạn máy thật và Drive được ghi bên dưới.
+
 ## Bộ phân phối 0.2.0 ký ngày 14/12/2026
 
 **Hai APK đã ký và đạt `ANDROID_RELEASE_PASS=True`. Cả bộ đạt `SLICE4_VERIFY_PASS=True` khi chạy không có `-Qa`. Chưa phát hành.** Mã ứng dụng `9f21581`, script đóng gói `c9d90f5`. Dùng đúng thư mục `dist-portable/UI-v2-0.2.0-9f21581/` và kiểm tra `SHA256SUMS.txt` kèm theo. Thư mục này nằm ngoài Git.
@@ -185,9 +200,9 @@ Kho QA có 6 PDF, 13.078 trang đã lập chỉ mục, 5 trang không chữ, 0 l
 
 ### Hồ sơ kiểm duyệt nội dung
 
-**0/7 mục được duyệt.** Không thêm dữ liệu y khoa vào bản cài. [Danh mục và nguồn cần đối chiếu](../specs/2026-12-13-wave-4-phase-4-osce-and-handbook-design.md#21-danh-mục-đầu-tiên) là đầu vào cho người biên soạn. Từng mục phải có bằng chứng quyền sử dụng, mã revision, tên người duyệt, ngày duyệt và mã băm bản duyệt.
+**0/7 mục được duyệt.** Không thêm dữ liệu y khoa vào bản cài. [Danh mục và nguồn cần đối chiếu](../specs/2026-12-13-wave-4-phase-4-osce-and-handbook-design.md#21-danh-mục-đầu-tiên) đã có [bản thảo R1](../review/2026-12-14-hoc-lieu-r1.md). Từng mục phải có bằng chứng quyền sử dụng, mã revision, tên người duyệt, ngày duyệt và mã băm bản duyệt.
 
-| Mục | Bằng chứng còn thiếu ngoài xác nhận chuyên môn và quyền sử dụng |
+| Mục | Nội dung cần người duyệt đối chiếu trên R1 |
 | --- | --- |
 | LAST | Phiên bản checklist và câu hỏi biên soạn riêng |
 | MH | Ngày truy cập, phiên bản và phạm vi trạm |
