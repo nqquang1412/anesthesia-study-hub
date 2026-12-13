@@ -156,3 +156,37 @@ Giữ `PRAGMA user_version = 1`, không sửa `question_revisions`, `answer_atte
 Chạy lại [cổng tìm kiếm và sao lưu Chặng 2](./2026-12-13-wave-4-phase-2-cross-book-fts5-design.md) với kho 6 sách, 13.078 trang, thêm dữ liệu OSCE và Sổ tay tổng hợp. Đo riêng từng nền tảng, p95 tìm kiếm Rust dưới 15 ms và tạo ZIP tự động dưới 1 giây. Kiểm tra lại [Chặng 3](./2026-12-13-wave-4-phase-3-flashcard-studio-design.md) với thẻ liên kết, thẻ ảnh, Cram và Exam. Ghi commit, hash bản QA, bộ mẫu đã duyệt, phiên bản nguồn và kết quả thực đo vào HANDOFF. Android thật, ARM64, Drive thật và `verify-slice4-release.ps1` thuộc cổng trước phát hành.
 
 **Hoàn tác.** Dừng gửi học liệu mới, ẩn lối vào và vô hiệu lịch liên kết có thể dẫn đến nội dung thiếu. Giữ nguyên revision, bản cá nhân, outbox, lịch sử và blob. Thử bản cũ trên bản sao DB và ZIP trước khi cho dùng xen kẽ. Không hạ `user_version`, không tự xóa dữ liệu và không thay bản phân phối Wave 0 trong đợt thiết kế này.
+
+## 8. Kiểm chứng trên bản QA
+
+Ngày 13/12/2026 · Mã `2881d9a` trên `codex/wave-4-osce-handbook`. [HANDOFF](../HANDOFF.md) ghi đường dẫn, SHA-256 và những việc còn mở. Dùng kho QA tách biệt, không thay đổi bản phân phối Wave 0.
+
+### Phạm vi đã kiểm tra
+
+| Nhóm | Kết quả |
+| --- | --- |
+| Build và kiểm thử | Rust 200/200, Clippy toàn workspace với `-D warnings`, TypeScript và Vitest 165/165 trong 22 tệp đạt. Kiểm tra ngoại tuyến đạt 11 tệp, 8 WOFF2. Vite cảnh báo JS 688,21 kB sau minify |
+| Bố cục | Windows 768/1024/1280 CSS px, Android giả lập API 35 ở 390/412 dp, mỗi kích thước thử ba chế độ nền. 15 tổ hợp × 7 trạng thái gồm danh mục, chi tiết, sửa, luyện, bài tính, thẻ thuốc và so sánh xung đột. Banner đúng nguyên văn, không tràn ngang ở các vùng đo. Mẫu chữ HTML thấp nhất 4,639:1. Điều khiển mobile đo theo nút, trường và nhãn chọn đạt tối thiểu 48 dp |
+| Lưu đồ | Dùng trạm tổng hợp A → B hoặc C → D. Chọn C, bỏ qua C, kết quả nhớ đủ 2/3. Kiểm tra thông tin trả về trước đối chiếu, gửi lại yêu cầu, cộng thời gian, ghim revision, lịch sử và tự chấm. Đóng tiến trình ở C rồi mở lại trên cả hai nền tảng, đúng bước 2 và tạm dừng. Android Back từ chi tiết về danh mục. Tạo và kích hoạt một trạm mới bằng trình sửa trên cả hai nền tảng, chèn sự kiện Escape khi đang soạn với mã 229 |
+| FSRS và cách ly | Hai máy giả lập đồng bộ đăng ký cùng trạm hội tụ về một thẻ. Bấm chấm lặp giữ một log. Chạy lại Cram thẻ ảnh trên hai nền tảng, ôn hai lượt trong Cram, sau đó chấm một lần chính thức làm hàng đợi giảm từ 4 xuống 3. Khi thi chính thức và khi thi nháp, gọi trực tiếp 20 IPC học liệu trên từng nền tảng đều trả `exam_active` |
+| Sổ tay | Kiểm tra dấu phẩy và dấu chấm, 0, sai đơn vị, ngoài miền, chia 0, độ sâu, xóa kết quả và loại phản hồi đến muộn. Kiểm thử số học theo các cặp dữ liệu Devine ở Mục 4.2 và bốn biến nhị phân tổng hợp. Đối chiếu tổng số thay đổi SQLite trước và sau tính |
+| Đồng bộ | Drive giả lập hai máy, mất phản hồi sau upload, thử lại, ghi chú, một ID thẻ, nháp không đi theo. Kiểm tra lô lặp, sai digest, thiếu revision cha, xung đột sửa/xóa, tombstone và đổi định danh luồng sau restore. Dùng dữ liệu tổng hợp trong kho QA để kiểm tra màn so sánh và **Giữ cả hai** trên cả hai nền tảng |
+| ZIP | Kiểm tra hai ZIP mẫu sau ôn và giải quyết xung đột. Mỗi manifest có 51 tệp, đúng dung lượng và SHA-256. SQLite v1 đạt kiểm tra toàn vẹn và khóa ngoại, còn nháp, bước, revision, một thẻ liên kết, một lượt đã chấm và hàng đợi học liệu. Không có cache PDF |
+
+**Thử tương thích trên bản sao.** Dùng `ash-core` của `4591957` để khôi phục ZIP Android của Chặng 4, mở DB, đọc thẻ và tạo lại ZIP. Dùng `ash-core` của `2881d9a` khôi phục gói do mã cũ tạo. Giữ 5 mục học liệu, trong đó có 3 lưu đồ, một thẻ liên kết và một lượt đã chấm. Thử nghiệm này chưa bao gồm chỉnh sửa thẻ liên kết trên giao diện cũ.
+
+### Hiệu năng trên 6 PDF, 13.078 trang
+
+Đo riêng từng nền tảng. Mỗi truy vấn chạy 35 lần, bỏ 5 lượt làm nóng, lấy p95 thời gian Rust của 30 lượt còn lại. Báo số lớn nhất trong tám truy vấn. Thời gian ZIP tính từ lúc gọi IPC đến lúc nhận kết quả.
+
+| Nền tảng | p95 tìm kiếm cao nhất | Tạo ZIP tự động |
+| --- | ---: | --- |
+| Windows Portable | 5,249 ms | 712,3 / 669 / 662,9 ms |
+| Android giả lập API 35 | 4,642 ms | 1.318,7 / 672,8 / 666,8 ms. Đo tiếp 666,1 / 663 / 686,5 / 682 / 671,2 / 670,5 ms. Sau ba lần khởi động lại tiến trình 722 / 663,5 / 667,6 ms |
+
+Một lượt Android vượt 1 giây. Chưa xác định nguyên nhân. Ba lần khởi động lại chưa tái hiện độ trễ này. Giữ cổng hiệu năng mở.
+
+### Giới hạn và điều kiện phân phối
+
+- **0 mẫu y khoa được duyệt**, chưa có phiên bản giáo trình được phép đóng gói. Danh sách tài nguyên nhúng trong [pack.rs](../../crates/ash-core/src/resources/pack.rs) đang rỗng. Dữ liệu Devine và điểm số tổng hợp chỉ nằm trong kiểm thử. Cần kiểm duyệt nguồn, quyền sử dụng, nội dung, bộ giá trị chuẩn và cách cập nhật bản sao khi có gói thật.
+- Chưa kiểm chứng đầy đủ việc dùng xen kẽ bản cũ với bản mới, phục hồi sau lỗi ở mọi giai đoạn reset, bàn phím Telex/VNI thực tế và đọc màn hình trên máy thật. Chưa thử ARM64, Drive thật hoặc chạy cổng phát hành. Không dùng kết quả QA để phê duyệt chuyên môn.

@@ -1,6 +1,6 @@
 # Handoff, Quy trình Kỹ thuật & TODO List — Anesthesia Study Hub RS
 
-> **Cập nhật ngày 13/12/2026** · Đã triển khai ba tính năng [sau Wave 3](./specs/2026-12-13-post-wave-3-study-filters-goals-and-practice-design.md) đến `6589a04`. [Đặc tả Cross-Book FTS5](./specs/2026-12-13-wave-4-phase-2-cross-book-fts5-design.md) của Wave 4, Chặng 2 đã đạt cổng QA khi đo riêng Windows và Android giả lập tại `1775b30`. Theo dõi một lượt Windows vượt ngưỡng khi chạy đồng thời. [Đặc tả Chặng 3](./specs/2026-12-13-wave-4-phase-3-flashcard-studio-design.md) đã được PO duyệt tại `33e34de` và triển khai đến `40dd30b` trên nhánh QA. [Đặc tả Chặng 4](./specs/2026-12-13-wave-4-phase-4-osce-and-handbook-design.md) được PO duyệt tại `52f119d`. Bản phát hành hiện tại vẫn là Wave 0.
+> **Cập nhật ngày 13/12/2026** · Đã triển khai ba tính năng [sau Wave 3](./specs/2026-12-13-post-wave-3-study-filters-goals-and-practice-design.md) đến `6589a04`. [Đặc tả Cross-Book FTS5](./specs/2026-12-13-wave-4-phase-2-cross-book-fts5-design.md) của Wave 4, Chặng 2 đã đạt cổng QA khi đo riêng Windows và Android giả lập tại `1775b30`. Theo dõi một lượt Windows vượt ngưỡng khi chạy đồng thời. [Đặc tả Chặng 3](./specs/2026-12-13-wave-4-phase-3-flashcard-studio-design.md) đã được PO duyệt tại `33e34de` và triển khai đến `40dd30b` trên nhánh QA. [Đặc tả Chặng 4](./specs/2026-12-13-wave-4-phase-4-osce-and-handbook-design.md) được PO duyệt tại `52f119d` và đã có bản QA `2881d9a`. Bản phát hành hiện tại vẫn là Wave 0.
 > **Ngôn ngữ làm việc (`PO-20`):** Trao đổi & tài liệu tiếng Việt; giữ nguyên thuật ngữ y khoa và định danh kỹ thuật tiếng Anh (`FSRS-5`, `SAF`, `PDFium`, `OAuth`, `non-CDS`, v.v.).  
 > **Mục đích:** Tài liệu bàn giao sống để Codex hoặc bất kỳ AI agent / kỹ sư nào mở repo lên là nắm ngay hiện trạng, cách build/test an toàn, các bug đang mở và thứ tự việc cần làm.
 
@@ -12,9 +12,15 @@
 - **Nhánh phát hành** là `main` tại `f841e41` khi rà soát ngày 13/12. Mã Wave 1 ở `0084f62` trên `feat/ui-v2-wave-1-tokens`, đã bao gồm P0. Chưa đưa Wave 1 lên `main`.
 - **Tag & Phiên bản:** Tag gần nhất `v0.1.0`; `version` trong `package.json`, `src-tauri/Cargo.toml` và `src-tauri/tauri.conf.json` vẫn giữ nguyên `"0.1.0"` theo quyết định hiện tại của Product Owner (`PO`).
 
-### Wave 4 · Chặng 4 · OSCE và Sổ tay · Thiết kế đã duyệt
+### Wave 4 · Chặng 4 · OSCE và Sổ tay · `2881d9a`
 
-Ngày 13/12/2026, PO duyệt [đặc tả Chặng 4](./specs/2026-12-13-wave-4-phase-4-osce-and-handbook-design.md) tại `52f119d` trên nhánh `codex/wave-4-osce-handbook-spec`, tách từ `1eb5dfb`. Bốn quyết định ở Mục 1 đã chốt phạm vi học liệu, cách luyện và tự chấm OSCE, bài tập hệ mét cùng cách lưu và đồng bộ nội dung cá nhân. Bắt đầu bằng khung điều hướng, banner, nguồn, DB và cách ly Exam theo Mục 7. Dùng dữ liệu giả định khi kiểm thử. Duyệt chuyên môn từng mẫu và nghiệm thu phần mềm là hai bước riêng.
+PO duyệt [đặc tả](./specs/2026-12-13-wave-4-phase-4-osce-and-handbook-design.md) tại `52f119d`. Nhánh `codex/wave-4-osce-handbook` triển khai phần mềm trên kho QA riêng. Chưa merge hoặc phát hành. **Chưa có mẫu y khoa được duyệt chuyên môn.** Danh mục tích hợp để trống. Tạo trạm hoặc mục cá nhân từ **Tổng quan → OSCE & Sổ tay**, Tìm nhanh hoặc thanh bên Desktop.
+
+- **Lưu đồ OSCE** có trình sửa, kiểm tra đường đi, nhánh, chế độ xem và luyện từng bước. Lượt đang mở ghim revision, có thể tiếp tục sau khi khởi động lại. Luyện tự do giữ nguyên lịch. Khi đăng ký ôn, mỗi trạm có một thẻ Basic liên kết. Chỉ tự chấm cả trạm sau khi hoàn thành lượt theo lịch.
+- **Sổ tay** cho tạo công thức, thang điểm và thẻ thuốc. Xác nhận nguồn trước khi kích hoạt, kiểm tra ví dụ và đơn vị bằng Rust. Chỉ giữ dữ liệu nhập thử trong RAM. Nháp và thời gian theo bước ở máy, đi theo bản sao lưu DB. Gói đồng bộ ZIP v1 chỉ mang phần thẻ và lịch tương thích. Nội dung, ghi chú và đánh dấu đã lưu dùng kênh Drive `sync/study-resources-v1/`.
+- [Kiểm chứng trên bản QA](./specs/2026-12-13-wave-4-phase-4-osce-and-handbook-design.md#8-kiểm-chứng-trên-bản-qa) ngày 13/12/2026 gồm Rust **200/200**, Clippy, TypeScript, Vitest **165/165**, kiểm tra ngoại tuyến 11 tệp và 8 WOFF2. Giao diện đạt 15/15 tổ hợp, tương phản thấp nhất đo được 4,639:1. Cả hai loại Exam chặn đủ 20 lệnh trên mỗi nền tảng. Đã thử Drive giả lập hai máy. Chưa thử Drive thật.
+- Trên 6 PDF và 13.078 trang, p95 Rust cao nhất là 5,249 ms trên Windows và 4,642 ms trên giả lập. Ba lượt ZIP Windows 662,9–712,3 ms. **Một trong 12 lượt ZIP Android mất 1.318,7 ms**, vượt cổng 1 giây. 11 lượt còn lại 663–722 ms, gồm ba lần chạy lại sau khởi động nguội. Chưa kết luận đạt toàn bộ cổng Chặng 4.
+- Tệp QA Chặng 4 thay thế tệp QA Chặng 3 cùng đường dẫn. EXE `target/w4-qa/windows/ash-app.exe`, SHA-256 `751B67FC23C76458188DFF6159E95CCEF2B6BBEB497101A56F7BCF46EEEB19A9`. APK `target/w4-qa/w4.apk`, SHA-256 `48E7500468A92B7D5B0A5FC51F66C81DD2E78FB7E2679703D6C097F411495A87`, x86_64, chữ ký debug v2, package `app.anesthesiastudyhub.rs.w4qa`. Đã đối chiếu hash gói cài. Kho Windows tại `data/qa/w4-isolated/data/`. Chỉ dùng các bản này để QA.
 
 ### Wave 4 · Chặng 3 · Flashcard Studio · `40dd30b`
 
@@ -255,7 +261,7 @@ Các lượt thử dùng kho QA trống tách biệt, không đăng nhập hoặ
 
 ### Wave 4 · Chặng 4
 
-- Schema v1 giới hạn loại thẻ FSRS và bộ hợp nhất v1 từ chối sự kiện lạ. PO đã duyệt phương án thẻ Basic liên kết và thư mục Drive riêng. Cần thử tương thích hai phiên bản trước phát hành.
+- Schema v1 giới hạn loại thẻ FSRS và bộ hợp nhất v1 từ chối sự kiện lạ. Đã dùng thẻ Basic liên kết và thư mục Drive riêng. Mã trước Chặng 4 đã mở, khôi phục và đóng gói lại bản sao ZIP mới. Chưa kiểm tra chỉnh sửa thẻ liên kết bằng giao diện cũ.
 - Các nguồn trong đặc tả mới là danh mục đối chiếu. Chưa xác nhận trang giáo trình, quyền sử dụng và nội dung chuyên môn của từng mẫu.
 
 ### Wave 4 · Chặng 3
@@ -362,7 +368,10 @@ Mỗi chặng cần đặc tả và nghiệm thu riêng theo thứ tự sau.
 - [x] Soạn [đặc tả Chặng 4](./specs/2026-12-13-wave-4-phase-4-osce-and-handbook-design.md) và đối chiếu ảnh 04–05 với mã hiện tại.
 - [x] **PO duyệt thiết kế Chặng 4** tại `52f119d` ngày 13/12/2026.
 - [ ] Kiểm duyệt nội dung, trích dẫn và quyền sử dụng từng mẫu y khoa trước khi phân phối.
-- [ ] **Chặng 4 (`v1.3`, ảnh 04 và 05)** — Lưu đồ OSCE và Sổ tay Công thức/Thuốc có nguồn trích dẫn, dùng hệ mét, cho chỉnh sửa và đồng bộ qua Drive. Luôn hiển thị banner `non-CDS`.
+- [x] **Triển khai phần mềm Chặng 4 (`v1.3`, ảnh 04 và 05) trên nhánh QA** — Lưu đồ OSCE và Sổ tay Công thức/Thuốc có nguồn trích dẫn, dùng hệ mét, cho chỉnh sửa và đồng bộ qua Drive. Luôn hiển thị banner `non-CDS`.
+- [x] Mã cũ `4591957` khôi phục và tạo lại ZIP Chặng 4, mã mới mở lại đủ học liệu và thẻ liên kết trên bản sao.
+- [ ] Xác minh độ trễ bất thường của ZIP Android, kiểm tra thao tác sửa bằng giao diện cũ trên bản sao, hoàn tất kiểm thử nguồn với gói đã duyệt.
+- [ ] Trước phát hành, chạy Android thật, ARM64, Drive thật và `verify-slice4-release.ps1`. Không dùng bản QA thay bản phân phối.
 
 ---
 

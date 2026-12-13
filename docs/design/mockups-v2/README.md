@@ -32,7 +32,9 @@ Cài đặt, Đồng bộ & Sao lưu và Nhập học liệu dùng lại quy chu
 - **Ảnh 02** — Từ 1024 CSS px, danh sách trích đoạn bên trái và trang PDF bên phải. Chọn để xem trước, Enter hoặc **Mở trang** để chuyển sang trình đọc và tô tạm cụm khớp. Hiện số trang đã tải và tiến độ thực tế. Không dùng số đếm mẫu, nút lưu trích dẫn hoặc tạo ghi chú trong ảnh.
 - **Ảnh 05** — Mở Tìm nhanh bằng kính lúp. Khi khung hẹp, chuyển giữa danh sách và xem trước, giữ vị trí khi quay lại. Tách thao tác này khỏi lọc tên sách trên kệ. Không thêm OCR, EPUB hay OSCE ở Chặng 2.
 
-## Chặng 4 · Ảnh 04 và 05 · PO đã duyệt thiết kế
+## Chặng 4 · Ảnh 04 và 05 · Bản QA `2881d9a`
+
+Mở **OSCE & Sổ tay** từ thanh bên Desktop, Tổng quan hoặc Tìm nhanh. Chọn **Tạo trạm** hoặc **Sổ tay → Thêm mục**. Mục cá nhân cần xác nhận nguồn. Danh mục tích hợp để trống cho đến khi được duyệt chuyên môn. Xem [kết quả QA](../../specs/2026-12-13-wave-4-phase-4-osce-and-handbook-design.md#8-kiểm-chứng-trên-bản-qa).
 
 [Đặc tả OSCE và Sổ tay](../../specs/2026-12-13-wave-4-phase-4-osce-and-handbook-design.md) được duyệt tại `52f119d` ngày 13/12/2026. Dùng ảnh 04 để bố trí danh mục, lưu đồ và khung tham khảo. Ảnh 05 minh họa cách đọc từng bước trên điện thoại. Giữ bốn tab Android, mở từ Tổng quan hoặc Tìm nhanh. Banner **“Phục vụ học tập, không thay thế phác đồ lâm sàng”** luôn hiện trong công cụ, kể cả khi sửa hoặc xem kết quả.
 
