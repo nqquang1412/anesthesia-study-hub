@@ -1,6 +1,6 @@
 # Handoff, Quy trình Kỹ thuật & TODO List — Anesthesia Study Hub RS
 
-> **Cập nhật lần cuối:** 2026-12-13 · Đã kiểm tra giao diện Xiaomi. Wave 0 còn chờ nghiệm thu Google Drive hai chiều.
+> **Cập nhật lần cuối:** 2026-12-13 · Windows đã gửi 170 sự kiện lên Drive. Wave 0 còn chờ xác nhận học liệu trên Xiaomi và đồng bộ ngược về Windows.
 > **Ngôn ngữ làm việc (`PO-20`):** Trao đổi & tài liệu tiếng Việt; giữ nguyên thuật ngữ y khoa và định danh kỹ thuật tiếng Anh (`FSRS-5`, `SAF`, `PDFium`, `OAuth`, `non-CDS`, v.v.).  
 > **Mục đích:** Tài liệu bàn giao sống để Codex hoặc bất kỳ AI agent / kỹ sư nào mở repo lên là nắm ngay hiện trạng, cách build/test an toàn, các bug đang mở và thứ tự việc cần làm.
 
@@ -164,7 +164,8 @@
 
 ### Còn chờ nghiệm thu Wave 0
 
-- Trên Xiaomi, giao diện đã hiện **Đồng bộ ngay** và **Đăng xuất**. Trên Windows, lần đối chiếu chỉ đọc ngày 13/12 vẫn cho thấy `sync_status=disabled`, chưa có lần đồng bộ thành công. Chỉ cập nhật gate report và push sau khi nghiệm thu thực tế.
+- Trên Xiaomi, giao diện đã hiện **Đồng bộ ngay** và **Đăng xuất**. Windows ghi nhận đồng bộ thành công lúc 07:23:21 ngày 13/12 (UTC+7), `sync_status=ready`. Cả 170 sự kiện đều có `uploaded_ms` và `remote_file_id`, không còn sự kiện chờ gửi. Có 1/6 sách có `drive_file_id` trên Windows. Con số này không cho biết Xiaomi đã nhập được bao nhiêu PDF qua SAF.
+- Windows chưa ghi nhận sự kiện trong `sync_applied_events`. Vẫn có 0 bookmark, 2 highlight và metadata 6/6 sách khớp mốc ban đầu. Cần đối chiếu lại sau khi nhận bookmark hoặc highlight mới từ Xiaomi rồi mới cập nhật gate report và push.
 - Mốc đối chiếu cục bộ trước khi thử Drive nằm tại `data/qa/wave-0-before-drive.json` trong dự án gốc, ngoài Git. Đã xác minh SHA-256 của 6 PDF khớp SQLite. Windows có 109 sự kiện chờ gửi, 0 sự kiện đã áp dụng, 0 bookmark và 2 highlight còn hiệu lực. Drive đang tắt tại thời điểm ghi mốc.
 - Khi Portable khởi động, ứng dụng tự nộp một phiên Exam 60 câu đã quá hạn (`submission_reason=timeout`). Hàng đợi tăng lên 170 sự kiện, gồm thêm 60 `review_log` và 1 `session_completed`. Lần đối chiếu ngay sau đó ghi nhận 6/6 sách giữ nguyên metadata, chưa đồng bộ Drive.
 - So sánh từng sách theo `file_sha256`. Kiểm tra `title`, `authors`, `citation_aliases_json`, `page_label_offset`, `page_count` và `updated_ms`. Cho phép `drive_file_id` và `last_opened_ms` thay đổi trong lúc đồng bộ và đọc sách.
@@ -198,8 +199,9 @@
   - [x] Kiểm chứng thanh trạng thái, thanh điều hướng sáng/tối và `adjustResize` trên Xiaomi.
   - [x] Kiểm chứng mở lại Học liệu qua Tìm nhanh trên Xiaomi sau khi đổi tab thủ công.
   - [x] Xác nhận Xiaomi hiển thị trạng thái đã đăng nhập Google Drive.
-  - [ ] PO đăng nhập Google Drive trên Windows Portable bằng cùng tài khoản và xác nhận không có lỗi `DEVELOPER_ERROR`.
-  - [ ] Đồng bộ chiều đi (Win → Drive), đưa 6 sách sang Android (Multi-SAF + 1 chạm sync hoặc tải thử cuốn `649 MB` từ Drive), tạo bookmark/highlight mới trên Android → đồng bộ ngược về Windows và xác nhận **metadata 6 sách trên Windows giữ nguyên 100%**.
+  - [x] Windows Portable đã đăng nhập và gửi 170/170 sự kiện lên Google Drive.
+  - [ ] Xác nhận Xiaomi dùng cùng tài khoản, nhận dữ liệu từ Windows và có đủ 6 PDF qua Multi-SAF hoặc Drive.
+  - [ ] Tạo bookmark hoặc highlight mới trên Xiaomi, đồng bộ Xiaomi → Drive → Windows, xác nhận dấu mới xuất hiện và **metadata 6 sách trên Windows giữ nguyên 100%**.
 - [ ] **Hoàn tất phát hành nhánh `main`:** Cập nhật `docs/benchmarks/v1.0.x-hardening-gate-report.md`, cập nhật lại `docs/HANDOFF.md`, kiểm tra `git ls-files '*.jks' '*.keystore' '*keystore.properties' '.env.local'` rỗng, commit sạch và chạy `git push origin main`.
 
 ### P1 — Cải thiện Độ tin cậy & Trải nghiệm Hàng ngày
