@@ -1,4 +1,4 @@
-import { type MutableRefObject, type RefObject, useEffect } from 'react';
+import { type MutableRefObject, type RefObject, useEffect, useRef } from 'react';
 import { isGlobalChordShortcut, shouldIgnoreGlobalShortcut } from '../../lib/keyboard';
 import { HIGHLIGHT_COLOR_OPTIONS, type HighlightColorKey } from './PdfPageCanvas';
 import type { NavHistoryEntry } from './PdfReaderToolbar';
@@ -10,7 +10,7 @@ export interface UsePdfReaderShortcutsOptions {
   composingRef: MutableRefObject<boolean>;
   setComposingState: (next: boolean) => void;
   scalePermilleRef: MutableRefObject<number>;
-  changeScale: (nextScale: number, immediateRender?: boolean) => void;
+  changeScale: (nextScale: number, immediateRender?: boolean, anchor?: { x: number; y: number }) => void;
   undoStackRef: MutableRefObject<PdfHistoryEntry[]>;
   redoStackRef: MutableRefObject<PdfHistoryEntry[]>;
   navBackStackRef: MutableRefObject<NavHistoryEntry[]>;
@@ -59,6 +59,44 @@ export function usePdfReaderShortcuts({
   handleNavBack,
   handleNavForward,
 }: UsePdfReaderShortcutsOptions): void {
+  const zoom = useRef(changeScale);
+  zoom.current = changeScale;
+  useEffect(() => {
+    const el = scrollContainerRef.current;
+    if (!el) return;
+    let start: { distance: number; scale: number } | null = null;
+    const reset = () => { start = null; };
+    const pinch = (event: TouchEvent) => {
+      if (event.touches.length !== 2 || document.querySelector('dialog[open], [aria-modal="true"]')) {
+        reset();
+        return;
+      }
+      const [a, b] = [event.touches[0], event.touches[1]];
+      const distance = Math.hypot(b.clientX - a.clientX, b.clientY - a.clientY);
+      if (!Number.isFinite(distance) || distance < 1) return;
+      if (event.cancelable) event.preventDefault();
+      if (event.type === 'touchstart' || !start) {
+        start = { distance, scale: scalePermilleRef.current };
+        return;
+      }
+      const rect = el.getBoundingClientRect();
+      zoom.current(Math.round(start.scale * distance / start.distance), false, {
+        x: (a.clientX + b.clientX) / 2 - rect.left,
+        y: (a.clientY + b.clientY) / 2 - rect.top,
+      });
+    };
+    el.addEventListener('touchstart', pinch, { passive: false });
+    el.addEventListener('touchmove', pinch, { passive: false });
+    el.addEventListener('touchend', reset);
+    el.addEventListener('touchcancel', reset);
+    return () => {
+      el.removeEventListener('touchstart', pinch);
+      el.removeEventListener('touchmove', pinch);
+      el.removeEventListener('touchend', reset);
+      el.removeEventListener('touchcancel', reset);
+    };
+  }, [scalePermilleRef, scrollContainerRef]);
+
   // Ctrl+Wheel / trackpad pinch zoom with smooth debounced PDFium re-rasterization
   useEffect(() => {
     const el = scrollContainerRef.current;
@@ -94,6 +132,9 @@ export function usePdfReaderShortcuts({
     const onCompositionEnd = () => setComposingState(false);
 
     const onKeyDown = (event: KeyboardEvent) => {
+      if (event.repeat || document.querySelector('dialog[open], [aria-modal="true"]') ||
+          shouldIgnoreGlobalShortcut(event, document.activeElement, composingRef.current)) return;
+      if ((hasHighlightDraft || bookmarkPopoverOpen) && event.key !== 'Escape') return;
       if (
         isGlobalChordShortcut(event, 'f', composingRef.current) &&
         !shouldIgnoreGlobalShortcut(event, document.activeElement, composingRef.current)

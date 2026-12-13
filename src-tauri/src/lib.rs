@@ -431,6 +431,7 @@ pub fn run() {
             commands::sync::sync_export_local_zip,
             commands::sync::sync_import_local_zip,
             commands::sync::sync_google_sign_in,
+            commands::sync::sync_google_cancel_sign_in,
             commands::sync::sync_google_sign_out,
             commands::sync::sync_google_run_now,
             commands::sync::sync_resume_after_restore,

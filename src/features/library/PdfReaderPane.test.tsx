@@ -289,6 +289,33 @@ describe('PdfReaderPane', () => {
     expect(container!.querySelector('input[data-testid="pdf-search-input"]')).toBeNull();
   });
 
+  it('zooms only with two fingers and ignores cancelled gestures and shortcuts while typing', async () => {
+    await act(async () => { root!.render(<PdfReaderPane compact book={TEST_BOOK} jumpToPage={0} />); });
+    const surface = container!.querySelector('.ash-paper-surface')!;
+    const scale = () => container!.querySelector('section')?.dataset.scalePermille;
+    const touch = (type: string, ...xs: number[]) => {
+      const event = new Event(type, { bubbles: true, cancelable: true });
+      Object.defineProperty(event, 'touches', { value: xs.map(clientX => ({ clientX, clientY: 42 })) });
+      surface.dispatchEvent(event);
+      return event.defaultPrevented;
+    };
+    await act(async () => {
+      expect(touch('touchstart', 10)).toBe(false);
+      expect(touch('touchstart', 10, 110)).toBe(true);
+      touch('touchmove', 10, 160);
+    });
+    expect(scale()).toBe('1500');
+    await act(async () => {
+      touch('touchcancel');
+      touch('touchmove', 10, 210);
+      window.dispatchEvent(new KeyboardEvent('keydown', { key: '+', ctrlKey: true, repeat: true }));
+      window.dispatchEvent(new KeyboardEvent('keydown', { key: '+', ctrlKey: true, keyCode: 229 }));
+      container!.querySelector('select')!.focus();
+      window.dispatchEvent(new KeyboardEvent('keydown', { key: '0', ctrlKey: true }));
+    });
+    expect(scale()).toBe('1500');
+  });
+
   it('keeps the toolbar outside the paper viewport and supports narrow zoom controls', async () => {
     await act(async () => {
       root!.render(<PdfReaderPane compact book={TEST_BOOK} jumpToPage={0} />);

@@ -86,7 +86,7 @@ impl HttpMethod {
 pub enum HttpBody {
     Empty,
     Bytes(Vec<u8>),
-    FilePath(PathBuf),
+    FileSlice { path: PathBuf, offset: u64, len: u32 },
 }
 
 #[derive(Debug, Clone)]

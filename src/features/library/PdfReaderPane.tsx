@@ -419,11 +419,11 @@ export function PdfReaderPane({
         ref={scrollContainerRef}
         onScroll={viewport.handleScroll}
         className="ash-paper-surface min-h-0 flex-1 overflow-auto p-3 md:p-4"
-        style={{ backgroundColor: 'var(--bg-recessed)' }}
+        style={{ backgroundColor: 'var(--bg-recessed)', touchAction: 'pan-x pan-y' }}
       >
         <div
           className="mx-auto flex flex-col items-center gap-4"
-          style={{ minHeight: `${viewport.pageLayoutSlots.totalHeightPx}px` }}
+          style={{ minHeight: viewport.pageLayoutSlots.totalHeightPx, minWidth: viewport.pageLayoutSlots.slots[0]?.widthPx }}
         >
           {viewport.pageLayoutSlots.slots.map((slot) => {
             const idx = slot.pageIndex;

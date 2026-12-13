@@ -162,6 +162,7 @@ struct MockDriveFile {
 
 #[derive(Clone)]
 struct PendingResumableUpload {
+    bytes: Vec<u8>,
     name: String,
     parents: Vec<String>,
     mime_type: String,
@@ -170,6 +171,8 @@ struct PendingResumableUpload {
 
 #[derive(Default)]
 struct MockDriveState {
+    interrupt: bool,
+    probes: usize,
     next_id: usize,
     files: HashMap<String, MockDriveFile>,
     resumables: HashMap<String, PendingResumableUpload>,
@@ -211,7 +214,14 @@ impl SyncHttpClient for MockDriveHttpClient {
         let body_bytes = match &request.body {
             HttpBody::Empty => Vec::new(),
             HttpBody::Bytes(b) => b.clone(),
-            HttpBody::FilePath(p) => fs::read(p)?,
+            HttpBody::FileSlice { path, offset, len } => {
+                use std::io::{Read, Seek, SeekFrom};
+                let mut f = fs::File::open(path)?;
+                f.seek(SeekFrom::Start(*offset))?;
+                let mut part = vec![0; *len as usize];
+                f.read_exact(&mut part)?;
+                part
+            }
         };
 
         if parsed.host == "oauth2.googleapis.com" && parsed.path_and_query.starts_with("/token") {
@@ -275,9 +285,36 @@ impl SyncHttpClient for MockDriveHttpClient {
             && let Some((_, upload_id)) = parsed.path_and_query.split_once("upload_id=")
         {
             let clean_uid = upload_id.split('&').next().unwrap_or(upload_id);
-            let pending = st.resumables.remove(clean_uid).ok_or_else(|| {
+            let range = &request.headers.iter().find(|(k, _)| k == "Content-Range").unwrap().1;
+            let (portion, total) = range.split_once('/').unwrap();
+            let total = total.parse::<usize>().unwrap();
+            let mut pending = st.resumables.remove(clean_uid).ok_or_else(|| {
                 SyncError::DriveError("unknown mock resumable upload_id".into())
             })?;
+            if portion == "bytes *" {
+                assert!(body_bytes.is_empty());
+                st.probes += 1;
+            } else {
+                let start = pending.bytes.len();
+                assert_eq!(portion, format!("bytes {start}-{}", start + body_bytes.len() - 1));
+                if st.interrupt {
+                    st.interrupt = false;
+                    pending.bytes.extend_from_slice(&body_bytes[..256 * 1024]);
+                    st.resumables.insert(clean_uid.into(), pending);
+                    return Err(std::io::Error::from(std::io::ErrorKind::ConnectionReset).into());
+                }
+                pending.bytes.extend_from_slice(&body_bytes);
+            }
+            if pending.bytes.len() < total {
+                let last = pending.bytes.len() - 1;
+                st.resumables.insert(clean_uid.into(), pending);
+                return Ok(HttpResponse {
+                    status: 308,
+                    headers: vec![("Range".into(), format!("bytes=0-{last}"))],
+                    body: vec![],
+                });
+            }
+            let body_bytes = pending.bytes;
             st.next_id += 1;
             let file_id = format!("drive-file-{}", st.next_id);
             let meta = MockDriveFile {
@@ -309,6 +346,7 @@ impl SyncHttpClient for MockDriveHttpClient {
             st.resumables.insert(
                 uid.clone(),
                 PendingResumableUpload {
+                    bytes: Vec::new(),
                     name: v["name"].as_str().unwrap_or("book.pdf").to_string(),
                     parents: v["parents"]
                         .as_array()
@@ -989,6 +1027,28 @@ fn reset_from_drive_rotates_device_id_wipes_outbox_and_recovers_own_remote_envel
 
     let store_rec = InMemoryTokenStore::new(Some(valid_sealed_token(now)));
     let client_rec = GoogleDriveClient::new(&http, &store_rec, test_config());
+    let snapshot = client_rec.prepare_reset_snapshot(&dev_recovered.conn, now + 400).unwrap();
+    let remote = client_rec.execute_reset_http(&snapshot, now + 400).unwrap();
+    for fault in [
+        "BEFORE DELETE ON sync_outbox",
+        "BEFORE UPDATE OF device_id ON sync_device_state",
+        "BEFORE INSERT ON sync_applied_events",
+        "BEFORE UPDATE OF last_successful_sync_ms ON sync_device_state",
+    ] {
+        dev_recovered.conn.execute_batch(&format!(
+            "CREATE TRIGGER qa_failure {fault} BEGIN SELECT RAISE(ABORT,'qa_fault'); END;"
+        )).unwrap();
+        let err = client_rec.commit_reset_results(
+            &mut dev_recovered.conn, &dev_recovered.layout, &snapshot, &remote, now + 400,
+        ).unwrap_err();
+        assert!(err.to_string().contains("qa_fault"), "{fault}");
+        dev_recovered.conn.execute_batch("DROP TRIGGER qa_failure").unwrap();
+        let status = client_rec.get_sync_status(&dev_recovered.conn).unwrap();
+        assert_eq!(status.device_id, old_device_id);
+        assert!(status.pending_outbox_count > 0);
+        assert!(get_flashcard(&dev_recovered.conn, &fc1.id).unwrap().is_none());
+        assert!(get_flashcard(&dev_recovered.conn, &fc2.id).unwrap().is_some());
+    }
     client_rec
         .reset_from_drive(&mut dev_recovered.conn, &dev_recovered.layout, now + 400)
         .unwrap();
@@ -1448,4 +1508,46 @@ fn drive_study_resources_retry_after_upload_and_cross_device_notes() {
             .values()
             .all(|f| !String::from_utf8_lossy(&f.bytes).contains("private-draft-only"))
     );
+}
+
+#[test]
+fn drive_resumes_at_server_offset_after_partial_write() {
+    verify_resumed_book(5_000_000);
+}
+
+#[test]
+#[ignore = "allocates a 650 MiB fixture and an in-memory copy on the mock Drive server"]
+fn drive_resumes_a_650_mib_book() {
+    verify_resumed_book(650 * 1024 * 1024);
+}
+
+fn verify_resumed_book(size: usize) {
+    let http = MockDriveHttpClient::new();
+    let now = 1_700_000_000_000;
+    let dev = MockDevice::new(now);
+    let store = InMemoryTokenStore::new(Some(valid_sealed_token(now)));
+    let client = GoogleDriveClient::new(&http, &store, test_config());
+    let path = dev._root.path().join("resume.pdf");
+    let bytes = (0..size).map(|i| (i % 251) as u8).collect::<Vec<_>>();
+    fs::write(&path, &bytes).unwrap();
+    use sha2::{Digest, Sha256};
+    let prepared = ash_sync::PreparedBookUpload {
+        book_id: Uuid::new_v4().to_string(),
+        title: "Test".into(),
+        file_sha256: Sha256::digest(&bytes).iter().map(|b| format!("{b:02x}")).collect(),
+        abs_pdf_path: path,
+        disk_len: bytes.len() as u64,
+        cached_root_folder_id: None,
+    };
+    http.state.lock().unwrap().interrupt = true;
+    let mut progress = vec![];
+    let result = client.execute_book_upload_with_progress(&prepared, now, |n| progress.push(n)).unwrap();
+    let state = http.state.lock().unwrap();
+    assert_eq!(state.probes, 1);
+    assert_eq!(progress.len(), 2 + (size - 256 * 1024).div_ceil(4 * 1024 * 1024));
+    assert_eq!(progress[0], 0);
+    assert_eq!(progress[1], (256 * 1024 * 100 / size) as u8);
+    assert!(progress.is_sorted());
+    assert_eq!(progress.last(), Some(&100));
+    assert!(state.files[&result.entry.drive_file_id].bytes == bytes);
 }

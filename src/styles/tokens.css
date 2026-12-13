@@ -1,4 +1,6 @@
-@import "tailwindcss";
+/* Limit utility discovery to the UI so Gradle output cannot change the embedded assets. */
+@import "tailwindcss" source("../");
+@source "../../index.html";
 
 @font-face {
   font-family: "Inter";

@@ -759,6 +759,7 @@ export function SettingsView({
           aria-labelledby="settings-tab-sync"
         >
           <SyncAndBackupPanel
+            platform={runtimeInfo?.platform}
             onDataChanged={() => {
               refreshQBankStats();
               refreshKnowledgeStats();

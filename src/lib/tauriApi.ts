@@ -1,4 +1,4 @@
-import { invoke } from '@tauri-apps/api/core';
+import { Channel, invoke } from '@tauri-apps/api/core';
 
 export interface SpikeRuntimeInfo {
   platform: string;
@@ -1197,15 +1197,18 @@ export const ashApi = {
     invoke<SyncApplyReport | null>('sync_import_local_zip', {
       zipPath: zipPath ?? null,
     }),
-  syncGoogleSignIn: () => invoke<SyncDeviceStatusDto>('sync_google_sign_in'),
+  syncGoogleSignIn: (attempt?: string) => invoke<SyncDeviceStatusDto>('sync_google_sign_in', { attempt }),
+  syncGoogleCancelSignIn: (attempt: string) => invoke<boolean>('sync_google_cancel_sign_in', { attempt }),
   syncGoogleSignOut: () => invoke<SyncDeviceStatusDto>('sync_google_sign_out'),
   syncGoogleRunNow: () => invoke<SyncRunReport>('sync_google_run_now'),
   syncResumeAfterRestore: () =>
     invoke<SyncDeviceStatusDto>('sync_resume_after_restore'),
   syncResetFromDrive: () => invoke<SyncApplyReport>('sync_reset_from_drive'),
   syncDriveListBooks: () => invoke<RemoteBookEntry[]>('sync_drive_list_books'),
-  syncDriveUploadBook: (bookId: string) =>
-    invoke<RemoteBookEntry>('sync_drive_upload_book', { bookId }),
+  syncDriveUploadBook: (bookId: string, onProgress?: (percent: number) => void) => {
+    const progress = new Channel<number>(onProgress);
+    return invoke<RemoteBookEntry>('sync_drive_upload_book', { bookId, progress });
+  },
   syncDriveDownloadBook: (driveFileId: string) =>
     invoke<BookImportResult>('sync_drive_download_book', { driveFileId }),
 } as const;

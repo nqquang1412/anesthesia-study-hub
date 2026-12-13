@@ -185,11 +185,7 @@ impl WinHttpClient {
             HttpBody::Empty => 0,
             HttpBody::Bytes(bytes) => u32::try_from(bytes.len())
                 .map_err(|_| SyncError::InvalidInput("HTTP request body exceeds 4 GiB"))?,
-            HttpBody::FilePath(path) => {
-                let md = fs::metadata(path)?;
-                u32::try_from(md.len())
-                    .map_err(|_| SyncError::InvalidInput("HTTP upload file exceeds 4 GiB"))?
-            }
+            HttpBody::FileSlice { len, .. } => *len,
         };
 
         if unsafe {
@@ -214,8 +210,10 @@ impl WinHttpClient {
                     write_all_winhttp(req_handle.as_ptr(), chunk)?;
                 }
             }
-            HttpBody::FilePath(path) => {
+            HttpBody::FileSlice { path, offset, .. } => {
+                use std::io::{Seek, SeekFrom};
                 let mut file = File::open(path)?;
+                file.seek(SeekFrom::Start(*offset))?;
                 let mut remaining = u64::from(total_len);
                 let mut buf = vec![0u8; STREAM_CHUNK_BYTES];
                 while remaining > 0 {

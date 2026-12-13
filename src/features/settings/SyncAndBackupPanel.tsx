@@ -26,6 +26,7 @@ import {
 } from '../../lib/tauriApi';
 
 export interface SyncAndBackupPanelProps {
+  platform?: string;
   onDataChanged?: () => void;
 }
 
@@ -120,10 +121,12 @@ function getSyncStatusMeta(status: SyncStatusKind | undefined): {
   }
 }
 
-export function SyncAndBackupPanel({ onDataChanged }: SyncAndBackupPanelProps) {
+export function SyncAndBackupPanel({ onDataChanged, platform }: SyncAndBackupPanelProps) {
   const unmountedRef = useRef(false);
   const refreshSeqRef = useRef(0);
   const busyRef = useRef(false);
+  const [loginAttempt, setLoginAttempt] = useState<string | null>(null);
+  const [uploadPercent, setUploadPercent] = useState<number | null>(null);
 
   const [syncStatus, setSyncStatus] = useState<SyncDeviceStatusDto | null>(null);
   const [verifiedBackups, setVerifiedBackups] = useState<BackupEntrySummary[]>([]);
@@ -258,7 +261,18 @@ export function SyncAndBackupPanel({ onDataChanged }: SyncAndBackupPanelProps) {
 
   const handleGoogleSignIn = () =>
     void runBusy(async () => {
-      const updated = await ashApi.syncGoogleSignIn();
+      const attempt = platform === 'windows' ? crypto.randomUUID() : undefined;
+      setLoginAttempt(attempt ?? null);
+      let updated: SyncDeviceStatusDto;
+      try {
+        updated = await ashApi.syncGoogleSignIn(attempt);
+      } catch (err) {
+        if (String(err) !== 'Đã hủy đăng nhập Google.') throw err;
+        if (!unmountedRef.current) setStatusMessage(String(err));
+        return;
+      } finally {
+        if (!unmountedRef.current) setLoginAttempt(null);
+      }
       if (unmountedRef.current) {
         return;
       }
@@ -340,7 +354,17 @@ export function SyncAndBackupPanel({ onDataChanged }: SyncAndBackupPanelProps) {
       if (!selectedUploadBookId) {
         return;
       }
-      const entry = await ashApi.syncDriveUploadBook(selectedUploadBookId);
+      let entry: RemoteBookEntry;
+      let uploading = true;
+      setUploadPercent(0);
+      try {
+        entry = await ashApi.syncDriveUploadBook(selectedUploadBookId, (percent) => {
+          if (uploading && !unmountedRef.current) setUploadPercent(percent);
+        });
+      } finally {
+        uploading = false;
+        if (!unmountedRef.current) setUploadPercent(null);
+      }
       if (unmountedRef.current) {
         return;
       }
@@ -569,7 +593,20 @@ export function SyncAndBackupPanel({ onDataChanged }: SyncAndBackupPanelProps) {
 
             {canSignInCloud && (
               <div className="settings-row-actions">
-                {!isSignedIn ? (
+                {loginAttempt ? (
+                  <button
+                    type="button"
+                    className="settings-btn-secondary"
+                    data-testid="sync-google-cancel-btn"
+                    onClick={() => {
+                      void ashApi.syncGoogleCancelSignIn(loginAttempt).catch((error) => {
+                        if (!unmountedRef.current) setErrorMessage(String(error));
+                      });
+                    }}
+                  >
+                    Hủy chờ đăng nhập
+                  </button>
+                ) : !isSignedIn ? (
                   <button
                     type="button"
                     disabled={isBusy}
@@ -656,6 +693,7 @@ export function SyncAndBackupPanel({ onDataChanged }: SyncAndBackupPanelProps) {
                 <div className="mt-2 flex w-full flex-wrap items-center gap-2">
                   <select
                     aria-label="Chọn sách PDF trên máy để tải lên Google Drive"
+                    disabled={isBusy}
                     value={selectedUploadBookId}
                     onChange={(e) => setSelectedUploadBookId(e.target.value)}
                     className="settings-input min-w-0 flex-1"
@@ -677,6 +715,13 @@ export function SyncAndBackupPanel({ onDataChanged }: SyncAndBackupPanelProps) {
                     <span>Tải lên Drive</span>
                   </button>
                 </div>
+              )}
+
+              {uploadPercent !== null && (
+                <label className="mt-2 flex w-full flex-col gap-1 text-sm">
+                  Đã tải lên Drive {uploadPercent}%
+                  <progress className="w-full" max={100} value={uploadPercent} />
+                </label>
               )}
 
               {remoteBooks !== null && (

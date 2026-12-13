@@ -846,6 +846,15 @@ impl<'a, H: SyncHttpClient, S: OAuthTokenStore> GoogleDriveClient<'a, H, S> {
         prepared: &PreparedBookUpload,
         now_ms: i64,
     ) -> Result<BookUploadHttpOutput, SyncError> {
+        self.execute_book_upload_with_progress(prepared, now_ms, |_| {})
+    }
+
+    pub fn execute_book_upload_with_progress(
+        &self,
+        prepared: &PreparedBookUpload,
+        now_ms: i64,
+        mut progress: impl FnMut(u8),
+    ) -> Result<BookUploadHttpOutput, SyncError> {
         let md = fs::symlink_metadata(&prepared.abs_pdf_path).map_err(|_| {
             SyncError::Io(std::io::Error::new(
                 std::io::ErrorKind::NotFound,
@@ -861,6 +870,10 @@ impl<'a, H: SyncHttpClient, S: OAuthTokenStore> GoogleDriveClient<'a, H, S> {
             ));
         }
         let disk_len = md.len();
+        if disk_len == 0 || stream_file_sha256(&prepared.abs_pdf_path)?.0 != prepared.file_sha256 {
+            return Err(SyncError::DigestMismatch { path: prepared.book_id.clone() });
+        }
+        progress(0);
 
         let mut token =
             ensure_valid_access_token(self.http, &self.config, self.token_store, now_ms)?;
@@ -877,6 +890,7 @@ impl<'a, H: SyncHttpClient, S: OAuthTokenStore> GoogleDriveClient<'a, H, S> {
                 .get("ashSha256")
                 .is_some_and(|sha| sha == &prepared.file_sha256)
         }) {
+            progress(100);
             return Ok(BookUploadHttpOutput {
                 root_folder_id: root_id,
                 entry: RemoteBookEntry {
@@ -937,29 +951,72 @@ impl<'a, H: SyncHttpClient, S: OAuthTokenStore> GoogleDriveClient<'a, H, S> {
             .header("Location")
             .ok_or_else(|| SyncError::DriveError("Drive resumable init missing Location header".into()))?
             .to_string();
-        validate_google_https_url(&session_uri)?;
+        validate_google_https_url(&session_uri)
+            .map_err(|_| SyncError::DriveError("Địa chỉ phiên tải lên không hợp lệ.".into()))?;
 
-        let put_resp = self.authed_execute(
-            &mut token,
-            HttpRequest {
+        const BLOCK: u64 = 4 * 1024 * 1024;
+        let mut offset = 0u64;
+        let mut sent_until = 0;
+        let mut probe = false;
+        let mut stalls = 0;
+        let created: DriveFileMeta = loop {
+            if stalls >= 5 {
+                return Err(SyncError::DriveError("Tải lên bị gián đoạn. Hãy kiểm tra mạng và thử lại.".into()));
+            }
+            if stalls > 0 {
+                std::thread::sleep(std::time::Duration::from_millis(250 << (stalls - 1)));
+            }
+            let (range, len, body) = if probe {
+                (format!("bytes */{disk_len}"), 0, HttpBody::Empty)
+            } else {
+                let len = (disk_len - offset).min(BLOCK) as u32;
+                sent_until = offset + u64::from(len);
+                (format!("bytes {offset}-{}/{disk_len}", sent_until - 1), len,
+                    HttpBody::FileSlice { path: prepared.abs_pdf_path.clone(), offset, len })
+            };
+            let response = self.authed_execute(&mut token, HttpRequest {
                 method: HttpMethod::Put,
-                url: session_uri,
+                url: session_uri.clone(),
                 headers: vec![
-                    ("Content-Type".to_string(), "application/pdf".to_string()),
-                    ("Content-Length".to_string(), disk_len.to_string()),
+                    ("Content-Type".into(), "application/pdf".into()),
+                    ("Content-Length".into(), len.to_string()),
+                    ("Content-Range".into(), range),
                 ],
-                body: HttpBody::FilePath(prepared.abs_pdf_path.clone()),
-            },
-            now_ms,
-        )?;
-        if !(200..300).contains(&put_resp.status) {
-            return Err(SyncError::HttpError {
-                status: put_resp.status,
-                message: put_resp.body_text(),
-            });
+                body,
+            }, now_ms);
+            let resp = match response {
+                Err(SyncError::Io(_) | SyncError::DriveError(_))
+                | Ok(HttpResponse { status: 500..=599, .. }) => {
+                    stalls += 1;
+                    probe = true;
+                    continue;
+                }
+                other => other?,
+            };
+            match resp.status {
+                200 | 201 if sent_until == disk_len => break serde_json::from_slice(&resp.body)?,
+                308 => {
+                    let next = acknowledged_offset(resp.header("Range"), offset, sent_until, disk_len)?;
+                    if next > offset {
+                        stalls = 0;
+                        offset = next;
+                        progress(((offset as u128 * 100) / disk_len as u128) as u8);
+                    } else if !probe {
+                        stalls += 1;
+                    }
+                    probe = false;
+                }
+                status => return Err(SyncError::HttpError {
+                    status,
+                    message: if status == 404 { "Phiên tải lên đã hết hạn. Hãy tải lại sách." }
+                        else { "Drive không xác nhận tải lên." }.into(),
+                }),
+            }
+        };
+        if created.id.is_empty() || created.size.as_deref().and_then(|v| v.parse().ok()) != Some(disk_len) {
+            return Err(SyncError::DriveError("Kích thước tệp trên Drive không khớp.".into()));
         }
-
-        let created: DriveFileMeta = serde_json::from_slice(&put_resp.body)?;
+        progress(100);
         let created_id = created.id.clone();
         Ok(BookUploadHttpOutput {
             root_folder_id: root_id,
@@ -1732,5 +1789,24 @@ fn build_remote_book_filename(title: &str, book_id: &str) -> String {
         format!("{book_id}.pdf")
     } else {
         format!("{clean_slug}__{book_id}.pdf")
+    }
+}
+
+fn acknowledged_offset(range: Option<&str>, offset: u64, sent: u64, total: u64) -> Result<u64, SyncError> {
+    let next = match range {
+        None => Some(0),
+        Some(value) => value.trim().strip_prefix("bytes=0-")
+            .and_then(|last| last.parse::<u64>().ok())
+            .and_then(|last| last.checked_add(1)),
+    };
+    next.filter(|&n| n >= offset && n <= sent && n < total)
+        .ok_or_else(|| SyncError::DriveError("Drive trả về phạm vi dữ liệu không hợp lệ.".into()))
+}
+
+#[test]
+fn resumable_offsets_reject_backward_out_of_bounds_and_malformed_ranges() {
+    assert_eq!(acknowledged_offset(None, 0, 40, 80).unwrap(), 0);
+    for value in [None, Some("bytes=0-2"), Some("bytes=0-50"), Some("bytes=2-10"), Some("bytes=0-18446744073709551615")] {
+        assert!(acknowledged_offset(value, 10, 40, 80).is_err());
     }
 }

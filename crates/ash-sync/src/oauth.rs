@@ -454,6 +454,20 @@ pub fn sign_in_desktop_loopback_http_only(
     config: &OAuthBuildConfig,
     token_store: &dyn OAuthTokenStore,
 ) -> Result<SealedOAuthToken, SyncError> {
+    sign_in_desktop_cancelable(http, config, token_store, |_| true)
+}
+
+/// The last check atomically closes the cancellation window before exchanging the code.
+#[cfg(windows)]
+pub fn sign_in_desktop_cancelable(
+    http: &dyn SyncHttpClient,
+    config: &OAuthBuildConfig,
+    token_store: &dyn OAuthTokenStore,
+    allow: impl Fn(bool) -> bool,
+) -> Result<SealedOAuthToken, SyncError> {
+    if !allow(false) {
+        return Err(SyncError::OAuthCancelled);
+    }
     use std::io::{Read, Write};
     use std::net::TcpListener;
     use std::ptr::null;
@@ -508,6 +522,7 @@ pub fn sign_in_desktop_loopback_http_only(
     let deadline = Instant::now() + Duration::from_secs(180);
     let mut bad_attempts = 0usize;
     loop {
+        if !allow(false) { return Err(SyncError::OAuthCancelled); }
         if Instant::now() >= deadline {
             return Err(SyncError::OAuthFailed(
                 "timed out waiting for Google sign-in callback".into(),
@@ -518,11 +533,12 @@ pub fn sign_in_desktop_loopback_http_only(
             Ok((mut stream, _)) => {
                 // Inherit blocking semantics explicitly on Windows sockets after accept().
                 stream.set_nonblocking(false)?;
-                let _ = stream.set_read_timeout(Some(Duration::from_secs(2)));
+                stream.set_read_timeout(Some(Duration::from_millis(150)))?;
                 let conn_deadline = Instant::now() + Duration::from_secs(5);
                 let mut buf = Vec::with_capacity(4096);
                 let mut chunk = [0u8; 1024];
                 while buf.len() < 8192 && Instant::now() < conn_deadline {
+                    if !allow(false) { return Err(SyncError::OAuthCancelled); }
                     match stream.read(&mut chunk) {
                         Ok(0) => break,
                         Ok(n) => {
@@ -611,6 +627,7 @@ pub fn sign_in_desktop_loopback_http_only(
                     return Err(SyncError::OAuthFailed("missing authorization code".into()));
                 };
 
+                if !allow(true) { return Err(SyncError::OAuthCancelled); }
                 let exchange_now_ms = SystemTime::now()
                     .duration_since(UNIX_EPOCH)
                     .map(|d| i64::try_from(d.as_millis()).unwrap_or(i64::MAX))

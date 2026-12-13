@@ -100,6 +100,8 @@ pub struct GoogleApiHttpRequest {
     pub headers_json: Option<String>,
     pub body_base64: Option<String>,
     pub body_file_path: Option<String>,
+    pub body_offset: Option<u64>,
+    pub body_length: Option<u32>,
     pub dest_file_path: Option<String>,
     pub max_bytes: Option<u64>,
 }

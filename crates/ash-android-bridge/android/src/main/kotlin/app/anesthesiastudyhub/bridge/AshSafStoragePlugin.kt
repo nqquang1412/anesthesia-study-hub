@@ -169,9 +169,8 @@ class AshSafStoragePlugin(private val activity: Activity) : Plugin(activity) {
         }
 
         val scheme = uri.scheme
-        val authority = uri.authority ?: ""
         if (!SafValidators.isSupportedDocumentUri(scheme, uri.authority)) {
-            invoke.reject("Chỉ cho phép tệp $fileKindLabel lưu cục bộ trên máy qua SAF content:// (từ chối nguồn: ${scheme ?: "null"}://$authority)")
+            invoke.reject("Hãy tải tệp $fileKindLabel về máy, rồi chọn Bộ nhớ trong → Tải xuống trong trình chọn tệp Android.")
             return null
         }
 
@@ -310,7 +309,6 @@ class AshSafStoragePlugin(private val activity: Activity) : Plugin(activity) {
             for (uri in uris) {
                 val displayName = queryDisplayName(uri)
                 val scheme = uri.scheme
-                val authority = uri.authority ?: ""
                 if (!SafValidators.isSupportedDocumentUri(scheme, uri.authority)) {
                     errorsArr.put(
                         JSObject().apply {
@@ -319,7 +317,7 @@ class AshSafStoragePlugin(private val activity: Activity) : Plugin(activity) {
                             }
                             put(
                                 "reason",
-                                "Chỉ cho phép tệp PDF lưu cục bộ trên máy qua SAF content:// (từ chối nguồn: ${scheme ?: "null"}://$authority)",
+                                "Hãy tải tệp PDF về máy, rồi chọn Bộ nhớ trong → Tải xuống trong trình chọn tệp Android.",
                             )
                         },
                     )

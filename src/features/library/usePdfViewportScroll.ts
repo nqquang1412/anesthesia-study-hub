@@ -142,6 +142,7 @@ export function usePdfViewportScroll({
     pageIndex: number;
     offsetPermille: number;
     seq: number;
+    anchor?: { x: number; y: number; fractionX: number };
   } | null>(null);
   const [pageJumpInput, setPageJumpInput] = useState<string>(() =>
     String(clampPage(jumpToPage ?? 0, Math.max(1, bookPageCount)) + 1),
@@ -316,7 +317,12 @@ export function usePdfViewportScroll({
       return;
     }
     const offsetPx = Math.round((pendingScroll.offsetPermille / 1000) * slot.heightPx);
-    const targetTop = Math.max(0, slot.topPx - 12 + offsetPx);
+    const { anchor } = pendingScroll;
+    const targetTop = Math.max(0, slot.topPx - (anchor?.y ?? 12) + offsetPx);
+    if (anchor) {
+      const left = (container.scrollWidth - slot.widthPx) / 2;
+      container.scrollLeft = left + anchor.fractionX * slot.widthPx - anchor.x;
+    }
     suppressScrollSyncRef.current = true;
     container.scrollTop = targetTop;
     setPendingScroll(null);
@@ -593,16 +599,27 @@ export function usePdfViewportScroll({
   );
 
   const changeScale = useCallback(
-    (nextScale: number, immediateRender = true) => {
+    (nextScale: number, immediateRender = true, point?: { x: number; y: number }) => {
       const clamped = clampScale(nextScale);
       const curPage = visiblePageRef.current;
       const curOffset = scrollOffsetPermilleRef.current;
+      const el = scrollContainerRef.current;
+      const slot = el && point
+        ? pageLayoutSlots.slots.find((s) => s.topPx + s.heightPx >= el.scrollTop + point.y)
+        : undefined;
+      const anchor = el && point && slot ? {
+        ...point,
+        fractionX: (el.scrollLeft + point.x - (el.scrollWidth - slot.widthPx) / 2) / slot.widthPx,
+      } : undefined;
       scalePermilleRef.current = clamped;
       setScalePermille(clamped);
       setPendingScroll({
         bookId,
-        pageIndex: curPage,
-        offsetPermille: curOffset,
+        anchor,
+        pageIndex: slot?.pageIndex ?? curPage,
+        offsetPermille: el && point && slot
+          ? (el.scrollTop + point.y - slot.topPx) * 1000 / slot.heightPx
+          : curOffset,
         seq: ++scrollRequestSeqRef.current,
       });
       schedulePositionSave(curPage, curOffset, clamped);
@@ -622,7 +639,7 @@ export function usePdfViewportScroll({
         }, 90);
       }
     },
-    [bookId, schedulePositionSave, unmountedRef],
+    [bookId, schedulePositionSave, unmountedRef, scrollContainerRef, pageLayoutSlots],
   );
 
   const scrollIfDifferentPage = useCallback(

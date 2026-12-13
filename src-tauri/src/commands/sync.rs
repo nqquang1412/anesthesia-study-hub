@@ -152,10 +152,11 @@ impl AndroidBridgeHttpClient {
             .collect();
         let headers_json = Some(serde_json::to_string(&header_objects)?);
 
-        let (body_base64, body_file_path) = match request.body {
-            HttpBody::Empty => (None, None),
-            HttpBody::Bytes(bytes) => (Some(BASE64_STANDARD.encode(bytes)), None),
-            HttpBody::FilePath(path) => (None, Some(path.display().to_string())),
+        let (body_base64, body_file_path, body_offset, body_length) = match request.body {
+            HttpBody::Empty => (None, None, None, None),
+            HttpBody::Bytes(bytes) => (Some(BASE64_STANDARD.encode(bytes)), None, None, None),
+            HttpBody::FileSlice { path, offset, len } =>
+                (None, Some(path.display().to_string()), Some(offset), Some(len)),
         };
 
         let bridge_req = ash_android_bridge::GoogleApiHttpRequest {
@@ -164,6 +165,8 @@ impl AndroidBridgeHttpClient {
             headers_json,
             body_base64,
             body_file_path,
+            body_offset,
+            body_length,
             dest_file_path,
             max_bytes,
         };
@@ -615,11 +618,34 @@ pub async fn sync_import_local_zip(
     Ok(Some(report))
 }
 
+#[cfg(windows)]
+#[derive(PartialEq)]
+enum LoginPhase { Waiting, Cancelled, Exchanging }
+
+#[cfg(windows)]
+static DESKTOP_LOGIN: std::sync::Mutex<Option<(String, LoginPhase)>> = std::sync::Mutex::new(None);
+
+#[tauri::command]
+pub fn sync_google_cancel_sign_in(attempt: String) -> Result<bool, String> {
+    #[cfg(windows)]
+    if let Some((id, phase)) = DESKTOP_LOGIN.lock().map_err(|e| e.to_string())?.as_mut()
+        && *id == attempt && *phase == LoginPhase::Waiting
+    {
+        *phase = LoginPhase::Cancelled;
+        return Ok(true);
+    }
+    let _ = attempt;
+    Ok(false)
+}
+
 #[tauri::command]
 pub async fn sync_google_sign_in(
     app: tauri::AppHandle,
+    attempt: Option<String>,
     state: State<'_, AppState>,
 ) -> Result<SyncDeviceStatusDto, String> {
+    #[cfg(not(windows))]
+    let _ = attempt;
     let db_manager = Arc::clone(&state.db_manager);
     let layout = state.storage_layout.clone();
     let now_ms = super::current_epoch_ms()?;
@@ -631,8 +657,23 @@ pub async fn sync_google_sign_in(
             let cfg = oauth_build_config();
             let http = ash_sync::WinHttpClient::new();
             let store = ash_sync::WindowsDpapiTokenStore::new(layout.clone());
-            let token = ash_sync::sign_in_desktop_loopback_http_only(&http, &cfg, &store)
-                .map_err(|e| e.to_string())?;
+            {
+                let mut active = DESKTOP_LOGIN.lock().map_err(|e| e.to_string())?;
+                if active.is_some() { return Err("Đang chờ một lần đăng nhập khác.".into()); }
+                *active = Some((attempt.unwrap_or_default(), LoginPhase::Waiting));
+            }
+            let result = ash_sync::sign_in_desktop_cancelable(&http, &cfg, &store, |exchange| {
+                let Ok(mut active) = DESKTOP_LOGIN.lock() else { return false };
+                let Some((_, phase)) = active.as_mut() else { return false };
+                if *phase != LoginPhase::Waiting { return false; }
+                if exchange { *phase = LoginPhase::Exchanging; }
+                true
+            });
+            *DESKTOP_LOGIN.lock().map_err(|e| e.to_string())? = None;
+            let token = result.map_err(|e| match e {
+                ash_sync::SyncError::OAuthCancelled => "Đã hủy đăng nhập Google.".to_string(),
+                other => other.to_string(),
+            })?;
             db_manager.with_conn(|conn| {
                 ash_core::db::ensure_sync_device_state(conn, now_ms).map_err(|e| e.to_string())?;
                 ash_sync::persist_signed_in_device_state(conn, &token, now_ms)
@@ -883,6 +924,7 @@ pub async fn sync_drive_upload_book(
     app: tauri::AppHandle,
     state: State<'_, AppState>,
     book_id: String,
+    progress: tauri::ipc::Channel<u8>,
 ) -> Result<RemoteBookEntry, String> {
     let db_manager = Arc::clone(&state.db_manager);
     let layout = state.storage_layout.clone();
@@ -890,16 +932,22 @@ pub async fn sync_drive_upload_book(
 
     tokio::task::spawn_blocking(move || {
         with_drive_client(&app, &layout, |client, http, store| {
+            let epoch = db_manager.image_epoch.load(std::sync::atomic::Ordering::Acquire);
             let prepared = db_manager.with_conn(|conn| {
                 client
                     .prepare_book_upload(conn, &layout, &book_id, now_ms)
                     .map_err(|e| e.to_string())
             })?;
             let output = run_drive_http_phase(&app, &db_manager, http, store, true, now_ms, || {
-                client.execute_book_upload_http(&prepared, now_ms)
+                client.execute_book_upload_with_progress(&prepared, now_ms, |percent| {
+                    let _ = progress.send(percent);
+                })
             })
             .map_err(|e| e.to_string())?;
             db_manager.with_conn(|conn| {
+                if db_manager.image_epoch.load(std::sync::atomic::Ordering::Acquire) != epoch {
+                    return Err("Kho dữ liệu đã thay đổi trong khi tải sách lên.".into());
+                }
                 client
                     .commit_book_upload(conn, &prepared, &output, now_ms)
                     .map_err(|e| e.to_string())
@@ -946,4 +994,16 @@ pub async fn sync_drive_download_book(
     })
     .await
     .map_err(|e| format!("join sync_drive_download_book failed: {e}"))?
+}
+
+#[cfg(all(test, windows))]
+#[test]
+fn desktop_cancellation_is_scoped_to_the_waiting_attempt() {
+    *DESKTOP_LOGIN.lock().unwrap() = Some(("current".into(), LoginPhase::Waiting));
+    assert!(!sync_google_cancel_sign_in("old".into()).unwrap());
+    assert!(sync_google_cancel_sign_in("current".into()).unwrap());
+    assert!(!sync_google_cancel_sign_in("current".into()).unwrap());
+    *DESKTOP_LOGIN.lock().unwrap() = Some(("next".into(), LoginPhase::Exchanging));
+    assert!(!sync_google_cancel_sign_in("next".into()).unwrap());
+    *DESKTOP_LOGIN.lock().unwrap() = None;
 }

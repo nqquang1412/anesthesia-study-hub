@@ -10,6 +10,7 @@ vi.mock('../../lib/tauriApi', () => ({
     syncExportLocalZip: vi.fn(),
     syncImportLocalZip: vi.fn(),
     syncGoogleSignIn: vi.fn(),
+    syncGoogleCancelSignIn: vi.fn(),
     syncGoogleSignOut: vi.fn(),
     syncGoogleRunNow: vi.fn(),
     syncResumeAfterRestore: vi.fn(),
@@ -91,6 +92,39 @@ afterEach(async () => {
 });
 
 describe('SyncAndBackupPanel', () => {
+  it('cancels only the pending Windows login while the panel is busy', async () => {
+    mockedApi.syncGetStatus.mockResolvedValue(makeStatus({ oauthConfigured: true }));
+    let cancel!: (reason: string) => void;
+    mockedApi.syncGoogleSignIn.mockImplementationOnce(() => new Promise((_, reject) => { cancel = reject; }));
+    mockedApi.syncGoogleCancelSignIn.mockImplementationOnce(async () => {
+      cancel('Đã hủy đăng nhập Google.');
+      return true;
+    });
+    await act(async () => { root!.render(<SyncAndBackupPanel platform="windows" />); });
+    const click = (id: string) => container!.querySelector<HTMLButtonElement>(`[data-testid="${id}"]`)!.click();
+    await act(async () => click('sync-google-signin-btn'));
+    await act(async () => click('sync-google-cancel-btn'));
+    expect(mockedApi.syncGoogleCancelSignIn).toHaveBeenCalledWith(mockedApi.syncGoogleSignIn.mock.calls[0][0]);
+    expect(container!.textContent).toContain('Đã hủy đăng nhập Google.');
+    expect(container!.querySelector('[data-testid="sync-google-cancel-btn"]')).toBeNull();
+  });
+
+  it('shows confirmed upload progress and clears it after an error', async () => {
+    mockedApi.syncGetStatus.mockResolvedValue(makeStatus({ oauthConfigured: true, hasSealedToken: true, syncStatus: 'ready' }));
+    mockedApi.libraryListBooks.mockResolvedValue([{ id: 'id', title: 'QA', pageCount: 2 } as import('../../lib/tauriApi').LibraryBook]);
+    let fail!: (reason: string) => void;
+    mockedApi.syncDriveUploadBook.mockImplementationOnce((_, notify) => {
+      notify?.(45);
+      return new Promise((_, reject) => { fail = reject; });
+    });
+    await act(async () => { root!.render(<SyncAndBackupPanel platform="android" />); });
+    await act(async () => container!.querySelector<HTMLButtonElement>('[data-testid="sync-drive-upload-book-btn"]')!.click());
+    expect(container!.querySelector('progress')?.value).toBe(45);
+    await act(async () => fail('Lỗi mạng'));
+    expect(container!.querySelector('progress')).toBeNull();
+    expect(container!.textContent).toContain('Lỗi mạng');
+  });
+
   it('renders_unconfigured_oauth_without_credential_inputs_and_handles_local_zip_sync', async () => {
     const onDataChanged = vi.fn();
     mockedApi.syncExportLocalZip.mockResolvedValue({

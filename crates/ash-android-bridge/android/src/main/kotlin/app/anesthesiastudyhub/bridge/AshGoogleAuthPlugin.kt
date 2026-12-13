@@ -41,6 +41,8 @@ internal class GoogleApiRequestArgs {
     var headersJson: String? = null
     var bodyBase64: String? = null
     var bodyFilePath: String? = null
+    var bodyOffset: Long? = null
+    var bodyLength: Long? = null
     var destFilePath: String? = null
     var maxBytes: Long? = null
 }
@@ -182,16 +184,21 @@ class AshGoogleAuthPlugin(private val activity: Activity) : Plugin(activity) {
                     if (!bodyFile.isFile) {
                         throw IOException("Upload file does not exist")
                     }
-                    val len = bodyFile.length()
+                    val offset = requireNotNull(args.bodyOffset)
+                    val len = requireNotNull(args.bodyLength)
+                    require(offset >= 0 && len > 0 && offset <= bodyFile.length() - len)
                     conn.doOutput = true
                     conn.setFixedLengthStreamingMode(len)
                     conn.outputStream.use { out ->
                         FileInputStream(bodyFile).use { input ->
                             val buf = ByteArray(64 * 1024)
-                            while (true) {
-                                val read = input.read(buf)
-                                if (read <= 0) break
+                            input.channel.position(offset)
+                            var remaining = len
+                            while (remaining > 0) {
+                                val read = input.read(buf, 0, minOf(remaining, buf.size.toLong()).toInt())
+                                if (read <= 0) throw IOException("Unexpected EOF reading PDF")
                                 out.write(buf, 0, read)
+                                remaining -= read
                             }
                             out.flush()
                         }
@@ -203,6 +210,10 @@ class AshGoogleAuthPlugin(private val activity: Activity) : Plugin(activity) {
                         out.write(bodyBytes)
                         out.flush()
                     }
+                } else if (conn.requestMethod == "PUT") {
+                    conn.doOutput = true
+                    conn.setFixedLengthStreamingMode(0)
+                    conn.outputStream.close()
                 }
 
                 val status = conn.responseCode
