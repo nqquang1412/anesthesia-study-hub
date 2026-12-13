@@ -1,6 +1,6 @@
 # Handoff, Quy trình Kỹ thuật & TODO List — Anesthesia Study Hub RS
 
-> **Cập nhật ngày 13/12/2026** · Đã triển khai ba tính năng [sau Wave 3](./specs/2026-12-13-post-wave-3-study-filters-goals-and-practice-design.md) đến `6589a04`. [Đặc tả Cross-Book FTS5](./specs/2026-12-13-wave-4-phase-2-cross-book-fts5-design.md) của Wave 4, Chặng 2 đang chờ PO duyệt. Bản phát hành hiện tại vẫn là Wave 0.
+> **Cập nhật ngày 13/12/2026** · Đã triển khai ba tính năng [sau Wave 3](./specs/2026-12-13-post-wave-3-study-filters-goals-and-practice-design.md) đến `6589a04`. [Đặc tả Cross-Book FTS5](./specs/2026-12-13-wave-4-phase-2-cross-book-fts5-design.md) của Wave 4, Chặng 2 đã được PO duyệt và triển khai tới `b75b782`. Còn mở cổng sao lưu dưới 1 giây trên giả lập Android. Bản phát hành hiện tại vẫn là Wave 0.
 > **Ngôn ngữ làm việc (`PO-20`):** Trao đổi & tài liệu tiếng Việt; giữ nguyên thuật ngữ y khoa và định danh kỹ thuật tiếng Anh (`FSRS-5`, `SAF`, `PDFium`, `OAuth`, `non-CDS`, v.v.).  
 > **Mục đích:** Tài liệu bàn giao sống để Codex hoặc bất kỳ AI agent / kỹ sư nào mở repo lên là nắm ngay hiện trạng, cách build/test an toàn, các bug đang mở và thứ tự việc cần làm.
 
@@ -12,11 +12,17 @@
 - **Nhánh phát hành** là `main` tại `f841e41` khi rà soát ngày 13/12. Mã Wave 1 ở `0084f62` trên `feat/ui-v2-wave-1-tokens`, đã bao gồm P0. Chưa đưa Wave 1 lên `main`.
 - **Tag & Phiên bản:** Tag gần nhất `v0.1.0`; `version` trong `package.json`, `src-tauri/Cargo.toml` và `src-tauri/tauri.conf.json` vẫn giữ nguyên `"0.1.0"` theo quyết định hiện tại của Product Owner (`PO`).
 
-### Wave 4 · Chặng 2 · Bản đề xuất Cross-Book FTS5
+### Wave 4 · Chặng 2 · Cross-Book FTS5 · `b75b782`
 
-Nhánh `codex/wave-4-cross-book-spec` tách từ `7b3a98e`. Đã đối chiếu ảnh 02 và 05, luồng Tìm nhanh, PDFium, Exam thật và nháp, sao lưu và khôi phục. [Đặc tả chờ duyệt](./specs/2026-12-13-wave-4-phase-2-cross-book-fts5-design.md) đề xuất tìm theo cụm, xem trước không ghi tiến độ và đo p95 phía Rust gồm trích đoạn. Chưa thay đổi ứng dụng, build hay phát hành.
+PO duyệt [đặc tả](./specs/2026-12-13-wave-4-phase-2-cross-book-fts5-design.md) tại `0c93e3f` ngày 13/12/2026. Nhánh `codex/wave-4-cross-book` đã triển khai cache và checkpoint (`3b6343e`), PDFium (`a08390c`), IPC và Exam (`6c9bc49`), Tìm nhanh và trình đọc (`bdef420`), tối ưu sao lưu (`07aea05`, `317b748`) và sửa vòng đời WebView, trình đọc (`7797d46`, `b75b782`). Chưa merge, chưa phát hành.
 
-Thử SQL trong RAM trên bản sao QA của 6 PDF, 13.078 trang. Cả `te tuy song` và `tê tủy sống` đều khớp 622 trang theo cụm. Xem cách đo và giới hạn ở Mục 6 của đặc tả. Bằng chứng cục bộ trong `target/w4-spec/`. Chưa nghiệm thu hiệu năng trên Windows hoặc Android.
+- Dùng **Ctrl+K** hoặc kính lúp → **Trong giáo trình**. Tìm cụm có/không dấu, lọc theo sách, xem trước không ghi vị trí đọc, mở đúng trang và tô tạm vùng khớp. Cache `db/pdf_search_cache.sqlite` phiên bản 3 có thể tạo lại, tách khỏi DB học Schema v1. Worker tiếp tục từ checkpoint, tạm dừng khi vào nền hoặc thi.
+- Đã lập đủ 13.078 trang trong 6 PDF trên mỗi nền tảng, gồm 5 trang không có chữ và 0 lỗi. Hai cách gõ trả đúng cùng tập 623 trang “tê tủy sống” và 2.630 trang “đường thở”. Số liệu Python trong Mục 6 của đặc tả dùng đường trích khác. Xem Mục 8 để đối chiếu.
+- Trên bản `317b748`, p95 Rust cao nhất trong 8 truy vấn đã làm nóng là **4,913 ms trên Windows** và **5,306 ms trên Android**. ZIP tự động với cache đầy mất 590,1–603,5 ms và 715,9–773 ms. DB trong ZIP tự động dùng DEFLATE mức 1 nên ZIP tăng từ khoảng 21,95 lên 33,42 MB. Giữ kiểm tra toàn vẹn, khóa ngoại và SHA-256. Bốn ZIP mẫu đều đủ 49 tệp theo manifest, không kèm cache.
+- **Chưa nghiệm thu trọn Chặng 2.** Cache trống trên giả lập có lượt 1.234,6 ms. Thử lại khi khởi động nguội trên `b75b782` mất 1.380,3 / 746 / 730,8 ms. Tiếp tục đo riêng thời gian sao chép SQLite, kiểm tra, nén và đồng bộ xuống đĩa. Giữ ngưỡng < 1 giây và toàn bộ kiểm tra an toàn.
+- Đã gọi trực tiếp cả 5 IPC dữ liệu khi Exam chính thức và nháp trên hai nền tảng, đều nhận `exam_active` kể cả sau khi tải lại WebView. Tìm lại được sau khi hết giờ. Đã thử dừng và mở lại khi đang lập chỉ mục. Ở 412 dp, chạm kết quả ẩn bàn phím ảo, Back về danh sách rồi đóng hộp thoại. Ma trận giao diện tại `7797d46` đạt 45/45 tổ hợp trên 390/412 dp và 768/1024/1280 CSS px, ba chế độ × ba trạng thái. Tương phản tối thiểu 4,566:1, vùng chạm mobile ≥ 48 dp, không tràn ngang. Sau sửa `b75b782` đã mở liên tiếp 6/6 sách trên mỗi nền tảng, thấy vùng tô trong khung đọc ở cả 12 lượt.
+- Rust **178/178**, Clippy toàn workspace `-D warnings`, TypeScript và Vitest **159/159** trong 20 tệp đều đạt. Kiểm tra offline đạt 11 tệp, 8 WOFF2. Vite cảnh báo JS 628,70 kB. Đã thử ZIP, rollback và Drive giả lập. Chưa chạy Drive thật, Android thật, ARM64 hay cổng phân phối. Chưa thử trực tiếp mọi tổ hợp thay kho khi đang xem trước hoặc bắt đầu thi giữa lúc đang dựng ảnh.
+- Bản QA riêng ở `target/w4-qa/`, kho Windows tại `data/qa/w4-isolated/data/`. SHA-256 của `windows/ash-app.exe` là `0C4D83A50A34FCB5CF068BD122B9AE77101FBF84CC2E5417E82A6052D94D6CDA`. SHA-256 của `w4.apk` là `37C2A78D579FC855D987A9226EDDD08523547B33C404C4B8B139FF2A09D57D76`. APK x86_64 dùng Rust release, chữ ký debug v2 và package `app.anesthesiastudyhub.rs.w4qa` trên giả lập API 35. Đã xác minh chữ ký và đối chiếu SHA-256 bản cài. Bản phân phối Wave 0 không thay đổi.
 
 ### Sau Wave 3 · Mục tiêu ôn, bộ lọc và luyện nháp · `6589a04`
 
@@ -231,6 +237,11 @@ Các lượt thử dùng kho QA trống tách biệt, không đăng nhập hoặ
 
 ## 5. Bug Đã Phát hiện & Hạn chế Hiện tại (`Known Bugs & Limitations`)
 
+### Wave 4 · Chặng 2
+
+- Đã sửa trích chữ bị cắt, cuộn lệch vùng khớp khi cập nhật kích thước trang, kết quả mở đến muộn và worker tạm dừng sau khi WebView tạo lại. Đã sửa việc còn giữ hai sách sau khi rời Thư viện làm mất xem trước ở sách thứ ba. Khi hai tài liệu thực sự đang dùng, vẫn hoãn việc nền và cho mở trực tiếp theo đặc tả.
+- Còn theo dõi thời gian tạo ZIP tự động lúc khởi động nguội trên giả lập và độ trễ truy vấn đầu tiên. Xem số đo ở Mục 1 và Mục 8 của đặc tả.
+
 ### Đã sửa và kiểm thử tự động tại `62c5488`
 
 - `settingsTabSeq` giúp mở lại Học liệu sau khi đổi tab thủ công. Test đi từ Dashboard rồi mở lại bằng `Ctrl+K`.
@@ -308,13 +319,14 @@ Theo [hệ thống thiết kế và cổng nghiệm thu](./design/2026-12-12-ui-
 - [x] **Duyệt đặc tả sau Wave 3.** PO đã duyệt cách đếm, mục tiêu, vòng đời nháp và IPC.
 - [x] **Triển khai và kiểm tra ba tính năng.** Đã hoàn thành mục tiêu ôn, lọc theo bài và “Đã thành thạo”, đếm tổ hợp, luyện nháp Tutor/Exam. Xem Mục 1 để biết phạm vi QA.
 - [x] **Soạn [đặc tả Cross-Book FTS5](./specs/2026-12-13-wave-4-phase-2-cross-book-fts5-design.md)** và thử truy vấn trên bản sao 6 giáo trình.
-- [ ] **Tiếp theo** — PO duyệt phạm vi tìm theo cụm, xem trước, cache và phép đo hiệu năng trước khi triển khai Chặng 2 theo Mục 7. Giữ cổng kiểm tra Android thật trước phát hành.
+- [x] **PO duyệt và đã triển khai Chặng 2** trên nhánh QA.
+- [ ] **Tiếp theo** — Xử lý các lượt sao lưu nguội vượt 1 giây trên giả lập, bổ sung tình huống QA còn thiếu ở Mục 1 rồi nghiệm thu lại. Chưa bắt đầu Chặng 3.
 
 ### P2 — Wave 4 theo lộ trình hậu-v1
 
 Mỗi chặng cần đặc tả và nghiệm thu riêng theo thứ tự sau.
 
-- [ ] **Chặng 2 (`v1.1`, ảnh 02 và 05)** — Cross-Book FTS5 qua `Ctrl+K` trên 6 giáo trình. Tìm tiếng Việt có/không dấu và mở đúng trang. Cache `pdf_search_cache.sqlite` tái tạo riêng trong thư mục DB cục bộ, loại khỏi sao lưu và Drive.
+- [ ] **Nghiệm thu Chặng 2 (`v1.1`, ảnh 02 và 05)** — Cross-Book FTS5 qua `Ctrl+K` trên 6 giáo trình. Tìm tiếng Việt có/không dấu và mở đúng trang. Cache `pdf_search_cache.sqlite` tái tạo riêng trong thư mục DB cục bộ, loại khỏi sao lưu và Drive.
 - [ ] **Chặng 3 (`v1.2`, ảnh 03)** — Weak-Spot, Leeches, Cram Mode, Error Taxonomy và Image Occlusion. Che kín 100% vùng hỏi, ẩn đáp án và Clinical Pearl tới khi mở, tách phân tích khỏi phiên ôn và bảo toàn FSRS khi luyện Cram.
 - [ ] **Chặng 4 (`v1.3`, ảnh 04 và 05)** — Lưu đồ OSCE và Sổ tay Công thức/Thuốc có nguồn trích dẫn, dùng hệ mét, cho chỉnh sửa và đồng bộ qua Drive. Luôn hiển thị banner `non-CDS`.
 

@@ -2,13 +2,13 @@
 
 Ngày 13/12/2026 · Mục tiêu `v1.1` · [Lộ trình hậu-v1](./2026-12-11-post-v1-roadmap-and-phase1-hardening-design.md) · [UI v2](../design/2026-12-12-ui-v2-design-system-and-rollout-plan.md) · [Bàn giao](../HANDOFF.md)
 
-**Bản đề xuất chờ PO duyệt.** Đối chiếu mã nguồn tại `7b3a98e`. Chưa triển khai trong ứng dụng. Phạm vi lần này gồm Rust, IPC, React và cache cục bộ. Giữ `anesthesia.sqlite` ở Schema v1, toàn bộ dữ liệu học, quy tắc Exam, FSRS-5 và hợp đồng đồng bộ hiện tại.
+**PO duyệt ngày 13/12/2026** tại `0c93e3f`, dựa trên mã nguồn `7b3a98e`. Đã triển khai trên `codex/wave-4-cross-book` đến `b75b782`. Xem Mục 8 để biết kết quả QA và phần còn mở. Phạm vi lần này gồm Rust, IPC, React và cache cục bộ. Giữ `anesthesia.sqlite` ở Schema v1, toàn bộ dữ liệu học, quy tắc Exam, FSRS-5 và hợp đồng đồng bộ hiện tại.
 
-## 1. Trải nghiệm cần duyệt
+## 1. Trải nghiệm đã duyệt
 
 Người học mở **Tìm nhanh**, gõ `te tuy song`, đọc trích đoạn có dấu từ nhiều sách, xem trang gốc rồi mở ngay vùng chứa cụm từ. Mọi thao tác hoạt động khi mất mạng. Sáu sách là bộ kiểm thử, số sách thực tế lấy từ Thư viện.
 
-| Thao tác | Hành vi đề xuất |
+| Thao tác | Hành vi |
 | --- | --- |
 | Mở `Ctrl+K` hoặc chạm kính lúp | Giữ [bảng lệnh hiện có](../../src/app/CommandPalette.tsx). Khi chưa gõ, giữ lệnh, điều hướng và sách. Khi có truy vấn, **Tất cả** hiển thị thêm tối đa ba trang PDF và lối vào **Trong giáo trình**. Giữ tìm tên sách, tác giả, bí danh, QBank và thẻ độc lập với cache |
 | Chọn **Trong giáo trình** | Giữ truy vấn. Hiện tên sách, nhãn trang, trích đoạn có đánh dấu và tiến độ chỉ mục. Cho lọc theo một sách hoặc tất cả. Mỗi kết quả là một trang, kể cả khi cụm từ xuất hiện nhiều lần. Số hiển thị là số trang đã tải, có **Xem thêm** khi còn kết quả |
@@ -17,7 +17,7 @@ Người học mở **Tìm nhanh**, gõ `te tuy song`, đọc trích đoạn có
 | Xem trước | Chỉ dựng trang đang chọn, vừa chiều ngang, cuộn tới cụm khớp đầu tiên. Giữ chữ và màu gốc của PDF. Chưa cập nhật sách đọc gần đây, lịch sử nhảy trang, tiến độ, highlight hoặc outbox. Nếu xem trước lỗi, vẫn cho mở trang khi sách còn hợp lệ |
 | Mở trang | Kiểm tra lại sách và quyền truy cập. Dùng `handleJumpToLibrary` trong [App](../../src/App.tsx) và mở rộng `LibraryJumpTarget` của [Thư viện](../../src/features/library/LibraryView.tsx) với vùng đánh dấu tạm. Tăng `seq` cả khi mở lại cùng trang. Chỉ từ đây mới dùng luồng lưu vị trí đọc hiện tại |
 
-Đề xuất tìm **cụm từ liền nhau** theo thứ tự gõ, bỏ qua khác biệt hoa thường và khoảng trắng. Không yêu cầu người học gõ dấu ngoặc kép. Từ có dấu phân biệt dấu, truy vấn hoàn toàn không dấu khớp cả hai dạng. Xem số liệu so sánh ở Mục 6. Chưa hỗ trợ OCR, EPUB, tìm các từ nằm rải rác, toán tử FTS, lưu trích dẫn, tạo ghi chú hay tìm toàn văn ghi chú từ ảnh 02. Giữ nguyên tìm trong một PDF và mọi đường mở dẫn chứng cũ.
+Tìm **cụm từ liền nhau** theo thứ tự gõ, bỏ qua khác biệt hoa thường và khoảng trắng. Không yêu cầu người học gõ dấu ngoặc kép. Từ có dấu phân biệt dấu, truy vấn hoàn toàn không dấu khớp cả hai dạng. Xem số liệu so sánh ở Mục 6. Chưa hỗ trợ OCR, EPUB, tìm các từ nằm rải rác, toán tử FTS, lưu trích dẫn, tạo ghi chú hay tìm toàn văn ghi chú từ ảnh 02. Giữ nguyên tìm trong một PDF và mọi đường mở dẫn chứng cũ.
 
 ### Trạng thái và khả năng truy cập
 
@@ -32,18 +32,18 @@ Người học mở **Tìm nhanh**, gõ `te tuy song`, đọc trích đoạn có
 3. Lọc sách hợp lệ trước giới hạn. Xếp theo `rank` FTS5 tăng dần rồi `rowid` để phá hòa. Đọc 21 dòng để trả tối đa 20 và xác định còn trang. Khi trình bày, nhóm theo sách có kết quả tốt nhất trước, giữ thứ tự khớp trong nhóm. **Xem thêm** nối theo khóa `(bookId, pageIndex)`, không làm đổi lựa chọn. Con trỏ gắn với truy vấn, bộ lọc và phiên bản tập kết quả. Nếu có lô mới khi bấm **Xem thêm**, lấy lại từ đầu tới giới hạn mới trong cùng một lần đọc, giữ trang đang chọn và vị trí cuộn nếu còn. Khi người học đang đọc, chỉ cập nhật tiến độ và cho **Làm mới**. Xóa ngay kết quả của sách đã mất hiệu lực.
 4. Trả trích đoạn ngắn quanh lần khớp đầu, tối đa 240 ký tự, ở dạng các phần `{text, matched}` lấy từ văn bản NFC. Kết xuất bằng React và `<mark>`. Không trả HTML, byte offset Rust hoặc nguyên văn cả trang qua IPC tìm kiếm.
 5. Định tuyến bằng `pageIndex` vật lý bắt đầu từ 0, kiểm tra nhỏ hơn `pageCount`. Ưu tiên nhãn PDF, nếu thiếu dùng số in dương `pageIndex + 1 - pageLabelOffset`, nếu không hợp lệ ghi “PDF trang N” với N bắt đầu từ 1. Khi nhãn khác số PDF, hiện cả hai. Không đảo nhãn thành chỉ số khi nhảy.
-6. Chỉ khi xem hoặc mở mới lấy layout trang. Ánh xạ token đã chuẩn hóa về span gốc và gộp hình chữ nhật chuẩn hóa theo dòng như [tìm trong sách](../../crates/ash-core/src/library/search.rs). Hàm hiện tại so chuỗi con, cần kiểm tra lại ranh giới token và dấu câu để tránh tô nhầm. Dùng lớp phủ tạm tách biệt với ghi chú, xóa khi đổi trang, đóng hoặc tìm lại. Nếu không tái tạo được vùng khớp, mở đúng trang và báo “Không định vị được cụm từ trên trang này”.
+6. Chỉ khi xem hoặc mở mới lấy layout trang. Ánh xạ token đã chuẩn hóa về span gốc và gộp hình chữ nhật chuẩn hóa theo dòng như [tìm trong sách](../../crates/ash-core/src/library/search.rs). Kiểm tra ranh giới token và dấu câu khi tính vùng khớp để tránh tô nhầm. Dùng lớp phủ tạm tách biệt với ghi chú, xóa khi đổi trang, đóng hoặc tìm lại. Nếu không tái tạo được vùng khớp, mở đúng trang và báo “Không định vị được cụm từ trên trang này”.
 
 ## 3. Cache và vòng đời sách
 
 [Thư viện](../../crates/ash-core/src/library/store.rs) và PDF cục bộ là nguồn dữ liệu gốc. Dùng kết nối SQLite riêng tại `StorageLayout.db_dir/pdf_search_cache.sqlite`, tương ứng `<project-root>/data/db/` trên Windows và `<filesDir>/ash_data/db/` trên Android. Không gắn cache vào kết nối chính. Đặt tệp tạm SQLite trong RAM, WAL và SHM cùng thư mục cache. Một tiến trình ghi, kết nối đọc riêng. Không lưu truy vấn, trích đoạn hoặc đường dẫn tuyệt đối vào log.
 
-| Thành phần đề xuất | Dữ liệu và bất biến |
+| Thành phần | Dữ liệu và bất biến |
 | --- | --- |
 | `index_books` | Khóa `book_id`, `file_sha256`, `page_count`, phiên bản thuật toán trích chữ, `indexed_page_count`, trạng thái, mã lỗi. Checkpoint là số trang liên tiếp đã xử lý từ đầu sách, cũng là chỉ số kế tiếp cần đọc |
 | `index_pages` | `rowid` số nguyên duy nhất, `UNIQUE(book_id, page_index)`, nhãn PDF nếu có, trạng thái `text`, `empty` hoặc `error`. Chỉ trang có chữ mới có bản ghi tương ứng trong FTS |
 | `page_fts` | FTS5 chứa `nfc` và `folded`, dùng cùng `rowid` với trang. Không lưu bitmap hoặc tọa độ mọi ký tự. Thêm, thay và xóa FTS trong cùng giao dịch với bảng trang và checkpoint |
-| Phiên bản | Phiên bản định dạng cache riêng. Mỗi thay đổi tập trang đã commit tăng bộ đếm dùng cho phân trang. Mỗi lần thay kho hoặc đặt lại cache tạo mã thế hệ mới để từ chối tác vụ cũ |
+| Phiên bản | Định dạng cache riêng phiên bản 3, độc lập với Schema v1 của dữ liệu học. Mỗi thay đổi tập trang đã commit tăng bộ đếm dùng cho phân trang. Mỗi lần thay kho hoặc đặt lại cache tạo mã thế hệ mới để từ chối tác vụ cũ |
 
 - **Khởi động, nhập sách, nhận qua ZIP/Drive/SAF.** Đối chiếu danh mục sau khi nghiệp vụ chính commit. Chỉ đọc đường dẫn do Rust lấy từ sách hợp lệ, nằm trong thư mục sách, không symlink hoặc reparse. Dùng mã băm lúc nhập, xác minh lại khi tệp thay đổi hoặc vừa khôi phục. Không băm lại toàn bộ kho mỗi lần mở Tìm nhanh. Tệp thiếu hoặc sai mã băm bị loại khỏi truy vấn ngay, hiển thị trạng thái cần bổ sung đúng PDF.
 - **Sửa metadata.** Đọc tên, tác giả và độ lệch trang hiện hành từ DB chính. Đổi tên hoặc độ lệch không gây trích chữ lại. Đổi nội dung, số trang hoặc phiên bản trích chữ làm mất hiệu lực các trang cũ của sách và đặt lại checkpoint. Xóa sách phải hủy việc đang chạy, giải phóng handle trước khi xóa tệp trên Windows và dọn cả dòng FTS. Nếu xóa thất bại, đối chiếu lại danh mục.
@@ -61,15 +61,16 @@ Người học mở **Tìm nhanh**, gõ `te tuy song`, đọc trích đoạn có
 
 ## 5. IPC và cách ly Exam
 
-Các tên sau là đề xuất mới. DTO dùng camelCase, mã lỗi ổn định để UI dịch sang tiếng Việt. Client không truyền SQL, đường dẫn tệp hoặc thời gian quyết định kết thúc Exam.
+DTO dùng camelCase, mã lỗi ổn định để UI dịch sang tiếng Việt. Client không truyền SQL, đường dẫn tệp hoặc thời gian quyết định kết thúc Exam.
 
 | IPC | Đầu vào | Kết quả |
 | --- | --- | --- |
-| `library_pdf_index_status` | Không có | Thế hệ, tình trạng từng sách, tổng số trang đã xử lý, trống, lỗi và tổng số trang. Chỉ hỏi khi hộp thoại đang mở, tối đa mỗi giây trong lúc lập chỉ mục |
-| `library_search_pdf_pages` | `query`, `bookId?`, `cursor?`, `requestId` | `requestId`, `generation`, `hits[]`, `nextCursor?`, `partial`, `replace` để phân biệt làm mới với nối thêm. Mỗi hit có `bookId`, phiên bản sách, `pageIndex`, nhãn trang và các phần trích đoạn |
+| `library_pdf_index_status` | Không có | Thế hệ, các sách bị chặn hoặc thiếu tệp và tiến độ từng sách. UI cộng số trang đã xử lý, trống, lỗi và tổng số trang. Chỉ hỏi khi hộp thoại đang mở, tối đa mỗi giây trong lúc lập chỉ mục |
+| `library_search_pdf_pages` | `query`, `bookId?`, `cursor?`, `requestId` | `requestId`, `generation`, `hits[]`, `nextCursor?`, `partial`, `replace` để phân biệt làm mới với nối thêm. `elapsedUs` đo thời gian Rust bằng micro giây. Mỗi hit có `bookId`, phiên bản sách, `pageIndex`, nhãn trang và các phần trích đoạn |
 | `library_preview_pdf_hit` | Thế hệ, phiên bản sách, `bookId`, `pageIndex`, `query`, `requestId` | Ảnh trang giới hạn kích thước qua phản hồi nhị phân và thông tin vùng khớp chuẩn hóa. Dùng một gói có độ dài phần đầu JSON và dữ liệu PNG. Không tạo URL tệp hoặc ghi ảnh ra đĩa |
 | `library_resolve_pdf_hit` | Cùng định danh kết quả và truy vấn | Xác minh lại trước khi mở, trả đích nhảy và các vùng khớp, không yêu cầu dựng ảnh xem trước |
-| `library_retry_pdf_index` | `bookId?` | Xếp lại trang lỗi hoặc thử mở lại cache đang tạm dừng, trả trạng thái. Không xóa chỉ mục lành của sách khác |
+| `library_retry_pdf_index` | `bookId?` | Xếp lại trang lỗi hoặc thử mở lại cache đang tạm dừng, trả xác nhận `()`. UI hỏi lại tiến độ. Không xóa chỉ mục lành của sách khác |
+| `library_pdf_index_visibility` | `visible` | Tín hiệu nội bộ từ WebView khi tạo lại, lấy tiêu điểm hoặc đổi trạng thái hiển thị. Chỉ điều khiển tạm dừng, không trả dữ liệu sách và không bỏ qua kiểm tra Exam |
 
 **Chặn ở cả Rust và giao diện.** Dùng [DbManager.with_practice](../../src-tauri/src/commands/spike.rs) theo thứ tự DB → nháp, kiểm tra cả `practice.exam_active` và `has_active_in_progress_exam` với giờ Rust như [tìm QBank](../../src-tauri/src/commands/slice1.rs). Kiểm tra trước khi chạy và trước khi trả dữ liệu, kể cả sau reload WebView. Nhả hai khóa trước mọi thao tác cache, chờ worker hoặc render. Khi lỗi kiểm tra, từ chối trả kết quả. Không dựa riêng vào `isExamFocused`. Giữ nguyên chính sách của IPC cũ.
 
@@ -95,7 +96,7 @@ Nếu bắt đầu Exam khi đang tìm, xóa ngay danh sách, truy vấn, vùng 
 
 **Giới hạn.** Đây là thử nghiệm SQL trong RAM. Chưa tính đọc đĩa, đối chiếu danh mục, tạo trích đoạn, IPC hay dựng ảnh. Cần kiểm tra lại tập trang và vị trí tô trong ứng dụng. Không dùng số đo này để đánh dấu đạt cổng 15 ms.
 
-## 7. Thứ tự triển khai và nghiệm thu sau khi duyệt
+## 7. Thứ tự triển khai và nghiệm thu
 
 | Bước | Phạm vi | Bằng chứng cần lưu |
 | --- | --- | --- |
@@ -105,8 +106,42 @@ Nếu bắt đầu Exam khi đang tìm, xóa ngay danh sách, truy vấn, vùng 
 | 4. Tìm nhanh và trình đọc | Desktop hai cột, mobile từng bước, lớp tô tạm | Vitest cho IME/229, phím điều hướng, Android Back, hủy và đổi nhanh kết quả. Kiểm thử tên sách, QBank, thẻ, tìm nội bộ, trích dẫn, tô sáng, liên kết, quay lại và nhảy lặp cùng trang |
 | 5. QA tích hợp | Windows Portable từ 1280 px, Android giả lập API 35 ở 390/412 dp, thử thêm 768/1024 px | Ba chế độ bề mặt, mở đúng vùng trên cả 6 sách, kiểm tra nhãn La Mã và offset khác 0, PDF 649,27 MiB, không tràn ngang, bàn phím ảo, tương phản, vùng chạm, khởi động lại khi ngoại tuyến |
 
-**Đề xuất đo cổng hiệu năng của lộ trình.** Chạy bản release trên từng nền tảng với cache trên đĩa đã hoàn chỉnh. Đo từ lúc Rust nhận lệnh đến khi có danh sách 20 kết quả đầu kèm trích đoạn, gồm kiểm tra Exam và danh mục. Yêu cầu p95 **dưới 15 ms** cho từng truy vấn ở Mục 6 và một truy vấn không khớp, 5 lần làm nóng rồi 30 lần đo. Báo riêng lần nguội, khi đang lập chỉ mục, thời gian qua IPC đến khi hiện danh sách và thời gian xem trước. Không gộp 120 ms chờ gõ vào phép đo Rust. Nếu vượt, ghi rõ phép đo và tối ưu trước khi nghiệm thu.
+**Cách đo cổng hiệu năng của lộ trình.** Chạy bản release trên từng nền tảng với cache trên đĩa đã hoàn chỉnh. Đo từ lúc Rust nhận lệnh đến khi có danh sách 20 kết quả đầu kèm trích đoạn, gồm kiểm tra Exam và danh mục. Yêu cầu p95 **dưới 15 ms** cho từng truy vấn ở Mục 6 và một truy vấn không khớp, 5 lần làm nóng rồi 30 lần đo. Báo riêng lần nguội, khi đang lập chỉ mục, thời gian qua IPC đến khi hiện danh sách và thời gian xem trước. Không gộp 120 ms chờ gõ vào phép đo Rust. Nếu vượt, ghi rõ phép đo và tối ưu trước khi nghiệm thu.
 
 Chạy sao lưu tự động thực sự tạo ZIP trên cùng kho với cache trống và đầy, kiểm tra mục tiêu **dưới 1 giây** của lộ trình. Kiểm tra manifest và nội dung ZIP, gói đồng bộ và Drive giả lập đều không có cache hoặc tệp phụ. Chạy `cargo test --workspace`, Clippy toàn workspace với `-D warnings`, `npx tsc --noEmit`, Vitest bỏ CI và kiểm tra build ngoại tuyến. Ghi số liệu, mốc và giới hạn vào HANDOFF. Android thật vẫn thuộc cổng trước phát hành.
 
 **Hoàn tác.** Tách commit theo từng bước. Nếu có hồi quy, dừng worker, đóng handle, hoàn tác các commit phụ thuộc theo thứ tự ngược. Bản cũ bỏ qua cache. Không cần hạ schema hoặc khôi phục dữ liệu học. Chỉ bắt đầu Chặng 3 sau khi Chặng 2 đạt nghiệm thu và có đặc tả riêng được duyệt.
+
+## 8. Kết quả QA ngày 13/12/2026
+
+**Phạm vi.** Nhánh `codex/wave-4-cross-book`, Windows Portable và giả lập API 35 x86_64 với Rust release, tài nguyên đóng gói và kho QA riêng. Đã đo bản `317b748` và sửa vòng đời trình đọc tại `b75b782`. Mốc build cuối và phần còn mở ở [HANDOFF](../HANDOFF.md). Các log trong `target/w4-qa/` chỉ có trên máy QA.
+
+**Lập chỉ mục.** Từ 0 trang sau khi đối chiếu tệp đến 13.078 trang của 6 sách mất khoảng 105,4 giây trên Windows và 125,4 giây trên giả lập, lấy mẫu mỗi giây khi hai ứng dụng cùng chạy. Cả hai có 5 trang trống, 0 trang lỗi. Tệp cache chính 172.785.664 byte, WAL 6.019.352 byte và SHM 32.768 byte mỗi nền tảng tại lần đo. Đỉnh bộ nhớ tiến trình ứng dụng lần lượt là 350,6 MiB (PeakWorkingSet) và 567,0 MiB (VmHWM). Đây là đỉnh toàn tiến trình, có cả thao tác sao lưu trước khi đo. Không suy ra riêng RAM của worker từ hai số này.
+
+**Tìm kiếm.** Duyệt hết các trang kết quả qua IPC, đối chiếu từng cặp sách và chỉ số trang. Có dấu và không dấu trả cùng 623 trang cho “tê tủy sống” và cùng 2.630 trang cho “đường thở”, không trùng. Mục 6 dùng `get_text_bounded()` trong Python. Ứng dụng dùng PDFium từ Rust và đọc lại từng ký tự khi kết quả trích hàng loạt bị cắt. Hai đường trích khác nhau nên giữ riêng kết quả thử nghiệm và kết quả trong ứng dụng.
+
+| Truy vấn | p95 Rust Windows (ms) | p95 Rust Android (ms) |
+| --- | ---: | ---: |
+| `te tuy song` | 3,357 | 3,572 |
+| `tê tủy sống` | 3,147 | 3,181 |
+| `duong tho` | 4,592 | 5,306 |
+| `đường thở` | 4,913 | 4,813 |
+| `malignant hyperthermia` | 1,266 | 1,313 |
+| `local anesthetic systemic toxicity` | 1,551 | 1,719 |
+| `rocuronium` | 1,807 | 1,622 |
+| `xqznevermatch` | 0,747 | 0,717 |
+
+Đo theo Mục 7, lấy mẫu thứ 29 sau sắp xếp. p95 cao nhất qua IPC đến khi WebView nhận dữ liệu là 6,4 và 10,7 ms. Lượt Rust đầu cho `te tuy song` sau khi hoàn tất chỉ mục là 4,753 và 24,621 ms, tách khỏi p95 đã làm nóng. Trong lúc lập chỉ mục, p95 Rust cao nhất của lượt lấy mẫu là 3,025 và 6,161 ms. Khi có thêm tải biên dịch đã quan sát truy vấn vượt 15 ms. Với cùng ảnh PNG 989.411 byte, trung vị của 12 lượt xem trước sau lần đầu là 66,4 và 85,5 ms qua IPC, chưa gồm khoảng đợi chọn 100 ms và giải mã ảnh.
+
+**Sao lưu tự động.** DB 104.271.872 byte. Mỗi lần đo tách ZIP ngày hiện hành khỏi thư mục sao lưu QA rồi gọi `backup_run_daily_auto_check`, xác nhận `created=true`. Thời gian gồm IPC. Không dùng lượt bỏ qua vì đã có ZIP cùng ngày.
+
+| Nền tảng | Cache trống (ms) | Cache đầy (ms) |
+| --- | --- | --- |
+| Windows | 652 / 590,1 / 602 | 596,6 / 590,1 / 603,5 |
+| Android giả lập | 1.234,6 / 738,6 / 719,1 và 704,9 / 707,8 / 726,6 | 754,5 / 715,9 / 773 |
+
+Đã bỏ thời gian ngủ giữa các lô bình thường, giữ chờ khi SQLite bận, tạm đặt `mmap_size` 128 MiB rồi khôi phục và nén bản sao khi kiểm tra toàn vẹn cùng khóa ngoại trên hai DB. Chỉ đổi tên ZIP tạm sau khi tất cả thành công. DEFLATE mức 1 cho DB trong ZIP tự động làm ZIP tăng từ khoảng 21,95 lên 33,42 MB. Kiểm tra manifest, kích thước và SHA-256 của 49 tệp trong mỗi ZIP mẫu ở bốn tổ hợp. Không có cache hay tệp phụ. Test ZIP thủ công có/không PDF và Drive giả lập cũng loại cache.
+
+**Chưa đạt ổn định ngưỡng sao lưu dưới 1 giây.** Lần đầu trên Android với cache trống vượt 234,6 ms. Thử thêm ba lần khởi động nguội ứng dụng tại `b75b782`, giữ chỉ mục ở 0 trang. Thời gian lần lượt là 1.380,3 / 746 / 730,8 ms. Cần tách thời gian từng bước của quá trình sao lưu để xác định nguyên nhân.
+
+**Điều hướng.** Tại `b75b782`, đã lọc và mở liên tiếp sáu sách từ kết quả “te tuy song” trên mỗi nền tảng. Tất cả 12 lượt đều xem trước được và vùng khớp nằm trong khung đọc. Từ lúc nhập đến khi phát hiện kết quả đầu tiên trên giao diện mất khoảng 141–204 ms trên Windows và 162–222 ms trên Android, riêng lượt Android đầu là 861 ms. Đo qua WebView với chu kỳ dò 60 ms, gồm 120 ms đợi gõ. Vitest kiểm tra nhãn La Mã, độ lệch trang khác 0, IME và mở lại cùng sách khi đang đóng.
