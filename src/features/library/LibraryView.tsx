@@ -2,6 +2,7 @@ import { ArrowLeft, BookOpen, Maximize2, Minimize2, PanelLeft } from 'lucide-rea
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ashApi,
+  type NormalizedRect,
   type LibraryBook,
   type LibraryBookmark,
   type LibraryHighlight,
@@ -17,6 +18,7 @@ export interface LibraryJumpTarget {
   pageIndex: number;
   highlightId?: string | null;
   seq?: number;
+  matchRects?: NormalizedRect[];
 }
 
 export interface LibraryViewProps {
@@ -73,6 +75,7 @@ export function LibraryView({
   const [bookmarks, setBookmarks] = useState<LibraryBookmark[]>([]);
   const [highlights, setHighlights] = useState<LibraryHighlight[]>([]);
 
+  const [matchRects, setMatchRects] = useState(jumpTarget?.matchRects);
   const [readerJumpPage, setReaderJumpPage] = useState<number | null>(
     jumpTarget?.pageIndex ?? null,
   );
@@ -149,6 +152,7 @@ export function LibraryView({
     }
     setSelectedBookId(jumpTarget.bookId);
     setReaderJumpPage(jumpTarget.pageIndex);
+    setMatchRects(jumpTarget.matchRects);
     setReaderJumpSeq((seq) => seq + 1);
     setActiveHighlightId(jumpTarget.highlightId ?? null);
     setMobileDrawerOpen(false);
@@ -393,6 +397,7 @@ export function LibraryView({
   };
 
   const handleSidebarJump = (pageIndex: number, highlightId?: string | null) => {
+    setMatchRects(undefined);
     setReaderJumpPage(pageIndex);
     setReaderJumpSeq((seq) => seq + 1);
     setActiveHighlightId(highlightId ?? null);
@@ -649,6 +654,7 @@ export function LibraryView({
                   }
                   jumpToPage={readerJumpPage}
                   jumpSeq={readerJumpSeq}
+                  matchRects={jumpTarget?.bookId === selectedBookId && readerJumpPage === jumpTarget?.pageIndex ? matchRects : undefined}
                   activeHighlightId={activeHighlightId}
                   externalHighlights={highlights}
                   externalBookmarks={bookmarks}

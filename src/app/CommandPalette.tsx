@@ -12,12 +12,14 @@ import {
 } from 'lucide-react';
 import { type KeyboardEvent as ReactKeyboardEvent, useEffect, useMemo, useRef, useState } from 'react';
 import { ashApi, type FtsSearchHit, type LibraryBook } from '../lib/tauriApi';
+import { CrossBookPanel, useCrossBook, type OpenPage } from './CrossBookSearch';
 import { type AppSection } from './AppShell';
 
 export interface CommandPaletteProps {
   isOpen: boolean;
   onClose: () => void;
   onSelectSection: (section: AppSection) => void;
+  onOpenPage?: OpenPage;
   onOpenBook: (bookId: string) => void;
   onOpenQuestion: (questionId: number) => void;
   onOpenFlashcard?: (flashcardId: string) => void;
@@ -51,6 +53,7 @@ export function CommandPalette({
   isOpen,
   onClose,
   onSelectSection,
+  onOpenPage,
   onOpenBook,
   onOpenQuestion,
   onOpenFlashcard,
@@ -75,6 +78,9 @@ export function CommandPalette({
   const [isSearchingFts, setIsSearchingFts] = useState<boolean>(false);
   const [searchError, setSearchError] = useState<string | null>(null);
   const [activeIndex, setActiveIndex] = useState<number>(0);
+
+  const pdf = useCrossBook(isOpen && !!query.trim(), isComposing ? '' : query, onOpenPage);
+  const inBooks = pdf.active && pdf.expanded;
 
   const setComposingState = (next: boolean) => {
     composingRef.current = next;
@@ -154,7 +160,7 @@ export function CommandPalette({
     if (!isOpen) {
       return;
     }
-    const trimmed = query.trim();
+    const trimmed = isComposing || inBooks ? '' : query.trim();
     if (!trimmed) {
       ftsSeqRef.current += 1;
       setFtsHits([]);
@@ -185,9 +191,10 @@ export function CommandPalette({
     }, 120);
 
     return () => {
+      ftsSeqRef.current++;
       window.clearTimeout(timer);
     };
-  }, [isOpen, query]);
+  }, [isOpen, query, isComposing, inBooks]);
 
   const items = useMemo<PaletteItem[]>(() => {
     const trimmed = query.trim();
@@ -359,6 +366,13 @@ export function CommandPalette({
     if (composingRef.current || isComposing || event.nativeEvent.isComposing || event.keyCode === 229) {
       return;
     }
+    if (inBooks && pdf.navigate(event.key)) { event.preventDefault(); return; }
+    if (inBooks && event.key !== 'Escape') return;
+    if (!items.length && event.key === 'Enter' && pdf.current) {
+      event.preventDefault();
+      pdf.choose(pdf.current);
+      return;
+    }
     if (event.key === 'ArrowDown') {
       if (items.length === 0) return;
       event.preventDefault();
@@ -373,7 +387,7 @@ export function CommandPalette({
       executeItem(items[activeIndex] ?? items[0]);
     } else if (event.key === 'Escape') {
       event.preventDefault();
-      onClose();
+      if (!pdf.back()) onClose();
     }
   };
 
@@ -392,7 +406,7 @@ export function CommandPalette({
   return (
     <dialog
       ref={dialogRef}
-      className="cmd-dialog"
+      className={inBooks ? 'cmd-dialog cb-expanded' : 'cmd-dialog'}
       aria-labelledby="cmdDialogTitle"
       onCancel={(event) => {
         if (composingRef.current || isComposing) {
@@ -400,7 +414,7 @@ export function CommandPalette({
           return;
         }
         event.preventDefault();
-        onClose();
+        if (!pdf.back()) onClose();
       }}
       onClose={() => {
         if (isOpen) {
@@ -433,7 +447,7 @@ export function CommandPalette({
           onKeyDown={handleKeyDown}
           placeholder="Tìm sách, câu hỏi hoặc thẻ ghi nhớ"
           aria-labelledby="cmdDialogTitle"
-          className="min-h-11 min-w-0 flex-1 bg-transparent text-sm outline-none"
+          className="min-h-12 min-w-0 flex-1 bg-transparent text-sm outline-none"
           style={{ color: 'var(--text-primary)' }}
         />
         <span id="cmdDialogTitle" className="sr-only">
@@ -454,6 +468,8 @@ export function CommandPalette({
         </button>
       </div>
 
+      {pdf.active && <CrossBookPanel model={pdf} books={books} />}
+      {!inBooks && <>
       <div
         className="flex items-center justify-between border-b px-4 py-1.5 text-xs"
         style={{
@@ -538,7 +554,7 @@ export function CommandPalette({
               </button>
             );
           })
-        ) : (
+        ) : pdf.hits.length || pdf.busy ? null : (
           <div className="flex flex-col items-center gap-4 px-4 py-8 text-center text-sm" style={{ color: 'var(--text-secondary)' }}>
             <p className="m-0">
               {learningItemCount === 0 && books.length === 0
@@ -553,6 +569,7 @@ export function CommandPalette({
           </div>
         )}
       </div>
+      </>}
     </dialog>
   );
 }

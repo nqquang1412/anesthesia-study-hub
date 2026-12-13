@@ -71,6 +71,15 @@ export function App() {
   const [theme, setTheme] = useState<'dark' | 'light'>(getInitialTheme);
   const [surfaceMode, setSurfaceMode] = useState<SurfaceMode>(getInitialSurfaceMode);
   const [serifReading, setSerifReading] = useState<boolean>(getInitialSerifReading);
+  useEffect(() => {
+    if (!isTauri()) return;
+    const update = () => {
+      void invoke('library_pdf_index_visibility', { visible: !document.hidden }).catch(() => {});
+    };
+    document.addEventListener('visibilitychange', update);
+    if (document.hidden) update();
+    return () => document.removeEventListener('visibilitychange', update);
+  }, []);
   const [paletteOpen, setPaletteOpen] = useState<boolean>(false);
   const paletteOpenRef = useRef<boolean>(paletteOpen);
   paletteOpenRef.current = paletteOpen;
@@ -234,7 +243,7 @@ export function App() {
   }, []);
 
   const handleJumpToLibrary = useCallback(
-    (bookId: string, pageIndex: number, highlightId?: string | null) => {
+    (bookId: string, pageIndex: number, highlightId?: string | null, matchRects?: LibraryJumpTarget["matchRects"]) => {
       if (isExamFocusedRef.current) {
         return;
       }
@@ -243,6 +252,7 @@ export function App() {
         bookId,
         pageIndex,
         highlightId: highlightId ?? null,
+        matchRects,
         seq: ++jumpSeqRef.current,
       });
       setSelectedQuestionId(null);
@@ -481,6 +491,10 @@ export function App() {
         isOpen={paletteOpen && !isExamFocused}
         onClose={() => setPaletteOpen(false)}
         onSelectSection={handleSelectSection}
+        onOpenPage={(id, page, highlight, rects) => {
+          handleJumpToLibrary(id, page, highlight, rects);
+          setPaletteOpen(false);
+        }}
         onOpenBook={handleOpenBookFromPalette}
         onOpenQuestion={handleOpenQuestionFromPalette}
         onOpenFlashcard={handleOpenFlashcardFromPalette}

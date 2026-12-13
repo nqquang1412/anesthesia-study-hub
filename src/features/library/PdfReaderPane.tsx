@@ -7,6 +7,7 @@ import {
   useState,
 } from 'react';
 import type {
+  NormalizedRect,
   LibraryBook,
   LibraryBookmark,
   LibraryHighlight,
@@ -41,6 +42,7 @@ export interface PdfReaderPaneProps {
   toolbarLeftSlot?: ReactNode;
   jumpToPage?: number | null;
   jumpSeq?: number;
+  matchRects?: NormalizedRect[];
   activeHighlightId?: string | null;
   externalHighlights?: readonly LibraryHighlight[];
   externalBookmarks?: readonly LibraryBookmark[];
@@ -60,6 +62,7 @@ export function PdfReaderPane({
   toolbarLeftSlot = null,
   jumpToPage = null,
   jumpSeq = 0,
+  matchRects,
   activeHighlightId = null,
   externalHighlights,
   externalBookmarks,
@@ -181,6 +184,7 @@ export function PdfReaderPane({
     compact,
     jumpToPage,
     jumpSeq,
+    jumpOffset: matchRects ? Math.max(0, (matchRects[0]?.y ?? 0) * 1000 - 95) : undefined,
     scrollContainerRef,
     unmountedRef,
     bookOpenGenRef,
@@ -253,6 +257,12 @@ export function PdfReaderPane({
     requestScrollToPageRef,
   });
 
+  const [temporary, setTemporary] = useState(matchRects);
+  useEffect(() => { setTemporary(matchRects); }, [matchRects, jumpSeq]);
+  useEffect(() => {
+    if (search.searchOpen || viewport.visiblePage !== jumpToPage) setTemporary(undefined);
+  }, [viewport.visiblePage, jumpToPage, search.searchOpen]);
+
   // Update inter-hook bridge refs
   clearNativeSelectionRef.current = annotations.clearNativeSelection;
   requestScrollToPageRef.current = viewport.requestScrollToPage;
@@ -315,6 +325,7 @@ export function PdfReaderPane({
         borderColor: 'var(--border)',
       }}
     >
+      {temporary?.length === 0 && <span role="status" className="px-3 py-1 text-xs">Không định vị được cụm từ trên trang này.</span>}
       <PdfReaderToolbar
         compact={compact}
         toolbarLeftSlot={toolbarLeftSlot}
@@ -442,7 +453,9 @@ export function PdfReaderPane({
               label: null,
             };
             const pageHighlights = annotations.highlightsByPage.get(idx) ?? [];
-            const pageSearchInfo = search.searchRectsByPage.get(idx);
+            const pageSearchInfo = idx === jumpToPage && temporary?.length
+              ? { rects: temporary, hasActiveHit: true }
+              : search.searchRectsByPage.get(idx);
 
             return (
               <PdfPageCanvas

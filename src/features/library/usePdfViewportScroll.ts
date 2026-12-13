@@ -30,6 +30,7 @@ export interface UsePdfViewportScrollOptions {
   compact: boolean;
   jumpToPage: number | null;
   jumpSeq: number;
+  jumpOffset?: number;
   scrollContainerRef: RefObject<HTMLDivElement | null>;
   unmountedRef: MutableRefObject<boolean>;
   bookOpenGenRef: MutableRefObject<number>;
@@ -54,6 +55,7 @@ export function usePdfViewportScroll({
   compact,
   jumpToPage,
   jumpSeq,
+  jumpOffset,
   scrollContainerRef,
   unmountedRef,
   bookOpenGenRef,
@@ -116,6 +118,8 @@ export function usePdfViewportScroll({
   const metricsByPage =
     metricsState.bookId === bookId ? metricsState.byPage : EMPTY_METRICS_BY_PAGE;
 
+  const jumpOffsetRef = useRef(jumpOffset ?? 0);
+  jumpOffsetRef.current = jumpOffset ?? 0;
   const [visiblePage, setVisiblePage] = useState<number>(() =>
     clampPage(jumpToPage ?? 0, Math.max(1, bookPageCount)),
   );
@@ -272,6 +276,31 @@ export function usePdfViewportScroll({
     [],
   );
 
+  // A late width or page-metrics update can move a distant page by thousands of pixels.
+  // Keep the selected match anchored until the reader navigates away or scrolls manually.
+  const anchored = useRef(false);
+  useLayoutEffect(() => {
+    anchored.current = jumpOffset !== undefined;
+  }, [bookId, jumpSeq, jumpOffset, jumpToPage]);
+  useLayoutEffect(() => {
+    const el = scrollContainerRef.current;
+    if (!el) return;
+    const release = () => { anchored.current = false; };
+    el.addEventListener('wheel', release);
+    el.addEventListener('pointerdown', release);
+    el.addEventListener('touchstart', release);
+    return () => {
+      el.removeEventListener('wheel', release);
+      el.removeEventListener('pointerdown', release);
+      el.removeEventListener('touchstart', release);
+    };
+  }, [scrollContainerRef]);
+  useLayoutEffect(() => {
+    if (!anchored.current || jumpToPage === null || openedBookKey !== bookId ||
+        visiblePageRef.current !== jumpToPage || !metricsByPage[jumpToPage]) return;
+    requestScrollToPage(bookId, jumpToPage, jumpOffsetRef.current);
+  }, [bookId, jumpToPage, openedBookKey, pageLayoutSlots, metricsByPage, requestScrollToPage]);
+
   // Apply pending scroll position synchronously after DOM & slot heights reflect latest scale/metrics/book
   useLayoutEffect(() => {
     if (!pendingScroll || pendingScroll.bookId !== bookId) {
@@ -386,7 +415,7 @@ export function usePdfViewportScroll({
         const resolvedOffset =
           !hasJump && openDto.position
             ? Math.max(0, Math.min(1000, openDto.position.scrollOffsetPermille))
-            : 0;
+            : jumpOffsetRef.current;
 
         if (!hasJump && openDto.position) {
           const nextZoom = clampScale(openDto.position.zoomPermille);
@@ -444,7 +473,7 @@ export function usePdfViewportScroll({
         scrollOffsetPermille: scrollOffsetPermilleRef.current,
       });
     }
-    requestScrollToPage(bookId, jumpToPage, 0, pageCount);
+    requestScrollToPage(bookId, jumpToPage, jumpOffsetRef.current, pageCount);
   }, [bookId, jumpToPage, jumpSeq, pageCount, pushNavBackEntry, requestScrollToPage]);
 
   // Lazy metrics fetch + prefetch adjacent pages on visiblePage / renderScalePermille change
