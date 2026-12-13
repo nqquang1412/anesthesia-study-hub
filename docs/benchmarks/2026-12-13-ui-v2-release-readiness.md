@@ -1,10 +1,10 @@
-# UI v2 · Chuẩn bị phát hành ngày 13/12/2026
+# UI v2 · Biên bản phát hành 0.2.0 R1
 
-**UI v2 0.2.0 chưa phát hành.** PO đã chốt phiên bản trên nhánh `codex/ui-v2-release-prep` tại `528906b`. Ứng viên mới nhất là `9b84ea3`, đã có đủ học liệu R1. Bản phát hành hiện tại vẫn là Wave 0 ở `main` (`f841e41`). Xem [HANDOFF](../HANDOFF.md).
+**[GitHub Release v0.2.0](https://github.com/jimmyngo1412-sv/anesthesia-study-hub-rs/releases/tag/v0.2.0)** · 14/12/2026. Bộ R1 được dựng từ `9b84ea3` và giữ nguyên mã phiên bản Android 2000. Xem [HANDOFF](../HANDOFF.md).
 
-## Ứng viên 0.2.0 R1 · 14/12/2026 · `9b84ea3`
+## Bộ phân phối 0.2.0 R1 · 14/12/2026 · `9b84ea3`
 
-**Dùng `dist-portable/ASH-0.2.0-R1/` và SHA256SUMS.txt đi kèm.** Bộ mới gồm [7 học liệu R1](./2026-12-13-ui-v2-content-review.md) theo quyết định của PO. Đã xác minh chữ ký v2 của cả hai APK, cùng chứng chỉ SHA-256 `B9ED651069E5503631D86B312342AC3D6B773DDD9E21F6AF04E1EB90380C0903` với Wave 0. Máy dựng chưa có chứng chỉ Authenticode phù hợp, EXE Windows chưa ký. Chưa phát hành công khai.
+**Dùng `dist-portable/ASH-0.2.0-R1/` và SHA256SUMS.txt đi kèm.** Bộ mới gồm [7 học liệu R1](./2026-12-13-ui-v2-content-review.md) theo quyết định của PO. Đã xác minh chữ ký v2 của cả hai APK, cùng chứng chỉ SHA-256 `B9ED651069E5503631D86B312342AC3D6B773DDD9E21F6AF04E1EB90380C0903` với Wave 0. Máy dựng chưa có chứng chỉ Authenticode phù hợp, EXE Windows chưa ký. Bản phát hành dành cho người có quyền truy cập kho riêng tư.
 
 | Tệp | Byte | SHA-256 |
 | --- | ---: | --- |

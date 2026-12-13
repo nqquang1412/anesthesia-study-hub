@@ -1,6 +1,6 @@
 # Handoff, Quy trình Kỹ thuật & TODO List — Anesthesia Study Hub RS
 
-> **Cập nhật ngày 14/12/2026** · Đã triển khai ba tính năng [sau Wave 3](./specs/2026-12-13-post-wave-3-study-filters-goals-and-practice-design.md) đến `6589a04`. [Đặc tả Cross-Book FTS5](./specs/2026-12-13-wave-4-phase-2-cross-book-fts5-design.md) của Wave 4, Chặng 2 đã đạt cổng QA khi đo riêng Windows và Android giả lập tại `1775b30`. Theo dõi một lượt Windows vượt ngưỡng khi chạy đồng thời. [Đặc tả Chặng 3](./specs/2026-12-13-wave-4-phase-3-flashcard-studio-design.md) đã được PO duyệt tại `33e34de` và triển khai đến `40dd30b` trên nhánh QA. [Đặc tả Chặng 4](./specs/2026-12-13-wave-4-phase-4-osce-and-handbook-design.md) được PO duyệt tại `52f119d` và đã có bản QA `2881d9a`. Bản phát hành hiện tại vẫn là Wave 0.
+> **Cập nhật ngày 14/12/2026** · Đã triển khai ba tính năng [sau Wave 3](./specs/2026-12-13-post-wave-3-study-filters-goals-and-practice-design.md) đến `6589a04`. [Đặc tả Cross-Book FTS5](./specs/2026-12-13-wave-4-phase-2-cross-book-fts5-design.md) của Wave 4, Chặng 2 đã đạt cổng QA khi đo riêng Windows và Android giả lập tại `1775b30`. Theo dõi một lượt Windows vượt ngưỡng khi chạy đồng thời. [Đặc tả Chặng 3](./specs/2026-12-13-wave-4-phase-3-flashcard-studio-design.md) đã được PO duyệt tại `33e34de` và triển khai đến `40dd30b` trên nhánh QA. [Đặc tả Chặng 4](./specs/2026-12-13-wave-4-phase-4-osce-and-handbook-design.md) được PO duyệt tại `52f119d` và đã có bản QA `2881d9a`. Bản phát hành hiện tại là [UI v2 0.2.0 R1](https://github.com/jimmyngo1412-sv/anesthesia-study-hub-rs/releases/tag/v0.2.0).
 > **Ngôn ngữ làm việc (`PO-20`):** Trao đổi & tài liệu tiếng Việt; giữ nguyên thuật ngữ y khoa và định danh kỹ thuật tiếng Anh (`FSRS-5`, `SAF`, `PDFium`, `OAuth`, `non-CDS`, v.v.).  
 > **Mục đích:** Tài liệu bàn giao sống để Codex hoặc bất kỳ AI agent / kỹ sư nào mở repo lên là nắm ngay hiện trạng, cách build/test an toàn, các bug đang mở và thứ tự việc cần làm.
 
@@ -9,12 +9,12 @@
 ## 1. Ảnh chụp Trạng thái Hiện tại (`2026-12-14`)
 
 - **Mốc mã nguồn P0** trên nhánh `codex/wave-0-p0` là `62c5488`, tách từ `main` tại `26e6edb`. Bản build dùng mã nguồn của mốc này trước khi tạo commit.
-- **Nhánh phát hành** là `main` tại `f841e41` khi rà soát ngày 13/12. Mã Wave 1 ở `0084f62` trên `feat/ui-v2-wave-1-tokens`, đã bao gồm P0. Chưa đưa Wave 1 lên `main`.
-- **Tag & Phiên bản:** Tag gần nhất `v0.1.0` thuộc Wave 0. PO đã chốt **0.2.0** cho UI v2 tại `528906b` trên `codex/ui-v2-release-prep`. Android dùng `versionCode=2000`, đọc thẳng từ `src-tauri/tauri.conf.json`. Chưa gắn tag 0.2.0.
+- **Nhánh phát hành** là `main`. Bản Wave 0 trước khi đưa UI v2 lên nhánh này ở `f841e41`. Mã ứng dụng R1 được dựng tại `9b84ea3`. Các thay đổi sau đó đến tag chỉ cập nhật tài liệu và phiếu duyệt.
+- **Phiên bản** [`v0.2.0`](https://github.com/jimmyngo1412-sv/anesthesia-study-hub-rs/releases/tag/v0.2.0) · UI v2 R1 · Android `versionCode=2000`. Giữ `v0.1.0` để đối chiếu.
 
 ### UI v2 · Bộ phân phối 0.2.0 ngày 14/12/2026
 
-**Ứng viên mới nhất 0.2.0 R1** tại `dist-portable/ASH-0.2.0-R1/`, mã ứng dụng `9b84ea3`. [Hướng dẫn](./guides/2026-12-14-ui-v2-0.2.0.md) · [Mã băm và kiểm chứng](./benchmarks/2026-12-13-ui-v2-release-readiness.md). Hai APK ký v2 đúng chứng chỉ, Windows Portable chưa ký Authenticode. Đạt `ANDROID_RELEASE_PASS=True` và `SLICE4_VERIFY_PASS=True`. Đã đối chiếu 7 tệp nhúng trên cả ba binary, chạy Windows hai lần và nâng cấp x86_64 trên giả lập API 35 cùng mã 2000. Giữ nguyên bộ cũ `dist-portable/ASH-0.2.0-candidate/` để đối chiếu. Chưa phát hành.
+**Bộ phát hành 0.2.0 R1** tại `dist-portable/ASH-0.2.0-R1/`, mã ứng dụng `9b84ea3`. [Hướng dẫn](./guides/2026-12-14-ui-v2-0.2.0.md) · [Mã băm và kiểm chứng](./benchmarks/2026-12-13-ui-v2-release-readiness.md). Hai APK ký v2 đúng chứng chỉ, Windows Portable chưa ký Authenticode. Đạt `ANDROID_RELEASE_PASS=True` và `SLICE4_VERIFY_PASS=True`. Đã đối chiếu 7 tệp nhúng trên cả ba binary, chạy Windows hai lần và nâng cấp x86_64 trên giả lập API 35 cùng mã 2000. Giữ nguyên bộ cũ `dist-portable/ASH-0.2.0-candidate/` để đối chiếu. Kho GitHub vẫn riêng tư.
 
 **PO duyệt 7 nội dung R1** ngày 14/12 và bỏ yêu cầu tên người duyệt cùng bằng chứng quyền sử dụng. [Hồ sơ](./benchmarks/2026-12-13-ui-v2-content-review.md) · [Phiếu](./review/2026-12-14-hoc-lieu-r1.html) · [Bản đọc](./review/2026-12-14-hoc-lieu-r1.md). Giữ mã băm từng payload. Hệ số Devine chỉ có hai lựa chọn, kiểm tra tại UI và Rust. Đã kiểm thử 26 ví dụ. Không gửi phiếu duyệt trong bộ cài.
 
@@ -375,7 +375,7 @@ Theo [hệ thống thiết kế và cổng nghiệm thu](./design/2026-12-12-ui-
 
 - [x] **Wave 0** — Nghiệm thu P0 và đưa lên `main`. Phạm vi thử sách trên Xiaomi và Windows ghi tại Mục 5.
 - [x] **Wave 1 — Token và AppShell.** Đạt theo phạm vi PO duyệt tại Mục 1. Cài đặt → Chung cho chọn Giấy ngà hoặc Thuần tối. Nếu chưa lưu lựa chọn, mặc định `hybrid` từ 768px và `uniform` dưới 768px. Giao diện sáng luôn dùng Ivory.
-- [ ] **Trước phát hành UI v2** — Kiểm tra lại trên Android thật cả ba chế độ, vùng chạm ≥ 48 dp, điều hướng Học liệu, bộ gõ và hai cờ thanh hệ thống. Đã đạt cổng tự động ngày 14/12, còn chờ nghiệm thu thực tế.
+- [x] Đã kiểm tra cả ba chế độ, vùng chạm ở Cài đặt, điều hướng Học liệu, Telex và hai cờ thanh hệ thống trên Xiaomi với bản trước R1. Bản R1 đã thử nâng cấp trên giả lập API 35.
 - [x] **Wave 2 — Tổng quan và Thiết lập phiên (06, 07).** Đạt cổng frontend tại `07b8fdd` theo Mục 1. Heatmap xanh mặc định 84 ngày, tùy chọn 182 ngày. Dự báo 7 ngày không cộng lại số quá hạn. Ghi rõ ôn nhanh tối đa 20 MCQ. Tách preset khỏi Exam/Tutor. Dùng `unanswered`, `dueSrs`, `incorrect`, `flagged` và `all`, chọn nhiều độ khó, số câu tùy chỉnh hoặc tất cả câu đến hạn. Giữ `keepCaseOrder` và `shuffle`. Đã thử dữ liệu trống, thiếu câu và bố cục Desktop ≥ 1280px, Mobile 390–412 CSS px.
 - [x] **Wave 3 — Bàn học, Monitor và Thư viện (01, 05).** Đạt tại `942d539` theo Mục 1. Windows Portable và Android giả lập đã thử trên kho riêng, gồm ca tuần tự và PDF 649,27 MiB. PO bỏ yêu cầu Xiaomi cho Wave 3.
 - [x] **Sau Wave 3 — Soạn [đặc tả nghiệp vụ](./specs/2026-12-13-post-wave-3-study-filters-goals-and-practice-design.md).** Đã mô tả hợp đồng dữ liệu, tương thích ngược, tác động đến đồng bộ, tình huống kiểm thử và hoàn tác.
@@ -385,7 +385,7 @@ Theo [hệ thống thiết kế và cổng nghiệm thu](./design/2026-12-12-ui-
 - [x] **PO duyệt và đã triển khai Chặng 2** trên nhánh QA.
 - [x] **Kiểm tra lại Chặng 2** — Đã đo riêng từng bước sao lưu, thử đổi kho và bắt đầu thi giữa lúc dựng ảnh trên Windows và giả lập.
 - [x] Đo lại sao lưu khi khởi động giả lập và biên dịch đồng thời. Có lượt quá 1 giây, xem báo cáo bên trên.
-- [ ] Giữ cổng hiệu năng mở đến khi đánh giá được độ trễ khi tải cao và kiểm chứng trên thiết bị thật.
+- [ ] Theo dõi độ trễ sao lưu khi máy bận. Trên Xiaomi, gói đo riêng đạt 9/9 lần dưới 1 giây. Hai ngoại lệ khi khởi động giả lập đồng thời được giữ trong biên bản.
 
 ### P2 — Wave 4 theo lộ trình hậu-v1
 
@@ -410,7 +410,9 @@ Mỗi chặng cần đặc tả và nghiệm thu riêng theo thứ tự sau.
 - [x] Ký APK ARM64 và x86_64, kiểm tra hai APK và Windows Portable bằng `verify-slice4-release.ps1` ngày 14/12.
 - [x] Nâng cấp bản ký ARM64 trên Xiaomi, kiểm tra kho trước và sau, thử Drive thật bằng dấu trang hai chiều theo phạm vi PO chọn.
 - [x] Đo 9 lượt IPC và xác minh 12 ZIP trên Xiaomi bằng gói tách biệt có cùng thư viện ARM64 với bản ký.
-- [ ] Kiểm tra bổ sung TalkBack, VNI, ngoại tuyến trên thiết bị và ghi nhận lần tạo mới tự động trên bản ký khi đủ điều kiện. Thử đăng nhập lại, thẻ, trạm, chuyển PDF gián đoạn và khôi phục trên kho thử riêng. Không thử thay kho hoặc ngắt mạng trên dữ liệu cá nhân.
+- [ ] Nghiệm thu bổ sung R1 trên ARM64 thật, gồm TalkBack, VNI, ngoại tuyến và lần tạo mới tự động trên bản ký. Chưa cài R1 lên Xiaomi.
+- [ ] Trên kho thử riêng, kiểm tra đăng nhập lại Drive, đồng bộ thẻ và trạm, chuyển PDF bị gián đoạn và khôi phục. Không thử thay kho hoặc ngắt mạng trên dữ liệu cá nhân.
+- [ ] Ký Authenticode ở lần đóng gói tiếp theo nếu có chứng chỉ Windows phù hợp. Không thay âm thầm tệp đã phát hành.
 
 ---
 
