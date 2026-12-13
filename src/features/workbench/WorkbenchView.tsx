@@ -310,7 +310,7 @@ export function WorkbenchView({
     <div className="flex h-full min-h-0 flex-col">
       {viewMode === 'session' && session.currentSession?.id.startsWith('practice:') && (
         <div className="practice-notice">
-          <span>Luyện nháp · Không đổi lịch ôn. Thoát ứng dụng sẽ mất phiên.</span>
+          <span>{session.currentSession.id.startsWith('practice:cram:') ? 'Ôn cấp tốc · Không cập nhật FSRS' : 'Luyện nháp · Không đổi lịch ôn. Thoát ứng dụng sẽ mất phiên.'}</span>
           <button type="button" className="secondary-btn" disabled={session.isSessionBusy}
             onClick={() => void handleFinishSession(true)}>
             {session.currentSession.status === 'submitted' ? 'Đóng kết quả' : 'Bỏ phiên nháp'}

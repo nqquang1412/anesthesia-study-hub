@@ -33,7 +33,7 @@ pub enum PracticeAction {
 }
 
 #[derive(Default)]
-pub struct PracticeStore(Option<Practice>);
+pub struct PracticeStore(Option<Practice>, pub(crate) Option<crate::studio::CardCram>);
 
 struct Practice {
     row: SessionRow,
@@ -45,7 +45,7 @@ type Result<T> = std::result::Result<T, StudySessionError>;
 
 impl PracticeStore {
     pub fn is_open(&self) -> bool {
-        self.0.is_some()
+        self.0.is_some() || self.1.is_some()
     }
 
     pub fn exam_active(&mut self, conn: &Connection, now: i64) -> Result<bool> {
@@ -71,8 +71,23 @@ impl PracticeStore {
                 "Hãy mở lại hoặc đóng phiên nháp hiện tại.",
             ));
         }
+        session_deadline(&input, now)?;
+        let (selected, _) = choose_questions(conn, &input, now)?;
+        self.begin(conn, input, knowledge, now, selected, "practice:")
+    }
+
+    fn begin(
+        &mut self,
+        conn: &Connection,
+        input: CreateStudySessionInput,
+        knowledge: &KnowledgeIndex,
+        now: i64,
+        selected: Vec<CandidateQuestion>,
+        prefix: &str,
+    ) -> Result<StudySessionStateDto> {
         let deadline = session_deadline(&input, now)?;
-        let (selected, total) = choose_questions(conn, &input, now)?;
+        let total = i32::try_from(selected.len())
+            .map_err(|_| StudySessionError::InvalidInput("too many items"))?;
         let mut metadata = conn.prepare(
             "SELECT q.external_id, c.step_count FROM questions q
             LEFT JOIN clinical_case_revisions c ON c.id = ?2 WHERE q.id = ?1",
@@ -99,7 +114,7 @@ impl PracticeStore {
             });
         }
         let row = SessionRow {
-            id: format!("practice:{}", Uuid::new_v4()),
+            id: format!("{prefix}{}", Uuid::new_v4()),
             mode: input.mode,
             title: input
                 .title
@@ -132,6 +147,67 @@ impl PracticeStore {
         let dto = practice.render(conn, knowledge)?;
         self.0 = Some(practice);
         Ok(dto)
+    }
+
+    pub fn cram_questions(
+        &mut self,
+        conn: &Connection,
+        ids: &[String],
+        confirmation: Option<&crate::studio::Plan>,
+        index: &KnowledgeIndex,
+        now: i64,
+    ) -> Result<crate::studio::Plan> {
+        use std::collections::HashSet;
+        if self.is_open() || crate::cram::exam_open(conn)? {
+            return Err(StudySessionError::InvalidInput(
+                "Hãy kết thúc phiên đang mở.",
+            ));
+        }
+        let input = CreateStudySessionInput {
+            mode: StudyMode::Tutor,
+            title: Some("Ôn cấp tốc".into()),
+            pool: Default::default(),
+            module_external_ids: vec![],
+            lesson_external_ids: vec![],
+            difficulties: vec![],
+            question_limit: None,
+            keep_case_order: true,
+            shuffle: false,
+            time_limit_seconds: None,
+        };
+        let wanted: HashSet<_> = ids.iter().collect();
+        let mut all = load_candidates(conn, &input, now)?;
+        let chosen = |q: &CandidateQuestion| wanted.contains(&q.question_id.to_string());
+        let count = all.iter().filter(|q| chosen(q)).count();
+        let cases: HashSet<_> = all
+            .iter()
+            .filter(|q| chosen(q))
+            .filter_map(|q| q.case_revision_id)
+            .collect();
+        all.retain(|q| chosen(q) || q.case_revision_id.is_some_and(|c| cases.contains(&c)));
+        let selected = select_session_items(all, true, false, None);
+        let mut plan = crate::studio::Plan {
+            items: selected
+                .iter()
+                .map(|q| (q.question_id.to_string(), q.revision_id))
+                .collect(),
+            removed: wanted.len() - count,
+            added: selected.len() - count,
+            session: None,
+        };
+        if let Some(expected) = confirmation {
+            if expected != &plan || selected.is_empty() {
+                return Err(StudySessionError::InvalidInput(
+                    "Danh sách đã thay đổi. Hãy chọn lại.",
+                ));
+            }
+            plan.session = Some(
+                self.begin(conn, input, index, now, selected, "practice:cram:")?
+                    .session
+                    .id,
+            );
+        }
+        Ok(plan)
     }
 
     pub fn get(

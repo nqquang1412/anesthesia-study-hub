@@ -1277,3 +1277,27 @@ fn studio_uses_last_five_distinct_attempts_and_inclusive_window() {
     assert_eq!(report(&mut conn,filter(),end).unwrap().total,1);
     assert_eq!(report(&mut conn,filter(),end+1).unwrap().total,0);
 }
+
+#[test]
+fn cram_expands_cases_rechecks_selection_and_never_writes() {
+    use ash_core::qbank::session::practice::{PracticeAction, PracticeStore};
+    let (_tmp, conn, knowledge) = setup_gmhs_and_knowledge();
+    let id: i64 = conn.query_row("SELECT question_id FROM question_revisions WHERE case_revision_id IS NOT NULL LIMIT 1", [], |r|r.get(0)).unwrap();
+    let ids = vec![id.to_string(), "missing".into()];
+    let now = 1_750_000_000_000;
+    let mut store = PracticeStore::default();
+    conn.pragma_update(None, "query_only", true).unwrap();
+    let before = conn.total_changes();
+    let mut plan = store.cram_questions(&conn, &ids, None, &knowledge, now).unwrap();
+    assert!(plan.added > 0);
+    assert_eq!(plan.removed,1);
+    plan.added += 1;
+    assert!(store.cram_questions(&conn,&ids,Some(&plan),&knowledge,now).is_err());
+    plan.added -= 1;
+    let session = store.cram_questions(&conn,&ids,Some(&plan),&knowledge,now).unwrap().session.unwrap();
+    assert!(session.starts_with("practice:cram:"));
+    assert!(store.get(&conn,&knowledge,now).unwrap().is_some());
+    store.apply(&conn,&session,PracticeAction::Abandon,&knowledge,now).unwrap();
+    assert!(!store.is_open());
+    assert_eq!(conn.total_changes(),before);
+}
