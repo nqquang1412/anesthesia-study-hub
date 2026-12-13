@@ -1301,3 +1301,35 @@ fn cram_expands_cases_rechecks_selection_and_never_writes() {
     assert!(!store.is_open());
     assert_eq!(conn.total_changes(),before);
 }
+
+#[test]
+fn exam_insights_track_case_lock_timeout_and_retroactive_tags() {
+    use ash_core::insights::{exam_report,tag_error};
+    let (_tmp,mut conn,knowledge)=setup_gmhs_and_knowledge();
+    let t=1_750_000_000_000;
+    let input=serde_json::from_str(r#"{"mode":"exam","timeLimitSeconds":600}"#).unwrap();
+    let exam=create_study_session(&mut conn,input,&knowledge,t).unwrap();
+    let sid=&exam.session.id;
+    let id=exam.active_item.session_item_id;
+    assert!(exam_report(&conn,sid).unwrap().items.is_empty());
+    for (i,v) in [Some(1),Some(1),None,Some(2)].into_iter().enumerate() {
+        update_session_item_draft(&mut conn,sid,1,v,Some(true),t+10+i as i64).unwrap();
+    }
+    lock_exam_case_step(&mut conn,sid,1,1,&knowledge,t+100).unwrap();
+    observe_session_clock(&mut conn,sid,&knowledge,t+600_001).unwrap();
+    let r=exam_report(&conn,sid).unwrap();
+    assert_eq!(r.items[&id].changes,Some(2));
+    assert_eq!(r.transitions,[0,0,1,0]);
+    assert_eq!((r.changed,r.tracked,r.untagged),(1,1,1));
+    assert!(r.blank>0);
+    for tag in [Some("dose"),Some("other"),None] {
+        assert_eq!(tag_error(&conn,sid,id,tag,t+601_000).unwrap(),1);
+        assert_eq!(exam_report(&conn,sid).unwrap().items[&id].tag.as_deref(),tag);
+    }
+    conn.execute("DELETE FROM exam_item_insights WHERE item_id=?1",[id]).unwrap();
+    tag_error(&conn,sid,id,Some("knowledge"),t+601_001).unwrap();
+    let old=exam_report(&conn,sid).unwrap();
+    assert_eq!(old.tracked,0);
+    assert!(old.items[&id].first.is_none());
+    assert!(tag_error(&conn,sid,id,Some("invalid"),t+601_002).is_err());
+}

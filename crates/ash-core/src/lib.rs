@@ -7,6 +7,7 @@ pub mod library;
 pub mod qbank;
 pub mod srs;
 pub mod studio;
+pub mod insights;
 mod cram;
 pub mod svg;
 pub mod time;

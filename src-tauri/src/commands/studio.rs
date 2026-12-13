@@ -72,3 +72,32 @@ pub async fn studio_card_action(
     .await
     .map_err(err)?
 }
+
+#[tauri::command]
+pub async fn studio_exam(
+    state: State<'_, AppState>,
+    session: String,
+    item: Option<i64>,
+    tag: Option<String>,
+) -> Reply<ash_core::insights::ExamReport> {
+    let db = state.db_manager.clone();
+    tokio::task::spawn_blocking(move || {
+        db.with_practice(|c, p| {
+            let now = super::current_epoch_ms()?;
+            allowed(c, p, now)?;
+            let tx = c.transaction().map_err(err)?;
+            if let Some(id) = item
+                && ash_core::insights::tag_error(&tx, &session, id, tag.as_deref(), now)
+                    .map_err(err)?
+                    != 1
+            {
+                return Err("Chỉ gắn nhãn cho câu sai trong bài đã nộp.".into());
+            }
+            let report = ash_core::insights::exam_report(&tx, &session).map_err(err)?;
+            tx.commit().map_err(err)?;
+            Ok(report)
+        })
+    })
+    .await
+    .map_err(err)?
+}

@@ -14,6 +14,7 @@ import { WorkbenchSplitRightPane } from './WorkbenchSplitRightPane';
 import { WorkbenchSubbar } from './WorkbenchSubbar';
 import { useWorkbenchEvidence } from './useWorkbenchEvidence';
 import { useWorkbenchKeyboard } from './useWorkbenchKeyboard';
+import { ExamInsights } from '../studio/ExamInsights';
 import { useWorkbenchPreview } from './useWorkbenchPreview';
 import { useWorkbenchSession } from './useWorkbenchSession';
 import {
@@ -317,6 +318,10 @@ export function WorkbenchView({
           </button>
         </div>
       )}
+      {revealSessionAnswers && session.currentSession?.mode === 'exam' &&
+        !session.currentSession.id.startsWith('practice:') && session.activeItem && (
+          <ExamInsights key={session.currentSession.id} session={session.currentSession.id} item={session.activeItem.sessionItemId} />
+        )}
       <WorkbenchSubbar
         viewMode={viewMode}
         isStrictExam={isStrictExam}

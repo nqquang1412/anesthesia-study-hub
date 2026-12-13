@@ -131,3 +131,31 @@
     max-height: 97dvh;
   }
 }
+
+.exam-insights {
+  max-height: 35dvh;
+  overflow: auto;
+  flex: none;
+  padding: 0 16px;
+  font-size: 14px;
+  background: var(--bg-card);
+  border-bottom: 1px solid var(--border);
+  color: var(--text-primary);
+}
+.exam-insights summary {
+  cursor: pointer;
+  padding: 14px 0;
+  min-height: 48px;
+  font-weight: 600;
+}
+.exam-insights select {
+  min-height: 48px;
+  max-width: 100%;
+  background: var(--bg-card);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 6px;
+}
+.exam-insights p {
+  margin: 8px 0;
+}

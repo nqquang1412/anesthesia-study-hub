@@ -1122,6 +1122,10 @@ pub fn create_study_session(
         }
     }
 
+    if input.mode == StudyMode::Exam {
+        tx.execute("INSERT INTO exam_item_insights(item_id,tracking_complete,change_count,updated_ms)
+                    SELECT id,1,0,?1 FROM study_session_items WHERE session_id=?2", params![now_ms, session_id])?;
+    }
     let dto = load_session_state_in_tx(&tx, &session_id, Some(1), knowledge, now_ms)?;
     tx.commit()?;
     Ok(dto)
@@ -1299,6 +1303,9 @@ pub fn update_session_item_draft(
          WHERE id = ?4",
         params![next_draft, i64::from(next_flagged), now_utc, item.id],
     )?;
+    if session.mode == StudyMode::Exam {
+        crate::insights::track(&tx, item.id, draft_option_ordinal, effective_now)?;
+    }
 
     if effective_now > session.last_observed_epoch_ms {
         tx.execute(
@@ -1375,6 +1382,7 @@ pub fn lock_exam_case_step(
          WHERE id = ?3",
         params![selected_option_ordinal, now_utc, item.id],
     )?;
+    crate::insights::track(&tx, item.id, Some(selected_option_ordinal), effective_now)?;
 
     let next_ordinal = if item_ordinal < session.total_items {
         item_ordinal + 1

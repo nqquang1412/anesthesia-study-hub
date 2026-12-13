@@ -163,6 +163,7 @@ pub fn open_database(db_path: &Path, backup_dir: &Path) -> Result<Connection, Db
     let mut conn = Connection::open(db_path)?;
     apply_connection_pragmas(&conn, true)?;
     migrate_if_needed(&mut conn, Some(backup_dir))?;
+    crate::insights::ensure(&mut conn)?;
     verify_database_integrity(&conn)?;
     Ok(conn)
 }
@@ -172,6 +173,7 @@ pub fn open_in_memory_database() -> Result<Connection, DbError> {
     let mut conn = Connection::open_in_memory()?;
     apply_connection_pragmas(&conn, false)?;
     migrate_if_needed(&mut conn, None)?;
+    crate::insights::ensure(&mut conn)?;
     verify_database_integrity(&conn)?;
     Ok(conn)
 }

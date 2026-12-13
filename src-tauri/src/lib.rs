@@ -396,6 +396,7 @@ pub fn run() {
             commands::flashcards::flashcard_pick_image_android,
             commands::flashcards::flashcard_capture_image_android,
             commands::studio::studio_report,
+            commands::studio::studio_exam,
             commands::studio::studio_cram,
             commands::studio::studio_card_action,
             commands::analytics::dashboard_get_snapshot,
