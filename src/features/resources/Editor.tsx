@@ -18,6 +18,7 @@ import {
   type Expr,
   type Formula,
   type Inputs,
+  type InputChoices,
   type Variable,
 } from './model';
 const units = ['1', 'cm', 'kg', 'mg', 'µg', 'mL', 'phút', 'giờ', 'điểm'];
@@ -39,7 +40,9 @@ export function Variables({
   set,
   score,
   invalid,
+  choices,
 }: {
+  choices?: InputChoices;
   vars: Variable[];
   inputs: Inputs;
   set: (v: Inputs) => void;
@@ -54,7 +57,14 @@ export function Variables({
         return (
           <label key={v.id}>
             {v.label || v.id} · {v.unit}
-            {score ? (
+            {choices?.[v.id] ? (
+              <select value={value} onChange={(e) => change(e.target.value)}>
+                <option value="">Chưa chọn</option>
+                {choices[v.id].map((option) => (
+                  <option key={option.value} value={option.value}>{option.label}</option>
+                ))}
+              </select>
+            ) : score ? (
               <select value={value} onChange={(e) => change(e.target.value)}>
                 <option value="">Chưa trả lời</option>
                 <option value="0">Không</option>

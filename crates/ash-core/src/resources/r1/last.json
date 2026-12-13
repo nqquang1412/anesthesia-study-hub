@@ -1,0 +1,109 @@
+{
+  "itemId": "dd84ca13-dbb3-5627-b384-95d68ed5fb1d",
+  "revisionId": "67af04ad-d562-5600-88c6-99544e7ce7dd",
+  "language": "vi",
+  "sha256": "17fce0bbd63cd5468d070385cfb6fc90e1b159930d48e94171b3edcb51c4e351",
+  "payload": {
+    "kind": "osce",
+    "title": "Ngộ độc thuốc tê toàn thân",
+    "scope": "Trạm người lớn sau gây tê vùng. Luyện nhận diện và phân vai, không đánh giá kỹ thuật hay liều hồi sức.",
+    "sources": [
+      {
+        "sourceId": "S1",
+        "author": "ASRA Pain Medicine",
+        "title": "Local Anesthetic Systemic Toxicity Checklist",
+        "version": "2020",
+        "edition": "v1.1",
+        "location": "Trang 1, các mục co giật, tuần hoàn và quan sát sau ổn định",
+        "url": "https://asra.com/docs/default-source/guidelines-articles/local-anesthetic-systemic-toxicity-rgb.pdf",
+        "checked": "2026-12-14",
+        "rights": "Chờ xác nhận quyền sử dụng cho bản biên soạn và phân phối ngoại tuyến"
+      },
+      {
+        "sourceId": "S2",
+        "author": "ASRA Pain Medicine",
+        "title": "Checklist for Treatment of LAST",
+        "version": "01/11/2020",
+        "edition": "Bản web",
+        "location": "Lịch sử bản cập nhật và Permissions for Reuse",
+        "url": "https://asra.com/news-publications/asra-updates/blog-landing/guidelines/2020/11/01/checklist-for-treatment-of-local-anesthetic-systemic-toxicity",
+        "checked": "2026-12-14",
+        "rights": "Chờ xác nhận quyền sử dụng cho bản biên soạn và phân phối ngoại tuyến"
+      }
+    ],
+    "tags": "LAST",
+    "nodes": [
+      {
+        "id": "1",
+        "kind": "step",
+        "prompt": "Ngay sau tiêm thuốc tê, người học quan sát thấy co giật kèm tụt huyết áp. Cần báo gì cho ê-kíp?",
+        "answer": "Nêu nghi ngờ LAST, dừng đưa thêm thuốc tê, gọi hỗ trợ và yêu cầu bộ cấp cứu LAST. Phân người phụ trách đường thở, tuần hoàn và lấy nhũ tương lipid 20%.",
+        "source": "S1",
+        "edges": [
+          {
+            "target": "2",
+            "label": "Tiếp",
+            "reason": ""
+          }
+        ]
+      },
+      {
+        "id": "2",
+        "kind": "branch",
+        "prompt": "Nêu ưu tiên chung rồi chọn một câu hỏi của giám khảo.",
+        "answer": "Bảo đảm oxy hóa và thông khí, đánh giá tuần hoàn và cân nhắc nhũ tương lipid 20% sớm. Hai nhánh sau là câu hỏi song song, không loại trừ nhau.",
+        "source": "S1",
+        "edges": [
+          {
+            "target": "3",
+            "label": "Co giật",
+            "reason": "Giám khảo hỏi về đường thở và kiểm soát cơn."
+          },
+          {
+            "target": "4",
+            "label": "Loạn nhịp hoặc tụt huyết áp",
+            "reason": "Giám khảo hỏi về những khác biệt trong hồi sức."
+          }
+        ]
+      },
+      {
+        "id": "3",
+        "kind": "step",
+        "prompt": "Nhóm thuốc nào được ưu tiên khi co giật?",
+        "answer": "Benzodiazepine được ưu tiên. Vẫn phải bảo đảm đường thở và thông khí. Propofol không thay thế nhũ tương lipid trong xử trí LAST.",
+        "source": "S1",
+        "edges": [
+          {
+            "target": "5",
+            "label": "Bàn giao",
+            "reason": "Giả định cơn đã được kiểm soát."
+          }
+        ]
+      },
+      {
+        "id": "4",
+        "kind": "step",
+        "prompt": "Tại sao cần lấy bảng kiểm LAST khi hồi sức?",
+        "answer": "ASRA lưu ý dùng adrenaline liều nhỏ hơn trong hồi sức thông thường và tránh vasopressin, thuốc chẹn beta, thuốc chẹn kênh calci và thuốc tê. Đối chiếu bảng kiểm chuyên biệt khi luyện.",
+        "source": "S1",
+        "edges": [
+          {
+            "target": "5",
+            "label": "Tiếp",
+            "reason": ""
+          }
+        ]
+      },
+      {
+        "id": "5",
+        "kind": "end",
+        "prompt": "Sau khi ổn định, dữ kiện nào quyết định nội dung bàn giao?",
+        "answer": "Ghi thời điểm, loại và lượng thuốc tê, biểu hiện thần kinh và tuần hoàn, can thiệp và đáp ứng. ASRA phân biệt theo dõi sau co giật, sau bất ổn tim mạch và sau ngừng tuần hoàn.",
+        "source": "S1",
+        "edges": []
+      }
+    ]
+  },
+  "packVersion": "R1",
+  "reviewedOn": "2026-12-14"
+}

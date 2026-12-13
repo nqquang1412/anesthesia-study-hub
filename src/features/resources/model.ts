@@ -62,8 +62,9 @@ export type Body = {
 };
 export type Draft = { itemId: string; baseRevisionId: string | null; payload: Body };
 export type Head<T> = { revisionId: string; payload: T; deleted: boolean; updated: number };
+export type InputChoices = Record<string, { value: string; label: string }[]>;
 export type Detail = {
-  pack?: { packVersion: string; reviewer: string; reviewedOn: string };
+  pack?: { packVersion: string; reviewer?: string; reviewedOn: string; inputChoices?: InputChoices };
   itemId: string;
   heads: Head<Body>[];
   notes: Head<{ text: string; saved: boolean }>[];
@@ -200,6 +201,7 @@ const errors: Record<string, string> = {
   not_due: 'Trạm chưa đến hạn ôn.',
   missing_choice: 'Hãy chọn tình tiết.',
   unknown_variable: 'Hãy chọn lại biến trong biểu thức.',
+  invalid_choice: 'Hãy chọn một hệ số trong danh sách.',
   invalid_score: 'Mỗi tiêu chí cần lựa chọn Có hoặc Không.',
 };
 export function message(e: unknown) {

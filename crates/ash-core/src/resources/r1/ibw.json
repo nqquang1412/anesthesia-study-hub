@@ -1,0 +1,192 @@
+{
+  "itemId": "e9f83a79-f52d-5678-b207-a71c48c68d8a",
+  "revisionId": "420efc42-ead7-587b-a1af-04601afc630b",
+  "language": "vi",
+  "sha256": "73d163ec693b40e35ff00f8e6fcbad9615a8436d6d2a9cb4fb1f88169125282c",
+  "payload": {
+    "kind": "formula",
+    "title": "Cân nặng lý tưởng theo Devine",
+    "scope": "Bài tập giả định cho người lớn. Chọn hệ số nam 50 kg hoặc nữ 45,5 kg, không đặt mặc định. Đây là giá trị ước tính theo công thức, không phải cân nặng đo được hoặc mục tiêu điều trị.",
+    "sources": [
+      {
+        "sourceId": "S1",
+        "author": "Peterson và cộng sự",
+        "title": "Universal equation for estimating ideal body weight and body weight at any BMI",
+        "version": "2016",
+        "edition": "Am J Clin Nutr 103(5)",
+        "location": "Bảng 3, dòng Devine 1974, hệ số và chiều cao theo inch",
+        "url": "https://pmc.ncbi.nlm.nih.gov/articles/PMC4841935/",
+        "checked": "2026-12-14",
+        "rights": "Chờ xác nhận quyền sử dụng cho bản biên soạn và phân phối ngoại tuyến"
+      },
+      {
+        "sourceId": "S2",
+        "author": "Giáo trình trong thư viện cá nhân",
+        "title": "Miller’s Anesthesia",
+        "version": "Bản VI đã đối chiếu 14/12/2026",
+        "edition": "10",
+        "location": "Chương 28, tr. in 814, PDF 1.098, đoạn về Devine và tài liệu 58. Đối chiếu bối cảnh, hệ số lấy ở S1.",
+        "url": "",
+        "checked": "2026-12-14",
+        "rights": "Chờ xác nhận quyền sử dụng cho bản biên soạn và phân phối ngoại tuyến"
+      }
+    ],
+    "tags": "IBW",
+    "formula": {
+      "version": 1,
+      "vars": [
+        {
+          "id": "h",
+          "label": "Chiều cao",
+          "unit": "cm",
+          "min": "152.4",
+          "max": "220"
+        },
+        {
+          "id": "b",
+          "label": "Hệ số theo nguồn, chỉ chọn 50 hoặc 45,5",
+          "unit": "kg",
+          "min": "45.5",
+          "max": "50"
+        }
+      ],
+      "expr": {
+        "op": "+",
+        "left": {
+          "op": "var",
+          "id": "b"
+        },
+        "right": {
+          "op": "*",
+          "left": {
+            "op": "const",
+            "value": "2.3",
+            "unit": "kg"
+          },
+          "right": {
+            "op": "/",
+            "left": {
+              "op": "-",
+              "left": {
+                "op": "var",
+                "id": "h"
+              },
+              "right": {
+                "op": "const",
+                "value": "152.4",
+                "unit": "cm"
+              }
+            },
+            "right": {
+              "op": "const",
+              "value": "2.54",
+              "unit": "cm"
+            }
+          }
+        }
+      },
+      "unit": "kg",
+      "digits": 1,
+      "examples": [
+        {
+          "inputs": {
+            "h": {
+              "value": "152.4",
+              "unit": "cm"
+            },
+            "b": {
+              "value": "50",
+              "unit": "kg"
+            }
+          },
+          "expected": "50.0"
+        },
+        {
+          "inputs": {
+            "h": {
+              "value": "152.4",
+              "unit": "cm"
+            },
+            "b": {
+              "value": "45.5",
+              "unit": "kg"
+            }
+          },
+          "expected": "45.5"
+        },
+        {
+          "inputs": {
+            "h": {
+              "value": "177.8",
+              "unit": "cm"
+            },
+            "b": {
+              "value": "50",
+              "unit": "kg"
+            }
+          },
+          "expected": "73.0"
+        },
+        {
+          "inputs": {
+            "h": {
+              "value": "177.8",
+              "unit": "cm"
+            },
+            "b": {
+              "value": "45.5",
+              "unit": "kg"
+            }
+          },
+          "expected": "68.5"
+        },
+        {
+          "inputs": {
+            "h": {
+              "value": "170",
+              "unit": "cm"
+            },
+            "b": {
+              "value": "45.5",
+              "unit": "kg"
+            }
+          },
+          "expected": "61.4"
+        },
+        {
+          "inputs": {
+            "h": {
+              "value": "170",
+              "unit": "cm"
+            },
+            "b": {
+              "value": "50",
+              "unit": "kg"
+            }
+          },
+          "expected": "65.9"
+        }
+      ]
+    }
+  },
+  "packVersion": "R1",
+  "reviewedOn": "2026-12-14",
+  "inputChoices": {
+    "b": [
+      {
+        "value": "50",
+        "label": "Nam · 50 kg"
+      },
+      {
+        "value": "45.5",
+        "label": "Nữ · 45,5 kg"
+      }
+    ]
+  },
+  "textbook": {
+    "title": "Miller’s Anesthesia",
+    "edition": "10",
+    "chapter": "28",
+    "pageOrTable": "tr. 814, PDF 1098"
+  }
+}

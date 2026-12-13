@@ -1,0 +1,150 @@
+{
+  "itemId": "17f28e85-e1e1-5404-9c35-436cdf55cc13",
+  "revisionId": "0a5e662c-0f58-532a-acd3-ba4388673c88",
+  "language": "vi",
+  "sha256": "bae8b0eff29fe9c8d06a831681ab2cb000897abe6f6c2cb26bfedf3ac900bc49",
+  "payload": {
+    "kind": "osce",
+    "title": "Đặt nội khí quản khó ngoài dự kiến",
+    "scope": "Người lớn sau khởi mê. Chỉ luyện các mốc chuyển kế hoạch DAS 2025. Không mô tả thao tác xâm lấn hoặc đường thở khó đã dự kiến.",
+    "sources": [
+      {
+        "sourceId": "S1",
+        "author": "Ahmad và cộng sự · Difficult Airway Society",
+        "title": "DAS 2025 guidelines for management of unanticipated difficult tracheal intubation in adults",
+        "version": "2025 · in năm 2026",
+        "edition": "BJA 136(1), 283–307",
+        "location": "Kế hoạch A–D, tr. 291–292 về B và C. DOI 10.1016/j.bja.2025.10.006",
+        "url": "https://pubmed.ncbi.nlm.nih.gov/41203471/",
+        "checked": "2026-12-14",
+        "rights": "Chờ xác nhận quyền sử dụng cho bản biên soạn và phân phối ngoại tuyến"
+      }
+    ],
+    "tags": "DAS",
+    "nodes": [
+      {
+        "id": "1",
+        "kind": "step",
+        "prompt": "Trong toàn bộ tình huống, nhóm cần giữ hai mục tiêu nào?",
+        "answer": "Duy trì cung cấp oxy và xác nhận thông khí bằng dạng sóng CO₂ thở ra. Gọi trợ giúp, diễn đạt rõ kế hoạch đang thực hiện và nhận biết thất bại.",
+        "source": "S1",
+        "edges": [
+          {
+            "target": "2",
+            "label": "Tiếp",
+            "reason": ""
+          }
+        ]
+      },
+      {
+        "id": "2",
+        "kind": "branch",
+        "prompt": "Kế hoạch A đã được tối ưu. Giám khảo thông báo kết quả nào?",
+        "answer": "A là đặt nội khí quản. Tối ưu cơ hội thành công ngay lần đầu, đánh giá lại sau mỗi lần thử và tuyên bố thất bại khi phải chuyển kế hoạch.",
+        "source": "S1",
+        "edges": [
+          {
+            "target": "3",
+            "label": "Đã xác nhận vị trí ống",
+            "reason": "Có bằng chứng thông khí qua ống."
+          },
+          {
+            "target": "4",
+            "label": "Đặt ống thất bại",
+            "reason": "Chuyển mục tiêu sang thông khí cứu nguy."
+          }
+        ]
+      },
+      {
+        "id": "3",
+        "kind": "step",
+        "prompt": "Nêu bằng chứng cần trình bày khi kết thúc nhánh A.",
+        "answer": "Mô tả dạng sóng CO₂ thở ra duy trì và đánh giá lâm sàng phù hợp. Ghi lại khó khăn và cách đã bảo đảm đường thở.",
+        "source": "S1",
+        "edges": [
+          {
+            "target": "8",
+            "label": "Kết thúc nhánh A",
+            "reason": "Đã xác nhận thông khí."
+          }
+        ]
+      },
+      {
+        "id": "4",
+        "kind": "branch",
+        "prompt": "Kế hoạch B dùng phương tiện nào?",
+        "answer": "Thông khí qua dụng cụ trên thanh môn thế hệ hai. Xác nhận hiệu quả bằng dạng sóng CO₂, đánh giá oxy hóa và trao đổi rõ với nhóm.",
+        "source": "S1",
+        "edges": [
+          {
+            "target": "5",
+            "label": "Thông khí được",
+            "reason": "Có thời gian đánh giá lại."
+          },
+          {
+            "target": "6",
+            "label": "Thông khí thất bại",
+            "reason": "Tuyên bố thất bại B và chuyển C."
+          }
+        ]
+      },
+      {
+        "id": "5",
+        "kind": "step",
+        "prompt": "Thông khí đã được phục hồi. Có mặc nhiên tiếp tục cuộc mổ?",
+        "answer": "Dừng, suy xét và trao đổi với nhóm. Sau cứu nguy bằng dụng cụ trên thanh môn, ưu tiên đánh thức nếu không bắt buộc phải tiếp tục. Sau cứu nguy bằng mặt nạ, hội ý với bác sĩ giàu kinh nghiệm để quyết định bước tiếp theo.",
+        "source": "S1",
+        "edges": [
+          {
+            "target": "8",
+            "label": "Tổng kết",
+            "reason": "Đã nêu điểm dừng để đánh giá."
+          }
+        ]
+      },
+      {
+        "id": "6",
+        "kind": "branch",
+        "prompt": "Kế hoạch C là gì?",
+        "answer": "Thử thông khí tối ưu qua mặt nạ lần cuối. Nêu rõ kết quả oxy hóa và thông khí, chuẩn bị cho tình huống không thể đặt ống và không thể oxy hóa.",
+        "source": "S1",
+        "edges": [
+          {
+            "target": "5",
+            "label": "Phục hồi thông khí",
+            "reason": "Quay về điểm đánh giá chung."
+          },
+          {
+            "target": "7",
+            "label": "Không thể oxy hóa",
+            "reason": "Nhận diện CICO."
+          }
+        ]
+      },
+      {
+        "id": "7",
+        "kind": "step",
+        "prompt": "Khi đã tuyên bố CICO, tên kế hoạch D là gì?",
+        "answer": "Thiết lập đường thở cấp cứu qua mặt trước cổ (eFONA). Thông báo cho cả nhóm và huy động người có năng lực thực hiện theo quy trình đã huấn luyện.",
+        "source": "S1",
+        "edges": [
+          {
+            "target": "8",
+            "label": "Tiếp",
+            "reason": ""
+          }
+        ]
+      },
+      {
+        "id": "8",
+        "kind": "end",
+        "prompt": "Tổng kết đường đi của ca giả định.",
+        "answer": "Nêu kế hoạch cuối, bằng chứng thông khí, lý do chuyển hoặc dừng và nội dung cần ghi lại cho lần gây mê sau.",
+        "source": "S1",
+        "edges": []
+      }
+    ]
+  },
+  "packVersion": "R1",
+  "reviewedOn": "2026-12-14"
+}

@@ -111,6 +111,26 @@ fn unit(u: &str) -> Result<(Dimension, Number)> {
     };
     Ok((dim, Number(scale, 1)))
 }
+// Choices come from the hash-pinned pack, never from the IPC request.
+pub(super) fn check_choices(choices: &Value, inputs: &Value) -> Result<()> {
+    if choices.is_null() {
+        return Ok(());
+    }
+    for (id, options) in choices.as_object().ok_or("invalid_choices")? {
+        let raw = field(&inputs[id], "value").map_err(|_| format!("missing_field: {id}"))?;
+        let selected = Number::parse(raw).map_err(|_| format!("invalid_number: {id}"))?;
+        let mut allowed = false;
+        for option in options.as_array().ok_or("invalid_choices")? {
+            field(option, "label")?;
+            allowed |= selected == Number::parse(field(option, "value")?)?;
+        }
+        if !allowed {
+            return Err(format!("invalid_choice: {id}").into());
+        }
+    }
+    Ok(())
+}
+
 struct Eval<'a> {
     vars: HashMap<&'a str, (Number, Dimension)>,
     steps: Vec<String>,

@@ -60,7 +60,12 @@ fn schema_graph_and_private_drafts() {
             .contains("missing_source")
     );
     assert!(pending(&c).unwrap().is_empty());
-    let page = call(&mut c, "resource_list", json!({"osce":true})).unwrap();
+    let page = call(
+        &mut c,
+        "resource_list",
+        json!({"osce":true,"filter":"personal"}),
+    )
+    .unwrap();
     assert_eq!(page["total"], 0);
     assert_eq!(page["drafts"].as_array().unwrap().len(), 1);
     c.execute_batch(
@@ -350,4 +355,66 @@ fn checkpoint_revision_pin_and_restore_fork() {
     .unwrap();
     assert_eq!(r["answer"], "Đáp án A");
     assert!(r["step"]["elapsed"].is_null());
+}
+
+#[test]
+fn r1_reopens_seven_pinned_items_without_sync_or_duplicate_heads() {
+    let mut c = open_in_memory_database().unwrap();
+    ensure(&mut c).unwrap();
+    ensure(&mut c).unwrap();
+    let mut examples = 0;
+    for (osce, count) in [(true, 4), (false, 3)] {
+        let page = call(
+            &mut c,
+            "resource_list",
+            json!({"osce":osce,"filter":"builtin"}),
+        )
+        .unwrap();
+        assert_eq!(page["packErrors"], json!([]));
+        assert_eq!(page["total"], count);
+        for entry in page["items"].as_array().unwrap() {
+            let id = &entry["itemId"];
+            let detail = call(&mut c, "resource_get", json!({"itemId":id})).unwrap();
+            let meta = &detail["pack"];
+            assert_eq!(meta["packVersion"], "R1");
+            assert!(meta.get("reviewer").is_none() && meta.get("rightsEvidence").is_none());
+            assert_eq!(detail["heads"].as_array().unwrap().len(), 1);
+            let head = &detail["heads"][0];
+            assert_eq!(head["revisionId"], meta["revisionId"]);
+            let body = &head["payload"];
+            assert_eq!(body["nodes"].as_array().unwrap().is_empty(), !osce);
+            if osce {
+                continue;
+            }
+            for ex in body["formula"]["examples"].as_array().unwrap() {
+                let mut q =
+                    json!({"itemId":id,"revisionId":meta["revisionId"],"inputs":ex["inputs"]});
+                let result = call(&mut c, "resource_calculate", q.clone()).unwrap();
+                assert_eq!(
+                    result["value"].as_str().unwrap().parse::<f64>().unwrap(),
+                    ex["expected"].as_str().unwrap().parse::<f64>().unwrap()
+                );
+                examples += 1;
+                if body["tags"] == "IBW" {
+                    assert_eq!(meta["inputChoices"]["b"].as_array().unwrap().len(), 2);
+                    for bad in ["45.51", "48", "49,999", "50.1"] {
+                        q["inputs"]["b"]["value"] = json!(bad);
+                        q["inputChoices"] = json!({});
+                        assert_eq!(
+                            call(&mut c, "resource_calculate", q.clone()).unwrap_err(),
+                            "invalid_choice: b"
+                        );
+                    }
+                    for good in ["45,5", "50.0"] {
+                        q["inputs"]["b"]["value"] = json!(good);
+                        call(&mut c, "resource_calculate", q.clone()).unwrap();
+                    }
+                    q["inputs"]["b"] = Value::Null;
+                    assert!(call(&mut c, "resource_calculate", q).is_err());
+                }
+            }
+        }
+    }
+    assert_eq!(examples, 26);
+    assert!(pending(&c).unwrap().is_empty());
 }

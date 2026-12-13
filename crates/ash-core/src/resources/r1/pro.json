@@ -1,0 +1,123 @@
+{
+  "itemId": "aacf99cd-58e3-5625-ba1d-fddaa793d660",
+  "revisionId": "ab07715c-8584-5fd4-b42b-c63d9308ddc4",
+  "language": "vi",
+  "sha256": "551e69c6dda23870099e3e64fc20d745a37fbadd4b879c58da49d0764c881131",
+  "payload": {
+    "kind": "drug",
+    "title": "Propofol · đọc nhãn 10 mg/mL",
+    "scope": "Thẻ đối chiếu nhãn tại Hoa Kỳ của Meitheal Pharmaceuticals Inc. Chỉ xét chế phẩm được trích dẫn. Không suy rộng cho sản phẩm tại Việt Nam.",
+    "sources": [
+      {
+        "sourceId": "S1",
+        "author": "DailyMed · Meitheal Pharmaceuticals Inc.",
+        "title": "Propofol injection, emulsion",
+        "version": "Nhãn sửa 07/2024, DailyMed cập nhật 12/12/2025",
+        "edition": "Nhãn Hoa Kỳ",
+        "location": "Mục 1, 3, 5, 6 và 12.1. Set ID 548d5192-2e5e-4c1b-8f17-940b6e791ae5",
+        "url": "https://dailymed.nlm.nih.gov/dailymed/drugInfo.cfm?setid=548d5192-2e5e-4c1b-8f17-940b6e791ae5",
+        "checked": "2026-12-14",
+        "rights": "Chờ xác nhận quyền sử dụng cho bản biên soạn và phân phối ngoại tuyến"
+      },
+      {
+        "sourceId": "S2",
+        "author": "Giáo trình trong thư viện cá nhân",
+        "title": "Morgan & Mikhail's Clinical Anesthesiology",
+        "version": "Bản VI đã đối chiếu 14/12/2026",
+        "edition": "7",
+        "location": "Chương 9, Thuốc mê tĩnh mạch, mục Propofol, PDF 240. Bảng 9–3, PDF 236, để đối chiếu bối cảnh.",
+        "url": "",
+        "checked": "2026-12-14",
+        "rights": "Chờ xác nhận quyền sử dụng cho bản biên soạn và phân phối ngoại tuyến"
+      }
+    ],
+    "tags": "PRO",
+    "drug": {
+      "form": "Nhũ tương tiêm tĩnh mạch 1% với 10 mg trong mỗi mL. Ví dụ trên nhãn, lọ 20 mL chứa tổng cộng 200 mg. [S1 §3, S2]",
+      "group": "Thuốc mê tĩnh mạch. [S1 §1, S2]",
+      "mechanism": "Tác dụng an thần và gây mê được cho là liên quan đến tăng cường dẫn truyền ức chế qua thụ thể GABA-A. Cơ chế chưa được giải thích đầy đủ. [S1 §12.1, S2]",
+      "notes": "Những tác dụng bất lợi cần nhớ gồm hạ huyết áp, ngừng thở và đau tại chỗ tiêm. Phân biệt nồng độ trên mỗi mL với tổng lượng trong cả lọ. [S1 §3, §5, §6]",
+      "contexts": "Nhận diện bối cảnh khởi mê và duy trì mê toàn thân ở người lớn. Bài tập đọc nhãn giả định, không tính liều cho người bệnh. [S1 §1, S2]"
+    },
+    "formula": {
+      "version": 1,
+      "vars": [
+        {
+          "id": "volume",
+          "label": "Thể tích mẫu giả định",
+          "unit": "mL",
+          "min": "0",
+          "max": "20"
+        }
+      ],
+      "expr": {
+        "op": "*",
+        "left": {
+          "op": "var",
+          "id": "volume"
+        },
+        "right": {
+          "op": "/",
+          "left": {
+            "op": "const",
+            "value": "10",
+            "unit": "mg"
+          },
+          "right": {
+            "op": "const",
+            "value": "1",
+            "unit": "mL"
+          }
+        }
+      },
+      "unit": "mg",
+      "digits": 1,
+      "examples": [
+        {
+          "inputs": {
+            "volume": {
+              "value": "0",
+              "unit": "mL"
+            }
+          },
+          "expected": "0"
+        },
+        {
+          "inputs": {
+            "volume": {
+              "value": "2.5",
+              "unit": "mL"
+            }
+          },
+          "expected": "25"
+        },
+        {
+          "inputs": {
+            "volume": {
+              "value": "10",
+              "unit": "mL"
+            }
+          },
+          "expected": "100"
+        },
+        {
+          "inputs": {
+            "volume": {
+              "value": "20",
+              "unit": "mL"
+            }
+          },
+          "expected": "200"
+        }
+      ]
+    }
+  },
+  "packVersion": "R1",
+  "reviewedOn": "2026-12-14",
+  "textbook": {
+    "title": "Morgan & Mikhail's Clinical Anesthesiology",
+    "edition": "7",
+    "chapter": "9",
+    "pageOrTable": "PDF 240, Bảng 9–3"
+  }
+}

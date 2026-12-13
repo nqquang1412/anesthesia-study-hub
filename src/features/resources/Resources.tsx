@@ -163,12 +163,9 @@ function Article({
           <button onClick={close}>Danh mục</button>
           <small>
             {d.pack
-              ? 'Mẫu tích hợp · ' +
-                d.pack.packVersion +
-                ' · ' +
-                d.pack.reviewer +
-                ' · ' +
-                d.pack.reviewedOn
+              ? ['Mẫu tích hợp', d.pack.packVersion, d.pack.reviewer, d.pack.reviewedOn]
+                  .filter(Boolean)
+                  .join(' · ')
               : 'Cá nhân · Chưa được thẩm định'}
           </small>
         </div>
@@ -213,7 +210,13 @@ function Article({
         {osce && d.due != null && <small>Hạn ôn · {date(d.due)}</small>}
         <Preview body={b} />
         {b.formula && (
-          <Calculate f={b.formula} score={b.kind === 'score'} itemId={id} revisionId={rev} />
+          <Calculate
+            f={b.formula}
+            score={b.kind === 'score'}
+            itemId={id}
+            revisionId={rev}
+            choices={d.pack?.inputChoices}
+          />
         )}
         <fieldset>
           <legend>Ghi chú cá nhân</legend>
@@ -554,7 +557,7 @@ export function Resources({ initial, openBook, exit }: Props) {
                   {!catalog.total && (
                     <p>
                       {filter === 'builtin'
-                        ? 'Chưa có mẫu được duyệt chuyên môn.'
+                        ? 'Không tìm thấy mẫu tích hợp phù hợp.'
                         : filter || query
                           ? 'Không tìm thấy mục phù hợp.'
                           : 'Chưa có mục cá nhân. Hãy chuẩn bị nguồn trước khi biên soạn.'}

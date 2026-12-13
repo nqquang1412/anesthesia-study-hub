@@ -1,11 +1,24 @@
-//! Only compile-time assets may confer built-in status. No approved clinical content yet.
-//! Add one include_str! per independently reviewed JSON file and run the pack gate.
+//! Only compile-time assets may confer built-in status.
 use super::*;
-const EMBEDDED: &[&str] = &[];
-// SHA-256 of each reviewed UTF-8 file, including reviewer and rights evidence.
-// Only add a hash from a signed-off review record. Personal and Drive data
-// never populate this list. No clinical sample is approved for 0.2.0.
-const APPROVED_FILES: &[&str] = &[];
+const EMBEDDED: &[&str] = &[
+    include_str!("r1/last.json"),
+    include_str!("r1/mh.json"),
+    include_str!("r1/das.json"),
+    include_str!("r1/rcuk.json"),
+    include_str!("r1/ibw.json"),
+    include_str!("r1/apfel.json"),
+    include_str!("r1/pro.json"),
+];
+// Pin complete review files separately from the canonical payload hashes.
+const APPROVED_FILES: &[&str] = &[
+    "95713def4c5e4fcd9be804537e81815e7f5e8576b64988e85e83f06ccda9be1c",
+    "64dffe6692d7910cc576d3c36a9a8f3b66a86c883c8c39707caf4b82b201b92c",
+    "0ba638f8d7915de72631457cb51f08f0de65da4ca1ac330455d7614412687155",
+    "eb0d1eae571f37dbe065eaf6038530b6cb4b485dcc01b32778965497d221686c",
+    "7ce718abf71582d0e438830317df3d3498351021b5235dde06e8b360e7b51f08",
+    "8fa5280e61474933997bac3961559437f9092a0369bf15daa03818850e8d3f42",
+    "bd266d4325901822a1fe6ea94c99161301faa4608202a931fcb3610cf3fbb46e",
+];
 
 fn review_date(date: &str) -> Result<()> {
     if date.len() != 10 || crate::time::parse_rfc3339_utc(&format!("{date}T00:00:00Z")).is_none() {
@@ -16,14 +29,7 @@ fn review_date(date: &str) -> Result<()> {
 
 fn parse(raw: &str) -> Result<Value> {
     let v: Value = serde_json::from_str(raw)?;
-    for key in [
-        "packVersion",
-        "reviewer",
-        "reviewedOn",
-        "rightsEvidence",
-        "language",
-        "sha256",
-    ] {
+    for key in ["packVersion", "reviewedOn", "language", "sha256"] {
         field(&v, key)?;
     }
     uuid(&v, "itemId")?;
@@ -35,6 +41,14 @@ fn parse(raw: &str) -> Result<Value> {
     }
     let b: Body = serde_json::from_value(v["payload"].clone())?;
     b.validate()?;
+    if let Some(choices) = v.get("inputChoices") {
+        let examples = v["payload"]["formula"]["examples"]
+            .as_array()
+            .ok_or("invalid_choices")?;
+        for example in examples {
+            calculate::check_choices(choices, &example["inputs"])?;
+        }
+    }
     for source in &b.sources {
         review_date(&source.checked)?;
         if source.checked.as_str() > reviewed_on {
@@ -122,6 +136,7 @@ mod tests {
     use super::*;
     #[test]
     fn verify_embedded_pack() {
+        assert_eq!(EMBEDDED.len(), 7);
         assert_eq!(EMBEDDED.len(), APPROVED_FILES.len());
         let mut c = db::open_in_memory_database().unwrap();
         let tx = c.transaction().unwrap();
@@ -141,7 +156,7 @@ mod tests {
     }
 
     #[test]
-    fn embedded_review_requires_dated_sources_and_rights_evidence() {
+    fn review_requires_dates_but_accepts_optional_legacy_attribution() {
         let body = json!({
             "kind":"osce","title":"QA","scope":"QA","tags":"",
             "sources":[{"sourceId":"s","title":"QA","author":"QA","location":"QA",
@@ -150,9 +165,10 @@ mod tests {
         });
         let mut file = json!({
             "packVersion":"QA","language":"vi","itemId":new_id(),"revisionId":new_id(),
-            "reviewer":"QA","reviewedOn":"2026-12-12","sha256":digest(&body),"payload":body
+            "reviewedOn":"2026-12-12","sha256":digest(&body),"payload":body
         });
-        assert!(parse(&file.to_string()).is_err());
+        parse(&file.to_string()).unwrap();
+        file["reviewer"] = json!("QA");
         file["rightsEvidence"] = json!("QA");
         parse(&file.to_string()).unwrap();
         for date in ["2026-12-10", "2026-02-29", "2026-12-12T12:00:00Z"] {

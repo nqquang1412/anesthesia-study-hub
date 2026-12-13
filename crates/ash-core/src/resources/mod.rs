@@ -277,6 +277,9 @@ fn dispatch(
                 return Ok(json!(matches));
             }
             let f = b.formula.ok_or("missing_formula")?;
+            if let Some(meta) = pack::metadata(tx, &id)? {
+                calculate::check_choices(&meta["inputChoices"], &q["inputs"])?;
+            }
             let mut result = f.calculate(&q["inputs"], b.kind == "score")?;
             result["revisionId"] = json!(rev);
             result["sources"] = json!(b.sources);

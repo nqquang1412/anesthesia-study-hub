@@ -1,0 +1,442 @@
+{
+  "itemId": "09df0180-a11a-5626-ab45-3e957188ef34",
+  "revisionId": "ee25f503-74d2-5a20-b14f-3706e3e41a54",
+  "language": "vi",
+  "sha256": "f2780510200067d2211e908436abb7896f1bbbbd4b7f658277aa342bcc5ff122",
+  "payload": {
+    "kind": "score",
+    "title": "Apfel rút gọn",
+    "scope": "Bài tập cộng điểm nguy cơ PONV ở người lớn. Nghiên cứu gốc theo dõi 24 giờ sau gây mê hô hấp không dự phòng chống nôn. Chỉ trả tổng điểm khi trả lời đủ bốn tiêu chí.",
+    "sources": [
+      {
+        "sourceId": "S1",
+        "author": "Apfel và cộng sự",
+        "title": "A simplified risk score for predicting postoperative nausea and vomiting",
+        "version": "1999",
+        "edition": "Anesthesiology 91(3), 693–700",
+        "location": "Methods và Results, bốn biến dự báo. DOI 10.1097/00000542-199909000-00022",
+        "url": "https://pubmed.ncbi.nlm.nih.gov/10485781/",
+        "checked": "2026-12-14",
+        "rights": "Chờ xác nhận quyền sử dụng cho bản biên soạn và phân phối ngoại tuyến"
+      },
+      {
+        "sourceId": "S2",
+        "author": "Giáo trình trong thư viện cá nhân",
+        "title": "Morgan & Mikhail's Clinical Anesthesiology",
+        "version": "Bản VI đã đối chiếu 14/12/2026",
+        "edition": "7",
+        "location": "Chương 17, mục PONV, tr. PDF 370–371, Hình 17–2. Đối chiếu thêm Miller’s Anesthesia 10, Chương 68, Bảng 68.6, tr. in 2173.",
+        "url": "",
+        "checked": "2026-12-14",
+        "rights": "Chờ xác nhận quyền sử dụng cho bản biên soạn và phân phối ngoại tuyến"
+      }
+    ],
+    "tags": "APFEL",
+    "formula": {
+      "version": 1,
+      "vars": [
+        {
+          "id": "a",
+          "label": "Giới nữ theo nghiên cứu gốc",
+          "unit": "điểm",
+          "min": "0",
+          "max": "1"
+        },
+        {
+          "id": "b",
+          "label": "Không hút thuốc",
+          "unit": "điểm",
+          "min": "0",
+          "max": "1"
+        },
+        {
+          "id": "c",
+          "label": "Tiền sử say tàu xe hoặc buồn nôn và nôn sau mổ (PONV), kể cả khi có cả hai chỉ tính một lần",
+          "unit": "điểm",
+          "min": "0",
+          "max": "1"
+        },
+        {
+          "id": "d",
+          "label": "Sử dụng opioid sau phẫu thuật",
+          "unit": "điểm",
+          "min": "0",
+          "max": "1"
+        }
+      ],
+      "expr": {
+        "op": "+",
+        "left": {
+          "op": "+",
+          "left": {
+            "op": "var",
+            "id": "a"
+          },
+          "right": {
+            "op": "var",
+            "id": "b"
+          }
+        },
+        "right": {
+          "op": "+",
+          "left": {
+            "op": "var",
+            "id": "c"
+          },
+          "right": {
+            "op": "var",
+            "id": "d"
+          }
+        }
+      },
+      "unit": "điểm",
+      "digits": 0,
+      "examples": [
+        {
+          "inputs": {
+            "a": {
+              "value": "0",
+              "unit": "điểm"
+            },
+            "b": {
+              "value": "0",
+              "unit": "điểm"
+            },
+            "c": {
+              "value": "0",
+              "unit": "điểm"
+            },
+            "d": {
+              "value": "0",
+              "unit": "điểm"
+            }
+          },
+          "expected": "0"
+        },
+        {
+          "inputs": {
+            "a": {
+              "value": "0",
+              "unit": "điểm"
+            },
+            "b": {
+              "value": "0",
+              "unit": "điểm"
+            },
+            "c": {
+              "value": "0",
+              "unit": "điểm"
+            },
+            "d": {
+              "value": "1",
+              "unit": "điểm"
+            }
+          },
+          "expected": "1"
+        },
+        {
+          "inputs": {
+            "a": {
+              "value": "0",
+              "unit": "điểm"
+            },
+            "b": {
+              "value": "0",
+              "unit": "điểm"
+            },
+            "c": {
+              "value": "1",
+              "unit": "điểm"
+            },
+            "d": {
+              "value": "0",
+              "unit": "điểm"
+            }
+          },
+          "expected": "1"
+        },
+        {
+          "inputs": {
+            "a": {
+              "value": "0",
+              "unit": "điểm"
+            },
+            "b": {
+              "value": "0",
+              "unit": "điểm"
+            },
+            "c": {
+              "value": "1",
+              "unit": "điểm"
+            },
+            "d": {
+              "value": "1",
+              "unit": "điểm"
+            }
+          },
+          "expected": "2"
+        },
+        {
+          "inputs": {
+            "a": {
+              "value": "0",
+              "unit": "điểm"
+            },
+            "b": {
+              "value": "1",
+              "unit": "điểm"
+            },
+            "c": {
+              "value": "0",
+              "unit": "điểm"
+            },
+            "d": {
+              "value": "0",
+              "unit": "điểm"
+            }
+          },
+          "expected": "1"
+        },
+        {
+          "inputs": {
+            "a": {
+              "value": "0",
+              "unit": "điểm"
+            },
+            "b": {
+              "value": "1",
+              "unit": "điểm"
+            },
+            "c": {
+              "value": "0",
+              "unit": "điểm"
+            },
+            "d": {
+              "value": "1",
+              "unit": "điểm"
+            }
+          },
+          "expected": "2"
+        },
+        {
+          "inputs": {
+            "a": {
+              "value": "0",
+              "unit": "điểm"
+            },
+            "b": {
+              "value": "1",
+              "unit": "điểm"
+            },
+            "c": {
+              "value": "1",
+              "unit": "điểm"
+            },
+            "d": {
+              "value": "0",
+              "unit": "điểm"
+            }
+          },
+          "expected": "2"
+        },
+        {
+          "inputs": {
+            "a": {
+              "value": "0",
+              "unit": "điểm"
+            },
+            "b": {
+              "value": "1",
+              "unit": "điểm"
+            },
+            "c": {
+              "value": "1",
+              "unit": "điểm"
+            },
+            "d": {
+              "value": "1",
+              "unit": "điểm"
+            }
+          },
+          "expected": "3"
+        },
+        {
+          "inputs": {
+            "a": {
+              "value": "1",
+              "unit": "điểm"
+            },
+            "b": {
+              "value": "0",
+              "unit": "điểm"
+            },
+            "c": {
+              "value": "0",
+              "unit": "điểm"
+            },
+            "d": {
+              "value": "0",
+              "unit": "điểm"
+            }
+          },
+          "expected": "1"
+        },
+        {
+          "inputs": {
+            "a": {
+              "value": "1",
+              "unit": "điểm"
+            },
+            "b": {
+              "value": "0",
+              "unit": "điểm"
+            },
+            "c": {
+              "value": "0",
+              "unit": "điểm"
+            },
+            "d": {
+              "value": "1",
+              "unit": "điểm"
+            }
+          },
+          "expected": "2"
+        },
+        {
+          "inputs": {
+            "a": {
+              "value": "1",
+              "unit": "điểm"
+            },
+            "b": {
+              "value": "0",
+              "unit": "điểm"
+            },
+            "c": {
+              "value": "1",
+              "unit": "điểm"
+            },
+            "d": {
+              "value": "0",
+              "unit": "điểm"
+            }
+          },
+          "expected": "2"
+        },
+        {
+          "inputs": {
+            "a": {
+              "value": "1",
+              "unit": "điểm"
+            },
+            "b": {
+              "value": "0",
+              "unit": "điểm"
+            },
+            "c": {
+              "value": "1",
+              "unit": "điểm"
+            },
+            "d": {
+              "value": "1",
+              "unit": "điểm"
+            }
+          },
+          "expected": "3"
+        },
+        {
+          "inputs": {
+            "a": {
+              "value": "1",
+              "unit": "điểm"
+            },
+            "b": {
+              "value": "1",
+              "unit": "điểm"
+            },
+            "c": {
+              "value": "0",
+              "unit": "điểm"
+            },
+            "d": {
+              "value": "0",
+              "unit": "điểm"
+            }
+          },
+          "expected": "2"
+        },
+        {
+          "inputs": {
+            "a": {
+              "value": "1",
+              "unit": "điểm"
+            },
+            "b": {
+              "value": "1",
+              "unit": "điểm"
+            },
+            "c": {
+              "value": "0",
+              "unit": "điểm"
+            },
+            "d": {
+              "value": "1",
+              "unit": "điểm"
+            }
+          },
+          "expected": "3"
+        },
+        {
+          "inputs": {
+            "a": {
+              "value": "1",
+              "unit": "điểm"
+            },
+            "b": {
+              "value": "1",
+              "unit": "điểm"
+            },
+            "c": {
+              "value": "1",
+              "unit": "điểm"
+            },
+            "d": {
+              "value": "0",
+              "unit": "điểm"
+            }
+          },
+          "expected": "3"
+        },
+        {
+          "inputs": {
+            "a": {
+              "value": "1",
+              "unit": "điểm"
+            },
+            "b": {
+              "value": "1",
+              "unit": "điểm"
+            },
+            "c": {
+              "value": "1",
+              "unit": "điểm"
+            },
+            "d": {
+              "value": "1",
+              "unit": "điểm"
+            }
+          },
+          "expected": "4"
+        }
+      ]
+    }
+  },
+  "packVersion": "R1",
+  "reviewedOn": "2026-12-14",
+  "textbook": {
+    "title": "Morgan & Mikhail's Clinical Anesthesiology",
+    "edition": "7",
+    "chapter": "17",
+    "pageOrTable": "Hình 17–2, PDF 370–371"
+  }
+}

@@ -1,0 +1,109 @@
+{
+  "itemId": "e1ce958a-6456-5281-8b3c-4c9d024f5f5c",
+  "revisionId": "b140830c-07fc-5e9c-b5d4-f6d37818b03c",
+  "language": "vi",
+  "sha256": "e62069d557c1a53e55ac7998aaec8f790ac65b541745057fe2bd338452679e2c",
+  "payload": {
+    "kind": "osce",
+    "title": "Tăng thân nhiệt ác tính",
+    "scope": "Người lớn đang gây mê có tiếp xúc thuốc khởi phát. Luyện phân công và đánh giá diễn biến trong tình huống giả định.",
+    "sources": [
+      {
+        "sourceId": "S1",
+        "author": "MHAUS",
+        "title": "Managing a Crisis",
+        "version": "Đối chiếu 14/12/2026",
+        "edition": "Trang trực tuyến, không ghi số phiên bản",
+        "location": "Acute Phase và tiêu chí chuyển theo dõi",
+        "url": "https://www.mhaus.org/healthcare-professionals/managing-a-crisis/",
+        "checked": "2026-12-14",
+        "rights": "Chờ xác nhận quyền sử dụng cho bản biên soạn và phân phối ngoại tuyến"
+      },
+      {
+        "sourceId": "S2",
+        "author": "EMHG",
+        "title": "Recognising and managing a malignant hyperthermia crisis",
+        "version": "2024",
+        "edition": "v2024",
+        "location": "Box 1, dấu hiệu sớm và muộn",
+        "url": "https://www.emhg.org/recommendations-1/2024/11/4/recognising-and-managing-a-malignant-hyperthermia-crisis-v2024",
+        "checked": "2026-12-14",
+        "rights": "Chờ xác nhận quyền sử dụng cho bản biên soạn và phân phối ngoại tuyến"
+      }
+    ],
+    "tags": "MH",
+    "nodes": [
+      {
+        "id": "1",
+        "kind": "step",
+        "prompt": "ETCO₂ tăng dù đã tăng thông khí, kèm nhịp tim nhanh và cứng cơ khi dùng thuốc mê bay hơi. Có cần chờ sốt cao mới nêu giả thuyết MH?",
+        "answer": "Không. Nêu nghi ngờ MH, thông báo phẫu thuật viên, gọi hỗ trợ và yêu cầu xe cấp cứu MH có dantrolene. Đánh giá song song các nguyên nhân tăng CO₂ khác.",
+        "source": "S2",
+        "edges": [
+          {
+            "target": "2",
+            "label": "Tiếp",
+            "reason": ""
+          }
+        ]
+      },
+      {
+        "id": "2",
+        "kind": "step",
+        "prompt": "Chia các công việc cấp thời giữa các thành viên như thế nào?",
+        "answer": "Ngừng thuốc mê bay hơi và succinylcholine. Phối hợp tạm dừng phẫu thuật nếu có thể. Tăng thông khí với oxy 100%, chuẩn bị và dùng dantrolene tĩnh mạch khẩn trương theo hướng dẫn MH. Theo dõi nhiệt độ trung tâm.",
+        "source": "S1",
+        "edges": [
+          {
+            "target": "3",
+            "label": "Tiếp",
+            "reason": ""
+          }
+        ]
+      },
+      {
+        "id": "3",
+        "kind": "branch",
+        "prompt": "Đề bài cho biết diễn biến nào sau can thiệp?",
+        "answer": "Đánh giá xu hướng ETCO₂, nhịp tim, trương lực cơ và nhiệt độ trung tâm. Cần xem cả khí máu và kali.",
+        "source": "S1",
+        "edges": [
+          {
+            "target": "4",
+            "label": "Còn tiến triển",
+            "reason": "Chỉ số chuyển hóa tiếp tục xấu."
+          },
+          {
+            "target": "5",
+            "label": "Đáp ứng",
+            "reason": "Các chỉ số đang cải thiện."
+          }
+        ]
+      },
+      {
+        "id": "4",
+        "kind": "step",
+        "prompt": "Nếu ETCO₂ tiếp tục tăng và còn cứng cơ, cần kiểm lại gì?",
+        "answer": "Kiểm tra còn tiếp xúc tác nhân khởi phát hay không, thông khí và quá trình dùng dantrolene. Rà soát chỉ định nhắc lại theo hướng dẫn MH, xử trí tăng kali, toan máu và tăng nhiệt. Cân nhắc nguyên nhân khác nếu không đáp ứng.",
+        "source": "S1",
+        "edges": [
+          {
+            "target": "5",
+            "label": "Tiếp",
+            "reason": ""
+          }
+        ]
+      },
+      {
+        "id": "5",
+        "kind": "end",
+        "prompt": "Khi ổn định, bàn giao những nguy cơ nào?",
+        "answer": "Nguy cơ tái diễn, tổn thương cơ và rối loạn điện giải. Bàn giao diễn biến nhiệt độ, khí máu, kali, CK, nước tiểu và các can thiệp. MHAUS nêu theo dõi ở đơn vị hồi tỉnh hoặc hồi sức tích cực ít nhất 24 giờ sau ổn định.",
+        "source": "S1",
+        "edges": []
+      }
+    ]
+  },
+  "packVersion": "R1",
+  "reviewedOn": "2026-12-14"
+}

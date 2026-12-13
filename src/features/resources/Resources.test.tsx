@@ -81,3 +81,23 @@ it('invalidates author confirmation on changes and preserves stable node IDs on 
   await act(async () => button('Đóng và giữ nháp').click());
   expect(mock).toHaveBeenCalledWith('resource_draft', { request: expect.objectContaining(initial) });
 });
+
+it('limits the built-in Devine coefficient to two explicit choices without a default', async () => {
+  const f = formula(false);
+  f.vars = [{ id: 'b', label: 'Hệ số', unit: 'kg', min: '45.5', max: '50' }];
+  const choices = { b: [{ value: '50', label: 'Nam' }, { value: '45.5', label: 'Nữ' }] };
+  await act(async () => root.render(
+    <Calculate f={f} score={false} itemId="i" revisionId="r" choices={choices} />,
+  ));
+  const select = container.querySelector('select')!;
+  expect(select.value).toBe('');
+  expect(Array.from(select.options, (o) => o.value)).toEqual(['', '50', '45.5']);
+  expect(container.querySelector('input')).toBeNull();
+  act(() => {
+    select.value = '45.5';
+    select.dispatchEvent(new Event('change', { bubbles: true }));
+  });
+  expect(select.value).toBe('45.5');
+  act(() => button('Xóa dữ liệu thử').click());
+  expect(select.value).toBe('');
+});

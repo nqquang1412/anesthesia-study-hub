@@ -1,0 +1,98 @@
+{
+  "itemId": "41a2e6db-f127-52d8-8ae1-dc98f71f3976",
+  "revisionId": "0eba8f01-0f80-576b-8931-1601bf37485e",
+  "language": "vi",
+  "sha256": "4c6a7a62952007a22a80d65b4b1d38582c185b9a763da57b3766ebcc42f1413d",
+  "payload": {
+    "kind": "osce",
+    "title": "Phản vệ chu phẫu",
+    "scope": "Người lớn trong phòng mổ có theo dõi liên tục. Luyện nhận biết và phối hợp của ê-kíp gây mê hồi sức. Không áp dụng cho phản vệ ngoài bệnh viện.",
+    "sources": [
+      {
+        "sourceId": "S1",
+        "author": "Resuscitation Council UK",
+        "title": "Peri-operative anaphylaxis",
+        "version": "Tệp công bố 01/2024",
+        "edition": "Bản dành cho bác sĩ gây mê và hồi sức",
+        "location": "Trang 1, nhận diện, ABC, đáp ứng và theo dõi",
+        "url": "https://www.resus.org.uk/sites/default/files/2024-01/2526%20AAP%20RCUK%20periop%20anaphylaxis-8C.pdf",
+        "checked": "2026-12-14",
+        "rights": "Chờ xác nhận quyền sử dụng cho bản biên soạn và phân phối ngoại tuyến"
+      }
+    ],
+    "tags": "RCUK",
+    "nodes": [
+      {
+        "id": "1",
+        "kind": "step",
+        "prompt": "Sau khởi mê xuất hiện tụt huyết áp không giải thích được và co thắt phế quản, không thấy ban da. Có thể loại trừ phản vệ không?",
+        "answer": "Không. Biểu hiện da có thể vắng mặt trong phản ứng nặng. Báo nghi ngờ phản vệ, gọi hỗ trợ, dừng tác nhân nghi ngờ nếu có thể và đánh giá các nguyên nhân khác song song.",
+        "source": "S1",
+        "edges": [
+          {
+            "target": "2",
+            "label": "Tiếp",
+            "reason": ""
+          }
+        ]
+      },
+      {
+        "id": "2",
+        "kind": "step",
+        "prompt": "Khi phân vai, cần nhắc các ưu tiên nào?",
+        "answer": "Đánh giá đường thở, thở và tuần hoàn. Cho oxy 100%, kiểm tra dạng sóng CO₂ và hệ thống thở. Ưu tiên adrenaline và bù dịch tinh thể nhanh. Trong bối cảnh trạm, adrenaline tĩnh mạch do bác sĩ có kinh nghiệm sử dụng dưới theo dõi liên tục.",
+        "source": "S1",
+        "edges": [
+          {
+            "target": "3",
+            "label": "Tiếp",
+            "reason": ""
+          }
+        ]
+      },
+      {
+        "id": "3",
+        "kind": "branch",
+        "prompt": "Giám khảo cung cấp diễn biến nào?",
+        "answer": "Đánh giá lại huyết áp, nhịp tim, oxy hóa và thông khí. Không trì hoãn hồi sức để lấy mẫu xét nghiệm.",
+        "source": "S1",
+        "edges": [
+          {
+            "target": "4",
+            "label": "Đáp ứng kém",
+            "reason": "Huyết động chưa cải thiện sau xử trí ban đầu."
+          },
+          {
+            "target": "5",
+            "label": "Đã ổn định",
+            "reason": "Chuyển sang lấy mẫu và bàn giao."
+          }
+        ]
+      },
+      {
+        "id": "4",
+        "kind": "step",
+        "prompt": "Nếu đáp ứng kém với các bolus adrenaline, nhóm cần chuẩn bị gì?",
+        "answer": "Huy động hồi sức tích cực sớm, chuẩn bị truyền adrenaline theo quy trình của cơ sở, đánh giá lại nhu cầu bù dịch và các chẩn đoán khác. Nếu ngừng tuần hoàn, ưu tiên hồi sinh tim phổi.",
+        "source": "S1",
+        "edges": [
+          {
+            "target": "5",
+            "label": "Tiếp",
+            "reason": ""
+          }
+        ]
+      },
+      {
+        "id": "5",
+        "kind": "end",
+        "prompt": "Sau khi ổn định, cần lưu bằng chứng nào để đánh giá dị ứng?",
+        "answer": "Ghi trình tự phơi nhiễm, dấu hiệu và đáp ứng. Lấy mẫu tryptase khi ổn định, lập kế hoạch mẫu tiếp theo trong khoảng 1–4 giờ từ khởi phát và mẫu nền sau ít nhất 24 giờ. Bàn giao và chuyển khám dị ứng.",
+        "source": "S1",
+        "edges": []
+      }
+    ]
+  },
+  "packVersion": "R1",
+  "reviewedOn": "2026-12-14"
+}

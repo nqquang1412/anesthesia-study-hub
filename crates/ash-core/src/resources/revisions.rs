@@ -84,7 +84,14 @@ fn schedule(
 }
 
 pub(super) fn get(c: &Connection, id: &str) -> Result<Value> {
-    let bodies = heads(c, id, "body")?;
+    let mut bodies = heads(c, id, "body")?;
+    // The editor expects an empty graph on handbook entries. Only normalize
+    // the response, preserving the original payload for hashing and sync.
+    for head in &mut bodies {
+        if head["payload"].is_object() && head["payload"].get("nodes").is_none() {
+            head["payload"]["nodes"] = json!([]);
+        }
+    }
     if bodies.is_empty() || bodies.len() == 1 && bodies[0]["deleted"] == true {
         return Err("missing_resource".into());
     }

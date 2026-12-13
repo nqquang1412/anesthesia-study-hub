@@ -9,6 +9,7 @@ import {
   type Mark,
   type Source,
   type Inputs,
+  type InputChoices,
   type Formula,
 } from './model';
 import { Variables } from './Editor';
@@ -35,7 +36,9 @@ export function Calculate({
   score,
   itemId,
   revisionId,
+  choices,
 }: {
+  choices?: InputChoices;
   f: Formula;
   score: boolean;
   itemId: string;
@@ -81,7 +84,7 @@ export function Calculate({
           </button>
         ))}
       </div>
-      <Variables score={score} vars={f.vars} inputs={inputs} set={change} invalid={error} />
+      <Variables choices={choices} score={score} vars={f.vars} inputs={inputs} set={change} invalid={error} />
       <div className="rs-row">
         <button className="rs-primary" onClick={() => void calculate()}>
           Tính kết quả
