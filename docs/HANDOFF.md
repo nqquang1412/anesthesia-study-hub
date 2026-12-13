@@ -1,6 +1,6 @@
 # Handoff, Quy trình Kỹ thuật & TODO List — Anesthesia Study Hub RS
 
-> **Cập nhật ngày 13/12/2026** · Đã triển khai ba tính năng [sau Wave 3](./specs/2026-12-13-post-wave-3-study-filters-goals-and-practice-design.md) đến `6589a04`. [Đặc tả Cross-Book FTS5](./specs/2026-12-13-wave-4-phase-2-cross-book-fts5-design.md) của Wave 4, Chặng 2 đã đạt cổng QA khi đo riêng Windows và Android giả lập tại `1775b30`. Theo dõi một lượt Windows vượt ngưỡng khi chạy đồng thời. [Đặc tả Chặng 3](./specs/2026-12-13-wave-4-phase-3-flashcard-studio-design.md) đã được PO duyệt tại `33e34de` và triển khai đến `40dd30b` trên nhánh QA. [Đặc tả Chặng 4](./specs/2026-12-13-wave-4-phase-4-osce-and-handbook-design.md) đang chờ PO duyệt. Bản phát hành hiện tại vẫn là Wave 0.
+> **Cập nhật ngày 13/12/2026** · Đã triển khai ba tính năng [sau Wave 3](./specs/2026-12-13-post-wave-3-study-filters-goals-and-practice-design.md) đến `6589a04`. [Đặc tả Cross-Book FTS5](./specs/2026-12-13-wave-4-phase-2-cross-book-fts5-design.md) của Wave 4, Chặng 2 đã đạt cổng QA khi đo riêng Windows và Android giả lập tại `1775b30`. Theo dõi một lượt Windows vượt ngưỡng khi chạy đồng thời. [Đặc tả Chặng 3](./specs/2026-12-13-wave-4-phase-3-flashcard-studio-design.md) đã được PO duyệt tại `33e34de` và triển khai đến `40dd30b` trên nhánh QA. [Đặc tả Chặng 4](./specs/2026-12-13-wave-4-phase-4-osce-and-handbook-design.md) được PO duyệt tại `52f119d`. Bản phát hành hiện tại vẫn là Wave 0.
 > **Ngôn ngữ làm việc (`PO-20`):** Trao đổi & tài liệu tiếng Việt; giữ nguyên thuật ngữ y khoa và định danh kỹ thuật tiếng Anh (`FSRS-5`, `SAF`, `PDFium`, `OAuth`, `non-CDS`, v.v.).  
 > **Mục đích:** Tài liệu bàn giao sống để Codex hoặc bất kỳ AI agent / kỹ sư nào mở repo lên là nắm ngay hiện trạng, cách build/test an toàn, các bug đang mở và thứ tự việc cần làm.
 
@@ -12,9 +12,9 @@
 - **Nhánh phát hành** là `main` tại `f841e41` khi rà soát ngày 13/12. Mã Wave 1 ở `0084f62` trên `feat/ui-v2-wave-1-tokens`, đã bao gồm P0. Chưa đưa Wave 1 lên `main`.
 - **Tag & Phiên bản:** Tag gần nhất `v0.1.0`; `version` trong `package.json`, `src-tauri/Cargo.toml` và `src-tauri/tauri.conf.json` vẫn giữ nguyên `"0.1.0"` theo quyết định hiện tại của Product Owner (`PO`).
 
-### Wave 4 · Chặng 4 · Đề xuất OSCE và Sổ tay
+### Wave 4 · Chặng 4 · OSCE và Sổ tay · Thiết kế đã duyệt
 
-Nhánh `codex/wave-4-osce-handbook-spec` tách từ `1eb5dfb`. [Đặc tả chờ duyệt](./specs/2026-12-13-wave-4-phase-4-osce-and-handbook-design.md) đề xuất luyện theo nhánh, đo từng bước, một lịch FSRS cho mỗi trạm đã đăng ký, bài tập hệ mét và thẻ thuốc có nguồn. Nội dung cá nhân có phiên bản và đồng bộ Drive riêng. Bốn quyết định cần chốt nằm ở Mục 1. Duyệt học liệu chuyên môn là bước riêng. Chưa đổi mã ứng dụng, DB hoặc bản build.
+Ngày 13/12/2026, PO duyệt [đặc tả Chặng 4](./specs/2026-12-13-wave-4-phase-4-osce-and-handbook-design.md) tại `52f119d` trên nhánh `codex/wave-4-osce-handbook-spec`, tách từ `1eb5dfb`. Bốn quyết định ở Mục 1 đã chốt phạm vi học liệu, cách luyện và tự chấm OSCE, bài tập hệ mét cùng cách lưu và đồng bộ nội dung cá nhân. Bắt đầu bằng khung điều hướng, banner, nguồn, DB và cách ly Exam theo Mục 7. Dùng dữ liệu giả định khi kiểm thử. Duyệt chuyên môn từng mẫu và nghiệm thu phần mềm là hai bước riêng.
 
 ### Wave 4 · Chặng 3 · Flashcard Studio · `40dd30b`
 
@@ -255,7 +255,7 @@ Các lượt thử dùng kho QA trống tách biệt, không đăng nhập hoặ
 
 ### Wave 4 · Chặng 4
 
-- Schema v1 giới hạn loại thẻ FSRS và bộ hợp nhất v1 từ chối sự kiện lạ. Phương án thẻ Basic liên kết và thư mục Drive riêng đang chờ duyệt. Cần thử tương thích hai phiên bản trước phát hành.
+- Schema v1 giới hạn loại thẻ FSRS và bộ hợp nhất v1 từ chối sự kiện lạ. PO đã duyệt phương án thẻ Basic liên kết và thư mục Drive riêng. Cần thử tương thích hai phiên bản trước phát hành.
 - Các nguồn trong đặc tả mới là danh mục đối chiếu. Chưa xác nhận trang giáo trình, quyền sử dụng và nội dung chuyên môn của từng mẫu.
 
 ### Wave 4 · Chặng 3
@@ -360,7 +360,8 @@ Mỗi chặng cần đặc tả và nghiệm thu riêng theo thứ tự sau.
 - [x] Kiểm tra bố cục, tương phản và xử lý blob đến muộn trên bản QA Chặng 3.
 - [ ] Xác minh chiều mở lại trên bản cũ trước khi dùng xen kẽ hai phiên bản. Giữ kiểm tra trên máy thật và cổng phân phối trước phát hành.
 - [x] Soạn [đặc tả Chặng 4](./specs/2026-12-13-wave-4-phase-4-osce-and-handbook-design.md) và đối chiếu ảnh 04–05 với mã hiện tại.
-- [ ] **PO duyệt thiết kế Chặng 4** trước khi triển khai. Kiểm duyệt từng mẫu y khoa trước khi phân phối.
+- [x] **PO duyệt thiết kế Chặng 4** tại `52f119d` ngày 13/12/2026.
+- [ ] Kiểm duyệt nội dung, trích dẫn và quyền sử dụng từng mẫu y khoa trước khi phân phối.
 - [ ] **Chặng 4 (`v1.3`, ảnh 04 và 05)** — Lưu đồ OSCE và Sổ tay Công thức/Thuốc có nguồn trích dẫn, dùng hệ mét, cho chỉnh sửa và đồng bộ qua Drive. Luôn hiển thị banner `non-CDS`.
 
 ---

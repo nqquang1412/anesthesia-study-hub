@@ -1,23 +1,23 @@
 # Wave 4 · Chặng 4 · Lưu đồ OSCE và Sổ tay Công thức/Thuốc
 
-**Đề xuất v1.3, chờ PO duyệt** · 13/12/2026 · Nền mã `1eb5dfb` sau QA Chặng 3. Chưa triển khai ứng dụng hoặc phát hành học liệu.
+**PO đã duyệt thiết kế v1.3 ngày 13/12/2026** tại `52f119d` trên nền mã `1eb5dfb` sau QA Chặng 3. Phạm vi phê duyệt gồm bốn quyết định ở Mục 1 và kế hoạch triển khai ở Mục 7. Theo dõi tiến độ tại [HANDOFF](../HANDOFF.md).
 
 [Đặc tả gốc, mục 10.3](./2026-12-09-anesthesia-study-hub-rs-design.md) · [Lộ trình hậu-v1, mục 4](./2026-12-11-post-v1-roadmap-and-phase1-hardening-design.md) · [UI v2](../design/2026-12-12-ui-v2-design-system-and-rollout-plan.md) · [Desktop 04](../design/mockups-v2/04-desktop-osce-crisis-calculator.jpg) · [Android 05](../design/mockups-v2/05-mobile-android-3screen-showcase.jpg) · [HANDOFF](../HANDOFF.md)
 
-## 1. Mục tiêu và quyết định cần duyệt
+## 1. Mục tiêu và quyết định đã duyệt
 
 Người học có thể tự kể lại một lưu đồ OSCE, đối chiếu từng bước với tài liệu, luyện tính trên số liệu giả định và lưu bản ghi chú của mình. Cả hai phần dùng được khi tắt mạng và chưa đăng nhập Google.
 
 **Đã chốt theo lộ trình.** Có mẫu tích hợp với nguồn cố định, cho chỉnh sửa và bổ sung, đồng bộ qua Drive, dùng hệ mét kể cả Devine IBW. Ghi thời gian từng bước OSCE và đưa độ thuộc vào FSRS. Mọi màn hình của hai phần luôn hiện nguyên văn **“Phục vụ học tập, không thay thế phác đồ lâm sàng”**.
 
-| PO cần duyệt cho v1.3 | Phương án đề xuất | Hệ quả người học nhìn thấy |
+| Quyết định cho v1.3 | Phương án đã duyệt | Hệ quả người học nhìn thấy |
 | --- | --- | --- |
 | Phạm vi học liệu đầu tiên | Bốn chủ đề OSCE, Devine IBW, một thang điểm và một mẫu thẻ thuốc theo mục 2 | Chỉ hiện nội dung đã kiểm tra nguồn. Bản cá nhân có nhãn riêng |
 | Cách luyện OSCE | Xem tự do hoặc nhớ từng bước. Một lịch FSRS cho cả lưu đồ khi người học chọn đưa vào lịch | Thời gian và lượt bỏ qua chỉ phục vụ tự xem lại. Người học tự chấm sau khi hoàn thành |
 | Công thức và thuốc | Hàm Rust đã kiểm chứng cho mẫu tích hợp. Trình tạo biểu thức có kiểm tra đơn vị cho bản cá nhân. Thẻ thuốc để tra cứu và làm bài tập giả định | Sửa mẫu tạo bản riêng. Kết quả không tự điền sang lưu đồ hay đề xuất điều trị |
 | Lưu trữ và đồng bộ | Bảng phụ trong SQLite v1, nội dung cá nhân có phiên bản, kênh Drive riêng cho học liệu. Lịch ôn dùng thẻ Basic tương thích v1 | Đồng bộ nội dung, ghi chú đã lưu và lịch ôn. Không gửi bản nháp, thời gian từng bước hoặc số liệu nhập thử |
 
-**Duyệt thiết kế và duyệt nội dung là hai việc riêng.** Duyệt tài liệu này cho phép xây chức năng và kiểm thử bằng dữ liệu giả. Trước khi phân phối từng mẫu y khoa, cần đối chiếu bản nguồn cụ thể, điều kiện sử dụng và nội dung tiếng Việt với người phụ trách chuyên môn. Không coi chữ, số, liều hoặc trích dẫn trong ảnh 04–05 là dữ liệu chuẩn.
+**Duyệt thiết kế và duyệt nội dung là hai việc riêng.** PO đã cho phép xây chức năng và kiểm thử bằng dữ liệu giả định. Chưa có mẫu y khoa nào được phê duyệt để phân phối. Trước khi phân phối từng mẫu y khoa, cần đối chiếu bản nguồn cụ thể, điều kiện sử dụng và nội dung tiếng Việt với người phụ trách chuyên môn. Không coi chữ, số, liều hoặc trích dẫn trong ảnh 04–05 là dữ liệu chuẩn.
 
 ## 2. Học liệu và nguồn
 
@@ -61,13 +61,13 @@ Mỗi công thức, thang điểm và thẻ thuốc tích hợp phải có thêm
 ### 3.2. Biên soạn, đồng hồ và phục hồi
 
 - Trình sửa gồm danh sách bước và khung xem thử. Mỗi nút có ID bền vững, loại `step | branch | end`, câu dẫn, nội dung đối chiếu, nguồn và các cạnh có nhãn. Có thêm, nhân bản, sắp xếp, nối, hoàn tác và xem thử. Khi xóa nút đang được trỏ tới, liệt kê các liên kết phải sửa.
-- Rust kiểm tra một điểm bắt đầu, đích tồn tại, mọi nút tới được, bước thường có một đích, nhánh có ít nhất hai lựa chọn phân biệt, nút kết thúc không có cạnh ra. Mọi đường phải kết thúc. Bản đầu không cho vòng lặp. Lỗi chỉ đúng nút và giữ nháp. Đề xuất tối đa 100 nút và 8 lựa chọn mỗi nhánh.
+- Rust kiểm tra một điểm bắt đầu, đích tồn tại, mọi nút tới được, bước thường có một đích, nhánh có ít nhất hai lựa chọn phân biệt, nút kết thúc không có cạnh ra. Mọi đường phải kết thúc. Bản đầu không cho vòng lặp. Lỗi chỉ đúng nút và giữ nháp. Giới hạn tối đa 100 nút và 8 lựa chọn mỗi nhánh.
 - Dùng đồng hồ đơn điệu trong tiến trình. Thời gian nhớ lại bắt đầu khi bước hiện rõ và dừng ở lần đối chiếu hoặc bỏ qua đầu tiên. Tạm dừng khi mất tiêu điểm, vào nền, mở nguồn, mở hộp thoại hoặc người học bấm dừng. Không tính thời gian đọc đáp án hay khoảng ứng dụng đã tắt. Mẫu thiếu ghi “Chưa ghi nhận”, không thay bằng 0.
 - Lưu checkpoint cùng thao tác chuyển bước, gồm revision, đường đi, câu đã mở, đánh dấu và thời gian tích lũy. Một lượt đang luyện trên mỗi thiết bị. Mở lại ở trạng thái tạm dừng. Mẫu thay đổi vẫn dùng revision đã chốt. Nếu thiếu revision, giữ lịch sử và cho bắt đầu lượt mới. Bỏ dở cần xác nhận và không ghi FSRS.
 
 ### 3.3. Lịch ôn tương thích Schema v1
 
-[Schema hiện tại](../../crates/ash-core/src/db/schema_v1.rs) chỉ nhận `qbank` và `flashcard` trong `srs_cards.card_kind`. Đề xuất dùng **một thẻ Basic liên kết cho mỗi lưu đồ đã đăng ký ôn**, với ID xác định từ UUID của lưu đồ. Bản riêng có UUID khác. Không tạo thẻ cho từng bước hoặc tạo hàng loạt khi cài đặt.
+[Schema hiện tại](../../crates/ash-core/src/db/schema_v1.rs) chỉ nhận `qbank` và `flashcard` trong `srs_cards.card_kind`. Dùng **một thẻ Basic liên kết cho mỗi lưu đồ đã đăng ký ôn**, với ID xác định từ UUID của lưu đồ. Bản riêng có UUID khác. Không tạo thẻ cho từng bước hoặc tạo hàng loạt khi cài đặt.
 
 - **Đưa vào lịch ôn** tạo thẻ và lịch trong cùng giao dịch. Dùng UUIDv5 với namespace cố định của ứng dụng và tên `osce/<itemId>`. Bổ sung đường tạo ID xác định trong [kho thẻ](../../crates/ash-core/src/flashcards/store.rs), giữ cách cấp ID hiện tại cho các thẻ khác. Nếu trùng ID mà metadata khác, dừng và báo xung đột. Dùng `source_kind=manual`, `source_ref_json.osce` chứa phiên bản định dạng, ID lưu đồ và revision tham chiếu. Mặt trước là tên trạm, mặt sau là hướng dẫn mở trạm và trích dẫn ngắn kèm nhãn học tập. Không nhúng nội dung xử trí vào thẻ tương thích. Hai máy cùng đăng ký phải hội tụ về một ID.
 - Hàng đợi thẻ có lối **Mở trạm**. Đếm đúng một lần trong tổng đến hạn. Tách thẻ liên kết khỏi trình sửa Basic, lượt Cram thẻ và thao tác chấm trực tiếp. Khi thiếu lưu đồ hoặc phiên bản, báo đang thiếu học liệu, cho bỏ qua, không ghi điểm. Đưa ra khỏi lịch bằng tạm ngưng. Xóa bản riêng cũng tạm ngưng thẻ và giữ lịch sử.
@@ -109,7 +109,7 @@ Mỗi công thức, thang điểm và thẻ thuốc tích hợp phải có thêm
 
 Giữ `PRAGMA user_version = 1`, không sửa `question_revisions`, `answer_attempts` hoặc ràng buộc của bảng cũ. Dùng [migrator](../../crates/ash-core/src/db/migrator.rs) với bước khởi tạo sau kiểm tra phiên bản, tương tự [bảng phụ Exam](../../crates/ash-core/src/insights.rs). Áp dụng cho DB mới, DB cũ, in-memory và sau restore. Tạo bảng, chỉ mục và ràng buộc trong giao dịch. Nếu cấu trúc sai, báo lỗi rõ và giữ dữ liệu.
 
-| Bảng phụ đề xuất | Khóa và dữ liệu | Phạm vi |
+| Bảng phụ | Khóa và dữ liệu | Phạm vi |
 | --- | --- | --- |
 | `study_resource_revisions` | `(item_id, revision_id)`, loại, revision cha, nguồn gốc mẫu, payload chuẩn hóa, digest, thiết bị, thời điểm, cờ xóa | Bản cá nhân bất biến theo revision. Lưu cả bản mẫu đã dùng khi cần tái hiện lịch sử |
 | `study_resource_heads` | `item_id`, revision đang dùng, trạng thái xung đột, liên kết thẻ OSCE nếu đã đăng ký | Dựng từ revision hợp lệ. Không tạo hai lịch cho một mục |
@@ -117,12 +117,12 @@ Giữ `PRAGMA user_version = 1`, không sửa `question_revisions`, `answer_atte
 | `osce_runs` và `osce_run_steps` | ID lượt, revision, chế độ, trạng thái, đường đi, thứ tự, tự đánh dấu, thời gian, ID log nếu đã chấm | Lịch sử cục bộ. Cấm thời gian âm, trùng thứ tự và hai lần hoàn tất |
 | `study_resource_outbox` và `study_resource_applied` | ID sự kiện duy nhất, thiết bị, số thứ tự, loại, revision và digest | Gửi lại an toàn, chống lặp. Ghi chú và đánh dấu đã lưu là đối tượng riêng theo `item_id` |
 
-- Đề xuất IPC `resource_list/get/save/delete/resolve_conflict`, `resource_validate/calculate` và `osce_start/resume/step/pause/finish/rate`. Tên có dấu gạch chéo biểu thị nhóm lệnh. Rust là nơi xác thực. Danh sách trả tổng chính xác sau lọc và tối đa 50 dòng mỗi trang, phá hòa bằng ID. Ghi cần revision nền và khóa chống gửi lặp. Bước luyện cần số thứ tự mong đợi. Trả mã lỗi ổn định như `exam_active`, `stale_revision`, `invalid_graph`, `invalid_unit`, `missing_source` và `conflict`. UI giữ nội dung nhập, đưa người học tới trường cần sửa.
+- Dùng IPC `resource_list/get/save/delete/resolve_conflict`, `resource_validate/calculate` và `osce_start/resume/step/pause/finish/rate`. Tên có dấu gạch chéo biểu thị nhóm lệnh. Rust là nơi xác thực. Danh sách trả tổng chính xác sau lọc và tối đa 50 dòng mỗi trang, phá hòa bằng ID. Ghi cần revision nền và khóa chống gửi lặp. Bước luyện cần số thứ tự mong đợi. Trả mã lỗi ổn định như `exam_active`, `stale_revision`, `invalid_graph`, `invalid_unit`, `missing_source` và `conflict`. UI giữ nội dung nhập, đưa người học tới trường cần sửa.
 - Bản sao lưu DB hiện có chứa bảng phụ, nháp và lịch sử cục bộ. Loại dữ liệu nhập thử, chỉ mục tái tạo và thông tin xác thực. Lưu đúng `<project-root>/data/` trên Windows và `<filesDir>/ash_data/` trên Android. Không thêm quyền, dịch vụ nền hoặc tài nguyên mạng.
 
 **Các lệnh IPC chính.** Rust tra trạng thái, nguồn và revision đã chốt theo ID của lượt luyện. Trong lúc luyện, lệnh đọc chi tiết cùng trạm chỉ trả phần đã mở. Muốn xem toàn bộ, người học phải tạm dừng và chuyển sang chế độ xem.
 
-| Lệnh đề xuất | Đầu vào chính | Phản hồi và điều kiện |
+| Lệnh IPC | Đầu vào chính | Phản hồi và điều kiện |
 | --- | --- | --- |
 | `osce_start` | `itemId, revisionId, mode, requestId` | `runId, stepId, ordinal, prompt, sourceLabel`. Chỉ trả câu dẫn đầu tiên |
 | `osce_step` | `runId, expectedSeq, action, requestId` | `reveal` trả nội dung đối chiếu của bước hiện tại. `advance` kèm tự đánh dấu và lựa chọn nhánh hợp lệ mới trả bước tiếp. Gửi lại cùng yêu cầu trả cùng kết quả |
@@ -134,7 +134,7 @@ Giữ `PRAGMA user_version = 1`, không sửa `question_revisions`, `answer_atte
 
 [Bộ hợp nhất hiện tại](../../crates/ash-sync/src/merge.rs) từ chối loại sự kiện lạ. [Drive v1](../../crates/ash-sync/src/drive.rs) đọc các tệp JSON trong thư mục envelope hiện hành. **Không chèn sự kiện học liệu mới vào `ASH_SYNC_V1`.**
 
-1. Đề xuất thư mục `sync/study-resources-v1/` dưới thư mục ứng dụng trên Drive, cùng cấp với `sync/envelopes/` và `sync/blobs/`. Mỗi lô bất biến có định dạng `ASH_STUDY_RESOURCES_V1`, ID thiết bị, dải số thứ tự và SHA-256. Chỉ đồng bộ khi người học đã bật Drive. Tái sử dụng quy trình chuẩn bị snapshot → HTTP ngoài khóa DB → kiểm tra kho và commit. Không gửi PDF, tài liệu nguồn nguyên bản hay dữ liệu làm bài thử.
+1. Dùng thư mục `sync/study-resources-v1/` dưới thư mục ứng dụng trên Drive, cùng cấp với `sync/envelopes/` và `sync/blobs/`. Mỗi lô bất biến có định dạng `ASH_STUDY_RESOURCES_V1`, ID thiết bị, dải số thứ tự và SHA-256. Chỉ đồng bộ khi người học đã bật Drive. Tái sử dụng quy trình chuẩn bị snapshot → HTTP ngoài khóa DB → kiểm tra kho và commit. Không gửi PDF, tài liệu nguồn nguyên bản hay dữ liệu làm bài thử.
 2. Lưu revision, cập nhật đầu hiện hành và ghi outbox cùng giao dịch. Khóa chống lặp gồm thiết bị và số thứ tự, kiểm thêm ID và digest. Mất mạng giữa chừng giữ trạng thái chờ. Chỉ xác nhận lô đã gửi thành công. Khởi động lại không bỏ qua thay đổi tiếp theo. Hiển thị trạng thái học liệu riêng nếu phần đồng bộ v1 thành công nhưng phần này lỗi.
 3. Khi nhận, kiểm định dạng, giới hạn kích thước, ID, digest, nguồn, cây biểu thức và đồ thị trước khi áp dụng. Thiếu revision cha thì hoãn, không đánh dấu đã áp dụng. Cùng ID khác digest hoặc phiên bản không hỗ trợ thì cách ly và báo lỗi. Thẻ liên kết v1 có thể đến trước học liệu hoặc ngược lại, không tự tạo bản trùng.
 4. Sửa nối tiếp thì dùng revision mới. Hai máy cùng sửa từ một bản, hoặc một bên sửa trong khi bên kia xóa, giữ cả hai nhánh. Cho **So sánh**, **Giữ bản này**, **Giữ cả hai** hoặc **Xác nhận xóa**. Không ghép từng bước, hệ số hay nội dung thuốc bằng thời gian máy. Chặn luyện và tính trên mục chưa giải quyết. Ghi quyết định thành revision có cả hai cha. Chọn **Giữ cả hai** tạo ID mới cho bản thứ hai, chưa có lịch. Xóa dùng tombstone để máy cũ không làm sống lại nội dung.

@@ -11,7 +11,7 @@ Lập ngày 12/12/2026 · Rà soát ngày 13/12/2026 · Anesthesia Study Hub RS
 | Wave 2 | Đạt cổng frontend tại `07b8fdd` | Tổng quan và Thiết lập phiên dùng đúng dữ liệu hiện có |
 | Wave 3 | Đạt trên Windows Portable và Android giả lập tại `942d539` | Bàn học, Monitor và Thư viện giữ nguyên hành vi học và đọc PDF |
 | Sau Wave 3 | Đã triển khai trên nhánh QA | Mục tiêu ôn theo thiết bị, đếm giao bộ lọc và luyện nháp không ghi lịch sử |
-| Wave 4 | [Chặng 2 đạt QA tại `1775b30`](../specs/2026-12-13-wave-4-phase-2-cross-book-fts5-design.md) → [Chặng 3 đã triển khai trên nhánh QA](../specs/2026-12-13-wave-4-phase-3-flashcard-studio-design.md) → [Chặng 4 chờ duyệt](../specs/2026-12-13-wave-4-phase-4-osce-and-handbook-design.md) | Từng chặng có đặc tả và nghiệm thu riêng theo [lộ trình hậu-v1](../specs/2026-12-11-post-v1-roadmap-and-phase1-hardening-design.md) |
+| Wave 4 | [Chặng 2 đạt QA tại `1775b30`](../specs/2026-12-13-wave-4-phase-2-cross-book-fts5-design.md) → [Chặng 3 đã triển khai trên nhánh QA](../specs/2026-12-13-wave-4-phase-3-flashcard-studio-design.md) → [Chặng 4 đã duyệt thiết kế](../specs/2026-12-13-wave-4-phase-4-osce-and-handbook-design.md) | Từng chặng có đặc tả và nghiệm thu riêng theo [lộ trình hậu-v1](../specs/2026-12-11-post-v1-roadmap-and-phase1-hardening-design.md) |
 
 ## 1. Quy chuẩn hiển thị
 
@@ -126,7 +126,7 @@ Mỗi chặng chỉ bắt đầu khi chặng trước đạt nghiệm thu và đ
 
 [Đặc tả Chặng 3 đã duyệt](../specs/2026-12-13-wave-4-phase-3-flashcard-studio-design.md) tách phân tích khỏi phiên ôn. Cram dùng phiên tạm. Thẻ ảnh có lịch riêng cho từng vùng và chỉ hiện đáp án sau khi lật. Nhãn lỗi chỉ lưu theo thiết bị. Thẻ ảnh dùng Basic và JSON phiên bản 1, giữ nguyên Schema v1. Xem [kiểm chứng trên bản QA](../specs/2026-12-13-wave-4-phase-3-flashcard-studio-design.md#8-kiểm-chứng-trên-bản-qa).
 
-[Đề xuất Chặng 4](../specs/2026-12-13-wave-4-phase-4-osce-and-handbook-design.md) giữ banner học tập trên cả lưu đồ, bài tính và trình sửa. Người học tự chọn nhánh OSCE, đối chiếu từng bước rồi tự chấm nếu ôn theo lịch. Bản cá nhân giữ liên kết tới mẫu gốc. Giao diện chỉ hiển thị kết quả tính trên dữ liệu giả định và nguồn đã xác nhận.
+[Thiết kế Chặng 4 đã được PO duyệt tại `52f119d`](../specs/2026-12-13-wave-4-phase-4-osce-and-handbook-design.md) giữ banner học tập trên cả lưu đồ, bài tính và trình sửa. Người học tự chọn nhánh OSCE, đối chiếu từng bước rồi tự chấm nếu ôn theo lịch. Bản cá nhân giữ liên kết tới mẫu gốc. Giao diện chỉ hiển thị kết quả tính trên dữ liệu giả định và nguồn đã xác nhận.
 
 | Chặng và mockup | Phạm vi | Bằng chứng nghiệm thu cần có |
 | --- | --- | --- |
@@ -145,7 +145,7 @@ Mỗi Wave dùng nhánh riêng và các commit tách biệt. Ghi kết quả, m�
 | Wave 3 | `cargo test --workspace`, `cargo clippy --workspace --all-targets -- -D warnings`, TypeScript và Vitest gồm `PdfReaderPane.test.tsx`. Thử Tutor, Exam, ca tuần tự và câu có/không có sinh hiệu. Mở và tương tác Windows Portable, kiểm tra APK trên Android giả lập API 35 theo quyết định PO, không tràn ngang, vùng chạm điều khiển ≥ 48 dp (132 px ở 440 dpi, 126 px ở 420 dpi). Trên PDF 649,27 MiB thử chọn chữ, highlight, mở liên kết và quay lại |
 | Wave 4 · Chặng 2 | Theo [Mục 7 của đặc tả](../specs/2026-12-13-wave-4-phase-2-cross-book-fts5-design.md), đo p95 Rust dưới 15 ms gồm trích đoạn, sao lưu tự động dưới 1 giây, thử tiếp tục lập chỉ mục, thay kho, cách ly Exam, mở đúng vùng và kiểm tra cache không vào ZIP hoặc Drive trên kho 6 sách |
 | Wave 4 · Chặng 3 (nhánh QA) | Theo [Mục 7](../specs/2026-12-13-wave-4-phase-3-flashcard-studio-design.md), kiểm tra ngưỡng, cách ly Cram, lịch sử đổi đáp án, từng pixel vùng che, ZIP và Drive giả lập, tương thích DB v1 và hiệu năng Chặng 2 |
-| Wave 4 · Chặng 4 (chờ duyệt) | Theo [Mục 7](../specs/2026-12-13-wave-4-phase-4-osce-and-handbook-design.md#7-kế-hoạch-triển-khai-và-nghiệm-thu-sau-khi-duyệt), kiểm tra nguồn, banner, thời gian từng bước, FSRS, đơn vị, cách ly Exam, xung đột Drive và phục hồi trên cả hai nền tảng |
+| Wave 4 · Chặng 4 (đã duyệt thiết kế) | Theo [Mục 7](../specs/2026-12-13-wave-4-phase-4-osce-and-handbook-design.md#7-kế-hoạch-triển-khai-và-nghiệm-thu-sau-khi-duyệt), kiểm tra nguồn, banner, thời gian từng bước, FSRS, đơn vị, cách ly Exam, xung đột Drive và phục hồi trên cả hai nền tảng |
 | Trước phát hành | Kiểm tra lại ba chế độ, hai thanh hệ thống, vùng chạm, Học liệu và bộ gõ trên Android thật. Làm theo quy trình build trong HANDOFF, chạy `verify-slice4-release.ps1` đạt `SLICE4_VERIFY_PASS=True`. Kiểm tra APK cả hai ABI bằng `apksigner verify`, căn chỉnh 16 KiB, quyền Android, không lộ Desktop Client Secret, không có CDN/font ngoài. Thử học và đọc khi mất mạng |
 
 **Khi có lỗi**
