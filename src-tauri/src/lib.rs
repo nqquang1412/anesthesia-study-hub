@@ -203,6 +203,7 @@ pub fn run() {
             let knowledge_refresh_lock = Arc::new(Mutex::new(()));
             let pdf_search_seq = Arc::new(AtomicU64::new(0));
 
+            let index_engine = Arc::clone(&pdf_engine);
             let auto_backup_db = Arc::clone(&db_manager);
             let auto_backup_layout = storage_layout.clone();
             let _ = std::thread::Builder::new()
@@ -219,6 +220,7 @@ pub fn run() {
                             )
                         },
                     );
+                    commands::cross_book::start(auto_backup_db, auto_backup_layout, index_engine);
                 });
 
             let platform = if cfg!(target_os = "android") {
@@ -336,6 +338,12 @@ pub fn run() {
             commands::library::library_begin_book_search,
             commands::library::library_cancel_book_search,
             commands::library::library_search_book_batch,
+            commands::cross_book::library_pdf_index_status,
+            commands::cross_book::library_pdf_index_visibility,
+            commands::cross_book::library_retry_pdf_index,
+            commands::cross_book::library_search_pdf_pages,
+            commands::cross_book::library_resolve_pdf_hit,
+            commands::cross_book::library_preview_pdf_hit,
             commands::library::library_get_reading_position,
             commands::library::library_save_reading_position,
             commands::library::library_list_bookmarks,

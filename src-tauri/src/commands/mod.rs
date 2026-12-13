@@ -1,4 +1,5 @@
 pub mod analytics;
+pub mod cross_book;
 pub mod flashcards;
 pub mod library;
 pub mod slice1;

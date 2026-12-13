@@ -448,6 +448,7 @@ pub async fn library_delete_book(
     let layout = state.storage_layout.clone();
 
     tokio::task::spawn_blocking(move || {
+        let _index_guard = db_manager.cross_book.changing()?;
         db_manager.with_conn_mut(|conn| {
             delete_library_book(conn, &layout, &pdf_engine, &book_id, now_ms)
                 .map_err(|e| e.to_string())

@@ -26,6 +26,7 @@ pub async fn set_system_bar_theme(app: tauri::AppHandle, theme: String) -> Resul
 }
 
 pub struct DbManager {
+    pub cross_book: super::cross_book::Service,
     conn: Mutex<Option<Connection>>,
     practice: Mutex<PracticeStore>,
     db_path: PathBuf,
@@ -37,6 +38,7 @@ impl DbManager {
         let conn = open_database(db_path, backups_dir)
             .map_err(|e| format!("open database failed: {e}"))?;
         Ok(Self {
+            cross_book: Default::default(),
             conn: Mutex::new(Some(conn)),
             practice: Mutex::new(PracticeStore::default()),
             db_path: db_path.to_path_buf(),

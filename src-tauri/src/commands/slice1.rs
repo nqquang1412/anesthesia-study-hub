@@ -396,6 +396,7 @@ pub(crate) fn execute_backup_restore(
     layout: &StorageLayout,
     validated_zip: &Path,
 ) -> Result<RestoreResultDto, String> {
+    let _index_guard = db_manager.cross_book.changing()?;
     pdf_engine.close_all_books().map_err(|e| e.to_string())?;
     media_cache
         .lock()
