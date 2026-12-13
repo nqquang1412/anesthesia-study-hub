@@ -1,13 +1,13 @@
-use windows_sys::core::BOOL;
 use windows_sys::Win32::Foundation::{
     CloseHandle, ERROR_ALREADY_EXISTS, FALSE, GetLastError, HANDLE, HWND, LPARAM, TRUE,
 };
 use windows_sys::Win32::System::Threading::CreateMutexW;
 use windows_sys::Win32::UI::WindowsAndMessaging::{
-    AllowSetForegroundWindow, EnumWindows, GetWindowTextLengthW, GetWindowTextW,
+    AllowSetForegroundWindow, EnumWindows, GetClassNameW, GetWindowTextLengthW, GetWindowTextW,
     GetWindowThreadProcessId, IsIconic, IsWindowVisible, SW_RESTORE, SW_SHOW, SetForegroundWindow,
     ShowWindow,
 };
+use windows_sys::core::BOOL;
 
 const APP_MUTEX_NAME: &str = "Local\\app.anesthesiastudyhub.rs.SingleInstance";
 const MAIN_WINDOW_TITLE: &str = "Anesthesia Study Hub";
@@ -84,12 +84,6 @@ unsafe extern "system" fn enum_window_proc(hwnd: HWND, lparam: LPARAM) -> BOOL {
     // SAFETY: `lparam` points to the live stack-allocated `WindowSearchContext` during `EnumWindows`.
     let ctx = unsafe { &mut *(lparam as *mut WindowSearchContext<'_>) };
 
-    // SAFETY: Read-only Win32 window state checks on an enumerated top-level `HWND`.
-    let is_visible_or_iconic = unsafe { IsWindowVisible(hwnd) != FALSE || IsIconic(hwnd) != FALSE };
-    if !is_visible_or_iconic {
-        return TRUE;
-    }
-
     let mut pid: u32 = 0;
     // SAFETY: `pid` is a valid stack pointer for `GetWindowThreadProcessId`.
     unsafe {
@@ -114,11 +108,31 @@ unsafe extern "system" fn enum_window_proc(hwnd: HWND, lparam: LPARAM) -> BOOL {
 
     let title = String::from_utf16_lossy(&buf[..copied as usize]);
     if title == ctx.expected_title {
+        // A hidden main window can still own the mutex. Never target Tao's
+        // event window or an unrelated application showing the same title.
+        let mut class = [0u16; 64];
+        // SAFETY: class is writable for the supplied number of UTF-16 units.
+        let len = unsafe { GetClassNameW(hwnd, class.as_mut_ptr(), class.len() as i32) };
+        if !class[..len as usize]
+            .iter()
+            .copied()
+            .eq("Tauri Window".encode_utf16())
+        {
+            return TRUE;
+        }
         ctx.found = Some((hwnd, pid));
         return FALSE;
     }
 
     TRUE
+}
+
+fn show_command(minimized: bool, visible: bool) -> Option<i32> {
+    match (minimized, visible) {
+        (true, _) => Some(SW_RESTORE),
+        (false, false) => Some(SW_SHOW),
+        (false, true) => None,
+    }
 }
 
 pub fn focus_existing_window(expected_title: &str) -> bool {
@@ -140,15 +154,19 @@ pub fn focus_existing_window(expected_title: &str) -> bool {
 
     // SAFETY: `hwnd` and `pid` were obtained from `EnumWindows` for the running instance.
     unsafe {
-        if IsIconic(hwnd) != FALSE {
-            ShowWindow(hwnd, SW_RESTORE);
-        } else {
-            ShowWindow(hwnd, SW_SHOW);
-        }
         AllowSetForegroundWindow(pid);
+        // A launcher's STARTUPINFO may override its first ShowWindow call
+        // with SW_HIDE. Leave an already visible window alone. Retry once
+        // only if the requested restore or show did not take effect.
+        if let Some(cmd) = show_command(IsIconic(hwnd) != FALSE, IsWindowVisible(hwnd) != FALSE) {
+            ShowWindow(hwnd, cmd);
+            if IsWindowVisible(hwnd) == FALSE || IsIconic(hwnd) != FALSE {
+                ShowWindow(hwnd, cmd);
+            }
+        }
         SetForegroundWindow(hwnd);
+        IsWindowVisible(hwnd) != FALSE && IsIconic(hwnd) == FALSE
     }
-    true
 }
 
 pub fn try_acquire_single_instance() -> AcquireResult {
@@ -163,6 +181,14 @@ pub fn try_acquire_single_instance() -> AcquireResult {
 mod tests {
     use super::*;
     use uuid::Uuid;
+
+    #[test]
+    fn relaunch_preserves_visible_windows_and_recovers_hidden_or_minimized_ones() {
+        assert_eq!(show_command(false, true), None);
+        assert_eq!(show_command(false, false), Some(SW_SHOW));
+        assert_eq!(show_command(true, true), Some(SW_RESTORE));
+        assert_eq!(show_command(true, false), Some(SW_RESTORE));
+    }
 
     #[test]
     fn encodes_single_nul_terminated_wide_string() {
