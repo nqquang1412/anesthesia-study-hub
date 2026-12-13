@@ -16,7 +16,7 @@
 
 **Ứng viên cho người dùng** tại `dist-portable/ASH-0.2.0-candidate/` gồm hai APK ký thật, ZIP Windows x64, hướng dẫn và SHA-256. [Cài đặt và nâng cấp](./guides/2026-12-14-ui-v2-0.2.0.md). Đã kiểm lại cổng, chữ ký, mã băm và mở ZIP đã giải nén hai lần trên kho riêng. Đã gỡ đúng `.w4qa` trên Xiaomi theo xác nhận của PO. Giữ bản chính 0.2.0 và `.qa`.
 
-**Duyệt riêng 7 học liệu R1** bằng [phiếu HTML](./review/2026-12-14-hoc-lieu-r1.html) hoặc [bản đọc Markdown](./review/2026-12-14-hoc-lieu-r1.md). 7/7 payload hợp lệ về cấu trúc, 0/7 có xác nhận chuyên môn. Xem [hồ sơ và giới hạn hệ số Devine](./benchmarks/2026-12-13-ui-v2-content-review.md). Không phân phối tệp duyệt cùng bộ cài.
+**PO đồng ý nội dung bộ 7 học liệu R1** ngày 14/12/2026. Xem [phiếu HTML](./review/2026-12-14-hoc-lieu-r1.html) hoặc [bản đọc Markdown](./review/2026-12-14-hoc-lieu-r1.md). Đã đối chiếu đủ 7 revision và mã băm. Còn thiếu tên người duyệt chuyên môn và bằng chứng quyền sử dụng. Xem [hồ sơ và giới hạn hệ số Devine](./benchmarks/2026-12-13-ui-v2-content-review.md). Không phân phối tệp duyệt cùng bộ cài.
 
 **Đã ký hai APK, chưa phát hành.** [Biên bản và SHA-256](./benchmarks/2026-12-13-ui-v2-release-readiness.md). Mã ứng dụng `9f21581`, sửa bước sao chép thư viện Android tại `c9d90f5`. Dùng `dist-portable/UI-v2-0.2.0-9f21581/` cùng `SHA256SUMS.txt`. Không trộn với tệp QA hoặc Portable Wave 0.
 
@@ -32,7 +32,7 @@
 - `528906b` đồng bộ phiên bản, tối ưu sao lưu, chặn tệp học liệu ngoài danh sách duyệt. `9f21581` sửa trường hợp mở lần hai làm ẩn cửa sổ Windows. Đã thử mở lại từ cả ba trạng thái và đóng hẳn tiến trình.
 - Rust 208 bài đạt, thêm 45 lượt release và bài Drive 650 MiB ngoại tuyến. Clippy, TypeScript, Vitest 168/168, JUnit 9/9, `ANDROID_QA_PASS=True` và `SLICE4_QA_PASS=True`. Đã thử nâng cấp gói riêng trên giả lập API 35. ARM64 chỉ kiểm tra tĩnh.
 - **24/24 ZIP hợp lệ, 22/24 lượt dưới một giây.** Đo riêng đạt 9/9. Trong nhóm vừa khởi động toàn bộ giả lập, một lượt Android mất 1.496,3 ms và một lượt Windows mất 1.067,1 ms. Giữ cả hai số đo để theo dõi trước phân phối.
-- Kết quả máy thật của bộ ký ngày 14/12 được ghi riêng ở mục trên. [0/7 mẫu được duyệt](./benchmarks/2026-12-13-ui-v2-content-review.md), giữ danh mục tích hợp trống. Không tự duyệt mẫu, merge, gắn tag hoặc phân phối.
+- Kết quả máy thật của bộ ký ngày 14/12 được ghi riêng ở mục trên. [0/7 mẫu đủ hồ sơ tích hợp](./benchmarks/2026-12-13-ui-v2-content-review.md), giữ danh mục tích hợp trống. Không tự duyệt mẫu, merge, gắn tag hoặc phân phối.
 
 ### UI v2 · Đợt QA trước · `0a43e41`
 
@@ -399,7 +399,8 @@ Mỗi chặng cần đặc tả và nghiệm thu riêng theo thứ tự sau.
 - [x] **PO duyệt thiết kế Chặng 4** tại `52f119d` ngày 13/12/2026.
 - [x] Khoanh phạm vi 0.2.0 với 0 mẫu tích hợp. [Đã rà soát nguồn của 7 mục](./benchmarks/2026-12-13-ui-v2-content-review.md) và chặn tệp ngoài danh sách mã băm đã duyệt.
 - [x] Soạn R1 và lập phiếu duyệt cho bốn trạm OSCE, IBW Devine, Apfel và thẻ propofol.
-- [ ] Duyệt chuyên môn và quyền sử dụng từng revision trước khi đưa mẫu vào bản cài.
+- [x] Ghi nhận ý kiến chung “Đồng ý nội dung” của PO cho bộ R1 tại `fd18b47`.
+- [ ] Hoàn tất hồ sơ có tên người duyệt chuyên môn và bằng chứng quyền sử dụng theo từng revision. Kiểm tra ràng buộc hệ số Devine trước tích hợp.
 - [x] **Triển khai phần mềm Chặng 4 (`v1.3`, ảnh 04 và 05) trên nhánh QA** — Lưu đồ OSCE và Sổ tay Công thức/Thuốc có nguồn trích dẫn, dùng hệ mét, cho chỉnh sửa và đồng bộ qua Drive. Luôn hiển thị banner `non-CDS`.
 - [x] Mã cũ `4591957` khôi phục và tạo lại ZIP Chặng 4, mã mới mở lại đủ học liệu và thẻ liên kết trên bản sao.
 - [x] Kiểm tra phục hồi khi gây lỗi ở bốn bước reset Drive và sửa thẻ bằng giao diện cũ trên kho sao chép.

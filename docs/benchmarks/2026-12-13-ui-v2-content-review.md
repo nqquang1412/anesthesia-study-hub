@@ -1,12 +1,28 @@
 # UI v2 0.2.0 · Hồ sơ đối chiếu học liệu tích hợp
 
-Ngày rà soát 13/12/2026. **0/7 mẫu được duyệt. Bản 0.2.0 để trống danh mục tích hợp.** Người học vẫn tạo được học liệu cá nhân. Duyệt [thiết kế Chặng 4](../specs/2026-12-13-wave-4-phase-4-osce-and-handbook-design.md) chỉ xác nhận cách hoạt động của phần mềm.
+Cập nhật 14/12/2026. **PO đồng ý nội dung bộ R1. Chưa có mục nào đủ hồ sơ để tích hợp.** Người học vẫn tạo được học liệu cá nhân. Duyệt [thiết kế Chặng 4](../specs/2026-12-13-wave-4-phase-4-osce-and-handbook-design.md) chỉ xác nhận cách hoạt động của phần mềm.
 
 ## Đợt duyệt R1 ngày 14/12/2026
 
 [Mở phiếu duyệt ngoại tuyến](../review/2026-12-14-hoc-lieu-r1.html) hoặc [đọc toàn bộ bản thảo](../review/2026-12-14-hoc-lieu-r1.md). Mỗi mục có phạm vi, câu hỏi và đáp án hoặc nội dung Sổ tay, nguồn, điểm cần xác nhận, mã revision và SHA-256. Bản HTML lưu ý kiến trong trình duyệt nếu được phép. Điền tên, ngày, kết luận, nhận xét và tham chiếu hồ sơ quyền sử dụng rồi chọn **Xuất phiếu duyệt**. Tệp JSON chỉ là ý kiến thẩm định. Khi nhận lại, đối chiếu từng revision và mã băm, kiểm tra người duyệt và bằng chứng trước khi lập hồ sơ chính thức. Nếu nội dung đổi, tạo revision mới và duyệt lại.
 
 R1 có 23 bước thuộc 4 đồ thị OSCE, 6 ví dụ Devine, 16 tổ hợp Apfel và 4 ví dụ đọc nhãn propofol. Đã kiểm tra 7 payload trong SQLite bộ nhớ bằng `resource_validate` và đối chiếu SHA-256 sau khi chuẩn hóa khóa JSON bằng mã Rust của ứng dụng. Kiểm tra DOM mô phỏng đạt với điều hướng, lưu nhận xét, mở lại, in đủ 7 mục và xuất JSON. Trình duyệt tích hợp chặn `file:`, chưa kiểm tra trực quan bố cục và bản in. Chưa tự động đưa nội dung vào kho hoặc ứng dụng.
+
+### Ý kiến của PO ngày 14/12/2026
+
+PO chọn **“Đồng ý nội dung”** khi xem bộ R1 tại `fd18b47`. Phản hồi không chỉ rõ mã mục nên được ghi ở cấp bộ gồm 7 bản thảo. Bảng dưới đây xác định đúng các phiên bản đã trình. Từng mã SHA-256 được tính trên `payload` chuẩn hóa và đã đối chiếu với cả phiếu HTML và bản Markdown.
+
+| Mục | Revision R1 | SHA-256 nội dung |
+| --- | --- | --- |
+| LAST | `67af04ad-d562-5600-88c6-99544e7ce7dd` | `17fce0bbd63cd5468d070385cfb6fc90e1b159930d48e94171b3edcb51c4e351` |
+| MH | `b140830c-07fc-5e9c-b5d4-f6d37818b03c` | `e62069d557c1a53e55ac7998aaec8f790ac65b541745057fe2bd338452679e2c` |
+| DAS | `0a5e662c-0f58-532a-acd3-ba4388673c88` | `bae8b0eff29fe9c8d06a831681ab2cb000897abe6f6c2cb26bfedf3ac900bc49` |
+| RCUK | `0eba8f01-0f80-576b-8931-1601bf37485e` | `4c6a7a62952007a22a80d65b4b1d38582c185b9a763da57b3766ebcc42f1413d` |
+| IBW | `420efc42-ead7-587b-a1af-04601afc630b` | `73d163ec693b40e35ff00f8e6fcbad9615a8436d6d2a9cb4fb1f88169125282c` |
+| APFEL | `ee25f503-74d2-5a20-b14f-3706e3e41a54` | `f2780510200067d2211e908436abb7896f1bbbbd4b7f658277aa342bcc5ff122` |
+| PRO | `ab07715c-8584-5fd4-b42b-c63d9308ddc4` | `551e69c6dda23870099e3e64fc20d745a37fbadd4b879c58da49d0764c881131` |
+
+Giữ nguyên phiếu gốc và mọi lựa chọn cục bộ. Chưa có tên người chịu trách nhiệm chuyên môn và tham chiếu quyền sử dụng từng nguồn để hoàn tất hồ sơ đóng gói. Không tự điền các trường này từ tên tài khoản máy tính. Nếu sửa nội dung hoặc biểu thức, cần lập revision mới trước khi trình lại.
 
 **Điểm kỹ thuật cần giải quyết nếu tích hợp Devine.** Kiểu biến hiện tại giới hạn hệ số theo khoảng, cho phép cả giá trị trung gian. Phải ràng buộc hai lựa chọn rời rạc 45,5 và 50 ở UI và Rust, kiểm thử từ chối mọi hệ số khác trước khi phát hành công thức. Các giới hạn bài tập do người biên soạn đề xuất cần được duyệt riêng.
 

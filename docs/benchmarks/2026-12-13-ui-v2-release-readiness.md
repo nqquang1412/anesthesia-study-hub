@@ -15,7 +15,7 @@ Dùng `dist-portable/ASH-0.2.0-candidate/` cùng [hướng dẫn cài mới và 
 
 - ZIP Windows chỉ gồm EXE và PDFium đúng SHA-256 đã qua cổng, hướng dẫn và `Khoi-dong.cmd`. Không gửi marker chứa đường dẫn của máy dựng. Khi cài mới, trình khởi động chỉ tạo marker nếu chưa có, bằng UTF-8 không BOM trỏ đến thư mục giải nén. Khi nâng cấp giữ marker cũ. Đã kiểm CRC, giải nén vào thư mục riêng có dấu tiếng Việt trong `data/qa/`, mở và đóng thành công hai lần, không ghi lại marker lần hai. Kho mới có 0 câu, SQLite v1, `integrity_check=ok`.
 - Đã gỡ đúng gói đo `.w4qa` trên Xiaomi theo xác nhận của PO sau khi đối chiếu SHA-256. Gói chính 0.2.0 (2000) giữ lần cài đầu, gói `.qa` cũ vẫn có mặt.
-- [Bản thảo R1 và phiếu thẩm định](./2026-12-13-ui-v2-content-review.md) ở ngoài bộ cài. Chưa có phê duyệt chuyên môn hoặc quyền sử dụng. Nếu tích hợp phải dựng, ký và kiểm lại bộ mới. Các giới hạn máy thật và Drive được ghi bên dưới.
+- [Bản thảo R1 và phiếu thẩm định](./2026-12-13-ui-v2-content-review.md) ở ngoài bộ cài. PO đã đồng ý nội dung bộ R1. Còn thiếu thông tin người duyệt chuyên môn và bằng chứng quyền sử dụng. Nếu tích hợp phải dựng, ký và kiểm lại bộ mới. Các giới hạn máy thật và Drive được ghi bên dưới.
 
 ## Bộ phân phối 0.2.0 ký ngày 14/12/2026
 
@@ -41,7 +41,7 @@ Dùng `dist-portable/ASH-0.2.0-candidate/` cùng [hướng dẫn cài mới và 
 | Việc | Kết quả và phần chờ |
 | --- | --- |
 | 1. Sao lưu dưới một giây | Đã tối ưu nén và băm. 24/24 ZIP hợp lệ, 22/24 lượt dưới một giây, gồm 9/9 khi đo riêng. Hai ngoại lệ trong nhóm vừa khởi động lại giả lập. Đo riêng trên Xiaomi với thư viện của APK ký đạt 9/9, thêm 3 ZIP hợp lệ từ khởi động nguội. |
-| 2. Nội dung tích hợp | [Đã đối chiếu 7 nguồn và lập phiếu duyệt](./2026-12-13-ui-v2-content-review.md). **0/7 mẫu được duyệt.** Phạm vi 0.2.0 giữ trống danh mục tích hợp. Mỗi tệp phải có mã băm toàn tệp trong danh sách duyệt, bằng chứng quyền sử dụng, ngày hợp lệ và SHA-256 nội dung. |
+| 2. Nội dung tích hợp | [Đã đối chiếu 7 nguồn và lập phiếu duyệt](./2026-12-13-ui-v2-content-review.md). **PO đồng ý nội dung R1, 0/7 mẫu đủ hồ sơ tích hợp.** Phạm vi 0.2.0 giữ trống danh mục tích hợp. Mỗi tệp phải có mã băm toàn tệp trong danh sách duyệt, bằng chứng quyền sử dụng, ngày hợp lệ và SHA-256 nội dung. |
 | 3. Android ARM64 thật | Đã nâng cấp tại chỗ Xiaomi API 37, đối chiếu dữ liệu, thử ba chế độ, Telex, Back, PDF và SAF. Xem giới hạn bên dưới. |
 | 4. Drive thật | Đạt thử dấu trang hai chiều. 0 chờ gửi ở hai đầu. 160 sự kiện trên Android chờ sách hoặc QBank. Tải lại sau gián đoạn với 5.000.000 byte và 650 MiB mới thử trên máy chủ giả lập. |
 | 5. Phiên bản và ký phân phối | Đã đồng bộ 0.2.0, Android `versionCode=2000` thay cho 1000. Cổng kiểm tra từ chối EXE, APK 0.1.0 và chữ ký QA ở chế độ phân phối. Đã ký hai APK và đạt `SLICE4_VERIFY_PASS=True` ngày 14/12. Windows chưa có Authenticode. |
@@ -82,7 +82,7 @@ Không đổi ngày hệ thống hoặc di chuyển ZIP của kho cá nhân đ�
 
 - Đã kiểm tra gói ký trên máy thật và hiệu năng thư viện phát hành trên kho đo riêng. Chưa đo IPC tạo mới trực tiếp trong gói ký trên kho cá nhân. Không tính lần đã có bản sao cùng ngày UTC.
 - Các ca cần tài khoản thử riêng gồm hủy rồi đăng nhập lại, đồng bộ thẻ và trạm OSCE, ngắt mạng khi chuyển PDF lớn và đối chiếu sau khôi phục. Không thay thế bằng kết quả thử dấu trang. Các ca máy chủ giả lập vẫn có giá trị riêng.
-- Phạm vi 0.2.0 giữ **0 mẫu y khoa tích hợp**. Đã kiểm tra hai danh sách trong `pack.rs` rỗng và chạy lại 2/2 bài `resources::pack`. [Bảy đề mục dự kiến](./2026-12-13-ui-v2-content-review.md) cần người duyệt chuyên môn và bằng chứng quyền sử dụng trước khi tích hợp. Chưa có biên bản duyệt nội dung.
+- Phạm vi 0.2.0 giữ **0 mẫu y khoa tích hợp**. Đã kiểm tra hai danh sách trong `pack.rs` rỗng và chạy lại 2/2 bài `resources::pack`. [Bảy đề mục dự kiến](./2026-12-13-ui-v2-content-review.md) cần người duyệt chuyên môn và bằng chứng quyền sử dụng trước khi tích hợp. Đã ghi nhận ý kiến chung của PO trong hồ sơ R1.
 
 ## Kết quả lịch sử trên bộ QA
 
@@ -200,7 +200,7 @@ Kho QA có 6 PDF, 13.078 trang đã lập chỉ mục, 5 trang không chữ, 0 l
 
 ### Hồ sơ kiểm duyệt nội dung
 
-**0/7 mục được duyệt.** Không thêm dữ liệu y khoa vào bản cài. [Danh mục và nguồn cần đối chiếu](../specs/2026-12-13-wave-4-phase-4-osce-and-handbook-design.md#21-danh-mục-đầu-tiên) đã có [bản thảo R1](../review/2026-12-14-hoc-lieu-r1.md). Từng mục phải có bằng chứng quyền sử dụng, mã revision, tên người duyệt, ngày duyệt và mã băm bản duyệt.
+**0/7 mục đủ hồ sơ tích hợp.** Không thêm dữ liệu y khoa vào bản cài. [Danh mục và nguồn cần đối chiếu](../specs/2026-12-13-wave-4-phase-4-osce-and-handbook-design.md#21-danh-mục-đầu-tiên) đã có [bản thảo R1](../review/2026-12-14-hoc-lieu-r1.md). Từng mục phải có bằng chứng quyền sử dụng, mã revision, tên người duyệt, ngày duyệt và mã băm bản duyệt.
 
 | Mục | Nội dung cần người duyệt đối chiếu trên R1 |
 | --- | --- |
