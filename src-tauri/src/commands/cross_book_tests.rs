@@ -87,3 +87,33 @@ fn background_and_preview_do_not_touch_reader_position_or_evict_books() {
         })
         .unwrap();
 }
+
+#[test]
+fn pending_restore_discards_in_flight_preview_before_the_write_lock_is_granted() {
+    let tmp = tempfile::tempdir().unwrap();
+    let path = tmp.path().join(index::CACHE_FILE);
+    let svc = Service::default();
+    *svc.store.write().unwrap() = Some(Store {
+        files: vec![],
+        valid: vec![],
+        generation: "before".into(),
+        blocked: Mutex::default(),
+        writer: Mutex::new(open_cache(&path).unwrap()),
+        reader: Mutex::new(index::reader(&path).unwrap()),
+    });
+
+    std::thread::scope(|scope| {
+        let preview = svc.ready(|_| {
+            scope.spawn(|| drop(svc.changing().unwrap()));
+            let deadline = std::time::Instant::now() + Duration::from_secs(5);
+            while svc.pending_changes.load(Ordering::Acquire) == 0 {
+                assert!(std::time::Instant::now() < deadline);
+                std::thread::yield_now();
+            }
+            assert_eq!(svc.ready(|_| Ok(())).unwrap_err(), "stale");
+            Ok(vec![1u8, 2, 3])
+        });
+        assert_eq!(preview.unwrap_err(), "stale");
+    });
+    assert_eq!(svc.ready(|_| Ok(())).unwrap_err(), "preparing");
+}

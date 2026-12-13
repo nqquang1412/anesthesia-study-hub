@@ -18,7 +18,7 @@ use std::{
     path::{Path, PathBuf},
     sync::{
         Arc, Mutex, RwLock,
-        atomic::{AtomicBool, Ordering},
+        atomic::{AtomicBool, AtomicUsize, Ordering},
     },
     time::{Duration, SystemTime},
 };
@@ -125,23 +125,38 @@ struct Store {
 #[derive(Default)]
 pub struct Service {
     store: RwLock<Option<Store>>,
+    pending_changes: AtomicUsize,
     paused: AtomicBool,
     failed: AtomicBool,
     retry: Mutex<Vec<String>>,
 }
 impl Service {
     pub fn changing(&self) -> Reply<impl Drop + '_> {
-        let mut guard = self.store.write().map_err(cache_error)?;
+        // Invalidate existing readers before waiting for PDFium. Once the write
+        // lock is held, no reader can use the old generation.
+        self.pending_changes.fetch_add(1, Ordering::AcqRel);
+        let locked = self.store.write();
+        self.pending_changes.fetch_sub(1, Ordering::AcqRel);
+        let mut guard = locked.map_err(cache_error)?;
         *guard = None;
         self.failed.store(false, Ordering::Release);
         Ok(guard)
     }
+    fn check_pending(&self) -> Reply<()> {
+        if self.pending_changes.load(Ordering::Acquire) != 0 {
+            return Err("stale".into());
+        }
+        Ok(())
+    }
     fn ready<T>(&self, f: impl FnOnce(&Store) -> Reply<T>) -> Reply<T> {
+        self.check_pending()?;
         if self.failed.load(Ordering::Acquire) {
             return Err("cache_unavailable".into());
         }
         let guard = self.store.read().map_err(cache_error)?;
-        f(guard.as_ref().ok_or("preparing")?)
+        let value = f(guard.as_ref().ok_or("preparing")?)?;
+        self.check_pending()?;
+        Ok(value)
     }
     fn refresh(&self, db: &DbManager, layout: &StorageLayout, files: &[File]) -> Reply<()> {
         let (old, known) = {
@@ -264,7 +279,7 @@ fn step(
             let mut batch = Vec::new();
             let mut bytes = 0;
             for i in start..source.pages.min(start + 16) {
-                if svc.paused.load(Ordering::Acquire) {
+                if svc.paused.load(Ordering::Acquire) || svc.check_pending().is_err() {
                     break;
                 }
                 let page = match engine.cross_book_page(id, f.path.clone(), i, None) {
@@ -296,6 +311,7 @@ fn step(
                 }
             }
             engine.release_temporary();
+            svc.check_pending()?;
             if batch.is_empty() {
                 continue;
             }
