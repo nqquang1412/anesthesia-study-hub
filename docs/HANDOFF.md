@@ -1,6 +1,6 @@
 # Handoff, Quy trình Kỹ thuật & TODO List — Anesthesia Study Hub RS
 
-> **Cập nhật ngày 13/12/2026** · Đã triển khai ba tính năng [sau Wave 3](./specs/2026-12-13-post-wave-3-study-filters-goals-and-practice-design.md) đến `6589a04`. [Đặc tả Cross-Book FTS5](./specs/2026-12-13-wave-4-phase-2-cross-book-fts5-design.md) của Wave 4, Chặng 2 đã đạt cổng QA khi đo riêng Windows và Android giả lập tại `1775b30`. Theo dõi một lượt Windows vượt ngưỡng khi chạy đồng thời. Bản phát hành hiện tại vẫn là Wave 0.
+> **Cập nhật ngày 13/12/2026** · Đã triển khai ba tính năng [sau Wave 3](./specs/2026-12-13-post-wave-3-study-filters-goals-and-practice-design.md) đến `6589a04`. [Đặc tả Cross-Book FTS5](./specs/2026-12-13-wave-4-phase-2-cross-book-fts5-design.md) của Wave 4, Chặng 2 đã đạt cổng QA khi đo riêng Windows và Android giả lập tại `1775b30`. Theo dõi một lượt Windows vượt ngưỡng khi chạy đồng thời. [Đặc tả Chặng 3](./specs/2026-12-13-wave-4-phase-3-flashcard-studio-design.md) đang chờ PO duyệt. Bản phát hành hiện tại vẫn là Wave 0.
 > **Ngôn ngữ làm việc (`PO-20`):** Trao đổi & tài liệu tiếng Việt; giữ nguyên thuật ngữ y khoa và định danh kỹ thuật tiếng Anh (`FSRS-5`, `SAF`, `PDFium`, `OAuth`, `non-CDS`, v.v.).  
 > **Mục đích:** Tài liệu bàn giao sống để Codex hoặc bất kỳ AI agent / kỹ sư nào mở repo lên là nắm ngay hiện trạng, cách build/test an toàn, các bug đang mở và thứ tự việc cần làm.
 
@@ -11,6 +11,10 @@
 - **Mốc mã nguồn P0** trên nhánh `codex/wave-0-p0` là `62c5488`, tách từ `main` tại `26e6edb`. Bản build dùng mã nguồn của mốc này trước khi tạo commit.
 - **Nhánh phát hành** là `main` tại `f841e41` khi rà soát ngày 13/12. Mã Wave 1 ở `0084f62` trên `feat/ui-v2-wave-1-tokens`, đã bao gồm P0. Chưa đưa Wave 1 lên `main`.
 - **Tag & Phiên bản:** Tag gần nhất `v0.1.0`; `version` trong `package.json`, `src-tauri/Cargo.toml` và `src-tauri/tauri.conf.json` vẫn giữ nguyên `"0.1.0"` theo quyết định hiện tại của Product Owner (`PO`).
+
+### Wave 4 · Chặng 3 · Đề xuất Flashcard Studio
+
+Nhánh `codex/wave-4-flashcard-studio-spec` tách từ `ce67cb2`. [Đặc tả chờ duyệt](./specs/2026-12-13-wave-4-phase-3-flashcard-studio-design.md) đề xuất lần lượt Weak-Spot, Leeches, Cram, Error Taxonomy và Image Occlusion. Điểm cần chốt gồm ngưỡng phân tích, bảng phụ Exam theo thiết bị trong DB v1, cách biểu diễn thẻ ảnh bằng Basic và JSON, giới hạn chia sẻ giữa các phiên bản. Chưa có thay đổi mã ứng dụng cho Chặng 3. Các bản QA dưới đây thuộc Chặng 2.
 
 ### Wave 4 · Chặng 2 · Cross-Book FTS5 · `1775b30`
 
@@ -330,6 +334,8 @@ Theo [hệ thống thiết kế và cổng nghiệm thu](./design/2026-12-12-ui-
 Mỗi chặng cần đặc tả và nghiệm thu riêng theo thứ tự sau.
 
 - [x] **Nghiệm thu Chặng 2 (`v1.1`, ảnh 02 và 05)** — Cross-Book FTS5 qua `Ctrl+K` trên 6 giáo trình. Tìm tiếng Việt có/không dấu và mở đúng trang. Cache `pdf_search_cache.sqlite` tái tạo riêng trong thư mục DB cục bộ, loại khỏi sao lưu và Drive.
+- [x] Soạn [đặc tả Chặng 3](./specs/2026-12-13-wave-4-phase-3-flashcard-studio-design.md) và đối chiếu ảnh 03 với ràng buộc Schema v1.
+- [ ] **PO duyệt đặc tả Chặng 3** trước khi triển khai.
 - [ ] **Chặng 3 (`v1.2`, ảnh 03)** — Weak-Spot, Leeches, Cram Mode, Error Taxonomy và Image Occlusion. Che kín 100% vùng hỏi, ẩn đáp án và Clinical Pearl tới khi mở, tách phân tích khỏi phiên ôn và bảo toàn FSRS khi luyện Cram.
 - [ ] **Chặng 4 (`v1.3`, ảnh 04 và 05)** — Lưu đồ OSCE và Sổ tay Công thức/Thuốc có nguồn trích dẫn, dùng hệ mét, cho chỉnh sửa và đồng bộ qua Drive. Luôn hiển thị banner `non-CDS`.
 
