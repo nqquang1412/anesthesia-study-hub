@@ -2,14 +2,14 @@
 
 Lập ngày 12/12/2026 · Rà soát ngày 13/12/2026 · Anesthesia Study Hub RS
 
-**Wave 0 và Wave 1 đã nghiệm thu. Tiếp theo là Wave 2.** Mốc phát hành, kết quả test và việc còn lại được cập nhật trong [HANDOFF](../HANDOFF.md). [Bảy mockup đã duyệt](./mockups-v2/README.md) định hướng bố cục. Khi chi tiết trong ảnh khác với dữ liệu hoặc hành vi của ứng dụng, áp dụng quy tắc trong tài liệu này.
+**Wave 0–2 đã đạt các cổng tương ứng. Tiếp theo là Wave 3.** Mốc phát hành, kết quả test và việc còn lại được cập nhật trong [HANDOFF](../HANDOFF.md). [Bảy mockup đã duyệt](./mockups-v2/README.md) định hướng bố cục. Khi chi tiết trong ảnh khác với dữ liệu hoặc hành vi của ứng dụng, áp dụng quy tắc trong tài liệu này.
 
 | Đợt | Trạng thái ngày 13/12 | Kết quả cần đạt |
 | --- | --- | --- |
 | Wave 0 | Đã đạt theo phạm vi PO duyệt | Có bản Windows và Android đã thử đồng bộ hai chiều |
 | Wave 1 | Đạt trên Windows và Android giả lập tại `0084f62` | Token màu, chế độ bề mặt và AppShell. Kiểm tra máy thật trước phát hành |
-| Wave 2 | Có thể bắt đầu | Tổng quan và Thiết lập phiên dùng đúng dữ liệu hiện có |
-| Wave 3 | Sau nghiệm thu Wave 2 | Bàn học, Monitor và Thư viện giữ nguyên hành vi học và đọc PDF |
+| Wave 2 | Đạt cổng frontend tại `07b8fdd` | Tổng quan và Thiết lập phiên dùng đúng dữ liệu hiện có |
+| Wave 3 | Có thể bắt đầu | Bàn học, Monitor và Thư viện giữ nguyên hành vi học và đọc PDF |
 | Sau Wave 3 | Cần đặc tả riêng | Chốt các yêu cầu về lọc, mục tiêu ôn và luyện nháp cần thay đổi nghiệp vụ |
 | Wave 4 | Chặng 2 → 3 → 4 | Từng chặng có đặc tả và nghiệm thu riêng theo [lộ trình hậu-v1](../specs/2026-12-11-post-v1-roadmap-and-phase1-hardening-design.md) |
 
@@ -74,6 +74,8 @@ Mã P0 `62c5488` đã có trong `f841e41`. [Báo cáo nghiệm thu ngày 13/12](
 - Trong lúc chờ, hiện “Đang kiểm tra Drive…”. Nếu truy vấn thất bại, hiện “Chưa rõ trạng thái Drive”. Tại tab Đồng bộ & Sao lưu, dùng trạng thái của chính tab và đọc lại khi rời tab. Bỏ kết quả cũ trả về muộn. Trạng thái sẵn sàng không xác nhận vừa đồng bộ thành công hay đang có mạng.
 
 ### Wave 2 — Tổng quan và Thiết lập phiên
+
+Đã kiểm tra ngày 13/12 trên bản build frontend bằng Edge với dữ liệu mô phỏng. [HANDOFF](../HANDOFF.md) ghi phạm vi kiểm thử, phiên bản bundle và các bước còn lại trên ứng dụng đóng gói.
 
 **[Tổng quan](../../src/features/dashboard/DashboardView.tsx) và [biểu đồ](../../src/features/dashboard/DashboardCharts.tsx) · [Mockup 06](./mockups-v2/06-desktop-home-dashboard.jpg)**
 

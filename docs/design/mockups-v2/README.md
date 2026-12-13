@@ -8,6 +8,7 @@ Bảy ảnh dưới đây là mẫu bố cục đã duyệt. [Nguyên mẫu cũ]
 
 - **Wave 1** đặt nền tảng chung cho các ảnh. Khung Obsidian Slate và vùng đọc Warm Archival Ivory dùng cùng hệ token. Khi chưa có lựa chọn hợp lệ, mặc định `hybrid` từ 768px và `uniform` dưới 768px. Giao diện sáng luôn dùng Ivory.
 - **Surgical Terracotta** dùng `#C8553D` cho nhận diện và viền chọn. Nút chữ nhỏ dùng nền `#C35039` với chữ `#FFFDF9` (4,57:1). Dùng `#B84730` cho chữ nhấn trên giấy và nền nút khi hover.
+- **Wave 2** đã triển khai ảnh 06 và 07 tại `07b8fdd`. Edge đã kiểm tra ba chế độ với dữ liệu thử ở 390, 412, 768, 1280 và 1440 CSS px. Xem [phạm vi nghiệm thu](../../HANDOFF.md) trước khi thử trên ứng dụng đóng gói.
 - **Wave 1–3** chỉ thay đổi frontend, giữ nguyên Rust, IPC và SQLite Schema v1. Trên Mobile, vùng chạm tối thiểu 48 × 48 dp. Giữ an toàn bộ gõ Telex/VNI khi dùng phím tắt.
 - **Wave 4** triển khai từng tính năng theo đặc tả riêng. Một ảnh có thể minh họa nhiều chặng, nhất là ảnh 05.
 
@@ -15,7 +16,7 @@ Bảy ảnh dưới đây là mẫu bố cục đã duyệt. [Nguyên mẫu cũ]
 
 | Ảnh | Đợt | Bố cục giữ lại | Điều chỉnh khi triển khai |
 | --- | --- | --- | --- |
-| [06 · Tổng quan](./06-desktop-home-dashboard.jpg) | Wave 2 | Hai thẻ Ivory cho Hàng đợi FSRS và Đọc tiếp giáo trình, thống kê theo chuyên đề bên dưới | Giữ lối vào phiên đang dở. Ôn nhanh tối đa 20 MCQ. Heatmap xanh mặc định 84 ngày, tùy chọn 182 ngày. Dự báo 7 ngày đã tính thẻ quá hạn vào hôm nay. Chưa tô màu quá tải khi chưa có mục tiêu |
+| [06 · Tổng quan](./06-desktop-home-dashboard.jpg) | Wave 2 | Hai thẻ Ivory cho Hàng đợi FSRS và Đọc tiếp giáo trình, thống kê theo chuyên đề bên dưới | Giữ lối vào phiên đang dở. Ôn nhanh tối đa 20 MCQ. Heatmap xanh mặc định 84 ngày, tùy chọn 182 ngày. Dự báo 7 ngày đã tính các mục QBank và thẻ quá hạn vào hôm nay. Chưa tô màu quá tải khi chưa có mục tiêu |
 | [07 · Thiết lập phiên](./07-desktop-study-session-setup.jpg) | Wave 2 | Preset và bộ lọc bên trái, tóm tắt phiên và nhóm câu hỏi bên phải. Cả ảnh 06 và 07 dùng một cột dưới 768px | Tách preset khỏi Exam/Tutor. Chọn một trong Chưa làm, Đến hạn FSRS-5, Làm sai gần nhất, Đã gắn cờ hoặc trở về Tất cả. Hỗ trợ nhiều độ khó, số câu tùy chỉnh và Tất cả câu đến hạn. Chỉ có hai công tắc giữ thứ tự ca và trộn câu |
 | [01 · Bàn học và PDF](./01-desktop-workbench-pdf-split.jpg) | Wave 3 | Sidebar 52px khi chia đôi, vùng câu hỏi và khung đọc trên giấy, dải sinh hiệu | Chỉ hiện dữ liệu có trong `BedsideVitals`, không tạo sóng giả. Giữ Strict Exam Isolation và toàn bộ logic render, chọn chữ, highlight, liên kết của `PdfPageCanvas.tsx` |
 | [05 · Android](./05-mobile-android-3screen-showcase.jpg) | Wave 3 và Wave 4 | Kệ sách, QBank, bảng dẫn chứng và thanh điều hướng dưới | Wave 3 giữ hai cột sách ở 390–412dp và chỉ nhập PDF. Tìm xuyên giáo trình thuộc Chặng 2, OSCE thuộc Chặng 4 |

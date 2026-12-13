@@ -1,6 +1,6 @@
 # Handoff, Quy trình Kỹ thuật & TODO List — Anesthesia Study Hub RS
 
-> **Cập nhật ngày 13/12/2026** · Wave 1 đã nghiệm thu trên Windows và Android giả lập theo phạm vi PO duyệt. Tiếp theo là Wave 2. Bản phát hành hiện tại vẫn là Wave 0.
+> **Cập nhật ngày 13/12/2026** · Wave 2 đạt cổng kiểm tra frontend tại `07b8fdd`. Tiếp theo là Wave 3. Bản phát hành hiện tại vẫn là Wave 0.
 > **Ngôn ngữ làm việc (`PO-20`):** Trao đổi & tài liệu tiếng Việt; giữ nguyên thuật ngữ y khoa và định danh kỹ thuật tiếng Anh (`FSRS-5`, `SAF`, `PDFium`, `OAuth`, `non-CDS`, v.v.).  
 > **Mục đích:** Tài liệu bàn giao sống để Codex hoặc bất kỳ AI agent / kỹ sư nào mở repo lên là nắm ngay hiện trạng, cách build/test an toàn, các bug đang mở và thứ tự việc cần làm.
 
@@ -11,6 +11,20 @@
 - **Mốc mã nguồn P0** trên nhánh `codex/wave-0-p0` là `62c5488`, tách từ `main` tại `26e6edb`. Bản build dùng mã nguồn của mốc này trước khi tạo commit.
 - **Nhánh phát hành** là `main` tại `f841e41` khi rà soát ngày 13/12. Mã Wave 1 ở `0084f62` trên `feat/ui-v2-wave-1-tokens`, đã bao gồm P0. Chưa đưa Wave 1 lên `main`.
 - **Tag & Phiên bản:** Tag gần nhất `v0.1.0`; `version` trong `package.json`, `src-tauri/Cargo.toml` và `src-tauri/tauri.conf.json` vẫn giữ nguyên `"0.1.0"` theo quyết định hiện tại của Product Owner (`PO`).
+
+### Wave 2 · Tổng quan và Thiết lập phiên · `07b8fdd`
+
+Nhánh `codex/ui-v2-wave-2-dashboard-setup` kế thừa Wave 1 tại `8686097`. Chưa merge lên `main`. Thay đổi giới hạn ở frontend và kiểm thử, giữ nguyên Rust, IPC, SQLite, cách chấm FSRS-5 và `PdfPageCanvas.tsx`.
+
+| Kiểm tra ngày 13/12 | Kết quả |
+| --- | --- |
+| TypeScript và Vitest | `npx tsc --noEmit` đạt. Bỏ `CI`, dùng cấu hình Vite của dự án với `envDir: false`. **148/148 test trong 19 tệp** đạt |
+| Tổng quan · 06 | Kiểm tra đúng 84/182 ngày kết thúc vào thứ Hai và Chủ nhật, 7 ngày có quá hạn, kho trống, lỗi và tải lại. Với 37 MCQ và 5 thẻ, hiển thị tổng 42 mục và ôn nhanh tối đa 20 MCQ. Kiểm tra callback mở lại phiên, chuyên đề, sách và trang |
+| Thiết lập phiên · 07 | Kiểm tra đổi Exam sang Tutor sau khi áp dụng mẫu, nhiều độ khó, cả 5 lựa chọn nhóm, 2 công tắc, giới hạn trên và không có kết quả. Đã lưu và mở lại mẫu 17 câu và mẫu lấy tất cả câu đến hạn (`questionLimit: null`), thử số không hợp lệ và kho trống |
+| Bố cục Edge trên Windows | **90/90** lượt với dữ liệu IPC mô phỏng. 5 chiều rộng 390, 412, 768, 1280, 1440 CSS px × 3 chế độ × 6 trạng thái (Tổng quan 12/26 tuần, thiết lập Tutor, Exam, tất cả câu đến hạn và thiếu câu). 12.051 lượt đo chữ HTML, thấp nhất 4,566:1. Không tràn ngang, nút, ô nhập, danh sách chọn và nhãn công tắc trên mobile đạt tối thiểu 48 × 48 CSS px |
+| Build QA ngoại tuyến | `npm run build -- --config target/w2-qa/vite.config.mts` và `Assert-DistOfflineOnly` đạt. 11 tệp, 8 WOFF2, không CDN. Bundle `index-DGsaKVv8.js` và `index-1LbLaZcL.css`. Vite cảnh báo JS sau minify khoảng 608 kB, vượt ngưỡng 500 kB |
+
+Ảnh, `run.mjs`, `results.json` và build QA nằm trong `target/w2-qa/` ngoài Git. Edge giả lập kích thước và thao tác chạm, dùng dữ liệu thử và kiểm tra trạng thái bìa PDF không tải được. Chưa thử Wave 2 với SQLite và bìa thật trong WebView2, APK hoặc Android thật. Chưa tạo bản phát hành. Giữ yêu cầu kiểm tra thiết bị thật và build đồng bộ trước phát hành.
 
 ### Nghiệm thu Wave 1 ngày 13/12 · `0084f62`
 
@@ -191,7 +205,7 @@ Các lượt thử dùng kho QA trống tách biệt, không đăng nhập hoặ
 ### Tương phản Wave 1 và giới hạn dữ liệu Wave 2
 
 - **Đã sửa trong Wave 1** — Nền nút chữ nhỏ đổi từ `#C8553D` sang `#C35039` với chữ `#FFFDF9`, nâng tương phản từ 4,29:1 lên 4,57:1. Giữ `#C8553D` cho viền chọn và `#B84730` cho chữ nhấn trên giấy hoặc nền hover. Đã kiểm tra cả hai trạng thái nút trong Vitest và WebView2.
-- **Wave 2** — Lọc heatmap theo tuần lịch có thể thiếu ngày. Dự báo hôm nay đã gồm số quá hạn. API hiện có chỉ cung cấp số đếm riêng theo nhóm và chuyên đề, chưa hỗ trợ đếm chính xác mọi tổ hợp hoặc tắt cập nhật FSRS.
+- **Đã sửa trong Wave 2** — Lấy 84 hoặc 182 ngày cuối trước khi xếp theo tuần lịch. Giữ nguyên tổng dự báo hôm nay đã gồm số quá hạn. API hiện có chỉ cung cấp số đếm riêng theo nhóm và chuyên đề, chưa hỗ trợ đếm chính xác mọi tổ hợp hoặc tắt cập nhật FSRS.
 
 ### Vấn đề P1
 
@@ -241,7 +255,7 @@ Theo [hệ thống thiết kế và cổng nghiệm thu](./design/2026-12-12-ui-
 - [x] **Wave 0** — Nghiệm thu P0 và đưa lên `main`. Phạm vi thử sách trên Xiaomi và Windows ghi tại Mục 5.
 - [x] **Wave 1 — Token và AppShell.** Đạt theo phạm vi PO duyệt tại Mục 1. Cài đặt → Chung cho chọn Giấy ngà hoặc Thuần tối. Nếu chưa lưu lựa chọn, mặc định `hybrid` từ 768px và `uniform` dưới 768px. Giao diện sáng luôn dùng Ivory.
 - [ ] **Trước phát hành UI v2** — Kiểm tra lại trên Android thật cả ba chế độ, vùng chạm ≥ 48 dp, điều hướng Học liệu, bộ gõ và hai cờ thanh hệ thống. Chạy đủ cổng phát hành hai nền tảng theo Mục 4.
-- [ ] **Wave 2 — Tổng quan và Thiết lập phiên (06, 07).** Heatmap xanh mặc định 84 ngày, tùy chọn 182 ngày. Dự báo 7 ngày không cộng lại số quá hạn. Ghi rõ ôn nhanh tối đa 20 MCQ. Tách preset khỏi Exam/Tutor. Dùng `unanswered`, `dueSrs`, `incorrect`, `flagged` và `all`, chọn nhiều độ khó, số câu tùy chỉnh hoặc tất cả câu đến hạn. Giữ `keepCaseOrder` và `shuffle`. Thử dữ liệu trống, thiếu câu và bố cục Desktop ≥ 1280px, Mobile 390–412dp.
+- [x] **Wave 2 — Tổng quan và Thiết lập phiên (06, 07).** Đạt cổng frontend tại `07b8fdd` theo Mục 1. Heatmap xanh mặc định 84 ngày, tùy chọn 182 ngày. Dự báo 7 ngày không cộng lại số quá hạn. Ghi rõ ôn nhanh tối đa 20 MCQ. Tách preset khỏi Exam/Tutor. Dùng `unanswered`, `dueSrs`, `incorrect`, `flagged` và `all`, chọn nhiều độ khó, số câu tùy chỉnh hoặc tất cả câu đến hạn. Giữ `keepCaseOrder` và `shuffle`. Đã thử dữ liệu trống, thiếu câu và bố cục Desktop ≥ 1280px, Mobile 390–412 CSS px.
 - [ ] **Wave 3 — Bàn học, Monitor và Thư viện (01, 05).** Giữ Strict Exam Isolation, ca tuần tự và chấm FSRS. Chỉ hiện sinh hiệu có thật. Kệ sách hai cột ở 390–412dp, vùng chạm ≥ 48 dp. Chạy Rust, Clippy, TypeScript, Vitest và kiểm tra Windows Portable, Xiaomi, chọn chữ, highlight và liên kết trên PDF thật 649,27 MiB.
 - [ ] **Sau Wave 3 — Đặc tả nghiệp vụ riêng.** Chốt lọc “Đã thành thạo” và đếm tổ hợp, mục tiêu ôn hằng ngày và ngưỡng quá tải, luyện nháp không cập nhật FSRS. Xác định hợp đồng dữ liệu, tương thích ngược và kiểm thử lịch ôn, thống kê, đồng bộ trước khi triển khai.
 
