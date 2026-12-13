@@ -475,10 +475,10 @@ pub async fn backup_list_verified(
 
 pub(crate) fn snapshot_db_for_auto_backup(
     db_manager: &DbManager,
-    snap_path: &Path,
+    snapshot: ash_core::backup::DailySnapshot<'_>,
 ) -> Result<i32, BackupError> {
     db_manager
-        .with_conn(|conn| snapshot_database_for_backup(conn, snap_path).map_err(|e| e.to_string()))
+        .with_conn(|conn| snapshot_database_for_backup(conn, snapshot).map_err(|e| e.to_string()))
         .map_err(BackupError::CorruptDatabase)
 }
 

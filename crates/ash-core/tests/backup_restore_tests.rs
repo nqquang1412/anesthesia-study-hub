@@ -841,6 +841,21 @@ fn auto_snapshot_restores_connection_settings_and_refuses_broken_foreign_keys() 
     assert!(run(1_796_086_400_000).is_err());
     assert_eq!(mapping(), before);
     assert_eq!(list_verified_backups(&layout.backups_dir).unwrap().len(), 1);
+    assert_eq!(std::fs::read_dir(&layout.backups_dir).unwrap().count(), 1);
+    assert_eq!(std::fs::read_dir(&layout.tmp_dir).unwrap().count(), 0);
+}
+
+#[test]
+fn auto_backup_does_not_publish_if_connection_fails_before_snapshot() {
+    use ash_core::backup::{BackupError, ensure_daily_auto_backup_with_snapshot};
+    let tmp = tempfile::tempdir().unwrap();
+    let (layout, _conn, _, _) = setup_populated_store(tmp.path());
+    let result = ensure_daily_auto_backup_with_snapshot(&layout, 1_796_000_000_000, 7, |_| {
+        Err(BackupError::CorruptDatabase("connection unavailable".into()))
+    });
+    assert!(matches!(result, Err(BackupError::CorruptDatabase(_))));
+    assert_eq!(std::fs::read_dir(&layout.backups_dir).unwrap().count(), 0);
+    assert_eq!(std::fs::read_dir(&layout.tmp_dir).unwrap().count(), 0);
 }
 
 #[test]

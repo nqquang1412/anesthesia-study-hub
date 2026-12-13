@@ -164,9 +164,9 @@ pub fn create_backup_zip(
     let _stage_guard = TempDirGuard::new(stage_dir.clone());
 
     let snap_db_path = stage_dir.join(DB_FILENAME);
-    let schema_version = create_consistent_db_snapshot(conn, &snap_db_path, false)?;
+    let schema_version = create_consistent_db_snapshot(conn, &snap_db_path, None)?;
 
-    finalize_backup_zip_from_stage(
+    prepare_backup_zip(
         layout,
         dest_parent,
         &snap_db_path,
@@ -174,13 +174,19 @@ pub fn create_backup_zip(
         dest_zip,
         options,
         now_rfc3339,
-    )
+    )?.publish()
 }
 
-/// Verifies integrity and writes a consistent standalone SQLite snapshot for backup packaging.
+/// Single-use staging destination. The DB owner keeps its lock only for the
+/// snapshot and integrity checks, never for the remainder of ZIP compression.
+pub struct DailySnapshot<'a> {
+    path: &'a Path,
+    ready: std::sync::mpsc::Sender<i32>,
+}
+
 pub fn snapshot_database_for_backup(
     conn: &Connection,
-    snap_db_path: &Path,
+    snapshot: DailySnapshot<'_>,
 ) -> Result<i32, BackupError> {
     // While the app owns the source connection, both copies can be checked independently.
     // Restore its previous mapping limit even if validation fails. In-memory DBs omit this pragma.
@@ -189,14 +195,29 @@ pub fn snapshot_database_for_backup(
     if previous.is_some() {
         conn.execute_batch("PRAGMA mmap_size=134217728;")?;
     }
-    let result = create_consistent_db_snapshot(conn, snap_db_path, true);
+    let result = create_consistent_db_snapshot(conn, snapshot.path, Some(snapshot.ready));
     if let Some(limit) = previous {
         conn.pragma_update(None, "mmap_size", limit)?;
     }
     result
 }
 
-fn finalize_backup_zip_from_stage(
+struct PendingBackup {
+    temp: TempFileGuard,
+    result: BackupResult,
+}
+
+impl PendingBackup {
+    fn publish(mut self) -> Result<BackupResult, BackupError> {
+        let dest = &self.result.archive_path;
+        check_existing_not_symlink(dest, false)?;
+        fs::rename(&self.temp.path, dest)?;
+        self.temp.disarm();
+        Ok(self.result)
+    }
+}
+
+fn prepare_backup_zip(
     layout: &StorageLayout,
     dest_parent: &Path,
     snap_db_path: &Path,
@@ -204,7 +225,7 @@ fn finalize_backup_zip_from_stage(
     dest_zip: &Path,
     options: BackupOptions,
     now_rfc3339: &str,
-) -> Result<BackupResult, BackupError> {
+) -> Result<PendingBackup, BackupError> {
     let mut source_entries: Vec<(String, PathBuf)> =
         vec![(DB_ARCHIVE_PATH.to_string(), snap_db_path.to_path_buf())];
     collect_dir_files(&layout.media_svg_dir, "media/svg", &mut source_entries)?;
@@ -223,7 +244,7 @@ fn finalize_backup_zip_from_stage(
     source_entries.sort_by(|a, b| a.0.cmp(&b.0));
 
     let tmp_zip_path = dest_parent.join(format!(".ash_tmp_{}.zip", Uuid::new_v4()));
-    let mut tmp_zip_guard = TempFileGuard::new(tmp_zip_path.clone());
+    let tmp_zip_guard = TempFileGuard::new(tmp_zip_path.clone());
 
     let mut manifest_files = Vec::with_capacity(source_entries.len());
     let mut buf = vec![0u8; STREAM_BUFFER_BYTES];
@@ -276,16 +297,15 @@ fn finalize_backup_zip_from_stage(
     }
 
     let (archive_bytes, archive_sha256) = stream_file_sha256(&tmp_zip_path, &mut buf)?;
-    check_existing_not_symlink(dest_zip, false)?;
-    fs::rename(&tmp_zip_path, dest_zip)?;
-    tmp_zip_guard.disarm();
-
-    Ok(BackupResult {
-        archive_path: dest_zip.to_path_buf(),
-        archive_sha256,
-        archive_bytes,
-        file_count: manifest_files.len(),
-        includes_pdfs: options.include_pdfs,
+    Ok(PendingBackup {
+        temp: tmp_zip_guard,
+        result: BackupResult {
+            archive_path: dest_zip.to_path_buf(),
+            archive_sha256,
+            archive_bytes,
+            file_count: manifest_files.len(),
+            includes_pdfs: options.include_pdfs,
+        },
     })
 }
 
@@ -507,7 +527,7 @@ pub fn ensure_daily_auto_backup_with_snapshot<F>(
     snapshot_fn: F,
 ) -> Result<AutoBackupOutcome, BackupError>
 where
-    F: FnOnce(&Path) -> Result<i32, BackupError>,
+    F: FnOnce(DailySnapshot<'_>) -> Result<i32, BackupError>,
 {
     if now_epoch_ms < 0 {
         return Err(BackupError::InvalidArchive(
@@ -552,18 +572,29 @@ where
     let _stage_guard = TempDirGuard::new(stage_dir.clone());
     let snap_db_path = stage_dir.join(DB_FILENAME);
 
-    let schema_version = snapshot_fn(&snap_db_path)?;
-    let backup = finalize_backup_zip_from_stage(
-        layout,
-        dest_parent,
-        &snap_db_path,
-        schema_version,
-        &dest_zip,
-        BackupOptions {
-            include_pdfs: false,
-        },
-        &now_rfc3339,
-    )?;
+    // Compress only the immutable snapshot. Keep the ZIP private until the
+    // source, snapshot, connection settings and archive have all succeeded.
+    let pending = std::thread::scope(|scope| -> Result<PendingBackup, BackupError> {
+        let (ready, receiver) = std::sync::mpsc::channel();
+        let package = std::thread::Builder::new()
+            .name("ash-daily-zip".into())
+            .spawn_scoped(scope, || {
+                let version = receiver.into_iter().next().ok_or_else(|| {
+                    BackupError::CorruptDatabase("snapshot unavailable".into())
+                })?;
+                prepare_backup_zip(
+                    layout, dest_parent, &snap_db_path, version, &dest_zip,
+                    BackupOptions { include_pdfs: false }, &now_rfc3339,
+                )
+            })?;
+        let checked = snapshot_fn(DailySnapshot { path: &snap_db_path, ready });
+        let archive = package.join().map_err(|_| {
+            BackupError::InvalidArchive("backup compression interrupted".into())
+        })?;
+        checked?;
+        archive
+    })?;
+    let backup = pending.publish()?;
     let pruned_count = prune_verified_backups(&layout.backups_dir, keep_count.max(1))?;
     let verified_count = scan_verified_backup_candidates(&layout.backups_dir)?.len();
 
@@ -708,7 +739,7 @@ fn ensure_safe_dest_parent(dest_zip: &Path) -> Result<&Path, BackupError> {
 fn create_consistent_db_snapshot(
     conn: &Connection,
     snap_db_path: &Path,
-    verify_source: bool,
+    ready: Option<std::sync::mpsc::Sender<i32>>,
 ) -> Result<i32, BackupError> {
     let mut snap_conn = Connection::open(snap_db_path)?;
     {
@@ -731,7 +762,19 @@ fn create_consistent_db_snapshot(
     )?;
     let schema_version: i32 =
         snap_conn.pragma_query_value(None, "user_version", |row| row.get(0))?;
-    if verify_source {
+    if schema_version <= 0 {
+        return Err(BackupError::CorruptDatabase(format!(
+            "invalid schema user_version: {schema_version}"
+        )));
+    }
+    if schema_version > CURRENT_SCHEMA_VERSION {
+        return Err(BackupError::UnsupportedSchemaVersion(schema_version));
+    }
+
+    if let Some(ready) = ready {
+        ready.send(schema_version).map_err(|_| {
+            BackupError::InvalidArchive("backup worker unavailable".into())
+        })?;
         snap_conn.execute_batch("PRAGMA mmap_size=134217728;")?;
         std::thread::scope(|scope| -> Result<(), BackupError> {
             let check = std::thread::Builder::new().name("ash-snapshot-check".into())
@@ -747,15 +790,6 @@ fn create_consistent_db_snapshot(
     } else {
         verify_database_integrity(&snap_conn)?;
     }
-    if schema_version <= 0 {
-        return Err(BackupError::CorruptDatabase(format!(
-            "invalid schema user_version: {schema_version}"
-        )));
-    }
-    if schema_version > CURRENT_SCHEMA_VERSION {
-        return Err(BackupError::UnsupportedSchemaVersion(schema_version));
-    }
-
     Ok(schema_version)
 }
 
