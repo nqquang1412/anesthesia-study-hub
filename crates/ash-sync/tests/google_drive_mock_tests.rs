@@ -1344,6 +1344,16 @@ fn occlusion_roundtrips_without_the_pdf_through_mock_drive_and_zip() {
     ash_sync::backfill_local_state_to_outbox(&mut b.conn, now+400).unwrap();
     let zip = b._root.path().join("occlusion.zip");
     export_sync_zip(&mut b.conn, &b.layout, &zip, now+500).unwrap();
+    // Receive the same envelope first without its media and then twice with it.
+    let mut archive = zip::ZipArchive::new(std::fs::File::open(&zip).unwrap()).unwrap();
+    let entry = archive.file_names().find(|n| n.starts_with("envelopes/")).unwrap().to_owned();
+    let envelope: ash_sync::SyncEnvelope =
+        serde_json::from_reader(archive.by_name(&entry).unwrap()).unwrap();
+    let delayed = ash_sync::apply_sync_envelope(
+        &mut c.conn, &c.layout, &envelope, |_| Ok(None), now + 550,
+    ).unwrap();
+    assert!(delayed.events_deferred > 0);
+    assert!(list_flashcards(&c.conn, None, 10, 0).unwrap().is_empty());
     for i in 0..2 {
         import_sync_zip(&mut c.conn, &c.layout, &zip, now+600+i).unwrap();
     }
