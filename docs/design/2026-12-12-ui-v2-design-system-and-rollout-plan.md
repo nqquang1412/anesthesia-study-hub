@@ -1,139 +1,142 @@
-# Hệ thống Thiết kế UI v2 & Lộ trình Áp dụng Ít Rủi ro nhất — Anesthesia Study Hub RS
+# UI v2 — Hệ thống thiết kế và lộ trình triển khai
 
-> **Ngày lập:** `2026-12-12`  
-> **Trạng thái:** Đã duyệt hướng thiết kế (North Star) · **Bắt buộc hoàn tất `Wave 0` (Chặng 1 `P0`) trước khi đổi CSS/UI**  
-> **Thư mục mockup tham chiếu:** [`./mockups-v2/README.md`](./mockups-v2/README.md)  
-> **Tài liệu điều phối & TODO sống:** [`../HANDOFF.md`](../HANDOFF.md)
+Lập ngày 12/12/2026 · Rà soát ngày 13/12/2026 · Anesthesia Study Hub RS
 
----
+**Wave 0 và Wave 1 đã nghiệm thu. Tiếp theo là Wave 2.** Mốc phát hành, kết quả test và việc còn lại được cập nhật trong [HANDOFF](../HANDOFF.md). [Bảy mockup đã duyệt](./mockups-v2/README.md) định hướng bố cục. Khi chi tiết trong ảnh khác với dữ liệu hoặc hành vi của ứng dụng, áp dụng quy tắc trong tài liệu này.
 
-## 1. Ngữ pháp Thị giác & Hệ thống Token v2 (`Design Grammar & Tokens`)
+| Đợt | Trạng thái ngày 13/12 | Kết quả cần đạt |
+| --- | --- | --- |
+| Wave 0 | Đã đạt theo phạm vi PO duyệt | Có bản Windows và Android đã thử đồng bộ hai chiều |
+| Wave 1 | Đạt trên Windows và Android giả lập tại `0084f62` | Token màu, chế độ bề mặt và AppShell. Kiểm tra máy thật trước phát hành |
+| Wave 2 | Có thể bắt đầu | Tổng quan và Thiết lập phiên dùng đúng dữ liệu hiện có |
+| Wave 3 | Sau nghiệm thu Wave 2 | Bàn học, Monitor và Thư viện giữ nguyên hành vi học và đọc PDF |
+| Sau Wave 3 | Cần đặc tả riêng | Chốt các yêu cầu về lọc, mục tiêu ôn và luyện nháp cần thay đổi nghiệp vụ |
+| Wave 4 | Chặng 2 → 3 → 4 | Từng chặng có đặc tả và nghiệm thu riêng theo [lộ trình hậu-v1](../specs/2026-12-11-post-v1-roadmap-and-phase1-hardening-design.md) |
 
-UI v2 sử dụng **ngữ pháp 2 bề mặt có chủ đích** — kết hợp khung công cụ tối kiểu máy monitor phòng mổ với vùng đọc giấy ngà lưu trữ (*archival paper*) để giảm mỏi mắt khi học dài và phân tách rạch ròi khu vực đọc/làm bài với khu vực thống kê/điều hướng:
+## 1. Quy chuẩn hiển thị
 
-1. **Khung vỏ & Đo lường — `Obsidian Slate Chrome & Telemetry`:**
-   - Thanh bên (`--bg-sidebar`): `#111317`
-   - Nền trang/khung chính (`--bg-page`): `#161A20`
-   - Thẻ tối nổi (`--bg-card-telemetry`): `#1D222B`
-   - Dùng cho thanh điều hướng, thanh tiêu đề, bảng thống kê tiến độ (`Telemetry`), tóm tắt phiên (`Live Session Summary`) và thanh công cụ phụ trợ.
-2. **Bề mặt Đọc & Hành động Chính — `Warm Archival Ivory Paper`:**
-   - Mặt giấy chính (`--surface-paper-bg`): `#FBF9F5`
-   - Mặt giấy chìm / thẻ con (`--surface-paper-recessed`): `#F3EFE6`
-   - Mực chữ trên giấy (`--surface-paper-fg`): `#1F1B16`
-   - Dùng cho thẻ hành động ưu tiên trên Home (*Hàng đợi FSRS*, *Đọc tiếp giáo trình*), bảng cấu hình đề thi, đề câu hỏi, giải thích, trang PDF và phần xem trước trích đoạn.
-3. **Màu nhấn chính — `Surgical Terracotta`:**
-   - Nút chính / viền chọn nổi bật: **`#C8553D`** (chữ trắng ngà `#FFFDF9`).
-   - Chữ nhỏ / liên kết / nhãn nhấn trên nền giấy Ivory: biến thể đậm hơn **`#B84730`** để đảm bảo độ tương phản **WCAG AA `>= 4.5:1`**.
-4. **Ngữ nghĩa Monitor Gây mê — `Anesthesia Monitor Semantics`:**
-   - **ECG Green (`#4CA87A`):** Thành thạo, câu đúng, chuỗi ngày học đều, chỉ số ổn định.
-   - **Capno Amber (`#E09F3E`):** Đến hạn ôn `FSRS-5`, cần chú ý, cảnh báo giới hạn câu hỏi.
-   - **SpO2 Cyan (`#4AA3DF`):** Thuật ngữ y khoa, liên kết dẫn chứng giáo trình PDF, thông số hô hấp/oxy hóa.
-   - **Arterial / Alert Red (`#D9534F`):** Câu sai, `Leeches`, cảnh báo khủng hoảng `OSCE` / mạch áp.
-5. **Typography & Độc lập ngoại tuyến:**
-   - Giữ **100% font cục bộ đóng gói trong repo** (`Inter` + `JetBrains Mono` cùng `.tabular-nums` cho mọi số liệu, liều lượng, tiến độ và đồng hồ). Tuyệt đối **0** CDN hay Google Fonts ngoài.
-6. **Thanh bên thích ứng (`Adaptive Sidebar`):**
-   - Mở rộng có nhãn chữ (`240px`) tại Tổng quan, Thiết lập phiên, Thư viện kệ sách, Cài đặt.
-   - Tự thu gọn thành thanh icon (`52px`) khi mở Bàn học chia đôi (`Workbench Split View`) hoặc `Flashcard Studio` — tái sử dụng cơ chế `autoCollapseSidebar` đã nối sẵn trong [`src/app/AppShell.tsx`](../../src/app/AppShell.tsx).
+### Bề mặt và màu sắc
 
----
+Khung Obsidian Slate dành cho điều hướng, thanh công cụ và thống kê. Giấy Warm Archival Ivory dành cho nội dung đọc và hành động ưu tiên. Trong chế độ tối, người trực đêm có thể tắt nền giấy sáng ở **Cài đặt → Chung**.
 
-## 2. Chiến lược Kiến trúc Ít Rủi ro (Không phá vỡ nền tảng hiện hữu)
+| Vai trò | Token hoặc mã màu | Cách dùng |
+| --- | --- | --- |
+| Obsidian Slate | `--bg-sidebar` `#111317`, `--bg-page` `#161A20`, `--bg-card-telemetry` `#1D222B` | Thanh bên, nền trang và thẻ thống kê |
+| Warm Archival Ivory | `--surface-paper-bg` `#FBF9F5`, `--surface-paper-recessed` `#F3EFE6`, `--surface-paper-fg` `#1F1B16` | Mặt giấy, vùng chìm và mực chữ. Viền dùng `--surface-paper-border` |
+| Surgical Terracotta | `#C8553D` | Nhận diện, viền chọn và điểm nhấn đồ họa |
+| Nút chính có chữ nhỏ | `--btn-primary-bg` `#C35039`, `--btn-primary-fg` `#FFFDF9` | Chữ 13px đạt 4,57:1. Cặp màu cũ `#C8553D` và `#FFFDF9` chỉ đạt 4,29:1 |
+| Chữ nhấn trên giấy và nền nút khi hover | `--terracotta-ink` `#B84730` | Chữ đạt 5,02:1 trên giấy chính và 4,60:1 trên giấy chìm. Nút hover giữ chữ `#FFFDF9` |
+| ECG Green | `#4CA87A` | Câu đúng, thành thạo, chuỗi học |
+| Capno Amber | `#E09F3E` | Đến hạn FSRS-5, cảnh báo |
+| SpO₂ Cyan | `#4AA3DF` | Dẫn chứng, thuật ngữ, hô hấp và oxy hóa |
+| Arterial Red | `#D9534F` | Câu sai và cảnh báo lỗi |
 
-Nguyên tắc cốt lõi là **nâng cấp lớp giao diện mà không làm gãy các hợp đồng nền tảng đã kiểm chứng ở Chặng 1**:
+Đo tương phản **≥ 4,5:1** cho chữ thường trên nền hiển thị thực tế, kể cả khi hover hoặc được chọn. Dùng biến thể đậm cho chữ nhỏ trên nền giấy nếu màu Monitor gốc không đạt. Kèm nhãn hoặc biểu tượng để người học nhận biết trạng thái ngoài màu sắc. Dùng Inter và JetBrains Mono đóng gói cục bộ, `tabular-nums` cho số liệu, liều lượng, tiến độ và đồng hồ. Không tải font hay tài nguyên từ CDN.
 
-1. **Giữ nguyên hoàn toàn hợp đồng `theme` và Android System Bars:**
-   - Giữ nguyên state `theme: 'dark' | 'light'`, khóa lưu `localStorage['ash-color-scheme']`, thuộc tính `data-theme="dark" | "light"` và lời gọi Tauri `set_system_bar_theme(theme)` trong [`src/App.tsx`](../../src/App.tsx) và [`crates/ash-android-bridge/src/lib.rs`](../../crates/ash-android-bridge/src/lib.rs).
-   - **Ràng buộc test bắt buộc:** [`src/app/AppShellAndPalette.test.tsx`](../../src/app/AppShellAndPalette.test.tsx) (`#L471-L473`) kiểm tra [`src/styles/tokens.css`](../../src/styles/tokens.css) phải giữ nguyên khối `:where(:root:has(> head > meta[name="color-scheme"][content="dark"]))` / `light` và **tuyệt đối không** dùng selector `:root[data-theme=...]`. Mọi token bề mặt mới phải tuân thủ quy ước này.
-2. **Bổ sung chế độ bề mặt cộng thêm `data-surface-mode="hybrid" | "uniform"`:**
-   - Lưu riêng trong `localStorage` (`ash-surface-mode`), mặc định bật `hybrid` cho desktop UI v2 và cho phép người dùng đổi ngay trong `Cài đặt → Chung`.
-   - Khai báo lớp ngữ nghĩa `.ash-paper-surface` qua biến CSS (`--surface-paper-bg`, `--surface-paper-recessed`, `--surface-paper-fg`, `--surface-paper-border`):
-     - Khi `data-theme="dark"` + `data-surface-mode="hybrid"`: Khung vỏ & Telemetry dùng Obsidian Slate; vùng đọc/làm bài dùng Warm Archival Ivory (đúng theo Mockup `#1`, `#2`, `#3`, `#4`, `#6`, `#7`).
-     - Khi `data-theme="dark"` + `data-surface-mode="uniform"`: Giữ toàn màn hình tối dịu mắt cho bác sĩ trực đêm tránh chói màn hình.
-     - Khi `data-theme="light"`: Toàn bộ ứng dụng giữ nền giấy Ivory ấm đồng nhất từ thanh bên đến nội dung, khớp với giao diện Mobile ban ngày trong Mockup `#5`.
-   - **Giá trị chống rủi ro:** Nếu có lỗi tương phản hoặc người dùng muốn quay về nền thuần tối, chỉ cần đổi một công tắc CSS/UI mà **không động tới Rust, SQLite hay Tauri IPC**.
-3. **Tách bạch "Làm đẹp màn hình đang có" (`Wave 1–3`) khỏi "Làm tính năng mới" (`Wave 4`):**
-   - Các đợt `Wave 1 → Wave 3` **chỉ sửa giao diện trên màn hình hiện có**, dùng `100%` dữ liệu SQLite và Tauri commands đang chạy — **0** thay đổi `SQLite Schema v1`, **0** command IPC mới, **0** tính năng bịa.
-   - Các tính năng chưa xây dựng (*Cross-Book FTS5*, *Image Occlusion*, *Weak-Spot/Leeches*, *OSCE Crisis Flowcharts & Calculator*) được giữ nguyên cho **`Wave 4` (Chặng 2 → Chặng 4)** để làm **1 lần duy nhất đúng chuẩn UI v2**, tránh viết hai lần.
+### Chế độ hiển thị và điều hướng
 
----
+| `theme` | `surfaceMode` | Khung và thống kê | Vùng `.ash-paper-surface` |
+| --- | --- | --- | --- |
+| `dark` | `hybrid` | Obsidian Slate | Ivory, chữ tối |
+| `dark` | `uniform` | Obsidian Slate | Nền tối, chữ sáng |
+| `light` | Cả hai | Ivory | Ivory. Giữ lựa chọn bề mặt cho lần chuyển về tối |
 
-## 3. Danh sách Điều chỉnh Bắt buộc so với Mockup AI (`Clinical, Offline & Pedagogical Guardrails`)
+- Giữ `ash-color-scheme`, `data-theme`, meta `color-scheme` và `set_system_bar_theme(theme)`. Chỉ gọi lệnh Android khi khởi tạo hoặc đổi theme. Giữ các selector `:where(:root:has(> head > meta[name="color-scheme"][content="dark"]))` và dạng `light` tương ứng. Không dùng `:root[data-theme=...]`.
+- Lưu riêng `ash-surface-mode` và áp dụng `data-surface-mode` trên phần tử gốc và AppShell. Ưu tiên lựa chọn hợp lệ đã lưu. Nếu thiếu hoặc sai, lúc khởi tạo dùng `hybrid` từ 768px trở lên và `uniform` dưới 768px. Nếu bị chặn lưu trữ, vẫn cho đổi trong phiên.
+- Sidebar Desktop rộng 240px khi mở và 52px khi thu gọn. Dùng `autoCollapseSidebar` khi vào Workbench Split View và khôi phục lựa chọn trước đó khi thoát. Áp dụng cho Flashcard Studio khi xây dựng ở Wave 4, Chặng 3.
+- Trên Mobile, vùng chạm của nút, tab và điều khiển tương tác tối thiểu **48 × 48 dp**. Kiểm tra nhãn tiếng Việt dài, safe area, bàn phím và thanh điều hướng dưới. Phím tắt phải bỏ qua `event.isComposing`, `event.keyCode === 229` và vùng đang nhập liệu, kể cả `contenteditable`.
 
-Các ảnh mockup AI rất mạnh về bố cục và màu sắc nhưng chứa một số chi tiết minh họa "bịa" hoặc chưa đúng nghiệp vụ y khoa / offline-first. Khi chuyển sang code thật, **bắt buộc** thực hiện 5 nhóm chỉnh sửa sau:
+### Trạng thái tương tác
 
-### 3.1. Tính trung thực Ngoại tuyến (`Offline-first Integrity`)
-- **Xóa mọi chỉ số cộng đồng/đám mây giả lập:** Loại bỏ `"78% Peer Accuracy"`, `"78% Average Peer Accuracy"`, cột `"Peer Avg"`. Thay bằng **Độ chính xác cá nhân (`Personal Accuracy %`)** hoặc số câu hay sai (**`Leeches`**) tính từ SQLite cục bộ.
-- **Loại bỏ định dạng/UI chưa tồn tại:** Đổi `"IMPORT TEXTBOOK (PDF, EPUB, OCR)"` thành **Nhập giáo trình PDF**; xóa avatar/tài khoản giả `"Dr. E. Vance, MD"`, chuông thông báo, và đồng hồ `"Active Session: 01h 14m"` đứng im trên Home Dashboard — thay bằng thời gian học hôm nay (nếu có dữ liệu thật) và chỉ báo trạng thái **`Ngoại tuyến` / `Google Drive Sync`**.
+| Trạng thái | Hành vi cần kiểm tra |
+| --- | --- |
+| Focus và hover | Focus bàn phím có viền rõ trên cả nền tối và giấy. Hành động dùng được bằng chạm và bàn phím ngay cả khi không có hover |
+| Đang chọn và vô hiệu hóa | Thể hiện lựa chọn bằng nhãn, viền và thuộc tính phù hợp như `aria-pressed`. Điều khiển bị khóa không nhận thao tác hoặc hiệu ứng hover |
+| Đang tải | Hiển thị tiến trình phù hợp, chặn gửi lặp. Không báo số 0 hoặc trạng thái thành công khi dữ liệu chưa về |
+| Lỗi | Nêu rõ phần chưa đọc được, giữ lựa chọn và cho thử lại khi có thao tác tương ứng |
+| Dữ liệu trống | Phân biệt chưa nhập học liệu, đã ôn hết, chưa đọc sách và bộ lọc không có kết quả. Đưa ra hành động kế tiếp phù hợp |
 
-### 3.2. An toàn Lâm sàng & Sư phạm Y khoa (`Clinical & Pedagogical Rules`)
-- **Image Occlusion (`Mockup #3`):**
-  - Vùng che đang kiểm tra phải **che kín 100% (`opaque`)**, không để lộ chữ giải phẫu bên dưới.
-  - **Ẩn đáp án text và hộp `Clinical Pearl`** cho tới khi người học bấm `Hiện đáp án` (`Space`).
-  - **Tách `Exam Weak-Spot Analytics` ra khỏi luồng ôn thẻ đang chạy** (đưa về tab thống kê/bộ thẻ riêng để không làm nhiễu trí nhớ chủ động khi lật thẻ).
-- **OSCE Crisis Flowcharts & Calculator (`Mockup #4`):**
-  - Luôn giữ cố định banner cảnh báo **`non-CDS`** (*Công cụ ôn tập — không dùng để ra quyết định lâm sàng*).
-  - Công thức `Ideal Body Weight (Devine)` **bắt buộc dùng hệ mét (`cm`, `kg`)** cho chiều cao (ví dụ `178 cm`), không dùng đơn vị `5'10"`.
-- **Bedside Monitor (`Mockup #1`):** Chỉ hiển thị dải thông số / dạng sóng từ dữ liệu lâm sàng thật đi kèm câu hỏi trong QBank; không bịa số monitor nếu câu hỏi không có dữ liệu.
+## 2. Phạm vi triển khai
 
-### 3.3. Sửa logic Biểu đồ Dashboard (`Mockup #6`)
-- **`12-Week Study Consistency Heatmap`:** Mockup AI vẽ nhầm trục 12 tháng (`Jan–Dec`) và tô **đỏ/cam** cho ngày làm `1–10` câu (gây tâm lý như báo lỗi). Khi code phải vẽ đúng **12 tuần gần nhất (`84` ngày)** với **thang đơn sắc xanh lá/xanh ngọc đậm dần** để mọi ngày duy trì học đều mang tín hiệu tích cực.
-- **`7-Day FSRS Review Forecast`:** Cột cao chuyển màu Terracotta cần gắn **ngưỡng quá tải rõ ràng** (so với mục tiêu ôn mỗi ngày của người học) và dòng chú thích nhỏ ngay bên dưới biểu đồ.
+**Wave 1–3 chỉ sửa giao diện và kiểm thử frontend.** Dùng các DTO và lệnh Tauri hiện có. Giữ nguyên Rust, IPC, SQLite Schema v1 (`user_version = 1`), tính bất biến của `question_revisions`, lịch FSRS-5, đồng bộ và ranh giới lưu trữ. Không sửa logic của [PdfPageCanvas](../../src/features/library/PdfPageCanvas.tsx).
 
-### 3.4. Sửa UX Thiết lập Phiên học (`Mockup #7`)
-- **Tách Preset và Chế độ thi/học:** Chọn preset (*HMU Residency*, *UMP Board Prep*, *ABA Applied*, *15-min Clinical Sprint*...) sẽ gợi ý sẵn chế độ mặc định, nhưng người học có thể chuyển tự do giữa **Thi thử (`Exam`)** và **Học giải thích ngay (`Tutor`)** mà không bị lẫn tab như mockup `#7`.
-- **`Question Pool Availability` bấm lọc được:** Cho phép bấm chọn trực tiếp các nhóm nguồn (`Chưa làm`, `Đến hạn FSRS`, `Làm sai / Đánh dấu`, `Đã thành thạo`) ngay tại bảng tóm tắt; hiển thị cảnh báo mềm nếu số câu thỏa bộ lọc ít hơn `Question Count` đang chọn.
-- **Độ khó & Số lượng câu linh hoạt:** Cho phép chọn **nhiều mức độ khó (`1–5`)** hoặc **`Tất cả`**, và có thêm tùy chọn số câu tùy chỉnh / **`Tất cả câu đến hạn`**.
-- **`Session Parameters` là công tắc thật:** Biến 3 dòng tùy chọn thành checkbox/toggle tương tác được, và đổi `"FSRS-5 algorithm auto-sync"` thành **`Cập nhật lịch ôn FSRS-5 sau phiên`** để không gây nhầm lẫn với đồng bộ Google Drive (cho phép làm nháp nhanh mà không làm xáo trộn lịch FSRS).
+Chỉ hiển thị dữ liệu cá nhân có nguồn xác định. Bỏ `Peer Accuracy`, `Peer Avg`, avatar, chuông và đồng hồ phiên giả trong mockup. Dùng “Nhập giáo trình PDF” cho thao tác nhập sách. Không quảng bá EPUB, OCR hoặc chức năng chưa có. Ứng dụng phục vụ học tập, luôn tuân thủ `non-CDS`.
 
-### 3.5. Ràng buộc Nền tảng, PDFium & Bộ gõ Tiếng Việt (`Platform & IME`)
-- **Mobile (`Mockup #5`):** Giữ Kệ sách Mobile ở **2 cột** (tuyệt đối không ép 3 cột trên chiều ngang `390px–412dp`) và đảm bảo mọi nút/tab/pill đạt tối thiểu **`48 × 48 dp`**.
-- **PDFium Isolation:** Bảo toàn nguyên vẹn logic render canvas, chọn chữ (`text selection`), tính tọa độ highlight và `pdf-link-hotspot` trong [`src/features/library/PdfPageCanvas.tsx`](../../src/features/library/PdfPageCanvas.tsx).
-- **An toàn `Telex`/`VNI`:** Mọi phím tắt điều hướng/ứng dụng mới tiếp tục kiểm tra `event.isComposing || event.keyCode === 229` và bỏ qua khi đang focus ô nhập liệu.
+### Wave 0 — Mốc đối chiếu đã nghiệm thu
 
----
+Mã P0 `62c5488` đã có trong `f841e41`. [Báo cáo nghiệm thu ngày 13/12](../benchmarks/v1.0.x-hardening-gate-report.md) ghi nhận `SLICE4_VERIFY_PASS=True`, Windows gửi 170 sự kiện và nhận lại 9 sự kiện qua Drive. Windows đối chiếu metadata 6/6 sách. Xiaomi M2012K11AG thử một sách 649,27 MiB. Chưa kiểm chứng nhập đồng thời cả 6 PDF qua Multi-SAF trên Xiaomi.
 
-## 4. Lộ trình Triển khai 5 Đợt Ít Rủi ro nhất (`Wave 0 → Wave 4`)
+### Wave 1 — Token, AppShell và Cài đặt
 
-### Wave 0 — Cổng chặn Bắt buộc: Chốt trọn Chặng 1 (`v1.0.x`)
-- **Mục tiêu:** Đưa repo về một mốc phát hành sạch, đã kiểm chứng cả 2 nền tảng trước khi sửa 1 dòng CSS nào của UI v2.
-- **Việc cần làm:** Hoàn tất toàn bộ mục `P0` trong [`../HANDOFF.md`](../HANDOFF.md) (sửa 3 bug `P0`, rebuild Windows Portable + Android Release APK trên `HEAD`, test đồng bộ Google Drive 2 chiều thực chiến giữa Windows và `Xiaomi M2012K11AG`, cập nhật gate report và `git push origin main`).
-- **Cổng qua Wave:** `verify-slice4-release.ps1` đạt `SLICE4_VERIFY_PASS=True`, đồng bộ thực chiến PASS, `main` đồng bộ với `origin/main`.
+- Phạm vi gồm [tokens.css](../../src/styles/tokens.css), [App](../../src/App.tsx), [AppShell](../../src/app/AppShell.tsx), [SettingsView](../../src/features/settings/SettingsView.tsx) và [kiểm thử AppShell](../../src/app/AppShellAndPalette.test.tsx). Giữ các sửa lỗi P0, đặc biệt việc mở lại Học liệu sau khi đổi tab và chọn ZIP theo nền tảng.
+- Áp dụng bảng màu mới, gồm nền nút `#C35039` và viền chọn `#C8553D` độc lập. Dùng nhóm Hiển thị trong Cài đặt → Chung để thử **Giấy ngà / Thuần tối**. Khi giao diện sáng, giải thích lựa chọn sẽ có hiệu lực lúc chuyển về tối.
+- Trên `top-crumb`, giữ Tìm nhanh và hiển thị trạng thái từ `sync_get_status`. Ánh xạ `disabled` → Ngoại tuyến, `ready` → Google Drive khi đã cấu hình và còn phiên đăng nhập, `pausedAfterRestore` → Drive tạm dừng, `authRequired` → Drive cần đăng nhập, `error` → Lỗi đồng bộ Drive. Nếu `ready` thiếu cấu hình, hiện Ngoại tuyến. Nếu có cấu hình nhưng thiếu phiên, yêu cầu đăng nhập.
+- Trong lúc chờ, hiện “Đang kiểm tra Drive…”. Nếu truy vấn thất bại, hiện “Chưa rõ trạng thái Drive”. Tại tab Đồng bộ & Sao lưu, dùng trạng thái của chính tab và đọc lại khi rời tab. Bỏ kết quả cũ trả về muộn. Trạng thái sẵn sàng không xác nhận vừa đồng bộ thành công hay đang có mạng.
 
-### Wave 1 — Nền tảng Token, Lớp giấy Ivory & AppShell *(Rủi ro Rất Thấp)*
-- **Phạm vi tệp:** [`src/styles/tokens.css`](../../src/styles/tokens.css), [`src/app/AppShell.tsx`](../../src/app/AppShell.tsx), [`src/App.tsx`](../../src/App.tsx), [`src/features/settings/SettingsView.tsx`](../../src/features/settings/SettingsView.tsx).
-- **Nội dung:**
-  - Cập nhật bảng màu Obsidian Slate (`#111317` / `#161A20` / `#1D222B`), accent Surgical Terracotta (`#C8553D` / `#B84730`) và nhóm màu Monitor (`#4CA87A`, `#E09F3E`, `#4AA3DF`, `#D9534F`).
-  - Thêm thuộc tính `data-surface-mode="hybrid" | "uniform"` + `.ash-paper-surface` (`#FBF9F5` / `#F3EFE6`) và nút chuyển chế độ bề mặt trong tab `Chung` của `SettingsView`.
-  - Làm gọn thanh trên cùng (`top-crumb`) hiển thị pill trạng thái ngoại tuyến / Google Drive Sync, đồng thời giữ nguyên cấu trúc selector mà `AppShellAndPalette.test.tsx` yêu cầu.
-- **Cổng kiểm chứng:** `npx tsc --noEmit`, Vitest (`Remove-Item Env:CI ...; npm test -- --run` — `19/19` file pass), kiểm tra tương phản 5 màn hình chính ở cả `hybrid`, `uniform`, `light`, kiểm tra thanh hệ thống Android qua `set_system_bar_theme`.
+### Wave 2 — Tổng quan và Thiết lập phiên
 
-### Wave 2 — Nâng cấp 2 Màn hình Cửa ngõ: Home Dashboard & Study Setup *(Rủi ro Thấp)*
-- **Phạm vi tệp:** [`src/features/dashboard/DashboardView.tsx`](../../src/features/dashboard/DashboardView.tsx), [`src/features/dashboard/DashboardCharts.tsx`](../../src/features/dashboard/DashboardCharts.tsx), [`src/features/workbench/StudySetupPanel.tsx`](../../src/features/workbench/StudySetupPanel.tsx).
-- **Nội dung:**
-  - Áp dụng bố cục Mockup `#6` vào Dashboard: cặp thẻ Ivory ưu tiên phía trên (*Hàng đợi FSRS* + *Đọc tiếp giáo trình*), phần dưới là Heatmap 12 tuần xanh lá, dự báo 7 ngày có ngưỡng quá tải và bảng tiến độ từng module dùng số liệu SQLite thật.
-  - Áp dụng bố cục Mockup `#7` vào Study Setup: lưới Preset + bộ lọc chủ đề/độ khó/số câu trên nền Ivory bên trái, `Live Session Summary` + 4 thanh phân bố kho câu hỏi bấm lọc được trên nền Obsidian bên phải.
-- **Cổng kiểm chứng:** Test unit [`DashboardView.test.tsx`](../../src/features/dashboard/DashboardView.test.tsx), [`WorkbenchView.test.tsx`](../../src/features/workbench/WorkbenchView.test.tsx), test co giãn Desktop `1280px+` và xếp 1 cột Mobile `390px–412dp`.
+**[Tổng quan](../../src/features/dashboard/DashboardView.tsx) và [biểu đồ](../../src/features/dashboard/DashboardCharts.tsx) · [Mockup 06](./mockups-v2/06-desktop-home-dashboard.jpg)**
 
-### Wave 3 — Làm mới Bàn học, Monitor Sinh hiệu & Kệ sách PDF *(Rủi ro Trung bình)*
-- **Phạm vi tệp:** [`src/features/workbench/WorkbenchQuestionPane.tsx`](../../src/features/workbench/WorkbenchQuestionPane.tsx), [`src/features/workbench/WorkbenchExplanationPanel.tsx`](../../src/features/workbench/WorkbenchExplanationPanel.tsx), [`src/features/workbench/BedsideVitalsBar.tsx`](../../src/features/workbench/BedsideVitalsBar.tsx), [`src/features/library/LibraryBookshelf.tsx`](../../src/features/library/LibraryBookshelf.tsx), [`src/features/library/PdfReaderToolbar.tsx`](../../src/features/library/PdfReaderToolbar.tsx), [`src/features/knowledge/MobileEvidenceSheet.tsx`](../../src/features/knowledge/MobileEvidenceSheet.tsx).
-- **Giới hạn an toàn cứng:** **Tuyệt đối không sửa logic render, chọn chữ, highlight hay hotspot link trong [`src/features/library/PdfPageCanvas.tsx`](../../src/features/library/PdfPageCanvas.tsx)**; chỉ tinh chỉnh khung giấy xung quanh trang PDF và thanh công cụ đọc.
-- **Nội dung:** Áp dụng khung đề câu hỏi + giải thích Ivory (`#1`), làm sắc nét pill thông số Monitor (`#1`, `#5`), tinh chỉnh Kệ sách PDF (`#5`, giữ 2 cột trên Mobile) và Mobile Bottom Evidence Sheet.
-- **Cổng kiểm chứng:** Chạy đủ `cargo test --workspace`, `cargo clippy`, `npx tsc --noEmit`, Vitest, build Windows Portable smoke + cài APK lên máy thật `Xiaomi M2012K11AG` (`UIAutomator >= 48 dp`, `0` lỗi overflow, test thực tế bôi đen & highlight trên PDF).
+- Đặt Hàng đợi FSRS và Đọc tiếp giáo trình trên hai thẻ Ivory. Mở đúng sách, đúng trang. Giữ các lối vào phiên đang dở, Thẻ ghi nhớ, Học liệu và tiến độ từng chuyên đề từ `DashboardSnapshot`.
+- Tách tổng số MCQ đến hạn khỏi số câu của lượt ôn nhanh. Nút khởi tạo Tutor với `pool: 'dueSrs'` và `questionLimit: 20`. Nếu có hơn 20 câu, nhãn nút chỉ hứa ôn tối đa 20 câu.
+- Heatmap mặc định 12 tuần trên mọi màn hình. Lấy 84 ngày cuối của `heatmap26w` theo ngày địa phương đến hết hôm nay, giữ tùy chọn 26 tuần (182 ngày). Chỉ dùng `weekIndex` và `weekdayMon0` để đặt ô sau khi chọn ngày. Lọc trước theo số tuần lịch có thể mất ngày ở tuần đầu. Dùng nền trung tính cho ngày trống và thang xanh đơn sắc đậm dần cho ngày có hoạt động.
+- Dùng 7 phần tử `forecast7d`, phân biệt QBank và thẻ. `totalDue` của hôm nay đã gồm `forecastOverdueCount`. Chú thích số quá hạn như một phần của tổng. Chưa có mục tiêu cá nhân nên không tô Terracotta để báo quá tải.
 
-### Wave 4 — Áp dụng Bản địa cho Tính năng Tương lai (`Chặng 2 → Chặng 4`) *(Rủi ro Kiểm soát theo từng Spec)*
-Mỗi chặng chỉ mở khi đã hoàn tất bước brainstorming/spec riêng, code giao diện mới trực tiếp theo token & bố cục UI v2:
-- **Chặng 2 (`v1.1` — Mockup [`02`](./mockups-v2/02-desktop-cross-book-search-modal.jpg) & [`05`](./mockups-v2/05-mobile-android-3screen-showcase.jpg)):** Nâng cấp [`src/app/CommandPalette.tsx`](../../src/app/CommandPalette.tsx) thành hộp thoại tìm kiếm xuyên 6 giáo trình (`Cross-Book FTS5`) kèm xem trước trang PDF trên nền giấy Ivory (`pdf_search_cache.sqlite`).
-- **Chặng 3 (`v1.2` — Mockup [`03`](./mockups-v2/03-desktop-flashcard-image-occlusion.jpg)):** Xây dựng Flashcard **Image Occlusion** cắt từ PDF + màn hình phân tích `Weak-Spot / Leeches / Cram / Error Taxonomy` với đầy đủ các chốt chặn sư phạm tại Mục 3.2.
-- **Chặng 4 (`v1.3` — Mockup [`04`](./mockups-v2/04-desktop-osce-crisis-calculator.jpg) & [`05`](./mockups-v2/05-mobile-android-3screen-showcase.jpg)):** Xây dựng **Lưu đồ xử trí khủng hoảng OSCE** & **Sổ tay Công thức/Thuốc (`non-CDS`, hệ mét)** tự chỉnh sửa và đồng bộ qua Drive.
+**[Thiết lập phiên](../../src/features/workbench/StudySetupPanel.tsx) · [Mockup 07](./mockups-v2/07-desktop-study-session-setup.jpg)**
 
----
+- Desktop đặt preset và bộ lọc trên giấy bên trái, tóm tắt phiên và các nhóm câu hỏi trên nền Obsidian bên phải. Dưới 768px, xếp các thẻ của cả hai màn hình Wave 2 thành một cột.
+- Preset điền giá trị gợi ý. Người học vẫn đổi được Exam/Tutor, chọn nhiều độ khó 1–5 hoặc Tất cả, đặt số câu nguyên dương tùy chỉnh và lưu lại preset. “Tất cả câu đến hạn” dùng `pool: 'dueSrs'` và `questionLimit: null`. Giữ giá trị `null` khi mở lại preset.
+- Dùng [hợp đồng frontend](../../src/lib/tauriApi.ts) cho bốn nhóm bấm chọn bên dưới. Chọn một nhóm tại một thời điểm, dùng `all` để trở về Tất cả. Các nhóm có thể giao nhau, không cộng các số đếm thành tổng.
 
-## 5. Ma trận Rủi ro, Kiểm chứng & Rollback
+| Nhãn | `QuestionPoolFilter` | Số câu từ `QBankFilterCatalog` |
+| --- | --- | --- |
+| Chưa làm | `unanswered` | `unansweredCount` |
+| Đến hạn FSRS-5 | `dueSrs` | `dueSrsCount` |
+| Làm sai gần nhất | `incorrect` | `incorrectCount` |
+| Đã gắn cờ | `flagged` | `flaggedCount` |
 
-| Rủi ro | Mức độ | Biện pháp phòng ngừa theo thiết kế | Kiểm chứng bắt buộc | Cách Rollback tức thì |
-| :--- | :--- | :--- | :--- | :--- |
-| Chói mắt khi bác sĩ học ca trực đêm do mảng giấy Ivory sáng | Trung bình | Cung cấp `data-surface-mode="uniform"` tách riêng trong Cài đặt (`Chung`) | Kiểm tra trực quan cả `hybrid`, `uniform` và `light` ở Desktop + Mobile | Đổi mặc định `ash-surface-mode` về `uniform` (1 dòng code/cấu hình, không đụng logic) |
-| Vỡ bộ test CSS hoặc thanh trạng thái Android (`set_system_bar_theme`) | Trung bình | Giữ nguyên `data-theme="dark"\|"light"`, không dùng `:root[data-theme=...]`, tách riêng `data-surface-mode` | Chạy `AppShellAndPalette.test.tsx` + verify status/nav bar trên `Xiaomi M2012K11AG` | Giữ `App.tsx` gọi `set_system_bar_theme(theme)` theo `theme`, cô lập sửa đổi trong `tokens.css` |
-| Hỏng cơ chế chọn chữ / hotspot link / highlight PDFium | Cao | **Cấm sửa logic `PdfPageCanvas.tsx`** trong `Wave 1–3`; chỉ bọc khung giấy ở component cha | `PdfReaderPane.test.tsx` + test bôi đen & tạo highlight trên PDF thật 649 MB | `git checkout` phạm vi CSS/container ngoài `PdfPageCanvas.tsx` |
-| Chật chội hoặc vùng chạm `< 48 dp` trên màn hình Android `390px–412dp` | Trung bình | Giữ Kệ sách Mobile `2` cột, mọi card Setup/Dashboard xếp `1` cột dưới `768px`, nút/tab `min-height: 48px` | Quét layout `UIAutomator` trên `fc1221ce` kiểm tra `>= 132 px` (`48 dp`) và không tràn ngang | Thu hẹp rule responsive `@media (max-width: 767.98px)` cho riêng khối lỗi |
-| Trượt phạm vi (làm nhầm tính năng v1.1–v1.3 trong khi đang restyle v1.0.x) | Cao | Khóa cứng `Wave 1–3` chỉ dùng dữ liệu/IPC sẵn có; tính năng mới chỉ đi qua `Wave 4` theo spec từng chặng | Rà soát `git diff` xác nhận `crates/` và `src-tauri/` không bị sửa trong `Wave 1–3` | Tách mỗi Wave thành nhánh/commit riêng sạch, revert gọn theo từng Wave |
+- Ghi rõ số đếm theo nhóm hoặc chuyên đề. Khi kết hợp bộ lọc, chỉ cảnh báo thiếu nếu giới hạn trên đã biết thấp hơn số câu muốn lấy. Ví dụ, nhóm có 12 câu thì không thể đáp ứng yêu cầu 20 câu. Không coi số theo nhóm là số khớp chính xác sau khi lọc thêm độ khó. Khi giữ trọn ca, số câu thực tế có thể khác giới hạn yêu cầu.
+- Giữ hai công tắc `keepCaseOrder` và `shuffle`. Giữ cách chấm của [phiên học hiện tại](../../crates/ash-core/src/qbank/session.rs), Tutor cập nhật FSRS khi chấm từng câu, Exam cập nhật khi nộp. Không hiển thị công tắc tắt FSRS trong Wave 2.
+
+### Wave 3 — Bàn học, Monitor và Thư viện
+
+- **[Mockup 01](./mockups-v2/01-desktop-workbench-pdf-split.jpg)** · Áp dụng nền giấy cho [đề](../../src/features/workbench/WorkbenchQuestionPane.tsx), [giải thích](../../src/features/workbench/WorkbenchExplanationPanel.tsx) và khung ngoài trang PDF. Giữ Strict Exam Isolation, khóa bước ca tuần tự, chấm FSRS và phím tắt. Không để lộ đáp án, gợi ý hay giải thích trước khi được phép.
+- **[Monitor](../../src/features/workbench/BedsideVitalsBar.tsx)** · Chỉ hiển thị trường có dữ liệu từ `BedsideVitals` của câu hỏi. Ẩn dải nếu tắt hoặc không có giá trị. Không suy diễn số liệu hay dựng dạng sóng từ các giá trị rời rạc.
+- **[Mockup 05](./mockups-v2/05-mobile-android-3screen-showcase.jpg)** · Giữ [Kệ sách](../../src/features/library/LibraryBookshelf.tsx) hai cột ở 390–412dp. Tinh chỉnh [thanh công cụ PDF](../../src/features/library/PdfReaderToolbar.tsx) và [bảng dẫn chứng Mobile](../../src/features/knowledge/MobileEvidenceSheet.tsx). Giữ nguyên render canvas, chọn chữ, tọa độ highlight và `pdf-link-hotspot` của PDFium.
+
+### Sau Wave 3 — Đặc tả nghiệp vụ cần bổ sung
+
+Ba yêu cầu dưới đây chưa có đủ dữ liệu hoặc điều khiển trong API hiện tại. Trước khi triển khai, đặc tả riêng phải xác định hợp đồng dữ liệu, tương thích ngược, tác động đến đồng bộ và tình huống kiểm thử. Việc duyệt lộ trình UI không tự động phê duyệt thay đổi schema hay IPC.
+
+| Yêu cầu | Quyết định cần chốt trong đặc tả |
+| --- | --- |
+| Lọc “Đã thành thạo” và đếm tổ hợp | Định nghĩa thành thạo theo từng câu, cách đếm giao của nhóm, chuyên đề, bài và độ khó, cách xử lý ca tuần tự |
+| Mục tiêu ôn hằng ngày | Nơi lưu mục tiêu, cách so sánh với số đến hạn gồm cả quá hạn, chú thích ngưỡng và hành vi khi chưa đặt mục tiêu |
+| Luyện nháp không cập nhật FSRS | Quy tắc Tutor, Exam, nộp tự động và mở lại phiên. Kiểm chứng lịch ôn, thống kê và sự kiện đồng bộ. Đối chiếu với Cram Mode ở Chặng 3 |
+
+### Wave 4 — Tính năng mới theo từng chặng
+
+Mỗi chặng chỉ bắt đầu khi chặng trước đạt nghiệm thu và đặc tả riêng đã được duyệt. Giữ các yêu cầu chi tiết của [lộ trình hậu-v1](../specs/2026-12-11-post-v1-roadmap-and-phase1-hardening-design.md).
+
+| Chặng và mockup | Phạm vi | Bằng chứng nghiệm thu cần có |
+| --- | --- | --- |
+| Chặng 2 · `v1.1` · [02](./mockups-v2/02-desktop-cross-book-search-modal.jpg), [05](./mockups-v2/05-mobile-android-3screen-showcase.jpg) | Mở rộng [Tìm nhanh](../../src/app/CommandPalette.tsx) với Cross-Book FTS5, xem trước và mở đúng trang trong 6 giáo trình | Tìm tiếng Việt có và không dấu, tiếp tục lập chỉ mục sau gián đoạn. Cache `pdf_search_cache.sqlite` tái tạo riêng trong thư mục DB cục bộ, loại khỏi sao lưu và Drive |
+| Chặng 3 · `v1.2` · [03](./mockups-v2/03-desktop-flashcard-image-occlusion.jpg) | Image Occlusion từ PDF, Weak-Spot, Leeches, Cram và Error Taxonomy | Vùng hỏi che kín 100% (`opaque`), ẩn đáp án và Clinical Pearl tới khi bấm Hiện đáp án hoặc Space. Tách phân tích khỏi phiên ôn, kiểm tra Cram không làm lệch FSRS |
+| Chặng 4 · `v1.3` · [04](./mockups-v2/04-desktop-osce-crisis-calculator.jpg), [05](./mockups-v2/05-mobile-android-3screen-showcase.jpg) | Lưu đồ OSCE và Sổ tay Công thức/Thuốc có mẫu trích dẫn nguồn, cho chỉnh sửa và đồng bộ qua Drive | Banner `non-CDS` luôn hiện “Phục vụ học tập, không thay thế phác đồ lâm sàng”. Dùng hệ mét (`cm`, `kg`), kể cả Devine IBW. Kiểm tra nguồn, chỉnh sửa và đồng bộ trên cả hai nền tảng |
+
+## 3. Nghiệm thu và khôi phục
+
+Mỗi Wave dùng nhánh riêng và các commit tách biệt. Ghi kết quả, mốc mã nguồn, bản build đã dùng và phần chưa thử vào [HANDOFF](../HANDOFF.md). Chỉ đánh dấu hoàn thành khi đạt các kiểm tra của đợt đó.
+
+| Cổng | Kiểm tra bắt buộc |
+| --- | --- |
+| Wave 1 | `npx tsc --noEmit` và toàn bộ Vitest. Kiểm tra tương phản chữ và nút ở ba chế độ trên Tổng quan, Bàn học, Thư viện, Thẻ ghi nhớ và Cài đặt. Thử lưu, tải lại, bộ nhớ bị chặn, đổi tab Đồng bộ, mở lại Học liệu và phím tắt khi gõ Telex/VNI. PO duyệt Windows Portable và Android giả lập API 35 ngày 13/12. Chỉ đổi theme mới làm đổi cờ status/navigation bar |
+| Wave 2 | Chạy lại TypeScript, Vitest, tập trung `DashboardView.test.tsx` và `WorkbenchView.test.tsx`. Thử heatmap 84/182 ngày khi hôm nay là thứ Hai và Chủ nhật, 7 ngày có quá hạn, kho trống, hơn 20 MCQ đến hạn, preset tùy chỉnh, lọc thiếu câu và không có kết quả. Kiểm tra Desktop ≥ 1280px và Mobile 390–412dp |
+| Wave 3 | `cargo test --workspace`, `cargo clippy --workspace --all-targets -- -D warnings`, TypeScript và Vitest gồm `PdfReaderPane.test.tsx`. Thử Tutor, Exam, ca tuần tự và câu có/không có sinh hiệu. Mở và tương tác Windows Portable, kiểm tra APK trên Xiaomi, không tràn ngang, vùng chạm ≥ 48 dp (132 px ở 440 dpi). Trên PDF 649,27 MiB thử chọn chữ, highlight, mở liên kết và quay lại |
+| Trước phát hành | Kiểm tra lại ba chế độ, hai thanh hệ thống, vùng chạm, Học liệu và bộ gõ trên Android thật. Làm theo quy trình build trong HANDOFF, chạy `verify-slice4-release.ps1` đạt `SLICE4_VERIFY_PASS=True`. Kiểm tra APK cả hai ABI bằng `apksigner verify`, căn chỉnh 16 KiB, quyền Android, không lộ Desktop Client Secret, không có CDN/font ngoài. Thử học và đọc khi mất mạng |
+
+**Khi có lỗi**
+
+- Nếu nền giấy gây chói, chọn **Thuần tối**. Nếu sai màu hoặc cờ hệ thống, kiểm tra riêng token bề mặt và hợp đồng theme.
+- Nếu lỗi vùng chạm hoặc tràn ngang, thu hẹp sửa đổi vào component và breakpoint gây lỗi. Nếu chọn chữ hoặc liên kết PDF bị lệch, hoàn tác thay đổi khung ngoài và kiểm tra lại trên sách thật.
+- Nếu có hồi quy chức năng, dừng chuyển Wave và dùng `git revert` cho commit gây lỗi. Bảo toàn thay đổi chưa commit và dữ liệu người dùng. Kiểm tra diff từng Wave 1–3 để phát hiện thay đổi ngoài phạm vi trong `crates/`, `src-tauri/` và `PdfPageCanvas.tsx`.

@@ -1,6 +1,6 @@
 # Handoff, Quy trình Kỹ thuật & TODO List — Anesthesia Study Hub RS
 
-> **Cập nhật ngày 13/12/2026** · Wave 0 đạt nghiệm thu. Windows gửi 170 sự kiện, nhận lại 9 sự kiện qua Drive và giữ nguyên metadata 6/6 sách.
+> **Cập nhật ngày 13/12/2026** · Wave 1 đã nghiệm thu trên Windows và Android giả lập theo phạm vi PO duyệt. Tiếp theo là Wave 2. Bản phát hành hiện tại vẫn là Wave 0.
 > **Ngôn ngữ làm việc (`PO-20`):** Trao đổi & tài liệu tiếng Việt; giữ nguyên thuật ngữ y khoa và định danh kỹ thuật tiếng Anh (`FSRS-5`, `SAF`, `PDFium`, `OAuth`, `non-CDS`, v.v.).  
 > **Mục đích:** Tài liệu bàn giao sống để Codex hoặc bất kỳ AI agent / kỹ sư nào mở repo lên là nắm ngay hiện trạng, cách build/test an toàn, các bug đang mở và thứ tự việc cần làm.
 
@@ -9,8 +9,21 @@
 ## 1. Ảnh chụp Trạng thái Hiện tại (`2026-12-13`)
 
 - **Mốc mã nguồn P0** trên nhánh `codex/wave-0-p0` là `62c5488`, tách từ `main` tại `26e6edb`. Bản build dùng mã nguồn của mốc này trước khi tạo commit.
-- **Nhánh phát hành** là `main`. Năm tệp UI v2 sửa dở trong checkout gốc thuộc nhánh `feat/ui-v2-wave-1-tokens` và không nằm trong bản phát hành. Khi tiếp tục Wave 1, cần tích hợp mốc P0 vào nhánh này và giữ nguyên các thay đổi đang làm, nhất là trong `App.tsx`, `SettingsView.tsx` và `AppShellAndPalette.test.tsx`.
+- **Nhánh phát hành** là `main` tại `f841e41` khi rà soát ngày 13/12. Mã Wave 1 ở `0084f62` trên `feat/ui-v2-wave-1-tokens`, đã bao gồm P0. Chưa đưa Wave 1 lên `main`.
 - **Tag & Phiên bản:** Tag gần nhất `v0.1.0`; `version` trong `package.json`, `src-tauri/Cargo.toml` và `src-tauri/tauri.conf.json` vẫn giữ nguyên `"0.1.0"` theo quyết định hiện tại của Product Owner (`PO`).
+
+### Nghiệm thu Wave 1 ngày 13/12 · `0084f62`
+
+PO duyệt kiểm tra Windows Portable và Android giả lập API 35 cho Wave 1. **Trước khi phát hành, phải kiểm tra lại trên Android thật.** Xiaomi không kết nối và NP05J đang khóa. Không cài gói QA trên hai máy này.
+
+| Kiểm tra | Kết quả |
+| --- | --- |
+| Frontend | TypeScript `--noEmit` đạt. Vitest bỏ `CI`, chạy với `envDir: false`, đạt **137/137 test trong 19 tệp**. Bao gồm hai phía mốc 768px, lưu và khôi phục bề mặt, bộ nhớ bị chặn, trạng thái Drive, Học liệu, Telex/VNI và phím tắt khi nhập văn bản |
+| Windows Portable · WebView2 | 5 màn hình × 3 chế độ × 4 chiều rộng (1280, 768, 412, 390px) = **60/60**. Đo 1.308 lượt hiển thị chữ, thấp nhất 4,57:1, không tràn ngang. Thử tải lại, thu/mở sidebar 52/240px, đổi tab Đồng bộ và mở lại Học liệu qua Ctrl+K |
+| Android giả lập | API 35, x86_64, 1080 × 2400, 420 dpi. **15/15** tổ hợp của 5 màn hình và 3 chế độ. UIAutomator đo 141 lượt điều khiển, cạnh ngắn nhất 126px (48dp). Cả `LIGHT_STATUS_BARS` và `LIGHT_NAVIGATION_BARS` bật khi sáng, tắt ở cả hai nền tối. Đổi riêng bề mặt không làm đổi hai cờ |
+| Build QA | `npm run build` và `Assert-DistOfflineOnly` đạt, 13 tệp, 8 WOFF2. EXE và hai APK QA cùng nhúng `index-DOtL59M9.js` và `index-Bjok9_QV.css`. Cả hai APK có chữ ký debug v2 hợp lệ. SHA-256 gói đã cài trên giả lập khớp APK x86_64 |
+
+Các lượt thử dùng kho QA trống tách biệt, không đăng nhập hoặc đồng bộ Drive thật. Windows dùng `data/qa/wave1-isolated/data/`, Android dùng gói `app.anesthesiastudyhub.rs.wave1qa`. Bản QA và ảnh kiểm tra cục bộ nằm dưới `target/w1-qa/` ngoài Git, có thể bị xóa khi dọn build. Chưa chạy cổng phát hành cho Wave 1. EXE và APK **phát hành** bên dưới vẫn thuộc Wave 0.
 
 ### Kết quả kiểm thử tự động đã xác minh trên mốc code `62c5488`
 
@@ -171,6 +184,11 @@
 - Khi Portable khởi động, ứng dụng tự nộp một phiên Exam 60 câu đã quá hạn (`submission_reason=timeout`). Hàng đợi tăng lên 170 sự kiện, gồm thêm 60 `review_log` và 1 `session_completed`. Lần đối chiếu ngay sau đó ghi nhận 6/6 sách giữ nguyên metadata, chưa đồng bộ Drive.
 - So sánh từng sách theo `file_sha256`. Kiểm tra `title`, `authors`, `citation_aliases_json`, `page_label_offset`, `page_count` và `updated_ms`. Cho phép `drive_file_id` và `last_opened_ms` thay đổi trong lúc đồng bộ và đọc sách.
 
+### Tương phản Wave 1 và giới hạn dữ liệu Wave 2
+
+- **Đã sửa trong Wave 1** — Nền nút chữ nhỏ đổi từ `#C8553D` sang `#C35039` với chữ `#FFFDF9`, nâng tương phản từ 4,29:1 lên 4,57:1. Giữ `#C8553D` cho viền chọn và `#B84730` cho chữ nhấn trên giấy hoặc nền hover. Đã kiểm tra cả hai trạng thái nút trong Vitest và WebView2.
+- **Wave 2** — Lọc heatmap theo tuần lịch có thể thiếu ngày. Dự báo hôm nay đã gồm số quá hạn. API hiện có chỉ cung cấp số đếm riêng theo nhóm và chuyên đề, chưa hỗ trợ đếm chính xác mọi tổ hợp hoặc tắt cập nhật FSRS.
+
 ### Vấn đề P1
 
 1. **Upload sách lớn (`649 MB`) gửi một lượt `PUT` duy nhất, chưa chia chunk nối tiếp & chưa có thanh tiến trình:**
@@ -212,17 +230,24 @@
 - [ ] Viết script 1 lệnh `scripts/build-android-release.ps1` tự động toàn bộ chuỗi `npm run build` → `cargo build --features tauri/custom-protocol` → `jniLibs` → `gradlew` → `apksigner` + check secret.
 - [ ] Gợi ý rõ trên UI Android SAF chọn từ **Bộ nhớ trong / Tải xuống** nếu người dùng mở nhầm nguồn không hợp lệ.
 
-### Áp dụng Giao diện UI v2 theo Lộ trình Ít Rủi ro *(chỉ bắt đầu sau khi chốt xong `P0` / `Wave 0`)*
-> Tham chiếu chuẩn: [`docs/design/2026-12-12-ui-v2-design-system-and-rollout-plan.md`](./design/2026-12-12-ui-v2-design-system-and-rollout-plan.md) & [`docs/design/mockups-v2/README.md`](./design/mockups-v2/README.md). Không chỉnh CSS/UI v2 trước khi có mốc git ổn định của Chặng 1.
+### UI v2 — Tiến độ và việc tiếp theo
 
-- [ ] **Wave 1 — Token & AppShell:** Cập nhật bảng màu Obsidian Slate / Warm Archival Ivory / Surgical Terracotta (`#C8553D`) / Monitor Semantics trong `src/styles/tokens.css`, thêm `data-surface-mode="hybrid" | "uniform"` + `.ash-paper-surface` ở `SettingsView` (`Chung`), giữ nguyên hợp đồng `data-theme="dark"|"light"` + Android `set_system_bar_theme` và đúng invariant của `AppShellAndPalette.test.tsx`.
-- [ ] **Wave 2 — Dashboard & Study Setup (`Mockup #6`, `#7`):** Nâng cấp `DashboardView.tsx`, `DashboardCharts.tsx` (Heatmap đúng 12 tuần xanh lá đơn sắc, bỏ chỉ số peer giả) và `StudySetupPanel.tsx` (tách Preset khỏi Exam/Tutor, 4 dòng `Question Pool` bấm lọc được, chọn nhiều độ khó, công tắc FSRS rõ nghĩa).
-- [ ] **Wave 3 — Bàn học, Monitor & Kệ sách (`Mockup #1`, `#5`):** Tinh chỉnh `WorkbenchQuestionPane`, `WorkbenchExplanationPanel`, `BedsideVitalsBar`, `LibraryBookshelf` (giữ `2` cột Mobile `>= 48 dp`), `PdfReaderToolbar`, `MobileEvidenceSheet` — **tuyệt đối không đụng logic render/chọn chữ/highlight/hotspot của `PdfPageCanvas.tsx`**.
+Theo [hệ thống thiết kế và cổng nghiệm thu](./design/2026-12-12-ui-v2-design-system-and-rollout-plan.md) và [bảy mockup](./design/mockups-v2/README.md), Wave 1–3 chỉ sửa frontend. Giữ nguyên Rust, IPC, SQLite Schema v1 và `PdfPageCanvas.tsx`. Tách nhánh và commit theo Wave để có thể hoàn tác riêng mà vẫn bảo toàn phần đang sửa.
 
-### P2 — Các Chặng Lộ trình Tiếp theo & UI v2 Wave 4 (mỗi chặng brainstorm spec riêng)
-- [ ] **Chặng 2 (`v1.1` · `Wave 4` theo `Mockup #2` & `#5`):** Tìm kiếm toàn văn xuyên 6 giáo trình PDF (**Cross-Book FTS5**, `Ctrl+K` kèm live preview trang PDF nền Ivory) với CSDL cache tái tạo riêng `data/db/pdf_search_cache.sqlite` (tách khỏi auto-backup & Drive).
-- [ ] **Chặng 3 (`v1.2` · `Wave 4` theo `Mockup #3`):** Ôn thi sâu (**Weak-Spot / Leeches / Cram Mode / Error Taxonomy**) & thẻ **Image Occlusion** cắt trực tiếp từ PDF (che mờ 100% opaque, ẩn đáp án/`Clinical Pearl` tới khi mở, tách Analytics khỏi lúc ôn thẻ).
-- [ ] **Chặng 4 (`v1.3` · `Wave 4` theo `Mockup #4` & `#5`):** Đặc thù Gây mê Hồi sức (`non-CDS`): **Lưu đồ xử trí khủng hoảng OSCE** & **Sổ tay Công thức/Thuốc** hệ mét (`cm`/`kg`) cho phép tự chỉnh sửa, luôn gắn banner `non-CDS`.
+- [x] **Wave 0** — Nghiệm thu P0 và đưa lên `main`. Phạm vi thử sách trên Xiaomi và Windows ghi tại Mục 5.
+- [x] **Wave 1 — Token và AppShell.** Đạt theo phạm vi PO duyệt tại Mục 1. Cài đặt → Chung cho chọn Giấy ngà hoặc Thuần tối. Nếu chưa lưu lựa chọn, mặc định `hybrid` từ 768px và `uniform` dưới 768px. Giao diện sáng luôn dùng Ivory.
+- [ ] **Trước phát hành UI v2** — Kiểm tra lại trên Android thật cả ba chế độ, vùng chạm ≥ 48 dp, điều hướng Học liệu, bộ gõ và hai cờ thanh hệ thống. Chạy đủ cổng phát hành hai nền tảng theo Mục 4.
+- [ ] **Wave 2 — Tổng quan và Thiết lập phiên (06, 07).** Heatmap xanh mặc định 84 ngày, tùy chọn 182 ngày. Dự báo 7 ngày không cộng lại số quá hạn. Ghi rõ ôn nhanh tối đa 20 MCQ. Tách preset khỏi Exam/Tutor. Dùng `unanswered`, `dueSrs`, `incorrect`, `flagged` và `all`, chọn nhiều độ khó, số câu tùy chỉnh hoặc tất cả câu đến hạn. Giữ `keepCaseOrder` và `shuffle`. Thử dữ liệu trống, thiếu câu và bố cục Desktop ≥ 1280px, Mobile 390–412dp.
+- [ ] **Wave 3 — Bàn học, Monitor và Thư viện (01, 05).** Giữ Strict Exam Isolation, ca tuần tự và chấm FSRS. Chỉ hiện sinh hiệu có thật. Kệ sách hai cột ở 390–412dp, vùng chạm ≥ 48 dp. Chạy Rust, Clippy, TypeScript, Vitest và kiểm tra Windows Portable, Xiaomi, chọn chữ, highlight và liên kết trên PDF thật 649,27 MiB.
+- [ ] **Sau Wave 3 — Đặc tả nghiệp vụ riêng.** Chốt lọc “Đã thành thạo” và đếm tổ hợp, mục tiêu ôn hằng ngày và ngưỡng quá tải, luyện nháp không cập nhật FSRS. Xác định hợp đồng dữ liệu, tương thích ngược và kiểm thử lịch ôn, thống kê, đồng bộ trước khi triển khai.
+
+### P2 — Wave 4 theo lộ trình hậu-v1
+
+Mỗi chặng cần đặc tả và nghiệm thu riêng theo thứ tự sau.
+
+- [ ] **Chặng 2 (`v1.1`, ảnh 02 và 05)** — Cross-Book FTS5 qua `Ctrl+K` trên 6 giáo trình. Tìm tiếng Việt có/không dấu và mở đúng trang. Cache `pdf_search_cache.sqlite` tái tạo riêng trong thư mục DB cục bộ, loại khỏi sao lưu và Drive.
+- [ ] **Chặng 3 (`v1.2`, ảnh 03)** — Weak-Spot, Leeches, Cram Mode, Error Taxonomy và Image Occlusion. Che kín 100% vùng hỏi, ẩn đáp án và Clinical Pearl tới khi mở, tách phân tích khỏi phiên ôn và bảo toàn FSRS khi luyện Cram.
+- [ ] **Chặng 4 (`v1.3`, ảnh 04 và 05)** — Lưu đồ OSCE và Sổ tay Công thức/Thuốc có nguồn trích dẫn, dùng hệ mét, cho chỉnh sửa và đồng bộ qua Drive. Luôn hiển thị banner `non-CDS`.
 
 ---
 

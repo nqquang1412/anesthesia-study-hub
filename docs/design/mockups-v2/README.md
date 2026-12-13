@@ -1,20 +1,32 @@
-# Bộ Mockup UI v2 — Anesthesia Study Hub RS
+# Bảy mockup UI v2 — Anesthesia Study Hub RS
 
-Thư mục này lưu trữ trọn bộ **7 ảnh mockup tĩnh đã duyệt** cho định hướng giao diện **UI v2** (*Obsidian Slate Chrome + Warm Archival Ivory Paper + Surgical Terracotta `#C8553D` + Anesthesia Monitor Semantics*), tách biệt hoàn toàn với nguyên mẫu cũ tại [`../ash_rs_4pillar_prototype.html`](../ash_rs_4pillar_prototype.html).
+Cập nhật ngày 13/12/2026 · [Hệ thống thiết kế và lộ trình UI v2](../2026-12-12-ui-v2-design-system-and-rollout-plan.md) · [Tiến độ và nghiệm thu](../../HANDOFF.md)
 
-- Tài liệu thiết kế chi tiết và lộ trình áp dụng ít rủi ro: [`../2026-12-12-ui-v2-design-system-and-rollout-plan.md`](../2026-12-12-ui-v2-design-system-and-rollout-plan.md)
-- Bàn giao & TODO tổng thể dự án: [`../../HANDOFF.md`](../../HANDOFF.md)
+Bảy ảnh dưới đây là mẫu bố cục đã duyệt. [Nguyên mẫu cũ](../ash_rs_4pillar_prototype.html) được giữ để đối chiếu. Khi triển khai, dùng nhãn tiếng Việt và dữ liệu có thật của người học. Bỏ chỉ số so sánh cộng đồng, hồ sơ giả, chuông và đồng hồ tĩnh trong ảnh.
 
-## Danh sách 7 Mockup Chuẩn
+## Cách đọc mockup
 
-| Ảnh | Màn hình | Đợt áp dụng | Mẫu bố cục giữ lại | Điểm bắt buộc chỉnh sửa khi code |
-| :--- | :--- | :--- | :--- | :--- |
-| [`01-desktop-workbench-pdf-split.jpg`](./01-desktop-workbench-pdf-split.jpg) | Desktop: Bàn học 2 cột + Đọc PDF + Monitor sinh hiệu | `Wave 3` | Sidebar tự thu gọn icon-rail (`52px`); chia đôi đề câu hỏi & giáo trình PDF trên nền giấy Ivory `#FBF9F5`; badge thông số Monitor theo ngữ nghĩa phòng mổ. | Bỏ `"78% Peer Accuracy"`; chỉ vẽ sinh hiệu / sóng Monitor từ dữ liệu lâm sàng thật của câu hỏi; giữ nguyên logic chọn chữ/highlight/link của `PdfPageCanvas.tsx`. |
-| [`02-desktop-cross-book-search-modal.jpg`](./02-desktop-cross-book-search-modal.jpg) | Desktop: Hộp thoại tìm nhanh xuyên giáo trình (`Ctrl+K`) | `Wave 4 · Chặng 2 (v1.1)` | Hộp thoại nền Obsidian 2 cột: danh sách trích đoạn theo từng sách bên trái + xem trước trang PDF trên nền giấy Ivory bên phải; lọc nhanh theo nguồn (`Tất cả`, `Giáo trình`, `QBank`, `Thẻ`, `Ghi chú`). | Thay tên tác giả/hồ sơ giả nếu có; nút bấm mở thẳng trang PDF thật qua `pdf_search_cache.sqlite` + FTS5; chặn phím tắt an toàn khi gõ tiếng Việt (`Telex`/`VNI`). |
-| [`03-desktop-flashcard-image-occlusion.jpg`](./03-desktop-flashcard-image-occlusion.jpg) | Desktop: Flashcard Studio — Image Occlusion | `Wave 4 · Chặng 3 (v1.2)` | Khung ảnh giải phẫu đặt trên nền giấy Ivory kèm thanh công cụ Zoom/Pan/Che vùng; bảng điều khiển FSRS bên phải trên nền Obsidian Slate. | **Che mờ 100% (`opaque`)** vùng đang kiểm tra; **ẩn đáp án & `Clinical Pearl`** cho tới khi bấm Hiện đáp án / `Space`; tách `Weak-Spot Analytics` khỏi màn hình ôn thẻ đang chạy sang tab thống kê riêng. |
-| [`04-desktop-osce-crisis-calculator.jpg`](./04-desktop-osce-crisis-calculator.jpg) | Desktop: Lưu đồ khủng hoảng OSCE & Công thức (`non-CDS`) | `Wave 4 · Chặng 4 (v1.3)` | Banner cảnh báo `non-CDS` cố định trên cùng; bố cục 3 vùng rõ ràng: danh mục protocol bên trái, lưu đồ từng bước ở giữa, máy tính liều/thông số bên phải. | Giữ cố định banner `non-CDS` (chỉ phục vụ học tập); công thức `Devine IBW` bắt buộc dùng **hệ mét (`cm`, `kg`)**, bỏ đơn vị `5'10"`; bỏ tên người dùng giả `Dr. E. Vance, MD`. |
-| [`05-mobile-android-3screen-showcase.jpg`](./05-mobile-android-3screen-showcase.jpg) | Mobile (Android): Thư viện sách, QBank & OSCE Crisis | `Wave 3` + `Wave 4` | Giao diện Light / Warm Ivory ấm cho ban ngày; thanh điều hướng đáy `>= 48 dp`; thẻ thông số sinh hiệu dạng pill; tờ bằng chứng trượt dưới đáy. | Bỏ `"78% Peer Avg"` và nhãn `"EPUB, OCR"` (chỉ hỗ trợ `PDF`); **giữ Kệ sách Mobile ở 2 cột** (không ép 3 cột) để đảm bảo vùng chạm `>= 48 dp` trên `390px–412dp`. |
-| [`06-desktop-home-dashboard.jpg`](./06-desktop-home-dashboard.jpg) | Desktop: Trang chủ Tổng quan (`Home Dashboard`) | `Wave 2` | Cặp thẻ Ivory ưu tiên 2 việc chính (*Hàng đợi FSRS* bên trái + *Đọc tiếp giáo trình* đúng trang đang dở bên phải); phần dưới là Telemetry & tiến độ tiểu chuyên ngành trên nền Obsidian. | Vẽ **Heatmap đúng 12 tuần (`84` ngày)** với **thang đơn sắc xanh lá/xanh ngọc đậm dần** (không tô đỏ ngày ít câu); bỏ `Peer Avg`, `78% Average Peer Accuracy`, chuông thông báo, avatar `Dr. E. Vance, MD` và `Active Session` tĩnh; gắn chú thích ngưỡng cho biểu đồ dự báo FSRS 7 ngày. |
-| [`07-desktop-study-session-setup.jpg`](./07-desktop-study-session-setup.jpg) | Desktop: Thiết lập Phiên học (`Study Session Setup`) | `Wave 2` | Khung 2 cột chuẩn: cấu hình preset/chủ đề/số câu/độ khó trên nền Ivory bên trái + `Live Session Summary` & thanh phân bố kho câu hỏi trên nền Obsidian bên phải. | Tách chọn **Preset đề** độc lập khỏi công tắc **Thi thử (`Exam`) / Học giải thích (`Tutor`)**; biến 4 dòng `Question Pool Availability` thành bộ lọc bấm được kèm cảnh báo mềm khi lọc thiếu câu; cho chọn nhiều mức độ khó hoặc `Tất cả`; biến `Session Parameters` thành công tắc thật và đổi `"FSRS-5 algorithm auto-sync"` thành `"Cập nhật lịch ôn FSRS-5 sau phiên"`. |
+- **Wave 1** đặt nền tảng chung cho các ảnh. Khung Obsidian Slate và vùng đọc Warm Archival Ivory dùng cùng hệ token. Khi chưa có lựa chọn hợp lệ, mặc định `hybrid` từ 768px và `uniform` dưới 768px. Giao diện sáng luôn dùng Ivory.
+- **Surgical Terracotta** dùng `#C8553D` cho nhận diện và viền chọn. Nút chữ nhỏ dùng nền `#C35039` với chữ `#FFFDF9` (4,57:1). Dùng `#B84730` cho chữ nhấn trên giấy và nền nút khi hover.
+- **Wave 1–3** chỉ thay đổi frontend, giữ nguyên Rust, IPC và SQLite Schema v1. Trên Mobile, vùng chạm tối thiểu 48 × 48 dp. Giữ an toàn bộ gõ Telex/VNI khi dùng phím tắt.
+- **Wave 4** triển khai từng tính năng theo đặc tả riêng. Một ảnh có thể minh họa nhiều chặng, nhất là ảnh 05.
 
-> **Ghi chú cho các màn hình phụ (`Settings`, `Sync & Backup`, `Import`):** Không cần vẽ thêm mockup mới — khi triển khai, tái sử dụng đúng quy chuẩn khung 2 cột Ivory + Obsidian từ [`07-desktop-study-session-setup.jpg`](./07-desktop-study-session-setup.jpg).
+## Đối chiếu theo thứ tự triển khai
+
+| Ảnh | Đợt | Bố cục giữ lại | Điều chỉnh khi triển khai |
+| --- | --- | --- | --- |
+| [06 · Tổng quan](./06-desktop-home-dashboard.jpg) | Wave 2 | Hai thẻ Ivory cho Hàng đợi FSRS và Đọc tiếp giáo trình, thống kê theo chuyên đề bên dưới | Giữ lối vào phiên đang dở. Ôn nhanh tối đa 20 MCQ. Heatmap xanh mặc định 84 ngày, tùy chọn 182 ngày. Dự báo 7 ngày đã tính thẻ quá hạn vào hôm nay. Chưa tô màu quá tải khi chưa có mục tiêu |
+| [07 · Thiết lập phiên](./07-desktop-study-session-setup.jpg) | Wave 2 | Preset và bộ lọc bên trái, tóm tắt phiên và nhóm câu hỏi bên phải. Cả ảnh 06 và 07 dùng một cột dưới 768px | Tách preset khỏi Exam/Tutor. Chọn một trong Chưa làm, Đến hạn FSRS-5, Làm sai gần nhất, Đã gắn cờ hoặc trở về Tất cả. Hỗ trợ nhiều độ khó, số câu tùy chỉnh và Tất cả câu đến hạn. Chỉ có hai công tắc giữ thứ tự ca và trộn câu |
+| [01 · Bàn học và PDF](./01-desktop-workbench-pdf-split.jpg) | Wave 3 | Sidebar 52px khi chia đôi, vùng câu hỏi và khung đọc trên giấy, dải sinh hiệu | Chỉ hiện dữ liệu có trong `BedsideVitals`, không tạo sóng giả. Giữ Strict Exam Isolation và toàn bộ logic render, chọn chữ, highlight, liên kết của `PdfPageCanvas.tsx` |
+| [05 · Android](./05-mobile-android-3screen-showcase.jpg) | Wave 3 và Wave 4 | Kệ sách, QBank, bảng dẫn chứng và thanh điều hướng dưới | Wave 3 giữ hai cột sách ở 390–412dp và chỉ nhập PDF. Tìm xuyên giáo trình thuộc Chặng 2, OSCE thuộc Chặng 4 |
+| [02 · Tìm xuyên giáo trình](./02-desktop-cross-book-search-modal.jpg) | Wave 4 · Chặng 2 · `v1.1` | Tìm nhanh `Ctrl+K` với danh sách trích đoạn và xem trước trang PDF | Cross-Book FTS5 tìm tiếng Việt có/không dấu, mở đúng trang. Cache `pdf_search_cache.sqlite` tái tạo riêng, loại khỏi sao lưu và Drive |
+| [03 · Flashcard Studio](./03-desktop-flashcard-image-occlusion.jpg) | Wave 4 · Chặng 3 · `v1.2` | Sidebar thu gọn, ảnh trên giấy, điều khiển ôn tập bên phải | Image Occlusion che kín 100% (`opaque`). Ẩn đáp án và Clinical Pearl tới khi bấm Hiện đáp án hoặc Space. Tách Weak-Spot, Leeches và Error Taxonomy khỏi luồng ôn. Cram giữ nguyên lịch FSRS |
+| [04 · OSCE và Công thức](./04-desktop-osce-crisis-calculator.jpg) | Wave 4 · Chặng 4 · `v1.3` | Danh mục, lưu đồ, công thức và banner `non-CDS` cố định | Hiển thị nguồn, cho chỉnh sửa và đồng bộ qua Drive. Dùng hệ mét (`cm`, `kg`), kể cả Devine IBW. Luôn ghi “Phục vụ học tập, không thay thế phác đồ lâm sàng” |
+
+Cài đặt, Đồng bộ & Sao lưu và Nhập học liệu dùng lại quy chuẩn bề mặt của ảnh 07. Wave 1 áp dụng trước cho nhóm Hiển thị trong Cài đặt → Chung.
+
+## Phần cần đặc tả sau Wave 3
+
+- **Ảnh 06** — Xác định mục tiêu ôn hằng ngày và ngưỡng cảnh báo trước khi dùng màu để báo quá tải.
+- **Ảnh 07** — Tách bộ lọc “Đã thành thạo” và phép đếm chính xác khi phối hợp nhiều bộ lọc. Wave 2 chỉ cảnh báo thiếu câu khi số đếm hiện có đủ kết luận.
+- **Ảnh 07** — Tách chế độ luyện nháp không cập nhật FSRS. Giữ cách chấm Tutor và Exam hiện tại cho tới khi có đặc tả về lịch ôn, thống kê và đồng bộ.
