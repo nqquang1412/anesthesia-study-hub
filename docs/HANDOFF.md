@@ -17,7 +17,9 @@
 **Đã ký hai APK, chưa phát hành.** [Biên bản và SHA-256](./benchmarks/2026-12-13-ui-v2-release-readiness.md). Mã ứng dụng `9f21581`, sửa bước sao chép thư viện Android tại `c9d90f5`. Dùng `dist-portable/UI-v2-0.2.0-9f21581/` cùng `SHA256SUMS.txt`. Không trộn với tệp QA hoặc Portable Wave 0.
 
 - Hai APK ARM64 và x86_64 có chữ ký v2 khớp chứng chỉ Wave 0. Android `versionCode=2000`, phiên bản 0.2.0. Cổng phân phối `ANDROID_RELEASE_PASS=True` và `SLICE4_VERIFY_PASS=True` đạt. EXE Windows chưa ký Authenticode do máy dựng thiếu chứng chỉ ký mã.
-- Giữ chờ kiểm tra trên Android ARM64 thật, thời gian sao lưu và Drive thật theo quyết định PO. Chưa phát hành, merge, gắn tag hoặc gửi tệp ra ngoài.
+- **Xiaomi ARM64 API 37** đã nâng cấp tại chỗ 0.1.0 → 0.2.0. SHA-256 APK khớp, giữ nguyên lần cài đầu và dữ liệu đã đối chiếu. Đã thử ba chế độ, Telex, PDF, SAF và Back. Trên gói đo riêng dùng cùng thư viện ARM64, 9/9 lượt IPC tạo mới mất 706,6–833,6 ms. Cả 12 ZIP hợp lệ, gồm 3 bản từ mở nguội.
+- **Google Drive thật** đã chuyển được dấu trang thử Windows → Android và thao tác xóa Android → Windows. Hai máy còn đúng dấu cũ và 0 thay đổi chờ gửi. Android còn 160 sự kiện tạm hoãn từ trước phép thử, gồm 95 sự kiện cần 5 sách và 65 sự kiện cần QBank. PO chỉ cho thử dấu có thể hoàn tác trên kho hiện tại. Không tải sách, nhập QBank hoặc xóa hàng đợi.
+- [Biên bản máy thật và giới hạn](./benchmarks/2026-12-13-ui-v2-release-readiness.md#nghiệm-thu-trên-xiaomi-và-google-drive-ngày-14122026). Chưa đo trực tiếp tác vụ tự động tạo mới trên kho cá nhân của gói ký. Chưa thử TalkBack, VNI, ngắt mạng, đăng nhập lại hoặc chuyển thẻ và trạm thật trên kho riêng. Danh mục tích hợp trống. Chưa phát hành, merge, gắn tag hoặc gửi bản cài.
 
 ### UI v2 · 0.2.0 · `9f21581`
 
@@ -26,7 +28,7 @@
 - `528906b` đồng bộ phiên bản, tối ưu sao lưu, chặn tệp học liệu ngoài danh sách duyệt. `9f21581` sửa trường hợp mở lần hai làm ẩn cửa sổ Windows. Đã thử mở lại từ cả ba trạng thái và đóng hẳn tiến trình.
 - Rust 208 bài đạt, thêm 45 lượt release và bài Drive 650 MiB ngoại tuyến. Clippy, TypeScript, Vitest 168/168, JUnit 9/9, `ANDROID_QA_PASS=True` và `SLICE4_QA_PASS=True`. Đã thử nâng cấp gói riêng trên giả lập API 35. ARM64 chỉ kiểm tra tĩnh.
 - **24/24 ZIP hợp lệ, 22/24 lượt dưới một giây.** Đo riêng đạt 9/9. Trong nhóm vừa khởi động toàn bộ giả lập, một lượt Android mất 1.496,3 ms và một lượt Windows mất 1.067,1 ms. Giữ cả hai số đo để theo dõi trước phân phối.
-- **Chờ theo PO** đối với Android ARM64 thật và Drive thật. Bộ ký phân phối ngày 14/12 được kiểm tra riêng ở mục trên. [0/7 mẫu được duyệt](./benchmarks/2026-12-13-ui-v2-content-review.md), giữ danh mục tích hợp trống. Không tự duyệt mẫu, merge, gắn tag hoặc phân phối.
+- Kết quả máy thật của bộ ký ngày 14/12 được ghi riêng ở mục trên. [0/7 mẫu được duyệt](./benchmarks/2026-12-13-ui-v2-content-review.md), giữ danh mục tích hợp trống. Không tự duyệt mẫu, merge, gắn tag hoặc phân phối.
 
 ### UI v2 · Đợt QA trước · `0a43e41`
 
@@ -398,7 +400,9 @@ Mỗi chặng cần đặc tả và nghiệm thu riêng theo thứ tự sau.
 - [x] Kiểm tra phục hồi khi gây lỗi ở bốn bước reset Drive và sửa thẻ bằng giao diện cũ trên kho sao chép.
 - [ ] Xác minh nguồn cùng bộ giá trị chuẩn khi có gói y khoa được duyệt.
 - [x] Ký APK ARM64 và x86_64, kiểm tra hai APK và Windows Portable bằng `verify-slice4-release.ps1` ngày 14/12.
-- [ ] Nghiệm thu trên Android ARM64 thật và Drive thật trước khi phân phối. Không dùng bản QA thay bản phân phối.
+- [x] Nâng cấp bản ký ARM64 trên Xiaomi, kiểm tra kho trước và sau, thử Drive thật bằng dấu trang hai chiều theo phạm vi PO chọn.
+- [x] Đo 9 lượt IPC và xác minh 12 ZIP trên Xiaomi bằng gói tách biệt có cùng thư viện ARM64 với bản ký.
+- [ ] Kiểm tra bổ sung TalkBack, VNI, ngoại tuyến trên thiết bị và ghi nhận lần tạo mới tự động trên bản ký khi đủ điều kiện. Thử đăng nhập lại, thẻ, trạm, chuyển PDF gián đoạn và khôi phục trên kho thử riêng. Không thử thay kho hoặc ngắt mạng trên dữ liệu cá nhân.
 
 ---
 

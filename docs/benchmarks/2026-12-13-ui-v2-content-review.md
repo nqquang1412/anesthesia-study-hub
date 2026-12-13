@@ -2,6 +2,12 @@
 
 Ngày rà soát 13/12/2026. **0/7 mẫu được duyệt. Bản 0.2.0 để trống danh mục tích hợp.** Người học vẫn tạo được học liệu cá nhân. Duyệt [thiết kế Chặng 4](../specs/2026-12-13-wave-4-phase-4-osce-and-handbook-design.md) chỉ xác nhận cách hoạt động của phần mềm.
 
+## Phạm vi 0.2.0 ngày 14/12/2026
+
+Bảy đề mục dự kiến gồm bốn lưu đồ OSCE (LAST, tăng thân nhiệt ác tính MH, đường thở khó ngoài dự kiến ở người lớn, phản vệ chu phẫu), hai mục Sổ tay (IBW Devine, Apfel rút gọn) và một thẻ thuốc propofol. Chúng độc lập với sách, QBank và học liệu cá nhân của người học.
+
+Đã kiểm tra `EMBEDDED` và `APPROVED_FILES` đều rỗng, chạy lại `cargo test -p ash-core --lib resources::pack` đạt 2/2. Hai bài này kiểm tra cơ chế đóng gói. Việc duyệt từng bản biên soạn cần thực hiện theo phiếu dưới đây khi có nội dung và hồ sơ quyền sử dụng.
+
 ## Kết quả đối chiếu nguồn
 
 Đã đối chiếu thông tin thư mục và các trang hướng dẫn sử dụng tài liệu công khai bên dưới. Chưa có bản tiếng Việt, biên bản duyệt chuyên môn hoặc hồ sơ quyền sử dụng của từng bản biên soạn. Chưa có căn cứ để chép, dịch hoặc đưa hình, bảng và lưu đồ vào bộ cài.
@@ -14,7 +20,7 @@ Ngày rà soát 13/12/2026. **0/7 mẫu được duyệt. Bản 0.2.0 để tr�
 | Phản vệ chu phẫu | [Thuật toán RCUK, PDF một trang](https://www.resus.org.uk/sites/default/files/2024-01/2526%20AAP%20RCUK%20periop%20anaphylaxis-8C.pdf), [hướng dẫn và biểu mẫu xin phép](https://www.resus.org.uk/application-permission-reproduce-rcuk-materials). | Xác nhận ngày hiệu lực, nguồn từng nhánh và phạm vi phân phối trong ứng dụng. Không mặc định ngoại lệ dạy học nội bộ áp dụng cho bộ cài. |
 | IBW Devine | [Bài tổng quan và bảng so sánh](https://pmc.ncbi.nlm.nih.gov/articles/PMC8646317/) cùng [bài về nguồn gốc phương trình](https://journals.sagepub.com/doi/10.1345/aph.19381). | Bổ sung ấn bản, chương và trang hoặc bảng của giáo trình. Duyệt cách quy đổi hệ mét, miền giá trị, bộ thử và quyền dùng. |
 | Apfel rút gọn | [Bài gốc, PMID 10485781](https://pubmed.ncbi.nlm.nih.gov/10485781/), DOI `10.1097/00000542-199909000-00022`. | Bổ sung vị trí trong giáo trình, phạm vi và quyền dùng. Duyệt các trường hợp thử độc lập cho bài tập cộng điểm. |
-| Thẻ thuốc dự kiến | [DailyMed, PROPOFOL injection, emulsion](https://www.dailymed.nlm.nih.gov/dailymed/drugInfo.cfm?setid=548d5192-2e5e-4c1b-8f17-940b6e791ae5), đơn vị đóng gói Meitheal Pharmaceuticals Inc., trang cập nhật 12/12/2025. | Xác nhận chế phẩm, thị trường, phiên bản nhãn, giáo trình và vị trí tra cứu. Duyệt nguồn từng trường, đơn vị, dữ liệu thử và quyền dùng. |
+| Thẻ thuốc propofol dự kiến | [DailyMed, PROPOFOL injection, emulsion](https://www.dailymed.nlm.nih.gov/dailymed/drugInfo.cfm?setid=548d5192-2e5e-4c1b-8f17-940b6e791ae5), đơn vị đóng gói Meitheal Pharmaceuticals Inc., trang cập nhật 12/12/2025. | Xác nhận chế phẩm, thị trường, phiên bản nhãn, giáo trình và vị trí tra cứu. Duyệt nguồn từng trường, đơn vị, dữ liệu thử và quyền dùng. |
 
 ## Phiếu duyệt cho một revision
 

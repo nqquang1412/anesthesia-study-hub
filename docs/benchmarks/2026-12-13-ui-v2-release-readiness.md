@@ -14,22 +14,62 @@
 | `windows/pdfium.dll` | 7.867.392 | `C77F05E64E9F096BF2F1259CB0223510463C895232E4AA4ECA210A4F5C972341` |
 | `windows/ash-project-root.txt` | 30 | `B6EA9BCAF6A9E7F34390FF6D312DAC9AAE3ACC703033604FE11744F497BCF360` |
 
-- Android dùng ID `app.anesthesiastudyhub.rs`, tên phiên bản `0.2.0` và mã `2000`. Kiểm tra lại bằng `apksigner verify --verbose --print-certs` cho thấy mỗi APK có một người ký, chữ ký v2 hợp lệ. SHA-256 chứng chỉ công khai `B9ED651069E5503631D86B312342AC3D6B773DDD9E21F6AF04E1EB90380C0903` khớp cả hai APK trước có mã `1000` và mốc Wave 0. Chưa thử nâng cấp trên thiết bị thật.
+- Android dùng ID `app.anesthesiastudyhub.rs`, tên phiên bản `0.2.0` và mã `2000`. Kiểm tra lại bằng `apksigner verify --verbose --print-certs` cho thấy mỗi APK có một người ký, chữ ký v2 hợp lệ. SHA-256 chứng chỉ công khai `B9ED651069E5503631D86B312342AC3D6B773DDD9E21F6AF04E1EB90380C0903` khớp cả hai APK trước có mã `1000` và mốc Wave 0. Đã nâng cấp tại chỗ trên Xiaomi theo biên bản bên dưới.
 - Lần đầu gặp liên kết từ `jniLibs/arm64-v8a/libash_app.so` về đầu ra Cargo. Script đã tạo bản sao riêng trước khi loại ký hiệu. SHA-256 bản gốc ARM64 không đổi. Đã đối chiếu thư viện trong mỗi APK với hai tệp đóng gói tương ứng, kiểm tra CRC, ABI, căn chỉnh ELF và ZIP 16 KiB, cờ manifest, quyền cấm, dấu hiệu bí mật và tên tài nguyên frontend.
 - Windows Portable **chưa ký Authenticode**. Máy dựng không có chứng chỉ ký mã còn hiệu lực kèm khóa riêng trong hai kho Personal. Cổng dự án kiểm tra tệp EXE, PDFium, tài nguyên và kích thước, không xác thực chữ ký Windows. Marker UTF-8 không BOM trỏ về thư mục dự án trên máy dựng. Giữ EXE, DLL và marker cùng thư mục. Khi chuyển máy cần cấu hình lại đường dẫn gốc và kiểm tra lại mã băm marker.
 - Rust 208 bài đạt, thêm 45 lượt release và bài Drive 650 MiB riêng. Clippy, TypeScript, Vitest 168/168, JUnit 9/9 đạt. Lần đầu Vitest phát hiện 41 bản sao ngoài 22 tệp nguồn. Tại `d140aa3` đã loại thư mục `target/` khỏi phạm vi tìm test. Đã đối chiếu đủ 22 tệp với Git và kiểm tra lại SHA-256 của cả 11 tệp giao diện trước và sau khi đổi cấu hình. Nội dung không đổi.
 - Đã thử mở bản sao EXE có cùng SHA-256 với kho Windows riêng, mở lần thứ hai rồi đóng tiến trình. Không mở kho học thật. Bằng chứng cục bộ đã lọc nằm ở `target/sign-ui-v2-9f21581/` trong `android.log`, `windows.log` và `gate-final.log`. Hai APK cũ trong `previous-outputs/` từng có tài nguyên khác nhau nên không dùng chung làm bộ hoàn tác.
-- Còn chờ Android ARM64 thật, đo sao lưu khi khởi động và Drive thật. Chưa merge, tạo tag, tải lên hay gửi bản cài. Danh mục y khoa tích hợp vẫn trống.
+- Đã thử ARM64 và Drive thật trên kho hiện tại. Phạm vi và giới hạn được ghi bên dưới. Chưa merge, tạo tag, tải lên hay gửi bản cài. Danh mục y khoa tích hợp vẫn trống.
 
 ## Năm việc của bản 0.2.0
 
 | Việc | Kết quả và phần chờ |
 | --- | --- |
-| 1. Sao lưu dưới một giây | Đã tối ưu nén và băm. 24/24 ZIP hợp lệ, 22/24 lượt dưới một giây, gồm 9/9 khi đo riêng. Hai ngoại lệ trong nhóm vừa khởi động lại giả lập. Đo lại trên ARM64 thật với bản ký phân phối khi thiết bị sẵn sàng. |
+| 1. Sao lưu dưới một giây | Đã tối ưu nén và băm. 24/24 ZIP hợp lệ, 22/24 lượt dưới một giây, gồm 9/9 khi đo riêng. Hai ngoại lệ trong nhóm vừa khởi động lại giả lập. Đo riêng trên Xiaomi với thư viện của APK ký đạt 9/9, thêm 3 ZIP hợp lệ từ khởi động nguội. |
 | 2. Nội dung tích hợp | [Đã đối chiếu 7 nguồn và lập phiếu duyệt](./2026-12-13-ui-v2-content-review.md). **0/7 mẫu được duyệt.** Phạm vi 0.2.0 giữ trống danh mục tích hợp. Mỗi tệp phải có mã băm toàn tệp trong danh sách duyệt, bằng chứng quyền sử dụng, ngày hợp lệ và SHA-256 nội dung. |
-| 3. Android ARM64 thật | **Chờ theo quyết định PO.** Không yêu cầu Xiaomi. Chưa cài lên thiết bị thật. |
-| 4. Drive thật | **Chờ theo quyết định PO.** Đã thử tải lại 5.000.000 byte và 650 MiB trên máy chủ giả lập sau khi mất phản hồi. Bài lớn chạy riêng trong cổng hai nền tảng. |
+| 3. Android ARM64 thật | Đã nâng cấp tại chỗ Xiaomi API 37, đối chiếu dữ liệu, thử ba chế độ, Telex, Back, PDF và SAF. Xem giới hạn bên dưới. |
+| 4. Drive thật | Đạt thử dấu trang hai chiều. 0 chờ gửi ở hai đầu. 160 sự kiện trên Android chờ sách hoặc QBank. Tải lại sau gián đoạn với 5.000.000 byte và 650 MiB mới thử trên máy chủ giả lập. |
 | 5. Phiên bản và ký phân phối | Đã đồng bộ 0.2.0, Android `versionCode=2000` thay cho 1000. Cổng kiểm tra từ chối EXE, APK 0.1.0 và chữ ký QA ở chế độ phân phối. Đã ký hai APK và đạt `SLICE4_VERIFY_PASS=True` ngày 14/12. Windows chưa có Authenticode. |
+
+## Nghiệm thu trên Xiaomi và Google Drive ngày 14/12/2026
+
+**Đã nâng cấp gói phân phối tại chỗ và thử dấu trang hai chiều trên kho hiện tại.** Theo phạm vi PO chọn, chỉ tạo một dấu có thể hoàn tác. Không tải thêm sách, nhập QBank, đăng xuất, ngắt mạng hay thay kho. Đo lặp sao lưu bằng thư viện ARM64 của gói phân phối trong ứng dụng đo riêng.
+
+### Nâng cấp và dữ liệu
+
+- Xiaomi M2012K11AG, ARM64, API 37, 1080 × 2400, 440 dpi. APK cũ có SHA-256 `38B923229ADE5106B38A56489BFE7F9447AB92B10DFDC94867A659462B3377B5`. Đã kiểm tra chứng chỉ, xuất ZIP không kèm PDF bằng SAF, xác minh trên bản sao rồi cài đè bằng `adb install -r`. Gói `app.anesthesiastudyhub.rs` đổi từ 0.1.0 (1000) lên 0.2.0 (2000). SHA-256 APK đang cài khớp nguyên tệp ARM64 trong bảng. Thời điểm cài đầu giữ nguyên 11/12/2026 20:24:01, giờ Việt Nam.
+- Hai ZIP Android xuất qua Tải xuống trước nâng cấp và sau thử Drive có kích thước 25.862 và 29.592 byte. Đã kiểm SHA-256 và độ dài từng mục theo manifest, CRC, `integrity_check`, `foreign_key_check` và `user_version=1`. Bản sao SQLite Windows trước khi mở ứng dụng và ZIP Windows trước đồng bộ đều qua kiểm tra. ZIP thủ công Windows 50.127.085 byte mất 3.845,4 ms, đo bằng `backup_create_archive` trên kho thật. Cổng một giây dành cho tác vụ tự động.
+- Đối chiếu trước và sau trên từng máy, giữ nguyên định danh và mã băm sách trong DB, tập dấu trang đang hoạt động, ID thẻ và toàn bộ dòng `question_revisions`. Windows có 6 sách, 6.741 câu, 1 thẻ. Android có 1 sách, 0 câu, 1 thẻ. Cả hai vẫn mở cùng sách ở trang 3/2.171. Không đưa bản sao cá nhân vào Git.
+- Trên bản ký, kiểm tra Tối với Giấy ngà, Thuần tối và Sáng rồi trả về Thuần tối. Màu hai thanh hệ thống đổi theo nền và hai cờ `LIGHT_STATUS_BARS`, `LIGHT_NAVIGATION_BARS` bật ở nền sáng. 16 nút trên màn hình Chung ở từng chế độ có cạnh nhỏ nhất 132 px (48 dp). Gboard gõ Telex `soor` trong Tìm nhanh ra “Sổ”. Mở OSCE & Sổ tay từ Tìm nhanh, Back về Tổng quan. PDF phóng từ 100% lên 125% rồi trả về 100%. Đã kiểm tra nhãn qua UIAutomator. Chưa nghe TalkBack, thử VNI hoặc ngắt kết nối trên Xiaomi.
+
+### Google Drive hai chiều
+
+1. Windows Portable và Android dùng đúng hai tệp phân phối ở trên. Đồng bộ lần đầu trên kho hiện tại, Android đã báo 160 sự kiện tạm hoãn trước khi tạo dấu thử.
+2. Dấu trang 3 có sẵn. Windows tạo đúng một dấu ở trang 4 đang trống, gửi 1 sự kiện và 0 media. Android áp dụng 1 sự kiện và hiện hai dấu, trong đó có đúng nhãn thử.
+3. Trên Android, xóa riêng dấu có nhãn thử rồi gửi thay đổi. Windows nhận 3 sự kiện, còn đúng dấu cũ ở trang 3. Đồng bộ lại ở cả hai đầu. Kiểm tra bằng IPC và bản sao DB cho thấy mỗi máy còn 1 dấu hoạt động, 0 dấu thử hoạt động, 0 sự kiện chờ gửi. Có lịch sử tạo và xóa trong nhật ký đồng bộ.
+4. Đối chiếu `sync_outbox` của máy gửi với `sync_applied_events` bên nhận theo ID. Windows đã nhận đủ từ Android. Android còn đúng 160 sự kiện từ Windows. 83 vị trí đọc, 10 cập nhật metadata và 2 vùng tô sáng thuộc 5 mã băm sách chưa có trên điện thoại. 62 lượt ôn và 3 phiên học tham chiếu QBank đang trống. Giữ nguyên các sự kiện để thử lại khi có dữ liệu nguồn. Kết quả này xác nhận đường đi hai chiều của dấu trang, chưa xác nhận hội tụ toàn bộ kho.
+
+### Hiệu năng sao lưu ARM64
+
+Không đổi ngày hệ thống hoặc di chuyển ZIP của kho cá nhân để ép tạo bản mới. Gói đo `app.anesthesiastudyhub.rs.w4qa` cho phép quan sát WebView, có SHA-256 `E7B3F8D6BDA887109A5DED3C3207F695F47E933B95A192247F1BE4EA7C717607`. Đã so khớp từng byte qua SHA-256 của `libash_app.so` với gói ký, cùng giá trị `22BFB7F4C507DB61C3A38ADE19D6D867A5FAC763278F35FC260642CF965B5065`. Chỉ dùng DB và 50 tệp media từ bộ đo QA, tổng 107.045.772 byte. Không chép PDF. Tất cả thao tác di chuyển ZIP để đo lặp đều nằm trong kho riêng này.
+
+| Lần mở nguội tiến trình | Từ lệnh mở đến lúc ADB thấy ZIP (ms) | Từ tạo đến dọn thư mục tạm qua inotify (ms) | Ba lần IPC tạo ZIP mới sau khi mở (ms) |
+| --- | ---: | ---: | --- |
+| 1 | 2.492,7 | Chưa gắn bộ quan sát | 833,6 / 764,4 / 727,9 |
+| 2 | 2.183,2 | 809 | 795,7 / 706,6 / 825,6 |
+| 3 | 2.141,6 | 815 | 784,3 / 799 / 711,2 |
+
+**9/9 lần IPC dưới một giây**, trung vị 784,3 ms. Tính từ khi gọi `backup_run_daily_auto_check` đến khi nhận `created=true`, có đối chiếu số byte và mã băm trả về. Cột ADB bao gồm khởi động ứng dụng và thời gian quan sát. Khoảng inotify chỉ phản ánh vòng đời thư mục tạm. Cả hai không được tính vào 9 lần IPC.
+
+**12/12 ZIP hợp lệ**, gồm 3 bản tự tạo lúc mở nguội. Mỗi ZIP dài 36.111.275–36.111.276 byte. Đã xác minh manifest, SHA-256 từng mục, DB v1, toàn vẹn, khóa ngoại, 6.741 câu và revision, 50 media, tham chiếu ảnh, lịch sử OSCE và nháp. Không có PDF, cache tìm kiếm hay tệp phụ SQLite. Nhật ký đo tại `target/device-v020-1214/real-9356.jsonl`, bản sao kiểm tra tại `data/qa/device-v020-1214/` ngoài Git.
+
+### Giới hạn trước phân phối
+
+- Đã kiểm tra gói ký trên máy thật và hiệu năng thư viện phát hành trên kho đo riêng. Chưa đo IPC tạo mới trực tiếp trong gói ký trên kho cá nhân. Không tính lần đã có bản sao cùng ngày UTC.
+- Các ca cần tài khoản thử riêng gồm hủy rồi đăng nhập lại, đồng bộ thẻ và trạm OSCE, ngắt mạng khi chuyển PDF lớn và đối chiếu sau khôi phục. Không thay thế bằng kết quả thử dấu trang. Các ca máy chủ giả lập vẫn có giá trị riêng.
+- Phạm vi 0.2.0 giữ **0 mẫu y khoa tích hợp**. Đã kiểm tra hai danh sách trong `pack.rs` rỗng và chạy lại 2/2 bài `resources::pack`. [Bảy đề mục dự kiến](./2026-12-13-ui-v2-content-review.md) cần người duyệt chuyên môn và bằng chứng quyền sử dụng trước khi tích hợp. Chưa có biên bản duyệt nội dung.
+
+## Kết quả lịch sử trên bộ QA
 
 ### Bộ QA 0.2.0 tại `target/ui-v2-qa-9f21581/`
 
@@ -64,13 +104,13 @@ Mỗi lượt tính từ khi gọi IPC đến khi có `created=true`. Trước m
 | Hai nền tảng tạo ZIP đồng thời | 808,3 / 823,8 / 810,1 | 619,4 / 593,1 / 646,4 |
 | Chỉ chạy ứng dụng của nền tảng đang đo | 677,7 / 729,8 / 724,6 | 599,4 / 613,3 / 636,9 |
 
-**22/24 lượt dưới một giây.** Bảng ghi 21 lượt tại `528906b`. Sau sửa cửa sổ, EXE `9f21581` được đo riêng thêm 3 lượt, lần lượt 623 / 586,8 / 679,9 ms. Cả chín lượt đo riêng đều đạt. Hai ngoại lệ cùng xuất hiện trong nhóm vừa khởi động lại hệ điều hành giả lập. Chưa đủ dữ liệu để khẳng định nguyên nhân hoặc bảo đảm dưới một giây khi máy bận. Giữ theo dõi khi đo trên ARM64 thật.
+**22/24 lượt dưới một giây.** Bảng ghi 21 lượt tại `528906b`. Sau sửa cửa sổ, EXE `9f21581` được đo riêng thêm 3 lượt, lần lượt 623 / 586,8 / 679,9 ms. Cả chín lượt đo riêng đều đạt. Hai ngoại lệ cùng xuất hiện trong nhóm vừa khởi động lại hệ điều hành giả lập. Chưa đủ dữ liệu để khẳng định nguyên nhân hoặc bảo đảm dưới một giây khi máy bận. Số đo ARM64 thật nằm trong biên bản ngày 14/12 ở trên.
 
 **24/24 ZIP hợp lệ.** Đã đọc lại từng ZIP, đối chiếu độ dài và SHA-256 toàn tệp với kết quả IPC, xác minh đúng 51 mục theo manifest, kiểm tra SHA-256 từng mục, ảnh, thẻ OSCE, lịch sử và nháp. Không có cache PDF hay tệp phụ SQLite. Mọi DB đều qua `integrity_check`, `foreign_key_check` và `user_version=1`. ZIP khoảng 36,11 MB, tăng gần 1,19 MB so với lần trước. Nhật ký ngoài Git trong `target/w4-qa/` gồm `v020-{9337,9338}.jsonl`, `v020-all-win2.log`, `v020-all-android.log` và `p2-profile.log`.
 
 Kho 6 sách có 13.078 trang, 5 trang không chữ và 0 lỗi. Với 8 truy vấn, mỗi truy vấn bỏ 5 lần làm nóng rồi đo 30 lần, p95 cao nhất của Rust là 6,667 ms trên Windows và 6,922 ms trên giả lập. Qua IPC tương ứng 9 và 22,6 ms. Đo lại trên EXE `9f21581`, p95 cao nhất là 7,513 ms trên Rust và 10,6 ms qua IPC. Cổng 15 ms áp dụng cho Rust.
 
-### Quy trình kiểm chứng trên thiết bị và tài khoản thử
+### Quy trình đầy đủ nếu có tài khoản và kho thử riêng
 
 1. Trên thiết bị ARM64 đã mở khóa, lưu và kiểm tra bản sao trước nâng cấp. Ghi SHA-256 gói, phiên bản, chứng chỉ và thời điểm cài đầu tiên trước và sau khi nâng cấp tại chỗ. Kiểm tra dữ liệu cũ, không gỡ ứng dụng hoặc xóa kho.
 2. Mở ngoại tuyến, thử ba chế độ nền, cả hai thanh hệ thống, vùng chạm ≥ 48 dp, Telex/VNI, TalkBack, Học liệu, điều hướng Back, chọn tệp SAF và thu phóng PDF. Đo từ khi gọi sao lưu đến khi nhận kết quả, gồm lần đầu và khởi động nguội. Chỉ tính lượt tạo mới. Giữ toàn bộ số đo và xác minh ZIP trên bản sao.
@@ -141,7 +181,7 @@ Kho QA có 6 PDF, 13.078 trang đã lập chỉ mục, 5 trang không chữ, 0 l
 
 - Mã `4591957` khôi phục ZIP Android Chặng 4, sửa thẻ Basic liên kết OSCE rồi tạo ZIP mới. UI v2 khôi phục được nội dung sửa, trạm, lịch sử và liên kết.
 - Dùng giao diện Windows dựng từ `f841e41` trên bản sao riêng, sửa mặt trước một thẻ OSCE và một thẻ ảnh. Sáu trường `source_ref_json` giữ nguyên giá trị và SQLite đạt `quick_check`. Mở lại bằng UI v2, nhãn OSCE đã đổi vẫn mở đúng trạm. Thẻ ảnh mở được trình sửa nhóm hai vùng, câu hỏi hiển thị theo vùng do UI v2 tạo. Chưa kiểm thử sửa vùng, xóa hoặc đồng bộ chéo bản cũ. Tránh dùng xen kẽ để chỉnh nhóm ảnh.
-- SAF giữ ba nguồn hệ thống được phép. Khi mở nhầm nguồn, thông báo SAF cho PDF đơn, nhiều PDF và ZIP hướng dẫn tải về **Bộ nhớ trong → Tải xuống**. Cần thử trình chọn tệp của hãng trên thiết bị thật.
+- SAF giữ ba nguồn hệ thống được phép. Khi mở nhầm nguồn, thông báo SAF cho PDF đơn, nhiều PDF và ZIP hướng dẫn tải về **Bộ nhớ trong → Tải xuống**. Ngày 14/12 đã thử xuất ZIP qua trình chọn tệp trên Xiaomi. Chưa thử chọn nhầm nguồn trên máy thật.
 
 ### Hồ sơ kiểm duyệt nội dung
 
@@ -155,7 +195,7 @@ Kho QA có 6 PDF, 13.078 trang đã lập chỉ mục, 5 trang không chữ, 0 l
 | Phản vệ chu phẫu | Ngày cập nhật và nguồn theo nhánh |
 | IBW Devine | Ấn bản, chương, trang, kiểm thử quy đổi đơn vị và miền giá trị |
 | Apfel rút gọn | Ấn bản, chương, trang, tiêu chí và bộ kiểm thử |
-| Thẻ thuốc dự kiến | Giáo trình, chế phẩm, quốc gia, ngày sửa nhãn và đơn vị |
+| Thẻ thuốc propofol dự kiến | Giáo trình, chế phẩm, quốc gia, ngày sửa nhãn và đơn vị |
 
 ## Trình tự phân phối và hoàn tác
 
