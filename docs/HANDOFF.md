@@ -1,6 +1,6 @@
 # Handoff, Quy trình Kỹ thuật & TODO List — Anesthesia Study Hub RS
 
-> **Cập nhật ngày 13/12/2026** · Wave 2 đạt cổng kiểm tra frontend tại `07b8fdd`. Tiếp theo là Wave 3. Bản phát hành hiện tại vẫn là Wave 0.
+> **Cập nhật ngày 13/12/2026** · Wave 3 đạt cổng Windows Portable và Android giả lập tại `942d539`. Tiếp theo là đặc tả nghiệp vụ sau Wave 3. Bản phát hành hiện tại vẫn là Wave 0.
 > **Ngôn ngữ làm việc (`PO-20`):** Trao đổi & tài liệu tiếng Việt; giữ nguyên thuật ngữ y khoa và định danh kỹ thuật tiếng Anh (`FSRS-5`, `SAF`, `PDFium`, `OAuth`, `non-CDS`, v.v.).  
 > **Mục đích:** Tài liệu bàn giao sống để Codex hoặc bất kỳ AI agent / kỹ sư nào mở repo lên là nắm ngay hiện trạng, cách build/test an toàn, các bug đang mở và thứ tự việc cần làm.
 
@@ -11,6 +11,26 @@
 - **Mốc mã nguồn P0** trên nhánh `codex/wave-0-p0` là `62c5488`, tách từ `main` tại `26e6edb`. Bản build dùng mã nguồn của mốc này trước khi tạo commit.
 - **Nhánh phát hành** là `main` tại `f841e41` khi rà soát ngày 13/12. Mã Wave 1 ở `0084f62` trên `feat/ui-v2-wave-1-tokens`, đã bao gồm P0. Chưa đưa Wave 1 lên `main`.
 - **Tag & Phiên bản:** Tag gần nhất `v0.1.0`; `version` trong `package.json`, `src-tauri/Cargo.toml` và `src-tauri/tauri.conf.json` vẫn giữ nguyên `"0.1.0"` theo quyết định hiện tại của Product Owner (`PO`).
+
+### Wave 3 · Bàn học, Monitor và Thư viện · `942d539`
+
+Nhánh `codex/ui-v2-wave-3-workbench-library` tách từ Wave 2 tại `8f0dfa3`. PO bỏ yêu cầu Xiaomi ở cổng Wave 3, chọn Android giả lập API 35. Không thao tác trên máy thật. Giữ cổng Android thật trước phát hành UI v2. Chưa merge hoặc phát hành.
+
+- Đề, giải thích và khung ngoài PDF dùng nền giấy theo lựa chọn của người học. Monitor bỏ đường sóng minh họa, ẩn khi tắt hoặc trống, giữ nguyên cờ xét nghiệm từ nguồn. Không đổi Rust, IPC, SQLite, cách chấm FSRS hay `PdfPageCanvas.tsx`.
+- Trên điện thoại, bốn mức FSRS nằm cùng hàng. Bảng dẫn chứng phủ đúng thanh điều hướng, đóng xong không che đề. Kệ sách có hai cột. Khung PDF hẹp dùng danh sách tỷ lệ thu phóng. Ở 768–1023px, mở mục lục theo yêu cầu. Tại 768px, khung đọc tăng từ 172 lên 496 CSS px.
+- Khởi động nguội với kho lớn trên giả lập từng báo `state not managed` vì Tổng quan gọi Tauri trước khi có AppState. Giao diện thử lại tối đa bốn lần chỉ khi đọc snapshot gặp lỗi này. Đã xác nhận bản cuối tải đủ 6.741 câu, đồng thời kiểm thử lỗi khác và hủy thử lại khi rời màn hình.
+
+| Kiểm tra ngày 13/12 | Kết quả |
+| --- | --- |
+| Tự động | `cargo test --workspace` đạt **166/166**. `cargo clippy --workspace --all-targets -- -D warnings` và `npx tsc --noEmit` đạt. Vitest bỏ CI, dùng `envDir: false`, **151/151 trong 19 tệp**, có `PdfReaderPane.test.tsx`, Tutor/Exam, phím tắt Telex/VNI, sinh hiệu trống, tắt, một trường và chỉ có xét nghiệm |
+| Windows Portable · WebView2 | **18/18** ở 1280px, ba chế độ × kệ, PDF, tìm kiếm, giải thích, đổi bên và câu kế tiếp. Sidebar 240 → 52 → 240px. Bấm trích dẫn mở trang 147 trong Split View. Thử thêm mục lục ở 768 và 1024px |
+| Android giả lập · x86_64 | **42/42** ở 390dp (440 dpi) và 412dp (420 dpi), ba chế độ × kệ, PDF, tìm kiếm, giải thích, dẫn chứng, câu hỏi và Monitor. Đo 948 lượt điều khiển đang bật trong WebView, cạnh ngắn nhất 48dp (132/126px). Không tính liên kết và ghim theo tọa độ gốc bên trong trang PDF |
+| Tương phản và bố cục | Tổng 60 lượt, 2.454 mẫu chữ HTML, thấp nhất **4,566:1**. Không tràn ngang màn hình. Vùng kéo splitter nới 4px mỗi phía, chiều rộng nội dung vẫn bằng khung. Phép đo không bao gồm chữ trong ảnh và trang PDF |
+| Exam và Tutor | Trên giả lập, bước 2/4 bị khóa. Quay lại, chọn và chốt bước 1 mới mở bước 2. Không thể sửa bước đã chốt. Chỉ có giải thích sau khi nộp bài. Đã thử chọn, nộp Tutor, đổi mức FSRS và đóng bảng dẫn chứng |
+| PDF thật 649,27 MiB · 2.171 trang | Cả hai nền tảng mở liên kết nội bộ trang 3 → 6, chọn chữ, tô sáng và quay lại trang 3. Windows kéo chọn 53 ký tự, Android nhấn giữ chọn 4 ký tự và chạm nút màu. Sai khác giữa hình chữ nhật chọn và highlight dưới 1 CSS px ở mẫu đo trên mỗi nền tảng |
+| Build QA | `Assert-DistOfflineOnly` đạt, 11 tệp, 8 WOFF2, 0 CDN. Cả hai WebView tải `index-C6Y9thiy.js` và `index-BSkiTAAv.css`. Vite cảnh báo JS sau minify khoảng 609 kB. APK ký debug v2 hợp lệ, mã băm gói cài khớp tệp QA |
+
+**Bằng chứng cục bộ ngoài Git.** Build, ảnh, `verified.json`, `windows-pdf.json` và log nằm trong `target/w3-qa/`. SHA-256 EXE `5754a986b50a9a71ff9bc7699559eb4b0de04a85c6563fe3a2ae3024a5e65dd4`, APK `256e8fba4775a3141d9c169fd6fb481d3efdbdb6e930bd58910f819cdfd64f7d`. Kiểm thử Rust và build trong bản sao mã nguồn sạch, không kèm cấu hình bí mật. Kho Windows riêng ở `data/qa/wave3-isolated/data/` có QBank và bản sao 6 sách. Giả lập dùng gói `app.anesthesiastudyhub.rs.wave3qa` và dữ liệu trong `<filesDir>/ash_data/`. Đã đóng cả hai phiên QA. Chưa chạy cổng phát hành, chưa build ARM64 Wave 3 hoặc thử Drive thật.
 
 ### Wave 2 · Tổng quan và Thiết lập phiên · `07b8fdd`
 
@@ -256,7 +276,7 @@ Theo [hệ thống thiết kế và cổng nghiệm thu](./design/2026-12-12-ui-
 - [x] **Wave 1 — Token và AppShell.** Đạt theo phạm vi PO duyệt tại Mục 1. Cài đặt → Chung cho chọn Giấy ngà hoặc Thuần tối. Nếu chưa lưu lựa chọn, mặc định `hybrid` từ 768px và `uniform` dưới 768px. Giao diện sáng luôn dùng Ivory.
 - [ ] **Trước phát hành UI v2** — Kiểm tra lại trên Android thật cả ba chế độ, vùng chạm ≥ 48 dp, điều hướng Học liệu, bộ gõ và hai cờ thanh hệ thống. Chạy đủ cổng phát hành hai nền tảng theo Mục 4.
 - [x] **Wave 2 — Tổng quan và Thiết lập phiên (06, 07).** Đạt cổng frontend tại `07b8fdd` theo Mục 1. Heatmap xanh mặc định 84 ngày, tùy chọn 182 ngày. Dự báo 7 ngày không cộng lại số quá hạn. Ghi rõ ôn nhanh tối đa 20 MCQ. Tách preset khỏi Exam/Tutor. Dùng `unanswered`, `dueSrs`, `incorrect`, `flagged` và `all`, chọn nhiều độ khó, số câu tùy chỉnh hoặc tất cả câu đến hạn. Giữ `keepCaseOrder` và `shuffle`. Đã thử dữ liệu trống, thiếu câu và bố cục Desktop ≥ 1280px, Mobile 390–412 CSS px.
-- [ ] **Wave 3 — Bàn học, Monitor và Thư viện (01, 05).** Giữ Strict Exam Isolation, ca tuần tự và chấm FSRS. Chỉ hiện sinh hiệu có thật. Kệ sách hai cột ở 390–412dp, vùng chạm ≥ 48 dp. Chạy Rust, Clippy, TypeScript, Vitest và kiểm tra Windows Portable, Xiaomi, chọn chữ, highlight và liên kết trên PDF thật 649,27 MiB.
+- [x] **Wave 3 — Bàn học, Monitor và Thư viện (01, 05).** Đạt tại `942d539` theo Mục 1. Windows Portable và Android giả lập đã thử trên kho riêng, gồm ca tuần tự và PDF 649,27 MiB. PO bỏ yêu cầu Xiaomi cho Wave 3.
 - [ ] **Sau Wave 3 — Đặc tả nghiệp vụ riêng.** Chốt lọc “Đã thành thạo” và đếm tổ hợp, mục tiêu ôn hằng ngày và ngưỡng quá tải, luyện nháp không cập nhật FSRS. Xác định hợp đồng dữ liệu, tương thích ngược và kiểm thử lịch ôn, thống kê, đồng bộ trước khi triển khai.
 
 ### P2 — Wave 4 theo lộ trình hậu-v1

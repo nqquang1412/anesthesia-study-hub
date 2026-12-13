@@ -2,14 +2,14 @@
 
 Lập ngày 12/12/2026 · Rà soát ngày 13/12/2026 · Anesthesia Study Hub RS
 
-**Wave 0–2 đã đạt các cổng tương ứng. Tiếp theo là Wave 3.** Mốc phát hành, kết quả test và việc còn lại được cập nhật trong [HANDOFF](../HANDOFF.md). [Bảy mockup đã duyệt](./mockups-v2/README.md) định hướng bố cục. Khi chi tiết trong ảnh khác với dữ liệu hoặc hành vi của ứng dụng, áp dụng quy tắc trong tài liệu này.
+**Wave 0–3 đã đạt các cổng tương ứng. Bước tiếp theo là đặc tả nghiệp vụ sau Wave 3.** Mốc phát hành, kết quả test và việc còn lại được cập nhật trong [HANDOFF](../HANDOFF.md). [Bảy mockup đã duyệt](./mockups-v2/README.md) định hướng bố cục. Khi chi tiết trong ảnh khác với dữ liệu hoặc hành vi của ứng dụng, áp dụng quy tắc trong tài liệu này.
 
 | Đợt | Trạng thái ngày 13/12 | Kết quả cần đạt |
 | --- | --- | --- |
 | Wave 0 | Đã đạt theo phạm vi PO duyệt | Có bản Windows và Android đã thử đồng bộ hai chiều |
 | Wave 1 | Đạt trên Windows và Android giả lập tại `0084f62` | Token màu, chế độ bề mặt và AppShell. Kiểm tra máy thật trước phát hành |
 | Wave 2 | Đạt cổng frontend tại `07b8fdd` | Tổng quan và Thiết lập phiên dùng đúng dữ liệu hiện có |
-| Wave 3 | Có thể bắt đầu | Bàn học, Monitor và Thư viện giữ nguyên hành vi học và đọc PDF |
+| Wave 3 | Đạt trên Windows Portable và Android giả lập tại `942d539` | Bàn học, Monitor và Thư viện giữ nguyên hành vi học và đọc PDF |
 | Sau Wave 3 | Cần đặc tả riêng | Chốt các yêu cầu về lọc, mục tiêu ôn và luyện nháp cần thay đổi nghiệp vụ |
 | Wave 4 | Chặng 2 → 3 → 4 | Từng chặng có đặc tả và nghiệm thu riêng theo [lộ trình hậu-v1](../specs/2026-12-11-post-v1-roadmap-and-phase1-hardening-design.md) |
 
@@ -106,6 +106,8 @@ Mã P0 `62c5488` đã có trong `f841e41`. [Báo cáo nghiệm thu ngày 13/12](
 - **[Monitor](../../src/features/workbench/BedsideVitalsBar.tsx)** · Chỉ hiển thị trường có dữ liệu từ `BedsideVitals` của câu hỏi. Ẩn dải nếu tắt hoặc không có giá trị. Không suy diễn số liệu hay dựng dạng sóng từ các giá trị rời rạc.
 - **[Mockup 05](./mockups-v2/05-mobile-android-3screen-showcase.jpg)** · Giữ [Kệ sách](../../src/features/library/LibraryBookshelf.tsx) hai cột ở 390–412dp. Tinh chỉnh [thanh công cụ PDF](../../src/features/library/PdfReaderToolbar.tsx) và [bảng dẫn chứng Mobile](../../src/features/knowledge/MobileEvidenceSheet.tsx). Giữ nguyên render canvas, chọn chữ, tọa độ highlight và `pdf-link-hotspot` của PDFium.
 
+**Nghiệm thu ngày 13/12 tại `942d539`.** PO chọn Android giả lập API 35 thay Xiaomi cho Wave 3. Đã thử hai cột sách ở 390 và 412 dp, ba chế độ bề mặt, đổi bên và khôi phục sidebar khi đóng Split View. Từ 768 đến 1023px, mục lục mở theo yêu cầu để giữ chỗ cho trang PDF. Thanh công cụ dùng danh sách tỷ lệ khi khung đọc rộng tối đa 700px. Dải Monitor chỉ trình bày dữ liệu nguồn, kể cả khi câu hỏi chỉ có xét nghiệm. Xem [kết quả và giới hạn kiểm thử](../HANDOFF.md).
+
 ### Sau Wave 3 — Đặc tả nghiệp vụ cần bổ sung
 
 Ba yêu cầu dưới đây chưa có đủ dữ liệu hoặc điều khiển trong API hiện tại. Trước khi triển khai, đặc tả riêng phải xác định hợp đồng dữ liệu, tương thích ngược, tác động đến đồng bộ và tình huống kiểm thử. Việc duyệt lộ trình UI không tự động phê duyệt thay đổi schema hay IPC.
@@ -134,7 +136,7 @@ Mỗi Wave dùng nhánh riêng và các commit tách biệt. Ghi kết quả, m�
 | --- | --- |
 | Wave 1 | `npx tsc --noEmit` và toàn bộ Vitest. Kiểm tra tương phản chữ và nút ở ba chế độ trên Tổng quan, Bàn học, Thư viện, Thẻ ghi nhớ và Cài đặt. Thử lưu, tải lại, bộ nhớ bị chặn, đổi tab Đồng bộ, mở lại Học liệu và phím tắt khi gõ Telex/VNI. PO duyệt Windows Portable và Android giả lập API 35 ngày 13/12. Chỉ đổi theme mới làm đổi cờ status/navigation bar |
 | Wave 2 | Chạy lại TypeScript, Vitest, tập trung `DashboardView.test.tsx` và `WorkbenchView.test.tsx`. Thử heatmap 84/182 ngày khi hôm nay là thứ Hai và Chủ nhật, 7 ngày có quá hạn, kho trống, hơn 20 MCQ đến hạn, preset tùy chỉnh, lọc thiếu câu và không có kết quả. Kiểm tra Desktop ≥ 1280px và Mobile 390–412dp |
-| Wave 3 | `cargo test --workspace`, `cargo clippy --workspace --all-targets -- -D warnings`, TypeScript và Vitest gồm `PdfReaderPane.test.tsx`. Thử Tutor, Exam, ca tuần tự và câu có/không có sinh hiệu. Mở và tương tác Windows Portable, kiểm tra APK trên Xiaomi, không tràn ngang, vùng chạm ≥ 48 dp (132 px ở 440 dpi). Trên PDF 649,27 MiB thử chọn chữ, highlight, mở liên kết và quay lại |
+| Wave 3 | `cargo test --workspace`, `cargo clippy --workspace --all-targets -- -D warnings`, TypeScript và Vitest gồm `PdfReaderPane.test.tsx`. Thử Tutor, Exam, ca tuần tự và câu có/không có sinh hiệu. Mở và tương tác Windows Portable, kiểm tra APK trên Android giả lập API 35 theo quyết định PO, không tràn ngang, vùng chạm điều khiển ≥ 48 dp (132 px ở 440 dpi, 126 px ở 420 dpi). Trên PDF 649,27 MiB thử chọn chữ, highlight, mở liên kết và quay lại |
 | Trước phát hành | Kiểm tra lại ba chế độ, hai thanh hệ thống, vùng chạm, Học liệu và bộ gõ trên Android thật. Làm theo quy trình build trong HANDOFF, chạy `verify-slice4-release.ps1` đạt `SLICE4_VERIFY_PASS=True`. Kiểm tra APK cả hai ABI bằng `apksigner verify`, căn chỉnh 16 KiB, quyền Android, không lộ Desktop Client Secret, không có CDN/font ngoài. Thử học và đọc khi mất mạng |
 
 **Khi có lỗi**
