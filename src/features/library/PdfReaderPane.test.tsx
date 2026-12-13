@@ -160,6 +160,26 @@ afterEach(async () => {
 });
 
 describe('PdfReaderPane', () => {
+  it('nhả sách khi rời trình đọc và đợi đóng xong trước khi mở lại cùng sách', async () => {
+    let finishClose!: () => void;
+    mockedApi.libraryCloseBook.mockImplementationOnce(
+      () => new Promise<void>(resolve => { finishClose = resolve; }),
+    );
+    await act(async () => { root!.render(<PdfReaderPane book={TEST_BOOK} />); });
+    await act(async () => { root!.render(null); });
+    expect(mockedApi.libraryCloseBook).toHaveBeenCalledWith(TEST_BOOK.id);
+    await act(async () => { root!.render(<PdfReaderPane book={TEST_BOOK} />); });
+    expect(mockedApi.libraryOpenBook).toHaveBeenCalledTimes(1);
+    await act(async () => { finishClose(); });
+    expect(mockedApi.libraryOpenBook).toHaveBeenCalledTimes(2);
+  });
+
+  it('để Bàn học quản lý việc đóng trình đọc thu gọn', async () => {
+    await act(async () => { root!.render(<PdfReaderPane compact book={TEST_BOOK} />); });
+    await act(async () => { root!.render(null); });
+    expect(mockedApi.libraryCloseBook).not.toHaveBeenCalled();
+  });
+
   it('mounts_only_visible_plus_minus_one_pages_in_virtualized_window', async () => {
     await act(async () => {
       root!.render(<PdfReaderPane book={TEST_BOOK} jumpToPage={0} />);

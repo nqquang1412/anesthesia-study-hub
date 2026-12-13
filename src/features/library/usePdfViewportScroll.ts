@@ -18,6 +18,10 @@ import {
 } from '../../lib/tauriApi';
 import { type NavHistoryEntry, clampPage, clampScale } from './PdfReaderToolbar';
 
+// Sequence rapid close/reopen of the same book, including StrictMode remounts.
+// A close that completes late must not invalidate the next reader's PDF handle.
+const closingBooks = new Map<string, Promise<void>>();
+
 const PAGE_GAP_PX = 16;
 const METRICS_BATCH_SIZE = 200;
 const POSITION_SAVE_DEBOUNCE_MS = 350;
@@ -385,8 +389,12 @@ export function usePdfViewportScroll({
     setRenderScalePermille(1000);
     requestScrollToPage(bookId, initialTarget, 0, rawCount);
 
+    const previousClose = closingBooks.get(bookId);
+    const opening = previousClose
+      ? previousClose.then(() => ashApi.libraryOpenBook(bookId))
+      : ashApi.libraryOpenBook(bookId);
     Promise.all([
-      ashApi.libraryOpenBook(bookId),
+      opening,
       ashApi.libraryListHighlights(bookId),
       ashApi.libraryListBookmarks(bookId),
     ])
@@ -432,8 +440,19 @@ export function usePdfViewportScroll({
           reportError(String(err));
         }
       });
+
+    return () => {
+      // Compact panes already release their handle in the evidence/workbench owner.
+      if (compact) return;
+      const closing = opening.then(() => ashApi.libraryCloseBook(bookId)).catch(() => {});
+      closingBooks.set(bookId, closing);
+      void closing.then(() => {
+        if (closingBooks.get(bookId) === closing) closingBooks.delete(bookId);
+      });
+    };
   }, [
     bookId,
+    compact,
     bookOpenGenRef,
     ensureMetricsWindow,
     flushDirtyPosition,
