@@ -652,6 +652,17 @@ export interface QBankFilterCatalog {
   modules: QBankFilterModuleDto[];
 }
 
+export type PracticeAction =
+  | { type: 'openItem'; itemOrdinal: number }
+  | { type: 'updateDraft'; itemOrdinal: number; selectedOptionOrdinal: number | null; isFlagged: boolean | null }
+  | { type: 'submitTutor' | 'lockStep'; itemOrdinal: number; selectedOptionOrdinal: number }
+  | { type: 'observeClock' | 'pause' | 'resume' | 'finish' | 'abandon' | 'dismiss' };
+
+export interface PracticeResponse {
+  kind: 'practice';
+  state: StudySessionStateDto;
+}
+
 export interface StudyCreateSessionInput {
   mode: StudyMode;
   title?: string | null;
@@ -1019,6 +1030,11 @@ export const ashApi = {
   qbankGetFilterCatalog: () => invoke<QBankFilterCatalog>('qbank_get_filter_catalog'),
   studyListSessions: (limit?: number | null) =>
     invoke<StudySessionSummaryDto[]>('study_list_sessions', { limit: limit ?? null }),
+  practiceCreateSession: (input: StudyCreateSessionInput) =>
+    invoke<PracticeResponse>('practice_create_session', { input }),
+  practiceGetSession: () => invoke<PracticeResponse | null>('practice_get_session'),
+  practiceApply: (sessionId: string, action: PracticeAction) =>
+    invoke<PracticeResponse | null>('practice_apply', { sessionId, action }),
   studyCreateSession: (input: StudyCreateSessionInput) =>
     invoke<StudySessionStateDto>('study_create_session', { input }),
   studyGetSessionState: (sessionId: string, itemOrdinal?: number | null) =>

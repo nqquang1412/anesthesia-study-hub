@@ -270,13 +270,14 @@ export function WorkbenchView({
     return (
       <StudySetupPanel
         catalog={session.catalog}
+        practice={session.practice}
         sessions={session.recentSessions}
         isLoading={session.isLoadingSetup || session.isCreatingSession}
         isSubmitting={session.isCreatingSession}
         errorMessage={session.setupError}
         onClearError={() => session.setSetupError(null)}
         initialPreset={initialLaunchPreset}
-        onStartSession={(input) => void session.handleStartSession(input)}
+        onStartSession={(input, practiceOnly) => void session.handleStartSession(input, practiceOnly)}
         onResumeOrOpenSession={(sess) => void session.handleResumeOrOpenSession(sess)}
         onOpenQuickPreview={() => setViewMode('quickPreview')}
         onRefresh={() => void loadSetupData()}
@@ -307,6 +308,15 @@ export function WorkbenchView({
 
   return (
     <div className="flex h-full min-h-0 flex-col">
+      {viewMode === 'session' && session.currentSession?.id.startsWith('practice:') && (
+        <div className="practice-notice">
+          <span>Luyện nháp · Không đổi lịch ôn. Thoát ứng dụng sẽ mất phiên.</span>
+          <button type="button" className="secondary-btn" disabled={session.isSessionBusy}
+            onClick={() => void handleFinishSession(true)}>
+            {session.currentSession.status === 'submitted' ? 'Đóng kết quả' : 'Bỏ phiên nháp'}
+          </button>
+        </div>
+      )}
       <WorkbenchSubbar
         viewMode={viewMode}
         isStrictExam={isStrictExam}

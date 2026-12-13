@@ -4,6 +4,7 @@ use ash_core::knowledge::KnowledgeIndex;
 use ash_core::library::{
     DEFAULT_TILE_CACHE_MAX_BYTES, MAX_OPEN_DOCUMENTS, PdfEngine, PdfMemoryStats, PdfPageTextLayout,
 };
+use ash_core::qbank::session::practice::PracticeStore;
 use ash_core::svg::AshSvgRenderer;
 use ash_storage::StorageLayout;
 use serde::Serialize;
@@ -26,6 +27,7 @@ pub async fn set_system_bar_theme(app: tauri::AppHandle, theme: String) -> Resul
 
 pub struct DbManager {
     conn: Mutex<Option<Connection>>,
+    practice: Mutex<PracticeStore>,
     db_path: PathBuf,
     backups_dir: PathBuf,
 }
@@ -36,6 +38,7 @@ impl DbManager {
             .map_err(|e| format!("open database failed: {e}"))?;
         Ok(Self {
             conn: Mutex::new(Some(conn)),
+            practice: Mutex::new(PracticeStore::default()),
             db_path: db_path.to_path_buf(),
             backups_dir: backups_dir.to_path_buf(),
         })
@@ -78,6 +81,36 @@ impl DbManager {
         f(conn)
     }
 
+    // Always lock the connection before practice, including restore and Exam checks.
+    pub fn with_practice<T>(
+        &self,
+        f: impl FnOnce(&mut Connection, &mut PracticeStore) -> Result<T, String>,
+    ) -> Result<T, String> {
+        self.with_conn_mut(|conn| {
+            let mut practice = self
+                .practice
+                .lock()
+                .map_err(|_| "practice mutex poisoned")?;
+            f(conn, &mut practice)
+        })
+    }
+
+    pub fn with_study<T>(
+        &self,
+        now_ms: i64,
+        f: impl FnOnce(&mut Connection) -> Result<T, String>,
+    ) -> Result<T, String> {
+        self.with_practice(|conn, practice| {
+            if practice
+                .exam_active(conn, now_ms)
+                .map_err(|e| e.to_string())?
+            {
+                return Err("Hãy kết thúc Exam nháp trước khi mở phiên khác.".into());
+            }
+            f(conn)
+        })
+    }
+
     pub fn run_with_closed_db<T, F>(&self, f: F) -> Result<T, String>
     where
         F: FnOnce() -> Result<T, String>,
@@ -86,6 +119,10 @@ impl DbManager {
             .conn
             .lock()
             .map_err(|_| "database mutex poisoned".to_string())?;
+        *self
+            .practice
+            .lock()
+            .map_err(|_| "practice mutex poisoned")? = PracticeStore::default();
         if let Some(conn) = guard.take() {
             drop(conn);
         }

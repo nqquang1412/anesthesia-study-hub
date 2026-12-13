@@ -62,6 +62,84 @@ struct TestPdfEngineGuard {
     engine: Arc<PdfEngine>,
 }
 
+#[test]
+fn practice_is_absent_from_backfill_and_zip_while_mastered_sessions_round_trip() {
+    use ash_core::qbank::session::practice::{PracticeAction, PracticeStore};
+    let now = 1_700_000_000_000;
+    let mut a = TestDevice::new(now);
+    let mut b = TestDevice::new(now);
+    import_sample_gmhs(&mut a, now);
+    import_sample_gmhs(&mut b, now);
+    let knowledge = KnowledgeIndex::rebuild_from_db(&a.conn).unwrap();
+    let mut practice = PracticeStore::default();
+    let exam = serde_json::from_str(r#"{"mode":"exam","timeLimitSeconds":1}"#).unwrap();
+    let p = practice
+        .create(&a.conn, exam, &knowledge, now + 100)
+        .unwrap();
+    practice
+        .apply(
+            &a.conn,
+            &p.session.id,
+            PracticeAction::ObserveClock,
+            &knowledge,
+            now + 1100,
+        )
+        .unwrap();
+    backfill_local_state_to_outbox(&mut a.conn, now + 1200).unwrap();
+    let count =
+        |conn: &Connection, sql: &str| conn.query_row(sql, [], |r| r.get::<_, i64>(0)).unwrap();
+    assert_eq!(
+        count(
+            &a.conn,
+            "SELECT COUNT(*) FROM sync_outbox WHERE event_type IN ('session_completed','review_log')"
+        ),
+        0
+    );
+    let mut input: CreateStudySessionInput =
+        serde_json::from_str(r#"{"mode":"tutor","questionLimit":1,"keepCaseOrder":false}"#)
+            .unwrap();
+    for i in 1..=3 {
+        if i == 3 {
+            input.pool = QuestionPoolFilter::Mastered;
+        }
+        let time = now + i * 10000;
+        let s = create_study_session(&mut a.conn, input.clone(), &knowledge, time).unwrap();
+        let correct = a
+            .conn
+            .query_row(
+                "SELECT ordinal FROM answer_options WHERE revision_id=? AND is_correct=1",
+                [s.active_item.question_revision_id],
+                |r| r.get(0),
+            )
+            .unwrap();
+        submit_tutor_item(
+            &mut a.conn,
+            &s.session.id,
+            1,
+            correct,
+            2000,
+            &knowledge,
+            time + 1,
+        )
+        .unwrap();
+    }
+    let zip = a.dir().join("mastered.zip");
+    export_sync_zip(&mut a.conn, &a.layout, &zip, now + 40000).unwrap();
+    for i in 0..2 {
+        import_sync_zip(&mut b.conn, &b.layout, &zip, now + 50000 + i).unwrap();
+        assert_eq!(count(&b.conn, "SELECT COUNT(*) FROM study_sessions"), 3);
+        assert_eq!(
+            count(
+                &b.conn,
+                "SELECT COUNT(*) FROM study_sessions WHERE json_extract(filter_snapshot_json, '$.pool')='mastered'"
+            ),
+            1
+        );
+        assert_eq!(count(&b.conn, "SELECT COUNT(*) FROM answer_attempts"), 3);
+        assert_eq!(count(&b.conn, "SELECT COUNT(*) FROM srs_review_logs"), 3);
+    }
+}
+
 impl Drop for TestPdfEngineGuard {
     fn drop(&mut self) {
         let _ = self.engine.close_all_books();

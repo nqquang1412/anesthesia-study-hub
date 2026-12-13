@@ -923,7 +923,13 @@ pub async fn qbank_list_preview_questions(
     let effective_offset = offset.unwrap_or(0);
 
     tokio::task::spawn_blocking(move || {
-        db_manager.with_conn(|conn| {
+        db_manager.with_practice(|conn, practice| {
+            let now = super::current_epoch_ms()?;
+            if practice.exam_active(conn, now).map_err(|e| e.to_string())?
+                || has_active_in_progress_exam(conn, now).map_err(|e| e.to_string())?
+            {
+                return Ok(Vec::new());
+            }
             list_active_questions_preview(conn, effective_limit, effective_offset)
                 .map_err(|e| e.to_string())
         })
@@ -941,7 +947,7 @@ pub(crate) fn get_preview_question_blocking(
     let knowledge = knowledge_index
         .read()
         .unwrap_or_else(|e| e.into_inner());
-    db_manager.with_conn_mut(|conn| {
+    db_manager.with_study(now_ms, |conn| {
         if has_active_in_progress_exam(conn, now_ms).map_err(|e| e.to_string())? {
             return Err(
                 "Phòng thi Exam đang hoạt động, không thể xem trước đáp án QBank.".to_string(),

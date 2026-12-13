@@ -81,7 +81,14 @@ pub(crate) fn create_study_session_blocking(
     let knowledge = knowledge_index
         .read()
         .unwrap_or_else(|e| e.into_inner());
-    db_manager.with_conn_mut(|conn| {
+    db_manager.with_practice(|conn, practice| {
+        if practice
+            .exam_active(conn, now_ms)
+            .map_err(|e| e.to_string())?
+            || (input.mode == StudyMode::Exam && practice.is_open())
+        {
+            return Err("Hãy kết thúc hoặc đóng phiên luyện nháp trước.".into());
+        }
         create_study_session(conn, input.into(), &knowledge, now_ms).map_err(|e| e.to_string())
     })
 }
@@ -96,10 +103,85 @@ pub(crate) fn get_study_session_state_blocking(
     let knowledge = knowledge_index
         .read()
         .unwrap_or_else(|e| e.into_inner());
-    db_manager.with_conn_mut(|conn| {
+    db_manager.with_study(now_ms, |conn| {
         get_study_session_state(conn, session_id, item_ordinal, &knowledge, now_ms)
             .map_err(|e| e.to_string())
     })
+}
+
+use ash_core::qbank::session::practice::PracticeAction;
+
+#[derive(serde::Serialize)]
+pub struct PracticeResponse {
+    kind: &'static str,
+    state: StudySessionStateDto,
+}
+
+enum PracticeRequest {
+    Create(StudyCreateSessionInput),
+    Get,
+    Apply(String, PracticeAction),
+}
+
+async fn run_practice(
+    state: State<'_, AppState>,
+    request: PracticeRequest,
+) -> Result<Option<PracticeResponse>, String> {
+    let db = Arc::clone(&state.db_manager);
+    let index = Arc::clone(&state.knowledge_index);
+    tokio::task::spawn_blocking(move || {
+        let knowledge = index.read().unwrap_or_else(|e| e.into_inner());
+        db.with_practice(|conn, store| {
+            let now = super::current_epoch_ms()?;
+            let value = match request {
+                PracticeRequest::Create(input) => {
+                    if ash_core::qbank::has_active_in_progress_exam(conn, now)
+                        .map_err(|e| e.to_string())?
+                    {
+                        return Err("Hãy nộp bài Exam trước khi luyện nháp.".into());
+                    }
+                    store.create(conn, input.into(), &knowledge, now).map(Some)
+                }
+                PracticeRequest::Get => store.get(conn, &knowledge, now),
+                PracticeRequest::Apply(id, action) => {
+                    store.apply(conn, &id, action, &knowledge, now)
+                }
+            }
+            .map_err(|e| e.to_string())?;
+            Ok(value.map(|state| PracticeResponse {
+                kind: "practice",
+                state,
+            }))
+        })
+    })
+    .await
+    .map_err(|e| format!("join practice failed: {e}"))?
+}
+
+#[tauri::command]
+pub async fn practice_create_session(
+    state: State<'_, AppState>,
+    input: StudyCreateSessionInput,
+) -> Result<PracticeResponse, String> {
+    run_practice(state, PracticeRequest::Create(input))
+        .await?
+        .ok_or_else(|| "Không thể tạo phiên nháp.".into())
+}
+
+#[tauri::command]
+pub async fn practice_get_session(
+    state: State<'_, AppState>,
+) -> Result<Option<PracticeResponse>, String> {
+    run_practice(state, PracticeRequest::Get).await
+}
+
+#[tauri::command]
+pub async fn practice_apply(
+    state: State<'_, AppState>,
+    session_id: String,
+    action: PracticeAction,
+) -> Result<Option<PracticeResponse>, String> {
+    run_practice(state, PracticeRequest::Apply(session_id, action)).await
 }
 
 #[tauri::command]
@@ -123,10 +205,16 @@ pub async fn qbank_count_matching_questions(
     let db_manager = Arc::clone(&state.db_manager);
     tokio::task::spawn_blocking(move || {
         db_manager.with_conn(|conn| {
-            ash_core::qbank::session::count_matching_questions(conn, &input, super::current_epoch_ms()?)
-                .map_err(|e| e.to_string())
+            ash_core::qbank::session::count_matching_questions(
+                conn,
+                &input,
+                super::current_epoch_ms()?,
+            )
+            .map_err(|e| e.to_string())
         })
-    }).await.map_err(|e| format!("join qbank_count_matching_questions failed: {e}"))?
+    })
+    .await
+    .map_err(|e| format!("join qbank_count_matching_questions failed: {e}"))?
 }
 
 #[tauri::command]
@@ -193,7 +281,7 @@ pub async fn study_observe_clock(
         let knowledge = knowledge_index
             .read()
             .unwrap_or_else(|e| e.into_inner());
-        db_manager.with_conn_mut(|conn| {
+        db_manager.with_study(now_ms, |conn| {
             observe_session_clock(conn, &session_id, &knowledge, now_ms).map_err(|e| e.to_string())
         })
     })
@@ -212,7 +300,7 @@ pub async fn study_update_item_draft(
     let now_ms = super::current_epoch_ms()?;
     let db_manager = Arc::clone(&state.db_manager);
     tokio::task::spawn_blocking(move || {
-        db_manager.with_conn_mut(|conn| {
+        db_manager.with_study(now_ms, |conn| {
             update_session_item_draft(
                 conn,
                 &session_id,
@@ -242,7 +330,7 @@ pub async fn study_lock_exam_case_step(
         let knowledge = knowledge_index
             .read()
             .unwrap_or_else(|e| e.into_inner());
-        db_manager.with_conn_mut(|conn| {
+        db_manager.with_study(now_ms, |conn| {
             lock_exam_case_step(
                 conn,
                 &session_id,
@@ -273,7 +361,7 @@ pub async fn study_submit_tutor_item(
         let knowledge = knowledge_index
             .read()
             .unwrap_or_else(|e| e.into_inner());
-        db_manager.with_conn_mut(|conn| {
+        db_manager.with_study(now_ms, |conn| {
             submit_tutor_item(
                 conn,
                 &session_id,
@@ -298,7 +386,7 @@ pub async fn study_pause_tutor_session(
     let now_ms = super::current_epoch_ms()?;
     let db_manager = Arc::clone(&state.db_manager);
     tokio::task::spawn_blocking(move || {
-        db_manager.with_conn_mut(|conn| {
+        db_manager.with_study(now_ms, |conn| {
             pause_tutor_session(conn, &session_id, now_ms).map_err(|e| e.to_string())
         })
     })
@@ -318,7 +406,7 @@ pub async fn study_resume_tutor_session(
         let knowledge = knowledge_index
             .read()
             .unwrap_or_else(|e| e.into_inner());
-        db_manager.with_conn_mut(|conn| {
+        db_manager.with_study(now_ms, |conn| {
             resume_tutor_session(conn, &session_id, &knowledge, now_ms).map_err(|e| e.to_string())
         })
     })
@@ -341,7 +429,7 @@ pub async fn study_finish_or_abandon_session(
         let knowledge = knowledge_index
             .read()
             .unwrap_or_else(|e| e.into_inner());
-        db_manager.with_conn_mut(|conn| {
+        db_manager.with_study(now_ms, |conn| {
             finish_or_abandon_session(conn, &session_id, abandon, &focus_map, &knowledge, now_ms)
                 .map_err(|e| e.to_string())
         })
@@ -656,6 +744,61 @@ mod tests {
                 .iter()
                 .all(|opt| opt.is_correct.is_some() && opt.rationale.is_some())
         );
+    }
+
+    #[test]
+    fn practice_exam_blocks_real_sessions_and_preview_until_timeout_and_is_reset_on_restore() {
+        let dir = tempfile::tempdir().unwrap();
+        let layout = resolve_windows_data_root(dir.path()).unwrap();
+        let db = DbManager::open(
+            &layout.db_dir.join("anesthesia.sqlite"),
+            &layout.backups_dir,
+        )
+        .unwrap();
+        seed_published_qbank_with_clinical_case(&db);
+        let index = RwLock::new(KnowledgeIndex::empty());
+        let now = 1_750_000_000_000;
+        let input = serde_json::from_str(r#"{"mode":"exam","timeLimitSeconds":5}"#).unwrap();
+        let question_id = db
+            .with_practice(|conn, p| {
+                let state = p.create(conn, input, &index.read().unwrap(), now).unwrap();
+                Ok(state.active_item.question_id)
+            })
+            .unwrap();
+        let tutor = serde_json::from_str(r#"{"mode":"tutor"}"#).unwrap();
+        assert!(create_study_session_blocking(&db, &index, tutor, now + 10).is_err());
+        assert!(
+            crate::commands::library::get_preview_question_blocking(
+                &db,
+                &index,
+                question_id,
+                now + 20
+            )
+            .is_err()
+        );
+        assert!(
+            crate::commands::slice1::search_fts_blocking(
+                &db,
+                "Propofol",
+                Some("qbank_question"),
+                None,
+                now + 20
+            )
+            .unwrap()
+            .is_empty()
+        );
+        assert!(
+            crate::commands::library::get_preview_question_blocking(
+                &db,
+                &index,
+                question_id,
+                now + 5000
+            )
+            .unwrap()
+            .is_some()
+        );
+        db.run_with_closed_db(|| Ok(())).unwrap();
+        assert!(!db.with_practice(|_, p| Ok(p.is_open())).unwrap());
     }
 
     #[test]

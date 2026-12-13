@@ -223,9 +223,12 @@ pub(crate) fn search_fts_blocking(
 ) -> Result<Vec<FtsSearchHit>, String> {
     let normalized_kind = entity_kind.map(str::trim).filter(|s| !s.is_empty());
     let effective_limit = limit.unwrap_or(20);
-    db_manager.with_conn_mut(|conn| {
-        let exam_active =
-            ash_core::qbank::has_active_in_progress_exam(conn, now_ms).map_err(|e| e.to_string())?;
+    db_manager.with_practice(|conn, practice| {
+        let exam_active = practice
+            .exam_active(conn, now_ms)
+            .map_err(|e| e.to_string())?
+            || ash_core::qbank::has_active_in_progress_exam(conn, now_ms)
+                .map_err(|e| e.to_string())?;
         if exam_active && normalized_kind == Some("qbank_question") {
             return Ok(Vec::new());
         }

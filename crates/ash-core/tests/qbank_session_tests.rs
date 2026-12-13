@@ -67,40 +67,207 @@ fn setup_gmhs_and_knowledge_with_customizer(
 }
 
 #[test]
+fn practice_has_no_writes_even_with_existing_reviews_and_repeated_submissions() {
+    use ash_core::qbank::session::practice::{PracticeAction::*, PracticeStore};
+    let (_tmp, mut conn, knowledge) = setup_gmhs_and_knowledge();
+    let t = 1_750_000_000_000;
+    let input: CreateStudySessionInput = serde_json::from_str(r#"{"mode":"tutor"}"#).unwrap();
+    let real = create_study_session(&mut conn, input.clone(), &knowledge, t).unwrap();
+    submit_tutor_item(&mut conn, &real.session.id, 1, 2, 2000, &knowledge, t + 1).unwrap();
+    let before = conn.total_changes();
+    conn.pragma_update(None, "query_only", true).unwrap();
+    let mut store = PracticeStore::default();
+    let p = store
+        .create(&conn, input.clone(), &knowledge, t + 2)
+        .unwrap();
+    assert!(
+        store
+            .create(&conn, input.clone(), &knowledge, t + 2)
+            .is_err()
+    );
+    let id = p.session.id;
+    let mut apply = |a| store.apply(&conn, &id, a, &knowledge, t + 3);
+    apply(UpdateDraft {
+        item_ordinal: 1,
+        selected_option_ordinal: Some(2),
+        is_flagged: Some(true),
+    })
+    .unwrap();
+    apply(Pause).unwrap();
+    assert!(
+        apply(SubmitTutor {
+            item_ordinal: 1,
+            selected_option_ordinal: 2
+        })
+        .is_err()
+    );
+    assert!(apply(Resume).unwrap().unwrap().active_item.is_flagged);
+    let result = apply(SubmitTutor {
+        item_ordinal: 1,
+        selected_option_ordinal: 2,
+    })
+    .unwrap()
+    .unwrap();
+    assert_eq!(result.active_item.is_correct, Some(true));
+    assert!(result.active_item.key_learning_point.is_some());
+    assert!(result.active_item.srs.is_none());
+    assert!(
+        apply(SubmitTutor {
+            item_ordinal: 1,
+            selected_option_ordinal: 2
+        })
+        .is_err()
+    );
+    apply(OpenItem { item_ordinal: 2 }).unwrap();
+    let done = apply(Finish).unwrap().unwrap();
+    assert_eq!(done.session.score_percent, Some(100.0));
+    assert!(done.active_item.key_learning_point.is_none());
+    assert!(apply(Dismiss).unwrap().is_none());
+    let next = store.create(&conn, input, &knowledge, t + 4).unwrap();
+    assert!(store.apply(&conn, &id, Abandon, &knowledge, t + 5).is_err());
+    assert!(
+        store
+            .apply(&conn, &next.session.id, Abandon, &knowledge, t + 5)
+            .unwrap()
+            .is_none()
+    );
+    assert_eq!(conn.total_changes(), before);
+    assert_eq!(
+        get_qbank_filter_catalog(&conn, t + 6)
+            .unwrap()
+            .mastered_count,
+        0
+    );
+    assert_eq!(
+        get_qbank_filter_catalog(&conn, t + 6)
+            .unwrap()
+            .flagged_count,
+        0
+    );
+}
+
+#[test]
+fn practice_exam_preserves_isolation_and_timeout_precedes_abandon() {
+    use ash_core::qbank::session::practice::{PracticeAction::*, PracticeStore};
+    let (_tmp, conn, knowledge) = setup_gmhs_and_knowledge();
+    let before = conn.total_changes();
+    conn.pragma_update(None, "query_only", true).unwrap();
+    let t = 1_750_000_000_000;
+    let input = serde_json::from_str(r#"{"mode":"exam","timeLimitSeconds":60}"#).unwrap();
+    let mut store = PracticeStore::default();
+    let p = store.create(&conn, input, &knowledge, t).unwrap();
+    let id = p.session.id;
+    assert!(
+        p.active_item
+            .options
+            .iter()
+            .all(|opt| opt.is_correct.is_none() && opt.rationale.is_none())
+    );
+    assert!(p.active_item.key_info_phrases.is_empty());
+    assert!(store.exam_active(&conn, t + 500).unwrap());
+    assert!(store.get(&conn, &knowledge, t - 1).is_err());
+    assert_eq!(
+        store
+            .get(&conn, &knowledge, t + 10)
+            .unwrap()
+            .unwrap()
+            .session
+            .remaining_ms,
+        Some(59500)
+    );
+    let mut apply = |a, delta| store.apply(&conn, &id, a, &knowledge, t + delta);
+    assert!(apply(Pause, 1000).is_err());
+    assert!(apply(OpenItem { item_ordinal: 2 }, 1000).is_err());
+    let step = apply(
+        LockStep {
+            item_ordinal: 1,
+            selected_option_ordinal: 2,
+        },
+        1000,
+    )
+    .unwrap()
+    .unwrap();
+    assert_eq!(step.active_item.item_ordinal, 2);
+    assert!(step.nav_items.iter().all(|n| n.is_correct.is_none()));
+    assert!(
+        apply(
+            UpdateDraft {
+                item_ordinal: 1,
+                selected_option_ordinal: Some(1),
+                is_flagged: None
+            },
+            2000
+        )
+        .is_err()
+    );
+    let done = apply(Abandon, 60000).unwrap().unwrap();
+    assert_eq!(done.session.submission_reason.as_deref(), Some("timeout"));
+    assert_eq!(done.session.score_percent, Some(20.0));
+    assert_eq!(done.session.unanswered_count, 4);
+    assert_eq!(apply(Finish, 60001).unwrap().unwrap(), done);
+    assert!(done.active_item.key_learning_point.is_some());
+    assert!(done.active_item.srs.is_none());
+    assert!(apply(Dismiss, 60002).unwrap().is_none());
+    assert!(store.get(&conn, &knowledge, t + 60003).unwrap().is_none());
+    assert_eq!(conn.total_changes(), before);
+}
+
+#[test]
 fn matching_count_uses_current_revision_and_counts_before_case_selection() {
     use ash_core::qbank::session::{QuestionFilters, count_matching_questions};
     let (_tmp, mut conn, knowledge) = setup_gmhs_and_knowledge();
     let now = 1_750_000_000_000;
-    let mut input: CreateStudySessionInput = serde_json::from_str(r#"{"mode":"tutor","questionLimit":1}"#).unwrap();
+    let mut input: CreateStudySessionInput =
+        serde_json::from_str(r#"{"mode":"tutor","questionLimit":1}"#).unwrap();
     let mut filter = QuestionFilters::default();
-    assert_eq!(count_matching_questions(&conn, &filter, now).unwrap().matched_count, 5);
+    assert_eq!(
+        count_matching_questions(&conn, &filter, now)
+            .unwrap()
+            .matched_count,
+        5
+    );
     for i in 1..=2 {
         let dto = create_study_session(&mut conn, input.clone(), &knowledge, now).unwrap();
         assert_eq!(dto.session.total_items, 3);
         let item = dto.active_item;
-        submit_tutor_item(&mut conn, &dto.session.id, 1, 2, 3000, &knowledge, now+i).unwrap();
+        submit_tutor_item(&mut conn, &dto.session.id, 1, 2, 3000, &knowledge, now + i).unwrap();
         filter = QuestionFilters {
             pool: QuestionPoolFilter::Mastered,
             module_external_ids: vec![item.module_external_id.clone(), item.module_external_id],
             lesson_external_ids: vec![item.lesson_external_id],
             difficulties: vec![item.difficulty],
         };
-        let matched = count_matching_questions(&conn, &filter, now+i).unwrap();
-        assert_eq!(matched.matched_count, i-1);
-        assert_eq!(get_qbank_filter_catalog(&conn, now+i).unwrap().mastered_count, i-1);
+        let matched = count_matching_questions(&conn, &filter, now + i).unwrap();
+        assert_eq!(matched.matched_count, i - 1);
+        assert_eq!(
+            get_qbank_filter_catalog(&conn, now + i)
+                .unwrap()
+                .mastered_count,
+            i - 1
+        );
     }
     input.pool = QuestionPoolFilter::Mastered;
-    let dto = create_study_session(&mut conn, input, &knowledge, now+3).unwrap();
+    let dto = create_study_session(&mut conn, input, &knowledge, now + 3).unwrap();
     assert_eq!(dto.session.total_items, 1);
     assert_eq!(dto.active_item.external_id, "LAB-Q1");
     filter.lesson_external_ids = vec!["missing".into()];
-    assert_eq!(count_matching_questions(&conn, &filter, now).unwrap().matched_count, 0);
+    assert_eq!(
+        count_matching_questions(&conn, &filter, now)
+            .unwrap()
+            .matched_count,
+        0
+    );
     filter.lesson_external_ids.clear();
     filter.difficulties = vec![6];
     assert!(count_matching_questions(&conn, &filter, now).is_err());
     filter.difficulties.clear();
-    submit_tutor_item(&mut conn, &dto.session.id, 1, 1, 3000, &knowledge, now+4).unwrap();
-    assert_eq!(count_matching_questions(&conn, &filter, now+4).unwrap().matched_count, 0);
+    submit_tutor_item(&mut conn, &dto.session.id, 1, 1, 3000, &knowledge, now + 4).unwrap();
+    assert_eq!(
+        count_matching_questions(&conn, &filter, now + 4)
+            .unwrap()
+            .matched_count,
+        0
+    );
 }
 
 fn setup_gmhs_and_knowledge() -> (tempfile::TempDir, Connection, KnowledgeIndex) {

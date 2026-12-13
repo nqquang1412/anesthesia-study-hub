@@ -1,3 +1,5 @@
+pub mod practice;
+
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 
 use rusqlite::types::Value as SqlValue;
@@ -556,17 +558,23 @@ pub fn get_qbank_filter_catalog(
          WHERE qh.availability = 'active'"
     );
 
-    let (total_questions, unanswered_count, due_srs_count, incorrect_count, flagged_count, mastered_count) =
-        conn.query_row(&counts_sql, [now_ms], |row| {
-            Ok((
-                row.get::<_, i64>(0)?,
-                row.get::<_, i64>(1)?,
-                row.get::<_, i64>(2)?,
-                row.get::<_, i64>(3)?,
-                row.get::<_, i64>(4)?,
-                row.get::<_, i64>(5)?,
-            ))
-        })?;
+    let (
+        total_questions,
+        unanswered_count,
+        due_srs_count,
+        incorrect_count,
+        flagged_count,
+        mastered_count,
+    ) = conn.query_row(&counts_sql, [now_ms], |row| {
+        Ok((
+            row.get::<_, i64>(0)?,
+            row.get::<_, i64>(1)?,
+            row.get::<_, i64>(2)?,
+            row.get::<_, i64>(3)?,
+            row.get::<_, i64>(4)?,
+            row.get::<_, i64>(5)?,
+        ))
+    })?;
 
     struct ModuleAcc {
         external_id: String,
@@ -819,9 +827,14 @@ pub struct MatchingCount {
     pub as_of_epoch_ms: i64,
 }
 
-fn filter_sql(input: &QuestionFilters, now_ms: i64) -> Result<(String, Vec<SqlValue>), StudySessionError> {
+fn filter_sql(
+    input: &QuestionFilters,
+    now_ms: i64,
+) -> Result<(String, Vec<SqlValue>), StudySessionError> {
     if now_ms <= 0 || input.difficulties.iter().any(|d| !(1..=5).contains(d)) {
-        return Err(StudySessionError::InvalidInput("invalid time or difficulty"));
+        return Err(StudySessionError::InvalidInput(
+            "invalid time or difficulty",
+        ));
     }
     let modules = normalize_external_filter_ids(&input.module_external_ids, "module_external_ids")?;
     let lessons = normalize_external_filter_ids(&input.lesson_external_ids, "lesson_external_ids")?;
@@ -832,7 +845,6 @@ fn filter_sql(input: &QuestionFilters, now_ms: i64) -> Result<(String, Vec<SqlVa
         .collect::<BTreeSet<_>>()
         .into_iter()
         .collect();
-
 
     let mut sql = String::from(
         " FROM question_heads AS qh
@@ -884,16 +896,33 @@ fn filter_sql(input: &QuestionFilters, now_ms: i64) -> Result<(String, Vec<SqlVa
     Ok((sql, bind_params))
 }
 
-pub fn count_matching_questions(conn: &Connection, input: &QuestionFilters, now_ms: i64) -> Result<MatchingCount, StudySessionError> {
+pub fn count_matching_questions(
+    conn: &Connection,
+    input: &QuestionFilters,
+    now_ms: i64,
+) -> Result<MatchingCount, StudySessionError> {
     let (sql, args) = filter_sql(input, now_ms)?;
-    let matched_count = conn.query_row(&format!("SELECT COUNT(*){sql}"), params_from_iter(args), |row| row.get(0))?;
-    Ok(MatchingCount { matched_count, as_of_epoch_ms: now_ms })
+    let matched_count = conn.query_row(
+        &format!("SELECT COUNT(*){sql}"),
+        params_from_iter(args),
+        |row| row.get(0),
+    )?;
+    Ok(MatchingCount {
+        matched_count,
+        as_of_epoch_ms: now_ms,
+    })
 }
 
-fn load_candidates(tx: &Connection, input: &CreateStudySessionInput, now_ms: i64) -> Result<Vec<CandidateQuestion>, StudySessionError> {
+fn load_candidates(
+    tx: &Connection,
+    input: &CreateStudySessionInput,
+    now_ms: i64,
+) -> Result<Vec<CandidateQuestion>, StudySessionError> {
     let (filter, bind_params) = filter_sql(&QuestionFilters::from(input), now_ms)?;
-    let sql = format!("SELECT qh.question_id, qh.active_revision_id, r.case_revision_id, ccm.step_ordinal
-        {filter} ORDER BY m.order_index ASC, l.order_index ASC, q.external_id ASC, q.id ASC");
+    let sql = format!(
+        "SELECT qh.question_id, qh.active_revision_id, r.case_revision_id, ccm.step_ordinal
+        {filter} ORDER BY m.order_index ASC, l.order_index ASC, q.external_id ASC, q.id ASC"
+    );
     let candidates: Vec<CandidateQuestion> = {
         let mut stmt = tx.prepare(&sql)?;
         let rows = stmt.query_map(params_from_iter(bind_params), |row| {
@@ -922,13 +951,10 @@ fn load_candidates(tx: &Connection, input: &CreateStudySessionInput, now_ms: i64
     Ok(candidates)
 }
 
-/// Creates a persistent Tutor or Exam session pinning active immutable question revisions.
-pub fn create_study_session(
-    conn: &mut Connection,
-    input: CreateStudySessionInput,
-    knowledge: &KnowledgeIndex,
+fn session_deadline(
+    input: &CreateStudySessionInput,
     now_ms: i64,
-) -> Result<StudySessionStateDto, StudySessionError> {
+) -> Result<Option<i64>, StudySessionError> {
     if now_ms <= 0 {
         return Err(StudySessionError::InvalidInput("now_ms must be positive"));
     }
@@ -980,8 +1006,15 @@ pub fn create_study_session(
         }
     };
 
-    let tx = conn.transaction_with_behavior(TransactionBehavior::Immediate)?;
-    let candidates = load_candidates(&tx, &input, now_ms)?;
+    Ok(deadline_epoch_ms)
+}
+
+fn choose_questions(
+    tx: &Connection,
+    input: &CreateStudySessionInput,
+    now_ms: i64,
+) -> Result<(Vec<CandidateQuestion>, i32), StudySessionError> {
+    let candidates = load_candidates(tx, input, now_ms)?;
     if candidates.is_empty() {
         return Err(StudySessionError::NoMatchingQuestions);
     }
@@ -998,6 +1031,19 @@ pub fn create_study_session(
         return Err(StudySessionError::NoMatchingQuestions);
     }
 
+    Ok((selected, total_items))
+}
+
+/// Creates a persistent Tutor or Exam session pinning active immutable question revisions.
+pub fn create_study_session(
+    conn: &mut Connection,
+    input: CreateStudySessionInput,
+    knowledge: &KnowledgeIndex,
+    now_ms: i64,
+) -> Result<StudySessionStateDto, StudySessionError> {
+    let deadline_epoch_ms = session_deadline(&input, now_ms)?;
+    let tx = conn.transaction_with_behavior(TransactionBehavior::Immediate)?;
+    let (selected, total_items) = choose_questions(&tx, &input, now_ms)?;
     let session_id = Uuid::new_v4().to_string();
     let title = input
         .title
@@ -2164,7 +2210,27 @@ fn load_session_state_in_tx(
     let session = load_session_row(conn, session_id)?;
     let items = load_session_items(conn, session_id)?;
     let attempts = load_attempts_by_item_id(conn, session_id)?;
-    let min_unsubmitted_steps = min_unsubmitted_case_steps(&session, &items);
+    render_state(
+        conn,
+        &session,
+        &items,
+        &attempts,
+        target_ordinal_override,
+        knowledge,
+        effective_now,
+    )
+}
+
+fn render_state(
+    conn: &Connection,
+    session: &SessionRow,
+    items: &[SessionItemRow],
+    attempts: &HashMap<i64, AttemptRow>,
+    target_ordinal_override: Option<i32>,
+    knowledge: &KnowledgeIndex,
+    effective_now: i64,
+) -> Result<StudySessionStateDto, StudySessionError> {
+    let min_unsubmitted_steps = min_unsubmitted_case_steps(session, items);
 
     let active_ordinal = target_ordinal_override.unwrap_or(session.current_item_ordinal);
     let active_row = items
@@ -2175,8 +2241,8 @@ fn load_session_state_in_tx(
     let nav_items: Vec<StudySessionItemNavDto> = items
         .iter()
         .map(|it| {
-            let locked = is_item_locked_with_map(&session, &min_unsubmitted_steps, it);
-            let reveal = item_reveals_answers(&session, it, locked);
+            let locked = is_item_locked_with_map(session, &min_unsubmitted_steps, it);
+            let reveal = item_reveals_answers(session, it, locked);
             let attempt = attempts.get(&it.id);
             StudySessionItemNavDto {
                 session_item_id: it.id,
@@ -2208,11 +2274,11 @@ fn load_session_state_in_tx(
         })
         .collect();
 
-    let active_locked = is_item_locked_with_map(&session, &min_unsubmitted_steps, active_row);
+    let active_locked = is_item_locked_with_map(session, &min_unsubmitted_steps, active_row);
     let active_item = build_item_detail_dto(
         conn,
-        &session,
-        &items,
+        session,
+        items,
         active_row,
         attempts.get(&active_row.id),
         active_locked,
@@ -2426,7 +2492,10 @@ fn build_item_detail_dto(
             (None, None, Vec::new(), None)
         };
 
-    let srs = if reveal_answers && let Some(att) = attempt {
+    let srs = if reveal_answers
+        && !session.id.starts_with("practice:")
+        && let Some(att) = attempt
+    {
         let card_id = qbank_card_id(rev.source_id, &item.external_id);
         load_item_srs_dto(conn, &card_id, att, rev.stem.chars().count(), effective_now)?
     } else {

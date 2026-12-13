@@ -34,7 +34,8 @@ export interface StudySetupPanelProps {
   isSubmitting: boolean;
   errorMessage: string | null;
   initialPreset?: Partial<StudyCreateSessionInput> | null;
-  onStartSession: (input: StudyCreateSessionInput) => void;
+  practice: StudySessionSummaryDto | null;
+  onStartSession: (input: StudyCreateSessionInput, practiceOnly: boolean) => void;
   onResumeOrOpenSession: (session: StudySessionSummaryDto) => void;
   onOpenQuickPreview: () => void;
   onRefresh: () => void;
@@ -85,6 +86,7 @@ export function StudySetupPanel({
   isSubmitting,
   errorMessage,
   initialPreset = null,
+  practice,
   onStartSession,
   onResumeOrOpenSession,
   onOpenQuickPreview,
@@ -92,6 +94,7 @@ export function StudySetupPanel({
   onClearError,
   onOpenSettings,
 }: StudySetupPanelProps) {
+  const [practiceOnly, setPracticeOnly] = useState(false);
   const summaryRef = useRef<HTMLElement>(null);
   const [mode, setMode] = useState<StudyMode>(initialPreset?.mode ?? 'tutor');
   const [pool, setPool] = useState<QuestionPoolFilter>(initialPreset?.pool ?? 'all');
@@ -127,7 +130,9 @@ export function StudySetupPanel({
     .flatMap((m) => m.lessons);
   const unavailable = selectedLessons.filter((id) => !availableLessons.some((l) => l.externalId === id));
   const unsupported = !matching.supported && (pool === 'mastered' || selectedLessons.length > 0);
-  const invalid = unsupported || unavailable.length > 0 || invalidLimit || (mode === 'exam' && invalidMinutes);
+  const practiceBusy = !!practice && (practiceOnly || mode === 'exam' ||
+    (practice.mode === 'exam' && practice.status === 'inProgress'));
+  const invalid = practiceBusy || unsupported || unavailable.length > 0 || invalidLimit || (mode === 'exam' && invalidMinutes);
   const [customTitle, setCustomTitle] = useState<string>(initialPreset?.title ?? '');
   const [presetCategory, setPresetCategory] = useState<StudyPresetCategory>(() =>
     initialPreset?.mode === 'tutor' ? 'tutor' : 'exam',
@@ -240,7 +245,7 @@ export function StudySetupPanel({
       keepCaseOrder,
       shuffle,
       timeLimitSeconds: mode === 'exam' ? examMinutes * 60 : null,
-    });
+    }, practiceOnly);
   };
 
   const totalQuestions = catalog?.totalQuestions ?? 0;
@@ -252,7 +257,7 @@ export function StudySetupPanel({
           .filter((m) => selectedModules.includes(m.externalId))
           .reduce((sum, m) => sum + m.questionCount, 0)
       : totalQuestions;
-  // Mỗi số đếm chỉ là giới hạn trên của giao các bộ lọc.
+  // Bản cũ chỉ có giới hạn trên của giao các bộ lọc.
   const available = matching.supported ? matching.count : Math.min(selectedPoolCount, moduleTotal);
   const scopeSummary =
     selectedModules.length > 0
@@ -335,13 +340,22 @@ export function StudySetupPanel({
       data-testid="study-setup-panel"
       className="study-setup mx-auto w-full max-w-[1240px] px-4 py-5 pb-28 md:px-7 md:pb-8"
     >
+      {practice && (
+        <div className="practice-notice mb-4">
+          <span>Luyện nháp · {practice.title} · {practice.answeredCount}/{practice.totalItems} câu</span>
+          <button className="secondary-btn" type="button" disabled={isLoading}
+            onClick={() => onResumeOrOpenSession(practice)}>
+            {practice.status === 'submitted' ? 'Xem lại bản nháp' : 'Tiếp tục luyện nháp'}
+          </button>
+        </div>
+      )}
       <div className="panel-head mb-4">
         <h1 className="dash-title">Thiết lập phiên học</h1>
         <button
           type="button"
           className="secondary-btn"
           onClick={onOpenQuickPreview}
-          disabled={isLoading}
+          disabled={isLoading || (practice?.mode === 'exam' && practice.status === 'inProgress')}
         >
           <Eye size={15} aria-hidden="true" /> Duyệt nhanh QBank
         </button>
@@ -527,7 +541,6 @@ export function StudySetupPanel({
                   markEdited();
                   setSelectedLessons([]);
                 }}>Bỏ chọn bài</button>}
-                {unavailable.length > 0 && <p role="alert">Bài ngoài phạm vi đã chọn · {unavailable.join(', ')}. Hãy bỏ chọn bài hoặc đổi chuyên đề.</p>}
                 <div className="setup-module-grid" role="group" aria-label="Danh sách bài">
                   {availableLessons.map((lesson) => (
                     <button type="button" className="setup-module-row" key={lesson.moduleExternalId + '/' + lesson.externalId}
@@ -536,11 +549,22 @@ export function StudySetupPanel({
                         setSelectedLessons((ids) => ids.includes(lesson.externalId)
                           ? ids.filter((id) => id !== lesson.externalId) : [...ids, lesson.externalId]);
                       }}>
-                      <span>{lesson.name}</span><span>{formatViNumber(lesson.questionCount)}</span>
+                      <span className="setup-check-box" aria-hidden="true">
+                        {selectedLessons.includes(lesson.externalId) && <Check size={11} strokeWidth={2.5} />}
+                      </span>
+                      <span className="leading-snug">{lesson.name}</span>
+                      <span className="font-mono tabular-nums">{formatViNumber(lesson.questionCount)}</span>
                     </button>
                   ))}
                 </div>
               </details>
+            )}
+            {unavailable.length > 0 && (
+              <p role="alert">
+                Bài ngoài phạm vi đã chọn · {unavailable.map((id) =>
+                  catalog.modules.flatMap((m) => m.lessons).find((l) => l.externalId === id)?.name ?? id
+                ).join(', ')}. Hãy bỏ chọn bài hoặc đổi chuyên đề.
+              </p>
             )}
             <h3>Số lượng câu</h3>
             <div
@@ -692,6 +716,7 @@ export function StudySetupPanel({
             <div className="setup-summary" aria-live="polite">
               <strong>
                 {mode === 'exam' ? 'Exam' : 'Tutor'} · {scopeSummary}
+                {selectedLessons.length > 0 && ` · ${selectedLessons.length} bài`}
                 {difficultySummary} · {limitSummary}
               </strong>
               <p>
@@ -699,7 +724,8 @@ export function StudySetupPanel({
                 {mode === 'exam' && !invalidMinutes && ` · ${examMinutes} phút`}
               </p>
               <p className="panel-sub">
-                {mode === 'exam'
+                {practiceOnly ? 'Không lưu kết quả, không đổi lịch ôn. Thoát ứng dụng hoặc Android đóng tiến trình sẽ mất phiên.'
+                  : mode === 'exam'
                   ? 'Thi nghiêm ngặt, khóa bước ca tuần tự. FSRS-5 cập nhật khi nộp bài.'
                   : 'Xem giải thích và cập nhật FSRS-5 khi chấm từng câu.'}
               </p>
@@ -781,6 +807,16 @@ export function StudySetupPanel({
                 className="field-input"
               />
             </div>
+            {matching.supported && (
+              <div className="setup-part">
+                <label className="setup-toggle min-h-12">
+                  <input type="checkbox" checked={practiceOnly} onChange={(e) => setPracticeOnly(e.target.checked)} />
+                  Luyện nháp
+                </label>
+                <p className="panel-sub">{practiceBusy ? 'Mở lại và đóng phiên nháp hiện tại trước khi bắt đầu.'
+                  : practiceOnly ? 'Chỉ giữ trong bộ nhớ. Thoát ứng dụng sẽ mất phiên.' : 'Học và cập nhật FSRS'}</p>
+              </div>
+            )}
             {unsupported ? (
               <p role="alert">Phiên bản này chưa hỗ trợ bộ lọc đã chọn. Hãy đổi mẫu hoặc tải lại.</p>
             ) : available === undefined ? (
@@ -839,6 +875,7 @@ export function StudySetupPanel({
                 ? 'Đang khởi tạo…'
                 : isLoading
                   ? 'Đang tải…'
+                  : practiceOnly ? 'Bắt đầu luyện nháp'
                   : mode === 'exam'
                     ? 'Bắt đầu bài thi Exam'
                     : 'Bắt đầu phiên Tutor'}

@@ -2,6 +2,8 @@ import { type MutableRefObject, useCallback, useEffect, useRef, useState } from 
 import {
   ashApi,
   type LibraryBook,
+  type PracticeAction,
+  type PracticeResponse,
   type QBankFilterCatalog,
   type SrsRatingCode,
   type StudyCreateSessionInput,
@@ -11,6 +13,28 @@ import {
 import type { WorkbenchLaunchPreset } from './WorkbenchView';
 import { clampActiveFocusMs, useFocusStopwatch } from './useFocusStopwatch';
 import { type WorkbenchViewMode, makeOverrideIdempotencyKey } from './workbenchHelpers';
+
+const isPractice = (id: string) => id.startsWith('practice:');
+
+function practiceState(response: PracticeResponse | null, expectedId?: string) {
+  if (response?.kind !== 'practice' || !isPractice(response.state.session.id)
+    || (expectedId && response.state.session.id !== expectedId)) {
+    throw new Error('Phiên luyện nháp không còn khả dụng.');
+  }
+  return response.state;
+}
+
+// Serialize draft changes with navigation and submission, including across remounts.
+let pendingPractice = Promise.resolve();
+function practiceApply(id: string, action: PracticeAction) {
+  const result = pendingPractice.then(() => ashApi.practiceApply(id, action));
+  pendingPractice = result.then(() => undefined, () => undefined);
+  return result;
+}
+
+async function changePractice(id: string, action: PracticeAction) {
+  return practiceState(await practiceApply(id, action), id);
+}
 
 export interface UseWorkbenchSessionOptions {
   unmountedRef: MutableRefObject<boolean>;
@@ -70,6 +94,7 @@ export function useWorkbenchSession({
   const [recentSessions, setRecentSessions] = useState<StudySessionSummaryDto[]>([]);
   const [isLoadingSetup, setIsLoadingSetup] = useState<boolean>(true);
   const [isCreatingSession, setIsCreatingSession] = useState<boolean>(false);
+  const [practice, setPractice] = useState<StudySessionSummaryDto | null>(null);
   const [setupError, setSetupError] = useState<string | null>(null);
 
   // Active persistent session state
@@ -123,6 +148,12 @@ export function useWorkbenchSession({
       setCatalog(nextCatalog);
       setRecentSessions(nextSessions);
       onBooksLoadedRef.current(nextBooks);
+      if (nextCatalog.masteredCount !== undefined) {
+        await pendingPractice;
+        const open = await ashApi.practiceGetSession();
+        if (unmountedRef.current || setupSeqRef.current !== seq) return;
+        setPractice(open ? practiceState(open).session : null);
+      }
     } catch (err) {
       if (!unmountedRef.current && setupSeqRef.current === seq) {
         setSetupError(err instanceof Error ? err.message : String(err));
@@ -184,7 +215,9 @@ export function useWorkbenchSession({
       setIsSessionBusy(true);
       setSessionError(null);
       try {
-        let dto = await ashApi.studyGetSessionState(sessionId, itemOrdinal ?? null);
+        let dto = isPractice(sessionId)
+          ? await changePractice(sessionId, itemOrdinal == null ? { type: 'observeClock' } : { type: 'openItem', itemOrdinal })
+          : await ashApi.studyGetSessionState(sessionId, itemOrdinal ?? null);
         if (unmountedRef.current || sessionSeqRef.current !== seq) {
           return;
         }
@@ -193,7 +226,8 @@ export function useWorkbenchSession({
           dto.session.mode === 'tutor' &&
           dto.session.status === 'paused'
         ) {
-          dto = await ashApi.studyResumeTutorSession(sessionId);
+          dto = isPractice(sessionId) ? await changePractice(sessionId, { type: 'resume' })
+            : await ashApi.studyResumeTutorSession(sessionId);
           if (unmountedRef.current || sessionSeqRef.current !== seq) {
             return;
           }
@@ -229,7 +263,8 @@ export function useWorkbenchSession({
       }
       observeInFlightRef.current = true;
       try {
-        const dto = await ashApi.studyObserveClock(sessionId);
+        const dto = isPractice(sessionId) ? await changePractice(sessionId, { type: 'observeClock' })
+          : await ashApi.studyObserveClock(sessionId);
         if (!unmountedRef.current) {
           applySessionState(dto);
         }
@@ -291,7 +326,7 @@ export function useWorkbenchSession({
     handleObserveExamClock,
   ]);
 
-  const handleStartSession = async (input: StudyCreateSessionInput) => {
+  const handleStartSession = async (input: StudyCreateSessionInput, practiceOnly = false) => {
     if (isCreatingSession) {
       return;
     }
@@ -300,7 +335,9 @@ export function useWorkbenchSession({
     focusMsByItemRef.current = {};
     lastSessionIdRef.current = null;
     try {
-      const dto = await ashApi.studyCreateSession(input);
+      const dto = practiceOnly
+        ? practiceState(await ashApi.practiceCreateSession(input))
+        : await ashApi.studyCreateSession(input);
       if (unmountedRef.current) {
         return;
       }
@@ -356,8 +393,9 @@ export function useWorkbenchSession({
     focusMsByItemRef.current = {};
     lastSessionIdRef.current = null;
     try {
-      const dto =
-        summary.status === 'paused'
+      const dto = isPractice(summary.id)
+        ? await changePractice(summary.id, { type: summary.status === 'paused' ? 'resume' : 'observeClock' })
+        : summary.status === 'paused'
           ? await ashApi.studyResumeTutorSession(summary.id)
           : await ashApi.studyGetSessionState(summary.id);
       if (unmountedRef.current) {
@@ -419,19 +457,19 @@ export function useWorkbenchSession({
         };
       });
       void Promise.resolve(
-        ashApi.studyUpdateItemDraft(
-          currentSession.id,
-          activeItem.itemOrdinal,
-          optionOrdinal,
-          null,
-        ),
+        isPractice(currentSession.id)
+          ? changePractice(currentSession.id, {type: 'updateDraft', itemOrdinal: activeItem.itemOrdinal,
+              selectedOptionOrdinal: optionOrdinal, isFlagged: null}).then((next) => {
+              if (!unmountedRef.current && next.session.status === 'submitted') applySessionState(next);
+            })
+          : ashApi.studyUpdateItemDraft(currentSession.id, activeItem.itemOrdinal, optionOrdinal, null),
       ).catch((err) => {
         if (!unmountedRef.current) {
           setSessionError(err instanceof Error ? err.message : String(err));
         }
       });
     },
-    [currentSession, activeItem, unmountedRef],
+    [currentSession, activeItem, unmountedRef, applySessionState],
   );
 
   const handleToggleFlag = useCallback(() => {
@@ -458,18 +496,18 @@ export function useWorkbenchSession({
       };
     });
     void Promise.resolve(
-      ashApi.studyUpdateItemDraft(
-        currentSession.id,
-        activeItem.itemOrdinal,
-        null,
-        nextFlagged,
-      ),
+      isPractice(currentSession.id)
+        ? changePractice(currentSession.id, {type: 'updateDraft', itemOrdinal: activeItem.itemOrdinal,
+            selectedOptionOrdinal, isFlagged: nextFlagged}).then((next) => {
+            if (!unmountedRef.current && next.session.status === 'submitted') applySessionState(next);
+          })
+        : ashApi.studyUpdateItemDraft(currentSession.id, activeItem.itemOrdinal, null, nextFlagged),
     ).catch((err) => {
       if (!unmountedRef.current) {
         setSessionError(err instanceof Error ? err.message : String(err));
       }
     });
-  }, [currentSession, activeItem, unmountedRef]);
+  }, [currentSession, activeItem, unmountedRef, selectedOptionOrdinal, applySessionState]);
 
   const handleSubmitTutorItem = useCallback(async () => {
     if (
@@ -490,12 +528,9 @@ export function useWorkbenchSession({
     setIsSessionBusy(true);
     setSessionError(null);
     try {
-      const next = await ashApi.studySubmitTutorItem(
-        currentSession.id,
-        activeItem.itemOrdinal,
-        selectedOptionOrdinal,
-        focusMs,
-      );
+      const next = isPractice(currentSession.id)
+        ? await changePractice(currentSession.id, { type: 'submitTutor', itemOrdinal: activeItem.itemOrdinal, selectedOptionOrdinal })
+        : await ashApi.studySubmitTutorItem(currentSession.id, activeItem.itemOrdinal, selectedOptionOrdinal, focusMs);
       if (!unmountedRef.current) {
         applySessionState(next);
       }
@@ -537,11 +572,9 @@ export function useWorkbenchSession({
     setIsSessionBusy(true);
     setSessionError(null);
     try {
-      const next = await ashApi.studyLockExamCaseStep(
-        currentSession.id,
-        activeItem.itemOrdinal,
-        selectedOptionOrdinal,
-      );
+      const next = isPractice(currentSession.id)
+        ? await changePractice(currentSession.id, { type: 'lockStep', itemOrdinal: activeItem.itemOrdinal, selectedOptionOrdinal })
+        : await ashApi.studyLockExamCaseStep(currentSession.id, activeItem.itemOrdinal, selectedOptionOrdinal);
       if (!unmountedRef.current) {
         applySessionState(next);
       }
@@ -571,7 +604,10 @@ export function useWorkbenchSession({
     setIsSessionBusy(true);
     setSessionError(null);
     try {
-      if (currentSession.status === 'inProgress') {
+      if (isPractice(currentSession.id)) {
+        const next = await changePractice(currentSession.id, {type: currentSession.status === 'paused' ? 'resume' : 'pause'});
+        if (!unmountedRef.current) applySessionState(next);
+      } else if (currentSession.status === 'inProgress') {
         const summary = await ashApi.studyPauseTutorSession(currentSession.id);
         if (!unmountedRef.current) {
           setSessionState((prev) => (prev ? { ...prev, session: summary } : prev));
@@ -611,6 +647,21 @@ export function useWorkbenchSession({
       setIsSessionBusy(true);
       setSessionError(null);
       try {
+        if (isPractice(currentSession.id)) {
+          const type = currentSession.status === 'submitted' ? 'dismiss' : abandon ? 'abandon' : 'finish';
+          const result = await practiceApply(currentSession.id, {type});
+          if (unmountedRef.current) return;
+          if (result) {
+            applySessionState(practiceState(result, currentSession.id));
+          } else {
+            setPractice(null);
+            setSessionState(null);
+            lastSessionIdRef.current = null;
+            onSetupViewAbandonRef.current();
+            void loadSetupData();
+          }
+          return;
+        }
         const next = await ashApi.studyFinishOrAbandonSession(
           currentSession.id,
           abandon,
@@ -739,6 +790,7 @@ export function useWorkbenchSession({
   return {
     catalog,
     recentSessions,
+    practice,
     isLoadingSetup,
     isCreatingSession,
     setupError,

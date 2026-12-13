@@ -37,6 +37,9 @@ vi.mock('../../lib/tauriApi', () => ({
     qbankGetPreviewQuestion: vi.fn(),
     qbankGetFilterCatalog: vi.fn(),
     qbankCountMatchingQuestions: vi.fn(),
+    practiceGetSession: vi.fn().mockResolvedValue(null),
+    practiceCreateSession: vi.fn(),
+    practiceApply: vi.fn(),
     studyListSessions: vi.fn(),
     studyCreateSession: vi.fn(),
     studyGetSessionState: vi.fn(),
@@ -2104,6 +2107,36 @@ describe('WorkbenchView', () => {
         mode: 'tutor', pool: 'dueSrs', moduleExternalIds: ['MOD-1'], difficulties: [2, 5],
         questionLimit: limit, title: 'Ôn sáng', keepCaseOrder: false, shuffle: false, timeLimitSeconds: null,
       }));
+    });
+
+    it('keeps practice on separate IPC even on failure, with no rating shortcuts', async () => {
+      mockedApi.qbankGetFilterCatalog.mockResolvedValue({...FILTER_CATALOG, masteredCount: 2});
+      mockedApi.qbankCountMatchingQuestions.mockResolvedValue({matchedCount: 4, asOfEpochMs: 10});
+      const state = makeTutorState(false);
+      state.session.id = 'practice:one';
+      const graded = makeTutorState(true);
+      graded.session.id = state.session.id;
+      graded.activeItem.srs = null;
+      mockedApi.practiceCreateSession.mockRejectedValueOnce('Thiếu lệnh nháp').mockResolvedValueOnce({kind:'practice', state});
+      mockedApi.practiceApply.mockResolvedValueOnce({kind:'practice', state})
+        .mockResolvedValueOnce({kind:'practice', state: graded}).mockResolvedValueOnce(null);
+      await act(async () => { root!.render(<WorkbenchView />); });
+      await click(Array.from(container!.querySelectorAll('label')).find(l => l.textContent?.trim() === 'Luyện nháp')!);
+      await click(launch());
+      expect(container!.textContent).toContain('Thiếu lệnh nháp');
+      await click(launch());
+      expect(mockedApi.studyCreateSession).not.toHaveBeenCalled();
+      await click(container!.querySelector<HTMLButtonElement>('.option-btn')!);
+      await act(async () => { window.dispatchEvent(new KeyboardEvent('keydown', { key:'Enter' })); });
+      expect(mockedApi.practiceApply).toHaveBeenLastCalledWith('practice:one', {type:'submitTutor',itemOrdinal:1,selectedOptionOrdinal:1});
+      expect(mockedApi.studySubmitTutorItem).not.toHaveBeenCalled();
+      expect(mockedApi.studyUpdateItemDraft).not.toHaveBeenCalled();
+      expect(container!.querySelector('.rate-btn')).toBeNull();
+      await act(async () => { window.dispatchEvent(new KeyboardEvent('keydown', { key:'4' })); });
+      expect(mockedApi.srsOverrideReview).not.toHaveBeenCalled();
+      await click(button('Bỏ phiên nháp'));
+      expect(mockedApi.practiceApply).toHaveBeenLastCalledWith('practice:one', {type:'abandon'});
+      expect(mockedApi.studyFinishOrAbandonSession).not.toHaveBeenCalled();
     });
 
     it('counts intersecting lessons, ignores old responses and retries failures', async () => {

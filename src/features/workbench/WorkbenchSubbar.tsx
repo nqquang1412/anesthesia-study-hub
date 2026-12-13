@@ -169,7 +169,8 @@ export function WorkbenchSubbar({
             ) : (
               <span>
                 {currentSession.status === 'submitted'
-                  ? `Tutor · Hoàn thành (${Math.round(currentSession.scorePercent ?? 0)}%)`
+                  ? currentSession.scorePercent === null ? 'Tutor · Chưa trả lời'
+                    : `Tutor · Hoàn thành (${Math.round(currentSession.scorePercent)}%)`
                   : `Tutor · ${currentSession.answeredCount}/${currentSession.totalItems}`}
               </span>
             )}

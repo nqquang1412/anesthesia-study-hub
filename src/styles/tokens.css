@@ -2210,9 +2210,25 @@ dialog.cmd-dialog::backdrop {
     flex-shrink: 0;
   }
 
+  .practice-notice {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex: none;
+    padding: 6px 14px;
+    gap: 12px;
+    font-size: 13px;
+    color: var(--text-primary);
+    background: var(--bg-card);
+    border-inline-start: 3px solid var(--terracotta);
+  }
+  .practice-notice span { min-width: 0; overflow-wrap: anywhere; }
+  .practice-notice button { min-height: 48px; flex: none; }
   .setup-lessons summary { cursor: pointer; min-height: 48px; padding: 12px 0; font-weight: 600; }
   .setup-lessons button { min-height: 48px; }
-  .setup-lessons [role="alert"] { overflow-wrap: anywhere; color: var(--accent); }
+  .setup-lessons .setup-module-grid { max-height: min(45vh, 440px); overflow-y: auto; padding: 3px; }
+  .setup-lessons .setup-module-row { overflow-wrap: anywhere; }
+  .setup-lessons + [role="alert"] { overflow-wrap: anywhere; color: var(--accent); }
   .forecast-goal, .forecast-warnings, .forecast-goal label {
     display: flex;
     align-items: center;
