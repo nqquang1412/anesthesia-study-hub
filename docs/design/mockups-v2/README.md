@@ -11,7 +11,7 @@ Bảy ảnh dưới đây là mẫu bố cục đã duyệt. [Nguyên mẫu cũ]
 - **Wave 2** đã triển khai ảnh 06 và 07 tại `07b8fdd`. Edge đã kiểm tra ba chế độ với dữ liệu thử ở 390, 412, 768, 1280 và 1440 CSS px. Xem [phạm vi nghiệm thu](../../HANDOFF.md) trước khi thử trên ứng dụng đóng gói.
 - **Wave 3** đã triển khai ảnh 01 và phần Bàn học, Thư viện của ảnh 05 tại `942d539`. Đã kiểm tra Windows Portable và Android giả lập API 35 theo quyết định PO, gồm chọn chữ, tô sáng, mở liên kết và quay lại trên sách 649,27 MiB. Xem [bằng chứng nghiệm thu](../../HANDOFF.md).
 - **Wave 1–3** chỉ thay đổi frontend, giữ nguyên Rust, IPC và SQLite Schema v1. Trên Mobile, vùng chạm tối thiểu 48 × 48 dp. Giữ an toàn bộ gõ Telex/VNI khi dùng phím tắt.
-- **Wave 4** triển khai từng tính năng theo đặc tả riêng. Một ảnh có thể minh họa nhiều chặng, nhất là ảnh 05.
+- **Wave 4** triển khai từng tính năng theo đặc tả riêng. [Đề xuất Chặng 2](../../specs/2026-12-13-wave-4-phase-2-cross-book-fts5-design.md) cho ảnh 02 và phần tìm kiếm của ảnh 05 đang chờ PO duyệt.
 
 ## Đối chiếu theo thứ tự triển khai
 
@@ -26,6 +26,11 @@ Bảy ảnh dưới đây là mẫu bố cục đã duyệt. [Nguyên mẫu cũ]
 | [04 · OSCE và Công thức](./04-desktop-osce-crisis-calculator.jpg) | Wave 4 · Chặng 4 · `v1.3` | Danh mục, lưu đồ, công thức và banner `non-CDS` cố định | Hiển thị nguồn, cho chỉnh sửa và đồng bộ qua Drive. Dùng hệ mét (`cm`, `kg`), kể cả Devine IBW. Luôn ghi “Phục vụ học tập, không thay thế phác đồ lâm sàng” |
 
 Cài đặt, Đồng bộ & Sao lưu và Nhập học liệu dùng lại quy chuẩn bề mặt của ảnh 07. Wave 1 áp dụng trước cho nhóm Hiển thị trong Cài đặt → Chung.
+
+## Đề xuất Chặng 2 cho ảnh 02 và 05
+
+- **Ảnh 02** — Từ 1024 CSS px, danh sách trích đoạn bên trái và trang PDF bên phải. Chọn để xem trước, Enter hoặc **Mở trang** để chuyển sang trình đọc và tô tạm cụm khớp. Hiện số trang đã tải và tiến độ thực tế. Không dùng số đếm mẫu, nút lưu trích dẫn hoặc tạo ghi chú trong ảnh.
+- **Ảnh 05** — Mở Tìm nhanh bằng kính lúp. Khi khung hẹp, chuyển giữa danh sách và xem trước, giữ vị trí khi quay lại. Tách thao tác này khỏi lọc tên sách trên kệ. Không thêm OCR, EPUB hay OSCE ở Chặng 2.
 
 ## Đã triển khai sau Wave 3
 

@@ -11,7 +11,7 @@ Lập ngày 12/12/2026 · Rà soát ngày 13/12/2026 · Anesthesia Study Hub RS
 | Wave 2 | Đạt cổng frontend tại `07b8fdd` | Tổng quan và Thiết lập phiên dùng đúng dữ liệu hiện có |
 | Wave 3 | Đạt trên Windows Portable và Android giả lập tại `942d539` | Bàn học, Monitor và Thư viện giữ nguyên hành vi học và đọc PDF |
 | Sau Wave 3 | Đã triển khai trên nhánh QA | Mục tiêu ôn theo thiết bị, đếm giao bộ lọc và luyện nháp không ghi lịch sử |
-| Wave 4 | Chặng 2 → 3 → 4 | Từng chặng có đặc tả và nghiệm thu riêng theo [lộ trình hậu-v1](../specs/2026-12-11-post-v1-roadmap-and-phase1-hardening-design.md) |
+| Wave 4 | [Chặng 2 đang chờ duyệt](../specs/2026-12-13-wave-4-phase-2-cross-book-fts5-design.md) → 3 → 4 | Từng chặng có đặc tả và nghiệm thu riêng theo [lộ trình hậu-v1](../specs/2026-12-11-post-v1-roadmap-and-phase1-hardening-design.md) |
 
 ## 1. Quy chuẩn hiển thị
 
@@ -122,6 +122,8 @@ Mã P0 `62c5488` đã có trong `f841e41`. [Báo cáo nghiệm thu ngày 13/12](
 
 Mỗi chặng chỉ bắt đầu khi chặng trước đạt nghiệm thu và đặc tả riêng đã được duyệt. Giữ các yêu cầu chi tiết của [lộ trình hậu-v1](../specs/2026-12-11-post-v1-roadmap-and-phase1-hardening-design.md).
 
+[Đề xuất Chặng 2](../specs/2026-12-13-wave-4-phase-2-cross-book-fts5-design.md) dùng tìm theo cụm, xem trước không ghi vị trí đọc và mở đúng vùng khớp. Chặn cả Exam chính thức và Exam nháp. Thử nghiệm SQL trong RAM trên 13.078 trang chỉ dùng để chọn cách tìm. Cổng nghiệm thu yêu cầu đo lại với cache trên đĩa và ứng dụng đóng gói.
+
 | Chặng và mockup | Phạm vi | Bằng chứng nghiệm thu cần có |
 | --- | --- | --- |
 | Chặng 2 · `v1.1` · [02](./mockups-v2/02-desktop-cross-book-search-modal.jpg), [05](./mockups-v2/05-mobile-android-3screen-showcase.jpg) | Mở rộng [Tìm nhanh](../../src/app/CommandPalette.tsx) với Cross-Book FTS5, xem trước và mở đúng trang trong 6 giáo trình | Tìm tiếng Việt có và không dấu, tiếp tục lập chỉ mục sau gián đoạn. Cache `pdf_search_cache.sqlite` tái tạo riêng trong thư mục DB cục bộ, loại khỏi sao lưu và Drive |
@@ -137,6 +139,7 @@ Mỗi Wave dùng nhánh riêng và các commit tách biệt. Ghi kết quả, m�
 | Wave 1 | `npx tsc --noEmit` và toàn bộ Vitest. Kiểm tra tương phản chữ và nút ở ba chế độ trên Tổng quan, Bàn học, Thư viện, Thẻ ghi nhớ và Cài đặt. Thử lưu, tải lại, bộ nhớ bị chặn, đổi tab Đồng bộ, mở lại Học liệu và phím tắt khi gõ Telex/VNI. PO duyệt Windows Portable và Android giả lập API 35 ngày 13/12. Chỉ đổi theme mới làm đổi cờ status/navigation bar |
 | Wave 2 | Chạy lại TypeScript, Vitest, tập trung `DashboardView.test.tsx` và `WorkbenchView.test.tsx`. Thử heatmap 84/182 ngày khi hôm nay là thứ Hai và Chủ nhật, 7 ngày có quá hạn, kho trống, hơn 20 MCQ đến hạn, preset tùy chỉnh, lọc thiếu câu và không có kết quả. Kiểm tra Desktop ≥ 1280px và Mobile 390–412dp |
 | Wave 3 | `cargo test --workspace`, `cargo clippy --workspace --all-targets -- -D warnings`, TypeScript và Vitest gồm `PdfReaderPane.test.tsx`. Thử Tutor, Exam, ca tuần tự và câu có/không có sinh hiệu. Mở và tương tác Windows Portable, kiểm tra APK trên Android giả lập API 35 theo quyết định PO, không tràn ngang, vùng chạm điều khiển ≥ 48 dp (132 px ở 440 dpi, 126 px ở 420 dpi). Trên PDF 649,27 MiB thử chọn chữ, highlight, mở liên kết và quay lại |
+| Wave 4 · Chặng 2 (đề xuất) | Theo [Mục 7 của đặc tả](../specs/2026-12-13-wave-4-phase-2-cross-book-fts5-design.md), đo p95 Rust dưới 15 ms gồm trích đoạn, sao lưu tự động dưới 1 giây, thử tiếp tục lập chỉ mục, thay kho, cách ly Exam, mở đúng vùng và kiểm tra cache không vào ZIP hoặc Drive trên kho 6 sách |
 | Trước phát hành | Kiểm tra lại ba chế độ, hai thanh hệ thống, vùng chạm, Học liệu và bộ gõ trên Android thật. Làm theo quy trình build trong HANDOFF, chạy `verify-slice4-release.ps1` đạt `SLICE4_VERIFY_PASS=True`. Kiểm tra APK cả hai ABI bằng `apksigner verify`, căn chỉnh 16 KiB, quyền Android, không lộ Desktop Client Secret, không có CDN/font ngoài. Thử học và đọc khi mất mạng |
 
 **Khi có lỗi**

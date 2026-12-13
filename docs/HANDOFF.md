@@ -1,6 +1,6 @@
 # Handoff, Quy trình Kỹ thuật & TODO List — Anesthesia Study Hub RS
 
-> **Cập nhật ngày 13/12/2026** · Đã triển khai ba tính năng [sau Wave 3](./specs/2026-12-13-post-wave-3-study-filters-goals-and-practice-design.md) đến `6589a04`. Tiếp theo là đặc tả Cross-Book FTS5 của Wave 4, Chặng 2. Bản phát hành hiện tại vẫn là Wave 0.
+> **Cập nhật ngày 13/12/2026** · Đã triển khai ba tính năng [sau Wave 3](./specs/2026-12-13-post-wave-3-study-filters-goals-and-practice-design.md) đến `6589a04`. [Đặc tả Cross-Book FTS5](./specs/2026-12-13-wave-4-phase-2-cross-book-fts5-design.md) của Wave 4, Chặng 2 đang chờ PO duyệt. Bản phát hành hiện tại vẫn là Wave 0.
 > **Ngôn ngữ làm việc (`PO-20`):** Trao đổi & tài liệu tiếng Việt; giữ nguyên thuật ngữ y khoa và định danh kỹ thuật tiếng Anh (`FSRS-5`, `SAF`, `PDFium`, `OAuth`, `non-CDS`, v.v.).  
 > **Mục đích:** Tài liệu bàn giao sống để Codex hoặc bất kỳ AI agent / kỹ sư nào mở repo lên là nắm ngay hiện trạng, cách build/test an toàn, các bug đang mở và thứ tự việc cần làm.
 
@@ -11,6 +11,12 @@
 - **Mốc mã nguồn P0** trên nhánh `codex/wave-0-p0` là `62c5488`, tách từ `main` tại `26e6edb`. Bản build dùng mã nguồn của mốc này trước khi tạo commit.
 - **Nhánh phát hành** là `main` tại `f841e41` khi rà soát ngày 13/12. Mã Wave 1 ở `0084f62` trên `feat/ui-v2-wave-1-tokens`, đã bao gồm P0. Chưa đưa Wave 1 lên `main`.
 - **Tag & Phiên bản:** Tag gần nhất `v0.1.0`; `version` trong `package.json`, `src-tauri/Cargo.toml` và `src-tauri/tauri.conf.json` vẫn giữ nguyên `"0.1.0"` theo quyết định hiện tại của Product Owner (`PO`).
+
+### Wave 4 · Chặng 2 · Bản đề xuất Cross-Book FTS5
+
+Nhánh `codex/wave-4-cross-book-spec` tách từ `7b3a98e`. Đã đối chiếu ảnh 02 và 05, luồng Tìm nhanh, PDFium, Exam thật và nháp, sao lưu và khôi phục. [Đặc tả chờ duyệt](./specs/2026-12-13-wave-4-phase-2-cross-book-fts5-design.md) đề xuất tìm theo cụm, xem trước không ghi tiến độ và đo p95 phía Rust gồm trích đoạn. Chưa thay đổi ứng dụng, build hay phát hành.
+
+Thử SQL trong RAM trên bản sao QA của 6 PDF, 13.078 trang. Cả `te tuy song` và `tê tủy sống` đều khớp 622 trang theo cụm. Xem cách đo và giới hạn ở Mục 6 của đặc tả. Bằng chứng cục bộ trong `target/w4-spec/`. Chưa nghiệm thu hiệu năng trên Windows hoặc Android.
 
 ### Sau Wave 3 · Mục tiêu ôn, bộ lọc và luyện nháp · `6589a04`
 
@@ -301,7 +307,8 @@ Theo [hệ thống thiết kế và cổng nghiệm thu](./design/2026-12-12-ui-
 - [x] **Sau Wave 3 — Soạn [đặc tả nghiệp vụ](./specs/2026-12-13-post-wave-3-study-filters-goals-and-practice-design.md).** Đã mô tả hợp đồng dữ liệu, tương thích ngược, tác động đến đồng bộ, tình huống kiểm thử và hoàn tác.
 - [x] **Duyệt đặc tả sau Wave 3.** PO đã duyệt cách đếm, mục tiêu, vòng đời nháp và IPC.
 - [x] **Triển khai và kiểm tra ba tính năng.** Đã hoàn thành mục tiêu ôn, lọc theo bài và “Đã thành thạo”, đếm tổ hợp, luyện nháp Tutor/Exam. Xem Mục 1 để biết phạm vi QA.
-- [ ] **Tiếp theo** — Soạn và duyệt đặc tả Cross-Book FTS5 trước khi triển khai Chặng 2. Giữ cổng kiểm tra Android thật trước phát hành.
+- [x] **Soạn [đặc tả Cross-Book FTS5](./specs/2026-12-13-wave-4-phase-2-cross-book-fts5-design.md)** và thử truy vấn trên bản sao 6 giáo trình.
+- [ ] **Tiếp theo** — PO duyệt phạm vi tìm theo cụm, xem trước, cache và phép đo hiệu năng trước khi triển khai Chặng 2 theo Mục 7. Giữ cổng kiểm tra Android thật trước phát hành.
 
 ### P2 — Wave 4 theo lộ trình hậu-v1
 
