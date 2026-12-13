@@ -283,7 +283,7 @@ export function MobileEvidenceSheet({
         aria-labelledby={titleId}
         aria-hidden={!isOpen}
         inert={!isOpen ? true : undefined}
-        className={`bottom-sheet ${isOpen ? 'is-open' : ''}`}
+        className={`bottom-sheet evidence-sheet ${isOpen ? 'is-open' : ''}`}
         style={{
           overscrollBehavior: 'contain',
           transform: isOpen && dragOffsetPx > 0 ? `translateY(${dragOffsetPx}px)` : undefined,
@@ -294,7 +294,12 @@ export function MobileEvidenceSheet({
           onPointerDown={handleDragStart}
           onPointerMove={handleDragMove}
           onPointerUp={handleDragEnd}
-          onPointerCancel={handleDragEnd}
+          onPointerCancel={() => {
+            dragStartYRef.current = null;
+            dragPointerIdRef.current = null;
+            setIsDragging(false);
+            setDragOffsetPx(0);
+          }}
           className="flex shrink-0 flex-col border-b px-4 pb-2.5 pt-1"
           style={{
             borderColor: 'var(--border)',
@@ -312,7 +317,7 @@ export function MobileEvidenceSheet({
               <div className="min-w-0 flex-1">
                 <h2
                   id={titleId}
-                  className="truncate text-sm font-medium"
+                  className="line-clamp-2 break-words text-sm font-medium"
                   style={{ color: 'var(--text-primary)' }}
                 >
                   {sheetTitle}
@@ -333,7 +338,7 @@ export function MobileEvidenceSheet({
                 <button
                   type="button"
                   onClick={handleOpenInLibraryClick}
-                  className="ghost-btn min-h-12 px-2.5 text-xs"
+                  className="ghost-btn min-h-12 min-w-12 px-2 text-xs"
                   aria-label="Mở sách trong Thư viện"
                 >
                   <ExternalLink size={14} aria-hidden="true" />
@@ -347,14 +352,14 @@ export function MobileEvidenceSheet({
                 aria-label="Đóng khung bằng chứng PDF"
               >
                 <X size={15} aria-hidden="true" />
-                <span>Đóng</span>
+                <span className="sr-only">Đóng</span>
               </button>
             </div>
           </div>
         </div>
 
         <div
-          className="flex min-h-0 flex-1 flex-col overflow-y-auto p-3"
+          className="flex min-h-0 flex-1 flex-col overflow-y-auto p-2"
           style={{ overscrollBehavior: 'contain' }}
         >
           {!isOpen || !target ? null : bookError ? (

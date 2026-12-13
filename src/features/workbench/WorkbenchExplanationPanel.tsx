@@ -68,7 +68,7 @@ export function WorkbenchExplanationPanel({
   const citationSources = referenceSource ? splitCitationSources(referenceSource) : [];
 
   return (
-    <div className="explain-pane">
+    <div className="explain-pane ash-paper-surface">
       <div className="flex flex-wrap items-center justify-between gap-2">
         {verdict ? (
           <div className="flex flex-wrap items-center gap-2">

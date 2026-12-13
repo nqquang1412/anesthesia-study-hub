@@ -85,7 +85,21 @@ export function DashboardView({
     setError(null);
     try {
       const tzOffsetMinutes = -new Date().getTimezoneOffset();
-      const data = await ashApi.dashboardGetSnapshot(tzOffsetMinutes);
+      // Với kho lớn, WebView Android có thể mở trước khi Tauri đăng ký AppState.
+      // Chỉ thử lại lệnh đọc khi chính Tauri báo trạng thái chưa sẵn sàng.
+      let data: DashboardSnapshot;
+      for (let attempt = 0; ; attempt++) {
+        try {
+          data = await ashApi.dashboardGetSnapshot(tzOffsetMinutes);
+          break;
+        } catch (err) {
+          if (attempt >= 4 || !String(err).includes('state not managed for field `state`')) {
+            throw err;
+          }
+          await new Promise((resolve) => setTimeout(resolve, 250 * 2 ** attempt));
+          if (unmountedRef.current || reqSeqRef.current !== reqSeq) return;
+        }
+      }
       if (unmountedRef.current || reqSeqRef.current !== reqSeq) {
         return;
       }

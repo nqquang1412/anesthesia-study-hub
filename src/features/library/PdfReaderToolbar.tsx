@@ -111,14 +111,16 @@ export function PdfReaderToolbar({
     <>
       {/* Reader Toolbar */}
       <div
-        className={`flex flex-wrap items-center justify-between gap-2 border-b ${compact ? 'px-3 py-2' : 'px-4 py-2.5'}`}
+        role="group"
+        aria-label="Công cụ đọc PDF"
+        className={`pdf-toolbar flex flex-wrap items-center justify-between gap-2 border-b ${compact ? 'px-3 py-2' : 'px-4 py-2.5'}`}
         style={{
           borderColor: 'var(--border)',
           backgroundColor: 'var(--bg-recessed)',
         }}
       >
         {/* Page navigation + jump */}
-        <div className="flex flex-wrap items-center gap-1.5">
+        <div className="pdf-navigation flex flex-wrap items-center gap-1.5">
           {toolbarLeftSlot}
           {navBackStack.length > 0 && (
             <button
@@ -187,7 +189,7 @@ export function PdfReaderToolbar({
               }}
             />
             <span
-              className="font-mono tabular-nums text-xs"
+              className="pdf-page-count font-mono tabular-nums text-xs"
               style={{ color: 'var(--text-muted)' }}
             >
               / {pageCount}
@@ -214,9 +216,9 @@ export function PdfReaderToolbar({
         </div>
 
         {/* Zoom + Bookmark + Ctrl+F */}
-        <div className="flex flex-wrap items-center gap-1.5">
+        <div className="pdf-actions flex flex-wrap items-center gap-1.5">
           <div
-            className="flex items-center gap-1"
+            className="pdf-zoom flex items-center gap-1"
             title="Giữ Ctrl + lăn chuột để phóng to/thu nhỏ"
           >
             <button
@@ -235,6 +237,22 @@ export function PdfReaderToolbar({
               <ZoomOut size={15} aria-hidden="true" />
             </button>
 
+            <select
+              className="pdf-zoom-select font-mono tabular-nums"
+              aria-label="Tỷ lệ thu phóng PDF"
+              value={scalePermille}
+              onChange={(event) => onChangeScale(Number(event.target.value))}
+            >
+              {(scalePermille - MIN_SCALE_PERMILLE) % SCALE_STEP_PERMILLE !== 0 && (
+                <option value={scalePermille}>{Math.round(scalePermille / 10)}%</option>
+              )}
+              {Array.from(
+                { length: (MAX_SCALE_PERMILLE - MIN_SCALE_PERMILLE) / SCALE_STEP_PERMILLE + 1 },
+                (_, index) => MIN_SCALE_PERMILLE + index * SCALE_STEP_PERMILLE,
+              ).map((scale) => (
+                <option key={scale} value={scale}>{scale / 10}%</option>
+              ))}
+            </select>
             {ZOOM_PRESETS.map((preset) => {
               const active = scalePermille === preset;
               return (
@@ -366,7 +384,7 @@ export function PdfReaderToolbar({
       {bookmarkPopoverOpen && (
         <form
           onSubmit={onSaveBookmark}
-          className="flex flex-wrap items-center gap-2 border-b px-4 py-2"
+          className="pdf-bookmark-form flex flex-wrap items-center gap-2 border-b px-4 py-2"
           style={{
             borderColor: 'var(--border)',
             backgroundColor: 'var(--bg-sidebar)',

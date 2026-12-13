@@ -40,7 +40,7 @@ export function BedsideVitalsBar({ vitals }: BedsideVitalsBarProps) {
     return [{ key: field.key, label: field.label, value: trimmed }];
   });
 
-  const labs = vitals.abgOrLabs ?? [];
+  const labs = (vitals.abgOrLabs ?? []).filter(({ label, value }) => label.trim() && value.trim());
 
   if (scalarEntries.length === 0 && labs.length === 0) {
     return null;
@@ -48,42 +48,19 @@ export function BedsideVitalsBar({ vitals }: BedsideVitalsBarProps) {
 
   return (
     <section className="monitor-bar" aria-label="Dải sinh hiệu lâm sàng">
-      <div className="monitor-top">
-        <div className="vitals-row">
-          {scalarEntries.map((entry) => (
-            <span key={entry.key} className="vital-chip">
-              <span className="vital-k">{entry.label}</span>
-              <span className="vital-v">{entry.value}</span>
-            </span>
+      {scalarEntries.length > 0 && (
+        <dl className="vitals-row">
+          {scalarEntries.map(({ key, label, value }) => (
+            <div key={key} className="vital-chip" data-vital={key}>
+              <dt className="vital-k">{label}</dt>
+              <dd className="vital-v">{value}</dd>
+            </div>
           ))}
-        </div>
-
-        <svg width="96" height="24" viewBox="0 0 96 24" aria-hidden="true">
-          <line
-            x1="0"
-            y1="20"
-            x2="96"
-            y2="20"
-            stroke="var(--border)"
-            strokeWidth="1"
-            strokeDasharray="2 2"
-          />
-          <path
-            d="M2 20 L10 20 C12 20 13 8 15 7 L29 4.5 C30 4.5 31 20 33 20 L42 20 C44 20 45 7 47 6 L61 3.5 C62 3.5 63 20 65 20 L74 20 C76 20 77 6 79 5 L94 2.5"
-            fill="none"
-            stroke="var(--accent)"
-            strokeWidth="1.5"
-            strokeLinecap="round"
-            strokeLinejoin="round"
-          />
-        </svg>
-      </div>
+        </dl>
+      )}
 
       {labs.length > 0 && (
-        <div
-          className="flex flex-wrap items-baseline gap-x-4 gap-y-1.5 border-t pt-2 text-xs"
-          style={{ borderColor: 'var(--border)' }}
-        >
+        <div className="monitor-labs">
           <span className="vital-k">Khí máu / Xét nghiệm</span>
           {labs.map((row, idx) => {
             const flag = row.flag.trim();
@@ -91,7 +68,7 @@ export function BedsideVitalsBar({ vitals }: BedsideVitalsBarProps) {
             return (
               <span
                 key={`${row.label}-${idx}`}
-                className="inline-flex items-baseline gap-1.5"
+                className="inline-flex flex-wrap items-baseline gap-1.5"
                 {...(!neutral ? { 'data-abg-flag': flag } : {})}
               >
                 <span className="font-mono tabular-nums" style={{ color: 'var(--text-primary)' }}>

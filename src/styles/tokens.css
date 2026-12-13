@@ -753,7 +753,7 @@
   width: 100%;
 }
 
-/* Mobile Floating Thumb Pill & 72% Bottom Evidence Sheet */
+/* Mobile Floating Thumb Pill & Bottom Evidence Sheet */
 .floating-pill {
   position: fixed;
   left: 16px;
@@ -972,6 +972,45 @@ dialog.cmd-dialog::backdrop {
 .cmd-row.is-active {
   background: var(--bg-raised);
   border-color: var(--border-strong);
+}
+
+/* Dùng chiều rộng của khung đọc, kể cả trong Split View và bảng dẫn chứng. */
+.pdf-reader { container-type: inline-size; }
+.pdf-toolbar { flex-shrink: 0; }
+.pdf-toolbar button:not(:disabled):hover { box-shadow: inset 0 0 0 1px var(--accent); }
+.pdf-reader :is(input, select):focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.pdf-zoom-select { display: none; }
+.pdf-navigation form { min-width: 0; }
+.pdf-page-count { overflow-wrap: anywhere; }
+@container (max-width: 700px) {
+  .pdf-toolbar { padding: 6px; gap: 4px; }
+  .pdf-navigation, .pdf-actions { width: 100%; justify-content: center; gap: 4px; }
+  .pdf-actions button > span,
+  .pdf-zoom [data-zoom-preset],
+  .pdf-zoom [data-testid="pdf-custom-zoom-badge"],
+  .pdf-zoom > span { display: none; }
+  .pdf-zoom-select {
+    display: block;
+    font-size: 12px;
+    min-height: 36px;
+    padding: 0 4px;
+    border-radius: 8px;
+    background: var(--bg-card);
+    color: var(--text-primary);
+    border: 1px solid var(--border-strong);
+  }
+  .pdf-bookmark-form input { flex-basis: 75%; }
+  .pdf-navigation [data-testid="pdf-nav-back-btn"] { justify-content: center; }
+  .pdf-navigation [data-testid="pdf-nav-back-btn"] span { display: none; }
+}
+@media (max-width: 767.98px) {
+  .pdf-reader .pdf-bookmark-form, .pdf-reader .pdf-search-bar { max-height: 50%; overflow-y: auto; flex-shrink: 0; }
+  .pdf-zoom-select { min-height: 48px; min-width: 48px; }
+  .pdf-reader [data-testid="pdf-selection-popover"] { width: max-content; border-radius: 16px; justify-content: center; }
+  .evidence-sheet:not(.is-open) { visibility: hidden; transition: transform 280ms var(--ease), visibility 0s 280ms; }
+  .evidence-sheet { height: min(86dvh, calc(100dvh - env(safe-area-inset-top, 0px))); }
+  .evidence-sheet h2 { overflow-wrap: anywhere; }
+  .library-shelf .secondary-btn { white-space: normal; height: auto; max-width: 100%; }
 }
 
 /* PDF 5-Color Highlight & Search Overlay Tokens */
@@ -1204,10 +1243,11 @@ dialog.cmd-dialog::backdrop {
     align-items: center;
     justify-content: space-between;
     gap: 12px;
-    flex-wrap: nowrap;
-    overflow-x: auto;
+    flex-wrap: wrap;
     flex-shrink: 0;
   }
+
+  .workbench-subbar > :last-child { min-width: 0; max-width: 100%; }
 
   .workbench-body {
     display: flex;
@@ -1313,7 +1353,7 @@ dialog.cmd-dialog::backdrop {
   }
 
   .desk-pane {
-    padding: 20px 24px 32px;
+    padding: 14px;
     overflow-y: auto;
     min-width: 320px;
     min-height: 0;
@@ -1321,8 +1361,12 @@ dialog.cmd-dialog::backdrop {
 
   .desk-content {
     width: 100%;
-    max-width: 68ch;
+    max-width: 76ch;
     margin: 0 auto;
+    padding: clamp(16px, 2vw, 28px);
+    border: 1px solid var(--surface-paper-border);
+    border-radius: 12px;
+    overflow-wrap: anywhere;
     display: flex;
     flex-direction: column;
     gap: 16px;
@@ -1349,12 +1393,18 @@ dialog.cmd-dialog::backdrop {
   }
 
   .split-pane {
+    container-type: inline-size;
     background: var(--bg-sidebar);
     display: flex;
     flex-direction: column;
     min-width: 320px;
     min-height: 0;
   }
+
+  .split-head > :first-child { flex: 1; }
+  .split-head button { min-width: 0; white-space: nowrap; }
+  .split-head button[aria-pressed="true"] { border-color: var(--terracotta); }
+  .split-head button span { overflow: hidden; text-overflow: ellipsis; }
 
   .split-head {
     height: 42px;
@@ -1368,6 +1418,13 @@ dialog.cmd-dialog::backdrop {
     flex-shrink: 0;
   }
 
+  @container (max-width: 520px) {
+    .split-head { padding-inline: 6px; gap: 4px; }
+    .split-head button { padding-inline: 6px; }
+    .split-head button[aria-pressed] { max-width: 32%; }
+    .split-library-label { display: none; }
+  }
+
   .split-body {
     padding: 20px 24px 32px;
     overflow-y: auto;
@@ -1378,8 +1435,17 @@ dialog.cmd-dialog::backdrop {
     min-height: 0;
   }
 
+  .split-body[data-tab="pdf"],
+  .split-body[data-tab="explanation"] { padding: 14px; }
+
+  .split-body > .explain-pane {
+    padding: 20px;
+    border-radius: 12px;
+    border: 1px solid var(--surface-paper-border);
+  }
+
   .monitor-bar {
-    background: var(--bg-card);
+    background: var(--bg-recessed);
     border: 1px solid var(--border);
     border-radius: 12px;
     padding: 12px 16px;
@@ -1388,27 +1454,29 @@ dialog.cmd-dialog::backdrop {
     gap: 8px;
   }
 
-  .monitor-top {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 16px;
-    flex-wrap: wrap;
-  }
-
-  .vitals-row {
+  .vitals-row,
+  .monitor-labs {
     display: flex;
     flex-wrap: wrap;
-    gap: 16px;
+    gap: 8px 18px;
     align-items: baseline;
   }
+
+  .monitor-labs { font-size: 12px; }
+  .vitals-row + .monitor-labs { border-top: 1px solid var(--border); padding-top: 8px; }
 
   .vital-chip {
-    display: inline-flex;
+    display: flex;
+    flex-wrap: wrap;
     align-items: baseline;
-    gap: 6px;
-    font-size: 13px;
+    gap: 2px 6px;
+    font-size: 14px;
   }
+
+  .vital-chip[data-vital="hr"] .vital-v { color: var(--ok); }
+  .vital-chip[data-vital="spo2"] .vital-v,
+  .vital-chip[data-vital="rr"] .vital-v { color: var(--info); }
+  .vital-chip[data-vital="etco2"] .vital-v { color: var(--warn); }
 
   .vital-k {
     color: var(--text-muted);
@@ -1454,7 +1522,7 @@ dialog.cmd-dialog::backdrop {
     transition: background-color 150ms var(--ease), border-color 150ms var(--ease), opacity 150ms var(--ease);
   }
 
-  .option-btn:hover:not(:disabled) {
+  .option-btn:hover:not(:disabled, .is-selected) {
     background: var(--bg-raised);
     border-color: var(--border-strong);
   }
@@ -1477,15 +1545,15 @@ dialog.cmd-dialog::backdrop {
   }
 
   .option-btn.is-selected {
-    background: var(--active-pill-bg);
-    border-color: var(--accent);
+    background: var(--accent-soft);
+    border-color: var(--terracotta);
     box-shadow: var(--active-pill-shadow);
   }
 
   .option-btn.is-selected .option-badge {
-    border-color: var(--accent);
-    background: var(--accent-soft);
-    color: var(--text-primary);
+    border-color: var(--btn-primary-bg);
+    background: var(--btn-primary-bg);
+    color: var(--btn-primary-fg);
   }
 
   .option-btn.is-correct {
@@ -1495,7 +1563,7 @@ dialog.cmd-dialog::backdrop {
 
   .option-btn.is-correct .option-badge {
     border-color: var(--ok);
-    background: var(--ok-soft);
+    background: var(--bg-card);
     color: var(--ok);
   }
 
@@ -1511,7 +1579,7 @@ dialog.cmd-dialog::backdrop {
   }
 
   .option-btn.is-struck {
-    opacity: 0.46;
+    color: var(--text-muted);
   }
 
   .option-btn.is-struck .option-text {
@@ -1531,14 +1599,16 @@ dialog.cmd-dialog::backdrop {
   }
 
   .explain-pane {
+    min-width: 0;
+    overflow-wrap: anywhere;
     display: flex;
     flex-direction: column;
     gap: 16px;
   }
 
   .explain-takeaway {
-    border-left: 3px solid var(--border-strong);
-    background: var(--bg-card);
+    border-left: 3px solid var(--terracotta);
+    background: var(--bg-recessed);
     border-radius: 0 8px 8px 0;
     padding: 12px 14px;
     display: flex;
@@ -1645,7 +1715,7 @@ dialog.cmd-dialog::backdrop {
     min-width: 0;
   }
 
-  .rate-btn:hover {
+  .rate-btn:hover:not(:disabled) {
     border-color: var(--border-strong);
     background: var(--bg-raised);
   }
@@ -1829,9 +1899,13 @@ dialog.cmd-dialog::backdrop {
     }
 
     .workbench-subbar {
-      padding: 8px 12px;
+      padding: 6px 10px;
       flex-wrap: wrap;
+      gap: 4px;
     }
+
+    .workbench-subbar button,
+    .workbench-action-bar button { padding-inline: 8px; gap: 4px; }
 
     .workbench-body {
       flex-direction: column;
@@ -1865,7 +1939,7 @@ dialog.cmd-dialog::backdrop {
 
     .desk-pane,
     .split-body {
-      padding: 16px;
+      padding: 8px;
       min-width: 0;
     }
 
@@ -1873,12 +1947,31 @@ dialog.cmd-dialog::backdrop {
       min-width: 0;
     }
 
+    .desk-content { padding: 14px; gap: 14px; }
+    .desk-content .term-link, .citation-card-btn { min-height: 48px; min-width: 48px; }
+    .citation-card-btn { align-items: center; }
+    .monitor-bar, .explanation-box { padding: 12px; }
+    .vitals-row { gap: 6px 14px; }
+    .vital-chip { font-size: 13px; }
+    .option-btn { padding: 10px; gap: 8px; }
+
+    /* AppShell đã chừa chỗ cho thanh điều hướng dưới. */
     .workbench-action-bar {
-      padding: 10px 14px calc(80px + env(safe-area-inset-bottom, 0px));
+      padding: 6px 10px;
+      gap: 6px;
+      justify-content: center;
     }
 
-    .workbench-action-bar.is-strict-exam {
-      padding-bottom: 12px;
+    .workbench-action-bar > div { max-width: 100%; justify-content: center; }
+    .fsrs-row--dock {
+      width: 100%;
+      display: grid;
+      gap: 4px;
+    }
+    .fsrs-row--dock .rate-btn { flex-direction: column; font-size: 11px; padding: 4px 2px; gap: 2px; }
+    .fsrs-row--dock .rate-btn span { white-space: normal; overflow-wrap: anywhere; }
+    @media (max-height: 600px) {
+      .workbench-subbar, .workbench-action-bar { max-height: 26dvh; overflow-y: auto; }
     }
 
     .option-btn,
@@ -2647,7 +2740,8 @@ dialog.cmd-dialog::backdrop {
   .ash-view-stage {
     height: 100%;
     min-height: 0;
-    animation: ashViewEnter 180ms var(--ease) both;
+    /* Không giữ transform sau hiệu ứng để bảng dẫn chứng bám đúng viewport. */
+    animation: ashViewEnter 180ms var(--ease);
   }
 
   .ash-crumb-enter {
@@ -2665,11 +2759,14 @@ dialog.cmd-dialog::backdrop {
   }
 
   /* Visual Bookshelf Cover Gallery */
+  .library-shelf { overflow-wrap: anywhere; }
+  .library-shelf > * { flex-shrink: 0; }
+  .book-cover-card[data-recent] { border-color: var(--terracotta); }
   .bookshelf-grid {
     display: grid;
     grid-template-columns: repeat(auto-fill, minmax(176px, 1fr));
     gap: 18px;
-    align-items: start;
+    align-items: stretch;
   }
 
   .book-cover-card {
@@ -2689,6 +2786,7 @@ dialog.cmd-dialog::backdrop {
   }
 
   .book-cover-trigger {
+    flex: 1;
     display: flex;
     flex-direction: column;
     gap: 10px;
@@ -2701,6 +2799,7 @@ dialog.cmd-dialog::backdrop {
   }
 
   .book-cover-frame {
+    flex-shrink: 0;
     position: relative;
     width: 100%;
     aspect-ratio: 3 / 4;

@@ -94,7 +94,10 @@ export function usePdfReaderShortcuts({
     const onCompositionEnd = () => setComposingState(false);
 
     const onKeyDown = (event: KeyboardEvent) => {
-      if (isGlobalChordShortcut(event, 'f', composingRef.current)) {
+      if (
+        isGlobalChordShortcut(event, 'f', composingRef.current) &&
+        !shouldIgnoreGlobalShortcut(event, document.activeElement, composingRef.current)
+      ) {
         event.preventDefault();
         clearNativeSelection();
         setSearchOpen(true);

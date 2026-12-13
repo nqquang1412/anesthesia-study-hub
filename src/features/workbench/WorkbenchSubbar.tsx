@@ -178,7 +178,7 @@ export function WorkbenchSubbar({
       )}
 
       {/* Right Controls (honoring Strict Exam Isolation) */}
-      <div className="flex shrink-0 items-center gap-1.5">
+      <div className="flex flex-wrap items-center gap-1 md:gap-1.5">
         {hasCluesAvailable && (
           <button
             type="button"
@@ -228,7 +228,7 @@ export function WorkbenchSubbar({
             title="Tạo thẻ Cloze (C)"
           >
             <Layers size={14} aria-hidden="true" />
-            <span>Tạo Cloze</span>
+            <span className="sr-only md:not-sr-only">Tạo Cloze</span>
           </button>
         )}
 
@@ -239,18 +239,19 @@ export function WorkbenchSubbar({
                 <button
                   type="button"
                   disabled={isSessionBusy}
+                  title={currentSession.status === 'paused' ? 'Tiếp tục' : 'Tạm dừng'}
                   onClick={onPauseOrResumeTutor}
                   className="ghost-btn min-h-12 md:h-8 md:min-h-8"
                 >
                   {currentSession.status === 'paused' ? (
                     <>
                       <Play size={14} aria-hidden="true" />
-                      <span>Tiếp tục</span>
+                      <span className="sr-only md:not-sr-only">Tiếp tục</span>
                     </>
                   ) : (
                     <>
                       <Pause size={14} aria-hidden="true" />
-                      <span>Tạm dừng</span>
+                      <span className="sr-only md:not-sr-only">Tạm dừng</span>
                     </>
                   )}
                 </button>

@@ -504,7 +504,7 @@ export function WorkbenchView({
         </div>
       )}
 
-      {/* Mobile 72% Bottom Evidence Sheet (< 768px, locked in Strict Exam) */}
+      {/* Mobile Bottom Evidence Sheet (< 768px, locked in Strict Exam) */}
       {!isDesktop && !isStrictExam && (
         <MobileEvidenceSheet
           isOpen={evidence.mobileSheetOpen}

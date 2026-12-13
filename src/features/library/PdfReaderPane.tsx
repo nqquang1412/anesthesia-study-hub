@@ -309,7 +309,7 @@ export function PdfReaderPane({
     <section
       aria-label={`Trình đọc PDF: ${book.title}`}
       data-scale-permille={viewport.scalePermille}
-      className="relative flex h-full min-h-0 flex-col overflow-hidden rounded-xl border"
+      className="pdf-reader relative flex h-full min-h-0 min-w-0 flex-col overflow-hidden rounded-xl border"
       style={{
         backgroundColor: 'var(--bg-card)',
         borderColor: 'var(--border)',
@@ -406,7 +406,7 @@ export function PdfReaderPane({
       <div
         ref={scrollContainerRef}
         onScroll={viewport.handleScroll}
-        className="min-h-0 flex-1 overflow-auto p-3 md:p-4"
+        className="ash-paper-surface min-h-0 flex-1 overflow-auto p-3 md:p-4"
         style={{ backgroundColor: 'var(--bg-recessed)' }}
       >
         <div

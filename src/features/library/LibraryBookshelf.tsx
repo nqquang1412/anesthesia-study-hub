@@ -141,7 +141,7 @@ export function LibraryBookshelf({
   return (
     <div
       data-testid="library-bookshelf"
-      className="mx-auto flex h-full min-h-0 w-full max-w-6xl flex-col gap-4 overflow-y-auto p-4 pb-28 md:p-6 md:pb-8"
+      className="library-shelf mx-auto flex h-full min-h-0 w-full max-w-6xl flex-col gap-4 overflow-y-auto p-4 pb-28 md:p-6 md:pb-8"
     >
       {/* Header + Search + Import */}
       <div
@@ -152,7 +152,7 @@ export function LibraryBookshelf({
         }}
       >
         <div className="flex flex-col gap-1">
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
             <BookOpen size={18} style={{ color: 'var(--accent)' }} aria-hidden="true" />
             <h1 className="m-0 text-base font-semibold" style={{ color: 'var(--text-primary)' }}>
               Tủ sách PDF
@@ -172,7 +172,7 @@ export function LibraryBookshelf({
           </p>
         </div>
 
-        <div className="flex w-full flex-wrap items-center gap-2 sm:w-auto">
+        <div className="flex w-full flex-col items-stretch gap-2 sm:w-auto sm:flex-row sm:items-center">
           {books.length > 0 && (
             <label className="relative flex min-w-0 flex-1 items-center sm:min-w-[210px]">
               <Search
@@ -205,7 +205,7 @@ export function LibraryBookshelf({
             className="primary-btn min-h-12 px-4 md:min-h-9 md:text-xs"
           >
             <FilePlus2 size={14} aria-hidden="true" />
-            <span>{isImporting ? 'Đang nhập...' : 'Thêm sách PDF'}</span>
+            <span>{isImporting ? 'Đang nhập...' : 'Nhập giáo trình PDF'}</span>
           </button>}
         </div>
       </div>
@@ -376,7 +376,7 @@ export function LibraryBookshelf({
             onClick={onImportPdf}
             className="primary-btn min-h-12 px-4 md:min-h-9"
           >
-            {isImporting ? 'Đang thêm sách...' : 'Thêm sách PDF'}
+            {isImporting ? 'Đang thêm sách...' : 'Nhập giáo trình PDF'}
           </button>
         </div>
       ) : filteredBooks.length === 0 ? (
@@ -392,7 +392,7 @@ export function LibraryBookshelf({
         </div>
       ) : (
         <div className="bookshelf-grid">
-          {filteredBooks.map((book, idx) => {
+          {filteredBooks.map((book) => {
             const hasReadPage =
               typeof book.lastReadPageIndex === 'number' && Number.isFinite(book.lastReadPageIndex);
             const currentPageNum = hasReadPage
@@ -401,7 +401,7 @@ export function LibraryBookshelf({
             const progressPct = hasReadPage
               ? Math.min(100, Math.max(1, Math.round((currentPageNum / Math.max(1, book.pageCount)) * 100)))
               : 0;
-            const isRecentActive = idx === 0 && book.lastOpenedMs !== null;
+            const isRecentActive = book.id === books[0]?.id && book.lastOpenedMs !== null;
             const coverFailed = Boolean(failedCovers[book.id]);
 
             return (
@@ -410,6 +410,7 @@ export function LibraryBookshelf({
                 data-testid={`bookshelf-card-${book.id}`}
                 data-library-book-card={book.id}
                 className="book-cover-card"
+                data-recent={isRecentActive || undefined}
               >
                 <button
                   type="button"
@@ -480,7 +481,9 @@ export function LibraryBookshelf({
                       <div
                         className="mt-0.5 h-1 w-full overflow-hidden rounded-full"
                         style={{ backgroundColor: 'var(--bg-recessed)' }}
-                        aria-label={`Đã đọc ${progressPct}%`}
+                        role="progressbar"
+                        aria-label="Tiến độ đọc"
+                        aria-valuenow={progressPct}
                       >
                         <div
                           className="h-full rounded-full"
@@ -515,7 +518,7 @@ export function LibraryBookshelf({
                     type="button"
                     onClick={() => startEdit(book)}
                     aria-label={`Sửa thông tin ${book.title}`}
-                    className="inline-flex min-h-12 items-center gap-1 rounded-md border px-2 text-[11px] font-medium md:min-h-7"
+                    className="inline-flex min-h-12 min-w-12 items-center justify-center gap-1 rounded-md border px-2 text-[11px] font-medium md:min-h-7"
                     style={{
                       backgroundColor: 'var(--bg-recessed)',
                       borderColor: 'var(--border)',

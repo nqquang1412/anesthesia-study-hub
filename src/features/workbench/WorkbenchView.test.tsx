@@ -1,4 +1,5 @@
 import { act } from 'react';
+import { BedsideVitalsBar } from './BedsideVitalsBar';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -513,6 +514,31 @@ afterEach(async () => {
 });
 
 describe('WorkbenchView', () => {
+  it('hides disabled and empty monitors and never draws a waveform for discrete values', async () => {
+    const empty = {
+      enabled: true, hr: ' ', rr: null, temp: null, etco2: null, spo2: null, bp: null,
+      abgOrLabs: [{ label: 'Na+', value: '  ', flag: 'high' }],
+    };
+    for (const vitals of [null, empty, { ...empty, enabled: false, hr: '92' }]) {
+      await act(async () => { root!.render(<BedsideVitalsBar vitals={vitals} />); });
+      expect(container!.querySelector('.monitor-bar')).toBeNull();
+    }
+    await act(async () => {
+      root!.render(<BedsideVitalsBar vitals={{ ...empty, hr: ' 0 ' }} />);
+    });
+    expect(container!.querySelector('.vital-v')?.textContent).toBe('0');
+    expect(container!.querySelectorAll('.vital-chip')).toHaveLength(1);
+    expect(container!.querySelector('svg, canvas, .monitor-labs')).toBeNull();
+    await act(async () => {
+      root!.render(<BedsideVitalsBar vitals={{
+        ...empty, abgOrLabs: [...empty.abgOrLabs, { label: 'pH', value: '7,32', flag: '' }],
+      }} />);
+    });
+    expect(container!.textContent).toContain('pH: 7,32');
+    expect(container!.textContent).not.toContain('Na+');
+    expect(container!.querySelector('.vitals-row, [data-abg-flag], svg, canvas')).toBeNull();
+  });
+
   it('runs_tutor_flow_with_faithful_vitals_clue_toggle_fsrs_override_split_pdf_swap_and_inline_cloze', async () => {
     mockedApi.studyCreateSession.mockResolvedValueOnce(makeTutorState(false, 1));
     mockedApi.studySubmitTutorItem.mockResolvedValueOnce(makeTutorState(true, 1));
@@ -590,7 +616,9 @@ describe('WorkbenchView', () => {
 
     // Bedside Vitals: scalar values rendered faithfully without invented abnormal classes; abgOrLabs uses source flag
     const vitalsBar = container!.querySelector('[aria-label="Dải sinh hiệu lâm sàng"]') as HTMLElement;
-    expect(vitalsBar).not.toBeNull();
+    expect(vitalsBar.closest('.desk-content.ash-paper-surface')).not.toBeNull();
+    expect(vitalsBar.querySelector('svg, canvas')).toBeNull();
+    expect(container!.querySelector('.explain-pane, .is-correct, .is-wrong')).toBeNull();
     expect(vitalsBar.textContent).toContain('118 /phút');
     expect(vitalsBar.textContent).toContain('92/58 mmHg');
     const scalarChips = Array.from(vitalsBar.querySelectorAll('.vital-chip'));
@@ -638,6 +666,7 @@ describe('WorkbenchView', () => {
     expect(rateButtons).toHaveLength(4);
     expect(rateButtons[2].classList.contains('is-advised')).toBe(true);
 
+    expect(container!.querySelector('.explain-pane.ash-paper-surface')).not.toBeNull();
     // 1-tap FSRS override to Easy (4)
     await act(async () => {
       rateButtons[3].click();
@@ -736,6 +765,7 @@ describe('WorkbenchView', () => {
     await act(async () => {
       item2NavBtn.click();
     });
+    expect(container!.querySelector('.monitor-bar')).toBeNull();
     expect(
       Array.from(container!.querySelectorAll('.workbench-subbar button')).find((b) =>
         b.textContent?.includes('Manh mối'),
@@ -1018,6 +1048,8 @@ describe('WorkbenchView', () => {
     expect(container!.querySelector('.fsrs-row')).toBeNull();
     expect(container!.querySelector('.bottom-sheet')).toBeNull();
 
+    expect(container!.querySelector('.explain-pane, .term-link, .is-correct, .is-wrong')).toBeNull();
+    expect(container!.textContent).not.toContain('Sugammadex 16 mg/kg.');
     // Shortcuts Ctrl+\, H, C must stay locked during Exam
     await act(async () => {
       window.dispatchEvent(new KeyboardEvent('keydown', { key: '\\', ctrlKey: true, bubbles: true }));
@@ -1288,7 +1320,7 @@ describe('WorkbenchView', () => {
     expect((container!.querySelector('.desk-pane') as HTMLElement).style.width).toBe('65%');
     expect((container!.querySelector('.split-pane') as HTMLElement).style.width).toBe('35%');
 
-    // Re-mount on Mobile viewport and open citation inside 72% Bottom Evidence Sheet
+    // Re-mount on Mobile viewport and open citation inside the Bottom Evidence Sheet
     setViewportDesktop(false);
     mockedApi.studyCreateSession.mockResolvedValueOnce(makeTutorState(true, 1));
     await act(async () => {
@@ -1310,6 +1342,16 @@ describe('WorkbenchView', () => {
     });
 
     expect(container!.querySelector('.bottom-sheet.is-open')).not.toBeNull();
+    await act(async () => {
+      window.dispatchEvent(new KeyboardEvent('keydown', { key: 'c', bubbles: true }));
+      window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', keyCode: 229 }));
+    });
+    expect(container!.querySelector('.inline-cloze-drawer')).toBeNull();
+    expect(container!.querySelector('.evidence-sheet.is-open')).not.toBeNull();
+    await act(async () => {
+      container!.querySelector<HTMLButtonElement>('[aria-label="Đóng khung bằng chứng PDF"]')!.click();
+    });
+    expect(container!.querySelector('.evidence-sheet.is-open')).toBeNull();
 
     // Quick QBank Preview fallback renders cleanly when selectedQuestionId is passed
     mockedApi.qbankListPreviewQuestions.mockResolvedValueOnce([

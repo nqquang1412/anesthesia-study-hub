@@ -125,7 +125,6 @@ function filterTocTree(
 export function LibrarySidebar({
   books,
   selectedBookId,
-  platform,
   tocItems,
   bookmarks,
   highlights,
@@ -548,7 +547,7 @@ export function LibrarySidebar({
           className="primary-btn md:h-9 md:px-3 md:text-xs"
         >
           <FilePlus2 size={14} aria-hidden="true" />
-          <span>{isImporting ? 'Đang nhập...' : platform === 'android' ? 'Nhập PDF (SAF)' : 'Nhập PDF'}</span>
+          <span>{isImporting ? 'Đang nhập...' : 'Nhập giáo trình PDF'}</span>
         </button>
       </div>
 
@@ -571,7 +570,7 @@ export function LibrarySidebar({
           className="rounded-lg border border-dashed p-3 text-xs"
           style={{ borderColor: 'var(--border)', color: 'var(--text-muted)' }}
         >
-          Chưa có sách PDF nào. Nhấn Nhập PDF để thêm giáo trình.
+          Chưa có sách PDF nào. Chọn “Nhập giáo trình PDF” để thêm sách.
         </div>
       ) : onOpenBookshelf && selectedBook ? (
         <div

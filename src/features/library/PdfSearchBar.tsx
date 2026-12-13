@@ -47,7 +47,7 @@ export function PdfSearchBar({
 
   return (
     <div
-      className="flex flex-col gap-2 border-b px-4 py-2"
+      className="pdf-search-bar flex flex-col gap-2 border-b px-4 py-2"
       style={{
         borderColor: 'var(--border)',
         backgroundColor: 'var(--bg-sidebar)',
@@ -66,7 +66,7 @@ export function PdfSearchBar({
           onKeyDown={onKeyDown}
           placeholder="Tìm trong sách (có dấu hoặc không dấu)..."
           aria-label="Tìm văn bản trong sách PDF"
-          className="min-h-12 min-w-0 flex-1 rounded-lg border px-3 text-xs outline-none md:min-h-9"
+          className="min-h-12 min-w-24 flex-1 rounded-lg border px-3 text-xs outline-none md:min-h-9"
           style={{
             backgroundColor: 'var(--bg-card)',
             borderColor: 'var(--border-strong)',

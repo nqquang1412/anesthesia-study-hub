@@ -484,7 +484,7 @@ export function LibraryView({
   return (
     <div className="flex h-full min-h-0 flex-col gap-3 p-3 md:p-4">
       {/* Compact bar for Mobile drawer, Shelf return & fullscreen toggle */}
-      <div className="flex flex-wrap items-center justify-between gap-2 md:hidden">
+      <div className="flex flex-wrap items-center justify-between gap-2 lg:hidden">
         <div className="flex min-w-0 flex-1 items-center gap-2">
           <button
             type="button"
@@ -503,6 +503,7 @@ export function LibraryView({
 
           <button
             type="button"
+            aria-expanded={mobileDrawerOpen}
             onClick={() => setMobileDrawerOpen((prev) => !prev)}
             className="inline-flex min-h-12 items-center gap-2 rounded-lg border px-3 text-xs font-medium"
             style={{
@@ -518,7 +519,7 @@ export function LibraryView({
           {selectedBook && (
             <span
               title={selectedBook.title}
-              className="hidden truncate text-xs font-medium sm:inline"
+              className="hidden min-w-0 flex-1 truncate text-xs font-medium sm:inline"
               style={{ color: 'var(--text-secondary)' }}
             >
               {selectedBook.title}
@@ -530,7 +531,8 @@ export function LibraryView({
           <button
             type="button"
             onClick={handlePageTap}
-            className="inline-flex min-h-12 items-center gap-1.5 rounded-lg border px-3 text-xs font-medium"
+            aria-label={hideMobileChrome ? 'Hiện thanh điều hướng' : 'Đọc toàn màn hình'}
+            className="inline-flex min-h-12 min-w-12 items-center justify-center gap-1.5 rounded-lg border px-3 text-xs font-medium md:hidden"
             style={{
               backgroundColor: hideMobileChrome ? 'var(--accent-soft)' : 'var(--bg-card)',
               borderColor: hideMobileChrome ? 'var(--accent)' : 'var(--border)',
@@ -542,21 +544,21 @@ export function LibraryView({
             ) : (
               <Maximize2 size={15} aria-hidden="true" />
             )}
-            <span>{hideMobileChrome ? 'Hiện thanh điều hướng' : 'Đọc toàn màn hình'}</span>
+            <span className="hidden sm:inline">{hideMobileChrome ? 'Hiện thanh điều hướng' : 'Đọc toàn màn hình'}</span>
           </button>
         )}
       </div>
 
       {/* Main Layout: Sidebar + Virtualized PDF Reader */}
       <div
-        className={`flex min-h-0 flex-1 flex-col gap-3 md:grid md:grid-rows-[minmax(0,1fr)] ${
-          desktopSidebarOpen ? 'md:grid-cols-[312px_minmax(0,1fr)]' : 'md:grid-cols-1'
+        className={`flex min-h-0 flex-1 flex-col gap-3 lg:grid lg:grid-rows-[minmax(0,1fr)] ${
+          desktopSidebarOpen ? 'lg:grid-cols-[312px_minmax(0,1fr)]' : 'lg:grid-cols-1'
         }`}
       >
         {/* Mobile collapsible drawer OR Desktop persistent sidebar */}
         <div
           className={`${mobileDrawerOpen ? 'flex flex-1 flex-col' : 'hidden'} ${
-            desktopSidebarOpen ? 'md:block' : 'md:hidden'
+            desktopSidebarOpen ? 'lg:block' : 'lg:hidden'
           } min-h-0`}
         >
           <LibrarySidebar
@@ -589,7 +591,7 @@ export function LibraryView({
         {/* PDF Reader Stage */}
         <div
           className={`${
-            mobileDrawerOpen ? 'invisible h-0 overflow-hidden md:visible md:h-auto md:flex-1' : 'flex-1'
+            mobileDrawerOpen ? 'invisible h-0 overflow-hidden lg:visible lg:h-auto lg:flex-1' : 'flex-1'
           } flex min-h-0 min-w-0 flex-col`}
         >
           {showPostImportSync && (
@@ -622,7 +624,7 @@ export function LibraryView({
                 <PdfReaderPane
                   book={selectedBook}
                   toolbarLeftSlot={
-                    <div className="hidden items-center gap-1.5 md:flex">
+                    <div className="hidden items-center gap-1.5 lg:flex">
                       <button
                         type="button"
                         data-testid="library-back-to-shelf-btn"
@@ -696,7 +698,7 @@ export function LibraryView({
                   onClick={() => void handleImportPdf()}
                   className="primary-btn"
                 >
-                  {isAndroidPlatform(platform) ? 'Chọn một hoặc nhiều PDF qua SAF' : 'Nhập sách PDF đầu tiên'}
+                  Nhập giáo trình PDF
                 </button>
               )}
             </div>

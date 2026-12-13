@@ -147,13 +147,14 @@ export function WorkbenchSplitRightPane({
                 type="button"
                 aria-pressed={effectiveRightTab === 'explanation'}
                 onClick={() => onChangeRightTab('explanation')}
-                className={`ghost-btn md:h-7 ${effectiveRightTab === 'explanation' ? 'is-active' : ''}`}
+                className={`ghost-btn shrink-0 md:h-7 ${effectiveRightTab === 'explanation' ? 'is-active' : ''}`}
               >
                 <span>Giải thích</span>
               </button>
             )}
             <button
               type="button"
+              title={evidenceTarget?.bookTitle ?? 'Sách PDF'}
               aria-pressed={effectiveRightTab === 'pdf'}
               onClick={() => onChangeRightTab('pdf')}
               className={`ghost-btn md:h-7 ${effectiveRightTab === 'pdf' ? 'is-active' : ''}`}
@@ -169,7 +170,7 @@ export function WorkbenchSplitRightPane({
               type="button"
               aria-pressed={effectiveRightTab === 'inspector'}
               onClick={() => onChangeRightTab('inspector')}
-              className={`ghost-btn md:h-7 ${effectiveRightTab === 'inspector' ? 'is-active' : ''}`}
+              className={`ghost-btn max-w-32 shrink-0 md:h-7 ${effectiveRightTab === 'inspector' ? 'is-active' : ''}`}
             >
               <span className="truncate">
                 {selectedTerm ? `Thuật ngữ · ${selectedTerm}` : 'Thuật ngữ'}
@@ -200,10 +201,11 @@ export function WorkbenchSplitRightPane({
                   )
                 }
                 className="ghost-btn md:h-7"
+                aria-label="Mở trong Thư viện"
                 title="Mở toàn màn hình trong Thư viện PDF"
               >
                 <ExternalLink size={13} aria-hidden="true" />
-                <span>Thư viện</span>
+                <span className="split-library-label">Thư viện</span>
               </button>
             )}
             <button
@@ -217,7 +219,7 @@ export function WorkbenchSplitRightPane({
           </div>
         </div>
 
-        <div className="split-body">
+        <div className="split-body" data-tab={effectiveRightTab}>
           {effectiveRightTab === 'explanation' && isRevealed ? (
             viewMode === 'session' && activeItem ? (
               <WorkbenchExplanationPanel

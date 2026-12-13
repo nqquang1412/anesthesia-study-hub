@@ -269,6 +269,29 @@ describe('PdfReaderPane', () => {
     expect(container!.querySelector('input[data-testid="pdf-search-input"]')).toBeNull();
   });
 
+  it('keeps the toolbar outside the paper viewport and supports narrow zoom controls', async () => {
+    await act(async () => {
+      root!.render(<PdfReaderPane compact book={TEST_BOOK} jumpToPage={0} />);
+    });
+    const zoom = container!.querySelector<HTMLSelectElement>('select[aria-label="Tỷ lệ thu phóng PDF"]')!;
+    expect(zoom.closest('.ash-paper-surface')).toBeNull();
+    expect(container!.querySelector('.ash-paper-surface [data-page-canvas="0"]')).not.toBeNull();
+    expect(zoom.value).toBe('1000');
+    await act(async () => {
+      zoom.focus();
+      window.dispatchEvent(new KeyboardEvent('keydown', { key: 'f', ctrlKey: true, bubbles: true }));
+    });
+    expect(container!.querySelector('[data-testid="pdf-search-input"]')).toBeNull();
+    for (const scale of ['500', '1250', '2000', '3000', '1000']) {
+      await act(async () => {
+        zoom.value = scale;
+        zoom.dispatchEvent(new Event('change', { bubbles: true }));
+      });
+      expect(container!.querySelector('section')?.dataset.scalePermille).toBe(scale);
+      expect(zoom.value).toBe(scale);
+    }
+  });
+
   it('switches_to_2x2_quad_tiles_when_scale_permille_is_2000', async () => {
     await act(async () => {
       root!.render(<PdfReaderPane book={TEST_BOOK} jumpToPage={0} />);

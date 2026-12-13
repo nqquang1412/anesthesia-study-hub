@@ -70,7 +70,7 @@ export function useWorkbenchKeyboard({
 
       const activeEl = document.activeElement;
       if (
-        document.querySelector('dialog[open]') !== null ||
+        document.querySelector('dialog[open], .evidence-sheet.is-open') !== null ||
         activeEl?.closest?.('dialog[open]') != null
       ) {
         return;

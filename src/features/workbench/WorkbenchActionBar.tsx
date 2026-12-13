@@ -70,7 +70,7 @@ export function WorkbenchActionBar({
       {viewMode === 'session' && currentSession && activeItem ? (
         revealSessionAnswers ? (
           <>
-            <div className="flex min-w-0 flex-1 flex-wrap items-center gap-2">
+            <div className="flex min-w-0 basis-full flex-wrap items-center gap-2 md:flex-1">
               <WorkbenchFsrsBar
                 isStrictExam={isStrictExam}
                 srs={activeItem.srs}
@@ -86,7 +86,7 @@ export function WorkbenchActionBar({
                 className="ghost-btn min-h-12 disabled:opacity-40 md:h-9 md:min-h-9"
               >
                 <ChevronLeft size={14} aria-hidden="true" />
-                <span>Trước</span>
+                <span className="sr-only md:not-sr-only">Trước</span>
               </button>
               {activeItem.itemOrdinal < currentSession.totalItems ? (
                 <button
@@ -119,11 +119,12 @@ export function WorkbenchActionBar({
                   <button
                     type="button"
                     aria-pressed={activeItem.isFlagged}
+                    title={activeItem.isFlagged ? 'Đã gắn cờ' : 'Gắn cờ'}
                     onClick={onToggleFlag}
                     className={`ghost-btn min-h-12 md:h-9 md:min-h-9 ${activeItem.isFlagged ? 'is-active' : ''}`}
                   >
                     <Flag size={14} aria-hidden="true" />
-                    <span>{activeItem.isFlagged ? 'Đã gắn cờ' : 'Gắn cờ'}</span>
+                    <span className="sr-only md:not-sr-only">{activeItem.isFlagged ? 'Đã gắn cờ' : 'Gắn cờ'}</span>
                   </button>
                 )}
               <span className="hidden text-xs md:inline" style={{ color: 'var(--text-muted)' }}>
@@ -141,7 +142,7 @@ export function WorkbenchActionBar({
                 className="ghost-btn min-h-12 disabled:opacity-40 md:h-9 md:min-h-9"
               >
                 <ChevronLeft size={14} aria-hidden="true" />
-                <span>Trước</span>
+                <span className="sr-only md:not-sr-only">Trước</span>
               </button>
 
               {currentSession.mode === 'tutor' &&
@@ -154,7 +155,7 @@ export function WorkbenchActionBar({
                     onClick={onSubmitTutorItem}
                     className="primary-btn min-h-12 disabled:opacity-50 md:min-h-9"
                   >
-                    Nộp đáp án (Enter)
+                    Nộp đáp án <span className="hidden md:inline">(Enter)</span>
                   </button>
                 )}
 
@@ -169,7 +170,7 @@ export function WorkbenchActionBar({
                     onClick={onLockExamCaseStep}
                     className="primary-btn min-h-12 disabled:opacity-50 md:min-h-9"
                   >
-                    Khóa bước & sang bước tiếp
+                    Khóa bước<span className="hidden md:inline"> &amp; sang bước tiếp</span>
                   </button>
                 )}
 

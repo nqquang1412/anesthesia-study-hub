@@ -105,9 +105,9 @@ export function WorkbenchQuestionPane({
             const isCurrent = nav.itemOrdinal === activeItem?.itemOrdinal;
             const statusClass = nav.isLocked
               ? 'is-locked'
-              : nav.isCorrect === true
+              : !isStrictExam && nav.isCorrect === true
                 ? 'is-correct'
-                : nav.isCorrect === false
+                : !isStrictExam && nav.isCorrect === false
                   ? 'is-wrong'
                   : nav.isFlagged
                     ? 'is-flagged'
@@ -143,7 +143,7 @@ export function WorkbenchQuestionPane({
           }}
           aria-label="Bàn lâm sàng QBank"
         >
-          <div className="desk-content">
+          <div className="desk-content ash-paper-surface">
             {sessionError && (
               <div
                 className="rounded-xl border px-4 py-3 text-xs"
@@ -300,6 +300,7 @@ export function WorkbenchQuestionPane({
                               ev.preventDefault();
                               onToggleSessionOptionStrike(opt.ordinal);
                             }}
+                            aria-pressed={isPicked}
                             className={`option-btn ${cls}`}
                           >
                             <span className="option-badge">{letter}</span>
@@ -434,6 +435,7 @@ export function WorkbenchQuestionPane({
                               ev.preventDefault();
                               onTogglePreviewOptionStrike(opt.ordinal);
                             }}
+                            aria-pressed={isPicked}
                             className={`option-btn ${cls}`}
                           >
                             <span className="option-badge">{letter}</span>

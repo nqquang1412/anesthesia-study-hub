@@ -370,6 +370,38 @@ describe('DashboardView', () => {
     expect(container!.textContent).toContain('Hôm nay gồm 5 mục quá hạn');
   });
 
+  it('waits for Tauri state on cold start and cancels retries on unmount', async () => {
+    vi.useFakeTimers();
+    try {
+      const pending = 'state not managed for field `state` on command `dashboard_get_snapshot`';
+      const load = vi.mocked(ashApi.dashboardGetSnapshot)
+        .mockRejectedValueOnce(pending)
+        .mockResolvedValueOnce(makeEmptySnapshot())
+        .mockRejectedValueOnce(pending);
+      const view = (
+        <DashboardView
+          onStartMcqDue={vi.fn()}
+          onStartFlashcardsDue={vi.fn()}
+          onOpenWorkbenchDefault={vi.fn()}
+          onResumeSession={vi.fn()}
+          onOpenModule={vi.fn()}
+          onOpenBook={vi.fn()}
+          onOpenSettings={vi.fn()}
+        />
+      );
+      await act(async () => { root!.render(view); });
+      expect(container!.querySelector('[role="alert"]')).toBeNull();
+      await act(async () => { await vi.advanceTimersByTimeAsync(250); });
+      expect(container!.textContent).toContain('Thêm bộ câu hỏi');
+      await act(async () => { container!.querySelector('button')!.click(); });
+      await act(async () => { root!.render(null); });
+      await vi.runAllTimersAsync();
+      expect(load).toHaveBeenCalledTimes(3);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it('keeps the due total distinct from the quick review limit and retries a failed snapshot', async () => {
     const snap = makePopulatedSnapshot();
     snap.queue.qbankDueCount = 37;
