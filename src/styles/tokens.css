@@ -2210,6 +2210,9 @@ dialog.cmd-dialog::backdrop {
     flex-shrink: 0;
   }
 
+  .setup-lessons summary { cursor: pointer; min-height: 48px; padding: 12px 0; font-weight: 600; }
+  .setup-lessons button { min-height: 48px; }
+  .setup-lessons [role="alert"] { overflow-wrap: anywhere; color: var(--accent); }
   .forecast-goal, .forecast-warnings, .forecast-goal label {
     display: flex;
     align-items: center;

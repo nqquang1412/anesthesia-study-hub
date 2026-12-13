@@ -355,6 +355,7 @@ pub fn run() {
             commands::library::qbank_list_preview_questions,
             commands::library::qbank_get_preview_question,
             commands::study::qbank_get_filter_catalog,
+            commands::study::qbank_count_matching_questions,
             commands::study::study_list_sessions,
             commands::study::study_create_session,
             commands::study::study_get_session_state,

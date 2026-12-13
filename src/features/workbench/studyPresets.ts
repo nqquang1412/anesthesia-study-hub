@@ -11,6 +11,7 @@ export interface StudyPreset {
   mode: StudyMode;
   pool: QuestionPoolFilter;
   moduleExternalIds: string[];
+  lessonExternalIds?: string[];
   difficulties: number[];
   questionLimit: number | null;
   examMinutes: number;
@@ -19,6 +20,8 @@ export interface StudyPreset {
 }
 
 export const CUSTOM_STUDY_PRESETS_STORAGE_KEY = 'ash.study.customPresets.v1';
+
+const advancedKey = 'ash.study.customPresets.v2';
 
 export const BUILTIN_STUDY_PRESETS: readonly StudyPreset[] = [
   // Exam Presets
@@ -240,7 +243,7 @@ function isValidStudyMode(v: unknown): v is StudyMode {
 }
 
 function isValidPoolFilter(v: unknown): v is QuestionPoolFilter {
-  return v === 'all' || v === 'unanswered' || v === 'dueSrs' || v === 'incorrect' || v === 'flagged';
+  return v === 'all' || v === 'unanswered' || v === 'dueSrs' || v === 'incorrect' || v === 'flagged' || v === 'mastered';
 }
 
 function sanitizeStoredPreset(raw: unknown): StudyPreset | null {
@@ -282,6 +285,9 @@ function sanitizeStoredPreset(raw: unknown): StudyPreset | null {
     mode: obj.mode,
     pool: obj.pool,
     moduleExternalIds,
+    lessonExternalIds: Array.isArray(obj.lessonExternalIds)
+      ? obj.lessonExternalIds.filter((v): v is string => typeof v === 'string' && !!v.trim())
+      : undefined,
     difficulties,
     questionLimit,
     examMinutes,
@@ -290,12 +296,12 @@ function sanitizeStoredPreset(raw: unknown): StudyPreset | null {
   };
 }
 
-export function loadCustomStudyPresets(): StudyPreset[] {
+function loadPresets(key: string): StudyPreset[] {
   if (typeof window === 'undefined') {
     return [];
   }
   try {
-    const raw = window.localStorage.getItem(CUSTOM_STUDY_PRESETS_STORAGE_KEY);
+    const raw = window.localStorage.getItem(key);
     if (!raw) {
       return [];
     }
@@ -311,9 +317,16 @@ export function loadCustomStudyPresets(): StudyPreset[] {
   }
 }
 
+export function loadCustomStudyPresets(): StudyPreset[] {
+  const presets = [...loadPresets(advancedKey), ...loadPresets(CUSTOM_STUDY_PRESETS_STORAGE_KEY)];
+  return [...new Map(presets.map((p) => [p.id, p])).values()];
+}
+
 export function saveCustomStudyPresets(presets: readonly StudyPreset[]): boolean {
   try {
-    window.localStorage.setItem(CUSTOM_STUDY_PRESETS_STORAGE_KEY, JSON.stringify(presets));
+    const advanced = (p: StudyPreset) => p.pool === 'mastered' || !!p.lessonExternalIds?.length;
+    window.localStorage.setItem(advancedKey, JSON.stringify(presets.filter(advanced)));
+    window.localStorage.setItem(CUSTOM_STUDY_PRESETS_STORAGE_KEY, JSON.stringify(presets.filter((p) => !advanced(p))));
     return true;
   } catch {
     return false;

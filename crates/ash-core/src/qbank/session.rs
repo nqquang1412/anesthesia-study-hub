@@ -20,6 +20,15 @@ use crate::time::format_epoch_ms_utc;
 
 const MAX_LIST_SESSIONS_LIMIT: u32 = 200;
 
+const PRED_MASTERED: &str = "(
+    SELECT SUM(recent.is_correct) FROM (
+        SELECT aa.is_correct FROM answer_attempts AS aa
+        WHERE aa.question_id = qh.question_id
+          AND aa.question_revision_id = qh.active_revision_id
+        ORDER BY aa.submitted_epoch_ms DESC, aa.id DESC LIMIT 2
+    ) AS recent
+) = 2";
+
 const PRED_UNANSWERED: &str = "NOT EXISTS (
     SELECT 1 FROM answer_attempts AS aa
     WHERE aa.question_id = qh.question_id
@@ -179,6 +188,7 @@ pub enum QuestionPoolFilter {
     DueSrs,
     Incorrect,
     Flagged,
+    Mastered,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -211,6 +221,7 @@ pub struct QBankFilterCatalog {
     pub due_srs_count: i64,
     pub incorrect_count: i64,
     pub flagged_count: i64,
+    pub mastered_count: i64,
     pub modules: Vec<QBankFilterModuleDto>,
 }
 
@@ -539,12 +550,13 @@ pub fn get_qbank_filter_catalog(
             COALESCE(SUM(CASE WHEN {PRED_UNANSWERED} THEN 1 ELSE 0 END), 0),
             COALESCE(SUM(CASE WHEN {PRED_DUE_SRS} THEN 1 ELSE 0 END), 0),
             COALESCE(SUM(CASE WHEN {PRED_INCORRECT} THEN 1 ELSE 0 END), 0),
-            COALESCE(SUM(CASE WHEN {PRED_FLAGGED} THEN 1 ELSE 0 END), 0)
+            COALESCE(SUM(CASE WHEN {PRED_FLAGGED} THEN 1 ELSE 0 END), 0),
+            COALESCE(SUM(CASE WHEN {PRED_MASTERED} THEN 1 ELSE 0 END), 0)
          FROM question_heads AS qh
          WHERE qh.availability = 'active'"
     );
 
-    let (total_questions, unanswered_count, due_srs_count, incorrect_count, flagged_count) =
+    let (total_questions, unanswered_count, due_srs_count, incorrect_count, flagged_count, mastered_count) =
         conn.query_row(&counts_sql, [now_ms], |row| {
             Ok((
                 row.get::<_, i64>(0)?,
@@ -552,6 +564,7 @@ pub fn get_qbank_filter_catalog(
                 row.get::<_, i64>(2)?,
                 row.get::<_, i64>(3)?,
                 row.get::<_, i64>(4)?,
+                row.get::<_, i64>(5)?,
             ))
         })?;
 
@@ -690,6 +703,7 @@ pub fn get_qbank_filter_catalog(
         due_srs_count,
         incorrect_count,
         flagged_count,
+        mastered_count,
         modules,
     })
 }
@@ -778,6 +792,136 @@ pub fn has_active_in_progress_exam(
     Ok(exists != 0)
 }
 
+#[derive(Debug, Default, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct QuestionFilters {
+    pub pool: QuestionPoolFilter,
+    pub module_external_ids: Vec<String>,
+    pub lesson_external_ids: Vec<String>,
+    pub difficulties: Vec<i32>,
+}
+
+impl From<&CreateStudySessionInput> for QuestionFilters {
+    fn from(value: &CreateStudySessionInput) -> Self {
+        Self {
+            pool: value.pool,
+            module_external_ids: value.module_external_ids.clone(),
+            lesson_external_ids: value.lesson_external_ids.clone(),
+            difficulties: value.difficulties.clone(),
+        }
+    }
+}
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct MatchingCount {
+    pub matched_count: i64,
+    pub as_of_epoch_ms: i64,
+}
+
+fn filter_sql(input: &QuestionFilters, now_ms: i64) -> Result<(String, Vec<SqlValue>), StudySessionError> {
+    if now_ms <= 0 || input.difficulties.iter().any(|d| !(1..=5).contains(d)) {
+        return Err(StudySessionError::InvalidInput("invalid time or difficulty"));
+    }
+    let modules = normalize_external_filter_ids(&input.module_external_ids, "module_external_ids")?;
+    let lessons = normalize_external_filter_ids(&input.lesson_external_ids, "lesson_external_ids")?;
+    let difficulties: Vec<i32> = input
+        .difficulties
+        .iter()
+        .copied()
+        .collect::<BTreeSet<_>>()
+        .into_iter()
+        .collect();
+
+
+    let mut sql = String::from(
+        " FROM question_heads AS qh
+         JOIN questions AS q ON q.id = qh.question_id
+         JOIN question_revisions AS r
+           ON r.id = qh.active_revision_id
+          AND r.question_id = qh.question_id
+         JOIN qbank_modules AS m
+           ON m.release_id = r.origin_release_id
+          AND m.external_id = r.module_external_id
+         JOIN qbank_lessons AS l
+           ON l.release_id = r.origin_release_id
+          AND l.module_external_id = r.module_external_id
+          AND l.external_id = r.lesson_external_id
+         LEFT JOIN clinical_case_members AS ccm
+           ON ccm.case_revision_id = r.case_revision_id
+          AND ccm.question_id = qh.question_id
+         WHERE qh.availability = 'active'",
+    );
+
+    let mut bind_params: Vec<SqlValue> = Vec::new();
+    match input.pool {
+        QuestionPoolFilter::All => {}
+        QuestionPoolFilter::Mastered => {
+            sql.push_str(" AND ");
+            sql.push_str(PRED_MASTERED);
+        }
+        QuestionPoolFilter::Unanswered => {
+            sql.push_str(" AND ");
+            sql.push_str(PRED_UNANSWERED);
+        }
+        QuestionPoolFilter::DueSrs => {
+            bind_params.push(SqlValue::Integer(now_ms));
+            sql.push_str(&format!(" AND {PRED_DUE_SRS}"));
+        }
+        QuestionPoolFilter::Incorrect => {
+            sql.push_str(" AND ");
+            sql.push_str(PRED_INCORRECT);
+        }
+        QuestionPoolFilter::Flagged => {
+            sql.push_str(" AND ");
+            sql.push_str(PRED_FLAGGED);
+        }
+    }
+
+    append_text_in_clause(&mut sql, "r.module_external_id", &modules, &mut bind_params);
+    append_text_in_clause(&mut sql, "r.lesson_external_id", &lessons, &mut bind_params);
+    append_int_in_clause(&mut sql, "r.difficulty", &difficulties, &mut bind_params);
+    Ok((sql, bind_params))
+}
+
+pub fn count_matching_questions(conn: &Connection, input: &QuestionFilters, now_ms: i64) -> Result<MatchingCount, StudySessionError> {
+    let (sql, args) = filter_sql(input, now_ms)?;
+    let matched_count = conn.query_row(&format!("SELECT COUNT(*){sql}"), params_from_iter(args), |row| row.get(0))?;
+    Ok(MatchingCount { matched_count, as_of_epoch_ms: now_ms })
+}
+
+fn load_candidates(tx: &Connection, input: &CreateStudySessionInput, now_ms: i64) -> Result<Vec<CandidateQuestion>, StudySessionError> {
+    let (filter, bind_params) = filter_sql(&QuestionFilters::from(input), now_ms)?;
+    let sql = format!("SELECT qh.question_id, qh.active_revision_id, r.case_revision_id, ccm.step_ordinal
+        {filter} ORDER BY m.order_index ASC, l.order_index ASC, q.external_id ASC, q.id ASC");
+    let candidates: Vec<CandidateQuestion> = {
+        let mut stmt = tx.prepare(&sql)?;
+        let rows = stmt.query_map(params_from_iter(bind_params), |row| {
+            Ok((
+                row.get::<_, i64>(0)?,
+                row.get::<_, i64>(1)?,
+                row.get::<_, Option<i64>>(2)?,
+                row.get::<_, Option<i32>>(3)?,
+            ))
+        })?;
+
+        let mut list = Vec::new();
+        for (idx, row_res) in rows.enumerate() {
+            let (question_id, revision_id, case_revision_id, case_step_ordinal) = row_res?;
+            list.push(CandidateQuestion {
+                question_id,
+                revision_id,
+                case_revision_id,
+                case_step_ordinal,
+                curriculum_rank: idx,
+            });
+        }
+        list
+    };
+
+    Ok(candidates)
+}
+
 /// Creates a persistent Tutor or Exam session pinning active immutable question revisions.
 pub fn create_study_session(
     conn: &mut Connection,
@@ -836,93 +980,8 @@ pub fn create_study_session(
         }
     };
 
-    let modules = normalize_external_filter_ids(&input.module_external_ids, "module_external_ids")?;
-    let lessons = normalize_external_filter_ids(&input.lesson_external_ids, "lesson_external_ids")?;
-    let difficulties: Vec<i32> = input
-        .difficulties
-        .iter()
-        .copied()
-        .collect::<BTreeSet<_>>()
-        .into_iter()
-        .collect();
-
     let tx = conn.transaction_with_behavior(TransactionBehavior::Immediate)?;
-
-    let mut sql = String::from(
-        "SELECT
-            qh.question_id,
-            qh.active_revision_id,
-            r.case_revision_id,
-            ccm.step_ordinal
-         FROM question_heads AS qh
-         JOIN questions AS q ON q.id = qh.question_id
-         JOIN question_revisions AS r
-           ON r.id = qh.active_revision_id
-          AND r.question_id = qh.question_id
-         JOIN qbank_modules AS m
-           ON m.release_id = r.origin_release_id
-          AND m.external_id = r.module_external_id
-         JOIN qbank_lessons AS l
-           ON l.release_id = r.origin_release_id
-          AND l.module_external_id = r.module_external_id
-          AND l.external_id = r.lesson_external_id
-         LEFT JOIN clinical_case_members AS ccm
-           ON ccm.case_revision_id = r.case_revision_id
-          AND ccm.question_id = qh.question_id
-         WHERE qh.availability = 'active'",
-    );
-
-    let mut bind_params: Vec<SqlValue> = Vec::new();
-    match input.pool {
-        QuestionPoolFilter::All => {}
-        QuestionPoolFilter::Unanswered => {
-            sql.push_str(" AND ");
-            sql.push_str(PRED_UNANSWERED);
-        }
-        QuestionPoolFilter::DueSrs => {
-            bind_params.push(SqlValue::Integer(now_ms));
-            sql.push_str(&format!(" AND {PRED_DUE_SRS}"));
-        }
-        QuestionPoolFilter::Incorrect => {
-            sql.push_str(" AND ");
-            sql.push_str(PRED_INCORRECT);
-        }
-        QuestionPoolFilter::Flagged => {
-            sql.push_str(" AND ");
-            sql.push_str(PRED_FLAGGED);
-        }
-    }
-
-    append_text_in_clause(&mut sql, "r.module_external_id", &modules, &mut bind_params);
-    append_text_in_clause(&mut sql, "r.lesson_external_id", &lessons, &mut bind_params);
-    append_int_in_clause(&mut sql, "r.difficulty", &difficulties, &mut bind_params);
-    sql.push_str(" ORDER BY m.order_index ASC, l.order_index ASC, q.external_id ASC, q.id ASC");
-
-    let candidates: Vec<CandidateQuestion> = {
-        let mut stmt = tx.prepare(&sql)?;
-        let rows = stmt.query_map(params_from_iter(bind_params), |row| {
-            Ok((
-                row.get::<_, i64>(0)?,
-                row.get::<_, i64>(1)?,
-                row.get::<_, Option<i64>>(2)?,
-                row.get::<_, Option<i32>>(3)?,
-            ))
-        })?;
-
-        let mut list = Vec::new();
-        for (idx, row_res) in rows.enumerate() {
-            let (question_id, revision_id, case_revision_id, case_step_ordinal) = row_res?;
-            list.push(CandidateQuestion {
-                question_id,
-                revision_id,
-                case_revision_id,
-                case_step_ordinal,
-                curriculum_rank: idx,
-            });
-        }
-        list
-    };
-
+    let candidates = load_candidates(&tx, &input, now_ms)?;
     if candidates.is_empty() {
         return Err(StudySessionError::NoMatchingQuestions);
     }

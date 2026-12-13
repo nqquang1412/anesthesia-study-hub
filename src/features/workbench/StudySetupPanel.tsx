@@ -9,6 +9,7 @@ import {
   Stethoscope,
   Trash2,
 } from 'lucide-react';
+import { useMatchingCount } from './useMatchingCount';
 import { type FormEvent, useRef, useState } from 'react';
 import {
   type QBankFilterCatalog,
@@ -46,7 +47,7 @@ const POOL_OPTIONS: readonly {
   label: string;
   countKey: keyof Pick<
     QBankFilterCatalog,
-    'totalQuestions' | 'unansweredCount' | 'dueSrsCount' | 'incorrectCount' | 'flaggedCount'
+    'totalQuestions' | 'unansweredCount' | 'dueSrsCount' | 'incorrectCount' | 'flaggedCount' | 'masteredCount'
   >;
 }[] = [
   { id: 'all', label: 'Tất cả câu hỏi', countKey: 'totalQuestions' },
@@ -54,6 +55,7 @@ const POOL_OPTIONS: readonly {
   { id: 'dueSrs', label: 'Đến hạn FSRS-5', countKey: 'dueSrsCount' },
   { id: 'incorrect', label: 'Làm sai gần nhất', countKey: 'incorrectCount' },
   { id: 'flagged', label: 'Đã gắn cờ', countKey: 'flaggedCount' },
+  { id: 'mastered', label: 'Đã thành thạo', countKey: 'masteredCount' },
 ];
 
 const QUESTION_LIMIT_PRESETS = [5, 10, 20, 40, 60, 80, 100, null];
@@ -96,6 +98,7 @@ export function StudySetupPanel({
   const [selectedModules, setSelectedModules] = useState<string[]>(
     () => initialPreset?.moduleExternalIds ?? [],
   );
+  const [selectedLessons, setSelectedLessons] = useState<string[]>(() => initialPreset?.lessonExternalIds ?? []);
   const [selectedDifficulties, setSelectedDifficulties] = useState<number[]>(
     () => initialPreset?.difficulties ?? [],
   );
@@ -118,7 +121,13 @@ export function StudySetupPanel({
   );
   const examMinutes = Number(minutesText);
   const invalidMinutes = !Number.isInteger(examMinutes) || examMinutes < 1 || examMinutes > 240;
-  const invalid = invalidLimit || (mode === 'exam' && invalidMinutes);
+  const matching = useMatchingCount(catalog, pool, selectedModules, selectedLessons, selectedDifficulties, isLoading, errorMessage);
+  const availableLessons = (catalog?.modules ?? [])
+    .filter((m) => !selectedModules.length || selectedModules.includes(m.externalId))
+    .flatMap((m) => m.lessons);
+  const unavailable = selectedLessons.filter((id) => !availableLessons.some((l) => l.externalId === id));
+  const unsupported = !matching.supported && (pool === 'mastered' || selectedLessons.length > 0);
+  const invalid = unsupported || unavailable.length > 0 || invalidLimit || (mode === 'exam' && invalidMinutes);
   const [customTitle, setCustomTitle] = useState<string>(initialPreset?.title ?? '');
   const [presetCategory, setPresetCategory] = useState<StudyPresetCategory>(() =>
     initialPreset?.mode === 'tutor' ? 'tutor' : 'exam',
@@ -159,7 +168,9 @@ export function StudySetupPanel({
     setActivePresetId(preset.id);
     setMode(preset.mode);
     setPool(preset.pool);
-    setSelectedModules(resolvePresetModules(preset.moduleExternalIds, catalog?.modules ?? []));
+    setSelectedModules(preset.category === 'custom' ? [...preset.moduleExternalIds]
+      : resolvePresetModules(preset.moduleExternalIds, catalog?.modules ?? []));
+    setSelectedLessons([...(preset.lessonExternalIds ?? [])]);
     setSelectedDifficulties([...preset.difficulties]);
     setLimitText(preset.questionLimit === null ? null : String(preset.questionLimit));
     setMinutesText(String(preset.examMinutes));
@@ -189,6 +200,7 @@ export function StudySetupPanel({
       mode,
       pool,
       moduleExternalIds: [...selectedModules],
+      lessonExternalIds: [...selectedLessons],
       difficulties: [...selectedDifficulties],
       questionLimit,
       examMinutes: safeMinutes,
@@ -214,7 +226,7 @@ export function StudySetupPanel({
   };
 
   const handleLaunch = () => {
-    if (isSubmitting || isLoading || invalid || upperBound === 0) {
+    if (isSubmitting || isLoading || invalid || !available) {
       return;
     }
     onStartSession({
@@ -222,6 +234,7 @@ export function StudySetupPanel({
       title: customTitle.trim() || null,
       pool,
       moduleExternalIds: selectedModules,
+      lessonExternalIds: selectedLessons,
       difficulties: selectedDifficulties,
       questionLimit,
       keepCaseOrder,
@@ -240,7 +253,7 @@ export function StudySetupPanel({
           .reduce((sum, m) => sum + m.questionCount, 0)
       : totalQuestions;
   // Mỗi số đếm chỉ là giới hạn trên của giao các bộ lọc.
-  const upperBound = Math.min(selectedPoolCount, moduleTotal);
+  const available = matching.supported ? matching.count : Math.min(selectedPoolCount, moduleTotal);
   const scopeSummary =
     selectedModules.length > 0
       ? `${selectedModules.length} chuyên đề`
@@ -507,6 +520,28 @@ export function StudySetupPanel({
             )}
           </div>
           <div className="setup-part">
+            {matching.supported && (
+              <details className="setup-lessons">
+                <summary>Chọn bài · {selectedLessons.length || 'Tất cả'}</summary>
+                {selectedLessons.length > 0 && <button className="ghost-btn" type="button" onClick={() => {
+                  markEdited();
+                  setSelectedLessons([]);
+                }}>Bỏ chọn bài</button>}
+                {unavailable.length > 0 && <p role="alert">Bài ngoài phạm vi đã chọn · {unavailable.join(', ')}. Hãy bỏ chọn bài hoặc đổi chuyên đề.</p>}
+                <div className="setup-module-grid" role="group" aria-label="Danh sách bài">
+                  {availableLessons.map((lesson) => (
+                    <button type="button" className="setup-module-row" key={lesson.moduleExternalId + '/' + lesson.externalId}
+                      aria-pressed={selectedLessons.includes(lesson.externalId)} onClick={() => {
+                        markEdited();
+                        setSelectedLessons((ids) => ids.includes(lesson.externalId)
+                          ? ids.filter((id) => id !== lesson.externalId) : [...ids, lesson.externalId]);
+                      }}>
+                      <span>{lesson.name}</span><span>{formatViNumber(lesson.questionCount)}</span>
+                    </button>
+                  ))}
+                </div>
+              </details>
+            )}
             <h3>Số lượng câu</h3>
             <div
               className="setup-seg-track grid-cols-2 sm:grid-cols-4"
@@ -671,10 +706,14 @@ export function StudySetupPanel({
             </div>
 
             <div className="setup-part">
+              {matching.supported && typeof available === 'number' && (
+                <p className="font-semibold" role="status">Khớp {formatViNumber(available)} câu · Yêu cầu {limitSummary}</p>
+              )}
               <h3>Nhóm câu hỏi</h3>
               <div role="group" aria-label="Nguồn câu hỏi">
                 {POOL_OPTIONS.map((option) => {
                   const count = catalog[option.countKey];
+                  if (count === undefined) return null;
                   const active = pool === option.id;
                   return (
                     <button
@@ -702,7 +741,7 @@ export function StudySetupPanel({
                 })}
               </div>
               <p className="panel-sub">
-                Số câu theo từng nhóm, trước khi lọc chuyên đề và độ khó. Một câu có thể thuộc nhiều
+                Số câu theo từng nhóm, trước khi lọc chuyên đề, bài và độ khó. Một câu có thể thuộc nhiều
                 nhóm.
               </p>
             </div>
@@ -720,7 +759,7 @@ export function StudySetupPanel({
                 Giữ liền mạch ca lâm sàng tuần tự
               </label>
               {keepCaseOrder && (
-                <p className="panel-sub">Để giữ trọn ca, số câu thực tế có thể khác giới hạn đã chọn.</p>
+                <p className="panel-sub">Chỉ giữ các bước phù hợp trong ca. Số câu thực tế có thể khác giới hạn đã chọn.</p>
               )}
               <label className="setup-toggle min-h-12 min-w-12 md:min-h-8">
                 <input
@@ -742,7 +781,13 @@ export function StudySetupPanel({
                 className="field-input"
               />
             </div>
-            {upperBound === 0 ? (
+            {unsupported ? (
+              <p role="alert">Phiên bản này chưa hỗ trợ bộ lọc đã chọn. Hãy đổi mẫu hoặc tải lại.</p>
+            ) : available === undefined ? (
+              <p role="status">Đang đếm câu phù hợp…</p>
+            ) : available === null ? (
+              <div role="alert">Không thể đếm câu phù hợp. <button className="secondary-btn" type="button" onClick={matching.refresh}>Thử đếm lại</button></div>
+            ) : available === 0 ? (
               <div role="status">
                 <p>Không có câu hỏi phù hợp. Hãy đổi nhóm hoặc bỏ bớt bộ lọc.</p>
                 {!errorMessage && (
@@ -759,9 +804,9 @@ export function StudySetupPanel({
             ) : (
               !invalidLimit &&
               questionLimit !== null &&
-              upperBound < questionLimit && (
+              available < questionLimit && (
                 <p role="status" className="text-[var(--warn)]">
-                  Có tối đa {formatViNumber(upperBound)} câu phù hợp, ít hơn{' '}
+                  {matching.supported ? 'Có' : 'Có tối đa'} {formatViNumber(available)} câu phù hợp, ít hơn{' '}
                   {formatViNumber(questionLimit)} câu đã chọn.
                 </p>
               )
@@ -786,7 +831,7 @@ export function StudySetupPanel({
             <button
               type="button"
               className="primary-btn min-h-12 w-full md:min-h-10"
-              disabled={isLoading || isSubmitting || invalid || upperBound === 0}
+              disabled={isLoading || isSubmitting || invalid || !available}
               onClick={handleLaunch}
             >
               <Play size={14} />

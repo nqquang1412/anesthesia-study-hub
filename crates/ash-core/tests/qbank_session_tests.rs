@@ -66,6 +66,43 @@ fn setup_gmhs_and_knowledge_with_customizer(
     (tmp, conn, knowledge)
 }
 
+#[test]
+fn matching_count_uses_current_revision_and_counts_before_case_selection() {
+    use ash_core::qbank::session::{QuestionFilters, count_matching_questions};
+    let (_tmp, mut conn, knowledge) = setup_gmhs_and_knowledge();
+    let now = 1_750_000_000_000;
+    let mut input: CreateStudySessionInput = serde_json::from_str(r#"{"mode":"tutor","questionLimit":1}"#).unwrap();
+    let mut filter = QuestionFilters::default();
+    assert_eq!(count_matching_questions(&conn, &filter, now).unwrap().matched_count, 5);
+    for i in 1..=2 {
+        let dto = create_study_session(&mut conn, input.clone(), &knowledge, now).unwrap();
+        assert_eq!(dto.session.total_items, 3);
+        let item = dto.active_item;
+        submit_tutor_item(&mut conn, &dto.session.id, 1, 2, 3000, &knowledge, now+i).unwrap();
+        filter = QuestionFilters {
+            pool: QuestionPoolFilter::Mastered,
+            module_external_ids: vec![item.module_external_id.clone(), item.module_external_id],
+            lesson_external_ids: vec![item.lesson_external_id],
+            difficulties: vec![item.difficulty],
+        };
+        let matched = count_matching_questions(&conn, &filter, now+i).unwrap();
+        assert_eq!(matched.matched_count, i-1);
+        assert_eq!(get_qbank_filter_catalog(&conn, now+i).unwrap().mastered_count, i-1);
+    }
+    input.pool = QuestionPoolFilter::Mastered;
+    let dto = create_study_session(&mut conn, input, &knowledge, now+3).unwrap();
+    assert_eq!(dto.session.total_items, 1);
+    assert_eq!(dto.active_item.external_id, "LAB-Q1");
+    filter.lesson_external_ids = vec!["missing".into()];
+    assert_eq!(count_matching_questions(&conn, &filter, now).unwrap().matched_count, 0);
+    filter.lesson_external_ids.clear();
+    filter.difficulties = vec![6];
+    assert!(count_matching_questions(&conn, &filter, now).is_err());
+    filter.difficulties.clear();
+    submit_tutor_item(&mut conn, &dto.session.id, 1, 1, 3000, &knowledge, now+4).unwrap();
+    assert_eq!(count_matching_questions(&conn, &filter, now+4).unwrap().matched_count, 0);
+}
+
 fn setup_gmhs_and_knowledge() -> (tempfile::TempDir, Connection, KnowledgeIndex) {
     setup_gmhs_and_knowledge_with_customizer(|_| {})
 }

@@ -59,5 +59,9 @@ describe('studyPresets', () => {
     };
     saveCustomStudyPresets([custom]);
     expect(loadCustomStudyPresets()).toEqual([custom]);
+    const advanced: StudyPreset = { ...custom, id: 'custom-2', pool: 'mastered', lessonExternalIds: ['L1'] };
+    expect(saveCustomStudyPresets([advanced, custom])).toBe(true);
+    expect(JSON.parse(localStorage.getItem(CUSTOM_STUDY_PRESETS_STORAGE_KEY)!)).toEqual([custom]);
+    expect(loadCustomStudyPresets()).toEqual([advanced, custom]);
   });
 });

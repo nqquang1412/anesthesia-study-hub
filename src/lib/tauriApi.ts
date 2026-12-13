@@ -623,7 +623,7 @@ export interface SrsQueueCounts {
 
 export type StudyMode = 'tutor' | 'exam';
 export type StudySessionStatus = 'inProgress' | 'paused' | 'submitted' | 'abandoned';
-export type QuestionPoolFilter = 'all' | 'unanswered' | 'dueSrs' | 'incorrect' | 'flagged';
+export type QuestionPoolFilter = 'all' | 'unanswered' | 'dueSrs' | 'incorrect' | 'flagged' | 'mastered';
 
 export interface QBankFilterLessonDto {
   externalId: string;
@@ -648,6 +648,7 @@ export interface QBankFilterCatalog {
   dueSrsCount: number;
   incorrectCount: number;
   flaggedCount: number;
+  masteredCount?: number;
   modules: QBankFilterModuleDto[];
 }
 
@@ -1012,6 +1013,9 @@ export const ashApi = {
   qbankGetPreviewQuestion: (questionId: number) =>
     invoke<QBankPreviewDetail | null>('qbank_get_preview_question', { questionId }),
 
+  qbankCountMatchingQuestions: (input: Pick<StudyCreateSessionInput,
+    'pool' | 'moduleExternalIds' | 'lessonExternalIds' | 'difficulties'>) =>
+    invoke<{ matchedCount: number; asOfEpochMs: number }>('qbank_count_matching_questions', { input }),
   qbankGetFilterCatalog: () => invoke<QBankFilterCatalog>('qbank_get_filter_catalog'),
   studyListSessions: (limit?: number | null) =>
     invoke<StudySessionSummaryDto[]>('study_list_sessions', { limit: limit ?? null }),

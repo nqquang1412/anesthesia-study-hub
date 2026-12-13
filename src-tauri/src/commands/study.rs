@@ -116,6 +116,20 @@ pub async fn qbank_get_filter_catalog(
 }
 
 #[tauri::command]
+pub async fn qbank_count_matching_questions(
+    state: State<'_, AppState>,
+    input: ash_core::qbank::session::QuestionFilters,
+) -> Result<ash_core::qbank::session::MatchingCount, String> {
+    let db_manager = Arc::clone(&state.db_manager);
+    tokio::task::spawn_blocking(move || {
+        db_manager.with_conn(|conn| {
+            ash_core::qbank::session::count_matching_questions(conn, &input, super::current_epoch_ms()?)
+                .map_err(|e| e.to_string())
+        })
+    }).await.map_err(|e| format!("join qbank_count_matching_questions failed: {e}"))?
+}
+
+#[tauri::command]
 pub async fn study_list_sessions(
     state: State<'_, AppState>,
     limit: Option<u32>,

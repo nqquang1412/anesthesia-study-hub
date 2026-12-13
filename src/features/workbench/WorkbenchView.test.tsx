@@ -36,6 +36,7 @@ vi.mock('../../lib/tauriApi', () => ({
     qbankListPreviewQuestions: vi.fn(),
     qbankGetPreviewQuestion: vi.fn(),
     qbankGetFilterCatalog: vi.fn(),
+    qbankCountMatchingQuestions: vi.fn(),
     studyListSessions: vi.fn(),
     studyCreateSession: vi.fn(),
     studyGetSessionState: vi.fn(),
@@ -2102,6 +2103,33 @@ describe('WorkbenchView', () => {
       expect(mockedApi.studyCreateSession).toHaveBeenCalledWith(expect.objectContaining({
         mode: 'tutor', pool: 'dueSrs', moduleExternalIds: ['MOD-1'], difficulties: [2, 5],
         questionLimit: limit, title: 'Ôn sáng', keepCaseOrder: false, shuffle: false, timeLimitSeconds: null,
+      }));
+    });
+
+    it('counts intersecting lessons, ignores old responses and retries failures', async () => {
+      mockedApi.qbankGetFilterCatalog.mockResolvedValueOnce({...FILTER_CATALOG, masteredCount: 2});
+      let delayed!: (result: { matchedCount: number; asOfEpochMs: number }) => void;
+      mockedApi.qbankCountMatchingQuestions
+        .mockImplementationOnce(() => new Promise((resolve) => { delayed = resolve; }))
+        .mockResolvedValueOnce({matchedCount: 2, asOfEpochMs: 10})
+        .mockRejectedValueOnce('offline')
+        .mockResolvedValueOnce({matchedCount: 1, asOfEpochMs: 12});
+      await act(async () => { root!.render(<WorkbenchView />); });
+      expect(launch().disabled).toBe(true);
+      await click(pool(5));
+      await act(async () => delayed({matchedCount: 0, asOfEpochMs: 1}));
+      expect(container!.textContent).toContain('Khớp 2 câu');
+      await click(container!.querySelector<HTMLButtonElement>('.setup-lessons button')!);
+      expect(launch().disabled).toBe(true);
+      await click(button('Thử đếm lại'));
+      expect(container!.textContent).toContain('Khớp 1 câu');
+      expect(mockedApi.qbankCountMatchingQuestions).toHaveBeenLastCalledWith(expect.objectContaining({
+        pool: 'mastered', lessonExternalIds: ['LES-1'],
+      }));
+      mockedApi.studyCreateSession.mockResolvedValueOnce(makeTutorState(false));
+      await click(launch());
+      expect(mockedApi.studyCreateSession).toHaveBeenCalledWith(expect.objectContaining({
+        pool: 'mastered', lessonExternalIds: ['LES-1'],
       }));
     });
 
