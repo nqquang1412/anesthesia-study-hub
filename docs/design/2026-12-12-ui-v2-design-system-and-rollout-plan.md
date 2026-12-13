@@ -2,7 +2,7 @@
 
 Lập ngày 12/12/2026 · Rà soát ngày 13/12/2026 · Anesthesia Study Hub RS
 
-**Wave 0–3 đã đạt các cổng tương ứng. Bước tiếp theo là đặc tả nghiệp vụ sau Wave 3.** Mốc phát hành, kết quả test và việc còn lại được cập nhật trong [HANDOFF](../HANDOFF.md). [Bảy mockup đã duyệt](./mockups-v2/README.md) định hướng bố cục. Khi chi tiết trong ảnh khác với dữ liệu hoặc hành vi của ứng dụng, áp dụng quy tắc trong tài liệu này.
+**Wave 0–3 đã đạt các cổng tương ứng. [Đặc tả nghiệp vụ sau Wave 3](../specs/2026-12-13-post-wave-3-study-filters-goals-and-practice-design.md) đang chờ duyệt.** Mốc phát hành, kết quả test và việc còn lại được cập nhật trong [HANDOFF](../HANDOFF.md). [Bảy mockup đã duyệt](./mockups-v2/README.md) định hướng bố cục. Khi chi tiết trong ảnh khác với dữ liệu hoặc hành vi của ứng dụng, áp dụng quy tắc trong tài liệu này.
 
 | Đợt | Trạng thái ngày 13/12 | Kết quả cần đạt |
 | --- | --- | --- |
@@ -10,7 +10,7 @@ Lập ngày 12/12/2026 · Rà soát ngày 13/12/2026 · Anesthesia Study Hub RS
 | Wave 1 | Đạt trên Windows và Android giả lập tại `0084f62` | Token màu, chế độ bề mặt và AppShell. Kiểm tra máy thật trước phát hành |
 | Wave 2 | Đạt cổng frontend tại `07b8fdd` | Tổng quan và Thiết lập phiên dùng đúng dữ liệu hiện có |
 | Wave 3 | Đạt trên Windows Portable và Android giả lập tại `942d539` | Bàn học, Monitor và Thư viện giữ nguyên hành vi học và đọc PDF |
-| Sau Wave 3 | Cần đặc tả riêng | Chốt các yêu cầu về lọc, mục tiêu ôn và luyện nháp cần thay đổi nghiệp vụ |
+| Sau Wave 3 | Đã soạn đặc tả, chờ duyệt | Chốt quy tắc và IPC trước khi triển khai mục tiêu ôn, lọc và luyện nháp |
 | Wave 4 | Chặng 2 → 3 → 4 | Từng chặng có đặc tả và nghiệm thu riêng theo [lộ trình hậu-v1](../specs/2026-12-11-post-v1-roadmap-and-phase1-hardening-design.md) |
 
 ## 1. Quy chuẩn hiển thị
@@ -108,15 +108,15 @@ Mã P0 `62c5488` đã có trong `f841e41`. [Báo cáo nghiệm thu ngày 13/12](
 
 **Nghiệm thu ngày 13/12 tại `942d539`.** PO chọn Android giả lập API 35 thay Xiaomi cho Wave 3. Đã thử hai cột sách ở 390 và 412 dp, ba chế độ bề mặt, đổi bên và khôi phục sidebar khi đóng Split View. Từ 768 đến 1023px, mục lục mở theo yêu cầu để giữ chỗ cho trang PDF. Thanh công cụ dùng danh sách tỷ lệ khi khung đọc rộng tối đa 700px. Dải Monitor chỉ trình bày dữ liệu nguồn, kể cả khi câu hỏi chỉ có xét nghiệm. Xem [kết quả và giới hạn kiểm thử](../HANDOFF.md).
 
-### Sau Wave 3 — Đặc tả nghiệp vụ cần bổ sung
+### Sau Wave 3 — Đề xuất nghiệp vụ chờ duyệt
 
-Ba yêu cầu dưới đây chưa có đủ dữ liệu hoặc điều khiển trong API hiện tại. Trước khi triển khai, đặc tả riêng phải xác định hợp đồng dữ liệu, tương thích ngược, tác động đến đồng bộ và tình huống kiểm thử. Việc duyệt lộ trình UI không tự động phê duyệt thay đổi schema hay IPC.
+[Đặc tả ngày 13/12](../specs/2026-12-13-post-wave-3-study-filters-goals-and-practice-design.md) mô tả hợp đồng dữ liệu, tương thích ngược, tác động đến đồng bộ và kiểm thử. Các đề xuất dưới đây chưa có trong bản Wave 3. Giữ SQLite Schema v1. Việc duyệt lộ trình UI không tự động phê duyệt thay đổi IPC.
 
-| Yêu cầu | Quyết định cần chốt trong đặc tả |
+| Yêu cầu | Phương án đề xuất |
 | --- | --- |
-| Lọc “Đã thành thạo” và đếm tổ hợp | Định nghĩa thành thạo theo từng câu, cách đếm giao của nhóm, chuyên đề, bài và độ khó, cách xử lý ca tuần tự |
-| Mục tiêu ôn hằng ngày | Nơi lưu mục tiêu, cách so sánh với số đến hạn gồm cả quá hạn, chú thích ngưỡng và hành vi khi chưa đặt mục tiêu |
-| Luyện nháp không cập nhật FSRS | Quy tắc Tutor, Exam, nộp tự động và mở lại phiên. Kiểm chứng lịch ôn, thống kê và sự kiện đồng bộ. Đối chiếu với Cram Mode ở Chặng 3 |
+| Mục tiêu ôn hằng ngày | Lưu riêng trên thiết bị. Báo khi tổng dự báo từng ngày vượt mục tiêu, đã gồm quá hạn trong hôm nay. Chưa đặt thì không cảnh báo |
+| Lọc “Đã thành thạo” và đếm tổ hợp | Hai lượt gần nhất đều đúng trên revision hiện hành. Đếm giao của nhóm, chuyên đề, bài và độ khó trước giới hạn. Chỉ gom những bước ca đã khớp |
+| Luyện nháp không cập nhật FSRS | Giữ nháp trong bộ nhớ Rust, mất khi tiến trình kết thúc. Cách ly lịch sử, thống kê và đồng bộ ngay cả khi Exam tự nộp. Dùng lại quy tắc cách ly khi thiết kế Cram ở Chặng 3 |
 
 ### Wave 4 — Tính năng mới theo từng chặng
 
