@@ -1,3 +1,4 @@
+pub mod cross_book;
 pub mod pdf_engine;
 pub mod search;
 pub mod store;

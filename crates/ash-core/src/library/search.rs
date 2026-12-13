@@ -73,7 +73,7 @@ fn normalize_for_search(text: &str, diacritic_sensitive: bool) -> String {
     }
 }
 
-fn merge_matched_rects(spans: &[&PdfCharBox]) -> Vec<NormalizedRect> {
+pub(super) fn merge_matched_rects(spans: &[&PdfCharBox]) -> Vec<NormalizedRect> {
     let mut merged: Vec<NormalizedRect> = Vec::new();
     for span in spans {
         if !span.x.is_finite() || !span.y.is_finite() || !span.w.is_finite() || !span.h.is_finite()
