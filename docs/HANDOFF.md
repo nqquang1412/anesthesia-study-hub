@@ -36,7 +36,11 @@ Các lượt thử dùng kho QA trống tách biệt, không đăng nhập hoặ
 | Android Bridge JUnit | `.\gradlew.bat :ash-android-bridge:testDebugUnitTest --no-daemon` | **PASS — 9/9** |
 | Cổng phát hành | `.\scripts\verify-slice4-release.ps1` | **`SLICE4_VERIFY_PASS=True`** · 13 tệp ngoại tuyến, 8 font WOFF2 |
 
-### Bản nghiệm thu Wave 0 tại thư mục dự án gốc
+### Phân biệt tệp trên đĩa và bản đã nghiệm thu
+
+**Không phát hành trực tiếp bộ ba tệp hiện có trong thư mục gốc.** Khi đối chiếu ngày 13/12, EXE và APK x86_64 vẫn khớp mã băm Wave 0, cùng nhúng `index-DOJhaAME.js` và `index-DZEIKB9o.css`. APK ARM64 đã được ghi lúc 07:45:54 trước phiên QA Wave 1, có SHA-256 `1904ac20f70b14fa25317b9f7f90034bb5b5386cf4604d4cbcb8a135b7191bf5`. Chữ ký v2 khớp chứng chỉ release nhưng JS/CSS nhúng là `index-_RUyoXTL.js` và `index-BJ2sdcNA.css`, trùng `dist/` ở thư mục gốc và khác hai tệp còn lại. Cần build đồng bộ từ cùng một mốc rồi kiểm chứng lại trước phát hành.
+
+### Mốc đối chiếu lịch sử tại thời điểm nghiệm thu Wave 0
 
 | Tệp | Dung lượng (byte) | SHA-256 |
 |---|---:|---|
