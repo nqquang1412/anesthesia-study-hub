@@ -6,7 +6,7 @@ use serde::{Deserialize, Serialize};
 use std::path::Path;
 use unicode_normalization::{UnicodeNormalization, char::is_combining_mark};
 
-const VERSION: i32 = 1;
+const VERSION: i32 = 3;
 pub const CACHE_FILE: &str = "pdf_search_cache.sqlite";
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -59,6 +59,15 @@ pub struct Results {
     pub replace: bool,
 }
 
+pub fn rebuildable(e: &rusqlite::Error) -> bool {
+    matches!(
+        e,
+        rusqlite::Error::InvalidQuery | rusqlite::Error::SqlInputError { .. }
+    ) || matches!(
+        e.sqlite_error_code(),
+        Some(rusqlite::ErrorCode::DatabaseCorrupt | rusqlite::ErrorCode::NotADatabase)
+    )
+}
 pub fn writer(path: &Path) -> Result<Connection> {
     let c = Connection::open(path)?;
     c.execute_batch("PRAGMA temp_store=MEMORY; PRAGMA journal_mode=WAL; PRAGMA synchronous=NORMAL; PRAGMA foreign_keys=ON;")?;
@@ -74,14 +83,15 @@ pub fn writer(path: &Path) -> Result<Connection> {
    CREATE VIRTUAL TABLE page_fts USING fts5(nfc,folded,tokenize='unicode61 remove_diacritics 0');
    CREATE TABLE changeset(rev INTEGER NOT NULL) STRICT;
    INSERT INTO changeset VALUES(0);
-   PRAGMA user_version=1; COMMIT;")?;
+   CREATE INDEX page_errors ON index_pages(book,pg) WHERE state='error';
+   PRAGMA user_version=3; COMMIT;")?;
     }
     c.prepare("SELECT b.hash,p.pg,p.label,p.state,b.indexed_page_count,f.nfc,f.folded,rev FROM index_books b,index_pages p,page_fts f,changeset")?;
     Ok(c)
 }
 pub fn reader(path: &Path) -> Result<Connection> {
     let c = Connection::open_with_flags(path, rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY)?;
-    c.execute_batch("PRAGMA temp_store=MEMORY; PRAGMA query_only=ON;")?;
+    c.execute_batch("PRAGMA temp_store=MEMORY; PRAGMA cache_size=-8192; PRAGMA mmap_size=67108864; PRAGMA query_only=ON;")?;
     Ok(c)
 }
 pub fn reconcile(c: &mut Connection, sources: &[Source]) -> Result<()> {
@@ -177,7 +187,7 @@ pub fn commit_pages(c: &mut Connection, s: &Source, pages: &[Page]) -> Result<()
     tx.commit()
 }
 
-fn words(s: &str) -> impl Iterator<Item = &str> {
+fn words(s: &str) -> impl Iterator<Item = &str> + Clone {
     s.split(|c: char| !c.is_alphanumeric() && !is_combining_mark(c))
         .filter(|w| w.chars().any(char::is_alphanumeric))
 }
@@ -234,15 +244,35 @@ impl Phrase {
         super::search::merge_matched_rects(&spans)
     }
 }
-// The highlighted column can be folded. Map token ordinals back to the original NFC text.
-fn excerpt(original: &str, marked: &str) -> Vec<Part> {
-    let Some((before, tail)) = marked.split_once('\u{1}') else {
-        return vec![];
+// Work only on the ranked result window. Keep offsets in the source NFC string.
+fn excerpt(original: &str, folded: &str, phrase: &Phrase) -> Vec<Part> {
+    let lower;
+    let haystack = if phrase.sensitive {
+        lower = original.to_lowercase();
+        &lower
+    } else {
+        folded
     };
-    let count = words(before).count();
-    let len = words(tail.split('\u{2}').next().unwrap_or_default())
-        .count()
-        .max(1);
+    let len = phrase.tokens.len();
+    let mut tokens = words(haystack);
+    let mut count = 0;
+    loop {
+        let Some(first) = tokens.next() else {
+            return vec![Part {
+                text: original.chars().take(240).collect(),
+                matched: false,
+            }];
+        };
+        if first == phrase.tokens[0]
+            && tokens
+                .clone()
+                .take(len - 1)
+                .eq(phrase.tokens[1..].iter().map(String::as_str))
+        {
+            break;
+        }
+        count += 1;
+    }
     let mut it = words(original).skip(count);
     let Some(first) = it.next() else {
         return vec![];
@@ -295,16 +325,19 @@ pub fn search(
     let take = offset - skip + 20;
     let mut hits = Vec::new();
     if !phrase.tokens.is_empty() {
-        let mut stmt=tx.prepare_cached("SELECT p.book,b.hash,p.pg,p.label,page_fts.nfc,highlight(page_fts,?1,char(1),char(2))
-    FROM page_fts JOIN index_pages p ON p.id=page_fts.rowid JOIN index_books b ON b.id=p.book
-    WHERE page_fts MATCH ?2 AND (?3 IS NULL OR p.book=?3) ORDER BY rank,page_fts.rowid LIMIT ?4 OFFSET ?5")?;
-        let mut rows = stmt.query(params![
-            i32::from(!phrase.sensitive),
-            &query,
-            book,
-            take + 1,
-            skip
-        ])?;
+        // Materialize the top rowids before looking up large page strings and book metadata.
+        let mut stmt = tx.prepare_cached(
+            "WITH best AS MATERIALIZED (
+               SELECT rowid,rank FROM page_fts WHERE page_fts MATCH ?1
+               AND (?2 IS NULL OR rowid IN (SELECT id FROM index_pages WHERE book=?2))
+               ORDER BY rank,rowid LIMIT ?3 OFFSET ?4
+             )
+             SELECT p.book,b.hash,p.pg,p.label,f.nfc,f.folded
+             FROM best JOIN index_pages p ON p.id=best.rowid
+             JOIN index_books b ON b.id=p.book JOIN page_fts f ON f.rowid=p.id
+             ORDER BY best.rank,best.rowid",
+        )?;
+        let mut rows = stmt.query(params![&query, book, take + 1, skip])?;
         while let Some(r) = rows.next()? {
             hits.push(Hit {
                 book_id: r.get(0)?,
@@ -314,6 +347,7 @@ pub fn search(
                 parts: excerpt(
                     r.get_ref(4)?.as_str().unwrap_or_default(),
                     r.get_ref(5)?.as_str().unwrap_or_default(),
+                    phrase,
                 ),
             });
         }

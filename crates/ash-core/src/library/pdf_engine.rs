@@ -179,7 +179,20 @@ enum HighPriorityCommand {
     },
 }
 
+pub enum CrossBookPage {
+    Text(String, Option<String>),
+    Preview(PdfPageTextLayout, Vec<u8>),
+    Busy,
+}
 enum LowPriorityCommand {
+    CrossBook {
+        id: Uuid,
+        file: PathBuf,
+        index: u32,
+        preview: Option<bool>,
+        reply: Sender<Result<CrossBookPage, PdfError>>,
+    },
+    ReleaseTemporary(Sender<()>),
     PrefetchTile {
         book_id: Uuid,
         page_index: u32,
@@ -718,6 +731,7 @@ fn extract_layout_and_label_from_page(
     doc: &PdfDocument<'_>,
     page_index: u32,
     include_links: bool,
+    literal_words: bool,
 ) -> Result<(PdfPageTextLayout, Option<String>), PdfError> {
     let page_count = doc.pages().len() as u32;
     let idx = PdfPageIndex::try_from(page_index).map_err(|_| PdfError::PageOutOfBounds {
@@ -892,7 +906,7 @@ fn extract_layout_and_label_from_page(
             } else {
                 cx >= min_x - ref_h * 0.25 && (cx - max_r) <= ref_h * 0.25
             };
-            if same_line && small_gap {
+            if literal_words || (same_line && small_gap) {
                 active_text.push(c);
                 min_x = min_x.min(cx);
                 min_y = min_y.min(span_y);
@@ -1258,7 +1272,7 @@ fn handle_high_priority_command<'a>(
             reply,
         } => {
             let res = match open_docs.get(&book_id) {
-                Some(book) => extract_layout_and_label_from_page(&book.doc, page_index, true)
+                Some(book) => extract_layout_and_label_from_page(&book.doc, page_index, true, false)
                     .map(|(layout, _)| layout),
                 None => Err(PdfError::BookNotOpen(book_id)),
             };
@@ -1323,12 +1337,65 @@ fn handle_high_priority_command<'a>(
     }
 }
 
-fn handle_low_priority_command(
+fn cross_book_page(doc: &PdfDocument<'_>, index: u32, preview: Option<bool>) -> Result<CrossBookPage, PdfError> {
+    let idx = PdfPageIndex::try_from(index).map_err(|_| PdfError::PageOutOfBounds { page_index: index, page_count: doc.pages().len() as u32 })?;
+    let page = doc.pages().get(idx).map_err(|e| PdfError::RenderFailed(e.to_string()))?;
+    if let Some(render) = preview {
+        let scale = (960.0 * 1000.0 / (page.width().value.max(1.0) * BASE_RENDER_DPI / 72.0)).clamp(1.0, 3000.0) as u32;
+        drop(page);
+        let (layout, _) = extract_layout_and_label_from_page(doc, index, false, true)?;
+        let png = if render {
+            encode_rgba_to_png(&render_raw_page_tile(doc, index, scale, TileRegion::Full)?)?
+        } else { Vec::new() };
+        Ok(CrossBookPage::Preview(layout, png))
+    } else {
+        let layer = page.text().map_err(|e| PdfError::RenderFailed(e.to_string()))?;
+        let mut text = layer.all();
+        // A malformed UTF-16 unit or embedded NUL can truncate the bulk result.
+        // Recover the page from individual glyphs only on a substantial discrepancy.
+        if text.is_empty() || text.encode_utf16().count() + 8 < layer.len().max(0) as usize {
+            text = layer.chars().iter()
+                .map(|ch| ch.unicode_char().unwrap_or(' '))
+                .collect();
+        }
+        Ok(CrossBookPage::Text(text, normalized_page_label(&page)))
+    }
+}
+
+fn handle_low_priority_command<'a>(
     cmd: LowPriorityCommand,
-    open_docs: &mut LruCache<Uuid, CachedBook<'_>>,
+    pdfium: &'a Pdfium,
+    temporary: &mut Option<(Uuid, PdfDocument<'a>)>,
+    open_docs: &mut LruCache<Uuid, CachedBook<'a>>,
     cache_state: &Arc<Mutex<EngineCacheState>>,
 ) {
     match cmd {
+        LowPriorityCommand::ReleaseTemporary(reply) => {
+            *temporary = None;
+            let _ = reply.send(());
+        }
+        LowPriorityCommand::CrossBook { id, file, index, preview, reply } => {
+            let result = if let Some(book) = open_docs.peek(&id) {
+                cross_book_page(&book.doc, index, preview)
+            } else if open_docs.len() >= MAX_OPEN_DOCUMENTS {
+                Ok(CrossBookPage::Busy)
+            } else {
+                if temporary.as_ref().is_none_or(|(current, _)| *current != id) {
+                    *temporary = None;
+                    match pdfium.load_pdf_from_file(&file, None) {
+                        Ok(doc) => *temporary = Some((id, doc)),
+                        Err(_) => {
+                            let _ = reply.send(Err(PdfError::FileNotFound(PathBuf::new())));
+                            return;
+                        }
+                    }
+                }
+                let result = cross_book_page(&temporary.as_ref().unwrap().1, index, preview);
+                if preview.is_some() { *temporary = None; }
+                result
+            };
+            let _ = reply.send(result);
+        }
         LowPriorityCommand::PrefetchTile {
             book_id,
             page_index,
@@ -1373,7 +1440,7 @@ fn handle_low_priority_command(
             reply,
         } => {
             let res = match open_docs.peek(&book_id) {
-                Some(book) => extract_layout_and_label_from_page(&book.doc, page_index, false),
+                Some(book) => extract_layout_and_label_from_page(&book.doc, page_index, false, false),
                 None => Err(PdfError::BookNotOpen(book_id)),
             };
             let _ = reply.send(res);
@@ -1402,6 +1469,7 @@ fn run_pdfium_worker(
 
     let cap = NonZeroUsize::new(MAX_OPEN_DOCUMENTS).expect("MAX_OPEN_DOCUMENTS must be > 0");
     let mut open_docs: LruCache<Uuid, CachedBook<'_>> = LruCache::new(cap);
+    let mut temporary = None;
     let mut low_open = true;
 
     loop {
@@ -1421,17 +1489,21 @@ fn run_pdfium_worker(
 
         select_biased! {
             recv(high_rx) -> msg => match msg {
-                Ok(cmd) => handle_high_priority_command(
+                Ok(cmd) => {
+                    if matches!(cmd, HighPriorityCommand::OpenBook {..} | HighPriorityCommand::CloseBook {..} | HighPriorityCommand::CloseAllBooks {..}) {
+                        temporary = None;
+                    }
+                    handle_high_priority_command(
                     cmd,
                     &pdfium,
                     &mut open_docs,
                     &cache_state,
                     &open_doc_count,
-                ),
+                )},
                 Err(_) => break,
             },
             recv(low_rx) -> msg => match msg {
-                Ok(cmd) => handle_low_priority_command(cmd, &mut open_docs, &cache_state),
+                Ok(cmd) => handle_low_priority_command(cmd, &pdfium, &mut temporary, &mut open_docs, &cache_state),
                 Err(_) => {
                     low_open = false;
                 }
@@ -1490,6 +1562,21 @@ impl PdfEngine {
 
     fn low_sender(&self) -> Result<&Sender<LowPriorityCommand>, PdfError> {
         self.low_tx.as_ref().ok_or(PdfError::WorkerClosed)
+    }
+
+    pub fn cross_book_page(&self, id: Uuid, file: PathBuf, index: u32, preview: Option<bool>) -> Result<CrossBookPage, PdfError> {
+        let (reply, rx) = bounded(1);
+        self.low_sender()?.send(LowPriorityCommand::CrossBook { id, file, index, preview, reply })
+            .map_err(|_| PdfError::WorkerClosed)?;
+        rx.recv().map_err(|_| PdfError::WorkerClosed)?
+    }
+
+    pub fn release_temporary(&self) {
+        let (tx, rx) = bounded(1);
+        if let Ok(queue) = self.low_sender()
+            && queue.send(LowPriorityCommand::ReleaseTemporary(tx)).is_ok() {
+            let _ = rx.recv();
+        }
     }
 
     pub fn open_book(&self, book_id: Uuid, file_path: PathBuf) -> Result<PdfBookMetadata, PdfError> {
