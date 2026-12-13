@@ -2,7 +2,7 @@
 
 Ngày 13/12/2026 · Mục tiêu `v1.1` · [Lộ trình hậu-v1](./2026-12-11-post-v1-roadmap-and-phase1-hardening-design.md) · [UI v2](../design/2026-12-12-ui-v2-design-system-and-rollout-plan.md) · [Bàn giao](../HANDOFF.md)
 
-**PO duyệt ngày 13/12/2026** tại `0c93e3f`, dựa trên mã nguồn `7b3a98e`. Đã triển khai trên `codex/wave-4-cross-book` đến `b75b782`. Xem Mục 8 để biết kết quả QA và phần còn mở. Phạm vi lần này gồm Rust, IPC, React và cache cục bộ. Giữ `anesthesia.sqlite` ở Schema v1, toàn bộ dữ liệu học, quy tắc Exam, FSRS-5 và hợp đồng đồng bộ hiện tại.
+**PO duyệt ngày 13/12/2026** tại `0c93e3f`, dựa trên mã nguồn `7b3a98e`. Đã triển khai trên `codex/wave-4-cross-book` đến `1775b30`. Đã đạt cổng QA khi đo riêng từng nền tảng. Mục 9 ghi kết quả cuối và một ngoại lệ khi chạy đồng thời. Phạm vi lần này gồm Rust, IPC, React và cache cục bộ. Giữ `anesthesia.sqlite` ở Schema v1, toàn bộ dữ liệu học, quy tắc Exam, FSRS-5 và hợp đồng đồng bộ hiện tại.
 
 ## 1. Trải nghiệm đã duyệt
 
@@ -112,7 +112,7 @@ Chạy sao lưu tự động thực sự tạo ZIP trên cùng kho với cache t
 
 **Hoàn tác.** Tách commit theo từng bước. Nếu có hồi quy, dừng worker, đóng handle, hoàn tác các commit phụ thuộc theo thứ tự ngược. Bản cũ bỏ qua cache. Không cần hạ schema hoặc khôi phục dữ liệu học. Chỉ bắt đầu Chặng 3 sau khi Chặng 2 đạt nghiệm thu và có đặc tả riêng được duyệt.
 
-## 8. Kết quả QA ngày 13/12/2026
+## 8. Kết quả trước tối ưu sao lưu ngày 13/12/2026
 
 **Phạm vi.** Nhánh `codex/wave-4-cross-book`, Windows Portable và giả lập API 35 x86_64 với Rust release, tài nguyên đóng gói và kho QA riêng. Đã đo bản `317b748` và sửa vòng đời trình đọc tại `b75b782`. Mốc build cuối và phần còn mở ở [HANDOFF](../HANDOFF.md). Các log trong `target/w4-qa/` chỉ có trên máy QA.
 
@@ -142,6 +142,25 @@ Chạy sao lưu tự động thực sự tạo ZIP trên cùng kho với cache t
 
 Đã bỏ thời gian ngủ giữa các lô bình thường, giữ chờ khi SQLite bận, tạm đặt `mmap_size` 128 MiB rồi khôi phục và nén bản sao khi kiểm tra toàn vẹn cùng khóa ngoại trên hai DB. Chỉ đổi tên ZIP tạm sau khi tất cả thành công. DEFLATE mức 1 cho DB trong ZIP tự động làm ZIP tăng từ khoảng 21,95 lên 33,42 MB. Kiểm tra manifest, kích thước và SHA-256 của 49 tệp trong mỗi ZIP mẫu ở bốn tổ hợp. Không có cache hay tệp phụ. Test ZIP thủ công có/không PDF và Drive giả lập cũng loại cache.
 
-**Chưa đạt ổn định ngưỡng sao lưu dưới 1 giây.** Lần đầu trên Android với cache trống vượt 234,6 ms. Thử thêm ba lần khởi động nguội ứng dụng tại `b75b782`, giữ chỉ mục ở 0 trang. Thời gian lần lượt là 1.380,3 / 746 / 730,8 ms. Cần tách thời gian từng bước của quá trình sao lưu để xác định nguyên nhân.
+**Tại `b75b782` chưa đạt ổn định ngưỡng sao lưu dưới 1 giây.** Lần đầu trên Android với cache trống vượt 234,6 ms. Thử thêm ba lần khởi động nguội ứng dụng tại `b75b782`, giữ chỉ mục ở 0 trang. Thời gian lần lượt là 1.380,3 / 746 / 730,8 ms. Xem kết quả đo từng bước ở Mục 9.
 
 **Điều hướng.** Tại `b75b782`, đã lọc và mở liên tiếp sáu sách từ kết quả “te tuy song” trên mỗi nền tảng. Tất cả 12 lượt đều xem trước được và vùng khớp nằm trong khung đọc. Từ lúc nhập đến khi phát hiện kết quả đầu tiên trên giao diện mất khoảng 141–204 ms trên Windows và 162–222 ms trên Android, riêng lượt Android đầu là 861 ms. Đo qua WebView với chu kỳ dò 60 ms, gồm 120 ms đợi gõ. Vitest kiểm tra nhãn La Mã, độ lệch trang khác 0, IME và mở lại cùng sách khi đang đóng.
+
+## 9. Nghiệm thu lại trên Windows Portable và giả lập API 35 ngày 13/12/2026
+
+**Sao lưu tự động tại `3b85d52`.** Bản QA có đo từng bước cho thấy lượt Android 1.212,5 ms mất 647,1 ms để tạo bản sao SQLite. Ba lượt kế tiếp chỉ mất 176,4–191,9 ms ở bước này. Nén và tính mã băm trong bốn lượt mất 470,9–496,6 ms. Số đo xác định bước chậm, chưa đủ để quy nguyên nhân cho thiết bị lưu trữ.
+
+Với bản sao tạm riêng của ZIP tự động, SQLite dùng journal trong RAM và `synchronous=OFF` trên kết nối đích. Sau khi ghi xong, ứng dụng gọi `sync_all()` tường minh trên tệp đó song song với nén rồi kiểm tra integrity và khóa ngoại. Chỉ công bố ZIP khi kiểm tra cả hai DB, đồng bộ tệp tạm, ghi ZIP, đồng bộ ZIP và tính SHA-256 đều thành công. Không thay đổi chế độ bền vững của DB học hay bản thủ công. Thử cả đường thành công và lỗi khóa ngoại đã xác nhận `journal_mode`, `synchronous` và `mmap_size` của kết nối nguồn không đổi. Bốn lượt Android có gắn đo sau sửa mất 623,1–658,4 ms qua IPC, riêng tạo bản sao mất 93,3–100,2 ms và đồng bộ tệp tạm mất 69,4–87,3 ms.
+
+**Bản QA cuối tại `1775b30`.** Đã gỡ mã đo từng bước khỏi APK, kiểm tra chữ ký v2 và đối chiếu SHA-256 bản cài. Dùng cùng phương pháp Mục 8, xác nhận từng lượt tạo ZIP mới. Đo riêng mỗi nền tảng trên cùng máy chủ để tránh hai ứng dụng tranh tài nguyên. Với Android cache trống, mỗi lượt khởi động nguội tiến trình, tạm dừng worker và kiểm tra 0 trang trước/sau khi tạo ZIP. Thời gian tính từ gọi IPC đến nhận kết quả, không cộng thời gian mở ứng dụng. Cache đầy trên giả lập dùng bản sao cache đã lập đủ trên cùng bộ PDF, được kiểm tra lại với danh mục và SHA-256.
+
+| Nền tảng | Cache trống (ms) | Cache đủ 13.078 trang (ms) | p95 Rust cao nhất, 8 truy vấn |
+| --- | --- | --- | --- |
+| Windows | 578,2 / 559,5 / 558,9 | 644,2 / 573,1 / 566,5 / 563,2 / 567,5 / 559,3 | 6,164 ms |
+| Android x86_64 | 700 / 675,3 / 634,7 / 732 / 661 | 651,8 / 643,5 / 664,6 | 5,684 ms |
+
+Tất cả 17 lượt đo riêng dưới 1 giây. Cả bốn ZIP mẫu có 49 tệp đúng kích thước và SHA-256 theo manifest, không có cache hoặc tệp phụ. **Ngoại lệ khi đo đồng thời** — khi còn chạy chuỗi khởi động giả lập, Windows ghi nhận 616,9 / 580,2 / 767,1 / 1.063,8 ms. Chủ động khởi động lại ứng dụng giả lập cùng lúc với từng lần tạo ZIP trên Windows cho 829 / 872,4 / 871,6 / 805,1 / 926,5 ms. Giữ ngoại lệ này để theo dõi trước phát hành. Kết quả đo riêng không đảm bảo giới hạn cứng dưới mọi mức tải.
+
+**Thay kho và Exam giữa lúc dựng ảnh.** Trên mỗi nền tảng, gửi yêu cầu xem trước rồi sau 5 ms yêu cầu tạo Exam nháp, Exam chính thức hoặc khôi phục ZIP riêng vừa tạo. Cả bốn lượt thi trả `exam_active` cho yêu cầu ảnh. Cả hai lần khôi phục trả `stale` cho ảnh cũ, mở lại DB v1, đổi thế hệ, từ chối đích cũ và dựng được ảnh mới 989.411 byte. Đã bổ sung test đồng thời khi tác vụ đổi kho đang chờ khóa ghi. Test Rust 179/179 và Clippy đạt. Không thay đổi frontend so với bản Vitest 159/159 tại Mục 1 của [HANDOFF](../HANDOFF.md).
+
+Bằng chứng cục bộ ở `target/w4-qa/` gồm `profile-durations.log`, `closed.log`, `finalfull-a.log`, `idlefull1.log`, `idlefull2.log`, `closedzero.log`, `finalfull-w.log`, `shared-load.log`, `accepted-{w,a}.log` và `race-{w,a}.log`. Các kho QA tách biệt với kho người dùng. Android thật, kiểm chứng bản phân phối và đồng bộ Drive thật vẫn thuộc đợt trước phát hành.

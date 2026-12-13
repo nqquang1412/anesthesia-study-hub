@@ -11,7 +11,7 @@ Lập ngày 12/12/2026 · Rà soát ngày 13/12/2026 · Anesthesia Study Hub RS
 | Wave 2 | Đạt cổng frontend tại `07b8fdd` | Tổng quan và Thiết lập phiên dùng đúng dữ liệu hiện có |
 | Wave 3 | Đạt trên Windows Portable và Android giả lập tại `942d539` | Bàn học, Monitor và Thư viện giữ nguyên hành vi học và đọc PDF |
 | Sau Wave 3 | Đã triển khai trên nhánh QA | Mục tiêu ôn theo thiết bị, đếm giao bộ lọc và luyện nháp không ghi lịch sử |
-| Wave 4 | [Chặng 2 đã triển khai, đang nghiệm thu](../specs/2026-12-13-wave-4-phase-2-cross-book-fts5-design.md) → 3 → 4 | Từng chặng có đặc tả và nghiệm thu riêng theo [lộ trình hậu-v1](../specs/2026-12-11-post-v1-roadmap-and-phase1-hardening-design.md) |
+| Wave 4 | [Chặng 2 đạt QA tại `1775b30`](../specs/2026-12-13-wave-4-phase-2-cross-book-fts5-design.md) → 3 → 4 | Từng chặng có đặc tả và nghiệm thu riêng theo [lộ trình hậu-v1](../specs/2026-12-11-post-v1-roadmap-and-phase1-hardening-design.md) |
 
 ## 1. Quy chuẩn hiển thị
 
@@ -122,7 +122,7 @@ Mã P0 `62c5488` đã có trong `f841e41`. [Báo cáo nghiệm thu ngày 13/12](
 
 Mỗi chặng chỉ bắt đầu khi chặng trước đạt nghiệm thu và đặc tả riêng đã được duyệt. Giữ các yêu cầu chi tiết của [lộ trình hậu-v1](../specs/2026-12-11-post-v1-roadmap-and-phase1-hardening-design.md).
 
-[Chặng 2 đã được PO duyệt](../specs/2026-12-13-wave-4-phase-2-cross-book-fts5-design.md) dùng tìm theo cụm, xem trước không ghi vị trí đọc và mở đúng vùng khớp. Chặn cả Exam chính thức và Exam nháp. Đã thử trên 13.078 trang với cache trên đĩa của Windows Portable và Android giả lập API 35. Tìm kiếm đạt ngưỡng 15 ms. Một số lượt sao lưu khi khởi động nguội trên Android vượt 1 giây. Xem [kết quả và giới hạn](../HANDOFF.md) trước khi chuyển sang Chặng 3.
+[Chặng 2 đã được PO duyệt](../specs/2026-12-13-wave-4-phase-2-cross-book-fts5-design.md) dùng tìm theo cụm, xem trước không ghi vị trí đọc và mở đúng vùng khớp. Chặn cả Exam chính thức và Exam nháp. Đã thử trên 13.078 trang với cache trên đĩa của Windows Portable và Android giả lập API 35. Đạt ngưỡng tìm kiếm và sao lưu khi đo riêng từng nền tảng. Theo dõi một lượt Windows vượt 1 giây khi chạy đồng thời với giả lập. Xem [kết quả và giới hạn](../HANDOFF.md).
 
 | Chặng và mockup | Phạm vi | Bằng chứng nghiệm thu cần có |
 | --- | --- | --- |
