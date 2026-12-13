@@ -12,6 +12,7 @@ Bảy ảnh dưới đây là mẫu bố cục đã duyệt. [Nguyên mẫu cũ]
 - **Wave 3** đã triển khai ảnh 01 và phần Bàn học, Thư viện của ảnh 05 tại `942d539`. Đã kiểm tra Windows Portable và Android giả lập API 35 theo quyết định PO, gồm chọn chữ, tô sáng, mở liên kết và quay lại trên sách 649,27 MiB. Xem [bằng chứng nghiệm thu](../../HANDOFF.md).
 - **Wave 1–3** chỉ thay đổi frontend, giữ nguyên Rust, IPC và SQLite Schema v1. Trên Mobile, vùng chạm tối thiểu 48 × 48 dp. Giữ an toàn bộ gõ Telex/VNI khi dùng phím tắt.
 - **Wave 4** triển khai từng tính năng theo đặc tả riêng. [Chặng 2](../../specs/2026-12-13-wave-4-phase-2-cross-book-fts5-design.md) cho ảnh 02 và phần tìm kiếm của ảnh 05 đã đạt QA trên Windows và giả lập tại `1775b30`. Theo dõi sao lưu khi máy bận trước phát hành. Xem [bàn giao](../../HANDOFF.md).
+- **[Chuẩn bị phát hành UI v2](../../benchmarks/2026-12-13-ui-v2-release-readiness.md)** bổ sung chụm hai ngón trên giấy ở ảnh 05. Trong Cài đặt → Đồng bộ, tiến trình tải sách dựa trên số byte Drive đã nhận. Nút hủy chờ đăng nhập chỉ hiện trên Windows. Ảnh 04 vẫn minh họa bố cục, danh mục y khoa tích hợp đang trống.
 
 ## Đối chiếu theo thứ tự triển khai
 

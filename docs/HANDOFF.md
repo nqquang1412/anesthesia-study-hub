@@ -12,6 +12,13 @@
 - **Nhánh phát hành** là `main` tại `f841e41` khi rà soát ngày 13/12. Mã Wave 1 ở `0084f62` trên `feat/ui-v2-wave-1-tokens`, đã bao gồm P0. Chưa đưa Wave 1 lên `main`.
 - **Tag & Phiên bản:** Tag gần nhất `v0.1.0`; `version` trong `package.json`, `src-tauri/Cargo.toml` và `src-tauri/tauri.conf.json` vẫn giữ nguyên `"0.1.0"` theo quyết định hiện tại của Product Owner (`PO`).
 
+### UI v2 · Chuẩn bị phát hành · `0a43e41`
+
+[Danh sách việc, số đo và mã băm](./benchmarks/2026-12-13-ui-v2-release-readiness.md) trên `codex/ui-v2-release-prep`. Giữ phiên bản 0.1.0. **Đạt QA, chưa phát hành.** Mốc mã nguồn này thay cho các bản QA trước. Bộ thử riêng tại `target/ui-v2-qa-0a43e41/`. Không lấy tệp ở thư mục phát hành gốc để ghép với bộ này.
+
+- Hoàn thành năm mục P1 về Drive, đăng nhập Windows, chụm hai ngón, SAF và build Android. Tách kiểm tra QA khỏi kiểm tra chứng chỉ phân phối. EXE và hai APK có cùng JS/CSS. Rust 203 đạt, thêm 44 lượt release và bài mock 650 MiB riêng. Clippy, TypeScript, Vitest 168/168, JUnit 9/9 và `SLICE4_QA_PASS=True` đạt.
+- Trên API 35, hai trong chín lần sao lưu mất 1.296 và 1.062,4 ms. Hai ZIP kiểm tra đều đủ 51 tệp và DB v1 hợp lệ. Kiểm tra trên máy thật, Drive thật, thời gian sao lưu, duyệt nội dung 0/7 mẫu, phiên bản và `SLICE4_VERIFY_PASS=True` cho bộ ký phân phối vẫn còn mở. Không giới hạn hãng thiết bị.
+
 ### Wave 4 · Chặng 4 · OSCE và Sổ tay · `2881d9a`
 
 PO duyệt [đặc tả](./specs/2026-12-13-wave-4-phase-4-osce-and-handbook-design.md) tại `52f119d`. Nhánh `codex/wave-4-osce-handbook` triển khai phần mềm trên kho QA riêng. Chưa merge hoặc phát hành. **Chưa có mẫu y khoa được duyệt chuyên môn.** Danh mục tích hợp để trống. Tạo trạm hoặc mục cá nhân từ **Tổng quan → OSCE & Sổ tay**, Tìm nhanh hoặc thanh bên Desktop.
@@ -20,7 +27,7 @@ PO duyệt [đặc tả](./specs/2026-12-13-wave-4-phase-4-osce-and-handbook-des
 - **Sổ tay** cho tạo công thức, thang điểm và thẻ thuốc. Xác nhận nguồn trước khi kích hoạt, kiểm tra ví dụ và đơn vị bằng Rust. Chỉ giữ dữ liệu nhập thử trong RAM. Nháp và thời gian theo bước ở máy, đi theo bản sao lưu DB. Gói đồng bộ ZIP v1 chỉ mang phần thẻ và lịch tương thích. Nội dung, ghi chú và đánh dấu đã lưu dùng kênh Drive `sync/study-resources-v1/`.
 - [Kiểm chứng trên bản QA](./specs/2026-12-13-wave-4-phase-4-osce-and-handbook-design.md#8-kiểm-chứng-trên-bản-qa) ngày 13/12/2026 gồm Rust **200/200**, Clippy, TypeScript, Vitest **165/165**, kiểm tra ngoại tuyến 11 tệp và 8 WOFF2. Giao diện đạt 15/15 tổ hợp, tương phản thấp nhất đo được 4,639:1. Cả hai loại Exam chặn đủ 20 lệnh trên mỗi nền tảng. Đã thử Drive giả lập hai máy. Chưa thử Drive thật.
 - Trên 6 PDF và 13.078 trang, p95 Rust cao nhất là 5,249 ms trên Windows và 4,642 ms trên giả lập. Ba lượt ZIP Windows 662,9–712,3 ms. **Một trong 12 lượt ZIP Android mất 1.318,7 ms**, vượt cổng 1 giây. 11 lượt còn lại 663–722 ms, gồm ba lần chạy lại sau khởi động nguội. Chưa kết luận đạt toàn bộ cổng Chặng 4.
-- Tệp QA Chặng 4 thay thế tệp QA Chặng 3 cùng đường dẫn. EXE `target/w4-qa/windows/ash-app.exe`, SHA-256 `751B67FC23C76458188DFF6159E95CCEF2B6BBEB497101A56F7BCF46EEEB19A9`. APK `target/w4-qa/w4.apk`, SHA-256 `48E7500468A92B7D5B0A5FC51F66C81DD2E78FB7E2679703D6C097F411495A87`, x86_64, chữ ký debug v2, package `app.anesthesiastudyhub.rs.w4qa`. Đã đối chiếu hash gói cài. Kho Windows tại `data/qa/w4-isolated/data/`. Chỉ dùng các bản này để QA.
+- Mốc lịch sử Chặng 4, các tệp dưới đây đã được thay bằng bản QA chuẩn bị phát hành. EXE `target/w4-qa/windows/ash-app.exe`, SHA-256 `751B67FC23C76458188DFF6159E95CCEF2B6BBEB497101A56F7BCF46EEEB19A9`. APK `target/w4-qa/w4.apk`, SHA-256 `48E7500468A92B7D5B0A5FC51F66C81DD2E78FB7E2679703D6C097F411495A87`, x86_64, chữ ký debug v2, package `app.anesthesiastudyhub.rs.w4qa`. Đã đối chiếu hash gói cài. Kho Windows tại `data/qa/w4-isolated/data/`. Chỉ dùng các bản này để QA.
 
 ### Wave 4 · Chặng 3 · Flashcard Studio · `40dd30b`
 
@@ -222,6 +229,8 @@ Các lượt thử dùng kho QA trống tách biệt, không đăng nhập hoặ
    - Khi kiểm tra Portable, xác nhận người dùng thấy Tổng quan và có thể tương tác. Mở EXE lần hai để kiểm tra cửa sổ đầu quay lại trước màn hình. Chỉ thấy `Responding=True` và tiến trình thứ hai thoát mã 0 chưa đủ để kết luận giao diện hoạt động.
    - Nếu mở EXE mà không thấy cửa sổ, kiểm tra đường dẫn, thời điểm khởi chạy và tiêu đề của tiến trình `ash-app` cũ. Cơ chế single-instance tìm theo tiêu đề `Anesthesia Study Hub`. Nếu tiến trình cũ giữ mutex nhưng không có cửa sổ khớp, lần mở mới vẫn thoát. Tránh để tiến trình thử nghiệm chạy nền khi bàn giao.
 4. **Build Android Release APKs (`arm64-v8a` & `x86_64`) ký bằng `release-upload.jks`:**
+   - Dùng `.\scripts\build-android-release.ps1` trên môi trường phát hành đã cấu hình. Script kiểm tra tên phiên bản Android, hai ABI, chứng chỉ Wave 0, tài nguyên nhúng, quyền, ELF, ZIP và dấu hiệu bí mật. Các lệnh thủ công bên dưới để tham khảo, chưa gồm bước loại ký hiệu và kiểm tra cặp APK của script. Khi thay chứng chỉ phải xác minh việc nâng cấp trước khi cập nhật mã băm công khai trong script.
+   - Chế độ `-Qa` chỉ dành cho bản sao có application ID `app.anesthesiastudyhub.rs.w4qa` và chữ ký debug. `verify-slice4-release.ps1 -Qa` chỉ in `SLICE4_QA_PASS` khi đạt. Bản phân phối cần chạy lại không có cờ này.
    > [!CAUTION]
    > **Bẫy `tauri/custom-protocol`:** Phải chạy `npm run build` cập nhật `dist/` trước và **bắt buộc** truyền `--features tauri/custom-protocol` khi gọi `cargo build` cho Android. Nếu thiếu cờ này, `libash_app.so` sẽ trỏ về `http://localhost:1420/` thay vì gói `../dist` ngoại tuyến.
    ```powershell
@@ -297,16 +306,14 @@ Các lượt thử dùng kho QA trống tách biệt, không đăng nhập hoặ
 
 - **Đã xử lý sau Wave 3** — Tách nháp ngay khi tạo để tránh ghi lượt làm vào thống kê và backfill khi bật đồng bộ muộn. Bổ sung phép đếm chính xác và tách số khớp khỏi số thực lấy khi giữ ca. Xem Mục 1.
 
-### Vấn đề P1
+### P1 đã xử lý trên nhánh chuẩn bị UI v2
 
-1. **Upload sách lớn (`649 MB`) gửi một lượt `PUT` duy nhất, chưa chia chunk nối tiếp & chưa có thanh tiến trình:**
-   - Vị trí: `crates/ash-sync/src/drive.rs` (`#L849-L888`), `crates/ash-sync/src/winhttp.rs` (`#L217-L233`), `AshGoogleAuthPlugin.kt` (`#L181-L198`). Nếu rớt mạng giữa chừng phải tải lại từ đầu và không báo `%` trên UI.
-2. **Đăng nhập Google Desktop không có nút Hủy trong app:**
-   - Vị trí: `crates/ash-sync/src/oauth.rs` (`#L508-L515`). Chờ callback `180` giây; nếu lỡ đóng tab trình duyệt thay vì bấm Cancel, UI khóa `isBusy` tới hết timeout.
+- Drive xác nhận từng khối PDF 4 MiB trước khi tăng tiến trình. Khi mất phản hồi hoặc lỗi máy chủ, ứng dụng hỏi lại vị trí và thử tiếp trong phiên, giới hạn năm lần không tiến triển. Khi hết phiên, thoát ứng dụng hoặc hết lượt, người dùng cần tải lại. Chưa thử Drive thật.
+- Windows có **Hủy chờ đăng nhập** trong thời gian chờ callback. Sau khi bắt đầu đổi mã, thao tác hủy hết hiệu lực. Không thể hủy đăng nhập Android từ nút này.
 
 ### Hạn chế UX / Nền tảng đã biết
 - **Android SAF lọc 3 authority hệ thống** (`SafValidators.kt#L12-L24`: `externalstorage`, `downloads`, `media`): trên Xiaomi MIUI/HyperOS, phải chọn PDF/ZIP qua **Bộ nhớ trong / Tải xuống (Downloads)** chuẩn Android thay vì mục "Quản lý tệp" riêng của hãng hay mục Drive.
-- **Trình đọc PDF trên Android chưa có chụm 2 ngón (`pinch-to-zoom`):** `usePdfReaderShortcuts.ts#L62-L89` mới xử lý `Ctrl+Wheel`; hiện zoom qua nút `+`/`-`.
+- **Trình đọc PDF** hỗ trợ chụm hai ngón trên vùng giấy. Kiểm tra lại chọn chữ, thu phóng và nhập tìm kiếm bằng Telex/VNI trên máy thật trước phát hành.
 - **Windows single-instance** có thể không đưa được cửa sổ cũ lên nếu tiến trình giữ khóa nhưng không có cửa sổ khớp tiêu đề. Đã xử lý phiên chạy thử bị kẹt, chưa thay đổi cơ chế này trong mã.
 
 ---
@@ -331,12 +338,12 @@ Các lượt thử dùng kho QA trống tách biệt, không đăng nhập hoặ
   - [x] Windows nhận bookmark mới từ Xiaomi qua Drive và giữ nguyên metadata 6/6 sách.
 - [x] **Phát hành trên `main`** gồm báo cáo nghiệm thu, HANDOFF và mã P0. Đã kiểm tra danh sách tệp được Git theo dõi và lịch sử commit gửi đi, không có tệp cấu hình bí mật hoặc keystore bị cấm.
 
-### P1 — Cải thiện Độ tin cậy & Trải nghiệm Hàng ngày
-- [ ] Thêm cơ chế upload sách Google Drive dạng **chunked `Content-Range` nối tiếp + thanh tiến trình %** cho tệp `300–650 MB`.
-- [ ] Thêm nút **Hủy chờ đăng nhập Google** trên Windows Desktop (hủy TCP listener trước 180s).
-- [ ] Hỗ trợ **pinch-to-zoom** (2 ngón tay) mượt trên trình đọc PDF mobile.
-- [ ] Viết script 1 lệnh `scripts/build-android-release.ps1` tự động toàn bộ chuỗi `npm run build` → `cargo build --features tauri/custom-protocol` → `jniLibs` → `gradlew` → `apksigner` + check secret.
-- [ ] Gợi ý rõ trên UI Android SAF chọn từ **Bộ nhớ trong / Tải xuống** nếu người dùng mở nhầm nguồn không hợp lệ.
+### P1 — Đã triển khai trên nhánh QA, chờ kiểm chứng thực tế
+- [x] Thêm cơ chế upload sách Google Drive dạng **chunked `Content-Range` nối tiếp + thanh tiến trình %** cho tệp `300–650 MB`.
+- [x] Thêm nút **Hủy chờ đăng nhập Google** trên Windows Desktop (hủy TCP listener trước 180s).
+- [x] Hỗ trợ **pinch-to-zoom** (2 ngón tay) mượt trên trình đọc PDF mobile.
+- [x] Viết script 1 lệnh `scripts/build-android-release.ps1` tự động toàn bộ chuỗi `npm run build` → `cargo build --features tauri/custom-protocol` → `jniLibs` → `gradlew` → `apksigner` + check secret.
+- [x] Gợi ý rõ trên UI Android SAF chọn từ **Bộ nhớ trong / Tải xuống** nếu người dùng mở nhầm nguồn không hợp lệ.
 
 ### UI v2 — Tiến độ và việc tiếp theo
 
@@ -353,7 +360,8 @@ Theo [hệ thống thiết kế và cổng nghiệm thu](./design/2026-12-12-ui-
 - [x] **Soạn [đặc tả Cross-Book FTS5](./specs/2026-12-13-wave-4-phase-2-cross-book-fts5-design.md)** và thử truy vấn trên bản sao 6 giáo trình.
 - [x] **PO duyệt và đã triển khai Chặng 2** trên nhánh QA.
 - [x] **Kiểm tra lại Chặng 2** — Đã đo riêng từng bước sao lưu, thử đổi kho và bắt đầu thi giữa lúc dựng ảnh trên Windows và giả lập.
-- [ ] **Trước phát hành** — Đo lại sao lưu khi máy bận, gồm tải đồng thời với quá trình khởi động Android.
+- [x] Đo lại sao lưu khi khởi động giả lập và biên dịch đồng thời. Có lượt quá 1 giây, xem báo cáo bên trên.
+- [ ] Giữ cổng hiệu năng mở đến khi đánh giá được độ trễ khi tải cao và kiểm chứng trên thiết bị thật.
 
 ### P2 — Wave 4 theo lộ trình hậu-v1
 
@@ -364,13 +372,14 @@ Mỗi chặng cần đặc tả và nghiệm thu riêng theo thứ tự sau.
 - [x] **PO duyệt đặc tả Chặng 3** tại `33e34de` ngày 13/12/2026.
 - [x] **Triển khai Chặng 3 (`v1.2`, ảnh 03) trên nhánh QA** — Weak-Spot, Leeches, Cram Mode, Error Taxonomy và Image Occlusion. Che kín 100% vùng hỏi, ẩn đáp án và Clinical Pearl tới khi mở, tách phân tích khỏi phiên ôn và bảo toàn FSRS khi luyện Cram.
 - [x] Kiểm tra bố cục, tương phản và xử lý blob đến muộn trên bản QA Chặng 3.
-- [ ] Xác minh chiều mở lại trên bản cũ trước khi dùng xen kẽ hai phiên bản. Giữ kiểm tra trên máy thật và cổng phân phối trước phát hành.
+- [x] Sửa mặt trước một thẻ ảnh và một thẻ OSCE bằng giao diện Wave 0 trên kho sao chép rồi mở lại nhóm ảnh và trạm trong UI v2. Chưa xác minh sửa ảnh, đáp án, xóa hoặc đồng bộ chéo phiên bản.
 - [x] Soạn [đặc tả Chặng 4](./specs/2026-12-13-wave-4-phase-4-osce-and-handbook-design.md) và đối chiếu ảnh 04–05 với mã hiện tại.
 - [x] **PO duyệt thiết kế Chặng 4** tại `52f119d` ngày 13/12/2026.
 - [ ] Kiểm duyệt nội dung, trích dẫn và quyền sử dụng từng mẫu y khoa trước khi phân phối.
 - [x] **Triển khai phần mềm Chặng 4 (`v1.3`, ảnh 04 và 05) trên nhánh QA** — Lưu đồ OSCE và Sổ tay Công thức/Thuốc có nguồn trích dẫn, dùng hệ mét, cho chỉnh sửa và đồng bộ qua Drive. Luôn hiển thị banner `non-CDS`.
 - [x] Mã cũ `4591957` khôi phục và tạo lại ZIP Chặng 4, mã mới mở lại đủ học liệu và thẻ liên kết trên bản sao.
-- [ ] Xác minh độ trễ bất thường của ZIP Android, kiểm tra thao tác sửa bằng giao diện cũ trên bản sao, hoàn tất kiểm thử nguồn với gói đã duyệt.
+- [x] Kiểm tra phục hồi khi gây lỗi ở bốn bước reset Drive và sửa thẻ bằng giao diện cũ trên kho sao chép.
+- [ ] Xác minh nguồn cùng bộ giá trị chuẩn khi có gói y khoa được duyệt.
 - [ ] Trước phát hành, chạy Android thật, ARM64, Drive thật và `verify-slice4-release.ps1`. Không dùng bản QA thay bản phân phối.
 
 ---
