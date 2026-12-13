@@ -12,6 +12,7 @@ pub struct Filter {
     pub module: String,
     pub lesson: String,
     pub offset: usize,
+    pub cards: bool,
 }
 #[derive(Serialize, Default)]
 #[serde(rename_all = "camelCase")]
@@ -66,10 +67,49 @@ pub fn report(conn: &mut Connection, f: Filter, now: i64) -> rusqlite::Result<Pa
         as_of: end,
         ..Default::default()
     };
+    if f.cards {
+        let mut stmt=tx.prepare("SELECT f.id,f.front,d.id,d.name,s.lapses,f.created_ms,f.updated_ms
+        FROM flashcards f JOIN flashcard_decks d ON d.id=f.deck_id
+        JOIN srs_cards s ON s.flashcard_id=f.id AND s.card_kind='flashcard'
+        WHERE f.deleted_at_ms IS NULL AND d.deleted_at_ms IS NULL AND s.is_suspended=0 AND f.created_ms<=?1")?;
+        let mut rows = stmt.query([end])?;
+        while let Some(r) = rows.next()? {
+            let key: String = r.get(2)?;
+            let topic: String = r.get(3)?;
+            page.topics.insert(key.clone(), topic.clone());
+            if !f.module.is_empty() && f.module != key {
+                continue;
+            }
+            page.samples += 1;
+            let lapses: i64 = r.get(4)?;
+            let created: i64 = r.get(5)?;
+            let reasons = card_reasons(lapses, created, end, &f.groups);
+            if reasons.is_empty() {
+                continue;
+            }
+            page.rows.push(Row {
+                id: r.get(0)?,
+                title: r.get(1)?,
+                topic,
+                reasons,
+                revision: r.get(6)?,
+                score: lapses,
+                tie: created,
+                evidence: format!("Đã quên {lapses} lần khi ôn theo lịch FSRS."),
+                ..Default::default()
+            });
+        }
+        return Ok(page.finish(f.offset));
+    }
     let mut stmt=tx.prepare("WITH history AS (
-      SELECT a.*,row_number() OVER(PARTITION BY a.question_id ORDER BY a.submitted_epoch_ms DESC,a.id DESC) AS pos
+      SELECT a.*,row_number() OVER(PARTITION BY a.question_id ORDER BY a.submitted_epoch_ms DESC,a.id DESC) AS pos,
+        row_number() OVER(PARTITION BY a.question_id,a.question_revision_id ORDER BY a.submitted_epoch_ms DESC,a.id DESC) AS rev_pos
       FROM answer_attempts a JOIN study_sessions s ON s.id=a.session_id
       WHERE s.status='submitted' AND a.is_unanswered=0 AND a.submitted_epoch_ms BETWEEN ?1 AND ?2
+    ), repeated AS (
+      SELECT question_revision_id, COUNT(*) AS tries, SUM(1-is_correct) AS misses,
+        MAX(CASE WHEN is_correct=0 THEN submitted_epoch_ms ELSE 0 END) AS last_miss
+      FROM history WHERE rev_pos<=5 GROUP BY question_revision_id
     ), latest AS (
       SELECT h.*,r.stem,r.module_external_id AS mid,r.lesson_external_id AS lid,
         m.name AS topic,l.name AS lesson,q.active_revision_id,
@@ -81,8 +121,8 @@ pub fn report(conn: &mut Connection, f: Filter, now: i64) -> rusqlite::Result<Pa
       WHERE h.pos=1
     ) SELECT question_id,stem,mk,topic,lk,lesson,question_revision_id,active_revision_id,
       is_correct,active_focus_ms,selected_option_ordinal,correct_option_ordinal,
-      SUM(is_correct) OVER(PARTITION BY mk),COUNT(*) OVER(PARTITION BY mk)
-      FROM latest")?;
+      SUM(is_correct) OVER(PARTITION BY mk),COUNT(*) OVER(PARTITION BY mk),tries,misses,last_miss
+      FROM latest JOIN repeated USING(question_revision_id)")?;
     let mut rows = stmt.query(params![end - 30 * DAY, end])?;
     while let Some(r) = rows.next()? {
         let mk: String = r.get(2)?;
@@ -105,12 +145,23 @@ pub fn report(conn: &mut Connection, f: Filter, now: i64) -> rusqlite::Result<Pa
         let mut score = 0;
         let has = |k: &str| f.groups.is_empty() || f.groups.iter().any(|g| g == k);
         if weak(good, n) && has("weak") {
-            reasons.push(format!("Chuyên đề yếu · {good}/{n} câu đúng"));
+            reasons.push(format!(
+                "Chuyên đề yếu · {good}/{n} câu đúng ({}%)",
+                good * 100 / n
+            ));
             score = 1_000_000 - 100_000 * good / n;
         }
         if slow(correct, time) && has("slow") {
             reasons.push(format!("Đúng sau {} giây", time / 1000));
             score = score.max(time);
+        }
+        let misses: i64 = r.get(15)?;
+        let mut tie = n;
+        if misses >= 3 && has("repeat") {
+            let tries: i64 = r.get(14)?;
+            reasons.push(format!("Sai {misses}/{tries} lần"));
+            score = 2_000_000 + misses;
+            tie = r.get(16)?;
         }
         if reasons.is_empty() {
             continue;
@@ -132,7 +183,7 @@ pub fn report(conn: &mut Connection, f: Filter, now: i64) -> rusqlite::Result<Pa
                 revision
             ),
             score,
-            tie: n,
+            tie,
         });
     }
     page.skipped=tx.query_row("SELECT COUNT(*) FROM answer_attempts a JOIN study_sessions s ON s.id=a.session_id
@@ -143,9 +194,42 @@ pub fn report(conn: &mut Connection, f: Filter, now: i64) -> rusqlite::Result<Pa
     Ok(page.finish(f.offset))
 }
 
+fn card_reasons(lapses: i64, created: i64, end: i64, groups: &[String]) -> Vec<String> {
+    let mut reasons = vec![];
+    if lapses >= 3 && (groups.is_empty() || groups.iter().any(|k| k == "lapses")) {
+        reasons.push(format!("Khó nhớ · {lapses} lần quên"));
+    }
+    if created >= end - 7 * DAY && groups.iter().any(|k| k == "recent") {
+        reasons.push("Tạo trong 7 ngày qua".into());
+    }
+    reasons
+}
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn card_filters() {
+        assert!(card_reasons(2, 0, 30 * DAY, &[]).is_empty());
+        assert_eq!(card_reasons(3, 0, 30 * DAY, &[]).len(), 1);
+        assert_eq!(
+            card_reasons(3, 23 * DAY, 30 * DAY, &["recent".into(), "lapses".into()]).len(),
+            2
+        );
+        let mut c = crate::db::open_in_memory_database().unwrap();
+        assert_eq!(
+            report(
+                &mut c,
+                Filter {
+                    cards: true,
+                    ..Default::default()
+                },
+                30 * DAY
+            )
+            .unwrap()
+            .total,
+            0
+        );
+    }
     #[test]
     fn boundaries() {
         assert!(!weak(0, 4));

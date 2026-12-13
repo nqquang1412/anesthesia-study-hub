@@ -1252,3 +1252,28 @@ fn pool_filters_shuffle_abandon_vitals_scalars_and_clock_jitter_work_safely() {
     assert!(json["activeItem"].get("vitals").is_some());
     assert!(json["activeItem"]["vitals"].get("abgOrLabs").is_some());
 }
+
+#[test]
+fn studio_uses_last_five_distinct_attempts_and_inclusive_window() {
+    use ash_core::studio::{Filter, report};
+    let (_tmp, mut conn, knowledge) = setup_gmhs_and_knowledge();
+    let start = 1_750_000_000_000;
+    for (i, answer) in [1, 1, 2, 1, 1, 2].into_iter().enumerate() {
+        let now = start + i as i64 * 10000;
+        let input = serde_json::from_str(r#"{"mode":"tutor","questionLimit":1,"keepCaseOrder":false}"#).unwrap();
+        let id = create_study_session(&mut conn, input, &knowledge, now).unwrap().session.id;
+        let correct: i32 = conn.query_row("SELECT r.ordinal FROM study_session_items i JOIN answer_options r ON r.revision_id=i.question_revision_id WHERE i.session_id=?1 AND r.is_correct=1", [&id], |r|r.get(0)).unwrap();
+        let choice = if answer == 2 { correct } else { correct % 4 + 1 };
+        submit_tutor_item(&mut conn, &id, 1, choice, 90_000, &knowledge, now+1).unwrap();
+        let p = report(&mut conn, Filter::default(), now+2).unwrap();
+        if i == 2 { assert_eq!(p.rows[0].reasons.len(),1); }
+        if i == 5 {
+            assert_eq!(p.total,1);
+            assert_eq!(p.rows[0].reasons, ["Đúng sau 90 giây", "Sai 3/5 lần"]);
+        }
+    }
+    let end = start + 30 * 86_400_000 + 10_001;
+    let filter = || Filter { groups:vec!["repeat".into()], ..Default::default() };
+    assert_eq!(report(&mut conn,filter(),end).unwrap().total,1);
+    assert_eq!(report(&mut conn,filter(),end+1).unwrap().total,0);
+}
