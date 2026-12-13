@@ -34,7 +34,7 @@
 - Hai APK nằm trong `src-tauri\gen\android\app\build\outputs\apk\<abi>\release\`. Chữ ký v2 và SHA-1 khớp chứng chỉ release, ELF và ZIP đạt 16 KiB. Bốn thư viện `.so` không có dấu hiệu Desktop Client Secret khi quét tĩnh.
 - Đã đối chiếu tên JS/CSS nhúng trong cả ba bản build với `dist/` của Wave 0. Bản Portable trỏ về thư mục dự án gốc bằng `ash-project-root.txt` UTF-8 không BOM.
 - Xiaomi `fc1221ce` đã cập nhật bằng `adb install -r` ngày 12/12. SHA-256 của `base.apk` trên máy trùng bản ARM64 ở trên. `firstInstallTime` vẫn là `2026-12-11 20:24:01`. Lần khởi động khi máy còn khóa báo `COLD`, `TotalTime=174 ms`, chưa dùng làm số đo giao diện.
-- Trên Windows, tiến trình Portable phản hồi sau 5 giây, Working Set 46,42 MiB. Tiến trình thứ hai thoát với mã 0 và tiến trình đầu vẫn chạy. Chưa xác minh trực tiếp hộp thoại chọn ZIP trên Windows.
+- **Windows Portable ngày 13/12.** Tiến trình từ lần thử trước vẫn phản hồi nhưng tiêu đề cửa sổ trống. PO không mở được ứng dụng khi chạy lại EXE. Sau khi đóng tiến trình thử nghiệm và mở lại trong phiên desktop, Windows ghi nhận một cửa sổ mang tên `Anesthesia Study Hub` và WebView2 đang chạy. SQLite đạt `quick_check`, còn 6 sách và 170 sự kiện chờ gửi. Chưa xác minh trực tiếp hộp thoại chọn ZIP trên Windows.
 
 ### Kiểm tra giao diện Xiaomi ngày 13/12
 
@@ -115,6 +115,8 @@
    ```powershell
    .\scripts\package-windows-portable.ps1 -Build
    ```
+   - Khi kiểm tra Portable, xác nhận người dùng thấy Tổng quan và có thể tương tác. Mở EXE lần hai để kiểm tra cửa sổ đầu quay lại trước màn hình. Chỉ thấy `Responding=True` và tiến trình thứ hai thoát mã 0 chưa đủ để kết luận giao diện hoạt động.
+   - Nếu mở EXE mà không thấy cửa sổ, kiểm tra đường dẫn, thời điểm khởi chạy và tiêu đề của tiến trình `ash-app` cũ. Cơ chế single-instance tìm theo tiêu đề `Anesthesia Study Hub`. Nếu tiến trình cũ giữ mutex nhưng không có cửa sổ khớp, lần mở mới vẫn thoát. Tránh để tiến trình thử nghiệm chạy nền khi bàn giao.
 4. **Build Android Release APKs (`arm64-v8a` & `x86_64`) ký bằng `release-upload.jks`:**
    > [!CAUTION]
    > **Bẫy `tauri/custom-protocol`:** Phải chạy `npm run build` cập nhật `dist/` trước và **bắt buộc** truyền `--features tauri/custom-protocol` khi gọi `cargo build` cho Android. Nếu thiếu cờ này, `libash_app.so` sẽ trỏ về `http://localhost:1420/` thay vì gói `../dist` ngoại tuyến.
