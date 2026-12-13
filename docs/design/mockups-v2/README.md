@@ -27,9 +27,9 @@ Bảy ảnh dưới đây là mẫu bố cục đã duyệt. [Nguyên mẫu cũ]
 
 Cài đặt, Đồng bộ & Sao lưu và Nhập học liệu dùng lại quy chuẩn bề mặt của ảnh 07. Wave 1 áp dụng trước cho nhóm Hiển thị trong Cài đặt → Chung.
 
-## Đề xuất sau Wave 3
+## Đã triển khai sau Wave 3
 
-[Đặc tả nghiệp vụ](../../specs/2026-12-13-post-wave-3-study-filters-goals-and-practice-design.md) đang chờ duyệt. Bảng trên mô tả phạm vi từng Wave. Ba thay đổi dưới đây chưa có trong ứng dụng.
+[Đặc tả nghiệp vụ](../../specs/2026-12-13-post-wave-3-study-filters-goals-and-practice-design.md) đã được PO duyệt. Bảng trên ghi nhận hành vi ở mỗi Wave. Ba thay đổi sau đã có trên nhánh QA, chưa phát hành.
 
 - **Ảnh 06** — Đặt mục tiêu theo thiết bị ngay cạnh dự báo 7 ngày. Ghi “Vượt N mục” khi tổng của ngày lớn hơn mục tiêu. Chưa đặt thì giữ biểu đồ hiện tại.
 - **Ảnh 07** — Thêm “Đã thành thạo” theo hai lượt đúng gần nhất trên revision hiện hành và cho chọn bài. Tách số câu khớp bộ lọc khỏi số yêu cầu vì giữ ca có thể làm thay đổi số thực lấy.

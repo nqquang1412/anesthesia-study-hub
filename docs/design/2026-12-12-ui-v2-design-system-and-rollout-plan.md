@@ -2,7 +2,7 @@
 
 Lập ngày 12/12/2026 · Rà soát ngày 13/12/2026 · Anesthesia Study Hub RS
 
-**Wave 0–3 đã đạt các cổng tương ứng. [Đặc tả nghiệp vụ sau Wave 3](../specs/2026-12-13-post-wave-3-study-filters-goals-and-practice-design.md) đang chờ duyệt.** Mốc phát hành, kết quả test và việc còn lại được cập nhật trong [HANDOFF](../HANDOFF.md). [Bảy mockup đã duyệt](./mockups-v2/README.md) định hướng bố cục. Khi chi tiết trong ảnh khác với dữ liệu hoặc hành vi của ứng dụng, áp dụng quy tắc trong tài liệu này.
+**Wave 0–3 đã đạt các cổng tương ứng. [Đặc tả nghiệp vụ sau Wave 3](../specs/2026-12-13-post-wave-3-study-filters-goals-and-practice-design.md) đã được duyệt và triển khai.** Mốc phát hành, kết quả test và việc còn lại được cập nhật trong [HANDOFF](../HANDOFF.md). [Bảy mockup đã duyệt](./mockups-v2/README.md) định hướng bố cục. Khi chi tiết trong ảnh khác với dữ liệu hoặc hành vi của ứng dụng, áp dụng quy tắc trong tài liệu này.
 
 | Đợt | Trạng thái ngày 13/12 | Kết quả cần đạt |
 | --- | --- | --- |
@@ -10,7 +10,7 @@ Lập ngày 12/12/2026 · Rà soát ngày 13/12/2026 · Anesthesia Study Hub RS
 | Wave 1 | Đạt trên Windows và Android giả lập tại `0084f62` | Token màu, chế độ bề mặt và AppShell. Kiểm tra máy thật trước phát hành |
 | Wave 2 | Đạt cổng frontend tại `07b8fdd` | Tổng quan và Thiết lập phiên dùng đúng dữ liệu hiện có |
 | Wave 3 | Đạt trên Windows Portable và Android giả lập tại `942d539` | Bàn học, Monitor và Thư viện giữ nguyên hành vi học và đọc PDF |
-| Sau Wave 3 | Đã soạn đặc tả, chờ duyệt | Chốt quy tắc và IPC trước khi triển khai mục tiêu ôn, lọc và luyện nháp |
+| Sau Wave 3 | Đã triển khai trên nhánh QA | Mục tiêu ôn theo thiết bị, đếm giao bộ lọc và luyện nháp không ghi lịch sử |
 | Wave 4 | Chặng 2 → 3 → 4 | Từng chặng có đặc tả và nghiệm thu riêng theo [lộ trình hậu-v1](../specs/2026-12-11-post-v1-roadmap-and-phase1-hardening-design.md) |
 
 ## 1. Quy chuẩn hiển thị
@@ -108,15 +108,15 @@ Mã P0 `62c5488` đã có trong `f841e41`. [Báo cáo nghiệm thu ngày 13/12](
 
 **Nghiệm thu ngày 13/12 tại `942d539`.** PO chọn Android giả lập API 35 thay Xiaomi cho Wave 3. Đã thử hai cột sách ở 390 và 412 dp, ba chế độ bề mặt, đổi bên và khôi phục sidebar khi đóng Split View. Từ 768 đến 1023px, mục lục mở theo yêu cầu để giữ chỗ cho trang PDF. Thanh công cụ dùng danh sách tỷ lệ khi khung đọc rộng tối đa 700px. Dải Monitor chỉ trình bày dữ liệu nguồn, kể cả khi câu hỏi chỉ có xét nghiệm. Xem [kết quả và giới hạn kiểm thử](../HANDOFF.md).
 
-### Sau Wave 3 — Đề xuất nghiệp vụ chờ duyệt
+### Sau Wave 3 — Mục tiêu ôn, bộ lọc và luyện nháp
 
-[Đặc tả ngày 13/12](../specs/2026-12-13-post-wave-3-study-filters-goals-and-practice-design.md) mô tả hợp đồng dữ liệu, tương thích ngược, tác động đến đồng bộ và kiểm thử. Các đề xuất dưới đây chưa có trong bản Wave 3. Giữ SQLite Schema v1. Việc duyệt lộ trình UI không tự động phê duyệt thay đổi IPC.
+[Đặc tả ngày 13/12](../specs/2026-12-13-post-wave-3-study-filters-goals-and-practice-design.md) mô tả hợp đồng dữ liệu, tương thích ngược, tác động đến đồng bộ và kiểm thử. PO đã duyệt đặc tả riêng. Các thay đổi sau Wave 3 bổ sung IPC cho đếm câu và luyện nháp, giữ SQLite Schema v1. Xem [phạm vi kiểm thử](../HANDOFF.md).
 
-| Yêu cầu | Phương án đề xuất |
+| Yêu cầu | Hành vi đã triển khai |
 | --- | --- |
 | Mục tiêu ôn hằng ngày | Lưu riêng trên thiết bị. Báo khi tổng dự báo từng ngày vượt mục tiêu, đã gồm quá hạn trong hôm nay. Chưa đặt thì không cảnh báo |
 | Lọc “Đã thành thạo” và đếm tổ hợp | Hai lượt gần nhất đều đúng trên revision hiện hành. Đếm giao của nhóm, chuyên đề, bài và độ khó trước giới hạn. Chỉ gom những bước ca đã khớp |
-| Luyện nháp không cập nhật FSRS | Giữ nháp trong bộ nhớ Rust, mất khi tiến trình kết thúc. Cách ly lịch sử, thống kê và đồng bộ ngay cả khi Exam tự nộp. Dùng lại quy tắc cách ly khi thiết kế Cram ở Chặng 3 |
+| Luyện nháp không cập nhật FSRS | Giữ nháp trong bộ nhớ Rust, mất khi tiến trình kết thúc. Cách ly lịch sử, thống kê và đồng bộ ngay cả khi Exam tự nộp. Cram ở Chặng 3 sẽ dùng lại quy tắc cách ly |
 
 ### Wave 4 — Tính năng mới theo từng chặng
 

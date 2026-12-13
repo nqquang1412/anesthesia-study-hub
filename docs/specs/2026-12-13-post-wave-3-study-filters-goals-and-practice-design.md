@@ -2,13 +2,13 @@
 
 Ngày 13/12/2026 · [Lộ trình UI v2](../design/2026-12-12-ui-v2-design-system-and-rollout-plan.md) · [Mockup 06 và 07](../design/mockups-v2/README.md) · [Bàn giao](../HANDOFF.md)
 
-**Trạng thái** — Đã đối chiếu mã nguồn tại `a3e86fa`. Đây là đề xuất nghiệp vụ và kỹ thuật để duyệt trước khi triển khai. Các ví dụ kiểm thử bên dưới mô tả kết quả cần đạt.
+**Trạng thái** — PO duyệt ngày 13/12/2026 sau khi đối chiếu mã nguồn tại `a3e86fa`. Đã triển khai cả ba phần trên nhánh `codex/post-wave-3-study`. Xem phạm vi kiểm thử và giới hạn ở [HANDOFF](../HANDOFF.md).
 
 ## 1. Phạm vi quyết định
 
-PO đã tách ba yêu cầu khỏi Wave 1–3. Giữ SQLite Schema v1 (`user_version = 1`), các `question_revisions` bất biến, học ngoại tuyến và nguyên tắc `non-CDS`. Không sửa thuật toán FSRS-5. Mọi thay đổi IPC dưới đây cần được duyệt riêng.
+PO đã tách ba yêu cầu khỏi Wave 1–3. Giữ SQLite Schema v1 (`user_version = 1`), các `question_revisions` bất biến, học ngoại tuyến và nguyên tắc `non-CDS`. Không sửa thuật toán FSRS-5. Phạm vi phê duyệt gồm các lệnh IPC ở Mục 2 và 4.
 
-| Người học cần biết | Trong ứng dụng hiện tại | Đề xuất |
+| Người học cần biết | Tại Wave 3 | Hành vi đã duyệt |
 | --- | --- | --- |
 | Bộ lọc này khớp bao nhiêu câu? | [Thiết lập phiên](../../src/features/workbench/StudySetupPanel.tsx) dùng số nhỏ hơn giữa tổng nhóm và tổng chuyên đề làm giới hạn trên | Đếm giao trên Rust, thêm nhóm “Đã thành thạo” và cho chọn bài |
 | Ngày nào có quá nhiều mục cần ôn? | [Tổng quan](../../src/features/dashboard/DashboardView.tsx) có dự báo 7 ngày, chưa có mục tiêu | So từng ngày với mục tiêu người học đặt |
@@ -40,7 +40,7 @@ Giữ nguyên các điều kiện trong [bộ chọn phiên](../../crates/ash-co
 | `flagged` | Có cờ trong phiên đang làm hoặc tạm dừng, hoặc lượt mới nhất theo câu có cờ |
 | `mastered` | Hai lượt đúng theo quy tắc ở trên |
 
-### 2.2. Hợp đồng đề xuất
+### 2.2. Hợp đồng dữ liệu
 
 Mở rộng `QuestionPoolFilter` trong [Rust](../../crates/ash-core/src/qbank/session.rs) và [TypeScript](../../src/lib/tauriApi.ts) bằng `mastered`. Bổ sung `masteredCount` cho `qbank_get_filter_catalog`, tính trên toàn kho đang hoạt động. Các số cạnh nhóm và chuyên đề vẫn là tổng riêng. Chỉ dòng “Khớp bộ lọc” hiển thị giao.
 
@@ -80,11 +80,11 @@ Hiển thị “Khớp 6 câu · Yêu cầu 4 câu” và chú thích về ca kh
 
 - Thêm chọn bài theo danh mục chuyên đề. Giữ bộ lọc bài qua [luồng mở phiên](../../src/features/workbench/useWorkbenchSession.ts), chuyển Tutor/Exam, lưu và áp dụng mẫu. Nếu đổi chuyên đề khiến bài đã chọn không còn hợp lệ, chỉ rõ bài cần bỏ hoặc chọn lại trước khi bắt đầu.
 - Chỉ đếm khi điều kiện lọc thay đổi hoặc khi cần làm mới dữ liệu, chẳng hạn sau nhập kho, đồng bộ, quay lại màn hình hoặc thay đổi lịch ôn. Gắn số thứ tự yêu cầu, bỏ phản hồi cũ kể cả lỗi. Trong lúc chờ, ẩn số cũ. Khi lỗi cho thử lại, không hiển thị 0 giả. Với giao diện mới, chỉ bật bắt đầu khi lần đếm hiện hành thành công, lớn hơn 0 và thiết lập hợp lệ.
-- [Mẫu v1](../../src/features/workbench/studyPresets.ts) chưa lưu bài và bộ kiểm tra chỉ nhận năm nhóm. Giữ khóa `ash.study.customPresets.v1` cho mẫu tương thích. Lưu mẫu dùng bài hoặc `mastered` ở khóa riêng `ash.study.customPresets.v2`, hợp nhất danh sách theo ID, không ghi đè mẫu v1 bằng trường mà bản cũ sẽ bỏ qua. Khi thiếu lệnh mới, ẩn tùy chọn mới và giữ cách báo giới hạn trên của Wave 2 cho lựa chọn cũ. Không đổi ngầm `mastered` thành `all`.
+- [Mẫu v1](../../src/features/workbench/studyPresets.ts) ở Wave 3 chưa lưu bài và bộ kiểm tra chỉ nhận năm nhóm. Giữ khóa `ash.study.customPresets.v1` cho mẫu tương thích. Lưu mẫu dùng bài hoặc `mastered` ở khóa riêng `ash.study.customPresets.v2`, hợp nhất danh sách theo ID, không ghi đè mẫu v1 bằng trường mà bản cũ sẽ bỏ qua. Khi thiếu lệnh mới, ẩn tùy chọn mới và giữ cách báo giới hạn trên của Wave 2 cho lựa chọn cũ. Không đổi ngầm `mastered` thành `all`.
 
 ## 3. Mục tiêu ôn trên Tổng quan
 
-**Đề xuất mặc định** — Đặt riêng theo thiết bị, dùng làm ngưỡng cảnh báo tải dự kiến cho cả bảy ngày. Không thay đổi lịch ôn, giới hạn lượt làm hoặc đo tiến độ đã hoàn thành.
+**Quy tắc đã duyệt** — Đặt riêng theo thiết bị, dùng làm ngưỡng cảnh báo tải dự kiến cho cả bảy ngày. Không thay đổi lịch ôn, giới hạn lượt làm hoặc đo tiến độ đã hoàn thành.
 
 - Cạnh biểu đồ có “Đặt mục tiêu”, sau khi đặt có “Sửa” và “Bỏ mục tiêu”. Nhập số nguyên dương theo đơn vị **mục/ngày**, một MCQ hoặc một flashcard tính là một mục. Chỉ nhận chữ số thập phân sau khi bỏ khoảng trắng hai đầu, kiểm tra `Number.isSafeInteger` và lớn hơn 0. Từ chối rỗng, 0, âm, số lẻ và dạng số mũ. Hủy giữ giá trị cũ.
 - Lưu số nguyên dưới dạng chuỗi tại `localStorage["ash.dashboard.dailyReviewGoal.v1"]` cùng phạm vi WebView với tùy chọn hiển thị. Bỏ mục tiêu thì xóa khóa. Thiếu, đọc lỗi hoặc dữ liệu hỏng tương đương chưa đặt. Nếu ghi hay xóa lỗi, giữ trạng thái trước thao tác và báo “Không thể lưu mục tiêu trên thiết bị này”. Không ghi vào DB, bản sao lưu hay Drive. Đổi thiết bị hoặc xóa dữ liệu WebView có thể làm mất tùy chọn.
@@ -100,11 +100,11 @@ Hiển thị “Khớp 6 câu · Yêu cầu 4 câu” và chú thích về ca kh
 
 [Phiên chính thức](../../crates/ash-core/src/qbank/session.rs) ghi `answer_attempts`, tạo hoặc lấy thẻ rồi gọi `record_srs_review_in_tx` khi chấm. [Kho SRS](../../crates/ash-core/src/srs/store.rs) còn xử lý đổi mức đánh giá. Kết thúc hoặc bỏ phiên có thể phát `qbank/session_completed`. [Backfill](../../crates/ash-sync/src/backfill.rs) quét lại các phiên đã chốt và nhật ký ôn, kể cả khi đồng bộ chỉ được bật về sau. Vì thế, chỉ bỏ lời gọi cập nhật FSRS hoặc chỉ chặn outbox lúc nộp đều không đủ.
 
-**Đề xuất mặc định** — Một phiên nháp trong bộ nhớ Rust của tiến trình, đọc kho chính để chọn câu và ghim ID revision. Chỉ nạp nội dung cần hiển thị. Không sao chép toàn bộ QBank, ảnh hoặc PDF vào bộ nhớ. Khi khôi phục hoặc thay kho, hủy phiên nháp trước khi thay kết nối, không gắn lại ID cũ vào dữ liệu mới.
+**Quy tắc đã duyệt** — Một phiên nháp trong bộ nhớ Rust của tiến trình, đọc kho chính để chọn câu và ghim ID revision. Chỉ nạp nội dung cần hiển thị. Không sao chép toàn bộ QBank, ảnh hoặc PDF vào bộ nhớ. Khi khôi phục hoặc thay kho, hủy phiên nháp trước khi thay kết nối, không gắn lại ID cũ vào dữ liệu mới.
 
 Trên Thiết lập phiên, mặc định “Học và cập nhật FSRS”. Chọn “Luyện nháp” riêng cho lần bắt đầu này, độc lập với Tutor/Exam. Không lưu lựa chọn vào preset, không áp dụng cho ôn nhanh. Trước khi bắt đầu và trong phiên ghi rõ “Luyện nháp · Không lưu kết quả, không đổi lịch ôn. Thoát ứng dụng sẽ mất phiên.” Nhắc cả khả năng Android đóng tiến trình khi chạy nền. Không chuyển đổi qua lại khi phiên đã tạo, không cho nhập điểm nháp vào lịch sử.
 
-### 4.2. Hợp đồng và vòng đời đề xuất
+### 4.2. Hợp đồng và vòng đời
 
 Tách lệnh khởi tạo để bản cũ không thể bỏ qua một cờ lạ và tạo nhầm phiên thật. Phân biệt **lựa chọn tạm** của từng câu trong phiên chính thức (`study_update_item_draft`) với **phiên luyện nháp** độc lập.
 
@@ -166,7 +166,7 @@ Chạy `cargo test --workspace`, Clippy với `-D warnings`, `npx tsc --noEmit` 
 
 ## 7. Thứ tự thực hiện và hoàn tác
 
-1. **Duyệt quy tắc và hợp đồng.** Chốt cách đếm trước giới hạn, cách giữ bước đã lọc, mục tiêu theo thiết bị, thời gian giữ nháp và các lệnh ở Mục 2 và 4. Không cần migration cho phương án này.
+1. **Đã duyệt quy tắc và hợp đồng.** PO chốt cách đếm trước giới hạn, cách giữ bước đã lọc, mục tiêu theo thiết bị, thời gian giữ nháp và các lệnh ở Mục 2 và 4. Không cần migration cho phương án này.
 2. **Triển khai từng phần độc lập.** Bắt đầu với mục tiêu dùng snapshot sẵn có, tiếp đến bộ lọc và phép đếm, cuối cùng là luyện nháp. Mỗi phần có commit và bằng chứng kiểm thử riêng. Chỉ bật luyện nháp khi đã kiểm tra cả cách ly Exam và đồng bộ.
 3. **Nếu có hồi quy**, dừng tạo phiên nháp mới, cho đóng nháp còn mở và giữ các phiên chính thức. Có thể gỡ từng thay đổi giao diện và lệnh tương ứng, giữ nguyên khóa tùy chọn, mẫu, snapshot và lịch sử đã ghi. Không hạ schema, xóa DB hoặc phát sự kiện bù cho phiên nháp.
 4. **Wave 4** vẫn theo [lộ trình hậu-v1](./2026-12-11-post-v1-roadmap-and-phase1-hardening-design.md). Cross-Book FTS5 là Chặng 2 kế tiếp, có đặc tả và nghiệm thu riêng. Tài liệu này không phê duyệt triển khai Wave 4.

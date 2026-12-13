@@ -1,6 +1,6 @@
 # Handoff, Quy trình Kỹ thuật & TODO List — Anesthesia Study Hub RS
 
-> **Cập nhật ngày 13/12/2026** · Wave 3 đạt cổng Windows Portable và Android giả lập tại `942d539`. Đã soạn [đặc tả sau Wave 3](./specs/2026-12-13-post-wave-3-study-filters-goals-and-practice-design.md), đang chờ duyệt. Bản phát hành hiện tại vẫn là Wave 0.
+> **Cập nhật ngày 13/12/2026** · Đã triển khai ba tính năng [sau Wave 3](./specs/2026-12-13-post-wave-3-study-filters-goals-and-practice-design.md) đến `6589a04`. Tiếp theo là đặc tả Cross-Book FTS5 của Wave 4, Chặng 2. Bản phát hành hiện tại vẫn là Wave 0.
 > **Ngôn ngữ làm việc (`PO-20`):** Trao đổi & tài liệu tiếng Việt; giữ nguyên thuật ngữ y khoa và định danh kỹ thuật tiếng Anh (`FSRS-5`, `SAF`, `PDFium`, `OAuth`, `non-CDS`, v.v.).  
 > **Mục đích:** Tài liệu bàn giao sống để Codex hoặc bất kỳ AI agent / kỹ sư nào mở repo lên là nắm ngay hiện trạng, cách build/test an toàn, các bug đang mở và thứ tự việc cần làm.
 
@@ -12,11 +12,24 @@
 - **Nhánh phát hành** là `main` tại `f841e41` khi rà soát ngày 13/12. Mã Wave 1 ở `0084f62` trên `feat/ui-v2-wave-1-tokens`, đã bao gồm P0. Chưa đưa Wave 1 lên `main`.
 - **Tag & Phiên bản:** Tag gần nhất `v0.1.0`; `version` trong `package.json`, `src-tauri/Cargo.toml` và `src-tauri/tauri.conf.json` vẫn giữ nguyên `"0.1.0"` theo quyết định hiện tại của Product Owner (`PO`).
 
-### Sau Wave 3 · Đặc tả nghiệp vụ
+### Sau Wave 3 · Mục tiêu ôn, bộ lọc và luyện nháp · `6589a04`
 
-Nhánh `codex/post-wave-3-study-spec` kế thừa `a3e86fa`. Chỉ cập nhật tài liệu, không đổi mã, IPC, SQLite, EXE hay APK. [Bản đề xuất](./specs/2026-12-13-post-wave-3-study-filters-goals-and-practice-design.md) mô tả cách đếm trước giới hạn, cảnh báo theo dự báo từng ngày và cách tách Tutor/Exam nháp khỏi lịch sử, FSRS và đồng bộ. Chưa triển khai các tính năng này hoặc Wave 4.
+PO duyệt [đặc tả nghiệp vụ](./specs/2026-12-13-post-wave-3-study-filters-goals-and-practice-design.md) tại `15f5188`. Nhánh `codex/post-wave-3-study` kế thừa Wave 3. Ba tính năng đã triển khai theo thứ tự bên dưới. Giữ SQLite Schema v1, revision bất biến, FSRS-5 chính thức và định dạng sự kiện đồng bộ. Chưa merge hoặc phát hành.
 
-Đã kiểm tra ví dụ trên SQLite trong bộ nhớ với truy vấn lấy lượt của Tổng quan. Trong 14 câu giả lập có 10 câu thành thạo, 7 câu khớp tổ hợp mẫu. Đã đối chiếu ba ví dụ giữ ca và bốn trường hợp ngưỡng cảnh báo. Đây là kiểm tra ví dụ của đặc tả. Kết quả chạy ứng dụng gần nhất vẫn ở Wave 3.
+| Commit | Thay đổi |
+| --- | --- |
+| `c912167` | Tổng quan lưu mục tiêu theo thiết bị. Chỉ báo vượt khi tổng dự báo của ngày lớn hơn mục tiêu. Hôm nay đã gồm mục quá hạn |
+| `7fb034a` | Thiết lập phiên thêm chọn bài và nhóm “Đã thành thạo” theo hai lượt gần nhất trên revision hiện hành. Lệnh đếm và tạo phiên dùng chung điều kiện Rust. Số khớp tính trước giới hạn và gom ca. Mẫu có bài hoặc nhóm mới lưu riêng khỏi mẫu v1 |
+| `6589a04` | Luyện nháp Tutor/Exam dùng ba IPC riêng và chỉ giữ một phiên trong bộ nhớ Rust. Chuyển màn hình hoặc tải lại WebView có thể mở lại phiên. Đóng tiến trình hoặc thay DB sẽ mất nháp. Tách màn hình xem lại khỏi thanh đánh giá FSRS |
+
+**Kiểm tra ngày 13/12/2026**
+
+- Rust **171/171** và Clippy toàn workspace với `-D warnings` đạt trên bản sao mã nguồn sạch và thư mục Cargo riêng. TypeScript đạt. Vitest **154/154** trong 19 tệp với `envDir: false`, bỏ `CI`. Build ngoại tuyến đạt `DIST_OFFLINE_PASS=True`, 11 tệp, 8 WOFF2. Vite cảnh báo JS khoảng 618 kB sau minify.
+- Kiểm thử Rust bật SQLite `query_only` khi làm nháp, kiểm tra tổng số thay đổi không tăng, kể cả khi đã có thẻ thật. Đã thử chấm Tutor, khóa bước Exam, quay lùi đồng hồ, ưu tiên hết giờ khi bấm bỏ, chặn tìm kiếm và xem trước, khôi phục DB, backfill và nhập ZIP lặp. Thử thêm giữa mã Wave 3 `a3e86fa` và mã mới theo hai chiều. Mỗi bên nhập cùng gói hai lần, giữ đúng 3 phiên, 3 lượt làm và 3 nhật ký ôn. Bản cũ giữ nguyên snapshot `mastered`.
+- Trên kho QA 6.741 câu, bài đầu có 187 câu khớp. Đo riêng 20 lần điều kiện SQL `mastered` bằng SQLite trong bộ nhớ với 134.820 lượt giả lập, đúng 3.370 câu, trung vị 65,85 ms. Phép đo này không bao gồm IPC hoặc render.
+- Windows Portable 1280 px và Android giả lập API 35 ở 390/412 dp đạt **51/51** lượt kiểm tra bố cục, gồm ba chế độ bề mặt. Đo 8.653 mẫu chữ HTML, tương phản tối thiểu 4,541:1. Đo 2.476 lượt điều khiển trên mobile với vùng chạm nhỏ nhất 48 dp, tính cả nhãn bấm được của ô chọn. Không tràn ngang màn hình. Vùng kéo splitter nới 4 px ở hai lượt xem lời giải trên Windows như Wave 3.
+- Cả hai nền tảng đã thử đặt và bỏ mục tiêu, chọn bài, đếm 6 nhóm, nộp Tutor/Exam nháp, bỏ nháp, tiếp tục sau khi tạm dừng và tải lại WebView. Đóng tiến trình rồi mở lại không còn nháp. Exam 1 giây tự nộp với một câu đã chọn, chặn danh sách xem trước khi thi. So sánh trước và sau cho cùng kết quả về mastery, điểm Tutor/Exam, heatmap, dự báo và hàng đợi.
+- Bằng chứng ngoài Git trong `target/post3-qa/`, kho Windows ở `data/qa/post3-isolated/data/`. APK x86_64 QA tách biệt `app.anesthesiastudyhub.rs.post3qa`, chữ ký debug v2 hợp lệ, SHA-256 khớp gói đã cài. Hai ứng dụng QA và giả lập đã đóng. Bản QA không dùng cấu hình bí mật. Chưa thử Drive thật, ARM64, máy thật hay cổng phát hành. Không dùng EXE hoặc APK QA làm bản phân phối.
 
 ### Wave 3 · Bàn học, Monitor và Thư viện · `942d539`
 
@@ -231,9 +244,9 @@ Các lượt thử dùng kho QA trống tách biệt, không đăng nhập hoặ
 ### Tương phản Wave 1 và giới hạn dữ liệu Wave 2
 
 - **Đã sửa trong Wave 1** — Nền nút chữ nhỏ đổi từ `#C8553D` sang `#C35039` với chữ `#FFFDF9`, nâng tương phản từ 4,29:1 lên 4,57:1. Giữ `#C8553D` cho viền chọn và `#B84730` cho chữ nhấn trên giấy hoặc nền hover. Đã kiểm tra cả hai trạng thái nút trong Vitest và WebView2.
-- **Đã sửa trong Wave 2** — Lấy 84 hoặc 182 ngày cuối trước khi xếp theo tuần lịch. Giữ nguyên tổng dự báo hôm nay đã gồm số quá hạn. API hiện có chỉ cung cấp số đếm riêng theo nhóm và chuyên đề, chưa hỗ trợ đếm chính xác mọi tổ hợp hoặc tắt cập nhật FSRS.
+- **Đã sửa trong Wave 2** — Lấy 84 hoặc 182 ngày cuối trước khi xếp theo tuần lịch. Giữ nguyên tổng dự báo hôm nay đã gồm số quá hạn. API tại Wave 2 chỉ cung cấp số đếm riêng theo nhóm và chuyên đề, chưa hỗ trợ đếm chính xác mọi tổ hợp hoặc tắt cập nhật FSRS.
 
-- **Ràng buộc khi triển khai luyện nháp** — Chỉ bỏ cập nhật FSRS vẫn để lại lượt làm trong thống kê. Backfill còn đọc cả phiên đã bỏ. Mục 4–6 của đặc tả đề xuất tách nháp ngay từ lúc tạo và kiểm tra lại khi bật đồng bộ muộn.
+- **Đã xử lý sau Wave 3** — Tách nháp ngay khi tạo để tránh ghi lượt làm vào thống kê và backfill khi bật đồng bộ muộn. Bổ sung phép đếm chính xác và tách số khớp khỏi số thực lấy khi giữ ca. Xem Mục 1.
 
 ### Vấn đề P1
 
@@ -286,8 +299,9 @@ Theo [hệ thống thiết kế và cổng nghiệm thu](./design/2026-12-12-ui-
 - [x] **Wave 2 — Tổng quan và Thiết lập phiên (06, 07).** Đạt cổng frontend tại `07b8fdd` theo Mục 1. Heatmap xanh mặc định 84 ngày, tùy chọn 182 ngày. Dự báo 7 ngày không cộng lại số quá hạn. Ghi rõ ôn nhanh tối đa 20 MCQ. Tách preset khỏi Exam/Tutor. Dùng `unanswered`, `dueSrs`, `incorrect`, `flagged` và `all`, chọn nhiều độ khó, số câu tùy chỉnh hoặc tất cả câu đến hạn. Giữ `keepCaseOrder` và `shuffle`. Đã thử dữ liệu trống, thiếu câu và bố cục Desktop ≥ 1280px, Mobile 390–412 CSS px.
 - [x] **Wave 3 — Bàn học, Monitor và Thư viện (01, 05).** Đạt tại `942d539` theo Mục 1. Windows Portable và Android giả lập đã thử trên kho riêng, gồm ca tuần tự và PDF 649,27 MiB. PO bỏ yêu cầu Xiaomi cho Wave 3.
 - [x] **Sau Wave 3 — Soạn [đặc tả nghiệp vụ](./specs/2026-12-13-post-wave-3-study-filters-goals-and-practice-design.md).** Đã mô tả hợp đồng dữ liệu, tương thích ngược, tác động đến đồng bộ, tình huống kiểm thử và hoàn tác.
-- [ ] **Duyệt trước khi triển khai.** Chốt đếm giao trước giới hạn và cách giữ ca, mục tiêu theo thiết bị, vòng đời nháp và IPC đề xuất. Phương án hiện tại giữ nháp trong bộ nhớ đến khi đóng phiên hoặc tiến trình kết thúc.
-- [ ] **Triển khai và nghiệm thu từng phần sau khi duyệt.** Mục tiêu ôn → lọc “Đã thành thạo” và đếm tổ hợp → luyện nháp cách ly FSRS, thống kê và đồng bộ. Đối chiếu Mục 6–7 của đặc tả.
+- [x] **Duyệt đặc tả sau Wave 3.** PO đã duyệt cách đếm, mục tiêu, vòng đời nháp và IPC.
+- [x] **Triển khai và kiểm tra ba tính năng.** Đã hoàn thành mục tiêu ôn, lọc theo bài và “Đã thành thạo”, đếm tổ hợp, luyện nháp Tutor/Exam. Xem Mục 1 để biết phạm vi QA.
+- [ ] **Tiếp theo** — Soạn và duyệt đặc tả Cross-Book FTS5 trước khi triển khai Chặng 2. Giữ cổng kiểm tra Android thật trước phát hành.
 
 ### P2 — Wave 4 theo lộ trình hậu-v1
 
