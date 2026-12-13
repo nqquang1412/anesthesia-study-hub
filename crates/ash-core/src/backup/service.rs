@@ -742,6 +742,12 @@ fn create_consistent_db_snapshot(
     ready: Option<std::sync::mpsc::Sender<i32>>,
 ) -> Result<i32, BackupError> {
     let mut snap_conn = Connection::open(snap_db_path)?;
+    if ready.is_some() {
+        // This private, disposable copy is never reopened for recovery. Flush its
+        // single file explicitly alongside compression, before publishing the ZIP.
+        // The source database and manual backups keep their own durability settings.
+        snap_conn.execute_batch("PRAGMA journal_mode=MEMORY; PRAGMA synchronous=OFF;")?;
+    }
     {
         let backup = rusqlite::backup::Backup::new(conn, &mut snap_conn)?;
         // Keep backoff for a busy source without sleeping after each 100-page chunk.
@@ -778,7 +784,11 @@ fn create_consistent_db_snapshot(
         snap_conn.execute_batch("PRAGMA mmap_size=134217728;")?;
         std::thread::scope(|scope| -> Result<(), BackupError> {
             let check = std::thread::Builder::new().name("ash-snapshot-check".into())
-                .spawn_scoped(scope, move || verify_database_integrity(&snap_conn))?;
+                .spawn_scoped(scope, move || -> Result<(), BackupError> {
+                    OpenOptions::new().write(true).open(snap_db_path)?.sync_all()?;
+                    verify_database_integrity(&snap_conn)?;
+                    Ok(())
+                })?;
             let live = verify_database_integrity(conn);
             let staged = check.join().map_err(|_| {
                 BackupError::CorruptDatabase("snapshot integrity check interrupted".into())

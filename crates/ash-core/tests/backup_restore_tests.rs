@@ -828,18 +828,22 @@ fn auto_snapshot_restores_connection_settings_and_refuses_broken_foreign_keys() 
     let (layout, conn, _, _) = setup_populated_store(tmp.path());
     conn.execute_batch("PRAGMA mmap_size=4194304").unwrap();
     let mapping = || conn.query_row("PRAGMA mmap_size", [], |r| r.get::<_, i64>(0)).unwrap();
-    let before = mapping();
+    let durability = || (
+        conn.query_row("PRAGMA synchronous", [], |r| r.get::<_, i64>(0)).unwrap(),
+        conn.query_row("PRAGMA journal_mode", [], |r| r.get::<_, String>(0)).unwrap(),
+    );
+    let before = (mapping(), durability());
     let run = |day| ensure_daily_auto_backup_with_snapshot(&layout, day, 7, |p| {
         snapshot_database_for_backup(&conn, p)
     });
     let zip = run(1_796_000_000_000).unwrap().backup.unwrap().archive_path;
-    assert_eq!(mapping(), before);
+    assert_eq!((mapping(), durability()), before);
     assert!(inspect_backup_zip(&zip).is_ok());
     conn.execute_batch("PRAGMA foreign_keys=OFF;
         CREATE TABLE invalid_child(id INTEGER REFERENCES library_books(id));
         INSERT INTO invalid_child VALUES(123);").unwrap();
     assert!(run(1_796_086_400_000).is_err());
-    assert_eq!(mapping(), before);
+    assert_eq!((mapping(), durability()), before);
     assert_eq!(list_verified_backups(&layout.backups_dir).unwrap().len(), 1);
     assert_eq!(std::fs::read_dir(&layout.backups_dir).unwrap().count(), 1);
     assert_eq!(std::fs::read_dir(&layout.tmp_dir).unwrap().count(), 0);
