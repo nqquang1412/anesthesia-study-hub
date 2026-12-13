@@ -35,7 +35,8 @@ pub async fn studio_cram(
     state: State<'_, AppState>,
     cards: bool,
     ids: Vec<String>,
-    expected: Option<Plan>,
+    filter: Filter,
+    mut expected: Option<Plan>,
 ) -> Reply<Plan> {
     let db = state.db_manager.clone();
     let index = state.knowledge_index.clone();
@@ -44,12 +45,28 @@ pub async fn studio_cram(
         db.with_practice(|c, p| {
             let now = super::current_epoch_ms()?;
             allowed(c, p, now)?;
-            if cards {
-                p.cram_cards(c, &ids, expected.as_ref())
+            if filter.cards != cards {
+                return Err("Bộ lọc không khớp loại nội dung.".into());
+            }
+            let eligible = ash_core::studio::eligible_ids(c, filter, now).map_err(err)?;
+            let mut ids = ids;
+            let count = ids.len();
+            ids.retain(|k| eligible.contains(k));
+            let excluded = count - ids.len();
+            if let Some(plan) = expected.as_mut() {
+                plan.removed = plan
+                    .removed
+                    .checked_sub(excluded)
+                    .ok_or("Danh sách đã thay đổi. Hãy chọn lại.")?;
+            }
+            let mut plan = if cards {
+                p.cram_cards(c, &ids, expected.as_ref())?
             } else {
                 p.cram_questions(c, &ids, expected.as_ref(), &knowledge, now)
-                    .map_err(err)
-            }
+                    .map_err(err)?
+            };
+            plan.removed += excluded;
+            Ok(plan)
         })
     })
     .await

@@ -14,9 +14,12 @@ class MainActivity : TauriActivity() {
         // Let the same dialog cancel handler serve Android Back and Escape.
         webView.evaluateJavascript(
           """(() => {
-            const dialog = document.querySelector('dialog.cmd-dialog[open]');
+            const dialog = document.querySelector('dialog.cmd-dialog[open]') ||
+              document.querySelector('dialog.studio-dialog[open]');
             if (!dialog) return false;
-            dialog.dispatchEvent(new Event('cancel', {cancelable: true}));
+            if (dialog.dispatchEvent(new Event('cancel', {cancelable: true}))) {
+              dialog.close();
+            }
             return true;
           })()"""
         ) { handled ->

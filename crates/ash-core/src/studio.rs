@@ -2,7 +2,7 @@
 pub use crate::cram::{Action, CardCram, CardView, Plan, exam_open};
 use rusqlite::{Connection, params};
 use serde::{Deserialize, Serialize};
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashSet};
 
 const DAY: i64 = 86_400_000;
 #[derive(Deserialize, Default)]
@@ -41,6 +41,7 @@ pub struct Page {
     pub lessons: BTreeMap<String, String>,
     pub skipped: i64,
     pub samples: usize,
+    pub under_sampled: usize,
 }
 impl Page {
     fn finish(mut self, offset: usize) -> Self {
@@ -62,6 +63,38 @@ fn slow(correct: bool, time: i64) -> bool {
     correct && time >= 90_000
 }
 pub fn report(conn: &mut Connection, f: Filter, now: i64) -> rusqlite::Result<Page> {
+    let offset = f.offset;
+    let cards = f.cards;
+    let mut page = matching(conn, f, now)?.finish(offset);
+    if !cards {
+        let mut options = conn.prepare("SELECT source_option_id,option_text FROM answer_options WHERE revision_id=?1 ORDER BY ordinal")?;
+        for item in &mut page.rows {
+            let mut rows = options.query([item.revision])?;
+            while let Some(r) = rows.next()? {
+                item.evidence.push_str(&format!(
+                    "\n{}. {}",
+                    r.get::<_, String>(0)?,
+                    r.get::<_, String>(1)?
+                ));
+            }
+        }
+    }
+    Ok(page)
+}
+
+pub fn eligible_ids(
+    conn: &mut Connection,
+    filter: Filter,
+    now: i64,
+) -> rusqlite::Result<HashSet<String>> {
+    Ok(matching(conn, filter, now)?
+        .rows
+        .into_iter()
+        .map(|row| row.id)
+        .collect())
+}
+
+fn matching(conn: &mut Connection, f: Filter, now: i64) -> rusqlite::Result<Page> {
     let tx = conn.transaction()?;
     let end = f.as_of.unwrap_or(now).clamp(0, now);
     let mut page = Page {
@@ -100,8 +133,9 @@ pub fn report(conn: &mut Connection, f: Filter, now: i64) -> rusqlite::Result<Pa
                 ..Default::default()
             });
         }
-        return Ok(page.finish(f.offset));
+        return Ok(page);
     }
+    let mut insufficient = HashSet::new();
     let mut stmt=tx.prepare("WITH history AS (
       SELECT a.*,row_number() OVER(PARTITION BY a.question_id ORDER BY a.submitted_epoch_ms DESC,a.id DESC) AS pos,
         row_number() OVER(PARTITION BY a.question_id,a.question_revision_id ORDER BY a.submitted_epoch_ms DESC,a.id DESC) AS rev_pos
@@ -140,6 +174,9 @@ pub fn report(conn: &mut Connection, f: Filter, now: i64) -> rusqlite::Result<Pa
         }
         page.samples += 1;
         let (good, n): (i64, i64) = (r.get(12)?, r.get(13)?);
+        if n < 5 {
+            insufficient.insert(mk);
+        }
         let time: i64 = r.get(9)?;
         let correct: bool = r.get(8)?;
         let mut reasons = vec![];
@@ -192,7 +229,8 @@ pub fn report(conn: &mut Connection, f: Filter, now: i64) -> rusqlite::Result<Pa
       WHERE s.status='submitted' AND a.is_unanswered=1 AND a.submitted_epoch_ms BETWEEN ?1 AND ?2
       AND (?3='' OR r.source_id||'/'||r.module_external_id=?3) AND (?4='' OR r.source_id||'/'||r.lesson_external_id=?4)",
       params![end-30*DAY,end,f.module,f.lesson],|r|r.get(0))?;
-    Ok(page.finish(f.offset))
+    page.under_sampled = insufficient.len();
+    Ok(page)
 }
 
 fn card_reasons(lapses: i64, created: i64, end: i64, groups: &[String]) -> Vec<String> {

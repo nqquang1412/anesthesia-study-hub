@@ -46,7 +46,10 @@ describe('Ôn thẻ ảnh', () => {
     input.focus();
     await press({});
     input.remove();
-    host.querySelector('button:not(:disabled)')?.dispatchEvent(new FocusEvent('focus'));
+    const button = host.querySelector<HTMLButtonElement>('button:not(:disabled)')!;
+    button.focus();
+    await press({});
+    button.blur();
     expect(ipc).toHaveBeenCalledTimes(1);
     await press({});
     expect(ipc).toHaveBeenLastCalledWith('studio_image', {

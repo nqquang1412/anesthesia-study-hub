@@ -1,4 +1,4 @@
-.oc-editor {
+.studio-dialog.oc-editor {
   width: min(1250px, 97vw);
 }
 .oc-review,
@@ -56,7 +56,7 @@
   border: 2px solid #c8553d;
   display: grid;
   place-items: center;
-  background: #c3503980;
+  background: #334953;
   font: bold 14px system-ui;
   color: white;
 }
@@ -144,7 +144,7 @@
   .oc-scroll {
     max-height: 42dvh;
   }
-  .oc-editor {
+  .studio-dialog.oc-editor {
     width: 100vw;
   }
   .oc-prompt h2 {

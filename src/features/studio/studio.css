@@ -95,6 +95,8 @@
   font-weight: 550;
 }
 .studio-list details {
+  white-space: pre-line;
+  overflow-wrap: anywhere;
   margin-left: 30px;
 }
 .studio-list input {

@@ -31,6 +31,7 @@ type Page = {
   asOf: number;
   total: number;
   samples: number;
+  underSampled: number;
   skipped: number;
   topics: Record<string, string>;
   lessons: Record<string, string>;
@@ -76,6 +77,17 @@ function Report({ close, resume }: { close: () => void; resume: (id: string) => 
   const [card, setCard] = useState<Card | null>(null);
   const [draft, setDraft] = useState('');
   const [plan, setPlan] = useState<Plan>();
+  const planPane = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const dialog = planPane.current?.closest('dialog');
+    if (!plan || !dialog) return;
+    const back = (e: Event) => {
+      e.preventDefault();
+      setPlan(undefined);
+    };
+    dialog.addEventListener('cancel', back);
+    return () => dialog.removeEventListener('cancel', back);
+  }, [plan]);
   const [busy, setBusy] = useState(false);
   useEffect(() => {
     let live = true;
@@ -118,7 +130,12 @@ function Report({ close, resume }: { close: () => void; resume: (id: string) => 
     setBusy(true);
     setError('');
     try {
-      const result = await invoke<Plan>('studio_cram', { cards, ids: [...selected.keys()], expected });
+      const result = await invoke<Plan>('studio_cram', {
+        cards,
+        ids: [...selected.keys()],
+        expected,
+        filter: { asOf: anchor.current, groups, module, lesson, cards },
+      });
       if (!expected) setPlan(result);
       else if (cards) {
         setPlan(undefined);
@@ -223,7 +240,7 @@ function Report({ close, resume }: { close: () => void; resume: (id: string) => 
     );
   if (plan)
     return (
-      <div className="studio-pane">
+      <div className="studio-pane" ref={planPane}>
         <h2>Ôn cấp tốc · Không cập nhật FSRS</h2>
         <p>
           {plan.items.length} {cards ? 'thẻ' : 'câu'} · Đã loại {plan.removed} mục không còn hợp lệ
@@ -329,7 +346,12 @@ function Report({ close, resume }: { close: () => void; resume: (id: string) => 
           {page.total} mục ·{' '}
           {cards
             ? page.samples + ' thẻ đang hoạt động'
-            : page.samples + ' câu có đáp án · ' + page.skipped + ' lượt bỏ trống trong 30 ngày'}
+            : page.samples +
+              ' câu có đáp án · ' +
+              page.skipped +
+              ' lượt bỏ trống trong 30 ngày đến ' +
+              new Date(page.asOf).toLocaleDateString('vi-VN') +
+              (page.underSampled ? ' · ' + page.underSampled + ' chuyên đề chưa đủ 5 câu' : '')}
         </p>
       )}
       <div className="studio-list" key={offset} aria-busy={pending}>
@@ -338,7 +360,9 @@ function Report({ close, resume }: { close: () => void; resume: (id: string) => 
           : page &&
             (!page.total ? (
               <p>
-                {!cards && page.samples < 5
+                {!cards &&
+                (page.samples < 5 || page.underSampled > 0) &&
+                groups.every((g) => g === 'weak')
                   ? 'Chưa đủ dữ liệu. Mỗi chuyên đề cần ít nhất 5 câu đã trả lời.'
                   : 'Không có mục phù hợp. Thử bỏ bớt bộ lọc.'}
               </p>

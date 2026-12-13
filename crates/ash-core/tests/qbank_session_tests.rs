@@ -1268,6 +1268,8 @@ fn studio_uses_last_five_distinct_attempts_and_inclusive_window() {
         let p = report(&mut conn, Filter::default(), now+2).unwrap();
         if i == 2 { assert_eq!(p.rows[0].reasons.len(),1); }
         if i == 5 {
+            assert_eq!(p.under_sampled,1);
+            assert_eq!(p.rows[0].evidence.lines().count(),5);
             assert_eq!(p.total,1);
             assert_eq!(p.rows[0].reasons, ["Đúng sau 90 giây", "Sai 3/5 lần"]);
         }

@@ -133,3 +133,36 @@ fn group_is_atomic_idempotent_and_masks_outwards() {
     fs::remove_file(path).unwrap();
     assert!(face(&layout, card, true).is_err());
 }
+
+#[test]
+fn eligibility_rechecks_the_entire_deck_even_off_page() {
+    use ash_core::flashcards::{create_flashcard, delete_flashcard, set_flashcard_suspended};
+    use ash_core::studio::{Filter, eligible_ids, report};
+    let mut db = open_in_memory_database().unwrap();
+    let mut ids = Vec::new();
+    for i in 0..51 {
+        let card = create_flashcard(
+            &mut db,
+            serde_json::from_value(serde_json::json!({
+                "cardType": "basic", "front": format!("QA {i}"), "back": "Trả lời"
+            }))
+            .unwrap(),
+            100 + i,
+        )
+        .unwrap();
+        ids.push(card.id);
+    }
+    let f = || Filter {
+        cards: true,
+        groups: vec!["recent".into()],
+        offset: 50,
+        ..Default::default()
+    };
+    assert_eq!(report(&mut db, f(), 200).unwrap().rows.len(), 1);
+    assert_eq!(eligible_ids(&mut db, f(), 200).unwrap().len(), 51);
+    delete_flashcard(&mut db, &ids[0], 201).unwrap();
+    set_flashcard_suspended(&mut db, &ids[1], true, 202).unwrap();
+    let current = eligible_ids(&mut db, f(), 203).unwrap();
+    assert_eq!(current.len(), 49);
+    assert!(!current.contains(&ids[0]) && !current.contains(&ids[1]));
+}

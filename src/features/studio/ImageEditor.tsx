@@ -65,6 +65,7 @@ export function ImageEditor({ book, id, page = 0, close }: Props) {
   const [cropping, setCropping] = useState(!id);
   const [active, setActive] = useState(-1);
   const [zoom, setZoom] = useState(1);
+  const [pan, setPan] = useState(false);
   const [scale, setScale] = useState(2000);
   const [preview, setPreview] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -207,12 +208,17 @@ export function ImageEditor({ book, id, page = 0, close }: Props) {
             <div className="oc-picture">
               <div className="studio-filters">
                 <span>
-                  {cropping
-                    ? 'Kéo để cắt hình'
-                    : preview
-                      ? 'Xem thử vùng ' + (active + 1)
-                      : 'Kéo để thêm vùng che'}
+                  {pan
+                    ? 'Kéo để di chuyển'
+                    : cropping
+                      ? 'Kéo để cắt hình'
+                      : preview
+                        ? 'Xem thử vùng ' + (active + 1)
+                        : 'Kéo để thêm vùng che'}
                 </span>
+                <button className="secondary-btn" aria-pressed={pan} onClick={() => setPan(!pan)}>
+                  {pan ? 'Vẽ vùng' : 'Di chuyển'}
+                </button>
                 <button className="ghost-btn" disabled={zoom === 1} onClick={() => setZoom(zoom - 1)}>
                   −
                 </button>
@@ -228,10 +234,10 @@ export function ImageEditor({ book, id, page = 0, close }: Props) {
                     style={{
                       width: percent(zoom),
                       aspectRatio: aspect ? (aspect * crop.w) / crop.h : undefined,
-                      touchAction: preview ? 'auto' : 'none',
+                      touchAction: preview || pan ? 'auto' : 'none',
                     }}
                     onPointerDown={(e) => {
-                      if (preview || !aspect || !e.isPrimary || e.button !== 0) return;
+                      if (pan || preview || !aspect || !e.isPrimary || e.button !== 0) return;
                       e.currentTarget.setPointerCapture(e.pointerId);
                       start.current = pt(e);
                     }}
