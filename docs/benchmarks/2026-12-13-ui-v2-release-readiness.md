@@ -1,8 +1,76 @@
 # UI v2 · Chuẩn bị phát hành ngày 13/12/2026
 
-**Đạt cổng QA, chưa đủ điều kiện phân phối.** Mã `0a43e41` trên nhánh `codex/ui-v2-release-prep` kế thừa `c5246d0`. Bản phát hành hiện tại là Wave 0 ở `main` (`f841e41`). Giữ nguyên phiên bản cho đến khi PO chốt bản phân phối. Theo dõi tổng thể ở [HANDOFF](../HANDOFF.md).
+**UI v2 0.2.0 chưa phát hành.** PO đã chốt phiên bản trên nhánh `codex/ui-v2-release-prep` tại `528906b`. Mốc QA mới nhất `9f21581` sửa thêm việc mở lại cửa sổ Windows. Bản phát hành hiện tại vẫn là Wave 0 ở `main` (`f841e41`). Xem [HANDOFF](../HANDOFF.md).
 
-## Việc có thể thực hiện trên kho QA
+## Năm việc của bản 0.2.0
+
+| Việc | Kết quả và phần chờ |
+| --- | --- |
+| 1. Sao lưu dưới một giây | Đã tối ưu nén và băm. 24/24 ZIP hợp lệ, 22/24 lượt dưới một giây, gồm 9/9 khi đo riêng. Hai ngoại lệ trong nhóm vừa khởi động lại giả lập. Đo lại trên ARM64 thật với bản ký phân phối khi thiết bị sẵn sàng. |
+| 2. Nội dung tích hợp | [Đã đối chiếu 7 nguồn và lập phiếu duyệt](./2026-12-13-ui-v2-content-review.md). **0/7 mẫu được duyệt.** Phạm vi 0.2.0 giữ trống danh mục tích hợp. Mỗi tệp phải có mã băm toàn tệp trong danh sách duyệt, bằng chứng quyền sử dụng, ngày hợp lệ và SHA-256 nội dung. |
+| 3. Android ARM64 thật | **Chờ theo quyết định PO.** Không yêu cầu Xiaomi. Chưa cài lên thiết bị thật. |
+| 4. Drive thật | **Chờ theo quyết định PO.** Đã thử tải lại 5.000.000 byte và 650 MiB trên máy chủ giả lập sau khi mất phản hồi. Bài lớn chạy riêng trong cổng hai nền tảng. |
+| 5. Phiên bản và ký phân phối | Đã đồng bộ 0.2.0, Android `versionCode=2000` thay cho 1000. Cổng kiểm tra từ chối EXE, APK 0.1.0 và chữ ký QA ở chế độ phân phối. Chưa dùng cấu hình OAuth và khóa ký thật trong phiên QA. Chỉ bộ được ký phân phối mới có thể đạt `SLICE4_VERIFY_PASS=True`. |
+
+### Bộ QA 0.2.0 tại `target/ui-v2-qa-9f21581/`
+
+**`ANDROID_QA_PASS=True` và `SLICE4_QA_PASS=True`. Chưa có `SLICE4_VERIFY_PASS=True` cho 0.2.0.** Hai APK biến thể release ký debug, application ID `app.anesthesiastudyhub.rs.w4qa`. Windows Portable dùng marker riêng trong bộ thử, trỏ đến `data/qa/ui-v2-9f21581/`. Thư mục QA nằm ngoài Git. Giữ nguyên các gói Wave 0. Không merge, gắn tag hoặc phân phối bản thử.
+
+| Tệp | Byte | SHA-256 |
+| --- | ---: | --- |
+| `windows/ash-app.exe` | 12.859.904 | `79323091ADD436783B699562E1753500CDB17D3BC0BE6FD97C02CB44619B7A04` |
+| `windows/pdfium.dll` | 7.867.392 | `C77F05E64E9F096BF2F1259CB0223510463C895232E4AA4ECA210A4F5C972341` |
+| `ui-v2-arm64-qa.apk` | 23.277.171 | `D8F195AA4B8E62CD1D4701A03A25681A874EF9066A0FADB9C31671989A6CDE29` |
+| `ui-v2-x86_64-qa.apk` | 25.256.821 | `6FD9182E1CE8FBA030C5174CE78D2F17F4A0F4914E818E26C1A8C4DC69F05025` |
+
+- Đã đối chiếu `SHA256SUMS.txt`. Cổng kiểm tra cả EXE, PDFium, hai APK, chứng chỉ theo chế độ, phiên bản, ABI, ELF và ZIP 16 KiB, cờ manifest và quyền cấm. Cả ba nhúng `index-CLsAUpHK.js` và `index-Bi8or0DP.css`. Ngoại tuyến đạt 11 tệp, 8 WOFF2. Vite cảnh báo JS 692,34 kB sau minify.
+- Rust workspace 208 bài đạt, thêm 45 lượt release và bài Drive 650 MiB. Clippy, TypeScript, Vitest 168/168 trong 22 tệp và JUnit 9/9 đạt. Xem `target/w4-qa/gate-v020-final.log` và `android-v020.log`. Đã thử âm với EXE, APK cũ và chữ ký debug. Kiểm tra Windows PowerShell 5.1 đọc đúng phiên bản 0.2.0 và mã 2000.
+- Cài nâng cấp tại chỗ APK x86_64 trong bảng lên giả lập API 35. SHA-256 gói đã cài khớp, thời điểm cài lần đầu không đổi, UIAutomator thấy Tổng quan, OSCE và QBank. ARM64 chỉ kiểm tra tĩnh. Không tác động máy thật.
+- Đo Exam và PDF bằng EXE `528906b` với kho `data/qa/w4-isolated/` và APK cho phép quan sát WebView, dùng thư viện Rust release từ cùng lần dựng, SHA-256 `5BED3D68BCEBA24D613D9AA44FDD7B2DBBD3D9D3875CB75E940675274F96F32B`. Mỗi bên có 4 trạm và 2 mục cá nhân, 0 mẫu tích hợp, 0 lỗi gói. Exam nháp và chính thức đều chặn 20 lệnh học liệu và 5 lệnh tìm PDF. Cử chỉ hai ngón mô phỏng cho 100% → 195,8% → 100%, một ngón vẫn cuộn được. Một lần lấy mẫu sớm chưa thấy ảnh xem trước Android. Thử lại chờ ảnh và vùng tô sẵn sàng, cả hai nền tảng hiện ảnh rộng 960 px và mở được vùng khớp.
+
+### Mở lại Windows Portable
+
+Tại `528906b`, khi chạy từ PowerShell với `-WindowStyle Hidden`, gọi EXE lần hai có thể ẩn cửa sổ Tauri đang hiện. Lúc này `CloseMainWindow()` chọn nhầm cửa sổ sự kiện Tao. Đã tái hiện khi bật và tắt công cụ gỡ lỗi. Chỉ dừng các tiến trình thử trên kho riêng. Không suy rộng sang mọi cách khởi chạy Windows.
+
+Mốc `9f21581` giữ nguyên cửa sổ đang hiện, nhận diện theo tiêu đề và lớp cửa sổ Tauri, khôi phục nếu bị ẩn hoặc thu nhỏ. Bốn lượt mở lại từ trạng thái hiện, thu nhỏ, ẩn và hiện giữ đúng cùng cửa sổ, chuyển được Tổng quan → Cài đặt → Tổng quan, cuối cùng đóng hẳn tiến trình. Trên bộ Portable với kho mới đã thử thêm mở lần hai, phiên thứ hai thoát mã 0, phiên đầu tương tác và đóng bình thường. Chỉ tệp Rust dành cho Windows thay đổi so với `528906b`. Hai APK và mã băm giữ nguyên. Không sử dụng bộ Portable cũ trong `target/ui-v2-qa-528906b/`.
+
+### Kết quả sao lưu và tìm kiếm trên 0.2.0
+
+Mỗi lượt tính từ khi gọi IPC đến khi có `created=true`. Trước mỗi lần gọi, chuyển ZIP hiện có sang thư mục riêng của kho QA. Khi đo lại độc lập, đóng Windows QA trước khi thử Android và tắt hẳn giả lập trước khi thử Windows. Không loại lần đầu hoặc lượt chậm.
+
+| Điều kiện | Windows (ms) | Android giả lập (ms) |
+| --- | --- | --- |
+| Vừa khởi động lại toàn bộ giả lập, đo Android rồi đến Windows trên cùng máy chủ | **1.067,1** / 660 / 644,6 | **1.496,3** / 976 / 600,1 |
+| Khởi động nguội riêng tiến trình Android ba lần | — | 767 / 554,7 / 575,5 |
+| Hai nền tảng tạo ZIP đồng thời | 808,3 / 823,8 / 810,1 | 619,4 / 593,1 / 646,4 |
+| Chỉ chạy ứng dụng của nền tảng đang đo | 677,7 / 729,8 / 724,6 | 599,4 / 613,3 / 636,9 |
+
+**22/24 lượt dưới một giây.** Bảng ghi 21 lượt tại `528906b`. Sau sửa cửa sổ, EXE `9f21581` được đo riêng thêm 3 lượt, lần lượt 623 / 586,8 / 679,9 ms. Cả chín lượt đo riêng đều đạt. Hai ngoại lệ cùng xuất hiện trong nhóm vừa khởi động lại hệ điều hành giả lập. Chưa đủ dữ liệu để khẳng định nguyên nhân hoặc bảo đảm dưới một giây khi máy bận. Giữ theo dõi khi đo trên ARM64 thật.
+
+**24/24 ZIP hợp lệ.** Đã đọc lại từng ZIP, đối chiếu độ dài và SHA-256 toàn tệp với kết quả IPC, xác minh đúng 51 mục theo manifest, kiểm tra SHA-256 từng mục, ảnh, thẻ OSCE, lịch sử và nháp. Không có cache PDF hay tệp phụ SQLite. Mọi DB đều qua `integrity_check`, `foreign_key_check` và `user_version=1`. ZIP khoảng 36,11 MB, tăng gần 1,19 MB so với lần trước. Nhật ký ngoài Git trong `target/w4-qa/` gồm `v020-{9337,9338}.jsonl`, `v020-all-win2.log`, `v020-all-android.log` và `p2-profile.log`.
+
+Kho 6 sách có 13.078 trang, 5 trang không chữ và 0 lỗi. Với 8 truy vấn, mỗi truy vấn bỏ 5 lần làm nóng rồi đo 30 lần, p95 cao nhất của Rust là 6,667 ms trên Windows và 6,922 ms trên giả lập. Qua IPC tương ứng 9 và 22,6 ms. Đo lại trên EXE `9f21581`, p95 cao nhất là 7,513 ms trên Rust và 10,6 ms qua IPC. Cổng 15 ms áp dụng cho Rust.
+
+### Quy trình kiểm chứng trên thiết bị và tài khoản thử
+
+1. Trên thiết bị ARM64 đã mở khóa, lưu và kiểm tra bản sao trước nâng cấp. Ghi SHA-256 gói, phiên bản, chứng chỉ và thời điểm cài đầu tiên trước và sau khi nâng cấp tại chỗ. Kiểm tra dữ liệu cũ, không gỡ ứng dụng hoặc xóa kho.
+2. Mở ngoại tuyến, thử ba chế độ nền, cả hai thanh hệ thống, vùng chạm ≥ 48 dp, Telex/VNI, TalkBack, Học liệu, điều hướng Back, chọn tệp SAF và thu phóng PDF. Đo từ khi gọi sao lưu đến khi nhận kết quả, gồm lần đầu và khởi động nguội. Chỉ tính lượt tạo mới. Giữ toàn bộ số đo và xác minh ZIP trên bản sao.
+3. Dùng tài khoản và kho thử riêng. Hủy một lần đăng nhập Windows rồi đăng nhập lại. Đồng bộ hai chiều một thẻ và một trạm cá nhân, kiểm tra lịch ôn và thử lặp để phát hiện nhân đôi. Ngắt mạng khi tải PDF thử lớn, kết nối lại trong phiên và đối chiếu SHA-256 ở máy nhận. Không ghi token hoặc URL phiên vào biên bản.
+4. Ghi kết quả theo mã băm từng tệp. Nếu còn lỗi hoặc thiếu bằng chứng, chưa phân phối. Xem trình tự hoàn tác cuối tài liệu.
+
+### Đo trước khi chốt bộ thử
+
+Với bản đo tạm từ `0a43e41`, lượt đầu trên Android mất 1.038,4 ms qua IPC, trong đó tạo bản sao SQLite mất 339,9 ms. Năm lượt sau mất 110,6–142,8 ms riêng ở bước sao chép. Nén và tính SHA-256 trong cả sáu lượt mất 625,1–688,9 ms. Đồng bộ tệp tạm và kiểm tra hai DB chạy song song với nén nên không cộng các thời gian thành phần. Chưa kết luận nguyên nhân phần cứng.
+
+Bản chỉ tách băm và nén vẫn ghi nhận 1.087,6 / 775,6 / 753,4 ms và 994,4 / 765,2 / 859,5 ms khi khởi động nguội. Sau khi dùng `zlib-rs` cho DEFLATE, sáu lượt thử lần lượt là 730,2 / 657,2 / 589,7 và 543,6 / 537,9 / 557,4 ms. Các số này thuộc bản thử trung gian. Đã gỡ mã đo từng bước khỏi bản dựng cuối.
+
+Bản sao tự động từ 1 MiB trở lên truyền các khối 256 KiB qua hàng đợi có sức chứa một khối. SHA-256 và DEFLATE dùng chính các byte của cùng lần đọc. Giữ định dạng `ASH_BACKUP_V1`, kiểm tra hai DB, khóa ngoại, `sync_all` và SHA-256 toàn ZIP. Thử đọc thiếu, lỗi đọc, lỗi ghi và khôi phục dữ liệu ngẫu nhiên 1.500.017 byte. Không thay đổi SQLite Schema v1, dữ liệu cá nhân hoặc chính sách lưu bảy bản.
+
+## Đợt QA trước · 0.1.0 tại `0a43e41`
+
+Các số đo và mã băm dưới đây lưu để đối chiếu. Không dùng bộ 0.1.0 cho 0.2.0.
+
+### Đã hoàn tất trên kho QA
 
 - [x] Đo lại ZIP Android khi tải đồng thời, kiểm tra dữ liệu trong ZIP. Theo dõi lượt 1.318,7 ms ở Chặng 4.
 - [x] Thử sửa thẻ trên bản sao bằng mã cũ và kiểm tra khi mở lại. Thử lỗi giữa các giai đoạn reset Drive.
@@ -12,16 +80,6 @@
 - [x] Hướng dẫn chọn tệp cục bộ khi SAF từ chối nguồn.
 - [x] Tự động hóa build Android, kiểm tra ABI, chữ ký, tài nguyên ngoại tuyến và dữ liệu nhạy cảm.
 - [x] Kiểm thử tích hợp, đóng gói bản thử riêng, lưu bằng chứng và danh sách giới hạn.
-
-## Việc cần hoàn tất trước phân phối
-
-- [ ] Đo từng bước tạo ZIP trên đúng bản phát hành và máy thật, gồm lượt đầu và khi khởi động nguội. Xử lý nguyên nhân rồi chạy lại cổng dưới 1 giây. Không bỏ các lượt chậm.
-- [ ] Duyệt chuyên môn và quyền sử dụng từng mẫu trước khi đưa vào gói. Giữ danh mục tích hợp trống khi chưa có duyệt.
-- [ ] Kiểm tra Android thật ARM64, vùng chạm, thanh hệ thống, Telex/VNI và trình đọc màn hình. Không ràng buộc hãng máy.
-- [ ] Kiểm tra Drive thật hai chiều, upload sách lớn bị gián đoạn và đăng nhập Windows với cấu hình phát hành.
-- [ ] Chốt phiên bản, ký bản phân phối và đạt `SLICE4_VERIFY_PASS=True` trên đúng bản đó. Chỉ merge, gắn tag và phát hành khi đã được duyệt.
-
-## Bằng chứng trên kho tách biệt
 
 ### Bộ thử 0.1.0 tại `target/ui-v2-qa-0a43e41/`
 
@@ -51,7 +109,7 @@ Kho QA có 6 PDF, 13.078 trang đã lập chỉ mục, 5 trang không chữ, 0 l
 | Hai nền tảng tạo ZIP đồng thời | 924,2 / 905,5 / 951,9 | 863,4 / 891,2 / 957,5 |
 | Khởi động giả lập khi đang biên dịch, đo trên bản Windows trước khi cố định CSS | **1.425,4** / 967,5 / 997,9 | — |
 
-**Chưa đạt ổn định mục tiêu dưới 1 giây.** Đã tái hiện hai lần vượt ngưỡng trên Android sau lượt 1.318,7 ms ở Chặng 4. Cả hai đều là lần đầu trong nhóm đo. Ba cặp chạy đồng thời đều đạt. Chưa đủ dữ liệu để kết luận nguyên nhân. Giữ nguyên xác minh SQLite, đồng bộ tệp và kiểm tra SHA-256. Hai ZIP cuối đều đủ 51 tệp theo manifest, khớp kích thước và SHA-256, đủ blob ảnh, thẻ liên kết OSCE và nháp, không có cache PDF. DB đạt `integrity_check`, `foreign_key_check` và `user_version=1`. Xem `bench-rc-*.log`, `zip-rc-*.log`, `rc-shared-*.log` và `rc1-avd-start.log` trong thư mục QA.
+**Tại `0a43e41` chưa ổn định dưới 1 giây.** Đã tái hiện hai lần vượt ngưỡng trên Android sau lượt 1.318,7 ms ở Chặng 4. Cả hai đều là lần đầu trong nhóm đo. Ba cặp chạy đồng thời đều đạt. Chưa đủ dữ liệu để kết luận nguyên nhân. Giữ nguyên xác minh SQLite, đồng bộ tệp và kiểm tra SHA-256. Hai ZIP cuối đều đủ 51 tệp theo manifest, khớp kích thước và SHA-256, đủ blob ảnh, thẻ liên kết OSCE và nháp, không có cache PDF. DB đạt `integrity_check`, `foreign_key_check` và `user_version=1`. Xem `bench-rc-*.log`, `zip-rc-*.log`, `rc-shared-*.log` và `rc1-avd-start.log` trong thư mục QA.
 
 ### Drive, đăng nhập và phục hồi
 
@@ -80,9 +138,9 @@ Kho QA có 6 PDF, 13.078 trang đã lập chỉ mục, 5 trang không chữ, 0 l
 | Apfel rút gọn | Ấn bản, chương, trang, tiêu chí và bộ kiểm thử |
 | Thẻ thuốc dự kiến | Giáo trình, chế phẩm, quốc gia, ngày sửa nhãn và đơn vị |
 
-### Trình tự phân phối và hoàn tác
+## Trình tự phân phối và hoàn tác
 
-1. Chốt phiên bản và mốc mã nguồn. Đối chiếu `package.json`, Cargo, Tauri và phiên bản Android. Tạo ZIP sao lưu, xác minh trên bản sao riêng trước nâng cấp. Không ghi đè kho thật để thử tương thích.
+1. Kiểm tra mốc ứng viên 0.2.0 đã chốt. Đối chiếu `package.json`, Cargo, Tauri và phiên bản Android. Tạo ZIP sao lưu, xác minh trên bản sao riêng trước nâng cấp. Không ghi đè kho thật để thử tương thích.
 2. Dựng Windows Portable và hai APK bằng [script Android](../../scripts/build-android-release.ps1) trong môi trường phát hành. Chạy [cổng hai nền tảng](../../scripts/verify-slice4-release.ps1) với đường dẫn EXE Portable, PDFium và hai APK vừa dựng. Kiểm tra chữ ký, kích thước, quyền, JS/CSS và SHA-256 đúng bộ tệp.
 3. Cài nâng cấp tại chỗ trên Android ARM64 được mở khóa. Không xóa dữ liệu. Kiểm tra ngoại tuyến, bàn phím, giao diện, Drive hai chiều, gián đoạn mạng, khôi phục và tệp lớn. Chỉ phân phối sau khi các điều kiện đã được chốt.
 4. Nếu lỗi, ngừng phân phối và giữ nguyên bản sao dữ liệu sau nâng cấp. Dùng bộ ba Wave 0 đã lưu và xác thực theo [mã băm lịch sử](../HANDOFF.md#mốc-đối-chiếu-lịch-sử-tại-thời-điểm-nghiệm-thu-wave-0). Trên Android cần dùng đường nâng cấp hợp lệ với cùng chứng chỉ. Không gỡ ứng dụng để hạ phiên bản. Khôi phục ZIP trước nâng cấp trên kho riêng và đối chiếu phần học mới trước khi quyết định thay kho.

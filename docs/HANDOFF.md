@@ -10,14 +10,23 @@
 
 - **Mốc mã nguồn P0** trên nhánh `codex/wave-0-p0` là `62c5488`, tách từ `main` tại `26e6edb`. Bản build dùng mã nguồn của mốc này trước khi tạo commit.
 - **Nhánh phát hành** là `main` tại `f841e41` khi rà soát ngày 13/12. Mã Wave 1 ở `0084f62` trên `feat/ui-v2-wave-1-tokens`, đã bao gồm P0. Chưa đưa Wave 1 lên `main`.
-- **Tag & Phiên bản:** Tag gần nhất `v0.1.0`; `version` trong `package.json`, `src-tauri/Cargo.toml` và `src-tauri/tauri.conf.json` vẫn giữ nguyên `"0.1.0"` theo quyết định hiện tại của Product Owner (`PO`).
+- **Tag & Phiên bản:** Tag gần nhất `v0.1.0` thuộc Wave 0. PO đã chốt **0.2.0** cho UI v2 tại `528906b` trên `codex/ui-v2-release-prep`. Android dùng `versionCode=2000`, đọc thẳng từ `src-tauri/tauri.conf.json`. Chưa gắn tag 0.2.0.
 
-### UI v2 · Chuẩn bị phát hành · `0a43e41`
+### UI v2 · 0.2.0 · `9f21581`
 
-[Danh sách việc, số đo và mã băm](./benchmarks/2026-12-13-ui-v2-release-readiness.md) trên `codex/ui-v2-release-prep`. Giữ phiên bản 0.1.0. **Đạt QA, chưa phát hành.** Mốc mã nguồn này thay cho các bản QA trước. Bộ thử riêng tại `target/ui-v2-qa-0a43e41/`. Không lấy tệp ở thư mục phát hành gốc để ghép với bộ này.
+**Đạt kiểm chứng tự động QA, chưa phát hành.** [Năm việc, số đo và mã băm](./benchmarks/2026-12-13-ui-v2-release-readiness.md). Bộ thử mới nhất tại `target/ui-v2-qa-9f21581/` gồm Windows Portable và hai APK ký debug có ID riêng. Dùng đúng marker đi kèm. Không lấy tệp từ bộ trước để phân phối.
+
+- `528906b` đồng bộ phiên bản, tối ưu sao lưu, chặn tệp học liệu ngoài danh sách duyệt. `9f21581` sửa trường hợp mở lần hai làm ẩn cửa sổ Windows. Đã thử mở lại từ cả ba trạng thái và đóng hẳn tiến trình.
+- Rust 208 bài đạt, thêm 45 lượt release và bài Drive 650 MiB ngoại tuyến. Clippy, TypeScript, Vitest 168/168, JUnit 9/9, `ANDROID_QA_PASS=True` và `SLICE4_QA_PASS=True`. Đã thử nâng cấp gói riêng trên giả lập API 35. ARM64 chỉ kiểm tra tĩnh.
+- **24/24 ZIP hợp lệ, 22/24 lượt dưới một giây.** Đo riêng đạt 9/9. Trong nhóm vừa khởi động toàn bộ giả lập, một lượt Android mất 1.496,3 ms và một lượt Windows mất 1.067,1 ms. Giữ cả hai số đo để theo dõi trước phân phối.
+- **Chờ theo PO** đối với Android ARM64 thật và Drive thật. Chưa dùng khóa ký hoặc cấu hình OAuth thật, chưa có `SLICE4_VERIFY_PASS=True` cho 0.2.0. [0/7 mẫu được duyệt](./benchmarks/2026-12-13-ui-v2-content-review.md), giữ danh mục tích hợp trống. Không tự duyệt mẫu, merge, gắn tag hoặc phân phối.
+
+### UI v2 · Đợt QA trước · `0a43e41`
+
+[Danh sách việc, số đo và mã băm](./benchmarks/2026-12-13-ui-v2-release-readiness.md) trên `codex/ui-v2-release-prep`. Bản QA lịch sử 0.1.0, đã được thay thế trên nhánh chuẩn bị phát hành. Bộ thử riêng tại `target/ui-v2-qa-0a43e41/`. Không lấy tệp ở thư mục phát hành gốc để ghép với bộ này.
 
 - Hoàn thành năm mục P1 về Drive, đăng nhập Windows, chụm hai ngón, SAF và build Android. Tách kiểm tra QA khỏi kiểm tra chứng chỉ phân phối. EXE và hai APK có cùng JS/CSS. Rust 203 đạt, thêm 44 lượt release và bài mock 650 MiB riêng. Clippy, TypeScript, Vitest 168/168, JUnit 9/9 và `SLICE4_QA_PASS=True` đạt.
-- Trên API 35, hai trong chín lần sao lưu mất 1.296 và 1.062,4 ms. Hai ZIP kiểm tra đều đủ 51 tệp và DB v1 hợp lệ. Kiểm tra trên máy thật, Drive thật, thời gian sao lưu, duyệt nội dung 0/7 mẫu, phiên bản và `SLICE4_VERIFY_PASS=True` cho bộ ký phân phối vẫn còn mở. Không giới hạn hãng thiết bị.
+- Trên API 35, hai trong chín lần sao lưu mất 1.296 và 1.062,4 ms. Hai ZIP kiểm tra đều đủ 51 tệp và DB v1 hợp lệ. Đây là số liệu trước khi tối ưu sao lưu cho 0.2.0. Không giới hạn hãng thiết bị.
 
 ### Wave 4 · Chặng 4 · OSCE và Sổ tay · `2881d9a`
 
@@ -227,9 +236,9 @@ Các lượt thử dùng kho QA trống tách biệt, không đăng nhập hoặ
    .\scripts\package-windows-portable.ps1 -Build
    ```
    - Khi kiểm tra Portable, xác nhận người dùng thấy Tổng quan và có thể tương tác. Mở EXE lần hai để kiểm tra cửa sổ đầu quay lại trước màn hình. Chỉ thấy `Responding=True` và tiến trình thứ hai thoát mã 0 chưa đủ để kết luận giao diện hoạt động.
-   - Nếu mở EXE mà không thấy cửa sổ, kiểm tra đường dẫn, thời điểm khởi chạy và tiêu đề của tiến trình `ash-app` cũ. Cơ chế single-instance tìm theo tiêu đề `Anesthesia Study Hub`. Nếu tiến trình cũ giữ mutex nhưng không có cửa sổ khớp, lần mở mới vẫn thoát. Tránh để tiến trình thử nghiệm chạy nền khi bàn giao.
+   - Nếu mở EXE mà không thấy cửa sổ, kiểm tra đường dẫn, thời điểm khởi chạy và tiêu đề của tiến trình `ash-app` cũ. Cơ chế single-instance đối chiếu tiêu đề `Anesthesia Study Hub` và lớp `Tauri Window`. Nếu tiến trình cũ giữ mutex nhưng không có cửa sổ khớp, lần mở mới vẫn thoát. Tránh để tiến trình thử nghiệm chạy nền khi bàn giao.
 4. **Build Android Release APKs (`arm64-v8a` & `x86_64`) ký bằng `release-upload.jks`:**
-   - Dùng `.\scripts\build-android-release.ps1` trên môi trường phát hành đã cấu hình. Script kiểm tra tên phiên bản Android, hai ABI, chứng chỉ Wave 0, tài nguyên nhúng, quyền, ELF, ZIP và dấu hiệu bí mật. Các lệnh thủ công bên dưới để tham khảo, chưa gồm bước loại ký hiệu và kiểm tra cặp APK của script. Khi thay chứng chỉ phải xác minh việc nâng cấp trước khi cập nhật mã băm công khai trong script.
+   - Dùng `.\scripts\build-android-release.ps1` trên môi trường phát hành đã cấu hình. Script kiểm tra phiên bản npm, Cargo, Tauri, tên và mã phiên bản Android, hai ABI, chứng chỉ Wave 0, tài nguyên nhúng, quyền, ELF, ZIP và dấu hiệu bí mật. Các lệnh thủ công bên dưới để tham khảo, chưa gồm bước loại ký hiệu và kiểm tra cặp APK của script. Khi thay chứng chỉ phải xác minh việc nâng cấp trước khi cập nhật mã băm công khai trong script.
    - Chế độ `-Qa` chỉ dành cho bản sao có application ID `app.anesthesiastudyhub.rs.w4qa` và chữ ký debug. `verify-slice4-release.ps1 -Qa` chỉ in `SLICE4_QA_PASS` khi đạt. Bản phân phối cần chạy lại không có cờ này.
    > [!CAUTION]
    > **Bẫy `tauri/custom-protocol`:** Phải chạy `npm run build` cập nhật `dist/` trước và **bắt buộc** truyền `--features tauri/custom-protocol` khi gọi `cargo build` cho Android. Nếu thiếu cờ này, `libash_app.so` sẽ trỏ về `http://localhost:1420/` thay vì gói `../dist` ngoại tuyến.
@@ -270,13 +279,13 @@ Các lượt thử dùng kho QA trống tách biệt, không đăng nhập hoặ
 
 ### Wave 4 · Chặng 4
 
-- Schema v1 giới hạn loại thẻ FSRS và bộ hợp nhất v1 từ chối sự kiện lạ. Đã dùng thẻ Basic liên kết và thư mục Drive riêng. Mã trước Chặng 4 đã mở, khôi phục và đóng gói lại bản sao ZIP mới. Chưa kiểm tra chỉnh sửa thẻ liên kết bằng giao diện cũ.
+- Schema v1 giới hạn loại thẻ FSRS và bộ hợp nhất v1 từ chối sự kiện lạ. Đã dùng thẻ Basic liên kết và thư mục Drive riêng. Mã trước Chặng 4 đã mở, khôi phục và đóng gói lại bản sao ZIP mới. Đã sửa mặt trước thẻ OSCE bằng giao diện Wave 0 trên bản sao và xác nhận UI v2 mở đúng trạm.
 - Các nguồn trong đặc tả mới là danh mục đối chiếu. Chưa xác nhận trang giáo trình, quyền sử dụng và nội dung chuyên môn của từng mẫu.
 
 ### Wave 4 · Chặng 3
 
 - Đã sửa lỗi CSP chặn ảnh dạng `data:` bằng URL `blob:` được thu hồi khi đổi ảnh. Đã kiểm tra Back trên giả lập, chặn phản hồi ảnh cũ và chặn chấm nếu thiếu ảnh. Vite vẫn cảnh báo gói JS chính 650,95 kB.
-- Chưa kiểm chứng bản v1 cũ mở và sửa lại thẻ có metadata mới. Tránh sửa xen kẽ hai phiên bản. Đã đo tương phản ở Điểm yếu, hai mặt ôn ảnh, trình chỉnh và báo cáo Exam trên hai nền tảng với ba chế độ nền. Thấp nhất trong các mẫu là 4,566:1. Khi thử đồng bộ mô phỏng, sự kiện thiếu blob được hoãn và xử lý khi nhận đủ dữ liệu. Android thật, ARM64 và cổng phát hành vẫn ở giai đoạn trước phân phối.
+- Wave 0 đã thử sửa mặt trước thẻ ảnh. Chưa thử sửa vùng, xóa hoặc đồng bộ chéo phiên bản. Tránh sửa xen kẽ hai phiên bản. Đã đo tương phản ở Điểm yếu, hai mặt ôn ảnh, trình chỉnh và báo cáo Exam trên hai nền tảng với ba chế độ nền. Thấp nhất trong các mẫu là 4,566:1. Khi thử đồng bộ mô phỏng, sự kiện thiếu blob được hoãn và xử lý khi nhận đủ dữ liệu. Android thật, ARM64 và cổng phát hành vẫn ở giai đoạn trước phân phối.
 
 ### Wave 4 · Chặng 2
 
@@ -314,7 +323,7 @@ Các lượt thử dùng kho QA trống tách biệt, không đăng nhập hoặ
 ### Hạn chế UX / Nền tảng đã biết
 - **Android SAF lọc 3 authority hệ thống** (`SafValidators.kt#L12-L24`: `externalstorage`, `downloads`, `media`): trên Xiaomi MIUI/HyperOS, phải chọn PDF/ZIP qua **Bộ nhớ trong / Tải xuống (Downloads)** chuẩn Android thay vì mục "Quản lý tệp" riêng của hãng hay mục Drive.
 - **Trình đọc PDF** hỗ trợ chụm hai ngón trên vùng giấy. Kiểm tra lại chọn chữ, thu phóng và nhập tìm kiếm bằng Telex/VNI trên máy thật trước phát hành.
-- **Windows single-instance** có thể không đưa được cửa sổ cũ lên nếu tiến trình giữ khóa nhưng không có cửa sổ khớp tiêu đề. Đã xử lý phiên chạy thử bị kẹt, chưa thay đổi cơ chế này trong mã.
+- **Windows single-instance** có thể không đưa được cửa sổ cũ lên nếu tiến trình giữ khóa nhưng không có cửa sổ khớp tiêu đề. Tại `9f21581` đã xử lý trường hợp còn cửa sổ Tauri nhưng bị ẩn. Không tự kết thúc tiến trình đang giữ khóa.
 
 ---
 
@@ -375,7 +384,8 @@ Mỗi chặng cần đặc tả và nghiệm thu riêng theo thứ tự sau.
 - [x] Sửa mặt trước một thẻ ảnh và một thẻ OSCE bằng giao diện Wave 0 trên kho sao chép rồi mở lại nhóm ảnh và trạm trong UI v2. Chưa xác minh sửa ảnh, đáp án, xóa hoặc đồng bộ chéo phiên bản.
 - [x] Soạn [đặc tả Chặng 4](./specs/2026-12-13-wave-4-phase-4-osce-and-handbook-design.md) và đối chiếu ảnh 04–05 với mã hiện tại.
 - [x] **PO duyệt thiết kế Chặng 4** tại `52f119d` ngày 13/12/2026.
-- [ ] Kiểm duyệt nội dung, trích dẫn và quyền sử dụng từng mẫu y khoa trước khi phân phối.
+- [x] Khoanh phạm vi 0.2.0 với 0 mẫu tích hợp. [Đã rà soát nguồn của 7 mục](./benchmarks/2026-12-13-ui-v2-content-review.md) và chặn tệp ngoài danh sách mã băm đã duyệt.
+- [ ] Duyệt chuyên môn và quyền sử dụng từng revision trước khi đưa mẫu vào bản cài.
 - [x] **Triển khai phần mềm Chặng 4 (`v1.3`, ảnh 04 và 05) trên nhánh QA** — Lưu đồ OSCE và Sổ tay Công thức/Thuốc có nguồn trích dẫn, dùng hệ mét, cho chỉnh sửa và đồng bộ qua Drive. Luôn hiển thị banner `non-CDS`.
 - [x] Mã cũ `4591957` khôi phục và tạo lại ZIP Chặng 4, mã mới mở lại đủ học liệu và thẻ liên kết trên bản sao.
 - [x] Kiểm tra phục hồi khi gây lỗi ở bốn bước reset Drive và sửa thẻ bằng giao diện cũ trên kho sao chép.
