@@ -882,7 +882,9 @@ describe('App integration smoke', () => {
     expect(document.documentElement.dataset.surfaceMode).toBe('uniform');
     expect(localStorage.getItem('ash-surface-mode')).toBe('uniform');
     expect(localStorage.getItem('ash-color-scheme')).toBe('dark');
-    expect(invoke).toHaveBeenCalledTimes(1);
+    const themeCalls = () => vi.mocked(invoke).mock.calls.filter(([name]) => name === 'set_system_bar_theme');
+    expect(invoke).toHaveBeenCalledWith('library_pdf_index_visibility', { visible: true });
+    expect(themeCalls()).toHaveLength(1);
 
     await clickButton('[aria-label="Chọn giao diện"] button:last-child');
     expect(shell.dataset.theme).toBe('light');
@@ -892,7 +894,7 @@ describe('App integration smoke', () => {
     expect(container!.querySelector('#surface-mode-hint')?.textContent).toContain('khi chuyển sang giao diện tối');
     await clickButton('[aria-label="Nền khi dùng giao diện tối"] button:first-child');
     expect(shell.dataset.theme).toBe('light');
-    expect(invoke).toHaveBeenCalledTimes(2);
+    expect(themeCalls()).toHaveLength(2);
     await clickButton('[aria-label="Chọn giao diện"] button:first-child');
     expect(shell.dataset.theme).toBe('dark');
     expect(shell.dataset.surfaceMode).toBe('hybrid');

@@ -366,6 +366,11 @@ export function CommandPalette({
     if (composingRef.current || isComposing || event.nativeEvent.isComposing || event.keyCode === 229) {
       return;
     }
+    if (!inBooks && pdf.current && !items.length && ['ArrowDown', 'ArrowUp'].includes(event.key)) {
+      event.preventDefault();
+      pdf.setExpanded(true);
+      return;
+    }
     if (inBooks && pdf.navigate(event.key)) { event.preventDefault(); return; }
     if (inBooks && event.key !== 'Escape') return;
     if (!items.length && event.key === 'Enter' && pdf.current) {
@@ -481,7 +486,7 @@ export function CommandPalette({
         <span>
           {isLoadingBooks || isSearchingFts
             ? 'Đang tìm học liệu...'
-            : `${items.length} kết quả`}
+            : `${items.length + Math.min(3, pdf.hits.length)} kết quả`}
         </span>
         <span className="hidden tabular-nums font-mono md:inline">
           {isComposing ? 'Đang gõ IME' : 'Enter để mở · Esc để đóng'}

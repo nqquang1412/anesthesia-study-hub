@@ -77,8 +77,15 @@ export function App() {
       void invoke('library_pdf_index_visibility', { visible: !document.hidden }).catch(() => {});
     };
     document.addEventListener('visibilitychange', update);
-    if (document.hidden) update();
-    return () => document.removeEventListener('visibilitychange', update);
+    // A recreated Android WebView can inherit the previous view's paused Rust worker.
+    window.addEventListener('pageshow', update);
+    window.addEventListener('focus', update);
+    update();
+    return () => {
+      document.removeEventListener('visibilitychange', update);
+      window.removeEventListener('pageshow', update);
+      window.removeEventListener('focus', update);
+    };
   }, []);
   const [paletteOpen, setPaletteOpen] = useState<boolean>(false);
   const paletteOpenRef = useRef<boolean>(paletteOpen);

@@ -59,6 +59,7 @@ export function useCrossBook(enabled: boolean, query: string, openPage?: OpenPag
 
   useEffect(() => {
     if (!enabled) {
+      openingId.current++;
       setExpanded(false);
       filter('');
       setStatus(undefined);
@@ -118,6 +119,7 @@ export function useCrossBook(enabled: boolean, query: string, openPage?: OpenPag
     showDetail(false);
     select('');
     if (!active || !trimmed || !generation) return;
+    setBusy(true);
     const timer = window.setTimeout(() => void search(null), 120);
     return () => { request.current++; window.clearTimeout(timer); };
   }, [active, trimmed, generation, search, revision]);
@@ -137,7 +139,7 @@ export function useCrossBook(enabled: boolean, query: string, openPage?: OpenPag
   }), [current, results, trimmed]);
 
   const open = async () => {
-    if (!target || opening) return;
+    if (!target || opening || busy) return;
     const id = request.current;
     const token = ++openingId.current;
     setOpening(true);
@@ -193,6 +195,8 @@ function Preview({ model, books }: Props) {
   const scroll = useRef<HTMLDivElement>(null);
   useEffect(() => {
     if (!target) return;
+    setImage(undefined);
+    setFailed(false);
     let disposed = false;
     let url = '';
     const timer = window.setTimeout(async () => {
