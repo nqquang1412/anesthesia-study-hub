@@ -21,6 +21,8 @@ Người học có thể tự kể lại một lưu đồ OSCE, đối chiếu t
 
 ## 2. Học liệu và nguồn
 
+**Cập nhật theo PO ngày 14/12/2026.** Bộ 0.2.0 R1 tích hợp 7 mục theo [hồ sơ R1](../benchmarks/2026-12-13-ui-v2-content-review.md). Bỏ yêu cầu tên người duyệt và bằng chứng quyền sử dụng trong hồ sơ. Giữ ngày duyệt, nguồn, vị trí giáo trình, trạng thái nguồn, kiểm thử và mã băm. Nội dung về danh mục trống bên dưới mô tả giai đoạn trước R1.
+
 ### 2.1. Danh mục đầu tiên
 
 Các liên kết dưới đây dành cho người biên soạn đối chiếu. Ứng dụng đóng gói văn bản đã biên soạn, metadata và bộ kiểm thử phiên bản ngay trong bản cài. Không tải các trang này lúc chạy.
@@ -40,7 +42,7 @@ Mỗi công thức, thang điểm và thẻ thuốc tích hợp phải có thêm
 ### 2.2. Hợp đồng nguồn và phiên bản
 
 - Một nguồn có `sourceId`, tác giả hoặc tổ chức, tên, năm hoặc ngày phiên bản, ấn bản, vị trí tra cứu, DOI/URL nếu có, ngày đối chiếu và tình trạng quyền sử dụng. Trang web không có số trang dùng tiêu đề mục và ngày truy cập. Một mục học có ít nhất một nguồn, mỗi bước, hằng số và trường thuốc truy được về nguồn tương ứng.
-- Gói tích hợp có `packVersion`, `itemId` ổn định, `revisionId`, ngôn ngữ, loại, phạm vi áp dụng, nguồn, người duyệt chuyên môn, ngày duyệt và SHA-256 nội dung chuẩn hóa. Kiểm tra khi build và khi nạp. Lỗi một mẫu thì cô lập mẫu đó, báo rõ nguyên nhân, vẫn dùng được các mẫu hợp lệ. Không gắn nhãn “đã duyệt” dựa vào dữ liệu tự khai từ Drive.
+- Gói tích hợp có `packVersion`, `itemId` ổn định, `revisionId`, ngôn ngữ, loại, phạm vi áp dụng, nguồn, ngày duyệt và SHA-256 nội dung chuẩn hóa. Kiểm tra khi build và khi nạp. Lỗi một mẫu thì cô lập mẫu đó, báo rõ nguyên nhân, vẫn dùng được các mẫu hợp lệ. Không gắn nhãn “đã duyệt” dựa vào dữ liệu tự khai từ Drive.
 - Ngay dưới tiêu đề có tên nguồn ngắn và phiên bản. **Xem nguồn** mở chi tiết ngoại tuyến. Nếu đã có sách trong kho, dùng [bộ phân giải trích dẫn](../../crates/ash-core/src/knowledge/citation_resolver.rs), phân biệt trang in và trang PDF. Chỉ mở tự động khi khớp duy nhất và trang hợp lệ. Nhiều kết quả thì cho chọn, thiếu sách giữ nguyên trích dẫn. Không tải PDF, gửi đường dẫn máy hay tự mở web.
 - **Tạo bản riêng** giữ nguồn gốc và revision gốc ở chế độ chỉ đọc. Người học có thể sửa, bổ sung nguồn, xem khác biệt, lưu, nhân bản hoặc xóa bản riêng. Nội dung sửa có nhãn **Cá nhân · Chưa được thẩm định**. Với mục tạo từ đầu, người học khai báo nguồn và xác nhận đã đối chiếu trước khi kích hoạt. Mọi sửa đổi làm mất xác nhận trước đó. Nháp được thiếu nguồn, chưa được luyện, tính hay đồng bộ. Khi mẫu gốc thay đổi, hiện hai phiên bản và cho chọn cập nhật bản sao. Không ghi đè ghi chú hoặc sửa ngược lịch sử.
 
@@ -188,5 +190,5 @@ Một lượt Android vượt 1 giây. Chưa xác định nguyên nhân. Ba lầ
 
 ### Giới hạn và điều kiện phân phối
 
-- **0 mẫu y khoa được duyệt**, chưa có phiên bản giáo trình được phép đóng gói. Danh sách tài nguyên nhúng trong [pack.rs](../../crates/ash-core/src/resources/pack.rs) đang rỗng. Dữ liệu Devine và điểm số tổng hợp chỉ nằm trong kiểm thử. Cần kiểm duyệt nguồn, quyền sử dụng, nội dung, bộ giá trị chuẩn và cách cập nhật bản sao khi có gói thật.
+- **Ở vòng QA ban đầu, 0 mẫu y khoa được duyệt**, chưa có phiên bản giáo trình được phép đóng gói. Danh sách tài nguyên nhúng trong [pack.rs](../../crates/ash-core/src/resources/pack.rs) đang rỗng. Dữ liệu Devine và điểm số tổng hợp chỉ nằm trong kiểm thử. Cần kiểm duyệt nguồn, quyền sử dụng, nội dung, bộ giá trị chuẩn và cách cập nhật bản sao khi có gói thật.
 - Chưa kiểm chứng đầy đủ việc dùng xen kẽ bản cũ với bản mới, phục hồi sau lỗi ở mọi giai đoạn reset, bàn phím Telex/VNI thực tế và đọc màn hình trên máy thật. Chưa thử ARM64, Drive thật hoặc chạy cổng phát hành. Không dùng kết quả QA để phê duyệt chuyên môn.

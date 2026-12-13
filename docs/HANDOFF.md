@@ -14,9 +14,11 @@
 
 ### UI v2 · Bộ phân phối 0.2.0 ngày 14/12/2026
 
-**Ứng viên cho người dùng** tại `dist-portable/ASH-0.2.0-candidate/` gồm hai APK ký thật, ZIP Windows x64, hướng dẫn và SHA-256. [Cài đặt và nâng cấp](./guides/2026-12-14-ui-v2-0.2.0.md). Đã kiểm lại cổng, chữ ký, mã băm và mở ZIP đã giải nén hai lần trên kho riêng. Đã gỡ đúng `.w4qa` trên Xiaomi theo xác nhận của PO. Giữ bản chính 0.2.0 và `.qa`.
+**Ứng viên mới nhất 0.2.0 R1** tại `dist-portable/ASH-0.2.0-R1/`, mã ứng dụng `9b84ea3`. [Hướng dẫn](./guides/2026-12-14-ui-v2-0.2.0.md) · [Mã băm và kiểm chứng](./benchmarks/2026-12-13-ui-v2-release-readiness.md). Hai APK ký v2 đúng chứng chỉ, Windows Portable chưa ký Authenticode. Đạt `ANDROID_RELEASE_PASS=True` và `SLICE4_VERIFY_PASS=True`. Đã đối chiếu 7 tệp nhúng trên cả ba binary, chạy Windows hai lần và nâng cấp x86_64 trên giả lập API 35 cùng mã 2000. Giữ nguyên bộ cũ `dist-portable/ASH-0.2.0-candidate/` để đối chiếu. Chưa phát hành.
 
-**PO đồng ý nội dung bộ 7 học liệu R1** ngày 14/12/2026. Xem [phiếu HTML](./review/2026-12-14-hoc-lieu-r1.html) hoặc [bản đọc Markdown](./review/2026-12-14-hoc-lieu-r1.md). Đã đối chiếu đủ 7 revision và mã băm. Còn thiếu tên người duyệt chuyên môn và bằng chứng quyền sử dụng. Xem [hồ sơ và giới hạn hệ số Devine](./benchmarks/2026-12-13-ui-v2-content-review.md). Không phân phối tệp duyệt cùng bộ cài.
+**PO duyệt 7 nội dung R1** ngày 14/12 và bỏ yêu cầu tên người duyệt cùng bằng chứng quyền sử dụng. [Hồ sơ](./benchmarks/2026-12-13-ui-v2-content-review.md) · [Phiếu](./review/2026-12-14-hoc-lieu-r1.html) · [Bản đọc](./review/2026-12-14-hoc-lieu-r1.md). Giữ mã băm từng payload. Hệ số Devine chỉ có hai lựa chọn, kiểm tra tại UI và Rust. Đã kiểm thử 26 ví dụ. Không gửi phiếu duyệt trong bộ cài.
+
+### Đối chiếu trước R1 · `9f21581`
 
 **Đã ký hai APK, chưa phát hành.** [Biên bản và SHA-256](./benchmarks/2026-12-13-ui-v2-release-readiness.md). Mã ứng dụng `9f21581`, sửa bước sao chép thư viện Android tại `c9d90f5`. Dùng `dist-portable/UI-v2-0.2.0-9f21581/` cùng `SHA256SUMS.txt`. Không trộn với tệp QA hoặc Portable Wave 0.
 
@@ -32,7 +34,7 @@
 - `528906b` đồng bộ phiên bản, tối ưu sao lưu, chặn tệp học liệu ngoài danh sách duyệt. `9f21581` sửa trường hợp mở lần hai làm ẩn cửa sổ Windows. Đã thử mở lại từ cả ba trạng thái và đóng hẳn tiến trình.
 - Rust 208 bài đạt, thêm 45 lượt release và bài Drive 650 MiB ngoại tuyến. Clippy, TypeScript, Vitest 168/168, JUnit 9/9, `ANDROID_QA_PASS=True` và `SLICE4_QA_PASS=True`. Đã thử nâng cấp gói riêng trên giả lập API 35. ARM64 chỉ kiểm tra tĩnh.
 - **24/24 ZIP hợp lệ, 22/24 lượt dưới một giây.** Đo riêng đạt 9/9. Trong nhóm vừa khởi động toàn bộ giả lập, một lượt Android mất 1.496,3 ms và một lượt Windows mất 1.067,1 ms. Giữ cả hai số đo để theo dõi trước phân phối.
-- Kết quả máy thật của bộ ký ngày 14/12 được ghi riêng ở mục trên. [0/7 mẫu đủ hồ sơ tích hợp](./benchmarks/2026-12-13-ui-v2-content-review.md), giữ danh mục tích hợp trống. Không tự duyệt mẫu, merge, gắn tag hoặc phân phối.
+- Máy thật và Drive thật đã thử trên bộ cũ trước R1. Gói đo `.w4qa` đã gỡ theo yêu cầu, giữ nguyên ứng dụng chính và `.qa` trên Xiaomi.
 
 ### UI v2 · Đợt QA trước · `0a43e41`
 
@@ -43,7 +45,7 @@
 
 ### Wave 4 · Chặng 4 · OSCE và Sổ tay · `2881d9a`
 
-PO duyệt [đặc tả](./specs/2026-12-13-wave-4-phase-4-osce-and-handbook-design.md) tại `52f119d`. Nhánh `codex/wave-4-osce-handbook` triển khai phần mềm trên kho QA riêng. Chưa merge hoặc phát hành. **Chưa có mẫu y khoa được duyệt chuyên môn.** Danh mục tích hợp để trống. Tạo trạm hoặc mục cá nhân từ **Tổng quan → OSCE & Sổ tay**, Tìm nhanh hoặc thanh bên Desktop.
+PO duyệt [đặc tả](./specs/2026-12-13-wave-4-phase-4-osce-and-handbook-design.md) tại `52f119d`. Nhánh `codex/wave-4-osce-handbook` triển khai phần mềm trên kho QA riêng. Chưa merge hoặc phát hành. Danh mục của đợt QA này còn trống. Bộ R1 ở đầu tài liệu đã có 7 mục. Tạo trạm hoặc mục cá nhân từ **Tổng quan → OSCE & Sổ tay**, Tìm nhanh hoặc thanh bên Desktop.
 
 - **Lưu đồ OSCE** có trình sửa, kiểm tra đường đi, nhánh, chế độ xem và luyện từng bước. Lượt đang mở ghim revision, có thể tiếp tục sau khi khởi động lại. Luyện tự do giữ nguyên lịch. Khi đăng ký ôn, mỗi trạm có một thẻ Basic liên kết. Chỉ tự chấm cả trạm sau khi hoàn thành lượt theo lịch.
 - **Sổ tay** cho tạo công thức, thang điểm và thẻ thuốc. Xác nhận nguồn trước khi kích hoạt, kiểm tra ví dụ và đơn vị bằng Rust. Chỉ giữ dữ liệu nhập thử trong RAM. Nháp và thời gian theo bước ở máy, đi theo bản sao lưu DB. Gói đồng bộ ZIP v1 chỉ mang phần thẻ và lịch tương thích. Nội dung, ghi chú và đánh dấu đã lưu dùng kênh Drive `sync/study-resources-v1/`.
@@ -397,14 +399,14 @@ Mỗi chặng cần đặc tả và nghiệm thu riêng theo thứ tự sau.
 - [x] Sửa mặt trước một thẻ ảnh và một thẻ OSCE bằng giao diện Wave 0 trên kho sao chép rồi mở lại nhóm ảnh và trạm trong UI v2. Chưa xác minh sửa ảnh, đáp án, xóa hoặc đồng bộ chéo phiên bản.
 - [x] Soạn [đặc tả Chặng 4](./specs/2026-12-13-wave-4-phase-4-osce-and-handbook-design.md) và đối chiếu ảnh 04–05 với mã hiện tại.
 - [x] **PO duyệt thiết kế Chặng 4** tại `52f119d` ngày 13/12/2026.
-- [x] Khoanh phạm vi 0.2.0 với 0 mẫu tích hợp. [Đã rà soát nguồn của 7 mục](./benchmarks/2026-12-13-ui-v2-content-review.md) và chặn tệp ngoài danh sách mã băm đã duyệt.
+- [x] Ứng viên trước R1 có 0 mẫu tích hợp. [Đã rà soát nguồn của 7 mục](./benchmarks/2026-12-13-ui-v2-content-review.md) và chặn tệp ngoài danh sách mã băm đã duyệt.
 - [x] Soạn R1 và lập phiếu duyệt cho bốn trạm OSCE, IBW Devine, Apfel và thẻ propofol.
 - [x] Ghi nhận ý kiến chung “Đồng ý nội dung” của PO cho bộ R1 tại `fd18b47`.
-- [ ] Hoàn tất hồ sơ có tên người duyệt chuyên môn và bằng chứng quyền sử dụng theo từng revision. Kiểm tra ràng buộc hệ số Devine trước tích hợp.
+- [x] PO bỏ hai trường hồ sơ. Tích hợp 7 mẫu, giới hạn hệ số Devine, dựng và kiểm lại R1, ký cả hai APK và bảo toàn bộ trước.
 - [x] **Triển khai phần mềm Chặng 4 (`v1.3`, ảnh 04 và 05) trên nhánh QA** — Lưu đồ OSCE và Sổ tay Công thức/Thuốc có nguồn trích dẫn, dùng hệ mét, cho chỉnh sửa và đồng bộ qua Drive. Luôn hiển thị banner `non-CDS`.
 - [x] Mã cũ `4591957` khôi phục và tạo lại ZIP Chặng 4, mã mới mở lại đủ học liệu và thẻ liên kết trên bản sao.
 - [x] Kiểm tra phục hồi khi gây lỗi ở bốn bước reset Drive và sửa thẻ bằng giao diện cũ trên kho sao chép.
-- [ ] Xác minh nguồn cùng bộ giá trị chuẩn khi có gói y khoa được duyệt.
+- [x] Đối chiếu nguồn và 26 ví dụ của gói R1 với 7 payload đã chốt.
 - [x] Ký APK ARM64 và x86_64, kiểm tra hai APK và Windows Portable bằng `verify-slice4-release.ps1` ngày 14/12.
 - [x] Nâng cấp bản ký ARM64 trên Xiaomi, kiểm tra kho trước và sau, thử Drive thật bằng dấu trang hai chiều theo phạm vi PO chọn.
 - [x] Đo 9 lượt IPC và xác minh 12 ZIP trên Xiaomi bằng gói tách biệt có cùng thư viện ARM64 với bản ký.

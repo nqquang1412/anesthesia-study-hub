@@ -35,7 +35,7 @@ Cài đặt, Đồng bộ & Sao lưu và Nhập học liệu dùng lại quy chu
 
 ## Chặng 4 · Ảnh 04 và 05 · Bản QA `2881d9a`
 
-Mở **OSCE & Sổ tay** từ thanh bên Desktop, Tổng quan hoặc Tìm nhanh. Chọn **Tạo trạm** hoặc **Sổ tay → Thêm mục**. Mục cá nhân cần xác nhận nguồn. Danh mục tích hợp để trống cho đến khi được duyệt chuyên môn. Xem [kết quả QA](../../specs/2026-12-13-wave-4-phase-4-osce-and-handbook-design.md#8-kiểm-chứng-trên-bản-qa).
+Mở **OSCE & Sổ tay** từ thanh bên Desktop, Tổng quan hoặc Tìm nhanh. Chọn **Tạo trạm** hoặc **Sổ tay → Thêm mục**. Mục cá nhân cần xác nhận nguồn. Bộ 0.2.0 R1 có 4 lưu đồ và 3 mục Sổ tay trong bộ lọc **Mẫu tích hợp**. Bản trước R1 để trống. Xem [kết quả QA](../../specs/2026-12-13-wave-4-phase-4-osce-and-handbook-design.md#8-kiểm-chứng-trên-bản-qa).
 
 [Đặc tả OSCE và Sổ tay](../../specs/2026-12-13-wave-4-phase-4-osce-and-handbook-design.md) được duyệt tại `52f119d` ngày 13/12/2026. Dùng ảnh 04 để bố trí danh mục, lưu đồ và khung tham khảo. Ảnh 05 minh họa cách đọc từng bước trên điện thoại. Giữ bốn tab Android, mở từ Tổng quan hoặc Tìm nhanh. Banner **“Phục vụ học tập, không thay thế phác đồ lâm sàng”** luôn hiện trong công cụ, kể cả khi sửa hoặc xem kết quả.
 

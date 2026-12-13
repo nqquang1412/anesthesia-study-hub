@@ -1,10 +1,29 @@
 # UI v2 · Chuẩn bị phát hành ngày 13/12/2026
 
-**UI v2 0.2.0 chưa phát hành.** PO đã chốt phiên bản trên nhánh `codex/ui-v2-release-prep` tại `528906b`. Mốc QA mới nhất `9f21581` sửa thêm việc mở lại cửa sổ Windows. Bản phát hành hiện tại vẫn là Wave 0 ở `main` (`f841e41`). Xem [HANDOFF](../HANDOFF.md).
+**UI v2 0.2.0 chưa phát hành.** PO đã chốt phiên bản trên nhánh `codex/ui-v2-release-prep` tại `528906b`. Ứng viên mới nhất là `9b84ea3`, đã có đủ học liệu R1. Bản phát hành hiện tại vẫn là Wave 0 ở `main` (`f841e41`). Xem [HANDOFF](../HANDOFF.md).
 
-## Bộ ứng viên để phân phối ngày 14/12/2026
+## Ứng viên 0.2.0 R1 · 14/12/2026 · `9b84ea3`
 
-Dùng `dist-portable/ASH-0.2.0-candidate/` cùng [hướng dẫn cài mới và nâng cấp](../guides/2026-12-14-ui-v2-0.2.0.md). Đã chạy lại cổng trên tệp gốc với `SLICE4_VERIFY_PASS=True`. Đã so lại mã băm sau đóng gói và kiểm chữ ký v2 của cả hai APK ở thư mục ứng viên. Chưa gắn tag, merge hoặc công bố. Windows chưa ký Authenticode.
+**Dùng `dist-portable/ASH-0.2.0-R1/` và SHA256SUMS.txt đi kèm.** Bộ mới gồm [7 học liệu R1](./2026-12-13-ui-v2-content-review.md) theo quyết định của PO. Đã xác minh chữ ký v2 của cả hai APK, cùng chứng chỉ SHA-256 `B9ED651069E5503631D86B312342AC3D6B773DDD9E21F6AF04E1EB90380C0903` với Wave 0. Máy dựng chưa có chứng chỉ Authenticode phù hợp, EXE Windows chưa ký. Chưa phát hành công khai.
+
+| Tệp | Byte | SHA-256 |
+| --- | ---: | --- |
+| `ASH-0.2.0-R1-android-arm64-v8a.apk` | 22.770.687 | `a28489e5b364b4c4d73fca9371990231b8c35983aa2fb97b78804837e9d01410` |
+| `ASH-0.2.0-R1-android-x86_64.apk` | 24.717.569 | `dc2a6146e4099d6c4591e5921ac623b2aabc16babcfb4ab5f3fbb8755a4dfea3` |
+| `ASH-0.2.0-R1-windows-x64.zip` | 9.314.736 | `1591ff63f0af61d61110dc71aa82058702015d19f2225b84e6ca8274b632fb52` |
+| `HUONG-DAN.md` | 4.113 | `49f3d5895679d8b9648a41ac1d114006aa127845268226d71a70fc5d56e14ef2` |
+
+### Kiểm chứng riêng cho R1
+
+- Mã ứng dụng `9b84ea3`, bộ gốc ngoài Git tại `dist-portable/UI-v2-0.2.0-9b84ea3/`. Tệp EXE 12.678.656 byte, SHA-256 `5dc91f96779f91c5839134e729e3a224e081a3519c1ee0bbfdf485197fa50112`. PDFium giữ nguyên. ZIP chỉ chứa EXE, DLL, trình khởi động và hướng dẫn. Đã so từng byte của cả 7 JSON đã duyệt trong EXE và trong `libash_app.so` của từng APK, kiểm tra CRC, mã băm tệp và chữ ký sau khi đóng gói.
+- Đạt `ANDROID_RELEASE_PASS=True` và `SLICE4_VERIFY_PASS=True` ở chế độ phân phối. Rust 209 bài, thêm 45 lượt release và bài mock Drive 650 MiB. Clippy, TypeScript, Vitest 169/169, tác vụ JUnit của Android, kiểm tra ngoại tuyến, ELF 16 KiB và manifest đều đạt. Nhật ký cục bộ trong `target/r1-020/`.
+- Trên kho Windows riêng, giải nén vào đường dẫn có dấu, mở và đóng hai lần. Marker đúng và giữ nguyên. 7 revision khớp từng payload, không trùng, 0 sự kiện học liệu chờ gửi. SQLite v1, toàn vẹn và khóa ngoại đạt.
+- Giả lập API 35 x86_64 ở chế độ tạm thời. Cài bộ trống trước, xác nhận 0 trạm và 0 mục Sổ tay rồi cập nhật tại chỗ lên APK ký R1. Giữ nguyên lần cài đầu và mã 2000. Mã băm gói đã cài khớp. Danh mục hiện 4 trạm và 3 mục Sổ tay. Mở LAST, đáp án chỉ hiện sau **Đối chiếu**. Ví dụ Devine thứ ba trả 73,0 kg. Nhãn gói hiện R1 và ngày duyệt. Đã tắt giả lập.
+- Xiaomi và Drive thật đã thử với bộ trước R1. Không cài thay trên điện thoại ở lượt dựng R1. Chưa xác minh nâng cấp cùng mã 2000 trên mọi hãng. Giữ nguyên hai bộ cũ `ASH-0.2.0-candidate/` và `UI-v2-0.2.0-9f21581/`, đối chiếu đủ mã băm. Phân biệt theo R1 và SHA-256, tránh ghép lẫn vì phiên bản hiển thị đều là 0.2.0.
+
+## Đối chiếu lịch sử · 0.2.0 trước R1 · `9f21581`
+
+Giữ `dist-portable/ASH-0.2.0-candidate/` để đối chiếu. [Hướng dẫn hiện tại](../guides/2026-12-14-ui-v2-0.2.0.md) áp dụng cho R1. Đã chạy lại cổng trên tệp gốc với `SLICE4_VERIFY_PASS=True`. Đã so lại mã băm sau đóng gói và kiểm chữ ký v2 của cả hai APK ở thư mục ứng viên. Chưa gắn tag, merge hoặc công bố. Windows chưa ký Authenticode.
 
 | Tệp | Byte | SHA-256 |
 | --- | ---: | --- |
@@ -15,7 +34,7 @@ Dùng `dist-portable/ASH-0.2.0-candidate/` cùng [hướng dẫn cài mới và 
 
 - ZIP Windows chỉ gồm EXE và PDFium đúng SHA-256 đã qua cổng, hướng dẫn và `Khoi-dong.cmd`. Không gửi marker chứa đường dẫn của máy dựng. Khi cài mới, trình khởi động chỉ tạo marker nếu chưa có, bằng UTF-8 không BOM trỏ đến thư mục giải nén. Khi nâng cấp giữ marker cũ. Đã kiểm CRC, giải nén vào thư mục riêng có dấu tiếng Việt trong `data/qa/`, mở và đóng thành công hai lần, không ghi lại marker lần hai. Kho mới có 0 câu, SQLite v1, `integrity_check=ok`.
 - Đã gỡ đúng gói đo `.w4qa` trên Xiaomi theo xác nhận của PO sau khi đối chiếu SHA-256. Gói chính 0.2.0 (2000) giữ lần cài đầu, gói `.qa` cũ vẫn có mặt.
-- [Bản thảo R1 và phiếu thẩm định](./2026-12-13-ui-v2-content-review.md) ở ngoài bộ cài. PO đã đồng ý nội dung bộ R1. Còn thiếu thông tin người duyệt chuyên môn và bằng chứng quyền sử dụng. Nếu tích hợp phải dựng, ký và kiểm lại bộ mới. Các giới hạn máy thật và Drive được ghi bên dưới.
+- Bộ cũ có danh mục tích hợp trống. Xem [hồ sơ R1](./2026-12-13-ui-v2-content-review.md) cho các thay đổi sau đó.
 
 ## Bộ phân phối 0.2.0 ký ngày 14/12/2026
 
@@ -41,7 +60,7 @@ Dùng `dist-portable/ASH-0.2.0-candidate/` cùng [hướng dẫn cài mới và 
 | Việc | Kết quả và phần chờ |
 | --- | --- |
 | 1. Sao lưu dưới một giây | Đã tối ưu nén và băm. 24/24 ZIP hợp lệ, 22/24 lượt dưới một giây, gồm 9/9 khi đo riêng. Hai ngoại lệ trong nhóm vừa khởi động lại giả lập. Đo riêng trên Xiaomi với thư viện của APK ký đạt 9/9, thêm 3 ZIP hợp lệ từ khởi động nguội. |
-| 2. Nội dung tích hợp | [Đã đối chiếu 7 nguồn và lập phiếu duyệt](./2026-12-13-ui-v2-content-review.md). **PO đồng ý nội dung R1, 0/7 mẫu đủ hồ sơ tích hợp.** Phạm vi 0.2.0 giữ trống danh mục tích hợp. Mỗi tệp phải có mã băm toàn tệp trong danh sách duyệt, bằng chứng quyền sử dụng, ngày hợp lệ và SHA-256 nội dung. |
+| 2. Nội dung tích hợp | Tại `9f21581` chưa có mẫu. Đã tích hợp 7/7 mục trong R1 tại `9b84ea3`, giữ danh sách mã băm, ngày duyệt và nguồn. |
 | 3. Android ARM64 thật | Đã nâng cấp tại chỗ Xiaomi API 37, đối chiếu dữ liệu, thử ba chế độ, Telex, Back, PDF và SAF. Xem giới hạn bên dưới. |
 | 4. Drive thật | Đạt thử dấu trang hai chiều. 0 chờ gửi ở hai đầu. 160 sự kiện trên Android chờ sách hoặc QBank. Tải lại sau gián đoạn với 5.000.000 byte và 650 MiB mới thử trên máy chủ giả lập. |
 | 5. Phiên bản và ký phân phối | Đã đồng bộ 0.2.0, Android `versionCode=2000` thay cho 1000. Cổng kiểm tra từ chối EXE, APK 0.1.0 và chữ ký QA ở chế độ phân phối. Đã ký hai APK và đạt `SLICE4_VERIFY_PASS=True` ngày 14/12. Windows chưa có Authenticode. |
@@ -82,7 +101,7 @@ Không đổi ngày hệ thống hoặc di chuyển ZIP của kho cá nhân đ�
 
 - Đã kiểm tra gói ký trên máy thật và hiệu năng thư viện phát hành trên kho đo riêng. Chưa đo IPC tạo mới trực tiếp trong gói ký trên kho cá nhân. Không tính lần đã có bản sao cùng ngày UTC.
 - Các ca cần tài khoản thử riêng gồm hủy rồi đăng nhập lại, đồng bộ thẻ và trạm OSCE, ngắt mạng khi chuyển PDF lớn và đối chiếu sau khôi phục. Không thay thế bằng kết quả thử dấu trang. Các ca máy chủ giả lập vẫn có giá trị riêng.
-- Phạm vi 0.2.0 giữ **0 mẫu y khoa tích hợp**. Đã kiểm tra hai danh sách trong `pack.rs` rỗng và chạy lại 2/2 bài `resources::pack`. [Bảy đề mục dự kiến](./2026-12-13-ui-v2-content-review.md) cần người duyệt chuyên môn và bằng chứng quyền sử dụng trước khi tích hợp. Đã ghi nhận ý kiến chung của PO trong hồ sơ R1.
+- Phạm vi kiểm tra trên Xiaomi lúc này là bộ cũ **0 mẫu**. Bản R1 được kiểm tra riêng như ghi ở đầu báo cáo.
 
 ## Kết quả lịch sử trên bộ QA
 
@@ -200,17 +219,7 @@ Kho QA có 6 PDF, 13.078 trang đã lập chỉ mục, 5 trang không chữ, 0 l
 
 ### Hồ sơ kiểm duyệt nội dung
 
-**0/7 mục đủ hồ sơ tích hợp.** Không thêm dữ liệu y khoa vào bản cài. [Danh mục và nguồn cần đối chiếu](../specs/2026-12-13-wave-4-phase-4-osce-and-handbook-design.md#21-danh-mục-đầu-tiên) đã có [bản thảo R1](../review/2026-12-14-hoc-lieu-r1.md). Từng mục phải có bằng chứng quyền sử dụng, mã revision, tên người duyệt, ngày duyệt và mã băm bản duyệt.
-
-| Mục | Nội dung cần người duyệt đối chiếu trên R1 |
-| --- | --- |
-| LAST | Phiên bản checklist và câu hỏi biên soạn riêng |
-| MH | Ngày truy cập, phiên bản và phạm vi trạm |
-| Đường thở khó | Đối tượng, bối cảnh và từng nhánh theo phiên bản |
-| Phản vệ chu phẫu | Ngày cập nhật và nguồn theo nhánh |
-| IBW Devine | Ấn bản, chương, trang, kiểm thử quy đổi đơn vị và miền giá trị |
-| Apfel rút gọn | Ấn bản, chương, trang, tiêu chí và bộ kiểm thử |
-| Thẻ thuốc propofol dự kiến | Giáo trình, chế phẩm, quốc gia, ngày sửa nhãn và đơn vị |
+Xem [hồ sơ R1 và các mã băm](./2026-12-13-ui-v2-content-review.md). Ngày 14/12, PO bỏ hai trường tên người duyệt và bằng chứng quyền sử dụng. Giữ thông tin nguồn đã ghi theo từng mục.
 
 ## Trình tự phân phối và hoàn tác
 
