@@ -32,6 +32,13 @@ Cài đặt, Đồng bộ & Sao lưu và Nhập học liệu dùng lại quy chu
 - **Ảnh 02** — Từ 1024 CSS px, danh sách trích đoạn bên trái và trang PDF bên phải. Chọn để xem trước, Enter hoặc **Mở trang** để chuyển sang trình đọc và tô tạm cụm khớp. Hiện số trang đã tải và tiến độ thực tế. Không dùng số đếm mẫu, nút lưu trích dẫn hoặc tạo ghi chú trong ảnh.
 - **Ảnh 05** — Mở Tìm nhanh bằng kính lúp. Khi khung hẹp, chuyển giữa danh sách và xem trước, giữ vị trí khi quay lại. Tách thao tác này khỏi lọc tên sách trên kệ. Không thêm OCR, EPUB hay OSCE ở Chặng 2.
 
+## Chặng 4 · Ảnh 04 và 05 · Chờ PO duyệt
+
+[Đặc tả OSCE và Sổ tay](../../specs/2026-12-13-wave-4-phase-4-osce-and-handbook-design.md) dùng ảnh 04 để bố trí danh mục, lưu đồ và khung tham khảo. Ảnh 05 minh họa cách đọc từng bước trên điện thoại. Đề xuất giữ bốn tab Android, mở từ Tổng quan hoặc Tìm nhanh. Banner **“Phục vụ học tập, không thay thế phác đồ lâm sàng”** luôn hiện trong công cụ, kể cả khi sửa hoặc xem kết quả.
+
+- Khi luyện nhớ, chỉ mở nội dung đối chiếu sau thao tác của người học. Tự chấm theo FSRS sau khi hoàn tất lượt theo lịch. Bỏ các nút đặt trạng thái thành thạo hoặc hẹn giờ cố định trong ảnh 05.
+- Dùng hệ mét và dữ liệu giả định. Không lấy số liệu, liều hay tài liệu tham khảo từ ảnh để đóng gói học liệu. Không nối kết quả công thức với chỉ dẫn điều trị.
+
 ## Chặng 3 đã triển khai trên nhánh QA cho ảnh 03
 
 [Đặc tả Flashcard Studio đã duyệt](../../specs/2026-12-13-wave-4-phase-3-flashcard-studio-design.md) giữ bố cục ảnh và điều khiển từ 1024 CSS px, xếp dọc ở khung hẹp. Khi ôn, che đục toàn bộ vùng hỏi. Ẩn đáp án, Clinical Pearl và các mức đánh giá đến khi lật thẻ. Đặt phân tích ở màn hình riêng. Lấy số liệu và khoảng ôn từ ứng dụng, không dùng số mẫu trong ảnh.
