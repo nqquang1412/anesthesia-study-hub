@@ -2210,6 +2210,19 @@ dialog.cmd-dialog::backdrop {
     flex-shrink: 0;
   }
 
+  .forecast-goal, .forecast-warnings, .forecast-goal label {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 8px;
+    font-size: 13px;
+    overflow-wrap: anywhere;
+  }
+  .forecast-goal { margin-block: 10px; }
+  .forecast-goal input { width: 96px; padding: 8px; border: 1px solid var(--border-strong); border-radius: 8px; }
+  .forecast-goal :is(input, button) { min-height: 48px; min-width: 48px; }
+  .forecast-warnings, .forecast-col[data-over] strong, .forecast-goal [role="alert"] { color: var(--accent); }
+  .forecast-warnings:not(:empty) { margin-block: 10px; gap: 4px 16px; font-weight: 600; }
   .forecast-strip {
     display: grid;
     grid-template-columns: 1.5fr repeat(6, minmax(0, 1fr));

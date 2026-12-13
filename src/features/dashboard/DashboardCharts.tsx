@@ -395,12 +395,42 @@ export function ActivityHeatmapChart({
   );
 }
 
+const goalKey = 'ash.dashboard.dailyReviewGoal.v1';
+
+export function parseReviewGoal(raw: string | null) {
+  const value = raw?.trim() ?? '';
+  const n = Number(value);
+  return /^[0-9]+$/.test(value) && Number.isSafeInteger(n) && n > 0 ? n : null;
+}
+
+function readGoal() {
+  try {
+    return parseReviewGoal(localStorage.getItem(goalKey));
+  } catch {
+    return null;
+  }
+}
+
 interface FsrsForecastChartProps {
   buckets: ForecastDayBucket[];
   overdueCount: number;
 }
 
 export function FsrsForecastChart({ buckets, overdueCount }: FsrsForecastChartProps) {
+  const [goal, setGoal] = useState(readGoal);
+  const [draft, setDraft] = useState<string | null>(null);
+  const [error, setError] = useState('');
+  const save = (next: number | null) => {
+    try {
+      if (next === null) localStorage.removeItem(goalKey);
+      else localStorage.setItem(goalKey, String(next));
+      setGoal(next);
+      setDraft(null);
+      setError('');
+    } catch {
+      setError('Không thể lưu mục tiêu trên thiết bị này');
+    }
+  };
   const max = Math.max(1, ...buckets.map((b) => b.totalDue));
   const total = buckets.reduce((sum, b) => sum + b.totalDue, 0);
   return (
@@ -409,11 +439,38 @@ export function FsrsForecastChart({ buckets, overdueCount }: FsrsForecastChartPr
         <h3 className="panel-title">Dự báo FSRS 7 ngày</h3>
         <span className="panel-sub">{formatIntVi(total)} mục</span>
       </div>
+      {draft === null ? (
+        <div className="forecast-goal">
+          {goal !== null && <span>Mục tiêu {formatIntVi(goal)} mục/ngày</span>}
+          <button className="secondary-btn" type="button" onClick={() => setDraft(goal?.toString() ?? '')}>
+            {goal === null ? 'Đặt mục tiêu' : 'Sửa mục tiêu'}
+          </button>
+        </div>
+      ) : (
+        <form className="forecast-goal" onSubmit={(event) => {
+          event.preventDefault();
+          const next = parseReviewGoal(draft);
+          if (next === null) setError('Nhập số nguyên dương cho mục tiêu ôn.');
+          else save(next);
+        }}>
+          <label>Mục tiêu (mục/ngày)
+            <input inputMode="numeric" autoFocus value={draft} onChange={(event) => {
+              setDraft(event.target.value);
+              setError('');
+            }} />
+          </label>
+          <button className="primary-btn" type="submit">Lưu</button>
+          <button className="secondary-btn" type="button" onClick={() => { setDraft(null); setError(''); }}>Hủy</button>
+          {goal !== null && <button className="secondary-btn" type="button" onClick={() => save(null)}>Bỏ mục tiêu</button>}
+          <span className="panel-sub">Chỉ lưu trên thiết bị này. Cảnh báo khi số mục dự báo vượt mục tiêu.</span>
+          {error && <span role="alert">{error}</span>}
+        </form>
+      )}
       <div className="forecast-strip">
         {buckets.map((b) => {
           const detail = `${b.dateYmd} · ${formatIntVi(b.qbankDue)} câu QBank · ${formatIntVi(b.flashcardDue)} thẻ`;
           return (
-            <div key={b.dateYmd} className="forecast-col" role="img" aria-label={detail} title={detail}>
+            <div key={b.dateYmd} className="forecast-col" data-over={goal !== null && b.totalDue > goal || undefined} role="img" aria-label={detail} title={detail}>
               <strong>{formatIntVi(b.totalDue)}</strong>
               <div className="forecast-bar" style={{ height: `${(b.totalDue / max) * 64}px` }}>
                 <span style={{ flex: b.flashcardDue, background: 'var(--monitor-spo2)' }} />
@@ -424,6 +481,13 @@ export function FsrsForecastChart({ buckets, overdueCount }: FsrsForecastChartPr
           );
         })}
       </div>
+      {goal !== null && (
+        <div className="forecast-warnings" role="status">
+          {buckets.filter((b) => b.totalDue > goal).map((b) => (
+            <span key={b.dateYmd}>{b.labelShort} · Vượt {formatIntVi(b.totalDue - goal)} mục</span>
+          ))}
+        </div>
+      )}
       <div className="mastery-legend">
         <span className="legend-item">
           <span className="legend-dot bg-[var(--monitor-capno)]" />

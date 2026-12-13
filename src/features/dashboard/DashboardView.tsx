@@ -116,7 +116,25 @@ export function DashboardView({
   }, []);
 
   useEffect(() => {
+    const stamp = () => {
+      const now = new Date();
+      return [now.toDateString(), now.getTimezoneOffset()].join('/');
+    };
+    let previous = stamp();
+    const refresh = () => {
+      if (document.hidden) return;
+      previous = stamp();
+      void loadSnapshot();
+    };
     void loadSnapshot();
+    const timer = window.setInterval(() => {
+      if (stamp() !== previous) refresh();
+    }, 30000);
+    document.addEventListener('visibilitychange', refresh);
+    return () => {
+      window.clearInterval(timer);
+      document.removeEventListener('visibilitychange', refresh);
+    };
   }, [loadSnapshot]);
 
   const book = snapshot?.recentBook;

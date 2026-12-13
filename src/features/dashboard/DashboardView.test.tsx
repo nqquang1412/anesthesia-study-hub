@@ -11,7 +11,7 @@ vi.mock('../../lib/tauriApi', () => ({
 }));
 
 import { ashApi, type DashboardSnapshot } from '../../lib/tauriApi';
-import { ActivityHeatmapChart, FsrsForecastChart, formatDeltaVi } from './DashboardCharts';
+import { ActivityHeatmapChart, FsrsForecastChart, formatDeltaVi, parseReviewGoal } from './DashboardCharts';
 import { DashboardView } from './DashboardView';
 
 function makeEmptySnapshot(): DashboardSnapshot {
@@ -368,6 +368,46 @@ describe('DashboardView', () => {
     expect(cols[0].querySelector('strong')?.textContent).toBe('12');
     expect(container!.textContent).toContain('18 mục');
     expect(container!.textContent).toContain('Hôm nay gồm 5 mục quá hạn');
+  });
+
+  it('validates and persists a local target, warns only above it and preserves it on storage failure', async () => {
+    for (const raw of [null, '', '0', '-1', '1.2', '1e3', '9007199254740992']) {
+      expect(parseReviewGoal(raw)).toBeNull();
+    }
+    expect(parseReviewGoal(' 20 ')).toBe(20);
+    const key = 'ash.dashboard.dailyReviewGoal.v1';
+    const render = (id: number) => act(async () => {
+      root!.render(<FsrsForecastChart key={id} overdueCount={5} buckets={[19,20,23].map((n, i) => ({
+        dayOffset:i, dateYmd:String(i), isToday:i===0, labelShort:'T'+i, qbankDue:n-8, flashcardDue:8, totalDue:n,
+      }))} />);
+    });
+    const click = (text: string) => act(async () => {
+      Array.from(container!.querySelectorAll('button')).find((b) => b.textContent === text)!.click();
+    });
+    localStorage.setItem(key, 'bad');
+    await render(1);
+    expect(container!.textContent).not.toContain('Vượt');
+    await click('Đặt mục tiêu');
+    await act(async () => {
+      const input = container!.querySelector('input')!;
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(input, '20');
+      input.dispatchEvent(new Event('input', {bubbles:true}));
+    });
+    await click('Lưu');
+    expect(localStorage.getItem(key)).toBe('20');
+    await render(2);
+    expect(container!.querySelector('[role=status]')!.textContent).toBe('T2 · Vượt 3 mục');
+    await click('Sửa mục tiêu');
+    const fail = vi.spyOn(Storage.prototype, 'removeItem').mockImplementationOnce(() => {throw Error();});
+    await click('Bỏ mục tiêu');
+    fail.mockRestore();
+    expect(container!.querySelector('[role=alert]')).toBeTruthy();
+    await click('Hủy');
+    expect(container!.textContent).toContain('Vượt 3 mục');
+    await click('Sửa mục tiêu');
+    await click('Bỏ mục tiêu');
+    expect(localStorage.getItem(key)).toBeNull();
+    expect(container!.textContent).not.toContain('Vượt');
   });
 
   it('waits for Tauri state on cold start and cancels retries on unmount', async () => {
