@@ -2,6 +2,25 @@
 
 **UI v2 0.2.0 chưa phát hành.** PO đã chốt phiên bản trên nhánh `codex/ui-v2-release-prep` tại `528906b`. Mốc QA mới nhất `9f21581` sửa thêm việc mở lại cửa sổ Windows. Bản phát hành hiện tại vẫn là Wave 0 ở `main` (`f841e41`). Xem [HANDOFF](../HANDOFF.md).
 
+## Bộ phân phối 0.2.0 ký ngày 14/12/2026
+
+**Hai APK đã ký và đạt `ANDROID_RELEASE_PASS=True`. Cả bộ đạt `SLICE4_VERIFY_PASS=True` khi chạy không có `-Qa`. Chưa phát hành.** Mã ứng dụng `9f21581`, script đóng gói `c9d90f5`. Dùng đúng thư mục `dist-portable/UI-v2-0.2.0-9f21581/` và kiểm tra `SHA256SUMS.txt` kèm theo. Thư mục này nằm ngoài Git.
+
+| Tệp | Byte | SHA-256 |
+| --- | ---: | --- |
+| `android/app-arm64-release.apk` | 22.721.535 | `A4FACE3F21938FD0050B3EA27A68399E53DB627A67250508AAFE0D29702EE08C` |
+| `android/app-x86_64-release.apk` | 24.668.417 | `C5E2CDDF2A8C5095C774492668B10B73486260924FCB4BC1070480C62D584B73` |
+| `windows/ash-app.exe` | 12.630.016 | `808081645709C264BDEC1C1D47D0396676B981B0981236AFF8EB477ECBE5D4ED` |
+| `windows/pdfium.dll` | 7.867.392 | `C77F05E64E9F096BF2F1259CB0223510463C895232E4AA4ECA210A4F5C972341` |
+| `windows/ash-project-root.txt` | 30 | `B6EA9BCAF6A9E7F34390FF6D312DAC9AAE3ACC703033604FE11744F497BCF360` |
+
+- Android dùng ID `app.anesthesiastudyhub.rs`, tên phiên bản `0.2.0` và mã `2000`. Kiểm tra lại bằng `apksigner verify --verbose --print-certs` cho thấy mỗi APK có một người ký, chữ ký v2 hợp lệ. SHA-256 chứng chỉ công khai `B9ED651069E5503631D86B312342AC3D6B773DDD9E21F6AF04E1EB90380C0903` khớp cả hai APK trước có mã `1000` và mốc Wave 0. Chưa thử nâng cấp trên thiết bị thật.
+- Lần đầu gặp liên kết từ `jniLibs/arm64-v8a/libash_app.so` về đầu ra Cargo. Script đã tạo bản sao riêng trước khi loại ký hiệu. SHA-256 bản gốc ARM64 không đổi. Đã đối chiếu thư viện trong mỗi APK với hai tệp đóng gói tương ứng, kiểm tra CRC, ABI, căn chỉnh ELF và ZIP 16 KiB, cờ manifest, quyền cấm, dấu hiệu bí mật và tên tài nguyên frontend.
+- Windows Portable **chưa ký Authenticode**. Máy dựng không có chứng chỉ ký mã còn hiệu lực kèm khóa riêng trong hai kho Personal. Cổng dự án kiểm tra tệp EXE, PDFium, tài nguyên và kích thước, không xác thực chữ ký Windows. Marker UTF-8 không BOM trỏ về thư mục dự án trên máy dựng. Giữ EXE, DLL và marker cùng thư mục. Khi chuyển máy cần cấu hình lại đường dẫn gốc và kiểm tra lại mã băm marker.
+- Rust 208 bài đạt, thêm 45 lượt release và bài Drive 650 MiB riêng. Clippy, TypeScript, Vitest 168/168, JUnit 9/9 đạt. Lần đầu Vitest phát hiện 41 bản sao ngoài 22 tệp nguồn. Tại `d140aa3` đã loại thư mục `target/` khỏi phạm vi tìm test. Đã đối chiếu đủ 22 tệp với Git và kiểm tra lại SHA-256 của cả 11 tệp giao diện trước và sau khi đổi cấu hình. Nội dung không đổi.
+- Đã thử mở bản sao EXE có cùng SHA-256 với kho Windows riêng, mở lần thứ hai rồi đóng tiến trình. Không mở kho học thật. Bằng chứng cục bộ đã lọc nằm ở `target/sign-ui-v2-9f21581/` trong `android.log`, `windows.log` và `gate-final.log`. Hai APK cũ trong `previous-outputs/` từng có tài nguyên khác nhau nên không dùng chung làm bộ hoàn tác.
+- Còn chờ Android ARM64 thật, đo sao lưu khi khởi động và Drive thật. Chưa merge, tạo tag, tải lên hay gửi bản cài. Danh mục y khoa tích hợp vẫn trống.
+
 ## Năm việc của bản 0.2.0
 
 | Việc | Kết quả và phần chờ |
@@ -10,11 +29,11 @@
 | 2. Nội dung tích hợp | [Đã đối chiếu 7 nguồn và lập phiếu duyệt](./2026-12-13-ui-v2-content-review.md). **0/7 mẫu được duyệt.** Phạm vi 0.2.0 giữ trống danh mục tích hợp. Mỗi tệp phải có mã băm toàn tệp trong danh sách duyệt, bằng chứng quyền sử dụng, ngày hợp lệ và SHA-256 nội dung. |
 | 3. Android ARM64 thật | **Chờ theo quyết định PO.** Không yêu cầu Xiaomi. Chưa cài lên thiết bị thật. |
 | 4. Drive thật | **Chờ theo quyết định PO.** Đã thử tải lại 5.000.000 byte và 650 MiB trên máy chủ giả lập sau khi mất phản hồi. Bài lớn chạy riêng trong cổng hai nền tảng. |
-| 5. Phiên bản và ký phân phối | Đã đồng bộ 0.2.0, Android `versionCode=2000` thay cho 1000. Cổng kiểm tra từ chối EXE, APK 0.1.0 và chữ ký QA ở chế độ phân phối. Chưa dùng cấu hình OAuth và khóa ký thật trong phiên QA. Chỉ bộ được ký phân phối mới có thể đạt `SLICE4_VERIFY_PASS=True`. |
+| 5. Phiên bản và ký phân phối | Đã đồng bộ 0.2.0, Android `versionCode=2000` thay cho 1000. Cổng kiểm tra từ chối EXE, APK 0.1.0 và chữ ký QA ở chế độ phân phối. Đã ký hai APK và đạt `SLICE4_VERIFY_PASS=True` ngày 14/12. Windows chưa có Authenticode. |
 
 ### Bộ QA 0.2.0 tại `target/ui-v2-qa-9f21581/`
 
-**`ANDROID_QA_PASS=True` và `SLICE4_QA_PASS=True`. Chưa có `SLICE4_VERIFY_PASS=True` cho 0.2.0.** Hai APK biến thể release ký debug, application ID `app.anesthesiastudyhub.rs.w4qa`. Windows Portable dùng marker riêng trong bộ thử, trỏ đến `data/qa/ui-v2-9f21581/`. Thư mục QA nằm ngoài Git. Giữ nguyên các gói Wave 0. Không merge, gắn tag hoặc phân phối bản thử.
+**`ANDROID_QA_PASS=True` và `SLICE4_QA_PASS=True`. Bộ QA này tách riêng khỏi bộ phân phối ngày 14/12.** Hai APK biến thể release ký debug, application ID `app.anesthesiastudyhub.rs.w4qa`. Windows Portable dùng marker riêng trong bộ thử, trỏ đến `data/qa/ui-v2-9f21581/`. Thư mục QA nằm ngoài Git. Giữ nguyên các gói Wave 0. Không merge, gắn tag hoặc phân phối bản thử.
 
 | Tệp | Byte | SHA-256 |
 | --- | ---: | --- |
