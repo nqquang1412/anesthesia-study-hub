@@ -850,6 +850,46 @@ fn auto_snapshot_restores_connection_settings_and_refuses_broken_foreign_keys() 
 }
 
 #[test]
+fn large_daily_snapshot_restores_with_matching_manifest_and_archive_hashes() {
+    use ash_core::backup::{ensure_daily_auto_backup_with_snapshot, snapshot_database_for_backup};
+    let tmp = tempfile::tempdir().unwrap();
+    let (layout, conn, _, _) = setup_populated_store(tmp.path());
+    conn.execute_batch(
+        "CREATE TABLE daily_probe(payload BLOB);
+         INSERT INTO daily_probe VALUES(randomblob(1500017));",
+    )
+    .unwrap();
+    let read_probe = |db: &rusqlite::Connection| {
+        db.query_row("SELECT payload FROM daily_probe", [], |r| {
+            r.get::<_, Vec<u8>>(0)
+        })
+        .unwrap()
+    };
+    let before = read_probe(&conn);
+    let backup = ensure_daily_auto_backup_with_snapshot(&layout, 1_796_000_000_000, 7, |p| {
+        snapshot_database_for_backup(&conn, p)
+    })
+    .unwrap()
+    .backup
+    .unwrap();
+    let bytes = fs::read(&backup.archive_path).unwrap();
+    assert_eq!(backup.archive_bytes, bytes.len() as u64);
+    assert_eq!(backup.archive_sha256, sha256_bytes(&bytes));
+    let mut zip = ZipArchive::new(io::Cursor::new(&bytes)).unwrap();
+    let db = zip.by_name("db/anesthesia.sqlite").unwrap();
+    assert_eq!(db.compression(), CompressionMethod::Deflated);
+    let dest = tempfile::tempdir().unwrap();
+    let restored = resolve_windows_data_root(dest.path()).unwrap();
+    restore_backup_zip(&restored, &backup.archive_path).unwrap();
+    let db = open_database(
+        &restored.db_dir.join("anesthesia.sqlite"),
+        &restored.backups_dir,
+    )
+    .unwrap();
+    assert_eq!(read_probe(&db), before);
+}
+
+#[test]
 fn auto_backup_does_not_publish_if_connection_fails_before_snapshot() {
     use ash_core::backup::{BackupError, ensure_daily_auto_backup_with_snapshot};
     let tmp = tempfile::tempdir().unwrap();

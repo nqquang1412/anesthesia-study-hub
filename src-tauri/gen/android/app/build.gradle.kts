@@ -1,3 +1,4 @@
+import groovy.json.JsonSlurper
 import java.util.Properties
 import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 
@@ -7,12 +8,9 @@ plugins {
     id("rust")
 }
 
-val tauriProperties = Properties().apply {
-    val propFile = file("tauri.properties")
-    if (propFile.exists()) {
-        propFile.inputStream().use { load(it) }
-    }
-}
+// Direct Gradle builds can otherwise reuse a stale, untracked tauri.properties.
+val tauriConfig = JsonSlurper().parse(rootProject.file("../../tauri.conf.json")) as Map<*, *>
+val androidConfig = (tauriConfig["bundle"] as Map<*, *>)["android"] as Map<*, *>
 
 val releaseKeystoreProperties = Properties().apply {
     val propFile = rootProject.file("keystore.properties")
@@ -39,8 +37,8 @@ android {
         applicationId = "app.anesthesiastudyhub.rs"
         minSdk = 26
         targetSdk = 36
-        versionCode = tauriProperties.getProperty("tauri.android.versionCode", "1").toInt()
-        versionName = tauriProperties.getProperty("tauri.android.versionName", "1.0")
+        versionCode = androidConfig["versionCode"] as Int
+        versionName = tauriConfig["version"] as String
     }
     buildTypes {
         getByName("debug") {

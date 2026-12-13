@@ -9,7 +9,25 @@ $builds = @(
     @{ Rust='x86_64-linux-android'; Abi='x86_64'; Flavor='x86_64'; Pdf='android-x64' }
 )
 
-function Assert-AndroidPackage($build, $assets, $apk) {
+function Get-ReleaseVersion([string]$RootPath) {
+    $config = Get-Content (Join-Path $RootPath 'src-tauri/tauri.conf.json') -Raw -Encoding UTF8 | ConvertFrom-Json
+    $version = $config.version
+    # Windows PowerShell 5.1 cannot parse the empty root package key in npm lockfiles.
+    $package = Get-Content (Join-Path $RootPath 'package.json') -Raw -Encoding UTF8 | ConvertFrom-Json
+    $lock = node -p "const lock = require(process.argv[1]); lock.version + '/' + lock.packages[''].version" (Join-Path $RootPath 'package-lock.json')
+    if ($LASTEXITCODE -or $package.version -ne $version -or $lock -ne "$version/$version") {
+        throw 'npm package, lockfile and Tauri versions differ'
+    }
+    $cargo = Get-Content (Join-Path $RootPath 'src-tauri/Cargo.toml') -Raw -Encoding UTF8
+    if ($cargo -notmatch '(?m)^version\s*=\s*"([^"]+)"\s*$' -or $Matches[1] -ne $version) {
+        throw 'ash-app and Tauri versions differ'
+    }
+    $code = $config.bundle.android.versionCode
+    if ($code -le 1000 -or $code -gt 2100000000) { throw 'Invalid upgrade versionCode relative to Wave 0' }
+    return @{ Name=$version; Code=$code }
+}
+
+function Assert-AndroidPackage($build, $assets, $apk, $version) {
     $flavor = $build.Flavor
     if (!$apk) { $apk = Join-Path $android "app\build\outputs\apk\$flavor\release\app-$flavor-release.apk" }
     if ($flavor -eq 'arm64' -and (Get-Item -LiteralPath $apk).Length -gt 24MB) {
@@ -30,8 +48,9 @@ function Assert-AndroidPackage($build, $assets, $apk) {
         $info -match 'android.permission.(CAMERA|READ_EXTERNAL_STORAGE|WRITE_EXTERNAL_STORAGE|MANAGE_EXTERNAL_STORAGE|READ_MEDIA_)') {
         throw "Unexpected application ID or permissions ($flavor)"
     }
-    $version = (Get-Content (Join-Path $PSScriptRoot '../src-tauri/tauri.conf.json') -Raw -Encoding UTF8 | ConvertFrom-Json).version
-    if (!$info.Contains("versionName='$version'")) { throw 'APK and Tauri versions differ' }
+    if (!$info.Contains("versionName='$($version.Name)'") -or !$info.Contains("versionCode='$($version.Code)'")) {
+        throw "APK and Tauri versions differ ($flavor)"
+    }
     $manifest = (& "$tools\aapt2.exe" dump xmltree $apk --file AndroidManifest.xml | Out-String)
     if ($LASTEXITCODE) { throw 'Cannot inspect AndroidManifest.xml' }
     foreach ($key in 'allowBackup','extractNativeLibs','usesCleartextTraffic') {
@@ -76,16 +95,21 @@ function Assert-AndroidPackage($build, $assets, $apk) {
 
 function Assert-AndroidBuildPair {
     param([string]$RootPath, [string]$ArmPath, [string]$X64Path, [string]$ExePath)
+    $version = Get-ReleaseVersion $RootPath
     $assets = @(Get-ChildItem (Join-Path $RootPath 'dist/assets') -File | Where-Object { $_.Name -match '^index-.*\.(js|css)$' })
     if ($assets.Count -lt 2) { throw 'Missing index assets' }
     if ($ExePath) {
         if (![IO.Path]::IsPathRooted($ExePath)) { $ExePath = Join-Path $RootPath $ExePath }
+        if ((Get-Item -LiteralPath $ExePath).VersionInfo.ProductVersion -ne $version.Name) {
+            throw 'Windows executable and Tauri versions differ'
+        }
         $exe = [Text.Encoding]::ASCII.GetString([IO.File]::ReadAllBytes($ExePath))
         foreach ($asset in $assets) {
             if (!$exe.Contains($asset.Name)) { throw 'Stale frontend in Windows executable' }
         }
     }
-    $armSigner = Assert-AndroidPackage $builds[0] $assets $ArmPath
-    $x64Signer = Assert-AndroidPackage $builds[1] $assets $X64Path
+    $armSigner = Assert-AndroidPackage $builds[0] $assets $ArmPath $version
+    $x64Signer = Assert-AndroidPackage $builds[1] $assets $X64Path $version
     if ($armSigner -ne $x64Signer) { throw 'ABI signatures differ' }
+    Write-Host "VERSION=$($version.Name) ANDROID_VERSION_CODE=$($version.Code)"
 }

@@ -7,6 +7,8 @@ edition = "2024"
 aho-corasick = "1.1"
 ash-storage = { path = "../ash-storage" }
 crossbeam-channel = "0.5"
+# Select the pure Rust DEFLATE backend for zip without adding a native toolchain.
+flate2 = { version = "1.1", default-features = false, features = ["zlib-rs"] }
 image = { version = "0.25", default-features = false, features = ["png"] }
 lru = "0.19"
 pdfium-render = "0.9"

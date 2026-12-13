@@ -1,7 +1,7 @@
 use std::collections::{BTreeMap, HashSet};
 use std::fmt::Write as _;
 use std::fs::{self, File, OpenOptions};
-use std::io::{self, BufReader, ErrorKind, Read, Write};
+use std::io::{self, BufReader, BufWriter, ErrorKind, Read, Write};
 use std::path::{Path, PathBuf};
 use std::time::{Duration, UNIX_EPOCH};
 
@@ -254,15 +254,19 @@ fn prepare_backup_zip(
             .write(true)
             .create_new(true)
             .open(&tmp_zip_path)?;
-        let mut zip_writer = ZipWriter::new(out_file);
+        let mut zip_writer =
+            ZipWriter::new(BufWriter::with_capacity(STREAM_BUFFER_BYTES, out_file));
         let zip_opts = SimpleFileOptions::default().compression_method(CompressionMethod::Deflated);
 
         for (archive_path, disk_path) in &source_entries {
             let mut src_file = File::open(disk_path)?;
             // Daily snapshots favor fast DEFLATE while retaining the v1 ZIP format.
-            let entry_opts = if archive_path == DB_ARCHIVE_PATH && dest_parent == layout.backups_dir
-                && dest_zip.file_name().is_some_and(|n| n.to_string_lossy().starts_with("ash_backup_auto_"))
-            {
+            let daily_db = archive_path == DB_ARCHIVE_PATH
+                && dest_parent == layout.backups_dir
+                && dest_zip
+                    .file_name()
+                    .is_some_and(|n| n.to_string_lossy().starts_with("ash_backup_auto_"));
+            let entry_opts = if daily_db {
                 zip_opts.compression_level(Some(1))
             } else {
                 zip_opts
@@ -270,7 +274,11 @@ fn prepare_backup_zip(
             zip_writer
                 .start_file(archive_path, entry_opts)
                 .map_err(map_zip_err)?;
-            let (size_bytes, sha256) = stream_copy_and_hash(&mut src_file, &mut zip_writer, &mut buf)?;
+            let (size_bytes, sha256) = if daily_db && src_file.metadata()?.len() >= 1024 * 1024 {
+                stream_daily_snapshot(src_file, &mut zip_writer)?
+            } else {
+                stream_copy_and_hash(&mut src_file, &mut zip_writer, &mut buf)?
+            };
             manifest_files.push(BackupManifestFile {
                 path: archive_path.clone(),
                 sha256,
@@ -291,8 +299,9 @@ fn prepare_backup_zip(
             .map_err(map_zip_err)?;
         zip_writer.write_all(&manifest_bytes)?;
 
-        let finished_file = zip_writer.finish().map_err(map_zip_err)?;
-        finished_file.sync_all()?;
+        let mut finished_file = zip_writer.finish().map_err(map_zip_err)?;
+        finished_file.flush()?;
+        finished_file.get_ref().sync_all()?;
         manifest_files = manifest.files;
     }
 
@@ -976,6 +985,41 @@ fn stream_copy_and_hash<R: Read, W: Write>(
             .ok_or_else(|| BackupError::InvalidArchive("byte count overflow".into()))?;
     }
     Ok((total, format_sha256(&hasher.finalize())))
+}
+
+/// Hash the exact bytes sent to DEFLATE, with only one queued block. Dropping
+/// the receiver on a ZIP error also releases a producer blocked in send().
+fn stream_daily_snapshot(
+    mut reader: impl Read + Send,
+    writer: &mut impl Write,
+) -> Result<(u64, String), BackupError> {
+    std::thread::scope(|scope| {
+        let (tx, rx) = std::sync::mpsc::sync_channel(1);
+        let hash = std::thread::Builder::new()
+            .name("ash-snapshot-hash".into())
+            .spawn_scoped(scope, move || -> io::Result<_> {
+                let mut hasher = Sha256::new();
+                let mut total = 0u64;
+                loop {
+                    let mut block = vec![0; 4 * STREAM_BUFFER_BYTES];
+                    let n = reader.read(&mut block)?;
+                    if n == 0 {
+                        break;
+                    }
+                    block.truncate(n);
+                    hasher.update(&block);
+                    total += n as u64;
+                    tx.send(block).map_err(|_| ErrorKind::BrokenPipe)?;
+                }
+                Ok((total, format_sha256(&hasher.finalize())))
+            })?;
+        for block in rx {
+            writer.write_all(&block)?;
+        }
+        Ok(hash
+            .join()
+            .map_err(|_| io::Error::other("snapshot hash interrupted"))??)
+    })
 }
 
 fn stream_file_sha256(path: &Path, buf: &mut [u8]) -> Result<(u64, String), BackupError> {
@@ -1695,4 +1739,35 @@ fn rollback_from_snapshot(
     }
 
     Ok(())
+}
+
+#[cfg(test)]
+mod daily_stream_tests {
+    use super::*;
+
+    #[test]
+    fn short_reads_and_final_partial_block_preserve_the_exact_digest() {
+        let bytes = (0..=254).cycle().take(1_234_567).collect::<Vec<u8>>();
+        let (a, b) = bytes.split_at(17);
+        let mut copy = Vec::new();
+        let (n, digest) = stream_daily_snapshot(a.chain(b), &mut copy).unwrap();
+        assert_eq!(copy, bytes);
+        assert_eq!(n, bytes.len() as u64);
+        assert_eq!(digest, format_sha256(&Sha256::digest(&bytes)));
+    }
+
+    #[test]
+    fn interrupted_input_and_failed_writer_cannot_publish_a_partial_stream() {
+        struct Failed;
+        impl Read for Failed {
+            fn read(&mut self, _: &mut [u8]) -> io::Result<usize> {
+                Err(ErrorKind::UnexpectedEof.into())
+            }
+        }
+        let input = io::repeat(42).take(500_000).chain(Failed);
+        let failure = stream_daily_snapshot(input, &mut io::sink()).unwrap_err();
+        assert!(matches!(failure, BackupError::Io(e) if e.kind() == ErrorKind::UnexpectedEof));
+        let failure = stream_daily_snapshot(io::repeat(42), &mut &mut [0u8; 7][..]).unwrap_err();
+        assert!(matches!(failure, BackupError::Io(e) if e.kind() == ErrorKind::WriteZero));
+    }
 }

@@ -14,3 +14,10 @@ lto = "thin"
 codegen-units = 1
 strip = true
 panic = "abort"
+
+# Keep the UI build small while optimizing the DEFLATE loop for daily backups.
+[profile.release.package.zlib-rs]
+opt-level = 3
+
+[profile.release.package.flate2]
+opt-level = 3

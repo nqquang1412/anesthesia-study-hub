@@ -68,20 +68,35 @@ function Invoke-CheckedStep {
 
 Push-Location $repoRoot
 try {
+    $version = Get-ReleaseVersion $repoRoot
+    Write-Host "Verifying $($version.Name) (Android $($version.Code))"
+    $portableDll = Get-Item -LiteralPath $WindowsPdfiumPath -ErrorAction Stop
+    $vendorDll = Join-Path $repoRoot 'src-tauri/vendor/pdfium/win-x64/pdfium.dll'
+    if ((Get-FileHash -LiteralPath $portableDll.FullName).Hash -ne (Get-FileHash -LiteralPath $vendorDll).Hash) {
+        throw 'Unexpected Windows Portable PDFium binary'
+    }
     Invoke-CheckedStep -Label 'cargo test --workspace' -Action {
-        cargo test --workspace
+        cargo test --workspace --locked
     }
 
     Invoke-CheckedStep -Label 'cargo clippy --workspace --all-targets -- -D warnings' -Action {
-        cargo clippy --workspace --all-targets -- -D warnings
+        cargo clippy --workspace --locked --all-targets -- -D warnings
     }
 
     Invoke-CheckedStep -Label 'cargo test --release -p ash-core (analytics, backup, FSRS-5)' -Action {
-        cargo test --release -p ash-core --test analytics_dashboard_tests --test backup_restore_tests --test srs_fsrs5_tests
+        cargo test --locked --release -p ash-core --test analytics_dashboard_tests --test backup_restore_tests --test srs_fsrs5_tests
     }
 
     Invoke-CheckedStep -Label 'cargo test --release -p ash-sync (merge, local zip, Drive mocks)' -Action {
-        cargo test --release -p ash-sync --test sync_merge_and_zip_tests --test google_drive_mock_tests
+        cargo test --locked --release -p ash-sync --test sync_merge_and_zip_tests --test google_drive_mock_tests
+    }
+
+    Invoke-CheckedStep -Label 'Drive interrupted upload (650 MiB, offline mock)' -Action {
+        $largeUpload = cargo test --locked --release -p ash-sync --test google_drive_mock_tests drive_resumes_a_650_mib_book -- --exact --ignored --test-threads=1
+        $largeUpload | ForEach-Object { Write-Host $_ }
+        if ($LASTEXITCODE -or !($largeUpload -match 'test result: ok\. 1 passed;')) {
+            throw 'The 650 MiB offline upload test did not pass'
+        }
     }
 
     Invoke-CheckedStep -Label 'npm test -- --run' -Action {
