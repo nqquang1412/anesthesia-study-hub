@@ -52,7 +52,7 @@ Khi xem lại Exam đã nộp, mỗi câu sai có một nhãn tùy chọn, đổ
 - Ghi trong cùng giao dịch với [cập nhật đáp án](../../crates/ash-core/src/qbank/session.rs), kể cả khóa bước ca. Chọn lần đầu chưa tính đổi. Gửi trùng, đổi cờ, tải lại, xóa lựa chọn và chọn lại cùng đáp án không tăng đếm. A → B → A là hai lần đổi, kết quả đầu và cuối giống nhau.
 - Tỷ lệ đổi = số câu đã đổi ít nhất một lần / số câu có theo dõi và có đáp án cuối. So lựa chọn đầu và đáp án nộp với đáp án đúng của phiên bản đã thi để phân nhóm đúng → sai, sai → đúng, sai → sai, đúng → đúng. Chỉ thống kê chuyển đổi trong nhóm từng đổi. Không chia cho 0. Thời gian theo chuyên đề chỉ dùng giá trị dương và ghi số mẫu có thời gian.
 - Phiên cũ, phiên từ máy khác hoặc câu thiếu chuỗi theo dõi ghi “Không có dữ liệu đổi đáp án”. Cho gắn nhãn hồi cứu nhưng đánh dấu thiếu theo dõi. Tuyệt đối không lấy đáp án cuối giả làm đáp án đầu. Nháp không ghi bảng này.
-- Đề xuất lưu phần bổ sung theo thiết bị trong DB chính để sao lưu và khôi phục cùng phiên. Giữ nguyên sự kiện đồng bộ phiên v1. Hiện “Chỉ trên thiết bị này” cạnh nhãn và báo cáo. Nếu cần đồng bộ nhãn giữa máy, phải duyệt riêng khóa liên máy và cách hợp nhất sửa/xóa trước khi làm phần này.
+- Lưu phần bổ sung theo thiết bị trong DB chính để sao lưu và khôi phục cùng phiên. Giữ nguyên sự kiện đồng bộ phiên v1. Hiện “Chỉ trên thiết bị này” cạnh nhãn và báo cáo. Nếu cần đồng bộ nhãn giữa máy, phải duyệt riêng khóa liên máy và cách hợp nhất sửa/xóa trước khi làm phần này.
 
 ## 5. Image Occlusion từ PDF
 
@@ -60,7 +60,7 @@ Khi xem lại Exam đã nộp, mỗi câu sai có một nhãn tùy chọn, đổ
 
 **Lưu ảnh.** Gửi cho Rust ID sách, phiên bản tệp, trang vật lý và vùng cắt chuẩn hóa. [PdfEngine](../../crates/ash-core/src/library/pdf_engine.rs) dựng trực tiếp vùng cần thiết từ PDF, có xét xoay trang. Không chụp màn hình hoặc lấy ảnh từ mạng. Kiểm tra số hữu hạn, kích thước dương và mọi cạnh trong [0, 1]. Vùng che tính theo ảnh đã cắt. Chặn ảnh vượt [giới hạn media](../../crates/ash-core/src/flashcards/media.rs) 5 MiB hoặc 8.192 px mỗi chiều, giới hạn thêm 8 triệu pixel cho vùng cắt đầu ra trước cấp phát. Cho thu nhỏ hoặc cắt lại khi vượt.
 
-**Tương thích v1.** Cột `flashcards.card_type` chỉ nhận `basic` và `cloze`. Đề xuất lưu thẻ ảnh dưới dạng `basic`, nguồn `manual`, ảnh gốc trong `image_refs_json` và `flashcard_media_blobs` theo SHA-256. Dùng `source_ref_json.occlusion` có phiên bản 1, loại logic `image_occlusion`, ID nhóm, ID vùng hỏi, danh sách hình chữ nhật có ID, chế độ che, SHA-256 ảnh, sách, trang và vùng cắt. Dùng `front` cho câu hỏi trung tính, `back` cho đáp án, `extra_note` cho Clinical Pearl. Không đưa đáp án vào chú thích ảnh, tên tệp hay JSON vùng che.
+**Tương thích v1.** Cột `flashcards.card_type` chỉ nhận `basic` và `cloze`. Lưu thẻ ảnh dưới dạng `basic`, nguồn `manual`, ảnh gốc trong `image_refs_json` và `flashcard_media_blobs` theo SHA-256. Dùng `source_ref_json.occlusion` có phiên bản 1, loại logic `image_occlusion`, ID nhóm, ID vùng hỏi, danh sách hình chữ nhật có ID, chế độ che, SHA-256 ảnh, sách, trang và vùng cắt. Dùng `front` cho câu hỏi trung tính, `back` cho đáp án, `extra_note` cho Clinical Pearl. Không đưa đáp án vào chú thích ảnh, tên tệp hay JSON vùng che.
 
 - Một vùng hỏi tương ứng một thẻ và một lịch FSRS. Nhiều thẻ dùng cùng blob. Lưu nhóm trong một giao dịch, kiểm tra trùng khi thử lại. Chỉnh hình học cập nhật nhóm theo ID ổn định. Vùng cũ giữ lịch, vùng thêm có lịch mới, xóa vùng phải xác nhận và dùng tombstone. Tránh xóa blob còn tham chiếu.
 - Giữ luồng [ZIP](../../crates/ash-sync/src/local_zip.rs), [Drive](../../crates/ash-sync/src/drive.rs) và [merge](../../crates/ash-sync/src/merge.rs) của thẻ. Thử nhận thẻ trước blob, thiếu PDF, trùng sự kiện và xóa nhóm một phần. Khi thiếu hoặc sai ảnh, sai tọa độ hoặc phiên bản lạ, không hiện ảnh gốc, không cho chấm. Cho bỏ qua và chỉ cách khôi phục. Bản cũ có thể hiển thị thẻ dạng Basic và thiếu tính năng che. Cần xác minh sửa bằng bản cũ không làm mất metadata trước khi cho phép dùng hai phiên bản đồng thời.
@@ -83,6 +83,38 @@ Ba chế độ bề mặt, vùng chạm ≥ 48 dp, chữ thường ≥ 4,5:1. N�
 | 4 | Error Taxonomy | Exam thường và ca tuần tự, đổi qua lại, nộp do hết giờ, sửa nhãn, thiếu dữ liệu cũ, ZIP v1 hai chiều và tải lại nháp |
 | 5 | Image Occlusion | Cắt từ PDF 649,27 MiB, xoay, zoom, chồng vùng, so từng pixel vùng che trước khi lật, kiểm tra DOM và IPC, sửa nhóm, khôi phục, nhận qua ZIP và Drive giả lập khi thiếu PDF |
 
-Kho QA hiện có 6 sách, không có thẻ, chỉ có một lượt trả lời và không có thời gian tập trung dương. Dùng bộ dữ liệu kiểm thử tổng hợp riêng cho các ngưỡng và lịch sử thẻ, giữ kho 6 sách để thử cắt hình và đo hồi quy. Mỗi bước có commit và kiểm thử riêng. Kết thúc chạy Rust toàn workspace, Clippy `-D warnings`, TypeScript, Vitest, kiểm tra tài nguyên offline, Windows Portable và giả lập API 35 trên kho QA riêng. Chạy lại cổng tìm kiếm và sao lưu Chặng 2. Ghi bằng chứng và giới hạn vào HANDOFF. Trước phát hành còn cổng Android thật và bản phân phối.
+Trước khi triển khai, kho QA có 6 sách, không có thẻ, chỉ có một lượt trả lời và không có thời gian tập trung dương. Dùng bộ dữ liệu kiểm thử tổng hợp riêng cho các ngưỡng và lịch sử thẻ, giữ kho 6 sách để thử cắt hình và đo hồi quy. Mỗi bước có commit và kiểm thử riêng. Kết thúc chạy Rust toàn workspace, Clippy `-D warnings`, TypeScript, Vitest, kiểm tra tài nguyên offline, Windows Portable và giả lập API 35 trên kho QA riêng. Chạy lại cổng tìm kiếm và sao lưu Chặng 2. Ghi bằng chứng và giới hạn vào HANDOFF. Trước phát hành còn cổng Android thật và bản phân phối.
 
 **Hoàn tác.** Dừng ghi tính năng mới rồi hoàn tác commit theo thứ tự ngược. Không xóa bảng phụ, thẻ, blob, lịch FSRS hoặc dữ liệu người học. Kiểm tra bản v1 mở được bản sao DB và bản sao lưu trước khi phát hành. Chặng 4 cần đặc tả và phê duyệt riêng sau nghiệm thu Chặng 3.
+
+## 8. Kiểm chứng trên bản QA
+
+Ngày 13/12/2026, nhánh `codex/wave-4-flashcard-studio` có mã ứng dụng tại `40dd30b` và kiểm thử bổ sung tại `e2e1344`. Đã triển khai trên bản QA riêng. Chưa phát hành, chưa mở Chặng 4.
+
+| Hạng mục | Bằng chứng |
+| --- | --- |
+| Phân tích và Leeches | `769d038`, `cd84145`. Kiểm thử sáu lượt, lấy năm lần gần nhất, mốc 30 ngày, ngưỡng 4/5, 70%, 89.999/90.000 ms và 2/3 lần quên. Một câu đúng chậm đồng thời hay sai chỉ xuất hiện một lần. Kiểm lại 51 thẻ trước phân trang, còn 49 sau khi xóa một và tạm ngưng một. Mỗi lần lên kế hoạch và bắt đầu ôn đều lọc lại toàn tập. |
+| Ôn cấp tốc | `5cb19c7`. Thử SQLite chỉ đọc cho ca tuần tự và hàng đợi thẻ. Xác nhận lại nếu kế hoạch thay đổi. Trên cả hai nền tảng, thu rồi mở lại một thẻ, chọn Ôn lại rồi Đã nhớ cho kết quả một mục, hai lượt. Chấm ở luồng ôn thường giảm hàng đợi từ 5 xuống 4. Khi có Cram, tạo Exam bị từ chối. |
+| Exam | `b45c36d`. A → B → A có hai lần đổi, thử gửi lặp, đổi cờ, khóa ca, hết giờ, sửa và bỏ nhãn. Khôi phục ZIP của DB v1 có và chưa có bảng phụ, giữ trạng thái thiếu theo dõi của phiên cũ. Bảng sai cấu trúc bị từ chối. Gọi các IPC phân tích, Cram, ảnh và sửa nhóm trong Exam chính thức và nháp đều bị chặn. |
+| Thẻ ảnh | `63a66c9`. Cắt PDF 649,27 MiB trên hai nền tảng. Kiểm tra pixel hình chữ nhật chồng nhau và biên lẻ. So phần cắt với trang dựng đầy đủ tại 0°, 90°, 180°, 270° và hai mức thu phóng. Lưu lặp không nhân đôi thẻ. Sửa vùng giữ ID và số lần quên, xóa cần xác nhận. Thử lỗi lưu, ảnh thiếu, sai SHA, phiên bản lạ, chuyển qua Drive giả lập rồi nhập ZIP hai lần khi thiếu PDF. |
+| Giao diện | `40dd30b`. Mặt hỏi không có đáp án, Clinical Pearl hoặc ảnh gốc trong DOM hay IPC. Sau khi lật có bốn khoảng ôn FSRS. Đo 15 tổ hợp ở 390/412 dp trên giả lập và 768/1024/1280 CSS px trên Windows với ba chế độ nền. Không tràn ngang, chiều cao nút ôn ảnh tối thiểu 48 px. Android Back lần lượt rời xem thử, hỏi bỏ thay đổi, quay lại sửa hoặc đóng. Ở màn xác nhận Cram, Back giữ lựa chọn. |
+| Xây dựng | Rust workspace 192/192, Clippy `-D warnings`, TypeScript, Vitest 161/161 trong 21 tệp. Kiểm tra ngoại tuyến đạt 11 tệp, 8 WOFF2. Vite cảnh báo gói JS chính 650,95 kB. APK x86_64 ký debug v2, SHA-256 khớp bản cài trên giả lập API 35. |
+
+### Đo lại Chặng 2
+
+Đo lần lượt trên kho QA đã lập chỉ mục 13.078 trang của 6 sách, 5 trang không chữ, 0 lỗi. Với từng truy vấn trong bộ 8 truy vấn của Chặng 2, bỏ 5 lượt làm nóng rồi lấy p95 của 30 lượt tiếp theo. Mỗi lần đo ZIP đều xác nhận đã tạo bản mới.
+
+| Nền tảng | p95 Rust cao nhất | p95 qua IPC cao nhất | Ba lần tạo ZIP tự động |
+| --- | ---: | ---: | --- |
+| Windows Portable | 4,771 ms | 6,0 ms | 684,6 / 645,4 / 665,3 ms |
+| Android giả lập API 35 | 4,669 ms | 11,9 ms | 779,4 / 739,3 / 706,7 ms |
+
+ZIP cuối mỗi nền tảng có 51 tệp theo manifest, đúng kích thước và SHA-256, không chứa cache PDF. SQLite đạt kiểm tra toàn vẹn và khóa ngoại, `user_version = 1`. Có 5 thẻ với đủ blob và 8 dòng theo dõi đã đổi hai lần ở mỗi kho. Số đo này áp dụng khi đo riêng từng nền tảng, cache đầy.
+
+### Giới hạn và bước tiếp theo
+
+- Đợt này dùng tối đa 100 vùng cho một nhóm và lưu tối đa 50 trạng thái hoàn tác trong trình chỉnh. Các giới hạn này là lựa chọn triển khai. Khi sửa nhóm, dùng lại ảnh đã cắt để không phụ thuộc PDF cũ.
+- Đã kiểm tra khôi phục dữ liệu v1 trong bản mới. Chưa xác minh chiều ngược bằng tệp thực thi v1 cũ, nhất là khi bản cũ chỉnh thẻ ảnh. Tránh sửa cùng nhóm bằng hai phiên bản trước khi xác minh.
+- Truyền thẻ qua Drive giả lập rồi nhận sự kiện trước blob ở máy thứ ba. Sự kiện được hoãn, chưa hiện thẻ. Nhập ZIP có blob hai lần chỉ tạo một thẻ và ôn được khi không có PDF. Chưa thử trên Drive thật.
+- Đã đo màu chữ và nền ở Điểm yếu, mặt hỏi, mặt trả lời, trình chỉnh thẻ ảnh và báo cáo Exam trên hai nền tảng với ba chế độ nền. Tỷ lệ thấp nhất trong các mẫu là 4,566:1.
+- Trước phát hành còn Android thật, ARM64, Drive thật và cổng phân phối. Giữ kiểm tra tải đồng thời của Chặng 2. Chặng 4 cần quyết định riêng.

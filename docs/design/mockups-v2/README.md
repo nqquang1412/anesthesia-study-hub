@@ -32,9 +32,11 @@ Cài đặt, Đồng bộ & Sao lưu và Nhập học liệu dùng lại quy chu
 - **Ảnh 02** — Từ 1024 CSS px, danh sách trích đoạn bên trái và trang PDF bên phải. Chọn để xem trước, Enter hoặc **Mở trang** để chuyển sang trình đọc và tô tạm cụm khớp. Hiện số trang đã tải và tiến độ thực tế. Không dùng số đếm mẫu, nút lưu trích dẫn hoặc tạo ghi chú trong ảnh.
 - **Ảnh 05** — Mở Tìm nhanh bằng kính lúp. Khi khung hẹp, chuyển giữa danh sách và xem trước, giữ vị trí khi quay lại. Tách thao tác này khỏi lọc tên sách trên kệ. Không thêm OCR, EPUB hay OSCE ở Chặng 2.
 
-## Đề xuất Chặng 3 cho ảnh 03
+## Chặng 3 đã triển khai trên nhánh QA cho ảnh 03
 
-[Đặc tả Flashcard Studio chờ duyệt](../../specs/2026-12-13-wave-4-phase-3-flashcard-studio-design.md) giữ bố cục ảnh và điều khiển từ 1024 CSS px, xếp dọc ở khung hẹp. Khi ôn, che đục toàn bộ vùng hỏi. Ẩn đáp án, Clinical Pearl và các mức đánh giá đến khi lật thẻ. Đặt phân tích ở màn hình riêng. Lấy số liệu và khoảng ôn từ ứng dụng, không dùng số mẫu trong ảnh.
+[Đặc tả Flashcard Studio đã duyệt](../../specs/2026-12-13-wave-4-phase-3-flashcard-studio-design.md) giữ bố cục ảnh và điều khiển từ 1024 CSS px, xếp dọc ở khung hẹp. Khi ôn, che đục toàn bộ vùng hỏi. Ẩn đáp án, Clinical Pearl và các mức đánh giá đến khi lật thẻ. Đặt phân tích ở màn hình riêng. Lấy số liệu và khoảng ôn từ ứng dụng, không dùng số mẫu trong ảnh.
+
+Mở **Tổng quan → Điểm yếu** để lọc câu hay sai, câu đúng chậm hoặc thẻ khó nhớ và bắt đầu Ôn cấp tốc. Mở **Phân tích bài thi** sau khi nộp Exam chính thức để gắn nhãn lỗi. Trong trình đọc, chọn **Tạo thẻ ảnh**, cắt hình, nhập đáp án cho từng vùng rồi xác nhận. Sửa hình học từ danh sách thẻ. Khi thiếu ảnh, bỏ qua và khôi phục trước khi chấm. Xem [kết quả QA và giới hạn](../../HANDOFF.md).
 
 ## Đã triển khai sau Wave 3
 

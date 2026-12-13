@@ -11,7 +11,7 @@ Lập ngày 12/12/2026 · Rà soát ngày 13/12/2026 · Anesthesia Study Hub RS
 | Wave 2 | Đạt cổng frontend tại `07b8fdd` | Tổng quan và Thiết lập phiên dùng đúng dữ liệu hiện có |
 | Wave 3 | Đạt trên Windows Portable và Android giả lập tại `942d539` | Bàn học, Monitor và Thư viện giữ nguyên hành vi học và đọc PDF |
 | Sau Wave 3 | Đã triển khai trên nhánh QA | Mục tiêu ôn theo thiết bị, đếm giao bộ lọc và luyện nháp không ghi lịch sử |
-| Wave 4 | [Chặng 2 đạt QA tại `1775b30`](../specs/2026-12-13-wave-4-phase-2-cross-book-fts5-design.md) → [Chặng 3 chờ duyệt](../specs/2026-12-13-wave-4-phase-3-flashcard-studio-design.md) → 4 | Từng chặng có đặc tả và nghiệm thu riêng theo [lộ trình hậu-v1](../specs/2026-12-11-post-v1-roadmap-and-phase1-hardening-design.md) |
+| Wave 4 | [Chặng 2 đạt QA tại `1775b30`](../specs/2026-12-13-wave-4-phase-2-cross-book-fts5-design.md) → [Chặng 3 đã triển khai trên nhánh QA](../specs/2026-12-13-wave-4-phase-3-flashcard-studio-design.md) → 4 | Từng chặng có đặc tả và nghiệm thu riêng theo [lộ trình hậu-v1](../specs/2026-12-11-post-v1-roadmap-and-phase1-hardening-design.md) |
 
 ## 1. Quy chuẩn hiển thị
 
@@ -43,7 +43,7 @@ Khung Obsidian Slate dành cho điều hướng, thanh công cụ và thống k�
 
 - Giữ `ash-color-scheme`, `data-theme`, meta `color-scheme` và `set_system_bar_theme(theme)`. Chỉ gọi lệnh Android khi khởi tạo hoặc đổi theme. Giữ các selector `:where(:root:has(> head > meta[name="color-scheme"][content="dark"]))` và dạng `light` tương ứng. Không dùng `:root[data-theme=...]`.
 - Lưu riêng `ash-surface-mode` và áp dụng `data-surface-mode` trên phần tử gốc và AppShell. Ưu tiên lựa chọn hợp lệ đã lưu. Nếu thiếu hoặc sai, lúc khởi tạo dùng `hybrid` từ 768px trở lên và `uniform` dưới 768px. Nếu bị chặn lưu trữ, vẫn cho đổi trong phiên.
-- Sidebar Desktop rộng 240px khi mở và 52px khi thu gọn. Dùng `autoCollapseSidebar` khi vào Workbench Split View và khôi phục lựa chọn trước đó khi thoát. Áp dụng cho Flashcard Studio khi xây dựng ở Wave 4, Chặng 3.
+- Sidebar Desktop rộng 240px khi mở và 52px khi thu gọn. Dùng `autoCollapseSidebar` khi vào Workbench Split View và khôi phục lựa chọn trước đó khi thoát. Ở Chặng 3, ôn thẻ ảnh dùng cùng cơ chế thu gọn.
 - Trên Mobile, vùng chạm của nút, tab và điều khiển tương tác tối thiểu **48 × 48 dp**. Kiểm tra nhãn tiếng Việt dài, safe area, bàn phím và thanh điều hướng dưới. Phím tắt phải bỏ qua `event.isComposing`, `event.keyCode === 229` và vùng đang nhập liệu, kể cả `contenteditable`.
 
 ### Trạng thái tương tác
@@ -116,7 +116,7 @@ Mã P0 `62c5488` đã có trong `f841e41`. [Báo cáo nghiệm thu ngày 13/12](
 | --- | --- |
 | Mục tiêu ôn hằng ngày | Lưu riêng trên thiết bị. Báo khi tổng dự báo từng ngày vượt mục tiêu, đã gồm quá hạn trong hôm nay. Chưa đặt thì không cảnh báo |
 | Lọc “Đã thành thạo” và đếm tổ hợp | Hai lượt gần nhất đều đúng trên revision hiện hành. Đếm giao của nhóm, chuyên đề, bài và độ khó trước giới hạn. Chỉ gom những bước ca đã khớp |
-| Luyện nháp không cập nhật FSRS | Giữ nháp trong bộ nhớ Rust, mất khi tiến trình kết thúc. Cách ly lịch sử, thống kê và đồng bộ ngay cả khi Exam tự nộp. Cram ở Chặng 3 sẽ dùng lại quy tắc cách ly |
+| Luyện nháp không cập nhật FSRS | Giữ nháp trong bộ nhớ Rust, mất khi tiến trình kết thúc. Cách ly lịch sử, thống kê và đồng bộ ngay cả khi Exam tự nộp. Cram ở Chặng 3 dùng lại quy tắc cách ly |
 
 ### Wave 4 — Tính năng mới theo từng chặng
 
@@ -124,7 +124,7 @@ Mỗi chặng chỉ bắt đầu khi chặng trước đạt nghiệm thu và đ
 
 [Chặng 2 đã được PO duyệt](../specs/2026-12-13-wave-4-phase-2-cross-book-fts5-design.md) dùng tìm theo cụm, xem trước không ghi vị trí đọc và mở đúng vùng khớp. Chặn cả Exam chính thức và Exam nháp. Đã thử trên 13.078 trang với cache trên đĩa của Windows Portable và Android giả lập API 35. Đạt ngưỡng tìm kiếm và sao lưu khi đo riêng từng nền tảng. Theo dõi một lượt Windows vượt 1 giây khi chạy đồng thời với giả lập. Xem [kết quả và giới hạn](../HANDOFF.md).
 
-[Đề xuất Chặng 3](../specs/2026-12-13-wave-4-phase-3-flashcard-studio-design.md) tách phân tích khỏi phiên ôn. Cram dùng phiên tạm. Thẻ ảnh có lịch riêng cho từng vùng và chỉ hiện đáp án sau khi lật. Phần lưu nhãn lỗi theo thiết bị và tương thích thẻ ảnh với Schema v1 đang chờ duyệt.
+[Đặc tả Chặng 3 đã duyệt](../specs/2026-12-13-wave-4-phase-3-flashcard-studio-design.md) tách phân tích khỏi phiên ôn. Cram dùng phiên tạm. Thẻ ảnh có lịch riêng cho từng vùng và chỉ hiện đáp án sau khi lật. Nhãn lỗi chỉ lưu theo thiết bị. Thẻ ảnh dùng Basic và JSON phiên bản 1, giữ nguyên Schema v1. Xem [kiểm chứng trên bản QA](../specs/2026-12-13-wave-4-phase-3-flashcard-studio-design.md#8-kiểm-chứng-trên-bản-qa).
 
 | Chặng và mockup | Phạm vi | Bằng chứng nghiệm thu cần có |
 | --- | --- | --- |
@@ -142,7 +142,7 @@ Mỗi Wave dùng nhánh riêng và các commit tách biệt. Ghi kết quả, m�
 | Wave 2 | Chạy lại TypeScript, Vitest, tập trung `DashboardView.test.tsx` và `WorkbenchView.test.tsx`. Thử heatmap 84/182 ngày khi hôm nay là thứ Hai và Chủ nhật, 7 ngày có quá hạn, kho trống, hơn 20 MCQ đến hạn, preset tùy chỉnh, lọc thiếu câu và không có kết quả. Kiểm tra Desktop ≥ 1280px và Mobile 390–412dp |
 | Wave 3 | `cargo test --workspace`, `cargo clippy --workspace --all-targets -- -D warnings`, TypeScript và Vitest gồm `PdfReaderPane.test.tsx`. Thử Tutor, Exam, ca tuần tự và câu có/không có sinh hiệu. Mở và tương tác Windows Portable, kiểm tra APK trên Android giả lập API 35 theo quyết định PO, không tràn ngang, vùng chạm điều khiển ≥ 48 dp (132 px ở 440 dpi, 126 px ở 420 dpi). Trên PDF 649,27 MiB thử chọn chữ, highlight, mở liên kết và quay lại |
 | Wave 4 · Chặng 2 | Theo [Mục 7 của đặc tả](../specs/2026-12-13-wave-4-phase-2-cross-book-fts5-design.md), đo p95 Rust dưới 15 ms gồm trích đoạn, sao lưu tự động dưới 1 giây, thử tiếp tục lập chỉ mục, thay kho, cách ly Exam, mở đúng vùng và kiểm tra cache không vào ZIP hoặc Drive trên kho 6 sách |
-| Wave 4 · Chặng 3 (đề xuất) | Theo [Mục 7](../specs/2026-12-13-wave-4-phase-3-flashcard-studio-design.md), kiểm tra ngưỡng, cách ly Cram, lịch sử đổi đáp án, từng pixel vùng che, ZIP và Drive giả lập, tương thích DB v1 và hiệu năng Chặng 2 |
+| Wave 4 · Chặng 3 (nhánh QA) | Theo [Mục 7](../specs/2026-12-13-wave-4-phase-3-flashcard-studio-design.md), kiểm tra ngưỡng, cách ly Cram, lịch sử đổi đáp án, từng pixel vùng che, ZIP và Drive giả lập, tương thích DB v1 và hiệu năng Chặng 2 |
 | Trước phát hành | Kiểm tra lại ba chế độ, hai thanh hệ thống, vùng chạm, Học liệu và bộ gõ trên Android thật. Làm theo quy trình build trong HANDOFF, chạy `verify-slice4-release.ps1` đạt `SLICE4_VERIFY_PASS=True`. Kiểm tra APK cả hai ABI bằng `apksigner verify`, căn chỉnh 16 KiB, quyền Android, không lộ Desktop Client Secret, không có CDN/font ngoài. Thử học và đọc khi mất mạng |
 
 **Khi có lỗi**
