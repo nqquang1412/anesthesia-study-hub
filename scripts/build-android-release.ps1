@@ -8,6 +8,23 @@ $root = Split-Path -Parent $PSScriptRoot
 . (Join-Path $PSScriptRoot 'assert-dist-offline.ps1')
 . (Join-Path $PSScriptRoot 'assert-android-packages.ps1')
 $target = if ($env:CARGO_TARGET_DIR) { $env:CARGO_TARGET_DIR } else { Join-Path $root 'target' }
+
+function Copy-AndroidReleaseLibrary([string]$Source, [string]$Destination) {
+    # Tauri can leave a symlink to Cargo's output in jniLibs. Never write
+    # through it or a hard link when staging an independent copy for strip.
+    $name = [IO.Path]::GetFileName($Source)
+    $staged = Join-Path $Destination $name
+    $temp = Join-Path $Destination ('.stage-' + [Guid]::NewGuid().ToString('N'))
+    try {
+        [IO.File]::Copy($Source, $temp, $false)
+        if ([IO.Directory]::Exists($staged)) { throw "Expected a library file: $name" }
+        # File.Delete unlinks only this directory entry, even for a symlink.
+        [IO.File]::Delete($staged)
+        [IO.File]::Move($temp, $staged)
+    } finally {
+        if ([IO.File]::Exists($temp)) { [IO.File]::Delete($temp) }
+    }
+}
 Push-Location $root
 try {
     $gradleConfig = Get-Content (Join-Path $android 'app/build.gradle.kts') -Raw
@@ -31,7 +48,8 @@ try {
         if ($LASTEXITCODE) { throw "Rust build failed ($triple)" }
         $dest = Join-Path $android "app\src\main\jniLibs\$($build.Abi)"
         New-Item -ItemType Directory -Force -Path $dest | Out-Null
-        Copy-Item -LiteralPath "$target\$triple\release\libash_app.so","src-tauri\vendor\pdfium\$($build.Pdf)\libpdfium.so" -Destination $dest -Force
+        Copy-AndroidReleaseLibrary "$target\$triple\release\libash_app.so" $dest
+        Copy-AndroidReleaseLibrary "$root\src-tauri\vendor\pdfium\$($build.Pdf)\libpdfium.so" $dest
         # AGP can retain symbols for all build types when the debug ABI glob matches.
         # Strip the staged copy only, leaving Cargo's output and source PDFium untouched.
         & "$llvm\llvm-strip.exe" --strip-unneeded "$dest\libash_app.so"
