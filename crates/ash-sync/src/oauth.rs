@@ -465,16 +465,54 @@ pub fn sign_in_desktop_cancelable(
     token_store: &dyn OAuthTokenStore,
     allow: impl Fn(bool) -> bool,
 ) -> Result<SealedOAuthToken, SyncError> {
+    use std::ptr::null;
+    use windows_sys::Win32::UI::Shell::ShellExecuteW;
+    use windows_sys::Win32::UI::WindowsAndMessaging::SW_SHOWNORMAL;
+
+    sign_in_desktop_cancelable_with_launcher(
+        http,
+        config,
+        token_store,
+        |auth_url| {
+            let mut op_w: Vec<u16> = "open\0".encode_utf16().collect();
+            let mut url_w: Vec<u16> = auth_url.encode_utf16().collect();
+            url_w.push(0);
+            let launch_res = unsafe {
+                ShellExecuteW(
+                    std::ptr::null_mut(),
+                    op_w.as_mut_ptr(),
+                    url_w.as_ptr(),
+                    null(),
+                    null(),
+                    SW_SHOWNORMAL,
+                )
+            };
+            if (launch_res as isize) <= 32 {
+                return Err(SyncError::OAuthFailed(
+                    "failed to open default web browser for Google sign-in".into(),
+                ));
+            }
+            Ok(())
+        },
+        allow,
+    )
+}
+
+#[doc(hidden)]
+#[cfg(windows)]
+pub fn sign_in_desktop_cancelable_with_launcher(
+    http: &dyn SyncHttpClient,
+    config: &OAuthBuildConfig,
+    token_store: &dyn OAuthTokenStore,
+    launch_browser: impl FnOnce(&str) -> Result<(), SyncError>,
+    allow: impl Fn(bool) -> bool,
+) -> Result<SealedOAuthToken, SyncError> {
     if !allow(false) {
         return Err(SyncError::OAuthCancelled);
     }
     use std::io::{Read, Write};
     use std::net::TcpListener;
-    use std::ptr::null;
     use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
-
-    use windows_sys::Win32::UI::Shell::ShellExecuteW;
-    use windows_sys::Win32::UI::WindowsAndMessaging::SW_SHOWNORMAL;
 
     use crate::http::percent_encode;
 
@@ -500,24 +538,7 @@ pub fn sign_in_desktop_cancelable(
         percent_encode(&state),
     );
 
-    let mut op_w: Vec<u16> = "open\0".encode_utf16().collect();
-    let mut url_w: Vec<u16> = auth_url.encode_utf16().collect();
-    url_w.push(0);
-    let launch_res = unsafe {
-        ShellExecuteW(
-            std::ptr::null_mut(),
-            op_w.as_mut_ptr(),
-            url_w.as_ptr(),
-            null(),
-            null(),
-            SW_SHOWNORMAL,
-        )
-    };
-    if (launch_res as isize) <= 32 {
-        return Err(SyncError::OAuthFailed(
-            "failed to open default web browser for Google sign-in".into(),
-        ));
-    }
+    launch_browser(&auth_url)?;
 
     let deadline = Instant::now() + Duration::from_secs(180);
     let mut bad_attempts = 0usize;

@@ -32,6 +32,9 @@ pub use model::{
 pub use oauth::WindowsDpapiTokenStore;
 #[cfg(windows)]
 pub use oauth::{sign_in_desktop_cancelable, sign_in_desktop_loopback, sign_in_desktop_loopback_http_only};
+#[doc(hidden)]
+#[cfg(windows)]
+pub use oauth::sign_in_desktop_cancelable_with_launcher;
 pub use oauth::{
     DRIVE_FILE_SCOPE, GOOGLE_REVOKE_ENDPOINT, GOOGLE_TOKEN_ENDPOINT, GoogleAccountInfo,
     OAuthBuildConfig, OAUTH_SECRET_ALIAS, OAuthTokenStore, SealedOAuthToken,

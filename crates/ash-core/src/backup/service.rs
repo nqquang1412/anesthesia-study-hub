@@ -255,7 +255,7 @@ fn prepare_backup_zip(
             .create_new(true)
             .open(&tmp_zip_path)?;
         let mut zip_writer =
-            ZipWriter::new(BufWriter::with_capacity(STREAM_BUFFER_BYTES, out_file));
+            ZipWriter::new(BufWriter::with_capacity(4 * STREAM_BUFFER_BYTES, out_file));
         let zip_opts = SimpleFileOptions::default().compression_method(CompressionMethod::Deflated);
 
         for (archive_path, disk_path) in &source_entries {
@@ -508,23 +508,31 @@ pub fn list_verified_backups(backups_dir: &Path) -> Result<Vec<BackupEntrySummar
         .collect())
 }
 
-/// Retains the `keep_count` newest verified `ASH_BACKUP_V1` `.zip` archives in
-/// `backups_dir` and deletes older verified `.zip` archives, leaving non-backup files
-/// (such as `pre_migrate_*.sqlite`) untouched.
-pub fn prune_verified_backups(backups_dir: &Path, keep_count: usize) -> Result<usize, BackupError> {
+fn prune_verified_backups_with_count(
+    backups_dir: &Path,
+    keep_count: usize,
+) -> Result<(usize, usize), BackupError> {
     let candidates = scan_verified_backup_candidates(backups_dir)?;
-    if candidates.len() <= keep_count {
-        return Ok(0);
+    let total = candidates.len();
+    if total <= keep_count {
+        return Ok((0, total));
     }
 
-    let delete_count = candidates.len() - keep_count;
+    let delete_count = total - keep_count;
     let mut deleted = 0usize;
     for candidate in candidates.into_iter().take(delete_count) {
         fs::remove_file(&candidate.path)?;
         deleted += 1;
     }
 
-    Ok(deleted)
+    Ok((deleted, total - deleted))
+}
+
+/// Retains the `keep_count` newest verified `ASH_BACKUP_V1` `.zip` archives in
+/// `backups_dir` and deletes older verified `.zip` archives, leaving non-backup files
+/// (such as `pre_migrate_*.sqlite`) untouched.
+pub fn prune_verified_backups(backups_dir: &Path, keep_count: usize) -> Result<usize, BackupError> {
+    prune_verified_backups_with_count(backups_dir, keep_count).map(|(deleted, _)| deleted)
 }
 
 /// Runs `ensure_daily_auto_backup` while holding a DB lock only during `snapshot_fn` (avoiding
@@ -604,8 +612,8 @@ where
         archive
     })?;
     let backup = pending.publish()?;
-    let pruned_count = prune_verified_backups(&layout.backups_dir, keep_count.max(1))?;
-    let verified_count = scan_verified_backup_candidates(&layout.backups_dir)?.len();
+    let (pruned_count, verified_count) =
+        prune_verified_backups_with_count(&layout.backups_dir, keep_count.max(1))?;
 
     Ok(AutoBackupOutcome {
         created: true,
@@ -666,8 +674,8 @@ pub fn ensure_daily_auto_backup(
         },
         &now_rfc3339,
     )?;
-    let pruned_count = prune_verified_backups(&layout.backups_dir, keep_count.max(1))?;
-    let verified_count = scan_verified_backup_candidates(&layout.backups_dir)?.len();
+    let (pruned_count, verified_count) =
+        prune_verified_backups_with_count(&layout.backups_dir, keep_count.max(1))?;
 
     Ok(AutoBackupOutcome {
         created: true,
@@ -987,38 +995,52 @@ fn stream_copy_and_hash<R: Read, W: Write>(
     Ok((total, format_sha256(&hasher.finalize())))
 }
 
-/// Hash the exact bytes sent to DEFLATE, with only one queued block. Dropping
-/// the receiver on a ZIP error also releases a producer blocked in send().
+/// Hash the exact bytes sent to DEFLATE while reusing two 256 KiB buffers and
+/// keeping at most one filled block queued. Dropping both channel endpoints
+/// before joining guarantees the producer cannot deadlock on read/write faults.
 fn stream_daily_snapshot(
     mut reader: impl Read + Send,
     writer: &mut impl Write,
 ) -> Result<(u64, String), BackupError> {
     std::thread::scope(|scope| {
-        let (tx, rx) = std::sync::mpsc::sync_channel(1);
+        let (data_tx, data_rx) = std::sync::mpsc::sync_channel::<(Vec<u8>, usize)>(1);
+        let (free_tx, free_rx) = std::sync::mpsc::sync_channel::<Vec<u8>>(2);
+        let _ = free_tx.send(vec![0u8; 4 * STREAM_BUFFER_BYTES]);
+        let _ = free_tx.send(vec![0u8; 4 * STREAM_BUFFER_BYTES]);
         let hash = std::thread::Builder::new()
             .name("ash-snapshot-hash".into())
             .spawn_scoped(scope, move || -> io::Result<_> {
                 let mut hasher = Sha256::new();
                 let mut total = 0u64;
-                loop {
-                    let mut block = vec![0; 4 * STREAM_BUFFER_BYTES];
+                while let Ok(mut block) = free_rx.recv() {
                     let n = reader.read(&mut block)?;
                     if n == 0 {
                         break;
                     }
-                    block.truncate(n);
-                    hasher.update(&block);
-                    total += n as u64;
-                    tx.send(block).map_err(|_| ErrorKind::BrokenPipe)?;
+                    hasher.update(&block[..n]);
+                    total = total
+                        .checked_add(n as u64)
+                        .ok_or_else(|| io::Error::other("byte count overflow"))?;
+                    if data_tx.send((block, n)).is_err() {
+                        return Err(ErrorKind::BrokenPipe.into());
+                    }
                 }
                 Ok((total, format_sha256(&hasher.finalize())))
             })?;
-        for block in rx {
-            writer.write_all(&block)?;
-        }
-        Ok(hash
+        let write_res: io::Result<()> = (|| {
+            for (block, n) in &data_rx {
+                writer.write_all(&block[..n])?;
+                let _ = free_tx.send(block);
+            }
+            Ok(())
+        })();
+        drop(data_rx);
+        drop(free_tx);
+        let hash_res = hash
             .join()
-            .map_err(|_| io::Error::other("snapshot hash interrupted"))??)
+            .map_err(|_| io::Error::other("snapshot hash interrupted"))?;
+        write_res?;
+        Ok(hash_res?)
     })
 }
 

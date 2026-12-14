@@ -21,6 +21,83 @@
 - Giả lập API 35 x86_64 ở chế độ tạm thời. Cài bộ trống trước, xác nhận 0 trạm và 0 mục Sổ tay rồi cập nhật tại chỗ lên APK ký R1. Giữ nguyên lần cài đầu và mã 2000. Mã băm gói đã cài khớp. Danh mục hiện 4 trạm và 3 mục Sổ tay. Mở LAST, đáp án chỉ hiện sau **Đối chiếu**. Ví dụ Devine thứ ba trả 73,0 kg. Nhãn gói hiện R1 và ngày duyệt. Đã tắt giả lập.
 - Xiaomi và Drive thật đã thử với bộ trước R1. Không cài thay trên điện thoại ở lượt dựng R1. Chưa xác minh nâng cấp cùng mã 2000 trên mọi hãng. Giữ nguyên hai bộ cũ `ASH-0.2.0-candidate/` và `UI-v2-0.2.0-9f21581/`, đối chiếu đủ mã băm. Phân biệt theo R1 và SHA-256, tránh ghép lẫn vì phiên bản hiển thị đều là 0.2.0.
 
+## Theo dõi và củng cố sau phát hành `v0.2.0 R1` · 14/12/2026
+
+**Bộ phát hành `v0.2.0 R1` (`9b84ea3`) tại `dist-portable/ASH-0.2.0-R1/` và `target/release/ash-app.exe` giữ nguyên vẹn, không thay đổi âm thầm.** Phép đối chiếu bằng `target/r1-020/check.py` xác nhận toàn bộ SHA-256 trong `ASH-0.2.0-R1`, `ASH-0.2.0-candidate`, `UI-v2-0.2.0-9b84ea3` và `UI-v2-0.2.0-9f21581` khớp nguyên bản, đồng thời đủ 7 JSON R1 nhúng chính xác từng byte trong EXE Windows và cả hai `.so` Android.
+
+### 1. Độ trễ sao lưu khi máy bận và tối ưu hậu-`v0.2.0`
+
+Đo trực tiếp IPC `backup_run_daily_auto_check` trên EXE Windows R1 (`9b84ea3`, SHA-256 `5dc91f96...`) với bản sao kho QA tách biệt (`data/qa/post-release-qa/r1-bench/`, 6.741 câu và 50 media, bỏ PDF khỏi ZIP tự động):
+
+| Kịch bản trên EXE R1 (`9b84ea3`) | Lượt 1 (ms) | Lượt 2 (ms) | Lượt 3 (ms) | Kích thước ZIP (byte) |
+| --- | ---: | ---: | ---: | ---: |
+| `idle` (0 bản sao sẵn trong `backups/`) | 574,9 | 550,5 | 600,9 | 36.122.572–36.122.573 |
+| `avd-boot` (vừa khởi động giả lập API 35) | 598,5 | 564,3 | 605,7 | 36.122.572–36.122.573 |
+| `cargo-stress` (`cargo check --workspace` song song) | **1.411,4** | **2.752,3** | **1.999,8** | 36.122.573 |
+
+Cả `10/10` ZIP (`1` khởi động nguội + `9` lượt đo) đều đạt `testzip()=None`, đủ 51 tệp (50 media + DB), khớp SHA-256 từng mục và toàn tệp, `user_version=1`, `integrity_check=ok`, `foreign_key_check` rỗng và 6.741 câu/revision.
+
+Để giảm tải I/O và cấp phát bộ nhớ cho lần đóng gói kế tiếp, `crates/ash-core/src/backup/service.rs` được cập nhật ba điểm mà vẫn giữ nguyên `ASH_BACKUP_V1`, `Schema v1`, `integrity_check`, `foreign_key_check`, `sync_all` và SHA-256:
+1. Tách `prune_verified_backups_with_count` để loại bỏ lần quét lại toàn bộ thư mục ZIP thứ ba trong `ensure_daily_auto_backup_with_snapshot` và `ensure_daily_auto_backup`.
+2. `stream_daily_snapshot` tái sử dụng cố định 2 bộ đệm `256 KiB` qua cặp kênh hữu hạn chống deadlock thay vì cấp phát `Vec` mỗi khối.
+3. Tăng `BufWriter` của `prepare_backup_zip` từ `64 KiB` lên `256 KiB`.
+
+Đo đối chiếu bằng bài kiểm thử release `bench_daily_auto_backup_from_env` trên bản sao tách biệt (`data/qa/post-release-qa/rust-bench/`, DB `104,5 MiB` + 50 media, chưa gồm thời gian khởi động WebView):
+
+| Phiên bản / Điều kiện | 0 bản sao sẵn (ms) | 7 bản sao sẵn (ms) | Tổng thời gian bài đo |
+| --- | --- | --- | ---: |
+| Trước tối ưu · `idle` | 695,2 / 589,8 / 528,6 | 592,2 / 581,2 / 565,4 | 7,81 s |
+| Trước tối ưu · `cargo-stress` | 1.034,9 / 1.014,8 / 1.446,0 | **1.957,3 / 2.392,3 / 1.676,5** | 24,23 s |
+| Sau tối ưu · `idle` | 625,6 / 622,6 / 575,0 | 592,7 / 584,4 / 616,1 | 8,36 s |
+| Sau tối ưu · `cargo-stress` | 1.192,6 / 1.045,2 / 1.098,9 | **1.465,6 / 1.257,2 / 1.205,4** | 16,60 s |
+
+Với `7` bản sao sẵn dưới tải biên dịch song song nặng, trung vị giảm từ `1.957,3 ms` xuống `1.257,2 ms` (**-35,8%**) và cực đại giảm từ `2.392,3 ms` xuống `1.465,6 ms` (**-38,7%**). Khi `rustc` toàn workspace chiếm bão hòa CPU và NVMe, bước nén DEFLATE + `sync_all` vẫn có thể vượt 1 giây.
+
+### 2. Kiểm tra bổ sung R1 ngoại tuyến trên giả lập API 35 (tạm thời)
+
+- Chạy `ASH-0.2.0-R1-android-x86_64.apk` (`dc2a6146...`, `versionCode=2000`) trên `StudyHub_QA_API35_20261212` sau khi tắt Wi-Fi và dữ liệu di động (`wifi_on=0`, `mobile_data=0`). Mở nguội ngoại tuyến đạt `LaunchState: COLD`, `TotalTime: 1532 ms`.
+- **Cài đặt → Đồng bộ & Sao lưu** hiển thị bản tự động tạo ngoại tuyến `ash_backup_auto_20261213T185052_282Z.zip` (`40,7 KiB · Chỉ dữ liệu`) và nút **Sao lưu ngay** trả trạng thái `Hôm nay:`.
+- **OSCE & Sổ tay**: hiện banner `non-CDS`, đủ 4 trạm OSCE (LAST ẩn đáp án trước **Đối chiếu**, chỉ hiện `nhũ tương lipid 20%` và **Nhớ đủ** sau khi bấm) và đủ 3 mục Sổ tay (Devine `Ví dụ 3` trả `73,0 kg`).
+- **Tìm nhanh**: bàn phím hiện (`mInputShown=true`), nhập `Devine123` giữ đủ ký tự số không bị phím tắt cướp phím.
+- **Tiếp cận (`420 dpi`, ngưỡng `48 dp = 124 px`):** Kiểm tra 4 màn hình (`Tổng quan`, `Cài đặt`, `OSCE & Sổ tay`, `Tìm nhanh`) với **47/47** vùng chạm clickable đạt `>= 48 dp`, `0` nút bấm thiếu nhãn; 2 ô `EditText` tìm kiếm có `<label>` / `aria-labelledby` trong DOM. Bật thử `com.google.android.marvin.talkback/.TalkBackService` xác nhận dịch vụ kích hoạt và ứng dụng không crash (đã khôi phục tắt sau kiểm tra).
+- **Giới hạn máy thật:** Xiaomi `M2012K11AG` (`fc1221ce`) đang khóa màn hình (`isKeyguardShowing=true`) và vẫn cài bản trước R1 (`a4face3f...`); giữ nguyên trạng thái để PO mở khóa và sao lưu trước khi cài R1.
+
+### 3. Kiểm thử E2E vòng đời Drive trên kho thử tách biệt (`crates/ash-sync`)
+
+- Tách điểm kiểm thử `sign_in_desktop_cancelable_with_launcher` (`#[doc(hidden)]`, giữ nguyên `ShellExecuteW` trên bản phát hành) và bổ sung 4 bài kiểm thử trong `crates/ash-sync/tests/google_drive_mock_tests.rs`:
+  1. `desktop_cancel_loopback_sign_in_then_relogin_and_sync`: lắng nghe loopback TCP thật, xử lý 404, hủy giữa chừng (`OAuthCancelled`, 0 token, đóng cổng), đăng nhập lại qua HTTP GET callback nhận trang 200 tiếng Việt, đổi mã PKCE và `sync_now` thành công.
+  2. `drive_two_way_flashcard_and_osce_station_sync_is_idempotent`: đồng bộ 2 chiều thẻ cá nhân + trạm OSCE cá nhân + thẻ Basic liên kết, chấm FSRS qua `osce_start/osce_step/osce_rate`, ghi chú trạm và lặp thêm 2 vòng đồng bộ — hội tụ tuyệt đối, `0` nhân đôi.
+  3. `drive_interrupted_pdf_upload_resumes_and_downloads_with_matching_sha256`: tải PDF hợp lệ `>= 5 MiB` bị ngắt sau `256 KiB`, tự thăm dò vị trí (`probes >= 1`) và hoàn tất 100%, máy nhận tải xuống khớp từng byte và SHA-256.
+  4. `backup_restore_pauses_drive_then_resumes_or_resets_cleanly`: sau `restore_backup_zip` + `pausedAfterRestore`, `sync_now` và `list_remote_books` bị chặn với `0` HTTP request; xác minh cả hai nhánh `resume_after_restore` và `reset_from_drive` đều hội tụ dữ liệu từ Drive với `0` nhân đôi.
+- Vẫn chờ kiểm chứng tương tác trên tài khoản Google Drive thử thật tách biệt.
+
+### 4. Công cụ ký và kiểm tra Windows Authenticode (`scripts/`)
+
+- `scripts/package-windows-portable.ps1` hỗ trợ `-SignCertThumbprint`, `-TimestampUrl` và `-RequireAuthenticode` (chỉ ký `ash-app.exe`, không sửa `pdfium.dll`, chỉ in `AUTHENTICODE_STATUS` và thumbprint công khai).
+- `scripts/verify-slice4-release.ps1` bổ sung `-RequireAuthenticode` và luôn in `WINDOWS_AUTHENTICODE_STATUS`.
+- Đã kiểm thử âm (từ chối thumbprint không tồn tại; từ chối `-RequireAuthenticode` trên EXE R1 chưa ký với `Status=NotSigned`) và dương (`AUTHENTICODE_STATUS=NotSigned` khi không truyền cờ ký) trong thư mục tạm `target/post-release-qa/sign-test/` rồi dọn sạch. Máy dựng hiện chưa có chứng chỉ ký mã Windows trong kho chứng chỉ.
+
+### 5. Cổng xác minh sau cập nhật
+
+- `cargo test --workspace --locked`: **214/214 PASS** (`ash-app`: 48, `ash-core`: 127 + 1 ignored benchmark, `ash-storage`: 9, `ash-sync`: 30 + 1 ignored 650 MiB).
+- `cargo clippy --workspace --locked --all-targets -- -D warnings`: **PASS — 0 warnings**.
+- Bộ release `ash-core` (`analytics_dashboard_tests` 3, `backup_restore_tests` 12 + 1 ignored, `srs_fsrs5_tests` 6) và `ash-sync` (`google_drive_mock_tests` 17 + 1 ignored, `sync_merge_and_zip_tests` 12, `drive_resumes_a_650_mib_book` PASS trong `2,59 s`) đều đạt.
+- `npx tsc --noEmit` (0 lỗi), Vitest (`22` tệp, **169/169 PASS**), `npm run build` + `Assert-DistOfflineOnly` (`DIST_OFFLINE_PASS=True`, 11 tệp, 8 WOFF2, `926.046` byte), Gradle `:ash-android-bridge:testDebugUnitTest` (BUILD SUCCESSFUL), `Assert-AndroidBuildPair` + `verify-slice0-release.ps1`: `WINDOWS_AUTHENTICODE_STATUS=NotSigned`, **`SLICE4_VERIFY_PASS=True`**.
+
+### 6. Nghiệm thu sạch R1 trên Xiaomi ARM64, Google Drive thật (kho thử riêng) và chốt Authenticode · 14/12/2026
+
+- **Xiaomi `M2012K11AG` (`fc1221ce`, ARM64, Android 17, `1080×2400`, `440 dpi`):**
+  - Theo xác nhận của PO, đã gỡ sạch gói `app.anesthesiastudyhub.rs` cũ và cài mới `ASH-0.2.0-R1-android-arm64-v8a.apk` (`versionCode=2000`, `versionName=0.2.0`, `firstInstallTime=2026-12-14 06:51:48`, chứng chỉ v2 `b9ed6510...`, `SHA-256` trên máy khớp `a28489e5b364b4c4d73fca9371990231b8c35983aa2fb97b78804837e9d01410`). Không đụng gói `.qa`.
+  - **Ngoại tuyến & tự tạo sao lưu trên bản ký:** `wifi_on=0`, `mobile_data=0`; mở nguội đạt `LaunchState: COLD`, `TotalTime: 134 ms`. Bản ký tự tạo mới sao lưu ngoại tuyến qua cả hai ngày UTC (`ash_backup_auto_20261213T235322_102Z.zip` và `ash_backup_auto_20261214T000000_120Z.zip`). Xuất thủ công qua SAF (`ash_backup_20261214T000029_086Z.zip`, `31.573` byte, `SHA-256` `a4087b3b...`) xác minh trên máy chủ đạt `testzip()=None`, `Schema v1`, `integrity_check=ok`, `foreign_key_check=ok` và đủ `7` revision học liệu R1.
+  - **Giao diện, 7 mẫu R1, tiếp cận, IME & TalkBack:** Kiểm tra cả 3 chế độ (`Giấy ngà`, `Thuần tối`, `Sáng`) xác nhận `LIGHT_STATUS_BARS` và `LIGHT_NAVIGATION_BARS` chỉ bật ở nền sáng và tắt ở cả hai nền tối; đủ `non-CDS`, 4 trạm OSCE (LAST chỉ hiện `nhũ tương lipid 20%` và `Nhớ đủ` sau `Đối chiếu`, `Bỏ lượt` sạch) và 3 mục Sổ tay (Devine `Ví dụ 3` = `73,0 kg`). Kiểm tra 5 màn hình (`440 dpi`, ngưỡng `48 dp = 130 px`) đạt **61/61** điều khiển clickable `>= 48 dp` và `0` nút thiếu nhãn. `Tìm nhanh` hiện bàn phím (`mInputShown=true`), nhập `Devine123` giữ đủ phím số, Back ẩn bàn phím (`mInputShown=false`) và đóng hộp thoại. Bật sống `TalkBackService` xác nhận dịch vụ kết nối và tiến trình ứng dụng sống ổn định (đã khôi phục tắt sau kiểm tra). PO đã gõ thử trực tiếp VNI trên Xiaomi xác nhận hoạt động tốt; nghe đọc âm thanh TalkBack là kiểm tra cảm quan tùy chọn của PO. Nhật ký đã làm sạch tại `target/post-release-qa/xiaomi-r1-qa.json`.
+- **Google Drive thật trên kho thử tách biệt (`data/qa/drive-live-test/{repo-a,repo-b}` + tài khoản Gmail phụ, không đụng kho cá nhân `data/`):**
+  - Chạy trực tiếp bản phát hành Windows Portable R1 (`5dc91f96...`) trên hai kho riêng biệt `repo-a` và `repo-b` (token DPAPI cô lập trong `data/secrets/` của từng kho).
+  - **Vòng đời OAuth:** Hủy chờ đăng nhập giữa chừng trả `"Đã hủy đăng nhập Google."`, `syncStatus=disabled`, `0` tệp token; đăng nhập lần 1 → đăng xuất (`0` tệp token) → đăng nhập lại lần 2 thành công.
+  - **Đồng bộ hai chiều & lũy đẳng:** Tạo bộ thẻ + thẻ cá nhân + chấm FSRS + trạm OSCE cá nhân + thẻ Basic liên kết + chấm `osce_start/osce_step/osce_rate` + ghi chú trên `repo-a` (`uploadedEvents=9`, `pendingOutboxCount=0`); `repo-b` kéo đủ không nhân đôi, sửa mặt trước thẻ và ghi chú OSCE đẩy ngược lên Drive; `repo-a` kéo hội tụ và chạy đồng bộ lặp `0` nhân đôi.
+  - **PDF lớn bị gián đoạn mạng:** Nhập tệp PDF hợp lệ `120 MiB` (`125.830.222` byte, `2` trang, `SHA-256` `d9c23dd506b6867d28cbb3f43f25a960f77de2c706d17da2caf338d085dc2ae8`) trên `repo-a`; ngắt mạng giữa lúc tải lên Google Drive thật, quá trình tải tự thăm dò `Content-Range` và phục hồi hoàn tất trong cùng phiên (**`recoveredInSession=true`**, `32` mốc tiến độ `0% → 100%`, khoảng gián đoạn lớn nhất `16,8 s`). `repo-b` tải xuống từ Drive khớp chính xác `125.830.222` byte và khớp `SHA-256` `d9c23dd506b6867d28cbb3f43f25a960f77de2c706d17da2caf338d085dc2ae8`.
+  - **Phục hồi sau khôi phục ZIP & đối chiếu cuối:** Khôi phục `repo-b-pre-edit.zip` (`34.657` byte) đưa trạng thái về `pausedAfterRestore` và chặn `sync_google_run_now`; kiểm chứng thành công cả hai nhánh `sync_resume_after_restore` (nhận tiếp thay đổi mới từ `repo-a`) và `sync_reset_from_drive` (xoay `device_id` mới, tái hiện toàn bộ dữ liệu từ Drive với `0` nhân đôi). Xác minh `CONVERGENCE_100_PERCENT_EXACT=True` giữa SQLite hai kho (`Schema v1`, `integrity_check=ok`, `foreign_key_check` rỗng, `0` outbox chờ gửi) và đăng xuất sạch cả hai kho (`0` tệp secret còn lại trên đĩa; xác nhận thực tế lệnh đăng xuất thu hồi token trên `oauth2.googleapis.com/revoke`). Không ghi email, token hay URL phiên vào báo cáo.
+- **Quyết định PO về Windows Authenticode:** PO chọn phương án **không mua chứng chỉ Authenticode** cho giai đoạn phát hành nội bộ/kho riêng tư; giữ nguyên công cụ ký và cổng `-RequireAuthenticode` trong `scripts/` sẵn sàng cho chu kỳ phân phối công khai nếu cần sau này.
+
 ## Đối chiếu lịch sử · 0.2.0 trước R1 · `9f21581`
 
 Giữ `dist-portable/ASH-0.2.0-candidate/` để đối chiếu. [Hướng dẫn hiện tại](../guides/2026-12-14-ui-v2-0.2.0.md) áp dụng cho R1. Đã chạy lại cổng trên tệp gốc với `SLICE4_VERIFY_PASS=True`. Đã so lại mã băm sau đóng gói và kiểm chữ ký v2 của cả hai APK ở thư mục ứng viên. Chưa gắn tag, merge hoặc công bố. Windows chưa ký Authenticode.

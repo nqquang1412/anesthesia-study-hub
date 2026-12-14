@@ -4,7 +4,8 @@ param(
     [string]$WindowsPdfiumPath = 'target\release\pdfium.dll',
     [string]$Arm64ApkPath = '',
     [string]$X64ApkPath = '',
-    [switch]$Qa
+    [switch]$Qa,
+    [switch]$RequireAuthenticode
 )
 
 Set-StrictMode -Version Latest
@@ -74,6 +75,33 @@ try {
     $vendorDll = Join-Path $repoRoot 'src-tauri/vendor/pdfium/win-x64/pdfium.dll'
     if ((Get-FileHash -LiteralPath $portableDll.FullName).Hash -ne (Get-FileHash -LiteralPath $vendorDll).Hash) {
         throw 'Unexpected Windows Portable PDFium binary'
+    }
+    $winExeResolved = if ([System.IO.Path]::IsPathRooted($WindowsExePath)) { $WindowsExePath } else { Join-Path $repoRoot $WindowsExePath }
+    $winSig = Get-AuthenticodeSignature -FilePath $winExeResolved
+    Write-Host "WINDOWS_AUTHENTICODE_STATUS=$($winSig.Status)"
+    if ($winSig.SignerCertificate) {
+        Write-Host "WINDOWS_AUTHENTICODE_THUMBPRINT=$($winSig.SignerCertificate.Thumbprint)"
+    }
+    if ($RequireAuthenticode) {
+        if ($winSig.Status -ne 'Valid') {
+            throw "Windows Authenticode signature required, but Status=$($winSig.Status)"
+        }
+        $signToolCmd = Get-Command signtool.exe -ErrorAction SilentlyContinue
+        $signTool = if ($signToolCmd) {
+            $signToolCmd.Source
+        } else {
+            Get-ChildItem -LiteralPath 'C:\Program Files (x86)\Windows Kits\10\bin' -Filter 'signtool.exe' -Recurse -ErrorAction SilentlyContinue |
+                Where-Object { $_.FullName -match '\\x64\\signtool\.exe$' } |
+                Sort-Object FullName -Descending |
+                Select-Object -First 1 -ExpandProperty FullName
+        }
+        if (-not $signTool) {
+            throw 'signtool.exe not found to verify Windows Authenticode signature'
+        }
+        & $signTool verify /pa /v $winExeResolved
+        if ($LASTEXITCODE -ne 0) {
+            throw "signtool verify /pa failed with exit code $LASTEXITCODE"
+        }
     }
     Invoke-CheckedStep -Label 'cargo test --workspace' -Action {
         cargo test --workspace --locked

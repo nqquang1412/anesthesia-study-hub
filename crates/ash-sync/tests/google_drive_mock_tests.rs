@@ -6,6 +6,7 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, MutexGuard, OnceLock};
 
+use ash_core::backup::{BackupOptions, create_backup_zip, restore_backup_zip};
 use ash_core::db::{
     canonical_json_and_sha256, ensure_sync_device_state, mark_sync_paused_after_restore,
     open_database,
@@ -105,6 +106,53 @@ fn build_test_pdf_bytes(text: &str, title: &str) -> Vec<u8> {
         )
         .as_bytes(),
     );
+    offsets[6] = out.len();
+    out.extend_from_slice(format!("6 0 obj\n<< /Title ({title}) >>\nendobj\n").as_bytes());
+
+    let xref_offset = out.len();
+    out.extend_from_slice(b"xref\n0 7\n0000000000 65535 f \n");
+    for off in offsets.iter().skip(1) {
+        out.extend_from_slice(format!("{off:010} 00000 n \n").as_bytes());
+    }
+    out.extend_from_slice(
+        format!("trailer\n<< /Size 7 /Root 1 0 R /Info 6 0 R >>\nstartxref\n{xref_offset}\n%%EOF\n")
+            .as_bytes(),
+    );
+    out
+}
+
+fn build_large_test_pdf_bytes(text: &str, title: &str, min_bytes: usize) -> Vec<u8> {
+    let mut out = Vec::with_capacity(min_bytes + 4096);
+    out.extend_from_slice(b"%PDF-1.4\n");
+    let mut offsets = [0usize; 7];
+
+    offsets[1] = out.len();
+    out.extend_from_slice(b"1 0 obj\n<< /Type /Catalog /Pages 2 0 R >>\nendobj\n");
+    offsets[2] = out.len();
+    out.extend_from_slice(b"2 0 obj\n<< /Type /Pages /Kids [4 0 R] /Count 1 >>\nendobj\n");
+    offsets[3] = out.len();
+    out.extend_from_slice(
+        b"3 0 obj\n<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>\nendobj\n",
+    );
+    offsets[4] = out.len();
+    out.extend_from_slice(
+        b"4 0 obj\n<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 3 0 R >> >> /Contents 5 0 R >>\nendobj\n",
+    );
+    let stream = format!("BT /F1 18 Tf 72 720 Td ({text}) Tj ET");
+    offsets[5] = out.len();
+    out.extend_from_slice(
+        format!(
+            "5 0 obj\n<< /Length {} >>\nstream\n{stream}\nendstream\nendobj\n",
+            stream.len()
+        )
+        .as_bytes(),
+    );
+
+    let pad_line = format!("% {}\n", "A".repeat(127));
+    while out.len() < min_bytes {
+        out.extend_from_slice(pad_line.as_bytes());
+    }
+
     offsets[6] = out.len();
     out.extend_from_slice(format!("6 0 obj\n<< /Title ({title}) >>\nendobj\n").as_bytes());
 
@@ -1550,4 +1598,651 @@ fn verify_resumed_book(size: usize) {
     assert!(progress.is_sorted());
     assert_eq!(progress.last(), Some(&100));
     assert!(state.files[&result.entry.drive_file_id].bytes == bytes);
+}
+
+#[cfg(windows)]
+fn extract_auth_query_param(url: &str, key: &str) -> String {
+    let query = url.split_once('?').map(|(_, q)| q).unwrap_or_default();
+    let raw = query
+        .split('&')
+        .find_map(|pair| pair.split_once('=').filter(|(k, _)| *k == key).map(|(_, v)| v))
+        .unwrap_or_default();
+    let mut out = Vec::with_capacity(raw.len());
+    let bytes = raw.as_bytes();
+    let mut i = 0;
+    while i < bytes.len() {
+        if bytes[i] == b'%'
+            && i + 2 < bytes.len()
+            && let (Some(h), Some(l)) = (
+                (bytes[i + 1] as char).to_digit(16),
+                (bytes[i + 2] as char).to_digit(16),
+            )
+        {
+            out.push(((h << 4) | l) as u8);
+            i += 3;
+            continue;
+        }
+        out.push(if bytes[i] == b'+' { b' ' } else { bytes[i] });
+        i += 1;
+    }
+    String::from_utf8(out).unwrap()
+}
+
+#[cfg(windows)]
+#[test]
+fn desktop_cancel_loopback_sign_in_then_relogin_and_sync() {
+    use std::io::{Read, Write};
+    use std::net::TcpStream;
+    use std::sync::atomic::{AtomicBool, Ordering};
+    use std::sync::mpsc;
+
+    let now = 1_700_000_000_000;
+    let http = Arc::new(MockDriveHttpClient::new());
+    let cfg = test_config();
+    let store = Arc::new(InMemoryTokenStore::new(None));
+    let mut dev = MockDevice::new(now);
+
+    struct ArcHttp(Arc<MockDriveHttpClient>);
+    impl SyncHttpClient for ArcHttp {
+        fn execute(&self, req: HttpRequest) -> Result<HttpResponse, SyncError> {
+            self.0.execute(req)
+        }
+        fn execute_to_file(
+            &self,
+            req: HttpRequest,
+            dest: &Path,
+            max_bytes: u64,
+        ) -> Result<HttpResponse, SyncError> {
+            self.0.execute_to_file(req, dest, max_bytes)
+        }
+    }
+    struct ArcStore(Arc<InMemoryTokenStore>);
+    impl OAuthTokenStore for ArcStore {
+        fn load(&self) -> Result<Option<SealedOAuthToken>, SyncError> {
+            self.0.load()
+        }
+        fn save(&self, token: &SealedOAuthToken) -> Result<(), SyncError> {
+            self.0.save(token)
+        }
+        fn delete(&self) -> Result<(), SyncError> {
+            self.0.delete()
+        }
+    }
+
+    // Attempt 1: listener opens, handles non-callback 404, then cancels cleanly
+    let (url_tx, url_rx) = mpsc::channel::<String>();
+    let allow_flag = Arc::new(AtomicBool::new(true));
+    let allow_c = Arc::clone(&allow_flag);
+    let http_c = ArcHttp(Arc::clone(&http));
+    let store_c = ArcStore(Arc::clone(&store));
+    let cfg_c = cfg.clone();
+    let handle_cancel = std::thread::spawn(move || {
+        ash_sync::sign_in_desktop_cancelable_with_launcher(
+            &http_c,
+            &cfg_c,
+            &store_c,
+            move |auth_url| {
+                url_tx.send(auth_url.to_string()).unwrap();
+                Ok(())
+            },
+            move |_| allow_c.load(Ordering::Acquire),
+        )
+    });
+
+    let auth_url_1 = url_rx.recv().unwrap();
+    let redirect_1 = extract_auth_query_param(&auth_url_1, "redirect_uri");
+    let port_1: u16 = redirect_1
+        .strip_prefix("http://127.0.0.1:")
+        .unwrap()
+        .split('/')
+        .next()
+        .unwrap()
+        .parse()
+        .unwrap();
+
+    let mut probe = TcpStream::connect(("127.0.0.1", port_1)).unwrap();
+    probe
+        .write_all(b"GET /favicon.ico HTTP/1.1\r\nHost: 127.0.0.1\r\nConnection: close\r\n\r\n")
+        .unwrap();
+    let mut probe_resp = String::new();
+    probe.read_to_string(&mut probe_resp).unwrap();
+    assert!(probe_resp.starts_with("HTTP/1.1 404"));
+
+    allow_flag.store(false, Ordering::Release);
+    let err = handle_cancel.join().unwrap().unwrap_err();
+    assert!(matches!(err, SyncError::OAuthCancelled));
+    assert!(store.load().unwrap().is_none());
+    assert!(TcpStream::connect(("127.0.0.1", port_1)).is_err());
+
+    // Attempt 2: re-login over fresh loopback port, verify 200 HTML + PKCE + Drive sync
+    let (url_tx2, url_rx2) = mpsc::channel::<String>();
+    let http_c2 = ArcHttp(Arc::clone(&http));
+    let store_c2 = ArcStore(Arc::clone(&store));
+    let cfg_c2 = cfg.clone();
+    let handle_ok = std::thread::spawn(move || {
+        ash_sync::sign_in_desktop_cancelable_with_launcher(
+            &http_c2,
+            &cfg_c2,
+            &store_c2,
+            move |auth_url| {
+                url_tx2.send(auth_url.to_string()).unwrap();
+                Ok(())
+            },
+            |_| true,
+        )
+    });
+
+    let auth_url_2 = url_rx2.recv().unwrap();
+    let redirect_2 = extract_auth_query_param(&auth_url_2, "redirect_uri");
+    let state_2 = extract_auth_query_param(&auth_url_2, "state");
+    let port_2: u16 = redirect_2
+        .strip_prefix("http://127.0.0.1:")
+        .unwrap()
+        .split('/')
+        .next()
+        .unwrap()
+        .parse()
+        .unwrap();
+
+    let mut cb_stream = TcpStream::connect(("127.0.0.1", port_2)).unwrap();
+    cb_stream
+        .write_all(
+            format!(
+                "GET /oauth2/callback?code=relogin-code&state={state_2} HTTP/1.1\r\nHost: 127.0.0.1\r\nConnection: close\r\n\r\n"
+            )
+            .as_bytes(),
+        )
+        .unwrap();
+    let mut cb_resp = String::new();
+    cb_stream.read_to_string(&mut cb_resp).unwrap();
+    assert!(cb_resp.starts_with("HTTP/1.1 200 OK"));
+    assert!(cb_resp.contains("Đã kết nối Google Drive thành công"));
+
+    let token = handle_ok.join().unwrap().unwrap();
+    assert_eq!(token.account_email.as_deref(), Some("doctor@anesthesia.local"));
+    assert!(store.load().unwrap().is_some());
+
+    ash_sync::persist_signed_in_device_state(&dev.conn, &token, now + 500).unwrap();
+    create_flashcard(
+        &mut dev.conn,
+        CreateFlashcardInput {
+            deck_id: None,
+            card_type: FlashcardCardType::Basic,
+            front: "Re-login card".into(),
+            back: "Synced after cancel".into(),
+            cloze_template: None,
+            extra_note: None,
+            image_refs: vec![],
+            source_kind: FlashcardSourceKind::Manual,
+            source_ref: None,
+            source_question_id: None,
+            source_highlight_id: None,
+        },
+        now + 600,
+    )
+    .unwrap();
+
+    let client = GoogleDriveClient::new(http.as_ref(), store.as_ref(), cfg);
+    let report = client.sync_now(&mut dev.conn, &dev.layout, now + 700).unwrap();
+    assert!(report.uploaded_events >= 1);
+    let status = client.get_sync_status(&dev.conn).unwrap();
+    assert_eq!(status.sync_status, SyncStatusKind::Ready);
+    assert_eq!(status.pending_outbox_count, 0);
+}
+
+#[test]
+fn drive_two_way_flashcard_and_osce_station_sync_is_idempotent() {
+    use ash_core::resources::{execute, pending};
+    let now = 1_700_000_000_000;
+    let http = MockDriveHttpClient::new();
+    let sa = InMemoryTokenStore::new(Some(valid_sealed_token(now)));
+    let sb = InMemoryTokenStore::new(Some(valid_sealed_token(now)));
+    let ca = GoogleDriveClient::new(&http, &sa, test_config());
+    let cb = GoogleDriveClient::new(&http, &sb, test_config());
+    let mut a = MockDevice::new(now);
+    let mut b = MockDevice::new(now);
+
+    let call = |dev: &mut MockDevice, op: &str, item_id: &str, mut req: Value, ts: i64| {
+        req["requestId"] = json!(Uuid::new_v4());
+        req["itemId"] = json!(item_id);
+        let tx = dev.conn.transaction().unwrap();
+        let out = execute(&tx, op, &req, ts, None).unwrap();
+        tx.commit().unwrap();
+        out
+    };
+
+    let manual = create_flashcard(
+        &mut a.conn,
+        CreateFlashcardInput {
+            deck_id: None,
+            card_type: FlashcardCardType::Basic,
+            front: "Liều Propofol khởi mê".into(),
+            back: "1,5 – 2,5 mg/kg".into(),
+            cloze_template: None,
+            extra_note: None,
+            image_refs: vec![],
+            source_kind: FlashcardSourceKind::Manual,
+            source_ref: None,
+            source_question_id: None,
+            source_highlight_id: None,
+        },
+        now + 10,
+    )
+    .unwrap();
+
+    let station_id = Uuid::new_v4().to_string();
+    let body = json!({
+        "kind": "osce",
+        "title": "Xử trí tụt huyết áp sau gây tê tủy sống",
+        "scope": "Sản khoa",
+        "tags": "Spinal",
+        "sources": [{
+            "sourceId": "s1",
+            "title": "Miller",
+            "edition": "10",
+            "author": "Gropper",
+            "checked": "2026-12-14",
+            "version": "2024",
+            "location": "tr. 1200",
+            "rights": "Personal"
+        }],
+        "nodes": [{
+            "id": "n1",
+            "kind": "end",
+            "source": "s1",
+            "prompt": "Xử trí đầu tay?",
+            "answer": "Nghiêng trái, dịch truyền, thuốc vận mạch.",
+            "edges": []
+        }]
+    });
+    let rev = call(
+        &mut a,
+        "resource_save",
+        &station_id,
+        json!({"payload": body, "confirmed": true}),
+        now + 20,
+    )["revisionId"]
+        .as_str()
+        .unwrap()
+        .to_string();
+    call(
+        &mut a,
+        "resource_schedule",
+        &station_id,
+        json!({"enabled": true, "baseRevisionId": rev}),
+        now + 30,
+    );
+
+    ca.sync_now(&mut a.conn, &a.layout, now + 100).unwrap();
+    cb.sync_now(&mut b.conn, &b.layout, now + 200).unwrap();
+
+    let b_cards = list_flashcards(&b.conn, None, 20, 0).unwrap();
+    assert_eq!(b_cards.len(), 2);
+    let b_osce_card = b_cards
+        .iter()
+        .find(|c| c.id != manual.id)
+        .expect("linked OSCE card must sync to device B");
+    let b_detail = call(&mut b, "resource_get", &station_id, json!({}), now + 210);
+    assert_eq!(b_detail["heads"].as_array().unwrap().len(), 1);
+    assert_eq!(b_detail["heads"][0]["revisionId"], rev);
+    assert!(b_detail["due"].is_number());
+
+    // Device B reviews the manual flashcard, runs & rates the scheduled OSCE station, and writes a note
+    let rev_manual = review_flashcard(
+        &mut b.conn,
+        &manual.id,
+        SrsRating::Good,
+        "b-review-manual",
+        Some(3_000),
+        now + 300,
+    )
+    .unwrap();
+    let run = call(
+        &mut b,
+        "osce_start",
+        &station_id,
+        json!({"revisionId": rev, "mode": "scheduled"}),
+        now + 350,
+    );
+    let run_id = run["runId"].as_str().unwrap().to_string();
+    let seq0 = run["seq"].as_i64().unwrap();
+    let run2 = call(
+        &mut b,
+        "osce_step",
+        &station_id,
+        json!({"runId": run_id, "expectedSeq": seq0, "action": "reveal", "elapsed": 2000}),
+        now + 360,
+    );
+    let seq1 = run2["seq"].as_i64().unwrap();
+    let run3 = call(
+        &mut b,
+        "osce_step",
+        &station_id,
+        json!({"runId": run_id, "expectedSeq": seq1, "action": "advance", "mark": "known"}),
+        now + 370,
+    );
+    assert_eq!(run3["status"], "done");
+    let rated = call(
+        &mut b,
+        "osce_rate",
+        &station_id,
+        json!({"runId": run_id, "rating": 4}),
+        now + 400,
+    );
+    let osce_srs_card_id = ash_core::srs::flashcard_card_id(&b_osce_card.id);
+    let rev_osce_card = get_srs_card(&b.conn, &osce_srs_card_id).unwrap().unwrap();
+    assert_eq!(rev_osce_card.due_epoch_ms, rated["due"].as_i64().unwrap());
+    call(
+        &mut b,
+        "resource_note",
+        &station_id,
+        json!({"payload": {"text": "Cần kiểm tra lại liều phenylephrine", "saved": true}}),
+        now + 500,
+    );
+
+    cb.sync_now(&mut b.conn, &b.layout, now + 600).unwrap();
+    ca.sync_now(&mut a.conn, &a.layout, now + 700).unwrap();
+
+    // Two extra full round-trips must be strictly idempotent
+    for step in 0..2 {
+        let ts = now + 1_000 + step * 500;
+        ca.sync_now(&mut a.conn, &a.layout, ts).unwrap();
+        cb.sync_now(&mut b.conn, &b.layout, ts + 100).unwrap();
+    }
+
+    for dev in [&a, &b] {
+        let cards = list_flashcards(&dev.conn, None, 20, 0).unwrap();
+        assert_eq!(cards.len(), 2);
+        let s_manual = get_srs_card(&dev.conn, &rev_manual.card.card_id).unwrap().unwrap();
+        let s_osce = get_srs_card(&dev.conn, &osce_srs_card_id).unwrap().unwrap();
+        assert_eq!(s_manual.reps, rev_manual.card.reps);
+        assert_eq!(s_manual.due_epoch_ms, rev_manual.card.due_epoch_ms);
+        assert_eq!(s_osce.reps, rev_osce_card.reps);
+        assert_eq!(s_osce.due_epoch_ms, rev_osce_card.due_epoch_ms);
+        let log_count: i64 = dev
+            .conn
+            .query_row("SELECT COUNT(*) FROM srs_review_logs", [], |r| r.get(0))
+            .unwrap();
+        assert_eq!(log_count, 2);
+        assert!(pending(&dev.conn).unwrap().is_empty());
+        let st = GoogleDriveClient::new(&http, &sa, test_config())
+            .get_sync_status(&dev.conn)
+            .unwrap();
+        assert_eq!(st.pending_outbox_count, 0);
+    }
+
+    let a_detail = call(&mut a, "resource_get", &station_id, json!({}), now + 3_000);
+    let b_detail_final = call(&mut b, "resource_get", &station_id, json!({}), now + 3_000);
+    for detail in [&a_detail, &b_detail_final] {
+        assert_eq!(detail["heads"].as_array().unwrap().len(), 1);
+        assert_eq!(detail["notes"].as_array().unwrap().len(), 1);
+        assert_eq!(
+            detail["notes"][0]["payload"],
+            json!({"text": "Cần kiểm tra lại liều phenylephrine", "saved": true})
+        );
+    }
+}
+
+#[test]
+fn drive_interrupted_pdf_upload_resumes_and_downloads_with_matching_sha256() {
+    let now = 1_700_000_000_000;
+    let http = MockDriveHttpClient::new();
+    let sa = InMemoryTokenStore::new(Some(valid_sealed_token(now)));
+    let sb = InMemoryTokenStore::new(Some(valid_sealed_token(now)));
+    let ca = GoogleDriveClient::new(&http, &sa, test_config());
+    let cb = GoogleDriveClient::new(&http, &sb, test_config());
+    let mut a = MockDevice::new(now);
+    let mut b = MockDevice::new(now);
+
+    let pdf_path = a._root.path().join("resumed_5mib_guide.pdf");
+    let raw_pdf = build_large_test_pdf_bytes("Airway chapter 1", "Resumable Guide", 5_200_000);
+    assert!(raw_pdf.len() >= 5_200_000);
+    fs::write(&pdf_path, &raw_pdf).unwrap();
+
+    let guard = acquire_pdf_engine();
+    let imported = register_imported_pdf_in_library(
+        &mut a.conn,
+        &a.layout,
+        &guard.engine,
+        Uuid::new_v4(),
+        &pdf_path,
+        Some("resumed_5mib_guide.pdf"),
+        now + 50,
+    )
+    .unwrap();
+
+    http.state.lock().unwrap().interrupt = true;
+    let prepared = ca.prepare_book_upload(&a.conn, &a.layout, &imported.book.id, now + 100).unwrap();
+    let mut progress = Vec::new();
+    let out = ca
+        .execute_book_upload_with_progress(&prepared, now + 150, |p| progress.push(p))
+        .unwrap();
+    ca.commit_book_upload(&a.conn, &prepared, &out, now + 200).unwrap();
+
+    assert!(http.state.lock().unwrap().probes >= 1);
+    assert_eq!(progress.first(), Some(&0));
+    assert_eq!(progress.last(), Some(&100));
+    assert!(progress.is_sorted());
+
+    let remote_books = cb.list_remote_books(&b.conn, now + 300).unwrap();
+    assert_eq!(remote_books.len(), 1);
+    assert_eq!(remote_books[0].drive_file_id, out.entry.drive_file_id);
+
+    let downloaded = cb
+        .download_book_pdf(
+            &mut b.conn,
+            &b.layout,
+            &guard.engine,
+            &remote_books[0].drive_file_id,
+            now + 400,
+        )
+        .unwrap();
+    assert_eq!(downloaded.book.file_sha256, imported.book.file_sha256);
+    let b_disk_bytes = fs::read(b.layout.root.join(&downloaded.book.file_rel_path)).unwrap();
+    assert_eq!(b_disk_bytes, raw_pdf);
+}
+
+#[test]
+fn backup_restore_pauses_drive_then_resumes_or_resets_cleanly() {
+    use ash_core::resources::{execute, pending};
+    let now = 1_700_000_000_000;
+    let http = MockDriveHttpClient::new();
+    let cfg = test_config();
+
+    let mut a = MockDevice::new(now);
+    let sa = InMemoryTokenStore::new(Some(valid_sealed_token(now)));
+    let ca = GoogleDriveClient::new(&http, &sa, cfg.clone());
+
+    let fc_initial = create_flashcard(
+        &mut a.conn,
+        CreateFlashcardInput {
+            deck_id: None,
+            card_type: FlashcardCardType::Basic,
+            front: "Before backup card".into(),
+            back: "Included in ZIP".into(),
+            cloze_template: None,
+            extra_note: None,
+            image_refs: vec![],
+            source_kind: FlashcardSourceKind::Manual,
+            source_ref: None,
+            source_question_id: None,
+            source_highlight_id: None,
+        },
+        now + 10,
+    )
+    .unwrap();
+
+    let station_id = Uuid::new_v4().to_string();
+    let station_body = json!({
+        "kind": "osce",
+        "title": "Backup OSCE station",
+        "scope": "Tổng hợp",
+        "tags": "Backup",
+        "sources": [{
+            "sourceId": "s1",
+            "title": "Miller",
+            "edition": "10",
+            "author": "Gropper",
+            "checked": "2026-12-14",
+            "version": "2024",
+            "location": "tr. 1",
+            "rights": "Personal"
+        }],
+        "nodes": [{
+            "id": "n1",
+            "kind": "end",
+            "source": "s1",
+            "prompt": "Prompt",
+            "answer": "Answer",
+            "edges": []
+        }]
+    });
+    {
+        let tx = a.conn.transaction().unwrap();
+        execute(
+            &tx,
+            "resource_save",
+            &json!({
+                "requestId": Uuid::new_v4(),
+                "itemId": station_id,
+                "payload": station_body,
+                "confirmed": true
+            }),
+            now + 20,
+            None,
+        )
+        .unwrap();
+        tx.commit().unwrap();
+    }
+
+    ca.sync_now(&mut a.conn, &a.layout, now + 100).unwrap();
+    let backup_zip = a._root.path().join("pre_restore_snapshot.zip");
+    create_backup_zip(
+        &a.conn,
+        &a.layout,
+        &backup_zip,
+        BackupOptions::default(),
+        "2026-12-14T00:00:00Z",
+    )
+    .unwrap();
+
+    // Another device pushes a new card onto Drive after the backup was taken
+    let mut remote_dev = MockDevice::new(now);
+    let sr = InMemoryTokenStore::new(Some(valid_sealed_token(now)));
+    let cr = GoogleDriveClient::new(&http, &sr, cfg.clone());
+    let fc_remote = create_flashcard(
+        &mut remote_dev.conn,
+        CreateFlashcardInput {
+            deck_id: None,
+            card_type: FlashcardCardType::Basic,
+            front: "Remote post-backup card".into(),
+            back: "Must arrive on resume or reset".into(),
+            cloze_template: None,
+            extra_note: None,
+            image_refs: vec![],
+            source_kind: FlashcardSourceKind::Manual,
+            source_ref: None,
+            source_question_id: None,
+            source_highlight_id: None,
+        },
+        now + 200,
+    )
+    .unwrap();
+    cr.sync_now(&mut remote_dev.conn, &remote_dev.layout, now + 250)
+        .unwrap();
+
+    // Prepare two restored copies: one takes resume_after_restore, the other reset_from_drive
+    let prepare_restored = |tag: &str| {
+        let mut dev = MockDevice::new(now);
+        let fc_local_unsynced = create_flashcard(
+            &mut dev.conn,
+            CreateFlashcardInput {
+                deck_id: None,
+                card_type: FlashcardCardType::Basic,
+                front: format!("Unsynced {tag}"),
+                back: "Should be replaced by restore".into(),
+                cloze_template: None,
+                extra_note: None,
+                image_refs: vec![],
+                source_kind: FlashcardSourceKind::Manual,
+                source_ref: None,
+                source_question_id: None,
+                source_highlight_id: None,
+            },
+            now + 300,
+        )
+        .unwrap();
+        let db_path = dev.layout.db_path();
+        drop(dev.conn);
+        restore_backup_zip(&dev.layout, &backup_zip).unwrap();
+        dev.conn = open_database(&db_path, &dev.layout.backups_dir).unwrap();
+        assert!(get_flashcard(&dev.conn, &fc_local_unsynced.id).unwrap().is_none());
+        assert!(mark_sync_paused_after_restore(&dev.conn, now + 400).unwrap());
+        dev
+    };
+
+    // Branch 1: pausedAfterRestore blocks sync & book ops with 0 HTTP requests, then resumes
+    let mut dev_resume = prepare_restored("resume");
+    let store_resume = InMemoryTokenStore::new(Some(valid_sealed_token(now)));
+    let client_resume = GoogleDriveClient::new(&http, &store_resume, cfg.clone());
+    assert_eq!(
+        client_resume.get_sync_status(&dev_resume.conn).unwrap().sync_status,
+        SyncStatusKind::PausedAfterRestore
+    );
+    let http_before = http.request_count();
+    assert!(matches!(
+        client_resume.sync_now(&mut dev_resume.conn, &dev_resume.layout, now + 410),
+        Err(SyncError::PausedAfterRestore)
+    ));
+    assert!(matches!(
+        client_resume.list_remote_books(&dev_resume.conn, now + 420),
+        Err(SyncError::PausedAfterRestore)
+    ));
+    assert_eq!(http.request_count(), http_before);
+
+    client_resume
+        .resume_after_restore(&dev_resume.conn, now + 430)
+        .unwrap();
+    client_resume
+        .sync_now(&mut dev_resume.conn, &dev_resume.layout, now + 440)
+        .unwrap();
+    assert_eq!(
+        client_resume.get_sync_status(&dev_resume.conn).unwrap().sync_status,
+        SyncStatusKind::Ready
+    );
+    assert_eq!(list_flashcards(&dev_resume.conn, None, 20, 0).unwrap().len(), 2);
+    assert!(get_flashcard(&dev_resume.conn, &fc_initial.id).unwrap().is_some());
+    assert!(get_flashcard(&dev_resume.conn, &fc_remote.id).unwrap().is_some());
+
+    // Branch 2: reset_from_drive rotates device_id and converges cleanly
+    let mut dev_reset = prepare_restored("reset");
+    let store_reset = InMemoryTokenStore::new(Some(valid_sealed_token(now)));
+    let client_reset = GoogleDriveClient::new(&http, &store_reset, cfg);
+    let old_dev_id = client_reset
+        .get_sync_status(&dev_reset.conn)
+        .unwrap()
+        .device_id;
+    client_reset
+        .reset_from_drive(&mut dev_reset.conn, &dev_reset.layout, now + 500)
+        .unwrap();
+    let st_reset = client_reset.get_sync_status(&dev_reset.conn).unwrap();
+    assert_ne!(st_reset.device_id, old_dev_id);
+    assert_eq!(st_reset.sync_status, SyncStatusKind::Ready);
+    assert_eq!(st_reset.pending_outbox_count, 0);
+    assert!(pending(&dev_reset.conn).unwrap().is_empty());
+    assert_eq!(list_flashcards(&dev_reset.conn, None, 20, 0).unwrap().len(), 2);
+    assert!(get_flashcard(&dev_reset.conn, &fc_initial.id).unwrap().is_some());
+    assert!(get_flashcard(&dev_reset.conn, &fc_remote.id).unwrap().is_some());
+
+    let tx_chk = dev_reset.conn.transaction().unwrap();
+    let res_get = execute(
+        &tx_chk,
+        "resource_get",
+        &json!({"requestId": Uuid::new_v4(), "itemId": station_id}),
+        now + 510,
+        None,
+    )
+    .unwrap();
+    tx_chk.commit().unwrap();
+    assert_eq!(res_get["heads"].as_array().unwrap().len(), 1);
 }

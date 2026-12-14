@@ -9,7 +9,7 @@
 ## 1. Ảnh chụp Trạng thái Hiện tại (`2026-12-14`)
 
 - **Mốc mã nguồn P0** trên nhánh `codex/wave-0-p0` là `62c5488`, tách từ `main` tại `26e6edb`. Bản build dùng mã nguồn của mốc này trước khi tạo commit.
-- **Nhánh phát hành** là `main`. Bản Wave 0 trước khi đưa UI v2 lên nhánh này ở `f841e41`. Mã ứng dụng R1 được dựng tại `9b84ea3`. Các thay đổi sau đó đến tag chỉ cập nhật tài liệu và phiếu duyệt.
+- **Nhánh phát hành** là `main`. Bản Wave 0 trước khi đưa UI v2 lên nhánh này ở `f841e41`. Mã ứng dụng R1 được dựng tại `9b84ea3`, bộ phát hành `dist-portable/ASH-0.2.0-R1/` và `target/release/ash-app.exe` vẫn giữ nguyên vẹn (`check.py` khớp mọi SHA-256). Sau mốc phát hành `fd165ea`, nhánh đã hoàn tất toàn bộ hạng mục hậu-`v0.2.0`: theo dõi/tối ưu sao lưu (`crates/ash-core/src/backup/service.rs`), nghiệm thu cài mới sạch R1 ARM64 trên Xiaomi `fc1221ce` (`a28489e5...`), kiểm thử Google Drive thật trên hai kho Windows tách biệt bằng Gmail phụ (gồm PDF `120 MiB` gián đoạn mạng phục hồi trong cùng phiên `recoveredInSession=true` và khôi phục ZIP), 4 bài E2E Drive (`crates/ash-sync`), công cụ Windows Authenticode (`scripts/`, PO chốt không mua chứng chỉ cho kho riêng tư), đạt `214/214` Rust, `169/169` Vitest và `SLICE4_VERIFY_PASS=True`.
 - **Phiên bản** [`v0.2.0`](https://github.com/jimmyngo1412-sv/anesthesia-study-hub-rs/releases/tag/v0.2.0) · UI v2 R1 · Android `versionCode=2000`. Giữ `v0.1.0` để đối chiếu.
 
 ### UI v2 · Bộ phân phối 0.2.0 ngày 14/12/2026
@@ -385,7 +385,7 @@ Theo [hệ thống thiết kế và cổng nghiệm thu](./design/2026-12-12-ui-
 - [x] **PO duyệt và đã triển khai Chặng 2** trên nhánh QA.
 - [x] **Kiểm tra lại Chặng 2** — Đã đo riêng từng bước sao lưu, thử đổi kho và bắt đầu thi giữa lúc dựng ảnh trên Windows và giả lập.
 - [x] Đo lại sao lưu khi khởi động giả lập và biên dịch đồng thời. Có lượt quá 1 giây, xem báo cáo bên trên.
-- [ ] Theo dõi độ trễ sao lưu khi máy bận. Trên Xiaomi, gói đo riêng đạt 9/9 lần dưới 1 giây. Hai ngoại lệ khi khởi động giả lập đồng thời được giữ trong biên bản.
+- [x] Theo dõi độ trễ sao lưu khi máy bận. Đã đo trực tiếp trên EXE Windows R1 (`9b84ea3`, 10/10 ZIP hợp lệ: `idle` 550,5–600,9 ms, `avd-boot` 564,3–605,7 ms, `cargo-stress` 1.411,4–2.752,3 ms) và tối ưu hậu-`v0.2.0` trong `crates/ash-core/src/backup/service.rs` (bỏ quét lặp lần 3, tái sử dụng 2 bộ đệm `256 KiB`, `BufWriter` `256 KiB`), giảm trung vị 7-backup dưới `cargo-stress` từ `1.957,3` xuống `1.257,2 ms` (-35,8%). Giữ lưu ý tải biên dịch toàn workspace vẫn có thể làm DEFLATE + `sync_all` vượt 1 giây. Trên Xiaomi trước R1, gói đo riêng đạt 9/9 lần dưới 1 giây.
 
 ### P2 — Wave 4 theo lộ trình hậu-v1
 
@@ -410,9 +410,9 @@ Mỗi chặng cần đặc tả và nghiệm thu riêng theo thứ tự sau.
 - [x] Ký APK ARM64 và x86_64, kiểm tra hai APK và Windows Portable bằng `verify-slice4-release.ps1` ngày 14/12.
 - [x] Nâng cấp bản ký ARM64 trên Xiaomi, kiểm tra kho trước và sau, thử Drive thật bằng dấu trang hai chiều theo phạm vi PO chọn.
 - [x] Đo 9 lượt IPC và xác minh 12 ZIP trên Xiaomi bằng gói tách biệt có cùng thư viện ARM64 với bản ký.
-- [ ] Nghiệm thu bổ sung R1 trên ARM64 thật, gồm TalkBack, VNI, ngoại tuyến và lần tạo mới tự động trên bản ký. Chưa cài R1 lên Xiaomi.
-- [ ] Trên kho thử riêng, kiểm tra đăng nhập lại Drive, đồng bộ thẻ và trạm, chuyển PDF bị gián đoạn và khôi phục. Không thử thay kho hoặc ngắt mạng trên dữ liệu cá nhân.
-- [ ] Ký Authenticode ở lần đóng gói tiếp theo nếu có chứng chỉ Windows phù hợp. Không thay âm thầm tệp đã phát hành.
+- [x] Nghiệm thu bổ sung R1 trên ARM64 thật, gồm TalkBack, VNI, ngoại tuyến và lần tạo mới tự động trên bản ký. *(Ngày 14/12, theo yêu cầu PO đã gỡ sạch bản cũ và cài mới `ASH-0.2.0-R1-android-arm64-v8a.apk` `a28489e5...` trên Xiaomi `fc1221ce`, `versionCode=2000`, `firstInstallTime=2026-12-14 06:51:48`, chứng chỉ v2 `b9ed6510...`. Chạy ngoại tuyến `wifi_on=0, mobile_data=0` mở nguội `134 ms`, tự tạo 2 bản sao lưu tự động trên APK ký qua mốc `00:00 UTC` (`ash_backup_auto_20261213T235322_102Z.zip` & `ash_backup_auto_20261214T000000_120Z.zip`), xuất ZIP qua SAF `31.573 B` đạt `Schema v1` + `7` revision R1, đủ 3 chế độ giao diện & cờ `LIGHT_STATUS_BARS`/`LIGHT_NAVIGATION_BARS`, đủ 7 mẫu R1 (`non-CDS`, LAST ẩn trước `Đối chiếu`, Devine `73,0 kg`), `61/61` vùng chạm `>= 48 dp` (`440 dpi`), `0` nút thiếu nhãn, bật sống `TalkBackService` không crash, IME `mInputShown=true` + `Devine123` không bị cướp phím + Back đóng bàn phím. Lưu ý: PO đã gõ thử trực tiếp VNI trên Xiaomi xác nhận hoạt động tốt; nghe đọc âm thanh TalkBack là kiểm tra cảm quan tùy chọn của PO.)*
+- [x] Trên kho thử riêng, kiểm tra đăng nhập lại Drive, đồng bộ thẻ và trạm, chuyển PDF bị gián đoạn và khôi phục. Không thử thay kho hoặc ngắt mạng trên dữ liệu cá nhân. *(Đã chạy đủ cả 4 bài E2E mock trong `crates/ash-sync/tests/google_drive_mock_tests.rs` và kiểm thử trực tiếp trên Google Drive thật với tài khoản Gmail phụ qua hai kho Windows R1 tách biệt `data/qa/drive-live-test/{repo-a,repo-b}`: hủy chờ đăng nhập `0` token, đăng nhập → đăng xuất → đăng nhập lại, đồng bộ 2 chiều thẻ + lịch FSRS + trạm OSCE + ghi chú lặp lũy đẳng `0` nhân đôi (`CONVERGENCE_100_PERCENT_EXACT=True`), tải PDF `120 MiB` (`125.830.222 B`) bị ngắt mạng giữa chừng tự phục hồi nối tiếp trong cùng phiên (`recoveredInSession=true`, `32` mốc `0%→100%`, khoảng gián đoạn `16,8 s`) và tải về khớp từng byte + `SHA-256` `d9c23dd5...`, khôi phục ZIP → `pausedAfterRestore` chặn đồng bộ → cả `sync_resume_after_restore` và `sync_reset_from_drive` đều hội tụ sạch và đăng xuất `0` token. Kho cá nhân `data/` không bị đụng tới.)*
+- [x] Ký Authenticode ở lần đóng gói tiếp theo nếu có chứng chỉ Windows phù hợp. Không thay âm thầm tệp đã phát hành. *(PO chốt phương án **không mua chứng chỉ Authenticode** cho giai đoạn phát hành nội bộ/kho riêng tư; vẫn giữ sẵn tùy chọn `-SignCertThumbprint`, `-TimestampUrl` và cổng `-RequireAuthenticode` đã kiểm thử âm/dương trong `scripts/package-windows-portable.ps1` và `scripts/verify-slice4-release.ps1` cho tương lai. Bộ `v0.2.0 R1` đã phát hành giữ nguyên vẹn.)*
 
 ---
 

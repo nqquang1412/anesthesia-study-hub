@@ -926,3 +926,113 @@ fn daily_auto_backup_is_idempotent_per_utc_day_and_retains_seven_newest_copies()
     assert!(entries[0].created_at_utc > entries[6].created_at_utc);
     assert!(entries.iter().all(|e| !e.includes_pdfs));
 }
+
+#[test]
+fn daily_auto_backup_with_snapshot_prunes_and_reports_exact_verified_count() {
+    use ash_core::backup::{ensure_daily_auto_backup_with_snapshot, snapshot_database_for_backup};
+    let tmp = tempfile::tempdir().unwrap();
+    let (layout, conn, _, _) = setup_populated_store(tmp.path());
+
+    let base_ms = 1_796_000_000_000i64;
+    let day_ms = 86_400_000i64;
+    for day in 0..9 {
+        let ts = base_ms + day * day_ms;
+        let first = ensure_daily_auto_backup_with_snapshot(&layout, ts, 7, |snap| {
+            snapshot_database_for_backup(&conn, snap)
+        })
+        .unwrap();
+        assert!(first.created, "expected backup created on day {day}");
+        let expected_pruned = usize::from(day >= 7);
+        let expected_verified = (day as usize + 1).min(7);
+        assert_eq!(first.pruned_count, expected_pruned, "day {day} pruned_count");
+        assert_eq!(first.verified_count, expected_verified, "day {day} verified_count");
+
+        let repeat = ensure_daily_auto_backup_with_snapshot(&layout, ts + 3_600_000, 7, |snap| {
+            snapshot_database_for_backup(&conn, snap)
+        })
+        .unwrap();
+        assert!(!repeat.created, "repeat on day {day} must be a no-op");
+        assert_eq!(repeat.pruned_count, 0);
+        assert_eq!(repeat.verified_count, expected_verified);
+    }
+
+    let entries = list_verified_backups(&layout.backups_dir).unwrap();
+    assert_eq!(entries.len(), 7);
+    assert!(entries[0].created_at_utc > entries[6].created_at_utc);
+}
+
+#[test]
+#[ignore = "manual benchmark reading ASH_BENCH_DATA_DIR"]
+fn bench_daily_auto_backup_from_env() {
+    use ash_core::backup::{ensure_daily_auto_backup_with_snapshot, snapshot_database_for_backup};
+    use std::time::Instant;
+
+    let root = std::env::var_os("ASH_BENCH_DATA_DIR")
+        .expect("ASH_BENCH_DATA_DIR must point to isolated QA project root");
+    let layout = resolve_windows_data_root(Path::new(&root)).unwrap();
+    let conn = open_database(&layout.db_dir.join("anesthesia.sqlite"), &layout.backups_dir).unwrap();
+    let clear_backups = || {
+        for entry in fs::read_dir(&layout.backups_dir).unwrap() {
+            let p = entry.unwrap().path();
+            if p.is_file() {
+                fs::remove_file(p).unwrap();
+            }
+        }
+    };
+
+    let base_ms = 1_796_000_000_000i64;
+    let day_ms = 86_400_000i64;
+    let mut zero_ms = Vec::with_capacity(3);
+    let mut bytes = 0u64;
+    let mut sha = String::new();
+    for i in 0..3 {
+        clear_backups();
+        let t0 = Instant::now();
+        let out = ensure_daily_auto_backup_with_snapshot(&layout, base_ms + i * day_ms, 7, |snap| {
+            snapshot_database_for_backup(&conn, snap)
+        })
+        .unwrap();
+        let elapsed_ms = t0.elapsed().as_secs_f64() * 1000.0;
+        assert!(out.created);
+        assert_eq!(out.verified_count, 1);
+        let b = out.backup.unwrap();
+        assert!(inspect_backup_zip(&b.archive_path).is_ok());
+        bytes = b.archive_bytes;
+        sha = b.archive_sha256;
+        zero_ms.push((elapsed_ms * 10.0).round() / 10.0);
+    }
+
+    clear_backups();
+    for d in 10..17 {
+        let out = ensure_daily_auto_backup_with_snapshot(&layout, base_ms + d * day_ms, 7, |snap| {
+            snapshot_database_for_backup(&conn, snap)
+        })
+        .unwrap();
+        assert!(out.created);
+    }
+    let mut seven_ms = Vec::with_capacity(3);
+    for i in 0..3 {
+        let t0 = Instant::now();
+        let out = ensure_daily_auto_backup_with_snapshot(
+            &layout,
+            base_ms + (20 + i) * day_ms,
+            7,
+            |snap| snapshot_database_for_backup(&conn, snap),
+        )
+        .unwrap();
+        let elapsed_ms = t0.elapsed().as_secs_f64() * 1000.0;
+        assert!(out.created);
+        assert_eq!(out.pruned_count, 1);
+        assert_eq!(out.verified_count, 7);
+        let b = out.backup.unwrap();
+        assert!(inspect_backup_zip(&b.archive_path).is_ok());
+        bytes = b.archive_bytes;
+        sha = b.archive_sha256;
+        seven_ms.push((elapsed_ms * 10.0).round() / 10.0);
+    }
+    clear_backups();
+
+    println!(
+        "BENCH_RESULT {{\"zero_existing_ms\":{zero_ms:?},\"seven_existing_ms\":{seven_ms:?},\"bytes\":{bytes},\"sha256\":\"{sha}\"}}"
+    );
+}

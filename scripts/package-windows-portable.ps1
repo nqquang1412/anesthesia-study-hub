@@ -4,7 +4,10 @@ param(
     [string]$ProjectRoot = '',
     [switch]$Build,
     [switch]$CreateDesktopShortcut,
-    [switch]$CreateStartMenuShortcut
+    [switch]$CreateStartMenuShortcut,
+    [string]$SignCertThumbprint = '',
+    [string]$TimestampUrl = 'http://timestamp.digicert.com',
+    [switch]$RequireAuthenticode
 )
 
 Set-StrictMode -Version Latest
@@ -71,6 +74,75 @@ $exeDest = Join-Path $resolvedOutputDir 'ash-app.exe'
 $pdfiumDest = Join-Path $resolvedOutputDir 'pdfium.dll'
 Copy-Item -LiteralPath $exeSrc -Destination $exeDest -Force
 Copy-Item -LiteralPath $pdfiumSrc -Destination $pdfiumDest -Force
+
+function Find-WindowsSignTool {
+    $cmd = Get-Command signtool.exe -ErrorAction SilentlyContinue
+    if ($cmd) { return $cmd.Source }
+    $kitsRoot = 'C:\Program Files (x86)\Windows Kits\10\bin'
+    if (Test-Path -LiteralPath $kitsRoot -PathType Container) {
+        $found = Get-ChildItem -LiteralPath $kitsRoot -Filter 'signtool.exe' -Recurse -ErrorAction SilentlyContinue |
+            Where-Object { $_.FullName -match '\\x64\\signtool\.exe$' } |
+            Sort-Object FullName -Descending |
+            Select-Object -First 1
+        if ($found) { return $found.FullName }
+    }
+    return $null
+}
+
+$cleanThumb = ($SignCertThumbprint -replace '\s+', '').ToUpperInvariant()
+$signTool = $null
+if (-not [string]::IsNullOrWhiteSpace($cleanThumb)) {
+    if ($cleanThumb -notmatch '^[0-9A-F]{40}$') {
+        throw 'SignCertThumbprint must be a 40-character hexadecimal SHA-1 certificate thumbprint.'
+    }
+    $now = Get-Date
+    $certMatch = $null
+    foreach ($store in @('Cert:\CurrentUser\My', 'Cert:\LocalMachine\My')) {
+        $certMatch = Get-ChildItem -Path $store -CodeSigningCert -ErrorAction SilentlyContinue |
+            Where-Object {
+                $_.Thumbprint.ToUpperInvariant() -eq $cleanThumb -and
+                $_.HasPrivateKey -and
+                $_.NotAfter -gt $now
+            } |
+            Select-Object -First 1
+        if ($certMatch) { break }
+    }
+    if (-not $certMatch) {
+        throw "No valid non-expired code-signing certificate with private key found for thumbprint $cleanThumb"
+    }
+    $signTool = Find-WindowsSignTool
+    if (-not $signTool) {
+        throw 'signtool.exe not found on PATH or under Windows Kits 10 x64.'
+    }
+    $signArgs = @('sign', '/fd', 'SHA256', '/sha1', $cleanThumb)
+    if (-not [string]::IsNullOrWhiteSpace($TimestampUrl)) {
+        $signArgs += @('/tr', $TimestampUrl, '/td', 'SHA256')
+    }
+    $signArgs += $exeDest
+    & $signTool @signArgs
+    if ($LASTEXITCODE -ne 0) {
+        throw "signtool sign failed with exit code $LASTEXITCODE"
+    }
+}
+
+$sig = Get-AuthenticodeSignature -FilePath $exeDest
+Write-Output "AUTHENTICODE_STATUS=$($sig.Status)"
+if ($sig.SignerCertificate) {
+    Write-Output "AUTHENTICODE_SIGNER_THUMBPRINT=$($sig.SignerCertificate.Thumbprint)"
+}
+if ($RequireAuthenticode -or -not [string]::IsNullOrWhiteSpace($cleanThumb)) {
+    if ($sig.Status -ne 'Valid') {
+        throw "Authenticode signature check failed for $($exeDest): Status=$($sig.Status)"
+    }
+    if (-not $signTool) { $signTool = Find-WindowsSignTool }
+    if (-not $signTool) {
+        throw 'signtool.exe is required to verify Authenticode trust.'
+    }
+    & $signTool verify /pa $exeDest
+    if ($LASTEXITCODE -ne 0) {
+        throw "signtool verify /pa failed with exit code $LASTEXITCODE"
+    }
+}
 
 $rootMarkerPath = Join-Path $resolvedOutputDir 'ash-project-root.txt'
 [System.IO.File]::WriteAllText($rootMarkerPath, $resolvedProjectRoot, [System.Text.UTF8Encoding]::new($false))
