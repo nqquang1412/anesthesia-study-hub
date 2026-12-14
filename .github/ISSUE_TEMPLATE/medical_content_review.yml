@@ -1,0 +1,59 @@
+name: "Rà soát nội dung y khoa (Medical Content Review)"
+description: "Kiểm định, hiệu chỉnh hoặc bổ sung ngân hàng câu hỏi, flashcard, OSCE và tài liệu tham chiếu PDF"
+title: "[Medical]: "
+labels:
+  - "type:medical-content"
+body:
+  - type: markdown
+    attributes:
+      value: |
+        ### Quy chuẩn nội dung y khoa & An toàn dữ liệu (`non-CDS`)
+        - Mọi nội dung chỉ phục vụ **học tập y khoa chuyên ngành Gây mê Hồi sức** (`non-CDS`), không dùng để hỗ trợ quyết định lâm sàng trực tiếp trên bệnh nhân.
+        - Giữ nguyên tính bất biến của **`question_revisions`**: sửa đổi câu hỏi phải tạo revision mới, không ghi đè phá hủy lịch sử ôn tập của người học.
+        - **Zero-PHI:** Không đưa hồ sơ bệnh nhân thực tế hay dữ liệu định danh cá nhân vào nội dung hoặc issue này.
+
+  - type: input
+    id: target_item
+    attributes:
+      label: "Mã câu hỏi / Flashcard / Sách PDF liên quan"
+      description: "Ghi rõ ID câu hỏi, revision, tên gói học liệu GMHS hoặc trang PDF nguồn"
+      placeholder: "Ví dụ: GMHS-v1 / QID-... / Miller Chap. 42 tr. 1210"
+    validations:
+      required: true
+
+  - type: textarea
+    id: review_details
+    attributes:
+      label: "Nội dung cần hiệu chỉnh / Rà soát chuyên môn"
+      description: "Nêu rõ điểm chưa chính xác, mâu thuẫn giải thích, liều lượng/thuật ngữ cần cập nhật hoặc đề xuất mới"
+    validations:
+      required: true
+
+  - type: textarea
+    id: medical_references
+    attributes:
+      label: "Nguồn y văn / Guideline trích dẫn"
+      description: "Bắt buộc trích dẫn sách giáo khoa, guideline chuẩn (ASA, ESAIC, Miller's, Barash, Morgan & Mikhail...) và số trang"
+    validations:
+      required: true
+
+  - type: input
+    id: package_sha256
+    attributes:
+      label: "SHA-256 gói học liệu / tài liệu đối chiếu (tùy chọn)"
+      description: "Dán checksum SHA-256 nếu rà soát gói dữ liệu GMHS hoặc tệp PDF chuẩn"
+      placeholder: "Không bắt buộc nếu rà soát câu hỏi đơn lẻ"
+    validations:
+      required: false
+
+  - type: checkboxes
+    id: compliance_checks
+    attributes:
+      label: "Xác nhận tuân thủ bắt buộc"
+      options:
+        - label: "Tuân thủ nguyên tắc `non-CDS` (chỉ phục vụ học tập và ôn thi)"
+          required: true
+        - label: "Bảo toàn tính bất biến `question_revisions` và tương thích ngược `SQLite Schema v1`"
+          required: true
+        - label: "Zero-PHI: không chứa dữ liệu bệnh nhân thật hay bí mật hệ thống"
+          required: true

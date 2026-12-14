@@ -1,0 +1,61 @@
+name: "Đề xuất tính năng / Đặc tả (Feature Spec)"
+description: "Đề xuất tính năng mới hoặc cải tiến trải nghiệm học tập Gây mê Hồi sức"
+title: "[Feature]: "
+labels:
+  - "type:feature"
+body:
+  - type: markdown
+    attributes:
+      value: |
+        ### Nguyên tắc kiến trúc bắt buộc
+        Mọi đề xuất phải bảo toàn tính chất **học tập ngoại tuyến 100%** (`0` CDN/font ngoài), giữ nguyên nguyên tắc **`non-CDS`** (không chẩn đoán/kê đơn lâm sàng), tương thích ngược **`SQLite Schema v1`** (`user_version = 1`) + tính bất biến **`question_revisions`**, và an toàn cho bộ gõ **tiếng Việt (`Telex`/`VNI`)**.
+
+  - type: textarea
+    id: problem_goal
+    attributes:
+      label: "Vấn đề cần giải quyết & Mục tiêu học tập"
+      description: "Tính năng này phục vụ nhu cầu học tập nào trong chuyên ngành Gây mê Hồi sức?"
+    validations:
+      required: true
+
+  - type: textarea
+    id: proposed_scope
+    attributes:
+      label: "Phạm vi thay đổi đề xuất"
+      description: "Mô tả luồng UI, lệnh Rust/Tauri IPC hoặc thay đổi lưu trữ (nếu có); nêu rõ phần nằm ngoài phạm vi"
+    validations:
+      required: true
+
+  - type: dropdown
+    id: target_platforms
+    attributes:
+      label: "Nền tảng áp dụng"
+      options:
+        - "Cả Windows Desktop Portable và Android"
+        - "Chỉ Windows Desktop Portable"
+        - "Chỉ Android"
+    validations:
+      required: true
+
+  - type: textarea
+    id: acceptance_criteria
+    attributes:
+      label: "Tiêu chí nghiệm thu (Acceptance Criteria)"
+      description: "Liệt kê các điều kiện đo kiểm được để nghiệm thu tính năng"
+      placeholder: |
+        - [ ] Tiêu chí chức năng 1...
+        - [ ] Unit/UI tests đạt trên Windows/Android...
+    validations:
+      required: true
+
+  - type: checkboxes
+    id: architectural_constraints
+    attributes:
+      label: "Ràng buộc kiến trúc & Phê duyệt PO"
+      options:
+        - label: "Tuân thủ `non-CDS`, hoạt động 100% offline (`0` CDN), và giữ an toàn bộ gõ `Telex`/`VNI`"
+          required: true
+        - label: "Không phá vỡ `SQLite Schema v1` (`user_version = 1`), tính bất biến `question_revisions` và ranh giới lưu trữ cục bộ (`<project-root>/data/` & `<filesDir>/ash_data/`)"
+          required: true
+        - label: "Hiểu rằng tính năng mới cần PO xem xét và phê duyệt phạm vi (`status:needs-po-approval`) trước khi triển khai"
+          required: true

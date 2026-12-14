@@ -1,0 +1,51 @@
+name: "Nợ kỹ thuật & Chuẩn hóa (Tech Debt)"
+description: "Ghi nhận nợ kỹ thuật, kiểm thử, tài liệu hoặc cải tiến quy trình phát triển"
+title: "[Debt]: "
+labels:
+  - "type:debt"
+body:
+  - type: markdown
+    attributes:
+      value: |
+        ### Nguyên tắc xử lý Nợ kỹ thuật
+        - **Không** refactor máy móc chỉ vì số dòng code; mọi thay đổi phải có bằng chứng kỹ thuật hoặc rủi ro cụ thể.
+        - **Không** thay đổi version crate (`0.1.0`) hay version ứng dụng (`0.2.1`) khi chưa có lý do kỹ thuật và phê duyệt từ PO.
+
+  - type: dropdown
+    id: debt_category
+    attributes:
+      label: "Phân loại hạng mục"
+      options:
+        - "Kiểm thử & Độ ổn định CI/CD"
+        - "Bảo mật & Kiểm toán phụ thuộc"
+        - "Hiệu năng / Kích thước bundle / Đóng gói"
+        - "Tài liệu & Quản trị dự án"
+        - "Rủi ro đã chấp nhận / Nợ kiến trúc"
+    validations:
+      required: true
+
+  - type: textarea
+    id: evidence_and_impact
+    attributes:
+      label: "Bằng chứng hiện trạng & Tác động"
+      description: "Dẫn chiếu tệp/lệnh/log thực tế chứng minh vấn đề đang tồn tại và rủi ro nếu trì hoãn"
+    validations:
+      required: true
+
+  - type: textarea
+    id: proposed_approach
+    attributes:
+      label: "Phương án xử lý đề xuất & Tiêu chí hoàn thành"
+      description: "Mô tả hướng khắc phục tối giản, phạm vi không đụng chạm và cách kiểm chứng"
+    validations:
+      required: true
+
+  - type: checkboxes
+    id: safety_checks
+    attributes:
+      label: "Cam kết an toàn"
+      options:
+        - label: "Không làm thay đổi hành vi nghiệp vụ y khoa (`non-CDS`), `SQLite Schema v1` hoặc dữ liệu học tập `data/`"
+          required: true
+        - label: "Không tăng version crate/ứng dụng tùy tiện và không chứa thông tin nhạy cảm / secrets"
+          required: true

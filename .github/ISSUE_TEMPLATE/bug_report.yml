@@ -1,0 +1,65 @@
+name: "Báo cáo lỗi (Bug Report)"
+description: "Báo cáo lỗi chức năng, crash hoặc hồi quy hành vi trên Windows Portable / Android"
+title: "[Bug]: "
+labels:
+  - "type:bug"
+body:
+  - type: markdown
+    attributes:
+      value: |
+        ### Lưu ý an toàn & bảo mật trước khi gửi (Zero-Secret & QA Policy)
+        - **Tuyệt đối không** dán hoặc đính kèm `.env.local`, `keystore.properties`, `*.jks`, OAuth token, thông tin cá nhân bệnh nhân (PHI) hay dữ liệu thật trong `data/db/`.
+        - Với QA artifacts nặng (ảnh chụp màn hình hàng loạt, `.wav`, JSON dump), lưu ở thư mục ngoài Git và quét nhạy cảm trước khi lưu trữ hoặc chia sẻ; chỉ đính kèm log tối giản đã che bí mật tại đây.
+
+  - type: dropdown
+    id: platform
+    attributes:
+      label: "Nền tảng gặp lỗi"
+      description: "Chọn nền tảng xảy ra sự cố (bổ sung nhãn `platform:*` và `area:*` khi phân loại)"
+      options:
+        - "Windows Desktop (Portable / WebView2)"
+        - "Android (arm64-v8a)"
+        - "Android (x86_64 / Emulator)"
+        - "Cả Windows và Android"
+        - "Môi trường build / CI / Công cụ phát triển"
+    validations:
+      required: true
+
+  - type: input
+    id: version_sha
+    attributes:
+      label: "Phiên bản ứng dụng / Commit SHA"
+      description: "Ghi rõ release tag (ví dụ `v0.2.1`), tên bản dựng hoặc commit SHA"
+      placeholder: "v0.2.1 (d87642de)"
+    validations:
+      required: true
+
+  - type: textarea
+    id: steps_to_reproduce
+    attributes:
+      label: "Các bước tái hiện lỗi"
+      description: "Mô tả từng bước cụ thể để tái hiện sự cố"
+      placeholder: |
+        1. Mở màn hình...
+        2. Thực hiện thao tác...
+        3. Quan sát kết quả...
+    validations:
+      required: true
+
+  - type: textarea
+    id: expected_vs_actual
+    attributes:
+      label: "Kết quả kỳ vọng vs. Thực tế & Log tối giản"
+      description: "Nêu rõ hành vi mong đợi, hành vi thực tế và trích đoạn log lỗi (đã che bí mật)"
+    validations:
+      required: true
+
+  - type: checkboxes
+    id: safety_checks
+    attributes:
+      label: "Xác nhận an toàn"
+      options:
+        - label: "Đã kiểm tra và đảm bảo không chứa secrets, token, đường dẫn keystore hoặc dữ liệu nhạy cảm"
+          required: true
+        - label: "Không đính kèm dump CSDL thật (`anesthesia.sqlite`) hoặc QA artifacts nặng chưa được kiểm duyệt"
+          required: true
