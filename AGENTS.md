@@ -26,8 +26,10 @@ cargo test --workspace --locked; if ($LASTEXITCODE -ne 0) { throw "cargo test fa
 cargo clippy --workspace --locked --all-targets -- -D warnings; if ($LASTEXITCODE -ne 0) { throw "clippy failed" }
 npx tsc --noEmit; if ($LASTEXITCODE -ne 0) { throw "tsc failed" }
 npm test -- --run; if ($LASTEXITCODE -ne 0) { throw "vitest failed" }
-npm run build; . .\scripts\assert-dist-offline.ps1; Assert-DistOfflineOnly -DistDir .\dist
-node scripts/check-tracked-secrets.mjs; gitleaks git --redact --no-banner
+npm run build; if ($LASTEXITCODE -ne 0) { throw "npm run build failed" }
+. .\scripts\assert-dist-offline.ps1; Assert-DistOfflineOnly -DistDir .\dist
+node scripts/check-tracked-secrets.mjs; if ($LASTEXITCODE -ne 0) { throw "tracked secrets guard failed" }
+gitleaks git --redact --no-banner; if ($LASTEXITCODE -ne 0) { throw "gitleaks failed" }
 ```
 - `npm test -- --run` chạy qua [`scripts/run-vitest.mjs`](./scripts/run-vitest.mjs) chuẩn hóa chữ hoa/thường `cwd` trên Windows và giữ nguyên biến `CI` *(không xóa `CI`)*.
 - Build Android (`--features tauri/custom-protocol`), Windows Portable (`.\scripts\package-windows-portable.ps1 -Build`), cổng phát hành `verify-slice4-release.ps1` và Local Git Hooks (`manage-git-hooks.ps1`) xem [`docs/RUNBOOK.md`](./docs/RUNBOOK.md).

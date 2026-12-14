@@ -6,9 +6,13 @@ Tài liệu này ghi nhận các thay đổi đáng chú ý theo định dạng 
 
 ## [Unreleased]
 
-### Đã thêm / Chuẩn hóa (Quy trình & Tài liệu)
+### Đã thêm / Chuẩn hóa (Quy trình, CI/CD, Bảo vệ Cục bộ & Tài liệu)
 - Thiết lập nền tảng quản trị GitHub: bật `delete_branch_on_merge`, bộ `19` Labels tiếng Việt, Project [`ASH RS — Development`](https://github.com/users/jimmyngo1412-sv/projects/1) (`6` cột), Milestone `#1` `Project Reorganization & Hardening` và bộ Issue/PR Templates trong `.github/` ([PR #3](https://github.com/jimmyngo1412-sv/anesthesia-study-hub-rs/pull/3)).
-- Thiết lập hệ thống tài liệu sống (`README.md`, `CHANGELOG.md`, `PRODUCT.md`, `ARCHITECTURE.md`, `DECISIONS.md`, `RUNBOOK.md`, rút gọn `HANDOFF.md`) và chính sách quản lý QA artifacts mới (`/artifacts/` ngoài Git).
+- Thiết lập hệ thống `8` tài liệu sống (`README.md`, `CHANGELOG.md`, `PRODUCT.md`, `ARCHITECTURE.md`, `DECISIONS.md`, `RUNBOOK.md`, rút gọn `HANDOFF.md`) và chính sách quản lý QA artifacts mới (`/artifacts/` ngoài Git) ([PR #5](https://github.com/jimmyngo1412-sv/anesthesia-study-hub-rs/pull/5)).
+- Khắc phục nguyên nhân gốc lỗi `Vitest v5.1.2` trên Windows với `cwd` ổ đĩa thường bằng launcher [`scripts/run-vitest.mjs`](./scripts/run-vitest.mjs) giữ nguyên biến môi trường `CI` ([PR #7](https://github.com/jimmyngo1412-sv/anesthesia-study-hub-rs/pull/7)).
+- Thiết lập GitHub Actions CI tinh gọn (`changes`, `security` với `gitleaks`, `frontend` `CI=true`, `kotlin-android-bridge`, `rust-windows`), pin commit SHA hành động bên thứ ba và đối chiếu SHA-256 công cụ tải về ([PR #9](https://github.com/jimmyngo1412-sv/anesthesia-study-hub-rs/pull/9)).
+- Thiết lập Local Git Hooks (`.githooks/pre-commit`, `.githooks/pre-push`, `.gitattributes`, `scripts/manage-git-hooks.ps1`) chặn lộ bí mật, QA artifacts nặng và push trực tiếp vào `main` ([PR #11](https://github.com/jimmyngo1412-sv/anesthesia-study-hub-rs/pull/11)).
+- Chuẩn hóa điểm vào `AGENTS.md`, `3` conditional rules, `4` skills và Antigravity lifecycle hooks (`.agents/hooks.json` → `scripts/agent-hooks.mjs`), hoàn tất kiểm chứng & nạp backlog GitHub Issues ([PR #13](https://github.com/jimmyngo1412-sv/anesthesia-study-hub-rs/pull/13)).
 
 ---
 

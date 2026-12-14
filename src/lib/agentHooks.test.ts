@@ -482,4 +482,81 @@ describe('Antigravity hooks.json runtime contract & workspace customization inte
     expect(Array.isArray(hooksConfig['ash-security-guard'].PreToolUse)).toBe(true);
     expect(hooksConfig['ash-security-guard'].PreToolUse[0].matcher).toBeTruthy();
   });
+
+  it('enforces_powershell_lastexitcode_checks_on_native_cli_commands_in_docs', async () => {
+    const proc = getNodeProcess();
+    const fs = await loadBuiltin('fs');
+    const path = await loadBuiltin('path');
+    const repoRoot = path.resolve(proc.cwd());
+
+    const extractPowerShellBlocks = (markdown: string): string[] => {
+      const blocks: string[] = [];
+      const regex = /```powershell\r?\n([\s\S]*?)```/g;
+      let match: RegExpExecArray | null;
+      while ((match = regex.exec(markdown)) !== null) {
+        blocks.push(match[1]);
+      }
+      return blocks;
+    };
+
+    const assertExitCodeChecks = (docLabel: string, markdown: string, expectedCommands: string[]) => {
+      const statements = extractPowerShellBlocks(markdown)
+        .flatMap((block) => block.split(/\r?\n/))
+        .map((line) => line.replace(/\s+#.*$/, '').trim())
+        .filter((line) => line.length > 0 && !line.startsWith('#'))
+        .flatMap((line) =>
+          line
+            .split(/[;{}]/)
+            .map((seg) => seg.trim())
+            .filter(Boolean),
+        );
+
+      for (const cmdPrefix of expectedCommands) {
+        const matchedIndices = statements
+          .map((stmt, idx) => ({ stmt, idx }))
+          .filter(({ stmt }) => stmt === cmdPrefix || stmt.startsWith(`${cmdPrefix} `));
+
+        expect(
+          matchedIndices.length,
+          `${docLabel}: missing native command "${cmdPrefix}"`,
+        ).toBeGreaterThan(0);
+
+        for (const { stmt, idx } of matchedIndices) {
+          const nextStmt = statements[idx + 1] ?? '';
+          expect(
+            nextStmt,
+            `${docLabel}: expected immediate $LASTEXITCODE guard after "${stmt}", found "${nextStmt}"`,
+          ).toMatch(/^if\s*\(\s*\$LASTEXITCODE\s+-ne\s+0\s*\)/);
+        }
+      }
+    };
+
+    const agentsMd = fs.readFileSync(path.join(repoRoot, 'AGENTS.md'), 'utf8');
+    assertExitCodeChecks('AGENTS.md', agentsMd, [
+      'cargo test',
+      'cargo clippy',
+      'npx tsc',
+      'npm test',
+      'npm run build',
+      'node scripts/check-tracked-secrets.mjs',
+      'gitleaks',
+    ]);
+
+    const releaseVerifySkill = fs.readFileSync(
+      path.join(repoRoot, '.agents', 'skills', 'ash-release-verify', 'SKILL.md'),
+      'utf8',
+    );
+    assertExitCodeChecks('ash-release-verify/SKILL.md', releaseVerifySkill, [
+      'cargo test',
+      'cargo clippy',
+      'npx tsc',
+      'npm test',
+      'node scripts/check-tracked-secrets.mjs',
+      'gitleaks',
+      'cargo audit',
+      'cargo deny check',
+      'npm run build',
+    ]);
+    expect(releaseVerifySkill).toContain('chỉ dùng `-Qa` trên bản sao QA đã cô lập sẵn `w4qa`');
+  });
 });
