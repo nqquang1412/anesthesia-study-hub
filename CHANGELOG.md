@@ -1,0 +1,64 @@
+# Lịch sử Phát hành (Changelog) — Anesthesia Study Hub RS
+
+Tài liệu này ghi nhận các thay đổi đáng chú ý theo định dạng [Keep a Changelog](https://keepachangelog.com/vi/1.1.0/), sử dụng tên phiên bản thực tế của ứng dụng (`src-tauri/tauri.conf.json` / `package.json`).
+
+---
+
+## [Unreleased]
+
+### Đã thêm / Chuẩn hóa (Quy trình & Tài liệu)
+- Thiết lập nền tảng quản trị GitHub: bật `delete_branch_on_merge`, bộ `19` Labels tiếng Việt, Project [`ASH RS — Development`](https://github.com/users/jimmyngo1412-sv/projects/1) (`6` cột), Milestone `#1` `Project Reorganization & Hardening` và bộ Issue/PR Templates trong `.github/` ([PR #3](https://github.com/jimmyngo1412-sv/anesthesia-study-hub-rs/pull/3)).
+- Thiết lập hệ thống tài liệu sống (`README.md`, `CHANGELOG.md`, `PRODUCT.md`, `ARCHITECTURE.md`, `DECISIONS.md`, `RUNBOOK.md`, rút gọn `HANDOFF.md`) và chính sách quản lý QA artifacts mới (`/artifacts/` ngoài Git).
+
+---
+
+## [0.2.1] — 2026-12-14 ([Release v0.2.1](https://github.com/jimmyngo1412-sv/anesthesia-study-hub-rs/releases/tag/v0.2.1))
+
+- **Tag:** `v0.2.1` (`8f29b2a4` → commit `d87642de`; mã ứng dụng `f60bdeb`, hồ sơ Wave 0–6 `733538b`; Android `versionCode 2001`).
+- **Tài liệu kèm theo:** [Báo cáo kiểm chứng phát hành](./docs/benchmarks/2026-12-14-ui-v2.1-release.md) · [Hướng dẫn cài đặt & nâng cấp](./docs/guides/2026-12-14-ui-v2.1-0.2.1.md).
+
+### Đã thay đổi (UI v2.1 · Wave 0–6)
+- **Thiết lập phiên học:** Tách rõ hai nhóm **Mẫu đề** và **Bộ lọc**; giữ nguyên lựa chọn khi đổi nhóm và có lối quay lại chỉnh bộ lọc từ phần tóm tắt.
+- **Cài đặt & Đồng bộ/Sao lưu:** Bốn nhóm cài đặt luôn hiển thị (hỗ trợ phím điều hướng tab và co gọn 2 cột trên khung hẹp); tách rõ **Drive**, **Gói ZIP** và **Sao lưu**; bổ sung hộp thoại xác nhận khôi phục dữ liệu và chặn đổi nhóm con khi đang xử lý.
+- **Học, Đọc PDF & Thẻ ảnh:** Xác nhận trước khi nộp bài thi thử; đọc PDF ưu tiên trang hiện tại, giữ vị trí qua 20 kích thước khung nhìn; cải thiện chỉnh vùng che ảnh và lật/chấm thẻ trên màn hình nhỏ (`320–412 px`).
+- **Điều hướng Android:** Giữ `4` tab chính và nút **Thêm** ngoài phiên học để mở OSCE & Sổ tay hoặc Cài đặt (nội dung tích hợp giữ nguyên bộ `R1`).
+
+### Bằng chứng & Tài sản phát hành `v0.2.1`
+- Đạt `SLICE4_VERIFY_PASS=True` (`215` Rust tests mặc định + `2` bài `ignored` chạy riêng, Clippy `0` warnings, `tsc`, Vitest `224/224`, Kotlin JUnit `9/9`, `11` tệp ngoại tuyến / `8` WOFF2).
+- `ASH-0.2.1-android-arm64-v8a.apk` · `SHA-256`: `bb7107bf4078f69dea916cc408f5dcb3a429adcda0d9c9463e2be2cb0b9725eb`
+- `ASH-0.2.1-android-x86_64.apk` · `SHA-256`: `5742d8537735b566312ed5c50b3763ad0a92896180f49e6ac181130d9bd7d9ea`
+- `ASH-0.2.1-windows-x64.zip` · `SHA-256`: `4749e269cc8fa2a9917dbc67beec5d26e496ea8961828fc16510f06c4d712a9c`
+
+---
+
+## [0.2.0] — 2026-12-14 ([Release v0.2.0](https://github.com/jimmyngo1412-sv/anesthesia-study-hub-rs/releases/tag/v0.2.0))
+
+- **Tag:** `v0.2.0` (`121df7f8` → commit `fd165ea`; mã ứng dụng `9b84ea3`; Android `versionCode 2000`; phát hành `2026-12-13T18:29:54Z` / `2026-12-14` giờ Việt Nam).
+- **Tài liệu kèm theo:** [Biên bản sẵn sàng phát hành](./docs/benchmarks/2026-12-13-ui-v2-release-readiness.md) · [Hồ sơ học liệu R1](./docs/benchmarks/2026-12-13-ui-v2-content-review.md) · [Hướng dẫn cài đặt 0.2.0](./docs/guides/2026-12-14-ui-v2-0.2.0.md).
+
+### Đã thêm & Cải tiến (UI v2 + Sau Wave 3 + Wave 4 + Gói học liệu R1)
+- **Hệ thống giao diện UI v2 (`Wave 0`–`Wave 3`):** Giao diện sáng (*Ivory*), tối lai (*Hybrid*) và thuần tối (*Obsidian*), tìm nhanh `Ctrl+K`, thanh điều hướng mobile tối ưu ngón cái và màn hình Tổng quan / Thiết lập phiên mới.
+- **Tính năng học tập chuyên sâu:** Bộ lọc QBank theo bài học và trạng thái *Đã thành thạo*, mục tiêu ôn theo thiết bị, **Luyện nháp** Tutor/Exam (`query_only` không sửa FSRS), phân tích điểm yếu (*Weak-Spot*, *Leeches*, *Cram Mode*, `exam_item_insights`).
+- **Tìm xuyên giáo trình & Thẻ ảnh:** Lập chỉ mục `Cross-Book FTS5` trên `pdf_search_cache.sqlite`, tạo và chỉnh vùng che ảnh trực tiếp từ trang PDF (*Image Occlusion*).
+- **OSCE & Sổ tay (`R1`):** Tích hợp `7` mục chuẩn hóa theo allowlist SHA-256 (`pack.rs`): `4` lưu đồ OSCE (`LAST`, `MH`, `DAS`, `RCUK`) và `3` mục Sổ tay (`IBW Devine`, `Apfel`, thẻ thuốc `Propofol`), kèm trình soạn thảo cá nhân và đồng bộ kênh Drive `study_resources`.
+- **Gia cố đồng bộ & nền tảng (`Chặng 1`):** Hỗ trợ streaming sách Google Drive tới `2 GiB`, sửa `updated_ms` tránh ghi đè metadata sách, nhập nhiều PDF qua Android SAF, `Intent.ACTION_VIEW` mở link ngoài trên Android, tối ưu sao lưu (`bufwriter`/`buffer reuse`) và hoàn tất kiểm chứng trên máy thật Xiaomi `fc1221ce` + Google Drive hai chiều thật.
+
+---
+
+## [0.1.0] — 2026-12-11 ([Release v0.1.0](https://github.com/jimmyngo1412-sv/anesthesia-study-hub-rs/releases/tag/v0.1.0))
+
+- **Tag:** `v0.1.0` (`a167934d` → commit `1985d2c`).
+- **Tài liệu kèm theo:** [Báo cáo Slice 4](./docs/benchmarks/slice-4-gate-report.md) · [Báo cáo Chặng 1 v1.0.x](./docs/benchmarks/v1.0.x-hardening-gate-report.md).
+
+### Khởi tạo Nền tảng (`Slice 0` → `Slice 4` + 7 commits thực chiến)
+- Toàn bộ kiến trúc lõi thuần Rust + Tauri v2: `SQLite Schema v1` (`user_version = 1`), trình nhập gói `GMHS v1`, dựng SVG nội tuyến `resvg` + `Arimo`, trình đọc `PDFium` qua `ashpdf://` với lớp chữ chọn được và highlight nhiều dòng, chỉ mục thuật ngữ `aho-corasick`, FSRS-5, QBank Tutor/Exam, Cloze Flashcards, Dashboard phân tích, Sao lưu tự động 7 ngày và Đồng bộ 2 lớp (Local ZIP + Google Drive).
+- Tách gói Windows x64 (`setup.exe`/`.msi` ở `v0.1.0` và bản Portable `Wave 0`) cùng APK Android `arm64-v8a` căn chỉnh ELF `16 KiB`.
+
+### Mốc đối chiếu nhị phân Wave 0 (lịch sử hoàn tác trước UI v2)
+*(Bảo toàn từ `docs/HANDOFF.md` gốc cho [biên bản hoàn tác 0.2.0](./docs/benchmarks/2026-12-13-ui-v2-release-readiness.md#trình-tự-phân-phối-và-hoàn-tác).)*
+
+| Tệp Wave 0 | Dung lượng (byte) | SHA-256 |
+| :--- | ---: | :--- |
+| `dist-portable\AnesthesiaStudyHub\ash-app.exe` | `11.498.496` | `fed2204161776262329e04155f14ec6e2f5584edc2986507422bb742fa2eaefe` |
+| `app-arm64-release.apk` | `21.525.503` | `38b923229ade5106b38a56489bfe7f9447ab92b10dfdc94867a659462b3377b5` |
+| `app-x86_64-release.apk` | `23.259.393` | `88e68ff33a078e2902f374e52be15ab60378259e26c21b7fb7f88330262e00f8` |

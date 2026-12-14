@@ -1,0 +1,86 @@
+# Kiến trúc Hệ thống Sống (`ARCHITECTURE.md`) — Anesthesia Study Hub RS
+
+> Tài liệu này mô tả kiến trúc thực tế đang chạy trong kho mã nguồn tại phiên bản `v0.2.1`.
+
+---
+
+## 1. Kiến trúc Tổng thể (`Cargo Workspace` + `Tauri v2`)
+
+Ứng dụng tách biệt hoàn toàn nghiệp vụ thuần Rust (không phụ thuộc WebView/Tauri) khỏi lớp Host Tauri và cầu nối Android Kotlin để bảo đảm kiểm thử lõi nhanh và cô lập ranh giới bảo mật:
+
+```mermaid
+flowchart TB
+    UI["Frontend React 19 + TypeScript + Tailwind v4<br/>8 miền feature trong src/features/"]
+    IPC["Tauri v2 IPC (136 commands) + Async Protocols<br/>ashpdf:// (PDF tiles) & ashmedia:// (SVG / Flashcard blobs)"]
+    APP["src-tauri (crate ash-app 0.2.1)<br/>commands/, protocols/, platform/"]
+    CORE["crates/ash-core (0.1.0)<br/>db, qbank, analytics, srs, flashcards, library, knowledge, svg, backup, resources, studio, cram, insights"]
+    STOR["crates/ash-storage (0.1.0)<br/>StorageLayout, Windows DPAPI, path/symlink guards"]
+    SYNC["crates/ash-sync (0.1.0)<br/>Layer 1 Local ZIP & Layer 2 Google Drive"]
+    AND["crates/ash-android-bridge (0.1.0)<br/>Kotlin plugins: SAF, KeySealer, GoogleAuth, MediaCapture"]
+    DB[("anesthesia.sqlite (Schema v1, WAL, STRICT, FTS5)<br/>+ pdf_search_cache.sqlite (v3, tái tạo riêng)")]
+
+    UI -->|invoke| IPC --> APP
+    UI -->|asset URL| IPC
+    APP --> CORE
+    APP --> STOR
+    APP --> SYNC
+    APP -.->|target_os = android| AND
+    CORE --> DB
+    SYNC --> DB
+    AND -->|SAF / KeyStore AES-256-GCM / Drive HTTP| SYNC
+```
+
+---
+
+## 2. Cấu trúc Workspace & Các Thành phần Xác minh
+
+| Crate / Thư mục | Phiên bản | Vai trò chính & Điểm neo trong mã nguồn |
+| :--- | :---: | :--- |
+| [`crates/ash-core`](../crates/ash-core/Cargo.toml) | `0.1.0` | Nghiệp vụ thuần Rust (`67` tệp `.rs`): SQLite `Schema v1` (`schema_v1.rs`), `qbank/`, `srs/` (FSRS-5), `analytics/`, `flashcards/` (Cloze & media `<= 5 MiB`), `library/` (`PdfEngine` + `cross_book.rs`), `knowledge/` (`aho-corasick`), `svg/` (`resvg` + font `Arimo`), `backup/`, `resources/` (`R1` pack & OSCE/Handbook), `cram.rs`, `insights.rs`, `studio.rs`. |
+| [`crates/ash-storage`](../crates/ash-storage/Cargo.toml) | `0.1.0` | Ranh giới kho dữ liệu fail-closed ([`lib.rs`](../crates/ash-storage/src/lib.rs)): từ chối UNC paths, `..`, junction/symlink/reparse point, và nhánh chứa `target`, `build`, `worktrees` hoặc tệp `.git` worktree. Niêm phong bí mật Windows qua DPAPI `CryptProtectData` với cờ `CRYPTPROTECT_UI_FORBIDDEN` và tiền tố `ash-dpapi-v1:` ([`secrets.rs`](../crates/ash-storage/src/secrets.rs)). |
+| [`crates/ash-sync`](../crates/ash-sync/Cargo.toml) | `0.1.0` | Đồng bộ 2 lớp: `local_zip.rs` (`ash_sync_v1.zip`), `drive.rs` + `http.rs` + `winhttp.rs` (streaming đĩa tới `2 GiB`, nối tiếp khi rớt mạng), `oauth.rs`, `merge.rs`, `backfill.rs`. |
+| [`crates/ash-android-bridge`](../crates/ash-android-bridge/Cargo.toml) | `0.1.0` | Cầu nối Rust ↔ Kotlin gồm 4 plugin: `AshSafStoragePlugin.kt` (lọc `3` authority hệ thống + `openExternalUrl` qua `Intent.ACTION_VIEW`), `AshKeySealerPlugin.kt` (`AndroidKeyStore` AES-256-GCM), `AshGoogleAuthPlugin.kt`, `AshMediaCapturePlugin.kt`. |
+| [`src-tauri`](../src-tauri/Cargo.toml) | `0.2.1` | Host `ash-app`: khởi tạo `AppState`, quét quá hạn Exam khi khởi động, sao lưu tự động hằng ngày nền, chỉ mục nền `cross_book`, đăng ký `136` `#[tauri::command]` và `2` protocol bất đồng bộ `ashpdf://`, `ashmedia://` ([`lib.rs`](../src-tauri/src/lib.rs)). |
+| [`src/`](../package.json) | `0.2.1` | Shell lai tại `src/app/` (`AppShell`, `CommandPalette`, `CrossBookSearch`, `ConfirmDialog`) và `8` miền `src/features/`: `dashboard`, `workbench`, `library`, `flashcards`, `knowledge`, `studio`, `resources`, `settings`. |
+
+---
+
+## 3. Tầng Dữ liệu SQLite (`Schema v1` & Cache Ngoại vi)
+
+### 3.1 CSDL Chính `anesthesia.sqlite` (`user_version = 1`)
+Khởi tạo với `STRICT`, `WAL`, `FOREIGN KEY` và `FTS5` ([`schema_v1.rs`](../crates/ash-core/src/db/schema_v1.rs)):
+- **Nhóm A — QBank & Bất biến Lịch sử (16 bảng):** `qbank_sources`, `qbank_releases`, `qbank_modules`, `qbank_lessons`, `clinical_cases`, `clinical_case_revisions`, `clinical_case_members`, `questions`, `question_revisions`, `answer_options`, `question_heads`, `media_assets`, `question_revision_media`, `qbank_release_questions`, `qbank_release_question_media`, `import_runs`. Áp dụng trigger `*_no_update` / `*_no_delete`, `qbank_releases_only_seal`, `question_heads_published_*` bảo đảm mọi `answer_attempts` luôn gắn chặt với revision đã công bố.
+- **Nhóm B — Phiên học & Kết quả (3 bảng + phụ trợ):** `study_sessions`, `study_session_items`, `answer_attempts` (cấm thay đổi khi trạng thái là `submitted`/`abandoned` và chặn đồng hồ lùi qua `study_sessions_guard_update`). Bảng [`exam_item_insights`](../crates/ash-core/src/insights.rs) lưu phân tích lỗi trên máy (đi theo bản sao lưu, không phát sự kiện đồng bộ).
+- **Nhóm C — Thư viện PDF & Ghi chú (4 bảng):** `library_books` (`created_ms` ghi nhận nhập tệp, `updated_ms` chỉ cập nhật khi sửa metadata hoặc `> 0`), `reading_positions`, `library_bookmarks`, `library_highlights`.
+- **Nhóm D — FSRS-5 & Flashcards (5 bảng):** `flashcard_decks`, `flashcards`, `flashcard_media_blobs` (`PNG`/`JPEG`/`WebP` tối đa `5 MiB`), `srs_cards` (`scheduler_version = 'fsrs-5'`), `srs_review_logs` (chỉ thêm mới, bất biến với `no_update`/`no_delete`).
+- **Nhóm E — Tìm kiếm & Đồng bộ (5 bảng):** `search_fts` (`unicode61 remove_diacritics 0`), `sync_device_state`, `sync_outbox`, `sync_applied_events`, `sync_tombstones`.
+- **Phân hệ Học liệu & OSCE (9 bảng trong [`schema.sql`](../crates/ash-core/src/resources/schema.sql)):** `study_resource_revisions`, `study_resource_heads`, `study_resource_drafts`, `study_resource_outbox`, `study_resource_applied`, `resource_receipts`, `osce_runs`, `osce_run_steps`, `study_resource_identity`. Bộ học liệu **`R1`** tích hợp qua `crates/ash-core/src/resources/pack.rs` được ghim allowlist `7` mã SHA-256 toàn tệp.
+
+### 3.2 CSDL Cache Tìm Xuyên Sách (`pdf_search_cache.sqlite`, `user_version = 3`)
+- Định nghĩa tại [`crates/ash-core/src/library/cross_book.rs`](../crates/ash-core/src/library/cross_book.rs) (`index_books`, `index_pages`, `page_fts`, `changeset`).
+- Hoàn toàn **tách khỏi** `anesthesia.sqlite`, **không** đưa vào bản sao lưu ZIP hay đồng bộ Drive; khi hỏng có thể xóa và lập lại chỉ mục nền từ checkpoint (`indexed_page_count`).
+
+---
+
+## 4. PDFium, Custom URI Protocols & Ngoại tuyến 100%
+
+- **PDFium ngoài heap:** Thư viện gốc được ghim phiên bản **`chromium/8193`** kèm checksum SHA-256 cho `win-x64`, `android-arm64` và `android-x64` trong [`scripts/pdfium.lock.json`](../scripts/pdfium.lock.json). Worker nền chỉ giữ tối đa pool sách đang đọc, đọc trực tiếp từng trang từ đĩa.
+- **Kênh phát ảnh nhị phân:** `ashpdf://` (render trang/tile) và `ashmedia://` (SVG câu hỏi từ `resvg`, ảnh thẻ) trả HTTP response bất đồng bộ có cache nội bộ; CSP trong [`tauri.conf.json`](../src-tauri/tauri.conf.json) giới hạn chặt nguồn ảnh/kết nối vào `self`, `ashpdf:`, `ashmedia:` và `blob:`.
+- **Gói frontend ngoại tuyến:** Toàn bộ CSS/JS và `8` font `.woff2` nằm trong `dist/` không gọi bất kỳ CDN ngoài nào (kiểm tra tự động bằng [`assert-dist-offline.ps1`](../scripts/assert-dist-offline.ps1)).
+
+---
+
+## 5. Ranh giới Lưu trữ & Kiến trúc Bảo mật
+
+| Nền tảng | Đường dẫn lưu trữ dữ liệu (`StorageLayout`) | Lớp bảo mật & Cấu hình xác minh |
+| :--- | :--- | :--- |
+| **Windows Portable** | `<project-root>/data/` gồm `db/`, `library/{books,covers}`, `media/{svg,flashcards}`, `secrets/`, `backups/`, `tmp/`. | Định vị qua `--ash-project-root` hoặc tệp `ash-project-root.txt` (UTF-8 không BOM) cạnh `ash-app.exe`; **cấm dùng `%LOCALAPPDATA%`**. Guard single-instance đối chiếu tiêu đề `Anesthesia Study Hub`. Token OAuth niêm phong DPAPI trong `secrets/*.dpapi`. |
+| **Android** | `<Context.filesDir>/ash_data/` (cấu trúc thư mục con đồng nhất qua `resolve_android_data_root`). | [`AndroidManifest.xml`](../src-tauri/gen/android/app/src/main/AndroidManifest.xml): chỉ 2 quyền (`INTERNET`, `ACCESS_NETWORK_STATE`), `0` quyền Camera/Storage, `allowBackup="false"`, `extractNativeLibs="false"`, `windowSoftInputMode="adjustResize"`, `usesCleartextTraffic="false"` cho bản release. [`build.gradle.kts`](../src-tauri/gen/android/app/build.gradle.kts): `minSdk 26`, `targetSdk 36`, `useLegacyPackaging = false` (căn chỉnh ELF `16 KiB`). |
+| **Biên dịch OAuth** | Biến môi trường lúc build hoặc `.env.local` (bị `.gitignore` chặn). | [`src-tauri/build.rs`](../src-tauri/build.rs) chủ động xóa `ASH_GOOGLE_DESKTOP_CLIENT_SECRET` thành rỗng khi `CARGO_CFG_TARGET_OS == "android"`; `assert-android-packages.ps1` quét nhị phân `.so` cấm chuỗi `GOCSPX-` và khóa bí mật. |
+
+---
+
+## 6. Đồng bộ Hai lớp (`Layer 1` & `Layer 2`)
+
+- **Layer 1 (`ash_sync_v1.zip`):** Xuất/nhập gói sự kiện giữa Windows và Android (SAF) với danh sách `required_blob_sha256s_json`. Nếu máy nhận thiếu sách PDF hoặc thiếu gói QBank, sự kiện liên quan được giữ ở trạng thái **hoãn (`Deferred`)** cho đến khi sách/QBank có mặt, **không** mất dữ liệu và **không** áp dụng trùng (`sync_applied_events` theo `(source_device_id, source_device_seq)`).
+- **Layer 2 (Google Drive scope `drive.file`):** Đồng bộ sự kiện học tập theo thư mục cấu hình (`AnesthesiaStudyHub`), đồng thời hỗ trợ tải lên/tải xuống sách PDF dung lượng lớn (`<= 2 GiB`) dạng streaming đĩa và phục hồi khi ngắt mạng; trạng thái `paused_after_restore` yêu cầu người dùng chọn tiếp tục hoặc đặt lại từ Drive sau khi khôi phục ZIP cục bộ.

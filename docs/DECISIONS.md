@@ -1,0 +1,62 @@
+# Sổ Quyết định Product Owner & Kiến trúc (`DECISIONS.md`)
+
+Tài liệu hợp nhất các quyết định chiến lược đã được **Product Owner (PO)** và đội kỹ thuật phê duyệt xuyên suốt từ `v0.1.0` đến kế hoạch tái tổ chức dự án (Revision 2).
+
+---
+
+## 1. Quyết định Sản phẩm & Nội dung Y khoa (`v0.1.0` → `v0.2.1`)
+
+| Mã / Chủ đề | Quyết định đã chốt | Lý do & Ràng buộc giữ nguyên | Nguồn |
+| :--- | :--- | :--- | :--- |
+| **`PO-20` Ngôn ngữ** | Tài liệu, trao đổi và UI dùng **tiếng Việt**; giữ nguyên thuật ngữ y khoa và định danh kỹ thuật tiếng Anh (`FSRS-5`, `SAF`, `PDFium`, `OAuth`, `non-CDS`, `Telex`/`VNI`). | Bảo đảm tính chính xác chuyên ngành Gây mê Hồi sức và nhất quán kỹ thuật. | [Spec gốc](./specs/2026-12-09-anesthesia-study-hub-rs-design.md) |
+| **`non-CDS` & `Zero-PHI`** | Ứng dụng chỉ phục vụ học tập y khoa cá nhân (`non-CDS`), không thay thế phác đồ lâm sàng và không lưu hồ sơ bệnh nhân thực tế. | Bắt buộc hiển thị ngữ cảnh học tập trên mọi lưu đồ OSCE, công thức Sổ tay và tài liệu phân phối. | [PRODUCT.md](./PRODUCT.md) |
+| **`PO-08` Mastery 4 trạng thái** | Định nghĩa *Thành thạo* là **2 lần đúng gần nhất liên tiếp trên revision hiện hành**, tách khỏi *Đang học*, *Cần ôn lại*, *Chưa học*. | Ngăn sai lệch mức độ nắm vững khi ngân hàng câu hỏi cập nhật revision mới. | [Spec 2026-12-09 (Mục 6.1)](./specs/2026-12-09-anesthesia-study-hub-rs-design.md) |
+| **Gói học liệu `R1` (`7` mục)** | Phê duyệt `7` mục tích hợp (`LAST`, `MH`, `DAS`, `RCUK`, `IBW Devine`, `Apfel`, `Propofol`) theo allowlist SHA-256; **bỏ** yêu cầu tên người duyệt và bằng chứng quyền sử dụng khỏi hồ sơ/phiếu R1. | Giữ đủ nguồn y văn, ngày đối chiếu và hệ số `IBW Devine` chỉ nhận `45,5` hoặc `50 kg` trong Rust + UI. | [Content Review R1](./benchmarks/2026-12-13-ui-v2-content-review.md) |
+| **Phạm vi cá nhân (`Wave 5` — `G3`, `G5`, `G6`)** | Bỏ yêu cầu phát âm TalkBack tiếng Việt cho mục đích cá nhân; giữ hỗ trợ cây tiếp cận (`UI Automation`/`TalkBack`); chấp nhận đánh giá `G6` bằng 2 phiếu nội bộ do trợ lý chấm. | Phù hợp ứng dụng sử dụng cá nhân; ghi nhận rõ giới hạn chưa có đánh giá người học độc lập. | [Wave 5 Close](./design/ui-v2.1/codex/wave-5/close/REPORT.md) |
+| **Điều hướng Mobile (`UI v2.1`)** | Giữ `4` tab chính ngoài phiên + nút **Thêm** để mở OSCE/Sổ tay hoặc Cài đặt; trong phiên học ẩn thanh điều hướng (`B1`). | Tiết kiệm diện tích màn hình nhỏ (`390–412 dp`) khi đang làm QBank/Cloze. | [DESIGN-DECISIONS](./design/ui-v2.1/codex/DESIGN-DECISIONS.md) |
+
+---
+
+## 2. Quyết định Kiến trúc & Bảo mật Nền tảng
+
+| Chủ đề | Quyết định đã chốt | Lý do & Ràng buộc giữ nguyên |
+| :--- | :--- | :--- |
+| **Thuần Rust + Tauri v2 + PDFium + `resvg`** | Dựng trên Tauri v2 + React 19 + `rusqlite` + `pdfium-render` + `resvg` thay cho Flutter/PDF.js. | Loại trừ rủi ro WebView OOM với PDF `650 MB`, giữ 1 codebase UI và giảm mạnh dung lượng APK/EXE. |
+| **Giữ `SQLite Schema v1` (`user_version = 1`)** | Bảo toàn tương thích ngược `Schema v1` và trigger bất biến `question_revisions` / `srs_review_logs`; tính năng tìm xuyên sách dùng cache tách riêng `pdf_search_cache.sqlite` (`v3`). | Bảo vệ kho `data/db/anesthesia.sqlite` hiện có (`6.741` câu hỏi, `6` sách); không phá dữ liệu người học. |
+| **Ranh giới lưu trữ & PDF thuần** | Windows chỉ dùng `<project-root>/data/` (cấm `%LOCALAPPDATA%`), Android dùng `<filesDir>/ash_data/` (`allowBackup="false"`, `extractNativeLibs="false"`, `16 KiB` ELF); bỏ mã hóa `.ashpdf`. | Mở PDF tốc độ gốc, tách hoàn toàn dữ liệu học tập khỏi Git và khỏi Android Auto Backup. |
+| **Sửa `updated_ms` cho sách** | `updated_ms = 0` khi nhập PDF thô, chỉ tăng khi người dùng chủ động sửa metadata (`merge.rs` bỏ qua `updated_ms <= 0`). | Ngăn đồng bộ đa thiết bị từ Android ghi đè xóa metadata đã biên tập trên Windows. |
+| **Không mua chứng chỉ Authenticode** | PO chốt **không** mua chứng chỉ ký mã Windows cho phân phối kho riêng tư; vẫn giữ sẵn cờ `-SignCertThumbprint` và `-RequireAuthenticode` trong scripts. | Tối ưu chi phí; người nhận Windows đối chiếu SHA-256 từ `SHA256SUMS.txt` trên Release. |
+
+---
+
+## 3. Hạng mục Loại trừ, Tạm hoãn (`D1–D3`) & Rủi ro Đã Chấp nhận *(Nguồn nhập Phase 6)*
+
+- **Loại bỏ vĩnh viễn khỏi thiết kế** *(xem [IMPLEMENTATION-PLAN.md (Mục Deferred)](./design/ui-v2.1/codex/IMPLEMENTATION-PLAN.md))* **:** lọc màu ảnh/bìa PDF tự động, ép cứng `minWidth = 960` trên Desktop, và dùng regex sửa chuỗi nội dung y khoa tự động. Không đưa các hạng mục này vào backlog.
+- **Nhóm tạm hoãn (`D1`–`D3`, mở GitHub Issue với nhãn `status:needs-po-approval` khi xem xét lại tại Phase 6+):**
+  - **`D1`:** Gắn cờ câu hỏi sau khi đã nộp bài (đụng `session.rs`, history và sync; phải giữ bất biến attempt/revision).
+  - **`D2`:** Khôi phục từng dòng/mục từ bản sao (chỉ xét nếu có kiểm chứng đích ghi, hủy, rollback, SAF và keyboard).
+  - **`D3`:** Phím tự động chuyển câu tiếp và chỉnh cỡ chữ cục bộ riêng trong Workbench (cần đo thực tế tránh xung đột phím tắt/reflow).
+- **Rủi ro đã chấp nhận (`Accepted Risks` — nguồn nhập GitHub Issues nhãn `status:accepted-risk` tại Phase 6):**
+
+| Rủi ro đã PO xem xét / chấp nhận | Phạm vi & Lý do giữ nguyên hiện tại | Nguồn đối chiếu |
+| :--- | :--- | :--- |
+| **`RUSTSEC-2026-0543` (`chrono 0.4.45`)** | Cảnh báo unmaintained trong `Cargo.lock`, không có trong cây phụ thuộc thực thi của 3 mục tiêu dựng (`0` lỗ hổng bảo mật). | [Wave 6 Report](./design/ui-v2.1/codex/wave-6/REPORT.md) · [Gate v0.2.1](./benchmarks/2026-12-14-ui-v2.1-release.md) |
+| **Windows Portable EXE chưa ký Authenticode** | PO chốt không mua chứng chỉ cho kho riêng tư; người nhận đối chiếu `SHA256SUMS.txt` và giữ cờ `-RequireAuthenticode` cho tương lai. | Mục 2 · [Gate v0.2.1](./benchmarks/2026-12-14-ui-v2.1-release.md) |
+| **Server-side Branch Protection `HTTP 403`** | Giới hạn gói GitHub Free trên kho Private (`4A`); bù đắp bằng local `.githooks/` + Antigravity hooks ở Phase 4–5. | Mục 4 (`4A`) |
+| **Đánh giá `Wave 5 G6` từ 2 phiếu nội bộ** | Chấp nhận cho sử dụng cá nhân; không dùng thay nghiên cứu người học độc lập hoặc đánh giá mù hai người. | [Wave 5 Close](./design/ui-v2.1/codex/wave-5/close/REPORT.md) |
+| **Độ trễ tạo ZIP `> 1s` khi biên dịch nặng đồng thời** | Đã giảm `35,8%` trung vị hậu-`v0.2.0` (`1.257,2 ms` dưới `cargo-stress`); giữ theo dõi khi máy đang chạy tải biên dịch toàn workspace. | [Cross-Book FTS5 Spec](./specs/2026-12-13-wave-4-phase-2-cross-book-fts5-design.md) · [HANDOFF trước tái tổ chức (`9f08b81a`)](https://github.com/jimmyngo1412-sv/anesthesia-study-hub-rs/blob/9f08b81ae0df6585a0fcbd5c6219179db4633d73/docs/HANDOFF.md) |
+
+---
+
+## 4. Quyết định Tái tổ chức Quản trị Dự án (`2026-12-14`, Revision 2)
+
+| Mã | Quyết định đã phê duyệt bởi PO | Chi tiết áp dụng |
+| :---: | :--- | :--- |
+| **`1B`** | **Giữ nguyên bằng chứng `docs/design/ui-v2.1/` trong `HEAD`** | Không rewrite Git history, không `git gc --prune=now`, không làm gãy liên kết/script kiểm chứng lịch sử; áp dụng chính sách không commit QA artifacts nặng cho nhiệm vụ mới. |
+| **`2A`** *(điều chỉnh)* | **Lưu trữ QA untracked ngoài Git, không upload Release** | Di chuyển `ui-ux-audit` ra `D:\Dev\ash-local-archives\2026-12-14-ui-ux-audit-v0.2.0-r1\` (đối chiếu SHA-256 + quét `gitleaks`), không chia sẻ hay gắn lên GitHub Release. |
+| **`3A`** | **Chuyển skill bên thứ ba `unslop` sang global** | Đặt tại thư mục global của Antigravity (`~/.agents/skills/unslop`), giữ `.agents/` trong repo gọn đúng tài sản dự án. |
+| **`4A`** | **Giữ Repository & Project `Private` trên GitHub Free** | Ghi nhận giới hạn `HTTP 403` của server-side Branch Protection; bù đắp bằng bộ local Git hooks + Antigravity hooks + review độc lập (triển khai ở Phase 4–5). |
+| **`5B`** | **Xóa đúng `6` thư mục `target/ui21-*`, bảo toàn `data/qa/` và `dist-portable/`** | Giải phóng dung lượng `target/` an toàn (tháo NTFS junctions trước khi xóa), giữ nguyên 4 thư mục build lõi và dữ liệu PO cần đối chiếu. |
+| **`6A`** | **Tiếng Việt (`PO-20`) xuyên suốt tài liệu & templates GitHub** | Áp dụng cho `README.md`, `CHANGELOG.md`, `docs/*` sống và `.github/ISSUE_TEMPLATE/*` + `PULL_REQUEST_TEMPLATE.md`. |
+| **`7B`** | **Không tạo Antigravity Scheduled Automation** | Chỉ sử dụng quy trình kích hoạt theo nhiệm vụ thực tế và hooks cục bộ ở Phase 5. |
+| **Bổ sung Rev 2** | **Chốt cấu trúc tài liệu, board 6 cột & sửa gốc Vitest CI** | Hệ thống tài liệu tinh gọn `8` tệp (`HANDOFF.md` rút gọn tại chỗ `< 80` dòng); Project Board đúng `6` cột (`Backlog`, `Ready`, `In Progress`, `Review/Testing`, `PO Acceptance`, `Done`); không tạo `ROADMAP.md` hay TODO trùng lặp; không tăng version (`0.2.1`/`0.1.0`) hoặc refactor chỉ vì số dòng code; điều tra nguyên nhân gốc lỗi Vitest với `CI=1` ở Phase 4A. |

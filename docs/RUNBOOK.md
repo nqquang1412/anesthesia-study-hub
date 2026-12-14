@@ -1,0 +1,114 @@
+# Sổ tay Vận hành & Quy trình Kỹ thuật (`RUNBOOK.md`)
+
+Tài liệu hướng dẫn build, kiểm thử, đóng gói, phát hành, quản lý QA artifacts và các bẫy kỹ thuật đã xác minh trên **Windows PowerShell 5.1** và **Android**.
+
+---
+
+## 1. Cấu hình Cục bộ, Chứng chỉ Công khai & Thiết bị Kiểm thử `[Đã xác minh]`
+
+### 1.1 Tệp cấu hình cục bộ (đã loại trừ bởi `.gitignore`)
+> **Zero-Secret Exposure:** Tuyệt đối **không** đọc, in ra terminal/log hay commit nội dung các tệp bí mật dưới đây.
+
+- **`.env.local`** *(tùy chọn cho Desktop Google OAuth; tham khảo biến mẫu tại [`.env.example`](../.env.example))* **:** Chứa `ASH_GOOGLE_DESKTOP_CLIENT_ID`, `ASH_GOOGLE_DESKTOP_CLIENT_SECRET`, `ASH_GOOGLE_DRIVE_FOLDER_NAME`. Khi vắng `.env.local`, ứng dụng vẫn biên dịch bình thường với Layer 1 Local ZIP và tắt nút OAuth Drive; khi build Android, [`src-tauri/build.rs`](../src-tauri/build.rs#L46-L56) luôn ép rỗng `ASH_GOOGLE_DESKTOP_CLIENT_SECRET`.
+- **`src-tauri/gen/android/keystore.properties` & `release-upload.jks`:** Cấu hình ký phát hành APK Android đọc tùy chọn trong [`build.gradle.kts`](../src-tauri/gen/android/app/build.gradle.kts#L15-L30) *(fallback về debug keystore nếu thiếu để không gãy CI/build sạch)*. Hướng dẫn thiết lập OAuth & Keystore chi tiết xem tại [google-drive-oauth-setup.md](./guides/google-drive-oauth-setup.md).
+- **Vân tay công khai chứng chỉ phát hành Android (`anesthesia-release`, `RSA 4096`, đối chiếu trong [`assert-android-packages.ps1`](../scripts/assert-android-packages.ps1#L6)):**
+  - `SHA-1`: `B2:9C:7E:34:E1:98:FE:58:5F:FD:20:80:D6:A8:04:6A:E6:2C:6D:06`
+  - `SHA-256`: `B9:ED:65:10:69:E5:50:36:31:D8:6B:31:23:42:AC:3D:6B:77:3D:DD:9E:21:F6:AF:04:E1:EB:90:38:0C:09:03`
+
+### 1.2 Kho dữ liệu & Thiết bị kiểm thử thực tế
+- **Kho học liệu cục bộ (`data/`):** CSDL thật nằm tại `data/db/anesthesia.sqlite` cùng `6` giáo trình PDF chuẩn tại `data/library/books/`. Tuyệt đối không xóa hoặc ghi đè bằng kho QA thử nghiệm.
+- **Thiết bị Android thật dùng đối chiếu:** `Xiaomi M2012K11AG` (`fc1221ce`), ABI `arm64-v8a`, Android `17` (`SDK 37`), độ phân giải `1080×2400`, `440 dpi` (`48 dp = 132 px`).
+
+---
+
+## 2. Lệnh Kiểm thử & Build Chuẩn (Windows PowerShell 5.1)
+
+> **Lưu ý cú pháp PowerShell 5.1:** Dùng dấu `;` và kiểm tra `$LASTEXITCODE`, **không** dùng `&&` hoặc `||`.
+
+### 2.1 Chuẩn bị Toolchain & Thư viện PDFium
+```powershell
+# Nạp JAVA_HOME, ANDROID_HOME, NDK_HOME=28.2.13676358 (bắt buộc trước mọi tác vụ Android)
+. .\scripts\dev-env.ps1
+
+# Tải và đối chiếu SHA-256 PDFium (chromium/8193) cho win-x64, android-arm64, android-x64
+.\scripts\fetch-pdfium.ps1
+```
+
+### 2.2 Bộ kiểm thử & kiểm tĩnh phát triển
+```powershell
+# Rust workspace tests & clippy nghiêm ngặt
+cargo test --workspace --locked
+cargo clippy --workspace --locked --all-targets -- -D warnings
+
+# TypeScript & Frontend Vitest
+npx tsc --noEmit
+Remove-Item Env:CI -ErrorAction SilentlyContinue; npm test -- --run
+
+# Android Bridge Kotlin unit tests
+Push-Location src-tauri\gen\android; .\gradlew.bat :ash-android-bridge:testDebugUnitTest --no-daemon; Pop-Location
+
+# Quét bí mật lịch sử Git
+gitleaks git --redact --no-banner
+```
+
+> [!IMPORTANT]
+> **Bẫy `Vitest v5.1.2` + `CI=1`:** Runner của `Vitest v5.1.2` bị lỗi `Vitest failed to find the runner` khi biến môi trường `CI=1` đang bật. Lệnh `Remove-Item Env:CI` bên trên chỉ là **biện pháp tạm thời khi chạy cục bộ**; việc điều tra nguyên nhân gốc (`RCA`) để chạy sạch trong GitHub Actions (`CI=true`) thuộc nhiệm vụ **Phase 4A**.
+
+---
+
+## 3. Đóng gói & Cổng Phát hành Hai Nền tảng
+
+### 3.1 Windows x64 Portable
+```powershell
+# Build bản release và gom vào dist-portable\AnesthesiaStudyHub\ (mặc định không tạo shortcut)
+.\scripts\package-windows-portable.ps1 -Build
+```
+- Bắt buộc phân phối cùng `ash-app.exe`, `pdfium.dll` và tệp `ash-project-root.txt` (UTF-8 không BOM) trỏ tới `<project-root>` chứa `data/`.
+- Khi kiểm tra mở lại từ shortcut/EXE lần hai, xác nhận cửa sổ `Anesthesia Study Hub` hiện lên trước màn hình (không chỉ kiểm tra tiến trình thoát mã `0`).
+
+### 3.2 Android Release APKs (`arm64-v8a` & `x86_64`)
+```powershell
+. .\scripts\dev-env.ps1
+.\scripts\build-android-release.ps1
+```
+- Script tự chạy tuần tự `npm run build` → `Assert-DistOfflineOnly` → `cargo build --locked --manifest-path src-tauri\Cargo.toml --lib --release --features tauri/custom-protocol --target <triple>` → sao chép & `llvm-strip` vào `jniLibs/` (dùng copy nguyên tử tránh ghi qua symlink) → `.\gradlew.bat :app:assembleArm64Release :app:assembleX86_64Release -x rustBuildArm64Release -x rustBuildX86_64Release --no-daemon --no-configuration-cache` → `Assert-AndroidBuildPair`.
+- **Ràng buộc cờ `-Qa` trên [`build-android-release.ps1`](../scripts/build-android-release.ps1#L30-L32):** Cờ `-Qa` **không tự động chuyển đổi `applicationId`**; cờ này yêu cầu chạy trên bản sao QA đã cô lập sẵn với `applicationId = "app.anesthesiastudyhub.rs.w4qa"` trong `build.gradle.kts` và ký bằng chứng chỉ debug (nếu trạng thái `-Qa` và `applicationId` không khớp, script chủ động chặn lỗi; khi đạt sẽ in `ANDROID_QA_PASS=True` / `SLICE4_QA_PASS=True`). Tuyệt đối không dùng `-Qa` hoặc sản phẩm QA làm bản phân phối chính thức.
+
+> [!CAUTION]
+> **Bẫy `tauri/custom-protocol`:** Luôn chạy `npm run build` trước và truyền `--features tauri/custom-protocol` nếu build Rust thủ công cho Android; thiếu cờ này sẽ làm `libash_app.so` tìm `http://localhost:1420/` thay vì gói `dist/` ngoại tuyến.
+
+### 3.3 Cổng xác minh phát hành bắt buộc
+```powershell
+. .\scripts\dev-env.ps1
+.\scripts\verify-slice4-release.ps1
+& "$env:ANDROID_HOME\build-tools\35.0.0\apksigner.bat" verify --verbose --print-certs src-tauri\gen\android\app\build\outputs\apk\arm64\release\app-arm64-release.apk
+```
+Cổng chỉ đạt khi in ra **`SLICE4_VERIFY_PASS=True`**: kiểm khớp `package.json`/`package-lock.json`/`src-tauri/Cargo.toml`/`src-tauri/tauri.conf.json`, `pdfium.dll` khớp bản `src-tauri/vendor/pdfium/win-x64/pdfium.dll` (được `fetch-pdfium.ps1` đối chiếu với `pdfium.lock.json`), `215` Rust tests + `test --release` + test `650 MiB` Drive mock (`--ignored`), Clippy, Vitest, Kotlin JUnit, `Assert-DistOfflineOnly` (`0` CDN), giới hạn `<= 24 MiB` cho APK ARM64, chữ ký v2 khớp chứng chỉ phát hành, `zipalign -P 16`, `allowBackup=false`, `extractNativeLibs=false`, căn chỉnh ELF `16 KiB` (`>= 16384`) và `0` dấu hiệu Desktop Client Secret trong `.so`.
+
+---
+
+## 4. Chính sách Quản lý QA Artifacts Mới *(Áp dụng từ 2026-12-14)*
+
+1. **Giữ nguyên lịch sử, không phình kho Git mới:** Toàn bộ bằng chứng UI v2.1 hiện hữu tại [`docs/design/ui-v2.1/`](./design/ui-v2.1/codex/EXECUTIVE-SUMMARY.md) được giữ nguyên tại chỗ. Từ nay về sau, **cấm commit** ảnh chụp màn hình hàng loạt (`.png`/`.jpg`/`.webp`), tệp âm thanh (`.wav`) hoặc JSON/log QA dung lượng lớn vào Git.
+2. **Vùng lưu trữ cục bộ:** Lưu QA artifacts phát sinh trong `/artifacts/` (đã loại trừ trong [`.gitignore`](../.gitignore)) hoặc thư mục lưu trữ ngoài Git (ví dụ `D:\Dev\ash-local-archives\`). Trong PR và báo cáo chỉ tóm tắt số liệu, câu lệnh và đường dẫn lưu trữ/mã băm tối giản.
+3. **Kiểm tra hai lớp trước khi lưu trữ hoặc chia sẻ QA artifacts:**
+   - **Quét bí mật tự động (`gitleaks dir --no-banner --redact <thư-mục>`):** Kiểm tra rò rỉ secret, OAuth token hoặc khóa riêng trong tệp văn bản (log, JSON, cấu hình, Markdown); **không** thay thế việc rà soát nội dung trong tệp nhị phân hoặc thông tin phi bí mật.
+   - **Rà soát thủ công `PHI`, `PII` & bản quyền (đặc biệt trên nhị phân `.png`/`.jpg`/`.webp`, `.wav`, video, PDF, DB dump):** Kiểm tra trực quan/thủ công để bảo đảm **0** hồ sơ bệnh nhân thực tế (`PHI`), **0** thông tin định danh cá nhân/tài khoản (`PII`), **0** nội dung PDF/QBank có bản quyền bị chụp hoặc trích xuất ngoài phạm vi cho phép, và **0** bản sao `data/db/anesthesia.sqlite`.
+4. **Chính sách Release:** Không upload QA artifacts thô lên GitHub Releases; GitHub Releases chỉ chứa gói cài đặt đã xác minh kèm `SHA256SUMS.txt` và `HUONG-DAN.md`.
+
+---
+
+## 5. Bẫy Kỹ thuật & Hạn chế Nền tảng Đã biết (`Known Pitfalls & Limitations`)
+
+- **Ranh giới an toàn thiết bị thật Android:** Tuyệt đối **không** chạy `adb uninstall` hoặc `adb shell pm clear` nếu PO chưa yêu cầu hoặc chưa xuất ZIP sao lưu. Khi chạy `adb` từ shell ngắn trên Windows dễ rớt xác thực USB — giữ một cửa sổ `adb nodaemon server` chạy riêng khi thao tác nhiều lượt.
+- **Android SAF lọc `3` authority hệ thống** (`SafValidators.kt`: `externalstorage`, `downloads`, `media`): trên Xiaomi MIUI/HyperOS, phải chọn tệp PDF/ZIP qua **Bộ nhớ trong / Tải xuống (Downloads)** chuẩn Android thay vì mục "Quản lý tệp" riêng của hãng hay mục Drive.
+- **Windows EXE chưa ký Authenticode:** Theo quyết định PO, bản Portable nội bộ chưa ký số (`WINDOWS_AUTHENTICODE_STATUS=NotSigned`); người dùng luôn kiểm tra `SHA256SUMS.txt` thay vì tắt cơ chế bảo vệ Windows.
+- **Windows Single-Instance:** Nếu tiến trình `ash-app.exe` cũ bị treo mà mất cửa sổ tiêu đề `Anesthesia Study Hub`, tiến trình mở mới nhận thấy mutex đang giữ và sẽ tự thoát mã `0`; cần kết thúc đúng tiến trình nền kẹt trước khi mở lại.
+- **Kiểm tra phụ thuộc, giới hạn kiểm thử & nguồn mở GitHub Issues (Phase 4 & Phase 6):**
+  - `Vitest v5.1.2` + `CI=1`: lỗi runner cần điều tra nguyên nhân gốc (`RCA`) ở **Phase 4A** *(xem Mục 2.2)*.
+  - `cargo audit`: `0` lỗ hổng bảo mật; còn `1` cảnh báo unmaintained (`RUSTSEC-2026-0543` đối với `chrono 0.4.45`) trong `Cargo.lock` *(vắng mặt trong cây phụ thuộc thực thi của 3 mục tiêu dựng; xem [Wave 6 Report](./design/ui-v2.1/codex/wave-6/REPORT.md))*.
+  - `Vite build`: JS chính (`index-*.js`, `~722 KB`) vượt ngưỡng cảnh báo `500 kB` mặc định của Vite và hiện chưa cấu hình frontend linter *(theo dõi nhập Issue ở Phase 6)*.
+  - Thiết bị thật `Xiaomi M2012K11AG` (`fc1221ce`) cho `v0.2.1`: ở lần phát hành `v0.2.1` mới kiểm tĩnh ARM64 và nâng cấp thực tế trên Android x86_64 emulator; cần lượt kiểm thử trực tiếp cho `v0.2.1` trên máy thật ([Gate v0.2.1](./benchmarks/2026-12-14-ui-v2.1-release.md)).
+  - Khoảng trống kiểm thử `G3`/`G5` còn mở: gõ `Telex`/`VNI` trên bàn phím vật lý Windows, chuyển đổi VNI bản địa tự động hóa, đồng bộ Google Drive thật trên Android đối với `v0.2.1`, và khởi động nguội Windows khi ngắt mạng toàn máy ([Wave 5 Close](./design/ui-v2.1/codex/wave-5/close/REPORT.md) · [Wave 5 PDF](./design/ui-v2.1/codex/wave-5/pdf/REPORT.md)).
+  - **Accepted risks & hạng mục tạm hoãn (`D1–D3`):** Xem danh mục đầy đủ kèm nguồn đối chiếu tại [DECISIONS.md (Mục 3)](./DECISIONS.md) để nhập GitHub Issues tại Phase 6.
+- **Giới hạn GitHub Free Private:** Server-side Branch Protection trên `main` trả về `HTTP 403`; cơ chế chốt chặn cục bộ (`.githooks/` và Antigravity hooks) sẽ được dựng ở Phase 4–5.
