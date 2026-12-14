@@ -1,12 +1,32 @@
 # Handoff, Quy trình Kỹ thuật & TODO List — Anesthesia Study Hub RS
 
-> **Cập nhật ngày 14/12/2026** · Đã triển khai ba tính năng [sau Wave 3](./specs/2026-12-13-post-wave-3-study-filters-goals-and-practice-design.md) đến `6589a04`. [Đặc tả Cross-Book FTS5](./specs/2026-12-13-wave-4-phase-2-cross-book-fts5-design.md) của Wave 4, Chặng 2 đã đạt cổng QA khi đo riêng Windows và Android giả lập tại `1775b30`. Theo dõi một lượt Windows vượt ngưỡng khi chạy đồng thời. [Đặc tả Chặng 3](./specs/2026-12-13-wave-4-phase-3-flashcard-studio-design.md) đã được PO duyệt tại `33e34de` và triển khai đến `40dd30b` trên nhánh QA. [Đặc tả Chặng 4](./specs/2026-12-13-wave-4-phase-4-osce-and-handbook-design.md) được PO duyệt tại `52f119d` và đã có bản QA `2881d9a`. Bản phát hành hiện tại là [UI v2 0.2.0 R1](https://github.com/jimmyngo1412-sv/anesthesia-study-hub-rs/releases/tag/v0.2.0).
+> **Cập nhật ngày 14/12/2026** · Đã triển khai ba tính năng [sau Wave 3](./specs/2026-12-13-post-wave-3-study-filters-goals-and-practice-design.md) đến `6589a04`. [Đặc tả Cross-Book FTS5](./specs/2026-12-13-wave-4-phase-2-cross-book-fts5-design.md) của Wave 4, Chặng 2 đã đạt cổng QA khi đo riêng Windows và Android giả lập tại `1775b30`. Theo dõi một lượt Windows vượt ngưỡng khi chạy đồng thời. [Đặc tả Chặng 3](./specs/2026-12-13-wave-4-phase-3-flashcard-studio-design.md) đã được PO duyệt tại `33e34de` và triển khai đến `40dd30b` trên nhánh QA. [Đặc tả Chặng 4](./specs/2026-12-13-wave-4-phase-4-osce-and-handbook-design.md) được PO duyệt tại `52f119d` và đã có bản QA `2881d9a`. Bản phát hành hiện tại là [UI v2.1 · 0.2.1](https://github.com/jimmyngo1412-sv/anesthesia-study-hub-rs/releases/tag/v0.2.1).
 > **Ngôn ngữ làm việc (`PO-20`):** Trao đổi & tài liệu tiếng Việt; giữ nguyên thuật ngữ y khoa và định danh kỹ thuật tiếng Anh (`FSRS-5`, `SAF`, `PDFium`, `OAuth`, `non-CDS`, v.v.).  
 > **Mục đích:** Tài liệu bàn giao sống để Codex hoặc bất kỳ AI agent / kỹ sư nào mở repo lên là nắm ngay hiện trạng, cách build/test an toàn, các bug đang mở và thứ tự việc cần làm.
 
 ---
 
 ## 1. Ảnh chụp Trạng thái Hiện tại (`2026-12-14`)
+
+- **UI v2.1 · 0.2.1 · 14/12/2026.** Mã ứng dụng tại `f60bdeb`, hồ sơ Wave 0–6 tại `733538b`. [Kiểm chứng phát hành](./benchmarks/2026-12-14-ui-v2.1-release.md) · [Cài đặt và nâng cấp](./guides/2026-12-14-ui-v2.1-0.2.1.md). Windows x64 Portable, Android ARM64 và x86_64 có mã phiên bản 2001. Bản trước là [0.2.0 R1](https://github.com/jimmyngo1412-sv/anesthesia-study-hub-rs/releases/tag/v0.2.0).
+
+### Nhật ký trước phát hành
+
+Các trạng thái phê duyệt, commit và phát hành dưới đây được ghi tại thời điểm kiểm từng Wave.
+
+- **UI v2.1 · Wave 6 · 14/12/2026.** [Thiết lập phiên học và Cài đặt](./design/ui-v2.1/codex/wave-6/REPORT.md) đã đạt cổng QA tại main fdd4191 với thay đổi cục bộ. Kiểm riêng Windows và Android AVD, 144 cấu hình mỗi nền tảng, hồi quy Wave 0–5. ARM64 kiểm gói. Giữ D1–D3 trong nhóm hoãn. Chưa commit, push hoặc phát hành.
+- **UI v2.1 · Wave 5 · 14/12/2026.** [Đã chốt phạm vi cá nhân](./design/ui-v2.1/codex/wave-5/close/REPORT.md) theo quyết định PO. G3 và G5 đạt phạm vi QA đã duyệt. ZIP Windows ↔ Android hội tụ 167 sự kiện. G6 theo hai phiếu cùng do Codex chấm, không có đánh giá người học độc lập. Desktop 90,96, Android 89,25, Design System 90,50 và Responsive 90,50. Sẵn sàng chuẩn bị Wave 6. Chưa triển khai, chưa commit, push hay phát hành.
+- **UI v2.1 · Wave 5 · G3/G5, 14/12/2026.** [Hiệu suất PDF và đồng bộ Drive thật](./design/ui-v2.1/codex/wave-5/pdf/REPORT.md). Trung vị mở trang đầu giảm 44,4% trên Windows và 53,8% trên AVD. Xiaomi giảm 56,1% ở phép đo ảnh riêng. Hai kho Windows đồng bộ hai chiều và giữ phiên QA. Cổng QA đạt. G3 còn giọng đọc và bộ gõ, G5 còn chuẩn PDF gốc, Drive Android và mở nguội Windows khi toàn máy mất mạng. G6 chưa xác minh. Chưa chuyển Wave 6, chưa commit, push hoặc phát hành.
+- **UI v2.1 · Wave 5, 14/12/2026.** [Tái nghiệm thu sau vá](./design/ui-v2.1/codex/wave-5/recheck/REPORT.md) trên Windows, AVD API 35 và Xiaomi ARM64 API 37. Đạt SLICE4_QA_PASS=True. RustSec từ 7 lỗ hổng về 0. Còn cảnh báo bảo trì chrono trong lockfile, không có trong ba cây dựng. [Kiểm bảo mật](./design/ui-v2.1/codex/wave-5/recheck/security.ps1). G3, G5 còn giới hạn, G6 chưa xác minh theo PO. [178 cặp ảnh ban đầu](./design/ui-v2.1/codex/wave-5/REPORT.md). Dừng trước Wave 6. Chưa commit, push hay phát hành. R1 giữ nguyên.
+- **UI v2.1 · Wave 4, 14/12/2026.** Đã triển khai 4A–4G trên cây làm việc cùng Wave 0–3 tại `main` · `fdd4191`. [Báo cáo Windows và Android giả lập](./design/ui-v2.1/codex/wave-4/REPORT.md). Đã kiểm hồi quy Wave 0–3. Dừng trước Wave 5, chưa commit, push hay phát hành. R1 giữ nguyên.
+- **UI v2.1 · Wave 3, 14/12/2026.** Trên `main` tại `fdd4191`, đã triển khai 3A–3C cùng Wave 0–2 trong cây làm việc. PO chọn thử **Thêm** cạnh bốn tab Android để mở OSCE & Sổ tay hoặc Cài đặt. [Báo cáo và bằng chứng](./design/ui-v2.1/codex/wave-3/REPORT.md). Dừng trước Wave 4. Chưa commit, push, tạo tag hoặc phát hành. Giữ nguyên gói phân phối R1.
+- **Kiểm chứng Wave 3.** TypeScript, 196/196 Vitest, 214 Rust cùng hai ca chạy riêng, Clippy và build đạt. Đã kiểm riêng trên Windows WebView2 và AVD API 35 với kho QA riêng, gồm Gboard, xoay ngang, lật và chấm thẻ, đối chiếu PNG, SQLite và hồi quy Wave 0–2. Chưa kiểm trên điện thoại thật hay đánh giá âm thanh TalkBack.
+- **UI v2.1 · Wave 2, 14/12/2026.** HEAD `main` tại `fdd4191`. PO đã duyệt riêng Wave 2. Đã triển khai 2A–2D cùng Wave 0 và 1 trong cây làm việc. [Báo cáo và bằng chứng](./design/ui-v2.1/codex/wave-2/REPORT.md). Dừng trước Wave 3. Chưa commit, push, tag hoặc phát hành. Portable và APK phân phối vẫn ở R1.
+- **Kiểm chứng Wave 2.** TypeScript, 191/191 Vitest, 214 Rust và hai ca chạy riêng, Clippy và build đạt. Hai bản QA ở `target/ui21-w2` dùng Windows WebView2 và AVD API 35. Mỗi nền tảng đã kiểm 15 lượt đổi kích thước khi tra nguồn, 20 kích thước Reader, 6 sách giả lập và 399 trường hợp hồi quy giao diện. Đã đối chiếu phiên Tutor, Exam, hàng đợi thẻ và SQLite riêng trên từng kho. ARM64 chỉ kiểm biên dịch và ELF.
+- **UI v2.1 · Wave 1, 14/12/2026.** HEAD `main` tại `fdd4191`. PO đã duyệt riêng Wave 1. Đã triển khai 1A–1C cùng Wave 0 trong cây làm việc. [Báo cáo và bằng chứng](./design/ui-v2.1/codex/wave-1/REPORT.md). Dừng trước Wave 2. Chưa commit, push, tag hoặc phát hành.
+- **Kiểm chứng Wave 1.** TypeScript, 188/188 Vitest, 214 Rust và hai ca chạy riêng, Clippy và build đạt. Mỗi bản Windows WebView2 và AVD API 35 đạt 108 trường hợp thành phần, 48 trường hợp chân thanh bên, 27 hộp khôi phục và 216 thẻ ảnh. Đã tái kiểm Wave 0 trên hai kho QA. Bản dùng kiểm tra ở `target/ui21-w1`. ARM64 chỉ kiểm biên dịch và ELF 16 KiB. Gói Portable và APK phân phối vẫn ở R1.
+- **UI v2.1 · Wave 0, 14/12/2026.** HEAD `main` tại `fdd4191`. Đã triển khai 0A–0F trong cây làm việc, chưa commit, push, tag hoặc phát hành. [Báo cáo QA và bằng chứng từng nền tảng](./design/ui-v2.1/codex/wave-0/REPORT.md). Mốc P0 ở dòng kế tiếp thuộc đợt trước.
+- **Kiểm chứng Wave 0.** TypeScript, 182/182 Vitest, 214 Rust mặc định và cả hai ca bỏ qua chạy riêng, Clippy và build đạt. Windows WebView2 và AVD Android 15 API 35 x86_64 dùng hai kho QA độc lập, mỗi bên đạt 216 tổ hợp thẻ và 27 tổ hợp hộp khôi phục. ARM64 chỉ biên dịch và kiểm ELF 16 KiB. Bản QA trong `target/ui21-w0` có mã mới. Portable và APK phân phối vẫn ở R1.
 
 - **Mốc mã nguồn P0** trên nhánh `codex/wave-0-p0` là `62c5488`, tách từ `main` tại `26e6edb`. Bản build dùng mã nguồn của mốc này trước khi tạo commit.
 - **Nhánh phát hành** là `main`. Bản Wave 0 trước khi đưa UI v2 lên nhánh này ở `f841e41`. Mã ứng dụng R1 được dựng tại `9b84ea3`, bộ phát hành `dist-portable/ASH-0.2.0-R1/` và `target/release/ash-app.exe` vẫn giữ nguyên vẹn (`check.py` khớp mọi SHA-256). Sau mốc phát hành `fd165ea`, nhánh đã hoàn tất toàn bộ hạng mục hậu-`v0.2.0`: theo dõi/tối ưu sao lưu (`crates/ash-core/src/backup/service.rs`), nghiệm thu cài mới sạch R1 ARM64 trên Xiaomi `fc1221ce` (`a28489e5...`), kiểm thử Google Drive thật trên hai kho Windows tách biệt bằng Gmail phụ (gồm PDF `120 MiB` gián đoạn mạng phục hồi trong cùng phiên `recoveredInSession=true` và khôi phục ZIP), 4 bài E2E Drive (`crates/ash-sync`), công cụ Windows Authenticode (`scripts/`, PO chốt không mua chứng chỉ cho kho riêng tư), đạt `214/214` Rust, `169/169` Vitest và `SLICE4_VERIFY_PASS=True`.
@@ -292,6 +312,15 @@ Các lượt thử dùng kho QA trống tách biệt, không đăng nhập hoặ
 
 ## 5. Bug Đã Phát hiện & Hạn chế Hiện tại (`Known Bugs & Limitations`)
 
+- **UI v2.1 · Đã sửa trong Wave 4.** Tách nguồn OSCE, liên kết kết quả Sổ tay với trường và đơn vị, chỉnh vùng ảnh và hoàn tác, giữ đúng trang tìm kiếm, đồng bộ thiết lập phiên, phân biệt ngày thiếu dữ liệu, tách chẩn đoán chỉ đọc và xử lý hủy SAF. Thêm chọn theo trang và phân biệt các bản trùng tên.
+- **UI v2.1 · Đã sửa trong Wave 3.** Thu gọn điều hướng trong phiên, tách cuộn và vuốt thẻ, giữ tỷ lệ ảnh 1×–4× khi có thanh cuộn. Khung tra cứu PDF chỉ đọc hỗ trợ Back từng lớp. Dùng mép trên IME do Android cung cấp để tránh Gboard che kết quả dù visualViewport giữ nguyên.
+- **UI v2.1 · Đã sửa trong Wave 2.** Cửa sổ Windows hẹp giữ sáu đích điều hướng. Bàn học quyết định chia khung dựa trên vùng thực có từ 1.016 px. Đã sửa trường hợp hiển thị trang 1 dù ô nhập trang 2 sau khi chuyển từ hộp thoại sang hai khung, thanh PDF xuống dòng khi có lịch sử và thanh điều hướng tràn khi xoay ngang Android.
+- **Giới hạn QA Wave 2.** Android dùng AVD x86_64, kiểm cả xoay hệ điều hành. Chưa chạy máy thật, nghe TalkBack, gõ Telex/VNI bằng bàn phím vật lý, thử Drive thật, đo thời gian vẽ đủ trang trên sách thật hoặc chạy cổng phát hành.
+- **UI v2.1 · Đã sửa trong Wave 1.** Back/Esc chỉ đóng lớp trên khi sửa ảnh từ PDF, trả focus cho trích dẫn khi IPC hoàn tất, tách xóa truy vấn và đóng Palette, thống nhất kích thước và vai trò nền. Đã khắc phục nút thẻ ra ngoài vùng nhìn ở 768–769 px và nhãn chân thanh bên ngắt giữa từ khi phóng chữ 200%.
+- **Giới hạn QA Wave 1.** Kiểm tra cây tiếp cận với TalkBack bật, Gboard và sự kiện composition qua CDP. Chưa thử giọng đọc, bộ gõ vật lý, thiết bị Android thật hay Drive thật. Chưa chạy cổng phát hành. Vẫn phải kiểm các mục này trước khi kết luận toàn sản phẩm.
+- **UI v2.1 · Đã sửa trong Wave 0.** Xác nhận nộp thi sau khi kiểm tra nháp và cờ, bảo vệ hủy/xóa/khôi phục, thống nhất Alt+1…6, xử lý bước khóa và nháp Cloze, chặn chấm trùng, giữ nút thẻ trong vùng thao tác. Đã tái kiểm focus khi hủy và thông báo Drive sau khôi phục.
+- **Giới hạn QA Wave 0.** Chưa kiểm máy Android thật, Telex/VNI vật lý, âm thanh TalkBack hoặc Drive thật. CDP gửi cả cụm trong một composition có thể lặp từ trên Gboard ở cả input HTML đối chứng và Palette. Gửi từng từ hoạt động đúng. IPC chọn ZIP vẫn khôi phục ngay sau khi chọn. [Chi tiết](./design/ui-v2.1/codex/wave-0/REPORT.md).
+
 ### Wave 4 · Chặng 4
 
 - Schema v1 giới hạn loại thẻ FSRS và bộ hợp nhất v1 từ chối sự kiện lạ. Đã dùng thẻ Basic liên kết và thư mục Drive riêng. Mã trước Chặng 4 đã mở, khôi phục và đóng gói lại bản sao ZIP mới. Đã sửa mặt trước thẻ OSCE bằng giao diện Wave 0 trên bản sao và xác nhận UI v2 mở đúng trạm.
@@ -343,6 +372,13 @@ Các lượt thử dùng kho QA trống tách biệt, không đăng nhập hoặ
 ---
 
 ## 6. TODO List theo Ưu tiên (`P0` → `P1` → `P2`)
+
+- [x] **UI v2.1 · Wave 0** hoàn thành 0A–0F, nghiệm thu riêng Windows và Android giả lập, lưu [báo cáo](./design/ui-v2.1/codex/wave-0/REPORT.md) và trình [đối chiếu bằng chứng](./design/ui-v2.1/codex/wave-0/check.py).
+- [x] **UI v2.1 · Wave 1** đã được PO duyệt riêng. Hoàn thành 1A–1C và hồi quy Wave 0. [Kết quả Windows và Android](./design/ui-v2.1/codex/wave-1/REPORT.md) · [Kiểm tra bằng chứng](./design/ui-v2.1/codex/wave-1/check.py).
+- [x] **UI v2.1 · Wave 2** đã được PO duyệt riêng. Hoàn thành 2A–2D và hồi quy Wave 0–1. [Kết quả Windows và Android](./design/ui-v2.1/codex/wave-2/REPORT.md) · [Kiểm tra bằng chứng](./design/ui-v2.1/codex/wave-2/check.py).
+- [x] **UI v2.1 · Wave 3** hoàn thành 3A–3C và hồi quy Wave 0–2. [Kết quả Windows và Android](./design/ui-v2.1/codex/wave-3/REPORT.md) · [Kiểm tra bằng chứng](./design/ui-v2.1/codex/wave-3/check.py).
+- [x] **UI v2.1 · Wave 4** hoàn thành 4A–4G và hồi quy Wave 0–3. [Báo cáo](./design/ui-v2.1/codex/wave-4/REPORT.md) · [Kiểm tra bằng chứng](./design/ui-v2.1/codex/wave-4/check.py) · [Kiểm tra ảnh](./design/ui-v2.1/codex/wave-4/verify_pixels.py).
+- [ ] **Dừng trước Wave 5.** Chờ PO duyệt phạm vi tiếp theo. Chưa commit, push hoặc release.
 
 ### P0 — Chốt trọn Chặng 1 (`v1.0.x`)
 - [x] **Sửa ba lỗi P0 và bổ sung File Picker theo phương án A.**
