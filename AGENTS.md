@@ -20,7 +20,7 @@
 
 - **Nạp toolchain Android:** `. .\scripts\dev-env.ps1` (`JAVA_HOME`, `ANDROID_HOME`, `NDK_HOME=28.2.13676358`).
 - **Rust tests & lint:** `cargo test --workspace` và `cargo clippy --workspace --all-targets -- -D warnings`.
-- **Frontend checks:** `npx tsc --noEmit` và `Remove-Item Env:CI -ErrorAction SilentlyContinue; npm test -- --run` *(Vitest v5.1.2 bị lỗi runner nếu `CI=1` đang bật)*.
+- **Frontend checks:** `npx tsc --noEmit` và `npm test -- --run` *(qua launcher `scripts/run-vitest.mjs` chuẩn hóa Windows `cwd`, giữ nguyên biến `CI`; xem [`docs/RUNBOOK.md`](./docs/RUNBOOK.md))*.
 - **Windows Portable:** `.\scripts\package-windows-portable.ps1 -Build` *(mặc định không tạo shortcut nếu người dùng không yêu cầu)*.
 - **Android Release APKs:** Luôn chạy `npm run build` trước và **bắt buộc truyền `--features tauri/custom-protocol`** khi chạy `cargo build` cho `aarch64-linux-android` / `x86_64-linux-android` (xem lệnh đầy đủ trong [`docs/HANDOFF.md`](./docs/HANDOFF.md)), sau đó xác minh bằng `apksigner verify` và đảm bảo Android `.so` không chứa Desktop Client Secret.
 - **Cổng phát hành 2 nền tảng:** `.\scripts\verify-slice4-release.ps1` (phải đạt `SLICE4_VERIFY_PASS=True` trước khi phát hành).

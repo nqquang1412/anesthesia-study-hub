@@ -1,0 +1,341 @@
+name: CI
+
+on:
+  pull_request:
+    branches:
+      - main
+  push:
+    branches:
+      - main
+  workflow_dispatch: {}
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+
+jobs:
+  changes:
+    name: Detect Changed Areas
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      pull-requests: read
+    outputs:
+      frontend: ${{ steps.filter.outputs.frontend }}
+      kotlin: ${{ steps.filter.outputs.kotlin }}
+      rust: ${{ steps.filter.outputs.rust }}
+    steps:
+      - name: Checkout repository on push events
+        if: github.event_name == 'push'
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+
+      - name: Filter changed paths
+        id: filter
+        if: github.event_name != 'workflow_dispatch'
+        uses: dorny/paths-filter@ceb8a2b8f2d89434be7ff52d3de7ec3738c5cc9d # v4.0.3
+        with:
+          base: ${{ github.event_name == 'push' && (github.event.before != '0000000000000000000000000000000000000000' && github.event.before || github.ref) || '' }}
+          filters: |
+            frontend:
+              - '.github/workflows/ci.yml'
+              - 'package.json'
+              - 'package-lock.json'
+              - 'index.html'
+              - 'tsconfig.json'
+              - 'vite.config.ts'
+              - 'src/**'
+              - 'scripts/run-vitest.*'
+              - 'scripts/check-tracked-secrets.*'
+              - 'scripts/assert-dist-offline.ps1'
+            kotlin:
+              - '.github/workflows/ci.yml'
+              - 'Cargo.toml'
+              - 'Cargo.lock'
+              - 'src-tauri/Cargo.toml'
+              - 'crates/ash-android-bridge/**'
+              - 'src-tauri/gen/android/**'
+              - 'src-tauri/tauri.conf.json'
+            rust:
+              - '.github/workflows/ci.yml'
+              - '.cargo/config.toml'
+              - 'Cargo.toml'
+              - 'Cargo.lock'
+              - 'crates/ash-storage/**'
+              - 'crates/ash-core/**'
+              - 'crates/ash-sync/**'
+              - 'crates/ash-android-bridge/Cargo.toml'
+              - 'crates/ash-android-bridge/build.rs'
+              - 'crates/ash-android-bridge/src/**'
+              - 'src-tauri/Cargo.toml'
+              - 'src-tauri/build.rs'
+              - 'src-tauri/tauri.conf.json'
+              - 'src-tauri/capabilities/**'
+              - 'src-tauri/icons/**'
+              - 'src-tauri/src/**'
+              - 'scripts/fetch-pdfium.ps1'
+              - 'scripts/pdfium.lock.json'
+
+  security:
+    name: Security & Secrets Guard (Ubuntu)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout full history for Gitleaks
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+
+      - name: Verify no forbidden secrets or data directories are tracked
+        run: node scripts/check-tracked-secrets.mjs
+
+      - name: Cache Gitleaks CLI binary
+        id: gitleaks-cache
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.local/bin/gitleaks-8.30.1
+          key: ubuntu-gitleaks-8.30.1
+
+      - name: Download and SHA-256 verify Gitleaks v8.30.1
+        if: steps.gitleaks-cache.outputs.cache-hit != 'true'
+        run: |
+          set -euo pipefail
+          tmp_dir="$(mktemp -d)"
+          trap 'rm -rf "$tmp_dir"' EXIT
+          archive="$tmp_dir/gitleaks.tar.gz"
+          curl -fsSL -o "$archive" "https://github.com/gitleaks/gitleaks/releases/download/v8.30.1/gitleaks_8.30.1_linux_x64.tar.gz"
+          echo "551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb  $archive" | sha256sum -c -
+          tar -xzf "$archive" -C "$tmp_dir" gitleaks
+          mkdir -p "$HOME/.local/bin"
+          install -m 0755 "$tmp_dir/gitleaks" "$HOME/.local/bin/gitleaks-8.30.1"
+
+      - name: Scan Git history with Gitleaks
+        run: |
+          "$HOME/.local/bin/gitleaks-8.30.1" git --redact --no-banner
+
+  frontend:
+    name: Frontend & Offline Bundle (Ubuntu)
+    needs: changes
+    if: github.event_name == 'workflow_dispatch' || needs.changes.outputs.frontend == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Setup Node.js 24 with npm cache
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '24'
+          cache: 'npm'
+
+      - name: Install frontend dependencies cleanly
+        run: npm ci
+
+      - name: TypeScript typecheck
+        run: npx tsc --noEmit
+
+      - name: Run Vitest suite with CI=true
+        env:
+          CI: 'true'
+        run: |
+          echo "CI=$CI"
+          npm test -- --run
+
+      - name: Build production frontend bundle
+        run: npm run build
+
+      - name: Verify offline dist assets (0 CDN, bundled fonts)
+        shell: pwsh
+        run: |
+          . ./scripts/assert-dist-offline.ps1
+          Assert-DistOfflineOnly -DistDir ./dist
+
+  kotlin-android-bridge:
+    name: Android Manifest & Kotlin Bridge Tests (Ubuntu)
+    needs: changes
+    if: github.event_name == 'workflow_dispatch' || needs.changes.outputs.kotlin == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Verify AndroidManifest hardening and forbidden permissions
+        run: |
+          python3 - <<'PY'
+          import xml.etree.ElementTree as ET
+          from pathlib import Path
+
+          manifest = Path("src-tauri/gen/android/app/src/main/AndroidManifest.xml")
+          ns = {"android": "http://schemas.android.com/apk/res/android"}
+          root = ET.parse(manifest).getroot()
+          app = root.find("application")
+          assert app is not None, "Missing <application>"
+          allow_backup = app.attrib.get(f"{{{ns['android']}}}allowBackup")
+          extract_native = app.attrib.get(f"{{{ns['android']}}}extractNativeLibs")
+          assert allow_backup == "false", f"Expected allowBackup=false, got {allow_backup}"
+          assert extract_native == "false", f"Expected extractNativeLibs=false, got {extract_native}"
+
+          forbidden = {
+              "android.permission.CAMERA",
+              "android.permission.READ_EXTERNAL_STORAGE",
+              "android.permission.WRITE_EXTERNAL_STORAGE",
+              "android.permission.MANAGE_EXTERNAL_STORAGE",
+              "android.permission.READ_MEDIA_IMAGES",
+              "android.permission.READ_MEDIA_VIDEO",
+              "android.permission.READ_MEDIA_AUDIO",
+          }
+          perms = {
+              el.attrib.get(f"{{{ns['android']}}}name", "")
+              for el in root.findall("uses-permission")
+          }
+          bad = perms & forbidden
+          assert not bad, f"Forbidden permissions present: {sorted(bad)}"
+          print("MANIFEST_STATIC_PASS=True perms=", sorted(perms))
+          PY
+
+      - name: Setup Rust stable toolchain for Cargo metadata
+        uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # master (v1)
+        with:
+          toolchain: stable
+
+      - name: Cache Cargo registry for Gradle Tauri metadata
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+          key: ubuntu-cargo-android-meta-${{ hashFiles('Cargo.lock') }}
+          restore-keys: |
+            ubuntu-cargo-android-meta-
+
+      - name: Generate ephemeral Gradle Tauri project bindings
+        run: |
+          python3 - <<'PY'
+          import json
+          import subprocess
+          from pathlib import Path
+
+          meta = json.loads(
+              subprocess.check_output(
+                  ["cargo", "metadata", "--locked", "--format-version", "1", "--filter-platform", "aarch64-linux-android"],
+                  text=True,
+              )
+          )
+          tauri_pkgs = [p for p in meta["packages"] if p["name"] == "tauri"]
+          assert len(tauri_pkgs) == 1, f"Expected 1 tauri package, found {len(tauri_pkgs)}"
+          tauri_android = (Path(tauri_pkgs[0]["manifest_path"]).parent / "mobile" / "android").resolve()
+          assert tauri_android.is_dir(), f"Missing tauri mobile/android dir: {tauri_android}"
+
+          bridge_android = Path("crates/ash-android-bridge/android").resolve()
+          assert bridge_android.is_dir(), f"Missing bridge dir: {bridge_android}"
+
+          settings_path = Path("src-tauri/gen/android/tauri.settings.gradle")
+          settings_path.write_text(
+              "// Ephemeral CI-generated file (gitignored)\n"
+              "include ':ash-android-bridge'\n"
+              f"project(':ash-android-bridge').projectDir = new File({json.dumps(str(bridge_android))})\n"
+              "include ':tauri-android'\n"
+              f"project(':tauri-android').projectDir = new File({json.dumps(str(tauri_android))})\n",
+              encoding="utf-8",
+          )
+
+          app_build_path = Path("src-tauri/gen/android/app/tauri.build.gradle.kts")
+          app_build_path.write_text(
+              "// Ephemeral CI-generated file (gitignored)\n"
+              "val implementation = configurations.getByName(\"implementation\")\n"
+              "dependencies {\n"
+              "  implementation(\"androidx.lifecycle:lifecycle-process:2.10.0\")\n"
+              "  implementation(project(\":ash-android-bridge\"))\n"
+              "  implementation(project(\":tauri-android\"))\n"
+              "}\n",
+              encoding="utf-8",
+          )
+          print("GENERATED_EPHEMERAL_GRADLE_OK tauri_android=", tauri_android)
+          PY
+
+      - name: Setup JDK 21 (Temurin)
+        uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - name: Setup Gradle cache
+        uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
+        with:
+          cache-cleanup: on-success
+          dependency-graph: disabled
+
+      - name: Ensure Android SDK 36 platform is installed
+        run: |
+          if [ ! -d "$ANDROID_HOME/platforms/android-36" ]; then
+            yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-36" "build-tools;36.0.0" || true
+          fi
+          test -d "$ANDROID_HOME/platforms/android-36"
+
+      - name: Run ash-android-bridge Kotlin unit tests
+        run: |
+          cd src-tauri/gen/android
+          sed -i 's/\r$//' gradlew
+          chmod +x gradlew
+          ./gradlew :ash-android-bridge:testDebugUnitTest --no-daemon --no-configuration-cache
+
+  rust-windows:
+    name: Rust Clippy, Tests & PDFium (Windows)
+    needs: changes
+    if: github.event_name == 'workflow_dispatch' || needs.changes.outputs.rust == 'true'
+    runs-on: windows-latest
+    timeout-minutes: 25
+    env:
+      CARGO_TERM_COLOR: always
+      CARGO_INCREMENTAL: '0'
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Cache verified PDFium vendor binaries
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: src-tauri/vendor/pdfium
+          key: windows-pdfium-${{ hashFiles('scripts/pdfium.lock.json') }}
+
+      - name: Fetch and SHA-256 verify PDFium binaries
+        shell: pwsh
+        run: |
+          .\scripts\fetch-pdfium.ps1
+          if (-not (Test-Path 'src-tauri\vendor\pdfium\win-x64\pdfium.dll')) {
+            throw 'Missing win-x64 pdfium.dll after fetch-pdfium.ps1'
+          }
+
+      - name: Create minimal dist placeholder for Tauri context
+        shell: pwsh
+        run: |
+          if (-not (Test-Path 'dist\index.html')) {
+            New-Item -ItemType Directory -Path 'dist' -Force | Out-Null
+            Set-Content -Path 'dist\index.html' -Value '<!doctype html><html><body></body></html>' -Encoding UTF8
+          }
+
+      - name: Setup Rust stable toolchain with Clippy
+        uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # master (v1)
+        with:
+          toolchain: stable
+          components: clippy
+
+      - name: Cache Cargo dependencies and Windows target
+        uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          shared-key: windows-workspace
+
+      - name: Run Clippy across workspace with -D warnings
+        shell: pwsh
+        run: cargo clippy --workspace --locked --all-targets -- -D warnings
+
+      - name: Run Rust workspace unit & integration tests
+        shell: pwsh
+        run: cargo test --workspace --locked
