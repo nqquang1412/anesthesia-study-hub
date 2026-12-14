@@ -1,0 +1,922 @@
+import { spawnSync } from 'node:child_process';
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { isForbiddenTrackedPath } from './check-tracked-secrets.mjs';
+
+const PATH_ARGUMENT_KEYS = new Set([
+  'path',
+  'targetfile',
+  'absolutepath',
+  'filepath',
+  'directorypath',
+  'searchpath',
+  'targetdirectory',
+  'searchdirectory',
+  'file',
+  'sourcepath',
+  'destinationpath',
+  'cwd',
+  'scriptpath',
+]);
+
+const COMMAND_ARGUMENT_KEYS = new Set(['commandline', 'command', 'cmd', 'verify']);
+
+const SECRET_COMMAND_TOKEN_RE =
+  /(?:^|[\s"'`=:(<,/\\])(?:\.env(?:\.(?!example(?=$|[\s"'`),;|&<>]))[A-Za-z0-9_.-]+)?|keystore\.properties|[^"'`\s;|&<>]+\.(?:jks|keystore)|data[\\/]+secrets(?:[\\/][^\s"'`),;|&<>]*)?)(?=$|[\s"'`),;|&<>])/i;
+
+const DESTRUCTIVE_FILE_VERBS = new Set([
+  'remove-item',
+  'ri',
+  'del',
+  'erase',
+  'rd',
+  'rmdir',
+  'rm',
+  'clear-content',
+  'clc',
+  'move-item',
+  'mi',
+  'mv',
+  'rename-item',
+  'rni',
+]);
+
+const ISSUE_BRANCH_RE = /^(?:feat|fix|chore|docs|ci|refactor|test|hotfix)\/(\d+)(?:-|$)/i;
+
+function normalizeSlashes(rawPath) {
+  let cleaned = String(rawPath).trim().replace(/^['"]|['"]$/g, '');
+  if (/^file:\/\/\/[A-Za-z]:/i.test(cleaned)) {
+    cleaned = cleaned.slice('file:///'.length);
+  } else if (/^file:\/\/\//i.test(cleaned)) {
+    // Preserve leading `/` for POSIX file:///home/... URIs.
+    cleaned = cleaned.slice('file://'.length);
+  } else if (/^file:\/\//i.test(cleaned)) {
+    cleaned = cleaned.slice('file://'.length);
+  }
+  return cleaned.replace(/\\/g, '/');
+}
+
+function isWindowsStylePath(normPath) {
+  return process.platform === 'win32' || /^[A-Za-z]:(?:\/|$)/.test(normPath);
+}
+
+function isAbsoluteNormPath(normPath) {
+  return normPath.startsWith('/') || /^[A-Za-z]:\//.test(normPath);
+}
+
+function normalizePosixOrWinDrive(normPath) {
+  const driveMatch = normPath.match(/^([A-Za-z]:)(\/.*)?$/);
+  if (driveMatch) {
+    const drive = driveMatch[1];
+    const rest = driveMatch[2] || '/';
+    const collapsed = path.posix.normalize(rest);
+    if (collapsed === '/') {
+      return `${drive}/`;
+    }
+    return `${drive}${collapsed}`.replace(/\/+$/, '');
+  }
+  return path.posix.normalize(normPath);
+}
+
+/**
+ * Normalize a candidate path against `repoRoot` (and optional subdirectory `baseCwd`),
+ * collapsing `.` / `..` segments and preserving POSIX `/` on `file:///...` URIs so
+ * `isForbiddenTrackedPath` matches traversal and relative subdirectory inputs cleanly.
+ *
+ * @param {string} rawPath
+ * @param {string | undefined} repoRoot
+ * @param {string | undefined} [baseCwd]
+ * @returns {string}
+ */
+export function normalizeCandidatePath(rawPath, repoRoot, baseCwd) {
+  const normRaw = normalizeSlashes(rawPath);
+  if (!normRaw) {
+    return '';
+  }
+
+  const normRoot = repoRoot
+    ? normalizePosixOrWinDrive(normalizeSlashes(repoRoot)).replace(/\/+$/, '')
+    : '';
+
+  let effectiveBase = '';
+  if (baseCwd) {
+    const normBase = normalizeSlashes(baseCwd);
+    if (isAbsoluteNormPath(normBase)) {
+      effectiveBase = normalizePosixOrWinDrive(normBase).replace(/\/+$/, '');
+    } else if (normRoot) {
+      effectiveBase = normalizePosixOrWinDrive(`${normRoot}/${normBase}`).replace(/\/+$/, '');
+    }
+  } else if (normRoot) {
+    effectiveBase = normRoot;
+  }
+
+  let resolved;
+  if (isAbsoluteNormPath(normRaw)) {
+    resolved = normalizePosixOrWinDrive(normRaw);
+  } else if (effectiveBase) {
+    resolved = normalizePosixOrWinDrive(`${effectiveBase}/${normRaw}`);
+  } else {
+    resolved = path.posix.normalize(normRaw);
+  }
+  resolved = resolved.replace(/\/+$/, '');
+
+  if (normRoot) {
+    const cmpInsensitive = isWindowsStylePath(resolved) || isWindowsStylePath(normRoot);
+    const cmpPath = cmpInsensitive ? resolved.toLowerCase() : resolved;
+    const cmpRoot = cmpInsensitive ? normRoot.toLowerCase() : normRoot;
+    if (cmpPath === cmpRoot) {
+      return '';
+    }
+    if (cmpPath.startsWith(`${cmpRoot}/`)) {
+      return resolved.slice(normRoot.length + 1).replace(/^\.\//, '');
+    }
+  }
+
+  return resolved.replace(/^\.\//, '');
+}
+
+function stripSymbolSuffix(raw) {
+  const trimmed = raw.trim();
+  const idx = trimmed.indexOf('::');
+  return idx >= 0 ? trimmed.slice(0, idx).trim() : trimmed;
+}
+
+function stripLineRangeSuffix(raw) {
+  return raw.trim().replace(/:\d[\d,-]*$/, '');
+}
+
+function tryParseJson(val) {
+  if (typeof val !== 'string') {
+    return null;
+  }
+  try {
+    const parsed = JSON.parse(val);
+    return parsed && typeof parsed === 'object' ? parsed : null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Recursively collect candidate filesystem path strings from structured tool args
+ * (including JSON-string `Arguments`/`edits` in lazy MCP mode while ignoring prose fields).
+ *
+ * @param {unknown} args
+ * @returns {string[]}
+ */
+export function extractCandidatePaths(args) {
+  const paths = [];
+  const seen = new Set();
+
+  const pushPath = (val) => {
+    if (typeof val !== 'string') {
+      return;
+    }
+    const trimmed = val.trim();
+    if (trimmed && !seen.has(trimmed)) {
+      seen.add(trimmed);
+      paths.push(trimmed);
+    }
+  };
+
+  const visit = (node) => {
+    if (!node || typeof node !== 'object') {
+      return;
+    }
+    if (Array.isArray(node)) {
+      for (const item of node) {
+        visit(item);
+      }
+      return;
+    }
+
+    for (const [key, val] of Object.entries(node)) {
+      const lower = key.toLowerCase();
+      if (PATH_ARGUMENT_KEYS.has(lower)) {
+        pushPath(val);
+        continue;
+      }
+      if (lower === 'paths' && Array.isArray(val)) {
+        for (const item of val) pushPath(item);
+        continue;
+      }
+      if (lower === 'outlines' && Array.isArray(val)) {
+        for (const item of val) pushPath(item);
+        continue;
+      }
+      if (lower === 'symbols' && Array.isArray(val)) {
+        for (const item of val) {
+          if (typeof item === 'string') pushPath(stripSymbolSuffix(item));
+        }
+        continue;
+      }
+      if (lower === 'lineranges' && Array.isArray(val)) {
+        for (const item of val) {
+          if (typeof item === 'string') pushPath(stripLineRangeSuffix(item));
+        }
+        continue;
+      }
+      if (lower === 'glob' && typeof val === 'string') {
+        pushPath(val);
+        continue;
+      }
+      if (
+        lower === 'slices' ||
+        lower === 'edits' ||
+        lower === 'queries' ||
+        lower === 'arguments'
+      ) {
+        if (typeof val === 'string') {
+          const parsed = tryParseJson(val);
+          if (parsed) visit(parsed);
+        } else if (typeof val === 'object' && val !== null) {
+          visit(val);
+        }
+      }
+    }
+  };
+
+  visit(args);
+  return paths;
+}
+
+/**
+ * Extract shell command strings from tool arguments (`CommandLine`, `command`,
+ * `cmd`, `verify`, `commands[].command`, including JSON-string `arguments`/`commands`).
+ *
+ * @param {unknown} args
+ * @returns {string[]}
+ */
+export function extractCandidateCommands(args) {
+  const cmds = [];
+  const seen = new Set();
+
+  const pushCmd = (val) => {
+    if (typeof val !== 'string') {
+      return;
+    }
+    const trimmed = val.trim();
+    if (trimmed && !seen.has(trimmed)) {
+      seen.add(trimmed);
+      cmds.push(trimmed);
+    }
+  };
+
+  const visit = (node) => {
+    if (!node || typeof node !== 'object') {
+      return;
+    }
+    if (Array.isArray(node)) {
+      for (const item of node) visit(item);
+      return;
+    }
+    for (const [key, val] of Object.entries(node)) {
+      const lower = key.toLowerCase();
+      if (COMMAND_ARGUMENT_KEYS.has(lower)) {
+        pushCmd(val);
+        continue;
+      }
+      if (lower === 'commands' || lower === 'arguments') {
+        if (typeof val === 'string') {
+          const parsed = tryParseJson(val);
+          if (parsed) visit(parsed);
+        } else if (typeof val === 'object' && val !== null) {
+          visit(val);
+        }
+      }
+    }
+  };
+
+  visit(args);
+  return cmds;
+}
+
+function splitShellSegments(commandLine) {
+  const segments = [];
+  let current = '';
+  let quote = null;
+
+  for (let i = 0; i < commandLine.length; i += 1) {
+    const ch = commandLine[i];
+    if (quote) {
+      if (ch === '\\' && quote === '"' && i + 1 < commandLine.length) {
+        current += ch + commandLine[i + 1];
+        i += 1;
+        continue;
+      }
+      if (ch === quote) {
+        quote = null;
+      }
+      current += ch;
+      continue;
+    }
+
+    if (ch === "'" || ch === '"') {
+      quote = ch;
+      current += ch;
+      continue;
+    }
+    if (ch === ';' || ch === '\n' || ch === '\r' || ch === '|') {
+      if (current.trim()) segments.push(current.trim());
+      current = '';
+      if (ch === '|' && commandLine[i + 1] === '|') {
+        i += 1;
+      }
+      continue;
+    }
+    if (ch === '&') {
+      if (commandLine[i + 1] === '&') {
+        if (current.trim()) segments.push(current.trim());
+        current = '';
+        i += 1;
+        continue;
+      }
+      if (current.trim()) segments.push(current.trim());
+      current = '';
+      continue;
+    }
+    current += ch;
+  }
+  if (current.trim()) segments.push(current.trim());
+  return segments;
+}
+
+function tokenizeSegment(segment) {
+  const tokens = [];
+  let current = '';
+  let quote = null;
+
+  for (let i = 0; i < segment.length; i += 1) {
+    const ch = segment[i];
+    if (quote) {
+      if (ch === '\\' && quote === '"' && i + 1 < segment.length) {
+        current += segment[i + 1];
+        i += 1;
+        continue;
+      }
+      if (ch === quote) {
+        quote = null;
+      } else {
+        current += ch;
+      }
+      continue;
+    }
+    if (ch === "'" || ch === '"') {
+      quote = ch;
+      continue;
+    }
+    if (/\s/.test(ch)) {
+      if (current.length > 0) {
+        tokens.push(current);
+        current = '';
+      }
+      continue;
+    }
+    current += ch;
+  }
+  if (current.length > 0) {
+    tokens.push(current);
+  }
+  return tokens;
+}
+
+function baseCommandName(token) {
+  return path.posix.basename(token.replace(/\\/g, '/')).replace(/\.exe$/i, '').toLowerCase();
+}
+
+function unwrapGitCommand(tokens) {
+  if (tokens.length === 0) return null;
+  let idx = 0;
+  while (idx < tokens.length) {
+    const base = baseCommandName(tokens[idx]);
+    if (base === 'env' || /^[A-Za-z_][A-Za-z0-9_]*=/.test(tokens[idx]) || /^\$env:/i.test(tokens[idx])) {
+      idx += 1;
+      continue;
+    }
+    break;
+  }
+  if (idx >= tokens.length || baseCommandName(tokens[idx]) !== 'git') {
+    return null;
+  }
+  idx += 1;
+  while (idx < tokens.length) {
+    const tok = tokens[idx];
+    if (tok === '-C' || tok === '-c' || tok === '--git-dir' || tok === '--work-tree' || tok === '--namespace') {
+      idx += 2;
+      continue;
+    }
+    if (tok.startsWith('-')) {
+      idx += 1;
+      continue;
+    }
+    return { subcommand: tok.toLowerCase(), args: tokens.slice(idx + 1) };
+  }
+  return null;
+}
+
+/**
+ * Exclude prose-only flag values (e.g., `git commit -m`, `git log --grep`,
+ * `gh ... --title/--body/--notes`) from secret-token scanning while keeping
+ * real file flags (`-F`, `--body-file`, `--notes-file`) and positional paths guarded.
+ *
+ * @param {readonly string[]} tokens
+ * @returns {string[]}
+ */
+function filterNonProseTokens(tokens) {
+  if (tokens.length === 0) return [];
+  const gitParsed = unwrapGitCommand(tokens);
+  if (gitParsed) {
+    const { subcommand, args } = gitParsed;
+    const kept = [];
+    for (let i = 0; i < args.length; i += 1) {
+      const a = args[i];
+      if (subcommand === 'commit' || subcommand === 'tag') {
+        if (a === '--message' || /^-[A-Za-z]*m$/.test(a)) {
+          i += 1;
+          continue;
+        }
+        if (a.startsWith('--message=') || /^-[A-Za-z]*m.+/.test(a)) {
+          continue;
+        }
+      } else if (subcommand === 'log') {
+        if (a === '--grep') {
+          i += 1;
+          continue;
+        }
+        if (a.startsWith('--grep=')) {
+          continue;
+        }
+      }
+      kept.push(a);
+    }
+    return kept;
+  }
+
+  let idx = 0;
+  while (idx < tokens.length) {
+    const base = baseCommandName(tokens[idx]);
+    if (base === 'env' || /^[A-Za-z_][A-Za-z0-9_]*=/.test(tokens[idx]) || /^\$env:/i.test(tokens[idx])) {
+      idx += 1;
+      continue;
+    }
+    break;
+  }
+  if (idx < tokens.length && baseCommandName(tokens[idx]) === 'gh') {
+    const ghProseFlags = new Set(['--title', '-t', '--body', '-b', '--notes', '-n', '--reason']);
+    const kept = [];
+    for (let i = idx + 1; i < tokens.length; i += 1) {
+      const a = tokens[i];
+      if (ghProseFlags.has(a)) {
+        i += 1;
+        continue;
+      }
+      if (/^--(?:title|body|notes|reason)=/i.test(a)) {
+        continue;
+      }
+      kept.push(a);
+    }
+    return kept;
+  }
+
+  return [...tokens];
+}
+
+function runQuickGit(cwd, args) {
+  const res = spawnSync('git', args, {
+    cwd,
+    encoding: 'utf8',
+    stdio: ['ignore', 'pipe', 'pipe'],
+    timeout: 2000,
+  });
+  return res.status === 0 ? (res.stdout ?? '').trim() : '';
+}
+
+function evaluateGitSubcommand(subcommand, args, context = {}) {
+  if (subcommand === 'push') {
+    let hasTags = false;
+    let isDryRun = false;
+    const positionals = [];
+    const valueFlags = new Set(['--repo', '--receive-pack', '--exec', '-o', '--push-option']);
+
+    for (let i = 0; i < args.length; i += 1) {
+      const a = args[i];
+      if (valueFlags.has(a)) {
+        i += 1;
+        continue;
+      }
+      if (
+        a === '--force' ||
+        a === '--force-with-lease' ||
+        a.startsWith('--force-with-lease=') ||
+        a === '--force-if-includes' ||
+        /^-[A-Za-z]*f[A-Za-z]*$/.test(a)
+      ) {
+        return {
+          decision: 'deny',
+          reason: 'Chặn git push --force để bảo vệ lịch sử nhánh từ xa (AGENTS.md §3 / Git workflow).',
+        };
+      }
+      if (a === '--no-verify') {
+        return {
+          decision: 'deny',
+          reason: 'Chặn git push --no-verify để không vượt qua Local Git Hooks.',
+        };
+      }
+      if (a === '--tags') {
+        hasTags = true;
+        continue;
+      }
+      if (a === '--dry-run' || a === '-n') {
+        isDryRun = true;
+        continue;
+      }
+      if (a.startsWith('-')) {
+        continue;
+      }
+      positionals.push(a);
+    }
+
+    const refArgs = positionals.length >= 2 ? positionals.slice(1) : [];
+    for (const rawRef of refArgs) {
+      if (rawRef.startsWith('+')) {
+        return {
+          decision: 'deny',
+          reason: 'Chặn refspec force-push (+...) trong git push để bảo vệ lịch sử từ xa.',
+        };
+      }
+      const target = rawRef.includes(':') ? rawRef.split(':').slice(1).join(':') : rawRef;
+      if (/^(?:refs\/heads\/)?main$/i.test(target)) {
+        return {
+          decision: 'deny',
+          reason: 'Chặn push trực tiếp vào nhánh main; hãy đẩy nhánh tính năng và mở Pull Request.',
+        };
+      }
+      if (/^refs\/tags\//i.test(target)) {
+        hasTags = true;
+      }
+    }
+
+    if (refArgs.length === 0 && !hasTags) {
+      const branch =
+        context.currentBranch ??
+        (context.repoRoot ? runQuickGit(context.repoRoot, ['rev-parse', '--abbrev-ref', 'HEAD']) : '');
+      if (branch === 'main') {
+        return {
+          decision: 'deny',
+          reason:
+            'Chặn git push trực tiếp khi đang checkout nhánh main; hãy chuyển sang nhánh tính năng và mở Pull Request.',
+        };
+      }
+    }
+
+    if (hasTags && !isDryRun) {
+      return {
+        decision: 'force_ask',
+        reason: 'Yêu cầu PO phê duyệt trước khi đẩy Git tag phát hành lên remote.',
+      };
+    }
+    return null;
+  }
+
+  if (subcommand === 'reset' && args.includes('--hard')) {
+    return {
+      decision: 'deny',
+      reason: 'Chặn git reset --hard để tránh mất thay đổi cục bộ và phá lịch sử làm việc.',
+    };
+  }
+
+  if (
+    subcommand === 'gc' &&
+    args.some((a, i) => a.startsWith('--prune=now') || (a === '--prune' && args[i + 1] === 'now'))
+  ) {
+    return {
+      decision: 'deny',
+      reason: 'Chặn git gc --prune=now để bảo toàn lịch sử đối tượng Git.',
+    };
+  }
+
+  if (subcommand === 'filter-branch' || subcommand === 'filter-repo') {
+    return {
+      decision: 'deny',
+      reason: `Chặn git ${subcommand} để bảo toàn toàn vẹn lịch sử commit & SHA.`,
+    };
+  }
+
+  if (subcommand === 'clean' && args.some((a) => a === '--force' || /^-[A-Za-z]*f[A-Za-z]*$/.test(a))) {
+    return {
+      decision: 'deny',
+      reason: 'Chặn git clean -f để tránh xóa nhầm tệp untracked (.agents/, data/, artifacts/).',
+    };
+  }
+
+  if (
+    subcommand === 'commit' &&
+    args.some((a) => a === '--no-verify' || /^-[A-Za-z]*n[A-Za-z]*$/.test(a))
+  ) {
+    return {
+      decision: 'deny',
+      reason: 'Chặn git commit --no-verify / -n để không bỏ qua pre-commit guard.',
+    };
+  }
+
+  if (subcommand === 'tag') {
+    const listOrVerifyFlags = new Set([
+      '-l',
+      '--list',
+      '-v',
+      '--verify',
+      '--contains',
+      '--no-contains',
+      '--points-at',
+      '--merged',
+      '--no-merged',
+      '--format',
+      '--sort',
+    ]);
+    const isReadOnlyFlag = args.some(
+      (a) => listOrVerifyFlags.has(a) || a.startsWith('--format=') || a.startsWith('--sort=') || /^-n\d*$/.test(a),
+    );
+    const hasMutatingFlag = args.some((a) =>
+      ['-a', '--annotate', '-s', '--sign', '-u', '--local-user', '-f', '--force', '-d', '--delete'].includes(a),
+    );
+    const hasPositional = args.some((a) => !a.startsWith('-'));
+    if (hasMutatingFlag || (!isReadOnlyFlag && hasPositional)) {
+      return {
+        decision: 'force_ask',
+        reason: 'Yêu cầu PO phê duyệt trước khi tạo, ghi đè hoặc xóa Git tag phát hành.',
+      };
+    }
+  }
+
+  return null;
+}
+
+function evaluateNonGitSegment(tokens) {
+  if (tokens.length === 0) return null;
+  const cmd = baseCommandName(tokens[0]);
+
+  if (cmd === 'adb') {
+    const rest = [];
+    for (let i = 1; i < tokens.length; i += 1) {
+      const t = tokens[i];
+      if (t === '-s' || t === '-t' || t === '-H' || t === '-P') {
+        i += 1;
+        continue;
+      }
+      if (t.startsWith('-')) continue;
+      rest.push(t.toLowerCase());
+    }
+    const sub = rest[0] ?? '';
+    if (sub === 'uninstall' || sub === 'reboot' || sub === 'wipe') {
+      return {
+        decision: 'force_ask',
+        reason: `Thao tác adb ${sub} trên thiết bị Android thật bắt buộc có phê duyệt của PO.`,
+      };
+    }
+    if (sub === 'shell') {
+      const shellCmd = rest.slice(1).join(' ');
+      if (/\bpm\s+clear\b/.test(shellCmd) || /\breboot\b/.test(shellCmd)) {
+        return {
+          decision: 'force_ask',
+          reason: 'Thao tác adb shell pm clear / reboot trên thiết bị thật bắt buộc có phê duyệt của PO.',
+        };
+      }
+    }
+  }
+
+  if (cmd === 'gh') {
+    const ghValueFlags = new Set([
+      '-R',
+      '--repo',
+      '--hostname',
+      '--jq',
+      '-q',
+      '--template',
+      '-t',
+    ]);
+    const nonFlags = [];
+    for (let i = 1; i < tokens.length; i += 1) {
+      const t = tokens[i];
+      if (ghValueFlags.has(t)) {
+        i += 1;
+        continue;
+      }
+      if (t.startsWith('-')) {
+        continue;
+      }
+      nonFlags.push(t.toLowerCase());
+    }
+    if (nonFlags[0] === 'release' && ['create', 'delete', 'edit', 'upload'].includes(nonFlags[1] ?? '')) {
+      return {
+        decision: 'force_ask',
+        reason: `Thao tác gh release ${nonFlags[1]} bắt buộc có phê duyệt của PO.`,
+      };
+    }
+    if (nonFlags[0] === 'pr' && nonFlags[1] === 'merge') {
+      return {
+        decision: 'force_ask',
+        reason: 'Thao tác gh pr merge vào main bắt buộc có phê duyệt trực tiếp của PO.',
+      };
+    }
+  }
+
+  if (DESTRUCTIVE_FILE_VERBS.has(cmd)) {
+    const targetDataOrPortable = tokens.slice(1).some((rawArg) => {
+      if (rawArg.startsWith('-')) return false;
+      const norm = normalizeSlashes(rawArg).toLowerCase();
+      return /(?:^|\/)(?:data|dist-portable)(?:\/|$)/.test(norm);
+    });
+    if (targetDataOrPortable) {
+      return {
+        decision: 'force_ask',
+        reason: 'Yêu cầu PO phê duyệt trước khi xóa/di chuyển thư mục data/ hoặc dist-portable/.',
+      };
+    }
+  }
+
+  return null;
+}
+
+function formatForbiddenPathReason(normPath, reasonCode) {
+  if (
+    reasonCode === 'env-secret-file' ||
+    reasonCode === 'android-keystore-properties' ||
+    reasonCode === 'android-keystore-binary'
+  ) {
+    return `Chặn theo nguyên tắc Zero-Secret Exposure: không đọc/ghi/in tệp bí mật '${normPath}' (${reasonCode}).`;
+  }
+  return `Chặn truy cập ranh giới dữ liệu production/CSDL '${normPath}' (${reasonCode}); xem AGENTS.md §3.`;
+}
+
+function resolveWorkspaceRoot(payload, cwdOverride) {
+  return cwdOverride || payload?.workspacePaths?.[0] || payload?.cwd || process.cwd();
+}
+
+/**
+ * Evaluate Antigravity `PreToolUse` stdin payload and return a strict
+ * `{ decision, reason? }` object matching Antigravity protojson.
+ *
+ * @param {Record<string, unknown>} payload
+ * @param {{ cwd?: string; currentBranch?: string }} [options]
+ * @returns {{ decision: 'allow' | 'deny' | 'force_ask'; reason?: string }}
+ */
+export function evaluatePreToolUse(payload, options = {}) {
+  const workspaceRoot = resolveWorkspaceRoot(payload, options.cwd);
+  const args = payload?.toolCall?.args ?? {};
+  const argsCwd =
+    typeof args?.cwd === 'string'
+      ? args.cwd
+      : typeof args?.Cwd === 'string'
+        ? args.Cwd
+        : undefined;
+  const toolBaseCwd = argsCwd || payload?.cwd || workspaceRoot;
+
+  // 1. Check candidate file/directory paths via single-source-of-truth rules.
+  for (const rawPath of extractCandidatePaths(args)) {
+    const normalized = normalizeCandidatePath(rawPath, workspaceRoot, toolBaseCwd);
+    const forbiddenReason = isForbiddenTrackedPath(normalized);
+    if (forbiddenReason !== null) {
+      return {
+        decision: 'deny',
+        reason: formatForbiddenPathReason(normalized || rawPath, forbiddenReason),
+      };
+    }
+  }
+
+  // 2. Check shell commands (`deny` strictly precedes `force_ask`).
+  let pendingForceAsk = null;
+  for (const cmdLine of extractCandidateCommands(args)) {
+    for (const seg of splitShellSegments(cmdLine)) {
+      const tokens = tokenizeSegment(seg);
+      for (const tok of filterNonProseTokens(tokens)) {
+        if (SECRET_COMMAND_TOKEN_RE.test(tok)) {
+          return {
+            decision: 'deny',
+            reason:
+              'Chặn lệnh tham chiếu trực tiếp tệp bí mật / keystore / data/secrets theo Zero-Secret Exposure.',
+          };
+        }
+      }
+
+      const gitParsed = unwrapGitCommand(tokens);
+      const verdict = gitParsed
+        ? evaluateGitSubcommand(gitParsed.subcommand, gitParsed.args, {
+            repoRoot: toolBaseCwd,
+            currentBranch: options.currentBranch,
+          })
+        : evaluateNonGitSegment(tokens);
+      if (!verdict) continue;
+      if (verdict.decision === 'deny') {
+        return verdict;
+      }
+      if (verdict.decision === 'force_ask' && !pendingForceAsk) {
+        pendingForceAsk = verdict;
+      }
+    }
+  }
+
+  if (pendingForceAsk) {
+    return pendingForceAsk;
+  }
+
+  return { decision: 'allow' };
+}
+
+/**
+ * Build a compact `< 300ms`, zero-network `SessionStart` message matching
+ * Antigravity strict protojson `{ injectSteps: [{ systemMessage: { systemMessage } }] }`.
+ *
+ * @param {Record<string, unknown>} payload
+ * @param {{ cwd?: string }} [options]
+ * @returns {{ injectSteps: Array<{ systemMessage: { systemMessage: string } }> }}
+ */
+export function buildSessionStartResult(payload, options = {}) {
+  const startCwd = resolveWorkspaceRoot(payload, options.cwd);
+  const repoRoot = runQuickGit(startCwd, ['rev-parse', '--show-toplevel']) || startCwd;
+  const branch = runQuickGit(repoRoot, ['rev-parse', '--abbrev-ref', 'HEAD']) || 'unknown';
+  const lastCommit = runQuickGit(repoRoot, ['log', '-1', '--format=%h %s']) || 'unknown';
+  const latestTag = runQuickGit(repoRoot, ['describe', '--tags', '--abbrev=0']) || 'v0.2.1';
+  const hooksPath = runQuickGit(repoRoot, ['config', '--local', '--get', 'core.hooksPath']) || 'unset';
+
+  const statusOut = runQuickGit(repoRoot, ['status', '--porcelain=v1']);
+  const dirtyCount = statusOut ? statusOut.split(/\r?\n/).filter(Boolean).length : 0;
+
+  const issueMatch = branch.match(ISSUE_BRANCH_RE);
+  const issueNote = issueMatch
+    ? `Issue #${issueMatch[1]} (suy từ nhánh ${branch})`
+    : 'Xem thẻ Ready / In Progress trên Project ASH RS — Development';
+
+  const summary = [
+    `[ASH SessionStart] Nhánh: ${branch} | ${issueNote}`,
+    `HEAD: ${lastCommit} | Tag: ${latestTag} | Thay đổi chưa commit: ${dirtyCount} | core.hooksPath: ${hooksPath}`,
+    'Đọc đầu phiên: docs/HANDOFF.md và docs/RUNBOOK.md (tham chiếu thêm: docs/PRODUCT.md, docs/ARCHITECTURE.md, docs/DECISIONS.md).',
+    'Ràng buộc: PO-20 tiếng Việt, Zero-Secret (.env.local/keystore.properties/*.jks), bảo toàn data/ & Schema v1, dừng PR tại PO Acceptance.',
+  ].join('\n');
+
+  return {
+    injectSteps: [
+      {
+        systemMessage: {
+          systemMessage: summary,
+        },
+      },
+    ],
+  };
+}
+
+/**
+ * CLI entrypoint for `.agents/hooks.json`. Always exits `0` on valid JSON response
+ * because Antigravity treats non-zero exit codes in workspace hooks as fail-open errors.
+ *
+ * @param {string[]} [argv]
+ * @param {{ stdinText?: string; stdout?: { write: (chunk: string) => unknown }; stderr?: { write: (chunk: string) => unknown }; cwd?: string }} [options]
+ * @returns {number}
+ */
+export function runAgentHooksCli(argv = process.argv.slice(2), options = {}) {
+  const mode = argv[0];
+  const stdout = options.stdout ?? process.stdout;
+  const stderr = options.stderr ?? process.stderr;
+  const rawStdin = options.stdinText ?? fs.readFileSync(0, 'utf8');
+
+  let payload = {};
+  if (rawStdin.trim()) {
+    try {
+      payload = JSON.parse(rawStdin);
+    } catch (err) {
+      stderr.write(`[agent-hooks] Invalid JSON on stdin: ${String(err)}\n`);
+      stdout.write(mode === 'session-start' ? '{}\n' : '{"decision":"allow"}\n');
+      return 0;
+    }
+  }
+
+  if (mode === 'pre-tool-use') {
+    const out = evaluatePreToolUse(payload, { cwd: options.cwd });
+    stdout.write(`${JSON.stringify(out)}\n`);
+    return 0;
+  }
+
+  if (mode === 'session-start') {
+    const out = buildSessionStartResult(payload, { cwd: options.cwd });
+    stdout.write(`${JSON.stringify(out)}\n`);
+    return 0;
+  }
+
+  stderr.write(`Usage: node scripts/agent-hooks.mjs <pre-tool-use|session-start> (got: ${String(mode)})\n`);
+  stdout.write('{}\n');
+  return 0;
+}
+
+function isMainEntry(metaUrl, argv1) {
+  if (!argv1) return false;
+  const pathImpl = process.platform === 'win32' ? path.win32 : path.posix;
+  const metaPath = pathImpl.normalize(fileURLToPath(metaUrl));
+  const entryPath = pathImpl.normalize(pathImpl.resolve(argv1));
+  return process.platform === 'win32'
+    ? metaPath.toLowerCase() === entryPath.toLowerCase()
+    : metaPath === entryPath;
+}
+
+if (isMainEntry(import.meta.url, process.argv[1])) {
+  process.exit(runAgentHooksCli());
+}

@@ -23,7 +23,7 @@
 | Sổ quyết định PO & Kiến trúc | [`docs/DECISIONS.md`](./DECISIONS.md) |
 | Build, test, phát hành, **chính sách QA mới** & bẫy kỹ thuật | [`docs/RUNBOOK.md`](./RUNBOOK.md) |
 | Bản bàn giao ngắn đầu phiên *(tài liệu này)* | [`docs/HANDOFF.md`](./HANDOFF.md) |
-| Hướng dẫn Agent *(chuẩn hóa ở Phase 5)* | [`AGENTS.md`](../AGENTS.md) |
+| Điểm vào chuẩn hóa cho AI Agent & kỹ sư | [`AGENTS.md`](../AGENTS.md) |
 
 ## 4. Hồ sơ Lịch sử & Neo Tương thích Ngược *(Giữ nguyên tại chỗ)*
 - **Bản `HANDOFF.md` đầy đủ trước tái tổ chức (`458` dòng tại `9f08b81a`):** [Xem permalink lịch sử trên GitHub](https://github.com/jimmyngo1412-sv/anesthesia-study-hub-rs/blob/9f08b81ae0df6585a0fcbd5c6219179db4633d73/docs/HANDOFF.md).

@@ -56,6 +56,11 @@ jobs:
               - 'scripts/manage-git-hooks.ps1'
               - '.githooks/**'
               - '.gitattributes'
+              - 'AGENTS.md'
+              - '.agents/hooks.json'
+              - '.agents/rules/**'
+              - '.agents/skills/**'
+              - 'scripts/agent-hooks.*'
               - 'scripts/assert-dist-offline.ps1'
             kotlin:
               - '.github/workflows/ci.yml'

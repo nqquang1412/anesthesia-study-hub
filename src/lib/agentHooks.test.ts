@@ -1,0 +1,485 @@
+import { describe, expect, it } from 'vitest';
+import {
+  buildSessionStartResult,
+  evaluatePreToolUse,
+  extractCandidateCommands,
+  extractCandidatePaths,
+  normalizeCandidatePath,
+  runAgentHooksCli,
+} from '../../scripts/agent-hooks.mjs';
+
+interface NodeProcessLike {
+  cwd: () => string;
+  platform: string;
+  env: Record<string, string | undefined>;
+}
+
+const loadBuiltin = (name: string) => import(/* @vite-ignore */ `node:${name}`);
+
+function getNodeProcess(): NodeProcessLike {
+  const proc = (globalThis as unknown as { process?: NodeProcessLike }).process;
+  if (!proc) {
+    throw new Error('Node process runtime is required for agentHooks tests.');
+  }
+  return proc;
+}
+
+describe('scripts/agent-hooks PreToolUse policy & path normalization', () => {
+  it('normalizeCandidatePath_resolves_windows_and_unix_repo_paths', () => {
+    expect(
+      normalizeCandidatePath(
+        'D:\\Dev\\anesthesia-study-hub-rs\\src-tauri\\gen\\android\\keystore.properties',
+        'd:/Dev/anesthesia-study-hub-rs',
+      ),
+    ).toBe('src-tauri/gen/android/keystore.properties');
+
+    expect(
+      normalizeCandidatePath(
+        'd:/Dev/anesthesia-study-hub-rs/data/db/anesthesia.sqlite',
+        'D:\\Dev\\anesthesia-study-hub-rs',
+      ),
+    ).toBe('data/db/anesthesia.sqlite');
+
+    expect(normalizeCandidatePath('./.env.example', 'd:/Dev/anesthesia-study-hub-rs')).toBe(
+      '.env.example',
+    );
+
+    expect(
+      normalizeCandidatePath(
+        'd:\\Dev\\anesthesia-study-hub-rs\\docs\\..\\data\\secrets\\oauth.bin',
+        'd:\\Dev\\anesthesia-study-hub-rs',
+      ),
+    ).toBe('data/secrets/oauth.bin');
+
+    expect(
+      normalizeCandidatePath(
+        '../data/secrets',
+        'd:\\Dev\\anesthesia-study-hub-rs',
+        'd:\\Dev\\anesthesia-study-hub-rs\\docs',
+      ),
+    ).toBe('data/secrets');
+
+    expect(normalizeCandidatePath('file:///home/u/repo/data/secrets/x', '/home/u/repo')).toBe(
+      'data/secrets/x',
+    );
+  });
+
+  it('extractCandidatePaths_and_Commands_collect_structured_fields_and_ignore_prose', () => {
+    const args = {
+      cwd: 'd:\\Dev\\anesthesia-study-hub-rs',
+      edits: [
+        {
+          path: 'docs/RUNBOOK.md',
+          hunks: [{ target: '.env.local', replacement: 'Never read .env.local or keystore.properties' }],
+        },
+      ],
+      symbols: ['src/App.tsx::App'],
+      lineRanges: ['d:\\Dev\\anesthesia-study-hub-rs\\src\\main.tsx:1-20'],
+      verify: 'npm test -- --run',
+    };
+
+    expect(extractCandidatePaths(args)).toEqual([
+      'd:\\Dev\\anesthesia-study-hub-rs',
+      'docs/RUNBOOK.md',
+      'src/App.tsx',
+      'd:\\Dev\\anesthesia-study-hub-rs\\src\\main.tsx',
+    ]);
+    expect(extractCandidateCommands(args)).toEqual(['npm test -- --run']);
+  });
+
+  it('denies_secret_keystore_and_production_data_paths_across_file_and_mcp_tools', () => {
+    const repoRoot = 'd:\\Dev\\anesthesia-study-hub-rs';
+    const blockedTools = [
+      {
+        name: 'read_file',
+        args: { Path: `${repoRoot}\\.env.local` },
+      },
+      {
+        name: 'view_file',
+        args: { AbsolutePath: 'src-tauri/gen/android/keystore.properties' },
+      },
+      {
+        name: 'edit_file',
+        args: { Path: `${repoRoot}\\release-upload.jks`, Target: 'a', Replacement: 'b' },
+      },
+      {
+        name: 'write_file',
+        args: { Path: 'data/db/anesthesia.sqlite', Content: 'x' },
+      },
+      {
+        name: 'read_file',
+        args: { Path: `${repoRoot}\\data\\secrets\\oauth.bin` },
+      },
+      {
+        name: 'mcp_agy-fast_fast_read_slices',
+        args: { cwd: repoRoot, lineRanges: [`${repoRoot}\\.env.local:1-10`] },
+      },
+      {
+        name: 'mcp_agy-fast_fast_batch_search',
+        args: { cwd: `${repoRoot}\\data`, queries: [{ type: 'glob', pattern: '*' }] },
+      },
+      {
+        name: 'read_file',
+        args: { Path: `${repoRoot}\\docs\\..\\data\\secrets\\oauth.bin` },
+      },
+      {
+        name: 'mcp_agy-fast_fast_batch_search',
+        args: { cwd: `${repoRoot}\\docs`, queries: [{ type: 'text', pattern: 'x', path: '../data/secrets' }] },
+      },
+      {
+        name: 'view_code_item',
+        args: { File: `${repoRoot}\\.env.local`, NodePath: 'CLIENT_ID' },
+      },
+      {
+        name: 'find_by_name',
+        args: { SearchDirectory: `${repoRoot}\\data`, Pattern: '*' },
+      },
+      {
+        name: 'call_mcp_tool',
+        args: { Name: 'read_file', Arguments: JSON.stringify({ path: '.env.local' }) },
+      },
+      {
+        name: 'mcp_agy-fast_fast_read_slices',
+        args: { cwd: repoRoot, lineRanges: ['src-tauri/gen/android/keystore.properties:1-10 '] },
+      },
+    ];
+
+    for (const toolCall of blockedTools) {
+      const verdict = evaluatePreToolUse({ toolCall, cwd: repoRoot });
+      expect(verdict.decision, `Expected deny for ${toolCall.name}`).toBe('deny');
+      expect(verdict.reason).toBeTruthy();
+    }
+
+    expect(
+      evaluatePreToolUse({
+        cwd: '/home/u/repo',
+        toolCall: { name: 'read_file', args: { Path: 'file:///home/u/repo/data/secrets/x' } },
+      }).decision,
+    ).toBe('deny');
+  });
+
+  it('allows_env_example_and_doc_edits_whose_prose_mentions_secret_names', () => {
+    const repoRoot = 'd:\\Dev\\anesthesia-study-hub-rs';
+
+    expect(
+      evaluatePreToolUse({
+        cwd: repoRoot,
+        toolCall: { name: 'read_file', args: { Path: `${repoRoot}\\.env.example` } },
+      }).decision,
+    ).toBe('allow');
+
+    expect(
+      evaluatePreToolUse({
+        cwd: repoRoot,
+        toolCall: {
+          name: 'edit_file',
+          args: {
+            Path: `${repoRoot}\\docs\\RUNBOOK.md`,
+            Target: 'old text',
+            Replacement: 'Không commit .env.local, keystore.properties hay data/db/anesthesia.sqlite.',
+          },
+        },
+      }).decision,
+    ).toBe('allow');
+  });
+
+  it('denies_destructive_git_history_main_pushes_and_secret_shell_commands', () => {
+    const repoRoot = 'd:\\Dev\\anesthesia-study-hub-rs';
+    const deniedCommands = [
+      'Get-Content .env.local',
+      'cat src-tauri/gen/android/keystore.properties',
+      'Copy-Item release-upload.jks C:\\temp\\k.jks',
+      'type data\\secrets\\token.json',
+      'cat <.env.local',
+      'git commit -F .env.local',
+      'gh pr create --body-file .env.local',
+      'git push origin main',
+      'git push origin main --dry-run',
+      'git push origin HEAD:refs/heads/main',
+      'git push origin feat:main',
+      'git push --delete origin main',
+      'git push --force origin feat/x',
+      'git push --force-with-lease origin feat/x',
+      'git push origin +feat/x:feat/x',
+      'git reset --hard HEAD~1',
+      'git gc --prune=now',
+      'git filter-branch --all',
+      'git clean -fd',
+      'git commit --no-verify -m "bypass"',
+      'git commit -nm "bypass"',
+      'git push --no-verify origin feat/x',
+      'echo ok; git push origin main',
+    ];
+
+    for (const cmdLine of deniedCommands) {
+      const verdict = evaluatePreToolUse({
+        cwd: repoRoot,
+        toolCall: { name: 'run_command', args: { CommandLine: cmdLine } },
+      });
+      expect(verdict.decision, `Expected deny for "${cmdLine}"`).toBe('deny');
+      expect(verdict.reason).toBeTruthy();
+    }
+
+    for (const bareCmd of ['git push', 'git push origin']) {
+      const verdict = evaluatePreToolUse(
+        { cwd: repoRoot, toolCall: { name: 'run_command', args: { CommandLine: bareCmd } } },
+        { cwd: repoRoot, currentBranch: 'main' },
+      );
+      expect(verdict.decision, `Expected deny on main for "${bareCmd}"`).toBe('deny');
+      expect(verdict.reason).toBeTruthy();
+    }
+  });
+
+  it('returns_force_ask_for_real_device_adb_release_merge_tag_and_data_deletion', () => {
+    const repoRoot = 'd:\\Dev\\anesthesia-study-hub-rs';
+    const gatedCommands = [
+      'adb uninstall app.anesthesiastudyhub.rs',
+      'adb -s fc1221ce shell pm clear app.anesthesiastudyhub.rs',
+      'adb reboot',
+      'gh release create v0.2.2',
+      'gh --repo jimmyngo1412-sv/anesthesia-study-hub-rs release create v0.2.2',
+      'gh pr merge 12 --squash --delete-branch',
+      'gh -R jimmyngo1412-sv/anesthesia-study-hub-rs pr merge 13 --squash',
+      'git tag -a v0.2.2 -m "release"',
+      'git tag -d __test_tag__',
+      'git tag v0.2.2',
+      'git push origin --tags',
+      'git push origin refs/tags/v0.2.2',
+      'Remove-Item -Recurse -Force data',
+      'rm -rf ./dist-portable',
+    ];
+
+    for (const cmdLine of gatedCommands) {
+      const verdict = evaluatePreToolUse({
+        cwd: repoRoot,
+        toolCall: { name: 'run_command', args: { CommandLine: cmdLine } },
+      });
+      expect(verdict.decision, `Expected force_ask for "${cmdLine}"`).toBe('force_ask');
+      expect(verdict.reason).toBeTruthy();
+    }
+  });
+
+  it('allows_benign_dev_git_test_and_read_only_commands', () => {
+    const repoRoot = 'd:\\Dev\\anesthesia-study-hub-rs';
+    const allowedCommands = [
+      'git status -sb',
+      'git tag -l',
+      'git commit -m "docs: mention .env.local rule"',
+      'git commit -am "docs: guard keystore.properties"',
+      'git log --grep "keystore.properties"',
+      'gh pr create --title "Guard .env.local" --body "Block keystore.properties"',
+      'git push -u origin chore/12-antigravity-integration',
+      'git push origin feat/test --dry-run',
+      'npx tsc --noEmit',
+      'npm test -- --run',
+      'cargo test --workspace --locked',
+      'gitleaks git --redact --no-banner',
+      '.\\scripts\\manage-git-hooks.ps1 -Action status',
+      'Get-Content .env.example',
+      'adb devices',
+      'gh pr checks 12',
+    ];
+
+    for (const cmdLine of allowedCommands) {
+      const verdict = evaluatePreToolUse({
+        cwd: repoRoot,
+        toolCall: { name: 'run_command', args: { CommandLine: cmdLine } },
+      });
+      expect(verdict.decision, `Expected allow for "${cmdLine}" (${verdict.reason ?? ''})`).toBe(
+        'allow',
+      );
+    }
+
+    for (const bareCmd of ['git push', 'git push origin']) {
+      const verdict = evaluatePreToolUse(
+        { cwd: repoRoot, toolCall: { name: 'run_command', args: { CommandLine: bareCmd } } },
+        { cwd: repoRoot, currentBranch: 'chore/12-antigravity-integration' },
+      );
+      expect(verdict.decision, `Expected allow on feature branch for "${bareCmd}"`).toBe('allow');
+    }
+  });
+});
+
+describe('Antigravity hooks.json runtime contract & workspace customization integrity', () => {
+  it('executes_exact_hooks_json_commands_under_platform_shell_with_strict_protojson', async () => {
+    const proc = getNodeProcess();
+    const cp = await loadBuiltin('child_process');
+    const fs = await loadBuiltin('fs');
+    const os = await loadBuiltin('os');
+    const path = await loadBuiltin('path');
+
+    const repoRoot = path.resolve(proc.cwd());
+    const agentsDir = path.join(repoRoot, '.agents');
+    const hooksConfig = JSON.parse(fs.readFileSync(path.join(agentsDir, 'hooks.json'), 'utf8'));
+
+    const sessionCmd: string = hooksConfig['ash-session-start'].SessionStart[0].command;
+    const preToolCmd: string = hooksConfig['ash-security-guard'].PreToolUse[0].hooks[0].command;
+    const shellExe = proc.platform === 'win32' ? 'cmd.exe' : 'sh';
+    const shellFlag = proc.platform === 'win32' ? '/c' : '-c';
+
+    // 1. PreToolUse exact shell invocations (`allow`, `deny`, `force_ask`) must exit 0 and emit strict keys.
+    const invokeShellHook = (cmd: string, stdinObj: unknown, cwd = agentsDir) =>
+      cp.spawnSync(shellExe, [shellFlag, cmd], {
+        cwd,
+        input: JSON.stringify(stdinObj),
+        encoding: 'utf8',
+      });
+
+    const denyRes = invokeShellHook(preToolCmd, {
+      hookEventName: 'PreToolUse',
+      cwd: repoRoot,
+      toolCall: { id: 't1', name: 'run_command', args: { CommandLine: 'git push origin main --dry-run' } },
+    });
+    expect(denyRes.status, denyRes.stderr).toBe(0);
+    const denyJson = JSON.parse(denyRes.stdout.trim());
+    expect(denyJson.decision).toBe('deny');
+    expect(Object.keys(denyJson).every((k) => k === 'decision' || k === 'reason')).toBe(true);
+
+    const askRes = invokeShellHook(preToolCmd, {
+      hookEventName: 'PreToolUse',
+      cwd: repoRoot,
+      toolCall: { id: 't2', name: 'run_command', args: { CommandLine: 'gh release create v0.2.2' } },
+    });
+    expect(askRes.status, askRes.stderr).toBe(0);
+    expect(JSON.parse(askRes.stdout.trim()).decision).toBe('force_ask');
+
+    const allowRes = invokeShellHook(preToolCmd, {
+      hookEventName: 'PreToolUse',
+      cwd: repoRoot,
+      toolCall: { id: 't3', name: 'read_file', args: { Path: path.join(repoRoot, 'AGENTS.md') } },
+    });
+    expect(allowRes.status, allowRes.stderr).toBe(0);
+    expect(JSON.parse(allowRes.stdout.trim())).toEqual({ decision: 'allow' });
+
+    // 2. Invalid stdin fails gracefully with exit 0 & valid JSON (never unhandled throw).
+    const badErrs: string[] = [];
+    const badOuts: string[] = [];
+    const badCode = runAgentHooksCli(['pre-tool-use'], {
+      stdinText: '{not-valid-json',
+      stdout: { write: (c: string) => badOuts.push(c) },
+      stderr: { write: (c: string) => badErrs.push(c) },
+      cwd: repoRoot,
+    });
+    expect(badCode).toBe(0);
+    expect(JSON.parse(badOuts.join('').trim())).toEqual({ decision: 'allow' });
+
+    // 3. SessionStart executes via platform shell with cwd=.agents/ and parses issue branch in temp repo.
+    const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'ash-session-hook-'));
+    try {
+      cp.spawnSync('git', ['init', '--initial-branch=main'], { cwd: tmpDir, encoding: 'utf8' });
+      cp.spawnSync('git', ['config', '--local', 'user.name', 'Test'], { cwd: tmpDir, encoding: 'utf8' });
+      cp.spawnSync('git', ['config', '--local', 'user.email', 'test@example.invalid'], {
+        cwd: tmpDir,
+        encoding: 'utf8',
+      });
+      fs.writeFileSync(path.join(tmpDir, 'README.md'), '# tmp\n');
+      cp.spawnSync('git', ['add', '--all'], { cwd: tmpDir, encoding: 'utf8' });
+      cp.spawnSync('git', ['commit', '-m', 'chore: init'], { cwd: tmpDir, encoding: 'utf8' });
+      cp.spawnSync('git', ['tag', '-a', 'v0.2.1', '-m', 'baseline'], {
+        cwd: tmpDir,
+        encoding: 'utf8',
+      });
+      cp.spawnSync('git', ['checkout', '-b', 'chore/99-session-test'], {
+        cwd: tmpDir,
+        encoding: 'utf8',
+      });
+
+      const directSess = buildSessionStartResult({ cwd: tmpDir });
+      const msg = directSess.injectSteps[0].systemMessage.systemMessage;
+      expect(msg).toContain('chore/99-session-test');
+      expect(msg).toContain('Issue #99');
+      expect(msg).toContain('docs/HANDOFF.md');
+      expect(msg).toContain('docs/RUNBOOK.md');
+
+      const t0 = Date.now();
+      const shellSess = invokeShellHook(sessionCmd, {
+        hookEventName: 'SessionStart',
+        cwd: repoRoot,
+        workspacePaths: [repoRoot],
+      });
+      const elapsedMs = Date.now() - t0;
+      expect(shellSess.status, shellSess.stderr).toBe(0);
+      expect(elapsedMs).toBeLessThan(2000);
+      const sessJson = JSON.parse(shellSess.stdout.trim());
+      expect(Object.keys(sessJson)).toEqual(['injectSteps']);
+      expect(Object.keys(sessJson.injectSteps[0])).toEqual(['systemMessage']);
+      expect(Object.keys(sessJson.injectSteps[0].systemMessage)).toEqual(['systemMessage']);
+      expect(sessJson.injectSteps[0].systemMessage.systemMessage).toContain('[ASH SessionStart]');
+    } finally {
+      try {
+        fs.rmSync(tmpDir, { recursive: true, force: true });
+      } catch {
+        // Ignore transient Windows cleanup locks.
+      }
+    }
+  }, 30_000);
+
+  it('enforces_agents_md_line_limit_and_complete_rules_skills_hooks_hygiene', async () => {
+    const proc = getNodeProcess();
+    const fs = await loadBuiltin('fs');
+    const path = await loadBuiltin('path');
+    const repoRoot = path.resolve(proc.cwd());
+
+    const forbiddenAgyFast = ['agy', 'fast'].join('-');
+    const forbiddenLegacyVitest = ['Remove-Item Env', 'CI'].join(':');
+
+    const agentsBytes: Uint8Array = fs.readFileSync(path.join(repoRoot, 'AGENTS.md'));
+    expect(agentsBytes.slice(0, 3)).not.toEqual(new Uint8Array([0xef, 0xbb, 0xbf]));
+    const agentsText: string = fs.readFileSync(path.join(repoRoot, 'AGENTS.md'), 'utf8');
+    const lineCount = agentsText.trimEnd().split(/\r?\n/).length;
+    expect(lineCount).toBeLessThanOrEqual(120);
+    expect(agentsText.toLowerCase()).not.toContain(forbiddenAgyFast);
+
+    // Rules (exactly 3 expected in .agents/rules/)
+    const ruleFiles = fs
+      .readdirSync(path.join(repoRoot, '.agents', 'rules'))
+      .filter((f: string) => f.endsWith('.md'))
+      .sort();
+    expect(ruleFiles).toEqual([
+      'git-github-workflow.md',
+      'medical-ui-vietnamese.md',
+      'rust-tauri-android.md',
+    ]);
+    for (const rf of ruleFiles) {
+      const content: string = fs.readFileSync(
+        path.join(repoRoot, '.agents', 'rules', rf),
+        'utf8',
+      );
+      expect(content).toContain('trigger: model_decision');
+      expect(content).toContain('description:');
+      expect(content.toLowerCase()).not.toContain(forbiddenAgyFast);
+      expect(content).not.toContain(forbiddenLegacyVitest);
+    }
+
+    // Skills (exactly 4 expected in .agents/skills/, zero workspace unslop)
+    const skillDirs = fs
+      .readdirSync(path.join(repoRoot, '.agents', 'skills'), { withFileTypes: true })
+      .filter((d: { isDirectory: () => boolean }) => d.isDirectory())
+      .map((d: { name: string }) => d.name)
+      .sort();
+    expect(skillDirs).toEqual([
+      'ash-feature-delivery',
+      'ash-pr-review',
+      'ash-release-cut',
+      'ash-release-verify',
+    ]);
+    for (const sd of skillDirs) {
+      const content: string = fs.readFileSync(
+        path.join(repoRoot, '.agents', 'skills', sd, 'SKILL.md'),
+        'utf8',
+      );
+      expect(content).toContain(`name: ${sd}`);
+      expect(content).toContain('description:');
+      expect(content.toLowerCase()).not.toContain(forbiddenAgyFast);
+      expect(content).not.toContain(forbiddenLegacyVitest);
+    }
+
+    // hooks.json exact top-level structure check
+    const hooksConfig = JSON.parse(
+      fs.readFileSync(path.join(repoRoot, '.agents', 'hooks.json'), 'utf8'),
+    );
+    expect(Array.isArray(hooksConfig['ash-session-start'].SessionStart)).toBe(true);
+    expect(Array.isArray(hooksConfig['ash-security-guard'].PreToolUse)).toBe(true);
+    expect(hooksConfig['ash-security-guard'].PreToolUse[0].matcher).toBeTruthy();
+  });
+});

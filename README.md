@@ -76,7 +76,7 @@ Dự án áp dụng mô hình **8 tài liệu sống** tinh gọn kết hợp Gi
 | **Quyết định PO & Kỹ thuật** | Sổ quyết định sản phẩm, kiến trúc và tái tổ chức đã chốt | [docs/DECISIONS.md](./docs/DECISIONS.md) |
 | **Sổ tay Vận hành** | Build, test, đóng gói, phát hành, **chính sách QA mới** & bẫy kỹ thuật | [docs/RUNBOOK.md](./docs/RUNBOOK.md) |
 | **Bàn giao phiên làm việc** | Tóm tắt ngắn `< 80` dòng cho đầu mỗi phiên *(không trùng lặp TODO)* | [docs/HANDOFF.md](./docs/HANDOFF.md) |
-| **Hướng dẫn AI Agent** | Quy tắc làm việc của agent *(sẽ chuẩn hóa đồng bộ ở Phase 5)* | [AGENTS.md](./AGENTS.md) |
+| **Hướng dẫn AI Agent** | Điểm vào chuẩn hóa (`<= 120` dòng) & bản đồ `.agents/` (`Rules`/`Skills`/`Hooks`) | [AGENTS.md](./AGENTS.md) |
 
 - **Kho tài liệu lịch sử (giữ nguyên tại chỗ):** Đặc tả [`docs/specs/`](./docs/specs/2026-12-09-anesthesia-study-hub-rs-design.md), kế hoạch từng lát cắt `docs/plans/`, báo cáo cổng kiểm chứng [`docs/benchmarks/`](./docs/benchmarks/v1.0.x-hardening-gate-report.md), hướng dẫn OAuth [`docs/guides/`](./docs/guides/google-drive-oauth-setup.md) và bằng chứng UI v2.1 tại `docs/design/ui-v2.1/`.
 
