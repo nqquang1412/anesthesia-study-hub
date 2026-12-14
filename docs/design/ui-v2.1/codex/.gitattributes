@@ -1,0 +1,7 @@
+# Preserve measured artifacts byte for byte across Windows and Unix checkouts.
+*.json -text whitespace=cr-at-eol
+*.jsonl -text whitespace=cr-at-eol
+*.csv -text whitespace=cr-at-eol
+*.txt -text whitespace=cr-at-eol
+*.png binary
+*.wav binary

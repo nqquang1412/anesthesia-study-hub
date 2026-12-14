@@ -1,0 +1,59 @@
+{
+  "date": "2026-12-14",
+  "base": "fdd4191caa36d34cc26f52b1e31619761d3f0058",
+  "windows": {
+    "os": "NT 10.0.26200",
+    "ua": "Edg/158.0.0.0",
+    "css": [
+      1280,
+      820
+    ],
+    "dpr": 1.25
+  },
+  "android": {
+    "os": "Android 15 API 35 x86_64",
+    "webview": "124.0.6367.219",
+    "css": [
+      412,
+      915
+    ],
+    "dpr": 2.625
+  },
+  "source_files": 110,
+  "source_sha256": "9ef902987f77688cef7d71a0166763d780c175aa20377cb8986be57081cfa75d",
+  "baseline_qa_sha256": {
+    "ash-app.exe": "68a39b4a57ebc505ddc078b258e3c1427eb36dac7e7ae8dea7f2bd337795d23c",
+    "w0.apk": "eef42ad4f7de6aa08f4c8c459330f24ece0457af980c345b033cc697fa9f9e5c"
+  },
+  "qa_sha256": {
+    "ash-app.exe": "a0e3236b890340528a9cfbda147a4da68a1854101d53a25395693176dd4b82c1",
+    "w1.apk": "fa7fc56e499a2849b04f1c6716d90ccd2879437f86ffb004b4edc1c1ec2c13ad",
+    "libash_app.so": "0a7cfb9d8f222362acf9615b1b8c2596ca56ccbb6e2f597c985085fde2edbe6e"
+  },
+  "dist_sha256": {
+    "index-Dq8FPvQB.css": "ddb44d2e064ba779dd08acfe82726a8a92aa210f068c09529eb8cdf22de043d6",
+    "index-k6PVtsHa.js": "8e940f37078a723c2fcd0320c4d6bb4bcbda51382fccf6e6b16b2a3088a586ca",
+    "inter-latin-400-normal-C38fXH4l.woff2": "8909904ab6c872eb994093482a88a28eca2cd95912d7b6fecd72103b0dc07edc",
+    "inter-latin-500-normal-Cerq10X2.woff2": "f3779f1efccc4bdcdf9c0a02ab95bf6bd092ed09c48c08cedc725889edd1d19f",
+    "inter-latin-600-normal-LgqL8muc.woff2": "f9a06e79cd3a2a20951c0f0e28f66dd0e6d3fda73911d640a2125c8fcb78f21a",
+    "inter-vietnamese-400-normal-DMkecbls.woff2": "547ad9fdaeb0ae43487f4b8a02e47c36553c0c0cb73c8aa98f93b7b615f6b55d",
+    "inter-vietnamese-500-normal-DOriooB6.woff2": "44e36aa5a8f12130029a29bb0e6695d0262b67446ce321e878b1fb56162b5de6",
+    "inter-vietnamese-600-normal-Cc8MFFhd.woff2": "1aeb94ae9db052a4a2fe6f3046f928cff1fdbd7abdf870a9a01c13cae6faeba5",
+    "jetbrains-mono-latin-400-normal-V6pRDFza.woff2": "14425ba9c695763c1547f48a206b7aa60350a33ae23de09f0407877f3fcd89eb",
+    "jetbrains-mono-latin-500-normal-BWZEU5yA.woff2": "cb182feeed4d798ff6961d3c79f7026279448fca0676438aaecb21f3fc39553a",
+    "index.html": "1694f2a11c4b80d062b34d3bf383b2faf713953b9e0ad2adb09a94133f7a4aba"
+  },
+  "rust": {
+    "passed": 214,
+    "failed": 0,
+    "ignored": 2
+  },
+  "additional": {
+    "drive": true,
+    "bench": true
+  },
+  "vitest": {
+    "suites": 22,
+    "passed": 188
+  }
+}

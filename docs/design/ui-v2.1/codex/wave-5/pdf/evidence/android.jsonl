@@ -1,0 +1,10 @@
+{"name":"search","details":"Tìm\n1 / 1\n...Sample text for highlighting. Row 10. Locator4 Synthetic document for offline QA\ntr. 4"}
+{"name":"pdf-pages","details":["2","4","1250"]}
+{"name":"highlight","details":{"status":"Sample text for highlighting.","before":0,"added":1,"removed":0}}
+{"name":"palette","details":{"icons":["lucide-layout-grid","lucide-stethoscope","lucide-book-open","lucide-layers","lucide-workflow","lucide-settings"],"meta":"0 kết quả"}}
+{"name":"ime","details":{"keyboard":true,"draft":["INPUT","gây",915.047607421875,"Tổng quan"],"committed":["INPUT","gây",915.047607421875,"Tổng quan"],"events":[["compositionstart",null,null],["keydown",229,true],["keydown",54,true],["compositionend",null,null],["compositionstart",null,null],["keydown",51,true]],"afterBack":["INPUT","gây",915.047607421875,"Tổng quan"]}}
+{"name":"empty","details":"Nộp bài thi?\n\nĐã làm 0/5 · Bỏ trống 5 · Gắn cờ 0\nSau khi nộp, bạn không thể đổi đáp án.\n\nCòn lại 15:00\n\nQuay lại làm tiếp\nXác nhận nộp bài"}
+{"name":"focus-tab-modal","details":true}
+{"name":"cancel","details":"Nộp bài thi"}
+{"name":"draft","details":"Nộp bài thi?\n\nĐã làm 1/5 · Bỏ trống 4 · Gắn cờ 1\nSau khi nộp, bạn không thể đổi đáp án.\n\nCòn lại 12:13\n\nQuay lại làm tiếp\nXác nhận nộp bài"}
+{"name":"exam","details":{"answered":1,"blank":4,"focus":"Exam · Xem lại (0%)"}}

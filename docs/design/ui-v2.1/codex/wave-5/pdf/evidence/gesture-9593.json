@@ -1,0 +1,35 @@
+{
+ "before": {
+  "x": 206.09524828195572,
+  "y": 383.95238952636714,
+  "page": "4",
+  "scale": 1000,
+  "urls": [
+   "2?scale=1000",
+   "3?scale=1000",
+   "4?scale=1000"
+  ]
+ },
+ "after": {
+  "x": 206.09524828195572,
+  "y": 383.95238952636714,
+  "page": "4",
+  "scale": 2100,
+  "urls": [
+   "2?scale=2100&tile=0_0",
+   "2?scale=2100&tile=0_1",
+   "2?scale=2100&tile=1_0",
+   "2?scale=2100&tile=1_1",
+   "3?scale=2100&tile=0_0",
+   "3?scale=2100&tile=0_1",
+   "3?scale=2100&tile=1_0",
+   "3?scale=2100&tile=1_1",
+   "4?scale=2100&tile=0_0",
+   "4?scale=2100&tile=0_1",
+   "4?scale=2100&tile=1_0",
+   "4?scale=2100&tile=1_1"
+  ]
+ },
+ "pageIndex": 3,
+ "zoomPermille": 2100
+}

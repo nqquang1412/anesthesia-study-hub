@@ -1,0 +1,77 @@
+[
+ {
+  "w": 320,
+  "n": 6,
+  "columns": 1,
+  "over": 0,
+  "labels": [
+   "Mở sách laboratory-5",
+   "Mở sách laboratory-4",
+   "Mở sách laboratory-3",
+   "Mở sách laboratory-2",
+   "Mở sách laboratory-1",
+   "Mở sách Synthetic shape handbook"
+  ],
+  "body": 0
+ },
+ {
+  "w": 412,
+  "n": 6,
+  "columns": 2,
+  "over": 0,
+  "labels": [
+   "Mở sách laboratory-5",
+   "Mở sách laboratory-4",
+   "Mở sách laboratory-3",
+   "Mở sách laboratory-2",
+   "Mở sách laboratory-1",
+   "Mở sách Synthetic shape handbook"
+  ],
+  "body": 0
+ },
+ {
+  "w": 900,
+  "n": 6,
+  "columns": 3,
+  "over": 0,
+  "labels": [
+   "Mở sách laboratory-5",
+   "Mở sách laboratory-4",
+   "Mở sách laboratory-3",
+   "Mở sách laboratory-2",
+   "Mở sách laboratory-1",
+   "Mở sách Synthetic shape handbook"
+  ],
+  "body": 0
+ },
+ {
+  "w": 1280,
+  "n": 6,
+  "columns": 3,
+  "over": 0,
+  "labels": [
+   "Mở sách laboratory-5",
+   "Mở sách laboratory-4",
+   "Mở sách laboratory-3",
+   "Mở sách laboratory-2",
+   "Mở sách laboratory-1",
+   "Mở sách Synthetic shape handbook"
+  ],
+  "body": 0
+ },
+ {
+  "w": 1440,
+  "n": 6,
+  "columns": 3,
+  "over": 0,
+  "labels": [
+   "Mở sách laboratory-5",
+   "Mở sách laboratory-4",
+   "Mở sách laboratory-3",
+   "Mở sách laboratory-2",
+   "Mở sách laboratory-1",
+   "Mở sách Synthetic shape handbook"
+  ],
+  "body": 0
+ }
+]

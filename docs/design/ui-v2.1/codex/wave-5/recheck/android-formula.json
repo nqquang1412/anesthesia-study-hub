@@ -1,0 +1,210 @@
+[
+ {
+  "key": "apfel",
+  "i": 0,
+  "match": true,
+  "exactText": true,
+  "bound": true,
+  "unit": "điểm"
+ },
+ {
+  "key": "apfel",
+  "i": 1,
+  "match": true,
+  "exactText": true,
+  "bound": true,
+  "unit": "điểm"
+ },
+ {
+  "key": "apfel",
+  "i": 2,
+  "match": true,
+  "exactText": true,
+  "bound": true,
+  "unit": "điểm"
+ },
+ {
+  "key": "apfel",
+  "i": 3,
+  "match": true,
+  "exactText": true,
+  "bound": true,
+  "unit": "điểm"
+ },
+ {
+  "key": "apfel",
+  "i": 4,
+  "match": true,
+  "exactText": true,
+  "bound": true,
+  "unit": "điểm"
+ },
+ {
+  "key": "apfel",
+  "i": 5,
+  "match": true,
+  "exactText": true,
+  "bound": true,
+  "unit": "điểm"
+ },
+ {
+  "key": "apfel",
+  "i": 6,
+  "match": true,
+  "exactText": true,
+  "bound": true,
+  "unit": "điểm"
+ },
+ {
+  "key": "apfel",
+  "i": 7,
+  "match": true,
+  "exactText": true,
+  "bound": true,
+  "unit": "điểm"
+ },
+ {
+  "key": "apfel",
+  "i": 8,
+  "match": true,
+  "exactText": true,
+  "bound": true,
+  "unit": "điểm"
+ },
+ {
+  "key": "apfel",
+  "i": 9,
+  "match": true,
+  "exactText": true,
+  "bound": true,
+  "unit": "điểm"
+ },
+ {
+  "key": "apfel",
+  "i": 10,
+  "match": true,
+  "exactText": true,
+  "bound": true,
+  "unit": "điểm"
+ },
+ {
+  "key": "apfel",
+  "i": 11,
+  "match": true,
+  "exactText": true,
+  "bound": true,
+  "unit": "điểm"
+ },
+ {
+  "key": "apfel",
+  "i": 12,
+  "match": true,
+  "exactText": true,
+  "bound": true,
+  "unit": "điểm"
+ },
+ {
+  "key": "apfel",
+  "i": 13,
+  "match": true,
+  "exactText": true,
+  "bound": true,
+  "unit": "điểm"
+ },
+ {
+  "key": "apfel",
+  "i": 14,
+  "match": true,
+  "exactText": true,
+  "bound": true,
+  "unit": "điểm"
+ },
+ {
+  "key": "apfel",
+  "i": 15,
+  "match": true,
+  "exactText": true,
+  "bound": true,
+  "unit": "điểm"
+ },
+ {
+  "key": "ibw",
+  "i": 0,
+  "match": true,
+  "exactText": true,
+  "bound": true,
+  "unit": "kg"
+ },
+ {
+  "key": "ibw",
+  "i": 1,
+  "match": true,
+  "exactText": true,
+  "bound": true,
+  "unit": "kg"
+ },
+ {
+  "key": "ibw",
+  "i": 2,
+  "match": true,
+  "exactText": true,
+  "bound": true,
+  "unit": "kg"
+ },
+ {
+  "key": "ibw",
+  "i": 3,
+  "match": true,
+  "exactText": true,
+  "bound": true,
+  "unit": "kg"
+ },
+ {
+  "key": "ibw",
+  "i": 4,
+  "match": true,
+  "exactText": true,
+  "bound": true,
+  "unit": "kg"
+ },
+ {
+  "key": "ibw",
+  "i": 5,
+  "match": true,
+  "exactText": true,
+  "bound": true,
+  "unit": "kg"
+ },
+ {
+  "key": "pro",
+  "i": 0,
+  "match": true,
+  "exactText": false,
+  "bound": true,
+  "unit": "mg"
+ },
+ {
+  "key": "pro",
+  "i": 1,
+  "match": true,
+  "exactText": false,
+  "bound": true,
+  "unit": "mg"
+ },
+ {
+  "key": "pro",
+  "i": 2,
+  "match": true,
+  "exactText": false,
+  "bound": true,
+  "unit": "mg"
+ },
+ {
+  "key": "pro",
+  "i": 3,
+  "match": true,
+  "exactText": false,
+  "bound": true,
+  "unit": "mg"
+ }
+]

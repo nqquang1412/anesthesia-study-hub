@@ -1,0 +1,116 @@
+[
+  {
+    "name": "Chung",
+    "desc": "",
+    "bounds": "[42,420][530,548]",
+    "focus": "false"
+  },
+  {
+    "name": "Học liệu",
+    "desc": "",
+    "bounds": "[535,420][1026,548]",
+    "focus": "false"
+  },
+  {
+    "name": "Đồng bộ & Sao lưu",
+    "desc": "",
+    "bounds": "[42,556][530,685]",
+    "focus": "false"
+  },
+  {
+    "name": "Chẩn đoán",
+    "desc": "",
+    "bounds": "[535,556][1026,685]",
+    "focus": "false"
+  },
+  {
+    "name": "Đồng bộ & Sao lưu",
+    "desc": "",
+    "bounds": "[42,737][1026,2333]",
+    "focus": "false"
+  },
+  {
+    "name": "Drive",
+    "desc": "",
+    "bounds": "[52,750][367,879]",
+    "focus": "false"
+  },
+  {
+    "name": "Gói ZIP",
+    "desc": "",
+    "bounds": "[375,750][690,879]",
+    "focus": "false"
+  },
+  {
+    "name": "Sao lưu",
+    "desc": "",
+    "bounds": "[698,750][1013,879]",
+    "focus": "false"
+  },
+  {
+    "name": "Sao lưu dữ liệu",
+    "desc": "",
+    "bounds": "[42,952][1026,2333]",
+    "focus": "false"
+  },
+  {
+    "name": "Sao lưu",
+    "desc": "",
+    "bounds": "[42,952][1026,1002]",
+    "focus": "false"
+  },
+  {
+    "name": "Sao lưu tự động hằng ngày",
+    "desc": "",
+    "bounds": "[84,1073][981,1131]",
+    "focus": "false"
+  },
+  {
+    "name": "Sao lưu ngay",
+    "desc": "",
+    "bounds": "[84,1210][446,1341]",
+    "focus": "false"
+  },
+  {
+    "name": "Xuất bản sao thủ công",
+    "desc": "",
+    "bounds": "[84,1422][981,1477]",
+    "focus": "false"
+  },
+  {
+    "name": "Kèm sách PDF sẽ làm tệp sao lưu lớn hơn.",
+    "desc": "",
+    "bounds": "[84,1480][981,1530]",
+    "focus": "false"
+  },
+  {
+    "name": "Kèm sách PDF khi xuất thủ công",
+    "desc": "",
+    "bounds": "[84,1601][128,1645]",
+    "focus": "false"
+  },
+  {
+    "name": "Kèm sách PDF",
+    "desc": "",
+    "bounds": "[147,1598][401,1648]",
+    "focus": "false"
+  },
+  {
+    "name": "Xuất bản sao…",
+    "desc": "",
+    "bounds": "[420,1559][816,1687]",
+    "focus": "false"
+  },
+  {
+    "name": "Khôi phục từ tệp ZIP",
+    "desc": "",
+    "bounds": "[84,1771][981,1827]",
+    "focus": "false"
+  },
+  {
+    "name": "Khôi phục…",
+    "desc": "",
+    "bounds": "[84,1908][430,2037]",
+    "focus": "false"
+  }
+]

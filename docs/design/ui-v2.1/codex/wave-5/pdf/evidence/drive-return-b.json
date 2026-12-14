@@ -1,0 +1,52 @@
+{
+ "label": "b",
+ "mode": "return",
+ "before": {
+  "hasSealedToken": true,
+  "pendingOutboxCount": 0,
+  "syncStatus": "ready",
+  "oauthConfigured": false
+ },
+ "runs": [
+  {
+   "uploadedEvents": 0,
+   "uploadedBlobs": 0,
+   "pulledEnvelopes": 4,
+   "applyReport": {
+    "envelopesProcessed": 4,
+    "eventsApplied": 10,
+    "eventsSkipped": 29,
+    "eventsDeferred": 0,
+    "blobsImported": 0,
+    "fsrsCardsReplayed": 3,
+    "sessionsImported": 0
+   },
+   "syncedAtMs": 1797240829155
+  },
+  {
+   "uploadedEvents": 10,
+   "uploadedBlobs": 0,
+   "pulledEnvelopes": 4,
+   "applyReport": {
+    "envelopesProcessed": 4,
+    "eventsApplied": 0,
+    "eventsSkipped": 39,
+    "eventsDeferred": 0,
+    "blobsImported": 0,
+    "fsrsCardsReplayed": 0,
+    "sessionsImported": 0
+   },
+   "syncedAtMs": 1797240843425
+  }
+ ],
+ "download": {
+  "sha": "8d35931893e64ae4b950933aeb60d5c42f7aa47ae82bb6a255343b44e665ddb7",
+  "pages": 4
+ },
+ "after": {
+  "hasSealedToken": true,
+  "pendingOutboxCount": 0,
+  "syncStatus": "ready",
+  "oauthConfigured": false
+ }
+}

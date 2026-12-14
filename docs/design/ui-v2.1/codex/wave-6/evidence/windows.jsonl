@@ -1,0 +1,11 @@
+{"name":"cancel-picker","details":true}
+{"name":"Alt+1…6","details":true}
+{"name":"restore-cancel","details":"Khôi phục…"}
+{"name":"Tutor+Cloze","details":true}
+{"name":"practice-cancel-discard","details":true}
+{"name":"osce-branch-pause-resume-discard","details":true}
+{"name":"editor-draft","details":true}
+{"name":"calendar","details":{"small":{"n":84,"unique":84,"clipped":0},"big":{"n":182,"unique":182,"clipped":0}}}
+{"name":"search","details":"Tìm\n1 / 1\n...Sample text for highlighting. Row 10. Locator4 Synthetic document for offline QA\ntr. 4"}
+{"name":"pdf-pages","details":["2","4","1250"]}
+{"name":"highlight","details":{"status":"Sample text for highlighting.","before":0,"added":1,"removed":0}}

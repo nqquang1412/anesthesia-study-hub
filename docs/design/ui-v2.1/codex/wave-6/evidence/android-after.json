@@ -1,0 +1,10403 @@
+{
+ "questions": 5,
+ "rows": [
+  {
+   "stage": "setup",
+   "w": 320,
+   "h": 640,
+   "scale": 100,
+   "theme": "light",
+   "r": {
+    "width": 320,
+    "height": 640,
+    "assets": "index-C5fT5D3r.js",
+    "overflow": 0,
+    "distance": 208,
+    "total": 1474,
+    "tabs": 0,
+    "theme": "light",
+    "scale": "16px",
+    "controls": [
+     [
+      "Mẫu đề",
+      120,
+      48,
+      true,
+      0
+     ],
+     [
+      "Bộ lọc",
+      120,
+      48,
+      true,
+      0
+     ],
+     [
+      "Xem tóm tắt · Tutor · 10",
+      253,
+      48,
+      true,
+      0
+     ],
+     [
+      "Chỉnh bộ lọc",
+      126,
+      48,
+      true,
+      0
+     ],
+     [
+      "Bắt đầu phiên Tutor",
+      253,
+      48,
+      true,
+      0
+     ]
+    ]
+   }
+  },
+  {
+   "stage": "setup",
+   "w": 320,
+   "h": 640,
+   "scale": 100,
+   "theme": "hybrid",
+   "r": {
+    "width": 320,
+    "height": 640,
+    "assets": "index-C5fT5D3r.js",
+    "overflow": 0,
+    "distance": 208,
+    "total": 1474,
+    "tabs": 0,
+    "theme": "dark",
+    "scale": "16px",
+    "controls": [
+     [
+      "Mẫu đề",
+      120,
+      48,
+      true,
+      0
+     ],
+     [
+      "Bộ lọc",
+      120,
+      48,
+      true,
+      0
+     ],
+     [
+      "Xem tóm tắt · Tutor · 10",
+      253,
+      48,
+      true,
+      0
+     ],
+     [
+      "Chỉnh bộ lọc",
+      126,
+      48,
+      true,
+      0
+     ],
+     [
+      "Bắt đầu phiên Tutor",
+      253,
+      48,
+      true,
+      0
+     ]
+    ]
+   }
+  },
+  {
+   "stage": "setup",
+   "w": 320,
+   "h": 640,
+   "scale": 100,
+   "theme": "dark",
+   "r": {
+    "width": 320,
+    "height": 640,
+    "assets": "index-C5fT5D3r.js",
+    "overflow": 0,
+    "distance": 208,
+    "total": 1474,
+    "tabs": 0,
+    "theme": "dark",
+    "scale": "16px",
+    "controls": [
+     [
+      "Mẫu đề",
+      120,
+      48,
+      true,
+      0
+     ],
+     [
+      "Bộ lọc",
+      120,
+      48,
+      true,
+      0
+     ],
+     [
+      "Xem tóm tắt · Tutor · 10",
+      253,
+      48,
+      true,
+      0
+     ],
+     [
+      "Chỉnh bộ lọc",
+      126,
+      48,
+      true,
+      0
+     ],
+     [
+      "Bắt đầu phiên Tutor",
+      253,
+      48,
+      true,
+      0
+     ]
+    ]
+   }
+  },
+  {
+   "stage": "setup",
+   "w": 320,
+   "h": 640,
+   "scale": 150,
+   "theme": "light",
+   "r": {
+    "width": 320,
+    "height": 640,
+    "assets": "index-C5fT5D3r.js",
+    "overflow": 0,
+    "distance": 253,
+    "total": 1555,
+    "tabs": 0,
+    "theme": "light",
+    "scale": "24px",
+    "controls": [
+     [
+      "Mẫu đề",
+      112,
+      48,
+      true,
+      0
+     ],
+     [
+      "Bộ lọc",
+      112,
+      48,
+      true,
+      0
+     ],
+     [
+      "Xem tóm tắt · Tutor · 10",
+      237,
+      56,
+      true,
+      0
+     ],
+     [
+      "Chỉnh bộ lọc",
+      165,
+      48,
+      true,
+      0
+     ],
+     [
+      "Bắt đầu phiên Tutor",
+      237,
+      48,
+      true,
+      0
+     ]
+    ]
+   }
+  },
+  {
+   "stage": "setup",
+   "w": 320,
+   "h": 640,
+   "scale": 150,
+   "theme": "hybrid",
+   "r": {
+    "width": 320,
+    "height": 640,
+    "assets": "index-C5fT5D3r.js",
+    "overflow": 0,
+    "distance": 253,
+    "total": 1555,
+    "tabs": 0,
+    "theme": "dark",
+    "scale": "24px",
+    "controls": [
+     [
+      "Mẫu đề",
+      112,
+      48,
+      true,
+      0
+     ],
+     [
+      "Bộ lọc",
+      112,
+      48,
+      true,
+      0
+     ],
+     [
+      "Xem tóm tắt · Tutor · 10",
+      237,
+      56,
+      true,
+      0
+     ],
+     [
+      "Chỉnh bộ lọc",
+      165,
+      48,
+      true,
+      0
+     ],
+     [
+      "Bắt đầu phiên Tutor",
+      237,
+      48,
+      true,
+      0
+     ]
+    ]
+   }
+  },
+  {
+   "stage": "setup",
+   "w": 320,
+   "h": 640,
+   "scale": 150,
+   "theme": "dark",
+   "r": {
+    "width": 320,
+    "height": 640,
+    "assets": "index-C5fT5D3r.js",
+    "overflow": 0,
+    "distance": 253,
+    "total": 1555,
+    "tabs": 0,
+    "theme": "dark",
+    "scale": "24px",
+    "controls": [
+     [
+      "Mẫu đề",
+      112,
+      48,
+      true,
+      0
+     ],
+     [
+      "Bộ lọc",
+      112,
+      48,
+      true,
+      0
+     ],
+     [
+      "Xem tóm tắt · Tutor · 10",
+      237,
+      56,
+      true,
+      0
+     ],
+     [
+      "Chỉnh bộ lọc",
+      165,
+      48,
+      true,
+      0
+     ],
+     [
+      "Bắt đầu phiên Tutor",
+      237,
+      48,
+      true,
+      0
+     ]
+    ]
+   }
+  },
+  {
+   "stage": "setup",
+   "w": 320,
+   "h": 640,
+   "scale": 200,
+   "theme": "light",
+   "r": {
+    "width": 320,
+    "height": 640,
+    "assets": "index-C5fT5D3r.js",
+    "overflow": 0,
+    "distance": 341,
+    "total": 1678,
+    "tabs": 0,
+    "theme": "light",
+    "scale": "32px",
+    "controls": [
+     [
+      "Mẫu đề",
+      104,
+      98,
+      true,
+      0
+     ],
+     [
+      "Bộ lọc",
+      104,
+      98,
+      true,
+      0
+     ],
+     [
+      "Xem tóm tắt · Tutor · 10",
+      221,
+      74,
+      true,
+      0
+     ],
+     [
+      "Chỉnh bộ lọc",
+      197,
+      74,
+      true,
+      0
+     ],
+     [
+      "Bắt đầu phiên Tutor",
+      221,
+      73,
+      true,
+      0
+     ]
+    ]
+   }
+  },
+  {
+   "stage": "setup",
+   "w": 320,
+   "h": 640,
+   "scale": 200,
+   "theme": "hybrid",
+   "r": {
+    "width": 320,
+    "height": 640,
+    "assets": "index-C5fT5D3r.js",
+    "overflow": 0,
+    "distance": 341,
+    "total": 1678,
+    "tabs": 0,
+    "theme": "dark",
+    "scale": "32px",
+    "controls": [
+     [
+      "Mẫu đề",
+      104,
+      98,
+      true,
+      0
+     ],
+     [
+      "Bộ lọc",
+      104,
+      98,
+      true,
+      0
+     ],
+     [
+      "Xem tóm tắt · Tutor · 10",
+      221,
+      74,
+      true,
+      0
+     ],
+     [
+      "Chỉnh bộ lọc",
+      197,
+      74,
+      true,
+      0
+     ],
+     [
+      "Bắt đầu phiên Tutor",
+      221,
+      73,
+      true,
+      0
+     ]
+    ]
+   }
+  },
+  {
+   "stage": "setup",
+   "w": 320,
+   "h": 640,
+   "scale": 200,
+   "theme": "dark",
+   "r": {
+    "width": 320,
+    "height": 640,
+    "assets": "index-C5fT5D3r.js",
+    "overflow": 0,
+    "distance": 341,
+    "total": 1678,
+    "tabs": 0,
+    "theme": "dark",
+    "scale": "32px",
+    "controls": [
+     [
+      "Mẫu đề",
+      104,
+      98,
+      true,
+      0
+     ],
+     [
+      "Bộ lọc",
+      104,
+      98,
+      true,
+      0
+     ],
+     [
+      "Xem tóm tắt · Tutor · 10",
+      221,
+      74,
+      true,
+      0
+     ],
+     [
+      "Chỉnh bộ lọc",
+      197,
+      74,
+      true,
+      0
+     ],
+     [
+      "Bắt đầu phiên Tutor",
+      221,
+      73,
+      true,
+      0
+     ]
+    ]
+   }
+  },
+  {
+   "stage": "setup",
+   "w": 360,
+   "h": 800,
+   "scale": 100,
+   "theme": "light",
+   "r": {
+    "width": 360,
+    "height": 800,
+    "assets": "index-C5fT5D3r.js",
+    "overflow": 0,
+    "distance": 208,
+    "total": 1456,
+    "tabs": 0,
+    "theme": "light",
+    "scale": "16px",
+    "controls": [
+     [
+      "Mẫu đề",
+      140,
+      48,
+      true,
+      0
+     ],
+     [
+      "Bộ lọc",
+      140,
+      48,
+      true,
+      0
+     ],
+     [
+      "Xem tóm tắt · Tutor · 10",
+      293,
+      48,
+      true,
+      0
+     ],
+     [
+      "Chỉnh bộ lọc",
+      126,
+      48,
+      true,
+      0
+     ],
+     [
+      "Bắt đầu phiên Tutor",
+      293,
+      48,
+      true,
+      0
+     ]
+    ]
+   }
+  },
+  {
+   "stage": "setup",
+   "w": 360,
+   "h": 800,
+   "scale": 100,
+   "theme": "hybrid",
+   "r": {
+    "width": 360,
+    "height": 800,
+    "assets": "index-C5fT5D3r.js",
+    "overflow": 0,
+    "distance": 208,
+    "total": 1456,
+    "tabs": 0,
+    "theme": "dark",
+    "scale": "16px",
+    "controls": [
+     [
+      "Mẫu đề",
+      140,
+      48,
+      true,
+      0
+     ],
+     [
+      "Bộ lọc",
+      140,
+      48,
+      true,
+      0
+     ],
+     [
+      "Xem tóm tắt · Tutor · 10",
+      293,
+      48,
+      true,
+      0
+     ],
+     [
+      "Chỉnh bộ lọc",
+      126,
+      48,
+      true,
+      0
+     ],
+     [
+      "Bắt đầu phiên Tutor",
+      293,
+      48,
+      true,
+      0
+     ]
+    ]
+   }
+  },
+  {
+   "stage": "setup",
+   "w": 360,
+   "h": 800,
+   "scale": 100,
+   "theme": "dark",
+   "r": {
+    "width": 360,
+    "height": 800,
+    "assets": "index-C5fT5D3r.js",
+    "overflow": 0,
+    "distance": 208,
+    "total": 1456,
+    "tabs": 0,
+    "theme": "dark",
+    "scale": "16px",
+    "controls": [
+     [
+      "Mẫu đề",
+      140,
+      48,
+      true,
+      0
+     ],
+     [
+      "Bộ lọc",
+      140,
+      48,
+      true,
+      0
+     ],
+     [
+      "Xem tóm tắt · Tutor · 10",
+      293,
+      48,
+      true,
+      0
+     ],
+     [
+      "Chỉnh bộ lọc",
+      126,
+      48,
+      true,
+      0
+     ],
+     [
+      "Bắt đầu phiên Tutor",
+      293,
+      48,
+      true,
+      0
+     ]
+    ]
+   }
+  },
+  {
+   "stage": "setup",
+   "w": 360,
+   "h": 800,
+   "scale": 150,
+   "theme": "light",
+   "r": {
+    "width": 360,
+    "height": 800,
+    "assets": "index-C5fT5D3r.js",
+    "overflow": 0,
+    "distance": 253,
+    "total": 1506,
+    "tabs": 0,
+    "theme": "light",
+    "scale": "24px",
+    "controls": [
+     [
+      "Mẫu đề",
+      132,
+      48,
+      true,
+      0
+     ],
+     [
+      "Bộ lọc",
+      132,
+      48,
+      true,
+      0
+     ],
+     [
+      "Xem tóm tắt · Tutor · 10",
+      277,
+      56,
+      true,
+      0
+     ],
+     [
+      "Chỉnh bộ lọc",
+      165,
+      48,
+      true,
+      0
+     ],
+     [
+      "Bắt đầu phiên Tutor",
+      277,
+      48,
+      true,
+      0
+     ]
+    ]
+   }
+  },
+  {
+   "stage": "setup",
+   "w": 360,
+   "h": 800,
+   "scale": 150,
+   "theme": "hybrid",
+   "r": {
+    "width": 360,
+    "height": 800,
+    "assets": "index-C5fT5D3r.js",
+    "overflow": 0,
+    "distance": 253,
+    "total": 1506,
+    "tabs": 0,
+    "theme": "dark",
+    "scale": "24px",
+    "controls": [
+     [
+      "Mẫu đề",
+      132,
+      48,
+      true,
+      0
+     ],
+     [
+      "Bộ lọc",
+      132,
+      48,
+      true,
+      0
+     ],
+     [
+      "Xem tóm tắt · Tutor · 10",
+      277,
+      56,
+      true,
+      0
+     ],
+     [
+      "Chỉnh bộ lọc",
+      165,
+      48,
+      true,
+      0
+     ],
+     [
+      "Bắt đầu phiên Tutor",
+      277,
+      48,
+      true,
+      0
+     ]
+    ]
+   }
+  },
+  {
+   "stage": "setup",
+   "w": 360,
+   "h": 800,
+   "scale": 150,
+   "theme": "dark",
+   "r": {
+    "width": 360,
+    "height": 800,
+    "assets": "index-C5fT5D3r.js",
+    "overflow": 0,
+    "distance": 253,
+    "total": 1506,
+    "tabs": 0,
+    "theme": "dark",
+    "scale": "24px",
+    "controls": [
+     [
+      "Mẫu đề",
+      132,
+      48,
+      true,
+      0
+     ],
+     [
+      "Bộ lọc",
+      132,
+      48,
+      true,
+      0
+     ],
+     [
+      "Xem tóm tắt · Tutor · 10",
+      277,
+      56,
+      true,
+      0
+     ],
+     [
+      "Chỉnh bộ lọc",
+      165,
+      48,
+      true,
+      0
+     ],
+     [
+      "Bắt đầu phiên Tutor",
+      277,
+      48,
+      true,
+      0
+     ]
+    ]
+   }
+  },
+  {
+   "stage": "setup",
+   "w": 360,
+   "h": 800,
+   "scale": 200,
+   "theme": "light",
+   "r": {
+    "width": 360,
+    "height": 800,
+    "assets": "index-C5fT5D3r.js",
+    "overflow": 0,
+    "distance": 299,
+    "total": 1636,
+    "tabs": 0,
+    "theme": "light",
+    "scale": "32px",
+    "controls": [
+     [
+      "Mẫu đề",
+      124,
+      56,
+      true,
+      0
+     ],
+     [
+      "Bộ lọc",
+      124,
+      56,
+      true,
+      0
+     ],
+     [
+      "Xem tóm tắt · Tutor · 10",
+      261,
+      74,
+      true,
+      0
+     ],
+     [
+      "Chỉnh bộ lọc",
+      204,
+      48,
+      true,
+      0
+     ],
+     [
+      "Bắt đầu phiên Tutor",
+      261,
+      73,
+      true,
+      0
+     ]
+    ]
+   }
+  },
+  {
+   "stage": "setup",
+   "w": 360,
+   "h": 800,
+   "scale": 200,
+   "theme": "hybrid",
+   "r": {
+    "width": 360,
+    "height": 800,
+    "assets": "index-C5fT5D3r.js",
+    "overflow": 0,
+    "distance": 299,
+    "total": 1636,
+    "tabs": 0,
+    "theme": "dark",
+    "scale": "32px",
+    "controls": [
+     [
+      "Mẫu đề",
+      124,
+      56,
+      true,
+      0
+     ],
+     [
+      "Bộ lọc",
+      124,
+      56,
+      true,
+      0
+     ],
+     [
+      "Xem tóm tắt · Tutor · 10",
+      261,
+      74,
+      true,
+      0
+     ],
+     [
+      "Chỉnh bộ lọc",
+      204,
+      48,
+      true,
+      0
+     ],
+     [
+      "Bắt đầu phiên Tutor",
+      261,
+      73,
+      true,
+      0
+     ]
+    ]
+   }
+  },
+  {
+   "stage": "setup",
+   "w": 360,
+   "h": 800,
+   "scale": 200,
+   "theme": "dark",
+   "r": {
+    "width": 360,
+    "height": 800,
+    "assets": "index-C5fT5D3r.js",
+    "overflow": 0,
+    "distance": 299,
+    "total": 1636,
+    "tabs": 0,
+    "theme": "dark",
+    "scale": "32px",
+    "controls": [
+     [
+      "Mẫu đề",
+      124,
+      56,
+      true,
+      0
+     ],
+     [
+      "Bộ lọc",
+      124,
+      56,
+      true,
+      0
+     ],
+     [
+      "Xem tóm tắt · Tutor · 10",
+      261,
+      74,
+      true,
+      0
+     ],
+     [
+      "Chỉnh bộ lọc",
+      204,
+      48,
+      true,
+      0
+     ],
+     [
+      "Bắt đầu phiên Tutor",
+      261,
+      73,
+      true,
+      0
+     ]
+    ]
+   }
+  },
+  {
+   "stage": "setup",
+   "w": 412,
+   "h": 915,
+   "scale": 100,
+   "theme": "light",
+   "r": {
+    "width": 412,
+    "height": 915,
+    "assets": "index-C5fT5D3r.js",
+    "overflow": 0,
+    "distance": 208,
+    "total": 1400,
+    "tabs": 0,
+    "theme": "light",
+    "scale": "16px",
+    "controls": [
+     [
+      "Mẫu đề",
+      166,
+      48,
+      true,
+      0
+     ],
+     [
+      "Bộ lọc",
+      166,
+      48,
+      true,
+      0
+     ],
+     [
+      "Xem tóm tắt · Tutor · 10",
+      345,
+      48,
+      true,
+      0
+     ],
+     [
+      "Chỉnh bộ lọc",
+      126,
+      48,
+      true,
+      0
+     ],
+     [
+      "Bắt đầu phiên Tutor",
+      345,
+      48,
+      true,
+      0
+     ]
+    ]
+   }
+  },
+  {
+   "stage": "setup",
+   "w": 412,
+   "h": 915,
+   "scale": 100,
+   "theme": "hybrid",
+   "r": {
+    "width": 412,
+    "height": 915,
+    "assets": "index-C5fT5D3r.js",
+    "overflow": 0,
+    "distance": 208,
+    "total": 1400,
+    "tabs": 0,
+    "theme": "dark",
+    "scale": "16px",
+    "controls": [
+     [
+      "Mẫu đề",
+      166,
+      48,
+      true,
+      0
+     ],
+     [
+      "Bộ lọc",
+      166,
+      48,
+      true,
+      0
+     ],
+     [
+      "Xem tóm tắt · Tutor · 10",
+      345,
+      48,
+      true,
+      0
+     ],
+     [
+      "Chỉnh bộ lọc",
+      126,
+      48,
+      true,
+      0
+     ],
+     [
+      "Bắt đầu phiên Tutor",
+      345,
+      48,
+      true,
+      0
+     ]
+    ]
+   }
+  },
+  {
+   "stage": "setup",
+   "w": 412,
+   "h": 915,
+   "scale": 100,
+   "theme": "dark",
+   "r": {
+    "width": 412,
+    "height": 915,
+    "assets": "index-C5fT5D3r.js",
+    "overflow": 0,
+    "distance": 208,
+    "total": 1400,
+    "tabs": 0,
+    "theme": "dark",
+    "scale": "16px",
+    "controls": [
+     [
+      "Mẫu đề",
+      166,
+      48,
+      true,
+      0
+     ],
+     [
+      "Bộ lọc",
+      166,
+      48,
+      true,
+      0
+     ],
+     [
+      "Xem tóm tắt · Tutor · 10",
+      345,
+      48,
+      true,
+      0
+     ],
+     [
+      "Chỉnh bộ lọc",
+      126,
+      48,
+      true,
+      0
+     ],
+     [
+      "Bắt đầu phiên Tutor",
+      345,
+      48,
+      true,
+      0
+     ]
+    ]
+   }
+  },
+  {
+   "stage": "setup",
+   "w": 412,
+   "h": 915,
+   "scale": 150,
+   "theme": "light",
+   "r": {
+    "width": 412,
+    "height": 915,
+    "assets": "index-C5fT5D3r.js",
+    "overflow": 0,
+    "distance": 221,
+    "total": 1473,
+    "tabs": 0,
+    "theme": "light",
+    "scale": "24px",
+    "controls": [
+     [
+      "Mẫu đề",
+      158,
+      48,
+      true,
+      0
+     ],
+     [
+      "Bộ lọc",
+      158,
+      48,
+      true,
+      0
+     ],
+     [
+      "Xem tóm tắt · Tutor · 10",
+      329,
+      48,
+      true,
+      0
+     ],
+     [
+      "Chỉnh bộ lọc",
+      165,
+      48,
+      true,
+      0
+     ],
+     [
+      "Bắt đầu phiên Tutor",
+      329,
+      48,
+      true,
+      0
+     ]
+    ]
+   }
+  },
+  {
+   "stage": "setup",
+   "w": 412,
+   "h": 915,
+   "scale": 150,
+   "theme": "hybrid",
+   "r": {
+    "width": 412,
+    "height": 915,
+    "assets": "index-C5fT5D3r.js",
+    "overflow": 0,
+    "distance": 221,
+    "total": 1473,
+    "tabs": 0,
+    "theme": "dark",
+    "scale": "24px",
+    "controls": [
+     [
+      "Mẫu đề",
+      158,
+      48,
+      true,
+      0
+     ],
+     [
+      "Bộ lọc",
+      158,
+      48,
+      true,
+      0
+     ],
+     [
+      "Xem tóm tắt · Tutor · 10",
+      329,
+      48,
+      true,
+      0
+     ],
+     [
+      "Chỉnh bộ lọc",
+      165,
+      48,
+      true,
+      0
+     ],
+     [
+      "Bắt đầu phiên Tutor",
+      329,
+      48,
+      true,
+      0
+     ]
+    ]
+   }
+  },
+  {
+   "stage": "setup",
+   "w": 412,
+   "h": 915,
+   "scale": 150,
+   "theme": "dark",
+   "r": {
+    "width": 412,
+    "height": 915,
+    "assets": "index-C5fT5D3r.js",
+    "overflow": 0,
+    "distance": 221,
+    "total": 1473,
+    "tabs": 0,
+    "theme": "dark",
+    "scale": "24px",
+    "controls": [
+     [
+      "Mẫu đề",
+      158,
+      48,
+      true,
+      0
+     ],
+     [
+      "Bộ lọc",
+      158,
+      48,
+      true,
+      0
+     ],
+     [
+      "Xem tóm tắt · Tutor · 10",
+      329,
+      48,
+      true,
+      0
+     ],
+     [
+      "Chỉnh bộ lọc",
+      165,
+      48,
+      true,
+      0
+     ],
+     [
+      "Bắt đầu phiên Tutor",
+      329,
+      48,
+      true,
+      0
+     ]
+    ]
+   }
+  },
+  {
+   "stage": "setup",
+   "w": 412,
+   "h": 915,
+   "scale": 200,
+   "theme": "light",
+   "r": {
+    "width": 412,
+    "height": 915,
+    "assets": "index-C5fT5D3r.js",
+    "overflow": 0,
+    "distance": 299,
+    "total": 1556,
+    "tabs": 0,
+    "theme": "light",
+    "scale": "32px",
+    "controls": [
+     [
+      "Mẫu đề",
+      150,
+      56,
+      true,
+      0
+     ],
+     [
+      "Bộ lọc",
+      150,
+      56,
+      true,
+      0
+     ],
+     [
+      "Xem tóm tắt · Tutor · 10",
+      313,
+      74,
+      true,
+      0
+     ],
+     [
+      "Chỉnh bộ lọc",
+      204,
+      48,
+      true,
+      0
+     ],
+     [
+      "Bắt đầu phiên Tutor",
+      313,
+      48,
+      true,
+      0
+     ]
+    ]
+   }
+  },
+  {
+   "stage": "setup",
+   "w": 412,
+   "h": 915,
+   "scale": 200,
+   "theme": "hybrid",
+   "r": {
+    "width": 412,
+    "height": 915,
+    "assets": "index-C5fT5D3r.js",
+    "overflow": 0,
+    "distance": 299,
+    "total": 1556,
+    "tabs": 0,
+    "theme": "dark",
+    "scale": "32px",
+    "controls": [
+     [
+      "Mẫu đề",
+      150,
+      56,
+      true,
+      0
+     ],
+     [
+      "Bộ lọc",
+      150,
+      56,
+      true,
+      0
+     ],
+     [
+      "Xem tóm tắt · Tutor · 10",
+      313,
+      74,
+      true,
+      0
+     ],
+     [
+      "Chỉnh bộ lọc",
+      204,
+      48,
+      true,
+      0
+     ],
+     [
+      "Bắt đầu phiên Tutor",
+      313,
+      48,
+      true,
+      0
+     ]
+    ]
+   }
+  },
+  {
+   "stage": "setup",
+   "w": 412,
+   "h": 915,
+   "scale": 200,
+   "theme": "dark",
+   "r": {
+    "width": 412,
+    "height": 915,
+    "assets": "index-C5fT5D3r.js",
+    "overflow": 0,
+    "distance": 299,
+    "total": 1556,
+    "tabs": 0,
+    "theme": "dark",
+    "scale": "32px",
+    "controls": [
+     [
+      "Mẫu đề",
+      150,
+      56,
+      true,
+      0
+     ],
+     [
+      "Bộ lọc",
+      150,
+      56,
+      true,
+      0
+     ],
+     [
+      "Xem tóm tắt · Tutor · 10",
+      313,
+      74,
+      true,
+      0
+     ],
+     [
+      "Chỉnh bộ lọc",
+      204,
+      48,
+      true,
+      0
+     ],
+     [
+      "Bắt đầu phiên Tutor",
+      313,
+      48,
+      true,
+      0
+     ]
+    ]
+   }
+  },
+  {
+   "stage": "setup",
+   "w": 700,
+   "h": 600,
+   "scale": 100,
+   "theme": "light",
+   "r": {
+    "width": 700,
+    "height": 600,
+    "assets": "index-C5fT5D3r.js",
+    "overflow": 0,
+    "distance": 208,
+    "total": 1013,
+    "tabs": 0,
+    "theme": "light",
+    "scale": "16px",
+    "controls": [
+     [
+      "Mẫu đề",
+      310,
+      48,
+      true,
+      0
+     ],
+     [
+      "Bộ lọc",
+      310,
+      48,
+      true,
+      0
+     ],
+     [
+      "Xem tóm tắt · Tutor · 10",
+      633,
+      48,
+      true,
+      0
+     ],
+     [
+      "Chỉnh bộ lọc",
+      126,
+      48,
+      true,
+      0
+     ],
+     [
+      "Bắt đầu phiên Tutor",
+      633,
+      48,
+      true,
+      0
+     ]
+    ]
+   }
+  },
+  {
+   "stage": "setup",
+   "w": 700,
+   "h": 600,
+   "scale": 100,
+   "theme": "hybrid",
+   "r": {
+    "width": 700,
+    "height": 600,
+    "assets": "index-C5fT5D3r.js",
+    "overflow": 0,
+    "distance": 208,
+    "total": 1013,
+    "tabs": 0,
+    "theme": "dark",
+    "scale": "16px",
+    "controls": [
+     [
+      "Mẫu đề",
+      310,
+      48,
+      true,
+      0
+     ],
+     [
+      "Bộ lọc",
+      310,
+      48,
+      true,
+      0
+     ],
+     [
+      "Xem tóm tắt · Tutor · 10",
+      633,
+      48,
+      true,
+      0
+     ],
+     [
+      "Chỉnh bộ lọc",
+      126,
+      48,
+      true,
+      0
+     ],
+     [
+      "Bắt đầu phiên Tutor",
+      633,
+      48,
+      true,
+      0
+     ]
+    ]
+   }
+  },
+  {
+   "stage": "setup",
+   "w": 700,
+   "h": 600,
+   "scale": 100,
+   "theme": "dark",
+   "r": {
+    "width": 700,
+    "height": 600,
+    "assets": "index-C5fT5D3r.js",
+    "overflow": 0,
+    "distance": 208,
+    "total": 1013,
+    "tabs": 0,
+    "theme": "dark",
+    "scale": "16px",
+    "controls": [
+     [
+      "Mẫu đề",
+      310,
+      48,
+      true,
+      0
+     ],
+     [
+      "Bộ lọc",
+      310,
+      48,
+      true,
+      0
+     ],
+     [
+      "Xem tóm tắt · Tutor · 10",
+      633,
+      48,
+      true,
+      0
+     ],
+     [
+      "Chỉnh bộ lọc",
+      126,
+      48,
+      true,
+      0
+     ],
+     [
+      "Bắt đầu phiên Tutor",
+      633,
+      48,
+      true,
+      0
+     ]
+    ]
+   }
+  },
+  {
+   "stage": "setup",
+   "w": 700,
+   "h": 600,
+   "scale": 150,
+   "theme": "light",
+   "r": {
+    "width": 700,
+    "height": 600,
+    "assets": "index-C5fT5D3r.js",
+    "overflow": 0,
+    "distance": 221,
+    "total": 1188,
+    "tabs": 0,
+    "theme": "light",
+    "scale": "24px",
+    "controls": [
+     [
+      "Mẫu đề",
+      302,
+      48,
+      true,
+      0
+     ],
+     [
+      "Bộ lọc",
+      302,
+      48,
+      true,
+      0
+     ],
+     [
+      "Xem tóm tắt · Tutor · 10",
+      617,
+      48,
+      true,
+      0
+     ],
+     [
+      "Chỉnh bộ lọc",
+      165,
+      48,
+      true,
+      0
+     ],
+     [
+      "Bắt đầu phiên Tutor",
+      617,
+      48,
+      true,
+      0
+     ]
+    ]
+   }
+  },
+  {
+   "stage": "setup",
+   "w": 700,
+   "h": 600,
+   "scale": 150,
+   "theme": "hybrid",
+   "r": {
+    "width": 700,
+    "height": 600,
+    "assets": "index-C5fT5D3r.js",
+    "overflow": 0,
+    "distance": 221,
+    "total": 1188,
+    "tabs": 0,
+    "theme": "dark",
+    "scale": "24px",
+    "controls": [
+     [
+      "Mẫu đề",
+      302,
+      48,
+      true,
+      0
+     ],
+     [
+      "Bộ lọc",
+      302,
+      48,
+      true,
+      0
+     ],
+     [
+      "Xem tóm tắt · Tutor · 10",
+      617,
+      48,
+      true,
+      0
+     ],
+     [
+      "Chỉnh bộ lọc",
+      165,
+      48,
+      true,
+      0
+     ],
+     [
+      "Bắt đầu phiên Tutor",
+      617,
+      48,
+      true,
+      0
+     ]
+    ]
+   }
+  },
+  {
+   "stage": "setup",
+   "w": 700,
+   "h": 600,
+   "scale": 150,
+   "theme": "dark",
+   "r": {
+    "width": 700,
+    "height": 600,
+    "assets": "index-C5fT5D3r.js",
+    "overflow": 0,
+    "distance": 221,
+    "total": 1188,
+    "tabs": 0,
+    "theme": "dark",
+    "scale": "24px",
+    "controls": [
+     [
+      "Mẫu đề",
+      302,
+      48,
+      true,
+      0
+     ],
+     [
+      "Bộ lọc",
+      302,
+      48,
+      true,
+      0
+     ],
+     [
+      "Xem tóm tắt · Tutor · 10",
+      617,
+      48,
+      true,
+      0
+     ],
+     [
+      "Chỉnh bộ lọc",
+      165,
+      48,
+      true,
+      0
+     ],
+     [
+      "Bắt đầu phiên Tutor",
+      617,
+      48,
+      true,
+      0
+     ]
+    ]
+   }
+  },
+  {
+   "stage": "setup",
+   "w": 700,
+   "h": 600,
+   "scale": 200,
+   "theme": "light",
+   "r": {
+    "width": 700,
+    "height": 600,
+    "assets": "index-C5fT5D3r.js",
+    "overflow": 0,
+    "distance": 241,
+    "total": 1208,
+    "tabs": 0,
+    "theme": "light",
+    "scale": "32px",
+    "controls": [
+     [
+      "Mẫu đề",
+      294,
+      56,
+      true,
+      0
+     ],
+     [
+      "Bộ lọc",
+      294,
+      56,
+      true,
+      0
+     ],
+     [
+      "Xem tóm tắt · Tutor · 10",
+      601,
+      48,
+      true,
+      0
+     ],
+     [
+      "Chỉnh bộ lọc",
+      204,
+      48,
+      true,
+      0
+     ],
+     [
+      "Bắt đầu phiên Tutor",
+      601,
+      48,
+      true,
+      0
+     ]
+    ]
+   }
+  },
+  {
+   "stage": "setup",
+   "w": 700,
+   "h": 600,
+   "scale": 200,
+   "theme": "hybrid",
+   "r": {
+    "width": 700,
+    "height": 600,
+    "assets": "index-C5fT5D3r.js",
+    "overflow": 0,
+    "distance": 241,
+    "total": 1208,
+    "tabs": 0,
+    "theme": "dark",
+    "scale": "32px",
+    "controls": [
+     [
+      "Mẫu đề",
+      294,
+      56,
+      true,
+      0
+     ],
+     [
+      "Bộ lọc",
+      294,
+      56,
+      true,
+      0
+     ],
+     [
+      "Xem tóm tắt · Tutor · 10",
+      601,
+      48,
+      true,
+      0
+     ],
+     [
+      "Chỉnh bộ lọc",
+      204,
+      48,
+      true,
+      0
+     ],
+     [
+      "Bắt đầu phiên Tutor",
+      601,
+      48,
+      true,
+      0
+     ]
+    ]
+   }
+  },
+  {
+   "stage": "setup",
+   "w": 700,
+   "h": 600,
+   "scale": 200,
+   "theme": "dark",
+   "r": {
+    "width": 700,
+    "height": 600,
+    "assets": "index-C5fT5D3r.js",
+    "overflow": 0,
+    "distance": 241,
+    "total": 1208,
+    "tabs": 0,
+    "theme": "dark",
+    "scale": "32px",
+    "controls": [
+     [
+      "Mẫu đề",
+      294,
+      56,
+      true,
+      0
+     ],
+     [
+      "Bộ lọc",
+      294,
+      56,
+      true,
+      0
+     ],
+     [
+      "Xem tóm tắt · Tutor · 10",
+      601,
+      48,
+      true,
+      0
+     ],
+     [
+      "Chỉnh bộ lọc",
+      204,
+      48,
+      true,
+      0
+     ],
+     [
+      "Bắt đầu phiên Tutor",
+      601,
+      48,
+      true,
+      0
+     ]
+    ]
+   }
+  },
+  {
+   "stage": "setup",
+   "w": 768,
+   "h": 900,
+   "scale": 100,
+   "theme": "light",
+   "r": {
+    "width": 768,
+    "height": 900,
+    "assets": "index-C5fT5D3r.js",
+    "overflow": 0,
+    "distance": 212,
+    "total": 1021,
+    "tabs": 0,
+    "theme": "light",
+    "scale": "16px",
+    "controls": [
+     [
+      "Mẫu đề",
+      302,
+      48,
+      true,
+      0
+     ],
+     [
+      "Bộ lọc",
+      302,
+      48,
+      true,
+      0
+     ],
+     [
+      "Xem tóm tắt · Tutor · 10",
+      617,
+      48,
+      true,
+      0
+     ],
+     [
+      "Chỉnh bộ lọc",
+      126,
+      48,
+      true,
+      0
+     ],
+     [
+      "Bắt đầu phiên Tutor",
+      617,
+      48,
+      true,
+      0
+     ]
+    ]
+   }
+  },
+  {
+   "stage": "setup",
+   "w": 768,
+   "h": 900,
+   "scale": 100,
+   "theme": "hybrid",
+   "r": {
+    "width": 768,
+    "height": 900,
+    "assets": "index-C5fT5D3r.js",
+    "overflow": 0,
+    "distance": 212,
+    "total": 1021,
+    "tabs": 0,
+    "theme": "dark",
+    "scale": "16px",
+    "controls": [
+     [
+      "Mẫu đề",
+      302,
+      48,
+      true,
+      0
+     ],
+     [
+      "Bộ lọc",
+      302,
+      48,
+      true,
+      0
+     ],
+     [
+      "Xem tóm tắt · Tutor · 10",
+      617,
+      48,
+      true,
+      0
+     ],
+     [
+      "Chỉnh bộ lọc",
+      126,
+      48,
+      true,
+      0
+     ],
+     [
+      "Bắt đầu phiên Tutor",
+      617,
+      48,
+      true,
+      0
+     ]
+    ]
+   }
+  },
+  {
+   "stage": "setup",
+   "w": 768,
+   "h": 900,
+   "scale": 100,
+   "theme": "dark",
+   "r": {
+    "width": 768,
+    "height": 900,
+    "assets": "index-C5fT5D3r.js",
+    "overflow": 0,
+    "distance": 212,
+    "total": 1021,
+    "tabs": 0,
+    "theme": "dark",
+    "scale": "16px",
+    "controls": [
+     [
+      "Mẫu đề",
+      302,
+      48,
+      true,
+      0
+     ],
+     [
+      "Bộ lọc",
+      302,
+      48,
+      true,
+      0
+     ],
+     [
+      "Xem tóm tắt · Tutor · 10",
+      617,
+      48,
+      true,
+      0
+     ],
+     [
+      "Chỉnh bộ lọc",
+      126,
+      48,
+      true,
+      0
+     ],
+     [
+      "Bắt đầu phiên Tutor",
+      617,
+      48,
+      true,
+      0
+     ]
+    ]
+   }
+  },
+  {
+   "stage": "setup",
+   "w": 768,
+   "h": 900,
+   "scale": 150,
+   "theme": "light",
+   "r": {
+    "width": 768,
+    "height": 900,
+    "assets": "index-C5fT5D3r.js",
+    "overflow": 0,
+    "distance": 225,
+    "total": 1196,
+    "tabs": 0,
+    "theme": "light",
+    "scale": "24px",
+    "controls": [
+     [
+      "Mẫu đề",
+      288,
+      48,
+      true,
+      0
+     ],
+     [
+      "Bộ lọc",
+      288,
+      48,
+      true,
+      0
+     ],
+     [
+      "Xem tóm tắt · Tutor · 10",
+      589,
+      48,
+      true,
+      0
+     ],
+     [
+      "Chỉnh bộ lọc",
+      165,
+      48,
+      true,
+      0
+     ],
+     [
+      "Bắt đầu phiên Tutor",
+      589,
+      48,
+      true,
+      0
+     ]
+    ]
+   }
+  },
+  {
+   "stage": "setup",
+   "w": 768,
+   "h": 900,
+   "scale": 150,
+   "theme": "hybrid",
+   "r": {
+    "width": 768,
+    "height": 900,
+    "assets": "index-C5fT5D3r.js",
+    "overflow": 0,
+    "distance": 225,
+    "total": 1196,
+    "tabs": 0,
+    "theme": "dark",
+    "scale": "24px",
+    "controls": [
+     [
+      "Mẫu đề",
+      288,
+      48,
+      true,
+      0
+     ],
+     [
+      "Bộ lọc",
+      288,
+      48,
+      true,
+      0
+     ],
+     [
+      "Xem tóm tắt · Tutor · 10",
+      589,
+      48,
+      true,
+      0
+     ],
+     [
+      "Chỉnh bộ lọc",
+      165,
+      48,
+      true,
+      0
+     ],
+     [
+      "Bắt đầu phiên Tutor",
+      589,
+      48,
+      true,
+      0
+     ]
+    ]
+   }
+  },
+  {
+   "stage": "setup",
+   "w": 768,
+   "h": 900,
+   "scale": 150,
+   "theme": "dark",
+   "r": {
+    "width": 768,
+    "height": 900,
+    "assets": "index-C5fT5D3r.js",
+    "overflow": 0,
+    "distance": 225,
+    "total": 1196,
+    "tabs": 0,
+    "theme": "dark",
+    "scale": "24px",
+    "controls": [
+     [
+      "Mẫu đề",
+      288,
+      48,
+      true,
+      0
+     ],
+     [
+      "Bộ lọc",
+      288,
+      48,
+      true,
+      0
+     ],
+     [
+      "Xem tóm tắt · Tutor · 10",
+      589,
+      48,
+      true,
+      0
+     ],
+     [
+      "Chỉnh bộ lọc",
+      165,
+      48,
+      true,
+      0
+     ],
+     [
+      "Bắt đầu phiên Tutor",
+      589,
+      48,
+      true,
+      0
+     ]
+    ]
+   }
+  },
+  {
+   "stage": "setup",
+   "w": 768,
+   "h": 900,
+   "scale": 200,
+   "theme": "light",
+   "r": {
+    "width": 768,
+    "height": 900,
+    "assets": "index-C5fT5D3r.js",
+    "overflow": 0,
+    "distance": 245,
+    "total": 1280,
+    "tabs": 0,
+    "theme": "light",
+    "scale": "32px",
+    "controls": [
+     [
+      "Mẫu đề",
+      274,
+      56,
+      true,
+      0
+     ],
+     [
+      "Bộ lọc",
+      274,
+      56,
+      true,
+      0
+     ],
+     [
+      "Xem tóm tắt · Tutor · 10",
+      561,
+      48,
+      true,
+      0
+     ],
+     [
+      "Chỉnh bộ lọc",
+      204,
+      48,
+      true,
+      0
+     ],
+     [
+      "Bắt đầu phiên Tutor",
+      561,
+      48,
+      true,
+      0
+     ]
+    ]
+   }
+  },
+  {
+   "stage": "setup",
+   "w": 768,
+   "h": 900,
+   "scale": 200,
+   "theme": "hybrid",
+   "r": {
+    "width": 768,
+    "height": 900,
+    "assets": "index-C5fT5D3r.js",
+    "overflow": 0,
+    "distance": 245,
+    "total": 1280,
+    "tabs": 0,
+    "theme": "dark",
+    "scale": "32px",
+    "controls": [
+     [
+      "Mẫu đề",
+      274,
+      56,
+      true,
+      0
+     ],
+     [
+      "Bộ lọc",
+      274,
+      56,
+      true,
+      0
+     ],
+     [
+      "Xem tóm tắt · Tutor · 10",
+      561,
+      48,
+      true,
+      0
+     ],
+     [
+      "Chỉnh bộ lọc",
+      204,
+      48,
+      true,
+      0
+     ],
+     [
+      "Bắt đầu phiên Tutor",
+      561,
+      48,
+      true,
+      0
+     ]
+    ]
+   }
+  },
+  {
+   "stage": "setup",
+   "w": 768,
+   "h": 900,
+   "scale": 200,
+   "theme": "dark",
+   "r": {
+    "width": 768,
+    "height": 900,
+    "assets": "index-C5fT5D3r.js",
+    "overflow": 0,
+    "distance": 245,
+    "total": 1280,
+    "tabs": 0,
+    "theme": "dark",
+    "scale": "32px",
+    "controls": [
+     [
+      "Mẫu đề",
+      274,
+      56,
+      true,
+      0
+     ],
+     [
+      "Bộ lọc",
+      274,
+      56,
+      true,
+      0
+     ],
+     [
+      "Xem tóm tắt · Tutor · 10",
+      561,
+      48,
+      true,
+      0
+     ],
+     [
+      "Chỉnh bộ lọc",
+      204,
+      48,
+      true,
+      0
+     ],
+     [
+      "Bắt đầu phiên Tutor",
+      561,
+      48,
+      true,
+      0
+     ]
+    ]
+   }
+  },
+  {
+   "stage": "setup",
+   "w": 960,
+   "h": 640,
+   "scale": 100,
+   "theme": "light",
+   "r": {
+    "width": 960,
+    "height": 640,
+    "assets": "index-C5fT5D3r.js",
+    "overflow": 0,
+    "distance": 212,
+    "total": 1021,
+    "tabs": 0,
+    "theme": "light",
+    "scale": "16px",
+    "controls": [
+     [
+      "Mẫu đề",
+      304,
+      48,
+      true,
+      0
+     ],
+     [
+      "Bộ lọc",
+      304,
+      48,
+      true,
+      0
+     ],
+     [
+      "Xem tóm tắt · Tutor · 10",
+      621,
+      48,
+      true,
+      0
+     ],
+     [
+      "Chỉnh bộ lọc",
+      126,
+      48,
+      true,
+      0
+     ],
+     [
+      "Bắt đầu phiên Tutor",
+      621,
+      48,
+      true,
+      0
+     ]
+    ]
+   }
+  },
+  {
+   "stage": "setup",
+   "w": 960,
+   "h": 640,
+   "scale": 100,
+   "theme": "hybrid",
+   "r": {
+    "width": 960,
+    "height": 640,
+    "assets": "index-C5fT5D3r.js",
+    "overflow": 0,
+    "distance": 212,
+    "total": 1021,
+    "tabs": 0,
+    "theme": "dark",
+    "scale": "16px",
+    "controls": [
+     [
+      "Mẫu đề",
+      304,
+      48,
+      true,
+      0
+     ],
+     [
+      "Bộ lọc",
+      304,
+      48,
+      true,
+      0
+     ],
+     [
+      "Xem tóm tắt · Tutor · 10",
+      621,
+      48,
+      true,
+      0
+     ],
+     [
+      "Chỉnh bộ lọc",
+      126,
+      48,
+      true,
+      0
+     ],
+     [
+      "Bắt đầu phiên Tutor",
+      621,
+      48,
+      true,
+      0
+     ]
+    ]
+   }
+  },
+  {
+   "stage": "setup",
+   "w": 960,
+   "h": 640,
+   "scale": 100,
+   "theme": "dark",
+   "r": {
+    "width": 960,
+    "height": 640,
+    "assets": "index-C5fT5D3r.js",
+    "overflow": 0,
+    "distance": 212,
+    "total": 1021,
+    "tabs": 0,
+    "theme": "dark",
+    "scale": "16px",
+    "controls": [
+     [
+      "Mẫu đề",
+      304,
+      48,
+      true,
+      0
+     ],
+     [
+      "Bộ lọc",
+      304,
+      48,
+      true,
+      0
+     ],
+     [
+      "Xem tóm tắt · Tutor · 10",
+      621,
+      48,
+      true,
+      0
+     ],
+     [
+      "Chỉnh bộ lọc",
+      126,
+      48,
+      true,
+      0
+     ],
+     [
+      "Bắt đầu phiên Tutor",
+      621,
+      48,
+      true,
+      0
+     ]
+    ]
+   }
+  },
+  {
+   "stage": "setup",
+   "w": 960,
+   "h": 640,
+   "scale": 150,
+   "theme": "light",
+   "r": {
+    "width": 960,
+    "height": 640,
+    "assets": "index-C5fT5D3r.js",
+    "overflow": 0,
+    "distance": 225,
+    "total": 1196,
+    "tabs": 0,
+    "theme": "light",
+    "scale": "24px",
+    "controls": [
+     [
+      "Mẫu đề",
+      290,
+      48,
+      true,
+      0
+     ],
+     [
+      "Bộ lọc",
+      290,
+      48,
+      true,
+      0
+     ],
+     [
+      "Xem tóm tắt · Tutor · 10",
+      593,
+      48,
+      true,
+      0
+     ],
+     [
+      "Chỉnh bộ lọc",
+      165,
+      48,
+      true,
+      0
+     ],
+     [
+      "Bắt đầu phiên Tutor",
+      593,
+      48,
+      true,
+      0
+     ]
+    ]
+   }
+  },
+  {
+   "stage": "setup",
+   "w": 960,
+   "h": 640,
+   "scale": 150,
+   "theme": "hybrid",
+   "r": {
+    "width": 960,
+    "height": 640,
+    "assets": "index-C5fT5D3r.js",
+    "overflow": 0,
+    "distance": 225,
+    "total": 1196,
+    "tabs": 0,
+    "theme": "dark",
+    "scale": "24px",
+    "controls": [
+     [
+      "Mẫu đề",
+      290,
+      48,
+      true,
+      0
+     ],
+     [
+      "Bộ lọc",
+      290,
+      48,
+      true,
+      0
+     ],
+     [
+      "Xem tóm tắt · Tutor · 10",
+      593,
+      48,
+      true,
+      0
+     ],
+     [
+      "Chỉnh bộ lọc",
+      165,
+      48,
+      true,
+      0
+     ],
+     [
+      "Bắt đầu phiên Tutor",
+      593,
+      48,
+      true,
+      0
+     ]
+    ]
+   }
+  },
+  {
+   "stage": "setup",
+   "w": 960,
+   "h": 640,
+   "scale": 150,
+   "theme": "dark",
+   "r": {
+    "width": 960,
+    "height": 640,
+    "assets": "index-C5fT5D3r.js",
+    "overflow": 0,
+    "distance": 225,
+    "total": 1196,
+    "tabs": 0,
+    "theme": "dark",
+    "scale": "24px",
+    "controls": [
+     [
+      "Mẫu đề",
+      290,
+      48,
+      true,
+      0
+     ],
+     [
+      "Bộ lọc",
+      290,
+      48,
+      true,
+      0
+     ],
+     [
+      "Xem tóm tắt · Tutor · 10",
+      593,
+      48,
+      true,
+      0
+     ],
+     [
+      "Chỉnh bộ lọc",
+      165,
+      48,
+      true,
+      0
+     ],
+     [
+      "Bắt đầu phiên Tutor",
+      593,
+      48,
+      true,
+      0
+     ]
+    ]
+   }
+  },
+  {
+   "stage": "setup",
+   "w": 960,
+   "h": 640,
+   "scale": 200,
+   "theme": "light",
+   "r": {
+    "width": 960,
+    "height": 640,
+    "assets": "index-C5fT5D3r.js",
+    "overflow": 0,
+    "distance": 245,
+    "total": 1280,
+    "tabs": 0,
+    "theme": "light",
+    "scale": "32px",
+    "controls": [
+     [
+      "Mẫu đề",
+      276,
+      56,
+      true,
+      0
+     ],
+     [
+      "Bộ lọc",
+      276,
+      56,
+      true,
+      0
+     ],
+     [
+      "Xem tóm tắt · Tutor · 10",
+      565,
+      48,
+      true,
+      0
+     ],
+     [
+      "Chỉnh bộ lọc",
+      204,
+      48,
+      true,
+      0
+     ],
+     [
+      "Bắt đầu phiên Tutor",
+      565,
+      48,
+      true,
+      0
+     ]
+    ]
+   }
+  },
+  {
+   "stage": "setup",
+   "w": 960,
+   "h": 640,
+   "scale": 200,
+   "theme": "hybrid",
+   "r": {
+    "width": 960,
+    "height": 640,
+    "assets": "index-C5fT5D3r.js",
+    "overflow": 0,
+    "distance": 245,
+    "total": 1280,
+    "tabs": 0,
+    "theme": "dark",
+    "scale": "32px",
+    "controls": [
+     [
+      "Mẫu đề",
+      276,
+      56,
+      true,
+      0
+     ],
+     [
+      "Bộ lọc",
+      276,
+      56,
+      true,
+      0
+     ],
+     [
+      "Xem tóm tắt · Tutor · 10",
+      565,
+      48,
+      true,
+      0
+     ],
+     [
+      "Chỉnh bộ lọc",
+      204,
+      48,
+      true,
+      0
+     ],
+     [
+      "Bắt đầu phiên Tutor",
+      565,
+      48,
+      true,
+      0
+     ]
+    ]
+   }
+  },
+  {
+   "stage": "setup",
+   "w": 960,
+   "h": 640,
+   "scale": 200,
+   "theme": "dark",
+   "r": {
+    "width": 960,
+    "height": 640,
+    "assets": "index-C5fT5D3r.js",
+    "overflow": 0,
+    "distance": 245,
+    "total": 1280,
+    "tabs": 0,
+    "theme": "dark",
+    "scale": "32px",
+    "controls": [
+     [
+      "Mẫu đề",
+      276,
+      56,
+      true,
+      0
+     ],
+     [
+      "Bộ lọc",
+      276,
+      56,
+      true,
+      0
+     ],
+     [
+      "Xem tóm tắt · Tutor · 10",
+      565,
+      48,
+      true,
+      0
+     ],
+     [
+      "Chỉnh bộ lọc",
+      204,
+      48,
+      true,
+      0
+     ],
+     [
+      "Bắt đầu phiên Tutor",
+      565,
+      48,
+      true,
+      0
+     ]
+    ]
+   }
+  },
+  {
+   "stage": "setup",
+   "w": 1280,
+   "h": 820,
+   "scale": 100,
+   "theme": "light",
+   "r": {
+    "width": 1280,
+    "height": 820,
+    "assets": "index-C5fT5D3r.js",
+    "overflow": 0,
+    "distance": 148,
+    "total": 975,
+    "tabs": 0,
+    "theme": "light",
+    "scale": "16px",
+    "controls": [
+     [
+      "Mẫu đề",
+      267,
+      48,
+      true,
+      0
+     ],
+     [
+      "Bộ lọc",
+      267,
+      48,
+      true,
+      0
+     ],
+     [
+      "Chỉnh bộ lọc",
+      126,
+      48,
+      true,
+      0
+     ],
+     [
+      "Bắt đầu phiên Tutor",
+      339,
+      48,
+      true,
+      0
+     ]
+    ]
+   }
+  },
+  {
+   "stage": "setup",
+   "w": 1280,
+   "h": 820,
+   "scale": 100,
+   "theme": "hybrid",
+   "r": {
+    "width": 1280,
+    "height": 820,
+    "assets": "index-C5fT5D3r.js",
+    "overflow": 0,
+    "distance": 148,
+    "total": 975,
+    "tabs": 0,
+    "theme": "dark",
+    "scale": "16px",
+    "controls": [
+     [
+      "Mẫu đề",
+      267,
+      48,
+      true,
+      0
+     ],
+     [
+      "Bộ lọc",
+      267,
+      48,
+      true,
+      0
+     ],
+     [
+      "Chỉnh bộ lọc",
+      126,
+      48,
+      true,
+      0
+     ],
+     [
+      "Bắt đầu phiên Tutor",
+      339,
+      48,
+      true,
+      0
+     ]
+    ]
+   }
+  },
+  {
+   "stage": "setup",
+   "w": 1280,
+   "h": 820,
+   "scale": 100,
+   "theme": "dark",
+   "r": {
+    "width": 1280,
+    "height": 820,
+    "assets": "index-C5fT5D3r.js",
+    "overflow": 0,
+    "distance": 148,
+    "total": 975,
+    "tabs": 0,
+    "theme": "dark",
+    "scale": "16px",
+    "controls": [
+     [
+      "Mẫu đề",
+      267,
+      48,
+      true,
+      0
+     ],
+     [
+      "Bộ lọc",
+      267,
+      48,
+      true,
+      0
+     ],
+     [
+      "Chỉnh bộ lọc",
+      126,
+      48,
+      true,
+      0
+     ],
+     [
+      "Bắt đầu phiên Tutor",
+      339,
+      48,
+      true,
+      0
+     ]
+    ]
+   }
+  },
+  {
+   "stage": "setup",
+   "w": 1280,
+   "h": 820,
+   "scale": 150,
+   "theme": "light",
+   "r": {
+    "width": 1280,
+    "height": 820,
+    "assets": "index-C5fT5D3r.js",
+    "overflow": 0,
+    "distance": 225,
+    "total": 1034,
+    "tabs": 0,
+    "theme": "light",
+    "scale": "24px",
+    "controls": [
+     [
+      "Mẫu đề",
+      450,
+      48,
+      true,
+      0
+     ],
+     [
+      "Bộ lọc",
+      450,
+      48,
+      true,
+      0
+     ],
+     [
+      "Xem tóm tắt · Tutor · 10",
+      913,
+      48,
+      true,
+      0
+     ],
+     [
+      "Chỉnh bộ lọc",
+      165,
+      48,
+      true,
+      0
+     ],
+     [
+      "Bắt đầu phiên Tutor",
+      913,
+      48,
+      true,
+      0
+     ]
+    ]
+   }
+  },
+  {
+   "stage": "setup",
+   "w": 1280,
+   "h": 820,
+   "scale": 150,
+   "theme": "hybrid",
+   "r": {
+    "width": 1280,
+    "height": 820,
+    "assets": "index-C5fT5D3r.js",
+    "overflow": 0,
+    "distance": 225,
+    "total": 1034,
+    "tabs": 0,
+    "theme": "dark",
+    "scale": "24px",
+    "controls": [
+     [
+      "Mẫu đề",
+      450,
+      48,
+      true,
+      0
+     ],
+     [
+      "Bộ lọc",
+      450,
+      48,
+      true,
+      0
+     ],
+     [
+      "Xem tóm tắt · Tutor · 10",
+      913,
+      48,
+      true,
+      0
+     ],
+     [
+      "Chỉnh bộ lọc",
+      165,
+      48,
+      true,
+      0
+     ],
+     [
+      "Bắt đầu phiên Tutor",
+      913,
+      48,
+      true,
+      0
+     ]
+    ]
+   }
+  },
+  {
+   "stage": "setup",
+   "w": 1280,
+   "h": 820,
+   "scale": 150,
+   "theme": "dark",
+   "r": {
+    "width": 1280,
+    "height": 820,
+    "assets": "index-C5fT5D3r.js",
+    "overflow": 0,
+    "distance": 225,
+    "total": 1034,
+    "tabs": 0,
+    "theme": "dark",
+    "scale": "24px",
+    "controls": [
+     [
+      "Mẫu đề",
+      450,
+      48,
+      true,
+      0
+     ],
+     [
+      "Bộ lọc",
+      450,
+      48,
+      true,
+      0
+     ],
+     [
+      "Xem tóm tắt · Tutor · 10",
+      913,
+      48,
+      true,
+      0
+     ],
+     [
+      "Chỉnh bộ lọc",
+      165,
+      48,
+      true,
+      0
+     ],
+     [
+      "Bắt đầu phiên Tutor",
+      913,
+      48,
+      true,
+      0
+     ]
+    ]
+   }
+  },
+  {
+   "stage": "setup",
+   "w": 1280,
+   "h": 820,
+   "scale": 200,
+   "theme": "light",
+   "r": {
+    "width": 1280,
+    "height": 820,
+    "assets": "index-C5fT5D3r.js",
+    "overflow": 0,
+    "distance": 245,
+    "total": 1054,
+    "tabs": 0,
+    "theme": "light",
+    "scale": "32px",
+    "controls": [
+     [
+      "Mẫu đề",
+      436,
+      56,
+      true,
+      0
+     ],
+     [
+      "Bộ lọc",
+      436,
+      56,
+      true,
+      0
+     ],
+     [
+      "Xem tóm tắt · Tutor · 10",
+      885,
+      48,
+      true,
+      0
+     ],
+     [
+      "Chỉnh bộ lọc",
+      204,
+      48,
+      true,
+      0
+     ],
+     [
+      "Bắt đầu phiên Tutor",
+      885,
+      48,
+      true,
+      0
+     ]
+    ]
+   }
+  },
+  {
+   "stage": "setup",
+   "w": 1280,
+   "h": 820,
+   "scale": 200,
+   "theme": "hybrid",
+   "r": {
+    "width": 1280,
+    "height": 820,
+    "assets": "index-C5fT5D3r.js",
+    "overflow": 0,
+    "distance": 245,
+    "total": 1054,
+    "tabs": 0,
+    "theme": "dark",
+    "scale": "32px",
+    "controls": [
+     [
+      "Mẫu đề",
+      436,
+      56,
+      true,
+      0
+     ],
+     [
+      "Bộ lọc",
+      436,
+      56,
+      true,
+      0
+     ],
+     [
+      "Xem tóm tắt · Tutor · 10",
+      885,
+      48,
+      true,
+      0
+     ],
+     [
+      "Chỉnh bộ lọc",
+      204,
+      48,
+      true,
+      0
+     ],
+     [
+      "Bắt đầu phiên Tutor",
+      885,
+      48,
+      true,
+      0
+     ]
+    ]
+   }
+  },
+  {
+   "stage": "setup",
+   "w": 1280,
+   "h": 820,
+   "scale": 200,
+   "theme": "dark",
+   "r": {
+    "width": 1280,
+    "height": 820,
+    "assets": "index-C5fT5D3r.js",
+    "overflow": 0,
+    "distance": 245,
+    "total": 1054,
+    "tabs": 0,
+    "theme": "dark",
+    "scale": "32px",
+    "controls": [
+     [
+      "Mẫu đề",
+      436,
+      56,
+      true,
+      0
+     ],
+     [
+      "Bộ lọc",
+      436,
+      56,
+      true,
+      0
+     ],
+     [
+      "Xem tóm tắt · Tutor · 10",
+      885,
+      48,
+      true,
+      0
+     ],
+     [
+      "Chỉnh bộ lọc",
+      204,
+      48,
+      true,
+      0
+     ],
+     [
+      "Bắt đầu phiên Tutor",
+      885,
+      48,
+      true,
+      0
+     ]
+    ]
+   }
+  },
+  {
+   "stage": "setup",
+   "w": 1440,
+   "h": 900,
+   "scale": 100,
+   "theme": "light",
+   "r": {
+    "width": 1440,
+    "height": 900,
+    "assets": "index-C5fT5D3r.js",
+    "overflow": 0,
+    "distance": 148,
+    "total": 903,
+    "tabs": 0,
+    "theme": "light",
+    "scale": "16px",
+    "controls": [
+     [
+      "Mẫu đề",
+      316,
+      48,
+      true,
+      0
+     ],
+     [
+      "Bộ lọc",
+      316,
+      48,
+      true,
+      0
+     ],
+     [
+      "Chỉnh bộ lọc",
+      126,
+      48,
+      true,
+      0
+     ],
+     [
+      "Bắt đầu phiên Tutor",
+      402,
+      48,
+      true,
+      0
+     ]
+    ]
+   }
+  },
+  {
+   "stage": "setup",
+   "w": 1440,
+   "h": 900,
+   "scale": 100,
+   "theme": "hybrid",
+   "r": {
+    "width": 1440,
+    "height": 900,
+    "assets": "index-C5fT5D3r.js",
+    "overflow": 0,
+    "distance": 148,
+    "total": 903,
+    "tabs": 0,
+    "theme": "dark",
+    "scale": "16px",
+    "controls": [
+     [
+      "Mẫu đề",
+      316,
+      48,
+      true,
+      0
+     ],
+     [
+      "Bộ lọc",
+      316,
+      48,
+      true,
+      0
+     ],
+     [
+      "Chỉnh bộ lọc",
+      126,
+      48,
+      true,
+      0
+     ],
+     [
+      "Bắt đầu phiên Tutor",
+      402,
+      48,
+      true,
+      0
+     ]
+    ]
+   }
+  },
+  {
+   "stage": "setup",
+   "w": 1440,
+   "h": 900,
+   "scale": 100,
+   "theme": "dark",
+   "r": {
+    "width": 1440,
+    "height": 900,
+    "assets": "index-C5fT5D3r.js",
+    "overflow": 0,
+    "distance": 148,
+    "total": 903,
+    "tabs": 0,
+    "theme": "dark",
+    "scale": "16px",
+    "controls": [
+     [
+      "Mẫu đề",
+      316,
+      48,
+      true,
+      0
+     ],
+     [
+      "Bộ lọc",
+      316,
+      48,
+      true,
+      0
+     ],
+     [
+      "Chỉnh bộ lọc",
+      126,
+      48,
+      true,
+      0
+     ],
+     [
+      "Bắt đầu phiên Tutor",
+      402,
+      48,
+      true,
+      0
+     ]
+    ]
+   }
+  },
+  {
+   "stage": "setup",
+   "w": 1440,
+   "h": 900,
+   "scale": 150,
+   "theme": "light",
+   "r": {
+    "width": 1440,
+    "height": 900,
+    "assets": "index-C5fT5D3r.js",
+    "overflow": 0,
+    "distance": 225,
+    "total": 980,
+    "tabs": 0,
+    "theme": "light",
+    "scale": "24px",
+    "controls": [
+     [
+      "Mẫu đề",
+      530,
+      48,
+      true,
+      0
+     ],
+     [
+      "Bộ lọc",
+      530,
+      48,
+      true,
+      0
+     ],
+     [
+      "Xem tóm tắt · Tutor · 10",
+      1073,
+      48,
+      true,
+      0
+     ],
+     [
+      "Chỉnh bộ lọc",
+      165,
+      48,
+      true,
+      0
+     ],
+     [
+      "Bắt đầu phiên Tutor",
+      1073,
+      48,
+      true,
+      0
+     ]
+    ]
+   }
+  },
+  {
+   "stage": "setup",
+   "w": 1440,
+   "h": 900,
+   "scale": 150,
+   "theme": "hybrid",
+   "r": {
+    "width": 1440,
+    "height": 900,
+    "assets": "index-C5fT5D3r.js",
+    "overflow": 0,
+    "distance": 225,
+    "total": 980,
+    "tabs": 0,
+    "theme": "dark",
+    "scale": "24px",
+    "controls": [
+     [
+      "Mẫu đề",
+      530,
+      48,
+      true,
+      0
+     ],
+     [
+      "Bộ lọc",
+      530,
+      48,
+      true,
+      0
+     ],
+     [
+      "Xem tóm tắt · Tutor · 10",
+      1073,
+      48,
+      true,
+      0
+     ],
+     [
+      "Chỉnh bộ lọc",
+      165,
+      48,
+      true,
+      0
+     ],
+     [
+      "Bắt đầu phiên Tutor",
+      1073,
+      48,
+      true,
+      0
+     ]
+    ]
+   }
+  },
+  {
+   "stage": "setup",
+   "w": 1440,
+   "h": 900,
+   "scale": 150,
+   "theme": "dark",
+   "r": {
+    "width": 1440,
+    "height": 900,
+    "assets": "index-C5fT5D3r.js",
+    "overflow": 0,
+    "distance": 225,
+    "total": 980,
+    "tabs": 0,
+    "theme": "dark",
+    "scale": "24px",
+    "controls": [
+     [
+      "Mẫu đề",
+      530,
+      48,
+      true,
+      0
+     ],
+     [
+      "Bộ lọc",
+      530,
+      48,
+      true,
+      0
+     ],
+     [
+      "Xem tóm tắt · Tutor · 10",
+      1073,
+      48,
+      true,
+      0
+     ],
+     [
+      "Chỉnh bộ lọc",
+      165,
+      48,
+      true,
+      0
+     ],
+     [
+      "Bắt đầu phiên Tutor",
+      1073,
+      48,
+      true,
+      0
+     ]
+    ]
+   }
+  },
+  {
+   "stage": "setup",
+   "w": 1440,
+   "h": 900,
+   "scale": 200,
+   "theme": "light",
+   "r": {
+    "width": 1440,
+    "height": 900,
+    "assets": "index-C5fT5D3r.js",
+    "overflow": 0,
+    "distance": 245,
+    "total": 1054,
+    "tabs": 0,
+    "theme": "light",
+    "scale": "32px",
+    "controls": [
+     [
+      "Mẫu đề",
+      516,
+      56,
+      true,
+      0
+     ],
+     [
+      "Bộ lọc",
+      516,
+      56,
+      true,
+      0
+     ],
+     [
+      "Xem tóm tắt · Tutor · 10",
+      1045,
+      48,
+      true,
+      0
+     ],
+     [
+      "Chỉnh bộ lọc",
+      204,
+      48,
+      true,
+      0
+     ],
+     [
+      "Bắt đầu phiên Tutor",
+      1045,
+      48,
+      true,
+      0
+     ]
+    ]
+   }
+  },
+  {
+   "stage": "setup",
+   "w": 1440,
+   "h": 900,
+   "scale": 200,
+   "theme": "hybrid",
+   "r": {
+    "width": 1440,
+    "height": 900,
+    "assets": "index-C5fT5D3r.js",
+    "overflow": 0,
+    "distance": 245,
+    "total": 1054,
+    "tabs": 0,
+    "theme": "dark",
+    "scale": "32px",
+    "controls": [
+     [
+      "Mẫu đề",
+      516,
+      56,
+      true,
+      0
+     ],
+     [
+      "Bộ lọc",
+      516,
+      56,
+      true,
+      0
+     ],
+     [
+      "Xem tóm tắt · Tutor · 10",
+      1045,
+      48,
+      true,
+      0
+     ],
+     [
+      "Chỉnh bộ lọc",
+      204,
+      48,
+      true,
+      0
+     ],
+     [
+      "Bắt đầu phiên Tutor",
+      1045,
+      48,
+      true,
+      0
+     ]
+    ]
+   }
+  },
+  {
+   "stage": "setup",
+   "w": 1440,
+   "h": 900,
+   "scale": 200,
+   "theme": "dark",
+   "r": {
+    "width": 1440,
+    "height": 900,
+    "assets": "index-C5fT5D3r.js",
+    "overflow": 0,
+    "distance": 245,
+    "total": 1054,
+    "tabs": 0,
+    "theme": "dark",
+    "scale": "32px",
+    "controls": [
+     [
+      "Mẫu đề",
+      516,
+      56,
+      true,
+      0
+     ],
+     [
+      "Bộ lọc",
+      516,
+      56,
+      true,
+      0
+     ],
+     [
+      "Xem tóm tắt · Tutor · 10",
+      1045,
+      48,
+      true,
+      0
+     ],
+     [
+      "Chỉnh bộ lọc",
+      204,
+      48,
+      true,
+      0
+     ],
+     [
+      "Bắt đầu phiên Tutor",
+      1045,
+      48,
+      true,
+      0
+     ]
+    ]
+   }
+  },
+  {
+   "stage": "sync",
+   "w": 320,
+   "h": 640,
+   "scale": 100,
+   "theme": "light",
+   "r": {
+    "width": 320,
+    "height": 640,
+    "assets": "index-C5fT5D3r.js",
+    "overflow": 0,
+    "distance": 556,
+    "total": 717,
+    "tabs": 0,
+    "theme": "light",
+    "scale": "16px",
+    "controls": [
+     [
+      "Chung",
+      139,
+      48,
+      true,
+      0
+     ],
+     [
+      "Học liệu",
+      139,
+      48,
+      true,
+      0
+     ],
+     [
+      "Đồng bộ & Sao lưu",
+      139,
+      48,
+      true,
+      0
+     ],
+     [
+      "Chẩn đoán",
+      139,
+      48,
+      true,
+      0
+     ],
+     [
+      "Drive",
+      88,
+      48,
+      true,
+      0
+     ],
+     [
+      "Gói ZIP",
+      88,
+      48,
+      true,
+      0
+     ],
+     [
+      "Sao lưu",
+      88,
+      48,
+      true,
+      0
+     ],
+     [
+      "Sao lưu ngay",
+      137,
+      48,
+      true,
+      0
+     ],
+     [
+      "Xuất bản sao…",
+      149,
+      48,
+      true,
+      0
+     ],
+     [
+      "Khôi phục…",
+      131,
+      48,
+      true,
+      0
+     ]
+    ]
+   }
+  },
+  {
+   "stage": "sync",
+   "w": 320,
+   "h": 640,
+   "scale": 100,
+   "theme": "hybrid",
+   "r": {
+    "width": 320,
+    "height": 640,
+    "assets": "index-C5fT5D3r.js",
+    "overflow": 0,
+    "distance": 556,
+    "total": 717,
+    "tabs": 0,
+    "theme": "dark",
+    "scale": "16px",
+    "controls": [
+     [
+      "Chung",
+      139,
+      48,
+      true,
+      0
+     ],
+     [
+      "Học liệu",
+      139,
+      48,
+      true,
+      0
+     ],
+     [
+      "Đồng bộ & Sao lưu",
+      139,
+      48,
+      true,
+      0
+     ],
+     [
+      "Chẩn đoán",
+      139,
+      48,
+      true,
+      0
+     ],
+     [
+      "Drive",
+      88,
+      48,
+      true,
+      0
+     ],
+     [
+      "Gói ZIP",
+      88,
+      48,
+      true,
+      0
+     ],
+     [
+      "Sao lưu",
+      88,
+      48,
+      true,
+      0
+     ],
+     [
+      "Sao lưu ngay",
+      137,
+      48,
+      true,
+      0
+     ],
+     [
+      "Xuất bản sao…",
+      149,
+      48,
+      true,
+      0
+     ],
+     [
+      "Khôi phục…",
+      131,
+      48,
+      true,
+      0
+     ]
+    ]
+   }
+  },
+  {
+   "stage": "sync",
+   "w": 320,
+   "h": 640,
+   "scale": 100,
+   "theme": "dark",
+   "r": {
+    "width": 320,
+    "height": 640,
+    "assets": "index-C5fT5D3r.js",
+    "overflow": 0,
+    "distance": 556,
+    "total": 717,
+    "tabs": 0,
+    "theme": "dark",
+    "scale": "16px",
+    "controls": [
+     [
+      "Chung",
+      139,
+      48,
+      true,
+      0
+     ],
+     [
+      "Học liệu",
+      139,
+      48,
+      true,
+      0
+     ],
+     [
+      "Đồng bộ & Sao lưu",
+      139,
+      48,
+      true,
+      0
+     ],
+     [
+      "Chẩn đoán",
+      139,
+      48,
+      true,
+      0
+     ],
+     [
+      "Drive",
+      88,
+      48,
+      true,
+      0
+     ],
+     [
+      "Gói ZIP",
+      88,
+      48,
+      true,
+      0
+     ],
+     [
+      "Sao lưu",
+      88,
+      48,
+      true,
+      0
+     ],
+     [
+      "Sao lưu ngay",
+      137,
+      48,
+      true,
+      0
+     ],
+     [
+      "Xuất bản sao…",
+      149,
+      48,
+      true,
+      0
+     ],
+     [
+      "Khôi phục…",
+      131,
+      48,
+      true,
+      0
+     ]
+    ]
+   }
+  },
+  {
+   "stage": "sync",
+   "w": 320,
+   "h": 640,
+   "scale": 150,
+   "theme": "light",
+   "r": {
+    "width": 320,
+    "height": 640,
+    "assets": "index-C5fT5D3r.js",
+    "overflow": 0,
+    "distance": 819,
+    "total": 1006,
+    "tabs": 0,
+    "theme": "light",
+    "scale": "24px",
+    "controls": [
+     [
+      "Chung",
+      139,
+      54,
+      true,
+      0
+     ],
+     [
+      "Học liệu",
+      139,
+      54,
+      true,
+      0
+     ],
+     [
+      "Đồng bộ & Sao lưu",
+      139,
+      84,
+      true,
+      0
+     ],
+     [
+      "Chẩn đoán",
+      139,
+      84,
+      true,
+      0
+     ],
+     [
+      "Drive",
+      273,
+      48,
+      true,
+      0
+     ],
+     [
+      "Gói ZIP",
+      273,
+      48,
+      true,
+      0
+     ],
+     [
+      "Sao lưu",
+      273,
+      48,
+      true,
+      0
+     ],
+     [
+      "Sao lưu ngay",
+      177,
+      48,
+      true,
+      0
+     ],
+     [
+      "Xuất bản sao…",
+      196,
+      48,
+      true,
+      0
+     ],
+     [
+      "Khôi phục…",
+      168,
+      48,
+      true,
+      0
+     ]
+    ]
+   }
+  },
+  {
+   "stage": "sync",
+   "w": 320,
+   "h": 640,
+   "scale": 150,
+   "theme": "hybrid",
+   "r": {
+    "width": 320,
+    "height": 640,
+    "assets": "index-C5fT5D3r.js",
+    "overflow": 0,
+    "distance": 819,
+    "total": 1006,
+    "tabs": 0,
+    "theme": "dark",
+    "scale": "24px",
+    "controls": [
+     [
+      "Chung",
+      139,
+      54,
+      true,
+      0
+     ],
+     [
+      "Học liệu",
+      139,
+      54,
+      true,
+      0
+     ],
+     [
+      "Đồng bộ & Sao lưu",
+      139,
+      84,
+      true,
+      0
+     ],
+     [
+      "Chẩn đoán",
+      139,
+      84,
+      true,
+      0
+     ],
+     [
+      "Drive",
+      273,
+      48,
+      true,
+      0
+     ],
+     [
+      "Gói ZIP",
+      273,
+      48,
+      true,
+      0
+     ],
+     [
+      "Sao lưu",
+      273,
+      48,
+      true,
+      0
+     ],
+     [
+      "Sao lưu ngay",
+      177,
+      48,
+      true,
+      0
+     ],
+     [
+      "Xuất bản sao…",
+      196,
+      48,
+      true,
+      0
+     ],
+     [
+      "Khôi phục…",
+      168,
+      48,
+      true,
+      0
+     ]
+    ]
+   }
+  },
+  {
+   "stage": "sync",
+   "w": 320,
+   "h": 640,
+   "scale": 150,
+   "theme": "dark",
+   "r": {
+    "width": 320,
+    "height": 640,
+    "assets": "index-C5fT5D3r.js",
+    "overflow": 0,
+    "distance": 819,
+    "total": 1006,
+    "tabs": 0,
+    "theme": "dark",
+    "scale": "24px",
+    "controls": [
+     [
+      "Chung",
+      139,
+      54,
+      true,
+      0
+     ],
+     [
+      "Học liệu",
+      139,
+      54,
+      true,
+      0
+     ],
+     [
+      "Đồng bộ & Sao lưu",
+      139,
+      84,
+      true,
+      0
+     ],
+     [
+      "Chẩn đoán",
+      139,
+      84,
+      true,
+      0
+     ],
+     [
+      "Drive",
+      273,
+      48,
+      true,
+      0
+     ],
+     [
+      "Gói ZIP",
+      273,
+      48,
+      true,
+      0
+     ],
+     [
+      "Sao lưu",
+      273,
+      48,
+      true,
+      0
+     ],
+     [
+      "Sao lưu ngay",
+      177,
+      48,
+      true,
+      0
+     ],
+     [
+      "Xuất bản sao…",
+      196,
+      48,
+      true,
+      0
+     ],
+     [
+      "Khôi phục…",
+      168,
+      48,
+      true,
+      0
+     ]
+    ]
+   }
+  },
+  {
+   "stage": "sync",
+   "w": 320,
+   "h": 640,
+   "scale": 200,
+   "theme": "light",
+   "r": {
+    "width": 320,
+    "height": 640,
+    "assets": "index-C5fT5D3r.js",
+    "overflow": 0,
+    "distance": 1150,
+    "total": 1395,
+    "tabs": 0,
+    "theme": "light",
+    "scale": "32px",
+    "controls": [
+     [
+      "Chung",
+      139,
+      64,
+      true,
+      0
+     ],
+     [
+      "Học liệu",
+      139,
+      64,
+      true,
+      0
+     ],
+     [
+      "Đồng bộ & Sao lưu",
+      139,
+      104,
+      true,
+      0
+     ],
+     [
+      "Chẩn đoán",
+      139,
+      104,
+      true,
+      0
+     ],
+     [
+      "Drive",
+      273,
+      50,
+      true,
+      0
+     ],
+     [
+      "Gói ZIP",
+      273,
+      50,
+      true,
+      0
+     ],
+     [
+      "Sao lưu",
+      273,
+      50,
+      true,
+      0
+     ],
+     [
+      "Sao lưu ngay",
+      217,
+      48,
+      true,
+      0
+     ],
+     [
+      "Xuất bản sao…",
+      242,
+      48,
+      true,
+      0
+     ],
+     [
+      "Khôi phục…",
+      205,
+      48,
+      true,
+      0
+     ]
+    ]
+   }
+  },
+  {
+   "stage": "sync",
+   "w": 320,
+   "h": 640,
+   "scale": 200,
+   "theme": "hybrid",
+   "r": {
+    "width": 320,
+    "height": 640,
+    "assets": "index-C5fT5D3r.js",
+    "overflow": 0,
+    "distance": 1150,
+    "total": 1395,
+    "tabs": 0,
+    "theme": "dark",
+    "scale": "32px",
+    "controls": [
+     [
+      "Chung",
+      139,
+      64,
+      true,
+      0
+     ],
+     [
+      "Học liệu",
+      139,
+      64,
+      true,
+      0
+     ],
+     [
+      "Đồng bộ & Sao lưu",
+      139,
+      104,
+      true,
+      0
+     ],
+     [
+      "Chẩn đoán",
+      139,
+      104,
+      true,
+      0
+     ],
+     [
+      "Drive",
+      273,
+      50,
+      true,
+      0
+     ],
+     [
+      "Gói ZIP",
+      273,
+      50,
+      true,
+      0
+     ],
+     [
+      "Sao lưu",
+      273,
+      50,
+      true,
+      0
+     ],
+     [
+      "Sao lưu ngay",
+      217,
+      48,
+      true,
+      0
+     ],
+     [
+      "Xuất bản sao…",
+      242,
+      48,
+      true,
+      0
+     ],
+     [
+      "Khôi phục…",
+      205,
+      48,
+      true,
+      0
+     ]
+    ]
+   }
+  },
+  {
+   "stage": "sync",
+   "w": 320,
+   "h": 640,
+   "scale": 200,
+   "theme": "dark",
+   "r": {
+    "width": 320,
+    "height": 640,
+    "assets": "index-C5fT5D3r.js",
+    "overflow": 0,
+    "distance": 1150,
+    "total": 1395,
+    "tabs": 0,
+    "theme": "dark",
+    "scale": "32px",
+    "controls": [
+     [
+      "Chung",
+      139,
+      64,
+      true,
+      0
+     ],
+     [
+      "Học liệu",
+      139,
+      64,
+      true,
+      0
+     ],
+     [
+      "Đồng bộ & Sao lưu",
+      139,
+      104,
+      true,
+      0
+     ],
+     [
+      "Chẩn đoán",
+      139,
+      104,
+      true,
+      0
+     ],
+     [
+      "Drive",
+      273,
+      50,
+      true,
+      0
+     ],
+     [
+      "Gói ZIP",
+      273,
+      50,
+      true,
+      0
+     ],
+     [
+      "Sao lưu",
+      273,
+      50,
+      true,
+      0
+     ],
+     [
+      "Sao lưu ngay",
+      217,
+      48,
+      true,
+      0
+     ],
+     [
+      "Xuất bản sao…",
+      242,
+      48,
+      true,
+      0
+     ],
+     [
+      "Khôi phục…",
+      205,
+      48,
+      true,
+      0
+     ]
+    ]
+   }
+  },
+  {
+   "stage": "sync",
+   "w": 360,
+   "h": 800,
+   "scale": 100,
+   "theme": "light",
+   "r": {
+    "width": 360,
+    "height": 800,
+    "assets": "index-C5fT5D3r.js",
+    "overflow": 0,
+    "distance": 482,
+    "total": 643,
+    "tabs": 0,
+    "theme": "light",
+    "scale": "16px",
+    "controls": [
+     [
+      "Chung",
+      159,
+      48,
+      true,
+      0
+     ],
+     [
+      "Học liệu",
+      159,
+      48,
+      true,
+      0
+     ],
+     [
+      "Đồng bộ & Sao lưu",
+      159,
+      48,
+      true,
+      0
+     ],
+     [
+      "Chẩn đoán",
+      159,
+      48,
+      true,
+      0
+     ],
+     [
+      "Drive",
+      102,
+      48,
+      true,
+      0
+     ],
+     [
+      "Gói ZIP",
+      102,
+      48,
+      true,
+      0
+     ],
+     [
+      "Sao lưu",
+      102,
+      48,
+      true,
+      0
+     ],
+     [
+      "Sao lưu ngay",
+      137,
+      48,
+      true,
+      0
+     ],
+     [
+      "Xuất bản sao…",
+      149,
+      48,
+      true,
+      0
+     ],
+     [
+      "Khôi phục…",
+      131,
+      48,
+      true,
+      0
+     ]
+    ]
+   }
+  },
+  {
+   "stage": "sync",
+   "w": 360,
+   "h": 800,
+   "scale": 100,
+   "theme": "hybrid",
+   "r": {
+    "width": 360,
+    "height": 800,
+    "assets": "index-C5fT5D3r.js",
+    "overflow": 0,
+    "distance": 482,
+    "total": 643,
+    "tabs": 0,
+    "theme": "dark",
+    "scale": "16px",
+    "controls": [
+     [
+      "Chung",
+      159,
+      48,
+      true,
+      0
+     ],
+     [
+      "Học liệu",
+      159,
+      48,
+      true,
+      0
+     ],
+     [
+      "Đồng bộ & Sao lưu",
+      159,
+      48,
+      true,
+      0
+     ],
+     [
+      "Chẩn đoán",
+      159,
+      48,
+      true,
+      0
+     ],
+     [
+      "Drive",
+      102,
+      48,
+      true,
+      0
+     ],
+     [
+      "Gói ZIP",
+      102,
+      48,
+      true,
+      0
+     ],
+     [
+      "Sao lưu",
+      102,
+      48,
+      true,
+      0
+     ],
+     [
+      "Sao lưu ngay",
+      137,
+      48,
+      true,
+      0
+     ],
+     [
+      "Xuất bản sao…",
+      149,
+      48,
+      true,
+      0
+     ],
+     [
+      "Khôi phục…",
+      131,
+      48,
+      true,
+      0
+     ]
+    ]
+   }
+  },
+  {
+   "stage": "sync",
+   "w": 360,
+   "h": 800,
+   "scale": 100,
+   "theme": "dark",
+   "r": {
+    "width": 360,
+    "height": 800,
+    "assets": "index-C5fT5D3r.js",
+    "overflow": 0,
+    "distance": 482,
+    "total": 643,
+    "tabs": 0,
+    "theme": "dark",
+    "scale": "16px",
+    "controls": [
+     [
+      "Chung",
+      159,
+      48,
+      true,
+      0
+     ],
+     [
+      "Học liệu",
+      159,
+      48,
+      true,
+      0
+     ],
+     [
+      "Đồng bộ & Sao lưu",
+      159,
+      48,
+      true,
+      0
+     ],
+     [
+      "Chẩn đoán",
+      159,
+      48,
+      true,
+      0
+     ],
+     [
+      "Drive",
+      102,
+      48,
+      true,
+      0
+     ],
+     [
+      "Gói ZIP",
+      102,
+      48,
+      true,
+      0
+     ],
+     [
+      "Sao lưu",
+      102,
+      48,
+      true,
+      0
+     ],
+     [
+      "Sao lưu ngay",
+      137,
+      48,
+      true,
+      0
+     ],
+     [
+      "Xuất bản sao…",
+      149,
+      48,
+      true,
+      0
+     ],
+     [
+      "Khôi phục…",
+      131,
+      48,
+      true,
+      0
+     ]
+    ]
+   }
+  },
+  {
+   "stage": "sync",
+   "w": 360,
+   "h": 800,
+   "scale": 150,
+   "theme": "light",
+   "r": {
+    "width": 360,
+    "height": 800,
+    "assets": "index-C5fT5D3r.js",
+    "overflow": 0,
+    "distance": 789,
+    "total": 976,
+    "tabs": 0,
+    "theme": "light",
+    "scale": "24px",
+    "controls": [
+     [
+      "Chung",
+      159,
+      54,
+      true,
+      0
+     ],
+     [
+      "Học liệu",
+      159,
+      54,
+      true,
+      0
+     ],
+     [
+      "Đồng bộ & Sao lưu",
+      159,
+      84,
+      true,
+      0
+     ],
+     [
+      "Chẩn đoán",
+      159,
+      84,
+      true,
+      0
+     ],
+     [
+      "Drive",
+      313,
+      48,
+      true,
+      0
+     ],
+     [
+      "Gói ZIP",
+      313,
+      48,
+      true,
+      0
+     ],
+     [
+      "Sao lưu",
+      313,
+      48,
+      true,
+      0
+     ],
+     [
+      "Sao lưu ngay",
+      177,
+      48,
+      true,
+      0
+     ],
+     [
+      "Xuất bản sao…",
+      196,
+      48,
+      true,
+      0
+     ],
+     [
+      "Khôi phục…",
+      168,
+      48,
+      true,
+      0
+     ]
+    ]
+   }
+  },
+  {
+   "stage": "sync",
+   "w": 360,
+   "h": 800,
+   "scale": 150,
+   "theme": "hybrid",
+   "r": {
+    "width": 360,
+    "height": 800,
+    "assets": "index-C5fT5D3r.js",
+    "overflow": 0,
+    "distance": 789,
+    "total": 976,
+    "tabs": 0,
+    "theme": "dark",
+    "scale": "24px",
+    "controls": [
+     [
+      "Chung",
+      159,
+      54,
+      true,
+      0
+     ],
+     [
+      "Học liệu",
+      159,
+      54,
+      true,
+      0
+     ],
+     [
+      "Đồng bộ & Sao lưu",
+      159,
+      84,
+      true,
+      0
+     ],
+     [
+      "Chẩn đoán",
+      159,
+      84,
+      true,
+      0
+     ],
+     [
+      "Drive",
+      313,
+      48,
+      true,
+      0
+     ],
+     [
+      "Gói ZIP",
+      313,
+      48,
+      true,
+      0
+     ],
+     [
+      "Sao lưu",
+      313,
+      48,
+      true,
+      0
+     ],
+     [
+      "Sao lưu ngay",
+      177,
+      48,
+      true,
+      0
+     ],
+     [
+      "Xuất bản sao…",
+      196,
+      48,
+      true,
+      0
+     ],
+     [
+      "Khôi phục…",
+      168,
+      48,
+      true,
+      0
+     ]
+    ]
+   }
+  },
+  {
+   "stage": "sync",
+   "w": 360,
+   "h": 800,
+   "scale": 150,
+   "theme": "dark",
+   "r": {
+    "width": 360,
+    "height": 800,
+    "assets": "index-C5fT5D3r.js",
+    "overflow": 0,
+    "distance": 789,
+    "total": 976,
+    "tabs": 0,
+    "theme": "dark",
+    "scale": "24px",
+    "controls": [
+     [
+      "Chung",
+      159,
+      54,
+      true,
+      0
+     ],
+     [
+      "Học liệu",
+      159,
+      54,
+      true,
+      0
+     ],
+     [
+      "Đồng bộ & Sao lưu",
+      159,
+      84,
+      true,
+      0
+     ],
+     [
+      "Chẩn đoán",
+      159,
+      84,
+      true,
+      0
+     ],
+     [
+      "Drive",
+      313,
+      48,
+      true,
+      0
+     ],
+     [
+      "Gói ZIP",
+      313,
+      48,
+      true,
+      0
+     ],
+     [
+      "Sao lưu",
+      313,
+      48,
+      true,
+      0
+     ],
+     [
+      "Sao lưu ngay",
+      177,
+      48,
+      true,
+      0
+     ],
+     [
+      "Xuất bản sao…",
+      196,
+      48,
+      true,
+      0
+     ],
+     [
+      "Khôi phục…",
+      168,
+      48,
+      true,
+      0
+     ]
+    ]
+   }
+  },
+  {
+   "stage": "sync",
+   "w": 360,
+   "h": 800,
+   "scale": 200,
+   "theme": "light",
+   "r": {
+    "width": 360,
+    "height": 800,
+    "assets": "index-C5fT5D3r.js",
+    "overflow": 0,
+    "distance": 1074,
+    "total": 1319,
+    "tabs": 0,
+    "theme": "light",
+    "scale": "32px",
+    "controls": [
+     [
+      "Chung",
+      159,
+      64,
+      true,
+      0
+     ],
+     [
+      "Học liệu",
+      159,
+      64,
+      true,
+      0
+     ],
+     [
+      "Đồng bộ & Sao lưu",
+      159,
+      104,
+      true,
+      0
+     ],
+     [
+      "Chẩn đoán",
+      159,
+      104,
+      true,
+      0
+     ],
+     [
+      "Drive",
+      313,
+      50,
+      true,
+      0
+     ],
+     [
+      "Gói ZIP",
+      313,
+      50,
+      true,
+      0
+     ],
+     [
+      "Sao lưu",
+      313,
+      50,
+      true,
+      0
+     ],
+     [
+      "Sao lưu ngay",
+      217,
+      48,
+      true,
+      0
+     ],
+     [
+      "Xuất bản sao…",
+      242,
+      48,
+      true,
+      0
+     ],
+     [
+      "Khôi phục…",
+      205,
+      48,
+      true,
+      0
+     ]
+    ]
+   }
+  },
+  {
+   "stage": "sync",
+   "w": 360,
+   "h": 800,
+   "scale": 200,
+   "theme": "hybrid",
+   "r": {
+    "width": 360,
+    "height": 800,
+    "assets": "index-C5fT5D3r.js",
+    "overflow": 0,
+    "distance": 1074,
+    "total": 1319,
+    "tabs": 0,
+    "theme": "dark",
+    "scale": "32px",
+    "controls": [
+     [
+      "Chung",
+      159,
+      64,
+      true,
+      0
+     ],
+     [
+      "Học liệu",
+      159,
+      64,
+      true,
+      0
+     ],
+     [
+      "Đồng bộ & Sao lưu",
+      159,
+      104,
+      true,
+      0
+     ],
+     [
+      "Chẩn đoán",
+      159,
+      104,
+      true,
+      0
+     ],
+     [
+      "Drive",
+      313,
+      50,
+      true,
+      0
+     ],
+     [
+      "Gói ZIP",
+      313,
+      50,
+      true,
+      0
+     ],
+     [
+      "Sao lưu",
+      313,
+      50,
+      true,
+      0
+     ],
+     [
+      "Sao lưu ngay",
+      217,
+      48,
+      true,
+      0
+     ],
+     [
+      "Xuất bản sao…",
+      242,
+      48,
+      true,
+      0
+     ],
+     [
+      "Khôi phục…",
+      205,
+      48,
+      true,
+      0
+     ]
+    ]
+   }
+  },
+  {
+   "stage": "sync",
+   "w": 360,
+   "h": 800,
+   "scale": 200,
+   "theme": "dark",
+   "r": {
+    "width": 360,
+    "height": 800,
+    "assets": "index-C5fT5D3r.js",
+    "overflow": 0,
+    "distance": 1074,
+    "total": 1319,
+    "tabs": 0,
+    "theme": "dark",
+    "scale": "32px",
+    "controls": [
+     [
+      "Chung",
+      159,
+      64,
+      true,
+      0
+     ],
+     [
+      "Học liệu",
+      159,
+      64,
+      true,
+      0
+     ],
+     [
+      "Đồng bộ & Sao lưu",
+      159,
+      104,
+      true,
+      0
+     ],
+     [
+      "Chẩn đoán",
+      159,
+      104,
+      true,
+      0
+     ],
+     [
+      "Drive",
+      313,
+      50,
+      true,
+      0
+     ],
+     [
+      "Gói ZIP",
+      313,
+      50,
+      true,
+      0
+     ],
+     [
+      "Sao lưu",
+      313,
+      50,
+      true,
+      0
+     ],
+     [
+      "Sao lưu ngay",
+      217,
+      48,
+      true,
+      0
+     ],
+     [
+      "Xuất bản sao…",
+      242,
+      48,
+      true,
+      0
+     ],
+     [
+      "Khôi phục…",
+      205,
+      48,
+      true,
+      0
+     ]
+    ]
+   }
+  },
+  {
+   "stage": "sync",
+   "w": 412,
+   "h": 915,
+   "scale": 100,
+   "theme": "light",
+   "r": {
+    "width": 412,
+    "height": 915,
+    "assets": "index-C5fT5D3r.js",
+    "overflow": 0,
+    "distance": 446,
+    "total": 607,
+    "tabs": 0,
+    "theme": "light",
+    "scale": "16px",
+    "controls": [
+     [
+      "Chung",
+      185,
+      48,
+      true,
+      0
+     ],
+     [
+      "Học liệu",
+      185,
+      48,
+      true,
+      0
+     ],
+     [
+      "Đồng bộ & Sao lưu",
+      185,
+      48,
+      true,
+      0
+     ],
+     [
+      "Chẩn đoán",
+      185,
+      48,
+      true,
+      0
+     ],
+     [
+      "Drive",
+      119,
+      48,
+      true,
+      0
+     ],
+     [
+      "Gói ZIP",
+      119,
+      48,
+      true,
+      0
+     ],
+     [
+      "Sao lưu",
+      119,
+      48,
+      true,
+      0
+     ],
+     [
+      "Sao lưu ngay",
+      137,
+      48,
+      true,
+      0
+     ],
+     [
+      "Xuất bản sao…",
+      149,
+      48,
+      true,
+      0
+     ],
+     [
+      "Khôi phục…",
+      131,
+      48,
+      true,
+      0
+     ]
+    ]
+   }
+  },
+  {
+   "stage": "sync",
+   "w": 412,
+   "h": 915,
+   "scale": 100,
+   "theme": "hybrid",
+   "r": {
+    "width": 412,
+    "height": 915,
+    "assets": "index-C5fT5D3r.js",
+    "overflow": 0,
+    "distance": 446,
+    "total": 607,
+    "tabs": 0,
+    "theme": "dark",
+    "scale": "16px",
+    "controls": [
+     [
+      "Chung",
+      185,
+      48,
+      true,
+      0
+     ],
+     [
+      "Học liệu",
+      185,
+      48,
+      true,
+      0
+     ],
+     [
+      "Đồng bộ & Sao lưu",
+      185,
+      48,
+      true,
+      0
+     ],
+     [
+      "Chẩn đoán",
+      185,
+      48,
+      true,
+      0
+     ],
+     [
+      "Drive",
+      119,
+      48,
+      true,
+      0
+     ],
+     [
+      "Gói ZIP",
+      119,
+      48,
+      true,
+      0
+     ],
+     [
+      "Sao lưu",
+      119,
+      48,
+      true,
+      0
+     ],
+     [
+      "Sao lưu ngay",
+      137,
+      48,
+      true,
+      0
+     ],
+     [
+      "Xuất bản sao…",
+      149,
+      48,
+      true,
+      0
+     ],
+     [
+      "Khôi phục…",
+      131,
+      48,
+      true,
+      0
+     ]
+    ]
+   }
+  },
+  {
+   "stage": "sync",
+   "w": 412,
+   "h": 915,
+   "scale": 100,
+   "theme": "dark",
+   "r": {
+    "width": 412,
+    "height": 915,
+    "assets": "index-C5fT5D3r.js",
+    "overflow": 0,
+    "distance": 446,
+    "total": 607,
+    "tabs": 0,
+    "theme": "dark",
+    "scale": "16px",
+    "controls": [
+     [
+      "Chung",
+      185,
+      48,
+      true,
+      0
+     ],
+     [
+      "Học liệu",
+      185,
+      48,
+      true,
+      0
+     ],
+     [
+      "Đồng bộ & Sao lưu",
+      185,
+      48,
+      true,
+      0
+     ],
+     [
+      "Chẩn đoán",
+      185,
+      48,
+      true,
+      0
+     ],
+     [
+      "Drive",
+      119,
+      48,
+      true,
+      0
+     ],
+     [
+      "Gói ZIP",
+      119,
+      48,
+      true,
+      0
+     ],
+     [
+      "Sao lưu",
+      119,
+      48,
+      true,
+      0
+     ],
+     [
+      "Sao lưu ngay",
+      137,
+      48,
+      true,
+      0
+     ],
+     [
+      "Xuất bản sao…",
+      149,
+      48,
+      true,
+      0
+     ],
+     [
+      "Khôi phục…",
+      131,
+      48,
+      true,
+      0
+     ]
+    ]
+   }
+  },
+  {
+   "stage": "sync",
+   "w": 412,
+   "h": 915,
+   "scale": 150,
+   "theme": "light",
+   "r": {
+    "width": 412,
+    "height": 915,
+    "assets": "index-C5fT5D3r.js",
+    "overflow": 0,
+    "distance": 789,
+    "total": 976,
+    "tabs": 0,
+    "theme": "light",
+    "scale": "24px",
+    "controls": [
+     [
+      "Chung",
+      185,
+      54,
+      true,
+      0
+     ],
+     [
+      "Học liệu",
+      185,
+      54,
+      true,
+      0
+     ],
+     [
+      "Đồng bộ & Sao lưu",
+      185,
+      54,
+      true,
+      0
+     ],
+     [
+      "Chẩn đoán",
+      185,
+      54,
+      true,
+      0
+     ],
+     [
+      "Drive",
+      365,
+      48,
+      true,
+      0
+     ],
+     [
+      "Gói ZIP",
+      365,
+      48,
+      true,
+      0
+     ],
+     [
+      "Sao lưu",
+      365,
+      48,
+      true,
+      0
+     ],
+     [
+      "Sao lưu ngay",
+      177,
+      48,
+      true,
+      0
+     ],
+     [
+      "Xuất bản sao…",
+      196,
+      48,
+      true,
+      0
+     ],
+     [
+      "Khôi phục…",
+      168,
+      48,
+      true,
+      0
+     ]
+    ]
+   }
+  },
+  {
+   "stage": "sync",
+   "w": 412,
+   "h": 915,
+   "scale": 150,
+   "theme": "hybrid",
+   "r": {
+    "width": 412,
+    "height": 915,
+    "assets": "index-C5fT5D3r.js",
+    "overflow": 0,
+    "distance": 789,
+    "total": 976,
+    "tabs": 0,
+    "theme": "dark",
+    "scale": "24px",
+    "controls": [
+     [
+      "Chung",
+      185,
+      54,
+      true,
+      0
+     ],
+     [
+      "Học liệu",
+      185,
+      54,
+      true,
+      0
+     ],
+     [
+      "Đồng bộ & Sao lưu",
+      185,
+      54,
+      true,
+      0
+     ],
+     [
+      "Chẩn đoán",
+      185,
+      54,
+      true,
+      0
+     ],
+     [
+      "Drive",
+      365,
+      48,
+      true,
+      0
+     ],
+     [
+      "Gói ZIP",
+      365,
+      48,
+      true,
+      0
+     ],
+     [
+      "Sao lưu",
+      365,
+      48,
+      true,
+      0
+     ],
+     [
+      "Sao lưu ngay",
+      177,
+      48,
+      true,
+      0
+     ],
+     [
+      "Xuất bản sao…",
+      196,
+      48,
+      true,
+      0
+     ],
+     [
+      "Khôi phục…",
+      168,
+      48,
+      true,
+      0
+     ]
+    ]
+   }
+  },
+  {
+   "stage": "sync",
+   "w": 412,
+   "h": 915,
+   "scale": 150,
+   "theme": "dark",
+   "r": {
+    "width": 412,
+    "height": 915,
+    "assets": "index-C5fT5D3r.js",
+    "overflow": 0,
+    "distance": 789,
+    "total": 976,
+    "tabs": 0,
+    "theme": "dark",
+    "scale": "24px",
+    "controls": [
+     [
+      "Chung",
+      185,
+      54,
+      true,
+      0
+     ],
+     [
+      "Học liệu",
+      185,
+      54,
+      true,
+      0
+     ],
+     [
+      "Đồng bộ & Sao lưu",
+      185,
+      54,
+      true,
+      0
+     ],
+     [
+      "Chẩn đoán",
+      185,
+      54,
+      true,
+      0
+     ],
+     [
+      "Drive",
+      365,
+      48,
+      true,
+      0
+     ],
+     [
+      "Gói ZIP",
+      365,
+      48,
+      true,
+      0
+     ],
+     [
+      "Sao lưu",
+      365,
+      48,
+      true,
+      0
+     ],
+     [
+      "Sao lưu ngay",
+      177,
+      48,
+      true,
+      0
+     ],
+     [
+      "Xuất bản sao…",
+      196,
+      48,
+      true,
+      0
+     ],
+     [
+      "Khôi phục…",
+      168,
+      48,
+      true,
+      0
+     ]
+    ]
+   }
+  },
+  {
+   "stage": "sync",
+   "w": 412,
+   "h": 915,
+   "scale": 200,
+   "theme": "light",
+   "r": {
+    "width": 412,
+    "height": 915,
+    "assets": "index-C5fT5D3r.js",
+    "overflow": 0,
+    "distance": 962,
+    "total": 1175,
+    "tabs": 0,
+    "theme": "light",
+    "scale": "32px",
+    "controls": [
+     [
+      "Chung",
+      185,
+      64,
+      true,
+      0
+     ],
+     [
+      "Học liệu",
+      185,
+      64,
+      true,
+      0
+     ],
+     [
+      "Đồng bộ & Sao lưu",
+      185,
+      104,
+      true,
+      0
+     ],
+     [
+      "Chẩn đoán",
+      185,
+      104,
+      true,
+      0
+     ],
+     [
+      "Drive",
+      365,
+      50,
+      true,
+      0
+     ],
+     [
+      "Gói ZIP",
+      365,
+      50,
+      true,
+      0
+     ],
+     [
+      "Sao lưu",
+      365,
+      50,
+      true,
+      0
+     ],
+     [
+      "Sao lưu ngay",
+      217,
+      48,
+      true,
+      0
+     ],
+     [
+      "Xuất bản sao…",
+      242,
+      48,
+      true,
+      0
+     ],
+     [
+      "Khôi phục…",
+      205,
+      48,
+      true,
+      0
+     ]
+    ]
+   }
+  },
+  {
+   "stage": "sync",
+   "w": 412,
+   "h": 915,
+   "scale": 200,
+   "theme": "hybrid",
+   "r": {
+    "width": 412,
+    "height": 915,
+    "assets": "index-C5fT5D3r.js",
+    "overflow": 0,
+    "distance": 962,
+    "total": 1175,
+    "tabs": 0,
+    "theme": "dark",
+    "scale": "32px",
+    "controls": [
+     [
+      "Chung",
+      185,
+      64,
+      true,
+      0
+     ],
+     [
+      "Học liệu",
+      185,
+      64,
+      true,
+      0
+     ],
+     [
+      "Đồng bộ & Sao lưu",
+      185,
+      104,
+      true,
+      0
+     ],
+     [
+      "Chẩn đoán",
+      185,
+      104,
+      true,
+      0
+     ],
+     [
+      "Drive",
+      365,
+      50,
+      true,
+      0
+     ],
+     [
+      "Gói ZIP",
+      365,
+      50,
+      true,
+      0
+     ],
+     [
+      "Sao lưu",
+      365,
+      50,
+      true,
+      0
+     ],
+     [
+      "Sao lưu ngay",
+      217,
+      48,
+      true,
+      0
+     ],
+     [
+      "Xuất bản sao…",
+      242,
+      48,
+      true,
+      0
+     ],
+     [
+      "Khôi phục…",
+      205,
+      48,
+      true,
+      0
+     ]
+    ]
+   }
+  },
+  {
+   "stage": "sync",
+   "w": 412,
+   "h": 915,
+   "scale": 200,
+   "theme": "dark",
+   "r": {
+    "width": 412,
+    "height": 915,
+    "assets": "index-C5fT5D3r.js",
+    "overflow": 0,
+    "distance": 962,
+    "total": 1175,
+    "tabs": 0,
+    "theme": "dark",
+    "scale": "32px",
+    "controls": [
+     [
+      "Chung",
+      185,
+      64,
+      true,
+      0
+     ],
+     [
+      "Học liệu",
+      185,
+      64,
+      true,
+      0
+     ],
+     [
+      "Đồng bộ & Sao lưu",
+      185,
+      104,
+      true,
+      0
+     ],
+     [
+      "Chẩn đoán",
+      185,
+      104,
+      true,
+      0
+     ],
+     [
+      "Drive",
+      365,
+      50,
+      true,
+      0
+     ],
+     [
+      "Gói ZIP",
+      365,
+      50,
+      true,
+      0
+     ],
+     [
+      "Sao lưu",
+      365,
+      50,
+      true,
+      0
+     ],
+     [
+      "Sao lưu ngay",
+      217,
+      48,
+      true,
+      0
+     ],
+     [
+      "Xuất bản sao…",
+      242,
+      48,
+      true,
+      0
+     ],
+     [
+      "Khôi phục…",
+      205,
+      48,
+      true,
+      0
+     ]
+    ]
+   }
+  },
+  {
+   "stage": "sync",
+   "w": 700,
+   "h": 600,
+   "scale": 100,
+   "theme": "light",
+   "r": {
+    "width": 700,
+    "height": 600,
+    "assets": "index-C5fT5D3r.js",
+    "overflow": 0,
+    "distance": 290,
+    "total": 423,
+    "tabs": 0,
+    "theme": "light",
+    "scale": "16px",
+    "controls": [
+     [
+      "Chung",
+      163,
+      48,
+      true,
+      0
+     ],
+     [
+      "Học liệu",
+      163,
+      48,
+      true,
+      0
+     ],
+     [
+      "Đồng bộ & Sao lưu",
+      163,
+      48,
+      true,
+      0
+     ],
+     [
+      "Chẩn đoán",
+      163,
+      48,
+      true,
+      0
+     ],
+     [
+      "Drive",
+      215,
+      48,
+      true,
+      0
+     ],
+     [
+      "Gói ZIP",
+      215,
+      48,
+      true,
+      0
+     ],
+     [
+      "Sao lưu",
+      215,
+      48,
+      true,
+      0
+     ],
+     [
+      "Sao lưu ngay",
+      137,
+      48,
+      true,
+      0
+     ],
+     [
+      "Xuất bản sao…",
+      149,
+      48,
+      true,
+      0
+     ],
+     [
+      "Khôi phục…",
+      131,
+      48,
+      true,
+      0
+     ]
+    ]
+   }
+  },
+  {
+   "stage": "sync",
+   "w": 700,
+   "h": 600,
+   "scale": 100,
+   "theme": "hybrid",
+   "r": {
+    "width": 700,
+    "height": 600,
+    "assets": "index-C5fT5D3r.js",
+    "overflow": 0,
+    "distance": 290,
+    "total": 423,
+    "tabs": 0,
+    "theme": "dark",
+    "scale": "16px",
+    "controls": [
+     [
+      "Chung",
+      163,
+      48,
+      true,
+      0
+     ],
+     [
+      "Học liệu",
+      163,
+      48,
+      true,
+      0
+     ],
+     [
+      "Đồng bộ & Sao lưu",
+      163,
+      48,
+      true,
+      0
+     ],
+     [
+      "Chẩn đoán",
+      163,
+      48,
+      true,
+      0
+     ],
+     [
+      "Drive",
+      215,
+      48,
+      true,
+      0
+     ],
+     [
+      "Gói ZIP",
+      215,
+      48,
+      true,
+      0
+     ],
+     [
+      "Sao lưu",
+      215,
+      48,
+      true,
+      0
+     ],
+     [
+      "Sao lưu ngay",
+      137,
+      48,
+      true,
+      0
+     ],
+     [
+      "Xuất bản sao…",
+      149,
+      48,
+      true,
+      0
+     ],
+     [
+      "Khôi phục…",
+      131,
+      48,
+      true,
+      0
+     ]
+    ]
+   }
+  },
+  {
+   "stage": "sync",
+   "w": 700,
+   "h": 600,
+   "scale": 100,
+   "theme": "dark",
+   "r": {
+    "width": 700,
+    "height": 600,
+    "assets": "index-C5fT5D3r.js",
+    "overflow": 0,
+    "distance": 290,
+    "total": 423,
+    "tabs": 0,
+    "theme": "dark",
+    "scale": "16px",
+    "controls": [
+     [
+      "Chung",
+      163,
+      48,
+      true,
+      0
+     ],
+     [
+      "Học liệu",
+      163,
+      48,
+      true,
+      0
+     ],
+     [
+      "Đồng bộ & Sao lưu",
+      163,
+      48,
+      true,
+      0
+     ],
+     [
+      "Chẩn đoán",
+      163,
+      48,
+      true,
+      0
+     ],
+     [
+      "Drive",
+      215,
+      48,
+      true,
+      0
+     ],
+     [
+      "Gói ZIP",
+      215,
+      48,
+      true,
+      0
+     ],
+     [
+      "Sao lưu",
+      215,
+      48,
+      true,
+      0
+     ],
+     [
+      "Sao lưu ngay",
+      137,
+      48,
+      true,
+      0
+     ],
+     [
+      "Xuất bản sao…",
+      149,
+      48,
+      true,
+      0
+     ],
+     [
+      "Khôi phục…",
+      131,
+      48,
+      true,
+      0
+     ]
+    ]
+   }
+  },
+  {
+   "stage": "sync",
+   "w": 700,
+   "h": 600,
+   "scale": 150,
+   "theme": "light",
+   "r": {
+    "width": 700,
+    "height": 600,
+    "assets": "index-C5fT5D3r.js",
+    "overflow": 0,
+    "distance": 406,
+    "total": 576,
+    "tabs": 0,
+    "theme": "light",
+    "scale": "24px",
+    "controls": [
+     [
+      "Chung",
+      329,
+      54,
+      true,
+      0
+     ],
+     [
+      "Học liệu",
+      329,
+      54,
+      true,
+      0
+     ],
+     [
+      "Đồng bộ & Sao lưu",
+      329,
+      54,
+      true,
+      0
+     ],
+     [
+      "Chẩn đoán",
+      329,
+      54,
+      true,
+      0
+     ],
+     [
+      "Drive",
+      215,
+      48,
+      true,
+      0
+     ],
+     [
+      "Gói ZIP",
+      215,
+      48,
+      true,
+      0
+     ],
+     [
+      "Sao lưu",
+      215,
+      48,
+      true,
+      0
+     ],
+     [
+      "Sao lưu ngay",
+      177,
+      48,
+      true,
+      0
+     ],
+     [
+      "Xuất bản sao…",
+      196,
+      48,
+      true,
+      0
+     ],
+     [
+      "Khôi phục…",
+      168,
+      48,
+      true,
+      0
+     ]
+    ]
+   }
+  },
+  {
+   "stage": "sync",
+   "w": 700,
+   "h": 600,
+   "scale": 150,
+   "theme": "hybrid",
+   "r": {
+    "width": 700,
+    "height": 600,
+    "assets": "index-C5fT5D3r.js",
+    "overflow": 0,
+    "distance": 406,
+    "total": 576,
+    "tabs": 0,
+    "theme": "dark",
+    "scale": "24px",
+    "controls": [
+     [
+      "Chung",
+      329,
+      54,
+      true,
+      0
+     ],
+     [
+      "Học liệu",
+      329,
+      54,
+      true,
+      0
+     ],
+     [
+      "Đồng bộ & Sao lưu",
+      329,
+      54,
+      true,
+      0
+     ],
+     [
+      "Chẩn đoán",
+      329,
+      54,
+      true,
+      0
+     ],
+     [
+      "Drive",
+      215,
+      48,
+      true,
+      0
+     ],
+     [
+      "Gói ZIP",
+      215,
+      48,
+      true,
+      0
+     ],
+     [
+      "Sao lưu",
+      215,
+      48,
+      true,
+      0
+     ],
+     [
+      "Sao lưu ngay",
+      177,
+      48,
+      true,
+      0
+     ],
+     [
+      "Xuất bản sao…",
+      196,
+      48,
+      true,
+      0
+     ],
+     [
+      "Khôi phục…",
+      168,
+      48,
+      true,
+      0
+     ]
+    ]
+   }
+  },
+  {
+   "stage": "sync",
+   "w": 700,
+   "h": 600,
+   "scale": 150,
+   "theme": "dark",
+   "r": {
+    "width": 700,
+    "height": 600,
+    "assets": "index-C5fT5D3r.js",
+    "overflow": 0,
+    "distance": 406,
+    "total": 576,
+    "tabs": 0,
+    "theme": "dark",
+    "scale": "24px",
+    "controls": [
+     [
+      "Chung",
+      329,
+      54,
+      true,
+      0
+     ],
+     [
+      "Học liệu",
+      329,
+      54,
+      true,
+      0
+     ],
+     [
+      "Đồng bộ & Sao lưu",
+      329,
+      54,
+      true,
+      0
+     ],
+     [
+      "Chẩn đoán",
+      329,
+      54,
+      true,
+      0
+     ],
+     [
+      "Drive",
+      215,
+      48,
+      true,
+      0
+     ],
+     [
+      "Gói ZIP",
+      215,
+      48,
+      true,
+      0
+     ],
+     [
+      "Sao lưu",
+      215,
+      48,
+      true,
+      0
+     ],
+     [
+      "Sao lưu ngay",
+      177,
+      48,
+      true,
+      0
+     ],
+     [
+      "Xuất bản sao…",
+      196,
+      48,
+      true,
+      0
+     ],
+     [
+      "Khôi phục…",
+      168,
+      48,
+      true,
+      0
+     ]
+    ]
+   }
+  },
+  {
+   "stage": "sync",
+   "w": 700,
+   "h": 600,
+   "scale": 200,
+   "theme": "light",
+   "r": {
+    "width": 700,
+    "height": 600,
+    "assets": "index-C5fT5D3r.js",
+    "overflow": 0,
+    "distance": 570,
+    "total": 772,
+    "tabs": 0,
+    "theme": "light",
+    "scale": "32px",
+    "controls": [
+     [
+      "Chung",
+      329,
+      64,
+      true,
+      0
+     ],
+     [
+      "Học liệu",
+      329,
+      64,
+      true,
+      0
+     ],
+     [
+      "Đồng bộ & Sao lưu",
+      329,
+      64,
+      true,
+      0
+     ],
+     [
+      "Chẩn đoán",
+      329,
+      64,
+      true,
+      0
+     ],
+     [
+      "Drive",
+      215,
+      50,
+      true,
+      0
+     ],
+     [
+      "Gói ZIP",
+      215,
+      50,
+      true,
+      0
+     ],
+     [
+      "Sao lưu",
+      215,
+      50,
+      true,
+      0
+     ],
+     [
+      "Sao lưu ngay",
+      217,
+      48,
+      true,
+      0
+     ],
+     [
+      "Xuất bản sao…",
+      242,
+      48,
+      true,
+      0
+     ],
+     [
+      "Khôi phục…",
+      205,
+      48,
+      true,
+      0
+     ]
+    ]
+   }
+  },
+  {
+   "stage": "sync",
+   "w": 700,
+   "h": 600,
+   "scale": 200,
+   "theme": "hybrid",
+   "r": {
+    "width": 700,
+    "height": 600,
+    "assets": "index-C5fT5D3r.js",
+    "overflow": 0,
+    "distance": 570,
+    "total": 772,
+    "tabs": 0,
+    "theme": "dark",
+    "scale": "32px",
+    "controls": [
+     [
+      "Chung",
+      329,
+      64,
+      true,
+      0
+     ],
+     [
+      "Học liệu",
+      329,
+      64,
+      true,
+      0
+     ],
+     [
+      "Đồng bộ & Sao lưu",
+      329,
+      64,
+      true,
+      0
+     ],
+     [
+      "Chẩn đoán",
+      329,
+      64,
+      true,
+      0
+     ],
+     [
+      "Drive",
+      215,
+      50,
+      true,
+      0
+     ],
+     [
+      "Gói ZIP",
+      215,
+      50,
+      true,
+      0
+     ],
+     [
+      "Sao lưu",
+      215,
+      50,
+      true,
+      0
+     ],
+     [
+      "Sao lưu ngay",
+      217,
+      48,
+      true,
+      0
+     ],
+     [
+      "Xuất bản sao…",
+      242,
+      48,
+      true,
+      0
+     ],
+     [
+      "Khôi phục…",
+      205,
+      48,
+      true,
+      0
+     ]
+    ]
+   }
+  },
+  {
+   "stage": "sync",
+   "w": 700,
+   "h": 600,
+   "scale": 200,
+   "theme": "dark",
+   "r": {
+    "width": 700,
+    "height": 600,
+    "assets": "index-C5fT5D3r.js",
+    "overflow": 0,
+    "distance": 570,
+    "total": 772,
+    "tabs": 0,
+    "theme": "dark",
+    "scale": "32px",
+    "controls": [
+     [
+      "Chung",
+      329,
+      64,
+      true,
+      0
+     ],
+     [
+      "Học liệu",
+      329,
+      64,
+      true,
+      0
+     ],
+     [
+      "Đồng bộ & Sao lưu",
+      329,
+      64,
+      true,
+      0
+     ],
+     [
+      "Chẩn đoán",
+      329,
+      64,
+      true,
+      0
+     ],
+     [
+      "Drive",
+      215,
+      50,
+      true,
+      0
+     ],
+     [
+      "Gói ZIP",
+      215,
+      50,
+      true,
+      0
+     ],
+     [
+      "Sao lưu",
+      215,
+      50,
+      true,
+      0
+     ],
+     [
+      "Sao lưu ngay",
+      217,
+      48,
+      true,
+      0
+     ],
+     [
+      "Xuất bản sao…",
+      242,
+      48,
+      true,
+      0
+     ],
+     [
+      "Khôi phục…",
+      205,
+      48,
+      true,
+      0
+     ]
+    ]
+   }
+  },
+  {
+   "stage": "sync",
+   "w": 768,
+   "h": 900,
+   "scale": 100,
+   "theme": "light",
+   "r": {
+    "width": 768,
+    "height": 900,
+    "assets": "index-C5fT5D3r.js",
+    "overflow": 0,
+    "distance": 290,
+    "total": 423,
+    "tabs": 0,
+    "theme": "light",
+    "scale": "16px",
+    "controls": [
+     [
+      "Chung",
+      162,
+      48,
+      true,
+      0
+     ],
+     [
+      "Học liệu",
+      162,
+      48,
+      true,
+      0
+     ],
+     [
+      "Đồng bộ & Sao lưu",
+      162,
+      48,
+      true,
+      0
+     ],
+     [
+      "Chẩn đoán",
+      162,
+      48,
+      true,
+      0
+     ],
+     [
+      "Drive",
+      214,
+      48,
+      true,
+      0
+     ],
+     [
+      "Gói ZIP",
+      214,
+      48,
+      true,
+      0
+     ],
+     [
+      "Sao lưu",
+      214,
+      48,
+      true,
+      0
+     ],
+     [
+      "Sao lưu ngay",
+      133,
+      48,
+      true,
+      0
+     ],
+     [
+      "Xuất bản sao…",
+      145,
+      48,
+      true,
+      0
+     ],
+     [
+      "Khôi phục…",
+      127,
+      48,
+      true,
+      0
+     ]
+    ]
+   }
+  },
+  {
+   "stage": "sync",
+   "w": 768,
+   "h": 900,
+   "scale": 100,
+   "theme": "hybrid",
+   "r": {
+    "width": 768,
+    "height": 900,
+    "assets": "index-C5fT5D3r.js",
+    "overflow": 0,
+    "distance": 290,
+    "total": 423,
+    "tabs": 0,
+    "theme": "dark",
+    "scale": "16px",
+    "controls": [
+     [
+      "Chung",
+      162,
+      48,
+      true,
+      0
+     ],
+     [
+      "Học liệu",
+      162,
+      48,
+      true,
+      0
+     ],
+     [
+      "Đồng bộ & Sao lưu",
+      162,
+      48,
+      true,
+      0
+     ],
+     [
+      "Chẩn đoán",
+      162,
+      48,
+      true,
+      0
+     ],
+     [
+      "Drive",
+      214,
+      48,
+      true,
+      0
+     ],
+     [
+      "Gói ZIP",
+      214,
+      48,
+      true,
+      0
+     ],
+     [
+      "Sao lưu",
+      214,
+      48,
+      true,
+      0
+     ],
+     [
+      "Sao lưu ngay",
+      133,
+      48,
+      true,
+      0
+     ],
+     [
+      "Xuất bản sao…",
+      145,
+      48,
+      true,
+      0
+     ],
+     [
+      "Khôi phục…",
+      127,
+      48,
+      true,
+      0
+     ]
+    ]
+   }
+  },
+  {
+   "stage": "sync",
+   "w": 768,
+   "h": 900,
+   "scale": 100,
+   "theme": "dark",
+   "r": {
+    "width": 768,
+    "height": 900,
+    "assets": "index-C5fT5D3r.js",
+    "overflow": 0,
+    "distance": 290,
+    "total": 423,
+    "tabs": 0,
+    "theme": "dark",
+    "scale": "16px",
+    "controls": [
+     [
+      "Chung",
+      162,
+      48,
+      true,
+      0
+     ],
+     [
+      "Học liệu",
+      162,
+      48,
+      true,
+      0
+     ],
+     [
+      "Đồng bộ & Sao lưu",
+      162,
+      48,
+      true,
+      0
+     ],
+     [
+      "Chẩn đoán",
+      162,
+      48,
+      true,
+      0
+     ],
+     [
+      "Drive",
+      214,
+      48,
+      true,
+      0
+     ],
+     [
+      "Gói ZIP",
+      214,
+      48,
+      true,
+      0
+     ],
+     [
+      "Sao lưu",
+      214,
+      48,
+      true,
+      0
+     ],
+     [
+      "Sao lưu ngay",
+      133,
+      48,
+      true,
+      0
+     ],
+     [
+      "Xuất bản sao…",
+      145,
+      48,
+      true,
+      0
+     ],
+     [
+      "Khôi phục…",
+      127,
+      48,
+      true,
+      0
+     ]
+    ]
+   }
+  },
+  {
+   "stage": "sync",
+   "w": 768,
+   "h": 900,
+   "scale": 150,
+   "theme": "light",
+   "r": {
+    "width": 768,
+    "height": 900,
+    "assets": "index-C5fT5D3r.js",
+    "overflow": 0,
+    "distance": 467,
+    "total": 637,
+    "tabs": 0,
+    "theme": "light",
+    "scale": "24px",
+    "controls": [
+     [
+      "Chung",
+      325,
+      50,
+      true,
+      0
+     ],
+     [
+      "Học liệu",
+      325,
+      50,
+      true,
+      0
+     ],
+     [
+      "Đồng bộ & Sao lưu",
+      325,
+      50,
+      true,
+      0
+     ],
+     [
+      "Chẩn đoán",
+      325,
+      50,
+      true,
+      0
+     ],
+     [
+      "Drive",
+      212,
+      48,
+      true,
+      0
+     ],
+     [
+      "Gói ZIP",
+      212,
+      48,
+      true,
+      0
+     ],
+     [
+      "Sao lưu",
+      212,
+      48,
+      true,
+      0
+     ],
+     [
+      "Sao lưu ngay",
+      173,
+      48,
+      true,
+      0
+     ],
+     [
+      "Xuất bản sao…",
+      192,
+      48,
+      true,
+      0
+     ],
+     [
+      "Khôi phục…",
+      164,
+      48,
+      true,
+      0
+     ]
+    ]
+   }
+  },
+  {
+   "stage": "sync",
+   "w": 768,
+   "h": 900,
+   "scale": 150,
+   "theme": "hybrid",
+   "r": {
+    "width": 768,
+    "height": 900,
+    "assets": "index-C5fT5D3r.js",
+    "overflow": 0,
+    "distance": 467,
+    "total": 637,
+    "tabs": 0,
+    "theme": "dark",
+    "scale": "24px",
+    "controls": [
+     [
+      "Chung",
+      325,
+      50,
+      true,
+      0
+     ],
+     [
+      "Học liệu",
+      325,
+      50,
+      true,
+      0
+     ],
+     [
+      "Đồng bộ & Sao lưu",
+      325,
+      50,
+      true,
+      0
+     ],
+     [
+      "Chẩn đoán",
+      325,
+      50,
+      true,
+      0
+     ],
+     [
+      "Drive",
+      212,
+      48,
+      true,
+      0
+     ],
+     [
+      "Gói ZIP",
+      212,
+      48,
+      true,
+      0
+     ],
+     [
+      "Sao lưu",
+      212,
+      48,
+      true,
+      0
+     ],
+     [
+      "Sao lưu ngay",
+      173,
+      48,
+      true,
+      0
+     ],
+     [
+      "Xuất bản sao…",
+      192,
+      48,
+      true,
+      0
+     ],
+     [
+      "Khôi phục…",
+      164,
+      48,
+      true,
+      0
+     ]
+    ]
+   }
+  },
+  {
+   "stage": "sync",
+   "w": 768,
+   "h": 900,
+   "scale": 150,
+   "theme": "dark",
+   "r": {
+    "width": 768,
+    "height": 900,
+    "assets": "index-C5fT5D3r.js",
+    "overflow": 0,
+    "distance": 467,
+    "total": 637,
+    "tabs": 0,
+    "theme": "dark",
+    "scale": "24px",
+    "controls": [
+     [
+      "Chung",
+      325,
+      50,
+      true,
+      0
+     ],
+     [
+      "Học liệu",
+      325,
+      50,
+      true,
+      0
+     ],
+     [
+      "Đồng bộ & Sao lưu",
+      325,
+      50,
+      true,
+      0
+     ],
+     [
+      "Chẩn đoán",
+      325,
+      50,
+      true,
+      0
+     ],
+     [
+      "Drive",
+      212,
+      48,
+      true,
+      0
+     ],
+     [
+      "Gói ZIP",
+      212,
+      48,
+      true,
+      0
+     ],
+     [
+      "Sao lưu",
+      212,
+      48,
+      true,
+      0
+     ],
+     [
+      "Sao lưu ngay",
+      173,
+      48,
+      true,
+      0
+     ],
+     [
+      "Xuất bản sao…",
+      192,
+      48,
+      true,
+      0
+     ],
+     [
+      "Khôi phục…",
+      164,
+      48,
+      true,
+      0
+     ]
+    ]
+   }
+  },
+  {
+   "stage": "sync",
+   "w": 768,
+   "h": 900,
+   "scale": 200,
+   "theme": "light",
+   "r": {
+    "width": 768,
+    "height": 900,
+    "assets": "index-C5fT5D3r.js",
+    "overflow": 0,
+    "distance": 574,
+    "total": 776,
+    "tabs": 0,
+    "theme": "light",
+    "scale": "32px",
+    "controls": [
+     [
+      "Chung",
+      325,
+      60,
+      true,
+      0
+     ],
+     [
+      "Học liệu",
+      325,
+      60,
+      true,
+      0
+     ],
+     [
+      "Đồng bộ & Sao lưu",
+      325,
+      60,
+      true,
+      0
+     ],
+     [
+      "Chẩn đoán",
+      325,
+      60,
+      true,
+      0
+     ],
+     [
+      "Drive",
+      212,
+      50,
+      true,
+      0
+     ],
+     [
+      "Gói ZIP",
+      212,
+      50,
+      true,
+      0
+     ],
+     [
+      "Sao lưu",
+      212,
+      50,
+      true,
+      0
+     ],
+     [
+      "Sao lưu ngay",
+      213,
+      48,
+      true,
+      0
+     ],
+     [
+      "Xuất bản sao…",
+      238,
+      48,
+      true,
+      0
+     ],
+     [
+      "Khôi phục…",
+      201,
+      48,
+      true,
+      0
+     ]
+    ]
+   }
+  },
+  {
+   "stage": "sync",
+   "w": 768,
+   "h": 900,
+   "scale": 200,
+   "theme": "hybrid",
+   "r": {
+    "width": 768,
+    "height": 900,
+    "assets": "index-C5fT5D3r.js",
+    "overflow": 0,
+    "distance": 574,
+    "total": 776,
+    "tabs": 0,
+    "theme": "dark",
+    "scale": "32px",
+    "controls": [
+     [
+      "Chung",
+      325,
+      60,
+      true,
+      0
+     ],
+     [
+      "Học liệu",
+      325,
+      60,
+      true,
+      0
+     ],
+     [
+      "Đồng bộ & Sao lưu",
+      325,
+      60,
+      true,
+      0
+     ],
+     [
+      "Chẩn đoán",
+      325,
+      60,
+      true,
+      0
+     ],
+     [
+      "Drive",
+      212,
+      50,
+      true,
+      0
+     ],
+     [
+      "Gói ZIP",
+      212,
+      50,
+      true,
+      0
+     ],
+     [
+      "Sao lưu",
+      212,
+      50,
+      true,
+      0
+     ],
+     [
+      "Sao lưu ngay",
+      213,
+      48,
+      true,
+      0
+     ],
+     [
+      "Xuất bản sao…",
+      238,
+      48,
+      true,
+      0
+     ],
+     [
+      "Khôi phục…",
+      201,
+      48,
+      true,
+      0
+     ]
+    ]
+   }
+  },
+  {
+   "stage": "sync",
+   "w": 768,
+   "h": 900,
+   "scale": 200,
+   "theme": "dark",
+   "r": {
+    "width": 768,
+    "height": 900,
+    "assets": "index-C5fT5D3r.js",
+    "overflow": 0,
+    "distance": 574,
+    "total": 776,
+    "tabs": 0,
+    "theme": "dark",
+    "scale": "32px",
+    "controls": [
+     [
+      "Chung",
+      325,
+      60,
+      true,
+      0
+     ],
+     [
+      "Học liệu",
+      325,
+      60,
+      true,
+      0
+     ],
+     [
+      "Đồng bộ & Sao lưu",
+      325,
+      60,
+      true,
+      0
+     ],
+     [
+      "Chẩn đoán",
+      325,
+      60,
+      true,
+      0
+     ],
+     [
+      "Drive",
+      212,
+      50,
+      true,
+      0
+     ],
+     [
+      "Gói ZIP",
+      212,
+      50,
+      true,
+      0
+     ],
+     [
+      "Sao lưu",
+      212,
+      50,
+      true,
+      0
+     ],
+     [
+      "Sao lưu ngay",
+      213,
+      48,
+      true,
+      0
+     ],
+     [
+      "Xuất bản sao…",
+      238,
+      48,
+      true,
+      0
+     ],
+     [
+      "Khôi phục…",
+      201,
+      48,
+      true,
+      0
+     ]
+    ]
+   }
+  },
+  {
+   "stage": "sync",
+   "w": 960,
+   "h": 640,
+   "scale": 100,
+   "theme": "light",
+   "r": {
+    "width": 960,
+    "height": 640,
+    "assets": "index-C5fT5D3r.js",
+    "overflow": 0,
+    "distance": 290,
+    "total": 423,
+    "tabs": 0,
+    "theme": "light",
+    "scale": "16px",
+    "controls": [
+     [
+      "Chung",
+      162,
+      48,
+      true,
+      0
+     ],
+     [
+      "Học liệu",
+      162,
+      48,
+      true,
+      0
+     ],
+     [
+      "Đồng bộ & Sao lưu",
+      162,
+      48,
+      true,
+      0
+     ],
+     [
+      "Chẩn đoán",
+      162,
+      48,
+      true,
+      0
+     ],
+     [
+      "Drive",
+      214,
+      48,
+      true,
+      0
+     ],
+     [
+      "Gói ZIP",
+      214,
+      48,
+      true,
+      0
+     ],
+     [
+      "Sao lưu",
+      214,
+      48,
+      true,
+      0
+     ],
+     [
+      "Sao lưu ngay",
+      133,
+      48,
+      true,
+      0
+     ],
+     [
+      "Xuất bản sao…",
+      145,
+      48,
+      true,
+      0
+     ],
+     [
+      "Khôi phục…",
+      127,
+      48,
+      true,
+      0
+     ]
+    ]
+   }
+  },
+  {
+   "stage": "sync",
+   "w": 960,
+   "h": 640,
+   "scale": 100,
+   "theme": "hybrid",
+   "r": {
+    "width": 960,
+    "height": 640,
+    "assets": "index-C5fT5D3r.js",
+    "overflow": 0,
+    "distance": 290,
+    "total": 423,
+    "tabs": 0,
+    "theme": "dark",
+    "scale": "16px",
+    "controls": [
+     [
+      "Chung",
+      162,
+      48,
+      true,
+      0
+     ],
+     [
+      "Học liệu",
+      162,
+      48,
+      true,
+      0
+     ],
+     [
+      "Đồng bộ & Sao lưu",
+      162,
+      48,
+      true,
+      0
+     ],
+     [
+      "Chẩn đoán",
+      162,
+      48,
+      true,
+      0
+     ],
+     [
+      "Drive",
+      214,
+      48,
+      true,
+      0
+     ],
+     [
+      "Gói ZIP",
+      214,
+      48,
+      true,
+      0
+     ],
+     [
+      "Sao lưu",
+      214,
+      48,
+      true,
+      0
+     ],
+     [
+      "Sao lưu ngay",
+      133,
+      48,
+      true,
+      0
+     ],
+     [
+      "Xuất bản sao…",
+      145,
+      48,
+      true,
+      0
+     ],
+     [
+      "Khôi phục…",
+      127,
+      48,
+      true,
+      0
+     ]
+    ]
+   }
+  },
+  {
+   "stage": "sync",
+   "w": 960,
+   "h": 640,
+   "scale": 100,
+   "theme": "dark",
+   "r": {
+    "width": 960,
+    "height": 640,
+    "assets": "index-C5fT5D3r.js",
+    "overflow": 0,
+    "distance": 290,
+    "total": 423,
+    "tabs": 0,
+    "theme": "dark",
+    "scale": "16px",
+    "controls": [
+     [
+      "Chung",
+      162,
+      48,
+      true,
+      0
+     ],
+     [
+      "Học liệu",
+      162,
+      48,
+      true,
+      0
+     ],
+     [
+      "Đồng bộ & Sao lưu",
+      162,
+      48,
+      true,
+      0
+     ],
+     [
+      "Chẩn đoán",
+      162,
+      48,
+      true,
+      0
+     ],
+     [
+      "Drive",
+      214,
+      48,
+      true,
+      0
+     ],
+     [
+      "Gói ZIP",
+      214,
+      48,
+      true,
+      0
+     ],
+     [
+      "Sao lưu",
+      214,
+      48,
+      true,
+      0
+     ],
+     [
+      "Sao lưu ngay",
+      133,
+      48,
+      true,
+      0
+     ],
+     [
+      "Xuất bản sao…",
+      145,
+      48,
+      true,
+      0
+     ],
+     [
+      "Khôi phục…",
+      127,
+      48,
+      true,
+      0
+     ]
+    ]
+   }
+  },
+  {
+   "stage": "sync",
+   "w": 960,
+   "h": 640,
+   "scale": 150,
+   "theme": "light",
+   "r": {
+    "width": 960,
+    "height": 640,
+    "assets": "index-C5fT5D3r.js",
+    "overflow": 0,
+    "distance": 467,
+    "total": 637,
+    "tabs": 0,
+    "theme": "light",
+    "scale": "24px",
+    "controls": [
+     [
+      "Chung",
+      327,
+      50,
+      true,
+      0
+     ],
+     [
+      "Học liệu",
+      327,
+      50,
+      true,
+      0
+     ],
+     [
+      "Đồng bộ & Sao lưu",
+      327,
+      50,
+      true,
+      0
+     ],
+     [
+      "Chẩn đoán",
+      327,
+      50,
+      true,
+      0
+     ],
+     [
+      "Drive",
+      214,
+      48,
+      true,
+      0
+     ],
+     [
+      "Gói ZIP",
+      214,
+      48,
+      true,
+      0
+     ],
+     [
+      "Sao lưu",
+      214,
+      48,
+      true,
+      0
+     ],
+     [
+      "Sao lưu ngay",
+      173,
+      48,
+      true,
+      0
+     ],
+     [
+      "Xuất bản sao…",
+      192,
+      48,
+      true,
+      0
+     ],
+     [
+      "Khôi phục…",
+      164,
+      48,
+      true,
+      0
+     ]
+    ]
+   }
+  },
+  {
+   "stage": "sync",
+   "w": 960,
+   "h": 640,
+   "scale": 150,
+   "theme": "hybrid",
+   "r": {
+    "width": 960,
+    "height": 640,
+    "assets": "index-C5fT5D3r.js",
+    "overflow": 0,
+    "distance": 467,
+    "total": 637,
+    "tabs": 0,
+    "theme": "dark",
+    "scale": "24px",
+    "controls": [
+     [
+      "Chung",
+      327,
+      50,
+      true,
+      0
+     ],
+     [
+      "Học liệu",
+      327,
+      50,
+      true,
+      0
+     ],
+     [
+      "Đồng bộ & Sao lưu",
+      327,
+      50,
+      true,
+      0
+     ],
+     [
+      "Chẩn đoán",
+      327,
+      50,
+      true,
+      0
+     ],
+     [
+      "Drive",
+      214,
+      48,
+      true,
+      0
+     ],
+     [
+      "Gói ZIP",
+      214,
+      48,
+      true,
+      0
+     ],
+     [
+      "Sao lưu",
+      214,
+      48,
+      true,
+      0
+     ],
+     [
+      "Sao lưu ngay",
+      173,
+      48,
+      true,
+      0
+     ],
+     [
+      "Xuất bản sao…",
+      192,
+      48,
+      true,
+      0
+     ],
+     [
+      "Khôi phục…",
+      164,
+      48,
+      true,
+      0
+     ]
+    ]
+   }
+  },
+  {
+   "stage": "sync",
+   "w": 960,
+   "h": 640,
+   "scale": 150,
+   "theme": "dark",
+   "r": {
+    "width": 960,
+    "height": 640,
+    "assets": "index-C5fT5D3r.js",
+    "overflow": 0,
+    "distance": 467,
+    "total": 637,
+    "tabs": 0,
+    "theme": "dark",
+    "scale": "24px",
+    "controls": [
+     [
+      "Chung",
+      327,
+      50,
+      true,
+      0
+     ],
+     [
+      "Học liệu",
+      327,
+      50,
+      true,
+      0
+     ],
+     [
+      "Đồng bộ & Sao lưu",
+      327,
+      50,
+      true,
+      0
+     ],
+     [
+      "Chẩn đoán",
+      327,
+      50,
+      true,
+      0
+     ],
+     [
+      "Drive",
+      214,
+      48,
+      true,
+      0
+     ],
+     [
+      "Gói ZIP",
+      214,
+      48,
+      true,
+      0
+     ],
+     [
+      "Sao lưu",
+      214,
+      48,
+      true,
+      0
+     ],
+     [
+      "Sao lưu ngay",
+      173,
+      48,
+      true,
+      0
+     ],
+     [
+      "Xuất bản sao…",
+      192,
+      48,
+      true,
+      0
+     ],
+     [
+      "Khôi phục…",
+      164,
+      48,
+      true,
+      0
+     ]
+    ]
+   }
+  },
+  {
+   "stage": "sync",
+   "w": 960,
+   "h": 640,
+   "scale": 200,
+   "theme": "light",
+   "r": {
+    "width": 960,
+    "height": 640,
+    "assets": "index-C5fT5D3r.js",
+    "overflow": 0,
+    "distance": 574,
+    "total": 776,
+    "tabs": 0,
+    "theme": "light",
+    "scale": "32px",
+    "controls": [
+     [
+      "Chung",
+      327,
+      60,
+      true,
+      0
+     ],
+     [
+      "Học liệu",
+      327,
+      60,
+      true,
+      0
+     ],
+     [
+      "Đồng bộ & Sao lưu",
+      327,
+      60,
+      true,
+      0
+     ],
+     [
+      "Chẩn đoán",
+      327,
+      60,
+      true,
+      0
+     ],
+     [
+      "Drive",
+      214,
+      50,
+      true,
+      0
+     ],
+     [
+      "Gói ZIP",
+      214,
+      50,
+      true,
+      0
+     ],
+     [
+      "Sao lưu",
+      214,
+      50,
+      true,
+      0
+     ],
+     [
+      "Sao lưu ngay",
+      213,
+      48,
+      true,
+      0
+     ],
+     [
+      "Xuất bản sao…",
+      238,
+      48,
+      true,
+      0
+     ],
+     [
+      "Khôi phục…",
+      201,
+      48,
+      true,
+      0
+     ]
+    ]
+   }
+  },
+  {
+   "stage": "sync",
+   "w": 960,
+   "h": 640,
+   "scale": 200,
+   "theme": "hybrid",
+   "r": {
+    "width": 960,
+    "height": 640,
+    "assets": "index-C5fT5D3r.js",
+    "overflow": 0,
+    "distance": 574,
+    "total": 776,
+    "tabs": 0,
+    "theme": "dark",
+    "scale": "32px",
+    "controls": [
+     [
+      "Chung",
+      327,
+      60,
+      true,
+      0
+     ],
+     [
+      "Học liệu",
+      327,
+      60,
+      true,
+      0
+     ],
+     [
+      "Đồng bộ & Sao lưu",
+      327,
+      60,
+      true,
+      0
+     ],
+     [
+      "Chẩn đoán",
+      327,
+      60,
+      true,
+      0
+     ],
+     [
+      "Drive",
+      214,
+      50,
+      true,
+      0
+     ],
+     [
+      "Gói ZIP",
+      214,
+      50,
+      true,
+      0
+     ],
+     [
+      "Sao lưu",
+      214,
+      50,
+      true,
+      0
+     ],
+     [
+      "Sao lưu ngay",
+      213,
+      48,
+      true,
+      0
+     ],
+     [
+      "Xuất bản sao…",
+      238,
+      48,
+      true,
+      0
+     ],
+     [
+      "Khôi phục…",
+      201,
+      48,
+      true,
+      0
+     ]
+    ]
+   }
+  },
+  {
+   "stage": "sync",
+   "w": 960,
+   "h": 640,
+   "scale": 200,
+   "theme": "dark",
+   "r": {
+    "width": 960,
+    "height": 640,
+    "assets": "index-C5fT5D3r.js",
+    "overflow": 0,
+    "distance": 574,
+    "total": 776,
+    "tabs": 0,
+    "theme": "dark",
+    "scale": "32px",
+    "controls": [
+     [
+      "Chung",
+      327,
+      60,
+      true,
+      0
+     ],
+     [
+      "Học liệu",
+      327,
+      60,
+      true,
+      0
+     ],
+     [
+      "Đồng bộ & Sao lưu",
+      327,
+      60,
+      true,
+      0
+     ],
+     [
+      "Chẩn đoán",
+      327,
+      60,
+      true,
+      0
+     ],
+     [
+      "Drive",
+      214,
+      50,
+      true,
+      0
+     ],
+     [
+      "Gói ZIP",
+      214,
+      50,
+      true,
+      0
+     ],
+     [
+      "Sao lưu",
+      214,
+      50,
+      true,
+      0
+     ],
+     [
+      "Sao lưu ngay",
+      213,
+      48,
+      true,
+      0
+     ],
+     [
+      "Xuất bản sao…",
+      238,
+      48,
+      true,
+      0
+     ],
+     [
+      "Khôi phục…",
+      201,
+      48,
+      true,
+      0
+     ]
+    ]
+   }
+  },
+  {
+   "stage": "sync",
+   "w": 1280,
+   "h": 820,
+   "scale": 100,
+   "theme": "light",
+   "r": {
+    "width": 1280,
+    "height": 820,
+    "assets": "index-C5fT5D3r.js",
+    "overflow": 0,
+    "distance": 290,
+    "total": 423,
+    "tabs": 0,
+    "theme": "light",
+    "scale": "16px",
+    "controls": [
+     [
+      "Chung",
+      188,
+      48,
+      true,
+      0
+     ],
+     [
+      "Học liệu",
+      188,
+      48,
+      true,
+      0
+     ],
+     [
+      "Đồng bộ & Sao lưu",
+      188,
+      48,
+      true,
+      0
+     ],
+     [
+      "Chẩn đoán",
+      188,
+      48,
+      true,
+      0
+     ],
+     [
+      "Drive",
+      249,
+      48,
+      true,
+      0
+     ],
+     [
+      "Gói ZIP",
+      249,
+      48,
+      true,
+      0
+     ],
+     [
+      "Sao lưu",
+      249,
+      48,
+      true,
+      0
+     ],
+     [
+      "Sao lưu ngay",
+      133,
+      48,
+      true,
+      0
+     ],
+     [
+      "Xuất bản sao…",
+      145,
+      48,
+      true,
+      0
+     ],
+     [
+      "Khôi phục…",
+      127,
+      48,
+      true,
+      0
+     ]
+    ]
+   }
+  },
+  {
+   "stage": "sync",
+   "w": 1280,
+   "h": 820,
+   "scale": 100,
+   "theme": "hybrid",
+   "r": {
+    "width": 1280,
+    "height": 820,
+    "assets": "index-C5fT5D3r.js",
+    "overflow": 0,
+    "distance": 290,
+    "total": 423,
+    "tabs": 0,
+    "theme": "dark",
+    "scale": "16px",
+    "controls": [
+     [
+      "Chung",
+      188,
+      48,
+      true,
+      0
+     ],
+     [
+      "Học liệu",
+      188,
+      48,
+      true,
+      0
+     ],
+     [
+      "Đồng bộ & Sao lưu",
+      188,
+      48,
+      true,
+      0
+     ],
+     [
+      "Chẩn đoán",
+      188,
+      48,
+      true,
+      0
+     ],
+     [
+      "Drive",
+      249,
+      48,
+      true,
+      0
+     ],
+     [
+      "Gói ZIP",
+      249,
+      48,
+      true,
+      0
+     ],
+     [
+      "Sao lưu",
+      249,
+      48,
+      true,
+      0
+     ],
+     [
+      "Sao lưu ngay",
+      133,
+      48,
+      true,
+      0
+     ],
+     [
+      "Xuất bản sao…",
+      145,
+      48,
+      true,
+      0
+     ],
+     [
+      "Khôi phục…",
+      127,
+      48,
+      true,
+      0
+     ]
+    ]
+   }
+  },
+  {
+   "stage": "sync",
+   "w": 1280,
+   "h": 820,
+   "scale": 100,
+   "theme": "dark",
+   "r": {
+    "width": 1280,
+    "height": 820,
+    "assets": "index-C5fT5D3r.js",
+    "overflow": 0,
+    "distance": 290,
+    "total": 423,
+    "tabs": 0,
+    "theme": "dark",
+    "scale": "16px",
+    "controls": [
+     [
+      "Chung",
+      188,
+      48,
+      true,
+      0
+     ],
+     [
+      "Học liệu",
+      188,
+      48,
+      true,
+      0
+     ],
+     [
+      "Đồng bộ & Sao lưu",
+      188,
+      48,
+      true,
+      0
+     ],
+     [
+      "Chẩn đoán",
+      188,
+      48,
+      true,
+      0
+     ],
+     [
+      "Drive",
+      249,
+      48,
+      true,
+      0
+     ],
+     [
+      "Gói ZIP",
+      249,
+      48,
+      true,
+      0
+     ],
+     [
+      "Sao lưu",
+      249,
+      48,
+      true,
+      0
+     ],
+     [
+      "Sao lưu ngay",
+      133,
+      48,
+      true,
+      0
+     ],
+     [
+      "Xuất bản sao…",
+      145,
+      48,
+      true,
+      0
+     ],
+     [
+      "Khôi phục…",
+      127,
+      48,
+      true,
+      0
+     ]
+    ]
+   }
+  },
+  {
+   "stage": "sync",
+   "w": 1280,
+   "h": 820,
+   "scale": 150,
+   "theme": "light",
+   "r": {
+    "width": 1280,
+    "height": 820,
+    "assets": "index-C5fT5D3r.js",
+    "overflow": 0,
+    "distance": 365,
+    "total": 522,
+    "tabs": 0,
+    "theme": "light",
+    "scale": "24px",
+    "controls": [
+     [
+      "Chung",
+      380,
+      50,
+      true,
+      0
+     ],
+     [
+      "Học liệu",
+      380,
+      50,
+      true,
+      0
+     ],
+     [
+      "Đồng bộ & Sao lưu",
+      380,
+      50,
+      true,
+      0
+     ],
+     [
+      "Chẩn đoán",
+      380,
+      50,
+      true,
+      0
+     ],
+     [
+      "Drive",
+      249,
+      48,
+      true,
+      0
+     ],
+     [
+      "Gói ZIP",
+      249,
+      48,
+      true,
+      0
+     ],
+     [
+      "Sao lưu",
+      249,
+      48,
+      true,
+      0
+     ],
+     [
+      "Sao lưu ngay",
+      173,
+      48,
+      true,
+      0
+     ],
+     [
+      "Xuất bản sao…",
+      192,
+      48,
+      true,
+      0
+     ],
+     [
+      "Khôi phục…",
+      164,
+      48,
+      true,
+      0
+     ]
+    ]
+   }
+  },
+  {
+   "stage": "sync",
+   "w": 1280,
+   "h": 820,
+   "scale": 150,
+   "theme": "hybrid",
+   "r": {
+    "width": 1280,
+    "height": 820,
+    "assets": "index-C5fT5D3r.js",
+    "overflow": 0,
+    "distance": 365,
+    "total": 522,
+    "tabs": 0,
+    "theme": "dark",
+    "scale": "24px",
+    "controls": [
+     [
+      "Chung",
+      380,
+      50,
+      true,
+      0
+     ],
+     [
+      "Học liệu",
+      380,
+      50,
+      true,
+      0
+     ],
+     [
+      "Đồng bộ & Sao lưu",
+      380,
+      50,
+      true,
+      0
+     ],
+     [
+      "Chẩn đoán",
+      380,
+      50,
+      true,
+      0
+     ],
+     [
+      "Drive",
+      249,
+      48,
+      true,
+      0
+     ],
+     [
+      "Gói ZIP",
+      249,
+      48,
+      true,
+      0
+     ],
+     [
+      "Sao lưu",
+      249,
+      48,
+      true,
+      0
+     ],
+     [
+      "Sao lưu ngay",
+      173,
+      48,
+      true,
+      0
+     ],
+     [
+      "Xuất bản sao…",
+      192,
+      48,
+      true,
+      0
+     ],
+     [
+      "Khôi phục…",
+      164,
+      48,
+      true,
+      0
+     ]
+    ]
+   }
+  },
+  {
+   "stage": "sync",
+   "w": 1280,
+   "h": 820,
+   "scale": 150,
+   "theme": "dark",
+   "r": {
+    "width": 1280,
+    "height": 820,
+    "assets": "index-C5fT5D3r.js",
+    "overflow": 0,
+    "distance": 365,
+    "total": 522,
+    "tabs": 0,
+    "theme": "dark",
+    "scale": "24px",
+    "controls": [
+     [
+      "Chung",
+      380,
+      50,
+      true,
+      0
+     ],
+     [
+      "Học liệu",
+      380,
+      50,
+      true,
+      0
+     ],
+     [
+      "Đồng bộ & Sao lưu",
+      380,
+      50,
+      true,
+      0
+     ],
+     [
+      "Chẩn đoán",
+      380,
+      50,
+      true,
+      0
+     ],
+     [
+      "Drive",
+      249,
+      48,
+      true,
+      0
+     ],
+     [
+      "Gói ZIP",
+      249,
+      48,
+      true,
+      0
+     ],
+     [
+      "Sao lưu",
+      249,
+      48,
+      true,
+      0
+     ],
+     [
+      "Sao lưu ngay",
+      173,
+      48,
+      true,
+      0
+     ],
+     [
+      "Xuất bản sao…",
+      192,
+      48,
+      true,
+      0
+     ],
+     [
+      "Khôi phục…",
+      164,
+      48,
+      true,
+      0
+     ]
+    ]
+   }
+  },
+  {
+   "stage": "sync",
+   "w": 1280,
+   "h": 820,
+   "scale": 200,
+   "theme": "light",
+   "r": {
+    "width": 1280,
+    "height": 820,
+    "assets": "index-C5fT5D3r.js",
+    "overflow": 0,
+    "distance": 574,
+    "total": 776,
+    "tabs": 0,
+    "theme": "light",
+    "scale": "32px",
+    "controls": [
+     [
+      "Chung",
+      380,
+      60,
+      true,
+      0
+     ],
+     [
+      "Học liệu",
+      380,
+      60,
+      true,
+      0
+     ],
+     [
+      "Đồng bộ & Sao lưu",
+      380,
+      60,
+      true,
+      0
+     ],
+     [
+      "Chẩn đoán",
+      380,
+      60,
+      true,
+      0
+     ],
+     [
+      "Drive",
+      249,
+      50,
+      true,
+      0
+     ],
+     [
+      "Gói ZIP",
+      249,
+      50,
+      true,
+      0
+     ],
+     [
+      "Sao lưu",
+      249,
+      50,
+      true,
+      0
+     ],
+     [
+      "Sao lưu ngay",
+      213,
+      48,
+      true,
+      0
+     ],
+     [
+      "Xuất bản sao…",
+      238,
+      48,
+      true,
+      0
+     ],
+     [
+      "Khôi phục…",
+      201,
+      48,
+      true,
+      0
+     ]
+    ]
+   }
+  },
+  {
+   "stage": "sync",
+   "w": 1280,
+   "h": 820,
+   "scale": 200,
+   "theme": "hybrid",
+   "r": {
+    "width": 1280,
+    "height": 820,
+    "assets": "index-C5fT5D3r.js",
+    "overflow": 0,
+    "distance": 574,
+    "total": 776,
+    "tabs": 0,
+    "theme": "dark",
+    "scale": "32px",
+    "controls": [
+     [
+      "Chung",
+      380,
+      60,
+      true,
+      0
+     ],
+     [
+      "Học liệu",
+      380,
+      60,
+      true,
+      0
+     ],
+     [
+      "Đồng bộ & Sao lưu",
+      380,
+      60,
+      true,
+      0
+     ],
+     [
+      "Chẩn đoán",
+      380,
+      60,
+      true,
+      0
+     ],
+     [
+      "Drive",
+      249,
+      50,
+      true,
+      0
+     ],
+     [
+      "Gói ZIP",
+      249,
+      50,
+      true,
+      0
+     ],
+     [
+      "Sao lưu",
+      249,
+      50,
+      true,
+      0
+     ],
+     [
+      "Sao lưu ngay",
+      213,
+      48,
+      true,
+      0
+     ],
+     [
+      "Xuất bản sao…",
+      238,
+      48,
+      true,
+      0
+     ],
+     [
+      "Khôi phục…",
+      201,
+      48,
+      true,
+      0
+     ]
+    ]
+   }
+  },
+  {
+   "stage": "sync",
+   "w": 1280,
+   "h": 820,
+   "scale": 200,
+   "theme": "dark",
+   "r": {
+    "width": 1280,
+    "height": 820,
+    "assets": "index-C5fT5D3r.js",
+    "overflow": 0,
+    "distance": 574,
+    "total": 776,
+    "tabs": 0,
+    "theme": "dark",
+    "scale": "32px",
+    "controls": [
+     [
+      "Chung",
+      380,
+      60,
+      true,
+      0
+     ],
+     [
+      "Học liệu",
+      380,
+      60,
+      true,
+      0
+     ],
+     [
+      "Đồng bộ & Sao lưu",
+      380,
+      60,
+      true,
+      0
+     ],
+     [
+      "Chẩn đoán",
+      380,
+      60,
+      true,
+      0
+     ],
+     [
+      "Drive",
+      249,
+      50,
+      true,
+      0
+     ],
+     [
+      "Gói ZIP",
+      249,
+      50,
+      true,
+      0
+     ],
+     [
+      "Sao lưu",
+      249,
+      50,
+      true,
+      0
+     ],
+     [
+      "Sao lưu ngay",
+      213,
+      48,
+      true,
+      0
+     ],
+     [
+      "Xuất bản sao…",
+      238,
+      48,
+      true,
+      0
+     ],
+     [
+      "Khôi phục…",
+      201,
+      48,
+      true,
+      0
+     ]
+    ]
+   }
+  },
+  {
+   "stage": "sync",
+   "w": 1440,
+   "h": 900,
+   "scale": 100,
+   "theme": "light",
+   "r": {
+    "width": 1440,
+    "height": 900,
+    "assets": "index-C5fT5D3r.js",
+    "overflow": 0,
+    "distance": 290,
+    "total": 423,
+    "tabs": 0,
+    "theme": "light",
+    "scale": "16px",
+    "controls": [
+     [
+      "Chung",
+      188,
+      48,
+      true,
+      0
+     ],
+     [
+      "Học liệu",
+      188,
+      48,
+      true,
+      0
+     ],
+     [
+      "Đồng bộ & Sao lưu",
+      188,
+      48,
+      true,
+      0
+     ],
+     [
+      "Chẩn đoán",
+      188,
+      48,
+      true,
+      0
+     ],
+     [
+      "Drive",
+      249,
+      48,
+      true,
+      0
+     ],
+     [
+      "Gói ZIP",
+      249,
+      48,
+      true,
+      0
+     ],
+     [
+      "Sao lưu",
+      249,
+      48,
+      true,
+      0
+     ],
+     [
+      "Sao lưu ngay",
+      133,
+      48,
+      true,
+      0
+     ],
+     [
+      "Xuất bản sao…",
+      145,
+      48,
+      true,
+      0
+     ],
+     [
+      "Khôi phục…",
+      127,
+      48,
+      true,
+      0
+     ]
+    ]
+   }
+  },
+  {
+   "stage": "sync",
+   "w": 1440,
+   "h": 900,
+   "scale": 100,
+   "theme": "hybrid",
+   "r": {
+    "width": 1440,
+    "height": 900,
+    "assets": "index-C5fT5D3r.js",
+    "overflow": 0,
+    "distance": 290,
+    "total": 423,
+    "tabs": 0,
+    "theme": "dark",
+    "scale": "16px",
+    "controls": [
+     [
+      "Chung",
+      188,
+      48,
+      true,
+      0
+     ],
+     [
+      "Học liệu",
+      188,
+      48,
+      true,
+      0
+     ],
+     [
+      "Đồng bộ & Sao lưu",
+      188,
+      48,
+      true,
+      0
+     ],
+     [
+      "Chẩn đoán",
+      188,
+      48,
+      true,
+      0
+     ],
+     [
+      "Drive",
+      249,
+      48,
+      true,
+      0
+     ],
+     [
+      "Gói ZIP",
+      249,
+      48,
+      true,
+      0
+     ],
+     [
+      "Sao lưu",
+      249,
+      48,
+      true,
+      0
+     ],
+     [
+      "Sao lưu ngay",
+      133,
+      48,
+      true,
+      0
+     ],
+     [
+      "Xuất bản sao…",
+      145,
+      48,
+      true,
+      0
+     ],
+     [
+      "Khôi phục…",
+      127,
+      48,
+      true,
+      0
+     ]
+    ]
+   }
+  },
+  {
+   "stage": "sync",
+   "w": 1440,
+   "h": 900,
+   "scale": 100,
+   "theme": "dark",
+   "r": {
+    "width": 1440,
+    "height": 900,
+    "assets": "index-C5fT5D3r.js",
+    "overflow": 0,
+    "distance": 290,
+    "total": 423,
+    "tabs": 0,
+    "theme": "dark",
+    "scale": "16px",
+    "controls": [
+     [
+      "Chung",
+      188,
+      48,
+      true,
+      0
+     ],
+     [
+      "Học liệu",
+      188,
+      48,
+      true,
+      0
+     ],
+     [
+      "Đồng bộ & Sao lưu",
+      188,
+      48,
+      true,
+      0
+     ],
+     [
+      "Chẩn đoán",
+      188,
+      48,
+      true,
+      0
+     ],
+     [
+      "Drive",
+      249,
+      48,
+      true,
+      0
+     ],
+     [
+      "Gói ZIP",
+      249,
+      48,
+      true,
+      0
+     ],
+     [
+      "Sao lưu",
+      249,
+      48,
+      true,
+      0
+     ],
+     [
+      "Sao lưu ngay",
+      133,
+      48,
+      true,
+      0
+     ],
+     [
+      "Xuất bản sao…",
+      145,
+      48,
+      true,
+      0
+     ],
+     [
+      "Khôi phục…",
+      127,
+      48,
+      true,
+      0
+     ]
+    ]
+   }
+  },
+  {
+   "stage": "sync",
+   "w": 1440,
+   "h": 900,
+   "scale": 150,
+   "theme": "light",
+   "r": {
+    "width": 1440,
+    "height": 900,
+    "assets": "index-C5fT5D3r.js",
+    "overflow": 0,
+    "distance": 365,
+    "total": 522,
+    "tabs": 0,
+    "theme": "light",
+    "scale": "24px",
+    "controls": [
+     [
+      "Chung",
+      380,
+      50,
+      true,
+      0
+     ],
+     [
+      "Học liệu",
+      380,
+      50,
+      true,
+      0
+     ],
+     [
+      "Đồng bộ & Sao lưu",
+      380,
+      50,
+      true,
+      0
+     ],
+     [
+      "Chẩn đoán",
+      380,
+      50,
+      true,
+      0
+     ],
+     [
+      "Drive",
+      249,
+      48,
+      true,
+      0
+     ],
+     [
+      "Gói ZIP",
+      249,
+      48,
+      true,
+      0
+     ],
+     [
+      "Sao lưu",
+      249,
+      48,
+      true,
+      0
+     ],
+     [
+      "Sao lưu ngay",
+      173,
+      48,
+      true,
+      0
+     ],
+     [
+      "Xuất bản sao…",
+      192,
+      48,
+      true,
+      0
+     ],
+     [
+      "Khôi phục…",
+      164,
+      48,
+      true,
+      0
+     ]
+    ]
+   }
+  },
+  {
+   "stage": "sync",
+   "w": 1440,
+   "h": 900,
+   "scale": 150,
+   "theme": "hybrid",
+   "r": {
+    "width": 1440,
+    "height": 900,
+    "assets": "index-C5fT5D3r.js",
+    "overflow": 0,
+    "distance": 365,
+    "total": 522,
+    "tabs": 0,
+    "theme": "dark",
+    "scale": "24px",
+    "controls": [
+     [
+      "Chung",
+      380,
+      50,
+      true,
+      0
+     ],
+     [
+      "Học liệu",
+      380,
+      50,
+      true,
+      0
+     ],
+     [
+      "Đồng bộ & Sao lưu",
+      380,
+      50,
+      true,
+      0
+     ],
+     [
+      "Chẩn đoán",
+      380,
+      50,
+      true,
+      0
+     ],
+     [
+      "Drive",
+      249,
+      48,
+      true,
+      0
+     ],
+     [
+      "Gói ZIP",
+      249,
+      48,
+      true,
+      0
+     ],
+     [
+      "Sao lưu",
+      249,
+      48,
+      true,
+      0
+     ],
+     [
+      "Sao lưu ngay",
+      173,
+      48,
+      true,
+      0
+     ],
+     [
+      "Xuất bản sao…",
+      192,
+      48,
+      true,
+      0
+     ],
+     [
+      "Khôi phục…",
+      164,
+      48,
+      true,
+      0
+     ]
+    ]
+   }
+  },
+  {
+   "stage": "sync",
+   "w": 1440,
+   "h": 900,
+   "scale": 150,
+   "theme": "dark",
+   "r": {
+    "width": 1440,
+    "height": 900,
+    "assets": "index-C5fT5D3r.js",
+    "overflow": 0,
+    "distance": 365,
+    "total": 522,
+    "tabs": 0,
+    "theme": "dark",
+    "scale": "24px",
+    "controls": [
+     [
+      "Chung",
+      380,
+      50,
+      true,
+      0
+     ],
+     [
+      "Học liệu",
+      380,
+      50,
+      true,
+      0
+     ],
+     [
+      "Đồng bộ & Sao lưu",
+      380,
+      50,
+      true,
+      0
+     ],
+     [
+      "Chẩn đoán",
+      380,
+      50,
+      true,
+      0
+     ],
+     [
+      "Drive",
+      249,
+      48,
+      true,
+      0
+     ],
+     [
+      "Gói ZIP",
+      249,
+      48,
+      true,
+      0
+     ],
+     [
+      "Sao lưu",
+      249,
+      48,
+      true,
+      0
+     ],
+     [
+      "Sao lưu ngay",
+      173,
+      48,
+      true,
+      0
+     ],
+     [
+      "Xuất bản sao…",
+      192,
+      48,
+      true,
+      0
+     ],
+     [
+      "Khôi phục…",
+      164,
+      48,
+      true,
+      0
+     ]
+    ]
+   }
+  },
+  {
+   "stage": "sync",
+   "w": 1440,
+   "h": 900,
+   "scale": 200,
+   "theme": "light",
+   "r": {
+    "width": 1440,
+    "height": 900,
+    "assets": "index-C5fT5D3r.js",
+    "overflow": 0,
+    "distance": 574,
+    "total": 776,
+    "tabs": 0,
+    "theme": "light",
+    "scale": "32px",
+    "controls": [
+     [
+      "Chung",
+      380,
+      60,
+      true,
+      0
+     ],
+     [
+      "Học liệu",
+      380,
+      60,
+      true,
+      0
+     ],
+     [
+      "Đồng bộ & Sao lưu",
+      380,
+      60,
+      true,
+      0
+     ],
+     [
+      "Chẩn đoán",
+      380,
+      60,
+      true,
+      0
+     ],
+     [
+      "Drive",
+      249,
+      50,
+      true,
+      0
+     ],
+     [
+      "Gói ZIP",
+      249,
+      50,
+      true,
+      0
+     ],
+     [
+      "Sao lưu",
+      249,
+      50,
+      true,
+      0
+     ],
+     [
+      "Sao lưu ngay",
+      213,
+      48,
+      true,
+      0
+     ],
+     [
+      "Xuất bản sao…",
+      238,
+      48,
+      true,
+      0
+     ],
+     [
+      "Khôi phục…",
+      201,
+      48,
+      true,
+      0
+     ]
+    ]
+   }
+  },
+  {
+   "stage": "sync",
+   "w": 1440,
+   "h": 900,
+   "scale": 200,
+   "theme": "hybrid",
+   "r": {
+    "width": 1440,
+    "height": 900,
+    "assets": "index-C5fT5D3r.js",
+    "overflow": 0,
+    "distance": 574,
+    "total": 776,
+    "tabs": 0,
+    "theme": "dark",
+    "scale": "32px",
+    "controls": [
+     [
+      "Chung",
+      380,
+      60,
+      true,
+      0
+     ],
+     [
+      "Học liệu",
+      380,
+      60,
+      true,
+      0
+     ],
+     [
+      "Đồng bộ & Sao lưu",
+      380,
+      60,
+      true,
+      0
+     ],
+     [
+      "Chẩn đoán",
+      380,
+      60,
+      true,
+      0
+     ],
+     [
+      "Drive",
+      249,
+      50,
+      true,
+      0
+     ],
+     [
+      "Gói ZIP",
+      249,
+      50,
+      true,
+      0
+     ],
+     [
+      "Sao lưu",
+      249,
+      50,
+      true,
+      0
+     ],
+     [
+      "Sao lưu ngay",
+      213,
+      48,
+      true,
+      0
+     ],
+     [
+      "Xuất bản sao…",
+      238,
+      48,
+      true,
+      0
+     ],
+     [
+      "Khôi phục…",
+      201,
+      48,
+      true,
+      0
+     ]
+    ]
+   }
+  },
+  {
+   "stage": "sync",
+   "w": 1440,
+   "h": 900,
+   "scale": 200,
+   "theme": "dark",
+   "r": {
+    "width": 1440,
+    "height": 900,
+    "assets": "index-C5fT5D3r.js",
+    "overflow": 0,
+    "distance": 574,
+    "total": 776,
+    "tabs": 0,
+    "theme": "dark",
+    "scale": "32px",
+    "controls": [
+     [
+      "Chung",
+      380,
+      60,
+      true,
+      0
+     ],
+     [
+      "Học liệu",
+      380,
+      60,
+      true,
+      0
+     ],
+     [
+      "Đồng bộ & Sao lưu",
+      380,
+      60,
+      true,
+      0
+     ],
+     [
+      "Chẩn đoán",
+      380,
+      60,
+      true,
+      0
+     ],
+     [
+      "Drive",
+      249,
+      50,
+      true,
+      0
+     ],
+     [
+      "Gói ZIP",
+      249,
+      50,
+      true,
+      0
+     ],
+     [
+      "Sao lưu",
+      249,
+      50,
+      true,
+      0
+     ],
+     [
+      "Sao lưu ngay",
+      213,
+      48,
+      true,
+      0
+     ],
+     [
+      "Xuất bản sao…",
+      238,
+      48,
+      true,
+      0
+     ],
+     [
+      "Khôi phục…",
+      201,
+      48,
+      true,
+      0
+     ]
+    ]
+   }
+  }
+ ]
+}

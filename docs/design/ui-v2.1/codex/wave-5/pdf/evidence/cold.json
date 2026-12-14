@@ -1,0 +1,18 @@
+{
+  "offline": true,
+  "fonts": "loaded",
+  "main": true,
+  "nav": 11,
+  "books": 7,
+  "amTotalTime": 658,
+  "reader": {
+    "page": 4,
+    "offline": true,
+    "images": [
+      [
+        1360,
+        1920
+      ]
+    ]
+  }
+}

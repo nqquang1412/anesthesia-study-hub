@@ -1,0 +1,44 @@
+{"name":"empty","details":"Nộp bài thi?\n\nĐã làm 0/5 · Bỏ trống 5 · Gắn cờ 0\nSau khi nộp, bạn không thể đổi đáp án.\n\nCòn lại 15:00\n\nQuay lại làm tiếp\nXác nhận nộp bài"}
+{"name":"focus-tab-modal","details":true}
+{"name":"reload-exam","details":true}
+{"name":"cancel","details":"Nộp bài thi"}
+{"name":"draft","details":"Nộp bài thi?\n\nĐã làm 1/5 · Bỏ trống 4 · Gắn cờ 1\nSau khi nộp, bạn không thể đổi đáp án.\n\nCòn lại 14:35\n\nQuay lại làm tiếp\nXác nhận nộp bài"}
+{"name":"exam","details":{"answered":1,"blank":4,"focus":"Exam · Xem lại (0%)"}}
+{"name":"Alt+1…6","details":true}
+{"name":"restore-cancel","details":"Khôi phục..."}
+{"name":"Tutor+Cloze","details":true}
+{"name":"practice-cancel-discard","details":true}
+{"name":"osce-branch-pause-resume-discard","details":true}
+{"name":"editor-draft","details":true}
+{"name":"front","details":[["Vùng 1 được đánh dấu là gì?",779,278,402,33,true],["Hiện đáp án",140,714,978,48,true],["Bỏ qua",1126,714,65,48,true]]}
+{"name":"ratings","details":[["Lại\n10 phút",140,707,241,55,true],["Khó\n1 ngày",386,707,241,55,true],["Tốt\n3 ngày",632,707,241,55,true],["Dễ\n16 ngày",878,707,241,55,true]]}
+{"name":"image-double-grade","details":true}
+{"name":"cloze-scroll-no-grade","details":{"scroll":525.5999755859375,"row":[["1 · Lại\n10 phút",8,564,70,54,true],["2 · Khó\n1 ngày",86,564,70,54,true],["3 · Tốt\n3 ngày",164,564,70,54,true],["4 · Dễ\n16 ngày",242,564,70,54,true]]}}
+{"name":"cloze-double-grade","details":true}
+{"name":"timeout","details":{"reason":"timeout","focus":"Exam · Xem lại (0%)"}}
+{"name":"qa-roundtrip","details":{"rejectedWrongZip":true,"files":5,"books":1,"status":"disabled"}}
+{"name":"qa-roundtrip","details":{"rejectedWrongZip":true,"files":5,"books":1,"status":"pausedAfterRestore"}}
+{"name":"recheck"}
+{"name":"empty","details":"Nộp bài thi?\n\nĐã làm 0/5 · Bỏ trống 5 · Gắn cờ 0\nSau khi nộp, bạn không thể đổi đáp án.\n\nCòn lại 15:00\n\nQuay lại làm tiếp\nXác nhận nộp bài"}
+{"name":"focus-tab-modal","details":true}
+{"name":"reload-exam","details":true}
+{"name":"cancel","details":"Nộp bài thi"}
+{"name":"draft","details":"Nộp bài thi?\n\nĐã làm 1/5 · Bỏ trống 4 · Gắn cờ 1\nSau khi nộp, bạn không thể đổi đáp án.\n\nCòn lại 14:46\n\nQuay lại làm tiếp\nXác nhận nộp bài"}
+{"name":"exam","details":{"answered":1,"blank":4,"focus":"Exam · Xem lại (0%)"}}
+{"name":"Alt+1…6","details":true}
+{"name":"restore-cancel","details":"Khôi phục..."}
+{"name":"Tutor+Cloze","details":true}
+{"name":"practice-cancel-discard","details":true}
+{"name":"cancel-picker","details":true}
+{"name":"locked-step","details":{"step":"3","opened":"Câu 1/5"}}
+{"name":"osce-branch-pause-resume-discard","details":true}
+{"name":"editor-draft","details":true}
+{"name":"qa-roundtrip","details":{"rejectedWrongZip":true,"files":5,"books":1,"status":"pausedAfterRestore"}}
+{"name":"front","details":[["Vùng 1 được đánh dấu là gì?",779,278,402,33,true],["Hiện đáp án",140,714,978,48,true],["Bỏ qua",1126,714,65,48,true]]}
+{"name":"ratings","details":[["Lại\n10 phút",140,707,241,55,true],["Khó\n1 ngày",386,707,241,55,true],["Tốt\n3 ngày",632,707,241,55,true],["Dễ\n16 ngày",878,707,241,55,true]]}
+{"name":"image-double-grade","details":true}
+{"name":"cloze-scroll-no-grade","details":{"scroll":525.5999755859375,"row":[["1 · Lại\n10 phút",8,564,70,54,true],["2 · Khó\n1 ngày",86,564,70,54,true],["3 · Tốt\n3 ngày",164,564,70,54,true],["4 · Dễ\n16 ngày",242,564,70,54,true]]}}
+{"name":"cloze-double-grade","details":true}
+{"name":"complete","details":"Nộp bài thi?\n\nĐã làm 5/5 · Bỏ trống 0 · Gắn cờ 0\nSau khi nộp, bạn không thể đổi đáp án.\n\nCòn lại 14:57\n\nQuay lại làm tiếp\nXác nhận nộp bài"}
+{"name":"timeout","details":{"reason":"timeout","focus":"Exam · Xem lại (0%)"}}
+{"name":"ime","details":{"keyboard":false,"draft":["INPUT","gây mê",820,"Cài đặt"],"committed":["INPUT","gây mê",820,"Cài đặt"],"events":[["compositionstart",null,null],["keydown",229,true],["keydown",54,true],["compositionend",null,null],["keydown",51,false]],"afterBack":["INPUT","gây mê",820,"Cài đặt"]}}

@@ -1,0 +1,338 @@
+{
+ "run": "W5-20261214",
+ "reviewer": "1",
+ "author": "Codex",
+ "method": "Giao diện và phân cấp",
+ "rows": [
+  [
+   "1/windows/Tutor/Split/A",
+   {
+    "Bố cục": 10.0,
+    "Cấp bậc": 11.0,
+    "Chữ": 8.0,
+    "Căn hàng": 7.0,
+    "Màu": 8.0,
+    "Mật độ": 6.0,
+    "Nhất quán": 7.0,
+    "Luồng": 9.0,
+    "Bản sắc": 4.5,
+    "note": "2B · split, source, workbench-terms, source-return · Cột phụ chiếm chỗ khi hẹp. Nội dung và thanh lệnh chen nhau."
+   }
+  ],
+  [
+   "1/windows/Tutor/Split/B",
+   {
+    "Bố cục": 14.0,
+    "Cấp bậc": 14.0,
+    "Chữ": 9.0,
+    "Căn hàng": 9.0,
+    "Màu": 9.0,
+    "Mật độ": 8.0,
+    "Nhất quán": 9.0,
+    "Luồng": 14.0,
+    "Bản sắc": 4.5,
+    "note": "2B · split, source, workbench-terms, source-return · Tách nguồn khỏi câu khi hẹp, giữ lệnh cuối. Khung lớn còn khoảng trống quanh hình."
+   }
+  ],
+  [
+   "1/windows/Exam/Review/A",
+   {
+    "Bố cục": 10.0,
+    "Cấp bậc": 10.0,
+    "Chữ": 8.0,
+    "Căn hàng": 7.0,
+    "Màu": 8.0,
+    "Mật độ": 6.0,
+    "Nhất quán": 7.0,
+    "Luồng": 7.0,
+    "Bản sắc": 4.0,
+    "note": "0A · exam-active, exam-submit, exam-review, timeout · Bấm nộp chuyển thẳng sang kết quả. Thanh nộp lẫn với điều hướng."
+   }
+  ],
+  [
+   "1/windows/Exam/Review/B",
+   {
+    "Bố cục": 14.0,
+    "Cấp bậc": 14.0,
+    "Chữ": 9.0,
+    "Căn hàng": 9.0,
+    "Màu": 9.0,
+    "Mật độ": 8.5,
+    "Nhất quán": 9.0,
+    "Luồng": 14.0,
+    "Bản sắc": 4.5,
+    "note": "0A · exam-active, exam-submit, exam-review, timeout · Tách thao tác nộp và bảo vệ bằng hộp thoại. Phần phân tích còn dày chữ."
+   }
+  ],
+  [
+   "1/windows/PDF/Studio/A",
+   {
+    "Bố cục": 10.0,
+    "Cấp bậc": 11.0,
+    "Chữ": 9.0,
+    "Căn hàng": 6.0,
+    "Màu": 8.0,
+    "Mật độ": 7.0,
+    "Nhất quán": 7.0,
+    "Luồng": 9.0,
+    "Bản sắc": 4.0,
+    "note": "2D/4B · reader, library-search, studio-masking, reopen-geometry · Thanh công cụ xuống nhiều hàng, mục lục cạnh tranh với trang."
+   }
+  ],
+  [
+   "1/windows/PDF/Studio/B",
+   {
+    "Bố cục": 14.0,
+    "Cấp bậc": 13.5,
+    "Chữ": 9.0,
+    "Căn hàng": 9.0,
+    "Màu": 9.0,
+    "Mật độ": 9.0,
+    "Nhất quán": 9.0,
+    "Luồng": 13.5,
+    "Bản sắc": 5.0,
+    "note": "2D/4B · reader, library-search, studio-masking, reopen-geometry · Trang rộng hơn và vùng che dễ chỉnh. Một số lệnh gói trong menu, nhãn phụ nhỏ."
+   }
+  ],
+  [
+   "1/windows/Tổng quan/Setup/A",
+   {
+    "Bố cục": 11.0,
+    "Cấp bậc": 10.0,
+    "Chữ": 8.0,
+    "Căn hàng": 7.0,
+    "Màu": 8.0,
+    "Mật độ": 7.0,
+    "Nhất quán": 7.0,
+    "Luồng": 10.0,
+    "Bản sắc": 4.0,
+    "note": "4D/4E · dashboard, setup, setup-scrolled, preset-mode · Dashboard lặp tiêu đề. Danh sách cấu hình dễ lẫn lựa chọn."
+   }
+  ],
+  [
+   "1/windows/Tổng quan/Setup/B",
+   {
+    "Bố cục": 13.0,
+    "Cấp bậc": 13.0,
+    "Chữ": 9.0,
+    "Căn hàng": 9.0,
+    "Màu": 9.0,
+    "Mật độ": 8.0,
+    "Nhất quán": 9.0,
+    "Luồng": 13.0,
+    "Bản sắc": 4.5,
+    "note": "4D/4E · dashboard, setup, setup-scrolled, preset-mode · Tóm tắt phiên và mẫu dễ phân biệt. Vẫn cuộn dài khi nhiều bộ lọc."
+   }
+  ],
+  [
+   "1/windows/Thẻ/A",
+   {
+    "Bố cục": 10.0,
+    "Cấp bậc": 11.0,
+    "Chữ": 8.0,
+    "Căn hàng": 6.0,
+    "Màu": 8.0,
+    "Mật độ": 6.0,
+    "Nhất quán": 7.0,
+    "Luồng": 9.0,
+    "Bản sắc": 4.0,
+    "note": "0F/3B · cards, ratings, image-double-grade · Mặt thẻ bị đẩy xuống và nút hiện đáp án ra ngoài màn hình thấp."
+   }
+  ],
+  [
+   "1/windows/Thẻ/B",
+   {
+    "Bố cục": 14.5,
+    "Cấp bậc": 14.0,
+    "Chữ": 9.0,
+    "Căn hàng": 9.0,
+    "Màu": 9.0,
+    "Mật độ": 9.0,
+    "Nhất quán": 9.5,
+    "Luồng": 14.5,
+    "Bản sắc": 4.5,
+    "note": "0F/3B · cards, ratings, image-double-grade · Nội dung và bốn mức chấm cùng tầm nhìn. Khung ảnh rộng có khoảng trống."
+   }
+  ],
+  [
+   "1/windows/OSCE/Sổ tay/A",
+   {
+    "Bố cục": 9.0,
+    "Cấp bậc": 10.0,
+    "Chữ": 8.0,
+    "Căn hàng": 6.0,
+    "Màu": 8.0,
+    "Mật độ": 7.0,
+    "Nhất quán": 6.0,
+    "Luồng": 8.0,
+    "Bản sắc": 4.0,
+    "note": "4A · osce-practice, osce-paused, handbook, osce-branch-pause-resume-discard · Cột nguồn hẹp, mẫu trạm và vùng thao tác chưa tách bậc."
+   }
+  ],
+  [
+   "1/windows/OSCE/Sổ tay/B",
+   {
+    "Bố cục": 13.0,
+    "Cấp bậc": 13.5,
+    "Chữ": 9.0,
+    "Căn hàng": 8.5,
+    "Màu": 9.0,
+    "Mật độ": 8.0,
+    "Nhất quán": 9.0,
+    "Luồng": 13.5,
+    "Bản sắc": 5.0,
+    "note": "4A · osce-practice, osce-paused, handbook, osce-branch-pause-resume-discard · Câu hỏi nổi hơn, nguồn mở khi cần. Màn tạm dừng còn thưa."
+   }
+  ],
+  [
+   "1/windows/Shell/Palette/A",
+   {
+    "Bố cục": 11.0,
+    "Cấp bậc": 11.0,
+    "Chữ": 8.0,
+    "Căn hàng": 7.0,
+    "Màu": 8.0,
+    "Mật độ": 8.0,
+    "Nhất quán": 7.0,
+    "Luồng": 10.0,
+    "Bản sắc": 4.0,
+    "note": "1B/4C · palette-query, cross-results, Alt+1…6 · Điều hướng chiếm chiều rộng và focus khó theo dõi."
+   }
+  ],
+  [
+   "1/windows/Shell/Palette/B",
+   {
+    "Bố cục": 14.0,
+    "Cấp bậc": 14.0,
+    "Chữ": 9.0,
+    "Căn hàng": 9.0,
+    "Màu": 9.0,
+    "Mật độ": 9.0,
+    "Nhất quán": 9.0,
+    "Luồng": 14.0,
+    "Bản sắc": 4.5,
+    "note": "1B/4C · palette-query, cross-results, Alt+1…6 · Focus rõ, thu gọn sidebar hữu ích. Danh sách tìm vẫn nhiều dòng phụ."
+   }
+  ],
+  [
+   "1/windows/Cài đặt/A",
+   {
+    "Bố cục": 12.0,
+    "Cấp bậc": 10.0,
+    "Chữ": 8.0,
+    "Căn hàng": 8.0,
+    "Màu": 9.0,
+    "Mật độ": 7.0,
+    "Nhất quán": 7.0,
+    "Luồng": 10.0,
+    "Bản sắc": 3.0,
+    "note": "4F · settings-general, settings-sync, restore-cancel · Thông tin kỹ thuật dễ lẫn tác vụ thường dùng."
+   }
+  ],
+  [
+   "1/windows/Cài đặt/B",
+   {
+    "Bố cục": 13.0,
+    "Cấp bậc": 13.0,
+    "Chữ": 9.0,
+    "Căn hàng": 9.0,
+    "Màu": 9.0,
+    "Mật độ": 8.0,
+    "Nhất quán": 9.0,
+    "Luồng": 13.0,
+    "Bản sắc": 4.0,
+    "note": "4F · settings-general, settings-sync, restore-cancel · Phân nhóm chẩn đoán rõ. Trang đồng bộ còn dài và nhiều nút gần nhau."
+   }
+  ],
+  [
+   "1/android/Android riêng/B",
+   {
+    "Bố cục": 9.0,
+    "Cấp bậc": 10.0,
+    "Chữ": 8.0,
+    "Căn hàng": 6.0,
+    "Màu": 8.0,
+    "Mật độ": 6.0,
+    "Nhất quán": 7.0,
+    "Luồng": 8.0,
+    "Bản sắc": 4.0,
+    "note": "3A/3C · 412x915, search-keyboard, source, cards, ratings · Thanh dưới chiếm chỗ trong phiên. Thẻ và PDF bị đẩy xuống."
+   }
+  ],
+  [
+   "1/android/Android riêng/A",
+   {
+    "Bố cục": 13.5,
+    "Cấp bậc": 13.5,
+    "Chữ": 9.0,
+    "Căn hàng": 8.5,
+    "Màu": 9.0,
+    "Mật độ": 8.5,
+    "Nhất quán": 9.0,
+    "Luồng": 13.5,
+    "Bản sắc": 4.5,
+    "note": "3A/3C · 412x915, search-keyboard, source, cards, ratings · Phiên học dành chỗ cho câu hỏi và chấm thẻ. Thanh công cụ hẹp phải mở thêm."
+   }
+  ],
+  [
+   "1/windows/Design System/A",
+   {
+    "Bố cục": 12.0,
+    "Cấp bậc": 12.0,
+    "Chữ": 9.0,
+    "Căn hàng": 8.0,
+    "Màu": 9.0,
+    "Mật độ": 8.0,
+    "Nhất quán": 7.0,
+    "Luồng": 11.0,
+    "Bản sắc": 4.5,
+    "note": "1A/1C · 1280x820 hybrid, uniform, light, focus-ring · Tông giấy rõ nhưng nền hybrid và kích thước nút chưa đồng nhất."
+   }
+  ],
+  [
+   "1/windows/Design System/B",
+   {
+    "Bố cục": 14.0,
+    "Cấp bậc": 13.5,
+    "Chữ": 9.0,
+    "Căn hàng": 9.0,
+    "Màu": 9.0,
+    "Mật độ": 8.5,
+    "Nhất quán": 9.0,
+    "Luồng": 13.5,
+    "Bản sắc": 4.5,
+    "note": "1A/1C · 1280x820 hybrid, uniform, light, focus-ring · Nhất quán hơn ở ba nền. Viền chỉnh sau đợt chụp, chưa chụp lại đủ cặp."
+   }
+  ],
+  [
+   "1/windows/Responsive/A",
+   {
+    "Bố cục": 9.0,
+    "Cấp bậc": 11.0,
+    "Chữ": 8.0,
+    "Căn hàng": 7.0,
+    "Màu": 8.0,
+    "Mật độ": 6.0,
+    "Nhất quán": 7.0,
+    "Luồng": 9.0,
+    "Bản sắc": 4.0,
+    "note": "2A/2B · 700x600, 800x600, 1024x700, 2048x1104, source, split · Cửa sổ thấp và hẹp mất không gian vì cột cố định."
+   }
+  ],
+  [
+   "1/windows/Responsive/B",
+   {
+    "Bố cục": 14.0,
+    "Cấp bậc": 13.0,
+    "Chữ": 9.0,
+    "Căn hàng": 9.0,
+    "Màu": 9.0,
+    "Mật độ": 8.5,
+    "Nhất quán": 9.0,
+    "Luồng": 13.5,
+    "Bản sắc": 4.5,
+    "note": "2A/2B · 700x600, 800x600, 1024x700, 2048x1104, source, split · Thay cột bằng bảng phủ đúng lúc. Ở 2048 còn nhiều khoảng trắng."
+   }
+  ]
+ ]
+}

@@ -1,0 +1,62 @@
+{
+  "wfivefix": {
+    "pkg": "app.anesthesiastudyhub.rs.wfivefix",
+    "apk": "523d8a2c6be5d2019dff22746c1905d3baf39e9ace6ae201ac177138e1b70013",
+    "installed": "523d8a2c6be5d2019dff22746c1905d3baf39e9ace6ae201ac177138e1b70013",
+    "libs": {
+      "lib/x86_64/libash_app.so": "629de9e17bea7c39929146600fdcbc378445d619f9e9aa989286b81548e01f16",
+      "lib/x86_64/libpdfium.so": "3d5d6ca3dd658ec50b23dc0bd5c775cf1e2e80a8afe07d9ee8137150bfbe71e4"
+    },
+    "signatureV2": true,
+    "aligned": true,
+    "prohibitedPermissions": 0,
+    "allowBackup": false,
+    "extractNativeLibs": false,
+    "usesCleartextTraffic": false
+  },
+  "phone": {
+    "pkg": "app.anesthesiastudyhub.rs.wfivefix",
+    "apk": "53db7cd9efccd1bb97d6d079109ff67303d2f8f6d7c2caada60d028616655ba9",
+    "installed": "53db7cd9efccd1bb97d6d079109ff67303d2f8f6d7c2caada60d028616655ba9",
+    "libs": {
+      "lib/arm64-v8a/libash_app.so": "d2f3851685df9d24cbf54fb5802a28640e6d144ed91f9e2784fc2c7c80577065",
+      "lib/arm64-v8a/libpdfium.so": "b3f33d0b952bd6b666885a8f8e600bd8fdb58e9a4cf67d2e335ecb8fd20cf6ff"
+    },
+    "signatureV2": true,
+    "aligned": true,
+    "prohibitedPermissions": 0,
+    "allowBackup": false,
+    "extractNativeLibs": false,
+    "usesCleartextTraffic": false
+  },
+  "qa-arm64": {
+    "pkg": "app.anesthesiastudyhub.rs.w4qa",
+    "apk": "f8b162ece87694846e8a90872518d7f9d00535695fd8d6fc6cde49b7f4394e23",
+    "installed": null,
+    "libs": {
+      "lib/arm64-v8a/libash_app.so": "d2f3851685df9d24cbf54fb5802a28640e6d144ed91f9e2784fc2c7c80577065",
+      "lib/arm64-v8a/libpdfium.so": "b3f33d0b952bd6b666885a8f8e600bd8fdb58e9a4cf67d2e335ecb8fd20cf6ff"
+    },
+    "signatureV2": true,
+    "aligned": true,
+    "prohibitedPermissions": 0,
+    "allowBackup": false,
+    "extractNativeLibs": false,
+    "usesCleartextTraffic": false
+  },
+  "qa-x86_64": {
+    "pkg": "app.anesthesiastudyhub.rs.w4qa",
+    "apk": "5b9fa42c4643803a6dbff6a80614c0fb0b8b249ce0da3aaef1b12cd03557188e",
+    "installed": null,
+    "libs": {
+      "lib/x86_64/libash_app.so": "629de9e17bea7c39929146600fdcbc378445d619f9e9aa989286b81548e01f16",
+      "lib/x86_64/libpdfium.so": "3d5d6ca3dd658ec50b23dc0bd5c775cf1e2e80a8afe07d9ee8137150bfbe71e4"
+    },
+    "signatureV2": true,
+    "aligned": true,
+    "prohibitedPermissions": 0,
+    "allowBackup": false,
+    "extractNativeLibs": false,
+    "usesCleartextTraffic": false
+  }
+}

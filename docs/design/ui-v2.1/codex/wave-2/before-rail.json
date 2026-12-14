@@ -1,0 +1,108 @@
+{
+  "qa_sha256": {
+    "ash-app.exe": "38a3f99dab23c50a9a12415fd976ad6a709aacf437fc232732cba3511c333c6b",
+    "w2.apk": "20b3fa9499355be21361d6b6b6fd9a4bde35f720bda508d8670f6e483926d9bc",
+    "libash_app.so": "cbf468955d91da9530cfd939ed7aa07ae641c39c3f317edc827a055b4931c29c"
+  },
+  "dist_sha256": {
+    "index-DIKJNzbs.js": "93cc60cd185c40ffded06526047486c78b0c3131c70015944e40ff3112ad42b3",
+    "index-OAVCaOjj.css": "2068b494983bd5bf5a53ff7a2da9b5a4a023bca46a8dfbef9386026b2c9c7cdd",
+    "inter-latin-400-normal-C38fXH4l.woff2": "8909904ab6c872eb994093482a88a28eca2cd95912d7b6fecd72103b0dc07edc",
+    "inter-latin-500-normal-Cerq10X2.woff2": "f3779f1efccc4bdcdf9c0a02ab95bf6bd092ed09c48c08cedc725889edd1d19f",
+    "inter-latin-600-normal-LgqL8muc.woff2": "f9a06e79cd3a2a20951c0f0e28f66dd0e6d3fda73911d640a2125c8fcb78f21a",
+    "inter-vietnamese-400-normal-DMkecbls.woff2": "547ad9fdaeb0ae43487f4b8a02e47c36553c0c0cb73c8aa98f93b7b615f6b55d",
+    "inter-vietnamese-500-normal-DOriooB6.woff2": "44e36aa5a8f12130029a29bb0e6695d0262b67446ce321e878b1fb56162b5de6",
+    "inter-vietnamese-600-normal-Cc8MFFhd.woff2": "1aeb94ae9db052a4a2fe6f3046f928cff1fdbd7abdf870a9a01c13cae6faeba5",
+    "jetbrains-mono-latin-400-normal-V6pRDFza.woff2": "14425ba9c695763c1547f48a206b7aa60350a33ae23de09f0407877f3fcd89eb",
+    "jetbrains-mono-latin-500-normal-BWZEU5yA.woff2": "cb182feeed4d798ff6961d3c79f7026279448fca0676438aaecb21f3fc39553a",
+    "index.html": "85d7e709996d171a6af75ca51b7f9e5061d114d699ea076d4633555caf588848"
+  },
+  "avd": {
+    "shell": [
+      52,
+      46,
+      49,
+      573,
+      406,
+      "auto"
+    ],
+    "main": [
+      863,
+      857,
+      857,
+      2328,
+      364,
+      "auto"
+    ],
+    "document": [
+      915,
+      915,
+      915,
+      412,
+      412,
+      "visible"
+    ],
+    "buttons": [
+      [
+        "Tổng quan",
+        -0.1428571492433548,
+        48,
+        48,
+        true,
+        true,
+        true
+      ],
+      [
+        "Bàn học",
+        -0.1428571492433548,
+        48,
+        48,
+        true,
+        true,
+        true
+      ],
+      [
+        "Thư viện PDF",
+        -0.1428571492433548,
+        48,
+        48,
+        true,
+        true,
+        true
+      ],
+      [
+        "Thẻ Cloze",
+        -0.1428571492433548,
+        48,
+        48,
+        true,
+        true,
+        true
+      ],
+      [
+        "OSCE & Sổ tay",
+        -0.1428571492433548,
+        48,
+        48,
+        true,
+        true,
+        true
+      ],
+      [
+        "Cài đặt",
+        -0.1428571492433548,
+        48,
+        48,
+        true,
+        true,
+        true
+      ]
+    ],
+    "screen": [
+      915,
+      412,
+      2.625,
+      "landscape-primary"
+    ]
+  }
+}

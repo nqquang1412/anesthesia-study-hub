@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="vi"><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>ASH · Phiếu tái kiểm giao diện</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#faf8f3;color:#212a32;font:16px/1.45 system-ui,sans-serif}header,nav,form,footer{padding:1rem 3vw}header{background:#203442;color:white}h1{font-size:1.35rem;margin:0}p{margin:.35rem 0}nav,form,footer{display:flex;align-items:center;gap:.7rem;flex-wrap:wrap}button,select,input,textarea{font:inherit;padding:.55rem;min-height:48px;background:white;border:1px solid #747777;border-radius:7px;color:inherit;max-width:100%}button{cursor:pointer}button:hover{background:#f7eae0}button:focus-visible,select:focus-visible,input:focus-visible,textarea:focus-visible{outline:3px solid #006785}main{display:grid;grid-template-columns:1fr 1fr;gap:.6rem;padding:0 1vw}figure{margin:0;min-width:0}figcaption{font-weight:700;text-align:center;background:#e6e7e4;padding:6px}img{display:block;width:100%;max-height:69vh;object-fit:contain;background:#eee;cursor:zoom-in}img:focus-visible{outline:3px solid #006785}dialog{width:98vw;max-width:98vw;padding:.6rem}dialog img{max-height:none;cursor:zoom-out}dialog button{position:sticky;top:0}form{align-items:end}label{display:flex;flex-direction:column;font-size:.94rem}input[type=number]{width:6rem}textarea{width:min(54rem,90vw)}#save{background:#953c2a;color:white;font-weight:600}#msg{color:#813328}footer{border-top:1px solid #c6c7c7}canvas{display:block;max-width:95vw;margin:auto;max-height:65vh}canvas[hidden]{display:none}@media(max-width:760px){main{grid-template-columns:1fr}img{max-height:none}}
+</style>
+<header><h1>ASH · Tái kiểm giao diện</h1><p>Mỗi người dùng một phiếu riêng. Chấm sau khi xem đủ các trạng thái cùng nhóm và thực hiện tác vụ. Để trống ô thiếu bằng chứng.</p></header>
+<nav><select id="who" aria-label="Lượt chấm"><option value="1">Người chấm 1</option><option value="2">Người chấm 2</option></select>
+<select id="platform" aria-label="Nền tảng"><option value="windows">Windows</option><option value="android">Android</option></select>
+<button id="prev">Trước</button><select aria-label="Trạng thái" id="state"></select><button id="next">Sau</button><output id="count"></output>
+<button id="diff">Hiện vùng thay đổi</button></nav>
+<main><figure><figcaption>A</figcaption><img id="a" tabindex="0" role="button" alt="Phóng to A"></figure><figure><figcaption>B</figcaption><img id="b" tabindex="0" role="button" alt="Phóng to B"></figure></main>
+<canvas hidden id="delta"></canvas>
+<dialog><button>Đóng</button><img alt="Ảnh phóng to"></dialog>
+<form id="marks"><label>Nhóm<select id="group"></select></label><label>Phương án<select id="side"><option>A</option><option>B</option></select></label><label>Ghi bằng chứng, mức trừ và trường hợp chưa kiểm<textarea id="note" rows="2"></textarea></label></form>
+<footer><button id="save">Tải phiếu JSON</button><output id="msg" aria-live="polite"></output><p>Dữ liệu chỉ giữ trong tab này cho đến khi tải phiếu. Bấm ảnh để phóng to. Khác biệt pixel có thể do đồng hồ, vị trí cuộn hoặc thay đổi trạng thái sau cùng một thao tác.</p></footer>
+<script src="cases.js"></script><script>
+const $=s=>document.querySelector(s), fields={'Bố cục':15,'Cấp bậc':15,'Chữ':10,'Căn hàng':10,'Màu':10,'Mật độ':10,'Nhất quán':10,'Luồng':15,'Bản sắc':5}, answers={};
+const who=$('#who'), platform=$('#platform'),state=$('#state'),group=$('#group'),side=$('#side'),msg=$('#msg'),form=$('form'),delta=$('canvas');
+for(const t of ['Tutor/Split','Exam/Review','PDF/Studio','Tổng quan/Setup','Thẻ','OSCE/Sổ tay','Shell/Palette','Cài đặt','Android riêng','Design System','Responsive'])group.add(new Option(t,t));
+for(const [name,max] of Object.entries(fields)){const l=document.createElement('label');l.textContent=name+' / '+max;const i=document.createElement('input');Object.assign(i,{type:'number',min:0,max,step:.1,name});l.append(i);form.insertBefore(l,$('#note').parentElement)}
+const key=()=>[who.value,platform.value,group.value,side.value].join('/'),values=()=>[...form.querySelectorAll('input')],flip=()=>Number(who.value)===(platform.value==='windows'?1:2);
+function restore(){const r=answers[key()]||{};for(const e of values())e.value=r[e.name]??'';$('#note').value=r.note||'';msg.value=''}
+function record(){const r={note:$('#note').value};for(const e of values())r[e.name]=e.value===''?null:e.valueAsNumber;answers[key()]=r;msg.value=!form.checkValidity()?'Điểm ngoài giới hạn':values().every(i=>i.value)&&r.note.trim()?'Tổng nhóm '+values().reduce((s,i)=>s+i.valueAsNumber,0).toFixed(1)+'/100':'Chưa đủ bằng chứng hoặc điểm'}
+form.onsubmit=e=>e.preventDefault();form.oninput=e=>{if(e.target.tagName!=='SELECT')record()};side.onchange=group.onchange=restore;
+function show(){const p=platform.value;['a','b'].forEach((id,i)=>{$('#'+id).src='pairs/'+p+'/'+(Boolean(i)===flip()?'app':'r1')+'/'+state.value+'.png'});$('#count').value=(state.selectedIndex+1)+' / '+state.length;delta.hidden=true;$('#diff').textContent='Hiện vùng thay đổi'}
+function fill(){state.replaceChildren();for(const [id,title] of cases[platform.value])state.add(new Option(title,id));show();restore()}
+platform.onchange=fill;who.onchange=()=>{show();restore()};state.onchange=show;for(const i of [-1,1])$(i<0?'#prev':'#next').onclick=()=>{state.selectedIndex=(state.selectedIndex+i+state.length)%state.length;show()};
+const modal=$('dialog');for(const img of document.querySelectorAll('main img')){img.onclick=()=>{$('dialog img').src=img.src;modal.showModal()};img.onkeydown=e=>{if(['Enter',' '].includes(e.key)){e.preventDefault();img.click()}}}modal.onclick=()=>modal.close();
+$('#diff').onclick=async()=>{if(!delta.hidden){show();return}const a=$('#a'),b=$('#b');await Promise.all([a.decode(),b.decode()]);delta.width=a.naturalWidth;delta.height=a.naturalHeight;const ctx=delta.getContext('2d');ctx.drawImage(a,0,0);ctx.globalCompositeOperation='difference';ctx.drawImage(b,0,0);delta.hidden=false;$('#diff').textContent='Ẩn vùng thay đổi';delta.scrollIntoView({block:'nearest'})};
+$('#save').onclick=()=>{const rows=Object.entries(answers).filter(([k])=>k.startsWith(who.value+'/'));if(!rows.length||rows.some(([,r])=>Object.entries(fields).some(([k,max])=>r[k]!=null&&(r[k]<0||r[k]>max)))){msg.value='Phiếu trống hoặc có điểm ngoài giới hạn';return}const a=document.createElement('a');a.download='ASH-W5-'+who.value+'.json';a.href=URL.createObjectURL(new Blob([JSON.stringify({run:'W5-20261214',reviewer:who.value,rows},null,2)],{type:'application/json'}));a.click();setTimeout(()=>URL.revokeObjectURL(a.href),2000)};fill();
+</script></html>

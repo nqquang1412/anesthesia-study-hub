@@ -1,0 +1,2579 @@
+[
+ {
+  "id": "1024x700-light-answered",
+  "state": "answered",
+  "width": 1024,
+  "height": 700,
+  "dpr": 1.0000000149011612,
+  "overflow": 0,
+  "viewport": [
+   1024,
+   700,
+   0,
+   1
+  ],
+  "pdf": null,
+  "dialog": null,
+  "time": "2026-12-14T09:01:06.379Z",
+  "theme": "light",
+  "sha": "3c7f43420b6d961a16ae0db16a879d6a1f792accf2797544ddd8f777824d78d8",
+  "ratings": []
+ },
+ {
+  "id": "1024x700-light-cards",
+  "state": "cards",
+  "width": 1024,
+  "height": 700,
+  "dpr": 1.0000000149011612,
+  "overflow": 0,
+  "viewport": [
+   1024,
+   700,
+   0,
+   1
+  ],
+  "pdf": null,
+  "dialog": null,
+  "time": "2026-12-14T09:02:01.452Z",
+  "theme": "light",
+  "sha": "882dd4a1e91fe7a50bad8244cf2779a27db650380f2361993084df799f065366",
+  "ratings": []
+ },
+ {
+  "id": "1024x700-light-checked",
+  "state": "checked",
+  "width": 1024,
+  "height": 700,
+  "dpr": 1.0000000149011612,
+  "overflow": 0,
+  "viewport": [
+   1024,
+   700,
+   0,
+   1
+  ],
+  "pdf": null,
+  "dialog": null,
+  "time": "2026-12-14T09:01:44.665Z",
+  "theme": "light",
+  "sha": "4ec1fed98970f8293e7a2d6a18ec2474f8bf66c53e27fc2e3ca8d204432450c1",
+  "ratings": []
+ },
+ {
+  "id": "1024x700-light-dashboard",
+  "state": "dashboard",
+  "width": 1024,
+  "height": 700,
+  "dpr": 1.0000000149011612,
+  "overflow": -10,
+  "viewport": [
+   1013.5999755859375,
+   700,
+   0,
+   1
+  ],
+  "pdf": null,
+  "dialog": null,
+  "time": "2026-12-14T09:00:24.716Z",
+  "theme": "light",
+  "sha": "cc4f869fb4976be9f4e7b02628a009ec53b46ba1f053293d4ff88e9116dfff77",
+  "ratings": []
+ },
+ {
+  "id": "1024x700-light-osce",
+  "state": "osce",
+  "width": 1024,
+  "height": 700,
+  "dpr": 1.0000000149011612,
+  "overflow": 0,
+  "viewport": [
+   1024,
+   700,
+   0,
+   1
+  ],
+  "pdf": null,
+  "dialog": null,
+  "time": "2026-12-14T09:01:30.880Z",
+  "theme": "light",
+  "sha": "2313e978e1a72c496e8eb85a745c9283dcd9fb318b693be4d30dc7e9ad69c708",
+  "ratings": []
+ },
+ {
+  "id": "1024x700-light-ratings",
+  "state": "ratings",
+  "width": 1024,
+  "height": 700,
+  "dpr": 1.0000000149011612,
+  "overflow": 0,
+  "viewport": [
+   1024,
+   700,
+   0,
+   1
+  ],
+  "pdf": null,
+  "dialog": null,
+  "time": "2026-12-14T09:02:07.290Z",
+  "theme": "light",
+  "sha": "2f83692b41b9654e614642250a40442cf26cb1ef007a2f5e4ae7546e0c501a46",
+  "ratings": [
+   [
+    "Lại\n10 phút",
+    285,
+    592,
+    150,
+    55,
+    true
+   ],
+   [
+    "Khó\n1 ngày",
+    441,
+    592,
+    150,
+    55,
+    true
+   ],
+   [
+    "Tốt\n3 ngày",
+    596,
+    592,
+    150,
+    55,
+    true
+   ],
+   [
+    "Dễ\n16 ngày",
+    752,
+    592,
+    150,
+    55,
+    true
+   ]
+  ]
+ },
+ {
+  "id": "1024x700-light-reader",
+  "state": "reader",
+  "width": 1024,
+  "height": 700,
+  "dpr": 1.0000000149011612,
+  "overflow": 0,
+  "viewport": [
+   1024,
+   700,
+   0,
+   1
+  ],
+  "pdf": "1",
+  "dialog": null,
+  "time": "2026-12-14T09:00:54.572Z",
+  "theme": "light",
+  "sha": "65fd57778916fdf8767b62288e73d8c82268e7760cb3930f6c7ada8bfa4eb7e5",
+  "ratings": []
+ },
+ {
+  "id": "1024x700-light-settings-general",
+  "state": "settings-general",
+  "width": 1024,
+  "height": 700,
+  "dpr": 1.0000000149011612,
+  "overflow": 0,
+  "viewport": [
+   1024,
+   700,
+   0,
+   1
+  ],
+  "pdf": null,
+  "dialog": null,
+  "time": "2026-12-14T09:00:32.657Z",
+  "theme": "light",
+  "sha": "5a1a580b4b16421fa9e2f5e90a9adc7c8d9acce545249323191cea11909f3bda",
+  "ratings": []
+ },
+ {
+  "id": "1024x700-light-source",
+  "state": "source",
+  "width": 1024,
+  "height": 700,
+  "dpr": 1.0000000149011612,
+  "overflow": 0,
+  "viewport": [
+   1024,
+   700,
+   0,
+   1
+  ],
+  "pdf": "1",
+  "dialog": "split-pane source-sheet",
+  "time": "2026-12-14T09:01:51.426Z",
+  "theme": "light",
+  "sha": "eb352b9f38effbaca7f4014035d59b0f286229ba8ad56d14c07fa88cbd4b79bc",
+  "ratings": []
+ },
+ {
+  "id": "1024x700-light-split",
+  "state": "split",
+  "width": 1024,
+  "height": 700,
+  "dpr": 1.0000000149011612,
+  "overflow": 0,
+  "viewport": [
+   1024,
+   700,
+   0,
+   1
+  ],
+  "pdf": "1",
+  "dialog": "split-pane source-sheet",
+  "time": "2026-12-14T09:01:13.922Z",
+  "theme": "light",
+  "sha": "13fdee399fdc526bf0cc5891de621b606646ea9ac7d46d8a3b1940f7b9cab0a0",
+  "ratings": []
+ },
+ {
+  "id": "1280x820-hybrid-answered",
+  "state": "answered",
+  "width": 1280,
+  "height": 820,
+  "dpr": 1.0000000149011612,
+  "overflow": 0,
+  "viewport": [
+   1280,
+   820,
+   0,
+   1
+  ],
+  "pdf": null,
+  "dialog": null,
+  "time": "2026-12-14T09:01:08.691Z",
+  "theme": "dark",
+  "sha": "197002c3585b0d50ddf2d67bfc54c26da6f7b3852a667fdac6c2d950f17f816d",
+  "ratings": []
+ },
+ {
+  "id": "1280x820-hybrid-cards",
+  "state": "cards",
+  "width": 1280,
+  "height": 820,
+  "dpr": 1.0000000149011612,
+  "overflow": 0,
+  "viewport": [
+   1280,
+   820,
+   0,
+   1
+  ],
+  "pdf": null,
+  "dialog": null,
+  "time": "2026-12-14T09:02:03.560Z",
+  "theme": "dark",
+  "sha": "f3ffa5f2118d567bfc1ff306a22315a9ec5ef4e1fdbc7fc65e387d9245c0aa90",
+  "ratings": []
+ },
+ {
+  "id": "1280x820-hybrid-checked",
+  "state": "checked",
+  "width": 1280,
+  "height": 820,
+  "dpr": 1.0000000149011612,
+  "overflow": 0,
+  "viewport": [
+   1280,
+   820,
+   0,
+   1
+  ],
+  "pdf": null,
+  "dialog": null,
+  "time": "2026-12-14T09:01:46.795Z",
+  "theme": "dark",
+  "sha": "459de70d089f2efd8b227fc23d1e7df93a2a7554982289375c6bc7e14fa60384",
+  "ratings": []
+ },
+ {
+  "id": "1280x820-hybrid-dashboard",
+  "state": "dashboard",
+  "width": 1280,
+  "height": 820,
+  "dpr": 1.0000000149011612,
+  "overflow": 0,
+  "viewport": [
+   1280,
+   820,
+   0,
+   1
+  ],
+  "pdf": null,
+  "dialog": null,
+  "time": "2026-12-14T09:00:26.941Z",
+  "theme": "dark",
+  "sha": "cccdacbd6d910fd84b2a08efcbe17aeade22d5fce359392fc7c054d16d6d2f5c",
+  "ratings": []
+ },
+ {
+  "id": "1280x820-hybrid-osce",
+  "state": "osce",
+  "width": 1280,
+  "height": 820,
+  "dpr": 1.0000000149011612,
+  "overflow": 0,
+  "viewport": [
+   1280,
+   820,
+   0,
+   1
+  ],
+  "pdf": null,
+  "dialog": null,
+  "time": "2026-12-14T09:01:33.095Z",
+  "theme": "dark",
+  "sha": "bcf44c14d04bf3ebf59f6b2a4144374a33bc57cdeb236ce3f204e9608a8a27a9",
+  "ratings": []
+ },
+ {
+  "id": "1280x820-hybrid-ratings",
+  "state": "ratings",
+  "width": 1280,
+  "height": 820,
+  "dpr": 1.0000000149011612,
+  "overflow": 0,
+  "viewport": [
+   1280,
+   820,
+   0,
+   1
+  ],
+  "pdf": null,
+  "dialog": null,
+  "time": "2026-12-14T09:02:09.609Z",
+  "theme": "dark",
+  "sha": "f1d746ec6625f5a7b8a28635cc24459915ebeaf113aa368ea3f25faee056f9c1",
+  "ratings": [
+   [
+    "Lại\n10 phút",
+    290,
+    707,
+    212,
+    55,
+    true
+   ],
+   [
+    "Khó\n1 ngày",
+    507,
+    707,
+    212,
+    55,
+    true
+   ],
+   [
+    "Tốt\n3 ngày",
+    724,
+    707,
+    212,
+    55,
+    true
+   ],
+   [
+    "Dễ\n16 ngày",
+    941,
+    707,
+    212,
+    55,
+    true
+   ]
+  ]
+ },
+ {
+  "id": "1280x820-hybrid-reader",
+  "state": "reader",
+  "width": 1280,
+  "height": 820,
+  "dpr": 1.0000000149011612,
+  "overflow": 0,
+  "viewport": [
+   1280,
+   820,
+   0,
+   1
+  ],
+  "pdf": "1",
+  "dialog": null,
+  "time": "2026-12-14T09:00:56.797Z",
+  "theme": "dark",
+  "sha": "bb00682f9a14f22b1193acb15e05b4293dec0068c18d57a08007cd2d030f0bde",
+  "ratings": []
+ },
+ {
+  "id": "1280x820-hybrid-settings-general",
+  "state": "settings-general",
+  "width": 1280,
+  "height": 820,
+  "dpr": 1.0000000149011612,
+  "overflow": 0,
+  "viewport": [
+   1280,
+   820,
+   0,
+   1
+  ],
+  "pdf": null,
+  "dialog": null,
+  "time": "2026-12-14T09:00:34.781Z",
+  "theme": "dark",
+  "sha": "440e0aae10dc1d6b73be56ca0cb847bf964eb1b05b33edaf1275b7d725a02a4b",
+  "ratings": []
+ },
+ {
+  "id": "1280x820-hybrid-source",
+  "state": "source",
+  "width": 1280,
+  "height": 820,
+  "dpr": 1.0000000149011612,
+  "overflow": 0,
+  "viewport": [
+   1280,
+   820,
+   0,
+   1
+  ],
+  "pdf": "1",
+  "dialog": "split-pane is-docked",
+  "time": "2026-12-14T09:01:53.616Z",
+  "theme": "dark",
+  "sha": "b82d775e10b0093d7f25cd16c6ef4d05ea3cc1a4b60a7d28fa565b763ed7bf77",
+  "ratings": []
+ },
+ {
+  "id": "1280x820-hybrid-split",
+  "state": "split",
+  "width": 1280,
+  "height": 820,
+  "dpr": 1.0000000149011612,
+  "overflow": 0,
+  "viewport": [
+   1280,
+   820,
+   0,
+   1
+  ],
+  "pdf": "1",
+  "dialog": "split-pane is-docked",
+  "time": "2026-12-14T09:01:16.339Z",
+  "theme": "dark",
+  "sha": "5a0401c2caf2373e4b3ea31222cd76c7103d02b65de1e97b9523c881aed1176d",
+  "ratings": []
+ },
+ {
+  "id": "1280x820-light-answered",
+  "state": "answered",
+  "width": 1280,
+  "height": 820,
+  "dpr": 1.0000000149011612,
+  "overflow": 0,
+  "viewport": [
+   1280,
+   820,
+   0,
+   1
+  ],
+  "pdf": null,
+  "dialog": null,
+  "time": "2026-12-14T09:01:04.748Z",
+  "theme": "light",
+  "sha": "593cc5135c8c283d2effc4d674d9284748b9e6664e3daf9324a7e88161f5657f",
+  "ratings": []
+ },
+ {
+  "id": "1280x820-light-browse",
+  "state": "browse",
+  "width": 1280,
+  "height": 820,
+  "dpr": 1.0000000149011612,
+  "overflow": 0,
+  "viewport": [
+   1280,
+   820,
+   0,
+   1
+  ],
+  "pdf": null,
+  "dialog": null,
+  "time": "2026-12-14T09:01:41.267Z",
+  "theme": "light",
+  "sha": "bfe4866de1d5e876ba7eafd5fab47b96191b487361da57f5d2e2006724e69e66",
+  "ratings": []
+ },
+ {
+  "id": "1280x820-light-cards",
+  "state": "cards",
+  "width": 1280,
+  "height": 820,
+  "dpr": 1.0000000149011612,
+  "overflow": 0,
+  "viewport": [
+   1280,
+   820,
+   0,
+   1
+  ],
+  "pdf": null,
+  "dialog": null,
+  "time": "2026-12-14T09:01:59.901Z",
+  "theme": "light",
+  "sha": "7616de2c2a4a01a4ed781b2545754fedbd65621842c279d55a7143886103a61f",
+  "ratings": []
+ },
+ {
+  "id": "1280x820-light-checked",
+  "state": "checked",
+  "width": 1280,
+  "height": 820,
+  "dpr": 1.0000000149011612,
+  "overflow": 0,
+  "viewport": [
+   1280,
+   820,
+   0,
+   1
+  ],
+  "pdf": null,
+  "dialog": "split-pane is-docked",
+  "time": "2026-12-14T09:01:43.120Z",
+  "theme": "light",
+  "sha": "7c46ddd6bb303d98b9b0e7c31819fe3cb4807a931ccbb531c553652a431a4194",
+  "ratings": []
+ },
+ {
+  "id": "1280x820-light-cross-empty",
+  "state": "cross-empty",
+  "width": 1280,
+  "height": 820,
+  "dpr": 1.0000000149011612,
+  "overflow": 0,
+  "viewport": [
+   1280,
+   820,
+   0,
+   1
+  ],
+  "pdf": null,
+  "dialog": "cmd-dialog",
+  "time": "2026-12-14T09:00:41.958Z",
+  "theme": "light",
+  "sha": "78d2d777e94d630f123dc1116615d20f521811b66e8a49755b998c3d59e9b424",
+  "ratings": []
+ },
+ {
+  "id": "1280x820-light-cross-results",
+  "state": "cross-results",
+  "width": 1280,
+  "height": 820,
+  "dpr": 1.0000000149011612,
+  "overflow": 0,
+  "viewport": [
+   1280,
+   820,
+   0,
+   1
+  ],
+  "pdf": null,
+  "dialog": "cmd-dialog",
+  "time": "2026-12-14T09:00:43.999Z",
+  "theme": "light",
+  "sha": "d9e80a3c2cba486c4dc13e673f1bbc714eb6e525bcc14b0aee1f6198f3f5b012",
+  "ratings": []
+ },
+ {
+  "id": "1280x820-light-dashboard",
+  "state": "dashboard",
+  "width": 1280,
+  "height": 820,
+  "dpr": 1.0000000149011612,
+  "overflow": 0,
+  "viewport": [
+   1280,
+   820,
+   0,
+   1
+  ],
+  "pdf": null,
+  "dialog": null,
+  "time": "2026-12-14T09:00:23.074Z",
+  "theme": "light",
+  "sha": "2adb677f5b445bf6bce4483c7449337693ae112a8fedc7009066a32252e85430",
+  "ratings": []
+ },
+ {
+  "id": "1280x820-light-exam-active",
+  "state": "exam-active",
+  "width": 1280,
+  "height": 820,
+  "dpr": 1.0000000149011612,
+  "overflow": 0,
+  "viewport": [
+   1280,
+   820,
+   0,
+   1
+  ],
+  "pdf": null,
+  "dialog": null,
+  "time": "2026-12-14T09:01:22.281Z",
+  "theme": "light",
+  "sha": "d1fb6c66dc9671039cee19b90261b8c50f114fcb63c948b7dc99bd59fee53679",
+  "ratings": []
+ },
+ {
+  "id": "1280x820-light-exam-review",
+  "state": "exam-review",
+  "width": 1280,
+  "height": 820,
+  "dpr": 1.0000000149011612,
+  "overflow": 0,
+  "viewport": [
+   1280,
+   820,
+   0,
+   1
+  ],
+  "pdf": null,
+  "dialog": null,
+  "time": "2026-12-14T09:01:26.632Z",
+  "theme": "light",
+  "sha": "fead8d7b53a9fdbfde9cbe8ffb8120d9a9ca7d18b5e6d5e2658c7982112f2b36",
+  "ratings": []
+ },
+ {
+  "id": "1280x820-light-exam-submit",
+  "state": "exam-submit",
+  "width": 1280,
+  "height": 820,
+  "dpr": 1.0000000149011612,
+  "overflow": 0,
+  "viewport": [
+   1280,
+   820,
+   0,
+   1
+  ],
+  "pdf": null,
+  "dialog": "ash-confirm",
+  "time": "2026-12-14T09:01:24.942Z",
+  "theme": "light",
+  "sha": "0f923c5598bc5b374b009ef07f98473eb0475fadc6a7d59055eac2d77acd1e8c",
+  "ratings": []
+ },
+ {
+  "id": "1280x820-light-formula",
+  "state": "formula",
+  "width": 1280,
+  "height": 820,
+  "dpr": 1.0000000149011612,
+  "overflow": 0,
+  "viewport": [
+   1280,
+   820,
+   0,
+   1
+  ],
+  "pdf": null,
+  "dialog": null,
+  "time": "2026-12-14T09:00:48.293Z",
+  "theme": "light",
+  "sha": "1731092582f27ebfec5399b00eddcd70cf77760a8147ce6b79412ce04ec2b9d7",
+  "ratings": []
+ },
+ {
+  "id": "1280x820-light-handbook",
+  "state": "handbook",
+  "width": 1280,
+  "height": 820,
+  "dpr": 1.0000000149011612,
+  "overflow": 0,
+  "viewport": [
+   1280,
+   820,
+   0,
+   1
+  ],
+  "pdf": null,
+  "dialog": null,
+  "time": "2026-12-14T09:00:47.413Z",
+  "theme": "light",
+  "sha": "ed85c23f0cceb6396ca01a16a5d71ab33c6c29cd748698dcff4a1dfb7bded6ec",
+  "ratings": []
+ },
+ {
+  "id": "1280x820-light-initial",
+  "state": "initial",
+  "width": 1280,
+  "height": 820,
+  "dpr": 1.0000000149011612,
+  "overflow": 0,
+  "viewport": [
+   1280,
+   820,
+   0,
+   1
+  ],
+  "pdf": null,
+  "dialog": null,
+  "time": "2026-12-14T09:00:19.794Z",
+  "theme": "light",
+  "sha": "71816ccb539ffceb67779949a5e629aa865d00ae2c575c860fc4aeb7e34a1464",
+  "ratings": []
+ },
+ {
+  "id": "1280x820-light-library-search",
+  "state": "library-search",
+  "width": 1280,
+  "height": 820,
+  "dpr": 1.0000000149011612,
+  "overflow": 0,
+  "viewport": [
+   1280,
+   820,
+   0,
+   1
+  ],
+  "pdf": "4",
+  "dialog": null,
+  "time": "2026-12-14T09:00:59.495Z",
+  "theme": "light",
+  "sha": "3a1376c808d83f4df63d4012a74b7497877399ba187a0c703b8829613e6a67f6",
+  "ratings": []
+ },
+ {
+  "id": "1280x820-light-osce-paused",
+  "state": "osce-paused",
+  "width": 1280,
+  "height": 820,
+  "dpr": 1.0000000149011612,
+  "overflow": 0,
+  "viewport": [
+   1280,
+   820,
+   0,
+   1
+  ],
+  "pdf": null,
+  "dialog": null,
+  "time": "2026-12-14T09:01:35.566Z",
+  "theme": "light",
+  "sha": "c6407b2239d0601770c05d23f68036d41391eb325e104c038728587418010988",
+  "ratings": []
+ },
+ {
+  "id": "1280x820-light-osce-practice",
+  "state": "osce-practice",
+  "width": 1280,
+  "height": 820,
+  "dpr": 1.0000000149011612,
+  "overflow": 0,
+  "viewport": [
+   1280,
+   820,
+   0,
+   1
+  ],
+  "pdf": null,
+  "dialog": null,
+  "time": "2026-12-14T09:01:34.600Z",
+  "theme": "light",
+  "sha": "3c02bd746fefd47981de8edd20d8437788eb9413295cebb85bc6f59e0e50757a",
+  "ratings": []
+ },
+ {
+  "id": "1280x820-light-osce",
+  "state": "osce",
+  "width": 1280,
+  "height": 820,
+  "dpr": 1.0000000149011612,
+  "overflow": 0,
+  "viewport": [
+   1280,
+   820,
+   0,
+   1
+  ],
+  "pdf": null,
+  "dialog": null,
+  "time": "2026-12-14T09:01:29.319Z",
+  "theme": "light",
+  "sha": "ee6e47f7d45fd793085e954a90795bd151323251852a6fb1bf63130d0266fa91",
+  "ratings": []
+ },
+ {
+  "id": "1280x820-light-palette-empty",
+  "state": "palette-empty",
+  "width": 1280,
+  "height": 820,
+  "dpr": 1.0000000149011612,
+  "overflow": 0,
+  "viewport": [
+   1280,
+   820,
+   0,
+   1
+  ],
+  "pdf": null,
+  "dialog": "cmd-dialog",
+  "time": "2026-12-14T09:00:39.386Z",
+  "theme": "light",
+  "sha": "abba5ac8e10ecefa8c1a4a301eedc11f3b79a97afeeab952a7f51b28a5d14a9a",
+  "ratings": []
+ },
+ {
+  "id": "1280x820-light-palette-query",
+  "state": "palette-query",
+  "width": 1280,
+  "height": 820,
+  "dpr": 1.0000000149011612,
+  "overflow": 0,
+  "viewport": [
+   1280,
+   820,
+   0,
+   1
+  ],
+  "pdf": null,
+  "dialog": "cmd-dialog",
+  "time": "2026-12-14T09:00:40.677Z",
+  "theme": "light",
+  "sha": "111b576603971f4cbc93bd8c6d347966202f2939399b7837e22a4b28d46b5185",
+  "ratings": []
+ },
+ {
+  "id": "1280x820-light-question",
+  "state": "question",
+  "width": 1280,
+  "height": 820,
+  "dpr": 1.0000000149011612,
+  "overflow": 0,
+  "viewport": [
+   1280,
+   820,
+   0,
+   1
+  ],
+  "pdf": null,
+  "dialog": null,
+  "time": "2026-12-14T09:01:02.366Z",
+  "theme": "light",
+  "sha": "7f8190990653e9ddb18905731f99aebf4351f8f82bac31a0e33d91b470cdd6df",
+  "ratings": []
+ },
+ {
+  "id": "1280x820-light-ratings",
+  "state": "ratings",
+  "width": 1280,
+  "height": 820,
+  "dpr": 1.0000000149011612,
+  "overflow": 0,
+  "viewport": [
+   1280,
+   820,
+   0,
+   1
+  ],
+  "pdf": null,
+  "dialog": null,
+  "time": "2026-12-14T09:02:05.711Z",
+  "theme": "light",
+  "sha": "709d8795557aabbfc246bd2f09f0dcdd963dffa15707e6dc43b15923eb0cd549",
+  "ratings": [
+   [
+    "Lại\n10 phút",
+    290,
+    707,
+    212,
+    55,
+    true
+   ],
+   [
+    "Khó\n1 ngày",
+    507,
+    707,
+    212,
+    55,
+    true
+   ],
+   [
+    "Tốt\n3 ngày",
+    724,
+    707,
+    212,
+    55,
+    true
+   ],
+   [
+    "Dễ\n16 ngày",
+    941,
+    707,
+    212,
+    55,
+    true
+   ]
+  ]
+ },
+ {
+  "id": "1280x820-light-reader",
+  "state": "reader",
+  "width": 1280,
+  "height": 820,
+  "dpr": 1.0000000149011612,
+  "overflow": 0,
+  "viewport": [
+   1280,
+   820,
+   0,
+   1
+  ],
+  "pdf": "1",
+  "dialog": null,
+  "time": "2026-12-14T09:00:52.959Z",
+  "theme": "light",
+  "sha": "19528eaf48975c09b08be919dfccbe91285446998ffdb50af6c119e29334d2b8",
+  "ratings": []
+ },
+ {
+  "id": "1280x820-light-resources",
+  "state": "resources",
+  "width": 1280,
+  "height": 820,
+  "dpr": 1.0000000149011612,
+  "overflow": 0,
+  "viewport": [
+   1280,
+   820,
+   0,
+   1
+  ],
+  "pdf": null,
+  "dialog": null,
+  "time": "2026-12-14T09:01:28.438Z",
+  "theme": "light",
+  "sha": "0016d68b4ae07dd98ac3d87004163828182db1add58b357bb7dcd41de77b8134",
+  "ratings": []
+ },
+ {
+  "id": "1280x820-light-selected",
+  "state": "selected",
+  "width": 1280,
+  "height": 820,
+  "dpr": 1.0000000149011612,
+  "overflow": 0,
+  "viewport": [
+   1280,
+   820,
+   0,
+   1
+  ],
+  "pdf": null,
+  "dialog": null,
+  "time": "2026-12-14T09:01:03.243Z",
+  "theme": "light",
+  "sha": "31b8a3fd978f11f44b7b32c36a474d24e4f1847a773713544ad2fb29a4404fc3",
+  "ratings": []
+ },
+ {
+  "id": "1280x820-light-settings-content",
+  "state": "settings-content",
+  "width": 1280,
+  "height": 820,
+  "dpr": 1.0000000149011612,
+  "overflow": 0,
+  "viewport": [
+   1280,
+   820,
+   0,
+   1
+  ],
+  "pdf": null,
+  "dialog": null,
+  "time": "2026-12-14T09:00:36.152Z",
+  "theme": "light",
+  "sha": "d87ad190dada8c779454423e58b8893a4e5ec5334da833df580385b685b8ed20",
+  "ratings": []
+ },
+ {
+  "id": "1280x820-light-settings-diagnostics",
+  "state": "settings-diagnostics",
+  "width": 1280,
+  "height": 820,
+  "dpr": 1.0000000149011612,
+  "overflow": 0,
+  "viewport": [
+   1280,
+   820,
+   0,
+   1
+  ],
+  "pdf": null,
+  "dialog": null,
+  "time": "2026-12-14T09:00:37.905Z",
+  "theme": "light",
+  "sha": "d6c8bfe2ddccf4a92dbe42c1abf6499b0ef953cc8d772d64cbd805f13c96a3cb",
+  "ratings": []
+ },
+ {
+  "id": "1280x820-light-settings-general",
+  "state": "settings-general",
+  "width": 1280,
+  "height": 820,
+  "dpr": 1.0000000149011612,
+  "overflow": 0,
+  "viewport": [
+   1280,
+   820,
+   0,
+   1
+  ],
+  "pdf": null,
+  "dialog": null,
+  "time": "2026-12-14T09:00:31.105Z",
+  "theme": "light",
+  "sha": "5c72f0b407b6d7a9bf3387318a62a99a46f999ec9d5d1a86a31032d80fe4b381",
+  "ratings": []
+ },
+ {
+  "id": "1280x820-light-settings-sync",
+  "state": "settings-sync",
+  "width": 1280,
+  "height": 820,
+  "dpr": 1.0000000149011612,
+  "overflow": 0,
+  "viewport": [
+   1280,
+   820,
+   0,
+   1
+  ],
+  "pdf": null,
+  "dialog": null,
+  "time": "2026-12-14T09:00:37.031Z",
+  "theme": "light",
+  "sha": "952590da1d016a541d8e9826cdb3da6e21b2b55c67da650cbcd368046a160cc1",
+  "ratings": []
+ },
+ {
+  "id": "1280x820-light-setup-bottom",
+  "state": "setup-bottom",
+  "width": 1280,
+  "height": 820,
+  "dpr": 1.0000000149011612,
+  "overflow": 0,
+  "viewport": [
+   1280,
+   820,
+   0,
+   1
+  ],
+  "pdf": null,
+  "dialog": null,
+  "time": "2026-12-14T09:00:29.647Z",
+  "theme": "light",
+  "sha": "960af97d4aa05b469c263692fb6a84310d397a822fb1ffefe52ba54e88c76db3",
+  "ratings": []
+ },
+ {
+  "id": "1280x820-light-setup-scrolled",
+  "state": "setup-scrolled",
+  "width": 1280,
+  "height": 820,
+  "dpr": 1.0000000149011612,
+  "overflow": 0,
+  "viewport": [
+   1280,
+   820,
+   0,
+   1
+  ],
+  "pdf": null,
+  "dialog": null,
+  "time": "2026-12-14T09:00:29.124Z",
+  "theme": "light",
+  "sha": "ae83c902f1f1cfa5a9931749a75a8a5038672227c57dc44f6f65bb3e2000fc20",
+  "ratings": []
+ },
+ {
+  "id": "1280x820-light-setup",
+  "state": "setup",
+  "width": 1280,
+  "height": 820,
+  "dpr": 1.0000000149011612,
+  "overflow": 0,
+  "viewport": [
+   1280,
+   820,
+   0,
+   1
+  ],
+  "pdf": null,
+  "dialog": null,
+  "time": "2026-12-14T09:00:28.597Z",
+  "theme": "light",
+  "sha": "475a7aff62c7302230f32e9977aab364d342a1b8de4723196964d023ddfd2169",
+  "ratings": []
+ },
+ {
+  "id": "1280x820-light-shelf",
+  "state": "shelf",
+  "width": 1280,
+  "height": 820,
+  "dpr": 1.0000000149011612,
+  "overflow": 0,
+  "viewport": [
+   1280,
+   820,
+   0,
+   1
+  ],
+  "pdf": null,
+  "dialog": null,
+  "time": "2026-12-14T09:00:51.497Z",
+  "theme": "light",
+  "sha": "39435e390e6c1818e401a818871cc679449aa291a4dc0de5c1d5c7788a932971",
+  "ratings": []
+ },
+ {
+  "id": "1280x820-light-source",
+  "state": "source",
+  "width": 1280,
+  "height": 820,
+  "dpr": 1.0000000149011612,
+  "overflow": 0,
+  "viewport": [
+   1280,
+   820,
+   0,
+   1
+  ],
+  "pdf": "1",
+  "dialog": "split-pane is-docked",
+  "time": "2026-12-14T09:01:49.822Z",
+  "theme": "light",
+  "sha": "05882b611e1facd42c095930f94abf960448e536ee218e864e6ecd7cec92b79a",
+  "ratings": []
+ },
+ {
+  "id": "1280x820-light-split",
+  "state": "split",
+  "width": 1280,
+  "height": 820,
+  "dpr": 1.0000000149011612,
+  "overflow": 0,
+  "viewport": [
+   1280,
+   820,
+   0,
+   1
+  ],
+  "pdf": "1",
+  "dialog": "split-pane is-docked",
+  "time": "2026-12-14T09:01:12.115Z",
+  "theme": "light",
+  "sha": "8bcad4a4ba13d1ba4250514d72b061bb70a067c6112724007de9b8478e602ac2",
+  "ratings": []
+ },
+ {
+  "id": "1280x820-uniform-answered",
+  "state": "answered",
+  "width": 1280,
+  "height": 820,
+  "dpr": 1.0000000149011612,
+  "overflow": 0,
+  "viewport": [
+   1280,
+   820,
+   0,
+   1
+  ],
+  "pdf": null,
+  "dialog": null,
+  "time": "2026-12-14T09:01:09.235Z",
+  "theme": "dark",
+  "sha": "2fe7c419af71691f69fc12fc1e00ecf84d9ca644a7a3dd377ce43a2d97f2c81f",
+  "ratings": []
+ },
+ {
+  "id": "1280x820-uniform-cards",
+  "state": "cards",
+  "width": 1280,
+  "height": 820,
+  "dpr": 1.0000000149011612,
+  "overflow": 0,
+  "viewport": [
+   1280,
+   820,
+   0,
+   1
+  ],
+  "pdf": null,
+  "dialog": null,
+  "time": "2026-12-14T09:02:04.078Z",
+  "theme": "dark",
+  "sha": "f3ffa5f2118d567bfc1ff306a22315a9ec5ef4e1fdbc7fc65e387d9245c0aa90",
+  "ratings": []
+ },
+ {
+  "id": "1280x820-uniform-checked",
+  "state": "checked",
+  "width": 1280,
+  "height": 820,
+  "dpr": 1.0000000149011612,
+  "overflow": 0,
+  "viewport": [
+   1280,
+   820,
+   0,
+   1
+  ],
+  "pdf": null,
+  "dialog": null,
+  "time": "2026-12-14T09:01:47.316Z",
+  "theme": "dark",
+  "sha": "df35b6f2068b5a741d14160db64cc12c41e4f9a68c3677aa45d18effe6ca21a7",
+  "ratings": []
+ },
+ {
+  "id": "1280x820-uniform-dashboard",
+  "state": "dashboard",
+  "width": 1280,
+  "height": 820,
+  "dpr": 1.0000000149011612,
+  "overflow": 0,
+  "viewport": [
+   1280,
+   820,
+   0,
+   1
+  ],
+  "pdf": null,
+  "dialog": null,
+  "time": "2026-12-14T09:00:27.467Z",
+  "theme": "dark",
+  "sha": "cccdacbd6d910fd84b2a08efcbe17aeade22d5fce359392fc7c054d16d6d2f5c",
+  "ratings": []
+ },
+ {
+  "id": "1280x820-uniform-osce",
+  "state": "osce",
+  "width": 1280,
+  "height": 820,
+  "dpr": 1.0000000149011612,
+  "overflow": 0,
+  "viewport": [
+   1280,
+   820,
+   0,
+   1
+  ],
+  "pdf": null,
+  "dialog": null,
+  "time": "2026-12-14T09:01:33.624Z",
+  "theme": "dark",
+  "sha": "94e91971d5e1569a94c6da5d2450107b49ef81a91fcf2de2120b16db2bdaa3ce",
+  "ratings": []
+ },
+ {
+  "id": "1280x820-uniform-ratings",
+  "state": "ratings",
+  "width": 1280,
+  "height": 820,
+  "dpr": 1.0000000149011612,
+  "overflow": 0,
+  "viewport": [
+   1280,
+   820,
+   0,
+   1
+  ],
+  "pdf": null,
+  "dialog": null,
+  "time": "2026-12-14T09:02:10.145Z",
+  "theme": "dark",
+  "sha": "f1d746ec6625f5a7b8a28635cc24459915ebeaf113aa368ea3f25faee056f9c1",
+  "ratings": [
+   [
+    "Lại\n10 phút",
+    290,
+    707,
+    212,
+    55,
+    true
+   ],
+   [
+    "Khó\n1 ngày",
+    507,
+    707,
+    212,
+    55,
+    true
+   ],
+   [
+    "Tốt\n3 ngày",
+    724,
+    707,
+    212,
+    55,
+    true
+   ],
+   [
+    "Dễ\n16 ngày",
+    941,
+    707,
+    212,
+    55,
+    true
+   ]
+  ]
+ },
+ {
+  "id": "1280x820-uniform-reader",
+  "state": "reader",
+  "width": 1280,
+  "height": 820,
+  "dpr": 1.0000000149011612,
+  "overflow": 0,
+  "viewport": [
+   1280,
+   820,
+   0,
+   1
+  ],
+  "pdf": "1",
+  "dialog": null,
+  "time": "2026-12-14T09:00:57.334Z",
+  "theme": "dark",
+  "sha": "2f7bd11047f80f22e2974932ed68e19c5883fb9849b4873d40014e9383a99de9",
+  "ratings": []
+ },
+ {
+  "id": "1280x820-uniform-settings-general",
+  "state": "settings-general",
+  "width": 1280,
+  "height": 820,
+  "dpr": 1.0000000149011612,
+  "overflow": 0,
+  "viewport": [
+   1280,
+   820,
+   0,
+   1
+  ],
+  "pdf": null,
+  "dialog": null,
+  "time": "2026-12-14T09:00:35.294Z",
+  "theme": "dark",
+  "sha": "440e0aae10dc1d6b73be56ca0cb847bf964eb1b05b33edaf1275b7d725a02a4b",
+  "ratings": []
+ },
+ {
+  "id": "1280x820-uniform-source",
+  "state": "source",
+  "width": 1280,
+  "height": 820,
+  "dpr": 1.0000000149011612,
+  "overflow": 0,
+  "viewport": [
+   1280,
+   820,
+   0,
+   1
+  ],
+  "pdf": "1",
+  "dialog": "split-pane is-docked",
+  "time": "2026-12-14T09:01:54.145Z",
+  "theme": "dark",
+  "sha": "61d6e4f10b892525d4d15c289889355a7744e67f778b2eca37449eaa61b25347",
+  "ratings": []
+ },
+ {
+  "id": "1280x820-uniform-split",
+  "state": "split",
+  "width": 1280,
+  "height": 820,
+  "dpr": 1.0000000149011612,
+  "overflow": 0,
+  "viewport": [
+   1280,
+   820,
+   0,
+   1
+  ],
+  "pdf": "1",
+  "dialog": "split-pane is-docked",
+  "time": "2026-12-14T09:01:16.912Z",
+  "theme": "dark",
+  "sha": "0ea54d4bb5f9c3e74616b2b7d06a8494e0c5a4fda363b5404c8e38980d392265",
+  "ratings": []
+ },
+ {
+  "id": "1366x768-light-answered",
+  "state": "answered",
+  "width": 1366,
+  "height": 768,
+  "dpr": 1.0000000149011612,
+  "overflow": 0,
+  "viewport": [
+   1366.4000244140625,
+   768,
+   0,
+   1
+  ],
+  "pdf": null,
+  "dialog": null,
+  "time": "2026-12-14T09:01:06.909Z",
+  "theme": "light",
+  "sha": "0c74719dd4ca4a8f6ae59e459a010673fa5cb134d6e9ec07050c6a146485a1ba",
+  "ratings": []
+ },
+ {
+  "id": "1366x768-light-cards",
+  "state": "cards",
+  "width": 1366,
+  "height": 768,
+  "dpr": 1.0000000149011612,
+  "overflow": 0,
+  "viewport": [
+   1366.4000244140625,
+   768,
+   0,
+   1
+  ],
+  "pdf": null,
+  "dialog": null,
+  "time": "2026-12-14T09:02:01.975Z",
+  "theme": "light",
+  "sha": "73c92c169527f6f9c39f9a888198a7f8ab3c16e44c024470409634a1b5855e93",
+  "ratings": []
+ },
+ {
+  "id": "1366x768-light-checked",
+  "state": "checked",
+  "width": 1366,
+  "height": 768,
+  "dpr": 1.0000000149011612,
+  "overflow": 0,
+  "viewport": [
+   1366.4000244140625,
+   768,
+   0,
+   1
+  ],
+  "pdf": null,
+  "dialog": null,
+  "time": "2026-12-14T09:01:45.206Z",
+  "theme": "light",
+  "sha": "fb1504a23e9557f61521cbd50ea371adb3166b72abb8bfec85bafba2966e790e",
+  "ratings": []
+ },
+ {
+  "id": "1366x768-light-dashboard",
+  "state": "dashboard",
+  "width": 1366,
+  "height": 768,
+  "dpr": 1.0000000149011612,
+  "overflow": 0,
+  "viewport": [
+   1366.4000244140625,
+   768,
+   0,
+   1
+  ],
+  "pdf": null,
+  "dialog": null,
+  "time": "2026-12-14T09:00:25.256Z",
+  "theme": "light",
+  "sha": "68a9d2ce31bffeaca03d0f7427c99ea6fec53455b21cd34784e1937bbbdf57a1",
+  "ratings": []
+ },
+ {
+  "id": "1366x768-light-osce",
+  "state": "osce",
+  "width": 1366,
+  "height": 768,
+  "dpr": 1.0000000149011612,
+  "overflow": 0,
+  "viewport": [
+   1366.4000244140625,
+   768,
+   0,
+   1
+  ],
+  "pdf": null,
+  "dialog": null,
+  "time": "2026-12-14T09:01:31.442Z",
+  "theme": "light",
+  "sha": "231749b869cf180aa112a27786e3f715d90d4bd953fc7eae5a58dcb0ad64c1da",
+  "ratings": []
+ },
+ {
+  "id": "1366x768-light-ratings",
+  "state": "ratings",
+  "width": 1366,
+  "height": 768,
+  "dpr": 1.0000000149011612,
+  "overflow": 0,
+  "viewport": [
+   1366.4000244140625,
+   768,
+   0,
+   1
+  ],
+  "pdf": null,
+  "dialog": null,
+  "time": "2026-12-14T09:02:07.828Z",
+  "theme": "light",
+  "sha": "00f842ef32a02b20d1d8183e6f39d625082e176ad455e50ab3809c5687b275bd",
+  "ratings": [
+   [
+    "Lại\n10 phút",
+    291,
+    654,
+    233,
+    55,
+    true
+   ],
+   [
+    "Khó\n1 ngày",
+    529,
+    654,
+    233,
+    55,
+    true
+   ],
+   [
+    "Tốt\n3 ngày",
+    767,
+    654,
+    233,
+    55,
+    true
+   ],
+   [
+    "Dễ\n16 ngày",
+    1006,
+    654,
+    233,
+    55,
+    true
+   ]
+  ]
+ },
+ {
+  "id": "1366x768-light-reader",
+  "state": "reader",
+  "width": 1366,
+  "height": 768,
+  "dpr": 1.0000000149011612,
+  "overflow": 0,
+  "viewport": [
+   1366.4000244140625,
+   768,
+   0,
+   1
+  ],
+  "pdf": "1",
+  "dialog": null,
+  "time": "2026-12-14T09:00:55.112Z",
+  "theme": "light",
+  "sha": "35fde2c622d51799c9e1db0656cb06e4a2e9d450a016cac11087c29106d57584",
+  "ratings": []
+ },
+ {
+  "id": "1366x768-light-settings-general",
+  "state": "settings-general",
+  "width": 1366,
+  "height": 768,
+  "dpr": 1.0000000149011612,
+  "overflow": 0,
+  "viewport": [
+   1366.4000244140625,
+   768,
+   0,
+   1
+  ],
+  "pdf": null,
+  "dialog": null,
+  "time": "2026-12-14T09:00:33.201Z",
+  "theme": "light",
+  "sha": "2598d7b72ef3cca2dc9b8309fca699b25bf2b1b593571895c41d9c67e08cf7b9",
+  "ratings": []
+ },
+ {
+  "id": "1366x768-light-source",
+  "state": "source",
+  "width": 1366,
+  "height": 768,
+  "dpr": 1.0000000149011612,
+  "overflow": 0,
+  "viewport": [
+   1366.4000244140625,
+   768,
+   0,
+   1
+  ],
+  "pdf": "1",
+  "dialog": "split-pane is-docked",
+  "time": "2026-12-14T09:01:51.967Z",
+  "theme": "light",
+  "sha": "835400979bba225009f9ed52d74071503db107f55d28adbef03850464c964d84",
+  "ratings": []
+ },
+ {
+  "id": "1366x768-light-split",
+  "state": "split",
+  "width": 1366,
+  "height": 768,
+  "dpr": 1.0000000149011612,
+  "overflow": 0,
+  "viewport": [
+   1366.4000244140625,
+   768,
+   0,
+   1
+  ],
+  "pdf": "1",
+  "dialog": "split-pane is-docked",
+  "time": "2026-12-14T09:01:14.589Z",
+  "theme": "light",
+  "sha": "4db2b9ba54a0462449c5077aa8251ec5a8fcda5cee3857bdc567b51f735a4132",
+  "ratings": []
+ },
+ {
+  "id": "1440x900-light-answered",
+  "state": "answered",
+  "width": 1440,
+  "height": 900,
+  "dpr": 1.0000000149011612,
+  "overflow": 0,
+  "viewport": [
+   1440,
+   900,
+   0,
+   1
+  ],
+  "pdf": null,
+  "dialog": null,
+  "time": "2026-12-14T09:01:07.485Z",
+  "theme": "light",
+  "sha": "03b3b6e7b922932a639f647b5cf462bcb18e4bc81eea3aee04ae8aef309495f7",
+  "ratings": []
+ },
+ {
+  "id": "1440x900-light-cards",
+  "state": "cards",
+  "width": 1440,
+  "height": 900,
+  "dpr": 1.0000000149011612,
+  "overflow": 0,
+  "viewport": [
+   1440,
+   900,
+   0,
+   1
+  ],
+  "pdf": null,
+  "dialog": null,
+  "time": "2026-12-14T09:02:02.511Z",
+  "theme": "light",
+  "sha": "c576a288a382f7a67e113f73a181c6962037e05092f4cce77d73ee89feee7498",
+  "ratings": []
+ },
+ {
+  "id": "1440x900-light-checked",
+  "state": "checked",
+  "width": 1440,
+  "height": 900,
+  "dpr": 1.0000000149011612,
+  "overflow": 0,
+  "viewport": [
+   1440,
+   900,
+   0,
+   1
+  ],
+  "pdf": null,
+  "dialog": null,
+  "time": "2026-12-14T09:01:45.720Z",
+  "theme": "light",
+  "sha": "029b0039ce0b45619ae5db0ee6f6805f7baf530448226df8ce93ab2b2aa1f8f1",
+  "ratings": []
+ },
+ {
+  "id": "1440x900-light-dashboard",
+  "state": "dashboard",
+  "width": 1440,
+  "height": 900,
+  "dpr": 1.0000000149011612,
+  "overflow": 0,
+  "viewport": [
+   1440,
+   900,
+   0,
+   1
+  ],
+  "pdf": null,
+  "dialog": null,
+  "time": "2026-12-14T09:00:25.783Z",
+  "theme": "light",
+  "sha": "ab39f7c08d7a9eadc1d854db1c9bb4ee8626162a4a2012c46ee2a6a2ca019123",
+  "ratings": []
+ },
+ {
+  "id": "1440x900-light-osce",
+  "state": "osce",
+  "width": 1440,
+  "height": 900,
+  "dpr": 1.0000000149011612,
+  "overflow": 0,
+  "viewport": [
+   1440,
+   900,
+   0,
+   1
+  ],
+  "pdf": null,
+  "dialog": null,
+  "time": "2026-12-14T09:01:31.981Z",
+  "theme": "light",
+  "sha": "dcba2f1b2af4daccc173f0f8bf164a662b95433c6c11414cd8e5131c03d4fdc9",
+  "ratings": []
+ },
+ {
+  "id": "1440x900-light-ratings",
+  "state": "ratings",
+  "width": 1440,
+  "height": 900,
+  "dpr": 1.0000000149011612,
+  "overflow": 0,
+  "viewport": [
+   1440,
+   900,
+   0,
+   1
+  ],
+  "pdf": null,
+  "dialog": null,
+  "time": "2026-12-14T09:02:08.358Z",
+  "theme": "light",
+  "sha": "0309e28e8a37d3c685d19fe977d7def7b1d84710be625f873064f626dc3241c3",
+  "ratings": [
+   [
+    "Lại\n10 phút",
+    315,
+    786,
+    240,
+    55,
+    true
+   ],
+   [
+    "Khó\n1 ngày",
+    559,
+    786,
+    240,
+    55,
+    true
+   ],
+   [
+    "Tốt\n3 ngày",
+    804,
+    786,
+    240,
+    55,
+    true
+   ],
+   [
+    "Dễ\n16 ngày",
+    1049,
+    786,
+    240,
+    55,
+    true
+   ]
+  ]
+ },
+ {
+  "id": "1440x900-light-reader",
+  "state": "reader",
+  "width": 1440,
+  "height": 900,
+  "dpr": 1.0000000149011612,
+  "overflow": 0,
+  "viewport": [
+   1440,
+   900,
+   0,
+   1
+  ],
+  "pdf": "1",
+  "dialog": null,
+  "time": "2026-12-14T09:00:55.648Z",
+  "theme": "light",
+  "sha": "abfeb2650f062d8ef766ca705fad2a1eb4b3671077f92f45cac263170cfe54f3",
+  "ratings": []
+ },
+ {
+  "id": "1440x900-light-settings-general",
+  "state": "settings-general",
+  "width": 1440,
+  "height": 900,
+  "dpr": 1.0000000149011612,
+  "overflow": 0,
+  "viewport": [
+   1440,
+   900,
+   0,
+   1
+  ],
+  "pdf": null,
+  "dialog": null,
+  "time": "2026-12-14T09:00:33.730Z",
+  "theme": "light",
+  "sha": "d49878f578f41f22add0fb7c2d9f9e2de10e0baabd557936a9580b74c92782eb",
+  "ratings": []
+ },
+ {
+  "id": "1440x900-light-source",
+  "state": "source",
+  "width": 1440,
+  "height": 900,
+  "dpr": 1.0000000149011612,
+  "overflow": 0,
+  "viewport": [
+   1440,
+   900,
+   0,
+   1
+  ],
+  "pdf": "1",
+  "dialog": "split-pane is-docked",
+  "time": "2026-12-14T09:01:52.486Z",
+  "theme": "light",
+  "sha": "3d8e25105537dcaacfb00fb32e4bfa23db46bfdac915827e5deaa53322db5d1b",
+  "ratings": []
+ },
+ {
+  "id": "1440x900-light-split",
+  "state": "split",
+  "width": 1440,
+  "height": 900,
+  "dpr": 1.0000000149011612,
+  "overflow": 0,
+  "viewport": [
+   1440,
+   900,
+   0,
+   1
+  ],
+  "pdf": "1",
+  "dialog": "split-pane is-docked",
+  "time": "2026-12-14T09:01:15.159Z",
+  "theme": "light",
+  "sha": "f5642c7b28e73c07691ad5f256cdce773232914d3916d176a2d37f3abe0885b6",
+  "ratings": []
+ },
+ {
+  "id": "2048x1104-light-answered",
+  "state": "answered",
+  "width": 2048,
+  "height": 1104,
+  "dpr": 1.0000000149011612,
+  "overflow": 0,
+  "viewport": [
+   2048,
+   1104,
+   0,
+   1
+  ],
+  "pdf": null,
+  "dialog": null,
+  "time": "2026-12-14T09:01:08.111Z",
+  "theme": "light",
+  "sha": "d614e14b009f04b1c87c7b5c5aa7e3c993ea08198bb85bde5c6f765f781c8dd1",
+  "ratings": []
+ },
+ {
+  "id": "2048x1104-light-cards",
+  "state": "cards",
+  "width": 2048,
+  "height": 1104,
+  "dpr": 1.0000000149011612,
+  "overflow": 0,
+  "viewport": [
+   2048,
+   1104,
+   0,
+   1
+  ],
+  "pdf": null,
+  "dialog": null,
+  "time": "2026-12-14T09:02:03.040Z",
+  "theme": "light",
+  "sha": "26381afaaf1432dedcdf0c587805f49a5b018751147aaa86dbfd86b0d85a4004",
+  "ratings": []
+ },
+ {
+  "id": "2048x1104-light-checked",
+  "state": "checked",
+  "width": 2048,
+  "height": 1104,
+  "dpr": 1.0000000149011612,
+  "overflow": 0,
+  "viewport": [
+   2048,
+   1104,
+   0,
+   1
+  ],
+  "pdf": null,
+  "dialog": null,
+  "time": "2026-12-14T09:01:46.262Z",
+  "theme": "light",
+  "sha": "0e56a7a3838a11b1ffda5f06595682c471cefc223f567f53c2ad3a06cbb68643",
+  "ratings": []
+ },
+ {
+  "id": "2048x1104-light-dashboard",
+  "state": "dashboard",
+  "width": 2048,
+  "height": 1104,
+  "dpr": 1.0000000149011612,
+  "overflow": 0,
+  "viewport": [
+   2048,
+   1104,
+   0,
+   1
+  ],
+  "pdf": null,
+  "dialog": null,
+  "time": "2026-12-14T09:00:26.399Z",
+  "theme": "light",
+  "sha": "42bd68258bdfb88e4ee17d648d434a13eb26c6a81c4f34ec81cd6d11c5ca49fd",
+  "ratings": []
+ },
+ {
+  "id": "2048x1104-light-osce",
+  "state": "osce",
+  "width": 2048,
+  "height": 1104,
+  "dpr": 1.0000000149011612,
+  "overflow": 0,
+  "viewport": [
+   2048,
+   1104,
+   0,
+   1
+  ],
+  "pdf": null,
+  "dialog": null,
+  "time": "2026-12-14T09:01:32.544Z",
+  "theme": "light",
+  "sha": "1a88c2e984d18abb622ae0faf3cde86cbc0bea737f51d5c1b4a1433413e4c419",
+  "ratings": []
+ },
+ {
+  "id": "2048x1104-light-ratings",
+  "state": "ratings",
+  "width": 2048,
+  "height": 1104,
+  "dpr": 1.0000000149011612,
+  "overflow": 0,
+  "viewport": [
+   2048,
+   1104,
+   0,
+   1
+  ],
+  "pdf": null,
+  "dialog": null,
+  "time": "2026-12-14T09:02:08.990Z",
+  "theme": "light",
+  "sha": "d0918db8f4c828ab3a1cd78d545bc358b11648e41eb4583e56a08ace0f4a0c00",
+  "ratings": [
+   [
+    "Lại\n10 phút",
+    619,
+    990,
+    240,
+    55,
+    true
+   ],
+   [
+    "Khó\n1 ngày",
+    863,
+    990,
+    240,
+    55,
+    true
+   ],
+   [
+    "Tốt\n3 ngày",
+    1108,
+    990,
+    240,
+    55,
+    true
+   ],
+   [
+    "Dễ\n16 ngày",
+    1353,
+    990,
+    240,
+    55,
+    true
+   ]
+  ]
+ },
+ {
+  "id": "2048x1104-light-reader",
+  "state": "reader",
+  "width": 2048,
+  "height": 1104,
+  "dpr": 1.0000000149011612,
+  "overflow": 0,
+  "viewport": [
+   2048,
+   1104,
+   0,
+   1
+  ],
+  "pdf": "1",
+  "dialog": null,
+  "time": "2026-12-14T09:00:56.254Z",
+  "theme": "light",
+  "sha": "048ce3de70f36d76356575a10a009e753a1f07ee91d78b4d3ce9ff54554cb316",
+  "ratings": []
+ },
+ {
+  "id": "2048x1104-light-settings-general",
+  "state": "settings-general",
+  "width": 2048,
+  "height": 1104,
+  "dpr": 1.0000000149011612,
+  "overflow": 0,
+  "viewport": [
+   2048,
+   1104,
+   0,
+   1
+  ],
+  "pdf": null,
+  "dialog": null,
+  "time": "2026-12-14T09:00:34.263Z",
+  "theme": "light",
+  "sha": "04780c6f2ae45c325a92b2756cffccab90063fc1257ac87655a77fcb54711f9a",
+  "ratings": []
+ },
+ {
+  "id": "2048x1104-light-source",
+  "state": "source",
+  "width": 2048,
+  "height": 1104,
+  "dpr": 1.0000000149011612,
+  "overflow": 0,
+  "viewport": [
+   2048,
+   1104,
+   0,
+   1
+  ],
+  "pdf": "1",
+  "dialog": "split-pane is-docked",
+  "time": "2026-12-14T09:01:53.069Z",
+  "theme": "light",
+  "sha": "ed529409c896dede10da269464f6e9236f112983cbd278440b84b5e04dfc2468",
+  "ratings": []
+ },
+ {
+  "id": "2048x1104-light-split",
+  "state": "split",
+  "width": 2048,
+  "height": 1104,
+  "dpr": 1.0000000149011612,
+  "overflow": 0,
+  "viewport": [
+   2048,
+   1104,
+   0,
+   1
+  ],
+  "pdf": "1",
+  "dialog": "split-pane is-docked",
+  "time": "2026-12-14T09:01:15.769Z",
+  "theme": "light",
+  "sha": "ba8a86585484ecd0064ba26753aaeb70cc316a6e2908f05c351ffc47e0a4605e",
+  "ratings": []
+ },
+ {
+  "id": "700x600-light-answered",
+  "state": "answered",
+  "width": 700,
+  "height": 600,
+  "dpr": 1.0000000149011612,
+  "overflow": 0,
+  "viewport": [
+   700,
+   600,
+   0,
+   1
+  ],
+  "pdf": null,
+  "dialog": null,
+  "time": "2026-12-14T09:01:05.300Z",
+  "theme": "light",
+  "sha": "8a5f7ef4291d256af7746eda38adb2423146b7ba739ed160c61ede98e064446f",
+  "ratings": []
+ },
+ {
+  "id": "700x600-light-cards",
+  "state": "cards",
+  "width": 700,
+  "height": 600,
+  "dpr": 1.0000000149011612,
+  "overflow": 0,
+  "viewport": [
+   700,
+   600,
+   0,
+   1
+  ],
+  "pdf": null,
+  "dialog": null,
+  "time": "2026-12-14T09:02:00.416Z",
+  "theme": "light",
+  "sha": "060b390eb22dcc889c736b35ea3f83f92256bf51c9820e85f95ba45459ded60a",
+  "ratings": []
+ },
+ {
+  "id": "700x600-light-checked",
+  "state": "checked",
+  "width": 700,
+  "height": 600,
+  "dpr": 1.0000000149011612,
+  "overflow": 0,
+  "viewport": [
+   700,
+   600,
+   0,
+   1
+  ],
+  "pdf": null,
+  "dialog": null,
+  "time": "2026-12-14T09:01:43.631Z",
+  "theme": "light",
+  "sha": "4236b95f37562ad76d2bdc49c95660f2a6270c4a454d71424ea3760ed9154804",
+  "ratings": []
+ },
+ {
+  "id": "700x600-light-dashboard",
+  "state": "dashboard",
+  "width": 700,
+  "height": 600,
+  "dpr": 1.0000000149011612,
+  "overflow": -10,
+  "viewport": [
+   689.5999755859375,
+   600,
+   0,
+   1
+  ],
+  "pdf": null,
+  "dialog": null,
+  "time": "2026-12-14T09:00:23.654Z",
+  "theme": "light",
+  "sha": "6b2820c8a2c26bf4736276a2b2e48fa8987cb8174294fab62ba57c447a567e44",
+  "ratings": []
+ },
+ {
+  "id": "700x600-light-osce",
+  "state": "osce",
+  "width": 700,
+  "height": 600,
+  "dpr": 1.0000000149011612,
+  "overflow": 0,
+  "viewport": [
+   700,
+   600,
+   0,
+   1
+  ],
+  "pdf": null,
+  "dialog": null,
+  "time": "2026-12-14T09:01:29.852Z",
+  "theme": "light",
+  "sha": "22d71e41955149b73f0b4557d1d60a13982258f25fc8447c9c1264f0b3794c34",
+  "ratings": []
+ },
+ {
+  "id": "700x600-light-ratings",
+  "state": "ratings",
+  "width": 700,
+  "height": 600,
+  "dpr": 1.0000000149011612,
+  "overflow": 0,
+  "viewport": [
+   700,
+   600,
+   0,
+   1
+  ],
+  "pdf": null,
+  "dialog": null,
+  "time": "2026-12-14T09:02:06.227Z",
+  "theme": "light",
+  "sha": "6c24ca2f3fb186fd14a69656af628536feb4b4a3603da547a583f109fac5a162",
+  "ratings": [
+   [
+    "Lại\n10 phút",
+    69,
+    529,
+    150,
+    57,
+    true
+   ],
+   [
+    "Khó\n1 ngày",
+    224,
+    529,
+    150,
+    57,
+    true
+   ],
+   [
+    "Tốt\n3 ngày",
+    379,
+    529,
+    150,
+    57,
+    true
+   ],
+   [
+    "Dễ\n16 ngày",
+    533,
+    529,
+    150,
+    57,
+    true
+   ]
+  ]
+ },
+ {
+  "id": "700x600-light-reader",
+  "state": "reader",
+  "width": 700,
+  "height": 600,
+  "dpr": 1.0000000149011612,
+  "overflow": 0,
+  "viewport": [
+   700,
+   600,
+   0,
+   1
+  ],
+  "pdf": "1",
+  "dialog": null,
+  "time": "2026-12-14T09:00:53.502Z",
+  "theme": "light",
+  "sha": "9b9be473030faa949477c113c4c162485fdc2fa7153ada89c248e60bcd634895",
+  "ratings": []
+ },
+ {
+  "id": "700x600-light-settings-general",
+  "state": "settings-general",
+  "width": 700,
+  "height": 600,
+  "dpr": 1.0000000149011612,
+  "overflow": 0,
+  "viewport": [
+   700,
+   600,
+   0,
+   1
+  ],
+  "pdf": null,
+  "dialog": null,
+  "time": "2026-12-14T09:00:31.617Z",
+  "theme": "light",
+  "sha": "f256a4cb97efac3a703b40c555bd8a8ae916ec139a541fffab848c79b33c6bdc",
+  "ratings": []
+ },
+ {
+  "id": "700x600-light-source",
+  "state": "source",
+  "width": 700,
+  "height": 600,
+  "dpr": 1.0000000149011612,
+  "overflow": 0,
+  "viewport": [
+   700,
+   600,
+   0,
+   1
+  ],
+  "pdf": "1",
+  "dialog": "split-pane source-sheet",
+  "time": "2026-12-14T09:01:50.365Z",
+  "theme": "light",
+  "sha": "fe42c1e72f458d6e8ca888a008e5d4e5d27229dba4226c5be26997312fc245a1",
+  "ratings": []
+ },
+ {
+  "id": "700x600-light-split",
+  "state": "split",
+  "width": 700,
+  "height": 600,
+  "dpr": 1.0000000149011612,
+  "overflow": 0,
+  "viewport": [
+   700,
+   600,
+   0,
+   1
+  ],
+  "pdf": "1",
+  "dialog": "split-pane source-sheet",
+  "time": "2026-12-14T09:01:12.732Z",
+  "theme": "light",
+  "sha": "b5aba3ea3c4b4edc8223c88cded1cd19baa7b06fac445ac533dd27cf90bad92f",
+  "ratings": []
+ },
+ {
+  "id": "800x600-light-answered",
+  "state": "answered",
+  "width": 800,
+  "height": 600,
+  "dpr": 1.0000000149011612,
+  "overflow": 0,
+  "viewport": [
+   800,
+   600,
+   0,
+   1
+  ],
+  "pdf": null,
+  "dialog": null,
+  "time": "2026-12-14T09:01:05.827Z",
+  "theme": "light",
+  "sha": "cabd001d3165be2b42c9f5850eda0b8f3e776e7c87d948fb772042d04db897da",
+  "ratings": []
+ },
+ {
+  "id": "800x600-light-cards",
+  "state": "cards",
+  "width": 800,
+  "height": 600,
+  "dpr": 1.0000000149011612,
+  "overflow": 0,
+  "viewport": [
+   800,
+   600,
+   0,
+   1
+  ],
+  "pdf": null,
+  "dialog": null,
+  "time": "2026-12-14T09:02:00.934Z",
+  "theme": "light",
+  "sha": "28fcb5daa52c2022b24d1711edf54356abd96743c5514de994192e9e252dcbdd",
+  "ratings": []
+ },
+ {
+  "id": "800x600-light-checked",
+  "state": "checked",
+  "width": 800,
+  "height": 600,
+  "dpr": 1.0000000149011612,
+  "overflow": 0,
+  "viewport": [
+   800,
+   600,
+   0,
+   1
+  ],
+  "pdf": null,
+  "dialog": null,
+  "time": "2026-12-14T09:01:44.150Z",
+  "theme": "light",
+  "sha": "a1d2eddf32ff6fa84c934f9e8f213e9e0d4459b0c4f5458211635b5acdd2bc9f",
+  "ratings": []
+ },
+ {
+  "id": "800x600-light-dashboard",
+  "state": "dashboard",
+  "width": 800,
+  "height": 600,
+  "dpr": 1.0000000149011612,
+  "overflow": -10,
+  "viewport": [
+   789.5999755859375,
+   600,
+   0,
+   1
+  ],
+  "pdf": null,
+  "dialog": null,
+  "time": "2026-12-14T09:00:24.181Z",
+  "theme": "light",
+  "sha": "e5f0f36b52f46340403515d4c1b99f6aa0fdcb5a3e505ca7dbb945e0cccb9f0d",
+  "ratings": []
+ },
+ {
+  "id": "800x600-light-osce",
+  "state": "osce",
+  "width": 800,
+  "height": 600,
+  "dpr": 1.0000000149011612,
+  "overflow": 0,
+  "viewport": [
+   800,
+   600,
+   0,
+   1
+  ],
+  "pdf": null,
+  "dialog": null,
+  "time": "2026-12-14T09:01:30.359Z",
+  "theme": "light",
+  "sha": "e7b73ecf8d820d2ee5ad1556264ee74ec1c5506c4cd7817289084de63a4bd8df",
+  "ratings": []
+ },
+ {
+  "id": "800x600-light-ratings",
+  "state": "ratings",
+  "width": 800,
+  "height": 600,
+  "dpr": 1.0000000149011612,
+  "overflow": 0,
+  "viewport": [
+   800,
+   600,
+   0,
+   1
+  ],
+  "pdf": null,
+  "dialog": null,
+  "time": "2026-12-14T09:02:06.751Z",
+  "theme": "light",
+  "sha": "34105e0b931d149e0cf5b55a1ee70d0c65d0861a039bbd5a079bde55a7ae3585",
+  "ratings": [
+   [
+    "Lại\n10 phút",
+    93,
+    443,
+    163,
+    57,
+    true
+   ],
+   [
+    "Khó\n1 ngày",
+    261,
+    443,
+    163,
+    57,
+    true
+   ],
+   [
+    "Tốt\n3 ngày",
+    429,
+    443,
+    163,
+    57,
+    true
+   ],
+   [
+    "Dễ\n16 ngày",
+    596,
+    443,
+    163,
+    57,
+    true
+   ]
+  ]
+ },
+ {
+  "id": "800x600-light-reader",
+  "state": "reader",
+  "width": 800,
+  "height": 600,
+  "dpr": 1.0000000149011612,
+  "overflow": 0,
+  "viewport": [
+   800,
+   600,
+   0,
+   1
+  ],
+  "pdf": "1",
+  "dialog": null,
+  "time": "2026-12-14T09:00:54.033Z",
+  "theme": "light",
+  "sha": "cac08bc189e04cfb3c58c8ab48cb9e744ff2e965880964844558fffe35284dc3",
+  "ratings": []
+ },
+ {
+  "id": "800x600-light-settings-general",
+  "state": "settings-general",
+  "width": 800,
+  "height": 600,
+  "dpr": 1.0000000149011612,
+  "overflow": 0,
+  "viewport": [
+   800,
+   600,
+   0,
+   1
+  ],
+  "pdf": null,
+  "dialog": null,
+  "time": "2026-12-14T09:00:32.125Z",
+  "theme": "light",
+  "sha": "17b66bd70f7131ad9751cdf97ae76f96b28c45e43d0e1239fd6a3918f683de71",
+  "ratings": []
+ },
+ {
+  "id": "800x600-light-source",
+  "state": "source",
+  "width": 800,
+  "height": 600,
+  "dpr": 1.0000000149011612,
+  "overflow": 0,
+  "viewport": [
+   800,
+   600,
+   0,
+   1
+  ],
+  "pdf": "1",
+  "dialog": "split-pane source-sheet",
+  "time": "2026-12-14T09:01:50.900Z",
+  "theme": "light",
+  "sha": "a6a98fdd5243f26f3d6d75969d7aeea5d1cc56b79e46d474812c3a8029a1e483",
+  "ratings": []
+ },
+ {
+  "id": "800x600-light-split",
+  "state": "split",
+  "width": 800,
+  "height": 600,
+  "dpr": 1.0000000149011612,
+  "overflow": 0,
+  "viewport": [
+   800,
+   600,
+   0,
+   1
+  ],
+  "pdf": "1",
+  "dialog": "split-pane source-sheet",
+  "time": "2026-12-14T09:01:13.317Z",
+  "theme": "light",
+  "sha": "28cbd7a1d98f054548834f5bb33f3a421cabbb8791219dcbfb0086f7c4c53f24",
+  "ratings": []
+ }
+]

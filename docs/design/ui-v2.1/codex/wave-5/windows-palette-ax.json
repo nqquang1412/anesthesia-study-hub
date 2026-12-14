@@ -1,0 +1,32 @@
+[
+  {
+    "control": "ControlType.Window",
+    "name": "Bảng lệnh tìm nhanh",
+    "focus": false
+  },
+  {
+    "control": "ControlType.ComboBox",
+    "name": "Bảng lệnh tìm nhanh",
+    "focus": true
+  },
+  {
+    "control": "ControlType.Text",
+    "name": "Bảng lệnh tìm nhanh",
+    "focus": false
+  },
+  {
+    "control": "ControlType.Button",
+    "name": "Xóa truy vấn",
+    "focus": false
+  },
+  {
+    "control": "ControlType.Button",
+    "name": "Đóng bảng lệnh nhanh",
+    "focus": false
+  },
+  {
+    "control": "ControlType.Text",
+    "name": "0 kết quả",
+    "focus": false
+  }
+]

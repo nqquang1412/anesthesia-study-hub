@@ -1,0 +1,32 @@
+[
+  {
+    "control": "ControlType.Window",
+    "name": "Nộp bài thi?",
+    "focus": false
+  },
+  {
+    "control": "ControlType.Text",
+    "name": "Nộp bài thi?",
+    "focus": false
+  },
+  {
+    "control": "ControlType.Text",
+    "name": "Đã làm 0/5 · Bỏ trống 5 · Gắn cờ 0\nSau khi nộp, bạn không thể đổi đáp án.",
+    "focus": false
+  },
+  {
+    "control": "ControlType.Text",
+    "name": "Còn lại 14:54",
+    "focus": false
+  },
+  {
+    "control": "ControlType.Button",
+    "name": "Quay lại làm tiếp",
+    "focus": true
+  },
+  {
+    "control": "ControlType.Button",
+    "name": "Xác nhận nộp bài",
+    "focus": false
+  }
+]

@@ -1,0 +1,44 @@
+[
+  {
+    "name": "Vùng 1 được đánh dấu là gì?",
+    "desc": "",
+    "bounds": "[42,309][1023,383]",
+    "focus": "false"
+  },
+  {
+    "name": "Hình sau khi lật thẻ",
+    "desc": "",
+    "bounds": "[191,406][874,1370]",
+    "focus": "false"
+  },
+  {
+    "name": "Bỏ qua",
+    "desc": "",
+    "bounds": "[0,0][0,0]",
+    "focus": "false"
+  },
+  {
+    "name": "Lại 10 phút",
+    "desc": "",
+    "bounds": "[42,2160][283,2312]",
+    "focus": "false"
+  },
+  {
+    "name": "Khó 1 ngày",
+    "desc": "",
+    "bounds": "[294,2160][535,2312]",
+    "focus": "false"
+  },
+  {
+    "name": "Tốt 3 ngày",
+    "desc": "",
+    "bounds": "[546,2160][787,2312]",
+    "focus": "false"
+  },
+  {
+    "name": "Dễ 16 ngày",
+    "desc": "",
+    "bounds": "[798,2160][1039,2312]",
+    "focus": "false"
+  }
+]

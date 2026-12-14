@@ -1,0 +1,97 @@
+[
+  {
+    "name": "Chung",
+    "control": "ControlType.TabItem",
+    "enabled": true
+  },
+  {
+    "name": "Học liệu",
+    "control": "ControlType.TabItem",
+    "enabled": true
+  },
+  {
+    "name": "Đồng bộ & Sao lưu",
+    "control": "ControlType.TabItem",
+    "enabled": true
+  },
+  {
+    "name": "Chẩn đoán",
+    "control": "ControlType.TabItem",
+    "enabled": true
+  },
+  {
+    "name": "Đồng bộ & Sao lưu",
+    "control": "ControlType.Pane",
+    "enabled": true
+  },
+  {
+    "name": "Drive",
+    "control": "ControlType.Button",
+    "enabled": true
+  },
+  {
+    "name": "Gói ZIP",
+    "control": "ControlType.Button",
+    "enabled": true
+  },
+  {
+    "name": "Sao lưu",
+    "control": "ControlType.Button",
+    "enabled": true
+  },
+  {
+    "name": "Sao lưu dữ liệu",
+    "control": "ControlType.Group",
+    "enabled": true
+  },
+  {
+    "name": "Sao lưu",
+    "control": "ControlType.Text",
+    "enabled": true
+  },
+  {
+    "name": "Sao lưu tự động hằng ngày",
+    "control": "ControlType.Text",
+    "enabled": true
+  },
+  {
+    "name": "Sao lưu ngay",
+    "control": "ControlType.Button",
+    "enabled": true
+  },
+  {
+    "name": "Xuất bản sao thủ công",
+    "control": "ControlType.Text",
+    "enabled": true
+  },
+  {
+    "name": "Kèm sách PDF sẽ làm tệp sao lưu lớn hơn.",
+    "control": "ControlType.Text",
+    "enabled": true
+  },
+  {
+    "name": "Kèm sách PDF khi xuất thủ công",
+    "control": "ControlType.CheckBox",
+    "enabled": true
+  },
+  {
+    "name": "Kèm sách PDF",
+    "control": "ControlType.Text",
+    "enabled": true
+  },
+  {
+    "name": "Xuất bản sao…",
+    "control": "ControlType.Button",
+    "enabled": true
+  },
+  {
+    "name": "Khôi phục từ tệp ZIP",
+    "control": "ControlType.Text",
+    "enabled": true
+  },
+  {
+    "name": "Khôi phục…",
+    "control": "ControlType.Button",
+    "enabled": true
+  }
+]

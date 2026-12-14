@@ -1,0 +1,26 @@
+[
+ {
+  "auto": false,
+  "bytes": 654351,
+  "sha256": "581c2c0cb72172121ca0d3e506709c470af59ae8d18e27490ef945575864e393",
+  "entries": 12,
+  "pdf": 6,
+  "crc": "ok"
+ },
+ {
+  "auto": false,
+  "bytes": 642499,
+  "sha256": "48a4a58cb8a04cf05f85806853686538a86ff992f4f1e5da4dd919a7f93d8939",
+  "entries": 6,
+  "pdf": 0,
+  "crc": "ok"
+ },
+ {
+  "auto": true,
+  "bytes": 41656,
+  "sha256": "361d508ef444283662cb67b2fc95733ec2863be11f8f77e4fac221b28cb20504",
+  "entries": 2,
+  "pdf": 0,
+  "crc": "ok"
+ }
+]

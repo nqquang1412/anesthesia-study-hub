@@ -1,0 +1,84 @@
+Rust workspace 215 passed, 2 ignored
+WINDOWS_AUTHENTICODE_STATUS=NotSigned
+==> cargo test --workspace
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+test result: ok. 48 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 2.30s
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+test result: ok. 32 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.20s
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.33s
+test result: ok. 12 passed; 0 failed; 1 ignored; 0 measured; 0 filtered out; finished in 2.37s
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.07s
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.07s
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.14s
+test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.11s
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.38s
+test result: ok. 8 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.07s
+test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.15s
+test result: ok. 16 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 9.49s
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.19s
+test result: ok. 11 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.66s
+test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.13s
+test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.23s
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.04s
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 5.16s
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.03s
+test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+test result: ok. 17 passed; 0 failed; 1 ignored; 0 measured; 0 filtered out; finished in 2.50s
+test result: ok. 12 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.71s
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+==> cargo clippy --workspace --all-targets -- -D warnings
+==> cargo test --release -p ash-core (analytics, backup, FSRS-5)
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.09s
+test result: ok. 12 passed; 0 failed; 1 ignored; 0 measured; 0 filtered out; finished in 1.04s
+test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.09s
+==> cargo test --release -p ash-sync (merge, local zip, Drive mocks)
+test result: ok. 17 passed; 0 failed; 1 ignored; 0 measured; 0 filtered out; finished in 2.77s
+test result: ok. 12 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.40s
+==> Drive interrupted upload (650 MiB, offline mock)
+test drive_resumes_a_650_mib_book ... ok
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 17 filtered out; finished in 2.75s
+==> npm test -- --run
+Test Files  25 passed (25)
+Tests  224 passed (224)
+==> npx tsc --noEmit
+==> npm run build
+==> Verify dist/ has 0 external CDN assets
+DIST_OFFLINE_PASS=True files=11 woff2=8 totalBytes=986667
+==> gradlew :ash-android-bridge:testDebugUnitTest
+==> verify-slice0-release.ps1 (Release sizes, 16 KiB ELF, Manifest hardening)
+WIN_EXE_BYTES=12789760
+WIN_PDFIUM_BYTES=7867392
+WIN_BYTES=20657152 (limit=23068672)
+APK_ARM64_BYTES=22834799 (limit=25165824)
+ELF_16KB_PASS=True
+MANIFEST_HARDENING_PASS=True
+SLICE4_QA_PASS=True
+JUnit tests=9 skipped=0 failures=0 errors=0
+BENCH_RESULT {"zero_existing_ms":[15.0, 15.3, 14.4],"seven_existing_ms":[16.4, 17.6, 16.7],"bytes":67874,"sha256":"1fa48512c6cd22b2187cdaddce7ee165d67d6c14601d3db289abc66d49c7697f"}
+test bench_daily_auto_backup_from_env ... ok
+v2-wsix v2=True
+v2-phone v2=True
+v2-qa-x86_64 v2=True
+v2-qa-arm64 v2=True
+5:17PM INF 154 commits scanned.
+5:17PM INF no leaks found
+ID:        RUSTSEC-2026-0543
+found 0 vulnerabilities
+x86_64-pc-windows-msvc chrono=0
+aarch64-linux-android chrono=0
+x86_64-linux-android chrono=0
+wave 0 OK
+wave 1 OK
+wave 2 OK
+wave 3 OK
+wave 4 OK
+wave 5 OK
+regressions OK
+pdf OK
+close OK

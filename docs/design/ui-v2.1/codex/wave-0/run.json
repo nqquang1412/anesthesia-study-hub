@@ -1,0 +1,59 @@
+{
+  "date": "2026-12-14",
+  "base": "fdd4191caa36d34cc26f52b1e31619761d3f0058",
+  "source_files": 109,
+  "source_sha256": "a2ec22b8d692ce78055935a8e04ae6f0cedda3579084c401ef9a3fbf3f7c45ba",
+  "qa_sha256": {
+    "ash-app.exe": "68a39b4a57ebc505ddc078b258e3c1427eb36dac7e7ae8dea7f2bd337795d23c",
+    "w0.apk": "eef42ad4f7de6aa08f4c8c459330f24ece0457af980c345b033cc697fa9f9e5c",
+    "libash_app.so": "41be4bde762f0cfdd22bbcba904eecdd2abffffb27a31716779d54d5a2e6f405"
+  },
+  "windows": {
+    "os": "NT 10.0.26200",
+    "ua": "Edg/158.0.0.0",
+    "css": [
+      1280,
+      820
+    ],
+    "dpr": 1.25
+  },
+  "android": {
+    "os": "Android 15 API 35 x86_64",
+    "webview": "124.0.6367.219",
+    "css": [
+      412,
+      915
+    ],
+    "dpr": 2.625
+  },
+  "evidence_sha256": {
+    "android-confirm-ax.json": "2f029f292557d0cde815984957ce4ecfb49d0ec14f23a1f622cbc7a6e23eb530",
+    "android-confirm.png": "06a9d882c348b4ad3e683d658432828d266e680c836aec4a2eac9c31a6d805cf",
+    "android-db.jsonl": "0d6677f63de2628a51c73d2c82740d5b1fe4567c9b65df85d49c1c3c269c5785",
+    "android-dialog.json": "f84177056203bfad86b96c02c2d5af9829b4210524db7852a16327f4ab050990",
+    "android-locked.png": "8effd81bbf91175290c4bc7196a91db0f80c6cee53e2c9cf95c86c60ca80f822",
+    "android-matrix.json": "b30fb1704ad24f3af38b12feceebae1f537dfbe1a98f43b385035f6937c89d54",
+    "android-paused.png": "88e46d79bb5ab4c91c31eeac21801113593029fd882d96a07df4933b30849ef3",
+    "android-prompt.png": "d0a54e30ed97285e920c6cd58cbf4d99e936bc2a6ca31c56d1be9b3d09208d84",
+    "android-ratings-ax.json": "3771cdc2ea3686629deaea682ad703108c61550a5e5da8a130a2ad25eaa94b3f",
+    "android-ratings.png": "bb486ef1e1c7cce74790d2eefa06b8f5c1cd59eddfd77cae94089558a93b7e78",
+    "android-restore.png": "8fcf69434340b14255f56d5ae4cf23e704512a2818b75dcda478552a01706824",
+    "android-result.png": "32845d0c1a5084685412683b023c38d8031de1df94eb669034ed5eecc3299b78",
+    "android-timeout.png": "4a7f30c8a840161c7581a16ae3713375f7892739b4612aa84b35e9f7c21c4e3f",
+    "android.jsonl": "b33a815c5896a6063167a197e55ec6e5e6b2ba4ce901ddf2716fa6a474cf3e1c",
+    "windows-confirm-ax.json": "54746a082d8ae3ede884fabc1b9484776d2d51e605e95147c8063431738444a0",
+    "windows-confirm.png": "acac078a97f30b81a956d8cc48f44002d9643a9caad054e549277faef696bc45",
+    "windows-db.jsonl": "aab30987b00ab0e3da09826a7f876b8e5017a973a354e2629bc03662dcb38d64",
+    "windows-dialog.json": "93ba1c6717a7f81cc14c093a28657a8d862dc506ee46bfcad4830b3f3d474379",
+    "windows-locked.png": "45c56e225c691ec9ce958b37498cb94f5268cd8b12cc5928b2c1f96c8631ce7d",
+    "windows-matrix.json": "0d5e3758a8aacf6b78d99f8d2758e1eb1f7416072e8938fa4e13d81cd0398df6",
+    "windows-paused.png": "e1f1322fc815b978709dacf11e6dcbcde502d0cdd4fbf311855882ac4adb5886",
+    "windows-prompt.png": "3d8081380b6ce6fc7df0ea7e71f5942c6345e642dfecbd2fe771aa16d6fbf7da",
+    "windows-ratings-ax.json": "443c9fa3cf42ec7eea15d6203bf241577f13bb52602b016b8c7f5ae088256a76",
+    "windows-ratings.png": "8895127074bda2a86ddebd3474d8904885af2a72f5d395531898e0dfa0a63299",
+    "windows-restore.png": "73fc392acc75972bcdbbbb53e055170e9cc60fc7b8090a8953628d0d44fd0bb5",
+    "windows-result.png": "04880868eb8ed6e182a244f289a9d3dd67b54f6d177b65623255f82c542c7ac8",
+    "windows-timeout.png": "2219f7ce7073c5c43ce3b53badf4ead03d85061d45f7d317ff4199ce1e96253a",
+    "windows.jsonl": "6eb796159544b51de64a63421b64998b5d3d070427fe65105b8d21518cbad5f6"
+  }
+}

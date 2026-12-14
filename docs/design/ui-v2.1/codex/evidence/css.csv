@@ -1,0 +1,6 @@
+file,hex,terracotta,minH48,weight550_650,media,container,var
+src/app/crossBook.css,9,4,1,0,2,0,12
+src/features/resources/resources.css,7,7,2,3,2,0,22
+src/features/studio/image.css,5,2,1,1,1,0,7
+src/features/studio/studio.css,4,3,3,2,1,0,15
+src/styles/tokens.css,40,2,23,0,17,5,494

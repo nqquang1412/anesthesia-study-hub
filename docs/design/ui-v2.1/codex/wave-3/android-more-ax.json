@@ -1,0 +1,67 @@
+{
+ "closed": [
+  {
+   "label": "Cài đặt",
+   "bounds": "[787,84][916,210]",
+   "focus": "false",
+   "enabled": "true"
+  },
+  {
+   "label": "OSCE & Sổ tay",
+   "bounds": "[698,262][1026,391]",
+   "focus": "false",
+   "enabled": "true"
+  },
+  {
+   "label": "Tổng quan",
+   "bounds": "[31,2210][233,2338]",
+   "focus": "false",
+   "enabled": "true"
+  },
+  {
+   "label": "Học",
+   "bounds": "[236,2210][438,2338]",
+   "focus": "false",
+   "enabled": "true"
+  },
+  {
+   "label": "Thư viện",
+   "bounds": "[441,2210][643,2338]",
+   "focus": "false",
+   "enabled": "true"
+  },
+  {
+   "label": "Thẻ",
+   "bounds": "[643,2210][845,2338]",
+   "focus": "false",
+   "enabled": "true"
+  },
+  {
+   "label": "Thêm",
+   "bounds": "[847,2210][1050,2338]",
+   "focus": "true",
+   "enabled": "true"
+  }
+ ],
+ "open": [
+  {
+   "label": "Đóng điều hướng",
+   "bounds": "[871,1890][1000,2018]",
+   "focus": "false",
+   "enabled": "true"
+  },
+  {
+   "label": "OSCE & Sổ tay",
+   "bounds": "[81,2037][1000,2165]",
+   "focus": "true",
+   "enabled": "true"
+  },
+  {
+   "label": "Cài đặt",
+   "bounds": "[81,2178][1000,2307]",
+   "focus": "false",
+   "enabled": "true"
+  }
+ ],
+ "restored": "Thêm"
+}

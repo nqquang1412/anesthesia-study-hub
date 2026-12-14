@@ -1,0 +1,11 @@
+APK_SHA256=47f3d375c9cb5a78fd68e3e76d7b8831d20cb71409a4be1cb533949cb3e41e91
+uses-permission: name='android.permission.INTERNET'
+uses-permission: name='android.permission.ACCESS_NETWORK_STATE'
+uses-permission: name='android.permission.ACCESS_LOCAL_NETWORK'
+uses-permission: name='app.anesthesiastudyhub.rs.waveoneqa.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION'
+A: android:allowBackup(0x01010280)=(type 0x12)0x0
+A: android:extractNativeLibs(0x010104ea)=(type 0x12)0x0
+LOAD           0x000000 0x0000000000000000 0x0000000000000000 0x4a7acc 0x4a7acc R   0x4000
+LOAD           0x4a7acc 0x00000000004abacc 0x00000000004abacc 0x83f054 0x83f054 R E 0x4000
+LOAD           0xce6b20 0x0000000000ceeb20 0x0000000000ceeb20 0x091b40 0x0924e0 RW  0x4000
+LOAD           0xd78660 0x0000000000d84660 0x0000000000d84660 0x004980 0x007978 RW  0x4000

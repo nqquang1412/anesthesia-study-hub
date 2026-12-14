@@ -1,0 +1,575 @@
+[
+ {
+  "id": "392x872-dark-answered",
+  "state": "answered",
+  "width": 392,
+  "height": 872,
+  "dpr": 2.75,
+  "overflow": 1,
+  "viewport": [
+   392.7272644042969,
+   872.727294921875,
+   0,
+   1
+  ],
+  "pdf": null,
+  "dialog": null,
+  "time": "2026-12-14T08:57:12.101Z",
+  "theme": "dark",
+  "sha": "e747663954a87a7e1cdbde044c107cc57650187659d00d5be9c42c4add9695c5",
+  "ratings": []
+ },
+ {
+  "id": "392x872-dark-cards",
+  "state": "cards",
+  "width": 392,
+  "height": 872,
+  "dpr": 2.75,
+  "overflow": 1,
+  "viewport": [
+   392.7272644042969,
+   872.727294921875,
+   0,
+   1
+  ],
+  "pdf": null,
+  "dialog": null,
+  "time": "2026-12-14T08:57:35.226Z",
+  "theme": "dark",
+  "sha": "91490e72c5598091d295c8ab7ee150eb14e272a56b745c8b4bc49531826a15e8",
+  "ratings": []
+ },
+ {
+  "id": "392x872-dark-cross-empty",
+  "state": "cross-empty",
+  "width": 392,
+  "height": 872,
+  "dpr": 2.75,
+  "overflow": 1,
+  "viewport": [
+   392.7272644042969,
+   872.727294921875,
+   0,
+   1
+  ],
+  "pdf": null,
+  "dialog": "cmd-dialog",
+  "time": "2026-12-14T08:56:50.255Z",
+  "theme": "dark",
+  "sha": "7833a1bb416f522bcc3773d3d8bafae16c50e90251a419e9ca2ee6c12e74d701",
+  "ratings": []
+ },
+ {
+  "id": "392x872-dark-cross-results",
+  "state": "cross-results",
+  "width": 392,
+  "height": 872,
+  "dpr": 2.75,
+  "overflow": 1,
+  "viewport": [
+   392.7272644042969,
+   872.727294921875,
+   0,
+   1
+  ],
+  "pdf": null,
+  "dialog": "cmd-dialog",
+  "time": "2026-12-14T08:56:52.536Z",
+  "theme": "dark",
+  "sha": "6d6802970b05c821ecc1584453ec5d5411be641f054765a140772c6ef7600ab7",
+  "ratings": []
+ },
+ {
+  "id": "392x872-dark-dashboard",
+  "state": "dashboard",
+  "width": 392,
+  "height": 872,
+  "dpr": 2.75,
+  "overflow": 1,
+  "viewport": [
+   392.7272644042969,
+   872.727294921875,
+   0,
+   1
+  ],
+  "pdf": null,
+  "dialog": null,
+  "time": "2026-12-14T08:56:37.176Z",
+  "theme": "dark",
+  "sha": "2b3373343dd180776d78db1a1e5fae7fe8399f9d9b847202b0cdfa6484fd6c4d",
+  "ratings": []
+ },
+ {
+  "id": "392x872-dark-exam-active",
+  "state": "exam-active",
+  "width": 392,
+  "height": 872,
+  "dpr": 2.75,
+  "overflow": 1,
+  "viewport": [
+   392.7272644042969,
+   872.727294921875,
+   0,
+   1
+  ],
+  "pdf": null,
+  "dialog": null,
+  "time": "2026-12-14T08:57:20.388Z",
+  "theme": "dark",
+  "sha": "9231dbbb4d5a5f2ba77c19a40ee023cecf1311a58e66f758dc18f7d7d352b76f",
+  "ratings": []
+ },
+ {
+  "id": "392x872-dark-exam-review",
+  "state": "exam-review",
+  "width": 392,
+  "height": 872,
+  "dpr": 2.75,
+  "overflow": 1,
+  "viewport": [
+   392.7272644042969,
+   872.727294921875,
+   0,
+   1
+  ],
+  "pdf": null,
+  "dialog": null,
+  "time": "2026-12-14T08:57:25.276Z",
+  "theme": "dark",
+  "sha": "b725f86b29b2d56568954ec0a6c18059fb8b7429cd9bf4119e382ab7bd15d3dd",
+  "ratings": []
+ },
+ {
+  "id": "392x872-dark-exam-submit",
+  "state": "exam-submit",
+  "width": 392,
+  "height": 872,
+  "dpr": 2.75,
+  "overflow": 1,
+  "viewport": [
+   392.7272644042969,
+   872.727294921875,
+   0,
+   1
+  ],
+  "pdf": null,
+  "dialog": "ash-confirm",
+  "time": "2026-12-14T08:57:23.326Z",
+  "theme": "dark",
+  "sha": "4362ad67e9c24841839d8af3523ee8112125c1920c6afa0d0010583fa0d45285",
+  "ratings": []
+ },
+ {
+  "id": "392x872-dark-formula",
+  "state": "formula",
+  "width": 392,
+  "height": 872,
+  "dpr": 2.75,
+  "overflow": 1,
+  "viewport": [
+   392.7272644042969,
+   872.727294921875,
+   0,
+   1
+  ],
+  "pdf": null,
+  "dialog": null,
+  "time": "2026-12-14T08:56:57.835Z",
+  "theme": "dark",
+  "sha": "825036016637a23a80431bc640ca20cdb73bf9b14108d7c9f7f4b36c8687864f",
+  "ratings": []
+ },
+ {
+  "id": "392x872-dark-handbook",
+  "state": "handbook",
+  "width": 392,
+  "height": 872,
+  "dpr": 2.75,
+  "overflow": 1,
+  "viewport": [
+   392.7272644042969,
+   872.727294921875,
+   0,
+   1
+  ],
+  "pdf": null,
+  "dialog": null,
+  "time": "2026-12-14T08:56:56.728Z",
+  "theme": "dark",
+  "sha": "9b060b9aac085b0f68562854d8ee074759c3c14feb8d291bb0d7d6338f2f0496",
+  "ratings": []
+ },
+ {
+  "id": "392x872-dark-initial",
+  "state": "initial",
+  "width": 392,
+  "height": 872,
+  "dpr": 2.75,
+  "overflow": 1,
+  "viewport": [
+   392.7272644042969,
+   872.727294921875,
+   0,
+   1
+  ],
+  "pdf": null,
+  "dialog": null,
+  "time": "2026-12-14T08:56:33.283Z",
+  "theme": "dark",
+  "sha": "933fdfd1f7a3d09d3351908e63b7428ae177dc020adee6a6abe7ead63057aafb",
+  "ratings": []
+ },
+ {
+  "id": "392x872-dark-library-search",
+  "state": "library-search",
+  "width": 392,
+  "height": 872,
+  "dpr": 2.75,
+  "overflow": 1,
+  "viewport": [
+   392.7272644042969,
+   872.727294921875,
+   0,
+   1
+  ],
+  "pdf": "4",
+  "dialog": null,
+  "time": "2026-12-14T08:57:05.940Z",
+  "theme": "dark",
+  "sha": "a3c603f59c6f97f9989fe8bda90fac83536700655757df571730f5f224466960",
+  "ratings": []
+ },
+ {
+  "id": "392x872-dark-palette-empty",
+  "state": "palette-empty",
+  "width": 392,
+  "height": 872,
+  "dpr": 2.75,
+  "overflow": 1,
+  "viewport": [
+   392.7272644042969,
+   872.727294921875,
+   0,
+   1
+  ],
+  "pdf": null,
+  "dialog": "cmd-dialog",
+  "time": "2026-12-14T08:56:47.205Z",
+  "theme": "dark",
+  "sha": "2dee5a85db3575a550ddd28effee6a8310d3771f012e62c9eb6d2796a5668fee",
+  "ratings": []
+ },
+ {
+  "id": "392x872-dark-palette-query",
+  "state": "palette-query",
+  "width": 392,
+  "height": 872,
+  "dpr": 2.75,
+  "overflow": 1,
+  "viewport": [
+   392.7272644042969,
+   872.727294921875,
+   0,
+   1
+  ],
+  "pdf": null,
+  "dialog": "cmd-dialog",
+  "time": "2026-12-14T08:56:48.735Z",
+  "theme": "dark",
+  "sha": "fe3a188d76f6c0020ddda8fdab8a475a0cf6fc97dfee8995a97af3f50c9dff66",
+  "ratings": []
+ },
+ {
+  "id": "392x872-dark-question",
+  "state": "question",
+  "width": 392,
+  "height": 872,
+  "dpr": 2.75,
+  "overflow": 1,
+  "viewport": [
+   392.7272644042969,
+   872.727294921875,
+   0,
+   1
+  ],
+  "pdf": null,
+  "dialog": null,
+  "time": "2026-12-14T08:57:09.365Z",
+  "theme": "dark",
+  "sha": "23039f28fef1b89133d61847b59c3b004a8619f5e36eeb11834d4bfcdc618189",
+  "ratings": []
+ },
+ {
+  "id": "392x872-dark-ratings",
+  "state": "ratings",
+  "width": 392,
+  "height": 872,
+  "dpr": 2.75,
+  "overflow": 1,
+  "viewport": [
+   392.7272644042969,
+   872.727294921875,
+   0,
+   1
+  ],
+  "pdf": null,
+  "dialog": null,
+  "time": "2026-12-14T08:57:37.263Z",
+  "theme": "dark",
+  "sha": "11c9ea6f0d36769fd50aac68db27270c73e5ae1ef01f990edac274b0d10c0e46",
+  "ratings": [
+   [
+    "Lại\n10 phút",
+    17,
+    778,
+    86,
+    56,
+    true
+   ],
+   [
+    "Khó\n1 ngày",
+    108,
+    778,
+    86,
+    56,
+    true
+   ],
+   [
+    "Tốt\n3 ngày",
+    199,
+    778,
+    86,
+    56,
+    true
+   ],
+   [
+    "Dễ\n16 ngày",
+    290,
+    778,
+    86,
+    56,
+    true
+   ]
+  ]
+ },
+ {
+  "id": "392x872-dark-reader",
+  "state": "reader",
+  "width": 392,
+  "height": 872,
+  "dpr": 2.75,
+  "overflow": 1,
+  "viewport": [
+   392.7272644042969,
+   872.727294921875,
+   0,
+   1
+  ],
+  "pdf": "1",
+  "dialog": null,
+  "time": "2026-12-14T08:57:03.410Z",
+  "theme": "dark",
+  "sha": "afbc223e0e9316e30d79a048542978dd9bd882100fd4e55a3e0fa3145024e924",
+  "ratings": []
+ },
+ {
+  "id": "392x872-dark-selected",
+  "state": "selected",
+  "width": 392,
+  "height": 872,
+  "dpr": 2.75,
+  "overflow": 1,
+  "viewport": [
+   392.7272644042969,
+   872.727294921875,
+   0,
+   1
+  ],
+  "pdf": null,
+  "dialog": null,
+  "time": "2026-12-14T08:57:10.384Z",
+  "theme": "dark",
+  "sha": "4cb1aaf1f3652247249a9740010a20d88bb228a214524efbfcba6fd288b54948",
+  "ratings": []
+ },
+ {
+  "id": "392x872-dark-settings-content",
+  "state": "settings-content",
+  "width": 392,
+  "height": 872,
+  "dpr": 2.75,
+  "overflow": 1,
+  "viewport": [
+   392.7272644042969,
+   872.727294921875,
+   0,
+   1
+  ],
+  "pdf": null,
+  "dialog": null,
+  "time": "2026-12-14T08:56:42.750Z",
+  "theme": "dark",
+  "sha": "f8c05e6e7200d5d95d397c0c6c934c52951a69836104f1cd0298601a7f2856bc",
+  "ratings": []
+ },
+ {
+  "id": "392x872-dark-settings-diagnostics",
+  "state": "settings-diagnostics",
+  "width": 392,
+  "height": 872,
+  "dpr": 2.75,
+  "overflow": 1,
+  "viewport": [
+   392.7272644042969,
+   872.727294921875,
+   0,
+   1
+  ],
+  "pdf": null,
+  "dialog": null,
+  "time": "2026-12-14T08:56:45.282Z",
+  "theme": "dark",
+  "sha": "a4b7815c43e9b25011935b206d8a403537d793075478436097c602c938f1106e",
+  "ratings": []
+ },
+ {
+  "id": "392x872-dark-settings-general",
+  "state": "settings-general",
+  "width": 392,
+  "height": 872,
+  "dpr": 2.75,
+  "overflow": 1,
+  "viewport": [
+   392.7272644042969,
+   872.727294921875,
+   0,
+   1
+  ],
+  "pdf": null,
+  "dialog": null,
+  "time": "2026-12-14T08:56:41.613Z",
+  "theme": "dark",
+  "sha": "cbeb68e14b291dbfb665ae6fdb90ed00d739e78aa8f86a28c5ea5e5d54c89055",
+  "ratings": []
+ },
+ {
+  "id": "392x872-dark-settings-sync",
+  "state": "settings-sync",
+  "width": 392,
+  "height": 872,
+  "dpr": 2.75,
+  "overflow": 1,
+  "viewport": [
+   392.7272644042969,
+   872.727294921875,
+   0,
+   1
+  ],
+  "pdf": null,
+  "dialog": null,
+  "time": "2026-12-14T08:56:44.176Z",
+  "theme": "dark",
+  "sha": "50a051b0e7b01d0faed3413814a015f3f14abb09243c5eadd28454840a872cf3",
+  "ratings": []
+ },
+ {
+  "id": "392x872-dark-setup-bottom",
+  "state": "setup-bottom",
+  "width": 392,
+  "height": 872,
+  "dpr": 2.75,
+  "overflow": 1,
+  "viewport": [
+   392.7272644042969,
+   872.727294921875,
+   0,
+   1
+  ],
+  "pdf": null,
+  "dialog": null,
+  "time": "2026-12-14T08:56:39.942Z",
+  "theme": "dark",
+  "sha": "88fc94dafd686a25f69b62dc648e55f6530dd7d39e2b4def3fe5e88bab0de01e",
+  "ratings": []
+ },
+ {
+  "id": "392x872-dark-setup-scrolled",
+  "state": "setup-scrolled",
+  "width": 392,
+  "height": 872,
+  "dpr": 2.75,
+  "overflow": 1,
+  "viewport": [
+   392.7272644042969,
+   872.727294921875,
+   0,
+   1
+  ],
+  "pdf": null,
+  "dialog": null,
+  "time": "2026-12-14T08:56:39.234Z",
+  "theme": "dark",
+  "sha": "57042348bd2e146dad7bdcb116181a7965ce4ff547f9b12f90ef8fc619fb903f",
+  "ratings": []
+ },
+ {
+  "id": "392x872-dark-setup",
+  "state": "setup",
+  "width": 392,
+  "height": 872,
+  "dpr": 2.75,
+  "overflow": 1,
+  "viewport": [
+   392.7272644042969,
+   872.727294921875,
+   0,
+   1
+  ],
+  "pdf": null,
+  "dialog": null,
+  "time": "2026-12-14T08:56:38.503Z",
+  "theme": "dark",
+  "sha": "bafab4f009baa139140a03304940da767964d522c1a98ff491132c31ed07bb1e",
+  "ratings": []
+ },
+ {
+  "id": "392x872-dark-shelf",
+  "state": "shelf",
+  "width": 392,
+  "height": 872,
+  "dpr": 2.75,
+  "overflow": 1,
+  "viewport": [
+   392.7272644042969,
+   872.727294921875,
+   0,
+   1
+  ],
+  "pdf": null,
+  "dialog": null,
+  "time": "2026-12-14T08:57:01.675Z",
+  "theme": "dark",
+  "sha": "050c8cb7dbb1a08c7f81260b7601798d1cdff8d385036ac1196e95adc580586e",
+  "ratings": []
+ },
+ {
+  "id": "392x872-dark-split",
+  "state": "split",
+  "width": 392,
+  "height": 872,
+  "dpr": 2.75,
+  "overflow": 1,
+  "viewport": [
+   392.7272644042969,
+   872.727294921875,
+   0,
+   1
+  ],
+  "pdf": "1",
+  "dialog": "bottom-sheet evidence-sheet is-open",
+  "time": "2026-12-14T08:57:15.012Z",
+  "theme": "dark",
+  "sha": "bc5f9013c697043f0f887597530a3e94652cea20122bb599306fce3697f6a066",
+  "ratings": []
+ }
+]

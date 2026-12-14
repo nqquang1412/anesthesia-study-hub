@@ -1,0 +1,5 @@
+{"name":"search","details":"Tìm\n1 / 1\n...Sample text for highlighting. Row 10. Locator4 Synthetic document for offline QA\ntr. 4"}
+{"name":"pdf-pages","details":["2","4","1250"]}
+{"name":"highlight","details":{"status":"Sample text for highlighting.","before":0,"added":1,"removed":0}}
+{"name":"palette","details":{"icons":["lucide-layout-grid","lucide-stethoscope","lucide-book-open","lucide-layers","lucide-workflow","lucide-settings"],"meta":"0 kết quả\nEsc để đóng"}}
+{"name":"ime","details":{"keyboard":false,"draft":["INPUT","gây",820,"Tổng quan"],"committed":["INPUT","gây",820,"Tổng quan"],"events":[["compositionstart",null,null],["keydown",229,true],["keydown",54,true],["compositionend",null,null],["keydown",51,false]],"afterBack":["INPUT","gây",820,"Tổng quan"]}}

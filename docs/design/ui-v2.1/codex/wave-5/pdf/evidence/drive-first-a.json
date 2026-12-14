@@ -1,0 +1,33 @@
+{
+ "label": "a",
+ "mode": "first",
+ "before": {
+  "hasSealedToken": true,
+  "pendingOutboxCount": 0,
+  "syncStatus": "ready",
+  "oauthConfigured": false
+ },
+ "runs": [
+  {
+   "uploadedEvents": 2,
+   "uploadedBlobs": 0,
+   "pulledEnvelopes": 3,
+   "applyReport": {
+    "envelopesProcessed": 3,
+    "eventsApplied": 8,
+    "eventsSkipped": 21,
+    "eventsDeferred": 0,
+    "blobsImported": 0,
+    "fsrsCardsReplayed": 3,
+    "sessionsImported": 0
+   },
+   "syncedAtMs": 1797240790401
+  }
+ ],
+ "after": {
+  "hasSealedToken": true,
+  "pendingOutboxCount": 0,
+  "syncStatus": "ready",
+  "oauthConfigured": false
+ }
+}

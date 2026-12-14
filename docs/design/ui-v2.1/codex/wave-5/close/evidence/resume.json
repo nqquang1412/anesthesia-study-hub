@@ -1,0 +1,37 @@
+{
+ "report": [
+  {
+   "file": "165f542ac.pdf",
+   "apply": {
+    "envelopesProcessed": 1,
+    "eventsApplied": 34,
+    "eventsSkipped": 10,
+    "eventsDeferred": 123,
+    "blobsImported": 0,
+    "fsrsCardsReplayed": 0,
+    "sessionsImported": 0
+   }
+  },
+  {
+   "file": "cc6f84bad.pdf",
+   "apply": {
+    "envelopesProcessed": 1,
+    "eventsApplied": 123,
+    "eventsSkipped": 44,
+    "eventsDeferred": 0,
+    "blobsImported": 0,
+    "fsrsCardsReplayed": 0,
+    "sessionsImported": 0
+   }
+  }
+ ],
+ "repeat": {
+  "envelopesProcessed": 1,
+  "eventsApplied": 0,
+  "eventsSkipped": 167,
+  "eventsDeferred": 0,
+  "blobsImported": 0,
+  "fsrsCardsReplayed": 0,
+  "sessionsImported": 0
+ }
+}

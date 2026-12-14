@@ -1,0 +1,113 @@
+{"name":"alias","details":true}
+{"name":"inner-focus","details":"secondary-btn oc-create"}
+{"name":"inner-back","details":["split-pane source-sheet","pdf-more"]}
+{"name":"sheet-final","details":{"initial":"Đóng khung bằng chứng","restored":"workbench-citation-btn","closed":true}}
+{"name":"loaded-final","details":["index-BKallhzU.js","index-Htw6RYwT.css"]}
+{"name":"palette","details":{"icons":["lucide-layout-grid","lucide-stethoscope","lucide-book-open","lucide-layers","lucide-workflow","lucide-settings"],"meta":"0 kết quả\nEsc để đóng"}}
+{"name":"palette-back","details":"Mở bảng lệnh nhanh"}
+{"name":"file-cancel","details":"Đã hủy chọn ảnh."}
+{"name":"paste","details":[1,32,"Đã đính kèm ảnh."]}
+{"name":"editor-back","details":"Tạo thẻ mới"}
+{"name":"ime","details":{"keyboard":false,"draft":["INPUT","gây",820,"Cài đặt"],"committed":["INPUT","gây",820,"Cài đặt"],"events":[["compositionstart",null,null],["keydown",229,true],["keydown",54,true],["compositionend",null,null],["keydown",51,false]],"afterBack":["INPUT","gây",820,"Cài đặt"]}}
+{"name":"qa-roundtrip","details":{"rejectedWrongZip":true,"files":5,"books":1,"status":"disabled"}}
+{"name":"divider","details":{"a":558,"b":574,"c":558,"end":696,"home":484,"preset":608,"min":484,"recovered":608}}
+{"name":"six-books","details":[1,7,7,7,7,7]}
+{"name":"shelf","details":[6,1,0,0]}
+{"name":"search","details":"Tìm\n1 / 1\n...Sample text for highlighting. Row 10. Locator4 Synthetic document for offline QA\ntr. 4"}
+{"name":"pdf-pages","details":["2","4","1250"]}
+{"name":"highlight","details":{"status":"Sample text for highlighting.","before":0,"added":1,"removed":0}}
+{"name":"empty","details":"Nộp bài thi?\n\nĐã làm 0/5 · Bỏ trống 5 · Gắn cờ 0\nSau khi nộp, bạn không thể đổi đáp án.\n\nCòn lại 15:00\n\nQuay lại làm tiếp\nXác nhận nộp bài"}
+{"name":"focus-tab-modal","details":true}
+{"name":"reload-exam","details":true}
+{"name":"cancel","details":"Nộp bài thi"}
+{"name":"draft","details":"Nộp bài thi?\n\nĐã làm 1/5 · Bỏ trống 4 · Gắn cờ 1\nSau khi nộp, bạn không thể đổi đáp án.\n\nCòn lại 14:46\n\nQuay lại làm tiếp\nXác nhận nộp bài"}
+{"name":"exam","details":{"answered":1,"blank":4,"focus":"Exam · Xem lại (0%)"}}
+{"name":"insights","details":"Phân tích bài thi · Chỉ trên thiết bị này\nĐóng\nNguyên nhân sai \nChưa phân loại\nHổng kiến thức\nĐọc sót dữ kiện\nNhầm liều/phác đồ\nĐổi đúng thành sai\nKhác\nChọn đầu tiên A · Đổi 0 lần\n\nĐã đổi 0/1 câu (0%) · Chưa ph"}
+{"name":"Alt+1…6","details":true}
+{"name":"restore-cancel","details":"Khôi phục..."}
+{"name":"Tutor+Cloze","details":true}
+{"name":"practice-cancel-discard","details":true}
+{"name":"cancel-picker","details":true}
+{"name":"osce-branch-pause-resume-discard","details":true}
+{"name":"editor-draft","details":true}
+{"name":"locked-step","details":{"step":"3","opened":"Câu 1/5"}}
+{"name":"case","details":44}
+{"name":"qa-roundtrip","details":{"rejectedWrongZip":true,"files":10,"books":6,"status":"pausedAfterRestore"}}
+{"name":"complete","details":"Nộp bài thi?\n\nĐã làm 5/5 · Bỏ trống 0 · Gắn cờ 0\nSau khi nộp, bạn không thể đổi đáp án.\n\nCòn lại 14:57\n\nQuay lại làm tiếp\nXác nhận nộp bài"}
+{"name":"timeout","details":{"reason":"timeout","focus":"Exam · Xem lại (0%)"}}
+{"name": "retest", "details": true}
+{"name":"front","details":[["Vùng 1 được đánh dấu là gì?",868,298,362,33,true],["Bỏ qua",290,714,931,48,true]]}
+{"name":"front","details":[["Vùng 1 được đánh dấu là gì?",861,298,358,33,true],["Hiện đáp án",290,714,863,48,true],["Bỏ qua",1161,714,69,48,true]]}
+{"name":"ratings","details":[["Lại\n10 phút",290,707,212,55,true],["Khó\n1 ngày",507,707,212,55,true],["Tốt\n3 ngày",724,707,212,55,true],["Dễ\n16 ngày",941,707,212,55,true]]}
+{"name":"narrow-prompt","details":{"panel":276,"head":286,"travel":170.39999389648438,"overflow":0}}
+{"name":"narrow-ratings","details":{"panel":228,"head":286,"travel":170.39999389648438,"overflow":0}}
+{"name":"image-double-grade","details":true}
+{"name":"cloze-scroll-no-grade","details":{"scroll":875.2000122070312,"row":[["1 · Lại\n10 phút",60,502,79,54,true],["2 · Khó\n1 ngày",147,502,79,54,true],["3 · Tốt\n3 ngày",233,502,79,54,true],["4 · Dễ\n16 ngày",60,564,79,54,true]]}}
+{"name":"cloze-double-grade","details":true}
+{"name":"divider","details":{"a":558,"b":574,"c":558,"end":696,"home":484,"preset":608,"min":484,"recovered":608}}
+{"name":"search","details":"Tìm\n1 / 1\n...Sample text for highlighting. Row 10. Locator4 Synthetic document for offline QA\ntr. 4"}
+{"name":"pdf-pages","details":["2","4","1250"]}
+{"name":"highlight","details":{"status":"Sample text for highlighting.","before":0,"added":1,"removed":0}}
+{"name":"session-mode","details":"tutor"}
+{"name":"session-mode","details":"tutor"}
+{"name":"resume-page","details":"2"}
+{"name":"verdicts","details":[["Bạn chọn · Sai","Fixture rationale A.",0],["Đáp án đúng","Fixture rationale B.",0],["Sai","Fixture rationale C.",0],["Sai","Fixture rationale D.",0]]}
+{"name":"session-mode","details":"tutor"}
+{"name":"last-build","details":["index-DIKJNzbs.js","index-OAVCaOjj.css"]}
+{"name":"session-mode","details":"tutor"}
+{"name":"resume-page","details":"2"}
+{"name":"verdicts","details":[["Bạn chọn · Sai","Fixture rationale A.",0],["Đáp án đúng","Fixture rationale B.",0],["Sai","Fixture rationale C.",0],["Sai","Fixture rationale D.",0]]}
+{"name":"divider","details":{"a":558,"b":574,"c":558,"end":696,"home":484,"preset":608,"min":484,"recovered":608}}
+{"name":"search","details":"Tìm\n1 / 1\n...Sample text for highlighting. Row 10. Locator4 Synthetic document for offline QA\ntr. 4"}
+{"name":"pdf-pages","details":["2","4","1250"]}
+{"name":"highlight","details":{"status":"Sample text for highlighting.","before":0,"added":1,"removed":0}}
+{"name":"inner-focus","details":"secondary-btn oc-create"}
+{"name":"inner-back","details":["split-pane source-sheet","pdf-more"]}
+{"name":"sheet-final","details":{"initial":"Đóng khung bằng chứng","restored":"workbench-citation-btn","closed":true}}
+{"name":"loaded-final","details":["index-DIKJNzbs.js","index-OAVCaOjj.css"]}
+{"name":"palette","details":{"icons":["lucide-layout-grid","lucide-stethoscope","lucide-book-open","lucide-layers","lucide-workflow","lucide-settings"],"meta":"0 kết quả\nEsc để đóng"}}
+{"name":"palette-back","details":"Mở bảng lệnh nhanh"}
+{"name":"fine-pointer-simulation","details":[36,32]}
+{"name":"roles","details":[{"theme":"hybrid","nav":"#161a20","paper":"rgb(251, 249, 245)","fg":"rgb(31, 27, 22)","wt":"600","btn":48,"font":"16px","vi":[true,true,true]},{"theme":"light","nav":"#fbf9f5","paper":"rgb(251, 249, 245)","fg":"rgb(31, 27, 22)","wt":"600","btn":48,"font":"16px","vi":[true,true,true]},{"theme":"uniform","nav":"#161a20","paper":"rgb(29, 34, 43)","fg":"rgb(237, 237, 237)","wt":"600","btn":48,"font":"16px","vi":[true,true,true]}]}
+{"name":"colors","details":[{"theme":"hybrid","basic":["rgb(195, 80, 57)","rgb(255, 253, 249)","1","rgb(255, 253, 249)","2.4px",false],"hover":["rgb(184, 71, 48)","rgb(255, 253, 249)","1","rgb(255, 253, 249)","2.4px",true],"disabled":["rgb(20, 24, 30)","rgb(159, 170, 186)","1","rgb(159, 170, 186)","2.4px",true],"focus":["rgb(184, 71, 48)","rgb(255, 253, 249)","1","rgb(237, 237, 237)","2.4px",true],"h":48},{"theme":"light","basic":["rgb(195, 80, 57)","rgb(255, 253, 249)","1","rgb(31, 27, 22)","2.4px",false],"hover":["rgb(184, 71, 48)","rgb(255, 253, 249)","1","rgb(31, 27, 22)","2.4px",true],"disabled":["rgb(243, 239, 230)","rgb(102, 94, 83)","1","rgb(102, 94, 83)","2.4px",true],"focus":["rgb(184, 71, 48)","rgb(255, 253, 249)","1","rgb(31, 27, 22)","2.4px",true],"h":48},{"theme":"uniform","basic":["rgb(195, 80, 57)","rgb(255, 253, 249)","1","rgb(237, 237, 237)","2.4px",false],"hover":["rgb(184, 71, 48)","rgb(255, 253, 249)","1","rgb(237, 237, 237)","2.4px",true],"disabled":["rgb(20, 24, 30)","rgb(159, 170, 186)","1","rgb(159, 170, 186)","2.4px",true],"focus":["rgb(184, 71, 48)","rgb(255, 253, 249)","1","rgb(237, 237, 237)","2.4px",true],"h":48}]}
+{"name":"saved","details":["light","hybrid",true]}
+{"name":"restart","details":["light","hybrid",true]}
+{"name":"empty","details":"Nộp bài thi?\n\nĐã làm 0/5 · Bỏ trống 5 · Gắn cờ 0\nSau khi nộp, bạn không thể đổi đáp án.\n\nCòn lại 15:00\n\nQuay lại làm tiếp\nXác nhận nộp bài"}
+{"name":"focus-tab-modal","details":true}
+{"name":"reload-exam","details":true}
+{"name":"cancel","details":"Nộp bài thi"}
+{"name":"draft","details":"Nộp bài thi?\n\nĐã làm 1/5 · Bỏ trống 4 · Gắn cờ 1\nSau khi nộp, bạn không thể đổi đáp án.\n\nCòn lại 14:48\n\nQuay lại làm tiếp\nXác nhận nộp bài"}
+{"name":"exam","details":{"answered":1,"blank":4,"focus":"Exam · Xem lại (0%)"}}
+{"name":"insights","details":"Phân tích bài thi · Chỉ trên thiết bị này\nĐóng\nNguyên nhân sai \nChưa phân loại\nHổng kiến thức\nĐọc sót dữ kiện\nNhầm liều/phác đồ\nĐổi đúng thành sai\nKhác\nChọn đầu tiên A · Đổi 0 lần\n\nĐã đổi 0/1 câu (0%) · Chưa ph"}
+{"name":"rail-landscape","details":{"shell":[52,51,51,573,412,"auto"],"main":[863,853,853,2329,364,"auto"],"document":[915,915,915,412,412,"visible"],"buttons":[["Tổng quan",1,48,48,true,true,true],["Bàn học",1,48,48,true,true,true],["Thư viện PDF",1,48,48,true,true,true],["Thẻ Cloze",1,48,48,true,true,true],["OSCE & Sổ tay",1,48,48,true,true,true],["Cài đặt",1,48,48,true,true,true]]}}
+{"name":"narrow-prompt","details":{"panel":276,"head":286,"travel":170.39999389648438,"overflow":0}}
+{"name":"narrow-ratings","details":{"panel":228,"head":286,"travel":170.39999389648438,"overflow":0}}
+{"name":"image-double-grade","details":true}
+{"name":"cloze-scroll-no-grade","details":{"scroll":875.2000122070312,"row":[["1 · Lại\n10 phút",60,502,79,54,true],["2 · Khó\n10 phút",147,502,79,54,true],["3 · Tốt\n1 ngày",233,502,79,54,true],["4 · Dễ\n2 ngày",60,564,79,54,true]]}}
+{"name":"cloze-scroll-no-grade","details":{"scroll":875.2000122070312,"row":[["1 · Lại\n10 phút",60,502,79,54,true],["2 · Khó\n1 ngày",147,502,79,54,true],["3 · Tốt\n3 ngày",233,502,79,54,true],["4 · Dễ\n16 ngày",60,564,79,54,true]]}}
+{"name":"cloze-double-grade","details":true}
+{"name":"last-cloze-removed","details":{"before":1,"after":0}}
+{"name":"last-build","details":["index-BwusdvYp.css","index-D9nnB_sx.js"]}
+{"name":"rail-landscape","details":{"shell":[52,51,51,573,412,"auto"],"main":[863,853,853,2329,364,"auto"],"document":[915,915,915,412,412,"visible"],"buttons":[["Tổng quan",1,48,48,true,true,true],["Bàn học",1,48,48,true,true,true],["Thư viện PDF",1,48,48,true,true,true],["Thẻ Cloze",1,48,48,true,true,true],["OSCE & Sổ tay",1,48,48,true,true,true],["Cài đặt",1,48,48,true,true,true]]}}
+{"name":"session-mode","details":"tutor"}
+{"name":"resume-page","details":"2"}
+{"name":"verdicts","details":[["Bạn chọn · Sai","Fixture rationale A.",0],["Đáp án đúng","Fixture rationale B.",0],["Sai","Fixture rationale C.",0],["Sai","Fixture rationale D.",0]]}
+{"name":"divider","details":{"a":558,"b":574,"c":558,"end":696,"home":484,"preset":608,"min":484,"recovered":608}}
+{"name":"search","details":"Tìm\n1 / 1\n...Sample text for highlighting. Row 10. Locator4 Synthetic document for offline QA\ntr. 4"}
+{"name":"pdf-pages","details":["2","4","1250"]}
+{"name":"highlight","details":{"status":"Sample text for highlighting.","before":0,"added":1,"removed":0}}
+{"name":"inner-focus","details":"secondary-btn oc-create"}
+{"name":"inner-back","details":["split-pane source-sheet","pdf-more"]}
+{"name":"sheet-final","details":{"initial":"Đóng khung bằng chứng","restored":"workbench-citation-btn","closed":true}}
+{"name":"loaded-final","details":["index-BwusdvYp.css","index-D9nnB_sx.js"]}
+{"name":"narrow-prompt","details":{"panel":276,"head":286,"travel":170.39999389648438,"overflow":0}}
+{"name":"narrow-ratings","details":{"panel":228,"head":286,"travel":170.39999389648438,"overflow":0}}
+{"name":"shelf","details":[6,2,0,0]}
+{"name":"empty","details":"Nộp bài thi?\n\nĐã làm 0/5 · Bỏ trống 5 · Gắn cờ 0\nSau khi nộp, bạn không thể đổi đáp án.\n\nCòn lại 15:00\n\nQuay lại làm tiếp\nXác nhận nộp bài"}
+{"name":"focus-tab-modal","details":true}
+{"name":"reload-exam","details":true}
+{"name":"cancel","details":"Nộp bài thi"}
+{"name":"draft","details":"Nộp bài thi?\n\nĐã làm 1/5 · Bỏ trống 4 · Gắn cờ 1\nSau khi nộp, bạn không thể đổi đáp án.\n\nCòn lại 14:45\n\nQuay lại làm tiếp\nXác nhận nộp bài"}
+{"name":"exam","details":{"answered":1,"blank":4,"focus":"Exam · Xem lại (0%)"}}
+{"name":"insights","details":"Phân tích bài thi · Chỉ trên thiết bị này\nĐóng\nNguyên nhân sai \nChưa phân loại\nHổng kiến thức\nĐọc sót dữ kiện\nNhầm liều/phác đồ\nĐổi đúng thành sai\nKhác\nChọn đầu tiên A · Đổi 0 lần\n\nĐã đổi 0/1 câu (0%) · Chưa ph"}
+{"name":"reopen-anchor","details":{"initial":{"input":"4","scale":"1250","h":703,"all":11536,"pages":[["2",-1624,1622],["3",16,1622],["4",1656,1622]]},"before":{"input":"4","scale":"1250","h":703,"all":11536,"pages":[["2",-1624,1622],["3",16,1622],["4",1656,1622]]},"after":{"input":"4","scale":"1250","h":703,"all":11536,"pages":[["2",-1624,1622],["3",16,1622],["4",1656,1622]]}}}

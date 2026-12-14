@@ -1,0 +1,3 @@
+           Java Heap:    11960                          20868
+         Native Heap:    30224                          31048
+           TOTAL PSS:   174947            TOTAL RSS:   232236       TOTAL SWAP PSS:    45574

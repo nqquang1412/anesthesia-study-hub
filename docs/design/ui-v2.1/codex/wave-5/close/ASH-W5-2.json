@@ -1,0 +1,338 @@
+{
+ "run": "W5-20261214",
+ "reviewer": "2",
+ "author": "Codex",
+ "method": "Tác vụ và trạng thái",
+ "rows": [
+  [
+   "2/windows/Tutor/Split/B",
+   {
+    "Bố cục": 10.0,
+    "Cấp bậc": 11.0,
+    "Chữ": 8.0,
+    "Căn hàng": 7.0,
+    "Màu": 8.0,
+    "Mật độ": 7.0,
+    "Nhất quán": 7.0,
+    "Luồng": 9.0,
+    "Bản sắc": 5.0,
+    "note": "2B · split, source, workbench-terms, source-return · Đưa nguồn và lời giải vào cùng khung tốn chỗ. Khó đối chiếu khi đổi độ rộng."
+   }
+  ],
+  [
+   "2/windows/Tutor/Split/A",
+   {
+    "Bố cục": 14.0,
+    "Cấp bậc": 14.0,
+    "Chữ": 9.0,
+    "Căn hàng": 9.0,
+    "Màu": 9.0,
+    "Mật độ": 9.0,
+    "Nhất quán": 9.0,
+    "Luồng": 14.5,
+    "Bản sắc": 5.0,
+    "note": "2B · split, source, workbench-terms, source-return · Tra và quay lại đúng điểm, phím số và lệnh tách rõ. Sheet hẹp vẫn cần thao tác đóng."
+   }
+  ],
+  [
+   "2/windows/Exam/Review/B",
+   {
+    "Bố cục": 10.0,
+    "Cấp bậc": 10.0,
+    "Chữ": 8.0,
+    "Căn hàng": 7.0,
+    "Màu": 8.0,
+    "Mật độ": 6.0,
+    "Nhất quán": 6.0,
+    "Luồng": 6.0,
+    "Bản sắc": 4.0,
+    "note": "0A · exam-active, exam-submit, exam-review, timeout · Thiếu cơ hội hủy nộp. Không có bước quay lại kiểm câu bỏ trống."
+   }
+  ],
+  [
+   "2/windows/Exam/Review/A",
+   {
+    "Bố cục": 14.0,
+    "Cấp bậc": 14.0,
+    "Chữ": 9.0,
+    "Căn hàng": 9.0,
+    "Màu": 9.0,
+    "Mật độ": 9.0,
+    "Nhất quán": 9.5,
+    "Luồng": 15.0,
+    "Bản sắc": 4.5,
+    "note": "0A · exam-active, exam-submit, exam-review, timeout · Đã kiểm hủy, tiếp tục, hết giờ và mở lại. Review nhiều câu còn phải cuộn."
+   }
+  ],
+  [
+   "2/windows/PDF/Studio/B",
+   {
+    "Bố cục": 10.0,
+    "Cấp bậc": 11.0,
+    "Chữ": 8.0,
+    "Căn hàng": 7.0,
+    "Màu": 8.0,
+    "Mật độ": 7.0,
+    "Nhất quán": 7.0,
+    "Luồng": 10.0,
+    "Bản sắc": 4.0,
+    "note": "2D/4B · reader, library-search, studio-masking, reopen-geometry · Tìm và thao tác hình cạnh tranh chỗ. Khó sửa vùng khi dùng chuột."
+   }
+  ],
+  [
+   "2/windows/PDF/Studio/A",
+   {
+    "Bố cục": 14.0,
+    "Cấp bậc": 14.0,
+    "Chữ": 9.0,
+    "Căn hàng": 9.0,
+    "Màu": 9.0,
+    "Mật độ": 9.0,
+    "Nhất quán": 9.0,
+    "Luồng": 14.0,
+    "Bản sắc": 5.0,
+    "note": "2D/4B · reader, library-search, studio-masking, reopen-geometry · Mở lại đúng vùng, có đường nhập số, tìm và hoàn tác highlight. Tải AVD còn biến động."
+   }
+  ],
+  [
+   "2/windows/Tổng quan/Setup/B",
+   {
+    "Bố cục": 11.0,
+    "Cấp bậc": 11.0,
+    "Chữ": 8.0,
+    "Căn hàng": 7.0,
+    "Màu": 8.0,
+    "Mật độ": 7.0,
+    "Nhất quán": 7.0,
+    "Luồng": 9.0,
+    "Bản sắc": 4.0,
+    "note": "4D/4E · dashboard, setup, setup-scrolled, preset-mode · Chọn nhóm và chế độ không cùng ngữ cảnh."
+   }
+  ],
+  [
+   "2/windows/Tổng quan/Setup/A",
+   {
+    "Bố cục": 13.5,
+    "Cấp bậc": 13.5,
+    "Chữ": 9.0,
+    "Căn hàng": 9.0,
+    "Màu": 9.0,
+    "Mật độ": 8.0,
+    "Nhất quán": 9.0,
+    "Luồng": 14.0,
+    "Bản sắc": 4.5,
+    "note": "4D/4E · dashboard, setup, setup-scrolled, preset-mode · Chọn mẫu Exam ra đúng chế độ. Tới tùy chọn cuối vẫn cần cuộn."
+   }
+  ],
+  [
+   "2/windows/Thẻ/B",
+   {
+    "Bố cục": 9.0,
+    "Cấp bậc": 10.0,
+    "Chữ": 8.0,
+    "Căn hàng": 7.0,
+    "Màu": 8.0,
+    "Mật độ": 6.0,
+    "Nhất quán": 7.0,
+    "Luồng": 8.0,
+    "Bản sắc": 4.0,
+    "note": "0F/3B · cards, ratings, image-double-grade · Khi hẹp phải cuộn mới có thể lật và chấm."
+   }
+  ],
+  [
+   "2/windows/Thẻ/A",
+   {
+    "Bố cục": 14.0,
+    "Cấp bậc": 14.0,
+    "Chữ": 9.0,
+    "Căn hàng": 9.0,
+    "Màu": 9.0,
+    "Mật độ": 9.0,
+    "Nhất quán": 9.0,
+    "Luồng": 14.5,
+    "Bản sắc": 5.0,
+    "note": "0F/3B · cards, ratings, image-double-grade · Lật và chấm ngay, chống chấm đôi. Quản lý bộ nhiều lựa chọn cần thao tác phụ."
+   }
+  ],
+  [
+   "2/windows/OSCE/Sổ tay/B",
+   {
+    "Bố cục": 10.0,
+    "Cấp bậc": 10.0,
+    "Chữ": 8.0,
+    "Căn hàng": 7.0,
+    "Màu": 8.0,
+    "Mật độ": 7.0,
+    "Nhất quán": 7.0,
+    "Luồng": 9.0,
+    "Bản sắc": 4.0,
+    "note": "4A · osce-practice, osce-paused, handbook, osce-branch-pause-resume-discard · Nguồn bên cạnh làm hẹp bước luyện. Khó nhận ra bước đang tạm dừng."
+   }
+  ],
+  [
+   "2/windows/OSCE/Sổ tay/A",
+   {
+    "Bố cục": 13.5,
+    "Cấp bậc": 14.0,
+    "Chữ": 9.0,
+    "Căn hàng": 9.0,
+    "Màu": 9.0,
+    "Mật độ": 8.5,
+    "Nhất quán": 9.0,
+    "Luồng": 14.5,
+    "Bản sắc": 5.0,
+    "note": "4A · osce-practice, osce-paused, handbook, osce-branch-pause-resume-discard · Kiểm đủ 10 đường, tạm dừng và bỏ lượt. Còn chuyển ngữ cảnh khi xem nguồn."
+   }
+  ],
+  [
+   "2/windows/Shell/Palette/B",
+   {
+    "Bố cục": 11.0,
+    "Cấp bậc": 11.0,
+    "Chữ": 8.0,
+    "Căn hàng": 8.0,
+    "Màu": 8.0,
+    "Mật độ": 8.0,
+    "Nhất quán": 7.0,
+    "Luồng": 10.0,
+    "Bản sắc": 4.0,
+    "note": "1B/4C · palette-query, cross-results, Alt+1…6 · Phím điều hướng và nút tìm chưa nhất quán giữa màn."
+   }
+  ],
+  [
+   "2/windows/Shell/Palette/A",
+   {
+    "Bố cục": 14.0,
+    "Cấp bậc": 14.0,
+    "Chữ": 9.0,
+    "Căn hàng": 9.0,
+    "Màu": 9.0,
+    "Mật độ": 9.0,
+    "Nhất quán": 9.5,
+    "Luồng": 14.5,
+    "Bản sắc": 4.5,
+    "note": "1B/4C · palette-query, cross-results, Alt+1…6 · Alt+1…6, bàn phím và IME an toàn. Lệnh ít dùng nằm sau menu."
+   }
+  ],
+  [
+   "2/windows/Cài đặt/B",
+   {
+    "Bố cục": 12.0,
+    "Cấp bậc": 11.0,
+    "Chữ": 8.0,
+    "Căn hàng": 8.0,
+    "Màu": 9.0,
+    "Mật độ": 7.0,
+    "Nhất quán": 7.0,
+    "Luồng": 9.0,
+    "Bản sắc": 3.0,
+    "note": "4F · settings-general, settings-sync, restore-cancel · Khó tách chẩn đoán khỏi sao lưu thường ngày."
+   }
+  ],
+  [
+   "2/windows/Cài đặt/A",
+   {
+    "Bố cục": 13.0,
+    "Cấp bậc": 13.0,
+    "Chữ": 9.0,
+    "Căn hàng": 9.0,
+    "Màu": 9.0,
+    "Mật độ": 8.0,
+    "Nhất quán": 9.0,
+    "Luồng": 13.5,
+    "Bản sắc": 4.0,
+    "note": "4F · settings-general, settings-sync, restore-cancel · Đã hủy khôi phục, trao đổi ZIP và kiểm toàn vẹn. Chọn tệp ngoài ứng dụng thêm bước."
+   }
+  ],
+  [
+   "2/android/Android riêng/A",
+   {
+    "Bố cục": 9.0,
+    "Cấp bậc": 10.0,
+    "Chữ": 8.0,
+    "Căn hàng": 7.0,
+    "Màu": 8.0,
+    "Mật độ": 6.0,
+    "Nhất quán": 7.0,
+    "Luồng": 7.0,
+    "Bản sắc": 4.0,
+    "note": "3A/3C · 412x915, search-keyboard, source, cards, ratings · Khi bàn phím hiện, vùng thao tác hẹp. Nút cần chấm nằm dưới nếp gấp."
+   }
+  ],
+  [
+   "2/android/Android riêng/B",
+   {
+    "Bố cục": 13.0,
+    "Cấp bậc": 13.5,
+    "Chữ": 9.0,
+    "Căn hàng": 9.0,
+    "Màu": 9.0,
+    "Mật độ": 8.5,
+    "Nhất quán": 9.0,
+    "Luồng": 14.0,
+    "Bản sắc": 4.5,
+    "note": "3A/3C · 412x915, search-keyboard, source, cards, ratings · Gboard, Back, lật và chấm được. Chưa có Drive thật Android, menu thêm một bước."
+   }
+  ],
+  [
+   "2/windows/Design System/B",
+   {
+    "Bố cục": 12.0,
+    "Cấp bậc": 12.0,
+    "Chữ": 9.0,
+    "Căn hàng": 8.0,
+    "Màu": 9.0,
+    "Mật độ": 8.0,
+    "Nhất quán": 8.0,
+    "Luồng": 11.0,
+    "Bản sắc": 4.0,
+    "note": "1A/1C · 1280x820 hybrid, uniform, light, focus-ring · Điều khiển cùng mục đích có kích thước và focus khác nhau."
+   }
+  ],
+  [
+   "2/windows/Design System/A",
+   {
+    "Bố cục": 13.5,
+    "Cấp bậc": 14.0,
+    "Chữ": 9.0,
+    "Căn hàng": 9.0,
+    "Màu": 9.0,
+    "Mật độ": 9.0,
+    "Nhất quán": 9.0,
+    "Luồng": 14.0,
+    "Bản sắc": 4.5,
+    "note": "1A/1C · 1280x820 hybrid, uniform, light, focus-ring · Đường Tab, hủy và focus được kiểm tại các hộp chính. Không đo hết mọi chỉ báo."
+   }
+  ],
+  [
+   "2/windows/Responsive/B",
+   {
+    "Bố cục": 10.0,
+    "Cấp bậc": 11.0,
+    "Chữ": 8.0,
+    "Căn hàng": 7.0,
+    "Màu": 8.0,
+    "Mật độ": 7.0,
+    "Nhất quán": 7.0,
+    "Luồng": 9.0,
+    "Bản sắc": 4.0,
+    "note": "2A/2B · 700x600, 800x600, 1024x700, 2048x1104, source, split · Điểm chuyển cột không theo không gian thực. Nút chấm rơi ngoài khung."
+   }
+  ],
+  [
+   "2/windows/Responsive/A",
+   {
+    "Bố cục": 14.0,
+    "Cấp bậc": 14.0,
+    "Chữ": 9.0,
+    "Căn hàng": 9.0,
+    "Màu": 9.0,
+    "Mật độ": 9.0,
+    "Nhất quán": 9.0,
+    "Luồng": 14.0,
+    "Bản sắc": 4.5,
+    "note": "2A/2B · 700x600, 800x600, 1024x700, 2048x1104, source, split · Giữ trang và tỷ lệ qua 20 kích thước, có thể cuộn khi zoom lớn. Còn phụ thuộc thiết bị."
+   }
+  ]
+ ]
+}

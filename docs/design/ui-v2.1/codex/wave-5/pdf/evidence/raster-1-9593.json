@@ -1,0 +1,120 @@
+{
+ "hashes": {
+  "0-1500": "56c5cb82ee06f98b2f22c48cc86162848b4ed32dc82d06b61620acc24a48d7a4",
+  "449-1000": "2005374e542886a506c695ecd6eebdd6d2ec2a66e924558b3abb5efe2bb188a6",
+  "449-1500": "88efa63833ea06c542fdf6ce23bb79f227c19c20fe7db8a214a517664a924201",
+  "450-500": "e9ddf9f15205e420ddb19407d46625ff78aeaf0d5f53bb9843eed759811f620b"
+ },
+ "times": [
+  {
+   "open": 4.9854,
+   "first": 99,
+   "hit": 46.3,
+   "jump": 48.4,
+   "large": 80,
+   "equiv1": 48.1,
+   "equiv450": 47.3,
+   "equiv451": 81.2,
+   "bytes": 737267
+  },
+  {
+   "open": 1.6219999999999999,
+   "first": 104,
+   "hit": 65.4,
+   "jump": 64.3,
+   "large": 94.9,
+   "equiv1": 31.4,
+   "equiv450": 46.8,
+   "equiv451": 31.7,
+   "bytes": 737267
+  },
+  {
+   "open": 1.0763,
+   "first": 98.3,
+   "hit": 79.4,
+   "jump": 47,
+   "large": 80.6,
+   "equiv1": 47.9,
+   "equiv450": 29.5,
+   "equiv451": 32.1,
+   "bytes": 737267
+  },
+  {
+   "open": 1.1394,
+   "first": 98.1,
+   "hit": 129.7,
+   "jump": 49.2,
+   "large": 79.2,
+   "equiv1": 45.1,
+   "equiv450": 31.1,
+   "equiv451": 32.4,
+   "bytes": 737267
+  },
+  {
+   "open": 1.5899,
+   "first": 110.9,
+   "hit": 115,
+   "jump": 47.4,
+   "large": 95.8,
+   "equiv1": 47.5,
+   "equiv450": 47.3,
+   "equiv451": 29.6,
+   "bytes": 737267
+  },
+  {
+   "open": 1.0824,
+   "first": 97.9,
+   "hit": 98.5,
+   "jump": 46.9,
+   "large": 97.3,
+   "equiv1": 45.3,
+   "equiv450": 45.3,
+   "equiv451": 31.8,
+   "bytes": 737267
+  },
+  {
+   "open": 1.1244,
+   "first": 94.8,
+   "hit": 115.1,
+   "jump": 62.9,
+   "large": 98.1,
+   "equiv1": 46.9,
+   "equiv450": 48,
+   "equiv451": 31.1,
+   "bytes": 737267
+  },
+  {
+   "open": 1.3628,
+   "first": 98.9,
+   "hit": 81,
+   "jump": 47.7,
+   "large": 80.2,
+   "equiv1": 45.8,
+   "equiv450": 30.1,
+   "equiv451": 31.3,
+   "bytes": 737267
+  },
+  {
+   "open": 1.5159,
+   "first": 108.8,
+   "hit": 112.9,
+   "jump": 69.3,
+   "large": 108.2,
+   "equiv1": 47,
+   "equiv450": 46.5,
+   "equiv451": 30.2,
+   "bytes": 737267
+  },
+  {
+   "open": 1.6714,
+   "first": 95.6,
+   "hit": 64.5,
+   "jump": 46.8,
+   "large": 114.5,
+   "equiv1": 47,
+   "equiv450": 29.6,
+   "equiv451": 32,
+   "bytes": 737267
+  }
+ ]
+}

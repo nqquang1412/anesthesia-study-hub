@@ -1,0 +1,10 @@
+{"name":"last-build","details":["index-DKx1F6J3.js","index-TZJ06nSl.css"]}
+{"name":"pixel-ipc","details":[[2,"Vùng 3 được đánh dấu là gì?",{"x":0,"y":0.05,"w":1,"h":0.6}],[0,"Vùng 1 được đánh dấu là gì?",{"x":0,"y":0.05,"w":1,"h":0.6}],[1,"Vùng 2 được đánh dấu là gì?",{"x":0,"y":0.05,"w":1,"h":0.6}],[3,"Vùng 4 được đánh dấu là gì?",{"x":0,"y":0.05,"w":1,"h":0.6}]]}
+{"name":"physical-layout","details":[392,392,392,393,392.7272644042969,2.75]}
+{"name":"physical-ratings","details":[["Lại\n10 phút",17,778,86,56,true],["Khó\n1 ngày",108,778,86,56,true],["Tốt\n3 ngày",199,778,86,56,true],["Dễ\n16 ngày",290,778,86,56,true]]}
+{"name":"image-double-grade","details":true}
+{"name":"qa-roundtrip","details":{"rejectedWrongZip":true,"files":10,"books":6,"status":"disabled"}}
+{"name":"edition2","details":["runId","releaseId","catalogId","catalogVersion","replay","newCount","changedCount","unchangedCount","svgAssetCount","srsCardsReset"]}
+{"name":"partial20","details":"Nộp bài thi?\n\nĐã làm 19/20 · Bỏ trống 1 · Gắn cờ 1\nSau khi nộp, bạn không thể đổi đáp án.\n\nCòn lại 59:42\n\nQuay lại làm tiếp\nXác nhận nộp bài"}
+{"name":"resume20","details":"Câu 20/20\nExam · 59:38\nNộp bài thi"}
+{"name":"full20","details":"Nộp bài thi?\n\nĐã làm 20/20 · Bỏ trống 0 · Gắn cờ 1\nSau khi nộp, bạn không thể đổi đáp án.\n\nCòn lại 59:37\n\nQuay lại làm tiếp\nXác nhận nộp bài"}

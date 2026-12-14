@@ -1,0 +1,35 @@
+{
+ "applied": [
+  [
+   "deck_upsert",
+   2
+  ],
+  [
+   "highlight_tombstone",
+   1
+  ],
+  [
+   "highlight_upsert",
+   1
+  ],
+  [
+   "reading_position",
+   157
+  ],
+  [
+   "review_log",
+   5
+  ],
+  [
+   "session_completed",
+   1
+  ]
+ ],
+ "schema": 1,
+ "check": "ok",
+ "fk": 0,
+ "sha": [
+  "6c5b6a286e78f5f2a24d1d520fd4f6f27c38ac494189bfe0840a7fe094527330",
+  "faf62a083919fde9b32f0cc784c574c6b9e2945b47c27fdf0a61a4a73e2eceb8"
+ ]
+}

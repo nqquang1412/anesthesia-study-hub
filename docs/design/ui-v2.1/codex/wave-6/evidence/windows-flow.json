@@ -1,0 +1,22 @@
+{
+ "os": "windows",
+ "start": [
+  true,
+  "loaded",
+  "index-C5fT5D3r.js",
+  1280,
+  820
+ ],
+ "retained": [
+  "true",
+  "5"
+ ],
+ "edit": true,
+ "browse": "tutor",
+ "exam": "Exam · Lưu kết quả · 90 phút\n\nKhớp 3 câu · Yêu cầu 100 câu · Dự kiến 3 câu\n\nGiữ các bước phù hợp trong ca. Số câu thực tế có thể ít hơn hoặc vượt giới hạn.",
+ "keyboard": true,
+ "include": true,
+ "warning": true,
+ "restoreFocus": "backup-restore-dialog-btn",
+ "noSession": true
+}

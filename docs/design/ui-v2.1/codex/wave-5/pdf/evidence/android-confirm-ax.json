@@ -1,0 +1,38 @@
+[
+ {
+  "name": "Nộp bài thi?",
+  "bounds": "[47,889][1034,1512]",
+  "focus": "false",
+  "pkg": "app.anesthesiastudyhub.rs.wfpdf"
+ },
+ {
+  "name": "Nộp bài thi?",
+  "bounds": "[102,945][979,1026]",
+  "focus": "false",
+  "pkg": "app.anesthesiastudyhub.rs.wfpdf"
+ },
+ {
+  "name": "Đã làm 0/5 · Bỏ trống 5 · Gắn cờ 0\nSau khi nộp, bạn không thể đổi đáp án.",
+  "bounds": "[102,1057][979,1191]",
+  "focus": "false",
+  "pkg": "app.anesthesiastudyhub.rs.wfpdf"
+ },
+ {
+  "name": "Còn lại 14:25",
+  "bounds": "[102,1225][979,1294]",
+  "focus": "false",
+  "pkg": "app.anesthesiastudyhub.rs.wfpdf"
+ },
+ {
+  "name": "Quay lại làm tiếp",
+  "bounds": "[223,1325][582,1456]",
+  "focus": "true",
+  "pkg": "app.anesthesiastudyhub.rs.wfpdf"
+ },
+ {
+  "name": "Xác nhận nộp bài",
+  "bounds": "[611,1325][979,1456]",
+  "focus": "false",
+  "pkg": "app.anesthesiastudyhub.rs.wfpdf"
+ }
+]

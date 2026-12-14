@@ -1,0 +1,58 @@
+{
+  "question_revisions": "20",
+  "answer_attempts": "26",
+  "srs_review_logs": "27",
+  "sync_outbox": "35",
+  "osce_runs": "11",
+  "revisionHash": "5a76eb906a3464738d6eb47e371707c6957102b24e03d6a8eac032586fee21e1",
+  "quick_check": [
+    [
+      "ok"
+    ]
+  ],
+  "version": [
+    [
+      "1"
+    ]
+  ],
+  "foreignKeys": [],
+  "runs": [
+    [
+      "abandoned",
+      "1"
+    ],
+    [
+      "done",
+      "10"
+    ]
+  ],
+  "uniqueAttempts": [
+    [
+      "1"
+    ]
+  ],
+  "exam": [
+    [
+      "manual",
+      "1",
+      "4"
+    ],
+    [
+      "completed",
+      "20",
+      "0"
+    ]
+  ],
+  "zip": [
+    {
+      "size": 289442,
+      "pdf": 6,
+      "CRC": "ok"
+    },
+    {
+      "size": 41657,
+      "pdf": 0,
+      "CRC": "ok"
+    }
+  ]
+}

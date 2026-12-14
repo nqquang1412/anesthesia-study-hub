@@ -1,0 +1,38 @@
+[
+  {
+    "name": "Mẫu đề và bộ lọc",
+    "desc": "",
+    "bounds": "[42,441][1026,2400]",
+    "focus": "false"
+  },
+  {
+    "name": "Mẫu đề",
+    "desc": "",
+    "bounds": "[89,490][530,619]",
+    "focus": "false"
+  },
+  {
+    "name": "Bộ lọc",
+    "desc": "",
+    "bounds": "[535,490][976,619]",
+    "focus": "false"
+  },
+  {
+    "name": "Xem tóm tắt · Tutor · 10 câu",
+    "desc": "",
+    "bounds": "[78,669][987,798]",
+    "focus": "false"
+  },
+  {
+    "name": "Bộ lọc câu hỏi",
+    "desc": "",
+    "bounds": "[78,837][349,900]",
+    "focus": "false"
+  },
+  {
+    "name": "Chỉnh bộ lọc",
+    "desc": "",
+    "bounds": "[0,0][0,0]",
+    "focus": "false"
+  }
+]

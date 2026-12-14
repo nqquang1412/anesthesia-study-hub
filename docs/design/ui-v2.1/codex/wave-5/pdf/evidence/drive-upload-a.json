@@ -1,0 +1,51 @@
+{
+ "label": "a",
+ "mode": "upload",
+ "before": {
+  "hasSealedToken": true,
+  "pendingOutboxCount": 0,
+  "syncStatus": "ready",
+  "oauthConfigured": false
+ },
+ "runs": [
+  {
+   "uploadedEvents": 8,
+   "uploadedBlobs": 0,
+   "pulledEnvelopes": 3,
+   "applyReport": {
+    "envelopesProcessed": 3,
+    "eventsApplied": 0,
+    "eventsSkipped": 29,
+    "eventsDeferred": 0,
+    "blobsImported": 0,
+    "fsrsCardsReplayed": 0,
+    "sessionsImported": 0
+   },
+   "syncedAtMs": 1797240816424
+  }
+ ],
+ "upload": {
+  "progress": [
+   {
+    "message": 0,
+    "index": 0
+   },
+   {
+    "message": 100,
+    "index": 1
+   },
+   {
+    "end": true,
+    "index": 2
+   }
+  ],
+  "size": 4034387,
+  "sha": "8d35931893e64ae4b950933aeb60d5c42f7aa47ae82bb6a255343b44e665ddb7"
+ },
+ "after": {
+  "hasSealedToken": true,
+  "pendingOutboxCount": 0,
+  "syncStatus": "ready",
+  "oauthConfigured": false
+ }
+}

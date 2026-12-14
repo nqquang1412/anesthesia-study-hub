@@ -1,0 +1,49 @@
+{
+ "label": "b",
+ "mode": "repeat",
+ "before": {
+  "hasSealedToken": true,
+  "pendingOutboxCount": 0,
+  "syncStatus": "ready",
+  "oauthConfigured": false
+ },
+ "runs": [
+  {
+   "uploadedEvents": 0,
+   "uploadedBlobs": 0,
+   "pulledEnvelopes": 4,
+   "applyReport": {
+    "envelopesProcessed": 4,
+    "eventsApplied": 0,
+    "eventsSkipped": 40,
+    "eventsDeferred": 0,
+    "blobsImported": 0,
+    "fsrsCardsReplayed": 0,
+    "sessionsImported": 0
+   },
+   "syncedAtMs": 1797241102195
+  },
+  {
+   "uploadedEvents": 0,
+   "uploadedBlobs": 0,
+   "pulledEnvelopes": 4,
+   "applyReport": {
+    "envelopesProcessed": 4,
+    "eventsApplied": 0,
+    "eventsSkipped": 40,
+    "eventsDeferred": 0,
+    "blobsImported": 0,
+    "fsrsCardsReplayed": 0,
+    "sessionsImported": 0
+   },
+   "syncedAtMs": 1797241111772
+  }
+ ],
+ "singleUpdatedDeck": true,
+ "after": {
+  "hasSealedToken": true,
+  "pendingOutboxCount": 0,
+  "syncStatus": "ready",
+  "oauthConfigured": false
+ }
+}

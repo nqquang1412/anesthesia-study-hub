@@ -1,0 +1,715 @@
+[
+ {
+  "id": "412x915-light-answered",
+  "state": "answered",
+  "width": 412,
+  "height": 915,
+  "dpr": 2.625,
+  "overflow": 0,
+  "viewport": [
+   412.19049072265625,
+   915.047607421875,
+   0,
+   1
+  ],
+  "pdf": null,
+  "dialog": null,
+  "time": "2026-12-14T08:58:47.264Z",
+  "theme": "light",
+  "sha": "e4dd4dd6c3df7a75a4f0d978e31679c015bd101b6d3b09fab0ab60f897589e25",
+  "ratings": []
+ },
+ {
+  "id": "412x915-light-browse",
+  "state": "browse",
+  "width": 412,
+  "height": 915,
+  "dpr": 2.625,
+  "overflow": 0,
+  "viewport": [
+   412.19049072265625,
+   915.047607421875,
+   0,
+   1
+  ],
+  "pdf": null,
+  "dialog": null,
+  "time": "2026-12-14T08:59:11.756Z",
+  "theme": "light",
+  "sha": "3d752403afa4d924fe69392b376639a375d0a1f4407e7ac075561ca00ba3e843",
+  "ratings": []
+ },
+ {
+  "id": "412x915-light-cards",
+  "state": "cards",
+  "width": 412,
+  "height": 915,
+  "dpr": 2.625,
+  "overflow": 0,
+  "viewport": [
+   412.19049072265625,
+   915.047607421875,
+   0,
+   1
+  ],
+  "pdf": null,
+  "dialog": null,
+  "time": "2026-12-14T08:59:22.443Z",
+  "theme": "light",
+  "sha": "66c6f74c7c64cf54abe830b8363a1a9b960e998dd9f3e72abcc6ed1e729fa59c",
+  "ratings": []
+ },
+ {
+  "id": "412x915-light-checked",
+  "state": "checked",
+  "width": 412,
+  "height": 915,
+  "dpr": 2.625,
+  "overflow": 0,
+  "viewport": [
+   412.19049072265625,
+   915.047607421875,
+   0,
+   1
+  ],
+  "pdf": null,
+  "dialog": null,
+  "time": "2026-12-14T08:59:13.749Z",
+  "theme": "light",
+  "sha": "b389247412ce4069224265dbebf5e8533d218956a08ad37acf26ea83fe5a5b2d",
+  "ratings": []
+ },
+ {
+  "id": "412x915-light-cross-empty",
+  "state": "cross-empty",
+  "width": 412,
+  "height": 915,
+  "dpr": 2.625,
+  "overflow": 0,
+  "viewport": [
+   412.19049072265625,
+   915.047607421875,
+   0,
+   1
+  ],
+  "pdf": null,
+  "dialog": "cmd-dialog",
+  "time": "2026-12-14T08:58:27.183Z",
+  "theme": "light",
+  "sha": "b7a44377336870e07303cb945ff2d13f62ca8c5db81f4857cab4db0b0701d7ad",
+  "ratings": []
+ },
+ {
+  "id": "412x915-light-cross-results",
+  "state": "cross-results",
+  "width": 412,
+  "height": 915,
+  "dpr": 2.625,
+  "overflow": 0,
+  "viewport": [
+   412.19049072265625,
+   915.047607421875,
+   0,
+   1
+  ],
+  "pdf": null,
+  "dialog": "cmd-dialog",
+  "time": "2026-12-14T08:58:29.457Z",
+  "theme": "light",
+  "sha": "2a0e0ec671c43dce3fab72e224b2594caa50d5cb9104df042f67f8ee8c40d190",
+  "ratings": []
+ },
+ {
+  "id": "412x915-light-dashboard",
+  "state": "dashboard",
+  "width": 412,
+  "height": 915,
+  "dpr": 2.625,
+  "overflow": 0,
+  "viewport": [
+   412.19049072265625,
+   915.047607421875,
+   0,
+   1
+  ],
+  "pdf": null,
+  "dialog": null,
+  "time": "2026-12-14T08:58:12.529Z",
+  "theme": "light",
+  "sha": "fc9d80919a8e90d3d5c23bb012c2e88d4063d4d83cd13c18443fefe285234fcc",
+  "ratings": []
+ },
+ {
+  "id": "412x915-light-exam-active",
+  "state": "exam-active",
+  "width": 412,
+  "height": 915,
+  "dpr": 2.625,
+  "overflow": 0,
+  "viewport": [
+   412.19049072265625,
+   915.047607421875,
+   0,
+   1
+  ],
+  "pdf": null,
+  "dialog": null,
+  "time": "2026-12-14T08:58:55.239Z",
+  "theme": "light",
+  "sha": "705cbbfea210930378ee2a6413fa18492529f191a1716ee68a819f5107ed79c0",
+  "ratings": []
+ },
+ {
+  "id": "412x915-light-exam-review",
+  "state": "exam-review",
+  "width": 412,
+  "height": 915,
+  "dpr": 2.625,
+  "overflow": 0,
+  "viewport": [
+   412.19049072265625,
+   915.047607421875,
+   0,
+   1
+  ],
+  "pdf": null,
+  "dialog": null,
+  "time": "2026-12-14T08:58:59.995Z",
+  "theme": "light",
+  "sha": "913eba387670847202568a5fdff367f0b791fa1f9861314dbd931d27d50bbe00",
+  "ratings": []
+ },
+ {
+  "id": "412x915-light-exam-submit",
+  "state": "exam-submit",
+  "width": 412,
+  "height": 915,
+  "dpr": 2.625,
+  "overflow": 0,
+  "viewport": [
+   412.19049072265625,
+   915.047607421875,
+   0,
+   1
+  ],
+  "pdf": null,
+  "dialog": "ash-confirm",
+  "time": "2026-12-14T08:58:58.097Z",
+  "theme": "light",
+  "sha": "47cfcd6958d1e83e9aa64b6e31c49007cc615c2d2be67c2a322d3820a4705df5",
+  "ratings": []
+ },
+ {
+  "id": "412x915-light-formula",
+  "state": "formula",
+  "width": 412,
+  "height": 915,
+  "dpr": 2.625,
+  "overflow": 0,
+  "viewport": [
+   412.19049072265625,
+   915.047607421875,
+   0,
+   1
+  ],
+  "pdf": null,
+  "dialog": null,
+  "time": "2026-12-14T08:58:34.144Z",
+  "theme": "light",
+  "sha": "1b5774937e6e3e6dbf950e71ce29cf6db5ae6bd23d1a2248f16c0765f2931505",
+  "ratings": []
+ },
+ {
+  "id": "412x915-light-handbook",
+  "state": "handbook",
+  "width": 412,
+  "height": 915,
+  "dpr": 2.625,
+  "overflow": 0,
+  "viewport": [
+   412.19049072265625,
+   915.047607421875,
+   0,
+   1
+  ],
+  "pdf": null,
+  "dialog": null,
+  "time": "2026-12-14T08:58:33.120Z",
+  "theme": "light",
+  "sha": "1cc766007c4fe365cf8de7b010763684132ef0037ff98e7c75867e5fcaf1d8dd",
+  "ratings": []
+ },
+ {
+  "id": "412x915-light-initial",
+  "state": "initial",
+  "width": 412,
+  "height": 915,
+  "dpr": 2.625,
+  "overflow": 0,
+  "viewport": [
+   412.19049072265625,
+   915.047607421875,
+   0,
+   1
+  ],
+  "pdf": null,
+  "dialog": null,
+  "time": "2026-12-14T08:58:07.827Z",
+  "theme": "light",
+  "sha": "f8848bd0b646f988896bf28f5292e33b35c647a2e11001e53a1138e73633a0a2",
+  "ratings": []
+ },
+ {
+  "id": "412x915-light-library-search",
+  "state": "library-search",
+  "width": 412,
+  "height": 915,
+  "dpr": 2.625,
+  "overflow": 0,
+  "viewport": [
+   412.19049072265625,
+   915.047607421875,
+   0,
+   1
+  ],
+  "pdf": "4",
+  "dialog": null,
+  "time": "2026-12-14T08:58:41.416Z",
+  "theme": "light",
+  "sha": "10ccb657eb885935ed399455f8842967c4e67433386b928682342d287f2b79df",
+  "ratings": []
+ },
+ {
+  "id": "412x915-light-osce-paused",
+  "state": "osce-paused",
+  "width": 412,
+  "height": 915,
+  "dpr": 2.625,
+  "overflow": 0,
+  "viewport": [
+   412.19049072265625,
+   915.047607421875,
+   0,
+   1
+  ],
+  "pdf": null,
+  "dialog": null,
+  "time": "2026-12-14T08:59:05.337Z",
+  "theme": "light",
+  "sha": "40e0cb5663272c7847cf6895b8bf242e6a005649cecd7831333a0c7ecd0166a9",
+  "ratings": []
+ },
+ {
+  "id": "412x915-light-osce-practice",
+  "state": "osce-practice",
+  "width": 412,
+  "height": 915,
+  "dpr": 2.625,
+  "overflow": 0,
+  "viewport": [
+   412.19049072265625,
+   915.047607421875,
+   0,
+   1
+  ],
+  "pdf": null,
+  "dialog": null,
+  "time": "2026-12-14T08:59:04.231Z",
+  "theme": "light",
+  "sha": "21735c4ce934398bcf2acbfd1d0d03b1be5e49d419b3e478f5a5623d2297c8cc",
+  "ratings": []
+ },
+ {
+  "id": "412x915-light-osce",
+  "state": "osce",
+  "width": 412,
+  "height": 915,
+  "dpr": 2.625,
+  "overflow": 0,
+  "viewport": [
+   412.19049072265625,
+   915.047607421875,
+   0,
+   1
+  ],
+  "pdf": null,
+  "dialog": null,
+  "time": "2026-12-14T08:59:03.100Z",
+  "theme": "light",
+  "sha": "81428f9609bae2e3fa5bc3ab1d9d52c54e57397d9339bc9487fd28b8bfff902d",
+  "ratings": []
+ },
+ {
+  "id": "412x915-light-palette-empty",
+  "state": "palette-empty",
+  "width": 412,
+  "height": 915,
+  "dpr": 2.625,
+  "overflow": 0,
+  "viewport": [
+   412.19049072265625,
+   915.047607421875,
+   0,
+   1
+  ],
+  "pdf": null,
+  "dialog": "cmd-dialog",
+  "time": "2026-12-14T08:58:23.889Z",
+  "theme": "light",
+  "sha": "6db081449a36dd756d07837aeb68a5a7934f18b8f194c4a6aba685e9c8662832",
+  "ratings": []
+ },
+ {
+  "id": "412x915-light-palette-query",
+  "state": "palette-query",
+  "width": 412,
+  "height": 915,
+  "dpr": 2.625,
+  "overflow": 0,
+  "viewport": [
+   412.19049072265625,
+   915.047607421875,
+   0,
+   1
+  ],
+  "pdf": null,
+  "dialog": "cmd-dialog",
+  "time": "2026-12-14T08:58:25.712Z",
+  "theme": "light",
+  "sha": "931f1c01fae4826344c48807c6d170d62b1ed4d3b135bea89c788f78bacfdf76",
+  "ratings": []
+ },
+ {
+  "id": "412x915-light-question",
+  "state": "question",
+  "width": 412,
+  "height": 915,
+  "dpr": 2.625,
+  "overflow": 0,
+  "viewport": [
+   412.19049072265625,
+   915.047607421875,
+   0,
+   1
+  ],
+  "pdf": null,
+  "dialog": null,
+  "time": "2026-12-14T08:58:44.521Z",
+  "theme": "light",
+  "sha": "51c5fd0e5ed3d8f0a36af898c0984327673132cb2e3f34a2769c2fbc3823ddc7",
+  "ratings": []
+ },
+ {
+  "id": "412x915-light-ratings",
+  "state": "ratings",
+  "width": 412,
+  "height": 915,
+  "dpr": 2.625,
+  "overflow": 0,
+  "viewport": [
+   412.19049072265625,
+   915.047607421875,
+   0,
+   1
+  ],
+  "pdf": null,
+  "dialog": null,
+  "time": "2026-12-14T08:59:24.259Z",
+  "theme": "light",
+  "sha": "193fed6014e6229a020244660df2970e554ac777d693eba782a671cc90ae25a9",
+  "ratings": [
+   [
+    "Lại\n10 phút",
+    17,
+    824,
+    91,
+    57,
+    true
+   ],
+   [
+    "Khó\n1 ngày",
+    113,
+    824,
+    91,
+    57,
+    true
+   ],
+   [
+    "Tốt\n3 ngày",
+    209,
+    824,
+    91,
+    57,
+    true
+   ],
+   [
+    "Dễ\n16 ngày",
+    305,
+    824,
+    91,
+    57,
+    true
+   ]
+  ]
+ },
+ {
+  "id": "412x915-light-reader",
+  "state": "reader",
+  "width": 412,
+  "height": 915,
+  "dpr": 2.625,
+  "overflow": 0,
+  "viewport": [
+   412.19049072265625,
+   915.047607421875,
+   0,
+   1
+  ],
+  "pdf": "1",
+  "dialog": null,
+  "time": "2026-12-14T08:58:39.034Z",
+  "theme": "light",
+  "sha": "f31ac1954e0a85983d2f8ddeabfbf239874cdc6cb07d4e9a18719365db58ae4b",
+  "ratings": []
+ },
+ {
+  "id": "412x915-light-resources",
+  "state": "resources",
+  "width": 412,
+  "height": 915,
+  "dpr": 2.625,
+  "overflow": 0,
+  "viewport": [
+   412.19049072265625,
+   915.047607421875,
+   0,
+   1
+  ],
+  "pdf": null,
+  "dialog": null,
+  "time": "2026-12-14T08:59:02.078Z",
+  "theme": "light",
+  "sha": "5eca68a339bb8afafedeba45abeabdaf2520c1fe6f86d60a6e8a7af52de01520",
+  "ratings": []
+ },
+ {
+  "id": "412x915-light-selected",
+  "state": "selected",
+  "width": 412,
+  "height": 915,
+  "dpr": 2.625,
+  "overflow": 0,
+  "viewport": [
+   412.19049072265625,
+   915.047607421875,
+   0,
+   1
+  ],
+  "pdf": null,
+  "dialog": null,
+  "time": "2026-12-14T08:58:45.568Z",
+  "theme": "light",
+  "sha": "234e8380cf82f5086201ba51ac59d11491e716ee6015b56502c17c6c2159315a",
+  "ratings": []
+ },
+ {
+  "id": "412x915-light-settings-content",
+  "state": "settings-content",
+  "width": 412,
+  "height": 915,
+  "dpr": 2.625,
+  "overflow": 0,
+  "viewport": [
+   412.19049072265625,
+   915.047607421875,
+   0,
+   1
+  ],
+  "pdf": null,
+  "dialog": null,
+  "time": "2026-12-14T08:58:18.966Z",
+  "theme": "light",
+  "sha": "86ee72392af3659599a40a2eac92e9d60330685d99f5472338ee57108c9c9958",
+  "ratings": []
+ },
+ {
+  "id": "412x915-light-settings-diagnostics",
+  "state": "settings-diagnostics",
+  "width": 412,
+  "height": 915,
+  "dpr": 2.625,
+  "overflow": 0,
+  "viewport": [
+   412.19049072265625,
+   915.047607421875,
+   0,
+   1
+  ],
+  "pdf": null,
+  "dialog": null,
+  "time": "2026-12-14T08:58:21.629Z",
+  "theme": "light",
+  "sha": "1b1a855e1df9e04fa78bdf0c105c396afc61ca1c0ea16e11eed3741756c41993",
+  "ratings": []
+ },
+ {
+  "id": "412x915-light-settings-general",
+  "state": "settings-general",
+  "width": 412,
+  "height": 915,
+  "dpr": 2.625,
+  "overflow": 0,
+  "viewport": [
+   412.19049072265625,
+   915.047607421875,
+   0,
+   1
+  ],
+  "pdf": null,
+  "dialog": null,
+  "time": "2026-12-14T08:58:17.844Z",
+  "theme": "light",
+  "sha": "4d5736de131242ca280c86e8bfdf81649d8657d575666373b1d9e9e843515ffe",
+  "ratings": []
+ },
+ {
+  "id": "412x915-light-settings-sync",
+  "state": "settings-sync",
+  "width": 412,
+  "height": 915,
+  "dpr": 2.625,
+  "overflow": 0,
+  "viewport": [
+   412.19049072265625,
+   915.047607421875,
+   0,
+   1
+  ],
+  "pdf": null,
+  "dialog": null,
+  "time": "2026-12-14T08:58:20.353Z",
+  "theme": "light",
+  "sha": "01d2267ee25a4089cd5f272e4eeea48256c27c2e5ce316be046035d3b1b08329",
+  "ratings": []
+ },
+ {
+  "id": "412x915-light-setup-bottom",
+  "state": "setup-bottom",
+  "width": 412,
+  "height": 915,
+  "dpr": 2.625,
+  "overflow": 0,
+  "viewport": [
+   412.19049072265625,
+   915.047607421875,
+   0,
+   1
+  ],
+  "pdf": null,
+  "dialog": null,
+  "time": "2026-12-14T08:58:15.896Z",
+  "theme": "light",
+  "sha": "b20d4334862d60cab35d756c205d4c8aec5b16144a510f95c97127cc739064e4",
+  "ratings": []
+ },
+ {
+  "id": "412x915-light-setup-scrolled",
+  "state": "setup-scrolled",
+  "width": 412,
+  "height": 915,
+  "dpr": 2.625,
+  "overflow": 0,
+  "viewport": [
+   412.19049072265625,
+   915.047607421875,
+   0,
+   1
+  ],
+  "pdf": null,
+  "dialog": null,
+  "time": "2026-12-14T08:58:15.002Z",
+  "theme": "light",
+  "sha": "ba01aa1c71fdbc3e35a9dae7e4d48b2fb4fe16c2b549ec0ae3015d9ca4d6b617",
+  "ratings": []
+ },
+ {
+  "id": "412x915-light-setup",
+  "state": "setup",
+  "width": 412,
+  "height": 915,
+  "dpr": 2.625,
+  "overflow": 0,
+  "viewport": [
+   412.19049072265625,
+   915.047607421875,
+   0,
+   1
+  ],
+  "pdf": null,
+  "dialog": null,
+  "time": "2026-12-14T08:58:14.226Z",
+  "theme": "light",
+  "sha": "137cb7b6ce8a13beb46eae5bfb4b426cd8215368461295c3b4495ee5ff93940c",
+  "ratings": []
+ },
+ {
+  "id": "412x915-light-shelf",
+  "state": "shelf",
+  "width": 412,
+  "height": 915,
+  "dpr": 2.625,
+  "overflow": 0,
+  "viewport": [
+   412.19049072265625,
+   915.047607421875,
+   0,
+   1
+  ],
+  "pdf": null,
+  "dialog": null,
+  "time": "2026-12-14T08:58:37.538Z",
+  "theme": "light",
+  "sha": "3e07c42072b0d80ff313ed9c94532ace80ac648cc7334cfa216404cc3716a785",
+  "ratings": []
+ },
+ {
+  "id": "412x915-light-source",
+  "state": "source",
+  "width": 412,
+  "height": 915,
+  "dpr": 2.625,
+  "overflow": 0,
+  "viewport": [
+   412.19049072265625,
+   915.047607421875,
+   0,
+   1
+  ],
+  "pdf": "1",
+  "dialog": "bottom-sheet evidence-sheet is-open",
+  "time": "2026-12-14T08:59:16.421Z",
+  "theme": "light",
+  "sha": "959b2a20cd00dd888d6134f6ca1e008e0789297b5ecb3985b99b759a86368ee1",
+  "ratings": []
+ },
+ {
+  "id": "412x915-light-split",
+  "state": "split",
+  "width": 412,
+  "height": 915,
+  "dpr": 2.625,
+  "overflow": 0,
+  "viewport": [
+   412.19049072265625,
+   915.047607421875,
+   0,
+   1
+  ],
+  "pdf": "1",
+  "dialog": "bottom-sheet evidence-sheet is-open",
+  "time": "2026-12-14T08:58:49.973Z",
+  "theme": "light",
+  "sha": "29e8f9bdb95a17624b05f272d07c7fcf07ea24bb7b5fce97ff6962bae71e3e0d",
+  "ratings": []
+ }
+]

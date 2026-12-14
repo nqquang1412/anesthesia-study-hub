@@ -1,0 +1,21 @@
+{
+ "first": {
+  "envelopesProcessed": 1,
+  "eventsApplied": 3,
+  "eventsSkipped": 0,
+  "eventsDeferred": 164,
+  "blobsImported": 0,
+  "fsrsCardsReplayed": 0,
+  "sessionsImported": 0
+ },
+ "repeat": {
+  "envelopesProcessed": 1,
+  "eventsApplied": 0,
+  "eventsSkipped": 4,
+  "eventsDeferred": 163,
+  "blobsImported": 0,
+  "fsrsCardsReplayed": 0,
+  "sessionsImported": 0
+ },
+ "singleUpdatedDeck": true
+}

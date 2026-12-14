@@ -1,0 +1,24 @@
+{
+ "files": 345,
+ "sourceSha256": "0146a1b03a7346a509b19b09243db08df06c033ac5787bb738400fbb9e5a0f02",
+ "inputs": {
+  "Cargo.toml": "82c32105411812bdf89ce3304ea48475a25af9058eccca25943aeb2633088e1d",
+  "crates/ash-core/src/library/pdf_engine.rs": "b299aa8d121852c273de701bf54abc8bc5b25e44e4a58812518bf1512ac82d78",
+  "src/features/library/PdfPageCanvas.tsx": "5f4546be89cf392b00ce551bc7b4be83712bbe99eb05b3188aebdd4c76541c35",
+  "src/features/library/PdfReaderPane.test.tsx": "74be52cbee30785c3e62d963563ed2019fc58149c219e6a1e5dcd27f83894551",
+  "src/features/library/PdfReaderPane.tsx": "394e989ca4c97ca2341b04222bac51912e13a1e8f6d99894120a861c73c2ab57",
+  "src/features/library/PdfReaderToolbar.tsx": "539e6cf9c66e61b8daebd34f52ba2bb51f2fc4d40cb2db9e8e80974d46247aa4",
+  "src/features/library/usePdfViewportScroll.ts": "9afb93b3a9af1b5243bba868e91b791eeb5c5d037153f921ada60fcc859132ab",
+  "src/styles/tokens.css": "ee76344340e75b1fbc2f9774d12e3aec923edd3dec97f7ed489b8192072da4af"
+ },
+ "artifacts": {
+  "windows-app/ash-app.exe": "ff9b012a657ec027d54b47f4b329a6401c15ab74e1d042087cfd6a6cd1ef5397",
+  "windows-app/pdfium.dll": "c77f05e64e9f096bf2f1259cb0223510463c895232e4aa4eca210a4f5c972341",
+  "windows-r1/ash-app.exe": "3c5adcb7e3775ea5505c8ed5499804845584c9477cff4db0cea61ae3baaf05db",
+  "qa-arm64.apk": "17b97b5a25cea4b77d43c9439a55a39b552d38f8d6ec94843a6b65ac7b1a8931",
+  "qa-x86_64.apk": "9b3e50d455f48ce5ba6850238f48881512673260a53af98740baaafa5609be63",
+  "phone.apk": "033f404ad35cdf0494857b6d6978c2b5c26a11463fb5a01978b19779ef42fdf7",
+  "wfpdf.apk": "f76a216994920e462e716a9eb37dd82ea42776cf361e76ea371a8bd7fa80f7df"
+ },
+ "r1Matches": 4
+}

@@ -1,0 +1,38 @@
+[
+  {
+    "name": "Nộp bài thi?",
+    "desc": "",
+    "bounds": "[47,889][1034,1512]",
+    "focus": "false"
+  },
+  {
+    "name": "Nộp bài thi?",
+    "desc": "",
+    "bounds": "[102,945][979,1026]",
+    "focus": "false"
+  },
+  {
+    "name": "Đã làm 0/5 · Bỏ trống 5 · Gắn cờ 0\nSau khi nộp, bạn không thể đổi đáp án.",
+    "desc": "",
+    "bounds": "[102,1057][979,1191]",
+    "focus": "false"
+  },
+  {
+    "name": "Còn lại 14:54",
+    "desc": "",
+    "bounds": "[102,1225][979,1294]",
+    "focus": "false"
+  },
+  {
+    "name": "Quay lại làm tiếp",
+    "desc": "",
+    "bounds": "[223,1325][582,1456]",
+    "focus": "true"
+  },
+  {
+    "name": "Xác nhận nộp bài",
+    "desc": "",
+    "bounds": "[611,1325][979,1456]",
+    "focus": "false"
+  }
+]

@@ -1,0 +1,126 @@
+{"name":"palette","details":{"icons":["lucide-layout-grid","lucide-stethoscope","lucide-book-open","lucide-layers","lucide-workflow","lucide-settings"],"meta":"0 kết quả\nEsc để đóng"}}
+{"name":"palette-back","details":"Tìm nhanh (Ctrl+K)"}
+{"name":"file-cancel","details":"Đã hủy chọn ảnh."}
+{"name":"paste","details":[1,32,"Đã đính kèm ảnh."]}
+{"name":"editor-back","details":"Tạo thẻ mới"}
+{"name":"recheck"}
+{"name":"fine-pointer-simulation","details":[36,32]}
+{"name":"roles","details":[{"theme":"hybrid","nav":"#161a20","paper":"rgb(251, 249, 245)","fg":"rgb(31, 27, 22)","wt":"600","btn":48,"font":"16px","vi":[true,true,true]},{"theme":"light","nav":"#fbf9f5","paper":"rgb(251, 249, 245)","fg":"rgb(31, 27, 22)","wt":"600","btn":48,"font":"16px","vi":[true,true,true]},{"theme":"uniform","nav":"#161a20","paper":"rgb(29, 34, 43)","fg":"rgb(237, 237, 237)","wt":"600","btn":48,"font":"16px","vi":[true,true,true]}]}
+{"name":"colors","details":[{"theme":"hybrid","basic":["rgb(195, 80, 57)","rgb(255, 253, 249)","1","rgb(255, 253, 249)","2.4px",false],"hover":["rgb(184, 71, 48)","rgb(255, 253, 249)","1","rgb(255, 253, 249)","2.4px",true],"disabled":["rgb(20, 24, 30)","rgb(159, 170, 186)","1","rgb(159, 170, 186)","2.4px",true],"focus":["rgb(184, 71, 48)","rgb(255, 253, 249)","1","rgb(237, 237, 237)","1.6px",true],"h":48},{"theme":"light","basic":["rgb(195, 80, 57)","rgb(255, 253, 249)","1","rgb(31, 27, 22)","1.6px",false],"hover":["rgb(184, 71, 48)","rgb(255, 253, 249)","1","rgb(31, 27, 22)","1.6px",true],"disabled":["rgb(243, 239, 230)","rgb(102, 94, 83)","1","rgb(102, 94, 83)","2.4px",true],"focus":["rgb(184, 71, 48)","rgb(255, 253, 249)","1","rgb(31, 27, 22)","1.6px",true],"h":48},{"theme":"uniform","basic":["rgb(195, 80, 57)","rgb(255, 253, 249)","1","rgb(237, 237, 237)","1.6px",false],"hover":["rgb(184, 71, 48)","rgb(255, 253, 249)","1","rgb(237, 237, 237)","1.6px",true],"disabled":["rgb(20, 24, 30)","rgb(159, 170, 186)","1","rgb(159, 170, 186)","2.4px",true],"focus":["rgb(184, 71, 48)","rgb(255, 253, 249)","1","rgb(237, 237, 237)","1.6px",true],"h":48}]}
+{"name":"palette","details":{"icons":["lucide-layout-grid","lucide-stethoscope","lucide-book-open","lucide-layers","lucide-workflow","lucide-settings"],"meta":"0 kết quả\nEsc để đóng"}}
+{"name":"palette-back","details":"Tìm nhanh (Ctrl+K)"}
+{"name":"file-cancel","details":"Đã hủy chọn ảnh."}
+{"name":"paste","details":[1,32,"Đã đính kèm ảnh."]}
+{"name":"editor-back","details":"Tạo thẻ mới"}
+{"name":"ime","details":{"keyboard":false,"draft":["INPUT","gây",820,"Cài đặt"],"committed":["INPUT","gây",820,"Cài đặt"],"events":[["compositionstart",null,null],["keydown",229,true],["keydown",54,true],["compositionend",null,null],["keydown",51,false]],"afterBack":["INPUT","gây",820,"Cài đặt"]}}
+{"name":"alias","details":true}
+{"name":"sheet-back","details":{"initial":"Đóng khung bằng chứng PDF","restored":["BODY",null,"\n    AnesthesiaTìm nhanhCtrlKĐiều hướngT"],"closed":true}}
+{"name":"final"}
+{"name":"sheet-final","details":{"initial":"Đóng khung bằng chứng PDF","restored":"workbench-citation-btn","closed":true}}
+{"name":"fine-pointer-simulation","details":[36,32]}
+{"name":"roles","details":[{"theme":"hybrid","nav":"#161a20","paper":"rgb(251, 249, 245)","fg":"rgb(31, 27, 22)","wt":"600","btn":48,"font":"16px","vi":[true,true,true]},{"theme":"light","nav":"#fbf9f5","paper":"rgb(251, 249, 245)","fg":"rgb(31, 27, 22)","wt":"600","btn":48,"font":"16px","vi":[true,true,true]},{"theme":"uniform","nav":"#161a20","paper":"rgb(29, 34, 43)","fg":"rgb(237, 237, 237)","wt":"600","btn":48,"font":"16px","vi":[true,true,true]}]}
+{"name":"colors","details":[{"theme":"hybrid","basic":["rgb(195, 80, 57)","rgb(255, 253, 249)","1","rgb(255, 253, 249)","2.4px",false],"hover":["rgb(184, 71, 48)","rgb(255, 253, 249)","1","rgb(255, 253, 249)","2.4px",true],"disabled":["rgb(20, 24, 30)","rgb(159, 170, 186)","1","rgb(159, 170, 186)","2.4px",true],"focus":["rgb(184, 71, 48)","rgb(255, 253, 249)","1","rgb(237, 237, 237)","2.4px",true],"h":48},{"theme":"light","basic":["rgb(195, 80, 57)","rgb(255, 253, 249)","1","rgb(31, 27, 22)","2.4px",false],"hover":["rgb(184, 71, 48)","rgb(255, 253, 249)","1","rgb(31, 27, 22)","2.4px",true],"disabled":["rgb(243, 239, 230)","rgb(102, 94, 83)","1","rgb(102, 94, 83)","2.4px",true],"focus":["rgb(184, 71, 48)","rgb(255, 253, 249)","1","rgb(31, 27, 22)","2.4px",true],"h":48},{"theme":"uniform","basic":["rgb(195, 80, 57)","rgb(255, 253, 249)","1","rgb(237, 237, 237)","2.4px",false],"hover":["rgb(184, 71, 48)","rgb(255, 253, 249)","1","rgb(237, 237, 237)","2.4px",true],"disabled":["rgb(20, 24, 30)","rgb(159, 170, 186)","1","rgb(159, 170, 186)","2.4px",true],"focus":["rgb(184, 71, 48)","rgb(255, 253, 249)","1","rgb(237, 237, 237)","2.4px",true],"h":48}]}
+{"name":"palette","details":{"icons":["lucide-layout-grid","lucide-stethoscope","lucide-book-open","lucide-layers","lucide-workflow","lucide-settings"],"meta":"0 kết quả\nEsc để đóng"}}
+{"name":"palette-back","details":"Tìm nhanh (Ctrl+K)"}
+{"name":"file-cancel","details":"Đã hủy chọn ảnh."}
+{"name":"paste","details":[1,32,"Đã đính kèm ảnh."]}
+{"name":"editor-back","details":"Tạo thẻ mới"}
+{"name":"ime","details":{"keyboard":false,"draft":["INPUT","gây",820,"Cài đặt"],"committed":["INPUT","gây",820,"Cài đặt"],"events":[["compositionstart",null,null],["keydown",229,true],["keydown",54,true],["compositionend",null,null],["keydown",51,false]],"afterBack":["INPUT","gây",820,"Cài đặt"]}}
+{"name":"empty","details":"Nộp bài thi?\n\nĐã làm 0/5 · Bỏ trống 5 · Gắn cờ 0\nSau khi nộp, bạn không thể đổi đáp án.\n\nCòn lại 15:00\n\nQuay lại làm tiếp\nXác nhận nộp bài"}
+{"name":"focus-tab-modal","details":true}
+{"name":"reload-exam","details":true}
+{"name":"cancel","details":"Nộp bài thi"}
+{"name":"draft","details":"Nộp bài thi?\n\nĐã làm 1/5 · Bỏ trống 4 · Gắn cờ 1\nSau khi nộp, bạn không thể đổi đáp án.\n\nCòn lại 14:50\n\nQuay lại làm tiếp\nXác nhận nộp bài"}
+{"name":"exam","details":{"answered":1,"blank":4,"focus":"Exam · Xem lại (0%)"}}
+{"name":"Alt+1…6","details":true}
+{"name":"restore-cancel","details":"Khôi phục..."}
+{"name":"Tutor+Cloze","details":true}
+{"name":"practice-cancel-discard","details":true}
+{"name":"cancel-picker","details":true}
+{"name":"locked-step","details":{"step":"3","opened":"Câu 1/5"}}
+{"name":"osce-branch-pause-resume-discard","details":true}
+{"name":"editor-draft","details":true}
+{"name":"qa-roundtrip","details":{"rejectedWrongZip":true,"files":5,"books":1,"status":"disabled"}}
+{"name":"qa-roundtrip","details":{"rejectedWrongZip":true,"files":5,"books":1,"status":"pausedAfterRestore"}}
+{"name":"inner-back","details":[]}
+{"name":"candidate"}
+{"name":"inner-back","details":[]}
+{"name":"inner-back","details":[]}
+{"name":"accepted-build"}
+{"name":"inner-focus","details":"secondary-btn oc-create"}
+{"name":"inner-back","details":["bottom-sheet evidence-sheet is-open"]}
+{"name":"sheet-final","details":{"initial":"Đóng khung bằng chứng PDF","restored":"workbench-citation-btn","closed":true}}
+{"name":"fine-pointer-simulation","details":[36,32]}
+{"name":"roles","details":[{"theme":"hybrid","nav":"#161a20","paper":"rgb(251, 249, 245)","fg":"rgb(31, 27, 22)","wt":"600","btn":48,"font":"16px","vi":[true,true,true]},{"theme":"light","nav":"#fbf9f5","paper":"rgb(251, 249, 245)","fg":"rgb(31, 27, 22)","wt":"600","btn":48,"font":"16px","vi":[true,true,true]},{"theme":"uniform","nav":"#161a20","paper":"rgb(29, 34, 43)","fg":"rgb(237, 237, 237)","wt":"600","btn":48,"font":"16px","vi":[true,true,true]}]}
+{"name":"colors","details":[{"theme":"hybrid","basic":["rgb(195, 80, 57)","rgb(255, 253, 249)","1","rgb(255, 253, 249)","2.4px",false],"hover":["rgb(184, 71, 48)","rgb(255, 253, 249)","1","rgb(255, 253, 249)","2.4px",true],"disabled":["rgb(20, 24, 30)","rgb(159, 170, 186)","1","rgb(159, 170, 186)","2.4px",true],"focus":["rgb(184, 71, 48)","rgb(255, 253, 249)","1","rgb(237, 237, 237)","2.4px",true],"h":48},{"theme":"light","basic":["rgb(195, 80, 57)","rgb(255, 253, 249)","1","rgb(31, 27, 22)","2.4px",false],"hover":["rgb(184, 71, 48)","rgb(255, 253, 249)","1","rgb(31, 27, 22)","2.4px",true],"disabled":["rgb(243, 239, 230)","rgb(102, 94, 83)","1","rgb(102, 94, 83)","2.4px",true],"focus":["rgb(184, 71, 48)","rgb(255, 253, 249)","1","rgb(31, 27, 22)","2.4px",true],"h":48},{"theme":"uniform","basic":["rgb(195, 80, 57)","rgb(255, 253, 249)","1","rgb(237, 237, 237)","2.4px",false],"hover":["rgb(184, 71, 48)","rgb(255, 253, 249)","1","rgb(237, 237, 237)","2.4px",true],"disabled":["rgb(20, 24, 30)","rgb(159, 170, 186)","1","rgb(159, 170, 186)","2.4px",true],"focus":["rgb(184, 71, 48)","rgb(255, 253, 249)","1","rgb(237, 237, 237)","2.4px",true],"h":48}]}
+{"name":"palette","details":{"icons":["lucide-layout-grid","lucide-stethoscope","lucide-book-open","lucide-layers","lucide-workflow","lucide-settings"],"meta":"0 kết quả\nEsc để đóng"}}
+{"name":"palette-back","details":"Tìm nhanh (Ctrl+K)"}
+{"name":"file-cancel","details":"Đã hủy chọn ảnh."}
+{"name":"paste","details":[1,32,"Đã đính kèm ảnh."]}
+{"name":"editor-back","details":"Tạo thẻ mới"}
+{"name":"ime","details":{"keyboard":false,"draft":["INPUT","gây",820,"Cài đặt"],"committed":["INPUT","gây",820,"Cài đặt"],"events":[["compositionstart",null,null],["keydown",229,true],["keydown",54,true],["compositionend",null,null],["keydown",51,false]],"afterBack":["INPUT","gây",820,"Cài đặt"]}}
+{"name":"empty","details":"Nộp bài thi?\n\nĐã làm 0/5 · Bỏ trống 5 · Gắn cờ 0\nSau khi nộp, bạn không thể đổi đáp án.\n\nCòn lại 15:00\n\nQuay lại làm tiếp\nXác nhận nộp bài"}
+{"name":"focus-tab-modal","details":true}
+{"name":"reload-exam","details":true}
+{"name":"cancel","details":"Nộp bài thi"}
+{"name":"draft","details":"Nộp bài thi?\n\nĐã làm 1/5 · Bỏ trống 4 · Gắn cờ 1\nSau khi nộp, bạn không thể đổi đáp án.\n\nCòn lại 14:48\n\nQuay lại làm tiếp\nXác nhận nộp bài"}
+{"name":"exam","details":{"answered":1,"blank":4,"focus":"Exam · Xem lại (0%)"}}
+{"name":"Alt+1…6","details":true}
+{"name":"restore-cancel","details":"Khôi phục..."}
+{"name":"Tutor+Cloze","details":true}
+{"name":"practice-cancel-discard","details":true}
+{"name":"cancel-picker","details":true}
+{"name":"locked-step","details":{"step":"3","opened":"Câu 1/5"}}
+{"name":"osce-branch-pause-resume-discard","details":true}
+{"name":"editor-draft","details":true}
+{"name":"qa-roundtrip","details":{"rejectedWrongZip":true,"files":5,"books":1,"status":"pausedAfterRestore"}}
+{"name":"front","details":[["Vùng 1 được đánh dấu là gì?",861,298,358,33,true],["Hiện đáp án",290,714,863,48,true],["Bỏ qua",1161,714,69,48,true]]}
+{"name":"ratings","details":[["Lại\n10 phút",290,707,212,55,true],["Khó\n1 ngày",507,707,212,55,true],["Tốt\n3 ngày",724,707,212,55,true],["Dễ\n16 ngày",941,707,212,55,true]]}
+{"name":"image-double-grade","details":true}
+{"name":"cloze-scroll-no-grade","details":{"scroll":525.5999755859375,"row":[["1 · Lại\n10 phút",8,564,70,54,true],["2 · Khó\n1 ngày",86,564,70,54,true],["3 · Tốt\n3 ngày",164,564,70,54,true],["4 · Dễ\n16 ngày",242,564,70,54,true]]}}
+{"name":"cloze-double-grade","details":true}
+{"name":"complete","details":"Nộp bài thi?\n\nĐã làm 5/5 · Bỏ trống 0 · Gắn cờ 0\nSau khi nộp, bạn không thể đổi đáp án.\n\nCòn lại 14:56\n\nQuay lại làm tiếp\nXác nhận nộp bài"}
+{"name":"timeout","details":{"reason":"timeout","focus":"Exam · Xem lại (0%)"}}
+{"name":"css-recheck","details":true}
+{"name":"front","details":[["Vùng 1 được đánh dấu là gì?",861,298,358,33,true],["Hiện đáp án",290,714,863,48,true],["Bỏ qua",1161,714,69,48,true]]}
+{"name":"ratings","details":[["Lại\n10 phút",290,707,212,55,true],["Khó\n1 ngày",507,707,212,55,true],["Tốt\n3 ngày",724,707,212,55,true],["Dễ\n16 ngày",941,707,212,55,true]]}
+{"name":"narrow-prompt","details":{"panel":276,"head":286,"travel":354.3999938964844,"overflow":0}}
+{"name":"narrow-ratings","details":{"panel":128,"head":286,"travel":354.3999938964844,"overflow":0}}
+{"name":"narrow-prompt","details":{"panel":276,"head":286,"travel":354.3999938964844,"overflow":0}}
+{"name":"narrow-ratings","details":{"panel":128,"head":286,"travel":354.3999938964844,"overflow":0}}
+{"name":"image-double-grade","details":true}
+{"name":"saved","details":["light","hybrid",true]}
+{"name":"restart","details":["light","hybrid",true]}
+{"name":"inner-focus","details":"secondary-btn oc-create"}
+{"name":"inner-back","details":["bottom-sheet evidence-sheet is-open"]}
+{"name":"sheet-final","details":{"initial":"Đóng khung bằng chứng PDF","restored":"workbench-citation-btn","closed":true}}
+{"name":"empty","details":"Nộp bài thi?\n\nĐã làm 0/5 · Bỏ trống 5 · Gắn cờ 0\nSau khi nộp, bạn không thể đổi đáp án.\n\nCòn lại 15:00\n\nQuay lại làm tiếp\nXác nhận nộp bài"}
+{"name":"focus-tab-modal","details":true}
+{"name":"reload-exam","details":true}
+{"name":"cancel","details":"Nộp bài thi"}
+{"name":"draft","details":"Nộp bài thi?\n\nĐã làm 1/5 · Bỏ trống 4 · Gắn cờ 1\nSau khi nộp, bạn không thể đổi đáp án.\n\nCòn lại 14:53\n\nQuay lại làm tiếp\nXác nhận nộp bài"}
+{"name":"exam","details":{"answered":1,"blank":4,"focus":"Exam · Xem lại (0%)"}}
+{"name":"empty","details":"Nộp bài thi?\n\nĐã làm 0/5 · Bỏ trống 5 · Gắn cờ 0\nSau khi nộp, bạn không thể đổi đáp án.\n\nCòn lại 15:00\n\nQuay lại làm tiếp\nXác nhận nộp bài"}
+{"name":"focus-tab-modal","details":true}
+{"name":"reload-exam","details":true}
+{"name":"cancel","details":"Nộp bài thi"}
+{"name":"draft","details":"Nộp bài thi?\n\nĐã làm 1/5 · Bỏ trống 4 · Gắn cờ 1\nSau khi nộp, bạn không thể đổi đáp án.\n\nCòn lại 14:53\n\nQuay lại làm tiếp\nXác nhận nộp bài"}
+{"name":"exam","details":{"answered":1,"blank":4,"focus":"Exam · Xem lại (0%)"}}
+{"name":"loaded-final","details":["index-46_PQkTZ.css","index-CySoNAZC.js"]}
+{"name":"front","details":[]}
+{"name":"front","details":[["Vùng 1 được đánh dấu là gì?",861,298,358,33,true],["Hiện đáp án",290,714,863,48,true],["Bỏ qua",1161,714,69,48,true]]}
+{"name":"ratings","details":[["Lại\n10 phút",290,707,212,55,true],["Khó\n1 ngày",507,707,212,55,true],["Tốt\n3 ngày",724,707,212,55,true],["Dễ\n16 ngày",941,707,212,55,true]]}
+{"name":"narrow-prompt","details":{"panel":276,"head":286,"travel":354.3999938964844,"overflow":0}}
+{"name":"narrow-ratings","details":{"panel":128,"head":286,"travel":354.3999938964844,"overflow":0}}
+{"name":"image-double-grade","details":true}
+{"name":"saved","details":["light","hybrid",true]}
+{"name":"restart","details":["light","hybrid",true]}
+{"name":"inner-focus","details":"secondary-btn oc-create"}
+{"name":"inner-back","details":["bottom-sheet evidence-sheet is-open"]}
+{"name":"sheet-final","details":{"initial":"Đóng khung bằng chứng PDF","restored":"workbench-citation-btn","closed":true}}
+{"name":"empty","details":"Nộp bài thi?\n\nĐã làm 0/5 · Bỏ trống 5 · Gắn cờ 0\nSau khi nộp, bạn không thể đổi đáp án.\n\nCòn lại 15:00\n\nQuay lại làm tiếp\nXác nhận nộp bài"}
+{"name":"focus-tab-modal","details":true}
+{"name":"reload-exam","details":true}
+{"name":"cancel","details":"Nộp bài thi"}
+{"name":"draft","details":"Nộp bài thi?\n\nĐã làm 1/5 · Bỏ trống 4 · Gắn cờ 1\nSau khi nộp, bạn không thể đổi đáp án.\n\nCòn lại 14:52\n\nQuay lại làm tiếp\nXác nhận nộp bài"}
+{"name":"exam","details":{"answered":1,"blank":4,"focus":"Exam · Xem lại (0%)"}}

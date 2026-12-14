@@ -1,0 +1,27 @@
+[
+  {
+    "name": "Mẫu đề và bộ lọc",
+    "control": "ControlType.Group",
+    "enabled": true
+  },
+  {
+    "name": "Mẫu đề",
+    "control": "ControlType.Button",
+    "enabled": true
+  },
+  {
+    "name": "Bộ lọc",
+    "control": "ControlType.Button",
+    "enabled": true
+  },
+  {
+    "name": "Bộ lọc câu hỏi",
+    "control": "ControlType.Text",
+    "enabled": true
+  },
+  {
+    "name": "Chỉnh bộ lọc",
+    "control": "ControlType.Button",
+    "enabled": true
+  }
+]

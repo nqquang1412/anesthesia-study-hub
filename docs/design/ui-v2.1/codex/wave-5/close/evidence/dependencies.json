@@ -1,0 +1,26 @@
+[
+ {
+  "file": "sample.zip",
+  "apply": {
+   "envelopesProcessed": 1,
+   "eventsApplied": 6,
+   "eventsSkipped": 4,
+   "eventsDeferred": 157,
+   "blobsImported": 0,
+   "fsrsCardsReplayed": 5,
+   "sessionsImported": 1
+  }
+ },
+ {
+  "file": "twenty.zip",
+  "apply": {
+   "envelopesProcessed": 1,
+   "eventsApplied": 0,
+   "eventsSkipped": 10,
+   "eventsDeferred": 157,
+   "blobsImported": 0,
+   "fsrsCardsReplayed": 0,
+   "sessionsImported": 0
+  }
+ }
+]

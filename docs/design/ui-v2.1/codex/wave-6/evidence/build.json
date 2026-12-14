@@ -1,0 +1,61 @@
+{
+ "head": "fdd4191caa36d34cc26f52b1e31619761d3f0058",
+ "files": 127,
+ "tree": "910fe16a0193172e152e09147c6f4b901283a28bb90c5ca978380463dd3533cf",
+ "assets": [
+  "index-BE36I_yV.css",
+  "index-C5fT5D3r.js"
+ ],
+ "artifacts": {
+  "windows-app/ash-app.exe": {
+   "bytes": 12789760,
+   "sha256": "2fdcf6b54fc190e982d1b52689fb8bd82f80f9cfb721ab49babb25f18c031c2c"
+  },
+  "windows-app/pdfium.dll": {
+   "bytes": 7867392,
+   "sha256": "c77f05e64e9f096bf2f1259cb0223510463c895232e4aa4eca210a4f5c972341"
+  },
+  "v2-wsix.apk": {
+   "bytes": 38244546,
+   "sha256": "ef50a372626862b1022bbfacfe5ae396c2b026fabb456c9ff7b39e2221211a32",
+   "libs": {
+    "lib/x86_64/libash_app.so": "517cfd777535ba028899f5e7dbd5b2311a9fb1c2c38b520b0b292bd4149ead78",
+    "lib/x86_64/libpdfium.so": "3d5d6ca3dd658ec50b23dc0bd5c775cf1e2e80a8afe07d9ee8137150bfbe71e4"
+   }
+  },
+  "v2-phone.apk": {
+   "bytes": 43381392,
+   "sha256": "00fa57577427b4bd8dd726fc29c73ebfd2a233dd770abc6109ca3191af5c193b",
+   "libs": {
+    "lib/arm64-v8a/libpdfium.so": "b3f33d0b952bd6b666885a8f8e600bd8fdb58e9a4cf67d2e335ecb8fd20cf6ff",
+    "lib/arm64-v8a/libash_app.so": "25784066e062108aaf1f3c5b82a23edb7f67b4a06e8a605aba2371aff84a696c"
+   }
+  },
+  "v2-qa-arm64.apk": {
+   "bytes": 22834799,
+   "sha256": "c910eaec4f698edde1c21b560c0e20c3d6eaeda6a823bdd165ad9ca9df545cfd",
+   "libs": {
+    "lib/arm64-v8a/libash_app.so": "25784066e062108aaf1f3c5b82a23edb7f67b4a06e8a605aba2371aff84a696c",
+    "lib/arm64-v8a/libpdfium.so": "b3f33d0b952bd6b666885a8f8e600bd8fdb58e9a4cf67d2e335ecb8fd20cf6ff"
+   }
+  },
+  "v2-qa-x86_64.apk": {
+   "bytes": 24781681,
+   "sha256": "f6d3c32ce335fe3421201647a64fa0d0c221bc4275e8650a9c29ad7f7e5034ed",
+   "libs": {
+    "lib/x86_64/libash_app.so": "517cfd777535ba028899f5e7dbd5b2311a9fb1c2c38b520b0b292bd4149ead78",
+    "lib/x86_64/libpdfium.so": "3d5d6ca3dd658ec50b23dc0bd5c775cf1e2e80a8afe07d9ee8137150bfbe71e4"
+   }
+  }
+ },
+ "changed": {
+  "src/app/AppShellAndPalette.test.tsx": "5d0d78bd6bd7cedcdebe5ad8477ebd4035455abf72220596d54abed1eec01066",
+  "src/styles/tokens.css": "839a1728cbc11358b5d8e2f1183a3e7a7a913aaa4c999fe589f2e3d43e2d4a4e",
+  "src/features/settings/SettingsView.tsx": "8ea05f0d44e949a6ed35851f13ef3025f31234f84a91b5593e25c5fb0bf080d9",
+  "src/features/settings/SyncAndBackupPanel.test.tsx": "3fd06a5c620fa9c94e8e8ea318b44c74570caafe4737253366b448e01f5977a4",
+  "src/features/settings/SyncAndBackupPanel.tsx": "32d364c80a2cddf4fbe8b3a053efc1fd4ad09f9ec05eed83a9f8b16ebb9f8b80",
+  "src/features/workbench/studySetup.css": "9d064fa35a8e477428a5d87499c641936f43cd69472d733828558cef19851900",
+  "src/features/workbench/StudySetupPanel.tsx": "43cba92f7ee6a79fb1d32c0d657d196449447668014db9c314f83f4772518e7d",
+  "src/features/workbench/WorkbenchView.test.tsx": "54c24626120d0307b3a5c88b6b95bbd54ab35b0d31ea41404cb5e0998553e225"
+ }
+}

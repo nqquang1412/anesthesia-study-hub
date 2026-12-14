@@ -1,0 +1,278 @@
+[
+ {
+  "w": 320,
+  "h": 568,
+  "tag": "image-back",
+  "header": 48,
+  "dock": 57,
+  "gap": 35,
+  "overflow": 0,
+  "main": 374,
+  "chrome": [
+   0,
+   0,
+   0,
+   0
+  ],
+  "buttons": [
+   [
+    "Lại\n10 phút",
+    68,
+    57,
+    true,
+    533
+   ],
+   [
+    "Khó\n1 ngày",
+    68,
+    57,
+    true,
+    533
+   ],
+   [
+    "Tốt\n3 ngày",
+    68,
+    57,
+    true,
+    533
+   ],
+   [
+    "Dễ\n16 ngày",
+    68,
+    57,
+    true,
+    533
+   ]
+  ]
+ },
+ {
+  "w": 360,
+  "h": 740,
+  "tag": "image-back",
+  "header": 48,
+  "dock": 57,
+  "gap": 35,
+  "overflow": 0,
+  "main": 546,
+  "chrome": [
+   0,
+   0,
+   0,
+   0
+  ],
+  "buttons": [
+   [
+    "Lại\n10 phút",
+    78,
+    57,
+    true,
+    705
+   ],
+   [
+    "Khó\n1 ngày",
+    78,
+    57,
+    true,
+    705
+   ],
+   [
+    "Tốt\n3 ngày",
+    78,
+    57,
+    true,
+    705
+   ],
+   [
+    "Dễ\n16 ngày",
+    78,
+    57,
+    true,
+    705
+   ]
+  ]
+ },
+ {
+  "w": 390,
+  "h": 844,
+  "tag": "image-back",
+  "header": 48,
+  "dock": 57,
+  "gap": 35,
+  "overflow": 0,
+  "main": 650,
+  "chrome": [
+   0,
+   0,
+   0,
+   0
+  ],
+  "buttons": [
+   [
+    "Lại\n10 phút",
+    85,
+    57,
+    true,
+    809
+   ],
+   [
+    "Khó\n1 ngày",
+    85,
+    57,
+    true,
+    809
+   ],
+   [
+    "Tốt\n3 ngày",
+    85,
+    57,
+    true,
+    809
+   ],
+   [
+    "Dễ\n16 ngày",
+    85,
+    57,
+    true,
+    809
+   ]
+  ]
+ },
+ {
+  "w": 412,
+  "h": 915,
+  "tag": "image-back",
+  "header": 48,
+  "dock": 57,
+  "gap": 35,
+  "overflow": 0,
+  "main": 721,
+  "chrome": [
+   0,
+   0,
+   0,
+   0
+  ],
+  "buttons": [
+   [
+    "Lại\n10 phút",
+    91,
+    57,
+    true,
+    880
+   ],
+   [
+    "Khó\n1 ngày",
+    91,
+    57,
+    true,
+    880
+   ],
+   [
+    "Tốt\n3 ngày",
+    91,
+    57,
+    true,
+    880
+   ],
+   [
+    "Dễ\n16 ngày",
+    91,
+    57,
+    true,
+    880
+   ]
+  ]
+ },
+ {
+  "w": 915,
+  "h": 412,
+  "tag": "image-back",
+  "header": 48,
+  "dock": 57,
+  "gap": 35,
+  "overflow": 0,
+  "main": 218,
+  "chrome": [
+   0,
+   0,
+   0,
+   0
+  ],
+  "buttons": [
+   [
+    "Lại\n10 phút",
+    217,
+    57,
+    true,
+    377
+   ],
+   [
+    "Khó\n1 ngày",
+    217,
+    57,
+    true,
+    377
+   ],
+   [
+    "Tốt\n3 ngày",
+    217,
+    57,
+    true,
+    377
+   ],
+   [
+    "Dễ\n16 ngày",
+    217,
+    57,
+    true,
+    377
+   ]
+  ]
+ },
+ {
+  "w": 768,
+  "h": 900,
+  "tag": "image-back",
+  "header": 48,
+  "dock": 57,
+  "gap": 35,
+  "overflow": 0,
+  "main": 706,
+  "chrome": [
+   0,
+   0,
+   0,
+   0
+  ],
+  "buttons": [
+   [
+    "Lại\n10 phút",
+    180,
+    57,
+    true,
+    865
+   ],
+   [
+    "Khó\n1 ngày",
+    180,
+    57,
+    true,
+    865
+   ],
+   [
+    "Tốt\n3 ngày",
+    180,
+    57,
+    true,
+    865
+   ],
+   [
+    "Dễ\n16 ngày",
+    180,
+    57,
+    true,
+    865
+   ]
+  ]
+ }
+]

@@ -1,0 +1,38 @@
+[
+  {
+    "name": "Bảng lệnh tìm nhanh",
+    "desc": "",
+    "bounds": "[47,154][1034,892]",
+    "focus": "false"
+  },
+  {
+    "name": "zzzqa2026",
+    "desc": "",
+    "bounds": "[144,178][706,307]",
+    "focus": "true"
+  },
+  {
+    "name": "Bảng lệnh tìm nhanh",
+    "desc": "",
+    "bounds": "[78,241][84,246]",
+    "focus": "false"
+  },
+  {
+    "name": "Xóa truy vấn",
+    "desc": "",
+    "bounds": "[724,178][853,307]",
+    "focus": "false"
+  },
+  {
+    "name": "Đóng bảng lệnh nhanh",
+    "desc": "",
+    "bounds": "[871,178][1000,307]",
+    "focus": "false"
+  },
+  {
+    "name": "0 kết quả",
+    "desc": "",
+    "bounds": "[91,349][246,404]",
+    "focus": "false"
+  }
+]

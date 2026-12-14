@@ -1,0 +1,335 @@
+[
+ {
+  "width": 700,
+  "nav": 648,
+  "host": 648,
+  "desk": 648,
+  "pane": 0,
+  "rail": 52,
+  "excess": 0,
+  "checked": "true",
+  "page": "2",
+  "same": true,
+  "sheet": true,
+  "mode": "Thiết lập\nCâu 1/5\nShape class 2 · LAB-Q1\nTutor · Đã làm 0/5\nManh mối\nMở nguồn\nTạo Cloze\nTạm dừng\nKết thúc",
+  "actual": {
+   "scroll": 898.4000244140625,
+   "h": 459,
+   "all": 6250,
+   "input": "2",
+   "pages": [
+    [
+     "0",
+     -886,
+     868
+    ],
+    [
+     "1",
+     0,
+     868
+    ],
+    [
+     "2",
+     886,
+     868
+    ]
+   ]
+  }
+ },
+ {
+  "width": 960,
+  "nav": 58,
+  "host": 850,
+  "desk": 850,
+  "pane": 0,
+  "rail": 52,
+  "excess": 0,
+  "checked": "true",
+  "page": "2",
+  "same": true,
+  "sheet": true,
+  "mode": "Thiết lập\nCâu 1/5\nShape class 2 · LAB-Q1\nTutor · Đã làm 0/5\nManh mối\nMở nguồn\nTạo Cloze\nTạm dừng\nKết thúc",
+  "actual": {
+   "scroll": 1064,
+   "h": 498,
+   "all": 7420,
+   "input": "2",
+   "pages": [
+    [
+     "0",
+     -1048,
+     1034
+    ],
+    [
+     "1",
+     4,
+     1034
+    ],
+    [
+     "2",
+     1056,
+     1034
+    ]
+   ]
+  }
+ },
+ {
+  "width": 1068,
+  "nav": 58,
+  "host": 958,
+  "desk": 958,
+  "pane": 0,
+  "rail": 52,
+  "excess": 0,
+  "checked": "true",
+  "page": "2",
+  "same": true,
+  "sheet": true,
+  "mode": "Thiết lập\nCâu 1/5\nShape class 2 · LAB-Q1\nTutor · Đã làm 0/5\nManh mối\nMở nguồn\nTạo Cloze\nTạm dừng\nKết thúc",
+  "actual": {
+   "scroll": 1064,
+   "h": 574,
+   "all": 7420,
+   "input": "2",
+   "pages": [
+    [
+     "0",
+     -1048,
+     1034
+    ],
+    [
+     "1",
+     4,
+     1034
+    ],
+    [
+     "2",
+     1056,
+     1034
+    ]
+   ]
+  }
+ },
+ {
+  "width": 1125,
+  "nav": 58,
+  "host": 1015,
+  "desk": 1016,
+  "pane": 0,
+  "rail": 52,
+  "excess": 0,
+  "checked": "true",
+  "page": "2",
+  "same": true,
+  "sheet": true,
+  "mode": "Thiết lập\nCâu 1/5\nShape class 2 · LAB-Q1\nTutor · Đã làm 0/5\nManh mối\nMở nguồn\nTạo Cloze\nTạm dừng\nKết thúc",
+  "actual": {
+   "scroll": 1064,
+   "h": 574,
+   "all": 7420,
+   "input": "2",
+   "pages": [
+    [
+     "0",
+     -1048,
+     1034
+    ],
+    [
+     "1",
+     4,
+     1034
+    ],
+    [
+     "2",
+     1056,
+     1034
+    ]
+   ]
+  }
+ },
+ {
+  "width": 1126,
+  "nav": 58,
+  "host": 1016,
+  "desk": 484,
+  "pane": 520,
+  "rail": 52,
+  "excess": 0,
+  "checked": "true",
+  "page": "2",
+  "same": true,
+  "sheet": false,
+  "mode": "Thiết lập\nCâu 1/5\nShape class 2 · LAB-Q1\nTutor · Đã làm 0/5\nManh mối\nChia đôi\nTạo Cloze\nTạm dừng\nKết thúc",
+  "actual": {
+   "scroll": 700,
+   "h": 371,
+   "all": 4872,
+   "input": "2",
+   "pages": [
+    [
+     "0",
+     -684,
+     670
+    ],
+    [
+     "1",
+     4,
+     670
+    ],
+    [
+     "2",
+     692,
+     670
+    ]
+   ]
+  }
+ },
+ {
+  "width": 1280,
+  "nav": 58,
+  "host": 1170,
+  "desk": 602,
+  "pane": 556,
+  "rail": 52,
+  "excess": 0,
+  "checked": "true",
+  "page": "2",
+  "same": true,
+  "sheet": false,
+  "mode": "Thiết lập\nCâu 1/5\nShape class 2 · LAB-Q1\nTutor · Đã làm 0/5\nManh mối\nChia đôi\nTạo Cloze\nTạm dừng\nKết thúc",
+  "actual": {
+   "scroll": 751.2000122070312,
+   "h": 531,
+   "all": 5229,
+   "input": "2",
+   "pages": [
+    [
+     "0",
+     -735,
+     721
+    ],
+    [
+     "1",
+     4,
+     721
+    ],
+    [
+     "2",
+     743,
+     721
+    ]
+   ]
+  }
+ },
+ {
+  "width": 2048,
+  "nav": 58,
+  "host": 1938,
+  "desk": 1002,
+  "pane": 924,
+  "rail": 52,
+  "excess": 0,
+  "checked": "true",
+  "page": "2",
+  "same": true,
+  "sheet": false,
+  "mode": "Thiết lập\nCâu 1/5\nShape class 2 · LAB-Q1\nTutor · Đã làm 0/5\nManh mối\nChia đôi\nTạo Cloze\nTạm dừng\nKết thúc",
+  "actual": {
+   "scroll": 1270.4000244140625,
+   "h": 815,
+   "all": 8862,
+   "input": "2",
+   "pages": [
+    [
+     "0",
+     -1254,
+     1240
+    ],
+    [
+     "1",
+     4,
+     1240
+    ],
+    [
+     "2",
+     1262,
+     1240
+    ]
+   ]
+  }
+ },
+ {
+  "width": 700,
+  "nav": 648,
+  "host": 648,
+  "desk": 648,
+  "pane": 0,
+  "rail": 52,
+  "excess": 0,
+  "checked": "true",
+  "page": "2",
+  "same": true,
+  "sheet": true,
+  "mode": "Thiết lập\nCâu 1/5\nShape class 2 · LAB-Q1\nTutor · Đã làm 0/5\nManh mối\nMở nguồn\nTạo Cloze\nTạm dừng\nKết thúc",
+  "actual": {
+   "scroll": 898.4000244140625,
+   "h": 459,
+   "all": 6250,
+   "input": "2",
+   "pages": [
+    [
+     "0",
+     -886,
+     868
+    ],
+    [
+     "1",
+     0,
+     868
+    ],
+    [
+     "2",
+     886,
+     868
+    ]
+   ]
+  }
+ },
+ {
+  "width": 1280,
+  "nav": 58,
+  "host": 1170,
+  "desk": 602,
+  "pane": 556,
+  "rail": 52,
+  "excess": 0,
+  "checked": "true",
+  "page": "2",
+  "same": true,
+  "sheet": false,
+  "mode": "Thiết lập\nCâu 1/5\nShape class 2 · LAB-Q1\nTutor · Đã làm 0/5\nManh mối\nChia đôi\nTạo Cloze\nTạm dừng\nKết thúc",
+  "actual": {
+   "scroll": 751.2000122070312,
+   "h": 531,
+   "all": 5229,
+   "input": "2",
+   "pages": [
+    [
+     "0",
+     -735,
+     721
+    ],
+    [
+     "1",
+     4,
+     721
+    ],
+    [
+     "2",
+     743,
+     721
+    ]
+   ]
+  }
+ }
+]

@@ -1,0 +1,37 @@
+[
+  {
+    "control": "ControlType.Text",
+    "name": "Vùng 1 được đánh dấu là gì?",
+    "focus": false
+  },
+  {
+    "control": "ControlType.Image",
+    "name": "Hình sau khi lật thẻ",
+    "focus": false
+  },
+  {
+    "control": "ControlType.Button",
+    "name": "Lại 10 phút",
+    "focus": false
+  },
+  {
+    "control": "ControlType.Button",
+    "name": "Khó 1 ngày",
+    "focus": false
+  },
+  {
+    "control": "ControlType.Button",
+    "name": "Tốt 3 ngày",
+    "focus": false
+  },
+  {
+    "control": "ControlType.Button",
+    "name": "Dễ 16 ngày",
+    "focus": false
+  },
+  {
+    "control": "ControlType.Button",
+    "name": "Bỏ qua",
+    "focus": false
+  }
+]

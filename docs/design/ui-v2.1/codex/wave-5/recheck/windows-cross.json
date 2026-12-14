@@ -1,0 +1,434 @@
+[
+ {
+  "w": 320,
+  "scale": 100,
+  "height": 460.8999938964844,
+  "over": [
+   0,
+   0,
+   0,
+   0,
+   0
+  ],
+  "label": "Trang 4",
+  "gap": 4,
+  "excerpt": true,
+  "count": "5 kết quả",
+  "bottom": -28.399993896484375,
+  "filter": 254
+ },
+ {
+  "w": 320,
+  "scale": 150,
+  "height": 391.1499938964844,
+  "over": [
+   0,
+   0,
+   0,
+   0,
+   0
+  ],
+  "label": "Trang 4",
+  "gap": 4,
+  "excerpt": true,
+  "count": "5 kết quả",
+  "bottom": -28.399993896484375,
+  "filter": 238
+ },
+ {
+  "w": 320,
+  "scale": 200,
+  "height": 377.0874938964844,
+  "over": [
+   0,
+   0,
+   0,
+   0,
+   0
+  ],
+  "label": "Trang 4",
+  "gap": 4,
+  "excerpt": true,
+  "count": "5 kết quả",
+  "bottom": -28.399993896484375,
+  "filter": 211.60000610351562
+ },
+ {
+  "w": 360,
+  "scale": 100,
+  "height": 460.8999938964844,
+  "over": [
+   0,
+   0,
+   0,
+   0,
+   0
+  ],
+  "label": "Trang 4",
+  "gap": 4,
+  "excerpt": true,
+  "count": "5 kết quả",
+  "bottom": -28.399993896484375,
+  "filter": 294
+ },
+ {
+  "w": 360,
+  "scale": 150,
+  "height": 445.1499938964844,
+  "over": [
+   0,
+   0,
+   0,
+   0,
+   0
+  ],
+  "label": "Trang 4",
+  "gap": 4,
+  "excerpt": true,
+  "count": "5 kết quả",
+  "bottom": -28.399993896484375,
+  "filter": 278
+ },
+ {
+  "w": 360,
+  "scale": 200,
+  "height": 377.0874938964844,
+  "over": [
+   0,
+   0,
+   0,
+   0,
+   0
+  ],
+  "label": "Trang 4",
+  "gap": 4,
+  "excerpt": true,
+  "count": "5 kết quả",
+  "bottom": -28.399993896484375,
+  "filter": 251.60000610351562
+ },
+ {
+  "w": 412,
+  "scale": 100,
+  "height": 514.9000244140625,
+  "over": [
+   0,
+   0,
+   0,
+   0,
+   0
+  ],
+  "label": "Trang 4",
+  "gap": 4,
+  "excerpt": true,
+  "count": "5 kết quả",
+  "bottom": -28.399978637695312,
+  "filter": 147.78750610351562
+ },
+ {
+  "w": 412,
+  "scale": 150,
+  "height": 445.1499938964844,
+  "over": [
+   0,
+   0,
+   0,
+   0,
+   0
+  ],
+  "label": "Trang 4",
+  "gap": 4,
+  "excerpt": true,
+  "count": "5 kết quả",
+  "bottom": -28.399993896484375,
+  "filter": 330
+ },
+ {
+  "w": 412,
+  "scale": 200,
+  "height": 377.0874938964844,
+  "over": [
+   0,
+   0,
+   0,
+   0,
+   0
+  ],
+  "label": "Trang 4",
+  "gap": 4,
+  "excerpt": true,
+  "count": "5 kết quả",
+  "bottom": -28.399993896484375,
+  "filter": 303.6000061035156
+ },
+ {
+  "w": 768,
+  "scale": 100,
+  "height": 470.5,
+  "over": [
+   0,
+   0,
+   0,
+   0,
+   0
+  ],
+  "label": "Trang 4",
+  "gap": 4,
+  "excerpt": true,
+  "count": "5 kết quả",
+  "bottom": -105.79998779296875,
+  "filter": 175.4875030517578
+ },
+ {
+  "w": 768,
+  "scale": 150,
+  "height": 396.75,
+  "over": [
+   0,
+   0,
+   0,
+   0,
+   0
+  ],
+  "label": "Trang 4",
+  "gap": 4,
+  "excerpt": true,
+  "count": "5 kết quả",
+  "bottom": -105.79998779296875,
+  "filter": 286.5625
+ },
+ {
+  "w": 768,
+  "scale": 200,
+  "height": 378.3999938964844,
+  "over": [
+   0,
+   0,
+   0,
+   0,
+   0
+  ],
+  "label": "Trang 4",
+  "gap": 4,
+  "excerpt": true,
+  "count": "5 kết quả",
+  "bottom": -105.79998779296875,
+  "filter": 306.63751220703125
+ },
+ {
+  "w": 915,
+  "scale": 100,
+  "height": 216.5,
+  "over": [
+   0,
+   0,
+   0,
+   0,
+   0
+  ],
+  "label": "Trang 4",
+  "gap": 4,
+  "excerpt": true,
+  "count": "5 kết quả",
+  "bottom": -24.800003051757812,
+  "filter": 201.7624969482422
+ },
+ {
+  "w": 915,
+  "scale": 150,
+  "height": 150.75,
+  "over": [
+   0,
+   0,
+   0,
+   0,
+   0
+  ],
+  "label": "Trang 4",
+  "gap": 4,
+  "excerpt": true,
+  "count": "5 kết quả",
+  "bottom": -24.800003051757812,
+  "filter": 335.625
+ },
+ {
+  "w": 915,
+  "scale": 200,
+  "height": 140.40000915527344,
+  "over": [
+   0,
+   0,
+   0,
+   0,
+   0
+  ],
+  "label": "Trang 4",
+  "gap": 4,
+  "excerpt": true,
+  "count": "5 kết quả",
+  "bottom": -24.79998779296875,
+  "filter": 355.7124938964844
+ },
+ {
+  "w": 1024,
+  "scale": 100,
+  "height": 470.5,
+  "over": [
+   0,
+   0,
+   0,
+   0,
+   0
+  ],
+  "label": "Trang 4",
+  "gap": 4,
+  "excerpt": true,
+  "count": "5 kết quả",
+  "bottom": -105.79998779296875,
+  "filter": 320
+ },
+ {
+  "w": 1024,
+  "scale": 150,
+  "height": 446.75,
+  "over": [
+   0,
+   0,
+   0,
+   0,
+   0
+  ],
+  "label": "Trang 4",
+  "gap": 4,
+  "excerpt": true,
+  "count": "5 kết quả",
+  "bottom": -105.79998779296875,
+  "filter": 305.4375
+ },
+ {
+  "w": 1024,
+  "scale": 200,
+  "height": 378.3999938964844,
+  "over": [
+   0,
+   0,
+   0,
+   0,
+   0
+  ],
+  "label": "Trang 4",
+  "gap": 4,
+  "excerpt": true,
+  "count": "5 kết quả",
+  "bottom": -105.79998779296875,
+  "filter": 599.9249877929688
+ },
+ {
+  "w": 1280,
+  "scale": 100,
+  "height": 470.5,
+  "over": [
+   0,
+   0,
+   0,
+   0,
+   0
+  ],
+  "label": "Trang 4",
+  "gap": 4,
+  "excerpt": true,
+  "count": "5 kết quả",
+  "bottom": -105.79998779296875,
+  "filter": 320
+ },
+ {
+  "w": 1280,
+  "scale": 150,
+  "height": 452.75,
+  "over": [
+   0,
+   0,
+   0,
+   0,
+   0
+  ],
+  "label": "Trang 4",
+  "gap": 4,
+  "excerpt": true,
+  "count": "5 kết quả",
+  "bottom": -105.79998779296875,
+  "filter": 385.63751220703125
+ },
+ {
+  "w": 1280,
+  "scale": 200,
+  "height": 378.3999938964844,
+  "over": [
+   0,
+   0,
+   0,
+   0,
+   0
+  ],
+  "label": "Trang 4",
+  "gap": 4,
+  "excerpt": true,
+  "count": "5 kết quả",
+  "bottom": -105.79998779296875,
+  "filter": 640
+ },
+ {
+  "w": 1440,
+  "scale": 100,
+  "height": 470.5,
+  "over": [
+   0,
+   0,
+   0,
+   0,
+   0
+  ],
+  "label": "Trang 4",
+  "gap": 4,
+  "excerpt": true,
+  "count": "5 kết quả",
+  "bottom": -105.79998779296875,
+  "filter": 320
+ },
+ {
+  "w": 1440,
+  "scale": 150,
+  "height": 452.75,
+  "over": [
+   0,
+   0,
+   0,
+   0,
+   0
+  ],
+  "label": "Trang 4",
+  "gap": 4,
+  "excerpt": true,
+  "count": "5 kết quả",
+  "bottom": -105.79998779296875,
+  "filter": 385.63751220703125
+ },
+ {
+  "w": 1440,
+  "scale": 200,
+  "height": 378.3999938964844,
+  "over": [
+   0,
+   0,
+   0,
+   0,
+   0
+  ],
+  "label": "Trang 4",
+  "gap": 4,
+  "excerpt": true,
+  "count": "5 kết quả",
+  "bottom": -105.79998779296875,
+  "filter": 640
+ }
+]

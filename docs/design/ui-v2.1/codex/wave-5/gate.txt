@@ -1,0 +1,345 @@
+WINDOWS_AUTHENTICODE_STATUS=NotSigned
+==> cargo test --workspace
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+test commands::slice1::tests::backup_prune_check_matches_case_insensitively_on_windows ... ok
+test commands::cross_book::tests::disposable_cache_recovers_without_touching_the_study_database ... ok
+test commands::cross_book::tests::pending_restore_discards_in_flight_preview_before_the_write_lock_is_granted ... ok
+test commands::slice1::tests::rejects_invalid_and_traversal_user_paths ... ok
+test commands::slice1::tests::temp_zip_cleanup_guard_never_deletes_parent_traversal_or_outside_files ... ok
+test commands::slice1::tests::windows_dpapi_self_check_round_trips_in_secrets_dir ... ok
+test commands::study::tests::parses_srs_rating_param_from_integers_and_camel_case_strings ... ok
+test commands::flashcards::tests::flashcard_ipc_refreshes_knowledge_index_and_serves_media ... ok
+test commands::flashcards::tests::android_staged_image_guard_cleans_tmp_files_and_rejects_outside_paths ... ok
+test commands::sync::desktop_cancellation_is_scoped_to_the_waiting_attempt ... ok
+test desktop_root_tests::config_file_beside_exe_takes_precedence_and_remains_fail_closed ... ok
+test commands::library::tests::strict_exam_blocks_qbank_fts_and_preview_ipc_until_exam_expires_or_submits ... ok
+test desktop_root_tests::explicit_flag_remains_fail_closed_for_target_dir ... ok
+test desktop_root_tests::portable_exe_outside_target_uses_exe_dir_even_when_cwd_differs ... ok
+test desktop_root_tests::resolves_workspace_root_for_target_triple_and_src_tauri_target ... ok
+test commands::slice1::tests::svg_render_self_check_produces_valid_arimo_png_metrics ... ok
+test platform::win_dialog::tests::decodes_wide_path_with_vietnamese_characters_and_handles_empty ... ok
+test platform::win_dialog::tests::encodes_double_nul_terminated_unicode_image_filter ... ok
+test platform::win_dialog::tests::encodes_double_nul_terminated_unicode_pdf_filter ... ok
+test platform::win_dialog::tests::encodes_zip_filter_and_sanitizes_prefilled_save_filename ... ok
+test platform::win_single_instance::tests::encodes_single_nul_terminated_wide_string ... ok
+test platform::win_single_instance::tests::named_mutex_allows_reacquire_only_after_guard_drop ... ok
+test platform::win_single_instance::tests::relaunch_preserves_visible_windows_and_recovers_hidden_or_minimized_ones ... ok
+test protocols::ashmedia::tests::evicts_lru_entries_above_max_bytes_and_clears_cleanly ... ok
+test protocols::ashmedia::tests::insert_if_epoch_drops_stale_epoch_and_accepts_current_epoch ... ok
+test protocols::ashmedia::tests::parses_valid_svg_and_flashcard_media_uris_and_clamps_scale ... ok
+test desktop_root_tests::worktree_target_exe_still_rejected_by_ash_storage ... ok
+test desktop_root_tests::resolves_workspace_root_when_launched_from_target_release_dir ... ok
+test protocols::ashmedia::tests::rejects_bad_sha256_uppercase_and_path_traversal_with_400 ... ok
+test protocols::ashmedia::tests::returns_404_for_missing_svg_asset ... ok
+test protocols::ashmedia::tests::serves_flashcard_media_from_media_flashcards_dir ... ok
+test protocols::ashpdf::tests::parses_valid_render_uri_and_clamps_scale ... ok
+test protocols::ashmedia::tests::renders_stored_svg_in_process_and_returns_200_png_with_cache_header ... ok
+test commands::study::tests::startup_sweep_submits_expired_exam_and_enforces_strict_exam_isolation_via_ipc ... ok
+test commands::study::tests::practice_exam_blocks_real_sessions_and_preview_until_timeout_and_is_reset_on_restore ... ok
+test commands::slice1::tests::db_manager_releases_lock_during_restore_and_clears_media_cache ... ok
+test commands::cross_book::tests::background_and_preview_do_not_touch_reader_position_or_evict_books ... ok
+test commands::library::tests::backup_restore_closes_open_pdfs_and_rebuilds_knowledge_index ... ok
+test commands::library::tests::android_registration_helper_enforces_books_dir_and_cleans_invalid_or_duplicate_files ... ok
+test commands::library::tests::refresh_knowledge_index_serializes_concurrent_rebuilds ... ok
+test commands::library::tests::open_book_populates_file_size_and_dto_camel_case_and_bookmark_refreshes_index ... ok
+test commands::library::tests::register_android_picked_batch_handles_valid_duplicate_and_invalid_without_leaking_files ... ok
+test protocols::ashpdf::tests::parses_quad_tile_query_and_rejects_malformed_tile_with_400 ... ok
+test protocols::ashpdf::tests::rejects_path_traversal_and_bad_uuid_with_400 ... ok
+test protocols::ashpdf::tests::renders_caches_and_serves_book_cover_png_at_ashpdf_cover_route ... ok
+test protocols::ashpdf::tests::returns_200_png_for_quad_tile_endpoint ... ok
+test protocols::ashpdf::tests::returns_200_png_with_private_cache_control_header ... ok
+test protocols::ashpdf::tests::returns_404_for_unopened_book_and_out_of_bounds_page ... ok
+test result: ok. 48 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 2.06s
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+test db::migrator::tests::retry_on_busy_propagates_non_busy_error_immediately ... ok
+test knowledge::term_index::tests::empty_index_returns_empty_results ... ok
+test knowledge::term_index::tests::extracts_multiple_cloze_answers_and_strips_hints ... ok
+test knowledge::term_index::tests::generic_bookmark_filter_handles_vietnamese_diacritic_collisions ... ok
+test library::search::tests::diacritic_query_matches_nfd_and_excludes_unaccented ... ok
+test library::search::tests::keeps_separate_rects_across_line_breaks_and_ignores_blank_query ... ok
+test library::search::tests::matches_folded_vietnamese_and_merges_same_line_rects ... ok
+test qbank::preview::tests::build_stem_excerpt_collapses_whitespace_and_truncates_utf8_safely ... ok
+test qbank::canonical_json::tests::rejects_duplicate_keys_floats_bom_surrogates_depth_and_node_budget ... ok
+test knowledge::citation_resolver::tests::parses_various_english_and_vietnamese_citation_formats ... ok
+test studio::tests::boundaries ... ok
+test qbank::session::tests::parse_vitals_json_treats_disabled_or_null_as_none ... ok
+test resources::pack::tests::review_requires_dates_but_accepts_optional_legacy_attribution ... ok
+test svg::renderer::tests::renderer_is_send_and_sync_and_scales_within_bounds ... ok
+test knowledge::citation_resolver::tests::parses_real_gmhs_multi_source_and_paren_citations ... ok
+test svg::validator::tests::validates_all_15_gmhs_tags_gradients_patterns_transforms_and_entities ... ok
+test time::tests::formats_epoch_ms_to_utc_rfc3339_and_file_stamp ... ok
+test time::tests::handles_local_day_index_boundaries_and_weekdays_for_utc_plus_7 ... ok
+test time::tests::parses_and_orders_mixed_rfc3339_offsets_and_fractional_seconds ... ok
+test time::tests::rejects_invalid_rfc3339_strings ... ok
+test svg::validator::tests::rejects_invalid_entities_namespaces_recursive_defs_and_resource_caps ... ok
+test backup::service::daily_stream_tests::interrupted_input_and_failed_writer_cannot_publish_a_partial_stream ... ok
+test db::migrator::tests::retry_on_busy_retries_busy_and_locked_then_succeeds ... ok
+test studio::tests::card_filters ... ok
+test studio::tests::empty_and_paged ... ok
+test backup::service::daily_stream_tests::short_reads_and_final_partial_block_preserve_the_exact_digest ... ok
+test cram::tests::queue_read_only_requeues_once_and_skips_suspended ... ok
+test insights::existing_v1_and_malformed_table ... ok
+test resources::pack::tests::verify_embedded_pack ... ok
+test db::migrator::tests::pre_migration_backup_creates_self_contained_verified_snapshot ... ok
+test db::migrator::tests::concurrent_open_database_initializes_schema_once_without_toctou_race ... ok
+test result: ok. 31 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.19s
+test recent_book_prioritizes_opened_book_over_newer_unopened_imports ... ok
+test empty_database_snapshot_has_zero_counts_and_no_fabricated_percentages ... ok
+test dashboard_computes_mastery_v1_separated_tutor_exam_modules_forecast_and_tz_boundaries ... ok
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.33s
+test bench_daily_auto_backup_from_env ... ignored, manual benchmark reading ASH_BENCH_DATA_DIR
+test auto_backup_does_not_publish_if_connection_fails_before_snapshot ... ok
+test auto_snapshot_restores_connection_settings_and_refuses_broken_foreign_keys ... ok
+test backup_excludes_secrets_wal_and_default_pdfs_while_optional_flag_includes_pdfs ... ok
+test restore_rejects_empty_sqlite_with_user_version_one ... ok
+test backup_and_restore_round_trips_database_and_media_cleanly ... ok
+test restore_rejects_corrupt_or_tampered_zip_and_rolls_back_on_swap_fault ... ok
+test large_daily_snapshot_restores_with_matching_manifest_and_archive_hashes ... ok
+test daily_auto_backup_with_snapshot_prunes_and_reports_exact_verified_count ... ok
+test daily_auto_backup_is_idempotent_per_utc_day_and_retains_seven_newest_copies ... ok
+test prune_verified_backups_retains_latest_seven_only ... ok
+test prune_verified_backups_orders_mixed_rfc3339_timestamps_and_mtime_before_filename ... ok
+test restore_accepts_high_compression_sparse_database_and_pdf_backup ... ok
+test result: ok. 12 passed; 0 failed; 1 ignored; 0 measured; 0 filtered out; finished in 2.34s
+test checkpoints_are_atomic_and_survive_restart ... ok
+test phrase_boundaries_accents_and_stable_order ... ok
+test full_cache_never_advances_the_checkpoint ... ok
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.07s
+test fts5_matches_vietnamese_diacritics_d_stroke_and_escapes_punctuation ... ok
+test immutability_triggers_block_update_delete_on_qbank_and_append_only_logs ... ok
+test release_seal_trigger_rejects_incomplete_question_or_case_aggregate ... ok
+test migrator_initializes_strict_wal_fk_fts5_and_passes_integrity_check ... ok
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.07s
+test flashcard_due_queue_and_fsrs5_review_and_deck_guards ... ok
+test update_flashcard_preserves_soft_deleted_source_highlight_and_rejects_new_deleted_highlight ... ok
+test flashcard_media_validation_cloze_crud_tombstones_and_knowledge_sync ... ok
+test update_deck_resyncs_fts5_for_more_than_500_flashcards ... ok
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.67s
+test rolls_back_atomically_on_injected_failure_before_commit ... ok
+test imports_v1_atomically_writes_svg_blobs_and_indexes_vietnamese_fts ... ok
+test imports_v2_update_resets_srs_due_updates_fts_and_keeps_v1_immutable ... ok
+test unchanged_question_with_diverged_head_does_not_reset_srs_cards ... ok
+test reimporting_identical_v1_is_idempotent_replay_and_rejects_conflict_or_downgrade ... ok
+test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.14s
+test rejects_duplicate_json_keys_invalid_options_and_broken_case_sequence ... ok
+test verifies_valid_synthetic_gmhs_v1_zip_without_approval_receipt ... ok
+test rejects_zip_slip_decompression_bomb_duplicate_case_and_bad_svg ... ok
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.43s
+test citation_resolution_is_alias_order_independent_and_preserves_section_page_labels ... ok
+test resolves_real_gmhs_multi_source_pdf_pp_book_pp_and_edition_preference ... ok
+test parses_and_resolves_english_and_vietnamese_citations_against_aliases_and_page_labels ... ok
+test extracts_curated_terms_from_all_four_sources_and_ignores_soft_deleted_rows ... ok
+test aho_corasick_enforces_vietnamese_boundaries_excludes_generic_bookmarks_and_emits_utf16_offsets ... ok
+test falls_back_to_shorter_prefix_when_longer_match_fails_trailing_boundary ... ok
+test verifies_camel_case_serde_leftmost_longest_and_boundary_lengths ... ok
+test scans_medical_stem_in_under_1ms_and_returns_verbatim_evidence_only ... ok
+test result: ok. 8 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.07s
+test suggests_deterministic_clinical_term_tags_strictly_from_quote ... ok
+test fresh_import_sets_updated_ms_zero_and_skips_book_metadata_outbox ... ok
+test crud_highlights_and_bookmarks_sync_fts5_and_write_180_day_tombstones ... ok
+test delete_book_tombstones_annotations_cleans_fts_and_respects_fk ... ok
+test imports_pdf_streaming_deduplicates_by_sha256_and_rolls_back_invalid_file ... ok
+test list_library_books_sorts_opened_books_before_newer_unopened_imports ... ok
+test persists_reading_position_and_clamps_page_index ... ok
+test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.19s
+test sanitize_pdf_external_url_allows_only_safe_http_https_and_mailto_schemes ... ok
+test extracts_internal_goto_and_sanitized_external_links_without_duplicates ... ok
+test pdf_engine_enforces_max_two_open_documents_and_bounds_errors ... ok
+test tile_lru_cache_clear_book_reclaims_all_bytes ... ok
+test tile_lru_cache_strictly_caps_bytes_and_evicts_oldest ... ok
+test extracts_pdf_toc_and_resolves_printed_page_labels_with_offset ... ok
+test pdf_engine_handles_concurrent_multithread_render_requests_without_panic ... ok
+test high_priority_render_preempts_low_priority_and_search_seq_cancels_batch ... ok
+test get_page_metrics_window_caps_at_200_and_handles_out_of_range ... ok
+test quad_tile_renders_all_four_quadrants_within_cache_cap ... ok
+test pdf_engine_opens_synthetic_pdf_renders_png_and_extracts_normalized_boxes ... ok
+test render_cover_thumbnail_png_scales_page_zero_without_leaving_open_docs ... ok
+test search_book_batch_paginates_linearly_and_clamps_max_pages ... ok
+test reopen_same_book_id_invalidates_text_layout_and_tile_caches ... ok
+test renders_hidpi_192dpi_png_and_splits_td_positioned_words_without_space_char ... ok
+test studio_crop_matches_rotated_page_at_multiple_scales ... ok
+test result: ok. 16 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 10.17s
+test excludes_archived_questions_and_never_mutates_immutable_revisions ... ok
+test lists_and_loads_active_qbank_questions_with_matched_personal_terms_and_svg_media ... ok
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.18s
+test pool_filters_shuffle_abandon_vitals_scalars_and_clock_jitter_work_safely ... ok
+test studio_uses_last_five_distinct_attempts_and_inclusive_window ... ok
+test matching_count_uses_current_revision_and_counts_before_case_selection ... ok
+test practice_exam_preserves_isolation_and_timeout_precedes_abandon ... ok
+test cram_expands_cases_rechecks_selection_and_never_writes ... ok
+test practice_has_no_writes_even_with_existing_reviews_and_repeated_submissions ... ok
+test exam_enforces_strict_isolation_utc_timeout_and_sequential_case_lock ... ok
+test exam_insights_track_case_lock_timeout_and_retroactive_tags ... ok
+test tutor_session_grades_items_runs_fsrs_advisor_supports_pause_resume_and_rating_override ... ok
+test keep_case_order_never_splits_clinical_case_and_pins_immutable_revisions ... ok
+test studio_restores_both_generations_of_v1_without_backfilling_choices ... ok
+test result: ok. 11 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.60s
+test dimensional_decimal_and_ephemeral_inputs ... ok
+test metric_devine_reference_pairs_and_four_binary_terms ... ok
+test checkpoint_revision_pin_and_restore_fork ... ok
+test schema_graph_and_private_drafts ... ok
+test branching_pause_replay_and_one_schedule ... ok
+test conflict_tombstone_missing_parent_duplicate_and_digest ... ok
+test r1_reopens_seven_pinned_items_without_sync_or_duplicate_heads ... ok
+test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.14s
+test fsrs5_step_sanitizes_non_finite_state_weights_and_retention ... ok
+test fsrs5_step_matches_monotonic_intervals_and_state_transitions ... ok
+test recompute_srs_card_from_logs_in_tx_matches_full_replay ... ok
+test fsrs5_replay_handles_chained_supersedes_and_advisor_blocks_fast_easy ... ok
+test srs_review_is_idempotent_by_idempotency_key_and_respects_immutability_triggers ... ok
+test same_millisecond_reviews_match_deterministic_fsrs5_replay ... ok
+test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.24s
+test group_is_atomic_idempotent_and_masks_outwards ... ok
+test eligibility_rechecks_the_entire_deck_even_off_page ... ok
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.04s
+test rejects_dtd_entities_external_href_script_and_oversized_svg ... ok
+test validates_and_renders_static_svg_with_vietnamese_arial_text_via_arimo ... ok
+test renderer_rejects_mismatched_font_buffers_and_enforces_pixel_caps ... ok
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 5.04s
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+test dpapi_round_trip_seals_and_unseals_with_entropy_and_rejects_tampering ... ok
+test secret_file_store_round_trip_and_rejects_bad_aliases ... ok
+test atomic_write_and_svg_blob_store_verify_sha256_and_reject_symlinks ... ok
+test write_flashcard_blob_validates_extension_sha256_and_rejects_symlinks ... ok
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.02s
+test rejects_path_traversal_unc_and_invalid_book_uuid ... ok
+test rejects_symlink_in_data_root ... ok
+test rejects_forbidden_windows_roots_target_build_and_worktree ... ok
+test resolves_android_ash_data_subdir ... ok
+test creates_idempotent_layout_under_valid_project_root ... ok
+test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+test drive::resumable_offsets_reject_backward_out_of_bounds_and_malformed_ranges ... ok
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+test drive_resumes_a_650_mib_book ... ignored, allocates a 650 MiB fixture and an in-memory copy on the mock Drive server
+test drive_reuses_cached_root_folder_when_fields_omit_name ... ok
+test http_401_sets_auth_required_without_losing_local_data ... ok
+test drive_books_reject_paused_after_restore_without_http_requests ... ok
+test paused_after_restore_blocks_network_sync_until_resumed ... ok
+test drive_two_way_flashcard_and_osce_station_sync_is_idempotent ... ok
+test validates_only_allowlisted_google_https_urls ... ok
+test drive_study_resources_retry_after_upload_and_cross_device_notes ... ok
+test drive_two_device_sync_roundtrip_and_oauth_exchange ... ok
+test remote_book_limit_allows_650mb_and_commit_upload_preserves_updated_ms ... ok
+test occlusion_roundtrips_without_the_pdf_through_mock_drive_and_zip ... ok
+test drive_books_upload_list_download_and_reject_sha256_mismatch ... ok
+test reset_from_drive_rotates_device_id_wipes_outbox_and_recovers_own_remote_envelope ... ok
+test backup_restore_pauses_drive_then_resumes_or_resets_cleanly ... ok
+test drive_resumes_at_server_offset_after_partial_write ... ok
+test tutor_final_item_enqueues_completed_session_and_syncs_imported_srs ... ok
+test drive_interrupted_pdf_upload_resumes_and_downloads_with_matching_sha256 ... ok
+test desktop_cancel_loopback_sign_in_then_relogin_and_sync ... ok
+test result: ok. 17 passed; 0 failed; 1 ignored; 0 measured; 0 filtered out; finished in 2.28s
+test rejects_forbidden_zip_entries_and_handles_paused_after_restore ... ok
+test rejects_small_zip_bomb_with_high_compression_ratio ... ok
+test deferred_annotation_upsert_preserves_existing_tombstone ... ok
+test merge_applies_card_suspend_with_zero_outbox_echo ... ok
+test multi_step_supersedes_chain_rebases_cleanly_on_conflict ... ok
+test raw_import_on_second_device_does_not_overwrite_curated_book_metadata_and_applies_deferred_on_resync ... ok
+test blob_media_sync_fts_indexing_and_digest_mismatch ... ok
+test lww_tombstones_preserve_deletes_revivals_and_same_envelope_highlight_links ... ok
+test terminal_qbank_session_sync_works_and_rejects_in_progress_or_paused ... ok
+test defers_missing_qbank_and_pdf_until_imported_then_applies_on_resync ... ok
+test fsrs_replay_supersedes_collision_missing_parent_defer_and_qbank_idem_collision ... ok
+test practice_is_absent_from_backfill_and_zip_while_mastered_sessions_round_trip ... ok
+test result: ok. 12 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.72s
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+==> cargo clippy --workspace --all-targets -- -D warnings
+==> cargo test --release -p ash-core (analytics, backup, FSRS-5)
+test empty_database_snapshot_has_zero_counts_and_no_fabricated_percentages ... ok
+test recent_book_prioritizes_opened_book_over_newer_unopened_imports ... ok
+test dashboard_computes_mastery_v1_separated_tutor_exam_modules_forecast_and_tz_boundaries ... ok
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.09s
+test bench_daily_auto_backup_from_env ... ignored, manual benchmark reading ASH_BENCH_DATA_DIR
+test auto_backup_does_not_publish_if_connection_fails_before_snapshot ... ok
+test auto_snapshot_restores_connection_settings_and_refuses_broken_foreign_keys ... ok
+test backup_excludes_secrets_wal_and_default_pdfs_while_optional_flag_includes_pdfs ... ok
+test large_daily_snapshot_restores_with_matching_manifest_and_archive_hashes ... ok
+test restore_rejects_empty_sqlite_with_user_version_one ... ok
+test restore_rejects_corrupt_or_tampered_zip_and_rolls_back_on_swap_fault ... ok
+test backup_and_restore_round_trips_database_and_media_cleanly ... ok
+test daily_auto_backup_with_snapshot_prunes_and_reports_exact_verified_count ... ok
+test daily_auto_backup_is_idempotent_per_utc_day_and_retains_seven_newest_copies ... ok
+test restore_accepts_high_compression_sparse_database_and_pdf_backup ... ok
+test prune_verified_backups_retains_latest_seven_only ... ok
+test prune_verified_backups_orders_mixed_rfc3339_timestamps_and_mtime_before_filename ... ok
+test result: ok. 12 passed; 0 failed; 1 ignored; 0 measured; 0 filtered out; finished in 0.97s
+test fsrs5_step_sanitizes_non_finite_state_weights_and_retention ... ok
+test fsrs5_step_matches_monotonic_intervals_and_state_transitions ... ok
+test srs_review_is_idempotent_by_idempotency_key_and_respects_immutability_triggers ... ok
+test fsrs5_replay_handles_chained_supersedes_and_advisor_blocks_fast_easy ... ok
+test recompute_srs_card_from_logs_in_tx_matches_full_replay ... ok
+test same_millisecond_reviews_match_deterministic_fsrs5_replay ... ok
+test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.09s
+==> cargo test --release -p ash-sync (merge, local zip, Drive mocks)
+test drive_resumes_a_650_mib_book ... ignored, allocates a 650 MiB fixture and an in-memory copy on the mock Drive server
+test drive_books_reject_paused_after_restore_without_http_requests ... ok
+test http_401_sets_auth_required_without_losing_local_data ... ok
+test drive_reuses_cached_root_folder_when_fields_omit_name ... ok
+test paused_after_restore_blocks_network_sync_until_resumed ... ok
+test drive_two_device_sync_roundtrip_and_oauth_exchange ... ok
+test validates_only_allowlisted_google_https_urls ... ok
+test drive_study_resources_retry_after_upload_and_cross_device_notes ... ok
+test drive_two_way_flashcard_and_osce_station_sync_is_idempotent ... ok
+test remote_book_limit_allows_650mb_and_commit_upload_preserves_updated_ms ... ok
+test drive_books_upload_list_download_and_reject_sha256_mismatch ... ok
+test occlusion_roundtrips_without_the_pdf_through_mock_drive_and_zip ... ok
+test reset_from_drive_rotates_device_id_wipes_outbox_and_recovers_own_remote_envelope ... ok
+test drive_resumes_at_server_offset_after_partial_write ... ok
+test tutor_final_item_enqueues_completed_session_and_syncs_imported_srs ... ok
+test backup_restore_pauses_drive_then_resumes_or_resets_cleanly ... ok
+test drive_interrupted_pdf_upload_resumes_and_downloads_with_matching_sha256 ... ok
+test desktop_cancel_loopback_sign_in_then_relogin_and_sync ... ok
+test result: ok. 17 passed; 0 failed; 1 ignored; 0 measured; 0 filtered out; finished in 2.31s
+test rejects_small_zip_bomb_with_high_compression_ratio ... ok
+test rejects_forbidden_zip_entries_and_handles_paused_after_restore ... ok
+test deferred_annotation_upsert_preserves_existing_tombstone ... ok
+test multi_step_supersedes_chain_rebases_cleanly_on_conflict ... ok
+test merge_applies_card_suspend_with_zero_outbox_echo ... ok
+test blob_media_sync_fts_indexing_and_digest_mismatch ... ok
+test raw_import_on_second_device_does_not_overwrite_curated_book_metadata_and_applies_deferred_on_resync ... ok
+test terminal_qbank_session_sync_works_and_rejects_in_progress_or_paused ... ok
+test practice_is_absent_from_backfill_and_zip_while_mastered_sessions_round_trip ... ok
+test defers_missing_qbank_and_pdf_until_imported_then_applies_on_resync ... ok
+test fsrs_replay_supersedes_collision_missing_parent_defer_and_qbank_idem_collision ... ok
+test lww_tombstones_preserve_deletes_revivals_and_same_envelope_highlight_links ... ok
+test result: ok. 12 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.40s
+==> Drive interrupted upload (650 MiB, offline mock)
+test drive_resumes_a_650_mib_book ... ok
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 17 filtered out; finished in 2.78s
+==> npm test -- --run
+ Test Files  25 passed (25)
+      Tests  219 passed (219)
+==> npx tsc --noEmit
+==> npm run build
+==> Verify dist/ has 0 external CDN assets
+DIST_OFFLINE_PASS=True files=11 woff2=8 totalBytes=981788
+==> gradlew :ash-android-bridge:testDebugUnitTest
+BUILD SUCCESSFUL in 21s
+arm64 SHA256=3A5E99F108670A016393385AE141985EA79375E2A953F19BEB0F2E2E56561E1A signer=7954f94026317abca3c4213914b028344ca765916377426336a8b0b49b0af879
+x86_64 SHA256=E453C9D078B08938CD251AE386E649540E09525F0BDAC57D80BD2788FE2D3BA7 signer=7954f94026317abca3c4213914b028344ca765916377426336a8b0b49b0af879
+VERSION=0.2.0 ANDROID_VERSION_CODE=2000
+==> verify-slice0-release.ps1 (Release sizes, 16 KiB ELF, Manifest hardening)
+ELF_OK lib/arm64-v8a/libash_app.so loads=4 align>=0x4000
+ELF_OK lib/arm64-v8a/libpdfium.so loads=3 align>=0x4000
+WIN_EXE_BYTES=12704256
+WIN_PDFIUM_BYTES=7867392
+WIN_BYTES=20571648 (limit=23068672)
+APK_ARM64_BYTES=22785651 (limit=25165824)
+ELF_16KB_PASS=True
+MANIFEST_HARDENING_PASS=True
+SLICE4_QA_PASS=True
+JUnit {'name': 'app.anesthesiastudyhub.bridge.AshAndroidBridgeUnitTest', 'tests': '9', 'failures': '0', 'errors': '0', 'skipped': '0'}
+BENCH_RESULT {"zero_existing_ms":[16.0, 16.9, 25.4],"seven_existing_ms":[20.9, 23.3, 30.7],"bytes":67420,"sha256":"e9e2a771583ebf22cb749120a060e0d609535ed5cf3a90e6494213bc6f5788a7"}
+test bench_daily_auto_backup_from_env ... ok
+IPC 9572 library_pdf_index_status exam_active
+IPC 9572 library_search_pdf_pages exam_active
+IPC 9573 library_pdf_index_status exam_active
+IPC 9573 library_search_pdf_pages exam_active
+IPC 9582 library_pdf_index_status exam_active
+IPC 9582 library_search_pdf_pages exam_active
+IPC 9583 library_pdf_index_status exam_active
+IPC 9583 library_search_pdf_pages exam_active

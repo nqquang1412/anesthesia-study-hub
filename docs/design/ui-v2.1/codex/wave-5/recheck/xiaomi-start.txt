@@ -1,0 +1,6 @@
+Verified using v2 scheme (APK Signature Scheme v2): true
+Success
+Verified SHA256 53db7cd9efccd1bb97d6d079109ff67303d2f8f6d7c2caada60d028616655ba9
+Status: ok
+TotalTime: 815
+WaitTime: 818

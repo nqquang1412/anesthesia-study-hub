@@ -1,0 +1,29 @@
+4:01PM INF 154 commits scanned.
+4:01PM INF scanned ~6600071 bytes (6.60 MB) in 9.23s
+4:01PM INF no leaks found
+    Fetching advisory database from `https://github.com/RustSec/advisory-db.git`
+    Updating crates.io index
+    Scanning Cargo.lock for vulnerabilities (475 crate dependencies)
+warning: 1 allowed warning found
+Crate:     chrono
+Version:   0.4.45
+Warning:   unmaintained
+Title:     chrono is unmaintained
+Date:      2026-09-14
+ID:        RUSTSEC-2026-0543
+URL:       https://rustsec.org/advisories/RUSTSEC-2026-0543
+Solution:  No fixed upgrade is available!
+
+found 0 vulnerabilities
+x86_64-pc-windows-msvc libsqlite3-sys v0.41.0
+x86_64-pc-windows-msvc rusqlite v0.44.0
+x86_64-pc-windows-msvc zip v9.9.0
+x86_64-pc-windows-msvc chrono=0
+aarch64-linux-android libsqlite3-sys v0.41.0
+aarch64-linux-android rusqlite v0.44.0
+aarch64-linux-android zip v9.9.0
+aarch64-linux-android chrono=0
+x86_64-linux-android libsqlite3-sys v0.41.0
+x86_64-linux-android rusqlite v0.44.0
+x86_64-linux-android zip v9.9.0
+x86_64-linux-android chrono=0

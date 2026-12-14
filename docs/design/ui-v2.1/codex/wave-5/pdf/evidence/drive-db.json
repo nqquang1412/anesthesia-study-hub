@@ -1,0 +1,16 @@
+{
+ "a": {
+  "sha": "8d35931893e64ae4b950933aeb60d5c42f7aa47ae82bb6a255343b44e665ddb7",
+  "integrity": "ok",
+  "version": 1,
+  "fk": 0,
+  "decks": 1
+ },
+ "b": {
+  "sha": "8d35931893e64ae4b950933aeb60d5c42f7aa47ae82bb6a255343b44e665ddb7",
+  "integrity": "ok",
+  "version": 1,
+  "fk": 0,
+  "decks": 1
+ }
+}

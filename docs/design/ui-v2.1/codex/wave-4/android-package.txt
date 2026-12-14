@@ -1,0 +1,12 @@
+APK_SHA256=3b397c9e7d679597efe2412c2948e7dd891cc8aac49674a3c94ed030abb8a231
+uses-permission: name='android.permission.INTERNET'
+uses-permission: name='android.permission.ACCESS_NETWORK_STATE'
+uses-permission: name='android.permission.ACCESS_LOCAL_NETWORK'
+uses-permission: name='app.anesthesiastudyhub.rs.wavefourqa.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION'
+A: android:allowBackup(0x01010280)=(type 0x12)0x0
+A: android:extractNativeLibs(0x010104ea)=(type 0x12)0x0
+LOAD           0x000000 0x0000000000000000 0x0000000000000000 0x4a9f4c 0x4a9f4c R   0x4000
+LOAD           0x4a9f4c 0x00000000004adf4c 0x00000000004adf4c 0x83f054 0x83f054 R E 0x4000
+LOAD           0xce8fa0 0x0000000000cf0fa0 0x0000000000cf0fa0 0x091b40 0x092060 RW  0x4000
+LOAD           0xd7aae0 0x0000000000d86ae0 0x0000000000d86ae0 0x004980 0x007978 RW  0x4000
+com.google.android.marvin.talkback/com.google.android.marvin.talkback.TalkBackService

@@ -1,0 +1,278 @@
+[
+ {
+  "w": 320,
+  "h": 568,
+  "tag": "tutor-front",
+  "header": 57,
+  "dock": 65,
+  "gap": 20,
+  "overflow": 0,
+  "main": 398,
+  "chrome": [
+   0,
+   0,
+   0,
+   0
+  ],
+  "buttons": [
+   [
+    "Gắn cờ",
+    48,
+    48,
+    true,
+    540
+   ],
+   [
+    "Trước",
+    48,
+    48,
+    true,
+    540
+   ],
+   [
+    "Nộp đáp án",
+    83,
+    48,
+    true,
+    540
+   ],
+   [
+    "Câu tiếp theo",
+    48,
+    48,
+    true,
+    540
+   ]
+  ]
+ },
+ {
+  "w": 360,
+  "h": 740,
+  "tag": "tutor-front",
+  "header": 57,
+  "dock": 65,
+  "gap": 20,
+  "overflow": 0,
+  "main": 571,
+  "chrome": [
+   0,
+   0,
+   0,
+   0
+  ],
+  "buttons": [
+   [
+    "Gắn cờ",
+    48,
+    48,
+    true,
+    712
+   ],
+   [
+    "Trước",
+    48,
+    48,
+    true,
+    712
+   ],
+   [
+    "Nộp đáp án",
+    83,
+    48,
+    true,
+    712
+   ],
+   [
+    "Câu tiếp theo",
+    48,
+    48,
+    true,
+    712
+   ]
+  ]
+ },
+ {
+  "w": 390,
+  "h": 844,
+  "tag": "tutor-front",
+  "header": 57,
+  "dock": 65,
+  "gap": 20,
+  "overflow": 0,
+  "main": 675,
+  "chrome": [
+   0,
+   0,
+   0,
+   0
+  ],
+  "buttons": [
+   [
+    "Gắn cờ",
+    48,
+    48,
+    true,
+    816
+   ],
+   [
+    "Trước",
+    48,
+    48,
+    true,
+    816
+   ],
+   [
+    "Nộp đáp án",
+    83,
+    48,
+    true,
+    816
+   ],
+   [
+    "Câu tiếp theo",
+    48,
+    48,
+    true,
+    816
+   ]
+  ]
+ },
+ {
+  "w": 412,
+  "h": 915,
+  "tag": "tutor-front",
+  "header": 57,
+  "dock": 65,
+  "gap": 20,
+  "overflow": 0,
+  "main": 746,
+  "chrome": [
+   0,
+   0,
+   0,
+   0
+  ],
+  "buttons": [
+   [
+    "Gắn cờ",
+    48,
+    48,
+    true,
+    887
+   ],
+   [
+    "Trước",
+    48,
+    48,
+    true,
+    887
+   ],
+   [
+    "Nộp đáp án",
+    83,
+    48,
+    true,
+    887
+   ],
+   [
+    "Câu tiếp theo",
+    48,
+    48,
+    true,
+    887
+   ]
+  ]
+ },
+ {
+  "w": 915,
+  "h": 412,
+  "tag": "tutor-front",
+  "header": 57,
+  "dock": 65,
+  "gap": 20,
+  "overflow": 0,
+  "main": 243,
+  "chrome": [
+   0,
+   0,
+   0,
+   0
+  ],
+  "buttons": [
+   [
+    "Gắn cờ",
+    79,
+    48,
+    true,
+    384
+   ],
+   [
+    "Trước",
+    71,
+    48,
+    true,
+    384
+   ],
+   [
+    "Nộp đáp án",
+    83,
+    48,
+    true,
+    384
+   ],
+   [
+    "Câu tiếp theo",
+    118,
+    48,
+    true,
+    384
+   ]
+  ]
+ },
+ {
+  "w": 768,
+  "h": 900,
+  "tag": "tutor-front",
+  "header": 57,
+  "dock": 65,
+  "gap": 20,
+  "overflow": 0,
+  "main": 731,
+  "chrome": [
+   0,
+   0,
+   0,
+   0
+  ],
+  "buttons": [
+   [
+    "Gắn cờ",
+    79,
+    48,
+    true,
+    872
+   ],
+   [
+    "Trước",
+    71,
+    48,
+    true,
+    872
+   ],
+   [
+    "Nộp đáp án",
+    83,
+    48,
+    true,
+    872
+   ],
+   [
+    "Câu tiếp theo",
+    118,
+    48,
+    true,
+    872
+   ]
+  ]
+ }
+]

@@ -1,0 +1,425 @@
+[
+ {
+  "w": 320,
+  "heat": 84,
+  "empty": 7,
+  "head": 4,
+  "single": 0,
+  "table": 2,
+  "forecast": 7,
+  "state": {
+   "body": [
+    0,
+    0,
+    320,
+    840,
+    0
+   ],
+   "main": [
+    0,
+    85,
+    320,
+    674,
+    0
+   ],
+   ".heat-grid": [
+    33,
+    1226,
+    249,
+    126,
+    0
+   ],
+   ".module-matrix": [
+    33,
+    1632,
+    249,
+    246,
+    0
+   ],
+   ".dash-sessions": [
+    16,
+    652,
+    282,
+    70,
+    0
+   ],
+   ".trend-single": null
+  }
+ },
+ {
+  "w": 360,
+  "heat": 84,
+  "empty": 7,
+  "head": 4,
+  "single": 0,
+  "table": 2,
+  "forecast": 7,
+  "state": {
+   "body": [
+    0,
+    0,
+    360,
+    840,
+    0
+   ],
+   "main": [
+    0,
+    85,
+    360,
+    674,
+    0
+   ],
+   ".heat-grid": [
+    33,
+    1196,
+    289,
+    126,
+    0
+   ],
+   ".module-matrix": [
+    33,
+    1602,
+    289,
+    246,
+    0
+   ],
+   ".dash-sessions": [
+    16,
+    652,
+    322,
+    70,
+    0
+   ],
+   ".trend-single": null
+  }
+ },
+ {
+  "w": 390,
+  "heat": 84,
+  "empty": 7,
+  "head": 4,
+  "single": 0,
+  "table": 2,
+  "forecast": 7,
+  "state": {
+   "body": [
+    0,
+    0,
+    390,
+    840,
+    0
+   ],
+   "main": [
+    0,
+    85,
+    390,
+    674,
+    0
+   ],
+   ".heat-grid": [
+    33,
+    1166,
+    319,
+    126,
+    0
+   ],
+   ".module-matrix": [
+    33,
+    1519,
+    319,
+    246,
+    0
+   ],
+   ".dash-sessions": [
+    16,
+    652,
+    352,
+    70,
+    0
+   ],
+   ".trend-single": null
+  }
+ },
+ {
+  "w": 412,
+  "heat": 84,
+  "empty": 7,
+  "head": 4,
+  "single": 0,
+  "table": 2,
+  "forecast": 7,
+  "state": {
+   "body": [
+    0,
+    0,
+    412,
+    840,
+    0
+   ],
+   "main": [
+    0,
+    85,
+    412,
+    674,
+    0
+   ],
+   ".heat-grid": [
+    33,
+    1166,
+    341,
+    126,
+    0
+   ],
+   ".module-matrix": [
+    33,
+    1519,
+    341,
+    246,
+    0
+   ],
+   ".dash-sessions": [
+    16,
+    652,
+    374,
+    70,
+    0
+   ],
+   ".trend-single": null
+  }
+ },
+ {
+  "w": 767,
+  "heat": 84,
+  "empty": 7,
+  "head": 4,
+  "single": 0,
+  "table": 2,
+  "forecast": 7,
+  "state": {
+   "body": [
+    0,
+    0,
+    767,
+    840,
+    0
+   ],
+   "main": [
+    0,
+    85,
+    767,
+    674,
+    0
+   ],
+   ".heat-grid": [
+    33,
+    1125,
+    696,
+    126,
+    0
+   ],
+   ".module-matrix": [
+    33,
+    1449,
+    696,
+    246,
+    0
+   ],
+   ".dash-sessions": [
+    16,
+    652,
+    730,
+    70,
+    0
+   ],
+   ".trend-single": null
+  }
+ },
+ {
+  "w": 768,
+  "heat": 84,
+  "empty": 7,
+  "head": 4,
+  "single": 0,
+  "table": 2,
+  "forecast": 7,
+  "state": {
+   "body": [
+    0,
+    0,
+    768,
+    900,
+    0
+   ],
+   "main": [
+    52,
+    48,
+    716,
+    852,
+    0
+   ],
+   ".heat-grid": [
+    101,
+    1086,
+    613,
+    126,
+    0
+   ],
+   ".module-matrix": [
+    101,
+    1419,
+    613,
+    246,
+    0
+   ],
+   ".dash-sessions": [
+    80,
+    600,
+    654,
+    70,
+    0
+   ],
+   ".trend-single": null
+  }
+ },
+ {
+  "w": 1024,
+  "heat": 84,
+  "empty": 7,
+  "head": 4,
+  "single": 0,
+  "table": 2,
+  "forecast": 7,
+  "state": {
+   "body": [
+    0,
+    0,
+    1024,
+    900,
+    0
+   ],
+   "main": [
+    240,
+    48,
+    784,
+    852,
+    0
+   ],
+   ".heat-grid": [
+    289,
+    1086,
+    681,
+    126,
+    0
+   ],
+   ".module-matrix": [
+    289,
+    1419,
+    681,
+    246,
+    0
+   ],
+   ".dash-sessions": [
+    268,
+    600,
+    722,
+    70,
+    0
+   ],
+   ".trend-single": null
+  }
+ },
+ {
+  "w": 1280,
+  "heat": 84,
+  "empty": 7,
+  "head": 4,
+  "single": 0,
+  "table": 2,
+  "forecast": 7,
+  "state": {
+   "body": [
+    0,
+    0,
+    1280,
+    900,
+    0
+   ],
+   "main": [
+    240,
+    48,
+    1040,
+    852,
+    0
+   ],
+   ".heat-grid": [
+    786,
+    578,
+    440,
+    126,
+    0
+   ],
+   ".module-matrix": [
+    289,
+    911,
+    937,
+    132,
+    0
+   ],
+   ".dash-sessions": [
+    268,
+    374,
+    978,
+    70,
+    0
+   ],
+   ".trend-single": null
+  }
+ },
+ {
+  "w": 1440,
+  "heat": 84,
+  "empty": 7,
+  "head": 4,
+  "single": 0,
+  "table": 2,
+  "forecast": 7,
+  "state": {
+   "body": [
+    0,
+    0,
+    1440,
+    900,
+    0
+   ],
+   "main": [
+    240,
+    48,
+    1200,
+    852,
+    0
+   ],
+   ".heat-grid": [
+    866,
+    578,
+    520,
+    126,
+    0
+   ],
+   ".module-matrix": [
+    289,
+    911,
+    1097,
+    132,
+    0
+   ],
+   ".dash-sessions": [
+    268,
+    374,
+    1138,
+    70,
+    0
+   ],
+   ".trend-single": null
+  }
+ }
+]

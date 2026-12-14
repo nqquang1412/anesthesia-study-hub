@@ -1,0 +1,162 @@
+{
+ "questions": 5,
+ "rows": [
+  {
+   "stage": "setup",
+   "w": 412,
+   "h": 915,
+   "scale": 100,
+   "theme": "light",
+   "r": {
+    "width": 412,
+    "height": 915,
+    "assets": "index-C_iUMOFJ.js",
+    "overflow": 0,
+    "distance": 1007,
+    "total": 2200,
+    "tabs": 0,
+    "theme": "light",
+    "scale": "16px",
+    "controls": [
+     [
+      "Xem tóm tắt · Tutor · 10",
+      345,
+      48,
+      true,
+      0
+     ],
+     [
+      "Bắt đầu phiên Tutor",
+      345,
+      48,
+      true,
+      0
+     ]
+    ]
+   }
+  },
+  {
+   "stage": "setup",
+   "w": 1280,
+   "h": 820,
+   "scale": 100,
+   "theme": "light",
+   "r": {
+    "width": 1280,
+    "height": 820,
+    "assets": "index-C_iUMOFJ.js",
+    "overflow": 0,
+    "distance": 580,
+    "total": 1408,
+    "tabs": 0,
+    "theme": "light",
+    "scale": "16px",
+    "controls": [
+     [
+      "Bắt đầu phiên Tutor",
+      339,
+      48,
+      true,
+      0
+     ]
+    ]
+   }
+  },
+  {
+   "stage": "sync",
+   "w": 412,
+   "h": 915,
+   "scale": 100,
+   "theme": "light",
+   "r": {
+    "width": 412,
+    "height": 915,
+    "assets": "index-C_iUMOFJ.js",
+    "overflow": 0,
+    "distance": 542,
+    "total": 793,
+    "tabs": 0,
+    "theme": "light",
+    "scale": "16px",
+    "controls": [
+     [
+      "Chung",
+      48,
+      48,
+      true,
+      0
+     ],
+     [
+      "Học liệu",
+      54,
+      48,
+      true,
+      0
+     ],
+     [
+      "Đồng bộ & Sao lưu",
+      123,
+      48,
+      true,
+      0
+     ],
+     [
+      "Chẩn đoán",
+      72,
+      48,
+      true,
+      0
+     ]
+    ]
+   }
+  },
+  {
+   "stage": "sync",
+   "w": 1280,
+   "h": 820,
+   "scale": 100,
+   "theme": "light",
+   "r": {
+    "width": 1280,
+    "height": 820,
+    "assets": "index-C_iUMOFJ.js",
+    "overflow": 0,
+    "distance": 378,
+    "total": 583,
+    "tabs": 0,
+    "theme": "light",
+    "scale": "16px",
+    "controls": [
+     [
+      "Chung",
+      48,
+      48,
+      true,
+      0
+     ],
+     [
+      "Học liệu",
+      54,
+      48,
+      true,
+      0
+     ],
+     [
+      "Đồng bộ & Sao lưu",
+      123,
+      48,
+      true,
+      0
+     ],
+     [
+      "Chẩn đoán",
+      72,
+      48,
+      true,
+      0
+     ]
+    ]
+   }
+  }
+ ]
+}

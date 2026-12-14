@@ -1,0 +1,52 @@
+<!doctype html><html lang="vi"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>ASH · Đối chiếu UI v2.1</title>
+<link rel="stylesheet" href="../prototypes/fonts.css">
+<style>
+*{box-sizing:border-box}body{margin:0;background:#fbf9f5;color:#1f1b16;font:16px/1.6 Inter,sans-serif}
+header{background:#161a20;color:#ededed;padding:20px max(4vw,16px);display:flex;align-items:center;gap:20px;flex-wrap:wrap}
+header strong{color:#f78e74}header a{color:white;margin-left:auto}main{padding:24px max(4vw,16px);max-width:1920px;margin:auto}
+nav,section,.tools{display:flex;gap:12px;flex-wrap:wrap;align-items:center}nav{border-bottom:1px solid #d3cdc2;padding-bottom:16px}
+button,a,select{font:500 14px Inter,sans-serif;color:#933824;min-height:48px;display:inline-flex;align-items:center}
+button,select{padding:8px 12px;border:1px solid #c4b9ac;border-radius:6px;background:transparent;cursor:pointer}
+[aria-pressed=true]{background:#c35039;color:#fffdf9;border-color:#c35039}
+h1{font-size:clamp(22px,2vw,30px);margin:20px 0 6px;line-height:1.3}h2{font-size:18px;margin:0}
+p{max-width:92ch;margin:6px 0 12px}
+section{align-items:start;margin-top:18px;gap:24px}article{flex:1 1 360px;min-width:0}article>a{display:block}
+img{width:100%;max-height:64vh;display:block;object-fit:contain;object-position:top;margin:14px auto 2px}
+label,small{color:#655f56;font-size:14px}.tools{justify-content:space-between}a:focus-visible,button:focus-visible,select:focus-visible{outline:3px solid #155d89;outline-offset:3px}
+@media(max-width:550px){nav{gap:4px}button{padding:4px 8px}section{gap:12px}}
+</style>
+<header><strong>ASH</strong> UI v2.1 · Đối chiếu thiết kế <a href="../prototypes/index.html">Mở phòng thử</a></header>
+<main><nav aria-label="Nhóm màn hình"></nav>
+<div class="tools"><h1></h1><label>Đối chiếu với <select><option>Ảnh gốc R1</option><option>Phương án 2</option></select></label></div>
+<p id="note"></p><small>Ảnh R1 do Antigravity chụp trên ứng dụng. Ảnh thử do Chrome chụp từ HTML với số liệu giả định. Dữ liệu, khung máy và tỷ lệ có thể khác. Bấm ảnh để xem nguyên kích thước.</small>
+<section></section><div class="tools" id="links"></div></main>
+<script>
+const data=[
+ ['Bàn học','workbench-split-pdf-open','A1','A2-open','Giữ câu hỏi và nguồn cạnh nhau khi đủ chỗ. Ở cửa sổ hẹp, mở nguồn theo yêu cầu, sau đó trở về đúng câu.','Chia đôi','Nguồn theo yêu cầu'],
+ ['Ôn ảnh','and-emu-flashcards','B1','B2','So vị trí câu hỏi và nút Hiện đáp án. B1 trả 59 CSS px cho vùng học ở 390 × 844 so với B2, đổi lại cần mở menu để chuyển phân hệ.','Tập trung','Có điều hướng'],
+ ['Đọc sách','library-reader','C1','C2','So diện tích dành cho mục lục, điều hướng trang và công cụ ghi chú. Tài liệu mô phỏng không dùng PDFium.','Mục lục ghim','Đọc toàn trang'],
+ ['OSCE','osce-view','D1','D2','D1 giúp chuyển giữa danh mục và các bước. D2 giữ riêng bước cần luyện. Cả hai cho mở nguồn mà không giành chỗ cố định.','Danh mục và bước','Luyện từng bước'],
+ ['Studio','studio-masking','E1','E2','Thử kéo vùng hoặc góc dưới phải rồi nhập số. Phương án 2 chỉ dựa vào bảng tọa độ. Kiểm tra cả đường lưu thử và lật thẻ.','Sửa trực tiếp','Nhập tọa độ'],
+ ['Nộp thi','workbench-exam-active','confirm','A1-answer','Nút Nộp bài ở R1 đi thẳng tới kết quả. Trong phòng thử, chọn Thi thử rồi Nộp bài để kiểm tra Esc, focus và xác nhận.','Hộp xác nhận',''],
+ ['Cửa sổ hẹp','win-1024x700-light-workbench-split-pdf','A1-960','probe-960','Ảnh gốc 1024 × 700. Hai ảnh thử 960 × 640 giúp so thao tác tra nguồn với việc ép hai cột. Cột ép là phép đo thử, không phải chế độ mặc định.','Sheet ở 960','Ép chia 50/50'],
+ ['Tutor mobile','and-emu-workbench-question','B1-tutor','B1-sheet','So chrome và vị trí thao tác của bài mẫu. Ảnh thứ hai của prototype cho thấy lúc mở dẫn chứng.','Bàn học','Dẫn chứng']
+];
+let idx=0;const q=s=>document.querySelector(s);
+q('nav').innerHTML=data.map(([t],i)=>`<button data-i="${i}">${t}</button>`).join('');
+function update(){
+ const [t,old,chosen,alt,desc,first,second]=data[idx];
+ q('select').disabled=!second;
+ if(!second)q('select').selectedIndex=0;
+ const other=q('select').selectedIndex===1;
+ q('h1').textContent=t;q('#note').textContent=desc;
+ document.querySelectorAll('button').forEach((b,i)=>b.setAttribute('aria-pressed',i===idx));
+ const original='../../../../review/ui-ux-audit/'+(/^(and-|win-)/.test(old)?old:'win-1280x820-light-'+old)+'.png';
+ const panel=(label,url)=>`<article><h2>${label}</h2><a href="${url}"><img alt="${label}" src="${url}"></a></article>`;
+ q('section').innerHTML=panel(other?second:'R1 · Ứng dụng',other?'../screenshots/'+alt+'.png':original)+panel('Thử nghiệm · '+first,'../screenshots/'+chosen+'.png');
+ const prefix='ABCDEAAB'[idx],theme=prefix==='B'?'dark':prefix==='C'?'light':'hybrid';
+ q('#links').innerHTML=(idx<5?[1,2]:[1]).map(k=>`<a href="../prototypes/index.html?case=${prefix+k}&theme=${theme}">Thử ${prefix+k} →</a>`).join('')+ (idx===5?'<a href="../../../../review/ui-ux-audit/win-1280x820-light-exam-submit-confirm.png">R1 sau khi nộp</a>':'');
+}
+q('nav').onclick=e=>{if(e.target.tagName==='BUTTON'){idx=+e.target.dataset.i;update()}};
+q('select').onchange=update;update()
+</script></html>

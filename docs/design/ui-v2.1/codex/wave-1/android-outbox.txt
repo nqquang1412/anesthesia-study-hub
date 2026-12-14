@@ -1,0 +1,8 @@
+1|book_metadata
+2|deck_upsert
+3|review_log
+4|review_log
+5|review_log
+6|review_log
+7|review_log
+8|session_completed

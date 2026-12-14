@@ -1,0 +1,2540 @@
+[
+ {
+  "theme": "dark",
+  "surface": "hybrid",
+  "scale": 100,
+  "controls": [
+   {
+    "name": "Về tủ sách",
+    "pressed": null,
+    "field": false,
+    "w": 99.0875015258789,
+    "h": 48,
+    "hit": true,
+    "fg": 8.708,
+    "ring": 15.212,
+    "outline": "2.4px",
+    "border": 1.244,
+    "surface": [
+     29,
+     34,
+     43
+    ],
+    "adjacent": [
+     20,
+     24,
+     30
+    ],
+    "indicator": [
+     45.64,
+     50.24,
+     58.52
+    ]
+   },
+   {
+    "name": "Ẩn mục lục",
+    "pressed": null,
+    "field": false,
+    "w": 98.86250305175781,
+    "h": 48,
+    "hit": true,
+    "fg": 8.708,
+    "ring": 15.212,
+    "outline": "2.4px",
+    "border": 1.244,
+    "surface": [
+     29,
+     34,
+     43
+    ],
+    "adjacent": [
+     20,
+     24,
+     30
+    ],
+    "indicator": [
+     45.64,
+     50.24,
+     58.52
+    ]
+   },
+   {
+    "name": "Trang trước",
+    "pressed": null,
+    "field": false,
+    "w": 48,
+    "h": 48,
+    "hit": true,
+    "fg": 13.631,
+    "ring": 15.212,
+    "outline": "2.4px",
+    "border": 1.244,
+    "surface": [
+     29,
+     34,
+     43
+    ],
+    "adjacent": [
+     20,
+     24,
+     30
+    ],
+    "indicator": [
+     45.64,
+     50.24,
+     58.52
+    ]
+   },
+   {
+    "name": "Nhảy tới số trang hoặc nhãn trang in",
+    "pressed": null,
+    "field": true,
+    "w": 64,
+    "h": 48,
+    "hit": true,
+    "fg": 13.631,
+    "ring": 15.212,
+    "outline": "2.4px",
+    "border": 1.543,
+    "surface": [
+     29,
+     34,
+     43
+    ],
+    "adjacent": [
+     20,
+     24,
+     30
+    ],
+    "indicator": [
+     60.199999999999996,
+     64.44999999999999,
+     72.1
+    ]
+   },
+   {
+    "name": "Trang sau",
+    "pressed": null,
+    "field": false,
+    "w": 48,
+    "h": 48,
+    "hit": true,
+    "fg": 13.631,
+    "ring": 15.212,
+    "outline": "2.4px",
+    "border": 1.244,
+    "surface": [
+     29,
+     34,
+     43
+    ],
+    "adjacent": [
+     20,
+     24,
+     30
+    ],
+    "indicator": [
+     45.64,
+     50.24,
+     58.52
+    ]
+   },
+   {
+    "name": "Thu nhỏ trang",
+    "pressed": null,
+    "field": false,
+    "w": 48,
+    "h": 48,
+    "hit": true,
+    "fg": 8.708,
+    "ring": 15.212,
+    "outline": "2.4px",
+    "border": 1.244,
+    "surface": [
+     29,
+     34,
+     43
+    ],
+    "adjacent": [
+     20,
+     24,
+     30
+    ],
+    "indicator": [
+     45.64,
+     50.24,
+     58.52
+    ]
+   },
+   {
+    "name": "Tỷ lệ thu phóng PDF",
+    "pressed": null,
+    "field": true,
+    "w": 60.79999923706055,
+    "h": 48,
+    "hit": true,
+    "fg": 13.631,
+    "ring": 15.212,
+    "outline": "2.4px",
+    "border": 1.543,
+    "surface": [
+     29,
+     34,
+     43
+    ],
+    "adjacent": [
+     20,
+     24,
+     30
+    ],
+    "indicator": [
+     60.199999999999996,
+     64.44999999999999,
+     72.1
+    ]
+   },
+   {
+    "name": "Phóng to trang",
+    "pressed": null,
+    "field": false,
+    "w": 48,
+    "h": 48,
+    "hit": true,
+    "fg": 8.708,
+    "ring": 15.212,
+    "outline": "2.4px",
+    "border": 1.244,
+    "surface": [
+     29,
+     34,
+     43
+    ],
+    "adjacent": [
+     20,
+     24,
+     30
+    ],
+    "indicator": [
+     45.64,
+     50.24,
+     58.52
+    ]
+   },
+   {
+    "name": "Tìm trong sách (Ctrl+F)",
+    "pressed": "false",
+    "field": false,
+    "w": 48,
+    "h": 48,
+    "hit": true,
+    "fg": 8.708,
+    "ring": 15.212,
+    "outline": "2.4px",
+    "border": 1.244,
+    "surface": [
+     29,
+     34,
+     43
+    ],
+    "adjacent": [
+     20,
+     24,
+     30
+    ],
+    "indicator": [
+     45.64,
+     50.24,
+     58.52
+    ]
+   },
+   {
+    "name": "Thêm công cụ PDF",
+    "pressed": null,
+    "field": false,
+    "w": 87.0999984741211,
+    "h": 48,
+    "hit": true,
+    "fg": 8.708,
+    "ring": 15.212,
+    "outline": "2.4px",
+    "border": 1.244,
+    "surface": [
+     29,
+     34,
+     43
+    ],
+    "adjacent": [
+     20,
+     24,
+     30
+    ],
+    "indicator": [
+     45.64,
+     50.24,
+     58.52
+    ]
+   }
+  ],
+  "effective": [
+   "dark",
+   "rgb(20, 24, 30)",
+   "rgb(243, 239, 230)"
+  ]
+ },
+ {
+  "theme": "dark",
+  "surface": "hybrid",
+  "scale": 150,
+  "controls": [
+   {
+    "name": "Về tủ sách",
+    "pressed": null,
+    "field": false,
+    "w": 123.8125,
+    "h": 48,
+    "hit": true,
+    "fg": 8.708,
+    "ring": 15.212,
+    "outline": "2.4px",
+    "border": 1.244,
+    "surface": [
+     29,
+     34,
+     43
+    ],
+    "adjacent": [
+     20,
+     24,
+     30
+    ],
+    "indicator": [
+     45.64,
+     50.24,
+     58.52
+    ]
+   },
+   {
+    "name": "Ẩn mục lục",
+    "pressed": null,
+    "field": false,
+    "w": 123.4625015258789,
+    "h": 48,
+    "hit": true,
+    "fg": 8.708,
+    "ring": 15.212,
+    "outline": "2.4px",
+    "border": 1.244,
+    "surface": [
+     29,
+     34,
+     43
+    ],
+    "adjacent": [
+     20,
+     24,
+     30
+    ],
+    "indicator": [
+     45.64,
+     50.24,
+     58.52
+    ]
+   },
+   {
+    "name": "Trang trước",
+    "pressed": null,
+    "field": false,
+    "w": 48,
+    "h": 48,
+    "hit": true,
+    "fg": 13.631,
+    "ring": 15.212,
+    "outline": "2.4px",
+    "border": 1.244,
+    "surface": [
+     29,
+     34,
+     43
+    ],
+    "adjacent": [
+     20,
+     24,
+     30
+    ],
+    "indicator": [
+     45.64,
+     50.24,
+     58.52
+    ]
+   },
+   {
+    "name": "Nhảy tới số trang hoặc nhãn trang in",
+    "pressed": null,
+    "field": true,
+    "w": 96,
+    "h": 48,
+    "hit": true,
+    "fg": 13.631,
+    "ring": 15.212,
+    "outline": "2.4px",
+    "border": 1.543,
+    "surface": [
+     29,
+     34,
+     43
+    ],
+    "adjacent": [
+     20,
+     24,
+     30
+    ],
+    "indicator": [
+     60.199999999999996,
+     64.44999999999999,
+     72.1
+    ]
+   },
+   {
+    "name": "Trang sau",
+    "pressed": null,
+    "field": false,
+    "w": 48,
+    "h": 48,
+    "hit": true,
+    "fg": 13.631,
+    "ring": 15.212,
+    "outline": "2.4px",
+    "border": 1.244,
+    "surface": [
+     29,
+     34,
+     43
+    ],
+    "adjacent": [
+     20,
+     24,
+     30
+    ],
+    "indicator": [
+     45.64,
+     50.24,
+     58.52
+    ]
+   },
+   {
+    "name": "Thu nhỏ trang",
+    "pressed": null,
+    "field": false,
+    "w": 48,
+    "h": 48,
+    "hit": true,
+    "fg": 8.708,
+    "ring": 15.212,
+    "outline": "2.4px",
+    "border": 1.244,
+    "surface": [
+     29,
+     34,
+     43
+    ],
+    "adjacent": [
+     20,
+     24,
+     30
+    ],
+    "indicator": [
+     45.64,
+     50.24,
+     58.52
+    ]
+   },
+   {
+    "name": "Tỷ lệ thu phóng PDF",
+    "pressed": null,
+    "field": true,
+    "w": 76.80000305175781,
+    "h": 48,
+    "hit": true,
+    "fg": 13.631,
+    "ring": 15.212,
+    "outline": "2.4px",
+    "border": 1.543,
+    "surface": [
+     29,
+     34,
+     43
+    ],
+    "adjacent": [
+     20,
+     24,
+     30
+    ],
+    "indicator": [
+     60.199999999999996,
+     64.44999999999999,
+     72.1
+    ]
+   },
+   {
+    "name": "Phóng to trang",
+    "pressed": null,
+    "field": false,
+    "w": 48,
+    "h": 48,
+    "hit": true,
+    "fg": 8.708,
+    "ring": 15.212,
+    "outline": "2.4px",
+    "border": 1.244,
+    "surface": [
+     29,
+     34,
+     43
+    ],
+    "adjacent": [
+     20,
+     24,
+     30
+    ],
+    "indicator": [
+     45.64,
+     50.24,
+     58.52
+    ]
+   },
+   {
+    "name": "Tìm trong sách (Ctrl+F)",
+    "pressed": "false",
+    "field": false,
+    "w": 48,
+    "h": 48,
+    "hit": true,
+    "fg": 8.708,
+    "ring": 15.212,
+    "outline": "2.4px",
+    "border": 1.244,
+    "surface": [
+     29,
+     34,
+     43
+    ],
+    "adjacent": [
+     20,
+     24,
+     30
+    ],
+    "indicator": [
+     45.64,
+     50.24,
+     58.52
+    ]
+   },
+   {
+    "name": "Thêm công cụ PDF",
+    "pressed": null,
+    "field": false,
+    "w": 104.82500457763672,
+    "h": 48,
+    "hit": true,
+    "fg": 8.708,
+    "ring": 15.212,
+    "outline": "2.4px",
+    "border": 1.244,
+    "surface": [
+     29,
+     34,
+     43
+    ],
+    "adjacent": [
+     20,
+     24,
+     30
+    ],
+    "indicator": [
+     45.64,
+     50.24,
+     58.52
+    ]
+   }
+  ],
+  "effective": [
+   "dark",
+   "rgb(20, 24, 30)",
+   "rgb(243, 239, 230)"
+  ]
+ },
+ {
+  "theme": "dark",
+  "surface": "hybrid",
+  "scale": 200,
+  "controls": [
+   {
+    "name": "Về tủ sách",
+    "pressed": null,
+    "field": false,
+    "w": 148.5625,
+    "h": 48,
+    "hit": true,
+    "fg": 8.708,
+    "ring": 15.212,
+    "outline": "2.4px",
+    "border": 1.244,
+    "surface": [
+     29,
+     34,
+     43
+    ],
+    "adjacent": [
+     20,
+     24,
+     30
+    ],
+    "indicator": [
+     45.64,
+     50.24,
+     58.52
+    ]
+   },
+   {
+    "name": "Ẩn mục lục",
+    "pressed": null,
+    "field": false,
+    "w": 148.1125030517578,
+    "h": 48,
+    "hit": true,
+    "fg": 8.708,
+    "ring": 15.212,
+    "outline": "2.4px",
+    "border": 1.244,
+    "surface": [
+     29,
+     34,
+     43
+    ],
+    "adjacent": [
+     20,
+     24,
+     30
+    ],
+    "indicator": [
+     45.64,
+     50.24,
+     58.52
+    ]
+   },
+   {
+    "name": "Trang trước",
+    "pressed": null,
+    "field": false,
+    "w": 49.60000228881836,
+    "h": 48,
+    "hit": true,
+    "fg": 13.631,
+    "ring": 15.212,
+    "outline": "2.4px",
+    "border": 1.244,
+    "surface": [
+     29,
+     34,
+     43
+    ],
+    "adjacent": [
+     20,
+     24,
+     30
+    ],
+    "indicator": [
+     45.64,
+     50.24,
+     58.52
+    ]
+   },
+   {
+    "name": "Nhảy tới số trang hoặc nhãn trang in",
+    "pressed": null,
+    "field": true,
+    "w": 128,
+    "h": 48,
+    "hit": true,
+    "fg": 13.631,
+    "ring": 15.212,
+    "outline": "2.4px",
+    "border": 1.543,
+    "surface": [
+     29,
+     34,
+     43
+    ],
+    "adjacent": [
+     20,
+     24,
+     30
+    ],
+    "indicator": [
+     60.199999999999996,
+     64.44999999999999,
+     72.1
+    ]
+   },
+   {
+    "name": "Trang sau",
+    "pressed": null,
+    "field": false,
+    "w": 49.60000228881836,
+    "h": 48,
+    "hit": true,
+    "fg": 13.631,
+    "ring": 15.212,
+    "outline": "2.4px",
+    "border": 1.244,
+    "surface": [
+     29,
+     34,
+     43
+    ],
+    "adjacent": [
+     20,
+     24,
+     30
+    ],
+    "indicator": [
+     45.64,
+     50.24,
+     58.52
+    ]
+   },
+   {
+    "name": "Thu nhỏ trang",
+    "pressed": null,
+    "field": false,
+    "w": 48.60000228881836,
+    "h": 48,
+    "hit": true,
+    "fg": 8.708,
+    "ring": 15.212,
+    "outline": "2.4px",
+    "border": 1.244,
+    "surface": [
+     29,
+     34,
+     43
+    ],
+    "adjacent": [
+     20,
+     24,
+     30
+    ],
+    "indicator": [
+     45.64,
+     50.24,
+     58.52
+    ]
+   },
+   {
+    "name": "Tỷ lệ thu phóng PDF",
+    "pressed": null,
+    "field": true,
+    "w": 92,
+    "h": 48,
+    "hit": true,
+    "fg": 13.631,
+    "ring": 15.212,
+    "outline": "2.4px",
+    "border": 1.543,
+    "surface": [
+     29,
+     34,
+     43
+    ],
+    "adjacent": [
+     20,
+     24,
+     30
+    ],
+    "indicator": [
+     60.199999999999996,
+     64.44999999999999,
+     72.1
+    ]
+   },
+   {
+    "name": "Phóng to trang",
+    "pressed": null,
+    "field": false,
+    "w": 48.60000228881836,
+    "h": 48,
+    "hit": true,
+    "fg": 8.708,
+    "ring": 15.212,
+    "outline": "2.4px",
+    "border": 1.244,
+    "surface": [
+     29,
+     34,
+     43
+    ],
+    "adjacent": [
+     20,
+     24,
+     30
+    ],
+    "indicator": [
+     45.64,
+     50.24,
+     58.52
+    ]
+   },
+   {
+    "name": "Tìm trong sách (Ctrl+F)",
+    "pressed": "false",
+    "field": false,
+    "w": 55.60000228881836,
+    "h": 48,
+    "hit": true,
+    "fg": 8.708,
+    "ring": 15.212,
+    "outline": "2.4px",
+    "border": 1.244,
+    "surface": [
+     29,
+     34,
+     43
+    ],
+    "adjacent": [
+     20,
+     24,
+     30
+    ],
+    "indicator": [
+     45.64,
+     50.24,
+     58.52
+    ]
+   },
+   {
+    "name": "Thêm công cụ PDF",
+    "pressed": null,
+    "field": false,
+    "w": 122.5875015258789,
+    "h": 48,
+    "hit": true,
+    "fg": 8.708,
+    "ring": 15.212,
+    "outline": "2.4px",
+    "border": 1.244,
+    "surface": [
+     29,
+     34,
+     43
+    ],
+    "adjacent": [
+     20,
+     24,
+     30
+    ],
+    "indicator": [
+     45.64,
+     50.24,
+     58.52
+    ]
+   }
+  ],
+  "effective": [
+   "dark",
+   "rgb(20, 24, 30)",
+   "rgb(243, 239, 230)"
+  ]
+ },
+ {
+  "theme": "light",
+  "surface": "hybrid",
+  "scale": 100,
+  "controls": [
+   {
+    "name": "Về tủ sách",
+    "pressed": null,
+    "field": false,
+    "w": 99.0875015258789,
+    "h": 48,
+    "hit": true,
+    "fg": 6.948,
+    "ring": 14.919,
+    "outline": "2.4px",
+    "border": 1.217,
+    "surface": [
+     251,
+     249,
+     245
+    ],
+    "adjacent": [
+     243,
+     239,
+     230
+    ],
+    "indicator": [
+     220.2,
+     217.92,
+     213.78
+    ]
+   },
+   {
+    "name": "Ẩn mục lục",
+    "pressed": null,
+    "field": false,
+    "w": 98.86250305175781,
+    "h": 48,
+    "hit": true,
+    "fg": 6.948,
+    "ring": 14.919,
+    "outline": "2.4px",
+    "border": 1.217,
+    "surface": [
+     251,
+     249,
+     245
+    ],
+    "adjacent": [
+     243,
+     239,
+     230
+    ],
+    "indicator": [
+     220.2,
+     217.92,
+     213.78
+    ]
+   },
+   {
+    "name": "Trang trước",
+    "pressed": null,
+    "field": false,
+    "w": 48,
+    "h": 48,
+    "hit": true,
+    "fg": 16.281,
+    "ring": 14.919,
+    "outline": "2.4px",
+    "border": 1.217,
+    "surface": [
+     251,
+     249,
+     245
+    ],
+    "adjacent": [
+     243,
+     239,
+     230
+    ],
+    "indicator": [
+     220.2,
+     217.92,
+     213.78
+    ]
+   },
+   {
+    "name": "Nhảy tới số trang hoặc nhãn trang in",
+    "pressed": null,
+    "field": true,
+    "w": 64,
+    "h": 48,
+    "hit": true,
+    "fg": 16.281,
+    "ring": 14.919,
+    "outline": "2.4px",
+    "border": 1.521,
+    "surface": [
+     251,
+     249,
+     245
+    ],
+    "adjacent": [
+     243,
+     239,
+     230
+    ],
+    "indicator": [
+     198.2,
+     195.72,
+     191.48
+    ]
+   },
+   {
+    "name": "Trang sau",
+    "pressed": null,
+    "field": false,
+    "w": 48,
+    "h": 48,
+    "hit": true,
+    "fg": 16.281,
+    "ring": 14.919,
+    "outline": "2.4px",
+    "border": 1.217,
+    "surface": [
+     251,
+     249,
+     245
+    ],
+    "adjacent": [
+     243,
+     239,
+     230
+    ],
+    "indicator": [
+     220.2,
+     217.92,
+     213.78
+    ]
+   },
+   {
+    "name": "Thu nhỏ trang",
+    "pressed": null,
+    "field": false,
+    "w": 48,
+    "h": 48,
+    "hit": true,
+    "fg": 6.948,
+    "ring": 14.919,
+    "outline": "2.4px",
+    "border": 1.217,
+    "surface": [
+     251,
+     249,
+     245
+    ],
+    "adjacent": [
+     243,
+     239,
+     230
+    ],
+    "indicator": [
+     220.2,
+     217.92,
+     213.78
+    ]
+   },
+   {
+    "name": "Tỷ lệ thu phóng PDF",
+    "pressed": null,
+    "field": true,
+    "w": 60.79999923706055,
+    "h": 48,
+    "hit": true,
+    "fg": 16.281,
+    "ring": 14.919,
+    "outline": "2.4px",
+    "border": 1.521,
+    "surface": [
+     251,
+     249,
+     245
+    ],
+    "adjacent": [
+     243,
+     239,
+     230
+    ],
+    "indicator": [
+     198.2,
+     195.72,
+     191.48
+    ]
+   },
+   {
+    "name": "Phóng to trang",
+    "pressed": null,
+    "field": false,
+    "w": 48,
+    "h": 48,
+    "hit": true,
+    "fg": 6.948,
+    "ring": 14.919,
+    "outline": "2.4px",
+    "border": 1.217,
+    "surface": [
+     251,
+     249,
+     245
+    ],
+    "adjacent": [
+     243,
+     239,
+     230
+    ],
+    "indicator": [
+     220.2,
+     217.92,
+     213.78
+    ]
+   },
+   {
+    "name": "Tìm trong sách (Ctrl+F)",
+    "pressed": "false",
+    "field": false,
+    "w": 48,
+    "h": 48,
+    "hit": true,
+    "fg": 6.948,
+    "ring": 14.919,
+    "outline": "2.4px",
+    "border": 1.217,
+    "surface": [
+     251,
+     249,
+     245
+    ],
+    "adjacent": [
+     243,
+     239,
+     230
+    ],
+    "indicator": [
+     220.2,
+     217.92,
+     213.78
+    ]
+   },
+   {
+    "name": "Thêm công cụ PDF",
+    "pressed": null,
+    "field": false,
+    "w": 87.0999984741211,
+    "h": 48,
+    "hit": true,
+    "fg": 6.948,
+    "ring": 14.919,
+    "outline": "2.4px",
+    "border": 1.217,
+    "surface": [
+     251,
+     249,
+     245
+    ],
+    "adjacent": [
+     243,
+     239,
+     230
+    ],
+    "indicator": [
+     220.2,
+     217.92,
+     213.78
+    ]
+   }
+  ],
+  "effective": [
+   "light",
+   "rgb(243, 239, 230)",
+   "rgb(243, 239, 230)"
+  ]
+ },
+ {
+  "theme": "light",
+  "surface": "hybrid",
+  "scale": 150,
+  "controls": [
+   {
+    "name": "Về tủ sách",
+    "pressed": null,
+    "field": false,
+    "w": 123.8125,
+    "h": 48,
+    "hit": true,
+    "fg": 6.948,
+    "ring": 14.919,
+    "outline": "2.4px",
+    "border": 1.217,
+    "surface": [
+     251,
+     249,
+     245
+    ],
+    "adjacent": [
+     243,
+     239,
+     230
+    ],
+    "indicator": [
+     220.2,
+     217.92,
+     213.78
+    ]
+   },
+   {
+    "name": "Ẩn mục lục",
+    "pressed": null,
+    "field": false,
+    "w": 123.4625015258789,
+    "h": 48,
+    "hit": true,
+    "fg": 6.948,
+    "ring": 14.919,
+    "outline": "2.4px",
+    "border": 1.217,
+    "surface": [
+     251,
+     249,
+     245
+    ],
+    "adjacent": [
+     243,
+     239,
+     230
+    ],
+    "indicator": [
+     220.2,
+     217.92,
+     213.78
+    ]
+   },
+   {
+    "name": "Trang trước",
+    "pressed": null,
+    "field": false,
+    "w": 48,
+    "h": 48,
+    "hit": true,
+    "fg": 16.281,
+    "ring": 14.919,
+    "outline": "2.4px",
+    "border": 1.217,
+    "surface": [
+     251,
+     249,
+     245
+    ],
+    "adjacent": [
+     243,
+     239,
+     230
+    ],
+    "indicator": [
+     220.2,
+     217.92,
+     213.78
+    ]
+   },
+   {
+    "name": "Nhảy tới số trang hoặc nhãn trang in",
+    "pressed": null,
+    "field": true,
+    "w": 96,
+    "h": 48,
+    "hit": true,
+    "fg": 16.281,
+    "ring": 14.919,
+    "outline": "2.4px",
+    "border": 1.521,
+    "surface": [
+     251,
+     249,
+     245
+    ],
+    "adjacent": [
+     243,
+     239,
+     230
+    ],
+    "indicator": [
+     198.2,
+     195.72,
+     191.48
+    ]
+   },
+   {
+    "name": "Trang sau",
+    "pressed": null,
+    "field": false,
+    "w": 48,
+    "h": 48,
+    "hit": true,
+    "fg": 16.281,
+    "ring": 14.919,
+    "outline": "2.4px",
+    "border": 1.217,
+    "surface": [
+     251,
+     249,
+     245
+    ],
+    "adjacent": [
+     243,
+     239,
+     230
+    ],
+    "indicator": [
+     220.2,
+     217.92,
+     213.78
+    ]
+   },
+   {
+    "name": "Thu nhỏ trang",
+    "pressed": null,
+    "field": false,
+    "w": 48,
+    "h": 48,
+    "hit": true,
+    "fg": 6.948,
+    "ring": 14.919,
+    "outline": "2.4px",
+    "border": 1.217,
+    "surface": [
+     251,
+     249,
+     245
+    ],
+    "adjacent": [
+     243,
+     239,
+     230
+    ],
+    "indicator": [
+     220.2,
+     217.92,
+     213.78
+    ]
+   },
+   {
+    "name": "Tỷ lệ thu phóng PDF",
+    "pressed": null,
+    "field": true,
+    "w": 76.80000305175781,
+    "h": 48,
+    "hit": true,
+    "fg": 16.281,
+    "ring": 14.919,
+    "outline": "2.4px",
+    "border": 1.521,
+    "surface": [
+     251,
+     249,
+     245
+    ],
+    "adjacent": [
+     243,
+     239,
+     230
+    ],
+    "indicator": [
+     198.2,
+     195.72,
+     191.48
+    ]
+   },
+   {
+    "name": "Phóng to trang",
+    "pressed": null,
+    "field": false,
+    "w": 48,
+    "h": 48,
+    "hit": true,
+    "fg": 6.948,
+    "ring": 14.919,
+    "outline": "2.4px",
+    "border": 1.217,
+    "surface": [
+     251,
+     249,
+     245
+    ],
+    "adjacent": [
+     243,
+     239,
+     230
+    ],
+    "indicator": [
+     220.2,
+     217.92,
+     213.78
+    ]
+   },
+   {
+    "name": "Tìm trong sách (Ctrl+F)",
+    "pressed": "false",
+    "field": false,
+    "w": 48,
+    "h": 48,
+    "hit": true,
+    "fg": 6.948,
+    "ring": 14.919,
+    "outline": "2.4px",
+    "border": 1.217,
+    "surface": [
+     251,
+     249,
+     245
+    ],
+    "adjacent": [
+     243,
+     239,
+     230
+    ],
+    "indicator": [
+     220.2,
+     217.92,
+     213.78
+    ]
+   },
+   {
+    "name": "Thêm công cụ PDF",
+    "pressed": null,
+    "field": false,
+    "w": 104.82500457763672,
+    "h": 48,
+    "hit": true,
+    "fg": 6.948,
+    "ring": 14.919,
+    "outline": "2.4px",
+    "border": 1.217,
+    "surface": [
+     251,
+     249,
+     245
+    ],
+    "adjacent": [
+     243,
+     239,
+     230
+    ],
+    "indicator": [
+     220.2,
+     217.92,
+     213.78
+    ]
+   }
+  ],
+  "effective": [
+   "light",
+   "rgb(243, 239, 230)",
+   "rgb(243, 239, 230)"
+  ]
+ },
+ {
+  "theme": "light",
+  "surface": "hybrid",
+  "scale": 200,
+  "controls": [
+   {
+    "name": "Về tủ sách",
+    "pressed": null,
+    "field": false,
+    "w": 148.5625,
+    "h": 48,
+    "hit": true,
+    "fg": 6.948,
+    "ring": 14.919,
+    "outline": "2.4px",
+    "border": 1.217,
+    "surface": [
+     251,
+     249,
+     245
+    ],
+    "adjacent": [
+     243,
+     239,
+     230
+    ],
+    "indicator": [
+     220.2,
+     217.92,
+     213.78
+    ]
+   },
+   {
+    "name": "Ẩn mục lục",
+    "pressed": null,
+    "field": false,
+    "w": 148.1125030517578,
+    "h": 48,
+    "hit": true,
+    "fg": 6.948,
+    "ring": 14.919,
+    "outline": "2.4px",
+    "border": 1.217,
+    "surface": [
+     251,
+     249,
+     245
+    ],
+    "adjacent": [
+     243,
+     239,
+     230
+    ],
+    "indicator": [
+     220.2,
+     217.92,
+     213.78
+    ]
+   },
+   {
+    "name": "Trang trước",
+    "pressed": null,
+    "field": false,
+    "w": 49.60000228881836,
+    "h": 48,
+    "hit": true,
+    "fg": 16.281,
+    "ring": 14.919,
+    "outline": "2.4px",
+    "border": 1.217,
+    "surface": [
+     251,
+     249,
+     245
+    ],
+    "adjacent": [
+     243,
+     239,
+     230
+    ],
+    "indicator": [
+     220.2,
+     217.92,
+     213.78
+    ]
+   },
+   {
+    "name": "Nhảy tới số trang hoặc nhãn trang in",
+    "pressed": null,
+    "field": true,
+    "w": 128,
+    "h": 48,
+    "hit": true,
+    "fg": 16.281,
+    "ring": 14.919,
+    "outline": "2.4px",
+    "border": 1.521,
+    "surface": [
+     251,
+     249,
+     245
+    ],
+    "adjacent": [
+     243,
+     239,
+     230
+    ],
+    "indicator": [
+     198.2,
+     195.72,
+     191.48
+    ]
+   },
+   {
+    "name": "Trang sau",
+    "pressed": null,
+    "field": false,
+    "w": 49.60000228881836,
+    "h": 48,
+    "hit": true,
+    "fg": 16.281,
+    "ring": 14.919,
+    "outline": "2.4px",
+    "border": 1.217,
+    "surface": [
+     251,
+     249,
+     245
+    ],
+    "adjacent": [
+     243,
+     239,
+     230
+    ],
+    "indicator": [
+     220.2,
+     217.92,
+     213.78
+    ]
+   },
+   {
+    "name": "Thu nhỏ trang",
+    "pressed": null,
+    "field": false,
+    "w": 48.60000228881836,
+    "h": 48,
+    "hit": true,
+    "fg": 6.948,
+    "ring": 14.919,
+    "outline": "2.4px",
+    "border": 1.217,
+    "surface": [
+     251,
+     249,
+     245
+    ],
+    "adjacent": [
+     243,
+     239,
+     230
+    ],
+    "indicator": [
+     220.2,
+     217.92,
+     213.78
+    ]
+   },
+   {
+    "name": "Tỷ lệ thu phóng PDF",
+    "pressed": null,
+    "field": true,
+    "w": 92,
+    "h": 48,
+    "hit": true,
+    "fg": 16.281,
+    "ring": 14.919,
+    "outline": "2.4px",
+    "border": 1.521,
+    "surface": [
+     251,
+     249,
+     245
+    ],
+    "adjacent": [
+     243,
+     239,
+     230
+    ],
+    "indicator": [
+     198.2,
+     195.72,
+     191.48
+    ]
+   },
+   {
+    "name": "Phóng to trang",
+    "pressed": null,
+    "field": false,
+    "w": 48.60000228881836,
+    "h": 48,
+    "hit": true,
+    "fg": 6.948,
+    "ring": 14.919,
+    "outline": "2.4px",
+    "border": 1.217,
+    "surface": [
+     251,
+     249,
+     245
+    ],
+    "adjacent": [
+     243,
+     239,
+     230
+    ],
+    "indicator": [
+     220.2,
+     217.92,
+     213.78
+    ]
+   },
+   {
+    "name": "Tìm trong sách (Ctrl+F)",
+    "pressed": "false",
+    "field": false,
+    "w": 55.60000228881836,
+    "h": 48,
+    "hit": true,
+    "fg": 6.948,
+    "ring": 14.919,
+    "outline": "2.4px",
+    "border": 1.217,
+    "surface": [
+     251,
+     249,
+     245
+    ],
+    "adjacent": [
+     243,
+     239,
+     230
+    ],
+    "indicator": [
+     220.2,
+     217.92,
+     213.78
+    ]
+   },
+   {
+    "name": "Thêm công cụ PDF",
+    "pressed": null,
+    "field": false,
+    "w": 122.5875015258789,
+    "h": 48,
+    "hit": true,
+    "fg": 6.948,
+    "ring": 14.919,
+    "outline": "2.4px",
+    "border": 1.217,
+    "surface": [
+     251,
+     249,
+     245
+    ],
+    "adjacent": [
+     243,
+     239,
+     230
+    ],
+    "indicator": [
+     220.2,
+     217.92,
+     213.78
+    ]
+   }
+  ],
+  "effective": [
+   "light",
+   "rgb(243, 239, 230)",
+   "rgb(243, 239, 230)"
+  ]
+ },
+ {
+  "theme": "dark",
+  "surface": "uniform",
+  "scale": 100,
+  "controls": [
+   {
+    "name": "Về tủ sách",
+    "pressed": null,
+    "field": false,
+    "w": 99.0875015258789,
+    "h": 48,
+    "hit": true,
+    "fg": 8.708,
+    "ring": 15.212,
+    "outline": "2.4px",
+    "border": 1.244,
+    "surface": [
+     29,
+     34,
+     43
+    ],
+    "adjacent": [
+     20,
+     24,
+     30
+    ],
+    "indicator": [
+     45.64,
+     50.24,
+     58.52
+    ]
+   },
+   {
+    "name": "Ẩn mục lục",
+    "pressed": null,
+    "field": false,
+    "w": 98.86250305175781,
+    "h": 48,
+    "hit": true,
+    "fg": 8.708,
+    "ring": 15.212,
+    "outline": "2.4px",
+    "border": 1.244,
+    "surface": [
+     29,
+     34,
+     43
+    ],
+    "adjacent": [
+     20,
+     24,
+     30
+    ],
+    "indicator": [
+     45.64,
+     50.24,
+     58.52
+    ]
+   },
+   {
+    "name": "Trang trước",
+    "pressed": null,
+    "field": false,
+    "w": 48,
+    "h": 48,
+    "hit": true,
+    "fg": 13.631,
+    "ring": 15.212,
+    "outline": "2.4px",
+    "border": 1.244,
+    "surface": [
+     29,
+     34,
+     43
+    ],
+    "adjacent": [
+     20,
+     24,
+     30
+    ],
+    "indicator": [
+     45.64,
+     50.24,
+     58.52
+    ]
+   },
+   {
+    "name": "Nhảy tới số trang hoặc nhãn trang in",
+    "pressed": null,
+    "field": true,
+    "w": 64,
+    "h": 48,
+    "hit": true,
+    "fg": 13.631,
+    "ring": 15.212,
+    "outline": "2.4px",
+    "border": 1.543,
+    "surface": [
+     29,
+     34,
+     43
+    ],
+    "adjacent": [
+     20,
+     24,
+     30
+    ],
+    "indicator": [
+     60.199999999999996,
+     64.44999999999999,
+     72.1
+    ]
+   },
+   {
+    "name": "Trang sau",
+    "pressed": null,
+    "field": false,
+    "w": 48,
+    "h": 48,
+    "hit": true,
+    "fg": 13.631,
+    "ring": 15.212,
+    "outline": "2.4px",
+    "border": 1.244,
+    "surface": [
+     29,
+     34,
+     43
+    ],
+    "adjacent": [
+     20,
+     24,
+     30
+    ],
+    "indicator": [
+     45.64,
+     50.24,
+     58.52
+    ]
+   },
+   {
+    "name": "Thu nhỏ trang",
+    "pressed": null,
+    "field": false,
+    "w": 48,
+    "h": 48,
+    "hit": true,
+    "fg": 8.708,
+    "ring": 15.212,
+    "outline": "2.4px",
+    "border": 1.244,
+    "surface": [
+     29,
+     34,
+     43
+    ],
+    "adjacent": [
+     20,
+     24,
+     30
+    ],
+    "indicator": [
+     45.64,
+     50.24,
+     58.52
+    ]
+   },
+   {
+    "name": "Tỷ lệ thu phóng PDF",
+    "pressed": null,
+    "field": true,
+    "w": 60.79999923706055,
+    "h": 48,
+    "hit": true,
+    "fg": 13.631,
+    "ring": 15.212,
+    "outline": "2.4px",
+    "border": 1.543,
+    "surface": [
+     29,
+     34,
+     43
+    ],
+    "adjacent": [
+     20,
+     24,
+     30
+    ],
+    "indicator": [
+     60.199999999999996,
+     64.44999999999999,
+     72.1
+    ]
+   },
+   {
+    "name": "Phóng to trang",
+    "pressed": null,
+    "field": false,
+    "w": 48,
+    "h": 48,
+    "hit": true,
+    "fg": 8.708,
+    "ring": 15.212,
+    "outline": "2.4px",
+    "border": 1.244,
+    "surface": [
+     29,
+     34,
+     43
+    ],
+    "adjacent": [
+     20,
+     24,
+     30
+    ],
+    "indicator": [
+     45.64,
+     50.24,
+     58.52
+    ]
+   },
+   {
+    "name": "Tìm trong sách (Ctrl+F)",
+    "pressed": "false",
+    "field": false,
+    "w": 48,
+    "h": 48,
+    "hit": true,
+    "fg": 8.708,
+    "ring": 15.212,
+    "outline": "2.4px",
+    "border": 1.244,
+    "surface": [
+     29,
+     34,
+     43
+    ],
+    "adjacent": [
+     20,
+     24,
+     30
+    ],
+    "indicator": [
+     45.64,
+     50.24,
+     58.52
+    ]
+   },
+   {
+    "name": "Thêm công cụ PDF",
+    "pressed": null,
+    "field": false,
+    "w": 87.0999984741211,
+    "h": 48,
+    "hit": true,
+    "fg": 8.708,
+    "ring": 15.212,
+    "outline": "2.4px",
+    "border": 1.244,
+    "surface": [
+     29,
+     34,
+     43
+    ],
+    "adjacent": [
+     20,
+     24,
+     30
+    ],
+    "indicator": [
+     45.64,
+     50.24,
+     58.52
+    ]
+   }
+  ],
+  "effective": [
+   "dark",
+   "rgb(20, 24, 30)",
+   "rgb(20, 24, 30)"
+  ]
+ },
+ {
+  "theme": "dark",
+  "surface": "uniform",
+  "scale": 150,
+  "controls": [
+   {
+    "name": "Về tủ sách",
+    "pressed": null,
+    "field": false,
+    "w": 123.8125,
+    "h": 48,
+    "hit": true,
+    "fg": 8.708,
+    "ring": 15.212,
+    "outline": "2.4px",
+    "border": 1.244,
+    "surface": [
+     29,
+     34,
+     43
+    ],
+    "adjacent": [
+     20,
+     24,
+     30
+    ],
+    "indicator": [
+     45.64,
+     50.24,
+     58.52
+    ]
+   },
+   {
+    "name": "Ẩn mục lục",
+    "pressed": null,
+    "field": false,
+    "w": 123.4625015258789,
+    "h": 48,
+    "hit": true,
+    "fg": 8.708,
+    "ring": 15.212,
+    "outline": "2.4px",
+    "border": 1.244,
+    "surface": [
+     29,
+     34,
+     43
+    ],
+    "adjacent": [
+     20,
+     24,
+     30
+    ],
+    "indicator": [
+     45.64,
+     50.24,
+     58.52
+    ]
+   },
+   {
+    "name": "Trang trước",
+    "pressed": null,
+    "field": false,
+    "w": 48,
+    "h": 48,
+    "hit": true,
+    "fg": 13.631,
+    "ring": 15.212,
+    "outline": "2.4px",
+    "border": 1.244,
+    "surface": [
+     29,
+     34,
+     43
+    ],
+    "adjacent": [
+     20,
+     24,
+     30
+    ],
+    "indicator": [
+     45.64,
+     50.24,
+     58.52
+    ]
+   },
+   {
+    "name": "Nhảy tới số trang hoặc nhãn trang in",
+    "pressed": null,
+    "field": true,
+    "w": 96,
+    "h": 48,
+    "hit": true,
+    "fg": 13.631,
+    "ring": 15.212,
+    "outline": "2.4px",
+    "border": 1.543,
+    "surface": [
+     29,
+     34,
+     43
+    ],
+    "adjacent": [
+     20,
+     24,
+     30
+    ],
+    "indicator": [
+     60.199999999999996,
+     64.44999999999999,
+     72.1
+    ]
+   },
+   {
+    "name": "Trang sau",
+    "pressed": null,
+    "field": false,
+    "w": 48,
+    "h": 48,
+    "hit": true,
+    "fg": 13.631,
+    "ring": 15.212,
+    "outline": "2.4px",
+    "border": 1.244,
+    "surface": [
+     29,
+     34,
+     43
+    ],
+    "adjacent": [
+     20,
+     24,
+     30
+    ],
+    "indicator": [
+     45.64,
+     50.24,
+     58.52
+    ]
+   },
+   {
+    "name": "Thu nhỏ trang",
+    "pressed": null,
+    "field": false,
+    "w": 48,
+    "h": 48,
+    "hit": true,
+    "fg": 8.708,
+    "ring": 15.212,
+    "outline": "2.4px",
+    "border": 1.244,
+    "surface": [
+     29,
+     34,
+     43
+    ],
+    "adjacent": [
+     20,
+     24,
+     30
+    ],
+    "indicator": [
+     45.64,
+     50.24,
+     58.52
+    ]
+   },
+   {
+    "name": "Tỷ lệ thu phóng PDF",
+    "pressed": null,
+    "field": true,
+    "w": 76.80000305175781,
+    "h": 48,
+    "hit": true,
+    "fg": 13.631,
+    "ring": 15.212,
+    "outline": "2.4px",
+    "border": 1.543,
+    "surface": [
+     29,
+     34,
+     43
+    ],
+    "adjacent": [
+     20,
+     24,
+     30
+    ],
+    "indicator": [
+     60.199999999999996,
+     64.44999999999999,
+     72.1
+    ]
+   },
+   {
+    "name": "Phóng to trang",
+    "pressed": null,
+    "field": false,
+    "w": 48,
+    "h": 48,
+    "hit": true,
+    "fg": 8.708,
+    "ring": 15.212,
+    "outline": "2.4px",
+    "border": 1.244,
+    "surface": [
+     29,
+     34,
+     43
+    ],
+    "adjacent": [
+     20,
+     24,
+     30
+    ],
+    "indicator": [
+     45.64,
+     50.24,
+     58.52
+    ]
+   },
+   {
+    "name": "Tìm trong sách (Ctrl+F)",
+    "pressed": "false",
+    "field": false,
+    "w": 48,
+    "h": 48,
+    "hit": true,
+    "fg": 8.708,
+    "ring": 15.212,
+    "outline": "2.4px",
+    "border": 1.244,
+    "surface": [
+     29,
+     34,
+     43
+    ],
+    "adjacent": [
+     20,
+     24,
+     30
+    ],
+    "indicator": [
+     45.64,
+     50.24,
+     58.52
+    ]
+   },
+   {
+    "name": "Thêm công cụ PDF",
+    "pressed": null,
+    "field": false,
+    "w": 104.82500457763672,
+    "h": 48,
+    "hit": true,
+    "fg": 8.708,
+    "ring": 15.212,
+    "outline": "2.4px",
+    "border": 1.244,
+    "surface": [
+     29,
+     34,
+     43
+    ],
+    "adjacent": [
+     20,
+     24,
+     30
+    ],
+    "indicator": [
+     45.64,
+     50.24,
+     58.52
+    ]
+   }
+  ],
+  "effective": [
+   "dark",
+   "rgb(20, 24, 30)",
+   "rgb(20, 24, 30)"
+  ]
+ },
+ {
+  "theme": "dark",
+  "surface": "uniform",
+  "scale": 200,
+  "controls": [
+   {
+    "name": "Về tủ sách",
+    "pressed": null,
+    "field": false,
+    "w": 148.5625,
+    "h": 48,
+    "hit": true,
+    "fg": 8.708,
+    "ring": 15.212,
+    "outline": "2.4px",
+    "border": 1.244,
+    "surface": [
+     29,
+     34,
+     43
+    ],
+    "adjacent": [
+     20,
+     24,
+     30
+    ],
+    "indicator": [
+     45.64,
+     50.24,
+     58.52
+    ]
+   },
+   {
+    "name": "Ẩn mục lục",
+    "pressed": null,
+    "field": false,
+    "w": 148.1125030517578,
+    "h": 48,
+    "hit": true,
+    "fg": 8.708,
+    "ring": 15.212,
+    "outline": "2.4px",
+    "border": 1.244,
+    "surface": [
+     29,
+     34,
+     43
+    ],
+    "adjacent": [
+     20,
+     24,
+     30
+    ],
+    "indicator": [
+     45.64,
+     50.24,
+     58.52
+    ]
+   },
+   {
+    "name": "Trang trước",
+    "pressed": null,
+    "field": false,
+    "w": 49.60000228881836,
+    "h": 48,
+    "hit": true,
+    "fg": 13.631,
+    "ring": 15.212,
+    "outline": "2.4px",
+    "border": 1.244,
+    "surface": [
+     29,
+     34,
+     43
+    ],
+    "adjacent": [
+     20,
+     24,
+     30
+    ],
+    "indicator": [
+     45.64,
+     50.24,
+     58.52
+    ]
+   },
+   {
+    "name": "Nhảy tới số trang hoặc nhãn trang in",
+    "pressed": null,
+    "field": true,
+    "w": 128,
+    "h": 48,
+    "hit": true,
+    "fg": 13.631,
+    "ring": 15.212,
+    "outline": "2.4px",
+    "border": 1.543,
+    "surface": [
+     29,
+     34,
+     43
+    ],
+    "adjacent": [
+     20,
+     24,
+     30
+    ],
+    "indicator": [
+     60.199999999999996,
+     64.44999999999999,
+     72.1
+    ]
+   },
+   {
+    "name": "Trang sau",
+    "pressed": null,
+    "field": false,
+    "w": 49.60000228881836,
+    "h": 48,
+    "hit": true,
+    "fg": 13.631,
+    "ring": 15.212,
+    "outline": "2.4px",
+    "border": 1.244,
+    "surface": [
+     29,
+     34,
+     43
+    ],
+    "adjacent": [
+     20,
+     24,
+     30
+    ],
+    "indicator": [
+     45.64,
+     50.24,
+     58.52
+    ]
+   },
+   {
+    "name": "Thu nhỏ trang",
+    "pressed": null,
+    "field": false,
+    "w": 48.60000228881836,
+    "h": 48,
+    "hit": true,
+    "fg": 8.708,
+    "ring": 15.212,
+    "outline": "2.4px",
+    "border": 1.244,
+    "surface": [
+     29,
+     34,
+     43
+    ],
+    "adjacent": [
+     20,
+     24,
+     30
+    ],
+    "indicator": [
+     45.64,
+     50.24,
+     58.52
+    ]
+   },
+   {
+    "name": "Tỷ lệ thu phóng PDF",
+    "pressed": null,
+    "field": true,
+    "w": 92,
+    "h": 48,
+    "hit": true,
+    "fg": 13.631,
+    "ring": 15.212,
+    "outline": "2.4px",
+    "border": 1.543,
+    "surface": [
+     29,
+     34,
+     43
+    ],
+    "adjacent": [
+     20,
+     24,
+     30
+    ],
+    "indicator": [
+     60.199999999999996,
+     64.44999999999999,
+     72.1
+    ]
+   },
+   {
+    "name": "Phóng to trang",
+    "pressed": null,
+    "field": false,
+    "w": 48.60000228881836,
+    "h": 48,
+    "hit": true,
+    "fg": 8.708,
+    "ring": 15.212,
+    "outline": "2.4px",
+    "border": 1.244,
+    "surface": [
+     29,
+     34,
+     43
+    ],
+    "adjacent": [
+     20,
+     24,
+     30
+    ],
+    "indicator": [
+     45.64,
+     50.24,
+     58.52
+    ]
+   },
+   {
+    "name": "Tìm trong sách (Ctrl+F)",
+    "pressed": "false",
+    "field": false,
+    "w": 55.60000228881836,
+    "h": 48,
+    "hit": true,
+    "fg": 8.708,
+    "ring": 15.212,
+    "outline": "2.4px",
+    "border": 1.244,
+    "surface": [
+     29,
+     34,
+     43
+    ],
+    "adjacent": [
+     20,
+     24,
+     30
+    ],
+    "indicator": [
+     45.64,
+     50.24,
+     58.52
+    ]
+   },
+   {
+    "name": "Thêm công cụ PDF",
+    "pressed": null,
+    "field": false,
+    "w": 122.5875015258789,
+    "h": 48,
+    "hit": true,
+    "fg": 8.708,
+    "ring": 15.212,
+    "outline": "2.4px",
+    "border": 1.244,
+    "surface": [
+     29,
+     34,
+     43
+    ],
+    "adjacent": [
+     20,
+     24,
+     30
+    ],
+    "indicator": [
+     45.64,
+     50.24,
+     58.52
+    ]
+   }
+  ],
+  "effective": [
+   "dark",
+   "rgb(20, 24, 30)",
+   "rgb(20, 24, 30)"
+  ]
+ }
+]

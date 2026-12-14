@@ -1,0 +1,30 @@
+[
+  {
+    "bound": true,
+    "exploration": true,
+    "swipes": 0,
+    "focused": 14,
+    "app": 11
+  },
+  {
+    "bound": true,
+    "exploration": true,
+    "swipes": 1,
+    "focused": 14,
+    "app": 11
+  },
+  {
+    "bound": true,
+    "exploration": true,
+    "swipes": 2,
+    "focused": 14,
+    "app": 11
+  },
+  {
+    "bound": true,
+    "exploration": true,
+    "swipes": 3,
+    "focused": 14,
+    "app": 11
+  }
+]

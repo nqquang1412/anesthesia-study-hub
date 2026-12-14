@@ -1,0 +1,92 @@
+{
+  "wavefiveqa": {
+    "pkg": "app.anesthesiastudyhub.rs.wavefiveqa",
+    "apk": "638ca474fe53271e9c3a2e4ec6fbc079075e3df22235d148ba940bb22e355019",
+    "installed": "638ca474fe53271e9c3a2e4ec6fbc079075e3df22235d148ba940bb22e355019",
+    "libs": {
+      "lib/x86_64/libash_app.so": "30f2147a06f2d3e0224604363a37606ebb93992d6e3bea20292097ecbc7f38f2",
+      "lib/x86_64/libpdfium.so": "3d5d6ca3dd658ec50b23dc0bd5c775cf1e2e80a8afe07d9ee8137150bfbe71e4"
+    },
+    "signatureV2": true,
+    "aligned": true,
+    "prohibitedPermissions": 0,
+    "allowBackup": false,
+    "extractNativeLibs": false,
+    "usesCleartextTraffic": false
+  },
+  "refvfive": {
+    "pkg": "app.anesthesiastudyhub.rs.refvfive",
+    "apk": "26aa26a90b542527d2e066168f88ecbeaca571bd589d37d6ed633c71c972ba1b",
+    "installed": "26aa26a90b542527d2e066168f88ecbeaca571bd589d37d6ed633c71c972ba1b",
+    "libs": {
+      "lib/x86_64/libash_app.so": "25e0735ca5738d96a390594f820ea32783ee369f2064a3b9bcb3b71952943a2b",
+      "lib/x86_64/libpdfium.so": "3d5d6ca3dd658ec50b23dc0bd5c775cf1e2e80a8afe07d9ee8137150bfbe71e4"
+    },
+    "signatureV2": true,
+    "aligned": true,
+    "prohibitedPermissions": 0,
+    "allowBackup": false,
+    "extractNativeLibs": false,
+    "usesCleartextTraffic": false
+  },
+  "wavefiveaux": {
+    "pkg": "app.anesthesiastudyhub.rs.wavefiveaux",
+    "apk": "466ce110ee8177f7906c4c7c50dab759ccba6ed8f1d4e92085ddcfa946fdbb4d",
+    "installed": "466ce110ee8177f7906c4c7c50dab759ccba6ed8f1d4e92085ddcfa946fdbb4d",
+    "libs": {
+      "lib/x86_64/libash_app.so": "30f2147a06f2d3e0224604363a37606ebb93992d6e3bea20292097ecbc7f38f2",
+      "lib/x86_64/libpdfium.so": "3d5d6ca3dd658ec50b23dc0bd5c775cf1e2e80a8afe07d9ee8137150bfbe71e4"
+    },
+    "signatureV2": true,
+    "aligned": true,
+    "prohibitedPermissions": 0,
+    "allowBackup": false,
+    "extractNativeLibs": false,
+    "usesCleartextTraffic": false
+  },
+  "refvaux": {
+    "pkg": "app.anesthesiastudyhub.rs.refvaux",
+    "apk": "401944be6ab29acf51a58f0f4fb6fcfe3fa7f967767f454289ca0c3ea53e7354",
+    "installed": "401944be6ab29acf51a58f0f4fb6fcfe3fa7f967767f454289ca0c3ea53e7354",
+    "libs": {
+      "lib/x86_64/libash_app.so": "25e0735ca5738d96a390594f820ea32783ee369f2064a3b9bcb3b71952943a2b",
+      "lib/x86_64/libpdfium.so": "3d5d6ca3dd658ec50b23dc0bd5c775cf1e2e80a8afe07d9ee8137150bfbe71e4"
+    },
+    "signatureV2": true,
+    "aligned": true,
+    "prohibitedPermissions": 0,
+    "allowBackup": false,
+    "extractNativeLibs": false,
+    "usesCleartextTraffic": false
+  },
+  "arm64": {
+    "pkg": "app.anesthesiastudyhub.rs.w4qa",
+    "apk": "3a5e99f108670a016393385ae141985ea79375e2a953f19beb0f2e2e56561e1a",
+    "installed": null,
+    "libs": {
+      "lib/arm64-v8a/libash_app.so": "324aa18826281b0142a819d22c30fa6215a064a38e708194e5bb8913cbd302dc",
+      "lib/arm64-v8a/libpdfium.so": "b3f33d0b952bd6b666885a8f8e600bd8fdb58e9a4cf67d2e335ecb8fd20cf6ff"
+    },
+    "signatureV2": true,
+    "aligned": true,
+    "prohibitedPermissions": 0,
+    "allowBackup": false,
+    "extractNativeLibs": false,
+    "usesCleartextTraffic": false
+  },
+  "x86_64": {
+    "pkg": "app.anesthesiastudyhub.rs.w4qa",
+    "apk": "e453c9d078b08938cd251ae386e649540e09525f0bdac57d80bd2788fe2d3ba7",
+    "installed": null,
+    "libs": {
+      "lib/x86_64/libash_app.so": "30f2147a06f2d3e0224604363a37606ebb93992d6e3bea20292097ecbc7f38f2",
+      "lib/x86_64/libpdfium.so": "3d5d6ca3dd658ec50b23dc0bd5c775cf1e2e80a8afe07d9ee8137150bfbe71e4"
+    },
+    "signatureV2": true,
+    "aligned": true,
+    "prohibitedPermissions": 0,
+    "allowBackup": false,
+    "extractNativeLibs": false,
+    "usesCleartextTraffic": false
+  }
+}

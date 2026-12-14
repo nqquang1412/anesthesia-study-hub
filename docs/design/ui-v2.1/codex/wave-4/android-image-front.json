@@ -1,0 +1,194 @@
+[
+ {
+  "w": 320,
+  "h": 568,
+  "tag": "image-front",
+  "header": 48,
+  "dock": 48,
+  "gap": 35,
+  "overflow": 0,
+  "main": 382,
+  "chrome": [
+   0,
+   0,
+   0,
+   0
+  ],
+  "buttons": [
+   [
+    "Hiện đáp án",
+    212,
+    48,
+    true,
+    533
+   ],
+   [
+    "Bỏ qua",
+    69,
+    48,
+    true,
+    533
+   ]
+  ]
+ },
+ {
+  "w": 360,
+  "h": 740,
+  "tag": "image-front",
+  "header": 48,
+  "dock": 48,
+  "gap": 35,
+  "overflow": 0,
+  "main": 555,
+  "chrome": [
+   0,
+   0,
+   0,
+   0
+  ],
+  "buttons": [
+   [
+    "Hiện đáp án",
+    252,
+    48,
+    true,
+    705
+   ],
+   [
+    "Bỏ qua",
+    69,
+    48,
+    true,
+    705
+   ]
+  ]
+ },
+ {
+  "w": 390,
+  "h": 844,
+  "tag": "image-front",
+  "header": 48,
+  "dock": 48,
+  "gap": 35,
+  "overflow": 0,
+  "main": 659,
+  "chrome": [
+   0,
+   0,
+   0,
+   0
+  ],
+  "buttons": [
+   [
+    "Hiện đáp án",
+    282,
+    48,
+    true,
+    809
+   ],
+   [
+    "Bỏ qua",
+    69,
+    48,
+    true,
+    809
+   ]
+  ]
+ },
+ {
+  "w": 412,
+  "h": 915,
+  "tag": "image-front",
+  "header": 48,
+  "dock": 48,
+  "gap": 35,
+  "overflow": 0,
+  "main": 730,
+  "chrome": [
+   0,
+   0,
+   0,
+   0
+  ],
+  "buttons": [
+   [
+    "Hiện đáp án",
+    304,
+    48,
+    true,
+    880
+   ],
+   [
+    "Bỏ qua",
+    69,
+    48,
+    true,
+    880
+   ]
+  ]
+ },
+ {
+  "w": 915,
+  "h": 412,
+  "tag": "image-front",
+  "header": 48,
+  "dock": 48,
+  "gap": 35,
+  "overflow": 0,
+  "main": 227,
+  "chrome": [
+   0,
+   0,
+   0,
+   0
+  ],
+  "buttons": [
+   [
+    "Hiện đáp án",
+    807,
+    48,
+    true,
+    377
+   ],
+   [
+    "Bỏ qua",
+    69,
+    48,
+    true,
+    377
+   ]
+  ]
+ },
+ {
+  "w": 768,
+  "h": 900,
+  "tag": "image-front",
+  "header": 48,
+  "dock": 48,
+  "gap": 35,
+  "overflow": 0,
+  "main": 715,
+  "chrome": [
+   0,
+   0,
+   0,
+   0
+  ],
+  "buttons": [
+   [
+    "Hiện đáp án",
+    660,
+    48,
+    true,
+    865
+   ],
+   [
+    "Bỏ qua",
+    69,
+    48,
+    true,
+    865
+   ]
+  ]
+ }
+]

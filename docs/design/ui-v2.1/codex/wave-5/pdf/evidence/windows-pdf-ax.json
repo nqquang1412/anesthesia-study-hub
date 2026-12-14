@@ -1,0 +1,47 @@
+[
+  {
+    "control": "ControlType.Button",
+    "name": "Về tủ sách",
+    "focus": false
+  },
+  {
+    "control": "ControlType.Button",
+    "name": "Trang trước",
+    "focus": false
+  },
+  {
+    "control": "ControlType.Edit",
+    "name": "Nhảy tới số trang hoặc nhãn trang in",
+    "focus": false
+  },
+  {
+    "control": "ControlType.Button",
+    "name": "Trang sau",
+    "focus": false
+  },
+  {
+    "control": "ControlType.Button",
+    "name": "Thu nhỏ trang",
+    "focus": false
+  },
+  {
+    "control": "ControlType.ComboBox",
+    "name": "Tỷ lệ thu phóng PDF",
+    "focus": false
+  },
+  {
+    "control": "ControlType.Button",
+    "name": "Phóng to trang",
+    "focus": false
+  },
+  {
+    "control": "ControlType.Button",
+    "name": "Tìm trong sách (Ctrl+F)",
+    "focus": false
+  },
+  {
+    "control": "ControlType.Button",
+    "name": "Thêm công cụ PDF",
+    "focus": false
+  }
+]

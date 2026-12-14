@@ -1,0 +1,35 @@
+{
+  "width": 2040,
+  "height": 1728,
+  "original": "657f559913b0bc035fcdbd7335c02014754a4e923fc317752a58bc558b307aea",
+  "regions": [
+    {
+      "index": 0,
+      "masked": "11ba28988735e5f636d3cbf442cfb9e344bc2fe45d853f6efb070b831b7c30fe",
+      "covered": 220320,
+      "pixels": 3525120,
+      "mismatch": 0
+    },
+    {
+      "index": 1,
+      "masked": "c755bc4ac2e74989234937cb33359e8c2dd8644db47ccbd35dba66803dca552a",
+      "covered": 220320,
+      "pixels": 3525120,
+      "mismatch": 0
+    },
+    {
+      "index": 2,
+      "masked": "471a19085792d1579c2fc19c09eb13275f6bfe15c01dc208c7bf4eb891897c5e",
+      "covered": 220320,
+      "pixels": 3525120,
+      "mismatch": 0
+    },
+    {
+      "index": 3,
+      "masked": "19489274dddbf2b42ce27f47d5e25f324b8fd25063b579f559188b5143853bc3",
+      "covered": 220320,
+      "pixels": 3525120,
+      "mismatch": 0
+    }
+  ]
+}
