@@ -1,0 +1,14 @@
+#!/bin/sh
+set -eu
+
+if ! REPO_ROOT="$(git rev-parse --show-toplevel 2>/dev/null)" || [ -z "$REPO_ROOT" ]; then
+  echo "[pre-commit] ERROR: Unable to resolve Git repository root." >&2
+  exit 1
+fi
+
+if ! command -v node >/dev/null 2>&1; then
+  echo "[pre-commit] ERROR: Node.js is required on PATH to run .githooks/pre-commit." >&2
+  exit 1
+fi
+
+exec node "$REPO_ROOT/scripts/git-hooks.mjs" pre-commit "$@"

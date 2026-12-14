@@ -52,6 +52,10 @@ jobs:
               - 'src/**'
               - 'scripts/run-vitest.*'
               - 'scripts/check-tracked-secrets.*'
+              - 'scripts/git-hooks.*'
+              - 'scripts/manage-git-hooks.ps1'
+              - '.githooks/**'
+              - '.gitattributes'
               - 'scripts/assert-dist-offline.ps1'
             kotlin:
               - '.github/workflows/ci.yml'

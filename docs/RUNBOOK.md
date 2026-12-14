@@ -64,6 +64,24 @@ gitleaks git --redact --no-banner
   5. `rust-windows` (`windows-latest`): tải & đối chiếu SHA-256 `PDFium`, dựng `dist/index.html` tối thiểu cho `tauri::generate_context!()`, chạy `cargo clippy --workspace --locked --all-targets -- -D warnings` và `cargo test --workspace --locked`.
 - **Nguyên tắc tối giản & giới hạn Phase 4B:** Toàn bộ action bên thứ ba đều pin theo commit SHA đầy đủ, `permissions: contents: read` ở cấp workflow, và **0** secrets/signing keystore/`data/` trên GitHub Actions. Kiểm tra lỗ hổng phụ thuộc (`cargo audit`, `npm audit`, Dependabot) **chưa** triển khai trong CI ở Phase 4B và được đưa vào backlog **Phase 6**. Đóng gói Windows Portable (`.exe`), build Android Release APK, kiểm thử trên thiết bị thật và bài test mock `650 MiB` (`--ignored`) tiếp tục chạy cục bộ qua [`verify-slice4-release.ps1`](../scripts/verify-slice4-release.ps1).
 
+### 2.4 Local Git Hooks ([`.githooks/`](../.githooks/pre-commit), [`.gitattributes`](../.gitattributes) & [`scripts/manage-git-hooks.ps1`](../scripts/manage-git-hooks.ps1))
+```powershell
+# Cài đặt (không tự ghi đè core.hooksPath có sẵn; thêm -Force để sao lưu và tạm ghi đè)
+.\scripts\manage-git-hooks.ps1 -Action install
+
+# Kiểm tra trạng thái effective config (scope/origin/value) & toolchain (Node.js / Gitleaks)
+.\scripts\manage-git-hooks.ps1 -Action status
+
+# Gỡ cài đặt an toàn (khôi phục cấu hình cũ nếu đã sao lưu, hoặc gỡ .githooks)
+.\scripts\manage-git-hooks.ps1 -Action rollback
+```
+- **Trên Linux/macOS/Git Bash thủ công:** `git config --local core.hooksPath .githooks` (rollback: `git config --local --unset core.hooksPath`). Quy tắc `.githooks/* text eol=lf` trong [`.gitattributes`](../.gitattributes) giữ nguyên `LF` cho hook scripts khi clone mới trên Windows với `core.autocrlf=true` mà không ép renormalize toàn kho.
+- **Bảo toàn cấu hình khi `install`/`rollback`:** [`scripts/manage-git-hooks.ps1`](../scripts/manage-git-hooks.ps1) luôn kiểm tra cấu hình thực thi hiệu lực (`git config --show-scope --show-origin --get core.hooksPath`): không ghi đè `core.hooksPath` có sẵn nếu thiếu `-Force`, từ chối cài đặt giả nếu `worktree`/`command` đang chi phối cao hơn, và chỉ khôi phục hoặc gỡ đúng `.githooks` khi `-Action rollback` (không xóa cấu hình tùy biến khác).
+- **Phạm vi kiểm tra gọn & nhanh (không chạy bộ test nặng ở mỗi commit):**
+  - [`.githooks/pre-commit`](../.githooks/pre-commit) → [`scripts/git-hooks.mjs`](../scripts/git-hooks.mjs): tái sử dụng [`scripts/check-tracked-secrets.mjs`](../scripts/check-tracked-secrets.mjs) trên Git index (`git ls-files -z`), đối chiếu metadata blob (`git cat-file --batch-check`) trên tệp đang staged `ACMR`, thực thi chính sách QA artifacts (`/artifacts/`, `.wav`/`.pdf`/`.zip`/`.apk`/`.exe`, ảnh chụp ngoài allowlist asset ứng dụng, dump văn bản/JSON `> 512 KiB`) trong khi bảo toàn các blob lịch sử `docs/design/` đã chốt ở `v0.2.1` (chặn mọi sửa đổi hoặc ảnh QA mới), đồng thời quét diff đang staged (`findHighConfidenceSecretsInDiff` + `gitleaks protect --staged`).
+  - [`.githooks/pre-push`](../.githooks/pre-push): đọc ref từ `stdin` và xác minh commit đã có trên **chính remote đích** (`stdin remoteOid` + `git ls-remote --heads --tags -- <target>`, **không** loại trừ mù theo `--remotes` hay `refs/remotes/*` lỗi thời), **chặn push/xóa trực tiếp vào `refs/heads/main`** (kể cả `feat:main` hoặc `HEAD:refs/heads/main`), kiểm tra merge commit theo từng parent (`git diff-tree -m`) để bắt cả vi phạm kế thừa lẫn evil merge trong khi giữ nguyên blob lịch sử `docs/design/` đã duyệt, và chạy `gitleaks git` (`-m`).
+- **Giới hạn bắt buộc ghi nhớ:** Hooks cục bộ **có thể bị bypass** (`git commit --no-verify`, `git push --no-verify`, đổi `core.hooksPath`, hoặc push từ bản clone khác) và **không tương đương server-side Branch Protection**. Hooks chỉ là chốt chặn nhanh tại máy cá nhân bổ trợ cho GitHub Actions CI và quy trình `PR → PO Acceptance`.
+
 ---
 
 ## 3. Đóng gói & Cổng Phát hành Hai Nền tảng
@@ -122,4 +140,4 @@ Cổng chỉ đạt khi in ra **`SLICE4_VERIFY_PASS=True`**: kiểm khớp `pack
   - Thiết bị thật `Xiaomi M2012K11AG` (`fc1221ce`) cho `v0.2.1`: ở lần phát hành `v0.2.1` mới kiểm tĩnh ARM64 và nâng cấp thực tế trên Android x86_64 emulator; cần lượt kiểm thử trực tiếp cho `v0.2.1` trên máy thật ([Gate v0.2.1](./benchmarks/2026-12-14-ui-v2.1-release.md)).
   - Khoảng trống kiểm thử `G3`/`G5` còn mở: gõ `Telex`/`VNI` trên bàn phím vật lý Windows, chuyển đổi VNI bản địa tự động hóa, đồng bộ Google Drive thật trên Android đối với `v0.2.1`, và khởi động nguội Windows khi ngắt mạng toàn máy ([Wave 5 Close](./design/ui-v2.1/codex/wave-5/close/REPORT.md) · [Wave 5 PDF](./design/ui-v2.1/codex/wave-5/pdf/REPORT.md)).
   - **Accepted risks & hạng mục tạm hoãn (`D1–D3`):** Xem danh mục đầy đủ kèm nguồn đối chiếu tại [DECISIONS.md (Mục 3)](./DECISIONS.md) để nhập GitHub Issues tại Phase 6.
-- **Giới hạn GitHub Free Private:** Server-side Branch Protection trên `main` trả về `HTTP 403`; cơ chế chốt chặn cục bộ (`.githooks/` và Antigravity hooks) sẽ được dựng ở Phase 4–5.
+- **Giới hạn GitHub Free Private:** Server-side Branch Protection trên `main` trả về `HTTP 403`; `.githooks/` cục bộ (`pre-commit` / `pre-push`) đã triển khai ở Phase 4C *(có thể bị bypass với `--no-verify`, không thay thế bảo vệ phía server)*, còn Antigravity hooks sẽ dựng ở Phase 5.
