@@ -78,7 +78,7 @@ export function WorkbenchActionBar({
                 onOverrideSrsRating={onOverrideSrsRating}
               />
             </div>
-            <div className="flex shrink-0 items-center gap-2">
+            <div className="flex shrink-0 flex-wrap items-center gap-2">
               <button
                 type="button"
                 disabled={activeItem.itemOrdinal <= 1 || isSessionBusy}
@@ -95,7 +95,7 @@ export function WorkbenchActionBar({
                   onClick={() => onJumpSessionOrdinal(activeItem.itemOrdinal + 1)}
                   className="primary-btn min-h-12 md:min-h-9"
                 >
-                  <span>Câu tiếp theo</span>
+                  <span className="next-label">Câu tiếp theo</span>
                   <ChevronRight size={14} aria-hidden="true" />
                 </button>
               ) : (
@@ -120,6 +120,7 @@ export function WorkbenchActionBar({
                     type="button"
                     aria-pressed={activeItem.isFlagged}
                     title={activeItem.isFlagged ? 'Đã gắn cờ' : 'Gắn cờ'}
+                    disabled={isSessionBusy}
                     onClick={onToggleFlag}
                     className={`ghost-btn min-h-12 md:h-9 md:min-h-9 ${activeItem.isFlagged ? 'is-active' : ''}`}
                   >
@@ -155,7 +156,7 @@ export function WorkbenchActionBar({
                     onClick={onSubmitTutorItem}
                     className="primary-btn min-h-12 disabled:opacity-50 md:min-h-9"
                   >
-                    Nộp đáp án <span className="hidden md:inline">(Enter)</span>
+                    Nộp đáp án <span className="action-hint hidden md:inline">(Enter)</span>
                   </button>
                 )}
 
@@ -170,7 +171,7 @@ export function WorkbenchActionBar({
                     onClick={onLockExamCaseStep}
                     className="primary-btn min-h-12 disabled:opacity-50 md:min-h-9"
                   >
-                    Khóa bước<span className="hidden md:inline"> &amp; sang bước tiếp</span>
+                    Khóa bước<span className="action-hint hidden md:inline"> &amp; sang bước tiếp</span>
                   </button>
                 )}
 
@@ -181,7 +182,7 @@ export function WorkbenchActionBar({
                   onClick={() => onJumpSessionOrdinal(activeItem.itemOrdinal + 1)}
                   className="secondary-btn min-h-12 md:min-h-9"
                 >
-                  <span>Câu tiếp theo</span>
+                  <span className="next-label">Câu tiếp theo</span>
                   <ChevronRight size={14} aria-hidden="true" />
                 </button>
               )}
@@ -215,7 +216,7 @@ export function WorkbenchActionBar({
               }}
               className="secondary-btn min-h-12 disabled:opacity-40 md:min-h-9"
             >
-              <span>Câu tiếp theo</span>
+              <span className="next-label">Câu tiếp theo</span>
               <ChevronRight size={14} aria-hidden="true" />
             </button>
           </div>

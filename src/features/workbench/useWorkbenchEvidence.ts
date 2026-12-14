@@ -20,8 +20,9 @@ import type { PdfHighlightClozeTarget } from '../library/PdfReaderPane';
 import {
   type WorkbenchViewMode,
   closeBookSafely,
-  queryIsDesktop,
-  queryIsWideSplit,
+  DIVIDER,
+  MIN_QUESTION,
+  MIN_SOURCE,
 } from './workbenchHelpers';
 
 export interface UseWorkbenchEvidenceOptions {
@@ -66,7 +67,7 @@ export function useWorkbenchEvidence({
   const splitterCleanupRef = useRef<(() => void) | null>(null);
 
   const [splitOpen, setSplitOpen] = useState<boolean>(false);
-  const [splitPct, setSplitPct] = useState<number>(50);
+  const [splitPct, setSplitPct] = useState<number>(52);
   const [splitSwapped, setSplitSwapped] = useState<boolean>(false);
   const [isDraggingSplitter, setIsDraggingSplitter] = useState<boolean>(false);
   const [rightTab, setRightTab] = useState<'explanation' | 'pdf' | 'inspector'>('pdf');
@@ -379,8 +380,6 @@ export function useWorkbenchEvidence({
   const handleJumpToLibraryCleanly = useCallback(
     (bookId: string, pageIndex: number, highlightId?: string | null) => {
       preserveDesktopBookRef.current = bookId;
-      setSplitOpen(false);
-      setMobileSheetOpen(false);
       onJumpToLibrary?.(bookId, pageIndex, highlightId ?? null);
     },
     [onJumpToLibrary],
@@ -470,22 +469,24 @@ export function useWorkbenchEvidence({
     }
   }, [isStrictExam, isDesktop, viewMode, activeItem, currentSession, previewDetail, previewChecked]);
 
-  // Splitter pointer drag (35%..65%)
+  useEffect(() => {
+    if (!isWideSplit || !splitOpen || isStrictExam) splitterCleanupRef.current?.();
+  }, [isWideSplit, splitOpen, isStrictExam]);
+
   const handleSplitterPointerDown = (event: ReactPointerEvent<HTMLDivElement>) => {
     const host = splitHostRef.current;
-    if (!host) {
-      return;
-    }
+    if (!host || event.button !== 0) return;
+    const rect = host.getBoundingClientRect();
+    const available = rect.width - DIVIDER;
+    if (available <= MIN_QUESTION + MIN_SOURCE) return;
     event.preventDefault();
     splitterCleanupRef.current?.();
+    event.currentTarget.focus();
     setIsDraggingSplitter(true);
-    const rect = host.getBoundingClientRect();
-    const width = Math.max(1, rect.width);
-
     const onMove = (ev: PointerEvent) => {
-      const rawPct = ((ev.clientX - rect.left) / width) * 100;
-      const nextPct = splitSwapped ? 100 - rawPct : rawPct;
-      setSplitPct(Math.round(Math.max(35, Math.min(65, nextPct))));
+      if (ev.pointerId !== event.pointerId) return;
+      const x = (splitSwapped ? rect.right - ev.clientX : ev.clientX - rect.left) - DIVIDER / 2;
+      setSplitPct(100 * Math.max(MIN_QUESTION, Math.min(available - MIN_SOURCE, x)) / available);
     };
     const cleanup = () => {
       setIsDraggingSplitter(false);
@@ -503,29 +504,37 @@ export function useWorkbenchEvidence({
   };
 
   const resetForPreviewDetail = useCallback(() => {
+    citationSeqRef.current++;
+    termLookupSeqRef.current++;
+    setResolvingCitationSource(null);
+    setInlineClozeSeed(null);
     setCitationStatus(null);
     setSelectedTerm(null);
     setTermEvidence([]);
   }, []);
 
   const resetForStrictExam = useCallback(() => {
+    citationSeqRef.current++;
+    termLookupSeqRef.current++;
+    setResolvingCitationSource(null);
     setSplitOpen(false);
     setMobileSheetOpen(false);
     setSelectedTerm(null);
     setInlineClozeSeed(null);
   }, []);
 
-  const resetBeforeSessionOpen = useCallback((clearClozeSeed: boolean) => {
+  const resetBeforeSessionOpen = useCallback(() => {
     splitOpenRef.current = false;
     rightTabRef.current = 'pdf';
     setSplitOpen(false);
     setRightTab('pdf');
-    if (clearClozeSeed) {
-      setInlineClozeSeed(null);
-    }
+    setInlineClozeSeed(null);
   }, []);
 
   const syncAfterSessionStateApplied = useCallback((next: StudySessionStateDto) => {
+    citationSeqRef.current++;
+    termLookupSeqRef.current++;
+    setResolvingCitationSource(null);
     setCitationStatus(null);
     setSelectedTerm(null);
     setTermEvidence([]);
@@ -538,7 +547,7 @@ export function useWorkbenchEvidence({
       !next.activeItem.isLocked &&
       ((next.session.mode === 'tutor' && next.activeItem.isSubmitted) ||
         (next.session.mode === 'exam' && next.session.status === 'submitted'));
-    if (nextRevealed && queryIsDesktop() && queryIsWideSplit()) {
+    if (nextRevealed && isDesktop && isWideSplit) {
       if (!splitOpenRef.current || rightTabRef.current === 'explanation') {
         setRightTab('explanation');
         setSplitOpen(true);
@@ -547,7 +556,7 @@ export function useWorkbenchEvidence({
       setSplitOpen(false);
       setRightTab('pdf');
     }
-  }, []);
+  }, [isDesktop, isWideSplit]);
 
   const openExplanationSplit = useCallback(() => {
     setRightTab('explanation');
@@ -558,6 +567,7 @@ export function useWorkbenchEvidence({
     splitOpen,
     setSplitOpen,
     splitPct,
+    setSplitPct,
     splitSwapped,
     setSplitSwapped,
     isDraggingSplitter,

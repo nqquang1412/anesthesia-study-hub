@@ -7,7 +7,7 @@ import {
   useRef,
   useState,
 } from 'react';
-import { shouldIgnoreGlobalShortcut } from '../../lib/keyboard';
+import { useModal } from '../../app/useModal';
 import { ashApi, type LibraryBook } from '../../lib/tauriApi';
 import { PdfReaderPane } from '../library/PdfReaderPane';
 
@@ -46,6 +46,11 @@ export function MobileEvidenceSheet({
   onOpenInLibrary,
 }: MobileEvidenceSheetProps) {
   const titleId = useId();
+  const reader = useRef<{ dismissSearch: () => boolean }>(null);
+  const [page, setPage] = useState<{ seq: number; index: number }>();
+  const currentPage = page && page.seq === target?.seq ? page.index : target?.pageIndex;
+  const dialogRef = useModal(isOpen);
+  const [retry, setRetry] = useState(0);
   const unmountedRef = useRef<boolean>(false);
   const composingRef = useRef<boolean>(false);
   const loadGenRef = useRef<number>(0);
@@ -87,6 +92,8 @@ export function MobileEvidenceSheet({
 
   // Resolve LibraryBook metadata when opening or changing target.bookId
   useEffect(() => {
+    const gen = ++loadGenRef.current;
+    composingRef.current = false;
     if (!isOpen || !target) {
       setBookError(null);
       return;
@@ -94,6 +101,8 @@ export function MobileEvidenceSheet({
 
     setDragOffsetPx(0);
     setIsDragging(false);
+    dragStartYRef.current = null;
+    dragPointerIdRef.current = null;
     setBookError(null);
 
     if (matchedBook) {
@@ -101,7 +110,6 @@ export function MobileEvidenceSheet({
       return;
     }
 
-    const gen = ++loadGenRef.current;
     setIsLoadingBook(true);
     void Promise.resolve(ashApi.libraryGetBook(target.bookId))
       .then((book) => {
@@ -125,7 +133,7 @@ export function MobileEvidenceSheet({
           setIsLoadingBook(false);
         }
       });
-  }, [isOpen, target?.bookId, matchedBook]);
+  }, [isOpen, target?.bookId, target?.seq, matchedBook, retry]);
 
   // Manage PDFium open document lifecycle to respect 2-document cap cleanly
   useEffect(() => {
@@ -175,39 +183,8 @@ export function MobileEvidenceSheet({
     onClose();
   }, [onClose]);
 
-  useEffect(() => {
-    if (!isOpen) {
-      return;
-    }
-    const onCompositionStart = () => {
-      composingRef.current = true;
-    };
-    const onCompositionEnd = () => {
-      composingRef.current = false;
-    };
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (
-        event.defaultPrevented ||
-        event.key !== 'Escape' ||
-        shouldIgnoreGlobalShortcut(event, document.activeElement, composingRef.current)
-      ) {
-        return;
-      }
-      event.preventDefault();
-      handleRequestClose();
-    };
-    window.addEventListener('compositionstart', onCompositionStart, true);
-    window.addEventListener('compositionend', onCompositionEnd, true);
-    window.addEventListener('keydown', onKeyDown);
-    return () => {
-      window.removeEventListener('compositionstart', onCompositionStart, true);
-      window.removeEventListener('compositionend', onCompositionEnd, true);
-      window.removeEventListener('keydown', onKeyDown);
-    };
-  }, [isOpen, handleRequestClose]);
-
   const handleDragStart = (event: ReactPointerEvent<HTMLDivElement>) => {
-    if (!isOpen) {
+    if (!isOpen || event.isPrimary === false || dragPointerIdRef.current !== null) {
       return;
     }
     const targetEl = event.target as HTMLElement | null;
@@ -263,7 +240,8 @@ export function MobileEvidenceSheet({
       return;
     }
     preserveOnJumpRef.current = target.bookId;
-    onOpenInLibrary(target.bookId, target.pageIndex, target.highlightId ?? null);
+    onOpenInLibrary(target.bookId, currentPage ?? target.pageIndex,
+      currentPage === target.pageIndex ? target.highlightId ?? null : null);
     onClose();
   };
 
@@ -271,13 +249,27 @@ export function MobileEvidenceSheet({
     resolvedBook?.title ?? target?.bookTitle ?? 'Bằng chứng sách gốc';
 
   return (
-    <>
-      <div
-        className={`sheet-backdrop ${isOpen ? 'is-open' : ''}`}
-        onClick={handleRequestClose}
-        aria-hidden="true"
-      />
-      <section
+      <dialog
+        ref={dialogRef}
+        onCompositionStart={() => { composingRef.current = true; }}
+        onCompositionEnd={() => { composingRef.current = false; }}
+        onCancel={event => {
+          if (event.target !== event.currentTarget) return;
+          event.preventDefault();
+          if (!composingRef.current && !reader.current?.dismissSearch()) handleRequestClose();
+        }}
+        onKeyDown={event => {
+          if (event.key !== 'Escape' || event.defaultPrevented ||
+              (event.target as Element).closest('dialog') !== event.currentTarget) return;
+          event.preventDefault();
+          if (!event.nativeEvent.isComposing && event.keyCode !== 229 && !composingRef.current && !reader.current?.dismissSearch()) {
+            handleRequestClose();
+          }
+        }}
+        onClick={event => {
+          const rect = event.currentTarget.getBoundingClientRect();
+          if (event.target === event.currentTarget && event.clientY < rect.top) handleRequestClose();
+        }}
         role="dialog"
         aria-modal="true"
         aria-labelledby={titleId}
@@ -300,7 +292,7 @@ export function MobileEvidenceSheet({
             setIsDragging(false);
             setDragOffsetPx(0);
           }}
-          className="flex shrink-0 flex-col border-b px-4 pb-2.5 pt-1"
+          className="evidence-title flex shrink-0 flex-col border-b"
           style={{
             borderColor: 'var(--border)',
             touchAction: 'none',
@@ -327,7 +319,7 @@ export function MobileEvidenceSheet({
                     className="font-mono tabular-nums text-[11px]"
                     style={{ color: 'var(--text-muted)' }}
                   >
-                    Trang {target.pageIndex + 1}
+                    Trang {(currentPage ?? target.pageIndex) + 1}
                   </p>
                 )}
               </div>
@@ -349,6 +341,7 @@ export function MobileEvidenceSheet({
                 type="button"
                 onClick={handleRequestClose}
                 className="ghost-btn min-h-12 min-w-12 px-3 text-xs"
+                data-initial-focus
                 aria-label="Đóng khung bằng chứng PDF"
               >
                 <X size={15} aria-hidden="true" />
@@ -359,7 +352,7 @@ export function MobileEvidenceSheet({
         </div>
 
         <div
-          className="flex min-h-0 flex-1 flex-col overflow-y-auto p-2"
+          className="evidence-body flex min-h-0 flex-1 flex-col overflow-y-auto"
           style={{ overscrollBehavior: 'contain' }}
         >
           {!isOpen || !target ? null : bookError ? (
@@ -371,26 +364,30 @@ export function MobileEvidenceSheet({
                 color: 'var(--danger)',
               }}
             >
-              {bookError}
+              <p role="alert">{bookError}</p>
+              <button type="button" className="secondary-btn" onClick={() => setRetry(n => n + 1)}>
+                Thử lại
+              </button>
             </div>
           ) : isLoadingBook || !resolvedBook ? (
             <div
               className="flex h-48 items-center justify-center rounded-lg border border-dashed text-xs"
               style={{ borderColor: 'var(--border)', color: 'var(--text-muted)' }}
             >
-              Đang mở tài liệu PDF bằng chứng...
+              <span role="status" aria-busy="true">Đang mở tài liệu PDF bằng chứng...</span>
             </div>
           ) : (
             <PdfReaderPane
               book={resolvedBook}
-              compact={true}
+              compact
+              evidenceRef={reader}
+              onCurrentPageChange={index => setPage({ seq: target.seq, index })}
               jumpToPage={target.pageIndex}
               jumpSeq={target.seq}
               activeHighlightId={target.highlightId ?? null}
             />
           )}
         </div>
-      </section>
-    </>
+      </dialog>
   );
 }

@@ -1,0 +1,119 @@
+.dash-wrap {
+  container: dashboard / inline-size;
+  overflow-wrap: anywhere;
+}
+.dash-header .dash-title { margin-inline-end: auto; }
+.dash-header .studio-trigger { margin-inline-start: 0; }
+.dash-wrap .dash-header { justify-content: flex-end; }
+.dash-wrap .dash-header > button {
+  min-width: var(--control-min);
+  white-space: normal;
+}
+.dash-loading .hero-row { margin-top: 12px; }
+.dash-loading .hero-row > div {
+  border-radius: 14px;
+  border: 1px solid var(--border);
+  background: var(--bg-card);
+  padding: 20px;
+  min-height: 210px;
+}
+.dash-loading .hero-row > div::before,
+.dash-loading .hero-row > div::after {
+  content: "";
+  display: block;
+  border-radius: 6px;
+  background: var(--bg-recessed);
+  width: 46%;
+  height: 20px;
+}
+.dash-loading .hero-row > div::after { margin-top: 28px; width: 80%; height: 44px; }
+.dash-sessions > :last-child:nth-child(odd) { grid-column: 1 / -1; }
+.dash-wrap .trend-single {
+  margin-top: 12px;
+  font-variant-numeric: tabular-nums;
+  font-size: 0.875rem;
+}
+.trend-single strong { font-size: 1.125rem; }
+.dash-forecast .panel-head { gap: 8px; justify-content: flex-start; }
+.dash-forecast .panel-head button { margin-inline-start: auto; }
+.dash-forecast .forecast-strip {
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  align-items: stretch;
+}
+.dash-forecast .forecast-col {
+  display: grid;
+  grid-row: span 3;
+  grid-template-rows: subgrid;
+  grid-template-columns: minmax(0, 1fr);
+  justify-items: center;
+  align-items: end;
+  text-align: center;
+}
+.dash-forecast .forecast-day { align-self: start; }
+.dash-forecast .forecast-bar[data-empty] {
+  min-height: 2px;
+  background: var(--border-strong);
+}
+.dash-forecast .forecast-bar[data-empty] > span { display: none; }
+
+.module-matrix {
+  width: 100%;
+  table-layout: fixed;
+  font-size: 0.8125rem;
+  font-variant-numeric: tabular-nums;
+  text-align: left;
+}
+.module-matrix :is(th, td) { padding: 8px; text-align: inherit; }
+.module-matrix-head th { font-size: 0.75rem; font-weight: 600; color: var(--text-secondary); }
+.module-matrix-head th:first-child { width: 38%; }
+.module-matrix-head th:nth-child(3) { width: 14%; }
+.module-matrix tbody tr { position: relative; border-top: 1px solid var(--border); }
+.module-matrix tbody tr:is(:hover, :focus-within) { background: var(--bg-raised); }
+.module-matrix tbody th { padding-block: 0; }
+.module-matrix .module-row-btn {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  border: 0;
+  padding: 8px 0;
+  font-weight: 600;
+}
+.module-matrix .module-row-btn svg { flex: none; }
+.module-matrix .module-row-btn::after { content: ""; position: absolute; inset: 0; }
+.module-matrix .mastery-bar { height: 6px; margin-top: 5px; }
+.module-cell-label { display: none; }
+
+@container dashboard (max-width: 46rem) {
+  .dash-wrap .hero-row, .dash-wrap .dash-sessions { grid-template-columns: minmax(0, 1fr); }
+  .module-matrix tbody tr {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, auto);
+    gap: 6px 12px;
+    padding-bottom: 12px;
+  }
+  .module-matrix tbody :is(th, td) { padding: 0; }
+  .module-matrix tbody th, .module-matrix td:last-child { grid-column: 1 / -1; }
+  .module-cell-label { display: inline; }
+  .module-matrix-head {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    clip-path: inset(50%);
+    overflow: hidden;
+  }
+}
+@container dashboard (max-width: 26rem) {
+  .dash-header .dash-refresh-label { display: none; }
+  .dash-header [aria-label="Làm mới tổng quan"] { padding-inline: 0; }
+  .dash-wrap .dash-header { justify-content: space-between; }
+  .dash-header > button { padding-inline: 8px; }
+}
+
+.ash-shell:not([data-desktop]) .dash-header .dash-title {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  clip-path: inset(50%);
+  overflow: hidden;
+}

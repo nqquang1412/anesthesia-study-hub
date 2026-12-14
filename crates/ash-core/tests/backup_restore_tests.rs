@@ -76,7 +76,7 @@ where
 
     for idx in 0..archive.len() {
         let mut entry = archive.by_index(idx).unwrap();
-        let name = entry.name().to_string();
+        let name = entry.name().unwrap().into_owned();
         let mut buf = Vec::new();
         entry.read_to_end(&mut buf).unwrap();
         if let Some((new_name, new_bytes)) = transform(&name, buf) {
@@ -139,8 +139,8 @@ fn backup_excludes_secrets_wal_and_default_pdfs_while_optional_flag_includes_pdf
     );
 
     let archive = ZipArchive::new(File::open(&default_zip).unwrap()).unwrap();
-    for idx in 0..archive.len() {
-        let name = archive.name_for_index(idx).unwrap();
+    for name in archive.file_names() {
+        let name = name.unwrap();
         assert!(!name.starts_with("secrets/"), "secrets leaked: {name}");
         assert!(!name.ends_with("-wal"), "WAL leaked: {name}");
         assert!(!name.ends_with("-shm"), "SHM leaked: {name}");
@@ -402,7 +402,7 @@ fn restore_rejects_corrupt_or_tampered_zip_and_rolls_back_on_swap_fault() {
         let opts = SimpleFileOptions::default().compression_method(CompressionMethod::Deflated);
         for idx in 0..archive.len() {
             let mut entry = archive.by_index(idx).unwrap();
-            let entry_name = entry.name().to_string();
+            let entry_name = entry.name().unwrap().into_owned();
             let mut buf = Vec::new();
             entry.read_to_end(&mut buf).unwrap();
             writer.start_file(entry_name, opts).unwrap();

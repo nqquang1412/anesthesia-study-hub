@@ -18,6 +18,10 @@ const SCALAR_FIELDS: readonly ScalarFieldSpec[] = [
   { key: 'temp', label: 'T°' },
 ];
 
+const flagLabels: ReadonlyMap<string, string> = new Map([
+  ['high', 'Cao'], ['low', 'Thấp'], ['normal', 'Bình thường'],
+]);
+
 function isNeutralSourceFlag(rawFlag: string): boolean {
   const normalized = rawFlag.trim().toLowerCase();
   return normalized.length === 0 || normalized === 'normal' || normalized === 'bình thường';
@@ -76,6 +80,7 @@ export function BedsideVitalsBar({ vitals }: BedsideVitalsBarProps) {
                 </span>
                 {flag.length > 0 && (
                   <span
+                    title={flag}
                     className="rounded px-1.5 py-0.5 text-[11px] font-medium"
                     style={
                       neutral
@@ -89,7 +94,7 @@ export function BedsideVitalsBar({ vitals }: BedsideVitalsBarProps) {
                           }
                     }
                   >
-                    ({flag})
+                    ({flagLabels.get(flag.toLowerCase()) ?? flag})
                   </span>
                 )}
               </span>

@@ -1,0 +1,20 @@
+# Synthetic answerKeyFingerprint values in the GMHS test fixture.
+e9bb25e0a4f4366fa6a4e3042dce41201a6b6f06:crates/ash-core/tests/common/gmhs_fixture.rs:generic-api-key:398
+e9bb25e0a4f4366fa6a4e3042dce41201a6b6f06:crates/ash-core/tests/common/gmhs_fixture.rs:generic-api-key:414
+e9bb25e0a4f4366fa6a4e3042dce41201a6b6f06:crates/ash-core/tests/common/gmhs_fixture.rs:generic-api-key:428
+e9bb25e0a4f4366fa6a4e3042dce41201a6b6f06:crates/ash-core/tests/common/gmhs_fixture.rs:generic-api-key:442
+e9bb25e0a4f4366fa6a4e3042dce41201a6b6f06:crates/ash-core/tests/common/gmhs_fixture.rs:generic-api-key:458
+# Local seal/unseal round-trip test input in spike_seal_unseal_self_check.
+69601f78bee61cead5b91bfdfbe57be4599489a2:src-tauri/src/commands/spike.rs:generic-api-key:161
+# SHA-256 of source files in the immutable Wave 5 and 6 QA manifests.
+733538b5020be178a2965bff72e50cfe155aa716:docs/design/ui-v2.1/codex/wave-5/pdf/evidence/build.json:generic-api-key:12
+733538b5020be178a2965bff72e50cfe155aa716:docs/design/ui-v2.1/codex/wave-5/recheck/build.json:generic-api-key:55
+733538b5020be178a2965bff72e50cfe155aa716:docs/design/ui-v2.1/codex/wave-5/recheck/build.json:generic-api-key:56
+733538b5020be178a2965bff72e50cfe155aa716:docs/design/ui-v2.1/codex/wave-5/recheck/build.json:generic-api-key:59
+733538b5020be178a2965bff72e50cfe155aa716:docs/design/ui-v2.1/codex/wave-5/recheck/build.json:generic-api-key:148
+733538b5020be178a2965bff72e50cfe155aa716:docs/design/ui-v2.1/codex/wave-5/recheck/build.json:generic-api-key:160
+733538b5020be178a2965bff72e50cfe155aa716:docs/design/ui-v2.1/codex/wave-5/recheck/build.json:generic-api-key:291
+733538b5020be178a2965bff72e50cfe155aa716:docs/design/ui-v2.1/codex/wave-5/recheck/build.json:generic-api-key:293
+733538b5020be178a2965bff72e50cfe155aa716:docs/design/ui-v2.1/codex/wave-5/run.json:generic-api-key:155
+733538b5020be178a2965bff72e50cfe155aa716:docs/design/ui-v2.1/codex/wave-5/run.json:generic-api-key:157
+733538b5020be178a2965bff72e50cfe155aa716:docs/design/ui-v2.1/codex/wave-6/evidence/build.json:generic-api-key:53

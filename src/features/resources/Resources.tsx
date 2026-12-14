@@ -1,3 +1,6 @@
+import { useConfirm, requestLeave } from '../../app/ConfirmDialog';
+import { useModal } from '../../app/useModal';
+import { isSingleKeyShortcut } from '../../lib/keyboard';
 import { useEffect, useRef, useState } from 'react';
 import { BookOpen, GitBranch, Plus, ShieldCheck } from 'lucide-react';
 import {
@@ -20,20 +23,29 @@ import './resources.css';
 
 type Props = { initial?: string; openBook: (id: string, page: number) => void; exit: () => void };
 type Match = { bookId: string; bookTitle: string; pageIndex: number; printedPage?: string };
+function itemCode(id: string, items: Catalog['items']) {
+  const suffix = id.slice(-8);
+  return items.some((v) => v.itemId !== id && v.itemId.endsWith(suffix)) ? id : suffix;
+}
+
 function Sources({
   body,
   itemId,
   revisionId,
   openBook,
+  close,
 }: {
   body: Body;
   itemId: string;
   revisionId: string;
   openBook: Props['openBook'];
+  close: () => void;
 }) {
+  const dialog = useModal(true);
   const [matches, set] = useState<Record<string, Match[]>>({}),
     [error, tell] = useState('');
   async function find(source: string) {
+    tell('');
     try {
       const found = await request<Match[]>('resource_sources', { itemId, revisionId, source });
       set((prev) => ({ ...prev, [source]: found }));
@@ -42,22 +54,40 @@ function Sources({
     }
   }
   return (
-    <section>
-      <h3>Nguồn đối chiếu</h3>
-      {body.sources.map((s) => (
-        <div key={s.sourceId}>
-          <Citation s={s} />
-          <button onClick={() => void find(s.sourceId)}>Tìm trong Thư viện PDF</button>
-          {matches[s.sourceId]?.length === 0 && <p>Chưa khớp sách và trang trong kho.</p>}
-          {matches[s.sourceId]?.map((m) => (
-            <button key={m.bookId} onClick={() => openBook(m.bookId, m.pageIndex)}>
-              {m.bookTitle} · Trang PDF {m.pageIndex + 1}
-            </button>
-          ))}
-        </div>
-      ))}
-      {error && <p role="alert">{error}</p>}
-    </section>
+    <dialog
+      className="rs-sources"
+      ref={dialog}
+      aria-labelledby="rs-source-heading"
+      onCancel={(e) => {
+        e.preventDefault();
+        close();
+      }}
+    >
+      <header>
+        <h3 id="rs-source-heading">Nguồn đối chiếu</h3>
+        <button data-initial-focus onClick={close}>
+          Đóng nguồn
+        </button>
+      </header>
+      <small>{banner}</small>
+      <div className="rs-panel">
+        {body.sources.map((s) => (
+          <div key={s.sourceId}>
+            <Citation s={s} />
+            <button onClick={() => void find(s.sourceId)}>Tìm trong Thư viện PDF</button>
+            {matches[s.sourceId]?.length === 0 && (
+              <p role="status">Chưa khớp sách và trang trong kho.</p>
+            )}
+            {matches[s.sourceId]?.map((m) => (
+              <button key={m.bookId} onClick={() => openBook(m.bookId, m.pageIndex)}>
+                {m.bookTitle} · Trang PDF {m.pageIndex + 1}
+              </button>
+            ))}
+          </div>
+        ))}
+        {error && <p role="alert">{error}</p>}
+      </div>
+    </dialog>
   );
 }
 function Article({
@@ -75,6 +105,7 @@ function Article({
   close: () => void;
   run: (r: Run) => void;
 }) {
+  const confirm = useConfirm();
   const h = d.heads[0],
     b = h.payload,
     rev = h.revisionId,
@@ -82,7 +113,7 @@ function Article({
   const [note, update] = useState(d.notes[0]?.payload ?? { text: '', saved: false }),
     [error, tell] = useState(''),
     [busy, lock] = useState(false);
-  const [sources, show] = useState(() => window.innerWidth >= 1280);
+  const [sources, show] = useState(false);
   const osce = b.kind === 'osce',
     due = d.due != null && d.due <= Date.now();
   const conflict = d.heads.length > 1 ? 'body' : d.notes.length > 1 ? 'note' : null;
@@ -106,7 +137,6 @@ function Article({
       lock(false);
     }
   }
-  const ref = <Sources body={b} itemId={id} revisionId={rev} openBook={openBook} />;
   if (conflict) {
     const versions = conflict === 'body' ? d.heads : d.notes;
     return (
@@ -157,8 +187,8 @@ function Article({
     );
   }
   return (
-    <div className={'rs-reading ' + (sources ? 'with-ref' : '')}>
-      <section className="rs-panel">
+    <div className="rs-reading">
+      <section className="rs-panel ash-paper-surface">
         <div className="rs-row">
           <button onClick={close}>Danh mục</button>
           <small>
@@ -170,9 +200,9 @@ function Article({
           </small>
         </div>
         <h2>{b.title}</h2>
-        <p>
+        <small>
           {b.sources[0].title} · {b.sources[0].version}
-        </p>
+        </small>
         <p>{b.scope}</p>
         {error && <p role="alert">{error}</p>}
         <div className="rs-row">
@@ -202,13 +232,11 @@ function Article({
               </button>
             </>
           )}
-          <button aria-expanded={sources} onClick={() => show(!sources)}>
-            {sources ? 'Ẩn nguồn' : 'Xem nguồn'}
+          <button aria-haspopup="dialog" onClick={() => show(true)}>
+            Xem nguồn
           </button>
         </div>
-        {sources && <div className="rs-inline">{ref}</div>}
         {osce && d.due != null && <small>Hạn ôn · {date(d.due)}</small>}
-        <Preview body={b} />
         {b.formula && (
           <Calculate
             f={b.formula}
@@ -218,6 +246,7 @@ function Article({
             choices={d.pack?.inputChoices}
           />
         )}
+        <Preview body={b} />
         <fieldset>
           <legend>Ghi chú cá nhân</legend>
           <textarea
@@ -275,8 +304,15 @@ function Article({
           {!d.pack && (
             <button
               disabled={busy}
-              onClick={() => {
-                if (window.confirm('Xóa mục này và tạm ngưng lịch ôn liên kết?'))
+              onClick={async () => {
+                if (
+                  await confirm({
+                    title: 'Xóa mục này?',
+                    message: `“${b.title}” sẽ bị xóa và lịch ôn liên kết sẽ tạm ngưng.`,
+                    accept: 'Xóa mục',
+                    cancel: 'Giữ mục',
+                  })
+                )
                   void action('resource_delete');
               }}
             >
@@ -285,12 +321,21 @@ function Article({
           )}
         </div>
       </section>
-      {sources && <aside className="rs-panel rs-side">{ref}</aside>}
+      {sources && (
+        <Sources
+          body={b}
+          itemId={id}
+          revisionId={rev}
+          openBook={openBook}
+          close={() => show(false)}
+        />
+      )}
     </div>
   );
 }
 
 export function Resources({ initial, openBook, exit }: Props) {
+  const confirm = useConfirm();
   const [osce, tab] = useState(true),
     [query, search] = useState(''),
     [filter, select] = useState(''),
@@ -311,6 +356,7 @@ export function Resources({ initial, openBook, exit }: Props) {
       previousFocus.current?.focus({ preventScroll: true });
       return;
     }
+    if (practice) return;
     const heading = document.querySelector<HTMLElement>('.rs-root .rs-panel:not(.rs-menu) h2');
     if (heading) {
       heading.tabIndex = -1;
@@ -330,7 +376,8 @@ export function Resources({ initial, openBook, exit }: Props) {
     run(r);
   }
   async function open(itemId: string) {
-    if (!focused) previousFocus.current = document.activeElement as HTMLElement;
+    if (menu.current?.contains(document.activeElement))
+      previousFocus.current = document.activeElement as HTMLElement;
     const n = ++seq.current;
     tell('');
     try {
@@ -347,16 +394,32 @@ export function Resources({ initial, openBook, exit }: Props) {
     }
   }
   async function resume(runId: string) {
+    const n = ++seq.current;
     try {
       let r = await request<Run>('osce_resume', { runId });
+      if (n !== seq.current) return;
       if (r.status === 'open' && !r.paused)
         r = await request<Run>('osce_pause', { runId, action: 'pause', expectedSeq: r.seq });
-      train(r);
+      if (n === seq.current) train(r);
     } catch (e) {
+      if (n !== seq.current) return;
       tell(message(e));
-      if (window.confirm('Không mở được lượt cũ. Giữ lịch sử và bỏ lượt này?')) {
+      if (
+        (await confirm({
+          title: 'Bỏ lượt không mở được?',
+          message: 'Lượt này sẽ kết thúc. Lịch sử đã ghi vẫn được giữ.',
+          accept: 'Bỏ lượt',
+          cancel: 'Giữ lượt',
+        })) &&
+        n === seq.current
+      ) {
         try {
-          await request('osce_finish', { runId, action: 'abandon', confirmed: true, missing: true });
+          await request('osce_finish', {
+            runId,
+            action: 'abandon',
+            confirmed: true,
+            missing: true,
+          });
           close();
         } catch (e) {
           tell(message(e));
@@ -392,7 +455,7 @@ export function Resources({ initial, openBook, exit }: Props) {
   useEffect(() => {
     if (!focused && menu.current) menu.current.scrollTop = scroll.current;
     const back = (e: Event) => {
-      if (practice) return;
+      if (practice || document.querySelector('dialog[open]')) return;
       const layer = document.querySelector<HTMLDetailsElement>('.rs-root details[open]');
       if (layer) {
         layer.open = false;
@@ -401,16 +464,15 @@ export function Resources({ initial, openBook, exit }: Props) {
         return;
       }
       e.preventDefault();
-      if (draft && !window.dispatchEvent(new Event('resource-leave', { cancelable: true }))) return;
-      if (focused) close();
+      if (draft) requestLeave(close);
+      else if (focused) close();
       else exit();
     };
     const key = (e: KeyboardEvent) => {
       if (
-        e.key !== 'Escape' ||
+        !isSingleKeyShortcut(e, 'Escape', document.activeElement, false) ||
         e.repeat ||
-        e.isComposing ||
-        e.keyCode === 229 ||
+        e.defaultPrevented ||
         document.querySelector('dialog[open]') ||
         (e.target as HTMLElement)?.closest?.('input,textarea,select,[contenteditable]')
       )
@@ -427,6 +489,7 @@ export function Resources({ initial, openBook, exit }: Props) {
   }, [draft, practice, focused, exit]);
   function changeTab(value: boolean) {
     close();
+    list(undefined);
     tab(value);
     page(0);
     select('');
@@ -484,7 +547,7 @@ export function Resources({ initial, openBook, exit }: Props) {
                 Tìm trong {name}
                 <input
                   type="search"
-                  placeholder="Tên, viết tắt, chủ đề"
+                  placeholder={osce ? 'Tên trạm, viết tắt, chủ đề' : 'Thuốc, công thức, thang điểm'}
                   value={query}
                   onChange={(e) => {
                     search(e.target.value);
@@ -507,7 +570,10 @@ export function Resources({ initial, openBook, exit }: Props) {
                   <option value="saved">Đã lưu</option>
                   {osce && <option value="due">Đến hạn</option>}
                 </select>
-                <button className="rs-primary" onClick={() => edit(create(osce ? 'osce' : 'formula'))}>
+                <button
+                  className="rs-primary"
+                  onClick={() => edit(create(osce ? 'osce' : 'formula'))}
+                >
                   <Plus size={16} />
                   {osce ? 'Tạo trạm' : 'Thêm mục'}
                 </button>
@@ -538,19 +604,21 @@ export function Resources({ initial, openBook, exit }: Props) {
                       <small>
                         {v.source} · {v.version}
                       </small>
-                      {v.conflict ? (
-                        <strong>Cần so sánh</strong>
-                      ) : (
-                        osce && (
-                          <small>
-                            {v.due == null
-                              ? 'Chưa xếp lịch'
-                              : v.due <= Date.now()
-                                ? 'Đến hạn'
-                                : 'Ôn ' + date(v.due)}
-                            {v.last ? ' · Lần cuối ' + date(v.last) : ''}
-                          </small>
-                        )
+                      {!v.builtin && (
+                        <small className="rs-id">
+                          Mã mục · {itemCode(v.itemId, catalog.items)}
+                        </small>
+                      )}
+                      {v.conflict && <strong>Cần so sánh</strong>}
+                      {osce && (
+                        <small>
+                          {v.due == null
+                            ? 'Chưa xếp lịch'
+                            : v.due <= Date.now()
+                              ? 'Đến hạn'
+                              : 'Ôn ' + date(v.due)}
+                          {v.last ? ' · Lần cuối ' + date(v.last) : ''}
+                        </small>
                       )}
                     </button>
                   ))}
@@ -565,10 +633,22 @@ export function Resources({ initial, openBook, exit }: Props) {
                   )}
                   {catalog.total > 50 && (
                     <div className="rs-row">
-                      <button disabled={!offset} onClick={() => page(offset - 50)}>
+                      <button
+                        disabled={!offset}
+                        onClick={() => {
+                          list(undefined);
+                          page(offset - 50);
+                        }}
+                      >
                         Trước
                       </button>
-                      <button disabled={offset + 50 >= catalog.total} onClick={() => page(offset + 50)}>
+                      <button
+                        disabled={offset + 50 >= catalog.total}
+                        onClick={() => {
+                          list(undefined);
+                          page(offset + 50);
+                        }}
+                      >
                         Sau
                       </button>
                     </div>
@@ -586,9 +666,21 @@ export function Resources({ initial, openBook, exit }: Props) {
                         {v.title || 'Chưa đặt tên'}
                       </button>
                       <button
-                        onClick={() => {
-                          if (window.confirm('Xóa vĩnh viễn bản nháp này?'))
-                            void request('resource_discard', v).then(close, (e) => tell(message(e)));
+                        onClick={async () => {
+                          if (
+                            await confirm({
+                              title: 'Xóa vĩnh viễn bản nháp?',
+                              message:
+                                'Không thể khôi phục “' +
+                                (v.title || 'Chưa đặt tên') +
+                                '” sau khi xóa.',
+                              accept: 'Xóa nháp',
+                              cancel: 'Giữ nháp',
+                            })
+                          )
+                            void request('resource_discard', v).then(close, (e) =>
+                              tell(message(e)),
+                            );
                         }}
                       >
                         Xóa nháp

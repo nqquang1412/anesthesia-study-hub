@@ -194,6 +194,48 @@ describe('PdfReaderPane', () => {
     expect(container!.querySelector('[data-page-placeholder="9"]')).not.toBeNull();
   });
 
+  it('ưu tiên trang đích, giữ ảnh lân cận khi zoom và không tải trước trùng qua IPC', async () => {
+    await act(async () => {
+      root!.render(<PdfReaderPane book={TEST_BOOK} jumpToPage={5} />);
+    });
+    const images = (index: number) =>
+      Array.from(container!.querySelectorAll<HTMLImageElement>(`[data-page-canvas="${index}"] img`));
+    expect(images(4)).toHaveLength(0);
+    expect(images(6)).toHaveLength(0);
+    await act(async () => { images(5)[0].dispatchEvent(new Event('load')); });
+    expect(images(4)).toHaveLength(1);
+    expect(images(6)).toHaveLength(1);
+    const previous = images(4)[0];
+    await act(async () => {
+      previous.dispatchEvent(new Event('load'));
+      images(6)[0].dispatchEvent(new Event('load'));
+    });
+    await act(async () => { container!.querySelector<HTMLButtonElement>('[data-zoom-preset="2000"]')!.click(); });
+    const tiles = images(5);
+    expect(tiles).toHaveLength(4);
+    await act(async () => {
+      for (const tile of tiles.slice(0, 3)) tile.dispatchEvent(new Event('load'));
+    });
+    expect(images(4)[0]).toBe(previous);
+    expect(images(6)).toHaveLength(1);
+    await act(async () => { tiles[3].dispatchEvent(new Event('error')); });
+    expect(images(4)).toHaveLength(4);
+    expect(images(6)).toHaveLength(4);
+    expect(mockedApi.libraryPrefetchPages).not.toHaveBeenCalled();
+  });
+
+  it('đổi đích khi chưa tải xong không chờ ảnh cũ hoặc nhận nhầm sự kiện tải muộn', async () => {
+    await act(async () => { root!.render(<PdfReaderPane book={TEST_BOOK} jumpToPage={2} />); });
+    const raster = (page: number) => container!.querySelector(`[data-page-canvas="${page}"] img`);
+    const first = raster(2)!;
+    await act(async () => { root!.render(<PdfReaderPane book={TEST_BOOK} jumpToPage={7} />); });
+    expect(raster(7)).toBeTruthy();
+    await act(async () => { first.dispatchEvent(new Event('load')); });
+    expect(raster(6)).toBeNull();
+    await act(async () => { raster(7)!.dispatchEvent(new Event('load')); });
+    expect(raster(6)).toBeTruthy();
+  });
+
   it('opens_ctrl_f_search_guards_ime_composition_and_runs_batched_wrap_around_search', async () => {
     await act(async () => {
       root!.render(<PdfReaderPane book={TEST_BOOK} jumpToPage={5} />);
@@ -314,6 +356,41 @@ describe('PdfReaderPane', () => {
       window.dispatchEvent(new KeyboardEvent('keydown', { key: '0', ctrlKey: true }));
     });
     expect(scale()).toBe('1500');
+  });
+
+  it('mở công cụ PDF bằng phím, chặn phím nền và trả focus khi đóng', async () => {
+    await act(async () => { root!.render(<PdfReaderPane book={TEST_BOOK} />); });
+    const trigger = container!.querySelector<HTMLButtonElement>('[aria-label="Thêm công cụ PDF"]')!;
+    await act(async () => { trigger.focus(); trigger.click(); });
+    const modal = container!.querySelector<HTMLDialogElement>('dialog.pdf-more[open]')!;
+    expect(modal.querySelector('[data-testid="pdf-undo-btn"]')).not.toBeNull();
+    await act(async () => {
+      window.dispatchEvent(new KeyboardEvent('keydown', { key: 'f', ctrlKey: true }));
+    });
+    expect(container!.querySelector('[data-testid="pdf-search-input"]')).toBeNull();
+    await act(async () => { modal.querySelector<HTMLButtonElement>('[data-initial-focus]')!.click(); });
+    expect(modal.open).toBe(false);
+    expect(document.activeElement).toBe(trigger);
+  });
+
+  it('khung tra cứu cho phép đổi trang và zoom, chặn sửa bằng nút và phím tắt', async () => {
+    const ref = { current: null as { dismissSearch: () => boolean } | null };
+    await act(async () => {
+      root!.render(<PdfReaderPane compact book={TEST_BOOK} evidenceRef={ref} jumpToPage={0} />);
+    });
+    const reader = container!.querySelector<HTMLElement>('[data-evidence]')!;
+    expect(reader.querySelector('.oc-create, [data-testid=pdf-undo-btn], [aria-label="Đánh dấu trang này"]')).toBeNull();
+    await act(async () => {
+      window.dispatchEvent(new KeyboardEvent('keydown', { key: 'b' }));
+      reader.querySelector<HTMLButtonElement>('[aria-label="Phóng to trang"]')!.click();
+    });
+    expect(reader.dataset.scalePermille).toBe('1250');
+    expect(reader.querySelector('.pdf-bookmark-form')).toBeNull();
+    await act(async () => reader.querySelector<HTMLButtonElement>('[data-testid=pdf-search-toggle]')!.click());
+    expect(reader.querySelector('[data-testid=pdf-search-input]')).toBeTruthy();
+    await act(async () => { expect(ref.current?.dismissSearch()).toBe(true); });
+    expect(reader.querySelector('[data-testid=pdf-search-input]')).toBeNull();
+    expect(ref.current?.dismissSearch()).toBe(false);
   });
 
   it('keeps the toolbar outside the paper viewport and supports narrow zoom controls', async () => {

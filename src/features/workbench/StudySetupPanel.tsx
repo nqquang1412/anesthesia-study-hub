@@ -1,5 +1,6 @@
 import {
   BookmarkPlus,
+  ListFilter,
   Check,
   Clock,
   Eye,
@@ -10,7 +11,8 @@ import {
   Trash2,
 } from 'lucide-react';
 import { useMatchingCount } from './useMatchingCount';
-import { type FormEvent, useRef, useState } from 'react';
+import './studySetup.css';
+import { type FormEvent, useCallback, useId, useRef, useState } from 'react';
 import {
   type QBankFilterCatalog,
   type QuestionPoolFilter,
@@ -95,7 +97,22 @@ export function StudySetupPanel({
   onOpenSettings,
 }: StudySetupPanelProps) {
   const [practiceOnly, setPracticeOnly] = useState(false);
+  const [showFilters, setShowFilters] = useState(false);
+  const filterSwitch = useRef<HTMLButtonElement>(null);
   const summaryRef = useRef<HTMLElement>(null);
+  const summaryId = useId();
+  const attachSummary = useCallback((panel: HTMLElement | null) => {
+    summaryRef.current = panel;
+    const stage = panel?.closest('.main-stage');
+    if (!panel || !stage || typeof ResizeObserver !== 'function') return;
+    // Chỉ ghim khi cả phần tóm tắt và nút bắt đầu còn vừa vùng cuộn.
+    const observer = new ResizeObserver(() => {
+      panel.toggleAttribute('data-fits', panel.offsetHeight + 32 <= stage.clientHeight);
+    });
+    observer.observe(panel);
+    observer.observe(stage);
+    return () => { observer.disconnect(); summaryRef.current = null; };
+  }, []);
   const [mode, setMode] = useState<StudyMode>(initialPreset?.mode ?? 'tutor');
   const [pool, setPool] = useState<QuestionPoolFilter>(initialPreset?.pool ?? 'all');
   const [selectedModules, setSelectedModules] = useState<string[]>(
@@ -134,9 +151,7 @@ export function StudySetupPanel({
     (practice.mode === 'exam' && practice.status === 'inProgress'));
   const invalid = practiceBusy || unsupported || unavailable.length > 0 || invalidLimit || (mode === 'exam' && invalidMinutes);
   const [customTitle, setCustomTitle] = useState<string>(initialPreset?.title ?? '');
-  const [presetCategory, setPresetCategory] = useState<StudyPresetCategory>(() =>
-    initialPreset?.mode === 'tutor' ? 'tutor' : 'exam',
-  );
+  const [presetCategory, setPresetCategory] = useState<StudyPresetCategory>(mode);
   const [activePresetId, setActivePresetId] = useState<string | null>(null);
   const [customPresets, setCustomPresets] = useState<StudyPreset[]>(() => loadCustomStudyPresets());
   const [isSavePresetOpen, setIsSavePresetOpen] = useState<boolean>(false);
@@ -259,6 +274,12 @@ export function StudySetupPanel({
       : totalQuestions;
   // Bản cũ chỉ có giới hạn trên của giao các bộ lọc.
   const available = matching.supported ? matching.count : Math.min(selectedPoolCount, moduleTotal);
+  const expected = !invalidLimit && typeof available === 'number'
+    ? Math.min(questionLimit ?? available, available)
+    : null;
+  const modeLabel = mode === 'exam' ? 'Exam' : 'Tutor';
+  const duration = mode === 'tutor' ? 'Không giới hạn thời gian'
+    : invalidMinutes ? 'Chưa chọn thời lượng' : `${examMinutes} phút`;
   const scopeSummary =
     selectedModules.length > 0
       ? `${selectedModules.length} chuyên đề`
@@ -305,7 +326,7 @@ export function StudySetupPanel({
     return (
       <div className="mx-auto flex w-full max-w-4xl flex-col gap-4 px-4 py-6 md:px-7">
         <section
-          className="ash-paper-surface flex flex-col items-start gap-3 rounded-xl border p-6"
+          className="bg-[var(--bg-card)] flex flex-col items-start gap-3 rounded-xl border p-6"
           style={{ backgroundColor: 'var(--bg-card)', borderColor: 'var(--border)' }}
         >
           <div className="flex items-center gap-2 text-base font-semibold">
@@ -362,381 +383,314 @@ export function StudySetupPanel({
       </div>
 
       <div className="setup-layout">
-        <section className="setup-filters ash-paper-surface" aria-label="Mẫu đề và bộ lọc">
-          <div className="setup-seg-track grid-cols-3" role="group" aria-label="Phân loại mẫu đề">
-            {(['exam', 'tutor', 'custom'] as const).map((category) => (
-              <button
-                type="button"
-                key={category}
-                className="setup-seg-btn"
-                aria-pressed={presetCategory === category}
-                onClick={() => setPresetCategory(category)}
-              >
-                {category === 'exam'
-                  ? 'Đề thi Exam'
-                  : category === 'tutor'
-                    ? 'Luyện Tutor'
-                    : `Của tôi (${customPresets.length})`}
-              </button>
-            ))}
-          </div>
-          <div className="panel-head">
-            <h2 className="panel-title">Mẫu đề nhanh</h2>
-            <button
-              type="button"
-              data-testid="save-custom-preset-btn"
-              className="ghost-btn"
-              aria-expanded={isSavePresetOpen}
-              onClick={() => setIsSavePresetOpen((open) => !open)}
-            >
-              <BookmarkPlus size={14} /> Lưu cấu hình hiện tại
+        <section className="setup-filters bg-[var(--bg-card)]" aria-label="Mẫu đề và bộ lọc">
+          <div className="setup-switch" role="group" aria-label="Cách chọn câu hỏi">
+            <button type="button" aria-pressed={!showFilters} aria-controls={`${summaryId}-presets`}
+              onClick={() => setShowFilters(false)}>
+              Mẫu đề
+            </button>
+            <button ref={filterSwitch} type="button" aria-pressed={showFilters} aria-controls={`${summaryId}-filters`}
+              onClick={() => setShowFilters(true)}>
+              <ListFilter size={16} aria-hidden="true" /> Bộ lọc
             </button>
           </div>
-          {isSavePresetOpen && (
-            <form
-              onSubmit={handleSaveCustomPreset}
-              className="flex flex-wrap items-center gap-2 rounded-lg border p-2.5"
-              style={{ borderColor: 'var(--border-strong)', backgroundColor: 'var(--bg-page)' }}
-            >
-              <input
-                type="text"
-                value={savePresetName}
-                onChange={(e) => setSavePresetName(e.target.value)}
-                placeholder="Ví dụ: Đề Y Huế 60 câu · Độ khó 3-4..."
-                aria-label="Tên mẫu đề tự lưu"
-                className="field-input min-h-12 min-w-0 flex-1 sm:min-w-[220px] md:min-w-0 lg:min-w-[220px] md:min-h-8"
-              />
-              <button
-                type="submit"
-                disabled={invalid || !savePresetName.trim()}
-                className="primary-btn min-h-12 px-3 text-xs md:h-8 md:min-h-8"
-              >
-                Lưu mẫu
-              </button>
-              <button
-                type="button"
-                onClick={() => setIsSavePresetOpen(false)}
-                className="ghost-btn min-h-12 md:h-8 md:min-h-8"
-              >
-                Hủy
-              </button>
-            </form>
-          )}
-
-          {storageError && (
-            <p role="alert">Không ghi được vào bộ nhớ. Thay đổi mẫu chỉ có hiệu lực trong phiên này.</p>
-          )}
-          {visiblePresets.length === 0 ? (
-            <p className="panel-sub">Chưa có mẫu riêng. Chọn bộ lọc rồi bấm “Lưu cấu hình hiện tại”.</p>
-          ) : (
-            <div className="preset-grid">
-              {visiblePresets.map((preset) => (
-                <div key={preset.id} className="preset-card">
-                  <button
-                    type="button"
-                    className="preset-choice"
-                    data-testid={`study-preset-${preset.id}`}
-                    aria-pressed={activePresetId === preset.id}
-                    onClick={() => applyStudyPreset(preset)}
-                  >
-                    <span className="preset-badge">{preset.badge}</span>
-                    <strong>{preset.name}</strong>
-                    <span className="panel-sub">{preset.subtitle}</span>
-                  </button>
-                  {preset.category === 'custom' && (
-                    <button
-                      type="button"
-                      className="preset-delete"
-                      onClick={() => handleDeleteCustomPreset(preset.id)}
-                      aria-label={`Xóa mẫu đề ${preset.name}`}
-                    >
-                      <Trash2 size={15} />
-                    </button>
-                  )}
-                </div>
-              ))}
-            </div>
-          )}
-
           <button
             type="button"
-            className="secondary-btn min-[1001px]:hidden"
+            className="secondary-btn setup-jump"
             onClick={() => {
               summaryRef.current?.focus({ preventScroll: true });
               summaryRef.current?.scrollIntoView({ block: 'start' });
             }}
           >
-            Xem tóm tắt phiên học
+            Xem tóm tắt · {modeLabel} · {limitSummary}
           </button>
-          <div className="setup-part">
-            <h2 className="panel-title">Bộ lọc câu hỏi</h2>
-            {catalog.modules.length > 0 && (
-              <div className="flex flex-col gap-2.5">
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <span className="text-xs font-medium" style={{ color: 'var(--text-secondary)' }}>
-                    Chuyên đề ·{' '}
-                    <span className="font-mono tabular-nums" style={{ color: 'var(--text-muted)' }}>
-                      {selectedModules.length > 0
-                        ? `Đã chọn ${selectedModules.length} (${formatViNumber(moduleTotal)} câu)`
-                        : `Tất cả ${catalog.modules.length} chuyên đề`}
-                    </span>
-                  </span>
-                  {selectedModules.length > 0 && (
+          <div className="setup-page" hidden={showFilters} id={`${summaryId}-presets`}>
+            <p className="panel-sub">Chọn nhóm để xem mẫu. Chọn một mẫu để áp dụng chế độ và bộ lọc.</p>
+            <div className="setup-seg-track grid-cols-3" role="group" aria-label="Phân loại mẫu đề">
+              {(['exam', 'tutor', 'custom'] as const).map((category) => (
+                <button
+                  type="button"
+                  key={category}
+                  className="setup-seg-btn"
+                  aria-pressed={presetCategory === category}
+                  onClick={() => setPresetCategory(category)}
+                >
+                  {category === 'exam'
+                    ? 'Đề thi Exam'
+                    : category === 'tutor'
+                      ? 'Luyện Tutor'
+                      : `Của tôi (${customPresets.length})`}
+                </button>
+              ))}
+            </div>
+            <div className="panel-head">
+              <h2 className="panel-title">Mẫu đề nhanh</h2>
+              <button
+                type="button"
+                data-testid="save-custom-preset-btn"
+                className="ghost-btn"
+                aria-expanded={isSavePresetOpen}
+                onClick={() => setIsSavePresetOpen((open) => !open)}
+              >
+                <BookmarkPlus size={14} /> Lưu cấu hình hiện tại
+              </button>
+            </div>
+            {isSavePresetOpen && (
+              <form
+                onSubmit={handleSaveCustomPreset}
+                className="flex flex-wrap items-center gap-2 rounded-lg border p-2.5"
+                style={{ borderColor: 'var(--border-strong)', backgroundColor: 'var(--bg-page)' }}
+              >
+                <input
+                  type="text"
+                  value={savePresetName}
+                  onChange={(e) => setSavePresetName(e.target.value)}
+                  placeholder="Ví dụ: Đề Y Huế 60 câu · Độ khó 3-4..."
+                  aria-label="Tên mẫu đề tự lưu"
+                  className="field-input min-h-12 min-w-0 flex-1 sm:min-w-[220px] md:min-w-0 lg:min-w-[220px] md:min-h-8"
+                />
+                <button
+                  type="submit"
+                  disabled={invalid || !savePresetName.trim()}
+                  className="primary-btn min-h-12 px-3 text-xs md:h-8 md:min-h-8"
+                >
+                  Lưu mẫu
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setIsSavePresetOpen(false)}
+                  className="ghost-btn min-h-12 md:h-8 md:min-h-8"
+                >
+                  Hủy
+                </button>
+              </form>
+            )}
+
+            {storageError && (
+              <p role="alert">Không ghi được vào bộ nhớ. Thay đổi mẫu chỉ có hiệu lực trong phiên này.</p>
+            )}
+            {visiblePresets.length === 0 ? (
+              <p className="panel-sub">Chưa có mẫu riêng. Chọn bộ lọc rồi bấm “Lưu cấu hình hiện tại”.</p>
+            ) : (
+              <div className="preset-grid">
+                {visiblePresets.map((preset) => (
+                  <div key={preset.id} className="preset-card">
                     <button
                       type="button"
-                      onClick={() => {
-                        markEdited();
-                        setSelectedModules([]);
-                      }}
-                      className="inline-flex min-h-12 min-w-12 items-center justify-center rounded-lg px-2 text-xs font-medium md:min-h-8 md:min-w-0"
-                      style={{ color: 'var(--text-primary)' }}
+                      className="preset-choice"
+                      data-testid={`study-preset-${preset.id}`}
+                      aria-pressed={activePresetId === preset.id}
+                      onClick={() => applyStudyPreset(preset)}
                     >
-                      Bỏ chọn ({selectedModules.length})
+                      <span className="preset-badge">{preset.badge}</span>
+                      <strong>{preset.name}</strong>
+                      <span className="panel-sub">{preset.subtitle}</span>
                     </button>
-                  )}
-                </div>
-
-                <div className="setup-module-grid" role="group" aria-label="Danh sách chuyên đề">
-                  {catalog.modules.map((mod) => {
-                    const active = selectedModules.includes(mod.externalId);
-                    const paddedCode = String(mod.code).padStart(2, '0');
-                    return (
+                    {preset.category === 'custom' && (
                       <button
-                        key={mod.externalId}
                         type="button"
-                        aria-pressed={active}
-                        onClick={() => toggleModule(mod.externalId)}
-                        className="setup-module-row"
+                        className="preset-delete"
+                        onClick={() => handleDeleteCustomPreset(preset.id)}
+                        aria-label={`Xóa mẫu đề ${preset.name}`}
                       >
-                        <span className="setup-check-box" aria-hidden="true">
-                          {active ? <Check size={11} strokeWidth={2.5} /> : null}
-                        </span>
-                        <span className="leading-snug">
-                          <span
-                            className="font-mono tabular-nums mr-1.5 text-[11px]"
-                            style={{ color: 'var(--text-muted)' }}
-                          >
-                            {paddedCode}.
-                          </span>
-                          <span>{mod.name}</span>
-                        </span>
-                        <span
-                          className="font-mono tabular-nums text-[11px]"
-                          style={{ color: active ? 'var(--text-secondary)' : 'var(--text-muted)' }}
-                        >
-                          {formatViNumber(mod.questionCount)}
-                        </span>
+                        <Trash2 size={15} />
                       </button>
-                    );
-                  })}
-                </div>
+                    )}
+                  </div>
+                ))}
               </div>
             )}
           </div>
-          <div className="setup-part">
-            {matching.supported && (
-              <details className="setup-lessons">
-                <summary>Chọn bài · {selectedLessons.length || 'Tất cả'}</summary>
-                {selectedLessons.length > 0 && <button className="ghost-btn" type="button" onClick={() => {
-                  markEdited();
-                  setSelectedLessons([]);
-                }}>Bỏ chọn bài</button>}
-                <div className="setup-module-grid" role="group" aria-label="Danh sách bài">
-                  {availableLessons.map((lesson) => (
-                    <button type="button" className="setup-module-row" key={lesson.moduleExternalId + '/' + lesson.externalId}
-                      aria-pressed={selectedLessons.includes(lesson.externalId)} onClick={() => {
-                        markEdited();
-                        setSelectedLessons((ids) => ids.includes(lesson.externalId)
-                          ? ids.filter((id) => id !== lesson.externalId) : [...ids, lesson.externalId]);
-                      }}>
-                      <span className="setup-check-box" aria-hidden="true">
-                        {selectedLessons.includes(lesson.externalId) && <Check size={11} strokeWidth={2.5} />}
+          <div className="setup-page" hidden={!showFilters} id={`${summaryId}-filters`}>
+            <div className="setup-part">
+              <div className="panel-head">
+                <h2 className="panel-title">Bộ lọc câu hỏi</h2>
+                {!unsupported && !unavailable.length && typeof available === 'number' && (
+                  <span className="panel-sub">{matching.supported ? 'Khớp' : 'Tối đa'} {formatViNumber(available)} câu</span>
+                )}
+              </div>
+              {catalog.modules.length > 0 && (
+                <div className="flex flex-col gap-2.5">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <span className="text-xs font-medium" style={{ color: 'var(--text-secondary)' }}>
+                      Chuyên đề ·{' '}
+                      <span className="font-mono tabular-nums" style={{ color: 'var(--text-muted)' }}>
+                        {selectedModules.length > 0
+                          ? `Đã chọn ${selectedModules.length} (${formatViNumber(moduleTotal)} câu)`
+                          : `Tất cả ${catalog.modules.length} chuyên đề`}
                       </span>
-                      <span className="leading-snug">{lesson.name}</span>
-                      <span className="font-mono tabular-nums">{formatViNumber(lesson.questionCount)}</span>
-                    </button>
-                  ))}
-                </div>
-              </details>
-            )}
-            {unavailable.length > 0 && (
-              <p role="alert">
-                Bài ngoài phạm vi đã chọn · {unavailable.map((id) =>
-                  catalog.modules.flatMap((m) => m.lessons).find((l) => l.externalId === id)?.name ?? id
-                ).join(', ')}. Hãy bỏ chọn bài hoặc đổi chuyên đề.
-              </p>
-            )}
-            <h3>Số lượng câu</h3>
-            <div
-              className="setup-seg-track grid-cols-2 sm:grid-cols-4"
-              role="group"
-              aria-label="Số lượng câu"
-            >
-              {QUESTION_LIMIT_PRESETS.map((limit) => (
-                <button
-                  type="button"
-                  key={limit ?? 'all'}
-                  className="setup-seg-btn"
-                  aria-pressed={questionLimit === limit}
-                  onClick={() => {
-                    markEdited();
-                    setLimitText(limit === null ? null : String(limit));
-                  }}
-                >
-                  {limit ?? 'Tất cả'}
-                </button>
-              ))}
-            </div>
-            <div className="flex flex-wrap items-center gap-2">
-              <label className="flex flex-wrap items-center gap-2">
-                Tùy chỉnh
-                <input
-                  className="field-input w-28"
-                  type="number"
-                  inputMode="numeric"
-                  min={1}
-                  max={4294967295}
-                  aria-label="Số câu tùy chỉnh"
-                  aria-invalid={invalidLimit}
-                  placeholder="Số câu"
-                  value={limitText ?? ''}
-                  onChange={(e) => {
-                    markEdited();
-                    setLimitText(e.target.value);
-                  }}
-                />
-              </label>
-              <button
-                type="button"
-                className="setup-seg-btn"
-                aria-pressed={pool === 'dueSrs' && questionLimit === null}
-                onClick={() => {
-                  markEdited();
-                  setPool('dueSrs');
-                  setLimitText(null);
-                }}
-              >
-                Tất cả câu đến hạn
-              </button>
-            </div>
-            {invalidLimit && (
-              <p role="alert">
-                {questionLimit !== null && questionLimit > 0xffff_ffff
-                  ? 'Số câu vượt quá giới hạn 4.294.967.295.'
-                  : 'Nhập số câu nguyên dương.'}
-              </p>
-            )}
-            <h3>Độ khó</h3>
-            <div className="setup-seg-track grid-cols-3 sm:grid-cols-6" role="group" aria-label="Độ khó">
-              {[0, 1, 2, 3, 4, 5].map((diff) => (
-                <button
-                  key={diff}
-                  type="button"
-                  className="setup-seg-btn"
-                  aria-pressed={
-                    diff ? selectedDifficulties.includes(diff) : selectedDifficulties.length === 0
-                  }
-                  onClick={() => {
-                    if (diff) toggleDifficulty(diff);
-                    else {
-                      markEdited();
-                      setSelectedDifficulties([]);
-                    }
-                  }}
-                >
-                  {diff || 'Tất cả'}
-                </button>
-              ))}
-            </div>
-          </div>
-        </section>
+                    </span>
+                    {selectedModules.length > 0 && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          markEdited();
+                          setSelectedModules([]);
+                        }}
+                        className="inline-flex min-h-12 min-w-12 items-center justify-center rounded-lg px-2 text-xs font-medium md:min-h-8 md:min-w-0"
+                        style={{ color: 'var(--text-primary)' }}
+                      >
+                        Bỏ chọn ({selectedModules.length})
+                      </button>
+                    )}
+                  </div>
 
-        <div className="setup-side">
-          <section
-            ref={summaryRef}
-            tabIndex={-1}
-            className="setup-launch"
-            aria-label="Thiết lập phiên học mới"
-          >
-            <h2 className="panel-title">Tóm tắt phiên học</h2>
-            <div className="setup-seg-track grid-cols-2" role="group" aria-label="Chế độ làm bài">
-              {(['tutor', 'exam'] as const).map((value) => (
-                <button
-                  key={value}
-                  type="button"
-                  className="setup-seg-btn"
-                  aria-pressed={mode === value}
-                  onClick={() => {
-                    markEdited();
-                    setMode(value);
-                  }}
-                >
-                  {value === 'tutor' ? 'Tutor' : 'Exam'}
-                </button>
-              ))}
+                  <div className="setup-module-grid" role="group" aria-label="Danh sách chuyên đề">
+                    {catalog.modules.map((mod) => {
+                      const active = selectedModules.includes(mod.externalId);
+                      const paddedCode = String(mod.code).padStart(2, '0');
+                      return (
+                        <button
+                          key={mod.externalId}
+                          type="button"
+                          aria-pressed={active}
+                          onClick={() => toggleModule(mod.externalId)}
+                          className="setup-module-row"
+                        >
+                          <span className="setup-check-box" aria-hidden="true">
+                            {active ? <Check size={11} strokeWidth={2.5} /> : null}
+                          </span>
+                          <span className="leading-snug">
+                            <span
+                              className="font-mono tabular-nums mr-1.5 text-[11px]"
+                              style={{ color: 'var(--text-muted)' }}
+                            >
+                              {paddedCode}.
+                            </span>
+                            <span>{mod.name}</span>
+                          </span>
+                          <span
+                            className="font-mono tabular-nums text-[11px]"
+                            style={{ color: active ? 'var(--text-secondary)' : 'var(--text-muted)' }}
+                          >
+                            {formatViNumber(mod.questionCount)}
+                          </span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
             </div>
-            {mode === 'exam' && (
-              <>
-                <h3 className="flex items-center gap-2">
-                  <Clock size={14} /> Thời lượng bài thi (phút)
-                </h3>
-                <div className="flex flex-wrap items-center gap-1">
-                  {EXAM_MINUTE_PRESETS.map((mins) => (
-                    <button
-                      key={mins}
-                      type="button"
-                      className="setup-seg-btn"
-                      aria-pressed={examMinutes === mins}
-                      onClick={() => {
-                        markEdited();
-                        setMinutesText(String(mins));
-                      }}
-                    >
-                      {mins}
-                    </button>
-                  ))}
+            <div className="setup-part">
+              {matching.supported && (
+                <details className="setup-lessons">
+                  <summary>Chọn bài · {selectedLessons.length || 'Tất cả'}</summary>
+                  {selectedLessons.length > 0 && <button className="ghost-btn" type="button" onClick={() => {
+                    markEdited();
+                    setSelectedLessons([]);
+                  }}>Bỏ chọn bài</button>}
+                  <div className="setup-module-grid" role="group" aria-label="Danh sách bài">
+                    {availableLessons.map((lesson) => (
+                      <button type="button" className="setup-module-row" key={lesson.moduleExternalId + '/' + lesson.externalId}
+                        aria-pressed={selectedLessons.includes(lesson.externalId)} onClick={() => {
+                          markEdited();
+                          setSelectedLessons((ids) => ids.includes(lesson.externalId)
+                            ? ids.filter((id) => id !== lesson.externalId) : [...ids, lesson.externalId]);
+                        }}>
+                        <span className="setup-check-box" aria-hidden="true">
+                          {selectedLessons.includes(lesson.externalId) && <Check size={11} strokeWidth={2.5} />}
+                        </span>
+                        <span className="leading-snug">{lesson.name}</span>
+                        <span className="font-mono tabular-nums">{formatViNumber(lesson.questionCount)}</span>
+                      </button>
+                    ))}
+                  </div>
+                </details>
+              )}
+              {unavailable.length > 0 && (
+                <p role="alert">
+                  Bài ngoài phạm vi đã chọn · {unavailable.map((id) =>
+                    catalog.modules.flatMap((m) => m.lessons).find((l) => l.externalId === id)?.name ?? id
+                  ).join(', ')}. Hãy bỏ chọn bài hoặc đổi chuyên đề.
+                </p>
+              )}
+              <h3>Số lượng câu</h3>
+              <div
+                className="setup-seg-track grid-cols-2 sm:grid-cols-4"
+                role="group"
+                aria-label="Số lượng câu"
+              >
+                {QUESTION_LIMIT_PRESETS.map((limit) => (
+                  <button
+                    type="button"
+                    key={limit ?? 'all'}
+                    className="setup-seg-btn"
+                    aria-pressed={questionLimit === limit}
+                    onClick={() => {
+                      markEdited();
+                      setLimitText(limit === null ? null : String(limit));
+                    }}
+                  >
+                    {limit ?? 'Tất cả'}
+                  </button>
+                ))}
+              </div>
+              <div className="flex flex-wrap items-center gap-2">
+                <label className="flex max-w-full min-w-0 flex-wrap items-center gap-2">
+                  Tùy chỉnh
                   <input
-                    aria-label="Số phút làm bài Exam"
+                    className="field-input w-28 max-w-full"
                     type="number"
-                    min={1}
-                    max={240}
                     inputMode="numeric"
-                    className="field-input w-20"
-                    value={minutesText}
-                    aria-invalid={invalidMinutes}
+                    min={1}
+                    max={4294967295}
+                    aria-label="Số câu tùy chỉnh"
+                    aria-invalid={invalidLimit}
+                    placeholder="Số câu"
+                    value={limitText ?? ''}
                     onChange={(e) => {
                       markEdited();
-                      setMinutesText(e.target.value);
+                      setLimitText(e.target.value);
                     }}
                   />
-                </div>
-                {invalidMinutes && <p role="alert">Nhập số phút nguyên từ 1 đến 240.</p>}
-              </>
-            )}
-            <div className="setup-summary" aria-live="polite">
-              <strong>
-                {mode === 'exam' ? 'Exam' : 'Tutor'} · {scopeSummary}
-                {selectedLessons.length > 0 && ` · ${selectedLessons.length} bài`}
-                {difficultySummary} · {limitSummary}
-              </strong>
-              <p>
-                {selectedPool.label}
-                {mode === 'exam' && !invalidMinutes && ` · ${examMinutes} phút`}
-              </p>
-              <p className="panel-sub">
-                {practiceOnly ? 'Không lưu kết quả, không đổi lịch ôn. Thoát ứng dụng hoặc Android đóng tiến trình sẽ mất phiên.'
-                  : mode === 'exam'
-                  ? 'Thi nghiêm ngặt, khóa bước ca tuần tự. FSRS-5 cập nhật khi nộp bài.'
-                  : 'Xem giải thích và cập nhật FSRS-5 khi chấm từng câu.'}
-              </p>
-            </div>
-
-            <div className="setup-part">
-              {matching.supported && typeof available === 'number' && (
-                <p className="font-semibold" role="status">Khớp {formatViNumber(available)} câu · Yêu cầu {limitSummary}</p>
+                </label>
+                <button
+                  type="button"
+                  className="secondary-btn setup-due-all"
+                  aria-pressed={pool === 'dueSrs' && questionLimit === null}
+                  onClick={() => {
+                    markEdited();
+                    setPool('dueSrs');
+                    setLimitText(null);
+                  }}
+                >
+                  Tất cả câu đến hạn
+                </button>
+              </div>
+              {invalidLimit && (
+                <p role="alert">
+                  {questionLimit !== null && questionLimit > 0xffff_ffff
+                    ? 'Số câu vượt quá giới hạn 4.294.967.295.'
+                    : 'Nhập số câu nguyên dương.'}
+                </p>
               )}
+              <h3>Độ khó</h3>
+              <div className="setup-seg-track grid-cols-3 sm:grid-cols-6" role="group" aria-label="Độ khó">
+                {[0, 1, 2, 3, 4, 5].map((diff) => (
+                  <button
+                    key={diff}
+                    type="button"
+                    className="setup-seg-btn"
+                    aria-pressed={
+                      diff ? selectedDifficulties.includes(diff) : selectedDifficulties.length === 0
+                    }
+                    onClick={() => {
+                      if (diff) toggleDifficulty(diff);
+                      else {
+                        markEdited();
+                        setSelectedDifficulties([]);
+                      }
+                    }}
+                  >
+                    {diff || 'Tất cả'}
+                  </button>
+                ))}
+              </div>
+            </div>
+            <div className="setup-part">
               <h3>Nhóm câu hỏi</h3>
-              <div role="group" aria-label="Nguồn câu hỏi">
+              <div className="setup-pools" role="group" aria-label="Nguồn câu hỏi">
                 {POOL_OPTIONS.map((option) => {
                   const count = catalog[option.countKey];
                   if (count === undefined) return null;
@@ -784,9 +738,6 @@ export function StudySetupPanel({
                 />
                 Giữ liền mạch ca lâm sàng tuần tự
               </label>
-              {keepCaseOrder && (
-                <p className="panel-sub">Chỉ giữ các bước phù hợp trong ca. Số câu thực tế có thể khác giới hạn đã chọn.</p>
-              )}
               <label className="setup-toggle min-h-12 min-w-12 md:min-h-8">
                 <input
                   type="checkbox"
@@ -798,12 +749,105 @@ export function StudySetupPanel({
                 />
                 Trộn thứ tự
               </label>
+            </div>
+          </div>
+        </section>
+
+        <div className="setup-side">
+          <section
+            ref={attachSummary}
+            tabIndex={-1}
+            className="setup-launch"
+            aria-label="Thiết lập phiên học mới"
+          >
+            <h2 className="panel-title">Tóm tắt phiên học</h2>
+            <div className="setup-seg-track grid-cols-2" role="radiogroup" aria-label="Chế độ làm bài">
+              {(['tutor', 'exam'] as const).map((value) => (
+                <label key={value} className="setup-seg-btn setup-mode">
+                  <input
+                    type="radio"
+                    name="study-mode"
+                    value={value}
+                    checked={mode === value}
+                    onChange={() => {
+                      markEdited();
+                      setMode(value);
+                    }}
+                  />
+                  {value === 'tutor' ? 'Tutor' : 'Exam'}
+                </label>
+              ))}
+            </div>
+            {mode === 'exam' && (
+              <>
+                <h3 className="flex items-center gap-2">
+                  <Clock size={14} /> Thời lượng bài thi (phút)
+                </h3>
+                <div className="flex flex-wrap items-center gap-1">
+                  {EXAM_MINUTE_PRESETS.map((mins) => (
+                    <button
+                      key={mins}
+                      type="button"
+                      className="setup-seg-btn"
+                      aria-pressed={examMinutes === mins}
+                      onClick={() => {
+                        markEdited();
+                        setMinutesText(String(mins));
+                      }}
+                    >
+                      {mins}
+                    </button>
+                  ))}
+                  <input
+                    aria-label="Số phút làm bài Exam"
+                    type="number"
+                    min={1}
+                    max={240}
+                    inputMode="numeric"
+                    className="field-input w-20"
+                    value={minutesText}
+                    aria-invalid={invalidMinutes}
+                    onChange={(e) => {
+                      markEdited();
+                      setMinutesText(e.target.value);
+                    }}
+                  />
+                </div>
+                {invalidMinutes && <p role="alert">Nhập số phút nguyên từ 1 đến 240.</p>}
+              </>
+            )}
+            <div className="setup-summary">
+              <strong>
+                {mode === 'exam' ? 'Exam' : 'Tutor'} · {scopeSummary}
+                {selectedLessons.length > 0 && ` · ${selectedLessons.length} bài`}
+                {difficultySummary} · {limitSummary}
+              </strong>
+              <p>
+                {selectedPool.label}
+                {shuffle && ' · Trộn thứ tự'}
+              </p>
+              <button
+                type="button"
+                className="ghost-btn setup-edit-filters"
+                onClick={() => {
+                  setShowFilters(true);
+                  filterSwitch.current?.focus({ preventScroll: true });
+                  filterSwitch.current?.scrollIntoView({ block: 'center' });
+                }}
+              >
+                <ListFilter size={15} aria-hidden="true" /> Chỉnh bộ lọc
+              </button>
+              {mode === 'exam' && <p className="panel-sub">Thi nghiêm ngặt, không xem giải thích trong bài.</p>}
+            </div>
+
+            <div className="setup-part">
+              <label htmlFor={`${summaryId}-title`}>Tên phiên học (tùy chọn)</label>
               <input
                 type="text"
+                id={`${summaryId}-title`}
                 value={customTitle}
                 onChange={(e) => setCustomTitle(e.target.value)}
                 aria-label="Tên phiên học (tùy chọn)"
-                placeholder="Tên phiên học (tùy chọn)"
                 className="field-input"
               />
             </div>
@@ -814,10 +858,30 @@ export function StudySetupPanel({
                   Luyện nháp
                 </label>
                 <p className="panel-sub">{practiceBusy ? 'Mở lại và đóng phiên nháp hiện tại trước khi bắt đầu.'
-                  : practiceOnly ? 'Chỉ giữ trong bộ nhớ. Thoát ứng dụng sẽ mất phiên.' : 'Học và cập nhật FSRS'}</p>
+                  : practiceOnly ? 'Không lưu kết quả hay đổi lịch ôn. Thoát ứng dụng hoặc Android đóng tiến trình sẽ mất phiên.'
+                  : mode === 'exam' ? 'Cập nhật FSRS-5 khi nộp bài.'
+                  : 'Xem giải thích và cập nhật FSRS-5 khi chấm từng câu.'}</p>
               </div>
             )}
-            {unsupported ? (
+            <div className="setup-launch-summary" aria-live="polite" aria-atomic="true" id={summaryId}>
+              <strong>{modeLabel} · {practiceOnly ? 'Luyện nháp' : 'Lưu kết quả'} · {duration}</strong>
+              {expected !== null && typeof available === 'number' && !unsupported && !unavailable.length && (
+                <p>
+                  {matching.supported ? 'Khớp' : 'Tối đa'} {formatViNumber(available)} câu · Yêu cầu {limitSummary}
+                  {expected > 0 && matching.supported && ` · Dự kiến ${formatViNumber(expected)} câu`}
+                </p>
+              )}
+              {keepCaseOrder && (
+                <p className="panel-sub">Giữ các bước phù hợp trong ca.
+                  {questionLimit !== null && ' Số câu thực tế có thể ít hơn hoặc vượt giới hạn.'}
+                </p>
+              )}
+            </div>
+            {invalidLimit || unavailable.length ? (
+              <p role="alert">{invalidLimit
+                ? 'Kiểm tra lại số câu trong bộ lọc.'
+                : 'Có bài ngoài chuyên đề đã chọn. Hãy chỉnh bộ lọc.'}</p>
+            ) : unsupported ? (
               <p role="alert">Phiên bản này chưa hỗ trợ bộ lọc đã chọn. Hãy đổi mẫu hoặc tải lại.</p>
             ) : available === undefined ? (
               <p role="status">Đang đếm câu phù hợp…</p>
@@ -868,6 +932,7 @@ export function StudySetupPanel({
               type="button"
               className="primary-btn min-h-12 w-full md:min-h-10"
               disabled={isLoading || isSubmitting || invalid || !available}
+              aria-describedby={summaryId}
               onClick={handleLaunch}
             >
               <Play size={14} />
@@ -922,8 +987,8 @@ export function StudySetupPanel({
                         <span
                           className="font-mono tabular-nums rounded px-1.5 py-0.5 text-[11px] font-medium"
                           style={{
-                            backgroundColor: 'var(--accent-soft)',
-                            color: 'var(--accent)',
+                            backgroundColor: sess.scorePercent === 100 ? 'var(--ok-soft)' : 'var(--bg-recessed)',
+                            color: sess.scorePercent === 100 ? 'var(--ok)' : 'var(--text-secondary)',
                           }}
                         >
                           {Math.round(sess.scorePercent)}%

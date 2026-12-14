@@ -2,6 +2,7 @@ import { invoke } from '@tauri-apps/api/core';
 import { ArrowLeft, BookOpen, RefreshCw } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { LibraryBook, NormalizedRect } from '../lib/tauriApi';
+import { bookEditions } from '../lib/bookEditions';
 import './crossBook.css';
 
 type Hit = {
@@ -59,6 +60,7 @@ export function useCrossBook(enabled: boolean, query: string, openPage?: OpenPag
 
   useEffect(() => {
     if (!enabled) {
+      setRetrying(false);
       openingId.current++;
       setExpanded(false);
       filter('');
@@ -138,18 +140,25 @@ export function useCrossBook(enabled: boolean, query: string, openPage?: OpenPag
     generation: results.generation, query: trimmed, requestId: results.requestId,
   }), [current, results, trimmed]);
 
+  // Khi rời danh sách hoặc đổi truy vấn, bỏ cả yêu cầu mở trang đang chờ.
+  useEffect(() => {
+    setOpening(false);
+    return () => { openingId.current++; };
+  }, [expanded, active, trimmed, scope, generation]);
+
   const open = async () => {
-    if (!target || opening || busy) return;
+    if (!target || opening || busy || !expanded) return;
     const id = request.current;
     const token = ++openingId.current;
     setOpening(true);
     try {
       const loc = await invoke<Location>('library_resolve_pdf_hit', { target });
-      if (id === request.current && token === openingId.current && loc.requestId === target.requestId) {
+      if (id === request.current && token === openingId.current && loc.requestId === target.requestId
+          && loc.bookId === target.bookId && loc.pageIndex === target.pageIndex) {
         openPage?.(loc.bookId, loc.pageIndex, null, loc.rects);
       }
     } catch (e) {
-      if (id === request.current) setProblem(message(e));
+      if (id === request.current && token === openingId.current) setProblem(message(e));
     } finally { if (id === request.current) setOpening(false); }
   };
   const retry = async () => {
@@ -218,7 +227,7 @@ function Preview({ model, books }: Props) {
     <div className="cb-heading">
       <button className="cb-back" aria-label="Về danh sách" onClick={model.back}><ArrowLeft size={18} /></button>
       <div className="min-w-0 flex-1"><strong className="block truncate">{book?.title}</strong>{pageTitle(current, book)}</div>
-      <button className="primary-btn" disabled={model.opening} onClick={model.open}>Mở trang</button>
+      <button className="primary-btn" disabled={model.opening || model.busy} onClick={model.open}>Mở trang</button>
     </div>
     <div ref={scroll} className="cb-page">
       {failed ? <p>Chưa thể xem trước. Bạn vẫn có thể mở trang trong Thư viện.</p> : image ?
@@ -238,13 +247,15 @@ export function CrossBookPanel({ model: m, books }: Props) {
   const ready = status?.books.filter(b => b.indexedPageCount === b.pageCount && !b.errors).length ?? 0;
   const issue = !!(status?.missing.length || status?.blocked?.length || sum('errors'));
   const wide = useWide();
+  const editions = useMemo(() => bookEditions(books), [books]);
   const shown = m.expanded ? m.hits : m.hits.slice(0,3);
   return <>
+    <div className="cb-toolbar">
     <div className="cb-controls">
       <button aria-pressed={!m.expanded} onClick={() => { m.setExpanded(false); m.filter(''); }}>Tất cả</button>
       <button aria-pressed={m.expanded} onClick={() => m.setExpanded(true)}>Trong giáo trình</button>
       {m.expanded && <select aria-label="Lọc giáo trình" value={m.bookId} onChange={e => m.filter(e.target.value)}>
-        <option value="">Tất cả sách</option>{books.map(b => <option key={b.id} value={b.id}>{b.title}</option>)}
+        <option value="">Tất cả sách</option>{books.map(b => <option key={b.id} value={b.id}>{[b.title, editions.get(b.id)].filter(Boolean).join(' · ')}</option>)}
       </select>}
     </div>
     {m.expanded && <div className="cb-status" aria-live="polite">
@@ -259,15 +270,18 @@ export function CrossBookPanel({ model: m, books }: Props) {
         <button onClick={m.retry} disabled={m.retrying}>Thử lại</button> :
         <button aria-label="Làm mới" title="Làm mới" onClick={m.reload}><RefreshCw size={15} /></button>}
     </div>}
+    </div>
     {(m.expanded || shown.length > 0) && <div className={'cb-body ' + (m.detail ? 'cb-detail' : '')}>
-      <div className="cb-list" role="listbox" aria-label="Trang giáo trình">
-        {m.expanded && <p>{m.busy ? 'Đang tìm…' : !results ? '' : shown.length ? shown.length + ' trang đã tải' :
+      <div className="cb-list" id="cb-results" role="listbox" aria-label="Trang giáo trình">
+        {m.expanded && !m.busy && results && !shown.length && <p role="status">{
           !books.length ? 'Thư viện chưa có giáo trình.' : results.partial ? 'Chưa tìm thấy trong phần đã lập chỉ mục.' : 'Không tìm thấy cụm từ trong giáo trình.'}</p>}
         {shown.map((h,i) => {
           const book = books.find(b => b.id === h.bookId);
-          return <button className="cb-hit" role="option" key={key(h)} aria-selected={m.expanded && h === m.current} onClick={() => m.choose(h)}>
-            {(i === 0 || shown[i-1].bookId !== h.bookId) && <strong><BookOpen size={14} />{book?.title}</strong>}
-            <span className="cb-label">{pageTitle(h,book)}</span>
+          return <button className="cb-hit" id={'cb-result-' + i} role="option" key={key(h)} aria-selected={m.expanded && h === m.current} onClick={() => m.choose(h)}>
+            <strong className={i > 0 && shown[i-1].bookId === h.bookId ? 'sr-only' : undefined}>
+              <BookOpen size={14} />{[book?.title, editions.get(h.bookId)].filter(Boolean).join(' · ')}
+            </strong>
+            <span className="cb-label">{pageTitle(h,book)}</span>{' '}
             <span className="cb-excerpt">{h.parts.map((p,j) => p.matched ? <mark key={j}>{p.text}</mark> : p.text)}</span>
           </button>;
         })}

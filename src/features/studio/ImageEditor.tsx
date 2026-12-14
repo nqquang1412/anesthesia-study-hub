@@ -1,11 +1,17 @@
 import { invoke } from '@tauri-apps/api/core';
-import { useEffect, useRef, useState, type PointerEvent } from 'react';
+import { useEffect, useRef, useState, useLayoutEffect } from 'react';
 import { ashApi, type FlashcardDeckRecord, type LibraryBook } from '../../lib/tauriApi';
+import { useModal } from '../../app/useModal';
 import { buildPdfTileUrl } from '../../lib/protocol';
 import './studio.css';
 import './image.css';
 import { useImageUrl } from './useImageUrl';
-type Rect = { x: number; y: number; w: number; h: number };
+import { shouldIgnoreGlobalShortcut } from '../../lib/keyboard';
+import { ImageEditorCanvas, type Preview, type Tool } from './ImageEditorCanvas';
+import {
+  begin, commit, full, recrop, sameRect, setCoordinate, step, type Geometry, type History, type Rect,
+} from './imageGeometry';
+
 type Question = { id: string; rect: Rect; answer: string; pearl: string | null };
 type Group = {
   group: string;
@@ -16,9 +22,7 @@ type Group = {
   expected: Record<string, number>;
 };
 type Props = { id?: string; book?: LibraryBook; page?: number; close: (saved: boolean) => void };
-const full = { x: 0, y: 0, w: 1, h: 1 };
-const percent = (n: number) => n * 100 + '%';
-const clamp = (n: number, min = 0, max = 1) => Math.max(min, Math.min(max, n));
+
 export function ImageCreator({ book, page }: { book: LibraryBook; page: number }) {
   const [open, setOpen] = useState(false);
   const [saved, setSaved] = useState(false);
@@ -47,427 +51,314 @@ export function ImageCreator({ book, page }: { book: LibraryBook; page: number }
     </>
   );
 }
-export function ImageEditor({ book, id, page = 0, close }: Props) {
-  const ref = useRef<HTMLDialogElement>(null);
+export function ImageEditor(props: Props) {
+  const { book, id, page } = props;
+  const key = id ?? [book?.id, book?.fileSha256, page].join('/');
+  return <EditorSession key={key} {...props} />;
+}
+
+function geometry(group: Group): Geometry {
+  return {
+    crop: group.source.crop,
+    regions: group.questions.map(({ id, rect }) => ({ id, rect })),
+    active: group.questions.length ? 0 : -1,
+  };
+}
+
+function EditorSession({ book, id, page = 0, close }: Props) {
+  const ref = useModal(true);
+  const composing = useRef(false);
+  const live = useRef(false);
+  const saving = useRef(false);
   const [decks, setDecks] = useState<FlashcardDeckRecord[]>([]);
-  const [g, setGroup] = useState<Group>(() => ({
-    group: crypto.randomUUID(),
-    deck: null,
+  const [initial, setInitial] = useState<Group>(() => ({
+    group: crypto.randomUUID(), deck: null,
     source: { book: book?.id ?? '', page, fileSha: book?.fileSha256 ?? '', crop: full },
-    questions: [],
-    onlyTarget: false,
-    expected: {},
+    questions: [], onlyTarget: false, expected: {},
   }));
+  const [history, setHistory] = useState(() => begin(geometry(initial)));
+  const [crop, setCrop] = useState<History<Rect> | undefined>(() => id ? undefined : begin(full));
+  const [texts, setTexts] = useState<Record<string, Pick<Question, 'answer' | 'pearl'>>>({});
+  const [deck, setDeck] = useState<string | null>(null);
+  const [onlyTarget, setOnlyTarget] = useState(false);
   const [src, setSrc] = useState(() => (book ? buildPdfTileUrl(book.id, page, 1250) : ''));
   const url = useImageUrl(src);
-  const [aspect, setAspect] = useState(0);
-  const [history, setHistory] = useState<Group[]>([]);
-  const [cropping, setCropping] = useState(!id);
-  const [active, setActive] = useState(-1);
-  const [zoom, setZoom] = useState(1);
-  const [pan, setPan] = useState(false);
+  const [image, setImage] = useState<HTMLImageElement>();
+  const ready = !!image;
+  const [tool, setTool] = useState<Tool>(id ? 'select' : 'draw');
   const [scale, setScale] = useState(2000);
-  const [preview, setPreview] = useState(false);
+  const [preview, setPreview] = useState<Preview>();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [confirm, setConfirm] = useState<'save' | 'discard'>();
-  const [drag, setDrag] = useState<Rect>();
-  const start = useRef<{ x: number; y: number } | null>(null);
-  const initial = useRef<string[]>([]);
+  const back = useRef<HTMLButtonElement>(null);
+
+  useLayoutEffect(() => {
+    live.current = true;
+    return () => { live.current = false; };
+  }, []);
+  useLayoutEffect(() => {
+    if (confirm) back.current?.focus();
+  }, [confirm]);
   useEffect(() => {
-    const el = ref.current!;
-    if (!el.open) el.showModal();
-    let live = true;
-    void ashApi
-      .flashcardListDecks()
-      .then((rows) => {
-        if (live) setDecks(rows);
-      })
-      .catch((e) => {
-        if (live) setError(String(e));
-      });
-    if (id)
-      void invoke<[Group, string]>('studio_edit_image', { id })
-        .then(([group, img]) => {
-          if (live) {
-            setGroup(group);
-            setSrc(img);
-            setActive(0);
-            initial.current = group.questions.map((q) => q.id);
-          }
-        })
-        .catch(() => {
-          if (live) setError('Không đọc được nhóm thẻ. Hãy đồng bộ hoặc khôi phục bản sao lưu.');
-        });
-    return () => {
-      live = false;
-      el.close();
-    };
-  }, [id]);
-  const q = g.questions[active];
-  const crop = cropping || id ? full : g.source.crop;
-  const rect = cropping ? g.source.crop : q?.rect;
-  function change(next: Group) {
-    setHistory((old) => [...old.slice(-49), g]);
-    setGroup(next);
-  }
-  function update(p: Partial<Question>) {
-    change({ ...g, questions: g.questions.map((a, i) => (i === active ? { ...a, ...p } : a)) });
-  }
-  function add(r: Rect) {
-    if (g.questions.length >= 100) return;
-    setActive(g.questions.length);
-    change({
-      ...g,
-      questions: [...g.questions, { rect: r, id: crypto.randomUUID(), answer: '', pearl: null }],
+    let current = true;
+    void ashApi.flashcardListDecks().then(rows => {
+      if (current) setDecks(rows);
+    }).catch(() => {
+      if (current) setError('Không đọc được danh sách bộ thẻ.');
     });
+    if (id) void invoke<[Group, string]>('studio_edit_image', { id })
+      .then(([group, img]) => {
+        if (!current) return;
+        if (!/^data:image\/png;base64,[A-Za-z0-9+/]+={0,2}$/.test(img) ||
+            img.slice(img.indexOf(',') + 1).length % 4 || !group.questions.length) throw Error();
+        setHistory(begin(geometry(group)));
+        setTexts(Object.fromEntries(group.questions.map(({ id, answer, pearl }) => [id, { answer, pearl }])));
+        setInitial(group);
+        setOnlyTarget(group.onlyTarget);
+        setDeck(group.deck);
+        setSrc(img);
+      }).catch(() => {
+        if (current) setError('Không đọc được nhóm thẻ. Hãy đồng bộ hoặc khôi phục bản sao lưu.');
+      });
+    return () => { current = false; };
+  }, [id]);
+
+  const { active, regions } = history.current;
+  const questions = regions.map(r => ({ ...r, ...texts[r.id] }));
+  const q = questions[active];
+  const rect = crop ? crop.current : q?.rect;
+  const projected = crop && recrop(history.current, crop.current);
+  const deleted = initial.questions.filter(old => !regions.some(r => r.id === old.id)).length;
+  const missing = questions.filter(a => !a.answer.trim()).length;
+  const canSave = ready && !!questions.length && !missing && !crop;
+  const undo = crop ?? history;
+
+  function change(next: Geometry) {
+    const updated = commit(history, next);
+    setHistory(updated);
+    // Một vùng đã xóa vẫn cần lời giải đến khi rời khỏi lịch sử hoàn tác.
+    const kept = new Set([...updated.past, next].flatMap(s => s.regions.map(r => r.id)));
+    setTexts(prev => Object.fromEntries(Object.entries(prev).filter(([id]) => kept.has(id))));
   }
-  function apply(r: Rect) {
-    if (cropping) change({ ...g, source: { ...g.source, crop: r } });
-    else update({ rect: r });
+  function add(rect: Rect) {
+    if (regions.length >= 100) return;
+    const id = crypto.randomUUID();
+    setTexts(prev => ({ ...prev, [id]: { answer: '', pearl: null } }));
+    change({ ...history.current, active: regions.length, regions: [...regions, { id, rect }] });
+    setTool('select');
   }
-  function pt(e: PointerEvent<HTMLDivElement>) {
-    const b = e.currentTarget.getBoundingClientRect();
-    return { x: clamp((e.clientX - b.left) / b.width), y: clamp((e.clientY - b.top) / b.height) };
+  function select(index: number) {
+    setHistory({ ...history, current: { ...history.current, active: index } });
+    setTool('select');
+    if (preview) setPreview('question');
   }
-  function box(e: PointerEvent<HTMLDivElement>) {
-    const a = start.current!,
-      b = pt(e);
-    return {
-      x: Math.min(a.x, b.x),
-      y: Math.min(a.y, b.y),
-      w: Math.abs(a.x - b.x),
-      h: Math.abs(a.y - b.y),
-    };
+  function apply(index: number, next: Rect) {
+    setTool('select');
+    if (crop) {
+      if (!sameRect(next, crop.current)) setCrop(commit(crop, next));
+    } else if (index < 0) add(next);
+    else if (sameRect(next, regions[index].rect)) select(index);
+    else change({ ...history.current, active: index,
+      regions: regions.map((r, i) => i === index ? { ...r, rect: next } : r) });
+  }
+  function travel(redo: boolean) {
+    if (crop) setCrop(step(crop, redo));
+    else setHistory(step(history, redo));
+    setTool('select');
   }
   function cancel() {
-    if (busy) return;
+    if (saving.current) return;
     if (confirm) setConfirm(undefined);
-    else if (preview) setPreview(false);
-    else if (history.length) setConfirm('discard');
+    else if (preview) setPreview(undefined);
+    else if (history.past.length || crop?.past.length || scale !== 2000 ||
+      deck !== initial.deck || onlyTarget !== initial.onlyTarget ||
+      questions.some((a, i) => a.answer !== initial.questions[i]?.answer || a.pearl !== initial.questions[i]?.pearl))
+      setConfirm('discard');
     else close(false);
   }
   async function save() {
+    if (!canSave || saving.current) return;
+    saving.current = true;
     setBusy(true);
     setError('');
+    const group = { ...initial, questions, deck, onlyTarget, confirmDelete: true,
+      source: { ...initial.source, crop: history.current.crop } };
     try {
-      await invoke('studio_save_image', { group: { ...g, confirmDelete: true }, scale });
-      close(true);
+      await invoke('studio_save_image', { group, scale });
+      if (live.current) close(true);
     } catch (e) {
-      setError(String(e) + ' Hãy thử giảm độ phân giải hoặc cắt lại.');
+      if (!live.current) return;
+      setError(/stale|đã thay đổi/.test(String(e))
+        ? 'Nguồn hoặc nhóm thẻ đã thay đổi. Hãy mở lại để kiểm tra trước khi lưu.'
+        : 'Không lưu được nhóm thẻ. ' + String(e));
       setConfirm(undefined);
-    } finally {
+      saving.current = false;
       setBusy(false);
     }
   }
-  const deleted = initial.current.filter((k) => !g.questions.some((a) => k === a.id)).length;
-  const regions = cropping ? [g.source.crop] : g.questions.map((a) => a.rect);
+
   return (
-    <dialog
-      className="studio-dialog oc-editor"
-      aria-label="Chỉnh thẻ ảnh"
-      ref={ref}
-      onCancel={(e) => {
-        e.preventDefault();
-        cancel();
+    <dialog className="studio-dialog oc-editor" aria-label="Chỉnh thẻ ảnh" ref={ref}
+      onCompositionStart={() => { composing.current = true; }}
+      onCompositionEnd={() => { composing.current = false; }}
+      onKeyDown={e => {
+        if (e.defaultPrevented) return;
+        const ignore = shouldIgnoreGlobalShortcut(e.nativeEvent, e.target as Element, composing.current);
+        if (e.key === 'Escape') {
+          e.preventDefault();
+          e.stopPropagation();
+          if (!ignore && !e.repeat) cancel();
+        } else if (!ignore && !preview && !confirm && !e.altKey && (e.ctrlKey || e.metaKey)
+          && ['z', 'y'].includes(e.key.toLowerCase())) {
+          e.preventDefault();
+          e.stopPropagation();
+          if (!e.repeat) travel(e.shiftKey || e.key.toLowerCase() === 'y');
+        }
       }}
-    >
+      onCancel={e => {
+        e.preventDefault();
+        if (!composing.current) cancel();
+      }}>
       <div className="studio-pane">
         <header>
-          <h2>
-            {id ? 'Sửa nhóm thẻ ảnh' : 'Tạo thẻ ảnh'} · Trang {g.source.page + 1}
-          </h2>
-          <button className="ghost-btn" disabled={busy} onClick={cancel}>
-            Đóng
-          </button>
+          <h2>{id ? 'Sửa nhóm thẻ ảnh' : 'Tạo thẻ ảnh'} · Trang {initial.source.page + 1}</h2>
+          <button className="ghost-btn" disabled={busy} onClick={cancel}>Đóng</button>
         </header>
         {error && <p role="alert">{error}</p>}
         {confirm ? (
           <section>
-            <p>
-              {confirm === 'discard'
-                ? 'Bỏ các thay đổi chưa lưu?'
-                : 'Lưu ' + g.questions.length + ' thẻ vào bộ đã chọn?'}
-              {confirm === 'save' && deleted > 0 && ' Sẽ xóa ' + deleted + ' thẻ cùng vùng tương ứng.'}
-            </p>
+            <p>{confirm === 'discard' ? 'Bỏ các thay đổi chưa lưu?' : 'Lưu ' + questions.length + ' thẻ vào bộ đã chọn?'}</p>
+            {confirm === 'save' && deleted > 0 && (
+              <p role="alert">Bạn đã bỏ {deleted} vùng. Khi lưu, {deleted} thẻ liên kết sẽ bị xóa khỏi bộ và ngừng ôn.</p>
+            )}
             <div className="studio-filters">
-              <button className="secondary-btn" disabled={busy} onClick={() => setConfirm(undefined)}>
+              <button ref={back} className="secondary-btn" disabled={busy} onClick={() => setConfirm(undefined)}>
                 Quay lại
               </button>
-              <button
-                className="primary-btn"
-                disabled={busy}
-                onClick={() => (confirm === 'discard' ? close(false) : void save())}
-              >
+              <button className="primary-btn" disabled={busy}
+                onClick={() => confirm === 'discard' ? close(false) : void save()}>
                 {confirm === 'discard' ? 'Bỏ thay đổi' : busy ? 'Đang lưu…' : 'Xác nhận lưu'}
               </button>
             </div>
           </section>
-        ) : (
+        ) : !url ? (!error && <p role="status">Đang mở hình nguồn…</p>) : (
           <div className="oc-grid">
             <div className="oc-picture">
-              <div className="studio-filters">
-                <span>
-                  {pan
-                    ? 'Kéo để di chuyển'
-                    : cropping
-                      ? 'Kéo để cắt hình'
-                      : preview
-                        ? 'Xem thử vùng ' + (active + 1)
-                        : 'Kéo để thêm vùng che'}
-                </span>
-                <button className="secondary-btn" aria-pressed={pan} onClick={() => setPan(!pan)}>
-                  {pan ? 'Vẽ vùng' : 'Di chuyển'}
-                </button>
-                <button className="ghost-btn" disabled={zoom === 1} onClick={() => setZoom(zoom - 1)}>
-                  −
-                </button>
-                {zoom * 100}%
-                <button className="ghost-btn" disabled={zoom === 4} onClick={() => setZoom(zoom + 1)}>
-                  +
-                </button>
-              </div>
-              <div className="oc-scroll">
-                {url && (
-                  <div
-                    className="oc-canvas"
-                    style={{
-                      width: percent(zoom),
-                      aspectRatio: aspect ? (aspect * crop.w) / crop.h : undefined,
-                      touchAction: preview || pan ? 'auto' : 'none',
-                    }}
-                    onPointerDown={(e) => {
-                      if (pan || preview || !aspect || !e.isPrimary || e.button !== 0) return;
-                      e.currentTarget.setPointerCapture(e.pointerId);
-                      start.current = pt(e);
-                    }}
-                    onPointerMove={(e) => {
-                      if (start.current && e.isPrimary) setDrag(box(e));
-                    }}
-                    onPointerCancel={() => {
-                      start.current = null;
-                      setDrag(undefined);
-                    }}
-                    onPointerUp={(e) => {
-                      if (!start.current || !e.isPrimary) return;
-                      const r = box(e);
-                      start.current = null;
-                      setDrag(undefined);
-                      if (r.w > 0.003 && r.h > 0.003) {
-                        if (cropping) apply(r);
-                        else add(r);
-                      }
-                    }}
-                  >
-                    <img
-                      src={url}
-                      alt="Hình nguồn đang chỉnh sửa"
-                      draggable={false}
-                      onLoad={(e) =>
-                        setAspect(e.currentTarget.naturalWidth / e.currentTarget.naturalHeight)
-                      }
-                      onError={() => setError('Không mở được hình nguồn.')}
-                      style={{
-                        position: aspect ? 'absolute' : 'relative',
-                        width: percent(1 / crop.w),
-                        top: percent(-crop.y / crop.h),
-                        left: percent(-crop.x / crop.w),
-                      }}
-                    />
-                    {[...regions, ...(drag ? [drag] : [])].map((r, i) =>
-                      preview && g.onlyTarget && i !== active ? null : (
-                        <span
-                          key={i}
-                          className={cropping ? 'oc-crop' : 'oc-mask'}
-                          data-active={i === active}
-                          data-preview={preview}
-                          style={{
-                            left: percent(r.x),
-                            top: percent(r.y),
-                            width: percent(r.w),
-                            height: percent(r.h),
-                          }}
-                        >
-                          {!cropping && i + 1}
-                        </span>
-                      ),
-                    )}
-                  </div>
-                )}
-              </div>
+              {!preview && (
+                <div className="studio-filters" role="group" aria-label="Công cụ ảnh">
+                  {(['draw', 'select', 'pan'] as const).map((mode, i) => (
+                    <button key={mode} className="secondary-btn" aria-pressed={mode === tool}
+                      disabled={!ready || (mode === 'draw' && !crop && regions.length >= 100)}
+                      onClick={() => setTool(mode)}>{['Vẽ', 'Chọn', 'Di chuyển'][i]}</button>
+                  ))}
+                </div>
+              )}
+              <p role="status">
+                {preview ? 'Xem thử vùng ' + (active + 1) + (preview === 'question' ? ' · Mặt hỏi' : ' · Mặt sau')
+                  : tool === 'draw' ? crop ? 'Kéo để cắt hình hoặc nhập tọa độ.' : 'Kéo để vẽ hoặc chọn Thêm vùng.'
+                  : tool === 'select' ? 'Kéo vùng để di chuyển hoặc kéo góc để đổi kích thước.'
+                  : 'Kéo để xem phần khác của hình đã phóng to.'}
+              </p>
+              <ImageEditorCanvas key={crop ? 'crop' : 'masks'} url={url} tool={tool}
+                crop={crop || id ? full : history.current.crop} cropping={!!crop}
+                rects={crop ? [crop.current] : regions.map(r => r.rect)} active={crop ? 0 : active}
+                preview={preview} onlyTarget={onlyTarget} apply={apply}
+                image={image} loaded={source => {
+                  setImage(source);
+                  if (!source) setError('Không mở được hình nguồn.');
+                }} />
             </div>
             <div className="oc-prompt">
-              {!cropping && (
-                <div className="studio-filters">
-                  {g.questions.map((a, i) => (
-                    <button
-                      key={a.id}
-                      className="secondary-btn"
-                      aria-pressed={i === active}
-                      onClick={() => setActive(i)}
-                    >
-                      Vùng {i + 1}
-                    </button>
+              {!crop && (
+                <div className="studio-filters oc-regions" role="group" aria-label="Chọn vùng che">
+                  {regions.map((r, i) => (
+                    <button className="secondary-btn" key={r.id} aria-pressed={i === active}
+                      onClick={() => select(i)}>Vùng {i + 1}</button>
                   ))}
+                  {!preview && <button className="secondary-btn" disabled={!ready || regions.length >= 100}
+                    onClick={() => add({ x: .2, y: .2, w: .3, h: .1 })}>Thêm vùng</button>}
                 </div>
               )}
               {!preview && (
                 <>
-                  {!cropping && (
-                    <div className="studio-filters">
-                      <button
-                        className="secondary-btn"
-                        disabled={g.questions.length >= 100}
-                        onClick={() => add({ x: 0.2, y: 0.2, w: 0.3, h: 0.1 })}
-                      >
-                        Thêm vùng
-                      </button>
-                      {q && (
-                        <button
-                          className="ghost-btn"
-                          onClick={() => {
-                            change({ ...g, questions: g.questions.filter((_, i) => i !== active) });
-                            setActive(Math.max(0, active - 1));
-                          }}
-                        >
-                          Xóa vùng
-                        </button>
-                      )}
-                    </div>
-                  )}
-                  {rect && (
-                    <div className="oc-coords">
-                      {(['x', 'y', 'w', 'h'] as const).map((k, i) => (
-                        <label key={k}>
-                          {['Trái', 'Trên', 'Rộng', 'Cao'][i]} %
-                          <input
-                            type="number"
-                            min={i < 2 ? 0 : 0.1}
-                            max={100}
-                            step={0.1}
-                            value={Number((rect[k] * 100).toFixed(2))}
-                            onChange={(e) => {
-                              const next = {
-                                ...rect,
-                                [k]: clamp(Number(e.target.value) / 100, i < 2 ? 0 : 0.001),
-                              };
-                              if (k === 'x' || k === 'y') {
-                                next.x = Math.min(next.x, 1 - next.w);
-                                next.y = Math.min(next.y, 1 - next.h);
-                              } else {
-                                next.w = Math.min(next.w, 1 - next.x);
-                                next.h = Math.min(next.h, 1 - next.y);
-                              }
-                              apply(next);
-                            }}
-                          />
-                        </label>
-                      ))}
-                    </div>
-                  )}
+                  {rect && <Coordinates key={crop ? 'crop' : q.id} rect={rect}
+                    apply={next => apply(active, next)} />}
                   <div className="studio-filters">
-                    <button
-                      className="ghost-btn"
-                      disabled={!history.length}
-                      onClick={() => {
-                        const prev = history[history.length - 1];
-                        setGroup(prev);
-                        setActive(Math.min(active, prev.questions.length - 1));
-                        setHistory(history.slice(0, -1));
-                      }}
-                    >
-                      Hoàn tác
-                    </button>
-                    {!id && !cropping && (
-                      <button className="ghost-btn" onClick={() => setCropping(true)}>
-                        Cắt lại
-                      </button>
-                    )}
+                    <button className="ghost-btn" disabled={!undo.past.length}
+                      onClick={() => travel(false)}>Hoàn tác</button>
+                    <button className="ghost-btn" disabled={!undo.future.length}
+                      onClick={() => travel(true)}>Làm lại</button>
+                    {!id && !crop && <button className="ghost-btn"
+                      onClick={() => { setCrop(begin(history.current.crop)); setTool('draw'); }}>Cắt lại</button>}
+                    {!crop && q && <button className="ghost-btn" onClick={() => {
+                      change({ ...history.current, active: Math.min(active, regions.length - 2),
+                        regions: regions.filter((_, i) => i !== active) });
+                    }}>Xóa vùng</button>}
                   </div>
                 </>
               )}
-              {cropping ? (
+              {crop ? (
                 <>
-                  <label>
-                    Độ phân giải{' '}
-                    <select value={scale} onChange={(e) => setScale(+e.target.value)}>
-                      {[750, 1000, 1500, 2000, 2500, 3000].map((n) => (
-                        <option key={n} value={n}>
-                          {n / 10}%
-                        </option>
+                  <label>Độ phân giải
+                    <select value={scale} onChange={e => setScale(+e.target.value)}>
+                      {[750, 1000, 1500, 2000, 2500, 3000].map(n => (
+                        <option key={n} value={n}>{n / 10}%</option>
                       ))}
                     </select>
                   </label>
-                  <button
-                    className="primary-btn"
-                    disabled={!aspect}
-                    onClick={() => {
-                      setCropping(false);
-                      setZoom(1);
-                    }}
-                  >
-                    Dùng vùng cắt
-                  </button>
+                  {!projected && <p role="alert">Khung cắt phải chứa trọn các vùng đã vẽ.</p>}
+                  <button className="primary-btn" disabled={!ready || !projected} onClick={() => {
+                    if (!projected) return;
+                    change(projected);
+                    setCrop(undefined);
+                    setTool(regions.length ? 'select' : 'draw');
+                  }}>Dùng vùng cắt</button>
                 </>
               ) : (
                 <>
-                  {!preview && q && (
+                  {preview ? (
                     <>
-                      <label>
-                        Đáp án vùng {active + 1}
-                        <textarea
-                          key={q.id}
-                          value={q.answer}
-                          onChange={(e) => update({ answer: e.target.value })}
-                        />
-                      </label>
-                      <label>
-                        Clinical Pearl (tùy chọn)
-                        <textarea
-                          value={q.pearl ?? ''}
-                          onChange={(e) => update({ pearl: e.target.value })}
-                        />
-                      </label>
+                      {preview === 'question' ? (
+                        <button className="primary-btn" onClick={() => setPreview('answer')}>Hiện đáp án</button>
+                      ) : (
+                        <>
+                          <p className="oc-answer">{q.answer || 'Chưa nhập đáp án'}</p>
+                          {q.pearl && <aside><strong>Clinical Pearl</strong><p>{q.pearl}</p></aside>}
+                        </>
+                      )}
+                      <button className="secondary-btn" onClick={() => setPreview(undefined)}>Tiếp tục sửa</button>
                     </>
-                  )}
-                  {!preview && (
+                  ) : (
                     <>
-                      <label>
-                        Bộ thẻ
-                        <select
-                          value={g.deck ?? ''}
-                          onChange={(e) => change({ ...g, deck: e.target.value || null })}
-                        >
+                      {q && (
+                        <>
+                          <label>Đáp án vùng {active + 1}
+                            <textarea key={q.id} value={q.answer} onChange={e =>
+                              setTexts({ ...texts, [q.id]: { answer: e.target.value, pearl: q.pearl } })} />
+                          </label>
+                          <label>Clinical Pearl (tùy chọn)
+                            <textarea key={q.id} value={q.pearl ?? ''} onChange={e =>
+                              setTexts({ ...texts, [q.id]: { answer: q.answer, pearl: e.target.value } })} />
+                          </label>
+                        </>
+                      )}
+                      <label>Bộ thẻ
+                        <select value={deck ?? ''} onChange={e => setDeck(e.target.value || null)}>
                           <option value="">Mặc định</option>
-                          {decks.map((d) => (
-                            <option key={d.id} value={d.id}>
-                              {d.name}
-                            </option>
-                          ))}
+                          {decks.map(d => <option key={d.id} value={d.id}>{d.name}</option>)}
                         </select>
                       </label>
-                      <label>
-                        <input
-                          type="checkbox"
-                          checked={g.onlyTarget}
-                          onChange={(e) => change({ ...g, onlyTarget: e.target.checked })}
-                        />{' '}
-                        Chỉ che vùng đang hỏi
-                      </label>
+                      <label className="oc-target"><input type="checkbox" checked={onlyTarget}
+                        onChange={e => setOnlyTarget(e.target.checked)} /> Chỉ che vùng đang hỏi</label>
+                      <button className="secondary-btn" disabled={!ready || !q}
+                        onClick={() => setPreview('question')}>Xem thử</button>
                     </>
                   )}
-                  <button className="secondary-btn" disabled={!q} onClick={() => setPreview(!preview)}>
-                    {preview ? 'Tiếp tục sửa' : 'Xem thử'}
-                  </button>
-                  <button
-                    className="primary-btn"
-                    disabled={
-                      !aspect || !g.questions.length || g.questions.some((a) => !a.answer.trim())
-                    }
-                    onClick={() => setConfirm('save')}
-                  >
-                    Lưu {g.questions.length} thẻ
-                  </button>
+                  {(!q || !!missing) && <p role="status">{!q ? 'Thêm ít nhất một vùng để lưu thẻ.'
+                    : 'Còn ' + missing + ' vùng chưa có đáp án.'}</p>}
+                  <button className="primary-btn" disabled={!canSave}
+                    onClick={() => setConfirm('save')}>Lưu {questions.length} thẻ</button>
                 </>
               )}
             </div>
@@ -475,5 +366,29 @@ export function ImageEditor({ book, id, page = 0, close }: Props) {
         )}
       </div>
     </dialog>
+  );
+}
+
+function Coordinates({ rect, apply }: { rect: Rect; apply: (next: Rect) => void }) {
+  const [draft, setDraft] = useState<{ key: keyof Rect; value: string }>();
+  return (
+    <div className="oc-coords" role="group" aria-label="Tọa độ theo phần trăm">
+      {(['x', 'y', 'w', 'h'] as const).map((key, i) => (
+        <label key={key}>{['Trái', 'Trên', 'Rộng', 'Cao'][i]} %
+          <input name={key} type="number" min={i < 2 ? 0 : .1} max={i < 2 ? 99.9 : 100} step={.1}
+            inputMode="decimal"
+            value={draft?.key === key ? draft.value : Number((rect[key] * 100).toFixed(4))}
+            onChange={e => setDraft({ key, value: e.target.value })}
+            onKeyDown={e => {
+              if (e.key === 'Enter' && !e.nativeEvent.isComposing && e.keyCode !== 229) e.currentTarget.blur();
+            }}
+            onBlur={e => {
+              const value = e.target.valueAsNumber;
+              if (draft?.key === key && Number.isFinite(value)) apply(setCoordinate(rect, key, value / 100));
+              setDraft(undefined);
+            }} />
+        </label>
+      ))}
+    </div>
   );
 }

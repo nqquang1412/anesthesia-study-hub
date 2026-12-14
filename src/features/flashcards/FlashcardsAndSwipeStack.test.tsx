@@ -637,6 +637,37 @@ describe('FlashcardsView, FlashcardEditorModal, and SwipeableClozeStack', () => 
     expect(onSaved).toHaveBeenCalledWith(createdCard, false);
   });
 
+  it.each(['windows', 'android'])('một nút chọn ảnh, hủy và chuyển sang chọn tệp khi lỗi trên %s', async platform => {
+    const close = vi.fn();
+    mockedApi.flashcardPickImageFile.mockResolvedValueOnce(null).mockRejectedValueOnce(new Error('unavailable'));
+    mockedApi.flashcardPickImageAndroid.mockRejectedValueOnce(new Error('cancelled')).mockRejectedValueOnce(new Error('unavailable'));
+    mockedApi.flashcardImportImageBytes.mockResolvedValue(makeMediaBlob(SHA_PASTE));
+    await act(async () => {
+      root!.render(<FlashcardEditorModal isOpen decks={[DEFAULT_DECK]} platform={platform} onClose={close} onSaved={vi.fn()} />);
+    });
+    const file = container!.querySelector<HTMLInputElement>('input[type=file]')!;
+    const pick = container!.querySelector<HTMLButtonElement>('button:has(.lucide-image-plus)')!;
+    expect(file.hidden).toBe(true);
+    expect(container!.querySelector('label input[type=file]')).toBeNull();
+    await act(async () => { pick.click(); });
+    expect(container!.textContent).toContain('Đã hủy chọn ảnh');
+    expect(container!.querySelector('[role=alert]')).toBeNull();
+    await act(async () => { pick.click(); });
+    expect(pick.textContent).toContain('Chọn tệp ảnh');
+    const fallback = vi.spyOn(file, 'click');
+    await act(async () => { pick.click(); });
+    expect(fallback).toHaveBeenCalledTimes(1);
+    await act(async () => { file.dispatchEvent(new Event('cancel', { bubbles: true })); });
+    expect(close).not.toHaveBeenCalled();
+    const png = new File([new Uint8Array([1])], 'qa.png', { type: 'image/png' });
+    Object.defineProperty(png, 'arrayBuffer', { value: async () => new Uint8Array([1]).buffer });
+    Object.defineProperty(file, 'files', { value: [png] });
+    await act(async () => { file.dispatchEvent(new Event('change', { bubbles: true })); });
+    expect(mockedApi.flashcardImportImageBytes).toHaveBeenCalledTimes(1);
+    expect(container!.querySelectorAll('img')).toHaveLength(1);
+    expect(container!.querySelector('[aria-label="Xóa ảnh 1"]')).not.toBeNull();
+  });
+
   it('supports_android_photo_picker_and_camera_actions_and_basic_card_submission', async () => {
     mockedApi.flashcardPickImageAndroid.mockResolvedValue(makeMediaBlob(SHA_ANDROID_PICK, 2048));
     mockedApi.flashcardCaptureImageAndroid.mockResolvedValue(makeMediaBlob(SHA_ANDROID_CAM, 3072));
@@ -846,7 +877,7 @@ describe('FlashcardsView, FlashcardEditorModal, and SwipeableClozeStack', () => 
     expect(mockedApi.flashcardReviewCard.mock.calls[1][2]).not.toBe(firstIdemKey);
   });
 
-  it('supports_mobile_tap_under_6px_to_flip_and_4way_swipe_beyond_56px_with_48dp_buttons', async () => {
+  it('supports_mobile_tap_under_6px_to_flip_and_horizontal_swipe_beyond_56px_with_48dp_buttons', async () => {
     const onRate = vi.fn();
     const item = makeReviewItem(CARD_CLOZE_QBANK);
 
@@ -893,9 +924,20 @@ describe('FlashcardsView, FlashcardEditorModal, and SwipeableClozeStack', () => 
       dispatchPointer(frontCard(), 'pointerup', { clientX: 153, clientY: 154 });
     });
     expect(container!.querySelector('.cloze-blank')?.textContent).toBe('Dantrolene 2.5 mg/kg IV');
-    expect(frontCard().style.touchAction).toBe('none');
+    expect(frontCard().style.touchAction).toBe('pan-y');
 
-    // 4-way swipe gestures after reveal:
+    // Không đổi cuộn dọc thành chấm điểm nếu ngón tay đổi hướng lúc thả.
+    await act(async () => {
+      dispatchPointer(frontCard(), 'pointerdown', { clientX: 120, clientY: 120 });
+      dispatchPointer(frontCard(), 'pointermove', { clientX: 122, clientY: 56 });
+      dispatchPointer(frontCard(), 'pointerup', { clientX: 260, clientY: 118 });
+      dispatchPointer(frontCard(), 'pointerdown', { clientX: 120, clientY: 120, pointerId: 1 });
+      dispatchPointer(frontCard(), 'pointerdown', { clientX: 122, clientY: 56, pointerId: 2 });
+      dispatchPointer(frontCard(), 'pointerup', { clientX: 262, clientY: 56, pointerId: 2 });
+    });
+    expect(onRate).not.toHaveBeenCalled();
+
+    // Horizontal swipe gestures after reveal:
     // Left (dx <= -56) -> 1 (Lại)
     await act(async () => {
       dispatchPointer(frontCard(), 'pointerdown', { clientX: 200, clientY: 200 });
@@ -912,29 +954,15 @@ describe('FlashcardsView, FlashcardEditorModal, and SwipeableClozeStack', () => 
     });
     expect(onRate).toHaveBeenLastCalledWith('fc-cloze-1', 3);
 
-    // Up (dy <= -56) -> 4 (Dễ)
-    await act(async () => {
-      dispatchPointer(frontCard(), 'pointerdown', { clientX: 200, clientY: 200 });
-      dispatchPointer(frontCard(), 'pointermove', { clientX: 204, clientY: 138 });
-      dispatchPointer(frontCard(), 'pointerup', { clientX: 204, clientY: 138 });
-    });
-    expect(onRate).toHaveBeenLastCalledWith('fc-cloze-1', 4);
-
-    // Down (dy >= 56) -> 2 (Khó)
-    await act(async () => {
-      dispatchPointer(frontCard(), 'pointerdown', { clientX: 200, clientY: 200 });
-      dispatchPointer(frontCard(), 'pointermove', { clientX: 202, clientY: 264 });
-      dispatchPointer(frontCard(), 'pointerup', { clientX: 202, clientY: 264 });
-    });
-    expect(onRate).toHaveBeenLastCalledWith('fc-cloze-1', 2);
-
-    // Dominant axis wins when both exceed 56px: dy=-95 beats dx=60 -> 4 (Dễ)
-    await act(async () => {
-      dispatchPointer(frontCard(), 'pointerdown', { clientX: 200, clientY: 200 });
-      dispatchPointer(frontCard(), 'pointermove', { clientX: 260, clientY: 105 });
-      dispatchPointer(frontCard(), 'pointerup', { clientX: 260, clientY: 105 });
-    });
-    expect(onRate).toHaveBeenLastCalledWith('fc-cloze-1', 4);
+    // Vertical scrolling and diagonal gestures never grade.
+    for (const [x, y] of [[204, 138], [202, 264], [260, 105]]) {
+      await act(async () => {
+        dispatchPointer(frontCard(), 'pointerdown', { clientX: 200, clientY: 200 });
+        dispatchPointer(frontCard(), 'pointermove', { clientX: x, clientY: y });
+        dispatchPointer(frontCard(), 'pointerup', { clientX: x, clientY: y });
+      });
+      expect(onRate).toHaveBeenCalledTimes(2);
+    }
 
     // Verify 4 accessible >= 48dp fallback rating buttons below
     const rateButtons = Array.from(container!.querySelectorAll('.mobile-rate-btn')) as HTMLButtonElement[];

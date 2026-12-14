@@ -20,14 +20,13 @@ export const SWIPE_COMMIT_THRESHOLD_PX = 56;
 export interface FsrsRatingMetaItem {
   rating: SrsRatingCode;
   label: string;
-  directionLabel: string;
 }
 
 export const FSRS_RATING_META: readonly FsrsRatingMetaItem[] = [
-  { rating: 1, label: 'Lại', directionLabel: 'Vuốt trái' },
-  { rating: 2, label: 'Khó', directionLabel: 'Vuốt xuống' },
-  { rating: 3, label: 'Tốt', directionLabel: 'Vuốt phải' },
-  { rating: 4, label: 'Dễ', directionLabel: 'Vuốt lên' },
+  { rating: 1, label: 'Lại' },
+  { rating: 2, label: 'Khó' },
+  { rating: 3, label: 'Tốt' },
+  { rating: 4, label: 'Dễ' },
 ];
 
 export function safeBuildFlashcardMediaUrl(sha256: string): string | null {
@@ -77,6 +76,7 @@ export interface SwipeableClozeStackProps {
   isSubmitting?: boolean;
   onRevealChange?: (revealed: boolean) => void;
   onRate: (cardId: string, rating: SrsRatingCode) => void | Promise<void>;
+  manageCard?: React.ReactNode;
   onJumpToQuestion?: (questionId: number) => void;
   onJumpToLibrary?: (bookId: string, pageIndex: number, highlightId?: string | null) => void;
 }
@@ -84,25 +84,13 @@ export interface SwipeableClozeStackProps {
 function resolveSwipeRating(dx: number, dy: number): SrsRatingCode | null {
   const absX = Math.abs(dx);
   const absY = Math.abs(dy);
-  if (absX < SWIPE_COMMIT_THRESHOLD_PX && absY < SWIPE_COMMIT_THRESHOLD_PX) {
-    return null;
-  }
-  if (absX >= absY) {
-    return dx <= -SWIPE_COMMIT_THRESHOLD_PX ? 1 : 3;
-  }
-  return dy <= -SWIPE_COMMIT_THRESHOLD_PX ? 4 : 2;
+  if (absX < SWIPE_COMMIT_THRESHOLD_PX || absX < 2 * absY) return null;
+  return dx < 0 ? 1 : 3;
 }
 
 function resolvePreviewHint(dx: number, dy: number): string | null {
-  const absX = Math.abs(dx);
-  const absY = Math.abs(dy);
-  if (absX < 24 && absY < 24) {
-    return null;
-  }
-  if (absX >= absY) {
-    return dx < 0 ? '1 · Lại' : '3 · Tốt';
-  }
-  return dy < 0 ? '4 · Dễ' : '2 · Khó';
+  if (Math.abs(dx) < 24 || Math.abs(dx) < 2 * Math.abs(dy)) return null;
+  return dx < 0 ? '1 · Lại' : '3 · Tốt';
 }
 
 export function SwipeableClozeStack({
@@ -111,6 +99,7 @@ export function SwipeableClozeStack({
   isSubmitting = false,
   onRevealChange,
   onRate,
+  manageCard,
   onJumpToQuestion,
   onJumpToLibrary,
 }: SwipeableClozeStackProps) {
@@ -125,7 +114,9 @@ export function SwipeableClozeStack({
     pointerId: number;
     x: number;
     y: number;
+    scrolling: boolean;
   } | null>(null);
+  const revealedAt = useRef(0);
   const lastPointerTapAtRef = useRef<number>(0);
 
   const isRevealed = controlledRevealed ?? internalRevealed;
@@ -139,6 +130,7 @@ export function SwipeableClozeStack({
   }, [topCardId]);
 
   const setRevealed = (next: boolean) => {
+    if (next) revealedAt.current = performance.now();
     if (controlledRevealed === undefined) {
       setInternalRevealed(next);
     }
@@ -155,6 +147,13 @@ export function SwipeableClozeStack({
     if (isSubmitting) {
       return;
     }
+    if (pointerStartRef.current || e.isPrimary === false) {
+      pointerStartRef.current = null;
+      setIsDragging(false);
+      setDragOffset({ x: 0, y: 0 });
+      lastPointerTapAtRef.current = performance.now();
+      return;
+    }
     if (e.pointerType === 'mouse' && e.button !== 0) {
       return;
     }
@@ -166,6 +165,7 @@ export function SwipeableClozeStack({
       pointerId: e.pointerId,
       x: e.clientX,
       y: e.clientY,
+      scrolling: false,
     };
     setIsDragging(true);
     setDragOffset({ x: 0, y: 0 });
@@ -183,10 +183,17 @@ export function SwipeableClozeStack({
     if (!start || start.pointerId !== e.pointerId) {
       return;
     }
-    setDragOffset({
-      x: e.clientX - start.x,
-      y: e.clientY - start.y,
-    });
+    const dx = e.clientX - start.x;
+    const dy = e.clientY - start.y;
+    if (Math.abs(dy) > SWIPE_TAP_MAX_PX && Math.abs(dy) > Math.abs(dx)) {
+      start.scrolling = true;
+    }
+    if (start.scrolling) {
+      setIsDragging(false);
+      setDragOffset({ x: 0, y: 0 });
+      return;
+    }
+    if (isRevealed) setDragOffset({ x: dx, y: dy });
   };
 
   const finishPointer = (e: ReactPointerEvent<HTMLDivElement>, cancelled: boolean) => {
@@ -213,12 +220,12 @@ export function SwipeableClozeStack({
       }
     }
 
-    if (cancelled) {
+    lastPointerTapAtRef.current = performance.now();
+    if (cancelled || start.scrolling) {
       return;
     }
 
     if (distance <= SWIPE_TAP_MAX_PX) {
-      lastPointerTapAtRef.current = performance.now();
       setRevealed(!isRevealed);
       return;
     }
@@ -234,6 +241,7 @@ export function SwipeableClozeStack({
   };
 
   const handleCardClick = (e: React.MouseEvent<HTMLDivElement>) => {
+    if (isSubmitting) return;
     if (
       lastPointerTapAtRef.current > 0 &&
       performance.now() - lastPointerTapAtRef.current < 400
@@ -249,7 +257,7 @@ export function SwipeableClozeStack({
   };
 
   const handleCardKeyDown = (e: ReactKeyboardEvent<HTMLDivElement>) => {
-    if (e.nativeEvent.isComposing || e.keyCode === 229) {
+    if (e.target !== e.currentTarget || e.ctrlKey || e.metaKey || e.altKey || isSubmitting || e.repeat || e.nativeEvent.isComposing || e.keyCode === 229) {
       return;
     }
     if (e.key === 'Enter' || e.key === ' ') {
@@ -269,10 +277,10 @@ export function SwipeableClozeStack({
         {items.length >= 2 && <div className="swipe-layer-2" aria-hidden="true" />}
 
         <div
-          role="button"
+          role="group"
           tabIndex={0}
           data-testid="swipe-front-card"
-          aria-label={isRevealed ? 'Thẻ đã lật đáp án, vuốt 4 hướng để chấm FSRS' : 'Chạm thẻ để lật đáp án'}
+          aria-label={isRevealed ? 'Đã hiện đáp án. Chọn mức ôn bên dưới' : 'Chạm thẻ để lật đáp án'}
           className={[
             'swipe-front-card overflow-y-auto',
             isRevealed ? 'is-revealed' : '',
@@ -281,16 +289,17 @@ export function SwipeableClozeStack({
             .filter(Boolean)
             .join(' ')}
           style={{
-            touchAction: isRevealed ? 'none' : 'pan-y',
+            touchAction: 'pan-y',
             userSelect: isRevealed ? 'none' : undefined,
             transform: isDragging
-              ? `translate3d(${dragOffset.x}px, ${dragOffset.y}px, 0) rotate(${rotationDeg}deg)`
+              ? `translate3d(${dragOffset.x}px, 0, 0) rotate(${rotationDeg}deg)`
               : 'translate3d(0, 0, 0)',
           }}
           onPointerDown={handlePointerDown}
           onPointerMove={handlePointerMove}
           onPointerUp={(e) => finishPointer(e, false)}
           onPointerCancel={(e) => finishPointer(e, true)}
+          onLostPointerCapture={(e) => finishPointer(e, true)}
           onClick={handleCardClick}
           onKeyDown={handleCardKeyDown}
         >
@@ -402,12 +411,13 @@ export function SwipeableClozeStack({
               <RotateCcw size={12} aria-hidden="true" />
               <span>
                 {isRevealed
-                  ? 'Vuốt trái (Lại) · xuống (Khó) · phải (Tốt) · lên (Dễ)'
+                  ? 'Vuốt trái để ôn lại, vuốt phải nếu nhớ tốt'
                   : 'Chạm thẻ để lật đáp án'}
               </span>
             </span>
 
             <div className="flex flex-wrap items-center gap-2">
+              {manageCard}
               {card.sourceQuestionId !== null && onJumpToQuestion && (
                 <button
                   type="button"
@@ -439,7 +449,11 @@ export function SwipeableClozeStack({
         </div>
       </div>
 
-      <div className="mobile-rate-grid" role="group" aria-label="Chấm mức độ nhớ FSRS-5">
+      {!isRevealed ? (
+        <button type="button" className="primary-btn min-h-12" disabled={isSubmitting} onClick={() => setRevealed(true)}>
+          Hiện đáp án
+        </button>
+      ) : <div className="mobile-rate-grid" role="group" aria-label="Chấm mức độ nhớ FSRS-5">
         {FSRS_RATING_META.map((item) => {
           const intervalLabel = getIntervalLabel(intervalPreviews, item.rating);
           return (
@@ -447,7 +461,10 @@ export function SwipeableClozeStack({
               key={item.rating}
               type="button"
               disabled={isSubmitting}
-              onClick={() => void onRate(card.id, item.rating)}
+              onClick={e => {
+                if (e.detail > 0 && performance.now() - revealedAt.current < 350) return;
+                void onRate(card.id, item.rating);
+              }}
               className="mobile-rate-btn min-h-12 min-w-12 px-2 py-2 disabled:opacity-50"
             >
               <span className="font-medium" style={{ color: 'var(--text-primary)' }}>
@@ -462,7 +479,7 @@ export function SwipeableClozeStack({
             </button>
           );
         })}
-      </div>
+      </div>}
     </div>
   );
 }

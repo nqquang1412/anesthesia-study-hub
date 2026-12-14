@@ -1,3 +1,5 @@
+import { formatVi } from './formatVi';
+import { useConfirm } from '../../app/ConfirmDialog';
 import {
   Archive,
   Cloud,
@@ -33,7 +35,7 @@ export interface SyncAndBackupPanelProps {
 function ApplyDetails({ report }: { report: SyncApplyReport }) {
   return (
     <>
-      {' · '}{report.eventsSkipped} bỏ qua · {report.fsrsCardsReplayed} FSRS tính lại · {report.sessionsImported} phiên học
+      {' · '}{report.eventsSkipped} bỏ qua · {formatVi(report.fsrsCardsReplayed)} FSRS tính lại · {report.sessionsImported} phiên học
       {' · '}Tạm hoãn: {report.eventsDeferred}
       {report.eventsDeferred > 0 && (
         <div role="status" style={{ color: 'var(--text-primary)' }}>
@@ -49,12 +51,12 @@ function formatBytesVi(bytes: number): string {
     return '0 B';
   }
   if (bytes < 1024) {
-    return `${bytes} B`;
+    return `${formatVi(bytes)} B`;
   }
   if (bytes < 1024 * 1024) {
-    return `${(bytes / 1024).toFixed(1)} KiB`;
+    return `${formatVi(bytes / 1024, 1)} KiB`;
   }
-  return `${(bytes / (1024 * 1024)).toFixed(2)} MiB`;
+  return `${formatVi(bytes / (1024 * 1024), 2)} MiB`;
 }
 
 function formatEpochMsVi(epochMs: number | null | undefined): string {
@@ -121,10 +123,18 @@ function getSyncStatusMeta(status: SyncStatusKind | undefined): {
   }
 }
 
+const syncSections = [
+  { id: 'drive', label: 'Drive', icon: Cloud },
+  { id: 'zip', label: 'Gói ZIP', icon: FolderSync },
+  { id: 'backup', label: 'Sao lưu', icon: Archive },
+] as const;
+
 export function SyncAndBackupPanel({ onDataChanged, platform }: SyncAndBackupPanelProps) {
+  const [section, setSection] = useState<typeof syncSections[number]['id']>('drive');
   const unmountedRef = useRef(false);
   const refreshSeqRef = useRef(0);
   const busyRef = useRef(false);
+  const confirm = useConfirm();
   const [loginAttempt, setLoginAttempt] = useState<string | null>(null);
   const [uploadPercent, setUploadPercent] = useState<number | null>(null);
 
@@ -236,7 +246,7 @@ export function SyncAndBackupPanel({ onDataChanged, platform }: SyncAndBackupPan
       }
       setLocalExportResult(res);
       setStatusMessage(
-        `Đã xuất gói đồng bộ (${res.eventCount} sự kiện, ${res.blobCount} tệp đính kèm)`,
+        `Đã xuất gói đồng bộ (${formatVi(res.eventCount)} sự kiện, ${formatVi(res.blobCount)} tệp đính kèm)`,
       );
       await refreshPanelState();
     });
@@ -253,7 +263,7 @@ export function SyncAndBackupPanel({ onDataChanged, platform }: SyncAndBackupPan
       }
       setLastReport(report);
       setStatusMessage(
-        `Đã hợp nhất ${report.eventsApplied} sự kiện và tính lại ${report.fsrsCardsReplayed} thẻ FSRS`,
+        `Đã hợp nhất ${formatVi(report.eventsApplied)} sự kiện và tính lại ${formatVi(report.fsrsCardsReplayed)} thẻ FSRS`,
       );
       await refreshPanelState();
       onDataChanged?.();
@@ -305,7 +315,7 @@ export function SyncAndBackupPanel({ onDataChanged, platform }: SyncAndBackupPan
         }
         setLastReport(report);
         setStatusMessage(
-          `Đã đồng bộ Google Drive (đẩy ${report.uploadedEvents}, nhận ${report.pulledEnvelopes} gói)`,
+          `Đã đồng bộ Google Drive (đẩy ${formatVi(report.uploadedEvents)}, nhận ${formatVi(report.pulledEnvelopes)} gói)`,
         );
         onDataChanged?.();
       } finally {
@@ -323,16 +333,33 @@ export function SyncAndBackupPanel({ onDataChanged, platform }: SyncAndBackupPan
       setStatusMessage('Đã mở khóa đồng bộ sau khôi phục');
     });
 
-  const handleResetFromDrive = () =>
+  const handleResetFromDrive = (trigger: HTMLButtonElement) =>
     void runBusy(async () => {
       try {
-        if ((syncStatus?.pendingOutboxCount ?? 0)>0 && !window.confirm('Còn thay đổi chưa gửi. Tải lại từ Drive có thể làm mất hàng đợi cục bộ. Tiếp tục?')) return;
+        const before = await ashApi.syncGetStatus();
+        const pending = before.pendingOutboxCount;
+        if (before.syncStatus !== 'pausedAfterRestore' || !before.hasSealedToken ||
+            !Number.isSafeInteger(pending) || pending < 0) {
+          throw new Error('Chưa kiểm tra được hàng đợi đồng bộ. Hãy thử lại.');
+        }
+        if (!await confirm({
+          title: 'Tải lại dữ liệu từ Drive?',
+          message: `Có ${pending} thay đổi chưa gửi. Tải lại có thể làm mất các thay đổi cục bộ này. Hãy sao lưu trước khi tiếp tục.`,
+          accept: 'Tải lại từ Drive', cancel: 'Giữ dữ liệu trên máy', trigger,
+        })) return;
+        const after = await ashApi.syncGetStatus();
+        if (unmountedRef.current) return;
+        if (after.pendingOutboxCount !== pending || after.syncStatus !== before.syncStatus ||
+            after.deviceId !== before.deviceId || after.driveFolderId !== before.driveFolderId ||
+            after.accountLabel !== before.accountLabel || !after.hasSealedToken) {
+          throw new Error('Trạng thái đồng bộ đã thay đổi. Hãy kiểm tra và xác nhận lại.');
+        }
         const report = await ashApi.syncResetFromDrive();
         if (unmountedRef.current) {
           return;
         }
         setLastReport(report);
-        setStatusMessage(`Đã tải lại ${report.eventsApplied} sự kiện từ Google Drive`);
+        setStatusMessage(`Đã tải lại ${formatVi(report.eventsApplied)} sự kiện từ Google Drive`);
         onDataChanged?.();
       } finally {
         await refreshPanelState({ clearError: false });
@@ -381,13 +408,13 @@ export function SyncAndBackupPanel({ onDataChanged, platform }: SyncAndBackupPan
       if (unmountedRef.current) {
         return;
       }
-      let msg = `Đã tải "${imported.book.title}" (${imported.book.pageCount} trang)`;
+      let msg = `Đã tải "${imported.book.title}" (${formatVi(imported.book.pageCount)} trang)`;
       if (syncStatus?.syncStatus === 'ready' && syncStatus.hasSealedToken) {
         try {
           const report = await ashApi.syncGoogleRunNow();
           if (!unmountedRef.current && report?.applyReport) {
             setLastReport(report);
-            msg += ` · Đã đồng bộ metadata/ghi chú (+${report.applyReport.eventsApplied})`;
+            msg += ` · Đã đồng bộ metadata/ghi chú (+${formatVi(report.applyReport.eventsApplied)})`;
           }
         } catch {
           if (!unmountedRef.current) {
@@ -450,8 +477,13 @@ export function SyncAndBackupPanel({ onDataChanged, platform }: SyncAndBackupPan
       await refreshPanelState();
     });
 
-  const handleRestoreBackupDialog = () =>
-    void runBusy(async () => {
+  const handleRestoreBackupDialog = async (trigger: HTMLButtonElement) => {
+    if (busyRef.current || !await confirm({
+      title: 'Khôi phục từ bản sao lưu?',
+      message: 'Ngay khi bạn chọn tệp ZIP hợp lệ, dữ liệu trên máy sẽ được thay bằng bản sao lưu. Bạn có thể mất thay đổi mới hơn hoặc chưa gửi lên Drive. Nếu đã thiết lập đồng bộ, ứng dụng sẽ tạm dừng đồng bộ sau khi khôi phục.',
+      accept: 'Chọn ZIP để khôi phục', cancel: 'Giữ dữ liệu hiện tại', trigger,
+    })) return;
+    await runBusy(async () => {
       const res = await ashApi.backupRestoreZipDialog();
       if (unmountedRef.current) {
         return;
@@ -461,10 +493,11 @@ export function SyncAndBackupPanel({ onDataChanged, platform }: SyncAndBackupPan
         return;
       }
       setDialogRestoreResult(res);
-      setStatusMessage(`Đã khôi phục ${res.restoredFiles} tệp`);
+      setStatusMessage(`Đã khôi phục ${formatVi(res.restoredFiles)} tệp`);
       await refreshPanelState();
       onDataChanged?.();
     });
+  };
 
   const syncMeta = getSyncStatusMeta(syncStatus?.syncStatus);
   const canSignInCloud = Boolean(syncStatus?.oauthConfigured);
@@ -486,8 +519,67 @@ export function SyncAndBackupPanel({ onDataChanged, platform }: SyncAndBackupPan
       data-testid="sync-and-backup-panel"
       className="flex flex-col gap-6"
     >
-      {statusMessage && (
+      <div className="settings-segmented settings-sync-switch" role="group" aria-label="Tác vụ đồng bộ và sao lưu">
+        {syncSections.map(({ id, label, icon: Icon }) => (
+          <button
+            key={id}
+            type="button"
+            className="settings-seg-btn"
+            aria-pressed={section === id}
+            aria-controls={`settings-sync-${id}`}
+            disabled={isBusy && section !== id}
+            onClick={() => setSection(id)}
+          >
+            <Icon size={16} aria-hidden="true" />
+            {label}
+          </button>
+        ))}
+      </div>
+
+      {isPausedAfterRestore && (
         <div
+          role="status"
+          data-testid="sync-paused-after-restore-banner"
+          className="settings-row"
+          style={{ backgroundColor: 'var(--warn-soft)' }}
+        >
+          <div className="settings-row-main">
+            <div className="settings-row-label" style={{ color: 'var(--warn)' }}>
+              Đồng bộ tạm dừng sau khi khôi phục sao lưu
+            </div>
+            <div className="settings-row-desc">
+              Chọn giữ bản hiện tại hoặc tải lại lịch sử từ Google Drive
+            </div>
+          </div>
+          <div className="settings-row-actions">
+            <button
+              type="button"
+              disabled={isBusy}
+              onClick={handleResumeAfterRestore}
+              data-testid="sync-resume-after-restore-btn"
+              className="settings-btn-primary"
+            >
+              <FolderSync size={15} strokeWidth={1.5} aria-hidden="true" />
+              <span>Tiếp tục từ bản hiện tại</span>
+            </button>
+            <button
+              type="button"
+              disabled={
+                isBusy || !syncStatus?.oauthConfigured || !syncStatus?.hasSealedToken
+              }
+              onClick={e => handleResetFromDrive(e.currentTarget)}
+              data-testid="sync-reset-from-drive-btn"
+              className="settings-btn-secondary"
+            >
+              <RotateCcw size={15} strokeWidth={1.5} aria-hidden="true" />
+              <span>Tải lại từ Drive</span>
+            </button>
+          </div>
+        </div>
+      )}
+
+      {statusMessage && (
+        <div role="status"
           className="settings-alert"
           style={{ borderColor: 'var(--border-strong)', color: 'var(--ok)' }}
         >
@@ -506,7 +598,7 @@ export function SyncAndBackupPanel({ onDataChanged, platform }: SyncAndBackupPan
       )}
 
       {/* 1. Google Drive Sync */}
-      <section className="settings-section" aria-label="Đồng bộ Google Drive">
+      <section id="settings-sync-drive" hidden={section !== 'drive'} className="settings-section" aria-label="Đồng bộ Google Drive">
         <div className="flex items-center justify-between gap-2">
           <h2 className="settings-section-title">Google Drive</h2>
           <button
@@ -522,48 +614,6 @@ export function SyncAndBackupPanel({ onDataChanged, platform }: SyncAndBackupPan
         </div>
 
         <div className="settings-group">
-          {isPausedAfterRestore && (
-            <div
-              role="status"
-              data-testid="sync-paused-after-restore-banner"
-              className="settings-row"
-              style={{ backgroundColor: 'var(--warn-soft)' }}
-            >
-              <div className="settings-row-main">
-                <div className="settings-row-label" style={{ color: 'var(--warn)' }}>
-                  Đồng bộ tạm dừng sau khi khôi phục sao lưu
-                </div>
-                <div className="settings-row-desc">
-                  Chọn giữ bản hiện tại hoặc tải lại lịch sử từ Google Drive
-                </div>
-              </div>
-              <div className="settings-row-actions">
-                <button
-                  type="button"
-                  disabled={isBusy}
-                  onClick={handleResumeAfterRestore}
-                  data-testid="sync-resume-after-restore-btn"
-                  className="settings-btn-primary"
-                >
-                  <FolderSync size={15} strokeWidth={1.5} aria-hidden="true" />
-                  <span>Tiếp tục từ bản hiện tại</span>
-                </button>
-                <button
-                  type="button"
-                  disabled={
-                    isBusy || !syncStatus?.oauthConfigured || !syncStatus?.hasSealedToken
-                  }
-                  onClick={handleResetFromDrive}
-                  data-testid="sync-reset-from-drive-btn"
-                  className="settings-btn-secondary"
-                >
-                  <RotateCcw size={15} strokeWidth={1.5} aria-hidden="true" />
-                  <span>Tải lại từ Drive</span>
-                </button>
-              </div>
-            </div>
-          )}
-
           <div className="settings-row">
             <div className="settings-row-main">
               <div className="flex items-center gap-2">
@@ -663,7 +713,7 @@ export function SyncAndBackupPanel({ onDataChanged, platform }: SyncAndBackupPan
               data-testid="sync-cloud-run-report"
               style={{ color: 'var(--ok)' }}
             >
-              Đẩy: {cloudRunReport.uploadedEvents} sự kiện, {cloudRunReport.uploadedBlobs} media · Kéo: {cloudRunReport.pulledEnvelopes} gói · Áp dụng: {cloudRunReport.applyReport.eventsApplied}
+              Đẩy: {formatVi(cloudRunReport.uploadedEvents)} sự kiện, {formatVi(cloudRunReport.uploadedBlobs)} media · Kéo: {formatVi(cloudRunReport.pulledEnvelopes)} gói · Áp dụng: {formatVi(cloudRunReport.applyReport.eventsApplied)}
               <ApplyDetails report={cloudRunReport.applyReport} />
             </div>
           )}
@@ -700,7 +750,7 @@ export function SyncAndBackupPanel({ onDataChanged, platform }: SyncAndBackupPan
                   >
                     {localBooks.map((book) => (
                       <option key={book.id} value={book.id}>
-                        {book.title} ({book.pageCount} tr.)
+                        {book.title} ({formatVi(book.pageCount)} tr.)
                       </option>
                     ))}
                   </select>
@@ -764,7 +814,7 @@ export function SyncAndBackupPanel({ onDataChanged, platform }: SyncAndBackupPan
       </section>
 
       {/* 2. Layer 1: Offline Local ZIP Sync */}
-      <section className="settings-section" aria-label="Đồng bộ ngoại tuyến">
+      <section id="settings-sync-zip" hidden={section !== 'zip'} className="settings-section" aria-label="Đồng bộ ngoại tuyến">
         <h2 className="settings-section-title">Đồng bộ ngoại tuyến</h2>
 
         <div className="settings-group">
@@ -774,10 +824,10 @@ export function SyncAndBackupPanel({ onDataChanged, platform }: SyncAndBackupPan
               <div className="settings-row-desc">Gói v1 có thẻ liên kết, không chứa lưu đồ và Sổ tay. Dùng sao lưu kho để giữ cả nháp và lịch sử luyện.</div>
               <div className="settings-row-desc">
                 <span data-testid="sync-pending-outbox" className="tabular-nums">
-                  {syncStatus ? syncStatus.pendingOutboxCount : 0}
+                  {formatVi(syncStatus?.pendingOutboxCount ?? 0)}
                 </span>{' '}
                 thay đổi chờ ·{' '}
-                <span className="tabular-nums">{syncStatus ? syncStatus.appliedEventsCount : 0}</span>{' '}
+                <span className="tabular-nums">{formatVi(syncStatus?.appliedEventsCount ?? 0)}</span>{' '}
                 đã hợp nhất
               </div>
             </div>
@@ -818,7 +868,7 @@ export function SyncAndBackupPanel({ onDataChanged, platform }: SyncAndBackupPan
               data-testid="sync-apply-report"
               style={{ color: 'var(--ok)' }}
             >
-              Hợp nhất: {applyReport.envelopesProcessed} gói · +{applyReport.eventsApplied} áp dụng
+              Hợp nhất: {formatVi(applyReport.envelopesProcessed)} gói · +{formatVi(applyReport.eventsApplied)} áp dụng
               <ApplyDetails report={applyReport} />
             </div>
           )}
@@ -826,7 +876,7 @@ export function SyncAndBackupPanel({ onDataChanged, platform }: SyncAndBackupPan
       </section>
 
       {/* 3. Daily Auto-Backup */}
-      <section className="settings-section" aria-label="Sao lưu dữ liệu">
+      <section id="settings-sync-backup" hidden={section !== 'backup'} className="settings-section" aria-label="Sao lưu dữ liệu">
         <h2 className="settings-section-title">Sao lưu</h2>
 
         <div className="settings-group">
@@ -848,6 +898,26 @@ export function SyncAndBackupPanel({ onDataChanged, platform }: SyncAndBackupPan
                 <Archive size={15} strokeWidth={1.5} aria-hidden="true" />
                 <span>Sao lưu ngay</span>
               </button>
+            </div>
+          </div>
+
+          <div className="settings-row">
+            <div className="settings-row-main">
+              <div className="settings-row-label">Xuất bản sao thủ công</div>
+              <div className="settings-row-desc">
+                Kèm sách PDF sẽ làm tệp sao lưu lớn hơn.
+              </div>
+            </div>
+            <div className="settings-row-actions">
+              <label className="inline-flex min-h-12 min-w-12 cursor-pointer items-center justify-center gap-2 text-sm">
+                <input
+                  type="checkbox"
+                  checked={includePdfsBackup}
+                  onChange={(e) => setIncludePdfsBackup(e.target.checked)}
+                  aria-label="Kèm sách PDF khi xuất thủ công"
+                />
+                Kèm sách PDF
+              </label>
               <button
                 type="button"
                 disabled={isBusy}
@@ -855,35 +925,25 @@ export function SyncAndBackupPanel({ onDataChanged, platform }: SyncAndBackupPan
                 data-testid="backup-export-dialog-btn"
                 className="settings-btn-secondary"
               >
-                <span>Xuất...</span>
-              </button>
-              <button
-                type="button"
-                disabled={isBusy}
-                onClick={handleRestoreBackupDialog}
-                data-testid="backup-restore-dialog-btn"
-                className="settings-btn-secondary"
-              >
-                <span>Khôi phục...</span>
+                <Upload size={15} aria-hidden="true" /> Xuất bản sao…
               </button>
             </div>
           </div>
 
           <div className="settings-row">
             <div className="settings-row-main">
-              <div className="settings-row-label">Kèm sách PDF khi xuất thủ công</div>
-              <div className="settings-row-desc">
-                Tăng dung lượng tệp .zip nếu đã nhập nhiều giáo trình lớn
-              </div>
+              <div className="settings-row-label">Khôi phục từ tệp ZIP</div>
+              <div className="settings-row-desc">Thay thế dữ liệu trên máy bằng bản sao lưu đã chọn.</div>
             </div>
-            <label className="inline-flex min-h-12 min-w-12 cursor-pointer items-center justify-center md:min-h-8 md:min-w-0">
-              <input
-                type="checkbox"
-                checked={includePdfsBackup}
-                onChange={(e) => setIncludePdfsBackup(e.target.checked)}
-                aria-label="Kèm sách PDF khi xuất thủ công"
-              />
-            </label>
+            <button
+              type="button"
+              disabled={isBusy}
+              onClick={e => void handleRestoreBackupDialog(e.currentTarget)}
+              data-testid="backup-restore-dialog-btn"
+              className="settings-btn-secondary"
+            >
+              <RotateCcw size={15} aria-hidden="true" /> Khôi phục…
+            </button>
           </div>
 
           {(autoBackupOutcome || dialogBackupResult || dialogRestoreResult) && (

@@ -5,7 +5,6 @@ import {
   Check,
   ChevronDown,
   ChevronRight,
-  FilePlus2,
   Highlighter,
   ListTree,
   Pencil,
@@ -41,12 +40,10 @@ export interface LibrarySidebarProps {
   bookmarks: readonly LibraryBookmark[];
   highlights: readonly LibraryHighlight[];
   activeHighlightId: string | null;
-  isImporting: boolean;
   statusMessage: string | null;
   errorMessage: string | null;
   onSelectBook: (bookId: string) => void;
   onOpenBookshelf?: () => void;
-  onImportPdf: () => void;
   onUpdateBookMetadata: (
     bookId: string,
     input: {
@@ -129,12 +126,10 @@ export function LibrarySidebar({
   bookmarks,
   highlights,
   activeHighlightId,
-  isImporting,
   statusMessage,
   errorMessage,
   onSelectBook,
   onOpenBookshelf,
-  onImportPdf,
   onUpdateBookMetadata,
   onDeleteBook,
   onJumpToPage,
@@ -518,39 +513,12 @@ export function LibrarySidebar({
   return (
     <aside
       aria-label="Tủ sách và điều hướng tài liệu"
-      className="flex h-full min-h-0 flex-col gap-3 overflow-hidden rounded-xl border p-3"
+      className="reader-toc flex h-full min-h-0 min-w-0 flex-col gap-2 overflow-auto border-r p-2"
       style={{
         backgroundColor: 'var(--bg-card)',
         borderColor: 'var(--border)',
       }}
     >
-      {/* Bookshelf Header + Import PDF */}
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <div className="flex items-center gap-2 text-sm font-semibold">
-          <BookOpen size={15} style={{ color: 'var(--accent)' }} aria-hidden="true" />
-          <span>Tủ sách</span>
-          <span
-            className="font-mono tabular-nums rounded px-1.5 py-0.5 text-[11px] font-medium"
-            style={{
-              backgroundColor: 'var(--bg-recessed)',
-              color: 'var(--text-muted)',
-            }}
-          >
-            {books.length}
-          </span>
-        </div>
-
-        <button
-          type="button"
-          disabled={isImporting}
-          onClick={onImportPdf}
-          className="primary-btn md:h-9 md:px-3 md:text-xs"
-        >
-          <FilePlus2 size={14} aria-hidden="true" />
-          <span>{isImporting ? 'Đang nhập...' : 'Nhập giáo trình PDF'}</span>
-        </button>
-      </div>
-
       {(errorMessage || statusMessage) && (
         <div
           className="rounded-lg border px-2.5 py-1.5 text-xs"

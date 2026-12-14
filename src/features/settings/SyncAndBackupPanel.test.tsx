@@ -69,6 +69,28 @@ function makeBackups(): BackupEntrySummary[] {
   ];
 }
 
+async function openSection(id: 'drive' | 'zip' | 'backup') {
+  const button = container!.querySelector<HTMLButtonElement>(`[aria-controls="settings-sync-${id}"]`)!;
+  await act(async () => button.click());
+  expect(button.getAttribute('aria-pressed')).toBe('true');
+  const visible = container!.querySelectorAll('.settings-section:not([hidden])');
+  expect(visible).toHaveLength(1);
+  expect(visible[0].id).toBe(`settings-sync-${id}`);
+}
+
+it('giữ lựa chọn PDF qua các nhóm và không tự ghi khi chuyển nhóm', async () => {
+  await act(async () => { root!.render(<SyncAndBackupPanel />); });
+  await openSection('backup');
+  const include = container!.querySelector<HTMLInputElement>('#settings-sync-backup input[type=checkbox]')!;
+  await act(async () => include.click());
+  await openSection('zip');
+  await openSection('drive');
+  await openSection('backup');
+  expect(include.checked).toBe(true);
+  expect(mockedApi.backupRestoreZipDialog).not.toHaveBeenCalled();
+  expect(mockedApi.syncImportLocalZip).not.toHaveBeenCalled();
+});
+
 beforeEach(() => {
   container = document.createElement('div');
   document.body.appendChild(container);
@@ -103,6 +125,7 @@ describe('SyncAndBackupPanel', () => {
     await act(async () => { root!.render(<SyncAndBackupPanel platform="windows" />); });
     const click = (id: string) => container!.querySelector<HTMLButtonElement>(`[data-testid="${id}"]`)!.click();
     await act(async () => click('sync-google-signin-btn'));
+    expect(container!.querySelector<HTMLButtonElement>('[aria-controls="settings-sync-zip"]')!.disabled).toBe(true);
     await act(async () => click('sync-google-cancel-btn'));
     expect(mockedApi.syncGoogleCancelSignIn).toHaveBeenCalledWith(mockedApi.syncGoogleSignIn.mock.calls[0][0]);
     expect(container!.textContent).toContain('Đã hủy đăng nhập Google.');
@@ -157,6 +180,7 @@ describe('SyncAndBackupPanel', () => {
     expect(panel.querySelector('[data-testid="sync-pending-outbox"]')?.textContent).toBe('3');
     expect(panel.textContent).toContain('ash_backup_20261210_010000Z.zip');
 
+    await openSection('zip');
     await act(async () => {
       (panel.querySelector('[data-testid="sync-export-local-btn"]') as HTMLButtonElement).click();
     });
@@ -180,6 +204,7 @@ describe('SyncAndBackupPanel', () => {
       blobsImported: 0, fsrsCardsReplayed: 0, sessionsImported: 0,
     });
     await act(async () => { root!.render(<SyncAndBackupPanel />); });
+    await openSection('zip');
     await act(async () => {
       container!.querySelector<HTMLButtonElement>('[data-testid="sync-import-local-btn"]')!.click();
     });
@@ -225,16 +250,13 @@ describe('SyncAndBackupPanel', () => {
     const runNowBtn = container!.querySelector('[data-testid="sync-google-run-now-btn"]') as HTMLButtonElement;
     expect(runNowBtn.disabled).toBe(true);
 
-    const confirm = vi.spyOn(window, 'confirm').mockReturnValueOnce(false).mockReturnValueOnce(true);
     const reset = container!.querySelector<HTMLButtonElement>('[data-testid="sync-reset-from-drive-btn"]')!;
-    try {
-      await act(async () => reset.click());
-      expect(confirm).toHaveBeenCalledWith(expect.stringContaining('chưa gửi'));
-      expect(mockedApi.syncResetFromDrive).not.toHaveBeenCalled();
-      await act(async () => reset.click());
-    } finally {
-      confirm.mockRestore();
-    }
+    await act(async () => reset.click());
+    expect(document.querySelector('.ash-confirm')?.textContent).toContain('chưa gửi');
+    await act(async () => document.querySelector<HTMLButtonElement>('.ash-confirm .secondary-btn')!.click());
+    expect(mockedApi.syncResetFromDrive).not.toHaveBeenCalled();
+    await act(async () => reset.click());
+    await act(async () => document.querySelector<HTMLButtonElement>('.ash-confirm .primary-btn')!.click());
     expect(mockedApi.syncResetFromDrive).toHaveBeenCalledTimes(1);
     expect(onDataChanged).toHaveBeenCalledTimes(1);
 
@@ -347,6 +369,7 @@ describe('SyncAndBackupPanel', () => {
     });
     expect(mockedApi.syncDriveDownloadBook).toHaveBeenCalledWith('drv-pdf-1');
 
+    await openSection('backup');
     await act(async () => {
       (container!.querySelector('[data-testid="backup-daily-check-btn"]') as HTMLButtonElement).click();
     });
@@ -602,4 +625,41 @@ describe('SyncAndBackupPanel', () => {
     expect(container!.querySelector('[role="alert"]')).toBeNull();
     expect(container!.textContent).toContain('Đã tải "Miller 9e" (120 trang)');
   });
+});
+
+it('chặn khôi phục trước picker, hủy picker và báo ZIP lỗi', async () => {
+  const changed = vi.fn();
+  await act(async () => root!.render(<SyncAndBackupPanel onDataChanged={changed} />));
+  const click = (s: string) => act(async () => document.querySelector<HTMLButtonElement>(s)!.click());
+  await openSection('backup');
+  const restore = '[data-testid="backup-restore-dialog-btn"]';
+  await click(restore);
+  expect(document.querySelector('.ash-confirm')?.textContent).toContain('Ngay khi bạn chọn tệp ZIP');
+  await click('.ash-confirm .secondary-btn');
+  expect(mockedApi.backupRestoreZipDialog).not.toHaveBeenCalled();
+  expect(document.activeElement).toBe(document.querySelector(restore));
+  mockedApi.backupRestoreZipDialog.mockResolvedValueOnce(null).mockRejectedValueOnce('ZIP hỏng');
+  await click(restore);
+  await click('.ash-confirm .primary-btn');
+  expect(container!.textContent).toContain('Đã hủy khôi phục');
+  await click(restore);
+  await click('.ash-confirm .primary-btn');
+  expect(container!.textContent).toContain('ZIP hỏng');
+  expect(changed).not.toHaveBeenCalled();
+});
+
+it('không reset khi không đọc được outbox hoặc số thay đổi trong lúc xác nhận', async () => {
+  const status = makeStatus({ oauthConfigured: true, hasSealedToken: true, syncStatus: 'pausedAfterRestore', pendingOutboxCount: 0 });
+  mockedApi.syncGetStatus.mockResolvedValue(status);
+  await act(async () => root!.render(<SyncAndBackupPanel />));
+  const reset = container!.querySelector<HTMLButtonElement>('[data-testid="sync-reset-from-drive-btn"]')!;
+  mockedApi.syncGetStatus.mockRejectedValueOnce('Không đọc được');
+  await act(async () => reset.click());
+  expect(document.querySelector('.ash-confirm')).toBeNull();
+  await act(async () => reset.click());
+  expect(document.querySelector('.ash-confirm')?.textContent).toContain('0 thay đổi chưa gửi');
+  mockedApi.syncGetStatus.mockResolvedValueOnce({ ...status, pendingOutboxCount: 2 });
+  await act(async () => document.querySelector<HTMLButtonElement>('.ash-confirm .primary-btn')!.click());
+  expect(mockedApi.syncResetFromDrive).not.toHaveBeenCalled();
+  expect(container!.textContent).toContain('Trạng thái đồng bộ đã thay đổi');
 });

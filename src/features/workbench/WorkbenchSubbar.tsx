@@ -1,3 +1,6 @@
+import { useState, type ReactNode } from 'react';
+import { useModal } from '../../app/useModal';
+import { ExamInsights } from '../studio/ExamInsights';
 import {
   ArrowLeft,
   BookOpen,
@@ -5,6 +8,8 @@ import {
   ChevronRight,
   Clock,
   Columns2,
+  Ellipsis,
+  X,
   Layers,
   PanelLeft,
   Pause,
@@ -21,6 +26,7 @@ export interface WorkbenchSubbarProps {
   viewMode: WorkbenchViewMode;
   isStrictExam: boolean;
   isDesktop: boolean;
+  wide: boolean;
   isSessionBusy: boolean;
   navRailOpen: boolean;
   currentSession: StudySessionStateDto['session'] | null;
@@ -45,10 +51,39 @@ export interface WorkbenchSubbarProps {
   onFinishSession: () => void;
 }
 
+function StudyTools({ compact, children }: { compact: boolean; children: ReactNode }) {
+  const [open, setOpen] = useState(false);
+  const ref = useModal(open && compact);
+  if (!compact) return children;
+  return (
+    <>
+      <button type="button" className="ghost-btn study-tools-trigger"
+        aria-label="Thêm thao tác học" aria-haspopup="dialog" aria-expanded={open}
+        onClick={() => setOpen(true)}>
+        <Ellipsis size={18} aria-hidden="true" />
+      </button>
+      <dialog ref={ref} className="study-tools" aria-label="Thao tác học"
+        onCancel={event => { event.preventDefault(); setOpen(false); }}>
+        <header>
+          <strong>Thao tác học</strong>
+          <button type="button" data-initial-focus className="ghost-btn"
+            aria-label="Đóng thao tác học" onClick={() => setOpen(false)}><X size={18} /></button>
+        </header>
+        <div onClick={event => {
+          if ((event.target as Element).closest('button:enabled')) setOpen(false);
+        }}>
+          {children}
+        </div>
+      </dialog>
+    </>
+  );
+}
+
 export function WorkbenchSubbar({
   viewMode,
   isStrictExam,
   isDesktop,
+  wide,
   isSessionBusy,
   navRailOpen,
   currentSession,
@@ -73,16 +108,18 @@ export function WorkbenchSubbar({
   onFinishSession,
 }: WorkbenchSubbarProps) {
   return (
-    <div className="workbench-subbar">
+    <div className="workbench-subbar" data-compact={!isDesktop || undefined}>
       <div className="flex min-w-0 items-center gap-2">
         {!isStrictExam && (
           <button
             type="button"
+            disabled={isSessionBusy}
+            aria-label="Thiết lập"
             onClick={onBackToSetup}
             className="ghost-btn min-h-12 shrink-0 md:h-8 md:min-h-8"
           >
             <ArrowLeft size={14} aria-hidden="true" />
-            <span>Thiết lập</span>
+            <span className={isDesktop ? undefined : 'sr-only'}>Thiết lập</span>
           </button>
         )}
 
@@ -102,7 +139,7 @@ export function WorkbenchSubbar({
               </span>
             </button>
 
-            <span className="hidden truncate text-xs sm:inline" style={{ color: 'var(--text-secondary)' }}>
+            <span className="question-meta hidden truncate text-xs sm:inline" style={{ color: 'var(--text-secondary)' }}>
               {activeItem.moduleName} ·{' '}
               <span className="font-mono font-medium" style={{ color: 'var(--text-primary)' }}>
                 {activeItem.externalId}
@@ -150,6 +187,9 @@ export function WorkbenchSubbar({
       {viewMode === 'session' && currentSession && (
         <div className="flex shrink-0 items-center gap-2">
           <span
+            role={currentSession.status === 'submitted' ? 'heading' : undefined}
+            aria-level={currentSession.status === 'submitted' ? 2 : undefined}
+            tabIndex={-1}
             className="font-mono tabular-nums inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1 text-xs font-medium"
             style={{
               borderColor: isStrictExam ? 'var(--warn)' : 'var(--border)',
@@ -171,7 +211,7 @@ export function WorkbenchSubbar({
                 {currentSession.status === 'submitted'
                   ? currentSession.scorePercent === null ? 'Tutor · Chưa trả lời'
                     : `Tutor · Hoàn thành (${Math.round(currentSession.scorePercent)}%)`
-                  : `Tutor · ${currentSession.answeredCount}/${currentSession.totalItems}`}
+                  : <>Tutor · <span className="tutor-progress">Đã làm {currentSession.answeredCount}/{currentSession.totalItems}</span></>}
               </span>
             )}
           </span>
@@ -180,96 +220,104 @@ export function WorkbenchSubbar({
 
       {/* Right Controls (honoring Strict Exam Isolation) */}
       <div className="flex flex-wrap items-center gap-1 md:gap-1.5">
-        {hasCluesAvailable && (
-          <button
-            type="button"
-            aria-pressed={showClues}
-            onClick={onToggleClues}
-            className={`ghost-btn min-h-12 md:h-8 md:min-h-8 ${showClues ? 'is-active' : ''}`}
-            title="Bật/tắt manh mối (H)"
-          >
-            <span
-              className="inline-block h-1.5 w-1.5 rounded-full"
-              style={{ backgroundColor: showClues ? 'var(--accent)' : 'var(--text-muted)' }}
-              aria-hidden="true"
-            />
-            <span>Manh mối</span>
-          </button>
-        )}
+        {viewMode === 'session' && currentSession?.mode === 'exam' &&
+          currentSession.status === 'submitted' && !currentSession.id.startsWith('practice:') &&
+          activeItem && !activeItem.isLocked && (
+            <ExamInsights key={currentSession.id} session={currentSession.id} item={activeItem.sessionItemId} />
+          )}
+        <StudyTools compact={!isDesktop && !isStrictExam} key={isDesktop ? 'desktop' : 'mobile'}>
+          {!isStrictExam && hasCluesAvailable && (
+            <button
+              type="button"
+              aria-pressed={showClues}
+              onClick={onToggleClues}
+              className={`ghost-btn min-h-12 md:h-8 md:min-h-8 ${showClues ? 'is-active' : ''}`}
+              title="Bật/tắt manh mối (H)"
+            >
+              <span
+                className="inline-block h-1.5 w-1.5 rounded-full"
+                style={{ backgroundColor: showClues ? 'var(--accent)' : 'var(--text-muted)' }}
+                aria-hidden="true"
+              />
+              <span>Manh mối</span>
+            </button>
+          )}
 
-        {!isStrictExam && isDesktop && (
-          <button
-            type="button"
-            aria-pressed={splitOpen && rightTab === 'pdf'}
-            onClick={onToggleSplitPane}
-            className={`ghost-btn min-h-12 md:h-8 md:min-h-8 ${splitOpen ? 'is-active' : ''}`}
-            title="Chia đôi / Sách PDF (Ctrl+\)"
-          >
-            <Columns2 size={14} aria-hidden="true" />
-            <span>Chia đôi</span>
-          </button>
-        )}
+          {!isStrictExam && isDesktop && !(viewMode === 'session' && activeItem?.isLocked) && (
+            <button
+              type="button"
+              aria-pressed={splitOpen && rightTab === 'pdf'}
+              onClick={onToggleSplitPane}
+              className={`ghost-btn min-h-12 md:h-8 md:min-h-8 ${splitOpen ? 'is-active' : ''}`}
+              title="Chia đôi / Sách PDF (Ctrl+\)"
+            >
+              <Columns2 size={14} aria-hidden="true" />
+              <span>{wide ? 'Chia đôi' : 'Mở nguồn'}</span>
+            </button>
+          )}
 
-        {!isStrictExam && !isDesktop && hasMobileBooks && (
-          <button
-            type="button"
-            onClick={onOpenMobilePdf}
-            className="ghost-btn min-h-12"
-          >
-            <BookOpen size={14} aria-hidden="true" />
-            <span>PDF</span>
-          </button>
-        )}
+          {!isStrictExam && !isDesktop && hasMobileBooks && !(viewMode === 'session' && activeItem?.isLocked) && (
+            <button
+              type="button"
+              onClick={onOpenMobilePdf}
+              className="ghost-btn min-h-12"
+            >
+              <BookOpen size={14} aria-hidden="true" />
+              <span>PDF</span>
+            </button>
+          )}
 
-        {!isStrictExam && (
-          <button
-            type="button"
-            onClick={onOpenInlineClozeFromQuestion}
-            className="ghost-btn min-h-12 md:h-8 md:min-h-8"
-            title="Tạo thẻ Cloze (C)"
-          >
-            <Layers size={14} aria-hidden="true" />
-            <span className="sr-only md:not-sr-only">Tạo Cloze</span>
-          </button>
-        )}
+          {!isStrictExam && (
+            <button
+              type="button"
+              disabled={isSessionBusy || (viewMode === 'session' ? !activeItem || activeItem.isLocked : !previewDetail)}
+              onClick={onOpenInlineClozeFromQuestion}
+              className="ghost-btn min-h-12 md:h-8 md:min-h-8"
+              title="Tạo thẻ Cloze (C)"
+            >
+              <Layers size={14} aria-hidden="true" />
+              <span className="sr-only md:not-sr-only">Tạo Cloze</span>
+            </button>
+          )}
 
-        {viewMode === 'session' && currentSession && activeItem && !activeItem.isLocked && (
-          <>
-            {currentSession.mode === 'tutor' &&
-              (currentSession.status === 'inProgress' || currentSession.status === 'paused') && (
+          {viewMode === 'session' && currentSession && activeItem && (
+            <>
+              {currentSession.mode === 'tutor' &&
+                (currentSession.status === 'inProgress' || currentSession.status === 'paused') && (
+                  <button
+                    type="button"
+                    disabled={isSessionBusy}
+                    title={currentSession.status === 'paused' ? 'Tiếp tục' : 'Tạm dừng'}
+                    onClick={onPauseOrResumeTutor}
+                    className="ghost-btn min-h-12 md:h-8 md:min-h-8"
+                  >
+                    {currentSession.status === 'paused' ? (
+                      <>
+                        <Play size={14} aria-hidden="true" />
+                        <span className="sr-only md:not-sr-only">Tiếp tục</span>
+                      </>
+                    ) : (
+                      <>
+                        <Pause size={14} aria-hidden="true" />
+                        <span className="sr-only md:not-sr-only">Tạm dừng</span>
+                      </>
+                    )}
+                  </button>
+                )}
+
+              {currentSession.status === 'inProgress' && (
                 <button
                   type="button"
                   disabled={isSessionBusy}
-                  title={currentSession.status === 'paused' ? 'Tiếp tục' : 'Tạm dừng'}
-                  onClick={onPauseOrResumeTutor}
-                  className="ghost-btn min-h-12 md:h-8 md:min-h-8"
+                  onClick={onFinishSession}
+                  className="secondary-btn min-h-12 md:h-8 md:min-h-8"
                 >
-                  {currentSession.status === 'paused' ? (
-                    <>
-                      <Play size={14} aria-hidden="true" />
-                      <span className="sr-only md:not-sr-only">Tiếp tục</span>
-                    </>
-                  ) : (
-                    <>
-                      <Pause size={14} aria-hidden="true" />
-                      <span className="sr-only md:not-sr-only">Tạm dừng</span>
-                    </>
-                  )}
+                  <span>{currentSession.mode === 'exam' ? 'Nộp bài thi' : 'Kết thúc'}</span>
                 </button>
               )}
-
-            {currentSession.status === 'inProgress' && (
-              <button
-                type="button"
-                disabled={isSessionBusy}
-                onClick={onFinishSession}
-                className="secondary-btn min-h-12 md:h-8 md:min-h-8"
-              >
-                <span>{currentSession.mode === 'exam' ? 'Nộp bài thi' : 'Kết thúc'}</span>
-              </button>
-            )}
-          </>
-        )}
+            </>
+          )}
+        </StudyTools>
       </div>
     </div>
   );

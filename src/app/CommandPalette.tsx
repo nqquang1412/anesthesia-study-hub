@@ -1,10 +1,10 @@
 import {
+  type LucideIcon,
   BookOpen,
   Layers,
-  LayoutGrid,
+  Delete,
   Moon,
   Search,
-  Settings,
   Stethoscope,
   Sun,
   Type,
@@ -13,7 +13,9 @@ import {
 import { type KeyboardEvent as ReactKeyboardEvent, useEffect, useMemo, useRef, useState } from 'react';
 import { ashApi, type FtsSearchHit, type LibraryBook } from '../lib/tauriApi';
 import { CrossBookPanel, useCrossBook, type OpenPage } from './CrossBookSearch';
-import { type AppSection } from './AppShell';
+import { bookEditions } from '../lib/bookEditions';
+import { useModal } from './useModal';
+import { PRIMARY_NAV_ITEMS, type AppSection } from './AppShell';
 
 export interface CommandPaletteProps {
   isOpen: boolean;
@@ -31,6 +33,7 @@ export interface CommandPaletteProps {
 }
 
 interface PaletteItem {
+  icon: LucideIcon;
   id: string;
   group: 'Sách PDF' | 'Câu hỏi' | 'Thẻ ghi nhớ' | 'Điều hướng' | 'Chế độ';
   title: string;
@@ -63,7 +66,9 @@ export function CommandPalette({
   serifReading,
   onOpenContentSettings,
 }: CommandPaletteProps) {
-  const dialogRef = useRef<HTMLDialogElement | null>(null);
+  const dialogRef = useModal(isOpen);
+  const [booksError, setBooksError] = useState(false);
+  const [retry, setRetry] = useState(0);
   const inputRef = useRef<HTMLInputElement | null>(null);
   const pressedOutsideRef = useRef<boolean>(false);
   const ftsSeqRef = useRef<number>(0);
@@ -88,37 +93,12 @@ export function CommandPalette({
   };
 
   useEffect(() => {
-    const dialog = dialogRef.current;
-    if (!dialog) {
-      return;
-    }
-
-    if (isOpen) {
-      setComposingState(false);
-      setQuery('');
-      setFtsHits([]);
-      setSearchError(null);
-      setActiveIndex(0);
-      if (!dialog.open) {
-        if (typeof dialog.showModal === 'function') {
-          dialog.showModal();
-        } else {
-          dialog.setAttribute('open', '');
-        }
-      }
-      requestAnimationFrame(() => {
-        inputRef.current?.focus();
-      });
-    } else {
-      setComposingState(false);
-      if (dialog.open) {
-        if (typeof dialog.close === 'function') {
-          dialog.close();
-        } else {
-          dialog.removeAttribute('open');
-        }
-      }
-    }
+    setComposingState(false);
+    if (!isOpen) return;
+    setQuery('');
+    setFtsHits([]);
+    setSearchError(null);
+    setActiveIndex(0);
   }, [isOpen]);
 
   useEffect(() => {
@@ -133,6 +113,8 @@ export function CommandPalette({
       }).catch(() => {});
     }
     setIsLoadingBooks(true);
+    setBooksError(false);
+    setBooks([]);
     ashApi
       .libraryListBooks()
       .then((list) => {
@@ -140,9 +122,9 @@ export function CommandPalette({
           setBooks(list);
         }
       })
-      .catch((err) => {
+      .catch(() => {
         if (!cancelled) {
-          setSearchError(String(err));
+          setBooksError(true);
         }
       })
       .finally(() => {
@@ -154,7 +136,7 @@ export function CommandPalette({
     return () => {
       cancelled = true;
     };
-  }, [isOpen]);
+  }, [isOpen, retry]);
 
   useEffect(() => {
     if (!isOpen) {
@@ -170,6 +152,7 @@ export function CommandPalette({
     }
 
     const reqSeq = ++ftsSeqRef.current;
+    setFtsHits([]);
     setIsSearchingFts(true);
     setSearchError(null);
 
@@ -194,13 +177,14 @@ export function CommandPalette({
       ftsSeqRef.current++;
       window.clearTimeout(timer);
     };
-  }, [isOpen, query, isComposing, inBooks]);
+  }, [isOpen, query, isComposing, inBooks, retry]);
 
   const items = useMemo<PaletteItem[]>(() => {
     const trimmed = query.trim();
     const foldedQuery = foldVietnameseClient(trimmed);
     const result: PaletteItem[] = [];
 
+    const editions = bookEditions(books);
     const matchedBookIds = new Set<string>();
     for (const book of books) {
       const searchable = foldVietnameseClient(
@@ -211,8 +195,9 @@ export function CommandPalette({
         result.push({
           id: `book:${book.id}`,
           group: 'Sách PDF',
+          icon: BookOpen,
           title: book.title,
-          subtitle: book.authors || undefined,
+          subtitle: [editions.get(book.id), book.authors].filter(Boolean).join(' · '),
           meta: `${book.pageCount} trang`,
           run: () => onOpenBook(book.id),
         });
@@ -227,6 +212,7 @@ export function CommandPalette({
           result.push({
             id: `fts-book:${hit.entity_id}`,
             group: 'Sách PDF',
+            icon: BookOpen,
             title: hit.title_nfc || knownBook?.title || hit.entity_id,
             subtitle: hit.snippet || knownBook?.authors || undefined,
             meta: knownBook ? `${knownBook.pageCount} trang` : 'Sách PDF',
@@ -242,6 +228,7 @@ export function CommandPalette({
           result.push({
             id: `qbank:${hit.entity_id}`,
             group: 'Câu hỏi',
+            icon: Stethoscope,
             title: hit.title_nfc || `Câu hỏi #${questionId}`,
             subtitle: hit.snippet || undefined,
             meta: `#${questionId}`,
@@ -255,6 +242,7 @@ export function CommandPalette({
         result.push({
           id: `flashcard:${hit.entity_id}`,
           group: 'Thẻ ghi nhớ',
+          icon: Layers,
           title: hit.title_nfc || 'Thẻ ghi nhớ',
           subtitle: hit.snippet || undefined,
           meta: 'Thẻ',
@@ -265,56 +253,18 @@ export function CommandPalette({
     }
 
     const staticItems: PaletteItem[] = [
-      {
-        id: 'nav:dashboard',
+      ...PRIMARY_NAV_ITEMS.map(({ id, title, subtitle, meta, icon }): PaletteItem => ({
+        icon,
+        id: 'nav:' + id,
         group: 'Điều hướng',
-        title: 'Tổng quan học tập',
-        subtitle: 'Lịch ôn tập và tiến độ theo chuyên đề',
-        meta: 'Tổng quan',
-        run: () => onSelectSection('dashboard'),
-      },
-      {
-        id: 'nav:workbench',
-        group: 'Điều hướng',
-        title: 'Luyện câu hỏi',
-        subtitle: 'Luyện tập, thi thử và tra cứu giáo trình',
-        meta: 'Bàn học',
-        run: () => onSelectSection('workbench'),
-      },
-      {
-        id: 'nav:library',
-        group: 'Điều hướng',
-        title: 'Thư viện PDF',
-        subtitle: 'Mở tủ sách, đọc đa trang và ghi chú lề',
-        meta: 'Thư viện',
-        run: () => onSelectSection('library'),
-      },
-      {
-        id: 'nav:flashcards',
-        group: 'Điều hướng',
-        title: 'Thẻ ghi nhớ',
-        subtitle: 'Tạo thẻ và ôn tập theo lịch',
-        meta: 'Thẻ',
-        run: () => onSelectSection('flashcards'),
-      },
-      {
-        id: 'nav:resources',
-        group: 'Điều hướng',
-        title: 'OSCE & Sổ tay',
-        subtitle: 'Lưu đồ, công thức, thang điểm và thuốc',
-        meta: 'Học liệu',
-        run: () => onSelectSection('resources'),
-      },
-      {
-        id: 'nav:settings',
-        group: 'Điều hướng',
-        title: 'Cài đặt & Đồng bộ',
-        subtitle: 'Giao diện đọc, nhập bộ đề, sao lưu và Google Drive',
-        meta: 'Cài đặt',
-        run: () => onSelectSection('settings'),
-      },
+        title,
+        subtitle,
+        meta,
+        run: () => onSelectSection(id),
+      })),
       {
         id: 'mode:theme',
+        icon: theme === 'dark' ? Sun : Moon,
         group: 'Chế độ',
         title:
           theme === 'dark'
@@ -325,6 +275,7 @@ export function CommandPalette({
       },
       {
         id: 'mode:serif',
+        icon: Type,
         group: 'Chế độ',
         title: serifReading ? 'Chuyển kiểu chữ đọc sang Sans' : 'Chuyển kiểu chữ đọc sang Serif',
         meta: serifReading ? 'Serif' : 'Sans',
@@ -362,8 +313,29 @@ export function CommandPalette({
     setActiveIndex(0);
   }, [items.length, query]);
 
+  useEffect(() => {
+    if (isOpen && !inBooks && document.activeElement === inputRef.current) {
+      document.getElementById('cmd-result-' + activeIndex)?.scrollIntoView?.({ block: 'nearest' });
+    }
+  }, [activeIndex, isOpen, inBooks]);
+  const busy = isLoadingBooks || isSearchingFts || pdf.busy;
+  const count = inBooks ? pdf.hits.length : items.length + Math.min(3, pdf.hits.length);
+  const pdfTarget = pdf.current && !pdf.busy && !pdf.opening;
+  const hasTarget = (!inBooks && items.length > 0) || Boolean(pdfTarget);
+  const error = booksError ? 'Không tải được danh sách sách PDF.' : searchError;
+  const wasPreview = useRef(false);
+  useEffect(() => {
+    if (isOpen && pdf.detail && !wasPreview.current) {
+      dialogRef.current?.querySelector<HTMLElement>('.cb-back')?.focus();
+    } else if (isOpen && !pdf.detail && wasPreview.current) {
+      const row = dialogRef.current?.querySelector<HTMLElement>('.cb-hit[aria-selected=true]');
+      (row ?? inputRef.current)?.focus();
+    }
+    wasPreview.current = pdf.detail;
+  }, [pdf.detail, isOpen, dialogRef]);
+
   const executeItem = (item: PaletteItem | undefined) => {
-    if (!item) {
+    if (!item || composingRef.current || isComposing) {
       return;
     }
     item.run();
@@ -372,6 +344,7 @@ export function CommandPalette({
 
   const handleKeyDown = (event: ReactKeyboardEvent<HTMLInputElement>) => {
     if (composingRef.current || isComposing || event.nativeEvent.isComposing || event.keyCode === 229) {
+      if (event.key === 'Escape') event.preventDefault();
       return;
     }
     if (!inBooks && pdf.current && !items.length && ['ArrowDown', 'ArrowUp'].includes(event.key)) {
@@ -379,6 +352,7 @@ export function CommandPalette({
       pdf.setExpanded(true);
       return;
     }
+    if (event.key === 'Enter' && !hasTarget) return;
     if (inBooks && pdf.navigate(event.key)) { event.preventDefault(); return; }
     if (inBooks && event.key !== 'Escape') return;
     if (!items.length && event.key === 'Enter' && pdf.current) {
@@ -419,6 +393,7 @@ export function CommandPalette({
   return (
     <dialog
       ref={dialogRef}
+      data-palette
       className={inBooks ? 'cmd-dialog cb-expanded' : 'cmd-dialog'}
       aria-labelledby="cmdDialogTitle"
       onCancel={(event) => {
@@ -429,10 +404,10 @@ export function CommandPalette({
         event.preventDefault();
         if (!pdf.back()) onClose();
       }}
-      onClose={() => {
-        if (isOpen) {
-          onClose();
-        }
+      onKeyDown={event => {
+        if (event.key !== 'Escape' || event.defaultPrevented) return;
+        event.preventDefault();
+        if (!composingRef.current && !event.nativeEvent.isComposing && event.keyCode !== 229 && !pdf.back()) onClose();
       }}
       onPointerDown={(event) => {
         pressedOutsideRef.current = isOutsideDialog(event.clientX, event.clientY);
@@ -445,7 +420,7 @@ export function CommandPalette({
       }}
     >
       <div
-        className="flex items-center gap-3 border-b px-4 py-3"
+        className="cmd-search flex items-center gap-2 border-b px-3 py-2"
         style={{ borderColor: 'var(--border)' }}
       >
         <Search size={16} style={{ color: 'var(--text-muted)' }} aria-hidden="true" />
@@ -453,8 +428,21 @@ export function CommandPalette({
           ref={inputRef}
           id="cmdSearchInput"
           type="search"
+          data-initial-focus
+          role="combobox"
+          aria-autocomplete="list"
+          aria-expanded="true"
+          aria-controls={inBooks ? 'cb-results' : 'cmd-results'}
+          aria-activedescendant={inBooks
+            ? pdf.current ? 'cb-result-' + pdf.hits.indexOf(pdf.current) : undefined
+            : items[activeIndex] ? 'cmd-result-' + activeIndex : undefined}
           value={query}
-          onChange={(e) => setQuery(e.target.value)}
+          onChange={(e) => {
+            ftsSeqRef.current++;
+            setFtsHits([]);
+            setActiveIndex(0);
+            setQuery(e.target.value);
+          }}
           onCompositionStart={() => setComposingState(true)}
           onCompositionEnd={() => setComposingState(false)}
           onKeyDown={handleKeyDown}
@@ -466,78 +454,62 @@ export function CommandPalette({
         <span id="cmdDialogTitle" className="sr-only">
           Bảng lệnh tìm nhanh
         </span>
+        {query && (
+          <button
+            type="button"
+            className="icon-btn"
+            aria-label="Xóa truy vấn"
+            title="Xóa truy vấn"
+            onClick={() => {
+              setQuery('');
+              setComposingState(false);
+              inputRef.current?.focus();
+            }}
+          >
+            <Delete size={18} aria-hidden="true" />
+          </button>
+        )}
         <button
           type="button"
           onClick={onClose}
-          className="inline-flex min-h-12 min-w-12 items-center justify-center rounded-lg border text-xs font-medium md:min-h-9 md:min-w-9"
-          style={{
-            borderColor: 'var(--border)',
-            backgroundColor: 'var(--bg-raised)',
-            color: 'var(--text-muted)',
-          }}
+          className="icon-btn"
+          title="Đóng bảng lệnh nhanh"
           aria-label="Đóng bảng lệnh nhanh"
         >
-          <X size={15} aria-hidden="true" />
+          <X size={18} aria-hidden="true" />
         </button>
       </div>
 
-      {pdf.active && <CrossBookPanel model={pdf} books={books} />}
-      {!inBooks && <>
-      <div
-        className="flex items-center justify-between border-b px-4 py-1.5 text-xs"
-        style={{
-          borderColor: 'var(--border)',
-          color: 'var(--text-muted)',
-          backgroundColor: 'var(--bg-recessed)',
-        }}
-      >
-        <span>
-          {isLoadingBooks || isSearchingFts
-            ? 'Đang tìm học liệu...'
-            : `${items.length + Math.min(3, pdf.hits.length)} kết quả`}
+      <div className="cmd-meta">
+        <span role="status" aria-atomic="true" aria-busy={busy}>
+          {busy ? 'Đang tìm học liệu…' : count.toLocaleString('vi-VN') + ' kết quả'}
         </span>
         <span className="hidden tabular-nums font-mono md:inline">
-          {isComposing ? 'Đang gõ IME' : 'Enter để mở · Esc để đóng'}
+          {isComposing ? 'Đang gõ IME' : hasTarget ? 'Enter để mở · Esc để đóng' : 'Esc để đóng'}
         </span>
       </div>
-
-      {searchError && (
-        <div
-          className="border-b px-4 py-2 text-xs"
-          style={{ borderColor: 'var(--border)', color: 'var(--danger)' }}
-        >
-          {searchError}
+      {pdf.active && <CrossBookPanel model={pdf} books={books} />}
+      {!inBooks && <>
+      {error && (
+        <div className="cmd-error">
+          <span role="alert">{error}</span>
+          <button type="button" className="secondary-btn" onClick={() => {
+            setRetry(n => n + 1);
+            inputRef.current?.focus();
+          }}>Thử lại</button>
         </div>
       )}
-
-      <div className="cmd-list" role="listbox" aria-label="Kết quả tìm nhanh">
+      <div className="cmd-list" id="cmd-results" role="listbox" aria-label="Kết quả tìm nhanh">
         {items.length > 0 ? (
           items.map((item, idx) => {
             const isSelected = idx === activeIndex;
-            const icon =
-              item.group === 'Sách PDF' ? (
-                <BookOpen size={15} style={{ color: 'var(--accent)' }} aria-hidden="true" />
-              ) : item.group === 'Câu hỏi' ? (
-                <Stethoscope size={15} style={{ color: 'var(--info)' }} aria-hidden="true" />
-              ) : item.group === 'Thẻ ghi nhớ' ? (
-                <Layers size={15} style={{ color: 'var(--accent)' }} aria-hidden="true" />
-              ) : item.id === 'nav:dashboard' ? (
-                <LayoutGrid size={15} style={{ color: 'var(--accent)' }} aria-hidden="true" />
-              ) : item.id === 'mode:theme' ? (
-                theme === 'dark' ? (
-                  <Moon size={15} style={{ color: 'var(--text-muted)' }} aria-hidden="true" />
-                ) : (
-                  <Sun size={15} style={{ color: 'var(--text-muted)' }} aria-hidden="true" />
-                )
-              ) : item.id === 'mode:serif' ? (
-                <Type size={15} style={{ color: 'var(--text-muted)' }} aria-hidden="true" />
-              ) : (
-                <Settings size={15} style={{ color: 'var(--text-muted)' }} aria-hidden="true" />
-              );
-
+            const Icon = item.icon;
             return (
               <button
                 key={item.id}
+                id={'cmd-result-' + idx}
+                tabIndex={isSelected ? 0 : -1}
+                onFocus={() => setActiveIndex(idx)}
                 type="button"
                 role="option"
                 aria-selected={isSelected}
@@ -546,10 +518,10 @@ export function CommandPalette({
                 className={`cmd-row ${isSelected ? 'is-active' : ''}`}
               >
                 <div className="flex min-w-0 flex-1 items-start gap-3">
-                  <span className="mt-0.5 shrink-0">{icon}</span>
+                  <Icon size={18} className="mt-0.5 shrink-0" aria-hidden="true" />
                   <div className="min-w-0 flex-1">
                     <div
-                      className="truncate text-sm font-medium"
+                      className="text-sm font-medium"
                       style={{ color: 'var(--text-primary)' }}
                     >
                       {item.title}
@@ -567,7 +539,7 @@ export function CommandPalette({
               </button>
             );
           })
-        ) : pdf.hits.length || pdf.busy ? null : (
+        ) : pdf.hits.length || busy || error || isComposing ? null : (
           <div className="flex flex-col items-center gap-4 px-4 py-8 text-center text-sm" style={{ color: 'var(--text-secondary)' }}>
             <p className="m-0">
               {learningItemCount === 0 && books.length === 0

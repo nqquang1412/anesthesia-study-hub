@@ -1,5 +1,9 @@
+import { useRef, useState } from 'react';
+import { usePaneWidth } from '../../app/layout';
+import { useModal } from '../../app/useModal';
 import {
   ArrowLeft,
+  Ellipsis,
   Bookmark,
   ChevronLeft,
   ChevronRight,
@@ -39,8 +43,10 @@ export function clampScale(scale: number): number {
 }
 
 export interface PdfReaderToolbarProps {
-  compact: boolean;
   toolbarLeftSlot: ReactNode;
+  extraAction?: ReactNode;
+  imageAction?: ReactNode;
+  readOnly?: boolean;
   navBackStack: NavHistoryEntry[];
   visiblePage: number;
   pageCount: number;
@@ -74,8 +80,10 @@ export interface PdfReaderToolbarProps {
 }
 
 export function PdfReaderToolbar({
-  compact,
   toolbarLeftSlot,
+  extraAction,
+  imageAction,
+  readOnly = false,
   navBackStack,
   visiblePage,
   pageCount,
@@ -107,41 +115,164 @@ export function PdfReaderToolbar({
   onRemoveBookmark,
   onCloseBookmarkPopover,
 }: PdfReaderToolbarProps) {
-  return (
-    <>
-      {/* Reader Toolbar */}
-      <div
-        role="group"
-        aria-label="Công cụ đọc PDF"
-        className={`pdf-toolbar flex flex-wrap items-center justify-between gap-2 border-b ${compact ? 'px-3 py-2' : 'px-4 py-2.5'}`}
+  const [more, setMore] = useState(false);
+  const popup = useModal(more);
+  const toolbar = useRef<HTMLDivElement>(null);
+  const width = usePaneWidth(toolbar, true);
+  // Tính cả nút lịch sử xuất hiện sau khi tìm kiếm hoặc theo liên kết.
+  const small = width > 0 && width < (toolbarLeftSlot ? 594 : 490);
+  const historyInMenu = readOnly || small || (width > 0 && width < (toolbarLeftSlot ? 660 : 550));
+  const back = navBackStack.length > 0 && (
+    <button
+      type="button"
+      data-testid="pdf-nav-back-btn"
+      onClick={() => { setMore(false); onNavBack(); }}
+      aria-label={`Quay lại trang ${navBackStack[navBackStack.length - 1].pageIndex + 1}`}
+      title="Quay lại vị trí trước (Alt+←)"
+      className="inline-flex min-h-12 min-w-12 items-center gap-1 rounded-lg border px-2 text-xs font-medium md:min-h-9 md:min-w-0"
+      style={{
+        backgroundColor: 'var(--bg-card)',
+        borderColor: 'var(--border)',
+        color: 'var(--text-primary)',
+      }}
+    >
+      <ArrowLeft size={14} aria-hidden="true" />
+      <span className="font-mono tabular-nums">
+        Tr. {navBackStack[navBackStack.length - 1].pageIndex + 1}
+      </span>
+    </button>
+  );
+  const zoom = (
+    <div
+      className="pdf-zoom flex items-center gap-1"
+      title="Giữ Ctrl + lăn chuột để phóng to/thu nhỏ"
+    >
+      <button
+        type="button"
+        disabled={scalePermille <= MIN_SCALE_PERMILLE}
+        onClick={() => onChangeScale(scalePermille - SCALE_STEP_PERMILLE)}
+        aria-label="Thu nhỏ trang"
+        title="Thu nhỏ (Ctrl + -) · Giữ Ctrl + lăn chuột"
+        className="inline-flex min-h-12 min-w-12 items-center justify-center rounded-lg border px-2 disabled:opacity-40 md:min-h-9 md:min-w-9"
         style={{
+          backgroundColor: 'var(--bg-card)',
           borderColor: 'var(--border)',
-          backgroundColor: 'var(--bg-recessed)',
+          color: 'var(--text-secondary)',
         }}
       >
-        {/* Page navigation + jump */}
-        <div className="pdf-navigation flex flex-wrap items-center gap-1.5">
+        <ZoomOut size={15} aria-hidden="true" />
+      </button>
+
+      <select
+        className="pdf-zoom-select font-mono tabular-nums"
+        aria-label="Tỷ lệ thu phóng PDF"
+        value={scalePermille}
+        onChange={(event) => onChangeScale(Number(event.target.value))}
+      >
+        {(scalePermille - MIN_SCALE_PERMILLE) % SCALE_STEP_PERMILLE !== 0 && (
+          <option value={scalePermille}>{Math.round(scalePermille / 10)}%</option>
+        )}
+        {Array.from(
+          { length: (MAX_SCALE_PERMILLE - MIN_SCALE_PERMILLE) / SCALE_STEP_PERMILLE + 1 },
+          (_, index) => MIN_SCALE_PERMILLE + index * SCALE_STEP_PERMILLE,
+        ).map((scale) => (
+          <option key={scale} value={scale}>{scale / 10}%</option>
+        ))}
+      </select>
+      {ZOOM_PRESETS.map((preset) => {
+        const active = scalePermille === preset;
+        return (
+          <button
+            key={preset}
+            type="button"
+            data-zoom-preset={preset}
+            onClick={() => onChangeScale(preset)}
+            aria-pressed={active}
+            className="font-mono tabular-nums min-h-12 min-w-12 rounded-lg border px-2.5 text-xs font-medium md:min-h-9 md:min-w-0"
+            style={{
+              backgroundColor: active ? 'var(--active-pill-bg)' : 'var(--bg-card)',
+              background: active ? 'var(--active-pill-bg)' : undefined,
+              borderColor: active ? 'var(--accent)' : 'var(--border)',
+              color: active ? 'var(--text-primary)' : 'var(--text-secondary)',
+            }}
+          >
+            {preset / 10}%
+          </button>
+        );
+      })}
+
+      <button
+        type="button"
+        disabled={scalePermille >= MAX_SCALE_PERMILLE}
+        onClick={() => onChangeScale(scalePermille + SCALE_STEP_PERMILLE)}
+        aria-label="Phóng to trang"
+        title="Phóng to (Ctrl + +) · Giữ Ctrl + lăn chuột"
+        className="inline-flex min-h-12 min-w-12 items-center justify-center rounded-lg border px-2 disabled:opacity-40 md:min-h-9 md:min-w-9"
+        style={{
+          backgroundColor: 'var(--bg-card)',
+          borderColor: 'var(--border)',
+          color: 'var(--text-secondary)',
+        }}
+      >
+        <ZoomIn size={15} aria-hidden="true" />
+      </button>
+
+      {!(ZOOM_PRESETS as readonly number[]).includes(scalePermille) && (
+        <button
+          type="button"
+          data-testid="pdf-custom-zoom-badge"
+          onClick={() => onChangeScale(1000)}
+          title="Bấm để về 100% (Ctrl+0) · Giữ Ctrl + lăn chuột"
+          className="font-mono tabular-nums min-h-12 rounded-lg border px-2 text-xs font-medium md:min-h-9"
+          style={{
+            background: 'var(--active-pill-bg)',
+            borderColor: 'var(--accent)',
+            color: 'var(--text-primary)',
+          }}
+        >
+          {Math.round(scalePermille / 10)}%
+        </button>
+      )}
+
+      {scalePermille >= QUAD_TILE_THRESHOLD_PERMILLE && (
+        <span
+          className="font-mono tabular-nums hidden rounded px-1.5 py-0.5 text-[11px] font-medium lg:inline-block"
+          style={{
+            backgroundColor: 'var(--accent-soft)',
+            color: 'var(--accent)',
+          }}
+        >
+          Quad 2×2
+        </span>
+      )}
+    </div>
+
+  );
+  const search = (
+    <button
+      type="button"
+      data-testid="pdf-search-toggle"
+      onClick={() => { setMore(false); onToggleSearch(); }}
+      aria-pressed={searchOpen}
+      aria-label="Tìm trong sách (Ctrl+F)"
+      className="inline-flex min-h-12 min-w-12 items-center justify-center gap-1.5 rounded-lg border px-2.5 text-xs font-medium md:min-h-9 md:min-w-0"
+      style={{
+        backgroundColor: searchOpen ? 'var(--bg-raised)' : 'var(--bg-card)',
+        borderColor: searchOpen ? 'var(--accent)' : 'var(--border)',
+        color: searchOpen ? 'var(--text-primary)' : 'var(--text-secondary)',
+      }}
+    >
+      <Search size={14} aria-hidden="true" />
+      {small ? 'Tìm trong sách' : null}
+    </button>
+  );
+
+  return (
+    <>
+      <div role="group" aria-label="Công cụ đọc PDF" ref={toolbar} className="pdf-toolbar">
+        <div className="pdf-navigation">
           {toolbarLeftSlot}
-          {navBackStack.length > 0 && (
-            <button
-              type="button"
-              data-testid="pdf-nav-back-btn"
-              onClick={onNavBack}
-              aria-label={`Quay lại trang ${navBackStack[navBackStack.length - 1].pageIndex + 1}`}
-              title="Quay lại vị trí trước (Alt+←)"
-              className="inline-flex min-h-12 min-w-12 items-center gap-1 rounded-lg border px-2 text-xs font-medium md:min-h-9 md:min-w-0"
-              style={{
-                backgroundColor: 'var(--bg-card)',
-                borderColor: 'var(--border)',
-                color: 'var(--text-primary)',
-              }}
-            >
-              <ArrowLeft size={14} aria-hidden="true" />
-              <span className="font-mono tabular-nums">
-                Tr. {navBackStack[navBackStack.length - 1].pageIndex + 1}
-              </span>
-            </button>
-          )}
+          {!historyInMenu && back}
           <button
             type="button"
             disabled={visiblePage <= 0}
@@ -184,7 +315,7 @@ export function PdfReaderToolbar({
               className="font-mono tabular-nums min-h-12 w-16 rounded-lg border px-2 text-center text-xs outline-none md:min-h-9"
               style={{
                 backgroundColor: 'var(--bg-card)',
-                borderColor: 'var(--border-strong)',
+                borderColor: 'var(--text-muted)',
                 color: 'var(--text-primary)',
               }}
             />
@@ -215,171 +346,97 @@ export function PdfReaderToolbar({
           </button>
         </div>
 
-        {/* Zoom + Bookmark + Ctrl+F */}
-        <div className="pdf-actions flex flex-wrap items-center gap-1.5">
-          <div
-            className="pdf-zoom flex items-center gap-1"
-            title="Giữ Ctrl + lăn chuột để phóng to/thu nhỏ"
-          >
-            <button
-              type="button"
-              disabled={scalePermille <= MIN_SCALE_PERMILLE}
-              onClick={() => onChangeScale(scalePermille - SCALE_STEP_PERMILLE)}
-              aria-label="Thu nhỏ trang"
-              title="Thu nhỏ (Ctrl + -) · Giữ Ctrl + lăn chuột"
-              className="inline-flex min-h-12 min-w-12 items-center justify-center rounded-lg border px-2 disabled:opacity-40 md:min-h-9 md:min-w-9"
-              style={{
-                backgroundColor: 'var(--bg-card)',
-                borderColor: 'var(--border)',
-                color: 'var(--text-secondary)',
-              }}
-            >
-              <ZoomOut size={15} aria-hidden="true" />
-            </button>
-
-            <select
-              className="pdf-zoom-select font-mono tabular-nums"
-              aria-label="Tỷ lệ thu phóng PDF"
-              value={scalePermille}
-              onChange={(event) => onChangeScale(Number(event.target.value))}
-            >
-              {(scalePermille - MIN_SCALE_PERMILLE) % SCALE_STEP_PERMILLE !== 0 && (
-                <option value={scalePermille}>{Math.round(scalePermille / 10)}%</option>
-              )}
-              {Array.from(
-                { length: (MAX_SCALE_PERMILLE - MIN_SCALE_PERMILLE) / SCALE_STEP_PERMILLE + 1 },
-                (_, index) => MIN_SCALE_PERMILLE + index * SCALE_STEP_PERMILLE,
-              ).map((scale) => (
-                <option key={scale} value={scale}>{scale / 10}%</option>
-              ))}
-            </select>
-            {ZOOM_PRESETS.map((preset) => {
-              const active = scalePermille === preset;
-              return (
-                <button
-                  key={preset}
-                  type="button"
-                  data-zoom-preset={preset}
-                  onClick={() => onChangeScale(preset)}
-                  aria-pressed={active}
-                  className="font-mono tabular-nums min-h-12 min-w-12 rounded-lg border px-2.5 text-xs font-medium md:min-h-9 md:min-w-0"
-                  style={{
-                    backgroundColor: active ? 'var(--active-pill-bg)' : 'var(--bg-card)',
-                    background: active ? 'var(--active-pill-bg)' : undefined,
-                    borderColor: active ? 'var(--active-pill-border)' : 'var(--border)',
-                    color: active ? 'var(--text-primary)' : 'var(--text-secondary)',
-                  }}
-                >
-                  {preset / 10}%
-                </button>
-              );
-            })}
-
-            <button
-              type="button"
-              disabled={scalePermille >= MAX_SCALE_PERMILLE}
-              onClick={() => onChangeScale(scalePermille + SCALE_STEP_PERMILLE)}
-              aria-label="Phóng to trang"
-              title="Phóng to (Ctrl + +) · Giữ Ctrl + lăn chuột"
-              className="inline-flex min-h-12 min-w-12 items-center justify-center rounded-lg border px-2 disabled:opacity-40 md:min-h-9 md:min-w-9"
-              style={{
-                backgroundColor: 'var(--bg-card)',
-                borderColor: 'var(--border)',
-                color: 'var(--text-secondary)',
-              }}
-            >
-              <ZoomIn size={15} aria-hidden="true" />
-            </button>
-
-            {!(ZOOM_PRESETS as readonly number[]).includes(scalePermille) && (
-              <button
-                type="button"
-                data-testid="pdf-custom-zoom-badge"
-                onClick={() => onChangeScale(1000)}
-                title="Bấm để về 100% (Ctrl+0) · Giữ Ctrl + lăn chuột"
-                className="font-mono tabular-nums min-h-12 rounded-lg border px-2 text-xs font-medium md:min-h-9"
-                style={{
-                  background: 'var(--active-pill-bg)',
-                  borderColor: 'var(--active-pill-border)',
-                  color: 'var(--text-primary)',
-                }}
-              >
-                {Math.round(scalePermille / 10)}%
+        <div className="pdf-actions">
+          {readOnly ? (
+            <>
+              <button type="button" className="ghost-btn" aria-label="Thu nhỏ trang"
+                disabled={scalePermille <= MIN_SCALE_PERMILLE}
+                onClick={() => onChangeScale(clampScale(scalePermille - SCALE_STEP_PERMILLE))}>
+                <ZoomOut size={18} aria-hidden="true" />
               </button>
-            )}
-
-            {scalePermille >= QUAD_TILE_THRESHOLD_PERMILLE && (
-              <span
-                className="font-mono tabular-nums hidden rounded px-1.5 py-0.5 text-[11px] font-medium lg:inline-block"
-                style={{
-                  backgroundColor: 'var(--accent-soft)',
-                  color: 'var(--accent)',
-                }}
-              >
-                Quad 2×2
-              </span>
-            )}
-          </div>
-
-          <button
-            type="button"
-            data-testid="pdf-undo-btn"
-            disabled={
-              undoCount === 0 ||
-              isReplayingHistory ||
-              isSavingHighlight ||
-              isSavingBookmark
-            }
-            onClick={onUndo}
-            aria-label="Hoàn tác (Ctrl+Z)"
-            title="Hoàn tác (Ctrl+Z) · Làm lại (Ctrl+Y / Ctrl+Shift+Z)"
-            className="inline-flex min-h-12 min-w-12 items-center justify-center rounded-lg border px-2 text-xs font-medium disabled:opacity-40 md:min-h-9 md:min-w-9"
-            style={{
-              backgroundColor: 'var(--bg-card)',
-              borderColor: 'var(--border)',
-              color: 'var(--text-secondary)',
-            }}
-          >
-            <Undo2 size={14} aria-hidden="true" />
-          </button>
-
-          <button
-            type="button"
-            onClick={onOpenBookmarkPopover}
-            aria-pressed={Boolean(currentPageBookmark)}
-            aria-label={currentPageBookmark ? 'Chỉnh sửa dấu trang' : 'Đánh dấu trang này'}
-            className="inline-flex min-h-12 min-w-12 items-center justify-center gap-1.5 rounded-lg border px-2.5 text-xs font-medium md:min-h-9 md:min-w-0"
-            style={{
-              backgroundColor: currentPageBookmark ? 'var(--accent-soft)' : 'var(--bg-card)',
-              borderColor: currentPageBookmark ? 'var(--accent)' : 'var(--border)',
-              color: currentPageBookmark ? 'var(--accent)' : 'var(--text-secondary)',
-            }}
-          >
-            <Bookmark size={14} aria-hidden="true" />
-            {!compact && (
-              <span>{currentPageBookmark ? 'Đã đánh dấu' : 'Dấu trang'}</span>
-            )}
-          </button>
-
-          <button
-            type="button"
-            data-testid="pdf-search-toggle"
-            onClick={onToggleSearch}
-            aria-pressed={searchOpen}
-            aria-label="Tìm trong sách (Ctrl+F)"
-            className="inline-flex min-h-12 min-w-12 items-center justify-center gap-1.5 rounded-lg border px-2.5 text-xs font-medium md:min-h-9 md:min-w-0"
-            style={{
-              backgroundColor: searchOpen ? 'var(--bg-raised)' : 'var(--bg-card)',
-              borderColor: searchOpen ? 'var(--border-strong)' : 'var(--border)',
-              color: searchOpen ? 'var(--text-primary)' : 'var(--text-secondary)',
-            }}
-          >
-            <Search size={14} aria-hidden="true" />
-            {!compact && <span className="keycap hidden md:inline-flex">Ctrl+F</span>}
+              <button type="button" className="ghost-btn" aria-label="Phóng to trang"
+                disabled={scalePermille >= MAX_SCALE_PERMILLE}
+                onClick={() => onChangeScale(clampScale(scalePermille + SCALE_STEP_PERMILLE))}>
+                <ZoomIn size={18} aria-hidden="true" />
+              </button>
+            </>
+          ) : !small && zoom}
+          {!small && search}
+          <button type="button" className="ghost-btn" onClick={() => setMore(true)}
+            aria-haspopup="dialog" aria-expanded={more} aria-label="Thêm công cụ PDF" title="Thêm công cụ PDF">
+            <Ellipsis size={18} aria-hidden="true" /><span>Thêm</span>
           </button>
         </div>
       </div>
+      <dialog ref={popup} className="pdf-more" aria-label="Thêm công cụ PDF"
+        onCancel={e => {
+          if (e.target !== e.currentTarget) return;
+          e.preventDefault();
+          setMore(false);
+        }}
+        onKeyDown={e => {
+          if (e.key === 'Escape' && e.target instanceof Element && e.target.closest('dialog') === popup.current) {
+            e.preventDefault();
+            e.stopPropagation();
+            if (!e.nativeEvent.isComposing && e.keyCode !== 229) setMore(false);
+          }
+        }}>
+        <div className="flex items-center justify-between gap-2">
+          <strong>Công cụ PDF</strong>
+          <button type="button" className="ghost-btn" data-initial-focus
+            aria-label="Đóng công cụ PDF" onClick={() => setMore(false)}><X size={16} /></button>
+        </div>
+        {historyInMenu && back}
+        {readOnly && <button type="button" className="secondary-btn" onClick={() => {
+          setMore(false);
+          onChangeScale(1000);
+        }}>Về 100% · Đang xem {Math.round(scalePermille / 10)}%</button>}
+        {small && <>{!readOnly && zoom}{search}</>}
+        {!readOnly && (
+          <>
+            <button
+              type="button"
+              data-testid="pdf-undo-btn"
+              disabled={
+                undoCount === 0 ||
+                isReplayingHistory ||
+                isSavingHighlight ||
+                isSavingBookmark
+              }
+              onClick={() => { setMore(false); onUndo(); }}
+              aria-label="Hoàn tác (Ctrl+Z)"
+              title="Hoàn tác (Ctrl+Z) · Làm lại (Ctrl+Y / Ctrl+Shift+Z)"
+              className="inline-flex min-h-12 min-w-12 items-center justify-center rounded-lg border px-2 text-xs font-medium disabled:opacity-40 md:min-h-9 md:min-w-9"
+              style={{
+                backgroundColor: 'var(--bg-card)',
+                borderColor: 'var(--border)',
+                color: 'var(--text-secondary)',
+              }}
+            >
+              <Undo2 size={14} aria-hidden="true" /> Hoàn tác
+            </button>
 
+            <button
+              type="button"
+              onClick={() => { setMore(false); onOpenBookmarkPopover(); }}
+              aria-pressed={Boolean(currentPageBookmark)}
+              aria-label={currentPageBookmark ? 'Chỉnh sửa dấu trang' : 'Đánh dấu trang này'}
+              className="inline-flex min-h-12 min-w-12 items-center justify-center gap-1.5 rounded-lg border px-2.5 text-xs font-medium md:min-h-9 md:min-w-0"
+              style={{
+                backgroundColor: currentPageBookmark ? 'var(--accent-soft)' : 'var(--bg-card)',
+                borderColor: currentPageBookmark ? 'var(--accent)' : 'var(--border)',
+                color: currentPageBookmark ? 'var(--accent)' : 'var(--text-secondary)',
+              }}
+            >
+              <Bookmark size={14} aria-hidden="true" />
+              <span>{currentPageBookmark ? 'Đã đánh dấu' : 'Dấu trang'}</span>
+            </button>
+
+            <div onClick={() => setMore(false)}>{extraAction}</div>
+            {imageAction}
+          </>
+        )}
+      </dialog>
       {/* Inline Bookmark Popover */}
       {bookmarkPopoverOpen && (
         <form
@@ -416,7 +473,7 @@ export function PdfReaderToolbar({
             className="min-h-12 min-w-0 flex-1 rounded-lg border px-3 text-xs outline-none md:min-h-9"
             style={{
               backgroundColor: 'var(--bg-card)',
-              borderColor: 'var(--border-strong)',
+              borderColor: 'var(--text-muted)',
               color: 'var(--text-primary)',
             }}
           />

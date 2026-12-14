@@ -64,14 +64,14 @@ export function useWorkbenchKeyboard({
     };
 
     const onKeyDown = (event: KeyboardEvent) => {
-      if (event.defaultPrevented || viewMode === 'setup') {
+      if (event.defaultPrevented || event.repeat || viewMode === 'setup') {
         return;
       }
 
       const activeEl = document.activeElement;
       if (
-        document.querySelector('dialog[open], .evidence-sheet.is-open') !== null ||
-        activeEl?.closest?.('dialog[open]') != null
+        document.querySelector('dialog[open]:not(.is-docked), .evidence-sheet.is-open') !== null ||
+        activeEl?.closest?.('dialog[open]:not(.is-docked)') != null
       ) {
         return;
       }

@@ -1,5 +1,9 @@
+import { useModal } from './useModal';
+import { desktopHost, useViewportWidth } from './layout';
 import {
   BookOpen,
+  Ellipsis,
+  X,
   Workflow,
   Layers,
   LayoutGrid,
@@ -41,33 +45,42 @@ interface NavItemConfig {
   id: AppSection;
   label: string;
   badge?: string;
+  title: string;
+  subtitle: string;
+  meta: string;
   icon: typeof BookOpen;
 }
 
-const PRIMARY_NAV_ITEMS: NavItemConfig[] = [
-  { id: 'dashboard', label: 'Tổng quan', icon: LayoutGrid },
-  { id: 'workbench', label: 'Bàn học', icon: Stethoscope },
-  { id: 'library', label: 'Thư viện PDF', icon: BookOpen },
-  { id: 'flashcards', label: 'Thẻ Cloze', icon: Layers },
-  { id: 'resources', label: 'OSCE & Sổ tay', icon: Workflow },
-  { id: 'settings', label: 'Cài đặt', icon: Settings },
+export const PRIMARY_NAV_ITEMS: NavItemConfig[] = [
+  {
+    id: 'dashboard', label: 'Tổng quan', icon: LayoutGrid,
+    title: 'Tổng quan học tập', meta: 'Tổng quan', subtitle: 'Lịch ôn tập và tiến độ theo chuyên đề',
+  },
+  {
+    id: 'workbench', label: 'Bàn học', icon: Stethoscope,
+    title: 'Luyện câu hỏi', meta: 'Bàn học', subtitle: 'Luyện tập, thi thử và tra cứu giáo trình',
+  },
+  {
+    id: 'library', label: 'Thư viện PDF', icon: BookOpen,
+    title: 'Thư viện PDF', meta: 'Thư viện', subtitle: 'Mở tủ sách, đọc đa trang và ghi chú lề',
+  },
+  {
+    id: 'flashcards', label: 'Thẻ Cloze', icon: Layers,
+    title: 'Thẻ ghi nhớ', meta: 'Thẻ', subtitle: 'Tạo thẻ và ôn tập theo lịch',
+  },
+  {
+    id: 'resources', label: 'OSCE & Sổ tay', icon: Workflow,
+    title: 'OSCE & Sổ tay', meta: 'Học liệu', subtitle: 'Lưu đồ, công thức, thang điểm và thuốc',
+  },
+  {
+    id: 'settings', label: 'Cài đặt', icon: Settings,
+    title: 'Cài đặt & Đồng bộ', meta: 'Cài đặt', subtitle: 'Giao diện đọc, nhập bộ đề, sao lưu và Google Drive',
+  },
 ];
 
 function SectionIcon({ section, size }: { section: AppSection; size: number }) {
-  switch (section) {
-    case 'workbench':
-      return <Stethoscope size={size} aria-hidden="true" />;
-    case 'library':
-      return <BookOpen size={size} aria-hidden="true" />;
-    case 'flashcards':
-      return <Layers size={size} aria-hidden="true" />;
-    case 'resources':
-      return <Workflow size={size} aria-hidden="true" />;
-    case 'settings':
-      return <Settings size={size} aria-hidden="true" />;
-    case 'dashboard':
-      return <LayoutGrid size={size} aria-hidden="true" />;
-  }
+  const Icon = PRIMARY_NAV_ITEMS.find(item => item.id === section)!.icon;
+  return <Icon size={size} aria-hidden="true" />;
 }
 
 const SYNC_LABELS: Record<SyncStatusKind | 'loading' | 'unknown', string> = {
@@ -128,18 +141,29 @@ export function AppShell({
   navBadges,
   children,
 }: AppShellProps) {
-  const [sidebarCollapsed, setSidebarCollapsed] = useState<boolean>(false);
-  const sidebarCollapsedRef = useRef<boolean>(sidebarCollapsed);
-  sidebarCollapsedRef.current = sidebarCollapsed;
-  const prevManualCollapsedRef = useRef<boolean | null>(null);
-  const prevAutoCollapseRef = useRef<boolean>(false);
+  const width = useViewportWidth();
+  const [railPreference, setRailPreference] = useState<'open' | 'closed' | null>(null);
+  // Xoay ngang không làm mất chế độ tập trung của phiên trên Android.
+  const focus = hideMobileChrome && !desktopHost();
+  const desktop = !focus && (desktopHost() || width >= 768);
+  const [showMore, setShowMore] = useState(false);
+  const canOpenMore = !desktop && !hideMobileChrome && !commandPaletteLocked;
+  const moreDialog = useModal(showMore && canOpenMore);
+
+  useEffect(() => {
+    if (!canOpenMore) setShowMore(false);
+  }, [canOpenMore]);
+
+  const sidebarCollapsed = desktop && (width < 640 || (railPreference
+    ? railPreference === 'closed'
+    : autoCollapseSidebar || width < 960));
   const navBtnRefs = useRef<Partial<Record<AppSection, HTMLButtonElement | null>>>({});
   const [navIndicator, setNavIndicator] = useState<{ top: number; height: number } | null>(null);
 
   useEffect(() => {
     const viewport = window.visualViewport;
     const syncViewport = () => {
-      document.documentElement.style.setProperty('--visible-height', `${viewport?.height ?? window.innerHeight}px`);
+      document.documentElement.style.setProperty('--visible-height', `min(${viewport?.height ?? window.innerHeight}px, var(--ime-limit, 100dvh))`);
       document.documentElement.style.setProperty('--visible-top', `${viewport?.offsetTop ?? 0}px`);
     };
     syncViewport();
@@ -172,21 +196,10 @@ export function AppShell({
     };
   }, [activeSection, sidebarCollapsed]);
 
-  useEffect(() => {
-    if (autoCollapseSidebar && !prevAutoCollapseRef.current) {
-      prevManualCollapsedRef.current = sidebarCollapsedRef.current;
-      setSidebarCollapsed(true);
-    } else if (!autoCollapseSidebar && prevAutoCollapseRef.current) {
-      if (prevManualCollapsedRef.current !== null) {
-        setSidebarCollapsed(prevManualCollapsedRef.current);
-        prevManualCollapsedRef.current = null;
-      }
-    }
-    prevAutoCollapseRef.current = autoCollapseSidebar;
-  }, [autoCollapseSidebar]);
-
   return (
     <div
+      data-desktop={desktop || undefined}
+      data-study-focus={focus || undefined}
       data-theme={theme}
       data-surface-mode={surfaceMode}
       className={`ash-shell ${sidebarCollapsed ? 'is-collapsed' : ''} ${serifReading ? 'reading-serif' : ''}`}
@@ -209,7 +222,7 @@ export function AppShell({
           {!sidebarCollapsed && (
             <button
               type="button"
-              onClick={() => setSidebarCollapsed(true)}
+              onClick={() => setRailPreference('closed')}
               className="sb-collapse-btn"
               title="Thu gọn thanh bên"
               aria-label="Thu gọn thanh bên"
@@ -219,51 +232,17 @@ export function AppShell({
           )}
         </div>
 
-        {!sidebarCollapsed ? (
-          <button
-            type="button"
-            disabled={commandPaletteLocked}
-            onClick={onOpenCommandPalette}
-            className="sb-search disabled:cursor-not-allowed disabled:opacity-40"
-            aria-label="Tìm nhanh (Ctrl+K)"
-          >
-            <span className="inline-flex items-center gap-2">
-              <Search size={14} aria-hidden="true" />
-              <span>Tìm nhanh</span>
-            </span>
-            <span className="inline-flex items-center gap-1">
-              <span className="keycap">Ctrl</span>
-              <span className="keycap">K</span>
-            </span>
+        {sidebarCollapsed && width >= 640 && (
+          <button type="button" onClick={() => setRailPreference('open')}
+            className="sb-collapse-btn" title="Mở rộng thanh bên" aria-label="Mở rộng thanh bên">
+            <PanelLeftOpen size={16} aria-hidden="true" />
           </button>
-        ) : (
-          <div className="flex flex-col items-center gap-1">
-            <button
-              type="button"
-              onClick={() => setSidebarCollapsed(false)}
-              className="sb-collapse-btn"
-              title="Mở rộng thanh bên"
-              aria-label="Mở rộng thanh bên"
-            >
-              <PanelLeftOpen size={16} aria-hidden="true" />
-            </button>
-            <button
-              type="button"
-              disabled={commandPaletteLocked}
-              onClick={onOpenCommandPalette}
-              className="sb-collapse-btn disabled:cursor-not-allowed disabled:opacity-40"
-              title="Tìm nhanh (Ctrl+K)"
-              aria-label="Tìm nhanh (Ctrl+K)"
-            >
-              <Search size={16} aria-hidden="true" />
-            </button>
-          </div>
         )}
 
         <div className="sb-divider" />
         {!sidebarCollapsed && <span className="sb-section-label">Điều hướng</span>}
 
-        <nav className={`sb-nav ${navIndicator ? 'has-indicator' : ''}`} aria-label="4 trụ cột chính">
+        <nav className={`sb-nav ${navIndicator ? 'has-indicator' : ''}`} aria-label="Điều hướng chính">
           {navIndicator && (
             <span
               data-testid="sb-active-indicator"
@@ -317,11 +296,11 @@ export function AppShell({
 
         <div className="sb-footer">
           {!sidebarCollapsed ? (
-            <div className="flex gap-2">
+            <div className="flex flex-wrap gap-2">
               <button
                 type="button"
                 onClick={onToggleTheme}
-                className="ghost-btn flex-1 justify-center"
+                className="ghost-btn flex-auto justify-center"
                 title={
                   theme === 'dark'
                     ? 'Đang dùng Obsidian Slate · chuyển sang Warm Archival Ivory'
@@ -340,7 +319,7 @@ export function AppShell({
                 type="button"
                 onClick={onToggleSerif}
                 aria-pressed={serifReading}
-                className={`ghost-btn flex-1 justify-center ${serifReading ? 'is-active' : ''}`}
+                className={`ghost-btn flex-auto justify-center ${serifReading ? 'is-active' : ''}`}
                 title="Chuyển kiểu chữ đọc sách Serif / Sans"
                 aria-label={serifReading ? 'Đang bật chữ Serif' : 'Đang bật chữ Sans'}
               >
@@ -397,8 +376,8 @@ export function AppShell({
             type="button"
             disabled={commandPaletteLocked}
             onClick={onOpenCommandPalette}
-            className="ghost-btn disabled:cursor-not-allowed disabled:opacity-40"
-            aria-label="Mở bảng lệnh nhanh"
+            className="ghost-btn sb-search disabled:cursor-not-allowed disabled:opacity-40"
+            title="Tìm nhanh (Ctrl+K)" aria-label="Mở bảng lệnh nhanh"
           >
             <Search size={14} aria-hidden="true" />
             <span className="keycap">Ctrl+K</span>
@@ -463,7 +442,7 @@ export function AppShell({
         </div>
       </header>
 
-      <main className={`main-stage ${hideMobileChrome ? 'pb-4 md:pb-0' : 'pb-24 md:pb-0'}`}>
+      <main className={`main-stage${focus ? ' mobile-focus' : ''}`}>
         <div key={activeSection} className="ash-view-stage">
           {children}
         </div>
@@ -471,58 +450,52 @@ export function AppShell({
 
       <nav
         className={`floating-pill ${hideMobileChrome ? 'is-hidden' : ''}`}
-        aria-label="Điều hướng di động 4 trụ cột"
+        aria-label="Điều hướng di động"
         aria-hidden={hideMobileChrome || undefined}
         inert={hideMobileChrome ? true : undefined}
       >
-        <button
-          type="button"
-          disabled={commandPaletteLocked && activeSection !== 'dashboard'}
-          aria-disabled={(commandPaletteLocked && activeSection !== 'dashboard') || undefined}
-          onClick={() => onSelectSection('dashboard')}
-          className="pill-tab min-h-12 disabled:cursor-not-allowed disabled:opacity-45"
-          aria-current={activeSection === 'dashboard' ? 'page' : undefined}
-        >
-          <LayoutGrid size={18} aria-hidden="true" />
-          <span>Tổng quan</span>
-        </button>
-
-        <button
-          type="button"
-          disabled={commandPaletteLocked && activeSection !== 'workbench'}
-          aria-disabled={(commandPaletteLocked && activeSection !== 'workbench') || undefined}
-          onClick={() => onSelectSection('workbench')}
-          className="pill-tab min-h-12 disabled:cursor-not-allowed disabled:opacity-45"
-          aria-current={activeSection === 'workbench' ? 'page' : undefined}
-        >
-          <Stethoscope size={18} aria-hidden="true" />
-          <span>Học</span>
-        </button>
-
-        <button
-          type="button"
-          disabled={commandPaletteLocked && activeSection !== 'library'}
-          aria-disabled={(commandPaletteLocked && activeSection !== 'library') || undefined}
-          onClick={() => onSelectSection('library')}
-          className="pill-tab min-h-12 disabled:cursor-not-allowed disabled:opacity-45"
-          aria-current={activeSection === 'library' ? 'page' : undefined}
-        >
-          <BookOpen size={18} aria-hidden="true" />
-          <span>Thư viện</span>
-        </button>
-
-        <button
-          type="button"
-          disabled={commandPaletteLocked && activeSection !== 'flashcards'}
-          aria-disabled={(commandPaletteLocked && activeSection !== 'flashcards') || undefined}
-          onClick={() => onSelectSection('flashcards')}
-          className="pill-tab min-h-12 disabled:cursor-not-allowed disabled:opacity-45"
-          aria-current={activeSection === 'flashcards' ? 'page' : undefined}
-        >
-          <Layers size={18} aria-hidden="true" />
-          <span>Thẻ</span>
+        {PRIMARY_NAV_ITEMS.slice(0, 4).map(({ id, icon: Icon }, index) => (
+          <button
+            key={id}
+            type="button"
+            disabled={commandPaletteLocked && activeSection !== id}
+            onClick={() => onSelectSection(id)}
+            className="pill-tab min-h-12 disabled:cursor-not-allowed disabled:opacity-45"
+            aria-current={activeSection === id ? 'page' : undefined}
+          >
+            <Icon size={18} aria-hidden="true" />
+            <span>{['Tổng quan', 'Học', 'Thư viện', 'Thẻ'][index]}</span>
+          </button>
+        ))}
+        <button type="button" className="pill-tab min-h-12" aria-haspopup="dialog"
+          disabled={commandPaletteLocked} aria-expanded={showMore && canOpenMore}
+          aria-current={activeSection === 'resources' || activeSection === 'settings' ? 'page' : undefined}
+          onClick={() => setShowMore(true)}>
+          <Ellipsis size={18} aria-hidden="true" />
+          <span>Thêm</span>
         </button>
       </nav>
+
+      {showMore && canOpenMore && (
+        <dialog className="study-tools mobile-destinations" ref={moreDialog} aria-label="Thêm mục điều hướng"
+          onCancel={event => { event.preventDefault(); setShowMore(false); }}>
+          <header>
+            <strong>Thêm</strong>
+            <button type="button" className="ghost-btn" aria-label="Đóng điều hướng"
+              onClick={() => setShowMore(false)}><X size={18} aria-hidden="true" /></button>
+          </header>
+          <div>
+            {PRIMARY_NAV_ITEMS.slice(4).map(({ id, label, icon: Icon }, index) => (
+              <button type="button" key={id} className="ghost-btn" data-initial-focus={index === 0 || undefined}
+                aria-current={activeSection === id ? 'page' : undefined}
+                onClick={() => { setShowMore(false); onSelectSection(id); }}>
+                <Icon size={18} aria-hidden="true" />
+                {label}
+              </button>
+            ))}
+          </div>
+        </dialog>
+      )}
     </div>
   );
 }

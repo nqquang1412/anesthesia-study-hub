@@ -1,3 +1,6 @@
+import { useLayoutEffect, useRef, useState } from 'react';
+import { openModal } from '../../app/useModal';
+import { MIN_QUESTION, type splitLayout } from './workbenchHelpers';
 import { ArrowLeftRight, BookOpen, ExternalLink, X } from 'lucide-react';
 import type { PointerEvent as ReactPointerEvent } from 'react';
 import type {
@@ -16,8 +19,8 @@ import { type WorkbenchViewMode, formatOptionLetter } from './workbenchHelpers';
 export interface WorkbenchSplitRightPaneProps {
   showDesktopSplit: boolean;
   isSideBySideSplit: boolean;
-  splitPct: number;
-  splitRightPct: number;
+  layout: ReturnType<typeof splitLayout>;
+  onResize: (percent: number) => void;
   splitSwapped: boolean;
   isDraggingSplitter: boolean;
   rightTab: 'explanation' | 'pdf' | 'inspector';
@@ -70,8 +73,8 @@ export interface WorkbenchSplitRightPaneProps {
 export function WorkbenchSplitRightPane({
   showDesktopSplit,
   isSideBySideSplit,
-  splitPct,
-  splitRightPct,
+  layout,
+  onResize,
   splitSwapped,
   isDraggingSplitter,
   rightTab,
@@ -111,6 +114,26 @@ export function WorkbenchSplitRightPane({
   onOpenLibraryAndCloseSplit,
   onCloseInlineCloze,
 }: WorkbenchSplitRightPaneProps) {
+  const panel = useRef<HTMLDialogElement>(null);
+  const [page, setPage] = useState<{ seq: number; index: number }>();
+  const currentPage = page && page.seq === evidenceTarget?.seq ? page.index : evidenceTarget?.pageIndex;
+  // Mở lại cùng nguồn sau khi lật trang dùng vị trí reader đã lưu.
+  // Một lần bấm trích dẫn mới luôn ưu tiên trang của trích dẫn.
+  const [resumeSeq, setResumeSeq] = useState<number>();
+  useLayoutEffect(() => {
+    if (!showDesktopSplit || rightTab !== 'pdf') {
+      setResumeSeq(currentPage !== evidenceTarget?.pageIndex ? evidenceTarget?.seq : undefined);
+    }
+  }, [showDesktopSplit, rightTab, currentPage, evidenceTarget]);
+  // Giữ nguyên cây PDF và lịch sử khi chuyển giữa khung ghim và hộp thoại.
+  useLayoutEffect(() => {
+    const el = panel.current;
+    if (!showDesktopSplit || !el) return;
+    if (!isSideBySideSplit) return openModal(el);
+    el.open = true;
+    return () => { el.open = false; };
+  }, [showDesktopSplit, isSideBySideSplit]);
+
   if (!showDesktopSplit) {
     return null;
   }
@@ -119,23 +142,36 @@ export function WorkbenchSplitRightPane({
 
   return (
     <>
-      {isSideBySideSplit && (
+      {isSideBySideSplit && (layout.canResize ? (
         <div
           className={`splitter ${isDraggingSplitter ? 'is-dragging' : ''}`}
-          style={{ order: 2 }}
-          role="separator"
-          aria-orientation="vertical"
-          aria-label="Điều chỉnh tỷ lệ chia đôi"
-          aria-valuenow={splitPct}
-          aria-valuemin={35}
-          aria-valuemax={65}
+          style={{ order: 2 }} role="separator" tabIndex={0}
+          aria-orientation="vertical" aria-label="Điều chỉnh độ rộng câu hỏi"
+          aria-valuenow={layout.question} aria-valuemin={MIN_QUESTION} aria-valuemax={layout.max}
+          aria-valuetext={`${layout.question} px`}
           onPointerDown={onSplitterPointerDown}
+          onKeyDown={e => {
+            if (e.nativeEvent.isComposing || e.keyCode === 229 || e.altKey || e.ctrlKey || e.metaKey) return;
+            const step = (splitSwapped ? -1 : 1) * (e.shiftKey ? 1 : 16);
+            const next = { Home: MIN_QUESTION, End: layout.max,
+              ArrowLeft: layout.question - step, ArrowRight: layout.question + step }[e.key];
+            if (next === undefined) return;
+            e.preventDefault();
+            e.stopPropagation();
+            onResize(100 * Math.max(MIN_QUESTION, Math.min(layout.max, next)) / layout.available);
+          }}
         />
-      )}
-      <aside
-        className="split-pane"
+      ) : <div className="split-gap" aria-hidden="true" />)}
+      <dialog
+        ref={panel}
+        className={`split-pane ${isSideBySideSplit ? 'is-docked' : 'source-sheet'}`}
+        onCancel={e => {
+          if (e.target !== e.currentTarget) return;
+          e.preventDefault();
+          onCloseSplitPane();
+        }}
         style={{
-          width: `${splitRightPct}%`,
+          width: isSideBySideSplit ? layout.source : undefined,
           order: splitSwapped ? 1 : 3,
         }}
         aria-label="Khung giải thích, sách PDF và thuật ngữ"
@@ -162,7 +198,7 @@ export function WorkbenchSplitRightPane({
               <BookOpen size={13} aria-hidden="true" />
               <span className="tabular-nums truncate">
                 {evidenceTarget
-                  ? `${evidenceTarget.bookTitle ?? 'Sách PDF'} · tr. ${evidenceTarget.pageIndex + 1}`
+                  ? `${evidenceTarget.bookTitle ?? 'Sách PDF'} · tr. ${(currentPage ?? 0) + 1}`
                   : 'Sách PDF'}
               </span>
             </button>
@@ -179,6 +215,17 @@ export function WorkbenchSplitRightPane({
           </div>
 
           <div className="flex shrink-0 items-center gap-1">
+            {isSideBySideSplit && layout.canResize && (
+              <select className="split-size" aria-label="Đặt độ rộng câu hỏi"
+                value={layout.question}
+                onChange={e => onResize(Number(e.target.value) * 100 / layout.available)}>
+                {Array.from(new Set([MIN_QUESTION, layout.question, layout.max,
+                  ...[0.4, 0.5, 0.6].map(k => Math.round(k * layout.available))
+                    .filter(v => v > MIN_QUESTION && v < layout.max),
+                ])).sort((a, b) => a - b).map(px =>
+                  <option key={px} value={px}>{px} px</option>)}
+              </select>
+            )}
             {isSideBySideSplit && (
               <button
                 type="button"
@@ -196,8 +243,8 @@ export function WorkbenchSplitRightPane({
                 onClick={() =>
                   onJumpToLibraryCleanly(
                     evidenceTarget.bookId,
-                    evidenceTarget.pageIndex,
-                    evidenceTarget.highlightId,
+                    currentPage ?? evidenceTarget.pageIndex,
+                    currentPage === evidenceTarget.pageIndex ? evidenceTarget.highlightId : null,
                   )
                 }
                 className="ghost-btn md:h-7"
@@ -210,8 +257,9 @@ export function WorkbenchSplitRightPane({
             )}
             <button
               type="button"
+              data-initial-focus
               onClick={onCloseSplitPane}
-              aria-label="Đóng khung bên cạnh"
+              aria-label={isSideBySideSplit ? "Đóng khung bên cạnh" : "Đóng khung bằng chứng"}
               className="ghost-btn md:h-7 md:px-2"
             >
               <X size={14} aria-hidden="true" />
@@ -321,11 +369,12 @@ export function WorkbenchSplitRightPane({
                 Đang mở sách giáo khoa PDF...
               </div>
             ) : (
-              <div className="h-full min-h-[420px]">
+              <div className="h-full min-h-0">
                 <PdfReaderPane
                   book={resolvedDesktopBook}
                   compact={true}
-                  jumpToPage={evidenceTarget.pageIndex}
+                  onCurrentPageChange={index => setPage({ seq: evidenceTarget.seq, index })}
+                  jumpToPage={resumeSeq === evidenceTarget.seq ? null : evidenceTarget.pageIndex}
                   jumpSeq={evidenceTarget.seq}
                   activeHighlightId={evidenceTarget.highlightId ?? null}
                   onCreateClozeFromHighlight={onCreateClozeFromPdfHighlight}
@@ -383,7 +432,7 @@ export function WorkbenchSplitRightPane({
             onClose={onCloseInlineCloze}
           />
         )}
-      </aside>
+      </dialog>
     </>
   );
 }

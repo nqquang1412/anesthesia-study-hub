@@ -1,3 +1,4 @@
+import './dashboard.css';
 import { Studio } from '../studio/Studio';
 import { ArrowRight, BookOpen, Clock, Play, RefreshCw, Layers } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState } from 'react';
@@ -153,7 +154,9 @@ export function DashboardView({
     <div className="dash-wrap" data-testid="dashboard-view">
       <div className="dash-header">
         <h1 className="dash-title">Tổng quan học tập</h1>
-        <button className="secondary-btn min-h-12" onClick={onOpenResources}>OSCE &amp; Sổ tay</button>
+        {onOpenResources && (
+          <button type="button" className="secondary-btn" onClick={onOpenResources}>OSCE &amp; Sổ tay</button>
+        )}
         <Studio resume={onResumeSession} />
         <button
           type="button"
@@ -163,9 +166,16 @@ export function DashboardView({
           aria-label="Làm mới tổng quan"
         >
           <RefreshCw size={15} aria-hidden="true" />
-          <span>{loading ? 'Đang tải...' : 'Làm mới'}</span>
+          <span className="dash-refresh-label">{loading ? 'Đang tải...' : 'Làm mới'}</span>
         </button>
       </div>
+
+      {loading && !snapshot && (
+        <div className="dash-loading" role="status">
+          <p className="panel-sub">Đang tải tổng quan học tập…</p>
+          <div className="hero-row" aria-hidden="true"><div /><div /></div>
+        </div>
+      )}
 
       {error && (
         <div
@@ -180,7 +190,7 @@ export function DashboardView({
       {snapshot && (
         <>
           <div className="hero-row">
-            <section className="hero-card ash-paper-surface" aria-label="Hàng đợi ôn tập FSRS hôm nay">
+            <section className="hero-card" aria-label="Hàng đợi ôn tập FSRS hôm nay">
               <h2 className="panel-title">
                 <Layers size={17} /> Hàng đợi FSRS-5
               </h2>
@@ -241,7 +251,7 @@ export function DashboardView({
               </div>
             </section>
 
-            <section className="hero-card ash-paper-surface" aria-label="Đọc tiếp giáo trình">
+            <section className="hero-card" aria-label="Đọc tiếp giáo trình">
               <h2 className="panel-title">
                 <BookOpen size={17} /> Đọc tiếp giáo trình
               </h2>
@@ -361,31 +371,44 @@ export function DashboardView({
                     Tạo đề mới <ArrowRight size={14} aria-hidden="true" />
                   </button>
                 </div>
-                <div className="module-matrix">
-                  {snapshot.modules.map((mod) => (
-                    <button
-                      key={mod.externalId}
-                      type="button"
-                      className="module-row-btn"
-                      data-testid={`dash-module-${mod.externalId}`}
-                      onClick={() => onOpenModule(mod.externalId)}
-                    >
-                      <strong>
-                        {mod.code}. {mod.name}
-                      </strong>
-                      <span className="panel-sub">
-                        Đúng {formatPercentVi(mod.accuracyPercent)} ({formatIntVi(mod.attemptsCorrect)}/
-                        {formatIntVi(mod.attemptsTotal)})
-                      </span>
-                      <span className="panel-sub">{formatIntVi(mod.dueSrsCount)} câu đến hạn</span>
-                      <span className="panel-sub">
-                        Thành thạo {formatIntVi(mod.mastered)}/{formatIntVi(mod.totalQuestions)} câu
-                        <MasteryBar counts={mod} />
-                      </span>
-                      <ArrowRight size={15} aria-hidden="true" />
-                    </button>
-                  ))}
-                </div>
+                <table className="module-matrix" aria-label="Tiến độ theo chuyên đề">
+                  <thead className="module-matrix-head">
+                    <tr>
+                      <th scope="col">Chuyên đề</th>
+                      <th scope="col">Chính xác</th>
+                      <th scope="col">Đến hạn</th>
+                      <th scope="col">Thành thạo</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {snapshot.modules.map((mod) => (
+                      <tr key={mod.externalId}>
+                        <th scope="row">
+                          <button
+                            type="button"
+                            className="module-row-btn"
+                            data-testid={`dash-module-${mod.externalId}`}
+                            onClick={() => onOpenModule(mod.externalId)}
+                          >
+                            {mod.code}. {mod.name}
+                            <ArrowRight size={15} aria-hidden="true" />
+                          </button>
+                        </th>
+                        <td>
+                          <span className="module-cell-label">Đúng </span>
+                          {formatPercentVi(mod.accuracyPercent)} ({formatIntVi(mod.attemptsCorrect)}/
+                          {formatIntVi(mod.attemptsTotal)})
+                        </td>
+                        <td>{formatIntVi(mod.dueSrsCount)} câu<span className="module-cell-label"> đến hạn</span></td>
+                        <td>
+                          <span className="module-cell-label">Thành thạo </span>
+                          {formatIntVi(mod.mastered)}/{formatIntVi(mod.totalQuestions)} câu
+                          <MasteryBar counts={mod} />
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
               </section>
             )}
 

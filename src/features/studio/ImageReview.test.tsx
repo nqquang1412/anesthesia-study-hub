@@ -2,6 +2,7 @@ import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { invoke } from '@tauri-apps/api/core';
+import { ImageEditor } from './ImageEditor';
 import { ImageReview } from './ImageReview';
 
 vi.mock('@tauri-apps/api/core', () => ({ invoke: vi.fn() }));
@@ -39,6 +40,9 @@ describe('Ôn thẻ ảnh', () => {
     await mount();
     expect(host.querySelector('img')?.getAttribute('src')).toBe('blob:preview');
     expect(host.innerHTML).not.toContain('Trả lời');
+    await press({});
+    expect(ipc).toHaveBeenCalledTimes(1);
+    await act(async () => { host.querySelector('img')!.dispatchEvent(new Event('load')); });
     await press({ isComposing: true });
     await press({ keyCode: 229 });
     const input = document.createElement('input');
@@ -84,4 +88,79 @@ describe('Ôn thẻ ảnh', () => {
     );
     expect(skip).toHaveBeenCalledOnce();
   });
+});
+
+it('khóa lật đúp, chặn chấm khi chưa tải xong hoặc lỗi giải mã ảnh', async () => {
+  const repeat = vi.fn();
+  ipc.mockResolvedValueOnce({ png }).mockResolvedValueOnce({ png, answer: 'B' });
+  await act(async () => root.render(
+    <ImageReview id="qa" version={1} front="Vùng nào?" busy={false} skip={skip} repeat={repeat} />,
+  ));
+  const reveal = host.querySelector<HTMLButtonElement>('.oc-dock .primary-btn')!;
+  expect(reveal.disabled).toBe(true);
+  await act(async () => { host.querySelector('img')!.dispatchEvent(new Event('load')); });
+  await act(async () => { reveal.click(); reveal.click(); });
+  expect(ipc).toHaveBeenCalledTimes(2);
+  const grade = host.querySelector<HTMLButtonElement>('.oc-dock .primary-btn')!;
+  expect(grade.disabled).toBe(true);
+  await act(async () => { host.querySelector('img')!.dispatchEvent(new Event('load')); });
+  expect(grade.disabled).toBe(false);
+  await act(async () => { grade.dispatchEvent(new MouseEvent('click', { bubbles: true, detail: 2 })); });
+  expect(repeat).not.toHaveBeenCalled();
+  await act(async () => { host.querySelector('img')!.dispatchEvent(new Event('error')); });
+  expect(host.querySelector('.oc-dock .primary-btn')).toBeNull();
+  expect(host.querySelector('.oc-dock .ghost-btn')).not.toBeNull();
+});
+
+it('Esc ở trình sửa ảnh chỉ tác động tới hộp con và bỏ qua IME', async () => {
+  ipc.mockResolvedValue([]);
+  const close = vi.fn();
+  const parent = vi.fn();
+  await act(async () => {
+    root.render(<div onKeyDown={parent}><ImageEditor close={close} /></div>);
+  });
+  const dialog = host.querySelector<HTMLDialogElement>('dialog.oc-editor')!;
+  const escape = (keyCode: number) => dialog.dispatchEvent(new KeyboardEvent('keydown', {
+    key: 'Escape', keyCode, bubbles: true, cancelable: true,
+  }));
+  expect(dialog.open).toBe(true);
+  expect(escape(229)).toBe(false);
+  expect(close).not.toHaveBeenCalled();
+  expect(escape(27)).toBe(false);
+  expect(parent).not.toHaveBeenCalled();
+  expect(close).toHaveBeenCalledExactlyOnceWith(false);
+});
+
+it('vừa khung ở cả hai chiều, giữ tỷ lệ ảnh gốc từ 1× đến 4×', async () => {
+  const { fitImageWidth } = await import('./ReviewPicture');
+  expect(fitImageWidth(800, 1600, 320, 240)).toBe(120);
+  expect(fitImageWidth(1600, 800, 320, 240)).toBe(320);
+  expect(fitImageWidth(1600, 800, 320, 240, 4)).toBe(1280);
+  expect(fitImageWidth(0, 0, 320, 240)).toBe(0);
+});
+
+it('từ chối ảnh mặt hỏi có kèm lời giải và không cho chấm', async () => {
+  ipc.mockResolvedValueOnce({ png, answer: 'Lộ đáp án', pearl: 'Không được lộ' });
+  await mount();
+  expect(host.textContent).not.toContain('Lộ đáp án');
+  expect(host.textContent).not.toContain('Không được lộ');
+  expect(host.querySelector('img')).toBeNull();
+  expect(host.querySelector('[role=alert]')).toBeTruthy();
+});
+
+it('mở toàn khung, đặt lại tỷ lệ và đóng mà không lật hoặc chấm', async () => {
+  ipc.mockResolvedValueOnce({ png });
+  await mount();
+  await act(async () => { host.querySelector('img')!.dispatchEvent(new Event('load')); });
+  const expand = host.querySelector<HTMLButtonElement>('[aria-label="Xem ảnh toàn khung"]')!;
+  expand.focus();
+  await act(async () => expand.click());
+  const panel = host.querySelector<HTMLDialogElement>('dialog[open]')!;
+  await act(async () => panel.querySelector<HTMLButtonElement>('[aria-label="Phóng to"]')!.click());
+  expect(panel.textContent).toContain('150%');
+  await act(async () => panel.querySelector<HTMLButtonElement>('[aria-label="Vừa khung"]')!.click());
+  expect(panel.textContent).toContain('100%');
+  await act(async () => { panel.dispatchEvent(new Event('cancel', { cancelable: true })); });
+  expect(document.activeElement).toBe(expand);
+  expect(ipc).toHaveBeenCalledTimes(1);
 });

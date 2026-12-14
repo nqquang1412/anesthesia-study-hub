@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import { ArrowLeft, Check, Flag, Lock, Play, X } from 'lucide-react';
 import type { ReactNode, RefObject } from 'react';
 import type { QBankPreviewDetail, StudySessionStateDto } from '../../lib/tauriApi';
@@ -23,7 +24,7 @@ export interface WorkbenchQuestionPaneProps {
   isWideSplit: boolean;
   showDesktopSplit: boolean;
   isSideBySideSplit: boolean;
-  deskLeftPct: number;
+  deskWidth: number | null;
   splitSwapped: boolean;
   sessionError: string | null;
   showClues: boolean;
@@ -67,7 +68,7 @@ export function WorkbenchQuestionPane({
   isWideSplit,
   showDesktopSplit,
   isSideBySideSplit,
-  deskLeftPct,
+  deskWidth,
   splitSwapped,
   sessionError,
   showClues,
@@ -97,6 +98,17 @@ export function WorkbenchQuestionPane({
   onCloseInlineCloze,
   splitRightPane,
 }: WorkbenchQuestionPaneProps) {
+  const [foldedCase, setFoldedCase] = useState<string | null>(null);
+  const caseKey = activeItem?.caseContext
+    ? `${currentSession?.id}:${activeItem.caseContext.caseExternalId}`
+    : null;
+  const folded = caseKey !== null && foldedCase === caseKey;
+  const openStep = activeItem?.isLocked
+    ? sessionState?.navItems.filter(item => !item.isLocked && !item.isSubmitted &&
+        item.itemOrdinal < activeItem.itemOrdinal && item.caseStepOrdinal != null).at(-1)
+      ?? sessionState?.navItems.find(item => !item.isLocked && !item.isSubmitted)
+      ?? sessionState?.navItems.find(item => !item.isLocked)
+    : undefined;
   return (
     <div className="workbench-body">
       {viewMode === 'session' && sessionState && navRailOpen && (
@@ -138,14 +150,14 @@ export function WorkbenchQuestionPane({
         <section
           className="desk-pane"
           style={{
-            width: `${deskLeftPct}%`,
+            width: deskWidth ?? '100%',
             order: showDesktopSplit && splitSwapped ? 3 : 1,
           }}
           aria-label="Bàn lâm sàng QBank"
         >
           <div className="desk-content ash-paper-surface">
             {sessionError && (
-              <div
+              <div role="alert"
                 className="rounded-xl border px-4 py-3 text-xs"
                 style={{
                   borderColor: 'var(--danger)',
@@ -200,16 +212,12 @@ export function WorkbenchQuestionPane({
                   </p>
                   <button
                     type="button"
-                    onClick={() =>
-                      onJumpSessionOrdinal(
-                        activeItem.caseContext?.previousStepItemOrdinal ??
-                          Math.max(1, activeItem.itemOrdinal - 1),
-                      )
-                    }
+                    disabled={!openStep || isSessionBusy}
+                    onClick={() => openStep && onJumpSessionOrdinal(openStep.itemOrdinal)}
                     className="primary-btn min-h-12 md:min-h-9"
                   >
                     <ArrowLeft size={14} aria-hidden="true" />
-                    <span>Quay lại bước trước</span>
+                    <span>Về bước đang mở</span>
                   </button>
                 </div>
               ) : (
@@ -222,18 +230,23 @@ export function WorkbenchQuestionPane({
                         backgroundColor: 'var(--bg-card)',
                       }}
                     >
-                      <div className="flex items-center justify-between gap-2 text-xs font-medium">
+                      <div className="flex flex-wrap items-center justify-between gap-2 text-xs font-medium">
                         <span style={{ color: 'var(--accent)' }}>
                           Ca lâm sàng {activeItem.caseContext.caseExternalId} · Bước{' '}
                           {activeItem.caseContext.stepOrdinal}/{activeItem.caseContext.totalSteps}
                         </span>
+                        <button type="button" className="ghost-btn" aria-expanded={!folded}
+                          aria-controls="case-scenario" onClick={() => setFoldedCase(folded ? null : caseKey)}>
+                          {folded ? 'Mở bệnh sử' : 'Gấp bệnh sử'}
+                        </button>
                         {currentSession.mode === 'exam' &&
                           currentSession.status === 'inProgress' &&
                           activeItem.isSubmitted && (
                             <span className="keycap">Đã khóa bước</span>
                           )}
                       </div>
-                      <p className="reading-copy m-0 text-xs" style={{ color: 'var(--text-secondary)' }}>
+                      <p hidden={folded} id="case-scenario" className="reading-copy m-0 text-sm leading-relaxed"
+                        style={{ color: 'var(--text-secondary)' }}>
                         {activeItem.caseContext.scenarioBase}
                       </p>
                       {activeItem.caseContext.stepNewInfo && (

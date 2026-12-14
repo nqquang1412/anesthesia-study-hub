@@ -1454,7 +1454,12 @@ fn occlusion_roundtrips_without_the_pdf_through_mock_drive_and_zip() {
     export_sync_zip(&mut b.conn, &b.layout, &zip, now+500).unwrap();
     // Receive the same envelope first without its media and then twice with it.
     let mut archive = zip::ZipArchive::new(std::fs::File::open(&zip).unwrap()).unwrap();
-    let entry = archive.file_names().find(|n| n.starts_with("envelopes/")).unwrap().to_owned();
+    let entry = archive
+        .file_names()
+        .map(Result::unwrap)
+        .find(|n| n.starts_with("envelopes/"))
+        .unwrap()
+        .into_owned();
     let envelope: ash_sync::SyncEnvelope =
         serde_json::from_reader(archive.by_name(&entry).unwrap()).unwrap();
     let delayed = ash_sync::apply_sync_envelope(

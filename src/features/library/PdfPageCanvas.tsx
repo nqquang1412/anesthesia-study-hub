@@ -49,6 +49,8 @@ export interface PdfPageCanvasProps {
   metrics: PdfPageMetrics;
   scalePermille: number;
   renderScalePermille?: number;
+  deferRaster?: boolean;
+  onRasterSettled?: () => void;
   displayWidthPx?: number;
   displayHeightPx?: number;
   highlights: readonly LibraryHighlight[];
@@ -152,6 +154,8 @@ export function PdfPageCanvas({
   metrics,
   scalePermille,
   renderScalePermille,
+  deferRaster = false,
+  onRasterSettled,
   displayWidthPx,
   displayHeightPx,
   highlights,
@@ -198,7 +202,10 @@ export function PdfPageCanvas({
 
   const pageIndex = metrics.pageIndex;
   const pageKey = `${bookId}:${pageIndex}`;
-  const effectiveRenderScale = renderScalePermille ?? scalePermille;
+  const hasCommittedPage = committedUnderlay?.pageKey === pageKey;
+  const effectiveRenderScale = deferRaster && hasCommittedPage
+    ? committedUnderlay.scalePermille
+    : renderScalePermille ?? scalePermille;
   const hasTextSelectionHandler = Boolean(onTextSelection);
   const hasActivateLinkHandler = Boolean(onActivateLink);
   const renderKey = `${bookId}:${pageIndex}:${effectiveRenderScale}`;
@@ -206,7 +213,13 @@ export function PdfPageCanvas({
   const expectedTileCount = isQuadMode ? 4 : 1;
   const isImageLoading =
     loadedTiles.key !== renderKey || loadedTiles.ids.length < expectedTileCount;
-  const hasCommittedPage = committedUnderlay?.pageKey === pageKey;
+  // Keep an already displayed neighbour mounted when it leaves the centre.
+  // Its text, links and geometry stay available even before the first raster.
+  const showRaster = !deferRaster || hasCommittedPage || !isImageLoading;
+
+  useEffect(() => {
+    if (!isImageLoading) onRasterSettled?.();
+  }, [isImageLoading, onRasterSettled]);
 
   const markTileDone = (tileId: string) => {
     setLoadedTiles((prev) => {
@@ -487,7 +500,7 @@ export function PdfPageCanvas({
         borderColor: 'var(--border-strong)',
       }}
     >
-      {isQuadMode ? (
+      {!showRaster ? null : isQuadMode ? (
         <div
           data-quad-grid="true"
           className="pointer-events-none grid h-full w-full grid-cols-2 grid-rows-2 gap-0 select-none"
@@ -496,7 +509,7 @@ export function PdfPageCanvas({
             const tileId = `${tile.row}_${tile.col}`;
             return (
               <img
-                key={tileId}
+                key={`${renderKey}:${tileId}`}
                 src={buildPdfTileUrl(bookId, pageIndex, effectiveRenderScale, tile)}
                 alt={`Trang ${pageIndex + 1} góc ${tile.row}-${tile.col}`}
                 draggable={false}
@@ -512,6 +525,7 @@ export function PdfPageCanvas({
         </div>
       ) : (
         <img
+          key={renderKey}
           src={buildPdfTileUrl(bookId, pageIndex, effectiveRenderScale)}
           alt={`Trang PDF ${pageIndex + 1}`}
           draggable={false}

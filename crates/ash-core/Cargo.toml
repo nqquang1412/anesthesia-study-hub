@@ -7,20 +7,18 @@ edition = "2024"
 aho-corasick = "1.1"
 ash-storage = { path = "../ash-storage" }
 crossbeam-channel = "0.5"
-# Select the pure Rust DEFLATE backend for zip without adding a native toolchain.
-flate2 = { version = "1.1", default-features = false, features = ["zlib-rs"] }
 image = { version = "0.25", default-features = false, features = ["png"] }
 lru = "0.19"
 pdfium-render = "0.9"
 resvg = { version = "0.50", default-features = false, features = ["text"] }
-rusqlite = { version = "0.35", features = ["bundled", "backup"] }
+rusqlite.workspace = true
 serde = { version = "1", features = ["derive"] }
 serde_json = { version = "1", features = ["float_roundtrip"] }
 sha2 = "0.11"
 thiserror = "2"
 unicode-normalization = "0.1"
 uuid = { version = "1", features = ["v4", "v5", "serde"] }
-zip = { version = "2", default-features = false, features = ["deflate"] }
+zip.workspace = true
 
 [dev-dependencies]
 tempfile = "3"

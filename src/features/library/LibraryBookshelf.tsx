@@ -1,3 +1,4 @@
+import { bookEditions } from '../../lib/bookEditions';
 import { BookOpen, FilePlus2, Pencil, Search, Trash2, X } from 'lucide-react';
 import { type FormEvent, useMemo, useRef, useState } from 'react';
 import { buildPdfCoverUrl } from '../../lib/protocol';
@@ -34,7 +35,7 @@ function formatMiB(bytes: number): string {
   if (!Number.isFinite(bytes) || bytes <= 0) {
     return '0,0 MiB';
   }
-  return `${(bytes / (1024 * 1024)).toFixed(1)} MiB`;
+  return `${(bytes / (1024 * 1024)).toLocaleString('vi-VN', { minimumFractionDigits: 1, maximumFractionDigits: 1 })} MiB`;
 }
 
 export function LibraryBookshelf({
@@ -70,6 +71,7 @@ export function LibraryBookshelf({
     [books],
   );
 
+  const editions = useMemo(() => bookEditions(books), [books]);
   const filteredBooks = useMemo(() => {
     const q = foldBookSearch(searchQuery.trim());
     if (!q) {
@@ -158,7 +160,7 @@ export function LibraryBookshelf({
               Tủ sách PDF
             </h1>
             <span
-              className="font-mono tabular-nums rounded-md px-2 py-0.5 text-[11px]"
+              className="font-mono tabular-nums rounded-md px-2 py-0.5 text-[.75rem]"
               style={{
                 backgroundColor: 'var(--bg-recessed)',
                 color: 'var(--text-muted)',
@@ -391,8 +393,10 @@ export function LibraryBookshelf({
           Không tìm thấy sách nào khớp "{searchQuery}".
         </div>
       ) : (
-        <div className="bookshelf-grid">
+        <div className="bookshelf-grid" data-count={filteredBooks.length}>
           {filteredBooks.map((book) => {
+            const edition = editions.get(book.id);
+            const accessibleTitle = edition ? `${book.title} · ${edition}` : book.title;
             const hasReadPage =
               typeof book.lastReadPageIndex === 'number' && Number.isFinite(book.lastReadPageIndex);
             const currentPageNum = hasReadPage
@@ -415,14 +419,14 @@ export function LibraryBookshelf({
                 <button
                   type="button"
                   onClick={() => onOpenBook(book.id)}
-                  aria-label={`Mở sách ${book.title}`}
+                  aria-label={`Mở sách ${accessibleTitle}`}
                   className="book-cover-trigger"
                 >
                   <div className="book-cover-frame">
                     {!coverFailed ? (
                       <img
                         src={buildPdfCoverUrl(book.id)}
-                        alt={`Bìa sách ${book.title}`}
+                        alt={`Bìa sách ${accessibleTitle}`}
                         loading="lazy"
                         className="h-full w-full object-cover object-top"
                         onError={() =>
@@ -444,6 +448,25 @@ export function LibraryBookshelf({
                       </div>
                     )}
 
+                  </div>
+
+                  <div className="flex min-w-0 flex-col gap-1 px-0.5 text-left">
+                    <span
+                      title={accessibleTitle}
+                      className="line-clamp-2 text-[.875rem] font-medium leading-snug"
+                      style={{ color: 'var(--text-primary)' }}
+                    >
+                      {book.title}
+                    </span>
+                    <span
+                      title={book.authors || 'Chưa rõ tác giả'}
+                      className="line-clamp-1 text-[.75rem]"
+                      style={{ color: 'var(--text-secondary)' }}
+                    >
+                      {book.authors || 'Chưa rõ tác giả'}
+                    </span>
+
+                    {edition && <span className="book-edition">{edition}</span>}
                     {hasReadPage && (
                       <span
                         className="book-cover-badge"
@@ -459,24 +482,6 @@ export function LibraryBookshelf({
                         {isRecentActive ? `Đang đọc · tr. ${currentPageNum.toLocaleString('vi-VN')}` : `tr. ${currentPageNum.toLocaleString('vi-VN')}`}
                       </span>
                     )}
-                  </div>
-
-                  <div className="flex min-w-0 flex-col gap-1 px-0.5 text-left">
-                    <span
-                      title={book.title}
-                      className="line-clamp-2 text-[13px] font-medium leading-snug"
-                      style={{ color: 'var(--text-primary)' }}
-                    >
-                      {book.title}
-                    </span>
-                    <span
-                      title={book.authors || 'Chưa rõ tác giả'}
-                      className="line-clamp-1 text-[11px]"
-                      style={{ color: 'var(--text-secondary)' }}
-                    >
-                      {book.authors || 'Chưa rõ tác giả'}
-                    </span>
-
                     {hasReadPage && (
                       <div
                         className="mt-0.5 h-1 w-full overflow-hidden rounded-full"
@@ -497,7 +502,7 @@ export function LibraryBookshelf({
                     )}
 
                     <span
-                      className="font-mono tabular-nums text-[11px]"
+                      className="font-mono tabular-nums text-[.75rem]"
                       style={{ color: 'var(--text-muted)' }}
                     >
                       {book.pageCount.toLocaleString('vi-VN')} tr. · {formatMiB(book.fileSizeBytes)}
@@ -517,8 +522,8 @@ export function LibraryBookshelf({
                   <button
                     type="button"
                     onClick={() => startEdit(book)}
-                    aria-label={`Sửa thông tin ${book.title}`}
-                    className="inline-flex min-h-12 min-w-12 items-center justify-center gap-1 rounded-md border px-2 text-[11px] font-medium md:min-h-7"
+                    aria-label={`Sửa thông tin ${accessibleTitle}`}
+                    className="inline-flex min-h-12 min-w-12 items-center justify-center gap-1 rounded-md border px-2 text-[.75rem] font-medium md:min-h-7"
                     style={{
                       backgroundColor: 'var(--bg-recessed)',
                       borderColor: 'var(--border)',
@@ -535,7 +540,7 @@ export function LibraryBookshelf({
                         type="button"
                         disabled={isDeletingBook}
                         onClick={() => void handleConfirmDelete(book.id)}
-                        className="inline-flex min-h-12 items-center rounded-md border px-2 text-[11px] font-medium md:min-h-7"
+                        className="inline-flex min-h-12 items-center rounded-md border px-2 text-[.75rem] font-medium md:min-h-7"
                         style={{
                           backgroundColor: 'var(--danger-soft)',
                           borderColor: 'var(--danger)',
@@ -547,7 +552,7 @@ export function LibraryBookshelf({
                       <button
                         type="button"
                         onClick={() => setConfirmDeleteId(null)}
-                        className="inline-flex min-h-12 min-w-12 items-center justify-center rounded-md border px-2 text-[11px] md:min-h-7 md:min-w-0"
+                        className="inline-flex min-h-12 min-w-12 items-center justify-center rounded-md border px-2 text-[.75rem] md:min-h-7 md:min-w-0"
                         style={{
                           backgroundColor: 'var(--bg-recessed)',
                           borderColor: 'var(--border)',
@@ -561,8 +566,8 @@ export function LibraryBookshelf({
                     <button
                       type="button"
                       onClick={() => setConfirmDeleteId(book.id)}
-                      aria-label={`Xóa sách ${book.title}`}
-                      className="inline-flex min-h-12 min-w-12 items-center justify-center gap-1 rounded-md border px-2 text-[11px] font-medium md:min-h-7 md:min-w-0"
+                      aria-label={`Xóa sách ${accessibleTitle}`}
+                      className="inline-flex min-h-12 min-w-12 items-center justify-center gap-1 rounded-md border px-2 text-[.75rem] font-medium md:min-h-7 md:min-w-0"
                       style={{
                         backgroundColor: 'var(--bg-recessed)',
                         borderColor: 'var(--border)',

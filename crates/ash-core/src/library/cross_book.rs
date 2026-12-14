@@ -337,7 +337,8 @@ pub fn search(
              JOIN index_books b ON b.id=p.book JOIN page_fts f ON f.rowid=p.id
              ORDER BY best.rank,best.rowid",
         )?;
-        let mut rows = stmt.query(params![&query, book, take + 1, skip])?;
+        // Cursor validation above bounds both SQL parameters to 100_021.
+        let mut rows = stmt.query(params![&query, book, (take + 1) as i64, skip as i64])?;
         while let Some(r) = rows.next()? {
             hits.push(Hit {
                 book_id: r.get(0)?,

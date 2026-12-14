@@ -5,6 +5,7 @@ import type { NavHistoryEntry } from './PdfReaderToolbar';
 import type { PdfHistoryEntry } from './pdfHistory';
 
 export interface UsePdfReaderShortcutsOptions {
+  readOnly?: boolean;
   scrollContainerRef: RefObject<HTMLDivElement | null>;
   searchInputRef: RefObject<HTMLInputElement | null>;
   composingRef: MutableRefObject<boolean>;
@@ -33,6 +34,7 @@ export interface UsePdfReaderShortcutsOptions {
 }
 
 export function usePdfReaderShortcuts({
+  readOnly = false,
   scrollContainerRef,
   searchInputRef,
   composingRef,
@@ -59,6 +61,11 @@ export function usePdfReaderShortcuts({
   handleNavBack,
   handleNavForward,
 }: UsePdfReaderShortcutsOptions): void {
+  // Khung nguồn có thể là hộp thoại chứa chính reader này.
+  // Chỉ khóa khi một lớp khác đang nhận thao tác.
+  const blocked = () => Array.from(document.querySelectorAll(
+    'dialog[open]:not(.is-docked), [aria-modal="true"]:not(dialog)',
+  )).some(layer => !layer.contains(scrollContainerRef.current));
   const zoom = useRef(changeScale);
   zoom.current = changeScale;
   useEffect(() => {
@@ -67,7 +74,7 @@ export function usePdfReaderShortcuts({
     let start: { distance: number; scale: number } | null = null;
     const reset = () => { start = null; };
     const pinch = (event: TouchEvent) => {
-      if (event.touches.length !== 2 || document.querySelector('dialog[open], [aria-modal="true"]')) {
+      if (event.touches.length !== 2 || blocked()) {
         reset();
         return;
       }
@@ -132,7 +139,7 @@ export function usePdfReaderShortcuts({
     const onCompositionEnd = () => setComposingState(false);
 
     const onKeyDown = (event: KeyboardEvent) => {
-      if (event.repeat || document.querySelector('dialog[open], [aria-modal="true"]') ||
+      if (event.repeat || blocked() ||
           shouldIgnoreGlobalShortcut(event, document.activeElement, composingRef.current)) return;
       if ((hasHighlightDraft || bookmarkPopoverOpen) && event.key !== 'Escape') return;
       if (
@@ -152,16 +159,13 @@ export function usePdfReaderShortcuts({
       if ((event.ctrlKey || event.metaKey) && !event.altKey && !composingRef.current) {
         if (!event.isComposing && event.keyCode !== 229) {
           const activeEl = document.activeElement;
-          const hasOpenNativeDialog =
-            document.querySelector('dialog[open]') !== null ||
-            activeEl?.closest?.('dialog[open]') != null;
           if (
-            !hasOpenNativeDialog &&
             !hasHighlightDraft &&
             !bookmarkPopoverOpen &&
             !shouldIgnoreGlobalShortcut(event, activeEl, composingRef.current)
           ) {
             const lowerKey = event.key.toLowerCase();
+            if (readOnly && (lowerKey === 'z' || lowerKey === 'y')) return;
             if (lowerKey === 'z' && !event.shiftKey) {
               if (undoStackRef.current.length > 0) {
                 event.preventDefault();
@@ -197,11 +201,7 @@ export function usePdfReaderShortcuts({
       if (event.altKey && !event.ctrlKey && !event.metaKey && !composingRef.current) {
         if (!event.isComposing && event.keyCode !== 229) {
           const activeEl = document.activeElement;
-          const hasOpenNativeDialog =
-            document.querySelector('dialog[open]') !== null ||
-            activeEl?.closest?.('dialog[open]') != null;
           if (
-            !hasOpenNativeDialog &&
             !hasHighlightDraft &&
             !bookmarkPopoverOpen &&
             !shouldIgnoreGlobalShortcut(event, activeEl, composingRef.current)
@@ -227,6 +227,7 @@ export function usePdfReaderShortcuts({
         return;
       }
 
+      if (readOnly) return;
       if (event.key === 'b' || event.key === 'B') {
         event.preventDefault();
         openBookmarkPopover();
@@ -274,6 +275,7 @@ export function usePdfReaderShortcuts({
     openBookmarkPopover,
     pendingTouchRef,
     redoStackRef,
+    readOnly,
     scalePermilleRef,
     searchInputRef,
     searchOpen,

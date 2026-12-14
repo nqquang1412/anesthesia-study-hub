@@ -95,3 +95,31 @@ it('bỏ phản hồi truy vấn cũ khi xóa ô tìm', async () => {
   await act(async()=>finish({generation:'first',requestId:1,hits:[hit],replace:true}));
   expect(host.querySelector('.cb-hit')).toBeNull();
 });
+
+it('rời giáo trình khi yêu cầu mở trang đang chờ không được chuyển màn hình muộn', async () => {
+  await type('te tuy song');
+  await wait();
+  await act(async () => button('.cb-controls button:last-of-type').click());
+  let finish!: () => void;
+  vi.mocked(invoke).mockImplementation(async (cmd, args) => {
+    if (cmd !== 'library_resolve_pdf_hit') return status;
+    const { target } = args as { target: object };
+    return new Promise(resolve => { finish = () => resolve({ ...target, rects: [] }); });
+  });
+  await press('Enter');
+  await act(async () => button('.cb-controls button:first-of-type').click());
+  await act(async () => finish());
+  expect(opened).not.toHaveBeenCalled();
+  expect(button('.cb-hit').textContent).toContain('PDF 21 <b>');
+});
+
+it('bỏ phản hồi mở trang sai sách hoặc sai số trang dù cùng mã yêu cầu', async () => {
+  await type('te tuy song');
+  await wait();
+  await act(async () => button('.cb-controls button:last-of-type').click());
+  vi.mocked(invoke).mockImplementation(async (_, args) => ({
+    ...(args as {target: object}).target, bookId: 'b', pageIndex: 2, rects: [],
+  }));
+  await press('Enter');
+  expect(opened).not.toHaveBeenCalled();
+});

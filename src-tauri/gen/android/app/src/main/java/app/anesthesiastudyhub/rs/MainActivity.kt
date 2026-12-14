@@ -4,18 +4,45 @@ import android.os.Bundle
 import android.webkit.WebView
 import androidx.activity.OnBackPressedCallback
 import androidx.activity.enableEdgeToEdge
+import androidx.core.view.ViewCompat
 import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsCompat
 
 class MainActivity : TauriActivity() {
   override fun onWebViewCreate(webView: WebView) {
     super.onWebViewCreate(webView)
+    // Với edge-to-edge, visualViewport có thể giữ nguyên khi bàn phím che WebView.
+    // Giới hạn theo mép trên IME để không trừ chiều cao hai lần khi hệ thống đã resize.
+    var previousBottom = 0
+    val location = IntArray(2)
+    ViewCompat.setOnApplyWindowInsetsListener(webView) { view, insets ->
+      val keyboard = insets.getInsets(WindowInsetsCompat.Type.ime()).bottom
+      view.getLocationInWindow(location)
+      val bottom = if (keyboard > 0) view.rootView.height - location[1] - keyboard else 0
+      if (bottom != previousBottom) {
+        previousBottom = bottom
+        webView.evaluateJavascript(
+          if (bottom > 0)
+            "document.documentElement?.style.setProperty('--ime-limit', ($bottom / window.devicePixelRatio) + 'px')"
+          else
+            "document.documentElement?.style.removeProperty('--ime-limit')",
+          null
+        )
+      }
+      ViewCompat.onApplyWindowInsets(view, insets)
+    }
     onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
       override fun handleOnBackPressed() {
         // Let the same dialog cancel handler serve Android Back and Escape.
         webView.evaluateJavascript(
           """(() => {
-            const dialog = document.querySelector('dialog.cmd-dialog[open]') ||
-              document.querySelector('dialog.studio-dialog[open]');
+            // Hộp xác nhận nằm ở body. Bên trong sheet PDF có thể có trình sửa ảnh.
+            let dialog = document.querySelector('dialog.ash-confirm[open]') ||
+              document.activeElement?.closest('dialog[open]') ||
+              document.querySelector('dialog[open]');
+            while (dialog?.querySelector('dialog[open]')) {
+              dialog = dialog.querySelector('dialog[open]');
+            }
             if (!dialog) return !window.dispatchEvent(new Event('resource-back', {cancelable: true}));
             if (dialog.dispatchEvent(new Event('cancel', {cancelable: true}))) {
               dialog.close();

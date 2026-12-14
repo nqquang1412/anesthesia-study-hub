@@ -1,4 +1,5 @@
-import { useEffect, useRef, useState } from 'react';
+import { useConfirm } from '../../app/ConfirmDialog';
+import { useEffect, useId, useRef, useState } from 'react';
 import {
   create,
   drugFields,
@@ -47,40 +48,56 @@ export function Variables({
   inputs: Inputs;
   set: (v: Inputs) => void;
   score: boolean;
-  invalid?: string;
+  invalid?: { field: string; text: string };
 }) {
+  const errorId = useId();
+  const fields = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (invalid) fields.current?.querySelector<HTMLElement>('[aria-invalid="true"]')?.focus();
+  }, [invalid]);
   return (
-    <div className="rs-fields">
+    <div className="rs-fields" ref={fields}>
       {vars.map((v) => {
         const change = (value: string) => set({ ...inputs, [v.id]: { value, unit: v.unit } });
         const value = inputs[v.id]?.value ?? '';
+        const error = invalid?.field === v.id ? invalid.text : '';
+        const validation = error ? { 'aria-invalid': true, 'aria-describedby': errorId } : {};
         return (
-          <label key={v.id}>
-            {v.label || v.id} · {v.unit}
-            {choices?.[v.id] ? (
-              <select value={value} onChange={(e) => change(e.target.value)}>
-                <option value="">Chưa chọn</option>
-                {choices[v.id].map((option) => (
-                  <option key={option.value} value={option.value}>{option.label}</option>
-                ))}
-              </select>
-            ) : score ? (
-              <select value={value} onChange={(e) => change(e.target.value)}>
-                <option value="">Chưa trả lời</option>
-                <option value="0">Không</option>
-                <option value="1">Có</option>
-              </select>
-            ) : (
-              <input
-                autoComplete="off"
-                inputMode="decimal"
-                placeholder={v.min + ' – ' + v.max}
-                value={value}
-                onChange={(e) => change(e.target.value)}
-              />
+          <div key={v.id}>
+            <label>
+              {v.label || v.id} · {v.unit}
+              {choices?.[v.id] ? (
+                <select {...validation} value={value} onChange={(e) => change(e.target.value)}>
+                  <option value="">Chưa chọn</option>
+                  {choices[v.id].map((option) => (
+                    <option key={option.value} value={option.value}>
+                      {option.label}
+                    </option>
+                  ))}
+                </select>
+              ) : score ? (
+                <select {...validation} value={value} onChange={(e) => change(e.target.value)}>
+                  <option value="">Chưa trả lời</option>
+                  <option value="0">Không</option>
+                  <option value="1">Có</option>
+                </select>
+              ) : (
+                <input
+                  {...validation}
+                  autoComplete="off"
+                  inputMode="decimal"
+                  placeholder={v.min + ' – ' + v.max}
+                  value={value}
+                  onChange={(e) => change(e.target.value)}
+                />
+              )}
+            </label>
+            {error && (
+              <small id={errorId} role="alert">
+                {error}
+              </small>
             )}
-            {invalid?.endsWith(' · ' + v.id) && <small role="alert">{invalid}</small>}
-          </label>
+          </div>
         );
       })}
     </div>
@@ -148,7 +165,12 @@ function Tree({
       </div>
       {'left' in node && (
         <>
-          <Tree depth={depth + 1} node={node.left} vars={vars} set={(left) => set({ ...node, left })} />
+          <Tree
+            depth={depth + 1}
+            node={node.left}
+            vars={vars}
+            set={(left) => set({ ...node, left })}
+          />
           <strong>{node.op}</strong>
           <Tree
             depth={depth + 1}
@@ -161,7 +183,15 @@ function Tree({
     </fieldset>
   );
 }
-function FormulaEditor({ f, score, set }: { f: Formula; score: boolean; set: (f: Formula) => void }) {
+function FormulaEditor({
+  f,
+  score,
+  set,
+}: {
+  f: Formula;
+  score: boolean;
+  set: (f: Formula) => void;
+}) {
   function variables(vars: Variable[]) {
     function sum(v: Variable[]): Expr {
       const mid = Math.floor(v.length / 2);
@@ -177,7 +207,9 @@ function FormulaEditor({ f, score, set }: { f: Formula; score: boolean; set: (f:
       examples: f.examples.map((ex) => ({
         ...ex,
         inputs: Object.fromEntries(
-          vars.filter((v) => ex.inputs[v.id]).map((v) => [v.id, { ...ex.inputs[v.id], unit: v.unit }]),
+          vars
+            .filter((v) => ex.inputs[v.id])
+            .map((v) => [v.id, { ...ex.inputs[v.id], unit: v.unit }]),
         ),
       })),
     });
@@ -306,6 +338,7 @@ export function Editor({
   done: (id: string) => void;
   close: () => void;
 }) {
+  const confirm = useConfirm();
   const [d, set] = useState(initial);
   const [checked, check] = useState(false),
     [notice, tell] = useState(''),
@@ -336,12 +369,27 @@ export function Editor({
     return () => clearTimeout(timer);
   }, [d, initial, busy]);
   useEffect(() => {
-    const leave = (e: Event) => {
-      if (busy || !window.confirm('Rời trình sửa và giữ bản nháp trên máy?')) {
-        e.preventDefault();
+    const leave = async (e: Event) => {
+      e.preventDefault();
+      if (
+        busy ||
+        !(await confirm({
+          title: 'Lưu nháp và rời trình sửa?',
+          message: 'Bản nháp sẽ được giữ trên máy để bạn sửa tiếp.',
+          accept: 'Lưu và rời',
+          cancel: 'Sửa tiếp',
+        }))
+      )
         return;
+      lock(true);
+      try {
+        await saveDraft(d);
+        (e as CustomEvent<() => void>).detail?.();
+      } catch (err) {
+        tell(message(err));
+      } finally {
+        lock(false);
       }
-      void saveDraft(d).catch((e) => tell(message(e)));
     };
     window.addEventListener('resource-leave', leave);
     return () => window.removeEventListener('resource-leave', leave);
@@ -418,12 +466,17 @@ export function Editor({
                 onChange={(e) => {
                   const kind = e.target.value as Body['kind'];
                   change((x) =>
-                    Object.assign(x, { formula: undefined, drug: undefined }, create(kind).payload, {
-                      title: b.title,
-                      tags: b.tags,
-                      scope: b.scope,
-                      sources: b.sources,
-                    }),
+                    Object.assign(
+                      x,
+                      { formula: undefined, drug: undefined },
+                      create(kind).payload,
+                      {
+                        title: b.title,
+                        tags: b.tags,
+                        scope: b.scope,
+                        sources: b.sources,
+                      },
+                    ),
                   );
                 }}
               >
@@ -539,7 +592,9 @@ export function Editor({
                           {k === 'label' ? 'Tình tiết' : 'Lý do'}
                           <input
                             value={edge[k]}
-                            onChange={(e) => change((x) => (x.nodes[i].edges[j][k] = e.target.value))}
+                            onChange={(e) =>
+                              change((x) => (x.nodes[i].edges[j][k] = e.target.value))
+                            }
                           />
                         </label>
                       ))}
@@ -547,7 +602,9 @@ export function Editor({
                       Đi đến
                       <select
                         value={edge.target}
-                        onChange={(e) => change((x) => (x.nodes[i].edges[j].target = e.target.value))}
+                        onChange={(e) =>
+                          change((x) => (x.nodes[i].edges[j].target = e.target.value))
+                        }
                       >
                         <option value="">Chọn bước</option>
                         {b.nodes.map(

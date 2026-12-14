@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { AppShell, type AppSection, type SurfaceMode } from './app/AppShell';
+import { requestLeave } from './app/ConfirmDialog';
+import { AppShell, PRIMARY_NAV_ITEMS, type AppSection, type SurfaceMode } from './app/AppShell';
 import { CommandPalette } from './app/CommandPalette';
 import { Resources } from './features/resources/Resources';
 import { DashboardView } from './features/dashboard/DashboardView';
@@ -16,7 +17,7 @@ import {
   isGlobalChordShortcut,
   shouldIgnoreGlobalShortcut,
 } from './lib/keyboard';
-import { type LibraryBook } from './lib/tauriApi';
+import { ashApi, type LibraryBook } from './lib/tauriApi';
 
 function getInitialTheme(): 'dark' | 'light' {
   if (typeof document !== 'undefined') {
@@ -64,6 +65,9 @@ export function App() {
   const sessionSeqRef = useRef<number>(0);
   const composingRef = useRef<boolean>(false);
 
+  const [examCheck, setExamCheck] = useState<'checking' | 'failed' | 'ready'>(() =>
+    isTauri() ? 'checking' : 'ready',
+  );
   const [activeSection, setActiveSection] = useState<AppSection>('dashboard');
   const [settingsTab, setSettingsTab] = useState<SettingsTab>('general');
   const [settingsTabSeq, setSettingsTabSeq] = useState(0);
@@ -94,9 +98,10 @@ export function App() {
   const [hideMobileChrome, setHideMobileChrome] = useState<boolean>(false);
   const [isExamFocused, setIsExamFocused] = useState<boolean>(false);
   const isExamFocusedRef = useRef<boolean>(isExamFocused);
-  isExamFocusedRef.current = isExamFocused;
+  isExamFocusedRef.current = isExamFocused || examCheck !== 'ready';
   const [station, setStation] = useState<string>();
-  const [imageReview, setImageReview] = useState(false);
+  const [sessionActive, setSessionActive] = useState(false);
+  const [reviewFocus, setReviewFocus] = useState(false);
   const [workbenchSplitOpen, setWorkbenchSplitOpen] = useState<boolean>(false);
 
   const [activeBook, setActiveBook] = useState<LibraryBook | null>(null);
@@ -108,6 +113,32 @@ export function App() {
   const [initialSessionId, setInitialSessionId] = useState<string | null>(null);
   const [initialSessionSeq, setInitialSessionSeq] = useState<number>(0);
   const [launchPreset, setLaunchPreset] = useState<WorkbenchLaunchPreset | null>(null);
+
+  // WebView có thể bị tạo lại trong lúc thi. Đọc phiên trước khi mở điều hướng.
+  useEffect(() => {
+    if (examCheck !== 'checking') return;
+    let active = true;
+    const recover = async () => {
+      const [sessions, practice] = await Promise.all([
+        ashApi.studyListSessions(200),
+        ashApi.practiceGetSession(),
+      ]);
+      if (!active) return;
+      const candidates = practice?.kind === 'practice'
+        ? [practice.state.session, ...sessions] : sessions;
+      const exam = candidates.find(s => s.mode === 'exam' && s.status === 'inProgress');
+      if (exam) {
+        setIsExamFocused(true);
+        setInitialSessionId(exam.id);
+        setActiveSection('workbench');
+      }
+      setExamCheck('ready');
+    };
+    void recover().catch(() => {
+      if (active) setExamCheck('failed');
+    });
+    return () => { active = false; };
+  }, [examCheck]);
 
   useEffect(() => {
     const meta = document.querySelector('meta[name="color-scheme"]');
@@ -148,12 +179,10 @@ export function App() {
     }
   }, [isExamFocused]);
 
-  const handleSelectSection = useCallback((nextSection: AppSection, tab: SettingsTab = 'general') => {
+  const handleSelectSection = useCallback((nextSection: AppSection, tab: SettingsTab = 'general') => requestLeave(() => {
     if (isExamFocusedRef.current) {
       return;
     }
-    if (activeSectionRef.current === 'resources' && nextSection !== 'resources' &&
-        !window.dispatchEvent(new Event('resource-leave', {cancelable:true}))) return;
     setStation(undefined);
     setActiveSection(nextSection);
     if (nextSection === 'settings') {
@@ -175,7 +204,7 @@ export function App() {
       setIsExamFocused(false);
       setWorkbenchSplitOpen(false);
     }
-  }, []);
+  }), []);
 
   const handleOpenContentSettings = useCallback(() => {
     handleSelectSection('settings', 'content');
@@ -188,15 +217,10 @@ export function App() {
     const onCompositionEnd = () => {
       composingRef.current = false;
     };
-    const altSectionMap: Record<string, AppSection> = {
-      '1': 'dashboard',
-      '2': 'workbench',
-      '3': 'library',
-      '4': 'flashcards',
-      '5': 'settings',
-    };
     const onKeyDown = (event: KeyboardEvent) => {
-      if (shouldIgnoreGlobalShortcut(event, document.activeElement, composingRef.current)) {
+      if (event.repeat || event.defaultPrevented || document.querySelector('dialog[open]:not(.is-docked), .evidence-sheet.is-open') ||
+          shouldIgnoreGlobalShortcut(event, document.activeElement, composingRef.current) ||
+          (event.target instanceof Element && shouldIgnoreGlobalShortcut(event, event.target, false))) {
         return;
       }
       if (isGlobalChordShortcut(event, 'k', composingRef.current)) {
@@ -211,12 +235,12 @@ export function App() {
         !event.shiftKey &&
         !isExamFocusedRef.current &&
         !paletteOpenRef.current &&
-        document.querySelector('dialog[open]') === null &&
-        event.key in altSectionMap &&
+        document.querySelector('dialog[open]:not(.is-docked)') === null &&
+        /^[1-9]$/.test(event.key) && PRIMARY_NAV_ITEMS[Number(event.key) - 1] &&
         isAltChordShortcut(event, event.key, document.activeElement, composingRef.current)
       ) {
         event.preventDefault();
-        handleSelectSection(altSectionMap[event.key]);
+        handleSelectSection(PRIMARY_NAV_ITEMS[Number(event.key) - 1].id);
       }
     };
 
@@ -238,7 +262,7 @@ export function App() {
     setSerifReading((prev) => !prev);
   }, []);
 
-  const handleOpenBookFromPalette = useCallback((bookId: string) => {
+  const handleOpenBookFromPalette = useCallback((bookId: string) => requestLeave(() => {
     if (isExamFocusedRef.current) {
       return;
     }
@@ -253,10 +277,10 @@ export function App() {
     setHideMobileChrome(false);
     setIsExamFocused(false);
     setWorkbenchSplitOpen(false);
-  }, []);
+  }), []);
 
   const handleJumpToLibrary = useCallback(
-    (bookId: string, pageIndex: number, highlightId?: string | null, matchRects?: LibraryJumpTarget["matchRects"]) => {
+    (bookId: string, pageIndex: number, highlightId?: string | null, matchRects?: LibraryJumpTarget["matchRects"]) => requestLeave(() => {
       if (isExamFocusedRef.current) {
         return;
       }
@@ -276,11 +300,11 @@ export function App() {
       setHideMobileChrome(false);
       setIsExamFocused(false);
       setWorkbenchSplitOpen(false);
-    },
+    }),
     [],
   );
 
-  const handleOpenQuestionFromPalette = useCallback((questionId: number) => {
+  const handleOpenQuestionFromPalette = useCallback((questionId: number) => requestLeave(() => {
     if (activeSectionRef.current === 'workbench' && isExamFocusedRef.current) {
       return;
     }
@@ -293,9 +317,9 @@ export function App() {
     }
     setActiveSection('workbench');
     setHideMobileChrome(false);
-  }, []);
+  }), []);
 
-  const handleOpenFlashcardFromPalette = useCallback((flashcardId: string) => {
+  const handleOpenFlashcardFromPalette = useCallback((flashcardId: string) => requestLeave(() => {
     if (isExamFocusedRef.current) {
       return;
     }
@@ -307,7 +331,7 @@ export function App() {
     setHideMobileChrome(false);
     setIsExamFocused(false);
     setWorkbenchSplitOpen(false);
-  }, []);
+  }), []);
 
   const handleStartMcqDue = useCallback(() => {
     setSelectedQuestionId(null);
@@ -393,6 +417,14 @@ export function App() {
     [handleJumpToLibrary, handleOpenBookFromPalette],
   );
 
+  if (examCheck === 'checking') return <main role="status">Đang kiểm tra phiên thi…</main>;
+  if (examCheck === 'failed') return (
+    <main className="p-6">
+      <p role="alert">Chưa kiểm tra được phiên thi đang làm.</p>
+      <button className="secondary-btn min-h-12" onClick={() => setExamCheck('checking')}>Thử lại</button>
+    </main>
+  );
+
   let breadcrumbTitle = 'Luyện câu hỏi';
   let breadcrumbSub: string | undefined = 'Luyện tập và thi thử';
 
@@ -415,7 +447,8 @@ export function App() {
 
   const effectiveHideMobileChrome =
     (activeSection === 'library' && hideMobileChrome) ||
-    (activeSection === 'workbench' && isExamFocused);
+    (activeSection === 'flashcards' && reviewFocus) ||
+    (activeSection === 'workbench' && (sessionActive || isExamFocused));
 
   return (
     <AppShell
@@ -428,7 +461,8 @@ export function App() {
       serifReading={serifReading}
       onToggleSerif={toggleSerifReading}
       hideMobileChrome={effectiveHideMobileChrome}
-      autoCollapseSidebar={(activeSection === 'workbench' && workbenchSplitOpen) || (activeSection === 'flashcards' && imageReview)}
+      autoCollapseSidebar={(activeSection === 'workbench' && workbenchSplitOpen) ||
+          (activeSection === 'library' && activeBook !== null)}
       commandPaletteLocked={isExamFocused}
       onOpenCommandPalette={() => {
         if (isExamFocusedRef.current) {
@@ -453,6 +487,7 @@ export function App() {
           onOpenLibrary={() => handleSelectSection('library')}
           onOpenSettings={handleOpenContentSettings}
           activeLibraryBookId={activeBook?.id ?? null}
+          onSessionModeChange={setSessionActive}
           onFocusedModeChange={setIsExamFocused}
           onSplitViewChange={setWorkbenchSplitOpen}
         />
@@ -473,7 +508,7 @@ export function App() {
       {activeSection === 'flashcards' && (
         <FlashcardsView
           onOpenStation={(id) => {handleSelectSection('resources'); setStation(id);}}
-          onImageReview={setImageReview}
+          onReviewFocus={setReviewFocus}
           initialCardId={selectedFlashcardId}
           onJumpToQuestion={handleOpenQuestionFromPalette}
           onJumpToLibrary={handleJumpToLibrary}

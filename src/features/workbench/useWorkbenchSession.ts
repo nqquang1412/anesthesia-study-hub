@@ -12,7 +12,9 @@ import {
 } from '../../lib/tauriApi';
 import type { WorkbenchLaunchPreset } from './WorkbenchView';
 import { clampActiveFocusMs, useFocusStopwatch } from './useFocusStopwatch';
-import { type WorkbenchViewMode, makeOverrideIdempotencyKey } from './workbenchHelpers';
+import { useConfirm } from '../../app/ConfirmDialog';
+import { clearDrafts, flushDrafts, submissionSummary, writeDraft } from './sessionDrafts';
+import { type WorkbenchViewMode, formatCountdownMs, makeOverrideIdempotencyKey } from './workbenchHelpers';
 
 const isPractice = (id: string) => id.startsWith('practice:');
 
@@ -47,7 +49,7 @@ export interface UseWorkbenchSessionOptions {
   onBooksLoaded: (books: LibraryBook[]) => void;
   onSessionViewEntered: () => void;
   onSetupViewAbandon: () => void;
-  onBeforeSessionOpen: (clearClozeSeed: boolean) => void;
+  onBeforeSessionOpen: () => void;
   onSessionStateApplied: (next: StudySessionStateDto) => void;
 }
 
@@ -65,6 +67,9 @@ export function useWorkbenchSession({
   onBeforeSessionOpen,
   onSessionStateApplied,
 }: UseWorkbenchSessionOptions) {
+  const confirm = useConfirm();
+  const finishing = useRef<AbortController | null>(null);
+  const submitting = useRef(false);
   const setupSeqRef = useRef(0);
   const sessionSeqRef = useRef(0);
   const overrideSeqRef = useRef(0);
@@ -171,6 +176,10 @@ export function useWorkbenchSession({
 
   const applySessionState = useCallback(
     (next: StudySessionStateDto) => {
+      if (next.session.status === 'submitted' || next.session.status === 'abandoned') {
+        clearDrafts(next.session.id);
+        finishing.current?.abort();
+      }
       if (lastSessionIdRef.current !== next.session.id) {
         lastSessionIdRef.current = next.session.id;
         focusMsByItemRef.current = {};
@@ -211,10 +220,12 @@ export function useWorkbenchSession({
 
   const loadSessionById = useCallback(
     async (sessionId: string, itemOrdinal?: number | null, autoResumePaused = false) => {
+      finishing.current?.abort();
       const seq = ++sessionSeqRef.current;
       setIsSessionBusy(true);
       setSessionError(null);
       try {
+        await flushDrafts(sessionId);
         let dto = isPractice(sessionId)
           ? await changePractice(sessionId, itemOrdinal == null ? { type: 'observeClock' } : { type: 'openItem', itemOrdinal })
           : await ashApi.studyGetSessionState(sessionId, itemOrdinal ?? null);
@@ -258,18 +269,27 @@ export function useWorkbenchSession({
 
   const handleObserveExamClock = useCallback(
     async (sessionId: string) => {
-      if (observeInFlightRef.current) {
+      if (observeInFlightRef.current || submitting.current) {
         return;
       }
+      const seq = sessionSeqRef.current;
       observeInFlightRef.current = true;
       try {
         const dto = isPractice(sessionId) ? await changePractice(sessionId, { type: 'observeClock' })
           : await ashApi.studyObserveClock(sessionId);
-        if (!unmountedRef.current) {
+        if (unmountedRef.current || submitting.current || seq !== sessionSeqRef.current ||
+            dto.session.id !== lastSessionIdRef.current || !countdownAnchorRef.current) return;
+        if (dto.session.status === 'submitted') {
           applySessionState(dto);
+        } else if (dto.session.remainingMs != null) {
+          // Chỉ cập nhật đồng hồ để giữ lựa chọn chưa ghi xong.
+          countdownAnchorRef.current = { sessionId, baseRemainingMs: dto.session.remainingMs, capturedAtMs: Date.now() };
+          setExamRemainingMs(dto.session.remainingMs);
+          observeExpiredFiredRef.current = false;
         }
       } catch (err) {
-        if (!unmountedRef.current) {
+        if (!unmountedRef.current && seq === sessionSeqRef.current) {
+          observeExpiredFiredRef.current = false;
           setSessionError(err instanceof Error ? err.message : String(err));
         }
       } finally {
@@ -298,7 +318,7 @@ export function useWorkbenchSession({
       const elapsed = Math.max(0, Date.now() - anchor.capturedAtMs);
       const nextRem = Math.max(0, anchor.baseRemainingMs - elapsed);
       setExamRemainingMs(nextRem);
-      if (nextRem === 0 && !observeExpiredFiredRef.current) {
+      if (nextRem === 0 && !observeInFlightRef.current && !submitting.current && !observeExpiredFiredRef.current) {
         observeExpiredFiredRef.current = true;
         void handleObserveExamClock(currentSession.id);
       }
@@ -343,7 +363,7 @@ export function useWorkbenchSession({
       }
       setShowClues(false);
       setStruckByItem({});
-      onBeforeSessionOpenRef.current(true);
+      onBeforeSessionOpenRef.current();
       applySessionState(dto);
       onSessionViewEnteredRef.current();
     } catch (err) {
@@ -393,6 +413,7 @@ export function useWorkbenchSession({
     focusMsByItemRef.current = {};
     lastSessionIdRef.current = null;
     try {
+      await flushDrafts(summary.id);
       const dto = isPractice(summary.id)
         ? await changePractice(summary.id, { type: summary.status === 'paused' ? 'resume' : 'observeClock' })
         : summary.status === 'paused'
@@ -403,7 +424,7 @@ export function useWorkbenchSession({
       }
       setShowClues(false);
       setStruckByItem({});
-      onBeforeSessionOpenRef.current(false);
+      onBeforeSessionOpenRef.current();
       applySessionState(dto);
       onSessionViewEnteredRef.current();
     } catch (err) {
@@ -434,10 +455,35 @@ export function useWorkbenchSession({
     [currentSession, isSessionBusy, captureCurrentItemFocus, loadSessionById],
   );
 
+  const saveDraft = useCallback((option: number | null, flag: boolean | null) => {
+    if (!currentSession || !activeItem) return;
+    const id = currentSession.id;
+    const ordinal = activeItem.itemOrdinal;
+    const practice = isPractice(id);
+    const field = ordinal + (practice ? ':item' : flag === null ? ':option' : ':flag');
+    void writeDraft(id, field, async () => {
+      if (practice) {
+        const next = await changePractice(id, {
+          type: 'updateDraft', itemOrdinal: ordinal, selectedOptionOrdinal: option ?? selectedOptionOrdinal,
+          isFlagged: flag ?? activeItem.isFlagged,
+        });
+        if (!unmountedRef.current && id === lastSessionIdRef.current && next.session.status === 'submitted') {
+          applySessionState(next);
+        }
+      } else {
+        await ashApi.studyUpdateItemDraft(id, ordinal, option, flag);
+      }
+    }).catch(() => {
+      if (!unmountedRef.current && lastSessionIdRef.current === id) {
+        setSessionError('Chưa lưu được đáp án hoặc cờ. Hãy thử lại.');
+      }
+    });
+  }, [currentSession, activeItem, selectedOptionOrdinal, applySessionState, unmountedRef]);
+
   const handlePickSessionOption = useCallback(
     (optionOrdinal: number) => {
       if (
-        !currentSession ||
+        !currentSession || isSessionBusy || finishing.current ||
         !activeItem ||
         activeItem.isLocked ||
         activeItem.isSubmitted ||
@@ -456,25 +502,14 @@ export function useWorkbenchSession({
           [activeItem.itemOrdinal]: list.filter((ord) => ord !== optionOrdinal),
         };
       });
-      void Promise.resolve(
-        isPractice(currentSession.id)
-          ? changePractice(currentSession.id, {type: 'updateDraft', itemOrdinal: activeItem.itemOrdinal,
-              selectedOptionOrdinal: optionOrdinal, isFlagged: null}).then((next) => {
-              if (!unmountedRef.current && next.session.status === 'submitted') applySessionState(next);
-            })
-          : ashApi.studyUpdateItemDraft(currentSession.id, activeItem.itemOrdinal, optionOrdinal, null),
-      ).catch((err) => {
-        if (!unmountedRef.current) {
-          setSessionError(err instanceof Error ? err.message : String(err));
-        }
-      });
+      saveDraft(optionOrdinal, null);
     },
-    [currentSession, activeItem, unmountedRef, applySessionState],
+    [currentSession, activeItem, isSessionBusy, saveDraft],
   );
 
   const handleToggleFlag = useCallback(() => {
     if (
-      !currentSession ||
+      !currentSession || isSessionBusy || finishing.current ||
       !activeItem ||
       activeItem.isLocked ||
       activeItem.isSubmitted ||
@@ -495,19 +530,8 @@ export function useWorkbenchSession({
         ),
       };
     });
-    void Promise.resolve(
-      isPractice(currentSession.id)
-        ? changePractice(currentSession.id, {type: 'updateDraft', itemOrdinal: activeItem.itemOrdinal,
-            selectedOptionOrdinal, isFlagged: nextFlagged}).then((next) => {
-            if (!unmountedRef.current && next.session.status === 'submitted') applySessionState(next);
-          })
-        : ashApi.studyUpdateItemDraft(currentSession.id, activeItem.itemOrdinal, null, nextFlagged),
-    ).catch((err) => {
-      if (!unmountedRef.current) {
-        setSessionError(err instanceof Error ? err.message : String(err));
-      }
-    });
-  }, [currentSession, activeItem, unmountedRef, selectedOptionOrdinal, applySessionState]);
+    saveDraft(null, nextFlagged);
+  }, [currentSession, activeItem, isSessionBusy, saveDraft]);
 
   const handleSubmitTutorItem = useCallback(async () => {
     if (
@@ -528,6 +552,8 @@ export function useWorkbenchSession({
     setIsSessionBusy(true);
     setSessionError(null);
     try {
+      await flushDrafts(currentSession.id);
+      if (unmountedRef.current || lastSessionIdRef.current !== currentSession.id) return;
       const next = isPractice(currentSession.id)
         ? await changePractice(currentSession.id, { type: 'submitTutor', itemOrdinal: activeItem.itemOrdinal, selectedOptionOrdinal })
         : await ashApi.studySubmitTutorItem(currentSession.id, activeItem.itemOrdinal, selectedOptionOrdinal, focusMs);
@@ -572,6 +598,8 @@ export function useWorkbenchSession({
     setIsSessionBusy(true);
     setSessionError(null);
     try {
+      await flushDrafts(currentSession.id);
+      if (unmountedRef.current || lastSessionIdRef.current !== currentSession.id) return;
       const next = isPractice(currentSession.id)
         ? await changePractice(currentSession.id, { type: 'lockStep', itemOrdinal: activeItem.itemOrdinal, selectedOptionOrdinal })
         : await ashApi.studyLockExamCaseStep(currentSession.id, activeItem.itemOrdinal, selectedOptionOrdinal);
@@ -604,6 +632,7 @@ export function useWorkbenchSession({
     setIsSessionBusy(true);
     setSessionError(null);
     try {
+      await flushDrafts(currentSession.id);
       if (isPractice(currentSession.id)) {
         const next = await changePractice(currentSession.id, {type: currentSession.status === 'paused' ? 'resume' : 'pause'});
         if (!unmountedRef.current) applySessionState(next);
@@ -629,73 +658,97 @@ export function useWorkbenchSession({
     }
   }, [currentSession, isSessionBusy, applySessionState, unmountedRef]);
 
-  const handleFinishSession = useCallback(
-    async (abandon = false) => {
-      if (!currentSession || isSessionBusy) {
+  const handleFinishSession = useCallback(async (abandon = false) => {
+    if (!currentSession || isSessionBusy || finishing.current || !activeItem) return;
+    const { id, mode, status } = currentSession;
+    const practice = isPractice(id);
+    const dismiss = practice && status === 'submitted';
+    if (!dismiss && status !== 'inProgress' && !(practice && abandon && status === 'paused')) return;
+    const controller = new AbortController();
+    finishing.current = controller;
+    const seq = sessionSeqRef.current;
+    const fingerprint = (value: StudySessionStateDto) => JSON.stringify(value.navItems.map(item =>
+      [item.sessionItemId, item.draftOptionOrdinal, item.hasDraft, item.isSubmitted, item.isFlagged]));
+    const stale = () => unmountedRef.current || seq !== sessionSeqRef.current ||
+      lastSessionIdRef.current !== id || controller.signal.aborted;
+    const trigger = document.activeElement as HTMLElement | null;
+    const remaining = () => {
+      const anchor = countdownAnchorRef.current;
+      return anchor ? Math.max(0, anchor.baseRemainingMs - Math.max(0, Date.now() - anchor.capturedAtMs)) : null;
+    };
+    const readCurrent = async () => {
+      const next = practice ? await changePractice(id, { type: 'observeClock' })
+        : await ashApi.studyGetSessionState(id, activeItem.itemOrdinal);
+      if (stale()) return;
+      if (next.session.id !== id || next.session.mode !== mode) throw new Error('Phiên đã thay đổi.');
+      if (next.session.status !== status) {
+        applySessionState(next);
         return;
       }
-      captureCurrentItemFocus();
-      const focusMap =
-        currentSession.mode === 'exam' && !abandon
-          ? Object.fromEntries(
-              Object.entries(focusMsByItemRef.current).map(([ord, ms]) => [
-                ord,
-                clampActiveFocusMs(ms),
-              ]),
-            )
-          : null;
-      setIsSessionBusy(true);
-      setSessionError(null);
-      try {
-        if (isPractice(currentSession.id)) {
-          const type = currentSession.status === 'submitted' ? 'dismiss' : abandon ? 'abandon' : 'finish';
-          const result = await practiceApply(currentSession.id, {type});
-          if (unmountedRef.current) return;
-          if (result) {
-            applySessionState(practiceState(result, currentSession.id));
-          } else {
-            setPractice(null);
-            setSessionState(null);
-            lastSessionIdRef.current = null;
-            onSetupViewAbandonRef.current();
-            void loadSetupData();
-          }
-          return;
-        }
-        const next = await ashApi.studyFinishOrAbandonSession(
-          currentSession.id,
-          abandon,
-          focusMap,
-        );
-        if (!unmountedRef.current) {
-          applySessionState(next);
-          if (abandon) {
-            focusMsByItemRef.current = {};
-            lastSessionIdRef.current = null;
-            setStruckByItem({});
-            onSetupViewAbandonRef.current();
-            void loadSetupData();
-          }
-        }
-      } catch (err) {
-        if (!unmountedRef.current) {
-          setSessionError(err instanceof Error ? err.message : String(err));
-        }
-      } finally {
-        if (!unmountedRef.current) {
-          setIsSessionBusy(false);
+      if (mode === 'exam' && (remaining() === 0 || next.session.remainingMs === 0)) {
+        await handleObserveExamClock(id);
+        return;
+      }
+      return next;
+    };
+    setIsSessionBusy(true);
+    setSessionError(null);
+    try {
+      if (!dismiss) {
+        await flushDrafts(id);
+        if (stale()) return;
+        const exam = mode === 'exam';
+        const snapshot = abandon ? null : await readCurrent();
+        if (!abandon && !snapshot) return;
+        const summary = snapshot ? submissionSummary(snapshot) : '';
+        const approved = await confirm({
+          signal: controller.signal, trigger,
+          title: abandon ? 'Bỏ phiên nháp?' : exam ? 'Nộp bài thi?' : 'Kết thúc phiên Tutor?',
+          message: abandon
+            ? 'Bạn sẽ mất toàn bộ ' + currentSession.totalItems + ' câu của phiên nháp này. Lịch ôn không thay đổi.'
+            : summary + '\n' + (exam ? 'Sau khi nộp, bạn không thể đổi đáp án.' :
+              'Các câu chưa nộp sẽ không được chấm. Bạn có thể quay lại và tạm dừng để học tiếp sau.'),
+          accept: abandon ? 'Bỏ hẳn phiên nháp' : exam ? 'Xác nhận nộp bài' : 'Kết thúc phiên',
+          cancel: abandon ? 'Giữ phiên nháp' : 'Quay lại làm tiếp',
+          clock: exam ? () => 'Còn lại ' + formatCountdownMs(remaining() ?? 0) : undefined,
+        });
+        if (!approved || stale()) return;
+        const checked = await readCurrent();
+        if (!checked || stale()) return;
+        if (snapshot && (submissionSummary(checked) !== summary || fingerprint(snapshot) !== fingerprint(checked))) {
+          throw new Error('Bài làm đã thay đổi. Hãy kiểm tra lại trước khi nộp.');
         }
       }
-    },
-    [
-      currentSession,
-      isSessionBusy,
-      captureCurrentItemFocus,
-      applySessionState,
-      loadSetupData,
-      unmountedRef,
-    ],
-  );
+      submitting.current = true;
+      captureCurrentItemFocus();
+      if (practice) {
+        const result = await practiceApply(id, { type: dismiss ? 'dismiss' : abandon ? 'abandon' : 'finish' });
+        if (stale()) return;
+        if (result) applySessionState(practiceState(result, id));
+        else {
+          clearDrafts(id);
+          setPractice(null);
+          setSessionState(null);
+          lastSessionIdRef.current = null;
+          onSetupViewAbandonRef.current();
+          void loadSetupData();
+        }
+      } else {
+        const focusMap = mode === 'exam' && !abandon
+          ? Object.fromEntries(Object.entries(focusMsByItemRef.current).map(([ord, ms]) =>
+              [ord, clampActiveFocusMs(ms)])) : null;
+        const next = await ashApi.studyFinishOrAbandonSession(id, abandon, focusMap);
+        if (!stale() && next.session.id === id) applySessionState(next);
+      }
+    } catch (err) {
+      if (!stale()) setSessionError(err instanceof Error ? err.message : String(err));
+    } finally {
+      submitting.current = false;
+      finishing.current = null;
+      if (!unmountedRef.current && seq === sessionSeqRef.current) setIsSessionBusy(false);
+    }
+  }, [currentSession, activeItem, isSessionBusy, unmountedRef, confirm, captureCurrentItemFocus,
+      applySessionState, loadSetupData, handleObserveExamClock]);
 
   const handleOverrideSrsRating = useCallback(
     async (ratingCode: SrsRatingCode) => {
@@ -808,6 +861,7 @@ export function useWorkbenchSession({
     examRemainingMs,
     struckByItem,
     loadSetupData,
+    loadSessionById,
     handleStartSession,
     handleResumeOrOpenSession,
     handleJumpSessionOrdinal,

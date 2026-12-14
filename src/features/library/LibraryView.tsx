@@ -1,3 +1,5 @@
+import { desktopHost, usePaneWidth, useViewportWidth } from '../../app/layout';
+import { useModal } from '../../app/useModal';
 import { ArrowLeft, BookOpen, Maximize2, Minimize2, PanelLeft } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
@@ -29,22 +31,6 @@ export interface LibraryViewProps {
   hideMobileChrome?: boolean;
   onToggleMobileChrome?: () => void;
   onSetMobileChromeHidden?: (hidden: boolean) => void;
-}
-
-function isMobileViewport(): boolean {
-  if (typeof window === 'undefined') {
-    return false;
-  }
-  if (typeof window.matchMedia === 'function') {
-    if (window.matchMedia('(max-width: 767.98px)').matches) {
-      return true;
-    }
-    if (window.innerWidth < 768 && !window.matchMedia('(min-width: 768px)').matches) {
-      return true;
-    }
-    return false;
-  }
-  return window.innerWidth < 768;
 }
 
 export function LibraryView({
@@ -441,7 +427,7 @@ export function LibraryView({
   }, []);
 
   const handlePageTap = () => {
-    if (!isMobileViewport()) {
+    if (desktopHost() || window.innerWidth >= 768) {
       return;
     }
     if (onToggleMobileChrome) {
@@ -458,6 +444,19 @@ export function LibraryView({
       onSetMobileChromeHidden(false);
     }
   };
+
+  const libraryHost = useRef<HTMLDivElement>(null);
+  const windowWidth = useViewportWidth();
+  const libraryWidth = usePaneWidth(libraryHost, viewMode === 'reader') || windowWidth;
+  const canPin = libraryWidth >= 600 + 248;
+  const temporary = !canPin && mobileDrawerOpen && viewMode === 'reader';
+  const tocDialog = useModal(temporary);
+  useEffect(() => {
+    if (canPin && mobileDrawerOpen) {
+      setDesktopSidebarOpen(true);
+      setMobileDrawerOpen(false);
+    }
+  }, [canPin, mobileDrawerOpen]);
 
   if (viewMode === 'shelf') {
     return (
@@ -486,119 +485,52 @@ export function LibraryView({
     );
   }
 
+  // Sáu mục tiêu chạm 48 px không vừa khi Windows còn dưới 304 px sau rail.
+  const tiny = libraryWidth < 304;
+  const shelfButton = (
+    <button type="button" data-testid="library-back-to-shelf-btn"
+      onClick={handleReturnToShelf} className="ghost-btn"
+      title="Về tủ sách" aria-label="Về tủ sách">
+      <ArrowLeft size={16} aria-hidden="true" /><span>Tủ sách</span>
+    </button>
+  );
+  const sidebar = (
+    <LibrarySidebar
+      books={books}
+      selectedBookId={selectedBookId}
+      platform={platform}
+      tocItems={tocItems}
+      bookmarks={bookmarks}
+      highlights={highlights}
+      activeHighlightId={activeHighlightId}
+      statusMessage={statusMessage}
+      errorMessage={errorMessage}
+      onSelectBook={(id) => {
+        setSelectedBookId(id);
+        setReaderJumpPage(null);
+        setActiveHighlightId(null);
+        setMobileDrawerOpen(false);
+      }}
+      onOpenBookshelf={handleReturnToShelf}
+      onUpdateBookMetadata={handleUpdateBookMetadata}
+      onDeleteBook={handleDeleteBook}
+      onJumpToPage={handleSidebarJump}
+      onRenameBookmark={handleRenameBookmark}
+      onDeleteBookmark={handleDeleteBookmark}
+    />
+  );
+
   return (
-    <div className="flex h-full min-h-0 flex-col gap-3 p-3 md:p-4">
-      {/* Compact bar for Mobile drawer, Shelf return & fullscreen toggle */}
-      <div className="flex flex-wrap items-center justify-between gap-2 lg:hidden">
-        <div className="flex min-w-0 flex-1 items-center gap-2">
-          <button
-            type="button"
-            data-testid="library-mobile-back-to-shelf-btn"
-            onClick={handleReturnToShelf}
-            className="inline-flex min-h-12 items-center gap-1.5 rounded-lg border px-2.5 text-xs font-medium"
-            style={{
-              backgroundColor: 'var(--bg-card)',
-              borderColor: 'var(--border)',
-              color: 'var(--text-primary)',
-            }}
-          >
-            <ArrowLeft size={15} aria-hidden="true" />
-            <span>Kệ sách</span>
-          </button>
-
-          <button
-            type="button"
-            aria-expanded={mobileDrawerOpen}
-            onClick={() => setMobileDrawerOpen((prev) => !prev)}
-            className="inline-flex min-h-12 items-center gap-2 rounded-lg border px-3 text-xs font-medium"
-            style={{
-              backgroundColor: 'var(--bg-card)',
-              borderColor: 'var(--border-strong)',
-              color: 'var(--text-primary)',
-            }}
-          >
-            <PanelLeft size={16} aria-hidden="true" />
-            <span>{mobileDrawerOpen ? 'Đóng mục lục' : 'Mục lục'}</span>
-          </button>
-
-          {selectedBook && (
-            <span
-              title={selectedBook.title}
-              className="hidden min-w-0 flex-1 truncate text-xs font-medium sm:inline"
-              style={{ color: 'var(--text-secondary)' }}
-            >
-              {selectedBook.title}
-            </span>
-          )}
-        </div>
-
-        {(onToggleMobileChrome || onSetMobileChromeHidden) && (
-          <button
-            type="button"
-            onClick={handlePageTap}
-            aria-label={hideMobileChrome ? 'Hiện thanh điều hướng' : 'Đọc toàn màn hình'}
-            className="inline-flex min-h-12 min-w-12 items-center justify-center gap-1.5 rounded-lg border px-3 text-xs font-medium md:hidden"
-            style={{
-              backgroundColor: hideMobileChrome ? 'var(--accent-soft)' : 'var(--bg-card)',
-              borderColor: hideMobileChrome ? 'var(--accent)' : 'var(--border)',
-              color: hideMobileChrome ? 'var(--accent)' : 'var(--text-secondary)',
-            }}
-          >
-            {hideMobileChrome ? (
-              <Minimize2 size={15} aria-hidden="true" />
-            ) : (
-              <Maximize2 size={15} aria-hidden="true" />
-            )}
-            <span className="hidden sm:inline">{hideMobileChrome ? 'Hiện thanh điều hướng' : 'Đọc toàn màn hình'}</span>
-          </button>
-        )}
-      </div>
-
-      {/* Main Layout: Sidebar + Virtualized PDF Reader */}
-      <div
-        className={`flex min-h-0 flex-1 flex-col gap-3 lg:grid lg:grid-rows-[minmax(0,1fr)] ${
-          desktopSidebarOpen ? 'lg:grid-cols-[312px_minmax(0,1fr)]' : 'lg:grid-cols-1'
-        }`}
-      >
-        {/* Mobile collapsible drawer OR Desktop persistent sidebar */}
-        <div
-          className={`${mobileDrawerOpen ? 'flex flex-1 flex-col' : 'hidden'} ${
-            desktopSidebarOpen ? 'lg:block' : 'lg:hidden'
-          } min-h-0`}
-        >
-          <LibrarySidebar
-            books={books}
-            selectedBookId={selectedBookId}
-            platform={platform}
-            tocItems={tocItems}
-            bookmarks={bookmarks}
-            highlights={highlights}
-            activeHighlightId={activeHighlightId}
-            isImporting={isImporting}
-            statusMessage={statusMessage}
-            errorMessage={errorMessage}
-            onSelectBook={(id) => {
-              setSelectedBookId(id);
-              setReaderJumpPage(null);
-              setActiveHighlightId(null);
-              setMobileDrawerOpen(false);
-            }}
-            onOpenBookshelf={handleReturnToShelf}
-            onImportPdf={() => void handleImportPdf()}
-            onUpdateBookMetadata={handleUpdateBookMetadata}
-            onDeleteBook={handleDeleteBook}
-            onJumpToPage={handleSidebarJump}
-            onRenameBookmark={handleRenameBookmark}
-            onDeleteBookmark={handleDeleteBookmark}
-          />
-        </div>
-
-        {/* PDF Reader Stage */}
-        <div
-          className={`${
-            mobileDrawerOpen ? 'invisible h-0 overflow-hidden lg:visible lg:h-auto lg:flex-1' : 'flex-1'
-          } flex min-h-0 min-w-0 flex-col`}
-        >
+    <div ref={libraryHost} className="library-reader-host">
+      <div className="library-layout" data-pinned={canPin && desktopSidebarOpen || undefined}>
+        <dialog ref={tocDialog} className="toc-sheet" aria-label="Mục lục và ghi chú"
+          onCancel={e => { e.preventDefault(); setMobileDrawerOpen(false); }}>
+          <button type="button" data-initial-focus className="ghost-btn"
+            onClick={() => setMobileDrawerOpen(false)}>Đóng mục lục</button>
+          {temporary && sidebar}
+        </dialog>
+        {canPin && desktopSidebarOpen && sidebar}
+        <div className="flex min-h-0 min-w-0 flex-col">
           {showPostImportSync && (
             <div
               role="status"
@@ -629,29 +561,25 @@ export function LibraryView({
                 <PdfReaderPane
                   book={selectedBook}
                   toolbarLeftSlot={
-                    <div className="hidden items-center gap-1.5 lg:flex">
-                      <button
-                        type="button"
-                        data-testid="library-back-to-shelf-btn"
-                        onClick={handleReturnToShelf}
-                        className="ghost-btn md:h-9 md:min-h-9"
-                        title="Quay lại kệ trưng bày bìa sách"
-                      >
-                        <ArrowLeft size={14} aria-hidden="true" />
-                        <span>Tủ sách ({books.length})</span>
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => setDesktopSidebarOpen((prev) => !prev)}
-                        className="ghost-btn md:h-9 md:min-h-9"
-                        aria-pressed={desktopSidebarOpen}
-                        aria-label={desktopSidebarOpen ? 'Ẩn mục lục' : 'Hiện mục lục'}
-                      >
-                        <PanelLeft size={14} aria-hidden="true" />
-                        <span>{desktopSidebarOpen ? 'Ẩn mục lục' : 'Hiện mục lục'}</span>
+                    <div className="reader-library-nav">
+                      {!tiny && shelfButton}
+                      <button type="button" className="ghost-btn" title="Mục lục và ghi chú"
+                        onClick={() => canPin ? setDesktopSidebarOpen(prev => !prev) : setMobileDrawerOpen(true)}
+                        aria-expanded={canPin ? desktopSidebarOpen : mobileDrawerOpen}
+                        aria-label={canPin && desktopSidebarOpen ? 'Ẩn mục lục' : 'Hiện mục lục'}>
+                        <PanelLeft size={16} aria-hidden="true" /><span>Mục lục</span>
                       </button>
                     </div>
                   }
+                  extraAction={<>
+                    {tiny && shelfButton}
+                    {!desktopHost() && windowWidth < 768 && (onToggleMobileChrome || onSetMobileChromeHidden) && (
+                      <button className="ghost-btn" type="button" onClick={handlePageTap}>
+                        {hideMobileChrome ? <Minimize2 size={16} /> : <Maximize2 size={16} />}
+                        {hideMobileChrome ? 'Hiện thanh điều hướng' : 'Đọc toàn màn hình'}
+                      </button>
+                    )}
+                  </>}
                   jumpToPage={readerJumpPage}
                   jumpSeq={readerJumpSeq}
                   matchRects={jumpTarget?.bookId === selectedBookId && readerJumpPage === jumpTarget?.pageIndex ? matchRects : undefined}

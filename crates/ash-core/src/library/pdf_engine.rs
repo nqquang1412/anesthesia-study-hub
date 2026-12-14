@@ -363,12 +363,40 @@ fn compute_target_page_size(width_pt: f32, height_pt: f32, scale_permille: u32) 
 }
 
 fn encode_rgba_to_png(raw: &RawRenderedBitmap) -> Result<Vec<u8>, PdfError> {
+    encode_png_with_filter(raw, FilterType::Sub)
+}
+
+// Fast DEFLATE benefits from zero runs. Sample adjacent pixels in both
+// directions so repeated scanlines don't turn into multi-MB Sub residuals.
+// Keep the original encoding for persisted image crops and thumbnails.
+fn reader_filter(raw: &RawRenderedBitmap, tile: TileRegion) -> FilterType {
+    if matches!(tile, TileRegion::Crop(_)) || raw.width < 2 || raw.height < 2 {
+        return FilterType::Sub;
+    }
+    let stride = raw.width as usize * 4;
+    if raw.rgba.len() != stride * raw.height as usize {
+        return FilterType::Sub;
+    }
+    let mut horizontal = 0;
+    let mut vertical = 0;
+    for y in (1..raw.height as usize).step_by((raw.height as usize / 64).max(1)) {
+        for x in (1..raw.width as usize).step_by((raw.width as usize / 64).max(1)) {
+            let i = y * stride + x * 4;
+            let pixel = &raw.rgba[i..i + 4];
+            horizontal += usize::from(pixel == &raw.rgba[i - 4..i]);
+            vertical += usize::from(pixel == &raw.rgba[i - stride..i - stride + 4]);
+        }
+    }
+    if vertical > horizontal {
+        FilterType::Up
+    } else {
+        FilterType::Sub
+    }
+}
+
+fn encode_png_with_filter(raw: &RawRenderedBitmap, filter: FilterType) -> Result<Vec<u8>, PdfError> {
     let mut png_bytes = Vec::with_capacity((raw.width * raw.height) as usize / 4);
-    let encoder = PngEncoder::new_with_quality(
-        &mut png_bytes,
-        CompressionType::Fast,
-        FilterType::Sub,
-    );
+    let encoder = PngEncoder::new_with_quality(&mut png_bytes, CompressionType::Fast, filter);
     encoder
         .write_image(
             &raw.rgba,
@@ -1443,7 +1471,7 @@ fn handle_low_priority_command<'a>(
             let Ok(raw) = render_raw_page_tile(&book.doc, page_index, scale_permille, tile) else {
                 return;
             };
-            let Ok(png_bytes) = encode_rgba_to_png(&raw) else {
+            let Ok(png_bytes) = encode_png_with_filter(&raw, reader_filter(&raw, tile)) else {
                 return;
             };
 
@@ -1699,7 +1727,7 @@ impl PdfEngine {
             .map_err(|_| PdfError::WorkerClosed)?;
 
         let raw = reply_rx.recv().map_err(|_| PdfError::WorkerClosed)??;
-        let png_bytes = encode_rgba_to_png(&raw)?;
+        let png_bytes = encode_png_with_filter(&raw, reader_filter(&raw, tile))?;
 
         if let Some(expected_gen) = pre_gen
             && let Ok(mut state) = self.cache_state.lock()
@@ -1971,6 +1999,40 @@ impl PdfEngine {
             open_doc_count: self.open_doc_count.load(Ordering::Acquire),
             tile_cache_bytes,
             tile_cache_entries,
+        }
+    }
+}
+
+#[cfg(test)]
+mod png_tests {
+    use super::*;
+
+    #[test]
+    fn reader_png_preserves_all_channels_and_crop_encoding() {
+        for vertical in [true, false] {
+            let mut raw = RawRenderedBitmap {
+                width: 513,
+                height: 257,
+                rgba: Vec::new(),
+            };
+            for y in 0..raw.height {
+                for x in 0..raw.width {
+                    let v = if vertical { x } else { y } as u8;
+                    raw.rgba.extend([v, 123, !v, v.wrapping_mul(7)]);
+                }
+            }
+            let original = encode_rgba_to_png(&raw).unwrap();
+            let crop = reader_filter(&raw, TileRegion::Crop([0, 0, 500_000, 500_000]));
+            assert_eq!(encode_png_with_filter(&raw, crop).unwrap(), original);
+            for tile in [TileRegion::Full, TileRegion::Quad { row: 1, col: 0 }] {
+                let filter = reader_filter(&raw, tile);
+                assert_eq!(matches!(filter, FilterType::Up), vertical);
+                let png = encode_png_with_filter(&raw, filter).unwrap();
+                assert!(png.len() <= original.len());
+                let image = image::load_from_memory(&png).unwrap().into_rgba8();
+                assert_eq!(image.dimensions(), (raw.width, raw.height));
+                assert_eq!(image.as_raw(), &raw.rgba);
+            }
         }
     }
 }

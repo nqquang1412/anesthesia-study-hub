@@ -1,3 +1,5 @@
+import { requestLeave, useConfirm } from '../../app/ConfirmDialog';
+import { shouldIgnoreGlobalShortcut } from '../../lib/keyboard';
 import { Check, Layers, X } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import {
@@ -24,6 +26,14 @@ export interface InlineClozeSeed {
   sourceQuestionExternalId?: string | null;
 }
 
+// Cùng nguồn được dựng lại khi đổi giữa bố cục một và hai cột.
+const localDrafts = new WeakMap<InlineClozeSeed, {
+  template: string;
+  note: string;
+  deck: string;
+  saved: FlashcardRecord | null;
+}>();
+
 export interface InlineClozeDrawerProps {
   seed: InlineClozeSeed;
   compact?: boolean;
@@ -49,17 +59,19 @@ export function InlineClozeDrawer({
   onClose,
   onSaved,
 }: InlineClozeDrawerProps) {
+  const confirm = useConfirm();
   const unmountedRef = useRef(false);
   const textareaRef = useRef<HTMLTextAreaElement | null>(null);
   const composingRef = useRef(false);
 
   const [decks, setDecks] = useState<FlashcardDeckRecord[]>([FALLBACK_DEFAULT_DECK]);
-  const [selectedDeckId, setSelectedDeckId] = useState<string>('deck-default');
-  const [clozeTemplate, setClozeTemplate] = useState<string>(() => seed.quotedText.trim());
-  const [extraNote, setExtraNote] = useState<string>(() => seed.extraNote?.trim() ?? '');
+  const previous = localDrafts.get(seed);
+  const [selectedDeckId, setSelectedDeckId] = useState<string>(previous?.deck ?? 'deck-default');
+  const [clozeTemplate, setClozeTemplate] = useState<string>(() => previous?.template ?? seed.quotedText.trim());
+  const [extraNote, setExtraNote] = useState<string>(() => previous?.note ?? seed.extraNote?.trim() ?? '');
   const [isSaving, setIsSaving] = useState<boolean>(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
-  const [savedCard, setSavedCard] = useState<FlashcardRecord | null>(null);
+  const [savedCard, setSavedCard] = useState<FlashcardRecord | null>(previous?.saved ?? null);
 
   const seedKey = JSON.stringify([
     seed.sourceKind,
@@ -73,6 +85,11 @@ export function InlineClozeDrawer({
     seed.sourceQuestionExternalId ?? null,
   ]);
   const prevSeedKeyRef = useRef<string>(seedKey);
+  useEffect(() => {
+    if (prevSeedKeyRef.current === seedKey) {
+      localDrafts.set(seed, { template: clozeTemplate, note: extraNote, deck: selectedDeckId, saved: savedCard });
+    }
+  }, [seed, seedKey, clozeTemplate, extraNote, selectedDeckId, savedCard]);
 
   useEffect(() => {
     unmountedRef.current = false;
@@ -111,6 +128,47 @@ export function InlineClozeDrawer({
       })
       .catch(() => {});
   }, []);
+
+  const dirty = !savedCard && (
+    clozeTemplate !== seed.quotedText.trim() || extraNote !== (seed.extraNote?.trim() ?? '') ||
+    selectedDeckId !== (decks.find(deck => deck.isDefault) ?? decks[0])?.id
+  );
+  useEffect(() => {
+    const leave = (event: Event) => {
+      if (!dirty && !isSaving) return;
+      event.preventDefault();
+      if (isSaving) return;
+      void confirm({
+        title: 'Bỏ thẻ Cloze chưa lưu?',
+        message: 'Nội dung vừa chỉnh sửa sẽ mất khi bạn rời khung tạo thẻ.',
+        accept: 'Bỏ thẻ chưa lưu', cancel: 'Tiếp tục sửa',
+      }).then(ok => {
+        if (!ok || unmountedRef.current) return;
+        localDrafts.delete(seed);
+        const resume = (event as CustomEvent<() => void>).detail;
+        onClose();
+        if (resume !== onClose) resume?.();
+      });
+    };
+    const back = (event: Event) => {
+      if (document.querySelector('dialog[open]:not(.is-docked), .evidence-sheet.is-open')) return;
+      event.preventDefault();
+      event.stopImmediatePropagation();
+      requestLeave(onClose);
+    };
+    const escape = (event: KeyboardEvent) => {
+      if (event.key === 'Escape' && !event.defaultPrevented && !event.repeat &&
+          !shouldIgnoreGlobalShortcut(event, document.activeElement, composingRef.current)) back(event);
+    };
+    window.addEventListener('resource-leave', leave);
+    window.addEventListener('resource-back', back);
+    window.addEventListener('keydown', escape);
+    return () => {
+      window.removeEventListener('resource-leave', leave);
+      window.removeEventListener('resource-back', back);
+      window.removeEventListener('keydown', escape);
+    };
+  }, [confirm, dirty, isSaving, onClose, seed]);
 
   const handleWrapSelection = () => {
     setErrorMessage(null);
@@ -225,7 +283,7 @@ export function InlineClozeDrawer({
           </button>
           <button
             type="button"
-            onClick={onClose}
+            onClick={() => requestLeave(onClose)}
             aria-label="Đóng khung tạo thẻ Cloze"
             className="ghost-btn min-h-12 min-w-12 md:h-8 md:min-h-8 md:min-w-8 md:px-2"
           >
@@ -248,15 +306,6 @@ export function InlineClozeDrawer({
         }}
         onCompositionEnd={() => {
           composingRef.current = false;
-        }}
-        onKeyDown={(e) => {
-          if (composingRef.current || e.nativeEvent.isComposing || e.keyCode === 229) {
-            return;
-          }
-          if (e.key === 'Escape') {
-            e.preventDefault();
-            onClose();
-          }
         }}
         aria-label="Nội dung thẻ Cloze"
         placeholder="Nhập nội dung Cloze tiếng Việt có dấu, bôi đen cụm từ và bấm Bọc {{c1::...}}"
@@ -292,7 +341,7 @@ export function InlineClozeDrawer({
           <select
             aria-label="Chọn bộ thẻ lưu Cloze"
             value={selectedDeckId}
-            onChange={(e) => setSelectedDeckId(e.target.value)}
+            onChange={(e) => { setSelectedDeckId(e.target.value); setSavedCard(null); }}
             className="field-input min-h-12 w-auto max-w-[220px] py-1 md:min-h-8"
           >
             {decks.map((deck) => (
@@ -306,7 +355,7 @@ export function InlineClozeDrawer({
         <input
           type="text"
           value={extraNote}
-          onChange={(e) => setExtraNote(e.target.value)}
+          onChange={(e) => { setExtraNote(e.target.value); setSavedCard(null); }}
           onCompositionStart={() => {
             composingRef.current = true;
           }}

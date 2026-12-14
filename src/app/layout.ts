@@ -1,0 +1,37 @@
+import { useLayoutEffect, useState, type RefObject } from 'react';
+
+// Cửa sổ WebView2 thu hẹp vẫn dùng điều hướng Windows. Android xoay ngang
+// giữ cùng luồng tra nguồn. Trình duyệt thường dùng chiều rộng làm dự phòng.
+export function desktopHost() {
+  if (/Android/i.test(navigator.userAgent)) return false;
+  return /^Win/.test(navigator.platform) || window.innerWidth >= 768;
+}
+
+export function useViewportWidth() {
+  const [width, setWidth] = useState(window.innerWidth);
+  useLayoutEffect(() => {
+    const update = () => setWidth(window.innerWidth);
+    window.addEventListener('resize', update);
+    return () => window.removeEventListener('resize', update);
+  }, []);
+  return width;
+}
+
+// Theo dõi cả khi chỉ một thanh bên thay đổi, không có window.resize.
+export function usePaneWidth(ref: RefObject<HTMLElement | null>, mounted: boolean) {
+  const [width, setWidth] = useState(0);
+  useLayoutEffect(() => {
+    const el = ref.current;
+    if (!mounted || !el) return;
+    const update = () => setWidth(Math.floor(el.getBoundingClientRect().width) || el.clientWidth);
+    update();
+    const ro = typeof ResizeObserver === 'function' ? new ResizeObserver(update) : null;
+    ro?.observe(el);
+    window.addEventListener('resize', update);
+    return () => {
+      ro?.disconnect();
+      window.removeEventListener('resize', update);
+    };
+  }, [ref, mounted]);
+  return width;
+}

@@ -57,7 +57,8 @@ try {
     }
     Push-Location $android
     try {
-        .\gradlew.bat :app:assembleArm64Release :app:assembleX86_64Release -x rustBuildArm64Release -x rustBuildX86_64Release --no-daemon
+        # Read versionName and versionCode from the current tauri.conf.json on every release.
+        .\gradlew.bat :app:assembleArm64Release :app:assembleX86_64Release -x rustBuildArm64Release -x rustBuildX86_64Release --no-daemon --no-configuration-cache
         if ($LASTEXITCODE) { throw 'Gradle build failed' }
     } finally { Pop-Location }
     Assert-AndroidBuildPair -RootPath $root

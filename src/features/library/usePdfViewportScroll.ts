@@ -306,6 +306,19 @@ export function usePdfViewportScroll({
     requestScrollToPage(bookId, jumpToPage, jumpOffsetRef.current);
   }, [bookId, jumpToPage, openedBookKey, pageLayoutSlots, metricsByPage, requestScrollToPage]);
 
+  // Khi thay đổi bề rộng, tọa độ pixel cũ không còn chỉ cùng một đoạn.
+  const lastWidth = useRef(containerWidth);
+  useLayoutEffect(() => {
+    const prev = lastWidth.current;
+    lastWidth.current = containerWidth;
+    if (!prev || prev === containerWidth || pendingScroll || anchored.current ||
+        openedBookKey !== bookId) return;
+    const el = scrollContainerRef.current;
+    const slot = pageLayoutSlots.slots[visiblePage];
+    if (el && slot) el.scrollTop = Math.max(0, slot.topPx + slot.heightPx * scrollOffsetPermille / 1000);
+  }, [containerWidth, pendingScroll, openedBookKey, bookId, pageLayoutSlots, visiblePage,
+      scrollOffsetPermille, scrollContainerRef]);
+
   // Apply pending scroll position synchronously after DOM & slot heights reflect latest scale/metrics/book
   useLayoutEffect(() => {
     if (!pendingScroll || pendingScroll.bookId !== bookId) {
@@ -501,7 +514,8 @@ export function usePdfViewportScroll({
     requestScrollToPage(bookId, jumpToPage, jumpOffsetRef.current, pageCount);
   }, [bookId, jumpToPage, jumpSeq, pageCount, pushNavBackEntry, requestScrollToPage]);
 
-  // Lazy metrics fetch + prefetch adjacent pages on visiblePage / renderScalePermille change
+  // Both neighbours are already mounted by the virtual window. Requesting the
+  // same PNGs via native prefetch can occupy the PDF worker before the main page.
   useEffect(() => {
     onCurrentPageChangeRef.current?.(visiblePage);
     if (openedBookKey !== bookId) {
@@ -511,9 +525,6 @@ export function usePdfViewportScroll({
     if (visiblePage + 1 < pageCount) {
       ensureMetricsWindow(bookId, visiblePage + 1, pageCount, bookOpenGenRef.current);
     }
-    void Promise.resolve(ashApi.libraryPrefetchPages(bookId, visiblePage, renderScalePermille)).catch(
-      () => {},
-    );
   }, [
     bookId,
     bookOpenGenRef,
@@ -521,7 +532,6 @@ export function usePdfViewportScroll({
     onCurrentPageChangeRef,
     openedBookKey,
     pageCount,
-    renderScalePermille,
     visiblePage,
   ]);
 

@@ -1,6 +1,8 @@
 import { X } from 'lucide-react';
 import {
   type ReactNode,
+  type Ref,
+  useImperativeHandle,
   useCallback,
   useEffect,
   useRef,
@@ -40,7 +42,10 @@ export interface PdfHighlightClozeTarget {
 export interface PdfReaderPaneProps {
   book: LibraryBook;
   compact?: boolean;
+  /** Khung tra cứu chỉ đọc. Back đóng tìm kiếm trước khi đóng khung. */
+  evidenceRef?: Ref<{ dismissSearch: () => boolean }>;
   toolbarLeftSlot?: ReactNode;
+  extraAction?: ReactNode;
   jumpToPage?: number | null;
   jumpSeq?: number;
   matchRects?: NormalizedRect[];
@@ -60,7 +65,9 @@ export interface PdfReaderPaneProps {
 export function PdfReaderPane({
   book,
   compact = false,
+  evidenceRef,
   toolbarLeftSlot = null,
+  extraAction,
   jumpToPage = null,
   jumpSeq = 0,
   matchRects,
@@ -288,7 +295,18 @@ export function PdfReaderPane({
     history.resetHistoryForBook();
   };
 
+  const readOnly = Boolean(evidenceRef);
+  useImperativeHandle(evidenceRef, () => ({
+    dismissSearch: () => {
+      if (!search.searchOpen) return false;
+      search.closeSearchBar();
+      scrollContainerRef.current?.closest('dialog')?.querySelector<HTMLElement>('[data-initial-focus]')?.focus();
+      return true;
+    },
+  }), [search.searchOpen, search.closeSearchBar]);
+
   usePdfReaderShortcuts({
+    readOnly,
     scrollContainerRef,
     searchInputRef,
     composingRef,
@@ -316,9 +334,14 @@ export function PdfReaderPane({
     handleNavForward: viewport.handleNavForward,
   });
 
+  const priorityKey = `${book.id}:${viewport.visiblePage}:${viewport.renderScalePermille}`;
+  const [settledPage, setSettledPage] = useState<string | null>(null);
+  const releaseNeighbours = useCallback(() => setSettledPage(priorityKey), [priorityKey]);
+
   return (
     <section
       aria-label={`Trình đọc PDF: ${book.title}`}
+      data-evidence={readOnly || undefined}
       data-scale-permille={viewport.scalePermille}
       className="pdf-reader relative flex h-full min-h-0 min-w-0 flex-col overflow-hidden rounded-xl border"
       style={{
@@ -328,8 +351,10 @@ export function PdfReaderPane({
     >
       {temporary?.length === 0 && <span role="status" className="px-3 py-1 text-xs">Không định vị được cụm từ trên trang này.</span>}
       <PdfReaderToolbar
-        compact={compact}
-        toolbarLeftSlot={<>{toolbarLeftSlot}<ImageCreator book={book} page={viewport.visiblePage} /></>}
+        readOnly={readOnly}
+        toolbarLeftSlot={toolbarLeftSlot}
+        extraAction={extraAction}
+        imageAction={!readOnly && <ImageCreator book={book} page={viewport.visiblePage} />}
         navBackStack={viewport.navBackStack}
         visiblePage={viewport.visiblePage}
         pageCount={viewport.pageCount}
@@ -465,17 +490,19 @@ export function PdfReaderPane({
                 metrics={metrics}
                 scalePermille={viewport.scalePermille}
                 renderScalePermille={viewport.renderScalePermille}
+                deferRaster={idx !== viewport.visiblePage && settledPage !== priorityKey}
+                onRasterSettled={idx === viewport.visiblePage ? releaseNeighbours : undefined}
                 displayWidthPx={slot.widthPx}
                 displayHeightPx={slot.heightPx}
                 highlights={pageHighlights}
                 activeHighlightId={selectedHighlightId}
                 searchRects={pageSearchInfo?.rects}
                 activeSearchRect={pageSearchInfo?.hasActiveHit}
-                onSelectHighlight={annotations.handleSelectHighlight}
+                onSelectHighlight={readOnly ? undefined : annotations.handleSelectHighlight}
                 onActivateLink={(link, srcPage) => void viewport.handleActivatePdfLink(link, srcPage)}
-                onTextSelection={annotations.handleTextSelection}
-                onTouchSelectionChange={annotations.handleTouchSelectionChange}
-                disableSelection={Boolean(annotations.highlightDraft)}
+                onTextSelection={readOnly ? undefined : annotations.handleTextSelection}
+                onTouchSelectionChange={readOnly ? undefined : annotations.handleTouchSelectionChange}
+                disableSelection={readOnly || Boolean(annotations.highlightDraft)}
                 onPageTap={onPageTap ? () => onPageTap() : undefined}
                 onError={reportError}
               />
@@ -501,45 +528,49 @@ export function PdfReaderPane({
         </div>
       )}
 
-      <PdfQuickHighlightPill
-        visible={!annotations.highlightDraft}
-        pendingTouchSelection={annotations.pendingTouchSelection}
-        pendingTouchRef={pendingTouchRef}
-        capturingTouchBtnRef={annotations.capturingTouchBtnRef}
-        preferredColor={annotations.preferredColor}
-        isSavingHighlight={annotations.isSavingHighlight}
-        onQuickCreateHighlight={(captured, colorKey) =>
-          void annotations.handleQuickCreateHighlight(captured, colorKey)
-        }
-        onClearNativeSelection={annotations.clearNativeSelection}
-        onOpenHighlightDraft={(captured) =>
-          annotations.handleTextSelection(captured.pageIndex, captured.quotedText, captured.rects)
-        }
-      />
+      {!readOnly && (
+        <>
+          <PdfQuickHighlightPill
+            visible={!annotations.highlightDraft}
+            pendingTouchSelection={annotations.pendingTouchSelection}
+            pendingTouchRef={pendingTouchRef}
+            capturingTouchBtnRef={annotations.capturingTouchBtnRef}
+            preferredColor={annotations.preferredColor}
+            isSavingHighlight={annotations.isSavingHighlight}
+            onQuickCreateHighlight={(captured, colorKey) =>
+              void annotations.handleQuickCreateHighlight(captured, colorKey)
+            }
+            onClearNativeSelection={annotations.clearNativeSelection}
+            onOpenHighlightDraft={(captured) =>
+              annotations.handleTextSelection(captured.pageIndex, captured.quotedText, captured.rects)
+            }
+          />
 
-      <PdfAnnotationSidebar
-        highlightDraft={annotations.highlightDraft}
-        customTagInput={annotations.customTagInput}
-        isSavingHighlight={annotations.isSavingHighlight}
-        canCreateCloze={Boolean(onCreateClozeFromHighlight)}
-        composingRef={composingRef}
-        isComposing={isComposing}
-        onSetComposingState={setComposingState}
-        onCloseDraft={annotations.closeHighlightDraft}
-        onSelectColor={(colorKey) => {
-          annotations.setPreferredColor(colorKey);
-          annotations.setHighlightDraft((prev) => (prev ? { ...prev, colorKey } : prev));
-        }}
-        onNoteChange={(noteText) =>
-          annotations.setHighlightDraft((prev) => (prev ? { ...prev, noteText } : prev))
-        }
-        onToggleTag={annotations.toggleDraftTag}
-        onCustomTagInputChange={annotations.setCustomTagInput}
-        onAddCustomTag={annotations.addCustomTagToDraft}
-        onDeleteHighlight={(highlightId) => void annotations.handleDeleteHighlight(highlightId)}
-        onCreateClozeFromDraft={() => void annotations.handleCreateClozeFromDraft()}
-        onSaveHighlight={() => void annotations.handleSaveHighlight()}
-      />
+          <PdfAnnotationSidebar
+            highlightDraft={annotations.highlightDraft}
+            customTagInput={annotations.customTagInput}
+            isSavingHighlight={annotations.isSavingHighlight}
+            canCreateCloze={Boolean(onCreateClozeFromHighlight)}
+            composingRef={composingRef}
+            isComposing={isComposing}
+            onSetComposingState={setComposingState}
+            onCloseDraft={annotations.closeHighlightDraft}
+            onSelectColor={(colorKey) => {
+              annotations.setPreferredColor(colorKey);
+              annotations.setHighlightDraft((prev) => (prev ? { ...prev, colorKey } : prev));
+            }}
+            onNoteChange={(noteText) =>
+              annotations.setHighlightDraft((prev) => (prev ? { ...prev, noteText } : prev))
+            }
+            onToggleTag={annotations.toggleDraftTag}
+            onCustomTagInputChange={annotations.setCustomTagInput}
+            onAddCustomTag={annotations.addCustomTagToDraft}
+            onDeleteHighlight={(highlightId) => void annotations.handleDeleteHighlight(highlightId)}
+            onCreateClozeFromDraft={() => void annotations.handleCreateClozeFromDraft()}
+            onSaveHighlight={() => void annotations.handleSaveHighlight()}
+          />
+        </>
+      )}
     </section>
   );
 }

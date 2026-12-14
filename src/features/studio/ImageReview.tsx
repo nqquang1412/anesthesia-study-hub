@@ -4,6 +4,7 @@ import { isSingleKeyShortcut } from '../../lib/keyboard';
 import type { FlashcardReviewItem, SrsRatingCode } from '../../lib/tauriApi';
 import { FSRS_RATING_META, getIntervalLabel } from '../flashcards/SwipeableClozeStack';
 import './image.css';
+import { ReviewPicture } from './ReviewPicture';
 import { useImageUrl } from './useImageUrl';
 
 type Face = { png: string; answer?: string; pearl?: string };
@@ -16,26 +17,48 @@ type Props = {
   review?: FlashcardReviewItem;
   rate?: (rating: SrsRatingCode) => void;
   repeat?: (again: boolean) => void;
+  manageCard?: React.ReactNode;
   onFlip?: () => Promise<void>;
 };
+function validPng(source: string) {
+  return typeof source === 'string' && /^data:image\/png;base64,[A-Za-z0-9+/]+={0,2}$/.test(source)
+    && source.slice(source.indexOf(',') + 1).length % 4 === 0;
+}
+
 export function isImage(source: unknown) {
   return !!source && typeof source === 'object' && 'occlusion' in source;
 }
-export function ImageReview({ id, version, front, skip, busy, review, rate, repeat, onFlip }: Props) {
+export function ImageReview({ id, version, front, skip, busy, review, rate, repeat, onFlip, manageCard }: Props) {
   const [face, setFace] = useState<Face>();
   const url = useImageUrl(face?.png);
   const [error, setError] = useState(false);
-  const [zoom, setZoom] = useState(1);
   const [revealing, setRevealing] = useState(false);
   const root = useRef<HTMLElement>(null);
   const live = useRef(0);
+  const flipping = useRef(false);
+  const [loaded, setLoaded] = useState<string>();
+  const revealedAt = useRef(0);
+  const ready = !!url && loaded === url && !error;
+  const canRate = ready && face?.answer !== undefined && !busy && !revealing;
+  function grade(action: () => void, pointer: boolean) {
+    if (!canRate || (pointer && performance.now() - revealedAt.current < 350)) return;
+    action();
+  }
   useEffect(() => {
     const seq = ++live.current;
+    flipping.current = false;
+    setRevealing(false);
+    setLoaded(undefined);
     setFace(undefined);
     setError(false);
     void invoke<Face>('studio_image', { id, version, cram: !review, reveal: false })
       .then((data) => {
-        if (live.current === seq) setFace(data);
+        if (live.current !== seq) return;
+        if (!validPng(data.png) || data.answer != null || data.pearl != null) {
+          setError(true);
+          return;
+        }
+        setFace({ png: data.png });
       })
       .catch(() => {
         if (live.current === seq) setError(true);
@@ -45,18 +68,30 @@ export function ImageReview({ id, version, front, skip, busy, review, rate, repe
     };
   }, [id, version, review]);
   async function flip() {
-    if (busy || revealing || !face || face.answer !== undefined) return;
+    if (busy || flipping.current || !ready || !face || face.answer !== undefined) return;
+    flipping.current = true;
     setRevealing(true);
     const seq = ++live.current;
     try {
       const next = await invoke<Face>('studio_image', { id, version, cram: !review, reveal: true });
       if (live.current !== seq) return;
+      if (!validPng(next.png) || typeof next.answer !== 'string') {
+        setError(true);
+        return;
+      }
       await onFlip?.();
-      if (live.current === seq) setFace(next);
+      if (live.current === seq) {
+        setLoaded(undefined);
+        revealedAt.current = performance.now();
+        setFace(next);
+      }
     } catch {
       if (live.current === seq) setError(true);
     } finally {
-      if (live.current === seq) setRevealing(false);
+      if (live.current === seq) {
+        flipping.current = false;
+        setRevealing(false);
+      }
     }
   }
   useEffect(() => {
@@ -78,7 +113,7 @@ export function ImageReview({ id, version, front, skip, busy, review, rate, repe
         e.preventDefault();
         void flip();
       } else if (
-        face.answer !== undefined &&
+        canRate &&
         rate &&
         /^[1-4]$/.test(e.key) &&
         isSingleKeyShortcut(e, e.key, el, false)
@@ -92,70 +127,56 @@ export function ImageReview({ id, version, front, skip, busy, review, rate, repe
   });
   return (
     <section className="oc-review" ref={root} aria-label="Ôn thẻ ảnh">
-      <div className="oc-picture">
-        <div className="oc-scroll">
-          {!error && face && url && (
-            <img
-              style={{ width: zoom * 100 + '%' }}
-              src={url}
-              alt={face.answer === undefined ? 'Hình đã che vùng hỏi' : 'Hình sau khi lật thẻ'}
-              onError={() => setError(true)}
-            />
+      <div className="oc-material">
+        <div className="oc-prompt">
+          <small>{review?.card.deckName ?? 'Ôn cấp tốc'} · Thẻ ảnh</small>
+          <h2>{front}</h2>
+          {!error && face && face.answer === undefined && <p>Quan sát vùng màu cam rồi tự trả lời.</p>}
+        </div>
+        {!error && face && url && (
+          <ReviewPicture key={face.answer === undefined ? 'question' : 'answer'}
+            url={url} alt={face.answer === undefined ? 'Hình đã che vùng hỏi' : 'Hình sau khi lật thẻ'}
+            loaded={() => setLoaded(url)} failed={() => setError(true)} />
+        )}
+        <div className="oc-prompt oc-feedback">
+          {error ? (
+            <p role="alert">Không thể kiểm tra ảnh. Hãy đồng bộ lại hoặc khôi phục bản sao lưu trước khi chấm.</p>
+          ) : !face ? (
+            <p>Đang kiểm tra ảnh…</p>
+          ) : face.answer !== undefined && (
+            <>
+              <p className="oc-answer">{face.answer}</p>
+              {face.pearl && (
+                <aside>
+                  <strong>Clinical Pearl</strong>
+                  <p>{face.pearl}</p>
+                </aside>
+              )}
+            </>
+          )}
+          {manageCard}
+          {manageCard && !error && face?.answer !== undefined && (
+            <button type="button" className="ghost-btn review-manage" disabled={busy || revealing} onClick={skip}>
+              Bỏ qua
+            </button>
           )}
         </div>
-        <div className="studio-filters">
-          <button
-            className="ghost-btn"
-            disabled={zoom <= 1}
-            onClick={() => setZoom(zoom - 0.5)}
-            aria-label="Thu nhỏ"
-          >
-            −
-          </button>
-          <span>{zoom * 100}%</span>
-          <button
-            className="ghost-btn"
-            disabled={zoom >= 4}
-            onClick={() => setZoom(zoom + 0.5)}
-            aria-label="Phóng to"
-          >
-            +
-          </button>
-        </div>
       </div>
-      <div className="oc-prompt">
-        <small>{review?.card.deckName ?? 'Ôn cấp tốc'} · Thẻ ảnh</small>
-        <h2>{front}</h2>
-        {error ? (
-          <p role="alert">
-            Không thể kiểm tra ảnh. Hãy đồng bộ lại hoặc khôi phục bản sao lưu trước khi chấm.
-          </p>
-        ) : !face ? (
-          <p>Đang kiểm tra ảnh…</p>
-        ) : face.answer === undefined ? (
-          <>
-            <p>Quan sát vùng màu cam rồi tự trả lời.</p>
-            <button className="primary-btn" disabled={busy || revealing} onClick={() => void flip()}>
-              Hiện đáp án
-            </button>
-          </>
+      <div className="oc-dock">
+        {!error && face && (face.answer === undefined ? (
+          <button className="primary-btn" disabled={!ready || busy || revealing} onClick={() => void flip()}>
+            Hiện đáp án
+          </button>
         ) : (
           <>
-            <p className="oc-answer">{face.answer}</p>
-            {face.pearl && (
-              <aside>
-                <strong>Clinical Pearl</strong>
-                <p>{face.pearl}</p>
-              </aside>
-            )}
             {review ? (
               <div className="oc-ratings">
                 {FSRS_RATING_META.map((r) => (
                   <button
                     className="rate-btn"
                     key={r.rating}
-                    disabled={busy}
-                    onClick={() => rate?.(r.rating)}
+                    disabled={!canRate}
+                    onClick={(e) => grade(() => rate?.(r.rating), e.detail > 0)}
                   >
                     {r.label}
                     <small>{getIntervalLabel(review.intervalPreviews, r.rating)}</small>
@@ -164,19 +185,21 @@ export function ImageReview({ id, version, front, skip, busy, review, rate, repe
               </div>
             ) : (
               <div className="studio-filters">
-                <button className="secondary-btn" disabled={busy} onClick={() => repeat?.(true)}>
+                <button className="secondary-btn" disabled={!canRate} onClick={e => grade(() => repeat?.(true), e.detail > 0)}>
                   Ôn lại
                 </button>
-                <button className="primary-btn" disabled={busy} onClick={() => repeat?.(false)}>
+                <button className="primary-btn" disabled={!canRate} onClick={e => grade(() => repeat?.(false), e.detail > 0)}>
                   Đã nhớ
                 </button>
               </div>
             )}
           </>
+        ))}
+        {(!manageCard || error || face?.answer === undefined) && (
+          <button type="button" className="ghost-btn" disabled={busy || revealing} onClick={skip}>
+            Bỏ qua
+          </button>
         )}
-        <button className="ghost-btn" disabled={busy || revealing} onClick={skip}>
-          Bỏ qua
-        </button>
       </div>
     </section>
   );

@@ -1,0 +1,251 @@
+import { act } from 'react';
+import { createRoot, type Root } from 'react-dom/client';
+import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { invoke } from '@tauri-apps/api/core';
+import type { LibraryBook } from '../../lib/tauriApi';
+import { ImageEditor } from './ImageEditor';
+import { begin, commit, dragRect, full, hitRegion, recrop, relativePoint, step } from './imageGeometry';
+
+vi.mock('@tauri-apps/api/core', () => ({ invoke: vi.fn() }));
+vi.mock('../../lib/tauriApi', () => ({ ashApi: { flashcardListDecks: async () => [] } }));
+const ipc = vi.mocked(invoke);
+const book = { id: 'book', fileSha256: 'abc' } as LibraryBook;
+const group = {
+  group: 'group', deck: null, onlyTarget: false, expected: { card: 42 },
+  source: { book: book.id, fileSha: book.fileSha256, page: 2, crop: { x: .1, y: .2, w: .8, h: .5 } },
+  questions: [{ id: 'one', rect: { x: .25, y: .25, w: .5, h: .5 }, answer: 'Tên vùng', pearl: 'Ghi chú' }],
+};
+const png = 'data:image/png;base64,YWJj';
+let host: HTMLElement, root: Root;
+const close = vi.fn();
+const editor = async (id?: string) =>
+  act(async () => root.render(<ImageEditor book={id ? undefined : book} id={id} page={2} close={close} />));
+const button = (label: string) =>
+  Array.from(host.querySelectorAll('button')).find(b => b.textContent === label)!;
+const click = (label: string) => act(async () => button(label).click());
+const field = (name: string) => host.querySelector<HTMLInputElement>('input[name=' + name + ']')!;
+const canvas = () => host.querySelector<HTMLDivElement>('.oc-canvas')!;
+async function load() {
+  const img = host.querySelector('img')!;
+  Object.defineProperties(img, { naturalWidth: { value: 800 }, naturalHeight: { value: 600 } });
+  await act(async () => { img.dispatchEvent(new Event('load')); });
+  canvas().getBoundingClientRect = () => new DOMRect(50, 25, 400, 200);
+  canvas().setPointerCapture = vi.fn();
+}
+async function pointer(event: string, x: number, y: number, target: Element = canvas(), id = 1) {
+  const e = new MouseEvent(event, { bubbles: true, clientX: x + 50, clientY: y + 25 });
+  Object.assign(e, { pointerId: id, isPrimary: id === 1 });
+  await act(async () => { target.dispatchEvent(e); });
+}
+async function type(el: HTMLInputElement | HTMLTextAreaElement, value: string) {
+  el.focus();
+  await act(async () => {
+    Object.getOwnPropertyDescriptor(Object.getPrototypeOf(el), 'value')!.set!.call(el, value);
+    el.dispatchEvent(new Event('input', { bubbles: true }));
+  });
+  await act(async () => el.blur());
+}
+async function key(options: KeyboardEventInit = {}, el: Element = host.querySelector('dialog')!) {
+  await act(async () => {
+    el.dispatchEvent(new KeyboardEvent('keydown', { key: 'z', ctrlKey: true, bubbles: true, ...options }));
+  });
+}
+
+beforeEach(() => {
+  vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
+  vi.stubGlobal('URL', { createObjectURL: vi.fn(() => 'blob:source'), revokeObjectURL: vi.fn() });
+  host = document.createElement('div');
+  document.body.append(host);
+  root = createRoot(host);
+  ipc.mockReset();
+  close.mockReset();
+});
+afterEach(async () => {
+  await act(async () => root.unmount());
+  host.remove();
+  vi.restoreAllMocks();
+  vi.unstubAllGlobals();
+});
+
+it('giữ tọa độ trên trang khi cắt lại, từ chối mất mép và thao tác lệch khỏi hình', () => {
+  const shape = { crop: group.source.crop, regions: group.questions, active: 0 };
+  const page = recrop(shape, full)!;
+  expect(page.regions[0].rect.x).toBeCloseTo(.3);
+  expect(page.regions[0].rect.y).toBeCloseTo(.325);
+  expect(recrop(page, shape.crop)!.regions[0].rect.w).toBeCloseTo(.5);
+  expect(recrop(page, { ...full, w: .699 })).toBeUndefined();
+  expect(relativePoint({ x: 70, y: 200 }, new DOMRect(-30, -200, 400, 800))).toEqual({ x: .25, y: .5 });
+  expect(hitRegion([full, full], 0, { x: .3, y: .5 })).toBe(0);
+  expect(hitRegion([full, full], -1, { x: .3, y: .5 })).toBe(1);
+  const r = group.questions[0].rect;
+  for (const corner of ['nw', 'ne', 'sw', 'se'] as const) {
+    const next = dragRect(corner, r, { x: .5, y: .5 }, { x: 1, y: 0 });
+    expect(next.x + next.w).toBeLessThanOrEqual(1);
+    expect(next.y).toBeGreaterThanOrEqual(0);
+    expect(Math.min(next.w, next.h)).toBeGreaterThan(0);
+  }
+});
+it('giới hạn 50 bước hình học và bỏ nhánh làm lại khi sửa mới', () => {
+  let s = begin(0);
+  for (let i = 1; i <= 56; i++) s = commit(s, i);
+  expect(s.past).toHaveLength(50);
+  s = step(s, false);
+  expect(step(s, true).current).toBe(56);
+  expect(commit(s, 90).future).toHaveLength(0);
+});
+
+it('vẽ ngược, kéo, chỉnh góc và hủy gesture không ghi thêm bước', async () => {
+  await editor();
+  await load();
+  await click('Dùng vùng cắt');
+  await load();
+  expect(button('Lưu 0 thẻ').disabled).toBe(true);
+  await pointer('pointerdown', 300, 150);
+  await pointer('pointerup', 100, 50);
+  expect(field('x').value).toBe('25');
+  for (const event of ['pointercancel', 'lostpointercapture', 'pointerdown', 'Escape']) {
+    await pointer('pointerdown', 200, 100);
+    await pointer('pointermove', 260, 120);
+    if (event === 'Escape') await key({ key: 'Escape', ctrlKey: false });
+    else await pointer(event, 280, 140, canvas(), event === 'pointerdown' ? 2 : 1);
+    await pointer('pointerup', 280, 140);
+    expect(field('x').value).toBe('25');
+  }
+  await pointer('pointerdown', 200, 100);
+  await pointer('pointermove', 250, 100);
+  await pointer('pointermove', 300, 100);
+  await pointer('pointerup', 800, 100);
+  expect(field('x').value).toBe('50');
+  await pointer('pointerdown', 400, 150, host.querySelector('[data-corner=se]')!);
+  await pointer('pointerup', 300, 125);
+  expect(field('w').value).toBe('25');
+  await type(host.querySelector('textarea')!, 'Đáp án');
+  await key({ isComposing: true });
+  await key({ keyCode: 229 });
+  await key({}, host.querySelector('textarea')!);
+  expect(field('w').value).toBe('25');
+  await key();
+  expect(field('w').value).toBe('50');
+  await click('Hoàn tác');
+  expect(field('x').value).toBe('25');
+  await click('Hoàn tác');
+  expect(button('Lưu 0 thẻ').disabled).toBe(true);
+  await key({ shiftKey: true });
+  expect(host.querySelector('textarea')!.value).toBe('Đáp án');
+});
+
+it('nhập bằng số, giữ đáp án sau khi xóa rồi hoàn tác, lưu đúng crop và phiên bản', async () => {
+  ipc.mockResolvedValueOnce([group, png]).mockResolvedValueOnce(1);
+  await editor('a');
+  await load();
+  expect(button('Cắt lại')).toBeUndefined();
+  await type(field('x'), '23.12345');
+  await click('Xóa vùng');
+  await click('Hoàn tác');
+  expect(host.querySelector('textarea')!.value).toBe('Tên vùng');
+  await click('Lưu 1 thẻ');
+  await click('Xác nhận lưu');
+  expect(ipc).toHaveBeenLastCalledWith('studio_save_image', {
+    group: { ...group, confirmDelete: true,
+      questions: [{ ...group.questions[0], rect: { ...group.questions[0].rect, x: 23.12345 / 100 } }] },
+    scale: 2000,
+  });
+  expect(close).toHaveBeenCalledExactlyOnceWith(true);
+});
+
+it('xem nháp che tròn ra ngoài, bỏ nguồn và lời giải khỏi mặt hỏi', async () => {
+  const ctx = { fillRect: vi.fn(), drawImage: vi.fn(), fillStyle: '' };
+  vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(ctx as unknown as CanvasRenderingContext2D);
+  ipc.mockResolvedValueOnce([group, png]);
+  await editor('a');
+  await load();
+  await type(field('x'), '25.1');
+  await click('Xem thử');
+  expect(ctx.fillRect).toHaveBeenCalledWith(200, 150, 401, 300);
+  expect(ctx.fillStyle).toBe('#c35039');
+  expect(host.querySelector('img')).toBeNull();
+  expect(host.innerHTML).not.toMatch(/Tên vùng|Ghi chú|blob:source/);
+  await click('Lưu 1 thẻ');
+  await click('Quay lại');
+  expect(host.querySelector('canvas')).toBeTruthy();
+  expect(host.innerHTML).not.toMatch(/Tên vùng|Ghi chú|blob:source/);
+  await click('Hiện đáp án');
+  expect(host.textContent).toContain('Tên vùng');
+  expect(host.textContent).toContain('Ghi chú');
+  await click('Tiếp tục sửa');
+  expect(host.querySelector('textarea')!.value).toBe('Tên vùng');
+});
+
+it('tạo nhóm theo số không cần kéo, chặn cắt mất vùng và lưu tọa độ sau cắt', async () => {
+  ipc.mockResolvedValueOnce(1);
+  await editor();
+  await load();
+  await type(field('x'), '25');
+  await type(field('w'), '50');
+  await click('Dùng vùng cắt');
+  await load();
+  await click('Thêm vùng');
+  await type(field('x'), '10');
+  await type(field('w'), '40');
+  await type(host.querySelector('textarea')!, 'Đáp án thử');
+  await click('Cắt lại');
+  await type(field('x'), '60');
+  expect(button('Dùng vùng cắt').disabled).toBe(true);
+  await click('Hoàn tác');
+  await type(field('x'), '0');
+  await type(field('w'), '100');
+  await click('Dùng vùng cắt');
+  expect(field('x').value).toBe('30');
+  expect(field('w').value).toBe('20');
+  await click('Hoàn tác');
+  expect(field('x').value).toBe('10');
+  await click('Làm lại');
+  await click('Lưu 1 thẻ');
+  await click('Xác nhận lưu');
+  expect(ipc).toHaveBeenCalledWith('studio_save_image', expect.objectContaining({
+    group: expect.objectContaining({
+      source: { book: book.id, page: 2, fileSha: book.fileSha256, crop: full },
+      questions: [expect.objectContaining({
+        answer: 'Đáp án thử', rect: { x: .3, y: .2, w: .2, h: .1 },
+      })],
+    }),
+  }));
+});
+
+it('loại phản hồi sửa nhóm cũ và chặn ảnh lỗi', async () => {
+  let finish!: (value: unknown) => void;
+  ipc.mockReturnValueOnce(new Promise(resolve => { finish = resolve; }))
+    .mockResolvedValueOnce([group, 'data:image/png;base64,%%%']);
+  await editor('a');
+  await editor('b');
+  await act(async () => finish([group, png]));
+  expect(host.querySelector('img')).toBeNull();
+  expect(host.querySelector('textarea')).toBeNull();
+  expect(host.querySelector('[role=alert]')).toBeTruthy();
+  expect(close).not.toHaveBeenCalled();
+});
+
+it('xóa vùng đã lưu có cảnh báo, lỗi stale giữ bản sửa, phản hồi cũ không đóng nhóm mới', async () => {
+  let finish!: (n: number) => void;
+  ipc.mockResolvedValueOnce([group, png]).mockRejectedValueOnce('stale')
+    .mockReturnValueOnce(new Promise(resolve => { finish = resolve; })).mockResolvedValueOnce([group, png]);
+  await editor('a');
+  await load();
+  await click('Xóa vùng');
+  await click('Thêm vùng');
+  await type(host.querySelector('textarea')!, 'Bản sửa');
+  await click('Lưu 1 thẻ');
+  expect(host.textContent).toContain('1 thẻ liên kết');
+  await click('Xác nhận lưu');
+  expect(close).not.toHaveBeenCalled();
+  expect(host.textContent).toContain('đã thay đổi');
+  expect(host.querySelector('textarea')!.value).toBe('Bản sửa');
+  await load();
+  await click('Lưu 1 thẻ');
+  await act(async () => { button('Xác nhận lưu').click(); button('Xác nhận lưu').click(); });
+  expect(ipc).toHaveBeenCalledTimes(3);
+  await editor('b');
+  await act(async () => finish(1));
+  expect(close).not.toHaveBeenCalled();
+  expect(host.querySelector('textarea')!.value).toBe('Tên vùng');
+});

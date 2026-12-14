@@ -48,12 +48,8 @@ export function AccuracyTrendChart({ points }: AccuracyTrendChartProps) {
       item.val !== null && Number.isFinite(item.val),
   );
 
-  const selectedEntry =
-    activeIdx !== null && activeIdx >= 0 && activeIdx < validPoints.length
-      ? validPoints[activeIdx]
-      : nonNullEntries.length > 0
-        ? nonNullEntries[nonNullEntries.length - 1]
-        : null;
+  const selectedEntry = nonNullEntries.find((entry) => entry.idx === activeIdx) ?? nonNullEntries.at(-1);
+  const single = nonNullEntries.length === 1;
 
   const width = 640;
   const height = 170;
@@ -97,26 +93,19 @@ export function AccuracyTrendChart({ points }: AccuracyTrendChartProps) {
       <div className="panel-head">
         <div>
           <h3 className="panel-title">Xu hướng 30 ngày gần nhất</h3>
-          <div className="panel-sub" style={{ marginTop: '2px' }}>
-            {selectedEntry && selectedEntry.val !== null ? (
-              mode === 'accuracy' ? (
-                <span>
-                  {selectedEntry.pt.labelDm}: <strong>{formatPercentVi(selectedEntry.val)}</strong> (
-                  {formatIntVi(selectedEntry.pt.attemptsCorrect)}/
-                  {formatIntVi(selectedEntry.pt.attemptsTotal)} câu)
-                  {nonNullEntries.length === 1 && ' · Cần thêm ngày học để vẽ đường xu hướng'}
-                </span>
-              ) : (
-                <span>
-                  {selectedEntry.pt.labelDm}: <strong>{formatPercentVi(selectedEntry.val)}</strong> (
-                  {formatIntVi(selectedEntry.pt.srsPassed)}/{formatIntVi(selectedEntry.pt.srsReviews)}{' '}
-                  lượt FSRS)
-                  {nonNullEntries.length === 1 && ' · Cần thêm ngày học để vẽ đường xu hướng'}
-                </span>
-              )
-            ) : (
-              <span>Chưa có dữ liệu trả lời trong 30 ngày qua</span>
-            )}
+          <div className={single ? 'trend-single' : 'panel-sub'} aria-live="polite" aria-atomic="true">
+            {selectedEntry ? (
+              <>
+                {single && <span>Chỉ có dữ liệu 1 ngày · </span>}
+                {selectedEntry.pt.labelDm} · <strong>{formatPercentVi(selectedEntry.val)}</strong>
+                {mode === 'accuracy'
+                  ? ` (${formatIntVi(selectedEntry.pt.attemptsCorrect)}/${formatIntVi(selectedEntry.pt.attemptsTotal)} câu)`
+                  : ` (${formatIntVi(selectedEntry.pt.srsPassed)}/${formatIntVi(selectedEntry.pt.srsReviews)} lượt FSRS)`}
+                {single && <p className="panel-sub">Cần thêm ngày học để vẽ đường xu hướng.</p>}
+              </>
+            ) : mode === 'accuracy'
+              ? 'Chưa có dữ liệu trả lời trong 30 ngày qua'
+              : 'Chưa có dữ liệu ôn FSRS trong 30 ngày qua'}
           </div>
         </div>
 
@@ -160,12 +149,13 @@ export function AccuracyTrendChart({ points }: AccuracyTrendChartProps) {
           ))}
         </select>
       )}
+      {nonNullEntries.length > 1 && (
       <svg
         viewBox={`0 0 ${width} ${height}`}
         className="w-full"
         style={{ height: '170px', overflow: 'visible' }}
         role="img"
-        aria-label="Biểu đồ xu hướng học tập 30 ngày"
+        aria-label={`Xu hướng ${mode === 'accuracy' ? 'chính xác QBank' : 'giữ nhớ FSRS'} · ${nonNullEntries.length} ngày có dữ liệu trong 30 ngày`}
         onMouseLeave={() => setActiveIdx(null)}
       >
         <defs>
@@ -229,9 +219,6 @@ export function AccuracyTrendChart({ points }: AccuracyTrendChartProps) {
               onMouseEnter={() => setActiveIdx(idx)}
               onClick={() => setActiveIdx(idx)}
             >
-              {nonNullEntries.length === 1 && (
-                <circle cx={x} cy={y} r={8} fill={strokeColor} fillOpacity="0.16" />
-              )}
               <circle cx={x} cy={y} r={10} fill="transparent" />
               <circle
                 cx={x}
@@ -269,6 +256,7 @@ export function AccuracyTrendChart({ points }: AccuracyTrendChartProps) {
           </>
         )}
       </svg>
+      )}
     </div>
   );
 }
@@ -334,7 +322,7 @@ export function ActivityHeatmapChart({
               viewBox={`0 0 ${columns * 20} 112`}
               preserveAspectRatio="none"
               role="img"
-              aria-label={`Bản đồ nhiệt hoạt động học tập ${weeksWindow} tuần`}
+              aria-label={`Bản đồ nhiệt hoạt động học tập ${weeksWindow} tuần · ${days.length} ngày`}
               onMouseLeave={() => setHovered('')}
             >
               {days.map((cell) => (
@@ -385,7 +373,7 @@ export function ActivityHeatmapChart({
           <div className="panel-sub" aria-live="polite">
             {selected
               ? `${selected.dateYmd}: ${formatIntVi(selected.attemptsCount)} câu QBank · ${formatIntVi(selected.srsReviewsCount)} lượt FSRS`
-              : `${days[0].dateYmd} – ${days.at(-1)?.dateYmd} · ${days.filter((d) => d.totalActivity > 0).length} ngày có hoạt động`}
+              : `${days[0].dateYmd} – ${days.at(-1)?.dateYmd} · ${days.filter((d) => d.totalActivity > 0).length}/${days.length} ngày có hoạt động`}
           </div>
         </>
       ) : (
@@ -437,16 +425,15 @@ export function FsrsForecastChart({ buckets, overdueCount }: FsrsForecastChartPr
     <div className="dash-forecast">
       <div className="panel-head">
         <h3 className="panel-title">Dự báo FSRS 7 ngày</h3>
-        <span className="panel-sub">{formatIntVi(total)} mục</span>
-      </div>
-      {draft === null ? (
-        <div className="forecast-goal">
-          {goal !== null && <span>Mục tiêu {formatIntVi(goal)} mục/ngày</span>}
+        <span className="panel-sub">{buckets.length ? `${formatIntVi(total)} mục` : 'Chưa có dữ liệu dự báo'}</span>
+        {draft === null && (
           <button className="secondary-btn" type="button" onClick={() => setDraft(goal?.toString() ?? '')}>
             {goal === null ? 'Đặt mục tiêu' : 'Sửa mục tiêu'}
           </button>
-        </div>
-      ) : (
+        )}
+      </div>
+      {draft === null && goal !== null && <p className="panel-sub">Mục tiêu {formatIntVi(goal)} mục/ngày</p>}
+      {draft !== null && (
         <form className="forecast-goal" onSubmit={(event) => {
           event.preventDefault();
           const next = parseReviewGoal(draft);
@@ -468,15 +455,15 @@ export function FsrsForecastChart({ buckets, overdueCount }: FsrsForecastChartPr
       )}
       <div className="forecast-strip">
         {buckets.map((b) => {
-          const detail = `${b.dateYmd} · ${formatIntVi(b.qbankDue)} câu QBank · ${formatIntVi(b.flashcardDue)} thẻ`;
+          const detail = `${b.labelShort} · ${b.dateYmd} · ${formatIntVi(b.totalDue)} mục · ${formatIntVi(b.qbankDue)} câu QBank · ${formatIntVi(b.flashcardDue)} thẻ`;
           return (
             <div key={b.dateYmd} className="forecast-col" data-over={goal !== null && b.totalDue > goal || undefined} role="img" aria-label={detail} title={detail}>
               <strong>{formatIntVi(b.totalDue)}</strong>
-              <div className="forecast-bar" style={{ height: `${(b.totalDue / max) * 64}px` }}>
+              <div className="forecast-bar" data-empty={b.totalDue === 0 || undefined} style={{ height: `${(b.totalDue / max) * 64}px` }}>
                 <span style={{ flex: b.flashcardDue, background: 'var(--monitor-spo2)' }} />
                 <span style={{ flex: b.qbankDue, background: 'var(--monitor-capno)' }} />
               </div>
-              <span>{b.labelShort}</span>
+              <span className="forecast-day">{b.labelShort}</span>
             </div>
           );
         })}

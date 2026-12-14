@@ -161,7 +161,9 @@ function Report({ close, resume }: { close: () => void; resume: (id: string) => 
       .then((p) => {
         if (!stale) {
           anchor.current = p.asOf;
-          setPage(p);
+          // Báo cáo từ Rust đã lọc theo điều kiện ôn. Một ID chỉ xuất hiện một lần trên trang.
+          const rows = new Map(p.rows.filter(row => row.id.trim()).map(row => [row.id, row]));
+          setPage({ ...p, rows: [...rows.values()] });
         }
       })
       .catch((e) => {
@@ -181,6 +183,20 @@ function Report({ close, resume }: { close: () => void; resume: (id: string) => 
     setOffset(0);
     setSelected(new Map());
   };
+  const visibleRows = pending ? [] : page?.rows ?? [];
+  const checkedPage = visibleRows.length > 0 && visibleRows.every(row => selected.has(row.id));
+  function togglePage() {
+    if (!visibleRows.length || busy) return;
+    setSelected(previous => {
+      const next = new Map(previous);
+      for (const row of visibleRows) {
+        if (checkedPage) next.delete(row.id);
+        else next.set(row.id, row);
+      }
+      return next;
+    });
+  }
+
   if (card)
     return (
       <div className="studio-pane">
@@ -268,7 +284,7 @@ function Report({ close, resume }: { close: () => void; resume: (id: string) => 
           <X size={18} />
         </button>
       </header>
-      <div className="studio-filters">
+      <fieldset className="studio-filters" disabled={busy}>
         {[false, true].map((v) => (
           <button
             key={String(v)}
@@ -285,8 +301,8 @@ function Report({ close, resume }: { close: () => void; resume: (id: string) => 
             {v ? 'Thẻ' : 'Câu hỏi'}
           </button>
         ))}
-      </div>
-      <div className="studio-filters">
+      </fieldset>
+      <fieldset className="studio-filters" disabled={busy}>
         <select
           aria-label={cards ? 'Bộ thẻ' : 'Chuyên đề'}
           value={module}
@@ -339,9 +355,9 @@ function Report({ close, resume }: { close: () => void; resume: (id: string) => 
             {name}
           </button>
         ))}
-      </div>
+      </fieldset>
       {error && <p role="alert">{error}</p>}
-      {page && (
+      {page && !pending && (
         <p role="status">
           {page.total} mục ·{' '}
           {cards
@@ -372,6 +388,7 @@ function Report({ close, resume }: { close: () => void; resume: (id: string) => 
                   <label>
                     <input
                       type="checkbox"
+                      disabled={busy || !!draft}
                       checked={selected.has(r.id)}
                       onChange={() =>
                         setSelected((old) => {
@@ -401,7 +418,13 @@ function Report({ close, resume }: { close: () => void; resume: (id: string) => 
             ))}
       </div>
       <footer>
-        <span>Đã chọn {selected.size}</span>
+        <span role="status" aria-atomic="true">Đã chọn {selected.size.toLocaleString('vi-VN')}</span>
+        {!draft && (
+          <button type="button" className="secondary-btn studio-select-page"
+            disabled={busy || !visibleRows.length} onClick={togglePage}>
+            {checkedPage ? 'Bỏ chọn trang' : 'Chọn cả trang'}
+          </button>
+        )}
         {draft ? (
           <button
             className="secondary-btn"
@@ -415,7 +438,7 @@ function Report({ close, resume }: { close: () => void; resume: (id: string) => 
         ) : (
           <button
             className="primary-btn"
-            disabled={pending || busy || !selected.size}
+            disabled={pending || busy || !page || !selected.size}
             onClick={() => void start()}
           >
             Ôn cấp tốc
@@ -425,7 +448,7 @@ function Report({ close, resume }: { close: () => void; resume: (id: string) => 
           <>
             <button
               className="secondary-btn"
-              disabled={!offset || pending}
+              disabled={!offset || pending || busy}
               onClick={() => setOffset(offset - 50)}
             >
               Trước
@@ -435,7 +458,7 @@ function Report({ close, resume }: { close: () => void; resume: (id: string) => 
             </span>
             <button
               className="secondary-btn"
-              disabled={offset + 50 >= page.total || pending}
+              disabled={offset + 50 >= page.total || pending || busy}
               onClick={() => setOffset(offset + 50)}
             >
               Sau

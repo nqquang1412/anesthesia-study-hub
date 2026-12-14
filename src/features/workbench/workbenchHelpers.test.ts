@@ -1,3 +1,4 @@
+import { MIN_SPLIT, splitLayout } from './workbenchHelpers';
 import { describe, expect, it } from 'vitest';
 import {
   codeToRating,
@@ -105,5 +106,26 @@ describe('workbenchHelpers', () => {
     expect(describeAdvisedReason('fast_confident_recall')).toContain('Dễ');
     expect(describeAdvisedReason('custom_reason')).toBe('custom_reason');
     expect(makeOverrideIdempotencyKey('log-1', 3, 7)).toContain('override:log-1:3:');
+  });
+});
+
+describe('Chia khung theo chiều rộng hữu dụng', () => {
+  it('không cấp tay nắm khi cả hai khung vừa đủ chỗ', () => {
+    expect(MIN_SPLIT + 52).toBe(1068);
+    expect(MIN_SPLIT + 240).toBe(1256);
+    expect(splitLayout(1016, 52)).toMatchObject({ question: 484, source: 520, canResize: false });
+    expect(splitLayout(1017, 52).canResize).toBe(true);
+  });
+
+  it('giới hạn độ rộng hai phía ở mọi kích thước mà không phụ thuộc tỷ lệ cũ', () => {
+    for (const width of [1016, 1017, 1228, 1360, 1996]) {
+      for (const pct of [0, 35, 52, 80, 100]) {
+        const layout = splitLayout(width, pct);
+        expect(layout.question).toBeGreaterThanOrEqual(484);
+        expect(layout.source).toBeGreaterThanOrEqual(520);
+        expect(layout.question + layout.source + 12).toBe(width);
+      }
+    }
+    expect(splitLayout(1228, 52)).toMatchObject({ question: 632, source: 584 });
   });
 });

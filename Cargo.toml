@@ -8,6 +8,10 @@ members = [
     "src-tauri",
 ]
 
+[workspace.dependencies]
+rusqlite = { version = "0.44", features = ["bundled", "backup"] }
+zip = { version = "9.9", default-features = false, features = ["deflate-flate2-zlib-rs"] }
+
 [profile.release]
 opt-level = "s"
 lto = "thin"
@@ -20,4 +24,11 @@ panic = "abort"
 opt-level = 3
 
 [profile.release.package.flate2]
+opt-level = 3
+
+# Reader encodes multi-megapixel RGBA pages on the critical path.
+[profile.release.package.png]
+opt-level = 3
+
+[profile.release.package.fdeflate]
 opt-level = 3

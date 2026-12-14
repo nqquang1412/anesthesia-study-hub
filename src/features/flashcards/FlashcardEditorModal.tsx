@@ -1,4 +1,4 @@
-import { Camera, ImagePlus, Layers, Trash2, Upload, X } from 'lucide-react';
+import { Camera, ImagePlus, Layers, Trash2, X } from 'lucide-react';
 import {
   type ChangeEvent,
   type ClipboardEvent,
@@ -14,6 +14,7 @@ import {
   type FlashcardImageRef,
   type FlashcardRecord,
 } from '../../lib/tauriApi';
+import { useModal } from '../../app/useModal';
 import { hasValidClozeMarkup, wrapSelectionAsCloze } from './cloze';
 import { ClozeContentText, safeBuildFlashcardMediaUrl } from './SwipeableClozeStack';
 
@@ -76,7 +77,11 @@ export function FlashcardEditorModal({
   onClose,
   onSaved,
 }: FlashcardEditorModalProps) {
-  const dialogRef = useRef<HTMLDialogElement | null>(null);
+  const dialogRef = useModal(isOpen);
+  const fallbackRef = useRef<HTMLInputElement>(null);
+  const picking = useRef(false);
+  const [fallback, setFallback] = useState(false);
+  const [imageNotice, setImageNotice] = useState('');
   const clozeTextareaRef = useRef<HTMLTextAreaElement | null>(null);
   const composingRef = useRef<boolean>(false);
   const pressedOutsideRef = useRef<boolean>(false);
@@ -105,11 +110,10 @@ export function FlashcardEditorModal({
   }, []);
 
   useEffect(() => {
-    const dialog = dialogRef.current;
-    if (!dialog) {
-      return;
-    }
     modalSessionRef.current += 1;
+    picking.current = false;
+    setFallback(false);
+    setImageNotice('');
     setIsAttachingImage(false);
     setIsSaving(false);
     if (isOpen) {
@@ -133,50 +137,65 @@ export function FlashcardEditorModal({
         setImageRefs([]);
       }
 
-      if (!dialog.open) {
-        if (typeof dialog.showModal === 'function') {
-          dialog.showModal();
-        } else {
-          dialog.setAttribute('open', '');
-        }
-      }
-    } else {
-      composingRef.current = false;
-      if (dialog.open) {
-        if (typeof dialog.close === 'function') {
-          dialog.close();
-        } else {
-          dialog.removeAttribute('open');
-        }
-      }
     }
   }, [isOpen, editingCard, defaultDeckId]);
 
-  const handleAttachBytesFile = async (file: File) => {
-    setErrorMessage(null);
-    if (file.size > MAX_FLASHCARD_IMAGE_BYTES) {
-      setErrorMessage(IMAGE_TOO_LARGE_ERROR);
-      return;
-    }
+  useEffect(() => {
+    const input = fallbackRef.current;
+    if (!input || !isOpen) return;
+    const cancel = (event: Event) => {
+      event.stopPropagation();
+      setImageNotice('Đã hủy chọn ảnh.');
+    };
+    input.addEventListener('cancel', cancel);
+    return () => input.removeEventListener('cancel', cancel);
+  }, [isOpen]);
+
+  const attachImage = async (source: File | 'desktop' | 'gallery' | 'camera') => {
+    if (!isOpen || picking.current || isSaving) return;
     const sessionId = modalSessionRef.current;
+    const current = () => !unmountedRef.current && modalSessionRef.current === sessionId;
+    picking.current = true;
+    setErrorMessage(null);
+    setImageNotice('');
     setIsAttachingImage(true);
     try {
-      const buffer = await file.arrayBuffer();
-      if (unmountedRef.current || modalSessionRef.current !== sessionId) {
-        return;
+      let blob;
+      if (source === 'desktop') {
+        const path = await ashApi.flashcardPickImageFile();
+        if (!current()) return;
+        if (!path) {
+          setImageNotice('Đã hủy chọn ảnh.');
+          return;
+        }
+        blob = await ashApi.flashcardImportImagePath(path);
+      } else if (source === 'gallery' || source === 'camera') {
+        blob = await (source === 'camera'
+          ? ashApi.flashcardCaptureImageAndroid() : ashApi.flashcardPickImageAndroid());
+      } else {
+        if (source.size > MAX_FLASHCARD_IMAGE_BYTES) throw new Error(IMAGE_TOO_LARGE_ERROR);
+        const bytes = new Uint8Array(await source.arrayBuffer());
+        if (!current()) return;
+        blob = await ashApi.flashcardImportImageBytes(bytes);
       }
-      const bytes = new Uint8Array(buffer);
-      const blob = await ashApi.flashcardImportImageBytes(bytes);
-      if (unmountedRef.current || modalSessionRef.current !== sessionId) {
-        return;
-      }
-      setImageRefs((prev) => appendUniqueImageRef(prev, blob.sha256));
+      if (!current()) return;
+      setImageRefs(prev => appendUniqueImageRef(prev, blob.sha256));
+      setImageNotice(imageRefs.some(item => item.sha256 === blob.sha256)
+        ? 'Ảnh đã có trong thẻ.' : 'Đã đính kèm ảnh.');
     } catch (err) {
-      if (!unmountedRef.current && modalSessionRef.current === sessionId) {
-        setErrorMessage(err instanceof Error ? err.message : String(err));
+      if (!current()) return;
+      const message = err instanceof Error ? err.message : String(err);
+      if (/cancel|hủy|huỷ/i.test(message)) {
+        setImageNotice('Đã hủy chọn ảnh.');
+      } else if (source === 'desktop' || source === 'gallery') {
+        setFallback(true);
+        setErrorMessage('Không thể chọn ảnh. Hãy thử chọn tệp ảnh từ thiết bị.');
+      } else {
+        setErrorMessage(message);
       }
     } finally {
-      if (!unmountedRef.current && modalSessionRef.current === sessionId) {
+      if (current()) {
+        picking.current = false;
         setIsAttachingImage(false);
       }
     }
@@ -188,7 +207,7 @@ export function FlashcardEditorModal({
       return;
     }
     e.preventDefault();
-    void handleAttachBytesFile(imageFile);
+    void attachImage(imageFile);
   };
 
   const handleFileInputChange = (e: ChangeEvent<HTMLInputElement>) => {
@@ -197,62 +216,7 @@ export function FlashcardEditorModal({
     if (!file) {
       return;
     }
-    void handleAttachBytesFile(file);
-  };
-
-  const handleDesktopPicker = async () => {
-    if (isAttachingImage) {
-      return;
-    }
-    const sessionId = modalSessionRef.current;
-    setErrorMessage(null);
-    setIsAttachingImage(true);
-    try {
-      const path = await ashApi.flashcardPickImageFile();
-      if (!path || unmountedRef.current || modalSessionRef.current !== sessionId) {
-        return;
-      }
-      const blob = await ashApi.flashcardImportImagePath(path);
-      if (unmountedRef.current || modalSessionRef.current !== sessionId) {
-        return;
-      }
-      setImageRefs((prev) => appendUniqueImageRef(prev, blob.sha256));
-    } catch (err) {
-      if (!unmountedRef.current && modalSessionRef.current === sessionId) {
-        setErrorMessage(err instanceof Error ? err.message : String(err));
-      }
-    } finally {
-      if (!unmountedRef.current && modalSessionRef.current === sessionId) {
-        setIsAttachingImage(false);
-      }
-    }
-  };
-
-  const handleAndroidPick = async (source: 'gallery' | 'camera') => {
-    if (isAttachingImage) {
-      return;
-    }
-    const sessionId = modalSessionRef.current;
-    setErrorMessage(null);
-    setIsAttachingImage(true);
-    try {
-      const blob =
-        source === 'camera'
-          ? await ashApi.flashcardCaptureImageAndroid()
-          : await ashApi.flashcardPickImageAndroid();
-      if (unmountedRef.current || modalSessionRef.current !== sessionId) {
-        return;
-      }
-      setImageRefs((prev) => appendUniqueImageRef(prev, blob.sha256));
-    } catch (err) {
-      if (!unmountedRef.current && modalSessionRef.current === sessionId) {
-        setErrorMessage(err instanceof Error ? err.message : String(err));
-      }
-    } finally {
-      if (!unmountedRef.current && modalSessionRef.current === sessionId) {
-        setIsAttachingImage(false);
-      }
-    }
+    void attachImage(file);
   };
 
   const handleWrapSelection = () => {
@@ -273,7 +237,7 @@ export function FlashcardEditorModal({
   };
 
   const handleSave = async () => {
-    if (isSaving) {
+    if (isSaving || picking.current) {
       return;
     }
     setErrorMessage(null);
@@ -291,6 +255,7 @@ export function FlashcardEditorModal({
       }
     }
 
+    const sessionId = modalSessionRef.current;
     setIsSaving(true);
     try {
       const payload = {
@@ -311,17 +276,17 @@ export function FlashcardEditorModal({
         ? await ashApi.flashcardUpdateCard(editingCard.id, payload)
         : await ashApi.flashcardCreateCard(payload);
 
-      if (unmountedRef.current) {
+      if (unmountedRef.current || modalSessionRef.current !== sessionId) {
         return;
       }
       onSaved(saved, Boolean(editingCard));
       onClose();
     } catch (err) {
-      if (!unmountedRef.current) {
+      if (!unmountedRef.current && modalSessionRef.current === sessionId) {
         setErrorMessage(err instanceof Error ? err.message : String(err));
       }
     } finally {
-      if (!unmountedRef.current) {
+      if (!unmountedRef.current && modalSessionRef.current === sessionId) {
         setIsSaving(false);
       }
     }
@@ -329,6 +294,7 @@ export function FlashcardEditorModal({
 
   const handleDialogKeyDown = (e: ReactKeyboardEvent<HTMLDialogElement>) => {
     if (composingRef.current || e.nativeEvent.isComposing || e.keyCode === 229) {
+      if (e.key === 'Escape') e.preventDefault();
       return;
     }
     if (e.key === 'Escape') {
@@ -378,21 +344,23 @@ export function FlashcardEditorModal({
           type="button"
           onClick={onClose}
           aria-label="Đóng hộp thoại thẻ"
-          className="ghost-btn min-h-12 min-w-12 md:h-8 md:min-h-8 md:min-w-8 md:px-2"
+          className="icon-btn"
+          data-initial-focus
         >
-          <X size={14} aria-hidden="true" />
+          <X size={18} aria-hidden="true" />
         </button>
       </div>
 
       <div className="flex min-h-0 flex-col gap-4 overflow-y-auto p-4">
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <div className="flex items-center gap-2" role="group" aria-label="Loại thẻ">
+          <div className="flex flex-wrap items-center gap-2" role="group" aria-label="Loại thẻ">
             <button
               type="button"
               onClick={() => {
                 setCardType('cloze');
                 setErrorMessage(null);
               }}
+              aria-pressed={cardType === 'cloze'}
               className={`ghost-btn min-h-12 md:h-8 md:min-h-8 ${cardType === 'cloze' ? 'is-active' : ''}`}
             >
               <span>Ẩn từ (Cloze)</span>
@@ -403,6 +371,7 @@ export function FlashcardEditorModal({
                 setCardType('basic');
                 setErrorMessage(null);
               }}
+              aria-pressed={cardType === 'basic'}
               className={`ghost-btn min-h-12 md:h-8 md:min-h-8 ${cardType === 'basic' ? 'is-active' : ''}`}
             >
               <span>Thẻ cơ bản</span>
@@ -556,56 +525,46 @@ export function FlashcardEditorModal({
             </span>
 
             <div className="flex flex-wrap items-center gap-2">
-              {isAndroid ? (
-                <>
-                  <button
-                    type="button"
-                    disabled={isAttachingImage}
-                    onClick={() => void handleAndroidPick('gallery')}
-                    className="ghost-btn min-h-12 px-3 text-xs disabled:opacity-50 md:h-8 md:min-h-8"
-                  >
-                    <ImagePlus size={14} aria-hidden="true" />
-                    <span>Chọn từ thư viện ảnh</span>
-                  </button>
-                  <button
-                    type="button"
-                    disabled={isAttachingImage}
-                    onClick={() => void handleAndroidPick('camera')}
-                    className="ghost-btn min-h-12 px-3 text-xs disabled:opacity-50 md:h-8 md:min-h-8"
-                  >
-                    <Camera size={14} aria-hidden="true" />
-                    <span>Chụp ảnh mới</span>
-                  </button>
-                </>
-              ) : (
+              <button
+                type="button"
+                className="ghost-btn"
+                disabled={isAttachingImage || isSaving}
+                onClick={() => {
+                  if (fallback) fallbackRef.current?.click();
+                  else void attachImage(isAndroid ? 'gallery' : 'desktop');
+                }}
+              >
+                <ImagePlus size={18} aria-hidden="true" />
+                <span>{fallback ? 'Chọn tệp ảnh' : isAndroid ? 'Chọn từ thư viện ảnh' : 'Chọn ảnh từ máy'}</span>
+              </button>
+              <input
+                ref={fallbackRef}
+                type="file"
+                accept="image/*"
+                hidden
+                aria-label="Chọn tệp ảnh đính kèm"
+                onChange={handleFileInputChange}
+              />
+              {isAndroid && (
                 <button
                   type="button"
-                  disabled={isAttachingImage}
-                  onClick={() => void handleDesktopPicker()}
-                  className="ghost-btn min-h-12 px-3 text-xs disabled:opacity-50 md:h-8 md:min-h-8"
+                  className="ghost-btn"
+                  disabled={isAttachingImage || isSaving}
+                  onClick={() => void attachImage('camera')}
                 >
-                  <ImagePlus size={14} aria-hidden="true" />
-                  <span>Chọn ảnh từ máy</span>
+                  <Camera size={18} aria-hidden="true" />
+                  <span>Chụp ảnh mới</span>
                 </button>
               )}
-
-              <label className="ghost-btn min-h-12 cursor-pointer px-3 text-xs md:h-8 md:min-h-8">
-                <Upload size={14} aria-hidden="true" />
-                <span>Tải tệp ảnh</span>
-                <input
-                  type="file"
-                  accept="image/*"
-                  aria-label="Chọn tệp ảnh đính kèm"
-                  onChange={handleFileInputChange}
-                  className="sr-only"
-                />
-              </label>
             </div>
           </div>
 
+          <span role="status" aria-busy={isAttachingImage} className="text-sm">
+            {isAttachingImage ? 'Đang thêm ảnh…' : imageNotice || 'Bạn cũng có thể dán ảnh vào thẻ.'}
+          </span>
           {imageRefs.length > 0 && (
             <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
-              {imageRefs.map((ref) => {
+              {imageRefs.map((ref, index) => {
                 const mediaUrl = safeBuildFlashcardMediaUrl(ref.sha256);
                 return (
                   <div
@@ -632,9 +591,11 @@ export function FlashcardEditorModal({
                     )}
                     <button
                       type="button"
-                      onClick={() =>
-                        setImageRefs((prev) => prev.filter((item) => item.sha256 !== ref.sha256))
-                      }
+                      aria-label={'Xóa ảnh ' + (index + 1)}
+                      onClick={() => {
+                        setImageNotice('Đã gỡ ảnh khỏi thẻ.');
+                        setImageRefs(prev => prev.filter(item => item.sha256 !== ref.sha256));
+                      }}
                       className="ghost-btn min-h-12 justify-center text-xs md:h-7 md:min-h-7"
                     >
                       <Trash2 size={12} aria-hidden="true" />
@@ -663,7 +624,7 @@ export function FlashcardEditorModal({
       </div>
 
       <div
-        className="flex shrink-0 items-center justify-end gap-2 border-t px-4 py-3"
+        className="flex shrink-0 flex-wrap items-center justify-end gap-2 border-t px-4 py-3"
         style={{ borderColor: 'var(--border)' }}
       >
         <button type="button" onClick={onClose} className="ghost-btn min-h-12 px-4 md:h-9 md:min-h-9">

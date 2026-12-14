@@ -144,35 +144,18 @@ export function describeAdvisedReason(reasonCode: string): string {
   }
 }
 
-export function queryIsDesktop(): boolean {
-  if (typeof window === 'undefined') {
-    return true;
-  }
-  if (typeof window.matchMedia === 'function') {
-    const mql = window.matchMedia('(min-width: 768px)');
-    if (mql && typeof mql.matches === 'boolean') {
-      return mql.matches;
-    }
-  }
-  return window.innerWidth >= 768;
-}
+export const DIVIDER = 12;
+export const MIN_QUESTION = 484;
+export const MIN_SOURCE = 520;
+export const MIN_SPLIT = MIN_QUESTION + DIVIDER + MIN_SOURCE;
 
-export function queryIsWideSplit(): boolean {
-  if (typeof window === 'undefined') {
-    return true;
-  }
-  if (typeof window.matchMedia === 'function') {
-    const wideMql = window.matchMedia('(min-width: 1121px)');
-    if (wideMql && wideMql.matches) {
-      return true;
-    }
-    const desktopMql = window.matchMedia('(min-width: 768px)');
-    if (desktopMql?.matches && window.innerWidth >= 1121) {
-      return true;
-    }
-    return false;
-  }
-  return window.innerWidth >= 1121;
+// Tỷ lệ luôn tính cho đề, kể cả sau khi đổi bên. Clamp chỉ ảnh hưởng
+// kích thước hiển thị, không ghi đè lựa chọn khi cửa sổ bị thu hẹp.
+export function splitLayout(host: number, percent: number) {
+  const available = host - DIVIDER;
+  const max = available - MIN_SOURCE;
+  const question = Math.max(MIN_QUESTION, Math.min(max, Math.round(available * percent / 100)));
+  return { available, max, question, source: available - question, canResize: max > MIN_QUESTION };
 }
 
 export function closeBookSafely(bookId: string): void {

@@ -36,7 +36,7 @@ import {
 
 export interface FlashcardsViewProps {
   onOpenStation?: (id:string) => void;
-  onImageReview?: (active:boolean) => void;
+  onReviewFocus?: (active:boolean) => void;
   initialCardId?: string | null;
   onJumpToQuestion?: (questionId: number) => void;
   onJumpToLibrary?: (bookId: string, pageIndex: number, highlightId?: string | null) => void;
@@ -64,6 +64,7 @@ function queryIsDesktop(): boolean {
   if (typeof window === 'undefined') {
     return true;
   }
+  if (/Android/i.test(navigator.userAgent)) return false;
   if (typeof window.matchMedia === 'function') {
     const mql = window.matchMedia('(min-width: 768px)');
     if (mql && typeof mql.matches === 'boolean') {
@@ -114,13 +115,14 @@ function describeCardStateVi(state: string): string {
 
 export function FlashcardsView({
   onOpenStation,
-  onImageReview,
+  onReviewFocus,
   initialCardId = null,
   onJumpToQuestion,
   onJumpToLibrary,
 }: FlashcardsViewProps) {
   const unmountedRef = useRef<boolean>(false);
   const loadSeqRef = useRef<number>(0);
+  const submittingRef = useRef(false);
   const reviewIdemSeqRef = useRef<number>(0);
   const windowComposingRef = useRef<boolean>(false);
   const inputComposingRef = useRef<boolean>(false);
@@ -165,10 +167,21 @@ export function FlashcardsView({
   const station = (source:unknown) => (source as {osce?:{itemId?:string}} | null)?.osce?.itemId;
   const linked = station(activeReviewItem?.card.sourceRef);
   const imageActive = mode === 'review' && isImage(activeReviewItem?.card.sourceRef);
+  const mobileReview = !isDesktop && mode === 'review' && !!activeReviewItem && !linked && !isLoading;
   useEffect(() => {
-    onImageReview?.(imageActive);
-    return () => onImageReview?.(false);
-  }, [imageActive, onImageReview]);
+    if (!mobileReview) return;
+    const back = (event: Event) => {
+      if (document.querySelector('dialog[open]')) return;
+      event.preventDefault();
+      if (!submittingRef.current) setMode('browse');
+    };
+    window.addEventListener('resource-back', back);
+    return () => window.removeEventListener('resource-back', back);
+  }, [mobileReview]);
+  useEffect(() => {
+    onReviewFocus?.(mobileReview);
+    return () => onReviewFocus?.(false);
+  }, [mobileReview, onReviewFocus]);
   const selectedDeck = useMemo(
     () => decks.find((d) => d.id === selectedDeckId) ?? null,
     [decks, selectedDeckId],
@@ -343,9 +356,10 @@ export function FlashcardsView({
 
   const handleSubmitReview = useCallback(
     async (cardId: string, rating: SrsRatingCode) => {
-      if (isSubmittingReview) {
+      if (submittingRef.current || isSubmittingReview) {
         return;
       }
+      submittingRef.current = true;
       setIsSubmittingReview(true);
       setErrorMessage(null);
       const elapsedMs = clampActiveFocusMs(focusStopwatch.getActiveFocusMs());
@@ -364,6 +378,7 @@ export function FlashcardsView({
           setErrorMessage(err instanceof Error ? err.message : String(err));
         }
       } finally {
+        submittingRef.current = false;
         if (!unmountedRef.current) {
           setIsSubmittingReview(false);
         }
@@ -389,7 +404,7 @@ export function FlashcardsView({
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
-      if (isModalOpen || mode !== 'review' || !activeReviewItem || station(activeReviewItem.card.sourceRef) || isImage(activeReviewItem.card.sourceRef) || isSubmittingReview) {
+      if (e.defaultPrevented || e.repeat || isModalOpen || mode !== 'review' || !activeReviewItem || station(activeReviewItem.card.sourceRef) || isImage(activeReviewItem.card.sourceRef) || isSubmittingReview) {
         return;
       }
       const activeEl = typeof document !== 'undefined' ? document.activeElement : null;
@@ -402,7 +417,7 @@ export function FlashcardsView({
       }
       const composing = windowComposingRef.current || inputComposingRef.current;
 
-      if (isSingleKeyShortcut(e, ' ', activeEl, composing)) {
+      if (!activeEl?.closest('button, a') && isSingleKeyShortcut(e, ' ', activeEl, composing)) {
         e.preventDefault();
         setIsRevealed((prev) => !prev);
         return;
@@ -629,8 +644,31 @@ export function FlashcardsView({
     setSelectedDeckId(nextDeckId);
   };
 
+  const manageCard = mobileReview && activeReviewItem && (
+    <button type="button" className="ghost-btn review-manage"
+      disabled={isSubmittingReview}
+      onClick={() => {
+        const id = activeReviewItem.card.id;
+        setSearchQuery('');
+        setStatusFilter('all');
+        setFocusedCardId(id);
+        setMode('browse');
+        if (!cards.some(card => card.id === id)) void loadWorkspaceData(selectedDeckId, browseLimit, id);
+      }}>
+      <Edit3 size={15} aria-hidden="true" /> Quản lý thẻ này
+    </button>
+  );
+
   return (
-    <div className="mx-auto flex w-full max-w-6xl flex-col gap-4 p-4 pb-24 md:p-6 md:pb-8">
+    <div className={mobileReview ? 'mobile-review' : 'mx-auto flex w-full max-w-6xl flex-col gap-4 p-4 pb-24 md:p-6 md:pb-8'}>
+      {mobileReview && (
+        <div className="review-exit">
+          <button type="button" className="ghost-btn" disabled={isSubmittingReview} onClick={() => setMode('browse')}>
+            Về kho thẻ
+          </button>
+          <span role="status">Còn {dueQueue.length} thẻ</span>
+        </div>
+      )}
       <header
         aria-label="Thẻ ghi nhớ và quản lý bộ thẻ"
         className="flex flex-col gap-3 rounded-xl border p-4"
@@ -908,7 +946,7 @@ export function FlashcardsView({
           ) : imageActive ? (
             <ImageReview key={activeReviewItem.card.id + ':' + activeReviewItem.card.updatedMs}
               id={activeReviewItem.card.id} version={activeReviewItem.card.updatedMs}
-              front={activeReviewItem.card.front} review={activeReviewItem} busy={isSubmittingReview}
+              front={activeReviewItem.card.front} manageCard={manageCard} review={activeReviewItem} busy={isSubmittingReview}
               rate={(rating) => void handleSubmitReview(activeReviewItem.card.id, rating)}
               skip={() => { setDueQueue(prev => prev.slice(1)); setIsRevealed(false); }} />
           ) : isDesktop ? (
@@ -1122,9 +1160,10 @@ export function FlashcardsView({
               )}
             </section>
           ) : (
-            <section aria-label="Chồng thẻ vuốt 4 hướng FSRS-5">
+            <section aria-label="Ôn thẻ FSRS-5">
               <SwipeableClozeStack
                 items={dueQueue}
+                manageCard={manageCard}
                 isRevealed={isRevealed}
                 isSubmitting={isSubmittingReview}
                 onRevealChange={setIsRevealed}

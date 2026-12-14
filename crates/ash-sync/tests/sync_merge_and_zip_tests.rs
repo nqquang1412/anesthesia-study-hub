@@ -129,7 +129,11 @@ fn practice_is_absent_from_backfill_and_zip_while_mastered_sessions_round_trip()
     let zip = a.dir().join("mastered.zip");
     export_sync_zip(&mut a.conn, &a.layout, &zip, now + 40000).unwrap();
     let exported = zip::ZipArchive::new(File::open(&zip).unwrap()).unwrap();
-    assert!(exported.file_names().all(|path| !path.contains("pdf_search_cache")));
+    assert!(
+        exported
+            .file_names()
+            .all(|path| !path.unwrap().contains("pdf_search_cache"))
+    );
     drop(exported);
     for i in 0..2 {
         import_sync_zip(&mut b.conn, &b.layout, &zip, now + 50000 + i).unwrap();

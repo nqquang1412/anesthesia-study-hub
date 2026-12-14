@@ -1,5 +1,8 @@
-import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { useConfirm } from '../../app/ConfirmDialog';
+import { isSingleKeyShortcut } from '../../lib/keyboard';
+import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import {
+  banner,
   date,
   keys,
   message,
@@ -45,13 +48,21 @@ export function Calculate({
   revisionId: string;
 }) {
   const [inputs, update] = useState<Inputs>({}),
-    [error, tell] = useState(''),
+    [example, select] = useState(''),
+    [error, tell] = useState<{ field: string; text: string }>(),
     [out, set] = useState<{ steps: string[]; value: string; unit: string }>();
   const seq = useRef(0);
-  function change(v: Inputs) {
+  const disclaimerId = useId();
+  const resultRegion = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (out || (error && !error.field))
+      resultRegion.current?.scrollIntoView?.({ block: 'nearest' });
+  }, [out, error]);
+  function change(v: Inputs, index = '') {
     seq.current++;
+    select(index);
     update(v);
-    tell('');
+    tell(undefined);
     set(undefined);
   }
   useEffect(
@@ -63,51 +74,90 @@ export function Calculate({
   async function calculate() {
     const current = ++seq.current;
     set(undefined);
-    tell('');
+    tell(undefined);
     try {
-      const result = await request<{ revisionId: string; steps: string[]; value: string; unit: string }>(
-        'resource_calculate',
-        { itemId, revisionId, inputs },
-      );
-      if (current === seq.current && revisionId === result.revisionId) set(result);
+      const result = await request<{
+        revisionId: string;
+        steps: string[];
+        value: string;
+        unit: string;
+      }>('resource_calculate', { itemId, revisionId, inputs });
+      if (current !== seq.current) return;
+      if (revisionId === result.revisionId) set(result);
+      else tell({ field: '', text: message('stale') });
     } catch (e) {
-      if (current === seq.current) tell(message(e));
+      if (current !== seq.current) return;
+      const [code, id] = String(e).split(': ');
+      const field = f.vars.find((v) => v.id === id);
+      tell(field ? { field: field.id, text: message(code) } : { field: '', text: message(e) });
     }
   }
   return (
     <section className="rs-exercise">
       <h3>Bài tập giả định</h3>
-      <div className="rs-row">
-        {f.examples.map((ex, i) => (
-          <button key={i} onClick={() => change(ex.inputs)}>
-            Ví dụ {i + 1}
-          </button>
-        ))}
-      </div>
-      <Variables choices={choices} score={score} vars={f.vars} inputs={inputs} set={change} invalid={error} />
-      <div className="rs-row">
-        <button className="rs-primary" onClick={() => void calculate()}>
-          Tính kết quả
-        </button>
-        <button onClick={() => change({})}>Xóa dữ liệu thử</button>
-      </div>
-      {error && <p role="alert">{error}</p>}
-      {out && (
-        <output>
-          <h2>
-            {out.value.replace('.', ',')} {out.unit}
-          </h2>
-          {out.steps.map((s, i) => (
+      <div className="rs-calculator">
+        <div>
+          <Variables
+            choices={choices}
+            score={score}
+            vars={f.vars}
+            inputs={inputs}
+            set={change}
+            invalid={error}
+          />
+          <label>
+            Điền từ ví dụ
+            <select
+              className="rs-examples"
+              value={example}
+              onChange={(e) => {
+                const index = e.target.value;
+                if (index !== '') change(f.examples[Number(index)].inputs, index);
+              }}
+            >
+              <option value="" disabled>
+                Chọn ví dụ
+              </option>
+              {f.examples.map((_, i) => (
+                <option key={i} value={i}>
+                  Ví dụ {i + 1}
+                </option>
+              ))}
+            </select>
+          </label>
+          <div className="rs-row">
+            <button className="rs-primary" onClick={() => void calculate()}>
+              Tính kết quả
+            </button>
+            <button onClick={() => change({})}>Xóa dữ liệu thử</button>
+          </div>
+        </div>
+        <div className="rs-result">
+          <div ref={resultRegion}>
+            <strong>Kết quả</strong>
+            <div aria-live="polite" aria-atomic="true">
+              {out && (
+                <output aria-label="Kết quả bài tập" aria-describedby={disclaimerId}>
+                  {out.value.replace('.', ',')} {out.unit}
+                </output>
+              )}
+            </div>
+            <small id={disclaimerId}>{banner}</small>
+            {error && !error.field && <p role="alert">{error.text}</p>}
+          </div>
+          {out?.steps.map((s, i) => (
             <p key={i}>{s}</p>
           ))}
-        </output>
-      )}
+        </div>
+      </div>
     </section>
   );
 }
 
 const marks = { known: 'Nhớ đủ', again: 'Cần ôn', skip: 'Bỏ qua' };
 const ratings = ['', 'Quên', 'Khó', 'Tốt', 'Dễ'];
+const duration = (ms: number | null) =>
+  ms == null ? 'Chưa ghi nhận' : (ms / 1000).toLocaleString('vi-VN') + ' giây';
 export function Practice({
   initial,
   close,
@@ -117,6 +167,7 @@ export function Practice({
   close: () => void;
   open: (id: string) => void;
 }) {
+  const confirm = useConfirm();
   const [run, set] = useState(initial),
     [busy, lock] = useState(false),
     [choice, choose] = useState(''),
@@ -167,7 +218,7 @@ export function Practice({
       }
       latest.current = next;
       set(next);
-      choose('');
+      if (action !== 'pause' && action !== 'resume') choose('');
     } catch (e) {
       tell(message(e));
       if (!r.step.revealed && !r.paused) start.current = performance.now();
@@ -190,11 +241,32 @@ export function Practice({
     void act('pause');
   }
   useEffect(() => {
+    if (!active || run.step.revealed) return;
+    const reveal = (e: KeyboardEvent) => {
+      if (
+        !isSingleKeyShortcut(e, ' ', document.activeElement, false) ||
+        e.defaultPrevented ||
+        e.repeat ||
+        e.shiftKey ||
+        document.hidden ||
+        document.querySelector('dialog[open]') ||
+        document.activeElement !== title.current ||
+        (e.target instanceof Element &&
+          e.target.closest('button, input, textarea, select, [contenteditable]'))
+      )
+        return;
+      e.preventDefault();
+      void act('reveal');
+    };
+    window.addEventListener('keydown', reveal);
+    return () => window.removeEventListener('keydown', reveal);
+  }, [active, run]);
+  useEffect(() => {
     const visibility = () => {
       if (document.hidden) pause();
     };
     const overlay = new MutationObserver(() => {
-      if (document.querySelector('dialog[open]')) pause();
+      if (document.querySelector('dialog[open]:not(.ash-confirm)')) pause();
     });
     overlay.observe(document.body, {
       subtree: true,
@@ -203,9 +275,20 @@ export function Practice({
       childList: true,
     });
     const leave = (e: Event) => {
-      pause();
-      if (latest.current.status === 'open' && !window.confirm('Tạm dừng và rời lượt luyện?'))
-        e.preventDefault();
+      if (latest.current.status !== 'open') return;
+      e.preventDefault();
+      if (pending.current) return;
+      const resume = (e as CustomEvent<() => void>).detail;
+      void confirm({
+        title: 'Tạm dừng và rời lượt luyện?',
+        message: 'Bạn có thể tiếp tục từ bước hiện tại khi quay lại trạm.',
+        accept: 'Tạm dừng và rời',
+        cancel: 'Ở lại',
+      }).then(async (ok) => {
+        if (!ok || latest.current.status !== 'open') return;
+        if (!latest.current.paused) await act('pause');
+        if (latest.current.paused) resume?.();
+      });
     };
     const back = (e: Event) => {
       e.preventDefault();
@@ -216,8 +299,8 @@ export function Practice({
         source.querySelector('summary')?.focus();
         return;
       }
-      pause();
-      if (latest.current.status === 'done' || window.confirm('Tạm dừng và về danh mục?')) close();
+      if (latest.current.status === 'done') close();
+      else leave(new CustomEvent('resource-leave', { detail: close, cancelable: true }));
     };
     window.addEventListener('resource-leave', leave);
     window.addEventListener('resource-back', back);
@@ -238,14 +321,12 @@ export function Practice({
       <small>
         {run.scheduled ? 'Ôn theo lịch' : 'Luyện tự do'} · {run.sourceLabel}
       </small>
-      <h2 ref={title} tabIndex={-1}>
-        {run.title}
-      </h2>
+      <h2>{run.title}</h2>
       <p>{run.scope}</p>
       {error && <p role="alert">{error}</p>}
       {run.status === 'done' ? (
         <>
-          <h3>
+          <h3 ref={title} tabIndex={-1}>
             Nhớ đủ {counts('known')}/{steps.length} bước · Cần ôn {counts('again')} · Bỏ qua{' '}
             {counts('skip')}
           </h3>
@@ -257,15 +338,12 @@ export function Practice({
                 </strong>{' '}
                 {s.choice && ' → ' + s.choice}
                 <p>
-                  {marks[s.mark]} ·{' '}
-                  {s.elapsed == null
-                    ? 'Chưa ghi nhận'
-                    : (s.elapsed / 1000).toLocaleString('vi-VN') + ' giây'}
+                  {marks[s.mark]} · {duration(s.elapsed)}
                 </p>
               </li>
             ))}
           </ol>
-          {run.intervals && (
+          {run.scheduled && run.intervals && (
             <>
               <h3>Tự chấm toàn trạm</h3>
               <div className="rs-row">
@@ -285,7 +363,9 @@ export function Practice({
             <p>Đã ghi lượt ôn · Hạn mới {date(run.due!)}</p>
           ) : (
             run.scheduled &&
-            !run.intervals && <p>Lịch hoặc phiên bản đã thay đổi. Kiểm tra lại trạm trước khi ôn.</p>
+            !run.intervals && (
+              <p>Lịch hoặc phiên bản đã thay đổi. Kiểm tra lại trạm trước khi ôn.</p>
+            )
           )}
           <div className="rs-row">
             <button onClick={() => open(run.itemId)}>Xem trạm và nguồn</button>
@@ -294,45 +374,83 @@ export function Practice({
         </>
       ) : (
         <>
-          <div className="rs-row">
-            <strong>Bước {run.step.ordinal}</strong>
-            <button disabled={busy} onClick={() => void act(run.paused ? 'resume' : 'pause')}>
-              {run.paused ? 'Tiếp tục' : 'Tạm dừng'}
-            </button>
+          <div className="rs-row rs-progress">
+            <span id="rs-progress">
+              <strong>Bước hiện tại · {run.step.ordinal}</strong> · Đã qua {run.step.ordinal - 1}{' '}
+              bước
+            </span>
+            {!run.paused && (
+              <button disabled={busy} onClick={pause}>
+                Tạm dừng
+              </button>
+            )}
           </div>
           {run.paused ? (
-            <div className="rs-row">
-              <button onClick={() => open(run.itemId)}>Xem toàn bộ trạm</button>
-              <button onClick={close}>Về danh mục</button>
-              <button
-                disabled={busy}
-                onClick={() => {
-                  if (window.confirm('Bỏ lượt đang luyện? Lịch ôn sẽ giữ nguyên.'))
-                    void act('abandon', { confirmed: true });
-                }}
-              >
-                Bỏ lượt
-              </button>
+            <div className="rs-paused ash-paper-surface">
+              <h3 ref={title} tabIndex={-1} aria-describedby="rs-progress">
+                Đã tạm dừng
+              </h3>
+              <p>Thời gian nhớ lại ở bước này · {duration(run.step.elapsed)}</p>
+              <div className="rs-row">
+                <button className="rs-primary" disabled={busy} onClick={() => void act('resume')}>
+                  Tiếp tục
+                </button>
+                <button disabled={busy} onClick={() => open(run.itemId)}>
+                  Xem toàn bộ trạm
+                </button>
+                <button disabled={busy} onClick={close}>
+                  Về danh mục
+                </button>
+                <button
+                  disabled={busy}
+                  onClick={async () => {
+                    if (
+                      (await confirm({
+                        title: 'Bỏ lượt đang luyện?',
+                        message: 'Không thể tiếp tục lượt này. Lịch ôn sẽ giữ nguyên.',
+                        accept: 'Bỏ lượt',
+                        cancel: 'Giữ lượt',
+                      })) &&
+                      latest.current.seq === run.seq
+                    )
+                      void act('abandon', { confirmed: true });
+                  }}
+                >
+                  Bỏ lượt
+                </button>
+              </div>
             </div>
           ) : (
             <>
-              <div className="rs-recall">
-                <h3>{run.prompt}</h3>
+              <div className="rs-recall ash-paper-surface reading-copy">
+                <h3 ref={title} tabIndex={-1} aria-describedby="rs-progress">
+                  {run.prompt}
+                </h3>
                 {!run.step.revealed ? (
                   <>
                     <p>Tự kể lại bước này trước khi xem đáp án.</p>
-                    <button className="rs-primary" disabled={busy} onClick={() => void act('reveal')}>
-                      Đối chiếu
-                    </button>
-                    {run.canSkip && (
-                      <button disabled={busy} onClick={() => void act('advance', { mark: 'skip' })}>
-                        Bỏ qua
+                    <div className="rs-row">
+                      <button
+                        className="rs-primary"
+                        aria-keyshortcuts="Space"
+                        disabled={busy}
+                        onClick={() => void act('reveal')}
+                      >
+                        Đối chiếu
                       </button>
-                    )}
+                      {run.canSkip && (
+                        <button
+                          disabled={busy}
+                          onClick={() => void act('advance', { mark: 'skip' })}
+                        >
+                          Bỏ qua
+                        </button>
+                      )}
+                    </div>
                   </>
                 ) : (
                   <>
-                    <p>{run.answer}</p>
+                    <p role="status">{run.answer}</p>
                     {run.source && (
                       <details>
                         <summary>Xem nguồn</summary>
@@ -353,7 +471,7 @@ export function Practice({
                             {e.label}
                           </label>
                         ))}
-                        <p>{run.edges!.find((e) => e.label === choice)?.reason}</p>
+                        <p role="status">{run.edges!.find((e) => e.label === choice)?.reason}</p>
                       </fieldset>
                     )}
                     <div className="rs-row">
@@ -373,8 +491,16 @@ export function Practice({
               {!run.scheduled && run.step.ordinal > 1 && (
                 <button
                   disabled={busy}
-                  onClick={() => {
-                    if (window.confirm('Quay lại và bỏ kết quả từ bước trước để chọn lại nhánh?'))
+                  onClick={async () => {
+                    if (
+                      (await confirm({
+                        title: 'Chọn lại nhánh?',
+                        message: 'Kết quả từ bước trước sẽ bị xóa khi bạn quay lại.',
+                        accept: 'Bỏ kết quả và quay lại',
+                        cancel: 'Giữ kết quả',
+                      })) &&
+                      latest.current.seq === run.seq
+                    )
                       void act('back', { confirmed: true });
                   }}
                 >

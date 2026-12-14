@@ -179,15 +179,13 @@ export function WorkbenchExplanationPanel({
                 : '';
             return (
               <div key={opt.ordinal} className={`rationale-card ${cardCls}`}>
-                <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
-                  <div className="flex min-w-0 items-center gap-2">
+                <div className="rationale-heading">
                     <span className="option-badge">{letter}</span>
                     <span className="font-medium" style={{ color: 'var(--text-primary)' }}>
                       {opt.optionText}
                     </span>
-                  </div>
                   <span
-                    className="shrink-0 font-mono text-[11px] font-medium"
+                    className="rationale-verdict"
                     style={{
                       color: isRight
                         ? 'var(--ok)'
@@ -201,7 +199,7 @@ export function WorkbenchExplanationPanel({
                 </div>
                 {opt.rationale && (
                   <p
-                    className="m-0 pl-[38px] text-xs leading-5"
+                    className="rationale-copy reading-copy"
                     style={{ color: 'var(--text-secondary)' }}
                   >
                     {opt.rationale}
@@ -227,8 +225,15 @@ export function WorkbenchExplanationPanel({
                 key={`${idx}:${src}`}
                 type="button"
                 data-testid="workbench-citation-btn"
-                disabled={isResolvingCitation}
-                onClick={() => onResolveCitation(src)}
+                disabled={isResolvingCitation && !isRowResolving}
+                aria-disabled={isRowResolving || undefined}
+                aria-busy={isRowResolving || undefined}
+                onClick={event => {
+                  if (isResolvingCitation) return;
+                  // Giữ focus trên nguồn khi IPC đang chạy để hộp PDF có đúng điểm quay về.
+                  event.currentTarget.focus();
+                  onResolveCitation(src);
+                }}
                 className="citation-card-btn disabled:opacity-50"
               >
                 <BookOpen size={14} className="mt-0.5 shrink-0" aria-hidden="true" />

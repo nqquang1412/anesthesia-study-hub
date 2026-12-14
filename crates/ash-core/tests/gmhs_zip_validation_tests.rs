@@ -190,7 +190,8 @@ fn rejects_zip_slip_decompression_bomb_duplicate_case_and_bad_svg() {
             "expected decompression_bomb, got {err:?}"
         );
 
-        // Also test deceptive header declaring only 100 uncompressed bytes on the same bomb stream.
+        // zip 9 rejects expansion beyond the declared 100 bytes during read,
+        // before our independent ratio limit above can be reached.
         members
             .iter_mut()
             .find(|m| m.name == "sync-bundle.json")
@@ -202,9 +203,9 @@ fn rejects_zip_slip_decompression_bomb_duplicate_case_and_bad_svg() {
         assert!(
             matches!(
                 err_deceptive,
-                QBankImportError::InvalidArchive("decompression_bomb")
+                QBankImportError::InvalidArchive("corrupt_entry")
             ),
-            "expected decompression_bomb on deceptive header, got {err_deceptive:?}"
+            "expected corrupt_entry on deceptive header, got {err_deceptive:?}"
         );
     }
 

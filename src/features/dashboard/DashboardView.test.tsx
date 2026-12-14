@@ -11,7 +11,7 @@ vi.mock('../../lib/tauriApi', () => ({
 }));
 
 import { ashApi, type DashboardSnapshot } from '../../lib/tauriApi';
-import { ActivityHeatmapChart, FsrsForecastChart, formatDeltaVi, parseReviewGoal } from './DashboardCharts';
+import { AccuracyTrendChart, ActivityHeatmapChart, FsrsForecastChart, formatDeltaVi, parseReviewGoal } from './DashboardCharts';
 import { DashboardView } from './DashboardView';
 
 function makeEmptySnapshot(): DashboardSnapshot {
@@ -370,6 +370,32 @@ describe('DashboardView', () => {
     expect(container!.textContent).toContain('Hôm nay gồm 5 mục quá hạn');
   });
 
+  it('phân biệt một ngày đạt 0% với thiếu dữ liệu và không nối qua ngày trống', async () => {
+    const points = makePopulatedSnapshot().trend30d.map((pt, i) => ({
+      ...pt, attemptsCorrect: 0, accuracyPercent: i === 0 ? 0 : null, srsRetentionPercent: null,
+    }));
+    await act(async () => { root!.render(<AccuracyTrendChart points={points} />); });
+    expect(container!.querySelector('.trend-single')?.textContent).toContain('1 ngày · 08/12 · 0,0%');
+    expect(container!.querySelector('svg')).toBeNull();
+    await act(async () => { container!.querySelectorAll('button')[1].click(); });
+    expect(container!.textContent).toContain('Chưa có dữ liệu ôn FSRS');
+    expect(container!.textContent).not.toContain('0,0%');
+    await act(async () => { container!.querySelectorAll('button')[0].click(); });
+    await act(async () => { root!.render(<AccuracyTrendChart points={makePopulatedSnapshot().trend30d} />); });
+    expect(container!.querySelectorAll('select option')).toHaveLength(2);
+    expect(container!.querySelector('svg path')).toBeNull();
+  });
+
+  it('ghi rõ cột dự báo bằng 0 và trạng thái không có dự báo', async () => {
+    const {forecast7d} = makeEmptySnapshot();
+    await act(async () => { root!.render(<FsrsForecastChart buckets={forecast7d} overdueCount={0} />); });
+    expect(container!.querySelector('.forecast-col')?.getAttribute('aria-label')).toContain('0 mục');
+    expect(container!.querySelector('.forecast-bar[data-empty]')).toBeTruthy();
+    await act(async () => { root!.render(<FsrsForecastChart buckets={[]} overdueCount={0} />); });
+    expect(container!.textContent).toContain('Chưa có dữ liệu dự báo');
+    expect(container!.querySelector('.forecast-col')).toBeNull();
+  });
+
   it('validates and persists a local target, warns only above it and preserves it on storage failure', async () => {
     for (const raw of [null, '', '0', '-1', '1.2', '1e3', '9007199254740992']) {
       expect(parseReviewGoal(raw)).toBeNull();
@@ -431,7 +457,9 @@ describe('DashboardView', () => {
       );
       await act(async () => { root!.render(view); });
       expect(container!.querySelector('[role="alert"]')).toBeNull();
+      expect(container!.querySelector('.dash-loading[role="status"]')?.textContent).toContain('Đang tải');
       await act(async () => { await vi.advanceTimersByTimeAsync(250); });
+      expect(container!.querySelector('.dash-loading')).toBeNull();
       expect(container!.textContent).toContain('Thêm bộ câu hỏi');
       await act(async () => { container!.querySelector<HTMLButtonElement>('[aria-label="Làm mới tổng quan"]')!.click(); });
       await act(async () => { root!.render(null); });
@@ -542,7 +570,8 @@ describe('DashboardView', () => {
     expect(container!.querySelector('.dash-cover img')?.getAttribute('src')).toBe(
       'https://ashpdf.localhost/cover/book-1',
     );
-    expect(container!.querySelectorAll('.hero-card.ash-paper-surface')).toHaveLength(2);
+    expect(container!.querySelectorAll('.hero-card')).toHaveLength(2);
+    expect(container!.querySelector('.hero-card.ash-paper-surface')).toBeNull();
 
     await act(async () => {
       (container!.querySelector('[data-testid="dash-cta-mcq-due"]') as HTMLButtonElement).click();
@@ -658,6 +687,9 @@ describe('DashboardView', () => {
     expect(container!.textContent).toContain('Cần thêm ngày học để vẽ đường xu hướng');
     expect(container!.querySelector('.dash-bottom-grid')).toBeNull();
     expect(container!.querySelector('.module-matrix')).not.toBeNull();
+    expect(Array.from(container!.querySelectorAll('.module-matrix-head th[scope="col"]'), (cell) => cell.textContent))
+      .toEqual(['Chuyên đề', 'Chính xác', 'Đến hạn', 'Thành thạo']);
+    expect(container!.querySelectorAll('.module-matrix th[scope="row"] button')).toHaveLength(snap.modules.length);
     const bookTitleEl = container!.querySelector(
       'span[title="Miller Anesthesia 10th Edition Very Long Medical Book Title For Tooltip"]',
     );
