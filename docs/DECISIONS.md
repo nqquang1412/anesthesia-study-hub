@@ -26,6 +26,7 @@ Tài liệu hợp nhất các quyết định chiến lược đã được **Pr
 | **Ranh giới lưu trữ & PDF thuần** | Windows chỉ dùng `<project-root>/data/` (cấm `%LOCALAPPDATA%`), Android dùng `<filesDir>/ash_data/` (`allowBackup="false"`, `extractNativeLibs="false"`, `16 KiB` ELF); bỏ mã hóa `.ashpdf`. | Mở PDF tốc độ gốc, tách hoàn toàn dữ liệu học tập khỏi Git và khỏi Android Auto Backup. |
 | **Sửa `updated_ms` cho sách** | `updated_ms = 0` khi nhập PDF thô, chỉ tăng khi người dùng chủ động sửa metadata (`merge.rs` bỏ qua `updated_ms <= 0`). | Ngăn đồng bộ đa thiết bị từ Android ghi đè xóa metadata đã biên tập trên Windows. |
 | **Không mua chứng chỉ Authenticode** | PO chốt **không** mua chứng chỉ ký mã Windows cho phân phối kho riêng tư; vẫn giữ sẵn cờ `-SignCertThumbprint` và `-RequireAuthenticode` trong scripts. | Tối ưu chi phí; người nhận Windows đối chiếu SHA-256 từ `SHA256SUMS.txt` trên Release. |
+| **Launcher chuẩn hóa `cwd` cho `Vitest v5.1.2` (`Phase 4A`)** | Chạy `npm test` qua [`scripts/run-vitest.mjs`](../scripts/run-vitest.mjs) để chuẩn hóa chữ hoa/thường `cwd` và đường dẫn entrypoint trên Windows qua `realpathSync.native`, giữ nguyên nguyên vẹn biến môi trường `CI`. | Khắc phục lỗi nạp kép module ESM của Node.js với nhánh `relativeRoot` trong `vitest@5.1.2` khi `cwd` dùng ổ đĩa thường (`d:\...`) mà không xóa `CI`, không đổi test pool sang `vmThreads` làm thay đổi cô lập VM, và không nâng cấp lên bản tiền phát hành `5.2.0-beta.2`. |
 
 ---
 

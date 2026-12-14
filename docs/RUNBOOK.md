@@ -42,7 +42,7 @@ cargo clippy --workspace --locked --all-targets -- -D warnings
 
 # TypeScript & Frontend Vitest
 npx tsc --noEmit
-Remove-Item Env:CI -ErrorAction SilentlyContinue; npm test -- --run
+npm test -- --run
 
 # Android Bridge Kotlin unit tests
 Push-Location src-tauri\gen\android; .\gradlew.bat :ash-android-bridge:testDebugUnitTest --no-daemon; Pop-Location
@@ -52,7 +52,7 @@ gitleaks git --redact --no-banner
 ```
 
 > [!IMPORTANT]
-> **Bẫy `Vitest v5.1.2` + `CI=1`:** Runner của `Vitest v5.1.2` bị lỗi `Vitest failed to find the runner` khi biến môi trường `CI=1` đang bật. Lệnh `Remove-Item Env:CI` bên trên chỉ là **biện pháp tạm thời khi chạy cục bộ**; việc điều tra nguyên nhân gốc (`RCA`) để chạy sạch trong GitHub Actions (`CI=true`) thuộc nhiệm vụ **Phase 4A**.
+> **Nguyên nhân gốc lỗi `Vitest v5.1.2` trên Windows (`Phase 4A`):** Biến `CI=1` / `CI=true` **không** phải nguyên nhân lỗi. Khi `Vitest v5.1.2` chạy trên Windows từ `cwd` mang chữ ổ đĩa thường (`d:\...`), Node.js nạp trước chunk của Vitest dưới `file:///d:/...`, trong khi nhánh `relativeRoot` của Vite module runner ghép `root` chuẩn hóa chữ hoa (`D:/...`) để externalize `/node_modules/vitest/dist/index.js` thành `file:///D:/...`. Vì bộ nhớ đệm ESM của Node.js phân biệt hoa/thường URL, Vitest bị nạp hai lần khiến state runner bị `undefined` (`Vitest failed to find the runner` / `Cannot read properties of undefined (reading 'config')`). Script `npm test` hiện chạy qua [`scripts/run-vitest.mjs`](../scripts/run-vitest.mjs) để chuẩn hóa chữ hoa/thường `cwd` và đường dẫn entrypoint trên Windows mà **giữ nguyên hoàn toàn biến môi trường `CI`**. Nếu gọi trực tiếp `npx vitest` (bỏ qua `npm test`), cần chạy từ `cwd` có chữ ổ đĩa in hoa chuẩn của hệ điều hành (`D:\...`).
 
 ---
 
@@ -105,7 +105,7 @@ Cổng chỉ đạt khi in ra **`SLICE4_VERIFY_PASS=True`**: kiểm khớp `pack
 - **Windows EXE chưa ký Authenticode:** Theo quyết định PO, bản Portable nội bộ chưa ký số (`WINDOWS_AUTHENTICODE_STATUS=NotSigned`); người dùng luôn kiểm tra `SHA256SUMS.txt` thay vì tắt cơ chế bảo vệ Windows.
 - **Windows Single-Instance:** Nếu tiến trình `ash-app.exe` cũ bị treo mà mất cửa sổ tiêu đề `Anesthesia Study Hub`, tiến trình mở mới nhận thấy mutex đang giữ và sẽ tự thoát mã `0`; cần kết thúc đúng tiến trình nền kẹt trước khi mở lại.
 - **Kiểm tra phụ thuộc, giới hạn kiểm thử & nguồn mở GitHub Issues (Phase 4 & Phase 6):**
-  - `Vitest v5.1.2` + `CI=1`: lỗi runner cần điều tra nguyên nhân gốc (`RCA`) ở **Phase 4A** *(xem Mục 2.2)*.
+  - `Vitest v5.1.2` trên Windows với `cwd` chữ ổ đĩa thường: đã khắc phục nguyên nhân gốc ở **Phase 4A** qua launcher [`scripts/run-vitest.mjs`](../scripts/run-vitest.mjs) (không xóa `CI`); vẫn lưu ý nếu chạy trực tiếp `npx vitest` từ ổ đĩa thường *(xem Mục 2.2)*.
   - `cargo audit`: `0` lỗ hổng bảo mật; còn `1` cảnh báo unmaintained (`RUSTSEC-2026-0543` đối với `chrono 0.4.45`) trong `Cargo.lock` *(vắng mặt trong cây phụ thuộc thực thi của 3 mục tiêu dựng; xem [Wave 6 Report](./design/ui-v2.1/codex/wave-6/REPORT.md))*.
   - `Vite build`: JS chính (`index-*.js`, `~722 KB`) vượt ngưỡng cảnh báo `500 kB` mặc định của Vite và hiện chưa cấu hình frontend linter *(theo dõi nhập Issue ở Phase 6)*.
   - Thiết bị thật `Xiaomi M2012K11AG` (`fc1221ce`) cho `v0.2.1`: ở lần phát hành `v0.2.1` mới kiểm tĩnh ARM64 và nâng cấp thực tế trên Android x86_64 emulator; cần lượt kiểm thử trực tiếp cho `v0.2.1` trên máy thật ([Gate v0.2.1](./benchmarks/2026-12-14-ui-v2.1-release.md)).

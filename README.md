@@ -53,7 +53,7 @@ npm ci
 cargo test --workspace --locked
 cargo clippy --workspace --locked --all-targets -- -D warnings
 npx tsc --noEmit
-Remove-Item Env:CI -ErrorAction SilentlyContinue; npm test -- --run
+npm test -- --run
 
 # 3. Chạy phát triển hoặc đóng gói bản phát hành (xem chi tiết tại docs/RUNBOOK.md)
 npm run build

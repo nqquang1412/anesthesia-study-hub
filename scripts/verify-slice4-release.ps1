@@ -128,19 +128,7 @@ try {
     }
 
     Invoke-CheckedStep -Label 'npm test -- --run' -Action {
-        $hadCi = Test-Path Env:CI
-        $prevCi = if ($hadCi) { $env:CI } else { $null }
-        Remove-Item Env:CI -ErrorAction SilentlyContinue
-        try {
-            npm test -- --run
-        }
-        finally {
-            if ($hadCi) {
-                $env:CI = $prevCi
-            } else {
-                Remove-Item Env:CI -ErrorAction SilentlyContinue
-            }
-        }
+        npm test -- --run
     }
 
     Invoke-CheckedStep -Label 'npx tsc --noEmit' -Action {
