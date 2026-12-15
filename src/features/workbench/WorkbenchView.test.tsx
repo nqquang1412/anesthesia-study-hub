@@ -680,6 +680,150 @@ describe('Kiểm tra trước khi nộp', () => {
   });
 });
 
+describe('Duyệt nhanh QBank: chuyển câu khi IPC chậm', () => {
+  const rows = [101, 102, 103].map((questionId) => ({
+    questionId, externalId: 'QA-' + questionId, moduleName: 'QA', lessonName: 'Mẫu',
+    stemExcerpt: 'Mẫu ' + questionId, referenceSource: 'QA', hasSvg: false,
+  }));
+  function question(id: number) {
+    return {
+      ...rows.find((row) => row.questionId === id)!,
+      revisionId: id, difficulty: 1, stem: 'Đề thử ' + id, stemTermSpans: [],
+      options: [1, 2].map((ordinal) => ({
+        ordinal, optionLabel: ordinal === 1 ? 'A' : 'B', optionText: 'Đáp án ' + ordinal,
+        isCorrect: ordinal === 1, rationale: 'Giải thích ' + id,
+      })),
+      attendingTip: '', keyLearningPoint: 'Ghi nhớ ' + id, keyLearningTermSpans: [], media: [],
+    };
+  }
+  function deferred<T>() {
+    let resolve!: (value: T) => void;
+    let reject!: (reason: Error) => void;
+    const promise = new Promise<T>((ok, fail) => { resolve = ok; reject = fail; });
+    return { promise, resolve, reject };
+  }
+  const render = (id?: number) => act(async () => {
+    root!.render(<WorkbenchView selectedQuestionId={id} />);
+  });
+  const press = (label: string) => act(async () => {
+    container!.querySelector<HTMLButtonElement>('button[aria-label="' + label + '"]')!.click();
+  });
+  const key = (value: string, ime = false) => act(async () => {
+    window.dispatchEvent(new KeyboardEvent('keydown', {
+      key: value, bubbles: true, cancelable: true, isComposing: ime,
+    }));
+  });
+  const options = () => Array.from(container!.querySelectorAll<HTMLButtonElement>('.option-btn'));
+  const next = () => press('Câu hỏi tiếp theo');
+
+  beforeEach(() => {
+    mockedApi.qbankListPreviewQuestions.mockResolvedValue(rows);
+    mockedApi.qbankGetPreviewQuestion.mockImplementation(async (id) => question(id));
+  });
+
+  it.each([1440, 780, 390])('ẩn câu trước và khóa thao tác khi chờ câu mới ở %i px', async (width) => {
+    setViewportWidth(width);
+    await render(101);
+    expect(container!.textContent).toContain('Đề thử 101');
+    const pending = deferred<ReturnType<typeof question>>();
+    mockedApi.qbankGetPreviewQuestion.mockReturnValueOnce(pending.promise);
+    await next();
+    expect(mockedApi.qbankGetPreviewQuestion).toHaveBeenLastCalledWith(102);
+    expect(container!.textContent).toContain('Đang nạp nội dung câu hỏi');
+    expect(container!.textContent).not.toContain('Đề thử 101');
+    expect(options()).toHaveLength(0);
+    expect(container!.querySelector('.workbench-action-bar')).toBeNull();
+    expect(container!.querySelector<HTMLButtonElement>('[title="Tạo thẻ Cloze (C)"]')!.disabled).toBe(true);
+    await key('2');
+    await key('Enter');
+    await key('c');
+    expect(container!.querySelector('.inline-cloze-drawer')).toBeNull();
+    await act(async () => pending.resolve(question(102)));
+    expect(container!.textContent).toContain('Đề thử 102');
+    expect(container!.textContent).not.toContain('Giải thích 101');
+    expect(options().map((o) => o.getAttribute('aria-pressed'))).toEqual(['false', 'false']);
+    expect(options().every((o) => !o.disabled)).toBe(true);
+    await key('1', true);
+    expect(options()[0].getAttribute('aria-pressed')).toBe('false');
+    await key('1');
+    await key('Enter');
+    expect(options()[0].getAttribute('aria-pressed')).toBe('true');
+    expect(options()[0].disabled).toBe(true);
+    expect(mockedApi.studySubmitTutorItem).not.toHaveBeenCalled();
+    expect(mockedApi.srsOverrideReview).not.toHaveBeenCalled();
+    expect(mockedApi.flashcardCreateCard).not.toHaveBeenCalled();
+  });
+
+  it('không chuyển lựa chọn và đáp án đã mở khi gõ phím trong lúc chờ', async () => {
+    await render(101);
+    const pending = deferred<ReturnType<typeof question>>();
+    mockedApi.qbankGetPreviewQuestion.mockReturnValueOnce(pending.promise);
+    await next();
+    await key('2');
+    await key('Enter');
+    await act(async () => pending.resolve(question(102)));
+    expect(container!.textContent).toContain('Đề thử 102');
+    expect(options()[1].getAttribute('aria-pressed')).toBe('false');
+    expect(options()[1].disabled).toBe(false);
+  });
+
+  it.each([false, true])('A → B → C bỏ phản hồi muộn của B, kể cả khi lỗi (%s)', async (fail) => {
+    await render(101);
+    const pending = deferred<ReturnType<typeof question>>();
+    mockedApi.qbankGetPreviewQuestion.mockReturnValueOnce(pending.promise);
+    await next();
+    await next();
+    expect(container!.textContent).toContain('Đề thử 103');
+    await key('2');
+    await act(async () => {
+      if (fail) pending.reject(new Error('Lỗi đã cũ'));
+      else pending.resolve(question(102));
+    });
+    expect(container!.textContent).toContain('Đề thử 103');
+    expect(container!.textContent).not.toContain('Lỗi đã cũ');
+    expect(options()[1].getAttribute('aria-pressed')).toBe('true');
+  });
+
+  it('lỗi đọc câu mới không cho kiểm tra câu cũ và có thể quay lại', async () => {
+    await render(101);
+    mockedApi.qbankGetPreviewQuestion.mockRejectedValueOnce(new Error('Không đọc được câu 102'));
+    await next();
+    expect(container!.textContent).toContain('Không đọc được câu 102');
+    expect(container!.querySelector('.workbench-action-bar')).toBeNull();
+    await press('Câu hỏi trước');
+    expect(container!.textContent).toContain('Đề thử 101');
+    expect(container!.textContent).not.toContain('Không đọc được câu 102');
+  });
+
+  it('rời khi đang tải không để phản hồi cũ lọt vào lượt duyệt rỗng', async () => {
+    const pending = deferred<ReturnType<typeof question>>();
+    mockedApi.qbankGetPreviewQuestion.mockReturnValueOnce(pending.promise);
+    await render(101);
+    await press('Thiết lập');
+    await render();
+    await act(async () => pending.resolve(question(101)));
+    mockedApi.qbankListPreviewQuestions.mockResolvedValue([]);
+    await act(async () => {
+      Array.from(container!.querySelectorAll('button')).find((b) =>
+        b.textContent?.includes('Duyệt nhanh QBank'))!.click();
+    });
+    expect(container!.textContent).toContain('Chưa có câu hỏi để duyệt nhanh');
+    expect(options()).toHaveLength(0);
+    expect(mockedApi.qbankGetPreviewQuestion).toHaveBeenCalledTimes(1);
+  });
+
+  it('danh sách về sau không thay câu được mở trực tiếp ngoài trang đầu', async () => {
+    const pending = deferred<typeof rows>();
+    mockedApi.qbankListPreviewQuestions.mockReturnValueOnce(pending.promise);
+    await render(103);
+    await key('1');
+    await act(async () => pending.resolve(rows.slice(0, 2)));
+    expect(container!.textContent).toContain('Đề thử 103');
+    expect(options()[0].getAttribute('aria-pressed')).toBe('true');
+    expect(mockedApi.qbankGetPreviewQuestion).toHaveBeenCalledTimes(1);
+  });
+});
+
 describe('WorkbenchView', () => {
   it('hides disabled and empty monitors and never draws a waveform for discrete values', async () => {
     const empty = {
