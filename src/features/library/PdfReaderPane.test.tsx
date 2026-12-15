@@ -236,6 +236,93 @@ describe('PdfReaderPane', () => {
     expect(raster(6)).toBeTruthy();
   });
 
+  describe('đổi khổ trang khi số đo PDF về muộn', () => {
+    async function openPending() {
+      let release!: (items: PdfPageMetrics[]) => void;
+      mockedApi.libraryGetPageMetricsWindow.mockImplementationOnce(
+        () => new Promise<PdfPageMetrics[]>(resolve => { release = resolve; }),
+      );
+      await act(async () => {
+        root!.render(<PdfReaderPane compact book={TEST_BOOK} jumpToPage={6} jumpSeq={1} />);
+      });
+      const view = container!.querySelector<HTMLElement>('.ash-paper-surface')!;
+      const height = (i: number) => parseFloat(
+        (view.firstElementChild!.children[i] as HTMLElement).style.height,
+      );
+      const top = (i: number) => Array.from({ length: i }, (_, n) => height(n) + 16)
+        .reduce((sum, h) => sum + h, 0);
+      expect(view.scrollTop).toBe(top(6));
+      const measure = async () => {
+        const sizes = makeMetrics(10).map(m => m.pageIndex % 2 ? { ...m, heightPt: 1188 } : m);
+        await act(async () => { release(sizes); });
+      };
+      return { view, measure, height, top };
+    }
+
+    it('đưa ảnh trang trích dẫn vào khung cả khi không có vùng khớp', async () => {
+      const { view, measure, top } = await openPending();
+      const initial = view.scrollTop;
+      await measure();
+      expect(top(6)).toBeGreaterThan(initial);
+      expect(view.scrollTop).toBe(top(6));
+      await act(async () => { view.dispatchEvent(new Event('scroll')); });
+      // Unmount sẽ ghi ngay nếu sự kiện tự neo vô tình đánh dấu vị trí là bẩn.
+      await act(async () => { root!.render(null); });
+      expect(mockedApi.librarySaveReadingPosition).not.toHaveBeenCalled();
+    });
+
+    it('cho phép đặt tiêu điểm để cuộn bằng phím trong khung trích dẫn', async () => {
+      const { view, measure } = await openPending();
+      expect(view.tabIndex).toBe(0);
+      expect(view.getAttribute('aria-label')).toContain(TEST_BOOK.title);
+      view.focus();
+      await measure();
+      expect(document.activeElement).toBe(view);
+    });
+
+    it('ưu tiên đích mới thay vì kéo về trích dẫn cũ', async () => {
+      const { view, measure, top } = await openPending();
+      await act(async () => {
+        root!.render(<PdfReaderPane compact book={TEST_BOOK} jumpToPage={4} jumpSeq={2} />);
+      });
+      await measure();
+      expect(view.scrollTop).toBe(top(4));
+    });
+
+    it('giữ vị trí cuộn mới trong trang đã đổi chiều cao', async () => {
+      const { view, measure, top, height } = await openPending();
+      // Cuộn tay đo từ đỉnh thật của trang, gồm 12 px đệm trên của khung.
+      const halfway = () => 12 + top(7) + height(7) / 2;
+      await act(async () => {
+        view.dispatchEvent(new WheelEvent('wheel', { deltaY: 630 }));
+        view.scrollTop = halfway();
+        view.dispatchEvent(new Event('scroll'));
+      });
+      await measure();
+      expect(Math.abs(view.scrollTop - halfway())).toBeLessThanOrEqual(1);
+    });
+
+    it('đổi zoom khi số đo chưa về không làm mất trang đang đọc', async () => {
+      const { view, measure, top } = await openPending();
+      await act(async () => {
+        container!.querySelector<HTMLButtonElement>('[aria-label="Phóng to trang"]')!.click();
+      });
+      expect(container!.querySelector('section')?.dataset.scalePermille).toBe('1250');
+      await measure();
+      expect(view.scrollTop).toBe(top(6));
+    });
+
+    it('giữ vị trí khớp trên trang kể cả sau khi thay đổi kích thước', async () => {
+      const { view, measure, top, height } = await openPending();
+      await act(async () => {
+        root!.render(<PdfReaderPane compact book={TEST_BOOK} jumpToPage={5} jumpSeq={2}
+          matchRects={[{ x: 0.1, y: 0.495, w: 0.1, h: 0.05 }]} />);
+      });
+      await measure();
+      expect(view.scrollTop).toBe(top(5) + Math.round(height(5) * 0.4));
+    });
+  });
+
   it('cho phép Tab vào chính vùng cuộn và đọc tên tài liệu', async () => {
     await act(async () => { root!.render(<PdfReaderPane book={TEST_BOOK} />); });
     const viewport = container!.querySelector<HTMLElement>('.ash-paper-surface')!;

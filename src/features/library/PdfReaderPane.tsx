@@ -459,12 +459,12 @@ export function PdfReaderPane({
       {/* Virtualized Multi-Page Scroll Viewport */}
       <div
         ref={scrollContainerRef}
-        role={standalone ? 'region' : undefined}
-        aria-label={standalone ? `Nội dung PDF: ${book.title}` : undefined}
-        tabIndex={standalone ? 0 : undefined}
+        role="region"
+        aria-label={`Nội dung PDF: ${book.title}`}
+        tabIndex={0}
         onScroll={viewport.handleScroll}
         className="ash-paper-surface min-h-0 flex-1 overflow-auto p-3 md:p-4"
-        style={{ backgroundColor: 'var(--bg-recessed)', touchAction: 'pan-x pan-y', outlineOffset: '-3px' }}
+        style={{ backgroundColor: 'var(--bg-recessed)', touchAction: 'pan-x pan-y', overflowAnchor: 'none', outlineOffset: '-3px' }}
       >
         <div
           className="mx-auto flex flex-col items-center gap-4"
