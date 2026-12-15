@@ -10,7 +10,7 @@ import {
   Type,
   X,
 } from 'lucide-react';
-import { type KeyboardEvent as ReactKeyboardEvent, useEffect, useMemo, useRef, useState } from 'react';
+import { type KeyboardEvent as ReactKeyboardEvent, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { ashApi, type FtsSearchHit, type LibraryBook } from '../lib/tauriApi';
 import { CrossBookPanel, useCrossBook, type OpenPage } from './CrossBookSearch';
 import { bookEditions } from '../lib/bookEditions';
@@ -84,7 +84,7 @@ export function CommandPalette({
   const [isLoadingBooks, setIsLoadingBooks] = useState<boolean>(false);
   const [isSearchingFts, setIsSearchingFts] = useState<boolean>(false);
   const [searchError, setSearchError] = useState<string | null>(null);
-  const [activeIndex, setActiveIndex] = useState<number>(0);
+  const [activeId, setActiveId] = useState<string | null>(null);
 
   const pdf = useCrossBook(isOpen && !!query.trim(), isComposing ? '' : query, onOpenPage);
   const inBooks = pdf.active && pdf.expanded;
@@ -96,11 +96,12 @@ export function CommandPalette({
 
   useEffect(() => {
     setComposingState(false);
-    if (!isOpen) return;
+    if (isOpen) return;
     setQuery('');
+    setBooks([]);
     setFtsHits([]);
     setSearchError(null);
-    setActiveIndex(0);
+    setActiveId(null);
   }, [isOpen]);
 
   useEffect(() => {
@@ -212,7 +213,7 @@ export function CommandPalette({
           matchedBookIds.add(hit.entity_id);
           const knownBook = books.find((b) => b.id === hit.entity_id);
           result.push({
-            id: `fts-book:${hit.entity_id}`,
+            id: `book:${hit.entity_id}`,
             group: 'Sách PDF',
             icon: BookOpen,
             title: hit.title_nfc || knownBook?.title || hit.entity_id,
@@ -316,20 +317,30 @@ export function CommandPalette({
     onToggleSerif,
   ]);
 
+  // Ghim cả lựa chọn mặc định. Sách và FTS có thể chèn hoặc đảo hàng sau khi đã hiển thị.
+  const firstId = items[0]?.id;
+  const activeIndex = activeId === null
+    ? (items.length ? 0 : -1)
+    : items.findIndex(item => item.id === activeId);
+  const selectionLost = !inBooks && activeId !== null && activeIndex < 0;
   useEffect(() => {
-    setActiveIndex(0);
-  }, [items.length, query]);
+    if (isOpen && !inBooks && activeId === null && firstId) setActiveId(firstId);
+  }, [isOpen, inBooks, activeId, firstId]);
 
-  useEffect(() => {
-    if (isOpen && !inBooks && document.activeElement === inputRef.current) {
-      document.getElementById('cmd-result-' + activeIndex)?.scrollIntoView?.({ block: 'nearest' });
-    }
-  }, [activeIndex, isOpen, inBooks]);
   const busy = isLoadingBooks || isSearchingFts || pdf.busy;
   const count = inBooks ? pdf.hits.length : items.length + Math.min(3, pdf.hits.length);
   const pdfTarget = pdf.current && !pdf.busy && !pdf.opening;
-  const hasTarget = (!inBooks && items.length > 0) || Boolean(pdfTarget);
+  const hasTarget = !selectionLost && ((!inBooks && activeIndex >= 0) || Boolean(pdfTarget));
   const error = booksError ? 'Không tải được danh sách sách PDF.' : searchError;
+  useLayoutEffect(() => {
+    if (!isOpen || inBooks || activeIndex < 0) return;
+    // Kết quả về muộn có thể đẩy cả hàng đang giữ focus ra ngoài vùng cuộn.
+    const option = dialogRef.current?.querySelector<HTMLButtonElement>('.cmd-row[aria-selected="true"]');
+    const focused = document.activeElement;
+    if (option && (focused === inputRef.current || focused === option)) {
+      option.scrollIntoView?.({ block: 'nearest' });
+    }
+  }, [activeIndex, dialogRef, error, isOpen, inBooks, items.length, pdf.hits.length]);
   const wasPreview = useRef(false);
   useEffect(() => {
     if (isOpen && pdf.detail && !wasPreview.current) {
@@ -359,7 +370,10 @@ export function CommandPalette({
       pdf.setExpanded(true);
       return;
     }
-    if (event.key === 'Enter' && !hasTarget) return;
+    if (event.key === 'Enter' && !hasTarget) {
+      event.preventDefault();
+      return;
+    }
     if (inBooks && pdf.navigate(event.key)) { event.preventDefault(); return; }
     if (inBooks && event.key !== 'Escape') return;
     if (!items.length && event.key === 'Enter' && pdf.current) {
@@ -370,15 +384,15 @@ export function CommandPalette({
     if (event.key === 'ArrowDown') {
       if (items.length === 0) return;
       event.preventDefault();
-      setActiveIndex((prev) => (prev + 1) % items.length);
+      setActiveId(items[(activeIndex + 1) % items.length].id);
     } else if (event.key === 'ArrowUp') {
       if (items.length === 0) return;
       event.preventDefault();
-      setActiveIndex((prev) => (prev - 1 + items.length) % items.length);
+      setActiveId(items[activeIndex <= 0 ? items.length - 1 : activeIndex - 1].id);
     } else if (event.key === 'Enter') {
       if (items.length === 0) return;
       event.preventDefault();
-      executeItem(items[activeIndex] ?? items[0]);
+      executeItem(items[activeIndex]);
     } else if (event.key === 'Escape') {
       event.preventDefault();
       if (!pdf.back()) onClose();
@@ -447,7 +461,7 @@ export function CommandPalette({
           onChange={(e) => {
             ftsSeqRef.current++;
             setFtsHits([]);
-            setActiveIndex(0);
+            setActiveId(null);
             setQuery(e.target.value);
           }}
           onCompositionStart={() => setComposingState(true)}
@@ -469,6 +483,8 @@ export function CommandPalette({
             title="Xóa truy vấn"
             onClick={() => {
               setQuery('');
+              setFtsHits([]);
+              setActiveId(null);
               setComposingState(false);
               inputRef.current?.focus();
             }}
@@ -489,7 +505,9 @@ export function CommandPalette({
 
       <div className="cmd-meta">
         <span role="status" aria-atomic="true" aria-busy={busy}>
-          {busy ? 'Đang tìm học liệu…' : count.toLocaleString('vi-VN') + ' kết quả'}
+          {busy ? 'Đang tìm học liệu…' : selectionLost && count
+            ? 'Kết quả đã thay đổi. Hãy chọn lại.'
+            : count.toLocaleString('vi-VN') + ' kết quả'}
         </span>
         <span className="hidden tabular-nums font-mono md:inline">
           {isComposing ? 'Đang gõ IME' : hasTarget ? 'Enter để mở · Esc để đóng' : 'Esc để đóng'}
@@ -516,11 +534,21 @@ export function CommandPalette({
                 key={item.id}
                 id={'cmd-result-' + idx}
                 tabIndex={isSelected ? 0 : -1}
-                onFocus={() => setActiveIndex(idx)}
+                onFocus={() => setActiveId(item.id)}
                 type="button"
                 role="option"
                 aria-selected={isSelected}
-                onMouseEnter={() => setActiveIndex(idx)}
+                onMouseMove={event => {
+                  // Không để danh sách trượt dưới con trỏ đứng yên lấy mất lựa chọn bàn phím.
+                  if ((event.movementX || event.movementY) && !document.activeElement?.matches('.cmd-row')) {
+                    setActiveId(item.id);
+                  }
+                }}
+                onKeyDown={event => {
+                  if (event.key === 'Enter' && (event.nativeEvent.isComposing || event.keyCode === 229)) {
+                    event.preventDefault();
+                  }
+                }}
                 onClick={() => executeItem(item)}
                 className={`cmd-row ${isSelected ? 'is-active' : ''}`}
               >
