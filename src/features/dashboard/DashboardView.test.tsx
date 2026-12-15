@@ -453,34 +453,40 @@ describe('DashboardView', () => {
     const later = trendWindow(12).map((pt, i) =>
       i === 29 ? { ...pt, attemptsTotal: 0, attemptsCorrect: 0, accuracyPercent: null } : pt,
     );
-    vi.mocked(ashApi.dashboardGetSnapshot)
-      .mockResolvedValueOnce({ ...snap, trend30d: trendWindow(1) })
-      .mockResolvedValueOnce({ ...snap, trend30d: trendWindow(2) })
-      .mockResolvedValueOnce({ ...snap, trend30d: later });
-    await act(async () => {
-      root!.render(
-        <DashboardView
-          onStartMcqDue={vi.fn()}
-          onStartFlashcardsDue={vi.fn()}
-          onOpenWorkbenchDefault={vi.fn()}
-          onResumeSession={vi.fn()}
-          onOpenModule={vi.fn()}
-          onOpenBook={vi.fn()}
-          onOpenSettings={vi.fn()}
-        />,
-      );
-    });
-    const refresh = () => act(async () => {
-      container!.querySelector<HTMLButtonElement>('[aria-label="Làm mới tổng quan"]')!.click();
-    });
-    expect(trendSelect().selectedOptions[0].text).toBe('30/11');
-    await pickTrendDay('11/11');
-    await refresh();
-    expect(trendSelect().selectedOptions[0].text).toBe('11/11');
-    expect(container!.textContent).toContain('11/11 · 11,0%');
-    await refresh();
-    expect(trendSelect().selectedOptions[0].text).toBe('10/12');
-    expect(container!.textContent).toContain('10/12 · 10,0%');
+    const load = vi.mocked(ashApi.dashboardGetSnapshot);
+    try {
+      load
+        .mockResolvedValueOnce({ ...snap, trend30d: trendWindow(1) })
+        .mockResolvedValueOnce({ ...snap, trend30d: trendWindow(2) })
+        .mockResolvedValueOnce({ ...snap, trend30d: later });
+      await act(async () => {
+        root!.render(
+          <DashboardView
+            onStartMcqDue={vi.fn()}
+            onStartFlashcardsDue={vi.fn()}
+            onOpenWorkbenchDefault={vi.fn()}
+            onResumeSession={vi.fn()}
+            onOpenModule={vi.fn()}
+            onOpenBook={vi.fn()}
+            onOpenSettings={vi.fn()}
+          />,
+        );
+      });
+      const refresh = () => act(async () => {
+        container!.querySelector<HTMLButtonElement>('[aria-label="Làm mới tổng quan"]')!.click();
+      });
+      expect(trendSelect().selectedOptions[0].text).toBe('30/11');
+      await pickTrendDay('11/11');
+      await refresh();
+      expect(trendSelect().selectedOptions[0].text).toBe('11/11');
+      expect(container!.textContent).toContain('11/11 · 11,0%');
+      await refresh();
+      expect(trendSelect().selectedOptions[0].text).toBe('10/12');
+      expect(container!.textContent).toContain('10/12 · 10,0%');
+    } finally {
+      // Không để phản hồi chưa dùng rơi sang ca sau nếu một kiểm tra dừng sớm.
+      load.mockReset();
+    }
   });
 
   it('đổi chỉ số bỏ ngày chọn và ngày xem tạm, giữ giá trị 0% khi có dữ liệu', async () => {
