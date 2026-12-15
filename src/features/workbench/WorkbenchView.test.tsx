@@ -812,6 +812,13 @@ describe('Tới lựa chọn trong Gia sư trên điện thoại', () => {
         setViewportWidth(390);
         await resize();
         expect(container!.querySelector('.study-tools[open]')).toBeNull();
+        expect(document.activeElement).toBe(tools());
+        setViewportWidth(1280);
+        await resize();
+        a.focus();
+        setViewportWidth(390);
+        await resize();
+        expect(document.activeElement).toBe(a);
       }
     } finally {
       if (old) Object.defineProperty(navigator, 'platform', old);

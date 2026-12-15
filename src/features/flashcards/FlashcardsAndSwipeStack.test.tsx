@@ -825,6 +825,18 @@ describe('FlashcardsView, FlashcardEditorModal, and SwipeableClozeStack', () => 
     expect(hint()).toBeUndefined();
   });
 
+  it('đưa tiêu điểm từ nút lật sang nhóm chấm, không chọn sẵn mức nhớ', async () => {
+    setViewportDesktop(true);
+    await act(async () => { root!.render(<FlashcardsView />); });
+    const reveal = container!.querySelector<HTMLButtonElement>('[data-testid="flashcard-reveal-btn"]')!;
+    reveal.focus();
+    await act(async () => reveal.click());
+    const ratings = container!.querySelector<HTMLElement>('.fsrs-row')!;
+    expect(document.activeElement).toBe(ratings);
+    expect(ratings.querySelectorAll('button')).toHaveLength(4);
+    expect(mockedApi.flashcardReviewCard).not.toHaveBeenCalled();
+  });
+
   it('handles_desktop_Space_flip_and_1_to_4_FSRS_rating_while_blocking_IME_inputs_and_modals', async () => {
     setViewportDesktop(true);
 

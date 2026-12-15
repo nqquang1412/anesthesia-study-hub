@@ -147,6 +147,10 @@
   border-right: 1px solid var(--border);
   background: var(--bg-card);
 }
+/* Đo theo mục dài nhất trước khi quyết định đặt nút tạo trên cùng hàng. */
+.rs-menu .rs-row > select {
+  flex-basis: auto;
+}
 .rs-menu button.rs-entry {
   display: grid;
   justify-content: stretch;

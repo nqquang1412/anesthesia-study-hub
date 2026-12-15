@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef, useState, type ReactNode } from 'react';
+import { useCallback, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { useModal } from '../../app/useModal';
 import { ExamInsights } from '../studio/ExamInsights';
 import {
@@ -56,18 +56,34 @@ function StudyTools({ compact, children }: { compact: boolean; children: ReactNo
   const [open, setOpen] = useState(false);
   const ref = useModal(open && compact);
   const expanded = useRef<HTMLDivElement>(null);
+  const trigger = useRef<HTMLButtonElement>(null);
+  const restoreTrigger = useRef(false);
+  const attachExpanded = useCallback((node: HTMLDivElement | null) => {
+    expanded.current = node;
+    if (!node) return;
+    // React tháo ref trước khi gỡ nhóm lệnh và trình duyệt mất tiêu điểm.
+    return () => {
+      restoreTrigger.current = node.contains(document.activeElement);
+      expanded.current = null;
+    };
+  }, []);
   useLayoutEffect(() => {
-    if (compact || !open) return;
+    if (compact) {
+      if (restoreTrigger.current && document.activeElement === document.body) trigger.current?.focus();
+      restoreTrigger.current = false;
+      return;
+    }
+    if (!open) return;
     // Nút mở hộp đã biến mất khi kéo rộng cửa sổ. Giữ bàn phím ở nhóm lệnh học.
     if (document.activeElement === document.body) {
       expanded.current?.querySelector<HTMLButtonElement>('button:enabled')?.focus();
     }
     setOpen(false);
   }, [compact, open]);
-  if (!compact) return <div className="contents" ref={expanded}>{children}</div>;
+  if (!compact) return <div className="contents" ref={attachExpanded}>{children}</div>;
   return (
     <>
-      <button type="button" className="ghost-btn study-tools-trigger"
+      <button ref={trigger} type="button" className="ghost-btn study-tools-trigger"
         aria-label="Thêm thao tác học" aria-haspopup="dialog" aria-expanded={open}
         onClick={() => setOpen(true)}>
         <Ellipsis size={18} aria-hidden="true" />

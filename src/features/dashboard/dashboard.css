@@ -2,6 +2,12 @@
   container: dashboard / inline-size;
   overflow-wrap: anywhere;
 }
+/* Giữ màu cột và chú giải đồng nhất trên nền giấy sáng. */
+[data-theme='light'] .dash-wrap {
+  --monitor-ecg: #287951;
+  --monitor-spo2: #2078ad;
+  --monitor-capno: #a8610d;
+}
 .dash-header .dash-title { margin-inline-end: auto; }
 .dash-header .studio-trigger { margin-inline-start: 0; }
 .dash-wrap .dash-header { justify-content: flex-end; }
