@@ -1164,6 +1164,27 @@ describe('Duyệt nhanh QBank: chuyển câu khi IPC chậm', () => {
     expect(mockedApi.flashcardCreateCard).not.toHaveBeenCalled();
   });
 
+  it('giữ ngữ cảnh câu mới khi mở Thư viện lúc preview đang tải', async () => {
+    setViewportDesktop(true);
+    const jump = vi.fn();
+    mockedApi.qbankGetPreviewQuestion.mockResolvedValueOnce({
+      ...question(101), referenceSource: "Miller's Anesthesia, 9th ed., tr. 15",
+    });
+    await act(async () => root!.render(<WorkbenchView selectedQuestionId={101} onJumpToLibrary={jump} />));
+    await key('1');
+    await key('Enter');
+    await act(async () => container!.querySelector<HTMLButtonElement>('[data-testid="workbench-citation-btn"]')!.click());
+    const pending = deferred<ReturnType<typeof question>>();
+    mockedApi.qbankGetPreviewQuestion.mockReturnValueOnce(pending.promise);
+    await next();
+    expect(container!.textContent).toContain('Đang nạp nội dung câu hỏi');
+    await act(async () => container!.querySelector<HTMLButtonElement>('[aria-label="Mở trong Thư viện"]')!.click());
+    expect(jump).toHaveBeenCalledWith(BOOK_MILLER.id, 14, null, {
+      kind: 'preview', questionId: 102, externalId: 'QA-102',
+    });
+    await act(async () => pending.resolve(question(102)));
+  });
+
   it('không chuyển lựa chọn và đáp án đã mở khi gõ phím trong lúc chờ', async () => {
     await render(101);
     const pending = deferred<ReturnType<typeof question>>();
@@ -1235,6 +1256,72 @@ describe('Duyệt nhanh QBank: chuyển câu khi IPC chậm', () => {
 });
 
 describe('WorkbenchView', () => {
+  it.each([
+    ['practice:1', 'paused'],
+    ['practice:cram:1', 'paused'],
+    ['practice:1', 'inProgress'],
+  ] as const)('khôi phục câu yêu cầu của %s từ trạng thái %s', async (sessionId, status) => {
+    let state = makeTutorState(false, 1);
+    state.session.id = sessionId;
+    state.session.status = status;
+    mockedApi.practiceApply.mockImplementation(async (_id, action) => {
+      if (action.type === 'openItem') {
+        if (state.session.status === 'paused') throw new Error('SessionNotActive');
+        state = { ...state, activeItem: makeTutorItem(false, action.itemOrdinal) };
+      } else if (action.type === 'resume') {
+        state = { ...state, session: { ...state.session, status: 'inProgress' } };
+      }
+      return { kind: 'practice', state };
+    });
+    await act(async () => root!.render(<WorkbenchView initialSessionId={sessionId} initialSessionOrdinal={2} />));
+    expect(container!.textContent).toContain('Câu thứ hai không có manh mối.');
+    expect(mockedApi.practiceApply.mock.calls.map(([, action]) => action)).toEqual(
+      status === 'paused'
+        ? [{ type: 'observeClock' }, { type: 'resume' }, { type: 'openItem', itemOrdinal: 2 }]
+        : [{ type: 'observeClock' }, { type: 'openItem', itemOrdinal: 2 }],
+    );
+    expect(mockedApi.studyGetSessionState).not.toHaveBeenCalled();
+    expect(mockedApi.studyResumeTutorSession).not.toHaveBeenCalled();
+  });
+
+  it('không phát ngữ cảnh hoặc mở PDF trong Strict Exam', async () => {
+    const state = makeTutorState(false);
+    state.session.mode = 'exam';
+    const jump = vi.fn();
+    mockedApi.studyGetSessionState.mockResolvedValue(state);
+    await act(async () => root!.render(<WorkbenchView initialSessionId={state.session.id} onJumpToLibrary={jump} />));
+    await act(async () => window.dispatchEvent(new KeyboardEvent('keydown', { key: '\\', ctrlKey: true, bubbles: true })));
+    expect(container!.querySelector('[aria-label="Mở trong Thư viện"]')).toBeNull();
+    expect(container!.querySelector('[data-testid="workbench-citation-btn"]')).toBeNull();
+    expect(jump).not.toHaveBeenCalled();
+  });
+  it('khôi phục ordinal yêu cầu sau khi phiên tạm dừng resume về câu khác', async () => {
+    const paused = makeTutorState(true, 2);
+    paused.session.status = 'paused';
+    mockedApi.studyGetSessionState.mockResolvedValueOnce(paused).mockResolvedValue(makeTutorState(true, 2));
+    mockedApi.studyResumeTutorSession.mockResolvedValue(makeTutorState(true, 1));
+    await act(async () => root!.render(<WorkbenchView initialSessionId={paused.session.id} initialSessionOrdinal={2} />));
+    expect(mockedApi.studyGetSessionState).toHaveBeenNthCalledWith(1, paused.session.id, 2);
+    expect(mockedApi.studyGetSessionState).toHaveBeenNthCalledWith(2, paused.session.id, 2);
+    expect(container!.textContent).toContain('Câu thứ hai không có manh mối.');
+  });
+
+  it.each([false, true])('mang ngữ cảnh phiên khi mở toàn Thư viện, desktop=%s', async (desktop) => {
+    setViewportDesktop(desktop);
+    const state = makeTutorState(true);
+    mockedApi.studyGetSessionState.mockResolvedValue(state);
+    const jump = vi.fn();
+    await act(async () => root!.render(<WorkbenchView initialSessionId={state.session.id} onJumpToLibrary={jump} />));
+    await act(async () => container!.querySelector<HTMLButtonElement>('[data-testid="workbench-citation-btn"]')!.click());
+    const btn = desktop
+      ? container!.querySelector<HTMLButtonElement>('[aria-label="Mở trong Thư viện"]')!
+      : [...container!.querySelectorAll('button')].find(b => b.textContent?.trim() === 'Thư viện')!;
+    expect(btn).toBeDefined();
+    await act(async () => btn.click());
+    expect(jump).toHaveBeenCalledWith(BOOK_MILLER.id, 14, null, {
+      kind: 'session', sessionId: state.session.id, itemOrdinal: 1, externalId: 'MH-01',
+    });
+  });
   it('hides disabled and empty monitors and never draws a waveform for discrete values', async () => {
     const empty = {
       enabled: true, hr: ' ', rr: null, temp: null, etco2: null, spo2: null, bp: null,
@@ -2155,11 +2242,21 @@ describe('WorkbenchView', () => {
       media: [],
     });
 
+    const previewJump = vi.fn();
     await act(async () => {
-      root!.render(<WorkbenchView selectedQuestionId={301} />);
+      root!.render(<WorkbenchView selectedQuestionId={301} onJumpToLibrary={previewJump} />);
     });
     expect(container!.textContent).toContain('QB-301');
     expect(container!.textContent).toContain('Điều trị ngộ độc thuốc tê toàn thân.');
+    const check = [...container!.querySelectorAll('button')].find(b => b.textContent?.includes('Kiểm tra đáp án'))!;
+    await act(async () => check.click());
+    await act(async () => container!.querySelector<HTMLButtonElement>('[data-testid="workbench-citation-btn"]')!.click());
+    const libraryButton = [...container!.querySelectorAll<HTMLButtonElement>('dialog.evidence-sheet button')]
+      .find(b => b.textContent?.trim() === 'Thư viện')!;
+    await act(async () => libraryButton.click());
+    expect(previewJump).toHaveBeenCalledWith(BOOK_MILLER.id, 14, null, {
+      kind: 'preview', questionId: 301, externalId: 'QB-301',
+    });
   });
 
   it('keeps_saved_confirmation_in_LibraryView_when_statusMessage_updates_on_save', async () => {

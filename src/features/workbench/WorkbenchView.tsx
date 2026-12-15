@@ -34,13 +34,18 @@ export interface WorkbenchLaunchPreset extends Partial<StudyCreateSessionInput> 
   seq?: number;
 }
 
+export type WorkbenchReturnContext =
+  | { kind: 'session'; sessionId: string; itemOrdinal: number; externalId?: string | null }
+  | { kind: 'preview'; questionId: number; externalId?: string | null };
+
 export interface WorkbenchViewProps {
   selectedQuestionId?: number | null;
   onSelectQuestionId?: (questionId: number | null) => void;
   initialSessionId?: string | null;
+  initialSessionOrdinal?: number | null;
   initialSessionSeq?: number;
   initialLaunchPreset?: WorkbenchLaunchPreset | null;
-  onJumpToLibrary?: (bookId: string, pageIndex: number, highlightId?: string | null) => void;
+  onJumpToLibrary?: (bookId: string, pageIndex: number, highlightId?: string | null, returnContext?: WorkbenchReturnContext) => void;
   onOpenFlashcard?: (flashcardId: string) => void;
   onOpenLibrary?: () => void;
   onOpenSettings?: () => void;
@@ -54,6 +59,7 @@ export function WorkbenchView({
   selectedQuestionId = null,
   onSelectQuestionId,
   initialSessionId = null,
+  initialSessionOrdinal = null,
   initialSessionSeq = 0,
   initialLaunchPreset = null,
   onJumpToLibrary,
@@ -102,6 +108,7 @@ export function WorkbenchView({
     unmountedRef,
     viewMode,
     initialSessionId,
+    initialSessionOrdinal,
     initialSessionSeq,
     initialLaunchPreset,
     isStrictExam: isStrictExamRef.current,
@@ -140,6 +147,32 @@ export function WorkbenchView({
     onOpenExplanationSplit: () => onOpenExplanationSplitRef.current(),
   });
 
+  const currentReturnContext = useMemo<WorkbenchReturnContext | null>(() => {
+    if (isStrictExam) return null;
+    if (viewMode === 'session' && session.currentSession && session.activeItem) {
+      return { kind: 'session', sessionId: session.currentSession.id,
+        itemOrdinal: session.activeItem.itemOrdinal, externalId: session.activeItem.externalId };
+    }
+    if (viewMode === 'quickPreview') {
+      if (preview.previewDetail) {
+        return { kind: 'preview', questionId: preview.previewDetail.questionId,
+          externalId: preview.previewDetail.externalId };
+      }
+      if (preview.activePreviewQuestionId != null) {
+        const summary = preview.previewQuestions.find(q => q.questionId === preview.activePreviewQuestionId);
+        return { kind: 'preview', questionId: preview.activePreviewQuestionId,
+          externalId: summary?.externalId ?? null };
+      }
+    }
+    return null;
+  }, [isStrictExam, viewMode, session.currentSession, session.activeItem, preview.previewDetail,
+    preview.activePreviewQuestionId, preview.previewQuestions]);
+  const handleJumpToLibraryWithContext = useCallback((bookId: string, pageIndex: number, highlightId?: string | null) => {
+    if (!onJumpToLibrary) return;
+    if (currentReturnContext) onJumpToLibrary(bookId, pageIndex, highlightId ?? null, currentReturnContext);
+    else onJumpToLibrary(bookId, pageIndex, highlightId ?? null);
+  }, [onJumpToLibrary, currentReturnContext]);
+
   const evidence = useWorkbenchEvidence({
     unmountedRef,
     splitHostRef,
@@ -153,7 +186,7 @@ export function WorkbenchView({
     activeItem: session.activeItem,
     previewDetail: preview.previewDetail,
     previewChecked: preview.previewChecked,
-    onJumpToLibrary,
+    onJumpToLibrary: onJumpToLibrary ? handleJumpToLibraryWithContext : undefined,
     onSplitViewChange,
   });
 
@@ -297,7 +330,7 @@ export function WorkbenchView({
           <>
             <p>{session.sessionError}</p>
             <button type="button" className="secondary-btn min-h-12"
-              onClick={() => void session.loadSessionById(initialSessionId, null, true)}>
+              onClick={() => void session.loadSessionById(initialSessionId, initialSessionOrdinal, true)}>
               Thử mở lại phiên
             </button>
           </>

@@ -1,7 +1,8 @@
 import { requestLeave } from '../../app/ConfirmDialog';
 import { desktopHost, usePaneWidth, useViewportWidth } from '../../app/layout';
 import { useModal } from '../../app/useModal';
-import { ArrowLeft, BookOpen, Maximize2, Minimize2, PanelLeft } from 'lucide-react';
+import type { WorkbenchReturnContext } from '../workbench/WorkbenchView';
+import { ArrowLeft, BookOpen, Maximize2, Minimize2, PanelLeft, X } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ashApi,
@@ -28,6 +29,9 @@ export interface LibraryViewProps {
   initialBookId?: string | null;
   initialViewMode?: 'shelf' | 'reader';
   jumpTarget?: LibraryJumpTarget | null;
+  returnToQuestion?: WorkbenchReturnContext | null;
+  onReturnToQuestion?: () => void;
+  onDismissReturnToQuestion?: () => void;
   onActiveBookChange?: (book: LibraryBook | null) => void;
   hideMobileChrome?: boolean;
   onToggleMobileChrome?: () => void;
@@ -38,6 +42,9 @@ export function LibraryView({
   initialBookId = null,
   initialViewMode,
   jumpTarget = null,
+  returnToQuestion = null,
+  onReturnToQuestion,
+  onDismissReturnToQuestion,
   onActiveBookChange,
   hideMobileChrome = false,
   onToggleMobileChrome,
@@ -490,8 +497,29 @@ export function LibraryView({
     }
   }, [canPin, mobileDrawerOpen]);
 
+  const returnBar = returnToQuestion && onReturnToQuestion ? (
+    <div data-testid="library-return-to-question-bar" role="region" aria-label="Quay lại câu hỏi QBank"
+      className="mb-2 flex flex-wrap items-center justify-between gap-2 rounded-xl border px-3 py-1.5 text-xs"
+      style={{ borderColor: 'var(--border)', backgroundColor: 'var(--bg-card)', color: 'var(--text-secondary)' }}>
+      <button type="button" data-testid="library-return-to-question-btn"
+        className="primary-btn min-h-12 shrink-0 px-3 text-xs md:min-h-8"
+        onClick={() => requestLeave(() => onReturnToQuestion())}>
+        <ArrowLeft size={14} aria-hidden="true" />
+        <span>{returnToQuestion.kind === 'session' ? `Về câu #${returnToQuestion.itemOrdinal}`
+          : returnToQuestion.externalId ? `Về ${returnToQuestion.externalId}` : 'Về câu hỏi'}</span>
+      </button>
+      <span className="min-w-0 flex-1">Đang tra cứu từ QBank{ returnToQuestion.kind === 'session' && returnToQuestion.externalId
+        ? ` · ${returnToQuestion.externalId}` : ''}</span>
+      {onDismissReturnToQuestion && <button type="button" data-testid="library-dismiss-return-btn"
+        className="ghost-btn min-h-12 min-w-12 shrink-0 p-0 md:min-h-8 md:min-w-8"
+        aria-label="Ẩn thanh quay về câu hỏi" title="Ẩn thanh quay về câu hỏi" onClick={onDismissReturnToQuestion}>
+        <X size={15} aria-hidden="true" />
+      </button>}
+    </div>
+  ) : null;
+
   if (viewMode === 'shelf') {
-    return (
+    const bookshelf = (
       <LibraryBookshelf
         returnTo={shelfReturn}
         books={books}
@@ -517,6 +545,12 @@ export function LibraryView({
         onDeleteBook={handleDeleteBook}
       />
     );
+    return returnBar ? (
+      <div className="flex h-full min-h-0 flex-col">
+        <div className="mx-auto w-full max-w-6xl shrink-0 px-4 pt-3 md:px-6">{returnBar}</div>
+        <div className="min-h-0 flex-1 overflow-hidden">{bookshelf}</div>
+      </div>
+    ) : bookshelf;
   }
 
   // Sáu mục tiêu chạm 48 px không vừa khi Windows còn dưới 304 px sau rail.
@@ -579,6 +613,7 @@ export function LibraryView({
         </dialog>
         {canPin && desktopSidebarOpen && sidebar}
         <div className="flex min-h-0 min-w-0 flex-col">
+          {returnBar}
           {showPostImportSync && (
             <div
               role="status"
