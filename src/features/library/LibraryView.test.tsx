@@ -114,6 +114,44 @@ afterEach(async () => {
 });
 
 describe('LibraryView Android multi-PDF SAF & post-import sync', () => {
+  it('android_pdf_cancel_is_neutral_and_retry_still_reports_a_real_failure', async () => {
+    const cancelled = 'plugin invoke failed: Người dùng đã hủy chọn tệp PDF';
+    const failure = 'plugin invoke failed: Không nhận được URI tệp PDF từ hệ thống';
+    mockedApi.libraryPickAndImportPdfsAndroid.mockRejectedValueOnce(cancelled);
+
+    await act(async () => { root!.render(<LibraryView />); });
+    const button = Array.from(container!.querySelectorAll('button')).find(
+      (b) => b.textContent?.includes('Nhập giáo trình PDF'),
+    )!;
+
+    await act(async () => { button.click(); });
+    expect(container!.querySelector('[role="alert"]')).toBeNull();
+    expect(container!.querySelector('[role="status"]')?.textContent).toBe('Đã hủy chọn tệp.');
+    expect(container!.textContent).not.toContain('plugin invoke failed');
+    expect(button.disabled).toBe(false);
+
+    mockedApi.libraryPickAndImportPdfsAndroid.mockRejectedValueOnce(failure);
+    await act(async () => { button.click(); });
+    expect(container!.querySelector('[role="status"]')).toBeNull();
+    expect(container!.querySelector('[role="alert"]')?.textContent).toContain('Không nhận được URI');
+    expect(mockedApi.libraryPickAndImportPdfsAndroid).toHaveBeenCalledTimes(2);
+    expect(mockedApi.libraryListBooks).toHaveBeenCalledTimes(1);
+    expect(mockedApi.syncGetStatus).not.toHaveBeenCalled();
+    expect(mockedApi.syncGoogleRunNow).not.toHaveBeenCalled();
+  });
+
+  it('android_pdf_does_not_hide_a_different_error_containing_the_cancel_message', async () => {
+    const failure = 'Người dùng đã hủy chọn tệp PDF: lỗi khi đóng trình chọn';
+    mockedApi.libraryPickAndImportPdfsAndroid.mockRejectedValueOnce(new Error(failure));
+    await act(async () => { root!.render(<LibraryView />); });
+    const button = Array.from(container!.querySelectorAll('button')).find(
+      (b) => b.textContent?.includes('Nhập giáo trình PDF'),
+    )!;
+    await act(async () => { button.click(); });
+    expect(container!.querySelector('[role="alert"]')?.textContent).toContain(failure);
+    expect(container!.querySelector('[role="status"]')).toBeNull();
+  });
+
   it('android_multi_pdf_import_shows_batch_summary_and_one_tap_sync_banner', async () => {
     const book1 = makeBook('11111111-1111-4111-8111-111111111111', 'Miller 9e');
     const book2 = makeBook('22222222-2222-4222-8222-222222222222', 'Barash 8e');

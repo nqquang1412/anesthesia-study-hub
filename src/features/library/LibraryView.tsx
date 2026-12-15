@@ -218,7 +218,16 @@ export function LibraryView({
     setShowPostImportSync(false);
     try {
       if (isAndroidPlatform(platform)) {
-        const batch = await ashApi.libraryPickAndImportPdfsAndroid();
+        const batch = await ashApi.libraryPickAndImportPdfsAndroid().catch((err: unknown) => {
+          const message = err instanceof Error ? err.message : String(err);
+          if (!/^(?:plugin invoke failed:\s*)?Người dùng đã hủy chọn tệp PDF[.!]?$/i.test(message)) {
+            throw err;
+          }
+          if (!unmountedRef.current) {
+            setStatusMessage('Đã hủy chọn tệp.');
+          }
+          return null;
+        });
         if (unmountedRef.current || !batch) {
           return;
         }
