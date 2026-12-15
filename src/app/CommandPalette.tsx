@@ -10,7 +10,7 @@ import {
   Type,
   X,
 } from 'lucide-react';
-import { type KeyboardEvent as ReactKeyboardEvent, useEffect, useMemo, useRef, useState } from 'react';
+import { type KeyboardEvent as ReactKeyboardEvent, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { ashApi, type FtsSearchHit, type LibraryBook } from '../lib/tauriApi';
 import { CrossBookPanel, useCrossBook, type OpenPage } from './CrossBookSearch';
 import { bookEditions } from '../lib/bookEditions';
@@ -327,16 +327,20 @@ export function CommandPalette({
     if (isOpen && !inBooks && activeId === null && firstId) setActiveId(firstId);
   }, [isOpen, inBooks, activeId, firstId]);
 
-  useEffect(() => {
-    if (isOpen && !inBooks && activeIndex >= 0 && document.activeElement === inputRef.current) {
-      document.getElementById('cmd-result-' + activeIndex)?.scrollIntoView?.({ block: 'nearest' });
-    }
-  }, [activeIndex, isOpen, inBooks, pdf.hits.length]);
   const busy = isLoadingBooks || isSearchingFts || pdf.busy;
   const count = inBooks ? pdf.hits.length : items.length + Math.min(3, pdf.hits.length);
   const pdfTarget = pdf.current && !pdf.busy && !pdf.opening;
   const hasTarget = !selectionLost && ((!inBooks && activeIndex >= 0) || Boolean(pdfTarget));
   const error = booksError ? 'Không tải được danh sách sách PDF.' : searchError;
+  useLayoutEffect(() => {
+    if (!isOpen || inBooks || activeIndex < 0) return;
+    // Kết quả về muộn có thể đẩy cả hàng đang giữ focus ra ngoài vùng cuộn.
+    const option = dialogRef.current?.querySelector<HTMLButtonElement>('.cmd-row[aria-selected="true"]');
+    const focused = document.activeElement;
+    if (option && (focused === inputRef.current || focused === option)) {
+      option.scrollIntoView?.({ block: 'nearest' });
+    }
+  }, [activeIndex, dialogRef, error, isOpen, inBooks, items.length, pdf.hits.length]);
   const wasPreview = useRef(false);
   useEffect(() => {
     if (isOpen && pdf.detail && !wasPreview.current) {

@@ -779,6 +779,51 @@ describe('CommandPalette', () => {
     expect(onClose).toHaveBeenCalledTimes(1);
   });
 
+  it.each(['hàng đã chọn', 'nút đóng'])('cuộn kết quả muộn đúng theo tiêu điểm ở %s', async (focus) => {
+    vi.useFakeTimers();
+    let books!: () => void;
+    let fts!: () => void;
+    mockedApi.libraryListBooks.mockImplementationOnce(() => new Promise(resolve => {
+      books = () => resolve([sampleBook('a'), sampleBook('b')]);
+    }));
+    mockedApi.qbankSearchFts.mockImplementationOnce(() => new Promise(resolve => {
+      fts = () => resolve(Array.from({ length: 20 }, (_, i) => ({
+        entity_kind: 'qbank_question', entity_id: String(i + 1), title_nfc: 'Bài học', snippet: '', rank: i,
+      })));
+    }));
+
+    const { input, onClose } = await openPalette();
+    await typeQuery(input, 'học');
+    await act(async () => { vi.advanceTimersByTime(150); });
+    await press(input, 'ArrowDown');
+    const row = selected(input);
+    expect(row.textContent).toContain('Luyện câu hỏi');
+    const close = container!.querySelector<HTMLButtonElement>('[aria-label="Đóng bảng lệnh nhanh"]')!;
+    if (focus === 'hàng đã chọn') {
+      // Shift+Tab từ ô tìm: vòng Tab của hộp thoại đưa tiêu điểm đến hàng đã chọn.
+      await press(input, 'Tab', { shiftKey: true });
+    } else {
+      await act(async () => close.focus());
+    }
+    const focused = focus === 'hàng đã chọn' ? row : close;
+    expect(document.activeElement).toBe(focused);
+    const scroll = vi.fn();
+    Object.defineProperty(row, 'scrollIntoView', { value: scroll });
+    await act(async () => { books(); fts(); });
+    expect(container!.querySelectorAll('.cmd-row')).toHaveLength(25);
+    expect(selected(input)).toBe(row);
+    expect(document.activeElement).toBe(focused);
+    if (focus === 'hàng đã chọn') {
+      expect(scroll).toHaveBeenCalledWith({ block: 'nearest' });
+    } else {
+      expect(scroll).not.toHaveBeenCalled();
+    }
+    await act(async () => {
+      focused.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
+    });
+    expect(onClose).toHaveBeenCalledTimes(1);
+  });
+
   it('giữ đúng ID khi sách trùng tên từ FTS đổi thứ tự mà số dòng không đổi', async () => {
     vi.useFakeTimers();
     let finish!: () => void;
