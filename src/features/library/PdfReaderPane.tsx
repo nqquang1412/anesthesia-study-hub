@@ -5,6 +5,7 @@ import {
   useImperativeHandle,
   useCallback,
   useEffect,
+  useLayoutEffect,
   useRef,
   useState,
 } from 'react';
@@ -296,6 +297,21 @@ export function PdfReaderPane({
   };
 
   const readOnly = Boolean(evidenceRef);
+  const standalone = !compact && !readOnly;
+  const searchToggleRef = useRef<HTMLButtonElement>(null);
+  const searchingBook = useRef<string | null>(null);
+  useLayoutEffect(() => {
+    // Chỉ khôi phục khi đóng thanh tìm của cùng sách và tiêu điểm vừa mất.
+    // Khung trích dẫn tự quản lý focus khi đóng hoặc quay về câu hỏi.
+    const wasSearching = searchingBook.current === book.id;
+    searchingBook.current = standalone && search.searchOpen ? book.id : null;
+    if (!standalone || search.searchOpen || !wasSearching || document.activeElement !== document.body) return;
+    searchToggleRef.current?.focus({ preventScroll: true });
+    if (document.activeElement === document.body) {
+      scrollContainerRef.current?.focus({ preventScroll: true });
+    }
+  }, [standalone, search.searchOpen, book.id]);
+
   useImperativeHandle(evidenceRef, () => ({
     dismissSearch: () => {
       if (!search.searchOpen) return false;
@@ -352,6 +368,7 @@ export function PdfReaderPane({
       {temporary?.length === 0 && <span role="status" className="px-3 py-1 text-xs">Không định vị được cụm từ trên trang này.</span>}
       <PdfReaderToolbar
         readOnly={readOnly}
+        searchToggleRef={searchToggleRef}
         toolbarLeftSlot={toolbarLeftSlot}
         extraAction={extraAction}
         imageAction={!readOnly && <ImageCreator book={book} page={viewport.visiblePage} />}
@@ -442,9 +459,12 @@ export function PdfReaderPane({
       {/* Virtualized Multi-Page Scroll Viewport */}
       <div
         ref={scrollContainerRef}
+        role={standalone ? 'region' : undefined}
+        aria-label={standalone ? `Nội dung PDF: ${book.title}` : undefined}
+        tabIndex={standalone ? 0 : undefined}
         onScroll={viewport.handleScroll}
         className="ash-paper-surface min-h-0 flex-1 overflow-auto p-3 md:p-4"
-        style={{ backgroundColor: 'var(--bg-recessed)', touchAction: 'pan-x pan-y' }}
+        style={{ backgroundColor: 'var(--bg-recessed)', touchAction: 'pan-x pan-y', outlineOffset: '-3px' }}
       >
         <div
           className="mx-auto flex flex-col items-center gap-4"
