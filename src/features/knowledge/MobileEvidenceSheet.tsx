@@ -4,12 +4,15 @@ import {
   useCallback,
   useEffect,
   useId,
+  useLayoutEffect,
   useRef,
   useState,
 } from 'react';
+import { requestLeave } from '../../app/ConfirmDialog';
 import { useModal } from '../../app/useModal';
 import { ashApi, type LibraryBook } from '../../lib/tauriApi';
-import { PdfReaderPane } from '../library/PdfReaderPane';
+import { InlineClozeDrawer, type InlineClozeSeed } from '../flashcards/InlineClozeDrawer';
+import { type PdfEvidenceHandle, PdfReaderPane } from '../library/PdfReaderPane';
 
 export interface EvidenceTarget {
   bookId: string;
@@ -46,7 +49,7 @@ export function MobileEvidenceSheet({
   onOpenInLibrary,
 }: MobileEvidenceSheetProps) {
   const titleId = useId();
-  const reader = useRef<{ dismissSearch: () => boolean }>(null);
+  const reader = useRef<PdfEvidenceHandle>(null);
   const [page, setPage] = useState<{ seq: number; index: number }>();
   const currentPage = page && page.seq === target?.seq ? page.index : target?.pageIndex;
   const dialogRef = useModal(isOpen);
@@ -58,6 +61,12 @@ export function MobileEvidenceSheet({
   const preserveOnJumpRef = useRef<string | null>(null);
   const activeLibraryBookIdRef = useRef<string | null>(activeLibraryBookId);
   activeLibraryBookIdRef.current = activeLibraryBookId;
+
+  const [inlineClozeSeed, setInlineClozeSeed] = useState<InlineClozeSeed | null>(null);
+  const inlineClozeSeedRef = useRef<InlineClozeSeed | null>(inlineClozeSeed);
+  inlineClozeSeedRef.current = inlineClozeSeed;
+  const wasInlineClozeOpenRef = useRef<boolean>(false);
+  const [statusNotice, setStatusNotice] = useState<string | null>(null);
 
   const dragStartYRef = useRef<number | null>(null);
   const dragPointerIdRef = useRef<number | null>(null);
@@ -90,10 +99,28 @@ export function MobileEvidenceSheet({
     };
   }, []);
 
+  useLayoutEffect(() => {
+    const isNowOpen = Boolean(isOpen && inlineClozeSeed);
+    const wasOpen = wasInlineClozeOpenRef.current;
+    wasInlineClozeOpenRef.current = isNowOpen;
+    if (
+      isOpen &&
+      wasOpen &&
+      !isNowOpen &&
+      dialogRef.current?.open &&
+      (document.activeElement === document.body ||
+        dialogRef.current.contains(document.activeElement))
+    ) {
+      dialogRef.current.querySelector<HTMLElement>('[data-initial-focus]')?.focus();
+    }
+  }, [dialogRef, inlineClozeSeed, isOpen]);
+
   // Resolve LibraryBook metadata when opening or changing target.bookId
   useEffect(() => {
     const gen = ++loadGenRef.current;
     composingRef.current = false;
+    setInlineClozeSeed(null);
+    setStatusNotice(null);
     if (!isOpen || !target) {
       setBookError(null);
       return;
@@ -166,7 +193,17 @@ export function MobileEvidenceSheet({
     }
   }, [isOpen, target?.bookId, resolvedBook]);
 
-  const handleRequestClose = useCallback(() => {
+  const runWithLeaveCheck = useCallback((action: () => void) => {
+    if (inlineClozeSeedRef.current) {
+      requestLeave(action);
+    } else {
+      action();
+    }
+  }, []);
+
+  const closeSheetImmediately = useCallback(() => {
+    setInlineClozeSeed(null);
+    setStatusNotice(null);
     setDragOffsetPx(0);
     setIsDragging(false);
     dragStartYRef.current = null;
@@ -182,6 +219,10 @@ export function MobileEvidenceSheet({
     }
     onClose();
   }, [onClose]);
+
+  const handleRequestClose = useCallback(() => {
+    runWithLeaveCheck(closeSheetImmediately);
+  }, [closeSheetImmediately, runWithLeaveCheck]);
 
   const handleDragStart = (event: ReactPointerEvent<HTMLDivElement>) => {
     if (!isOpen || event.isPrimary === false || dragPointerIdRef.current !== null) {
@@ -229,6 +270,7 @@ export function MobileEvidenceSheet({
     }
 
     if (deltaY >= DRAG_DISMISS_THRESHOLD_PX) {
+      setDragOffsetPx(0);
       handleRequestClose();
     } else {
       setDragOffsetPx(0);
@@ -239,10 +281,17 @@ export function MobileEvidenceSheet({
     if (!target || !onOpenInLibrary) {
       return;
     }
-    preserveOnJumpRef.current = target.bookId;
-    onOpenInLibrary(target.bookId, currentPage ?? target.pageIndex,
-      currentPage === target.pageIndex ? target.highlightId ?? null : null);
-    onClose();
+    runWithLeaveCheck(() => {
+      setInlineClozeSeed(null);
+      setStatusNotice(null);
+      preserveOnJumpRef.current = target.bookId;
+      onOpenInLibrary(
+        target.bookId,
+        currentPage ?? target.pageIndex,
+        currentPage === target.pageIndex ? target.highlightId ?? null : null,
+      );
+      onClose();
+    });
   };
 
   const sheetTitle =
@@ -256,15 +305,36 @@ export function MobileEvidenceSheet({
         onCancel={event => {
           if (event.target !== event.currentTarget) return;
           event.preventDefault();
-          if (!composingRef.current && !reader.current?.dismissSearch()) handleRequestClose();
+          if (composingRef.current) return;
+          if (inlineClozeSeedRef.current) {
+            requestLeave(() => setInlineClozeSeed(null));
+            return;
+          }
+          if (reader.current?.dismissActiveLayer?.() || reader.current?.dismissSearch()) {
+            return;
+          }
+          handleRequestClose();
         }}
         onKeyDown={event => {
-          if (event.key !== 'Escape' || event.defaultPrevented ||
-              (event.target as Element).closest('dialog') !== event.currentTarget) return;
-          event.preventDefault();
-          if (!event.nativeEvent.isComposing && event.keyCode !== 229 && !composingRef.current && !reader.current?.dismissSearch()) {
-            handleRequestClose();
+          if (
+            event.key !== 'Escape' ||
+            event.defaultPrevented ||
+            (event.target as Element).closest('dialog') !== event.currentTarget
+          ) {
+            return;
           }
+          event.preventDefault();
+          if (event.nativeEvent.isComposing || event.keyCode === 229 || composingRef.current) {
+            return;
+          }
+          if (inlineClozeSeedRef.current) {
+            requestLeave(() => setInlineClozeSeed(null));
+            return;
+          }
+          if (reader.current?.dismissActiveLayer?.() || reader.current?.dismissSearch()) {
+            return;
+          }
+          handleRequestClose();
         }}
         onClick={event => {
           const rect = event.currentTarget.getBoundingClientRect();
@@ -352,7 +422,7 @@ export function MobileEvidenceSheet({
         </div>
 
         <div
-          className="evidence-body flex min-h-0 flex-1 flex-col overflow-y-auto"
+          className="evidence-body flex min-h-0 flex-1 flex-col overflow-hidden"
           style={{ overscrollBehavior: 'contain' }}
         >
           {!isOpen || !target ? null : bookError ? (
@@ -377,15 +447,63 @@ export function MobileEvidenceSheet({
               <span role="status" aria-busy="true">Đang mở tài liệu PDF bằng chứng...</span>
             </div>
           ) : (
-            <PdfReaderPane
-              book={resolvedBook}
-              compact
-              evidenceRef={reader}
-              onCurrentPageChange={index => setPage({ seq: target.seq, index })}
-              jumpToPage={target.pageIndex}
-              jumpSeq={target.seq}
-              activeHighlightId={target.highlightId ?? null}
-            />
+            <>
+              {statusNotice && (
+                <div
+                  role="status"
+                  className="mb-1 flex shrink-0 items-center justify-between gap-2 rounded-lg border px-2.5 py-1.5 text-xs"
+                  style={{
+                    borderColor: 'var(--ok)',
+                    backgroundColor: 'var(--ok-soft)',
+                    color: 'var(--text-primary)',
+                  }}
+                >
+                  <span>{statusNotice}</span>
+                </div>
+              )}
+              <div className="min-h-0 flex-1">
+                <PdfReaderPane
+                  book={resolvedBook}
+                  compact
+                  readOnly={false}
+                  evidenceToolbar={true}
+                  evidenceRef={reader}
+                  onCurrentPageChange={index => setPage({ seq: target.seq, index })}
+                  jumpToPage={target.pageIndex}
+                  jumpSeq={target.seq}
+                  activeHighlightId={target.highlightId ?? null}
+                  onCreateClozeFromHighlight={(hl) => {
+                    runWithLeaveCheck(() => {
+                      setStatusNotice(null);
+                      setInlineClozeSeed({
+                        quotedText: hl.quotedText,
+                        extraNote: hl.noteText,
+                        bookId: hl.bookId,
+                        bookTitle: hl.bookTitle,
+                        pageIndex: hl.pageIndex,
+                        highlightId: hl.highlightId ?? null,
+                        sourceKind: 'libraryHighlight',
+                      });
+                    });
+                  }}
+                />
+              </div>
+              {inlineClozeSeed && (
+                <div
+                  className="mt-1.5 max-h-[55%] shrink-0 overflow-y-auto rounded-xl border"
+                  style={{ borderColor: 'var(--border)' }}
+                >
+                  <InlineClozeDrawer
+                    seed={inlineClozeSeed}
+                    compact={true}
+                    onClose={() => setInlineClozeSeed(null)}
+                    onSaved={(card) => {
+                      setStatusNotice(`Đã tạo thẻ vào ${card.deckName}.`);
+                    }}
+                  />
+                </div>
+              )}
+            </>
           )}
         </div>
       </dialog>

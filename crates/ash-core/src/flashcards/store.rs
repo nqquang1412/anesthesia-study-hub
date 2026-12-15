@@ -1111,6 +1111,37 @@ pub fn list_flashcards_by_question(
         .map_err(FlashcardError::from)
 }
 
+/// Counts active non-OSCE flashcards grouped by `source_highlight_id` for a library book.
+pub fn list_flashcard_counts_by_book_highlights(
+    conn: &Connection,
+    book_id: &str,
+) -> Result<std::collections::BTreeMap<String, u32>, FlashcardError> {
+    let trimmed = book_id.trim();
+    if trimmed.is_empty() {
+        return Ok(std::collections::BTreeMap::new());
+    }
+    let mut stmt = conn.prepare(
+        "SELECT f.source_highlight_id, COUNT(*)
+         FROM flashcards f
+         INNER JOIN flashcard_decks d ON d.id = f.deck_id
+         INNER JOIN library_highlights h ON h.id = f.source_highlight_id
+         WHERE f.deleted_at_ms IS NULL
+           AND d.deleted_at_ms IS NULL
+           AND h.deleted_at_ms IS NULL
+           AND h.book_id = ?1
+           AND f.source_highlight_id IS NOT NULL
+           AND json_type(f.source_ref_json, '$.osce') IS NULL
+         GROUP BY f.source_highlight_id",
+    )?;
+    let rows = stmt.query_map([trimmed], |row| {
+        let highlight_id: String = row.get(0)?;
+        let count: i64 = row.get(1)?;
+        Ok((highlight_id, u32::try_from(count).unwrap_or(u32::MAX)))
+    })?;
+    rows.collect::<Result<std::collections::BTreeMap<String, u32>, _>>()
+        .map_err(FlashcardError::from)
+}
+
 /// Lists active flashcards (optionally filtered to a single active deck).
 pub fn list_flashcards(
     conn: &Connection,

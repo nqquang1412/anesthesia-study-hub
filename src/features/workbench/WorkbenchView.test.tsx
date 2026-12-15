@@ -3294,4 +3294,152 @@ describe('WorkbenchView', () => {
     expect(container!.querySelector('[data-testid="explain-create-card-btn"]')).toBeNull();
     expect(container!.querySelector('[data-testid="explain-linked-cards-toggle"]')).toBeNull();
   });
+
+  it('unlocks_highlight_and_cloze_inside_android_evidence_sheet_with_strict_back_order', async () => {
+    setViewportDesktop(false);
+    mockedApi.flashcardListByQuestion.mockResolvedValue([]);
+    mockedApi.studyCreateSession.mockResolvedValueOnce(makeTutorState(true, 1));
+    mockedApi.knowledgeResolveCitation.mockResolvedValueOnce({
+      bookId: BOOK_MILLER.id,
+      bookTitle: BOOK_MILLER.title,
+      pageIndex: 4,
+      printedPage: '5',
+      confidence: 'exact',
+    });
+    mockedApi.libraryGetPageTextLayout.mockImplementation(async (_bookId, pageIndex) => ({
+      page_index: pageIndex,
+      width_pt: 612,
+      height_pt: 792,
+      spans: [{ text: 'Dantrolene', x: 0.1, y: 0.2, w: 0.25, h: 0.03 }],
+    }));
+    mockedApi.libraryCreateHighlight.mockResolvedValueOnce({
+      id: 'hl-mob-sheet-1',
+      bookId: BOOK_MILLER.id,
+      pageIndex: 4,
+      rects: [{ x: 0.1, y: 0.2, w: 0.25, h: 0.03 }],
+      colorKey: 'teal',
+      quotedText: 'Dantrolene',
+      noteText: '',
+      termTags: [],
+      createdMs: 2000,
+      updatedMs: 2000,
+    });
+    mockedApi.flashcardCreateCard.mockResolvedValueOnce({
+      id: 'fc-mob-sheet-1',
+      deckId: 'deck-default',
+      deckName: 'Bộ thẻ mặc định',
+      cardType: 'cloze',
+      front: '{{...}}',
+      back: '',
+      clozeTemplate: '{{c1::Dantrolene}}',
+      extraNote: null,
+      imageRefs: [],
+      sourceKind: 'libraryHighlight',
+      sourceRef: { bookId: BOOK_MILLER.id, highlightId: 'hl-mob-sheet-1' },
+      sourceQuestionId: null,
+      sourceHighlightId: 'hl-mob-sheet-1',
+      bookId: BOOK_MILLER.id,
+      bookTitle: BOOK_MILLER.title,
+      pageIndex: 4,
+      isSuspended: false,
+      dueEpochMs: 2000,
+      createdMs: 2000,
+      updatedMs: 2000,
+    });
+
+    await act(async () => {
+      root!.render(<WorkbenchView />);
+    });
+
+    const mobStartTutorBtn = Array.from(container!.querySelectorAll('button')).find((b) =>
+      b.textContent?.includes('Bắt đầu phiên Gia sư'),
+    ) as HTMLButtonElement;
+    await act(async () => {
+      mobStartTutorBtn.click();
+    });
+
+    await act(async () => {
+      container!.querySelector<HTMLButtonElement>('button[data-testid="workbench-citation-btn"]')!.click();
+    });
+
+    const sheet = container!.querySelector<HTMLDialogElement>('dialog.evidence-sheet')!;
+    expect(sheet.open).toBe(true);
+    expect(sheet.querySelector('.oc-create, [data-testid=pdf-undo-btn]')).toBeNull();
+
+    // Select text on page 4 inside Android evidence sheet -> opens PdfQuickHighlightPill + 1-tap "Tạo Cloze"
+    const pageSurface = sheet.querySelector('[data-page-canvas="4"]') as HTMLElement;
+    const textSpan = pageSurface.querySelector('.pdf-text-span') as HTMLElement;
+    vi.spyOn(pageSurface, 'getBoundingClientRect').mockReturnValue({
+      left: 0,
+      top: 0,
+      right: 600,
+      bottom: 800,
+      width: 600,
+      height: 800,
+      x: 0,
+      y: 0,
+      toJSON: () => ({}),
+    });
+    const range = document.createRange();
+    range.setStart(textSpan.firstChild!, 0);
+    range.setEnd(textSpan.firstChild!, textSpan.textContent!.length);
+    Object.defineProperty(range, 'getClientRects', {
+      configurable: true,
+      value: () => [
+        { left: 60, top: 160, right: 210, bottom: 184, width: 150, height: 24, x: 60, y: 160, toJSON: () => ({}) },
+      ],
+    });
+    const sel = window.getSelection()!;
+    sel.removeAllRanges();
+    sel.addRange(range);
+
+    await act(async () => {
+      document.dispatchEvent(new Event('selectionchange'));
+    });
+
+    const clozePillBtn = sheet.querySelector('[data-testid="touch-cloze-btn-4"]') as HTMLButtonElement;
+    expect(clozePillBtn).not.toBeNull();
+    expect(sheet.querySelector('[data-testid="quick-hl-teal"]')).not.toBeNull();
+
+    // Select color teal via keyboard shortcut or button? First open search & test back order:
+    // Create highlight with 1-tap "Tạo Cloze" -> opens InlineClozeDrawer inside sheet
+    await act(async () => {
+      clozePillBtn.dispatchEvent(new MouseEvent('pointerdown', { bubbles: true, cancelable: true }));
+      sel.removeAllRanges();
+    });
+    await act(async () => {
+      clozePillBtn.click();
+    });
+
+    const drawer = sheet.querySelector('.inline-cloze-drawer') as HTMLElement;
+    expect(drawer).not.toBeNull();
+
+    // Open search inside reader too, then test Android Back (`cancel`) order:
+    // InlineClozeDrawer closes FIRST while sheet & search remain open!
+    const searchToggle = sheet.querySelector('[data-testid="pdf-search-toggle"]') as HTMLButtonElement;
+    await act(async () => {
+      searchToggle.click();
+    });
+    expect(sheet.querySelector('[data-testid="pdf-search-input"]')).not.toBeNull();
+
+    await act(async () => {
+      sheet.dispatchEvent(new Event('cancel', { cancelable: true }));
+    });
+    expect(sheet.querySelector('.inline-cloze-drawer')).toBeNull();
+    expect(sheet.querySelector('[data-testid="pdf-search-input"]')).not.toBeNull();
+    expect(sheet.open).toBe(true);
+
+    // Next Back (`cancel`) closes SearchBar while sheet remains open!
+    await act(async () => {
+      sheet.dispatchEvent(new Event('cancel', { cancelable: true }));
+    });
+    expect(sheet.querySelector('[data-testid="pdf-search-input"]')).toBeNull();
+    expect(sheet.open).toBe(true);
+
+    // Final Back (`cancel`) closes the sheet!
+    await act(async () => {
+      sheet.dispatchEvent(new Event('cancel', { cancelable: true }));
+    });
+    expect(sheet.open).toBe(false);
+  });
 });

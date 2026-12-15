@@ -10,8 +10,9 @@ use ash_core::flashcards::{
     MAX_FLASHCARD_IMAGE_BYTES, MAX_IMAGE_DIMENSION, UpdateFlashcardInput, create_deck,
     create_flashcard, delete_deck, delete_flashcard, derive_cloze_front_text, ensure_default_deck,
     get_due_flashcard_queue, ingest_flashcard_image_bytes, ingest_flashcard_image_from_path,
-    inspect_and_validate_image_bytes, list_decks, list_flashcards, list_flashcards_by_question,
-    parse_cloze_blanks, review_flashcard, set_flashcard_suspended, update_deck, update_flashcard,
+    inspect_and_validate_image_bytes, list_decks, list_flashcard_counts_by_book_highlights,
+    list_flashcards, list_flashcards_by_question, parse_cloze_blanks, review_flashcard,
+    set_flashcard_suspended, update_deck, update_flashcard,
 };
 use ash_core::knowledge::{KnowledgeIndex, TermSourceKind};
 use ash_core::library::delete_highlight;
@@ -1167,6 +1168,222 @@ fn list_flashcards_by_question_returns_only_active_cards_linked_to_question() {
     let found = list_flashcards_by_question(&conn, question_id).unwrap();
     let ids: Vec<&str> = found.iter().map(|c| c.id.as_str()).collect();
     assert_eq!(ids, vec![basic_card.id.as_str(), cloze_card.id.as_str()]);
+
+    verify_database_integrity(&conn).unwrap();
+}
+
+#[test]
+fn list_flashcard_counts_by_book_highlights_counts_only_active_non_osce_cards() {
+    let tmp = tempdir().unwrap();
+    let layout = resolve_windows_data_root(tmp.path()).unwrap();
+    let db_path = layout.db_dir.join("anesthesia.sqlite");
+    let mut conn = open_database(&db_path, &layout.backups_dir).unwrap();
+    let t0 = 1_750_000_000_000i64;
+    let (book_id, highlight_id, _question_id) =
+        seed_device_book_highlight_and_qbank(&tmp, &mut conn, &layout, t0);
+
+    let hl_second = Uuid::new_v4().to_string();
+    let hl_deleted = Uuid::new_v4().to_string();
+    let other_book_id = Uuid::new_v4().to_string();
+    let hl_other_book = Uuid::new_v4().to_string();
+
+    conn.execute(
+        "INSERT INTO library_books (
+            id, title, authors, citation_aliases_json, page_label_offset,
+            file_rel_path, file_sha256, page_count, created_ms, updated_ms
+         ) VALUES (?1, 'Other Book', 'Author', '[]', 0, ?2, ?3, 50, ?4, ?4)",
+        params![
+            other_book_id,
+            format!("library/books/{other_book_id}.pdf"),
+            "b".repeat(64),
+            t0,
+        ],
+    )
+    .unwrap();
+    for (hid, bid) in [
+        (&hl_second, &book_id),
+        (&hl_deleted, &book_id),
+        (&hl_other_book, &other_book_id),
+    ] {
+        conn.execute(
+            "INSERT INTO library_highlights (
+                id, book_id, page_index, rects_json, color_key, quoted_text, note_text,
+                term_tags_json, created_ms, updated_ms, deleted_at_ms
+             ) VALUES (?1, ?2, 3, '[{\"x\":0.1,\"y\":0.2,\"w\":0.3,\"h\":0.04}]', 'teal',
+                       'Ketamine preserves airway reflexes', '', '[]', ?3, ?3, NULL)",
+            params![hid, bid, t0],
+        )
+        .unwrap();
+    }
+
+    assert!(
+        list_flashcard_counts_by_book_highlights(&conn, "   ")
+            .unwrap()
+            .is_empty()
+    );
+    assert!(
+        list_flashcard_counts_by_book_highlights(&conn, &book_id)
+            .unwrap()
+            .is_empty()
+    );
+
+    let deleted_deck = create_deck(&mut conn, "Deck sẽ xóa", None, None, t0 + 10).unwrap();
+
+    // Two active non-OSCE cards linked to highlight_id + one active card on hl_second
+    for idx in 0..2 {
+        create_flashcard(
+            &mut conn,
+            CreateFlashcardInput {
+                deck_id: None,
+                card_type: FlashcardCardType::Cloze,
+                front: String::new(),
+                back: String::new(),
+                cloze_template: Some(format!("Tác dụng phụ {{{{c1::tăng kali {idx}}}}}")),
+                extra_note: None,
+                image_refs: vec![],
+                source_kind: FlashcardSourceKind::LibraryHighlight,
+                source_ref: Some(json!({ "bookId": book_id, "highlightId": highlight_id })),
+                source_question_id: None,
+                source_highlight_id: Some(highlight_id.clone()),
+            },
+            t0 + 20 + i64::from(idx),
+        )
+        .unwrap();
+    }
+    create_flashcard(
+        &mut conn,
+        CreateFlashcardInput {
+            deck_id: None,
+            card_type: FlashcardCardType::Cloze,
+            front: String::new(),
+            back: String::new(),
+            cloze_template: Some("{{c1::Ketamine}} giữ phản xạ đường thở".to_string()),
+            extra_note: None,
+            image_refs: vec![],
+            source_kind: FlashcardSourceKind::LibraryHighlight,
+            source_ref: None,
+            source_question_id: None,
+            source_highlight_id: Some(hl_second.clone()),
+        },
+        t0 + 30,
+    )
+    .unwrap();
+
+    // Exclusions: soft-deleted card, card in deleted deck, OSCE card, deleted highlight, other book
+    let to_delete = create_flashcard(
+        &mut conn,
+        CreateFlashcardInput {
+            deck_id: None,
+            card_type: FlashcardCardType::Cloze,
+            front: String::new(),
+            back: String::new(),
+            cloze_template: Some("Thẻ sẽ xóa {{c1::nội dung}}".to_string()),
+            extra_note: None,
+            image_refs: vec![],
+            source_kind: FlashcardSourceKind::LibraryHighlight,
+            source_ref: None,
+            source_question_id: None,
+            source_highlight_id: Some(highlight_id.clone()),
+        },
+        t0 + 40,
+    )
+    .unwrap();
+    delete_flashcard(&mut conn, &to_delete.id, t0 + 41).unwrap();
+
+    create_flashcard(
+        &mut conn,
+        CreateFlashcardInput {
+            deck_id: Some(deleted_deck.id.clone()),
+            card_type: FlashcardCardType::Cloze,
+            front: String::new(),
+            back: String::new(),
+            cloze_template: Some("Thẻ thuộc {{c1::deck xóa}}".to_string()),
+            extra_note: None,
+            image_refs: vec![],
+            source_kind: FlashcardSourceKind::LibraryHighlight,
+            source_ref: None,
+            source_question_id: None,
+            source_highlight_id: Some(highlight_id.clone()),
+        },
+        t0 + 50,
+    )
+    .unwrap();
+    conn.execute(
+        "UPDATE flashcard_decks SET deleted_at_ms = ?1 WHERE id = ?2",
+        params![t0 + 51, deleted_deck.id],
+    )
+    .unwrap();
+
+    let osce_card = create_flashcard(
+        &mut conn,
+        CreateFlashcardInput {
+            deck_id: None,
+            card_type: FlashcardCardType::Cloze,
+            front: String::new(),
+            back: String::new(),
+            cloze_template: Some("Trạm {{c1::OSCE}} không đếm".to_string()),
+            extra_note: None,
+            image_refs: vec![],
+            source_kind: FlashcardSourceKind::LibraryHighlight,
+            source_ref: None,
+            source_question_id: None,
+            source_highlight_id: Some(highlight_id.clone()),
+        },
+        t0 + 60,
+    )
+    .unwrap();
+    conn.execute(
+        "UPDATE flashcards
+         SET source_ref_json = '{\"osce\":{\"version\":1,\"itemId\":\"ST-1\",\"revisionId\":\"rev-1\"}}'
+         WHERE id = ?1",
+        params![osce_card.id],
+    )
+    .unwrap();
+
+    create_flashcard(
+        &mut conn,
+        CreateFlashcardInput {
+            deck_id: None,
+            card_type: FlashcardCardType::Cloze,
+            front: String::new(),
+            back: String::new(),
+            cloze_template: Some("Highlight sẽ bị xóa {{c1::abc}}".to_string()),
+            extra_note: None,
+            image_refs: vec![],
+            source_kind: FlashcardSourceKind::LibraryHighlight,
+            source_ref: None,
+            source_question_id: None,
+            source_highlight_id: Some(hl_deleted.clone()),
+        },
+        t0 + 70,
+    )
+    .unwrap();
+    delete_highlight(&mut conn, &hl_deleted, t0 + 71).unwrap();
+
+    create_flashcard(
+        &mut conn,
+        CreateFlashcardInput {
+            deck_id: None,
+            card_type: FlashcardCardType::Cloze,
+            front: String::new(),
+            back: String::new(),
+            cloze_template: Some("Sách khác {{c1::xyz}}".to_string()),
+            extra_note: None,
+            image_refs: vec![],
+            source_kind: FlashcardSourceKind::LibraryHighlight,
+            source_ref: None,
+            source_question_id: None,
+            source_highlight_id: Some(hl_other_book),
+        },
+        t0 + 80,
+    )
+    .unwrap();
+
+    let counts = list_flashcard_counts_by_book_highlights(&conn, &book_id).unwrap();
+    assert_eq!(counts.len(), 2);
+    assert_eq!(counts.get(&highlight_id), Some(&2));
+    assert_eq!(counts.get(&hl_second), Some(&1));
+    assert_eq!(counts.get(&hl_deleted), None);
 
     verify_database_integrity(&conn).unwrap();
 }

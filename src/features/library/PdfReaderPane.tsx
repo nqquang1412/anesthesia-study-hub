@@ -40,11 +40,20 @@ export interface PdfHighlightClozeTarget {
   noteText: string;
 }
 
+export interface PdfEvidenceHandle {
+  dismissSearch: () => boolean;
+  dismissActiveLayer?: () => boolean;
+}
+
 export interface PdfReaderPaneProps {
   book: LibraryBook;
   compact?: boolean;
-  /** Khung tra cứu chỉ đọc. Back đóng tìm kiếm trước khi đóng khung. */
-  evidenceRef?: Ref<{ dismissSearch: () => boolean }>;
+  /** Khung tra cứu chỉ đọc (mặc định true khi truyền evidenceRef). */
+  readOnly?: boolean;
+  /** Giữ thanh công cụ trích dẫn gọn (ẩn ImageCreator, Undo và Bookmark). */
+  evidenceToolbar?: boolean;
+  /** Điều khiển các lớp đang mở bên trong khung tra cứu khi Back / Escape. */
+  evidenceRef?: Ref<PdfEvidenceHandle>;
   toolbarLeftSlot?: ReactNode;
   extraAction?: ReactNode;
   jumpToPage?: number | null;
@@ -66,6 +75,8 @@ export interface PdfReaderPaneProps {
 export function PdfReaderPane({
   book,
   compact = false,
+  readOnly,
+  evidenceToolbar,
   evidenceRef,
   toolbarLeftSlot = null,
   extraAction,
@@ -296,33 +307,93 @@ export function PdfReaderPane({
     history.resetHistoryForBook();
   };
 
-  const readOnly = Boolean(evidenceRef);
-  const standalone = !compact && !readOnly;
+  const effectiveReadOnly = readOnly ?? Boolean(evidenceRef);
+  const useEvidenceToolbar = evidenceToolbar ?? effectiveReadOnly;
+  const standalone = !compact && !effectiveReadOnly;
   const searchToggleRef = useRef<HTMLButtonElement>(null);
   const searchingBook = useRef<string | null>(null);
+  const draftOpenRef = useRef<boolean>(false);
+  const searchOpen = search.searchOpen;
   useLayoutEffect(() => {
-    // Chỉ khôi phục khi đóng thanh tìm của cùng sách và tiêu điểm vừa mất.
-    // Khung trích dẫn tự quản lý focus khi đóng hoặc quay về câu hỏi.
+    // Chỉ khôi phục khi đóng thanh tìm hoặc khung nháp highlight của cùng sách và tiêu điểm vừa mất.
     const wasSearching = searchingBook.current === book.id;
-    searchingBook.current = standalone && search.searchOpen ? book.id : null;
-    if (!standalone || search.searchOpen || !wasSearching || document.activeElement !== document.body) return;
-    searchToggleRef.current?.focus({ preventScroll: true });
-    if (document.activeElement === document.body) {
-      scrollContainerRef.current?.focus({ preventScroll: true });
+    searchingBook.current = searchOpen ? book.id : null;
+    const hasDraft = Boolean(annotations.highlightDraft);
+    const wasDraft = draftOpenRef.current;
+    draftOpenRef.current = hasDraft;
+    if (document.activeElement !== document.body) {
+      return;
     }
-  }, [standalone, search.searchOpen, book.id]);
+    if (standalone && wasSearching && !searchOpen) {
+      searchToggleRef.current?.focus({ preventScroll: true });
+      if (document.activeElement === document.body) {
+        scrollContainerRef.current?.focus({ preventScroll: true });
+      }
+      return;
+    }
+    if (!standalone && ((wasSearching && !searchOpen) || (wasDraft && !hasDraft))) {
+      const dialogClose = scrollContainerRef.current
+        ?.closest('dialog[open]')
+        ?.querySelector<HTMLElement>('[data-initial-focus]');
+      dialogClose?.focus({ preventScroll: true });
+      if (document.activeElement === document.body) {
+        scrollContainerRef.current?.focus({ preventScroll: true });
+      }
+    }
+  }, [standalone, searchOpen, annotations.highlightDraft, book.id]);
 
-  useImperativeHandle(evidenceRef, () => ({
-    dismissSearch: () => {
-      if (!search.searchOpen) return false;
-      search.closeSearchBar();
-      scrollContainerRef.current?.closest('dialog')?.querySelector<HTMLElement>('[data-initial-focus]')?.focus();
-      return true;
-    },
-  }), [search.searchOpen, search.closeSearchBar]);
+  useImperativeHandle(evidenceRef, () => {
+    const restoreDialogFocus = () => {
+      scrollContainerRef.current
+        ?.closest('dialog')
+        ?.querySelector<HTMLElement>('[data-initial-focus]')
+        ?.focus();
+    };
+    return {
+      dismissSearch: () => {
+        if (!search.searchOpen) return false;
+        search.closeSearchBar();
+        restoreDialogFocus();
+        return true;
+      },
+      dismissActiveLayer: () => {
+        if (annotations.highlightDraft) {
+          annotations.closeHighlightDraft();
+          restoreDialogFocus();
+          return true;
+        }
+        if (pendingTouchRef.current || annotations.pendingTouchSelection) {
+          annotations.clearNativeSelection();
+          restoreDialogFocus();
+          return true;
+        }
+        if (annotations.bookmarkPopoverOpen) {
+          annotations.setBookmarkPopoverOpen(false);
+          restoreDialogFocus();
+          return true;
+        }
+        if (search.searchOpen) {
+          search.closeSearchBar();
+          restoreDialogFocus();
+          return true;
+        }
+        return false;
+      },
+    };
+  }, [
+    annotations.highlightDraft,
+    annotations.pendingTouchSelection,
+    annotations.bookmarkPopoverOpen,
+    annotations.closeHighlightDraft,
+    annotations.clearNativeSelection,
+    annotations.setBookmarkPopoverOpen,
+    search.searchOpen,
+    search.closeSearchBar,
+  ]);
 
   usePdfReaderShortcuts({
-    readOnly,
+    readOnly: effectiveReadOnly,
+    disableBookmarkAndUndo: useEvidenceToolbar,
     scrollContainerRef,
     searchInputRef,
     composingRef,
@@ -357,7 +428,7 @@ export function PdfReaderPane({
   return (
     <section
       aria-label={`Trình đọc PDF: ${book.title}`}
-      data-evidence={readOnly || undefined}
+      data-evidence={useEvidenceToolbar || undefined}
       data-scale-permille={viewport.scalePermille}
       className="pdf-reader relative flex h-full min-h-0 min-w-0 flex-col overflow-hidden rounded-xl border"
       style={{
@@ -367,11 +438,11 @@ export function PdfReaderPane({
     >
       {temporary?.length === 0 && <span role="status" className="px-3 py-1 text-xs">Không định vị được cụm từ trên trang này.</span>}
       <PdfReaderToolbar
-        readOnly={readOnly}
+        readOnly={useEvidenceToolbar}
         searchToggleRef={searchToggleRef}
         toolbarLeftSlot={toolbarLeftSlot}
         extraAction={extraAction}
-        imageAction={!readOnly && <ImageCreator book={book} page={viewport.visiblePage} />}
+        imageAction={!useEvidenceToolbar && !effectiveReadOnly && <ImageCreator book={book} page={viewport.visiblePage} />}
         navBackStack={viewport.navBackStack}
         visiblePage={viewport.visiblePage}
         pageCount={viewport.pageCount}
@@ -518,11 +589,11 @@ export function PdfReaderPane({
                 activeHighlightId={selectedHighlightId}
                 searchRects={pageSearchInfo?.rects}
                 activeSearchRect={pageSearchInfo?.hasActiveHit}
-                onSelectHighlight={readOnly ? undefined : annotations.handleSelectHighlight}
+                onSelectHighlight={effectiveReadOnly ? undefined : annotations.handleSelectHighlight}
                 onActivateLink={(link, srcPage) => void viewport.handleActivatePdfLink(link, srcPage)}
-                onTextSelection={readOnly ? undefined : annotations.handleTextSelection}
-                onTouchSelectionChange={readOnly ? undefined : annotations.handleTouchSelectionChange}
-                disableSelection={readOnly || Boolean(annotations.highlightDraft)}
+                onTextSelection={effectiveReadOnly ? undefined : annotations.handleTextSelection}
+                onTouchSelectionChange={effectiveReadOnly ? undefined : annotations.handleTouchSelectionChange}
+                disableSelection={effectiveReadOnly || Boolean(annotations.highlightDraft)}
                 onPageTap={onPageTap ? () => onPageTap() : undefined}
                 onError={reportError}
               />
@@ -548,7 +619,7 @@ export function PdfReaderPane({
         </div>
       )}
 
-      {!readOnly && (
+      {!effectiveReadOnly && (
         <>
           <PdfQuickHighlightPill
             visible={!annotations.highlightDraft}
@@ -563,6 +634,11 @@ export function PdfReaderPane({
             onClearNativeSelection={annotations.clearNativeSelection}
             onOpenHighlightDraft={(captured) =>
               annotations.handleTextSelection(captured.pageIndex, captured.quotedText, captured.rects)
+            }
+            onQuickCreateCloze={
+              onCreateClozeFromHighlight
+                ? (captured) => void annotations.handleQuickCreateCloze(captured)
+                : undefined
             }
           />
 

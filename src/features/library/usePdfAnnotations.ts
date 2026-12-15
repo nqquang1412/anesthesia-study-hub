@@ -434,6 +434,65 @@ export function usePdfAnnotations({
     ],
   );
 
+  const handleQuickCreateCloze = useCallback(
+    async (target: { pageIndex: number; quotedText: string; rects: NormalizedRect[] }) => {
+      if (isSavingHighlight || !onCreateClozeFromHighlightRef.current) {
+        return;
+      }
+      setIsSavingHighlight(true);
+      setPaneError(null);
+      clearNativeSelection();
+      try {
+        const created = await ashApi.libraryCreateHighlight({
+          bookId,
+          pageIndex: target.pageIndex,
+          rects: target.rects,
+          colorKey: preferredColor,
+          quotedText: target.quotedText,
+          noteText: '',
+          termTags: [],
+        });
+        if (unmountedRef.current) {
+          return;
+        }
+        applyHighlightsList([...highlightsRef.current, created]);
+        recordHistory({ kind: 'highlight-create', highlight: created });
+        setSelectedHighlightId(created.id);
+        onSelectHighlightRef.current?.(created.id);
+        onCreateClozeFromHighlightRef.current?.({
+          highlightId: created.id,
+          bookId,
+          bookTitle,
+          pageIndex: created.pageIndex,
+          quotedText: created.quotedText,
+          noteText: created.noteText,
+        });
+      } catch (err) {
+        reportError(String(err));
+      } finally {
+        if (!unmountedRef.current) {
+          setIsSavingHighlight(false);
+        }
+      }
+    },
+    [
+      applyHighlightsList,
+      bookId,
+      bookTitle,
+      clearNativeSelection,
+      highlightsRef,
+      isSavingHighlight,
+      onCreateClozeFromHighlightRef,
+      onSelectHighlightRef,
+      preferredColor,
+      recordHistory,
+      reportError,
+      setPaneError,
+      setSelectedHighlightId,
+      unmountedRef,
+    ],
+  );
+
   const handleDeleteHighlight = useCallback(
     async (highlightId: string) => {
       if (isSavingHighlight) {
@@ -610,6 +669,7 @@ export function usePdfAnnotations({
     handleSaveHighlight,
     handleCreateClozeFromDraft,
     handleQuickCreateHighlight,
+    handleQuickCreateCloze,
     handleDeleteHighlight,
     handleSaveBookmark,
     handleRemoveBookmark,
