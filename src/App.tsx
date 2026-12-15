@@ -484,6 +484,7 @@ export function App() {
           initialSessionSeq={initialSessionSeq}
           initialLaunchPreset={launchPreset}
           onJumpToLibrary={handleJumpToLibrary}
+          onOpenFlashcard={handleOpenFlashcardFromPalette}
           onOpenLibrary={() => handleSelectSection('library')}
           onOpenSettings={handleOpenContentSettings}
           activeLibraryBookId={activeBook?.id ?? null}

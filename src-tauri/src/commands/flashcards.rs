@@ -7,7 +7,8 @@ use ash_core::flashcards::{
     FlashcardSourceKind, MAX_FLASHCARD_IMAGE_BYTES, UpdateFlashcardInput, create_deck,
     create_flashcard, delete_deck, delete_flashcard, ensure_default_deck, get_due_flashcard_queue,
     ingest_flashcard_image_bytes, ingest_flashcard_image_from_path, list_decks, list_flashcards,
-    review_flashcard, set_flashcard_suspended, update_deck, update_flashcard,
+    list_flashcards_by_question, review_flashcard, set_flashcard_suspended, update_deck,
+    update_flashcard,
 };
 use ash_core::knowledge::KnowledgeIndex;
 use ash_core::srs::{SrsCardRecord, SrsReviewOutcome};
@@ -347,6 +348,31 @@ pub async fn flashcard_list_cards(
     })
     .await
     .map_err(|e| format!("join flashcard_list_cards failed: {e}"))?
+}
+
+pub(crate) fn list_flashcards_by_question_blocking(
+    db_manager: &DbManager,
+    question_id: i64,
+) -> Result<Vec<FlashcardRecord>, String> {
+    db_manager.with_conn(|conn| {
+        list_flashcards_by_question(conn, question_id)
+            .map(|mut cards| {
+                cards.iter_mut().for_each(occlusion::redact);
+                cards
+            })
+            .map_err(|e| e.to_string())
+    })
+}
+
+#[tauri::command]
+pub async fn flashcard_list_by_question(
+    state: State<'_, AppState>,
+    question_id: i64,
+) -> Result<Vec<FlashcardRecord>, String> {
+    let db_manager = Arc::clone(&state.db_manager);
+    tokio::task::spawn_blocking(move || list_flashcards_by_question_blocking(&db_manager, question_id))
+        .await
+        .map_err(|e| format!("join flashcard_list_by_question failed: {e}"))?
 }
 
 #[tauri::command]
@@ -722,6 +748,7 @@ mod tests {
                 .lookup_term("Naloxone")
                 .is_empty()
         );
+        assert!(list_flashcards_by_question_blocking(&db_manager, 0).unwrap().is_empty());
     }
 
     #[test]

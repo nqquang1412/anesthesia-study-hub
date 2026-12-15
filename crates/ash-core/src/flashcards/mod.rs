@@ -14,6 +14,6 @@ pub use store::{
     FlashcardDeckRecord, FlashcardError, FlashcardImageRef, FlashcardRecord, FlashcardReviewItem,
     FlashcardSourceKind, TOMBSTONE_TTL_MS, UpdateFlashcardInput, create_deck, create_flashcard,
     delete_deck, delete_flashcard, ensure_default_deck, get_due_flashcard_queue, get_flashcard,
-    list_decks, list_flashcards, review_flashcard, set_flashcard_suspended, update_deck,
-    update_flashcard,
+    list_decks, list_flashcards, list_flashcards_by_question, review_flashcard,
+    set_flashcard_suspended, update_deck, update_flashcard,
 };

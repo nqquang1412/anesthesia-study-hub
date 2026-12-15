@@ -1,5 +1,7 @@
-import { BookOpen, Columns2 } from 'lucide-react';
-import type { MatchedTermSpan } from '../../lib/tauriApi';
+import { BookOpen, Columns2, ExternalLink, Layers } from 'lucide-react';
+import { useEffect, useState } from 'react';
+import type { FlashcardRecord, MatchedTermSpan } from '../../lib/tauriApi';
+import { parseClozeSegments } from '../flashcards/cloze';
 import { ClinicalText } from './ClinicalText';
 import {
   formatOptionLetter,
@@ -34,13 +36,32 @@ export interface WorkbenchExplanationPanelProps {
   pickedOrdinal: number | null;
   referenceSource: string | null;
   allowSidePopButton: boolean;
+  questionKey?: number | string | null;
+  linkedCards?: readonly FlashcardRecord[];
   selectedTerm: string | null;
   citationStatus: string | null;
   resolvingCitationSource: string | null;
   isResolvingCitation: boolean;
   onOpenInRightColumn: () => void;
+  onOpenCreateCard?: () => void;
+  onOpenLinkedCard?: (cardId: string) => void;
   onSelectTerm: (term: string) => void;
   onResolveCitation: (source: string) => void;
+}
+
+function renderCardPreview(card: FlashcardRecord) {
+  if (card.cardType === 'cloze' && card.clozeTemplate) {
+    return parseClozeSegments(card.clozeTemplate).map((seg, idx) =>
+      seg.kind === 'blank' ? (
+        <span key={idx} className="cloze-blank mx-0.5 py-0 text-[11px]">
+          {seg.answer}
+        </span>
+      ) : (
+        <span key={idx}>{seg.text}</span>
+      ),
+    );
+  }
+  return card.front;
 }
 
 export function WorkbenchExplanationPanel({
@@ -54,18 +75,35 @@ export function WorkbenchExplanationPanel({
   pickedOrdinal,
   referenceSource,
   allowSidePopButton,
+  questionKey,
+  linkedCards = [],
   selectedTerm,
   citationStatus,
   resolvingCitationSource,
   isResolvingCitation,
   onOpenInRightColumn,
+  onOpenCreateCard,
+  onOpenLinkedCard,
   onSelectTerm,
   onResolveCitation,
 }: WorkbenchExplanationPanelProps) {
+  const [showLinkedCards, setShowLinkedCards] = useState(false);
+
+  useEffect(() => {
+    setShowLinkedCards(false);
+  }, [questionKey]);
+
+  useEffect(() => {
+    if (linkedCards.length === 0) {
+      setShowLinkedCards(false);
+    }
+  }, [linkedCards.length]);
+
   const splitPoint = keyLearningPoint
     ? splitDiscrepancyNote(keyLearningPoint, keyLearningTermSpans)
     : null;
   const citationSources = referenceSource ? splitCitationSources(referenceSource) : [];
+  const emphasizedCreate = verdict?.isCorrect === false;
 
   return (
     <div className="explain-pane ash-paper-surface">
@@ -116,6 +154,81 @@ export function WorkbenchExplanationPanel({
           </button>
         )}
       </div>
+
+      {(onOpenCreateCard || linkedCards.length > 0) && (
+        <div className="explain-card-bar">
+          {onOpenCreateCard && (
+            <button
+              type="button"
+              data-testid="explain-create-card-btn"
+              onClick={onOpenCreateCard}
+              className={`${emphasizedCreate ? 'primary-btn' : 'secondary-btn'} min-h-12 px-3 text-xs md:h-8 md:min-h-8`}
+            >
+              <Layers size={14} aria-hidden="true" />
+              <span>{emphasizedCreate ? 'Tạo thẻ ghi nhớ' : 'Tạo thẻ'}</span>
+            </button>
+          )}
+          {linkedCards.length > 0 && (
+            <button
+              type="button"
+              data-testid="explain-linked-cards-toggle"
+              aria-expanded={showLinkedCards}
+              onClick={() => setShowLinkedCards((prev) => !prev)}
+              className={`ghost-btn min-h-12 px-3 text-xs md:h-8 md:min-h-8 ${showLinkedCards ? 'is-active' : ''}`}
+            >
+              <Layers size={13} aria-hidden="true" />
+              <span className="font-mono tabular-nums">Đã có {linkedCards.length} thẻ</span>
+            </button>
+          )}
+        </div>
+      )}
+
+      {showLinkedCards && linkedCards.length > 0 && (
+        <div
+          data-testid="explain-linked-cards-list"
+          className="flex max-h-56 flex-col gap-2 overflow-y-auto rounded-lg border p-2.5"
+          style={{
+            borderColor: 'var(--border-strong)',
+            backgroundColor: 'var(--bg-page)',
+          }}
+        >
+          {linkedCards.map((card) => (
+            <div
+              key={card.id}
+              className="flex flex-wrap items-center justify-between gap-2 rounded-lg border px-2.5 py-2"
+              style={{
+                borderColor: 'var(--border)',
+                backgroundColor: 'var(--bg-card)',
+              }}
+            >
+              <div className="min-w-0 flex-1">
+                <div className="flex flex-wrap items-center gap-1.5 text-[11px]" style={{ color: 'var(--text-muted)' }}>
+                  <span
+                    className="rounded px-1.5 py-0.5 font-medium"
+                    style={{ backgroundColor: 'var(--bg-recessed)', color: 'var(--text-secondary)' }}
+                  >
+                    {card.cardType === 'cloze' ? 'Cloze' : 'Cơ bản'}
+                  </span>
+                  <span className="truncate">{card.deckName}</span>
+                </div>
+                <p className="reading-copy m-0 mt-1 line-clamp-2 text-xs" style={{ color: 'var(--text-primary)' }}>
+                  {renderCardPreview(card)}
+                </p>
+              </div>
+              {onOpenLinkedCard && (
+                <button
+                  type="button"
+                  onClick={() => onOpenLinkedCard(card.id)}
+                  className="ghost-btn min-h-12 shrink-0 px-2.5 text-xs md:h-8 md:min-h-8"
+                >
+                  <ExternalLink size={12} aria-hidden="true" />
+                  <span>Mở thẻ</span>
+                </button>
+              )}
+            </div>
+          ))}
+        </div>
+      )}
 
       {attendingTip && (
         <div className="explain-takeaway">

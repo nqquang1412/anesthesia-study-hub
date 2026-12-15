@@ -400,6 +400,7 @@ pub fn run() {
             commands::flashcards::flashcard_update_deck,
             commands::flashcards::flashcard_delete_deck,
             commands::flashcards::flashcard_list_cards,
+            commands::flashcards::flashcard_list_by_question,
             commands::flashcards::flashcard_create_card,
             commands::flashcards::flashcard_update_card,
             commands::flashcards::flashcard_delete_card,

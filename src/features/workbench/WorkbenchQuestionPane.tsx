@@ -1,7 +1,7 @@
 import { Component, createRef, useState } from 'react';
 import { ArrowLeft, Check, Flag, Lock, Play, X } from 'lucide-react';
 import type { ReactNode, RefObject } from 'react';
-import type { QBankPreviewDetail, StudySessionStateDto } from '../../lib/tauriApi';
+import type { FlashcardRecord, QBankPreviewDetail, StudySessionStateDto } from '../../lib/tauriApi';
 import { InlineClozeDrawer, type InlineClozeSeed } from '../flashcards/InlineClozeDrawer';
 import { BedsideVitalsBar } from './BedsideVitalsBar';
 import { ClinicalText } from './ClinicalText';
@@ -111,6 +111,7 @@ export interface WorkbenchQuestionPaneProps {
   resolvingCitationSource: string | null;
   isResolvingCitation: boolean;
   inlineClozeSeed: InlineClozeSeed | null;
+  linkedCards?: readonly FlashcardRecord[];
   onJumpSessionOrdinal: (ordinal: number) => void;
   onPauseOrResumeTutor: () => void;
   onPickSessionOption: (optionOrdinal: number) => void;
@@ -120,7 +121,10 @@ export interface WorkbenchQuestionPaneProps {
   onSelectTerm: (term: string) => void;
   onResolveCitation: (source: string) => void;
   onOpenExplanationInRightColumn: () => void;
+  onOpenCreateCard?: () => void;
+  onOpenLinkedCard?: (cardId: string) => void;
   onCloseInlineCloze: () => void;
+  onSavedInlineCard?: (card: FlashcardRecord) => void;
   splitRightPane: ReactNode;
 }
 
@@ -155,6 +159,7 @@ export function WorkbenchQuestionPane({
   resolvingCitationSource,
   isResolvingCitation,
   inlineClozeSeed,
+  linkedCards = [],
   onJumpSessionOrdinal,
   onPauseOrResumeTutor,
   onPickSessionOption,
@@ -164,7 +169,10 @@ export function WorkbenchQuestionPane({
   onSelectTerm,
   onResolveCitation,
   onOpenExplanationInRightColumn,
+  onOpenCreateCard,
+  onOpenLinkedCard,
   onCloseInlineCloze,
+  onSavedInlineCard,
   splitRightPane,
 }: WorkbenchQuestionPaneProps) {
   const [foldedCase, setFoldedCase] = useState<string | null>(null);
@@ -436,11 +444,15 @@ export function WorkbenchQuestionPane({
                         pickedOrdinal={selectedOptionOrdinal}
                         referenceSource={activeItem.referenceSource}
                         allowSidePopButton={isDesktop && isWideSplit}
+                        questionKey={`session:${activeItem.questionId}`}
+                        linkedCards={isStrictExam ? [] : linkedCards}
                         selectedTerm={selectedTerm}
                         citationStatus={citationStatus}
                         resolvingCitationSource={resolvingCitationSource}
                         isResolvingCitation={isResolvingCitation}
                         onOpenInRightColumn={onOpenExplanationInRightColumn}
+                        onOpenCreateCard={!isStrictExam ? onOpenCreateCard : undefined}
+                        onOpenLinkedCard={!isStrictExam ? onOpenLinkedCard : undefined}
                         onSelectTerm={onSelectTerm}
                         onResolveCitation={onResolveCitation}
                       />
@@ -559,11 +571,15 @@ export function WorkbenchQuestionPane({
                         pickedOrdinal={previewPickedOrdinal}
                         referenceSource={previewDetail.referenceSource}
                         allowSidePopButton={isDesktop && isWideSplit}
+                        questionKey={`preview:${previewDetail.questionId}`}
+                        linkedCards={linkedCards}
                         selectedTerm={selectedTerm}
                         citationStatus={citationStatus}
                         resolvingCitationSource={resolvingCitationSource}
                         isResolvingCitation={isResolvingCitation}
                         onOpenInRightColumn={onOpenExplanationInRightColumn}
+                        onOpenCreateCard={onOpenCreateCard}
+                        onOpenLinkedCard={onOpenLinkedCard}
                         onSelectTerm={onSelectTerm}
                         onResolveCitation={onResolveCitation}
                       />
@@ -586,6 +602,7 @@ export function WorkbenchQuestionPane({
                   seed={inlineClozeSeed}
                   compact={!isDesktop}
                   onClose={onCloseInlineCloze}
+                  onSaved={onSavedInlineCard}
                 />
               </div>
             )}

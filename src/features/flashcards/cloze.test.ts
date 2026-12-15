@@ -2,6 +2,9 @@ import { describe, expect, it } from 'vitest';
 import {
   hasValidClozeMarkup,
   parseClozeSegments,
+  toggleClozeTokenAt,
+  tokenizeClozeInteractive,
+  unwrapClozeBlankAt,
   wrapSelectionAsCloze,
 } from './cloze';
 
@@ -76,5 +79,47 @@ describe('hasValidClozeMarkup', () => {
     expect(hasValidClozeMarkup('{{c1::chưa đóng')).toBe(false);
     expect(hasValidClozeMarkup('{{c1::{{c2::lồng}}}}')).toBe(false);
     expect(hasValidClozeMarkup('{{c1::hợp lệ}} nhưng {{c0::lỗi}}')).toBe(false);
+  });
+});
+
+describe('tokenizeClozeInteractive & toggleClozeTokenAt', () => {
+  it('tokenizes_vietnamese_words_dosages_ions_and_existing_blanks_preserving_offsets', () => {
+    const template = 'Bolus {{c1::Dantrolene}} 2,5 mg/kg, theo dõi EtCO₂ và K+.';
+    const tokens = tokenizeClozeInteractive(template);
+    const wordsAndBlanks = tokens.filter((t) => t.kind !== 'other');
+
+    expect(wordsAndBlanks.map((t) => [t.kind, t.answer ?? t.text])).toEqual([
+      ['word', 'Bolus'],
+      ['blank', 'Dantrolene'],
+      ['word', '2,5'],
+      ['word', 'mg/kg'],
+      ['word', 'theo'],
+      ['word', 'dõi'],
+      ['word', 'EtCO₂'],
+      ['word', 'và'],
+      ['word', 'K+'],
+    ]);
+    for (const tok of tokens) {
+      expect(template.slice(tok.start, tok.end)).toBe(tok.text);
+    }
+  });
+
+  it('toggles_word_to_cloze_and_unwraps_blank_cleanly', () => {
+    const base = 'Bolus Lipid Emulsion 20% tĩnh mạch.';
+    const t0 = tokenizeClozeInteractive(base);
+    const lipid = t0.find((t) => t.text === 'Lipid')!;
+    const s1 = toggleClozeTokenAt(base, lipid.start, lipid.end);
+    expect(s1).toBe('Bolus {{c1::Lipid}} Emulsion 20% tĩnh mạch.');
+
+    const t1 = tokenizeClozeInteractive(s1);
+    const pct = t1.find((t) => t.text === '20%')!;
+    const s2 = toggleClozeTokenAt(s1, pct.start, pct.end);
+    expect(s2).toBe('Bolus {{c1::Lipid}} Emulsion {{c2::20%}} tĩnh mạch.');
+
+    const t2 = tokenizeClozeInteractive(s2);
+    const blank1 = t2.find((t) => t.kind === 'blank' && t.answer === 'Lipid')!;
+    const s3 = toggleClozeTokenAt(s2, blank1.start, blank1.end);
+    expect(s3).toBe('Bolus Lipid Emulsion {{c2::20%}} tĩnh mạch.');
+    expect(unwrapClozeBlankAt(s3, 99, 100)).toBe(s3);
   });
 });
