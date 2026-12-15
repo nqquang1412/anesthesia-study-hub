@@ -45,6 +45,16 @@ export function PdfSearchBar({
     return null;
   }
 
+  // Let the shared :disabled palette apply when navigation is unavailable.
+  const canStep = searchHits.length > 0;
+  const stepStyle = canStep
+    ? {
+        backgroundColor: 'var(--bg-card)',
+        borderColor: 'var(--border)',
+        color: 'var(--text-primary)',
+      }
+    : undefined;
+
   return (
     <div
       className="pdf-search-bar flex flex-col gap-2 border-b px-4 py-2"
@@ -94,29 +104,21 @@ export function PdfSearchBar({
         <div className="flex items-center gap-1">
           <button
             type="button"
-            disabled={searchHits.length === 0}
+            disabled={!canStep}
             onClick={() => onStepHit(-1)}
             aria-label="Kết quả trước"
-            className="inline-flex min-h-12 min-w-12 items-center justify-center rounded-lg border disabled:opacity-40 md:min-h-9 md:min-w-9"
-            style={{
-              backgroundColor: 'var(--bg-card)',
-              borderColor: 'var(--border)',
-              color: 'var(--text-primary)',
-            }}
+            className="inline-flex min-h-12 min-w-12 items-center justify-center rounded-lg border md:min-h-9 md:min-w-9"
+            style={stepStyle}
           >
             <ChevronUp size={15} aria-hidden="true" />
           </button>
           <button
             type="button"
-            disabled={searchHits.length === 0}
+            disabled={!canStep}
             onClick={() => onStepHit(1)}
             aria-label="Kết quả tiếp theo"
-            className="inline-flex min-h-12 min-w-12 items-center justify-center rounded-lg border disabled:opacity-40 md:min-h-9 md:min-w-9"
-            style={{
-              backgroundColor: 'var(--bg-card)',
-              borderColor: 'var(--border)',
-              color: 'var(--text-primary)',
-            }}
+            className="inline-flex min-h-12 min-w-12 items-center justify-center rounded-lg border md:min-h-9 md:min-w-9"
+            style={stepStyle}
           >
             <ChevronDown size={15} aria-hidden="true" />
           </button>
