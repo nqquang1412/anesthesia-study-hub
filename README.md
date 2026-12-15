@@ -4,9 +4,17 @@
 >
 > **Nguyên tắc `non-CDS`:** Ứng dụng chỉ phục vụ học tập và ôn thi y khoa cá nhân, **không** thay thế phác đồ điều trị hay hỗ trợ quyết định lâm sàng trực tiếp trên bệnh nhân.
 
-- **Phiên bản phát hành hiện tại:** [`v0.2.1`](https://github.com/jimmyngo1412-sv/anesthesia-study-hub-rs/releases/tag/v0.2.1) (`UI v2.1`, Android `versionCode 2001`)
-- **Quản lý công việc & tiến độ duy nhất:** [GitHub Issues](https://github.com/jimmyngo1412-sv/anesthesia-study-hub-rs/issues) · [Project `ASH RS — Development`](https://github.com/users/jimmyngo1412-sv/projects/1) · [Milestone #1](https://github.com/jimmyngo1412-sv/anesthesia-study-hub-rs/milestone/1)
+- **Bản nền:** `v0.2.1` (UI v2.1, Android `versionCode 2001`). Đây là kho thử nghiệm riêng, không phải kênh phát hành.
+- **Theo dõi thử nghiệm:** [Việc cần làm](./TODO.md) · [Issues](https://github.com/nqquanggmhs-boop/anesthesia-study-hub-rs-dots/issues) · [Pull requests](https://github.com/nqquanggmhs-boop/anesthesia-study-hub-rs-dots/pulls) · [Lịch sử thay đổi](./CHANGELOG.md).
 - **Ngôn ngữ quy ước (`PO-20`):** Tài liệu và giao diện dùng **tiếng Việt**, giữ nguyên thuật ngữ y khoa và định danh kỹ thuật tiếng Anh (`FSRS-5`, `PDFium`, `SAF`, `OAuth`, `non-CDS`, `Telex`/`VNI`).
+
+## Làm việc trong kho thử nghiệm
+
+Chỉ dùng `nqquanggmhs-boop/anesthesia-study-hub-rs-dots`. Trước khi ghi, kiểm tra `git remote -v` và đích của PR. Nếu không đúng kho này, dừng lại. Các liên kết phát hành và hồ sơ cũ chỉ dùng để đối chiếu.
+
+1. Mở Issue mô tả vấn đề, cách tái hiện và điều kiện đạt. Tách một nhánh từ `main` của kho này cho mỗi thay đổi có thể kiểm tra và hoàn tác riêng.
+2. Tạo PR theo [mẫu](./.github/PULL_REQUEST_TEMPLATE.md), liên kết Issue và ghi rõ kết quả kiểm tra trên commit mới nhất. Tách kết quả chạy trên cloud khỏi kết quả trên thiết bị thật.
+3. Chỉ gộp khi CI cần thiết đã đạt, người phụ trách đã duyệt đúng commit sau kiểm tra độc lập và chủ dự án (PO) đã chấp thuận. Nếu sửa thêm, kiểm tra và duyệt lại. Không tự duyệt PR của mình.
 
 ---
 
@@ -65,7 +73,7 @@ npm run build
 
 ## Bản đồ Hệ thống Tài liệu
 
-Dự án áp dụng mô hình **8 tài liệu sống** tinh gọn kết hợp GitHub Issues/Projects làm nguồn quản lý tiến độ duy nhất, đồng thời bảo toàn nguyên vị trí các hồ sơ thiết kế và bằng chứng lịch sử:
+Tám tài liệu dưới đây mô tả ứng dụng và lịch sử phát triển. Trong kho thử nghiệm, Issues là nơi ghi nhận trạng thái công việc; [TODO.md](./TODO.md) chỉ liệt kê các bước nghiệm thu.
 
 | Tài liệu | Vai trò | Liên kết |
 | :--- | :--- | :--- |
