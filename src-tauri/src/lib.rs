@@ -1,3 +1,4 @@
+mod qbank_pin;
 pub mod commands;
 pub mod platform;
 pub mod protocols;
@@ -311,6 +312,8 @@ pub fn run() {
             commands::spike::spike_close_book,
             commands::spike::spike_pick_and_import_pdf,
             commands::spike::spike_seal_unseal_self_check,
+            commands::slice1::gmhs_builtin_qbank_info,
+            commands::slice1::gmhs_import_builtin_qbank,
             commands::slice1::qbank_import_gmhs_zip,
             commands::slice1::qbank_pick_gmhs_zip_windows,
             commands::slice1::qbank_pick_and_import_gmhs_zip_android,

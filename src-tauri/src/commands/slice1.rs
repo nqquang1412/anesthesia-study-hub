@@ -1,6 +1,7 @@
 use crate::commands::ScopedDirFileCleanupGuard;
 use crate::commands::spike::{AppState, DbManager};
 use crate::protocols::ashmedia::MediaTileCache;
+use crate::qbank_pin::{PRIVATE_LEN, PRIVATE_SHA256};
 use ash_core::backup::{
     AutoBackupOutcome, BackupEntrySummary, BackupError, BackupOptions, create_backup_zip,
     ensure_daily_auto_backup_with_snapshot, list_verified_backups, prune_verified_backups,
@@ -9,7 +10,10 @@ use ash_core::backup::{
 use ash_core::db::FtsSearchHit;
 use ash_core::knowledge::KnowledgeIndex;
 use ash_core::library::PdfEngine;
-use ash_core::qbank::{ImportSummary, QBankStats, import_gmhs_zip, query_qbank_stats};
+use ash_core::qbank::builtin::{BuiltinCatalog, BuiltinQbank, BuiltinStatus};
+use ash_core::qbank::{
+    ImportSummary, QBankImportError, QBankStats, import_gmhs_zip, query_qbank_stats,
+};
 use ash_core::svg::AshSvgRenderer;
 use ash_storage::StorageLayout;
 use serde::Serialize;
@@ -145,6 +149,103 @@ pub fn run_windows_dpapi_self_check(layout: &StorageLayout) -> Result<String, St
         (Err(err), Ok(())) => Err(err),
         (Err(err), Err(cleanup_err)) => Err(format!("{err}; {cleanup_err}")),
     }
+}
+
+#[cfg(feature = "private-qa-qbank")]
+const BUILTIN: Option<&[u8]> = Some(include_bytes!(concat!(
+    env!("OUT_DIR"),
+    "/private-qbank.bin"
+)));
+#[cfg(not(feature = "private-qa-qbank"))]
+const BUILTIN: Option<&[u8]> = None;
+
+const BUILTIN_QUESTIONS: usize = 6_741;
+static BUILTIN_CATALOG: std::sync::OnceLock<Result<BuiltinCatalog, ()>> =
+    std::sync::OnceLock::new();
+// Bound the peak memory of concurrent renderer requests to one decoded package.
+static BUILTIN_JOB: Mutex<()> = Mutex::new(());
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct BuiltinInfo {
+    status: &'static str,
+    question_count: usize,
+    sha256: Option<&'static str>,
+}
+
+fn verify_builtin(bytes: &[u8], renderer: &AshSvgRenderer) -> Result<BuiltinQbank, ()> {
+    BuiltinQbank::verify(
+        bytes,
+        PRIVATE_LEN,
+        PRIVATE_SHA256,
+        BUILTIN_QUESTIONS,
+        renderer,
+    )
+    .map_err(|_| ())
+}
+
+#[tauri::command]
+pub async fn gmhs_builtin_qbank_info(state: State<'_, AppState>) -> Result<BuiltinInfo, String> {
+    let Some(bytes) = BUILTIN else {
+        return Ok(BuiltinInfo {
+            status: "unavailable",
+            question_count: 0,
+            sha256: None,
+        });
+    };
+    let db = Arc::clone(&state.db_manager);
+    let renderer = Arc::clone(&state.svg_renderer);
+    tokio::task::spawn_blocking(move || {
+        let _job = BUILTIN_JOB.lock().map_err(|_| "builtin_failed")?;
+        // Cache the identity, never the decoded content or mutable database status.
+        let catalog = BUILTIN_CATALOG
+            .get_or_init(|| verify_builtin(bytes, &renderer).map(|bank| bank.catalog()))
+            .as_ref()
+            .map_err(|_| "builtin_invalid")?;
+        let status = db
+            .with_conn(|conn| catalog.status(conn).map_err(|_| String::new()))
+            .map_err(|_| "builtin_failed")?;
+        Ok(BuiltinInfo {
+            status: match status {
+                BuiltinStatus::Available => "available",
+                BuiltinStatus::Installed => "installed",
+                BuiltinStatus::Conflict => "conflict",
+            },
+            question_count: BUILTIN_QUESTIONS,
+            sha256: Some(PRIVATE_SHA256),
+        })
+    })
+    .await
+    .map_err(|_| "builtin_failed")?
+}
+
+#[tauri::command]
+pub async fn gmhs_import_builtin_qbank(
+    state: State<'_, AppState>,
+) -> Result<ImportSummary, String> {
+    let bytes = BUILTIN.ok_or("builtin_unavailable")?;
+    let db = Arc::clone(&state.db_manager);
+    let layout = state.storage_layout.clone();
+    let renderer = Arc::clone(&state.svg_renderer);
+    tokio::task::spawn_blocking(move || {
+        let _job = BUILTIN_JOB.lock().map_err(|_| "builtin_failed")?;
+        let bank = verify_builtin(bytes, &renderer).map_err(|_| "builtin_invalid")?;
+        let now = super::current_epoch_ms().map_err(|_| "builtin_failed")?;
+        let result = db
+            .with_conn_mut(|conn| Ok(bank.install(conn, &layout, now)))
+            .map_err(|_| "builtin_failed")?;
+        result.map_err(|err| {
+            match err {
+                QBankImportError::AlreadyInstalled => "builtin_installed",
+                QBankImportError::EditionConflict(_)
+                | QBankImportError::EditionDowngrade { .. } => "builtin_conflict",
+                _ => "builtin_failed",
+            }
+            .to_owned()
+        })
+    })
+    .await
+    .map_err(|_| "builtin_failed")?
 }
 
 #[tauri::command]

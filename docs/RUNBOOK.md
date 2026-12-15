@@ -113,6 +113,19 @@ gitleaks git --redact --no-banner
 > [!CAUTION]
 > **Bẫy `tauri/custom-protocol`:** Luôn chạy `npm run build` trước và truyền `--features tauri/custom-protocol` nếu build Rust thủ công cho Android; thiếu cờ này sẽ làm `libash_app.so` tìm `http://localhost:1420/` thay vì gói `dist/` ngoại tuyến.
 
+### 3.2.1 Gói QBank chỉ dành cho QA riêng (#50)
+
+Bản thường không có gói. Chỉ dùng bản sao mã nguồn dành riêng cho QA, không có cấu hình OAuth hay khóa phát hành. Đặt đúng ZIP tương thích ngoài kho mã, truyền đường dẫn tuyệt đối cục bộ. Cả ZIP và hồ sơ thử phải nằm ngoài kho, trên ổ cục bộ, không dùng liên kết hoặc thư mục mạng. Windows yêu cầu thư mục hồ sơ **đã tồn tại và trống**; Android từ chối bản sao có `keystore.properties` ngay trước khi dựng, yêu cầu dự án `w4qa` với chứng chỉ debug như mục 3.2. Ví dụ PowerShell, chạy riêng cho từng nền tảng:
+
+```powershell
+.\scripts\package-windows-portable.ps1 -Build -ProjectRoot 'D:\ASH-QA\empty' -PrivateQbankZip 'D:\ASH-QA\bank.zip'
+.\scripts\build-android-release.ps1 -Qa -PrivateQbankZip 'D:\ASH-QA\bank.zip'
+```
+
+Chỉ tính là bản thử riêng khi lệnh thành công và đã kiểm chứng trên máy. Không nới giới hạn APK ARM64 24 MiB: nếu vượt, dùng bản QA thường và nhập ZIP thủ công. Trình biên dịch kiểm kích thước/SHA-256, nhúng bản sao vào EXE hoặc `libash_app.so`, không mã hóa. **Giữ riêng** ZIP, `target/private-qa-qbank/`, thư mục Android sinh tự động, hồ sơ thử và mọi bản cài tạo ra; không dùng CI, không tái sử dụng workspace này để phát hành. Windows đặt EXE trong `private-qa-app` tại hồ sơ thử.
+
+Nghiệm thu sau khi có UI: ngoại tuyến, mở Cài đặt → Học liệu không tự nạp; chủ động nạp phải có 6.741 câu và 48 SVG. Làm một câu, mở lại và kiểm tra đã cài, lịch ôn cùng lượt trả lời không đổi. Bản khác của cùng nguồn phải bị chặn; không ghi đè hay thay đổi tiến độ. Kiểm tra thêm bản thường không có lựa chọn này nhưng vẫn nhập tệp được.
+
 ### 3.3 Cổng xác minh phát hành bắt buộc
 ```powershell
 . .\scripts\dev-env.ps1
