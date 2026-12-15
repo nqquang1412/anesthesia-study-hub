@@ -105,12 +105,20 @@ pub fn read_and_verify_gmhs_zip(
     (&file)
         .take((MAX_ARCHIVE_BYTES + 1) as u64)
         .read_to_end(&mut archive_bytes)?;
+    verify_gmhs_bytes(&archive_bytes, renderer)
+}
+
+/// The same bounded parser for disk files and immutable, application-owned bytes.
+pub(super) fn verify_gmhs_bytes(
+    archive_bytes: &[u8],
+    renderer: &AshSvgRenderer,
+) -> Result<VerifiedGmhsArchive, QBankImportError> {
     if archive_bytes.len() < MIN_ARCHIVE_BYTES || archive_bytes.len() > MAX_ARCHIVE_BYTES {
         return Err(QBankImportError::InvalidArchive("archive_size"));
     }
 
-    let archive_sha256 = sha256_bytes_hex(&archive_bytes);
-    let mut archive = ZipArchive::new(Cursor::new(&archive_bytes))
+    let archive_sha256 = sha256_bytes_hex(archive_bytes);
+    let mut archive = ZipArchive::new(Cursor::new(archive_bytes))
         .map_err(|_| QBankImportError::InvalidArchive("invalid_zip"))?;
     if !archive.comment().is_empty() {
         return Err(QBankImportError::InvalidArchive("archive_comment"));

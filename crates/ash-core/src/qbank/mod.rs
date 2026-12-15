@@ -1,3 +1,4 @@
+pub mod builtin;
 pub mod canonical_json;
 pub mod gmhs_payload;
 pub mod gmhs_zip;
@@ -43,6 +44,8 @@ pub enum QBankImportError {
     InvalidPayload(&'static str),
     #[error("invalid SVG asset in GMHS archive: {0}")]
     InvalidSvg(String),
+    #[error("GMHS package is already installed")]
+    AlreadyInstalled,
     #[error("GMHS catalog edition conflict: {0}")]
     EditionConflict(String),
     #[error("GMHS catalog edition downgrade: latest {latest}, candidate {candidate}")]
