@@ -24,7 +24,7 @@ fn stage_qbank(manifest: &std::path::Path) {
         .canonicalize()
         .unwrap();
     assert!(
-        out.starts_with(root.join("target/private-qa-qbank")),
+        out.starts_with(root.join("target").join("private-qa-qbank")),
         "Expected isolated private QA target"
     );
     match std::env::var("CARGO_CFG_TARGET_OS").as_deref() {
@@ -153,7 +153,12 @@ fn main() {
 
         if src_dll.is_file()
             && let Some(out_dir) = std::env::var_os("OUT_DIR")
-            && let Some(profile_dir) = PathBuf::from(out_dir).ancestors().nth(3)
+            // Cargo may use either build/<pkg>-<hash>/out or
+            // build/<pkg>/<hash>/out. Find the profile, not a fixed depth.
+            && let Some(profile_dir) = PathBuf::from(out_dir)
+                .ancestors()
+                .find(|p| p.file_name().is_some_and(|name| name == "build"))
+                .and_then(std::path::Path::parent)
         {
             let dst_dll = profile_dir.join("pdfium.dll");
             let needs_copy = match (std::fs::metadata(&src_dll), std::fs::metadata(&dst_dll)) {
