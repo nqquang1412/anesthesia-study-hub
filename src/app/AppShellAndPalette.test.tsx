@@ -689,13 +689,15 @@ describe('AppShell', () => {
 describe('CommandPalette', () => {
   const openPalette = async () => {
     const onClose = vi.fn();
+    const onOpenBook = vi.fn();
+    const onSelectSection = vi.fn();
     await act(async () => {
       root!.render(
         <CommandPalette
           isOpen={true}
           onClose={onClose}
-          onSelectSection={vi.fn()}
-          onOpenBook={vi.fn()}
+          onSelectSection={onSelectSection}
+          onOpenBook={onOpenBook}
           onOpenQuestion={vi.fn()}
           onOpenFlashcard={vi.fn()}
           onToggleTheme={vi.fn()}
@@ -706,7 +708,7 @@ describe('CommandPalette', () => {
       );
     });
 
-    return { input: container!.querySelector<HTMLInputElement>('#cmdSearchInput')!, onClose };
+    return { input: container!.querySelector<HTMLInputElement>('#cmdSearchInput')!, onClose, onOpenBook, onSelectSection };
   };
 
   async function typeQuery(input: HTMLInputElement, query: string) {
@@ -715,6 +717,120 @@ describe('CommandPalette', () => {
       input.dispatchEvent(new Event('input', { bubbles: true }));
     });
   }
+
+  async function press(input: HTMLInputElement, key: string, init: KeyboardEventInit = {}) {
+    await act(async () => {
+      input.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true, ...init }));
+    });
+  }
+
+  function selected(input: HTMLInputElement) {
+    const option = container!.querySelectorAll('.cmd-row[aria-selected=true]');
+    expect(option).toHaveLength(1);
+    expect(input.getAttribute('aria-activedescendant')).toBe(option[0].id);
+    return option[0];
+  }
+
+  function sampleBook(id: string) {
+    return {
+      id, title: 'Sổ học tập mẫu', authors: id, citationAliases: [], pageLabelOffset: 0,
+      fileRelPath: id + '.pdf', fileSha256: 'a'.repeat(64), pageCount: 10, fileSizeBytes: 0,
+      lastOpenedMs: null, createdMs: 0, updatedMs: 0,
+    };
+  }
+
+  it.each(['sách trước', 'FTS trước', 'cùng lúc'])('giữ lệnh đang chọn khi nhận %s', async (order) => {
+    vi.useFakeTimers();
+    let books!: () => void;
+    let fts!: () => void;
+    mockedApi.libraryListBooks.mockImplementationOnce(() => new Promise(resolve => {
+      books = () => resolve([sampleBook('a'), sampleBook('b')]);
+    }));
+    mockedApi.qbankSearchFts.mockImplementationOnce(() => new Promise(resolve => {
+      fts = () => resolve([{
+        entity_kind: 'qbank_question', entity_id: '42', title_nfc: 'Bài học', snippet: '', rank: 1,
+      }]);
+    }));
+
+    const { input, onClose, onOpenBook, onSelectSection } = await openPalette();
+    await typeQuery(input, 'học');
+    await act(async () => { vi.advanceTimersByTime(150); });
+    await press(input, 'ArrowDown');
+    const target = selected(input);
+    expect(target.textContent).toContain('Luyện câu hỏi');
+    const scroll = vi.fn();
+    Object.defineProperty(target, 'scrollIntoView', { value: scroll });
+    if (order === 'cùng lúc') {
+      await act(async () => { books(); fts(); });
+    } else {
+      const [first, last] = order === 'sách trước' ? [books, fts] : [fts, books];
+      await act(async () => first());
+      expect(selected(input)).toBe(target);
+      await act(async () => last());
+    }
+    expect(selected(input)).toBe(target);
+    expect(scroll).toHaveBeenCalledWith({ block: 'nearest' });
+    await press(input, 'Enter', { isComposing: true });
+    await press(input, 'Enter', { keyCode: 229 });
+    expect(onClose).not.toHaveBeenCalled();
+    await press(input, 'Enter');
+    expect(onSelectSection.mock.calls).toEqual([['workbench']]);
+    expect(onOpenBook).not.toHaveBeenCalled();
+    expect(onClose).toHaveBeenCalledTimes(1);
+  });
+
+  it('giữ đúng ID khi sách trùng tên từ FTS đổi thứ tự mà số dòng không đổi', async () => {
+    vi.useFakeTimers();
+    let finish!: () => void;
+    mockedApi.libraryListBooks.mockImplementationOnce(() => new Promise(resolve => {
+      finish = () => resolve([sampleBook('a'), sampleBook('b')]);
+    }));
+    mockedApi.qbankSearchFts.mockResolvedValueOnce(['b', 'a'].map(id => ({
+      entity_kind: 'library_book', entity_id: id, title_nfc: 'Sổ học tập mẫu', snippet: '', rank: 1,
+    })));
+    const { input, onOpenBook } = await openPalette();
+    await typeQuery(input, 'mẫu');
+    await act(async () => { vi.advanceTimersByTime(150); });
+    const rows = () => container!.querySelectorAll<HTMLButtonElement>('.cmd-row');
+    expect(rows()).toHaveLength(2);
+    const target = rows()[1];
+    await act(async () => { target.focus(); input.focus(); });
+    expect(selected(input)).toBe(target);
+    await act(async () => finish());
+    expect(rows()).toHaveLength(2);
+    expect(selected(input)).toBe(rows()[0]);
+    await press(input, 'Enter');
+    expect(onOpenBook.mock.calls).toEqual([['a']]);
+  });
+
+  it('mất mục sau khi thử lại thì chờ chọn lại; gõ hoặc xóa truy vấn đặt lại mặc định', async () => {
+    vi.useFakeTimers();
+    mockedApi.libraryListBooks.mockRejectedValueOnce('lỗi đọc').mockResolvedValueOnce([]);
+    mockedApi.qbankSearchFts.mockResolvedValueOnce([{
+      entity_kind: 'flashcard', entity_id: 'tmp', title_nfc: 'Bài học', snippet: '', rank: 1,
+    }]).mockResolvedValueOnce([]);
+    const { input, onClose } = await openPalette();
+    await typeQuery(input, 'học');
+    await act(async () => { vi.advanceTimersByTime(150); });
+    const card = container!.querySelector<HTMLButtonElement>('.cmd-row')!;
+    await act(async () => { card.focus(); input.focus(); });
+    expect(selected(input).textContent).toContain('Bài học');
+    await clickButton('.cmd-error button');
+    await act(async () => { vi.advanceTimersByTime(150); });
+    expect(input.hasAttribute('aria-activedescendant')).toBe(false);
+    expect(container!.querySelector('.cmd-row[aria-selected=true]')).toBeNull();
+    expect(container!.textContent).not.toContain('Enter để mở');
+    await press(input, 'Enter');
+    expect(onClose).not.toHaveBeenCalled();
+    await press(input, 'ArrowUp');
+    expect(selected(input)).toBe(container!.querySelector('.cmd-row:last-child'));
+    await press(input, 'ArrowDown');
+    expect(selected(input)).toBe(container!.querySelector('.cmd-row'));
+    await typeQuery(input, 'serif');
+    expect(selected(input).textContent).toContain('Chuyển sang chữ có chân');
+    await clickButton('[aria-label="Xóa truy vấn"]');
+    expect(selected(input).textContent).toContain('Tổng quan học tập');
+  });
 
   it.each(['co chan', 'khong chan', 'sans', 'serif'])('tìm phông bằng “%s” nhưng hiển thị tiếng Việt', async (query) => {
     vi.useFakeTimers();
