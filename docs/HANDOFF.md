@@ -1,17 +1,21 @@
 # Handoff Sống — Anesthesia Study Hub RS
 
-> **Nguồn quản lý tiến độ duy nhất:** [GitHub Issues](https://github.com/jimmyngo1412-sv/anesthesia-study-hub-rs/issues) · [Project `ASH RS — Development`](https://github.com/users/jimmyngo1412-sv/projects/1) · [Milestone #1](https://github.com/jimmyngo1412-sv/anesthesia-study-hub-rs/milestone/1)
+> **Theo dõi công việc:** [Issues của Dots](https://github.com/nqquanggmhs-boop/anesthesia-study-hub-rs-dots/issues) là nơi duy nhất cập nhật tiến độ. [TODO.md](../TODO.md) là danh sách kiểm tra cho từng PR.
+>
 > **Lưu ý quy ước (`PO-20`):** Tài liệu bàn giao ngắn gọn (`< 80` dòng). Không sao chép TODO hay nhật ký dài dòng vào đây; xem chi tiết kỹ thuật tại hệ thống `8` tài liệu sống hoặc kho tài liệu lịch sử bên dưới.
 
 ## 1. Release Baseline & Cách Đọc `HEAD` Thực tế
+> Các liên kết phát hành và hồ sơ kế thừa chỉ dùng để đối chiếu lịch sử. Không ghi vào kho gốc hoặc đồng bộ hai kho.
+
 - **Release baseline gần nhất:** [`v0.2.1`](https://github.com/jimmyngo1412-sv/anesthesia-study-hub-rs/releases/tag/v0.2.1) (`UI v2.1`, tag `v0.2.1` → `d87642de`, app `0.2.1`, crates `0.1.0`, Android `versionCode 2001`).
-- **`HEAD` thực tế & công việc đang mở:** Không ghi cứng SHA hay trạng thái công việc trong tệp này để tránh lỗi thời sau khi merge. Luôn kiểm tra trực tiếp bằng `git rev-parse --short HEAD` / `git log -n 5 --oneline` trên nhánh `main` và xem thẻ `Ready` / `In Progress` / `PO Acceptance` tại [Project `ASH RS — Development`](https://github.com/users/jimmyngo1412-sv/projects/1) (theo lộ trình tái tổ chức Revision 2 gồm Phase 4 CI/Vitest RCA/Git Hooks → Phase 5 `AGENTS.md` & Antigravity Hooks → Phase 6 nạp Backlog).
+- **Mã nguồn hiện tại:** Đối chiếu `git status -sb`, `git rev-parse HEAD` và `git log -n 5 --oneline` với [nhánh `main` của Dots](https://github.com/nqquanggmhs-boop/anesthesia-study-hub-rs-dots/tree/main).
 
 ## 2. Quy trình Đầu Phiên cho Kỹ sư & AI Agent
-1. Kiểm tra nhanh `git status -sb` và `git log -n 5 --oneline`.
-2. Kiểm tra Issue đang giao hoặc cột `Ready` / `In Progress` trên [`ASH RS — Development`](https://github.com/users/jimmyngo1412-sv/projects/1).
+1. Xác minh cả đích đọc (`fetch`), đích ghi (`push`) và kho đích của PR đều là `nqquanggmhs-boop/anesthesia-study-hub-rs-dots`. Nếu sai hoặc chưa rõ, dừng lại.
+2. Chọn hoặc mở Issue trên Dots. Tạo nhánh riêng từ `main` của Dots và liên kết [PR](https://github.com/nqquanggmhs-boop/anesthesia-study-hub-rs-dots/pulls) với Issue đó.
 3. Đọc [Sổ tay Vận hành (`docs/RUNBOOK.md`)](./RUNBOOK.md) trước khi chạy `Vitest`, build Android (`--features tauri/custom-protocol`), chạm `adb` hoặc thao tác QA artifacts (`/artifacts/` ngoài Git).
-4. Tuân thủ nghiêm: **Zero-Secret** (`.env.local`, `keystore.properties`, `*.jks`), bảo toàn `data/` & `Schema v1`, làm việc theo **Issue → Branch → PR (`PO Acceptance`)**.
+4. Giữ **Zero-Secret** (`.env.local`, `keystore.properties`, `*.jks`), bảo toàn `data/` và `Schema v1`. Với [trường hợp cần PO](../README.md#quy-trình-dots), phải có chấp thuận trước khi thực hiện.
+5. Chỉ gộp thay đổi thông thường khi CI đạt, có đánh giá độc lập và trưởng nhóm đã duyệt đúng SHA cuối của PR. Không tự duyệt. Nếu `HEAD` đổi, kiểm tra và duyệt lại.
 
 ## 3. Bản đồ Hệ thống Tài liệu Sống (`8` tệp)
 | Vai trò | Đường dẫn |

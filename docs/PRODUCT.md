@@ -39,10 +39,9 @@
 
 ## 4. Quản lý Yêu cầu, Lộ trình & Backlog
 
-- **Nguồn quản lý tiến độ duy nhất:** Không duy trì file `ROADMAP.md` hay danh sách TODO tách rời trong repository. Mọi đề xuất tính năng, lỗi, nợ kỹ thuật và rà soát y khoa được quản lý tập trung tại:
-  - [GitHub Issues](https://github.com/jimmyngo1412-sv/anesthesia-study-hub-rs/issues) (sử dụng 4 form YAML chuẩn trong `.github/ISSUE_TEMPLATE/`),
-  - Bảng Kanban 6 cột [ASH RS — Development](https://github.com/users/jimmyngo1412-sv/projects/1) (`Backlog` → `Ready` → `In Progress` → `Review/Testing` → `PO Acceptance` → `Done`),
-  - [Milestones](https://github.com/jimmyngo1412-sv/anesthesia-study-hub-rs/milestones) gắn với từng đợt ổn định hoặc phát hành.
+- Ghi đề xuất tính năng, lỗi, nợ kỹ thuật và yêu cầu rà soát y khoa vào [Issues của Dots](https://github.com/nqquanggmhs-boop/anesthesia-study-hub-rs-dots/issues) theo [bốn mẫu yêu cầu](../.github/ISSUE_TEMPLATE/). Đây là nơi duy nhất cập nhật tiến độ.
+- Mỗi thay đổi có một nhánh riêng từ `main` của Dots và một [PR](https://github.com/nqquanggmhs-boop/anesthesia-study-hub-rs-dots/pulls) liên kết với Issue tương ứng. [TODO.md](../TODO.md) là danh sách kiểm tra cho từng PR, không phải bảng tiến độ.
+- Áp dụng [quy trình Dots](../README.md#quy-trình-dots) khi kiểm thử, đánh giá độc lập và xác định trường hợp cần chủ dự án chấp thuận trước.
 - **Hồ sơ đặc tả gốc & lịch sử (giữ nguyên tại chỗ để tham chiếu):**
   - [Đặc tả gốc (`2026-12-09`)](./specs/2026-12-09-anesthesia-study-hub-rs-design.md)
   - [Lộ trình hậu-v1 & Chặng 1 (`2026-12-11`)](./specs/2026-12-11-post-v1-roadmap-and-phase1-hardening-design.md)
