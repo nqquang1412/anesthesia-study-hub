@@ -286,6 +286,37 @@ async function flushUi() {
   });
 }
 
+function trendWindow(firstDay: number) {
+  return Array.from({ length: 30 }, (_, i) => {
+    const dateYmd = new Date(Date.UTC(2026, 10, firstDay + i)).toISOString().slice(0, 10);
+    const day = Number(dateYmd.slice(8));
+    return {
+      dateYmd,
+      labelDm: dateYmd.slice(8) + '/' + dateYmd.slice(5, 7),
+      attemptsTotal: 100,
+      attemptsCorrect: day,
+      accuracyPercent: day,
+      srsReviews: 100,
+      srsPassed: 100 - day,
+      srsRetentionPercent: 100 - day,
+      activityTotal: 200,
+    };
+  });
+}
+
+function trendSelect() {
+  return container!.querySelector<HTMLSelectElement>('select[aria-label="Xem chỉ số theo ngày"]')!;
+}
+
+async function pickTrendDay(label: string) {
+  const select = trendSelect();
+  const option = Array.from(select.options).find((item) => item.text === label)!;
+  await act(async () => {
+    select.value = option.value;
+    select.dispatchEvent(new Event('change', { bubbles: true }));
+  });
+}
+
 describe('DashboardView', () => {
   beforeEach(() => {
     vi.clearAllMocks();
@@ -384,6 +415,88 @@ describe('DashboardView', () => {
     await act(async () => { root!.render(<AccuracyTrendChart points={makePopulatedSnapshot().trend30d} />); });
     expect(container!.querySelectorAll('select option')).toHaveLength(2);
     expect(container!.querySelector('svg path')).toBeNull();
+  });
+
+  it('xem tạm không làm mất ngày đã chọn bằng danh sách hoặc nhấp trên biểu đồ', async () => {
+    await act(async () => { root!.render(<AccuracyTrendChart points={trendWindow(1)} />); });
+    const points = container!.querySelectorAll('svg circle[fill="transparent"]');
+    const status = () => container!.querySelector('[aria-live="polite"]')?.textContent;
+    const leave = () => act(async () => {
+      container!.querySelector('svg')!.dispatchEvent(
+        new MouseEvent('mouseout', { bubbles: true, relatedTarget: document.body }),
+      );
+    });
+    const point = (index: number, type: 'mouseover' | 'click') => act(async () => {
+      points[index].dispatchEvent(new MouseEvent(type, { bubbles: true }));
+    });
+
+    await pickTrendDay('11/11');
+    expect(status()).toContain('11/11 · 11,0%');
+    await point(12, 'mouseover');
+    expect(status()).toContain('13/11 · 13,0%');
+    expect(trendSelect().selectedOptions[0].text).toBe('11/11');
+    await leave();
+    expect(status()).toContain('11/11 · 11,0%');
+
+    await point(14, 'click');
+    await point(17, 'mouseover');
+    await leave();
+    expect(status()).toContain('15/11 · 15,0%');
+    expect(trendSelect().selectedOptions[0].text).toBe('15/11');
+    await point(18, 'mouseover');
+    await pickTrendDay('10/11');
+    expect(status()).toContain('10/11 · 10,0%');
+  });
+
+  it('làm mới cửa sổ 30 ngày giữ ngày đã chọn, hết khoảng thì lấy ngày có dữ liệu cuối', async () => {
+    const snap = makePopulatedSnapshot();
+    const later = trendWindow(12).map((pt, i) =>
+      i === 29 ? { ...pt, attemptsTotal: 0, attemptsCorrect: 0, accuracyPercent: null } : pt,
+    );
+    vi.mocked(ashApi.dashboardGetSnapshot)
+      .mockResolvedValueOnce({ ...snap, trend30d: trendWindow(1) })
+      .mockResolvedValueOnce({ ...snap, trend30d: trendWindow(2) })
+      .mockResolvedValueOnce({ ...snap, trend30d: later });
+    await act(async () => {
+      root!.render(
+        <DashboardView
+          onStartMcqDue={vi.fn()}
+          onStartFlashcardsDue={vi.fn()}
+          onOpenWorkbenchDefault={vi.fn()}
+          onResumeSession={vi.fn()}
+          onOpenModule={vi.fn()}
+          onOpenBook={vi.fn()}
+          onOpenSettings={vi.fn()}
+        />,
+      );
+    });
+    const refresh = () => act(async () => {
+      container!.querySelector<HTMLButtonElement>('[aria-label="Làm mới tổng quan"]')!.click();
+    });
+    expect(trendSelect().selectedOptions[0].text).toBe('30/11');
+    await pickTrendDay('11/11');
+    await refresh();
+    expect(trendSelect().selectedOptions[0].text).toBe('11/11');
+    expect(container!.textContent).toContain('11/11 · 11,0%');
+    await refresh();
+    expect(trendSelect().selectedOptions[0].text).toBe('10/12');
+    expect(container!.textContent).toContain('10/12 · 10,0%');
+  });
+
+  it('đổi chỉ số bỏ ngày chọn và ngày xem tạm, giữ giá trị 0% khi có dữ liệu', async () => {
+    const points = trendWindow(1);
+    points[29].srsPassed = 0;
+    points[29].srsRetentionPercent = 0;
+    await act(async () => { root!.render(<AccuracyTrendChart points={points} />); });
+    await pickTrendDay('11/11');
+    await act(async () => {
+      container!.querySelector('svg circle')!.dispatchEvent(new MouseEvent('mouseover', { bubbles: true }));
+    });
+    await act(async () => { container!.querySelectorAll('button')[1].click(); });
+    expect(trendSelect().selectedOptions[0].text).toBe('30/11');
+    expect(container!.textContent).toContain('30/11 · 0,0%');
+    await act(async () => { container!.querySelectorAll('button')[0].click(); });
+    expect(container!.textContent).toContain('30/11 · 30,0%');
   });
 
   it('ghi rõ cột dự báo bằng 0 và trạng thái không có dự báo', async () => {
