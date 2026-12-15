@@ -115,7 +115,7 @@ impl DbManager {
                 .exam_active(conn, now_ms)
                 .map_err(|e| e.to_string())?
             {
-                return Err("Hãy kết thúc Exam nháp trước khi mở phiên khác.".into());
+                return Err("Hãy kết thúc bài thi thử nháp trước khi mở phiên khác.".into());
             }
             f(conn)
         })

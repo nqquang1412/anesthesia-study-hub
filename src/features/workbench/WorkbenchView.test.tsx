@@ -1271,7 +1271,7 @@ describe('WorkbenchView', () => {
 
     // Launch Tutor session from StudySetupPanel
     const startTutorBtn = Array.from(container!.querySelectorAll('button')).find((b) =>
-      b.textContent?.includes('Bắt đầu phiên Tutor'),
+      b.textContent?.includes('Bắt đầu phiên Gia sư'),
     ) as HTMLButtonElement;
     expect(startTutorBtn).toBeDefined();
 
@@ -1689,7 +1689,7 @@ describe('WorkbenchView', () => {
     });
 
     const startExamBtn = Array.from(container!.querySelectorAll('button')).find((b) =>
-      b.textContent?.includes('Bắt đầu bài thi Exam'),
+      b.textContent?.includes('Bắt đầu thi thử'),
     ) as HTMLButtonElement;
     await act(async () => {
       startExamBtn.click();
@@ -1798,7 +1798,7 @@ describe('WorkbenchView', () => {
     });
 
     const startTutorBtn = Array.from(container!.querySelectorAll('button')).find((b) =>
-      b.textContent?.includes('Bắt đầu phiên Tutor'),
+      b.textContent?.includes('Bắt đầu phiên Gia sư'),
     ) as HTMLButtonElement;
     await act(async () => {
       startTutorBtn.click();
@@ -1948,7 +1948,7 @@ describe('WorkbenchView', () => {
     });
 
     const startTutorBtn = Array.from(container!.querySelectorAll('button')).find((b) =>
-      b.textContent?.includes('Bắt đầu phiên Tutor'),
+      b.textContent?.includes('Bắt đầu phiên Gia sư'),
     ) as HTMLButtonElement;
     await act(async () => {
       startTutorBtn.click();
@@ -2010,7 +2010,7 @@ describe('WorkbenchView', () => {
       root!.render(<WorkbenchView key="mobile-wb" />);
     });
     const mobStartTutorBtn = Array.from(container!.querySelectorAll('button')).find((b) =>
-      b.textContent?.includes('Bắt đầu phiên Tutor'),
+      b.textContent?.includes('Bắt đầu phiên Gia sư'),
     ) as HTMLButtonElement;
     await act(async () => {
       mobStartTutorBtn.click();
@@ -2174,7 +2174,7 @@ describe('WorkbenchView', () => {
     });
 
     const startTutorBtn = Array.from(container!.querySelectorAll('button')).find((b) =>
-      b.textContent?.includes('Bắt đầu phiên Tutor'),
+      b.textContent?.includes('Bắt đầu phiên Gia sư'),
     ) as HTMLButtonElement;
     await act(async () => {
       startTutorBtn.click();
@@ -2259,7 +2259,7 @@ describe('WorkbenchView', () => {
       examModeBtn.click();
     });
     const startExamBtn = Array.from(container!.querySelectorAll('button')).find((b) =>
-      b.textContent?.includes('Bắt đầu bài thi Exam'),
+      b.textContent?.includes('Bắt đầu thi thử'),
     ) as HTMLButtonElement;
     await act(async () => {
       startExamBtn.click();
@@ -2319,7 +2319,7 @@ describe('WorkbenchView', () => {
     });
 
     const startTutorBtn = Array.from(container!.querySelectorAll('button')).find((b) =>
-      b.textContent?.includes('Bắt đầu phiên Tutor'),
+      b.textContent?.includes('Bắt đầu phiên Gia sư'),
     ) as HTMLButtonElement;
     await act(async () => {
       startTutorBtn.click();
@@ -2361,7 +2361,7 @@ describe('WorkbenchView', () => {
     });
 
     const mobStartBtn = Array.from(container!.querySelectorAll('button')).find((b) =>
-      b.textContent?.includes('Bắt đầu phiên Tutor'),
+      b.textContent?.includes('Bắt đầu phiên Gia sư'),
     ) as HTMLButtonElement;
     await act(async () => {
       mobStartBtn.click();
@@ -2483,7 +2483,7 @@ describe('WorkbenchView', () => {
       examRadioBtn.click();
     });
     const startExamBtn = Array.from(container!.querySelectorAll('button')).find((b) =>
-      b.textContent?.includes('Bắt đầu bài thi Exam'),
+      b.textContent?.includes('Bắt đầu thi thử'),
     ) as HTMLButtonElement;
     await act(async () => {
       startExamBtn.click();
@@ -2545,7 +2545,7 @@ describe('WorkbenchView', () => {
         b.textContent?.includes('Thiết lập'),
       ),
     ).toBeDefined();
-    expect(container!.textContent).toContain('Exam · Xem lại');
+    expect(container!.textContent).toContain('Thi thử · Xem lại');
     expect(container!.querySelector('.workbench-action-bar')?.textContent).not.toContain('Nộp đáp án');
   });
 
@@ -2586,7 +2586,7 @@ describe('WorkbenchView', () => {
     expect(modRow.getAttribute('aria-pressed')).toBe('true');
 
     const startTutorBtn = Array.from(container!.querySelectorAll('button')).find((b) =>
-      b.textContent?.includes('Bắt đầu phiên Tutor'),
+      b.textContent?.includes('Bắt đầu phiên Gia sư'),
     ) as HTMLButtonElement;
     await act(async () => {
       startTutorBtn.click();
@@ -2674,7 +2674,7 @@ describe('WorkbenchView', () => {
     });
 
     const startTutorBtn = Array.from(container!.querySelectorAll('button')).find((b) =>
-      b.textContent?.includes('Bắt đầu phiên Tutor'),
+      b.textContent?.includes('Bắt đầu phiên Gia sư'),
     ) as HTMLButtonElement;
     await act(async () => {
       startTutorBtn.click();
@@ -2711,10 +2711,10 @@ describe('WorkbenchView', () => {
     });
 
     const category = container!.querySelector('[aria-label="Phân loại mẫu đề"]')!;
-    expect(category.querySelector('[aria-pressed="true"]')?.textContent).toBe('Luyện Tutor');
+    expect(category.querySelector('[aria-pressed="true"]')?.textContent).toBe('Mẫu gia sư');
     await act(async () => { category.querySelector('button')!.click(); });
     expect(container!.querySelector<HTMLInputElement>('input[name="study-mode"]:checked')?.value).toBe('tutor');
-    expect(container!.querySelector('.setup-launch-summary')?.textContent).toContain('Tutor · Lưu kết quả');
+    expect(container!.querySelector('.setup-launch-summary')?.textContent).toContain('Gia sư · Lưu kết quả');
 
     // Click HMU Nội trú Exam preset -> switches mode to Exam, 100 questions, 90 minutes, diffs 3-5
     const hmuBtn = container!.querySelector(
@@ -2726,10 +2726,10 @@ describe('WorkbenchView', () => {
     });
 
     const examLaunchBtn = Array.from(container!.querySelectorAll('button')).find((b) =>
-      b.textContent?.includes('Bắt đầu bài thi Exam'),
+      b.textContent?.includes('Bắt đầu thi thử'),
     ) as HTMLButtonElement;
     expect(examLaunchBtn).toBeDefined();
-    expect(container!.textContent).toContain('Exam · Tất cả 1 chuyên đề');
+    expect(container!.textContent).toContain('Thi thử · Tất cả 1 chuyên đề');
     expect(container!.textContent).toContain('Độ khó 3, 4, 5 · 100 câu');
 
     await act(async () => {
@@ -2833,7 +2833,7 @@ describe('WorkbenchView', () => {
 
     it.each([17, null])('restores a custom preset with limit %s after switching Exam to Tutor', async (limit) => {
       await act(async () => { root!.render(<WorkbenchView />); });
-      await click(button('Đề thi Exam'));
+      await click(button('Mẫu thi thử'));
       await click(container!.querySelector<HTMLButtonElement>('[data-testid="study-preset-exam-hmu-nt"]')!);
       await click(container!.querySelector<HTMLInputElement>('input[name="study-mode"][value="tutor"]')!);
       await click(difficulty(0));
@@ -2905,13 +2905,13 @@ describe('WorkbenchView', () => {
         root!.render(<WorkbenchView initialLaunchPreset={{ mode: 'exam', timeLimitSeconds: 1800, questionLimit: 20 }} />);
       });
       const summary = () => container!.querySelector('.setup-launch-summary')!;
-      expect(button('Đề thi Exam').getAttribute('aria-pressed')).toBe('true');
-      expect(summary().textContent).toContain('Exam · Lưu kết quả · 30 phút');
+      expect(button('Mẫu thi thử').getAttribute('aria-pressed')).toBe('true');
+      expect(summary().textContent).toContain('Thi thử · Lưu kết quả · 30 phút');
       expect(summary().textContent).toContain('Khớp 7 câu · Yêu cầu 20 câu · Dự kiến 7 câu');
       expect(summary().textContent).toContain('vượt giới hạn');
       expect(launch().getAttribute('aria-describedby')).toBe(summary().id);
       await click(container!.querySelector<HTMLInputElement>('.setup-launch input[type="checkbox"]')!);
-      expect(summary().textContent).toContain('Exam · Luyện nháp · 30 phút');
+      expect(summary().textContent).toContain('Thi thử · Luyện nháp · 30 phút');
       await click(button('Lưu cấu hình hiện tại'));
       await fill('Tên mẫu đề tự lưu', 'Ôn nháp buổi sáng');
       await click(button('Lưu mẫu'));
@@ -2919,7 +2919,7 @@ describe('WorkbenchView', () => {
       await act(async () => { root!.render(<WorkbenchView key="reload" />); });
       await click(button('Của tôi (1)'));
       await click(container!.querySelector<HTMLButtonElement>('.preset-choice')!);
-      expect(summary().textContent).toContain('Exam · Lưu kết quả · 30 phút');
+      expect(summary().textContent).toContain('Thi thử · Lưu kết quả · 30 phút');
       expect(mockedApi.practiceCreateSession).not.toHaveBeenCalled();
     });
 
@@ -3001,9 +3001,9 @@ describe('WorkbenchView', () => {
       }
       await fill('Số câu tùy chỉnh', '3');
       await click(container!.querySelector<HTMLInputElement>('input[name="study-mode"][value="exam"]')!);
-      await fill('Số phút làm bài Exam', '241');
+      await fill('Số phút thi thử', '241');
       expect(launch().disabled).toBe(true);
-      await fill('Số phút làm bài Exam', '47');
+      await fill('Số phút thi thử', '47');
       expect(launch().disabled).toBe(false);
       expect(button('Lưu mẫu').disabled).toBe(false);
       expect(mockedApi.studyCreateSession).not.toHaveBeenCalled();
@@ -3077,7 +3077,7 @@ describe('WorkbenchView', () => {
     expect(presetNameInput.className).toContain('sm:min-w-[220px]');
 
     const startTutorBtn = Array.from(container!.querySelectorAll('button')).find((b) =>
-      b.textContent?.includes('Bắt đầu phiên Tutor'),
+      b.textContent?.includes('Bắt đầu phiên Gia sư'),
     ) as HTMLButtonElement;
     await act(async () => {
       startTutorBtn.click();

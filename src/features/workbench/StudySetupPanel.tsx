@@ -22,6 +22,8 @@ import {
 } from '../../lib/tauriApi';
 import {
   BUILTIN_STUDY_PRESETS,
+  presetDisplayText,
+  studyModeLabel,
   loadCustomStudyPresets,
   resolvePresetModules,
   saveCustomStudyPresets,
@@ -215,7 +217,7 @@ export function StudySetupPanel({
       id: newId,
       category: 'custom',
       name: trimmedName,
-      subtitle: `${mode === 'exam' ? `Exam ${safeMinutes} phút` : 'Tutor'} · ${scopeSummary}${difficultySummary} · ${limitSummary}`,
+      subtitle: `${mode === 'exam' ? `Thi thử ${safeMinutes} phút` : 'Gia sư'} · ${scopeSummary}${difficultySummary} · ${limitSummary}`,
       badge: mode === 'exam' ? `${limitBadge}/${safeMinutes}p` : `${limitBadge}`,
       mode,
       pool,
@@ -277,7 +279,7 @@ export function StudySetupPanel({
   const expected = !invalidLimit && typeof available === 'number'
     ? Math.min(questionLimit ?? available, available)
     : null;
-  const modeLabel = mode === 'exam' ? 'Exam' : 'Tutor';
+  const modeLabel = studyModeLabel(mode);
   const duration = mode === 'tutor' ? 'Không giới hạn thời gian'
     : invalidMinutes ? 'Chưa chọn thời lượng' : `${examMinutes} phút`;
   const scopeSummary =
@@ -416,9 +418,9 @@ export function StudySetupPanel({
                   onClick={() => setPresetCategory(category)}
                 >
                   {category === 'exam'
-                    ? 'Đề thi Exam'
+                    ? 'Mẫu thi thử'
                     : category === 'tutor'
-                      ? 'Luyện Tutor'
+                      ? 'Mẫu gia sư'
                       : `Của tôi (${customPresets.length})`}
                 </button>
               ))}
@@ -482,9 +484,9 @@ export function StudySetupPanel({
                       aria-pressed={activePresetId === preset.id}
                       onClick={() => applyStudyPreset(preset)}
                     >
-                      <span className="preset-badge">{preset.badge}</span>
+                      <span className="preset-badge">{presetDisplayText(preset.badge)}</span>
                       <strong>{preset.name}</strong>
-                      <span className="panel-sub">{preset.subtitle}</span>
+                      <span className="panel-sub">{presetDisplayText(preset.subtitle)}</span>
                     </button>
                     {preset.category === 'custom' && (
                       <button
@@ -774,7 +776,7 @@ export function StudySetupPanel({
                       setMode(value);
                     }}
                   />
-                  {value === 'tutor' ? 'Tutor' : 'Exam'}
+                  {studyModeLabel(value)}
                 </label>
               ))}
             </div>
@@ -799,7 +801,7 @@ export function StudySetupPanel({
                     </button>
                   ))}
                   <input
-                    aria-label="Số phút làm bài Exam"
+                    aria-label="Số phút thi thử"
                     type="number"
                     min={1}
                     max={240}
@@ -818,7 +820,7 @@ export function StudySetupPanel({
             )}
             <div className="setup-summary">
               <strong>
-                {mode === 'exam' ? 'Exam' : 'Tutor'} · {scopeSummary}
+                {studyModeLabel(mode)} · {scopeSummary}
                 {selectedLessons.length > 0 && ` · ${selectedLessons.length} bài`}
                 {difficultySummary} · {limitSummary}
               </strong>
@@ -942,8 +944,8 @@ export function StudySetupPanel({
                   ? 'Đang tải…'
                   : practiceOnly ? 'Bắt đầu luyện nháp'
                   : mode === 'exam'
-                    ? 'Bắt đầu bài thi Exam'
-                    : 'Bắt đầu phiên Tutor'}
+                    ? 'Bắt đầu thi thử'
+                    : 'Bắt đầu phiên Gia sư'}
             </button>
           </section>
           {/* Recent Sessions Column */}
@@ -958,7 +960,7 @@ export function StudySetupPanel({
 
             {sessions.length === 0 ? (
               <p className="m-0 text-xs" style={{ color: 'var(--text-muted)' }}>
-                Chưa có phiên Tutor hoặc Exam nào được lưu.
+                Chưa có phiên Gia sư hoặc Thi thử nào được lưu.
               </p>
             ) : (
               <div className="flex max-h-[260px] flex-col gap-2 overflow-y-auto pr-0.5">
@@ -980,7 +982,7 @@ export function StudySetupPanel({
                           className="font-mono tabular-nums mt-0.5 text-[11px]"
                           style={{ color: 'var(--text-muted)' }}
                         >
-                          {sess.mode === 'exam' ? 'Exam' : 'Tutor'} · {formatSessionStatusLabel(sess)}
+                          {studyModeLabel(sess.mode)} · {formatSessionStatusLabel(sess)}
                         </div>
                       </div>
                       {sess.scorePercent !== null && (

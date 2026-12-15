@@ -356,7 +356,7 @@ pub fn query_dashboard_snapshot(
         let mut stmt = tx.prepare(
             "SELECT
                 id, mode, status, title, answered_count, total_items,
-                current_item_ordinal, deadline_epoch_ms, updated_at_utc
+                current_item_ordinal, deadline_epoch_ms, updated_at_utc, filter_snapshot_json
              FROM study_sessions
              WHERE status IN ('in_progress', 'paused')
              ORDER BY last_observed_epoch_ms DESC, started_epoch_ms DESC, id DESC
@@ -370,13 +370,20 @@ pub fn query_dashboard_snapshot(
             } else {
                 None
             };
+            let total_items = row.get(5)?;
+            let title = crate::qbank::session::display_session_title(
+                row.get(3)?,
+                &mode,
+                total_items,
+                &row.get::<_, String>(9)?,
+            );
             Ok(ActiveSessionCard {
                 id: row.get(0)?,
                 mode,
                 status: row.get(2)?,
-                title: row.get(3)?,
+                title,
                 answered_count: row.get(4)?,
-                total_items: row.get(5)?,
+                total_items,
                 current_item_ordinal: row.get(6)?,
                 remaining_ms,
                 updated_at_utc: row.get(8)?,

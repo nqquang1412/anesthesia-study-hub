@@ -245,7 +245,7 @@ export function WorkbenchQuestionPane({
                   className="flex max-w-[56ch] flex-col items-start gap-3 rounded-xl border p-6"
                   style={{ backgroundColor: 'var(--bg-card)', borderColor: 'var(--border)' }}
                 >
-                  <h2 className="m-0 text-base font-semibold">Phiên Tutor đang tạm dừng</h2>
+                  <h2 className="m-0 text-base font-semibold">Phiên Gia sư đang tạm dừng</h2>
                   <p className="m-0 text-xs" style={{ color: 'var(--text-secondary)' }}>
                     Đồng hồ tập trung đang tạm nghỉ. Bấm Tiếp tục để làm tiếp câu #{activeItem.itemOrdinal}.
                   </p>
@@ -256,7 +256,7 @@ export function WorkbenchQuestionPane({
                     className="primary-btn min-h-12 md:min-h-9"
                   >
                     <Play size={14} aria-hidden="true" />
-                    <span>Tiếp tục phiên Tutor</span>
+                    <span>Tiếp tục phiên Gia sư</span>
                   </button>
                 </div>
               ) : activeItem.isLocked ? (

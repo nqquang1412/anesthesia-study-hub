@@ -202,16 +202,16 @@ export function WorkbenchSubbar({
                 <Clock size={13} aria-hidden="true" />
                 <span>
                   {currentSession.status === 'submitted'
-                    ? `Exam · Xem lại (${Math.round(currentSession.scorePercent ?? 0)}%)`
-                    : `Exam · ${formatCountdownMs(examRemainingMs ?? currentSession.remainingMs ?? 0)}`}
+                    ? `Thi thử · Xem lại (${Math.round(currentSession.scorePercent ?? 0)}%)`
+                    : `Thi thử · ${formatCountdownMs(examRemainingMs ?? currentSession.remainingMs ?? 0)}`}
                 </span>
               </>
             ) : (
               <span>
                 {currentSession.status === 'submitted'
-                  ? currentSession.scorePercent === null ? 'Tutor · Chưa trả lời'
-                    : `Tutor · Hoàn thành (${Math.round(currentSession.scorePercent)}%)`
-                  : <>Tutor · <span className="tutor-progress">Đã làm {currentSession.answeredCount}/{currentSession.totalItems}</span></>}
+                  ? currentSession.scorePercent === null ? 'Gia sư · Chưa trả lời'
+                    : `Gia sư · Hoàn thành (${Math.round(currentSession.scorePercent)}%)`
+                  : <>Gia sư · <span className="tutor-progress">Đã làm {currentSession.answeredCount}/{currentSession.totalItems}</span></>}
               </span>
             )}
           </span>

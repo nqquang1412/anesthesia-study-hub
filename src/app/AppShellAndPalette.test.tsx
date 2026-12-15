@@ -1468,7 +1468,7 @@ describe('App integration smoke', () => {
       'aside.sidebar button[aria-label="Thư viện PDF"]',
     ) as HTMLButtonElement;
     const desktopCardsBtn = container!.querySelector(
-      'aside.sidebar button[aria-label="Thẻ Cloze"]',
+      'aside.sidebar button[aria-label="Thẻ ghi nhớ"]',
     ) as HTMLButtonElement;
     const desktopSettingsBtn = container!.querySelector(
       'aside.sidebar button[aria-label="Cài đặt"]',
@@ -1599,7 +1599,7 @@ describe('App integration smoke', () => {
       libraryNavBtn.click();
     });
     const flashcardsNavBtn = container!.querySelector(
-      'aside.sidebar button[aria-label="Thẻ Cloze"]',
+      'aside.sidebar button[aria-label="Thẻ ghi nhớ"]',
     ) as HTMLButtonElement;
     await act(async () => {
       flashcardsNavBtn.click();

@@ -951,7 +951,7 @@ pub(crate) fn get_preview_question_blocking(
     db_manager.with_study(now_ms, |conn| {
         if has_active_in_progress_exam(conn, now_ms).map_err(|e| e.to_string())? {
             return Err(
-                "Phòng thi Exam đang hoạt động, không thể xem trước đáp án QBank.".to_string(),
+                "Đang thi thử, không thể xem trước đáp án QBank.".to_string(),
             );
         }
         get_active_question_preview(conn, question_id, &knowledge).map_err(|e| e.to_string())
@@ -1502,7 +1502,7 @@ mod tests {
         let preview_err =
             get_preview_question_blocking(&db_manager, &knowledge_index, question_id, t0 + 5_000)
                 .unwrap_err();
-        assert!(preview_err.contains("Exam"));
+        assert!(preview_err.contains("Đang thi thử"));
 
         // Once Exam deadline passes, sweep_expired_exam_sessions auto-submits and unlocks both endpoints.
         let hits_after_expiry =

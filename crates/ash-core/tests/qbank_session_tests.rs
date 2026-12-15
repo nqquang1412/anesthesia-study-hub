@@ -275,6 +275,44 @@ fn setup_gmhs_and_knowledge() -> (tempfile::TempDir, Connection, KnowledgeIndex)
 }
 
 #[test]
+fn localizes_generated_titles_only_without_rewriting_session_history() {
+    for (mode, custom, stored, displayed) in [
+        (StudyMode::Tutor, None, "Tutor · 5 câu", "Gia sư · 5 câu"),
+        (StudyMode::Exam, None, "Exam · 5 câu", "Thi thử · 5 câu"),
+        (
+            StudyMode::Tutor,
+            Some("Tutor · 5 câu"),
+            "Tutor · 5 câu",
+            "Tutor · 5 câu",
+        ),
+    ] {
+        let (_tmp, mut conn, knowledge) = setup_gmhs_and_knowledge();
+        let now = 1_800_000_000_000;
+        let input = CreateStudySessionInput {
+            mode,
+            title: custom.map(str::to_owned),
+            pool: QuestionPoolFilter::All,
+            module_external_ids: vec![],
+            lesson_external_ids: vec![],
+            difficulties: vec![],
+            question_limit: None,
+            keep_case_order: true,
+            shuffle: false,
+            time_limit_seconds: (mode == StudyMode::Exam).then_some(600),
+        };
+        let state = create_study_session(&mut conn, input, &knowledge, now).unwrap();
+        assert_eq!(state.session.title, displayed);
+        assert_eq!(list_study_sessions(&conn, 1).unwrap()[0].title, displayed);
+        let dashboard = ash_core::analytics::query_dashboard_snapshot(&mut conn, now, 420).unwrap();
+        assert_eq!(dashboard.resumable_sessions[0].title, displayed);
+        let raw: String = conn
+            .query_row("SELECT title FROM study_sessions", [], |row| row.get(0))
+            .unwrap();
+        assert_eq!(raw, stored);
+    }
+}
+
+#[test]
 fn tutor_session_grades_items_runs_fsrs_advisor_supports_pause_resume_and_rating_override() {
     let (_tmp, mut conn, knowledge) = setup_gmhs_and_knowledge();
     let t0 = 1_750_000_000_000i64;
