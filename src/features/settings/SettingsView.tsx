@@ -113,6 +113,8 @@ export function SettingsView({
 
   const refreshQBankStats = useCallback(() => {
     const seq = ++loadSeqRef.current.qbank;
+    // Sau khi nhập, số liệu cũ không còn phản ánh bộ câu hỏi hiện tại.
+    setQbankStats(null);
     setQbankStatsError(null);
     ashApi
       .qbankGetStats()
@@ -127,9 +129,7 @@ export function SettingsView({
         if (unmountedRef.current || loadSeqRef.current.qbank !== seq) {
           return;
         }
-        const msg = String(err);
-        setQbankStatsError(msg);
-        setImportError(msg);
+        setQbankStatsError(String(err));
       });
   }, []);
 
@@ -578,6 +578,12 @@ export function SettingsView({
               </button>
             </div>
 
+            {qbankStatsError !== null && (
+              <div role="alert" className="settings-alert">
+                Chưa tải được thống kê. Chọn “Làm mới” để thử lại.
+                {importSummary && ' Không cần nhập lại gói.'}
+              </div>
+            )}
             <div className="settings-group settings-stats-strip settings-stats-strip--4">
               <div className="settings-stat-cell">
                 <span className="settings-row-desc">Câu hỏi</span>
