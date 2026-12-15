@@ -32,7 +32,20 @@ interface AccuracyTrendChartProps {
 
 export function AccuracyTrendChart({ points }: AccuracyTrendChartProps) {
   const [mode, setMode] = useState<TrendMetricMode>('accuracy');
-  const [activeIdx, setActiveIdx] = useState<number | null>(null);
+  // Chỉ số mảng thay đổi khi cửa sổ 30 ngày trượt; giữ lựa chọn theo ngày địa phương.
+  const [pickedDate, setPickedDate] = useState('');
+  const [hoveredDate, setHoveredDate] = useState('');
+
+  const pickDate = (date: string) => {
+    setPickedDate(date);
+    setHoveredDate('');
+  };
+
+  const changeMode = (next: TrendMetricMode) => {
+    if (next === mode) return;
+    setMode(next);
+    pickDate('');
+  };
 
   const validPoints = useMemo(
     () =>
@@ -48,7 +61,8 @@ export function AccuracyTrendChart({ points }: AccuracyTrendChartProps) {
       item.val !== null && Number.isFinite(item.val),
   );
 
-  const selectedEntry = nonNullEntries.find((entry) => entry.idx === activeIdx) ?? nonNullEntries.at(-1);
+  const selectedEntry = nonNullEntries.find(({ pt }) => pt.dateYmd === pickedDate) ?? nonNullEntries.at(-1);
+  const preview = nonNullEntries.find(({ pt }) => pt.dateYmd === hoveredDate) ?? selectedEntry;
   const single = nonNullEntries.length === 1;
 
   const width = 640;
@@ -94,13 +108,13 @@ export function AccuracyTrendChart({ points }: AccuracyTrendChartProps) {
         <div>
           <h3 className="panel-title">Xu hướng 30 ngày gần nhất</h3>
           <div className={single ? 'trend-single' : 'panel-sub'} aria-live="polite" aria-atomic="true">
-            {selectedEntry ? (
+            {preview ? (
               <>
                 {single && <span>Chỉ có dữ liệu 1 ngày · </span>}
-                {selectedEntry.pt.labelDm} · <strong>{formatPercentVi(selectedEntry.val)}</strong>
+                {preview.pt.labelDm} · <strong>{formatPercentVi(preview.val)}</strong>
                 {mode === 'accuracy'
-                  ? ` (${formatIntVi(selectedEntry.pt.attemptsCorrect)}/${formatIntVi(selectedEntry.pt.attemptsTotal)} câu)`
-                  : ` (${formatIntVi(selectedEntry.pt.srsPassed)}/${formatIntVi(selectedEntry.pt.srsReviews)} lượt FSRS)`}
+                  ? ` (${formatIntVi(preview.pt.attemptsCorrect)}/${formatIntVi(preview.pt.attemptsTotal)} câu)`
+                  : ` (${formatIntVi(preview.pt.srsPassed)}/${formatIntVi(preview.pt.srsReviews)} lượt FSRS)`}
                 {single && <p className="panel-sub">Cần thêm ngày học để vẽ đường xu hướng.</p>}
               </>
             ) : mode === 'accuracy'
@@ -114,10 +128,7 @@ export function AccuracyTrendChart({ points }: AccuracyTrendChartProps) {
             type="button"
             aria-pressed={mode === 'accuracy'}
             className={`segmented-btn ${mode === 'accuracy' ? 'is-active' : ''}`}
-            onClick={() => {
-              setMode('accuracy');
-              setActiveIdx(null);
-            }}
+            onClick={() => changeMode('accuracy')}
           >
             Chính xác QBank
           </button>
@@ -125,10 +136,7 @@ export function AccuracyTrendChart({ points }: AccuracyTrendChartProps) {
             type="button"
             aria-pressed={mode === 'retention'}
             className={`segmented-btn ${mode === 'retention' ? 'is-active' : ''}`}
-            onClick={() => {
-              setMode('retention');
-              setActiveIdx(null);
-            }}
+            onClick={() => changeMode('retention')}
           >
             Giữ nhớ FSRS
           </button>
@@ -139,11 +147,11 @@ export function AccuracyTrendChart({ points }: AccuracyTrendChartProps) {
         <select
           className="field-input self-start"
           aria-label="Xem chỉ số theo ngày"
-          value={selectedEntry?.idx ?? ''}
-          onChange={(e) => setActiveIdx(Number(e.target.value))}
+          value={selectedEntry?.pt.dateYmd ?? ''}
+          onChange={(e) => pickDate(e.target.value)}
         >
-          {nonNullEntries.map(({ pt, idx }) => (
-            <option key={pt.dateYmd} value={idx}>
+          {nonNullEntries.map(({ pt }) => (
+            <option key={pt.dateYmd} value={pt.dateYmd}>
               {pt.labelDm}
             </option>
           ))}
@@ -156,7 +164,7 @@ export function AccuracyTrendChart({ points }: AccuracyTrendChartProps) {
         style={{ height: '170px', overflow: 'visible' }}
         role="img"
         aria-label={`Xu hướng ${mode === 'accuracy' ? 'chính xác QBank' : 'giữ nhớ FSRS'} · ${nonNullEntries.length} ngày có dữ liệu trong 30 ngày`}
-        onMouseLeave={() => setActiveIdx(null)}
+        onMouseLeave={() => setHoveredDate('')}
       >
         <defs>
           <linearGradient id="ashTrendFill" x1="0" y1="0" x2="0" y2="1">
@@ -209,15 +217,15 @@ export function AccuracyTrendChart({ points }: AccuracyTrendChartProps) {
           );
         })}
 
-        {nonNullEntries.map(({ idx, val }) => {
+        {nonNullEntries.map(({ pt, idx, val }) => {
           const { x, y } = toCoords(idx, val);
-          const isSelected = selectedEntry?.idx === idx;
+          const isSelected = preview?.idx === idx;
           return (
             <g
-              key={idx}
+              key={pt.dateYmd}
               style={{ cursor: 'pointer' }}
-              onMouseEnter={() => setActiveIdx(idx)}
-              onClick={() => setActiveIdx(idx)}
+              onMouseEnter={() => setHoveredDate(pt.dateYmd)}
+              onClick={() => pickDate(pt.dateYmd)}
             >
               <circle cx={x} cy={y} r={10} fill="transparent" />
               <circle
