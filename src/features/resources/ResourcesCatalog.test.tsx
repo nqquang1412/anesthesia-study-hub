@@ -277,3 +277,70 @@ it('khóa sửa ghi chú đến khi lấy được phiên bản mới sau lần 
   expect(checked().disabled).toBe(false);
   expect(host.textContent).not.toContain('Ghi chú chưa lưu');
 });
+
+it('lọc vẫn khớp trong lúc tải lại ghi chú: lần lưu sau phải dựa trên phiên bản mới', async () => {
+  await mount();
+  await click(entries()[0]);
+  type(note()!, 'Lần thứ nhất');
+  const fresh = deferred<Detail>();
+  read = () => fresh.promise;
+  vi.mocked(invoke).mockResolvedValueOnce({ itemId: 'A', revisionId: 'n2' });
+  await click(button('Lưu ghi chú'));
+  expect(note()?.disabled).toBe(true);
+  type(input(), 'A');
+  await flushList();
+  const updated = detail('A', 'b1', 'n2');
+  updated.notes[0].payload.text = 'Lần thứ nhất';
+  await act(async () => fresh.resolve(updated));
+  expect(host.textContent).not.toContain('Ghi chú chưa lưu');
+  expect(document.activeElement).toBe(input());
+  expect(note()?.disabled).toBe(false);
+  type(note()!, 'Lần thứ hai');
+  read = () => detail('A', 'b1', 'n3');
+  vi.mocked(invoke).mockResolvedValueOnce({ itemId: 'A', revisionId: 'n3' });
+  await click(button('Lưu ghi chú'));
+  const writes = vi.mocked(invoke).mock.calls.filter(([op]) => op === 'resource_note');
+  expect(writes).toHaveLength(2);
+  expect(writes[1][1]).toMatchObject({
+    request: { itemId: 'A', baseRevisionId: 'n2', payload: { text: 'Lần thứ hai' } },
+  });
+});
+
+it.each(['lỗi', 'bản cũ'])(
+  'lưu thành công nhưng tải lại gặp %s: khóa ghi trên bản cũ, thử lại chỉ đọc',
+  async (mode) => {
+    await mount();
+    await click(entries()[0]);
+    type(note()!, 'Ghi chú đã lưu');
+    vi.mocked(invoke).mockResolvedValueOnce({ itemId: 'A', revisionId: 'n2' });
+    read = () => mode === 'lỗi' ? Promise.reject('stale_revision') : detail('A');
+    await click(button('Lưu ghi chú'));
+    expect(note()?.disabled).toBe(true);
+    expect(checked().disabled).toBe(true);
+    expect(button('Lưu ghi chú').disabled).toBe(true);
+    expect(host.querySelector('fieldset [role=alert]')?.textContent).toContain('Đã lưu');
+    await click(button('Lưu ghi chú'));
+    read = () => detail('A', 'b1', 'n2');
+    await click(button('Tải lại ghi chú'));
+    expect(note()?.value).toBe('Gốc A n2');
+    expect(note()?.disabled).toBe(false);
+    expect(host.querySelector('fieldset [role=alert]')).toBeNull();
+    expect(vi.mocked(invoke).mock.calls.filter(([op]) => op === 'resource_note')).toHaveLength(1);
+  },
+);
+
+it('tải lại sau khi lưu không ghi đè lần mở mới của cùng mục', async () => {
+  await mount();
+  await click(entries()[0]);
+  type(note()!, 'Ghi chú cũ');
+  const sent = deferred<Detail>();
+  read = () => sent.promise;
+  vi.mocked(invoke).mockResolvedValueOnce({ itemId: 'A', revisionId: 'n2' });
+  await click(button('Lưu ghi chú'));
+  read = (id) => detail(id, 'b1', 'n3');
+  await click(entries()[1]);
+  await click(entries()[0]);
+  expect(note()?.value).toBe('Gốc A n3');
+  await act(async () => sent.resolve(detail('A', 'b1', 'n2')));
+  expect(note()?.value).toBe('Gốc A n3');
+});
