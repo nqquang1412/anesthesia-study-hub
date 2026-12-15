@@ -28,6 +28,17 @@
 }
 .dash-loading .hero-row > div::after { margin-top: 28px; width: 80%; height: 44px; }
 .dash-sessions > :last-child:nth-child(odd) { grid-column: 1 / -1; }
+.dash-sessions button { flex-shrink: 0; }
+.dash-sessions[data-priority] .resumable-card {
+  padding: 16px;
+  border-radius: 14px;
+  background: var(--bg-card);
+}
+.dash-sessions[data-priority] button {
+  min-height: 48px;
+  width: min(9rem, 100%);
+}
+.dash-sessions[data-priority] + .hero-row .hero-card[data-empty] { min-height: auto; }
 .dash-wrap .trend-single {
   margin-top: 12px;
   font-variant-numeric: tabular-nums;
@@ -104,6 +115,11 @@
   }
 }
 @container dashboard (max-width: 26rem) {
+  .dash-sessions[data-priority] .resumable-card {
+    flex-direction: column;
+    align-items: stretch;
+  }
+  .dash-sessions[data-priority] button { width: 100%; }
   .dash-header .dash-refresh-label { display: none; }
   .dash-header [aria-label="Làm mới tổng quan"] { padding-inline: 0; }
   .dash-wrap .dash-header { justify-content: space-between; }

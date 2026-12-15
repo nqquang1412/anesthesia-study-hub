@@ -2,6 +2,7 @@ import './dashboard.css';
 import { Studio } from '../studio/Studio';
 import { ArrowRight, BookOpen, Clock, Play, RefreshCw, Layers } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { useViewportWidth } from '../../app/layout';
 import { buildPdfCoverUrl } from '../../lib/protocol';
 import { ashApi, type DashboardSnapshot, type MasteryBreakdown } from '../../lib/tauriApi';
 import {
@@ -150,6 +151,50 @@ export function DashboardView({
   const totalActive = snapshot?.mastery.totalActive ?? 0;
   const qbankPoolTotal = totalActive > 0 ? totalActive : (snapshot?.queue.qbankTotalCount ?? 0);
 
+  // Cùng ngưỡng một cột của Tổng quan. Đổi thứ tự DOM để phím Tab khớp với vị trí thẻ.
+  const resumeFirst = useViewportWidth() <= 1080;
+  const sessions = snapshot && snapshot.resumableSessions.length > 0 && (
+    <section
+      key="sessions"
+      className="dash-sessions"
+      data-priority={resumeFirst || undefined}
+      aria-label="Tiếp tục phiên học"
+    >
+      {snapshot.resumableSessions.map((sess, index) => (
+        <div className="resumable-card" key={sess.id}>
+          <div className="min-w-0">
+            <p
+              className={resumeFirst ? 'line-clamp-2 text-sm font-semibold' : 'truncate text-sm font-medium'}
+              title={sess.title}
+            >
+              {sess.title}
+            </p>
+            <p className="panel-sub">
+              {sess.mode === 'exam' ? 'Thi thử' : 'Gia sư'} · {sess.answeredCount}/
+              {sess.totalItems} câu
+              {sess.remainingMs !== null && (
+                <>
+                  {' '}
+                  · <Clock size={11} className="inline" aria-hidden="true" /> {Math.ceil(sess.remainingMs / 60000)}{' '}
+                  phút
+                </>
+              )}
+            </p>
+          </div>
+          <button
+            type="button"
+            className={resumeFirst && index === 0 ? 'primary-btn' : 'secondary-btn'}
+            aria-label={`Tiếp tục: ${sess.title} · ${sess.mode === 'exam' ? 'Thi thử' : 'Gia sư'} · ${sess.answeredCount}/${sess.totalItems} câu`}
+            onClick={() => onResumeSession(sess.id)}
+          >
+            {resumeFirst && index === 0 && <Play size={14} aria-hidden="true" />}
+            Tiếp tục
+          </button>
+        </div>
+      ))}
+    </section>
+  );
+
   return (
     <div className="dash-wrap" data-testid="dashboard-view">
       <div className="dash-header">
@@ -189,6 +234,7 @@ export function DashboardView({
 
       {snapshot && (
         <>
+          {resumeFirst && sessions}
           <div className="hero-row">
             <section className="hero-card" aria-label="Hàng đợi ôn tập FSRS hôm nay">
               <h2 className="panel-title">
@@ -223,7 +269,7 @@ export function DashboardView({
               <div className="dash-actions">
                 <button
                   type="button"
-                  className="primary-btn"
+                  className={resumeFirst && sessions ? 'secondary-btn' : 'primary-btn'}
                   data-testid="dash-cta-mcq-due"
                   onClick={
                     !qbankPoolTotal ? onOpenSettings : due ? onStartMcqDue : onOpenWorkbenchDefault
@@ -251,7 +297,7 @@ export function DashboardView({
               </div>
             </section>
 
-            <section className="hero-card" aria-label="Đọc tiếp giáo trình">
+            <section className="hero-card" data-empty={!book || undefined} aria-label="Đọc tiếp giáo trình">
               <h2 className="panel-title">
                 <BookOpen size={17} /> Đọc tiếp giáo trình
               </h2>
@@ -297,37 +343,7 @@ export function DashboardView({
             </section>
           </div>
 
-          {snapshot.resumableSessions.length > 0 && (
-            <section className="dash-sessions" aria-label="Tiếp tục phiên học">
-              {snapshot.resumableSessions.map((sess) => (
-                <div className="resumable-card" key={sess.id}>
-                  <div className="min-w-0">
-                    <p className="truncate text-sm font-medium" title={sess.title}>
-                      {sess.title}
-                    </p>
-                    <p className="panel-sub">
-                      {sess.mode === 'exam' ? 'Thi thử' : 'Gia sư'} · {sess.answeredCount}/
-                      {sess.totalItems} câu
-                      {sess.remainingMs !== null && (
-                        <>
-                          {' '}
-                          · <Clock size={11} className="inline" /> {Math.ceil(sess.remainingMs / 60000)}{' '}
-                          phút
-                        </>
-                      )}
-                    </p>
-                  </div>
-                  <button
-                    type="button"
-                    className="secondary-btn shrink-0"
-                    onClick={() => onResumeSession(sess.id)}
-                  >
-                    Tiếp tục
-                  </button>
-                </div>
-              ))}
-            </section>
-          )}
+          {!resumeFirst && sessions}
 
           <div
             className={
