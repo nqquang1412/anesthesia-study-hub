@@ -457,9 +457,7 @@ describe('PdfReaderPane', () => {
         rects: [{ x: 0.1, y: 0.2, w: 0.15, h: 0.03 }],
       }],
     });
-    mockedApi.librarySearchBookBatch
-      .mockResolvedValueOnce(result('alpha'))
-      .mockResolvedValueOnce(result('beta'));
+    mockedApi.librarySearchBookBatch.mockImplementation(async (_bookId, query) => result(query));
 
     await act(async () => { root!.render(<PdfReaderPane book={TEST_BOOK} jumpToPage={0} />); });
     await act(async () => {
