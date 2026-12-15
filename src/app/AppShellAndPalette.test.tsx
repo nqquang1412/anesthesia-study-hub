@@ -1777,6 +1777,47 @@ describe('Cài đặt: kết quả nhập độc lập với thống kê QBank',
     });
   }
 
+  it('không dùng lần nhập cũ để khẳng định tình trạng gói sau khôi phục', async () => {
+    const button = await open('windows');
+    mockedApi.qbankImportGmhsZip.mockResolvedValueOnce(summary);
+    await act(async () => button.click());
+    expect(container!.textContent).toContain('+4 mới');
+
+    await clickButton('#settings-tab-sync');
+    await clickButton('[aria-controls="settings-sync-backup"]');
+    mockedApi.backupRestoreZipDialog.mockResolvedValueOnce({
+      restoredFiles: 1, schemaVersion: 1, includesPdfs: false,
+    });
+    mockedApi.qbankGetStats.mockRejectedValueOnce('Lỗi đọc dữ liệu đã khôi phục');
+    await clickButton('[data-testid="backup-restore-dialog-btn"]');
+    await act(async () => document.querySelector<HTMLButtonElement>('.ash-confirm .primary-btn')!.click());
+    await clickButton('#settings-tab-content');
+    expect(stats().querySelector('[role="alert"]')?.textContent).toContain('thống kê');
+    expect(container!.textContent).not.toContain('Không cần nhập lại gói');
+    expect(status()).toBe('Sẵn sàng');
+    expect(container!.textContent).not.toContain('+4 mới');
+    mockedApi.qbankGetStats.mockResolvedValueOnce(empty);
+    await refresh();
+    expect(stats().querySelector('.settings-stat-num')?.textContent).toBe('0');
+    expect(mockedApi.qbankImportGmhsZip).toHaveBeenCalledTimes(1);
+  });
+
+  it('giữ kết quả nhập khi người dùng hủy khôi phục', async () => {
+    const button = await open('android');
+    mockedApi.qbankPickAndImportGmhsZipAndroid.mockResolvedValueOnce(summary);
+    await act(async () => button.click());
+    await clickButton('#settings-tab-sync');
+    await clickButton('[aria-controls="settings-sync-backup"]');
+    mockedApi.backupRestoreZipDialog.mockResolvedValueOnce(null);
+    await clickButton('[data-testid="backup-restore-dialog-btn"]');
+    await act(async () => document.querySelector<HTMLButtonElement>('.ash-confirm .primary-btn')!.click());
+    expect(mockedApi.backupRestoreZipDialog).toHaveBeenCalledTimes(1);
+    await clickButton('#settings-tab-content');
+    expect(status()).toContain('Đã nhập GMHS v1');
+    expect(container!.textContent).toContain('+4 mới');
+    expect(mockedApi.qbankGetStats).toHaveBeenCalledTimes(2);
+  });
+
   it('giữ trạng thái hủy khi thống kê lỗi và bỏ qua phản hồi cũ trả về muộn', async () => {
     let rejectLate!: (error: string) => void;
     mockedApi.qbankGetStats.mockRejectedValueOnce('Lỗi tải ban đầu')

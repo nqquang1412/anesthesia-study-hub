@@ -580,8 +580,7 @@ export function SettingsView({
 
             {qbankStatsError !== null && (
               <div role="alert" className="settings-alert">
-                Chưa tải được thống kê. Chọn “Làm mới” để thử lại.
-                {importSummary && ' Không cần nhập lại gói.'}
+                Chưa tải được thống kê. Nút “Làm mới” chỉ đọc lại số liệu, không nhập gói.
               </div>
             )}
             <div className="settings-group settings-stats-strip settings-stats-strip--4">
@@ -625,7 +624,15 @@ export function SettingsView({
         >
           <SyncAndBackupPanel
             platform={runtimeInfo?.platform}
-            onDataChanged={() => {
+            onDataChanged={(cause) => {
+              if (unmountedRef.current) return;
+              if (cause === 'restore') {
+                // Kết quả nhập thuộc kho cũ, không áp dụng cho bản vừa khôi phục.
+                setImportSummary(null);
+                setImportMs(null);
+                setImportError(null);
+                setImportStatus('Sẵn sàng');
+              }
               refreshQBankStats();
               refreshKnowledgeStats();
               refreshMetrics();
