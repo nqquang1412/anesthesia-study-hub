@@ -45,3 +45,4 @@ gitleaks git --redact --no-banner; if ($LASTEXITCODE -ne 0) { throw "gitleaks fa
 - **Rules (`.agents/rules/`, `model_decision`):** [`medical-ui-vietnamese.md`](./.agents/rules/medical-ui-vietnamese.md) · [`rust-tauri-android.md`](./.agents/rules/rust-tauri-android.md) · [`git-github-workflow.md`](./.agents/rules/git-github-workflow.md).
 - **Skills (`.agents/skills/`, on-demand):** `ash-release-verify` · `ash-feature-delivery` · `ash-pr-review` · `ash-release-cut`.
 - **Lifecycle Hooks:** [`.agents/hooks.json`](./.agents/hooks.json) → [`scripts/agent-hooks.mjs`](./scripts/agent-hooks.mjs) (`SessionStart` + `PreToolUse` bảo vệ bí mật, `main` và cổng phê duyệt PO; bổ trợ cho `.githooks/` và CI).
+- **Khám phá tính năng & Đội ngũ AI (`docs/team/`):** [`USER_CONTEXT.md`](./docs/team/USER_CONTEXT.md) · [`TEAM_CHARTER.md`](./docs/team/TEAM_CHARTER.md) · [`PITCH_TEMPLATE.md`](./docs/team/PITCH_TEMPLATE.md) *(đọc trước khi brainstorm; không thuộc 8 tệp sống lõi)*.
