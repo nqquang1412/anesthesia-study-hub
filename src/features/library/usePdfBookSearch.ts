@@ -142,7 +142,10 @@ export function usePdfBookSearch({
       }
       activeSearchSeqRef.current = seq;
 
-      const isActive = () => !unmountedRef.current && activeSearchSeqRef.current === seq;
+      const isActive = () =>
+        !unmountedRef.current &&
+        launchId === searchLaunchIdRef.current &&
+        activeSearchSeqRef.current === seq;
       const originPage = clampPage(visiblePage, pageCount);
       let jumpedToFirstHit = false;
       const accumulatedHits: PdfSearchHit[] = [];
@@ -241,11 +244,12 @@ export function usePdfBookSearch({
         window.clearTimeout(searchDebounceRef.current);
         searchDebounceRef.current = null;
       }
+      // Invalidate the previous result before the debounce or a potentially long IME session.
+      setSearchHits([]);
+      setExecutedQuery('');
+      setActiveHitIndex(0);
+      setScannedPagesCount(0);
       if (!rawValue.trim()) {
-        setSearchHits([]);
-        setExecutedQuery('');
-        setActiveHitIndex(0);
-        setScannedPagesCount(0);
         return;
       }
       if (!composingRef.current) {
