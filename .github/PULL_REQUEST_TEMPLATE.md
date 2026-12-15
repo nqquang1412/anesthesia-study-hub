@@ -20,7 +20,16 @@ Closes #<ISSUE_ID>
 - [ ] **Zero-Secret & Ranh giới dữ liệu:** Không đọc/in/commit `.env.local`, `keystore.properties`, `*.jks`, token OAuth hay chạm dữ liệu thật trong `data/`.
 - [ ] **Windows Portable & Android Parity:** Bảo toàn `<project-root>/data/`, `<filesDir>/ash_data/`, cấu hình an toàn Android (`allowBackup="false"`, `extractNativeLibs="false"`, `16 KiB`), và không đổi version tùy tiện.
 
+## Duyệt thay đổi
+
+- SHA của HEAD đã kiểm tra:
+- Cách hoàn tác:
+- Kết quả đánh giá độc lập và liên kết nhận xét của người phụ trách:
+- Các kiểm tra chưa chạy và rủi ro còn lại:
+
+Không tự duyệt. Khi HEAD thay đổi, kiểm tra và duyệt lại. Chỉ ghi nhận GitHub đã phê duyệt nếu có review tương ứng trên chính PR này.
+
 ## Ghi chú PO Acceptance
-- **Trạng thái mong đợi khi mở PR xong:** `PO Acceptance` (người thực hiện **không** tự merge vào `main` và **không** tự chuyển Issue sang `Done` trước khi PO phê duyệt).
+- **Chỉ chuyển sang khi kiểm tra và duyệt đã đạt:** `PO Acceptance` (người thực hiện **không** tự merge vào `main` và **không** tự chuyển Issue sang `Done` trước khi PO phê duyệt).
 - **Điểm cần PO lưu ý / nghiệm thu:**
   - <!-- Nêu rõ giới hạn, rủi ro còn tồn tại hoặc bước PO cần thực hiện sau merge (nếu có) -->

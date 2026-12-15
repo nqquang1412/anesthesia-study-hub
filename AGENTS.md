@@ -7,8 +7,8 @@
 - **Ngôn ngữ (`PO-20`):** Trao đổi, tài liệu và UI dùng **tiếng Việt**; giữ nguyên thuật ngữ y khoa và định danh kỹ thuật tiếng Anh (`FSRS-5`, `PDFium`, `SAF`, `OAuth`, `non-CDS`, `Telex`/`VNI`).
 
 ## 2. Quy trình Đầu Phiên & Quản trị GitHub
-- **Nguồn tiến độ duy nhất:** [GitHub Issues](https://github.com/jimmyngo1412-sv/anesthesia-study-hub-rs/issues) · [Project `ASH RS — Development`](https://github.com/users/jimmyngo1412-sv/projects/1) (`6` cột: `Backlog` → `Ready` → `In Progress` → `Review/Testing` → `PO Acceptance` → `Done`) · [Milestones](https://github.com/jimmyngo1412-sv/anesthesia-study-hub-rs/milestones). Không tạo `ROADMAP.md` hay danh sách TODO trùng lặp.
-- **Luồng thay đổi bắt buộc:** `GitHub Issue` (ID thật do GitHub cấp) → nhánh tính năng từ `main` → PR dùng [PULL_REQUEST_TEMPLATE.md](./.github/PULL_REQUEST_TEMPLATE.md) (`Closes #<ID>`) → CI + Review độc lập → dừng tại **`PO Acceptance`** (không tự merge vào `main` hay đổi version `0.2.1`/`0.1.0` khi chưa có PO phê duyệt).
+- **Phạm vi Dots:** Chỉ thao tác với `nqquanggmhs-boop/anesthesia-study-hub-rs-dots`. Đối chiếu cả URL đọc và ghi của remote trước khi đồng bộ. Nếu không khớp, dừng. [Issues](https://github.com/nqquanggmhs-boop/anesthesia-study-hub-rs-dots/issues) ghi trạng thái; [TODO.md](./TODO.md) là danh sách nghiệm thu dùng lại. Mọi tham chiếu Project, Milestone và Release kế thừa chỉ có giá trị lịch sử.
+- **Luồng thay đổi bắt buộc:** `GitHub Issue` (ID thật do GitHub cấp) → nhánh tính năng từ `main` → PR dùng [PULL_REQUEST_TEMPLATE.md](./.github/PULL_REQUEST_TEMPLATE.md) (`Closes #<ID>`) → CI và đánh giá độc lập → người phụ trách duyệt SHA cuối → dừng tại **`PO Acceptance`** (không tự merge vào `main` hay đổi version `0.2.1`/`0.1.0` khi chưa có PO phê duyệt).
 
 ## 3. 6 Bất biến Kiến trúc & An toàn Bắt buộc
 1. **Zero-Secret Exposure:** Tuyệt đối **không** đọc, in ra log hay commit `.env.local`, `src-tauri/gen/android/keystore.properties`, `*.jks`, `*.keystore`, `data/secrets/*`, hoặc token OAuth; Android `libash_app.so` luôn ép rỗng Desktop Client Secret.
