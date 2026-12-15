@@ -90,8 +90,17 @@ function Sources({
     </dialog>
   );
 }
+type PersonalNote = Detail['notes'][number]['payload'];
+type NoteState = 'pending' | 'retry' | { error: string };
+function noteKey(d: Detail) {
+  return JSON.stringify([d.itemId, d.heads[0].revisionId, d.notes[0]?.revisionId ?? null]);
+}
+
 function Article({
   detail: d,
+  noteDrafts,
+  noteState,
+  saveNote,
   edit,
   openBook,
   refresh,
@@ -99,9 +108,12 @@ function Article({
   run,
 }: {
   detail: Detail;
+  noteDrafts: Map<string, PersonalNote>;
+  noteState?: NoteState;
+  saveNote: (previous: Detail, note?: PersonalNote) => Promise<void>;
   edit: (d: Draft) => void;
   openBook: Props['openBook'];
-  refresh: (id: string) => void;
+  refresh: (previous: Detail) => Promise<void>;
   close: () => void;
   run: (r: Run) => void;
 }) {
@@ -110,10 +122,19 @@ function Article({
     b = h.payload,
     rev = h.revisionId,
     id = d.itemId;
-  const [note, update] = useState(d.notes[0]?.payload ?? { text: '', saved: false }),
+  const key = noteKey(d);
+  const original = d.notes[0]?.payload ?? { text: '', saved: false };
+  const [note, setNote] = useState(() => noteDrafts.get(key) ?? original),
     [error, tell] = useState(''),
-    [busy, lock] = useState(false);
+    [acting, lock] = useState(false);
   const [sources, show] = useState(false);
+  const busy = acting || noteState === 'pending';
+  const readFailed = noteState === 'retry';
+  function update(next: PersonalNote) {
+    if (next.text === original.text && next.saved === original.saved) noteDrafts.delete(key);
+    else noteDrafts.set(key, next);
+    setNote(next);
+  }
   const osce = b.kind === 'osce',
     due = d.due != null && d.due <= Date.now();
   const conflict = d.heads.length > 1 ? 'body' : d.notes.length > 1 ? 'note' : null;
@@ -130,7 +151,7 @@ function Article({
       });
       if (op.startsWith('osce_')) run(result);
       else if (op === 'resource_delete' || op === 'resource_resolve_conflict') close();
-      else refresh(id);
+      else await refresh(d);
     } catch (e) {
       tell(message(e));
     } finally {
@@ -251,25 +272,33 @@ function Article({
           <legend>Ghi chú cá nhân</legend>
           <textarea
             aria-label="Ghi chú cá nhân"
+            disabled={busy || readFailed}
             value={note.text}
             onChange={(e) => update({ ...note, text: e.target.value })}
           />
           <label className="rs-check">
             <input
               type="checkbox"
+              disabled={busy || readFailed}
               checked={note.saved}
               onChange={(e) => update({ ...note, saved: e.target.checked })}
             />
             Đánh dấu đã lưu
           </label>
+          {typeof noteState === 'object' && <div role="alert">{noteState.error}</div>}
+          {readFailed ? (
+            <div role="alert">
+              Đã lưu ghi chú nhưng chưa tải được phiên bản mới. Hãy tải lại trước khi sửa tiếp.
+              <button disabled={busy} onClick={() => void saveNote(d)}>
+                Tải lại ghi chú
+              </button>
+            </div>
+          ) : (note.text !== original.text || note.saved !== original.saved) && (
+            <small>Ghi chú chưa lưu. Bản nháp chỉ giữ khi còn ở OSCE &amp; Sổ tay.</small>
+          )}
           <button
-            disabled={busy}
-            onClick={() =>
-              void action('resource_note', {
-                baseRevisionId: d.notes[0]?.revisionId ?? null,
-                payload: note,
-              })
-            }
+            disabled={busy || readFailed}
+            onClick={() => void saveNote(d, note)}
           >
             Lưu ghi chú
           </button>
@@ -345,8 +374,16 @@ export function Resources({ initial, openBook, exit }: Props) {
     [draft, edit] = useState<Draft>(),
     [practice, run] = useState<Run>(),
     [error, tell] = useState('');
+  const [listError, reportListError] = useState('');
+  const [noteStates, setNoteStates] = useState(() => new Map<string, NoteState>());
+  const live = useRef(true);
+  const opening = useRef<{ itemId: string; updates: Map<string, Detail> } | null>(null);
   const [epoch, reload] = useState(0),
     seq = useRef(0),
+    listSeq = useRef(0),
+    checkSelection = useRef(false),
+    searchField = useRef<HTMLInputElement>(null),
+    noteDrafts = useRef(new Map<string, PersonalNote>()),
     menu = useRef<HTMLElement>(null),
     scroll = useRef(0);
   const focused = !!detail || !!draft || !!practice;
@@ -356,13 +393,13 @@ export function Resources({ initial, openBook, exit }: Props) {
       previousFocus.current?.focus({ preventScroll: true });
       return;
     }
-    if (practice) return;
+    if (practice || document.activeElement === searchField.current) return;
     const heading = document.querySelector<HTMLElement>('.rs-root .rs-panel:not(.rs-menu) h2');
     if (heading) {
       heading.tabIndex = -1;
       heading.focus({ preventScroll: true });
     }
-  }, [detail, draft, practice?.runId, focused]);
+  }, [detail?.itemId, draft, practice?.runId, focused]);
   function close() {
     seq.current++;
     set(undefined);
@@ -370,6 +407,20 @@ export function Resources({ initial, openBook, exit }: Props) {
     run(undefined);
     tell('');
     reload((x) => x + 1);
+  }
+  function startEditing(next: Draft) {
+    seq.current++;
+    tell('');
+    edit(next);
+  }
+  async function openDraft(item: Catalog['drafts'][number]) {
+    const n = ++seq.current;
+    try {
+      const next = await request<Draft>('resource_draft_get', item);
+      if (n === seq.current) startEditing(next);
+    } catch (e) {
+      if (n === seq.current) tell(message(e));
+    }
   }
   function train(r: Run) {
     close();
@@ -379,18 +430,90 @@ export function Resources({ initial, openBook, exit }: Props) {
     if (menu.current?.contains(document.activeElement))
       previousFocus.current = document.activeElement as HTMLElement;
     const n = ++seq.current;
+    const pending = { itemId, updates: new Map<string, Detail>() };
+    opening.current = pending;
     tell('');
     try {
       const d = await request<Detail>('resource_get', { itemId });
       if (n === seq.current) {
+        // Vẫn mở đúng mục được yêu cầu nếu bản đọc cũ về sau khi lưu.
+        // Không thay một bản mới hơn hoặc trạng thái xung đột đang hiển thị.
+        const updated = d.heads.length === 1 && d.notes.length <= 1
+          ? pending.updates.get(noteKey(d))
+          : undefined;
         tab(d.heads[0].payload.kind === 'osce');
-        set(d);
+        set((current) => updated && current?.itemId === itemId ? current : updated ?? d);
         run(undefined);
         edit(undefined);
         reload((x) => x + 1);
       }
     } catch (e) {
       if (n === seq.current) tell(message(e));
+    } finally {
+      if (opening.current === pending) opening.current = null;
+    }
+  }
+  async function refresh(previous: Detail, afterNote = false) {
+    const next = await request<Detail>('resource_get', { itemId: previous.itemId });
+    if (next.itemId !== previous.itemId || (afterNote && (
+      next.notes.length === 0 ||
+      (next.notes.length === 1 && next.notes[0].revisionId === previous.notes[0]?.revisionId)
+    ))) throw new Error('stale_revision');
+
+    if (!live.current) return;
+    const key = noteKey(previous);
+    // Chỉ ghi nhận quan hệ phiên bản đã quan sát trong lần mở đang chờ.
+    // Gộp n1 → n2 → n3 theo khóa khớp, không suy diễn thứ tự từ mã phiên bản.
+    const pending = opening.current;
+    if (afterNote && pending?.itemId === previous.itemId) {
+      for (const [source, result] of pending.updates) {
+        if (noteKey(result) === key) pending.updates.set(source, next);
+      }
+      pending.updates.set(key, next);
+    }
+    set((current) => {
+      if (current === previous) return next;
+      if (afterNote && current && current.heads.length === 1 && current.notes.length <= 1 &&
+          noteKey(current) === key) return next;
+      return current;
+    });
+    reload((x) => x + 1);
+  }
+  // Phiên ghi thuộc màn hình, không thuộc Article có thể bị tháo khi đổi mục.
+  async function saveNote(previous: Detail, note?: PersonalNote) {
+    const key = noteKey(previous);
+    if (noteStates.get(key) === 'pending' || (note && noteStates.get(key) === 'retry')) return;
+    function state(value?: NoteState) {
+      if (!live.current) return;
+      setNoteStates((old) => {
+        const next = new Map(old);
+        if (value) next.set(key, value);
+        else next.delete(key);
+        return next;
+      });
+    }
+    state('pending');
+    if (note) {
+      try {
+        await request('resource_note', {
+          itemId: previous.itemId,
+          revisionId: previous.heads[0].revisionId,
+          baseRevisionId: previous.notes[0]?.revisionId ?? null,
+          payload: note,
+        });
+      } catch (e) {
+        state({ error: message(e) });
+        return;
+      }
+      if (!live.current) return;
+      if (noteDrafts.current.get(key) === note) noteDrafts.current.delete(key);
+    }
+    try {
+      await refresh(previous, true);
+      state();
+    } catch {
+      // Đã ghi thành công; thử lại chỉ được đọc, không được ghi trên base cũ.
+      state('retry');
     }
   }
   async function resume(runId: string) {
@@ -428,27 +551,45 @@ export function Resources({ initial, openBook, exit }: Props) {
     }
   }
   useEffect(() => {
+    live.current = true;
     if (initial) void open(initial);
     return () => {
+      live.current = false;
       seq.current++;
     };
   }, [initial]);
   useEffect(() => {
-    let live = true;
+    const n = ++listSeq.current;
     const timer = setTimeout(
       () =>
         void request<Catalog>('resource_list', { osce, query, filter, offset }).then(
           (c) => {
-            if (live) list(c);
+            if (n !== listSeq.current) return;
+            reportListError('');
+            list(c);
+            // Trạm mở từ Tổng quan có thể nằm ngoài trang đầu.
+            // Chỉ đối chiếu khi người học thay đổi tìm kiếm, bộ lọc hoặc trang.
+            if (checkSelection.current) {
+              checkSelection.current = false;
+              set((current) => current && c.items.some((item) => item.itemId === current.itemId)
+                ? current
+                : undefined);
+            }
           },
           (e) => {
-            if (live) tell(message(e));
+            if (n !== listSeq.current) return;
+            list(undefined);
+            reportListError(message(e));
+            if (checkSelection.current) {
+              checkSelection.current = false;
+              set(undefined);
+            }
           },
         ),
       80,
     );
     return () => {
-      live = false;
+      listSeq.current++;
       clearTimeout(timer);
     };
   }, [osce, query, filter, offset, epoch]);
@@ -487,7 +628,24 @@ export function Resources({ initial, openBook, exit }: Props) {
       window.removeEventListener('keydown', key);
     };
   }, [draft, practice, focused, exit]);
+  function changeResults(nextQuery: string, nextFilter: string, nextOffset = 0) {
+    if (query === nextQuery && filter === nextFilter && offset === nextOffset) return;
+    // Loại phản hồi cũ ngay, không đợi hết thời gian debounce.
+    seq.current++;
+    listSeq.current++;
+    previousFocus.current = null;
+    checkSelection.current = true;
+    reportListError('');
+    tell('');
+    list(undefined);
+    search(nextQuery);
+    select(nextFilter);
+    page(nextOffset);
+  }
   function changeTab(value: boolean) {
+    listSeq.current++;
+    checkSelection.current = false;
+    reportListError('');
     close();
     list(undefined);
     tab(value);
@@ -546,23 +704,18 @@ export function Resources({ initial, openBook, exit }: Props) {
               <label>
                 Tìm trong {name}
                 <input
+                  ref={searchField}
                   type="search"
                   placeholder={osce ? 'Tên trạm, viết tắt, chủ đề' : 'Thuốc, công thức, thang điểm'}
                   value={query}
-                  onChange={(e) => {
-                    search(e.target.value);
-                    page(0);
-                  }}
+                  onChange={(e) => changeResults(e.target.value, filter)}
                 />
               </label>
               <div className="rs-row">
                 <select
                   aria-label="Lọc học liệu"
                   value={filter}
-                  onChange={(e) => {
-                    select(e.target.value);
-                    page(0);
-                  }}
+                  onChange={(e) => changeResults(query, e.target.value)}
                 >
                   <option value="">Tất cả</option>
                   <option value="personal">Cá nhân</option>
@@ -572,12 +725,33 @@ export function Resources({ initial, openBook, exit }: Props) {
                 </select>
                 <button
                   className="rs-primary"
-                  onClick={() => edit(create(osce ? 'osce' : 'formula'))}
+                  onClick={() => startEditing(create(osce ? 'osce' : 'formula'))}
                 >
                   <Plus size={16} />
                   {osce ? 'Tạo trạm' : 'Thêm mục'}
                 </button>
               </div>
+              {(query || filter) && (
+                <button
+                  onClick={() => {
+                    changeResults('', '');
+                    searchField.current?.focus({ preventScroll: true });
+                  }}
+                >
+                  Xóa bộ lọc
+                </button>
+              )}
+              {listError ? (
+                <div role="alert">
+                  {listError}
+                  <button onClick={() => {
+                    reportListError('');
+                    reload((x) => x + 1);
+                  }}>
+                    Thử lại
+                  </button>
+                </div>
+              ) : !catalog && <p role="status">Đang tải danh mục…</p>}
               {catalog && (
                 <>
                   <small>
@@ -635,19 +809,13 @@ export function Resources({ initial, openBook, exit }: Props) {
                     <div className="rs-row">
                       <button
                         disabled={!offset}
-                        onClick={() => {
-                          list(undefined);
-                          page(offset - 50);
-                        }}
+                        onClick={() => changeResults(query, filter, offset - 50)}
                       >
                         Trước
                       </button>
                       <button
                         disabled={offset + 50 >= catalog.total}
-                        onClick={() => {
-                          list(undefined);
-                          page(offset + 50);
-                        }}
+                        onClick={() => changeResults(query, filter, offset + 50)}
                       >
                         Sau
                       </button>
@@ -656,13 +824,7 @@ export function Resources({ initial, openBook, exit }: Props) {
                   {catalog.drafts.length > 0 && <h3>Nháp trên máy</h3>}
                   {catalog.drafts.map((v) => (
                     <div key={v.itemId} className="rs-row">
-                      <button
-                        onClick={() =>
-                          void request<Draft>('resource_draft_get', v).then(edit, (e) =>
-                            tell(message(e)),
-                          )
-                        }
-                      >
+                      <button onClick={() => void openDraft(v)}>
                         {v.title || 'Chưa đặt tên'}
                       </button>
                       <button
@@ -692,11 +854,14 @@ export function Resources({ initial, openBook, exit }: Props) {
             </nav>
             {detail ? (
               <Article
-                key={detail.itemId + detail.heads[0].revisionId + detail.notes[0]?.revisionId}
+                key={noteKey(detail)}
                 detail={detail}
-                edit={edit}
+                noteDrafts={noteDrafts.current}
+                noteState={noteStates.get(noteKey(detail))}
+                saveNote={saveNote}
+                edit={startEditing}
                 openBook={openBook}
-                refresh={(id) => void open(id)}
+                refresh={refresh}
                 close={close}
                 run={train}
               />
