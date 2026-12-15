@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { Component, createRef, useState } from 'react';
 import { ArrowLeft, Check, Flag, Lock, Play, X } from 'lucide-react';
 import type { ReactNode, RefObject } from 'react';
 import type { QBankPreviewDetail, StudySessionStateDto } from '../../lib/tauriApi';
@@ -10,6 +10,75 @@ import {
   WorkbenchSvgMediaList,
 } from './WorkbenchExplanationPanel';
 import { type WorkbenchViewMode, formatOptionLetter } from './workbenchHelpers';
+
+interface AnswerListProps {
+  anchor: string | null;
+  deskWidth: number | null;
+  revealed: boolean;
+  children: ReactNode;
+}
+
+type ReadingPosition = { pane: HTMLElement; choice: HTMLElement; top: number; height: number };
+
+// Đo ngay trước khi React đổi bố cục, không phải khi bấm Nộp:
+// người học có thể đã cuộn tới vị trí khác trong lúc chờ IPC.
+class AnswerList extends Component<AnswerListProps, unknown, ReadingPosition | null> {
+  private list = createRef<HTMLDivElement>();
+  private pending: {
+    pos: ReadingPosition; scroll: number; hostWidth: number; viewport: number;
+  } | null = null;
+
+  getSnapshotBeforeUpdate(prev: AnswerListProps): ReadingPosition | null {
+    const { anchor, revealed, deskWidth } = this.props;
+    if (!anchor || anchor !== prev.anchor || !revealed) return null;
+    if (prev.revealed) {
+      // Khi tự thu thanh bên, usePaneWidth đo lại sau lần chia cột đầu tiên.
+      // Chỉ theo đúng lần nới khung này, không theo thao tác kéo cột hay cuộn tay.
+      const next = this.pending;
+      if (!next || deskWidth === null || deskWidth === prev.deskWidth) return null;
+      const { pane } = next.pos;
+      return pane.scrollTop === next.scroll && window.innerWidth === next.viewport &&
+        (pane.parentElement?.clientWidth ?? 0) > next.hostWidth ? next.pos : null;
+    }
+    const choice = this.list.current?.querySelector<HTMLElement>('.option-btn[aria-pressed="true"]');
+    const pane = choice?.closest<HTMLElement>('.desk-pane');
+    if (!choice || !pane) return null;
+    const box = choice.getBoundingClientRect();
+    const frame = pane.getBoundingClientRect();
+    if (box.bottom <= frame.top || box.top >= frame.bottom || !box.height) return null;
+    return { pane, choice, top: box.top - frame.top, height: box.height };
+  }
+
+  componentDidUpdate(prev: AnswerListProps, _state: unknown, pos?: ReadingPosition | null) {
+    const { anchor, revealed, deskWidth } = this.props;
+    if (!revealed || anchor !== prev.anchor || deskWidth !== prev.deskWidth) this.pending = null;
+    if (!pos) return;
+    const { pane, choice } = pos;
+    const box = choice.getBoundingClientRect();
+    const frame = pane.getBoundingClientRect();
+    if (box.top < frame.top || box.bottom > frame.bottom) {
+      // Khi phương án cao hơn khung, giữ đầu dòng hoặc tỷ lệ đang đọc.
+      const top = box.height > frame.height
+        ? (pos.top < 0 ? pos.top * box.height / pos.height : Math.min(pos.top, frame.height / 2))
+        : Math.min(Math.max(0, pos.top), frame.height - box.height);
+      pane.scrollTop += box.top - frame.top - top;
+    }
+    if (!prev.revealed && prev.deskWidth === null && deskWidth !== null) {
+      this.pending = {
+        pos, scroll: pane.scrollTop, hostWidth: pane.parentElement?.clientWidth ?? 0,
+        viewport: window.innerWidth,
+      };
+    }
+  }
+
+  render() {
+    return (
+      <div ref={this.list} className="option-list" role="list" aria-label="Các lựa chọn trả lời">
+        {this.props.children}
+      </div>
+    );
+  }
+}
 
 export interface WorkbenchQuestionPaneProps {
   splitHostRef: RefObject<HTMLDivElement | null>;
@@ -275,7 +344,12 @@ export function WorkbenchQuestionPane({
                     externalId={activeItem.externalId}
                   />
 
-                  <div className="option-list" role="list" aria-label="Các lựa chọn trả lời">
+                  <AnswerList
+                    deskWidth={deskWidth}
+                    anchor={currentSession.mode === 'tutor' && selectedOptionOrdinal !== null
+                      ? `${currentSession.id}:${activeItem.sessionItemId}:${selectedOptionOrdinal}` : null}
+                    revealed={revealSessionAnswers}
+                  >
                     {activeItem.options.map((opt, idx) => {
                       const isPicked = selectedOptionOrdinal === opt.ordinal;
                       const lockChoiceEdits =
@@ -329,7 +403,7 @@ export function WorkbenchQuestionPane({
                         </div>
                       );
                     })}
-                  </div>
+                  </AnswerList>
 
                   {revealSessionAnswers && !(showDesktopSplit && isSideBySideSplit) && (
                     <div className="explanation-box">
@@ -417,7 +491,12 @@ export function WorkbenchQuestionPane({
                     externalId={previewDetail.externalId}
                   />
 
-                  <div className="option-list" role="list" aria-label="Các lựa chọn trả lời">
+                  <AnswerList
+                    deskWidth={deskWidth}
+                    anchor={previewPickedOrdinal !== null
+                      ? `preview:${previewDetail.questionId}:${previewPickedOrdinal}` : null}
+                    revealed={previewChecked}
+                  >
                     {previewDetail.options.map((opt, idx) => {
                       const isPicked = previewPickedOrdinal === opt.ordinal;
                       const isStruck = !previewChecked && previewStruck.includes(opt.ordinal);
@@ -464,7 +543,7 @@ export function WorkbenchQuestionPane({
                         </div>
                       );
                     })}
-                  </div>
+                  </AnswerList>
 
                   {previewChecked && !(showDesktopSplit && isSideBySideSplit) && (
                     <div className="explanation-box">
