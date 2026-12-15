@@ -325,7 +325,7 @@
 
 .reading-serif .reading-copy { font-family: var(--font-serif); }
 
-.reading-copy:is(.stem-measure, .rs-recall), .explain-pane .reading-copy,
+.reading-copy:is(.stem-measure, .rs-recall, .settings-reading-preview), .explain-pane .reading-copy,
 .rs-reading .ash-paper-surface :is(article, p) {
   font-size: var(--reading-size);
   line-height: 1.625;
@@ -2543,6 +2543,26 @@ dialog.cmd-dialog::backdrop {
     box-shadow: var(--inset-top);
   }
 
+  .settings-reading-preview {
+    flex: 1 1 100%;
+    min-width: 0;
+    margin: 0;
+    padding: 8px 12px;
+    border: 1px solid var(--surface-paper-border);
+    border-radius: 8px;
+    background: var(--surface-paper-bg);
+    color: var(--surface-paper-fg);
+  }
+
+  .settings-display .settings-segmented {
+    width: min(100%, 14rem);
+    align-items: stretch;
+  }
+
+  .settings-display .settings-seg-btn {
+    padding: 4px 8px;
+  }
+
   .settings-stats-strip {
     display: grid;
     grid-template-columns: repeat(3, minmax(0, 1fr));
@@ -3307,7 +3327,11 @@ dialog.cmd-dialog[data-palette] .cmd-list { min-height: 0; scroll-padding-block:
 @container settings (max-width: 36rem) {
   .settings-tabs { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .settings-sync-switch svg { display: none; }
+  .settings-display .settings-row { padding-block: 12px; row-gap: 8px; }
+  .settings-display .settings-segmented { width: 100%; }
 }
 @container settings (max-width: 17rem) {
+  .settings-tabs,
+  .settings-display .settings-segmented,
   .settings-wrap .settings-sync-switch { grid-template-columns: minmax(0, 1fr); }
 }

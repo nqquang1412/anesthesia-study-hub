@@ -4,10 +4,10 @@ import {
   Moon,
   RefreshCw,
   Sun,
-  Type,
 } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { SurfaceMode } from '../../app/AppShell';
+import { READING_FONT } from '../../app/readingFont';
 import {
   ashApi,
   type ImportSummary,
@@ -334,7 +334,7 @@ export function SettingsView({
           <section className="settings-section" aria-label="Hiển thị">
             <h2 className="settings-section-title">Hiển thị</h2>
 
-            <div className="settings-group">
+            <div className="settings-group settings-display">
               <div className="settings-row">
                 <div className="settings-row-main">
                   <div className="settings-row-label">Giao diện</div>
@@ -412,10 +412,15 @@ export function SettingsView({
                 <div className="settings-row-main">
                   <div className="settings-row-label">Phông chữ đọc</div>
                   <div className="settings-row-desc">
-                    Áp dụng cho văn bản câu hỏi và giải thích
+                    Xem trước cách hiển thị câu hỏi và lời giải.
                   </div>
                 </div>
-                <div className="settings-segmented" role="group" aria-label="Chọn phông chữ đọc">
+                <div
+                  className="settings-segmented"
+                  role="group"
+                  aria-label="Chọn phông chữ đọc"
+                  aria-describedby="reading-font-preview"
+                >
                   <button
                     type="button"
                     aria-pressed={!serifReading}
@@ -426,8 +431,7 @@ export function SettingsView({
                     }}
                     className="settings-seg-btn"
                   >
-                    <Type size={15} strokeWidth={1.5} aria-hidden="true" />
-                    <span>Sans</span>
+                    {READING_FONT.sans}
                   </button>
                   <button
                     type="button"
@@ -439,10 +443,12 @@ export function SettingsView({
                     }}
                     className="settings-seg-btn"
                   >
-                    <Type size={15} strokeWidth={1.5} aria-hidden="true" />
-                    <span>Serif</span>
+                    {READING_FONT.serif}
                   </button>
                 </div>
+                <p id="reading-font-preview" className="settings-reading-preview reading-copy" lang="vi">
+                  Ánh nắng dịu trên trang sách mở.
+                </p>
               </div>
             </div>
           </section>
