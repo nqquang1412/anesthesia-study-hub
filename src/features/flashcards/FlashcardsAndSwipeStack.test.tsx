@@ -746,6 +746,85 @@ describe('FlashcardsView, FlashcardEditorModal, and SwipeableClozeStack', () => 
     );
   });
 
+  it('leaves Enter to the focused source button but flips on the desktop card itself', async () => {
+    setViewportDesktop(true);
+    const onJumpToQuestion = vi.fn();
+    await act(async () => { root!.render(<FlashcardsView onJumpToQuestion={onJumpToQuestion} />); });
+    const card = container!.querySelector<HTMLElement>('.cloze-card')!;
+    const source = Array.from(card.querySelectorAll('button')).find(b =>
+      b.textContent?.includes('Mở câu hỏi nguồn'))!;
+    const enter = () => new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true });
+    await act(async () => {
+      source.focus();
+      // jsdom does not synthesize the browser's default button click.
+      expect(source.dispatchEvent(enter())).toBe(true);
+      source.click();
+    });
+    expect(onJumpToQuestion).toHaveBeenCalledExactlyOnceWith(101);
+    expect(container!.querySelector('.cloze-blank')?.textContent).toBe('[...]');
+    expect(container!.querySelector('.fsrs-row')).toBeNull();
+    await act(async () => {
+      card.focus();
+      expect(card.dispatchEvent(enter())).toBe(false);
+    });
+    expect(container!.querySelector('.fsrs-row')).not.toBeNull();
+    expect(mockedApi.flashcardReviewCard).not.toHaveBeenCalled();
+  });
+
+  it('shows a desktop flip hint only before reveal', async () => {
+    setViewportDesktop(true);
+    await act(async () => { root!.render(<FlashcardsView onJumpToQuestion={vi.fn()} />); });
+    const card = container!.querySelector<HTMLElement>('.cloze-card')!;
+    const hint = () => card.querySelector('.cloze-footer [role="status"]')?.textContent;
+    expect(hint()).toBe('Bấm vào thẻ hoặc nhấn Space để lật.');
+    await act(async () => { card.click(); });
+    expect(hint()).toBe('Chọn mức độ nhớ để lên lịch ôn.');
+    expect(mockedApi.flashcardReviewCard).toHaveBeenCalledTimes(0);
+  });
+
+  it('does not nest source actions in a button or flip on IME, modified or repeat Enter', async () => {
+    await act(async () => { root!.render(<FlashcardsView onJumpToQuestion={vi.fn()} />); });
+    const card = container!.querySelector<HTMLElement>('.cloze-card')!;
+    expect(card.getAttribute('role')).toBe('group');
+    expect(card.querySelector('button')).not.toBeNull();
+    card.focus();
+    for (const opts of [{ isComposing: true }, { keyCode: 229 }, { repeat: true }, { ctrlKey: true }]) {
+      await act(async () => {
+        card.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, ...opts }));
+      });
+      expect(container!.querySelector('.cloze-blank')?.textContent).toBe('[...]');
+    }
+    expect(mockedApi.flashcardReviewCard).not.toHaveBeenCalled();
+  });
+
+  it('distinguishes swipe preview from release-to-grade at the actual threshold', async () => {
+    const onRate = vi.fn();
+    await act(async () => {
+      root!.render(<SwipeableClozeStack items={[makeReviewItem(CARD_CLOZE_QBANK)]} isRevealed onRate={onRate} />);
+    });
+    const card = container!.querySelector<HTMLElement>('[data-testid="swipe-front-card"]')!;
+    const hint = () => container!.querySelector('.cloze-swipe-hint')?.textContent;
+    const swipe = (type: Parameters<typeof dispatchPointer>[1], dx: number) =>
+      act(() => dispatchPointer(card, type, { clientX: 160 + dx, clientY: 260 }));
+    swipe('pointerdown', 0);
+    swipe('pointermove', 55);
+    expect(hint()).toBe('Vuốt thêm để chọn “Tốt”');
+    swipe('pointerup', 55);
+    expect(onRate).not.toHaveBeenCalled();
+    swipe('pointerdown', 0);
+    swipe('pointermove', -56);
+    expect(hint()).toBe('Thả để chấm “Lại”');
+    expect(onRate).not.toHaveBeenCalled();
+    swipe('pointercancel', -56);
+    expect(onRate).not.toHaveBeenCalled();
+    swipe('pointerdown', 0);
+    swipe('pointermove', 56);
+    expect(hint()).toBe('Thả để chấm “Tốt”');
+    swipe('pointerup', 56);
+    expect(onRate).toHaveBeenCalledExactlyOnceWith(CARD_CLOZE_QBANK.id, 3);
+    expect(hint()).toBeUndefined();
+  });
+
   it('handles_desktop_Space_flip_and_1_to_4_FSRS_rating_while_blocking_IME_inputs_and_modals', async () => {
     setViewportDesktop(true);
 

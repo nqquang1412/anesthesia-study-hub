@@ -90,7 +90,10 @@ function resolveSwipeRating(dx: number, dy: number): SrsRatingCode | null {
 
 function resolvePreviewHint(dx: number, dy: number): string | null {
   if (Math.abs(dx) < 24 || Math.abs(dx) < 2 * Math.abs(dy)) return null;
-  return dx < 0 ? '1 · Lại' : '3 · Tốt';
+  const grade = dx < 0 ? 'Lại' : 'Tốt';
+  return resolveSwipeRating(dx, dy) === null
+    ? `Vuốt thêm để chọn “${grade}”`
+    : `Thả để chấm “${grade}”`;
 }
 
 export function SwipeableClozeStack({
@@ -268,11 +271,13 @@ export function SwipeableClozeStack({
   };
 
   const previewBadge = isDragging && isRevealed ? resolvePreviewHint(dragOffset.x, dragOffset.y) : null;
-  const rotationDeg = Math.max(-10, Math.min(10, dragOffset.x * 0.04));
 
   return (
     <div className="flex flex-col gap-4">
       <div className="swipe-arena">
+        {previewBadge && (
+          <span className="cloze-swipe-hint" role="status">{previewBadge}</span>
+        )}
         {items.length >= 3 && <div className="swipe-layer-3" aria-hidden="true" />}
         {items.length >= 2 && <div className="swipe-layer-2" aria-hidden="true" />}
 
@@ -282,7 +287,7 @@ export function SwipeableClozeStack({
           data-testid="swipe-front-card"
           aria-label={isRevealed ? 'Đã hiện đáp án. Chọn mức ôn bên dưới' : 'Chạm thẻ để lật đáp án'}
           className={[
-            'swipe-front-card overflow-y-auto',
+            'swipe-front-card ash-paper-surface overflow-y-auto',
             isRevealed ? 'is-revealed' : '',
             isDragging ? 'is-dragging' : '',
           ]
@@ -292,7 +297,7 @@ export function SwipeableClozeStack({
             touchAction: 'pan-y',
             userSelect: isRevealed ? 'none' : undefined,
             transform: isDragging
-              ? `translate3d(${dragOffset.x}px, 0, 0) rotate(${rotationDeg}deg)`
+              ? `translate3d(${dragOffset.x}px, 0, 0)`
               : 'translate3d(0, 0, 0)',
           }}
           onPointerDown={handlePointerDown}
@@ -303,50 +308,31 @@ export function SwipeableClozeStack({
           onClick={handleCardClick}
           onKeyDown={handleCardKeyDown}
         >
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <div className="flex flex-wrap items-center gap-2 text-xs">
+          <div className="flex flex-wrap items-center gap-2 text-xs">
+            <span
+              className="rounded-md px-2 py-0.5 font-medium"
+              style={{
+                backgroundColor: 'var(--accent-soft)',
+                color: 'var(--accent)',
+              }}
+            >
+              {card.deckName}
+            </span>
+            <span style={{ color: 'var(--text-muted)' }}>
+              {card.cardType === 'cloze' ? 'Cloze' : 'Thẻ cơ bản'}
+            </span>
+            {card.imageRefs.length > 0 && (
               <span
-                className="rounded-md px-2 py-0.5 font-medium"
-                style={{
-                  backgroundColor: 'var(--accent-soft)',
-                  color: 'var(--accent)',
-                }}
+                className="inline-flex items-center gap-1 tabular-nums"
+                style={{ color: 'var(--text-muted)' }}
               >
-                {card.deckName}
-              </span>
-              <span style={{ color: 'var(--text-muted)' }}>
-                {card.cardType === 'cloze' ? 'Cloze' : 'Thẻ cơ bản'}
-              </span>
-              {card.imageRefs.length > 0 && (
-                <span
-                  className="inline-flex items-center gap-1 tabular-nums"
-                  style={{ color: 'var(--text-muted)' }}
-                >
-                  <ImageIcon size={12} aria-hidden="true" />
-                  <span>{card.imageRefs.length} ảnh</span>
-                </span>
-              )}
-            </div>
-
-            {previewBadge ? (
-              <span
-                className="rounded-md border px-2 py-0.5 font-mono text-xs font-medium tabular-nums"
-                style={{
-                  borderColor: 'var(--accent)',
-                  backgroundColor: 'var(--accent-soft)',
-                  color: 'var(--accent)',
-                }}
-              >
-                {previewBadge}
-              </span>
-            ) : (
-              <span className="font-mono text-xs tabular-nums" style={{ color: 'var(--text-muted)' }}>
-                {items.length} thẻ còn lại
+                <ImageIcon size={12} aria-hidden="true" />
+                <span>{card.imageRefs.length} ảnh</span>
               </span>
             )}
           </div>
 
-          <div className="my-auto flex flex-col gap-3 py-2">
+          <div className="cloze-content reading-copy my-auto flex flex-col gap-3 py-2" aria-live="polite" aria-atomic="true">
             {card.cardType === 'cloze' ? (
               <div
                 className="text-base leading-7 font-normal"
@@ -380,7 +366,7 @@ export function SwipeableClozeStack({
             )}
 
             {isRevealed && card.extraNote && (
-              <p className="m-0 text-xs leading-5" style={{ color: 'var(--text-muted)' }}>
+              <p className="cloze-note">
                 {card.extraNote}
               </p>
             )}
@@ -409,10 +395,12 @@ export function SwipeableClozeStack({
           <div className="flex flex-wrap items-center justify-between gap-2 pt-2">
             <span className="inline-flex items-center gap-1.5 text-xs" style={{ color: 'var(--text-muted)' }}>
               <RotateCcw size={12} aria-hidden="true" />
-              <span>
-                {isRevealed
-                  ? 'Vuốt trái để ôn lại, vuốt phải nếu nhớ tốt'
-                  : 'Chạm thẻ để lật đáp án'}
+              <span role="status">
+                {isSubmitting
+                  ? 'Đang lưu kết quả…'
+                  : isRevealed
+                    ? 'Vuốt trái để ôn lại, vuốt phải nếu nhớ tốt'
+                    : 'Chạm thẻ để lật đáp án'}
               </span>
             </span>
 
@@ -471,7 +459,7 @@ export function SwipeableClozeStack({
                 {item.rating} · {item.label}
               </span>
               <span
-                className="font-mono text-[11px] tabular-nums"
+                className="font-mono text-xs tabular-nums"
                 style={{ color: 'var(--text-muted)' }}
               >
                 {intervalLabel}
