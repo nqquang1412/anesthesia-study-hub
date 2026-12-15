@@ -319,6 +319,7 @@ afterEach(async () => {
   vi.restoreAllMocks();
   localStorage.removeItem('ash-surface-mode');
   localStorage.removeItem('ash-color-scheme');
+  localStorage.removeItem('ash-reading-serif');
   vi.mocked(isTauri).mockReturnValue(false);
   mockedApi.studyListSessions.mockResolvedValue([]);
   mockedApi.practiceGetSession.mockResolvedValue(null);
@@ -715,6 +716,16 @@ describe('CommandPalette', () => {
     });
   }
 
+  it.each(['co chan', 'khong chan', 'sans', 'serif'])('tìm phông bằng “%s” nhưng hiển thị tiếng Việt', async (query) => {
+    vi.useFakeTimers();
+    const { input } = await openPalette();
+    await typeQuery(input, query);
+    const option = container!.querySelector('[role="option"]');
+    expect(option?.textContent).toContain('Chuyển sang chữ có chân');
+    expect(option?.textContent).toContain('Không chân');
+    expect(option?.textContent).not.toMatch(/sans|serif/i);
+  });
+
   it('phân biệt xóa và đóng, ẩn gợi ý Enter khi rỗng, đưa focus về truy vấn', async () => {
     vi.useFakeTimers();
     mockedApi.qbankSearchFts.mockResolvedValue([]);
@@ -1059,6 +1070,40 @@ describe('App integration smoke', () => {
     await act(async () => { root!.render(<App />); });
     expect(document.documentElement.dataset.surfaceMode).toBe(expected);
     expect(container!.querySelector('.ash-shell')?.getAttribute('data-surface-mode')).toBe(expected);
+  });
+
+  it('mẫu đọc theo phông đã lưu, đổi qua Cài đặt và Ctrl+K, giữ nguyên nền sau khi mở lại', async () => {
+    vi.stubGlobal('innerWidth', 1440);
+    localStorage.setItem('ash-reading-serif', 'true');
+    localStorage.setItem('ash-surface-mode', 'uniform');
+    const fonts = '[aria-label="Chọn phông chữ đọc"]';
+    const preview = () => container!.querySelector('#settings-panel-general .reading-copy');
+    const selected = () => container!.querySelector(fonts + ' [aria-pressed="true"]')?.textContent;
+    await act(async () => { root!.render(<App />); });
+    await clickButton('.sidebar [aria-label="Cài đặt"]');
+    expect(preview()?.textContent).toContain('trang sách');
+    expect(preview()?.closest('.reading-serif')).not.toBeNull();
+    expect(selected()).toBe('Có chân');
+    await clickButton(fonts + ' button:last-child');
+    expect(localStorage.getItem('ash-reading-serif')).toBe('true');
+    await clickButton(fonts + ' button:first-child');
+    expect(preview()?.closest('.reading-serif')).toBeNull();
+    expect(selected()).toBe('Không chân');
+    expect(localStorage.getItem('ash-reading-serif')).toBe('false');
+    await act(async () => {
+      window.dispatchEvent(new KeyboardEvent('keydown', { key: 'k', ctrlKey: true }));
+    });
+    const action = Array.from(container!.querySelectorAll<HTMLButtonElement>('[role="option"]'))
+      .find(button => button.textContent?.includes('Chuyển sang chữ có chân'));
+    await act(async () => { action!.click(); });
+    expect(selected()).toBe('Có chân');
+    expect(preview()?.closest('.reading-serif')).not.toBeNull();
+    expect(localStorage.getItem('ash-reading-serif')).toBe('true');
+    await act(async () => { root!.render(<App key="reload" />); });
+    await clickButton('.sidebar [aria-label="Cài đặt"]');
+    expect(selected()).toBe('Có chân');
+    expect(preview()?.closest('[data-surface-mode="uniform"]')).not.toBeNull();
+    expect(container!.querySelector('.sb-footer')?.textContent).toContain('Có chân');
   });
 
   it('lưu nền giấy độc lập với theme và chỉ cập nhật thanh hệ thống khi đổi theme', async () => {

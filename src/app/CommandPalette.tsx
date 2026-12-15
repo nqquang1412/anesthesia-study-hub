@@ -15,6 +15,7 @@ import { ashApi, type FtsSearchHit, type LibraryBook } from '../lib/tauriApi';
 import { CrossBookPanel, useCrossBook, type OpenPage } from './CrossBookSearch';
 import { bookEditions } from '../lib/bookEditions';
 import { useModal } from './useModal';
+import { readingFontChoice } from './readingFont';
 import { PRIMARY_NAV_ITEMS, type AppSection } from './AppShell';
 
 export interface CommandPaletteProps {
@@ -38,6 +39,7 @@ interface PaletteItem {
   group: 'Sách PDF' | 'Câu hỏi' | 'Thẻ ghi nhớ' | 'Điều hướng' | 'Chế độ';
   title: string;
   subtitle?: string;
+  keywords?: string;
   meta: string;
   run: () => void;
 }
@@ -252,6 +254,7 @@ export function CommandPalette({
       }
     }
 
+    const font = readingFontChoice(serifReading);
     const staticItems: PaletteItem[] = [
       ...PRIMARY_NAV_ITEMS.map(({ id, title, subtitle, meta, icon }): PaletteItem => ({
         icon,
@@ -277,8 +280,10 @@ export function CommandPalette({
         id: 'mode:serif',
         icon: Type,
         group: 'Chế độ',
-        title: serifReading ? 'Chuyển kiểu chữ đọc sang Sans' : 'Chuyển kiểu chữ đọc sang Serif',
-        meta: serifReading ? 'Serif' : 'Sans',
+        title: font.action,
+        subtitle: `Đang dùng: ${font.current}`,
+        meta: 'Phông chữ',
+        keywords: 'Sans Serif phông chữ đọc kiểu chữ đọc',
         run: onToggleSerif,
       },
     ];
@@ -287,7 +292,9 @@ export function CommandPalette({
       if (!foldedQuery) {
         result.push(item);
       } else {
-        const haystack = foldVietnameseClient(`${item.title} ${item.subtitle ?? ''} ${item.meta}`);
+        const haystack = foldVietnameseClient(
+          `${item.title} ${item.subtitle ?? ''} ${item.meta} ${item.keywords ?? ''}`,
+        );
         if (haystack.includes(foldedQuery)) {
           result.push(item);
         }

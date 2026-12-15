@@ -1,4 +1,5 @@
 import { useModal } from './useModal';
+import { readingFontChoice } from './readingFont';
 import { desktopHost, useViewportWidth } from './layout';
 import {
   BookOpen,
@@ -142,6 +143,7 @@ export function AppShell({
   children,
 }: AppShellProps) {
   const width = useViewportWidth();
+  const font = readingFontChoice(serifReading);
   const [railPreference, setRailPreference] = useState<'open' | 'closed' | null>(null);
   // Xoay ngang không làm mất chế độ tập trung của phiên trên Android.
   const focus = hideMobileChrome && !desktopHost();
@@ -318,13 +320,12 @@ export function AppShell({
               <button
                 type="button"
                 onClick={onToggleSerif}
-                aria-pressed={serifReading}
                 className={`ghost-btn flex-auto justify-center ${serifReading ? 'is-active' : ''}`}
-                title="Chuyển kiểu chữ đọc sách Serif / Sans"
-                aria-label={serifReading ? 'Đang bật chữ Serif' : 'Đang bật chữ Sans'}
+                title={font.action}
+                aria-label={`Phông chữ đọc: ${font.current}. ${font.action}`}
               >
                 <Type size={14} aria-hidden="true" />
-                <span>{serifReading ? 'Serif' : 'Sans'}</span>
+                <span>{font.current}</span>
               </button>
             </div>
           ) : (
@@ -345,10 +346,9 @@ export function AppShell({
               <button
                 type="button"
                 onClick={onToggleSerif}
-                aria-pressed={serifReading}
                 className="sb-row"
-                title={serifReading ? 'Kiểu chữ đọc: Serif' : 'Kiểu chữ đọc: Sans'}
-                aria-label="Đổi kiểu chữ Serif / Sans"
+                title={font.action}
+                aria-label={`Phông chữ đọc: ${font.current}. ${font.action}`}
               >
                 <Type size={16} aria-hidden="true" />
               </button>
