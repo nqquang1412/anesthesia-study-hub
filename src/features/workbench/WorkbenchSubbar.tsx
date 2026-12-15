@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from 'react';
+import { useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { useModal } from '../../app/useModal';
 import { ExamInsights } from '../studio/ExamInsights';
 import {
@@ -26,6 +26,7 @@ export interface WorkbenchSubbarProps {
   viewMode: WorkbenchViewMode;
   isStrictExam: boolean;
   isDesktop: boolean;
+  compact: boolean;
   wide: boolean;
   isSessionBusy: boolean;
   navRailOpen: boolean;
@@ -54,7 +55,16 @@ export interface WorkbenchSubbarProps {
 function StudyTools({ compact, children }: { compact: boolean; children: ReactNode }) {
   const [open, setOpen] = useState(false);
   const ref = useModal(open && compact);
-  if (!compact) return children;
+  const expanded = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    if (compact || !open) return;
+    // Nút mở hộp đã biến mất khi kéo rộng cửa sổ. Giữ bàn phím ở nhóm lệnh học.
+    if (document.activeElement === document.body) {
+      expanded.current?.querySelector<HTMLButtonElement>('button:enabled')?.focus();
+    }
+    setOpen(false);
+  }, [compact, open]);
+  if (!compact) return <div className="contents" ref={expanded}>{children}</div>;
   return (
     <>
       <button type="button" className="ghost-btn study-tools-trigger"
@@ -83,6 +93,7 @@ export function WorkbenchSubbar({
   viewMode,
   isStrictExam,
   isDesktop,
+  compact,
   wide,
   isSessionBusy,
   navRailOpen,
@@ -108,7 +119,7 @@ export function WorkbenchSubbar({
   onFinishSession,
 }: WorkbenchSubbarProps) {
   return (
-    <div className="workbench-subbar" data-compact={!isDesktop || undefined}>
+    <div className="workbench-subbar" data-compact={compact || undefined}>
       <div className="flex min-w-0 items-center gap-2">
         {!isStrictExam && (
           <button
@@ -119,7 +130,7 @@ export function WorkbenchSubbar({
             className="ghost-btn min-h-12 shrink-0 md:h-8 md:min-h-8"
           >
             <ArrowLeft size={14} aria-hidden="true" />
-            <span className={isDesktop ? undefined : 'sr-only'}>Thiết lập</span>
+            <span className={compact ? 'sr-only' : undefined}>Thiết lập</span>
           </button>
         )}
 
@@ -225,7 +236,7 @@ export function WorkbenchSubbar({
           activeItem && !activeItem.isLocked && (
             <ExamInsights key={currentSession.id} session={currentSession.id} item={activeItem.sessionItemId} />
           )}
-        <StudyTools compact={!isDesktop && !isStrictExam} key={isDesktop ? 'desktop' : 'mobile'}>
+        <StudyTools compact={compact && !isStrictExam} key={isStrictExam ? 'exam' : 'study'}>
           {!isStrictExam && hasCluesAvailable && (
             <button
               type="button"
@@ -276,7 +287,7 @@ export function WorkbenchSubbar({
               title="Tạo thẻ Cloze (C)"
             >
               <Layers size={14} aria-hidden="true" />
-              <span className="sr-only md:not-sr-only">Tạo Cloze</span>
+              <span>Tạo Cloze</span>
             </button>
           )}
 
@@ -294,12 +305,12 @@ export function WorkbenchSubbar({
                     {currentSession.status === 'paused' ? (
                       <>
                         <Play size={14} aria-hidden="true" />
-                        <span className="sr-only md:not-sr-only">Tiếp tục</span>
+                        <span>Tiếp tục</span>
                       </>
                     ) : (
                       <>
                         <Pause size={14} aria-hidden="true" />
-                        <span className="sr-only md:not-sr-only">Tạm dừng</span>
+                        <span>Tạm dừng</span>
                       </>
                     )}
                   </button>

@@ -78,6 +78,7 @@ export function WorkbenchView({
 
   const windowWidth = useViewportWidth();
   const isDesktop = desktopHost();
+  const narrow = windowWidth < 768;
   const [viewMode, setViewMode] = useState<WorkbenchViewMode>(() =>
     initialSessionId ? 'session' : selectedQuestionId != null ? 'quickPreview' : 'setup',
   );
@@ -358,6 +359,7 @@ export function WorkbenchView({
         viewMode={viewMode}
         isStrictExam={isStrictExam}
         isDesktop={isDesktop}
+        compact={!isDesktop || narrow}
         wide={isWideSplit}
         isSessionBusy={session.isSessionBusy}
         navRailOpen={navRailOpen}
@@ -481,7 +483,7 @@ export function WorkbenchView({
       />
 
       <WorkbenchActionBar
-        mobileHost={!isDesktop && windowWidth < 768 ? splitHostRef : null}
+        narrowHost={narrow ? splitHostRef : null}
         viewMode={viewMode}
         currentSession={session.currentSession}
         activeItem={session.activeItem}

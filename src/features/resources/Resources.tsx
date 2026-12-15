@@ -706,7 +706,7 @@ export function Resources({ initial, openBook, exit }: Props) {
                 <input
                   ref={searchField}
                   type="search"
-                  placeholder={osce ? 'Tên trạm, viết tắt, chủ đề' : 'Thuốc, công thức, thang điểm'}
+                  placeholder={osce ? 'Tên trạm, viết tắt, chủ đề' : 'Thuốc, công thức, điểm'}
                   value={query}
                   onChange={(e) => changeResults(e.target.value, filter)}
                 />
