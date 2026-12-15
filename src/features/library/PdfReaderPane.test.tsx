@@ -448,6 +448,60 @@ describe('PdfReaderPane', () => {
     ]);
   });
 
+  it.each([false, true])('clears completed PDF hits before debounce (IME: %s)', async (ime) => {
+    vi.useFakeTimers();
+    const result = (query: string) => ({
+      query, scannedPages: 10, nextPageIndex: null, done: true, cancelled: false,
+      hits: [{
+        pageIndex: 0, pageLabel: '1', snippet: `match-${query}`,
+        rects: [{ x: 0.1, y: 0.2, w: 0.15, h: 0.03 }],
+      }],
+    });
+    mockedApi.librarySearchBookBatch.mockImplementation(async (_bookId, query) => result(query));
+
+    await act(async () => { root!.render(<PdfReaderPane book={TEST_BOOK} jumpToPage={0} />); });
+    await act(async () => {
+      window.dispatchEvent(new KeyboardEvent('keydown', { key: 'f', ctrlKey: true, bubbles: true }));
+    });
+    const input = container!.querySelector<HTMLInputElement>('[data-testid="pdf-search-input"]')!;
+    const prev = container!.querySelector<HTMLButtonElement>('[aria-label="Kết quả trước"]')!;
+    const next = container!.querySelector<HTMLButtonElement>('[aria-label="Kết quả tiếp theo"]')!;
+    const type = async (value: string) => act(async () => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(input, value);
+      input.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    const wait = async (ms: number) => act(async () => { await vi.advanceTimersByTimeAsync(ms); });
+
+    await type('alpha');
+    await wait(300);
+    expect(container!.textContent).toContain('match-alpha');
+    expect(container!.querySelector('[data-search-rect="true"]')).not.toBeNull();
+    expect(next.disabled).toBe(false);
+
+    if (ime) {
+      await act(async () => { input.dispatchEvent(new CompositionEvent('compositionstart', { bubbles: true })); });
+    }
+    await type('beta');
+    expect(container!.textContent).not.toContain('match-alpha');
+    expect(input.closest('form')!.textContent).not.toContain('1 / 1');
+    expect(container!.querySelector('[data-search-rect="true"]')).toBeNull();
+    expect(prev.disabled).toBe(true);
+    expect(next.disabled).toBe(true);
+    if (ime) {
+      await wait(600);
+      expect(mockedApi.libraryBeginBookSearch).toHaveBeenCalledTimes(1);
+      await act(async () => { input.dispatchEvent(new CompositionEvent('compositionend', { bubbles: true })); });
+    }
+    await wait(299);
+    expect(mockedApi.libraryBeginBookSearch).toHaveBeenCalledTimes(1);
+    expect(next.disabled).toBe(true);
+    await wait(1);
+    expect(mockedApi.libraryBeginBookSearch).toHaveBeenCalledTimes(2);
+    expect(container!.textContent).toContain('match-beta');
+    expect(container!.textContent).not.toContain('match-alpha');
+    expect(next.disabled).toBe(false);
+  });
+
   it('cancels_inflight_search_batch_when_query_changes_and_ignores_stale_results', async () => {
     let resolveFirstBatch: ((value: Awaited<ReturnType<typeof ashApi.librarySearchBookBatch>>) => void) | null =
       null;
