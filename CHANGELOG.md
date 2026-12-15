@@ -8,6 +8,7 @@ Tài liệu này ghi nhận các thay đổi đáng chú ý theo định dạng 
 
 ### Kho thử nghiệm Dots
 
+- Thư viện Android: khi hủy chọn PDF, ứng dụng báo “Đã hủy chọn tệp.” thay vì hiện lỗi. Vẫn báo lỗi nếu không đọc được tệp ([Issue #37](https://github.com/nqquanggmhs-boop/anesthesia-study-hub-rs-dots/issues/37)).
 - Cài đặt → Học liệu: nếu nhập thành công nhưng chưa tải được thống kê, giữ kết quả nhập và cho phép làm mới số liệu mà không nhập lại gói ([Issue #29](https://github.com/nqquanggmhs-boop/anesthesia-study-hub-rs-dots/issues/29)).
 - Cài đặt → Chung: xem trước phông chữ và nền đọc ngay trên một câu tiếng Việt. Cài đặt, thanh bên và Ctrl+K dùng chung tên “Không chân” / “Có chân”; vẫn tìm được bằng Sans hoặc Serif ([Issue #31](https://github.com/nqquanggmhs-boop/anesthesia-study-hub-rs-dots/issues/31)).
 - Ôn thẻ Cloze: nhấn Enter khi nút **Mở câu hỏi nguồn** có tiêu điểm sẽ mở bản xem trước, không lật thẻ hay chấm điểm ([PR #6](https://github.com/nqquanggmhs-boop/anesthesia-study-hub-rs-dots/pull/6)).
