@@ -75,7 +75,7 @@ export function usePdfViewportScroll({
   setPaneError,
   reportError,
 }: UsePdfViewportScrollOptions) {
-  const suppressScrollSyncRef = useRef<boolean>(false);
+  const programmaticTop = useRef<number | null>(null);
   const [openedBookKey, setOpenedBookKey] = useState<string | null>(null);
   const openedBookKeyRef = useRef<string | null>(null);
   openedBookKeyRef.current = openedBookKey;
@@ -281,67 +281,44 @@ export function usePdfViewportScroll({
     [],
   );
 
-  // A late width or page-metrics update can move a distant page by thousands of pixels.
-  // Keep the selected match anchored until the reader navigates away or scrolls manually.
-  const anchored = useRef(false);
+  // Giữ đích hiện tại theo trang, tỷ lệ trong trang và khoảng cách tới mép khung.
+  // Kích thước tải muộn của các trang trước có thể làm lệch cả nghìn pixel.
+  // Đích mới (kể cả thao tác cuộn tay) luôn thay thế trích dẫn ban đầu.
+  const readingAnchor = useRef<{
+    bookId: string;
+    pageIndex: number;
+    offsetPermille: number;
+    insetPx: number;
+  } | null>(null);
+  const previousLayout = useRef(pageLayoutSlots);
   useLayoutEffect(() => {
-    anchored.current = jumpOffset !== undefined;
-  }, [bookId, jumpSeq, jumpOffset, jumpToPage]);
-  useLayoutEffect(() => {
-    const el = scrollContainerRef.current;
-    if (!el) return;
-    const release = () => { anchored.current = false; };
-    el.addEventListener('wheel', release);
-    el.addEventListener('pointerdown', release);
-    el.addEventListener('touchstart', release);
-    return () => {
-      el.removeEventListener('wheel', release);
-      el.removeEventListener('pointerdown', release);
-      el.removeEventListener('touchstart', release);
-    };
-  }, [scrollContainerRef]);
-  useLayoutEffect(() => {
-    if (!anchored.current || jumpToPage === null || openedBookKey !== bookId ||
-        visiblePageRef.current !== jumpToPage || !metricsByPage[jumpToPage]) return;
-    requestScrollToPage(bookId, jumpToPage, jumpOffsetRef.current);
-  }, [bookId, jumpToPage, openedBookKey, pageLayoutSlots, metricsByPage, requestScrollToPage]);
-
-  // Khi thay đổi bề rộng, tọa độ pixel cũ không còn chỉ cùng một đoạn.
-  const lastWidth = useRef(containerWidth);
-  useLayoutEffect(() => {
-    const prev = lastWidth.current;
-    lastWidth.current = containerWidth;
-    if (!prev || prev === containerWidth || pendingScroll || anchored.current ||
-        openedBookKey !== bookId) return;
-    const el = scrollContainerRef.current;
-    const slot = pageLayoutSlots.slots[visiblePage];
-    if (el && slot) el.scrollTop = Math.max(0, slot.topPx + slot.heightPx * scrollOffsetPermille / 1000);
-  }, [containerWidth, pendingScroll, openedBookKey, bookId, pageLayoutSlots, visiblePage,
-      scrollOffsetPermille, scrollContainerRef]);
-
-  // Apply pending scroll position synchronously after DOM & slot heights reflect latest scale/metrics/book
-  useLayoutEffect(() => {
-    if (!pendingScroll || pendingScroll.bookId !== bookId) {
-      return;
+    const layoutChanged = previousLayout.current !== pageLayoutSlots;
+    previousLayout.current = pageLayoutSlots;
+    if (!pendingScroll && !layoutChanged) return;
+    if (pendingScroll) {
+      readingAnchor.current = {
+        bookId: pendingScroll.bookId,
+        pageIndex: pendingScroll.pageIndex,
+        offsetPermille: pendingScroll.offsetPermille,
+        insetPx: pendingScroll.anchor?.y ?? 12,
+      };
     }
+    const target = readingAnchor.current;
     const container = scrollContainerRef.current;
-    const slot = pageLayoutSlots.slots[pendingScroll.pageIndex];
-    if (!container || !slot) {
-      return;
-    }
-    const offsetPx = Math.round((pendingScroll.offsetPermille / 1000) * slot.heightPx);
-    const { anchor } = pendingScroll;
-    const targetTop = Math.max(0, slot.topPx - (anchor?.y ?? 12) + offsetPx);
+    if (!container || !target || target.bookId !== bookId) return;
+    const slot = pageLayoutSlots.slots[target.pageIndex];
+    if (!slot) return;
+
+    const anchor = pendingScroll?.anchor;
     if (anchor) {
       const left = (container.scrollWidth - slot.widthPx) / 2;
       container.scrollLeft = left + anchor.fractionX * slot.widthPx - anchor.x;
     }
-    suppressScrollSyncRef.current = true;
-    container.scrollTop = targetTop;
-    setPendingScroll(null);
-    requestAnimationFrame(() => {
-      suppressScrollSyncRef.current = false;
-    });
+    const offsetPx = Math.round((target.offsetPermille / 1000) * slot.heightPx);
+    container.scrollTop = Math.max(0, slot.topPx - target.insetPx + offsetPx);
+    // Chỉ bỏ qua sự kiện do chính lần đặt vị trí này, không nuốt cuộn tay cùng khung hình.
+    programmaticTop.current = container.scrollTop;
+    if (pendingScroll) setPendingScroll(null);
   }, [pendingScroll, bookId, pageLayoutSlots, scrollContainerRef]);
 
   const ensureMetricsWindow = useCallback(
@@ -570,13 +547,12 @@ export function usePdfViewportScroll({
   );
 
   const handleScroll = useCallback(() => {
-    if (suppressScrollSyncRef.current) {
-      return;
-    }
     const el = scrollContainerRef.current;
     if (!el || pageLayoutSlots.slots.length === 0) {
       return;
     }
+    if (el.scrollTop === programmaticTop.current) return;
+    programmaticTop.current = null;
     const probeY = el.scrollTop + Math.max(40, el.clientHeight * 0.25);
     let foundPage = pageLayoutSlots.slots[0].pageIndex;
     let foundOffsetPermille = 0;
@@ -591,13 +567,19 @@ export function usePdfViewportScroll({
       }
     }
 
+    readingAnchor.current = {
+      bookId,
+      pageIndex: foundPage,
+      offsetPermille: foundOffsetPermille,
+      insetPx: Math.max(0, pageLayoutSlots.slots[foundPage].topPx - el.scrollTop),
+    };
     if (foundPage !== visiblePage) {
       setVisiblePage(foundPage);
       setPageJumpInput(String(foundPage + 1));
     }
     setScrollOffsetPermille(foundOffsetPermille);
     schedulePositionSave(foundPage, foundOffsetPermille, scalePermille);
-  }, [pageLayoutSlots.slots, scalePermille, schedulePositionSave, scrollContainerRef, visiblePage]);
+  }, [bookId, pageLayoutSlots.slots, scalePermille, schedulePositionSave, scrollContainerRef, visiblePage]);
 
   const changePage = useCallback(
     (targetPage: number) => {
