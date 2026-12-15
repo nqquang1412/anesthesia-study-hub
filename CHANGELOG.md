@@ -6,6 +6,12 @@ Tài liệu này ghi nhận các thay đổi đáng chú ý theo định dạng 
 
 ## [Unreleased]
 
+### Kho thử nghiệm Dots
+
+- Tách liên kết quản lý công việc khỏi kho gốc và thêm [danh sách kiểm tra](./TODO.md) cho từng PR. Không thay đổi chức năng, dữ liệu hay phiên bản ứng dụng.
+
+> Các mục kế tiếp là lịch sử kế thừa. Số PR, dự án, cấu hình GitHub và kết quả kiểm thử cũ không xác nhận trạng thái của kho thử nghiệm.
+
 ### Đã thêm / Chuẩn hóa (Quy trình, CI/CD, Bảo vệ Cục bộ & Tài liệu)
 - Thiết lập nền tảng quản trị GitHub: bật `delete_branch_on_merge`, bộ `19` Labels tiếng Việt, Project [`ASH RS — Development`](https://github.com/users/jimmyngo1412-sv/projects/1) (`6` cột), Milestone `#1` `Project Reorganization & Hardening` và bộ Issue/PR Templates trong `.github/` ([PR #3](https://github.com/jimmyngo1412-sv/anesthesia-study-hub-rs/pull/3)).
 - Thiết lập hệ thống `8` tài liệu sống (`README.md`, `CHANGELOG.md`, `PRODUCT.md`, `ARCHITECTURE.md`, `DECISIONS.md`, `RUNBOOK.md`, rút gọn `HANDOFF.md`) và chính sách quản lý QA artifacts mới (`/artifacts/` ngoài Git) ([PR #5](https://github.com/jimmyngo1412-sv/anesthesia-study-hub-rs/pull/5)).
