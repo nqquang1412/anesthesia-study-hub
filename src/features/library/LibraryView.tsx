@@ -11,7 +11,7 @@ import {
   type PdfTocItem,
 } from '../../lib/tauriApi';
 import { InlineClozeDrawer, type InlineClozeSeed } from '../flashcards/InlineClozeDrawer';
-import { LibraryBookshelf } from './LibraryBookshelf';
+import { LibraryBookshelf, type ShelfReturn } from './LibraryBookshelf';
 import { isAndroidPlatform, LibrarySidebar } from './LibrarySidebar';
 import { type PdfHighlightClozeTarget, PdfReaderPane } from './PdfReaderPane';
 
@@ -77,6 +77,7 @@ export function LibraryView({
   const [showPostImportSync, setShowPostImportSync] = useState<boolean>(false);
   const [isSyncingAfterImport, setIsSyncingAfterImport] = useState<boolean>(false);
 
+  const [shelfReturn, setShelfReturn] = useState<ShelfReturn | null>(null);
   const [mobileDrawerOpen, setMobileDrawerOpen] = useState<boolean>(false);
   const [desktopSidebarOpen, setDesktopSidebarOpen] = useState<boolean>(true);
   const [viewMode, setViewMode] = useState<'shelf' | 'reader'>(
@@ -136,6 +137,7 @@ export function LibraryView({
     if (!jumpTarget) {
       return;
     }
+    setShelfReturn(null);
     setSelectedBookId(jumpTarget.bookId);
     setReaderJumpPage(jumpTarget.pageIndex);
     setMatchRects(jumpTarget.matchRects);
@@ -245,6 +247,7 @@ export function LibraryView({
 
         if (allSuccess.length === 1 && batch.failed.length === 0) {
           const single = allSuccess[0];
+          setShelfReturn(null);
           setSelectedBookId(single.book.id);
           setReaderJumpPage(null);
           setActiveHighlightId(null);
@@ -282,6 +285,7 @@ export function LibraryView({
         return;
       }
       await loadBooks(result.book.id);
+      setShelfReturn(null);
       setSelectedBookId(result.book.id);
       setReaderJumpPage(null);
       setActiveHighlightId(null);
@@ -470,6 +474,7 @@ export function LibraryView({
   if (viewMode === 'shelf') {
     return (
       <LibraryBookshelf
+        returnTo={shelfReturn}
         books={books}
         platform={platform}
         isLoading={isLoadingBooks}
@@ -479,9 +484,10 @@ export function LibraryView({
         showPostImportSyncAction={showPostImportSync}
         isSyncingAfterImport={isSyncingAfterImport}
         onSyncAfterImport={() => void handleSyncAfterImport()}
-        onOpenBook={(bookId) => {
+        onOpenBook={(point) => {
+          setShelfReturn(point);
           setErrorMessage(null);
-          setSelectedBookId(bookId);
+          setSelectedBookId(point.bookId);
           setReaderJumpPage(null);
           setActiveHighlightId(null);
           setMobileDrawerOpen(false);

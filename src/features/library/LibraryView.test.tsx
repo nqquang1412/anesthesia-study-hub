@@ -314,3 +314,139 @@ describe('LibraryView Android multi-PDF SAF & post-import sync', () => {
     expect(confirmDelBtn.parentElement?.className).toContain('flex-wrap');
   });
 });
+
+describe('LibraryView · trở về tủ sách', () => {
+  const ninth = { ...makeBook('aaaaaaaa-1111-4111-8111-111111111111', 'Sách thử'), authors: 'Ấn bản thứ 9' };
+  const tenth = { ...makeBook('aaaaaaaa-2222-4222-8222-222222222222', 'Sách thử'), authors: 'Ấn bản thứ 10' };
+  const shelf = () => container!.querySelector<HTMLElement>('[data-testid="library-bookshelf"]')!;
+  const search = () => shelf().querySelector<HTMLInputElement>('input[type="search"]')!;
+  const cover = (id: string) => shelf().querySelector<HTMLButtonElement>(
+    `[data-library-book-card="${id}"] button[aria-label^="Mở sách"]`,
+  )!;
+  const button = (label: string) => [...container!.querySelectorAll('button')].find(
+    (b) => b.textContent?.trim() === label,
+  )!;
+  const click = async (el: HTMLButtonElement) => {
+    await act(async () => { el.click(); });
+  };
+  const back = () => click(container!.querySelector('[data-testid="library-back-to-shelf-btn"]')!);
+  const filter = async (value: string) => {
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(search(), value);
+      search().dispatchEvent(new Event('input', { bubbles: true }));
+    });
+  };
+  const mount = async (books = [ninth, tenth]) => {
+    mockedApi.libraryListBooks.mockResolvedValueOnce(books);
+    await act(async () => { root!.render(<LibraryView />); });
+  };
+
+  it('giữ nguyên truy vấn, vị trí cuộn và đúng ID khi lần lượt mở hai cuốn cùng tên', async () => {
+    await mount();
+    await filter('  An ban  ');
+    shelf().scrollTop = 284;
+    await click(cover(tenth.id));
+    expect(mockedApi.libraryOpenBook).toHaveBeenCalledWith(tenth.id);
+    await back();
+    expect(search().value).toBe('  An ban  ');
+    expect(shelf().scrollTop).toBe(284);
+    expect(document.activeElement).toBe(cover(tenth.id));
+
+    search().focus();
+    await filter('thứ 9');
+    expect(cover(tenth.id)).toBeNull();
+    expect(document.activeElement).toBe(search());
+    shelf().scrollTop = 0;
+    await click(cover(ninth.id));
+    await back();
+    expect(search().value).toBe('thứ 9');
+    expect(shelf().scrollTop).toBe(0);
+    expect(document.activeElement).toBe(cover(ninth.id));
+    expect(mockedApi.libraryListBooks).toHaveBeenCalledTimes(1);
+  });
+
+  it('xóa từ khóa không khớp một lần, không chỉnh sửa sách', async () => {
+    await mount();
+    await filter('không có');
+    expect(shelf().querySelectorAll('[data-library-book-card]')).toHaveLength(0);
+    const clear = button('Xóa từ khóa');
+    expect(clear).toBeDefined();
+    await click(clear);
+    expect(search().value).toBe('');
+    expect(document.activeElement).toBe(search());
+    expect(shelf().querySelectorAll('[data-library-book-card]')).toHaveLength(2);
+    expect(button('Xóa từ khóa')).toBeUndefined();
+    expect(mockedApi.libraryDeleteBook).not.toHaveBeenCalled();
+    expect(mockedApi.libraryUpdateBookMetadata).not.toHaveBeenCalled();
+    expect(mockedApi.libraryOpenBook).not.toHaveBeenCalled();
+  });
+
+  it('đưa tiêu điểm về ô tìm, không tự chọn cuốn cùng tên khi cuốn cũ bị xóa', async () => {
+    await mount();
+    await filter('thứ 10');
+    await click(cover(tenth.id));
+    await click(button('Xóa'));
+    await click(button('Xác nhận xóa'));
+    await back();
+    expect(search().value).toBe('thứ 10');
+    expect(document.activeElement).toBe(search());
+    expect(button('Xóa từ khóa')).toBeDefined();
+    expect(mockedApi.libraryDeleteBook).toHaveBeenCalledWith(tenth.id);
+  });
+
+  it('chọn nút nhập khi xóa cuốn cuối trong trình đọc', async () => {
+    await mount([tenth]);
+    await click(cover(tenth.id));
+    await click(button('Xóa'));
+    await click(button('Xác nhận xóa'));
+    expect(search()).toBeNull();
+    expect(document.activeElement).toBe(button('Nhập giáo trình PDF'));
+  });
+
+  it('không giành lại tiêu điểm đã chuyển ra ngoài tủ sách', async () => {
+    await mount();
+    await filter('thứ 10');
+    await click(cover(tenth.id));
+    const elsewhere = document.createElement('button');
+    document.body.appendChild(elsewhere);
+    try {
+      elsewhere.focus();
+      await back();
+      expect(document.activeElement).toBe(elsewhere);
+      expect(search().value).toBe('thứ 10');
+    } finally {
+      elsewhere.remove();
+    }
+  });
+
+  it('không dùng lại điểm quay về cũ sau khi nhảy vào PDF từ ngoài tủ', async () => {
+    await mount();
+    await filter('thứ 10');
+    await click(cover(tenth.id));
+    await act(async () => {
+      root!.render(<LibraryView jumpTarget={{ bookId: ninth.id, pageIndex: 0, seq: 1 }} />);
+    });
+    expect(mockedApi.libraryOpenBook).toHaveBeenLastCalledWith(ninth.id);
+    await back();
+    expect(search().value).toBe('');
+    expect(document.activeElement).not.toBe(cover(tenth.id));
+  });
+
+  it('không dùng lại điểm quay về cũ sau khi nhập một PDF mới', async () => {
+    await mount();
+    await filter('thứ 10');
+    await click(cover(tenth.id));
+    await back();
+    const added = makeBook('bbbbbbbb-3333-4333-8333-333333333333', 'Sách vừa nhập');
+    mockedApi.libraryPickAndImportPdfsAndroid.mockResolvedValueOnce({
+      imported: [{ book: added, deduplicated: false }], deduplicated: [], failed: [],
+    });
+    mockedApi.libraryListBooks.mockResolvedValueOnce([added, ninth, tenth]);
+    await click(button('Nhập giáo trình PDF'));
+    expect(mockedApi.libraryOpenBook).toHaveBeenLastCalledWith(added.id);
+    await back();
+    expect(search().value).toBe('');
+    expect(cover(added.id)).not.toBeNull();
+    expect(document.activeElement).not.toBe(cover(tenth.id));
+  });
+});
