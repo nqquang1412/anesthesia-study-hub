@@ -1013,6 +1013,40 @@ describe('SettingsView', () => {
 });
 
 describe('App integration smoke', () => {
+  it('từ thanh bên vào Sổ tay, đổi tìm kiếm ẩn hàng cũ trước khi tải lại', async () => {
+    vi.useFakeTimers();
+    vi.stubGlobal('innerWidth', 1280);
+    await act(async () => { root!.render(<App />); });
+    const ipc = vi.mocked(invoke);
+    ipc.mockImplementation(async (op, args) => {
+      if (op !== 'resource_list') return;
+      const { request } = args as { request: { osce: boolean; query: string } };
+      const items = request.osce || request.query ? [] : [{
+        itemId: 'qa', kind: 'drug', title: 'Mục thử', source: 'QA', version: '1',
+      }];
+      return { items, total: items.length, drafts: [], pending: 0, packErrors: [] };
+    });
+    try {
+      await clickButton('.sidebar [aria-label="OSCE & Sổ tay"]');
+      await clickButton('.rs-tabs button:last-child');
+      await act(async () => { await vi.advanceTimersByTimeAsync(100); });
+      expect(container!.querySelector('.rs-entry')?.textContent).toContain('Mục thử');
+      const input = container!.querySelector<HTMLInputElement>('.rs-menu input[type=search]')!;
+      act(() => {
+        input.focus();
+        Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(input, 'khác');
+        input.dispatchEvent(new Event('input', { bubbles: true }));
+      });
+      expect(container!.querySelector('.rs-entry')).toBeNull();
+      await act(async () => { await vi.advanceTimersByTimeAsync(100); });
+      expect(container!.querySelector('.rs-menu')?.textContent).toContain('Không tìm thấy mục phù hợp');
+      expect(document.activeElement).toBe(input);
+      expect(ipc.mock.calls.some(([op]) => op === 'resource_get')).toBe(false);
+    } finally {
+      ipc.mockResolvedValue(undefined);
+    }
+  });
+
   it.each([
     [767, null, 'uniform'],
     [768, null, 'hybrid'],

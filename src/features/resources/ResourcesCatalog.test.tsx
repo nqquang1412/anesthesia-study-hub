@@ -1,0 +1,254 @@
+import { act } from 'react';
+import { createRoot, type Root } from 'react-dom/client';
+import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { invoke } from '@tauri-apps/api/core';
+import { Resources } from './Resources';
+import { create, type Catalog, type Detail } from './model';
+
+vi.mock('@tauri-apps/api/core', () => ({ invoke: vi.fn() }));
+
+type Search = { osce: boolean; query: string; filter: string; offset: number };
+let root: Root, host: HTMLDivElement;
+let list: (params: Search) => Catalog | Promise<Catalog>;
+let read: (id: string) => Detail | Promise<Detail>;
+
+function catalog(...ids: string[]): Catalog {
+  return {
+    items: ids.map((itemId) => ({
+      itemId, title: 'Mục ' + itemId, source: 'QA', version: '1', kind: 'osce',
+      builtin: false, saved: false, conflict: false, due: null, last: null,
+    })),
+    total: ids.length, drafts: [], pending: 0, packErrors: [],
+  };
+}
+
+function detail(itemId: string, bodyRev = 'b1', noteRev = 'n1'): Detail {
+  const payload = create('osce').payload;
+  payload.title = 'Mục ' + itemId;
+  return {
+    itemId, due: null, history: [],
+    heads: [{ revisionId: bodyRev, deleted: false, updated: 1, payload }],
+    notes: [{
+      revisionId: noteRev, deleted: false, updated: 1,
+      payload: { text: 'Gốc ' + itemId + ' ' + noteRev, saved: false },
+    }],
+  };
+}
+
+function deferred<T>() {
+  let resolve!: (value: T) => void;
+  const promise = new Promise<T>((done) => { resolve = done; });
+  return { promise, resolve };
+}
+
+beforeEach(() => {
+  vi.useFakeTimers();
+  (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+  host = document.createElement('div');
+  document.body.append(host);
+  root = createRoot(host);
+  list = () => catalog('A', 'B');
+  read = (id) => detail(id);
+  vi.mocked(invoke).mockReset().mockImplementation(async (op, args) => {
+    const { request } = args as { request: Search & { itemId: string } };
+    if (op === 'resource_list') return list(request);
+    if (op === 'resource_get') return read(request.itemId);
+    throw new Error('IPC ngoài dự kiến: ' + op);
+  });
+});
+afterEach(() => {
+  act(() => root.unmount());
+  host.remove();
+  vi.useRealTimers();
+});
+
+const entries = () => Array.from(host.querySelectorAll<HTMLButtonElement>('.rs-entry'));
+const input = () => host.querySelector<HTMLInputElement>('input[type=search]')!;
+const note = () => host.querySelector<HTMLTextAreaElement>('[aria-label="Ghi chú cá nhân"]');
+const checked = () => host.querySelector<HTMLInputElement>('.rs-check input')!;
+const button = (label: string) =>
+  Array.from(host.querySelectorAll('button')).find((el) => el.textContent === label)!;
+const flushList = () => act(async () => { await vi.advanceTimersByTimeAsync(100); });
+const click = (el: HTMLElement) => act(async () => { el.click(); });
+
+function type(el: HTMLInputElement | HTMLTextAreaElement, value: string) {
+  act(() => {
+    el.focus();
+    Object.getOwnPropertyDescriptor(Object.getPrototypeOf(el), 'value')!.set!.call(el, value);
+    el.dispatchEvent(new Event('input', { bubbles: true }));
+  });
+}
+function filter(value: string) {
+  const el = host.querySelector('select')!;
+  act(() => {
+    el.value = value;
+    el.dispatchEvent(new Event('change', { bubbles: true }));
+  });
+}
+async function mount(initial?: string) {
+  await act(async () => {
+    root.render(<Resources initial={initial} openBook={vi.fn()} exit={vi.fn()} />);
+  });
+  await flushList();
+}
+
+it('ẩn hàng cũ ngay khi gõ và bỏ danh sách về trễ, kể cả trước khi hết debounce', async () => {
+  const first = deferred<Catalog>();
+  list = ({ query }) => query === 'cũ' ? first.promise : catalog(query || 'A');
+  await mount();
+  expect(entries()).toHaveLength(1);
+  type(input(), 'cũ');
+  expect(entries()).toHaveLength(0);
+  expect(host.querySelector('.rs-menu [role=status]')).not.toBeNull();
+  await flushList();
+  type(input(), 'mới');
+  await flushList();
+  await act(async () => first.resolve(catalog('cũ')));
+  expect(entries()).toHaveLength(1);
+  expect(entries()[0].textContent).toContain('Mục mới');
+  expect(document.activeElement).toBe(input());
+});
+
+it('không mở chi tiết cũ khi đổi bộ lọc hoặc chọn mục khác', async () => {
+  const first = deferred<Detail>();
+  read = (id) => id === 'A' ? first.promise : detail(id);
+  list = ({ filter }) => filter ? catalog('B') : catalog('A', 'B');
+  await mount();
+  await click(entries()[0]);
+  filter('personal');
+  expect(entries()).toHaveLength(0);
+  await act(async () => first.resolve(detail('A')));
+  expect(note()).toBeNull();
+  await flushList();
+  expect(entries()[0].textContent).toContain('Mục B');
+  expect(note()).toBeNull();
+});
+
+it('chỉ mở mục được chọn cuối cùng khi hai yêu cầu chi tiết về ngược thứ tự', async () => {
+  const first = deferred<Detail>();
+  read = (id) => id === 'A' ? first.promise : detail(id);
+  await mount();
+  await click(entries()[0]);
+  await click(entries()[1]);
+  await act(async () => first.resolve(detail('A')));
+  expect(note()?.value).toBe('Gốc B n1');
+});
+
+it('giữ ghi chú nếu còn khớp; xóa bộ lọc không tự mở lại, lưu hay giành tiêu điểm', async () => {
+  list = ({ query }) => query === 'B' ? catalog('B') : catalog('A', 'B');
+  await mount();
+  await click(entries()[0]);
+  const original = note()!;
+  type(original, 'Nháp riêng A');
+  await click(checked());
+  type(input(), 'A');
+  await flushList();
+  expect(note()).toBe(original);
+  expect(note()?.value).toBe('Nháp riêng A');
+  expect(checked().checked).toBe(true);
+  type(input(), 'B');
+  await flushList();
+  expect(note()).toBeNull();
+  await click(button('Xóa bộ lọc'));
+  expect(document.activeElement).toBe(input());
+  expect(input().value).toBe('');
+  const next = host.querySelector('select')!;
+  next.focus();
+  await flushList();
+  expect(document.activeElement).toBe(next);
+  expect(note()).toBeNull();
+  await click(entries()[1]);
+  expect(note()?.value).toBe('Gốc B n1');
+  expect(checked().checked).toBe(false);
+  await click(entries()[0]);
+  expect(note()?.value).toBe('Nháp riêng A');
+  expect(checked().checked).toBe(true);
+  expect(vi.mocked(invoke).mock.calls.map(([op]) => op).filter(
+    (op) => op !== 'resource_list' && op !== 'resource_get',
+  )).toEqual([]);
+});
+
+it.each([['b2', 'n1'], ['b1', 'n2']])(
+  'không gắn nháp cũ vào phiên bản nội dung %s / ghi chú %s',
+  async (bodyRev, noteRev) => {
+    await mount();
+    await click(entries()[0]);
+    type(note()!, 'Nháp ở b1 / n1');
+    await click(entries()[1]);
+    read = (id) => detail(id, bodyRev, noteRev);
+    await click(entries()[0]);
+    expect(note()?.value).toBe('Gốc A ' + noteRev);
+    expect(vi.mocked(invoke).mock.calls.some(([op]) => op === 'resource_note')).toBe(false);
+  },
+);
+
+it('thử lại đúng bộ lọc sau lỗi, không phục hồi danh sách hay chi tiết cũ', async () => {
+  await mount();
+  await click(entries()[0]);
+  list = () => Promise.reject(new Error('QA'));
+  filter('saved');
+  await flushList();
+  expect(entries()).toHaveLength(0);
+  expect(note()).toBeNull();
+  expect(host.querySelector('.rs-menu [role=alert]')).not.toBeNull();
+  list = ({ filter }) => filter === 'saved' ? catalog('B') : catalog('A');
+  await click(button('Thử lại'));
+  await flushList();
+  expect(entries()).toHaveLength(1);
+  expect(entries()[0].textContent).toContain('Mục B');
+  expect(host.querySelector('[role=alert]')).toBeNull();
+  expect(note()).toBeNull();
+});
+
+it('chi tiết trả về trễ không thay thế trình soạn trạm mới', async () => {
+  const first = deferred<Detail>();
+  read = () => first.promise;
+  await mount();
+  await click(entries()[0]);
+  await click(button('Tạo trạm'));
+  expect(host.querySelector('.rs-editor')).not.toBeNull();
+  await act(async () => first.resolve(detail('A')));
+  expect(host.querySelector('.rs-editor')).not.toBeNull();
+  expect(note()).toBeNull();
+});
+
+it('giữ trạm được mở trực tiếp khi trạm không ở trang danh mục đầu tiên', async () => {
+  await mount('khác');
+  expect(note()?.value).toBe('Gốc khác n1');
+});
+
+it('không để bản nháp soạn trạm trả về trễ tự chen vào bộ lọc mới', async () => {
+  const pending = deferred<ReturnType<typeof create>>();
+  list = ({ query }) => query ? catalog('B') : {
+    ...catalog('A'), drafts: [{ itemId: 'D', title: 'Nháp D' }],
+  };
+  await mount();
+  vi.mocked(invoke).mockReturnValueOnce(pending.promise);
+  await click(button('Nháp D'));
+  type(input(), 'B');
+  await flushList();
+  await act(async () => pending.resolve(create('osce')));
+  expect(host.querySelector('.rs-editor')).toBeNull();
+  expect(entries()[0].textContent).toContain('Mục B');
+});
+
+it('chỉ lưu ghi chú khi bấm lưu, dùng đúng phiên bản và không mở lại mục sau khi lọc', async () => {
+  const saved = deferred<void>();
+  list = ({ query }) => query ? catalog('B') : catalog('A');
+  await mount();
+  await click(entries()[0]);
+  type(note()!, 'Nội dung mới');
+  vi.mocked(invoke).mockReturnValueOnce(saved.promise);
+  await click(button('Lưu ghi chú'));
+  expect(invoke).toHaveBeenCalledWith('resource_note', {
+    request: expect.objectContaining({
+      itemId: 'A', baseRevisionId: 'n1', payload: { text: 'Nội dung mới', saved: false },
+    }),
+  });
+  type(input(), 'B');
+  await flushList();
+  await act(async () => saved.resolve());
+  expect(note()).toBeNull();
+  expect(document.activeElement).toBe(input());
+  expect(vi.mocked(invoke).mock.calls.filter(([op]) => op === 'resource_note')).toHaveLength(1);
+});
