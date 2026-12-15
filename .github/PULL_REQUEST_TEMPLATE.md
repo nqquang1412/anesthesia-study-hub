@@ -29,7 +29,7 @@ Closes #<ISSUE_ID>
 
 Không tự duyệt. Khi HEAD thay đổi, kiểm tra và duyệt lại. Chỉ ghi nhận GitHub đã phê duyệt nếu có review tương ứng trên chính PR này.
 
-## Ghi chú PO Acceptance
-- **Chỉ chuyển sang khi kiểm tra và duyệt đã đạt:** `PO Acceptance` (người thực hiện **không** tự merge vào `main` và **không** tự chuyển Issue sang `Done` trước khi PO phê duyệt).
-- **Điểm cần PO lưu ý / nghiệm thu:**
-  - <!-- Nêu rõ giới hạn, rủi ro còn tồn tại hoặc bước PO cần thực hiện sau merge (nếu có) -->
+## Quyết định gộp trên Dots
+- **Thông thường:** trưởng nhóm được gộp sau khi CI đạt, có đánh giá độc lập và đã duyệt đúng SHA cuối.
+- **[Trường hợp cần PO](https://github.com/nqquanggmhs-boop/anesthesia-study-hub-rs-dots/blob/main/README.md#quy-trình-dots):** ghi lý do và liên kết chấp thuận trước khi thực hiện; nếu không áp dụng, ghi N/A.
+  - <!-- Ghi rõ phạm vi và quyết định, không tự đánh dấu đã duyệt. -->

@@ -1,9 +1,9 @@
 ---
 name: ash-feature-delivery
-description: Guide end-to-end delivery of a feature, bugfix, or engineering task in anesthesia-study-hub-rs following the Issue -> Feature Branch -> Local Checks -> PR -> CI -> Independent Review -> PO Acceptance workflow. Use when starting a planned task from GitHub Issues.
+description: Deliver a change in anesthesia-study-hub-rs-dots using an Issue, branch, PR, green CI, independent review and lead approval. Obtain PO approval for reserved changes.
 ---
 
-# Quy trình Giao nhận Tính năng & Sửa lỗi (`Issue → PR → PO Acceptance`)
+# Quy trình giao nhận thay đổi tại Dots
 
 1. **Khởi đầu từ Issue & đồng bộ `main`:**
    - Kiểm tra URL đọc/ghi của `origin` và đích GitHub trùng `nqquanggmhs-boop/anesthesia-study-hub-rs-dots` trước khi đồng bộ. Nếu khác, dừng. Xác nhận Issue thật tại kho này.
@@ -17,5 +17,5 @@ description: Guide end-to-end delivery of a feature, bugfix, or engineering task
    - Commit (qua `.githooks/pre-commit`) và push nhánh (qua `.githooks/pre-push`).
    - Tạo PR liên kết `Closes #<ISSUE_ID>` theo [PULL_REQUEST_TEMPLATE.md](../../../.github/PULL_REQUEST_TEMPLATE.md). Ghi trạng thái kiểm thử trên PR.
    - Theo dõi GitHub Actions (`gh run watch --exit-status`) và kích hoạt review độc lập (`ash-pr-review`) trên commit `HEAD` mới nhất.
-5. **Dừng tại `PO Acceptance`:**
-   - Chỉ khi CI đạt, đã có đánh giá độc lập và người phụ trách đã duyệt đúng SHA cuối mới chuyển PR sang `PO Acceptance` kèm đường dẫn PR, `HEAD` SHA, kết quả CI thật và các giới hạn còn tồn tại. **Không** tự merge PR vào `main`.
+5. **Duyệt và gộp trên Dots:**
+   - Sau khi CI đạt và đã có đánh giá độc lập, trưởng nhóm ghi kết luận theo SHA cuối và được gộp thay đổi thông thường. Không tự duyệt. Nếu HEAD đổi, kiểm tra và duyệt lại. [Trường hợp cần PO](../../../README.md#quy-trình-dots) phải có chấp thuận trước. Không tự đồng bộ hoặc ghi vào kho gốc.

@@ -17,5 +17,5 @@ Dùng lại danh sách này trong từng PR. Cập nhật trạng thái ở [Iss
 ## Trước và sau khi gộp
 
 - [ ] Đối chiếu CI và đánh giá độc lập trên SHA cuối. Người phụ trách ghi nhận xét, kết luận và SHA; nếu là tác giả, cần người duyệt khác. Bình luận không thay thế trạng thái duyệt bắt buộc của GitHub.
-- [ ] Chờ PO chấp thuận. Nếu HEAD thay đổi, chạy lại các kiểm tra liên quan và xin duyệt lại.
+- [ ] Trưởng nhóm chỉ gộp PR thông thường trên Dots khi CI đạt và đã duyệt đúng SHA sau đánh giá độc lập. Với [trường hợp cần PO](./README.md#quy-trình-dots), chờ chấp thuận trước. Nếu HEAD đổi, chạy lại kiểm tra và duyệt lại.
 - [ ] Sau khi gộp, đối chiếu commit trên `main`, kiểm tra lại luồng vừa sửa và cập nhật Issue. Ghi thay đổi đáng chú ý vào [Changelog](./CHANGELOG.md); không tự tạo bản phát hành.

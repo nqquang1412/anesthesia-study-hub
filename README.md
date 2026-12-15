@@ -4,17 +4,19 @@
 >
 > **Nguyên tắc `non-CDS`:** Ứng dụng chỉ phục vụ học tập và ôn thi y khoa cá nhân, **không** thay thế phác đồ điều trị hay hỗ trợ quyết định lâm sàng trực tiếp trên bệnh nhân.
 
-- **Bản nền:** `v0.2.1` (UI v2.1, Android `versionCode 2001`). Đây là kho thử nghiệm riêng, không phải kênh phát hành.
-- **Theo dõi thử nghiệm:** [Việc cần làm](./TODO.md) · [Issues](https://github.com/nqquanggmhs-boop/anesthesia-study-hub-rs-dots/issues) · [Pull requests](https://github.com/nqquanggmhs-boop/anesthesia-study-hub-rs-dots/pulls) · [Lịch sử thay đổi](./CHANGELOG.md).
+- **Bản nền:** `v0.2.1` (UI v2.1, Android `versionCode 2001`). Dots là kho phát triển độc lập, không tự đồng bộ với kho gốc.
+- **Theo dõi công việc:** [Việc cần làm](./TODO.md) · [Issues](https://github.com/nqquanggmhs-boop/anesthesia-study-hub-rs-dots/issues) · [Pull requests](https://github.com/nqquanggmhs-boop/anesthesia-study-hub-rs-dots/pulls) · [Lịch sử thay đổi](./CHANGELOG.md).
 - **Ngôn ngữ quy ước (`PO-20`):** Tài liệu và giao diện dùng **tiếng Việt**, giữ nguyên thuật ngữ y khoa và định danh kỹ thuật tiếng Anh (`FSRS-5`, `PDFium`, `SAF`, `OAuth`, `non-CDS`, `Telex`/`VNI`).
 
-## Làm việc trong kho thử nghiệm
+## Quy trình Dots
 
 Chỉ dùng `nqquanggmhs-boop/anesthesia-study-hub-rs-dots`. Trước khi ghi, kiểm tra `git remote -v` và đích của PR. Nếu không đúng kho này, dừng lại. Các liên kết phát hành và hồ sơ cũ chỉ dùng để đối chiếu.
 
 1. Mở Issue mô tả vấn đề, cách tái hiện và điều kiện đạt. Tách một nhánh từ `main` của kho này cho mỗi thay đổi có thể kiểm tra và hoàn tác riêng.
 2. Tạo PR theo [mẫu](./.github/PULL_REQUEST_TEMPLATE.md), liên kết Issue và ghi rõ kết quả kiểm tra trên commit mới nhất. Tách kết quả chạy trên cloud khỏi kết quả trên thiết bị thật.
-3. Chỉ gộp khi CI cần thiết đã đạt, người phụ trách đã duyệt đúng commit sau kiểm tra độc lập và chủ dự án (PO) đã chấp thuận. Nếu sửa thêm, kiểm tra và duyệt lại. Không tự duyệt PR của mình.
+3. Với thay đổi thông thường, trưởng nhóm được gộp PR vào `main` của Dots khi CI đạt, đã có đánh giá độc lập và trưởng nhóm đã duyệt đúng SHA cuối. Không tự duyệt PR của mình. Nếu HEAD đổi, kiểm tra và duyệt lại.
+
+**Cần chủ dự án (PO) chấp thuận trước:** thay đổi nhạy cảm hoặc khó đảo ngược; kiến trúc; lược đồ hay lưu trữ dữ liệu; nội dung y khoa; các bất biến Windows, Android hoặc ngoại tuyến; phát hành. Không ghi vào kho gốc, không đưa bí mật hoặc dữ liệu đang sử dụng vào Dots.
 
 ---
 
@@ -73,7 +75,7 @@ npm run build
 
 ## Bản đồ Hệ thống Tài liệu
 
-Tám tài liệu dưới đây mô tả ứng dụng và lịch sử phát triển. Trong kho thử nghiệm, Issues là nơi ghi nhận trạng thái công việc; [TODO.md](./TODO.md) chỉ liệt kê các bước nghiệm thu.
+Tám tài liệu dưới đây mô tả ứng dụng và lịch sử phát triển. Trong Dots, Issues là nơi ghi nhận trạng thái công việc; [TODO.md](./TODO.md) chỉ liệt kê các bước nghiệm thu.
 
 | Tài liệu | Vai trò | Liên kết |
 | :--- | :--- | :--- |
@@ -94,4 +96,4 @@ Tám tài liệu dưới đây mô tả ứng dụng và lịch sử phát tri�
 
 - **Zero-Secret Exposure:** Tuyệt đối không đọc, in ra terminal/log hay commit `.env.local`, `src-tauri/gen/android/keystore.properties`, `*.jks`, `*.keystore`, hoặc token OAuth.
 - **Bảo vệ dữ liệu học tập cục bộ:** `data/` được `.gitignore` loại trừ hoàn toàn; không chạy `adb uninstall` hoặc `adb shell pm clear` trên thiết bị thật khi chưa có sự đồng ý rõ ràng của Product Owner.
-- **Quy trình thay đổi:** Mọi thay đổi thực hiện theo luồng **GitHub Issue → Feature Branch → Pull Request (`PO Acceptance`)** tuân thủ [PULL_REQUEST_TEMPLATE.md](./.github/PULL_REQUEST_TEMPLATE.md).
+- **Quy trình thay đổi:** Issue → nhánh riêng → [PR](./.github/PULL_REQUEST_TEMPLATE.md) → CI và đánh giá độc lập → trưởng nhóm duyệt. Áp dụng điều kiện PO ở trên nếu thuộc nhóm cần chấp thuận.
