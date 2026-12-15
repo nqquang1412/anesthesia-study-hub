@@ -998,7 +998,6 @@ dialog.cmd-dialog::backdrop {
 
 .cmd-row .keycap { max-width: 35%; white-space: normal; }
 .cmd-search input { font-size: 1rem; }
-.cmd-row:hover,
 .cmd-row.is-active {
   background: var(--bg-raised);
   border-color: var(--border-strong);

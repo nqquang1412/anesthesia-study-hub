@@ -365,6 +365,67 @@ describe('LibraryView · trở về tủ sách', () => {
     expect(mockedApi.libraryListBooks).toHaveBeenCalledTimes(1);
   });
 
+  it.each([
+    { width: 390, shortHeight: 303, tileHeight: 319, remaining: 0.5 },
+    { width: 780, shortHeight: 387, tileHeight: 335, remaining: 2 },
+    { width: 1440, shortHeight: 387, tileHeight: 356, remaining: 0.375 },
+  ])('hiện nút đang có tiêu điểm sau khi cửa sổ $width px thấp đi', async ({
+    width, shortHeight, tileHeight, remaining,
+  }) => {
+    const originalRect = Element.prototype.getBoundingClientRect;
+    const originalWidth = Object.getOwnPropertyDescriptor(Element.prototype, 'clientWidth')!.get!;
+    const originalHeight = Object.getOwnPropertyDescriptor(Element.prototype, 'clientHeight')!.get!;
+    let height = 977;
+    const initialScroll = 1900;
+    const shelfTop = 83;
+    // Ở vị trí cuộn cũ, nút chỉ lộ 0.375–2 px sau khi đổi chiều cao.
+    const tileAbsoluteTop = initialScroll + shelfTop + shortHeight - remaining;
+    const widthSpy = vi.spyOn(Element.prototype, 'clientWidth', 'get').mockImplementation(
+      function (this: Element) {
+        return this.matches('.library-shelf') ? width : originalWidth.call(this);
+      },
+    );
+    const heightSpy = vi.spyOn(Element.prototype, 'clientHeight', 'get').mockImplementation(
+      function (this: Element) {
+        return this.matches('.library-shelf') ? height : originalHeight.call(this);
+      },
+    );
+    const rectSpy = vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(
+      function (this: Element) {
+        if (this.matches('.library-shelf')) return new DOMRect(0, shelfTop, width, height);
+        const scroller = this.closest<HTMLElement>('.library-shelf');
+        if (this.matches('.book-cover-trigger') && scroller) {
+          return new DOMRect(12, tileAbsoluteTop - scroller.scrollTop, 216, tileHeight);
+        }
+        return originalRect.call(this);
+      },
+    );
+
+    try {
+      await mount();
+      await filter('  An ban  ');
+      shelf().scrollTop = initialScroll;
+      await click(cover(tenth.id));
+      height = shortHeight;
+      await back();
+      expect(search().value).toBe('  An ban  ');
+      expect(document.activeElement).toBe(cover(tenth.id));
+      expect(shelf().scrollTop).toBeGreaterThan(initialScroll);
+      const rect = cover(tenth.id).getBoundingClientRect();
+      expect(rect.top).toBeGreaterThanOrEqual(shelfTop + 8);
+      if (tileHeight <= height - 16) {
+        expect(rect.bottom).toBeLessThanOrEqual(shelfTop + height - 8);
+      } else {
+        expect(rect.top).toBe(shelfTop + 8);
+        expect(rect.bottom).toBeGreaterThanOrEqual(shelfTop + height);
+      }
+    } finally {
+      widthSpy.mockRestore();
+      heightSpy.mockRestore();
+      rectSpy.mockRestore();
+    }
+  });
+
   it('xóa từ khóa không khớp một lần, không chỉnh sửa sách', async () => {
     await mount();
     await filter('không có');

@@ -8,6 +8,8 @@ export interface ShelfReturn {
   bookId: string;
   query: string;
   scrollTop: number;
+  shelfWidth: number;
+  shelfHeight: number;
 }
 
 export interface LibraryBookshelfProps {
@@ -79,11 +81,22 @@ export function LibraryBookshelf({
       return;
     }
     button.focus({ preventScroll: true });
-    // Sau khi đổi chiều màn hình, vị trí cuộn cũ có thể không còn chứa cuốn này.
+    const height = shelf.clientHeight;
+    if (!height) return;
     const tile = button.getBoundingClientRect();
-    const bounds = shelf.getBoundingClientRect();
-    if (tile.bottom < bounds.top || tile.top > bounds.bottom) {
-      button.scrollIntoView({ block: 'nearest' });
+    const shelfTop = shelf.getBoundingClientRect().top + shelf.clientTop;
+    const resized = shelf.clientWidth !== returnTo.shelfWidth || height !== returnTo.shelfHeight;
+    if (!resized && tile.bottom > shelfTop && tile.top < shelfTop + height) return;
+
+    // Sau khi đổi khổ, vài pixel ở mép không đủ để thấy tiêu điểm.
+    // Chừa chỗ cho viền focus; nếu bìa quá cao, hiện từ đầu nút.
+    const inset = Math.min(8, height / 4);
+    const top = shelfTop + inset;
+    const bottom = shelfTop + height - inset;
+    if (tile.top < top || tile.height > bottom - top) {
+      shelf.scrollTop += tile.top - top;
+    } else if (tile.bottom > bottom) {
+      shelf.scrollTop += tile.bottom - bottom;
     }
   }, [returnTo]);
 
@@ -465,11 +478,17 @@ export function LibraryBookshelf({
                 <button
                   type="button"
                   ref={book.id === returnTo?.bookId ? returnButtonRef : undefined}
-                  onClick={() => onOpenBook({
-                    bookId: book.id,
-                    query: searchQuery,
-                    scrollTop: shelfRef.current?.scrollTop ?? 0,
-                  })}
+                  onClick={() => {
+                    const shelf = shelfRef.current;
+                    if (!shelf) return;
+                    onOpenBook({
+                      bookId: book.id,
+                      query: searchQuery,
+                      scrollTop: shelf.scrollTop,
+                      shelfWidth: shelf.clientWidth,
+                      shelfHeight: shelf.clientHeight,
+                    });
+                  }}
                   aria-label={`Mở sách ${accessibleTitle}`}
                   className="book-cover-trigger"
                 >
