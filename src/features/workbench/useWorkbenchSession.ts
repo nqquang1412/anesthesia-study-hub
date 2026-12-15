@@ -703,7 +703,7 @@ export function useWorkbenchSession({
         const summary = snapshot ? submissionSummary(snapshot) : '';
         const approved = await confirm({
           signal: controller.signal, trigger,
-          title: abandon ? 'Bỏ phiên nháp?' : exam ? 'Nộp bài thi?' : 'Kết thúc phiên Tutor?',
+          title: abandon ? 'Bỏ phiên nháp?' : exam ? 'Nộp bài thi?' : 'Kết thúc phiên Gia sư?',
           message: abandon
             ? 'Bạn sẽ mất toàn bộ ' + currentSession.totalItems + ' câu của phiên nháp này. Lịch ôn không thay đổi.'
             : summary + '\n' + (exam ? 'Sau khi nộp, bạn không thể đổi đáp án.' :

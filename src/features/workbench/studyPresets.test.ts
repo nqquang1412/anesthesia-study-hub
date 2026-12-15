@@ -3,6 +3,7 @@ import {
   BUILTIN_STUDY_PRESETS,
   CUSTOM_STUDY_PRESETS_STORAGE_KEY,
   loadCustomStudyPresets,
+  presetDisplayText,
   resolvePresetModules,
   saveCustomStudyPresets,
   type StudyPreset,
@@ -36,6 +37,24 @@ describe('studyPresets', () => {
     ).toEqual([]);
 
     expect(resolvePresetModules([], [{ externalId: 'mod-01-gmhs-co-so' }])).toEqual([]);
+  });
+
+  it('dịch nhãn mẫu cũ, giữ nguyên tên tự đặt và dữ liệu đã lưu', () => {
+    const preset = {
+      ...BUILTIN_STUDY_PRESETS[0],
+      name: 'Exam · 5 câu',
+      subtitle: 'Exam 15 phút · Tất cả',
+      badge: 'Exam',
+    };
+    const before = JSON.stringify([preset]);
+    window.localStorage.setItem(CUSTOM_STUDY_PRESETS_STORAGE_KEY, before);
+    const [loaded] = loadCustomStudyPresets();
+    expect(loaded.name).toBe(preset.name);
+    expect(presetDisplayText(loaded.subtitle)).toBe('Thi thử 15 phút · Tất cả');
+    expect(presetDisplayText(loaded.badge)).toBe('Thi thử');
+    expect(presetDisplayText('Tutor · 5 câu')).toBe('Gia sư · 5 câu');
+    expect(presetDisplayText('Tutorial')).toBe('Tutorial');
+    expect(window.localStorage.getItem(CUSTOM_STUDY_PRESETS_STORAGE_KEY)).toBe(before);
   });
 
   it('round-trips custom presets through localStorage and recovers from corrupt JSON', () => {

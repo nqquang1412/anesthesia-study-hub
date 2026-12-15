@@ -1,5 +1,16 @@
 import type { QuestionPoolFilter, StudyMode } from '../../lib/tauriApi';
 
+export function studyModeLabel(mode: StudyMode): string {
+  return mode === 'exam' ? 'Thi thử' : 'Gia sư';
+}
+
+// Chỉ dùng cho huy hiệu và mô tả tự sinh. Giữ nguyên tên người dùng và mẫu đã lưu.
+export function presetDisplayText(text: string): string {
+  return text
+    .replace(/^Tutor(?= · |$)/, 'Gia sư')
+    .replace(/^Exam(?= \d+ phút · | · |$)/, 'Thi thử');
+}
+
 export type StudyPresetCategory = 'exam' | 'tutor' | 'custom';
 
 export interface StudyPreset {
@@ -281,7 +292,7 @@ function sanitizeStoredPreset(raw: unknown): StudyPreset | null {
     category: 'custom',
     name: obj.name.trim(),
     subtitle: typeof obj.subtitle === 'string' ? obj.subtitle : '',
-    badge: typeof obj.badge === 'string' && obj.badge ? obj.badge : obj.mode === 'exam' ? 'Exam' : 'Tutor',
+    badge: typeof obj.badge === 'string' && obj.badge ? obj.badge : studyModeLabel(obj.mode),
     mode: obj.mode,
     pool: obj.pool,
     moduleExternalIds,

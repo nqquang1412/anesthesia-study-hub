@@ -66,7 +66,7 @@ export const PRIMARY_NAV_ITEMS: NavItemConfig[] = [
     title: 'Thư viện PDF', meta: 'Thư viện', subtitle: 'Mở tủ sách, đọc đa trang và ghi chú lề',
   },
   {
-    id: 'flashcards', label: 'Thẻ Cloze', icon: Layers,
+    id: 'flashcards', label: 'Thẻ ghi nhớ', icon: Layers,
     title: 'Thẻ ghi nhớ', meta: 'Thẻ', subtitle: 'Tạo thẻ và ôn tập theo lịch',
   },
   {

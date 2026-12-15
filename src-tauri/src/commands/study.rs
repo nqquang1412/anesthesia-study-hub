@@ -142,7 +142,7 @@ async fn run_practice(
                     if ash_core::qbank::has_active_in_progress_exam(conn, now)
                         .map_err(|e| e.to_string())?
                     {
-                        return Err("Hãy nộp bài Exam trước khi luyện nháp.".into());
+                        return Err("Hãy nộp bài thi thử trước khi luyện nháp.".into());
                     }
                     if input.mode == StudyMode::Exam {
                         db.invalidate_images()?;

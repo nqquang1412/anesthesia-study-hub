@@ -83,7 +83,7 @@ const SESSION_SELECT_COLS: &str = "
     time_limit_seconds, started_epoch_ms, deadline_epoch_ms, last_observed_epoch_ms,
     paused_epoch_ms, submitted_epoch_ms, abandoned_epoch_ms, submission_reason,
     answered_count, correct_count, incorrect_count, unanswered_count,
-    created_at_utc, updated_at_utc
+    created_at_utc, updated_at_utc, filter_snapshot_json
 ";
 
 /// Errors produced by persistent Tutor/Exam study session operations.
@@ -2035,6 +2035,34 @@ fn load_session_row(conn: &Connection, session_id: &str) -> Result<SessionRow, S
         .ok_or_else(|| StudySessionError::SessionNotFound(session_id.to_string()))
 }
 
+/// Chỉ dịch tên tự sinh khi cấu hình gốc xác nhận người học không đặt tên.
+/// Giữ nguyên dữ liệu SQLite, kể cả khi đọc phiên từ bản cũ hoặc bản sao lưu.
+pub(crate) fn display_session_title(
+    title: String,
+    mode: &str,
+    total: i64,
+    snapshot: &str,
+) -> String {
+    let (legacy, label) = match mode {
+        "tutor" => ("Tutor", "Gia sư"),
+        "exam" => ("Exam", "Thi thử"),
+        _ => return title,
+    };
+    if title != format!("{legacy} · {total} câu") {
+        return title;
+    }
+    let Ok(config) = serde_json::from_str::<serde_json::Value>(snapshot) else {
+        return title;
+    };
+    match config.get("title") {
+        Some(serde_json::Value::Null) => format!("{label} · {total} câu"),
+        Some(serde_json::Value::String(s)) if s.trim().is_empty() => {
+            format!("{label} · {total} câu")
+        }
+        _ => title,
+    }
+}
+
 fn map_session_row(row: &Row<'_>) -> rusqlite::Result<SessionRow> {
     let mode_raw: String = row.get(1)?;
     let mode = StudyMode::from_db_str(&mode_raw).ok_or_else(|| {
@@ -2045,14 +2073,20 @@ fn map_session_row(row: &Row<'_>) -> rusqlite::Result<SessionRow> {
         rusqlite::Error::InvalidColumnType(2, "status".into(), rusqlite::types::Type::Text)
     })?;
     let keep_case_flag: i64 = row.get(4)?;
+    let total_items = row.get(5)?;
 
     Ok(SessionRow {
         id: row.get(0)?,
         mode,
         status,
-        title: row.get(3)?,
+        title: display_session_title(
+            row.get(3)?,
+            &mode_raw,
+            i64::from(total_items),
+            &row.get::<_, String>(21)?,
+        ),
         keep_case_order: keep_case_flag != 0,
-        total_items: row.get(5)?,
+        total_items,
         current_item_ordinal: row.get(6)?,
         time_limit_seconds: row.get(7)?,
         started_epoch_ms: row.get(8)?,
