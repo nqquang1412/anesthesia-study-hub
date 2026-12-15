@@ -4,6 +4,7 @@ import {
   type RefObject,
   useCallback,
   useEffect,
+  useLayoutEffect,
   useRef,
   useState,
 } from 'react';
@@ -60,6 +61,7 @@ export function useWorkbenchEvidence({
 }: UseWorkbenchEvidenceOptions) {
   const termLookupSeqRef = useRef(0);
   const citationSeqRef = useRef(0);
+  const citationReturn = useRef<{ seq: number; index: number } | null>(null);
   const evidenceBookSeqRef = useRef(0);
   const evidenceSeqRef = useRef(0);
   const desktopOpenedBookIdRef = useRef<string | null>(null);
@@ -91,6 +93,20 @@ export function useWorkbenchEvidence({
   const [evidenceBookError, setEvidenceBookError] = useState<string | null>(null);
   const [mobileSheetOpen, setMobileSheetOpen] = useState<boolean>(false);
   const [inlineClozeSeed, setInlineClozeSeed] = useState<InlineClozeSeed | null>(null);
+
+  // Khi chuyển từ lời giải sang PDF ở cột phải, nút gốc bị tháo khỏi DOM.
+  // Sau khi đóng cột, chỉ tìm lại đúng hàng trong lời giải vừa dựng ở bàn học.
+  useLayoutEffect(() => {
+    const origin = citationReturn.current;
+    if (!origin || (splitOpen && rightTab === 'pdf')) return;
+    citationReturn.current = null;
+    if (splitOpen || isStrictExam || origin.seq !== citationSeqRef.current ||
+        document.activeElement !== document.body) return;
+    const pane = splitHostRef.current?.querySelector<HTMLElement>('.desk-pane');
+    const source = pane?.querySelectorAll<HTMLButtonElement>('.citation-card-btn')[origin.index];
+    (source ?? pane)?.focus({ preventScroll: true });
+    source?.scrollIntoView?.({ block: 'nearest', inline: 'nearest' });
+  }, [splitOpen, rightTab, isStrictExam, splitHostRef]);
 
   // Unmount PDFium & splitter cleanup
   useEffect(() => {
@@ -261,6 +277,7 @@ export function useWorkbenchEvidence({
       if (isStrictExam) {
         return;
       }
+      citationReturn.current = null;
       setCitationStatus(null);
       setEvidenceTarget({
         bookId,
@@ -286,11 +303,15 @@ export function useWorkbenchEvidence({
         return;
       }
       const seq = ++citationSeqRef.current;
+      const trigger = document.activeElement;
+      const index = Array.from(splitHostRef.current?.querySelectorAll('.citation-card-btn') ?? [])
+        .findIndex(button => button === trigger);
       setCitationStatus(null);
       setResolvingCitationSource(referenceSource);
       try {
         const resolved = await ashApi.knowledgeResolveCitation(referenceSource);
-        if (unmountedRef.current || citationSeqRef.current !== seq) {
+        if (unmountedRef.current || citationSeqRef.current !== seq ||
+            trigger !== document.activeElement) {
           return;
         }
         if (!resolved) {
@@ -300,6 +321,7 @@ export function useWorkbenchEvidence({
           return;
         }
         openEvidence(resolved.bookId, resolved.pageIndex, null, resolved.bookTitle);
+        if (isDesktop && index >= 0) citationReturn.current = { seq, index };
       } catch (err) {
         if (!unmountedRef.current && citationSeqRef.current === seq) {
           setCitationStatus(err instanceof Error ? err.message : String(err));
@@ -310,10 +332,14 @@ export function useWorkbenchEvidence({
         }
       }
     },
-    [isStrictExam, isResolvingCitation, openEvidence, unmountedRef],
+    [isStrictExam, isResolvingCitation, openEvidence, unmountedRef, isDesktop, splitHostRef],
   );
 
   const handleCloseSplitPane = useCallback(() => {
+    if (isResolvingCitation) {
+      citationSeqRef.current++;
+      setResolvingCitationSource(null);
+    }
     const prevBookId = desktopOpenedBookIdRef.current;
     desktopOpenedBookIdRef.current = null;
     if (prevBookId && prevBookId !== activeLibraryBookIdRef.current) {
@@ -321,7 +347,7 @@ export function useWorkbenchEvidence({
     }
     setSplitOpen(false);
     setRightTab('pdf');
-  }, [activeLibraryBookIdRef]);
+  }, [activeLibraryBookIdRef, isResolvingCitation]);
 
   const handleToggleSplitPane = useCallback(() => {
     if (isStrictExam || !isDesktop) {
