@@ -8,6 +8,7 @@ Tài liệu này ghi nhận các thay đổi đáng chú ý theo định dạng 
 
 ### Kho thử nghiệm Dots
 
+- Cài đặt → Học liệu: nếu nhập thành công nhưng chưa tải được thống kê, giữ kết quả nhập và cho phép làm mới số liệu mà không nhập lại gói ([Issue #29](https://github.com/nqquanggmhs-boop/anesthesia-study-hub-rs-dots/issues/29)).
 - Ôn thẻ Cloze: nhấn Enter khi nút **Mở câu hỏi nguồn** có tiêu điểm sẽ mở bản xem trước, không lật thẻ hay chấm điểm ([PR #6](https://github.com/nqquanggmhs-boop/anesthesia-study-hub-rs-dots/pull/6)).
 - Tổng quan: biểu đồ 30 ngày giữ ngày đã chọn khi rời con trỏ khỏi biểu đồ hoặc làm mới, nếu ngày đó vẫn có dữ liệu ([PR #15](https://github.com/nqquanggmhs-boop/anesthesia-study-hub-rs-dots/pull/15), [Issue #8](https://github.com/nqquanggmhs-boop/anesthesia-study-hub-rs-dots/issues/8)).
 - Đọc PDF: khi sửa từ khóa, kết quả cũ biến mất ngay và các nút chuyển kết quả tạm khóa, kể cả khi đang dùng bộ gõ tiếng Việt ([PR #16](https://github.com/nqquanggmhs-boop/anesthesia-study-hub-rs-dots/pull/16), [Issue #9](https://github.com/nqquanggmhs-boop/anesthesia-study-hub-rs-dots/issues/9)).

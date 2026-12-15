@@ -29,7 +29,7 @@ import {
 
 export interface SyncAndBackupPanelProps {
   platform?: string;
-  onDataChanged?: () => void;
+  onDataChanged?: (cause?: 'restore') => void;
 }
 
 function ApplyDetails({ report }: { report: SyncApplyReport }) {
@@ -485,6 +485,8 @@ export function SyncAndBackupPanel({ onDataChanged, platform }: SyncAndBackupPan
     })) return;
     await runBusy(async () => {
       const res = await ashApi.backupRestoreZipDialog();
+      // Kho có thể đã bị thay cả khi người dùng vừa chuyển sang tab khác.
+      if (res) onDataChanged?.('restore');
       if (unmountedRef.current) {
         return;
       }
@@ -495,7 +497,6 @@ export function SyncAndBackupPanel({ onDataChanged, platform }: SyncAndBackupPan
       setDialogRestoreResult(res);
       setStatusMessage(`Đã khôi phục ${formatVi(res.restoredFiles)} tệp`);
       await refreshPanelState();
-      onDataChanged?.();
     });
   };
 
