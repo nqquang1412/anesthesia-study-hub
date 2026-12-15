@@ -1,10 +1,19 @@
 import { bookEditions } from '../../lib/bookEditions';
 import { BookOpen, FilePlus2, Pencil, Search, Trash2, X } from 'lucide-react';
-import { type FormEvent, useMemo, useRef, useState } from 'react';
+import { type FormEvent, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { buildPdfCoverUrl } from '../../lib/protocol';
 import type { LibraryBook, UpdateBookMetadataInput } from '../../lib/tauriApi';
 
+export interface ShelfReturn {
+  bookId: string;
+  query: string;
+  scrollTop: number;
+  shelfWidth: number;
+  shelfHeight: number;
+}
+
 export interface LibraryBookshelfProps {
+  returnTo: ShelfReturn | null;
   books: readonly LibraryBook[];
   platform: string;
   isLoading: boolean;
@@ -14,7 +23,7 @@ export interface LibraryBookshelfProps {
   showPostImportSyncAction?: boolean;
   isSyncingAfterImport?: boolean;
   onSyncAfterImport?: () => void;
-  onOpenBook: (bookId: string) => void;
+  onOpenBook: (point: ShelfReturn) => void;
   onImportPdf: () => void;
   onUpdateBookMetadata: (
     bookId: string,
@@ -39,6 +48,7 @@ function formatMiB(bytes: number): string {
 }
 
 export function LibraryBookshelf({
+  returnTo,
   books,
   isLoading,
   isImporting,
@@ -53,7 +63,43 @@ export function LibraryBookshelf({
   onDeleteBook,
 }: LibraryBookshelfProps) {
   const composingRef = useRef<boolean>(false);
-  const [searchQuery, setSearchQuery] = useState<string>('');
+  const [searchQuery, setSearchQuery] = useState(returnTo?.query ?? '');
+  const shelfRef = useRef<HTMLDivElement>(null);
+  const searchRef = useRef<HTMLInputElement>(null);
+  const emptyImportRef = useRef<HTMLButtonElement>(null);
+  const returnButtonRef = useRef<HTMLButtonElement>(null);
+
+  // Khôi phục ngay lúc trở về, không chờ bìa tải hoặc giành lại tiêu điểm sau khi lọc.
+  useLayoutEffect(() => {
+    const shelf = shelfRef.current;
+    if (!returnTo || !shelf) return;
+    const button = returnButtonRef.current;
+    if (button) shelf.scrollTop = returnTo.scrollTop;
+    if (document.activeElement !== document.body) return;
+    if (!button) {
+      (searchRef.current ?? emptyImportRef.current)?.focus();
+      return;
+    }
+    button.focus({ preventScroll: true });
+    const height = shelf.clientHeight;
+    if (!height) return;
+    const tile = button.getBoundingClientRect();
+    const shelfTop = shelf.getBoundingClientRect().top + shelf.clientTop;
+    const resized = shelf.clientWidth !== returnTo.shelfWidth || height !== returnTo.shelfHeight;
+    if (!resized && tile.bottom > shelfTop && tile.top < shelfTop + height) return;
+
+    // Sau khi đổi khổ, vài pixel ở mép không đủ để thấy tiêu điểm.
+    // Chừa chỗ cho viền focus; nếu bìa quá cao, hiện từ đầu nút.
+    const inset = Math.min(8, height / 4);
+    const top = shelfTop + inset;
+    const bottom = shelfTop + height - inset;
+    if (tile.top < top || tile.height > bottom - top) {
+      shelf.scrollTop += tile.top - top;
+    } else if (tile.bottom > bottom) {
+      shelf.scrollTop += tile.bottom - bottom;
+    }
+  }, [returnTo]);
+
   const [failedCovers, setFailedCovers] = useState<Record<string, boolean>>({});
 
   const [editingBookId, setEditingBookId] = useState<string | null>(null);
@@ -142,6 +188,7 @@ export function LibraryBookshelf({
 
   return (
     <div
+      ref={shelfRef}
       data-testid="library-bookshelf"
       className="library-shelf mx-auto flex h-full min-h-0 w-full max-w-6xl flex-col gap-4 overflow-y-auto p-4 pb-28 md:p-6 md:pb-8"
     >
@@ -184,6 +231,7 @@ export function LibraryBookshelf({
                 style={{ color: 'var(--text-muted)' }}
               />
               <input
+                ref={searchRef}
                 type="search"
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
@@ -373,6 +421,7 @@ export function LibraryBookshelf({
             </p>
           </div>
           <button
+            ref={emptyImportRef}
             type="button"
             disabled={isImporting}
             onClick={onImportPdf}
@@ -390,7 +439,17 @@ export function LibraryBookshelf({
             color: 'var(--text-muted)',
           }}
         >
-          Không tìm thấy sách nào khớp "{searchQuery}".
+          <p className="m-0" role="status">Không tìm thấy sách nào khớp "{searchQuery}".</p>
+          <button
+            type="button"
+            className="secondary-btn mt-3 min-h-12 px-4"
+            onClick={() => {
+              setSearchQuery('');
+              searchRef.current?.focus();
+            }}
+          >
+            Xóa từ khóa
+          </button>
         </div>
       ) : (
         <div className="bookshelf-grid" data-count={filteredBooks.length}>
@@ -418,7 +477,18 @@ export function LibraryBookshelf({
               >
                 <button
                   type="button"
-                  onClick={() => onOpenBook(book.id)}
+                  ref={book.id === returnTo?.bookId ? returnButtonRef : undefined}
+                  onClick={() => {
+                    const shelf = shelfRef.current;
+                    if (!shelf) return;
+                    onOpenBook({
+                      bookId: book.id,
+                      query: searchQuery,
+                      scrollTop: shelf.scrollTop,
+                      shelfWidth: shelf.clientWidth,
+                      shelfHeight: shelf.clientHeight,
+                    });
+                  }}
                   aria-label={`Mở sách ${accessibleTitle}`}
                   className="book-cover-trigger"
                 >
