@@ -16,6 +16,7 @@ import {
   type QBankStats,
   type SpikeRuntimeInfo,
 } from '../../lib/tauriApi';
+import { BuiltinQBankRow } from './BuiltinQBankRow';
 import { formatVi } from './formatVi';
 import { SyncAndBackupPanel } from './SyncAndBackupPanel';
 
@@ -39,6 +40,18 @@ const SETTINGS_TABS: { id: SettingsTab; label: string }[] = [
   { id: 'sync', label: 'Đồng bộ & Sao lưu' },
   { id: 'diagnostics', label: 'Chẩn đoán' },
 ];
+
+// Rời Cài đặt không hủy giao dịch Rust. Màn hình mở lại theo dõi đúng lượt đang chạy.
+async function importBuiltin() {
+  const started = performance.now();
+  try {
+    const summary = await ashApi.gmhsImportBuiltinQBank();
+    return { summary, elapsed: performance.now() - started };
+  } catch (error) {
+    return { error: String(error) };
+  }
+}
+let builtinInFlight: ReturnType<typeof importBuiltin> | null = null;
 
 export function SettingsView({
   theme = 'dark',
@@ -69,7 +82,11 @@ export function SettingsView({
 
   const [importStatus, setImportStatus] = useState<string>('Sẵn sàng');
   const [importError, setImportError] = useState<string | null>(null);
-  const [isBusy, setIsBusy] = useState<boolean>(false);
+  const [manualBusy, setManualBusy] = useState(false);
+  const [builtinJob, setBuiltinJob] = useState(builtinInFlight);
+  const [builtinRevision, setBuiltinRevision] = useState(0);
+  const importStatusRef = useRef<HTMLDivElement>(null);
+  const isBusy = manualBusy || builtinJob !== null;
   const busyRef = useRef<boolean>(false);
 
   const [gmhsZipPath, setGmhsZipPath] = useState<string>('');
@@ -183,18 +200,56 @@ export function SettingsView({
     };
   }, [refreshMetrics, refreshQBankStats, refreshKnowledgeStats, refreshSummaryCounts]);
 
+  const handleBuiltinImport = () => {
+    if (busyRef.current || builtinInFlight || builtinJob) return;
+    setImportError(null);
+    setImportSummary(null);
+    importStatusRef.current?.focus({ preventScroll: true });
+    builtinInFlight = importBuiltin().finally(() => { builtinInFlight = null; });
+    setBuiltinJob(builtinInFlight);
+  };
+
+  useEffect(() => {
+    if (!builtinJob) return;
+    let current = true;
+    void builtinJob.then(({ summary, elapsed, error }) => {
+      if (!current) return;
+      setBuiltinJob(null);
+      setBuiltinRevision((value) => value + 1);
+      if (summary) {
+        setImportSummary(summary);
+        setImportMs(elapsed);
+        const count = summary.newCount + summary.changedCount + summary.unchangedCount;
+        setImportStatus(summary.replay
+          ? 'Bộ câu hỏi đi kèm đã có trên máy.'
+          : `Đã nạp ${formatVi(count)} câu từ gói đi kèm.`);
+      } else if (error === 'builtin_installed') {
+        setImportStatus('Bộ câu hỏi đi kèm đã có trên máy.');
+      } else if (error === 'builtin_conflict') {
+        setImportStatus('Không nạp vì kho đã có phiên bản khác. Bộ đang dùng được giữ nguyên.');
+      } else if (error === 'builtin_unavailable' || error === 'builtin_invalid') {
+        setImportStatus('Gói đi kèm không có hoặc không hợp lệ. Có thể chọn tệp .zip.');
+      } else {
+        setImportStatus('Không nạp được gói đi kèm. Nhấn “Làm mới” để kiểm tra lại.');
+      }
+      refreshQBankStats();
+      refreshKnowledgeStats();
+    });
+    return () => { current = false; };
+  }, [builtinJob, refreshKnowledgeStats, refreshQBankStats]);
+
   const runBusyAction = async (action: () => Promise<void>) => {
-    if (busyRef.current) {
+    if (busyRef.current || builtinInFlight || builtinJob) {
       return;
     }
     busyRef.current = true;
-    setIsBusy(true);
+    setManualBusy(true);
     try {
       await action();
     } finally {
       busyRef.current = false;
       if (!unmountedRef.current) {
-        setIsBusy(false);
+        setManualBusy(false);
       }
     }
   };
@@ -235,6 +290,7 @@ export function SettingsView({
         setImportStatus(
           `Đã nhập ${summary.catalogId} v${summary.catalogVersion} trong ${formatVi(elapsed, 1)} ms`,
         );
+        setBuiltinRevision((value) => value + 1);
         refreshQBankStats();
         refreshKnowledgeStats();
       } catch (err) {
@@ -256,6 +312,7 @@ export function SettingsView({
         setImportStatus(
           `Đã nhập ${summary.catalogId} v${summary.catalogVersion} trong ${formatVi(elapsed, 1)} ms`,
         );
+        setBuiltinRevision((value) => value + 1);
         refreshQBankStats();
         refreshKnowledgeStats();
       } catch (err) {
@@ -499,6 +556,7 @@ export function SettingsView({
             <h2 className="settings-section-title">Thêm bộ câu hỏi</h2>
 
             <div className="settings-group">
+              <BuiltinQBankRow key={builtinRevision} busy={isBusy} onImport={handleBuiltinImport} />
               <div className="settings-row">
                 <div className="settings-row-main">
                   <label htmlFor={runtimeInfo?.platform === 'windows' ? 'settings-gmhs-zip-input' : 'settings-gmhs-saf'} className="settings-row-label block">
@@ -560,8 +618,8 @@ export function SettingsView({
               </div>
               )}
 
-              <div role="status" className="settings-inline-note" id="settings-import-status">
-                {importError ? 'Chưa nhập bộ câu hỏi.' : importStatus}
+              <div ref={importStatusRef} tabIndex={-1} role="status" className="settings-inline-note" id="settings-import-status">
+                {builtinJob ? 'Đang nạp bộ câu hỏi đi kèm…' : importError ? 'Chưa nhập bộ câu hỏi.' : importStatus}
               </div>
               {importSummary && (
                 <div className="settings-inline-note" style={{ color: 'var(--ok)' }}>
@@ -576,7 +634,10 @@ export function SettingsView({
               <button
                 type="button"
                 disabled={isBusy}
-                onClick={refreshQBankStats}
+                onClick={() => {
+                  setBuiltinRevision((value) => value + 1);
+                  refreshQBankStats();
+                }}
                 className="settings-btn-ghost"
               >
                 <RefreshCw size={15} strokeWidth={1.5} aria-hidden="true" />
@@ -628,7 +689,9 @@ export function SettingsView({
           role="tabpanel"
           aria-labelledby="settings-tab-sync"
         >
-          <SyncAndBackupPanel
+          {builtinJob ? (
+            <p className="settings-row-desc" role="status">Đang nạp bộ câu hỏi. Đồng bộ và sao lưu sẽ sẵn sàng sau khi nạp xong.</p>
+          ) : <SyncAndBackupPanel
             platform={runtimeInfo?.platform}
             onDataChanged={(cause) => {
               if (unmountedRef.current) return;
@@ -644,7 +707,7 @@ export function SettingsView({
               refreshMetrics();
               refreshSummaryCounts();
             }}
-          />
+          />}
         </div>
       )}
 

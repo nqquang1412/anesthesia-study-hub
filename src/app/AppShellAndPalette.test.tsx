@@ -19,6 +19,7 @@ vi.mock('../lib/tauriApi', () => ({
     spikeGetRuntimeInfo: vi.fn(),
     spikeGetPdfMetrics: vi.fn(),
     qbankGetStats: vi.fn(),
+    gmhsBuiltinQBankInfo: vi.fn(async () => ({ status: 'unavailable', questionCount: 0, sha256: null })),
     knowledgeGetStats: vi.fn(),
     svgRenderSelfCheck: vi.fn(),
     secretSealerSelfCheck: vi.fn(),
