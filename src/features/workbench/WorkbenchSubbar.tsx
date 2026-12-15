@@ -26,6 +26,7 @@ export interface WorkbenchSubbarProps {
   viewMode: WorkbenchViewMode;
   isStrictExam: boolean;
   isDesktop: boolean;
+  compact: boolean;
   wide: boolean;
   isSessionBusy: boolean;
   navRailOpen: boolean;
@@ -83,6 +84,7 @@ export function WorkbenchSubbar({
   viewMode,
   isStrictExam,
   isDesktop,
+  compact,
   wide,
   isSessionBusy,
   navRailOpen,
@@ -108,7 +110,7 @@ export function WorkbenchSubbar({
   onFinishSession,
 }: WorkbenchSubbarProps) {
   return (
-    <div className="workbench-subbar" data-compact={!isDesktop || undefined}>
+    <div className="workbench-subbar" data-compact={compact || undefined}>
       <div className="flex min-w-0 items-center gap-2">
         {!isStrictExam && (
           <button
@@ -119,7 +121,7 @@ export function WorkbenchSubbar({
             className="ghost-btn min-h-12 shrink-0 md:h-8 md:min-h-8"
           >
             <ArrowLeft size={14} aria-hidden="true" />
-            <span className={isDesktop ? undefined : 'sr-only'}>Thiết lập</span>
+            <span className={compact ? 'sr-only' : undefined}>Thiết lập</span>
           </button>
         )}
 
@@ -225,7 +227,7 @@ export function WorkbenchSubbar({
           activeItem && !activeItem.isLocked && (
             <ExamInsights key={currentSession.id} session={currentSession.id} item={activeItem.sessionItemId} />
           )}
-        <StudyTools compact={!isDesktop && !isStrictExam} key={isDesktop ? 'desktop' : 'mobile'}>
+        <StudyTools compact={compact && !isStrictExam} key={compact && !isStrictExam ? 'compact' : 'expanded'}>
           {!isStrictExam && hasCluesAvailable && (
             <button
               type="button"

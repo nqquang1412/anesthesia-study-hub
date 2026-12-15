@@ -998,6 +998,8 @@ dialog.cmd-dialog::backdrop {
 
 .cmd-row .keycap { max-width: 35%; white-space: normal; }
 .cmd-search input { font-size: 1rem; }
+.cmd-search input::placeholder,
+.settings-input::placeholder { color: var(--text-muted); opacity: 1; }
 .cmd-row.is-active {
   background: var(--bg-raised);
   border-color: var(--border-strong);

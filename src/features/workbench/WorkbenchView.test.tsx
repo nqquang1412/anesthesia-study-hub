@@ -775,6 +775,35 @@ describe('Tới lựa chọn trong Gia sư trên điện thoại', () => {
     return { pane, a, b };
   }
 
+  it.each(['tutor', 'exam'] as const)('giữ đúng lệnh %s khi thu hẹp WebView2 rồi mở rộng', async (mode) => {
+    const old = Object.getOwnPropertyDescriptor(navigator, 'platform');
+    Object.defineProperty(navigator, 'platform', { configurable: true, value: 'Win32' });
+    try {
+      const { a } = await open(390, mode);
+      const tools = () => container!.querySelector<HTMLButtonElement>('.study-tools-trigger');
+      expect(container!.querySelector('.workbench-subbar')?.hasAttribute('data-compact')).toBe(true);
+      if (mode === 'tutor') {
+        expect(tools()).not.toBeNull();
+        expect(container!.querySelector('.study-tools')?.textContent).toContain('Kết thúc');
+        await act(async () => shortcut()!.click());
+        expect(document.activeElement).toBe(a);
+        expect(mockedApi.studySubmitTutorItem).not.toHaveBeenCalled();
+      } else {
+        expect(shortcut()).toBeNull();
+        expect(tools()).toBeNull();
+        expect(container!.querySelector('.workbench-subbar')?.textContent).toContain('Nộp bài thi');
+      }
+      setViewportWidth(1280);
+      await resize();
+      expect(tools()).toBeNull();
+      expect(shortcut()).toBeNull();
+      expect(container!.querySelector('.workbench-subbar')?.hasAttribute('data-compact')).toBe(false);
+    } finally {
+      if (old) Object.defineProperty(navigator, 'platform', old);
+      else Reflect.deleteProperty(navigator, 'platform');
+    }
+  });
+
   it('chỉ cuộn và đặt tiêu điểm vào A hoặc phương án đã chọn, không tự chọn hay nộp', async () => {
     const { a, b, pane } = await open();
     const jump = shortcut()!;

@@ -66,7 +66,7 @@ function TutorChoiceJump({ host, selected, disabled }: {
 }
 
 export interface WorkbenchActionBarProps {
-  mobileHost: RefObject<HTMLDivElement | null> | null;
+  narrowHost: RefObject<HTMLDivElement | null> | null;
   viewMode: WorkbenchViewMode;
   currentSession: StudySessionStateDto['session'] | null;
   activeItem: StudySessionStateDto['activeItem'] | null;
@@ -90,7 +90,7 @@ export interface WorkbenchActionBarProps {
 }
 
 export function WorkbenchActionBar({
-  mobileHost,
+  narrowHost,
   viewMode,
   currentSession,
   activeItem,
@@ -188,11 +188,11 @@ export function WorkbenchActionBar({
                     <span className="sr-only md:not-sr-only">{activeItem.isFlagged ? 'Đã gắn cờ' : 'Gắn cờ'}</span>
                   </button>
                 )}
-              {mobileHost && currentSession.mode === 'tutor' && currentSession.status === 'inProgress' &&
+              {narrowHost && currentSession.mode === 'tutor' && currentSession.status === 'inProgress' &&
                 !activeItem.isLocked && !activeItem.isSubmitted && (
                   <TutorChoiceJump
                     key={activeItem.sessionItemId}
-                    host={mobileHost}
+                    host={narrowHost}
                     selected={selectedIndex < 0 ? null : formatOptionLetter(activeItem.options[selectedIndex], selectedIndex)}
                     disabled={isSessionBusy}
                   />
