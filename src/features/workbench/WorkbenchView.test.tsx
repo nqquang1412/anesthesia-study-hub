@@ -756,6 +756,70 @@ describe('Đóng PDF của trích dẫn', () => {
   });
 });
 
+describe('Tới lựa chọn trong Gia sư trên điện thoại', () => {
+  const shortcut = () => container!.querySelector<HTMLButtonElement>('.workbench-action-bar .jump-to-choice');
+  const resize = () => act(async () => { window.dispatchEvent(new Event('resize')); });
+
+  async function open(width = 390, mode: 'tutor' | 'exam' = 'tutor', submitted = false) {
+    setViewportWidth(width);
+    const state = makeTutorState(submitted);
+    state.session.mode = mode;
+    mockedApi.studyGetSessionState.mockResolvedValue(state);
+    await act(async () => root!.render(<WorkbenchView initialSessionId={state.session.id} />));
+    const pane = container!.querySelector<HTMLElement>('.desk-pane')!;
+    const [a, b] = container!.querySelectorAll<HTMLButtonElement>('.option-btn');
+    pane.getBoundingClientRect = () => new DOMRect(0, 80, width, 600);
+    a.getBoundingClientRect = () => new DOMRect(0, 900 - pane.scrollTop, 300, 48);
+    b.getBoundingClientRect = () => new DOMRect(0, 956 - pane.scrollTop, 300, 48);
+    await resize();
+    return { pane, a, b };
+  }
+
+  it('chỉ cuộn và đặt tiêu điểm vào A hoặc phương án đã chọn, không tự chọn hay nộp', async () => {
+    const { a, b, pane } = await open();
+    const jump = shortcut()!;
+    expect(jump).not.toBeNull();
+    expect(jump.textContent).toContain('Tới lựa chọn');
+    await act(async () => jump.click());
+    expect(document.activeElement === a).toBe(true);
+    expect(a.getBoundingClientRect().top).toBeGreaterThanOrEqual(80);
+    expect(a.getBoundingClientRect().bottom).toBeLessThanOrEqual(680);
+    expect(a.getAttribute('aria-pressed')).toBe('false');
+    expect(mockedApi.studyUpdateItemDraft).not.toHaveBeenCalled();
+
+    await act(async () => b.click());
+    pane.scrollTop = 0;
+    expect(jump.textContent).toContain('Đã chọn B');
+    jump.focus();
+    expect(await keyAtFocus('Enter')).toBe(false);
+    await act(async () => jump.click());
+    expect(document.activeElement === b).toBe(true);
+    expect(b.getBoundingClientRect().bottom).toBeLessThanOrEqual(680);
+    expect(b.getAttribute('aria-pressed')).toBe('true');
+    expect(mockedApi.studyUpdateItemDraft).toHaveBeenCalledTimes(1);
+    expect(mockedApi.studySubmitTutorItem).not.toHaveBeenCalled();
+    expect(mockedApi.studyGetSessionState).toHaveBeenCalledTimes(1);
+    expect(container!.querySelector('.explanation-box')).toBeNull();
+  });
+
+  it('theo kích thước khung ban đầu, không mất khi cuộn và ẩn khi đề vừa khung', async () => {
+    const { pane } = await open();
+    pane.scrollTop = 700;
+    await resize();
+    expect(shortcut()).not.toBeNull();
+    pane.getBoundingClientRect = () => new DOMRect(0, 80, 390, 950);
+    await resize();
+    expect(shortcut()).toBeNull();
+  });
+
+  it.each([
+    [390, 'exam', false], [390, 'tutor', true], [780, 'tutor', false], [1440, 'tutor', false],
+  ] as const)('ẩn ở khổ %i, chế độ %s, đã nộp: %s', async (width, mode, submitted) => {
+    await open(width, mode, submitted);
+    expect(shortcut()).toBeNull();
+  });
+});
+
 describe('Enter và tiêu điểm trên các lựa chọn', () => {
   async function open(mode: 'tutor' | 'exam' = 'tutor') {
     const state = makeTutorState(false);

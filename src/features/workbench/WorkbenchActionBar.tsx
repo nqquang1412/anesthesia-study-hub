@@ -1,4 +1,5 @@
-import { ArrowLeft, ChevronLeft, ChevronRight, Flag } from 'lucide-react';
+import { type RefObject, useLayoutEffect, useState } from 'react';
+import { ArrowDownToLine, ArrowLeft, ChevronLeft, ChevronRight, Flag } from 'lucide-react';
 import type {
   QBankPreviewDetail,
   QBankPreviewListItem,
@@ -6,9 +7,66 @@ import type {
   StudySessionStateDto,
 } from '../../lib/tauriApi';
 import { WorkbenchFsrsBar } from './WorkbenchFsrsBar';
-import type { WorkbenchViewMode } from './workbenchHelpers';
+import { formatOptionLetter, type WorkbenchViewMode } from './workbenchHelpers';
+
+// Đo từ đầu câu, không từ vị trí đang cuộn: sau khi chọn vẫn có thể
+// trở lại đúng phương án. Không dùng độ dài chuỗi để đoán số dòng.
+function TutorChoiceJump({ host, selected, disabled }: {
+  host: RefObject<HTMLDivElement | null>;
+  selected: string | null;
+  disabled: boolean;
+}) {
+  const [needed, setNeeded] = useState(false);
+  useLayoutEffect(() => {
+    const pane = host.current?.querySelector<HTMLElement>('.desk-pane');
+    const content = pane?.querySelector<HTMLElement>('.desk-content');
+    const first = content?.querySelector<HTMLButtonElement>('.option-btn');
+    if (!pane || !content || !first) return;
+    const measure = () => {
+      const frame = pane.getBoundingClientRect();
+      const box = first.getBoundingClientRect();
+      // Cần thấy ít nhất một vùng chạm, kể cả khi lựa chọn dài hơn khung.
+      setNeeded(frame.height > 0 && box.top + pane.scrollTop + Math.min(box.height, 48) > frame.bottom);
+    };
+    measure();
+    const observer = typeof ResizeObserver === 'function' ? new ResizeObserver(measure) : null;
+    observer?.observe(pane);
+    observer?.observe(content);
+    observer?.observe(first);
+    window.addEventListener('resize', measure);
+    return () => {
+      observer?.disconnect();
+      window.removeEventListener('resize', measure);
+    };
+  }, [host]);
+
+  if (!needed) return null;
+  const jump = () => {
+    const pane = host.current?.querySelector<HTMLElement>('.desk-pane');
+    const choice = pane?.querySelector<HTMLButtonElement>(
+      selected === null ? '.option-btn' : '.option-btn[aria-pressed="true"]',
+    );
+    if (!pane || !choice || choice.disabled) return;
+    choice.focus({ preventScroll: true });
+    const box = choice.getBoundingClientRect();
+    const frame = pane.getBoundingClientRect();
+    if (box.top < frame.top + 6 || box.bottom > frame.bottom - 6) {
+      pane.scrollTop += box.top - frame.top - 12;
+    }
+  };
+
+  return (
+    <button type="button" className="secondary-btn jump-to-choice min-h-12" title="Tới lựa chọn"
+      aria-label={selected === null ? 'Tới lựa chọn' : `Đã chọn ${selected} · Tới lựa chọn`}
+      disabled={disabled} onClick={jump}>
+      <ArrowDownToLine size={16} aria-hidden="true" className="shrink-0" />
+      <span>{selected === null ? 'Tới lựa chọn' : `Đã chọn ${selected}`}</span>
+    </button>
+  );
+}
 
 export interface WorkbenchActionBarProps {
+  mobileHost: RefObject<HTMLDivElement | null> | null;
   viewMode: WorkbenchViewMode;
   currentSession: StudySessionStateDto['session'] | null;
   activeItem: StudySessionStateDto['activeItem'] | null;
@@ -32,6 +90,7 @@ export interface WorkbenchActionBarProps {
 }
 
 export function WorkbenchActionBar({
+  mobileHost,
   viewMode,
   currentSession,
   activeItem,
@@ -65,6 +124,7 @@ export function WorkbenchActionBar({
     return null;
   }
 
+  const selectedIndex = activeItem?.options.findIndex(opt => opt.ordinal === selectedOptionOrdinal) ?? -1;
   return (
     <footer className={`workbench-action-bar${isStrictExam ? ' is-strict-exam' : ''}`}>
       {viewMode === 'session' && currentSession && activeItem ? (
@@ -127,6 +187,15 @@ export function WorkbenchActionBar({
                     <Flag size={14} aria-hidden="true" />
                     <span className="sr-only md:not-sr-only">{activeItem.isFlagged ? 'Đã gắn cờ' : 'Gắn cờ'}</span>
                   </button>
+                )}
+              {mobileHost && currentSession.mode === 'tutor' && currentSession.status === 'inProgress' &&
+                !activeItem.isLocked && !activeItem.isSubmitted && (
+                  <TutorChoiceJump
+                    key={activeItem.sessionItemId}
+                    host={mobileHost}
+                    selected={selectedIndex < 0 ? null : formatOptionLetter(activeItem.options[selectedIndex], selectedIndex)}
+                    disabled={isSessionBusy}
+                  />
                 )}
               <span className="hidden text-xs md:inline" style={{ color: 'var(--text-muted)' }}>
                 {isStrictExam

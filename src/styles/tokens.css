@@ -3225,6 +3225,13 @@ dialog.toc-sheet::backdrop, dialog.insight-sheet::backdrop { background: var(--s
 }
 .ash-shell[data-study-focus] .workbench-action-bar > div { gap: 4px; }
 .ash-shell[data-study-focus] .workbench-action-bar > div:empty { display: none; }
+.ash-shell[data-study-focus] .workbench-action-bar:has(.jump-to-choice) {
+  container-type: inline-size;
+}
+/* Cả khi tăng cỡ chữ: ưu tiên đủ chỗ cho nút Nộp và Điều hướng. */
+@container (width < 22.5rem) {
+  .jump-to-choice > span { display: none; }
+}
 .ash-shell[data-study-focus] .workbench-action-bar .action-hint,
 .ash-shell[data-study-focus] .workbench-action-bar > div > span.hidden { display: none; }
 .ash-shell[data-study-focus] .workbench-action-bar .fsrs-row--dock {

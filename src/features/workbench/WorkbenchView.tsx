@@ -481,6 +481,7 @@ export function WorkbenchView({
       />
 
       <WorkbenchActionBar
+        mobileHost={!isDesktop && windowWidth < 768 ? splitHostRef : null}
         viewMode={viewMode}
         currentSession={session.currentSession}
         activeItem={session.activeItem}
