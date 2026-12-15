@@ -7,7 +7,8 @@ param(
     [switch]$CreateStartMenuShortcut,
     [string]$SignCertThumbprint = '',
     [string]$TimestampUrl = 'http://timestamp.digicert.com',
-    [switch]$RequireAuthenticode
+    [switch]$RequireAuthenticode,
+    [string]$PrivateQbankZip
 )
 
 Set-StrictMode -Version Latest
@@ -16,6 +17,13 @@ $ErrorActionPreference = 'Stop'
 $repoRoot = Split-Path -Parent $PSScriptRoot
 if (-not (Test-Path (Join-Path $repoRoot 'Cargo.toml'))) {
     throw "Unable to locate workspace Cargo.toml from $PSScriptRoot"
+}
+
+$privateBank = $PSBoundParameters.ContainsKey('PrivateQbankZip')
+if ($privateBank) {
+    . (Join-Path $PSScriptRoot 'assert-private-qbank-path.ps1')
+    Assert-PrivateQbankPath -Path $PrivateQbankZip -CheckoutRoot $repoRoot
+    Assert-PrivateQbankPath -Path $ProjectRoot -CheckoutRoot $repoRoot -RequireDirectory
 }
 
 if ([string]::IsNullOrWhiteSpace($ProjectRoot)) {
@@ -36,13 +44,36 @@ if ([System.IO.Path]::IsPathRooted($OutputDir)) {
     $resolvedOutputDir = [System.IO.Path]::GetFullPath((Join-Path $repoRoot $OutputDir))
 }
 
+$target = Join-Path $repoRoot 'target'
+if ($privateBank) {
+    if (!$Build -or !$PrivateQbankZip -or !$ProjectRoot -or $PSBoundParameters.ContainsKey('OutputDir') -or
+        $SignCertThumbprint -or $RequireAuthenticode -or $CreateDesktopShortcut -or $CreateStartMenuShortcut -or
+        (Get-ChildItem -LiteralPath $resolvedProjectRoot -Force | Select-Object -First 1)) {
+        throw 'Private QA requires -Build, an empty -ProjectRoot and no publishing or shortcut options.'
+    }
+    $resolvedOutputDir = Join-Path $resolvedProjectRoot 'private-qa-app'
+    $target = Join-Path $repoRoot 'target\private-qa-qbank'
+}
+
 if ($Build) {
     . (Join-Path $PSScriptRoot 'dev-env.ps1')
     Push-Location $repoRoot
+    $previousTarget = $env:CARGO_TARGET_DIR
+    $previousZip = $env:ASH_PRIVATE_QBANK_ZIP
     try {
-        & npm run tauri -- build --no-bundle
+        if ($privateBank) {
+            $env:CARGO_TARGET_DIR = $target
+            $env:ASH_PRIVATE_QBANK_ZIP = $PrivateQbankZip
+            & npm run tauri -- build --no-bundle --features private-qa-qbank
+        } else {
+            & npm run tauri -- build --no-bundle
+        }
         $buildExit = $LASTEXITCODE
     } finally {
+        if ($privateBank) {
+            $env:CARGO_TARGET_DIR = $previousTarget
+            $env:ASH_PRIVATE_QBANK_ZIP = $previousZip
+        }
         Pop-Location
     }
     if ($buildExit -ne 0) {
@@ -50,8 +81,8 @@ if ($Build) {
     }
 }
 
-$exeSrc = Join-Path $repoRoot 'target\release\ash-app.exe'
-$pdfiumSrc = Join-Path $repoRoot 'target\release\pdfium.dll'
+$exeSrc = Join-Path $target 'release\ash-app.exe'
+$pdfiumSrc = Join-Path $target 'release\pdfium.dll'
 $pdfiumVendor = Join-Path $repoRoot 'src-tauri\vendor\pdfium\win-x64\pdfium.dll'
 
 foreach ($requiredPath in @($exeSrc, $pdfiumSrc, $pdfiumVendor)) {

@@ -9,6 +9,7 @@ use uuid::Uuid;
 
 use crate::db::fts;
 use crate::qbank::QBankImportError;
+use crate::qbank::builtin::{BuiltinCatalog, BuiltinStatus};
 use crate::qbank::canonical_json::sha256_import_text;
 use crate::qbank::gmhs_payload::{
     ImportCase, ImportQuestion, ImportRelease, ValidatedGmhsPayload,
@@ -109,17 +110,39 @@ pub fn import_verified_archive_with_hook<F>(
 where
     F: FnOnce(&Connection) -> Result<(), QBankImportError>,
 {
+    persist_archive(conn, layout, verified, now_epoch_ms, None, before_commit)
+}
+
+pub(super) fn persist_archive(
+    conn: &mut Connection,
+    layout: &StorageLayout,
+    verified: &VerifiedGmhsArchive,
+    now_epoch_ms: i64,
+    insert_only: Option<&BuiltinCatalog>,
+    before_commit: impl FnOnce(&Connection) -> Result<(), QBankImportError>,
+) -> Result<ImportSummary, QBankImportError> {
     if now_epoch_ms < 0 {
         return Err(QBankImportError::InvalidPayload("negative_epoch_ms"));
     }
 
-    let svg_asset_count = persist_verified_svg_blobs(layout, verified)?;
     let now_utc = format_epoch_ms_utc(now_epoch_ms);
     let run_id = Uuid::new_v4().to_string();
     let payload = &verified.payload;
 
     let tx = conn.transaction_with_behavior(TransactionBehavior::Immediate)?;
 
+    // Re-check after acquiring the write lock: discovery can race another import
+    // or a restore. A built-in install must never become an upgrade or a replay.
+    if let Some(catalog) = insert_only {
+        match catalog.status(&tx)? {
+            BuiltinStatus::Available => {}
+            BuiltinStatus::Installed => return Err(QBankImportError::AlreadyInstalled),
+            BuiltinStatus::Conflict => {
+                return Err(QBankImportError::EditionConflict("source_exists".into()));
+            }
+        }
+    }
+    let svg_asset_count = persist_verified_svg_blobs(layout, verified)?;
     let source_id = resolve_or_insert_source(&tx, &payload.release, &now_utc)?;
     if let ReleaseResolution::Replay(existing_release_id) =
         check_release_edition(&tx, source_id, payload)?

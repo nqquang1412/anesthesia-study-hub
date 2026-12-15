@@ -1,8 +1,9 @@
 #requires -Version 5.1
 [CmdletBinding()]
-param([switch]$Qa)
+param([switch]$Qa, [string]$PrivateQbankZip)
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
+$privateBank = $PSBoundParameters.ContainsKey('PrivateQbankZip')
 $root = Split-Path -Parent $PSScriptRoot
 . (Join-Path $PSScriptRoot 'dev-env.ps1')
 . (Join-Path $PSScriptRoot 'assert-dist-offline.ps1')
@@ -25,6 +26,18 @@ function Copy-AndroidReleaseLibrary([string]$Source, [string]$Destination) {
         if ([IO.File]::Exists($temp)) { [IO.File]::Delete($temp) }
     }
 }
+if ($privateBank) {
+    if (!$Qa -or !$PrivateQbankZip) { throw 'Private QBank requires -Qa and the external QA ZIP.' }
+    # Refuse even to start a build that might consume release signing configuration.
+    if (Test-Path -LiteralPath (Join-Path $android 'keystore.properties') -ErrorAction Stop) {
+        throw 'Private QBank requires a clean QA copy with no release signing configuration.'
+    }
+    . (Join-Path $PSScriptRoot 'assert-private-qbank-path.ps1')
+    Assert-PrivateQbankPath -Path $PrivateQbankZip -CheckoutRoot $root
+}
+$previousTarget = $env:CARGO_TARGET_DIR
+$previousZip = $env:ASH_PRIVATE_QBANK_ZIP
+$features = 'tauri/custom-protocol'
 Push-Location $root
 try {
     $gradleConfig = Get-Content (Join-Path $android 'app/build.gradle.kts') -Raw
@@ -33,6 +46,12 @@ try {
     npm run build
     if ($LASTEXITCODE) { throw 'Vite build failed' }
     Assert-DistOfflineOnly -DistDir (Join-Path $root 'dist')
+    if ($privateBank) {
+        $target = Join-Path $root 'target\private-qa-qbank'
+        $env:CARGO_TARGET_DIR = $target
+        $env:ASH_PRIVATE_QBANK_ZIP = $PrivateQbankZip
+        $features = 'tauri/custom-protocol,private-qa-qbank'
+    }
     foreach ($build in $builds) {
         $triple = $build.Rust
         $suffix = $triple.Replace('-', '_')
@@ -44,7 +63,7 @@ try {
         if ($Qa) {
             $options = @('--config','profile.release.package.ash-core.codegen-units=3','--config','profile.release.package.ash-app.codegen-units=3')
         }
-        cargo @options build --locked --manifest-path src-tauri\Cargo.toml --lib --release --features tauri/custom-protocol --target $triple
+        cargo @options build --locked --manifest-path src-tauri\Cargo.toml --lib --release --features $features --target $triple
         if ($LASTEXITCODE) { throw "Rust build failed ($triple)" }
         $dest = Join-Path $android "app\src\main\jniLibs\$($build.Abi)"
         New-Item -ItemType Directory -Force -Path $dest | Out-Null
@@ -63,4 +82,10 @@ try {
     } finally { Pop-Location }
     Assert-AndroidBuildPair -RootPath $root
     if ($Qa) { Write-Host 'ANDROID_QA_PASS=True' } else { Write-Host 'ANDROID_RELEASE_PASS=True' }
-} finally { Pop-Location }
+} finally {
+    if ($privateBank) {
+        $env:CARGO_TARGET_DIR = $previousTarget
+        $env:ASH_PRIVATE_QBANK_ZIP = $previousZip
+    }
+    Pop-Location
+}

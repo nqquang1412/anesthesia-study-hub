@@ -25,3 +25,5 @@ src-tauri/gen/android/keystore.properties
 *.aab
 .superpowers/
 /artifacts/
+**/private-qa-app/
+**/private-qbank.bin
