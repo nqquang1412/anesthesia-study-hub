@@ -18,6 +18,7 @@ import {
   shouldIgnoreGlobalShortcut,
 } from './lib/keyboard';
 import { ashApi, type LibraryBook } from './lib/tauriApi';
+import { traceExamBootCommand } from './lib/examBootTrace';
 
 function getInitialTheme(): 'dark' | 'light' {
   if (typeof document !== 'undefined') {
@@ -120,8 +121,8 @@ export function App() {
     let active = true;
     const recover = async () => {
       const [sessions, practice] = await Promise.all([
-        ashApi.studyListSessions(200),
-        ashApi.practiceGetSession(),
+        traceExamBootCommand('study_list_sessions', () => ashApi.studyListSessions(200)),
+        traceExamBootCommand('practice_get_session', () => ashApi.practiceGetSession()),
       ]);
       if (!active) return;
       const candidates = practice?.kind === 'practice'
