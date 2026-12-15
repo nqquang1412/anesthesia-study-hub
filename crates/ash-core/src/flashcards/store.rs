@@ -1087,6 +1087,30 @@ pub(super) fn delete_in_tx(
     Ok(())
 }
 
+/// Lists active non-OSCE flashcards linked to a QBank question ID.
+pub fn list_flashcards_by_question(
+    conn: &Connection,
+    question_id: i64,
+) -> Result<Vec<FlashcardRecord>, FlashcardError> {
+    if question_id <= 0 {
+        return Ok(Vec::new());
+    }
+    let sql = format!(
+        "SELECT {FLASHCARD_SELECT_COLS}
+         {FLASHCARD_FROM_JOINS}
+         WHERE f.deleted_at_ms IS NULL
+           AND d.deleted_at_ms IS NULL
+           AND f.source_question_id = ?1
+           AND json_type(f.source_ref_json, '$.osce') IS NULL
+         ORDER BY f.updated_ms DESC, f.id ASC
+         LIMIT 100"
+    );
+    let mut stmt = conn.prepare(&sql)?;
+    let rows = stmt.query_map(params![question_id], map_flashcard_row)?;
+    rows.collect::<Result<Vec<_>, _>>()
+        .map_err(FlashcardError::from)
+}
+
 /// Lists active flashcards (optionally filtered to a single active deck).
 pub fn list_flashcards(
     conn: &Connection,

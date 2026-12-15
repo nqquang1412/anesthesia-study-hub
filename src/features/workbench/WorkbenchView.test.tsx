@@ -52,6 +52,7 @@ vi.mock('../../lib/tauriApi', () => ({
     studyFinishOrAbandonSession: vi.fn(),
     srsOverrideReview: vi.fn(),
     flashcardListDecks: vi.fn(),
+    flashcardListByQuestion: vi.fn(),
     flashcardCreateCard: vi.fn(),
   },
 }));
@@ -479,6 +480,7 @@ beforeEach(() => {
   mockedApi.studyListSessions.mockResolvedValue([]);
   mockedApi.studyUpdateItemDraft.mockResolvedValue(undefined);
   mockedApi.flashcardListDecks.mockResolvedValue([DEFAULT_DECK]);
+  mockedApi.flashcardListByQuestion.mockResolvedValue([]);
   mockedApi.flashcardCreateCard.mockResolvedValue({
     id: 'fc-created-1',
     deckId: 'deck-default',
@@ -3135,5 +3137,161 @@ describe('WorkbenchView', () => {
       startTutorBtn.click();
     });
     expect(container!.querySelector('section[aria-label^="Trình đọc PDF"]')).toBeNull();
+  });
+
+  it('creates_cloze_or_basic_card_in_3_taps_from_wrong_tutor_explanation_and_lists_linked_cards_on_android', async () => {
+    setViewportDesktop(false);
+    const onOpenFlashcard = vi.fn();
+
+    const wrongItem: StudySessionItemDetailDto = {
+      ...makeTutorItem(true, 1),
+      draftOptionOrdinal: 2,
+      selectedOptionOrdinal: 2,
+      isCorrect: false,
+      isUnanswered: false,
+    };
+    const wrongState = makeTutorState(true, 1);
+    wrongState.activeItem = wrongItem;
+
+    const existingCard: FlashcardRecord = {
+      id: 'fc-existing-q101',
+      deckId: 'deck-default',
+      deckName: 'Bộ thẻ mặc định',
+      cardType: 'cloze',
+      front: 'Truyền {{...}}',
+      back: '',
+      clozeTemplate: 'Truyền {{c1::Dantrolene}} ngay',
+      extraNote: null,
+      imageRefs: [],
+      sourceKind: 'qbank',
+      sourceRef: { questionExternalId: 'MH-01' },
+      sourceQuestionId: 101,
+      sourceHighlightId: null,
+      bookId: null,
+      bookTitle: null,
+      pageIndex: null,
+      isSuspended: false,
+      dueEpochMs: 1_750_000_000_000,
+      createdMs: 1_750_000_000_000,
+      updatedMs: 1_750_000_000_000,
+    };
+    const newlySavedCard: FlashcardRecord = {
+      id: 'fc-new-q101',
+      deckId: 'deck-default',
+      deckName: 'Bộ thẻ mặc định',
+      cardType: 'cloze',
+      front: 'Truyền tĩnh mạch nhanh {{...}} 2.5 mg/kg.',
+      back: '',
+      clozeTemplate: 'Truyền tĩnh mạch nhanh {{c1::Dantrolene}} 2.5 mg/kg.',
+      extraNote: 'Theo dõi EtCO2 tăng sớm trước khi sốt cao.',
+      imageRefs: [],
+      sourceKind: 'qbank',
+      sourceRef: { questionExternalId: 'MH-01' },
+      sourceQuestionId: 101,
+      sourceHighlightId: null,
+      bookId: null,
+      bookTitle: null,
+      pageIndex: null,
+      isSuspended: false,
+      dueEpochMs: 1_750_000_000_000,
+      createdMs: 1_750_000_000_000,
+      updatedMs: 1_750_000_000_000,
+    };
+
+    mockedApi.studyGetSessionState.mockResolvedValueOnce(wrongState);
+    mockedApi.flashcardListByQuestion.mockResolvedValueOnce([existingCard]);
+    mockedApi.flashcardCreateCard.mockResolvedValueOnce(newlySavedCard);
+
+    await act(async () => {
+      root!.render(
+        <WorkbenchView
+          initialSessionId={wrongState.session.id}
+          onOpenFlashcard={onOpenFlashcard}
+        />,
+      );
+    });
+
+    expect(mockedApi.flashcardListByQuestion).toHaveBeenCalledWith(101);
+    const linkedToggle = container!.querySelector('[data-testid="explain-linked-cards-toggle"]') as HTMLButtonElement;
+    expect(linkedToggle).not.toBeNull();
+    expect(linkedToggle.textContent).toContain('Đã có 1 thẻ');
+
+    // Expand linked cards & click "Mở thẻ"
+    await act(async () => {
+      linkedToggle.click();
+    });
+    const listBox = container!.querySelector('[data-testid="explain-linked-cards-list"]') as HTMLElement;
+    expect(listBox).not.toBeNull();
+    const openCardBtn = Array.from(listBox.querySelectorAll('button')).find((b) =>
+      b.textContent?.includes('Mở thẻ'),
+    ) as HTMLButtonElement;
+    await act(async () => {
+      openCardBtn.click();
+    });
+    expect(onOpenFlashcard).toHaveBeenCalledWith('fc-existing-q101');
+
+    // Tap 1: Prominent "Tạo thẻ ghi nhớ" directly in wrong answer explanation (without opening "..." menu)
+    const createBtn = container!.querySelector('[data-testid="explain-create-card-btn"]') as HTMLButtonElement;
+    expect(createBtn.className).toContain('primary-btn');
+    expect(createBtn.textContent).toContain('Tạo thẻ ghi nhớ');
+    await act(async () => {
+      createBtn.click();
+    });
+
+    const drawer = container!.querySelector('.inline-cloze-drawer') as HTMLElement;
+    expect(drawer).not.toBeNull();
+
+    // Tap 2: Tap token chip "Dantrolene"
+    const tokenBtn = Array.from(
+      drawer.querySelector('[data-testid="cloze-tap-tokens"]')!.querySelectorAll('button'),
+    ).find((b) => b.textContent === 'Dantrolene') as HTMLButtonElement;
+    await act(async () => {
+      tokenBtn.click();
+    });
+
+    // Tap 3: Save into FSRS
+    const saveBtn = Array.from(drawer.querySelectorAll('button')).find((b) =>
+      b.textContent?.includes('Lưu vào FSRS'),
+    ) as HTMLButtonElement;
+    await act(async () => {
+      saveBtn.click();
+    });
+
+    expect(mockedApi.flashcardCreateCard).toHaveBeenCalledWith(
+      expect.objectContaining({
+        cardType: 'cloze',
+        clozeTemplate: 'Truyền tĩnh mạch nhanh {{c1::Dantrolene}} 2.5 mg/kg.',
+        sourceKind: 'qbank',
+        sourceQuestionId: 101,
+      }),
+    );
+    expect(
+      container!.querySelector('[data-testid="explain-linked-cards-toggle"]')?.textContent,
+    ).toContain('Đã có 2 thẻ');
+  });
+
+  it('hides_explanation_card_actions_and_linked_card_lookup_in_strict_exam', async () => {
+    mockedApi.flashcardListByQuestion.mockClear();
+    const examItem = makeTutorItem(false, 1);
+    const examState: StudySessionStateDto = {
+      session: {
+        ...makeTutorState(false, 1).session,
+        id: 'sess-exam-locked',
+        mode: 'exam',
+        status: 'inProgress',
+        remainingMs: 600_000,
+      },
+      activeItem: examItem,
+      navItems: [{ ...makeTutorState(false, 1).navItems[0], isSubmitted: false, isCorrect: null }],
+    };
+    mockedApi.studyGetSessionState.mockResolvedValueOnce(examState);
+
+    await act(async () => {
+      root!.render(<WorkbenchView initialSessionId={examState.session.id} />);
+    });
+
+    expect(mockedApi.flashcardListByQuestion).not.toHaveBeenCalled();
+    expect(container!.querySelector('[data-testid="explain-create-card-btn"]')).toBeNull();
+    expect(container!.querySelector('[data-testid="explain-linked-cards-toggle"]')).toBeNull();
   });
 });

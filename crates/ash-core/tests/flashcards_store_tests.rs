@@ -10,8 +10,8 @@ use ash_core::flashcards::{
     MAX_FLASHCARD_IMAGE_BYTES, MAX_IMAGE_DIMENSION, UpdateFlashcardInput, create_deck,
     create_flashcard, delete_deck, delete_flashcard, derive_cloze_front_text, ensure_default_deck,
     get_due_flashcard_queue, ingest_flashcard_image_bytes, ingest_flashcard_image_from_path,
-    inspect_and_validate_image_bytes, list_decks, list_flashcards, parse_cloze_blanks,
-    review_flashcard, set_flashcard_suspended, update_deck, update_flashcard,
+    inspect_and_validate_image_bytes, list_decks, list_flashcards, list_flashcards_by_question,
+    parse_cloze_blanks, review_flashcard, set_flashcard_suspended, update_deck, update_flashcard,
 };
 use ash_core::knowledge::{KnowledgeIndex, TermSourceKind};
 use ash_core::library::delete_highlight;
@@ -1061,6 +1061,112 @@ fn update_flashcard_preserves_soft_deleted_source_highlight_and_rejects_new_dele
         err,
         FlashcardError::SourceHighlightNotFound(ref id) if id == "hl-other-deleted"
     ));
+
+    verify_database_integrity(&conn).unwrap();
+}
+
+#[test]
+fn list_flashcards_by_question_returns_only_active_cards_linked_to_question() {
+    let tmp = tempdir().unwrap();
+    let layout = resolve_windows_data_root(tmp.path()).unwrap();
+    let db_path = layout.db_dir.join("anesthesia.sqlite");
+    let mut conn = open_database(&db_path, &layout.backups_dir).unwrap();
+    let t0 = 1_750_000_000_000i64;
+    let (_book_id, _highlight_id, question_id) =
+        seed_device_book_highlight_and_qbank(&tmp, &mut conn, &layout, t0);
+
+    let other_qid: i64 = conn
+        .query_row(
+            "SELECT id FROM questions WHERE id != ?1 LIMIT 1",
+            [question_id],
+            |r| r.get(0),
+        )
+        .unwrap();
+
+    assert!(list_flashcards_by_question(&conn, 0).unwrap().is_empty());
+    assert!(list_flashcards_by_question(&conn, -5).unwrap().is_empty());
+    assert!(list_flashcards_by_question(&conn, question_id).unwrap().is_empty());
+
+    let cloze_card = create_flashcard(
+        &mut conn,
+        CreateFlashcardInput {
+            deck_id: None,
+            card_type: FlashcardCardType::Cloze,
+            front: String::new(),
+            back: String::new(),
+            cloze_template: Some("Truyền {{c1::Dantrolene}} 2,5 mg/kg".to_string()),
+            extra_note: None,
+            image_refs: vec![],
+            source_kind: FlashcardSourceKind::QBank,
+            source_ref: Some(json!({ "questionExternalId": "QB-1" })),
+            source_question_id: Some(question_id),
+            source_highlight_id: None,
+        },
+        t0 + 100,
+    )
+    .unwrap();
+
+    let basic_card = create_flashcard(
+        &mut conn,
+        CreateFlashcardInput {
+            deck_id: None,
+            card_type: FlashcardCardType::Basic,
+            front: "Xử trí sốt cao ác tính?".to_string(),
+            back: "Ngừng thuốc kích phát, bolus Dantrolene.".to_string(),
+            cloze_template: None,
+            extra_note: None,
+            image_refs: vec![],
+            source_kind: FlashcardSourceKind::QBank,
+            source_ref: None,
+            source_question_id: Some(question_id),
+            source_highlight_id: None,
+        },
+        t0 + 200,
+    )
+    .unwrap();
+
+    let deleted_card = create_flashcard(
+        &mut conn,
+        CreateFlashcardInput {
+            deck_id: None,
+            card_type: FlashcardCardType::Basic,
+            front: "Thẻ sẽ xóa".to_string(),
+            back: "Đã xóa".to_string(),
+            cloze_template: None,
+            extra_note: None,
+            image_refs: vec![],
+            source_kind: FlashcardSourceKind::QBank,
+            source_ref: None,
+            source_question_id: Some(question_id),
+            source_highlight_id: None,
+        },
+        t0 + 300,
+    )
+    .unwrap();
+    delete_flashcard(&mut conn, &deleted_card.id, t0 + 400).unwrap();
+
+    let _other_card = create_flashcard(
+        &mut conn,
+        CreateFlashcardInput {
+            deck_id: None,
+            card_type: FlashcardCardType::Basic,
+            front: "Câu khác".to_string(),
+            back: "Nội dung khác".to_string(),
+            cloze_template: None,
+            extra_note: None,
+            image_refs: vec![],
+            source_kind: FlashcardSourceKind::QBank,
+            source_ref: None,
+            source_question_id: Some(other_qid),
+            source_highlight_id: None,
+        },
+        t0 + 500,
+    )
+    .unwrap();
+
+    let found = list_flashcards_by_question(&conn, question_id).unwrap();
+    let ids: Vec<&str> = found.iter().map(|c| c.id.as_str()).collect();
+    assert_eq!(ids, vec![basic_card.id.as_str(), cloze_card.id.as_str()]);
 
     verify_database_integrity(&conn).unwrap();
 }

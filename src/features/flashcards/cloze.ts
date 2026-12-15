@@ -184,3 +184,113 @@ export function wrapSelectionAsCloze(
 
   return `${source.slice(0, lo)}${leading}{{c${targetIndex}::${trimmed}}}${trailing}${source.slice(hi)}`;
 }
+
+export interface ClozeInteractiveToken {
+  kind: 'word' | 'blank' | 'other';
+  text: string;
+  start: number;
+  end: number;
+  blankIndex?: number;
+  answer?: string;
+  hint?: string;
+}
+
+const INTERACTIVE_WORD_RE = /[\p{L}\p{N}\p{M}]+(?:[.,/%+\-\u2013][\p{L}\p{N}\p{M}]+)*(?:\+|%)?/gu;
+
+function pushPlainTokens(text: string, baseOffset: number, out: ClozeInteractiveToken[]): void {
+  if (text.length === 0) {
+    return;
+  }
+  INTERACTIVE_WORD_RE.lastIndex = 0;
+  let lastEnd = 0;
+  let match: RegExpExecArray | null;
+  while ((match = INTERACTIVE_WORD_RE.exec(text)) !== null) {
+    const start = match.index;
+    const matched = match[0];
+    if (start > lastEnd) {
+      out.push({
+        kind: 'other',
+        text: text.slice(lastEnd, start),
+        start: baseOffset + lastEnd,
+        end: baseOffset + start,
+      });
+    }
+    out.push({
+      kind: 'word',
+      text: matched,
+      start: baseOffset + start,
+      end: baseOffset + start + matched.length,
+    });
+    lastEnd = start + matched.length;
+  }
+  if (lastEnd < text.length) {
+    out.push({
+      kind: 'other',
+      text: text.slice(lastEnd),
+      start: baseOffset + lastEnd,
+      end: baseOffset + text.length,
+    });
+  }
+}
+
+export function tokenizeClozeInteractive(template: string): ClozeInteractiveToken[] {
+  if (template.length === 0) {
+    return [];
+  }
+  const tokens: ClozeInteractiveToken[] = [];
+  let plainStart = 0;
+  let cursor = 0;
+
+  while (cursor < template.length) {
+    const openIdx = template.indexOf('{{', cursor);
+    if (openIdx === -1) {
+      break;
+    }
+    const marker = tryParseClozeMarkerAt(template, openIdx);
+    if (!marker) {
+      cursor = openIdx + 2;
+      continue;
+    }
+    if (openIdx > plainStart) {
+      pushPlainTokens(template.slice(plainStart, openIdx), plainStart, tokens);
+    }
+    tokens.push({
+      kind: 'blank',
+      text: template.slice(marker.start, marker.end),
+      start: marker.start,
+      end: marker.end,
+      blankIndex: marker.index,
+      answer: marker.answer,
+      ...(marker.hint !== undefined ? { hint: marker.hint } : {}),
+    });
+    plainStart = marker.end;
+    cursor = marker.end;
+  }
+
+  if (plainStart < template.length) {
+    pushPlainTokens(template.slice(plainStart), plainStart, tokens);
+  }
+  return tokens;
+}
+
+export function unwrapClozeBlankAt(source: string, start: number, end: number): string {
+  if (start < 0 || end > source.length || end <= start) {
+    return source;
+  }
+  const marker = tryParseClozeMarkerAt(source, start);
+  if (!marker || marker.end !== end) {
+    return source;
+  }
+  return `${source.slice(0, start)}${marker.answer}${source.slice(end)}`;
+}
+
+export function toggleClozeTokenAt(source: string, start: number, end: number): string {
+  if (start < 0 || end > source.length || end <= start) {
+    return source;
+  }
+  const marker = tryParseClozeMarkerAt(source, start);
+  if (marker && marker.end === end) {
+    return `${source.slice(0, start)}${marker.answer}${source.slice(end)}`;
+  }
+  return wrapSelectionAsCloze(source, start, end);
+}

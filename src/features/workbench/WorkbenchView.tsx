@@ -41,6 +41,7 @@ export interface WorkbenchViewProps {
   initialSessionSeq?: number;
   initialLaunchPreset?: WorkbenchLaunchPreset | null;
   onJumpToLibrary?: (bookId: string, pageIndex: number, highlightId?: string | null) => void;
+  onOpenFlashcard?: (flashcardId: string) => void;
   onOpenLibrary?: () => void;
   onOpenSettings?: () => void;
   activeLibraryBookId?: string | null;
@@ -56,6 +57,7 @@ export function WorkbenchView({
   initialSessionSeq = 0,
   initialLaunchPreset = null,
   onJumpToLibrary,
+  onOpenFlashcard,
   onOpenLibrary,
   onOpenSettings,
   activeLibraryBookId = null,
@@ -424,6 +426,7 @@ export function WorkbenchView({
         resolvingCitationSource={evidence.resolvingCitationSource}
         isResolvingCitation={evidence.isResolvingCitation}
         inlineClozeSeed={evidence.inlineClozeSeed}
+        linkedCards={evidence.linkedCards}
         onJumpSessionOrdinal={jump}
         onPauseOrResumeTutor={() => void handlePauseOrResumeTutor()}
         onPickSessionOption={handlePickSessionOption}
@@ -433,7 +436,10 @@ export function WorkbenchView({
         onSelectTerm={(term) => void evidence.handleSelectTerm(term)}
         onResolveCitation={(src) => void evidence.handleResolveCitation(src)}
         onOpenExplanationInRightColumn={evidence.openExplanationSplit}
+        onOpenCreateCard={openCloze}
+        onOpenLinkedCard={onOpenFlashcard}
         onCloseInlineCloze={() => evidence.setInlineClozeSeed(null)}
+        onSavedInlineCard={evidence.handleInlineCardSaved}
         splitRightPane={
           <WorkbenchSplitRightPane
             showDesktopSplit={showDesktopSplit}
@@ -463,6 +469,7 @@ export function WorkbenchView({
             resolvedDesktopBook={evidence.resolvedDesktopBook}
             books={books}
             inlineClozeSeed={evidence.inlineClozeSeed}
+            linkedCards={evidence.linkedCards}
             hasJumpToLibrary={Boolean(onJumpToLibrary)}
             hasOpenLibrary={Boolean(onOpenLibrary)}
             onSplitterPointerDown={evidence.handleSplitterPointerDown}
@@ -473,11 +480,14 @@ export function WorkbenchView({
             onSelectTerm={(term) => void evidence.handleSelectTerm(term)}
             onResolveCitation={(src) => void evidence.handleResolveCitation(src)}
             onOpenEvidence={openEvidence}
+            onOpenCreateCard={openCloze}
+            onOpenLinkedCard={onOpenFlashcard}
             onCreateFlashcardFromTerm={(...args) => requestLeave(() => evidence.handleCreateFlashcardFromTerm(...args))}
             onCreateClozeFromPdfHighlight={target => requestLeave(() => evidence.handleCreateClozeFromPdfHighlight(target))}
             onPdfError={(msg) => setSessionError(msg)}
             onOpenLibraryAndCloseSplit={() => onOpenLibrary?.()}
             onCloseInlineCloze={() => evidence.setInlineClozeSeed(null)}
+            onSavedInlineCard={evidence.handleInlineCardSaved}
           />
         }
       />

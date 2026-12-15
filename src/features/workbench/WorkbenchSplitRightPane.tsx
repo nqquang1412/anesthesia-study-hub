@@ -4,6 +4,7 @@ import { MIN_QUESTION, type splitLayout } from './workbenchHelpers';
 import { ArrowLeftRight, BookOpen, ExternalLink, X } from 'lucide-react';
 import type { PointerEvent as ReactPointerEvent } from 'react';
 import type {
+  FlashcardRecord,
   LibraryBook,
   QBankPreviewDetail,
   StudySessionStateDto,
@@ -44,6 +45,7 @@ export interface WorkbenchSplitRightPaneProps {
   resolvedDesktopBook: LibraryBook | null;
   books: LibraryBook[];
   inlineClozeSeed: InlineClozeSeed | null;
+  linkedCards?: readonly FlashcardRecord[];
   hasJumpToLibrary: boolean;
   hasOpenLibrary: boolean;
   onSplitterPointerDown: (event: ReactPointerEvent<HTMLDivElement>) => void;
@@ -63,11 +65,14 @@ export interface WorkbenchSplitRightPaneProps {
     highlightId?: string | null,
     bookTitle?: string | null,
   ) => void;
+  onOpenCreateCard?: () => void;
+  onOpenLinkedCard?: (cardId: string) => void;
   onCreateFlashcardFromTerm: (term: string, item?: TermEvidenceItem) => void;
   onCreateClozeFromPdfHighlight: (target: PdfHighlightClozeTarget) => void;
   onPdfError: (message: string) => void;
   onOpenLibraryAndCloseSplit: () => void;
   onCloseInlineCloze: () => void;
+  onSavedInlineCard?: (card: FlashcardRecord) => void;
 }
 
 export function WorkbenchSplitRightPane({
@@ -98,6 +103,7 @@ export function WorkbenchSplitRightPane({
   resolvedDesktopBook,
   books,
   inlineClozeSeed,
+  linkedCards = [],
   hasJumpToLibrary,
   hasOpenLibrary,
   onSplitterPointerDown,
@@ -108,11 +114,14 @@ export function WorkbenchSplitRightPane({
   onSelectTerm,
   onResolveCitation,
   onOpenEvidence,
+  onOpenCreateCard,
+  onOpenLinkedCard,
   onCreateFlashcardFromTerm,
   onCreateClozeFromPdfHighlight,
   onPdfError,
   onOpenLibraryAndCloseSplit,
   onCloseInlineCloze,
+  onSavedInlineCard,
 }: WorkbenchSplitRightPaneProps) {
   const panel = useRef<HTMLDialogElement>(null);
   const [page, setPage] = useState<{ seq: number; index: number }>();
@@ -298,11 +307,15 @@ export function WorkbenchSplitRightPane({
                 pickedOrdinal={selectedOptionOrdinal}
                 referenceSource={activeItem.referenceSource}
                 allowSidePopButton={false}
+                questionKey={`session:${activeItem.questionId}`}
+                linkedCards={linkedCards}
                 selectedTerm={selectedTerm}
                 citationStatus={citationStatus}
                 resolvingCitationSource={resolvingCitationSource}
                 isResolvingCitation={isResolvingCitation}
                 onOpenInRightColumn={() => onChangeRightTab('explanation')}
+                onOpenCreateCard={onOpenCreateCard}
+                onOpenLinkedCard={onOpenLinkedCard}
                 onSelectTerm={onSelectTerm}
                 onResolveCitation={onResolveCitation}
               />
@@ -318,11 +331,15 @@ export function WorkbenchSplitRightPane({
                 pickedOrdinal={previewPickedOrdinal}
                 referenceSource={previewDetail.referenceSource}
                 allowSidePopButton={false}
+                questionKey={`preview:${previewDetail.questionId}`}
+                linkedCards={linkedCards}
                 selectedTerm={selectedTerm}
                 citationStatus={citationStatus}
                 resolvingCitationSource={resolvingCitationSource}
                 isResolvingCitation={isResolvingCitation}
                 onOpenInRightColumn={() => onChangeRightTab('explanation')}
+                onOpenCreateCard={onOpenCreateCard}
+                onOpenLinkedCard={onOpenLinkedCard}
                 onSelectTerm={onSelectTerm}
                 onResolveCitation={onResolveCitation}
               />
@@ -430,6 +447,7 @@ export function WorkbenchSplitRightPane({
             seed={inlineClozeSeed}
             compact={true}
             onClose={onCloseInlineCloze}
+            onSaved={onSavedInlineCard}
           />
         )}
       </dialog>

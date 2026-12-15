@@ -155,4 +155,182 @@ describe('InlineClozeDrawer', () => {
     expect((container!.querySelector('textarea') as HTMLTextAreaElement).value).toBe('Propofol 2 mg/kg');
     expect(container!.textContent).not.toContain('Đã lưu vào Bộ thẻ mặc định');
   });
+
+  it('supports_tap_to_cloze_tokens_source_presets_basic_card_toggle_and_ime_safety', async () => {
+    const onSaved = vi.fn();
+    mockedApi.flashcardCreateCard
+      .mockResolvedValueOnce({
+        id: 'fc-cloze-tap',
+        deckId: 'deck-default',
+        deckName: 'Bộ thẻ mặc định',
+        cardType: 'cloze',
+        front: 'Theo dõi {{...}} tăng sớm',
+        back: '',
+        clozeTemplate: 'Theo dõi {{c1::EtCO2}} tăng sớm',
+        extraNote: null,
+        imageRefs: [],
+        sourceKind: 'qbank',
+        sourceRef: {},
+        sourceQuestionId: 101,
+        sourceHighlightId: null,
+        bookId: null,
+        bookTitle: null,
+        pageIndex: null,
+        isSuspended: false,
+        dueEpochMs: 1_750_000_000_000,
+        createdMs: 1_750_000_000_000,
+        updatedMs: 1_750_000_000_000,
+      })
+      .mockResolvedValueOnce({
+        id: 'fc-basic-1',
+        deckId: 'deck-default',
+        deckName: 'Bộ thẻ mặc định',
+        cardType: 'basic',
+        front: 'Xử trí sốt cao ác tính?',
+        back: 'Truyền tĩnh mạch nhanh Dantrolene 2,5 mg/kg.',
+        clozeTemplate: null,
+        extraNote: 'Theo dõi EtCO2',
+        imageRefs: [],
+        sourceKind: 'qbank',
+        sourceRef: {},
+        sourceQuestionId: 101,
+        sourceHighlightId: null,
+        bookId: null,
+        bookTitle: null,
+        pageIndex: null,
+        isSuspended: false,
+        dueEpochMs: 1_750_000_000_000,
+        createdMs: 1_750_000_000_000,
+        updatedMs: 1_750_000_000_000,
+      });
+
+    await act(async () => {
+      root!.render(
+        <InlineClozeDrawer
+          compact
+          seed={{
+            quotedText: 'Truyền tĩnh mạch nhanh Dantrolene 2,5 mg/kg.',
+            extraNote: 'Theo dõi EtCO2',
+            sourceKind: 'qbank',
+            sourceQuestionId: 101,
+            sourceQuestionExternalId: 'MH-01',
+            allowBasicToggle: true,
+            basicFrontDefault: 'Xử trí sốt cao ác tính?',
+            basicBackDefault: 'Truyền tĩnh mạch nhanh Dantrolene 2,5 mg/kg.',
+            defaultPresetId: 'keyLearningPoint',
+            sourcePresets: [
+              {
+                id: 'attendingTip',
+                label: 'Điểm lâm sàng',
+                text: 'Theo dõi EtCO2 tăng sớm',
+                basicFront: 'Xử trí sốt cao ác tính?',
+                extraNote: '',
+              },
+              {
+                id: 'keyLearningPoint',
+                label: 'Giải thích',
+                text: 'Truyền tĩnh mạch nhanh Dantrolene 2,5 mg/kg.',
+                basicFront: 'Xử trí sốt cao ác tính?',
+                extraNote: 'Theo dõi EtCO2',
+              },
+            ],
+          }}
+          onClose={vi.fn()}
+          onSaved={onSaved}
+        />,
+      );
+    });
+
+    // Switch source preset in 1 tap without dragging text
+    const tipPresetBtn = container!.querySelector('[data-testid="source-preset-attendingTip"]') as HTMLButtonElement;
+    await act(async () => {
+      tipPresetBtn.click();
+    });
+    expect((container!.querySelector('textarea[aria-label="Nội dung thẻ Cloze"]') as HTMLTextAreaElement).value).toBe(
+      'Theo dõi EtCO2 tăng sớm',
+    );
+
+    // Tap word chip "EtCO2" to wrap, tap again to unwrap, then wrap "EtCO2" and save
+    const tokenStrip = container!.querySelector('[data-testid="cloze-tap-tokens"]')!;
+    const etco2Chip = Array.from(tokenStrip.querySelectorAll('button')).find((b) =>
+      b.textContent === 'EtCO2',
+    ) as HTMLButtonElement;
+    await act(async () => {
+      etco2Chip.click();
+    });
+    expect((container!.querySelector('textarea[aria-label="Nội dung thẻ Cloze"]') as HTMLTextAreaElement).value).toBe(
+      'Theo dõi {{c1::EtCO2}} tăng sớm',
+    );
+
+    // Tap again toggles back off
+    const wrappedChip = Array.from(
+      container!.querySelector('[data-testid="cloze-tap-tokens"]')!.querySelectorAll('button'),
+    ).find((b) => b.getAttribute('aria-pressed') === 'true') as HTMLButtonElement;
+    await act(async () => {
+      wrappedChip.click();
+    });
+    expect((container!.querySelector('textarea[aria-label="Nội dung thẻ Cloze"]') as HTMLTextAreaElement).value).toBe(
+      'Theo dõi EtCO2 tăng sớm',
+    );
+
+    // Wrap again and test IME keyCode 229 does NOT close drawer
+    const etco2Again = Array.from(
+      container!.querySelector('[data-testid="cloze-tap-tokens"]')!.querySelectorAll('button'),
+    ).find((b) => b.textContent === 'EtCO2') as HTMLButtonElement;
+    await act(async () => {
+      etco2Again.click();
+    });
+    await act(async () => {
+      window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', keyCode: 229, bubbles: true }));
+    });
+    expect(container!.querySelector('.inline-cloze-drawer')).not.toBeNull();
+
+    const saveBtn = Array.from(container!.querySelectorAll('button')).find((b) =>
+      b.textContent?.includes('Lưu vào FSRS'),
+    ) as HTMLButtonElement;
+    await act(async () => {
+      saveBtn.click();
+    });
+    expect(mockedApi.flashcardCreateCard).toHaveBeenNthCalledWith(
+      1,
+      expect.objectContaining({
+        cardType: 'cloze',
+        clozeTemplate: 'Theo dõi {{c1::EtCO2}} tăng sớm',
+        sourceKind: 'qbank',
+        sourceQuestionId: 101,
+      }),
+    );
+
+    // Switch back to Giải thích preset and toggle to "Thẻ cơ bản"
+    await act(async () => {
+      (container!.querySelector('[data-testid="source-preset-keyLearningPoint"]') as HTMLButtonElement).click();
+    });
+    const basicToggle = Array.from(container!.querySelectorAll('button')).find((b) =>
+      b.textContent?.trim() === 'Thẻ cơ bản',
+    ) as HTMLButtonElement;
+    await act(async () => {
+      basicToggle.click();
+    });
+    expect(container!.querySelector('textarea[aria-label="Mặt trước thẻ cơ bản"]')).not.toBeNull();
+    expect(container!.querySelector('textarea[aria-label="Mặt sau thẻ cơ bản"]')).not.toBeNull();
+
+    const saveBasicBtn = Array.from(container!.querySelectorAll('button')).find((b) =>
+      b.textContent?.includes('Lưu vào FSRS'),
+    ) as HTMLButtonElement;
+    await act(async () => {
+      saveBasicBtn.click();
+    });
+    expect(mockedApi.flashcardCreateCard).toHaveBeenNthCalledWith(
+      2,
+      expect.objectContaining({
+        cardType: 'basic',
+        front: 'Xử trí sốt cao ác tính?',
+        back: 'Truyền tĩnh mạch nhanh Dantrolene 2,5 mg/kg.',
+        clozeTemplate: null,
+        sourceKind: 'qbank',
+        sourceQuestionId: 101,
+      }),
+    );
+    expect(onSaved).toHaveBeenCalledTimes(2);
+  });
 });

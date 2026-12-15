@@ -1664,6 +1664,13 @@ dialog.cmd-dialog::backdrop {
     gap: 16px;
   }
 
+  .explain-card-bar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+  }
+
   .explain-takeaway {
     border-left: 3px solid var(--terracotta);
     background: var(--bg-recessed);
@@ -1791,6 +1798,38 @@ dialog.cmd-dialog::backdrop {
     flex-direction: column;
     gap: 12px;
     flex-shrink: 0;
+  }
+
+  .cloze-tap-tokens {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    max-height: 9rem;
+    overflow-y: auto;
+    padding: 4px 0;
+  }
+
+  .cloze-token-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    border-radius: 8px;
+    border: 1px solid var(--border-strong);
+    background: var(--bg-page);
+    color: var(--text-primary);
+    font-weight: 500;
+    transition: background-color 140ms var(--ease), border-color 140ms var(--ease), color 140ms var(--ease);
+  }
+
+  .cloze-token-chip:hover {
+    border-color: var(--accent);
+    background: var(--bg-raised);
+  }
+
+  .cloze-token-chip.is-blank {
+    background: var(--accent-soft);
+    border-color: var(--accent);
+    color: var(--accent);
   }
 
   .field-input,
