@@ -12,6 +12,27 @@ import type {
 } from '../../lib/tauriApi';
 import type { WorkbenchViewMode } from './workbenchHelpers';
 
+// A digit changes the selection. Keep an existing option focus in sync for Enter,
+// but never steal focus from the page or another control.
+function followOptionFocus(active: Element | null, index: number) {
+  if (!active?.matches('button.option-btn')) return;
+  const list = active.closest('.option-list');
+  const target = list?.querySelectorAll<HTMLButtonElement>('button.option-btn')[index];
+  if (!target || target.disabled) return;
+  target.focus({ preventScroll: true });
+
+  // Reveal only a clipped choice, without scrolling the shell or the adjacent PDF.
+  const pane = target.closest<HTMLElement>('.desk-pane');
+  if (!pane) return;
+  const frame = pane.getBoundingClientRect();
+  const item = target.getBoundingClientRect();
+  if (item.top >= frame.top && item.bottom <= frame.bottom) return;
+  const gap = 6; // Leave room for the focus outline.
+  pane.scrollTop += item.top < frame.top || item.height > frame.height - 2 * gap
+    ? item.top - frame.top - gap
+    : item.bottom - frame.bottom + gap;
+}
+
 export interface UseWorkbenchKeyboardOptions {
   viewMode: WorkbenchViewMode;
   isStrictExam: boolean;
@@ -64,7 +85,7 @@ export function useWorkbenchKeyboard({
     };
 
     const onKeyDown = (event: KeyboardEvent) => {
-      if (event.defaultPrevented || event.repeat || viewMode === 'setup') {
+      if (event.defaultPrevented || viewMode === 'setup') {
         return;
       }
 
@@ -73,6 +94,15 @@ export function useWorkbenchKeyboard({
         document.querySelector('dialog[open]:not(.is-docked), .evidence-sheet.is-open') !== null ||
         activeEl?.closest?.('dialog[open]:not(.is-docked)') != null
       ) {
+        return;
+      }
+
+      if (event.repeat) {
+        // Browsers also repeat native Enter clicks. Holding Enter must not save the draft again.
+        if (activeEl?.matches('button.option-btn') &&
+            isSingleKeyShortcut(event, 'Enter', activeEl, composingRef.current)) {
+          event.preventDefault();
+        }
         return;
       }
 
@@ -113,6 +143,7 @@ export function useWorkbenchKeyboard({
               if (opt) {
                 event.preventDefault();
                 onPickSessionOption(opt.ordinal);
+                followOptionFocus(activeEl, num - 1);
               }
             } else if (reveal && !isStrictExam && activeItem.srs?.lastLogId) {
               event.preventDefault();
@@ -123,6 +154,7 @@ export function useWorkbenchKeyboard({
             if (opt) {
               event.preventDefault();
               onPickPreviewOption(opt.ordinal);
+              followOptionFocus(activeEl, num - 1);
             }
           }
           return;
@@ -155,12 +187,8 @@ export function useWorkbenchKeyboard({
       }
 
       if (isSingleKeyShortcut(event, 'Enter', activeEl, composingRef.current)) {
-        // Allow native Enter activation on focused non-option buttons
-        if (
-          activeEl &&
-          activeEl.tagName?.toUpperCase() === 'BUTTON' &&
-          !activeEl.classList.contains('option-btn')
-        ) {
+        // An unselected option must receive the native click before Enter can submit it.
+        if (activeEl?.matches('button') && !activeEl.matches('.option-btn[aria-pressed="true"]')) {
           return;
         }
         if (
