@@ -8,6 +8,7 @@ Tài liệu này ghi nhận các thay đổi đáng chú ý theo định dạng 
 
 ### Kho thử nghiệm Dots
 
+- Cài đặt → Học liệu: nếu bản QA riêng có gói GMHS đã xác minh, người học có thể nạp ngoại tuyến mà không cần chọn tệp. Không tự nạp hoặc ghi đè phiên bản đang dùng; vẫn có thể nhập tệp .zip thủ công ([Issue #50](https://github.com/nqquanggmhs-boop/anesthesia-study-hub-rs-dots/issues/50)).
 - Gia sư trên điện thoại: với đề dài, bấm **Tới lựa chọn** để đến phương án đầu tiên hoặc quay lại phương án đã chọn mà không tự nộp bài ([Issue #42](https://github.com/nqquanggmhs-boop/anesthesia-study-hub-rs-dots/issues/42)).
 - Thư viện Android: khi hủy chọn PDF, ứng dụng báo “Đã hủy chọn tệp.” thay vì hiện lỗi. Vẫn báo lỗi nếu không đọc được tệp ([Issue #37](https://github.com/nqquanggmhs-boop/anesthesia-study-hub-rs-dots/issues/37)).
 - Cài đặt → Học liệu: nếu nhập thành công nhưng chưa tải được thống kê, giữ kết quả nhập và cho phép làm mới số liệu mà không nhập lại gói ([Issue #29](https://github.com/nqquanggmhs-boop/anesthesia-study-hub-rs-dots/issues/29)).

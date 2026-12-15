@@ -71,6 +71,10 @@ export interface SvgSelfCheckResult {
   renderMs: number;
 }
 
+export type BuiltinQBankInfo =
+  | { status: 'unavailable'; questionCount: 0; sha256: null }
+  | { status: 'available' | 'installed' | 'conflict'; questionCount: number; sha256: string };
+
 export interface ImportSummary {
   runId: string;
   releaseId: number;
@@ -915,6 +919,8 @@ export const ashApi = {
   spikePickAndImportPdf: () => invoke<PickAndImportResult>('spike_pick_and_import_pdf'),
   spikeSealUnsealSelfCheck: () => invoke<string>('spike_seal_unseal_self_check'),
 
+  gmhsBuiltinQBankInfo: () => invoke<BuiltinQBankInfo>('gmhs_builtin_qbank_info'),
+  gmhsImportBuiltinQBank: () => invoke<ImportSummary>('gmhs_import_builtin_qbank'),
   qbankImportGmhsZip: (path: string) => invoke<ImportSummary>('qbank_import_gmhs_zip', { path }),
   qbankPickGmhsZipWindows: () => invoke<string | null>('qbank_pick_gmhs_zip_windows'),
   qbankPickAndImportGmhsZipAndroid: () =>

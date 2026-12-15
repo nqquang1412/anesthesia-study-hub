@@ -3313,6 +3313,25 @@ dialog.cmd-dialog[data-palette] .cmd-list { min-height: 0; scroll-padding-block:
   overflow-wrap: anywhere;
 }
 
+/* Chỉ một hành động chính khi bản riêng có sẵn gói đi kèm. */
+.settings-group:has(#settings-gmhs-builtin) #settings-gmhs-saf {
+  color: var(--text-primary);
+  background: var(--bg-card);
+  border-color: var(--border-strong);
+}
+.settings-group:has(#settings-gmhs-builtin) #settings-gmhs-saf:hover:not(:disabled) {
+  background: var(--bg-raised);
+}
+#settings-import-status:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: -2px;
+}
+@container settings (max-width: 26rem) {
+  .settings-group:has(#settings-gmhs-builtin) :is(#settings-gmhs-builtin, #settings-gmhs-saf) {
+    width: 100%;
+  }
+}
+
 .settings-wrap .settings-sync-switch {
   width: 100%;
   grid-template-columns: repeat(3, minmax(0, 1fr));
