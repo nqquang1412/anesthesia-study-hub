@@ -99,14 +99,28 @@ it('khóa lật đúp, chặn chấm khi chưa tải xong hoặc lỗi giải m�
   const reveal = host.querySelector<HTMLButtonElement>('.oc-dock .primary-btn')!;
   expect(reveal.disabled).toBe(true);
   await act(async () => { host.querySelector('img')!.dispatchEvent(new Event('load')); });
-  await act(async () => { reveal.click(); reveal.click(); });
-  expect(ipc).toHaveBeenCalledTimes(2);
-  const grade = host.querySelector<HTMLButtonElement>('.oc-dock .primary-btn')!;
-  expect(grade.disabled).toBe(true);
-  await act(async () => { host.querySelector('img')!.dispatchEvent(new Event('load')); });
-  expect(grade.disabled).toBe(false);
-  await act(async () => { grade.dispatchEvent(new MouseEvent('click', { bubbles: true, detail: 2 })); });
-  expect(repeat).not.toHaveBeenCalled();
+  // Đo từ lúc lật, không phụ thuộc tốc độ giải mã ảnh hay tải của máy chạy test.
+  const now = vi.spyOn(performance, 'now').mockReturnValue(1_000);
+  try {
+    await act(async () => { reveal.click(); reveal.click(); });
+    expect(ipc).toHaveBeenCalledTimes(2);
+    const grade = host.querySelector<HTMLButtonElement>('.oc-dock .primary-btn')!;
+    expect(grade.disabled).toBe(true);
+    now.mockReturnValue(1_200);
+    await act(async () => { host.querySelector('img')!.dispatchEvent(new Event('load')); });
+    expect(grade.disabled).toBe(false);
+    const click = () => act(async () => {
+      grade.dispatchEvent(new MouseEvent('click', { bubbles: true, detail: 2 }));
+    });
+    now.mockReturnValue(1_349);
+    await click();
+    expect(repeat).not.toHaveBeenCalled();
+    now.mockReturnValue(1_350);
+    await click();
+    expect(repeat).toHaveBeenCalledExactlyOnceWith(false);
+  } finally {
+    now.mockRestore();
+  }
   await act(async () => { host.querySelector('img')!.dispatchEvent(new Event('error')); });
   expect(host.querySelector('.oc-dock .primary-btn')).toBeNull();
   expect(host.querySelector('.oc-dock .ghost-btn')).not.toBeNull();
