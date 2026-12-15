@@ -344,3 +344,147 @@ it('tải lại sau khi lưu không ghi đè lần mở mới của cùng mục'
   await act(async () => sent.resolve(detail('A', 'b1', 'n2')));
   expect(note()?.value).toBe('Gốc A n3');
 });
+
+it.each(['same-row', 'via-B'])(
+  'giữ đúng n2 khi mở lại A trong lúc đang ghi (%s)',
+  async (route) => {
+    await mount();
+    await click(entries()[0]);
+    type(note()!, 'Ghi lần 1');
+    const save = deferred<{ itemId: string; revisionId: string }>();
+    vi.mocked(invoke).mockReturnValueOnce(save.promise);
+    await click(button('Lưu ghi chú'));
+    expect(note()?.disabled).toBe(true);
+    if (route === 'via-B') await click(entries()[1]);
+    await click(entries()[0]);
+    expect(note()?.value).toBe('Ghi lần 1');
+    const lockedDuring = note()?.disabled;
+    const saved = detail('A', 'b1', 'n2');
+    saved.notes[0].payload.text = 'Ghi lần 1';
+    read = () => saved;
+    await act(async () => save.resolve({ itemId: 'A', revisionId: 'n2' }));
+    expect(note()?.disabled).toBe(false);
+    const dirty = host.textContent?.includes('Ghi chú chưa lưu');
+    type(note()!, 'Ghi lần 2');
+    vi.mocked(invoke).mockResolvedValueOnce({ itemId: 'A', revisionId: 'n3' });
+    read = () => detail('A', 'b1', 'n3');
+    await click(button('Lưu ghi chú'));
+    const writes = vi.mocked(invoke).mock.calls.filter(([op]) => op === 'resource_note');
+    const bases = writes.map(([, args]) => (args as { request: { baseRevisionId: string } }).request.baseRevisionId);
+    expect({lockedDuring, dirty, bases}).toEqual({lockedDuring: true, dirty: false, bases: ['n1','n2']});
+  },
+);
+
+it.each(['before-save', 'during-save'])(
+  'lọc kết quả n1 đến trễ sau khi đã lưu n2, không quay về bản cũ (%s)',
+  async (when) => {
+    await mount();
+    await click(entries()[0]);
+    type(note()!, 'Lần 1');
+    const late = deferred<Detail>();
+    const saving = deferred<void>();
+    read = () => late.promise;
+    if (when === 'before-save') await click(entries()[0]);
+    vi.mocked(invoke).mockReturnValueOnce(saving.promise);
+    await click(button('Lưu ghi chú'));
+    if (when === 'during-save') await click(entries()[0]);
+    read = () => detail('A', 'b1', 'n2');
+    await act(async () => saving.resolve());
+    expect(note()?.value).toBe('Gốc A n2');
+    await act(async () => late.resolve(detail('A')));
+    expect(note()?.value).toBe('Gốc A n2');
+  },
+);
+
+it('đóng Danh mục rồi mở lại khi đang lưu: ghi lỗi vẫn giữ nháp và cho thử lại', async () => {
+  await mount();
+  await click(entries()[0]);
+  type(note()!, 'Nháp của A');
+  let reject!: (e: string) => void;
+  vi.mocked(invoke).mockReturnValueOnce(new Promise((_, fail) => { reject = fail; }));
+  await click(button('Lưu ghi chú'));
+  await click(button('Danh mục'));
+  await click(entries()[0]);
+  expect(note()?.disabled).toBe(true);
+  await act(async () => reject('stale_revision'));
+  expect(note()?.disabled).toBe(false);
+  expect(note()?.value).toBe('Nháp của A');
+  expect(host.querySelector('fieldset [role=alert]')).not.toBeNull();
+  expect(vi.mocked(invoke).mock.calls.filter(([op]) => op === 'resource_note')).toHaveLength(1);
+});
+
+it('lưu A không hủy yêu cầu mở B, không để nháp A ghi đè B', async () => {
+  await mount();
+  await click(entries()[0]);
+  type(note()!, 'Nháp của A');
+  const saving = deferred<void>();
+  vi.mocked(invoke).mockReturnValueOnce(saving.promise);
+  await click(button('Lưu ghi chú'));
+  const b = deferred<Detail>();
+  read = (id) => id === 'B' ? b.promise : detail('A', 'b1', 'n2');
+  await click(entries()[1]);
+  await act(async () => saving.resolve());
+  await act(async () => b.resolve(detail('B')));
+  expect(note()?.value).toBe('Gốc B n1');
+  expect(note()?.disabled).toBe(false);
+});
+
+it('rời màn hình trong khi đang lưu không đọc thêm và không để lại nháp cho phiên sau', async () => {
+  await mount();
+  await click(entries()[0]);
+  type(note()!, 'Riêng phiên trước');
+  const saving = deferred<void>();
+  vi.mocked(invoke).mockReturnValueOnce(saving.promise);
+  await click(button('Lưu ghi chú'));
+  await act(async () => root.render(null));
+  const calls = vi.mocked(invoke).mock.calls.length;
+  await act(async () => saving.resolve());
+  expect(invoke).toHaveBeenCalledTimes(calls);
+  await mount();
+  await click(entries()[0]);
+  expect(note()?.value).toBe('Gốc A n1');
+  expect(note()?.disabled).toBe(false);
+});
+
+it.each(['B', 'Danh mục', 'hủy', 'đổi thẻ', 'lọc'])(
+  'n1 đến sau n2: chỉ mở lại A khi yêu cầu vẫn còn hiệu lực (%s)',
+  async (route) => {
+    await mount();
+    await click(entries()[0]);
+    type(note()!, 'Bản mới của A');
+    const saving = deferred<void>();
+    vi.mocked(invoke).mockReturnValueOnce(saving.promise);
+    await click(button('Lưu ghi chú'));
+    if (route === 'Danh mục') await click(button('Danh mục'));
+    else await click(entries()[1]);
+    const delayed = deferred<Detail>();
+    read = () => delayed.promise;
+    await click(entries()[0]);
+    read = () => detail('A', 'b1', 'n2');
+    await act(async () => saving.resolve());
+    if (route === 'hủy') await click(button('Danh mục'));
+    if (route === 'đổi thẻ') await click(button('Sổ tay'));
+    if (route === 'lọc') type(input(), 'B');
+    await act(async () => delayed.resolve(detail('A')));
+    if (route === 'hủy' || route === 'đổi thẻ') expect(note()).toBeNull();
+    else expect(note()?.value).toBe(route === 'lọc' ? 'Gốc B n1' : 'Gốc A n2');
+  },
+);
+
+it('n1 trả về sau hai lần ghi không lùi n3 hoặc xóa nháp vừa gõ', async () => {
+  await mount();
+  await click(entries()[0]);
+  const delayed = deferred<Detail>();
+  read = () => delayed.promise;
+  await click(entries()[0]);
+  for (const revision of ['n2', 'n3']) {
+    type(note()!, 'Lần ghi ' + revision);
+    read = () => detail('A', 'b1', revision);
+    vi.mocked(invoke).mockResolvedValueOnce({ itemId: 'A', revisionId: revision });
+    await click(button('Lưu ghi chú'));
+    expect(note()?.value).toBe('Gốc A ' + revision);
+  }
+  type(note()!, 'Nháp trên n3');
+  await act(async () => delayed.resolve(detail('A')));
+  expect(note()?.value).toBe('Nháp trên n3');
+});
