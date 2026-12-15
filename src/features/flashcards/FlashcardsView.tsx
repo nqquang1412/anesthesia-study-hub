@@ -144,6 +144,13 @@ export function FlashcardsView({
   const [isLoading, setIsLoading] = useState<boolean>(true);
   const [isLoadingMore, setIsLoadingMore] = useState<boolean>(false);
   const [isRevealed, setIsRevealed] = useState<boolean>(false);
+  const focusRatings = useRef(false);
+  const attachRatings = useCallback((group: HTMLDivElement | null) => {
+    if (!group || !focusRatings.current) return;
+    focusRatings.current = false;
+    // Nút lật đã biến mất. Tab tiếp theo mới chọn nút đầu, tránh chấm nhầm.
+    if (document.activeElement === document.body) group.focus();
+  }, []);
   const [isSubmittingReview, setIsSubmittingReview] = useState<boolean>(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
@@ -1099,14 +1106,17 @@ export function FlashcardsView({
                 <button
                   type="button"
                   data-testid="flashcard-reveal-btn"
-                  onClick={() => setIsRevealed(true)}
+                  onClick={(event) => {
+                    focusRatings.current = document.activeElement === event.currentTarget;
+                    setIsRevealed(true);
+                  }}
                   className="primary-btn min-h-12 w-full justify-center"
                 >
                   <span>Hiện đáp án</span>
                   <kbd>Space</kbd>
                 </button>
               ) : (
-                <div className="fsrs-row" role="group" aria-label="Chấm mức độ nhớ FSRS-5">
+                <div ref={attachRatings} tabIndex={-1} className="fsrs-row" role="group" aria-label="Chấm mức độ nhớ FSRS-5">
                   {FSRS_RATING_META.map((item) => {
                     const intervalLabel = getIntervalLabel(
                       activeReviewItem.intervalPreviews,

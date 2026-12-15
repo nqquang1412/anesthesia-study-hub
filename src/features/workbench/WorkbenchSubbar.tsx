@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef, useState, type ReactNode } from 'react';
+import { useCallback, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { useModal } from '../../app/useModal';
 import { ExamInsights } from '../studio/ExamInsights';
 import {
@@ -55,19 +55,30 @@ export interface WorkbenchSubbarProps {
 function StudyTools({ compact, children }: { compact: boolean; children: ReactNode }) {
   const [open, setOpen] = useState(false);
   const ref = useModal(open && compact);
-  const expanded = useRef<HTMLDivElement>(null);
+  const controls = useRef<HTMLElement | null>(null);
+  const hadFocus = useRef(false);
+  const attachControls = useCallback((node: HTMLElement | null) => {
+    controls.current = node;
+    if (!node) return;
+    // Ghi nhận tiêu điểm trước khi React thay nhóm lệnh bằng nút mở hộp hoặc ngược lại.
+    return () => {
+      hadFocus.current = node.contains(document.activeElement);
+      controls.current = null;
+    };
+  }, []);
   useLayoutEffect(() => {
-    if (compact || !open) return;
-    // Nút mở hộp đã biến mất khi kéo rộng cửa sổ. Giữ bàn phím ở nhóm lệnh học.
-    if (document.activeElement === document.body) {
-      expanded.current?.querySelector<HTMLButtonElement>('button:enabled')?.focus();
+    const closingDialog = !compact && open;
+    if ((hadFocus.current || closingDialog) && document.activeElement === document.body) {
+      const target = compact ? controls.current : controls.current?.querySelector<HTMLButtonElement>('button:enabled');
+      target?.focus();
     }
-    setOpen(false);
+    hadFocus.current = false;
+    if (closingDialog) setOpen(false);
   }, [compact, open]);
-  if (!compact) return <div className="contents" ref={expanded}>{children}</div>;
+  if (!compact) return <div className="contents" ref={attachControls}>{children}</div>;
   return (
     <>
-      <button type="button" className="ghost-btn study-tools-trigger"
+      <button ref={attachControls} type="button" className="ghost-btn study-tools-trigger"
         aria-label="Thêm thao tác học" aria-haspopup="dialog" aria-expanded={open}
         onClick={() => setOpen(true)}>
         <Ellipsis size={18} aria-hidden="true" />
