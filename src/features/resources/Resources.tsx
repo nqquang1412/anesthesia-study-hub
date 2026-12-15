@@ -91,6 +91,7 @@ function Sources({
   );
 }
 type PersonalNote = Detail['notes'][number]['payload'];
+type NoteState = 'pending' | 'retry' | { error: string };
 function noteKey(d: Detail) {
   return JSON.stringify([d.itemId, d.heads[0].revisionId, d.notes[0]?.revisionId ?? null]);
 }
@@ -98,6 +99,8 @@ function noteKey(d: Detail) {
 function Article({
   detail: d,
   noteDrafts,
+  noteState,
+  saveNote,
   edit,
   openBook,
   refresh,
@@ -106,9 +109,11 @@ function Article({
 }: {
   detail: Detail;
   noteDrafts: Map<string, PersonalNote>;
+  noteState?: NoteState;
+  saveNote: (previous: Detail, note?: PersonalNote) => Promise<void>;
   edit: (d: Draft) => void;
   openBook: Props['openBook'];
-  refresh: (previous: Detail, afterNote?: boolean) => Promise<void>;
+  refresh: (previous: Detail) => Promise<void>;
   close: () => void;
   run: (r: Run) => void;
 }) {
@@ -121,14 +126,10 @@ function Article({
   const original = d.notes[0]?.payload ?? { text: '', saved: false };
   const [note, setNote] = useState(() => noteDrafts.get(key) ?? original),
     [error, tell] = useState(''),
-    [busy, lock] = useState(false);
+    [acting, lock] = useState(false);
   const [sources, show] = useState(false);
-  const [readFailed, setReadFailed] = useState(false);
-  const mounted = useRef(false);
-  useEffect(() => {
-    mounted.current = true;
-    return () => { mounted.current = false; };
-  }, []);
+  const busy = acting || noteState === 'pending';
+  const readFailed = noteState === 'retry';
   function update(next: PersonalNote) {
     if (next.text === original.text && next.saved === original.saved) noteDrafts.delete(key);
     else noteDrafts.set(key, next);
@@ -137,20 +138,8 @@ function Article({
   const osce = b.kind === 'osce',
     due = d.due != null && d.due <= Date.now();
   const conflict = d.heads.length > 1 ? 'body' : d.notes.length > 1 ? 'note' : null;
-  async function readSavedNote() {
-    lock(true);
-    try {
-      await refresh(d, true);
-      setReadFailed(false);
-    } catch {
-      // Lệnh ghi đã thành công. Thử lại chỉ được đọc, không ghi lại trên phiên bản cũ.
-      setReadFailed(true);
-    } finally {
-      lock(false);
-    }
-  }
   async function action(op: string, data: object = {}) {
-    if (busy || (op === 'resource_note' && readFailed)) return;
+    if (busy) return;
     lock(true);
     tell('');
     try {
@@ -160,12 +149,6 @@ function Article({
         baseRevisionId: rev,
         ...data,
       });
-      // Khi lưu xong, người dùng có thể đã lọc hoặc chuyển sang mục khác.
-      if (op === 'resource_note') {
-        if (noteDrafts.get(key) === note) noteDrafts.delete(key);
-        if (mounted.current) await readSavedNote();
-        return;
-      }
       if (op.startsWith('osce_')) run(result);
       else if (op === 'resource_delete' || op === 'resource_resolve_conflict') close();
       else await refresh(d);
@@ -302,10 +285,11 @@ function Article({
             />
             Đánh dấu đã lưu
           </label>
+          {typeof noteState === 'object' && <div role="alert">{noteState.error}</div>}
           {readFailed ? (
             <div role="alert">
               Đã lưu ghi chú nhưng chưa tải được phiên bản mới. Hãy tải lại trước khi sửa tiếp.
-              <button disabled={busy} onClick={() => void readSavedNote()}>
+              <button disabled={busy} onClick={() => void saveNote(d)}>
                 Tải lại ghi chú
               </button>
             </div>
@@ -314,12 +298,7 @@ function Article({
           )}
           <button
             disabled={busy || readFailed}
-            onClick={() =>
-              void action('resource_note', {
-                baseRevisionId: d.notes[0]?.revisionId ?? null,
-                payload: note,
-              })
-            }
+            onClick={() => void saveNote(d, note)}
           >
             Lưu ghi chú
           </button>
@@ -396,6 +375,9 @@ export function Resources({ initial, openBook, exit }: Props) {
     [practice, run] = useState<Run>(),
     [error, tell] = useState('');
   const [listError, reportListError] = useState('');
+  const [noteStates, setNoteStates] = useState(() => new Map<string, NoteState>());
+  const live = useRef(true);
+  const opening = useRef<{ itemId: string; updates: Map<string, Detail> } | null>(null);
   const [epoch, reload] = useState(0),
     seq = useRef(0),
     listSeq = useRef(0),
@@ -448,18 +430,27 @@ export function Resources({ initial, openBook, exit }: Props) {
     if (menu.current?.contains(document.activeElement))
       previousFocus.current = document.activeElement as HTMLElement;
     const n = ++seq.current;
+    const pending = { itemId, updates: new Map<string, Detail>() };
+    opening.current = pending;
     tell('');
     try {
       const d = await request<Detail>('resource_get', { itemId });
       if (n === seq.current) {
+        // Vẫn mở đúng mục được yêu cầu nếu bản đọc cũ về sau khi lưu.
+        // Không thay một bản mới hơn hoặc trạng thái xung đột đang hiển thị.
+        const updated = d.heads.length === 1 && d.notes.length <= 1
+          ? pending.updates.get(noteKey(d))
+          : undefined;
         tab(d.heads[0].payload.kind === 'osce');
-        set(d);
+        set((current) => updated && current?.itemId === itemId ? current : updated ?? d);
         run(undefined);
         edit(undefined);
         reload((x) => x + 1);
       }
     } catch (e) {
       if (n === seq.current) tell(message(e));
+    } finally {
+      if (opening.current === pending) opening.current = null;
     }
   }
   async function refresh(previous: Detail, afterNote = false) {
@@ -469,9 +460,61 @@ export function Resources({ initial, openBook, exit }: Props) {
       (next.notes.length === 1 && next.notes[0].revisionId === previous.notes[0]?.revisionId)
     ))) throw new Error('stale_revision');
 
-    // Lọc vẫn khớp giữ nguyên đối tượng; đóng hoặc mở lại cùng mã tạo lựa chọn khác.
-    set((current) => current === previous ? next : current);
+    if (!live.current) return;
+    const key = noteKey(previous);
+    // Chỉ ghi nhận quan hệ phiên bản đã quan sát trong lần mở đang chờ.
+    // Gộp n1 → n2 → n3 theo khóa khớp, không suy diễn thứ tự từ mã phiên bản.
+    const pending = opening.current;
+    if (afterNote && pending?.itemId === previous.itemId) {
+      for (const [source, result] of pending.updates) {
+        if (noteKey(result) === key) pending.updates.set(source, next);
+      }
+      pending.updates.set(key, next);
+    }
+    set((current) => {
+      if (current === previous) return next;
+      if (afterNote && current && current.heads.length === 1 && current.notes.length <= 1 &&
+          noteKey(current) === key) return next;
+      return current;
+    });
     reload((x) => x + 1);
+  }
+  // Phiên ghi thuộc màn hình, không thuộc Article có thể bị tháo khi đổi mục.
+  async function saveNote(previous: Detail, note?: PersonalNote) {
+    const key = noteKey(previous);
+    if (noteStates.get(key) === 'pending' || (note && noteStates.get(key) === 'retry')) return;
+    function state(value?: NoteState) {
+      if (!live.current) return;
+      setNoteStates((old) => {
+        const next = new Map(old);
+        if (value) next.set(key, value);
+        else next.delete(key);
+        return next;
+      });
+    }
+    state('pending');
+    if (note) {
+      try {
+        await request('resource_note', {
+          itemId: previous.itemId,
+          revisionId: previous.heads[0].revisionId,
+          baseRevisionId: previous.notes[0]?.revisionId ?? null,
+          payload: note,
+        });
+      } catch (e) {
+        state({ error: message(e) });
+        return;
+      }
+      if (!live.current) return;
+      if (noteDrafts.current.get(key) === note) noteDrafts.current.delete(key);
+    }
+    try {
+      await refresh(previous, true);
+      state();
+    } catch {
+      // Đã ghi thành công; thử lại chỉ được đọc, không được ghi trên base cũ.
+      state('retry');
+    }
   }
   async function resume(runId: string) {
     const n = ++seq.current;
@@ -508,8 +551,10 @@ export function Resources({ initial, openBook, exit }: Props) {
     }
   }
   useEffect(() => {
+    live.current = true;
     if (initial) void open(initial);
     return () => {
+      live.current = false;
       seq.current++;
     };
   }, [initial]);
@@ -812,6 +857,8 @@ export function Resources({ initial, openBook, exit }: Props) {
                 key={noteKey(detail)}
                 detail={detail}
                 noteDrafts={noteDrafts.current}
+                noteState={noteStates.get(noteKey(detail))}
+                saveNote={saveNote}
                 edit={startEditing}
                 openBook={openBook}
                 refresh={refresh}
