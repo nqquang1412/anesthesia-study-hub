@@ -4,15 +4,14 @@ import {
   Edit3,
   ExternalLink,
   FolderPlus,
-  Layers,
   PauseCircle,
   PlayCircle,
   Plus,
-  RotateCcw,
   Search,
   Trash2,
 } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import './clozeReview.css';
 import { isSingleKeyShortcut } from '../../lib/keyboard';
 import {
   ashApi,
@@ -46,7 +45,7 @@ type FlashcardTabMode = 'review' | 'browse';
 type CardStatusFilter = 'all' | 'active' | 'suspended';
 
 const DECK_COLOR_OPTIONS = [
-  { token: 'teal', label: 'Xanh ngọc', cssVar: 'var(--accent)' },
+  { token: 'teal', label: 'Xanh ngọc', cssVar: 'var(--deck-teal)' },
   { token: 'cobalt', label: 'Xanh lam', cssVar: 'var(--info)' },
   { token: 'emerald', label: 'Lục bảo', cssVar: 'var(--ok)' },
   { token: 'amber', label: 'Vàng hổ phách', cssVar: 'var(--warn)' },
@@ -660,7 +659,7 @@ export function FlashcardsView({
   );
 
   return (
-    <div className={mobileReview ? 'mobile-review' : 'mx-auto flex w-full max-w-6xl flex-col gap-4 p-4 pb-24 md:p-6 md:pb-8'}>
+    <div className={mobileReview ? 'flashcards-page mobile-review' : 'flashcards-page mx-auto flex w-full max-w-6xl flex-col gap-4 p-4 pb-24 md:p-6 md:pb-8'}>
       {mobileReview && (
         <div className="review-exit">
           <button type="button" className="ghost-btn" disabled={isSubmittingReview} onClick={() => setMode('browse')}>
@@ -671,61 +670,52 @@ export function FlashcardsView({
       )}
       <header
         aria-label="Thẻ ghi nhớ và quản lý bộ thẻ"
-        className="flex flex-col gap-3 rounded-xl border p-4"
-        style={{
-          borderColor: 'var(--border)',
-          backgroundColor: 'var(--bg-card)',
-        }}
+        className="flashcards-header flex flex-col gap-4"
       >
         <div className="flex flex-wrap items-center justify-between gap-4">
           <div className="flex flex-col gap-1">
-            <div className="flex items-center gap-2">
-              <Layers size={18} style={{ color: 'var(--accent)' }} aria-hidden="true" />
-              <h1
-                className="m-0 text-base font-semibold"
-                style={{ color: 'var(--text-primary)' }}
-              >
-                Thẻ ghi nhớ
-              </h1>
-            </div>
+            <h1>Thẻ ghi nhớ</h1>
             <div
-              className={`flex flex-wrap items-center gap-3 text-xs tabular-nums ${totalCardsCount === 0 ? 'hidden' : ''}`}
+              className={`flex flex-wrap items-center gap-3 text-sm tabular-nums ${totalCardsCount === 0 ? 'hidden' : ''}`}
               style={{ color: 'var(--text-secondary)' }}
             >
-              <span>Đến hạn: {displayDueCount}</span>
-              <span>Tổng thẻ: {totalCardsCount}</span>
+              <span>{selectedDeck ? 'Trong bộ' : 'Tổng thẻ'}: {deckTotal}</span>
               <span>Tạm hoãn: {suspendedCount}</span>
             </div>
           </div>
 
-          <div className={`flex flex-wrap items-center gap-2 ${totalCardsCount === 0 ? 'hidden' : ''}`}>
-            <button
-              type="button"
-              onClick={() => {
-                setConfirmDeleteCardId(null);
-                setMode('review');
-              }}
-              className={`ghost-btn min-h-12 md:h-9 md:min-h-9 ${mode === 'review' ? 'is-active' : ''}`}
-            >
-              <span>Ôn tập ({displayDueCount})</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => {
-                setConfirmDeleteCardId(null);
-                setMode('browse');
-              }}
-              className={`ghost-btn min-h-12 md:h-9 md:min-h-9 ${mode === 'browse' ? 'is-active' : ''}`}
-            >
-              <span>Quản lý thẻ ({deckTotal})</span>
-            </button>
+          <div className={`flashcards-modes flex flex-wrap items-center gap-2 ${totalCardsCount === 0 ? 'hidden' : ''}`}>
+            <div role="group" aria-label="Chế độ thẻ" className="flex flex-wrap gap-1">
+              <button
+                type="button"
+                aria-pressed={mode === 'review'}
+                onClick={() => {
+                  setConfirmDeleteCardId(null);
+                  setMode('review');
+                }}
+                className={`ghost-btn min-h-12 md:h-9 md:min-h-9 ${mode === 'review' ? 'is-active' : ''}`}
+              >
+                <span>Ôn tập ({displayDueCount})</span>
+              </button>
+              <button
+                type="button"
+                aria-pressed={mode === 'browse'}
+                onClick={() => {
+                  setConfirmDeleteCardId(null);
+                  setMode('browse');
+                }}
+                className={`ghost-btn min-h-12 md:h-9 md:min-h-9 ${mode === 'browse' ? 'is-active' : ''}`}
+              >
+                <span>Quản lý thẻ ({deckTotal})</span>
+              </button>
+            </div>
             <button
               type="button"
               onClick={() => {
                 setEditingCard(null);
                 setIsEditorOpen(true);
               }}
-              className="primary-btn min-h-12 px-4 md:h-9 md:min-h-9"
+              className={mode === 'review' && activeReviewItem ? 'ghost-btn' : 'primary-btn'}
             >
               <Plus size={15} aria-hidden="true" />
               <span>Tạo thẻ mới</span>
@@ -737,9 +727,10 @@ export function FlashcardsView({
           className={`flex flex-wrap items-center justify-between gap-2 border-t pt-3 ${totalCardsCount === 0 && decks.length <= 1 && !deckFormMode ? 'hidden' : ''}`}
           style={{ borderColor: 'var(--border)' }}
         >
-          <div className="flex flex-wrap items-center gap-2">
+          <div className="flashcards-decks flex flex-wrap items-center gap-2" role="group" aria-label="Chọn bộ thẻ">
             <button
               type="button"
+              aria-pressed={selectedDeckId === null}
               onClick={() => handleSelectDeck(null)}
               className={`ghost-btn min-h-12 tabular-nums md:h-8 md:min-h-8 ${selectedDeckId === null ? 'is-active' : ''}`}
             >
@@ -750,6 +741,7 @@ export function FlashcardsView({
               <button
                 key={deck.id}
                 type="button"
+                aria-pressed={selectedDeckId === deck.id}
                 onClick={() => handleSelectDeck(deck.id)}
                 className={`ghost-btn min-h-12 tabular-nums md:h-8 md:min-h-8 ${selectedDeckId === deck.id ? 'is-active' : ''}`}
               >
@@ -759,7 +751,7 @@ export function FlashcardsView({
                   style={{ backgroundColor: resolveDeckColorVar(deck.colorToken) }}
                 />
                 <span>{deck.name}</span>
-                <span className="font-mono text-[11px]" style={{ color: 'var(--text-muted)' }}>
+                <span className="font-mono text-xs" style={{ color: 'var(--text-muted)' }}>
                   {deck.cardCount}
                 </span>
               </button>
@@ -925,6 +917,7 @@ export function FlashcardsView({
 
       {isLoading ? (
         <div
+          role="status"
           className="rounded-xl border p-8 text-center text-sm"
           style={{
             borderColor: 'var(--border)',
@@ -952,19 +945,11 @@ export function FlashcardsView({
           ) : isDesktop ? (
             <section
               aria-label="Phiên ôn tập thẻ FSRS-5"
-              className="mx-auto flex w-full max-w-3xl flex-col gap-4"
+              className="cloze-session mx-auto flex w-full max-w-3xl flex-col gap-4"
             >
-              <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+              <div className="cloze-status flex flex-wrap items-center justify-between gap-2">
                 <div className="flex flex-wrap items-center gap-2">
-                  <span
-                    className="rounded-md px-2 py-0.5 font-medium"
-                    style={{
-                      backgroundColor: 'var(--accent-soft)',
-                      color: 'var(--accent)',
-                    }}
-                  >
-                    {activeReviewItem.card.deckName}
-                  </span>
+                  <span className="font-semibold">{activeReviewItem.card.deckName}</span>
                   <span style={{ color: 'var(--text-muted)' }}>
                     {describeCardStateVi(activeReviewItem.srs.state)} ·{' '}
                     {activeReviewItem.srs.reps} lượt ôn
@@ -981,21 +966,25 @@ export function FlashcardsView({
               </div>
 
               <div
-                role="button"
+                role="group"
+                aria-label={isRevealed ? 'Đã hiện đáp án. Chọn mức độ nhớ' : 'Thẻ ôn tập. Nhấn Enter hoặc Space để lật thẻ'}
+                aria-keyshortcuts="Enter Space"
                 tabIndex={0}
-                onClick={() => setIsRevealed((prev) => !prev)}
+                onClick={() => {
+                  if (!isSubmittingReview) setIsRevealed((prev) => !prev);
+                }}
                 onKeyDown={(e) => {
-                  if (e.nativeEvent.isComposing || e.keyCode === 229) {
-                    return;
-                  }
-                  if (e.key === 'Enter') {
+                  // Keep native activation of the separate source actions.
+                  if (e.target !== e.currentTarget || e.defaultPrevented || e.repeat || isSubmittingReview) return;
+                  if (isSingleKeyShortcut(e.nativeEvent, 'Enter', e.currentTarget,
+                    windowComposingRef.current || inputComposingRef.current)) {
                     e.preventDefault();
                     setIsRevealed((prev) => !prev);
                   }
                 }}
-                className="cloze-card"
+                className="cloze-card ash-paper-surface"
               >
-                <div className="flex flex-col gap-4">
+                <div className="cloze-content reading-copy flex flex-col gap-4" aria-live="polite" aria-atomic="true">
                   {activeReviewItem.card.cardType === 'cloze' ? (
                     <div
                       className="text-lg leading-8 font-normal"
@@ -1033,12 +1022,7 @@ export function FlashcardsView({
 
                   {isRevealed && activeReviewItem.card.extraNote && (
                     <p
-                      className="m-0 rounded-lg border px-3 py-2 text-xs leading-5"
-                      style={{
-                        borderColor: 'var(--border)',
-                        backgroundColor: 'var(--bg-page)',
-                        color: 'var(--text-secondary)',
-                      }}
+                      className="cloze-note"
                     >
                       {activeReviewItem.card.extraNote}
                     </p>
@@ -1065,17 +1049,14 @@ export function FlashcardsView({
                   )}
                 </div>
 
-                <div className="flex flex-wrap items-center justify-between gap-2 pt-2">
-                  <span
-                    className="inline-flex items-center gap-2 text-xs"
-                    style={{ color: 'var(--text-muted)' }}
-                  >
-                    <RotateCcw size={13} aria-hidden="true" />
-                    <span>Nhấn</span>
-                    <span className="keycap">Space</span>
-                    <span>hoặc chạm thẻ để {isRevealed ? 'ẩn' : 'lật'} đáp án</span>
+                <div className="cloze-footer">
+                  <span role="status">
+                    {isSubmittingReview
+                      ? 'Đang lưu kết quả…'
+                      : isRevealed
+                        ? 'Chọn mức độ nhớ để lên lịch ôn.'
+                        : 'Bấm vào thẻ hoặc nhấn Space để lật.'}
                   </span>
-
                   <div className="flex flex-wrap items-center gap-2">
                     {activeReviewItem.card.sourceQuestionId !== null &&
                       onJumpToQuestion && (
@@ -1122,9 +1103,7 @@ export function FlashcardsView({
                   className="primary-btn min-h-12 w-full justify-center"
                 >
                   <span>Hiện đáp án</span>
-                  <span className="font-mono text-xs" style={{ color: 'inherit', opacity: 0.72 }}>
-                    (Space)
-                  </span>
+                  <kbd>Space</kbd>
                 </button>
               ) : (
                 <div className="fsrs-row" role="group" aria-label="Chấm mức độ nhớ FSRS-5">
@@ -1141,6 +1120,7 @@ export function FlashcardsView({
                         onClick={() =>
                           void handleSubmitReview(activeReviewItem.card.id, item.rating)
                         }
+                        aria-keyshortcuts={String(item.rating)}
                         className="rate-btn min-h-12 disabled:opacity-50"
                       >
                         <span className="inline-flex items-center gap-1.5">
@@ -1148,7 +1128,7 @@ export function FlashcardsView({
                           <span>{item.label}</span>
                         </span>
                         <span
-                          className="font-mono text-[11px] tabular-nums"
+                          className="font-mono text-xs tabular-nums"
                           style={{ color: 'var(--text-muted)' }}
                         >
                           {intervalLabel}
@@ -1175,7 +1155,7 @@ export function FlashcardsView({
           )
         ) : (
           <div
-            className="flex flex-col items-center gap-3 rounded-xl border p-8 text-center"
+            className="cloze-empty flex flex-col items-center gap-3 rounded-xl border p-8 text-center"
             style={{
               borderColor: 'var(--border)',
               backgroundColor: 'var(--bg-card)',
@@ -1210,7 +1190,7 @@ export function FlashcardsView({
           </div>
         )
       ) : (
-        <section aria-label="Danh sách thẻ ghi nhớ" className="flex flex-col gap-3">
+        <section aria-label="Danh sách thẻ ghi nhớ" className="flashcards-list flex flex-col gap-3">
           <div
             className="flex flex-wrap items-center justify-between gap-3 rounded-xl border p-3"
             style={{
@@ -1240,12 +1220,12 @@ export function FlashcardsView({
                 onCompositionEnd={() => {
                   inputComposingRef.current = false;
                 }}
-                placeholder="Tìm nội dung mặt trước, Cloze, ghi chú..."
+                placeholder="Tìm nội dung thẻ, ghi chú"
                 className="field-input min-h-12 pl-9 md:min-h-9"
               />
             </label>
 
-            <div className="flex items-center gap-2" role="group" aria-label="Lọc trạng thái thẻ">
+            <div className="flex flex-wrap items-center gap-2" role="group" aria-label="Lọc trạng thái thẻ">
               {(
                 [
                   { id: 'all', label: 'Tất cả' },
@@ -1256,6 +1236,7 @@ export function FlashcardsView({
                 <button
                   key={opt.id}
                   type="button"
+                  aria-pressed={statusFilter === opt.id}
                   onClick={() => setStatusFilter(opt.id)}
                   className={`ghost-btn min-h-12 md:h-9 md:min-h-9 ${statusFilter === opt.id ? 'is-active' : ''}`}
                 >
@@ -1267,14 +1248,26 @@ export function FlashcardsView({
 
           {filteredCards.length === 0 ? (
             <div
-              className="rounded-xl border p-8 text-center text-xs"
+              className="rounded-xl border p-8 text-center text-sm"
               style={{
                 borderColor: 'var(--border)',
                 backgroundColor: 'var(--bg-card)',
                 color: 'var(--text-muted)',
               }}
             >
-              Không tìm thấy thẻ nào khớp bộ lọc hiện tại.
+              <p>Không tìm thấy thẻ nào khớp bộ lọc hiện tại.</p>
+              {(statusFilter !== 'all' || searchQuery) && (
+                <button
+                  type="button"
+                  className="ghost-btn mt-3"
+                  onClick={() => {
+                    setSearchQuery('');
+                    setStatusFilter('all');
+                  }}
+                >
+                  Xóa bộ lọc
+                </button>
+              )}
             </div>
           ) : (
             <div className="flex flex-col gap-3">
@@ -1290,134 +1283,33 @@ export function FlashcardsView({
                       backgroundColor: 'var(--bg-card)',
                     }}
                   >
-                    <div className="flex flex-wrap items-center justify-between gap-2">
-                      <div className="flex flex-wrap items-center gap-2 text-xs">
+                    <div className="flex flex-wrap items-center gap-2 text-xs">
+                      <span
+                        className="rounded-md px-2 py-0.5 font-medium"
+                        style={{
+                          backgroundColor: 'var(--accent-soft)',
+                          color: 'var(--accent)',
+                        }}
+                      >
+                        {card.deckName}
+                      </span>
+                      <span style={{ color: 'var(--text-muted)' }}>
+                        {card.cardType === 'cloze' ? 'Cloze' : 'Thẻ cơ bản'}
+                      </span>
+                      {card.isSuspended && (
                         <span
                           className="rounded-md px-2 py-0.5 font-medium"
                           style={{
-                            backgroundColor: 'var(--accent-soft)',
-                            color: 'var(--accent)',
+                            backgroundColor: 'var(--warn-soft)',
+                            color: 'var(--warn)',
                           }}
                         >
-                          {card.deckName}
+                          Đang tạm hoãn
                         </span>
-                        <span style={{ color: 'var(--text-muted)' }}>
-                          {card.cardType === 'cloze' ? 'Cloze' : 'Thẻ cơ bản'}
-                        </span>
-                        {card.isSuspended && (
-                          <span
-                            className="rounded-md px-2 py-0.5 font-medium"
-                            style={{
-                              backgroundColor: 'var(--warn-soft)',
-                              color: 'var(--warn)',
-                            }}
-                          >
-                            Đang tạm hoãn
-                          </span>
-                        )}
-                      </div>
-
-                      <div className="flex flex-wrap items-center gap-2">
-                        {card.sourceQuestionId !== null && onJumpToQuestion && (
-                          <button
-                            type="button"
-                            onClick={() => onJumpToQuestion(card.sourceQuestionId!)}
-                            className="ghost-btn min-h-12 text-xs md:h-8 md:min-h-8"
-                          >
-                            <ExternalLink size={12} aria-hidden="true" />
-                            <span>Mở câu hỏi nguồn</span>
-                          </button>
-                        )}
-                        {card.bookId !== null && card.pageIndex !== null && onJumpToLibrary && (
-                          <button
-                            type="button"
-                            onClick={() =>
-                              onJumpToLibrary(
-                                card.bookId!,
-                                card.pageIndex!,
-                                card.sourceHighlightId,
-                              )
-                            }
-                            className="ghost-btn min-h-12 text-xs md:h-8 md:min-h-8"
-                          >
-                            <BookOpen size={12} aria-hidden="true" />
-                            <span>Mở trang PDF nguồn</span>
-                          </button>
-                        )}
-                        {station(card.sourceRef) ? (
-                          <button className="ghost-btn min-h-12" onClick={() => onOpenStation?.(station(card.sourceRef)!)}>Mở trạm</button>
-                        ) : <>
-                        <button
-                          type="button"
-                          aria-label={`Sửa thẻ ${card.id}`}
-                          onClick={() => {
-                            if (isImage(card.sourceRef)) { setImageEdit(card.id); return; }
-                            setEditingCard(card);
-                            setIsEditorOpen(true);
-                          }}
-                          className="ghost-btn min-h-12 text-xs md:h-8 md:min-h-8"
-                        >
-                          <Edit3 size={12} aria-hidden="true" />
-                          <span>Sửa</span>
-                        </button>
-                        <button
-                          type="button"
-                          aria-label={`${card.isSuspended ? 'Kích hoạt lại' : 'Tạm hoãn'} thẻ ${card.id}`}
-                          onClick={() => void handleToggleSuspendCard(card)}
-                          className="ghost-btn min-h-12 text-xs md:h-8 md:min-h-8"
-                        >
-                          {card.isSuspended ? (
-                            <>
-                              <PlayCircle size={12} aria-hidden="true" />
-                              <span>Kích hoạt lại</span>
-                            </>
-                          ) : (
-                            <>
-                              <PauseCircle size={12} aria-hidden="true" />
-                              <span>Tạm hoãn</span>
-                            </>
-                          )}
-                        </button>
-                        {confirmDeleteCardId === card.id ? (
-                          <div className="flex items-center gap-1.5">
-                            <button
-                              type="button"
-                              aria-label={`Xác nhận xóa thẻ ${card.id}`}
-                              onClick={() => void handleDeleteCard(card.id)}
-                              className="ghost-btn min-h-12 text-xs md:h-8 md:min-h-8"
-                              style={{
-                                backgroundColor: 'var(--danger-soft)',
-                                borderColor: 'var(--danger)',
-                                color: 'var(--danger)',
-                              }}
-                            >
-                              <Trash2 size={12} aria-hidden="true" />
-                              <span>Xác nhận xóa</span>
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => setConfirmDeleteCardId(null)}
-                              className="ghost-btn min-h-12 text-xs md:h-8 md:min-h-8"
-                            >
-                              <span>Hủy</span>
-                            </button>
-                          </div>
-                        ) : (
-                          <button
-                            type="button"
-                            aria-label={`Xóa thẻ ${card.id}`}
-                            onClick={() => setConfirmDeleteCardId(card.id)}
-                            className="ghost-btn min-h-12 text-xs md:h-8 md:min-h-8"
-                          >
-                            <Trash2 size={12} aria-hidden="true" />
-                            <span>Xóa</span>
-                          </button>
-                        )}
-                        </>}
-                      </div>
+                      )}
                     </div>
 
-                    <div className="flex flex-col gap-2 text-sm">
+                    <div className="reading-copy flex flex-col gap-2 text-base">
                       {card.cardType === 'cloze' ? (
                         <div style={{ color: 'var(--text-primary)' }}>
                           <ClozeContentText
@@ -1459,6 +1351,104 @@ export function FlashcardsView({
                           })}
                         </div>
                       )}
+                    </div>
+                    <div className="flashcards-actions flex flex-wrap items-center gap-2">
+                      {card.sourceQuestionId !== null && onJumpToQuestion && (
+                        <button
+                          type="button"
+                          onClick={() => onJumpToQuestion(card.sourceQuestionId!)}
+                          className="ghost-btn min-h-12 text-xs md:h-8 md:min-h-8"
+                        >
+                          <ExternalLink size={12} aria-hidden="true" />
+                          <span>Mở câu hỏi nguồn</span>
+                        </button>
+                      )}
+                      {card.bookId !== null && card.pageIndex !== null && onJumpToLibrary && (
+                        <button
+                          type="button"
+                          onClick={() =>
+                            onJumpToLibrary(
+                              card.bookId!,
+                              card.pageIndex!,
+                              card.sourceHighlightId,
+                            )
+                          }
+                          className="ghost-btn min-h-12 text-xs md:h-8 md:min-h-8"
+                        >
+                          <BookOpen size={12} aria-hidden="true" />
+                          <span>Mở trang PDF nguồn</span>
+                        </button>
+                      )}
+                      {station(card.sourceRef) ? (
+                        <button className="ghost-btn min-h-12" onClick={() => onOpenStation?.(station(card.sourceRef)!)}>Mở trạm</button>
+                      ) : <>
+                      <button
+                        type="button"
+                        aria-label={`Sửa thẻ ${card.id}`}
+                        onClick={() => {
+                          if (isImage(card.sourceRef)) { setImageEdit(card.id); return; }
+                          setEditingCard(card);
+                          setIsEditorOpen(true);
+                        }}
+                        className="ghost-btn min-h-12 text-xs md:h-8 md:min-h-8"
+                      >
+                        <Edit3 size={12} aria-hidden="true" />
+                        <span>Sửa</span>
+                      </button>
+                      <button
+                        type="button"
+                        aria-label={`${card.isSuspended ? 'Kích hoạt lại' : 'Tạm hoãn'} thẻ ${card.id}`}
+                        onClick={() => void handleToggleSuspendCard(card)}
+                        className="ghost-btn min-h-12 text-xs md:h-8 md:min-h-8"
+                      >
+                        {card.isSuspended ? (
+                          <>
+                            <PlayCircle size={12} aria-hidden="true" />
+                            <span>Kích hoạt lại</span>
+                          </>
+                        ) : (
+                          <>
+                            <PauseCircle size={12} aria-hidden="true" />
+                            <span>Tạm hoãn</span>
+                          </>
+                        )}
+                      </button>
+                      {confirmDeleteCardId === card.id ? (
+                        <div className="flex items-center gap-1.5">
+                          <button
+                            type="button"
+                            aria-label={`Xác nhận xóa thẻ ${card.id}`}
+                            onClick={() => void handleDeleteCard(card.id)}
+                            className="ghost-btn min-h-12 text-xs md:h-8 md:min-h-8"
+                            style={{
+                              backgroundColor: 'var(--danger-soft)',
+                              borderColor: 'var(--danger)',
+                              color: 'var(--danger)',
+                            }}
+                          >
+                            <Trash2 size={12} aria-hidden="true" />
+                            <span>Xác nhận xóa</span>
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setConfirmDeleteCardId(null)}
+                            className="ghost-btn min-h-12 text-xs md:h-8 md:min-h-8"
+                          >
+                            <span>Hủy</span>
+                          </button>
+                        </div>
+                      ) : (
+                        <button
+                          type="button"
+                          aria-label={`Xóa thẻ ${card.id}`}
+                          onClick={() => setConfirmDeleteCardId(card.id)}
+                          className="ghost-btn min-h-12 text-xs md:h-8 md:min-h-8"
+                        >
+                          <Trash2 size={12} aria-hidden="true" />
+                          <span>Xóa</span>
+                        </button>
+                      )}
+                      </>}
                     </div>
                   </article>
                 );
