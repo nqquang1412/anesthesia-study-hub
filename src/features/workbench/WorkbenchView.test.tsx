@@ -680,6 +680,104 @@ describe('Kiểm tra trước khi nộp', () => {
   });
 });
 
+// jsdom dispatches keydown but does not synthesize a button click for Enter.
+async function keyAtFocus(key: string, init: KeyboardEventInit = {}) {
+  const event = new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true, ...init });
+  await act(async () => { document.activeElement!.dispatchEvent(event); });
+  return event.defaultPrevented;
+}
+
+describe('Enter và tiêu điểm trên các lựa chọn', () => {
+  async function open(mode: 'tutor' | 'exam' = 'tutor') {
+    const state = makeTutorState(false);
+    state.session.mode = mode;
+    mockedApi.studyGetSessionState.mockResolvedValue(state);
+    mockedApi.studySubmitTutorItem.mockResolvedValue(makeTutorState(true));
+    await act(async () => root!.render(<WorkbenchView initialSessionId={state.session.id} />));
+    const options = container!.querySelectorAll<HTMLButtonElement>('.option-btn');
+    options[0].focus();
+    await act(async () => options[0].click());
+    return options;
+  }
+
+  it('Tab từ A sang B: Enter đầu chọn B, Enter tiếp theo mới nộp B', async () => {
+    const [, b] = await open();
+    b.focus();
+    expect(await keyAtFocus('Enter')).toBe(false);
+    expect(mockedApi.studySubmitTutorItem).not.toHaveBeenCalled();
+    await act(async () => b.click());
+    expect(b.getAttribute('aria-pressed')).toBe('true');
+    expect(await keyAtFocus('Enter')).toBe(true);
+    expect(mockedApi.studySubmitTutorItem).toHaveBeenCalledExactlyOnceWith(
+      'sess-tutor-1', 1, 2, expect.any(Number),
+    );
+  });
+
+  it.each(['tutor', 'exam'] as const)('%s: đổi lựa chọn bằng phím số không để tiêu điểm ở A', async (mode) => {
+    const [, b] = await open(mode);
+    expect(await keyAtFocus('2')).toBe(true);
+    expect(document.activeElement).toBe(b);
+    expect(b.getAttribute('aria-pressed')).toBe('true');
+    expect(await keyAtFocus('Enter')).toBe(mode === 'tutor');
+    if (mode === 'tutor') {
+      expect(mockedApi.studySubmitTutorItem).toHaveBeenCalledExactlyOnceWith(
+        'sess-tutor-1', 1, 2, expect.any(Number),
+      );
+    } else {
+      expect(mockedApi.studySubmitTutorItem).not.toHaveBeenCalled();
+      expect(mockedApi.studyFinishOrAbandonSession).not.toHaveBeenCalled();
+    }
+  });
+
+  it.each([
+    { top: 120, height: 50, delta: 0 },
+    { top: 80, height: 50, delta: -26 },
+    { top: 550, height: 50, delta: 106 },
+    { top: 350, height: 650, delta: 244 },
+  ])('phím số cuộn tối thiểu trong khung khi đáp án ở $top, cao $height', async ({ top, height, delta }) => {
+    const [, b] = await open();
+    const pane = b.closest<HTMLElement>('.desk-pane')!;
+    pane.scrollTop = 100;
+    pane.getBoundingClientRect = () => new DOMRect(0, 100, 360, 400);
+    b.getBoundingClientRect = () => new DOMRect(0, top, 320, height);
+    await keyAtFocus('2');
+    expect(document.activeElement).toBe(b);
+    expect(pane.scrollTop).toBe(100 + delta);
+    expect(mockedApi.studySubmitTutorItem).not.toHaveBeenCalled();
+  });
+
+  it('không lấy tiêu điểm của nút gắn cờ và không can thiệp Enter trên nút này', async () => {
+    const [, b] = await open();
+    const flag = container!.querySelector<HTMLButtonElement>('button[title="Gắn cờ"]')!;
+    flag.focus();
+    await keyAtFocus('2');
+    expect(b.getAttribute('aria-pressed')).toBe('true');
+    expect(document.activeElement).toBe(flag);
+    expect(await keyAtFocus('Enter')).toBe(false);
+    expect(mockedApi.studySubmitTutorItem).not.toHaveBeenCalled();
+  });
+
+  it('giữ Enter trên lựa chọn không kích hoạt lại nút khi phím lặp', async () => {
+    await open();
+    expect(await keyAtFocus('Enter', { repeat: true })).toBe(true);
+    expect(await keyAtFocus('Enter', { repeat: true, isComposing: true })).toBe(false);
+    expect(await keyAtFocus('Enter', { repeat: true, ctrlKey: true })).toBe(false);
+    expect(mockedApi.studySubmitTutorItem).not.toHaveBeenCalled();
+    expect(mockedApi.studyUpdateItemDraft).toHaveBeenCalledTimes(1);
+  });
+
+  it('bộ gõ, phím bổ trợ và phím giữ không đổi tiêu điểm hay nộp bài', async () => {
+    const [a] = await open();
+    for (const init of [{ isComposing: true }, { keyCode: 229 }, { ctrlKey: true }, { repeat: true }]) {
+      await keyAtFocus('2', init);
+      await keyAtFocus('Enter', init);
+    }
+    expect(document.activeElement).toBe(a);
+    expect(a.getAttribute('aria-pressed')).toBe('true');
+    expect(mockedApi.studySubmitTutorItem).not.toHaveBeenCalled();
+  });
+});
+
 describe('Duyệt nhanh QBank: chuyển câu khi IPC chậm', () => {
   const rows = [101, 102, 103].map((questionId) => ({
     questionId, externalId: 'QA-' + questionId, moduleName: 'QA', lessonName: 'Mẫu',
@@ -719,6 +817,30 @@ describe('Duyệt nhanh QBank: chuyển câu khi IPC chậm', () => {
   beforeEach(() => {
     mockedApi.qbankListPreviewQuestions.mockResolvedValue(rows);
     mockedApi.qbankGetPreviewQuestion.mockImplementation(async (id) => question(id));
+  });
+
+  it.each([false, true])('Enter khi focus ở B chưa chọn không mở đáp án (đã chọn A: %s)', async (picked) => {
+    await render(101);
+    const [a, b] = options();
+    if (picked) await act(async () => a.click());
+    b.focus();
+    expect(await keyAtFocus('Enter')).toBe(false);
+    expect(b.disabled).toBe(false);
+    await act(async () => b.click());
+    expect(await keyAtFocus('Enter')).toBe(true);
+    expect(b.disabled).toBe(true);
+    expect(b.getAttribute('aria-pressed')).toBe('true');
+  });
+
+  it('phím số chuyển tiêu điểm giữa các đáp án, Enter kiểm tra đúng lựa chọn', async () => {
+    await render(101);
+    const [a, b] = options();
+    a.focus();
+    await keyAtFocus('2');
+    expect(document.activeElement).toBe(b);
+    expect(await keyAtFocus('Enter')).toBe(true);
+    expect(b.getAttribute('aria-pressed')).toBe('true');
+    expect(b.disabled).toBe(true);
   });
 
   it.each([1440, 780, 390])('ẩn câu trước và khóa thao tác khi chờ câu mới ở %i px', async (width) => {
