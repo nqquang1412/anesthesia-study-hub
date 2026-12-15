@@ -218,6 +218,7 @@ export function WorkbenchQuestionPane({
       <div className="split-host min-h-0 flex-1" ref={splitHostRef}>
         <section
           className="desk-pane"
+          tabIndex={-1}
           style={{
             width: deskWidth ?? '100%',
             order: showDesktopSplit && splitSwapped ? 3 : 1,

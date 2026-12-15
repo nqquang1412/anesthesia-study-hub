@@ -1786,7 +1786,7 @@ describe('Cài đặt: kết quả nhập độc lập với thống kê QBank',
     await clickButton('#settings-tab-sync');
     await clickButton('[aria-controls="settings-sync-backup"]');
     mockedApi.backupRestoreZipDialog.mockResolvedValueOnce({
-      restoredFiles: 1, schemaVersion: 1, includesPdfs: false,
+      restoredFiles: 1, schemaVersion: 1, restoredPdfs: 0,
     });
     mockedApi.qbankGetStats.mockRejectedValueOnce('Lỗi đọc dữ liệu đã khôi phục');
     await clickButton('[data-testid="backup-restore-dialog-btn"]');

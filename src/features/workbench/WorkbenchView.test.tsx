@@ -687,6 +687,75 @@ async function keyAtFocus(key: string, init: KeyboardEventInit = {}) {
   return event.defaultPrevented;
 }
 
+describe('Đóng PDF của trích dẫn', () => {
+  const sources = () => container!.querySelectorAll<HTMLButtonElement>('.citation-card-btn');
+  const close = () => container!.querySelector<HTMLButtonElement>('.split-head [data-initial-focus]')!;
+  const pause = () => container!.querySelector<HTMLButtonElement>('[title="Tạm dừng"]')!;
+  async function open(width = 1440) {
+    setViewportWidth(width);
+    const state = makeTutorState(true);
+    state.activeItem.referenceSource = 'Nguồn A; Nguồn B; Nguồn B';
+    mockedApi.studyGetSessionState.mockResolvedValue(state);
+    await act(async () => root!.render(<WorkbenchView initialSessionId={state.session.id} />));
+    const source = sources()[2];
+    await act(async () => source.click());
+    return source;
+  }
+
+  it.each([780, 1440])('trả đúng nút kể cả khi trùng tên và dựng lại lời giải (%i px)', async width => {
+    const source = await open(width);
+    expect(source.isConnected).toBe(width === 780);
+    close().focus();
+    await act(async () => close().click());
+    expect(document.activeElement === sources()[2]).toBe(true);
+    expect(mockedApi.libraryOpenBook).toHaveBeenCalledTimes(1);
+    expect(mockedApi.libraryCloseBook).toHaveBeenCalledTimes(1);
+    expect(mockedApi.studySubmitTutorItem).not.toHaveBeenCalled();
+    expect(mockedApi.studyGetSessionState).toHaveBeenCalledTimes(1);
+  });
+
+  it('Ctrl+\\ trả tiêu điểm một lần, không áp dụng lại khi mở PDF từ thanh công cụ', async () => {
+    await open();
+    close().focus();
+    await keyAtFocus('\\', { ctrlKey: true });
+    expect(document.activeElement === sources()[2]).toBe(true);
+    await keyAtFocus('\\', { ctrlKey: true });
+    close().focus();
+    await act(async () => close().click());
+    expect(document.activeElement === sources()[2]).toBe(false);
+  });
+
+  it('Ctrl+\\ không lấy tiêu điểm từ điều khiển khác', async () => {
+    await open();
+    pause().focus();
+    await keyAtFocus('\\', { ctrlKey: true });
+    expect(container!.querySelector('.split-pane')).toBeNull();
+    expect(document.activeElement === pause()).toBe(true);
+  });
+
+  it.each(['đóng khung', 'chuyển câu', 'chuyển tiêu điểm'])('không mở lại sau khi %s lúc đang tra nguồn', async action => {
+    let finish!: () => void;
+    mockedApi.knowledgeResolveCitation.mockImplementationOnce(() => new Promise(resolve => {
+      finish = () => resolve({
+        bookId: BOOK_MILLER.id, bookTitle: BOOK_MILLER.title, pageIndex: 16, printedPage: '15', confidence: 'exact',
+      });
+    }));
+    await open();
+    if (action === 'chuyển câu') {
+      mockedApi.studyGetSessionState.mockResolvedValueOnce(makeTutorState(false, 2));
+      await act(async () => container!.querySelectorAll<HTMLButtonElement>('.q-nav-item')[1].click());
+    } else if (action === 'đóng khung') {
+      await act(async () => close().click());
+    } else {
+      pause().focus();
+    }
+    await act(async () => finish());
+    expect(mockedApi.libraryOpenBook).not.toHaveBeenCalled();
+    expect(container!.querySelector('.citation-card-btn[aria-busy]')).toBeNull();
+    if (action === 'chuyển tiêu điểm') expect(document.activeElement === pause()).toBe(true);
+  });
+});
+
 describe('Enter và tiêu điểm trên các lựa chọn', () => {
   async function open(mode: 'tutor' | 'exam' = 'tutor') {
     const state = makeTutorState(false);
