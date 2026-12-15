@@ -1,6 +1,6 @@
 ---
 name: ash-pr-review
-description: Perform an independent, read-only code and security review of a Pull Request or branch diff against main in anesthesia-study-hub-rs. Use before moving a PR to PO Acceptance or after new commits are pushed to a PR.
+description: Independently review each current Dots PR head before lead approval. Require PO approval only for reserved changes.
 ---
 
 # Quy trình Đánh giá Độc lập Pull Request (`anesthesia-study-hub-rs`)
