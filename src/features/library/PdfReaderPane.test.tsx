@@ -236,6 +236,88 @@ describe('PdfReaderPane', () => {
     expect(raster(6)).toBeTruthy();
   });
 
+  it('cho phép Tab vào chính vùng cuộn và đọc tên tài liệu', async () => {
+    await act(async () => { root!.render(<PdfReaderPane book={TEST_BOOK} />); });
+    const viewport = container!.querySelector<HTMLElement>('.ash-paper-surface')!;
+    expect(viewport.getAttribute('role')).toBe('region');
+    expect(viewport.getAttribute('aria-label')).toBe(`Nội dung PDF: ${TEST_BOOK.title}`);
+    expect(viewport.tabIndex).toBe(0);
+    viewport.focus();
+    expect(document.activeElement).toBe(viewport);
+  });
+
+  it.each(['Escape', 'Đóng'])('trả tiêu điểm về Tìm sau %s, không tìm lại hay đổi vị trí', async (action) => {
+    await act(async () => { root!.render(<PdfReaderPane book={TEST_BOOK} />); });
+    await act(async () => {
+      window.dispatchEvent(new KeyboardEvent('keydown', { key: 'f', ctrlKey: true }));
+    });
+    const input = container!.querySelector<HTMLInputElement>('[data-testid="pdf-search-input"]')!;
+    input.focus();
+    const query = action === 'Escape' ? 'không có' : 'Propofol';
+    if (action === 'Escape') {
+      mockedApi.librarySearchBookBatch.mockResolvedValueOnce({
+        query, scannedPages: 10, nextPageIndex: null, done: true, cancelled: false, hits: [],
+      });
+    }
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(input, query);
+      input.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    await act(async () => {
+      input.form!.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+    });
+    expect(container!.textContent).toContain(action === 'Escape' ? '0 kết quả' : '1 / 1');
+    const viewport = container!.querySelector<HTMLElement>('.ash-paper-surface')!;
+    const offset = viewport.scrollTop;
+    await act(async () => {
+      if (action === 'Escape') {
+        input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
+      } else {
+        const close = container!.querySelector<HTMLButtonElement>('[aria-label="Đóng thanh tìm kiếm"]')!;
+        close.focus();
+        close.click();
+      }
+    });
+    expect(input.isConnected).toBe(false);
+    expect(document.activeElement).toBe(container!.querySelector('[data-testid="pdf-search-toggle"]'));
+    expect(viewport.scrollTop).toBe(offset);
+    expect(mockedApi.libraryBeginBookSearch).toHaveBeenCalledTimes(1);
+    expect(mockedApi.libraryCancelBookSearch).toHaveBeenCalledTimes(1);
+  });
+
+  it('trả tiêu điểm về nội dung khi Tìm nằm trong menu đã đóng', async () => {
+    const measure = vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 0, 360, 48));
+    try {
+      await act(async () => { root!.render(<PdfReaderPane book={TEST_BOOK} />); });
+      const trigger = container!.querySelector('[data-testid="pdf-search-toggle"]')!;
+      expect(trigger.closest('dialog:not([open])')).not.toBeNull();
+      await act(async () => {
+        window.dispatchEvent(new KeyboardEvent('keydown', { key: 'f', ctrlKey: true }));
+      });
+      const input = container!.querySelector<HTMLInputElement>('[data-testid="pdf-search-input"]')!;
+      input.focus();
+      await act(async () => {
+        input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
+      });
+      expect(document.activeElement).toBe(container!.querySelector('.ash-paper-surface'));
+    } finally {
+      measure.mockRestore();
+    }
+  });
+
+  it('không kéo tiêu điểm về trình đọc khi người dùng đã chuyển đi', async () => {
+    await act(async () => { root!.render(<><PdfReaderPane book={TEST_BOOK} /><button id="outside">Khác</button></>); });
+    const toggle = container!.querySelector<HTMLButtonElement>('[data-testid="pdf-search-toggle"]')!;
+    await act(async () => { toggle.click(); });
+    const outside = container!.querySelector<HTMLButtonElement>('#outside')!;
+    outside.focus();
+    await act(async () => {
+      outside.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
+    });
+    expect(container!.querySelector('[data-testid="pdf-search-input"]')).toBeNull();
+    expect(document.activeElement).toBe(outside);
+  });
+
   it('opens_ctrl_f_search_guards_ime_composition_and_runs_batched_wrap_around_search', async () => {
     await act(async () => {
       root!.render(<PdfReaderPane book={TEST_BOOK} jumpToPage={5} />);

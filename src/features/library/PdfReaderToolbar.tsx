@@ -13,7 +13,7 @@ import {
   ZoomIn,
   ZoomOut,
 } from 'lucide-react';
-import type { FormEvent, KeyboardEvent as ReactKeyboardEvent, MutableRefObject, ReactNode } from 'react';
+import type { FormEvent, KeyboardEvent as ReactKeyboardEvent, MutableRefObject, ReactNode, Ref } from 'react';
 import type { LibraryBookmark, PdfPageMetrics } from '../../lib/tauriApi';
 import { QUAD_TILE_THRESHOLD_PERMILLE } from './PdfPageCanvas';
 
@@ -59,6 +59,7 @@ export interface PdfReaderToolbarProps {
   isSavingBookmark: boolean;
   currentPageBookmark: LibraryBookmark | null;
   searchOpen: boolean;
+  searchToggleRef: Ref<HTMLButtonElement>;
   bookmarkPopoverOpen: boolean;
   bookmarkLabelInput: string;
   composingRef: MutableRefObject<boolean>;
@@ -96,6 +97,7 @@ export function PdfReaderToolbar({
   isSavingBookmark,
   currentPageBookmark,
   searchOpen,
+  searchToggleRef,
   bookmarkPopoverOpen,
   bookmarkLabelInput,
   composingRef,
@@ -251,6 +253,7 @@ export function PdfReaderToolbar({
   const search = (
     <button
       type="button"
+      ref={small ? undefined : searchToggleRef}
       data-testid="pdf-search-toggle"
       onClick={() => { setMore(false); onToggleSearch(); }}
       aria-pressed={searchOpen}
