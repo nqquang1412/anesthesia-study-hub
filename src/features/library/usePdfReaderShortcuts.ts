@@ -6,6 +6,7 @@ import type { PdfHistoryEntry } from './pdfHistory';
 
 export interface UsePdfReaderShortcutsOptions {
   readOnly?: boolean;
+  disableBookmarkAndUndo?: boolean;
   scrollContainerRef: RefObject<HTMLDivElement | null>;
   searchInputRef: RefObject<HTMLInputElement | null>;
   composingRef: MutableRefObject<boolean>;
@@ -35,6 +36,7 @@ export interface UsePdfReaderShortcutsOptions {
 
 export function usePdfReaderShortcuts({
   readOnly = false,
+  disableBookmarkAndUndo = false,
   scrollContainerRef,
   searchInputRef,
   composingRef,
@@ -63,9 +65,11 @@ export function usePdfReaderShortcuts({
 }: UsePdfReaderShortcutsOptions): void {
   // Khung nguồn có thể là hộp thoại chứa chính reader này.
   // Chỉ khóa khi một lớp khác đang nhận thao tác.
-  const blocked = () => Array.from(document.querySelectorAll(
-    'dialog[open]:not(.is-docked), [aria-modal="true"]:not(dialog)',
-  )).some(layer => !layer.contains(scrollContainerRef.current));
+  const blocked = () =>
+    Boolean((document.activeElement as Element | null)?.closest('.inline-cloze-drawer')) ||
+    Array.from(
+      document.querySelectorAll('dialog[open]:not(.is-docked), [aria-modal="true"]:not(dialog)'),
+    ).some((layer) => !layer.contains(scrollContainerRef.current));
   const zoom = useRef(changeScale);
   zoom.current = changeScale;
   useEffect(() => {
@@ -139,7 +143,7 @@ export function usePdfReaderShortcuts({
     const onCompositionEnd = () => setComposingState(false);
 
     const onKeyDown = (event: KeyboardEvent) => {
-      if (event.repeat || blocked() ||
+      if (event.defaultPrevented || event.repeat || blocked() ||
           shouldIgnoreGlobalShortcut(event, document.activeElement, composingRef.current)) return;
       if ((hasHighlightDraft || bookmarkPopoverOpen) && event.key !== 'Escape') return;
       if (
@@ -165,7 +169,9 @@ export function usePdfReaderShortcuts({
             !shouldIgnoreGlobalShortcut(event, activeEl, composingRef.current)
           ) {
             const lowerKey = event.key.toLowerCase();
-            if (readOnly && (lowerKey === 'z' || lowerKey === 'y')) return;
+            if ((readOnly || disableBookmarkAndUndo) && (lowerKey === 'z' || lowerKey === 'y')) {
+              return;
+            }
             if (lowerKey === 'z' && !event.shiftKey) {
               if (undoStackRef.current.length > 0) {
                 event.preventDefault();
@@ -228,7 +234,7 @@ export function usePdfReaderShortcuts({
       }
 
       if (readOnly) return;
-      if (event.key === 'b' || event.key === 'B') {
+      if ((event.key === 'b' || event.key === 'B') && !disableBookmarkAndUndo) {
         event.preventDefault();
         openBookmarkPopover();
       } else if (event.key >= '1' && event.key <= '5') {
@@ -265,6 +271,7 @@ export function usePdfReaderShortcuts({
     closeHighlightDraft,
     closeSearchBar,
     composingRef,
+    disableBookmarkAndUndo,
     handleNavBack,
     handleNavForward,
     handleRedo,

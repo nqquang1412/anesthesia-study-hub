@@ -29,6 +29,9 @@ vi.mock('../../lib/tauriApi', () => ({
     libraryBeginBookSearch: vi.fn(),
     libraryCancelBookSearch: vi.fn(),
     librarySearchBookBatch: vi.fn(),
+    flashcardListDecks: vi.fn(),
+    flashcardCreateCard: vi.fn(),
+    flashcardCountsByBookHighlights: vi.fn(),
     syncGetStatus: vi.fn(),
     syncGoogleRunNow: vi.fn(),
   },
@@ -100,6 +103,20 @@ beforeEach(() => {
   mockedApi.libraryListHighlights.mockResolvedValue([]);
   mockedApi.libraryListBookmarks.mockResolvedValue([]);
   mockedApi.libraryCloseBook.mockResolvedValue(undefined);
+  mockedApi.flashcardCountsByBookHighlights.mockResolvedValue({});
+  mockedApi.flashcardListDecks.mockResolvedValue([
+    {
+      id: 'deck-default',
+      name: 'Bộ thẻ mặc định',
+      description: null,
+      colorToken: 'teal',
+      sortOrder: 0,
+      isDefault: true,
+      cardCount: 0,
+      createdMs: 1000,
+      updatedMs: 1000,
+    },
+  ]);
 });
 
 afterEach(async () => {
@@ -509,5 +526,114 @@ describe('LibraryView · trở về tủ sách', () => {
     expect(search().value).toBe('');
     expect(cover(added.id)).not.toBeNull();
     expect(document.activeElement).not.toBe(cover(tenth.id));
+  });
+
+  it('shows_card_count_badges_and_creates_cloze_from_library_sidebar_highlights_tab', async () => {
+    const book = makeBook('cccccccc-3333-4333-8333-333333333333', 'Miller Clinical');
+    mockedApi.libraryListBooks.mockResolvedValueOnce([book]);
+    mockedApi.libraryOpenBook.mockResolvedValueOnce({
+      book,
+      metadata: {
+        bookId: book.id,
+        pageCount: 10,
+        firstPageWidthPt: 612,
+        firstPageHeightPt: 792,
+        title: book.title,
+        author: null,
+        openMs: 5,
+      },
+      position: null,
+    });
+    mockedApi.libraryListHighlights.mockResolvedValueOnce([
+      {
+        id: 'hl-lib-1',
+        bookId: book.id,
+        pageIndex: 2,
+        rects: [{ x: 0.1, y: 0.2, w: 0.3, h: 0.04 }],
+        colorKey: 'teal',
+        quotedText: 'Ketamine preserves airway reflexes',
+        noteText: 'Liều khởi mê',
+        termTags: [],
+        createdMs: 1000,
+        updatedMs: 1000,
+      },
+    ]);
+    mockedApi.flashcardCountsByBookHighlights.mockResolvedValueOnce({ 'hl-lib-1': 1 });
+    mockedApi.flashcardCreateCard.mockResolvedValueOnce({
+      id: 'fc-lib-new',
+      deckId: 'deck-default',
+      deckName: 'Bộ thẻ mặc định',
+      cardType: 'cloze',
+      front: '{{...}} preserves airway reflexes',
+      back: '',
+      clozeTemplate: '{{c1::Ketamine}} preserves airway reflexes',
+      extraNote: 'Liều khởi mê',
+      imageRefs: [],
+      sourceKind: 'libraryHighlight',
+      sourceRef: { bookId: book.id, highlightId: 'hl-lib-1' },
+      sourceQuestionId: null,
+      sourceHighlightId: 'hl-lib-1',
+      bookId: book.id,
+      bookTitle: book.title,
+      pageIndex: 2,
+      isSuspended: false,
+      dueEpochMs: 2000,
+      createdMs: 2000,
+      updatedMs: 2000,
+    });
+
+    await act(async () => {
+      root!.render(<LibraryView initialBookId={book.id} />);
+    });
+
+    expect(mockedApi.flashcardCountsByBookHighlights).toHaveBeenCalledWith(book.id);
+
+    const highlightsTab = Array.from(container!.querySelectorAll('[role="tab"]')).find((el) =>
+      el.textContent?.includes('Ghi chú'),
+    ) as HTMLButtonElement;
+    await act(async () => {
+      highlightsTab.click();
+    });
+
+    const badge = container!.querySelector('[data-testid="highlight-has-card-hl-lib-1"]') as HTMLElement;
+    expect(badge).not.toBeNull();
+    expect(badge.textContent).toBe('Đã có thẻ');
+
+    const clozeBtn = container!.querySelector('[data-testid="sidebar-hl-cloze-hl-lib-1"]') as HTMLButtonElement;
+    expect(clozeBtn.closest('button')).toBe(clozeBtn); // Not nested inside another button
+    expect(clozeBtn.className).toContain('min-h-12');
+
+    await act(async () => {
+      clozeBtn.click();
+    });
+
+    const drawer = container!.querySelector('.inline-cloze-drawer') as HTMLElement;
+    expect(drawer).not.toBeNull();
+
+    const ketamineChip = Array.from(
+      drawer.querySelector('[data-testid="cloze-tap-tokens"]')!.querySelectorAll('button'),
+    ).find((b) => b.textContent === 'Ketamine') as HTMLButtonElement;
+    await act(async () => {
+      ketamineChip.click();
+    });
+
+    const saveBtn = Array.from(drawer.querySelectorAll('button')).find((b) =>
+      b.textContent?.includes('Lưu vào FSRS'),
+    ) as HTMLButtonElement;
+    await act(async () => {
+      saveBtn.click();
+    });
+
+    expect(mockedApi.flashcardCreateCard).toHaveBeenCalledWith(
+      expect.objectContaining({
+        cardType: 'cloze',
+        clozeTemplate: '{{c1::Ketamine}} preserves airway reflexes',
+        sourceKind: 'libraryHighlight',
+        sourceHighlightId: 'hl-lib-1',
+      }),
+    );
+    expect(
+      container!.querySelector('[data-testid="highlight-has-card-hl-lib-1"]')?.textContent,
+    ).toBe('Đã có 2 thẻ');
   });
 });

@@ -1149,6 +1149,8 @@ export const ashApi = {
     }),
   flashcardListByQuestion: (questionId: number) =>
     invoke<FlashcardRecord[]>('flashcard_list_by_question', { questionId }),
+  flashcardCountsByBookHighlights: (bookId: string) =>
+    invoke<Record<string, number>>('flashcard_counts_by_book_highlights', { bookId }),
   flashcardCreateCard: (input: FlashcardCardPayload) =>
     invoke<FlashcardRecord>('flashcard_create_card', { input }),
   flashcardUpdateCard: (flashcardId: string, input: FlashcardCardPayload) =>

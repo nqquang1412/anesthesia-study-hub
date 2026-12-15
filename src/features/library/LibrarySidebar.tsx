@@ -9,6 +9,7 @@ import {
   ListTree,
   Pencil,
   Search,
+  Sparkles,
   Trash2,
   X,
 } from 'lucide-react';
@@ -40,10 +41,12 @@ export interface LibrarySidebarProps {
   bookmarks: readonly LibraryBookmark[];
   highlights: readonly LibraryHighlight[];
   activeHighlightId: string | null;
+  highlightCardCounts?: Record<string, number>;
   statusMessage: string | null;
   errorMessage: string | null;
   onSelectBook: (bookId: string) => void;
   onOpenBookshelf?: () => void;
+  onCreateClozeFromHighlight?: (highlight: LibraryHighlight) => void;
   onUpdateBookMetadata: (
     bookId: string,
     input: {
@@ -126,10 +129,12 @@ export function LibrarySidebar({
   bookmarks,
   highlights,
   activeHighlightId,
+  highlightCardCounts,
   statusMessage,
   errorMessage,
   onSelectBook,
   onOpenBookshelf,
+  onCreateClozeFromHighlight,
   onUpdateBookMetadata,
   onDeleteBook,
   onJumpToPage,
@@ -1056,70 +1061,106 @@ export function LibrarySidebar({
             {highlights.map((hl) => {
               const colorMeta = resolveHighlightColorOption(hl.colorKey);
               const isSelected = hl.id === activeHighlightId;
+              const linkedCardCount = highlightCardCounts?.[hl.id] ?? 0;
               return (
-                <button
+                <article
                   key={hl.id}
-                  type="button"
-                  onClick={() => onJumpToPage(hl.pageIndex, hl.id)}
+                  data-highlight-card={hl.id}
                   className="flex w-full flex-col gap-1.5 rounded-lg border p-2.5 text-left transition-colors"
                   style={{
                     backgroundColor: isSelected ? 'var(--bg-raised)' : 'var(--bg-recessed)',
                     borderColor: isSelected ? colorMeta.swatchVar : 'var(--border)',
                   }}
                 >
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="inline-flex items-center gap-1.5 text-[11px] font-medium">
-                      <span
-                        className="h-2.5 w-2.5 rounded-full"
-                        style={{ backgroundColor: colorMeta.swatchVar }}
-                        aria-hidden="true"
-                      />
-                      <span style={{ color: 'var(--text-secondary)' }}>{colorMeta.label}</span>
-                    </span>
-                    <span
-                      className="font-mono tabular-nums text-[11px]"
-                      style={{ color: 'var(--text-muted)' }}
-                    >
-                      tr. {hl.pageIndex + 1}
-                    </span>
-                  </div>
-
-                  <p
-                    className="reading-copy line-clamp-2 text-xs"
-                    style={{ color: 'var(--text-primary)' }}
+                  <button
+                    type="button"
+                    onClick={() => onJumpToPage(hl.pageIndex, hl.id)}
+                    className="flex w-full flex-col gap-1.5 text-left"
                   >
-                    {hl.quotedText}
-                  </p>
-
-                  {hl.noteText && (
-                    <p
-                      className="line-clamp-2 border-l-2 pl-2 text-[11px]"
-                      style={{
-                        borderColor: colorMeta.swatchVar,
-                        color: 'var(--text-secondary)',
-                      }}
-                    >
-                      {hl.noteText}
-                    </p>
-                  )}
-
-                  {hl.termTags.length > 0 && (
-                    <div className="flex flex-wrap gap-1">
-                      {hl.termTags.map((tag) => (
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="inline-flex items-center gap-1.5 text-[11px] font-medium">
                         <span
-                          key={tag}
+                          className="h-2.5 w-2.5 rounded-full"
+                          style={{ backgroundColor: colorMeta.swatchVar }}
+                          aria-hidden="true"
+                        />
+                        <span style={{ color: 'var(--text-secondary)' }}>{colorMeta.label}</span>
+                      </span>
+                      <span
+                        className="font-mono tabular-nums text-[11px]"
+                        style={{ color: 'var(--text-muted)' }}
+                      >
+                        tr. {hl.pageIndex + 1}
+                      </span>
+                    </div>
+
+                    <p
+                      className="reading-copy line-clamp-2 text-xs"
+                      style={{ color: 'var(--text-primary)' }}
+                    >
+                      {hl.quotedText}
+                    </p>
+
+                    {hl.noteText && (
+                      <p
+                        className="line-clamp-2 border-l-2 pl-2 text-[11px]"
+                        style={{
+                          borderColor: colorMeta.swatchVar,
+                          color: 'var(--text-secondary)',
+                        }}
+                      >
+                        {hl.noteText}
+                      </p>
+                    )}
+
+                    {hl.termTags.length > 0 && (
+                      <div className="flex flex-wrap gap-1">
+                        {hl.termTags.map((tag) => (
+                          <span
+                            key={tag}
+                            className="rounded px-1.5 py-0.5 text-[10px] font-medium"
+                            style={{
+                              backgroundColor: 'var(--accent-soft)',
+                              color: 'var(--accent)',
+                            }}
+                          >
+                            {tag}
+                          </span>
+                        ))}
+                      </div>
+                    )}
+                  </button>
+
+                  {(linkedCardCount > 0 || onCreateClozeFromHighlight) && (
+                    <div className="flex flex-wrap items-center justify-between gap-1.5 pt-0.5">
+                      {linkedCardCount > 0 ? (
+                        <span
+                          data-testid={`highlight-has-card-${hl.id}`}
                           className="rounded px-1.5 py-0.5 text-[10px] font-medium"
                           style={{
-                            backgroundColor: 'var(--accent-soft)',
-                            color: 'var(--accent)',
+                            backgroundColor: 'var(--ok-soft)',
+                            color: 'var(--ok)',
                           }}
                         >
-                          {tag}
+                          {linkedCardCount === 1 ? 'Đã có thẻ' : `Đã có ${linkedCardCount} thẻ`}
                         </span>
-                      ))}
+                      ) : (
+                        <span />
+                      )}
+                      {onCreateClozeFromHighlight && (
+                        <button
+                          type="button"
+                          data-testid={`sidebar-hl-cloze-${hl.id}`}
+                          onClick={() => onCreateClozeFromHighlight(hl)}
+                          className="secondary-btn min-h-12 px-2.5 text-xs md:min-h-7"
+                        >
+                          <Sparkles size={12} aria-hidden="true" />
+                          <span>Tạo Cloze</span>
+                        </button>
+                      )}
                     </div>
                   )}
-                </button>
+                </article>
               );
             })}
           </div>

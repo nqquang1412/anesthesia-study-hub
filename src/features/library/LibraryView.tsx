@@ -1,3 +1,4 @@
+import { requestLeave } from '../../app/ConfirmDialog';
 import { desktopHost, usePaneWidth, useViewportWidth } from '../../app/layout';
 import { useModal } from '../../app/useModal';
 import { ArrowLeft, BookOpen, Maximize2, Minimize2, PanelLeft } from 'lucide-react';
@@ -44,6 +45,7 @@ export function LibraryView({
 }: LibraryViewProps) {
   const unmountedRef = useRef<boolean>(false);
   const tocGenRef = useRef<number>(0);
+  const highlightCountsSeqRef = useRef<number>(0);
   const booksRef = useRef<LibraryBook[]>([]);
   const initialPreferredBookRef = useRef<string | null>(jumpTarget?.bookId ?? initialBookId);
   const booksLoadCompletedRef = useRef<boolean>(false);
@@ -60,6 +62,7 @@ export function LibraryView({
   const [tocItems, setTocItems] = useState<PdfTocItem[]>([]);
   const [bookmarks, setBookmarks] = useState<LibraryBookmark[]>([]);
   const [highlights, setHighlights] = useState<LibraryHighlight[]>([]);
+  const [highlightCardCounts, setHighlightCardCounts] = useState<Record<string, number>>({});
 
   const [matchRects, setMatchRects] = useState(jumpTarget?.matchRects);
   const [readerJumpPage, setReaderJumpPage] = useState<number | null>(
@@ -182,13 +185,29 @@ export function LibraryView({
     onActiveBookChange?.(viewMode === 'reader' ? selectedBook : null);
   }, [selectedBook, viewMode, onActiveBookChange]);
 
-  // Clear stale book sidebar data immediately on book switch; TOC loads once open_book completes
+  // Clear stale book sidebar data immediately on book switch; TOC & card counts reload cleanly
   useEffect(() => {
     tocGenRef.current += 1;
+    const countsSeq = ++highlightCountsSeqRef.current;
     setTocItems([]);
     setBookmarks([]);
     setHighlights([]);
+    setHighlightCardCounts({});
     setInlineClozeTarget(null);
+    if (!selectedBookId || typeof ashApi.flashcardCountsByBookHighlights !== 'function') {
+      return;
+    }
+    void Promise.resolve(ashApi.flashcardCountsByBookHighlights(selectedBookId))
+      .then((counts) => {
+        if (!unmountedRef.current && highlightCountsSeqRef.current === countsSeq) {
+          setHighlightCardCounts(counts ?? {});
+        }
+      })
+      .catch(() => {
+        if (!unmountedRef.current && highlightCountsSeqRef.current === countsSeq) {
+          setHighlightCardCounts({});
+        }
+      });
   }, [selectedBookId]);
 
   const handleBookOpened = useCallback((openedBookId: string) => {
@@ -518,6 +537,7 @@ export function LibraryView({
       bookmarks={bookmarks}
       highlights={highlights}
       activeHighlightId={activeHighlightId}
+      highlightCardCounts={highlightCardCounts}
       statusMessage={statusMessage}
       errorMessage={errorMessage}
       onSelectBook={(id) => {
@@ -527,6 +547,19 @@ export function LibraryView({
         setMobileDrawerOpen(false);
       }}
       onOpenBookshelf={handleReturnToShelf}
+      onCreateClozeFromHighlight={(hl) => {
+        setMobileDrawerOpen(false);
+        requestLeave(() =>
+          setInlineClozeTarget({
+            highlightId: hl.id,
+            bookId: hl.bookId,
+            bookTitle: selectedBook?.title ?? '',
+            pageIndex: hl.pageIndex,
+            quotedText: hl.quotedText,
+            noteText: hl.noteText,
+          }),
+        );
+      }}
       onUpdateBookMetadata={handleUpdateBookMetadata}
       onDeleteBook={handleDeleteBook}
       onJumpToPage={handleSidebarJump}
@@ -617,6 +650,13 @@ export function LibraryView({
                     compact={true}
                     onClose={() => setInlineClozeTarget(null)}
                     onSaved={(card) => {
+                      const highlightId = card.sourceHighlightId;
+                      if (highlightId) {
+                        setHighlightCardCounts((prev) => ({
+                          ...prev,
+                          [highlightId]: (prev[highlightId] ?? 0) + 1,
+                        }));
+                      }
                       setStatusMessage(`Đã tạo thẻ Cloze vào ${card.deckName}.`);
                     }}
                   />

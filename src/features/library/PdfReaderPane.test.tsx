@@ -2138,4 +2138,84 @@ describe('LibraryView resilience & mobile targets', () => {
     expect(dialog).not.toBeNull();
     expect(dialog.className).toContain('max-w-full');
   });
+
+  it('supports_1_tap_create_cloze_from_quick_highlight_pill_and_keeps_readonly_default', async () => {
+    const onCreateCloze = vi.fn();
+    mockedApi.libraryCreateHighlight.mockResolvedValueOnce({
+      id: 'hl-pill-cloze-1',
+      bookId: TEST_BOOK.id,
+      pageIndex: 3,
+      rects: [{ x: 0.1, y: 0.2, w: 0.2, h: 0.03 }],
+      colorKey: 'amber',
+      quotedText: 'Propofol',
+      noteText: '',
+      termTags: [],
+      createdMs: 2000,
+      updatedMs: 2000,
+    });
+
+    await act(async () => {
+      root!.render(<PdfReaderPane book={TEST_BOOK} jumpToPage={3} onCreateClozeFromHighlight={onCreateCloze} />);
+    });
+
+    const pageSurface = container!.querySelector('[data-page-canvas="3"]') as HTMLElement;
+    const textSpan = pageSurface.querySelector('.pdf-text-span') as HTMLElement;
+    vi.spyOn(pageSurface, 'getBoundingClientRect').mockReturnValue({
+      left: 0,
+      top: 0,
+      right: 600,
+      bottom: 800,
+      width: 600,
+      height: 800,
+      x: 0,
+      y: 0,
+      toJSON: () => ({}),
+    });
+
+    const intraRange = document.createRange();
+    intraRange.setStart(textSpan.firstChild!, 0);
+    intraRange.setEnd(textSpan.firstChild!, textSpan.textContent!.length);
+    Object.defineProperty(intraRange, 'getClientRects', {
+      configurable: true,
+      value: () => [
+        { left: 60, top: 160, right: 180, bottom: 184, width: 120, height: 24, x: 60, y: 160, toJSON: () => ({}) },
+      ],
+    });
+    const sel = window.getSelection()!;
+    sel.removeAllRanges();
+    sel.addRange(intraRange);
+
+    await act(async () => {
+      document.dispatchEvent(new Event('selectionchange'));
+    });
+
+    const clozePillBtn = container!.querySelector('[data-testid="touch-cloze-btn-3"]') as HTMLButtonElement;
+    expect(clozePillBtn).not.toBeNull();
+    expect(clozePillBtn.className).toContain('min-h-12');
+
+    await act(async () => {
+      clozePillBtn.dispatchEvent(new MouseEvent('pointerdown', { bubbles: true, cancelable: true }));
+      sel.removeAllRanges();
+    });
+    await act(async () => {
+      clozePillBtn.click();
+    });
+
+    expect(mockedApi.libraryCreateHighlight).toHaveBeenCalledWith(
+      expect.objectContaining({
+        bookId: TEST_BOOK.id,
+        pageIndex: 3,
+        colorKey: 'amber',
+        quotedText: 'Propofol',
+      }),
+    );
+    expect(onCreateCloze).toHaveBeenCalledWith(
+      expect.objectContaining({
+        highlightId: 'hl-pill-cloze-1',
+        bookId: TEST_BOOK.id,
+        pageIndex: 3,
+        quotedText: 'Propofol',
+      }),
+    );
+  });
 });

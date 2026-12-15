@@ -1,4 +1,4 @@
-import { Copy, Highlighter, X } from 'lucide-react';
+import { Copy, Highlighter, Sparkles, X } from 'lucide-react';
 import type { MutableRefObject } from 'react';
 import type { NormalizedRect } from '../../lib/tauriApi';
 import { HIGHLIGHT_COLOR_OPTIONS, type HighlightColorKey } from './PdfPageCanvas';
@@ -22,6 +22,7 @@ export interface PdfQuickHighlightPillProps {
   ) => void;
   onClearNativeSelection: () => void;
   onOpenHighlightDraft: (target: PendingTouchSelection) => void;
+  onQuickCreateCloze?: (target: PendingTouchSelection) => void;
 }
 
 export function PdfQuickHighlightPill({
@@ -34,6 +35,7 @@ export function PdfQuickHighlightPill({
   onQuickCreateHighlight,
   onClearNativeSelection,
   onOpenHighlightDraft,
+  onQuickCreateCloze,
 }: PdfQuickHighlightPillProps) {
   if (!visible || !pendingTouchSelection) {
     return null;
@@ -160,6 +162,39 @@ export function PdfQuickHighlightPill({
         <Highlighter size={13} aria-hidden="true" />
         <span>Tạo highlight</span>
       </button>
+
+      {onQuickCreateCloze && (
+        <button
+          type="button"
+          data-testid={`touch-cloze-btn-${pendingTouchSelection.pageIndex}`}
+          disabled={isSavingHighlight}
+          onPointerDown={(e) => {
+            e.preventDefault();
+            e.stopPropagation();
+            capturingTouchBtnRef.current = true;
+          }}
+          onMouseDown={(e) => {
+            e.preventDefault();
+            e.stopPropagation();
+            capturingTouchBtnRef.current = true;
+          }}
+          onTouchStart={(e) => {
+            e.stopPropagation();
+            capturingTouchBtnRef.current = true;
+          }}
+          onClick={(e) => {
+            e.stopPropagation();
+            const captured = pendingTouchRef.current ?? pendingTouchSelection;
+            if (captured) {
+              onQuickCreateCloze(captured);
+            }
+          }}
+          className="primary-btn min-h-12 min-w-12 shrink-0 px-3 text-xs font-medium md:min-h-7 md:min-w-0"
+        >
+          <Sparkles size={13} aria-hidden="true" />
+          <span>Tạo Cloze</span>
+        </button>
+      )}
 
       <button
         type="button"
