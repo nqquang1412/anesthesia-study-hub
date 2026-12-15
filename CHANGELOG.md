@@ -8,6 +8,14 @@ Tài liệu này ghi nhận các thay đổi đáng chú ý theo định dạng 
 
 ### Kho thử nghiệm Dots
 
+- Ôn thẻ Cloze: nhấn Enter khi nút **Mở câu hỏi nguồn** có tiêu điểm sẽ mở bản xem trước, không lật thẻ hay chấm điểm ([PR #6](https://github.com/nqquanggmhs-boop/anesthesia-study-hub-rs-dots/pull/6)).
+- Tổng quan: biểu đồ 30 ngày giữ ngày đã chọn khi rời con trỏ khỏi biểu đồ hoặc làm mới, nếu ngày đó vẫn có dữ liệu ([PR #15](https://github.com/nqquanggmhs-boop/anesthesia-study-hub-rs-dots/pull/15), [Issue #8](https://github.com/nqquanggmhs-boop/anesthesia-study-hub-rs-dots/issues/8)).
+- Đọc PDF: khi sửa từ khóa, kết quả cũ biến mất ngay và các nút chuyển kết quả tạm khóa, kể cả khi đang dùng bộ gõ tiếng Việt ([PR #16](https://github.com/nqquanggmhs-boop/anesthesia-study-hub-rs-dots/pull/16), [Issue #9](https://github.com/nqquanggmhs-boop/anesthesia-study-hub-rs-dots/issues/9)).
+- OSCE và Sổ tay: không thể mở kết quả cũ sau khi đổi bộ lọc. Bản nháp chỉ được khôi phục khi mở lại đúng mục và đúng phiên bản ([PR #19](https://github.com/nqquanggmhs-boop/anesthesia-study-hub-rs-dots/pull/19), [Issue #7](https://github.com/nqquanggmhs-boop/anesthesia-study-hub-rs-dots/issues/7)).
+- Duyệt nhanh QBank: trong lúc chuyển câu, không thể trả lời câu cũ hoặc để lựa chọn và đáp án của câu cũ hiện ở câu mới ([PR #20](https://github.com/nqquanggmhs-boop/anesthesia-study-hub-rs-dots/pull/20), [Issue #14](https://github.com/nqquanggmhs-boop/anesthesia-study-hub-rs-dots/issues/14)).
+- Gia sư và Duyệt nhanh: khi dùng Tab đến một phương án chưa chọn, nhấn Enter để chọn phương án đó, rồi nhấn Enter lần nữa để kiểm tra ([PR #21](https://github.com/nqquanggmhs-boop/anesthesia-study-hub-rs-dots/pull/21), [Issue #17](https://github.com/nqquanggmhs-boop/anesthesia-study-hub-rs-dots/issues/17)).
+- Đọc PDF: hai nút chuyển kết quả đổi màu khi chưa thể bấm và trở lại màu bình thường khi có kết quả ([PR #22](https://github.com/nqquanggmhs-boop/anesthesia-study-hub-rs-dots/pull/22), [Issue #18](https://github.com/nqquanggmhs-boop/anesthesia-study-hub-rs-dots/issues/18)).
+- [Hướng dẫn bàn giao](./docs/HANDOFF.md) và [đặc tả sản phẩm](./docs/PRODUCT.md) nay trỏ đến Issues và PR của Dots thay vì bảng công việc của kho gốc ([Issue #11](https://github.com/nqquanggmhs-boop/anesthesia-study-hub-rs-dots/issues/11)).
 - Tách liên kết quản lý công việc khỏi kho gốc và thêm [danh sách kiểm tra](./TODO.md) cho từng PR. Không thay đổi chức năng, dữ liệu hay phiên bản ứng dụng.
 
 > Các mục kế tiếp là lịch sử kế thừa. Số PR, dự án, cấu hình GitHub và kết quả kiểm thử cũ không xác nhận trạng thái của kho thử nghiệm.
