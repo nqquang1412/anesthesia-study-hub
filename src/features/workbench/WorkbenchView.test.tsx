@@ -1164,6 +1164,27 @@ describe('Duyệt nhanh QBank: chuyển câu khi IPC chậm', () => {
     expect(mockedApi.flashcardCreateCard).not.toHaveBeenCalled();
   });
 
+  it('giữ ngữ cảnh câu mới khi mở Thư viện lúc preview đang tải', async () => {
+    setViewportDesktop(true);
+    const jump = vi.fn();
+    mockedApi.qbankGetPreviewQuestion.mockResolvedValueOnce({
+      ...question(101), referenceSource: "Miller's Anesthesia, 9th ed., tr. 15",
+    });
+    await act(async () => root!.render(<WorkbenchView selectedQuestionId={101} onJumpToLibrary={jump} />));
+    await key('1');
+    await key('Enter');
+    await act(async () => container!.querySelector<HTMLButtonElement>('[data-testid="workbench-citation-btn"]')!.click());
+    const pending = deferred<ReturnType<typeof question>>();
+    mockedApi.qbankGetPreviewQuestion.mockReturnValueOnce(pending.promise);
+    await next();
+    expect(container!.textContent).toContain('Đang nạp nội dung câu hỏi');
+    await act(async () => container!.querySelector<HTMLButtonElement>('[aria-label="Mở trong Thư viện"]')!.click());
+    expect(jump).toHaveBeenCalledWith(BOOK_MILLER.id, 14, null, {
+      kind: 'preview', questionId: 102, externalId: 'QA-102',
+    });
+    await act(async () => pending.resolve(question(102)));
+  });
+
   it('không chuyển lựa chọn và đáp án đã mở khi gõ phím trong lúc chờ', async () => {
     await render(101);
     const pending = deferred<ReturnType<typeof question>>();
@@ -1235,6 +1256,34 @@ describe('Duyệt nhanh QBank: chuyển câu khi IPC chậm', () => {
 });
 
 describe('WorkbenchView', () => {
+  it.each([
+    ['practice:1', 'paused'],
+    ['practice:cram:1', 'paused'],
+    ['practice:1', 'inProgress'],
+  ] as const)('khôi phục câu yêu cầu của %s từ trạng thái %s', async (sessionId, status) => {
+    let state = makeTutorState(false, 1);
+    state.session.id = sessionId;
+    state.session.status = status;
+    mockedApi.practiceApply.mockImplementation(async (_id, action) => {
+      if (action.type === 'openItem') {
+        if (state.session.status === 'paused') throw new Error('SessionNotActive');
+        state = { ...state, activeItem: makeTutorItem(false, action.itemOrdinal) };
+      } else if (action.type === 'resume') {
+        state = { ...state, session: { ...state.session, status: 'inProgress' } };
+      }
+      return { kind: 'practice', state };
+    });
+    await act(async () => root!.render(<WorkbenchView initialSessionId={sessionId} initialSessionOrdinal={2} />));
+    expect(container!.textContent).toContain('Câu thứ hai không có manh mối.');
+    expect(mockedApi.practiceApply.mock.calls.map(([, action]) => action)).toEqual(
+      status === 'paused'
+        ? [{ type: 'observeClock' }, { type: 'resume' }, { type: 'openItem', itemOrdinal: 2 }]
+        : [{ type: 'observeClock' }, { type: 'openItem', itemOrdinal: 2 }],
+    );
+    expect(mockedApi.studyGetSessionState).not.toHaveBeenCalled();
+    expect(mockedApi.studyResumeTutorSession).not.toHaveBeenCalled();
+  });
+
   it('không phát ngữ cảnh hoặc mở PDF trong Strict Exam', async () => {
     const state = makeTutorState(false);
     state.session.mode = 'exam';

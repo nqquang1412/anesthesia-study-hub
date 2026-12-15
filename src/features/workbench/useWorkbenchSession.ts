@@ -229,7 +229,7 @@ export function useWorkbenchSession({
       try {
         await flushDrafts(sessionId);
         let dto = isPractice(sessionId)
-          ? await changePractice(sessionId, itemOrdinal == null ? { type: 'observeClock' } : { type: 'openItem', itemOrdinal })
+          ? await changePractice(sessionId, itemOrdinal == null || autoResumePaused ? { type: 'observeClock' } : { type: 'openItem', itemOrdinal })
           : await ashApi.studyGetSessionState(sessionId, itemOrdinal ?? null);
         if (unmountedRef.current || sessionSeqRef.current !== seq) {
           return;
@@ -244,12 +244,15 @@ export function useWorkbenchSession({
           if (unmountedRef.current || sessionSeqRef.current !== seq) {
             return;
           }
-          if (itemOrdinal != null && dto.activeItem.itemOrdinal !== itemOrdinal) {
-            dto = isPractice(sessionId)
-              ? await changePractice(sessionId, { type: 'openItem', itemOrdinal })
-              : await ashApi.studyGetSessionState(sessionId, itemOrdinal);
+          if (!isPractice(sessionId) && itemOrdinal != null && dto.activeItem.itemOrdinal !== itemOrdinal) {
+            dto = await ashApi.studyGetSessionState(sessionId, itemOrdinal);
             if (unmountedRef.current || sessionSeqRef.current !== seq) return;
           }
+        }
+        if (isPractice(sessionId) && autoResumePaused && itemOrdinal != null
+          && dto.activeItem.itemOrdinal !== itemOrdinal && dto.session.status !== 'paused') {
+          dto = await changePractice(sessionId, { type: 'openItem', itemOrdinal });
+          if (unmountedRef.current || sessionSeqRef.current !== seq) return;
         }
         applySessionState(dto);
         onSessionViewEnteredRef.current();

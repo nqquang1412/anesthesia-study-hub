@@ -153,12 +153,20 @@ export function WorkbenchView({
       return { kind: 'session', sessionId: session.currentSession.id,
         itemOrdinal: session.activeItem.itemOrdinal, externalId: session.activeItem.externalId };
     }
-    if (viewMode === 'quickPreview' && preview.previewDetail) {
-      return { kind: 'preview', questionId: preview.previewDetail.questionId,
-        externalId: preview.previewDetail.externalId };
+    if (viewMode === 'quickPreview') {
+      if (preview.previewDetail) {
+        return { kind: 'preview', questionId: preview.previewDetail.questionId,
+          externalId: preview.previewDetail.externalId };
+      }
+      if (preview.activePreviewQuestionId != null) {
+        const summary = preview.previewQuestions.find(q => q.questionId === preview.activePreviewQuestionId);
+        return { kind: 'preview', questionId: preview.activePreviewQuestionId,
+          externalId: summary?.externalId ?? null };
+      }
     }
     return null;
-  }, [isStrictExam, viewMode, session.currentSession, session.activeItem, preview.previewDetail]);
+  }, [isStrictExam, viewMode, session.currentSession, session.activeItem, preview.previewDetail,
+    preview.activePreviewQuestionId, preview.previewQuestions]);
   const handleJumpToLibraryWithContext = useCallback((bookId: string, pageIndex: number, highlightId?: string | null) => {
     if (!onJumpToLibrary) return;
     if (currentReturnContext) onJumpToLibrary(bookId, pageIndex, highlightId ?? null, currentReturnContext);
