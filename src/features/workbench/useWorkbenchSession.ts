@@ -42,6 +42,7 @@ export interface UseWorkbenchSessionOptions {
   unmountedRef: MutableRefObject<boolean>;
   viewMode: WorkbenchViewMode;
   initialSessionId: string | null;
+  initialSessionOrdinal?: number | null;
   initialSessionSeq: number;
   initialLaunchPreset: WorkbenchLaunchPreset | null;
   isStrictExam: boolean;
@@ -57,6 +58,7 @@ export function useWorkbenchSession({
   unmountedRef,
   viewMode,
   initialSessionId,
+  initialSessionOrdinal = null,
   initialSessionSeq,
   initialLaunchPreset,
   isStrictExam,
@@ -242,6 +244,12 @@ export function useWorkbenchSession({
           if (unmountedRef.current || sessionSeqRef.current !== seq) {
             return;
           }
+          if (itemOrdinal != null && dto.activeItem.itemOrdinal !== itemOrdinal) {
+            dto = isPractice(sessionId)
+              ? await changePractice(sessionId, { type: 'openItem', itemOrdinal })
+              : await ashApi.studyGetSessionState(sessionId, itemOrdinal);
+            if (unmountedRef.current || sessionSeqRef.current !== seq) return;
+          }
         }
         applySessionState(dto);
         onSessionViewEnteredRef.current();
@@ -263,9 +271,9 @@ export function useWorkbenchSession({
     if (initialSessionId) {
       focusMsByItemRef.current = {};
       lastSessionIdRef.current = null;
-      void loadSessionById(initialSessionId, null, true);
+      void loadSessionById(initialSessionId, initialSessionOrdinal ?? null, true);
     }
-  }, [initialSessionId, initialSessionSeq, loadSessionById]);
+  }, [initialSessionId, initialSessionOrdinal, initialSessionSeq, loadSessionById]);
 
   const handleObserveExamClock = useCallback(
     async (sessionId: string) => {

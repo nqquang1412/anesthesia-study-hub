@@ -51,7 +51,7 @@ vi.mock('../lib/tauriApi', () => ({
 
 import { ashApi, type DashboardSnapshot, type SyncDeviceStatusDto } from '../lib/tauriApi';
 import { SettingsView } from '../features/settings/SettingsView';
-import { type WorkbenchLaunchPreset } from '../features/workbench/WorkbenchView';
+import { type WorkbenchLaunchPreset, type WorkbenchReturnContext } from '../features/workbench/WorkbenchView';
 import { App } from '../App';
 import { AppShell } from './AppShell';
 import { CommandPalette } from './CommandPalette';
@@ -146,15 +146,17 @@ vi.mock('../features/workbench/WorkbenchView', () => ({
   WorkbenchView: (props: {
     selectedQuestionId?: number | null;
     initialSessionId?: string | null;
+    initialSessionOrdinal?: number | null;
     initialLaunchPreset?: WorkbenchLaunchPreset | null;
     onFocusedModeChange?: (v: boolean) => void;
     onSplitViewChange?: (v: boolean) => void;
-    onJumpToLibrary?: (bookId: string, pageIndex: number, highlightId?: string | null) => void;
+    onJumpToLibrary?: (bookId: string, pageIndex: number, highlightId?: string | null, returnContext?: WorkbenchReturnContext) => void;
   }) => (
     <div
       data-testid="mock-workbench"
       data-question-id={props.selectedQuestionId ?? ''}
       data-session-id={props.initialSessionId ?? ''}
+      data-session-ordinal={props.initialSessionOrdinal ?? ''}
       data-preset-auto={String(Boolean(props.initialLaunchPreset?.autoStart))}
       data-preset-pool={props.initialLaunchPreset?.pool ?? ''}
       data-preset-limit={props.initialLaunchPreset?.questionLimit}
@@ -172,13 +174,27 @@ vi.mock('../features/workbench/WorkbenchView', () => ({
       <button type="button" onClick={() => props.onSplitViewChange?.(false)}>
         mock-split-off
       </button>
+      <button data-testid="mock-jump-library-session" onClick={() => props.onJumpToLibrary?.('book-1', 4, 'hl-1', {
+        kind: 'session', sessionId: 'sess-77', itemOrdinal: 3, externalId: 'QB-303',
+      })}>mock-jump-library-session</button>
+      <button data-testid="mock-jump-library-preview" onClick={() => props.onJumpToLibrary?.('book-1', 4, null, {
+        kind: 'preview', questionId: 88, externalId: 'QB-88',
+      })}>mock-jump-library-preview</button>
     </div>
   ),
 }));
 
 vi.mock('../features/library/LibraryView', () => ({
-  LibraryView: (props: { initialBookId?: string | null }) => (
-    <div data-testid="mock-library" data-book-id={props.initialBookId ?? ''} />
+  LibraryView: (props: { initialBookId?: string | null; returnToQuestion?: WorkbenchReturnContext | null;
+    onReturnToQuestion?: () => void; onDismissReturnToQuestion?: () => void }) => (
+    <div data-testid="mock-library" data-book-id={props.initialBookId ?? ''}
+      data-return-kind={props.returnToQuestion?.kind ?? ''}
+      data-return-ordinal={props.returnToQuestion?.kind === 'session' ? props.returnToQuestion.itemOrdinal : ''}>
+      {props.returnToQuestion && <>
+        <button data-testid="mock-return-to-question" onClick={props.onReturnToQuestion}>Về câu hỏi</button>
+        <button data-testid="mock-dismiss-return" onClick={props.onDismissReturnToQuestion}>Ẩn</button>
+      </>}
+    </div>
   ),
 }));
 
@@ -1186,6 +1202,56 @@ describe('SettingsView', () => {
 });
 
 describe('App integration smoke', () => {
+  it('mở sách từ bảng lệnh xóa ngữ cảnh quay về câu hỏi', async () => {
+    vi.useFakeTimers();
+    await act(async () => root!.render(<App />));
+    await clickButton('[data-testid="dash-cta-mcq-due"]');
+    await clickButton('[data-testid="mock-jump-library-session"]');
+    await clickButton('button[aria-label="Mở bảng lệnh nhanh"]');
+    const input = container!.querySelector<HTMLInputElement>('#cmdSearchInput')!;
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(input, 'Miller');
+      input.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    await act(async () => { vi.advanceTimersByTime(150); });
+    const book = [...container!.querySelectorAll<HTMLButtonElement>('button[role="option"]')]
+      .find(b => b.textContent?.includes("Miller's Anesthesia"))!;
+    await act(async () => book.click());
+    expect(container!.querySelector('[data-testid="mock-library"]')?.getAttribute('data-book-id'))
+      .toBe('11111111-1111-4111-8111-111111111111');
+    expect(container!.querySelector('[data-testid="mock-return-to-question"]')).toBeNull();
+  });
+  it.each(['session', 'preview'])('quay về đúng câu sau tra PDF: %s', async (kind) => {
+    await act(async () => root!.render(<App />));
+    await clickButton('[data-testid="dash-cta-mcq-due"]');
+    await clickButton(`[data-testid="mock-jump-library-${kind}"]`);
+    expect(container!.querySelector('[data-testid="mock-library"]')?.getAttribute('data-return-kind')).toBe(kind);
+    await clickButton('[data-testid="mock-return-to-question"]');
+    const wb = container!.querySelector('[data-testid="mock-workbench"]')!;
+    expect(wb.getAttribute('data-session-id')).toBe(kind === 'session' ? 'sess-77' : '');
+    expect(wb.getAttribute('data-session-ordinal')).toBe(kind === 'session' ? '3' : '');
+    expect(wb.getAttribute('data-question-id')).toBe(kind === 'preview' ? '88' : '');
+    await clickButton('aside.sidebar button[aria-label="Thư viện PDF"]');
+    expect(container!.querySelector('[data-testid="mock-return-to-question"]')).toBeNull();
+  });
+
+  it('xóa ngữ cảnh khi ẩn hoặc chuyển mục và chặn nhảy khỏi Strict Exam', async () => {
+    await act(async () => root!.render(<App />));
+    await clickButton('[data-testid="dash-cta-mcq-due"]');
+    await clickButton('[data-testid="mock-jump-library-session"]');
+    await clickButton('[data-testid="mock-dismiss-return"]');
+    expect(container!.querySelector('[data-testid="mock-return-to-question"]')).toBeNull();
+    await clickButton('aside.sidebar button[aria-label="Bàn học"]');
+    await clickButton('[data-testid="mock-jump-library-session"]');
+    await clickButton('aside.sidebar button[aria-label="Thẻ ghi nhớ"]');
+    await clickButton('aside.sidebar button[aria-label="Thư viện PDF"]');
+    expect(container!.querySelector('[data-testid="mock-return-to-question"]')).toBeNull();
+    await clickButton('aside.sidebar button[aria-label="Bàn học"]');
+    const focus = [...container!.querySelectorAll('button')].find(b => b.textContent === 'mock-exam-focus-on')!;
+    await act(async () => focus.click());
+    await clickButton('[data-testid="mock-jump-library-session"]');
+    expect(container!.querySelector('[data-testid="mock-library"]')).toBeNull();
+  });
   it('từ thanh bên vào Sổ tay, đổi tìm kiếm ẩn hàng cũ trước khi tải lại', async () => {
     vi.useFakeTimers();
     vi.stubGlobal('innerWidth', 1280);

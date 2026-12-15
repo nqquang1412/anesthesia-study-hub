@@ -130,6 +130,68 @@ afterEach(async () => {
   root = null;
 });
 
+describe('LibraryView · quay về QBank', () => {
+  const context = { kind: 'session' as const, sessionId: 'sess-77', itemOrdinal: 3, externalId: 'QB-303' };
+  const click = async (selector: string) => act(async () => {
+    document.querySelector<HTMLButtonElement>(selector)!.click();
+  });
+
+  it('hiện câu 1-based và giữ thanh quay về khi rời trình đọc về tủ sách', async () => {
+    const book = makeBook('book-return', 'Sách thử');
+    mockedApi.libraryListBooks.mockResolvedValueOnce([book]);
+    const back = vi.fn();
+    await act(async () => root!.render(<LibraryView initialBookId={book.id} returnToQuestion={context} onReturnToQuestion={back} />));
+    const btn = container!.querySelector('[data-testid="library-return-to-question-btn"]')!;
+    expect(btn.textContent).toBe('Về câu #3');
+    expect(btn.className).toContain('min-h-12');
+    await click('[data-testid="library-back-to-shelf-btn"]');
+    expect(container!.querySelector('[data-testid="library-bookshelf"]')).not.toBeNull();
+    expect(container!.querySelector('[data-testid="library-return-to-question-btn"]')?.textContent).toBe('Về câu #3');
+    await click('[data-testid="library-return-to-question-btn"]');
+    expect(back).toHaveBeenCalledTimes(1);
+  });
+
+  it('hiện nhãn preview và cho ẩn thanh quay về', async () => {
+    const dismiss = vi.fn();
+    await act(async () => root!.render(<LibraryView returnToQuestion={{ kind: 'preview', questionId: 301, externalId: 'QB-301' }}
+      onReturnToQuestion={vi.fn()} onDismissReturnToQuestion={dismiss} />));
+    expect(container!.querySelector('[data-testid="library-return-to-question-btn"]')?.textContent).toBe('Về QB-301');
+    const btn = container!.querySelector('[data-testid="library-dismiss-return-btn"]')!;
+    expect(btn.className).toContain('min-w-12');
+    await click('[data-testid="library-dismiss-return-btn"]');
+    expect(dismiss).toHaveBeenCalledTimes(1);
+  });
+
+  it('giữ nháp khi hủy và chỉ xác nhận một lần khi quay về câu hỏi', async () => {
+    const book = makeBook('book-dirty', 'Sách thử');
+    mockedApi.libraryListBooks.mockResolvedValueOnce([book]);
+    mockedApi.libraryListHighlights.mockResolvedValueOnce([{
+      id: 'hl-return', bookId: book.id, pageIndex: 0, rects: [], colorKey: 'teal',
+      quotedText: 'Nội dung học tập', noteText: '', termTags: [], createdMs: 1, updatedMs: 1,
+    }]);
+    const back = vi.fn();
+    await act(async () => root!.render(<LibraryView initialBookId={book.id} returnToQuestion={context} onReturnToQuestion={back} />));
+    const tab = [...container!.querySelectorAll<HTMLButtonElement>('[role="tab"]')].find(b => b.textContent?.includes('Ghi chú'))!;
+    await act(async () => tab.click());
+    await click('[data-testid="sidebar-hl-cloze-hl-return"]');
+    const edit = container!.querySelector<HTMLTextAreaElement>('[aria-label="Nội dung thẻ Cloze"]')!;
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')!.set!.call(edit, 'Nháp chưa lưu');
+      edit.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    await click('[data-testid="library-return-to-question-btn"]');
+    expect(document.querySelectorAll('dialog.ash-confirm[open]')).toHaveLength(1);
+    expect(back).not.toHaveBeenCalled();
+    await click('dialog.ash-confirm .secondary-btn');
+    expect(edit.value).toBe('Nháp chưa lưu');
+    await click('[data-testid="library-return-to-question-btn"]');
+    await click('dialog.ash-confirm .primary-btn');
+    expect(back).toHaveBeenCalledTimes(1);
+    expect(document.querySelector('dialog.ash-confirm')).toBeNull();
+    expect(container!.querySelector('.inline-cloze-drawer')).toBeNull();
+  });
+});
+
 describe('LibraryView Android multi-PDF SAF & post-import sync', () => {
   it('android_pdf_cancel_is_neutral_and_retry_still_reports_a_real_failure', async () => {
     const cancelled = 'plugin invoke failed: Người dùng đã hủy chọn tệp PDF';
