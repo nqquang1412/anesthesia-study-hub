@@ -625,6 +625,94 @@ describe('DashboardView', () => {
     expect(start).toHaveBeenCalledOnce();
   });
 
+  it('ưu tiên phiên dở theo thứ tự bàn phím trên màn hẹp, giữ phiên và ngày khi đổi khổ', async () => {
+    const snap = makePopulatedSnapshot();
+    snap.trend30d = trendWindow(1);
+    vi.mocked(ashApi.dashboardGetSnapshot).mockResolvedValueOnce(snap);
+    const resume = vi.fn();
+    const resize = (width: number) => act(async () => {
+      vi.stubGlobal('innerWidth', width);
+      window.dispatchEvent(new Event('resize'));
+    });
+    const controls = () => Array.from(
+      container!.querySelectorAll<HTMLButtonElement>('.dash-sessions button, .hero-card button'),
+    );
+    try {
+      await resize(390);
+      await act(async () => {
+        root!.render(
+          <DashboardView
+            onStartMcqDue={vi.fn()}
+            onStartFlashcardsDue={vi.fn()}
+            onOpenWorkbenchDefault={vi.fn()}
+            onResumeSession={resume}
+            onOpenModule={vi.fn()}
+            onOpenBook={vi.fn()}
+            onOpenSettings={vi.fn()}
+          />,
+        );
+      });
+      await pickTrendDay('11/11');
+      const [first, second, mcq, flashcards, read] = controls();
+      expect(first.textContent?.trim()).toBe('Tiếp tục');
+      expect(first.getAttribute('aria-label')).toContain('Tiếp tục: Ôn đường thở khó');
+      expect(second.getAttribute('aria-label')).toContain('Tiếp tục: Thi thử Hồi sức');
+      expect(mcq.dataset.testid).toBe('dash-cta-mcq-due');
+      expect(flashcards.dataset.testid).toBe('dash-cta-flashcards-due');
+      expect(read.textContent).toContain('Đọc tiếp');
+      second.focus();
+      for (const width of [1440, 780]) {
+        await resize(width);
+        expect(controls()).toEqual(
+          width === 1440 ? [mcq, flashcards, read, first, second] : [first, second, mcq, flashcards, read],
+        );
+        expect(document.activeElement).toBe(second);
+        expect(trendSelect().selectedOptions[0].text).toBe('11/11');
+      }
+      expect(resume).not.toHaveBeenCalled();
+      await act(async () => { second.click(); });
+      expect(resume).toHaveBeenCalledExactlyOnceWith('sess-2');
+      expect(ashApi.dashboardGetSnapshot).toHaveBeenCalledOnce();
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it('một phiên dở đứng trước ôn tập và thẻ sách trống mà vẫn mở được thư viện', async () => {
+    const snap = makePopulatedSnapshot();
+    snap.resumableSessions = snap.resumableSessions.slice(0, 1);
+    snap.recentBook = null;
+    const onOpenLibrary = vi.fn();
+    const onResumeSession = vi.fn();
+    vi.mocked(ashApi.dashboardGetSnapshot).mockResolvedValueOnce(snap);
+    vi.stubGlobal('innerWidth', 390);
+    try {
+      await act(async () => {
+        root!.render(
+          <DashboardView
+            onStartMcqDue={vi.fn()}
+            onStartFlashcardsDue={vi.fn()}
+            onOpenWorkbenchDefault={vi.fn()}
+            onResumeSession={onResumeSession}
+            onOpenModule={vi.fn()}
+            onOpenBook={vi.fn()}
+            onOpenSettings={vi.fn()}
+            onOpenLibrary={onOpenLibrary}
+          />,
+        );
+      });
+      const buttons = container!.querySelectorAll<HTMLButtonElement>('.dash-sessions button, .hero-card button');
+      expect(buttons).toHaveLength(4);
+      expect(buttons[0].textContent?.trim()).toBe('Tiếp tục');
+      expect(buttons[3].textContent).toContain('Mở thư viện');
+      await act(async () => { buttons[3].click(); });
+      expect(onOpenLibrary).toHaveBeenCalledOnce();
+      expect(onResumeSession).not.toHaveBeenCalled();
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
   it('renders em-dash without fabricated percentages on empty database', async () => {
     vi.mocked(ashApi.dashboardGetSnapshot).mockResolvedValueOnce(makeEmptySnapshot());
 
@@ -643,6 +731,7 @@ describe('DashboardView', () => {
     });
     await flushUi();
 
+    expect(container!.querySelector('.dash-sessions')).toBeNull();
     expect(container!.querySelector('[data-testid="kpi-tutor-percent"]')?.textContent).toBe('—');
     expect(container!.querySelector('[data-testid="kpi-exam-percent"]')?.textContent).toBe('—');
     expect(container!.querySelector('[data-testid="kpi-fsrs-retention"]')?.textContent).toBe('—');
