@@ -3216,7 +3216,6 @@ dialog.toc-sheet::backdrop, dialog.insight-sheet::backdrop { background: var(--s
 .study-tools header { display: flex; align-items: center; justify-content: space-between; }
 .study-tools > div { display: grid; gap: 6px; margin-top: 8px; }
 .study-tools > div > button { justify-content: start; gap: 10px; padding: 8px 12px; }
-.study-tools button .sr-only { position: static; width: auto; height: auto; clip: auto; margin: 0; }
 .ash-shell[data-study-focus] .workbench-action-bar {
   padding: 8px; gap: 6px; flex-shrink: 0; justify-content: space-between;
   max-height: 42dvh;

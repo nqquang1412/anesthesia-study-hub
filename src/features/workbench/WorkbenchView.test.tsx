@@ -788,6 +788,15 @@ describe('Tới lựa chọn trong Gia sư trên điện thoại', () => {
         await act(async () => shortcut()!.click());
         expect(document.activeElement).toBe(a);
         expect(mockedApi.studySubmitTutorItem).not.toHaveBeenCalled();
+        tools()!.focus();
+        await act(async () => tools()!.click());
+        const dialog = container!.querySelector<HTMLDialogElement>('.study-tools')!;
+        expect(dialog.open).toBe(true);
+        for (const label of ['Tạo Cloze', 'Tạm dừng']) {
+          const span = [...dialog.querySelectorAll('span')].find(s => s.textContent === label);
+          expect(span).toBeDefined();
+          expect(span!.classList.contains('sr-only')).toBe(false);
+        }
       } else {
         expect(shortcut()).toBeNull();
         expect(tools()).toBeNull();
@@ -798,6 +807,12 @@ describe('Tới lựa chọn trong Gia sư trên điện thoại', () => {
       expect(tools()).toBeNull();
       expect(shortcut()).toBeNull();
       expect(container!.querySelector('.workbench-subbar')?.hasAttribute('data-compact')).toBe(false);
+      if (mode === 'tutor') {
+        expect(document.activeElement).toBe(container!.querySelector('.workbench-subbar > div:last-child button:enabled'));
+        setViewportWidth(390);
+        await resize();
+        expect(container!.querySelector('.study-tools[open]')).toBeNull();
+      }
     } finally {
       if (old) Object.defineProperty(navigator, 'platform', old);
       else Reflect.deleteProperty(navigator, 'platform');
