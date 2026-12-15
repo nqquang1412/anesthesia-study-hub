@@ -128,7 +128,7 @@
 .rs-reading {
   display: grid;
   min-height: 0;
-  grid-template-columns: clamp(268px, 26%, 340px) minmax(0, 1fr);
+  grid-template-columns: clamp(268px, 30%, 340px) minmax(0, 1fr);
   flex: 1;
 }
 .rs-reading {
