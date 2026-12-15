@@ -230,7 +230,7 @@ pub fn run() {
                 "windows"
             };
 
-            app.manage(AppState {
+            if !app.manage(AppState {
                 pdf_engine,
                 svg_renderer,
                 media_cache,
@@ -240,7 +240,20 @@ pub fn run() {
                 pdf_search_seq,
                 storage_layout,
                 platform,
-            });
+            }) {
+                return Err("AppState already registered".into());
+            }
+
+            // Tauri tạo cửa sổ tự động trước setup. Chỉ cho WebView gọi IPC
+            // khôi phục phiên sau khi đã xử lý bài hết giờ và đăng ký AppState.
+            let main = app
+                .config()
+                .app
+                .windows
+                .iter()
+                .find(|window| window.label == "main")
+                .ok_or("missing main window configuration")?;
+            tauri::WebviewWindowBuilder::from_config(app.handle(), main)?.build()?;
             Ok(())
         })
         .register_asynchronous_uri_scheme_protocol("ashpdf", |ctx, request, responder| {
@@ -445,6 +458,21 @@ pub fn run() {
         ])
         .run(tauri::generate_context!())
         .expect("error while running Anesthesia Study Hub");
+}
+
+#[test]
+fn main_webview_waits_for_setup() {
+    let config: tauri::Config = serde_json::from_str(include_str!("../tauri.conf.json")).unwrap();
+    let main = config
+        .app
+        .windows
+        .iter()
+        .find(|window| window.label == "main")
+        .unwrap();
+    assert!(
+        !main.create,
+        "main must not start IPC before AppState is managed"
+    );
 }
 
 #[cfg(test)]

@@ -1738,6 +1738,17 @@ describe('App integration smoke', () => {
     expect(container!.querySelector('[data-testid="dashboard-view"]')).not.toBeNull();
   });
 
+  it('giữ khóa khi không đọc được phiên luyện dù danh sách trống, kể cả sau Thử lại', async () => {
+    vi.mocked(isTauri).mockReturnValue(true);
+    mockedApi.practiceGetSession.mockRejectedValue('không đọc được dữ liệu');
+    await act(async () => root!.render(<App />));
+    expect(container!.querySelector('[role="alert"]')).not.toBeNull();
+    await act(async () => container!.querySelector<HTMLButtonElement>('main button')!.click());
+    await act(async () => { window.dispatchEvent(new KeyboardEvent('keydown', { key: '1', altKey: true })); });
+    expect(container!.querySelector('[role="alert"]')).not.toBeNull();
+    expect(container!.querySelector('[data-testid="dashboard-view"]')).toBeNull();
+  });
+
   it('mở lại phiên thi khi WebView tải lại và giữ khóa điều hướng', async () => {
     vi.mocked(isTauri).mockReturnValue(true);
     mockedApi.studyListSessions.mockResolvedValueOnce([
