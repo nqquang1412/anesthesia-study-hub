@@ -252,3 +252,28 @@ it('chỉ lưu ghi chú khi bấm lưu, dùng đúng phiên bản và không m�
   expect(document.activeElement).toBe(input());
   expect(vi.mocked(invoke).mock.calls.filter(([op]) => op === 'resource_note')).toHaveLength(1);
 });
+
+it('khóa sửa ghi chú đến khi lấy được phiên bản mới sau lần lưu thủ công', async () => {
+  const saved = deferred<void>();
+  const refreshed = deferred<Detail>();
+  await mount();
+  await click(entries()[0]);
+  type(note()!, 'Nháp cần lưu');
+  await click(checked());
+  vi.mocked(invoke).mockReturnValueOnce(saved.promise);
+  read = () => refreshed.promise;
+  await click(button('Lưu ghi chú'));
+  expect(note()?.disabled).toBe(true);
+  expect(checked().disabled).toBe(true);
+  await act(async () => saved.resolve());
+  expect(note()?.disabled).toBe(true);
+  expect(checked().disabled).toBe(true);
+  const updated = detail('A', 'b1', 'n2');
+  updated.notes[0].payload = { text: 'Nháp cần lưu', saved: true };
+  await act(async () => refreshed.resolve(updated));
+  expect(note()?.value).toBe('Nháp cần lưu');
+  expect(note()?.disabled).toBe(false);
+  expect(checked().checked).toBe(true);
+  expect(checked().disabled).toBe(false);
+  expect(host.textContent).not.toContain('Ghi chú chưa lưu');
+});
