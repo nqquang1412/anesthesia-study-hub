@@ -19,6 +19,13 @@ if (-not (Test-Path (Join-Path $repoRoot 'Cargo.toml'))) {
     throw "Unable to locate workspace Cargo.toml from $PSScriptRoot"
 }
 
+$privateBank = $PSBoundParameters.ContainsKey('PrivateQbankZip')
+if ($privateBank) {
+    . (Join-Path $PSScriptRoot 'assert-private-qbank-path.ps1')
+    Assert-PrivateQbankPath -Path $PrivateQbankZip -CheckoutRoot $repoRoot
+    Assert-PrivateQbankPath -Path $ProjectRoot -CheckoutRoot $repoRoot -RequireDirectory
+}
+
 if ([string]::IsNullOrWhiteSpace($ProjectRoot)) {
     $resolvedProjectRoot = [System.IO.Path]::GetFullPath($repoRoot)
 } elseif ([System.IO.Path]::IsPathRooted($ProjectRoot)) {
@@ -37,7 +44,6 @@ if ([System.IO.Path]::IsPathRooted($OutputDir)) {
     $resolvedOutputDir = [System.IO.Path]::GetFullPath((Join-Path $repoRoot $OutputDir))
 }
 
-$privateBank = $PSBoundParameters.ContainsKey('PrivateQbankZip')
 $target = Join-Path $repoRoot 'target'
 if ($privateBank) {
     if (!$Build -or !$PrivateQbankZip -or !$ProjectRoot -or $PSBoundParameters.ContainsKey('OutputDir') -or

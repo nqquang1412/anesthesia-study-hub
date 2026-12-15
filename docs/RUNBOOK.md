@@ -115,7 +115,7 @@ gitleaks git --redact --no-banner
 
 ### 3.2.1 Gói QBank chỉ dành cho QA riêng (#50)
 
-Bản thường không có gói. Chỉ dùng bản sao mã nguồn dành riêng cho QA, không có cấu hình OAuth hay khóa phát hành. Đặt đúng ZIP tương thích ngoài kho mã, truyền đường dẫn tuyệt đối cục bộ. Windows yêu cầu thư mục hồ sơ **đã tồn tại và trống**; Android yêu cầu dự án `w4qa` với chứng chỉ debug như mục 3.2. Ví dụ PowerShell, chạy riêng cho từng nền tảng:
+Bản thường không có gói. Chỉ dùng bản sao mã nguồn dành riêng cho QA, không có cấu hình OAuth hay khóa phát hành. Đặt đúng ZIP tương thích ngoài kho mã, truyền đường dẫn tuyệt đối cục bộ. Cả ZIP và hồ sơ thử phải nằm ngoài kho, trên ổ cục bộ, không dùng liên kết hoặc thư mục mạng. Windows yêu cầu thư mục hồ sơ **đã tồn tại và trống**; Android từ chối bản sao có `keystore.properties` ngay trước khi dựng, yêu cầu dự án `w4qa` với chứng chỉ debug như mục 3.2. Ví dụ PowerShell, chạy riêng cho từng nền tảng:
 
 ```powershell
 .\scripts\package-windows-portable.ps1 -Build -ProjectRoot 'D:\ASH-QA\empty' -PrivateQbankZip 'D:\ASH-QA\bank.zip'

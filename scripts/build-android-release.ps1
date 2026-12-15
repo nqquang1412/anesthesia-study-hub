@@ -3,6 +3,7 @@
 param([switch]$Qa, [string]$PrivateQbankZip)
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
+$privateBank = $PSBoundParameters.ContainsKey('PrivateQbankZip')
 $root = Split-Path -Parent $PSScriptRoot
 . (Join-Path $PSScriptRoot 'dev-env.ps1')
 . (Join-Path $PSScriptRoot 'assert-dist-offline.ps1')
@@ -25,7 +26,15 @@ function Copy-AndroidReleaseLibrary([string]$Source, [string]$Destination) {
         if ([IO.File]::Exists($temp)) { [IO.File]::Delete($temp) }
     }
 }
-$privateBank = $PSBoundParameters.ContainsKey('PrivateQbankZip')
+if ($privateBank) {
+    if (!$Qa -or !$PrivateQbankZip) { throw 'Private QBank requires -Qa and the external QA ZIP.' }
+    # Refuse even to start a build that might consume release signing configuration.
+    if (Test-Path -LiteralPath (Join-Path $android 'keystore.properties') -ErrorAction Stop) {
+        throw 'Private QBank requires a clean QA copy with no release signing configuration.'
+    }
+    . (Join-Path $PSScriptRoot 'assert-private-qbank-path.ps1')
+    Assert-PrivateQbankPath -Path $PrivateQbankZip -CheckoutRoot $root
+}
 $previousTarget = $env:CARGO_TARGET_DIR
 $previousZip = $env:ASH_PRIVATE_QBANK_ZIP
 $features = 'tauri/custom-protocol'
@@ -38,7 +47,6 @@ try {
     if ($LASTEXITCODE) { throw 'Vite build failed' }
     Assert-DistOfflineOnly -DistDir (Join-Path $root 'dist')
     if ($privateBank) {
-        if (!$Qa -or !$PrivateQbankZip) { throw 'Private QBank requires -Qa and the external QA ZIP.' }
         $target = Join-Path $root 'target\private-qa-qbank'
         $env:CARGO_TARGET_DIR = $target
         $env:ASH_PRIVATE_QBANK_ZIP = $PrivateQbankZip
