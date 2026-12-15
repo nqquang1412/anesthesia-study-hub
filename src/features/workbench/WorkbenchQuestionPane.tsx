@@ -13,6 +13,7 @@ import { type WorkbenchViewMode, formatOptionLetter } from './workbenchHelpers';
 
 interface AnswerListProps {
   anchor: string | null;
+  deskWidth: number | null;
   revealed: boolean;
   children: ReactNode;
 }
@@ -23,10 +24,22 @@ type ReadingPosition = { pane: HTMLElement; choice: HTMLElement; top: number; he
 // người học có thể đã cuộn tới vị trí khác trong lúc chờ IPC.
 class AnswerList extends Component<AnswerListProps, unknown, ReadingPosition | null> {
   private list = createRef<HTMLDivElement>();
+  private pending: {
+    pos: ReadingPosition; scroll: number; hostWidth: number; viewport: number;
+  } | null = null;
 
   getSnapshotBeforeUpdate(prev: AnswerListProps): ReadingPosition | null {
-    const { anchor, revealed } = this.props;
-    if (!anchor || anchor !== prev.anchor || !revealed || prev.revealed) return null;
+    const { anchor, revealed, deskWidth } = this.props;
+    if (!anchor || anchor !== prev.anchor || !revealed) return null;
+    if (prev.revealed) {
+      // Khi tự thu thanh bên, usePaneWidth đo lại sau lần chia cột đầu tiên.
+      // Chỉ theo đúng lần nới khung này, không theo thao tác kéo cột hay cuộn tay.
+      const next = this.pending;
+      if (!next || deskWidth === null || deskWidth === prev.deskWidth) return null;
+      const { pane } = next.pos;
+      return pane.scrollTop === next.scroll && window.innerWidth === next.viewport &&
+        (pane.parentElement?.clientWidth ?? 0) > next.hostWidth ? next.pos : null;
+    }
     const choice = this.list.current?.querySelector<HTMLElement>('.option-btn[aria-pressed="true"]');
     const pane = choice?.closest<HTMLElement>('.desk-pane');
     if (!choice || !pane) return null;
@@ -36,18 +49,26 @@ class AnswerList extends Component<AnswerListProps, unknown, ReadingPosition | n
     return { pane, choice, top: box.top - frame.top, height: box.height };
   }
 
-  componentDidUpdate(_prev: AnswerListProps, _state: unknown, pos?: ReadingPosition | null) {
+  componentDidUpdate(prev: AnswerListProps, _state: unknown, pos?: ReadingPosition | null) {
+    const { anchor, revealed, deskWidth } = this.props;
+    if (!revealed || anchor !== prev.anchor || deskWidth !== prev.deskWidth) this.pending = null;
     if (!pos) return;
     const { pane, choice } = pos;
     const box = choice.getBoundingClientRect();
     const frame = pane.getBoundingClientRect();
-    if (box.top >= frame.top && box.bottom <= frame.bottom) return;
-
-    // Giữ dòng đang đọc theo tỷ lệ nếu lựa chọn dài hơn khung.
-    const top = box.height > frame.height
-      ? Math.min(0, pos.top) * box.height / pos.height
-      : Math.min(Math.max(0, pos.top), frame.height - box.height);
-    pane.scrollTop += box.top - frame.top - top;
+    if (box.top < frame.top || box.bottom > frame.bottom) {
+      // Khi phương án cao hơn khung, giữ đầu dòng hoặc tỷ lệ đang đọc.
+      const top = box.height > frame.height
+        ? (pos.top < 0 ? pos.top * box.height / pos.height : Math.min(pos.top, frame.height / 2))
+        : Math.min(Math.max(0, pos.top), frame.height - box.height);
+      pane.scrollTop += box.top - frame.top - top;
+    }
+    if (!prev.revealed && prev.deskWidth === null && deskWidth !== null) {
+      this.pending = {
+        pos, scroll: pane.scrollTop, hostWidth: pane.parentElement?.clientWidth ?? 0,
+        viewport: window.innerWidth,
+      };
+    }
   }
 
   render() {
@@ -324,6 +345,7 @@ export function WorkbenchQuestionPane({
                   />
 
                   <AnswerList
+                    deskWidth={deskWidth}
                     anchor={currentSession.mode === 'tutor' && selectedOptionOrdinal !== null
                       ? `${currentSession.id}:${activeItem.sessionItemId}:${selectedOptionOrdinal}` : null}
                     revealed={revealSessionAnswers}
@@ -470,6 +492,7 @@ export function WorkbenchQuestionPane({
                   />
 
                   <AnswerList
+                    deskWidth={deskWidth}
                     anchor={previewPickedOrdinal !== null
                       ? `preview:${previewDetail.questionId}:${previewPickedOrdinal}` : null}
                     revealed={previewChecked}

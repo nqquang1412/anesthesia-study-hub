@@ -885,6 +885,54 @@ describe('Duyệt nhanh QBank: chuyển câu khi IPC chậm', () => {
     expect(mockedApi.studySubmitTutorItem).not.toHaveBeenCalled();
   });
 
+  it.each(['B dài', 'D ngắn', 'đã cuộn tay', 'đã kéo cột'] as const)(
+    'giữ đúng mốc sau hai nhịp chia cột và tự thu thanh bên: %s', async (scenario) => {
+      const detail = question(101);
+      detail.options.push(...[3, 4].map(ordinal => ({
+        ...detail.options[1], ordinal, optionLabel: 'ABCD'[ordinal - 1],
+      })));
+      mockedApi.qbankGetPreviewQuestion.mockResolvedValueOnce(detail);
+      await render(101);
+      const short = scenario === 'D ngắn';
+      const choice = options()[short ? 3 : 1];
+      const pane = choice.closest<HTMLElement>('.desk-pane')!;
+      const host = pane.parentElement!;
+      const resize = async (width: number) => {
+        Object.defineProperty(host, 'clientWidth', { configurable: true, value: width });
+        await act(async () => { window.dispatchEvent(new Event('resize')); });
+      };
+      await resize(1142);
+      pane.scrollTop = 451;
+      pane.getBoundingClientRect = () => new DOMRect(0, 93, 685, 813);
+      // Sau khi chọn, cột hẹp trước rồi mới nới ra khi thanh bên thu lại.
+      choice.getBoundingClientRect = () => {
+        const firstSplit = pane.style.width === '588px';
+        const y = !choice.disabled ? 550 : firstSplit ? (short ? 1440 : 644) : 576;
+        return new DOMRect(0, y - pane.scrollTop, 500, short ? 52 : firstSplit ? 1346 : 1046);
+      };
+      await act(async () => choice.click());
+      await key('Enter');
+      expect(pane.style.width).toBe('588px');
+      expect(choice.getBoundingClientRect().top).toBe(99);
+      if (scenario === 'đã cuộn tay') pane.scrollTop += 80;
+      const scroll = pane.scrollTop;
+      const focus = document.activeElement;
+      if (scenario === 'đã kéo cột') {
+        await act(async () => {
+          container!.querySelector('.splitter')!.dispatchEvent(
+            new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true }),
+          );
+        });
+        expect(pane.style.width).not.toBe('588px');
+      }
+      await resize(1330);
+      if (scenario.startsWith('đã')) expect(pane.scrollTop).toBe(scroll);
+      else expect(choice.getBoundingClientRect().top).toBe(99);
+      expect(document.activeElement === focus).toBe(true);
+      expect(mockedApi.studySubmitTutorItem).not.toHaveBeenCalled();
+    },
+  );
+
   it('phím số chuyển tiêu điểm giữa các đáp án, Enter kiểm tra đúng lựa chọn', async () => {
     await render(101);
     const [a, b] = options();
