@@ -487,6 +487,12 @@ describe('PdfReaderPane', () => {
     expect(container!.querySelector('[data-search-rect="true"]')).toBeNull();
     expect(prev.disabled).toBe(true);
     expect(next.disabled).toBe(true);
+    // Keep the shared :disabled palette effective when old hits disappear.
+    for (const button of [prev, next]) {
+      expect(button.style.color).toBe('');
+      expect(button.style.backgroundColor).toBe('');
+      expect(button.style.borderColor).toBe('');
+    }
     if (ime) {
       await wait(600);
       expect(mockedApi.libraryBeginBookSearch).toHaveBeenCalledTimes(1);
