@@ -75,6 +75,7 @@ export function LibraryView({
   const [readerJumpPage, setReaderJumpPage] = useState<number | null>(
     jumpTarget?.pageIndex ?? null,
   );
+  const [currentPageIndex, setCurrentPageIndex] = useState<number>(jumpTarget?.pageIndex ?? 0);
   const [readerJumpSeq, setReaderJumpSeq] = useState<number>(jumpTarget?.seq ?? 0);
   const [activeHighlightId, setActiveHighlightId] = useState<string | null>(
     jumpTarget?.highlightId ?? null,
@@ -151,6 +152,7 @@ export function LibraryView({
     setShelfReturn(null);
     setSelectedBookId(jumpTarget.bookId);
     setReaderJumpPage(jumpTarget.pageIndex);
+    setCurrentPageIndex(jumpTarget.pageIndex);
     setMatchRects(jumpTarget.matchRects);
     setReaderJumpSeq((seq) => seq + 1);
     setActiveHighlightId(jumpTarget.highlightId ?? null);
@@ -498,7 +500,7 @@ export function LibraryView({
   const libraryHost = useRef<HTMLDivElement>(null);
   const windowWidth = useViewportWidth();
   const libraryWidth = usePaneWidth(libraryHost, viewMode === 'reader') || windowWidth;
-  const canPin = !touchHost && libraryWidth >= 600 + 248;
+  const canPin = !touchHost && libraryWidth >= 600 + 288;
   const temporary = !canPin && mobileDrawerOpen && viewMode === 'reader';
   const tocDialog = useModal(temporary);
   useEffect(() => {
@@ -547,6 +549,7 @@ export function LibraryView({
           setErrorMessage(null);
           setSelectedBookId(point.bookId);
           setReaderJumpPage(null);
+          setCurrentPageIndex(0);
           setActiveHighlightId(null);
           setMobileDrawerOpen(false);
           setViewMode('reader');
@@ -577,6 +580,7 @@ export function LibraryView({
     <LibrarySidebar
       books={books}
       selectedBookId={selectedBookId}
+      currentPageIndex={currentPageIndex}
       platform={platform}
       tocItems={tocItems}
       bookmarks={bookmarks}
@@ -588,6 +592,7 @@ export function LibraryView({
       onSelectBook={(id) => {
         setSelectedBookId(id);
         setReaderJumpPage(null);
+        setCurrentPageIndex(0);
         setActiveHighlightId(null);
         setMobileDrawerOpen(false);
       }}
@@ -618,8 +623,20 @@ export function LibraryView({
       <div className="library-layout" data-pinned={canPin && desktopSidebarOpen || undefined}>
         <dialog ref={tocDialog} className="toc-sheet" aria-label="Mục lục và ghi chú"
           onCancel={e => { e.preventDefault(); setMobileDrawerOpen(false); }}>
-          <button type="button" data-initial-focus className="ghost-btn"
-            onClick={() => setMobileDrawerOpen(false)}>Đóng mục lục</button>
+          <div className="toc-sheet-head flex items-center justify-between gap-2 pb-1">
+            <span className="text-xs font-semibold" style={{ color: 'var(--text-primary)' }}>
+              Mục lục &amp; ghi chú
+            </span>
+            <button
+              type="button"
+              data-initial-focus
+              aria-label="Đóng mục lục"
+              className="ghost-btn min-h-12 min-w-12 md:min-h-8 md:min-w-8"
+              onClick={() => setMobileDrawerOpen(false)}
+            >
+              <X size={16} aria-hidden="true" />
+            </button>
+          </div>
           {temporary && sidebar}
         </dialog>
         {canPin && desktopSidebarOpen && sidebar}
@@ -686,9 +703,11 @@ export function LibraryView({
                   onHighlightsChanged={setHighlights}
                   onBookmarksChanged={setBookmarks}
                   onSelectHighlight={setActiveHighlightId}
+                  onCurrentPageChange={setCurrentPageIndex}
                   onBookOpened={handleBookOpened}
                   onCreateClozeFromHighlight={setInlineClozeTarget}
                   onPageTap={handlePageTap}
+                  onPageDoubleTap={handlePageTap}
                   onError={handleReaderError}
                 />
               </div>

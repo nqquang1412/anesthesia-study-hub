@@ -1087,11 +1087,14 @@ dialog.cmd-dialog::backdrop {
 .pdf-reader { container-type: inline-size; }
 .library-reader-host, .library-layout { height: 100%; min-width: 0; min-height: 0; }
 .library-layout { display: grid; grid-template: minmax(0, 1fr) / minmax(0, 1fr); }
-.library-layout[data-pinned] { grid-template-columns: 248px minmax(0, 1fr); }
+.library-layout[data-pinned] { grid-template-columns: 288px minmax(0, 1fr); }
 .reader-toc > * { flex-shrink: 0; min-width: 0; }
 .reader-toc [role="tabpanel"] { min-height: 10rem; }
 .reader-toc [role="tablist"] { grid-template-columns: repeat(3, minmax(0, 1fr)); }
-.reader-toc [role="tab"] { flex-direction: column; padding: 4px 2px; min-height: 48px; }
+.reader-toc [role="tab"] { flex-direction: row; gap: 4px; padding: 6px 8px; min-height: 44px; }
+@media (min-width: 768px) {
+  .reader-toc [role="tab"] { min-height: 32px; }
+}
 .reader-toc button { max-width: 100%; white-space: normal; overflow-wrap: anywhere; }
 .toc-sheet, .pdf-more, .pdf-display-popover {
   border: 1px solid var(--border-strong);
@@ -1104,9 +1107,31 @@ dialog.cmd-dialog::backdrop {
   max-height: min(86dvh, var(--visible-height, 86dvh));
   overflow: auto;
 }
-.toc-sheet[open] { display: flex; flex-direction: column; gap: 8px; height: 85dvh; }
-.toc-sheet > button { flex: none; }
-.toc-sheet .reader-toc { border: 0; }
+.toc-sheet {
+  margin: 0 auto 0 0;
+  height: 100dvh;
+  max-height: 100dvh;
+  width: min(88vw, 360px);
+  border-radius: 0 18px 18px 0;
+  border-left: 0;
+  padding: calc(env(safe-area-inset-top, 0px) + 10px) 12px calc(env(safe-area-inset-bottom, 0px) + 12px) calc(env(safe-area-inset-left, 0px) + 12px);
+  background: rgba(20, 24, 31, 0.94);
+  -webkit-backdrop-filter: blur(12px) saturate(1.15);
+  backdrop-filter: blur(12px) saturate(1.15);
+}
+:where(:root:not(:has(> head > meta[name="color-scheme"][content="dark"]))) .toc-sheet {
+  background: rgba(251, 249, 245, 0.96);
+}
+@media (prefers-reduced-transparency: reduce) {
+  .toc-sheet {
+    background: var(--bg-card);
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
+}
+.toc-sheet[open] { display: flex; flex-direction: column; gap: 6px; }
+.toc-sheet > .toc-sheet-head { flex: none; }
+.toc-sheet .reader-toc { border: 0; padding-inline: 2px; background: transparent !important; }
 .pdf-more[open], .pdf-display-popover[open] { display: grid; gap: 10px; }
 .pdf-more > button, .pdf-more > div > button { min-height: var(--control-min); gap: 8px; }
 .pdf-more > button { width: 100%; justify-content: flex-start; padding: 8px 12px; }
@@ -1274,6 +1299,9 @@ dialog.cmd-dialog::backdrop {
 }
 .pdf-reader[data-immersive="true"] .ash-paper-surface {
   padding: 66px 8px 78px;
+}
+.pdf-reader .ash-paper-surface {
+  touch-action: pan-x pan-y;
 }
 .pdf-reader[data-immersive="true"] .pdf-status-banner {
   position: relative;
@@ -3314,15 +3342,53 @@ dialog.cmd-dialog::backdrop {
     }
   }
 
-  /* Visual Bookshelf Cover Gallery */
+  /* Visual Bookshelf Cover Gallery & Editorial Bento Hero */
   .library-shelf { overflow-wrap: anywhere; }
   .library-shelf > * { flex-shrink: 0; }
-  .book-cover-card[data-recent] { border-color: var(--terracotta); }
+  .book-cover-card[data-recent] { border-color: var(--border-strong); }
   .bookshelf-grid {
     display: grid;
     grid-template-columns: repeat(auto-fill, minmax(176px, 1fr));
     gap: 18px;
     align-items: stretch;
+  }
+  .bookshelf-grid[data-count="1"] {
+    grid-template-columns: minmax(0, 740px);
+  }
+  .book-hero-cta {
+    margin-top: auto;
+    padding-top: 6px;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    align-self: flex-start;
+    color: var(--accent);
+    font-size: 13px;
+    font-weight: 600;
+  }
+  .book-card-more-wrap {
+    border-top: 1px solid var(--border);
+    padding-top: 6px;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+  }
+  .book-card-menu {
+    padding-top: 6px;
+    border-top: 1px dashed var(--border);
+  }
+  @media (min-width: 600px) {
+    .bookshelf-grid:not([data-count="1"]) .book-cover-card[data-hero] {
+      grid-column: span 2;
+    }
+    .book-cover-card[data-hero] .book-cover-trigger {
+      flex-direction: row;
+      align-items: stretch;
+      gap: 20px;
+    }
+    .book-cover-card[data-hero] .book-cover-frame {
+      width: clamp(136px, 24vw, 176px);
+    }
   }
 
   .book-cover-card {

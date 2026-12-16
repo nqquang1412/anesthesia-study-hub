@@ -1,12 +1,12 @@
 import {
   ArrowLeft,
-  BookOpen,
   Bookmark,
   Check,
   ChevronDown,
   ChevronRight,
   Highlighter,
   ListTree,
+  MoreHorizontal,
   Pencil,
   Search,
   Sparkles,
@@ -21,7 +21,6 @@ import {
   useRef,
   useState,
 } from 'react';
-import { buildPdfCoverUrl } from '../../lib/protocol';
 import {
   ashApi,
   type LibraryBook,
@@ -30,12 +29,14 @@ import {
   type PdfTocItem,
 } from '../../lib/tauriApi';
 import { resolveHighlightColorOption } from './PdfPageCanvas';
+import { resolveActiveTocPath } from './pdfReadingTone';
 
 export type LibrarySidebarTab = 'toc' | 'bookmarks' | 'highlights';
 
 export interface LibrarySidebarProps {
   books: readonly LibraryBook[];
   selectedBookId: string | null;
+  currentPageIndex?: number;
   platform: string;
   tocItems: readonly PdfTocItem[];
   bookmarks: readonly LibraryBookmark[];
@@ -125,6 +126,7 @@ function filterTocTree(
 export function LibrarySidebar({
   books,
   selectedBookId,
+  currentPageIndex = 0,
   tocItems,
   bookmarks,
   highlights,
@@ -162,11 +164,7 @@ export function LibrarySidebar({
   const [expandedTocKeys, setExpandedTocKeys] = useState<Record<string, boolean>>({});
   const [tocFilter, setTocFilter] = useState<string>('');
   const [bookshelfExpanded, setBookshelfExpanded] = useState<boolean>(false);
-  const [miniCoverFailed, setMiniCoverFailed] = useState<boolean>(false);
-
-  useEffect(() => {
-    setMiniCoverFailed(false);
-  }, [selectedBook?.id]);
+  const [bookMenuOpen, setBookMenuOpen] = useState<boolean>(false);
 
   useEffect(() => {
     if (books.length <= 1) {
@@ -182,6 +180,7 @@ export function LibrarySidebar({
   useEffect(() => {
     setEditingMeta(false);
     setConfirmDeleteId(null);
+    setBookMenuOpen(false);
     setEditingBookmarkId(null);
     if (selectedBook) {
       setMetaTitle(selectedBook.title);
@@ -195,6 +194,8 @@ export function LibrarySidebar({
     if (!selectedBook) {
       return;
     }
+    setBookMenuOpen(false);
+    setConfirmDeleteId(null);
     setMetaTitle(selectedBook.title);
     setMetaAuthors(selectedBook.authors);
     setMetaAliases(selectedBook.citationAliases.join(', '));
@@ -291,6 +292,29 @@ export function LibrarySidebar({
     }
   }, [selectedBook?.id, tocItems]);
 
+  const activeToc = useMemo(
+    () => resolveActiveTocPath(tocItems, currentPageIndex),
+    [tocItems, currentPageIndex],
+  );
+  const activeAncestorsKey = activeToc.ancestorKeys.join(',');
+
+  useEffect(() => {
+    if (!activeAncestorsKey) {
+      return;
+    }
+    const keys = activeAncestorsKey.split(',');
+    setExpandedTocKeys((prev) => {
+      if (keys.every((k) => Boolean(prev[k]))) {
+        return prev;
+      }
+      const next = { ...prev };
+      for (const key of keys) {
+        next[key] = true;
+      }
+      return next;
+    });
+  }, [activeAncestorsKey]);
+
   const expandableTocKeys = useMemo(() => collectExpandableKeys(tocItems), [tocItems]);
   const foldedTocQuery = useMemo(() => foldTocSearch(tocFilter.trim()), [tocFilter]);
   const filteredTocNodes = useMemo(
@@ -313,9 +337,10 @@ export function LibrarySidebar({
       const isExpanded = hasChildren && (forceExpand || Boolean(expandedTocKeys[nodeKey]));
       const indentPx = Math.min(48, depth * 12);
       const clickable = item.pageIndex !== null || hasChildren;
+      const isActiveToc = activeToc.activeKey === nodeKey;
       return (
         <div key={nodeKey} className="flex flex-col gap-0.5">
-          <div className="flex items-center gap-0.5" style={{ paddingLeft: `${indentPx}px` }}>
+          <div className="flex items-start gap-0.5" style={{ paddingLeft: `${indentPx}px` }}>
             {hasChildren ? (
               <button
                 type="button"
@@ -338,6 +363,8 @@ export function LibrarySidebar({
             <button
               type="button"
               disabled={!clickable}
+              data-toc-active={isActiveToc ? 'true' : undefined}
+              aria-current={isActiveToc ? 'location' : undefined}
               title={item.title || 'Mục không tiêu đề'}
               onClick={() => {
                 if (item.pageIndex !== null) {
@@ -346,18 +373,22 @@ export function LibrarySidebar({
                   toggleTocKey(nodeKey);
                 }
               }}
-              className="flex min-h-12 min-w-0 flex-1 items-center justify-between gap-2 rounded-lg border border-transparent px-2 py-1.5 text-left text-xs transition-colors hover:border-[var(--border)] hover:bg-[var(--bg-raised)] disabled:opacity-50 md:min-h-8"
+              className="flex min-h-12 min-w-0 flex-1 items-start justify-between gap-2 rounded-lg border px-2 py-1.5 text-left text-xs transition-colors hover:border-[var(--border)] hover:bg-[var(--bg-raised)] disabled:opacity-50 md:min-h-8"
               style={{
+                background: isActiveToc ? 'var(--active-pill-bg)' : undefined,
+                borderColor: isActiveToc ? 'var(--accent)' : 'transparent',
                 color: clickable ? 'var(--text-primary)' : 'var(--text-muted)',
               }}
             >
-              <span className={`min-w-0 flex-1 truncate ${depth === 0 && hasChildren ? 'font-medium' : ''}`}>
+              <span
+                className={`min-w-0 flex-1 line-clamp-2 leading-snug ${isActiveToc || (depth === 0 && hasChildren) ? 'font-medium' : ''}`}
+              >
                 {item.title || 'Mục không tiêu đề'}
               </span>
               {item.pageIndex !== null && (
                 <span
-                  className="font-mono tabular-nums shrink-0 text-[11px]"
-                  style={{ color: 'var(--text-muted)' }}
+                  className="font-mono tabular-nums shrink-0 pt-0.5 text-[11px]"
+                  style={{ color: isActiveToc ? 'var(--accent)' : 'var(--text-muted)' }}
                 >
                   {item.pageIndex + 1}
                 </span>
@@ -537,7 +568,7 @@ export function LibrarySidebar({
         </div>
       )}
 
-      {/* Collapsible Book Switcher / Compact Active Mini-Cover Card */}
+      {/* Compact 1-Row Book Header (keeps destructive Delete tucked behind overflow menu) */}
       {books.length === 0 ? (
         <div
           className="rounded-lg border border-dashed p-3 text-xs"
@@ -548,45 +579,33 @@ export function LibrarySidebar({
       ) : onOpenBookshelf && selectedBook ? (
         <div
           data-library-book-card={selectedBook.id}
-          className="flex flex-col gap-2 rounded-xl border p-2.5"
+          onKeyDown={(e) => {
+            if (
+              e.key === 'Escape' &&
+              bookMenuOpen &&
+              !composingRef.current &&
+              !isComposing &&
+              !e.nativeEvent.isComposing &&
+              e.keyCode !== 229
+            ) {
+              e.preventDefault();
+              setBookMenuOpen(false);
+            }
+          }}
+          className="flex flex-col gap-1.5 rounded-xl border p-2"
           style={{
-            background: 'var(--active-pill-bg)',
-            borderColor: 'var(--active-pill-border)',
-            boxShadow: 'var(--active-pill-shadow)',
+            backgroundColor: 'var(--bg-recessed)',
+            borderColor: 'var(--border)',
           }}
         >
-          <div className="flex items-start gap-2.5">
-            <div
-              className="h-14 w-10 shrink-0 overflow-hidden rounded border"
-              style={{ borderColor: 'var(--border-strong)', backgroundColor: 'var(--bg-recessed)' }}
-            >
-              {!miniCoverFailed ? (
-                <img
-                  src={buildPdfCoverUrl(selectedBook.id)}
-                  alt={`Bìa ${selectedBook.title}`}
-                  className="h-full w-full object-cover object-top"
-                  onError={() => setMiniCoverFailed(true)}
-                />
-              ) : (
-                <div className="flex h-full w-full items-center justify-center">
-                  <BookOpen size={14} style={{ color: 'var(--accent)' }} aria-hidden="true" />
-                </div>
-              )}
-            </div>
-            <div className="flex min-w-0 flex-1 flex-col gap-0.5">
+          <div className="flex items-center justify-between gap-2">
+            <div className="flex min-w-0 flex-1 flex-col gap-0.5 pl-0.5">
               <span
                 title={selectedBook.title}
-                className="line-clamp-2 text-xs font-medium leading-snug"
+                className="line-clamp-1 text-xs font-semibold leading-snug"
                 style={{ color: 'var(--text-primary)' }}
               >
                 {selectedBook.title}
-              </span>
-              <span
-                title={selectedBook.authors || 'Chưa rõ tác giả'}
-                className="line-clamp-1 text-[11px]"
-                style={{ color: 'var(--text-secondary)' }}
-              >
-                {selectedBook.authors || 'Chưa rõ tác giả'}
               </span>
               <span
                 className="font-mono tabular-nums text-[11px]"
@@ -595,18 +614,13 @@ export function LibrarySidebar({
                 {selectedBook.pageCount.toLocaleString('vi-VN')} tr. · {formatMiB(selectedBook.fileSizeBytes)}
               </span>
             </div>
-          </div>
 
-          <div
-            className="flex flex-wrap items-center justify-between gap-1.5 border-t pt-1.5"
-            style={{ borderColor: 'var(--border)' }}
-          >
-            <div className="flex flex-wrap items-center gap-1">
+            <div className="flex shrink-0 items-center gap-1">
               <button
                 type="button"
                 onClick={onOpenBookshelf}
                 data-testid="sidebar-open-shelf-btn"
-                className="inline-flex min-h-12 items-center gap-1 rounded-md border px-2 text-[11px] font-medium md:min-h-7"
+                className="inline-flex min-h-12 items-center gap-1 rounded-lg border px-2 text-[11px] font-medium whitespace-nowrap md:min-h-8"
                 style={{
                   backgroundColor: 'var(--bg-card)',
                   borderColor: 'var(--border-strong)',
@@ -619,8 +633,35 @@ export function LibrarySidebar({
 
               <button
                 type="button"
+                data-testid="sidebar-book-more-btn"
+                aria-label="Tùy chọn sách"
+                aria-haspopup="menu"
+                aria-expanded={bookMenuOpen}
+                onClick={() => setBookMenuOpen((prev) => !prev)}
+                className="inline-flex min-h-12 min-w-12 items-center justify-center rounded-lg border md:min-h-8 md:min-w-8"
+                style={{
+                  backgroundColor: bookMenuOpen ? 'var(--accent-soft)' : 'var(--bg-card)',
+                  borderColor: bookMenuOpen ? 'var(--accent)' : 'var(--border)',
+                  color: bookMenuOpen ? 'var(--accent)' : 'var(--text-secondary)',
+                }}
+              >
+                <MoreHorizontal size={15} aria-hidden="true" />
+              </button>
+            </div>
+          </div>
+
+          {(bookMenuOpen || confirmDeleteId === selectedBook.id) && (
+            <div
+              role="menu"
+              aria-label="Quản lý sách đang đọc"
+              className="flex flex-wrap items-center justify-between gap-1.5 border-t pt-1.5"
+              style={{ borderColor: 'var(--border)' }}
+            >
+              <button
+                type="button"
+                role="menuitem"
                 onClick={startEditMetadata}
-                className="inline-flex min-h-12 items-center gap-1 rounded-md border px-2 text-[11px] font-medium md:min-h-7"
+                className="inline-flex min-h-12 items-center gap-1 rounded-md border px-2.5 text-[11px] font-medium md:min-h-7"
                 style={{
                   backgroundColor: 'var(--bg-card)',
                   borderColor: 'var(--border)',
@@ -630,52 +671,59 @@ export function LibrarySidebar({
                 <Pencil size={12} aria-hidden="true" />
                 <span>Sửa thông tin</span>
               </button>
-            </div>
 
-            {confirmDeleteId === selectedBook.id ? (
-              <div className="flex items-center gap-1">
+              {confirmDeleteId === selectedBook.id ? (
+                <div className="flex flex-wrap items-center gap-1">
+                  <button
+                    type="button"
+                    disabled={isDeletingBook}
+                    onClick={() => void handleConfirmDelete(selectedBook.id)}
+                    className="inline-flex min-h-12 items-center gap-1 rounded-md border px-2 text-[11px] font-medium md:min-h-7"
+                    style={{
+                      backgroundColor: 'var(--danger-soft)',
+                      borderColor: 'var(--danger)',
+                      color: 'var(--danger)',
+                    }}
+                  >
+                    <span>{isDeletingBook ? 'Đang xóa...' : 'Xác nhận xóa'}</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setConfirmDeleteId(null);
+                      setBookMenuOpen(false);
+                    }}
+                    className="inline-flex min-h-12 min-w-12 items-center justify-center rounded-md border px-2 text-[11px] md:min-h-7 md:min-w-0"
+                    style={{
+                      backgroundColor: 'var(--bg-card)',
+                      borderColor: 'var(--border)',
+                      color: 'var(--text-muted)',
+                    }}
+                  >
+                    Hủy
+                  </button>
+                </div>
+              ) : (
                 <button
                   type="button"
-                  disabled={isDeletingBook}
-                  onClick={() => void handleConfirmDelete(selectedBook.id)}
-                  className="inline-flex min-h-12 items-center gap-1 rounded-md border px-2 text-[11px] font-medium md:min-h-7"
-                  style={{
-                    backgroundColor: 'var(--danger-soft)',
-                    borderColor: 'var(--danger)',
-                    color: 'var(--danger)',
+                  role="menuitem"
+                  onClick={() => {
+                    setConfirmDeleteId(selectedBook.id);
+                    setBookMenuOpen(false);
                   }}
-                >
-                  <span>{isDeletingBook ? 'Đang xóa...' : 'Xác nhận xóa'}</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setConfirmDeleteId(null)}
-                  className="inline-flex min-h-12 min-w-12 items-center justify-center rounded-md border px-2 text-[11px] md:min-h-7 md:min-w-0"
+                  className="inline-flex min-h-12 min-w-12 items-center justify-center gap-1 rounded-md border px-2.5 text-[11px] font-medium md:min-h-7 md:min-w-0"
                   style={{
                     backgroundColor: 'var(--bg-card)',
                     borderColor: 'var(--border)',
-                    color: 'var(--text-muted)',
+                    color: 'var(--danger)',
                   }}
                 >
-                  Hủy
+                  <Trash2 size={12} aria-hidden="true" />
+                  <span>Xóa</span>
                 </button>
-              </div>
-            ) : (
-              <button
-                type="button"
-                onClick={() => setConfirmDeleteId(selectedBook.id)}
-                className="inline-flex min-h-12 min-w-12 items-center justify-center gap-1 rounded-md border px-2 text-[11px] font-medium md:min-h-7 md:min-w-0"
-                style={{
-                  backgroundColor: 'var(--bg-card)',
-                  borderColor: 'var(--border)',
-                  color: 'var(--text-muted)',
-                }}
-              >
-                <Trash2 size={12} aria-hidden="true" />
-                <span>Xóa</span>
-              </button>
-            )}
-          </div>
+              )}
+            </div>
+          )}
         </div>
       ) : books.length > 1 && selectedBook && !bookshelfExpanded ? (
         renderBookCard(selectedBook, true)
@@ -818,11 +866,11 @@ export function LibrarySidebar({
         </form>
       )}
 
-      {/* 3 Internal Navigation Tabs: Mục lục TOC, Bookmark, Highlight & Ghi chú */}
+      {/* 3 Internal Segmented Tabs: Mục lục TOC, Bookmark, Highlight & Ghi chú */}
       <div
         role="tablist"
         aria-label="Điều hướng nội dung sách"
-        className="grid grid-cols-3 gap-1 rounded-lg border p-1"
+        className="grid grid-cols-3 gap-1 rounded-xl border p-1"
         style={{
           borderColor: 'var(--border)',
           backgroundColor: 'var(--bg-recessed)',
@@ -833,9 +881,10 @@ export function LibrarySidebar({
           role="tab"
           aria-selected={activeTab === 'toc'}
           onClick={() => setActiveTab('toc')}
-          className="inline-flex min-h-12 items-center justify-center gap-1 rounded-md px-1.5 text-[11px] font-medium md:min-h-8"
+          className="inline-flex min-h-11 items-center justify-center gap-1 rounded-lg px-1.5 text-[11px] font-medium transition-colors md:min-h-8"
           style={{
-            background: activeTab === 'toc' ? 'var(--active-pill-bg)' : 'transparent',
+            backgroundColor: activeTab === 'toc' ? 'var(--bg-card)' : 'transparent',
+            boxShadow: activeTab === 'toc' ? 'var(--inset-top)' : undefined,
             color: activeTab === 'toc' ? 'var(--text-primary)' : 'var(--text-muted)',
           }}
         >
@@ -848,9 +897,10 @@ export function LibrarySidebar({
           role="tab"
           aria-selected={activeTab === 'bookmarks'}
           onClick={() => setActiveTab('bookmarks')}
-          className="inline-flex min-h-12 items-center justify-center gap-1 rounded-md px-1.5 text-[11px] font-medium md:min-h-8"
+          className="inline-flex min-h-11 items-center justify-center gap-1 rounded-lg px-1.5 text-[11px] font-medium transition-colors md:min-h-8"
           style={{
-            background: activeTab === 'bookmarks' ? 'var(--active-pill-bg)' : 'transparent',
+            backgroundColor: activeTab === 'bookmarks' ? 'var(--bg-card)' : 'transparent',
+            boxShadow: activeTab === 'bookmarks' ? 'var(--inset-top)' : undefined,
             color: activeTab === 'bookmarks' ? 'var(--text-primary)' : 'var(--text-muted)',
           }}
         >
@@ -863,9 +913,10 @@ export function LibrarySidebar({
           role="tab"
           aria-selected={activeTab === 'highlights'}
           onClick={() => setActiveTab('highlights')}
-          className="inline-flex min-h-12 items-center justify-center gap-1 rounded-md px-1.5 text-[11px] font-medium md:min-h-8"
+          className="inline-flex min-h-11 items-center justify-center gap-1 rounded-lg px-1.5 text-[11px] font-medium transition-colors md:min-h-8"
           style={{
-            background: activeTab === 'highlights' ? 'var(--active-pill-bg)' : 'transparent',
+            backgroundColor: activeTab === 'highlights' ? 'var(--bg-card)' : 'transparent',
+            boxShadow: activeTab === 'highlights' ? 'var(--inset-top)' : undefined,
             color: activeTab === 'highlights' ? 'var(--text-primary)' : 'var(--text-muted)',
           }}
         >
@@ -898,7 +949,7 @@ export function LibrarySidebar({
                     onCompositionStart={() => setComposingState(true)}
                     onCompositionEnd={() => setComposingState(false)}
                     onKeyDown={(e) => handleInputEsc(e, () => setTocFilter(''))}
-                    placeholder="Lọc chương / mục..."
+                    placeholder="Lọc chương..."
                     aria-label="Lọc mục lục"
                     className="min-h-12 w-full rounded-lg border pl-7 pr-2.5 text-xs outline-none md:min-h-8"
                     style={{
@@ -923,7 +974,7 @@ export function LibrarySidebar({
                         setExpandedTocKeys(all);
                       }
                     }}
-                    className="inline-flex min-h-12 shrink-0 items-center rounded-lg border px-2 text-[11px] font-medium md:min-h-8"
+                    className="inline-flex min-h-12 shrink-0 items-center whitespace-nowrap rounded-lg border px-2 text-[11px] font-medium md:min-h-8"
                     style={{
                       backgroundColor: 'var(--bg-recessed)',
                       borderColor: 'var(--border)',

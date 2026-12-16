@@ -352,6 +352,7 @@ describe('LibraryView Android multi-PDF SAF & post-import sync', () => {
 
   it('android_bookshelf_exposes_multi_pdf_labels_and_390px_safe_layout', async () => {
     const book = makeBook('44444444-4444-4444-8444-444444444444', 'Miller 9e');
+    const book2 = makeBook('55555555-5555-4555-8555-555555555555', 'Barash 8e');
     mockedApi.libraryListBooks.mockResolvedValueOnce([]);
 
     await act(async () => {
@@ -376,12 +377,19 @@ describe('LibraryView Android multi-PDF SAF & post-import sync', () => {
     );
     expect(headerImportBtn).toBeDefined();
 
-    const searchInput = container!.querySelector(
-      'input[aria-label="Tìm sách trong tủ sách"]',
-    ) as HTMLInputElement;
-    const searchLabel = searchInput.closest('label') as HTMLLabelElement;
-    expect(searchLabel.className).toContain('min-w-0');
-    expect(searchLabel.className).toContain('sm:min-w-[210px]');
+    // Tủ 1 sách: ẩn ô tìm kiếm thừa & hiển thị Bento Hero
+    expect(container!.querySelector('input[aria-label="Tìm sách trong tủ sách"]')).toBeNull();
+    expect(container!.querySelector(`[data-testid="bookshelf-card-${book.id}"]`)?.getAttribute('data-hero')).toBe('true');
+    expect(container!.querySelector('button[aria-label="Xóa sách Miller 9e"]')).toBeNull();
+
+    const moreBtn = container!.querySelector(
+      `[data-testid="bookshelf-more-${book.id}"]`,
+    ) as HTMLButtonElement;
+    expect(moreBtn).not.toBeNull();
+    expect(moreBtn.className).toContain('min-h-12');
+    await act(async () => {
+      moreBtn.click();
+    });
 
     const delBtn = container!.querySelector(
       'button[aria-label="Xóa sách Miller 9e"]',
@@ -393,6 +401,18 @@ describe('LibraryView Android multi-PDF SAF & post-import sync', () => {
       b.textContent?.includes('Xác nhận xóa'),
     ) as HTMLButtonElement;
     expect(confirmDelBtn.parentElement?.className).toContain('flex-wrap');
+
+    // Tủ >= 2 sách: hiển thị ô tìm kiếm responsive min-w-0 + sm:min-w-[210px]
+    mockedApi.libraryListBooks.mockResolvedValueOnce([book, book2]);
+    await act(async () => {
+      root!.render(<LibraryView key="two-books" />);
+    });
+    const searchInput = container!.querySelector(
+      'input[aria-label="Tìm sách trong tủ sách"]',
+    ) as HTMLInputElement;
+    const searchLabel = searchInput.closest('label') as HTMLLabelElement;
+    expect(searchLabel.className).toContain('min-w-0');
+    expect(searchLabel.className).toContain('sm:min-w-[210px]');
   });
 });
 
@@ -527,6 +547,7 @@ describe('LibraryView · trở về tủ sách', () => {
     await mount();
     await filter('thứ 10');
     await click(cover(tenth.id));
+    await click(container!.querySelector<HTMLButtonElement>('[data-testid="sidebar-book-more-btn"]')!);
     await click(button('Xóa'));
     await click(button('Xác nhận xóa'));
     await back();
@@ -539,6 +560,7 @@ describe('LibraryView · trở về tủ sách', () => {
   it('chọn nút nhập khi xóa cuốn cuối trong trình đọc', async () => {
     await mount([tenth]);
     await click(cover(tenth.id));
+    await click(container!.querySelector<HTMLButtonElement>('[data-testid="sidebar-book-more-btn"]')!);
     await click(button('Xóa'));
     await click(button('Xác nhận xóa'));
     expect(search()).toBeNull();

@@ -85,6 +85,7 @@ export interface PdfReaderPaneProps {
   onBookOpened?: (bookId: string) => void;
   onCreateClozeFromHighlight?: (target: PdfHighlightClozeTarget) => void;
   onPageTap?: () => void;
+  onPageDoubleTap?: () => void;
   onError?: (message: string) => void;
 }
 
@@ -112,6 +113,7 @@ export function PdfReaderPane({
   onBookOpened,
   onCreateClozeFromHighlight,
   onPageTap,
+  onPageDoubleTap,
   onError,
 }: PdfReaderPaneProps) {
   const scrollContainerRef = useRef<HTMLDivElement | null>(null);
@@ -137,6 +139,8 @@ export function PdfReaderPane({
   onBookOpenedRef.current = onBookOpened;
   const onCreateClozeFromHighlightRef = useRef(onCreateClozeFromHighlight);
   onCreateClozeFromHighlightRef.current = onCreateClozeFromHighlight;
+  const onPageDoubleTapRef = useRef(onPageDoubleTap);
+  onPageDoubleTapRef.current = onPageDoubleTap;
   const jumpToPageRef = useRef<number | null>(jumpToPage);
   jumpToPageRef.current = jumpToPage;
 
@@ -491,6 +495,19 @@ export function PdfReaderPane({
   const priorityKey = `${book.id}:${viewport.visiblePage}:${viewport.renderScalePermille}`;
   const [settledPage, setSettledPage] = useState<string | null>(null);
   const releaseNeighbours = useCallback(() => setSettledPage(priorityKey), [priorityKey]);
+  const handleCanvasDoubleTap = useCallback(
+    (_pageIndex: number, clientPoint: { x: number; y: number }) => {
+      const container = scrollContainerRef.current;
+      const rect = container?.getBoundingClientRect();
+      const relativePoint = rect
+        ? { x: clientPoint.x - rect.left, y: clientPoint.y - rect.top }
+        : undefined;
+      const targetScale = viewport.scalePermilleRef.current > 1100 ? 1000 : 1500;
+      viewport.changeScale(targetScale, true, relativePoint);
+      onPageDoubleTapRef.current?.();
+    },
+    [viewport.changeScale, viewport.scalePermilleRef],
+  );
   const activeChapterTitle = useMemo(
     () => (standalone ? resolveActiveTocTitle(tocItems, viewport.visiblePage) : null),
     [standalone, tocItems, viewport.visiblePage],
@@ -687,6 +704,7 @@ export function PdfReaderPane({
                 onTouchSelectionChange={effectiveReadOnly ? undefined : annotations.handleTouchSelectionChange}
                 disableSelection={effectiveReadOnly || Boolean(annotations.highlightDraft)}
                 onPageTap={onPageTap ? () => onPageTap() : undefined}
+                onPageDoubleTap={!compact && !effectiveReadOnly ? handleCanvasDoubleTap : undefined}
                 onError={reportError}
               />
             );

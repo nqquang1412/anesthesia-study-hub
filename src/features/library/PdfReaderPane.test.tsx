@@ -1242,7 +1242,18 @@ describe('LibraryView resilience & mobile targets', () => {
 
     expect(mockedApi.libraryListBooks).toHaveBeenCalledTimes(1);
 
-    // Click Delete -> Confirm Delete and verify rejected promise is caught and displayed cleanly
+    // Nút Xóa không phơi lộ sẵn trong ngăn đọc; phải mở menu ••• trước rồi xác nhận 2 bước
+    expect(
+      Array.from(container!.querySelectorAll('button')).find((b) => b.textContent?.trim() === 'Xóa'),
+    ).toBeUndefined();
+
+    const moreBtn = container!.querySelector<HTMLButtonElement>('[data-testid="sidebar-book-more-btn"]')!;
+    expect(moreBtn).not.toBeNull();
+    expect(moreBtn.className).toContain('min-h-12');
+    await act(async () => {
+      moreBtn.click();
+    });
+
     const deleteBtn = Array.from(container!.querySelectorAll('button')).find(
       (b) => b.textContent?.trim() === 'Xóa',
     ) as HTMLButtonElement;
@@ -2584,6 +2595,183 @@ describe('LibraryView resilience & mobile targets', () => {
       localStorage.removeItem('ash-pdf-reading-tone');
       document.documentElement.removeAttribute('data-theme');
       document.documentElement.removeAttribute('data-surface-mode');
+    }
+  });
+
+  it('ngăn mục lục outline tự highlight chương đang đọc, tự bung nhánh cha và ẩn Xóa sau nút •••', async () => {
+    const bookWith120Pages: LibraryBook = { ...TEST_BOOK, pageCount: 300 };
+    mockedApi.libraryListBooks.mockResolvedValueOnce([bookWith120Pages]);
+    mockedApi.libraryOpenBook.mockResolvedValueOnce({
+      book: bookWith120Pages,
+      metadata: {
+        bookId: bookWith120Pages.id,
+        pageCount: 300,
+        firstPageWidthPt: 612,
+        firstPageHeightPt: 792,
+        title: bookWith120Pages.title,
+        author: bookWith120Pages.authors,
+        openMs: 12,
+      },
+      position: null,
+    });
+    mockedApi.libraryGetToc.mockResolvedValueOnce([
+      { title: '1. Tổng quan', pageIndex: 0, depth: 0, children: [] },
+      { title: '2. Dược lý học', pageIndex: 50, depth: 0, children: [] },
+      {
+        title: '3. Quản lý đường thở nâng cao với tiêu đề rất dài hai dòng trên ngăn mục lục',
+        pageIndex: 180,
+        depth: 0,
+        children: [
+          { title: '3.1 Đánh giá đường thở khó', pageIndex: 185, depth: 1, children: [] },
+          { title: '3.2 Đặt nội khí quản thức tỉnh', pageIndex: 205, depth: 1, children: [] },
+        ],
+      },
+      { title: '4. Hồi sức tuần hoàn', pageIndex: 250, depth: 0, children: [] },
+    ]);
+
+    await act(async () => {
+      root!.render(
+        <LibraryView
+          jumpTarget={{
+            bookId: bookWith120Pages.id,
+            pageIndex: 210,
+            seq: 1,
+          }}
+        />,
+      );
+    });
+
+    // Không còn thẻ mini-cover <img> trong ngăn mục lục và không phơi nút Xóa sẵn
+    const sidebar = container!.querySelector<HTMLElement>('aside.reader-toc')!;
+    expect(sidebar.querySelector('img')).toBeNull();
+    expect(Array.from(sidebar.querySelectorAll('button')).find((b) => b.textContent?.trim() === 'Xóa')).toBeUndefined();
+
+    // Tự động bung nhánh cha chương 3 và đánh dấu mục 3.2 đang đọc tại pageIndex=210
+    const activeTocBtn = sidebar.querySelector<HTMLButtonElement>('button[data-toc-active="true"]')!;
+    expect(activeTocBtn).not.toBeNull();
+    expect(activeTocBtn.getAttribute('aria-current')).toBe('location');
+    expect(activeTocBtn.textContent).toContain('3.2 Đặt nội khí quản thức tỉnh');
+    expect(activeTocBtn.querySelector('span')?.className).toContain('line-clamp-2');
+
+    // Menu ••• của header sách cho phép sửa / hủy gọn sạch
+    const moreBtn = sidebar.querySelector<HTMLButtonElement>('[data-testid="sidebar-book-more-btn"]')!;
+    await act(async () => {
+      moreBtn.click();
+    });
+    expect(sidebar.querySelector('[role="menu"]')?.textContent).toContain('Sửa thông tin');
+    expect(sidebar.querySelector('[role="menu"]')?.textContent).toContain('Xóa');
+  });
+
+  it('kệ sách Bento Hero giữ nguyên màu gốc bìa sách, ẩn search khi 1 sách và đưa Sửa/Xóa vào menu ••• kèm guard Telex/VNI', async () => {
+    const heroBook: LibraryBook = {
+      ...TEST_BOOK,
+      id: 'aaaa1111-1111-4111-8111-111111111111',
+      title: 'Miller’s Anesthesia 9e',
+      lastReadPageIndex: 233,
+      lastOpenedMs: 9000,
+    };
+    const secondaryBook: LibraryBook = {
+      ...TEST_BOOK,
+      id: 'bbbb2222-2222-4222-8222-222222222222',
+      title: 'Morgan & Mikhail 7e',
+      lastReadPageIndex: null,
+      lastOpenedMs: null,
+    };
+
+    mockedApi.libraryListBooks.mockResolvedValueOnce([heroBook]);
+    await act(async () => {
+      root!.render(<LibraryView key="single-shelf" />);
+    });
+    expect(container!.querySelector('input[aria-label="Tìm sách trong tủ sách"]')).toBeNull();
+
+    mockedApi.libraryListBooks.mockResolvedValueOnce([heroBook, secondaryBook]);
+    await act(async () => {
+      root!.render(<LibraryView key="double-shelf" />);
+    });
+    expect(container!.querySelector('input[aria-label="Tìm sách trong tủ sách"]')).not.toBeNull();
+
+    const heroCard = container!.querySelector<HTMLElement>(`[data-testid="bookshelf-card-${heroBook.id}"]`)!;
+    expect(heroCard.dataset.hero).toBe('true');
+    expect(heroCard.textContent).toContain('Đang đọc gần đây');
+    expect(heroCard.textContent).toContain('Đọc tiếp');
+
+    const secondCard = container!.querySelector<HTMLElement>(`[data-testid="bookshelf-card-${secondaryBook.id}"]`)!;
+    expect(secondCard.dataset.hero).toBeUndefined();
+
+    // Không áp filter màu tự động lên ảnh bìa (DECISIONS.md §3)
+    const coverImg = heroCard.querySelector('img') as HTMLImageElement;
+    expect(coverImg.style.filter).toBe('');
+
+    // Menu ••• ẩn Sửa/Xóa mặc định, đóng được bằng Escape thường nhưng bỏ qua Escape khi isComposing / keyCode=229
+    expect(heroCard.querySelector('[role="menu"]')).toBeNull();
+    const heroMoreBtn = heroCard.querySelector<HTMLButtonElement>(`[data-testid="bookshelf-more-${heroBook.id}"]`)!;
+    expect(heroMoreBtn.className).toContain('min-h-12');
+    await act(async () => {
+      heroMoreBtn.click();
+    });
+    expect(heroCard.querySelector('[role="menu"]')).not.toBeNull();
+
+    await act(async () => {
+      heroCard.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', keyCode: 229, bubbles: true }));
+    });
+    expect(heroCard.querySelector('[role="menu"]')).not.toBeNull();
+
+    await act(async () => {
+      heroCard.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    });
+    expect(heroCard.querySelector('[role="menu"]')).toBeNull();
+  });
+
+  it('chạm đúp cảm ứng chuyển zoom 100% ↔ 150% mà vẫn giữ nguyên trạng thái ẩn/hiện HUD trên Android', async () => {
+    const uaSpy = vi
+      .spyOn(navigator, 'userAgent', 'get')
+      .mockReturnValue('Mozilla/5.0 (Linux; Android 15; NP05J) AppleWebKit/537.36');
+    let nowMs = 10_000;
+    const nowSpy = vi.spyOn(Date, 'now').mockImplementation(() => nowMs);
+    try {
+      await act(async () => {
+        root!.render(<LibraryView initialViewMode="reader" />);
+      });
+
+      const reader = container!.querySelector<HTMLElement>('.pdf-reader')!;
+      const page0 = container!.querySelector<HTMLElement>('[data-page-canvas="0"]')!;
+      expect(reader.dataset.scalePermille).toBe('1000');
+      expect(reader.dataset.hudHidden).toBeUndefined();
+
+      // Chạm đúp cảm ứng (2 chạm touch trong 180ms tại cùng điểm): zoom lên 150% và HUD giữ nguyên trạng thái hiển thị
+      const dispatchTouch = (x: number, y: number) => {
+        const touchEv = new Event('touchstart', { bubbles: true, cancelable: true });
+        Object.defineProperty(touchEv, 'touches', { value: [{ clientX: x, clientY: y }] });
+        page0.dispatchEvent(touchEv);
+        page0.dispatchEvent(new MouseEvent('mouseup', { bubbles: true, button: 0, clientX: x, clientY: y }));
+      };
+      await act(async () => {
+        dispatchTouch(120, 180);
+      });
+      nowMs += 180;
+      await act(async () => {
+        dispatchTouch(124, 182);
+      });
+      expect(reader.dataset.scalePermille).toBe('1500');
+      expect(reader.dataset.hudHidden).toBeUndefined();
+
+      // Chạm đúp cảm ứng lần 2 (ngoài cửa sổ 300ms kể từ cú đúp trước, 2 chạm cách nhau 140ms): zoom trả về 100%
+      nowMs += 600;
+      await act(async () => {
+        dispatchTouch(120, 180);
+      });
+      nowMs += 140;
+      await act(async () => {
+        dispatchTouch(120, 180);
+      });
+      expect(reader.dataset.scalePermille).toBe('1000');
+      expect(reader.dataset.hudHidden).toBeUndefined();
+    } finally {
+      nowSpy.mockRestore();
+      uaSpy.mockRestore();
+      await act(async () => {
+        root!.render(null);
+      });
     }
   });
 });
