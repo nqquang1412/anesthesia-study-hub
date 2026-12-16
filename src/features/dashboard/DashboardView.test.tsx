@@ -1300,4 +1300,35 @@ describe('DashboardView', () => {
     expect(forecastHead.querySelector('.dash-goal-btn')?.textContent).toBe('Sửa mục tiêu');
     localStorage.removeItem('ash.dashboard.dailyReviewGoal.v1');
   });
+
+  it('ưu tiên CTA Ôn N thẻ làm primary-btn khi QBank rỗng nhưng có thẻ đến hạn và cân đối header', async () => {
+    const snap = makeEmptySnapshot();
+    snap.queue.flashcardDueCount = 4;
+    snap.queue.flashcardTotalCount = 12;
+    snap.queue.totalDueCount = 4;
+    vi.mocked(ashApi.dashboardGetSnapshot).mockResolvedValueOnce(snap);
+
+    await act(async () => {
+      root!.render(
+        <DashboardView
+          onStartMcqDue={vi.fn()}
+          onStartFlashcardsDue={vi.fn()}
+          onOpenWorkbenchDefault={vi.fn()}
+          onResumeSession={vi.fn()}
+          onOpenModule={vi.fn()}
+          onOpenBook={vi.fn()}
+          onOpenSettings={vi.fn()}
+        />,
+      );
+    });
+    await flushUi();
+
+    const mcqBtn = container!.querySelector<HTMLButtonElement>('[data-testid="dash-cta-mcq-due"]')!;
+    const fcBtn = container!.querySelector<HTMLButtonElement>('[data-testid="dash-cta-flashcards-due"]')!;
+    expect(mcqBtn.className).toContain('secondary-btn');
+    expect(fcBtn.className).toContain('primary-btn');
+    expect(fcBtn.textContent).toContain('Ôn 4 thẻ');
+    expect(container!.querySelector('.dash-header-meta')?.textContent).toContain('4 mục cần ôn hôm nay');
+    expect(container!.querySelector('[data-testid="kpi-tutor-percent"]')?.textContent).toBe('—');
+  });
 });

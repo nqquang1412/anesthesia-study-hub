@@ -568,6 +568,8 @@ describe('AppShell', () => {
       await resize(1067);
       expect(shell.dataset.androidTouch).toBe('true');
       expect(shell.dataset.desktop).toBe('true');
+      expect(container!.querySelector('.top-crumb .keycap')).toBeNull();
+      expect(container!.querySelector('button[aria-label="Mở bảng lệnh nhanh"]')).not.toBeNull();
 
       await act(async () => {
         root!.render(
@@ -594,6 +596,7 @@ describe('AppShell', () => {
       });
       expect(shell.dataset.desktop).toBe('true');
       expect(shell.dataset.androidTouch).toBeUndefined();
+      expect(container!.querySelector('.top-crumb .keycap')?.textContent).toBe('Ctrl+K');
     } finally {
       if (oldPlatform) Object.defineProperty(navigator, 'platform', oldPlatform);
       else Reflect.deleteProperty(navigator, 'platform');

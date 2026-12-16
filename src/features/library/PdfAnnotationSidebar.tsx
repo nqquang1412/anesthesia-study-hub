@@ -259,7 +259,7 @@ export function PdfAnnotationSidebar({
           </button>
         ) : (
           <span className="text-[11px]" style={{ color: 'var(--text-muted)' }}>
-            Thẻ thuật ngữ sẽ xuất hiện trực tiếp trong KnowledgeIndex.
+            Thẻ thuật ngữ giúp lọc và ôn tập trong Kho tri thức.
           </span>
         )}
 

@@ -257,7 +257,10 @@ it('mở câu hỏi, tạo thẻ Cloze và ôn cấp tốc trực tiếp từ d�
     },
   });
 
-  await click('Ôn cấp tốc · Không cập nhật FSRS');
+  const rowCramBtn = host.querySelector<HTMLButtonElement>('[data-testid="studio-row-cram-101"]')!;
+  expect(rowCramBtn.textContent).toBe('Ôn cấp tốc');
+  expect(host.querySelector('footer')?.textContent).toContain('Ôn cấp tốc · Không cập nhật FSRS');
+  await act(async () => rowCramBtn.click());
   expect(ashApi.practiceCramQuestions).toHaveBeenCalledWith([101]);
   expect(resume).toHaveBeenCalledWith('practice:cram:studio-1');
 
@@ -302,9 +305,9 @@ it('khóa mở câu hỏi, tạo Cloze và ôn cấp tốc khi đang trong chế
   expect(host.textContent).toContain('Thi thử nghiêm ngặt');
   expect([...host.querySelectorAll('button')].find((b) => b.textContent === 'Mở câu hỏi')?.disabled).toBe(true);
   expect([...host.querySelectorAll('button')].find((b) => b.textContent === 'Tạo Cloze')?.disabled).toBe(true);
-  expect(
-    [...host.querySelectorAll('button')].find((b) => b.textContent === 'Ôn cấp tốc · Không cập nhật FSRS')?.disabled,
-  ).toBe(true);
+  const strictRowCramBtn = host.querySelector<HTMLButtonElement>('[data-testid="studio-row-cram-101"]');
+  expect(strictRowCramBtn?.textContent).toBe('Ôn cấp tốc');
+  expect(strictRowCramBtn?.disabled).toBe(true);
   expect(ashApi.qbankGetPreviewQuestion).not.toHaveBeenCalled();
 });
 
@@ -404,10 +407,10 @@ it('không khóa Ôn cấp tốc trong Điểm yếu khi phiên practice:cram tr
   host.querySelector('dialog')!.showModal = vi.fn();
   await click('Điểm yếu');
 
-  const rowCramBtn = [...host.querySelectorAll('button')].find(
-    (b) => b.textContent === 'Ôn cấp tốc · Không cập nhật FSRS',
-  );
+  const rowCramBtn = host.querySelector<HTMLButtonElement>('[data-testid="studio-row-cram-101"]');
   const checkbox = host.querySelector<HTMLInputElement>('article input[type="checkbox"]');
+  expect(rowCramBtn?.textContent).toBe('Ôn cấp tốc');
+  expect(host.querySelector('footer')?.textContent).toContain('Ôn cấp tốc · Không cập nhật FSRS');
   expect(checkbox?.disabled).toBe(false);
   expect(rowCramBtn?.disabled).toBe(false);
   expect(host.textContent).not.toContain('Quay lại phiên tạm');

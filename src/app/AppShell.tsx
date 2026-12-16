@@ -380,10 +380,10 @@ export function AppShell({
             disabled={commandPaletteLocked}
             onClick={onOpenCommandPalette}
             className="ghost-btn sb-search disabled:cursor-not-allowed disabled:opacity-40"
-            title="Tìm nhanh (Ctrl+K)" aria-label="Mở bảng lệnh nhanh"
+            title={touchHost ? 'Tìm nhanh' : 'Tìm nhanh (Ctrl+K)'} aria-label="Mở bảng lệnh nhanh"
           >
             <Search size={14} aria-hidden="true" />
-            <span className="keycap">Ctrl+K</span>
+            {!touchHost && <span className="keycap">Ctrl+K</span>}
           </button>
           {/* Tab Đồng bộ hiển thị trạng thái trực tiếp. Đọc lại khi rời tab. */}
           {!syncPanelOpen && <SyncStatusPill />}

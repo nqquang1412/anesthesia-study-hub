@@ -2912,8 +2912,8 @@ dialog.cmd-dialog::backdrop {
 
   .settings-tab[aria-selected="true"] {
     color: var(--text-primary);
-    background: var(--accent-soft);
-    border-radius: 6px 6px 0 0;
+    font-weight: 600;
+    background: transparent;
   }
 
   .settings-tab[aria-selected="true"]::after {
@@ -2924,7 +2924,7 @@ dialog.cmd-dialog::backdrop {
     bottom: -1px;
     height: 2px;
     border-radius: 2px;
-    background: var(--accent);
+    background: var(--terracotta);
   }
 
   .settings-section {
@@ -3040,9 +3040,66 @@ dialog.cmd-dialog::backdrop {
 
   .settings-seg-btn[aria-pressed="true"] {
     background: var(--bg-card);
-    color: var(--accent);
-    border-color: var(--terracotta);
+    color: var(--text-primary);
+    font-weight: 600;
+    border-color: var(--border);
     box-shadow: var(--inset-top);
+  }
+
+  /* Unified Horizontal Scrollable Filter Chips */
+  .ash-filter-chips {
+    display: flex;
+    flex-wrap: nowrap;
+    align-items: center;
+    gap: 8px;
+    overflow-x: auto;
+    overscroll-behavior-x: contain;
+    scrollbar-width: none;
+    max-width: 100%;
+    padding-block: 2px;
+  }
+  .ash-filter-chips::-webkit-scrollbar {
+    display: none;
+  }
+  .ash-chip {
+    flex: 0 0 auto;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    white-space: nowrap;
+    min-height: 44px;
+    padding: 0 12px;
+    border-radius: 9999px;
+    border: 1px solid var(--border);
+    background: var(--bg-card);
+    color: var(--text-secondary);
+    font-size: 12px;
+    font-weight: 500;
+    cursor: pointer;
+    transition: background-color 140ms var(--ease), border-color 140ms var(--ease), color 140ms var(--ease);
+  }
+  @media (min-width: 768px) {
+    .ash-chip {
+      min-height: 32px;
+    }
+  }
+  @media (any-pointer: coarse) {
+    .ash-chip {
+      min-height: 48px;
+    }
+  }
+  .ash-chip:hover:not(:disabled) {
+    color: var(--text-primary);
+    border-color: var(--border-strong);
+    background: var(--bg-raised);
+  }
+  .ash-chip[aria-pressed="true"],
+  .ash-chip.is-active {
+    background: var(--accent-soft);
+    border-color: var(--accent);
+    color: var(--text-primary);
+    font-weight: 600;
+    box-shadow: none;
   }
 
   .settings-reading-preview {
@@ -3714,6 +3771,9 @@ dialog.toc-sheet::backdrop, dialog.insight-sheet::backdrop { background: var(--s
   padding-top: calc(var(--safe-head) + 12px);
   padding-bottom: calc(var(--safe-foot) + 12px);
 }
+[data-android-touch] .top-crumb .keycap {
+  display: none;
+}
 .ash-shell[data-desktop][data-android-touch] .main-stage {
   padding-bottom: 0;
   scroll-padding-bottom: 12px;
@@ -3939,7 +3999,7 @@ dialog.cmd-dialog[data-palette] .cmd-list { min-height: 0; scroll-padding-block:
 }
 .settings-sync-switch .settings-seg-btn[aria-pressed="true"] {
   color: var(--text-primary);
-  border-color: var(--btn-primary-bg);
+  border-color: var(--border-strong);
 }
 .settings-sync-switch .settings-seg-btn {
   min-height: 48px;
