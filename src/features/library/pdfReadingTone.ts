@@ -41,6 +41,41 @@ export const PDF_READING_TONE_OPTIONS: readonly PdfReadingToneOption[] = [
   },
 ];
 
+export interface ActiveTocPath {
+  activeKey: string | null;
+  ancestorKeys: string[];
+}
+
+export function resolveActiveTocPath(
+  tocItems: readonly PdfTocItem[],
+  pageIndex: number,
+  prefix = 'toc',
+): ActiveTocPath {
+  if (!Number.isFinite(pageIndex) || pageIndex < 0) {
+    return { activeKey: null, ancestorKeys: [] };
+  }
+  let bestPage = -1;
+  let bestKey: string | null = null;
+  let bestAncestors: string[] = [];
+
+  const visit = (items: readonly PdfTocItem[], parentPrefix: string, ancestors: readonly string[]) => {
+    items.forEach((item, idx) => {
+      const nodeKey = `${parentPrefix}-${idx}`;
+      if (item.pageIndex !== null && item.pageIndex <= pageIndex && item.pageIndex >= bestPage) {
+        bestPage = item.pageIndex;
+        bestKey = nodeKey;
+        bestAncestors = [...ancestors];
+      }
+      if (item.children.length > 0) {
+        visit(item.children, nodeKey, [...ancestors, nodeKey]);
+      }
+    });
+  };
+
+  visit(tocItems, prefix, []);
+  return { activeKey: bestKey, ancestorKeys: bestAncestors };
+}
+
 export function resolveActiveTocTitle(
   tocItems: readonly PdfTocItem[],
   pageIndex: number,

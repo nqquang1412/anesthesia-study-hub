@@ -66,6 +66,7 @@ export interface PdfPageCanvasProps {
   onTouchSelectionChange?: (pageIndex: number, payload: PageSelectionPayload | null) => void;
   disableSelection?: boolean;
   onPageTap?: (pageIndex: number) => void;
+  onPageDoubleTap?: (pageIndex: number, clientPoint: { x: number; y: number }) => void;
   onError?: (message: string) => void;
 }
 
@@ -173,12 +174,15 @@ export function PdfPageCanvas({
   onTouchSelectionChange,
   disableSelection = false,
   onPageTap,
+  onPageDoubleTap,
   onError,
 }: PdfPageCanvasProps) {
   const pageSurfaceRef = useRef<HTMLDivElement | null>(null);
   const textLayerRef = useRef<HTMLDivElement | null>(null);
   const onErrorRef = useRef(onError);
   onErrorRef.current = onError;
+  const onPageDoubleTapRef = useRef(onPageDoubleTap);
+  onPageDoubleTapRef.current = onPageDoubleTap;
   const onTextSelectionRef = useRef(onTextSelection);
   onTextSelectionRef.current = onTextSelection;
   const onActivateLinkRef = useRef(onActivateLink);
@@ -190,6 +194,7 @@ export function PdfPageCanvas({
   const lastPointerTypeRef = useRef<string>('');
   const linkPointerDownRef = useRef<{ x: number; y: number } | null>(null);
   const tapStartRef = useRef<{ x: number; y: number } | null>(null);
+  const lastTapRef = useRef<{ time: number; x: number; y: number } | null>(null);
   const capturingTouchHighlightRef = useRef<boolean>(false);
   const pendingTouchPayloadRef = useRef<PageSelectionPayload | null>(null);
   const [textLayout, setTextLayout] = useState<PdfPageTextLayout | null>(null);
@@ -304,12 +309,16 @@ export function PdfPageCanvas({
       setPendingTouchSelection(payload);
     };
 
-    const handleWindowMouseUp = () => {
+    const handleWindowMouseUp = (event: Event) => {
       const wasMouseDrag = mouseDragActiveRef.current;
       mouseDragActiveRef.current = false;
       linkPointerDownRef.current = null;
       pageSurfaceRef.current?.removeAttribute('data-selecting');
-      if (lastPointerTypeRef.current === 'touch') {
+      if (event.type === 'pointercancel') {
+        tapStartRef.current = null;
+        lastTapRef.current = null;
+      }
+      if (event.type !== 'pointerup' && lastPointerTypeRef.current === 'touch') {
         lastPointerTypeRef.current = '';
       }
       if (wasMouseDrag && !disableSelection && hasTextSelectionHandler) {
@@ -382,6 +391,10 @@ export function PdfPageCanvas({
   );
 
   const handleSurfaceMouseUp = (event: React.MouseEvent<HTMLDivElement>) => {
+    const pointerType = lastPointerTypeRef.current;
+    if (pointerType === 'touch') {
+      lastPointerTypeRef.current = '';
+    }
     mouseDragActiveRef.current = false;
     linkPointerDownRef.current = null;
     const tapStart = tapStartRef.current;
@@ -412,6 +425,7 @@ export function PdfPageCanvas({
     }
 
     if (tapStart && Math.hypot(event.clientX - tapStart.x, event.clientY - tapStart.y) > 10) {
+      lastTapRef.current = null;
       return;
     }
 
@@ -419,16 +433,34 @@ export function PdfPageCanvas({
     setPendingTouchSelection(null);
     onTouchSelectionChangeRef.current?.(pageIndex, null);
 
-    // Collapsed click/tap: check if user tapped an existing highlight, otherwise toggle mobile chrome
+    // Collapsed click/tap: check if user tapped an existing highlight, otherwise handle tap / double-tap
     const bounds = surface.getBoundingClientRect();
     if (bounds.width > 0 && bounds.height > 0) {
       const nx = (event.clientX - bounds.left) / bounds.width;
       const ny = (event.clientY - bounds.top) / bounds.height;
       const hitHighlight = pointHitsHighlight(nx, ny, highlights);
       if (hitHighlight) {
+        lastTapRef.current = null;
         onSelectHighlight?.(hitHighlight);
         return;
       }
+    }
+
+    if (onPageDoubleTapRef.current && pointerType === 'touch') {
+      const now = Date.now();
+      const prev = lastTapRef.current;
+      if (
+        prev &&
+        now - prev.time <= 300 &&
+        Math.hypot(event.clientX - prev.x, event.clientY - prev.y) <= 28
+      ) {
+        lastTapRef.current = null;
+        onPageDoubleTapRef.current(pageIndex, { x: event.clientX, y: event.clientY });
+        return;
+      }
+      lastTapRef.current = { time: now, x: event.clientX, y: event.clientY };
+    } else {
+      lastTapRef.current = null;
     }
 
     onPageTap?.(pageIndex);
@@ -479,10 +511,16 @@ export function PdfPageCanvas({
           pageSurfaceRef.current?.removeAttribute('data-selecting');
         }
       }}
-      onTouchStart={() => {
+      onTouchStart={(e) => {
         lastPointerTypeRef.current = 'touch';
         mouseDragActiveRef.current = false;
         pageSurfaceRef.current?.removeAttribute('data-selecting');
+        if (e.touches.length > 1) {
+          tapStartRef.current = null;
+          lastTapRef.current = null;
+        } else if (e.touches.length === 1 && !tapStartRef.current) {
+          tapStartRef.current = { x: e.touches[0].clientX, y: e.touches[0].clientY };
+        }
       }}
       onTouchEnd={() => {
         if (disableSelection || !onTextSelectionRef.current) {

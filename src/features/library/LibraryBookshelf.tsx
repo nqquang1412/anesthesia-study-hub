@@ -1,5 +1,5 @@
 import { bookEditions } from '../../lib/bookEditions';
-import { BookOpen, FilePlus2, Pencil, Search, Trash2, X } from 'lucide-react';
+import { ArrowRight, BookOpen, FilePlus2, MoreHorizontal, Pencil, Search, Trash2, X } from 'lucide-react';
 import { type FormEvent, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { buildPdfCoverUrl } from '../../lib/protocol';
 import type { LibraryBook, UpdateBookMetadataInput } from '../../lib/tauriApi';
@@ -110,6 +110,7 @@ export function LibraryBookshelf({
   const [isSavingMeta, setIsSavingMeta] = useState<boolean>(false);
 
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
+  const [openMenuBookId, setOpenMenuBookId] = useState<string | null>(null);
   const [isDeletingBook, setIsDeletingBook] = useState<boolean>(false);
 
   const totalPages = useMemo(
@@ -132,6 +133,7 @@ export function LibraryBookshelf({
   }, [books, searchQuery]);
 
   const startEdit = (book: LibraryBook) => {
+    setOpenMenuBookId(null);
     setConfirmDeleteId(null);
     setEditingBookId(book.id);
     setMetaTitle(book.title);
@@ -179,6 +181,7 @@ export function LibraryBookshelf({
       const ok = await onDeleteBook(bookId);
       if (ok !== false) {
         setConfirmDeleteId(null);
+        setOpenMenuBookId(null);
       }
     } finally {
       setIsDeletingBook(false);
@@ -222,7 +225,7 @@ export function LibraryBookshelf({
         </div>
 
         <div className="flex w-full flex-col items-stretch gap-2 sm:w-auto sm:flex-row sm:items-center">
-          {books.length > 0 && (
+          {(books.length >= 2 || searchQuery.length > 0) && (
             <label className="relative flex min-w-0 flex-1 items-center sm:min-w-[210px]">
               <Search
                 size={13}
@@ -453,7 +456,7 @@ export function LibraryBookshelf({
         </div>
       ) : (
         <div className="bookshelf-grid" data-count={filteredBooks.length}>
-          {filteredBooks.map((book) => {
+          {filteredBooks.map((book, index) => {
             const edition = editions.get(book.id);
             const accessibleTitle = edition ? `${book.title} · ${edition}` : book.title;
             const hasReadPage =
@@ -465,6 +468,8 @@ export function LibraryBookshelf({
               ? Math.min(100, Math.max(1, Math.round((currentPageNum / Math.max(1, book.pageCount)) * 100)))
               : 0;
             const isRecentActive = book.id === books[0]?.id && book.lastOpenedMs !== null;
+            const isHero = index === 0 && !searchQuery.trim();
+            const isMenuOpen = openMenuBookId === book.id || confirmDeleteId === book.id;
             const coverFailed = Boolean(failedCovers[book.id]);
 
             return (
@@ -474,6 +479,20 @@ export function LibraryBookshelf({
                 data-library-book-card={book.id}
                 className="book-cover-card"
                 data-recent={isRecentActive || undefined}
+                data-hero={isHero ? 'true' : undefined}
+                onKeyDown={(e) => {
+                  if (
+                    e.key === 'Escape' &&
+                    isMenuOpen &&
+                    !composingRef.current &&
+                    !e.nativeEvent.isComposing &&
+                    e.keyCode !== 229
+                  ) {
+                    e.preventDefault();
+                    setOpenMenuBookId(null);
+                    setConfirmDeleteId(null);
+                  }
+                }}
               >
                 <button
                   type="button"
@@ -520,10 +539,22 @@ export function LibraryBookshelf({
 
                   </div>
 
-                  <div className="flex min-w-0 flex-col gap-1 px-0.5 text-left">
+                  <div className="book-card-body flex min-w-0 flex-1 flex-col gap-1.5 px-0.5 text-left">
+                    {isHero && (
+                      <span
+                        className="text-[11px] font-semibold tracking-wide"
+                        style={{ color: isRecentActive ? 'var(--accent)' : 'var(--text-muted)' }}
+                      >
+                        {isRecentActive ? 'Đang đọc gần đây' : 'Giáo trình sẵn sàng'}
+                      </span>
+                    )}
                     <span
                       title={accessibleTitle}
-                      className="line-clamp-2 text-[.875rem] font-medium leading-snug"
+                      className={
+                        isHero
+                          ? 'line-clamp-2 text-base font-semibold leading-snug'
+                          : 'line-clamp-2 text-[.875rem] font-medium leading-snug'
+                      }
                       style={{ color: 'var(--text-primary)' }}
                     >
                       {book.title}
@@ -549,7 +580,9 @@ export function LibraryBookshelf({
                             : undefined
                         }
                       >
-                        {isRecentActive ? `Đang đọc · tr. ${currentPageNum.toLocaleString('vi-VN')}` : `tr. ${currentPageNum.toLocaleString('vi-VN')}`}
+                        {isRecentActive
+                          ? `Đang đọc · tr. ${currentPageNum.toLocaleString('vi-VN')}`
+                          : `tr. ${currentPageNum.toLocaleString('vi-VN')}`}
                       </span>
                     )}
                     {hasReadPage && (
@@ -582,71 +615,120 @@ export function LibraryBookshelf({
                           ? ' · Chưa mở'
                           : ''}
                     </span>
+
+                    {isHero && (
+                      <span className="book-hero-cta">
+                        <span>{hasReadPage ? 'Đọc tiếp' : 'Mở giáo trình'}</span>
+                        <ArrowRight size={14} aria-hidden="true" />
+                      </span>
+                    )}
                   </div>
                 </button>
 
-                <div
-                  className="flex flex-wrap items-center justify-between gap-1.5 border-t pt-2"
-                  style={{ borderColor: 'var(--border)' }}
-                >
-                  <button
-                    type="button"
-                    onClick={() => startEdit(book)}
-                    aria-label={`Sửa thông tin ${accessibleTitle}`}
-                    className="inline-flex min-h-12 min-w-12 items-center justify-center gap-1 rounded-md border px-2 text-[.75rem] font-medium md:min-h-7"
-                    style={{
-                      backgroundColor: 'var(--bg-recessed)',
-                      borderColor: 'var(--border)',
-                      color: 'var(--text-secondary)',
-                    }}
-                  >
-                    <Pencil size={11} aria-hidden="true" />
-                    <span>Sửa</span>
-                  </button>
+                <div className="book-card-more-wrap">
+                  <div className="flex items-center justify-end">
+                    <button
+                      type="button"
+                      data-testid={`bookshelf-more-${book.id}`}
+                      aria-label={`Tùy chọn cho ${accessibleTitle}`}
+                      aria-haspopup="menu"
+                      aria-expanded={isMenuOpen}
+                      onClick={() => {
+                        if (isMenuOpen) {
+                          setConfirmDeleteId(null);
+                          setOpenMenuBookId(null);
+                        } else {
+                          setConfirmDeleteId(null);
+                          setOpenMenuBookId(book.id);
+                        }
+                      }}
+                      className="inline-flex min-h-12 min-w-12 items-center justify-center rounded-lg border md:min-h-8 md:min-w-8"
+                      style={{
+                        backgroundColor: isMenuOpen ? 'var(--accent-soft)' : 'var(--bg-recessed)',
+                        borderColor: isMenuOpen ? 'var(--accent)' : 'var(--border)',
+                        color: isMenuOpen ? 'var(--accent)' : 'var(--text-secondary)',
+                      }}
+                    >
+                      <MoreHorizontal size={15} aria-hidden="true" />
+                    </button>
+                  </div>
 
-                  {confirmDeleteId === book.id ? (
-                    <div className="flex flex-wrap items-center gap-1">
+                  {isMenuOpen && (
+                    <div
+                      role="menu"
+                      aria-label={`Thao tác với ${accessibleTitle}`}
+                      className="book-card-menu flex flex-wrap items-center justify-between gap-1.5"
+                    >
                       <button
                         type="button"
-                        disabled={isDeletingBook}
-                        onClick={() => void handleConfirmDelete(book.id)}
-                        className="inline-flex min-h-12 items-center rounded-md border px-2 text-[.75rem] font-medium md:min-h-7"
-                        style={{
-                          backgroundColor: 'var(--danger-soft)',
-                          borderColor: 'var(--danger)',
-                          color: 'var(--danger)',
-                        }}
-                      >
-                        <span>{isDeletingBook ? 'Đang xóa...' : 'Xác nhận xóa'}</span>
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => setConfirmDeleteId(null)}
-                        className="inline-flex min-h-12 min-w-12 items-center justify-center rounded-md border px-2 text-[.75rem] md:min-h-7 md:min-w-0"
+                        role="menuitem"
+                        onClick={() => startEdit(book)}
+                        aria-label={`Sửa thông tin ${accessibleTitle}`}
+                        className="inline-flex min-h-12 items-center justify-center gap-1 rounded-md border px-2.5 text-[.75rem] font-medium md:min-h-7"
                         style={{
                           backgroundColor: 'var(--bg-recessed)',
                           borderColor: 'var(--border)',
-                          color: 'var(--text-muted)',
+                          color: 'var(--text-secondary)',
                         }}
                       >
-                        Hủy
+                        <Pencil size={11} aria-hidden="true" />
+                        <span>Sửa thông tin</span>
                       </button>
+
+                      {confirmDeleteId === book.id ? (
+                        <div className="flex flex-wrap items-center gap-1">
+                          <button
+                            type="button"
+                            role="menuitem"
+                            disabled={isDeletingBook}
+                            onClick={() => void handleConfirmDelete(book.id)}
+                            className="inline-flex min-h-12 items-center rounded-md border px-2 text-[.75rem] font-medium md:min-h-7"
+                            style={{
+                              backgroundColor: 'var(--danger-soft)',
+                              borderColor: 'var(--danger)',
+                              color: 'var(--danger)',
+                            }}
+                          >
+                            <span>{isDeletingBook ? 'Đang xóa...' : 'Xác nhận xóa'}</span>
+                          </button>
+                          <button
+                            type="button"
+                            role="menuitem"
+                            onClick={() => {
+                              setConfirmDeleteId(null);
+                              setOpenMenuBookId(null);
+                            }}
+                            className="inline-flex min-h-12 min-w-12 items-center justify-center rounded-md border px-2 text-[.75rem] md:min-h-7 md:min-w-0"
+                            style={{
+                              backgroundColor: 'var(--bg-recessed)',
+                              borderColor: 'var(--border)',
+                              color: 'var(--text-muted)',
+                            }}
+                          >
+                            Hủy
+                          </button>
+                        </div>
+                      ) : (
+                        <button
+                          type="button"
+                          role="menuitem"
+                          onClick={() => {
+                            setConfirmDeleteId(book.id);
+                            setOpenMenuBookId(null);
+                          }}
+                          aria-label={`Xóa sách ${accessibleTitle}`}
+                          className="inline-flex min-h-12 min-w-12 items-center justify-center gap-1 rounded-md border px-2.5 text-[.75rem] font-medium md:min-h-7 md:min-w-0"
+                          style={{
+                            backgroundColor: 'var(--bg-recessed)',
+                            borderColor: 'var(--border)',
+                            color: 'var(--danger)',
+                          }}
+                        >
+                          <Trash2 size={11} aria-hidden="true" />
+                          <span>Xóa</span>
+                        </button>
+                      )}
                     </div>
-                  ) : (
-                    <button
-                      type="button"
-                      onClick={() => setConfirmDeleteId(book.id)}
-                      aria-label={`Xóa sách ${accessibleTitle}`}
-                      className="inline-flex min-h-12 min-w-12 items-center justify-center gap-1 rounded-md border px-2 text-[.75rem] font-medium md:min-h-7 md:min-w-0"
-                      style={{
-                        backgroundColor: 'var(--bg-recessed)',
-                        borderColor: 'var(--border)',
-                        color: 'var(--text-muted)',
-                      }}
-                    >
-                      <Trash2 size={11} aria-hidden="true" />
-                      <span>Xóa</span>
-                    </button>
                   )}
                 </div>
               </article>
