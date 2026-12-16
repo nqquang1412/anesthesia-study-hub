@@ -36,11 +36,8 @@ Khi đội AI phải đánh đổi hoặc xếp hạng các đề xuất tính n
 
 ---
 
-## 4. Nhật ký Ý tưởng đã Hoãn / Loại *(Tránh đề xuất trùng)*
+## 4. Tránh đề xuất trùng
 
-- Mọi ý tưởng bị PO **Hoãn** hoặc **Loại** tại Cổng 1 phải được ghi lại `1` dòng lý do tại bảng dưới đây; AI PO và Tech Lead bắt buộc đọc mục này trước mỗi đợt brainstorm mới.
-- Các hạng mục loại bỏ vĩnh viễn và nhóm tạm hoãn `D1–D3` đã chốt ở cấp hệ thống xem tại [Sổ Quyết định (`docs/DECISIONS.md`)](../DECISIONS.md#3-hạng-mục-loại-trừ-tạm-hoãn-d1d3--rủi-ro-đã-chấp-nhận-nguồn-nhập-phase-6) *(không sao chép trùng)*.
+Trước mỗi **Chiến dịch Chuyên đề**, tra [các phiếu ý tưởng đã đóng](https://github.com/nqquanggmhs-boop/anesthesia-study-hub/issues?q=is%3Aissue%20is%3Aclosed%20in%3Atitle%20%22%C3%9D%20t%C6%B0%E1%BB%9Fng%22) và các Issue liên quan trên kho chính thức. Đọc lý do hoãn hoặc loại trên chính phiếu; chỉ đề xuất lại khi có bằng chứng mới hoặc điều kiện xem lại đã đáp ứng.
 
-| Ngày | Ý tưởng | Trạng thái (`Hoãn` / `Loại`) | Lý do 1 dòng |
-| :--- | :--- | :--- | :--- |
-| *Chưa có* | *Ghi sau đợt chốt Pitch đầu tiên* | — | — |
+Đối chiếu các mục loại bỏ vĩnh viễn và nhóm tạm hoãn `D1–D3` trong [Sổ quyết định (`docs/DECISIONS.md` §3)](../DECISIONS.md#3-hạng-mục-loại-trừ-tạm-hoãn-d1d3--rủi-ro-đã-chấp-nhận-nguồn-nhập-phase-6).

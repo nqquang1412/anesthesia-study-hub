@@ -1,14 +1,22 @@
-name: "Đề xuất tính năng / Đặc tả (Feature Spec)"
-description: "Đề xuất tính năng mới hoặc cải tiến trải nghiệm học tập Gây mê Hồi sức"
+name: "Triển khai công việc đã duyệt"
+description: "Tổng Quản tách Issue thực thi cho chuyên viên từ một quyết định Cổng 1 hợp lệ"
 title: "[Feature]: "
 labels:
-  - "type:feature"
+  - "enhancement"
 body:
   - type: markdown
     attributes:
       value: |
         ### Nguyên tắc kiến trúc bắt buộc
         Mọi đề xuất phải bảo toàn tính chất **học tập ngoại tuyến 100%** (`0` CDN/font ngoài), giữ nguyên nguyên tắc **`non-CDS`** (không chẩn đoán/kê đơn lâm sàng), tương thích ngược **`SQLite Schema v1`** (`user_version = 1`) + tính bất biến **`question_revisions`**, và an toàn cho bộ gõ **tiếng Việt (`Telex`/`VNI`)**.
+
+  - type: textarea
+    id: approved_scope
+    attributes:
+      label: "Phiếu gốc, quyết định, khóa công việc và chuyên viên phụ trách"
+      description: "Dán liên kết quyết định Cổng 1 (từ nqquanggmhs-boop), khóa ASH-<phiếu>-<thứ tự>, Milestone, chuyên viên thực thi (ash-rust-engineer / ash-frontend-engineer), và trạng thái Cổng 2."
+    validations:
+      required: true
 
   - type: textarea
     id: problem_goal
@@ -22,7 +30,7 @@ body:
     id: proposed_scope
     attributes:
       label: "Phạm vi thay đổi đề xuất"
-      description: "Mô tả luồng UI, lệnh Rust/Tauri IPC hoặc thay đổi lưu trữ (nếu có); nêu rõ phần nằm ngoài phạm vi"
+      description: "Liệt kê đường dẫn tệp dự kiến sửa, luồng UI, lệnh Rust/Tauri IPC (nếu có) và phần nằm ngoài phạm vi"
     validations:
       required: true
 
@@ -40,11 +48,12 @@ body:
   - type: textarea
     id: acceptance_criteria
     attributes:
-      label: "Tiêu chí nghiệm thu (Acceptance Criteria)"
-      description: "Liệt kê các điều kiện đo kiểm được để nghiệm thu tính năng"
+      label: "Tiêu chí nghiệm thu & Hoàn tác (Acceptance Criteria)"
+      description: "Liệt kê điều kiện đo kiểm được, ca lỗi biên và cách hoàn tác an toàn"
       placeholder: |
         - [ ] Tiêu chí chức năng 1...
         - [ ] Unit/UI tests đạt trên Windows/Android...
+        - [ ] Hoàn tác: ...
     validations:
       required: true
 
@@ -57,5 +66,5 @@ body:
           required: true
         - label: "Không phá vỡ `SQLite Schema v1` (`user_version = 1`), tính bất biến `question_revisions` và ranh giới lưu trữ cục bộ (`<project-root>/data/` & `<filesDir>/ash_data/`)"
           required: true
-        - label: "Hiểu rằng tính năng mới cần PO xem xét và phê duyệt phạm vi (`status:needs-po-approval`) trước khi triển khai"
+        - label: "Đã xác minh quyết định Cổng 1 của nqquanggmhs-boop. Nếu chạm Cổng 2, dừng chờ chấp thuận trước khi sửa."
           required: true
