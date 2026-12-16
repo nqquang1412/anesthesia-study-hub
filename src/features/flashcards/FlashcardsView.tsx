@@ -63,7 +63,6 @@ function queryIsDesktop(): boolean {
   if (typeof window === 'undefined') {
     return true;
   }
-  if (/Android/i.test(navigator.userAgent)) return false;
   if (typeof window.matchMedia === 'function') {
     const mql = window.matchMedia('(min-width: 768px)');
     if (mql && typeof mql.matches === 'boolean') {
@@ -692,7 +691,7 @@ export function FlashcardsView({
           </div>
 
           <div className={`flashcards-modes flex flex-wrap items-center gap-2 ${totalCardsCount === 0 ? 'hidden' : ''}`}>
-            <div role="group" aria-label="Chế độ thẻ" className="flex flex-wrap gap-1">
+            <div role="group" aria-label="Chế độ thẻ" className="segmented flex items-center">
               <button
                 type="button"
                 aria-pressed={mode === 'review'}
@@ -700,7 +699,7 @@ export function FlashcardsView({
                   setConfirmDeleteCardId(null);
                   setMode('review');
                 }}
-                className={`ghost-btn min-h-12 md:h-9 md:min-h-9 ${mode === 'review' ? 'is-active' : ''}`}
+                className={`segmented-btn min-h-12 md:h-9 md:min-h-9 ${mode === 'review' ? 'is-active' : ''}`}
               >
                 <span>Ôn tập ({displayDueCount})</span>
               </button>
@@ -711,7 +710,7 @@ export function FlashcardsView({
                   setConfirmDeleteCardId(null);
                   setMode('browse');
                 }}
-                className={`ghost-btn min-h-12 md:h-9 md:min-h-9 ${mode === 'browse' ? 'is-active' : ''}`}
+                className={`segmented-btn min-h-12 md:h-9 md:min-h-9 ${mode === 'browse' ? 'is-active' : ''}`}
               >
                 <span>Quản lý thẻ ({deckTotal})</span>
               </button>
@@ -734,12 +733,12 @@ export function FlashcardsView({
           className={`flex flex-wrap items-center justify-between gap-2 border-t pt-3 ${totalCardsCount === 0 && decks.length <= 1 && !deckFormMode ? 'hidden' : ''}`}
           style={{ borderColor: 'var(--border)' }}
         >
-          <div className="flashcards-decks flex flex-wrap items-center gap-2" role="group" aria-label="Chọn bộ thẻ">
+          <div className="flashcards-decks ash-filter-chips" role="group" aria-label="Chọn bộ thẻ">
             <button
               type="button"
               aria-pressed={selectedDeckId === null}
               onClick={() => handleSelectDeck(null)}
-              className={`ghost-btn min-h-12 tabular-nums md:h-8 md:min-h-8 ${selectedDeckId === null ? 'is-active' : ''}`}
+              className={`ash-chip min-h-12 tabular-nums md:min-h-[34px] ${selectedDeckId === null ? 'is-active' : ''}`}
             >
               <span>Tất cả bộ thẻ</span>
             </button>
@@ -750,7 +749,7 @@ export function FlashcardsView({
                 type="button"
                 aria-pressed={selectedDeckId === deck.id}
                 onClick={() => handleSelectDeck(deck.id)}
-                className={`ghost-btn min-h-12 tabular-nums md:h-8 md:min-h-8 ${selectedDeckId === deck.id ? 'is-active' : ''}`}
+                className={`ash-chip min-h-12 tabular-nums md:min-h-[34px] ${selectedDeckId === deck.id ? 'is-active' : ''}`}
               >
                 <span
                   aria-hidden="true"
@@ -952,7 +951,7 @@ export function FlashcardsView({
           ) : isDesktop ? (
             <section
               aria-label="Phiên ôn tập thẻ FSRS-5"
-              className="cloze-session mx-auto flex w-full max-w-3xl flex-col gap-4"
+              className="cloze-session mx-auto flex w-full flex-col gap-4"
             >
               <div className="cloze-status flex flex-wrap items-center justify-between gap-2">
                 <div className="flex flex-wrap items-center gap-2">
@@ -1113,7 +1112,7 @@ export function FlashcardsView({
                   className="primary-btn min-h-12 w-full justify-center"
                 >
                   <span>Hiện đáp án</span>
-                  <kbd>Space</kbd>
+                  <kbd className="touch-hide-hint">Space</kbd>
                 </button>
               ) : (
                 <div ref={attachRatings} tabIndex={-1} className="fsrs-row" role="group" aria-label="Chấm mức độ nhớ FSRS-5">
@@ -1134,7 +1133,7 @@ export function FlashcardsView({
                         className="rate-btn min-h-12 disabled:opacity-50"
                       >
                         <span className="inline-flex items-center gap-1.5">
-                          <span className="keycap">{item.rating}</span>
+                          <span className="keycap touch-hide-hint">{item.rating}</span>
                           <span>{item.label}</span>
                         </span>
                         <span
@@ -1235,7 +1234,7 @@ export function FlashcardsView({
               />
             </label>
 
-            <div className="flex flex-wrap items-center gap-2" role="group" aria-label="Lọc trạng thái thẻ">
+            <div className="ash-filter-chips" role="group" aria-label="Lọc trạng thái thẻ">
               {(
                 [
                   { id: 'all', label: 'Tất cả' },
@@ -1248,7 +1247,7 @@ export function FlashcardsView({
                   type="button"
                   aria-pressed={statusFilter === opt.id}
                   onClick={() => setStatusFilter(opt.id)}
-                  className={`ghost-btn min-h-12 md:h-9 md:min-h-9 ${statusFilter === opt.id ? 'is-active' : ''}`}
+                  className={`ash-chip min-h-12 md:min-h-[34px] ${statusFilter === opt.id ? 'is-active' : ''}`}
                 >
                   <span>{opt.label}</span>
                 </button>
@@ -1321,7 +1320,7 @@ export function FlashcardsView({
 
                     <div className="reading-copy flex flex-col gap-2 text-base">
                       {card.cardType === 'cloze' ? (
-                        <div style={{ color: 'var(--text-primary)' }}>
+                        <div className="line-clamp-2" style={{ color: 'var(--text-primary)' }}>
                           <ClozeContentText
                             template={card.clozeTemplate ?? card.front}
                             revealed={true}
@@ -1329,15 +1328,15 @@ export function FlashcardsView({
                         </div>
                       ) : (
                         <>
-                          <div className="font-medium" style={{ color: 'var(--text-primary)' }}>
+                          <div className="line-clamp-2 font-medium" style={{ color: 'var(--text-primary)' }}>
                             {card.front}
                           </div>
-                          <div style={{ color: 'var(--text-secondary)' }}>{card.back}</div>
+                          <div className="line-clamp-2" style={{ color: 'var(--text-secondary)' }}>{card.back}</div>
                         </>
                       )}
 
                       {card.extraNote && (
-                        <p className="m-0 text-xs" style={{ color: 'var(--text-muted)' }}>
+                        <p className="m-0 line-clamp-1 text-xs" style={{ color: 'var(--text-muted)' }}>
                           {card.extraNote}
                         </p>
                       )}

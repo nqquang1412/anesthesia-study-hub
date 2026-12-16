@@ -117,12 +117,38 @@
 }
 .rs-tabs {
   flex: none;
-  padding: 8px 16px;
+  display: flex;
+  align-items: stretch;
+  gap: 8px;
+  padding: 0 16px;
   border-bottom: 1px solid var(--border);
+  background: var(--bg-page);
 }
 .rs-tabs button {
-  border-color: transparent;
+  position: relative;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  border-radius: 0;
   background: transparent;
+  color: var(--text-muted);
+  font-weight: 500;
+  padding: 8px 12px;
+  min-width: 0;
+  box-shadow: none;
+}
+.rs-tabs button:hover:not(:disabled) {
+  color: var(--text-primary);
+  border-top-color: transparent;
+  border-inline-color: transparent;
+  box-shadow: none;
+}
+.rs-tabs button[aria-pressed='true'],
+.rs-tabs button[aria-pressed='true']:hover:not(:disabled) {
+  color: var(--text-primary);
+  font-weight: 600;
+  border-color: transparent;
+  border-bottom-color: var(--terracotta);
+  box-shadow: none;
 }
 .rs-layout,
 .rs-reading {
@@ -154,15 +180,60 @@
 .rs-menu button.rs-entry {
   display: grid;
   justify-content: stretch;
-  gap: 3px;
+  gap: 4px;
   text-align: left;
   width: 100%;
-  margin-block: 8px;
-  padding: 14px;
+  margin-block: 6px;
+  padding: 12px 14px;
   border: 1px solid var(--border);
+}
+.rs-entry-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 4px 8px;
+}
+.rs-entry-code {
+  flex: none;
+  font: 0.72rem var(--font-mono);
+  color: var(--text-muted);
+}
+.rs-entry-meta {
+  font-size: 0.75rem;
+  color: var(--text-muted);
+}
+.rs-conflict-pill {
+  flex: none;
+  font-size: 0.72rem;
+  font-weight: 600;
+  color: var(--warn);
 }
 .rs-entry[aria-current='true'] {
   background: var(--accent-soft);
+  border-color: var(--terracotta);
+  box-shadow: none;
+}
+.rs-note-details {
+  margin: 16px 0;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--bg-recessed);
+  padding: 0 14px;
+}
+.rs-note-details > summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  list-style: none;
+}
+.rs-note-details > summary::-webkit-details-marker {
+  display: none;
+}
+.rs-note-details > fieldset {
+  margin: 0 0 12px;
+  padding: 12px;
 }
 .rs-root small,
 .rs-root p {

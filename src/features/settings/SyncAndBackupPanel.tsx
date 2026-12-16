@@ -1278,29 +1278,37 @@ export function SyncAndBackupPanel({ onDataChanged, platform }: SyncAndBackupPan
                   )}
 
                   {syncedRemoteBooks.length > 0 && (
-                    <div
+                    <details
                       data-testid="drive-synced-books"
-                      className="flex flex-col gap-2 rounded-lg border p-3"
+                      className="rounded-lg border p-3"
                       style={{ borderColor: 'var(--border)' }}
                     >
-                      <span className="text-xs font-semibold" style={{ color: 'var(--text-secondary)' }}>
-                        Đã có trên cả máy và Drive ({formatVi(syncedRemoteBooks.length)})
-                      </span>
-                      {syncedRemoteBooks.map((rb) => (
-                        <div
-                          key={rb.driveFileId}
-                          className="flex flex-wrap items-center justify-between gap-2 border-t pt-2"
-                          style={{ borderColor: 'var(--border)' }}
-                        >
-                          <div className="min-w-0 flex-1">
-                            <div className="truncate text-sm font-medium">{rb.name}</div>
-                            <div className="settings-row-meta tabular-nums">
-                              {formatBytesVi(rb.sizeBytes)} · Đã có trên máy
+                      <summary
+                        className="flex min-h-11 cursor-pointer list-none items-center justify-between gap-2 text-xs font-semibold md:min-h-8 [&::-webkit-details-marker]:hidden"
+                        style={{ color: 'var(--text-secondary)' }}
+                      >
+                        <span>Đã có trên cả máy và Drive ({formatVi(syncedRemoteBooks.length)})</span>
+                        <span className="font-normal" style={{ color: 'var(--text-muted)' }}>
+                          Chạm để xem
+                        </span>
+                      </summary>
+                      <div className="mt-2 flex flex-col gap-2">
+                        {syncedRemoteBooks.map((rb) => (
+                          <div
+                            key={rb.driveFileId}
+                            className="flex flex-wrap items-center justify-between gap-2 border-t pt-2"
+                            style={{ borderColor: 'var(--border)' }}
+                          >
+                            <div className="min-w-0 flex-1">
+                              <div className="truncate text-sm font-medium">{rb.name}</div>
+                              <div className="settings-row-meta tabular-nums">
+                                {formatBytesVi(rb.sizeBytes)} · Đã có trên máy
+                              </div>
                             </div>
                           </div>
-                        </div>
-                      ))}
-                    </div>
+                        ))}
+                      </div>
+                    </details>
                   )}
                 </div>
               )}

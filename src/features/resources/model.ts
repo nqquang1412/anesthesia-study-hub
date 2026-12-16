@@ -121,7 +121,14 @@ export type Run = {
   log?: string;
   due?: number;
 };
-export const date = (t: number) => new Date(t).toLocaleString('vi-VN');
+export const date = (t: number) =>
+  new Date(t).toLocaleString('vi-VN', {
+    day: '2-digit',
+    month: '2-digit',
+    year: 'numeric',
+    hour: '2-digit',
+    minute: '2-digit',
+  });
 export const source = (): Source => ({
   sourceId: uid(),
   title: '',

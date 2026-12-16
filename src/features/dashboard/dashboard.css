@@ -60,6 +60,15 @@
   flex-direction: column;
   gap: 14px;
 }
+.dash-empty-analytics .kpi-card {
+  background: var(--bg-recessed);
+  border-style: dashed;
+  padding: 8px 12px;
+}
+.dash-empty-analytics .kpi-card .stat-figure {
+  font-size: 18px;
+  line-height: 24px;
+}
 .dash-tabs-head { gap: 10px; }
 .dash-analysis-tabs { max-width: 100%; flex-wrap: wrap; }
 .dash-tabpanel[hidden] { display: none; }
@@ -71,9 +80,23 @@
   --monitor-capno: #a8610d;
 }
 .dash-header .dash-title { margin-inline-end: auto; }
-.dash-header .studio-trigger { margin-inline-start: 0; }
-.dash-wrap .dash-header { justify-content: flex-end; }
-.dash-wrap .dash-header > button {
+.dash-header-meta {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  min-width: 0;
+  margin-inline-end: auto;
+}
+.dash-header-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.dash-header-actions .studio-trigger { margin-inline-start: 0; }
+.dash-wrap .dash-header { justify-content: space-between; }
+.dash-header-actions > button {
   min-width: var(--control-min);
   white-space: normal;
 }
@@ -214,7 +237,7 @@
   .dash-header .dash-refresh-label { display: none; }
   .dash-header [aria-label="Làm mới tổng quan"] { padding-inline: 0; }
   .dash-wrap .dash-header { justify-content: space-between; }
-  .dash-header > button { padding-inline: 8px; }
+  .dash-header-actions > button { padding-inline: 8px; }
 }
 
 .ash-shell:not([data-desktop]) .dash-header .dash-title {

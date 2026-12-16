@@ -488,3 +488,31 @@ it('n1 trả về sau hai lần ghi không lùi n3 hoặc xóa nháp vừa gõ',
   await act(async () => delayed.resolve(detail('A')));
   expect(note()?.value).toBe('Nháp trên n3');
 });
+
+it('tự chọn mục đầu ở màn ngang >= 848px với silentFocus, gọn 2 dòng và gập ghi chú khi rỗng', async () => {
+  const layoutWidthDesc = Object.getOwnPropertyDescriptor(HTMLElement.prototype, 'clientWidth');
+  Object.defineProperty(HTMLElement.prototype, 'clientWidth', {
+    configurable: true,
+    get() {
+      return (this as HTMLElement).classList?.contains('rs-layout') ? 1000 : 0;
+    },
+  });
+  try {
+    read = (id) => ({
+      ...detail(id),
+      notes: [{ revisionId: 'n0', deleted: false, updated: 1, payload: { text: '', saved: false } }],
+    });
+    await mount();
+    expect(entries()[0].textContent).not.toContain('Mã mục');
+    expect(entries()[0].textContent).not.toContain('Chưa xếp lịch');
+    expect(host.querySelector('.rs-reading h2')?.textContent).toBe('Mục A');
+    expect(document.activeElement).not.toBe(host.querySelector('.rs-reading h2'));
+    const noteDetails = host.querySelector<HTMLDetailsElement>('.rs-note-details')!;
+    expect(noteDetails.open).toBe(false);
+    await click(noteDetails.querySelector('summary')!);
+    expect(noteDetails.open).toBe(true);
+  } finally {
+    if (layoutWidthDesc) Object.defineProperty(HTMLElement.prototype, 'clientWidth', layoutWidthDesc);
+    else delete (HTMLElement.prototype as { clientWidth?: number }).clientWidth;
+  }
+});

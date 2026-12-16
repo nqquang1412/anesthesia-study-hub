@@ -82,6 +82,11 @@ export function DashboardView({
   const unmountedRef = useRef(false);
   const reqSeqRef = useRef(0);
   const [snapshot, setSnapshot] = useState<DashboardSnapshot | null>(null);
+  const todayLabel = new Date().toLocaleDateString('vi-VN', {
+    weekday: 'short',
+    day: '2-digit',
+    month: '2-digit',
+  });
   const [loading, setLoading] = useState<boolean>(true);
   const [error, setError] = useState<string | null>(null);
   const [analysisTab, setAnalysisTab] = useState<'modules' | 'forecast' | 'trend'>('modules');
@@ -247,21 +252,37 @@ export function DashboardView({
     <div className="dash-wrap" data-testid="dashboard-view">
       <div className="dash-header">
         <h1 className="dash-title sr-only">Tổng quan học tập</h1>
-        <Studio
-          resume={onResumeSession}
-          onOpenQuestion={onOpenQuestion}
-          isStrictExam={quickStudyLocked}
-        />
-        <button
-          type="button"
-          className="secondary-btn"
-          onClick={() => void loadSnapshot()}
-          disabled={loading}
-          aria-label="Làm mới tổng quan"
-        >
-          <RefreshCw size={15} aria-hidden="true" />
-          <span className="dash-refresh-label">{loading ? 'Đang tải...' : 'Làm mới'}</span>
-        </button>
+        <div className="dash-header-meta">
+          <span className="font-mono text-xs tabular-nums" style={{ color: 'var(--text-muted)' }}>
+            {todayLabel}
+          </span>
+          {snapshot && (
+            <span className="text-xs font-medium" style={{ color: 'var(--text-secondary)' }}>
+              {snapshot.queue.totalDueCount > 0
+                ? `${formatIntVi(snapshot.queue.totalDueCount)} mục cần ôn hôm nay`
+                : qbankPoolTotal === 0 && snapshot.queue.flashcardTotalCount === 0
+                  ? 'Kho học tập sẵn sàng'
+                  : 'Hôm nay đã hoàn thành'}
+            </span>
+          )}
+        </div>
+        <div className="dash-header-actions">
+          <Studio
+            resume={onResumeSession}
+            onOpenQuestion={onOpenQuestion}
+            isStrictExam={quickStudyLocked}
+          />
+          <button
+            type="button"
+            className="secondary-btn"
+            onClick={() => void loadSnapshot()}
+            disabled={loading}
+            aria-label="Làm mới tổng quan"
+          >
+            <RefreshCw size={15} aria-hidden="true" />
+            <span className="dash-refresh-label">{loading ? 'Đang tải...' : 'Làm mới'}</span>
+          </button>
+        </div>
       </div>
 
       {loading && !snapshot && (
@@ -316,35 +337,43 @@ export function DashboardView({
                     </div>
                   </div>
                 )}
-                <div className="dash-actions">
-                  <button
-                    type="button"
-                    className={resumeFirst && sessions ? 'secondary-btn' : 'primary-btn'}
-                    data-testid="dash-cta-mcq-due"
-                    onClick={
-                      !qbankPoolTotal ? onOpenSettings : due ? onStartMcqDue : onOpenWorkbenchDefault
-                    }
-                  >
-                    <Play size={14} aria-hidden="true" />
-                    {!qbankPoolTotal
-                      ? 'Thêm bộ câu hỏi'
-                      : due > 20
-                        ? 'Ôn tối đa 20 câu MCQ'
-                        : due
-                          ? `Ôn ${formatIntVi(due)} câu MCQ`
-                          : 'Luyện thêm câu hỏi'}
-                  </button>
-                  <button
-                    type="button"
-                    className="secondary-btn"
-                    data-testid="dash-cta-flashcards-due"
-                    onClick={onStartFlashcardsDue}
-                  >
-                    {snapshot.queue.flashcardDueCount
-                      ? `Ôn ${formatIntVi(snapshot.queue.flashcardDueCount)} thẻ`
-                      : 'Mở thẻ ghi nhớ'}
-                  </button>
-                </div>
+                {(() => {
+                  const hasPriorityResume = Boolean(resumeFirst && sessions);
+                  const preferFlashcardCta =
+                    qbankPoolTotal === 0 && snapshot.queue.flashcardDueCount > 0;
+                  return (
+                    <div className="dash-actions">
+                      <button
+                        type="button"
+                        className={hasPriorityResume || preferFlashcardCta ? 'secondary-btn' : 'primary-btn'}
+                        data-testid="dash-cta-mcq-due"
+                        onClick={
+                          !qbankPoolTotal ? onOpenSettings : due ? onStartMcqDue : onOpenWorkbenchDefault
+                        }
+                      >
+                        <Play size={14} aria-hidden="true" />
+                        {!qbankPoolTotal
+                          ? 'Thêm bộ câu hỏi'
+                          : due > 20
+                            ? 'Ôn tối đa 20 câu MCQ'
+                            : due
+                              ? `Ôn ${formatIntVi(due)} câu MCQ`
+                              : 'Luyện thêm câu hỏi'}
+                      </button>
+                      <button
+                        type="button"
+                        className={!hasPriorityResume && preferFlashcardCta ? 'primary-btn' : 'secondary-btn'}
+                        data-testid="dash-cta-flashcards-due"
+                        onClick={onStartFlashcardsDue}
+                      >
+                        {!hasPriorityResume && preferFlashcardCta && <Play size={14} aria-hidden="true" />}
+                        {snapshot.queue.flashcardDueCount
+                          ? `Ôn ${formatIntVi(snapshot.queue.flashcardDueCount)} thẻ`
+                          : 'Mở thẻ ghi nhớ'}
+                      </button>
+                    </div>
+                  );
+                })()}
               </section>
 
               <section

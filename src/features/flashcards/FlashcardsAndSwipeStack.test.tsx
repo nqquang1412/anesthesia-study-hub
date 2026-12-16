@@ -1484,4 +1484,21 @@ describe('FlashcardsView, FlashcardEditorModal, and SwipeableClozeStack', () => 
       Element.prototype.scrollIntoView = originalScrollIntoView;
     }
   });
+
+  it('hiển thị phiên ôn tập căn giữa trên màn ngang Android >= 768px không chặn cứng UA Android', async () => {
+    const uaSpy = vi
+      .spyOn(navigator, 'userAgent', 'get')
+      .mockReturnValue('Mozilla/5.0 (Linux; Android 15; NP05J) AppleWebKit/537.36');
+    setViewportDesktop(true);
+    try {
+      await act(async () => {
+        root!.render(<FlashcardsView />);
+      });
+      expect(container!.querySelector('.cloze-session')).not.toBeNull();
+      expect(container!.querySelector('[data-testid="swipe-front-card"]')).toBeNull();
+      expect(container!.querySelector('.flashcards-decks')?.className).toContain('ash-filter-chips');
+    } finally {
+      uaSpy.mockRestore();
+    }
+  });
 });

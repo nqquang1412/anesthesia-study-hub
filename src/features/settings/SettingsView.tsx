@@ -330,7 +330,7 @@ export function SettingsView({
 
   return (
     <div className="settings-wrap" data-testid="settings-view">
-      <h1 className="settings-title">Cài đặt</h1>
+      <h1 className="settings-title sr-only">Cài đặt</h1>
 
       <div className="settings-tabs" role="tablist" aria-label="Nhóm cài đặt">
         {SETTINGS_TABS.map((tab, index) => (

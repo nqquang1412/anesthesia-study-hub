@@ -424,11 +424,11 @@ function Report({
           <X size={18} />
         </button>
       </header>
-      <fieldset className="studio-filters" disabled={busy}>
+      <fieldset className="studio-mode-switch segmented" disabled={busy}>
         {[false, true].map((v) => (
           <button
             key={String(v)}
-            className="secondary-btn"
+            className={`segmented-btn ${cards === v ? 'is-active' : ''}`}
             aria-pressed={cards === v}
             onClick={() => {
               requestLeave(() => {
@@ -480,25 +480,27 @@ function Report({
             ))}
           </select>
         )}
-        {(cards
-          ? [
-              ['lapses', 'Khó nhớ'],
-              ['recent', 'Thẻ mới 7 ngày'],
-            ]
-          : kinds
-        ).map(([id, name]) => (
-          <button
-            className="secondary-btn"
-            key={id}
-            aria-pressed={groups.includes(id)}
-            onClick={() => {
-              reset();
-              setGroups((old) => (old.includes(id) ? old.filter((g) => g !== id) : [...old, id]));
-            }}
-          >
-            {name}
-          </button>
-        ))}
+        <div className="ash-filter-chips" role="group" aria-label="Nhóm tiêu chí">
+          {(cards
+            ? [
+                ['lapses', 'Khó nhớ'],
+                ['recent', 'Thẻ mới 7 ngày'],
+              ]
+            : kinds
+          ).map(([id, name]) => (
+            <button
+              className="ash-chip"
+              key={id}
+              aria-pressed={groups.includes(id)}
+              onClick={() => {
+                reset();
+                setGroups((old) => (old.includes(id) ? old.filter((g) => g !== id) : [...old, id]));
+              }}
+            >
+              {name}
+            </button>
+          ))}
+        </div>
       </fieldset>
       {isStrictExam && (
         <p role="status" className="m-0 text-xs font-medium" style={{ color: 'var(--warn)' }}>
@@ -596,14 +598,16 @@ function Report({
                         </button>
                         <button
                           type="button"
+                          data-testid={`studio-row-cram-${qid}`}
                           className="ghost-btn min-h-[48px] px-3 text-xs md:min-h-8"
                           disabled={busy || crammingQuestionId !== null || !!draft || isStrictExam}
                           title="Ôn cấp tốc · Không cập nhật FSRS"
+                          aria-label={`Ôn cấp tốc câu hỏi ${qid} (Không cập nhật FSRS)`}
                           onClick={() => requestLeave(() => void handleCramQuestion(qid))}
                         >
                           {crammingQuestionId === qid
                             ? 'Đang mở…'
-                            : 'Ôn cấp tốc · Không cập nhật FSRS'}
+                            : 'Ôn cấp tốc'}
                         </button>
                       </div>
                     )}

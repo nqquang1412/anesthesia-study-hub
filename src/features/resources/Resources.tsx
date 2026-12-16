@@ -137,6 +137,19 @@ function Article({
   const [sources, show] = useState(false);
   const busy = acting || noteState === 'pending';
   const readFailed = noteState === 'retry';
+  const hasNoteContent = Boolean(
+    note.text.trim() ||
+      note.saved ||
+      noteState ||
+      note.text !== original.text ||
+      note.saved !== original.saved,
+  );
+  const [noteExpanded, setNoteExpanded] = useState(hasNoteContent);
+  useEffect(() => {
+    if (noteState || note.text !== original.text || note.saved !== original.saved) {
+      setNoteExpanded(true);
+    }
+  }, [noteState, note.text, note.saved, original.text, original.saved]);
   function update(next: PersonalNote) {
     if (next.text === original.text && next.saved === original.saved) noteDrafts.delete(key);
     else noteDrafts.set(key, next);
@@ -275,41 +288,58 @@ function Article({
           />
         )}
         <Preview body={b} />
-        <fieldset>
-          <legend>Ghi chú cá nhân</legend>
-          <textarea
-            aria-label="Ghi chú cá nhân"
-            disabled={busy || readFailed}
-            value={note.text}
-            onChange={(e) => update({ ...note, text: e.target.value })}
-          />
-          <label className="rs-check">
-            <input
-              type="checkbox"
-              disabled={busy || readFailed}
-              checked={note.saved}
-              onChange={(e) => update({ ...note, saved: e.target.checked })}
-            />
-            Đánh dấu đã lưu
-          </label>
-          {typeof noteState === 'object' && <div role="alert">{noteState.error}</div>}
-          {readFailed ? (
-            <div role="alert">
-              Đã lưu ghi chú nhưng chưa tải được phiên bản mới. Hãy tải lại trước khi sửa tiếp.
-              <button disabled={busy} onClick={() => void saveNote(d)}>
-                Tải lại ghi chú
-              </button>
-            </div>
-          ) : (note.text !== original.text || note.saved !== original.saved) && (
-            <small>Ghi chú chưa lưu. Bản nháp chỉ giữ khi còn ở OSCE &amp; Sổ tay.</small>
-          )}
-          <button
-            disabled={busy || readFailed}
-            onClick={() => void saveNote(d, note)}
+        <details className="rs-note-details" open={noteExpanded}>
+          <summary
+            onClick={(e) => {
+              e.preventDefault();
+              setNoteExpanded((prev) => !prev);
+            }}
           >
-            Lưu ghi chú
-          </button>
-        </fieldset>
+            <span>Ghi chú cá nhân</span>
+            <small>
+              {note.saved
+                ? 'Đã lưu'
+                : note.text.trim()
+                  ? 'Có ghi chú'
+                  : 'Trống · chạm để ghi chú'}
+            </small>
+          </summary>
+          <fieldset>
+            <legend className="sr-only">Ghi chú cá nhân</legend>
+            <textarea
+              aria-label="Ghi chú cá nhân"
+              disabled={busy || readFailed}
+              value={note.text}
+              onChange={(e) => update({ ...note, text: e.target.value })}
+            />
+            <label className="rs-check">
+              <input
+                type="checkbox"
+                disabled={busy || readFailed}
+                checked={note.saved}
+                onChange={(e) => update({ ...note, saved: e.target.checked })}
+              />
+              Đánh dấu đã lưu
+            </label>
+            {typeof noteState === 'object' && <div role="alert">{noteState.error}</div>}
+            {readFailed ? (
+              <div role="alert">
+                Đã lưu ghi chú nhưng chưa tải được phiên bản mới. Hãy tải lại trước khi sửa tiếp.
+                <button disabled={busy} onClick={() => void saveNote(d)}>
+                  Tải lại ghi chú
+                </button>
+              </div>
+            ) : (note.text !== original.text || note.saved !== original.saved) && (
+              <small>Ghi chú chưa lưu. Bản nháp chỉ giữ khi còn ở OSCE &amp; Sổ tay.</small>
+            )}
+            <button
+              disabled={busy || readFailed}
+              onClick={() => void saveNote(d, note)}
+            >
+              Lưu ghi chú
+            </button>
+          </fieldset>
+        </details>
         {d.history.length > 0 && (
           <details>
             <summary>Lịch sử trên máy</summary>
@@ -395,6 +425,14 @@ export function Resources({
   const [noteStates, setNoteStates] = useState(() => new Map<string, NoteState>());
   const live = useRef(true);
   const opening = useRef<{ itemId: string; updates: Map<string, Detail> } | null>(null);
+  const autoSelectPendingRef = useRef(!initialId);
+  const suppressFocusRef = useRef(false);
+  const detailRef = useRef(detail);
+  detailRef.current = detail;
+  const draftRef = useRef(draft);
+  draftRef.current = draft;
+  const practiceRef = useRef(practice);
+  practiceRef.current = practice;
   const [epoch, reload] = useState(0),
     seq = useRef(0),
     listSeq = useRef(0),
@@ -408,6 +446,10 @@ export function Resources({
   useEffect(() => {
     if (!focused) {
       previousFocus.current?.focus({ preventScroll: true });
+      return;
+    }
+    if (suppressFocusRef.current) {
+      suppressFocusRef.current = false;
       return;
     }
     if (practice || document.activeElement === searchField.current) return;
@@ -443,16 +485,20 @@ export function Resources({
     close();
     run(r);
   }
-  async function open(itemId: string) {
-    if (menu.current?.contains(document.activeElement))
+  async function open(itemId: string, options?: { silentFocus?: boolean }) {
+    autoSelectPendingRef.current = false;
+    suppressFocusRef.current = Boolean(options?.silentFocus);
+    if (!options?.silentFocus && menu.current?.contains(document.activeElement))
       previousFocus.current = document.activeElement as HTMLElement;
     const n = ++seq.current;
     const pending = { itemId, updates: new Map<string, Detail>() };
     opening.current = pending;
     tell('');
+    let opened = false;
     try {
       const d = await request<Detail>('resource_get', { itemId });
       if (n === seq.current) {
+        opened = true;
         // Vẫn mở đúng mục được yêu cầu nếu bản đọc cũ về sau khi lưu.
         // Không thay một bản mới hơn hoặc trạng thái xung đột đang hiển thị.
         const updated = d.heads.length === 1 && d.notes.length <= 1
@@ -474,6 +520,7 @@ export function Resources({
     } catch (e) {
       if (n === seq.current) tell(message(e));
     } finally {
+      if (!opened && options?.silentFocus) suppressFocusRef.current = false;
       if (opening.current === pending) opening.current = null;
     }
   }
@@ -598,6 +645,22 @@ export function Resources({
               set((current) => current && c.items.some((item) => item.itemId === current.itemId)
                 ? current
                 : undefined);
+            } else if (
+              autoSelectPendingRef.current &&
+              !initialId &&
+              !query &&
+              !filter &&
+              offset === 0 &&
+              !detailRef.current &&
+              !draftRef.current &&
+              !practiceRef.current &&
+              c.items.length > 0 &&
+              (menu.current?.parentElement?.clientWidth ?? 0) >= 848
+            ) {
+              autoSelectPendingRef.current = false;
+              void open(c.items[0].itemId, { silentFocus: true });
+            } else {
+              autoSelectPendingRef.current = false;
             }
           },
           (e) => {
@@ -621,7 +684,7 @@ export function Resources({
     if (!focused && menu.current) menu.current.scrollTop = scroll.current;
     const back = (e: Event) => {
       if (practice || document.querySelector('dialog[open]')) return;
-      const layer = document.querySelector<HTMLDetailsElement>('.rs-root details[open]');
+      const layer = document.querySelector<HTMLDetailsElement>('.rs-root details[open]:not(.rs-note-details)');
       if (layer) {
         layer.open = false;
         layer.querySelector('summary')?.focus();
@@ -655,6 +718,7 @@ export function Resources({
   function changeResults(nextQuery: string, nextFilter: string, nextOffset = 0) {
     if (query === nextQuery && filter === nextFilter && offset === nextOffset) return;
     // Loại phản hồi cũ ngay, không đợi hết thời gian debounce.
+    autoSelectPendingRef.current = false;
     seq.current++;
     listSeq.current++;
     previousFocus.current = null;
@@ -667,6 +731,7 @@ export function Resources({
     page(nextOffset);
   }
   function changeTab(value: boolean) {
+    autoSelectPendingRef.current = !initialId;
     listSeq.current++;
     checkSelection.current = false;
     reportListError('');
@@ -810,39 +875,48 @@ export function Resources({
                       {reason}
                     </p>
                   ))}
-                  {catalog.items.map((v) => (
-                    <button
-                      className="rs-entry"
-                      aria-current={detail?.itemId === v.itemId}
-                      key={v.itemId}
-                      onClick={() => void open(v.itemId)}
-                    >
-                      <small>
-                        {kinds[v.kind]} · {v.builtin ? 'Mẫu tích hợp' : 'Cá nhân'}
-                        {v.saved ? ' · Đã lưu' : ''}
-                      </small>
-                      <strong>{v.title}</strong>
-                      <small>
-                        {v.source} · {v.version}
-                      </small>
-                      {!v.builtin && (
-                        <small className="rs-id">
-                          Mã mục · {itemCode(v.itemId, catalog.items)}
-                        </small>
-                      )}
-                      {v.conflict && <strong>Cần so sánh</strong>}
-                      {osce && (
-                        <small>
-                          {v.due == null
-                            ? 'Chưa xếp lịch'
-                            : v.due <= Date.now()
-                              ? 'Đến hạn'
-                              : 'Ôn ' + date(v.due)}
-                          {v.last ? ' · Lần cuối ' + date(v.last) : ''}
-                        </small>
-                      )}
-                    </button>
-                  ))}
+                  {(() => {
+                    const titleCounts = new Map<string, number>();
+                    for (const item of catalog.items) {
+                      titleCounts.set(item.title, (titleCounts.get(item.title) ?? 0) + 1);
+                    }
+                    return catalog.items.map((v) => {
+                      const duplicateTitle = (titleCounts.get(v.title) ?? 0) > 1;
+                      const dueLabel = osce
+                        ? v.due == null
+                          ? null
+                          : v.due <= Date.now()
+                            ? 'Đến hạn'
+                            : 'Ôn ' + date(v.due)
+                        : null;
+                      const metaParts = [
+                        kinds[v.kind],
+                        v.source || (v.builtin ? 'Mẫu tích hợp' : 'Cá nhân'),
+                        v.saved ? 'Đã lưu' : null,
+                        dueLabel,
+                        v.last ? 'Lần cuối ' + date(v.last) : null,
+                      ].filter(Boolean);
+                      return (
+                        <button
+                          className="rs-entry"
+                          aria-current={detail?.itemId === v.itemId}
+                          key={v.itemId}
+                          onClick={() => void open(v.itemId)}
+                        >
+                          <span className="rs-entry-head">
+                            <strong className="line-clamp-2">{v.title}</strong>
+                            {(duplicateTitle || v.conflict) && (
+                              <span className="rs-entry-code">{itemCode(v.itemId, catalog.items)}</span>
+                            )}
+                            {v.conflict && <span className="rs-conflict-pill">Cần so sánh</span>}
+                          </span>
+                          <small className="rs-entry-meta line-clamp-1">
+                            {metaParts.join(' · ')}
+                          </small>
+                        </button>
+                      );
+                    });
+                  })()}
                   {!catalog.total && (
                     <p>
                       {filter === 'builtin'
