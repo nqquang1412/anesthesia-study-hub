@@ -1,5 +1,5 @@
-import { BookOpen, Columns2, ExternalLink, Layers } from 'lucide-react';
-import { useEffect, useState } from 'react';
+import { BookOpen, ChevronDown, Columns2, ExternalLink, Layers } from 'lucide-react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { FlashcardRecord, MatchedTermSpan } from '../../lib/tauriApi';
 import { parseClozeSegments } from '../flashcards/cloze';
 import { ClinicalText } from './ClinicalText';
@@ -64,6 +64,13 @@ function renderCardPreview(card: FlashcardRecord) {
   return card.front;
 }
 
+interface IndexedExplanationOption {
+  opt: ExplanationOptionItem;
+  letter: string;
+  isPicked: boolean;
+  isRight: boolean;
+}
+
 export function WorkbenchExplanationPanel({
   verdict,
   attendingTip,
@@ -104,10 +111,75 @@ export function WorkbenchExplanationPanel({
     : null;
   const citationSources = referenceSource ? splitCitationSources(referenceSource) : [];
   const emphasizedCreate = verdict?.isCorrect === false;
+  const tierKey = String(questionKey ?? 'none');
+
+  const indexedOptions: IndexedExplanationOption[] = options.map((opt, idx) => ({
+    opt,
+    letter: formatOptionLetter(opt, idx),
+    isPicked: pickedOrdinal === opt.ordinal,
+    isRight: opt.isCorrect === true,
+  }));
+  const matchedPrimary = indexedOptions.filter((item) => item.isRight || item.isPicked);
+  const primaryOptions = matchedPrimary.length > 0 ? matchedPrimary : indexedOptions;
+  const otherOptions =
+    matchedPrimary.length > 0
+      ? indexedOptions.filter((item) => !item.isRight && !item.isPicked)
+      : [];
+  const otherLetters = otherOptions.map((item) => item.letter).join(', ');
+
+  const hasAttendingTip = Boolean(attendingTip?.trim());
+  const hasPrimaryRationale = primaryOptions.some((item) => Boolean(item.opt.rationale?.trim()));
+  const hasTier1Summary = hasAttendingTip || hasPrimaryRationale;
+  const hasDetailText = Boolean(splitPoint?.mainText?.trim());
+  const detailDefaultOpen = !hasTier1Summary;
+  const detailKey = `detail-${tierKey}-${detailDefaultOpen ? 'open' : 'closed'}`;
+  const detailRef = useRef<HTMLDetailsElement | null>(null);
+
+  useLayoutEffect(() => {
+    // Đặt trạng thái mở mặc định theo questionKey bằng ref để người dùng đóng/mở tự do khi re-render.
+    if (detailRef.current) {
+      detailRef.current.open = detailDefaultOpen;
+    }
+  }, [detailKey, detailDefaultOpen]);
+
+  const renderOptionCard = ({ opt, letter, isPicked, isRight }: IndexedExplanationOption) => {
+    const cardCls = isRight ? 'is-correct' : isPicked ? 'is-picked-wrong' : '';
+    const hasRationale = Boolean(opt.rationale?.trim());
+    return (
+      <div key={opt.ordinal} className={`rationale-card ${cardCls}`}>
+        <div
+          className={`rationale-heading${hasRationale ? ' is-compact' : ''}`}
+          title={hasRationale ? opt.optionText : undefined}
+        >
+          <span className="option-badge">{letter}</span>
+          {!hasRationale && (
+            <span className="font-medium" style={{ color: 'var(--text-primary)' }}>
+              {opt.optionText}
+            </span>
+          )}
+          <span
+            className="rationale-verdict"
+            style={{
+              color: isRight ? 'var(--ok)' : isPicked ? 'var(--danger)' : 'var(--text-muted)',
+            }}
+          >
+            {isRight ? 'Đáp án đúng' : isPicked ? 'Bạn chọn · Sai' : 'Sai'}
+          </span>
+        </div>
+        {hasRationale && (
+          <p className="rationale-copy reading-copy" style={{ color: 'var(--text-secondary)' }}>
+            {opt.rationale}
+          </p>
+        )}
+      </div>
+    );
+  };
+
+  const hasHeaderActions = Boolean(onOpenCreateCard || linkedCards.length > 0 || allowSidePopButton);
 
   return (
     <div className="explain-pane ash-paper-surface">
-      <div className="flex flex-wrap items-center justify-between gap-2">
+      <div className="explain-header-row">
         {verdict ? (
           <div className="flex flex-wrap items-center gap-2">
             <span
@@ -143,45 +215,44 @@ export function WorkbenchExplanationPanel({
           </span>
         )}
 
-        {allowSidePopButton && (
-          <button
-            type="button"
-            onClick={onOpenInRightColumn}
-            className="ghost-btn md:h-7"
-          >
-            <Columns2 size={13} aria-hidden="true" />
-            <span>Mở ở cột phải</span>
-          </button>
+        {hasHeaderActions && (
+          <div className="explain-header-actions">
+            {onOpenCreateCard && (
+              <button
+                type="button"
+                data-testid="explain-create-card-btn"
+                onClick={onOpenCreateCard}
+                className={`${emphasizedCreate ? 'primary-btn' : 'secondary-btn'} min-h-12 px-3 text-xs md:h-8 md:min-h-8`}
+              >
+                <Layers size={14} aria-hidden="true" />
+                <span>{emphasizedCreate ? 'Tạo thẻ ghi nhớ' : 'Tạo thẻ'}</span>
+              </button>
+            )}
+            {linkedCards.length > 0 && (
+              <button
+                type="button"
+                data-testid="explain-linked-cards-toggle"
+                aria-expanded={showLinkedCards}
+                onClick={() => setShowLinkedCards((prev) => !prev)}
+                className={`ghost-btn min-h-12 px-3 text-xs md:h-8 md:min-h-8 ${showLinkedCards ? 'is-active' : ''}`}
+              >
+                <Layers size={13} aria-hidden="true" />
+                <span className="font-mono tabular-nums">Đã có {linkedCards.length} thẻ</span>
+              </button>
+            )}
+            {allowSidePopButton && (
+              <button
+                type="button"
+                onClick={onOpenInRightColumn}
+                className="ghost-btn min-h-12 px-2.5 text-xs md:h-8 md:min-h-8"
+              >
+                <Columns2 size={13} aria-hidden="true" />
+                <span>Mở ở cột phải</span>
+              </button>
+            )}
+          </div>
         )}
       </div>
-
-      {(onOpenCreateCard || linkedCards.length > 0) && (
-        <div className="explain-card-bar">
-          {onOpenCreateCard && (
-            <button
-              type="button"
-              data-testid="explain-create-card-btn"
-              onClick={onOpenCreateCard}
-              className={`${emphasizedCreate ? 'primary-btn' : 'secondary-btn'} min-h-12 px-3 text-xs md:h-8 md:min-h-8`}
-            >
-              <Layers size={14} aria-hidden="true" />
-              <span>{emphasizedCreate ? 'Tạo thẻ ghi nhớ' : 'Tạo thẻ'}</span>
-            </button>
-          )}
-          {linkedCards.length > 0 && (
-            <button
-              type="button"
-              data-testid="explain-linked-cards-toggle"
-              aria-expanded={showLinkedCards}
-              onClick={() => setShowLinkedCards((prev) => !prev)}
-              className={`ghost-btn min-h-12 px-3 text-xs md:h-8 md:min-h-8 ${showLinkedCards ? 'is-active' : ''}`}
-            >
-              <Layers size={13} aria-hidden="true" />
-              <span className="font-mono tabular-nums">Đã có {linkedCards.length} thẻ</span>
-            </button>
-          )}
-        </div>
-      )}
 
       {showLinkedCards && linkedCards.length > 0 && (
         <div
@@ -230,7 +301,7 @@ export function WorkbenchExplanationPanel({
         </div>
       )}
 
-      {attendingTip && (
+      {hasAttendingTip && (
         <div className="explain-takeaway">
           <span className="text-xs font-semibold" style={{ color: 'var(--text-primary)' }}>
             Điểm lâm sàng cốt lõi
@@ -241,12 +312,56 @@ export function WorkbenchExplanationPanel({
         </div>
       )}
 
-      {splitPoint && (
-        <div className="flex flex-col gap-2.5">
-          <span className="text-xs font-medium" style={{ color: 'var(--text-secondary)' }}>
-            Giải thích chi tiết
+      {splitPoint?.discrepancyText && (
+        <div className="explain-discrepancy">
+          <span className="font-semibold" style={{ color: 'var(--warn)' }}>
+            Lệch nguồn:{' '}
           </span>
-          {splitPoint.mainText && (
+          <ClinicalText
+            text={splitPoint.discrepancyText}
+            keyInfoPhrases={keyInfoPhrases}
+            showClues={showCluesFlag}
+            termSpans={splitPoint.discrepancySpans}
+            selectedTerm={selectedTerm}
+            onSelectTerm={onSelectTerm}
+          />
+        </div>
+      )}
+
+      {primaryOptions.length > 0 && (
+        <div className="flex flex-col gap-2" data-testid="explain-primary-options">
+          {primaryOptions.map(renderOptionCard)}
+        </div>
+      )}
+
+      {otherOptions.length > 0 && (
+        <details
+          key={`other-${tierKey}`}
+          data-testid="explain-other-options"
+          className="explain-tier-details"
+        >
+          <summary className="explain-tier-summary">
+            <span>Xem {otherOptions.length} phương án sai còn lại ({otherLetters})</span>
+            <ChevronDown size={15} className="explain-tier-chevron shrink-0" aria-hidden="true" />
+          </summary>
+          <div className="explain-tier-body flex flex-col gap-2">
+            {otherOptions.map(renderOptionCard)}
+          </div>
+        </details>
+      )}
+
+      {hasDetailText && splitPoint && (
+        <details
+          key={detailKey}
+          ref={detailRef}
+          data-testid="explain-detail-toggle"
+          className="explain-tier-details"
+        >
+          <summary className="explain-tier-summary">
+            <span>Giải thích chi tiết{splitPoint.discrepancyText ? ' · Có lệch nguồn' : ''}</span>
+            <ChevronDown size={15} className="explain-tier-chevron shrink-0" aria-hidden="true" />
+          </summary>
+          <div className="explain-tier-body">
             <p className="reading-copy m-0 text-sm leading-6" style={{ color: 'var(--text-primary)' }}>
               <ClinicalText
                 text={splitPoint.mainText}
@@ -257,72 +372,9 @@ export function WorkbenchExplanationPanel({
                 onSelectTerm={onSelectTerm}
               />
             </p>
-          )}
-          {splitPoint.discrepancyText && (
-            <div className="explain-discrepancy">
-              <span className="font-semibold" style={{ color: 'var(--warn)' }}>
-                Lệch nguồn:{' '}
-              </span>
-              <ClinicalText
-                text={splitPoint.discrepancyText}
-                keyInfoPhrases={keyInfoPhrases}
-                showClues={showCluesFlag}
-                termSpans={splitPoint.discrepancySpans}
-                selectedTerm={selectedTerm}
-                onSelectTerm={onSelectTerm}
-              />
-            </div>
-          )}
-        </div>
+          </div>
+        </details>
       )}
-
-      <div className="flex flex-col gap-2">
-        <span className="text-xs font-medium" style={{ color: 'var(--text-secondary)' }}>
-          Phân tích các phương án
-        </span>
-        <div className="flex flex-col gap-2">
-          {options.map((opt, idx) => {
-            const letter = formatOptionLetter(opt, idx);
-            const isPicked = pickedOrdinal === opt.ordinal;
-            const isRight = opt.isCorrect === true;
-            const cardCls = isRight
-              ? 'is-correct'
-              : isPicked
-                ? 'is-picked-wrong'
-                : '';
-            return (
-              <div key={opt.ordinal} className={`rationale-card ${cardCls}`}>
-                <div className="rationale-heading">
-                    <span className="option-badge">{letter}</span>
-                    <span className="font-medium" style={{ color: 'var(--text-primary)' }}>
-                      {opt.optionText}
-                    </span>
-                  <span
-                    className="rationale-verdict"
-                    style={{
-                      color: isRight
-                        ? 'var(--ok)'
-                        : isPicked
-                          ? 'var(--danger)'
-                          : 'var(--text-muted)',
-                    }}
-                  >
-                    {isRight ? 'Đáp án đúng' : isPicked ? 'Bạn chọn · Sai' : 'Sai'}
-                  </span>
-                </div>
-                {opt.rationale && (
-                  <p
-                    className="rationale-copy reading-copy"
-                    style={{ color: 'var(--text-secondary)' }}
-                  >
-                    {opt.rationale}
-                  </p>
-                )}
-              </div>
-            );
-          })}
-        </div>
-      </div>
 
       {(citationSources.length > 0 || citationStatus) && (
         <div className="flex flex-col gap-1.5 pt-1">

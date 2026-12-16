@@ -4240,4 +4240,217 @@ describe('WorkbenchView', () => {
       setViewportWidth(1280);
     }
   });
+
+  it('phân tầng lời giải QBank (ASH-84-02): giữ nguyên nội dung khi mở, reset theo câu và tự mở khi thiếu tóm tắt', async () => {
+    setViewportDesktop(true);
+    const wrongItem1 = {
+      ...makeTutorItem(true, 1),
+      questionId: 701,
+      selectedOptionOrdinal: 2,
+      draftOptionOrdinal: 2,
+      isCorrect: false,
+      keyLearningPoint:
+        'Chi tiết cơ chế kênh RyR1 và truyền Dantrolene [LệchNguồn] Cần đối chiếu liều khởi đầu theo Miller 9e.',
+    };
+    const nextItem2 = {
+      ...makeTutorItem(true, 2),
+      questionId: 702,
+      selectedOptionOrdinal: 2,
+      draftOptionOrdinal: 2,
+      isCorrect: false,
+      attendingTip: 'Câu 2 tóm tắt ngắn cho bác sĩ trực.',
+      keyLearningPoint: 'Giải thích chi tiết riêng của câu 2.',
+    };
+    const fallbackItem3: StudySessionItemDetailDto = {
+      ...makeTutorItem(true, 1),
+      questionId: 703,
+      selectedOptionOrdinal: 2,
+      draftOptionOrdinal: 2,
+      isCorrect: false,
+      attendingTip: null,
+      options: makeTutorItem(true, 1).options.map((opt) => ({ ...opt, rationale: null })),
+      keyLearningPoint:
+        'Văn bản chính bắt buộc tự mở khi thiếu attendingTip và rationale [LệchNguồn] Lưu ý nguồn tham khảo câu 3.',
+      keyLearningTermSpans: [],
+    };
+
+    const navBase = makeTutorState(true, 1).navItems;
+    const state1: StudySessionStateDto = {
+      ...makeTutorState(true, 1),
+      session: { ...makeTutorState(true, 1).session, id: 'sess-tier-89', totalItems: 3, currentItemOrdinal: 1 },
+      activeItem: wrongItem1,
+      navItems: [
+        { ...navBase[0], sessionItemId: 701, itemOrdinal: 1, questionId: 701, externalId: 'Q-701', isSubmitted: true, isCorrect: false },
+        { ...navBase[1], sessionItemId: 702, itemOrdinal: 2, questionId: 702, externalId: 'Q-702', isSubmitted: true, isCorrect: false },
+        { ...navBase[1], sessionItemId: 703, itemOrdinal: 3, questionId: 703, externalId: 'Q-703', isSubmitted: true, isCorrect: false },
+      ],
+    };
+    const state2: StudySessionStateDto = {
+      ...state1,
+      session: { ...state1.session, currentItemOrdinal: 2 },
+      activeItem: nextItem2,
+    };
+    const state3: StudySessionStateDto = {
+      ...state1,
+      session: { ...state1.session, currentItemOrdinal: 3 },
+      activeItem: fallbackItem3,
+    };
+
+    mockedApi.flashcardListByQuestion.mockResolvedValue([
+      {
+        id: 'card-tier-1',
+        deckId: 'deck-default',
+        deckName: 'Bộ thẻ mặc định',
+        cardType: 'basic',
+        front: 'Mặt trước mẫu',
+        back: 'Mặt sau mẫu',
+        clozeTemplate: null,
+        extraNote: null,
+        imageRefs: [],
+        sourceKind: 'qbank',
+        sourceRef: { questionExternalId: 'Q-701' },
+        sourceQuestionId: 701,
+        sourceHighlightId: null,
+        bookId: null,
+        bookTitle: null,
+        pageIndex: null,
+        isSuspended: false,
+        dueEpochMs: 1_750_000_000_000,
+        createdMs: 1_750_000_000_000,
+        updatedMs: 1_750_000_000_000,
+      },
+    ]);
+    mockedApi.studyGetSessionState.mockImplementation(async (_id, ordinal) => {
+      if (ordinal === 2) return state2;
+      if (ordinal === 3) return state3;
+      return state1;
+    });
+
+    await act(async () => {
+      root!.render(<WorkbenchView initialSessionId="sess-tier-89" />);
+    });
+
+    const explainPane = container!.querySelector('.explain-pane') as HTMLElement;
+    expect(explainPane).not.toBeNull();
+    expect(explainPane.querySelector('.explain-header-row')).not.toBeNull();
+    expect(explainPane.querySelector('[data-testid="explain-create-card-btn"]')).not.toBeNull();
+
+    // Tầng 1: Điểm lâm sàng cốt lõi + Lệch nguồn nằm ngoài <details>, cùng đáp án đúng (A) & chọn sai (B)
+    const takeaway = explainPane.querySelector('.explain-takeaway');
+    const discrepancy = explainPane.querySelector('.explain-discrepancy');
+    expect(takeaway?.textContent).toContain('Điểm lâm sàng cốt lõi');
+    expect(takeaway?.closest('details')).toBeNull();
+    expect(discrepancy?.textContent).toContain('Cần đối chiếu liều khởi đầu theo Miller 9e.');
+    expect(discrepancy?.closest('details')).toBeNull();
+
+    const primaryCards = explainPane.querySelectorAll('[data-testid="explain-primary-options"] .rationale-card');
+    expect(primaryCards).toHaveLength(2);
+    expect(primaryCards[0].querySelector('.rationale-heading.is-compact')?.getAttribute('title')).toBe(
+      wrongItem1.options[0].optionText,
+    );
+    expect(primaryCards[1].querySelector('.rationale-heading.is-compact')?.getAttribute('title')).toBe(
+      wrongItem1.options[1].optionText,
+    );
+    expect(explainPane.querySelectorAll('.rationale-card')).toHaveLength(4);
+
+    // Tầng 2: phương án sai còn lại (C, D) & Giải thích chi tiết mặc định đóng
+    const otherDetails = explainPane.querySelector<HTMLDetailsElement>('[data-testid="explain-other-options"]')!;
+    const detailToggle = explainPane.querySelector<HTMLDetailsElement>('[data-testid="explain-detail-toggle"]')!;
+    expect(otherDetails.open).toBe(false);
+    expect(otherDetails.querySelector('summary')?.textContent).toContain('C, D');
+    expect(otherDetails.querySelectorAll('.rationale-card')).toHaveLength(2);
+    expect(detailToggle.open).toBe(false);
+    expect(detailToggle.querySelector('summary')?.textContent).toContain('Có lệch nguồn');
+    expect(detailToggle.textContent).toContain('Chi tiết cơ chế kênh RyR1 và truyền Dantrolene');
+
+    // Chạm mở cả 2 <details>, sau đó kích hoạt re-render -> giữ nguyên trạng thái đã mở
+    await act(async () => {
+      otherDetails.querySelector('summary')!.click();
+      detailToggle.querySelector('summary')!.click();
+    });
+    expect(otherDetails.open).toBe(true);
+    expect(detailToggle.open).toBe(true);
+
+    await act(async () => {
+      explainPane.querySelector<HTMLButtonElement>('[data-testid="explain-linked-cards-toggle"]')!.click();
+    });
+    expect(explainPane.querySelector('[data-testid="explain-linked-cards-list"]')).not.toBeNull();
+    expect(explainPane.querySelector<HTMLDetailsElement>('[data-testid="explain-other-options"]')!.open).toBe(true);
+    expect(explainPane.querySelector<HTMLDetailsElement>('[data-testid="explain-detail-toggle"]')!.open).toBe(true);
+
+    // Chuyển sang câu 2 -> tự reset về đóng mặc định
+    const nextBtn = Array.from(container!.querySelectorAll('.workbench-action-bar button')).find((b) =>
+      b.textContent?.includes('Câu tiếp theo'),
+    ) as HTMLButtonElement;
+    await act(async () => {
+      nextBtn.click();
+    });
+    expect(explainPane.querySelector<HTMLDetailsElement>('[data-testid="explain-other-options"]')!.open).toBe(false);
+    expect(explainPane.querySelector<HTMLDetailsElement>('[data-testid="explain-detail-toggle"]')!.open).toBe(false);
+
+    // Chuyển sang câu 3 (thiếu attendingTip & rationale) -> Giải thích chi tiết tự mở, optionText vẫn hiện và Lệch nguồn luôn rõ
+    const nextBtn2 = Array.from(container!.querySelectorAll('.workbench-action-bar button')).find((b) =>
+      b.textContent?.includes('Câu tiếp theo'),
+    ) as HTMLButtonElement;
+    await act(async () => {
+      nextBtn2.click();
+    });
+    expect(explainPane.querySelector('.explain-takeaway')).toBeNull();
+    expect(explainPane.querySelector('.explain-discrepancy')?.closest('details')).toBeNull();
+    expect(explainPane.querySelector('.explain-discrepancy')?.textContent).toContain('Lưu ý nguồn tham khảo câu 3.');
+    expect(explainPane.querySelector('[data-testid="explain-primary-options"]')?.textContent).toContain(
+      fallbackItem3.options[0].optionText,
+    );
+    expect(explainPane.querySelector<HTMLDetailsElement>('[data-testid="explain-detail-toggle"]')!.open).toBe(true);
+  });
+
+  it('SubmittedSessionSummary (ASH-84-02): thu gọn Tổng kết 1 hàng mặc định đóng và mở danh sách câu sai khi chạm', async () => {
+    setViewportDesktop(false);
+    const submittedState: StudySessionStateDto = {
+      ...makeTutorState(true, 1),
+      session: {
+        ...makeTutorState(true, 1).session,
+        id: 'sess-summary-drawer-89',
+        status: 'submitted',
+        totalItems: 3,
+        answeredCount: 2,
+        correctCount: 1,
+        incorrectCount: 1,
+        unansweredCount: 1,
+      },
+      navItems: [
+        { ...makeTutorState(true, 1).navItems[0], itemOrdinal: 1, isSubmitted: true, isCorrect: true, isUnanswered: false },
+        { ...makeTutorState(true, 1).navItems[1], sessionItemId: 202, itemOrdinal: 2, questionId: 202, externalId: 'MH-02', isSubmitted: true, isCorrect: false, isUnanswered: false },
+        { ...makeTutorState(true, 1).navItems[1], sessionItemId: 203, itemOrdinal: 3, questionId: 203, externalId: 'MH-03', isSubmitted: true, isCorrect: false, isUnanswered: true },
+      ],
+    };
+
+    mockedApi.studyGetSessionState.mockResolvedValue(submittedState);
+
+    await act(async () => {
+      root!.render(<WorkbenchView initialSessionId="sess-summary-drawer-89" />);
+    });
+
+    const summary = container!.querySelector('[data-testid="submitted-session-summary"]')!;
+    const drawer = summary.querySelector<HTMLDetailsElement>('[data-testid="submitted-missed-drawer"]')!;
+    expect(drawer).not.toBeNull();
+    expect(drawer.open).toBe(false);
+    expect(summary.querySelector('[data-testid="summary-correct-count"]')?.textContent).toContain('Đúng: 1');
+    expect(summary.querySelector('[data-testid="summary-wrong-count"]')?.textContent).toContain('Sai: 1');
+    expect(summary.querySelector('[data-testid="summary-unanswered-count"]')?.textContent).toContain('Bỏ trống: 1');
+
+    await act(async () => {
+      drawer.querySelector('summary')!.click();
+    });
+    expect(drawer.open).toBe(true);
+
+    // Chạm Xem giải thích / PDF làm thay đổi activeOrdinal nhưng ngăn kéo vẫn giữ trạng thái mở
+    const jumpBtn = [...summary.querySelectorAll('[data-testid="missed-item-2"] button')].find((b) =>
+      b.textContent?.includes('Xem giải thích / PDF'),
+    ) as HTMLButtonElement;
+    await act(async () => {
+      jumpBtn.click();
+    });
+    expect(summary.querySelector<HTMLDetailsElement>('[data-testid="submitted-missed-drawer"]')!.open).toBe(true);
+  });
 });
