@@ -55,6 +55,8 @@ export function LibraryView({
   const tocGenRef = useRef<number>(0);
   const highlightCountsSeqRef = useRef<number>(0);
   const shelfNotesSeqRef = useRef<number>(0);
+  const openedBookReadyIdRef = useRef<string | null>(null);
+  const recentInteractedBookIdsRef = useRef<string[]>([]);
   const booksRef = useRef<LibraryBook[]>([]);
   const initialPreferredBookRef = useRef<string | null>(jumpTarget?.bookId ?? initialBookId);
   const booksLoadCompletedRef = useRef<boolean>(false);
@@ -147,22 +149,42 @@ export function LibraryView({
     void loadBooks(initialPreferredBookRef.current);
   }, [loadBooks]);
 
-  // Nạp tối đa 4 ghi chú / dấu trang gần nhất từ các sách hàng đầu để mở nhanh trên kệ.
+  // Nạp tối đa 4 ghi chú / dấu trang gần nhất từ các sách hàng đầu (và sách vừa đọc) để mở nhanh trên kệ.
   useEffect(() => {
+    const seq = ++shelfNotesSeqRef.current;
     if (viewMode !== 'shelf') {
-      return;
+      return () => {
+        shelfNotesSeqRef.current += 1;
+      };
     }
     if (books.length === 0) {
       setShelfRecentNotes([]);
-      return;
+      return () => {
+        shelfNotesSeqRef.current += 1;
+      };
     }
-    const seq = ++shelfNotesSeqRef.current;
-    const candidateBooks = books.slice(0, 3);
+    const candidateIds = [
+      ...recentInteractedBookIdsRef.current,
+      ...books.map((b) => b.id),
+    ];
+    const seenIds = new Set<string>();
+    const candidateBooks: LibraryBook[] = [];
+    for (const id of candidateIds) {
+      if (seenIds.has(id)) continue;
+      const found = books.find((b) => b.id === id);
+      if (!found) continue;
+      seenIds.add(id);
+      candidateBooks.push(found);
+      if (candidateBooks.length >= 4) break;
+    }
+
     const hasHighlightFn = typeof ashApi.libraryListHighlights === 'function';
     const hasBookmarkFn = typeof ashApi.libraryListBookmarks === 'function';
     if (!hasHighlightFn && !hasBookmarkFn) {
       setShelfRecentNotes([]);
-      return;
+      return () => {
+        shelfNotesSeqRef.current += 1;
+      };
     }
 
     void Promise.allSettled(
@@ -224,6 +246,10 @@ export function LibraryView({
       merged.sort((a, b) => b.updatedMs - a.updatedMs);
       setShelfRecentNotes(merged.slice(0, 4));
     });
+
+    return () => {
+      shelfNotesSeqRef.current += 1;
+    };
   }, [viewMode, books]);
 
   // Apply external jumpTarget from CommandPalette or QBank citation
@@ -298,6 +324,7 @@ export function LibraryView({
   // Clear stale book sidebar data immediately on book switch; TOC & card counts reload cleanly
   useEffect(() => {
     tocGenRef.current += 1;
+    openedBookReadyIdRef.current = null;
     const countsSeq = ++highlightCountsSeqRef.current;
     setTocItems([]);
     setBookmarks([]);
@@ -324,6 +351,11 @@ export function LibraryView({
     if (openedBookId !== selectedBookIdRef.current) {
       return;
     }
+    openedBookReadyIdRef.current = openedBookId;
+    recentInteractedBookIdsRef.current = [
+      openedBookId,
+      ...recentInteractedBookIdsRef.current.filter((id) => id !== openedBookId),
+    ].slice(0, 4);
     const gen = ++tocGenRef.current;
     ashApi
       .libraryGetToc(openedBookId)
@@ -572,7 +604,43 @@ export function LibraryView({
     setHudVisible((prev) => !prev);
   };
 
+  const handleReaderHighlightsChanged = useCallback((nextList: LibraryHighlight[]) => {
+    setHighlights(nextList);
+    const activeBookId = selectedBookIdRef.current;
+    if (!activeBookId) {
+      return;
+    }
+    setBooks((prev) =>
+      prev.map((b) =>
+        b.id === activeBookId && b.highlightCount !== nextList.length
+          ? { ...b, highlightCount: nextList.length }
+          : b,
+      ),
+    );
+  }, []);
+
+  const handleReaderCurrentPageChange = useCallback((nextPageIndex: number) => {
+    setCurrentPageIndex(nextPageIndex);
+    const activeBookId = selectedBookIdRef.current;
+    if (!activeBookId || openedBookReadyIdRef.current !== activeBookId) {
+      return;
+    }
+    setBooks((prev) =>
+      prev.map((b) =>
+        b.id === activeBookId &&
+        (b.lastReadPageIndex !== nextPageIndex || b.lastOpenedMs === null)
+          ? {
+              ...b,
+              lastReadPageIndex: nextPageIndex,
+              lastOpenedMs: b.lastOpenedMs ?? Date.now(),
+            }
+          : b,
+      ),
+    );
+  }, []);
+
   const handleReturnToShelf = () => {
+    openedBookReadyIdRef.current = null;
     setMobileDrawerOpen(false);
     setHudVisible(true);
     setViewMode('shelf');
@@ -799,10 +867,10 @@ export function LibraryView({
                   activeHighlightId={activeHighlightId}
                   externalHighlights={highlights}
                   externalBookmarks={bookmarks}
-                  onHighlightsChanged={setHighlights}
+                  onHighlightsChanged={handleReaderHighlightsChanged}
                   onBookmarksChanged={setBookmarks}
                   onSelectHighlight={setActiveHighlightId}
-                  onCurrentPageChange={setCurrentPageIndex}
+                  onCurrentPageChange={handleReaderCurrentPageChange}
                   onBookOpened={handleBookOpened}
                   onCreateClozeFromHighlight={setInlineClozeTarget}
                   onPageTap={handlePageTap}

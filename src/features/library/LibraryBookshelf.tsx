@@ -143,8 +143,22 @@ export function LibraryBookshelf({
       }
     };
     document.addEventListener('pointerdown', handleOutsidePointerDown);
+    const handleDocumentEscape = (event: KeyboardEvent) => {
+      if (
+        event.key === 'Escape' &&
+        !composingRef.current &&
+        !event.isComposing &&
+        event.keyCode !== 229
+      ) {
+        event.preventDefault();
+        setOpenMenuBookId(null);
+        setConfirmDeleteId(null);
+      }
+    };
+    document.addEventListener('keydown', handleDocumentEscape);
     return () => {
       document.removeEventListener('pointerdown', handleOutsidePointerDown);
+      document.removeEventListener('keydown', handleDocumentEscape);
     };
   }, [activeMenuBookId]);
 
@@ -250,7 +264,7 @@ export function LibraryBookshelf({
         </div>
 
         <div className="flex w-full flex-col items-stretch gap-2 sm:w-auto sm:flex-row sm:items-center">
-          {(books.length >= 2 || searchQuery.length > 0) && (
+          {books.length > 0 && (books.length >= 2 || searchQuery.length > 0) && (
             <label className="relative flex min-w-0 flex-1 items-center sm:min-w-[210px]">
               <Search
                 size={13}
