@@ -197,11 +197,15 @@ export function WorkbenchActionBar({
                     disabled={isSessionBusy}
                   />
                 )}
-              <span className="hidden text-xs md:inline" style={{ color: 'var(--text-muted)' }}>
-                {isStrictExam
-                  ? 'Phòng thi nghiêm ngặt · Khóa manh mối, tra cứu và chia đôi PDF'
-                  : 'Phím 1–4 chọn · Chuột phải gạch bỏ · Enter nộp đáp án'}
-              </span>
+              {isStrictExam ? (
+                <span className="hidden text-xs md:inline" style={{ color: 'var(--text-muted)' }}>
+                  Phòng thi nghiêm ngặt · Khóa manh mối, tra cứu và chia đôi PDF
+                </span>
+              ) : (
+                <span className="touch-hide-hint hidden text-xs md:inline" style={{ color: 'var(--text-muted)' }}>
+                  Phím 1–4 chọn · Chuột phải gạch bỏ · Enter nộp đáp án
+                </span>
+              )}
             </div>
 
             <div className="flex shrink-0 flex-wrap items-center gap-2">
@@ -260,7 +264,10 @@ export function WorkbenchActionBar({
         )
       ) : (
         <>
-          <span className="text-xs" style={{ color: 'var(--text-muted)' }}>
+          <span
+            className={`text-xs${previewChecked ? '' : ' touch-hide-hint'}`}
+            style={{ color: 'var(--text-muted)' }}
+          >
             {previewChecked
               ? 'Duyệt nhanh QBank · Không tính điểm FSRS'
               : 'Phím 1–4 chọn · Chuột phải gạch bỏ · Enter kiểm tra'}

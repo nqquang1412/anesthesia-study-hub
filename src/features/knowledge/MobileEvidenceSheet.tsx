@@ -27,6 +27,7 @@ export interface MobileEvidenceSheetProps {
   target: EvidenceTarget | null;
   books?: readonly LibraryBook[];
   activeLibraryBookId?: string | null;
+  preserveBookRef?: { current: string | null };
   onClose: () => void;
   onOpenInLibrary?: (bookId: string, pageIndex: number, highlightId?: string | null) => void;
 }
@@ -45,6 +46,7 @@ export function MobileEvidenceSheet({
   target,
   books = [],
   activeLibraryBookId = null,
+  preserveBookRef,
   onClose,
   onOpenInLibrary,
 }: MobileEvidenceSheetProps) {
@@ -61,6 +63,8 @@ export function MobileEvidenceSheet({
   const preserveOnJumpRef = useRef<string | null>(null);
   const activeLibraryBookIdRef = useRef<string | null>(activeLibraryBookId);
   activeLibraryBookIdRef.current = activeLibraryBookId;
+  const preserveBookRefRef = useRef(preserveBookRef);
+  preserveBookRefRef.current = preserveBookRef;
 
   const [inlineClozeSeed, setInlineClozeSeed] = useState<InlineClozeSeed | null>(null);
   const inlineClozeSeedRef = useRef<InlineClozeSeed | null>(inlineClozeSeed);
@@ -92,9 +96,13 @@ export function MobileEvidenceSheet({
       if (
         openId &&
         openId !== activeLibraryBookIdRef.current &&
-        openId !== preserveOnJumpRef.current
+        openId !== preserveOnJumpRef.current &&
+        openId !== preserveBookRefRef.current?.current
       ) {
         closeBookSafely(openId);
+      }
+      if (preserveBookRefRef.current && preserveBookRefRef.current.current === openId) {
+        preserveBookRefRef.current.current = null;
       }
     };
   }, []);
@@ -170,9 +178,13 @@ export function MobileEvidenceSheet({
         openedBookIdRef.current = null;
         if (
           prevBookId !== activeLibraryBookIdRef.current &&
-          prevBookId !== preserveOnJumpRef.current
+          prevBookId !== preserveOnJumpRef.current &&
+          prevBookId !== preserveBookRefRef.current?.current
         ) {
           closeBookSafely(prevBookId);
+        }
+        if (preserveBookRefRef.current && preserveBookRefRef.current.current === prevBookId) {
+          preserveBookRefRef.current.current = null;
         }
       }
       preserveOnJumpRef.current = null;

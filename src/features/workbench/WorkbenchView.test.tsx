@@ -2127,23 +2127,23 @@ describe('WorkbenchView', () => {
     await act(async () => {
       window.dispatchEvent(new MouseEvent('pointerup', { bubbles: true, clientX: 990 }));
     });
-    expect((container!.querySelector('.desk-pane') as HTMLElement).style.width).toBe('748px');
-    expect((container!.querySelector('.split-pane') as HTMLElement).style.width).toBe('520px');
+    expect((container!.querySelector('.desk-pane') as HTMLElement).style.width).toBe('808px');
+    expect((container!.querySelector('.split-pane') as HTMLElement).style.width).toBe('460px');
 
     const arrow = async (key: string, code = 0) => act(async () => {
       splitter.dispatchEvent(new KeyboardEvent('keydown', { key, keyCode: code, bubbles: true }));
     });
     await arrow('Home');
-    expect(splitter.getAttribute('aria-valuenow')).toBe('484');
+    expect(splitter.getAttribute('aria-valuenow')).toBe('440');
     await arrow('End', 229);
-    expect(splitter.getAttribute('aria-valuenow')).toBe('484');
+    expect(splitter.getAttribute('aria-valuenow')).toBe('440');
     await arrow('ArrowRight');
-    expect(splitter.getAttribute('aria-valuenow')).toBe('500');
+    expect(splitter.getAttribute('aria-valuenow')).toBe('456');
     await act(async () => container!.querySelector<HTMLButtonElement>('[aria-label="Đổi bên"]')!.click());
     await arrow('ArrowLeft');
-    expect(splitter.getAttribute('aria-valuenow')).toBe('516');
+    expect(splitter.getAttribute('aria-valuenow')).toBe('472');
     await arrow('End');
-    expect(splitter.getAttribute('aria-valuenow')).toBe('748');
+    expect(splitter.getAttribute('aria-valuenow')).toBe('808');
 
     // Re-mount on Mobile viewport and open citation inside the Bottom Evidence Sheet
     setViewportDesktop(false);
@@ -2492,14 +2492,14 @@ describe('WorkbenchView', () => {
       Object.defineProperty(host, 'clientWidth', { configurable: true, value: width });
       await act(async () => { window.dispatchEvent(new Event('resize')); });
     };
-    await resize(1016);
+    await resize(912);
     expect(container!.querySelector('.split-pane')).toBe(splitPane);
-    expect(deskPane.style.width).toBe('484px');
-    expect(splitPane.style.width).toBe('520px');
+    expect(deskPane.style.width).toBe('440px');
+    expect(splitPane.style.width).toBe('460px');
     expect(container!.querySelector('.splitter')).toBeNull();
     await resize(1216);
     expect(container!.querySelector('.splitter')).not.toBeNull();
-    await resize(1015);
+    await resize(911);
     expect(splitPane.matches('dialog.source-sheet[open]')).toBe(true);
     expect(deskPane.style.width).toBe('100%');
     expect(container!.querySelector('.splitter')).toBeNull();
@@ -4034,5 +4034,87 @@ describe('WorkbenchView', () => {
       resolveLate(lateItem2);
     });
     expect(container!.querySelector('.inline-cloze-drawer')).toBeNull();
+  });
+
+  it('mở Split View 2 cột ở Android tablet ngang 1200px, bàn giao PDF mượt khi xoay 1200 ↔ 752 và khóa trong Strict Exam', async () => {
+    const ua = vi.spyOn(navigator, 'userAgent', 'get').mockReturnValue('Android 15');
+    const rotate = async (width: number) => {
+      setViewportWidth(width);
+      await act(async () => {
+        window.dispatchEvent(new Event('resize'));
+      });
+    };
+
+    try {
+      await rotate(1200);
+      mockedApi.studyGetSessionState.mockResolvedValueOnce(makeTutorState(true, 1));
+      mockedApi.knowledgeResolveCitation.mockResolvedValueOnce({
+        bookId: BOOK_MILLER.id,
+        bookTitle: BOOK_MILLER.title,
+        pageIndex: 4,
+        printedPage: '5',
+        confidence: 'exact',
+      });
+
+      await act(async () => {
+        root!.render(<WorkbenchView initialSessionId="sess-astra-split" />);
+      });
+
+      const subbar = container!.querySelector('.workbench-subbar')!;
+      expect(subbar.hasAttribute('data-compact')).toBe(false);
+      expect(subbar.textContent).toContain('Chia đôi');
+      expect(container!.querySelector('.split-pane.is-docked')).not.toBeNull();
+      expect(container!.querySelector('.splitter')).not.toBeNull();
+
+      // Mở trích dẫn PDF trên tablet ngang -> chuyển tab split-pane sang PDF và giữ đúng trang
+      await act(async () => {
+        container!.querySelector<HTMLButtonElement>('[data-testid="workbench-citation-btn"]')!.click();
+      });
+      expect(container!.querySelector('.split-pane.is-docked [aria-pressed="true"]')?.textContent).toContain('tr. 5');
+      expect(container!.querySelector('dialog.evidence-sheet')).toBeNull();
+
+      // Xoay ngang 1200px -> dọc 752px: đóng split-pane, mở evidence-sheet không gọi libraryCloseBook giữa chừng
+      mockedApi.libraryCloseBook.mockClear();
+      await rotate(752);
+      expect(container!.querySelector('.workbench-subbar')?.hasAttribute('data-compact')).toBe(true);
+      expect(container!.querySelector('.split-pane')).toBeNull();
+      const sheet = container!.querySelector<HTMLDialogElement>('dialog.evidence-sheet.is-open');
+      expect(sheet).not.toBeNull();
+      expect(sheet!.textContent).toContain('Trang 5');
+      expect(mockedApi.libraryCloseBook).not.toHaveBeenCalled();
+
+      // Xoay ngược dọc 752px -> ngang 1200px: đóng sheet và khôi phục split-pane tab PDF không closeBook
+      mockedApi.libraryCloseBook.mockClear();
+      await rotate(1200);
+      expect(container!.querySelector('dialog.evidence-sheet')).toBeNull();
+      const docked = container!.querySelector('.split-pane.is-docked');
+      expect(docked).not.toBeNull();
+      expect(docked!.textContent).toContain('tr. 5');
+      expect(mockedApi.libraryCloseBook).not.toHaveBeenCalled();
+
+      // Strict Exam ở Android ngang 1200px: khóa tuyệt đối Split View, Chia đôi, Manh mối và Tạo Cloze
+      const examState: StudySessionStateDto = {
+        session: {
+          ...makeTutorState(false, 1).session,
+          id: 'sess-astra-exam',
+          mode: 'exam',
+          status: 'inProgress',
+          remainingMs: 600_000,
+        },
+        activeItem: makeTutorItem(false, 1),
+        navItems: [{ ...makeTutorState(false, 1).navItems[0], isSubmitted: false, isCorrect: null }],
+      };
+      mockedApi.studyGetSessionState.mockResolvedValueOnce(examState);
+      await act(async () => {
+        root!.render(<WorkbenchView key="astra-strict-exam" initialSessionId={examState.session.id} />);
+      });
+      expect(container!.querySelector('.split-pane')).toBeNull();
+      expect(container!.querySelector('dialog.evidence-sheet')).toBeNull();
+      expect(container!.querySelector('.workbench-subbar')?.textContent).not.toContain('Chia đôi');
+      expect(container!.querySelector('.workbench-subbar')?.textContent).not.toContain('Tạo Cloze');
+    } finally {
+      ua.mockRestore();
+      setViewportWidth(1280);
+    }
   });
 });

@@ -68,6 +68,8 @@ export function useWorkbenchEvidence({
   const evidenceSeqRef = useRef(0);
   const desktopOpenedBookIdRef = useRef<string | null>(null);
   const preserveDesktopBookRef = useRef<string | null>(null);
+  const preserveMobileBookRef = useRef<string | null>(null);
+  const prevIsDesktopLayoutRef = useRef<boolean>(isDesktop);
   const splitterCleanupRef = useRef<(() => void) | null>(null);
 
   const [splitOpen, setSplitOpen] = useState<boolean>(false);
@@ -181,6 +183,58 @@ export function useWorkbenchEvidence({
       setRightTab('pdf');
     }
   }, [isWideSplit, splitOpen, rightTab]);
+
+  useLayoutEffect(() => {
+    const prev = prevIsDesktopLayoutRef.current;
+    if (prev !== isDesktop && !prev && isDesktop && !isStrictExam && mobileSheetOpen && evidenceTarget) {
+      preserveMobileBookRef.current = evidenceTarget.bookId;
+    }
+  }, [isDesktop, isStrictExam, mobileSheetOpen, evidenceTarget]);
+
+  useEffect(() => {
+    const prev = prevIsDesktopLayoutRef.current;
+    prevIsDesktopLayoutRef.current = isDesktop;
+    if (prev === isDesktop) return;
+
+    if (!prev && isDesktop) {
+      preserveMobileBookRef.current = null;
+      if (isStrictExam) {
+        setMobileSheetOpen(false);
+        return;
+      }
+      if (mobileSheetOpen && evidenceTarget) {
+        setMobileSheetOpen(false);
+        setRightTab('pdf');
+        setSplitOpen(true);
+      } else if (selectedTerm) {
+        setRightTab('inspector');
+        setSplitOpen(true);
+      } else if (revealedQuestionId !== null && isWideSplit) {
+        setRightTab('explanation');
+        setSplitOpen(true);
+      }
+      return;
+    }
+
+    if (!isStrictExam && splitOpen && rightTab === 'pdf' && evidenceTarget) {
+      preserveDesktopBookRef.current = evidenceTarget.bookId;
+      setSplitOpen(false);
+      setMobileSheetOpen(true);
+    } else if (splitOpen) {
+      setSplitOpen(false);
+      setRightTab('pdf');
+    }
+  }, [
+    isDesktop,
+    isStrictExam,
+    isWideSplit,
+    mobileSheetOpen,
+    evidenceTarget,
+    selectedTerm,
+    revealedQuestionId,
+    splitOpen,
+    rightTab,
+  ]);
 
   // Evidence book resolution & PDFium open-document lifecycle hygiene
   const matchedEvidenceBook = evidenceTarget
@@ -660,6 +714,7 @@ export function useWorkbenchEvidence({
     isLoadingEvidenceBook,
     evidenceBookError,
     resolvedDesktopBook,
+    preserveMobileBookRef,
     mobileSheetOpen,
     setMobileSheetOpen,
     inlineClozeSeed,

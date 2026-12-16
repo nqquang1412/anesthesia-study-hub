@@ -46,7 +46,7 @@ export function WorkbenchFsrsBar({
       aria-label="Đánh giá FSRS-5 sau câu hỏi"
       title={describeAdvisedReason(srs.advisedReasonCode)}
     >
-      <span className="hidden text-xs font-medium lg:inline" style={{ color: 'var(--text-muted)' }}>
+      <span className="fsrs-dock-prefix hidden text-xs font-medium lg:inline" style={{ color: 'var(--text-muted)' }}>
         FSRS-5{srs.ratingSource === 'userOverride' ? ' · Đã chỉnh' : ''}:
       </span>
       {previews.map((preview) => {
@@ -63,7 +63,7 @@ export function WorkbenchFsrsBar({
             className={`rate-btn ${isSelected ? 'is-advised' : ''}`}
           >
             <span className="whitespace-nowrap font-medium">
-              {code} · {RATING_LABELS_VI[ratingKey]}
+              <span className="fsrs-key-prefix">{code} · </span>{RATING_LABELS_VI[ratingKey]}
             </span>
             <span
               className="font-mono tabular-nums whitespace-nowrap text-[11px]"

@@ -111,18 +111,18 @@ describe('workbenchHelpers', () => {
 
 describe('Chia khung theo chiều rộng hữu dụng', () => {
   it('không cấp tay nắm khi cả hai khung vừa đủ chỗ', () => {
-    expect(MIN_SPLIT + 52).toBe(1068);
-    expect(MIN_SPLIT + 240).toBe(1256);
-    expect(splitLayout(1016, 52)).toMatchObject({ question: 484, source: 520, canResize: false });
-    expect(splitLayout(1017, 52).canResize).toBe(true);
+    expect(MIN_SPLIT + 52).toBe(964);
+    expect(MIN_SPLIT + 240).toBe(1152);
+    expect(splitLayout(912, 52)).toMatchObject({ question: 440, source: 460, canResize: false });
+    expect(splitLayout(913, 52).canResize).toBe(true);
   });
 
   it('giới hạn độ rộng hai phía ở mọi kích thước mà không phụ thuộc tỷ lệ cũ', () => {
-    for (const width of [1016, 1017, 1228, 1360, 1996]) {
+    for (const width of [912, 913, 1200, 1228, 1360, 1996]) {
       for (const pct of [0, 35, 52, 80, 100]) {
         const layout = splitLayout(width, pct);
-        expect(layout.question).toBeGreaterThanOrEqual(484);
-        expect(layout.source).toBeGreaterThanOrEqual(520);
+        expect(layout.question).toBeGreaterThanOrEqual(440);
+        expect(layout.source).toBeGreaterThanOrEqual(460);
         expect(layout.question + layout.source + 12).toBe(width);
       }
     }
