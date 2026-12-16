@@ -897,7 +897,10 @@ dialog.evidence-sheet:not([open]) { display: none; }
   .top-crumb .crumb-left > :nth-child(n+3), .top-crumb .keycap { display: none; }
 }
 @media (any-pointer: coarse) {
-  .top-crumb .keycap { display: none; }
+  .top-crumb .keycap,
+  .fsrs-dock-prefix,
+  .fsrs-key-prefix,
+  .touch-hide-hint { display: none; }
 }
 @media (max-width: 480px) {
   .top-crumb .sync-status-pill { max-width: 7rem; overflow: hidden; text-overflow: ellipsis; }
@@ -3283,7 +3286,10 @@ dialog.toc-sheet::backdrop, dialog.insight-sheet::backdrop { background: var(--s
   .jump-to-choice > span { display: none; }
 }
 .ash-shell[data-study-focus] .workbench-action-bar .action-hint,
-.ash-shell[data-study-focus] .workbench-action-bar > div > span.hidden { display: none; }
+.ash-shell[data-study-focus] .workbench-action-bar > div > span.hidden:not(.strict-exam-notice) { display: none; }
+@media (max-width: 899.98px) {
+  .ash-shell[data-study-focus] .workbench-action-bar .strict-exam-notice { display: none; }
+}
 .ash-shell[data-study-focus] .workbench-action-bar .fsrs-row--dock {
   display: grid; grid-template-columns: repeat(auto-fit, minmax(min(4rem, 45%), 1fr));
   gap: 4px; width: 100%;
@@ -3292,6 +3298,32 @@ dialog.toc-sheet::backdrop, dialog.insight-sheet::backdrop { background: var(--s
 @media (max-width: 540px) {
   .ash-shell[data-study-focus] .secondary-btn:has(.next-label) .next-label {
     position: absolute; width: 1px; height: 1px; clip-path: inset(50%); overflow: hidden;
+  }
+}
+.practice-notice { min-height: 40px; padding: 4px 10px; }
+.workbench-subbar:not([data-compact]) { min-height: 52px; padding: 4px 10px; }
+@media (min-width: 900px) {
+  .ash-shell[data-study-focus] .workbench-action-bar {
+    flex-wrap: nowrap;
+    min-height: 56px;
+    padding: 4px 10px;
+  }
+  .ash-shell[data-study-focus] .workbench-action-bar > div:first-child {
+    flex: 1 1 auto;
+    min-width: 0;
+  }
+  .ash-shell[data-study-focus] .workbench-action-bar > div:last-child {
+    flex-wrap: nowrap;
+  }
+  .ash-shell[data-study-focus] .workbench-action-bar .fsrs-row--dock {
+    display: inline-flex;
+    flex-wrap: nowrap;
+    width: auto;
+    gap: 6px;
+  }
+  .ash-shell[data-study-focus] .workbench-action-bar .fsrs-row--dock .rate-btn {
+    flex-direction: row;
+    white-space: nowrap;
   }
 }
 @media (max-height: 520px) and (orientation: landscape) {

@@ -145,8 +145,8 @@ export function describeAdvisedReason(reasonCode: string): string {
 }
 
 export const DIVIDER = 12;
-export const MIN_QUESTION = 484;
-export const MIN_SOURCE = 520;
+export const MIN_QUESTION = 440;
+export const MIN_SOURCE = 460;
 export const MIN_SPLIT = MIN_QUESTION + DIVIDER + MIN_SOURCE;
 
 // Tỷ lệ luôn tính cho đề, kể cả sau khi đổi bên. Clamp chỉ ảnh hưởng

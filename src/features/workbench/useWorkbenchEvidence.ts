@@ -68,6 +68,8 @@ export function useWorkbenchEvidence({
   const evidenceSeqRef = useRef(0);
   const desktopOpenedBookIdRef = useRef<string | null>(null);
   const preserveDesktopBookRef = useRef<string | null>(null);
+  const preserveMobileBookRef = useRef<string | null>(null);
+  const prevIsDesktopLayoutRef = useRef<boolean>(isDesktop);
   const splitterCleanupRef = useRef<(() => void) | null>(null);
 
   const [splitOpen, setSplitOpen] = useState<boolean>(false);
@@ -90,6 +92,10 @@ export function useWorkbenchEvidence({
   const isResolvingCitation = resolvingCitationSource !== null;
 
   const [evidenceTarget, setEvidenceTarget] = useState<EvidenceTarget | null>(null);
+  const currentEvidencePageRef = useRef<{ seq: number; pageIndex: number } | null>(null);
+  const handleEvidencePageChange = useCallback((seq: number, pageIndex: number) => {
+    currentEvidencePageRef.current = { seq, pageIndex };
+  }, []);
   const [fetchedEvidenceBook, setFetchedEvidenceBook] = useState<LibraryBook | null>(null);
   const [isLoadingEvidenceBook, setIsLoadingEvidenceBook] = useState<boolean>(false);
   const [evidenceBookError, setEvidenceBookError] = useState<string | null>(null);
@@ -181,6 +187,74 @@ export function useWorkbenchEvidence({
       setRightTab('pdf');
     }
   }, [isWideSplit, splitOpen, rightTab]);
+
+  useLayoutEffect(() => {
+    const prev = prevIsDesktopLayoutRef.current;
+    if (prev !== isDesktop && !prev && isDesktop && !isStrictExam && mobileSheetOpen && evidenceTarget) {
+      preserveMobileBookRef.current = evidenceTarget.bookId;
+    }
+  }, [isDesktop, isStrictExam, mobileSheetOpen, evidenceTarget]);
+
+  useEffect(() => {
+    const prev = prevIsDesktopLayoutRef.current;
+    prevIsDesktopLayoutRef.current = isDesktop;
+    if (prev === isDesktop) return;
+
+    const syncEvidencePage = () => {
+      if (!evidenceTarget || currentEvidencePageRef.current?.seq !== evidenceTarget.seq) {
+        return;
+      }
+      const livePage = currentEvidencePageRef.current.pageIndex;
+      if (livePage !== evidenceTarget.pageIndex) {
+        setEvidenceTarget((prevTarget) =>
+          prevTarget && prevTarget.seq === evidenceTarget.seq
+            ? { ...prevTarget, pageIndex: livePage, highlightId: null }
+            : prevTarget,
+        );
+      }
+    };
+
+    if (!prev && isDesktop) {
+      preserveMobileBookRef.current = null;
+      if (isStrictExam) {
+        setMobileSheetOpen(false);
+        return;
+      }
+      syncEvidencePage();
+      if (mobileSheetOpen && evidenceTarget) {
+        setMobileSheetOpen(false);
+        setRightTab('pdf');
+        setSplitOpen(true);
+      } else if (selectedTerm) {
+        setRightTab('inspector');
+        setSplitOpen(true);
+      } else if (revealedQuestionId !== null && isWideSplit) {
+        setRightTab('explanation');
+        setSplitOpen(true);
+      }
+      return;
+    }
+
+    if (!isStrictExam && splitOpen && rightTab === 'pdf' && evidenceTarget) {
+      syncEvidencePage();
+      preserveDesktopBookRef.current = evidenceTarget.bookId;
+      setSplitOpen(false);
+      setMobileSheetOpen(true);
+    } else if (splitOpen) {
+      setSplitOpen(false);
+      setRightTab('pdf');
+    }
+  }, [
+    isDesktop,
+    isStrictExam,
+    isWideSplit,
+    mobileSheetOpen,
+    evidenceTarget,
+    selectedTerm,
+    revealedQuestionId,
+    splitOpen,
+    rightTab,
+  ]);
 
   // Evidence book resolution & PDFium open-document lifecycle hygiene
   const matchedEvidenceBook = evidenceTarget
@@ -324,12 +398,14 @@ export function useWorkbenchEvidence({
       }
       citationReturn.current = null;
       setCitationStatus(null);
+      const nextSeq = ++evidenceSeqRef.current;
+      currentEvidencePageRef.current = { seq: nextSeq, pageIndex };
       setEvidenceTarget({
         bookId,
         bookTitle: bookTitle ?? books.find((b) => b.id === bookId)?.title ?? null,
         pageIndex,
         highlightId: highlightId ?? null,
-        seq: ++evidenceSeqRef.current,
+        seq: nextSeq,
       });
       if (isDesktop) {
         setRightTab('pdf');
@@ -657,9 +733,11 @@ export function useWorkbenchEvidence({
     resolvingCitationSource,
     isResolvingCitation,
     evidenceTarget,
+    handleEvidencePageChange,
     isLoadingEvidenceBook,
     evidenceBookError,
     resolvedDesktopBook,
+    preserveMobileBookRef,
     mobileSheetOpen,
     setMobileSheetOpen,
     inlineClozeSeed,

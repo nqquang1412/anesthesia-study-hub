@@ -93,13 +93,13 @@ export function WorkbenchView({
   const onOpenExplanationSplitRef = useRef<() => void>(() => {});
 
   const windowWidth = useViewportWidth();
-  const isDesktop = desktopHost();
+  const hostDesktop = desktopHost();
   const narrow = windowWidth < 768;
   const [viewMode, setViewMode] = useState<WorkbenchViewMode>(() =>
     initialSessionId ? 'session' : selectedQuestionId != null ? 'quickPreview' : 'setup',
   );
   const [books, setBooks] = useState<LibraryBook[]>([]);
-  const [navRailOpen, setNavRailOpen] = useState<boolean>(isDesktop);
+  const [navRailOpen, setNavRailOpen] = useState<boolean>(hostDesktop);
 
   // Unmount flag + focused mode cleanup
   useEffect(() => {
@@ -135,6 +135,7 @@ export function WorkbenchView({
     !(viewMode === 'session' && initialSessionId != null && !session.currentSession));
   const hostWidth = measured || windowWidth;
   const isWideSplit = hostWidth >= MIN_SPLIT;
+  const supportsSplit = hostDesktop || isWideSplit;
 
   const isStrictExam =
     viewMode === 'session' &&
@@ -146,7 +147,7 @@ export function WorkbenchView({
     viewMode,
     selectedQuestionId,
     isStrictExam,
-    isDesktop,
+    isDesktop: supportsSplit,
     isWideSplit,
     unmountedRef,
     onSelectQuestionIdRef,
@@ -199,7 +200,7 @@ export function WorkbenchView({
     splitHostRef,
     activeLibraryBookIdRef,
     books,
-    isDesktop,
+    isDesktop: supportsSplit,
     isWideSplit,
     isStrictExam,
     viewMode,
@@ -429,7 +430,7 @@ export function WorkbenchView({
   useWorkbenchKeyboard({
     viewMode,
     isStrictExam,
-    isDesktop,
+    isDesktop: supportsSplit,
     splitOpen: evidence.splitOpen,
     currentSession: session.currentSession,
     activeItem: session.activeItem,
@@ -515,7 +516,7 @@ export function WorkbenchView({
     viewMode === 'quickPreview' && preview.previewDetail !== null && preview.previewChecked;
   const isRevealed = revealSessionAnswers || isPreviewRevealed;
 
-  const showDesktopSplit = isDesktop && !isStrictExam && evidence.splitOpen &&
+  const showDesktopSplit = supportsSplit && !isStrictExam && evidence.splitOpen &&
     !(viewMode === 'session' && session.activeItem?.isLocked);
   const isSideBySideSplit = showDesktopSplit && isWideSplit;
   const layout = splitLayout(hostWidth, evidence.splitPct);
@@ -534,8 +535,8 @@ export function WorkbenchView({
       <WorkbenchSubbar
         viewMode={viewMode}
         isStrictExam={isStrictExam}
-        isDesktop={isDesktop}
-        compact={!isDesktop || narrow}
+        isDesktop={supportsSplit}
+        compact={!supportsSplit || narrow}
         wide={isWideSplit}
         isSessionBusy={session.isSessionBusy}
         navRailOpen={navRailOpen}
@@ -578,9 +579,10 @@ export function WorkbenchView({
         navRailOpen={navRailOpen}
         isSessionBusy={session.isSessionBusy}
         isStrictExam={isStrictExam}
-        isDesktop={isDesktop}
+        isDesktop={supportsSplit}
         isWideSplit={isWideSplit}
         showDesktopSplit={showDesktopSplit}
+        mobileSheetOpen={evidence.mobileSheetOpen}
         isSideBySideSplit={isSideBySideSplit}
         deskWidth={isSideBySideSplit ? layout.question : null}
         splitSwapped={evidence.splitSwapped}
@@ -662,6 +664,7 @@ export function WorkbenchView({
             onOpenLinkedCard={onOpenFlashcard}
             onCreateFlashcardFromTerm={(...args) => requestLeave(() => evidence.handleCreateFlashcardFromTerm(...args))}
             onCreateClozeFromPdfHighlight={target => requestLeave(() => evidence.handleCreateClozeFromPdfHighlight(target))}
+            onEvidencePageChange={evidence.handleEvidencePageChange}
             onPdfError={(msg) => setSessionError(msg)}
             onOpenLibraryAndCloseSplit={() => onOpenLibrary?.()}
             onCloseInlineCloze={() => evidence.setInlineClozeSeed(null)}
@@ -671,7 +674,7 @@ export function WorkbenchView({
       />
 
       <WorkbenchActionBar
-        narrowHost={narrow ? splitHostRef : null}
+        narrowHost={(!supportsSplit || narrow) ? splitHostRef : null}
         viewMode={viewMode}
         currentSession={session.currentSession}
         activeItem={session.activeItem}
@@ -694,8 +697,8 @@ export function WorkbenchView({
         onSelectPreviewQuestion={selectPreview}
       />
 
-      {/* Mobile Bottom Term Popover (< 768px, locked in Strict Exam) */}
-      {!isDesktop && !isStrictExam && evidence.selectedTerm !== null && !evidence.mobileSheetOpen && (
+      {/* Mobile Bottom Term Popover (!supportsSplit, locked in Strict Exam) */}
+      {!supportsSplit && !isStrictExam && evidence.selectedTerm !== null && !evidence.mobileSheetOpen && (
         <div
           data-testid="mobile-term-popover"
           role="region"
@@ -722,13 +725,18 @@ export function WorkbenchView({
         </div>
       )}
 
-      {/* Mobile Bottom Evidence Sheet (< 768px, locked in Strict Exam) */}
-      {!isDesktop && !isStrictExam && (
+      {/* Mobile Bottom Evidence Sheet (!supportsSplit, locked in Strict Exam) */}
+      {!supportsSplit && !isStrictExam && (
         <MobileEvidenceSheet
           isOpen={evidence.mobileSheetOpen}
           target={evidence.evidenceTarget}
           books={books}
           activeLibraryBookId={activeLibraryBookId}
+          preserveBookRef={evidence.preserveMobileBookRef}
+          inlineClozeSeed={evidence.inlineClozeSeed}
+          onChangeInlineClozeSeed={evidence.setInlineClozeSeed}
+          onInlineCardSaved={evidence.handleInlineCardSaved}
+          onEvidencePageChange={evidence.handleEvidencePageChange}
           onClose={() => evidence.setMobileSheetOpen(false)}
           onOpenInLibrary={onJumpToLibrary ? evidence.handleJumpToLibraryCleanly : undefined}
         />

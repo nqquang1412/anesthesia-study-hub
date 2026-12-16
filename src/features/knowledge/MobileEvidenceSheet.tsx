@@ -10,7 +10,7 @@ import {
 } from 'react';
 import { requestLeave } from '../../app/ConfirmDialog';
 import { useModal } from '../../app/useModal';
-import { ashApi, type LibraryBook } from '../../lib/tauriApi';
+import { ashApi, type FlashcardRecord, type LibraryBook } from '../../lib/tauriApi';
 import { InlineClozeDrawer, type InlineClozeSeed } from '../flashcards/InlineClozeDrawer';
 import { type PdfEvidenceHandle, PdfReaderPane } from '../library/PdfReaderPane';
 
@@ -27,6 +27,11 @@ export interface MobileEvidenceSheetProps {
   target: EvidenceTarget | null;
   books?: readonly LibraryBook[];
   activeLibraryBookId?: string | null;
+  preserveBookRef?: { current: string | null };
+  inlineClozeSeed?: InlineClozeSeed | null;
+  onChangeInlineClozeSeed?: (seed: InlineClozeSeed | null) => void;
+  onInlineCardSaved?: (card: FlashcardRecord) => void;
+  onEvidencePageChange?: (seq: number, pageIndex: number) => void;
   onClose: () => void;
   onOpenInLibrary?: (bookId: string, pageIndex: number, highlightId?: string | null) => void;
 }
@@ -45,6 +50,11 @@ export function MobileEvidenceSheet({
   target,
   books = [],
   activeLibraryBookId = null,
+  preserveBookRef,
+  inlineClozeSeed: externalInlineClozeSeed,
+  onChangeInlineClozeSeed,
+  onInlineCardSaved,
+  onEvidencePageChange,
   onClose,
   onOpenInLibrary,
 }: MobileEvidenceSheetProps) {
@@ -61,8 +71,24 @@ export function MobileEvidenceSheet({
   const preserveOnJumpRef = useRef<string | null>(null);
   const activeLibraryBookIdRef = useRef<string | null>(activeLibraryBookId);
   activeLibraryBookIdRef.current = activeLibraryBookId;
+  const preserveBookRefRef = useRef(preserveBookRef);
+  preserveBookRefRef.current = preserveBookRef;
 
-  const [inlineClozeSeed, setInlineClozeSeed] = useState<InlineClozeSeed | null>(null);
+  const [localInlineClozeSeed, setLocalInlineClozeSeed] = useState<InlineClozeSeed | null>(null);
+  const isControlledInlineCloze = onChangeInlineClozeSeed !== undefined;
+  const inlineClozeSeed = isControlledInlineCloze
+    ? (externalInlineClozeSeed ?? null)
+    : localInlineClozeSeed;
+  const setInlineClozeSeed = useCallback(
+    (next: InlineClozeSeed | null) => {
+      if (onChangeInlineClozeSeed) {
+        onChangeInlineClozeSeed(next);
+      } else {
+        setLocalInlineClozeSeed(next);
+      }
+    },
+    [onChangeInlineClozeSeed],
+  );
   const inlineClozeSeedRef = useRef<InlineClozeSeed | null>(inlineClozeSeed);
   inlineClozeSeedRef.current = inlineClozeSeed;
   const wasInlineClozeOpenRef = useRef<boolean>(false);
@@ -92,9 +118,13 @@ export function MobileEvidenceSheet({
       if (
         openId &&
         openId !== activeLibraryBookIdRef.current &&
-        openId !== preserveOnJumpRef.current
+        openId !== preserveOnJumpRef.current &&
+        openId !== preserveBookRefRef.current?.current
       ) {
         closeBookSafely(openId);
+      }
+      if (preserveBookRefRef.current && preserveBookRefRef.current.current === openId) {
+        preserveBookRefRef.current.current = null;
       }
     };
   }, []);
@@ -119,7 +149,9 @@ export function MobileEvidenceSheet({
   useEffect(() => {
     const gen = ++loadGenRef.current;
     composingRef.current = false;
-    setInlineClozeSeed(null);
+    if (!isControlledInlineCloze) {
+      setInlineClozeSeed(null);
+    }
     setStatusNotice(null);
     if (!isOpen || !target) {
       setBookError(null);
@@ -160,7 +192,7 @@ export function MobileEvidenceSheet({
           setIsLoadingBook(false);
         }
       });
-  }, [isOpen, target?.bookId, target?.seq, matchedBook, retry]);
+  }, [isOpen, target?.bookId, target?.seq, matchedBook, retry, isControlledInlineCloze, setInlineClozeSeed]);
 
   // Manage PDFium open document lifecycle to respect 2-document cap cleanly
   useEffect(() => {
@@ -170,9 +202,13 @@ export function MobileEvidenceSheet({
         openedBookIdRef.current = null;
         if (
           prevBookId !== activeLibraryBookIdRef.current &&
-          prevBookId !== preserveOnJumpRef.current
+          prevBookId !== preserveOnJumpRef.current &&
+          prevBookId !== preserveBookRefRef.current?.current
         ) {
           closeBookSafely(prevBookId);
+        }
+        if (preserveBookRefRef.current && preserveBookRefRef.current.current === prevBookId) {
+          preserveBookRefRef.current.current = null;
         }
       }
       preserveOnJumpRef.current = null;
@@ -468,7 +504,10 @@ export function MobileEvidenceSheet({
                   readOnly={false}
                   evidenceToolbar={true}
                   evidenceRef={reader}
-                  onCurrentPageChange={index => setPage({ seq: target.seq, index })}
+                  onCurrentPageChange={index => {
+                    setPage({ seq: target.seq, index });
+                    onEvidencePageChange?.(target.seq, index);
+                  }}
                   jumpToPage={target.pageIndex}
                   jumpSeq={target.seq}
                   activeHighlightId={target.highlightId ?? null}
@@ -499,6 +538,7 @@ export function MobileEvidenceSheet({
                     onClose={() => setInlineClozeSeed(null)}
                     onSaved={(card) => {
                       setStatusNotice(`Đã tạo thẻ vào ${card.deckName}.`);
+                      onInlineCardSaved?.(card);
                     }}
                   />
                 </div>

@@ -1,4 +1,4 @@
-import { act } from 'react';
+import { StrictMode, act } from 'react';
 import { BedsideVitalsBar } from './BedsideVitalsBar';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -2127,23 +2127,23 @@ describe('WorkbenchView', () => {
     await act(async () => {
       window.dispatchEvent(new MouseEvent('pointerup', { bubbles: true, clientX: 990 }));
     });
-    expect((container!.querySelector('.desk-pane') as HTMLElement).style.width).toBe('748px');
-    expect((container!.querySelector('.split-pane') as HTMLElement).style.width).toBe('520px');
+    expect((container!.querySelector('.desk-pane') as HTMLElement).style.width).toBe('808px');
+    expect((container!.querySelector('.split-pane') as HTMLElement).style.width).toBe('460px');
 
     const arrow = async (key: string, code = 0) => act(async () => {
       splitter.dispatchEvent(new KeyboardEvent('keydown', { key, keyCode: code, bubbles: true }));
     });
     await arrow('Home');
-    expect(splitter.getAttribute('aria-valuenow')).toBe('484');
+    expect(splitter.getAttribute('aria-valuenow')).toBe('440');
     await arrow('End', 229);
-    expect(splitter.getAttribute('aria-valuenow')).toBe('484');
+    expect(splitter.getAttribute('aria-valuenow')).toBe('440');
     await arrow('ArrowRight');
-    expect(splitter.getAttribute('aria-valuenow')).toBe('500');
+    expect(splitter.getAttribute('aria-valuenow')).toBe('456');
     await act(async () => container!.querySelector<HTMLButtonElement>('[aria-label="Đổi bên"]')!.click());
     await arrow('ArrowLeft');
-    expect(splitter.getAttribute('aria-valuenow')).toBe('516');
+    expect(splitter.getAttribute('aria-valuenow')).toBe('472');
     await arrow('End');
-    expect(splitter.getAttribute('aria-valuenow')).toBe('748');
+    expect(splitter.getAttribute('aria-valuenow')).toBe('808');
 
     // Re-mount on Mobile viewport and open citation inside the Bottom Evidence Sheet
     setViewportDesktop(false);
@@ -2492,14 +2492,14 @@ describe('WorkbenchView', () => {
       Object.defineProperty(host, 'clientWidth', { configurable: true, value: width });
       await act(async () => { window.dispatchEvent(new Event('resize')); });
     };
-    await resize(1016);
+    await resize(912);
     expect(container!.querySelector('.split-pane')).toBe(splitPane);
-    expect(deskPane.style.width).toBe('484px');
-    expect(splitPane.style.width).toBe('520px');
+    expect(deskPane.style.width).toBe('440px');
+    expect(splitPane.style.width).toBe('460px');
     expect(container!.querySelector('.splitter')).toBeNull();
     await resize(1216);
     expect(container!.querySelector('.splitter')).not.toBeNull();
-    await resize(1015);
+    await resize(911);
     expect(splitPane.matches('dialog.source-sheet[open]')).toBe(true);
     expect(deskPane.style.width).toBe('100%');
     expect(container!.querySelector('.splitter')).toBeNull();
@@ -4034,5 +4034,210 @@ describe('WorkbenchView', () => {
       resolveLate(lateItem2);
     });
     expect(container!.querySelector('.inline-cloze-drawer')).toBeNull();
+  });
+
+  it('mở Split View 2 cột ở Android tablet ngang 1200px, bàn giao PDF mượt khi xoay 1200 ↔ 752 và khóa trong Strict Exam', async () => {
+    const ua = vi.spyOn(navigator, 'userAgent', 'get').mockReturnValue('Android 15');
+    const rotate = async (width: number) => {
+      setViewportWidth(width);
+      await act(async () => {
+        window.dispatchEvent(new Event('resize'));
+      });
+    };
+
+    try {
+      await rotate(1200);
+      mockedApi.studyGetSessionState.mockResolvedValueOnce(makeTutorState(true, 1));
+      mockedApi.knowledgeResolveCitation.mockResolvedValueOnce({
+        bookId: BOOK_MILLER.id,
+        bookTitle: BOOK_MILLER.title,
+        pageIndex: 4,
+        printedPage: '5',
+        confidence: 'exact',
+      });
+
+      await act(async () => {
+        root!.render(<WorkbenchView initialSessionId="sess-astra-split" />);
+      });
+
+      const subbar = container!.querySelector('.workbench-subbar')!;
+      expect(subbar.hasAttribute('data-compact')).toBe(false);
+      expect(subbar.textContent).toContain('Chia đôi');
+      expect(container!.querySelector('.split-pane.is-docked')).not.toBeNull();
+      expect(container!.querySelector('.splitter')).not.toBeNull();
+
+      // Mở trích dẫn PDF trên tablet ngang -> chuyển tab split-pane sang PDF và giữ đúng trang 5
+      await act(async () => {
+        container!.querySelector<HTMLButtonElement>('[data-testid="workbench-citation-btn"]')!.click();
+      });
+      expect(container!.querySelector('.split-pane.is-docked [aria-pressed="true"]')?.textContent).toContain('tr. 5');
+      expect(container!.querySelector('dialog.evidence-sheet')).toBeNull();
+
+      // Lật sang trang 7 trước khi xoay ngang 1200px -> dọc 752px
+      await act(async () => {
+        container!.querySelector<HTMLButtonElement>('.split-pane.is-docked button[aria-label="Trang sau"]')!.click();
+      });
+      await act(async () => {
+        container!.querySelector<HTMLButtonElement>('.split-pane.is-docked button[aria-label="Trang sau"]')!.click();
+      });
+      expect(container!.querySelector('.split-pane.is-docked [aria-pressed="true"]')?.textContent).toContain('tr. 7');
+
+      // Xoay ngang 1200px -> dọc 752px: đóng split-pane, mở evidence-sheet giữ nguyên Trang 7 không gọi libraryCloseBook
+      mockedApi.libraryCloseBook.mockClear();
+      await rotate(752);
+      expect(container!.querySelector('.workbench-subbar')?.hasAttribute('data-compact')).toBe(true);
+      expect(container!.querySelector('.split-pane')).toBeNull();
+      const sheet = container!.querySelector<HTMLDialogElement>('dialog.evidence-sheet.is-open');
+      expect(sheet).not.toBeNull();
+      expect(sheet!.textContent).toContain('Trang 7');
+      expect(mockedApi.libraryCloseBook).not.toHaveBeenCalled();
+
+      // Lật thêm sang Trang 9 trong sheet dọc rồi mở Cloze nháp từ highlight và chỉnh sửa trước khi xoay lại ngang
+      await act(async () => {
+        sheet!.querySelector<HTMLButtonElement>('button[aria-label="Trang sau"]')!.click();
+      });
+      await act(async () => {
+        sheet!.querySelector<HTMLButtonElement>('button[aria-label="Trang sau"]')!.click();
+      });
+      expect(sheet!.textContent).toContain('Trang 9');
+
+      mockedApi.libraryGetPageTextLayout.mockResolvedValue({
+        page_index: 8,
+        width_pt: 612,
+        height_pt: 792,
+        spans: [{ text: 'Dantrolene', x: 0.1, y: 0.2, w: 0.25, h: 0.03 }],
+      });
+      mockedApi.libraryCreateHighlight.mockResolvedValueOnce({
+        id: 'hl-rotate-1',
+        bookId: BOOK_MILLER.id,
+        pageIndex: 8,
+        rects: [{ x: 0.1, y: 0.2, w: 0.25, h: 0.03 }],
+        colorKey: 'teal',
+        quotedText: 'Dantrolene',
+        noteText: '',
+        termTags: [],
+        createdMs: 2000,
+        updatedMs: 2000,
+      });
+      const pageSurface = sheet!.querySelector('[data-page-canvas="8"]') as HTMLElement;
+      const textSpan = pageSurface.querySelector('.pdf-text-span') as HTMLElement;
+      vi.spyOn(pageSurface, 'getBoundingClientRect').mockReturnValue({
+        left: 0,
+        top: 0,
+        right: 600,
+        bottom: 800,
+        width: 600,
+        height: 800,
+        x: 0,
+        y: 0,
+        toJSON: () => ({}),
+      });
+      const range = document.createRange();
+      range.setStart(textSpan.firstChild!, 0);
+      range.setEnd(textSpan.firstChild!, textSpan.textContent!.length);
+      Object.defineProperty(range, 'getClientRects', {
+        configurable: true,
+        value: () => [
+          { left: 60, top: 160, right: 210, bottom: 184, width: 150, height: 24, x: 60, y: 160, toJSON: () => ({}) },
+        ],
+      });
+      const sel = window.getSelection()!;
+      sel.removeAllRanges();
+      sel.addRange(range);
+      await act(async () => {
+        document.dispatchEvent(new Event('selectionchange'));
+      });
+      const clozeBtn = sheet!.querySelector<HTMLButtonElement>('[data-testid="touch-cloze-btn-8"]')!;
+      await act(async () => {
+        clozeBtn.dispatchEvent(new MouseEvent('pointerdown', { bubbles: true, cancelable: true }));
+        sel.removeAllRanges();
+      });
+      await act(async () => {
+        clozeBtn.click();
+      });
+      const mobileTa = sheet!.querySelector('.inline-cloze-drawer textarea') as HTMLTextAreaElement;
+      expect(mobileTa).not.toBeNull();
+      const setNativeTextarea = Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')!.set!;
+      await act(async () => {
+        setNativeTextarea.call(mobileTa, 'Nháp {{c1::Dantrolene}} giữ khi xoay');
+        mobileTa.dispatchEvent(new Event('input', { bubbles: true }));
+      });
+
+      // Xoay ngược dọc 752px -> ngang 1200px: giữ nguyên tr. 9, giữ nguyên nháp Cloze, không bật hộp xác nhận rời và không closeBook
+      mockedApi.libraryCloseBook.mockClear();
+      await rotate(1200);
+      expect(document.querySelector('.ash-confirm')).toBeNull();
+      expect(container!.querySelector('dialog.evidence-sheet')).toBeNull();
+      const docked = container!.querySelector('.split-pane.is-docked');
+      expect(docked).not.toBeNull();
+      expect(docked!.textContent).toContain('tr. 9');
+      expect((docked!.querySelector('.inline-cloze-drawer textarea') as HTMLTextAreaElement)?.value).toBe(
+        'Nháp {{c1::Dantrolene}} giữ khi xoay',
+      );
+      expect(mockedApi.libraryCloseBook).not.toHaveBeenCalled();
+
+      // Xoay lại dọc 752px: sheet vẫn giữ Trang 9 và bản nháp Cloze đang sửa
+      await rotate(752);
+      const sheetAgain = container!.querySelector<HTMLDialogElement>('dialog.evidence-sheet.is-open');
+      expect(sheetAgain).not.toBeNull();
+      expect(sheetAgain!.textContent).toContain('Trang 9');
+      expect((sheetAgain!.querySelector('.inline-cloze-drawer textarea') as HTMLTextAreaElement)?.value).toBe(
+        'Nháp {{c1::Dantrolene}} giữ khi xoay',
+      );
+
+      // Quay về ngang dưới StrictMode để kiểm tra bàn giao trang không bị double-effect làm mất trang
+      await rotate(1200);
+      mockedApi.studyGetSessionState.mockResolvedValue(makeTutorState(true, 1));
+      mockedApi.knowledgeResolveCitation.mockResolvedValue({
+        bookId: BOOK_MILLER.id,
+        bookTitle: BOOK_MILLER.title,
+        pageIndex: 4,
+        printedPage: '5',
+        confidence: 'exact',
+      });
+      await act(async () => {
+        root!.render(
+          <StrictMode>
+            <WorkbenchView key="strictmode-astra" initialSessionId="sess-astra-strictmode" />
+          </StrictMode>,
+        );
+      });
+      await act(async () => {
+        container!.querySelector<HTMLButtonElement>('[data-testid="workbench-citation-btn"]')!.click();
+      });
+      await act(async () => {
+        container!.querySelector<HTMLButtonElement>('.split-pane.is-docked button[aria-label="Trang sau"]')!.click();
+      });
+      expect(container!.querySelector('.split-pane.is-docked [aria-pressed="true"]')?.textContent).toContain('tr. 6');
+      await rotate(752);
+      expect(container!.querySelector<HTMLDialogElement>('dialog.evidence-sheet.is-open')?.textContent).toContain(
+        'Trang 6',
+      );
+      await rotate(1200);
+
+      // Strict Exam ở Android ngang 1200px: khóa tuyệt đối Split View, Chia đôi, Manh mối và Tạo Cloze
+      const examState: StudySessionStateDto = {
+        session: {
+          ...makeTutorState(false, 1).session,
+          id: 'sess-astra-exam',
+          mode: 'exam',
+          status: 'inProgress',
+          remainingMs: 600_000,
+        },
+        activeItem: makeTutorItem(false, 1),
+        navItems: [{ ...makeTutorState(false, 1).navItems[0], isSubmitted: false, isCorrect: null }],
+      };
+      mockedApi.studyGetSessionState.mockResolvedValueOnce(examState);
+      await act(async () => {
+        root!.render(<WorkbenchView key="astra-strict-exam" initialSessionId={examState.session.id} />);
+      });
+      expect(container!.querySelector('.split-pane')).toBeNull();
+      expect(container!.querySelector('dialog.evidence-sheet')).toBeNull();
+      expect(container!.querySelector('.workbench-subbar')?.textContent).not.toContain('Chia đôi');
+      expect(container!.querySelector('.workbench-subbar')?.textContent).not.toContain('Tạo Cloze');
+    } finally {
+      ua.mockRestore();
+      setViewportWidth(1280);
+    }
   });
 });
