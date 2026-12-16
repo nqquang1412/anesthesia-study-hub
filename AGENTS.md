@@ -44,6 +44,7 @@ gitleaks git --redact --no-banner; if ($LASTEXITCODE -ne 0) { throw "gitleaks fa
 | [`docs/DECISIONS.md`](./docs/DECISIONS.md) · [`AGENTS.md`](./AGENTS.md) | Sổ quyết định PO & kỹ thuật (`1B..7B`) và điểm vào chuẩn hóa cho AI Agent *(tệp này)* |
 
 - **Rules (`.agents/rules/`, `model_decision`):** [`medical-ui-vietnamese.md`](./.agents/rules/medical-ui-vietnamese.md) · [`rust-tauri-android.md`](./.agents/rules/rust-tauri-android.md) · [`git-github-workflow.md`](./.agents/rules/git-github-workflow.md).
-- **Skills (`.agents/skills/`, on-demand):** `ash-release-verify` · `ash-feature-delivery` · `ash-pr-review` · `ash-release-cut`.
+- **Skills (`.agents/skills/`, on-demand):** `ash-team-lead` · `ash-campaign` · `ash-feature-delivery` · `ash-pr-review` · `ash-release-verify` · `ash-release-cut`.
+- **Chuyên viên (`.agents/agents/`):** `ash-po` · `ash-ui-ux` · `ash-rust-engineer` · `ash-frontend-engineer` · `ash-auditor` · `ash-qa-ci` · `ash-reviewer`.
 - **Lifecycle Hooks:** [`.agents/hooks.json`](./.agents/hooks.json) → [`scripts/agent-hooks.mjs`](./scripts/agent-hooks.mjs) (`SessionStart` + `PreToolUse` bảo vệ bí mật, `main` và cổng phê duyệt PO; bổ trợ cho `.githooks/` và CI).
-- **Khám phá tính năng & Đội ngũ AI (`docs/team/`):** [`USER_CONTEXT.md`](./docs/team/USER_CONTEXT.md) · [`TEAM_CHARTER.md`](./docs/team/TEAM_CHARTER.md) · [`PITCH_TEMPLATE.md`](./docs/team/PITCH_TEMPLATE.md) *(đọc trước khi brainstorm; không thuộc 8 tệp sống lõi)*.
+- **Khám phá & Điều phối Đội ngũ (`docs/team/`):** [`USER_CONTEXT.md`](./docs/team/USER_CONTEXT.md) · [`TEAM_CHARTER.md`](./docs/team/TEAM_CHARTER.md) · [`OPERATIONS.md`](./docs/team/OPERATIONS.md) · [`PITCH_TEMPLATE.md`](./docs/team/PITCH_TEMPLATE.md) *(không thuộc 8 tệp sống lõi)*.

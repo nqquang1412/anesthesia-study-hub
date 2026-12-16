@@ -451,17 +451,19 @@ describe('Antigravity hooks.json runtime contract & workspace customization inte
       expect(content).not.toContain(forbiddenLegacyVitest);
     }
 
-    // Skills (exactly 4 expected in .agents/skills/, zero workspace unslop)
+    // Skills (exactly 6 expected in .agents/skills/, zero workspace unslop)
     const skillDirs = fs
       .readdirSync(path.join(repoRoot, '.agents', 'skills'), { withFileTypes: true })
       .filter((d: { isDirectory: () => boolean }) => d.isDirectory())
       .map((d: { name: string }) => d.name)
       .sort();
     expect(skillDirs).toEqual([
+      'ash-campaign',
       'ash-feature-delivery',
       'ash-pr-review',
       'ash-release-cut',
       'ash-release-verify',
+      'ash-team-lead',
     ]);
     for (const sd of skillDirs) {
       const content: string = fs.readFileSync(
@@ -472,6 +474,58 @@ describe('Antigravity hooks.json runtime contract & workspace customization inte
       expect(content).toContain('description:');
       expect(content.toLowerCase()).not.toContain(forbiddenAgyFast);
       expect(content).not.toContain(forbiddenLegacyVitest);
+    }
+
+    // Specialist agents (exactly 7 expected in .agents/agents/)
+    const agentFiles = fs
+      .readdirSync(path.join(repoRoot, '.agents', 'agents'))
+      .filter((f: string) => f.endsWith('.md'))
+      .sort();
+    expect(agentFiles).toEqual([
+      'ash-auditor.md',
+      'ash-frontend-engineer.md',
+      'ash-po.md',
+      'ash-qa-ci.md',
+      'ash-reviewer.md',
+      'ash-rust-engineer.md',
+      'ash-ui-ux.md',
+    ]);
+    for (const af of agentFiles) {
+      const agentName = af.replace(/\.md$/, '');
+      const content: string = fs.readFileSync(
+        path.join(repoRoot, '.agents', 'agents', af),
+        'utf8',
+      );
+      expect(content).toContain(`name: ${agentName}`);
+      expect(content).toContain('description:');
+      expect(content).toContain('subagent: true');
+      expect(content).toContain('mainAgent: false');
+      expect(content).toContain('tools:');
+      expect(content.toLowerCase()).not.toContain(forbiddenAgyFast);
+      expect(content).not.toContain(forbiddenLegacyVitest);
+    }
+
+    // Living governance, team, .agents and .github files must point to official Dots repo name
+    const legacyRepoSlug = ['anesthesia-study-hub', 'rs-dots'].join('-');
+    const governedFiles: string[] = [
+      'AGENTS.md',
+      'README.md',
+      'docs/HANDOFF.md',
+      'docs/PRODUCT.md',
+      'docs/team/OPERATIONS.md',
+      'docs/team/PITCH_TEMPLATE.md',
+      'docs/team/TEAM_CHARTER.md',
+      'docs/team/USER_CONTEXT.md',
+      '.github/PULL_REQUEST_TEMPLATE.md',
+      '.github/ISSUE_TEMPLATE/decision.yml',
+      '.github/ISSUE_TEMPLATE/feature_spec.yml',
+      ...ruleFiles.map((rf: string) => `.agents/rules/${rf}`),
+      ...skillDirs.map((sd: string) => `.agents/skills/${sd}/SKILL.md`),
+      ...agentFiles.map((af: string) => `.agents/agents/${af}`),
+    ];
+    for (const relPath of governedFiles) {
+      const text: string = fs.readFileSync(path.join(repoRoot, relPath), 'utf8');
+      expect(text, `Found legacy repo slug in ${relPath}`).not.toContain(legacyRepoSlug);
     }
 
     // hooks.json exact top-level structure check

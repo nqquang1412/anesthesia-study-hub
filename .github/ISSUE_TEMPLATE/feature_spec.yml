@@ -1,5 +1,5 @@
-name: "Triển khai tính năng đã duyệt"
-description: "Tech Lead tách công việc từ một phiếu đã được chủ dự án duyệt"
+name: "Triển khai công việc đã duyệt"
+description: "Tổng Quản tách Issue thực thi cho chuyên viên từ một quyết định Cổng 1 hợp lệ"
 title: "[Feature]: "
 labels:
   - "enhancement"
@@ -13,8 +13,8 @@ body:
   - type: textarea
     id: approved_scope
     attributes:
-      label: "Phiếu gốc, quyết định và phân công"
-      description: "Dán liên kết bình luận duyệt đúng phiên bản, khóa ASH-<phiếu>-<thứ tự>, milestone và việc phụ thuộc. Ghi Cổng 2 kèm liên kết nếu cần, hoặc lý do không áp dụng."
+      label: "Phiếu gốc, quyết định, khóa công việc và chuyên viên phụ trách"
+      description: "Dán liên kết quyết định Cổng 1 (từ nqquanggmhs-boop), khóa ASH-<phiếu>-<thứ tự>, Milestone, chuyên viên thực thi (ash-rust-engineer / ash-frontend-engineer), và trạng thái Cổng 2."
     validations:
       required: true
 
@@ -30,7 +30,7 @@ body:
     id: proposed_scope
     attributes:
       label: "Phạm vi thay đổi đề xuất"
-      description: "Mô tả luồng UI, lệnh Rust/Tauri IPC hoặc thay đổi lưu trữ (nếu có); nêu rõ phần nằm ngoài phạm vi"
+      description: "Liệt kê đường dẫn tệp dự kiến sửa, luồng UI, lệnh Rust/Tauri IPC (nếu có) và phần nằm ngoài phạm vi"
     validations:
       required: true
 
@@ -48,11 +48,12 @@ body:
   - type: textarea
     id: acceptance_criteria
     attributes:
-      label: "Tiêu chí nghiệm thu (Acceptance Criteria)"
-      description: "Liệt kê các điều kiện đo kiểm được để nghiệm thu tính năng"
+      label: "Tiêu chí nghiệm thu & Hoàn tác (Acceptance Criteria)"
+      description: "Liệt kê điều kiện đo kiểm được, ca lỗi biên và cách hoàn tác an toàn"
       placeholder: |
         - [ ] Tiêu chí chức năng 1...
         - [ ] Unit/UI tests đạt trên Windows/Android...
+        - [ ] Hoàn tác: ...
     validations:
       required: true
 
@@ -65,5 +66,5 @@ body:
           required: true
         - label: "Không phá vỡ `SQLite Schema v1` (`user_version = 1`), tính bất biến `question_revisions` và ranh giới lưu trữ cục bộ (`<project-root>/data/` & `<filesDir>/ash_data/`)"
           required: true
-        - label: "Đã kiểm tra quyết định Cổng 1. Nếu cần Cổng 2, chờ chấp thuận trước khi sửa phần liên quan."
+        - label: "Đã xác minh quyết định Cổng 1 của nqquanggmhs-boop. Nếu chạm Cổng 2, dừng chờ chấp thuận trước khi sửa."
           required: true
