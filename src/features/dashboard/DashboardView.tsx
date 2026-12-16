@@ -1,7 +1,7 @@
 import './dashboard.css';
 import { Studio } from '../studio/Studio';
 import { ArrowRight, BookOpen, Clock, GitBranch, Play, RefreshCw, Layers } from 'lucide-react';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { type KeyboardEvent as ReactKeyboardEvent, useCallback, useEffect, useRef, useState } from 'react';
 import { useViewportWidth } from '../../app/layout';
 import { buildPdfCoverUrl } from '../../lib/protocol';
 import { ashApi, type DashboardSnapshot, type MasteryBreakdown } from '../../lib/tauriApi';
@@ -85,6 +85,7 @@ export function DashboardView({
   const [loading, setLoading] = useState<boolean>(true);
   const [error, setError] = useState<string | null>(null);
   const [analysisTab, setAnalysisTab] = useState<'modules' | 'forecast' | 'trend'>('modules');
+  const analysisTabRefs = useRef<Partial<Record<'modules' | 'forecast' | 'trend', HTMLButtonElement | null>>>({});
 
   useEffect(() => {
     unmountedRef.current = false;
@@ -160,6 +161,32 @@ export function DashboardView({
   const totalActive = snapshot?.mastery.totalActive ?? 0;
   const qbankPoolTotal = totalActive > 0 ? totalActive : (snapshot?.queue.qbankTotalCount ?? 0);
   const effectiveAnalysisTab = qbankPoolTotal === 0 && analysisTab === 'modules' ? 'forecast' : analysisTab;
+  const visibleAnalysisTabs: readonly ('modules' | 'forecast' | 'trend')[] =
+    qbankPoolTotal > 0 ? ['modules', 'forecast', 'trend'] : ['forecast', 'trend'];
+
+  const handleAnalysisTabKeyDown = (event: ReactKeyboardEvent<HTMLDivElement>) => {
+    if (event.nativeEvent.isComposing || event.keyCode === 229 || event.altKey || event.ctrlKey || event.metaKey) {
+      return;
+    }
+    const currentIndex = Math.max(0, visibleAnalysisTabs.indexOf(effectiveAnalysisTab));
+    let nextIndex: number | null = null;
+    if (event.key === 'ArrowRight') {
+      nextIndex = (currentIndex + 1) % visibleAnalysisTabs.length;
+    } else if (event.key === 'ArrowLeft') {
+      nextIndex = (currentIndex - 1 + visibleAnalysisTabs.length) % visibleAnalysisTabs.length;
+    } else if (event.key === 'Home') {
+      nextIndex = 0;
+    } else if (event.key === 'End') {
+      nextIndex = visibleAnalysisTabs.length - 1;
+    }
+    if (nextIndex === null) {
+      return;
+    }
+    event.preventDefault();
+    const nextTab = visibleAnalysisTabs[nextIndex];
+    setAnalysisTab(nextTab);
+    analysisTabRefs.current[nextTab]?.focus();
+  };
   const hasInProgressExam =
     snapshot?.resumableSessions.some((s) => s.mode === 'exam' && s.status === 'inProgress') ??
     false;
@@ -323,7 +350,7 @@ export function DashboardView({
                     <span className="text-xs font-semibold" style={{ color: 'var(--text-secondary)' }}>
                       Phiên nhanh
                     </span>
-                    {(quickStudyLocked || qbankPoolTotal === 0 || qbankPoolTotal < 5) && (
+                    {(quickStudyLocked || qbankPoolTotal < 10) && (
                       <p className="panel-sub m-0">
                         {quickStudyLocked
                           ? 'Thi nghiêm ngặt · khóa Phiên nhanh'
@@ -457,10 +484,10 @@ export function DashboardView({
                         data-testid="dash-cta-osce"
                         disabled={quickStudyLocked}
                         onClick={handleOsceClick}
-                        className={`${osceTarget ? 'primary-btn' : 'secondary-btn'} min-h-[48px] shrink-0 px-3 text-xs font-medium md:min-h-9`}
+                        className={`${osceTarget ? 'primary-btn' : 'secondary-btn'} min-h-[48px] min-w-0 max-w-full whitespace-normal px-3 py-1.5 text-left text-xs font-medium md:min-h-9`}
                       >
-                        <Play size={14} aria-hidden="true" />
-                        <span>{osceActionLabel}</span>
+                        <Play size={14} className="shrink-0" aria-hidden="true" />
+                        <span className="min-w-0 break-words">{osceActionLabel}</span>
                       </button>
                     </div>
                   </section>
@@ -555,14 +582,23 @@ export function DashboardView({
 
             <section className="chart-panel dash-analysis-shell" aria-label="Phân tích học tập">
               <div className="panel-head dash-tabs-head">
-                <div className="segmented dash-analysis-tabs" role="tablist" aria-label="Phân tích học tập">
+                <div
+                  className="segmented dash-analysis-tabs"
+                  role="tablist"
+                  aria-label="Phân tích học tập"
+                  onKeyDown={handleAnalysisTabKeyDown}
+                >
                   {qbankPoolTotal > 0 && (
                     <button
                       type="button"
                       role="tab"
+                      ref={(el) => {
+                        analysisTabRefs.current.modules = el;
+                      }}
                       id="dash-tab-modules"
                       aria-controls="dash-panel-modules"
                       aria-selected={effectiveAnalysisTab === 'modules'}
+                      tabIndex={effectiveAnalysisTab === 'modules' ? 0 : -1}
                       data-testid="dash-tab-modules"
                       className={`segmented-btn min-h-[48px] md:min-h-9 ${effectiveAnalysisTab === 'modules' ? 'is-active' : ''}`}
                       onClick={() => setAnalysisTab('modules')}
@@ -573,9 +609,13 @@ export function DashboardView({
                   <button
                     type="button"
                     role="tab"
+                    ref={(el) => {
+                      analysisTabRefs.current.forecast = el;
+                    }}
                     id="dash-tab-forecast"
                     aria-controls="dash-panel-forecast"
                     aria-selected={effectiveAnalysisTab === 'forecast'}
+                    tabIndex={effectiveAnalysisTab === 'forecast' ? 0 : -1}
                     data-testid="dash-tab-forecast"
                     className={`segmented-btn min-h-[48px] md:min-h-9 ${effectiveAnalysisTab === 'forecast' ? 'is-active' : ''}`}
                     onClick={() => setAnalysisTab('forecast')}
@@ -585,9 +625,13 @@ export function DashboardView({
                   <button
                     type="button"
                     role="tab"
+                    ref={(el) => {
+                      analysisTabRefs.current.trend = el;
+                    }}
                     id="dash-tab-trend"
                     aria-controls="dash-panel-trend"
                     aria-selected={effectiveAnalysisTab === 'trend'}
+                    tabIndex={effectiveAnalysisTab === 'trend' ? 0 : -1}
                     data-testid="dash-tab-trend"
                     className={`segmented-btn min-h-[48px] md:min-h-9 ${effectiveAnalysisTab === 'trend' ? 'is-active' : ''}`}
                     onClick={() => setAnalysisTab('trend')}

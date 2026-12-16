@@ -1133,8 +1133,44 @@ describe('DashboardView', () => {
       const panelTrend = container!.querySelector('#dash-panel-trend')!;
 
       expect(tabModules.getAttribute('aria-selected')).toBe('true');
+      expect(tabModules.tabIndex).toBe(0);
+      expect(tabForecast.tabIndex).toBe(-1);
+      expect(tabTrend.tabIndex).toBe(-1);
       expect(panelModules.hasAttribute('hidden')).toBe(false);
       expect(panelForecast.hasAttribute('hidden')).toBe(true);
+
+      // Roving tabIndex + điều hướng bàn phím cho role="tablist" và chặn IME 229
+      tabModules.focus();
+      await act(async () => {
+        tabModules.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', keyCode: 229, bubbles: true }));
+      });
+      expect(tabModules.getAttribute('aria-selected')).toBe('true');
+
+      await act(async () => {
+        tabModules.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true }));
+      });
+      expect(tabForecast.getAttribute('aria-selected')).toBe('true');
+      expect(document.activeElement).toBe(tabForecast);
+      expect(tabForecast.tabIndex).toBe(0);
+      expect(tabModules.tabIndex).toBe(-1);
+
+      await act(async () => {
+        tabForecast.dispatchEvent(new KeyboardEvent('keydown', { key: 'End', bubbles: true }));
+      });
+      expect(tabTrend.getAttribute('aria-selected')).toBe('true');
+      expect(document.activeElement).toBe(tabTrend);
+
+      await act(async () => {
+        tabTrend.dispatchEvent(new KeyboardEvent('keydown', { key: 'Home', bubbles: true }));
+      });
+      expect(tabModules.getAttribute('aria-selected')).toBe('true');
+      expect(document.activeElement).toBe(tabModules);
+
+      await act(async () => {
+        tabModules.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowLeft', bubbles: true }));
+      });
+      expect(tabTrend.getAttribute('aria-selected')).toBe('true');
+      expect(panelTrend.hasAttribute('hidden')).toBe(false);
 
       await act(async () => { tabForecast.click(); });
       expect(tabForecast.getAttribute('aria-selected')).toBe('true');
@@ -1151,5 +1187,51 @@ describe('DashboardView', () => {
     } finally {
       vi.unstubAllGlobals();
     }
+  });
+
+  it('giữ Truth-telling UI khi kho có 7 câu (< 10) và không cắt nút OSCE tiêu đề dài', async () => {
+    const snap = makePopulatedSnapshot();
+    snap.resumableSessions = [];
+    snap.mastery.totalActive = 7;
+    snap.queue.qbankTotalCount = 7;
+    snap.osce = {
+      dueCount: 1,
+      scheduledCount: 2,
+      inProgressCount: 1,
+      nextTarget: {
+        id: 'osce-long',
+        title: 'Xử trí ngộ độc thuốc tê nặng kéo dài cần hồi sức tích cực và nhũ dịch lipid tĩnh mạch',
+        scope: 'Cấp cứu',
+        status: 'open_run',
+      },
+    };
+    vi.mocked(ashApi.dashboardGetSnapshot).mockResolvedValueOnce(snap);
+
+    await act(async () => {
+      root!.render(
+        <DashboardView
+          onStartMcqDue={vi.fn()}
+          onStartFlashcardsDue={vi.fn()}
+          onOpenWorkbenchDefault={vi.fn()}
+          onResumeSession={vi.fn()}
+          onOpenModule={vi.fn()}
+          onOpenBook={vi.fn()}
+          onOpenSettings={vi.fn()}
+          onQuickStudy={vi.fn()}
+          onOpenOsce={vi.fn()}
+        />,
+      );
+    });
+    await flushUi();
+
+    const quickCard = container!.querySelector('[data-testid="dashboard-quick-study"]')!;
+    expect(quickCard.textContent).toContain('Hiện có 7 câu khả dụng');
+    expect(container!.querySelector<HTMLButtonElement>('[data-testid="dash-quick-study-10"]')!.disabled).toBe(false);
+
+    const osceBtn = container!.querySelector<HTMLButtonElement>('[data-testid="dash-cta-osce"]')!;
+    expect(osceBtn.className).toContain('max-w-full');
+    expect(osceBtn.className).toContain('min-w-0');
+    expect(osceBtn.className).toContain('whitespace-normal');
+    expect(osceBtn.className).not.toContain('shrink-0');
   });
 });
