@@ -28,7 +28,7 @@ Một vai là một trách nhiệm. Có thể đổi công cụ hoặc chạy tu
 
 ### Cổng 1 · Ý tưởng
 
-AI PO đưa tối đa ba lựa chọn tốt nhất lên GitHub, mỗi ý một Issue `[Chờ duyệt] [Ý tưởng] vN · …`. Đây là phiếu quyết định. Chỉ lập milestone và Issue thực thi tính năng sau khi có quyết định hợp lệ. Lỗi tái hiện được, bảo trì trong phạm vi đã giao và yêu cầu trực tiếp có thể vào Issue công việc ngay. Vẫn phải xét Cổng 2. Không đổi nhãn để lách duyệt.
+AI PO đưa tối đa ba lựa chọn tốt nhất lên GitHub, mỗi ý một Issue `[Chờ duyệt] [Ý tưởng] vN · …`. Đây là phiếu quyết định. Chỉ lập milestone và Issue thực thi tính năng sau khi có quyết định hợp lệ. Lỗi tái hiện được, bảo trì trong phạm vi đã giao và yêu cầu trực tiếp về tài liệu hoặc quy trình có thể vào Issue công việc ngay. Tính năng mới luôn cần Cổng 1, kể cả khi chủ dự án nêu ý tưởng trong chat. Vẫn phải xét Cổng 2. Không đổi nhãn để lách duyệt.
 
 ### Cổng 2 · Ngoại lệ và phát hành
 
