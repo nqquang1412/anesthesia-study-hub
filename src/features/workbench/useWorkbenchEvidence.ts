@@ -104,6 +104,47 @@ export function useWorkbenchEvidence({
   const linkedCardsSeqRef = useRef(0);
   const [linkedCards, setLinkedCards] = useState<FlashcardRecord[]>([]);
 
+  const explanationContextKey =
+    viewMode === 'session' && currentSession && activeItem
+      ? `session:${currentSession.id}:${activeItem.itemOrdinal}:${activeItem.questionId}`
+      : viewMode === 'quickPreview' && previewDetail
+        ? `preview:${previewDetail.questionId}`
+        : 'none';
+
+  const [explanationTierState, setExplanationTierState] = useState<{
+    contextKey: string;
+    otherOpen?: boolean;
+    detailOpen?: boolean;
+  }>({ contextKey: explanationContextKey });
+
+  useEffect(() => {
+    setExplanationTierState((prev) =>
+      prev.contextKey === explanationContextKey ? prev : { contextKey: explanationContextKey },
+    );
+  }, [explanationContextKey]);
+
+  const activeExplanationTiers =
+    explanationTierState.contextKey === explanationContextKey
+      ? explanationTierState
+      : { contextKey: explanationContextKey };
+
+  const handleToggleExplanationTier = useCallback(
+    (expectedKey: string, tier: 'other' | 'detail', open: boolean) => {
+      if (expectedKey !== explanationContextKey) {
+        return;
+      }
+      setExplanationTierState((prev) => {
+        const base =
+          prev.contextKey === explanationContextKey ? prev : { contextKey: explanationContextKey };
+        if (tier === 'other' ? base.otherOpen === open : base.detailOpen === open) {
+          return prev;
+        }
+        return tier === 'other' ? { ...base, otherOpen: open } : { ...base, detailOpen: open };
+      });
+    },
+    [explanationContextKey],
+  );
+
   const revealedQuestionId = isStrictExam
     ? null
     : viewMode === 'session' &&
@@ -672,6 +713,7 @@ export function useWorkbenchEvidence({
     setSelectedTerm(null);
     setInlineClozeSeed(null);
     setLinkedCards([]);
+    setExplanationTierState({ contextKey: 'none' });
   }, []);
 
   const resetBeforeSessionOpen = useCallback(() => {
@@ -680,6 +722,7 @@ export function useWorkbenchEvidence({
     setSplitOpen(false);
     setRightTab('pdf');
     setInlineClozeSeed(null);
+    setExplanationTierState({ contextKey: 'none' });
   }, []);
 
   const syncAfterSessionStateApplied = useCallback((next: StudySessionStateDto) => {
@@ -743,6 +786,10 @@ export function useWorkbenchEvidence({
     inlineClozeSeed,
     setInlineClozeSeed,
     linkedCards,
+    explanationContextKey,
+    explanationTierOtherOpen: activeExplanationTiers.otherOpen,
+    explanationTierDetailOpen: activeExplanationTiers.detailOpen,
+    handleToggleExplanationTier,
     handleInlineCardSaved,
     handleSelectTerm,
     openEvidence,

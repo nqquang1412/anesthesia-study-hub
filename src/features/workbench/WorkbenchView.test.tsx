@@ -4243,14 +4243,24 @@ describe('WorkbenchView', () => {
 
   it('phân tầng lời giải QBank (ASH-84-02): giữ nguyên nội dung khi mở, reset theo câu và tự mở khi thiếu tóm tắt', async () => {
     setViewportDesktop(true);
+    const wrongKeyPoint =
+      'Chi tiết cơ chế kênh RyR1 và truyền Dantrolene [LệchNguồn] Cần đối chiếu liều khởi đầu theo Miller 9e.';
     const wrongItem1 = {
       ...makeTutorItem(true, 1),
       questionId: 701,
       selectedOptionOrdinal: 2,
       draftOptionOrdinal: 2,
       isCorrect: false,
-      keyLearningPoint:
-        'Chi tiết cơ chế kênh RyR1 và truyền Dantrolene [LệchNguồn] Cần đối chiếu liều khởi đầu theo Miller 9e.',
+      keyLearningPoint: wrongKeyPoint,
+      keyLearningTermSpans: [
+        {
+          startUtf16: wrongKeyPoint.indexOf('Dantrolene'),
+          endUtf16: wrongKeyPoint.indexOf('Dantrolene') + 'Dantrolene'.length,
+          matchedText: 'Dantrolene',
+          canonicalTerm: 'dantrolene',
+          evidenceCount: 1,
+        },
+      ],
     };
     const nextItem2 = {
       ...makeTutorItem(true, 2),
@@ -4378,15 +4388,79 @@ describe('WorkbenchView', () => {
     expect(explainPane.querySelector<HTMLDetailsElement>('[data-testid="explain-other-options"]')!.open).toBe(true);
     expect(explainPane.querySelector<HTMLDetailsElement>('[data-testid="explain-detail-toggle"]')!.open).toBe(true);
 
-    // Chuyển sang câu 2 -> tự reset về đóng mặc định
+    // Chạm thuật ngữ ngay trong Giải thích chi tiết -> mở tab Thuật ngữ (unmount panel),
+    // quay lại tab Giải thích phải giữ nguyên trạng thái đã mở cả 2 tầng
+    const detailTermBtn = explainPane.querySelector<HTMLButtonElement>(
+      '[data-testid="explain-detail-toggle"] button.term-link',
+    )!;
+    expect(detailTermBtn).not.toBeNull();
+    await act(async () => {
+      detailTermBtn.click();
+    });
+    expect(container!.querySelector('.split-pane .explain-pane')).toBeNull();
+    expect(mockedApi.knowledgeLookupTerm).toHaveBeenCalledWith('dantrolene');
+
+    const explainTabBtn = Array.from(container!.querySelectorAll<HTMLButtonElement>('.split-head button')).find(
+      (btn) => btn.textContent?.trim() === 'Giải thích',
+    )!;
+    await act(async () => {
+      explainTabBtn.click();
+    });
+    const remountedExplain = container!.querySelector('.split-pane .explain-pane') as HTMLElement;
+    expect(remountedExplain).not.toBeNull();
+    expect(remountedExplain.querySelector<HTMLDetailsElement>('[data-testid="explain-other-options"]')!.open).toBe(true);
+    expect(remountedExplain.querySelector<HTMLDetailsElement>('[data-testid="explain-detail-toggle"]')!.open).toBe(true);
+
+    // Xoay xuống mobile (unmount SplitPane -> QuestionPane) vẫn giữ nguyên trạng thái mở, rồi quay lại desktop
+    setViewportDesktop(false);
+    await act(async () => {
+      window.dispatchEvent(new Event('resize'));
+    });
+    expect(container!.querySelector<HTMLDetailsElement>('[data-testid="explain-other-options"]')!.open).toBe(true);
+    expect(container!.querySelector<HTMLDetailsElement>('[data-testid="explain-detail-toggle"]')!.open).toBe(true);
+    setViewportDesktop(true);
+    await act(async () => {
+      window.dispatchEvent(new Event('resize'));
+    });
+    // Vì selectedTerm vẫn còn giá trị từ lần tra cứu trước, khi mở lại Split Pane cần chọn lại tab Giải thích
+    const explainTabAfterRotate = Array.from(container!.querySelectorAll<HTMLButtonElement>('.split-head button')).find(
+      (btn) => btn.textContent?.trim() === 'Giải thích',
+    );
+    if (explainTabAfterRotate) {
+      await act(async () => {
+        explainTabAfterRotate.click();
+      });
+    }
+    expect(container!.querySelector<HTMLDetailsElement>('[data-testid="explain-other-options"]')!.open).toBe(true);
+    expect(container!.querySelector<HTMLDetailsElement>('[data-testid="explain-detail-toggle"]')!.open).toBe(true);
+
+    // Chuyển sang câu 2 -> tự reset về đóng mặc định; quay lại câu 1 cũng giữ trạng thái reset sạch
     const nextBtn = Array.from(container!.querySelectorAll('.workbench-action-bar button')).find((b) =>
       b.textContent?.includes('Câu tiếp theo'),
     ) as HTMLButtonElement;
     await act(async () => {
       nextBtn.click();
     });
-    expect(explainPane.querySelector<HTMLDetailsElement>('[data-testid="explain-other-options"]')!.open).toBe(false);
-    expect(explainPane.querySelector<HTMLDetailsElement>('[data-testid="explain-detail-toggle"]')!.open).toBe(false);
+    const paneAfterNext = container!.querySelector('.explain-pane') as HTMLElement;
+    expect(paneAfterNext.querySelector<HTMLDetailsElement>('[data-testid="explain-other-options"]')!.open).toBe(false);
+    expect(paneAfterNext.querySelector<HTMLDetailsElement>('[data-testid="explain-detail-toggle"]')!.open).toBe(false);
+
+    const prevBtn = Array.from(container!.querySelectorAll('.workbench-action-bar button')).find(
+      (b) => b.textContent?.trim() === 'Trước',
+    ) as HTMLButtonElement;
+    await act(async () => {
+      prevBtn.click();
+    });
+    const paneBackTo1 = container!.querySelector('.explain-pane') as HTMLElement;
+    expect(paneBackTo1.querySelector<HTMLDetailsElement>('[data-testid="explain-other-options"]')!.open).toBe(false);
+    expect(paneBackTo1.querySelector<HTMLDetailsElement>('[data-testid="explain-detail-toggle"]')!.open).toBe(false);
+
+    const nextBtnTo2 = Array.from(container!.querySelectorAll('.workbench-action-bar button')).find((b) =>
+      b.textContent?.includes('Câu tiếp theo'),
+    ) as HTMLButtonElement;
+    await act(async () => {
+      nextBtnTo2.click();
+    });
 
     // Chuyển sang câu 3 (thiếu attendingTip & rationale) -> Giải thích chi tiết tự mở, optionText vẫn hiện và Lệch nguồn luôn rõ
     const nextBtn2 = Array.from(container!.querySelectorAll('.workbench-action-bar button')).find((b) =>
@@ -4395,13 +4469,14 @@ describe('WorkbenchView', () => {
     await act(async () => {
       nextBtn2.click();
     });
-    expect(explainPane.querySelector('.explain-takeaway')).toBeNull();
-    expect(explainPane.querySelector('.explain-discrepancy')?.closest('details')).toBeNull();
-    expect(explainPane.querySelector('.explain-discrepancy')?.textContent).toContain('Lưu ý nguồn tham khảo câu 3.');
-    expect(explainPane.querySelector('[data-testid="explain-primary-options"]')?.textContent).toContain(
+    const pane3 = container!.querySelector('.explain-pane') as HTMLElement;
+    expect(pane3.querySelector('.explain-takeaway')).toBeNull();
+    expect(pane3.querySelector('.explain-discrepancy')?.closest('details')).toBeNull();
+    expect(pane3.querySelector('.explain-discrepancy')?.textContent).toContain('Lưu ý nguồn tham khảo câu 3.');
+    expect(pane3.querySelector('[data-testid="explain-primary-options"]')?.textContent).toContain(
       fallbackItem3.options[0].optionText,
     );
-    expect(explainPane.querySelector<HTMLDetailsElement>('[data-testid="explain-detail-toggle"]')!.open).toBe(true);
+    expect(pane3.querySelector<HTMLDetailsElement>('[data-testid="explain-detail-toggle"]')!.open).toBe(true);
   });
 
   it('SubmittedSessionSummary (ASH-84-02): thu gọn Tổng kết 1 hàng mặc định đóng và mở danh sách câu sai khi chạm', async () => {

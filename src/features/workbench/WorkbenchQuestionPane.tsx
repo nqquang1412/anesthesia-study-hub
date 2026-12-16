@@ -119,6 +119,10 @@ export interface WorkbenchQuestionPaneProps {
   isResolvingCitation: boolean;
   inlineClozeSeed: InlineClozeSeed | null;
   linkedCards?: readonly FlashcardRecord[];
+  explanationContextKey?: string;
+  explanationTierOtherOpen?: boolean;
+  explanationTierDetailOpen?: boolean;
+  onToggleExplanationTier?: (expectedKey: string, tier: 'other' | 'detail', open: boolean) => void;
   loadingClozeOrdinal?: number | null;
   onJumpSessionOrdinal: (ordinal: number) => void;
   onPauseOrResumeTutor: () => void;
@@ -172,6 +176,10 @@ export function WorkbenchQuestionPane({
   isResolvingCitation,
   inlineClozeSeed,
   linkedCards = [],
+  explanationContextKey,
+  explanationTierOtherOpen,
+  explanationTierDetailOpen,
+  onToggleExplanationTier,
   loadingClozeOrdinal = null,
   onJumpSessionOrdinal,
   onPauseOrResumeTutor,
@@ -480,7 +488,10 @@ export function WorkbenchQuestionPane({
                         pickedOrdinal={selectedOptionOrdinal}
                         referenceSource={activeItem.referenceSource}
                         allowSidePopButton={isDesktop && isWideSplit}
-                        questionKey={`session:${activeItem.questionId}`}
+                        questionKey={explanationContextKey ?? `session:${activeItem.questionId}`}
+                        tierOtherOpen={explanationTierOtherOpen}
+                        tierDetailOpen={explanationTierDetailOpen}
+                        onToggleTier={onToggleExplanationTier}
                         linkedCards={isStrictExam ? [] : linkedCards}
                         selectedTerm={selectedTerm}
                         citationStatus={citationStatus}
@@ -607,7 +618,10 @@ export function WorkbenchQuestionPane({
                         pickedOrdinal={previewPickedOrdinal}
                         referenceSource={previewDetail.referenceSource}
                         allowSidePopButton={isDesktop && isWideSplit}
-                        questionKey={`preview:${previewDetail.questionId}`}
+                        questionKey={explanationContextKey ?? `preview:${previewDetail.questionId}`}
+                        tierOtherOpen={explanationTierOtherOpen}
+                        tierDetailOpen={explanationTierDetailOpen}
+                        onToggleTier={onToggleExplanationTier}
                         linkedCards={linkedCards}
                         selectedTerm={selectedTerm}
                         citationStatus={citationStatus}

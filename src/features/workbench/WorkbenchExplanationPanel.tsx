@@ -37,6 +37,9 @@ export interface WorkbenchExplanationPanelProps {
   referenceSource: string | null;
   allowSidePopButton: boolean;
   questionKey?: number | string | null;
+  tierOtherOpen?: boolean;
+  tierDetailOpen?: boolean;
+  onToggleTier?: (tierKey: string, tier: 'other' | 'detail', open: boolean) => void;
   linkedCards?: readonly FlashcardRecord[];
   selectedTerm: string | null;
   citationStatus: string | null;
@@ -83,6 +86,9 @@ export function WorkbenchExplanationPanel({
   referenceSource,
   allowSidePopButton,
   questionKey,
+  tierOtherOpen,
+  tierDetailOpen,
+  onToggleTier,
   linkedCards = [],
   selectedTerm,
   citationStatus,
@@ -131,16 +137,24 @@ export function WorkbenchExplanationPanel({
   const hasPrimaryRationale = primaryOptions.some((item) => Boolean(item.opt.rationale?.trim()));
   const hasTier1Summary = hasAttendingTip || hasPrimaryRationale;
   const hasDetailText = Boolean(splitPoint?.mainText?.trim());
-  const detailDefaultOpen = !hasTier1Summary;
-  const detailKey = `detail-${tierKey}-${detailDefaultOpen ? 'open' : 'closed'}`;
+  const otherDefaultOpen = tierOtherOpen ?? false;
+  const detailDefaultOpen = tierDetailOpen ?? !hasTier1Summary;
+  const otherRef = useRef<HTMLDetailsElement | null>(null);
   const detailRef = useRef<HTMLDetailsElement | null>(null);
 
   useLayoutEffect(() => {
-    // Đặt trạng thái mở mặc định theo questionKey bằng ref để người dùng đóng/mở tự do khi re-render.
-    if (detailRef.current) {
+    // Khôi phục trạng thái phương án nhiễu khi remount cùng câu và tự reset khi đổi câu.
+    if (otherRef.current && otherRef.current.open !== otherDefaultOpen) {
+      otherRef.current.open = otherDefaultOpen;
+    }
+  }, [tierKey, otherOptions.length, otherDefaultOpen]);
+
+  useLayoutEffect(() => {
+    // Khôi phục hoặc tự mở Giải thích chi tiết khi remount cùng câu (chuyển tab / xoay tablet).
+    if (detailRef.current && detailRef.current.open !== detailDefaultOpen) {
       detailRef.current.open = detailDefaultOpen;
     }
-  }, [detailKey, detailDefaultOpen]);
+  }, [tierKey, hasDetailText, detailDefaultOpen]);
 
   const renderOptionCard = ({ opt, letter, isPicked, isRight }: IndexedExplanationOption) => {
     const cardCls = isRight ? 'is-correct' : isPicked ? 'is-picked-wrong' : '';
@@ -337,8 +351,15 @@ export function WorkbenchExplanationPanel({
       {otherOptions.length > 0 && (
         <details
           key={`other-${tierKey}`}
+          ref={otherRef}
+          data-tier-key={tierKey}
           data-testid="explain-other-options"
           className="explain-tier-details"
+          onToggle={(event) => {
+            if (event.currentTarget.dataset.tierKey === tierKey) {
+              onToggleTier?.(tierKey, 'other', event.currentTarget.open);
+            }
+          }}
         >
           <summary className="explain-tier-summary">
             <span>Xem {otherOptions.length} phương án sai còn lại ({otherLetters})</span>
@@ -352,10 +373,16 @@ export function WorkbenchExplanationPanel({
 
       {hasDetailText && splitPoint && (
         <details
-          key={detailKey}
+          key={`detail-${tierKey}`}
           ref={detailRef}
+          data-tier-key={tierKey}
           data-testid="explain-detail-toggle"
           className="explain-tier-details"
+          onToggle={(event) => {
+            if (event.currentTarget.dataset.tierKey === tierKey) {
+              onToggleTier?.(tierKey, 'detail', event.currentTarget.open);
+            }
+          }}
         >
           <summary className="explain-tier-summary">
             <span>Giải thích chi tiết{splitPoint.discrepancyText ? ' · Có lệch nguồn' : ''}</span>
