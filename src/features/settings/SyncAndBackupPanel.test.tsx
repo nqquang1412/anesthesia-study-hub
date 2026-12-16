@@ -367,7 +367,7 @@ describe('SyncAndBackupPanel', () => {
     await act(async () => {
       (container!.querySelector('[data-testid="sync-drive-download-drv-pdf-1"]') as HTMLButtonElement).click();
     });
-    expect(mockedApi.syncDriveDownloadBook).toHaveBeenCalledWith('drv-pdf-1');
+    expect(mockedApi.syncDriveDownloadBook).toHaveBeenCalledWith('drv-pdf-1', expect.any(Function));
 
     await openSection('backup');
     await act(async () => {
@@ -561,7 +561,7 @@ describe('SyncAndBackupPanel', () => {
       (container!.querySelector('[data-testid="sync-drive-download-drv-pdf-miller"]') as HTMLButtonElement).click();
     });
 
-    expect(mockedApi.syncDriveDownloadBook).toHaveBeenCalledWith('drv-pdf-miller');
+    expect(mockedApi.syncDriveDownloadBook).toHaveBeenCalledWith('drv-pdf-miller', expect.any(Function));
     expect(mockedApi.syncGoogleRunNow).toHaveBeenCalledTimes(1);
     expect(container!.querySelector('[role="alert"]')).toBeNull();
     expect(container!.textContent).toContain('Đã tải "Miller 9e" (120 trang)');
@@ -662,4 +662,517 @@ it('không reset khi không đọc được outbox hoặc số thay đổi trong
   await act(async () => document.querySelector<HTMLButtonElement>('.ash-confirm .primary-btn')!.click());
   expect(mockedApi.syncResetFromDrive).not.toHaveBeenCalled();
   expect(container!.textContent).toContain('Trạng thái đồng bộ đã thay đổi');
+});
+
+describe('SyncAndBackupPanel · Pitch #5 batch & reconciliation', () => {
+  function makeLocalBook(
+    id: string,
+    title: string,
+    sha256: string,
+    fileSizeBytes: number,
+  ): import('../../lib/tauriApi').LibraryBook {
+    return {
+      id,
+      title,
+      authors: '',
+      citationAliases: [],
+      pageLabelOffset: 0,
+      fileRelPath: `library/books/${id}.pdf`,
+      fileSha256: sha256,
+      pageCount: 50,
+      fileSizeBytes,
+      lastOpenedMs: null,
+      createdMs: 1000,
+      updatedMs: 1000,
+    };
+  }
+
+  it('shows_drive_pending_outbox_immediately_and_reconciles_by_file_size_and_sha256', async () => {
+    mockedApi.syncGetStatus.mockResolvedValue(
+      makeStatus({
+        syncStatus: 'ready',
+        oauthConfigured: true,
+        hasSealedToken: true,
+        pendingOutboxCount: 7,
+      }),
+    );
+    mockedApi.libraryListBooks.mockResolvedValue([
+      makeLocalBook('b-local-only', 'Miller Local Only', '1'.repeat(64), 5_000_000),
+      makeLocalBook('b-meta-only', 'Barash Metadata Only', '2'.repeat(64), 0),
+      makeLocalBook('b-synced', 'Stoelting Synced', '3'.repeat(64), 3_000_000),
+    ]);
+    mockedApi.syncDriveListBooks.mockResolvedValue([
+      {
+        driveFileId: 'drv-meta-only',
+        name: 'Barash.pdf',
+        sizeBytes: 4_000_000,
+        modifiedTime: '2026-12-10T07:00:00Z',
+        ashBookId: 'b-meta-only',
+        ashSha256: '2'.repeat(64),
+        localPresent: true, // Backend reported true from metadata, but local fileSizeBytes === 0
+      },
+      {
+        driveFileId: 'drv-synced',
+        name: 'Stoelting.pdf',
+        sizeBytes: 3_000_000,
+        modifiedTime: '2026-12-10T07:00:00Z',
+        ashBookId: 'b-synced',
+        ashSha256: '3'.repeat(64),
+        localPresent: true,
+      },
+      {
+        driveFileId: 'drv-remote-only',
+        name: 'Morgan.pdf',
+        sizeBytes: 6_000_000,
+        modifiedTime: '2026-12-10T07:00:00Z',
+        ashBookId: 'b-remote-only',
+        ashSha256: '4'.repeat(64),
+        localPresent: false,
+      },
+    ]);
+
+    await act(async () => {
+      root!.render(<SyncAndBackupPanel />);
+    });
+
+    expect(container!.querySelector('[data-testid="drive-pending-outbox"]')?.textContent).toContain('7');
+
+    await act(async () => {
+      container!.querySelector<HTMLButtonElement>('[data-testid="sync-drive-list-books-btn"]')!.click();
+    });
+
+    const missingOnDrive = container!.querySelector('[data-testid="drive-missing-on-drive"]')!;
+    expect(missingOnDrive.textContent).toContain('Miller Local Only');
+    expect(missingOnDrive.textContent).not.toContain('Barash Metadata Only');
+    const uploadMissingBtn = container!.querySelector<HTMLButtonElement>('[data-testid="sync-drive-upload-missing-btn"]')!;
+    expect(uploadMissingBtn.textContent).toContain('Tải lên tất cả sách thiếu (1)');
+    expect(uploadMissingBtn.className).toContain('min-h-[48px]');
+
+    const missingLocally = container!.querySelector('[data-testid="drive-missing-locally"]')!;
+    expect(missingLocally.textContent).toContain('Barash.pdf');
+    expect(missingLocally.textContent).toContain('Morgan.pdf');
+    const downloadMissingBtn = container!.querySelector<HTMLButtonElement>('[data-testid="sync-drive-download-missing-btn"]')!;
+    expect(downloadMissingBtn.textContent).toContain('Tải về tất cả sách thiếu (2)');
+    expect(downloadMissingBtn.className).toContain('min-h-[48px]');
+
+    const syncedBooks = container!.querySelector('[data-testid="drive-synced-books"]')!;
+    expect(syncedBooks.textContent).toContain('Stoelting.pdf');
+  });
+
+  it('batch_upload_sequential_with_progress_and_safe_cancel', async () => {
+    mockedApi.syncGetStatus.mockResolvedValue(
+      makeStatus({ syncStatus: 'ready', oauthConfigured: true, hasSealedToken: true }),
+    );
+    mockedApi.libraryListBooks.mockResolvedValue([
+      makeLocalBook('b-up-1', 'Book One', 'a'.repeat(64), 2_000_000),
+      makeLocalBook('b-up-2', 'Book Two', 'b'.repeat(64), 3_000_000),
+    ]);
+    mockedApi.syncDriveListBooks.mockResolvedValue([]);
+
+    let resolveFirst!: (entry: import('../../lib/tauriApi').RemoteBookEntry) => void;
+    mockedApi.syncDriveUploadBook.mockImplementationOnce((_bookId, onProgress) => {
+      onProgress?.(60);
+      return new Promise((resolve) => {
+        resolveFirst = resolve;
+      });
+    });
+
+    await act(async () => {
+      root!.render(<SyncAndBackupPanel />);
+    });
+    await act(async () => {
+      container!.querySelector<HTMLButtonElement>('[data-testid="sync-drive-list-books-btn"]')!.click();
+    });
+    await act(async () => {
+      container!.querySelector<HTMLButtonElement>('[data-testid="sync-drive-upload-missing-btn"]')!.click();
+    });
+
+    expect(mockedApi.syncDriveUploadBook).toHaveBeenCalledTimes(1);
+    expect(container!.querySelector<HTMLProgressElement>('[data-testid="drive-book-progress"]')?.value).toBe(60);
+    expect(container!.querySelector('[data-testid="drive-batch-progress"]')).not.toBeNull();
+    expect(container!.querySelector('[data-testid="drive-transfer-progress"]')?.textContent).toContain('1/2');
+
+    await act(async () => {
+      container!.querySelector<HTMLButtonElement>('[data-testid="sync-drive-batch-cancel-btn"]')!.click();
+    });
+    expect(container!.querySelector('[data-testid="drive-transfer-progress"]')?.textContent).toContain(
+      'Đang dừng sau khi hoàn tất cuốn hiện tại...',
+    );
+
+    await act(async () => {
+      resolveFirst({
+        driveFileId: 'drv-up-1',
+        name: 'Book_One.pdf',
+        sizeBytes: 2_000_000,
+        modifiedTime: '2026-12-10T07:00:00Z',
+        ashBookId: 'b-up-1',
+        ashSha256: 'a'.repeat(64),
+        localPresent: true,
+      });
+    });
+
+    expect(mockedApi.syncDriveUploadBook).toHaveBeenCalledTimes(1);
+    expect(container!.querySelector('[data-testid="drive-transfer-progress"]')).toBeNull();
+    expect(container!.textContent).toContain('Đã dừng tải lên theo yêu cầu (1/2 cuốn đã hoàn tất)');
+  });
+
+  it('batch_download_sequential_with_progress_single_post_sync_and_fail_stop', async () => {
+    const onDataChanged = vi.fn();
+    mockedApi.syncGetStatus.mockResolvedValue(
+      makeStatus({ syncStatus: 'ready', oauthConfigured: true, hasSealedToken: true }),
+    );
+    mockedApi.libraryListBooks.mockResolvedValue([]);
+    mockedApi.syncDriveListBooks.mockResolvedValue([
+      {
+        driveFileId: 'drv-1',
+        name: 'Book_1.pdf',
+        sizeBytes: 2_000_000,
+        modifiedTime: '2026-12-10T07:00:00Z',
+        ashBookId: 'b-1',
+        ashSha256: '1'.repeat(64),
+        localPresent: false,
+      },
+      {
+        driveFileId: 'drv-2',
+        name: 'Book_2.pdf',
+        sizeBytes: 2_000_000,
+        modifiedTime: '2026-12-10T07:00:00Z',
+        ashBookId: 'b-2',
+        ashSha256: '2'.repeat(64),
+        localPresent: false,
+      },
+      {
+        driveFileId: 'drv-3',
+        name: 'Book_3.pdf',
+        sizeBytes: 2_000_000,
+        modifiedTime: '2026-12-10T07:00:00Z',
+        ashBookId: 'b-3',
+        ashSha256: '3'.repeat(64),
+        localPresent: false,
+      },
+    ]);
+
+    let resolveFirst!: (res: import('../../lib/tauriApi').BookImportResult) => void;
+    mockedApi.syncDriveDownloadBook
+      .mockImplementationOnce((_id, onProgress) => {
+        onProgress?.(50);
+        return new Promise((resolve) => {
+          resolveFirst = resolve;
+        });
+      })
+      .mockRejectedValueOnce(new Error('Mất kết nối Drive'));
+
+    mockedApi.syncGoogleRunNow.mockResolvedValueOnce({
+      uploadedEvents: 0,
+      uploadedBlobs: 0,
+      pulledEnvelopes: 1,
+      syncedAtMs: 5000,
+      applyReport: {
+        envelopesProcessed: 1,
+        eventsApplied: 3,
+        eventsSkipped: 0,
+        eventsDeferred: 0,
+        blobsImported: 0,
+        fsrsCardsReplayed: 0,
+        sessionsImported: 0,
+      },
+    });
+
+    await act(async () => {
+      root!.render(<SyncAndBackupPanel onDataChanged={onDataChanged} />);
+    });
+    await act(async () => {
+      container!.querySelector<HTMLButtonElement>('[data-testid="sync-drive-list-books-btn"]')!.click();
+    });
+    await act(async () => {
+      container!.querySelector<HTMLButtonElement>('[data-testid="sync-drive-download-missing-btn"]')!.click();
+    });
+
+    expect(mockedApi.syncDriveDownloadBook).toHaveBeenCalledTimes(1);
+    expect(container!.querySelector<HTMLProgressElement>('[data-testid="drive-book-progress"]')?.value).toBe(50);
+    expect(mockedApi.syncGoogleRunNow).not.toHaveBeenCalled();
+
+    await act(async () => {
+      resolveFirst({
+        book: makeLocalBook('b-1', 'Book 1', '1'.repeat(64), 2_000_000),
+        deduplicated: false,
+      });
+    });
+
+    // Book 2 failed -> Book 3 never attempted, syncGoogleRunNow runs once for the 1 completed book
+    expect(mockedApi.syncDriveDownloadBook).toHaveBeenCalledTimes(2);
+    expect(mockedApi.syncGoogleRunNow).toHaveBeenCalledTimes(1);
+    expect(onDataChanged).toHaveBeenCalledTimes(1);
+    const alertText = container!.querySelector('[role="alert"]')?.textContent ?? '';
+    expect(alertText).toContain('Book_2.pdf');
+    expect(alertText).toContain('Mất kết nối Drive');
+    expect(alertText).toContain('1/3');
+  });
+
+  it('shows_synced_empty_state_when_no_books_missing', async () => {
+    mockedApi.syncGetStatus.mockResolvedValue(
+      makeStatus({ syncStatus: 'ready', oauthConfigured: true, hasSealedToken: true }),
+    );
+    mockedApi.libraryListBooks.mockResolvedValue([
+      makeLocalBook('b-ok', 'Miller 9e', '9'.repeat(64), 4_000_000),
+    ]);
+    mockedApi.syncDriveListBooks.mockResolvedValue([
+      {
+        driveFileId: 'drv-ok',
+        name: 'Miller_9e.pdf',
+        sizeBytes: 4_000_000,
+        modifiedTime: '2026-12-10T07:00:00Z',
+        ashBookId: 'b-ok',
+        ashSha256: '9'.repeat(64),
+        localPresent: true,
+      },
+    ]);
+
+    await act(async () => {
+      root!.render(<SyncAndBackupPanel />);
+    });
+    await act(async () => {
+      container!.querySelector<HTMLButtonElement>('[data-testid="sync-drive-list-books-btn"]')!.click();
+    });
+
+    expect(container!.querySelector('[data-testid="drive-books-synced-empty"]')?.textContent).toContain(
+      'đồng bộ đầy đủ',
+    );
+  });
+
+  it('renders_deferred_sources_list_and_preserves_legacy_fallback_when_empty', async () => {
+    mockedApi.syncGetStatus.mockResolvedValue(
+      makeStatus({ syncStatus: 'ready', oauthConfigured: true, hasSealedToken: true }),
+    );
+    mockedApi.syncGoogleRunNow.mockResolvedValueOnce({
+      uploadedEvents: 0,
+      uploadedBlobs: 0,
+      pulledEnvelopes: 1,
+      syncedAtMs: 5000,
+      applyReport: {
+        envelopesProcessed: 1,
+        eventsApplied: 1,
+        eventsSkipped: 0,
+        eventsDeferred: 6,
+        blobsImported: 0,
+        fsrsCardsReplayed: 0,
+        sessionsImported: 0,
+        deferredSources: [
+          { kind: 'book', key: 'sha1', label: 'Miller 9e', eventCount: 4 },
+          { kind: 'flashcard', key: 'blob1', label: 'Ảnh thẻ ghi nhớ (abcd1234)', eventCount: 2 },
+        ],
+      },
+    });
+
+    await act(async () => {
+      root!.render(<SyncAndBackupPanel />);
+    });
+    await act(async () => {
+      container!.querySelector<HTMLButtonElement>('[data-testid="sync-google-run-now-btn"]')!.click();
+    });
+
+    const deferredList = container!.querySelector('[data-testid="sync-deferred-sources"]')!;
+    expect(deferredList).not.toBeNull();
+    expect(deferredList.textContent).toContain('Miller 9e');
+    expect(deferredList.textContent).toContain('4 sự kiện');
+    expect(deferredList.textContent).toContain('Ảnh thẻ ghi nhớ (abcd1234)');
+    expect(deferredList.textContent).toContain('2 sự kiện');
+    expect(container!.textContent).not.toContain('GMHS .zip');
+
+    // Legacy fallback when deferredSources is empty
+    mockedApi.syncImportLocalZip.mockResolvedValueOnce({
+      envelopesProcessed: 1,
+      eventsApplied: 0,
+      eventsSkipped: 0,
+      eventsDeferred: 2,
+      blobsImported: 0,
+      fsrsCardsReplayed: 0,
+      sessionsImported: 0,
+      deferredSources: [],
+    });
+    await openSection('zip');
+    await act(async () => {
+      container!.querySelector<HTMLButtonElement>('[data-testid="sync-import-local-btn"]')!.click();
+    });
+    expect(container!.querySelector('[data-testid="sync-apply-report"]')?.textContent).toMatch(
+      /GMHS \.zip.*6 PDF.*đồng bộ lại/,
+    );
+  });
+
+  it('batch_download_safe_cancel_during_book_1_of_3_runs_single_sync_and_keeps_remaining_books', async () => {
+    const onDataChanged = vi.fn();
+    mockedApi.syncGetStatus.mockResolvedValue(
+      makeStatus({ syncStatus: 'ready', oauthConfigured: true, hasSealedToken: true }),
+    );
+    const remoteList: import('../../lib/tauriApi').RemoteBookEntry[] = [
+      {
+        driveFileId: 'drv-c1',
+        name: 'Book_1.pdf',
+        sizeBytes: 1_000_000,
+        modifiedTime: '2026-12-10T07:00:00Z',
+        ashBookId: 'bc-1',
+        ashSha256: '1'.repeat(64),
+        localPresent: false,
+      },
+      {
+        driveFileId: 'drv-c2',
+        name: 'Book_2.pdf',
+        sizeBytes: 1_000_000,
+        modifiedTime: '2026-12-10T07:00:00Z',
+        ashBookId: 'bc-2',
+        ashSha256: '2'.repeat(64),
+        localPresent: false,
+      },
+      {
+        driveFileId: 'drv-c3',
+        name: 'Book_3.pdf',
+        sizeBytes: 1_000_000,
+        modifiedTime: '2026-12-10T07:00:00Z',
+        ashBookId: 'bc-3',
+        ashSha256: '3'.repeat(64),
+        localPresent: false,
+      },
+    ];
+    mockedApi.libraryListBooks
+      .mockResolvedValueOnce([])
+      .mockResolvedValue([makeLocalBook('bc-1', 'Book 1', '1'.repeat(64), 1_000_000)]);
+    mockedApi.syncDriveListBooks.mockResolvedValue(remoteList);
+
+    let resolveFirst!: (res: import('../../lib/tauriApi').BookImportResult) => void;
+    mockedApi.syncDriveDownloadBook.mockImplementationOnce((_id, onProgress) => {
+      onProgress?.(40);
+      return new Promise((resolve) => {
+        resolveFirst = resolve;
+      });
+    });
+    mockedApi.syncGoogleRunNow.mockResolvedValueOnce({
+      uploadedEvents: 0,
+      uploadedBlobs: 0,
+      pulledEnvelopes: 1,
+      syncedAtMs: 5000,
+      applyReport: {
+        envelopesProcessed: 1,
+        eventsApplied: 2,
+        eventsSkipped: 0,
+        eventsDeferred: 0,
+        blobsImported: 0,
+        fsrsCardsReplayed: 0,
+        sessionsImported: 0,
+      },
+    });
+
+    await act(async () => {
+      root!.render(<SyncAndBackupPanel onDataChanged={onDataChanged} />);
+    });
+    await act(async () => {
+      container!.querySelector<HTMLButtonElement>('[data-testid="sync-drive-list-books-btn"]')!.click();
+    });
+    await act(async () => {
+      container!.querySelector<HTMLButtonElement>('[data-testid="sync-drive-download-missing-btn"]')!.click();
+    });
+    await act(async () => {
+      container!.querySelector<HTMLButtonElement>('[data-testid="sync-drive-batch-cancel-btn"]')!.click();
+    });
+
+    await act(async () => {
+      resolveFirst({
+        book: makeLocalBook('bc-1', 'Book 1', '1'.repeat(64), 1_000_000),
+        deduplicated: false,
+      });
+    });
+
+    expect(mockedApi.syncDriveDownloadBook).toHaveBeenCalledTimes(1);
+    expect(mockedApi.syncGoogleRunNow).toHaveBeenCalledTimes(1);
+    expect(container!.querySelector('[role="alert"]')).toBeNull();
+    expect(container!.textContent).toContain('Đã dừng tải về theo yêu cầu (1/3 cuốn đã tải xong)');
+    const missingLocally = container!.querySelector('[data-testid="drive-missing-locally"]')!;
+    expect(missingLocally.textContent).not.toContain('Book_1.pdf');
+    expect(missingLocally.textContent).toContain('Book_2.pdf');
+    expect(missingLocally.textContent).toContain('Book_3.pdf');
+  });
+
+  it('batch_upload_book_2_of_3_failure_stops_before_book_3_and_names_book_2', async () => {
+    mockedApi.syncGetStatus.mockResolvedValue(
+      makeStatus({ syncStatus: 'ready', oauthConfigured: true, hasSealedToken: true }),
+    );
+    mockedApi.libraryListBooks.mockResolvedValue([
+      makeLocalBook('bu-1', 'Upload One', 'a'.repeat(64), 1_000_000),
+      makeLocalBook('bu-2', 'Upload Two', 'b'.repeat(64), 1_000_000),
+      makeLocalBook('bu-3', 'Upload Three', 'c'.repeat(64), 1_000_000),
+    ]);
+    mockedApi.syncDriveListBooks.mockResolvedValue([]);
+
+    mockedApi.syncDriveUploadBook
+      .mockResolvedValueOnce({
+        driveFileId: 'drv-u1',
+        name: 'Upload_One.pdf',
+        sizeBytes: 1_000_000,
+        modifiedTime: '2026-12-10T07:00:00Z',
+        ashBookId: 'bu-1',
+        ashSha256: 'a'.repeat(64),
+        localPresent: true,
+      })
+      .mockRejectedValueOnce(new Error('HTTP 503 Drive busy'));
+
+    await act(async () => {
+      root!.render(<SyncAndBackupPanel />);
+    });
+    await act(async () => {
+      container!.querySelector<HTMLButtonElement>('[data-testid="sync-drive-list-books-btn"]')!.click();
+    });
+    await act(async () => {
+      container!.querySelector<HTMLButtonElement>('[data-testid="sync-drive-upload-missing-btn"]')!.click();
+    });
+
+    expect(mockedApi.syncDriveUploadBook).toHaveBeenCalledTimes(2);
+    expect(mockedApi.syncGoogleRunNow).not.toHaveBeenCalled();
+    const alertText = container!.querySelector('[role="alert"]')?.textContent ?? '';
+    expect(alertText).toContain('Upload Two');
+    expect(alertText).toContain('HTTP 503 Drive busy');
+    expect(alertText).toContain('1/3');
+  });
+
+  it('batch_download_book_1_failure_skips_post_sync', async () => {
+    mockedApi.syncGetStatus.mockResolvedValue(
+      makeStatus({ syncStatus: 'ready', oauthConfigured: true, hasSealedToken: true }),
+    );
+    mockedApi.libraryListBooks.mockResolvedValue([]);
+    mockedApi.syncDriveListBooks.mockResolvedValue([
+      {
+        driveFileId: 'drv-f1',
+        name: 'Fail_First.pdf',
+        sizeBytes: 1_000_000,
+        modifiedTime: '2026-12-10T07:00:00Z',
+        ashBookId: 'bf-1',
+        ashSha256: '1'.repeat(64),
+        localPresent: false,
+      },
+      {
+        driveFileId: 'drv-f2',
+        name: 'Never_Started.pdf',
+        sizeBytes: 1_000_000,
+        modifiedTime: '2026-12-10T07:00:00Z',
+        ashBookId: 'bf-2',
+        ashSha256: '2'.repeat(64),
+        localPresent: false,
+      },
+    ]);
+    mockedApi.syncDriveDownloadBook.mockRejectedValueOnce(new Error('SHA-256 mismatch'));
+
+    await act(async () => {
+      root!.render(<SyncAndBackupPanel />);
+    });
+    await act(async () => {
+      container!.querySelector<HTMLButtonElement>('[data-testid="sync-drive-list-books-btn"]')!.click();
+    });
+    await act(async () => {
+      container!.querySelector<HTMLButtonElement>('[data-testid="sync-drive-download-missing-btn"]')!.click();
+    });
+
+    expect(mockedApi.syncDriveDownloadBook).toHaveBeenCalledTimes(1);
+    expect(mockedApi.syncGoogleRunNow).not.toHaveBeenCalled();
+    const alertText = container!.querySelector('[role="alert"]')?.textContent ?? '';
+    expect(alertText).toContain('Fail_First.pdf');
+    expect(alertText).toContain('0/2');
+  });
 });

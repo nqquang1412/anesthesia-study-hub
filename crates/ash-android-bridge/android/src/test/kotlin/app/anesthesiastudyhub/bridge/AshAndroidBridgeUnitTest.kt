@@ -276,4 +276,16 @@ class AshAndroidBridgeUnitTest {
             assertEquals(null, SafValidators.sanitizeDisplayName(blank))
         }
     }
+
+    @Test
+    fun googleAuthPlugin_downloadProgressThrottleEmitsAt256KiBAndCompletion() {
+        assertFalse(AshGoogleAuthPlugin.shouldEmitDownloadProgress(0L, 0L, false))
+        assertFalse(AshGoogleAuthPlugin.shouldEmitDownloadProgress(0L, 0L, true))
+        assertFalse(AshGoogleAuthPlugin.shouldEmitDownloadProgress(64L * 1024L, 0L, false))
+        assertTrue(AshGoogleAuthPlugin.shouldEmitDownloadProgress(64L * 1024L, 0L, true))
+        assertFalse(AshGoogleAuthPlugin.shouldEmitDownloadProgress(262_143L, 0L, false))
+        assertTrue(AshGoogleAuthPlugin.shouldEmitDownloadProgress(262_144L, 0L, false))
+        assertFalse(AshGoogleAuthPlugin.shouldEmitDownloadProgress(262_144L, 262_144L, true))
+        assertTrue(AshGoogleAuthPlugin.shouldEmitDownloadProgress(300_000L, 262_144L, true))
+    }
 }

@@ -236,6 +236,53 @@ export function LibraryView({
       });
   }, []);
 
+  const applyBatchImportResult = async (batch: {
+    imported: Array<{ book: LibraryBook; deduplicated: boolean }>;
+    deduplicated: Array<{ book: LibraryBook; deduplicated: boolean }>;
+    failed: Array<{ displayName: string | null; reason: string }>;
+  }) => {
+    const allSuccess = [...batch.imported, ...batch.deduplicated];
+    if (allSuccess.length > 0) {
+      await loadBooks(allSuccess[0].book.id);
+      if (unmountedRef.current) {
+        return;
+      }
+      const syncSt = await Promise.resolve(ashApi.syncGetStatus?.()).catch(() => null);
+      if (!unmountedRef.current && syncSt?.syncStatus === 'ready' && syncSt.hasSealedToken) {
+        setShowPostImportSync(true);
+      }
+    }
+
+    if (allSuccess.length === 1 && batch.failed.length === 0) {
+      const single = allSuccess[0];
+      setShelfReturn(null);
+      setSelectedBookId(single.book.id);
+      setReaderJumpPage(null);
+      setActiveHighlightId(null);
+      setStatusMessage(
+        single.deduplicated
+          ? `Sách đã tồn tại trong tủ sách: ${single.book.title}`
+          : `Đã nhập sách: ${single.book.title}`,
+      );
+      setMobileDrawerOpen(false);
+      setViewMode('reader');
+    } else {
+      const summaryParts: string[] = [`Đã nhập ${batch.imported.length} sách`];
+      if (batch.deduplicated.length > 0) {
+        summaryParts.push(`${batch.deduplicated.length} trùng lặp (SHA-256)`);
+      }
+      if (batch.failed.length > 0) {
+        summaryParts.push(`${batch.failed.length} lỗi`);
+      }
+      const firstFail = batch.failed[0];
+      const detailSuffix = firstFail
+        ? ` (${firstFail.displayName ? `${firstFail.displayName}: ` : ''}${firstFail.reason})`
+        : '';
+      setStatusMessage(`${summaryParts.join(' · ')}${detailSuffix}`);
+      setViewMode('shelf');
+    }
+  };
+
   const handleImportPdf = async () => {
     if (isImporting) {
       return;
@@ -259,69 +306,19 @@ export function LibraryView({
         if (unmountedRef.current || !batch) {
           return;
         }
-        const allSuccess = [...batch.imported, ...batch.deduplicated];
-        if (allSuccess.length > 0) {
-          await loadBooks(allSuccess[0].book.id);
-          if (unmountedRef.current) {
-            return;
-          }
-          const syncSt = await Promise.resolve(ashApi.syncGetStatus?.()).catch(() => null);
-          if (!unmountedRef.current && syncSt?.syncStatus === 'ready' && syncSt.hasSealedToken) {
-            setShowPostImportSync(true);
-          }
-        }
-
-        if (allSuccess.length === 1 && batch.failed.length === 0) {
-          const single = allSuccess[0];
-          setShelfReturn(null);
-          setSelectedBookId(single.book.id);
-          setReaderJumpPage(null);
-          setActiveHighlightId(null);
-          setStatusMessage(
-            single.deduplicated
-              ? `Sách đã tồn tại trong tủ sách: ${single.book.title}`
-              : `Đã nhập sách: ${single.book.title}`,
-          );
-          setMobileDrawerOpen(false);
-          setViewMode('reader');
-        } else {
-          const summaryParts: string[] = [`Đã nhập ${batch.imported.length} sách`];
-          if (batch.deduplicated.length > 0) {
-            summaryParts.push(`${batch.deduplicated.length} trùng lặp`);
-          }
-          if (batch.failed.length > 0) {
-            summaryParts.push(`${batch.failed.length} lỗi`);
-          }
-          const firstFail = batch.failed[0];
-          const detailSuffix = firstFail
-            ? ` (${firstFail.displayName ? `${firstFail.displayName}: ` : ''}${firstFail.reason})`
-            : '';
-          setStatusMessage(`${summaryParts.join(' · ')}${detailSuffix}`);
-          setViewMode('shelf');
-        }
+        await applyBatchImportResult(batch);
         return;
       }
 
-      const pickedPath = await ashApi.libraryPickPdfFile();
-      if (!pickedPath) {
+      const pickedPaths = await ashApi.libraryPickPdfFiles();
+      if (unmountedRef.current || !pickedPaths || pickedPaths.length === 0) {
         return;
       }
-      const result = await ashApi.libraryImportPdfPath(pickedPath);
-      if (unmountedRef.current || !result) {
+      const batch = await ashApi.libraryImportPdfPaths(pickedPaths);
+      if (unmountedRef.current || !batch) {
         return;
       }
-      await loadBooks(result.book.id);
-      setShelfReturn(null);
-      setSelectedBookId(result.book.id);
-      setReaderJumpPage(null);
-      setActiveHighlightId(null);
-      setStatusMessage(
-        result.deduplicated
-          ? `Sách đã tồn tại trong tủ sách: ${result.book.title}`
-          : `Đã nhập sách: ${result.book.title}`,
-      );
-      setMobileDrawerOpen(false);
-      setViewMode('reader');
+      await applyBatchImportResult(batch);
     } catch (err) {
       if (!unmountedRef.current) {
         setErrorMessage(String(err));

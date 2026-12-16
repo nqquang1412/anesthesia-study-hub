@@ -102,6 +102,15 @@ pub struct SyncArchiveManifest {
     pub files: Vec<SyncArchiveManifestFile>,
 }
 
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct DeferredSyncSourceDto {
+    pub kind: String,
+    pub key: String,
+    pub label: String,
+    pub event_count: usize,
+}
+
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct SyncApplyReport {
@@ -112,6 +121,8 @@ pub struct SyncApplyReport {
     pub blobs_imported: usize,
     pub fsrs_cards_replayed: usize,
     pub sessions_imported: usize,
+    #[serde(default)]
+    pub deferred_sources: Vec<DeferredSyncSourceDto>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]

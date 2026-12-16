@@ -1,4 +1,4 @@
-use std::collections::{BTreeSet, HashMap, HashSet};
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 
 use ash_core::db::{
     TOMBSTONE_TTL_MS, canonical_json_and_sha256, ensure_sync_device_state, fts, sha256_hex_bytes,
@@ -24,14 +24,157 @@ use serde_json::Value;
 
 use crate::SyncError;
 use crate::model::{
-    SYNC_FORMAT_V1, SYNC_SCHEMA_VERSION, SyncApplyReport, SyncEnvelope, SyncEventRecord,
-    ensure_event_has_no_forbidden_payload,
+    DeferredSyncSourceDto, SYNC_FORMAT_V1, SYNC_SCHEMA_VERSION, SyncApplyReport, SyncEnvelope,
+    SyncEventRecord, ensure_event_has_no_forbidden_payload,
 };
+
+struct DeferredInfo {
+    kind: &'static str,
+    key: String,
+    label: String,
+}
 
 enum ApplyOutcome {
     Applied,
     Skipped,
-    Deferred,
+    Deferred(DeferredInfo),
+}
+
+fn short_prefix(raw: &str) -> String {
+    raw.trim().chars().take(8).collect()
+}
+
+fn is_fallback_deferred_label(label: &str) -> bool {
+    let trimmed = label.trim();
+    trimmed.is_empty()
+        || trimmed.starts_with("Sách PDF (")
+        || trimmed.starts_with("Ảnh thẻ ghi nhớ (")
+        || trimmed.starts_with("Thẻ ghi nhớ (")
+        || trimmed.starts_with("Lịch sử ôn tập gốc (")
+}
+
+fn record_deferred_source(
+    map: &mut BTreeMap<(String, String), DeferredSyncSourceDto>,
+    kind: &str,
+    key: String,
+    label: String,
+) {
+    let clean_key = if key.trim().is_empty() {
+        "unknown".to_string()
+    } else {
+        key
+    };
+    let map_key = (kind.to_string(), clean_key.clone());
+    match map.get_mut(&map_key) {
+        Some(existing) => {
+            existing.event_count += 1;
+            if is_fallback_deferred_label(&existing.label) && !is_fallback_deferred_label(&label) {
+                existing.label = label;
+            }
+        }
+        None => {
+            map.insert(
+                map_key,
+                DeferredSyncSourceDto {
+                    kind: kind.to_string(),
+                    key: clean_key,
+                    label,
+                    event_count: 1,
+                },
+            );
+        }
+    }
+}
+
+pub fn merge_apply_report(dst: &mut SyncApplyReport, src: &SyncApplyReport) {
+    dst.envelopes_processed += src.envelopes_processed;
+    dst.events_applied += src.events_applied;
+    dst.events_skipped += src.events_skipped;
+    dst.events_deferred += src.events_deferred;
+    dst.blobs_imported += src.blobs_imported;
+    dst.fsrs_cards_replayed += src.fsrs_cards_replayed;
+    dst.sessions_imported += src.sessions_imported;
+
+    if src.deferred_sources.is_empty() {
+        return;
+    }
+
+    let mut merged: BTreeMap<(String, String), DeferredSyncSourceDto> = BTreeMap::new();
+    for existing in dst.deferred_sources.drain(..) {
+        merged.insert((existing.kind.clone(), existing.key.clone()), existing);
+    }
+    for item in &src.deferred_sources {
+        let map_key = (item.kind.clone(), item.key.clone());
+        match merged.get_mut(&map_key) {
+            Some(existing) => {
+                existing.event_count += item.event_count;
+                if is_fallback_deferred_label(&existing.label)
+                    && !is_fallback_deferred_label(&item.label)
+                {
+                    existing.label = item.label.clone();
+                }
+            }
+            None => {
+                merged.insert(map_key, item.clone());
+            }
+        }
+    }
+    dst.deferred_sources = merged.into_values().collect();
+}
+
+fn deferred_book_info(
+    book_id: &str,
+    file_sha256: &str,
+    explicit_title: Option<&str>,
+    book_title_by_sha: &HashMap<String, String>,
+    book_title_by_id: &HashMap<String, String>,
+) -> DeferredInfo {
+    let sha_clean = file_sha256.trim().to_ascii_lowercase();
+    let id_clean = book_id.trim();
+    let key = if !sha_clean.is_empty() {
+        sha_clean.clone()
+    } else {
+        id_clean.to_string()
+    };
+    let label = explicit_title
+        .map(|t| fts::normalize_vietnamese_nfc(t.trim()))
+        .filter(|t| !t.is_empty())
+        .or_else(|| {
+            if !sha_clean.is_empty() {
+                book_title_by_sha.get(&sha_clean).cloned()
+            } else {
+                None
+            }
+        })
+        .or_else(|| {
+            if !id_clean.is_empty() {
+                book_title_by_id.get(id_clean).cloned()
+            } else {
+                None
+            }
+        })
+        .unwrap_or_else(|| format!("Sách PDF ({})", short_prefix(&key)));
+    DeferredInfo {
+        kind: "book",
+        key,
+        label,
+    }
+}
+
+fn deferred_qbank_info(key: &QuestionLookupKey) -> DeferredInfo {
+    let composite = format!(
+        "{}:{}:{}",
+        key.provider_key, key.catalog_external_id, key.external_id
+    );
+    let label = format!(
+        "Gói câu hỏi {} / {} (câu {})",
+        key.provider_key, key.catalog_external_id, key.external_id
+    );
+    DeferredInfo {
+        kind: "qbank",
+        key: composite,
+        label,
+    }
 }
 
 #[derive(Debug, Deserialize)]
@@ -345,9 +488,30 @@ where
         })
         .collect();
 
+    let mut book_title_by_sha: HashMap<String, String> = HashMap::new();
+    let mut book_title_by_id: HashMap<String, String> = HashMap::new();
+    for event in &envelope.events {
+        if event.event_type == "book_metadata"
+            && let Ok(meta) = serde_json::from_value::<BookMetadataPayload>(event.payload.clone())
+        {
+            let clean_title = fts::normalize_vietnamese_nfc(meta.title.trim());
+            if !clean_title.is_empty() {
+                let sha = meta.file_sha256.trim().to_ascii_lowercase();
+                if !sha.is_empty() {
+                    book_title_by_sha.insert(sha, clean_title.clone());
+                }
+                let bid = meta.book_id.trim().to_string();
+                if !bid.is_empty() {
+                    book_title_by_id.insert(bid, clean_title);
+                }
+            }
+        }
+    }
+
     let ordered_indices = topological_sort_events(&envelope.events);
     let tx = conn.transaction_with_behavior(TransactionBehavior::Immediate)?;
     let mut replay_card_ids: BTreeSet<String> = BTreeSet::new();
+    let mut deferred_map: BTreeMap<(String, String), DeferredSyncSourceDto> = BTreeMap::new();
 
     for idx in ordered_indices {
         let event = &envelope.events[idx];
@@ -365,12 +529,18 @@ where
             continue;
         }
 
-        if event
+        let missing_for_event: BTreeSet<String> = event
             .required_blob_sha256s
             .iter()
-            .any(|s| missing_blobs.contains(&s.trim().to_ascii_lowercase()))
-        {
+            .map(|s| s.trim().to_ascii_lowercase())
+            .filter(|s| !s.is_empty() && missing_blobs.contains(s))
+            .collect();
+        if !missing_for_event.is_empty() {
             report.events_deferred += 1;
+            for sha in missing_for_event {
+                let label = format!("Ảnh thẻ ghi nhớ ({})", short_prefix(&sha));
+                record_deferred_source(&mut deferred_map, "flashcard", sha, label);
+            }
             continue;
         }
 
@@ -380,13 +550,16 @@ where
             event,
             now_ms,
             &envelope_parent_by_log_id,
+            &book_title_by_sha,
+            &book_title_by_id,
             &mut replay_card_ids,
             &mut report,
         )?;
 
         match outcome {
-            ApplyOutcome::Deferred => {
+            ApplyOutcome::Deferred(info) => {
                 report.events_deferred += 1;
+                record_deferred_source(&mut deferred_map, info.kind, info.key, info.label);
             }
             ApplyOutcome::Skipped => {
                 record_applied_event(&tx, &envelope.source_device_id, event, now_ms)?;
@@ -398,6 +571,8 @@ where
             }
         }
     }
+
+    report.deferred_sources = deferred_map.into_values().collect();
 
     for card_id in &replay_card_ids {
         let max_log_ts: i64 = tx.query_row(
@@ -551,12 +726,15 @@ fn set_srs_card_suspended_no_outbox_in_tx(
     Ok(())
 }
 
+#[allow(clippy::too_many_arguments)]
 fn apply_single_event(
     tx: &Connection,
     source_device_id: &str,
     event: &SyncEventRecord,
     now_ms: i64,
     envelope_parent_by_log_id: &HashMap<String, Option<String>>,
+    book_title_by_sha: &HashMap<String, String>,
+    book_title_by_id: &HashMap<String, String>,
     replay_card_ids: &mut BTreeSet<String>,
     report: &mut SyncApplyReport,
 ) -> Result<ApplyOutcome, SyncError> {
@@ -565,11 +743,19 @@ fn apply_single_event(
         "deck_tombstone" => apply_deck_tombstone(tx, &event.payload, now_ms),
         "flashcard_upsert" => apply_flashcard_upsert(tx, &event.payload),
         "flashcard_tombstone" => apply_flashcard_tombstone(tx, &event.payload, now_ms),
-        "book_metadata" => apply_book_metadata(tx, &event.payload),
-        "reading_position" => apply_reading_position(tx, &event.payload),
-        "bookmark_upsert" => apply_bookmark_upsert(tx, &event.payload, now_ms),
+        "book_metadata" => {
+            apply_book_metadata(tx, &event.payload, book_title_by_sha, book_title_by_id)
+        }
+        "reading_position" => {
+            apply_reading_position(tx, &event.payload, book_title_by_sha, book_title_by_id)
+        }
+        "bookmark_upsert" => {
+            apply_bookmark_upsert(tx, &event.payload, now_ms, book_title_by_sha, book_title_by_id)
+        }
         "bookmark_tombstone" => apply_bookmark_tombstone(tx, &event.payload, now_ms),
-        "highlight_upsert" => apply_highlight_upsert(tx, &event.payload, now_ms),
+        "highlight_upsert" => {
+            apply_highlight_upsert(tx, &event.payload, now_ms, book_title_by_sha, book_title_by_id)
+        }
         "highlight_tombstone" => apply_highlight_tombstone(tx, &event.payload, now_ms),
         "session_completed" => apply_session_completed(tx, &event.payload, report),
         "review_log" => apply_review_log(
@@ -1006,10 +1192,21 @@ fn resolve_local_book_id(
     Ok(by_sha.map(|(id, title, pc)| (id, title, u32::try_from(pc.max(1)).unwrap_or(1))))
 }
 
-fn apply_book_metadata(tx: &Connection, payload_val: &Value) -> Result<ApplyOutcome, SyncError> {
+fn apply_book_metadata(
+    tx: &Connection,
+    payload_val: &Value,
+    book_title_by_sha: &HashMap<String, String>,
+    book_title_by_id: &HashMap<String, String>,
+) -> Result<ApplyOutcome, SyncError> {
     let p: BookMetadataPayload = serde_json::from_value(payload_val.clone())?;
     let Some((local_book_id, _, _)) = resolve_local_book_id(tx, &p.book_id, &p.file_sha256)? else {
-        return Ok(ApplyOutcome::Deferred);
+        return Ok(ApplyOutcome::Deferred(deferred_book_info(
+            &p.book_id,
+            &p.file_sha256,
+            Some(&p.title),
+            book_title_by_sha,
+            book_title_by_id,
+        )));
     };
 
     let existing_updated: i64 = tx.query_row(
@@ -1049,12 +1246,23 @@ fn apply_book_metadata(tx: &Connection, payload_val: &Value) -> Result<ApplyOutc
     Ok(ApplyOutcome::Applied)
 }
 
-fn apply_reading_position(tx: &Connection, payload_val: &Value) -> Result<ApplyOutcome, SyncError> {
+fn apply_reading_position(
+    tx: &Connection,
+    payload_val: &Value,
+    book_title_by_sha: &HashMap<String, String>,
+    book_title_by_id: &HashMap<String, String>,
+) -> Result<ApplyOutcome, SyncError> {
     let p: ReadingPositionPayload = serde_json::from_value(payload_val.clone())?;
     let Some((local_book_id, _, page_count)) =
         resolve_local_book_id(tx, &p.book_id, &p.book_file_sha256)?
     else {
-        return Ok(ApplyOutcome::Deferred);
+        return Ok(ApplyOutcome::Deferred(deferred_book_info(
+            &p.book_id,
+            &p.book_file_sha256,
+            None,
+            book_title_by_sha,
+            book_title_by_id,
+        )));
     };
 
     let existing_updated: Option<i64> = tx
@@ -1102,6 +1310,8 @@ fn apply_bookmark_upsert(
     tx: &Connection,
     payload_val: &Value,
     _now_ms: i64,
+    book_title_by_sha: &HashMap<String, String>,
+    book_title_by_id: &HashMap<String, String>,
 ) -> Result<ApplyOutcome, SyncError> {
     let p: BookmarkUpsertPayload = serde_json::from_value(payload_val.clone())?;
     let tomb_to_clear = if let Some(tomb_ms) = tombstone_deleted_at(tx, "library_bookmark", &p.id)? {
@@ -1116,7 +1326,13 @@ fn apply_bookmark_upsert(
     let Some((local_book_id, book_title, page_count)) =
         resolve_local_book_id(tx, &p.book_id, &p.book_file_sha256)?
     else {
-        return Ok(ApplyOutcome::Deferred);
+        return Ok(ApplyOutcome::Deferred(deferred_book_info(
+            &p.book_id,
+            &p.book_file_sha256,
+            None,
+            book_title_by_sha,
+            book_title_by_id,
+        )));
     };
 
     if tomb_to_clear {
@@ -1222,6 +1438,8 @@ fn apply_highlight_upsert(
     tx: &Connection,
     payload_val: &Value,
     _now_ms: i64,
+    book_title_by_sha: &HashMap<String, String>,
+    book_title_by_id: &HashMap<String, String>,
 ) -> Result<ApplyOutcome, SyncError> {
     let p: HighlightUpsertPayload = serde_json::from_value(payload_val.clone())?;
     let tomb_to_clear = if let Some(tomb_ms) = tombstone_deleted_at(tx, "library_highlight", &p.id)? {
@@ -1236,7 +1454,13 @@ fn apply_highlight_upsert(
     let Some((local_book_id, book_title, page_count)) =
         resolve_local_book_id(tx, &p.book_id, &p.book_file_sha256)?
     else {
-        return Ok(ApplyOutcome::Deferred);
+        return Ok(ApplyOutcome::Deferred(deferred_book_info(
+            &p.book_id,
+            &p.book_file_sha256,
+            None,
+            book_title_by_sha,
+            book_title_by_id,
+        )));
     };
 
     if tomb_to_clear {
@@ -1416,17 +1640,15 @@ fn apply_session_completed(
 
     let mut resolved = Vec::with_capacity(p.items.len());
     for item in &p.items {
-        let Some((question_id, revision_id)) = resolve_question_id_and_revision(
-            tx,
-            &QuestionLookupKey {
-                provider_key: item.provider_key.clone(),
-                catalog_external_id: item.catalog_external_id.clone(),
-                external_id: item.question_external_id.clone(),
-                revision_presentation_sha256: Some(item.revision_presentation_sha256.clone()),
-            },
-        )?
+        let lookup_key = QuestionLookupKey {
+            provider_key: item.provider_key.clone(),
+            catalog_external_id: item.catalog_external_id.clone(),
+            external_id: item.question_external_id.clone(),
+            revision_presentation_sha256: Some(item.revision_presentation_sha256.clone()),
+        };
+        let Some((question_id, revision_id)) = resolve_question_id_and_revision(tx, &lookup_key)?
         else {
-            return Ok(ApplyOutcome::Deferred);
+            return Ok(ApplyOutcome::Deferred(deferred_qbank_info(&lookup_key)));
         };
 
         let (case_rev_id, case_step_ordinal, correct_opt): (Option<i64>, Option<i32>, i32) = tx
@@ -1694,7 +1916,11 @@ fn apply_review_log(
                 p.card_created_ms.min(p.review_epoch_ms),
             )?
             else {
-                return Ok(ApplyOutcome::Deferred);
+                return Ok(ApplyOutcome::Deferred(DeferredInfo {
+                    kind: "flashcard",
+                    key: fc_id.to_string(),
+                    label: format!("Thẻ ghi nhớ ({})", short_prefix(fc_id)),
+                }));
             };
             cid
         }
@@ -1705,7 +1931,7 @@ fn apply_review_log(
                 ));
             };
             let Some((question_id, rev_id)) = resolve_question_id_and_revision(tx, q_key)? else {
-                return Ok(ApplyOutcome::Deferred);
+                return Ok(ApplyOutcome::Deferred(deferred_qbank_info(q_key)));
             };
             let card = ensure_qbank_srs_card(
                 tx,
@@ -1744,12 +1970,22 @@ fn apply_review_log(
                 {
                     anchor_id = next_parent.clone();
                 } else {
-                    return Ok(ApplyOutcome::Deferred);
+                    return Ok(ApplyOutcome::Deferred(DeferredInfo {
+                        kind: "reviewParent",
+                        key: anchor_id.clone(),
+                        label: format!("Lịch sử ôn tập gốc ({})", short_prefix(&anchor_id)),
+                    }));
                 }
             }
             match resolve_supersedes_target_in_tx(tx, &anchor_id, p.created_ms, &p.id)? {
                 SupersedesResolution::Target(target) => Some(target),
-                SupersedesResolution::MissingParent => return Ok(ApplyOutcome::Deferred),
+                SupersedesResolution::MissingParent => {
+                    return Ok(ApplyOutcome::Deferred(DeferredInfo {
+                        kind: "reviewParent",
+                        key: anchor_id.clone(),
+                        label: format!("Lịch sử ôn tập gốc ({})", short_prefix(&anchor_id)),
+                    }));
+                }
                 SupersedesResolution::LostTie => return Ok(ApplyOutcome::Skipped),
             }
         }
@@ -1848,7 +2084,11 @@ fn apply_card_suspended(tx: &Connection, payload_val: &Value) -> Result<ApplyOut
                 )
                 .optional()?;
             if fc_exists.is_none() {
-                return Ok(ApplyOutcome::Deferred);
+                return Ok(ApplyOutcome::Deferred(DeferredInfo {
+                    kind: "flashcard",
+                    key: fc_id.to_string(),
+                    label: format!("Thẻ ghi nhớ ({})", short_prefix(fc_id)),
+                }));
             }
             (
                 flashcard_card_id(fc_id),
@@ -1862,7 +2102,7 @@ fn apply_card_suspended(tx: &Connection, payload_val: &Value) -> Result<ApplyOut
                 ));
             };
             let Some((question_id, revision_id)) = resolve_question_id_and_revision(tx, q_key)? else {
-                return Ok(ApplyOutcome::Deferred);
+                return Ok(ApplyOutcome::Deferred(deferred_qbank_info(q_key)));
             };
             let source_id: i64 = tx.query_row(
                 "SELECT source_id FROM questions WHERE id = ?1",
@@ -1896,7 +2136,11 @@ fn apply_card_suspended(tx: &Connection, payload_val: &Value) -> Result<ApplyOut
         match target {
             SuspendTarget::Flashcard(fc_id) => {
                 if ensure_flashcard_srs_card_including_deleted(tx, &fc_id, p.updated_ms)?.is_none() {
-                    return Ok(ApplyOutcome::Deferred);
+                    return Ok(ApplyOutcome::Deferred(DeferredInfo {
+                        kind: "flashcard",
+                        key: fc_id.clone(),
+                        label: format!("Thẻ ghi nhớ ({})", short_prefix(&fc_id)),
+                    }));
                 }
             }
             SuspendTarget::QBank {

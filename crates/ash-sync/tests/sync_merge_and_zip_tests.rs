@@ -1578,3 +1578,383 @@ fn raw_import_on_second_device_does_not_overwrite_curated_book_metadata_and_appl
     assert_eq!(book_a_after.citation_aliases, vec!["Miller 9e".to_string()]);
     assert_eq!(book_a_after.page_label_offset, 18);
 }
+
+#[test]
+fn apply_sync_envelope_reports_detailed_deferred_sources_and_legacy_json_compat() {
+    use ash_sync::{DeferredSyncSourceDto, SyncApplyReport, merge_apply_report};
+
+    // Legacy SyncApplyReport JSON without `deferredSources` deserializes cleanly.
+    let legacy: SyncApplyReport = serde_json::from_str(
+        r#"{"envelopesProcessed":1,"eventsApplied":0,"eventsSkipped":0,"eventsDeferred":2,"blobsImported":0,"fsrsCardsReplayed":0,"sessionsImported":0}"#,
+    )
+    .unwrap();
+    assert!(legacy.deferred_sources.is_empty());
+
+    let now = 1_700_000_000_000i64;
+    let mut dev = TestDevice::new(now);
+
+    let missing_blob_sha = "b".repeat(64);
+    let missing_book_sha = "c".repeat(64);
+    let missing_book_id = Uuid::new_v4().to_string();
+    let missing_fc_id = Uuid::new_v4().to_string();
+
+    let fc_payload = json!({
+        "id": Uuid::new_v4().to_string(),
+        "deckId": "deck-default",
+        "cardType": "basic",
+        "front": "Image card",
+        "back": "Back",
+        "clozeTemplate": null,
+        "extraNote": null,
+        "imageRefs": [{ "sha256": missing_blob_sha, "caption": null }],
+        "sourceKind": "manual",
+        "sourceRef": {},
+        "sourceQuestionKey": null,
+        "sourceHighlightId": null,
+        "createdMs": now,
+        "updatedMs": now,
+    });
+    let book_meta_payload = json!({
+        "bookId": missing_book_id,
+        "fileSha256": missing_book_sha,
+        "title": "Morgan & Mikhail 7e",
+        "authors": "Butterworth",
+        "citationAliases": [],
+        "pageLabelOffset": 0,
+        "updatedMs": now + 10,
+    });
+    let rp_payload = json!({
+        "bookId": missing_book_id,
+        "bookFileSha256": missing_book_sha,
+        "pageIndex": 12,
+        "scrollOffsetPermille": 300,
+        "zoomPermille": 1000,
+        "updatedMs": now + 20,
+    });
+    let qbank_review_payload = json!({
+        "id": "log-qbank-missing",
+        "cardKind": "qbank",
+        "flashcardId": null,
+        "questionKey": {
+            "providerKey": "gmhs",
+            "catalogExternalId": "cat-gmhs",
+            "externalId": "Q-999",
+            "revisionPresentationSha256": null,
+        },
+        "cardCreatedMs": now,
+        "idempotencyKey": "k-qbank",
+        "supersedesLogId": null,
+        "attemptSessionId": null,
+        "attemptItemOrdinal": null,
+        "rating": 3,
+        "ratingSource": "manual",
+        "stateBefore": "new",
+        "stateAfter": "learning",
+        "stabilityBefore": 0.0,
+        "stabilityAfter": 1.0,
+        "difficultyBefore": 0.0,
+        "difficultyAfter": 5.0,
+        "elapsedDays": 0.0,
+        "scheduledDays": 1,
+        "reviewEpochMs": now + 30,
+        "dueEpochMsAfter": now + 86_400_000,
+        "activeFocusMs": 1000,
+        "schedulerVersion": "fsrs-5",
+        "sourceDeviceId": "remote-dev",
+        "createdMs": now + 30,
+    });
+    let fc_suspend_payload = json!({
+        "cardKind": "flashcard",
+        "flashcardId": missing_fc_id,
+        "questionKey": null,
+        "isSuspended": true,
+        "updatedMs": now + 40,
+    });
+
+    let make_event = |seq: i64, etype: &str, key: &str, payload: serde_json::Value, blobs: Vec<String>| {
+        let (_, sha) = canonical_json_and_sha256(&payload).unwrap();
+        SyncEventRecord {
+            event_id: Uuid::new_v4().to_string(),
+            device_seq: seq,
+            namespace: "test".into(),
+            event_type: etype.into(),
+            entity_key: key.into(),
+            payload,
+            payload_sha256: sha,
+            required_blob_sha256s: blobs,
+            created_ms: now + seq,
+        }
+    };
+
+    let env = SyncEnvelope {
+        format: SYNC_FORMAT_V1.to_string(),
+        schema_version: 1,
+        source_device_id: "remote-dev".to_string(),
+        generated_at_ms: now + 100,
+        events: vec![
+            make_event(1, "flashcard_upsert", "fc:1", fc_payload, vec![missing_blob_sha.clone()]),
+            make_event(2, "book_metadata", "book:1", book_meta_payload, vec![]),
+            make_event(3, "reading_position", "rp:1", rp_payload, vec![]),
+            make_event(4, "review_log", "rl:1", qbank_review_payload, vec![]),
+            make_event(5, "card_suspended", "cs:1", fc_suspend_payload, vec![]),
+        ],
+    };
+
+    let rep = apply_sync_envelope(&mut dev.conn, &dev.layout, &env, |_| Ok(None), now + 200).unwrap();
+    assert_eq!(rep.events_deferred, 5);
+
+    let blob_src = rep
+        .deferred_sources
+        .iter()
+        .find(|s| s.key == missing_blob_sha)
+        .expect("missing media blob should be reported");
+    assert_eq!(blob_src.kind, "flashcard");
+    assert!(blob_src.label.contains("Ảnh thẻ ghi nhớ"));
+    assert_eq!(blob_src.event_count, 1);
+
+    let book_src = rep
+        .deferred_sources
+        .iter()
+        .find(|s| s.kind == "book" && s.key == missing_book_sha)
+        .expect("missing book should be reported");
+    assert_eq!(book_src.label, "Morgan & Mikhail 7e");
+    assert_eq!(book_src.event_count, 2);
+
+    let qbank_src = rep
+        .deferred_sources
+        .iter()
+        .find(|s| s.kind == "qbank")
+        .expect("missing qbank should be reported");
+    assert!(qbank_src.key.contains("Q-999"));
+    assert_eq!(qbank_src.event_count, 1);
+
+    let fc_src = rep
+        .deferred_sources
+        .iter()
+        .find(|s| s.kind == "flashcard" && s.key == missing_fc_id)
+        .expect("missing flashcard should be reported");
+    assert_eq!(fc_src.event_count, 1);
+
+    // Merging a fallback book report with a titled book report sums counts and keeps specific title.
+    let mut dst = SyncApplyReport {
+        events_deferred: 1,
+        deferred_sources: vec![DeferredSyncSourceDto {
+            kind: "book".into(),
+            key: missing_book_sha.clone(),
+            label: "Sách PDF (cccccccc)".into(),
+            event_count: 1,
+        }],
+        ..Default::default()
+    };
+    merge_apply_report(&mut dst, &rep);
+    let merged_book = dst
+        .deferred_sources
+        .iter()
+        .find(|s| s.kind == "book" && s.key == missing_book_sha)
+        .unwrap();
+    assert_eq!(merged_book.event_count, 3);
+    assert_eq!(merged_book.label, "Morgan & Mikhail 7e");
+}
+
+#[test]
+fn import_sync_zip_merges_and_returns_deferred_sources_for_missing_books() {
+    let now = 1_700_000_000_000i64;
+    let mut dev_a = TestDevice::new(now);
+    let mut dev_b = TestDevice::new(now);
+
+    let book_id = Uuid::new_v4();
+    let imported_id = import_sample_pdf(&mut dev_a, book_id, now + 10);
+    update_library_book_metadata(
+        &mut dev_a.conn,
+        &imported_id,
+        UpdateBookMetadataInput {
+            title: "Miller ZIP Book".into(),
+            authors: "Gropper".into(),
+            citation_aliases: vec![],
+            page_label_offset: 0,
+        },
+        now + 20,
+    )
+    .unwrap();
+    upsert_reading_position(&dev_a.conn, &imported_id, 1, 250, 1000, now + 30).unwrap();
+
+    let zip_path = dev_a.dir().join("deferred_book.zip");
+    export_sync_zip(&mut dev_a.conn, &dev_a.layout, &zip_path, now + 40).unwrap();
+
+    let rep = import_sync_zip(&mut dev_b.conn, &dev_b.layout, &zip_path, now + 50).unwrap();
+    assert_eq!(rep.events_deferred, 2);
+    assert_eq!(rep.deferred_sources.len(), 1);
+    assert_eq!(rep.deferred_sources[0].kind, "book");
+    assert_eq!(rep.deferred_sources[0].label, "Miller ZIP Book");
+    assert_eq!(rep.deferred_sources[0].event_count, 2);
+}
+
+#[test]
+fn import_sync_zip_merges_multiple_envelopes_upgrading_fallback_book_label_and_keeps_blob_kind_flashcard() {
+    use zip::write::SimpleFileOptions;
+    use zip::{CompressionMethod, ZipWriter};
+
+    let now = 1_700_000_000_000i64;
+    let mut dev = TestDevice::new(now);
+
+    let missing_book_id = Uuid::new_v4().to_string();
+    let missing_book_sha = "d".repeat(64);
+    let missing_blob_sha = "e".repeat(64);
+
+    let make_event = |seq: i64, etype: &str, key: &str, payload: serde_json::Value, blobs: Vec<String>| {
+        let (_, sha) = canonical_json_and_sha256(&payload).unwrap();
+        SyncEventRecord {
+            event_id: Uuid::new_v4().to_string(),
+            device_seq: seq,
+            namespace: "test".into(),
+            event_type: etype.into(),
+            entity_key: key.into(),
+            payload,
+            payload_sha256: sha,
+            required_blob_sha256s: blobs,
+            created_ms: now + seq,
+        }
+    };
+
+    // Envelope 1: reading_position WITHOUT book_metadata (produces fallback "Sách PDF (dddddddd)")
+    // + library_highlight flashcard with missing media blob (MUST classify as "flashcard", NOT "book")
+    let env1 = SyncEnvelope {
+        format: SYNC_FORMAT_V1.to_string(),
+        schema_version: 1,
+        source_device_id: "dev-1".to_string(),
+        generated_at_ms: now + 10,
+        events: vec![
+            make_event(
+                1,
+                "reading_position",
+                &format!("rp:{missing_book_id}"),
+                json!({
+                    "bookId": missing_book_id,
+                    "bookFileSha256": missing_book_sha,
+                    "pageIndex": 5,
+                    "scrollOffsetPermille": 100,
+                    "zoomPermille": 1000,
+                    "updatedMs": now + 11,
+                }),
+                vec![],
+            ),
+            make_event(
+                2,
+                "flashcard_upsert",
+                "fc:hl-img",
+                json!({
+                    "id": Uuid::new_v4().to_string(),
+                    "deckId": "deck-default",
+                    "cardType": "basic",
+                    "front": "Airway image from book",
+                    "back": "Answer",
+                    "clozeTemplate": null,
+                    "extraNote": null,
+                    "imageRefs": [{ "sha256": missing_blob_sha, "caption": null }],
+                    "sourceKind": "library_highlight",
+                    "sourceRef": { "bookId": missing_book_id },
+                    "sourceQuestionKey": null,
+                    "sourceHighlightId": null,
+                    "createdMs": now + 12,
+                    "updatedMs": now + 12,
+                }),
+                vec![missing_blob_sha.clone()],
+            ),
+        ],
+    };
+
+    // Envelope 2: book_metadata (with real title) + bookmark_upsert
+    let env2 = SyncEnvelope {
+        format: SYNC_FORMAT_V1.to_string(),
+        schema_version: 1,
+        source_device_id: "dev-2".to_string(),
+        generated_at_ms: now + 20,
+        events: vec![
+            make_event(
+                1,
+                "book_metadata",
+                &format!("book:{missing_book_id}"),
+                json!({
+                    "bookId": missing_book_id,
+                    "fileSha256": missing_book_sha,
+                    "title": "Barash Clinical Anesthesia 8e",
+                    "authors": "Barash",
+                    "citationAliases": [],
+                    "pageLabelOffset": 0,
+                    "updatedMs": now + 21,
+                }),
+                vec![],
+            ),
+            make_event(
+                2,
+                "bookmark_upsert",
+                "bm:1",
+                json!({
+                    "id": Uuid::new_v4().to_string(),
+                    "bookId": missing_book_id,
+                    "bookFileSha256": missing_book_sha,
+                    "pageIndex": 3,
+                    "label": "Chapter 3",
+                    "createdMs": now + 22,
+                    "updatedMs": now + 22,
+                }),
+                vec![],
+            ),
+        ],
+    };
+
+    let env1_bytes = serde_json::to_vec(&env1).unwrap();
+    let env2_bytes = serde_json::to_vec(&env2).unwrap();
+    let manifest = ash_sync::model::SyncArchiveManifest {
+        format: SYNC_FORMAT_V1.to_string(),
+        schema_version: 1,
+        source_device_id: "dev-zip".to_string(),
+        created_at_utc: "2026-12-16T00:00:00Z".to_string(),
+        files: vec![
+            ash_sync::model::SyncArchiveManifestFile {
+                path: "envelopes/dev-1.json".into(),
+                sha256: ash_core::db::sha256_hex_bytes(&env1_bytes),
+                size_bytes: env1_bytes.len() as u64,
+            },
+            ash_sync::model::SyncArchiveManifestFile {
+                path: "envelopes/dev-2.json".into(),
+                sha256: ash_core::db::sha256_hex_bytes(&env2_bytes),
+                size_bytes: env2_bytes.len() as u64,
+            },
+        ],
+    };
+    let manifest_bytes = serde_json::to_vec_pretty(&manifest).unwrap();
+
+    let zip_path = dev.dir().join("multi_env_defer.zip");
+    {
+        let f = File::create(&zip_path).unwrap();
+        let mut zw = ZipWriter::new(f);
+        let opts = SimpleFileOptions::default().compression_method(CompressionMethod::Deflated);
+        zw.start_file("envelopes/dev-1.json", opts).unwrap();
+        zw.write_all(&env1_bytes).unwrap();
+        zw.start_file("envelopes/dev-2.json", opts).unwrap();
+        zw.write_all(&env2_bytes).unwrap();
+        zw.start_file("sync-manifest.json", opts).unwrap();
+        zw.write_all(&manifest_bytes).unwrap();
+        zw.finish().unwrap();
+    }
+
+    let rep = import_sync_zip(&mut dev.conn, &dev.layout, &zip_path, now + 50).unwrap();
+    assert_eq!(rep.envelopes_processed, 2);
+    assert_eq!(rep.events_deferred, 4);
+
+    let book_src = rep
+        .deferred_sources
+        .iter()
+        .find(|s| s.kind == "book" && s.key == missing_book_sha)
+        .expect("book deferred source should be aggregated across envelopes");
+    assert_eq!(book_src.label, "Barash Clinical Anesthesia 8e");
+    assert_eq!(book_src.event_count, 3);
+
+    let blob_src = rep
+        .deferred_sources
+        .iter()
+        .find(|s| s.key == missing_blob_sha)
+        .expect("missing media blob must be listed");
+    assert_eq!(blob_src.kind, "flashcard");
+}

@@ -9,7 +9,9 @@ vi.mock('../../lib/tauriApi', () => ({
     spikeGetRuntimeInfo: vi.fn(),
     libraryListBooks: vi.fn(),
     libraryPickPdfFile: vi.fn(),
+    libraryPickPdfFiles: vi.fn(),
     libraryImportPdfPath: vi.fn(),
+    libraryImportPdfPaths: vi.fn(),
     libraryPickAndImportPdfAndroid: vi.fn(),
     libraryPickAndImportPdfsAndroid: vi.fn(),
     libraryUpdateBookMetadata: vi.fn(),
@@ -697,5 +699,147 @@ describe('LibraryView · trở về tủ sách', () => {
     expect(
       container!.querySelector('[data-testid="highlight-has-card-hl-lib-1"]')?.textContent,
     ).toBe('Đã có 2 thẻ');
+  });
+});
+
+describe('LibraryView · Windows multi-PDF import', () => {
+  beforeEach(() => {
+    mockedApi.spikeGetRuntimeInfo.mockResolvedValue({
+      platform: 'windows',
+      dataRoot: 'D:\\ash\\data',
+      booksDir: 'D:\\ash\\data\\library\\books',
+      maxCacheBytes: 256 * 1024 * 1024,
+      maxOpenDocs: 4,
+    });
+  });
+
+  it('windows_cancel_pick_does_nothing_cleanly', async () => {
+    mockedApi.libraryPickPdfFiles.mockResolvedValueOnce([]);
+    await act(async () => {
+      root!.render(<LibraryView />);
+    });
+    const importBtn = Array.from(container!.querySelectorAll('button')).find((b) =>
+      b.textContent?.includes('Nhập giáo trình PDF'),
+    ) as HTMLButtonElement;
+    await act(async () => {
+      importBtn.click();
+    });
+    expect(mockedApi.libraryPickPdfFiles).toHaveBeenCalledTimes(1);
+    expect(mockedApi.libraryImportPdfPaths).not.toHaveBeenCalled();
+    expect(container!.querySelector('[role="alert"]')).toBeNull();
+    expect(container!.querySelector('[role="status"]')).toBeNull();
+  });
+
+  it('windows_single_pdf_opens_reader_directly', async () => {
+    const book = makeBook('win-single-1', 'Stoelting Pharmacology');
+    mockedApi.libraryPickPdfFiles.mockResolvedValueOnce(['D:\\PDFs\\stoelting.pdf']);
+    mockedApi.libraryImportPdfPaths.mockResolvedValueOnce({
+      imported: [{ book, deduplicated: false }],
+      deduplicated: [],
+      failed: [],
+    });
+    mockedApi.libraryListBooks
+      .mockResolvedValueOnce([])
+      .mockResolvedValueOnce([book]);
+
+    await act(async () => {
+      root!.render(<LibraryView />);
+    });
+    const importBtn = Array.from(container!.querySelectorAll('button')).find((b) =>
+      b.textContent?.includes('Nhập giáo trình PDF'),
+    ) as HTMLButtonElement;
+    await act(async () => {
+      importBtn.click();
+    });
+
+    expect(mockedApi.libraryImportPdfPaths).toHaveBeenCalledWith(['D:\\PDFs\\stoelting.pdf']);
+    expect(mockedApi.libraryOpenBook).toHaveBeenCalledWith('win-single-1');
+    expect(container!.querySelector('[data-testid="library-bookshelf"]')).toBeNull();
+  });
+
+  it('windows_multi_pdf_shows_batch_summary_without_opening_reader', async () => {
+    const book1 = makeBook('win-batch-1', 'Miller 9e');
+    const book2 = makeBook('win-batch-2', 'Barash 8e');
+    mockedApi.libraryPickPdfFiles.mockResolvedValueOnce([
+      'D:\\PDFs\\miller.pdf',
+      'D:\\PDFs\\barash.pdf',
+      'D:\\PDFs\\corrupt.pdf',
+    ]);
+    mockedApi.libraryImportPdfPaths.mockResolvedValueOnce({
+      imported: [{ book: book1, deduplicated: false }],
+      deduplicated: [{ book: book2, deduplicated: true }],
+      failed: [{ displayName: 'corrupt.pdf', reason: 'PDF không hợp lệ' }],
+    });
+    mockedApi.libraryListBooks
+      .mockResolvedValueOnce([])
+      .mockResolvedValueOnce([book1, book2]);
+
+    await act(async () => {
+      root!.render(<LibraryView />);
+    });
+    const importBtn = Array.from(container!.querySelectorAll('button')).find((b) =>
+      b.textContent?.includes('Nhập giáo trình PDF'),
+    ) as HTMLButtonElement;
+    await act(async () => {
+      importBtn.click();
+    });
+
+    expect(mockedApi.libraryOpenBook).not.toHaveBeenCalled();
+    expect(container!.querySelector('[data-testid="library-bookshelf"]')).not.toBeNull();
+    const statusText = container!.querySelector('[role="status"]')?.textContent ?? '';
+    expect(statusText).toContain('Đã nhập 1 sách');
+    expect(statusText).toContain('1 trùng lặp (SHA-256)');
+    expect(statusText).toContain('1 lỗi');
+    expect(statusText).toContain('corrupt.pdf');
+  });
+
+  it('windows_batch_import_stays_on_shelf_for_imported_plus_dedup_and_all_failed', async () => {
+    const book1 = makeBook('win-mix-1', 'Miller 9e');
+    const book2 = makeBook('win-mix-2', 'Barash 8e');
+    mockedApi.libraryPickPdfFiles.mockResolvedValueOnce([
+      'D:\\PDFs\\miller.pdf',
+      'D:\\PDFs\\barash_dup.pdf',
+    ]);
+    mockedApi.libraryImportPdfPaths.mockResolvedValueOnce({
+      imported: [{ book: book1, deduplicated: false }],
+      deduplicated: [{ book: book2, deduplicated: true }],
+      failed: [],
+    });
+    mockedApi.libraryListBooks
+      .mockResolvedValueOnce([])
+      .mockResolvedValueOnce([book1, book2]);
+
+    await act(async () => {
+      root!.render(<LibraryView />);
+    });
+    const importBtn = () =>
+      Array.from(container!.querySelectorAll('button')).find((b) =>
+        b.textContent?.includes('Nhập giáo trình PDF'),
+      ) as HTMLButtonElement;
+    await act(async () => {
+      importBtn().click();
+    });
+
+    expect(mockedApi.libraryOpenBook).not.toHaveBeenCalled();
+    expect(container!.querySelector('[data-testid="library-bookshelf"]')).not.toBeNull();
+    expect(container!.querySelector('[role="status"]')?.textContent).toBe(
+      'Đã nhập 1 sách · 1 trùng lặp (SHA-256)',
+    );
+
+    // All-failed batch also stays on bookshelf showing failure details
+    mockedApi.libraryPickPdfFiles.mockResolvedValueOnce(['D:\\PDFs\\bad.pdf']);
+    mockedApi.libraryImportPdfPaths.mockResolvedValueOnce({
+      imported: [],
+      deduplicated: [],
+      failed: [{ displayName: 'bad.pdf', reason: 'missing %PDF- header' }],
+    });
+    await act(async () => {
+      importBtn().click();
+    });
+    expect(mockedApi.libraryOpenBook).not.toHaveBeenCalled();
+    expect(container!.querySelector('[data-testid="library-bookshelf"]')).not.toBeNull();
+    expect(container!.querySelector('[role="status"]')?.textContent).toContain(
+      'Đã nhập 0 sách · 1 lỗi (bad.pdf: missing %PDF- header)',
+    );
   });
 });
