@@ -15,10 +15,12 @@ pub struct Filter {
     pub offset: usize,
     pub cards: bool,
 }
-#[derive(Serialize, Default)]
+#[derive(Serialize, Deserialize, Default)]
 #[serde(rename_all = "camelCase")]
 pub struct Row {
     pub id: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub question_id: Option<i64>,
     pub title: String,
     pub topic: String,
     pub lesson: String,
@@ -205,9 +207,11 @@ fn matching(conn: &mut Connection, f: Filter, now: i64) -> rusqlite::Result<Page
             continue;
         }
         let revision = r.get(6)?;
+        let question_id: i64 = r.get(0)?;
         let letter = |i: u8| char::from(b'A' + i - 1);
         page.rows.push(Row {
-            id: r.get::<_, i64>(0)?.to_string(),
+            id: question_id.to_string(),
+            question_id: Some(question_id),
             title: r.get(1)?,
             topic,
             lesson,

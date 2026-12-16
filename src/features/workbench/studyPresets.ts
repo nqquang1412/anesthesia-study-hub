@@ -1,4 +1,15 @@
-import type { QuestionPoolFilter, StudyMode } from '../../lib/tauriApi';
+import type { QuestionPoolFilter, StudyCreateSessionInput, StudyMode } from '../../lib/tauriApi';
+
+export function createQuickStudyInput(count: 5 | 10): StudyCreateSessionInput {
+  return {
+    mode: 'tutor',
+    pool: 'dueSrs',
+    quickMode: true,
+    questionLimit: count,
+    keepCaseOrder: false,
+    shuffle: true,
+  };
+}
 
 export function studyModeLabel(mode: StudyMode): string {
   return mode === 'exam' ? 'Thi thử' : 'Gia sư';

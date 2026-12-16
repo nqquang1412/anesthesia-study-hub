@@ -24,6 +24,9 @@ export interface DashboardViewProps {
   onOpenSettings: () => void;
   onOpenResources?: () => void;
   onOpenLibrary?: () => void;
+  onQuickStudy?: (count: 5 | 10) => void;
+  onOpenQuestion?: (questionId: number) => void;
+  isStrictExam?: boolean;
 }
 
 function BookCover({ bookId }: { bookId: string }) {
@@ -70,6 +73,9 @@ export function DashboardView({
   onOpenSettings,
   onOpenResources,
   onOpenLibrary,
+  onQuickStudy,
+  onOpenQuestion,
+  isStrictExam = false,
 }: DashboardViewProps) {
   const unmountedRef = useRef(false);
   const reqSeqRef = useRef(0);
@@ -150,6 +156,10 @@ export function DashboardView({
 
   const totalActive = snapshot?.mastery.totalActive ?? 0;
   const qbankPoolTotal = totalActive > 0 ? totalActive : (snapshot?.queue.qbankTotalCount ?? 0);
+  const hasInProgressExam =
+    snapshot?.resumableSessions.some((s) => s.mode === 'exam' && s.status === 'inProgress') ??
+    false;
+  const quickStudyLocked = Boolean(isStrictExam) || hasInProgressExam;
 
   // Cùng ngưỡng một cột của Tổng quan. Đổi thứ tự DOM để phím Tab khớp với vị trí thẻ.
   const resumeFirst = useViewportWidth() <= 1080;
@@ -202,7 +212,11 @@ export function DashboardView({
         {onOpenResources && (
           <button type="button" className="secondary-btn" onClick={onOpenResources}>OSCE &amp; Sổ tay</button>
         )}
-        <Studio resume={onResumeSession} />
+        <Studio
+          resume={onResumeSession}
+          onOpenQuestion={onOpenQuestion}
+          isStrictExam={quickStudyLocked}
+        />
         <button
           type="button"
           className="secondary-btn"
@@ -344,6 +358,46 @@ export function DashboardView({
           </div>
 
           {!resumeFirst && sessions}
+
+          <section
+            className="chart-panel"
+            data-testid="dashboard-quick-study"
+            aria-label="Phiên nhanh 5 đến 10 phút"
+          >
+            <div className="panel-head">
+              <div className="flex flex-col gap-0.5">
+                <h2 className="panel-title">Phiên nhanh 5–10 phút</h2>
+                <p className="panel-sub m-0">
+                  {quickStudyLocked
+                    ? 'Đang trong phiên Thi thử nghiêm ngặt — khóa Phiên nhanh cho đến khi nộp bài.'
+                    : qbankPoolTotal === 0
+                      ? 'Chưa có câu hỏi QBank. Hãy thêm bộ câu hỏi trong Cài đặt để dùng Phiên nhanh.'
+                      : qbankPoolTotal < 5
+                        ? `Hiện có ${formatIntVi(qbankPoolTotal)} câu khả dụng; phiên nhanh sẽ mở ${formatIntVi(qbankPoolTotal)} câu hiện có.`
+                        : qbankPoolTotal < 10
+                          ? `Ưu tiên câu đến hạn FSRS-5 và sai gần nhất (hiện có ${formatIntVi(qbankPoolTotal)} câu khả dụng).`
+                          : '1 chạm vào thẳng bàn học chế độ Gia sư (ưu tiên câu đến hạn và sai gần nhất).'}
+                </p>
+              </div>
+              <div className="flex flex-wrap items-center gap-2">
+                {([5, 10] as const).map((count) => (
+                  <button
+                    key={count}
+                    type="button"
+                    data-testid={`dash-quick-study-${count}`}
+                    disabled={quickStudyLocked || qbankPoolTotal === 0 || !onQuickStudy}
+                    onClick={() => onQuickStudy?.(count)}
+                    className="secondary-btn min-h-[48px] px-3.5 text-xs font-medium"
+                  >
+                    <Play size={14} aria-hidden="true" />
+                    <span>
+                      Phiên nhanh {count} câu (~{count} phút)
+                    </span>
+                  </button>
+                ))}
+              </div>
+            </div>
+          </section>
 
           <div
             className={

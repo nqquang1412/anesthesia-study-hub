@@ -16,7 +16,8 @@ import {
   type StudySessionStateDto,
   type TermEvidenceItem,
 } from '../../lib/tauriApi';
-import type { InlineCardSourcePreset, InlineClozeSeed } from '../flashcards/InlineClozeDrawer';
+import type { InlineClozeSeed } from '../flashcards/InlineClozeDrawer';
+import { buildInlineClozeSeed } from '../flashcards/clozeSeedBuilder';
 import type { EvidenceTarget } from '../knowledge/MobileEvidenceSheet';
 import type { PdfHighlightClozeTarget } from '../library/PdfReaderPane';
 import {
@@ -102,8 +103,8 @@ export function useWorkbenchEvidence({
     : viewMode === 'session' &&
         activeItem &&
         !activeItem.isLocked &&
-        ((currentSession?.mode === 'tutor' && activeItem.isSubmitted) ||
-          (currentSession?.mode === 'exam' && currentSession.status === 'submitted'))
+        (currentSession?.status === 'submitted' ||
+          (currentSession?.mode === 'tutor' && activeItem.isSubmitted))
       ? activeItem.questionId
       : viewMode === 'quickPreview' && previewDetail && previewChecked
         ? previewDetail.questionId
@@ -510,131 +511,35 @@ export function useWorkbenchEvidence({
       setMobileSheetOpen(false);
     }
 
-    const buildPresets = (
-      stem: string,
-      attendingTip: string | null | undefined,
-      keyLearningPoint: string | null | undefined,
-      options: readonly { optionText: string; isCorrect: boolean | null; rationale: string | null }[],
-    ): {
-      presets: InlineCardSourcePreset[];
-      defaultPreset: InlineCardSourcePreset | null;
-      cleanTip: string;
-    } => {
-      const cleanStem = stem.trim();
-      const cleanTip = attendingTip?.trim() ?? '';
-      const cleanKeyPoint = keyLearningPoint?.trim() ?? '';
-      const correctOpt = options.find((o) => o.isCorrect === true);
-      const optText = correctOpt?.optionText.trim() ?? '';
-      const optRationale = correctOpt?.rationale?.trim() ?? '';
-      const combinedCorrect = optText && optRationale ? `${optText} — ${optRationale}` : optText || optRationale;
-
-      const presets: InlineCardSourcePreset[] = [];
-      if (cleanTip) {
-        presets.push({
-          id: 'attendingTip',
-          label: 'Điểm lâm sàng',
-          text: cleanTip,
-          basicFront: cleanStem,
-          extraNote: '',
-        });
-      }
-      if (cleanKeyPoint) {
-        presets.push({
-          id: 'keyLearningPoint',
-          label: 'Giải thích',
-          text: cleanKeyPoint,
-          basicFront: cleanStem,
-          extraNote: cleanTip,
-        });
-      }
-      if (combinedCorrect) {
-        presets.push({
-          id: 'correctRationale',
-          label: 'Đáp án đúng',
-          text: combinedCorrect,
-          basicFront: cleanStem,
-          extraNote: cleanTip,
-        });
-      }
-      const defaultPreset =
-        presets.find((p) => p.id === 'keyLearningPoint') ??
-        presets.find((p) => p.id === 'attendingTip') ??
-        presets.find((p) => p.id === 'correctRationale') ??
-        null;
-      return { presets, defaultPreset, cleanTip };
-    };
-
     if (viewMode === 'session' && activeItem && !activeItem.isLocked) {
       const reveal =
-        (currentSession?.mode === 'tutor' && activeItem.isSubmitted) ||
-        (currentSession?.mode === 'exam' && currentSession.status === 'submitted');
-      if (reveal) {
-        const { presets, defaultPreset, cleanTip } = buildPresets(
-          activeItem.stem,
-          activeItem.attendingTip,
-          activeItem.keyLearningPoint,
-          activeItem.options,
-        );
-        const quotedText = defaultPreset?.text ?? activeItem.stem;
-        setInlineClozeSeed({
-          quotedText,
-          extraNote: defaultPreset?.extraNote ?? cleanTip,
-          sourceKind: 'qbank',
-          sourceQuestionId: activeItem.questionId,
-          sourceQuestionExternalId: activeItem.externalId,
-          allowBasicToggle: true,
-          basicFrontDefault: activeItem.stem,
-          basicBackDefault: quotedText,
-          sourcePresets: presets.length > 0 ? presets : undefined,
-          defaultPresetId: defaultPreset?.id,
-        });
-      } else {
-        setInlineClozeSeed({
-          quotedText: activeItem.stem,
-          extraNote: '',
-          sourceKind: 'qbank',
-          sourceQuestionId: activeItem.questionId,
-          sourceQuestionExternalId: activeItem.externalId,
-          allowBasicToggle: true,
-          basicFrontDefault: activeItem.stem,
-          basicBackDefault: '',
-        });
-      }
+        currentSession?.status === 'submitted' ||
+        (currentSession?.mode === 'tutor' && activeItem.isSubmitted);
+      setInlineClozeSeed(
+        buildInlineClozeSeed({
+          questionId: activeItem.questionId,
+          externalId: activeItem.externalId,
+          stem: activeItem.stem,
+          attendingTip: activeItem.attendingTip,
+          keyLearningPoint: activeItem.keyLearningPoint,
+          options: activeItem.options,
+          revealed: reveal,
+        }),
+      );
       return;
     }
     if (viewMode === 'quickPreview' && previewDetail) {
-      if (previewChecked) {
-        const { presets, defaultPreset, cleanTip } = buildPresets(
-          previewDetail.stem,
-          previewDetail.attendingTip,
-          previewDetail.keyLearningPoint,
-          previewDetail.options,
-        );
-        const quotedText = defaultPreset?.text ?? previewDetail.stem;
-        setInlineClozeSeed({
-          quotedText,
-          extraNote: defaultPreset?.extraNote ?? cleanTip,
-          sourceKind: 'qbank',
-          sourceQuestionId: previewDetail.questionId,
-          sourceQuestionExternalId: previewDetail.externalId,
-          allowBasicToggle: true,
-          basicFrontDefault: previewDetail.stem,
-          basicBackDefault: quotedText,
-          sourcePresets: presets.length > 0 ? presets : undefined,
-          defaultPresetId: defaultPreset?.id,
-        });
-      } else {
-        setInlineClozeSeed({
-          quotedText: previewDetail.stem,
-          extraNote: '',
-          sourceKind: 'qbank',
-          sourceQuestionId: previewDetail.questionId,
-          sourceQuestionExternalId: previewDetail.externalId,
-          allowBasicToggle: true,
-          basicFrontDefault: previewDetail.stem,
-          basicBackDefault: '',
-        });
-      }
+      setInlineClozeSeed(
+        buildInlineClozeSeed({
+          questionId: previewDetail.questionId,
+          externalId: previewDetail.externalId,
+          stem: previewDetail.stem,
+          attendingTip: previewDetail.attendingTip,
+          keyLearningPoint: previewDetail.keyLearningPoint,
+          options: previewDetail.options,
+          revealed: previewChecked,
+        }),
+      );
     }
   }, [isStrictExam, isDesktop, viewMode, activeItem, currentSession, previewDetail, previewChecked]);
 
@@ -715,8 +620,8 @@ export function useWorkbenchEvidence({
     const nextRevealed =
       !nextStrictExam &&
       !next.activeItem.isLocked &&
-      ((next.session.mode === 'tutor' && next.activeItem.isSubmitted) ||
-        (next.session.mode === 'exam' && next.session.status === 'submitted'));
+      (next.session.status === 'submitted' ||
+        (next.session.mode === 'tutor' && next.activeItem.isSubmitted));
     if (nextRevealed && isDesktop && isWideSplit) {
       if (!splitOpenRef.current || rightTabRef.current === 'explanation') {
         setRightTab('explanation');

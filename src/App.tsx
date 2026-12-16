@@ -110,6 +110,7 @@ export function App() {
   const [libraryMountKey, setLibraryMountKey] = useState<number>(0);
   const [jumpTarget, setJumpTarget] = useState<LibraryJumpTarget | null>(null);
   const [selectedQuestionId, setSelectedQuestionId] = useState<number | null>(null);
+  const [previewInitialChecked, setPreviewInitialChecked] = useState<boolean>(false);
   const [selectedFlashcardId, setSelectedFlashcardId] = useState<string | null>(null);
   const [initialSessionId, setInitialSessionId] = useState<string | null>(null);
   const [initialSessionOrdinal, setInitialSessionOrdinal] = useState<number | null>(null);
@@ -196,6 +197,7 @@ export function App() {
       setSettingsTabSeq((seq) => seq + 1);
     }
     setSelectedQuestionId(null);
+    setPreviewInitialChecked(false);
     setSelectedFlashcardId(null);
     setInitialSessionId(null);
     setInitialSessionOrdinal(null);
@@ -363,6 +365,7 @@ export function App() {
       return;
     }
     setSelectedQuestionId(questionId);
+    setPreviewInitialChecked(false);
     setSelectedFlashcardId(null);
     setInitialSessionId(null);
     setInitialSessionOrdinal(null);
@@ -373,6 +376,23 @@ export function App() {
     }
     setActiveSection('workbench');
     setHideMobileChrome(false);
+  }), []);
+
+  const handleOpenQuestionFromStudio = useCallback((questionId: number) => requestLeave(() => {
+    if (isExamFocusedRef.current) {
+      return;
+    }
+    setSelectedQuestionId(questionId);
+    setPreviewInitialChecked(true);
+    setSelectedFlashcardId(null);
+    setInitialSessionId(null);
+    setInitialSessionOrdinal(null);
+    setLibraryReturnContext(null);
+    setLaunchPreset(null);
+    setIsExamFocused(false);
+    setWorkbenchSplitOpen(false);
+    setHideMobileChrome(false);
+    setActiveSection('workbench');
   }), []);
 
   const handleOpenFlashcardFromPalette = useCallback((flashcardId: string) => requestLeave(() => {
@@ -393,6 +413,7 @@ export function App() {
 
   const handleStartMcqDue = useCallback(() => {
     setSelectedQuestionId(null);
+    setPreviewInitialChecked(false);
     setSelectedFlashcardId(null);
     setInitialSessionId(null);
     setInitialSessionOrdinal(null);
@@ -401,6 +422,32 @@ export function App() {
       mode: 'tutor',
       pool: 'dueSrs',
       questionLimit: 20,
+      shuffle: true,
+      keepCaseOrder: false,
+      autoStart: true,
+      seq: ++launchSeqRef.current,
+    });
+    setIsExamFocused(false);
+    setWorkbenchSplitOpen(false);
+    setHideMobileChrome(false);
+    setActiveSection('workbench');
+  }, []);
+
+  const handleQuickStudy = useCallback((count: 5 | 10) => {
+    if (isExamFocusedRef.current) {
+      return;
+    }
+    setSelectedQuestionId(null);
+    setPreviewInitialChecked(false);
+    setSelectedFlashcardId(null);
+    setInitialSessionId(null);
+    setInitialSessionOrdinal(null);
+    setLibraryReturnContext(null);
+    setLaunchPreset({
+      mode: 'tutor',
+      pool: 'dueSrs',
+      quickMode: true,
+      questionLimit: count,
       shuffle: true,
       keepCaseOrder: false,
       autoStart: true,
@@ -547,7 +594,11 @@ export function App() {
       {activeSection === 'workbench' && (
         <WorkbenchView
           selectedQuestionId={selectedQuestionId}
-          onSelectQuestionId={setSelectedQuestionId}
+          initialPreviewChecked={previewInitialChecked}
+          onSelectQuestionId={(id) => {
+            setSelectedQuestionId(id);
+            setPreviewInitialChecked(false);
+          }}
           initialSessionId={initialSessionId}
           initialSessionOrdinal={initialSessionOrdinal}
           initialSessionSeq={initialSessionSeq}
@@ -613,6 +664,9 @@ export function App() {
           onOpenBook={handleOpenBookFromDashboard}
           onOpenSettings={handleOpenContentSettings}
           onOpenLibrary={() => handleSelectSection('library')}
+          onQuickStudy={handleQuickStudy}
+          onOpenQuestion={handleOpenQuestionFromStudio}
+          isStrictExam={isExamFocused}
         />
       )}
 

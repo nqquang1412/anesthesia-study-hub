@@ -39,6 +39,7 @@ vi.mock('../../lib/tauriApi', () => ({
     qbankCountMatchingQuestions: vi.fn(),
     practiceGetSession: vi.fn().mockResolvedValue(null),
     practiceCreateSession: vi.fn(),
+    practiceCramQuestions: vi.fn(),
     practiceApply: vi.fn(),
     studyListSessions: vi.fn(),
     studyCreateSession: vi.fn(),
@@ -3538,5 +3539,500 @@ describe('WorkbenchView', () => {
       sheet.dispatchEvent(new Event('cancel', { cancelable: true }));
     });
     expect(sheet.open).toBe(false);
+  });
+
+  it('mở ngay giải thích và nút trích dẫn PDF khi initialPreviewChecked=true (từ Điểm yếu)', async () => {
+    setViewportDesktop(false);
+    mockedApi.qbankListPreviewQuestions.mockResolvedValueOnce([
+      {
+        questionId: 101,
+        externalId: 'MH-01',
+        moduleName: 'Cấp cứu Gây mê',
+        lessonName: 'Sốt cao ác tính',
+        stemExcerpt: TUTOR_STEM,
+        referenceSource: "Miller's Anesthesia, 9th ed., tr. 15",
+        hasSvg: false,
+      },
+    ]);
+    mockedApi.qbankGetPreviewQuestion.mockResolvedValueOnce({
+      questionId: 101,
+      revisionId: 1001,
+      externalId: 'MH-01',
+      moduleName: 'Cấp cứu Gây mê',
+      lessonName: 'Sốt cao ác tính',
+      difficulty: 3,
+      stem: TUTOR_STEM,
+      stemTermSpans: [],
+      options: [
+        {
+          ordinal: 1,
+          optionLabel: 'A',
+          optionText: 'Ngừng Sevoflurane và truyền Dantrolene',
+          isCorrect: true,
+          rationale: 'Dantrolene ức chế kênh RyR1.',
+        },
+        {
+          ordinal: 2,
+          optionLabel: 'B',
+          optionText: 'Tiêm thêm Succinylcholine',
+          isCorrect: false,
+          rationale: 'Succinylcholine khởi phát cơn.',
+        },
+      ],
+      attendingTip: 'Theo dõi EtCO2.',
+      keyLearningPoint: TUTOR_KEY_POINT,
+      keyLearningTermSpans: [],
+      referenceSource: "Miller's Anesthesia, 9th ed., tr. 15",
+      media: [],
+    });
+
+    await act(async () => {
+      root!.render(<WorkbenchView selectedQuestionId={101} initialPreviewChecked={true} />);
+    });
+
+    expect(container!.querySelector('.explanation-box')).not.toBeNull();
+    expect(container!.textContent).toContain(TUTOR_KEY_POINT);
+    expect(container!.querySelector('[data-testid="workbench-citation-btn"]')?.textContent).toContain(
+      "Miller's Anesthesia",
+    );
+    expect(container!.querySelector('[data-testid="explain-create-card-btn"]')).not.toBeNull();
+  });
+
+  it('hiển thị SubmittedSessionSummary truth-telling, giữ revision khi Tạo Cloze và khởi tạo Cram/Tutor sửa sai', async () => {
+    setViewportDesktop(false);
+    const makeSubmitted3State = (activeOrdinal: number): StudySessionStateDto => {
+      const base = makeTutorState(true, activeOrdinal);
+      const item2 = {
+        ...makeTutorItem(true, 2),
+        sessionItemId: 102,
+        itemOrdinal: 2,
+        questionId: 102,
+        questionRevisionId: 2002,
+        externalId: 'MH-02',
+        selectedOptionOrdinal: 2,
+        isCorrect: false,
+        isUnanswered: false,
+        stem: 'Câu 2 bị trả lời sai.',
+        attendingTip: 'Tip câu 2.',
+        keyLearningPoint: 'Điểm nhớ câu 2 (rev 2002).',
+      };
+      const item3 = {
+        ...makeTutorItem(true, 3),
+        sessionItemId: 103,
+        itemOrdinal: 3,
+        questionId: 103,
+        questionRevisionId: 3003,
+        externalId: 'MH-03',
+        selectedOptionOrdinal: null,
+        isCorrect: false,
+        isUnanswered: true,
+        stem: 'Câu 3 bị bỏ trống.',
+        attendingTip: 'Tip câu 3.',
+        keyLearningPoint: 'Điểm nhớ câu 3 (rev 3003).',
+      };
+      return {
+        session: {
+          ...base.session,
+          id: 'sess-submitted-3',
+          mode: 'exam',
+          status: 'submitted',
+          totalItems: 3,
+          currentItemOrdinal: activeOrdinal,
+          answeredCount: 2,
+          correctCount: 1,
+          incorrectCount: 1,
+          unansweredCount: 1,
+          scorePercent: 33.3,
+        },
+        activeItem:
+          activeOrdinal === 2 ? item2 : activeOrdinal === 3 ? item3 : makeTutorItem(true, 1),
+        navItems: [
+          {
+            sessionItemId: 101,
+            itemOrdinal: 1,
+            questionId: 101,
+            externalId: 'MH-01',
+            isLocked: false,
+            isFlagged: false,
+            isSubmitted: true,
+            hasDraft: true,
+            draftOptionOrdinal: 1,
+            isCorrect: true,
+            isUnanswered: false,
+            caseStepOrdinal: null,
+            caseTotalSteps: null,
+          },
+          {
+            sessionItemId: 102,
+            itemOrdinal: 2,
+            questionId: 102,
+            externalId: 'MH-02',
+            isLocked: false,
+            isFlagged: false,
+            isSubmitted: true,
+            hasDraft: true,
+            draftOptionOrdinal: 2,
+            isCorrect: false,
+            isUnanswered: false,
+            caseStepOrdinal: null,
+            caseTotalSteps: null,
+          },
+          {
+            sessionItemId: 103,
+            itemOrdinal: 3,
+            questionId: 103,
+            externalId: 'MH-03',
+            isLocked: false,
+            isFlagged: false,
+            isSubmitted: true,
+            hasDraft: false,
+            draftOptionOrdinal: null,
+            isCorrect: false,
+            isUnanswered: true,
+            caseStepOrdinal: null,
+            caseTotalSteps: null,
+          },
+        ],
+      };
+    };
+
+    mockedApi.studyGetSessionState
+      .mockResolvedValueOnce(makeSubmitted3State(1))
+      .mockResolvedValueOnce(makeSubmitted3State(2))
+      .mockResolvedValueOnce(makeSubmitted3State(3));
+
+    await act(async () => {
+      root!.render(<WorkbenchView initialSessionId="sess-submitted-3" />);
+    });
+
+    const summary = container!.querySelector('[data-testid="submitted-session-summary"]')!;
+    expect(summary).not.toBeNull();
+    expect(summary.querySelector('[data-testid="summary-correct-count"]')?.textContent).toContain('Đúng: 1');
+    expect(summary.querySelector('[data-testid="summary-wrong-count"]')?.textContent).toContain('Sai: 1');
+    expect(summary.querySelector('[data-testid="summary-unanswered-count"]')?.textContent).toContain('Bỏ trống: 1');
+    expect(summary.querySelector('[data-testid="missed-item-2"]')?.textContent).toContain('Sai');
+    expect(summary.querySelector('[data-testid="missed-item-3"]')?.textContent).toContain('Bỏ trống');
+    expect(summary.textContent).not.toMatch(/streak|XP|huy hiệu/i);
+
+    // Tạo Cloze cho item 2 (không active) phải gọi studyGetSessionState để giữ pinned questionRevisionId
+    const item2ClozeBtn = [...summary.querySelectorAll('[data-testid="missed-item-2"] button')].find(
+      (b) => b.textContent?.includes('Tạo Cloze'),
+    ) as HTMLButtonElement;
+    await act(async () => {
+      item2ClozeBtn.click();
+    });
+    expect(mockedApi.studyGetSessionState).toHaveBeenLastCalledWith('sess-submitted-3', 2);
+    expect(mockedApi.qbankGetPreviewQuestion).not.toHaveBeenCalled();
+    expect(container!.querySelector('.inline-cloze-drawer textarea')?.textContent).toContain(
+      'Điểm nhớ câu 2 (rev 2002).',
+    );
+    await act(async () => {
+      container!.querySelector<HTMLButtonElement>('button[aria-label="Đóng khung tạo thẻ"]')!.click();
+    });
+
+    // Xem giải thích / PDF cho item 3 nhảy tới câu 3 và mở giải thích
+    const item3JumpBtn = [...summary.querySelectorAll('[data-testid="missed-item-3"] button')].find(
+      (b) => b.textContent?.includes('Xem giải thích / PDF'),
+    ) as HTMLButtonElement;
+    await act(async () => {
+      item3JumpBtn.click();
+    });
+    expect(mockedApi.studyGetSessionState).toHaveBeenLastCalledWith('sess-submitted-3', 3);
+    expect(container!.textContent).toContain('Điểm nhớ câu 3 (rev 3003).');
+
+    // Ôn cấp tốc câu sai (Không cập nhật FSRS)
+    const cramState = makeTutorState(false, 1);
+    cramState.session.id = 'practice:cram:missed-1';
+    mockedApi.practiceCramQuestions.mockResolvedValueOnce({ kind: 'practice', state: cramState });
+    await act(async () => {
+      container!.querySelector<HTMLButtonElement>('[data-testid="summary-cram-missed-btn"]')!.click();
+    });
+    expect(mockedApi.practiceCramQuestions).toHaveBeenCalledWith([102, 103]);
+    expect(container!.querySelector('.practice-notice')?.textContent).toContain(
+      'Ôn cấp tốc · Không cập nhật FSRS',
+    );
+
+    // Quay lại phiên đã nộp để thử Tạo phiên Tutor sửa sai (Cập nhật FSRS)
+    mockedApi.studyGetSessionState.mockResolvedValueOnce(makeSubmitted3State(1));
+    await act(async () => {
+      root!.render(<WorkbenchView key="submitted-again" initialSessionId="sess-submitted-3" />);
+    });
+    mockedApi.studyCreateSession.mockResolvedValueOnce(makeTutorState(false, 1));
+    await act(async () => {
+      container!.querySelector<HTMLButtonElement>('[data-testid="summary-tutor-missed-btn"]')!.click();
+    });
+    expect(mockedApi.studyCreateSession).toHaveBeenCalledWith({
+      mode: 'tutor',
+      pool: 'all',
+      questionIds: [102, 103],
+      keepCaseOrder: false,
+    });
+  });
+
+  it('autoStart Phiên nhanh gọi studyCreateSession trước loadSetupData để tránh tranh chấp DbManager', async () => {
+    const callOrder: string[] = [];
+    let resolveCreate!: (value: StudySessionStateDto) => void;
+    mockedApi.studyCreateSession.mockImplementationOnce(() => {
+      callOrder.push('studyCreateSession');
+      return new Promise((resolve) => {
+        resolveCreate = resolve;
+      });
+    });
+    mockedApi.qbankGetFilterCatalog.mockImplementation(async () => {
+      callOrder.push('qbankGetFilterCatalog');
+      return FILTER_CATALOG;
+    });
+    mockedApi.studyListSessions.mockImplementation(async () => {
+      callOrder.push('studyListSessions');
+      return [];
+    });
+
+    await act(async () => {
+      root!.render(
+        <WorkbenchView
+          initialLaunchPreset={{
+            mode: 'tutor',
+            pool: 'dueSrs',
+            quickMode: true,
+            questionLimit: 5,
+            keepCaseOrder: false,
+            autoStart: true,
+            seq: 99,
+          }}
+        />,
+      );
+    });
+
+    expect(callOrder).toEqual(['studyCreateSession']);
+    expect(mockedApi.studyCreateSession).toHaveBeenCalledWith(
+      expect.objectContaining({
+        mode: 'tutor',
+        pool: 'dueSrs',
+        quickMode: true,
+        questionLimit: 5,
+        keepCaseOrder: false,
+      }),
+    );
+
+    await act(async () => {
+      resolveCreate(makeTutorState(false, 1));
+    });
+    expect(callOrder[0]).toBe('studyCreateSession');
+    expect(callOrder).toContain('qbankGetFilterCatalog');
+  });
+
+  it('hiển thị nút Phiên nhanh 5/10 câu trong StudySetupPanel với min-h-[48px] và khóa khi đang thi thử', async () => {
+    await act(async () => {
+      root!.render(<WorkbenchView />);
+    });
+
+    const btn5 = container!.querySelector<HTMLButtonElement>('[data-testid="setup-quick-study-5"]')!;
+    const btn10 = container!.querySelector<HTMLButtonElement>('[data-testid="setup-quick-study-10"]')!;
+    expect(btn5.className).toContain('min-h-[48px]');
+    expect(btn10.className).toContain('min-h-[48px]');
+
+    mockedApi.studyCreateSession.mockResolvedValueOnce(makeTutorState(false, 1));
+    await act(async () => {
+      btn5.click();
+    });
+    expect(mockedApi.studyCreateSession).toHaveBeenCalledWith(
+      expect.objectContaining({
+        mode: 'tutor',
+        pool: 'dueSrs',
+        quickMode: true,
+        questionLimit: 5,
+        keepCaseOrder: false,
+      }),
+    );
+
+    mockedApi.studyListSessions.mockResolvedValueOnce([
+      {
+        id: 'sess-exam-open',
+        mode: 'exam',
+        status: 'inProgress',
+        title: 'Thi thử đang mở',
+        keepCaseOrder: true,
+        totalItems: 20,
+        currentItemOrdinal: 1,
+        timeLimitSeconds: 1800,
+        startedEpochMs: 1000,
+        deadlineEpochMs: 1801000,
+        lastObservedEpochMs: 1000,
+        remainingMs: 1800000,
+        pausedEpochMs: null,
+        submittedEpochMs: null,
+        abandonedEpochMs: null,
+        submissionReason: null,
+        answeredCount: 0,
+        correctCount: 0,
+        incorrectCount: 0,
+        unansweredCount: 20,
+        scorePercent: null,
+        createdAtUtc: '',
+        updatedAtUtc: '',
+      },
+    ]);
+    await act(async () => {
+      root!.render(<WorkbenchView key="exam-locked-setup" />);
+    });
+    expect(container!.querySelector<HTMLButtonElement>('[data-testid="setup-quick-study-5"]')!.disabled).toBe(true);
+    expect(container!.querySelector<HTMLButtonElement>('[data-testid="setup-quick-study-10"]')!.disabled).toBe(true);
+    expect(container!.textContent).toContain('khóa Phiên nhanh');
+  });
+
+  it('SubmittedSessionSummary hiển thị trung thực khi 0 câu sai (100% đúng) và báo lỗi khi studyGetSessionState thất bại lúc Tạo Cloze', async () => {
+    setViewportDesktop(false);
+    const perfectState = makeTutorState(true, 1);
+    perfectState.session.status = 'submitted';
+    perfectState.session.totalItems = 1;
+    perfectState.session.answeredCount = 1;
+    perfectState.session.correctCount = 1;
+    perfectState.session.incorrectCount = 0;
+    perfectState.session.unansweredCount = 0;
+    perfectState.session.scorePercent = 100;
+    perfectState.navItems = [
+      { ...perfectState.navItems[0], isSubmitted: true, isCorrect: true, isUnanswered: false },
+    ];
+    mockedApi.studyGetSessionState.mockResolvedValueOnce(perfectState);
+
+    await act(async () => {
+      root!.render(<WorkbenchView initialSessionId={perfectState.session.id} />);
+    });
+
+    const summary = container!.querySelector('[data-testid="submitted-session-summary"]')!;
+    expect(summary.querySelector('[data-testid="summary-correct-count"]')?.textContent).toContain('Đúng: 1');
+    expect(summary.querySelector('[data-testid="summary-wrong-count"]')?.textContent).toContain('Sai: 0');
+    expect(summary.querySelector('[data-testid="summary-unanswered-count"]')?.textContent).toContain('Bỏ trống: 0');
+    expect(summary.textContent).toContain('Không có câu sai hoặc bỏ trống trong phiên này.');
+    expect(summary.querySelector('[data-testid="summary-cram-missed-btn"]')).toBeNull();
+    expect(summary.querySelector('[data-testid="summary-tutor-missed-btn"]')).toBeNull();
+
+    // Case: missed item 2 whose studyGetSessionState rejects -> surfaces error and unlocks button
+    const missedState = makeTutorState(true, 1);
+    missedState.session.id = 'sess-missed-err';
+    missedState.session.status = 'submitted';
+    missedState.session.totalItems = 2;
+    missedState.session.correctCount = 1;
+    missedState.session.incorrectCount = 1;
+    missedState.navItems = [
+      { ...missedState.navItems[0], itemOrdinal: 1, isSubmitted: true, isCorrect: true, isUnanswered: false },
+      { ...missedState.navItems[0], sessionItemId: 22, itemOrdinal: 2, questionId: 202, externalId: 'MH-02', isSubmitted: true, isCorrect: false, isUnanswered: false },
+    ];
+    mockedApi.studyGetSessionState
+      .mockResolvedValueOnce(missedState)
+      .mockRejectedValueOnce(new Error('Không tải được revision đã ghim'));
+
+    await act(async () => {
+      root!.render(<WorkbenchView key="missed-err" initialSessionId="sess-missed-err" />);
+    });
+
+    const clozeBtn = [...container!.querySelectorAll('[data-testid="missed-item-2"] button')].find(
+      (b) => b.textContent?.includes('Tạo Cloze'),
+    ) as HTMLButtonElement;
+    await act(async () => {
+      clozeBtn.click();
+    });
+    expect(container!.querySelector('[role="alert"]')?.textContent).toContain('Không tải được revision đã ghim');
+    expect(clozeBtn.disabled).toBe(false);
+    expect(container!.querySelector('.inline-cloze-drawer')).toBeNull();
+  });
+
+  it('autoStart khi studyCreateSession lỗi vẫn tải Setup và hiển thị thông báo lỗi sạch sẽ', async () => {
+    mockedApi.studyCreateSession.mockRejectedValueOnce(new Error('no active questions matched the selected filters'));
+
+    await act(async () => {
+      root!.render(
+        <WorkbenchView
+          initialLaunchPreset={{
+            mode: 'tutor',
+            pool: 'dueSrs',
+            quickMode: true,
+            questionLimit: 5,
+            keepCaseOrder: false,
+            autoStart: true,
+            seq: 101,
+          }}
+        />,
+      );
+    });
+
+    expect(container!.querySelector('[data-testid="study-setup-panel"]')).not.toBeNull();
+    expect(container!.querySelector('[role="alert"]')?.textContent).toContain('Không có câu hỏi phù hợp');
+  });
+
+  it('cho phép Ôn cấp tốc câu sai ngay sau khi nộp một phiên practice:cram', async () => {
+    setViewportDesktop(false);
+    const submittedCram = makeTutorState(true, 1);
+    submittedCram.session.id = 'practice:cram:first-1';
+    submittedCram.session.status = 'submitted';
+    submittedCram.session.incorrectCount = 1;
+    submittedCram.navItems = [
+      { ...submittedCram.navItems[0], isSubmitted: true, isCorrect: false, isUnanswered: false },
+    ];
+    mockedApi.practiceApply.mockResolvedValueOnce({ kind: 'practice', state: submittedCram });
+
+    await act(async () => {
+      root!.render(<WorkbenchView initialSessionId="practice:cram:first-1" />);
+    });
+
+    const nextCram = makeTutorState(false, 1);
+    nextCram.session.id = 'practice:cram:second-2';
+    mockedApi.practiceCramQuestions.mockResolvedValueOnce({ kind: 'practice', state: nextCram });
+
+    await act(async () => {
+      container!.querySelector<HTMLButtonElement>('[data-testid="summary-cram-missed-btn"]')!.click();
+    });
+
+    expect(mockedApi.practiceCramQuestions).toHaveBeenCalledWith([101]);
+    expect(container!.querySelector('.practice-notice')?.textContent).toContain('Ôn cấp tốc · Không cập nhật FSRS');
+    expect(container!.querySelector('[data-testid="submitted-session-summary"]')).toBeNull();
+  });
+
+  it('bỏ qua phản hồi muộn của Tạo Cloze từ phiên đã nộp trước khi đã chuyển sang phiên ôn mới', async () => {
+    setViewportDesktop(false);
+    const submitted = makeTutorState(true, 1);
+    submitted.session.id = 'sess-old-submitted';
+    submitted.session.status = 'submitted';
+    submitted.session.totalItems = 2;
+    submitted.session.correctCount = 1;
+    submitted.session.incorrectCount = 1;
+    submitted.navItems = [
+      { ...submitted.navItems[0], itemOrdinal: 1, isSubmitted: true, isCorrect: true, isUnanswered: false },
+      { ...submitted.navItems[0], sessionItemId: 22, itemOrdinal: 2, questionId: 202, externalId: 'MH-02', isSubmitted: true, isCorrect: false, isUnanswered: false },
+    ];
+
+    let resolveLate!: (dto: StudySessionStateDto) => void;
+    const lateItem2: StudySessionStateDto = {
+      ...submitted,
+      activeItem: { ...makeTutorItem(true, 2), questionId: 202, externalId: 'MH-02', keyLearningPoint: 'Rò từ phiên cũ S1' },
+    };
+    mockedApi.studyGetSessionState
+      .mockResolvedValueOnce(submitted)
+      .mockImplementationOnce(() => new Promise<StudySessionStateDto>((resolve) => { resolveLate = resolve; }));
+
+    await act(async () => {
+      root!.render(<WorkbenchView initialSessionId="sess-old-submitted" />);
+    });
+
+    const clozeBtn = [...container!.querySelectorAll('[data-testid="missed-item-2"] button')].find(
+      (b) => b.textContent?.includes('Tạo Cloze'),
+    ) as HTMLButtonElement;
+    await act(async () => {
+      clozeBtn.click();
+    });
+
+    const newCram = makeTutorState(false, 1);
+    newCram.session.id = 'practice:cram:fresh-2';
+    mockedApi.practiceCramQuestions.mockResolvedValueOnce({ kind: 'practice', state: newCram });
+    await act(async () => {
+      container!.querySelector<HTMLButtonElement>('[data-testid="summary-cram-missed-btn"]')!.click();
+    });
+    expect(container!.querySelector('.practice-notice')).not.toBeNull();
+
+    // Now resolve the stale S1 studyGetSessionState response AFTER switching to newCram
+    await act(async () => {
+      resolveLate(lateItem2);
+    });
+    expect(container!.querySelector('.inline-cloze-drawer')).toBeNull();
   });
 });

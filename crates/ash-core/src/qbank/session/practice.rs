@@ -59,17 +59,36 @@ impl PracticeStore {
         Ok(p.row.status == StudySessionStatus::InProgress)
     }
 
+    fn dismiss_if_submitted(&mut self) {
+        if self.1.is_none()
+            && let Some(p) = &self.0
+            && p.row.status == StudySessionStatus::Submitted
+            && (p.row.id.starts_with("practice:cram:") || p.row.id.starts_with("practice:"))
+        {
+            self.0 = None;
+        }
+    }
+
     pub fn create(
         &mut self,
         conn: &Connection,
-        input: CreateStudySessionInput,
+        mut input: CreateStudySessionInput,
         knowledge: &KnowledgeIndex,
         now: i64,
     ) -> Result<StudySessionStateDto> {
+        self.dismiss_if_submitted();
         if self.is_open() {
             return Err(StudySessionError::InvalidInput(
                 "Hãy mở lại hoặc đóng phiên nháp hiện tại.",
             ));
+        }
+        if crate::cram::exam_open(conn)? {
+            return Err(StudySessionError::InvalidInput(
+                "Hãy nộp bài thi thử trước khi luyện nháp.",
+            ));
+        }
+        if input.quick_mode || !input.question_ids.is_empty() {
+            input.keep_case_order = false;
         }
         session_deadline(&input, now)?;
         let (selected, _) = choose_questions(conn, &input, now)?;
@@ -158,6 +177,7 @@ impl PracticeStore {
         now: i64,
     ) -> Result<crate::studio::Plan> {
         use std::collections::HashSet;
+        self.dismiss_if_submitted();
         if self.is_open() || crate::cram::exam_open(conn)? {
             return Err(StudySessionError::InvalidInput(
                 "Hãy kết thúc phiên đang mở.",
@@ -174,6 +194,8 @@ impl PracticeStore {
             keep_case_order: true,
             shuffle: false,
             time_limit_seconds: None,
+            question_ids: vec![],
+            quick_mode: false,
         };
         let wanted: HashSet<_> = ids.iter().collect();
         let mut all = load_candidates(conn, &input, now)?;
@@ -208,6 +230,43 @@ impl PracticeStore {
             );
         }
         Ok(plan)
+    }
+
+    pub fn cram_question_ids(
+        &mut self,
+        conn: &Connection,
+        question_ids: Vec<i64>,
+        knowledge: &KnowledgeIndex,
+        now: i64,
+    ) -> Result<StudySessionStateDto> {
+        self.dismiss_if_submitted();
+        if self.is_open() || crate::cram::exam_open(conn)? {
+            return Err(StudySessionError::InvalidInput(
+                "Hãy kết thúc phiên đang mở.",
+            ));
+        }
+        if question_ids.is_empty() {
+            return Err(StudySessionError::InvalidInput(
+                "Danh sách câu hỏi ôn tập không được để trống.",
+            ));
+        }
+        let input = CreateStudySessionInput {
+            mode: StudyMode::Tutor,
+            title: Some("Ôn cấp tốc".into()),
+            pool: QuestionPoolFilter::All,
+            module_external_ids: vec![],
+            lesson_external_ids: vec![],
+            difficulties: vec![],
+            question_limit: None,
+            keep_case_order: false,
+            shuffle: false,
+            time_limit_seconds: None,
+            question_ids,
+            quick_mode: false,
+        };
+        session_deadline(&input, now)?;
+        let (selected, _) = choose_questions(conn, &input, now)?;
+        self.begin(conn, input, knowledge, now, selected, "practice:cram:")
     }
 
     pub fn get(

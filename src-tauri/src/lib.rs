@@ -382,6 +382,7 @@ pub fn run() {
             commands::study::qbank_count_matching_questions,
             commands::study::study_list_sessions,
             commands::study::practice_create_session,
+            commands::study::practice_cram_questions,
             commands::study::practice_get_session,
             commands::study::practice_apply,
             commands::study::study_create_session,

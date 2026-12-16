@@ -4,8 +4,30 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { invoke } from '@tauri-apps/api/core';
 import { Studio } from './Studio';
 
+import { ashApi } from '../../lib/tauriApi';
+
 vi.mock('@tauri-apps/api/core', () => ({ invoke: vi.fn() }));
-vi.mock('../../lib/tauriApi', () => ({ ashApi: { practiceGetSession: async () => null } }));
+vi.mock('../../lib/tauriApi', () => ({
+  ashApi: {
+    practiceGetSession: vi.fn(async () => null),
+    qbankGetPreviewQuestion: vi.fn(),
+    practiceCramQuestions: vi.fn(),
+    flashcardListDecks: vi.fn(async () => [
+      {
+        id: 'deck-default',
+        name: 'Bộ thẻ mặc định',
+        description: null,
+        colorToken: 'teal',
+        sortOrder: 0,
+        isDefault: true,
+        cardCount: 0,
+        createdMs: 0,
+        updatedMs: 0,
+      },
+    ]),
+    flashcardCreateCard: vi.fn(),
+  },
+}));
 vi.mock('./ImageReview', () => ({ ImageReview: () => null }));
 
 let host: HTMLElement;
@@ -61,4 +83,332 @@ it('xóa lựa chọn khi đổi bộ lọc hoặc loại học liệu', async (
   await click('Chọn cả trang');
   await click('Thẻ');
   expect(host.textContent).toContain('Đã chọn 0');
+});
+
+it('mở câu hỏi, tạo thẻ Cloze và ôn cấp tốc trực tiếp từ dòng Điểm yếu', async () => {
+  const resume = vi.fn();
+  const onOpenQuestion = vi.fn();
+  const closeDialog = vi.fn();
+
+  vi.mocked(invoke).mockImplementation(async (cmd) => {
+    if (cmd === 'studio_card_action') return null;
+    return {
+      total: 1,
+      topics: { T1: 'Đường thở' },
+      lessons: {},
+      samples: 8,
+      underSampled: 0,
+      skipped: 0,
+      asOf: 100,
+      rows: [
+        {
+          id: '101',
+          questionId: 101,
+          title: 'Đặt nội khí quản khó',
+          topic: 'Đường thở',
+          lesson: 'Bài 1',
+          reasons: ['Hay sai'],
+          updated: false,
+          evidence: 'Lần gần nhất sai',
+          revision: 1,
+        },
+      ],
+    };
+  });
+  vi.mocked(ashApi.qbankGetPreviewQuestion).mockResolvedValueOnce({
+    questionId: 101,
+    revisionId: 11,
+    externalId: 'AW-101',
+    moduleName: 'Đường thở',
+    lessonName: 'Bài 1',
+    difficulty: 3,
+    stem: 'Bệnh nhân Mallampati IV cần chuẩn bị gì?',
+    stemTermSpans: [],
+    options: [
+      {
+        ordinal: 1,
+        optionLabel: 'A',
+        optionText: 'Video laryngoscope',
+        isCorrect: true,
+        rationale: 'Tăng tỷ lệ thành công lần đầu.',
+      },
+    ],
+    attendingTip: 'Chuẩn bị xe đường thở khó.',
+    keyLearningPoint: 'Ưu tiên video laryngoscope và gọi hỗ trợ sớm.',
+    keyLearningTermSpans: [],
+    referenceSource: "Miller's Anesthesia, tr. 120",
+    media: [],
+  });
+  vi.mocked(ashApi.flashcardCreateCard).mockResolvedValueOnce({
+    id: 'fc-studio-1',
+    deckId: 'deck-default',
+    deckName: 'Bộ thẻ mặc định',
+    cardType: 'cloze',
+    front: '...',
+    back: '',
+    clozeTemplate: 'Ưu tiên {{c1::video laryngoscope}} và gọi hỗ trợ sớm.',
+    extraNote: null,
+    imageRefs: [],
+    sourceKind: 'qbank',
+    sourceRef: {},
+    sourceQuestionId: 101,
+    sourceHighlightId: null,
+    bookId: null,
+    bookTitle: null,
+    pageIndex: null,
+    isSuspended: false,
+    dueEpochMs: 1000,
+    createdMs: 1000,
+    updatedMs: 1000,
+  });
+
+  await act(async () => {
+    root.render(<Studio key="row-actions" resume={resume} onOpenQuestion={onOpenQuestion} />);
+  });
+  const dlg = host.querySelector('dialog')!;
+  dlg.showModal = vi.fn();
+  dlg.close = closeDialog;
+  await click('Điểm yếu');
+
+  const openBtn = [...host.querySelectorAll('button')].find((b) => b.textContent === 'Mở câu hỏi')!;
+  expect(openBtn.className).toContain('min-h-[48px]');
+
+  await click('Tạo Cloze');
+  expect(ashApi.qbankGetPreviewQuestion).toHaveBeenCalledWith(101);
+  const drawer = host.querySelector('.inline-cloze-drawer')!;
+  expect(drawer).not.toBeNull();
+  expect(drawer.querySelector('textarea')!.value).toContain('Ưu tiên video laryngoscope');
+
+  const wrapBtn = [...drawer.querySelectorAll('button')].find((b) =>
+    b.textContent?.includes('Bọc {{c1::...}}'),
+  )!;
+  await act(async () => wrapBtn.click());
+  const saveBtn = [...drawer.querySelectorAll('button')].find((b) =>
+    b.textContent?.includes('Lưu vào FSRS'),
+  )!;
+  await act(async () => saveBtn.click());
+  expect(ashApi.flashcardCreateCard).toHaveBeenCalledWith(
+    expect.objectContaining({ sourceKind: 'qbank', sourceQuestionId: 101 }),
+  );
+  const closeDrawerBtn = drawer.querySelector<HTMLButtonElement>('button[aria-label="Đóng khung tạo thẻ"]')!;
+  await act(async () => closeDrawerBtn.click());
+
+  vi.mocked(ashApi.practiceCramQuestions).mockResolvedValueOnce({
+    kind: 'practice',
+    state: {
+      session: {
+        id: 'practice:cram:studio-1',
+        mode: 'tutor',
+        status: 'inProgress',
+        title: 'Ôn cấp tốc',
+        keepCaseOrder: false,
+        totalItems: 1,
+        currentItemOrdinal: 1,
+        timeLimitSeconds: null,
+        startedEpochMs: 1000,
+        deadlineEpochMs: null,
+        lastObservedEpochMs: 1000,
+        remainingMs: null,
+        pausedEpochMs: null,
+        submittedEpochMs: null,
+        abandonedEpochMs: null,
+        submissionReason: null,
+        answeredCount: 0,
+        correctCount: 0,
+        incorrectCount: 0,
+        unansweredCount: 1,
+        scorePercent: null,
+        createdAtUtc: '',
+        updatedAtUtc: '',
+      },
+      activeItem: {
+        sessionItemId: 1,
+        itemOrdinal: 1,
+        questionId: 101,
+        questionRevisionId: 11,
+        externalId: 'AW-101',
+        moduleExternalId: 'M1',
+        moduleName: 'Đường thở',
+        lessonExternalId: 'L1',
+        lessonName: 'Bài 1',
+        difficulty: 3,
+        isLocked: false,
+        isFlagged: false,
+        isSubmitted: false,
+        draftOptionOrdinal: null,
+        selectedOptionOrdinal: null,
+        isCorrect: null,
+        isUnanswered: null,
+        activeFocusMs: null,
+        stem: 'Bệnh nhân Mallampati IV cần chuẩn bị gì?',
+        keyInfoPhrases: [],
+        stemTermSpans: [],
+        vitals: null,
+        media: [],
+        options: [],
+        attendingTip: null,
+        keyLearningPoint: null,
+        keyLearningTermSpans: [],
+        referenceSource: null,
+        caseContext: null,
+        srs: null,
+      },
+      navItems: [],
+    },
+  });
+
+  await click('Ôn cấp tốc · Không cập nhật FSRS');
+  expect(ashApi.practiceCramQuestions).toHaveBeenCalledWith([101]);
+  expect(resume).toHaveBeenCalledWith('practice:cram:studio-1');
+
+  await act(async () => openBtn.click());
+  expect(onOpenQuestion).toHaveBeenCalledWith(101);
+  expect(closeDialog).toHaveBeenCalled();
+});
+
+it('khóa mở câu hỏi, tạo Cloze và ôn cấp tốc khi đang trong chế độ Strict Exam', async () => {
+  vi.mocked(invoke).mockImplementation(async (cmd) => {
+    if (cmd === 'studio_card_action') return null;
+    return {
+      total: 1,
+      topics: {},
+      lessons: {},
+      samples: 5,
+      underSampled: 0,
+      skipped: 0,
+      asOf: 100,
+      rows: [
+        {
+          id: '101',
+          questionId: 101,
+          title: 'Câu khóa thi thử',
+          topic: 'A',
+          lesson: '',
+          reasons: ['Hay sai'],
+          updated: false,
+          evidence: '',
+          revision: 1,
+        },
+      ],
+    };
+  });
+
+  await act(async () => {
+    root.render(<Studio key="strict-exam" resume={vi.fn()} onOpenQuestion={vi.fn()} isStrictExam={true} />);
+  });
+  host.querySelector('dialog')!.showModal = vi.fn();
+  await click('Điểm yếu');
+
+  expect(host.textContent).toContain('Thi thử nghiêm ngặt');
+  expect([...host.querySelectorAll('button')].find((b) => b.textContent === 'Mở câu hỏi')?.disabled).toBe(true);
+  expect([...host.querySelectorAll('button')].find((b) => b.textContent === 'Tạo Cloze')?.disabled).toBe(true);
+  expect(
+    [...host.querySelectorAll('button')].find((b) => b.textContent === 'Ôn cấp tốc · Không cập nhật FSRS')?.disabled,
+  ).toBe(true);
+  expect(ashApi.qbankGetPreviewQuestion).not.toHaveBeenCalled();
+});
+
+it('không khóa Ôn cấp tốc trong Điểm yếu khi phiên practice:cram trước đó đã ở trạng thái submitted', async () => {
+  vi.mocked(invoke).mockImplementation(async (cmd) => {
+    if (cmd === 'studio_card_action') return null;
+    return {
+      total: 1,
+      topics: { T1: 'Đường thở' },
+      lessons: {},
+      samples: 8,
+      underSampled: 0,
+      skipped: 0,
+      asOf: 100,
+      rows: [
+        {
+          id: '101',
+          questionId: 101,
+          title: 'Đặt nội khí quản khó',
+          topic: 'Đường thở',
+          lesson: 'Bài 1',
+          reasons: ['Hay sai'],
+          updated: false,
+          evidence: 'Lần gần nhất sai',
+          revision: 1,
+        },
+      ],
+    };
+  });
+  vi.mocked(ashApi.practiceGetSession).mockResolvedValueOnce({
+    kind: 'practice',
+    state: {
+      session: {
+        id: 'practice:cram:done-1',
+        mode: 'tutor',
+        status: 'submitted',
+        title: 'Ôn cấp tốc',
+        keepCaseOrder: false,
+        totalItems: 1,
+        currentItemOrdinal: 1,
+        timeLimitSeconds: null,
+        startedEpochMs: 1000,
+        deadlineEpochMs: null,
+        lastObservedEpochMs: 1000,
+        remainingMs: null,
+        pausedEpochMs: null,
+        submittedEpochMs: 2000,
+        abandonedEpochMs: null,
+        submissionReason: 'completed',
+        answeredCount: 1,
+        correctCount: 1,
+        incorrectCount: 0,
+        unansweredCount: 0,
+        scorePercent: 100,
+        createdAtUtc: '',
+        updatedAtUtc: '',
+      },
+      activeItem: {
+        sessionItemId: 1,
+        itemOrdinal: 1,
+        questionId: 101,
+        questionRevisionId: 11,
+        externalId: 'AW-101',
+        moduleExternalId: 'M1',
+        moduleName: 'Đường thở',
+        lessonExternalId: 'L1',
+        lessonName: 'Bài 1',
+        difficulty: 3,
+        isLocked: false,
+        isFlagged: false,
+        isSubmitted: true,
+        draftOptionOrdinal: 1,
+        selectedOptionOrdinal: 1,
+        isCorrect: true,
+        isUnanswered: false,
+        activeFocusMs: null,
+        stem: 'Stem',
+        keyInfoPhrases: [],
+        stemTermSpans: [],
+        vitals: null,
+        media: [],
+        options: [],
+        attendingTip: null,
+        keyLearningPoint: null,
+        keyLearningTermSpans: [],
+        referenceSource: null,
+        caseContext: null,
+        srs: null,
+      },
+      navItems: [],
+    },
+  });
+
+  await act(async () => {
+    root.render(<Studio key="submitted-practice" resume={vi.fn()} onOpenQuestion={vi.fn()} />);
+  });
+  host.querySelector('dialog')!.showModal = vi.fn();
+  await click('Điểm yếu');
+
+  const rowCramBtn = [...host.querySelectorAll('button')].find(
+    (b) => b.textContent === 'Ôn cấp tốc · Không cập nhật FSRS',
+  );
+  const checkbox = host.querySelector<HTMLInputElement>('article input[type="checkbox"]');
+  expect(checkbox?.disabled).toBe(false);
+  expect(rowCramBtn?.disabled).toBe(false);
+  expect(host.textContent).not.toContain('Quay lại phiên tạm');
 });

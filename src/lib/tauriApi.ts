@@ -678,6 +678,20 @@ export interface StudyCreateSessionInput {
   keepCaseOrder?: boolean;
   shuffle?: boolean;
   timeLimitSeconds?: number | null;
+  questionIds?: number[];
+  quickMode?: boolean;
+}
+
+export interface StudioRowDto {
+  id: string;
+  title: string;
+  topic: string;
+  lesson: string;
+  reasons: string[];
+  updated: boolean;
+  evidence: string;
+  revision: number;
+  questionId?: number;
 }
 
 export interface VitalsLabRow {
@@ -1038,6 +1052,8 @@ export const ashApi = {
     invoke<StudySessionSummaryDto[]>('study_list_sessions', { limit: limit ?? null }),
   practiceCreateSession: (input: StudyCreateSessionInput) =>
     invoke<PracticeResponse>('practice_create_session', { input }),
+  practiceCramQuestions: (questionIds: number[]) =>
+    invoke<PracticeResponse>('practice_cram_questions', { questionIds }),
   practiceGetSession: () => invoke<PracticeResponse | null>('practice_get_session'),
   practiceApply: (sessionId: string, action: PracticeAction) =>
     invoke<PracticeResponse | null>('practice_apply', { sessionId, action }),
