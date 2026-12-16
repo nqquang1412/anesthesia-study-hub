@@ -790,6 +790,10 @@
   transition: transform 220ms var(--ease), opacity 220ms var(--ease);
 }
 
+.floating-pill[data-tablet-tabs="6"] {
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+}
+
 .floating-pill.is-hidden {
   display: none;
 }
@@ -891,6 +895,9 @@ dialog.evidence-sheet:not([open]) { display: none; }
 @media (max-width: 800px) {
   .top-crumb { padding-inline: 8px; gap: 4px; }
   .top-crumb .crumb-left > :nth-child(n+3), .top-crumb .keycap { display: none; }
+}
+@media (any-pointer: coarse) {
+  .top-crumb .keycap { display: none; }
 }
 @media (max-width: 480px) {
   .top-crumb .sync-status-pill { max-width: 7rem; overflow: hidden; text-overflow: ellipsis; }
@@ -2055,10 +2062,10 @@ dialog.cmd-dialog::backdrop {
   .dash-wrap {
     max-width: 1240px;
     margin: 0 auto;
-    padding: 20px 28px 32px;
+    padding: 16px 24px 28px;
     display: flex;
     flex-direction: column;
-    gap: 20px;
+    gap: 14px;
   }
 
   .dash-header {
@@ -2145,11 +2152,12 @@ dialog.cmd-dialog::backdrop {
     background: var(--bg-card);
     border: 1px solid var(--border);
     border-radius: 14px;
-    padding: 18px 20px;
+    padding: 14px 16px;
     box-shadow: var(--inset-top);
     display: flex;
     flex-direction: column;
-    gap: 8px;
+    gap: 6px;
+    min-width: 0;
   }
 
   .stat-label {
@@ -2159,8 +2167,8 @@ dialog.cmd-dialog::backdrop {
   }
 
   .stat-figure {
-    font-size: 32px;
-    line-height: 38px;
+    font-size: 26px;
+    line-height: 32px;
     font-weight: 500;
     letter-spacing: -0.02em;
     font-variant-numeric: tabular-nums;
@@ -2371,28 +2379,30 @@ dialog.cmd-dialog::backdrop {
   }
 
   @media (max-width: 1080px) {
-    .hero-row, .dash-sessions { grid-template-columns: minmax(0, 1fr); }
     .module-row-btn { grid-template-columns: 1fr auto; gap: 6px; }
     .module-row-btn > :first-child, .module-row-btn > :nth-child(4) { grid-column: 1 / -1; }
     .module-row-btn > svg { display: none; }
   }
 
   @media (max-width: 767.98px) {
-    .dash-wrap { padding: 16px 16px 28px; gap: 14px; }
+    .dash-wrap { padding: 14px 16px 24px; gap: 12px; }
     .dash-title { font-size: 20px; line-height: 28px; }
-    .dash-wrap .chart-panel, .hero-card { padding: 16px; }
-    .dash-actions button { width: 100%; }
+    .dash-wrap .chart-panel, .hero-card { padding: 14px 16px; }
     .dash-wrap select { min-height: 48px; }
     :is(.dash-wrap, .study-setup) :is(button, input, select) {
       scroll-margin-block: 12px calc(96px + env(safe-area-inset-bottom, 0px));
     }
-    .kpi-grid { grid-template-columns: minmax(0, 1fr); }
 
     .segmented-btn,
     .module-row-btn,
     .resumable-card button {
       min-height: 48px;
     }
+  }
+
+  @media (max-width: 599.98px) {
+    .dash-actions button { width: 100%; }
+    .kpi-grid { grid-template-columns: minmax(0, 1fr); }
   }
 
   /* Quiet 4-tab Settings View */

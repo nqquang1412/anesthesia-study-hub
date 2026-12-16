@@ -1095,4 +1095,61 @@ describe('DashboardView', () => {
     expect(osceCard!.querySelector<HTMLButtonElement>('[data-testid="dash-cta-osce"]')!.disabled).toBe(true);
     expect(osceCard!.textContent).toContain('khóa OSCE & Sổ tay');
   });
+
+  it('chuyển đổi 3 tab Phân tích, giữ tab đang chọn khi xoay 752 ↔ 1200 và rút gọn mô tả thừa', async () => {
+    const snap = makePopulatedSnapshot();
+    vi.mocked(ashApi.dashboardGetSnapshot).mockResolvedValueOnce(snap);
+    const resize = (width: number) => act(async () => {
+      vi.stubGlobal('innerWidth', width);
+      window.dispatchEvent(new Event('resize'));
+    });
+
+    try {
+      await resize(752);
+      await act(async () => {
+        root!.render(
+          <DashboardView
+            onStartMcqDue={vi.fn()}
+            onStartFlashcardsDue={vi.fn()}
+            onOpenWorkbenchDefault={vi.fn()}
+            onResumeSession={vi.fn()}
+            onOpenModule={vi.fn()}
+            onOpenBook={vi.fn()}
+            onOpenSettings={vi.fn()}
+            onQuickStudy={vi.fn()}
+          />,
+        );
+      });
+      await flushUi();
+
+      const quickCard = container!.querySelector('[data-testid="dashboard-quick-study"]')!;
+      expect(quickCard.textContent).not.toContain('1 chạm vào thẳng bàn học');
+
+      const tabModules = container!.querySelector<HTMLButtonElement>('[data-testid="dash-tab-modules"]')!;
+      const tabForecast = container!.querySelector<HTMLButtonElement>('[data-testid="dash-tab-forecast"]')!;
+      const tabTrend = container!.querySelector<HTMLButtonElement>('[data-testid="dash-tab-trend"]')!;
+      const panelModules = container!.querySelector('#dash-panel-modules')!;
+      const panelForecast = container!.querySelector('#dash-panel-forecast')!;
+      const panelTrend = container!.querySelector('#dash-panel-trend')!;
+
+      expect(tabModules.getAttribute('aria-selected')).toBe('true');
+      expect(panelModules.hasAttribute('hidden')).toBe(false);
+      expect(panelForecast.hasAttribute('hidden')).toBe(true);
+
+      await act(async () => { tabForecast.click(); });
+      expect(tabForecast.getAttribute('aria-selected')).toBe('true');
+      expect(panelForecast.hasAttribute('hidden')).toBe(false);
+      expect(panelModules.hasAttribute('hidden')).toBe(true);
+
+      await act(async () => { tabTrend.click(); });
+      expect(tabTrend.getAttribute('aria-selected')).toBe('true');
+      expect(panelTrend.hasAttribute('hidden')).toBe(false);
+
+      await resize(1200);
+      expect(tabTrend.getAttribute('aria-selected')).toBe('true');
+      expect(panelTrend.hasAttribute('hidden')).toBe(false);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
 });

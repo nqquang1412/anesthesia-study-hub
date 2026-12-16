@@ -783,23 +783,19 @@ export function App() {
   );
 
   let breadcrumbTitle = 'Luyện câu hỏi';
-  let breadcrumbSub: string | undefined = 'Luyện tập và thi thử';
+  let breadcrumbSub: string | undefined;
 
   if (activeSection === 'library') {
     breadcrumbTitle = 'Thư viện PDF';
     breadcrumbSub = activeBook?.title;
   } else if (activeSection === 'flashcards') {
     breadcrumbTitle = 'Thẻ ghi nhớ';
-    breadcrumbSub = 'Ôn tập theo lịch';
   } else if (activeSection === 'resources') {
     breadcrumbTitle = 'OSCE & Sổ tay';
-    breadcrumbSub = 'Học liệu cá nhân';
   } else if (activeSection === 'settings') {
     breadcrumbTitle = 'Cài đặt';
-    breadcrumbSub = 'Hiển thị · Học liệu · Đồng bộ';
   } else if (activeSection === 'dashboard') {
     breadcrumbTitle = 'Tổng quan';
-    breadcrumbSub = 'Lịch ôn và tiến độ học';
   }
 
   const effectiveHideMobileChrome =
