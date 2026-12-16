@@ -2665,7 +2665,7 @@ describe('LibraryView resilience & mobile targets', () => {
     expect(sidebar.querySelector('[role="menu"]')?.textContent).toContain('Xóa');
   });
 
-  it('kệ sách Bảo tàng giữ nguyên màu gốc bìa sách, ẩn search khi 1 sách, menu ••• và Dải Ghi chú mở nhanh tới trang', async () => {
+  it('kệ sách Bảo tàng giữ nguyên màu gốc bìa sách, ẩn search khi 1 sách, menu ••• và bỏ Dải Ghi chú gần nhất', async () => {
     const heroBook: LibraryBook = {
       ...TEST_BOOK,
       id: 'aaaa1111-1111-4111-8111-111111111111',
@@ -2802,40 +2802,12 @@ describe('LibraryView resilience & mobile targets', () => {
     expect(heroCard.querySelector('[role="menu"]')).toBeNull();
     expect(heroMoreBtn.getAttribute('aria-expanded')).toBe('false');
 
-    // Dải Ghi chú gần nhất: bấm highlight nhảy đúng trang + tô active highlight; bấm dấu trang nhảy đúng trang dấu
-    const notesSection = container!.querySelector<HTMLElement>('[data-testid="bookshelf-recent-notes"]')!;
-    expect(notesSection).not.toBeNull();
-    const noteBtns = Array.from(notesSection.querySelectorAll<HTMLButtonElement>('button[data-testid^="shelf-note-"]'));
-    expect(noteBtns).toHaveLength(2);
-    expect(noteBtns[0].textContent).toContain('Liều cấp cứu CICO');
-    expect(noteBtns[0].textContent).toContain('Tr. 5');
-    expect(noteBtns[1].textContent).toContain('Phác đồ đường thở khó');
-    expect(noteBtns[1].textContent).toContain('Tr. 8');
-
-    await act(async () => {
-      noteBtns[0].click();
-    });
-    const pageInput = container!.querySelector<HTMLInputElement>(
-      'input[aria-label="Nhảy tới số trang hoặc nhãn trang in"]',
-    )!;
-    expect(pageInput.value).toBe('5');
-    expect(container!.querySelector('[data-highlight-rect="hl-shelf-1"].is-active')).not.toBeNull();
-
-    const backShelfBtn = container!.querySelector<HTMLButtonElement>('[data-testid="library-back-to-shelf-btn"]')!;
-    await act(async () => {
-      backShelfBtn.click();
-    });
-    const bmNoteBtn = container!.querySelector<HTMLButtonElement>('[data-testid="shelf-note-bm-bm-shelf-1"]')!;
-    await act(async () => {
-      bmNoteBtn.click();
-    });
-    const pageInputBm = container!.querySelector<HTMLInputElement>(
-      'input[aria-label="Nhảy tới số trang hoặc nhãn trang in"]',
-    )!;
-    expect(pageInputBm.value).toBe('8');
+    // Đã gỡ bỏ hoàn toàn Dải Ghi chú gần nhất khỏi kệ sách dù sách có highlight/bookmark
+    expect(container!.querySelector('[data-testid="bookshelf-recent-notes"]')).toBeNull();
+    expect(container!.querySelector('[data-testid="bookshelf-add-slot"]')).not.toBeNull();
   });
 
-  it('khứ hồi từ sách highlightCount: 0 → tạo/xóa highlight trong Reader → ← Tủ sách cập nhật Dải Ghi chú mà không gọi lại libraryListBooks', async () => {
+  it('khứ hồi từ sách highlightCount: 0 → tạo/xóa highlight trong Reader → ← Tủ sách cập nhật số đếm mà không gọi lại libraryListBooks', async () => {
     const freshBook: LibraryBook = {
       ...TEST_BOOK,
       id: 'cccc3333-3333-4333-8333-333333333333',
@@ -2937,7 +2909,7 @@ describe('LibraryView resilience & mobile targets', () => {
       pageRectSpy.mockRestore();
     }
 
-    // Quay về kệ: không gọi lại libraryListBooks nhưng vẫn cập nhật Tr. 1, · 1 ghi chú và hiện Dải Ghi chú
+    // Quay về kệ: không gọi lại libraryListBooks nhưng vẫn cập nhật Tr. 1, · 1 ghi chú và không hiện Dải Ghi chú
     const backBtn = container!.querySelector<HTMLButtonElement>('[data-testid="library-back-to-shelf-btn"]')!;
     await act(async () => {
       backBtn.click();
@@ -2946,13 +2918,14 @@ describe('LibraryView resilience & mobile targets', () => {
     const freshCard = container!.querySelector<HTMLElement>(`[data-testid="bookshelf-card-${freshBook.id}"]`)!;
     expect(freshCard.textContent).toContain('Tr. 1');
     expect(freshCard.textContent).toContain('1 ghi chú');
-    const noteCard = container!.querySelector<HTMLButtonElement>('[data-testid="shelf-note-hl-hl-fresh-1"]')!;
-    expect(noteCard).not.toBeNull();
-    expect(noteCard.textContent).toContain('Cần chỉnh liều ở bệnh nhân cao tuổi');
+    expect(container!.querySelector('[data-testid="bookshelf-recent-notes"]')).toBeNull();
 
-    // Bấm lại thẻ ghi chú -> vào Reader xóa highlight vừa tạo -> quay lại kệ -> Dải Ghi chú biến mất
+    // Bấm lại bìa sách -> vào Reader xóa highlight vừa tạo -> quay lại kệ -> số ghi chú cập nhật về rỗng
+    const reopenBtn = container!.querySelector<HTMLButtonElement>(
+      `[data-testid="bookshelf-card-${freshBook.id}"] button[aria-label^="Mở sách"]`,
+    )!;
     await act(async () => {
-      noteCard.click();
+      reopenBtn.click();
     });
     const pinBtn = container!.querySelector<HTMLButtonElement>('[data-highlight-pin="hl-fresh-1"]')!;
     expect(pinBtn).not.toBeNull();
@@ -3198,6 +3171,194 @@ describe('LibraryView resilience & mobile targets', () => {
       } else {
         delete (HTMLElement.prototype as { scrollIntoView?: unknown }).scrollIntoView;
       }
+      await act(async () => {
+        root!.render(null);
+      });
+    }
+  });
+
+  it('tự động Khử lề (~118%) trên Portrait Android, chạm đúp Khóa 1 Cột Trái ↔ Phải, thu gọn HUD và trả 100% khi xoay Ngang', async () => {
+    const uaSpy = vi
+      .spyOn(navigator, 'userAgent', 'get')
+      .mockReturnValue('Mozilla/5.0 (Linux; Android 15; NP05J) AppleWebKit/537.36');
+    const origW = window.innerWidth;
+    const origH = window.innerHeight;
+    let simWidth = 668;
+    let simHeight = 1067;
+    Object.defineProperty(window, 'innerWidth', { configurable: true, get: () => simWidth });
+    Object.defineProperty(window, 'innerHeight', { configurable: true, get: () => simHeight });
+
+    const origClientWidthDesc = Object.getOwnPropertyDescriptor(HTMLElement.prototype, 'clientWidth');
+    const origScrollWidthDesc = Object.getOwnPropertyDescriptor(HTMLElement.prototype, 'scrollWidth');
+    Object.defineProperty(HTMLElement.prototype, 'clientWidth', {
+      configurable: true,
+      get() {
+        const el = this as HTMLElement;
+        if (el.classList?.contains('ash-paper-surface')) return simWidth;
+        return origClientWidthDesc?.get ? origClientWidthDesc.get.call(this) : 0;
+      },
+    });
+    Object.defineProperty(HTMLElement.prototype, 'scrollWidth', {
+      configurable: true,
+      get() {
+        const el = this as HTMLElement;
+        if (el.classList?.contains('ash-paper-surface')) return 1230;
+        return origScrollWidthDesc?.get ? origScrollWidthDesc.get.call(this) : 0;
+      },
+    });
+
+    let nowMs = 20_000;
+    const nowSpy = vi.spyOn(Date, 'now').mockImplementation(() => nowMs);
+    let rectSpy: ReturnType<typeof vi.spyOn> | null = null;
+
+    try {
+      const tocBook: LibraryBook = { ...TEST_BOOK, pageCount: 300 };
+      mockedApi.libraryListBooks.mockResolvedValueOnce([tocBook]);
+      mockedApi.libraryOpenBook.mockResolvedValueOnce({
+        book: tocBook,
+        metadata: {
+          bookId: tocBook.id,
+          pageCount: 300,
+          firstPageWidthPt: 612,
+          firstPageHeightPt: 792,
+          title: tocBook.title,
+          author: tocBook.authors,
+          openMs: 12,
+        },
+        position: {
+          bookId: tocBook.id,
+          pageIndex: 10,
+          scrollOffsetPermille: 0,
+          zoomPermille: 1000,
+          updatedMs: 1000,
+        },
+      });
+      mockedApi.libraryGetToc.mockResolvedValueOnce([
+        { title: '1. Tổng quan', pageIndex: 0, depth: 0, children: [] },
+        { title: '2. Hô hấp & Giãn cơ', pageIndex: 50, depth: 0, children: [] },
+      ]);
+
+      await act(async () => {
+        root!.render(<LibraryView initialViewMode="reader" />);
+      });
+
+      const reader = container!.querySelector<HTMLElement>('.pdf-reader')!;
+      expect(reader.dataset.portraitCompact).toBe('true');
+      expect(reader.dataset.fitMode).toBe('trim');
+      expect(reader.dataset.scalePermille).toBe('1180');
+
+      const toneBtn = container!.querySelector<HTMLButtonElement>('[data-testid="pdf-tone-toggle"]')!;
+      expect(toneBtn.textContent).toContain('Khử lề');
+
+      // Top HUD trên Portrait ẩn quickPeek & bookmark trực tiếp và dời vào menu •••
+      expect(container!.querySelector('.pdf-hud-top [data-testid="pdf-quick-peek-btn"]')).toBeNull();
+      expect(container!.querySelector('.pdf-hud-top [data-testid="pdf-bookmark-toggle"]')).toBeNull();
+      expect(container!.querySelector('dialog.pdf-more [data-testid="pdf-more-bookmark-btn"]')).not.toBeNull();
+
+      // Mở Mục lục (sheet trên Portrait) nhảy chương để sinh lịch sử quay lại dưới góc trái Scrubber
+      const tocToggleBtn = container!.querySelector<HTMLButtonElement>('button[aria-label="Hiện mục lục"]')!;
+      await act(async () => {
+        tocToggleBtn.click();
+      });
+      const tocChapterBtn = Array.from(document.querySelectorAll<HTMLButtonElement>('dialog.toc-sheet button'))
+        .find((b) => b.textContent?.includes('2. Hô hấp & Giãn cơ'))!;
+      expect(tocChapterBtn).toBeDefined();
+      await act(async () => {
+        tocChapterBtn.click();
+      });
+      const bottomNavBackBtn = container!.querySelector<HTMLButtonElement>('.pdf-scrubber-nav-back[data-testid="pdf-nav-back-btn"]')!;
+      expect(bottomNavBackBtn).not.toBeNull();
+      expect(container!.querySelector('.pdf-hud-top [data-testid="pdf-nav-back-btn"]')).toBeNull();
+
+      // Chạm đúp nửa trái trang sách -> Khóa Cột 1/2 (185%, Quad 2×2) + hiện pill chuyển cột
+      const pageCanvas = container!.querySelector<HTMLElement>('[data-page-canvas="50"]')
+        ?? container!.querySelector<HTMLElement>('[data-page-canvas]')!;
+      const surface = container!.querySelector<HTMLDivElement>('.ash-paper-surface')!;
+      rectSpy = vi.spyOn(surface, 'getBoundingClientRect').mockImplementation(() => ({
+        left: 0, top: 60, right: simWidth, bottom: simHeight - 70, width: simWidth, height: simHeight - 130, x: 0, y: 60, toJSON: () => ({}),
+      }));
+      const dispatchTouch = (x: number, y: number) => {
+        const pd = new MouseEvent('pointerdown', { bubbles: true, cancelable: true, button: 0, clientX: x, clientY: y });
+        Object.defineProperty(pd, 'pointerType', { value: 'touch' });
+        pageCanvas.dispatchEvent(pd);
+        const ts = new Event('touchstart', { bubbles: true, cancelable: true });
+        Object.defineProperty(ts, 'touches', { value: [{ clientX: x, clientY: y }] });
+        pageCanvas.dispatchEvent(ts);
+        const pu = new MouseEvent('pointerup', { bubbles: true, cancelable: true, button: 0, clientX: x, clientY: y });
+        Object.defineProperty(pu, 'pointerType', { value: 'touch' });
+        pageCanvas.dispatchEvent(pu);
+        const te = new Event('touchend', { bubbles: true, cancelable: true });
+        Object.defineProperty(te, 'touches', { value: [] });
+        pageCanvas.dispatchEvent(te);
+        pageCanvas.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, cancelable: true, button: 0, clientX: x, clientY: y }));
+        pageCanvas.dispatchEvent(new MouseEvent('mouseup', { bubbles: true, button: 0, clientX: x, clientY: y }));
+      };
+
+      await act(async () => {
+        dispatchTouch(100, 240);
+      });
+      nowMs += 150;
+      await act(async () => {
+        dispatchTouch(104, 242);
+      });
+      expect(reader.dataset.fitMode).toBe('col-left');
+      expect(reader.dataset.scalePermille).toBe('1850');
+      const colSnapBar = container!.querySelector<HTMLElement>('[data-testid="pdf-col-snap-bar"]')!;
+      expect(colSnapBar).not.toBeNull();
+      const colLeftBtn = container!.querySelector<HTMLButtonElement>('[data-testid="pdf-col-left-btn"]')!;
+      const colRightBtn = container!.querySelector<HTMLButtonElement>('[data-testid="pdf-col-right-btn"]')!;
+      expect(colLeftBtn.getAttribute('aria-pressed')).toBe('true');
+
+      const leftScrollVal = surface.scrollLeft;
+      await act(async () => {
+        colRightBtn.click();
+      });
+      expect(reader.dataset.fitMode).toBe('col-right');
+      expect(colRightBtn.getAttribute('aria-pressed')).toBe('true');
+      expect(surface.scrollLeft).toBeGreaterThan(leftScrollVal);
+
+      // Chạm đúp lần nữa -> trở về Khử lề (~118%)
+      nowMs += 600;
+      await act(async () => {
+        dispatchTouch(140, 240);
+      });
+      nowMs += 150;
+      await act(async () => {
+        dispatchTouch(142, 242);
+      });
+      expect(reader.dataset.fitMode).toBe('trim');
+      expect(reader.dataset.scalePermille).toBe('1180');
+      expect(container!.querySelector('[data-testid="pdf-col-snap-bar"]')).toBeNull();
+
+      // Xoay ngang sang 1067×668 -> tự trả về 100% và tắt portraitCompact
+      simWidth = 1067;
+      simHeight = 668;
+      await act(async () => {
+        window.dispatchEvent(new Event('resize'));
+      });
+      expect(reader.dataset.fitMode).toBe('page');
+      expect(reader.dataset.scalePermille).toBe('1000');
+      expect(reader.dataset.portraitCompact).toBeUndefined();
+
+      // Không lưu nhầm mức zoom thích ứng 1180/1850 xuống SQLite
+      const zoomCalls = mockedApi.librarySaveReadingPosition.mock.calls.map((c) => c[3]);
+      expect(zoomCalls.every((z) => z === 1000)).toBe(true);
+    } finally {
+      Object.defineProperty(window, 'innerWidth', { configurable: true, value: origW });
+      Object.defineProperty(window, 'innerHeight', { configurable: true, value: origH });
+      if (origClientWidthDesc) {
+        Object.defineProperty(HTMLElement.prototype, 'clientWidth', origClientWidthDesc);
+      } else {
+        delete (HTMLElement.prototype as { clientWidth?: number }).clientWidth;
+      }
+      if (origScrollWidthDesc) {
+        Object.defineProperty(HTMLElement.prototype, 'scrollWidth', origScrollWidthDesc);
+      } else {
+        delete (HTMLElement.prototype as { scrollWidth?: number }).scrollWidth;
+      }
+      rectSpy?.mockRestore();
+      nowSpy.mockRestore();
+      uaSpy.mockRestore();
       await act(async () => {
         root!.render(null);
       });

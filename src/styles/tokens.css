@@ -1187,6 +1187,16 @@ dialog.cmd-dialog::backdrop {
   grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 6px;
 }
+.pdf-fit-group {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px;
+}
+.pdf-fit-group button {
+  width: 100%;
+  min-width: 0;
+  padding: 6px 8px;
+}
 .pdf-swatch-btn {
   display: inline-flex;
   align-items: center;
@@ -1330,6 +1340,72 @@ dialog.cmd-dialog::backdrop {
 }
 .pdf-reader[data-immersive="true"] .ash-paper-surface {
   padding: 66px 8px 78px;
+}
+.pdf-reader[data-immersive="true"][data-portrait-compact="true"] .ash-paper-surface {
+  padding: 62px 4px 76px;
+}
+.pdf-col-snap-bar {
+  position: absolute;
+  left: 50%;
+  bottom: 64px;
+  transform: translateX(-50%);
+  z-index: 26;
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 3px;
+  border-radius: 999px;
+  background: rgba(20, 24, 31, 0.88);
+  -webkit-backdrop-filter: blur(12px) saturate(1.2);
+  backdrop-filter: blur(12px) saturate(1.2);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  box-shadow: 0 8px 22px rgba(0, 0, 0, 0.36);
+  transition: opacity 180ms var(--ease), transform 180ms var(--ease);
+}
+.pdf-scrubber-nav-back {
+  position: absolute;
+  left: 14px;
+  bottom: 64px;
+  z-index: 26;
+  background: rgba(20, 24, 31, 0.88);
+  -webkit-backdrop-filter: blur(12px) saturate(1.2);
+  backdrop-filter: blur(12px) saturate(1.2);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  color: #F4F6FA;
+  box-shadow: 0 8px 22px rgba(0, 0, 0, 0.36);
+  transition: opacity 180ms var(--ease), transform 180ms var(--ease);
+}
+.pdf-col-snap-btn {
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: #A9B2C0;
+  padding: 6px 12px;
+  font-size: 11.5px;
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.pdf-col-snap-btn[aria-pressed="true"] {
+  background: var(--accent);
+  color: #FFFDF9;
+}
+:where(:root:not(:has(> head > meta[name="color-scheme"][content="dark"]))) .pdf-col-snap-bar,
+:where(:root:not(:has(> head > meta[name="color-scheme"][content="dark"]))) .pdf-scrubber-nav-back {
+  background: rgba(251, 249, 245, 0.94);
+  border-color: rgba(31, 27, 22, 0.14);
+  color: #1F1B16;
+  box-shadow: 0 8px 20px rgba(31, 27, 22, 0.16);
+}
+:where(:root:not(:has(> head > meta[name="color-scheme"][content="dark"]))) .pdf-col-snap-btn {
+  color: #4D453B;
+}
+:where(:root:not(:has(> head > meta[name="color-scheme"][content="dark"]))) .pdf-col-snap-btn[aria-pressed="true"] {
+  color: #FFFDF9;
+}
+.pdf-reader[data-immersive="true"] :is(.pdf-col-snap-bar, .pdf-scrubber-nav-back)[data-hud-hidden="true"] {
+  opacity: 0;
+  pointer-events: none;
 }
 .pdf-reader .ash-paper-surface {
   touch-action: pan-x pan-y;
@@ -3639,41 +3715,6 @@ dialog.cmd-dialog::backdrop {
     color: var(--text-secondary);
   }
 
-  .shelf-notes-section {
-    display: flex;
-    flex-direction: column;
-    gap: 10px;
-  }
-  .shelf-notes-grid {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr);
-    gap: 10px;
-  }
-  @container bookshelf (min-width: 620px) {
-    .shelf-notes-grid {
-      grid-template-columns: repeat(2, minmax(0, 1fr));
-    }
-  }
-  .shelf-note-card {
-    display: flex;
-    flex-direction: column;
-    justify-content: space-between;
-    gap: 6px;
-    width: 100%;
-    padding: 11px 13px;
-    border-radius: 12px;
-    border: 1px solid var(--border);
-    border-left-width: 3px;
-    background: var(--bg-card);
-    text-align: left;
-    cursor: pointer;
-    transition: background-color 150ms var(--ease), box-shadow 150ms var(--ease);
-  }
-  .shelf-note-card:hover {
-    background: var(--bg-raised);
-    box-shadow: var(--inset-top);
-  }
-
   .book-cover-fallback {
     width: 100%;
     height: 100%;
@@ -3804,7 +3845,7 @@ dialog.cmd-dialog::backdrop {
   .ash-shell.is-collapsed .sb-row { width: var(--control-touch); }
   :is(.ash-shell, dialog) :is(button, select, summary,
     input:not([type=checkbox], [type=radio], [type=range], [type=file])
-  ):not(.pdf-link-hotspot, .term-link, .oc-mask) {
+  ):not(.pdf-link-hotspot, .term-link, .oc-mask, .rs-compact-ctl, .pdf-col-snap-btn) {
     min-height: var(--control-touch);
     min-width: var(--control-touch);
   }

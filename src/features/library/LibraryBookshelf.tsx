@@ -1,5 +1,5 @@
 import { bookEditions } from '../../lib/bookEditions';
-import { Bookmark, BookOpen, FilePlus2, MoreHorizontal, Pencil, Plus, Search, Trash2, X } from 'lucide-react';
+import { BookOpen, FilePlus2, MoreHorizontal, Pencil, Plus, Search, Trash2, X } from 'lucide-react';
 import { type FormEvent, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { buildPdfCoverUrl } from '../../lib/protocol';
 import type { LibraryBook, UpdateBookMetadataInput } from '../../lib/tauriApi';
@@ -12,18 +12,6 @@ export interface ShelfReturn {
   shelfHeight: number;
 }
 
-export interface ShelfQuickNote {
-  id: string;
-  kind: 'highlight' | 'bookmark';
-  bookId: string;
-  bookTitle: string;
-  pageIndex: number;
-  snippet: string;
-  colorVar: string;
-  highlightId: string | null;
-  updatedMs: number;
-}
-
 export interface LibraryBookshelfProps {
   returnTo: ShelfReturn | null;
   books: readonly LibraryBook[];
@@ -32,12 +20,10 @@ export interface LibraryBookshelfProps {
   isImporting: boolean;
   statusMessage: string | null;
   errorMessage: string | null;
-  recentNotes?: readonly ShelfQuickNote[];
   showPostImportSyncAction?: boolean;
   isSyncingAfterImport?: boolean;
   onSyncAfterImport?: () => void;
   onOpenBook: (point: ShelfReturn) => void;
-  onOpenNote?: (point: ShelfReturn, pageIndex: number, highlightId: string | null) => void;
   onImportPdf: () => void;
   onUpdateBookMetadata: (
     bookId: string,
@@ -68,12 +54,10 @@ export function LibraryBookshelf({
   isImporting,
   statusMessage,
   errorMessage,
-  recentNotes = [],
   showPostImportSyncAction = false,
   isSyncingAfterImport = false,
   onSyncAfterImport,
   onOpenBook,
-  onOpenNote,
   onImportPdf,
   onUpdateBookMetadata,
   onDeleteBook,
@@ -496,8 +480,7 @@ export function LibraryBookshelf({
           </button>
         </div>
       ) : (
-        <>
-          <div className="bookshelf-grid" data-layout="museum" data-count={filteredBooks.length}>
+        <div className="bookshelf-grid" data-layout="museum" data-count={filteredBooks.length}>
             {filteredBooks.map((book) => {
               const edition = editions.get(book.id);
               const accessibleTitle = edition ? `${book.title} · ${edition}` : book.title;
@@ -760,82 +743,6 @@ export function LibraryBookshelf({
               </button>
             )}
           </div>
-
-          {!searchQuery.trim() && recentNotes.length > 0 && (
-            <section
-              aria-label="Ghi chú gần nhất"
-              data-testid="bookshelf-recent-notes"
-              className="shelf-notes-section"
-            >
-              <div className="flex items-center justify-between gap-2">
-                <h2
-                  className="m-0 text-[11px] font-semibold tracking-wider uppercase"
-                  style={{ color: 'var(--text-muted)' }}
-                >
-                  Ghi chú gần nhất · Mở nhanh tới trang
-                </h2>
-                <span
-                  className="font-mono tabular-nums text-[11px]"
-                  style={{ color: 'var(--text-muted)' }}
-                >
-                  {recentNotes.length} mục
-                </span>
-              </div>
-
-              <div className="shelf-notes-grid">
-                {recentNotes.map((note) => (
-                  <button
-                    key={note.id}
-                    type="button"
-                    data-testid={`shelf-note-${note.id}`}
-                    className="shelf-note-card min-h-12"
-                    style={{ borderLeftColor: note.colorVar }}
-                    onClick={() => {
-                      const shelf = shelfRef.current;
-                      if (!shelf) return;
-                      const point: ShelfReturn = {
-                        bookId: note.bookId,
-                        query: searchQuery,
-                        scrollTop: shelf.scrollTop,
-                        shelfWidth: shelf.clientWidth,
-                        shelfHeight: shelf.clientHeight,
-                      };
-                      if (onOpenNote) {
-                        onOpenNote(point, note.pageIndex, note.highlightId);
-                      } else {
-                        onOpenBook(point);
-                      }
-                    }}
-                  >
-                    <span
-                      className="line-clamp-2 text-[12.5px] leading-snug"
-                      style={{ color: 'var(--text-primary)' }}
-                    >
-                      {note.kind === 'bookmark' && (
-                        <Bookmark
-                          size={12}
-                          aria-hidden="true"
-                          className="mr-1.5 inline-block align-[-2px]"
-                          style={{ color: 'var(--accent)' }}
-                        />
-                      )}
-                      {note.snippet}
-                    </span>
-                    <span
-                      className="flex w-full items-center justify-between gap-2 font-mono tabular-nums text-[11px]"
-                      style={{ color: 'var(--text-muted)' }}
-                    >
-                      <span className="truncate">{note.bookTitle}</span>
-                      <span className="shrink-0 font-semibold" style={{ color: 'var(--accent)' }}>
-                        Tr. {note.pageIndex + 1} →
-                      </span>
-                    </span>
-                  </button>
-                ))}
-              </div>
-            </section>
-          )}
-        </>
       )}
     </div>
   );

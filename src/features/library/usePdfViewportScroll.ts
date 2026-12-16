@@ -28,10 +28,32 @@ const POSITION_SAVE_DEBOUNCE_MS = 350;
 const MAX_NAV_HISTORY = 30;
 const EMPTY_METRICS_BY_PAGE: Record<number, PdfPageMetrics> = {};
 
+export type PdfFitMode = 'page' | 'trim' | 'col-left' | 'col-right' | 'manual';
+export const TRIM_SCALE_PERMILLE = 1180;
+export const COLUMN_SNAP_SCALE_PERMILLE = 1850;
+
+function fitModeScale(mode: Exclude<PdfFitMode, 'manual'>): number {
+  if (mode === 'trim') return TRIM_SCALE_PERMILLE;
+  if (mode === 'col-left' || mode === 'col-right') return COLUMN_SNAP_SCALE_PERMILLE;
+  return 1000;
+}
+
+function fitModeFractionX(mode: PdfFitMode): number | null {
+  if (mode === 'trim') return 0.5;
+  if (mode === 'col-left') return 0.295;
+  if (mode === 'col-right') return 0.705;
+  return null;
+}
+
+function resolvePersistedZoom(mode: PdfFitMode, zoomPermille: number): number {
+  return mode === 'trim' || mode === 'col-left' || mode === 'col-right' ? 1000 : zoomPermille;
+}
+
 export interface UsePdfViewportScrollOptions {
   bookId: string;
   bookPageCount: number;
   compact: boolean;
+  portraitAutoTrimCapable?: boolean;
   jumpToPage: number | null;
   jumpSeq: number;
   jumpOffset?: number;
@@ -57,6 +79,7 @@ export function usePdfViewportScroll({
   bookId,
   bookPageCount,
   compact,
+  portraitAutoTrimCapable = false,
   jumpToPage,
   jumpSeq,
   jumpOffset,
@@ -130,6 +153,14 @@ export function usePdfViewportScroll({
   const [scrollOffsetPermille, setScrollOffsetPermille] = useState<number>(0);
   const [scalePermille, setScalePermille] = useState<number>(1000);
   const [renderScalePermille, setRenderScalePermille] = useState<number>(1000);
+  const [fitMode, setFitMode] = useState<PdfFitMode>('page');
+  const fitModeRef = useRef<PdfFitMode>(fitMode);
+  fitModeRef.current = fitMode;
+  const portraitUserPinnedPageRef = useRef<boolean>(false);
+  const isPortraitTouch = Boolean(
+    portraitAutoTrimCapable && containerWidth > 0 && containerWidth < 760,
+  );
+  const prevPortraitTouchRef = useRef<boolean>(isPortraitTouch);
   const visiblePageRef = useRef<number>(visiblePage);
   visiblePageRef.current = visiblePage;
   const scrollOffsetPermilleRef = useRef<number>(scrollOffsetPermille);
@@ -142,7 +173,7 @@ export function usePdfViewportScroll({
     pageIndex: number;
     offsetPermille: number;
     seq: number;
-    anchor?: { x: number; y: number; fractionX: number };
+    anchor?: { x: number; y: number; fractionX: number; centerX?: boolean };
   } | null>(null);
   const [pageJumpInput, setPageJumpInput] = useState<string>(() =>
     String(clampPage(jumpToPage ?? 0, Math.max(1, bookPageCount)) + 1),
@@ -248,7 +279,8 @@ export function usePdfViewportScroll({
 
   // Compute exact pixel dimensions & vertical offsets for every page slot
   const pageLayoutSlots = useMemo(() => {
-    const availW = Math.max(240, Math.min(920, containerWidth - 32));
+    const horizontalPad = !compact && containerWidth > 0 && containerWidth < 760 ? 8 : 32;
+    const availW = Math.max(240, Math.min(920, containerWidth - horizontalPad));
     const slots: { pageIndex: number; widthPx: number; heightPx: number; topPx: number }[] = [];
     let topPx = 12;
     for (let i = 0; i < pageCount; i += 1) {
@@ -310,9 +342,18 @@ export function usePdfViewportScroll({
     if (!slot) return;
 
     const anchor = pendingScroll?.anchor;
-    if (anchor) {
+    const targetFractionX = fitModeFractionX(fitModeRef.current);
+    if (targetFractionX !== null && (!anchor || anchor.centerX)) {
+      const left = (container.scrollWidth - slot.widthPx) / 2;
+      container.scrollLeft = Math.max(
+        0,
+        Math.round(left + targetFractionX * slot.widthPx - container.clientWidth / 2),
+      );
+    } else if (anchor) {
       const left = (container.scrollWidth - slot.widthPx) / 2;
       container.scrollLeft = left + anchor.fractionX * slot.widthPx - anchor.x;
+    } else if (fitModeRef.current === 'page' && pendingScroll) {
+      container.scrollLeft = 0;
     }
     const offsetPx = Math.round((target.offsetPermille / 1000) * slot.heightPx);
     container.scrollTop = Math.max(0, slot.topPx - target.insetPx + offsetPx);
@@ -381,6 +422,10 @@ export function usePdfViewportScroll({
       window.clearTimeout(wheelRenderTimerRef.current);
       wheelRenderTimerRef.current = null;
     }
+    scalePermilleRef.current = 1000;
+    fitModeRef.current = 'page';
+    portraitUserPinnedPageRef.current = false;
+    setFitMode('page');
     setScalePermille(1000);
     setRenderScalePermille(1000);
     requestScrollToPage(bookId, initialTarget, 0, rawCount);
@@ -399,7 +444,6 @@ export function usePdfViewportScroll({
           return;
         }
         const realCount = Math.max(1, openDto.metadata.pageCount || bookPageCountRef.current);
-        setOpenedBookKey(bookId);
         onBookOpenedRef.current?.(bookId);
         setOpenedMeta({
           bookId,
@@ -423,6 +467,10 @@ export function usePdfViewportScroll({
 
         if (!hasJump && openDto.position) {
           const nextZoom = clampScale(openDto.position.zoomPermille);
+          const nextFit: PdfFitMode = nextZoom === 1000 ? 'page' : 'manual';
+          scalePermilleRef.current = nextZoom;
+          fitModeRef.current = nextFit;
+          setFitMode(nextFit);
           setScalePermille(nextZoom);
           setRenderScalePermille(nextZoom);
         }
@@ -430,6 +478,7 @@ export function usePdfViewportScroll({
         requestScrollToPage(bookId, resolvedPage, resolvedOffset, realCount);
         ensureMetricsWindow(bookId, resolvedPage, realCount, openGen);
         positionLoadedRef.current = true;
+        setOpenedBookKey(bookId);
       })
       .catch((err) => {
         if (!unmountedRef.current && bookOpenGenRef.current === openGen) {
@@ -518,11 +567,12 @@ export function usePdfViewportScroll({
       if (!positionLoadedRef.current) {
         return;
       }
+      const zoomToSave = resolvePersistedZoom(fitModeRef.current, nextZoomPermille);
       dirtyPositionRef.current = {
         bookId,
         pageIndex: nextPage,
         scrollOffsetPermille: nextOffsetPermille,
-        zoomPermille: nextZoomPermille,
+        zoomPermille: zoomToSave,
       };
       if (saveTimerRef.current !== null) {
         window.clearTimeout(saveTimerRef.current);
@@ -593,6 +643,14 @@ export function usePdfViewportScroll({
   const changeScale = useCallback(
     (nextScale: number, immediateRender = true, point?: { x: number; y: number }) => {
       const clamped = clampScale(nextScale);
+      const nextFit: PdfFitMode = clamped === 1000 ? 'page' : 'manual';
+      if (clamped === 1000 && isPortraitTouch) {
+        portraitUserPinnedPageRef.current = true;
+      } else if (clamped !== 1000) {
+        portraitUserPinnedPageRef.current = false;
+      }
+      fitModeRef.current = nextFit;
+      setFitMode(nextFit);
       const curPage = visiblePageRef.current;
       const curOffset = scrollOffsetPermilleRef.current;
       const el = scrollContainerRef.current;
@@ -631,8 +689,77 @@ export function usePdfViewportScroll({
         }, 90);
       }
     },
-    [bookId, schedulePositionSave, unmountedRef, scrollContainerRef, pageLayoutSlots],
+    [bookId, isPortraitTouch, schedulePositionSave, unmountedRef, scrollContainerRef, pageLayoutSlots],
   );
+
+  const applyFitMode = useCallback(
+    (nextMode: Exclude<PdfFitMode, 'manual'>, point?: { x: number; y: number }) => {
+      const targetScale = fitModeScale(nextMode);
+      if (nextMode === 'page' && isPortraitTouch) {
+        portraitUserPinnedPageRef.current = true;
+      } else if (nextMode !== 'page') {
+        portraitUserPinnedPageRef.current = false;
+      }
+      fitModeRef.current = nextMode;
+      setFitMode(nextMode);
+      const curPage = visiblePageRef.current;
+      const curOffset = scrollOffsetPermilleRef.current;
+      const el = scrollContainerRef.current;
+      const slot = el && point
+        ? pageLayoutSlots.slots.find((s) => s.topPx + s.heightPx >= el.scrollTop + point.y)
+        : undefined;
+      const targetFraction = fitModeFractionX(nextMode) ?? 0.5;
+      const anchor = el && point && slot
+        ? { ...point, fractionX: targetFraction, centerX: true }
+        : undefined;
+      scalePermilleRef.current = targetScale;
+      setScalePermille(targetScale);
+      setPendingScroll({
+        bookId,
+        anchor,
+        pageIndex: slot?.pageIndex ?? curPage,
+        offsetPermille: el && point && slot
+          ? (el.scrollTop + point.y - slot.topPx) * 1000 / slot.heightPx
+          : curOffset,
+        seq: ++scrollRequestSeqRef.current,
+      });
+      schedulePositionSave(curPage, curOffset, targetScale);
+      if (wheelRenderTimerRef.current !== null) {
+        window.clearTimeout(wheelRenderTimerRef.current);
+        wheelRenderTimerRef.current = null;
+      }
+      setRenderScalePermille(targetScale);
+    },
+    [bookId, isPortraitTouch, pageLayoutSlots.slots, schedulePositionSave, scrollContainerRef],
+  );
+
+  // Tự động bật Khử lề (~118%) khi đọc trên khổ Dọc và trả về 100% khi xoay Ngang.
+  useEffect(() => {
+    const wasPortrait = prevPortraitTouchRef.current;
+    prevPortraitTouchRef.current = isPortraitTouch;
+    if (openedBookKey !== bookId || !positionLoadedRef.current) {
+      return;
+    }
+    if (isPortraitTouch) {
+      if (
+        scalePermilleRef.current === 1000 &&
+        fitModeRef.current === 'page' &&
+        !portraitUserPinnedPageRef.current
+      ) {
+        applyFitMode('trim');
+      }
+      return;
+    }
+    if (
+      wasPortrait &&
+      (fitModeRef.current === 'trim' ||
+        fitModeRef.current === 'col-left' ||
+        fitModeRef.current === 'col-right')
+    ) {
+      portraitUserPinnedPageRef.current = false;
+      applyFitMode('page');
+    }
+  }, [applyFitMode, bookId, isPortraitTouch, openedBookKey]);
 
   const scrollIfDifferentPage = useCallback(
     (targetBookId: string, pageIndex: number) => {
@@ -808,6 +935,8 @@ export function usePdfViewportScroll({
     scalePermille,
     scalePermilleRef,
     renderScalePermille,
+    fitMode,
+    isPortraitTouch,
     pageJumpInput,
     setPageJumpInput,
     navBackStack,
@@ -822,6 +951,7 @@ export function usePdfViewportScroll({
     handleScroll,
     changePage,
     changeScale,
+    applyFitMode,
     handleNavBack,
     handleNavForward,
     handleActivatePdfLink,
