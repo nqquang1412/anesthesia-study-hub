@@ -148,8 +148,10 @@ export function AppShell({
   // Xoay ngang không làm mất chế độ tập trung của phiên trên Android.
   const focus = hideMobileChrome && !desktopHost();
   const desktop = !focus && (desktopHost() || width >= 768);
+  const tabletPortraitNav = !desktop && width >= 600 && width < 768;
+  const touchTabletLandscape = desktop && !desktopHost();
   const [showMore, setShowMore] = useState(false);
-  const canOpenMore = !desktop && !hideMobileChrome && !commandPaletteLocked;
+  const canOpenMore = !desktop && !tabletPortraitNav && !hideMobileChrome && !commandPaletteLocked;
   const moreDialog = useModal(showMore && canOpenMore);
 
   useEffect(() => {
@@ -158,7 +160,7 @@ export function AppShell({
 
   const sidebarCollapsed = desktop && (width < 640 || (railPreference
     ? railPreference === 'closed'
-    : autoCollapseSidebar || width < 960));
+    : autoCollapseSidebar || touchTabletLandscape || width < 960));
   const navBtnRefs = useRef<Partial<Record<AppSection, HTMLButtonElement | null>>>({});
   const [navIndicator, setNavIndicator] = useState<{ top: number; height: number } | null>(null);
 
@@ -242,7 +244,6 @@ export function AppShell({
         )}
 
         <div className="sb-divider" />
-        {!sidebarCollapsed && <span className="sb-section-label">Điều hướng</span>}
 
         <nav className={`sb-nav ${navIndicator ? 'has-indicator' : ''}`} aria-label="Điều hướng chính">
           {navIndicator && (
@@ -406,24 +407,26 @@ export function AppShell({
         </div>
 
         <div className="flex shrink-0 items-center gap-1">
-          <button
-            type="button"
-            disabled={commandPaletteLocked}
-            onClick={() => onSelectSection('settings')}
-            className="inline-flex min-h-12 min-w-12 items-center justify-center rounded-lg border disabled:cursor-not-allowed disabled:opacity-40"
-            style={{
-              backgroundColor:
-                activeSection === 'settings' ? 'var(--accent-soft)' : 'var(--bg-card)',
-              borderColor:
-                activeSection === 'settings' ? 'var(--border-strong)' : 'var(--border)',
-              color:
-                activeSection === 'settings' ? 'var(--text-primary)' : 'var(--text-secondary)',
-            }}
-            aria-label="Cài đặt"
-            aria-current={activeSection === 'settings' ? 'page' : undefined}
-          >
-            <Settings size={18} aria-hidden="true" />
-          </button>
+          {!tabletPortraitNav && (
+            <button
+              type="button"
+              disabled={commandPaletteLocked}
+              onClick={() => onSelectSection('settings')}
+              className="inline-flex min-h-12 min-w-12 items-center justify-center rounded-lg border disabled:cursor-not-allowed disabled:opacity-40"
+              style={{
+                backgroundColor:
+                  activeSection === 'settings' ? 'var(--accent-soft)' : 'var(--bg-card)',
+                borderColor:
+                  activeSection === 'settings' ? 'var(--border-strong)' : 'var(--border)',
+                color:
+                  activeSection === 'settings' ? 'var(--text-primary)' : 'var(--text-secondary)',
+              }}
+              aria-label="Cài đặt"
+              aria-current={activeSection === 'settings' ? 'page' : undefined}
+            >
+              <Settings size={18} aria-hidden="true" />
+            </button>
+          )}
           <button
             type="button"
             disabled={commandPaletteLocked}
@@ -449,12 +452,13 @@ export function AppShell({
       </main>
 
       <nav
+        data-tablet-tabs={tabletPortraitNav ? '6' : undefined}
         className={`floating-pill ${hideMobileChrome ? 'is-hidden' : ''}`}
         aria-label="Điều hướng di động"
         aria-hidden={hideMobileChrome || undefined}
         inert={hideMobileChrome ? true : undefined}
       >
-        {PRIMARY_NAV_ITEMS.slice(0, 4).map(({ id, icon: Icon }, index) => (
+        {(tabletPortraitNav ? PRIMARY_NAV_ITEMS : PRIMARY_NAV_ITEMS.slice(0, 4)).map(({ id, icon: Icon }, index) => (
           <button
             key={id}
             type="button"
@@ -464,16 +468,22 @@ export function AppShell({
             aria-current={activeSection === id ? 'page' : undefined}
           >
             <Icon size={18} aria-hidden="true" />
-            <span>{['Tổng quan', 'Học', 'Thư viện', 'Thẻ'][index]}</span>
+            <span>
+              {(tabletPortraitNav
+                ? ['Tổng quan', 'Bàn học', 'Thư viện', 'Thẻ', 'OSCE', 'Cài đặt']
+                : ['Tổng quan', 'Học', 'Thư viện', 'Thẻ'])[index]}
+            </span>
           </button>
         ))}
-        <button type="button" className="pill-tab min-h-12" aria-haspopup="dialog"
-          disabled={commandPaletteLocked} aria-expanded={showMore && canOpenMore}
-          aria-current={activeSection === 'resources' || activeSection === 'settings' ? 'page' : undefined}
-          onClick={() => setShowMore(true)}>
-          <Ellipsis size={18} aria-hidden="true" />
-          <span>Thêm</span>
-        </button>
+        {!tabletPortraitNav && (
+          <button type="button" className="pill-tab min-h-12" aria-haspopup="dialog"
+            disabled={commandPaletteLocked} aria-expanded={showMore && canOpenMore}
+            aria-current={activeSection === 'resources' || activeSection === 'settings' ? 'page' : undefined}
+            onClick={() => setShowMore(true)}>
+            <Ellipsis size={18} aria-hidden="true" />
+            <span>Thêm</span>
+          </button>
+        )}
       </nav>
 
       {showMore && canOpenMore && (

@@ -478,6 +478,59 @@ describe('AppShell', () => {
     expect(onSelectSection).toHaveBeenCalledWith('settings');
   });
 
+  it('mở 6 tab chạm ở tablet dọc 752px, icon rail ở Android ngang 1200px và giữ 4+Thêm ở phone 390px', async () => {
+    const go = vi.fn();
+    const ua = vi.spyOn(navigator, 'userAgent', 'get').mockReturnValue('Android 15');
+    const oldWidth = window.innerWidth;
+    const renderShell = async () => act(async () => {
+      root!.render(
+        <AppShell activeSection="dashboard" onSelectSection={go} theme="dark" onToggleTheme={vi.fn()}
+          serifReading={false} onToggleSerif={vi.fn()} onOpenCommandPalette={vi.fn()} breadcrumbTitle="Tổng quan">
+          <div>Nội dung</div>
+        </AppShell>,
+      );
+    });
+    const resize = (w: number) => act(async () => {
+      Object.defineProperty(window, 'innerWidth', { configurable: true, value: w, writable: true });
+      window.dispatchEvent(new Event('resize'));
+    });
+
+    try {
+      await resize(752);
+      await renderShell();
+      const shell = container!.querySelector('.ash-shell') as HTMLElement;
+      expect(shell.dataset.desktop).toBeUndefined();
+      const pill = container!.querySelector('nav.floating-pill')!;
+      expect(pill.getAttribute('data-tablet-tabs')).toBe('6');
+      const tabs = Array.from(pill.querySelectorAll<HTMLButtonElement>('button.pill-tab'));
+      expect(tabs.map((b) => b.textContent?.trim())).toEqual([
+        'Tổng quan', 'Bàn học', 'Thư viện', 'Thẻ', 'OSCE', 'Cài đặt',
+      ]);
+      for (const tab of tabs) {
+        expect(tab.classList.contains('min-h-12')).toBe(true);
+      }
+      expect(pill.querySelector('.pill-tab[aria-haspopup]')).toBeNull();
+      expect(container!.querySelector('header.mobile-topbar button[aria-label="Cài đặt"]')).toBeNull();
+
+      await resize(1200);
+      expect(shell.dataset.desktop).toBe('true');
+      expect(shell.classList.contains('is-collapsed')).toBe(true);
+      const expandBtn = container!.querySelector<HTMLButtonElement>('button[aria-label="Mở rộng thanh bên"]')!;
+      expect(expandBtn).not.toBeNull();
+      await act(async () => { expandBtn.click(); });
+      expect(shell.classList.contains('is-collapsed')).toBe(false);
+
+      await resize(390);
+      expect(shell.dataset.desktop).toBeUndefined();
+      const phoneTabs = Array.from(container!.querySelectorAll<HTMLButtonElement>('nav.floating-pill button.pill-tab'));
+      expect(phoneTabs.map((b) => b.textContent?.trim())).toEqual(['Tổng quan', 'Học', 'Thư viện', 'Thẻ', 'Thêm']);
+      expect(container!.querySelector('header.mobile-topbar button[aria-label="Cài đặt"]')).not.toBeNull();
+    } finally {
+      Object.defineProperty(window, 'innerWidth', { configurable: true, value: oldWidth, writable: true });
+      ua.mockRestore();
+    }
+  });
+
   it('auto_collapses_sidebar_during_split_view_and_restores_prior_state', async () => {
     await act(async () => {
       root!.render(
