@@ -46,8 +46,8 @@ export function LibraryView({
   onReturnToQuestion,
   onDismissReturnToQuestion,
   onActiveBookChange,
-  hideMobileChrome = false,
-  onToggleMobileChrome,
+  hideMobileChrome: _hideMobileChrome = false,
+  onToggleMobileChrome: _onToggleMobileChrome,
   onSetMobileChromeHidden,
 }: LibraryViewProps) {
   const unmountedRef = useRef<boolean>(false);
@@ -89,7 +89,8 @@ export function LibraryView({
 
   const [shelfReturn, setShelfReturn] = useState<ShelfReturn | null>(null);
   const [mobileDrawerOpen, setMobileDrawerOpen] = useState<boolean>(false);
-  const [desktopSidebarOpen, setDesktopSidebarOpen] = useState<boolean>(true);
+  const [desktopSidebarOpen, setDesktopSidebarOpen] = useState<boolean>(() => desktopHost());
+  const [hudVisible, setHudVisible] = useState<boolean>(true);
   const [viewMode, setViewMode] = useState<'shelf' | 'reader'>(
     () => initialViewMode ?? (jumpTarget || initialBookId ? 'reader' : 'shelf'),
   );
@@ -165,6 +166,24 @@ export function LibraryView({
   }, [jumpTarget, loadBooks]);
 
   const selectedBook = books.find((b) => b.id === selectedBookId) ?? null;
+  const touchHost = !desktopHost();
+
+  useEffect(() => {
+    if (!touchHost || !onSetMobileChromeHidden) {
+      return;
+    }
+    const shouldHideChrome = viewMode === 'reader' && Boolean(selectedBook);
+    onSetMobileChromeHidden(shouldHideChrome);
+  }, [touchHost, viewMode, selectedBook, onSetMobileChromeHidden]);
+
+  useEffect(() => {
+    if (!touchHost || !onSetMobileChromeHidden) {
+      return;
+    }
+    return () => {
+      onSetMobileChromeHidden(false);
+    };
+  }, [touchHost, onSetMobileChromeHidden]);
 
   const inlineClozeSeed = useMemo<InlineClozeSeed | null>(() => {
     if (!inlineClozeTarget) {
@@ -463,28 +482,23 @@ export function LibraryView({
   }, []);
 
   const handlePageTap = () => {
-    if (desktopHost() || window.innerWidth >= 768) {
+    if (desktopHost()) {
       return;
     }
-    if (onToggleMobileChrome) {
-      onToggleMobileChrome();
-    } else if (onSetMobileChromeHidden) {
-      onSetMobileChromeHidden(!hideMobileChrome);
-    }
+    setHudVisible((prev) => !prev);
   };
 
   const handleReturnToShelf = () => {
     setMobileDrawerOpen(false);
+    setHudVisible(true);
     setViewMode('shelf');
-    if (hideMobileChrome && onSetMobileChromeHidden) {
-      onSetMobileChromeHidden(false);
-    }
+    onSetMobileChromeHidden?.(false);
   };
 
   const libraryHost = useRef<HTMLDivElement>(null);
   const windowWidth = useViewportWidth();
   const libraryWidth = usePaneWidth(libraryHost, viewMode === 'reader') || windowWidth;
-  const canPin = libraryWidth >= 600 + 248;
+  const canPin = !touchHost && libraryWidth >= 600 + 248;
   const temporary = !canPin && mobileDrawerOpen && viewMode === 'reader';
   const tocDialog = useModal(temporary);
   useEffect(() => {
@@ -653,13 +667,16 @@ export function LibraryView({
                   }
                   extraAction={<>
                     {tiny && shelfButton}
-                    {!desktopHost() && windowWidth < 768 && (onToggleMobileChrome || onSetMobileChromeHidden) && (
+                    {touchHost && (
                       <button className="ghost-btn" type="button" onClick={handlePageTap}>
-                        {hideMobileChrome ? <Minimize2 size={16} /> : <Maximize2 size={16} />}
-                        {hideMobileChrome ? 'Hiện thanh điều hướng' : 'Đọc toàn màn hình'}
+                        {hudVisible ? <Maximize2 size={16} aria-hidden="true" /> : <Minimize2 size={16} aria-hidden="true" />}
+                        {hudVisible ? 'Ẩn thanh công cụ' : 'Hiện thanh công cụ'}
                       </button>
                     )}
                   </>}
+                  tocItems={tocItems}
+                  immersiveTouch={touchHost}
+                  hudVisible={hudVisible}
                   jumpToPage={readerJumpPage}
                   jumpSeq={readerJumpSeq}
                   matchRects={jumpTarget?.bookId === selectedBookId && readerJumpPage === jumpTarget?.pageIndex ? matchRects : undefined}
