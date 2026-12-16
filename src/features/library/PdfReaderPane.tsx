@@ -6,6 +6,7 @@ import {
   useCallback,
   useEffect,
   useLayoutEffect,
+  useMemo,
   useRef,
   useState,
 } from 'react';
@@ -15,8 +16,10 @@ import type {
   LibraryBookmark,
   LibraryHighlight,
   PdfPageMetrics,
+  PdfTocItem,
 } from '../../lib/tauriApi';
 import { PdfAnnotationSidebar } from './PdfAnnotationSidebar';
+import { PdfBottomScrubber } from './PdfBottomScrubber';
 import { PdfPageCanvas } from './PdfPageCanvas';
 import {
   type PendingTouchSelection,
@@ -29,6 +32,7 @@ import {
   isPdfReadingTone,
   PDF_READING_TONE_EVENT,
   readSavedPdfReadingTone,
+  resolveActiveTocTitle,
   resolveEffectivePdfReadingTone,
   savePdfReadingTone,
   type PdfReadingTone,
@@ -65,6 +69,9 @@ export interface PdfReaderPaneProps {
   evidenceRef?: Ref<PdfEvidenceHandle>;
   toolbarLeftSlot?: ReactNode;
   extraAction?: ReactNode;
+  tocItems?: readonly PdfTocItem[];
+  immersiveTouch?: boolean;
+  hudVisible?: boolean;
   jumpToPage?: number | null;
   jumpSeq?: number;
   matchRects?: NormalizedRect[];
@@ -89,6 +96,9 @@ export function PdfReaderPane({
   evidenceRef,
   toolbarLeftSlot = null,
   extraAction,
+  tocItems = [],
+  immersiveTouch = false,
+  hudVisible = true,
   jumpToPage = null,
   jumpSeq = 0,
   matchRects,
@@ -162,6 +172,17 @@ export function PdfReaderPane({
     getDefaultPdfReadingTone,
   );
   const readingTone = resolveEffectivePdfReadingTone(savedReadingTone, defaultReadingTone);
+  const [peekOriginal, setPeekOriginal] = useState<boolean>(false);
+
+  useEffect(() => {
+    setPeekOriginal(false);
+  }, [book.id]);
+
+  useEffect(() => {
+    if (readingTone === 'original') {
+      setPeekOriginal(false);
+    }
+  }, [readingTone]);
 
   useEffect(() => {
     const syncDefaults = () => {
@@ -470,6 +491,12 @@ export function PdfReaderPane({
   const priorityKey = `${book.id}:${viewport.visiblePage}:${viewport.renderScalePermille}`;
   const [settledPage, setSettledPage] = useState<string | null>(null);
   const releaseNeighbours = useCallback(() => setSettledPage(priorityKey), [priorityKey]);
+  const activeChapterTitle = useMemo(
+    () => (standalone ? resolveActiveTocTitle(tocItems, viewport.visiblePage) : null),
+    [standalone, tocItems, viewport.visiblePage],
+  );
+  const effectiveImmersive = standalone && immersiveTouch;
+  const effectiveHudVisible = effectiveImmersive ? hudVisible : true;
 
   return (
     <section
@@ -477,15 +504,52 @@ export function PdfReaderPane({
       data-evidence={useEvidenceToolbar || undefined}
       data-scale-permille={viewport.scalePermille}
       data-reading-tone={readingTone}
+      data-peek-original={peekOriginal ? 'true' : undefined}
+      data-immersive={effectiveImmersive ? 'true' : undefined}
+      data-hud-hidden={effectiveImmersive && !effectiveHudVisible ? 'true' : undefined}
       className="pdf-reader relative flex h-full min-h-0 min-w-0 flex-col overflow-hidden rounded-xl border"
       style={{
         backgroundColor: 'var(--bg-card)',
         borderColor: 'var(--border)',
       }}
     >
-      {temporary?.length === 0 && <span role="status" className="px-3 py-1 text-xs">Không định vị được cụm từ trên trang này.</span>}
+      {(temporary?.length === 0 || paneError) && (
+        <div className="pdf-status-banner flex flex-col">
+          {temporary?.length === 0 && (
+            <span role="status" className="px-3 py-1 text-xs" style={{ backgroundColor: 'var(--bg-card)', color: 'var(--text-secondary)' }}>
+              Không định vị được cụm từ trên trang này.
+            </span>
+          )}
+          {paneError && (
+            <div
+              className="flex items-center justify-between gap-2 border-b px-4 py-2 text-xs"
+              style={{
+                borderColor: 'var(--border)',
+                backgroundColor: 'var(--danger-soft)',
+                color: 'var(--danger)',
+              }}
+            >
+              <span className="min-w-0 break-words">{paneError}</span>
+              <button
+                type="button"
+                onClick={() => setPaneError(null)}
+                aria-label="Ẩn thông báo lỗi"
+                className="inline-flex min-h-12 min-w-12 shrink-0 items-center justify-center rounded-md md:min-h-7 md:min-w-7"
+              >
+                <X size={14} aria-hidden="true" />
+              </button>
+            </div>
+          )}
+        </div>
+      )}
       <PdfReaderToolbar
         readOnly={useEvidenceToolbar}
+        standalone={standalone}
+        bookTitle={book.title}
+        activeChapterTitle={activeChapterTitle}
+        hudVisible={effectiveHudVisible}
+        peekOriginal={peekOriginal}
+        onTogglePeekOriginal={() => setPeekOriginal((prev) => !prev)}
         searchToggleRef={searchToggleRef}
         toolbarLeftSlot={toolbarLeftSlot}
         extraAction={extraAction}
@@ -555,27 +619,6 @@ export function PdfReaderPane({
         onClose={search.closeSearchBar}
       />
 
-      {paneError && (
-        <div
-          className="flex items-center justify-between gap-2 border-b px-4 py-2 text-xs"
-          style={{
-            borderColor: 'var(--border)',
-            backgroundColor: 'var(--danger-soft)',
-            color: 'var(--danger)',
-          }}
-        >
-          <span className="min-w-0 break-words">{paneError}</span>
-          <button
-            type="button"
-            onClick={() => setPaneError(null)}
-            aria-label="Ẩn thông báo lỗi"
-            className="inline-flex min-h-12 min-w-12 shrink-0 items-center justify-center rounded-md md:min-h-7 md:min-w-7"
-          >
-            <X size={14} aria-hidden="true" />
-          </button>
-        </div>
-      )}
-
       {/* Virtualized Multi-Page Scroll Viewport */}
       <div
         ref={scrollContainerRef}
@@ -601,12 +644,10 @@ export function PdfReaderPane({
                   key={`placeholder-${idx}`}
                   data-page-placeholder={idx}
                   aria-hidden="true"
-                  className="shrink-0 rounded-sm border border-dashed"
+                  className="pdf-page-skeleton shrink-0 rounded-sm"
                   style={{
                     width: `${slot.widthPx}px`,
                     height: `${slot.heightPx}px`,
-                    borderColor: 'var(--border)',
-                    backgroundColor: 'var(--bg-card)',
                   }}
                 />
               );
@@ -635,6 +676,7 @@ export function PdfReaderPane({
                 displayWidthPx={slot.widthPx}
                 displayHeightPx={slot.heightPx}
                 readingTone={readingTone}
+                peekOriginal={peekOriginal}
                 highlights={pageHighlights}
                 activeHighlightId={selectedHighlightId}
                 searchRects={pageSearchInfo?.rects}
@@ -651,6 +693,26 @@ export function PdfReaderPane({
           })}
         </div>
       </div>
+
+      {standalone && (
+        <PdfBottomScrubber
+          bookId={book.id}
+          visiblePage={viewport.visiblePage}
+          pageCount={viewport.pageCount}
+          pageJumpInput={viewport.pageJumpInput}
+          currentMetrics={viewport.currentMetrics}
+          tocItems={tocItems}
+          hudVisible={effectiveHudVisible}
+          immersiveTouch={effectiveImmersive}
+          composingRef={composingRef}
+          isComposing={isComposing}
+          onSetComposingState={setComposingState}
+          onChangePage={viewport.changePage}
+          onPageJumpInputChange={viewport.setPageJumpInput}
+          onPageJumpSubmit={(e) => void viewport.handlePageJumpSubmit(e)}
+          onResetPageJumpInput={() => viewport.setPageJumpInput(String(viewport.visiblePage + 1))}
+        />
+      )}
 
       {/* Non-shifting Undo/Redo Toast */}
       {history.undoToast && (

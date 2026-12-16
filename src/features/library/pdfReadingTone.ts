@@ -1,3 +1,5 @@
+import type { PdfTocItem } from '../../lib/tauriApi';
+
 export type PdfReadingTone = 'original' | 'sepia' | 'night';
 
 export const PDF_READING_TONE_KEY = 'ash-pdf-reading-tone';
@@ -8,6 +10,8 @@ export interface PdfReadingToneOption {
   shortLabel: string;
   label: string;
   hint: string;
+  swatchBg: string;
+  swatchFg: string;
 }
 
 export const PDF_READING_TONE_OPTIONS: readonly PdfReadingToneOption[] = [
@@ -15,21 +19,48 @@ export const PDF_READING_TONE_OPTIONS: readonly PdfReadingToneOption[] = [
     value: 'original',
     shortLabel: 'Gốc',
     label: 'Nền gốc',
-    hint: 'Giữ nguyên màu gốc cho ảnh giải phẫu, siêu âm và đồ thị.',
+    hint: 'Màu trắng gốc cho ảnh giải phẫu, siêu âm và đồ thị.',
+    swatchBg: '#FFFFFF',
+    swatchFg: '#16181D',
   },
   {
     value: 'sepia',
-    shortLabel: 'Giấy dịu',
-    label: 'Giấy dịu',
-    hint: 'Làm dịu nền trắng bằng sắc giấy ấm nhẹ.',
+    shortLabel: 'Giấy ấm',
+    label: 'Giấy ấm',
+    hint: 'Sắc giấy Warm Archival Ivory dịu mắt khi đọc lâu.',
+    swatchBg: '#F4ECD8',
+    swatchFg: '#241E17',
   },
   {
     value: 'night',
-    shortLabel: 'Đêm dịu',
-    label: 'Đêm dịu',
-    hint: 'Đảo tối nền trang PDF để giảm chói khi trực đêm.',
+    shortLabel: 'Đêm OLED',
+    label: 'Đêm OLED',
+    hint: 'Nền tối hòa viền OLED giảm chói khi trực đêm.',
+    swatchBg: '#14171C',
+    swatchFg: '#E3DFD6',
   },
 ];
+
+export function resolveActiveTocTitle(
+  tocItems: readonly PdfTocItem[],
+  pageIndex: number,
+): string | null {
+  let bestPage = -1;
+  let bestTitle: string | null = null;
+  const visit = (items: readonly PdfTocItem[]) => {
+    for (const item of items) {
+      if (item.pageIndex !== null && item.pageIndex <= pageIndex && item.pageIndex >= bestPage) {
+        bestPage = item.pageIndex;
+        bestTitle = item.title;
+      }
+      if (item.children.length > 0) {
+        visit(item.children);
+      }
+    }
+  };
+  visit(tocItems);
+  return bestTitle;
+}
 
 export function isPdfReadingTone(value: unknown): value is PdfReadingTone {
   return value === 'original' || value === 'sepia' || value === 'night';
@@ -65,12 +96,6 @@ export function resolveEffectivePdfReadingTone(
   fallback: PdfReadingTone = getDefaultPdfReadingTone(),
 ): PdfReadingTone {
   return saved ?? fallback;
-}
-
-export function nextPdfReadingTone(current: PdfReadingTone): PdfReadingTone {
-  if (current === 'original') return 'sepia';
-  if (current === 'sepia') return 'night';
-  return 'original';
 }
 
 export function savePdfReadingTone(tone: PdfReadingTone): void {

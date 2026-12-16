@@ -55,6 +55,7 @@ export interface PdfPageCanvasProps {
   displayWidthPx?: number;
   displayHeightPx?: number;
   readingTone?: PdfReadingTone;
+  peekOriginal?: boolean;
   highlights: readonly LibraryHighlight[];
   activeHighlightId?: string | null;
   searchRects?: readonly NormalizedRect[];
@@ -161,6 +162,7 @@ export function PdfPageCanvas({
   displayWidthPx,
   displayHeightPx,
   readingTone = 'original',
+  peekOriginal = false,
   highlights,
   activeHighlightId = null,
   searchRects = [],
@@ -187,6 +189,7 @@ export function PdfPageCanvas({
   const mouseDragActiveRef = useRef<boolean>(false);
   const lastPointerTypeRef = useRef<string>('');
   const linkPointerDownRef = useRef<{ x: number; y: number } | null>(null);
+  const tapStartRef = useRef<{ x: number; y: number } | null>(null);
   const capturingTouchHighlightRef = useRef<boolean>(false);
   const pendingTouchPayloadRef = useRef<PageSelectionPayload | null>(null);
   const [textLayout, setTextLayout] = useState<PdfPageTextLayout | null>(null);
@@ -381,6 +384,8 @@ export function PdfPageCanvas({
   const handleSurfaceMouseUp = (event: React.MouseEvent<HTMLDivElement>) => {
     mouseDragActiveRef.current = false;
     linkPointerDownRef.current = null;
+    const tapStart = tapStartRef.current;
+    tapStartRef.current = null;
     const surface = pageSurfaceRef.current;
     surface?.removeAttribute('data-selecting');
     if (!surface) {
@@ -400,6 +405,14 @@ export function PdfPageCanvas({
         }
         return;
       }
+    }
+
+    if (event.button !== 0) {
+      return;
+    }
+
+    if (tapStart && Math.hypot(event.clientX - tapStart.x, event.clientY - tapStart.y) > 10) {
+      return;
     }
 
     pendingTouchPayloadRef.current = null;
@@ -452,8 +465,12 @@ export function PdfPageCanvas({
       data-page-canvas={pageIndex}
       data-quad-mode={isQuadMode ? 'true' : 'false'}
       data-reading-tone={readingTone}
+      data-peek-original={peekOriginal ? 'true' : undefined}
       onPointerDown={(e) => {
         lastPointerTypeRef.current = e.pointerType;
+        if (e.pointerType !== 'mouse' || e.button === 0) {
+          tapStartRef.current = { x: e.clientX, y: e.clientY };
+        }
         if (e.pointerType === 'mouse') {
           mouseDragActiveRef.current = true;
           pageSurfaceRef.current?.setAttribute('data-selecting', 'true');
@@ -495,11 +512,8 @@ export function PdfPageCanvas({
           event.clipboardData.setData('text/plain', payload.quotedText);
         }
       }}
-      className="pdf-page-surface relative shrink-0 select-text overflow-hidden rounded-sm border shadow-sm"
-      style={{
-        ...surfaceStyle,
-        borderColor: 'var(--border-strong)',
-      }}
+      className="pdf-page-surface relative shrink-0 select-text overflow-hidden rounded-sm"
+      style={surfaceStyle}
     >
       <div className="pdf-page-raster" style={rasterUnderlayStyle}>
         {!showRaster ? null : isQuadMode ? (
@@ -720,19 +734,6 @@ export function PdfPageCanvas({
           })}
         </div>
       )}
-
-      {/* Subtle page badge + loading badge */}
-      <div
-        className="font-mono tabular-nums pointer-events-none absolute bottom-1.5 right-2 z-30 rounded px-1.5 py-0.5 text-[11px]"
-        style={{
-          backgroundColor: 'rgba(15, 15, 16, 0.72)',
-          color: '#EDEDED',
-        }}
-      >
-        {metrics.label && metrics.label !== String(pageIndex + 1)
-          ? `${metrics.label} · #${pageIndex + 1}`
-          : `${pageIndex + 1}`}
-      </div>
 
       {!usesExternalTouchBar &&
         !disableSelection &&
