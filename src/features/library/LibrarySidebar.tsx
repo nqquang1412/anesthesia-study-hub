@@ -278,21 +278,30 @@ export function LibrarySidebar({
 
   useEffect(() => {
     setTocFilter('');
-    if (tocItems.length > 0 && tocItems.length <= 3) {
-      const rootExpanded: Record<string, boolean> = {};
-      let hasRootChildren = false;
-      tocItems.forEach((item, idx) => {
-        if (item.children.length > 0) {
-          rootExpanded[`toc-${idx}`] = true;
-          hasRootChildren = true;
+    setExpandedTocKeys((prev) => {
+      if (tocItems.length > 0 && tocItems.length <= 3) {
+        const rootExpanded: Record<string, boolean> = {};
+        let hasRootChildren = false;
+        tocItems.forEach((item, idx) => {
+          if (item.children.length > 0) {
+            rootExpanded[`toc-${idx}`] = true;
+            hasRootChildren = true;
+          }
+        });
+        if (hasRootChildren) {
+          const keys = Object.keys(rootExpanded);
+          if (Object.keys(prev).length === keys.length && keys.every((k) => Boolean(prev[k]))) {
+            return prev;
+          }
+          return rootExpanded;
         }
-      });
-      setExpandedTocKeys(hasRootChildren ? rootExpanded : {});
-    } else {
-      setExpandedTocKeys({});
-    }
+      }
+      return Object.keys(prev).length === 0 ? prev : {};
+    });
   }, [selectedBook?.id, tocItems]);
 
+  const tocTreeContainerRef = useRef<HTMLDivElement>(null);
+  const lastScrolledTocKeyRef = useRef<string | null>(null);
   const activeToc = useMemo(
     () => resolveActiveTocPath(tocItems, currentPageIndex),
     [tocItems, currentPageIndex],
@@ -315,6 +324,29 @@ export function LibrarySidebar({
       return next;
     });
   }, [activeAncestorsKey]);
+
+  useEffect(() => {
+    if (activeTab !== 'toc' || !activeToc.activeKey) {
+      lastScrolledTocKeyRef.current = null;
+      return;
+    }
+    if (lastScrolledTocKeyRef.current === activeToc.activeKey || !tocTreeContainerRef.current) {
+      return;
+    }
+    const activeBtn = tocTreeContainerRef.current.querySelector<HTMLElement>('[aria-current="location"]');
+    if (!activeBtn) {
+      return;
+    }
+    const targetKey = activeToc.activeKey;
+    const rafId = window.requestAnimationFrame(() => {
+      if (!activeBtn.isConnected) {
+        return;
+      }
+      lastScrolledTocKeyRef.current = targetKey;
+      activeBtn.scrollIntoView?.({ block: 'center' });
+    });
+    return () => window.cancelAnimationFrame(rafId);
+  }, [activeTab, activeToc.activeKey, expandedTocKeys]);
 
   const expandableTocKeys = useMemo(() => collectExpandableKeys(tocItems), [tocItems]);
   const foldedTocQuery = useMemo(() => foldTocSearch(tocFilter.trim()), [tocFilter]);
@@ -1001,7 +1033,7 @@ export function LibrarySidebar({
               </div>
 
               {filteredTocNodes.length > 0 ? (
-                <div className="flex flex-col gap-0.5">{renderTocTree(filteredTocNodes)}</div>
+                <div ref={tocTreeContainerRef} className="flex flex-col gap-0.5">{renderTocTree(filteredTocNodes)}</div>
               ) : (
                 <p className="p-2 text-xs" style={{ color: 'var(--text-muted)' }}>
                   Không tìm thấy mục nào khớp "{tocFilter}".

@@ -2,12 +2,12 @@ import { useRef, useState } from 'react';
 import { usePaneWidth } from '../../app/layout';
 import { useModal } from '../../app/useModal';
 import {
-  ArrowLeft,
   BookOpen,
   Ellipsis,
   Eye,
   EyeOff,
   Bookmark,
+  ChevronDown,
   ChevronLeft,
   ChevronRight,
   Moon,
@@ -166,7 +166,7 @@ export function PdfReaderToolbar({
         color: 'var(--text-primary)',
       }}
     >
-      <ArrowLeft size={14} aria-hidden="true" />
+      <Undo2 size={14} aria-hidden="true" />
       <span className="font-mono tabular-nums">
         Tr. {navBackStack[navBackStack.length - 1].pageIndex + 1}
       </span>
@@ -218,7 +218,7 @@ export function PdfReaderToolbar({
             data-zoom-preset={preset}
             onClick={() => onChangeScale(preset)}
             aria-pressed={active}
-            className="font-mono tabular-nums min-h-12 min-w-12 rounded-lg border px-2.5 text-xs font-medium md:min-h-9 md:min-w-0"
+            className="inline-flex items-center justify-center font-mono tabular-nums min-h-12 min-w-12 rounded-lg border px-2.5 text-xs font-medium md:min-h-9 md:min-w-0"
             style={{
               backgroundColor: active ? 'var(--active-pill-bg)' : 'var(--bg-card)',
               background: active ? 'var(--active-pill-bg)' : undefined,
@@ -253,7 +253,7 @@ export function PdfReaderToolbar({
           data-testid="pdf-custom-zoom-badge"
           onClick={() => onChangeScale(1000)}
           title="Bấm để về 100% (Ctrl+0) · Giữ Ctrl + lăn chuột"
-          className="font-mono tabular-nums min-h-12 rounded-lg border px-2 text-xs font-medium md:min-h-9"
+          className="inline-flex items-center justify-center font-mono tabular-nums min-h-12 rounded-lg border px-2 text-xs font-medium md:min-h-9"
           style={{
             background: 'var(--active-pill-bg)',
             borderColor: 'var(--accent)',
@@ -289,7 +289,7 @@ export function PdfReaderToolbar({
       }}
       aria-haspopup="dialog"
       aria-expanded={displayOpen}
-      aria-label={`Hiển thị trang PDF: ${activeToneOption.label}. Bấm để chọn nền và thu phóng`}
+      aria-label={`Hiển thị trang PDF: ${activeToneOption.label}, thu phóng ${Math.round(scalePermille / 10)}%. Bấm để chọn nền và thu phóng`}
       title={`Hiển thị (${activeToneOption.label})`}
       className="pdf-hud-pill inline-flex min-h-12 min-w-12 items-center justify-center gap-1.5 rounded-xl px-2.5 text-xs font-medium md:min-h-9 md:min-w-0"
       style={{
@@ -298,7 +298,11 @@ export function PdfReaderToolbar({
       }}
     >
       <ToneIcon size={14} aria-hidden="true" />
-      <span>{activeToneOption.shortLabel}</span>
+      <span className="pdf-tone-label">{activeToneOption.shortLabel} ·</span>
+      <span className="pdf-tone-zoom-badge font-mono tabular-nums text-[11px] opacity-80">
+        {Math.round(scalePermille / 10)}%
+      </span>
+      <ChevronDown size={12} aria-hidden="true" className="opacity-70" />
     </button>
   );
   const quickPeekBtn = !readOnly && readingTone !== 'original' && onTogglePeekOriginal && !small && (

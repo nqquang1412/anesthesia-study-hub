@@ -1061,7 +1061,7 @@ export function FlashcardsView({
                       ? 'Đang lưu kết quả…'
                       : isRevealed
                         ? 'Chọn mức độ nhớ để lên lịch ôn.'
-                        : 'Bấm vào thẻ hoặc nhấn Space để lật.'}
+                        : <>Bấm vào thẻ<span className="touch-hide-hint"> hoặc nhấn Space</span> để lật.</>}
                   </span>
                   <div className="flex flex-wrap items-center gap-2">
                     {activeReviewItem.card.sourceQuestionId !== null &&

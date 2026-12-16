@@ -2825,4 +2825,147 @@ describe('LibraryView resilience & mobile targets', () => {
       });
     }
   });
+
+  it('hiển thị % zoom + căn giữa nút Popover + giữ nhãn Tr. N và scrollIntoView chương TOC đang đọc', async () => {
+    const book300: LibraryBook = { ...TEST_BOOK, pageCount: 300 };
+    mockedApi.libraryListBooks.mockResolvedValue([book300]);
+    mockedApi.libraryOpenBook.mockResolvedValue({
+      book: book300,
+      metadata: {
+        bookId: book300.id,
+        pageCount: 300,
+        firstPageWidthPt: 612,
+        firstPageHeightPt: 792,
+        title: book300.title,
+        author: book300.authors,
+        openMs: 12,
+      },
+      position: null,
+    });
+    mockedApi.libraryGetPageMetricsWindow.mockImplementation(async (_bookId, startPage, count) =>
+      makeMetrics(300).slice(startPage, startPage + count),
+    );
+    mockedApi.libraryGetToc.mockResolvedValue([
+      { title: '1. Tổng quan gây mê', pageIndex: 0, depth: 0, children: [] },
+      {
+        title: '3. Quản lý đường thở',
+        pageIndex: 180,
+        depth: 0,
+        children: [
+          { title: '3.2 Đặt nội khí quản thức tỉnh', pageIndex: 205, depth: 1, children: [] },
+        ],
+      },
+    ]);
+
+    const scrollSpy = vi.fn();
+    const origDesc = Object.getOwnPropertyDescriptor(HTMLElement.prototype, 'scrollIntoView');
+    Object.defineProperty(HTMLElement.prototype, 'scrollIntoView', {
+      configurable: true,
+      writable: true,
+      value: scrollSpy,
+    });
+    let nextRafId = 1;
+    const rafTimers = new Map<number, ReturnType<typeof setTimeout>>();
+    const rafSpy = vi.spyOn(window, 'requestAnimationFrame').mockImplementation((cb) => {
+      const id = nextRafId++;
+      const timer = setTimeout(() => {
+        rafTimers.delete(id);
+        cb(performance.now());
+      }, 0);
+      rafTimers.set(id, timer);
+      return id;
+    });
+    const cafSpy = vi.spyOn(window, 'cancelAnimationFrame').mockImplementation((id) => {
+      const timer = rafTimers.get(id);
+      if (timer !== undefined) {
+        clearTimeout(timer);
+        rafTimers.delete(id);
+      }
+    });
+
+    try {
+      // Kịch bản 1: Chương cấp gốc (depth=0) dù tocItems<=3 trigger Commit 2 hủy rAF Commit 1 vẫn scrollIntoView sau frame
+      await act(async () => {
+        root!.render(
+          <LibraryView
+            jumpTarget={{
+              bookId: book300.id,
+              pageIndex: 2,
+              seq: 1,
+            }}
+          />,
+        );
+      });
+      await act(async () => {
+        await new Promise((resolve) => setTimeout(resolve, 25));
+      });
+      expect(scrollSpy).toHaveBeenCalledWith({ block: 'center' });
+
+      // Kịch bản 2: Nhánh con TOC (depth=1), badge % zoom + Popover + nút Undo2 Tr. N
+      scrollSpy.mockClear();
+      await act(async () => {
+        root!.render(
+          <LibraryView
+            jumpTarget={{
+              bookId: book300.id,
+              pageIndex: 210,
+              seq: 2,
+            }}
+          />,
+        );
+      });
+      await act(async () => {
+        await new Promise((resolve) => setTimeout(resolve, 25));
+      });
+      expect(scrollSpy).toHaveBeenCalledWith({ block: 'center' });
+
+      const toneBtn = container!.querySelector<HTMLButtonElement>('[data-testid="pdf-tone-toggle"]')!;
+      expect(toneBtn.textContent).toContain('100%');
+      expect(toneBtn.getAttribute('aria-label')).toContain('100%');
+
+      await act(async () => {
+        toneBtn.click();
+      });
+      const preset150 = document.querySelector<HTMLButtonElement>('dialog.pdf-display-popover [data-zoom-preset="1500"]')!;
+      expect(preset150.className).toContain('items-center');
+      expect(preset150.className).toContain('justify-center');
+      await act(async () => {
+        preset150.click();
+      });
+      expect(toneBtn.textContent).toContain('150%');
+      expect(toneBtn.getAttribute('aria-label')).toContain('150%');
+
+      const closePopBtn = document.querySelector<HTMLButtonElement>('dialog.pdf-display-popover button[aria-label="Đóng tùy chọn hiển thị"]')!;
+      await act(async () => {
+        closePopBtn.click();
+      });
+
+      const tocJump = Array.from(container!.querySelectorAll<HTMLButtonElement>('aside.reader-toc button'))
+        .find((b) => b.textContent?.includes('1. Tổng quan gây mê'))!;
+      expect(tocJump).toBeDefined();
+      await act(async () => {
+        tocJump.click();
+      });
+
+      const navBackBtn = container!.querySelector<HTMLButtonElement>('[data-testid="pdf-nav-back-btn"]')!;
+      expect(navBackBtn).not.toBeNull();
+      expect(navBackBtn.textContent).toContain('Tr. 211');
+      expect(navBackBtn.querySelector('svg')).not.toBeNull();
+      expect(navBackBtn.querySelector('.lucide-arrow-left')).toBeNull();
+    } finally {
+      for (const timer of rafTimers.values()) {
+        clearTimeout(timer);
+      }
+      cafSpy.mockRestore();
+      rafSpy.mockRestore();
+      if (origDesc) {
+        Object.defineProperty(HTMLElement.prototype, 'scrollIntoView', origDesc);
+      } else {
+        delete (HTMLElement.prototype as { scrollIntoView?: unknown }).scrollIntoView;
+      }
+      await act(async () => {
+        root!.render(null);
+      });
+    }
+  });
 });
