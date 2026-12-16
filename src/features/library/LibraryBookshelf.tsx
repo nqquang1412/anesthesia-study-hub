@@ -1,6 +1,6 @@
 import { bookEditions } from '../../lib/bookEditions';
-import { ArrowRight, BookOpen, FilePlus2, MoreHorizontal, Pencil, Search, Trash2, X } from 'lucide-react';
-import { type FormEvent, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { Bookmark, BookOpen, FilePlus2, MoreHorizontal, Pencil, Plus, Search, Trash2, X } from 'lucide-react';
+import { type FormEvent, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { buildPdfCoverUrl } from '../../lib/protocol';
 import type { LibraryBook, UpdateBookMetadataInput } from '../../lib/tauriApi';
 
@@ -12,6 +12,18 @@ export interface ShelfReturn {
   shelfHeight: number;
 }
 
+export interface ShelfQuickNote {
+  id: string;
+  kind: 'highlight' | 'bookmark';
+  bookId: string;
+  bookTitle: string;
+  pageIndex: number;
+  snippet: string;
+  colorVar: string;
+  highlightId: string | null;
+  updatedMs: number;
+}
+
 export interface LibraryBookshelfProps {
   returnTo: ShelfReturn | null;
   books: readonly LibraryBook[];
@@ -20,10 +32,12 @@ export interface LibraryBookshelfProps {
   isImporting: boolean;
   statusMessage: string | null;
   errorMessage: string | null;
+  recentNotes?: readonly ShelfQuickNote[];
   showPostImportSyncAction?: boolean;
   isSyncingAfterImport?: boolean;
   onSyncAfterImport?: () => void;
   onOpenBook: (point: ShelfReturn) => void;
+  onOpenNote?: (point: ShelfReturn, pageIndex: number, highlightId: string | null) => void;
   onImportPdf: () => void;
   onUpdateBookMetadata: (
     bookId: string,
@@ -54,10 +68,12 @@ export function LibraryBookshelf({
   isImporting,
   statusMessage,
   errorMessage,
+  recentNotes = [],
   showPostImportSyncAction = false,
   isSyncingAfterImport = false,
   onSyncAfterImport,
   onOpenBook,
+  onOpenNote,
   onImportPdf,
   onUpdateBookMetadata,
   onDeleteBook,
@@ -112,6 +128,25 @@ export function LibraryBookshelf({
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
   const [openMenuBookId, setOpenMenuBookId] = useState<string | null>(null);
   const [isDeletingBook, setIsDeletingBook] = useState<boolean>(false);
+
+  const activeMenuBookId = openMenuBookId ?? confirmDeleteId;
+  useEffect(() => {
+    if (!activeMenuBookId) {
+      return;
+    }
+    const handleOutsidePointerDown = (event: PointerEvent) => {
+      const target = event.target as Node | null;
+      const activeCard = shelfRef.current?.querySelector(`[data-library-book-card="${activeMenuBookId}"]`);
+      if (activeCard && target && !activeCard.contains(target)) {
+        setOpenMenuBookId(null);
+        setConfirmDeleteId(null);
+      }
+    };
+    document.addEventListener('pointerdown', handleOutsidePointerDown);
+    return () => {
+      document.removeEventListener('pointerdown', handleOutsidePointerDown);
+    };
+  }, [activeMenuBookId]);
 
   const totalPages = useMemo(
     () => books.reduce((sum, b) => sum + b.pageCount, 0),
@@ -193,35 +228,25 @@ export function LibraryBookshelf({
     <div
       ref={shelfRef}
       data-testid="library-bookshelf"
-      className="library-shelf mx-auto flex h-full min-h-0 w-full max-w-6xl flex-col gap-4 overflow-y-auto p-4 pb-28 md:p-6 md:pb-8"
+      className="library-shelf mx-auto flex h-full min-h-0 w-full max-w-6xl flex-col gap-5 overflow-y-auto p-4 pb-28 md:p-6 md:pb-8"
     >
-      {/* Header + Search + Import */}
-      <div
-        className="flex flex-wrap items-center justify-between gap-3 rounded-xl border p-4"
-        style={{
-          backgroundColor: 'var(--bg-card)',
-          borderColor: 'var(--border)',
-        }}
-      >
-        <div className="flex flex-col gap-1">
-          <div className="flex flex-wrap items-center gap-2">
-            <BookOpen size={18} style={{ color: 'var(--accent)' }} aria-hidden="true" />
-            <h1 className="m-0 text-base font-semibold" style={{ color: 'var(--text-primary)' }}>
-              Tủ sách PDF
-            </h1>
-            <span
-              className="font-mono tabular-nums rounded-md px-2 py-0.5 text-[.75rem]"
-              style={{
-                backgroundColor: 'var(--bg-recessed)',
-                color: 'var(--text-muted)',
-              }}
-            >
-              {books.length} cuốn · {totalPages.toLocaleString('vi-VN')} trang
-            </span>
-          </div>
-          <p className="m-0 text-xs" style={{ color: 'var(--text-secondary)' }}>
-            {books.length > 0 ? 'Sách vừa đọc được xếp đầu tiên' : 'Giáo trình gây mê hồi sức của bạn'}
-          </p>
+      {/* Swiss Unboxed Header + Search + Import */}
+      <div className="shelf-topbar flex flex-wrap items-center justify-between gap-3">
+        <div className="flex flex-wrap items-baseline gap-2.5">
+          <h1
+            className="m-0 text-[1.0625rem] font-semibold tracking-tight"
+            style={{ color: 'var(--text-primary)' }}
+          >
+            {books.length > 0 ? 'Tủ sách của bạn' : 'Tủ sách PDF'}
+          </h1>
+          <span
+            className="font-mono tabular-nums text-xs"
+            style={{ color: 'var(--text-muted)' }}
+          >
+            {books.length > 0
+              ? `${books.length} cuốn · ${totalPages.toLocaleString('vi-VN')} trang`
+              : 'Giáo trình gây mê hồi sức ngoại tuyến'}
+          </span>
         </div>
 
         <div className="flex w-full flex-col items-stretch gap-2 sm:w-auto sm:flex-row sm:items-center">
@@ -251,15 +276,17 @@ export function LibraryBookshelf({
             </label>
           )}
 
-          {books.length > 0 && <button
-            type="button"
-            disabled={isImporting}
-            onClick={onImportPdf}
-            className="primary-btn min-h-12 px-4 md:min-h-9 md:text-xs"
-          >
-            <FilePlus2 size={14} aria-hidden="true" />
-            <span>{isImporting ? 'Đang nhập...' : 'Nhập giáo trình PDF'}</span>
-          </button>}
+          {books.length > 0 && (
+            <button
+              type="button"
+              disabled={isImporting}
+              onClick={onImportPdf}
+              className="primary-btn min-h-12 px-4 md:min-h-9 md:text-xs"
+            >
+              <FilePlus2 size={14} aria-hidden="true" />
+              <span>{isImporting ? 'Đang nhập...' : 'Nhập giáo trình PDF'}</span>
+            </button>
+          )}
         </div>
       </div>
 
@@ -455,139 +482,111 @@ export function LibraryBookshelf({
           </button>
         </div>
       ) : (
-        <div className="bookshelf-grid" data-count={filteredBooks.length}>
-          {filteredBooks.map((book, index) => {
-            const edition = editions.get(book.id);
-            const accessibleTitle = edition ? `${book.title} · ${edition}` : book.title;
-            const hasReadPage =
-              typeof book.lastReadPageIndex === 'number' && Number.isFinite(book.lastReadPageIndex);
-            const currentPageNum = hasReadPage
-              ? Math.min(book.pageCount, Math.max(1, book.lastReadPageIndex! + 1))
-              : 0;
-            const progressPct = hasReadPage
-              ? Math.min(100, Math.max(1, Math.round((currentPageNum / Math.max(1, book.pageCount)) * 100)))
-              : 0;
-            const isRecentActive = book.id === books[0]?.id && book.lastOpenedMs !== null;
-            const isHero = index === 0 && !searchQuery.trim();
-            const isMenuOpen = openMenuBookId === book.id || confirmDeleteId === book.id;
-            const coverFailed = Boolean(failedCovers[book.id]);
+        <>
+          <div className="bookshelf-grid" data-layout="museum" data-count={filteredBooks.length}>
+            {filteredBooks.map((book) => {
+              const edition = editions.get(book.id);
+              const accessibleTitle = edition ? `${book.title} · ${edition}` : book.title;
+              const hasReadPage =
+                typeof book.lastReadPageIndex === 'number' && Number.isFinite(book.lastReadPageIndex);
+              const currentPageNum = hasReadPage
+                ? Math.min(book.pageCount, Math.max(1, book.lastReadPageIndex! + 1))
+                : 0;
+              const progressPct = hasReadPage
+                ? Math.min(100, Math.max(1, Math.round((currentPageNum / Math.max(1, book.pageCount)) * 100)))
+                : 0;
+              const isRecentActive = book.id === books[0]?.id && book.lastOpenedMs !== null;
+              const isMenuOpen = openMenuBookId === book.id || confirmDeleteId === book.id;
+              const coverFailed = Boolean(failedCovers[book.id]);
 
-            return (
-              <article
-                key={book.id}
-                data-testid={`bookshelf-card-${book.id}`}
-                data-library-book-card={book.id}
-                className="book-cover-card"
-                data-recent={isRecentActive || undefined}
-                data-hero={isHero ? 'true' : undefined}
-                onKeyDown={(e) => {
-                  if (
-                    e.key === 'Escape' &&
-                    isMenuOpen &&
-                    !composingRef.current &&
-                    !e.nativeEvent.isComposing &&
-                    e.keyCode !== 229
-                  ) {
-                    e.preventDefault();
-                    setOpenMenuBookId(null);
-                    setConfirmDeleteId(null);
-                  }
-                }}
-              >
-                <button
-                  type="button"
-                  ref={book.id === returnTo?.bookId ? returnButtonRef : undefined}
-                  onClick={() => {
-                    const shelf = shelfRef.current;
-                    if (!shelf) return;
-                    onOpenBook({
-                      bookId: book.id,
-                      query: searchQuery,
-                      scrollTop: shelf.scrollTop,
-                      shelfWidth: shelf.clientWidth,
-                      shelfHeight: shelf.clientHeight,
-                    });
+              return (
+                <article
+                  key={book.id}
+                  data-testid={`bookshelf-card-${book.id}`}
+                  data-library-book-card={book.id}
+                  className="book-cover-card"
+                  data-recent={isRecentActive || undefined}
+                  data-menu-open={isMenuOpen ? 'true' : undefined}
+                  onKeyDown={(e) => {
+                    if (
+                      e.key === 'Escape' &&
+                      isMenuOpen &&
+                      !composingRef.current &&
+                      !e.nativeEvent.isComposing &&
+                      e.keyCode !== 229
+                    ) {
+                      e.preventDefault();
+                      setOpenMenuBookId(null);
+                      setConfirmDeleteId(null);
+                    }
                   }}
-                  aria-label={`Mở sách ${accessibleTitle}`}
-                  className="book-cover-trigger"
                 >
-                  <div className="book-cover-frame">
-                    {!coverFailed ? (
-                      <img
-                        src={buildPdfCoverUrl(book.id)}
-                        alt={`Bìa sách ${accessibleTitle}`}
-                        loading="lazy"
-                        className="h-full w-full object-cover object-top"
-                        onError={() =>
-                          setFailedCovers((prev) => ({
-                            ...prev,
-                            [book.id]: true,
-                          }))
-                        }
-                      />
-                    ) : (
-                      <div className="book-cover-fallback">
-                        <BookOpen size={22} style={{ color: 'var(--accent)' }} aria-hidden="true" />
-                        <span className="line-clamp-3 text-xs font-semibold leading-snug">
-                          {book.title}
+                  <button
+                    type="button"
+                    ref={book.id === returnTo?.bookId ? returnButtonRef : undefined}
+                    onClick={() => {
+                      const shelf = shelfRef.current;
+                      if (!shelf) return;
+                      onOpenBook({
+                        bookId: book.id,
+                        query: searchQuery,
+                        scrollTop: shelf.scrollTop,
+                        shelfWidth: shelf.clientWidth,
+                        shelfHeight: shelf.clientHeight,
+                      });
+                    }}
+                    aria-label={`Mở sách ${accessibleTitle}`}
+                    className="book-cover-trigger"
+                  >
+                    <div className="book-cover-frame">
+                      {!coverFailed ? (
+                        <img
+                          src={buildPdfCoverUrl(book.id)}
+                          alt={`Bìa sách ${accessibleTitle}`}
+                          loading="lazy"
+                          className="h-full w-full object-cover object-top"
+                          onError={() =>
+                            setFailedCovers((prev) => ({
+                              ...prev,
+                              [book.id]: true,
+                            }))
+                          }
+                        />
+                      ) : (
+                        <div className="book-cover-fallback">
+                          <BookOpen size={22} style={{ color: 'var(--accent)' }} aria-hidden="true" />
+                          <span className="line-clamp-3 text-xs font-semibold leading-snug">
+                            {book.title}
+                          </span>
+                          <span className="line-clamp-1 text-[10px]" style={{ color: 'var(--text-muted)' }}>
+                            {book.authors || 'Giáo trình PDF'}
+                          </span>
+                        </div>
+                      )}
+
+                      {hasReadPage && (
+                        <span
+                          className="book-cover-page-pill"
+                          title={`Đang đọc trang ${currentPageNum.toLocaleString('vi-VN')} / ${book.pageCount.toLocaleString('vi-VN')}`}
+                        >
+                          Tr. {currentPageNum.toLocaleString('vi-VN')}
                         </span>
-                        <span className="line-clamp-1 text-[10px]" style={{ color: 'var(--text-muted)' }}>
-                          {book.authors || 'Giáo trình PDF'}
-                        </span>
-                      </div>
-                    )}
+                      )}
+                    </div>
 
-                  </div>
-
-                  <div className="book-card-body flex min-w-0 flex-1 flex-col gap-1.5 px-0.5 text-left">
-                    {isHero && (
+                    <div className="book-museum-caption flex min-w-0 flex-col gap-1.5 px-0.5 text-left">
                       <span
-                        className="text-[11px] font-semibold tracking-wide"
-                        style={{ color: isRecentActive ? 'var(--accent)' : 'var(--text-muted)' }}
+                        title={`${accessibleTitle} · ${book.authors || 'Chưa rõ tác giả'}`}
+                        className="line-clamp-2 text-[.84375rem] font-semibold leading-snug"
+                        style={{ color: 'var(--text-primary)' }}
                       >
-                        {isRecentActive ? 'Đang đọc gần đây' : 'Giáo trình sẵn sàng'}
+                        {book.title}
                       </span>
-                    )}
-                    <span
-                      title={accessibleTitle}
-                      className={
-                        isHero
-                          ? 'line-clamp-2 text-base font-semibold leading-snug'
-                          : 'line-clamp-2 text-[.875rem] font-medium leading-snug'
-                      }
-                      style={{ color: 'var(--text-primary)' }}
-                    >
-                      {book.title}
-                    </span>
-                    <span
-                      title={book.authors || 'Chưa rõ tác giả'}
-                      className="line-clamp-1 text-[.75rem]"
-                      style={{ color: 'var(--text-secondary)' }}
-                    >
-                      {book.authors || 'Chưa rõ tác giả'}
-                    </span>
 
-                    {edition && <span className="book-edition">{edition}</span>}
-                    {hasReadPage && (
-                      <span
-                        className="book-cover-badge"
-                        style={
-                          isRecentActive
-                            ? {
-                                borderColor: 'var(--accent)',
-                                color: 'var(--text-primary)',
-                              }
-                            : undefined
-                        }
-                      >
-                        {isRecentActive
-                          ? `Đang đọc · tr. ${currentPageNum.toLocaleString('vi-VN')}`
-                          : `tr. ${currentPageNum.toLocaleString('vi-VN')}`}
-                      </span>
-                    )}
-                    {hasReadPage && (
+                      {edition && <span className="book-edition">{edition}</span>}
+
                       <div
-                        className="mt-0.5 h-1 w-full overflow-hidden rounded-full"
+                        className="h-1 w-full overflow-hidden rounded-full"
                         style={{ backgroundColor: 'var(--bg-recessed)' }}
                         role="progressbar"
                         aria-label="Tiến độ đọc"
@@ -597,36 +596,40 @@ export function LibraryBookshelf({
                           className="h-full rounded-full"
                           style={{
                             width: `${progressPct}%`,
-                            minWidth: '3px',
+                            minWidth: hasReadPage ? '3px' : '0px',
                             backgroundColor: isRecentActive ? 'var(--accent)' : 'var(--text-secondary)',
                           }}
                         />
                       </div>
-                    )}
 
-                    <span
-                      className="font-mono tabular-nums text-[.75rem]"
-                      style={{ color: 'var(--text-muted)' }}
-                    >
-                      {book.pageCount.toLocaleString('vi-VN')} tr. · {formatMiB(book.fileSizeBytes)}
-                      {book.highlightCount && book.highlightCount > 0
-                        ? ` · ${book.highlightCount} ghi chú`
-                        : !hasReadPage && book.lastOpenedMs === null
-                          ? ' · Chưa mở'
-                          : ''}
-                    </span>
+                      <div
+                        className="flex items-center justify-between gap-2 font-mono tabular-nums text-[11px]"
+                        title={`${book.pageCount.toLocaleString('vi-VN')} trang · ${formatMiB(book.fileSizeBytes)}`}
+                        style={{ color: 'var(--text-muted)' }}
+                      >
+                        <span
+                          style={{
+                            color: hasReadPage && isRecentActive
+                              ? 'var(--accent)'
+                              : hasReadPage
+                                ? 'var(--text-secondary)'
+                                : 'var(--text-muted)',
+                            fontWeight: hasReadPage ? 600 : 400,
+                          }}
+                        >
+                          {hasReadPage ? `${progressPct}%` : 'Chưa mở'}
+                        </span>
+                        <span className="truncate">
+                          {book.pageCount.toLocaleString('vi-VN')} tr.
+                          {book.highlightCount && book.highlightCount > 0
+                            ? ` · ${book.highlightCount} ghi chú`
+                            : ''}
+                        </span>
+                      </div>
+                    </div>
+                  </button>
 
-                    {isHero && (
-                      <span className="book-hero-cta">
-                        <span>{hasReadPage ? 'Đọc tiếp' : 'Mở giáo trình'}</span>
-                        <ArrowRight size={14} aria-hidden="true" />
-                      </span>
-                    )}
-                  </div>
-                </button>
-
-                <div className="book-card-more-wrap">
-                  <div className="flex items-center justify-end">
+                  <div className="book-card-more-anchor">
                     <button
                       type="button"
                       data-testid={`bookshelf-more-${book.id}`}
@@ -642,99 +645,183 @@ export function LibraryBookshelf({
                           setOpenMenuBookId(book.id);
                         }
                       }}
-                      className="inline-flex min-h-12 min-w-12 items-center justify-center rounded-lg border md:min-h-8 md:min-w-8"
-                      style={{
-                        backgroundColor: isMenuOpen ? 'var(--accent-soft)' : 'var(--bg-recessed)',
-                        borderColor: isMenuOpen ? 'var(--accent)' : 'var(--border)',
-                        color: isMenuOpen ? 'var(--accent)' : 'var(--text-secondary)',
-                      }}
+                      className="book-cover-more-btn min-h-12 min-w-12 md:min-h-9 md:min-w-9"
                     >
                       <MoreHorizontal size={15} aria-hidden="true" />
                     </button>
-                  </div>
 
-                  {isMenuOpen && (
-                    <div
-                      role="menu"
-                      aria-label={`Thao tác với ${accessibleTitle}`}
-                      className="book-card-menu flex flex-wrap items-center justify-between gap-1.5"
-                    >
-                      <button
-                        type="button"
-                        role="menuitem"
-                        onClick={() => startEdit(book)}
-                        aria-label={`Sửa thông tin ${accessibleTitle}`}
-                        className="inline-flex min-h-12 items-center justify-center gap-1 rounded-md border px-2.5 text-[.75rem] font-medium md:min-h-7"
-                        style={{
-                          backgroundColor: 'var(--bg-recessed)',
-                          borderColor: 'var(--border)',
-                          color: 'var(--text-secondary)',
-                        }}
+                    {isMenuOpen && (
+                      <div
+                        role="menu"
+                        aria-label={`Thao tác với ${accessibleTitle}`}
+                        className="book-card-popover"
                       >
-                        <Pencil size={11} aria-hidden="true" />
-                        <span>Sửa thông tin</span>
-                      </button>
+                        <button
+                          type="button"
+                          role="menuitem"
+                          onClick={() => startEdit(book)}
+                          aria-label={`Sửa thông tin ${accessibleTitle}`}
+                          className="inline-flex min-h-12 w-full items-center gap-2 rounded-lg px-2.5 text-left text-xs font-medium hover:bg-[var(--bg-raised)] md:min-h-8"
+                          style={{ color: 'var(--text-primary)' }}
+                        >
+                          <Pencil size={12} aria-hidden="true" />
+                          <span>Sửa thông tin</span>
+                        </button>
 
-                      {confirmDeleteId === book.id ? (
-                        <div className="flex flex-wrap items-center gap-1">
-                          <button
-                            type="button"
-                            role="menuitem"
-                            disabled={isDeletingBook}
-                            onClick={() => void handleConfirmDelete(book.id)}
-                            className="inline-flex min-h-12 items-center rounded-md border px-2 text-[.75rem] font-medium md:min-h-7"
-                            style={{
-                              backgroundColor: 'var(--danger-soft)',
-                              borderColor: 'var(--danger)',
-                              color: 'var(--danger)',
-                            }}
-                          >
-                            <span>{isDeletingBook ? 'Đang xóa...' : 'Xác nhận xóa'}</span>
-                          </button>
+                        {confirmDeleteId === book.id ? (
+                          <div className="flex flex-wrap items-center gap-1 pt-0.5">
+                            <button
+                              type="button"
+                              role="menuitem"
+                              disabled={isDeletingBook}
+                              onClick={() => void handleConfirmDelete(book.id)}
+                              className="inline-flex min-h-12 flex-1 items-center justify-center rounded-lg border px-2 text-xs font-medium md:min-h-8"
+                              style={{
+                                backgroundColor: 'var(--danger-soft)',
+                                borderColor: 'var(--danger)',
+                                color: 'var(--danger)',
+                              }}
+                            >
+                              <span>{isDeletingBook ? 'Đang xóa...' : 'Xác nhận xóa'}</span>
+                            </button>
+                            <button
+                              type="button"
+                              role="menuitem"
+                              onClick={() => {
+                                setConfirmDeleteId(null);
+                                setOpenMenuBookId(null);
+                              }}
+                              className="inline-flex min-h-12 min-w-12 items-center justify-center rounded-lg border px-2 text-xs md:min-h-8 md:min-w-0"
+                              style={{
+                                backgroundColor: 'var(--bg-recessed)',
+                                borderColor: 'var(--border)',
+                                color: 'var(--text-muted)',
+                              }}
+                            >
+                              Hủy
+                            </button>
+                          </div>
+                        ) : (
                           <button
                             type="button"
                             role="menuitem"
                             onClick={() => {
-                              setConfirmDeleteId(null);
+                              setConfirmDeleteId(book.id);
                               setOpenMenuBookId(null);
                             }}
-                            className="inline-flex min-h-12 min-w-12 items-center justify-center rounded-md border px-2 text-[.75rem] md:min-h-7 md:min-w-0"
-                            style={{
-                              backgroundColor: 'var(--bg-recessed)',
-                              borderColor: 'var(--border)',
-                              color: 'var(--text-muted)',
-                            }}
+                            aria-label={`Xóa sách ${accessibleTitle}`}
+                            className="inline-flex min-h-12 w-full items-center gap-2 rounded-lg px-2.5 text-left text-xs font-medium hover:bg-[var(--danger-soft)] md:min-h-8"
+                            style={{ color: 'var(--danger)' }}
                           >
-                            Hủy
+                            <Trash2 size={12} aria-hidden="true" />
+                            <span>Xóa sách</span>
                           </button>
-                        </div>
-                      ) : (
-                        <button
-                          type="button"
-                          role="menuitem"
-                          onClick={() => {
-                            setConfirmDeleteId(book.id);
-                            setOpenMenuBookId(null);
-                          }}
-                          aria-label={`Xóa sách ${accessibleTitle}`}
-                          className="inline-flex min-h-12 min-w-12 items-center justify-center gap-1 rounded-md border px-2.5 text-[.75rem] font-medium md:min-h-7 md:min-w-0"
-                          style={{
-                            backgroundColor: 'var(--bg-recessed)',
-                            borderColor: 'var(--border)',
-                            color: 'var(--danger)',
-                          }}
-                        >
-                          <Trash2 size={11} aria-hidden="true" />
-                          <span>Xóa</span>
-                        </button>
-                      )}
-                    </div>
-                  )}
+                        )}
+                      </div>
+                    )}
+                  </div>
+                </article>
+              );
+            })}
+
+            {!searchQuery.trim() && (
+              <button
+                type="button"
+                data-testid="bookshelf-add-slot"
+                disabled={isImporting}
+                onClick={onImportPdf}
+                className="book-add-slot"
+              >
+                <div className="book-add-slot-box">
+                  <span className="book-add-plus" aria-hidden="true">
+                    <Plus size={18} />
+                  </span>
+                  <span className="text-xs font-medium" style={{ color: 'var(--text-primary)' }}>
+                    {isImporting ? 'Đang nhập...' : 'Thêm giáo trình'}
+                  </span>
+                  <span className="text-[11px]" style={{ color: 'var(--text-muted)' }}>
+                    Nhập tệp PDF ngoại tuyến
+                  </span>
                 </div>
-              </article>
-            );
-          })}
-        </div>
+              </button>
+            )}
+          </div>
+
+          {!searchQuery.trim() && recentNotes.length > 0 && (
+            <section
+              aria-label="Ghi chú gần nhất"
+              data-testid="bookshelf-recent-notes"
+              className="shelf-notes-section"
+            >
+              <div className="flex items-center justify-between gap-2">
+                <h2
+                  className="m-0 text-[11px] font-semibold tracking-wider uppercase"
+                  style={{ color: 'var(--text-muted)' }}
+                >
+                  Ghi chú gần nhất · Mở nhanh tới trang
+                </h2>
+                <span
+                  className="font-mono tabular-nums text-[11px]"
+                  style={{ color: 'var(--text-muted)' }}
+                >
+                  {recentNotes.length} mục
+                </span>
+              </div>
+
+              <div className="shelf-notes-grid">
+                {recentNotes.map((note) => (
+                  <button
+                    key={note.id}
+                    type="button"
+                    data-testid={`shelf-note-${note.id}`}
+                    className="shelf-note-card min-h-12"
+                    style={{ borderLeftColor: note.colorVar }}
+                    onClick={() => {
+                      const shelf = shelfRef.current;
+                      if (!shelf) return;
+                      const point: ShelfReturn = {
+                        bookId: note.bookId,
+                        query: searchQuery,
+                        scrollTop: shelf.scrollTop,
+                        shelfWidth: shelf.clientWidth,
+                        shelfHeight: shelf.clientHeight,
+                      };
+                      if (onOpenNote) {
+                        onOpenNote(point, note.pageIndex, note.highlightId);
+                      } else {
+                        onOpenBook(point);
+                      }
+                    }}
+                  >
+                    <span
+                      className="line-clamp-2 text-[12.5px] leading-snug"
+                      style={{ color: 'var(--text-primary)' }}
+                    >
+                      {note.kind === 'bookmark' && (
+                        <Bookmark
+                          size={12}
+                          aria-hidden="true"
+                          className="mr-1.5 inline-block align-[-2px]"
+                          style={{ color: 'var(--accent)' }}
+                        />
+                      )}
+                      {note.snippet}
+                    </span>
+                    <span
+                      className="flex w-full items-center justify-between gap-2 font-mono tabular-nums text-[11px]"
+                      style={{ color: 'var(--text-muted)' }}
+                    >
+                      <span className="truncate">{note.bookTitle}</span>
+                      <span className="shrink-0 font-semibold" style={{ color: 'var(--accent)' }}>
+                        Tr. {note.pageIndex + 1} →
+                      </span>
+                    </span>
+                  </button>
+                ))}
+              </div>
+            </section>
+          )}
+        </>
       )}
     </div>
   );

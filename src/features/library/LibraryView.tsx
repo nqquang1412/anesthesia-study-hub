@@ -13,8 +13,9 @@ import {
   type PdfTocItem,
 } from '../../lib/tauriApi';
 import { InlineClozeDrawer, type InlineClozeSeed } from '../flashcards/InlineClozeDrawer';
-import { LibraryBookshelf, type ShelfReturn } from './LibraryBookshelf';
+import { LibraryBookshelf, type ShelfQuickNote, type ShelfReturn } from './LibraryBookshelf';
 import { isAndroidPlatform, LibrarySidebar } from './LibrarySidebar';
+import { resolveHighlightColorOption } from './PdfPageCanvas';
 import { type PdfHighlightClozeTarget, PdfReaderPane } from './PdfReaderPane';
 
 export interface LibraryJumpTarget {
@@ -53,6 +54,7 @@ export function LibraryView({
   const unmountedRef = useRef<boolean>(false);
   const tocGenRef = useRef<number>(0);
   const highlightCountsSeqRef = useRef<number>(0);
+  const shelfNotesSeqRef = useRef<number>(0);
   const booksRef = useRef<LibraryBook[]>([]);
   const initialPreferredBookRef = useRef<string | null>(jumpTarget?.bookId ?? initialBookId);
   const booksLoadCompletedRef = useRef<boolean>(false);
@@ -89,6 +91,7 @@ export function LibraryView({
   const [isSyncingAfterImport, setIsSyncingAfterImport] = useState<boolean>(false);
 
   const [shelfReturn, setShelfReturn] = useState<ShelfReturn | null>(null);
+  const [shelfRecentNotes, setShelfRecentNotes] = useState<ShelfQuickNote[]>([]);
   const [mobileDrawerOpen, setMobileDrawerOpen] = useState<boolean>(false);
   const [desktopSidebarOpen, setDesktopSidebarOpen] = useState<boolean>(() => desktopHost());
   const [hudVisible, setHudVisible] = useState<boolean>(true);
@@ -143,6 +146,85 @@ export function LibraryView({
       .catch(() => {});
     void loadBooks(initialPreferredBookRef.current);
   }, [loadBooks]);
+
+  // Nạp tối đa 4 ghi chú / dấu trang gần nhất từ các sách hàng đầu để mở nhanh trên kệ.
+  useEffect(() => {
+    if (viewMode !== 'shelf') {
+      return;
+    }
+    if (books.length === 0) {
+      setShelfRecentNotes([]);
+      return;
+    }
+    const seq = ++shelfNotesSeqRef.current;
+    const candidateBooks = books.slice(0, 3);
+    const hasHighlightFn = typeof ashApi.libraryListHighlights === 'function';
+    const hasBookmarkFn = typeof ashApi.libraryListBookmarks === 'function';
+    if (!hasHighlightFn && !hasBookmarkFn) {
+      setShelfRecentNotes([]);
+      return;
+    }
+
+    void Promise.allSettled(
+      candidateBooks.map(async (b): Promise<ShelfQuickNote[]> => {
+        const items: ShelfQuickNote[] = [];
+        const [hlRes, bmRes] = await Promise.allSettled([
+          hasHighlightFn && b.highlightCount !== 0
+            ? Promise.resolve(ashApi.libraryListHighlights(b.id))
+            : Promise.resolve([]),
+          hasBookmarkFn
+            ? Promise.resolve(ashApi.libraryListBookmarks(b.id))
+            : Promise.resolve([]),
+        ]);
+
+        if (hlRes.status === 'fulfilled' && Array.isArray(hlRes.value)) {
+          for (const hl of hlRes.value) {
+            const snippet = hl.noteText.trim() || hl.quotedText.trim();
+            if (!snippet) continue;
+            items.push({
+              id: `hl-${hl.id}`,
+              kind: 'highlight',
+              bookId: b.id,
+              bookTitle: b.title,
+              pageIndex: hl.pageIndex,
+              snippet,
+              colorVar: resolveHighlightColorOption(hl.colorKey).swatchVar,
+              highlightId: hl.id,
+              updatedMs: hl.updatedMs || hl.createdMs,
+            });
+          }
+        }
+        if (bmRes.status === 'fulfilled' && Array.isArray(bmRes.value)) {
+          for (const bm of bmRes.value) {
+            items.push({
+              id: `bm-${bm.id}`,
+              kind: 'bookmark',
+              bookId: b.id,
+              bookTitle: b.title,
+              pageIndex: bm.pageIndex,
+              snippet: bm.label.trim() || `Dấu trang ${bm.pageIndex + 1}`,
+              colorVar: 'var(--accent)',
+              highlightId: null,
+              updatedMs: bm.updatedMs || bm.createdMs,
+            });
+          }
+        }
+        return items;
+      }),
+    ).then((results) => {
+      if (unmountedRef.current || shelfNotesSeqRef.current !== seq) {
+        return;
+      }
+      const merged: ShelfQuickNote[] = [];
+      for (const res of results) {
+        if (res.status === 'fulfilled') {
+          merged.push(...res.value);
+        }
+      }
+      merged.sort((a, b) => b.updatedMs - a.updatedMs);
+      setShelfRecentNotes(merged.slice(0, 4));
+    });
+  }, [viewMode, books]);
 
   // Apply external jumpTarget from CommandPalette or QBank citation
   useEffect(() => {
@@ -531,6 +613,28 @@ export function LibraryView({
     </div>
   ) : null;
 
+  const handleOpenBookFromShelf = (
+    point: ShelfReturn,
+    pageIndex?: number,
+    highlightId?: string | null,
+  ) => {
+    setShelfReturn(point);
+    setErrorMessage(null);
+    setSelectedBookId(point.bookId);
+    setMatchRects(undefined);
+    if (typeof pageIndex === 'number') {
+      setReaderJumpPage(pageIndex);
+      setCurrentPageIndex(pageIndex);
+      setReaderJumpSeq((seq) => seq + 1);
+    } else {
+      setReaderJumpPage(null);
+      setCurrentPageIndex(0);
+    }
+    setActiveHighlightId(highlightId ?? null);
+    setMobileDrawerOpen(false);
+    setViewMode('reader');
+  };
+
   if (viewMode === 'shelf') {
     const bookshelf = (
       <LibraryBookshelf
@@ -541,19 +645,14 @@ export function LibraryView({
         isImporting={isImporting}
         statusMessage={statusMessage}
         errorMessage={errorMessage}
+        recentNotes={shelfRecentNotes}
         showPostImportSyncAction={showPostImportSync}
         isSyncingAfterImport={isSyncingAfterImport}
         onSyncAfterImport={() => void handleSyncAfterImport()}
-        onOpenBook={(point) => {
-          setShelfReturn(point);
-          setErrorMessage(null);
-          setSelectedBookId(point.bookId);
-          setReaderJumpPage(null);
-          setCurrentPageIndex(0);
-          setActiveHighlightId(null);
-          setMobileDrawerOpen(false);
-          setViewMode('reader');
-        }}
+        onOpenBook={(point) => handleOpenBookFromShelf(point)}
+        onOpenNote={(point, pageIndex, highlightId) =>
+          handleOpenBookFromShelf(point, pageIndex, highlightId)
+        }
         onImportPdf={() => void handleImportPdf()}
         onUpdateBookMetadata={handleUpdateBookMetadata}
         onDeleteBook={handleDeleteBook}

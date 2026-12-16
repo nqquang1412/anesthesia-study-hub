@@ -1911,11 +1911,13 @@ describe('LibraryView resilience & mobile targets', () => {
       root!.render(<LibraryView />);
     });
 
-    // Direct entry to LibraryView lands on visual Bookshelf Gallery
+    // Direct entry to LibraryView lands on Museum Bookshelf Gallery
     expect(container!.querySelector('[data-testid="library-bookshelf"]')).not.toBeNull();
     expect(container!.querySelectorAll('[data-library-book-card]')).toHaveLength(2);
-    expect(container!.textContent).toContain('Đang đọc · tr. 234');
+    expect(container!.textContent).toContain('Tr. 234');
+    expect(container!.textContent).toContain('7%');
     expect(container!.textContent).toContain('2 ghi chú');
+    expect(container!.querySelector('[data-testid="bookshelf-add-slot"]')).not.toBeNull();
 
     const coverImages = Array.from(
       container!.querySelectorAll('[data-testid="library-bookshelf"] img'),
@@ -1935,6 +1937,7 @@ describe('LibraryView resilience & mobile targets', () => {
     });
     expect(container!.querySelectorAll('[data-library-book-card]')).toHaveLength(1);
     expect(container!.textContent).toContain(secondBook.title);
+    expect(container!.querySelector('[data-testid="bookshelf-add-slot"]')).toBeNull();
 
     // Clicking the book card enters reader mode with TOC tooltips and Back-to-Shelf button
     const secondCardBtn = container!.querySelector(
@@ -2662,13 +2665,14 @@ describe('LibraryView resilience & mobile targets', () => {
     expect(sidebar.querySelector('[role="menu"]')?.textContent).toContain('Xóa');
   });
 
-  it('kệ sách Bento Hero giữ nguyên màu gốc bìa sách, ẩn search khi 1 sách và đưa Sửa/Xóa vào menu ••• kèm guard Telex/VNI', async () => {
+  it('kệ sách Bảo tàng giữ nguyên màu gốc bìa sách, ẩn search khi 1 sách, menu ••• và Dải Ghi chú mở nhanh tới trang', async () => {
     const heroBook: LibraryBook = {
       ...TEST_BOOK,
       id: 'aaaa1111-1111-4111-8111-111111111111',
       title: 'Miller’s Anesthesia 9e',
-      lastReadPageIndex: 233,
+      lastReadPageIndex: 2,
       lastOpenedMs: 9000,
+      highlightCount: 1,
     };
     const secondaryBook: LibraryBook = {
       ...TEST_BOOK,
@@ -2676,6 +2680,7 @@ describe('LibraryView resilience & mobile targets', () => {
       title: 'Morgan & Mikhail 7e',
       lastReadPageIndex: null,
       lastOpenedMs: null,
+      highlightCount: 0,
     };
 
     mockedApi.libraryListBooks.mockResolvedValueOnce([heroBook]);
@@ -2683,29 +2688,68 @@ describe('LibraryView resilience & mobile targets', () => {
       root!.render(<LibraryView key="single-shelf" />);
     });
     expect(container!.querySelector('input[aria-label="Tìm sách trong tủ sách"]')).toBeNull();
+    expect(container!.querySelector('[data-testid="bookshelf-recent-notes"]')).toBeNull();
 
     mockedApi.libraryListBooks.mockResolvedValueOnce([heroBook, secondaryBook]);
+    mockedApi.libraryListHighlights.mockImplementation(async (bookId) =>
+      bookId === heroBook.id
+        ? [
+            {
+              id: 'hl-shelf-1',
+              bookId: heroBook.id,
+              pageIndex: 4,
+              rects: [{ x: 0.1, y: 0.2, w: 0.2, h: 0.03 }],
+              colorKey: 'amber',
+              quotedText: 'Sugammadex 16 mg/kg đảo ngược ngay Rocuronium',
+              noteText: 'Liều cấp cứu CICO',
+              termTags: [],
+              createdMs: 1000,
+              updatedMs: 5000,
+            },
+          ]
+        : [],
+    );
+    mockedApi.libraryListBookmarks.mockImplementation(async (bookId) =>
+      bookId === heroBook.id
+        ? [
+            {
+              id: 'bm-shelf-1',
+              bookId: heroBook.id,
+              pageIndex: 7,
+              label: 'Phác đồ đường thở khó',
+              createdMs: 2000,
+              updatedMs: 3000,
+            },
+          ]
+        : [],
+    );
+
     await act(async () => {
       root!.render(<LibraryView key="double-shelf" />);
     });
     expect(container!.querySelector('input[aria-label="Tìm sách trong tủ sách"]')).not.toBeNull();
 
+    const grid = container!.querySelector<HTMLElement>('.bookshelf-grid')!;
+    expect(grid.dataset.layout).toBe('museum');
+
     const heroCard = container!.querySelector<HTMLElement>(`[data-testid="bookshelf-card-${heroBook.id}"]`)!;
-    expect(heroCard.dataset.hero).toBe('true');
-    expect(heroCard.textContent).toContain('Đang đọc gần đây');
-    expect(heroCard.textContent).toContain('Đọc tiếp');
+    expect(heroCard.textContent).toContain('Tr. 3');
+    expect(heroCard.textContent).toContain('30%');
 
     const secondCard = container!.querySelector<HTMLElement>(`[data-testid="bookshelf-card-${secondaryBook.id}"]`)!;
-    expect(secondCard.dataset.hero).toBeUndefined();
+    expect(secondCard.textContent).toContain('Chưa mở');
 
     // Không áp filter màu tự động lên ảnh bìa (DECISIONS.md §3)
     const coverImg = heroCard.querySelector('img') as HTMLImageElement;
     expect(coverImg.style.filter).toBe('');
 
-    // Menu ••• ẩn Sửa/Xóa mặc định, đóng được bằng Escape thường nhưng bỏ qua Escape khi isComposing / keyCode=229
+    // Menu ••• nằm ngoài nút Mở sách, đóng khi bấm ngoài hoặc nhấn Escape (trừ Telex/VNI keyCode=229)
     expect(heroCard.querySelector('[role="menu"]')).toBeNull();
     const heroMoreBtn = heroCard.querySelector<HTMLButtonElement>(`[data-testid="bookshelf-more-${heroBook.id}"]`)!;
+    expect(heroMoreBtn.closest('button')).toBe(heroMoreBtn);
+    expect(heroMoreBtn.parentElement?.closest('button')).toBeNull();
     expect(heroMoreBtn.className).toContain('min-h-12');
+
     await act(async () => {
       heroMoreBtn.click();
     });
@@ -2717,12 +2761,12 @@ describe('LibraryView resilience & mobile targets', () => {
     expect(heroCard.querySelector('[role="menu"]')).not.toBeNull();
 
     await act(async () => {
-      heroCard.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+      container!.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }));
     });
     expect(heroCard.querySelector('[role="menu"]')).toBeNull();
     expect(heroMoreBtn.getAttribute('aria-expanded')).toBe('false');
 
-    // Khi đang ở bước Xác nhận xóa: aria-expanded giữ true, nút có role="menuitem", và Escape đóng được hoàn toàn
+    // Bước Xác nhận xóa: aria-expanded giữ true, nút có role="menuitem", và Escape đóng được
     await act(async () => {
       heroMoreBtn.click();
     });
@@ -2740,6 +2784,24 @@ describe('LibraryView resilience & mobile targets', () => {
     });
     expect(heroCard.querySelector('[role="menu"]')).toBeNull();
     expect(heroMoreBtn.getAttribute('aria-expanded')).toBe('false');
+
+    // Dải Ghi chú gần nhất hiển thị đúng thứ tự mới nhất trước và bấm để nhảy thẳng tới trang PDF
+    const notesSection = container!.querySelector<HTMLElement>('[data-testid="bookshelf-recent-notes"]')!;
+    expect(notesSection).not.toBeNull();
+    const noteBtns = Array.from(notesSection.querySelectorAll<HTMLButtonElement>('button[data-testid^="shelf-note-"]'));
+    expect(noteBtns).toHaveLength(2);
+    expect(noteBtns[0].textContent).toContain('Liều cấp cứu CICO');
+    expect(noteBtns[0].textContent).toContain('Tr. 5');
+    expect(noteBtns[1].textContent).toContain('Phác đồ đường thở khó');
+    expect(noteBtns[1].textContent).toContain('Tr. 8');
+
+    await act(async () => {
+      noteBtns[0].click();
+    });
+    const pageInput = container!.querySelector<HTMLInputElement>(
+      'input[aria-label="Nhảy tới số trang hoặc nhãn trang in"]',
+    )!;
+    expect(pageInput.value).toBe('5');
   });
 
   it('chạm đúp cảm ứng chuyển zoom 100% ↔ 150% mà vẫn giữ nguyên trạng thái ẩn/hiện HUD trên Android', async () => {
