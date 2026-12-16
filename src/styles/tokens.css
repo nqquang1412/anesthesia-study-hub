@@ -1130,6 +1130,10 @@ dialog.cmd-dialog::backdrop {
   padding: 4px 8px; background: var(--bg-recessed);
 }
 .pdf-hud-top { flex-wrap: nowrap; }
+.pdf-hud-top .pdf-hud-left { flex: 1 1 0%; min-width: 0; }
+.pdf-hud-top .reader-library-nav,
+.pdf-hud-top .pdf-actions { flex-shrink: 0; flex-wrap: nowrap; }
+.pdf-bookmark-form { background-color: var(--bg-sidebar); }
 .pdf-toolbar button, .pdf-navigation input, .pdf-zoom-select, .pdf-more button, .pdf-display-popover button {
   min-height: var(--control-min); min-width: var(--control-min); justify-content: center;
 }
@@ -1143,7 +1147,7 @@ dialog.cmd-dialog::backdrop {
 .pdf-hud-top .pdf-hud-pill:not(:disabled):hover,
 .pdf-hud-top .reader-library-nav button:not(:disabled):hover {
   box-shadow: none;
-  background-color: rgba(255, 255, 255, 0.09);
+  background-color: var(--bg-raised);
 }
 .pdf-tone-section {
   display: grid;
@@ -1207,7 +1211,8 @@ dialog.cmd-dialog::backdrop {
 .pdf-scrubber-range {
   flex: 1 1 auto;
   min-width: 60px;
-  height: 28px;
+  min-height: 44px;
+  padding-block: 8px;
   cursor: pointer;
   accent-color: var(--accent);
 }
@@ -1270,23 +1275,35 @@ dialog.cmd-dialog::backdrop {
 .pdf-reader[data-immersive="true"] .ash-paper-surface {
   padding: 66px 8px 78px;
 }
+.pdf-reader[data-immersive="true"] .pdf-status-banner {
+  position: relative;
+  z-index: 27;
+  margin: 66px 10px -56px;
+  border-radius: 12px;
+  border: 1px solid var(--border);
+  overflow: hidden;
+  transition: margin-top 180ms var(--ease);
+}
+.pdf-reader[data-immersive="true"][data-hud-hidden="true"] .pdf-status-banner {
+  margin: 8px 10px -8px;
+}
 .pdf-reader[data-immersive="true"] .pdf-hud-top,
 .pdf-reader[data-immersive="true"] .pdf-scrubber-bar,
 .pdf-reader[data-immersive="true"] :is(.pdf-search-bar, .pdf-bookmark-form) {
-  background: rgba(20, 24, 31, 0.86);
+  background: rgba(20, 24, 31, 0.86) !important;
   -webkit-backdrop-filter: blur(12px) saturate(1.2);
   backdrop-filter: blur(12px) saturate(1.2);
   border: 1px solid rgba(255, 255, 255, 0.11);
   box-shadow: 0 10px 26px rgba(0, 0, 0, 0.36), inset 0 1px 0 rgba(255, 255, 255, 0.08);
 }
 :where(:root:not(:has(> head > meta[name="color-scheme"][content="dark"]))) .pdf-reader[data-immersive="true"] :is(.pdf-hud-top, .pdf-scrubber-bar, .pdf-search-bar, .pdf-bookmark-form) {
-  background: rgba(251, 249, 245, 0.92);
+  background: rgba(251, 249, 245, 0.92) !important;
   border-color: rgba(31, 27, 22, 0.12);
   box-shadow: 0 8px 22px rgba(31, 27, 22, 0.14);
 }
 @media (prefers-reduced-transparency: reduce) {
   .pdf-reader[data-immersive="true"] :is(.pdf-hud-top, .pdf-scrubber-bar, .pdf-search-bar, .pdf-bookmark-form) {
-    background: var(--bg-card);
+    background: var(--bg-card) !important;
     -webkit-backdrop-filter: none;
     backdrop-filter: none;
   }
@@ -1318,6 +1335,10 @@ dialog.cmd-dialog::backdrop {
   right: 10px;
   z-index: 26;
   border-radius: 14px;
+  transition: top 180ms var(--ease);
+}
+.pdf-reader[data-immersive="true"][data-hud-hidden="true"] :is(.pdf-search-bar, .pdf-bookmark-form) {
+  top: 10px;
 }
 .pdf-reader[data-immersive="true"] .pdf-hud-top[data-hud-hidden="true"] {
   opacity: 0;
@@ -1331,7 +1352,9 @@ dialog.cmd-dialog::backdrop {
 }
 @media (prefers-reduced-motion: reduce) {
   .pdf-reader[data-immersive="true"] .pdf-hud-top,
-  .pdf-reader[data-immersive="true"] .pdf-scrubber-bar {
+  .pdf-reader[data-immersive="true"] .pdf-scrubber-bar,
+  .pdf-reader[data-immersive="true"] .pdf-status-banner,
+  .pdf-reader[data-immersive="true"] :is(.pdf-search-bar, .pdf-bookmark-form) {
     transition: none;
   }
 }
@@ -1348,6 +1371,9 @@ dialog.cmd-dialog::backdrop {
 }
 @container (max-width: 480px) {
   .pdf-hud-meta { display: none; }
+}
+@container (max-width: 440px) {
+  .pdf-scrubber-printed-label { display: none; }
 }
 @container (max-width: 374px) {
   .pdf-toolbar { padding-inline: 0; }

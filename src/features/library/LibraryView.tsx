@@ -2,7 +2,7 @@ import { requestLeave } from '../../app/ConfirmDialog';
 import { desktopHost, usePaneWidth, useViewportWidth } from '../../app/layout';
 import { useModal } from '../../app/useModal';
 import type { WorkbenchReturnContext } from '../workbench/WorkbenchView';
-import { ArrowLeft, BookOpen, Maximize2, Minimize2, PanelLeft, X } from 'lucide-react';
+import { ArrowLeft, BookOpen, Maximize2, PanelLeft, X } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ashApi,
@@ -669,8 +669,8 @@ export function LibraryView({
                     {tiny && shelfButton}
                     {touchHost && (
                       <button className="ghost-btn" type="button" onClick={handlePageTap}>
-                        {hudVisible ? <Maximize2 size={16} aria-hidden="true" /> : <Minimize2 size={16} aria-hidden="true" />}
-                        {hudVisible ? 'Ẩn thanh công cụ' : 'Hiện thanh công cụ'}
+                        <Maximize2 size={16} aria-hidden="true" />
+                        <span>Ẩn thanh công cụ</span>
                       </button>
                     )}
                   </>}

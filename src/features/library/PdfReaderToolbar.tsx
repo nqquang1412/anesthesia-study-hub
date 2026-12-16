@@ -489,11 +489,10 @@ export function PdfReaderToolbar({
         </div>
       </div>
 
-      {standalone && (
-        <dialog
-          ref={displayPopup}
-          className="pdf-display-popover"
-          aria-label="Hiển thị trang PDF"
+      <dialog
+        ref={displayPopup}
+        className="pdf-display-popover"
+        aria-label="Hiển thị trang PDF"
           onClick={(e) => {
             if (e.target === e.currentTarget) {
               setDisplayOpen(false);
@@ -588,7 +587,6 @@ export function PdfReaderToolbar({
             </div>
           )}
         </dialog>
-      )}
 
       <dialog ref={popup} className="pdf-more" aria-label="Thêm công cụ PDF"
         onClick={e => {
@@ -723,10 +721,7 @@ export function PdfReaderToolbar({
         <form
           onSubmit={onSaveBookmark}
           className="pdf-bookmark-form flex flex-wrap items-center gap-2 border-b px-4 py-2"
-          style={{
-            borderColor: 'var(--border)',
-            backgroundColor: 'var(--bg-sidebar)',
-          }}
+          style={{ borderColor: 'var(--border)' }}
         >
           <Bookmark size={14} style={{ color: 'var(--accent)' }} aria-hidden="true" />
           <input

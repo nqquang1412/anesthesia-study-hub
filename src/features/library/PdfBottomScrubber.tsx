@@ -12,6 +12,7 @@ import { clampPage } from './PdfReaderToolbar';
 import { resolveActiveTocTitle } from './pdfReadingTone';
 
 export interface PdfBottomScrubberProps {
+  bookId: string;
   visiblePage: number;
   pageCount: number;
   pageJumpInput: string;
@@ -29,6 +30,7 @@ export interface PdfBottomScrubberProps {
 }
 
 export function PdfBottomScrubber({
+  bookId,
   visiblePage,
   pageCount,
   pageJumpInput,
@@ -53,7 +55,15 @@ export function PdfBottomScrubber({
     setScrubPage(null);
     pendingScrubRef.current = null;
     isDraggingRef.current = false;
-  }, [pageCount]);
+  }, [bookId, pageCount]);
+
+  useEffect(() => {
+    if (immersiveTouch && !hudVisible) {
+      setScrubPage(null);
+      pendingScrubRef.current = null;
+      isDraggingRef.current = false;
+    }
+  }, [immersiveTouch, hudVisible]);
 
   const activeScrubPage = scrubPage !== null ? clampPage(scrubPage, safePageCount) : null;
   const displayPage = activeScrubPage ?? clampPage(visiblePage, safePageCount);
@@ -119,7 +129,6 @@ export function PdfBottomScrubber({
           min={1}
           max={safePageCount}
           value={displayPage + 1}
-          style={{ '--scrub-pct': `${progressPct}%` } as React.CSSProperties}
           onPointerDown={() => {
             isDraggingRef.current = true;
           }}
@@ -179,7 +188,7 @@ export function PdfBottomScrubber({
             style={{ color: 'var(--text-muted)' }}
           >
             / {pageCount}
-            {printedSuffix}
+            {printedSuffix && <span className="pdf-scrubber-printed-label">{printedSuffix}</span>}
           </span>
         </form>
 

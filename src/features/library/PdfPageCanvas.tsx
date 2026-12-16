@@ -407,6 +407,10 @@ export function PdfPageCanvas({
       }
     }
 
+    if (event.button !== 0) {
+      return;
+    }
+
     if (tapStart && Math.hypot(event.clientX - tapStart.x, event.clientY - tapStart.y) > 10) {
       return;
     }

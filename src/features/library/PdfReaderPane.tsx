@@ -513,7 +513,35 @@ export function PdfReaderPane({
         borderColor: 'var(--border)',
       }}
     >
-      {temporary?.length === 0 && <span role="status" className="px-3 py-1 text-xs">Không định vị được cụm từ trên trang này.</span>}
+      {(temporary?.length === 0 || paneError) && (
+        <div className="pdf-status-banner flex flex-col">
+          {temporary?.length === 0 && (
+            <span role="status" className="px-3 py-1 text-xs" style={{ backgroundColor: 'var(--bg-card)', color: 'var(--text-secondary)' }}>
+              Không định vị được cụm từ trên trang này.
+            </span>
+          )}
+          {paneError && (
+            <div
+              className="flex items-center justify-between gap-2 border-b px-4 py-2 text-xs"
+              style={{
+                borderColor: 'var(--border)',
+                backgroundColor: 'var(--danger-soft)',
+                color: 'var(--danger)',
+              }}
+            >
+              <span className="min-w-0 break-words">{paneError}</span>
+              <button
+                type="button"
+                onClick={() => setPaneError(null)}
+                aria-label="Ẩn thông báo lỗi"
+                className="inline-flex min-h-12 min-w-12 shrink-0 items-center justify-center rounded-md md:min-h-7 md:min-w-7"
+              >
+                <X size={14} aria-hidden="true" />
+              </button>
+            </div>
+          )}
+        </div>
+      )}
       <PdfReaderToolbar
         readOnly={useEvidenceToolbar}
         standalone={standalone}
@@ -590,27 +618,6 @@ export function PdfReaderPane({
         onStepHit={search.stepSearchHit}
         onClose={search.closeSearchBar}
       />
-
-      {paneError && (
-        <div
-          className="flex items-center justify-between gap-2 border-b px-4 py-2 text-xs"
-          style={{
-            borderColor: 'var(--border)',
-            backgroundColor: 'var(--danger-soft)',
-            color: 'var(--danger)',
-          }}
-        >
-          <span className="min-w-0 break-words">{paneError}</span>
-          <button
-            type="button"
-            onClick={() => setPaneError(null)}
-            aria-label="Ẩn thông báo lỗi"
-            className="inline-flex min-h-12 min-w-12 shrink-0 items-center justify-center rounded-md md:min-h-7 md:min-w-7"
-          >
-            <X size={14} aria-hidden="true" />
-          </button>
-        </div>
-      )}
 
       {/* Virtualized Multi-Page Scroll Viewport */}
       <div
@@ -689,6 +696,7 @@ export function PdfReaderPane({
 
       {standalone && (
         <PdfBottomScrubber
+          bookId={book.id}
           visiblePage={viewport.visiblePage}
           pageCount={viewport.pageCount}
           pageJumpInput={viewport.pageJumpInput}

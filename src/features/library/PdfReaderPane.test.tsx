@@ -1276,6 +1276,7 @@ describe('LibraryView resilience & mobile targets', () => {
       },
     ]);
     const onToggleMobileChrome = vi.fn();
+    const onSetMobileChromeHidden = vi.fn();
 
     Object.defineProperty(window, 'innerWidth', { writable: true, configurable: true, value: 1280 });
     window.matchMedia = vi.fn().mockImplementation((query: string) => ({
@@ -1290,15 +1291,23 @@ describe('LibraryView resilience & mobile targets', () => {
     }));
 
     await act(async () => {
-      root!.render(<LibraryView initialViewMode="reader" onToggleMobileChrome={onToggleMobileChrome} />);
+      root!.render(
+        <LibraryView
+          initialViewMode="reader"
+          onToggleMobileChrome={onToggleMobileChrome}
+          onSetMobileChromeHidden={onSetMobileChromeHidden}
+        />,
+      );
     });
 
-    // Collapsed mouseup on desktop PDF surface must NOT toggle mobile chrome
+    // Collapsed mouseup on desktop PDF surface must NOT toggle mobile chrome or hide HUD
     const page0 = container!.querySelector('[data-page-canvas="0"]') as HTMLElement;
     await act(async () => {
       page0.dispatchEvent(new MouseEvent('mouseup', { bubbles: true, clientX: 10, clientY: 10 }));
     });
     expect(onToggleMobileChrome).not.toHaveBeenCalled();
+    expect(onSetMobileChromeHidden).not.toHaveBeenCalled();
+    expect(container!.querySelector<HTMLElement>('.pdf-reader')?.dataset.hudHidden).toBeUndefined();
 
     // Bookmark rename exposes visible touch-friendly Hủy button
     const bookmarksTab = Array.from(container!.querySelectorAll('button[role="tab"]')).find((b) =>
@@ -2296,7 +2305,7 @@ describe('LibraryView resilience & mobile targets', () => {
       });
       expect(container!.querySelector<HTMLElement>('[data-page-canvas="0"]')!.dataset.readingTone).toBe('sepia');
 
-      // Kiểm tra hộp thoại Công cụ PDF vẫn cho chọn nền trong chế độ chỉ đọc (evidenceRef)
+      // Kiểm tra cả nút [◐ Aa] và hộp thoại Công cụ PDF đều đổi sắc độ được trong chế độ chỉ đọc (evidenceRef)
       await act(async () => {
         root!.render(null);
       });
@@ -2306,6 +2315,20 @@ describe('LibraryView resilience & mobile targets', () => {
         );
       });
       expect(container!.querySelector<HTMLElement>('[data-page-canvas="0"]')!.dataset.readingTone).toBe('sepia');
+      const compactToneBtn = container!.querySelector<HTMLButtonElement>('[data-testid="pdf-tone-toggle"]')!;
+      await act(async () => {
+        compactToneBtn.focus();
+        compactToneBtn.click();
+      });
+      const compactPopover = container!.querySelector<HTMLDialogElement>('dialog.pdf-display-popover[open]')!;
+      expect(compactPopover).not.toBeNull();
+      await act(async () => {
+        compactPopover.querySelector<HTMLButtonElement>('[data-pdf-tone="original"]')!.click();
+      });
+      expect(container!.querySelector<HTMLElement>('[data-page-canvas="0"]')!.dataset.readingTone).toBe('original');
+      await act(async () => {
+        compactPopover.querySelector<HTMLButtonElement>('[aria-label="Đóng tùy chọn hiển thị"]')!.click();
+      });
       await act(async () => {
         container!.querySelector<HTMLButtonElement>('[aria-label="Thêm công cụ PDF"]')!.click();
       });
@@ -2459,12 +2482,28 @@ describe('LibraryView resilience & mobile targets', () => {
       expect(reader.dataset.immersive).toBe('true');
       expect(reader.dataset.hudHidden).toBeUndefined();
 
-      // 1 chạm mặt trang ẩn/hiện HUD nổi và bật Whisper Footer
+      // 1 chạm chuột trái mặt trang ẩn HUD và bật Whisper Footer; chuột phải (button=2) không đổi HUD
       const page0 = container!.querySelector<HTMLElement>('[data-page-canvas="0"]')!;
       await act(async () => {
-        page0.dispatchEvent(new MouseEvent('mouseup', { bubbles: true, clientX: 40, clientY: 40 }));
+        page0.dispatchEvent(new MouseEvent('mouseup', { bubbles: true, button: 2, clientX: 40, clientY: 40 }));
+      });
+      expect(reader.dataset.hudHidden).toBeUndefined();
+
+      const scrubber = container!.querySelector<HTMLInputElement>('[data-testid="pdf-page-scrubber"]')!;
+      await act(async () => {
+        scrubber.dispatchEvent(new Event('pointerdown', { bubbles: true }));
+        const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')?.set;
+        setter?.call(scrubber, '4');
+        scrubber.dispatchEvent(new Event('input', { bubbles: true }));
+        scrubber.dispatchEvent(new Event('change', { bubbles: true }));
+      });
+      expect(container!.querySelector('[data-testid="pdf-scrubber-bubble"]')).not.toBeNull();
+
+      await act(async () => {
+        page0.dispatchEvent(new MouseEvent('mouseup', { bubbles: true, button: 0, clientX: 40, clientY: 40 }));
       });
       expect(reader.dataset.hudHidden).toBe('true');
+      expect(container!.querySelector('[data-testid="pdf-scrubber-bubble"]')).toBeNull();
       expect(container!.querySelector('[data-testid="pdf-whisper-footer"]')).not.toBeNull();
 
       // Xoay về Dọc 668px vẫn giữ trạng thái ẩn HUD và không ghim sidebar

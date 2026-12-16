@@ -98,12 +98,6 @@ export function resolveEffectivePdfReadingTone(
   return saved ?? fallback;
 }
 
-export function nextPdfReadingTone(current: PdfReadingTone): PdfReadingTone {
-  if (current === 'original') return 'sepia';
-  if (current === 'sepia') return 'night';
-  return 'original';
-}
-
 export function savePdfReadingTone(tone: PdfReadingTone): void {
   try {
     if (typeof localStorage !== 'undefined') {
