@@ -668,3 +668,56 @@ fn recompute_srs_card_from_logs_in_tx_matches_full_replay() {
     assert!((recomputed.stability - second.card.stability).abs() < 1e-12);
     assert_eq!(recomputed.due_epoch_ms, second.card.due_epoch_ms);
 }
+
+#[test]
+fn query_srs_queue_counts_excludes_osce_cards_and_deleted_decks() {
+    let (_tmp, conn, _source_id, _q1_id, _q1_rev_id, _q1_ext_id) = setup_test_db_with_gmhs();
+    let t0 = 1_750_000_000_000i64;
+
+    conn.execute(
+        "INSERT INTO flashcard_decks (id, name, is_default, created_ms, updated_ms)
+         VALUES ('deck-default', 'Mặc định', 1, ?1, ?1)",
+        [t0],
+    )
+    .unwrap();
+    conn.execute(
+        "INSERT INTO flashcard_decks (id, name, is_default, created_ms, updated_ms, deleted_at_ms)
+         VALUES ('deck-deleted', 'Đã xóa', 0, ?1, ?1, ?1)",
+        [t0],
+    )
+    .unwrap();
+
+    // 1 active regular flashcard
+    conn.execute(
+        "INSERT INTO flashcards (id, deck_id, card_type, front, back, source_ref_json, created_ms, updated_ms)
+         VALUES ('fc-regular', 'deck-default', 'basic', 'Regular', 'Back', '{}', ?1, ?1)",
+        [t0],
+    )
+    .unwrap();
+    ensure_flashcard_srs_card(&conn, "fc-regular", t0).unwrap();
+
+    // 1 OSCE flashcard (must NOT be counted as regular flashcard)
+    conn.execute(
+        "INSERT INTO flashcards (id, deck_id, card_type, front, back, source_ref_json, created_ms, updated_ms)
+         VALUES ('fc-osce', 'deck-default', 'basic', 'OSCE Station', 'Back', '{\"osce\":{\"version\":1,\"itemId\":\"item-1\",\"revisionId\":\"rev-1\"}}', ?1, ?1)",
+        [t0],
+    )
+    .unwrap();
+    ensure_flashcard_srs_card(&conn, "fc-osce", t0).unwrap();
+
+    // 1 flashcard in a soft-deleted deck (must NOT be counted)
+    conn.execute(
+        "INSERT INTO flashcards (id, deck_id, card_type, front, back, source_ref_json, created_ms, updated_ms)
+         VALUES ('fc-in-deleted-deck', 'deck-deleted', 'basic', 'Orphan', 'Back', '{}', ?1, ?1)",
+        [t0],
+    )
+    .unwrap();
+    ensure_flashcard_srs_card(&conn, "fc-in-deleted-deck", t0).unwrap();
+
+    let counts = query_srs_queue_counts(&conn, t0).unwrap();
+    assert_eq!(counts.flashcard_due_count, 1);
+    assert_eq!(counts.flashcard_total_count, 1);
+    assert_eq!(counts.total_due_count, 1);
+    assert_eq!(counts.suspended_count, 0);
+    assert_eq!(counts.flashcard_suspended_count, 0);
+}

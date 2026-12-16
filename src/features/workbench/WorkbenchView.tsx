@@ -58,6 +58,7 @@ export interface WorkbenchViewProps {
   onSessionModeChange?: (active: boolean) => void;
   onFocusedModeChange?: (isFocusedExam: boolean) => void;
   onSplitViewChange?: (isSplitOpen: boolean) => void;
+  onReturnContextChange?: (context: WorkbenchReturnContext | null, previewChecked?: boolean) => void;
 }
 
 export function WorkbenchView({
@@ -76,6 +77,7 @@ export function WorkbenchView({
   onFocusedModeChange,
   onSessionModeChange,
   onSplitViewChange,
+  onReturnContextChange,
 }: WorkbenchViewProps) {
   const unmountedRef = useRef(false);
   const splitHostRef = useRef<HTMLDivElement | null>(null);
@@ -173,6 +175,19 @@ export function WorkbenchView({
     return null;
   }, [isStrictExam, viewMode, session.currentSession, session.activeItem, preview.previewDetail,
     preview.activePreviewQuestionId, preview.previewQuestions]);
+
+  useEffect(() => {
+    onReturnContextChange?.(
+      currentReturnContext,
+      viewMode === 'quickPreview' ? preview.previewChecked : false,
+    );
+  }, [currentReturnContext, viewMode, preview.previewChecked, onReturnContextChange]);
+
+  useEffect(() => {
+    return () => {
+      onReturnContextChange?.(null, false);
+    };
+  }, [onReturnContextChange]);
   const handleJumpToLibraryWithContext = useCallback((bookId: string, pageIndex: number, highlightId?: string | null) => {
     if (!onJumpToLibrary) return;
     if (currentReturnContext) onJumpToLibrary(bookId, pageIndex, highlightId ?? null, currentReturnContext);

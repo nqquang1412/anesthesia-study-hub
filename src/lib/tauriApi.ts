@@ -231,10 +231,35 @@ export interface ForecastDayBucket {
   isToday: boolean;
 }
 
+export interface OsceDueTargetDto {
+  id: string;
+  title: string;
+  scope: string;
+  status: string;
+}
+
+export interface OsceDashboardSummaryDto {
+  dueCount: number;
+  scheduledCount: number;
+  inProgressCount: number;
+  nextTarget: OsceDueTargetDto | null;
+}
+
+export interface ResourceSearchHitDto {
+  id: string;
+  kind: 'osce' | 'formula' | 'score' | 'drug' | string;
+  title: string;
+  scope: string;
+  tags: string[];
+  origin: 'r1' | 'custom' | string;
+  dueEpochMs?: number | null;
+}
+
 export interface DashboardSnapshot {
   generatedEpochMs: number;
   tzOffsetMinutes: number;
   queue: QueueSummary;
+  osce?: OsceDashboardSummaryDto | null;
   resumableSessions: ActiveSessionCard[];
   recentBook: RecentBookCard | null;
   tutorAccuracy: AccuracyMetric;
@@ -1237,4 +1262,6 @@ export const ashApi = {
   },
   syncDriveDownloadBook: (driveFileId: string) =>
     invoke<BookImportResult>('sync_drive_download_book', { driveFileId }),
+  resourceSearch: (query: string, limit?: number) =>
+    invoke<ResourceSearchHitDto[]>('resource_search', { query, limit: limit ?? null }),
 } as const;

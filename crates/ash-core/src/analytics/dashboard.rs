@@ -159,6 +159,24 @@ pub struct ForecastDayBucket {
     pub is_today: bool,
 }
 
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Default)]
+#[serde(rename_all = "camelCase")]
+pub struct OsceDueTargetDto {
+    pub id: String,
+    pub title: String,
+    pub scope: String,
+    pub status: String, // "open_run" | "due" | "scheduled"
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Default)]
+#[serde(rename_all = "camelCase")]
+pub struct OsceDashboardSummaryDto {
+    pub due_count: i64,
+    pub scheduled_count: i64,
+    pub in_progress_count: i64,
+    pub next_target: Option<OsceDueTargetDto>,
+}
+
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct DashboardSnapshot {
@@ -178,6 +196,8 @@ pub struct DashboardSnapshot {
     pub longest_streak_days: i64,
     pub forecast_7d: Vec<ForecastDayBucket>,
     pub forecast_overdue_count: i64,
+    #[serde(default)]
+    pub osce: Option<OsceDashboardSummaryDto>,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -275,6 +295,223 @@ fn compute_streaks(active_days: &BTreeSet<i64>, today_idx: i64) -> (i64, i64) {
     (current, longest)
 }
 
+fn resolve_osce_title_scope(
+    tx: &rusqlite::Transaction<'_>,
+    item_id: &str,
+    preferred_revision: Option<&str>,
+    fallback_title: Option<&str>,
+) -> Result<(String, String), AnalyticsError> {
+    let head_payload: Option<String> = tx
+        .query_row(
+            "SELECT r.payload
+             FROM study_resource_heads AS h
+             JOIN study_resource_revisions AS r
+               ON r.item = h.item AND r.channel = h.channel AND r.revision = h.revision
+             WHERE h.item = ?1 AND h.channel = 'body' AND r.deleted = 0
+             ORDER BY h.revision ASC
+             LIMIT 1",
+            [item_id],
+            |row| row.get(0),
+        )
+        .optional()?;
+
+    let payload_raw: Option<String> = if head_payload.is_some() {
+        head_payload
+    } else if let Some(rev) = preferred_revision {
+        tx.query_row(
+            "SELECT payload
+             FROM study_resource_revisions
+             WHERE item = ?1 AND channel = 'body' AND revision = ?2 AND deleted = 0
+             LIMIT 1",
+            [item_id, rev],
+            |row| row.get(0),
+        )
+        .optional()?
+    } else {
+        None
+    };
+
+    let payload_raw: Option<String> = if payload_raw.is_some() {
+        payload_raw
+    } else {
+        let has_pack_table: bool = tx
+            .query_row(
+                "SELECT EXISTS(SELECT 1 FROM sqlite_temp_master WHERE type = 'table' AND name = 'resource_pack')",
+                [],
+                |row| row.get(0),
+            )
+            .unwrap_or(false);
+        if has_pack_table {
+            tx.query_row(
+                "SELECT json_extract(metadata, '$.payload') FROM resource_pack WHERE item = ?1",
+                [item_id],
+                |row| row.get(0),
+            )
+            .optional()?
+        } else {
+            None
+        }
+    };
+
+    if let Some(raw) = payload_raw
+        && let Ok(val) = serde_json::from_str::<serde_json::Value>(&raw)
+    {
+        let title = val["title"]
+            .as_str()
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+            .map(str::to_string)
+            .or_else(|| {
+                fallback_title
+                    .map(str::trim)
+                    .filter(|s| !s.is_empty())
+                    .map(str::to_string)
+            })
+            .unwrap_or_else(|| item_id.to_string());
+        let scope = val["scope"]
+            .as_str()
+            .map(str::trim)
+            .unwrap_or("")
+            .to_string();
+        return Ok((title, scope));
+    }
+
+    let title = fallback_title
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .map(str::to_string)
+        .unwrap_or_else(|| item_id.to_string());
+    Ok((title, String::new()))
+}
+
+fn query_osce_dashboard_summary(
+    tx: &rusqlite::Transaction<'_>,
+    now_ms: i64,
+) -> Result<OsceDashboardSummaryDto, AnalyticsError> {
+    let open_run: Option<(String, String)> = tx
+        .query_row(
+            "SELECT item, revision
+             FROM osce_runs
+             WHERE status = 'open'
+             ORDER BY updated DESC
+             LIMIT 1",
+            [],
+            |row| Ok((row.get(0)?, row.get(1)?)),
+        )
+        .optional()?;
+    let in_progress_count: i64 = tx.query_row(
+        "SELECT COUNT(*) FROM osce_runs WHERE status = 'open'",
+        [],
+        |row| row.get(0),
+    )?;
+
+    let (due_count, scheduled_count): (i64, i64) = tx.query_row(
+        "SELECT
+            COALESCE(SUM(CASE WHEN sc.due_epoch_ms <= ?1 THEN 1 ELSE 0 END), 0),
+            COUNT(*)
+         FROM srs_cards AS sc
+         JOIN flashcards AS fc ON fc.id = sc.flashcard_id
+         WHERE sc.card_kind = 'flashcard'
+           AND sc.is_suspended = 0
+           AND fc.deleted_at_ms IS NULL
+           AND json_type(fc.source_ref_json, '$.osce') IS NOT NULL
+           AND json_extract(fc.source_ref_json, '$.osce.itemId') IS NOT NULL
+           AND NOT (
+               EXISTS(
+                   SELECT 1
+                   FROM study_resource_heads AS h
+                   WHERE h.item = json_extract(fc.source_ref_json, '$.osce.itemId')
+                     AND h.channel = 'body'
+               )
+               AND NOT EXISTS(
+                   SELECT 1
+                   FROM study_resource_heads AS h
+                   JOIN study_resource_revisions AS r
+                     ON r.item = h.item AND r.channel = h.channel AND r.revision = h.revision
+                   WHERE h.item = json_extract(fc.source_ref_json, '$.osce.itemId')
+                     AND h.channel = 'body'
+                     AND r.deleted = 0
+               )
+           )",
+        [now_ms],
+        |row| Ok((row.get(0)?, row.get(1)?)),
+    )?;
+
+    let next_target = if let Some((open_item_id, open_rev_id)) = open_run {
+        let (title, scope) =
+            resolve_osce_title_scope(tx, &open_item_id, Some(&open_rev_id), None)?;
+        Some(OsceDueTargetDto {
+            id: open_item_id,
+            title,
+            scope,
+            status: "open_run".to_string(),
+        })
+    } else {
+        let next_card: Option<(String, Option<String>, String, i64)> = tx
+            .query_row(
+                "SELECT
+                    json_extract(fc.source_ref_json, '$.osce.itemId') AS item_id,
+                    json_extract(fc.source_ref_json, '$.osce.revisionId') AS rev_id,
+                    fc.front,
+                    sc.due_epoch_ms
+                 FROM srs_cards AS sc
+                 JOIN flashcards AS fc ON fc.id = sc.flashcard_id
+                 WHERE sc.card_kind = 'flashcard'
+                   AND sc.is_suspended = 0
+                   AND fc.deleted_at_ms IS NULL
+                   AND json_type(fc.source_ref_json, '$.osce') IS NOT NULL
+                   AND item_id IS NOT NULL
+                   AND NOT (
+                       EXISTS(
+                           SELECT 1
+                           FROM study_resource_heads AS h
+                           WHERE h.item = item_id
+                             AND h.channel = 'body'
+                       )
+                       AND NOT EXISTS(
+                           SELECT 1
+                           FROM study_resource_heads AS h
+                           JOIN study_resource_revisions AS r
+                             ON r.item = h.item AND r.channel = h.channel AND r.revision = h.revision
+                           WHERE h.item = item_id
+                             AND h.channel = 'body'
+                             AND r.deleted = 0
+                       )
+                   )
+                 ORDER BY sc.due_epoch_ms ASC, item_id ASC
+                 LIMIT 1",
+                [],
+                |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?, row.get(3)?)),
+            )
+            .optional()?;
+
+        if let Some((item_id, rev_id, front, due_ms)) = next_card {
+            let status = if due_ms <= now_ms {
+                "due"
+            } else {
+                "scheduled"
+            };
+            let (title, scope) =
+                resolve_osce_title_scope(tx, &item_id, rev_id.as_deref(), Some(&front))?;
+            Some(OsceDueTargetDto {
+                id: item_id,
+                title,
+                scope,
+                status: status.to_string(),
+            })
+        } else {
+            None
+        }
+    };
+
+    Ok(OsceDashboardSummaryDto {
+        due_count,
+        scheduled_count,
+        in_progress_count,
+        next_target,
+    })
+}
+
 /// Queries a single consistent Learning Analytics snapshot in one `DEFERRED` read transaction.
 /// All metrics are derived strictly from real database records with `None` instead of fabricated percentages.
 pub fn query_dashboard_snapshot(
@@ -308,6 +545,7 @@ pub fn query_dashboard_snapshot(
                 WHEN c.card_kind = 'flashcard'
                  AND fc.deleted_at_ms IS NULL
                  AND fd.deleted_at_ms IS NULL
+                 AND json_type(fc.source_ref_json, '$.osce') IS NULL
                  AND c.is_suspended = 0
                  AND c.due_epoch_ms <= ?1
                 THEN 1 ELSE 0 END), 0),
@@ -319,11 +557,15 @@ pub fn query_dashboard_snapshot(
                 WHEN c.card_kind = 'flashcard'
                  AND fc.deleted_at_ms IS NULL
                  AND fd.deleted_at_ms IS NULL
+                 AND json_type(fc.source_ref_json, '$.osce') IS NULL
                 THEN 1 ELSE 0 END), 0),
             COALESCE(SUM(CASE
                 WHEN c.is_suspended = 1
                  AND ((c.card_kind = 'qbank' AND qh.availability = 'active')
-                   OR (c.card_kind = 'flashcard' AND fc.deleted_at_ms IS NULL AND fd.deleted_at_ms IS NULL))
+                   OR (c.card_kind = 'flashcard'
+                       AND fc.deleted_at_ms IS NULL
+                       AND fd.deleted_at_ms IS NULL
+                       AND json_type(fc.source_ref_json, '$.osce') IS NULL))
                 THEN 1 ELSE 0 END), 0)
          FROM srs_cards AS c
          LEFT JOIN question_heads AS qh ON qh.question_id = c.question_id
@@ -846,7 +1088,10 @@ pub fn query_dashboard_snapshot(
              WHERE c.is_suspended = 0
                AND (
                    (c.card_kind = 'qbank' AND qh.availability = 'active')
-                   OR (c.card_kind = 'flashcard' AND fc.deleted_at_ms IS NULL AND fd.deleted_at_ms IS NULL)
+                   OR (c.card_kind = 'flashcard'
+                       AND fc.deleted_at_ms IS NULL
+                       AND fd.deleted_at_ms IS NULL
+                       AND json_type(fc.source_ref_json, '$.osce') IS NULL)
                )",
         )?;
         let mut rows = stmt.query([])?;
@@ -908,6 +1153,8 @@ pub fn query_dashboard_snapshot(
             .then_with(|| a.external_id.cmp(&b.external_id))
     });
 
+    let osce = query_osce_dashboard_summary(&tx, now_ms)?;
+
     tx.commit()?;
 
     Ok(DashboardSnapshot {
@@ -927,5 +1174,6 @@ pub fn query_dashboard_snapshot(
         longest_streak_days,
         forecast_7d,
         forecast_overdue_count,
+        osce: Some(osce),
     })
 }

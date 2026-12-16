@@ -83,6 +83,141 @@ fn schedule(
     Ok(())
 }
 
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ResourceSearchHitDto {
+    pub id: String,
+    pub kind: String,
+    pub title: String,
+    pub scope: String,
+    pub tags: Vec<String>,
+    pub origin: String,
+    pub due_epoch_ms: Option<i64>,
+}
+
+fn parse_resource_tags(raw: &Value) -> Vec<String> {
+    if let Some(s) = raw.as_str() {
+        s.split([',', ';'])
+            .map(str::trim)
+            .filter(|part| !part.is_empty())
+            .map(str::to_string)
+            .collect()
+    } else if let Some(arr) = raw.as_array() {
+        arr.iter()
+            .filter_map(|v| v.as_str())
+            .map(str::trim)
+            .filter(|part| !part.is_empty())
+            .map(str::to_string)
+            .collect()
+    } else {
+        Vec::new()
+    }
+}
+
+pub fn search_resources(
+    c: &Connection,
+    query: &str,
+    limit: Option<usize>,
+) -> Result<Vec<ResourceSearchHitDto>> {
+    let max_hits = limit.unwrap_or(20).min(100);
+    if max_hits == 0 {
+        return Ok(Vec::new());
+    }
+
+    let folded_query = fold(query.trim());
+    let tokens: Vec<&str> = folded_query.split_whitespace().collect();
+    if tokens.is_empty() {
+        return Ok(Vec::new());
+    }
+    let normalized_query = tokens.join(" ");
+
+    let mut stmt = c.prepare(
+        "SELECT h.item, r.payload, r.deleted, r.device
+         FROM study_resource_heads AS h
+         JOIN study_resource_revisions AS r
+           ON r.item = h.item AND r.channel = h.channel AND r.revision = h.revision
+         WHERE h.channel = 'body'
+         ORDER BY h.item ASC, r.deleted ASC, h.revision ASC",
+    )?;
+    let mut rows = stmt.query([])?;
+
+    let mut chosen_by_item: Vec<(String, String, String)> = Vec::new();
+    let mut seen_items: HashSet<String> = HashSet::new();
+    while let Some(r) = rows.next()? {
+        let item: String = r.get(0)?;
+        let deleted: bool = r.get(2)?;
+        if deleted || !seen_items.insert(item.clone()) {
+            continue;
+        }
+        chosen_by_item.push((item, r.get(1)?, r.get(3)?));
+    }
+
+    let mut scored: Vec<((u8, String, String), ResourceSearchHitDto)> = Vec::new();
+    for (id, payload_raw, device) in chosen_by_item {
+        let payload: Value = serde_json::from_str(&payload_raw)?;
+        let kind = payload["kind"].as_str().unwrap_or("").trim().to_string();
+        if !matches!(kind.as_str(), "osce" | "formula" | "score" | "drug") {
+            continue;
+        }
+        let title = payload["title"].as_str().unwrap_or("").trim().to_string();
+        let scope = payload["scope"].as_str().unwrap_or("").trim().to_string();
+        let tags = parse_resource_tags(&payload["tags"]);
+
+        let title_folded = fold(&title);
+        let title_norm = title_folded.split_whitespace().collect::<Vec<_>>().join(" ");
+        let scope_folded = fold(&scope);
+        let tags_joined = tags.join(" ");
+        let tags_folded = fold(&tags_joined);
+        let combined_folded = format!("{title_folded} {scope_folded} {tags_folded}");
+
+        if !tokens.iter().all(|tok| combined_folded.contains(tok)) {
+            continue;
+        }
+
+        let tier: u8 = if title_norm == normalized_query {
+            0
+        } else if title_norm.starts_with(&normalized_query) {
+            1
+        } else if tokens.iter().all(|tok| title_folded.contains(tok)) {
+            2
+        } else if tokens.iter().all(|tok| tags_folded.contains(tok)) {
+            3
+        } else {
+            4
+        };
+
+        let is_r1 = device == "pack" || pack::metadata(c, &id)?.is_some();
+        let origin = if is_r1 { "r1" } else { "custom" }.to_string();
+        let due_epoch_ms = if kind == "osce" {
+            card(c, &id)?
+                .filter(|v| !v.is_suspended)
+                .and_then(|v| v.due_epoch_ms)
+        } else {
+            None
+        };
+
+        scored.push((
+            (tier, title_norm, id.clone()),
+            ResourceSearchHitDto {
+                id,
+                kind,
+                title,
+                scope,
+                tags,
+                origin,
+                due_epoch_ms,
+            },
+        ));
+    }
+
+    scored.sort_by(|a, b| a.0.cmp(&b.0));
+    Ok(scored
+        .into_iter()
+        .take(max_hits)
+        .map(|(_, hit)| hit)
+        .collect())
+}
+
 pub(super) fn get(c: &Connection, id: &str) -> Result<Value> {
     let mut bodies = heads(c, id, "body")?;
     // The editor expects an empty graph on handbook entries. Only normalize

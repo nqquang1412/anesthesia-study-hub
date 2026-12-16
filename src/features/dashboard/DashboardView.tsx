@@ -1,6 +1,6 @@
 import './dashboard.css';
 import { Studio } from '../studio/Studio';
-import { ArrowRight, BookOpen, Clock, Play, RefreshCw, Layers } from 'lucide-react';
+import { ArrowRight, BookOpen, Clock, GitBranch, Play, RefreshCw, Layers } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useViewportWidth } from '../../app/layout';
 import { buildPdfCoverUrl } from '../../lib/protocol';
@@ -23,6 +23,7 @@ export interface DashboardViewProps {
   onOpenBook: (bookId: string, pageIndex?: number) => void;
   onOpenSettings: () => void;
   onOpenResources?: () => void;
+  onOpenOsce?: (stationId?: string) => void;
   onOpenLibrary?: () => void;
   onQuickStudy?: (count: 5 | 10) => void;
   onOpenQuestion?: (questionId: number) => void;
@@ -72,6 +73,7 @@ export function DashboardView({
   onOpenBook,
   onOpenSettings,
   onOpenResources,
+  onOpenOsce,
   onOpenLibrary,
   onQuickStudy,
   onOpenQuestion,
@@ -271,7 +273,7 @@ export function DashboardView({
                       MCQ: {formatIntVi(due)} đến hạn · {formatIntVi(qbankPoolTotal)} câu
                     </span>
                     <span>
-                      Thẻ: {formatIntVi(snapshot.queue.flashcardDueCount)}/
+                      Thẻ ghi nhớ: {formatIntVi(snapshot.queue.flashcardDueCount)}/
                       {formatIntVi(snapshot.queue.flashcardTotalCount)}
                     </span>
                     {snapshot.queue.suspendedCount > 0 && (
@@ -398,6 +400,85 @@ export function DashboardView({
               </div>
             </div>
           </section>
+
+          {(() => {
+            const osce = snapshot.osce ?? null;
+            const osceDueCount = osce?.dueCount ?? 0;
+            const osceScheduledCount = osce?.scheduledCount ?? 0;
+            const osceInProgressCount = osce?.inProgressCount ?? 0;
+            const osceTarget = osce?.nextTarget ?? null;
+            const hasAnyOsceActivity =
+              osceDueCount > 0 || osceScheduledCount > 0 || osceInProgressCount > 0;
+            const osceActionLabel =
+              osceTarget?.status === 'open_run'
+                ? `Tiếp tục OSCE: ${osceTarget.title}`
+                : osceTarget?.status === 'due'
+                  ? 'Ôn trạm OSCE đến hạn'
+                  : osceTarget
+                    ? `Mở trạm OSCE: ${osceTarget.title}`
+                    : 'Mở danh mục OSCE';
+            const handleOsceClick = () => {
+              if (osceTarget) {
+                if (onOpenOsce) {
+                  onOpenOsce(osceTarget.id);
+                } else {
+                  onOpenResources?.();
+                }
+              } else if (onOpenOsce) {
+                onOpenOsce();
+              } else {
+                onOpenResources?.();
+              }
+            };
+            return (
+              <section
+                className="chart-panel"
+                data-testid="dashboard-osce-card"
+                aria-label="OSCE và Trạm thực hành"
+              >
+                <div className="panel-head">
+                  <div className="flex flex-col gap-0.5">
+                    <h2 className="panel-title">
+                      <GitBranch size={17} aria-hidden="true" /> OSCE &amp; Trạm thực hành
+                    </h2>
+                    {quickStudyLocked ? (
+                      <p className="panel-sub m-0">
+                        Đang trong phiên Thi thử nghiêm ngặt — khóa OSCE &amp; Sổ tay cho đến khi nộp bài.
+                      </p>
+                    ) : !hasAnyOsceActivity ? (
+                      <p className="panel-sub m-0">
+                        Chưa có trạm OSCE đến hạn. Mở danh mục để xếp lịch ôn hoặc luyện tự do.
+                      </p>
+                    ) : (
+                      <div className="stat-meta">
+                        <span>{formatIntVi(osceDueCount)} trạm đến hạn</span>
+                        {osceInProgressCount > 0 && (
+                          <span>{formatIntVi(osceInProgressCount)} lượt đang dở</span>
+                        )}
+                        <span>{formatIntVi(osceScheduledCount)} trạm đã lên lịch</span>
+                        {osceTarget && (
+                          <span>
+                            Tiếp theo: {osceTarget.title}
+                            {osceTarget.scope ? ` (${osceTarget.scope})` : ''}
+                          </span>
+                        )}
+                      </div>
+                    )}
+                  </div>
+                  <button
+                    type="button"
+                    data-testid="dash-cta-osce"
+                    disabled={quickStudyLocked}
+                    onClick={handleOsceClick}
+                    className={`${osceTarget ? 'primary-btn' : 'secondary-btn'} min-h-[48px] px-3.5 text-xs font-medium`}
+                  >
+                    <Play size={14} aria-hidden="true" />
+                    <span>{osceActionLabel}</span>
+                  </button>
+                </div>
+              </section>
+            );
+          })()}
 
           <div
             className={

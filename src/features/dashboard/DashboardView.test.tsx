@@ -987,4 +987,112 @@ describe('DashboardView', () => {
     expect(container!.textContent).toContain('Hiện có 3 câu khả dụng');
     expect(container!.querySelector<HTMLButtonElement>('[data-testid="dash-quick-study-5"]')!.disabled).toBe(false);
   });
+
+  it('tách riêng thẻ OSCE & Trạm thực hành, giữ Truth-telling UI khi trống và gọi onOpenOsce khi có trạm đến hạn hoặc đang dở', async () => {
+    const emptySnap = makeEmptySnapshot();
+    const onOpenOsce = vi.fn();
+    vi.mocked(ashApi.dashboardGetSnapshot).mockResolvedValueOnce(emptySnap);
+
+    await act(async () => {
+      root!.render(
+        <DashboardView
+          onStartMcqDue={vi.fn()}
+          onStartFlashcardsDue={vi.fn()}
+          onOpenWorkbenchDefault={vi.fn()}
+          onResumeSession={vi.fn()}
+          onOpenModule={vi.fn()}
+          onOpenBook={vi.fn()}
+          onOpenSettings={vi.fn()}
+          onOpenOsce={onOpenOsce}
+        />,
+      );
+    });
+    await flushUi();
+
+    const osceCard = container!.querySelector('[data-testid="dashboard-osce-card"]');
+    expect(osceCard).not.toBeNull();
+    expect(osceCard!.textContent).toContain('Chưa có trạm OSCE đến hạn');
+    const emptyBtn = osceCard!.querySelector<HTMLButtonElement>('[data-testid="dash-cta-osce"]')!;
+    expect(emptyBtn.textContent).toContain('Mở danh mục OSCE');
+    expect(emptyBtn.className).toContain('min-h-[48px]');
+    expect(emptyBtn.disabled).toBe(false);
+    await act(async () => {
+      emptyBtn.click();
+    });
+    expect(onOpenOsce).toHaveBeenCalledWith();
+
+    // Populated OSCE with open_run
+    const openRunSnap = makePopulatedSnapshot();
+    openRunSnap.resumableSessions = [];
+    openRunSnap.osce = {
+      dueCount: 2,
+      scheduledCount: 4,
+      inProgressCount: 1,
+      nextTarget: {
+        id: 'osce-airway-1',
+        title: 'Đặt nội khí quản khó',
+        scope: 'Gây mê cơ bản',
+        status: 'open_run',
+      },
+    };
+    vi.mocked(ashApi.dashboardGetSnapshot).mockResolvedValueOnce(openRunSnap);
+    await act(async () => {
+      container!.querySelector<HTMLButtonElement>('[aria-label="Làm mới tổng quan"]')!.click();
+    });
+    expect(osceCard!.textContent).toContain('2 trạm đến hạn');
+    expect(osceCard!.textContent).toContain('1 lượt đang dở');
+    expect(osceCard!.textContent).toContain('4 trạm đã lên lịch');
+    const openRunBtn = osceCard!.querySelector<HTMLButtonElement>('[data-testid="dash-cta-osce"]')!;
+    expect(openRunBtn.textContent).toContain('Tiếp tục OSCE: Đặt nội khí quản khó');
+    await act(async () => {
+      openRunBtn.click();
+    });
+    expect(onOpenOsce).toHaveBeenLastCalledWith('osce-airway-1');
+
+    // Populated OSCE with due target and Strict Exam lock check
+    const dueSnap = makePopulatedSnapshot();
+    dueSnap.resumableSessions = [];
+    dueSnap.osce = {
+      dueCount: 1,
+      scheduledCount: 3,
+      inProgressCount: 0,
+      nextTarget: {
+        id: 'osce-mh-1',
+        title: 'Sốt cao ác tính',
+        scope: 'Cấp cứu gây mê',
+        status: 'due',
+      },
+    };
+    vi.mocked(ashApi.dashboardGetSnapshot).mockResolvedValueOnce(dueSnap);
+    await act(async () => {
+      container!.querySelector<HTMLButtonElement>('[aria-label="Làm mới tổng quan"]')!.click();
+    });
+    expect(osceCard!.textContent).toContain('1 trạm đến hạn');
+    expect(osceCard!.textContent).not.toContain('lượt đang dở');
+    const dueBtn = osceCard!.querySelector<HTMLButtonElement>('[data-testid="dash-cta-osce"]')!;
+    expect(dueBtn.textContent).toContain('Ôn trạm OSCE đến hạn');
+    await act(async () => {
+      dueBtn.click();
+    });
+    expect(onOpenOsce).toHaveBeenLastCalledWith('osce-mh-1');
+
+    // Strict Exam locks OSCE CTA
+    await act(async () => {
+      root!.render(
+        <DashboardView
+          onStartMcqDue={vi.fn()}
+          onStartFlashcardsDue={vi.fn()}
+          onOpenWorkbenchDefault={vi.fn()}
+          onResumeSession={vi.fn()}
+          onOpenModule={vi.fn()}
+          onOpenBook={vi.fn()}
+          onOpenSettings={vi.fn()}
+          onOpenOsce={onOpenOsce}
+          isStrictExam={true}
+        />,
+      );
+    });
+    expect(osceCard!.querySelector<HTMLButtonElement>('[data-testid="dash-cta-osce"]')!.disabled).toBe(true);
+    expect(osceCard!.textContent).toContain('khóa OSCE & Sổ tay');
+  });
 });

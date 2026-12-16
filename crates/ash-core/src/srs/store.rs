@@ -678,6 +678,8 @@ pub fn query_srs_queue_counts(
                  AND c.is_suspended = 0
                  AND c.due_epoch_ms <= ?1
                  AND fc.deleted_at_ms IS NULL
+                 AND fd.deleted_at_ms IS NULL
+                 AND json_type(fc.source_ref_json, '$.osce') IS NULL
                 THEN 1 ELSE 0 END), 0),
             COALESCE(SUM(CASE
                 WHEN c.card_kind = 'qbank'
@@ -686,20 +688,28 @@ pub fn query_srs_queue_counts(
             COALESCE(SUM(CASE
                 WHEN c.card_kind = 'flashcard'
                  AND fc.deleted_at_ms IS NULL
+                 AND fd.deleted_at_ms IS NULL
+                 AND json_type(fc.source_ref_json, '$.osce') IS NULL
                 THEN 1 ELSE 0 END), 0),
             COALESCE(SUM(CASE
                 WHEN c.is_suspended = 1
                  AND ((c.card_kind = 'qbank' AND COALESCE(qh.availability, 'active') = 'active')
-                   OR (c.card_kind = 'flashcard' AND fc.deleted_at_ms IS NULL))
+                   OR (c.card_kind = 'flashcard'
+                       AND fc.deleted_at_ms IS NULL
+                       AND fd.deleted_at_ms IS NULL
+                       AND json_type(fc.source_ref_json, '$.osce') IS NULL))
                 THEN 1 ELSE 0 END), 0),
             COALESCE(SUM(CASE
                 WHEN c.is_suspended = 1
                  AND c.card_kind = 'flashcard'
                  AND fc.deleted_at_ms IS NULL
+                 AND fd.deleted_at_ms IS NULL
+                 AND json_type(fc.source_ref_json, '$.osce') IS NULL
                 THEN 1 ELSE 0 END), 0)
          FROM srs_cards AS c
          LEFT JOIN question_heads AS qh ON qh.question_id = c.question_id
-         LEFT JOIN flashcards AS fc ON fc.id = c.flashcard_id",
+         LEFT JOIN flashcards AS fc ON fc.id = c.flashcard_id
+         LEFT JOIN flashcard_decks AS fd ON fd.id = fc.deck_id",
             [now_ms],
             |row| {
                 Ok((

@@ -416,3 +416,359 @@ fn recent_book_prioritizes_opened_book_over_newer_unopened_imports() {
     assert_eq!(recent.title, "Miller Anesthesia");
     assert_eq!(recent.page_index, 233);
 }
+
+#[test]
+fn dashboard_separates_osce_from_flashcards_and_prioritizes_open_run_then_due() {
+    let tmp = tempdir().unwrap();
+    let layout = resolve_windows_data_root(tmp.path()).unwrap();
+    let mut conn = open_database(&layout.db_dir.join("anesthesia.sqlite"), &layout.backups_dir).unwrap();
+    let t0 = 1_796_896_800_000i64;
+
+    // 1 normal flashcard due at t0
+    ensure_default_deck(&conn, t0 - 1_000).unwrap();
+    let _fc = create_flashcard(
+        &mut conn,
+        CreateFlashcardInput {
+            deck_id: None,
+            card_type: FlashcardCardType::Basic,
+            front: "Normal Card".into(),
+            back: "Answer".into(),
+            cloze_template: None,
+            extra_note: None,
+            image_refs: vec![],
+            source_kind: Default::default(),
+            source_ref: None,
+            source_question_id: None,
+            source_highlight_id: None,
+        },
+        t0 - 1_000,
+    )
+    .unwrap();
+
+    // Schedule an R1 OSCE station (`last.json` itemId & revisionId)
+    let r1_item_id = "dd84ca13-dbb3-5627-b384-95d68ed5fb1d";
+    let r1_rev_id = "67af04ad-d562-5600-88c6-99544e7ce7dd";
+    {
+        let tx = conn.transaction().unwrap();
+        ash_core::resources::execute(
+            &tx,
+            "resource_schedule",
+            &serde_json::json!({
+                "requestId": uuid::Uuid::new_v4().to_string(),
+                "itemId": r1_item_id,
+                "baseRevisionId": r1_rev_id,
+                "enabled": true,
+            }),
+            t0 - 500,
+            None,
+        )
+        .unwrap();
+        tx.commit().unwrap();
+    }
+
+    // Create a custom OSCE station, schedule it, and push its due date into the future
+    let custom_id = uuid::Uuid::new_v4().to_string();
+    let custom_payload = serde_json::json!({
+        "kind": "osce",
+        "title": "Xử trí phản vệ nặng",
+        "scope": "Trạm phòng mổ",
+        "tags": "ANAPHYLAXIS",
+        "sources": [{
+            "sourceId": "s1",
+            "title": "Sách mẫu",
+            "version": "1",
+            "location": "tr. 10",
+            "edition": "1",
+            "author": "QA",
+            "checked": "2026-12-13",
+            "rights": "QA"
+        }],
+        "nodes": [{
+            "id": "n1",
+            "kind": "end",
+            "prompt": "Câu hỏi 1",
+            "answer": "Đáp án 1",
+            "source": "s1",
+            "edges": []
+        }]
+    });
+    let custom_rev = {
+        let tx = conn.transaction().unwrap();
+        let saved = ash_core::resources::execute(
+            &tx,
+            "resource_save",
+            &serde_json::json!({
+                "requestId": uuid::Uuid::new_v4().to_string(),
+                "itemId": custom_id,
+                "payload": custom_payload,
+                "confirmed": true,
+            }),
+            t0 - 400,
+            None,
+        )
+        .unwrap();
+        let rev = saved["revisionId"].as_str().unwrap().to_string();
+        ash_core::resources::execute(
+            &tx,
+            "resource_schedule",
+            &serde_json::json!({
+                "requestId": uuid::Uuid::new_v4().to_string(),
+                "itemId": custom_id,
+                "baseRevisionId": rev,
+                "enabled": true,
+            }),
+            t0 - 300,
+            None,
+        )
+        .unwrap();
+        tx.commit().unwrap();
+        rev
+    };
+
+    // Push custom OSCE card due date to tomorrow so only R1 OSCE is due
+    let custom_fc_id = uuid::Uuid::new_v5(
+        &ash_core::db::ASH_SYNC_UUID_NAMESPACE,
+        format!("osce/{custom_id}").as_bytes(),
+    )
+    .to_string();
+    conn.execute(
+        "UPDATE srs_cards SET due_epoch_ms = ?1 WHERE flashcard_id = ?2",
+        params![t0 + MS_PER_DAY, custom_fc_id],
+    )
+    .unwrap();
+
+    let snap = query_dashboard_snapshot(&mut conn, t0, 420).unwrap();
+    // Flashcards must NOT count the 2 scheduled OSCE stations
+    assert_eq!(snap.queue.flashcard_due_count, 1);
+    assert_eq!(snap.queue.flashcard_total_count, 1);
+    assert_eq!(snap.forecast_7d[0].flashcard_due, 1);
+    assert_eq!(snap.forecast_7d[1].flashcard_due, 0);
+
+    let osce = snap.osce.expect("osce summary should be populated");
+    assert_eq!(osce.due_count, 1);
+    assert_eq!(osce.scheduled_count, 2);
+    assert_eq!(osce.in_progress_count, 0);
+    let target = osce.next_target.expect("due OSCE target expected");
+    assert_eq!(target.id, r1_item_id);
+    assert_eq!(target.status, "due");
+    assert_eq!(target.title, "Ngộ độc thuốc tê toàn thân");
+    assert!(!target.scope.is_empty());
+
+    // Start an open OSCE run on the custom station -> next_target must switch to open_run
+    {
+        let tx = conn.transaction().unwrap();
+        ash_core::resources::execute(
+            &tx,
+            "osce_start",
+            &serde_json::json!({
+                "requestId": uuid::Uuid::new_v4().to_string(),
+                "itemId": custom_id,
+                "revisionId": custom_rev,
+                "mode": "free",
+            }),
+            t0 - 100,
+            None,
+        )
+        .unwrap();
+        tx.commit().unwrap();
+    }
+
+    let snap_with_run = query_dashboard_snapshot(&mut conn, t0, 420).unwrap();
+    let osce_run = snap_with_run.osce.expect("osce summary expected");
+    assert_eq!(osce_run.due_count, 1);
+    assert_eq!(osce_run.scheduled_count, 2);
+    assert_eq!(osce_run.in_progress_count, 1);
+    let open_target = osce_run.next_target.expect("open_run target expected");
+    assert_eq!(open_target.id, custom_id);
+    assert_eq!(open_target.status, "open_run");
+    assert_eq!(open_target.title, "Xử trí phản vệ nặng");
+    assert_eq!(open_target.scope, "Trạm phòng mổ");
+}
+
+#[test]
+fn dashboard_excludes_soft_deleted_and_suspended_osce_and_keeps_forecast_clean() {
+    let tmp = tempdir().unwrap();
+    let layout = resolve_windows_data_root(tmp.path()).unwrap();
+    let mut conn = open_database(&layout.db_dir.join("anesthesia.sqlite"), &layout.backups_dir).unwrap();
+    let t0 = 1_796_896_800_000i64;
+
+    // 1. Custom OSCE station scheduled for future (day +3), no open run
+    let future_id = uuid::Uuid::new_v4().to_string();
+    let make_osce = |title: &str| {
+        serde_json::json!({
+            "kind": "osce",
+            "title": title,
+            "scope": "Phạm vi kiểm thử",
+            "tags": "OSCE",
+            "sources": [{
+                "sourceId": "s1",
+                "title": "Sách mẫu",
+                "version": "1",
+                "location": "tr. 1",
+                "edition": "1",
+                "author": "QA",
+                "checked": "2026-12-13",
+                "rights": "QA"
+            }],
+            "nodes": [{
+                "id": "n1",
+                "kind": "end",
+                "prompt": "Câu 1",
+                "answer": "Đáp án 1",
+                "source": "s1",
+                "edges": []
+            }]
+        })
+    };
+
+    let future_rev = {
+        let tx = conn.transaction().unwrap();
+        let saved = ash_core::resources::execute(
+            &tx,
+            "resource_save",
+            &serde_json::json!({
+                "requestId": uuid::Uuid::new_v4().to_string(),
+                "itemId": future_id,
+                "payload": make_osce("Trạm tương lai"),
+                "confirmed": true,
+            }),
+            t0 - 1_000,
+            None,
+        )
+        .unwrap();
+        let rev = saved["revisionId"].as_str().unwrap().to_string();
+        ash_core::resources::execute(
+            &tx,
+            "resource_schedule",
+            &serde_json::json!({
+                "requestId": uuid::Uuid::new_v4().to_string(),
+                "itemId": future_id,
+                "baseRevisionId": rev,
+                "enabled": true,
+            }),
+            t0 - 900,
+            None,
+        )
+        .unwrap();
+        tx.commit().unwrap();
+        rev
+    };
+    let future_fc_id = uuid::Uuid::new_v5(
+        &ash_core::db::ASH_SYNC_UUID_NAMESPACE,
+        format!("osce/{future_id}").as_bytes(),
+    )
+    .to_string();
+    conn.execute(
+        "UPDATE srs_cards SET due_epoch_ms = ?1 WHERE flashcard_id = ?2",
+        params![t0 + 3 * MS_PER_DAY, future_fc_id],
+    )
+    .unwrap();
+
+    let snap_future = query_dashboard_snapshot(&mut conn, t0, 420).unwrap();
+    let osce_future = snap_future.osce.expect("osce summary expected");
+    assert_eq!(osce_future.due_count, 0);
+    assert_eq!(osce_future.scheduled_count, 1);
+    assert_eq!(osce_future.in_progress_count, 0);
+    let future_target = osce_future.next_target.expect("scheduled target expected");
+    assert_eq!(future_target.id, future_id);
+    assert_eq!(future_target.status, "scheduled");
+    // forecast_7d across all 7 buckets + overdue must exclude OSCE cards
+    assert_eq!(snap_future.forecast_overdue_count, 0);
+    for bucket in &snap_future.forecast_7d {
+        assert_eq!(bucket.flashcard_due, 0);
+        assert_eq!(bucket.total_due, 0);
+    }
+
+    // 2. Suspend the future station -> excluded completely
+    {
+        let tx = conn.transaction().unwrap();
+        ash_core::resources::execute(
+            &tx,
+            "resource_schedule",
+            &serde_json::json!({
+                "requestId": uuid::Uuid::new_v4().to_string(),
+                "itemId": future_id,
+                "baseRevisionId": future_rev,
+                "enabled": false,
+            }),
+            t0 - 500,
+            None,
+        )
+        .unwrap();
+        tx.commit().unwrap();
+    }
+    let snap_suspended = query_dashboard_snapshot(&mut conn, t0, 420).unwrap();
+    let osce_suspended = snap_suspended.osce.expect("osce summary expected");
+    assert_eq!(osce_suspended.due_count, 0);
+    assert_eq!(osce_suspended.scheduled_count, 0);
+    assert!(osce_suspended.next_target.is_none());
+    assert_eq!(snap_suspended.queue.suspended_count, 0);
+
+    // 3. Another overdue OSCE station soft-deleted in study_resource_heads (even if srs_cards.is_suspended = 0)
+    let del_id = uuid::Uuid::new_v4().to_string();
+    let del_rev = {
+        let tx = conn.transaction().unwrap();
+        let saved = ash_core::resources::execute(
+            &tx,
+            "resource_save",
+            &serde_json::json!({
+                "requestId": uuid::Uuid::new_v4().to_string(),
+                "itemId": del_id,
+                "payload": make_osce("Trạm đã xóa mềm"),
+                "confirmed": true,
+            }),
+            t0 - 800,
+            None,
+        )
+        .unwrap();
+        let rev = saved["revisionId"].as_str().unwrap().to_string();
+        ash_core::resources::execute(
+            &tx,
+            "resource_schedule",
+            &serde_json::json!({
+                "requestId": uuid::Uuid::new_v4().to_string(),
+                "itemId": del_id,
+                "baseRevisionId": rev,
+                "enabled": true,
+            }),
+            t0 - 700,
+            None,
+        )
+        .unwrap();
+        ash_core::resources::execute(
+            &tx,
+            "resource_delete",
+            &serde_json::json!({
+                "requestId": uuid::Uuid::new_v4().to_string(),
+                "itemId": del_id,
+                "baseRevisionId": rev,
+            }),
+            t0 - 600,
+            None,
+        )
+        .unwrap();
+        tx.commit().unwrap();
+        rev
+    };
+    let _ = del_rev;
+    // Force srs_cards.is_suspended = 0 and overdue to verify study_resource_heads deleted check independently
+    let del_fc_id = uuid::Uuid::new_v5(
+        &ash_core::db::ASH_SYNC_UUID_NAMESPACE,
+        format!("osce/{del_id}").as_bytes(),
+    )
+    .to_string();
+    conn.execute(
+        "UPDATE srs_cards SET is_suspended = 0, due_epoch_ms = ?1 WHERE flashcard_id = ?2",
+        params![t0 - 2 * MS_PER_DAY, del_fc_id],
+    )
+    .unwrap();
+
+    let snap_deleted = query_dashboard_snapshot(&mut conn, t0, 420).unwrap();
+    let osce_deleted = snap_deleted.osce.expect("osce summary expected");
+    assert_eq!(osce_deleted.due_count, 0);
+    assert_eq!(osce_deleted.scheduled_count, 0);
+    assert!(osce_deleted.next_target.is_none());
+    assert_eq!(snap_deleted.forecast_overdue_count, 0);
+    assert_eq!(snap_deleted.queue.flashcard_due_count, 0);
+    assert_eq!(snap_deleted.queue.flashcard_total_count, 0);
+}

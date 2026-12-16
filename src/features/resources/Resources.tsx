@@ -2,7 +2,7 @@ import { useConfirm, requestLeave } from '../../app/ConfirmDialog';
 import { useModal } from '../../app/useModal';
 import { isSingleKeyShortcut } from '../../lib/keyboard';
 import { useEffect, useRef, useState } from 'react';
-import { BookOpen, GitBranch, Plus, ShieldCheck } from 'lucide-react';
+import { ArrowLeft, BookOpen, GitBranch, Plus, ShieldCheck } from 'lucide-react';
 import {
   banner,
   create,
@@ -21,7 +21,14 @@ import { Editor, Preview } from './Editor';
 import { Calculate, Citation, Practice } from './Practice';
 import './resources.css';
 
-type Props = { initial?: string; openBook: (id: string, page: number) => void; exit: () => void };
+export type ResourceInitialTarget = string | { id: string; seq?: number };
+type Props = {
+  initial?: ResourceInitialTarget;
+  openBook: (id: string, page: number) => void;
+  exit: () => void;
+  returnContextLabel?: string | null;
+  onReturnToContext?: () => void;
+};
 type Match = { bookId: string; bookTitle: string; pageIndex: number; printedPage?: string };
 function itemCode(id: string, items: Catalog['items']) {
   const suffix = id.slice(-8);
@@ -363,12 +370,22 @@ function Article({
   );
 }
 
-export function Resources({ initial, openBook, exit }: Props) {
+export function Resources({
+  initial,
+  openBook,
+  exit,
+  returnContextLabel,
+  onReturnToContext,
+}: Props) {
+  const initialId = typeof initial === 'string' ? initial : initial?.id;
+  const initialSeq = typeof initial === 'string' ? undefined : initial?.seq;
   const confirm = useConfirm();
   const [osce, tab] = useState(true),
     [query, search] = useState(''),
     [filter, select] = useState(''),
     [offset, page] = useState(0);
+  const osceRef = useRef(osce);
+  osceRef.current = osce;
   const [catalog, list] = useState<Catalog>(),
     [detail, set] = useState<Detail>(),
     [draft, edit] = useState<Draft>(),
@@ -441,7 +458,14 @@ export function Resources({ initial, openBook, exit }: Props) {
         const updated = d.heads.length === 1 && d.notes.length <= 1
           ? pending.updates.get(noteKey(d))
           : undefined;
-        tab(d.heads[0].payload.kind === 'osce');
+        const nextOsce = d.heads[0].payload.kind === 'osce';
+        if (osceRef.current !== nextOsce) {
+          page(0);
+          select('');
+          search('');
+          scroll.current = 0;
+        }
+        tab(nextOsce);
         set((current) => updated && current?.itemId === itemId ? current : updated ?? d);
         run(undefined);
         edit(undefined);
@@ -552,12 +576,12 @@ export function Resources({ initial, openBook, exit }: Props) {
   }
   useEffect(() => {
     live.current = true;
-    if (initial) void open(initial);
+    if (initialId) void open(initialId);
     return () => {
       live.current = false;
       seq.current++;
     };
-  }, [initial]);
+  }, [initialId, initialSeq]);
   useEffect(() => {
     const n = ++listSeq.current;
     const timer = setTimeout(
@@ -655,12 +679,34 @@ export function Resources({ initial, openBook, exit }: Props) {
     scroll.current = 0;
   }
   const name = osce ? 'Lưu đồ OSCE' : 'Sổ tay';
+  const normalizedReturnLabel = returnContextLabel
+    ? returnContextLabel.startsWith('Quay lại')
+      ? returnContextLabel
+      : `Quay lại ${returnContextLabel}`
+    : null;
   return (
     <div className="rs-root">
       <div className="rs-banner">
         <ShieldCheck size={18} aria-hidden="true" />
         <span>{banner}</span>
       </div>
+      {normalizedReturnLabel && onReturnToContext && (
+        <div
+          className="flex flex-none items-center border-b px-4 py-2"
+          style={{ borderColor: 'var(--border)', background: 'var(--bg-page)' }}
+        >
+          <button
+            type="button"
+            data-testid="resources-return-btn"
+            className="min-h-[48px]"
+            style={{ minHeight: 48 }}
+            onClick={() => requestLeave(() => onReturnToContext())}
+          >
+            <ArrowLeft size={16} aria-hidden="true" />
+            <span>{normalizedReturnLabel}</span>
+          </button>
+        </div>
+      )}
       {error && (
         <div role="alert">
           {error} <button onClick={close}>Về danh mục</button>

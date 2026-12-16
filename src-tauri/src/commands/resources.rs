@@ -70,3 +70,26 @@ command!(osce_pause);
 command!(osce_finish);
 command!(osce_history);
 command!(osce_rate);
+
+#[tauri::command]
+pub async fn resource_search(
+    state: State<'_, AppState>,
+    query: String,
+    limit: Option<usize>,
+) -> Result<Vec<ash_core::resources::ResourceSearchHitDto>, String> {
+    let db = state.db_manager.clone();
+    tokio::task::spawn_blocking(move || {
+        db.with_practice(|c, p| {
+            let now = current_epoch_ms()?;
+            if p.exam_active(c, now).map_err(|e| e.to_string())?
+                || ash_core::qbank::has_active_in_progress_exam(c, now)
+                    .map_err(|e| e.to_string())?
+            {
+                return Err("exam_active".into());
+            }
+            ash_core::resources::search_resources(c, &query, limit).map_err(|e| e.to_string())
+        })
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}

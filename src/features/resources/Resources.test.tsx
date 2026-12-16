@@ -313,3 +313,216 @@ it('chỉ mở bước hiện tại, bảo vệ IME và giữ nhánh đã chọn
   });
   expect(container.textContent).not.toContain('Đáp án ẩn');
 });
+
+it('hiển thị nút Quay lại dưới banner non-CDS và hỗ trợ initial { id, seq } chuyển tab sạch sẽ', async () => {
+  const osceBody = create('osce').payload;
+  osceBody.title = 'Trạm OSCE Test';
+  const formulaBody = create('formula').payload;
+  formulaBody.title = 'Công thức Test';
+
+  mock.mockImplementation(async (op, args) => {
+    if (op === 'resource_list') {
+      return { items: [], total: 0, drafts: [], pending: 0, packErrors: [] };
+    }
+    if (op === 'resource_get') {
+      const { request } = args as { request: { itemId: string } };
+      const payload = request.itemId === 'f-1' ? formulaBody : osceBody;
+      return { itemId: request.itemId, heads: [{ revisionId: 'r1', payload }], notes: [], history: [] };
+    }
+    return undefined;
+  });
+
+  const onReturn = vi.fn();
+  await act(async () =>
+    root.render(
+      <Resources
+        initial={{ id: 'osce-1', seq: 1 }}
+        openBook={vi.fn()}
+        exit={vi.fn()}
+        returnContextLabel="Quay lại Thư viện PDF"
+        onReturnToContext={onReturn}
+      />,
+    ),
+  );
+
+  const bannerEl = container.querySelector('.rs-banner')!;
+  const returnBtn = container.querySelector<HTMLButtonElement>('[data-testid="resources-return-btn"]')!;
+  expect(bannerEl.textContent).toBe(banner);
+  expect(returnBtn.textContent).toContain('Quay lại Thư viện PDF');
+  expect(returnBtn.className).toContain('min-h-[48px]');
+  expect(Boolean(bannerEl.compareDocumentPosition(returnBtn) & Node.DOCUMENT_POSITION_FOLLOWING)).toBe(true);
+  expect(container.querySelector('.rs-tabs button:first-child')?.getAttribute('aria-pressed')).toBe('true');
+
+  // Mở lại cùng item với seq tăng lên vẫn gọi resource_get
+  const getCountBefore = mock.mock.calls.filter(([op]) => op === 'resource_get').length;
+  await act(async () =>
+    root.render(
+      <Resources
+        initial={{ id: 'osce-1', seq: 2 }}
+        openBook={vi.fn()}
+        exit={vi.fn()}
+        returnContextLabel="Quay lại Thư viện PDF"
+        onReturnToContext={onReturn}
+      />,
+    ),
+  );
+  expect(mock.mock.calls.filter(([op]) => op === 'resource_get').length).toBe(getCountBefore + 1);
+
+  // Chuyển sang mục Sổ tay (formula) tự đổi tab sang Sổ tay
+  await act(async () =>
+    root.render(
+      <Resources
+        initial={{ id: 'f-1', seq: 3 }}
+        openBook={vi.fn()}
+        exit={vi.fn()}
+        returnContextLabel="Quay lại Thư viện PDF"
+        onReturnToContext={onReturn}
+      />,
+    ),
+  );
+  expect(container.querySelector('.rs-tabs button:last-child')?.getAttribute('aria-pressed')).toBe('true');
+  expect(container.textContent).toContain('Công thức Test');
+
+  await act(async () => {
+    returnBtn.click();
+  });
+  expect(onReturn).toHaveBeenCalledTimes(1);
+});
+
+it('bọc Quay lại trong requestLeave để hỏi xác nhận khi đang có lượt OSCE mở', async () => {
+  const osceBody = create('osce').payload;
+  osceBody.title = 'Trạm đang luyện';
+  const openRun = {
+    itemId: 'osce-run',
+    revisionId: 'r1',
+    runId: 'run-1',
+    seq: 1,
+    title: 'Trạm đang luyện',
+    scope: 'Test',
+    sourceLabel: 'QA',
+    paused: false,
+    scheduled: false,
+    status: 'open',
+    canSkip: true,
+    step: { ordinal: 1, revealed: false, mark: 'skip', choice: '', elapsed: null },
+    prompt: 'Bước 1',
+  } as Run;
+
+  mock.mockImplementation(async (op) => {
+    if (op === 'resource_list') {
+      return { items: [], total: 0, drafts: [], pending: 0, packErrors: [] };
+    }
+    if (op === 'resource_get') {
+      return {
+        itemId: 'osce-run',
+        heads: [{ revisionId: 'r1', payload: osceBody }],
+        notes: [],
+        history: [],
+      };
+    }
+    if (op === 'osce_start') return openRun;
+    if (op === 'osce_pause') return { ...openRun, paused: true, seq: 2 };
+    return undefined;
+  });
+
+  const onReturn = vi.fn();
+  await act(async () =>
+    root.render(
+      <Resources
+        initial={{ id: 'osce-run', seq: 1 }}
+        openBook={vi.fn()}
+        exit={vi.fn()}
+        returnContextLabel="Quay lại Tổng quan"
+        onReturnToContext={onReturn}
+      />,
+    ),
+  );
+
+  await act(async () => button('Luyện tự do').click());
+  expect(container.querySelector('.rs-practice')).not.toBeNull();
+
+  // Bấm Quay lại -> hiện hộp xác nhận, chọn Ở lại thì không rời
+  await act(async () => {
+    container.querySelector<HTMLButtonElement>('[data-testid="resources-return-btn"]')!.click();
+  });
+  const confirmDlg = document.querySelector<HTMLDialogElement>('dialog.ash-confirm[open]')!;
+  expect(confirmDlg).not.toBeNull();
+  await act(async () => {
+    confirmDlg.querySelector<HTMLButtonElement>('.secondary-btn')!.click();
+  });
+  expect(onReturn).not.toHaveBeenCalled();
+
+  // Bấm Quay lại lần nữa -> xác nhận Tạm dừng và rời -> gọi osce_pause rồi onReturn
+  await act(async () => {
+    container.querySelector<HTMLButtonElement>('[data-testid="resources-return-btn"]')!.click();
+  });
+  const confirmDlg2 = document.querySelector<HTMLDialogElement>('dialog.ash-confirm[open]')!;
+  await act(async () => {
+    confirmDlg2.querySelector<HTMLButtonElement>('.primary-btn')!.click();
+  });
+  expect(mock).toHaveBeenCalledWith('osce_pause', expect.anything());
+  expect(onReturn).toHaveBeenCalledTimes(1);
+});
+
+it('hiển thị hộp thoại xác nhận và gọi resume khi osce_pause từ dialog open vẫn đang pending', async () => {
+  const openRun = {
+    itemId: 'osce-pending',
+    revisionId: 'r1',
+    runId: 'run-pending',
+    seq: 1,
+    title: 'Trạm đang mở dialog',
+    scope: 'Test',
+    sourceLabel: 'QA',
+    paused: false,
+    scheduled: false,
+    status: 'open',
+    canSkip: true,
+    step: { ordinal: 1, revealed: false, mark: 'skip', choice: '', elapsed: null },
+    prompt: 'Bước 1',
+  } as Run;
+
+  let resolvePause!: (value: Run) => void;
+  mock.mockImplementation((op) => {
+    if (op === 'osce_pause') {
+      return new Promise<Run>((resolve) => {
+        resolvePause = resolve;
+      });
+    }
+    return Promise.resolve(undefined);
+  });
+
+  await act(async () => root.render(<Practice initial={openRun} open={vi.fn()} close={vi.fn()} />));
+
+  // Mở 1 dialog khác (như CommandPalette) khiến MutationObserver gọi pause() và để osce_pause ở trạng thái pending
+  const paletteDlg = document.createElement('dialog');
+  paletteDlg.setAttribute('data-palette', '');
+  paletteDlg.setAttribute('open', '');
+  await act(async () => {
+    document.body.appendChild(paletteDlg);
+  });
+  expect(mock).toHaveBeenCalledWith('osce_pause', expect.anything());
+
+  // Trong lúc osce_pause chưa resolve, dispatch resource-leave -> vẫn mở hộp xác nhận
+  const resume = vi.fn();
+  const leaveEvent = new CustomEvent('resource-leave', { cancelable: true, detail: resume });
+  await act(async () => {
+    window.dispatchEvent(leaveEvent);
+  });
+  expect(leaveEvent.defaultPrevented).toBe(true);
+
+  const confirmDlg = document.querySelector<HTMLDialogElement>('dialog.ash-confirm[open]')!;
+  expect(confirmDlg).not.toBeNull();
+
+  // Xác nhận rời trước khi osce_pause resolve -> chờ osce_pause resolve rồi gọi resume()
+  await act(async () => {
+    confirmDlg.querySelector<HTMLButtonElement>('.primary-btn')!.click();
+  });
+  expect(resume).not.toHaveBeenCalled();
+
+  await act(async () => {
+    resolvePause({ ...openRun, paused: true, seq: 2 });
+  });
+  expect(resume).toHaveBeenCalledTimes(1);
+  expect(mock.mock.calls.filter(([op]) => op === 'osce_pause')).toHaveLength(1);
+  paletteDlg.remove();
+});

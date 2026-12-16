@@ -1,17 +1,22 @@
 import {
   type LucideIcon,
   BookOpen,
+  Calculator,
+  Gauge,
+  GitBranch,
   Layers,
   Delete,
   Moon,
+  Pill,
   Search,
   Stethoscope,
   Sun,
   Type,
+  Workflow,
   X,
 } from 'lucide-react';
 import { type KeyboardEvent as ReactKeyboardEvent, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { ashApi, type FtsSearchHit, type LibraryBook } from '../lib/tauriApi';
+import { ashApi, type FtsSearchHit, type LibraryBook, type ResourceSearchHitDto } from '../lib/tauriApi';
 import { CrossBookPanel, useCrossBook, type OpenPage } from './CrossBookSearch';
 import { bookEditions } from '../lib/bookEditions';
 import { useModal } from './useModal';
@@ -26,23 +31,33 @@ export interface CommandPaletteProps {
   onOpenBook: (bookId: string) => void;
   onOpenQuestion: (questionId: number) => void;
   onOpenFlashcard?: (flashcardId: string) => void;
+  onOpenResource?: (itemId: string) => void;
   onToggleTheme: () => void;
   onToggleSerif: () => void;
   theme: 'dark' | 'light';
   serifReading: boolean;
+  strictExam?: boolean;
   onOpenContentSettings?: () => void;
 }
 
 interface PaletteItem {
   icon: LucideIcon;
   id: string;
-  group: 'Sách PDF' | 'Câu hỏi' | 'Thẻ ghi nhớ' | 'Điều hướng' | 'Chế độ';
+  group: 'Sách PDF' | 'Câu hỏi' | 'Thẻ ghi nhớ' | 'OSCE & Sổ tay' | 'Điều hướng' | 'Chế độ';
   title: string;
   subtitle?: string;
+  originBadge?: string;
   keywords?: string;
   meta: string;
   run: () => void;
 }
+
+const RESOURCE_KIND_META: Record<string, { label: string; icon: LucideIcon }> = {
+  osce: { label: 'OSCE', icon: GitBranch },
+  formula: { label: 'Công thức', icon: Calculator },
+  score: { label: 'Thang điểm', icon: Gauge },
+  drug: { label: 'Thuốc', icon: Pill },
+};
 
 function foldVietnameseClient(input: string): string {
   return input
@@ -62,10 +77,12 @@ export function CommandPalette({
   onOpenBook,
   onOpenQuestion,
   onOpenFlashcard,
+  onOpenResource,
   onToggleTheme,
   onToggleSerif,
   theme,
   serifReading,
+  strictExam = false,
   onOpenContentSettings,
 }: CommandPaletteProps) {
   const dialogRef = useModal(isOpen);
@@ -74,6 +91,7 @@ export function CommandPalette({
   const inputRef = useRef<HTMLInputElement | null>(null);
   const pressedOutsideRef = useRef<boolean>(false);
   const ftsSeqRef = useRef<number>(0);
+  const resourceSeqRef = useRef<number>(0);
   const composingRef = useRef<boolean>(false);
 
   const [query, setQuery] = useState<string>('');
@@ -81,9 +99,12 @@ export function CommandPalette({
   const [books, setBooks] = useState<LibraryBook[]>([]);
   const [learningItemCount, setLearningItemCount] = useState<number | null>(null);
   const [ftsHits, setFtsHits] = useState<FtsSearchHit[]>([]);
+  const [resourceHits, setResourceHits] = useState<ResourceSearchHitDto[]>([]);
   const [isLoadingBooks, setIsLoadingBooks] = useState<boolean>(false);
   const [isSearchingFts, setIsSearchingFts] = useState<boolean>(false);
+  const [isSearchingResources, setIsSearchingResources] = useState<boolean>(false);
   const [searchError, setSearchError] = useState<string | null>(null);
+  const [resourceSearchError, setResourceSearchError] = useState<string | null>(null);
   const [activeId, setActiveId] = useState<string | null>(null);
 
   const pdf = useCrossBook(isOpen && !!query.trim(), isComposing ? '' : query, onOpenPage);
@@ -100,7 +121,9 @@ export function CommandPalette({
     setQuery('');
     setBooks([]);
     setFtsHits([]);
+    setResourceHits([]);
     setSearchError(null);
+    setResourceSearchError(null);
     setActiveId(null);
   }, [isOpen]);
 
@@ -145,7 +168,7 @@ export function CommandPalette({
     if (!isOpen) {
       return;
     }
-    const trimmed = isComposing || inBooks ? '' : query.trim();
+    const trimmed = strictExam || isComposing || inBooks ? '' : query.trim();
     if (!trimmed) {
       ftsSeqRef.current += 1;
       setFtsHits([]);
@@ -180,7 +203,53 @@ export function CommandPalette({
       ftsSeqRef.current++;
       window.clearTimeout(timer);
     };
-  }, [isOpen, query, isComposing, inBooks, retry]);
+  }, [isOpen, strictExam, query, isComposing, inBooks, retry]);
+
+  useEffect(() => {
+    if (!isOpen) {
+      return;
+    }
+    const trimmed = strictExam || isComposing || inBooks ? '' : query.trim();
+    if (!trimmed || typeof ashApi.resourceSearch !== 'function') {
+      resourceSeqRef.current += 1;
+      setResourceHits([]);
+      setIsSearchingResources(false);
+      setResourceSearchError(null);
+      return;
+    }
+
+    const reqSeq = ++resourceSeqRef.current;
+    setResourceHits([]);
+    setIsSearchingResources(true);
+    setResourceSearchError(null);
+
+    const timer = window.setTimeout(() => {
+      ashApi
+        .resourceSearch(trimmed, 20)
+        .then((hits) => {
+          if (reqSeq === resourceSeqRef.current) {
+            setResourceHits(hits);
+            setIsSearchingResources(false);
+          }
+        })
+        .catch((err) => {
+          if (reqSeq === resourceSeqRef.current) {
+            const raw = String(err);
+            setResourceSearchError(
+              raw.includes('exam_active')
+                ? 'Đang thi nghiêm ngặt — khóa tìm kiếm OSCE & Sổ tay.'
+                : raw,
+            );
+            setIsSearchingResources(false);
+          }
+        });
+    }, 120);
+
+    return () => {
+      resourceSeqRef.current++;
+      window.clearTimeout(timer);
+    };
+  }, [isOpen, strictExam, query, isComposing, inBooks, retry]);
 
   const items = useMemo<PaletteItem[]>(() => {
     const trimmed = query.trim();
@@ -255,6 +324,24 @@ export function CommandPalette({
       }
     }
 
+    if (!strictExam) {
+      for (const hit of resourceHits) {
+        const kindMeta = RESOURCE_KIND_META[hit.kind] ?? { label: hit.kind, icon: Workflow };
+        const originBadge = hit.origin === 'r1' ? 'R1' : 'Cá nhân';
+        result.push({
+          id: `resource:${hit.id}`,
+          group: 'OSCE & Sổ tay',
+          icon: kindMeta.icon,
+          title: hit.title,
+          subtitle: hit.scope || (hit.tags.length ? hit.tags.join(', ') : undefined),
+          originBadge,
+          meta: kindMeta.label,
+          run: () =>
+            onOpenResource ? onOpenResource(hit.id) : onSelectSection('resources'),
+        });
+      }
+    }
+
     const font = readingFontChoice(serifReading);
     const staticItems: PaletteItem[] = [
       ...PRIMARY_NAV_ITEMS.map(({ id, title, subtitle, meta, icon }): PaletteItem => ({
@@ -306,12 +393,15 @@ export function CommandPalette({
   }, [
     books,
     ftsHits,
+    resourceHits,
+    strictExam,
     query,
     theme,
     serifReading,
     onOpenBook,
     onOpenQuestion,
     onOpenFlashcard,
+    onOpenResource,
     onSelectSection,
     onToggleTheme,
     onToggleSerif,
@@ -327,11 +417,11 @@ export function CommandPalette({
     if (isOpen && !inBooks && activeId === null && firstId) setActiveId(firstId);
   }, [isOpen, inBooks, activeId, firstId]);
 
-  const busy = isLoadingBooks || isSearchingFts || pdf.busy;
+  const busy = isLoadingBooks || isSearchingFts || isSearchingResources || pdf.busy;
   const count = inBooks ? pdf.hits.length : items.length + Math.min(3, pdf.hits.length);
   const pdfTarget = pdf.current && !pdf.busy && !pdf.opening;
   const hasTarget = !selectionLost && ((!inBooks && activeIndex >= 0) || Boolean(pdfTarget));
-  const error = booksError ? 'Không tải được danh sách sách PDF.' : searchError;
+  const error = booksError ? 'Không tải được danh sách sách PDF.' : searchError ?? resourceSearchError;
   useLayoutEffect(() => {
     if (!isOpen || inBooks || activeIndex < 0) return;
     // Kết quả về muộn có thể đẩy cả hàng đang giữ focus ra ngoài vùng cuộn.
@@ -460,14 +550,16 @@ export function CommandPalette({
           value={query}
           onChange={(e) => {
             ftsSeqRef.current++;
+            resourceSeqRef.current++;
             setFtsHits([]);
+            setResourceHits([]);
             setActiveId(null);
             setQuery(e.target.value);
           }}
           onCompositionStart={() => setComposingState(true)}
           onCompositionEnd={() => setComposingState(false)}
           onKeyDown={handleKeyDown}
-          placeholder="Tìm sách, câu hỏi hoặc thẻ ghi nhớ"
+          placeholder="Tìm sách, câu hỏi, thẻ ghi nhớ, OSCE hoặc sổ tay"
           aria-labelledby="cmdDialogTitle"
           className="min-h-12 min-w-0 flex-1 bg-transparent text-sm outline-none"
           style={{ color: 'var(--text-primary)' }}
@@ -482,8 +574,10 @@ export function CommandPalette({
             aria-label="Xóa truy vấn"
             title="Xóa truy vấn"
             onClick={() => {
+              resourceSeqRef.current++;
               setQuery('');
               setFtsHits([]);
+              setResourceHits([]);
               setActiveId(null);
               setComposingState(false);
               inputRef.current?.focus();
@@ -566,6 +660,7 @@ export function CommandPalette({
                       style={{ color: 'var(--text-muted)' }}
                     >
                       {item.group}
+                      {item.originBadge ? ` · ${item.originBadge}` : ''}
                       {item.subtitle ? ` · ${item.subtitle}` : ''}
                     </div>
                   </div>

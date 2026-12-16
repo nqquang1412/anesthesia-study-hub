@@ -173,6 +173,7 @@ export function Practice({
     [choice, choose] = useState(''),
     [error, tell] = useState('');
   const pending = useRef(false),
+    inflightRef = useRef<Promise<void> | null>(null),
     start = useRef<number | null>(null),
     latest = useRef(run),
     suspend = useRef(false);
@@ -190,46 +191,51 @@ export function Practice({
     return before == null ? undefined : Math.round(performance.now() - before);
   }
   async function act(action: string, data: object = {}) {
-    if (pending.current) return;
+    if (pending.current) return inflightRef.current ?? undefined;
     pending.current = true;
     lock(true);
     tell('');
-    const r = latest.current;
-    const op =
-      action === 'rate'
-        ? 'osce_rate'
-        : action === 'pause' || action === 'resume'
-          ? 'osce_pause'
-          : action === 'abandon'
-            ? 'osce_finish'
-            : 'osce_step';
-    try {
-      const next = await request<Run>(op, {
-        runId: r.runId,
-        expectedSeq: r.seq,
-        action,
-        elapsed: elapsed(),
-        choice,
-        ...data,
-      });
-      if (next.status === 'abandoned') {
-        close();
-        return;
+    const runPromise = (async () => {
+      const r = latest.current;
+      const op =
+        action === 'rate'
+          ? 'osce_rate'
+          : action === 'pause' || action === 'resume'
+            ? 'osce_pause'
+            : action === 'abandon'
+              ? 'osce_finish'
+              : 'osce_step';
+      try {
+        const next = await request<Run>(op, {
+          runId: r.runId,
+          expectedSeq: r.seq,
+          action,
+          elapsed: elapsed(),
+          choice,
+          ...data,
+        });
+        if (next.status === 'abandoned') {
+          close();
+          return;
+        }
+        latest.current = next;
+        set(next);
+        if (action !== 'pause' && action !== 'resume') choose('');
+      } catch (e) {
+        tell(message(e));
+        if (!r.step.revealed && !r.paused) start.current = performance.now();
+      } finally {
+        pending.current = false;
+        inflightRef.current = null;
+        lock(false);
+        if (suspend.current) {
+          suspend.current = false;
+          pause();
+        }
       }
-      latest.current = next;
-      set(next);
-      if (action !== 'pause' && action !== 'resume') choose('');
-    } catch (e) {
-      tell(message(e));
-      if (!r.step.revealed && !r.paused) start.current = performance.now();
-    } finally {
-      pending.current = false;
-      lock(false);
-      if (suspend.current) {
-        suspend.current = false;
-        pause();
-      }
-    }
+    })();
+    inflightRef.current = runPromise;
+    return runPromise;
   }
   function pause() {
     const r = latest.current;
@@ -277,7 +283,6 @@ export function Practice({
     const leave = (e: Event) => {
       if (latest.current.status !== 'open') return;
       e.preventDefault();
-      if (pending.current) return;
       const resume = (e as CustomEvent<() => void>).detail;
       void confirm({
         title: 'Tạm dừng và rời lượt luyện?',
@@ -285,7 +290,11 @@ export function Practice({
         accept: 'Tạm dừng và rời',
         cancel: 'Ở lại',
       }).then(async (ok) => {
-        if (!ok || latest.current.status !== 'open') return;
+        if (!ok) return;
+        while (inflightRef.current) {
+          await inflightRef.current;
+        }
+        if (latest.current.status !== 'open') return;
         if (!latest.current.paused) await act('pause');
         if (latest.current.paused) resume?.();
       });
