@@ -278,19 +278,26 @@ export function LibrarySidebar({
 
   useEffect(() => {
     setTocFilter('');
-    if (tocItems.length > 0 && tocItems.length <= 3) {
-      const rootExpanded: Record<string, boolean> = {};
-      let hasRootChildren = false;
-      tocItems.forEach((item, idx) => {
-        if (item.children.length > 0) {
-          rootExpanded[`toc-${idx}`] = true;
-          hasRootChildren = true;
+    setExpandedTocKeys((prev) => {
+      if (tocItems.length > 0 && tocItems.length <= 3) {
+        const rootExpanded: Record<string, boolean> = {};
+        let hasRootChildren = false;
+        tocItems.forEach((item, idx) => {
+          if (item.children.length > 0) {
+            rootExpanded[`toc-${idx}`] = true;
+            hasRootChildren = true;
+          }
+        });
+        if (hasRootChildren) {
+          const keys = Object.keys(rootExpanded);
+          if (Object.keys(prev).length === keys.length && keys.every((k) => Boolean(prev[k]))) {
+            return prev;
+          }
+          return rootExpanded;
         }
-      });
-      setExpandedTocKeys(hasRootChildren ? rootExpanded : {});
-    } else {
-      setExpandedTocKeys({});
-    }
+      }
+      return Object.keys(prev).length === 0 ? prev : {};
+    });
   }, [selectedBook?.id, tocItems]);
 
   const tocTreeContainerRef = useRef<HTMLDivElement>(null);
@@ -330,8 +337,12 @@ export function LibrarySidebar({
     if (!activeBtn) {
       return;
     }
-    lastScrolledTocKeyRef.current = activeToc.activeKey;
+    const targetKey = activeToc.activeKey;
     const rafId = window.requestAnimationFrame(() => {
+      if (!activeBtn.isConnected) {
+        return;
+      }
+      lastScrolledTocKeyRef.current = targetKey;
       activeBtn.scrollIntoView?.({ block: 'center' });
     });
     return () => window.cancelAnimationFrame(rafId);

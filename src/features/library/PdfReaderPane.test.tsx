@@ -2828,8 +2828,8 @@ describe('LibraryView resilience & mobile targets', () => {
 
   it('hiển thị % zoom + căn giữa nút Popover + giữ nhãn Tr. N và scrollIntoView chương TOC đang đọc', async () => {
     const book300: LibraryBook = { ...TEST_BOOK, pageCount: 300 };
-    mockedApi.libraryListBooks.mockResolvedValueOnce([book300]);
-    mockedApi.libraryOpenBook.mockResolvedValueOnce({
+    mockedApi.libraryListBooks.mockResolvedValue([book300]);
+    mockedApi.libraryOpenBook.mockResolvedValue({
       book: book300,
       metadata: {
         bookId: book300.id,
@@ -2845,7 +2845,7 @@ describe('LibraryView resilience & mobile targets', () => {
     mockedApi.libraryGetPageMetricsWindow.mockImplementation(async (_bookId, startPage, count) =>
       makeMetrics(300).slice(startPage, startPage + count),
     );
-    mockedApi.libraryGetToc.mockResolvedValueOnce([
+    mockedApi.libraryGetToc.mockResolvedValue([
       { title: '1. Tổng quan gây mê', pageIndex: 0, depth: 0, children: [] },
       {
         title: '3. Quản lý đường thở',
@@ -2858,30 +2858,70 @@ describe('LibraryView resilience & mobile targets', () => {
     ]);
 
     const scrollSpy = vi.fn();
-    const origScrollIntoView = HTMLElement.prototype.scrollIntoView;
-    HTMLElement.prototype.scrollIntoView = scrollSpy;
+    const origDesc = Object.getOwnPropertyDescriptor(HTMLElement.prototype, 'scrollIntoView');
+    Object.defineProperty(HTMLElement.prototype, 'scrollIntoView', {
+      configurable: true,
+      writable: true,
+      value: scrollSpy,
+    });
+    let nextRafId = 1;
+    const rafTimers = new Map<number, ReturnType<typeof setTimeout>>();
     const rafSpy = vi.spyOn(window, 'requestAnimationFrame').mockImplementation((cb) => {
-      cb(0);
-      return 1;
+      const id = nextRafId++;
+      const timer = setTimeout(() => {
+        rafTimers.delete(id);
+        cb(performance.now());
+      }, 0);
+      rafTimers.set(id, timer);
+      return id;
+    });
+    const cafSpy = vi.spyOn(window, 'cancelAnimationFrame').mockImplementation((id) => {
+      const timer = rafTimers.get(id);
+      if (timer !== undefined) {
+        clearTimeout(timer);
+        rafTimers.delete(id);
+      }
     });
 
     try {
+      // Kịch bản 1: Chương cấp gốc (depth=0) dù tocItems<=3 trigger Commit 2 hủy rAF Commit 1 vẫn scrollIntoView sau frame
+      await act(async () => {
+        root!.render(
+          <LibraryView
+            jumpTarget={{
+              bookId: book300.id,
+              pageIndex: 2,
+              seq: 1,
+            }}
+          />,
+        );
+      });
+      await act(async () => {
+        await new Promise((resolve) => setTimeout(resolve, 25));
+      });
+      expect(scrollSpy).toHaveBeenCalledWith({ block: 'center' });
+
+      // Kịch bản 2: Nhánh con TOC (depth=1), badge % zoom + Popover + nút Undo2 Tr. N
+      scrollSpy.mockClear();
       await act(async () => {
         root!.render(
           <LibraryView
             jumpTarget={{
               bookId: book300.id,
               pageIndex: 210,
-              seq: 1,
+              seq: 2,
             }}
           />,
         );
       });
-
+      await act(async () => {
+        await new Promise((resolve) => setTimeout(resolve, 25));
+      });
       expect(scrollSpy).toHaveBeenCalledWith({ block: 'center' });
 
       const toneBtn = container!.querySelector<HTMLButtonElement>('[data-testid="pdf-tone-toggle"]')!;
       expect(toneBtn.textContent).toContain('100%');
+      expect(toneBtn.getAttribute('aria-label')).toContain('100%');
 
       await act(async () => {
         toneBtn.click();
@@ -2893,6 +2933,7 @@ describe('LibraryView resilience & mobile targets', () => {
         preset150.click();
       });
       expect(toneBtn.textContent).toContain('150%');
+      expect(toneBtn.getAttribute('aria-label')).toContain('150%');
 
       const closePopBtn = document.querySelector<HTMLButtonElement>('dialog.pdf-display-popover button[aria-label="Đóng tùy chọn hiển thị"]')!;
       await act(async () => {
@@ -2912,8 +2953,16 @@ describe('LibraryView resilience & mobile targets', () => {
       expect(navBackBtn.querySelector('svg')).not.toBeNull();
       expect(navBackBtn.querySelector('.lucide-arrow-left')).toBeNull();
     } finally {
+      for (const timer of rafTimers.values()) {
+        clearTimeout(timer);
+      }
+      cafSpy.mockRestore();
       rafSpy.mockRestore();
-      HTMLElement.prototype.scrollIntoView = origScrollIntoView;
+      if (origDesc) {
+        Object.defineProperty(HTMLElement.prototype, 'scrollIntoView', origDesc);
+      } else {
+        delete (HTMLElement.prototype as { scrollIntoView?: unknown }).scrollIntoView;
+      }
       await act(async () => {
         root!.render(null);
       });

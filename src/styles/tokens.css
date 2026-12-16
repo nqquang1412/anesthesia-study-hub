@@ -1294,12 +1294,9 @@ dialog.cmd-dialog::backdrop {
 
 /* Full-Bleed Immersive Reader & Floating Liquid Glass Control Layer (Android Tablet / Mobile) */
 .pdf-reader[data-immersive="true"] {
-  --reader-backdrop: var(--surface-paper-bg, #FBF9F5);
+  --reader-backdrop: var(--surface-paper-recessed, #F3EFE6);
   border: 0;
   border-radius: 0;
-}
-[data-surface-mode="uniform"] .pdf-reader[data-immersive="true"] {
-  --reader-backdrop: var(--bg-page);
 }
 .pdf-reader[data-immersive="true"][data-reading-tone="night"] {
   --reader-backdrop: #0F1216;

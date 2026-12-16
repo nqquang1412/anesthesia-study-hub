@@ -289,7 +289,7 @@ export function PdfReaderToolbar({
       }}
       aria-haspopup="dialog"
       aria-expanded={displayOpen}
-      aria-label={`Hiển thị trang PDF: ${activeToneOption.label}. Bấm để chọn nền và thu phóng`}
+      aria-label={`Hiển thị trang PDF: ${activeToneOption.label}, thu phóng ${Math.round(scalePermille / 10)}%. Bấm để chọn nền và thu phóng`}
       title={`Hiển thị (${activeToneOption.label})`}
       className="pdf-hud-pill inline-flex min-h-12 min-w-12 items-center justify-center gap-1.5 rounded-xl px-2.5 text-xs font-medium md:min-h-9 md:min-w-0"
       style={{
