@@ -146,10 +146,11 @@ export function AppShell({
   const font = readingFontChoice(serifReading);
   const [railPreference, setRailPreference] = useState<'open' | 'closed' | null>(null);
   // Xoay ngang không làm mất chế độ tập trung của phiên trên Android.
-  const focus = hideMobileChrome && !desktopHost();
-  const desktop = !focus && (desktopHost() || width >= 768);
+  const touchHost = !desktopHost();
+  const focus = hideMobileChrome && touchHost;
+  const desktop = !focus && (!touchHost || width >= 768);
   const tabletPortraitNav = !desktop && width >= 600 && width < 768;
-  const touchTabletLandscape = desktop && !desktopHost();
+  const touchTabletLandscape = desktop && touchHost;
   const [showMore, setShowMore] = useState(false);
   const canOpenMore = !desktop && !tabletPortraitNav && !hideMobileChrome && !commandPaletteLocked;
   const moreDialog = useModal(showMore && canOpenMore);
@@ -203,6 +204,7 @@ export function AppShell({
   return (
     <div
       data-desktop={desktop || undefined}
+      data-android-touch={touchHost || undefined}
       data-study-focus={focus || undefined}
       data-theme={theme}
       data-surface-mode={surfaceMode}

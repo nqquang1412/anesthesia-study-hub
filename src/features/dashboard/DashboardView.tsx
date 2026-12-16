@@ -352,8 +352,8 @@ export function DashboardView({
                 data-testid="dashboard-quick-study"
                 aria-label="Phiên nhanh 5 đến 10 phút"
               >
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <div className="flex min-w-0 flex-col gap-0.5">
+                <div className="dash-addon-row">
+                  <div className="dash-addon-info flex min-w-0 flex-col gap-0.5">
                     <span className="text-xs font-semibold" style={{ color: 'var(--text-secondary)' }}>
                       Phiên nhanh
                     </span>
@@ -465,8 +465,8 @@ export function DashboardView({
                     data-testid="dashboard-osce-card"
                     aria-label="OSCE và Trạm thực hành"
                   >
-                    <div className="flex flex-wrap items-center justify-between gap-2">
-                      <div className="flex min-w-0 flex-1 flex-col gap-0.5">
+                    <div className="dash-addon-row">
+                      <div className="dash-addon-info flex min-w-0 flex-col gap-0.5">
                         <h2 className="panel-title text-xs">
                           <GitBranch size={15} aria-hidden="true" /> OSCE &amp; Trạm thực hành
                         </h2>

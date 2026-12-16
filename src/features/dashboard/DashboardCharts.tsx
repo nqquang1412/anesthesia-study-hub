@@ -431,16 +431,24 @@ export function FsrsForecastChart({ buckets, overdueCount }: FsrsForecastChartPr
   const total = buckets.reduce((sum, b) => sum + b.totalDue, 0);
   return (
     <div className="dash-forecast">
-      <div className="panel-head">
-        <h3 className="panel-title">Dự báo FSRS 7 ngày</h3>
-        <span className="panel-sub">{buckets.length ? `${formatIntVi(total)} mục` : 'Chưa có dữ liệu dự báo'}</span>
+      <div className="panel-head dash-forecast-head">
+        <div className="dash-forecast-meta">
+          <h3 className="panel-title">Dự báo FSRS 7 ngày</h3>
+          <span className="panel-sub">
+            {buckets.length ? `${formatIntVi(total)} mục` : 'Chưa có dữ liệu dự báo'}
+            {draft === null && goal !== null ? ` · Mục tiêu ${formatIntVi(goal)} mục/ngày` : ''}
+          </span>
+        </div>
         {draft === null && (
-          <button className="secondary-btn" type="button" onClick={() => setDraft(goal?.toString() ?? '')}>
+          <button
+            className="secondary-btn dash-goal-btn"
+            type="button"
+            onClick={() => setDraft(goal?.toString() ?? '')}
+          >
             {goal === null ? 'Đặt mục tiêu' : 'Sửa mục tiêu'}
           </button>
         )}
       </div>
-      {draft === null && goal !== null && <p className="panel-sub">Mục tiêu {formatIntVi(goal)} mục/ngày</p>}
       {draft !== null && (
         <form className="forecast-goal" onSubmit={(event) => {
           event.preventDefault();
@@ -467,7 +475,7 @@ export function FsrsForecastChart({ buckets, overdueCount }: FsrsForecastChartPr
           return (
             <div key={b.dateYmd} className="forecast-col" data-over={goal !== null && b.totalDue > goal || undefined} role="img" aria-label={detail} title={detail}>
               <strong>{formatIntVi(b.totalDue)}</strong>
-              <div className="forecast-bar" data-empty={b.totalDue === 0 || undefined} style={{ height: `${(b.totalDue / max) * 64}px` }}>
+              <div className="forecast-bar" data-empty={b.totalDue === 0 || undefined} style={{ height: `${(b.totalDue / max) * 56}px` }}>
                 <span style={{ flex: b.flashcardDue, background: 'var(--monitor-spo2)' }} />
                 <span style={{ flex: b.qbankDue, background: 'var(--monitor-capno)' }} />
               </div>

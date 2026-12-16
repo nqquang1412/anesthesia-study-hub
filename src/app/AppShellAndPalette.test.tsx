@@ -531,6 +531,77 @@ describe('AppShell', () => {
     }
   });
 
+  it('giữ data-android-touch và vùng safe-area ở Android Ngang nhưng không tác động Windows Desktop', async () => {
+    const loadBuiltin = (name: string) => import(/* @vite-ignore */ `node:${name}`);
+    const fsMod = await loadBuiltin('fs');
+    const pathMod = await loadBuiltin('path');
+    const cwd = (globalThis as unknown as { process?: { cwd: () => string } }).process?.cwd() ?? '.';
+    const tokensCss: string = fsMod.readFileSync(pathMod.resolve(cwd, 'src/styles/tokens.css'), 'utf8');
+
+    expect(tokensCss).toContain('.ash-shell[data-desktop][data-android-touch]');
+    expect(tokensCss).toMatch(/\.ash-shell\[data-desktop\]\[data-android-touch\]\s*\{[\s\S]*grid-template-rows:\s*calc\(48px \+ var\(--safe-head\)\) minmax\(0, 1fr\) var\(--safe-foot\)/);
+    expect(tokensCss).toMatch(/\.ash-shell\[data-desktop\]\[data-android-touch\] \.sidebar\s*\{[\s\S]*padding-top:\s*calc\(var\(--safe-head\) \+ 12px\);[\s\S]*padding-bottom:\s*calc\(var\(--safe-foot\) \+ 12px\);/);
+
+    const oldWidth = window.innerWidth;
+    const oldPlatform = Object.getOwnPropertyDescriptor(navigator, 'platform');
+    const ua = vi.spyOn(navigator, 'userAgent', 'get');
+    const resize = (w: number) => act(async () => {
+      Object.defineProperty(window, 'innerWidth', { configurable: true, value: w, writable: true });
+      window.dispatchEvent(new Event('resize'));
+    });
+
+    try {
+      ua.mockReturnValue('Mozilla/5.0 (Linux; Android 15; NP05J) AppleWebKit/537.36');
+      await resize(668);
+      await act(async () => {
+        root!.render(
+          <AppShell activeSection="dashboard" onSelectSection={vi.fn()} theme="dark" onToggleTheme={vi.fn()}
+            serifReading={false} onToggleSerif={vi.fn()} onOpenCommandPalette={vi.fn()} breadcrumbTitle="Tổng quan">
+            <div>Nội dung</div>
+          </AppShell>,
+        );
+      });
+      const shell = container!.querySelector('.ash-shell') as HTMLElement;
+      expect(shell.dataset.androidTouch).toBe('true');
+      expect(shell.dataset.desktop).toBeUndefined();
+
+      await resize(1067);
+      expect(shell.dataset.androidTouch).toBe('true');
+      expect(shell.dataset.desktop).toBe('true');
+
+      await act(async () => {
+        root!.render(
+          <AppShell activeSection="flashcards" onSelectSection={vi.fn()} theme="dark" onToggleTheme={vi.fn()}
+            serifReading={false} onToggleSerif={vi.fn()} hideMobileChrome={true} onOpenCommandPalette={vi.fn()} breadcrumbTitle="Thẻ ghi nhớ">
+            <div>Ôn tập trung</div>
+          </AppShell>,
+        );
+      });
+      expect(shell.dataset.androidTouch).toBe('true');
+      expect(shell.dataset.studyFocus).toBe('true');
+      expect(shell.dataset.desktop).toBeUndefined();
+
+      ua.mockReturnValue('Mozilla/5.0 (Windows NT 10.0; Win64; x64)');
+      Object.defineProperty(navigator, 'platform', { configurable: true, value: 'Win32' });
+      await resize(1280);
+      await act(async () => {
+        root!.render(
+          <AppShell activeSection="dashboard" onSelectSection={vi.fn()} theme="dark" onToggleTheme={vi.fn()}
+            serifReading={false} onToggleSerif={vi.fn()} onOpenCommandPalette={vi.fn()} breadcrumbTitle="Tổng quan">
+            <div>Windows</div>
+          </AppShell>,
+        );
+      });
+      expect(shell.dataset.desktop).toBe('true');
+      expect(shell.dataset.androidTouch).toBeUndefined();
+    } finally {
+      if (oldPlatform) Object.defineProperty(navigator, 'platform', oldPlatform);
+      else Reflect.deleteProperty(navigator, 'platform');
+      Object.defineProperty(window, 'innerWidth', { configurable: true, value: oldWidth, writable: true });
+      ua.mockRestore();
+    }
+  });
+
   it('auto_collapses_sidebar_during_split_view_and_restores_prior_state', async () => {
     await act(async () => {
       root!.render(
