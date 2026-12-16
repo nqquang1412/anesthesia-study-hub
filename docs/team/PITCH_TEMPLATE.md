@@ -1,40 +1,37 @@
-# Mẫu Phiếu Đề xuất Tính năng (`PITCH_TEMPLATE.md`)
+# Viết phiếu để chủ dự án quyết định ngay trên GitHub
 
-Tài liệu chuẩn hóa khuôn mẫu để **AI PO** và **Tech Lead** trình ý tưởng cho **Chủ dự án (PO)** duyệt nhanh tại **Cổng 1** theo [`TEAM_CHARTER.md`](./TEAM_CHARTER.md) và [`USER_CONTEXT.md`](./USER_CONTEXT.md).
+AI PO đọc [hồ sơ người học](./USER_CONTEXT.md), [giới hạn sản phẩm](../PRODUCT.md), [quyết định cũ](../DECISIONS.md), Issue và mã liên quan. UX xác nhận luồng hiện tại. Tech Lead ước lượng và phân loại [hai cổng](./TEAM_CHARTER.md). Chọn tối đa ba ý nổi bật, mỗi ý một [Issue quyết định](../../.github/ISSUE_TEMPLATE/decision.yml), tối đa 20 dòng nội dung khi tạo bằng API.
 
----
+Xếp trước những ý giúp khép vòng **QBank → PDF → thẻ nhớ → ôn lại**, có bằng chứng cụ thể, có thể thử trên Astra dọc và ngang, ít rủi ro và dễ hoàn tác. Nêu rõ giả thuyết. Không hứa mức cải thiện chưa đo. Tìm cả phiếu hoãn, loại và việc đã gộp để tránh lặp.
 
-## 1. Quy tắc Soạn & Trình Pitch
-
-- **Số lượng & Độ dài:** Mỗi đợt brainstorm trình tối đa **`3–5` Pitch** trực tiếp trong chat; mỗi Pitch dài **`<= 20` dòng** để PO đọc nhanh và chốt ngay.
-- **Kỷ luật Cổng 1:** **Không** tạo GitHub Issue triển khai, **không** tách nhánh và **không** viết code khi PO chưa duyệt Pitch.
-- **Chuyển tiếp sau khi duyệt:** Chỉ Pitch được PO chọn **`Duyệt làm ngay`** (hoặc chốt **`Thu gọn phạm vi`**) mới mở thành GitHub Issue theo [`.github/ISSUE_TEMPLATE/feature_spec.yml`](../../.github/ISSUE_TEMPLATE/feature_spec.yml).
-- **Lưu vết ý bị Hoãn/Loại:** Ghi `1` dòng lý do vào [`USER_CONTEXT.md §4`](./USER_CONTEXT.md#4-nhật-ký-ý-tưởng-đã-hoãn--loại-tránh-đề-xuất-trùng) để các phiên sau không đề xuất trùng.
-
----
-
-## 2. Bảng Tự chấm Ưu tiên *(AI PO + Tech Lead lọc trước khi trình)*
-
-| Tiêu chí lọc | Câu hỏi tự kiểm trước khi đưa lên PO |
-| :--- | :--- |
-| **1. Độ khớp kim chỉ nam (`#1`)** | Ý tưởng đóng góp trực tiếp thế nào vào **Vòng lặp ghi nhớ sâu** (`QBank ↔ PDF ↔ Flashcard ↔ OSCE`)? |
-| **2. Tác động `Android-first`** | Có cải thiện rõ trải nghiệm học trên điện thoại (`390–412 dp`, phiên ngắn `5–10` phút) hoặc luồng nhập/đồng bộ Windows → Android không? |
-| **3. Rủi ro & Cổng 2** | Có chạm `SQLite Schema v1`, định dạng Sync, nội dung y khoa `R1`, `non-CDS` hay bất biến Windows/Android không? |
-| **4. Quy mô & Khả năng hoàn tác** | Có thể chia gọn thành `1–3` PR độc lập, có unit/UI test rõ ràng và hoàn tác an toàn không? |
-
----
-
-## 3. Khuôn mẫu Pitch 1 Trang *(Copy dùng trực tiếp khi trình trong chat)*
+## Mẫu dùng qua API hoặc khi tạo thủ công
 
 ```markdown
-### Pitch #<N>: <Tên ngắn gọn> — [Tác động cao / Làm nhanh | Đầu tư vừa | Đầu tư lớn]
+[Chờ duyệt] [Ý tưởng] v1 · <kết quả người học nhận được>
 
-- **Trụ cột & Nỗi đau giải quyết:** Trụ cột <1/2/3/4> (`USER_CONTEXT.md`) — <1 câu nêu rõ vấn đề thực tế khi học GMHS>.
-- **Trải nghiệm Trước → Sau:** Trước: <người học gặp vướng gì>. Sau: <bấm gì, thấy gì, học sâu hơn ở điểm nào>.
-- **Ngoài phạm vi (`Out of scope`):** <Những phần cố ý không làm trong đợt này để giữ gọn>.
-- **Đánh giá Tech Lead:** Nền tảng: <Android / Windows / Cả hai> · Quy mô: <1 PR | 2–3 PR> · Phân loại: <PR thường | Cần PO duyệt Cổng 2 (nêu rõ lý do)> · Rủi ro & giảm thiểu: <1 câu ngắn>.
-- **Tiêu chí PO tự kiểm chứng (`Acceptance Criteria`):**
-  - [ ] <Điều kiện đo kiểm 1 trên Android / Windows>
-  - [ ] <Điều kiện đo kiểm 2 (giữ Schema v1 / offline / Telex-VNI / vùng chạm >= 48 dp)>
-- **Quyết định PO:** [ ] Duyệt làm ngay  |  [ ] Thu gọn phạm vi  |  [ ] Hoãn  |  [ ] Loại (Lý do 1 dòng: ...)
+**Đề nghị** <chọn gì, vì sao đáng làm bây giờ>.
+**Hiện tại** <tình huống và liên kết đến bằng chứng>.
+**Sau thay đổi** <thao tác và kết quả trên thiết bị>.
+**Phương án nhỏ hơn** <đánh đổi>.
+**Giới hạn** <loại trừ> · <1–3 PR> · <Cổng 2 và lý do> · <hoàn tác>.
+**Đội tự kiểm** <tiêu chí quan sát được> và <ca lỗi>.
+**Quyết định** Bình luận /duyet v1, /sua v1 <ý muốn sửa>, /hoan v1 hoặc /loai v1.
 ```
+
+Dùng dòng đầu làm tiêu đề. Khi xin ngoại lệ, đổi `[Ý tưởng]` thành `[Ngoại lệ]` và thay `/duyet` bằng `/chap-thuan`. Ghi hành động cụ thể, rủi ro, phương án giữ nguyên hiện trạng, cách phục hồi và liên kết phiếu gốc. Khi xin phát hành, ghi cả SHA và phiên bản. Chỉ dùng tiền tố `[Chờ duyệt]` khi thật sự cần quyết định.
+
+## Ví dụ giả định · Ghi chú PDF chưa thành thẻ
+
+**Đề nghị** Thêm bộ lọc “Chưa có thẻ” cho sách đang mở để chọn nhanh một đoạn cần ôn.
+
+**Hiện tại** [Thanh bên](../../src/features/library/LibrarySidebar.tsx) đã hiện số thẻ theo đoạn. Người học vẫn phải dò toàn bộ danh sách.
+
+**Sau thay đổi** Chạm bộ lọc, tạo Cloze như hiện tại. Sau khi lưu thành công, đoạn vừa xử lý rời danh sách đã lọc. Hủy thì giữ nguyên.
+
+**Phương án nhỏ hơn** Chỉ hiện số đoạn chưa có thẻ. Vẫn phải cuộn tìm.
+
+**Giới hạn** Một PR giao diện, không đổi lưu trữ hay FSRS. Hoàn tác bằng revert PR. Xét lại Cổng 2 nếu cần thay dữ liệu.
+
+**Đội tự kiểm** Xoay Astra vẫn giữ bộ lọc. Khi [truy vấn số thẻ](../../src/features/library/LibraryView.tsx) lỗi, báo chưa xác định, không coi mọi đoạn là chưa có thẻ.
+
+**Quyết định** Bình luận `/duyet v1`, `/sua v1 <ý muốn sửa>`, `/hoan v1` hoặc `/loai v1`.

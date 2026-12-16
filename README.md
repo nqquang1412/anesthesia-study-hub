@@ -12,6 +12,8 @@
 
 Chỉ dùng `nqquanggmhs-boop/anesthesia-study-hub-rs-dots`. Trước khi ghi, kiểm tra `git remote -v` và đích của PR. Nếu không đúng kho này, dừng lại. Các liên kết phát hành và hồ sơ cũ chỉ dùng để đối chiếu.
 
+**Chủ dự án** mở [các quyết định đang chờ](https://github.com/nqquanggmhs-boop/anesthesia-study-hub-rs-dots/issues?q=is%3Aissue%20is%3Aopen%20in%3Atitle%20%22Ch%E1%BB%9D%20duy%E1%BB%87t%22) và trả lời trực tiếp trên từng phiếu theo [hiến chương](./docs/team/TEAM_CHARTER.md). **Đội AI** dùng [hướng dẫn phối hợp](./docs/team/OPERATIONS.md) để theo dõi quyết định, lập milestone và kiểm thử. Ý tưởng tính năng cần được duyệt trước khi mở việc triển khai.
+
 1. Mở Issue mô tả vấn đề, cách tái hiện và điều kiện đạt. Tách một nhánh từ `main` của kho này cho mỗi thay đổi có thể kiểm tra và hoàn tác riêng.
 2. Tạo PR theo [mẫu](./.github/PULL_REQUEST_TEMPLATE.md), liên kết Issue và ghi rõ kết quả kiểm tra trên commit mới nhất. Tách kết quả chạy trên cloud khỏi kết quả trên thiết bị thật.
 3. Với thay đổi thông thường, trưởng nhóm được gộp PR vào `main` của Dots khi CI đạt, đã có đánh giá độc lập và trưởng nhóm đã duyệt đúng SHA cuối. Không tự duyệt PR của mình. Nếu HEAD đổi, kiểm tra và duyệt lại.

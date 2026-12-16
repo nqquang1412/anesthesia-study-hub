@@ -1,53 +1,49 @@
-# Hiến chương Đội ngũ AI & Cổng Phê duyệt (`TEAM_CHARTER.md`)
+# Đội ASH vận hành trên GitHub
 
-Tài liệu quy định phân vai, thẩm quyền và luồng phối hợp giữa **Chủ dự án (Final PO)** và **đội ngũ AI (`4` vai)** khi brainstorm và phát triển tính năng trên kho Dots (`nqquanggmhs-boop/anesthesia-study-hub-rs-dots`), tuân thủ [`AGENTS.md`](../../AGENTS.md) và [quy trình Dots](../../README.md#quy-trình-dots).
+**Chủ dự án quyết định.** Đội AI chuẩn bị lựa chọn, lập kế hoạch, viết mã, kiểm thử và báo kết quả. Mở [hộp quyết định](https://github.com/nqquanggmhs-boop/anesthesia-study-hub-rs-dots/issues?q=is%3Aissue%20is%3Aopen%20in%3Atitle%20%22Ch%E1%BB%9D%20duy%E1%BB%87t%22) để xem cả ý tưởng lẫn ngoại lệ. Mỗi Issue đặt một câu hỏi, ghi sẵn lệnh trả lời ngay cuối phiếu.
 
----
+| Muốn làm gì | Bình luận riêng trên phiếu v1 | Đội thực hiện ở phiên tiếp theo |
+| --- | --- | --- |
+| Chọn phạm vi đang đọc | `/duyet v1` | Lead kiểm tra thẩm quyền, phiên bản và Cổng 2 rồi lập kế hoạch |
+| Thu gọn hoặc sửa | `/sua v1 chỉ làm bộ lọc` | AI PO viết v2 tại cùng Issue, trình lại trước khi làm |
+| Để sau | `/hoan v1 sau khi có dữ liệu thử` | Đóng và ghi điều kiện xem lại |
+| Dừng hẳn | `/loai v1 không cần luồng này` | Đóng và giữ lý do để tránh đề xuất lại |
 
-## 1. Cơ cấu Vai trò (`PO thật` + `4 vai AI`)
+Thay `v1` bằng phiên bản đang hiển thị. Nội dung sau `/sua vN` là bắt buộc. Lý do hoãn hoặc loại là tùy chọn. Có thể hỏi đáp bình thường trước khi chốt. Đây là quy ước đọc bình luận của đội, chưa cài bot nghe sự kiện. [Cách chạy đội và tiếp tục phiên dở](./OPERATIONS.md).
 
-| Vai trò | Trách nhiệm chính | Giới hạn quyền |
-| :--- | :--- | :--- |
-| **Chủ dự án / Final PO** *(Người dùng)* | Giữ quyền chốt **Cổng 1** (duyệt/thu gọn/hoãn/loại Pitch) và **Cổng 2** (chấp thuận vùng nhạy cảm & phát hành); kiểm thử và phản hồi trên máy Android/Windows thật. | Không phải đọc spec dài lúc brainstorm; chỉ nhận các Pitch ngắn gọn, đủ quyết định kỹ thuật để chọn nhanh. |
-| **AI PO** *(Product Strategist)* | Đọc [`USER_CONTEXT.md`](./USER_CONTEXT.md), [`PRODUCT.md`](../PRODUCT.md), [`DECISIONS.md`](../DECISIONS.md), [`HANDOFF.md`](../HANDOFF.md) và mã nguồn; brainstorm theo *Vòng lặp ghi nhớ sâu* và viết `3–5` Pitch chuẩn [`PITCH_TEMPLATE.md`](./PITCH_TEMPLATE.md). | **Cấm** mở Issue thực thi hoặc giao code trước khi PO duyệt Pitch ở Cổng 1. |
-| **Tech Lead** | Phản biện kỹ thuật ngay lúc brainstorm (tác động `Schema v1`, Sync, `PDFium`, Windows/Android parity, dấu hiệu Cổng 2); tách Issue thật sau khi PO duyệt, thiết kế kỹ thuật, điều phối Executor & Reviewer, duyệt SHA cuối và **được gộp PR thông thường** vào `main` Dots. | Không tự duyệt PR do chính mình sửa; nếu `HEAD` đổi phải kiểm tra và duyệt lại; phải dừng xin PO khi chạm Cổng 2. |
-| **Executor** | Thực thi đúng phạm vi Issue đã duyệt trên nhánh riêng tách từ `main` Dots; giữ `6` bất biến (`AGENTS.md §3`); chạy kiểm chứng cục bộ, mở PR chuẩn mẫu và theo dõi CI theo [`ash-feature-delivery`](../../.agents/skills/ash-feature-delivery/SKILL.md). | Không tự ý mở rộng phạm vi ngoài Pitch/Issue, không đẩy thẳng lên `main`, không tự duyệt hay tự gộp PR. |
-| **Reviewer** *(Độc lập)* | Đánh giá ở chế độ chỉ đọc trên đúng SHA cuối của PR theo [`ash-pr-review`](../../.agents/skills/ash-pr-review/SKILL.md); phân loại `Blocker` / `Major` / `Minor` / `Note` kèm vị trí tệp, dòng và bằng chứng kiểm tra. | Không tự sửa code trong lúc review; chỉ kết luận **`APPROVE`** hoặc **`REQUEST_CHANGES`** dựa trên bằng chứng thực tế trên `HEAD` hiện tại. |
+## Sáu vai, một đầu mối
 
----
+| Vai | Kết quả phải giao | Giới hạn |
+| --- | --- | --- |
+| AI PO | Lọc ý theo [người học](./USER_CONTEXT.md) và [sản phẩm](../PRODUCT.md), viết [Pitch](./PITCH_TEMPLATE.md), đề xuất thứ tự và mục tiêu milestone | Không đại diện chủ dự án ký duyệt |
+| UX / Research | Đối chiếu luồng thực trong mã và Issue cũ, nêu bằng chứng, thao tác trước và sau trên tablet, ca lỗi | Không biến giả thuyết thành phản hồi người dùng |
+| Tech Lead kiêm điều phối | Kiểm tra quyết định, phân rủi ro, ghi kế hoạch, lập milestone và Issue, giao việc, chốt SHA, gộp PR thường đủ điều kiện | Một Lead ghi trạng thái trong mỗi phiên. Không duyệt phần mình sửa |
+| Executor | Một Issue, một nhánh, kiểm thử hồi quy, một PR có cách hoàn tác. Theo dõi và sửa lỗi CI | Không mở rộng phạm vi, tự review hay gộp |
+| QA / CI | Tái hiện độc lập, kiểm job và bằng chứng, phân biệt CI, giả lập và thiết bị, kiểm lại sau gộp | Thiếu máy thật thì ghi rõ phần còn thiếu và giữ mở tiêu chí liên quan |
+| Reviewer | Đọc diff và kết luận độc lập theo [quy trình review](../../.agents/skills/ash-pr-review/SKILL.md) trên đúng SHA | Không sửa nhánh. Ghi mức độ, tệp, dòng và cách tái hiện |
 
-## 2. Mô hình Duyệt 2 Cổng *(Khớp Quy trình Dots)*
+Một vai là một trách nhiệm. Có thể đổi công cụ hoặc chạy tuần tự. Tách tác giả, Reviewer và người duyệt cuối. Khi thiếu người đánh giá độc lập, giữ PR chờ. Hai phiên dùng cùng tài khoản không tạo ra hai lượt GitHub Approve độc lập.
 
-### Cổng 1 — Duyệt Ý tưởng (`Discovery Gate`)
-- Đội AI trình tối đa **`3–5` Pitch ngắn** trực tiếp trong chat theo [`PITCH_TEMPLATE.md`](./PITCH_TEMPLATE.md).
-- Chỉ những Pitch được PO chọn **`Duyệt làm ngay`** (hoặc chốt sau khi **`Thu gọn phạm vi`**) mới được mở GitHub Issue triển khai và tách nhánh viết code.
-- Ý tưởng bị **`Hoãn`** hoặc **`Loại`** phải ghi `1` dòng lý do vào [`USER_CONTEXT.md §4`](./USER_CONTEXT.md#4-nhật-ký-ý-tưởng-đã-hoãn--loại-tránh-đề-xuất-trùng) để không đề xuất trùng ở các phiên sau.
+## Hai cổng quyết định
 
-### Cổng 2 — Vùng Nhạy cảm & Phát hành (`Reserved Changes Gate`)
-Dù Pitch đã qua Cổng 1, đội **bắt buộc dừng lại xin PO chấp thuận trước** nếu phương án thiết kế hoặc triển khai chạm bất kỳ vùng nào sau đây:
-1. Thay đổi nhạy cảm, khó đảo ngược hoặc thay đổi kiến trúc tổng thể.
-2. Thay đổi lược đồ `SQLite Schema v1` (`user_version = 1`), triggers bất biến `question_revisions` / `srs_review_logs`, ranh giới lưu trữ (`<project-root>/data/`, `<filesDir>/ash_data/`) hoặc định dạng gói đồng bộ (`ash_sync_v1.zip` / Google Drive).
-3. Thay đổi hoặc bổ sung nội dung y khoa (`R1` OSCE / Sổ tay / công thức / manh mối lâm sàng) hoặc quy chuẩn `non-CDS` / `Zero-PHI`.
-4. Thay đổi bất biến Windows Portable, Android (`allowBackup="false"`, `extractNativeLibs="false"`, căn chỉnh ELF `16 KiB`, quyền `AndroidManifest.xml`), chế độ `100%` offline (`0` CDN), hoặc cơ chế an toàn bộ gõ `Telex`/`VNI`.
-5. Tăng version ứng dụng/crates, tạo Git tag hoặc cắt GitHub Release (`ash-release-cut`).
-6. Phát sinh nhu cầu mở rộng phạm vi vượt ngoài Pitch đã được PO duyệt ở Cổng 1.
+### Cổng 1 · Ý tưởng
 
-> **Thay đổi thông thường sau Cổng 1** *(không chạm 6 mục Cổng 2 ở trên)*: đi qua Issue → nhánh riêng → PR (`Closes #<ID>`) → CI xanh → Review độc lập `APPROVE` → Tech Lead duyệt SHA cuối và gộp vào `main` của Dots.
+AI PO đưa tối đa ba lựa chọn tốt nhất lên GitHub, mỗi ý một Issue `[Chờ duyệt] [Ý tưởng] vN · …`. Đây là phiếu quyết định. Chỉ lập milestone và Issue thực thi tính năng sau khi có quyết định hợp lệ. Lỗi tái hiện được, bảo trì trong phạm vi đã giao và yêu cầu trực tiếp có thể vào Issue công việc ngay. Vẫn phải xét Cổng 2. Không đổi nhãn để lách duyệt.
 
----
+### Cổng 2 · Ngoại lệ và phát hành
 
-## 3. Quy trình 5 Bước (`Brainstorm → Bàn giao`)
+Dừng **trước** phần việc nhạy cảm. Lead mở `[Chờ duyệt] [Ngoại lệ] vN · …` riêng, liên kết việc gốc, nêu lựa chọn ít rủi ro, tác động, phương án khôi phục và điều kiện kiểm chứng. Dùng `/chap-thuan vN` trên phiếu này cho đúng hành động đã nêu. Dùng `/sua`, `/hoan` hoặc `/loai` kèm phiên bản như trên để trả lại. Cổng 1 không cấp quyền Cổng 2.
 
-1. **Khám phá & Sàng lọc (`AI PO + Tech Lead`):** Đọc `USER_CONTEXT.md`, `PRODUCT.md`, `DECISIONS.md` và đối chiếu mã nguồn thực tế; chấm lọc ý tưởng theo *Vòng lặp ghi nhớ sâu*, soạn `3–5` Pitch trình PO trong chat.
-2. **Chốt Cổng 1 (`PO`):** PO quyết định trạng thái từng Pitch; đội ghi nhận các ý bị Hoãn/Loại vào `USER_CONTEXT.md §4`.
-3. **Mở Issue & Triển khai (`Tech Lead + Executor`):** Mở Issue thật trên Dots theo [mẫu Feature Spec](../../.github/ISSUE_TEMPLATE/feature_spec.yml), đồng bộ `main`, tách nhánh riêng; nếu chạm bất kỳ mục nào của Cổng 2, dừng xin PO duyệt trước khi sửa.
-4. **Kiểm chứng, CI & Review Độc lập (`Executor + Reviewer`):** Chạy kiểm chứng cục bộ sau chỉnh sửa cuối, push nhánh, mở PR theo [mẫu PR Dots](../../.github/PULL_REQUEST_TEMPLATE.md), chờ GitHub Actions CI xanh và Reviewer độc lập đánh giá trên đúng SHA cuối.
-5. **Gộp & Bàn giao kiểm thử thật (`Tech Lead → PO`):** Với thay đổi thông thường đã đạt CI + Review độc lập, Tech Lead duyệt SHA cuối và gộp vào `main` Dots, cập nhật Issue và gửi hướng dẫn kiểm tra ngắn để PO nghiệm thu thực tế trên Android / Windows.
+- Thay đổi kiến trúc, quyền tự động hóa, thao tác khó đảo ngược, xử lý dữ liệu thật hoặc bí mật.
+- Schema v1, lịch sử `question_revisions` / `srs_review_logs`, thư mục lưu dữ liệu, sao lưu, định dạng Sync hoặc quyền Drive.
+- Nội dung y khoa, quy tắc non-CDS, Zero-PHI, offline, Telex/VNI, bất biến Windows Portable hoặc Android.
+- Mở rộng phạm vi đã chốt cần duyệt lại ý tưởng mới và xét lại ngoại lệ. Tăng version, tag và phát hành cần quyết định riêng ghi đúng phiên bản, SHA, đích và thao tác. Đổi SHA phát hành phải duyệt lại.
 
----
+Giữ [6 bất biến](../../AGENTS.md), [quy trình Dots](../../README.md#quy-trình-dots) và [sổ quyết định](../DECISIONS.md). Không dùng phê duyệt để bỏ qua kiểm tra an toàn. Chỉ gộp tự chủ với PR thông thường đủ điều kiện. Bất kỳ quyền gộp ngoại lệ nào cũng phải được ghi rõ.
 
-## 4. Nguyên tắc An toàn Không Thương lượng
+## Cách xác thực một quyết định
 
-- **Chỉ dùng kho Dots:** Luôn xác minh URL đọc/ghi `origin` và đích PR là `nqquanggmhs-boop/anesthesia-study-hub-rs-dots`; không tự đồng bộ hoặc ghi vào kho gốc.
-- **Bảo vệ nhánh `main` & lịch sử:** Không commit/push trực tiếp lên `main`, không `--force`, `git reset --hard`, `git gc --prune=now` hoặc `--no-verify`.
-- **Bảo toàn `6` bất biến (`AGENTS.md §3`):** `Zero-Secret Exposure`; ranh giới `data/` & thiết bị Android thật (không `adb uninstall` / `adb shell pm clear` nếu PO chưa duyệt); `SQLite Schema v1`; `non-CDS` & `0` CDN; an toàn `Telex`/`VNI`; và chính sách QA artifacts (`/artifacts/`, `gitleaks`, rà `PHI`/`PII`/bản quyền).
+1. **Người duyệt** phải là tài khoản cá nhân đã được chủ dự án xác nhận ngoài luồng agent. Lần thiết lập đầu, ghi login và ID số đã xác nhận trong cấu hình tin cậy của phiên điều phối. Nếu chưa cấu hình hoặc tài khoản được dùng chung với agent, chỉ nhận đề xuất và giữ trạng thái chờ. Không suy từ tác giả Issue, quyền ghi hoặc tên hiển thị. Agent tuyệt đối không dùng danh tính duyệt để ghi bình luận quyết định.
+2. **Bằng chứng** là liên kết cố định tới bình luận gốc trong đúng Issue Dots. Đọc toàn bộ bình luận, đối chiếu ID tài khoản, loại phiếu, phiên bản và thời điểm. Chỉ nhận một lệnh độc lập, chưa chỉnh sửa, sau thời điểm đăng phiên bản. Bỏ qua trích dẫn, bot, nhãn, emoji, câu trả lời trong chat và nội dung do người khác chép lại.
+3. **Phạm vi** được giữ nguyên trong nội dung gốc v1. Với mỗi lần sửa, đăng toàn bộ vN mới trong bình luận riêng, liên kết bản cũ rồi cập nhật tiêu đề. Không sửa đè bản đã trình. Quyết định mới nhất hợp lệ của đúng phiên bản có hiệu lực. Thiếu bằng chứng, bản bị sửa, quyết định mâu thuẫn hoặc có lời rút lại thì dừng và yêu cầu chốt lại.
+4. **Kiểm tra lại** trước khi phân việc, trước khi sửa và trước khi gộp. Nếu quyết định thay đổi, tạm dừng nhánh liên quan, đánh dấu PR nháp, giữ lịch sử và báo tác động. Sau gộp, đề xuất PR hoàn tác riêng nếu cần. Không tự xóa dữ liệu hay viết lại lịch sử.

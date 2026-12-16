@@ -1,0 +1,40 @@
+name: "Quyết định của chủ dự án"
+description: "AI PO trình ý tưởng hoặc Lead xin ngoại lệ. Chưa giao lập trình."
+title: "[Chờ duyệt] [Ý tưởng] v1 · "
+labels: ["question"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Mỗi phiếu xin một quyết định. Với Cổng 2, đổi [Ý tưởng] thành [Ngoại lệ] trong tiêu đề.
+        Giữ nguyên bản đã trình. Đăng bản sửa đầy đủ trong bình luận mới, tăng phiên bản ở tiêu đề.
+  - type: textarea
+    id: recommendation
+    attributes:
+      label: "Đề nghị và căn cứ"
+      description: "Nêu điều cần chốt, vì sao cần làm, liên kết mã hoặc Issue gốc. Ghi rõ giả thuyết."
+    validations:
+      required: true
+  - type: textarea
+    id: outcome
+    attributes:
+      label: "Trước và sau thay đổi"
+      description: "Người học làm gì, kết quả trên thiết bị, phương án nhỏ hơn và đánh đổi."
+    validations:
+      required: true
+  - type: textarea
+    id: limits
+    attributes:
+      label: "Giới hạn và cách kiểm chứng"
+      description: "Ngoài phạm vi, số PR, Cổng 2, rủi ro, hoàn tác, hai tiêu chí đội tự kiểm. Nếu phát hành, ghi phiên bản và SHA."
+    validations:
+      required: true
+  - type: dropdown
+    id: decision
+    attributes:
+      label: "Chủ dự án chọn một lệnh để bình luận"
+      options:
+        - "Ý tưởng · /duyet v1 · /sua v1 <ý muốn sửa> · /hoan v1 · /loai v1"
+        - "Ngoại lệ · /chap-thuan v1 · /sua v1 <ý muốn sửa> · /hoan v1 · /loai v1"
+    validations:
+      required: true

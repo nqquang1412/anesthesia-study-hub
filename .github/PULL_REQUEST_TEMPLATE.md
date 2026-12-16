@@ -1,6 +1,10 @@
 ## Liên kết Issue
 Closes #<ISSUE_ID>
 
+- Phiếu gốc và liên kết bình luận duyệt đúng phiên bản (hoặc lý do không áp dụng)
+- Milestone, khóa công việc và các phụ thuộc
+- Tiêu chí đã kiểm trên CI, giả lập và thiết bị thật (ghi riêng từng môi trường)
+
 ## Tóm tắt thay đổi
 - <!-- Mô tả ngắn gọn mục đích PR và phạm vi các tệp thay đổi -->
 

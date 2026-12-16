@@ -1,14 +1,22 @@
-name: "Đề xuất tính năng / Đặc tả (Feature Spec)"
-description: "Đề xuất tính năng mới hoặc cải tiến trải nghiệm học tập Gây mê Hồi sức"
+name: "Triển khai tính năng đã duyệt"
+description: "Tech Lead tách công việc từ một phiếu đã được chủ dự án duyệt"
 title: "[Feature]: "
 labels:
-  - "type:feature"
+  - "enhancement"
 body:
   - type: markdown
     attributes:
       value: |
         ### Nguyên tắc kiến trúc bắt buộc
         Mọi đề xuất phải bảo toàn tính chất **học tập ngoại tuyến 100%** (`0` CDN/font ngoài), giữ nguyên nguyên tắc **`non-CDS`** (không chẩn đoán/kê đơn lâm sàng), tương thích ngược **`SQLite Schema v1`** (`user_version = 1`) + tính bất biến **`question_revisions`**, và an toàn cho bộ gõ **tiếng Việt (`Telex`/`VNI`)**.
+
+  - type: textarea
+    id: approved_scope
+    attributes:
+      label: "Phiếu gốc, quyết định và phân công"
+      description: "Dán liên kết bình luận duyệt đúng phiên bản, khóa ASH-<phiếu>-<thứ tự>, milestone và việc phụ thuộc. Ghi Cổng 2 kèm liên kết nếu cần, hoặc lý do không áp dụng."
+    validations:
+      required: true
 
   - type: textarea
     id: problem_goal
@@ -57,5 +65,5 @@ body:
           required: true
         - label: "Không phá vỡ `SQLite Schema v1` (`user_version = 1`), tính bất biến `question_revisions` và ranh giới lưu trữ cục bộ (`<project-root>/data/` & `<filesDir>/ash_data/`)"
           required: true
-        - label: "Hiểu rằng tính năng mới cần PO xem xét và phê duyệt phạm vi (`status:needs-po-approval`) trước khi triển khai"
+        - label: "Đã kiểm tra quyết định Cổng 1. Nếu cần Cổng 2, chờ chấp thuận trước khi sửa phần liên quan."
           required: true
