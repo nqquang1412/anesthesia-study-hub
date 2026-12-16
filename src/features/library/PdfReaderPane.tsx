@@ -1,4 +1,4 @@
-import { X } from 'lucide-react';
+import { Undo2, X } from 'lucide-react';
 import {
   type ReactNode,
   type Ref,
@@ -42,7 +42,7 @@ import { usePdfAnnotations } from './usePdfAnnotations';
 import { usePdfBookSearch } from './usePdfBookSearch';
 import { usePdfHighlightHistory } from './usePdfHighlightHistory';
 import { usePdfReaderShortcuts } from './usePdfReaderShortcuts';
-import { usePdfViewportScroll } from './usePdfViewportScroll';
+import { type PdfFitMode, usePdfViewportScroll } from './usePdfViewportScroll';
 
 export interface PdfHighlightClozeTarget {
   highlightId?: string | null;
@@ -176,10 +176,30 @@ export function PdfReaderPane({
     getDefaultPdfReadingTone,
   );
   const readingTone = resolveEffectivePdfReadingTone(savedReadingTone, defaultReadingTone);
+  const prevPortraitBaseFitRef = useRef<'page' | 'trim'>('trim');
+  const [isPortraitWindow, setIsPortraitWindow] = useState<boolean>(
+    () => typeof window !== 'undefined' && window.innerHeight > window.innerWidth,
+  );
+  useEffect(() => {
+    if (typeof window === 'undefined') {
+      return;
+    }
+    const syncOrient = () => setIsPortraitWindow(window.innerHeight > window.innerWidth);
+    syncOrient();
+    window.addEventListener('resize', syncOrient);
+    return () => window.removeEventListener('resize', syncOrient);
+  }, []);
+  const effectiveReadOnly = readOnly ?? Boolean(evidenceRef);
+  const useEvidenceToolbar = evidenceToolbar ?? effectiveReadOnly;
+  const standalone = !compact && !effectiveReadOnly;
+  const effectiveImmersive = standalone && immersiveTouch;
+  const effectiveHudVisible = effectiveImmersive ? hudVisible : true;
+
   const [peekOriginal, setPeekOriginal] = useState<boolean>(false);
 
   useEffect(() => {
     setPeekOriginal(false);
+    prevPortraitBaseFitRef.current = 'trim';
   }, [book.id]);
 
   useEffect(() => {
@@ -273,6 +293,7 @@ export function PdfReaderPane({
     bookId: book.id,
     bookPageCount: book.pageCount,
     compact,
+    portraitAutoTrimCapable: Boolean(standalone && effectiveImmersive && isPortraitWindow),
     jumpToPage,
     jumpSeq,
     jumpOffset: matchRects ? Math.max(0, (matchRects[0]?.y ?? 0) * 1000 - 95) : undefined,
@@ -378,9 +399,6 @@ export function PdfReaderPane({
     history.resetHistoryForBook();
   };
 
-  const effectiveReadOnly = readOnly ?? Boolean(evidenceRef);
-  const useEvidenceToolbar = evidenceToolbar ?? effectiveReadOnly;
-  const standalone = !compact && !effectiveReadOnly;
   const searchToggleRef = useRef<HTMLButtonElement>(null);
   const searchingBook = useRef<string | null>(null);
   const draftOpenRef = useRef<boolean>(false);
@@ -502,24 +520,36 @@ export function PdfReaderPane({
       const relativePoint = rect
         ? { x: clientPoint.x - rect.left, y: clientPoint.y - rect.top }
         : undefined;
+      if (viewport.isPortraitTouch) {
+        if (viewport.fitMode === 'col-left' || viewport.fitMode === 'col-right') {
+          viewport.applyFitMode(prevPortraitBaseFitRef.current, relativePoint);
+        } else {
+          prevPortraitBaseFitRef.current = viewport.fitMode === 'page' ? 'page' : 'trim';
+          const effectiveW = rect && rect.width > 0 ? rect.width : container?.clientWidth || window.innerWidth || 600;
+          const tapX = relativePoint?.x ?? effectiveW * 0.25;
+          viewport.applyFitMode(tapX >= effectiveW / 2 ? 'col-right' : 'col-left', relativePoint);
+        }
+        onPageDoubleTapRef.current?.();
+        return;
+      }
       const targetScale = viewport.scalePermilleRef.current > 1100 ? 1000 : 1500;
       viewport.changeScale(targetScale, true, relativePoint);
       onPageDoubleTapRef.current?.();
     },
-    [viewport.changeScale, viewport.scalePermilleRef],
+    [viewport.applyFitMode, viewport.changeScale, viewport.fitMode, viewport.isPortraitTouch, viewport.scalePermilleRef],
   );
   const activeChapterTitle = useMemo(
     () => (standalone ? resolveActiveTocTitle(tocItems, viewport.visiblePage) : null),
     [standalone, tocItems, viewport.visiblePage],
   );
-  const effectiveImmersive = standalone && immersiveTouch;
-  const effectiveHudVisible = effectiveImmersive ? hudVisible : true;
 
   return (
     <section
       aria-label={`Trình đọc PDF: ${book.title}`}
       data-evidence={useEvidenceToolbar || undefined}
       data-scale-permille={viewport.scalePermille}
+      data-fit-mode={viewport.fitMode}
+      data-portrait-compact={viewport.isPortraitTouch ? 'true' : undefined}
       data-reading-tone={readingTone}
       data-peek-original={peekOriginal ? 'true' : undefined}
       data-immersive={effectiveImmersive ? 'true' : undefined}
@@ -562,6 +592,9 @@ export function PdfReaderPane({
       <PdfReaderToolbar
         readOnly={useEvidenceToolbar}
         standalone={standalone}
+        portraitCompact={viewport.isPortraitTouch}
+        fitMode={viewport.fitMode}
+        onApplyFitMode={(mode: Exclude<PdfFitMode, 'manual'>) => viewport.applyFitMode(mode)}
         bookTitle={book.title}
         activeChapterTitle={activeChapterTitle}
         hudVisible={effectiveHudVisible}
@@ -644,7 +677,12 @@ export function PdfReaderPane({
         tabIndex={0}
         onScroll={viewport.handleScroll}
         className="ash-paper-surface min-h-0 flex-1 overflow-auto p-3 md:p-4"
-        style={{ backgroundColor: 'var(--bg-recessed)', touchAction: 'pan-x pan-y', overflowAnchor: 'none', outlineOffset: '-3px' }}
+        style={{
+          backgroundColor: 'var(--bg-recessed)',
+          touchAction: viewport.fitMode === 'trim' ? 'pan-y' : 'pan-x pan-y',
+          overflowAnchor: 'none',
+          outlineOffset: '-3px',
+        }}
       >
         <div
           className="mx-auto flex flex-col items-center gap-4"
@@ -713,7 +751,58 @@ export function PdfReaderPane({
       </div>
 
       {standalone && (
-        <PdfBottomScrubber
+        <>
+          {viewport.isPortraitTouch && viewport.navBackStack.length > 0 && (
+            <button
+              type="button"
+              data-testid="pdf-nav-back-btn"
+              data-hud-hidden={(effectiveImmersive && !effectiveHudVisible) || undefined}
+              aria-hidden={(effectiveImmersive && !effectiveHudVisible) || undefined}
+              inert={effectiveImmersive && !effectiveHudVisible ? true : undefined}
+              onClick={viewport.handleNavBack}
+              aria-label={`Quay lại trang ${viewport.navBackStack[viewport.navBackStack.length - 1].pageIndex + 1}`}
+              title="Quay lại vị trí trước"
+              className="pdf-scrubber-nav-back inline-flex min-h-12 min-w-12 items-center gap-1 rounded-full px-3 text-xs font-medium"
+            >
+              <Undo2 size={14} aria-hidden="true" />
+              <span className="font-mono tabular-nums">
+                Tr. {viewport.navBackStack[viewport.navBackStack.length - 1].pageIndex + 1}
+              </span>
+            </button>
+          )}
+
+          {(viewport.fitMode === 'col-left' || viewport.fitMode === 'col-right') && (
+            <div
+              role="group"
+              aria-label="Chọn cột đọc nhanh"
+              data-testid="pdf-col-snap-bar"
+              data-hud-hidden={(effectiveImmersive && !effectiveHudVisible) || undefined}
+              aria-hidden={(effectiveImmersive && !effectiveHudVisible) || undefined}
+              inert={effectiveImmersive && !effectiveHudVisible ? true : undefined}
+              className="pdf-col-snap-bar"
+            >
+              <button
+                type="button"
+                data-testid="pdf-col-left-btn"
+                aria-pressed={viewport.fitMode === 'col-left'}
+                onClick={() => viewport.applyFitMode('col-left')}
+                className="pdf-col-snap-btn"
+              >
+                ◀ Cột 1/2
+              </button>
+              <button
+                type="button"
+                data-testid="pdf-col-right-btn"
+                aria-pressed={viewport.fitMode === 'col-right'}
+                onClick={() => viewport.applyFitMode('col-right')}
+                className="pdf-col-snap-btn"
+              >
+                Cột 2/2 ▶
+              </button>
+            </div>
+          )}
+
+          <PdfBottomScrubber
           bookId={book.id}
           visiblePage={viewport.visiblePage}
           pageCount={viewport.pageCount}
@@ -730,6 +819,7 @@ export function PdfReaderPane({
           onPageJumpSubmit={(e) => void viewport.handlePageJumpSubmit(e)}
           onResetPageJumpInput={() => viewport.setPageJumpInput(String(viewport.visiblePage + 1))}
         />
+        </>
       )}
 
       {/* Non-shifting Undo/Redo Toast */}

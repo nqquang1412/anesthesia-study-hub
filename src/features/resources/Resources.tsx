@@ -2,7 +2,7 @@ import { useConfirm, requestLeave } from '../../app/ConfirmDialog';
 import { useModal } from '../../app/useModal';
 import { isSingleKeyShortcut } from '../../lib/keyboard';
 import { useEffect, useRef, useState } from 'react';
-import { ArrowLeft, BookOpen, GitBranch, Plus, ShieldCheck } from 'lucide-react';
+import { ArrowLeft, BookOpen, ChevronRight, GitBranch, Plus, Search, ShieldCheck } from 'lucide-react';
 import {
   banner,
   create,
@@ -17,7 +17,7 @@ import {
   type Draft,
   type Run,
 } from './model';
-import { Editor, Preview } from './Editor';
+import { Editor, Preview, type OsceViewMode } from './Editor';
 import { Calculate, Citation, Practice } from './Practice';
 import './resources.css';
 
@@ -105,6 +105,8 @@ function noteKey(d: Detail) {
 
 function Article({
   detail: d,
+  osceViewMode,
+  onChangeOsceViewMode,
   noteDrafts,
   noteState,
   saveNote,
@@ -115,6 +117,8 @@ function Article({
   run,
 }: {
   detail: Detail;
+  osceViewMode: OsceViewMode;
+  onChangeOsceViewMode: (mode: OsceViewMode) => void;
   noteDrafts: Map<string, PersonalNote>;
   noteState?: NoteState;
   saveNote: (previous: Detail, note?: PersonalNote) => Promise<void>;
@@ -230,53 +234,87 @@ function Article({
   return (
     <div className="rs-reading">
       <section className="rs-panel ash-paper-surface">
-        <div className="rs-row">
-          <button className="rs-back-btn" onClick={close}>Danh mục</button>
-          <small>
-            {d.pack
-              ? ['Mẫu tích hợp', d.pack.packVersion, d.pack.reviewer, d.pack.reviewedOn]
-                  .filter(Boolean)
-                  .join(' · ')
-              : 'Cá nhân · Chưa được thẩm định'}
-          </small>
-        </div>
-        <h2>{b.title}</h2>
-        <small>
-          {b.sources[0].title} · {b.sources[0].version}
-        </small>
-        <p>{b.scope}</p>
-        {error && <p role="alert">{error}</p>}
-        <div className="rs-row">
+        <div className="rs-article-top">
+          <div className="rs-row">
+            <button className="rs-back-btn" onClick={close}>Danh mục</button>
+            <small className="rs-article-kicker">
+              {d.pack
+                ? ['Mẫu tích hợp', d.pack.packVersion, d.pack.reviewer, d.pack.reviewedOn]
+                    .filter(Boolean)
+                    .join(' · ')
+                : 'Cá nhân · Chưa được thẩm định'}
+            </small>
+          </div>
           {osce && (
-            <>
-              {due && (
+            <div
+              className="rs-view-seg"
+              role="group"
+              aria-label="Chế độ xem OSCE"
+              data-testid="osce-view-mode-toggle"
+            >
+              <button
+                type="button"
+                className="rs-compact-ctl"
+                aria-pressed={osceViewMode === 'flow'}
+                onClick={() => onChangeOsceViewMode('flow')}
+              >
+                Lưu đồ
+              </button>
+              <button
+                type="button"
+                className="rs-compact-ctl"
+                aria-pressed={osceViewMode === 'rubric'}
+                onClick={() => onChangeOsceViewMode('rubric')}
+              >
+                Bảng chấm
+              </button>
+            </div>
+          )}
+        </div>
+        <div className="rs-article-header">
+          <div className="rs-article-heading">
+            <h2>{b.title}</h2>
+            <small className="rs-article-source">
+              {[b.sources[0]?.title, b.sources[0]?.version]
+                .filter(Boolean)
+                .join(' · ')}
+            </small>
+          </div>
+          <div className="rs-row rs-article-actions">
+            {osce && (
+              <>
+                {due && (
+                  <button
+                    disabled={busy}
+                    className="rs-primary rs-compact-ctl"
+                    onClick={() => void action('osce_start', { mode: 'scheduled' })}
+                  >
+                    Ôn theo lịch
+                  </button>
+                )}
                 <button
                   disabled={busy}
-                  className="rs-primary"
-                  onClick={() => void action('osce_start', { mode: 'scheduled' })}
+                  className={`rs-compact-ctl${due ? '' : ' rs-primary'}`}
+                  onClick={() => void action('osce_start', { mode: 'free' })}
                 >
-                  Ôn theo lịch
+                  Luyện tự do
                 </button>
-              )}
-              <button
-                disabled={busy}
-                className={due ? '' : 'rs-primary'}
-                onClick={() => void action('osce_start', { mode: 'free' })}
-              >
-                Luyện tự do
-              </button>
-              <button
-                disabled={busy}
-                onClick={() => void action('resource_schedule', { enabled: d.due == null })}
-              >
-                {d.due == null ? 'Đưa vào lịch ôn' : 'Tạm ngưng lịch'}
-              </button>
-            </>
-          )}
-          <button aria-haspopup="dialog" onClick={() => show(true)}>
-            Xem nguồn
-          </button>
+                <button
+                  disabled={busy}
+                  className="rs-compact-ctl"
+                  onClick={() => void action('resource_schedule', { enabled: d.due == null })}
+                >
+                  {d.due == null ? 'Đưa vào lịch ôn' : 'Tạm ngưng lịch'}
+                </button>
+              </>
+            )}
+            <button className="rs-compact-ctl" aria-haspopup="dialog" onClick={() => show(true)}>
+              Xem nguồn
+            </button>
+          </div>
         </div>
+        <p className="rs-article-scope">{b.scope}</p>
+        {error && <p role="alert">{error}</p>}
         {osce && d.due != null && <small>Hạn ôn · {date(d.due)}</small>}
         {b.formula && (
           <Calculate
@@ -287,7 +325,11 @@ function Article({
             choices={d.pack?.inputChoices}
           />
         )}
-        <Preview body={b} />
+        <Preview
+          body={b}
+          osceViewMode={osce ? osceViewMode : 'flow'}
+          stationKey={`${id}:${rev}`}
+        />
         <details className="rs-note-details" open={noteExpanded}>
           <summary
             onClick={(e) => {
@@ -411,9 +453,27 @@ export function Resources({
   const initialSeq = typeof initial === 'string' ? undefined : initial?.seq;
   const confirm = useConfirm();
   const [osce, tab] = useState(true),
+    [osceViewMode, setOsceViewMode] = useState<OsceViewMode>(() => {
+      try {
+        return typeof window !== 'undefined' &&
+          window.localStorage?.getItem('ash-osce-view-mode') === 'rubric'
+          ? 'rubric'
+          : 'flow';
+      } catch {
+        return 'flow';
+      }
+    }),
     [query, search] = useState(''),
     [filter, select] = useState(''),
     [offset, page] = useState(0);
+  const changeOsceViewMode = (mode: OsceViewMode) => {
+    setOsceViewMode(mode);
+    try {
+      window.localStorage?.setItem('ash-osce-view-mode', mode);
+    } catch {
+      // Ignore restricted storage environments.
+    }
+  };
   const osceRef = useRef(osce);
   osceRef.current = osce;
   const [catalog, list] = useState<Catalog>(),
@@ -790,14 +850,24 @@ export function Resources({
         <Practice initial={practice} close={close} open={(id) => void open(id)} />
       ) : (
         <>
-          <div className="rs-tabs">
-            <button aria-pressed={osce} onClick={() => changeTab(true)}>
-              <GitBranch size={17} />
-              Lưu đồ OSCE
-            </button>
-            <button aria-pressed={!osce} onClick={() => changeTab(false)}>
-              <BookOpen size={17} />
-              Sổ tay
+          <div className="rs-tabs-bar">
+            <div className="rs-tabs">
+              <button aria-pressed={osce} onClick={() => changeTab(true)}>
+                <GitBranch size={16} aria-hidden="true" />
+                Lưu đồ OSCE
+              </button>
+              <button aria-pressed={!osce} onClick={() => changeTab(false)}>
+                <BookOpen size={16} aria-hidden="true" />
+                Sổ tay
+              </button>
+            </div>
+            <button
+              type="button"
+              className="rs-primary rs-compact-ctl rs-create-btn"
+              onClick={() => startEditing(create(osce ? 'osce' : 'formula'))}
+            >
+              <Plus size={14} aria-hidden="true" />
+              {osce ? 'Tạo trạm' : 'Thêm mục'}
             </button>
           </div>
           <div className={'rs-layout ' + (detail ? 'rs-detail' : '')}>
@@ -808,24 +878,72 @@ export function Resources({
               onScroll={(e) => (scroll.current = e.currentTarget.scrollTop)}
             >
               {catalog?.active && (
-                <button className="rs-primary" onClick={() => void resume(catalog.active!)}>
+                <button className="rs-primary rs-compact-ctl" onClick={() => void resume(catalog.active!)}>
                   Mở lại lượt OSCE
                 </button>
               )}
-              <label>
-                Tìm trong {name}
+              <div className="rs-search-box">
+                <Search size={14} aria-hidden="true" className="rs-search-icon" />
                 <input
                   ref={searchField}
                   type="search"
-                  placeholder={osce ? 'Tên trạm' : 'Tên mục'}
+                  className="rs-compact-ctl"
+                  aria-label={`Tìm trong ${name}`}
+                  placeholder={osce ? 'Tìm tên trạm, viết tắt...' : 'Tìm tên mục, công thức...'}
                   title={osce ? 'Tên trạm, viết tắt, chủ đề' : 'Thuốc, công thức, điểm'}
                   value={query}
                   onChange={(e) => changeResults(e.target.value, filter)}
                 />
-              </label>
-              <div className="rs-row">
+              </div>
+              <div className="rs-filter-chips" role="group" aria-label="Bộ lọc nhanh">
+                {(osce
+                  ? [
+                      ['', 'Tất cả'],
+                      ['builtin', 'Mẫu tích hợp'],
+                      ['personal', 'Cá nhân'],
+                      ['saved', 'Đã lưu'],
+                      ['due', 'Đến hạn'],
+                    ]
+                  : [
+                      ['', 'Tất cả'],
+                      ['builtin', 'Mẫu tích hợp'],
+                      ['personal', 'Cá nhân'],
+                      ['saved', 'Đã lưu'],
+                    ]
+                ).map(([value, label]) => (
+                  <button
+                    key={value}
+                    type="button"
+                    className="rs-compact-ctl rs-filter-chip"
+                    data-filter-chip={value || 'all'}
+                    aria-pressed={filter === value}
+                    onClick={() => changeResults(query, value)}
+                  >
+                    {label}
+                  </button>
+                ))}
+              </div>
+              {(query || filter) && (
+                <button
+                  type="button"
+                  className="rs-compact-ctl rs-clear-filter-btn"
+                  onClick={() => {
+                    changeResults('', '');
+                    searchField.current?.focus({ preventScroll: true });
+                  }}
+                >
+                  Xóa bộ lọc
+                </button>
+              )}
+              <div className="rs-menu-meta">
+                <small>
+                  {catalog
+                    ? `${catalog.total} mục${catalog.pending > 0 ? ` · ${catalog.pending} chờ Drive` : ''}`
+                    : 'Đang tải…'}
+                </small>
                 <select
                   aria-label="Lọc học liệu"
+                  className="rs-compact-ctl rs-filter-select"
                   value={filter}
                   onChange={(e) => changeResults(query, e.target.value)}
                 >
@@ -835,24 +953,7 @@ export function Resources({
                   <option value="saved">Đã lưu</option>
                   {osce && <option value="due">Đến hạn</option>}
                 </select>
-                <button
-                  className="rs-primary"
-                  onClick={() => startEditing(create(osce ? 'osce' : 'formula'))}
-                >
-                  <Plus size={16} />
-                  {osce ? 'Tạo trạm' : 'Thêm mục'}
-                </button>
               </div>
-              {(query || filter) && (
-                <button
-                  onClick={() => {
-                    changeResults('', '');
-                    searchField.current?.focus({ preventScroll: true });
-                  }}
-                >
-                  Xóa bộ lọc
-                </button>
-              )}
               {listError ? (
                 <div role="alert">
                   {listError}
@@ -866,10 +967,6 @@ export function Resources({
               ) : !catalog && <p role="status">Đang tải danh mục…</p>}
               {catalog && (
                 <>
-                  <small>
-                    {catalog.total} mục
-                    {catalog.pending > 0 ? ' · ' + catalog.pending + ' thay đổi chờ Drive' : ''}
-                  </small>
                   {catalog.packErrors.map((reason) => (
                     <p role="alert" key={reason}>
                       {reason}
@@ -903,16 +1000,19 @@ export function Resources({
                           key={v.itemId}
                           onClick={() => void open(v.itemId)}
                         >
-                          <span className="rs-entry-head">
-                            <strong className="line-clamp-2">{v.title}</strong>
-                            {(duplicateTitle || v.conflict) && (
-                              <span className="rs-entry-code">{itemCode(v.itemId, catalog.items)}</span>
-                            )}
-                            {v.conflict && <span className="rs-conflict-pill">Cần so sánh</span>}
-                          </span>
-                          <small className="rs-entry-meta line-clamp-1">
-                            {metaParts.join(' · ')}
-                          </small>
+                          <div className="rs-entry-body">
+                            <span className="rs-entry-head">
+                              <strong className="line-clamp-2">{v.title}</strong>
+                              {(duplicateTitle || v.conflict) && (
+                                <span className="rs-entry-code">{itemCode(v.itemId, catalog.items)}</span>
+                              )}
+                              {v.conflict && <span className="rs-conflict-pill">Cần so sánh</span>}
+                            </span>
+                            <small className="rs-entry-meta line-clamp-1">
+                              {metaParts.join(' · ')}
+                            </small>
+                          </div>
+                          <ChevronRight size={14} aria-hidden="true" className="rs-entry-chev" />
                         </button>
                       );
                     });
@@ -977,6 +1077,8 @@ export function Resources({
               <Article
                 key={noteKey(detail)}
                 detail={detail}
+                osceViewMode={osceViewMode}
+                onChangeOsceViewMode={changeOsceViewMode}
                 noteDrafts={noteDrafts.current}
                 noteState={noteStates.get(noteKey(detail))}
                 saveNote={saveNote}

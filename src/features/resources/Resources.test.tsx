@@ -9,6 +9,7 @@ import { Resources } from './Resources';
 import ibw from '../../../crates/ash-core/src/resources/r1/ibw.json';
 import apfel from '../../../crates/ash-core/src/resources/r1/apfel.json';
 import pro from '../../../crates/ash-core/src/resources/r1/pro.json';
+import last from '../../../crates/ash-core/src/resources/r1/last.json';
 
 vi.mock('@tauri-apps/api/core', () => ({ invoke: vi.fn() }));
 const mock = vi.mocked(invoke);
@@ -525,4 +526,89 @@ it('hiển thị hộp thoại xác nhận và gọi resume khi osce_pause từ 
   expect(resume).toHaveBeenCalledTimes(1);
   expect(mock.mock.calls.filter(([op]) => op === 'osce_pause')).toHaveLength(1);
   paletteDlg.remove();
+});
+
+it('xếp 2 cột rẽ nhánh Lưu đồ OSCE, bỏ Tiếp → Bước lặp và cho phép chuyển sang Bảng chấm có tick kiểm tra', async () => {
+  localStorage.removeItem('ash-osce-view-mode');
+  vi.useFakeTimers();
+  try {
+    mock.mockImplementation(async (op) => {
+      if (op === 'resource_list') {
+        return {
+          items: [
+            {
+              builtin: true,
+              itemId: last.itemId,
+              kind: 'osce',
+              title: last.payload.title,
+              source: 'Local Anesthetic Systemic Toxicity Checklist',
+              version: '2020',
+              conflict: false,
+              saved: false,
+              due: null,
+              last: null,
+            },
+          ],
+          total: 1,
+          pending: 0,
+          drafts: [],
+          packErrors: [],
+        };
+      }
+      if (op === 'resource_get') {
+        return {
+          itemId: last.itemId,
+          heads: [{ revisionId: last.revisionId, payload: last.payload, deleted: false, updated: 1 }],
+          notes: [],
+          due: null,
+          history: [],
+          pack: { packVersion: last.packVersion, reviewedOn: last.reviewedOn },
+        };
+      }
+      return undefined;
+    });
+
+    await act(async () => root.render(<Resources openBook={vi.fn()} exit={vi.fn()} />));
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(100);
+    });
+
+    // Thanh tab giữ đúng 2 tab OSCE / Sổ tay và Filter Chip lọc đúng
+    expect(container.querySelector('.rs-tabs')?.querySelectorAll('button')).toHaveLength(2);
+    const builtinChip = container.querySelector<HTMLButtonElement>('[data-filter-chip="builtin"]')!;
+    expect(builtinChip).not.toBeNull();
+    await act(async () => builtinChip.click());
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(100);
+    });
+    expect(mock).toHaveBeenCalledWith('resource_list', {
+      request: expect.objectContaining({ filter: 'builtin', osce: true }),
+    });
+
+    // Chọn trạm LAST -> mặc định Lưu đồ: có 2 cột nhánh song song & không lặp Tiếp → Bước 2
+    await act(async () => container.querySelector<HTMLButtonElement>('.rs-entry')!.click());
+    const toggle = container.querySelector('[data-testid="osce-view-mode-toggle"]')!;
+    expect(toggle).not.toBeNull();
+    expect(button('Lưu đồ').getAttribute('aria-pressed')).toBe('true');
+    const branchGrid = container.querySelector('[data-testid="osce-branch-grid"]')!;
+    expect(branchGrid).not.toBeNull();
+    expect(branchGrid.querySelectorAll('.rs-branch-col')).toHaveLength(2);
+    expect(container.textContent).not.toContain('Tiếp → Bước 2');
+
+    // Chuyển sang Bảng chấm -> bảng 3 cột + checkbox tick tăng đếm + Đặt lại
+    await act(async () => button('Bảng chấm').click());
+    expect(localStorage.getItem('ash-osce-view-mode')).toBe('rubric');
+    const table = container.querySelector('table.rs-rubric-table')!;
+    expect(table).not.toBeNull();
+    const progress = container.querySelector('[data-testid="osce-rubric-progress"]')!;
+    expect(progress.textContent).toContain('Đã đạt 0 /');
+    const firstCheck = table.querySelector<HTMLInputElement>('input[type="checkbox"]')!;
+    await act(async () => firstCheck.click());
+    expect(progress.textContent).toContain('Đã đạt 1 /');
+    await act(async () => container.querySelector<HTMLButtonElement>('[data-testid="osce-rubric-reset"]')!.click());
+    expect(progress.textContent).toContain('Đã đạt 0 /');
+  } finally {
+    localStorage.removeItem('ash-osce-view-mode');
+    vi.useRealTimers();
+  }
 });

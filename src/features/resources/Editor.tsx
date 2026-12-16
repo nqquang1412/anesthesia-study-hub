@@ -297,23 +297,306 @@ function FormulaEditor({
     </>
   );
 }
-export function Preview({ body: b }: { body: Body }) {
+export type OsceViewMode = 'flow' | 'rubric';
+
+export function splitClinicalBullets(text: string): string[] {
+  const trimmed = text.trim();
+  if (!trimmed) {
+    return [];
+  }
+  const parts = trimmed
+    .split(/\n+/)
+    .flatMap((line) => line.trim().split(/(?<=[.!?])\s+(?=[\p{Lu}0-9])/u))
+    .map((part) => part.trim())
+    .filter(Boolean);
+  if (parts.length <= 1) {
+    return parts;
+  }
+  const merged: string[] = [];
+  for (const item of parts) {
+    const prev = merged[merged.length - 1];
+    if (prev && prev.length <= 12) {
+      merged[merged.length - 1] = `${prev} ${item}`;
+    } else {
+      merged.push(item);
+    }
+  }
+  return merged;
+}
+
+export function Preview({
+  body: b,
+  osceViewMode = 'flow',
+  stationKey,
+}: {
+  body: Body;
+  osceViewMode?: OsceViewMode;
+  stationKey?: string;
+}) {
+  const [checkedMap, setCheckedMap] = useState<Record<string, boolean>>({});
+  useEffect(() => {
+    setCheckedMap({});
+  }, [stationKey, b.title]);
+
+  const indexById = new Map(b.nodes.map((n, idx) => [n.id, idx]));
+  const incomingCount = new Map<string, number>();
+  const incomingBranchTag = new Map<string, string>();
+  for (const node of b.nodes) {
+    for (const edge of node.edges) {
+      incomingCount.set(edge.target, (incomingCount.get(edge.target) ?? 0) + 1);
+      if (node.kind === 'branch' && edge.label.trim() && !incomingBranchTag.has(edge.target)) {
+        incomingBranchTag.set(edge.target, edge.label.trim());
+      }
+    }
+  }
+
+  const renderBullets = (answer: string) => {
+    const bullets = splitClinicalBullets(answer);
+    if (bullets.length === 0) {
+      return null;
+    }
+    return (
+      <ul className="rs-step-bullets">
+        {bullets.map((line, idx) => (
+          <li key={idx}>{line}</li>
+        ))}
+      </ul>
+    );
+  };
+
+  const renderRubric = () => {
+    const stepBullets = b.nodes.map((n) => splitClinicalBullets(n.answer));
+    const totalCount = stepBullets.reduce((sum, list) => sum + list.length, 0);
+    const doneCount = b.nodes.reduce(
+      (sum, n, idx) =>
+        sum + stepBullets[idx].filter((_, bIdx) => Boolean(checkedMap[`${n.id}:${bIdx}`])).length,
+      0,
+    );
+
+    return (
+      <div className="rs-rubric-wrap">
+        <div className="rs-rubric-bar">
+          <span className="rs-rubric-desc">
+            <strong>Phiếu chấm chuẩn giám khảo</strong> · Tự tick ý đã nêu khi chạy trạm
+          </span>
+          <div className="rs-rubric-stats">
+            <span
+              data-testid="osce-rubric-progress"
+              className="rs-rubric-progress"
+              data-complete={totalCount > 0 && doneCount === totalCount ? 'true' : undefined}
+            >
+              Đã đạt {doneCount} / {totalCount} ý
+            </span>
+            <button
+              type="button"
+              data-testid="osce-rubric-reset"
+              className="rs-compact-ctl rs-rubric-reset-btn"
+              disabled={doneCount === 0}
+              onClick={() => setCheckedMap({})}
+            >
+              Đặt lại
+            </button>
+          </div>
+        </div>
+        <table className="rs-rubric-table">
+          <thead>
+            <tr>
+              <th>Bước</th>
+              <th>Tình huống / Câu hỏi giám khảo</th>
+              <th>Checklist ý chuẩn cần nêu</th>
+            </tr>
+          </thead>
+          <tbody>
+            {b.nodes.map((n, i) => {
+              const stepCode = String(i + 1).padStart(2, '0');
+              const tag = incomingBranchTag.get(n.id) ?? (n.kind === 'end' ? 'Bàn giao' : '');
+              const bullets = stepBullets[i];
+              return (
+                <tr className="rs-node" id={`rs-step-${n.id}`} key={n.id}>
+                  <td data-col="Bước" className="rs-rubric-step-cell">
+                    <span className="rs-step-badge">{stepCode}</span>
+                    {tag && <span className="rs-rubric-tag">{tag}</span>}
+                  </td>
+                  <td data-col="Tình huống" className="rs-rubric-prompt-cell">
+                    <p>{n.prompt}</p>
+                    {n.kind === 'branch' && n.edges.length > 0 && (
+                      <div className="rs-rubric-branch-hints">
+                        {n.edges.map((e, j) => {
+                          const targetIdx = indexById.get(e.target);
+                          return (
+                            <span key={j} className="rs-rubric-branch-chip">
+                              {e.label}
+                              {targetIdx != null ? ` → ${String(targetIdx + 1).padStart(2, '0')}` : ''}
+                            </span>
+                          );
+                        })}
+                      </div>
+                    )}
+                  </td>
+                  <td data-col="Checklist ý chuẩn" className="rs-rubric-checks-cell">
+                    {bullets.map((line, bIdx) => {
+                      const key = `${n.id}:${bIdx}`;
+                      const checked = Boolean(checkedMap[key]);
+                      return (
+                        <label
+                          key={key}
+                          className={`rs-rubric-check${checked ? ' is-checked' : ''}`}
+                        >
+                          <input
+                            type="checkbox"
+                            checked={checked}
+                            onChange={() =>
+                              setCheckedMap((prev) => ({
+                                ...prev,
+                                [key]: !prev[key],
+                              }))
+                            }
+                          />
+                          <span>{line}</span>
+                        </label>
+                      );
+                    })}
+                  </td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+      </div>
+    );
+  };
+
+  const renderFlow = () => {
+    const consumedIds = new Set<string>();
+    const elements: import('react').ReactNode[] = [];
+    const primarySourceId = b.sources[0]?.sourceId;
+
+    for (let i = 0; i < b.nodes.length; i += 1) {
+      const n = b.nodes[i];
+      if (consumedIds.has(n.id)) {
+        continue;
+      }
+
+      const first = b.nodes[i + 1];
+      const second = b.nodes[i + 2];
+      const isParallelPair = Boolean(
+        n.kind === 'branch' &&
+          n.edges.length === 2 &&
+          first &&
+          second &&
+          first.id === n.edges[0].target &&
+          second.id === n.edges[1].target &&
+          first.kind !== 'branch' &&
+          second.kind !== 'branch' &&
+          incomingCount.get(first.id) === 1 &&
+          incomingCount.get(second.id) === 1 &&
+          ((first.kind === 'end' && second.kind === 'end') ||
+            (Boolean(first.edges[0]?.target) && first.edges[0]?.target === second.edges[0]?.target)),
+      );
+
+      if (isParallelPair && first && second) {
+        consumedIds.add(first.id);
+        consumedIds.add(second.id);
+      }
+
+      const stepCode = String(i + 1).padStart(2, '0');
+      const altSource =
+        b.sources.length > 1 && n.source !== primarySourceId
+          ? b.sources.find((s) => s.sourceId === n.source)?.title
+          : undefined;
+      const singleNext = n.edges.length === 1 ? n.edges[0] : null;
+      const showSingleEdge = Boolean(
+        singleNext &&
+          (singleNext.target !== b.nodes[i + 1]?.id || Boolean(singleNext.reason.trim())),
+      );
+
+      elements.push(
+        <div className="rs-flow-block" key={n.id}>
+          <article
+            id={`rs-step-${n.id}`}
+            className={`rs-node${n.kind === 'end' ? ' rs-node-end' : ''}${n.kind === 'branch' ? ' rs-node-branch' : ''}`}
+          >
+            <div className="rs-step-head">
+              <span className="rs-step-badge">{stepCode}</span>
+              <h3>{n.prompt}</h3>
+              {altSource && <small className="rs-step-source">{altSource}</small>}
+            </div>
+            {renderBullets(n.answer)}
+            {showSingleEdge && singleNext && (
+              <p className="rs-step-next">
+                {singleNext.label || 'Tiếp'} → Bước{' '}
+                {String((indexById.get(singleNext.target) ?? i + 1) + 1).padStart(2, '0')}
+                {singleNext.reason ? ` · ${singleNext.reason}` : ''}
+              </p>
+            )}
+            {n.kind === 'branch' && !isParallelPair && n.edges.length > 0 && (
+              <div className="rs-decision-grid">
+                {n.edges.map((e, j) => {
+                  const targetIdx = indexById.get(e.target);
+                  return (
+                    <button
+                      key={j}
+                      type="button"
+                      className="rs-compact-ctl rs-decision-chip"
+                      onClick={() =>
+                        document
+                          .getElementById(`rs-step-${e.target}`)
+                          ?.scrollIntoView?.({ behavior: 'smooth', block: 'nearest' })
+                      }
+                    >
+                      <span className="rs-decision-label">
+                        {e.label || 'Nhánh'} → Bước{' '}
+                        {targetIdx != null ? String(targetIdx + 1).padStart(2, '0') : '?'}
+                      </span>
+                      {e.reason && <small>{e.reason}</small>}
+                    </button>
+                  );
+                })}
+              </div>
+            )}
+          </article>
+
+          {isParallelPair && first && second && (
+            <div className="rs-branch-grid" data-testid="osce-branch-grid">
+              {[first, second].map((branchNode, colIdx) => {
+                const branchIdx = i + 1 + colIdx;
+                const branchMeta = n.edges[colIdx];
+                const branchSource =
+                  b.sources.length > 1 && branchNode.source !== primarySourceId
+                    ? b.sources.find((s) => s.sourceId === branchNode.source)?.title
+                    : undefined;
+                return (
+                  <article
+                    key={branchNode.id}
+                    id={`rs-step-${branchNode.id}`}
+                    className={`rs-node rs-branch-col${colIdx === 1 ? ' is-alt' : ''}`}
+                  >
+                    <div className="rs-branch-col-head">
+                      <span className="rs-branch-col-tag">
+                        {branchMeta.label || `Nhánh ${colIdx + 1}`}
+                      </span>
+                      <span className="rs-step-badge">{String(branchIdx + 1).padStart(2, '0')}</span>
+                    </div>
+                    <h3>{branchNode.prompt}</h3>
+                    {branchSource && <small className="rs-step-source">{branchSource}</small>}
+                    {branchMeta.reason && <small className="rs-branch-reason">{branchMeta.reason}</small>}
+                    {renderBullets(branchNode.answer)}
+                  </article>
+                );
+              })}
+            </div>
+          )}
+        </div>,
+      );
+    }
+
+    return <div className="rs-flow-list">{elements}</div>;
+  };
+
   return (
     <>
-      {b.nodes.map((n, i) => (
-        <article className="rs-node" key={n.id}>
-          <small>
-            Bước {i + 1} · {b.sources.find((s) => s.sourceId === n.source)?.title}
-          </small>
-          <h3>{n.prompt}</h3>
-          <p>{n.answer}</p>
-          {n.edges.map((e, j) => (
-            <p key={j}>
-              {e.label} → Bước {b.nodes.findIndex((x) => x.id === e.target) + 1} {e.reason}
-            </p>
-          ))}
-        </article>
-      ))}
+      {b.nodes.length > 0 &&
+        (b.kind === 'osce' && osceViewMode === 'rubric' ? renderRubric() : renderFlow())}
       {b.drug &&
         keys(drugFields).map((k) => (
           <article key={k}>

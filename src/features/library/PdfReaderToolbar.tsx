@@ -22,6 +22,7 @@ import type { FormEvent, KeyboardEvent as ReactKeyboardEvent, MutableRefObject, 
 import type { LibraryBookmark, PdfPageMetrics } from '../../lib/tauriApi';
 import { QUAD_TILE_THRESHOLD_PERMILLE } from './PdfPageCanvas';
 import { PDF_READING_TONE_OPTIONS, type PdfReadingTone } from './pdfReadingTone';
+import type { PdfFitMode } from './usePdfViewportScroll';
 
 export const ZOOM_PRESETS = [1000, 1500, 2000] as const;
 export const MIN_SCALE_PERMILLE = 500;
@@ -54,6 +55,9 @@ export interface PdfReaderToolbarProps {
   imageAction?: ReactNode;
   readOnly?: boolean;
   standalone?: boolean;
+  portraitCompact?: boolean;
+  fitMode?: PdfFitMode;
+  onApplyFitMode?: (mode: 'page' | 'trim' | 'col-left' | 'col-right') => void;
   bookTitle?: string;
   activeChapterTitle?: string | null;
   hudVisible?: boolean;
@@ -100,6 +104,9 @@ export function PdfReaderToolbar({
   imageAction,
   readOnly = false,
   standalone = !readOnly,
+  portraitCompact = false,
+  fitMode = 'page',
+  onApplyFitMode,
   bookTitle,
   activeChapterTitle,
   hudVisible = true,
@@ -278,6 +285,14 @@ export function PdfReaderToolbar({
     </div>
 
   );
+  const fitModeAriaText =
+    fitMode === 'trim'
+      ? 'chế độ Khử lề 118%'
+      : fitMode === 'col-left'
+        ? 'chế độ Cột 1/2 (185%)'
+        : fitMode === 'col-right'
+          ? 'chế độ Cột 2/2 (185%)'
+          : `thu phóng ${Math.round(scalePermille / 10)}%`;
   const toneToggle = (
     <button
       type="button"
@@ -289,7 +304,7 @@ export function PdfReaderToolbar({
       }}
       aria-haspopup="dialog"
       aria-expanded={displayOpen}
-      aria-label={`Hiển thị trang PDF: ${activeToneOption.label}, thu phóng ${Math.round(scalePermille / 10)}%. Bấm để chọn nền và thu phóng`}
+      aria-label={`Hiển thị trang PDF: ${activeToneOption.label}, ${fitModeAriaText}. Bấm để chọn nền và thu phóng`}
       title={`Hiển thị (${activeToneOption.label})`}
       className="pdf-hud-pill inline-flex min-h-12 min-w-12 items-center justify-center gap-1.5 rounded-xl px-2.5 text-xs font-medium md:min-h-9 md:min-w-0"
       style={{
@@ -300,12 +315,18 @@ export function PdfReaderToolbar({
       <ToneIcon size={14} aria-hidden="true" />
       <span className="pdf-tone-label">{activeToneOption.shortLabel} ·</span>
       <span className="pdf-tone-zoom-badge font-mono tabular-nums text-[11px] opacity-80">
-        {Math.round(scalePermille / 10)}%
+        {fitMode === 'trim'
+          ? 'Khử lề'
+          : fitMode === 'col-left'
+            ? 'Cột 1/2'
+            : fitMode === 'col-right'
+              ? 'Cột 2/2'
+              : `${Math.round(scalePermille / 10)}%`}
       </span>
       <ChevronDown size={12} aria-hidden="true" className="opacity-70" />
     </button>
   );
-  const quickPeekBtn = !readOnly && readingTone !== 'original' && onTogglePeekOriginal && !small && (
+  const quickPeekBtn = !readOnly && readingTone !== 'original' && onTogglePeekOriginal && !small && !portraitCompact && (
     <button
       type="button"
       data-testid="pdf-quick-peek-btn"
@@ -326,7 +347,7 @@ export function PdfReaderToolbar({
       <span className="hidden lg:inline">Màu gốc</span>
     </button>
   );
-  const bookmarkBtn = !readOnly && (
+  const bookmarkBtn = !readOnly && !portraitCompact && (
     <button
       type="button"
       data-testid="pdf-bookmark-toggle"
@@ -389,7 +410,7 @@ export function PdfReaderToolbar({
               )}
             </div>
           )}
-          {!historyInMenu && back}
+          {!historyInMenu && !portraitCompact && back}
           {!standalone && (
             <>
               <button
@@ -582,6 +603,44 @@ export function PdfReaderToolbar({
             </button>
           )}
 
+          {!readOnly && onApplyFitMode && (
+            <div className="pdf-tone-section" data-testid="pdf-fit-mode-group">
+              <span className="text-xs font-medium" style={{ color: 'var(--text-secondary)' }}>
+                Chế độ vừa trang &amp; đọc dọc
+              </span>
+              <div className="pdf-fit-group" role="group" aria-label="Chọn kiểu vừa trang PDF">
+                {(
+                  [
+                    { mode: 'page', label: 'Vừa trang' },
+                    { mode: 'trim', label: 'Khử lề' },
+                    { mode: 'col-left', label: 'Cột 1/2' },
+                    { mode: 'col-right', label: 'Cột 2/2' },
+                  ] as const
+                ).map((item) => {
+                  const active = fitMode === item.mode;
+                  return (
+                    <button
+                      key={item.mode}
+                      type="button"
+                      data-fit-option={item.mode}
+                      aria-pressed={active}
+                      onClick={() => onApplyFitMode(item.mode)}
+                      className="inline-flex min-h-12 items-center justify-center rounded-lg border px-2 text-xs font-medium md:min-h-9"
+                      style={{
+                        backgroundColor: active ? 'var(--active-pill-bg)' : 'var(--bg-card)',
+                        background: active ? 'var(--active-pill-bg)' : undefined,
+                        borderColor: active ? 'var(--accent)' : 'var(--border)',
+                        color: active ? 'var(--text-primary)' : 'var(--text-secondary)',
+                      }}
+                    >
+                      {item.label}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          )}
+
           {!readOnly && (
             <div className="pdf-tone-section">
               <span className="text-xs font-medium" style={{ color: 'var(--text-secondary)' }}>
@@ -615,7 +674,7 @@ export function PdfReaderToolbar({
           <button type="button" className="ghost-btn" data-initial-focus
             aria-label="Đóng công cụ PDF" onClick={() => setMore(false)}><X size={16} /></button>
         </div>
-        {historyInMenu && back}
+        {historyInMenu && !portraitCompact && back}
         {!standalone && (
           <div className="pdf-tone-section">
             <span className="text-xs font-medium" style={{ color: 'var(--text-secondary)' }}>
@@ -660,7 +719,7 @@ export function PdfReaderToolbar({
         }}>Về 100% · Đang xem {Math.round(scalePermille / 10)}%</button>}
         {small && search}
         {small && !standalone && !readOnly && zoom}
-        {small && standalone && !readOnly && readingTone !== 'original' && onTogglePeekOriginal && (
+        {(small || portraitCompact) && standalone && !readOnly && readingTone !== 'original' && onTogglePeekOriginal && (
           <button
             type="button"
             className="secondary-btn"
@@ -697,9 +756,10 @@ export function PdfReaderToolbar({
               <Undo2 size={14} aria-hidden="true" /> Hoàn tác
             </button>
 
-            {!standalone && (
+            {(!standalone || portraitCompact) && (
               <button
                 type="button"
+                data-testid="pdf-more-bookmark-btn"
                 onClick={() => { setMore(false); onOpenBookmarkPopover(); }}
                 aria-pressed={Boolean(currentPageBookmark)}
                 aria-label={currentPageBookmark ? 'Chỉnh sửa dấu trang' : 'Đánh dấu trang này'}
