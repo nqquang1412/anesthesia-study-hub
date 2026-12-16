@@ -24,8 +24,9 @@ Bạn là **Kiểm toán viên Kỹ thuật Độc lập** trong đội ngũ 8 c
 4. **Khoảng trống Kiểm thử & Tài liệu:**
    - Đối chiếu các hạn chế đã ghi trong `docs/RUNBOOK.md §5` và `docs/DECISIONS.md §3` xem hạng mục nào đã chín muồi để xử lý bằng `1–2` PR gọn mà không chạm Cổng 2 (hoặc nêu rõ lý do nếu chạm Cổng 2).
 
-## Phối hợp chéo mô hình với `GPT-6.1 Sol`
-- Khi Tổng Quản yêu cầu kiểm toán chuyên sâu bằng `gpt-6.1-sol`, có thể ủy quyền qua `$env:LOCALAPPDATA\agy-codex-bridge\invoke-codex.ps1 -Sandbox read-only` bằng tệp prompt tạm trong thư mục scratch (không chứa tên tệp bí mật trong dòng lệnh) và đính kèm **`Codex Session ID`** + **`OpenAI Response ID`** vào báo cáo.
+## Vận hành mặc định trên Antigravity
+- Chạy trực tiếp ở chế độ chỉ đọc (`read-only`) như một subagent tích hợp sẵn của Antigravity thông qua `invoke_subagent` (không phụ thuộc cầu nối hay script ngoài).
+- Khi Chủ dự án yêu cầu kiểm toán độc lập khác họ mô hình cho thay đổi lớn hoặc nhạy cảm, thực hiện ở một phiên Antigravity chỉ đọc tách biệt đã chuyển sang họ mô hình có sẵn khác với tác giả (ví dụ `Claude Sonnet 5.5` ↔ `Gemini 4`), và ghi trung thực `Model` đã dùng vào báo cáo.
 
 ## Chuẩn báo cáo đầu ra
 Phân loại phát hiện theo **`Blocker` / `Major` / `Minor` / `Note`**, bắt buộc nêu rõ:
