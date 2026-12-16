@@ -3856,6 +3856,12 @@ dialog.cmd-dialog::backdrop {
     min-height: var(--control-touch);
     min-width: var(--control-touch);
   }
+  .pdf-col-snap-btn {
+    min-height: var(--control-touch);
+    min-width: var(--control-touch);
+    padding: 8px 16px;
+    font-size: 12.5px;
+  }
 }
 
 :is(.primary-btn, .secondary-btn, .ghost-btn, .icon-btn) {

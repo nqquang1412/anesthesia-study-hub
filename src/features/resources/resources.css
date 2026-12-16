@@ -196,6 +196,9 @@
   flex-direction: column;
   gap: 7px;
 }
+.rs-menu > * {
+  flex-shrink: 0;
+}
 .rs-search-box {
   position: relative;
   display: flex;
@@ -214,6 +217,7 @@
 }
 .rs-filter-chips {
   display: flex;
+  flex: none;
   flex-wrap: wrap;
   gap: 4px;
 }
@@ -488,6 +492,7 @@
   line-height: 1.48;
   color: var(--text-primary);
 }
+.rs-reading .ash-paper-surface p.rs-step-next,
 .rs-step-next {
   margin: 8px 0 0;
   font-size: 0.75rem;
@@ -689,7 +694,7 @@
   .rs-rubric-table thead {
     display: none;
   }
-  .rs-rubric-table tr.rs-node {
+  .rs-reading .rs-rubric-table tr.rs-node {
     padding: 8px 10px;
     border-bottom: 1px solid var(--border);
   }
@@ -899,7 +904,10 @@
     min-width: var(--control-touch);
   }
   .rs-filter-chips {
+    flex: none;
     flex-wrap: nowrap;
+    align-items: center;
+    min-height: calc(var(--control-touch) + 4px);
     overflow-x: auto;
     scrollbar-width: none;
     padding-block: 2px;
