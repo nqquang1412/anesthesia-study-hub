@@ -582,6 +582,7 @@ export function WorkbenchView({
         isDesktop={supportsSplit}
         isWideSplit={isWideSplit}
         showDesktopSplit={showDesktopSplit}
+        mobileSheetOpen={evidence.mobileSheetOpen}
         isSideBySideSplit={isSideBySideSplit}
         deskWidth={isSideBySideSplit ? layout.question : null}
         splitSwapped={evidence.splitSwapped}
@@ -663,6 +664,7 @@ export function WorkbenchView({
             onOpenLinkedCard={onOpenFlashcard}
             onCreateFlashcardFromTerm={(...args) => requestLeave(() => evidence.handleCreateFlashcardFromTerm(...args))}
             onCreateClozeFromPdfHighlight={target => requestLeave(() => evidence.handleCreateClozeFromPdfHighlight(target))}
+            onEvidencePageChange={evidence.handleEvidencePageChange}
             onPdfError={(msg) => setSessionError(msg)}
             onOpenLibraryAndCloseSplit={() => onOpenLibrary?.()}
             onCloseInlineCloze={() => evidence.setInlineClozeSeed(null)}
@@ -731,6 +733,10 @@ export function WorkbenchView({
           books={books}
           activeLibraryBookId={activeLibraryBookId}
           preserveBookRef={evidence.preserveMobileBookRef}
+          inlineClozeSeed={evidence.inlineClozeSeed}
+          onChangeInlineClozeSeed={evidence.setInlineClozeSeed}
+          onInlineCardSaved={evidence.handleInlineCardSaved}
+          onEvidencePageChange={evidence.handleEvidencePageChange}
           onClose={() => evidence.setMobileSheetOpen(false)}
           onOpenInLibrary={onJumpToLibrary ? evidence.handleJumpToLibraryCleanly : undefined}
         />

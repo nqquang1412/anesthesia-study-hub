@@ -3286,7 +3286,10 @@ dialog.toc-sheet::backdrop, dialog.insight-sheet::backdrop { background: var(--s
   .jump-to-choice > span { display: none; }
 }
 .ash-shell[data-study-focus] .workbench-action-bar .action-hint,
-.ash-shell[data-study-focus] .workbench-action-bar > div > span.hidden { display: none; }
+.ash-shell[data-study-focus] .workbench-action-bar > div > span.hidden:not(.strict-exam-notice) { display: none; }
+@media (max-width: 899.98px) {
+  .ash-shell[data-study-focus] .workbench-action-bar .strict-exam-notice { display: none; }
+}
 .ash-shell[data-study-focus] .workbench-action-bar .fsrs-row--dock {
   display: grid; grid-template-columns: repeat(auto-fit, minmax(min(4rem, 45%), 1fr));
   gap: 4px; width: 100%;

@@ -98,6 +98,7 @@ export interface WorkbenchQuestionPaneProps {
   isDesktop: boolean;
   isWideSplit: boolean;
   showDesktopSplit: boolean;
+  mobileSheetOpen?: boolean;
   isSideBySideSplit: boolean;
   deskWidth: number | null;
   splitSwapped: boolean;
@@ -150,6 +151,7 @@ export function WorkbenchQuestionPane({
   isDesktop,
   isWideSplit,
   showDesktopSplit,
+  mobileSheetOpen = false,
   isSideBySideSplit,
   deskWidth,
   splitSwapped,
@@ -630,7 +632,7 @@ export function WorkbenchQuestionPane({
               )
             ) : null}
 
-            {!isStrictExam && inlineClozeSeed && !showDesktopSplit && (
+            {!isStrictExam && inlineClozeSeed && !showDesktopSplit && !mobileSheetOpen && (
               <div className="overflow-hidden rounded-xl border" style={{ borderColor: 'var(--border)' }}>
                 <InlineClozeDrawer
                   seed={inlineClozeSeed}

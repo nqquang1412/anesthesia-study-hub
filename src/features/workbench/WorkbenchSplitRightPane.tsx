@@ -69,6 +69,7 @@ export interface WorkbenchSplitRightPaneProps {
   onOpenLinkedCard?: (cardId: string) => void;
   onCreateFlashcardFromTerm: (term: string, item?: TermEvidenceItem) => void;
   onCreateClozeFromPdfHighlight: (target: PdfHighlightClozeTarget) => void;
+  onEvidencePageChange?: (seq: number, pageIndex: number) => void;
   onPdfError: (message: string) => void;
   onOpenLibraryAndCloseSplit: () => void;
   onCloseInlineCloze: () => void;
@@ -118,6 +119,7 @@ export function WorkbenchSplitRightPane({
   onOpenLinkedCard,
   onCreateFlashcardFromTerm,
   onCreateClozeFromPdfHighlight,
+  onEvidencePageChange,
   onPdfError,
   onOpenLibraryAndCloseSplit,
   onCloseInlineCloze,
@@ -390,7 +392,10 @@ export function WorkbenchSplitRightPane({
                 <PdfReaderPane
                   book={resolvedDesktopBook}
                   compact={true}
-                  onCurrentPageChange={index => setPage({ seq: evidenceTarget.seq, index })}
+                  onCurrentPageChange={index => {
+                    setPage({ seq: evidenceTarget.seq, index });
+                    onEvidencePageChange?.(evidenceTarget.seq, index);
+                  }}
                   jumpToPage={resumeSeq === evidenceTarget.seq ? null : evidenceTarget.pageIndex}
                   jumpSeq={evidenceTarget.seq}
                   activeHighlightId={evidenceTarget.highlightId ?? null}

@@ -198,7 +198,7 @@ export function WorkbenchActionBar({
                   />
                 )}
               {isStrictExam ? (
-                <span className="hidden text-xs md:inline" style={{ color: 'var(--text-muted)' }}>
+                <span className="strict-exam-notice hidden text-xs md:inline" style={{ color: 'var(--text-muted)' }}>
                   Phòng thi nghiêm ngặt · Khóa manh mối, tra cứu và chia đôi PDF
                 </span>
               ) : (

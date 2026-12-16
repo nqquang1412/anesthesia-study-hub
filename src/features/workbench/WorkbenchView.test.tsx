@@ -1,4 +1,4 @@
-import { act } from 'react';
+import { StrictMode, act } from 'react';
 import { BedsideVitalsBar } from './BedsideVitalsBar';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -4066,31 +4066,154 @@ describe('WorkbenchView', () => {
       expect(container!.querySelector('.split-pane.is-docked')).not.toBeNull();
       expect(container!.querySelector('.splitter')).not.toBeNull();
 
-      // Mở trích dẫn PDF trên tablet ngang -> chuyển tab split-pane sang PDF và giữ đúng trang
+      // Mở trích dẫn PDF trên tablet ngang -> chuyển tab split-pane sang PDF và giữ đúng trang 5
       await act(async () => {
         container!.querySelector<HTMLButtonElement>('[data-testid="workbench-citation-btn"]')!.click();
       });
       expect(container!.querySelector('.split-pane.is-docked [aria-pressed="true"]')?.textContent).toContain('tr. 5');
       expect(container!.querySelector('dialog.evidence-sheet')).toBeNull();
 
-      // Xoay ngang 1200px -> dọc 752px: đóng split-pane, mở evidence-sheet không gọi libraryCloseBook giữa chừng
+      // Lật sang trang 7 trước khi xoay ngang 1200px -> dọc 752px
+      await act(async () => {
+        container!.querySelector<HTMLButtonElement>('.split-pane.is-docked button[aria-label="Trang sau"]')!.click();
+      });
+      await act(async () => {
+        container!.querySelector<HTMLButtonElement>('.split-pane.is-docked button[aria-label="Trang sau"]')!.click();
+      });
+      expect(container!.querySelector('.split-pane.is-docked [aria-pressed="true"]')?.textContent).toContain('tr. 7');
+
+      // Xoay ngang 1200px -> dọc 752px: đóng split-pane, mở evidence-sheet giữ nguyên Trang 7 không gọi libraryCloseBook
       mockedApi.libraryCloseBook.mockClear();
       await rotate(752);
       expect(container!.querySelector('.workbench-subbar')?.hasAttribute('data-compact')).toBe(true);
       expect(container!.querySelector('.split-pane')).toBeNull();
       const sheet = container!.querySelector<HTMLDialogElement>('dialog.evidence-sheet.is-open');
       expect(sheet).not.toBeNull();
-      expect(sheet!.textContent).toContain('Trang 5');
+      expect(sheet!.textContent).toContain('Trang 7');
       expect(mockedApi.libraryCloseBook).not.toHaveBeenCalled();
 
-      // Xoay ngược dọc 752px -> ngang 1200px: đóng sheet và khôi phục split-pane tab PDF không closeBook
+      // Lật thêm sang Trang 9 trong sheet dọc rồi mở Cloze nháp từ highlight và chỉnh sửa trước khi xoay lại ngang
+      await act(async () => {
+        sheet!.querySelector<HTMLButtonElement>('button[aria-label="Trang sau"]')!.click();
+      });
+      await act(async () => {
+        sheet!.querySelector<HTMLButtonElement>('button[aria-label="Trang sau"]')!.click();
+      });
+      expect(sheet!.textContent).toContain('Trang 9');
+
+      mockedApi.libraryGetPageTextLayout.mockResolvedValue({
+        page_index: 8,
+        width_pt: 612,
+        height_pt: 792,
+        spans: [{ text: 'Dantrolene', x: 0.1, y: 0.2, w: 0.25, h: 0.03 }],
+      });
+      mockedApi.libraryCreateHighlight.mockResolvedValueOnce({
+        id: 'hl-rotate-1',
+        bookId: BOOK_MILLER.id,
+        pageIndex: 8,
+        rects: [{ x: 0.1, y: 0.2, w: 0.25, h: 0.03 }],
+        colorKey: 'teal',
+        quotedText: 'Dantrolene',
+        noteText: '',
+        termTags: [],
+        createdMs: 2000,
+        updatedMs: 2000,
+      });
+      const pageSurface = sheet!.querySelector('[data-page-canvas="8"]') as HTMLElement;
+      const textSpan = pageSurface.querySelector('.pdf-text-span') as HTMLElement;
+      vi.spyOn(pageSurface, 'getBoundingClientRect').mockReturnValue({
+        left: 0,
+        top: 0,
+        right: 600,
+        bottom: 800,
+        width: 600,
+        height: 800,
+        x: 0,
+        y: 0,
+        toJSON: () => ({}),
+      });
+      const range = document.createRange();
+      range.setStart(textSpan.firstChild!, 0);
+      range.setEnd(textSpan.firstChild!, textSpan.textContent!.length);
+      Object.defineProperty(range, 'getClientRects', {
+        configurable: true,
+        value: () => [
+          { left: 60, top: 160, right: 210, bottom: 184, width: 150, height: 24, x: 60, y: 160, toJSON: () => ({}) },
+        ],
+      });
+      const sel = window.getSelection()!;
+      sel.removeAllRanges();
+      sel.addRange(range);
+      await act(async () => {
+        document.dispatchEvent(new Event('selectionchange'));
+      });
+      const clozeBtn = sheet!.querySelector<HTMLButtonElement>('[data-testid="touch-cloze-btn-8"]')!;
+      await act(async () => {
+        clozeBtn.dispatchEvent(new MouseEvent('pointerdown', { bubbles: true, cancelable: true }));
+        sel.removeAllRanges();
+      });
+      await act(async () => {
+        clozeBtn.click();
+      });
+      const mobileTa = sheet!.querySelector('.inline-cloze-drawer textarea') as HTMLTextAreaElement;
+      expect(mobileTa).not.toBeNull();
+      const setNativeTextarea = Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')!.set!;
+      await act(async () => {
+        setNativeTextarea.call(mobileTa, 'Nháp {{c1::Dantrolene}} giữ khi xoay');
+        mobileTa.dispatchEvent(new Event('input', { bubbles: true }));
+      });
+
+      // Xoay ngược dọc 752px -> ngang 1200px: giữ nguyên tr. 9, giữ nguyên nháp Cloze, không bật hộp xác nhận rời và không closeBook
       mockedApi.libraryCloseBook.mockClear();
       await rotate(1200);
+      expect(document.querySelector('.ash-confirm')).toBeNull();
       expect(container!.querySelector('dialog.evidence-sheet')).toBeNull();
       const docked = container!.querySelector('.split-pane.is-docked');
       expect(docked).not.toBeNull();
-      expect(docked!.textContent).toContain('tr. 5');
+      expect(docked!.textContent).toContain('tr. 9');
+      expect((docked!.querySelector('.inline-cloze-drawer textarea') as HTMLTextAreaElement)?.value).toBe(
+        'Nháp {{c1::Dantrolene}} giữ khi xoay',
+      );
       expect(mockedApi.libraryCloseBook).not.toHaveBeenCalled();
+
+      // Xoay lại dọc 752px: sheet vẫn giữ Trang 9 và bản nháp Cloze đang sửa
+      await rotate(752);
+      const sheetAgain = container!.querySelector<HTMLDialogElement>('dialog.evidence-sheet.is-open');
+      expect(sheetAgain).not.toBeNull();
+      expect(sheetAgain!.textContent).toContain('Trang 9');
+      expect((sheetAgain!.querySelector('.inline-cloze-drawer textarea') as HTMLTextAreaElement)?.value).toBe(
+        'Nháp {{c1::Dantrolene}} giữ khi xoay',
+      );
+
+      // Quay về ngang dưới StrictMode để kiểm tra bàn giao trang không bị double-effect làm mất trang
+      await rotate(1200);
+      mockedApi.studyGetSessionState.mockResolvedValue(makeTutorState(true, 1));
+      mockedApi.knowledgeResolveCitation.mockResolvedValue({
+        bookId: BOOK_MILLER.id,
+        bookTitle: BOOK_MILLER.title,
+        pageIndex: 4,
+        printedPage: '5',
+        confidence: 'exact',
+      });
+      await act(async () => {
+        root!.render(
+          <StrictMode>
+            <WorkbenchView key="strictmode-astra" initialSessionId="sess-astra-strictmode" />
+          </StrictMode>,
+        );
+      });
+      await act(async () => {
+        container!.querySelector<HTMLButtonElement>('[data-testid="workbench-citation-btn"]')!.click();
+      });
+      await act(async () => {
+        container!.querySelector<HTMLButtonElement>('.split-pane.is-docked button[aria-label="Trang sau"]')!.click();
+      });
+      expect(container!.querySelector('.split-pane.is-docked [aria-pressed="true"]')?.textContent).toContain('tr. 6');
+      await rotate(752);
+      expect(container!.querySelector<HTMLDialogElement>('dialog.evidence-sheet.is-open')?.textContent).toContain(
+        'Trang 6',
+      );
+      await rotate(1200);
 
       // Strict Exam ở Android ngang 1200px: khóa tuyệt đối Split View, Chia đôi, Manh mối và Tạo Cloze
       const examState: StudySessionStateDto = {
