@@ -1284,7 +1284,7 @@ export function SyncAndBackupPanel({ onDataChanged, platform }: SyncAndBackupPan
                       style={{ borderColor: 'var(--border)' }}
                     >
                       <summary
-                        className="flex min-h-11 cursor-pointer list-none items-center justify-between gap-2 text-xs font-semibold md:min-h-8"
+                        className="flex min-h-11 cursor-pointer list-none items-center justify-between gap-2 text-xs font-semibold md:min-h-8 [&::-webkit-details-marker]:hidden"
                         style={{ color: 'var(--text-secondary)' }}
                       >
                         <span>Đã có trên cả máy và Drive ({formatVi(syncedRemoteBooks.length)})</span>

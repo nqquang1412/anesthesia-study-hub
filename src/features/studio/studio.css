@@ -56,6 +56,15 @@
   flex: 1 1 150px;
 }
 .studio-pane .studio-mode-switch {
+  display: inline-flex;
+  flex-wrap: nowrap;
+  align-items: center;
+  gap: 2px;
+  padding: 3px;
+  border: 1px solid var(--border);
+  border-radius: 9px;
+  background: var(--bg-recessed);
+  min-inline-size: 0;
   align-self: flex-start;
   width: fit-content;
 }

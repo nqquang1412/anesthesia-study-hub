@@ -738,7 +738,7 @@ export function FlashcardsView({
               type="button"
               aria-pressed={selectedDeckId === null}
               onClick={() => handleSelectDeck(null)}
-              className={`ash-chip min-h-12 tabular-nums md:h-8 md:min-h-8 ${selectedDeckId === null ? 'is-active' : ''}`}
+              className={`ash-chip min-h-12 tabular-nums md:min-h-[34px] ${selectedDeckId === null ? 'is-active' : ''}`}
             >
               <span>Tất cả bộ thẻ</span>
             </button>
@@ -749,7 +749,7 @@ export function FlashcardsView({
                 type="button"
                 aria-pressed={selectedDeckId === deck.id}
                 onClick={() => handleSelectDeck(deck.id)}
-                className={`ash-chip min-h-12 tabular-nums md:h-8 md:min-h-8 ${selectedDeckId === deck.id ? 'is-active' : ''}`}
+                className={`ash-chip min-h-12 tabular-nums md:min-h-[34px] ${selectedDeckId === deck.id ? 'is-active' : ''}`}
               >
                 <span
                   aria-hidden="true"
@@ -1112,7 +1112,7 @@ export function FlashcardsView({
                   className="primary-btn min-h-12 w-full justify-center"
                 >
                   <span>Hiện đáp án</span>
-                  <kbd>Space</kbd>
+                  <kbd className="touch-hide-hint">Space</kbd>
                 </button>
               ) : (
                 <div ref={attachRatings} tabIndex={-1} className="fsrs-row" role="group" aria-label="Chấm mức độ nhớ FSRS-5">
@@ -1133,7 +1133,7 @@ export function FlashcardsView({
                         className="rate-btn min-h-12 disabled:opacity-50"
                       >
                         <span className="inline-flex items-center gap-1.5">
-                          <span className="keycap">{item.rating}</span>
+                          <span className="keycap touch-hide-hint">{item.rating}</span>
                           <span>{item.label}</span>
                         </span>
                         <span
@@ -1247,7 +1247,7 @@ export function FlashcardsView({
                   type="button"
                   aria-pressed={statusFilter === opt.id}
                   onClick={() => setStatusFilter(opt.id)}
-                  className={`ash-chip min-h-12 md:h-9 md:min-h-9 ${statusFilter === opt.id ? 'is-active' : ''}`}
+                  className={`ash-chip min-h-12 md:min-h-[34px] ${statusFilter === opt.id ? 'is-active' : ''}`}
                 >
                   <span>{opt.label}</span>
                 </button>

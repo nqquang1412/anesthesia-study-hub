@@ -60,9 +60,6 @@
   flex-direction: column;
   gap: 14px;
 }
-.dash-empty-analytics .kpi-grid {
-  opacity: 0.72;
-}
 .dash-empty-analytics .kpi-card {
   background: var(--bg-recessed);
   border-style: dashed;

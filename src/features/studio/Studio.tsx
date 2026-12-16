@@ -424,7 +424,7 @@ function Report({
           <X size={18} />
         </button>
       </header>
-      <fieldset className="studio-filters studio-mode-switch segmented" disabled={busy}>
+      <fieldset className="studio-mode-switch segmented" disabled={busy}>
         {[false, true].map((v) => (
           <button
             key={String(v)}

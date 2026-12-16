@@ -3056,7 +3056,8 @@ dialog.cmd-dialog::backdrop {
     overscroll-behavior-x: contain;
     scrollbar-width: none;
     max-width: 100%;
-    padding-block: 2px;
+    padding: 4px 6px;
+    margin-inline: -6px;
   }
   .ash-filter-chips::-webkit-scrollbar {
     display: none;
@@ -3080,7 +3081,7 @@ dialog.cmd-dialog::backdrop {
   }
   @media (min-width: 768px) {
     .ash-chip {
-      min-height: 32px;
+      min-height: 34px;
     }
   }
   @media (any-pointer: coarse) {

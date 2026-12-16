@@ -494,9 +494,11 @@ export function Resources({
     const pending = { itemId, updates: new Map<string, Detail>() };
     opening.current = pending;
     tell('');
+    let opened = false;
     try {
       const d = await request<Detail>('resource_get', { itemId });
       if (n === seq.current) {
+        opened = true;
         // Vẫn mở đúng mục được yêu cầu nếu bản đọc cũ về sau khi lưu.
         // Không thay một bản mới hơn hoặc trạng thái xung đột đang hiển thị.
         const updated = d.heads.length === 1 && d.notes.length <= 1
@@ -518,6 +520,7 @@ export function Resources({
     } catch (e) {
       if (n === seq.current) tell(message(e));
     } finally {
+      if (!opened && options?.silentFocus) suppressFocusRef.current = false;
       if (opening.current === pending) opening.current = null;
     }
   }
@@ -892,7 +895,6 @@ export function Resources({
                         v.saved ? 'Đã lưu' : null,
                         dueLabel,
                         v.last ? 'Lần cuối ' + date(v.last) : null,
-                        duplicateTitle || v.conflict ? itemCode(v.itemId, catalog.items) : null,
                       ].filter(Boolean);
                       return (
                         <button
@@ -903,6 +905,9 @@ export function Resources({
                         >
                           <span className="rs-entry-head">
                             <strong className="line-clamp-2">{v.title}</strong>
+                            {(duplicateTitle || v.conflict) && (
+                              <span className="rs-entry-code">{itemCode(v.itemId, catalog.items)}</span>
+                            )}
                             {v.conflict && <span className="rs-conflict-pill">Cần so sánh</span>}
                           </span>
                           <small className="rs-entry-meta line-clamp-1">
