@@ -377,9 +377,10 @@ describe('LibraryView Android multi-PDF SAF & post-import sync', () => {
     );
     expect(headerImportBtn).toBeDefined();
 
-    // Tủ 1 sách: ẩn ô tìm kiếm thừa & hiển thị Bento Hero
+    // Tủ 1 sách: ẩn ô tìm kiếm thừa & hiển thị Kệ Bảo tàng Thuần Bìa kèm ô + Thêm giáo trình
     expect(container!.querySelector('input[aria-label="Tìm sách trong tủ sách"]')).toBeNull();
-    expect(container!.querySelector(`[data-testid="bookshelf-card-${book.id}"]`)?.getAttribute('data-hero')).toBe('true');
+    expect(container!.querySelector('.bookshelf-grid')?.getAttribute('data-layout')).toBe('museum');
+    expect(container!.querySelector('[data-testid="bookshelf-add-slot"]')).not.toBeNull();
     expect(container!.querySelector('button[aria-label="Xóa sách Miller 9e"]')).toBeNull();
 
     const moreBtn = container!.querySelector(
