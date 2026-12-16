@@ -424,6 +424,11 @@
     grid-template-columns: minmax(0, 3fr) minmax(200px, 2fr);
   }
 }
+@container resources (width >= 848px) {
+  .rs-reading .rs-back-btn {
+    display: none;
+  }
+}
 @container resources (width < 848px) {
   .rs-layout {
     grid-template-columns: minmax(0, 1fr);

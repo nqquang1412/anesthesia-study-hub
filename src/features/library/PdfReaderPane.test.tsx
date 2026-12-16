@@ -2825,4 +2825,98 @@ describe('LibraryView resilience & mobile targets', () => {
       });
     }
   });
+
+  it('hiển thị % zoom + căn giữa nút Popover + giữ nhãn Tr. N và scrollIntoView chương TOC đang đọc', async () => {
+    const book300: LibraryBook = { ...TEST_BOOK, pageCount: 300 };
+    mockedApi.libraryListBooks.mockResolvedValueOnce([book300]);
+    mockedApi.libraryOpenBook.mockResolvedValueOnce({
+      book: book300,
+      metadata: {
+        bookId: book300.id,
+        pageCount: 300,
+        firstPageWidthPt: 612,
+        firstPageHeightPt: 792,
+        title: book300.title,
+        author: book300.authors,
+        openMs: 12,
+      },
+      position: null,
+    });
+    mockedApi.libraryGetPageMetricsWindow.mockImplementation(async (_bookId, startPage, count) =>
+      makeMetrics(300).slice(startPage, startPage + count),
+    );
+    mockedApi.libraryGetToc.mockResolvedValueOnce([
+      { title: '1. Tổng quan gây mê', pageIndex: 0, depth: 0, children: [] },
+      {
+        title: '3. Quản lý đường thở',
+        pageIndex: 180,
+        depth: 0,
+        children: [
+          { title: '3.2 Đặt nội khí quản thức tỉnh', pageIndex: 205, depth: 1, children: [] },
+        ],
+      },
+    ]);
+
+    const scrollSpy = vi.fn();
+    const origScrollIntoView = HTMLElement.prototype.scrollIntoView;
+    HTMLElement.prototype.scrollIntoView = scrollSpy;
+    const rafSpy = vi.spyOn(window, 'requestAnimationFrame').mockImplementation((cb) => {
+      cb(0);
+      return 1;
+    });
+
+    try {
+      await act(async () => {
+        root!.render(
+          <LibraryView
+            jumpTarget={{
+              bookId: book300.id,
+              pageIndex: 210,
+              seq: 1,
+            }}
+          />,
+        );
+      });
+
+      expect(scrollSpy).toHaveBeenCalledWith({ block: 'center' });
+
+      const toneBtn = container!.querySelector<HTMLButtonElement>('[data-testid="pdf-tone-toggle"]')!;
+      expect(toneBtn.textContent).toContain('100%');
+
+      await act(async () => {
+        toneBtn.click();
+      });
+      const preset150 = document.querySelector<HTMLButtonElement>('dialog.pdf-display-popover [data-zoom-preset="1500"]')!;
+      expect(preset150.className).toContain('items-center');
+      expect(preset150.className).toContain('justify-center');
+      await act(async () => {
+        preset150.click();
+      });
+      expect(toneBtn.textContent).toContain('150%');
+
+      const closePopBtn = document.querySelector<HTMLButtonElement>('dialog.pdf-display-popover button[aria-label="Đóng tùy chọn hiển thị"]')!;
+      await act(async () => {
+        closePopBtn.click();
+      });
+
+      const tocJump = Array.from(container!.querySelectorAll<HTMLButtonElement>('aside.reader-toc button'))
+        .find((b) => b.textContent?.includes('1. Tổng quan gây mê'))!;
+      expect(tocJump).toBeDefined();
+      await act(async () => {
+        tocJump.click();
+      });
+
+      const navBackBtn = container!.querySelector<HTMLButtonElement>('[data-testid="pdf-nav-back-btn"]')!;
+      expect(navBackBtn).not.toBeNull();
+      expect(navBackBtn.textContent).toContain('Tr. 211');
+      expect(navBackBtn.querySelector('svg')).not.toBeNull();
+      expect(navBackBtn.querySelector('.lucide-arrow-left')).toBeNull();
+    } finally {
+      rafSpy.mockRestore();
+      HTMLElement.prototype.scrollIntoView = origScrollIntoView;
+      await act(async () => {
+        root!.render(null);
+      });
+    }
+  });
 });

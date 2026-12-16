@@ -1114,7 +1114,7 @@ dialog.cmd-dialog::backdrop {
   width: min(88vw, 360px);
   border-radius: 0 18px 18px 0;
   border-left: 0;
-  padding: calc(env(safe-area-inset-top, 0px) + 10px) 12px calc(env(safe-area-inset-bottom, 0px) + 12px) calc(env(safe-area-inset-left, 0px) + 12px);
+  padding: calc(var(--safe-head, env(safe-area-inset-top, 0px)) + 8px) 12px calc(var(--safe-foot, env(safe-area-inset-bottom, 0px)) + 12px) calc(env(safe-area-inset-left, 0px) + 12px);
   background: rgba(20, 24, 31, 0.94);
   -webkit-backdrop-filter: blur(12px) saturate(1.15);
   backdrop-filter: blur(12px) saturate(1.15);
@@ -1294,8 +1294,42 @@ dialog.cmd-dialog::backdrop {
 
 /* Full-Bleed Immersive Reader & Floating Liquid Glass Control Layer (Android Tablet / Mobile) */
 .pdf-reader[data-immersive="true"] {
+  --reader-backdrop: var(--surface-paper-bg, #FBF9F5);
   border: 0;
   border-radius: 0;
+}
+[data-surface-mode="uniform"] .pdf-reader[data-immersive="true"] {
+  --reader-backdrop: var(--bg-page);
+}
+.pdf-reader[data-immersive="true"][data-reading-tone="night"] {
+  --reader-backdrop: #0F1216;
+}
+.pdf-reader[data-immersive="true"][data-reading-tone="sepia"] {
+  --reader-backdrop: #E6DEC8;
+}
+.pdf-reader[data-immersive="true"]::before,
+.pdf-reader[data-immersive="true"]::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  z-index: 24;
+  pointer-events: none;
+  transition: opacity 180ms var(--ease);
+}
+.pdf-reader[data-immersive="true"]::before {
+  top: 0;
+  height: 28px;
+  background: linear-gradient(to bottom, var(--reader-backdrop) 46%, transparent);
+}
+.pdf-reader[data-immersive="true"]::after {
+  bottom: 0;
+  height: 30px;
+  background: linear-gradient(to top, var(--reader-backdrop) 48%, transparent);
+}
+.pdf-reader[data-immersive="true"][data-hud-hidden="true"]::before,
+.pdf-reader[data-immersive="true"][data-hud-hidden="true"]::after {
+  opacity: 0;
 }
 .pdf-reader[data-immersive="true"] .ash-paper-surface {
   padding: 66px 8px 78px;
@@ -1379,6 +1413,8 @@ dialog.cmd-dialog::backdrop {
   transform: translateY(10px);
 }
 @media (prefers-reduced-motion: reduce) {
+  .pdf-reader[data-immersive="true"]::before,
+  .pdf-reader[data-immersive="true"]::after,
   .pdf-reader[data-immersive="true"] .pdf-hud-top,
   .pdf-reader[data-immersive="true"] .pdf-scrubber-bar,
   .pdf-reader[data-immersive="true"] .pdf-status-banner,
@@ -1393,12 +1429,14 @@ dialog.cmd-dialog::backdrop {
 @container (max-width: 820px) {
   .pdf-toolbar { padding-inline: 4px; }
   .pdf-toolbar button { padding-inline: 4px; }
-  .pdf-toolbar button > span { display: none; }
+  .pdf-toolbar button:not([data-testid="pdf-nav-back-btn"]):not([data-testid="pdf-tone-toggle"]) > span,
+  .pdf-toolbar [data-testid="pdf-tone-toggle"] > span:first-of-type { display: none; }
   .pdf-navigation input, .pdf-scrubber-jump input { width: 3rem; padding: 2px; }
   .pdf-bookmark-form input { flex-basis: 75%; }
 }
 @container (max-width: 480px) {
-  .pdf-hud-meta { display: none; }
+  .pdf-hud-meta,
+  .pdf-toolbar [data-testid="pdf-nav-back-btn"] > span { display: none; }
 }
 @container (max-width: 440px) {
   .pdf-scrubber-printed-label { display: none; }
@@ -3416,6 +3454,11 @@ dialog.cmd-dialog::backdrop {
   }
   .bookshelf-grid[data-count="1"] {
     grid-template-columns: minmax(0, 740px);
+  }
+  @container bookshelf (min-width: 720px) {
+    .bookshelf-grid[data-count="1"] {
+      grid-template-columns: minmax(0, 1080px);
+    }
   }
   .book-hero-cta {
     margin-top: auto;

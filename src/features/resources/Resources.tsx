@@ -231,7 +231,7 @@ function Article({
     <div className="rs-reading">
       <section className="rs-panel ash-paper-surface">
         <div className="rs-row">
-          <button onClick={close}>Danh mục</button>
+          <button className="rs-back-btn" onClick={close}>Danh mục</button>
           <small>
             {d.pack
               ? ['Mẫu tích hợp', d.pack.packVersion, d.pack.reviewer, d.pack.reviewedOn]
@@ -890,7 +890,7 @@ export function Resources({
                             : 'Ôn ' + date(v.due)
                         : null;
                       const metaParts = [
-                        kinds[v.kind],
+                        osce ? null : kinds[v.kind],
                         v.source || (v.builtin ? 'Mẫu tích hợp' : 'Cá nhân'),
                         v.saved ? 'Đã lưu' : null,
                         dueLabel,
