@@ -143,6 +143,7 @@ impl AndroidBridgeHttpClient {
         request: HttpRequest,
         dest_file_path: Option<String>,
         max_bytes: Option<u64>,
+        on_progress: Option<&mut dyn FnMut(u64, Option<u64>)>,
     ) -> Result<HttpResponse, SyncError> {
         validate_google_https_url(&request.url)?;
         let header_objects: Vec<serde_json::Value> = request
@@ -159,6 +160,12 @@ impl AndroidBridgeHttpClient {
                 (None, Some(path.display().to_string()), Some(offset), Some(len)),
         };
 
+        let progress_request_id = if on_progress.is_some() {
+            Some(uuid::Uuid::new_v4().to_string())
+        } else {
+            None
+        };
+
         let bridge_req = ash_android_bridge::GoogleApiHttpRequest {
             method: request.method.as_str().to_string(),
             url: request.url,
@@ -169,11 +176,17 @@ impl AndroidBridgeHttpClient {
             body_length,
             dest_file_path,
             max_bytes,
+            progress_request_id,
         };
 
-        let resp = tauri::async_runtime::block_on(ash_android_bridge::google_api_request(
-            &self.app, bridge_req,
-        ))
+        let resp = match on_progress {
+            Some(cb) => tauri::async_runtime::block_on(
+                ash_android_bridge::google_api_request_with_progress(&self.app, bridge_req, cb),
+            ),
+            None => tauri::async_runtime::block_on(ash_android_bridge::google_api_request(
+                &self.app, bridge_req,
+            )),
+        }
         .map_err(|e| SyncError::DriveError(e.to_string()))?;
 
         let headers = resp
@@ -199,7 +212,7 @@ impl AndroidBridgeHttpClient {
 #[cfg(target_os = "android")]
 impl SyncHttpClient for AndroidBridgeHttpClient {
     fn execute(&self, request: HttpRequest) -> Result<HttpResponse, SyncError> {
-        self.run_bridge_request(request, None, None)
+        self.run_bridge_request(request, None, None, None)
     }
 
     fn execute_to_file(
@@ -212,6 +225,22 @@ impl SyncHttpClient for AndroidBridgeHttpClient {
             request,
             Some(dest_path.display().to_string()),
             Some(max_bytes),
+            None,
+        )
+    }
+
+    fn execute_to_file_with_progress(
+        &self,
+        request: HttpRequest,
+        dest_path: &Path,
+        max_bytes: u64,
+        on_progress: &mut dyn FnMut(u64, Option<u64>),
+    ) -> Result<HttpResponse, SyncError> {
+        self.run_bridge_request(
+            request,
+            Some(dest_path.display().to_string()),
+            Some(max_bytes),
+            Some(on_progress),
         )
     }
 }
@@ -900,7 +929,7 @@ pub async fn sync_drive_list_books(
         with_drive_client(&app, &layout, |client, http, store| {
             let prepared = db_manager.with_conn(|conn| {
                 client
-                    .prepare_books_list(conn, now_ms)
+                    .prepare_books_list_in_layout(conn, &layout, now_ms)
                     .map_err(|e| e.to_string())
             })?;
             let output = run_drive_http_phase(&app, &db_manager, http, store, true, now_ms, || {
@@ -964,6 +993,7 @@ pub async fn sync_drive_download_book(
     app: tauri::AppHandle,
     state: State<'_, AppState>,
     drive_file_id: String,
+    progress: tauri::ipc::Channel<u8>,
 ) -> Result<BookImportResult, String> {
     let db_manager = Arc::clone(&state.db_manager);
     let pdf_engine = Arc::clone(&state.pdf_engine);
@@ -980,7 +1010,14 @@ pub async fn sync_drive_download_book(
                     .map_err(|e| e.to_string())
             })?;
             let staged = run_drive_http_phase(&app, &db_manager, http, store, true, now_ms, || {
-                client.execute_download_book_pdf_to_staged(&layout, &drive_file_id, now_ms)
+                client.execute_download_book_pdf_to_staged_with_progress(
+                    &layout,
+                    &drive_file_id,
+                    now_ms,
+                    |percent| {
+                        let _ = progress.send(percent);
+                    },
+                )
             })
             .map_err(|e| e.to_string())?;
             db_manager.with_conn_mut(|conn| {

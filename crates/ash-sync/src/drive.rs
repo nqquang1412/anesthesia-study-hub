@@ -725,6 +725,43 @@ impl<'a, H: SyncHttpClient, S: OAuthTokenStore> GoogleDriveClient<'a, H, S> {
         })
     }
 
+    pub fn prepare_books_list_in_layout(
+        &self,
+        conn: &Connection,
+        layout: &StorageLayout,
+        now_ms: i64,
+    ) -> Result<PreparedBooksList, SyncError> {
+        if now_ms < 0 {
+            return Err(SyncError::InvalidInput("now_ms must be non-negative"));
+        }
+        check_books_not_paused(conn)?;
+        let cached_root_folder_id = load_cached_root_folder_id(conn)?;
+        let mut local_shas = HashSet::new();
+        let mut stmt = conn.prepare("SELECT file_sha256, file_rel_path FROM library_books")?;
+        let rows = stmt.query_map([], |r| Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?)))?;
+        for row in rows {
+            let (sha, rel_path) = row?;
+            let Ok(safe_rel) = validate_safe_rel_path(&rel_path) else {
+                continue;
+            };
+            let abs_pdf_path = layout.root.join(safe_rel);
+            if !abs_pdf_path.starts_with(&layout.library_books_dir) {
+                continue;
+            }
+            if let Ok(md) = fs::symlink_metadata(&abs_pdf_path)
+                && !is_symlink_or_reparse(&md)
+                && md.is_file()
+                && md.len() > 0
+            {
+                local_shas.insert(sha);
+            }
+        }
+        Ok(PreparedBooksList {
+            cached_root_folder_id,
+            local_shas,
+        })
+    }
+
     pub fn execute_list_books_http(
         &self,
         prepared: &PreparedBooksList,
@@ -785,6 +822,18 @@ impl<'a, H: SyncHttpClient, S: OAuthTokenStore> GoogleDriveClient<'a, H, S> {
         now_ms: i64,
     ) -> Result<Vec<RemoteBookEntry>, SyncError> {
         let prepared = self.prepare_books_list(conn, now_ms)?;
+        let output = self.execute_list_books_http(&prepared, now_ms)?;
+        self.persist_drive_folder_id(conn, &output.root_folder_id, now_ms)?;
+        Ok(output.entries)
+    }
+
+    pub fn list_remote_books_in_layout(
+        &self,
+        conn: &Connection,
+        layout: &StorageLayout,
+        now_ms: i64,
+    ) -> Result<Vec<RemoteBookEntry>, SyncError> {
+        let prepared = self.prepare_books_list_in_layout(conn, layout, now_ms)?;
         let output = self.execute_list_books_http(&prepared, now_ms)?;
         self.persist_drive_folder_id(conn, &output.root_folder_id, now_ms)?;
         Ok(output.entries)
@@ -1082,6 +1131,19 @@ impl<'a, H: SyncHttpClient, S: OAuthTokenStore> GoogleDriveClient<'a, H, S> {
         drive_file_id: &str,
         now_ms: i64,
     ) -> Result<StagedDriveBookDownload, SyncError> {
+        self.execute_download_book_pdf_to_staged_with_progress(layout, drive_file_id, now_ms, |_| {})
+    }
+
+    pub fn execute_download_book_pdf_to_staged_with_progress<F>(
+        &self,
+        layout: &StorageLayout,
+        drive_file_id: &str,
+        now_ms: i64,
+        mut on_progress: F,
+    ) -> Result<StagedDriveBookDownload, SyncError>
+    where
+        F: FnMut(u8),
+    {
         if now_ms < 0 {
             return Err(SyncError::InvalidInput("now_ms must be non-negative"));
         }
@@ -1117,6 +1179,11 @@ impl<'a, H: SyncHttpClient, S: OAuthTokenStore> GoogleDriveClient<'a, H, S> {
             return Err(SyncError::ForbiddenContent(meta.name));
         }
 
+        let meta_total_opt = meta
+            .size
+            .as_deref()
+            .and_then(|s| s.parse::<u64>().ok())
+            .filter(|&n| n > 0);
         let dl_url = format!("{DRIVE_FILES_URL}/{}?alt=media", percent_encode(clean_id));
         let staged_path = layout
             .tmp_dir
@@ -1130,7 +1197,20 @@ impl<'a, H: SyncHttpClient, S: OAuthTokenStore> GoogleDriveClient<'a, H, S> {
             display_name: meta.name,
         };
 
-        let dl_resp = self.authed_execute_to_file(
+        on_progress(0);
+        let mut last_pct: u8 = 0;
+        let mut progress_cb = |downloaded_bytes: u64, header_total_opt: Option<u64>| {
+            let total_opt = meta_total_opt.or(header_total_opt).filter(|&t| t > 0);
+            if let Some(total) = total_opt {
+                let pct = ((u128::from(downloaded_bytes) * 100) / u128::from(total)).min(99) as u8;
+                if pct > last_pct {
+                    last_pct = pct;
+                    on_progress(pct);
+                }
+            }
+        };
+
+        let dl_resp = self.authed_execute_to_file_with_progress(
             &mut token,
             HttpRequest {
                 method: HttpMethod::Get,
@@ -1141,6 +1221,7 @@ impl<'a, H: SyncHttpClient, S: OAuthTokenStore> GoogleDriveClient<'a, H, S> {
             &staged.staged_path,
             MAX_REMOTE_BOOK_DOWNLOAD_BYTES,
             now_ms,
+            &mut progress_cb,
         )?;
         if !(200..300).contains(&dl_resp.status) {
             return Err(SyncError::HttpError {
@@ -1158,6 +1239,7 @@ impl<'a, H: SyncHttpClient, S: OAuthTokenStore> GoogleDriveClient<'a, H, S> {
             }
         }
 
+        on_progress(100);
         Ok(staged)
     }
 
@@ -1609,18 +1691,22 @@ impl<'a, H: SyncHttpClient, S: OAuthTokenStore> GoogleDriveClient<'a, H, S> {
         Ok(resp)
     }
 
-    fn authed_execute_to_file(
+    fn authed_execute_to_file_with_progress(
         &self,
         token: &mut SealedOAuthToken,
         mut request: HttpRequest,
         dest_path: &Path,
         max_bytes: u64,
         now_ms: i64,
+        on_progress: &mut dyn FnMut(u64, Option<u64>),
     ) -> Result<HttpResponse, SyncError> {
         set_bearer_header(&mut request.headers, &token.access_token);
-        let resp = self
-            .http
-            .execute_to_file(request.clone(), dest_path, max_bytes)?;
+        let resp = self.http.execute_to_file_with_progress(
+            request.clone(),
+            dest_path,
+            max_bytes,
+            on_progress,
+        )?;
         if resp.status == 401 {
             let refreshed = refresh_access_token(
                 self.http,
@@ -1631,7 +1717,12 @@ impl<'a, H: SyncHttpClient, S: OAuthTokenStore> GoogleDriveClient<'a, H, S> {
             )?;
             *token = refreshed;
             set_bearer_header(&mut request.headers, &token.access_token);
-            let retry = self.http.execute_to_file(request, dest_path, max_bytes)?;
+            let retry = self.http.execute_to_file_with_progress(
+                request,
+                dest_path,
+                max_bytes,
+                on_progress,
+            )?;
             if retry.status == 401 {
                 return Err(SyncError::AuthRequired);
             }
@@ -1762,13 +1853,7 @@ fn classify_sync_error_code(err: &SyncError) -> String {
 }
 
 fn merge_apply_report(dst: &mut SyncApplyReport, src: &SyncApplyReport) {
-    dst.envelopes_processed += src.envelopes_processed;
-    dst.events_applied += src.events_applied;
-    dst.events_skipped += src.events_skipped;
-    dst.events_deferred += src.events_deferred;
-    dst.blobs_imported += src.blobs_imported;
-    dst.fsrs_cards_replayed += src.fsrs_cards_replayed;
-    dst.sessions_imported += src.sessions_imported;
+    crate::merge::merge_apply_report(dst, src);
 }
 
 fn build_remote_book_filename(title: &str, book_id: &str) -> String {

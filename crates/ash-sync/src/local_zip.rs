@@ -450,13 +450,7 @@ pub fn import_sync_zip(
             },
             now_ms,
         )?;
-        total_report.envelopes_processed += report.envelopes_processed;
-        total_report.events_applied += report.events_applied;
-        total_report.events_skipped += report.events_skipped;
-        total_report.events_deferred += report.events_deferred;
-        total_report.blobs_imported += report.blobs_imported;
-        total_report.fsrs_cards_replayed += report.fsrs_cards_replayed;
-        total_report.sessions_imported += report.sessions_imported;
+        crate::merge::merge_apply_report(&mut total_report, &report);
     }
 
     Ok(total_report)

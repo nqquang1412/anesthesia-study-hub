@@ -128,6 +128,16 @@ pub trait SyncHttpClient: Send + Sync {
         dest_path: &Path,
         max_bytes: u64,
     ) -> Result<HttpResponse, SyncError>;
+
+    fn execute_to_file_with_progress(
+        &self,
+        request: HttpRequest,
+        dest_path: &Path,
+        max_bytes: u64,
+        _on_progress: &mut dyn FnMut(u64, Option<u64>),
+    ) -> Result<HttpResponse, SyncError> {
+        self.execute_to_file(request, dest_path, max_bytes)
+    }
 }
 
 /// RFC 3986 unreserved percent-encoding (`ALPHA / DIGIT / '-' / '.' / '_' / '~'`).

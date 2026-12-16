@@ -7,16 +7,18 @@ import {
   FolderSync,
   LogIn,
   LogOut,
+  PauseCircle,
   RefreshCw,
   RotateCcw,
   Upload,
 } from 'lucide-react';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ashApi,
   type AutoBackupOutcome,
   type BackupEntrySummary,
   type BackupResult,
+  type DeferredSyncSourceDto,
   type LibraryBook,
   type LocalSyncExportResult,
   type RemoteBookEntry,
@@ -32,15 +34,70 @@ export interface SyncAndBackupPanelProps {
   onDataChanged?: (cause?: 'restore') => void;
 }
 
+type BookTransferProgress = {
+  direction: 'upload' | 'download';
+  isBatch: boolean;
+  currentIndex: number;
+  total: number;
+  bookTitle: string;
+  bookPercent: number;
+  completedCount: number;
+  cancelling: boolean;
+};
+
+function formatDeferredSourceKindVi(kind: DeferredSyncSourceDto['kind']): string {
+  switch (kind) {
+    case 'book':
+      return 'Sách PDF còn thiếu';
+    case 'qbank':
+      return 'Bộ đề QBank còn thiếu';
+    case 'flashcard':
+      return 'Thẻ ghi nhớ / ảnh media còn thiếu';
+    case 'reviewParent':
+      return 'Thẻ gốc còn thiếu';
+    default:
+      return 'Nguồn dữ liệu còn thiếu';
+  }
+}
+
+function getDeferredGuidance(sources: DeferredSyncSourceDto[]): string {
+  const hasBook = sources.some((s) => s.kind === 'book');
+  const hasQbank = sources.some((s) => s.kind === 'qbank');
+  if (hasBook && hasQbank) {
+    return 'Hãy bổ sung sách PDF còn thiếu trong Tủ sách / Drive và nhập lại gói GMHS .zip, rồi đồng bộ lại.';
+  }
+  if (hasBook) {
+    return 'Hãy tải về hoặc nhập các sách PDF còn thiếu ở trên rồi đồng bộ lại để áp dụng ghi chú và vị trí đọc.';
+  }
+  if (hasQbank) {
+    return 'Hãy nhập lại gói GMHS .zip để bổ sung bộ đề còn thiếu, rồi đồng bộ lại.';
+  }
+  return 'Hãy bổ sung các nguồn dữ liệu còn thiếu trên rồi đồng bộ lại.';
+}
+
 function ApplyDetails({ report }: { report: SyncApplyReport }) {
+  const deferredSources = report.deferredSources;
   return (
     <>
       {' · '}{report.eventsSkipped} bỏ qua · {formatVi(report.fsrsCardsReplayed)} FSRS tính lại · {report.sessionsImported} phiên học
       {' · '}Tạm hoãn: {report.eventsDeferred}
       {report.eventsDeferred > 0 && (
-        <div role="status" style={{ color: 'var(--text-primary)' }}>
-          Hãy nhập gói GMHS .zip hoặc bổ sung các sách còn thiếu trong bộ 6 PDF, rồi đồng bộ lại.
-        </div>
+        deferredSources && deferredSources.length > 0 ? (
+          <div role="status" data-testid="sync-deferred-sources" className="mt-1.5 flex flex-col gap-1" style={{ color: 'var(--text-primary)' }}>
+            <ul className="m-0 list-disc pl-4">
+              {deferredSources.map((src) => (
+                <li key={`${src.kind}:${src.key}`}>
+                  {formatDeferredSourceKindVi(src.kind)}: <strong>{src.label}</strong> ({formatVi(src.eventCount)} sự kiện)
+                </li>
+              ))}
+            </ul>
+            <div>{getDeferredGuidance(deferredSources)}</div>
+          </div>
+        ) : (
+          <div role="status" style={{ color: 'var(--text-primary)' }}>
+            Hãy nhập gói GMHS .zip hoặc bổ sung các sách còn thiếu trong bộ 6 PDF, rồi đồng bộ lại.
+          </div>
+        )
       )}
     </>
   );
@@ -134,9 +191,10 @@ export function SyncAndBackupPanel({ onDataChanged, platform }: SyncAndBackupPan
   const unmountedRef = useRef(false);
   const refreshSeqRef = useRef(0);
   const busyRef = useRef(false);
+  const cancelRequestedRef = useRef(false);
   const confirm = useConfirm();
   const [loginAttempt, setLoginAttempt] = useState<string | null>(null);
-  const [uploadPercent, setUploadPercent] = useState<number | null>(null);
+  const [bookTransferProgress, setBookTransferProgress] = useState<BookTransferProgress | null>(null);
 
   const [syncStatus, setSyncStatus] = useState<SyncDeviceStatusDto | null>(null);
   const [verifiedBackups, setVerifiedBackups] = useState<BackupEntrySummary[]>([]);
@@ -381,30 +439,72 @@ export function SyncAndBackupPanel({ onDataChanged, platform }: SyncAndBackupPan
       if (!selectedUploadBookId) {
         return;
       }
+      const selectedBook = localBooks.find((b) => b.id === selectedUploadBookId);
       let entry: RemoteBookEntry;
-      let uploading = true;
-      setUploadPercent(0);
+      let transferring = true;
+      setBookTransferProgress({
+        direction: 'upload',
+        isBatch: false,
+        currentIndex: 1,
+        total: 1,
+        bookTitle: selectedBook?.title ?? 'Sách PDF',
+        bookPercent: 0,
+        completedCount: 0,
+        cancelling: false,
+      });
       try {
         entry = await ashApi.syncDriveUploadBook(selectedUploadBookId, (percent) => {
-          if (uploading && !unmountedRef.current) setUploadPercent(percent);
+          if (transferring && !unmountedRef.current) {
+            setBookTransferProgress((prev) =>
+              prev ? { ...prev, bookPercent: Math.max(0, Math.min(100, percent)) } : prev,
+            );
+          }
         });
       } finally {
-        uploading = false;
-        if (!unmountedRef.current) setUploadPercent(null);
+        transferring = false;
+        if (!unmountedRef.current) setBookTransferProgress(null);
       }
       if (unmountedRef.current) {
         return;
       }
       setStatusMessage(`Đã tải lên ${entry.name} (${formatBytesVi(entry.sizeBytes)})`);
-      const list = await ashApi.syncDriveListBooks();
-      if (!unmountedRef.current) {
-        setRemoteBooks(list);
+      await refreshPanelState({ clearError: false });
+      try {
+        const list = await ashApi.syncDriveListBooks();
+        if (!unmountedRef.current) {
+          setRemoteBooks(list);
+        }
+      } catch {
+        // Giữ nguyên trạng thái tải lên thành công nếu làm mới danh sách lỗi nhẹ.
       }
     });
 
   const handleDownloadRemoteBook = (book: RemoteBookEntry) =>
     void runBusy(async () => {
-      const imported = await ashApi.syncDriveDownloadBook(book.driveFileId);
+      let imported: Awaited<ReturnType<typeof ashApi.syncDriveDownloadBook>>;
+      let transferring = true;
+      setBookTransferProgress({
+        direction: 'download',
+        isBatch: false,
+        currentIndex: 1,
+        total: 1,
+        bookTitle: book.name,
+        bookPercent: 0,
+        completedCount: 0,
+        cancelling: false,
+      });
+      try {
+        imported = await ashApi.syncDriveDownloadBook(book.driveFileId, (percent) => {
+          if (transferring && !unmountedRef.current) {
+            setBookTransferProgress((prev) =>
+              prev ? { ...prev, bookPercent: Math.max(0, Math.min(100, percent)) } : prev,
+            );
+          }
+        });
+      } finally {
+        transferring = false;
+        if (!unmountedRef.current) setBookTransferProgress(null);
+      }
       if (unmountedRef.current) {
         return;
       }
@@ -444,6 +544,193 @@ export function SyncAndBackupPanel({ onDataChanged, platform }: SyncAndBackupPan
               : prev,
           );
         }
+      }
+    });
+
+  const handleRequestCancelBatch = () => {
+    cancelRequestedRef.current = true;
+    setBookTransferProgress((prev) => (prev ? { ...prev, cancelling: true } : prev));
+  };
+
+  const handleBatchUploadMissing = (booksToUpload: LibraryBook[]) =>
+    void runBusy(async () => {
+      if (booksToUpload.length === 0) {
+        return;
+      }
+      cancelRequestedRef.current = false;
+      let uploadedCount = 0;
+      let failedBookTitle: string | null = null;
+      let failedError: string | null = null;
+
+      try {
+        for (let i = 0; i < booksToUpload.length; i += 1) {
+          if (cancelRequestedRef.current || unmountedRef.current) {
+            break;
+          }
+          const book = booksToUpload[i];
+          let transferring = true;
+          setBookTransferProgress({
+            direction: 'upload',
+            isBatch: true,
+            currentIndex: i + 1,
+            total: booksToUpload.length,
+            bookTitle: book.title,
+            bookPercent: 0,
+            completedCount: uploadedCount,
+            cancelling: cancelRequestedRef.current,
+          });
+          try {
+            await ashApi.syncDriveUploadBook(book.id, (percent) => {
+              if (transferring && !unmountedRef.current) {
+                setBookTransferProgress((prev) =>
+                  prev ? { ...prev, bookPercent: Math.max(0, Math.min(100, percent)) } : prev,
+                );
+              }
+            });
+            uploadedCount += 1;
+          } catch (err) {
+            failedBookTitle = book.title;
+            failedError = err instanceof Error ? err.message : String(err);
+            break;
+          } finally {
+            transferring = false;
+          }
+        }
+      } finally {
+        if (!unmountedRef.current) {
+          setBookTransferProgress(null);
+        }
+      }
+
+      if (unmountedRef.current) {
+        return;
+      }
+
+      await refreshPanelState({ clearError: false });
+      try {
+        const list = await ashApi.syncDriveListBooks();
+        if (!unmountedRef.current) {
+          setRemoteBooks(list);
+        }
+      } catch {
+        // Giữ danh sách cũ nếu làm mới thất bại sau lô.
+      }
+
+      if (unmountedRef.current) {
+        return;
+      }
+      if (failedError && failedBookTitle) {
+        setErrorMessage(
+          `Đã dừng tải lên tại "${failedBookTitle}": ${failedError}. Đã hoàn tất ${formatVi(uploadedCount)}/${formatVi(booksToUpload.length)} cuốn trước khi lỗi.`,
+        );
+      } else if (cancelRequestedRef.current) {
+        setStatusMessage(
+          `Đã dừng tải lên theo yêu cầu (${formatVi(uploadedCount)}/${formatVi(booksToUpload.length)} cuốn đã hoàn tất).`,
+        );
+      } else {
+        setStatusMessage(
+          `Đã tải lên ${formatVi(uploadedCount)}/${formatVi(booksToUpload.length)} sách PDF lên Google Drive.`,
+        );
+      }
+    });
+
+  const handleBatchDownloadMissing = (booksToDownload: RemoteBookEntry[]) =>
+    void runBusy(async () => {
+      if (booksToDownload.length === 0) {
+        return;
+      }
+      cancelRequestedRef.current = false;
+      let downloadedCount = 0;
+      let failedBookTitle: string | null = null;
+      let failedError: string | null = null;
+
+      try {
+        for (let i = 0; i < booksToDownload.length; i += 1) {
+          if (cancelRequestedRef.current || unmountedRef.current) {
+            break;
+          }
+          const rb = booksToDownload[i];
+          let transferring = true;
+          setBookTransferProgress({
+            direction: 'download',
+            isBatch: true,
+            currentIndex: i + 1,
+            total: booksToDownload.length,
+            bookTitle: rb.name,
+            bookPercent: 0,
+            completedCount: downloadedCount,
+            cancelling: cancelRequestedRef.current,
+          });
+          try {
+            await ashApi.syncDriveDownloadBook(rb.driveFileId, (percent) => {
+              if (transferring && !unmountedRef.current) {
+                setBookTransferProgress((prev) =>
+                  prev ? { ...prev, bookPercent: Math.max(0, Math.min(100, percent)) } : prev,
+                );
+              }
+            });
+            downloadedCount += 1;
+          } catch (err) {
+            failedBookTitle = rb.name;
+            failedError = err instanceof Error ? err.message : String(err);
+            break;
+          } finally {
+            transferring = false;
+          }
+        }
+      } finally {
+        if (!unmountedRef.current) {
+          setBookTransferProgress(null);
+        }
+      }
+
+      if (unmountedRef.current) {
+        return;
+      }
+
+      let syncSuffix = '';
+      if (downloadedCount >= 1 && syncStatus?.syncStatus === 'ready' && syncStatus.hasSealedToken) {
+        try {
+          const report = await ashApi.syncGoogleRunNow();
+          if (!unmountedRef.current && report?.applyReport) {
+            setLastReport(report);
+            syncSuffix = ` · Đã đồng bộ metadata/ghi chú (+${formatVi(report.applyReport.eventsApplied)})`;
+          }
+        } catch {
+          if (!unmountedRef.current) {
+            syncSuffix = ' · Chưa đồng bộ metadata tự động (thử lại sau)';
+          }
+        }
+      }
+
+      await refreshPanelState({ clearError: false });
+      if (downloadedCount > 0) {
+        onDataChanged?.();
+      }
+      try {
+        const list = await ashApi.syncDriveListBooks();
+        if (!unmountedRef.current) {
+          setRemoteBooks(list);
+        }
+      } catch {
+        // Giữ trạng thái các cuốn đã tải xong nếu liệt kê lại bị lỗi mạng.
+      }
+
+      if (unmountedRef.current) {
+        return;
+      }
+      if (failedError && failedBookTitle) {
+        setErrorMessage(
+          `Đã dừng tải về tại "${failedBookTitle}": ${failedError}. Đã giữ nguyên ${formatVi(downloadedCount)}/${formatVi(booksToDownload.length)} cuốn đã tải xong${syncSuffix}.`,
+        );
+      } else if (cancelRequestedRef.current) {
+        setStatusMessage(
+          `Đã dừng tải về theo yêu cầu (${formatVi(downloadedCount)}/${formatVi(booksToDownload.length)} cuốn đã tải xong)${syncSuffix}.`,
+        );
+      } else {
+        setStatusMessage(
+          `Đã tải về ${formatVi(downloadedCount)}/${formatVi(booksToDownload.length)} sách PDF${syncSuffix}.`,
+        );
       }
     });
 
@@ -514,6 +801,39 @@ export function SyncAndBackupPanel({ onDataChanged, platform }: SyncAndBackupPan
       syncStatus?.hasSealedToken &&
       syncStatus?.syncStatus === 'ready',
   );
+
+  const {
+    missingOnDrive,
+    missingLocally,
+    syncedRemoteBooks,
+  } = useMemo(() => {
+    const presentLocalBooks = localBooks.filter((b) => b.fileSizeBytes > 0);
+    const presentLocalShaSet = new Set(
+      presentLocalBooks
+        .map((b) => b.fileSha256?.toLowerCase())
+        .filter((s): s is string => Boolean(s)),
+    );
+    const remoteList = remoteBooks ?? [];
+    const remoteShaSet = new Set(
+      remoteList
+        .map((rb) => rb.ashSha256?.toLowerCase())
+        .filter((s): s is string => Boolean(s)),
+    );
+    const onDriveMissing = presentLocalBooks.filter(
+      (b) => !b.fileSha256 || !remoteShaSet.has(b.fileSha256.toLowerCase()),
+    );
+    const locallyMissing = remoteList.filter(
+      (rb) => !rb.ashSha256 || !presentLocalShaSet.has(rb.ashSha256.toLowerCase()),
+    );
+    const syncedRemote = remoteList.filter(
+      (rb) => Boolean(rb.ashSha256 && presentLocalShaSet.has(rb.ashSha256.toLowerCase())),
+    );
+    return {
+      missingOnDrive: onDriveMissing,
+      missingLocally: locallyMissing,
+      syncedRemoteBooks: syncedRemote,
+    };
+  }, [localBooks, remoteBooks]);
 
   return (
     <div
@@ -639,6 +959,14 @@ export function SyncAndBackupPanel({ onDataChanged, platform }: SyncAndBackupPan
                   ? `Cập nhật ${formatEpochMsVi(syncStatus.lastSuccessfulSyncMs)}`
                   : `Thư mục ${syncStatus?.driveFolderName ?? 'AnesthesiaStudyHub'}`}
                 {syncStatus?.lastErrorCode ? ` · Mã lỗi: ${syncStatus.lastErrorCode}` : ''}
+              </div>
+              <div
+                data-testid="drive-pending-outbox"
+                className="settings-row-desc tabular-nums"
+              >
+                {formatVi(syncStatus?.pendingOutboxCount ?? 0)} thay đổi cục bộ chờ đồng bộ
+                {' · '}
+                {formatVi(syncStatus?.appliedEventsCount ?? 0)} đã hợp nhất
               </div>
             </div>
 
@@ -768,44 +1096,211 @@ export function SyncAndBackupPanel({ onDataChanged, platform }: SyncAndBackupPan
                 </div>
               )}
 
-              {uploadPercent !== null && (
-                <label className="mt-2 flex w-full flex-col gap-1 text-sm">
-                  Đã tải lên Drive {uploadPercent}%
-                  <progress className="w-full" max={100} value={uploadPercent} />
-                </label>
+              {bookTransferProgress && (
+                <div
+                  data-testid="drive-transfer-progress"
+                  className="mt-2 flex w-full flex-col gap-2 rounded-lg border p-3 text-sm"
+                  style={{ borderColor: 'var(--border)', backgroundColor: 'var(--bg-recessed)' }}
+                >
+                  {bookTransferProgress.isBatch && (
+                    <label className="flex w-full flex-col gap-1 text-xs">
+                      <span className="tabular-nums">
+                        Tiến trình lô ({bookTransferProgress.direction === 'upload' ? 'Tải lên' : 'Tải về'}): cuốn{' '}
+                        {formatVi(bookTransferProgress.currentIndex)}/{formatVi(bookTransferProgress.total)} ·{' '}
+                        {formatVi(
+                          Math.min(
+                            100,
+                            Math.round(
+                              ((bookTransferProgress.completedCount + bookTransferProgress.bookPercent / 100) /
+                                Math.max(1, bookTransferProgress.total)) *
+                                100,
+                            ),
+                          ),
+                        )}
+                        %
+                      </span>
+                      <progress
+                        data-testid="drive-batch-progress"
+                        className="w-full"
+                        max={100}
+                        value={Math.min(
+                          100,
+                          Math.round(
+                            ((bookTransferProgress.completedCount + bookTransferProgress.bookPercent / 100) /
+                              Math.max(1, bookTransferProgress.total)) *
+                              100,
+                          ),
+                        )}
+                      />
+                    </label>
+                  )}
+                  <label className="flex w-full flex-col gap-1 text-sm">
+                    <span className="truncate tabular-nums">
+                      {bookTransferProgress.direction === 'upload' ? 'Đã tải lên Drive' : 'Đang tải về'}{' '}
+                      {bookTransferProgress.isBatch ? `(${bookTransferProgress.bookTitle}) ` : ''}
+                      {bookTransferProgress.bookPercent}%
+                    </span>
+                    <progress
+                      data-testid="drive-book-progress"
+                      className="w-full"
+                      max={100}
+                      value={bookTransferProgress.bookPercent}
+                    />
+                  </label>
+                  {bookTransferProgress.isBatch && (
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      {bookTransferProgress.cancelling ? (
+                        <span className="text-xs" style={{ color: 'var(--warn)' }}>
+                          Đang dừng sau khi hoàn tất cuốn hiện tại...
+                        </span>
+                      ) : (
+                        <span className="text-xs" style={{ color: 'var(--text-muted)' }}>
+                          Đang xử lý tuần tự từng cuốn để bảo toàn dữ liệu.
+                        </span>
+                      )}
+                      <button
+                        type="button"
+                        disabled={bookTransferProgress.cancelling}
+                        onClick={handleRequestCancelBatch}
+                        data-testid="sync-drive-batch-cancel-btn"
+                        className="settings-btn-secondary min-h-[48px]"
+                      >
+                        <PauseCircle size={15} strokeWidth={1.5} aria-hidden="true" />
+                        <span>
+                          {bookTransferProgress.cancelling
+                            ? 'Đang dừng...'
+                            : 'Dừng sau cuốn này'}
+                        </span>
+                      </button>
+                    </div>
+                  )}
+                </div>
               )}
 
               {remoteBooks !== null && (
-                <div className="mt-2 flex w-full flex-col gap-2">
-                  {remoteBooks.length === 0 ? (
-                    <div className="settings-row-desc">Chưa có tệp PDF nào trên Drive</div>
-                  ) : (
-                    remoteBooks.map((rb) => (
-                      <div
-                        key={rb.driveFileId}
-                        className="flex flex-wrap items-center justify-between gap-2 border-t pt-2"
-                        style={{ borderColor: 'var(--border)' }}
-                      >
-                        <div className="min-w-0 flex-1">
-                          <div className="truncate text-sm font-medium">{rb.name}</div>
-                          <div className="settings-row-meta">
-                            {formatBytesVi(rb.sizeBytes)} · {rb.localPresent ? 'Đã có trên máy' : 'Chưa tải về'}
+                <div data-testid="drive-reconciliation" className="mt-3 flex w-full flex-col gap-3">
+                  {missingOnDrive.length === 0 && missingLocally.length === 0 ? (
+                    <div
+                      data-testid="drive-books-synced-empty"
+                      className="rounded-lg border px-3 py-2 text-xs"
+                      style={{ borderColor: 'var(--border)', color: 'var(--ok)' }}
+                    >
+                      {remoteBooks.length === 0 && localBooks.filter((b) => b.fileSizeBytes > 0).length === 0
+                        ? 'Chưa có tệp PDF nào trên máy hoặc trên Drive'
+                        : 'Tất cả sách PDF đã đồng bộ đầy đủ giữa thiết bị này và Google Drive.'}
+                    </div>
+                  ) : null}
+
+                  {missingOnDrive.length > 0 && (
+                    <div
+                      data-testid="drive-missing-on-drive"
+                      className="flex flex-col gap-2 rounded-lg border p-3"
+                      style={{ borderColor: 'var(--border)' }}
+                    >
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <span className="text-xs font-semibold" style={{ color: 'var(--text-primary)' }}>
+                          Thiếu trên Drive ({formatVi(missingOnDrive.length)})
+                        </span>
+                        <button
+                          type="button"
+                          disabled={isBusy}
+                          onClick={() => handleBatchUploadMissing(missingOnDrive)}
+                          data-testid="sync-drive-upload-missing-btn"
+                          className="settings-btn-primary min-h-[48px]"
+                        >
+                          <Upload size={15} strokeWidth={1.5} aria-hidden="true" />
+                          <span>Tải lên tất cả sách thiếu ({formatVi(missingOnDrive.length)})</span>
+                        </button>
+                      </div>
+                      {missingOnDrive.map((book) => (
+                        <div
+                          key={book.id}
+                          className="flex flex-wrap items-center justify-between gap-2 border-t pt-2"
+                          style={{ borderColor: 'var(--border)' }}
+                        >
+                          <div className="min-w-0 flex-1">
+                            <div className="truncate text-sm font-medium">{book.title}</div>
+                            <div className="settings-row-meta tabular-nums">
+                              {formatBytesVi(book.fileSizeBytes)} · {formatVi(book.pageCount)} trang · Chưa có trên Drive
+                            </div>
                           </div>
                         </div>
-                        {!rb.localPresent && (
+                      ))}
+                    </div>
+                  )}
+
+                  {missingLocally.length > 0 && (
+                    <div
+                      data-testid="drive-missing-locally"
+                      className="flex flex-col gap-2 rounded-lg border p-3"
+                      style={{ borderColor: 'var(--border)' }}
+                    >
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <span className="text-xs font-semibold" style={{ color: 'var(--text-primary)' }}>
+                          Thiếu trên thiết bị này ({formatVi(missingLocally.length)})
+                        </span>
+                        <button
+                          type="button"
+                          disabled={isBusy}
+                          onClick={() => handleBatchDownloadMissing(missingLocally)}
+                          data-testid="sync-drive-download-missing-btn"
+                          className="settings-btn-primary min-h-[48px]"
+                        >
+                          <Download size={15} strokeWidth={1.5} aria-hidden="true" />
+                          <span>Tải về tất cả sách thiếu ({formatVi(missingLocally.length)})</span>
+                        </button>
+                      </div>
+                      {missingLocally.map((rb) => (
+                        <div
+                          key={rb.driveFileId}
+                          className="flex flex-wrap items-center justify-between gap-2 border-t pt-2"
+                          style={{ borderColor: 'var(--border)' }}
+                        >
+                          <div className="min-w-0 flex-1">
+                            <div className="truncate text-sm font-medium">{rb.name}</div>
+                            <div className="settings-row-meta tabular-nums">
+                              {formatBytesVi(rb.sizeBytes)} · Chưa có tệp PDF trên máy
+                            </div>
+                          </div>
                           <button
                             type="button"
                             disabled={isBusy}
                             onClick={() => handleDownloadRemoteBook(rb)}
                             data-testid={`sync-drive-download-${rb.driveFileId}`}
-                            className="settings-btn-secondary"
+                            className="settings-btn-secondary min-h-[48px]"
                           >
                             <Download size={15} strokeWidth={1.5} aria-hidden="true" />
                             <span>Tải về</span>
                           </button>
-                        )}
-                      </div>
-                    ))
+                        </div>
+                      ))}
+                    </div>
+                  )}
+
+                  {syncedRemoteBooks.length > 0 && (
+                    <div
+                      data-testid="drive-synced-books"
+                      className="flex flex-col gap-2 rounded-lg border p-3"
+                      style={{ borderColor: 'var(--border)' }}
+                    >
+                      <span className="text-xs font-semibold" style={{ color: 'var(--text-secondary)' }}>
+                        Đã có trên cả máy và Drive ({formatVi(syncedRemoteBooks.length)})
+                      </span>
+                      {syncedRemoteBooks.map((rb) => (
+                        <div
+                          key={rb.driveFileId}
+                          className="flex flex-wrap items-center justify-between gap-2 border-t pt-2"
+                          style={{ borderColor: 'var(--border)' }}
+                        >
+                          <div className="min-w-0 flex-1">
+                            <div className="truncate text-sm font-medium">{rb.name}</div>
+                            <div className="settings-row-meta tabular-nums">
+                              {formatBytesVi(rb.sizeBytes)} · Đã có trên máy
+                            </div>
+                          </div>
+                        </div>
+                      ))}
+                    </div>
                   )}
                 </div>
               )}
