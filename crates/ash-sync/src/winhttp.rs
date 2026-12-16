@@ -86,7 +86,7 @@ fn last_winhttp_err(op: &str) -> SyncError {
 
 enum ResponseTarget<'a> {
     Memory(usize),
-    File(&'a Path, u64),
+    File(&'a Path, u64, Option<&'a mut dyn FnMut(u64, Option<u64>)>),
 }
 
 /// Windows-native HTTPS client backed by `winhttp.dll` (uses Windows TLS + system proxy).
@@ -236,12 +236,19 @@ impl WinHttpClient {
 
         let status = query_status_code(req_handle.as_ptr())?;
         let headers = query_raw_headers(req_handle.as_ptr())?;
+        let content_length_opt = parse_content_length(&headers);
 
         let body = match target {
             ResponseTarget::Memory(max_bytes) => read_body_to_memory(req_handle.as_ptr(), max_bytes)?,
-            ResponseTarget::File(dest_path, max_bytes) => {
+            ResponseTarget::File(dest_path, max_bytes, on_progress) => {
                 if (200..300).contains(&status) {
-                    read_body_to_file(req_handle.as_ptr(), dest_path, max_bytes)?;
+                    read_body_to_file(
+                        req_handle.as_ptr(),
+                        dest_path,
+                        max_bytes,
+                        content_length_opt,
+                        on_progress,
+                    )?;
                     Vec::new()
                 } else {
                     read_body_to_memory(req_handle.as_ptr(), 1024 * 1024)?
@@ -268,8 +275,29 @@ impl SyncHttpClient for WinHttpClient {
         dest_path: &Path,
         max_bytes: u64,
     ) -> Result<HttpResponse, SyncError> {
-        self.run_request(request, ResponseTarget::File(dest_path, max_bytes))
+        self.run_request(request, ResponseTarget::File(dest_path, max_bytes, None))
     }
+
+    fn execute_to_file_with_progress(
+        &self,
+        request: HttpRequest,
+        dest_path: &Path,
+        max_bytes: u64,
+        on_progress: &mut dyn FnMut(u64, Option<u64>),
+    ) -> Result<HttpResponse, SyncError> {
+        self.run_request(
+            request,
+            ResponseTarget::File(dest_path, max_bytes, Some(on_progress)),
+        )
+    }
+}
+
+fn parse_content_length(headers: &[(String, String)]) -> Option<u64> {
+    headers
+        .iter()
+        .find(|(k, _)| k.eq_ignore_ascii_case("Content-Length"))
+        .and_then(|(_, v)| v.trim().parse::<u64>().ok())
+        .filter(|&len| len > 0)
 }
 
 fn write_all_winhttp(hreq: *mut c_void, mut slice: &[u8]) -> Result<(), SyncError> {
@@ -402,6 +430,8 @@ fn read_body_to_file(
     hreq: *mut c_void,
     dest_path: &Path,
     max_bytes: u64,
+    content_length_opt: Option<u64>,
+    mut on_progress: Option<&mut dyn FnMut(u64, Option<u64>)>,
 ) -> Result<(), SyncError> {
     let parent = dest_path
         .parent()
@@ -449,6 +479,9 @@ fn read_body_to_file(
                     ));
                 }
                 file.write_all(&buf[..read as usize])?;
+                if let Some(cb) = on_progress.as_deref_mut() {
+                    cb(total_written, content_length_opt);
+                }
                 remaining = remaining.saturating_sub(read as usize);
             }
         }

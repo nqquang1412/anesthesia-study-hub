@@ -22,11 +22,11 @@ pub use http::{
     percent_encode, validate_google_https_url,
 };
 pub use local_zip::{export_sync_zip, import_sync_zip};
-pub use merge::apply_sync_envelope;
+pub use merge::{apply_sync_envelope, merge_apply_report};
 pub use model::{
-    DEFAULT_DRIVE_FOLDER_NAME, LocalSyncExportResult, RemoteBookEntry, SYNC_FORMAT_V1,
-    SYNC_MANIFEST_PATH, SyncApplyReport, SyncArchiveManifest, SyncDeviceStatusDto, SyncEnvelope,
-    SyncEventRecord, SyncRunReport, SyncStatusKind, validate_safe_sync_entry_name,
+    DEFAULT_DRIVE_FOLDER_NAME, DeferredSyncSourceDto, LocalSyncExportResult, RemoteBookEntry,
+    SYNC_FORMAT_V1, SYNC_MANIFEST_PATH, SyncApplyReport, SyncArchiveManifest, SyncDeviceStatusDto,
+    SyncEnvelope, SyncEventRecord, SyncRunReport, SyncStatusKind, validate_safe_sync_entry_name,
 };
 #[cfg(windows)]
 pub use oauth::WindowsDpapiTokenStore;

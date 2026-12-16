@@ -104,6 +104,8 @@ pub struct GoogleApiHttpRequest {
     pub body_length: Option<u32>,
     pub dest_file_path: Option<String>,
     pub max_bytes: Option<u64>,
+    #[serde(default, rename = "progressRequestId")]
+    pub progress_request_id: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -176,7 +178,10 @@ struct KeySealerHandle<R: Runtime>(tauri::plugin::PluginHandle<R>);
 struct MediaCaptureHandle<R: Runtime>(tauri::plugin::PluginHandle<R>);
 
 #[cfg(target_os = "android")]
-struct GoogleAuthHandle<R: Runtime>(tauri::plugin::PluginHandle<R>);
+struct GoogleAuthHandle<R: Runtime> {
+    plugin: tauri::plugin::PluginHandle<R>,
+    progress_bridge_registered: tauri::async_runtime::Mutex<bool>,
+}
 
 pub fn init_saf<R: Runtime>() -> TauriPlugin<R> {
     Builder::new("ash-saf-storage")
@@ -235,7 +240,10 @@ pub fn init_google_auth<R: Runtime>() -> TauriPlugin<R> {
             #[cfg(target_os = "android")]
             {
                 let handle = api.register_android_plugin(BRIDGE_PACKAGE, "AshGoogleAuthPlugin")?;
-                app.manage(GoogleAuthHandle(handle));
+                app.manage(GoogleAuthHandle {
+                    plugin: handle,
+                    progress_bridge_registered: tauri::async_runtime::Mutex::new(false),
+                });
             }
             #[cfg(not(target_os = "android"))]
             {
@@ -474,7 +482,7 @@ pub async fn authorize_drive<R: Runtime>(
     {
         let handle = app.state::<GoogleAuthHandle<R>>();
         handle
-            .0
+            .plugin
             .run_mobile_plugin_async::<AuthorizeDriveResult>(
                 "authorizeDrive",
                 AuthorizeDriveArgs { interactive },
@@ -489,6 +497,85 @@ pub async fn authorize_drive<R: Runtime>(
     }
 }
 
+#[cfg_attr(not(any(target_os = "android", test)), allow(dead_code))]
+fn parse_drive_download_progress_payload(
+    payload: &str,
+    expected_request_id: &str,
+) -> Option<(u64, Option<u64>)> {
+    let val: serde_json::Value = serde_json::from_str(payload).ok()?;
+    let req_id = val.get("requestId").and_then(|v| v.as_str())?;
+    if req_id != expected_request_id {
+        return None;
+    }
+    let bytes = val.get("bytes").and_then(|v| v.as_u64())?;
+    let total_bytes = val
+        .get("totalBytes")
+        .and_then(|v| v.as_u64())
+        .filter(|&n| n > 0);
+    Some((bytes, total_bytes))
+}
+
+#[cfg(target_os = "android")]
+fn next_progress_request_id() -> String {
+    use std::sync::atomic::{AtomicU64, Ordering};
+    use std::time::{SystemTime, UNIX_EPOCH};
+
+    static SEQ: AtomicU64 = AtomicU64::new(1);
+    let seq = SEQ.fetch_add(1, Ordering::Relaxed);
+    let nanos = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|d| d.as_nanos())
+        .unwrap_or(0);
+    format!("dl-{nanos}-{seq}")
+}
+
+#[cfg(target_os = "android")]
+struct UnlistenGuard<'a, R: Runtime>(&'a AppHandle<R>, Option<tauri::EventId>);
+
+#[cfg(target_os = "android")]
+impl<R: Runtime> Drop for UnlistenGuard<'_, R> {
+    fn drop(&mut self) {
+        if let Some(id) = self.1.take() {
+            use tauri::Listener as _;
+            self.0.unlisten(id);
+        }
+    }
+}
+
+#[cfg(target_os = "android")]
+async fn ensure_drive_download_progress_bridge<R: Runtime>(app: &AppHandle<R>) {
+    use tauri::Emitter as _;
+
+    let handle = app.state::<GoogleAuthHandle<R>>();
+    let mut registered = handle.progress_bridge_registered.lock().await;
+    if *registered {
+        return;
+    }
+    let app_for_emit = app.clone();
+    let channel = tauri::ipc::Channel::<serde_json::Value>::new(move |body| {
+        if let tauri::ipc::InvokeResponseBody::Json(raw_json) = body
+            && let Ok(val) = serde_json::from_str::<serde_json::Value>(&raw_json)
+        {
+            let _ = app_for_emit.emit("driveDownloadProgress", val);
+        }
+        Ok(())
+    });
+    if handle
+        .plugin
+        .run_mobile_plugin_async::<serde_json::Value>(
+            "registerListener",
+            serde_json::json!({
+                "event": "driveDownloadProgress",
+                "handler": channel,
+            }),
+        )
+        .await
+        .is_ok()
+    {
+        *registered = true;
+    }
+}
+
 pub async fn google_api_request<R: Runtime>(
     app: &AppHandle<R>,
     request: GoogleApiHttpRequest,
@@ -497,7 +584,7 @@ pub async fn google_api_request<R: Runtime>(
     {
         let handle = app.state::<GoogleAuthHandle<R>>();
         handle
-            .0
+            .plugin
             .run_mobile_plugin_async::<GoogleApiHttpResponse>("googleApiRequest", request)
             .await
             .map_err(|e| BridgeError::InvokeFailed(e.to_string()))
@@ -506,5 +593,132 @@ pub async fn google_api_request<R: Runtime>(
     {
         let _ = (app, request);
         Err(BridgeError::UnsupportedPlatform)
+    }
+}
+
+pub async fn google_api_request_with_progress<R: Runtime, F>(
+    app: &AppHandle<R>,
+    #[cfg_attr(not(target_os = "android"), allow(unused_mut))] mut request: GoogleApiHttpRequest,
+    mut on_progress: F,
+) -> Result<GoogleApiHttpResponse, BridgeError>
+where
+    F: FnMut(u64, Option<u64>),
+{
+    #[cfg(target_os = "android")]
+    {
+        use std::future::Future as _;
+        use std::task::Poll;
+        use tauri::Listener as _;
+
+        ensure_drive_download_progress_bridge(app).await;
+
+        let req_id = match request
+            .progress_request_id
+            .take()
+            .filter(|s| !s.trim().is_empty())
+        {
+            Some(id) => id,
+            None => next_progress_request_id(),
+        };
+        request.progress_request_id = Some(req_id.clone());
+
+        let (tx, mut rx) = tauri::async_runtime::channel::<(u64, Option<u64>)>(256);
+        let req_id_match = req_id;
+        let listener_id = app.listen("driveDownloadProgress", move |event| {
+            if let Some((bytes, total_bytes)) =
+                parse_drive_download_progress_payload(event.payload(), &req_id_match)
+            {
+                let _ = tx.try_send((bytes, total_bytes));
+            }
+        });
+        let _unlisten_guard = UnlistenGuard(app, Some(listener_id));
+
+        let handle = app.state::<GoogleAuthHandle<R>>();
+        let mut req_fut = std::pin::pin!(
+            handle
+                .plugin
+                .run_mobile_plugin_async::<GoogleApiHttpResponse>("googleApiRequest", request)
+        );
+
+        enum Step<T> {
+            Progress(Option<(u64, Option<u64>)>),
+            Done(T),
+        }
+
+        let response = loop {
+            let step = std::future::poll_fn(|cx| {
+                if let Poll::Ready(item) = rx.poll_recv(cx)
+                    && item.is_some()
+                {
+                    return Poll::Ready(Step::Progress(item));
+                }
+                if let Poll::Ready(res) = req_fut.as_mut().poll(cx) {
+                    return Poll::Ready(Step::Done(res));
+                }
+                Poll::Pending
+            })
+            .await;
+
+            match step {
+                Step::Progress(Some((bytes, total_bytes))) => {
+                    on_progress(bytes, total_bytes);
+                }
+                Step::Progress(None) => {}
+                Step::Done(res) => {
+                    while let Ok((bytes, total_bytes)) = rx.try_recv() {
+                        on_progress(bytes, total_bytes);
+                    }
+                    break res;
+                }
+            }
+        };
+
+        response.map_err(|e| BridgeError::InvokeFailed(e.to_string()))
+    }
+    #[cfg(not(target_os = "android"))]
+    {
+        let _ = (app, request, &mut on_progress);
+        Err(BridgeError::UnsupportedPlatform)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::parse_drive_download_progress_payload;
+
+    #[test]
+    fn parses_drive_download_progress_payload_scoped_to_request_id() {
+        assert_eq!(
+            parse_drive_download_progress_payload(
+                r#"{"requestId":"req-1","bytes":524288,"totalBytes":1048576}"#,
+                "req-1"
+            ),
+            Some((524_288, Some(1_048_576)))
+        );
+        assert_eq!(
+            parse_drive_download_progress_payload(
+                r#"{"requestId":"req-1","bytes":1024}"#,
+                "req-1"
+            ),
+            Some((1024, None))
+        );
+        assert_eq!(
+            parse_drive_download_progress_payload(
+                r#"{"requestId":"req-1","bytes":1024,"totalBytes":0}"#,
+                "req-1"
+            ),
+            Some((1024, None))
+        );
+        assert_eq!(
+            parse_drive_download_progress_payload(
+                r#"{"requestId":"req-other","bytes":1024,"totalBytes":2048}"#,
+                "req-1"
+            ),
+            None
+        );
+        assert_eq!(
+            parse_drive_download_progress_payload("not-json", "req-1"),
+            None
+        );
     }
 }

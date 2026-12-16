@@ -349,16 +349,56 @@ fn stream_copy_pdf_to_temp(
     Ok((encode_sha256_hex(hasher), total_bytes))
 }
 
-fn resolve_file_size_on_disk(layout: &StorageLayout, rel_path: &str, fallback: u64) -> u64 {
+fn resolve_file_size_on_disk(layout: &StorageLayout, rel_path: &str) -> u64 {
     let Ok(safe_rel) = validate_safe_rel_path(rel_path) else {
-        return fallback;
+        return 0;
     };
     let abs = layout.root.join(safe_rel);
     fs::symlink_metadata(&abs)
         .ok()
         .filter(|md| !is_symlink_or_reparse(md) && md.is_file())
         .map(|md| md.len())
-        .unwrap_or(fallback)
+        .unwrap_or(0)
+}
+
+fn restore_existing_book_file_if_missing_or_corrupt(
+    layout: &StorageLayout,
+    existing_rel_path: &str,
+    candidate_path: &Path,
+    expected_bytes: u64,
+) -> Result<bool, LibraryStoreError> {
+    let safe_rel = validate_safe_rel_path(existing_rel_path)?;
+    let existing_dest = layout.root.join(safe_rel);
+    ensure_path_not_symlink(&existing_dest)?;
+
+    let needs_restore = match fs::symlink_metadata(&existing_dest) {
+        Ok(md) => {
+            if is_symlink_or_reparse(&md) {
+                return Err(LibraryStoreError::Storage(StorageError::SymlinkDetected(
+                    existing_dest,
+                )));
+            }
+            if !md.is_file() {
+                return Err(LibraryStoreError::InvalidInput(
+                    "existing book path is not a regular file",
+                ));
+            }
+            md.len() == 0 || md.len() != expected_bytes
+        }
+        Err(err) if err.kind() == ErrorKind::NotFound => true,
+        Err(err) => return Err(LibraryStoreError::Io(err)),
+    };
+
+    if !needs_restore || is_same_destination_path(candidate_path, &existing_dest) {
+        return Ok(false);
+    }
+
+    if let Some(parent) = existing_dest.parent() {
+        ensure_safe_dir(parent)?;
+    }
+    ensure_path_not_symlink(&existing_dest)?;
+    fs::rename(candidate_path, &existing_dest)?;
+    Ok(true)
 }
 
 fn is_same_destination_path(staged: &Path, dest: &Path) -> bool {
@@ -587,11 +627,7 @@ fn persist_imported_book(
 ) -> Result<BookImportResult, LibraryStoreError> {
     let tx = conn.transaction_with_behavior(TransactionBehavior::Immediate)?;
     if let Some(mut existing) = find_book_by_sha256(&tx, &prepared.file_sha256)? {
-        existing.file_size_bytes = resolve_file_size_on_disk(
-            layout,
-            &existing.file_rel_path,
-            prepared.file_size_bytes,
-        );
+        existing.file_size_bytes = resolve_file_size_on_disk(layout, &existing.file_rel_path);
         return Ok(BookImportResult {
             book: existing,
             deduplicated: true,
@@ -668,8 +704,15 @@ fn finalize_import_from_dest_file(
     dest_guard: &mut FileCleanupGuard,
 ) -> Result<BookImportResult, LibraryStoreError> {
     if let Some(mut existing) = find_book_by_sha256(conn, &staged.sha256)? {
-        existing.file_size_bytes =
-            resolve_file_size_on_disk(layout, &existing.file_rel_path, staged.total_bytes);
+        if restore_existing_book_file_if_missing_or_corrupt(
+            layout,
+            &existing.file_rel_path,
+            staged.dest_path,
+            staged.total_bytes,
+        )? {
+            dest_guard.disarm();
+        }
+        existing.file_size_bytes = resolve_file_size_on_disk(layout, &existing.file_rel_path);
         return Ok(BookImportResult {
             book: existing,
             deduplicated: true,
@@ -727,8 +770,19 @@ fn copy_and_finalize_import(
     let (sha256, total_bytes) = stream_copy_pdf_to_temp(spec.source_path, &tmp_path)?;
 
     if let Some(mut existing) = find_book_by_sha256(conn, &sha256)? {
-        existing.file_size_bytes =
-            resolve_file_size_on_disk(layout, &existing.file_rel_path, total_bytes);
+        if restore_existing_book_file_if_missing_or_corrupt(
+            layout,
+            &existing.file_rel_path,
+            &tmp_path,
+            total_bytes,
+        )? {
+            tmp_guard.disarm();
+            if let Some(mut guard) = staged_guard.take() {
+                let _ = fs::remove_file(&guard.path);
+                guard.disarm();
+            }
+        }
+        existing.file_size_bytes = resolve_file_size_on_disk(layout, &existing.file_rel_path);
         return Ok(BookImportResult {
             book: existing,
             deduplicated: true,
@@ -1859,4 +1913,43 @@ pub fn suggest_highlight_term_tags(quoted_text: &str) -> Vec<String> {
     }
 
     suggestions
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{resolve_file_size_on_disk, restore_existing_book_file_if_missing_or_corrupt};
+    use ash_storage::resolve_windows_data_root;
+    use std::fs;
+
+    #[test]
+    fn resolve_file_size_returns_zero_when_missing_and_restore_recovers_missing_or_zero_byte_pdf() {
+        let tmp = tempfile::tempdir().unwrap();
+        let layout = resolve_windows_data_root(tmp.path()).unwrap();
+        let rel = "library/books/restored.pdf";
+        let dest = layout.root.join("library").join("books").join("restored.pdf");
+
+        assert_eq!(resolve_file_size_on_disk(&layout, rel), 0);
+
+        let cand1 = layout.library_books_dir.join(".tmp.1");
+        fs::write(&cand1, b"%PDF-1.4\nhello").unwrap();
+        assert!(restore_existing_book_file_if_missing_or_corrupt(&layout, rel, &cand1, 14).unwrap());
+        assert!(!cand1.exists());
+        assert_eq!(resolve_file_size_on_disk(&layout, rel), 14);
+
+        // Existing valid file with matching byte count does not overwrite
+        let cand2 = layout.library_books_dir.join(".tmp.2");
+        fs::write(&cand2, b"%PDF-1.4\nhello").unwrap();
+        assert!(!restore_existing_book_file_if_missing_or_corrupt(&layout, rel, &cand2, 14).unwrap());
+        assert!(cand2.exists());
+        fs::remove_file(&cand2).unwrap();
+
+        // Zero-byte or size-mismatched file is replaced
+        fs::write(&dest, b"").unwrap();
+        assert_eq!(resolve_file_size_on_disk(&layout, rel), 0);
+        let cand3 = layout.library_books_dir.join(".tmp.3");
+        fs::write(&cand3, b"%PDF-1.4\nhello").unwrap();
+        assert!(restore_existing_book_file_if_missing_or_corrupt(&layout, rel, &cand3, 14).unwrap());
+        assert!(!cand3.exists());
+        assert_eq!(resolve_file_size_on_disk(&layout, rel), 14);
+    }
 }

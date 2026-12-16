@@ -304,6 +304,92 @@ pub async fn library_pick_pdf_file() -> Result<Option<String>, String> {
 }
 
 #[tauri::command]
+pub async fn library_pick_pdf_files() -> Result<Vec<String>, String> {
+    #[cfg(windows)]
+    {
+        tokio::task::spawn_blocking(crate::platform::win_dialog::pick_pdf_files_dialog)
+            .await
+            .map_err(|e| format!("join library_pick_pdf_files failed: {e}"))?
+            .map(|paths| {
+                paths
+                    .into_iter()
+                    .map(|p| p.to_string_lossy().into_owned())
+                    .collect()
+            })
+    }
+    #[cfg(not(windows))]
+    {
+        Err("Desktop PDF picker is only supported on Windows".into())
+    }
+}
+
+pub(crate) fn import_pdf_paths_blocking(
+    db_manager: &DbManager,
+    layout: &StorageLayout,
+    pdf_engine: &PdfEngine,
+    paths: Vec<String>,
+    now_ms: i64,
+) -> LibraryBatchImportResultDto {
+    let mut imported = Vec::new();
+    let mut deduplicated = Vec::new();
+    let mut failed = Vec::new();
+
+    for raw in paths {
+        let display_name = std::path::Path::new(raw.trim())
+            .file_name()
+            .and_then(|s| s.to_str())
+            .filter(|s| !s.is_empty())
+            .map(ToString::to_string);
+
+        let pdf_path = match super::validate_input_file_path(&raw, Some(&layout.root)) {
+            Ok(path) => path,
+            Err(reason) => {
+                failed.push(LibraryBatchImportFailureDto {
+                    display_name,
+                    reason,
+                });
+                continue;
+            }
+        };
+
+        match db_manager.with_conn_mut(|conn| {
+            import_pdf_book_from_path(conn, layout, pdf_engine, &pdf_path, now_ms)
+                .map_err(|e| e.to_string())
+        }) {
+            Ok(res) if res.deduplicated => deduplicated.push(res),
+            Ok(res) => imported.push(res),
+            Err(reason) => failed.push(LibraryBatchImportFailureDto {
+                display_name,
+                reason,
+            }),
+        }
+    }
+
+    LibraryBatchImportResultDto {
+        imported,
+        deduplicated,
+        failed,
+    }
+}
+
+#[tauri::command]
+pub async fn library_import_pdf_paths(
+    state: State<'_, AppState>,
+    paths: Vec<String>,
+) -> Result<LibraryBatchImportResultDto, String> {
+    let now_ms = super::current_epoch_ms()?;
+    let db_manager = Arc::clone(&state.db_manager);
+    let pdf_engine = Arc::clone(&state.pdf_engine);
+    let layout = state.storage_layout.clone();
+
+    tokio::task::spawn_blocking(move || {
+        import_pdf_paths_blocking(&db_manager, &layout, &pdf_engine, paths, now_ms)
+    })
+    .await
+    .map_err(|e| format!("join library_import_pdf_paths failed: {e}"))
+}
+
+#[tauri::command]
 pub async fn library_import_pdf_path(
     state: State<'_, AppState>,
     path: String,
@@ -1589,5 +1675,82 @@ mod tests {
             1,
             "duplicate and invalid staged PDFs must be cleaned up"
         );
+    }
+
+    #[test]
+    fn import_pdf_paths_batch_imports_deduplicates_preserving_reading_position_and_isolates_failures() {
+        let engine_guard = acquire_test_pdf_engine();
+        let pdf_engine = Arc::clone(&engine_guard.engine);
+        let tmp = tempfile::tempdir().unwrap();
+        let layout = resolve_windows_data_root(tmp.path()).unwrap();
+        let db_path = layout.db_dir.join("anesthesia.sqlite");
+        let db_manager = Arc::new(DbManager::open(&db_path, &layout.backups_dir).unwrap());
+
+        let existing_src = tmp.path().join("Miller_Existing.pdf");
+        let existing_bytes = build_single_page_pdf("Existing Miller chapter");
+        std::fs::write(&existing_src, &existing_bytes).unwrap();
+        let existing = db_manager
+            .with_conn_mut(|conn| {
+                import_pdf_book_from_path(conn, &layout, &pdf_engine, &existing_src, 1000)
+                    .map_err(|e| e.to_string())
+            })
+            .unwrap();
+        db_manager
+            .with_conn(|conn| {
+                upsert_reading_position(conn, &existing.book.id, 0, 420, 1250, 1500)
+                    .map_err(|e| e.to_string())
+            })
+            .unwrap();
+
+        let dup_src = tmp.path().join("Miller_Copy.pdf");
+        std::fs::write(&dup_src, &existing_bytes).unwrap();
+
+        let new_src = tmp.path().join("Barash_New.pdf");
+        std::fs::write(&new_src, build_single_page_pdf("New Barash chapter")).unwrap();
+
+        let bad_src = tmp.path().join("Corrupt.pdf");
+        std::fs::write(&bad_src, b"NOT_A_VALID_PDF").unwrap();
+
+        let missing_or_traversal = tmp.path().join("..").join("escape.pdf");
+
+        let result = import_pdf_paths_blocking(
+            &db_manager,
+            &layout,
+            &pdf_engine,
+            vec![
+                missing_or_traversal.display().to_string(),
+                dup_src.display().to_string(),
+                bad_src.display().to_string(),
+                new_src.display().to_string(),
+            ],
+            2000,
+        );
+
+        assert_eq!(result.imported.len(), 1);
+        assert!(result.imported[0].book.title.contains("Barash_New"));
+        assert_eq!(result.deduplicated.len(), 1);
+        assert_eq!(result.deduplicated[0].book.id, existing.book.id);
+        assert_eq!(result.failed.len(), 2);
+        assert_eq!(result.failed[0].display_name.as_deref(), Some("escape.pdf"));
+        assert_eq!(result.failed[1].display_name.as_deref(), Some("Corrupt.pdf"));
+
+        let pos = db_manager
+            .with_conn(|conn| get_reading_position(conn, &existing.book.id).map_err(|e| e.to_string()))
+            .unwrap()
+            .expect("reading position must be preserved on deduplicated batch import");
+        assert_eq!(pos.scroll_offset_permille, 420);
+        assert_eq!(pos.zoom_permille, 1250);
+        assert_eq!(pos.updated_ms, 1500);
+
+        let empty_res = import_pdf_paths_blocking(
+            &db_manager,
+            &layout,
+            &pdf_engine,
+            Vec::new(),
+            2100,
+        );
+        assert!(empty_res.imported.is_empty());
+        assert!(empty_res.deduplicated.is_empty());
+        assert!(empty_res.failed.is_empty());
     }
 }

@@ -5,12 +5,12 @@
 > **Nguyên tắc `non-CDS`:** Ứng dụng chỉ phục vụ học tập và ôn thi y khoa cá nhân, **không** thay thế phác đồ điều trị hay hỗ trợ quyết định lâm sàng trực tiếp trên bệnh nhân.
 
 - **Bản nền:** `v0.2.1` (UI v2.1, Android `versionCode 2001`). Dots là kho phát triển độc lập, không tự đồng bộ với kho gốc.
-- **Theo dõi công việc:** [Việc cần làm](./TODO.md) · [Issues](https://github.com/nqquanggmhs-boop/anesthesia-study-hub-rs-dots/issues) · [Pull requests](https://github.com/nqquanggmhs-boop/anesthesia-study-hub-rs-dots/pulls) · [Lịch sử thay đổi](./CHANGELOG.md).
+- **Theo dõi công việc:** [Việc cần làm](./TODO.md) · [Issues](https://github.com/nqquanggmhs-boop/anesthesia-study-hub/issues) · [Pull requests](https://github.com/nqquanggmhs-boop/anesthesia-study-hub/pulls) · [Lịch sử thay đổi](./CHANGELOG.md).
 - **Ngôn ngữ quy ước (`PO-20`):** Tài liệu và giao diện dùng **tiếng Việt**, giữ nguyên thuật ngữ y khoa và định danh kỹ thuật tiếng Anh (`FSRS-5`, `PDFium`, `SAF`, `OAuth`, `non-CDS`, `Telex`/`VNI`).
 
 ## Quy trình Dots
 
-Chỉ dùng `nqquanggmhs-boop/anesthesia-study-hub-rs-dots`. Trước khi ghi, kiểm tra `git remote -v` và đích của PR. Nếu không đúng kho này, dừng lại. Các liên kết phát hành và hồ sơ cũ chỉ dùng để đối chiếu.
+Chỉ dùng `nqquanggmhs-boop/anesthesia-study-hub`. Trước khi ghi, kiểm tra `git remote -v` và đích của PR. Nếu không đúng kho này, dừng lại. Các liên kết phát hành và hồ sơ cũ chỉ dùng để đối chiếu.
 
 **Chủ dự án** mở [các quyết định đang chờ](https://github.com/nqquanggmhs-boop/anesthesia-study-hub-rs-dots/issues?q=is%3Aissue%20is%3Aopen%20in%3Atitle%20%22Ch%E1%BB%9D%20duy%E1%BB%87t%22) và trả lời trực tiếp trên từng phiếu theo [hiến chương](./docs/team/TEAM_CHARTER.md). **Đội AI** dùng [hướng dẫn phối hợp](./docs/team/OPERATIONS.md) để theo dõi quyết định, lập milestone và kiểm thử. Ý tưởng tính năng cần được duyệt trước khi mở việc triển khai.
 

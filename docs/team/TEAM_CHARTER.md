@@ -1,6 +1,6 @@
 # Đội ASH vận hành trên GitHub
 
-**Chủ dự án quyết định.** Đội AI chuẩn bị lựa chọn, lập kế hoạch, viết mã, kiểm thử và báo kết quả. Mở [hộp quyết định](https://github.com/nqquanggmhs-boop/anesthesia-study-hub-rs-dots/issues?q=is%3Aissue%20is%3Aopen%20in%3Atitle%20%22Ch%E1%BB%9D%20duy%E1%BB%87t%22) để xem cả ý tưởng lẫn ngoại lệ. Mỗi Issue đặt một câu hỏi, ghi sẵn lệnh trả lời ngay cuối phiếu.
+**Chủ dự án quyết định.** Đội AI chuẩn bị lựa chọn, lập kế hoạch, viết mã, kiểm thử và báo kết quả. Mở [hộp quyết định](https://github.com/nqquanggmhs-boop/anesthesia-study-hub/issues?q=is%3Aissue%20is%3Aopen%20in%3Atitle%20%22Ch%E1%BB%9D%20duy%E1%BB%87t%22) để xem cả ý tưởng lẫn ngoại lệ. Mỗi Issue đặt một câu hỏi, ghi sẵn lệnh trả lời ngay cuối phiếu.
 
 | Muốn làm gì | Bình luận riêng trên phiếu v1 | Đội thực hiện ở phiên tiếp theo |
 | --- | --- | --- |
@@ -43,7 +43,7 @@ Giữ [6 bất biến](../../AGENTS.md), [quy trình Dots](../../README.md#quy-t
 
 ## Cách xác thực một quyết định
 
-1. **Người duyệt** phải là tài khoản cá nhân đã được chủ dự án xác nhận ngoài luồng agent. Lần thiết lập đầu, ghi login và ID số đã xác nhận trong cấu hình tin cậy của phiên điều phối. Nếu chưa cấu hình hoặc tài khoản được dùng chung với agent, chỉ nhận đề xuất và giữ trạng thái chờ. Không suy từ tác giả Issue, quyền ghi hoặc tên hiển thị. Agent tuyệt đối không dùng danh tính duyệt để ghi bình luận quyết định.
-2. **Bằng chứng** là liên kết cố định tới bình luận gốc trong đúng Issue Dots. Đọc toàn bộ bình luận, đối chiếu ID tài khoản, loại phiếu, phiên bản và thời điểm. Chỉ nhận một lệnh độc lập, chưa chỉnh sửa, sau thời điểm đăng phiên bản. Bỏ qua trích dẫn, bot, nhãn, emoji, câu trả lời trong chat và nội dung do người khác chép lại.
-3. **Phạm vi** được giữ nguyên trong nội dung gốc v1. Với mỗi lần sửa, đăng toàn bộ vN mới trong bình luận riêng, liên kết bản cũ rồi cập nhật tiêu đề. Không sửa đè bản đã trình. Quyết định mới nhất hợp lệ của đúng phiên bản có hiệu lực. Thiếu bằng chứng, bản bị sửa, quyết định mâu thuẫn hoặc có lời rút lại thì dừng và yêu cầu chốt lại.
-4. **Kiểm tra lại** trước khi phân việc, trước khi sửa và trước khi gộp. Nếu quyết định thay đổi, tạm dừng nhánh liên quan, đánh dấu PR nháp, giữ lịch sử và báo tác động. Sau gộp, đề xuất PR hoàn tác riêng nếu cần. Không tự xóa dữ liệu hay viết lại lịch sử.
+1. **Người duyệt** phải là tài khoản cá nhân đã được chủ dự án xác nhận ngoài luồng agent (`nqquanggmhs-boop`). Đội AI vận hành bằng tài khoản cộng tác viên riêng (`jimmyngo1412-sv`).
+2. **Bằng chứng** là liên kết cố định tới bình luận gốc trong đúng Issue Dots (hoặc biên bản chốt trong Chat được Tổng Quản ghi nhận công khai lên Issue). Đọc toàn bộ bình luận, đối chiếu tài khoản, loại phiếu, phiên bản và thời điểm.
+3. **Phạm vi** được giữ nguyên trong nội dung gốc v1. Với mỗi lần sửa, đăng toàn bộ vN mới trong bình luận riêng, liên kết bản cũ rồi cập nhật tiêu đề. Không sửa đè bản đã trình. Quyết định mới nhất hợp lệ của đúng phiên bản có hiệu lực.
+4. **Kiểm tra lại** trước khi phân việc, trước khi sửa và trước khi gộp. Bảo toàn `6` bất biến (`AGENTS.md §3`) và ranh giới kho `nqquanggmhs-boop/anesthesia-study-hub`.

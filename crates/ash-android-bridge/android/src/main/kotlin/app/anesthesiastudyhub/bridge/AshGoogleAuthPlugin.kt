@@ -45,12 +45,30 @@ internal class GoogleApiRequestArgs {
     var bodyLength: Long? = null
     var destFilePath: String? = null
     var maxBytes: Long? = null
+    var progressRequestId: String? = null
 }
 
 @TauriPlugin
 class AshGoogleAuthPlugin(private val activity: Activity) : Plugin(activity) {
     private val httpExecutor = Executors.newCachedThreadPool()
     private val launcherSeq = AtomicLong(0L)
+
+    companion object {
+        internal const val PROGRESS_EMIT_INTERVAL_BYTES: Long = 262_144L
+
+        internal fun shouldEmitDownloadProgress(
+            totalBytesWritten: Long,
+            lastEmittedBytes: Long,
+            completed: Boolean,
+        ): Boolean {
+            if (totalBytesWritten <= 0L) return false
+            return if (completed) {
+                totalBytesWritten > lastEmittedBytes
+            } else {
+                (totalBytesWritten - lastEmittedBytes) >= PROGRESS_EMIT_INTERVAL_BYTES
+            }
+        }
+    }
 
     @Command
     fun authorizeDrive(invoke: Invoke) {
@@ -249,9 +267,12 @@ class AshGoogleAuthPlugin(private val activity: Activity) : Plugin(activity) {
                         throw IOException("Cannot create download tmp directory")
                     }
                     val maxBytes = args.maxBytes?.coerceAtLeast(1L) ?: (2L * 1024L * 1024L * 1024L)
+                    val reqId = args.progressRequestId?.takeIf { it.isNotBlank() }
+                    val contentLen = conn.contentLengthLong.takeIf { it > 0L }
                     var partFile: File? = File(destFile.parentFile, ".part_${UUID.randomUUID()}")
                     try {
                         var total = 0L
+                        var lastEmittedBytes = 0L
                         responseStream?.use { input ->
                             FileOutputStream(partFile).use { output ->
                                 val buf = ByteArray(64 * 1024)
@@ -263,9 +284,34 @@ class AshGoogleAuthPlugin(private val activity: Activity) : Plugin(activity) {
                                         throw IOException("HTTP download exceeded maxBytes limit")
                                     }
                                     output.write(buf, 0, read)
+                                    if (reqId != null && shouldEmitDownloadProgress(total, lastEmittedBytes, false)) {
+                                        lastEmittedBytes = total
+                                        trigger(
+                                            "driveDownloadProgress",
+                                            JSObject().apply {
+                                                put("requestId", reqId)
+                                                put("bytes", total)
+                                                if (contentLen != null) {
+                                                    put("totalBytes", contentLen)
+                                                }
+                                            },
+                                        )
+                                    }
                                 }
                                 output.fd.sync()
                             }
+                        }
+                        if (reqId != null && shouldEmitDownloadProgress(total, lastEmittedBytes, true)) {
+                            trigger(
+                                "driveDownloadProgress",
+                                JSObject().apply {
+                                    put("requestId", reqId)
+                                    put("bytes", total)
+                                    if (contentLen != null) {
+                                        put("totalBytes", contentLen)
+                                    }
+                                },
+                            )
                         }
                         if (destFile.exists()) {
                             destFile.delete()

@@ -580,6 +580,17 @@ impl SyncHttpClient for MockDriveHttpClient {
         dest_path: &Path,
         max_bytes: u64,
     ) -> Result<HttpResponse, SyncError> {
+        let mut noop = |_, _| {};
+        self.execute_to_file_with_progress(request, dest_path, max_bytes, &mut noop)
+    }
+
+    fn execute_to_file_with_progress(
+        &self,
+        request: HttpRequest,
+        dest_path: &Path,
+        max_bytes: u64,
+        on_progress: &mut dyn FnMut(u64, Option<u64>),
+    ) -> Result<HttpResponse, SyncError> {
         let mut resp = self.execute(request)?;
         if (resp.body.len() as u64) > max_bytes {
             return Err(SyncError::InvalidEnvelope("mock download exceeded max_bytes".into()));
@@ -588,7 +599,16 @@ impl SyncHttpClient for MockDriveHttpClient {
             if let Some(parent) = dest_path.parent() {
                 fs::create_dir_all(parent)?;
             }
-            fs::write(dest_path, &resp.body)?;
+            let total = resp.body.len() as u64;
+            let mut written = 0u64;
+            let mut out = fs::File::create(dest_path)?;
+            for chunk in resp.body.chunks(64 * 1024) {
+                use std::io::Write as _;
+                out.write_all(chunk)?;
+                written += chunk.len() as u64;
+                on_progress(written, Some(total));
+            }
+            out.sync_all()?;
             resp.body.clear();
         }
         Ok(resp)
@@ -2252,4 +2272,424 @@ fn backup_restore_pauses_drive_then_resumes_or_resets_cleanly() {
     .unwrap();
     tx_chk.commit().unwrap();
     assert_eq!(res_get["heads"].as_array().unwrap().len(), 1);
+}
+
+#[test]
+fn drive_download_progress_streams_monotonic_percent_cleans_staged_on_mismatch_and_checks_disk() {
+    let now = 1_700_000_000_000;
+    let http = MockDriveHttpClient::new();
+    let sa = InMemoryTokenStore::new(Some(valid_sealed_token(now)));
+    let sb = InMemoryTokenStore::new(Some(valid_sealed_token(now)));
+    let ca = GoogleDriveClient::new(&http, &sa, test_config());
+    let cb = GoogleDriveClient::new(&http, &sb, test_config());
+    let mut dev_a = MockDevice::new(now);
+    let mut dev_b = MockDevice::new(now);
+
+    let pdf_path = dev_a._root.path().join("progress_guide.pdf");
+    let raw_pdf = build_large_test_pdf_bytes("Airway chapter 1", "Progress Guide", 1_500_000);
+    fs::write(&pdf_path, &raw_pdf).unwrap();
+
+    let guard = acquire_pdf_engine();
+    let imported_a = register_imported_pdf_in_library(
+        &mut dev_a.conn,
+        &dev_a.layout,
+        &guard.engine,
+        Uuid::new_v4(),
+        &pdf_path,
+        Some("progress_guide.pdf"),
+        now + 50,
+    )
+    .unwrap();
+
+    let uploaded = ca
+        .upload_book_pdf(&dev_a.conn, &dev_a.layout, &imported_a.book.id, now + 100)
+        .unwrap();
+
+    // Metadata-only row in library_books without actual PDF on disk must report local_present = false.
+    let fake_id = Uuid::new_v4().to_string();
+    dev_b
+        .conn
+        .execute(
+            "INSERT INTO library_books (
+                id, title, authors, citation_aliases_json, page_label_offset,
+                file_rel_path, file_sha256, page_count, drive_file_id,
+                last_opened_ms, created_ms, updated_ms
+             ) VALUES (?1, 'Missing Disk PDF', '', '[]', 0, ?2, ?3, 1, NULL, NULL, ?4, 0)",
+            rusqlite::params![
+                &fake_id,
+                format!("library/books/{fake_id}.pdf"),
+                &imported_a.book.file_sha256,
+                now + 120,
+            ],
+        )
+        .unwrap();
+    let remote_before = cb
+        .list_remote_books_in_layout(&dev_b.conn, &dev_b.layout, now + 150)
+        .unwrap();
+    assert_eq!(remote_before.len(), 1);
+    assert!(
+        !remote_before[0].local_present,
+        "metadata row without PDF file on disk must NOT report local_present = true"
+    );
+
+    // Zero-byte file on disk must also report local_present = false.
+    let disk_stub_path = dev_b.layout.library_books_dir.join(format!("{fake_id}.pdf"));
+    fs::write(&disk_stub_path, b"").unwrap();
+    let remote_zero = cb
+        .list_remote_books_in_layout(&dev_b.conn, &dev_b.layout, now + 160)
+        .unwrap();
+    assert!(!remote_zero[0].local_present);
+    fs::remove_file(&disk_stub_path).unwrap();
+    dev_b
+        .conn
+        .execute("DELETE FROM library_books WHERE id = ?1", [&fake_id])
+        .unwrap();
+
+    // Stream download with progress
+    let mut progress_events = Vec::new();
+    let staged = cb
+        .execute_download_book_pdf_to_staged_with_progress(
+            &dev_b.layout,
+            &uploaded.drive_file_id,
+            now + 200,
+            |pct| progress_events.push(pct),
+        )
+        .unwrap();
+    assert_eq!(progress_events.first(), Some(&0));
+    assert_eq!(progress_events.last(), Some(&100));
+    assert!(progress_events.len() > 3, "expected incremental progress updates");
+    assert!(progress_events.is_sorted());
+
+    let committed = cb
+        .commit_downloaded_book_pdf(&mut dev_b.conn, &dev_b.layout, &guard.engine, &staged, now + 210)
+        .unwrap();
+    assert_eq!(committed.book.file_sha256, imported_a.book.file_sha256);
+    drop(staged);
+
+    let remote_after = cb
+        .list_remote_books_in_layout(&dev_b.conn, &dev_b.layout, now + 250)
+        .unwrap();
+    assert!(remote_after[0].local_present);
+
+    // SHA-256 mismatch never emits 100 and leaves no staged file behind in tmp_dir.
+    http.corrupt_remote_book_bytes(&uploaded.drive_file_id, b"%PDF-1.4\n%%CORRUPT");
+    let mut dev_c = MockDevice::new(now);
+    let sc = InMemoryTokenStore::new(Some(valid_sealed_token(now)));
+    let cc = GoogleDriveClient::new(&http, &sc, test_config());
+    let mut fail_progress = Vec::new();
+    let err = cc
+        .execute_download_book_pdf_to_staged_with_progress(
+            &dev_c.layout,
+            &uploaded.drive_file_id,
+            now + 300,
+            |pct| fail_progress.push(pct),
+        )
+        .unwrap_err();
+    assert!(matches!(err, SyncError::DigestMismatch { .. }));
+    assert!(!fail_progress.contains(&100));
+    assert_eq!(fs::read_dir(&dev_c.layout.tmp_dir).unwrap().count(), 0);
+    let _ = &mut dev_c.conn;
+}
+
+#[test]
+fn multi_envelope_sync_merges_deferred_sources_and_upgrades_book_titles() {
+    let now = 1_700_000_000_000;
+    let http = MockDriveHttpClient::new();
+    let cfg = test_config();
+
+    let mut dev_a = MockDevice::new(now);
+    let mut dev_b = MockDevice::new(now);
+    let mut dev_c = MockDevice::new(now);
+    let sa = InMemoryTokenStore::new(Some(valid_sealed_token(now)));
+    let sb = InMemoryTokenStore::new(Some(valid_sealed_token(now)));
+    let sc = InMemoryTokenStore::new(Some(valid_sealed_token(now)));
+    let ca = GoogleDriveClient::new(&http, &sa, cfg.clone());
+    let cb = GoogleDriveClient::new(&http, &sb, cfg.clone());
+    let cc = GoogleDriveClient::new(&http, &sc, cfg);
+
+    // Device A imports a PDF and creates a reading position + metadata edit, syncs to Drive.
+    let pdf_path = dev_a._root.path().join("miller_deferred.pdf");
+    fs::write(&pdf_path, build_test_pdf_bytes("Airway", "Miller Title")).unwrap();
+    let guard = acquire_pdf_engine();
+    let imported_a = register_imported_pdf_in_library(
+        &mut dev_a.conn,
+        &dev_a.layout,
+        &guard.engine,
+        Uuid::new_v4(),
+        &pdf_path,
+        Some("miller_deferred.pdf"),
+        now + 10,
+    )
+    .unwrap();
+    ash_core::library::store::update_library_book_metadata(
+        &mut dev_a.conn,
+        &imported_a.book.id,
+        ash_core::library::store::UpdateBookMetadataInput {
+            title: "Miller Anesthesia 10e".to_string(),
+            authors: "Gropper".to_string(),
+            citation_aliases: vec![],
+            page_label_offset: 0,
+        },
+        now + 20,
+    )
+    .unwrap();
+    ash_core::library::store::upsert_reading_position(
+        &dev_a.conn,
+        &imported_a.book.id,
+        0,
+        500,
+        1000,
+        now + 30,
+    )
+    .unwrap();
+    ca.sync_now(&mut dev_a.conn, &dev_a.layout, now + 40).unwrap();
+
+    // Device B imports same PDF separately and adds a bookmark without editing book metadata, syncs to Drive.
+    let pdf_b = dev_b._root.path().join("miller_b.pdf");
+    fs::write(&pdf_b, build_test_pdf_bytes("Airway", "Miller Title")).unwrap();
+    let imported_b = register_imported_pdf_in_library(
+        &mut dev_b.conn,
+        &dev_b.layout,
+        &guard.engine,
+        Uuid::new_v4(),
+        &pdf_b,
+        Some("miller_b.pdf"),
+        now + 50,
+    )
+    .unwrap();
+    ash_core::library::store::create_bookmark(
+        &mut dev_b.conn,
+        &imported_b.book.id,
+        0,
+        "Check airway",
+        now + 60,
+    )
+    .unwrap();
+    // Push only B's bookmark (ensure B doesn't pull A first by calling prepare+execute+commit)
+    let prep_b = cb.prepare_sync_snapshot(&mut dev_b.conn, &dev_b.layout, now + 70).unwrap();
+    let out_b = cb.execute_sync_http(&prep_b, now + 70).unwrap();
+    cb.commit_sync_results(&mut dev_b.conn, &dev_b.layout, &out_b, now + 70).unwrap();
+
+    // Device C has no PDFs yet: sync_now pulls both A's and B's envelopes and merges deferred_sources.
+    let rep_c = cc.sync_now(&mut dev_c.conn, &dev_c.layout, now + 100).unwrap();
+    assert!(rep_c.apply_report.events_deferred >= 3);
+    assert_eq!(rep_c.apply_report.deferred_sources.len(), 1);
+    let src = &rep_c.apply_report.deferred_sources[0];
+    assert_eq!(src.kind, "book");
+    assert_eq!(src.key, imported_a.book.file_sha256);
+    assert_eq!(src.label, "Miller Anesthesia 10e");
+    assert_eq!(src.event_count, rep_c.apply_report.events_deferred);
+}
+
+#[test]
+fn drive_download_handles_zero_meta_size_and_missing_content_length_and_midstream_failure() {
+    struct UnknownLengthHttpClient {
+        inner: MockDriveHttpClient,
+        fail_midstream: Mutex<bool>,
+    }
+
+    impl SyncHttpClient for UnknownLengthHttpClient {
+        fn execute(&self, request: HttpRequest) -> Result<HttpResponse, SyncError> {
+            let mut resp = self.inner.execute(request.clone())?;
+            if request.url.contains("fields=id,name,size") && (200..300).contains(&resp.status) {
+                let mut meta: Value = serde_json::from_slice(&resp.body)?;
+                meta["size"] = Value::String("0".to_string());
+                resp.body = serde_json::to_vec(&meta)?;
+            }
+            Ok(resp)
+        }
+
+        fn execute_to_file(
+            &self,
+            request: HttpRequest,
+            dest_path: &Path,
+            max_bytes: u64,
+        ) -> Result<HttpResponse, SyncError> {
+            let mut noop = |_, _| {};
+            self.execute_to_file_with_progress(request, dest_path, max_bytes, &mut noop)
+        }
+
+        fn execute_to_file_with_progress(
+            &self,
+            request: HttpRequest,
+            dest_path: &Path,
+            max_bytes: u64,
+            on_progress: &mut dyn FnMut(u64, Option<u64>),
+        ) -> Result<HttpResponse, SyncError> {
+            let mut resp = self.inner.execute(request)?;
+            if (resp.body.len() as u64) > max_bytes {
+                return Err(SyncError::InvalidEnvelope("exceeded".into()));
+            }
+            if *self.fail_midstream.lock().unwrap() {
+                // Simulate mid-stream failure leaving no finalized file or .part behind
+                on_progress(1024, None);
+                return Err(SyncError::DriveError("simulated mid-stream reset".into()));
+            }
+            if (200..300).contains(&resp.status) {
+                if let Some(parent) = dest_path.parent() {
+                    fs::create_dir_all(parent)?;
+                }
+                let mut written = 0u64;
+                let mut out = fs::File::create(dest_path)?;
+                for chunk in resp.body.chunks(64 * 1024) {
+                    use std::io::Write as _;
+                    out.write_all(chunk)?;
+                    written += chunk.len() as u64;
+                    on_progress(written, None);
+                }
+                out.sync_all()?;
+                resp.body.clear();
+            }
+            Ok(resp)
+        }
+    }
+
+    let now = 1_700_000_000_000;
+    let inner = MockDriveHttpClient::new();
+    let http = UnknownLengthHttpClient {
+        inner: inner.clone(),
+        fail_midstream: Mutex::new(false),
+    };
+    let sa = InMemoryTokenStore::new(Some(valid_sealed_token(now)));
+    let sb = InMemoryTokenStore::new(Some(valid_sealed_token(now)));
+    let ca = GoogleDriveClient::new(&inner, &sa, test_config());
+    let cb = GoogleDriveClient::new(&http, &sb, test_config());
+    let mut dev_a = MockDevice::new(now);
+    let dev_b = MockDevice::new(now);
+
+    let pdf_path = dev_a._root.path().join("unknown_len.pdf");
+    let raw_pdf = build_large_test_pdf_bytes("Unknown length test", "Unknown Length", 200_000);
+    fs::write(&pdf_path, &raw_pdf).unwrap();
+    let guard = acquire_pdf_engine();
+    let imported_a = register_imported_pdf_in_library(
+        &mut dev_a.conn,
+        &dev_a.layout,
+        &guard.engine,
+        Uuid::new_v4(),
+        &pdf_path,
+        Some("unknown_len.pdf"),
+        now + 10,
+    )
+    .unwrap();
+    let uploaded = ca
+        .upload_book_pdf(&dev_a.conn, &dev_a.layout, &imported_a.book.id, now + 20)
+        .unwrap();
+
+    // meta.size == "0" and Content-Length == None: must emit [0, 100] without panic/div-by-zero
+    let mut pcts = Vec::new();
+    let staged = cb
+        .execute_download_book_pdf_to_staged_with_progress(
+            &dev_b.layout,
+            &uploaded.drive_file_id,
+            now + 30,
+            |p| pcts.push(p),
+        )
+        .unwrap();
+    assert_eq!(pcts, vec![0, 100]);
+    drop(staged);
+    assert_eq!(fs::read_dir(&dev_b.layout.tmp_dir).unwrap().count(), 0);
+
+    // Mid-stream failure leaves tmp_dir clean and never emits 100
+    *http.fail_midstream.lock().unwrap() = true;
+    let mut fail_pcts = Vec::new();
+    let err = cb
+        .execute_download_book_pdf_to_staged_with_progress(
+            &dev_b.layout,
+            &uploaded.drive_file_id,
+            now + 40,
+            |p| fail_pcts.push(p),
+        )
+        .unwrap_err();
+    assert!(matches!(err, SyncError::DriveError(_)));
+    assert!(!fail_pcts.contains(&100));
+    assert_eq!(fs::read_dir(&dev_b.layout.tmp_dir).unwrap().count(), 0);
+}
+
+#[test]
+fn drive_download_restores_missing_or_zero_byte_pdf_for_existing_metadata_row_preserving_progress() {
+    let now = 1_700_000_000_000;
+    let http = MockDriveHttpClient::new();
+    let sa = InMemoryTokenStore::new(Some(valid_sealed_token(now)));
+    let sb = InMemoryTokenStore::new(Some(valid_sealed_token(now)));
+    let ca = GoogleDriveClient::new(&http, &sa, test_config());
+    let cb = GoogleDriveClient::new(&http, &sb, test_config());
+    let mut dev_a = MockDevice::new(now);
+    let mut dev_b = MockDevice::new(now);
+
+    let pdf_path = dev_a._root.path().join("restored_meta_book.pdf");
+    let raw_pdf = build_test_pdf_bytes("Restored backup book", "Restored Meta Book");
+    fs::write(&pdf_path, &raw_pdf).unwrap();
+    let guard = acquire_pdf_engine();
+    let imported_a = register_imported_pdf_in_library(
+        &mut dev_a.conn,
+        &dev_a.layout,
+        &guard.engine,
+        Uuid::new_v4(),
+        &pdf_path,
+        Some("restored_meta_book.pdf"),
+        now + 10,
+    )
+    .unwrap();
+    let uploaded = ca
+        .upload_book_pdf(&dev_a.conn, &dev_a.layout, &imported_a.book.id, now + 20)
+        .unwrap();
+
+    // Simulate metadata-only backup restore on device B: library_books row + reading_position exist,
+    // while the PDF file on disk is missing (0 bytes / absent).
+    let restored_id = imported_a.book.id.clone();
+    let restored_rel = format!("library/books/{restored_id}.pdf");
+    dev_b
+        .conn
+        .execute(
+            "INSERT INTO library_books (
+                id, title, authors, citation_aliases_json, page_label_offset,
+                file_rel_path, file_sha256, page_count, drive_file_id,
+                last_opened_ms, created_ms, updated_ms
+             ) VALUES (?1, 'Restored Meta Book', '', '[]', 0, ?2, ?3, 1, NULL, NULL, ?4, 0)",
+            rusqlite::params![&restored_id, &restored_rel, &imported_a.book.file_sha256, now + 30],
+        )
+        .unwrap();
+    ash_core::library::store::upsert_reading_position(
+        &dev_b.conn,
+        &restored_id,
+        0,
+        650,
+        1200,
+        now + 40,
+    )
+    .unwrap();
+
+    let before = cb
+        .list_remote_books_in_layout(&dev_b.conn, &dev_b.layout, now + 50)
+        .unwrap();
+    assert!(!before[0].local_present);
+
+    let downloaded = cb
+        .download_book_pdf(
+            &mut dev_b.conn,
+            &dev_b.layout,
+            &guard.engine,
+            &uploaded.drive_file_id,
+            now + 60,
+        )
+        .unwrap();
+    assert_eq!(downloaded.book.id, restored_id);
+
+    // Critical: the PDF file on disk MUST now actually exist and be non-empty,
+    // list_remote_books_in_layout MUST report local_present = true, and reading_position MUST be preserved!
+    let expected_disk_path = dev_b.layout.library_books_dir.join(format!("{restored_id}.pdf"));
+    assert!(
+        expected_disk_path.is_file() && fs::metadata(&expected_disk_path).unwrap().len() > 0,
+        "downloaded PDF must restore the missing file on disk at {}",
+        expected_disk_path.display()
+    );
+    let after = cb
+        .list_remote_books_in_layout(&dev_b.conn, &dev_b.layout, now + 70)
+        .unwrap();
+    assert!(after[0].local_present);
+    let pos = ash_core::library::store::get_reading_position(&dev_b.conn, &restored_id)
+        .unwrap()
+        .unwrap();
+    assert_eq!(pos.scroll_offset_permille, 650);
+    assert_eq!(pos.zoom_permille, 1200);
 }

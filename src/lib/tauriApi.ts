@@ -296,6 +296,13 @@ export interface SyncDeviceStatusDto {
   hasSealedToken: boolean;
 }
 
+export interface DeferredSyncSourceDto {
+  kind: 'book' | 'qbank' | 'flashcard' | 'reviewParent' | 'other' | string;
+  key: string;
+  label: string;
+  eventCount: number;
+}
+
 export interface SyncApplyReport {
   envelopesProcessed: number;
   eventsApplied: number;
@@ -304,7 +311,10 @@ export interface SyncApplyReport {
   blobsImported: number;
   fsrsCardsReplayed: number;
   sessionsImported: number;
+  deferredSources?: DeferredSyncSourceDto[];
 }
+
+export type SyncApplyReportDto = SyncApplyReport;
 
 export interface LocalSyncExportResult {
   archivePath: string;
@@ -389,6 +399,8 @@ export interface LibraryBatchImportResult {
   deduplicated: BookImportResult[];
   failed: LibraryBatchImportFailure[];
 }
+
+export type LibraryBatchImportResultDto = LibraryBatchImportResult;
 
 export interface UpdateBookMetadataInput {
   title: string;
@@ -979,7 +991,10 @@ export const ashApi = {
     invoke<RestoreResult>('backup_restore_archive', { zipPath }),
 
   libraryPickPdfFile: () => invoke<string | null>('library_pick_pdf_file'),
+  libraryPickPdfFiles: () => invoke<string[]>('library_pick_pdf_files'),
   libraryImportPdfPath: (path: string) => invoke<BookImportResult>('library_import_pdf_path', { path }),
+  libraryImportPdfPaths: (paths: string[]) =>
+    invoke<LibraryBatchImportResult>('library_import_pdf_paths', { paths }),
   libraryPickAndImportPdfAndroid: () =>
     invoke<BookImportResult>('library_pick_and_import_pdf_android'),
   libraryPickAndImportPdfsAndroid: () =>
@@ -1260,8 +1275,10 @@ export const ashApi = {
     const progress = new Channel<number>(onProgress);
     return invoke<RemoteBookEntry>('sync_drive_upload_book', { bookId, progress });
   },
-  syncDriveDownloadBook: (driveFileId: string) =>
-    invoke<BookImportResult>('sync_drive_download_book', { driveFileId }),
+  syncDriveDownloadBook: (driveFileId: string, onProgress?: (percent: number) => void) => {
+    const progress = new Channel<number>(onProgress);
+    return invoke<BookImportResult>('sync_drive_download_book', { driveFileId, progress });
+  },
   resourceSearch: (query: string, limit?: number) =>
     invoke<ResourceSearchHitDto[]>('resource_search', { query, limit: limit ?? null }),
 } as const;
