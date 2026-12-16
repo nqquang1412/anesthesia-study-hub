@@ -903,4 +903,88 @@ describe('DashboardView', () => {
     );
     expect(bookTitleEl).not.toBeNull();
   });
+
+  it('hiển thị nút Phiên nhanh 5/10 câu với vùng chạm >= 48px, gọi onQuickStudy và khóa khi Strict Exam hoặc kho < 5 / rỗng', async () => {
+    const snap = makePopulatedSnapshot();
+    snap.resumableSessions = [];
+    const onQuickStudy = vi.fn();
+    vi.mocked(ashApi.dashboardGetSnapshot).mockResolvedValueOnce(snap);
+
+    await act(async () => {
+      root!.render(
+        <DashboardView
+          onStartMcqDue={vi.fn()}
+          onStartFlashcardsDue={vi.fn()}
+          onOpenWorkbenchDefault={vi.fn()}
+          onResumeSession={vi.fn()}
+          onOpenModule={vi.fn()}
+          onOpenBook={vi.fn()}
+          onOpenSettings={vi.fn()}
+          onQuickStudy={onQuickStudy}
+          isStrictExam={false}
+        />,
+      );
+    });
+    await flushUi();
+
+    const btn5 = container!.querySelector<HTMLButtonElement>('[data-testid="dash-quick-study-5"]')!;
+    const btn10 = container!.querySelector<HTMLButtonElement>('[data-testid="dash-quick-study-10"]')!;
+    expect(btn5.className).toContain('min-h-[48px]');
+    expect(btn10.className).toContain('min-h-[48px]');
+    expect(btn5.disabled).toBe(false);
+    expect(btn10.disabled).toBe(false);
+
+    await act(async () => {
+      btn5.click();
+      btn10.click();
+    });
+    expect(onQuickStudy).toHaveBeenNthCalledWith(1, 5);
+    expect(onQuickStudy).toHaveBeenNthCalledWith(2, 10);
+
+    // Strict Exam lock
+    await act(async () => {
+      root!.render(
+        <DashboardView
+          onStartMcqDue={vi.fn()}
+          onStartFlashcardsDue={vi.fn()}
+          onOpenWorkbenchDefault={vi.fn()}
+          onResumeSession={vi.fn()}
+          onOpenModule={vi.fn()}
+          onOpenBook={vi.fn()}
+          onOpenSettings={vi.fn()}
+          onQuickStudy={onQuickStudy}
+          isStrictExam={true}
+        />,
+      );
+    });
+    expect(container!.querySelector<HTMLButtonElement>('[data-testid="dash-quick-study-5"]')!.disabled).toBe(true);
+    expect(container!.querySelector<HTMLButtonElement>('[data-testid="dash-quick-study-10"]')!.disabled).toBe(true);
+    expect(container!.textContent).toContain('khóa Phiên nhanh');
+
+    // Truth-telling message when < 5 questions
+    const smallSnap = makeEmptySnapshot();
+    smallSnap.mastery.totalActive = 3;
+    smallSnap.queue.qbankTotalCount = 3;
+    vi.mocked(ashApi.dashboardGetSnapshot).mockResolvedValueOnce(smallSnap);
+    await act(async () => {
+      root!.render(
+        <DashboardView
+          onStartMcqDue={vi.fn()}
+          onStartFlashcardsDue={vi.fn()}
+          onOpenWorkbenchDefault={vi.fn()}
+          onResumeSession={vi.fn()}
+          onOpenModule={vi.fn()}
+          onOpenBook={vi.fn()}
+          onOpenSettings={vi.fn()}
+          onQuickStudy={onQuickStudy}
+          isStrictExam={false}
+        />,
+      );
+    });
+    await act(async () => {
+      container!.querySelector<HTMLButtonElement>('[aria-label="Làm mới tổng quan"]')!.click();
+    });
+    expect(container!.textContent).toContain('Hiện có 3 câu khả dụng');
+    expect(container!.querySelector<HTMLButtonElement>('[data-testid="dash-quick-study-5"]')!.disabled).toBe(false);
+  });
 });

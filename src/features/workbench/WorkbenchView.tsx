@@ -2,11 +2,15 @@ import { desktopHost, usePaneWidth, useViewportWidth } from '../../app/layout';
 import { requestLeave } from '../../app/ConfirmDialog';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
+  ashApi,
   type LibraryBook,
   type SrsRatingCode,
   type StudyCreateSessionInput,
+  type StudySessionItemDetailDto,
+  type StudySessionItemNavDto,
   type StudySessionStateDto,
 } from '../../lib/tauriApi';
+import { buildInlineClozeSeed } from '../flashcards/clozeSeedBuilder';
 import { MobileEvidenceSheet } from '../knowledge/MobileEvidenceSheet';
 import { TermInspectorCard } from '../knowledge/TermInspectorCard';
 import { StudySetupPanel } from './StudySetupPanel';
@@ -40,6 +44,7 @@ export type WorkbenchReturnContext =
 
 export interface WorkbenchViewProps {
   selectedQuestionId?: number | null;
+  initialPreviewChecked?: boolean;
   onSelectQuestionId?: (questionId: number | null) => void;
   initialSessionId?: string | null;
   initialSessionOrdinal?: number | null;
@@ -57,6 +62,7 @@ export interface WorkbenchViewProps {
 
 export function WorkbenchView({
   selectedQuestionId = null,
+  initialPreviewChecked = false,
   onSelectQuestionId,
   initialSessionId = null,
   initialSessionOrdinal = null,
@@ -242,6 +248,126 @@ export function WorkbenchView({
     : preview.activePreviewQuestionId);
   const { setInlineClozeSeed } = evidence;
   useEffect(() => { setInlineClozeSeed(null); }, [contextKey, setInlineClozeSeed]);
+  const autoCheckedPreviewIdRef = useRef<number | null>(null);
+  useEffect(() => {
+    if (!initialPreviewChecked || viewMode !== 'quickPreview' || selectedQuestionId == null) {
+      autoCheckedPreviewIdRef.current = null;
+      return;
+    }
+    if (
+      preview.previewDetail?.questionId === selectedQuestionId &&
+      !preview.previewChecked &&
+      autoCheckedPreviewIdRef.current !== selectedQuestionId
+    ) {
+      autoCheckedPreviewIdRef.current = selectedQuestionId;
+      preview.handleCheckPreview();
+    }
+  }, [
+    initialPreviewChecked,
+    viewMode,
+    selectedQuestionId,
+    preview.previewDetail,
+    preview.previewChecked,
+    preview.handleCheckPreview,
+  ]);
+  const [loadingClozeOrdinal, setLoadingClozeOrdinal] = useState<number | null>(null);
+  const submittedClozeSeqRef = useRef(0);
+  const activeSessionIdRef = useRef<string | null>(null);
+  activeSessionIdRef.current =
+    viewMode === 'session' ? (session.currentSession?.id ?? null) : null;
+
+  useEffect(() => {
+    submittedClozeSeqRef.current++;
+    setLoadingClozeOrdinal(null);
+  }, [viewMode, session.currentSession?.id]);
+
+  useEffect(() => {
+    return () => {
+      submittedClozeSeqRef.current++;
+    };
+  }, []);
+
+  const handleCreateClozeForSubmittedItem = useCallback(
+    (item: StudySessionItemNavDto) => {
+      if (isStrictExam || !session.currentSession || session.isSessionBusy) {
+        return;
+      }
+      requestLeave(() => {
+        const targetSession = session.currentSession;
+        if (!targetSession || isStrictExam) return;
+        const targetSessionId = targetSession.id;
+
+        const openFromDetail = (detail: StudySessionItemDetailDto) => {
+          evidence.setInlineClozeSeed(
+            buildInlineClozeSeed({
+              questionId: detail.questionId,
+              externalId: detail.externalId,
+              stem: detail.stem,
+              attendingTip: detail.attendingTip,
+              keyLearningPoint: detail.keyLearningPoint,
+              options: detail.options,
+              revealed: true,
+            }),
+          );
+        };
+
+        if (
+          session.activeItem &&
+          session.activeItem.itemOrdinal === item.itemOrdinal &&
+          activeSessionIdRef.current === targetSessionId
+        ) {
+          openFromDetail(session.activeItem);
+          return;
+        }
+
+        const seq = ++submittedClozeSeqRef.current;
+        setLoadingClozeOrdinal(item.itemOrdinal);
+        setSessionError(null);
+        const fetchItem = targetSessionId.startsWith('practice:')
+          ? ashApi
+              .practiceApply(targetSessionId, { type: 'openItem', itemOrdinal: item.itemOrdinal })
+              .then((res) => res?.state.activeItem ?? null)
+          : ashApi
+              .studyGetSessionState(targetSessionId, item.itemOrdinal)
+              .then((dto) => dto.activeItem);
+
+        void fetchItem
+          .then((detail) => {
+            if (
+              unmountedRef.current ||
+              submittedClozeSeqRef.current !== seq ||
+              activeSessionIdRef.current !== targetSessionId
+            ) {
+              return;
+            }
+            if (!detail) {
+              setSessionError(`Không tìm thấy nội dung câu #${item.itemOrdinal} trong phiên đã nộp.`);
+              return;
+            }
+            openFromDetail(detail);
+          })
+          .catch((err) => {
+            if (
+              !unmountedRef.current &&
+              submittedClozeSeqRef.current === seq &&
+              activeSessionIdRef.current === targetSessionId
+            ) {
+              setSessionError(err instanceof Error ? err.message : String(err));
+            }
+          })
+          .finally(() => {
+            if (
+              !unmountedRef.current &&
+              submittedClozeSeqRef.current === seq &&
+              activeSessionIdRef.current === targetSessionId
+            ) {
+              setLoadingClozeOrdinal(null);
+            }
+          });
+      });
+    },
+    [isStrictExam, session.currentSession, session.isSessionBusy, session.activeItem, evidence.setInlineClozeSeed, setSessionError, unmountedRef],
+  );
   useEffect(() => {
     if (session.currentSession?.status === 'submitted') {
       document.querySelector<HTMLElement>('.workbench-subbar [role="heading"]')?.focus();
@@ -364,8 +490,8 @@ export function WorkbenchView({
     session.currentSession !== null &&
     session.activeItem !== null &&
     !session.activeItem.isLocked &&
-    ((session.currentSession.mode === 'tutor' && session.activeItem.isSubmitted) ||
-      (session.currentSession.mode === 'exam' && session.currentSession.status === 'submitted'));
+    (session.currentSession.status === 'submitted' ||
+      (session.currentSession.mode === 'tutor' && session.activeItem.isSubmitted));
 
   const activePreviewIdx = preview.previewQuestions.findIndex(
     (q) => q.questionId === preview.activePreviewQuestionId,
@@ -460,6 +586,7 @@ export function WorkbenchView({
         isResolvingCitation={evidence.isResolvingCitation}
         inlineClozeSeed={evidence.inlineClozeSeed}
         linkedCards={evidence.linkedCards}
+        loadingClozeOrdinal={loadingClozeOrdinal}
         onJumpSessionOrdinal={jump}
         onPauseOrResumeTutor={() => void handlePauseOrResumeTutor()}
         onPickSessionOption={handlePickSessionOption}
@@ -473,6 +600,9 @@ export function WorkbenchView({
         onOpenLinkedCard={onOpenFlashcard}
         onCloseInlineCloze={() => evidence.setInlineClozeSeed(null)}
         onSavedInlineCard={evidence.handleInlineCardSaved}
+        onCreateClozeForSubmittedItem={handleCreateClozeForSubmittedItem}
+        onStartCramMissed={(ids) => requestLeave(() => void session.handleStartCramMissed(ids))}
+        onStartTutorMissed={(ids) => requestLeave(() => void session.handleStartTutorMissed(ids))}
         splitRightPane={
           <WorkbenchSplitRightPane
             showDesktopSplit={showDesktopSplit}

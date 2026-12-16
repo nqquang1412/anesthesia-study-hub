@@ -251,6 +251,10 @@ pub struct CreateStudySessionInput {
     #[serde(default)]
     pub shuffle: bool,
     pub time_limit_seconds: Option<i64>,
+    #[serde(default)]
+    pub question_ids: Vec<i64>,
+    #[serde(default)]
+    pub quick_mode: bool,
 }
 
 /// Source-supplied ABG or lab value row inside [`BedsideVitals`].
@@ -807,6 +811,8 @@ pub struct QuestionFilters {
     pub module_external_ids: Vec<String>,
     pub lesson_external_ids: Vec<String>,
     pub difficulties: Vec<i32>,
+    pub question_ids: Vec<i64>,
+    pub quick_mode: bool,
 }
 
 impl From<&CreateStudySessionInput> for QuestionFilters {
@@ -816,6 +822,8 @@ impl From<&CreateStudySessionInput> for QuestionFilters {
             module_external_ids: value.module_external_ids.clone(),
             lesson_external_ids: value.lesson_external_ids.clone(),
             difficulties: value.difficulties.clone(),
+            question_ids: value.question_ids.clone(),
+            quick_mode: value.quick_mode,
         }
     }
 }
@@ -845,6 +853,7 @@ fn filter_sql(
         .collect::<BTreeSet<_>>()
         .into_iter()
         .collect();
+    let question_ids = normalize_question_ids(&input.question_ids);
 
     let mut sql = String::from(
         " FROM question_heads AS qh
@@ -866,33 +875,41 @@ fn filter_sql(
     );
 
     let mut bind_params: Vec<SqlValue> = Vec::new();
-    match input.pool {
-        QuestionPoolFilter::All => {}
-        QuestionPoolFilter::Mastered => {
-            sql.push_str(" AND ");
-            sql.push_str(PRED_MASTERED);
-        }
-        QuestionPoolFilter::Unanswered => {
-            sql.push_str(" AND ");
-            sql.push_str(PRED_UNANSWERED);
-        }
-        QuestionPoolFilter::DueSrs => {
-            bind_params.push(SqlValue::Integer(now_ms));
-            sql.push_str(&format!(" AND {PRED_DUE_SRS}"));
-        }
-        QuestionPoolFilter::Incorrect => {
-            sql.push_str(" AND ");
-            sql.push_str(PRED_INCORRECT);
-        }
-        QuestionPoolFilter::Flagged => {
-            sql.push_str(" AND ");
-            sql.push_str(PRED_FLAGGED);
+    let skip_pool_for_quick_mode = input.quick_mode
+        && matches!(
+            input.pool,
+            QuestionPoolFilter::All | QuestionPoolFilter::DueSrs
+        );
+    if !skip_pool_for_quick_mode {
+        match input.pool {
+            QuestionPoolFilter::All => {}
+            QuestionPoolFilter::Mastered => {
+                sql.push_str(" AND ");
+                sql.push_str(PRED_MASTERED);
+            }
+            QuestionPoolFilter::Unanswered => {
+                sql.push_str(" AND ");
+                sql.push_str(PRED_UNANSWERED);
+            }
+            QuestionPoolFilter::DueSrs => {
+                bind_params.push(SqlValue::Integer(now_ms));
+                sql.push_str(&format!(" AND {}", pred_due_srs_at(bind_params.len())));
+            }
+            QuestionPoolFilter::Incorrect => {
+                sql.push_str(" AND ");
+                sql.push_str(PRED_INCORRECT);
+            }
+            QuestionPoolFilter::Flagged => {
+                sql.push_str(" AND ");
+                sql.push_str(PRED_FLAGGED);
+            }
         }
     }
 
     append_text_in_clause(&mut sql, "r.module_external_id", &modules, &mut bind_params);
     append_text_in_clause(&mut sql, "r.lesson_external_id", &lessons, &mut bind_params);
     append_int_in_clause(&mut sql, "r.difficulty", &difficulties, &mut bind_params);
+    append_i64_in_clause(&mut sql, "qh.question_id", &question_ids, &mut bind_params);
     Ok((sql, bind_params))
 }
 
@@ -918,10 +935,24 @@ fn load_candidates(
     input: &CreateStudySessionInput,
     now_ms: i64,
 ) -> Result<Vec<CandidateQuestion>, StudySessionError> {
-    let (filter, bind_params) = filter_sql(&QuestionFilters::from(input), now_ms)?;
+    let (filter, mut bind_params) = filter_sql(&QuestionFilters::from(input), now_ms)?;
+    let order_by = if input.quick_mode {
+        bind_params.push(SqlValue::Integer(now_ms));
+        let due_pred = pred_due_srs_at(bind_params.len());
+        format!(
+            "ORDER BY CASE
+                WHEN {due_pred} THEN 0
+                WHEN {PRED_INCORRECT} THEN 1
+                WHEN {PRED_UNANSWERED} THEN 2
+                ELSE 3
+             END ASC, m.order_index ASC, l.order_index ASC, q.external_id ASC, q.id ASC"
+        )
+    } else {
+        "ORDER BY m.order_index ASC, l.order_index ASC, q.external_id ASC, q.id ASC".to_string()
+    };
     let sql = format!(
         "SELECT qh.question_id, qh.active_revision_id, r.case_revision_id, ccm.step_ordinal
-        {filter} ORDER BY m.order_index ASC, l.order_index ASC, q.external_id ASC, q.id ASC"
+        {filter} {order_by}"
     );
     let candidates: Vec<CandidateQuestion> = {
         let mut stmt = tx.prepare(&sql)?;
@@ -1016,13 +1047,21 @@ fn choose_questions(
 ) -> Result<(Vec<CandidateQuestion>, i32), StudySessionError> {
     let candidates = load_candidates(tx, input, now_ms)?;
     if candidates.is_empty() {
+        if !input.question_ids.is_empty() {
+            return Err(StudySessionError::InvalidInput(
+                "Không tìm thấy câu hỏi hợp lệ hoặc đang hoạt động trong danh sách đã chọn.",
+            ));
+        }
         return Err(StudySessionError::NoMatchingQuestions);
     }
 
+    let effective_keep_case_order =
+        input.keep_case_order && !input.quick_mode && input.question_ids.is_empty();
+    let effective_shuffle = input.shuffle && !input.quick_mode;
     let selected = select_session_items(
         candidates,
-        input.keep_case_order,
-        input.shuffle,
+        effective_keep_case_order,
+        effective_shuffle,
         input.question_limit,
     );
     let total_items = i32::try_from(selected.len())
@@ -1037,10 +1076,13 @@ fn choose_questions(
 /// Creates a persistent Tutor or Exam session pinning active immutable question revisions.
 pub fn create_study_session(
     conn: &mut Connection,
-    input: CreateStudySessionInput,
+    mut input: CreateStudySessionInput,
     knowledge: &KnowledgeIndex,
     now_ms: i64,
 ) -> Result<StudySessionStateDto, StudySessionError> {
+    if input.quick_mode || !input.question_ids.is_empty() {
+        input.keep_case_order = false;
+    }
     let deadline_epoch_ms = session_deadline(&input, now_ms)?;
     let tx = conn.transaction_with_behavior(TransactionBehavior::Immediate)?;
     let (selected, total_items) = choose_questions(&tx, &input, now_ms)?;
@@ -1699,6 +1741,51 @@ fn append_text_in_clause(
             sql.push_str(", ");
         }
         bind_params.push(SqlValue::Text(val.clone()));
+        sql.push_str(&format!("?{}", bind_params.len()));
+    }
+    sql.push(')');
+}
+
+fn pred_due_srs_at(param_idx: usize) -> String {
+    format!(
+        "EXISTS (
+            SELECT 1 FROM srs_cards AS sc
+            WHERE sc.question_id = qh.question_id
+              AND sc.card_kind = 'qbank'
+              AND sc.is_suspended = 0
+              AND sc.due_epoch_ms <= ?{param_idx}
+        )"
+    )
+}
+
+fn normalize_question_ids(raw: &[i64]) -> Vec<i64> {
+    let mut seen = BTreeSet::new();
+    let mut out = Vec::with_capacity(raw.len());
+    for &id in raw {
+        if seen.insert(id) {
+            out.push(id);
+        }
+    }
+    out
+}
+
+fn append_i64_in_clause(
+    sql: &mut String,
+    col: &str,
+    values: &[i64],
+    bind_params: &mut Vec<SqlValue>,
+) {
+    if values.is_empty() {
+        return;
+    }
+    sql.push_str(" AND ");
+    sql.push_str(col);
+    sql.push_str(" IN (");
+    for (idx, val) in values.iter().enumerate() {
+        if idx > 0 {
+            sql.push_str(", ");
+        }
+        bind_params.push(SqlValue::Integer(*val));
         sql.push_str(&format!("?{}", bind_params.len()));
     }
     sql.push(')');

@@ -22,6 +22,7 @@ import {
 } from '../../lib/tauriApi';
 import {
   BUILTIN_STUDY_PRESETS,
+  createQuickStudyInput,
   presetDisplayText,
   studyModeLabel,
   loadCustomStudyPresets,
@@ -151,6 +152,9 @@ export function StudySetupPanel({
   const unsupported = !matching.supported && (pool === 'mastered' || selectedLessons.length > 0);
   const practiceBusy = !!practice && (practiceOnly || mode === 'exam' ||
     (practice.mode === 'exam' && practice.status === 'inProgress'));
+  const activeExamLocked =
+    (practice?.mode === 'exam' && practice.status === 'inProgress') ||
+    sessions.some((s) => s.mode === 'exam' && s.status === 'inProgress');
   const invalid = practiceBusy || unsupported || unavailable.length > 0 || invalidLimit || (mode === 'exam' && invalidMinutes);
   const [customTitle, setCustomTitle] = useState<string>(initialPreset?.title ?? '');
   const [presetCategory, setPresetCategory] = useState<StudyPresetCategory>(mode);
@@ -383,6 +387,47 @@ export function StudySetupPanel({
           <Eye size={15} aria-hidden="true" /> Duyệt nhanh QBank
         </button>
       </div>
+
+      <section
+        data-testid="setup-quick-study"
+        aria-label="Phiên nhanh 5 đến 10 phút"
+        className="mb-4 flex flex-col gap-2 rounded-xl border p-3.5"
+        style={{ backgroundColor: 'var(--bg-card)', borderColor: 'var(--border)' }}
+      >
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="flex flex-col gap-0.5">
+            <h2 className="m-0 text-sm font-semibold" style={{ color: 'var(--text-primary)' }}>
+              Phiên nhanh 5–10 phút
+            </h2>
+            <p className="m-0 text-xs" style={{ color: 'var(--text-secondary)' }}>
+              {activeExamLocked
+                ? 'Đang có bài thi thử chưa nộp — khóa Phiên nhanh cho đến khi nộp bài.'
+                : totalQuestions === 0
+                  ? 'Chưa có câu hỏi khả dụng để tạo phiên nhanh.'
+                  : totalQuestions < 10
+                    ? `Ưu tiên câu đến hạn FSRS-5 và câu sai gần nhất (hiện có ${formatViNumber(totalQuestions)} câu khả dụng).`
+                    : 'Ưu tiên câu đến hạn FSRS-5 và câu sai gần nhất, vào học ngay chế độ Gia sư.'}
+            </p>
+          </div>
+          <div className="flex flex-wrap items-center gap-2">
+            {([5, 10] as const).map((count) => (
+              <button
+                key={count}
+                type="button"
+                data-testid={`setup-quick-study-${count}`}
+                disabled={isLoading || isSubmitting || activeExamLocked || totalQuestions === 0}
+                onClick={() => onStartSession(createQuickStudyInput(count), false)}
+                className="secondary-btn min-h-[48px] px-3.5 text-xs font-medium"
+              >
+                <Play size={14} aria-hidden="true" />
+                <span>
+                  Phiên nhanh {count} câu (~{count} phút)
+                </span>
+              </button>
+            ))}
+          </div>
+        </div>
+      </section>
 
       <div className="setup-layout">
         <section className="setup-filters bg-[var(--bg-card)]" aria-label="Mẫu đề và bộ lọc">

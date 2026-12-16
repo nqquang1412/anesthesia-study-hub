@@ -75,6 +75,10 @@ export function useWorkbenchSession({
   const setupSeqRef = useRef(0);
   const sessionSeqRef = useRef(0);
   const overrideSeqRef = useRef(0);
+  const autoStartPendingOnMountRef = useRef(
+    Boolean(initialLaunchPreset?.autoStart && !isStrictExam),
+  );
+  const setupLoadedRef = useRef(false);
   const focusMsByItemRef = useRef<Record<number, number>>({});
   const lastSessionIdRef = useRef<string | null>(null);
   const observeExpiredFiredRef = useRef(false);
@@ -139,10 +143,13 @@ export function useWorkbenchSession({
   });
   const { getActiveFocusMs } = stopwatch;
 
-  const loadSetupData = useCallback(async () => {
+  const loadSetupData = useCallback(async (opts?: { preserveError?: boolean }) => {
     const seq = ++setupSeqRef.current;
+    setupLoadedRef.current = true;
     setIsLoadingSetup(true);
-    setSetupError(null);
+    if (!opts?.preserveError) {
+      setSetupError(null);
+    }
     try {
       const [nextCatalog, nextSessions, nextBooks] = await Promise.all([
         ashApi.qbankGetFilterCatalog(),
@@ -162,7 +169,7 @@ export function useWorkbenchSession({
         setPractice(open ? practiceState(open).session : null);
       }
     } catch (err) {
-      if (!unmountedRef.current && setupSeqRef.current === seq) {
+      if (!unmountedRef.current && setupSeqRef.current === seq && !opts?.preserveError) {
         setSetupError(err instanceof Error ? err.message : String(err));
       }
     } finally {
@@ -173,6 +180,10 @@ export function useWorkbenchSession({
   }, [unmountedRef]);
 
   useEffect(() => {
+    if (autoStartPendingOnMountRef.current) {
+      autoStartPendingOnMountRef.current = false;
+      return;
+    }
     void loadSetupData();
   }, [loadSetupData]);
 
@@ -412,8 +423,83 @@ export function useWorkbenchSession({
       keepCaseOrder: initialLaunchPreset.keepCaseOrder ?? false,
       shuffle: initialLaunchPreset.shuffle ?? true,
       timeLimitSeconds: initialLaunchPreset.timeLimitSeconds ?? null,
+      ...(initialLaunchPreset.questionIds !== undefined ? { questionIds: initialLaunchPreset.questionIds } : {}),
+      ...(initialLaunchPreset.quickMode !== undefined ? { quickMode: initialLaunchPreset.quickMode } : {}),
+    }).finally(() => {
+      if (!unmountedRef.current && !setupLoadedRef.current) {
+        void loadSetupData({ preserveError: true });
+      }
     });
-  }, [initialLaunchPreset, isStrictExam]);
+  }, [initialLaunchPreset, isStrictExam, loadSetupData, unmountedRef]);
+
+  const handleStartCramMissed = useCallback(
+    async (questionIds: number[]) => {
+      if (isStrictExam || isSessionBusy || isCreatingSession || questionIds.length === 0) {
+        return;
+      }
+      setIsCreatingSession(true);
+      setIsSessionBusy(true);
+      setSessionError(null);
+      focusMsByItemRef.current = {};
+      lastSessionIdRef.current = null;
+      try {
+        const next = practiceState(await ashApi.practiceCramQuestions(questionIds));
+        if (unmountedRef.current) return;
+        setShowClues(false);
+        setStruckByItem({});
+        onBeforeSessionOpenRef.current();
+        applySessionState(next);
+        onSessionViewEnteredRef.current();
+      } catch (err) {
+        if (!unmountedRef.current) {
+          setSessionError(err instanceof Error ? err.message : String(err));
+        }
+      } finally {
+        if (!unmountedRef.current) {
+          setIsCreatingSession(false);
+          setIsSessionBusy(false);
+        }
+      }
+    },
+    [isStrictExam, isSessionBusy, isCreatingSession, applySessionState, unmountedRef],
+  );
+
+  const handleStartTutorMissed = useCallback(
+    async (questionIds: number[]) => {
+      if (isStrictExam || isSessionBusy || isCreatingSession || questionIds.length === 0) {
+        return;
+      }
+      setIsCreatingSession(true);
+      setIsSessionBusy(true);
+      setSessionError(null);
+      focusMsByItemRef.current = {};
+      lastSessionIdRef.current = null;
+      try {
+        const dto = await ashApi.studyCreateSession({
+          mode: 'tutor',
+          pool: 'all',
+          questionIds,
+          keepCaseOrder: false,
+        });
+        if (unmountedRef.current) return;
+        setShowClues(false);
+        setStruckByItem({});
+        onBeforeSessionOpenRef.current();
+        applySessionState(dto);
+        onSessionViewEnteredRef.current();
+      } catch (err) {
+        if (!unmountedRef.current) {
+          setSessionError(err instanceof Error ? err.message : String(err));
+        }
+      } finally {
+        if (!unmountedRef.current) {
+          setIsCreatingSession(false);
+          setIsSessionBusy(false);
+        }
+      }
+    },
+    [isStrictExam, isSessionBusy, isCreatingSession, applySessionState, unmountedRef],
+  );
 
   const handleResumeOrOpenSession = async (summary: StudySessionSummaryDto) => {
     if (isCreatingSession) {
@@ -874,6 +960,8 @@ export function useWorkbenchSession({
     loadSetupData,
     loadSessionById,
     handleStartSession,
+    handleStartCramMissed,
+    handleStartTutorMissed,
     handleResumeOrOpenSession,
     handleJumpSessionOrdinal,
     handlePickSessionOption,

@@ -1216,6 +1216,8 @@ fn tutor_final_item_enqueues_completed_session_and_syncs_imported_srs() {
             keep_case_order: false,
             shuffle: false,
             time_limit_seconds: None,
+            question_ids: Vec::new(),
+            quick_mode: false,
         },
         &ki_a,
         now + 50,

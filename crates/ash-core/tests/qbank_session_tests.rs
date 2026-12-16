@@ -236,6 +236,8 @@ fn matching_count_uses_current_revision_and_counts_before_case_selection() {
             module_external_ids: vec![item.module_external_id.clone(), item.module_external_id],
             lesson_external_ids: vec![item.lesson_external_id],
             difficulties: vec![item.difficulty],
+            question_ids: vec![],
+            quick_mode: false,
         };
         let matched = count_matching_questions(&conn, &filter, now + i).unwrap();
         assert_eq!(matched.matched_count, i - 1);
@@ -299,6 +301,8 @@ fn localizes_generated_titles_only_without_rewriting_session_history() {
             keep_case_order: true,
             shuffle: false,
             time_limit_seconds: (mode == StudyMode::Exam).then_some(600),
+            question_ids: vec![],
+            quick_mode: false,
         };
         let state = create_study_session(&mut conn, input, &knowledge, now).unwrap();
         assert_eq!(state.session.title, displayed);
@@ -340,6 +344,8 @@ fn tutor_session_grades_items_runs_fsrs_advisor_supports_pause_resume_and_rating
                 keep_case_order: true,
                 shuffle: false,
                 time_limit_seconds: None,
+                question_ids: vec![],
+                quick_mode: false,
             },
             &knowledge,
             0,
@@ -360,6 +366,8 @@ fn tutor_session_grades_items_runs_fsrs_advisor_supports_pause_resume_and_rating
                 keep_case_order: true,
                 shuffle: false,
                 time_limit_seconds: Some(300),
+                question_ids: vec![],
+                quick_mode: false,
             },
             &knowledge,
             t0,
@@ -380,6 +388,8 @@ fn tutor_session_grades_items_runs_fsrs_advisor_supports_pause_resume_and_rating
                 keep_case_order: true,
                 shuffle: false,
                 time_limit_seconds: None,
+                question_ids: vec![],
+                quick_mode: false,
             },
             &knowledge,
             t0,
@@ -400,6 +410,8 @@ fn tutor_session_grades_items_runs_fsrs_advisor_supports_pause_resume_and_rating
             keep_case_order: true,
             shuffle: false,
             time_limit_seconds: None,
+            question_ids: vec![],
+            quick_mode: false,
         },
         &knowledge,
         t0,
@@ -675,6 +687,8 @@ fn exam_enforces_strict_isolation_utc_timeout_and_sequential_case_lock() {
             keep_case_order: true,
             shuffle: false,
             time_limit_seconds: Some(600),
+            question_ids: vec![],
+            quick_mode: false,
         },
         &knowledge,
         t_start,
@@ -901,6 +915,8 @@ fn exam_enforces_strict_isolation_utc_timeout_and_sequential_case_lock() {
             keep_case_order: true,
             shuffle: false,
             time_limit_seconds: Some(120),
+            question_ids: vec![],
+            quick_mode: false,
         },
         &knowledge,
         t_timeout + 5_000,
@@ -966,6 +982,8 @@ fn keep_case_order_never_splits_clinical_case_and_pins_immutable_revisions() {
             keep_case_order: true,
             shuffle: false,
             time_limit_seconds: None,
+            question_ids: vec![],
+            quick_mode: false,
         },
         &knowledge,
         t0,
@@ -1037,6 +1055,8 @@ fn keep_case_order_never_splits_clinical_case_and_pins_immutable_revisions() {
             keep_case_order: true,
             shuffle: false,
             time_limit_seconds: None,
+            question_ids: vec![],
+            quick_mode: false,
         },
         &knowledge,
         t0 + 10_000,
@@ -1079,6 +1099,8 @@ fn pool_filters_shuffle_abandon_vitals_scalars_and_clock_jitter_work_safely() {
             keep_case_order: true,
             shuffle: false,
             time_limit_seconds: None,
+            question_ids: vec![],
+            quick_mode: false,
         },
         &knowledge,
         t0,
@@ -1165,6 +1187,8 @@ fn pool_filters_shuffle_abandon_vitals_scalars_and_clock_jitter_work_safely() {
             keep_case_order: true,
             shuffle: false,
             time_limit_seconds: None,
+            question_ids: vec![],
+            quick_mode: false,
         },
         &knowledge,
         t0 + 700_000,
@@ -1187,6 +1211,8 @@ fn pool_filters_shuffle_abandon_vitals_scalars_and_clock_jitter_work_safely() {
             keep_case_order: true,
             shuffle: true,
             time_limit_seconds: None,
+            question_ids: vec![],
+            quick_mode: false,
         },
         &knowledge,
         t0 + 710_000,
@@ -1245,6 +1271,8 @@ fn pool_filters_shuffle_abandon_vitals_scalars_and_clock_jitter_work_safely() {
             keep_case_order: false,
             shuffle: false,
             time_limit_seconds: Some(300),
+            question_ids: vec![],
+            quick_mode: false,
         },
         &knowledge,
         t0 + 720_000,
@@ -1400,4 +1428,526 @@ fn studio_restores_both_generations_of_v1_without_backfilling_choices() {
         assert_eq!(row.first, (!old).then_some(1));
         assert_eq!(row.tag.as_deref(), (!old).then_some("reading"));
     }
+}
+
+#[test]
+fn question_ids_filter_deduplicates_ignores_missing_and_forces_flat_case_order() {
+    let (_tmp, mut conn, knowledge) = setup_gmhs_and_knowledge();
+    let t0 = 1_750_000_000_000i64;
+
+    let q2_id: i64 = conn
+        .query_row(
+            "SELECT id FROM questions WHERE external_id = 'LAB-Q2'",
+            [],
+            |r| r.get(0),
+        )
+        .unwrap();
+
+    // Passing duplicate q2_id + missing IDs + keep_case_order=true must select only LAB-Q2 unlocked.
+    let session = create_study_session(
+        &mut conn,
+        CreateStudySessionInput {
+            mode: StudyMode::Tutor,
+            title: Some("Ôn câu sai".into()),
+            pool: QuestionPoolFilter::All,
+            module_external_ids: vec![],
+            lesson_external_ids: vec![],
+            difficulties: vec![],
+            question_limit: None,
+            keep_case_order: true,
+            shuffle: false,
+            time_limit_seconds: None,
+            question_ids: vec![q2_id, q2_id, 999_999, -5],
+            quick_mode: false,
+        },
+        &knowledge,
+        t0,
+    )
+    .unwrap();
+
+    assert!(!session.session.keep_case_order);
+    assert_eq!(session.session.total_items, 1);
+    assert_eq!(session.active_item.question_id, q2_id);
+    assert_eq!(session.active_item.external_id, "LAB-Q2");
+    assert!(!session.active_item.is_locked);
+
+    // 0 valid active questions -> Err(StudySessionError::InvalidInput(_))
+    let err = create_study_session(
+        &mut conn,
+        CreateStudySessionInput {
+            mode: StudyMode::Tutor,
+            title: None,
+            pool: QuestionPoolFilter::All,
+            module_external_ids: vec![],
+            lesson_external_ids: vec![],
+            difficulties: vec![],
+            question_limit: None,
+            keep_case_order: true,
+            shuffle: false,
+            time_limit_seconds: None,
+            question_ids: vec![999_999, -1],
+            quick_mode: false,
+        },
+        &knowledge,
+        t0 + 1_000,
+    )
+    .unwrap_err();
+    assert!(matches!(err, StudySessionError::InvalidInput(_)));
+}
+
+#[test]
+fn quick_mode_prioritizes_due_incorrect_unanswered_remaining_and_caps_truthfully() {
+    use ash_core::qbank::session::{QuestionFilters, count_matching_questions};
+    let (_tmp, mut conn, knowledge) = setup_gmhs_and_knowledge();
+    let t0 = 1_750_000_000_000i64;
+
+    let q_id = |ext: &str| -> i64 {
+        conn.query_row(
+            "SELECT id FROM questions WHERE external_id = ?1",
+            [ext],
+            |r| r.get(0),
+        )
+        .unwrap()
+    };
+    let q2 = q_id("LAB-Q2");
+    let q4 = q_id("LAB-Q4");
+    let q5 = q_id("LAB-Q5");
+
+    // Seed attempts:
+    // - LAB-Q5: answered wrong -> due soon (we set due_epoch_ms <= t_check) -> Tier 0 (DueSrs)
+    // - LAB-Q4: answered wrong -> we set due_epoch_ms > t_check -> Tier 1 (Incorrect, not due)
+    // - LAB-Q2: answered right -> due_epoch_ms > t_check -> Tier 3 (Remaining active)
+    // - LAB-Q1, LAB-Q3: unanswered -> Tier 2 (Unanswered)
+    let seed = create_study_session(
+        &mut conn,
+        CreateStudySessionInput {
+            mode: StudyMode::Tutor,
+            title: None,
+            pool: QuestionPoolFilter::All,
+            module_external_ids: vec![],
+            lesson_external_ids: vec![],
+            difficulties: vec![],
+            question_limit: None,
+            keep_case_order: false,
+            shuffle: false,
+            time_limit_seconds: None,
+            question_ids: vec![q2, q4, q5],
+            quick_mode: false,
+        },
+        &knowledge,
+        t0,
+    )
+    .unwrap();
+
+    for nav in &seed.nav_items {
+        let correct_ord: i32 = conn
+            .query_row(
+                "SELECT ao.ordinal
+                 FROM study_session_items ssi
+                 JOIN answer_options ao ON ao.revision_id = ssi.question_revision_id
+                 WHERE ssi.session_id = ?1 AND ssi.item_ordinal = ?2 AND ao.is_correct = 1",
+                params![&seed.session.id, nav.item_ordinal],
+                |r| r.get(0),
+            )
+            .unwrap();
+        let chosen = if nav.question_id == q2 {
+            correct_ord
+        } else {
+            (correct_ord % 4) + 1
+        };
+        submit_tutor_item(
+            &mut conn,
+            &seed.session.id,
+            nav.item_ordinal,
+            chosen,
+            3_000,
+            &knowledge,
+            t0 + 1_000 + i64::from(nav.item_ordinal),
+        )
+        .unwrap();
+    }
+
+    let t_check = t0 + 10_000;
+    conn.execute(
+        "UPDATE srs_cards SET due_epoch_ms = ?1 WHERE question_id = ?2",
+        params![t_check - 100, q5],
+    )
+    .unwrap();
+    conn.execute(
+        "UPDATE srs_cards SET due_epoch_ms = ?1 WHERE question_id IN (?2, ?3)",
+        params![t_check + 86_400_000, q4, q2],
+    )
+    .unwrap();
+
+    let count = count_matching_questions(
+        &conn,
+        &QuestionFilters {
+            pool: QuestionPoolFilter::DueSrs,
+            quick_mode: true,
+            ..Default::default()
+        },
+        t_check,
+    )
+    .unwrap();
+    assert_eq!(count.matched_count, 5);
+
+    // Quick mode with limit 10 (exceeding 5 active) returns all 5 truthfully in priority order.
+    let quick = create_study_session(
+        &mut conn,
+        CreateStudySessionInput {
+            mode: StudyMode::Tutor,
+            title: Some("Phiên nhanh 10 câu".into()),
+            pool: QuestionPoolFilter::DueSrs,
+            module_external_ids: vec![],
+            lesson_external_ids: vec![],
+            difficulties: vec![],
+            question_limit: Some(10),
+            keep_case_order: true,
+            shuffle: true,
+            time_limit_seconds: None,
+            question_ids: vec![],
+            quick_mode: true,
+        },
+        &knowledge,
+        t_check,
+    )
+    .unwrap();
+
+    assert!(!quick.session.keep_case_order);
+    assert_eq!(quick.session.total_items, 5);
+    let ordered_ext: Vec<&str> = quick
+        .nav_items
+        .iter()
+        .map(|n| n.external_id.as_str())
+        .collect();
+    assert_eq!(
+        ordered_ext,
+        vec!["LAB-Q5", "LAB-Q4", "LAB-Q1", "LAB-Q3", "LAB-Q2"]
+    );
+
+    // Limit 3 picks only the top 3 tiers
+    let quick3 = create_study_session(
+        &mut conn,
+        CreateStudySessionInput {
+            mode: StudyMode::Tutor,
+            title: Some("Phiên nhanh 3 câu".into()),
+            pool: QuestionPoolFilter::DueSrs,
+            module_external_ids: vec![],
+            lesson_external_ids: vec![],
+            difficulties: vec![],
+            question_limit: Some(3),
+            keep_case_order: true,
+            shuffle: false,
+            time_limit_seconds: None,
+            question_ids: vec![],
+            quick_mode: true,
+        },
+        &knowledge,
+        t_check + 100,
+    )
+    .unwrap();
+    let ordered3: Vec<&str> = quick3
+        .nav_items
+        .iter()
+        .map(|n| n.external_id.as_str())
+        .collect();
+    assert_eq!(ordered3, vec!["LAB-Q5", "LAB-Q4", "LAB-Q1"]);
+}
+
+#[test]
+fn practice_cram_question_ids_is_read_only_and_auto_dismisses_submitted_sessions() {
+    use ash_core::qbank::session::practice::{PracticeAction, PracticeStore};
+    let (_tmp, conn, knowledge) = setup_gmhs_and_knowledge();
+    let q2: i64 = conn
+        .query_row(
+            "SELECT id FROM questions WHERE external_id = 'LAB-Q2'",
+            [],
+            |r| r.get(0),
+        )
+        .unwrap();
+    let q4: i64 = conn
+        .query_row(
+            "SELECT id FROM questions WHERE external_id = 'LAB-Q4'",
+            [],
+            |r| r.get(0),
+        )
+        .unwrap();
+    let now = 1_750_000_000_000i64;
+    let mut store = PracticeStore::default();
+
+    conn.pragma_update(None, "query_only", true).unwrap();
+    let before = conn.total_changes();
+
+    // Direct cram works even when studio::eligible_ids would be empty, and keeps keep_case_order = false
+    let cram = store
+        .cram_question_ids(&conn, vec![q2, q4, 999_999], &knowledge, now)
+        .unwrap();
+    assert!(cram.session.id.starts_with("practice:cram:"));
+    assert!(!cram.session.keep_case_order);
+    assert_eq!(cram.session.total_items, 2);
+
+    // While InProgress, creating another cram/practice session is rejected
+    assert!(
+        store
+            .cram_question_ids(&conn, vec![q4], &knowledge, now + 100)
+            .is_err()
+    );
+
+    // Submit both items so practice:cram transitions to Submitted
+    let after1 = store
+        .apply(
+            &conn,
+            &cram.session.id,
+            PracticeAction::SubmitTutor {
+                item_ordinal: 1,
+                selected_option_ordinal: 1,
+            },
+            &knowledge,
+            now + 200,
+        )
+        .unwrap()
+        .unwrap();
+    assert_eq!(after1.session.status, StudySessionStatus::InProgress);
+
+    let after2 = store
+        .apply(
+            &conn,
+            &cram.session.id,
+            PracticeAction::SubmitTutor {
+                item_ordinal: 2,
+                selected_option_ordinal: 1,
+            },
+            &knowledge,
+            now + 300,
+        )
+        .unwrap()
+        .unwrap();
+    assert_eq!(after2.session.status, StudySessionStatus::Submitted);
+
+    // Submitted practice session is auto-dismissed on next cram_question_ids / create
+    let next_cram = store
+        .cram_question_ids(&conn, vec![q4], &knowledge, now + 400)
+        .unwrap();
+    assert_eq!(next_cram.session.total_items, 1);
+    assert_ne!(next_cram.session.id, cram.session.id);
+
+    // Finish next_cram and verify PracticeStore::create also auto-dismisses it
+    store
+        .apply(
+            &conn,
+            &next_cram.session.id,
+            PracticeAction::Finish,
+            &knowledge,
+            now + 500,
+        )
+        .unwrap();
+    let next_practice = store
+        .create(
+            &conn,
+            CreateStudySessionInput {
+                mode: StudyMode::Tutor,
+                title: None,
+                pool: QuestionPoolFilter::All,
+                module_external_ids: vec![],
+                lesson_external_ids: vec![],
+                difficulties: vec![],
+                question_limit: Some(1),
+                keep_case_order: false,
+                shuffle: false,
+                time_limit_seconds: None,
+                question_ids: vec![],
+                quick_mode: false,
+            },
+            &knowledge,
+            now + 600,
+        )
+        .unwrap();
+    assert!(next_practice.session.id.starts_with("practice:"));
+
+    assert_eq!(conn.total_changes(), before);
+}
+
+#[test]
+fn studio_report_populates_optional_question_id_for_weak_question_rows() {
+    use ash_core::studio::{Filter, report};
+    let (_tmp, mut conn, knowledge) = setup_gmhs_and_knowledge();
+    let start = 1_750_000_000_000i64;
+    let q4: i64 = conn
+        .query_row(
+            "SELECT id FROM questions WHERE external_id = 'LAB-Q4'",
+            [],
+            |r| r.get(0),
+        )
+        .unwrap();
+
+    for i in 0..3 {
+        let now = start + i * 10_000;
+        let created = create_study_session(
+            &mut conn,
+            CreateStudySessionInput {
+                mode: StudyMode::Tutor,
+                title: None,
+                pool: QuestionPoolFilter::All,
+                module_external_ids: vec![],
+                lesson_external_ids: vec![],
+                difficulties: vec![],
+                question_limit: None,
+                keep_case_order: false,
+                shuffle: false,
+                time_limit_seconds: None,
+                question_ids: vec![q4],
+                quick_mode: false,
+            },
+            &knowledge,
+            now,
+        )
+        .unwrap();
+        let correct_ord: i32 = conn
+            .query_row(
+                "SELECT ao.ordinal
+                 FROM study_session_items ssi
+                 JOIN answer_options ao ON ao.revision_id = ssi.question_revision_id
+                 WHERE ssi.session_id = ?1 AND ssi.item_ordinal = 1 AND ao.is_correct = 1",
+                [&created.session.id],
+                |r| r.get(0),
+            )
+            .unwrap();
+        let wrong_opt = (correct_ord % 4) + 1;
+        submit_tutor_item(
+            &mut conn,
+            &created.session.id,
+            1,
+            wrong_opt,
+            5_000,
+            &knowledge,
+            now + 100,
+        )
+        .unwrap();
+    }
+
+    let page = report(&mut conn, Filter::default(), start + 40_000).unwrap();
+    assert_eq!(page.total, 1);
+    assert_eq!(page.rows[0].question_id, Some(q4));
+    let json = serde_json::to_value(&page.rows[0]).unwrap();
+    assert_eq!(json.get("questionId").and_then(|v| v.as_i64()), Some(q4));
+}
+
+#[test]
+fn quick_mode_with_zero_active_questions_returns_no_matching_questions() {
+    let (_tmp, mut conn, knowledge) = setup_gmhs_and_knowledge();
+    conn.execute("UPDATE question_heads SET availability = 'archived'", [])
+        .unwrap();
+    let err = create_study_session(
+        &mut conn,
+        CreateStudySessionInput {
+            mode: StudyMode::Tutor,
+            title: Some("Phiên nhanh 5 câu".into()),
+            pool: QuestionPoolFilter::DueSrs,
+            module_external_ids: vec![],
+            lesson_external_ids: vec![],
+            difficulties: vec![],
+            question_limit: Some(5),
+            keep_case_order: true,
+            shuffle: true,
+            time_limit_seconds: None,
+            question_ids: vec![],
+            quick_mode: true,
+        },
+        &knowledge,
+        1_750_000_000_000,
+    )
+    .unwrap_err();
+    assert!(matches!(err, StudySessionError::NoMatchingQuestions));
+}
+
+#[test]
+fn practice_cram_question_ids_rejects_paused_empty_and_active_db_exam() {
+    use ash_core::qbank::session::practice::{PracticeAction, PracticeStore};
+    let (_tmp, mut conn, knowledge) = setup_gmhs_and_knowledge();
+    let q2: i64 = conn
+        .query_row(
+            "SELECT id FROM questions WHERE external_id = 'LAB-Q2'",
+            [],
+            |r| r.get(0),
+        )
+        .unwrap();
+    let now = 1_750_000_000_000i64;
+    let mut store = PracticeStore::default();
+
+    // Empty list rejected
+    let empty_err = store
+        .cram_question_ids(&conn, vec![], &knowledge, now)
+        .unwrap_err();
+    assert!(matches!(empty_err, StudySessionError::InvalidInput(_)));
+
+    // Paused practice session must NOT be auto-dismissed
+    let draft = store
+        .create(
+            &conn,
+            CreateStudySessionInput {
+                mode: StudyMode::Tutor,
+                title: None,
+                pool: QuestionPoolFilter::All,
+                module_external_ids: vec![],
+                lesson_external_ids: vec![],
+                difficulties: vec![],
+                question_limit: Some(1),
+                keep_case_order: false,
+                shuffle: false,
+                time_limit_seconds: None,
+                question_ids: vec![q2],
+                quick_mode: false,
+            },
+            &knowledge,
+            now,
+        )
+        .unwrap();
+    store
+        .apply(
+            &conn,
+            &draft.session.id,
+            PracticeAction::Pause,
+            &knowledge,
+            now + 10,
+        )
+        .unwrap();
+    let paused_err = store
+        .cram_question_ids(&conn, vec![q2], &knowledge, now + 20)
+        .unwrap_err();
+    assert!(matches!(paused_err, StudySessionError::InvalidInput(_)));
+
+    // Abandon draft, then create a persistent in-progress Exam in DB -> cram_question_ids rejected
+    store
+        .apply(
+            &conn,
+            &draft.session.id,
+            PracticeAction::Abandon,
+            &knowledge,
+            now + 30,
+        )
+        .unwrap();
+    create_study_session(
+        &mut conn,
+        CreateStudySessionInput {
+            mode: StudyMode::Exam,
+            title: Some("Thi thử DB".into()),
+            pool: QuestionPoolFilter::All,
+            module_external_ids: vec![],
+            lesson_external_ids: vec![],
+            difficulties: vec![],
+            question_limit: Some(1),
+            keep_case_order: false,
+            shuffle: false,
+            time_limit_seconds: Some(600),
+            question_ids: vec![],
+            quick_mode: false,
+        },
+        &knowledge,
+        now + 40,
+    )
+    .unwrap();
+    let exam_err = store
+        .cram_question_ids(&conn, vec![q2], &knowledge, now + 50)
+        .unwrap_err();
+    assert!(matches!(exam_err, StudySessionError::InvalidInput(_)));
 }

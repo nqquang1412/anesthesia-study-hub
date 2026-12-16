@@ -1,7 +1,10 @@
 import { invoke } from '@tauri-apps/api/core';
 import { useEffect, useRef, useState } from 'react';
 import { ChartNoAxesColumn, X } from 'lucide-react';
-import { ashApi } from '../../lib/tauriApi';
+import { requestLeave } from '../../app/ConfirmDialog';
+import { ashApi, type StudioRowDto } from '../../lib/tauriApi';
+import { buildInlineClozeSeed } from '../flashcards/clozeSeedBuilder';
+import { InlineClozeDrawer, type InlineClozeSeed } from '../flashcards/InlineClozeDrawer';
 import { ImageReview } from './ImageReview';
 import './studio.css';
 type Plan = { items: [string, number][]; session: string | null; removed: number; added: number };
@@ -17,16 +20,7 @@ type Card = {
   occlusion: boolean;
 };
 
-type Row = {
-  id: string;
-  title: string;
-  topic: string;
-  lesson: string;
-  reasons: string[];
-  updated: boolean;
-  evidence: string;
-  revision: number;
-};
+type Row = StudioRowDto;
 type Page = {
   asOf: number;
   total: number;
@@ -42,7 +36,21 @@ const kinds = [
   ['slow', 'Đúng nhưng chậm'],
   ['repeat', 'Hay sai'],
 ];
-export function Studio({ resume }: { resume: (id: string) => void }) {
+function resolveRowQuestionId(row: Row, isCards: boolean): number | null {
+  if (isCards) return null;
+  if (typeof row.questionId === 'number' && Number.isInteger(row.questionId) && row.questionId > 0) {
+    return row.questionId;
+  }
+  return /^\d+$/.test(row.id) ? Number(row.id) : null;
+}
+
+export interface StudioProps {
+  resume: (id: string) => void;
+  onOpenQuestion?: (questionId: number) => void;
+  isStrictExam?: boolean;
+}
+
+export function Studio({ resume, onOpenQuestion, isStrictExam = false }: StudioProps) {
   const ref = useRef<HTMLDialogElement>(null);
   const [open, setOpen] = useState(false);
   return (
@@ -58,12 +66,29 @@ export function Studio({ resume }: { resume: (id: string) => void }) {
         Điểm yếu
       </button>
       <dialog ref={ref} className="studio-dialog" aria-label="Điểm yếu" onClose={() => setOpen(false)}>
-        {open && <Report close={() => ref.current?.close()} resume={resume} />}
+        {open && (
+          <Report
+            close={() => ref.current?.close()}
+            resume={resume}
+            onOpenQuestion={onOpenQuestion}
+            isStrictExam={isStrictExam}
+          />
+        )}
       </dialog>
     </>
   );
 }
-function Report({ close, resume }: { close: () => void; resume: (id: string) => void }) {
+function Report({
+  close,
+  resume,
+  onOpenQuestion,
+  isStrictExam = false,
+}: {
+  close: () => void;
+  resume: (id: string) => void;
+  onOpenQuestion?: (questionId: number) => void;
+  isStrictExam?: boolean;
+}) {
   const [page, setPage] = useState<Page>();
   const [module, setModule] = useState(''),
     [lesson, setLesson] = useState('');
@@ -89,6 +114,111 @@ function Report({ close, resume }: { close: () => void; resume: (id: string) => 
     return () => dialog.removeEventListener('cancel', back);
   }, [plan]);
   const [busy, setBusy] = useState(false);
+  const [clozeSeed, setClozeSeed] = useState<InlineClozeSeed | null>(null);
+  const [loadingClozeId, setLoadingClozeId] = useState<number | null>(null);
+  const [crammingQuestionId, setCrammingQuestionId] = useState<number | null>(null);
+  const [clozeNotice, setClozeNotice] = useState<string | null>(null);
+  const clozeHostRef = useRef<HTMLDivElement>(null);
+  const clozeSeqRef = useRef(0);
+  const unmountedRef = useRef(false);
+
+  useEffect(() => {
+    unmountedRef.current = false;
+    return () => {
+      unmountedRef.current = true;
+    };
+  }, []);
+
+  useEffect(() => {
+    const dialog = clozeHostRef.current?.closest('dialog');
+    if (!clozeSeed || !dialog) return;
+    const onCancel = (e: Event) => {
+      e.preventDefault();
+      requestLeave(() => setClozeSeed(null));
+    };
+    dialog.addEventListener('cancel', onCancel);
+    return () => dialog.removeEventListener('cancel', onCancel);
+  }, [clozeSeed]);
+
+  useEffect(() => {
+    if (isStrictExam && clozeSeed) {
+      setClozeSeed(null);
+    }
+  }, [isStrictExam, clozeSeed]);
+
+  async function handleOpenCloze(questionId: number) {
+    if (isStrictExam) {
+      setError('Đang trong chế độ Thi thử nghiêm ngặt: khóa tạo thẻ Cloze.');
+      return;
+    }
+    const seq = ++clozeSeqRef.current;
+    setLoadingClozeId(questionId);
+    setError('');
+    setClozeNotice(null);
+    try {
+      const detail = await ashApi.qbankGetPreviewQuestion(questionId);
+      if (unmountedRef.current || clozeSeqRef.current !== seq) return;
+      if (!detail) {
+        setError(`Không tìm thấy câu hỏi #${questionId}.`);
+        return;
+      }
+      setClozeSeed(
+        buildInlineClozeSeed({
+          questionId: detail.questionId,
+          externalId: detail.externalId,
+          stem: detail.stem,
+          attendingTip: detail.attendingTip,
+          keyLearningPoint: detail.keyLearningPoint,
+          options: detail.options,
+          revealed: true,
+        }),
+      );
+    } catch (e) {
+      if (!unmountedRef.current && clozeSeqRef.current === seq) {
+        const msg = e instanceof Error ? e.message : String(e);
+        setError(
+          msg.includes('exam_active')
+            ? 'Đang trong phiên Thi thử nghiêm ngặt. Hãy nộp bài trước khi tạo thẻ Cloze.'
+            : msg,
+        );
+      }
+    } finally {
+      if (!unmountedRef.current && clozeSeqRef.current === seq) {
+        setLoadingClozeId(null);
+      }
+    }
+  }
+
+  async function handleCramQuestion(questionId: number) {
+    if (isStrictExam) {
+      setError('Đang trong chế độ Thi thử nghiêm ngặt: khóa ôn cấp tốc.');
+      return;
+    }
+    if (busy || crammingQuestionId !== null || !!draft) return;
+    setCrammingQuestionId(questionId);
+    setError('');
+    try {
+      const res = await ashApi.practiceCramQuestions([questionId]);
+      if (unmountedRef.current) return;
+      if (res?.state?.session?.id) {
+        close();
+        resume(res.state.session.id);
+      }
+    } catch (e) {
+      if (!unmountedRef.current) {
+        const msg = e instanceof Error ? e.message : String(e);
+        setError(
+          msg.includes('exam_active')
+            ? 'Đang trong phiên Thi thử nghiêm ngặt. Hãy nộp bài trước khi ôn cấp tốc.'
+            : msg,
+        );
+      }
+    } finally {
+      if (!unmountedRef.current) {
+        setCrammingQuestionId(null);
+      }
+    }
+  }
   useEffect(() => {
     let live = true;
     void Promise.all([
@@ -98,7 +228,7 @@ function Report({ close, resume }: { close: () => void; resume: (id: string) => 
       .then(([c, d]) => {
         if (live) {
           setCard(c);
-          setDraft(d?.state.session.id ?? '');
+          setDraft(d && d.state.session.status !== 'submitted' ? d.state.session.id : '');
         }
       })
       .catch((e) => {
@@ -209,7 +339,17 @@ function Report({ close, resume }: { close: () => void; resume: (id: string) => 
         <p>
           {card.total} mục · {card.turn} lượt đã ôn · {card.skipped} lượt bỏ qua
         </p>
-        {error && <p role="alert">{error}</p>}
+        {isStrictExam && (
+        <p role="status" className="m-0 text-xs font-medium" style={{ color: 'var(--warn)' }}>
+          Đang trong chế độ Thi thử nghiêm ngặt: khóa mở câu hỏi, tạo thẻ Cloze và ôn cấp tốc.
+        </p>
+      )}
+      {error && <p role="alert">{error}</p>}
+      {clozeNotice && (
+        <p role="status" className="m-0 text-xs" style={{ color: 'var(--ok)' }}>
+          {clozeNotice}
+        </p>
+      )}
         {card.id ? (
           card.occlusion ? (
             <ImageReview
@@ -280,7 +420,7 @@ function Report({ close, resume }: { close: () => void; resume: (id: string) => 
     <div className="studio-pane">
       <header>
         <h2>Điểm yếu</h2>
-        <button className="ghost-btn" aria-label="Đóng phân tích" onClick={close}>
+        <button className="ghost-btn" aria-label="Đóng phân tích" onClick={() => requestLeave(close)}>
           <X size={18} />
         </button>
       </header>
@@ -291,11 +431,15 @@ function Report({ close, resume }: { close: () => void; resume: (id: string) => 
             className="secondary-btn"
             aria-pressed={cards === v}
             onClick={() => {
-              reset();
-              setGroups([]);
-              setModule('');
-              setLesson('');
-              setCards(v);
+              requestLeave(() => {
+                setClozeSeed(null);
+                setClozeNotice(null);
+                reset();
+                setGroups([]);
+                setModule('');
+                setLesson('');
+                setCards(v);
+              });
             }}
           >
             {v ? 'Thẻ' : 'Câu hỏi'}
@@ -356,7 +500,17 @@ function Report({ close, resume }: { close: () => void; resume: (id: string) => 
           </button>
         ))}
       </fieldset>
+      {isStrictExam && (
+        <p role="status" className="m-0 text-xs font-medium" style={{ color: 'var(--warn)' }}>
+          Đang trong chế độ Thi thử nghiêm ngặt: khóa mở câu hỏi, tạo thẻ Cloze và ôn cấp tốc.
+        </p>
+      )}
       {error && <p role="alert">{error}</p>}
+      {clozeNotice && (
+        <p role="status" className="m-0 text-xs" style={{ color: 'var(--ok)' }}>
+          {clozeNotice}
+        </p>
+      )}
       {page && !pending && (
         <p role="status">
           {page.total} mục ·{' '}
@@ -383,40 +537,99 @@ function Report({ close, resume }: { close: () => void; resume: (id: string) => 
                   : 'Không có mục phù hợp. Thử bỏ bớt bộ lọc.'}
               </p>
             ) : (
-              page.rows.map((r) => (
-                <article key={r.id}>
-                  <label>
-                    <input
-                      type="checkbox"
-                      disabled={busy || !!draft}
-                      checked={selected.has(r.id)}
-                      onChange={() =>
-                        setSelected((old) => {
-                          const next = new Map(old);
-                          if (next.has(r.id)) next.delete(r.id);
-                          else next.set(r.id, r);
-                          return next;
-                        })
-                      }
-                    />
-                    <span>
-                      <small>
-                        {r.topic}
-                        {r.lesson && ' · ' + r.lesson}
-                        {r.updated && ' · Câu đã cập nhật'}
-                      </small>
-                      <strong>{r.title}</strong>
-                      {r.reasons.join(' · ')}
-                    </span>
-                  </label>
-                  <details>
-                    <summary>Xem lại</summary>
-                    {r.evidence}
-                  </details>
-                </article>
-              ))
+              page.rows.map((r) => {
+                const qid = resolveRowQuestionId(r, cards);
+                return (
+                  <article key={r.id}>
+                    <label>
+                      <input
+                        type="checkbox"
+                        disabled={busy || !!draft}
+                        checked={selected.has(r.id)}
+                        onChange={() =>
+                          setSelected((old) => {
+                            const next = new Map(old);
+                            if (next.has(r.id)) next.delete(r.id);
+                            else next.set(r.id, r);
+                            return next;
+                          })
+                        }
+                      />
+                      <span>
+                        <small>
+                          {r.topic}
+                          {r.lesson && ' · ' + r.lesson}
+                          {r.updated && ' · Câu đã cập nhật'}
+                        </small>
+                        <strong>{r.title}</strong>
+                        {r.reasons.join(' · ')}
+                      </span>
+                    </label>
+                    {qid !== null && (
+                      <div className="mt-2 ml-[30px] flex flex-wrap items-center gap-2">
+                        {onOpenQuestion && (
+                          <button
+                            type="button"
+                            className="secondary-btn min-h-[48px] px-3 text-xs md:min-h-8"
+                            disabled={busy || isStrictExam}
+                            onClick={() => {
+                              if (isStrictExam) {
+                                setError('Đang trong chế độ Thi thử nghiêm ngặt: khóa mở câu hỏi.');
+                                return;
+                              }
+                              requestLeave(() => {
+                                close();
+                                onOpenQuestion(qid);
+                              });
+                            }}
+                          >
+                            Mở câu hỏi
+                          </button>
+                        )}
+                        <button
+                          type="button"
+                          className="secondary-btn min-h-[48px] px-3 text-xs md:min-h-8"
+                          disabled={busy || loadingClozeId !== null || isStrictExam}
+                          onClick={() => requestLeave(() => void handleOpenCloze(qid))}
+                        >
+                          {loadingClozeId === qid ? 'Đang tải…' : 'Tạo Cloze'}
+                        </button>
+                        <button
+                          type="button"
+                          className="ghost-btn min-h-[48px] px-3 text-xs md:min-h-8"
+                          disabled={busy || crammingQuestionId !== null || !!draft || isStrictExam}
+                          title="Ôn cấp tốc · Không cập nhật FSRS"
+                          onClick={() => requestLeave(() => void handleCramQuestion(qid))}
+                        >
+                          {crammingQuestionId === qid
+                            ? 'Đang mở…'
+                            : 'Ôn cấp tốc · Không cập nhật FSRS'}
+                        </button>
+                      </div>
+                    )}
+                    <details>
+                      <summary>Xem lại</summary>
+                      {r.evidence}
+                    </details>
+                  </article>
+                );
+              })
             ))}
       </div>
+      {clozeSeed && !isStrictExam && (
+        <div
+          ref={clozeHostRef}
+          className="overflow-hidden rounded-xl border"
+          style={{ borderColor: 'var(--border)' }}
+        >
+          <InlineClozeDrawer
+            seed={clozeSeed}
+            compact={true}
+            onClose={() => setClozeSeed(null)}
+            onSaved={() => setClozeNotice('Đã lưu thẻ Cloze vào FSRS.')}
+          />
+        </div>
+      )}
       <footer>
         <span role="status" aria-atomic="true">Đã chọn {selected.size.toLocaleString('vi-VN')}</span>
         {!draft && (
@@ -429,20 +642,28 @@ function Report({ close, resume }: { close: () => void; resume: (id: string) => 
           <button
             className="secondary-btn"
             onClick={() => {
-              close();
-              resume(draft);
+              requestLeave(() => {
+                close();
+                resume(draft);
+              });
             }}
           >
             Quay lại phiên tạm
           </button>
         ) : (
-          <button
-            className="primary-btn"
-            disabled={pending || busy || !page || !selected.size}
-            onClick={() => void start()}
-          >
-            Ôn cấp tốc
-          </button>
+          <div className="flex flex-wrap items-center gap-2">
+            <small className="text-xs" style={{ color: 'var(--text-muted)' }}>
+              Ôn cấp tốc · Không cập nhật FSRS
+            </small>
+            <button
+              className="primary-btn"
+              title="Ôn cấp tốc · Không cập nhật FSRS"
+              disabled={pending || busy || !page || !selected.size || isStrictExam}
+              onClick={() => void start()}
+            >
+              Ôn cấp tốc
+            </button>
+          </div>
         )}
         {!!page && page.total > 50 && (
           <>

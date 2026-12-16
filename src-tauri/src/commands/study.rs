@@ -44,6 +44,10 @@ pub struct StudyCreateSessionInput {
     pub shuffle: bool,
     #[serde(default)]
     pub time_limit_seconds: Option<i64>,
+    #[serde(default)]
+    pub question_ids: Vec<i64>,
+    #[serde(default)]
+    pub quick_mode: bool,
 }
 
 impl From<StudyCreateSessionInput> for CreateStudySessionInput {
@@ -59,6 +63,8 @@ impl From<StudyCreateSessionInput> for CreateStudySessionInput {
             keep_case_order: value.keep_case_order,
             shuffle: value.shuffle,
             time_limit_seconds: value.time_limit_seconds,
+            question_ids: value.question_ids,
+            quick_mode: value.quick_mode,
         }
     }
 }
@@ -85,8 +91,12 @@ pub(crate) fn create_study_session_blocking(
         if practice
             .exam_active(conn, now_ms)
             .map_err(|e| e.to_string())?
-            || (input.mode == StudyMode::Exam && practice.is_open())
+            || ash_core::qbank::has_active_in_progress_exam(conn, now_ms)
+                .map_err(|e| e.to_string())?
         {
+            return Err("exam_active".into());
+        }
+        if input.mode == StudyMode::Exam && practice.is_open() {
             return Err("Hãy kết thúc hoặc đóng phiên luyện nháp trước.".into());
         }
         if input.mode == StudyMode::Exam {
@@ -123,6 +133,7 @@ pub struct PracticeResponse {
 
 enum PracticeRequest {
     Create(StudyCreateSessionInput),
+    CramQuestions(Vec<i64>),
     Get,
     Apply(String, PracticeAction),
 }
@@ -139,8 +150,9 @@ async fn run_practice(
             let now = super::current_epoch_ms()?;
             let value = match request {
                 PracticeRequest::Create(input) => {
-                    if ash_core::qbank::has_active_in_progress_exam(conn, now)
-                        .map_err(|e| e.to_string())?
+                    if store.exam_active(conn, now).map_err(|e| e.to_string())?
+                        || ash_core::qbank::has_active_in_progress_exam(conn, now)
+                            .map_err(|e| e.to_string())?
                     {
                         return Err("Hãy nộp bài thi thử trước khi luyện nháp.".into());
                     }
@@ -149,6 +161,17 @@ async fn run_practice(
                         ash_core::resources::pause_all(conn)?;
                     }
                     store.create(conn, input.into(), &knowledge, now).map(Some)
+                }
+                PracticeRequest::CramQuestions(question_ids) => {
+                    if store.exam_active(conn, now).map_err(|e| e.to_string())?
+                        || ash_core::qbank::has_active_in_progress_exam(conn, now)
+                            .map_err(|e| e.to_string())?
+                    {
+                        return Err("exam_active".into());
+                    }
+                    store
+                        .cram_question_ids(conn, question_ids, &knowledge, now)
+                        .map(Some)
                 }
                 PracticeRequest::Get => store.get(conn, &knowledge, now),
                 PracticeRequest::Apply(id, action) => {
@@ -174,6 +197,16 @@ pub async fn practice_create_session(
     run_practice(state, PracticeRequest::Create(input))
         .await?
         .ok_or_else(|| "Không thể tạo phiên nháp.".into())
+}
+
+#[tauri::command]
+pub async fn practice_cram_questions(
+    state: State<'_, AppState>,
+    question_ids: Vec<i64>,
+) -> Result<PracticeResponse, String> {
+    run_practice(state, PracticeRequest::CramQuestions(question_ids))
+        .await?
+        .ok_or_else(|| "Không thể tạo phiên ôn cấp tốc.".into())
 }
 
 #[tauri::command]
@@ -834,5 +867,63 @@ mod tests {
         let focus_map: Option<BTreeMap<i32, i64>> =
             serde_json::from_str(r#"{"1": 12000, "2": 4500}"#).unwrap();
         assert_eq!(focus_map.unwrap().get(&1), Some(&12000));
+    }
+
+    #[test]
+    fn study_create_session_input_deserializes_with_backward_compatible_defaults() {
+        let minimal: StudyCreateSessionInput =
+            serde_json::from_str(r#"{"mode":"tutor"}"#).unwrap();
+        assert!(minimal.question_ids.is_empty());
+        assert!(!minimal.quick_mode);
+        assert!(minimal.keep_case_order);
+
+        let full: StudyCreateSessionInput = serde_json::from_str(
+            r#"{"mode":"tutor","pool":"dueSrs","questionIds":[10,20],"quickMode":true,"questionLimit":5}"#,
+        )
+        .unwrap();
+        assert_eq!(full.question_ids, vec![10, 20]);
+        assert!(full.quick_mode);
+        assert_eq!(full.question_limit, Some(5));
+    }
+
+    #[test]
+    fn persistent_strict_exam_blocks_create_study_session_and_practice_cram_with_exam_active() {
+        let dir = tempfile::tempdir().unwrap();
+        let layout = resolve_windows_data_root(dir.path()).unwrap();
+        let db = DbManager::open(
+            &layout.db_dir.join("anesthesia.sqlite"),
+            &layout.backups_dir,
+        )
+        .unwrap();
+        seed_published_qbank_with_clinical_case(&db);
+        let index = RwLock::new(KnowledgeIndex::empty());
+        let now = 1_750_000_000_000;
+
+        let exam_input: StudyCreateSessionInput =
+            serde_json::from_str(r#"{"mode":"exam","timeLimitSeconds":600}"#).unwrap();
+        let exam = create_study_session_blocking(&db, &index, exam_input, now).unwrap();
+        assert_eq!(exam.session.mode, StudyMode::Exam);
+
+        let quick_input: StudyCreateSessionInput = serde_json::from_str(
+            r#"{"mode":"tutor","pool":"dueSrs","quickMode":true,"questionLimit":5}"#,
+        )
+        .unwrap();
+        let err = create_study_session_blocking(&db, &index, quick_input, now + 100).unwrap_err();
+        assert_eq!(err, "exam_active");
+
+        let cram_err = db
+            .with_practice(|conn, store| {
+                if store.exam_active(conn, now + 100).map_err(|e| e.to_string())?
+                    || ash_core::qbank::has_active_in_progress_exam(conn, now + 100)
+                        .map_err(|e| e.to_string())?
+                {
+                    return Err("exam_active".into());
+                }
+                store
+                    .cram_question_ids(conn, vec![1], &index.read().unwrap(), now + 100)
+                    .map_err(|e| e.to_string())
+            })
+            .unwrap_err();
+        assert_eq!(cram_err, "exam_active");
     }
 }

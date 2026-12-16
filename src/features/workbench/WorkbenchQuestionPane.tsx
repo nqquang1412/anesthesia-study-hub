@@ -1,10 +1,16 @@
 import { Component, createRef, useState } from 'react';
 import { ArrowLeft, Check, Flag, Lock, Play, X } from 'lucide-react';
 import type { ReactNode, RefObject } from 'react';
-import type { FlashcardRecord, QBankPreviewDetail, StudySessionStateDto } from '../../lib/tauriApi';
+import type {
+  FlashcardRecord,
+  QBankPreviewDetail,
+  StudySessionItemNavDto,
+  StudySessionStateDto,
+} from '../../lib/tauriApi';
 import { InlineClozeDrawer, type InlineClozeSeed } from '../flashcards/InlineClozeDrawer';
 import { BedsideVitalsBar } from './BedsideVitalsBar';
 import { ClinicalText } from './ClinicalText';
+import { SubmittedSessionSummary } from './SubmittedSessionSummary';
 import {
   WorkbenchExplanationPanel,
   WorkbenchSvgMediaList,
@@ -112,6 +118,7 @@ export interface WorkbenchQuestionPaneProps {
   isResolvingCitation: boolean;
   inlineClozeSeed: InlineClozeSeed | null;
   linkedCards?: readonly FlashcardRecord[];
+  loadingClozeOrdinal?: number | null;
   onJumpSessionOrdinal: (ordinal: number) => void;
   onPauseOrResumeTutor: () => void;
   onPickSessionOption: (optionOrdinal: number) => void;
@@ -125,6 +132,9 @@ export interface WorkbenchQuestionPaneProps {
   onOpenLinkedCard?: (cardId: string) => void;
   onCloseInlineCloze: () => void;
   onSavedInlineCard?: (card: FlashcardRecord) => void;
+  onCreateClozeForSubmittedItem?: (item: StudySessionItemNavDto) => void;
+  onStartCramMissed?: (questionIds: number[]) => void;
+  onStartTutorMissed?: (questionIds: number[]) => void;
   splitRightPane: ReactNode;
 }
 
@@ -160,6 +170,7 @@ export function WorkbenchQuestionPane({
   isResolvingCitation,
   inlineClozeSeed,
   linkedCards = [],
+  loadingClozeOrdinal = null,
   onJumpSessionOrdinal,
   onPauseOrResumeTutor,
   onPickSessionOption,
@@ -173,6 +184,9 @@ export function WorkbenchQuestionPane({
   onOpenLinkedCard,
   onCloseInlineCloze,
   onSavedInlineCard,
+  onCreateClozeForSubmittedItem,
+  onStartCramMissed,
+  onStartTutorMissed,
   splitRightPane,
 }: WorkbenchQuestionPaneProps) {
   const [foldedCase, setFoldedCase] = useState<string | null>(null);
@@ -246,6 +260,26 @@ export function WorkbenchQuestionPane({
                 {sessionError}
               </div>
             )}
+
+            {viewMode === 'session' &&
+              currentSession?.status === 'submitted' &&
+              sessionState &&
+              !isStrictExam &&
+              onCreateClozeForSubmittedItem &&
+              onStartCramMissed &&
+              onStartTutorMissed && (
+                <SubmittedSessionSummary
+                  session={currentSession}
+                  navItems={sessionState.navItems}
+                  activeOrdinal={activeItem?.itemOrdinal ?? currentSession.currentItemOrdinal}
+                  isSessionBusy={isSessionBusy}
+                  loadingClozeOrdinal={loadingClozeOrdinal}
+                  onJumpToItem={onJumpSessionOrdinal}
+                  onCreateClozeForItem={onCreateClozeForSubmittedItem}
+                  onStartCramMissed={onStartCramMissed}
+                  onStartTutorMissed={onStartTutorMissed}
+                />
+              )}
 
             {viewMode === 'session' && currentSession && activeItem ? (
               currentSession.status === 'paused' ? (

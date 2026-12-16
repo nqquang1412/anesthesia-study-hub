@@ -145,6 +145,7 @@ function makeAppSmokeSnapshot(): DashboardSnapshot {
 vi.mock('../features/workbench/WorkbenchView', () => ({
   WorkbenchView: (props: {
     selectedQuestionId?: number | null;
+    initialPreviewChecked?: boolean;
     initialSessionId?: string | null;
     initialSessionOrdinal?: number | null;
     initialLaunchPreset?: WorkbenchLaunchPreset | null;
@@ -155,9 +156,11 @@ vi.mock('../features/workbench/WorkbenchView', () => ({
     <div
       data-testid="mock-workbench"
       data-question-id={props.selectedQuestionId ?? ''}
+      data-preview-checked={String(Boolean(props.initialPreviewChecked))}
       data-session-id={props.initialSessionId ?? ''}
       data-session-ordinal={props.initialSessionOrdinal ?? ''}
       data-preset-auto={String(Boolean(props.initialLaunchPreset?.autoStart))}
+      data-preset-quick={String(Boolean(props.initialLaunchPreset?.quickMode))}
       data-preset-pool={props.initialLaunchPreset?.pool ?? ''}
       data-preset-limit={props.initialLaunchPreset?.questionLimit}
       data-preset-mode={props.initialLaunchPreset?.mode}
@@ -1502,6 +1505,16 @@ describe('App integration smoke', () => {
     expect(workbenchAfterDue?.getAttribute('data-preset-pool')).toBe('dueSrs');
     expect(workbenchAfterDue?.getAttribute('data-preset-limit')).toBe('20');
     expect(workbenchAfterDue?.getAttribute('data-preset-mode')).toBe('tutor');
+
+    // Return to Dashboard and click Phiên nhanh 5 câu -> launches quickMode autoStart preset
+    await clickButton('aside.sidebar button[aria-label="Tổng quan"]');
+    await clickButton('[data-testid="dash-quick-study-5"]');
+    const workbenchAfterQuick = container!.querySelector('[data-testid="mock-workbench"]');
+    expect(workbenchAfterQuick?.getAttribute('data-preset-auto')).toBe('true');
+    expect(workbenchAfterQuick?.getAttribute('data-preset-quick')).toBe('true');
+    expect(workbenchAfterQuick?.getAttribute('data-preset-pool')).toBe('dueSrs');
+    expect(workbenchAfterQuick?.getAttribute('data-preset-limit')).toBe('5');
+    expect(workbenchAfterQuick?.getAttribute('data-preset-mode')).toBe('tutor');
 
     // Split View collapses desktop rail and restores it when closed
     const splitOnBtn = Array.from(container!.querySelectorAll('button')).find(
