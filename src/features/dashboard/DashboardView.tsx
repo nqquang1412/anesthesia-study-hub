@@ -165,7 +165,14 @@ export function DashboardView({
     qbankPoolTotal > 0 ? ['modules', 'forecast', 'trend'] : ['forecast', 'trend'];
 
   const handleAnalysisTabKeyDown = (event: ReactKeyboardEvent<HTMLDivElement>) => {
-    if (event.nativeEvent.isComposing || event.keyCode === 229 || event.altKey || event.ctrlKey || event.metaKey) {
+    if (
+      event.nativeEvent.isComposing ||
+      event.keyCode === 229 ||
+      event.shiftKey ||
+      event.altKey ||
+      event.ctrlKey ||
+      event.metaKey
+    ) {
       return;
     }
     const currentIndex = Math.max(0, visibleAnalysisTabs.indexOf(effectiveAnalysisTab));

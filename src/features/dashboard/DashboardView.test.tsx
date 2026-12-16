@@ -1146,6 +1146,20 @@ describe('DashboardView', () => {
       });
       expect(tabModules.getAttribute('aria-selected')).toBe('true');
 
+      for (const modifier of [
+        { shiftKey: true },
+        { altKey: true },
+        { ctrlKey: true },
+        { metaKey: true },
+      ]) {
+        const cancelled = !tabModules.dispatchEvent(
+          new KeyboardEvent('keydown', { key: 'ArrowRight', ...modifier, cancelable: true, bubbles: true }),
+        );
+        expect(cancelled).toBe(false);
+        expect(tabModules.getAttribute('aria-selected')).toBe('true');
+        expect(document.activeElement).toBe(tabModules);
+      }
+
       await act(async () => {
         tabModules.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true }));
       });
