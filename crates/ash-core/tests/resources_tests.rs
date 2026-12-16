@@ -418,3 +418,120 @@ fn r1_reopens_seven_pinned_items_without_sync_or_duplicate_heads() {
     assert_eq!(examples, 26);
     assert!(pending(&c).unwrap().is_empty());
 }
+
+#[test]
+fn search_resources_covers_r1_and_custom_vietnamese_diacritics_ranking_and_due() {
+    let mut c = open_in_memory_database().unwrap();
+
+    // Custom drug (matches scope/title with Vietnamese)
+    let custom_drug_id = id();
+    let mut drug_payload = station();
+    drug_payload["kind"] = json!("drug");
+    drug_payload["title"] = json!("Gây mê tĩnh mạch Etomidate");
+    drug_payload["scope"] = json!("Khởi mê huyết động ổn định ở người lớn");
+    drug_payload["tags"] = json!("ETOMIDATE, gay me");
+    drug_payload["nodes"] = json!([]);
+    drug_payload["drug"] = json!({
+        "form": "Ống 20 mg/10 mL",
+        "group": "Thuốc mê tĩnh mạch",
+        "mechanism": "Tăng cường GABA-A",
+        "notes": "Ức chế vỏ thượng thận thoáng qua",
+        "contexts": "Khởi mê giả định"
+    });
+    save(&mut c, &custom_drug_id, drug_payload);
+
+    // Custom OSCE station scheduled -> should return due_epoch_ms
+    let custom_osce_id = id();
+    let mut osce_payload = station();
+    osce_payload["title"] = json!("Đặt nội khí quản khó");
+    osce_payload["scope"] = json!("Chuẩn bị dụng cụ gây mê và kế hoạch đường thở");
+    osce_payload["tags"] = json!("AIRWAY");
+    let osce_rev = save(&mut c, &custom_osce_id, osce_payload);
+    call(
+        &mut c,
+        "resource_schedule",
+        json!({"itemId": custom_osce_id, "baseRevisionId": osce_rev, "enabled": true}),
+    )
+    .unwrap();
+
+    // Soft-deleted custom formula -> must NOT appear
+    let deleted_id = id();
+    let del_rev = save(&mut c, &deleted_id, calc());
+    call(
+        &mut c,
+        "resource_delete",
+        json!({"itemId": deleted_id, "baseRevisionId": del_rev}),
+    )
+    .unwrap();
+
+    // Empty / whitespace query returns empty
+    assert!(search_resources(&c, "   ", None).unwrap().is_empty());
+
+    // Search R1 drug by name ("propofol")
+    let propofol_hits = search_resources(&c, "propofol", Some(10)).unwrap();
+    assert!(!propofol_hits.is_empty());
+    assert_eq!(propofol_hits[0].kind, "drug");
+    assert_eq!(propofol_hits[0].origin, "r1");
+    assert!(propofol_hits[0].due_epoch_ms.is_none());
+
+    // Search R1 score ("apfel")
+    let apfel_hits = search_resources(&c, "apfel", Some(10)).unwrap();
+    assert_eq!(apfel_hits.len(), 1);
+    assert_eq!(apfel_hits[0].kind, "score");
+    assert_eq!(apfel_hits[0].origin, "r1");
+
+    // Search R1 formula ("devine")
+    let ibw_hits = search_resources(&c, "devine", Some(10)).unwrap();
+    assert_eq!(ibw_hits.len(), 1);
+    assert_eq!(ibw_hits[0].kind, "formula");
+    assert_eq!(ibw_hits[0].origin, "r1");
+
+    // Search R1 OSCE by Vietnamese without diacritics ("ngo doc")
+    let last_hits = search_resources(&c, "ngo doc", Some(10)).unwrap();
+    assert!(!last_hits.is_empty());
+    assert_eq!(last_hits[0].kind, "osce");
+    assert_eq!(last_hits[0].origin, "r1");
+    assert_eq!(last_hits[0].tags, vec!["LAST".to_string()]);
+
+    // Ranking: title prefix ("gây mê") beats scope/tags match ("gây mê" in scope of OSCE)
+    let gm_no_accent = search_resources(&c, "gay me", Some(10)).unwrap();
+    let gm_with_accent = search_resources(&c, "gây mê", Some(10)).unwrap();
+    assert_eq!(gm_no_accent, gm_with_accent);
+    assert_eq!(gm_no_accent[0].id, custom_drug_id);
+    assert_eq!(gm_no_accent[0].origin, "custom");
+    assert_eq!(
+        gm_no_accent[0].tags,
+        vec!["ETOMIDATE".to_string(), "gay me".to_string()]
+    );
+
+    let osce_hit = gm_no_accent
+        .iter()
+        .find(|h| h.id == custom_osce_id)
+        .expect("custom OSCE matched via scope");
+    assert!(osce_hit.due_epoch_ms.is_some());
+
+    // Deleted item excluded
+    assert!(
+        search_resources(&c, "Đường đi", Some(20))
+            .unwrap()
+            .into_iter()
+            .all(|h| h.id != deleted_id)
+    );
+
+    // Multi-token across title + scope + tags
+    let multi = search_resources(&c, "etomidate huyet dong", Some(10)).unwrap();
+    assert_eq!(multi.len(), 1);
+    assert_eq!(multi[0].id, custom_drug_id);
+
+    // Limit respected
+    assert_eq!(search_resources(&c, "gay me", Some(1)).unwrap().len(), 1);
+
+    // Boundary checks: empty query, limit 0, SQL LIKE wildcards (not acting as wildcards), R1 tags ("ibw", "last")
+    assert!(search_resources(&c, "", None).unwrap().is_empty());
+    assert!(search_resources(&c, "  \t\n ", Some(10)).unwrap().is_empty());
+    assert!(search_resources(&c, "gay me", Some(0)).unwrap().is_empty());
+    assert!(search_resources(&c, "%", Some(20)).unwrap().is_empty());
+    assert!(search_resources(&c, "_", Some(20)).unwrap().is_empty());
+    assert_eq!(search_resources(&c, "ibw", Some(5)).unwrap()[0].kind, "formula");
+    assert_eq!(search_resources(&c, "last", Some(5)).unwrap()[0].kind, "osce");
+}

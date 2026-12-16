@@ -16,6 +16,7 @@ vi.mock('../lib/tauriApi', () => ({
     practiceGetSession: vi.fn(async () => null),
     libraryListBooks: vi.fn(),
     qbankSearchFts: vi.fn(),
+    resourceSearch: vi.fn(async () => []),
     spikeGetRuntimeInfo: vi.fn(),
     spikeGetPdfMetrics: vi.fn(),
     qbankGetStats: vi.fn(),
@@ -151,6 +152,7 @@ vi.mock('../features/workbench/WorkbenchView', () => ({
     initialLaunchPreset?: WorkbenchLaunchPreset | null;
     onFocusedModeChange?: (v: boolean) => void;
     onSplitViewChange?: (v: boolean) => void;
+    onReturnContextChange?: (ctx: WorkbenchReturnContext | null, previewChecked?: boolean) => void;
     onJumpToLibrary?: (bookId: string, pageIndex: number, highlightId?: string | null, returnContext?: WorkbenchReturnContext) => void;
   }) => (
     <div
@@ -183,16 +185,37 @@ vi.mock('../features/workbench/WorkbenchView', () => ({
       <button data-testid="mock-jump-library-preview" onClick={() => props.onJumpToLibrary?.('book-1', 4, null, {
         kind: 'preview', questionId: 88, externalId: 'QB-88',
       })}>mock-jump-library-preview</button>
+      <button
+        data-testid="mock-activate-preset-session"
+        onClick={() =>
+          props.onReturnContextChange?.(
+            { kind: 'session', sessionId: 'sess-quick-5', itemOrdinal: 2, externalId: 'QB-2' },
+            false,
+          )
+        }
+      >
+        mock-activate-preset-session
+      </button>
     </div>
   ),
 }));
 
 vi.mock('../features/library/LibraryView', () => ({
-  LibraryView: (props: { initialBookId?: string | null; returnToQuestion?: WorkbenchReturnContext | null;
-    onReturnToQuestion?: () => void; onDismissReturnToQuestion?: () => void }) => (
-    <div data-testid="mock-library" data-book-id={props.initialBookId ?? ''}
+  LibraryView: (props: {
+    initialBookId?: string | null;
+    jumpTarget?: { bookId: string; pageIndex: number; highlightId?: string | null } | null;
+    returnToQuestion?: WorkbenchReturnContext | null;
+    onReturnToQuestion?: () => void;
+    onDismissReturnToQuestion?: () => void;
+  }) => (
+    <div
+      data-testid="mock-library"
+      data-book-id={props.initialBookId ?? ''}
+      data-jump-page={props.jumpTarget?.pageIndex ?? ''}
+      data-jump-highlight={props.jumpTarget?.highlightId ?? ''}
       data-return-kind={props.returnToQuestion?.kind ?? ''}
-      data-return-ordinal={props.returnToQuestion?.kind === 'session' ? props.returnToQuestion.itemOrdinal : ''}>
+      data-return-ordinal={props.returnToQuestion?.kind === 'session' ? props.returnToQuestion.itemOrdinal : ''}
+    >
       {props.returnToQuestion && <>
         <button data-testid="mock-return-to-question" onClick={props.onReturnToQuestion}>Về câu hỏi</button>
         <button data-testid="mock-dismiss-return" onClick={props.onDismissReturnToQuestion}>Ẩn</button>
@@ -321,6 +344,7 @@ beforeEach(() => {
   });
   mockedApi.dashboardGetSnapshot.mockResolvedValue(makeAppSmokeSnapshot());
   mockedApi.srsGetQueueCounts.mockResolvedValue(makeAppSmokeSnapshot().queue);
+  mockedApi.resourceSearch.mockResolvedValue([]);
   mockedApi.syncGetStatus.mockResolvedValue(offlineStatus);
   mockedApi.backupListVerified.mockResolvedValue([]);
 });
@@ -1126,6 +1150,137 @@ describe('CommandPalette', () => {
       reopenedInput.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
     });
     expect(onClose).toHaveBeenCalledTimes(1);
+  });
+
+  it('tìm OSCE & Sổ tay với debounce, sequence guard, huy hiệu loại/nguồn và tôn trọng Strict Exam', async () => {
+    vi.useFakeTimers();
+    const onClose = vi.fn();
+    const onOpenResource = vi.fn();
+
+    let resolveFirst!: (hits: Awaited<ReturnType<typeof ashApi.resourceSearch>>) => void;
+    mockedApi.qbankSearchFts.mockResolvedValue([]);
+    mockedApi.resourceSearch
+      .mockImplementationOnce(
+        () =>
+          new Promise((resolve) => {
+            resolveFirst = resolve;
+          }),
+      )
+      .mockResolvedValueOnce([
+        {
+          id: 'r1-apfel',
+          kind: 'score',
+          title: 'Thang điểm Apfel PONV',
+          scope: 'Buồn nôn sau mổ',
+          tags: ['ponv'],
+          origin: 'r1',
+          dueEpochMs: null,
+        },
+        {
+          id: 'custom-osce-1',
+          kind: 'osce',
+          title: 'Đặt nội khí quản gây mê',
+          scope: 'Đường thở',
+          tags: ['gay me'],
+          origin: 'custom',
+          dueEpochMs: 1_765_324_800_000,
+        },
+      ]);
+
+    await act(async () => {
+      root!.render(
+        <CommandPalette
+          isOpen={true}
+          onClose={onClose}
+          onSelectSection={vi.fn()}
+          onOpenBook={vi.fn()}
+          onOpenQuestion={vi.fn()}
+          onOpenResource={onOpenResource}
+          onToggleTheme={vi.fn()}
+          onToggleSerif={vi.fn()}
+          theme="dark"
+          serifReading={false}
+          strictExam={false}
+        />,
+      );
+    });
+
+    // Query rỗng không gọi resourceSearch
+    await act(async () => {
+      vi.advanceTimersByTime(200);
+    });
+    expect(mockedApi.resourceSearch).not.toHaveBeenCalled();
+
+    const input = container!.querySelector<HTMLInputElement>('#cmdSearchInput')!;
+    await typeQuery(input, 'cu');
+    await act(async () => {
+      vi.advanceTimersByTime(150);
+    });
+    expect(mockedApi.resourceSearch).toHaveBeenCalledWith('cu', 20);
+
+    // Query mới hủy kết quả cũ đến muộn
+    await typeQuery(input, 'gay me');
+    await act(async () => {
+      vi.advanceTimersByTime(150);
+    });
+    expect(mockedApi.resourceSearch).toHaveBeenLastCalledWith('gay me', 20);
+
+    await act(async () => {
+      resolveFirst([
+        {
+          id: 'stale-hit',
+          kind: 'drug',
+          title: 'Kết quả cũ bị bỏ qua',
+          scope: 'Stale',
+          tags: [],
+          origin: 'r1',
+        },
+      ]);
+    });
+    expect(container!.textContent).not.toContain('Kết quả cũ bị bỏ qua');
+
+    const rows = Array.from(container!.querySelectorAll<HTMLButtonElement>('.cmd-row'));
+    const apfelRow = rows.find((r) => r.textContent?.includes('Thang điểm Apfel PONV'));
+    const osceRow = rows.find((r) => r.textContent?.includes('Đặt nội khí quản gây mê'));
+    expect(apfelRow).toBeDefined();
+    expect(apfelRow!.textContent).toContain('OSCE & Sổ tay');
+    expect(apfelRow!.textContent).toContain('R1');
+    expect(apfelRow!.textContent).toContain('Thang điểm');
+    expect(osceRow).toBeDefined();
+    expect(osceRow!.textContent).toContain('Cá nhân');
+    expect(osceRow!.textContent).toContain('OSCE');
+
+    await act(async () => {
+      apfelRow!.click();
+    });
+    expect(onOpenResource).toHaveBeenCalledWith('r1-apfel');
+    expect(onClose).toHaveBeenCalledTimes(1);
+
+    // Strict Exam chặn hoàn toàn resourceSearch
+    mockedApi.resourceSearch.mockClear();
+    await act(async () => {
+      root!.render(
+        <CommandPalette
+          isOpen={true}
+          onClose={onClose}
+          onSelectSection={vi.fn()}
+          onOpenBook={vi.fn()}
+          onOpenQuestion={vi.fn()}
+          onOpenResource={onOpenResource}
+          onToggleTheme={vi.fn()}
+          onToggleSerif={vi.fn()}
+          theme="dark"
+          serifReading={false}
+          strictExam={true}
+        />,
+      );
+    });
+    await typeQuery(container!.querySelector<HTMLInputElement>('#cmdSearchInput')!, 'apfel');
+    await act(async () => {
+      vi.advanceTimersByTime(200);
+    });
+    expect(mockedApi.resourceSearch).not.toHaveBeenCalled();
+    expect(container!.textContent).not.toContain('Thang điểm Apfel PONV');
   });
 });
 
@@ -2132,5 +2287,468 @@ describe('Cài đặt: kết quả nhập độc lập với thống kê QBank',
     expect(status()).toBe('Đã hủy chọn tệp.');
     expect(stats().querySelector('.settings-stat-num')?.textContent).toBe('42');
     expect(mockedApi.qbankPickAndImportGmhsZipAndroid).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('Pitch #4 integration: OSCE Dashboard + CommandPalette + Return Context', () => {
+  it('mở trạm OSCE từ Tổng quan, giữ banner non-CDS và quay lại Tổng quan; bảo toàn jumpTarget khi quay lại Thư viện từ CommandPalette', async () => {
+    vi.useFakeTimers();
+    const snap = makeAppSmokeSnapshot();
+    snap.osce = {
+      dueCount: 1,
+      scheduledCount: 2,
+      inProgressCount: 0,
+      nextTarget: {
+        id: 'osce-1',
+        title: 'Sốc phản vệ trong gây mê',
+        scope: 'Cấp cứu',
+        status: 'due',
+      },
+    };
+    mockedApi.dashboardGetSnapshot.mockResolvedValue(snap);
+    mockedApi.qbankSearchFts.mockResolvedValue([]);
+    mockedApi.resourceSearch.mockResolvedValue([
+      {
+        id: 'ibw-formula',
+        kind: 'formula',
+        title: 'Cân nặng lý tưởng IBW',
+        scope: 'Tính liều',
+        tags: ['ibw'],
+        origin: 'r1',
+        dueEpochMs: null,
+      },
+    ]);
+
+    const ipc = vi.mocked(invoke);
+    const makeDetail = (itemId: string, kind: 'osce' | 'formula', title: string) => ({
+      itemId,
+      due: null,
+      history: [],
+      heads: [
+        {
+          revisionId: `rev-${itemId}`,
+          deleted: false,
+          updated: 1,
+          payload: {
+            kind,
+            title,
+            scope: 'Phạm vi thử nghiệm',
+            tags: '',
+            sources: [
+              {
+                sourceId: 's1',
+                title: 'Miller',
+                version: '9th',
+                author: '',
+                edition: '',
+                location: '',
+                checked: '',
+                rights: '',
+                url: '',
+              },
+            ],
+            nodes: kind === 'osce'
+              ? [{ id: 'n1', kind: 'end', source: 's1', prompt: 'Bước 1', answer: 'Đáp án 1', edges: [] }]
+              : [],
+          },
+        },
+      ],
+      notes: [],
+    });
+
+    ipc.mockImplementation(async (op, args) => {
+      if (op === 'resource_list') {
+        return { items: [], total: 0, drafts: [], pending: 0, packErrors: [] };
+      }
+      if (op === 'resource_get') {
+        const { request } = args as { request: { itemId: string } };
+        if (request.itemId === 'ibw-formula') {
+          return makeDetail('ibw-formula', 'formula', 'Cân nặng lý tưởng IBW');
+        }
+        return makeDetail(request.itemId, 'osce', 'Sốc phản vệ trong gây mê');
+      }
+      return undefined;
+    });
+
+    try {
+      await act(async () => {
+        root!.render(<App />);
+      });
+
+      // 1. Từ Dashboard bấm 1-tap OSCE CTA -> mở Resources với banner non-CDS + Quay lại Tổng quan
+      const osceCta = container!.querySelector<HTMLButtonElement>('[data-testid="dash-cta-osce"]')!;
+      expect(osceCta.textContent).toContain('Ôn trạm OSCE đến hạn');
+      await act(async () => {
+        osceCta.click();
+      });
+
+      const bannerEl = container!.querySelector('.rs-banner');
+      const returnBtn = container!.querySelector<HTMLButtonElement>('[data-testid="resources-return-btn"]');
+      expect(bannerEl?.textContent).toContain('Phục vụ học tập, không thay thế phác đồ lâm sàng');
+      expect(returnBtn?.textContent).toContain('Quay lại Tổng quan');
+      expect(returnBtn?.className).toContain('min-h-[48px]');
+      // .rs-banner đứng trước nút quay lại trong DOM
+      expect(Boolean(bannerEl!.compareDocumentPosition(returnBtn!) & Node.DOCUMENT_POSITION_FOLLOWING)).toBe(true);
+
+      await act(async () => {
+        returnBtn!.click();
+      });
+      expect(container!.querySelector('[data-testid="dashboard-view"]')).not.toBeNull();
+
+      // 2. Từ Workbench -> Library (có jumpTarget) -> Ctrl+K chọn Công thức -> Quay lại Thư viện giữ nguyên jumpTarget!
+      await clickButton('[data-testid="dash-cta-mcq-due"]');
+      await clickButton('[data-testid="mock-jump-library-session"]');
+      const libBefore = container!.querySelector('[data-testid="mock-library"]')!;
+      expect(libBefore.getAttribute('data-book-id')).toBe('book-1');
+      expect(libBefore.getAttribute('data-jump-page')).toBe('4');
+      expect(libBefore.getAttribute('data-jump-highlight')).toBe('hl-1');
+
+      await clickButton('button[aria-label="Mở bảng lệnh nhanh"]');
+      const input = container!.querySelector<HTMLInputElement>('#cmdSearchInput')!;
+      await act(async () => {
+        Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(input, 'ibw');
+        input.dispatchEvent(new Event('input', { bubbles: true }));
+      });
+      await act(async () => {
+        vi.advanceTimersByTime(150);
+      });
+      const formulaOption = Array.from(container!.querySelectorAll<HTMLButtonElement>('button[role="option"]')).find(
+        (b) => b.textContent?.includes('Cân nặng lý tưởng IBW'),
+      )!;
+      await act(async () => {
+        formulaOption.click();
+      });
+
+      expect(container!.querySelector('.rs-root')).not.toBeNull();
+      const libReturnBtn = container!.querySelector<HTMLButtonElement>('[data-testid="resources-return-btn"]')!;
+      expect(libReturnBtn.textContent).toContain('Quay lại Thư viện PDF');
+
+      await act(async () => {
+        libReturnBtn.click();
+      });
+      const libAfter = container!.querySelector('[data-testid="mock-library"]')!;
+      expect(libAfter.getAttribute('data-book-id')).toBe('book-1');
+      expect(libAfter.getAttribute('data-jump-page')).toBe('4');
+      expect(libAfter.getAttribute('data-jump-highlight')).toBe('hl-1');
+    } finally {
+      ipc.mockResolvedValue(undefined);
+    }
+  });
+
+  it('giữ CommandPalette dùng được khi resourceSearch lỗi nhưng qbankSearchFts thành công, và tôn trọng IME composition', async () => {
+    vi.useFakeTimers();
+    const onClose = vi.fn();
+    const onOpenQuestion = vi.fn();
+
+    mockedApi.qbankSearchFts.mockResolvedValue([
+      {
+        entity_kind: 'qbank_question',
+        entity_id: '42',
+        title_nfc: 'Đặt nội khí quản khó',
+        snippet: 'ASA',
+        rank: -1,
+      },
+    ]);
+    mockedApi.resourceSearch
+      .mockRejectedValueOnce(new Error('SQLite busy'))
+      .mockResolvedValueOnce([
+        {
+          id: 'ibw-formula',
+          kind: 'formula',
+          title: 'Cân nặng lý tưởng IBW',
+          scope: 'Tính liều',
+          tags: ['ibw'],
+          origin: 'r1',
+          dueEpochMs: null,
+        },
+      ]);
+
+    await act(async () => {
+      root!.render(
+        <CommandPalette
+          isOpen={true}
+          onClose={onClose}
+          onSelectSection={vi.fn()}
+          onOpenBook={vi.fn()}
+          onOpenQuestion={onOpenQuestion}
+          onOpenResource={vi.fn()}
+          onToggleTheme={vi.fn()}
+          onToggleSerif={vi.fn()}
+          theme="dark"
+          serifReading={false}
+        />,
+      );
+    });
+
+    const input = container!.querySelector<HTMLInputElement>('#cmdSearchInput')!;
+
+    // During Vietnamese IME composition, resourceSearch must not fire and keyCode 229 is not swallowed
+    await act(async () => {
+      input.dispatchEvent(new CompositionEvent('compositionstart', { bubbles: true }));
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(input, 'gay');
+      input.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    await act(async () => { vi.advanceTimersByTime(150); });
+    expect(mockedApi.resourceSearch).not.toHaveBeenCalled();
+
+    await act(async () => {
+      input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', keyCode: 229, bubbles: true }));
+    });
+    expect(onClose).not.toHaveBeenCalled();
+
+    await act(async () => {
+      input.dispatchEvent(new CompositionEvent('compositionend', { bubbles: true }));
+    });
+    await act(async () => { vi.advanceTimersByTime(150); });
+    expect(mockedApi.resourceSearch).toHaveBeenCalledTimes(1);
+
+    // resourceSearch rejected, yet error banner + retry AND qbank FTS hits remain rendered and usable
+    expect(container!.querySelector('.cmd-error [role="alert"]')?.textContent).toContain('SQLite busy');
+    expect(
+      Array.from(container!.querySelectorAll<HTMLButtonElement>('.cmd-row')).some(
+        (b) => b.textContent?.includes('Đặt nội khí quản khó'),
+      ),
+    ).toBe(true);
+
+    await act(async () => {
+      container!.querySelector<HTMLButtonElement>('.cmd-error button')!.click();
+    });
+    await act(async () => { vi.advanceTimersByTime(150); });
+    expect(container!.querySelector('.cmd-error')).toBeNull();
+    expect(container!.textContent).toContain('Cân nặng lý tưởng IBW');
+
+    const qbankOption = Array.from(container!.querySelectorAll<HTMLButtonElement>('.cmd-row')).find(
+      (b) => b.textContent?.includes('Đặt nội khí quản khó'),
+    );
+    expect(qbankOption).toBeDefined();
+    await act(async () => {
+      qbankOption!.click();
+    });
+    expect(onOpenQuestion).toHaveBeenCalledWith(42);
+    expect(onClose).toHaveBeenCalledTimes(1);
+  });
+
+  it('xóa resourceReturnContext khi chuyển tab thủ công bằng sidebar và giữ bảo vệ requestLeave khi đang sửa draft trong Resources', async () => {
+    vi.useFakeTimers();
+    const snap = makeAppSmokeSnapshot();
+    snap.osce = {
+      dueCount: 1,
+      scheduledCount: 1,
+      inProgressCount: 0,
+      nextTarget: {
+        id: 'osce-1',
+        title: 'Sốc phản vệ trong gây mê',
+        scope: 'Cấp cứu',
+        status: 'due',
+      },
+    };
+    mockedApi.dashboardGetSnapshot.mockResolvedValue(snap);
+    mockedApi.qbankSearchFts.mockResolvedValue([]);
+    mockedApi.resourceSearch.mockResolvedValue([
+      {
+        id: 'ibw-formula',
+        kind: 'formula',
+        title: 'Cân nặng lý tưởng IBW',
+        scope: 'Tính liều',
+        tags: ['ibw'],
+        origin: 'r1',
+        dueEpochMs: null,
+      },
+    ]);
+
+    const ipc = vi.mocked(invoke);
+    ipc.mockImplementation(async (op, args) => {
+      if (op === 'resource_list') {
+        return { items: [], total: 0, drafts: [], pending: 0, packErrors: [] };
+      }
+      if (op === 'resource_get') {
+        const { request } = args as { request: { itemId: string } };
+        return {
+          itemId: request.itemId,
+          heads: [
+            {
+              revisionId: `rev-${request.itemId}`,
+              deleted: false,
+              updated: 1,
+              payload: {
+                kind: request.itemId === 'ibw-formula' ? 'formula' : 'osce',
+                title: request.itemId === 'ibw-formula' ? 'Cân nặng lý tưởng IBW' : 'Sốc phản vệ trong gây mê',
+                scope: 'Phạm vi thử nghiệm',
+                tags: '',
+                sources: [
+                  {
+                    sourceId: 's1',
+                    title: 'Miller',
+                    version: '9th',
+                    author: '',
+                    edition: '',
+                    location: '',
+                    checked: '',
+                    rights: '',
+                    url: '',
+                  },
+                ],
+                nodes: request.itemId === 'ibw-formula'
+                  ? []
+                  : [{ id: 'n1', kind: 'end', source: 's1', prompt: 'Bước 1', answer: 'Đáp án 1', edges: [] }],
+              },
+            },
+          ],
+          notes: [],
+          history: [],
+        };
+      }
+      return undefined;
+    });
+
+    try {
+      await act(async () => { root!.render(<App />); });
+
+      // 1. Open Resources from Dashboard -> sets return context
+      await clickButton('[data-testid="dash-cta-osce"]');
+      expect(container!.querySelector('[data-testid="resources-return-btn"]')).not.toBeNull();
+
+      // Switch manually via sidebar to Library, then back to Resources -> no stale Quay lại Tổng quan!
+      await clickButton('aside.sidebar button[aria-label="Thư viện PDF"]');
+      await clickButton('aside.sidebar button[aria-label="OSCE & Sổ tay"]');
+      expect(container!.querySelector('[data-testid="resources-return-btn"]')).toBeNull();
+
+      // 2. Open Editor (Tạo trạm) on Resources, type draft, then open another resource from CommandPalette
+      const createBtn = Array.from(container!.querySelectorAll<HTMLButtonElement>('button')).find(
+        (b) => b.textContent?.includes('Tạo trạm'),
+      )!;
+      await act(async () => { createBtn.click(); });
+      expect(container!.querySelector('.rs-editor')).not.toBeNull();
+
+      await clickButton('button[aria-label="Mở bảng lệnh nhanh"]');
+      const input = container!.querySelector<HTMLInputElement>('#cmdSearchInput')!;
+      await act(async () => {
+        Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(input, 'ibw');
+        input.dispatchEvent(new Event('input', { bubbles: true }));
+      });
+      await act(async () => { vi.advanceTimersByTime(150); });
+      const formulaOption = Array.from(container!.querySelectorAll<HTMLButtonElement>('button[role="option"]')).find(
+        (b) => b.textContent?.includes('Cân nặng lý tưởng IBW'),
+      )!;
+      await act(async () => { formulaOption.click(); });
+
+      // Editor's requestLeave confirmation dialog should appear; confirming saves draft and opens target
+      const confirmDlg = document.querySelector<HTMLDialogElement>('dialog.ash-confirm[open]')!;
+      expect(confirmDlg).not.toBeNull();
+      await act(async () => {
+        confirmDlg.querySelector<HTMLButtonElement>('.primary-btn')!.click();
+      });
+      expect(ipc).toHaveBeenCalledWith('resource_draft', expect.anything());
+      expect(container!.textContent).toContain('Cân nặng lý tưởng IBW');
+    } finally {
+      ipc.mockResolvedValue(undefined);
+    }
+  });
+
+  it('bảo toàn sessionId và itemOrdinal khi vào phiên qua launchPreset rồi nhảy sang OSCE & Sổ tay từ CommandPalette', async () => {
+    vi.useFakeTimers();
+    const snap = makeAppSmokeSnapshot();
+    mockedApi.dashboardGetSnapshot.mockResolvedValue(snap);
+    mockedApi.qbankSearchFts.mockResolvedValue([]);
+    mockedApi.resourceSearch.mockResolvedValue([
+      {
+        id: 'ibw-formula',
+        kind: 'formula',
+        title: 'Cân nặng lý tưởng IBW',
+        scope: 'Tính liều',
+        tags: ['ibw'],
+        origin: 'r1',
+        dueEpochMs: null,
+      },
+    ]);
+
+    const ipc = vi.mocked(invoke);
+    ipc.mockImplementation(async (op) => {
+      if (op === 'resource_list') {
+        return { items: [], total: 0, drafts: [], pending: 0, packErrors: [] };
+      }
+      if (op === 'resource_get') {
+        return {
+          itemId: 'ibw-formula',
+          due: null,
+          history: [],
+          heads: [
+            {
+              revisionId: 'rev-ibw',
+              deleted: false,
+              updated: 1,
+              payload: {
+                kind: 'formula',
+                title: 'Cân nặng lý tưởng IBW',
+                scope: 'Tính liều',
+                tags: '',
+                sources: [
+                  {
+                    sourceId: 's1',
+                    title: 'Miller',
+                    version: '9th',
+                    author: '',
+                    edition: '',
+                    location: '',
+                    checked: '',
+                    rights: '',
+                    url: '',
+                  },
+                ],
+                nodes: [],
+              },
+            },
+          ],
+          notes: [],
+        };
+      }
+      return undefined;
+    });
+
+    try {
+      await act(async () => {
+        root!.render(<App />);
+      });
+
+      // 1. Vào Bàn học qua launchPreset từ Dashboard (Phiên nhanh 5 câu)
+      await clickButton('[data-testid="dash-quick-study-5"]');
+      const wbInitial = container!.querySelector('[data-testid="mock-workbench"]')!;
+      expect(wbInitial.getAttribute('data-preset-auto')).toBe('true');
+      expect(wbInitial.getAttribute('data-session-id')).toBe('');
+
+      // Workbench bắt đầu phiên và báo cáo currentReturnContext cho App
+      await clickButton('[data-testid="mock-activate-preset-session"]');
+
+      // 2. Mở CommandPalette -> chọn Công thức -> sang Resources
+      await clickButton('button[aria-label="Mở bảng lệnh nhanh"]');
+      const input = container!.querySelector<HTMLInputElement>('#cmdSearchInput')!;
+      await act(async () => {
+        Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(input, 'ibw');
+        input.dispatchEvent(new Event('input', { bubbles: true }));
+      });
+      await act(async () => {
+        vi.advanceTimersByTime(150);
+      });
+      const option = Array.from(container!.querySelectorAll<HTMLButtonElement>('button[role="option"]')).find(
+        (b) => b.textContent?.includes('Cân nặng lý tưởng IBW'),
+      )!;
+      await act(async () => {
+        option.click();
+      });
+
+      const returnBtn = container!.querySelector<HTMLButtonElement>('[data-testid="resources-return-btn"]')!;
+      expect(returnBtn.textContent).toContain('Quay lại Bàn học');
+
+      // 3. Bấm Quay lại Bàn học -> khôi phục đúng sessionId & itemOrdinal, xóa launchPreset
+      await act(async () => {
+        returnBtn.click();
+      });
+      const wbRestored = container!.querySelector('[data-testid="mock-workbench"]')!;
+      expect(wbRestored.getAttribute('data-session-id')).toBe('sess-quick-5');
+      expect(wbRestored.getAttribute('data-session-ordinal')).toBe('2');
+      expect(wbRestored.getAttribute('data-preset-auto')).toBe('false');
+    } finally {
+      ipc.mockResolvedValue(undefined);
+    }
   });
 });

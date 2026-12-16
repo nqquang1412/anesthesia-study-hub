@@ -14,7 +14,7 @@ mod calculate;
 mod pack;
 mod revisions;
 mod runs;
-pub use revisions::{apply_batches, pending, validate_batch};
+pub use revisions::{ResourceSearchHitDto, apply_batches, pending, search_resources, validate_batch};
 type Result<T> = std::result::Result<T, Box<dyn std::error::Error>>;
 fn field<'a>(v: &'a Value, k: &str) -> Result<&'a str> {
     v[k].as_str()

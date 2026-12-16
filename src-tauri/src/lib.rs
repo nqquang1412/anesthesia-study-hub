@@ -416,6 +416,7 @@ pub fn run() {
             commands::flashcards::flashcard_capture_image_android,
             commands::resources::resource_get,
             commands::resources::resource_list,
+            commands::resources::resource_search,
             commands::resources::resource_validate,
             commands::resources::resource_sources,
             commands::resources::resource_save,

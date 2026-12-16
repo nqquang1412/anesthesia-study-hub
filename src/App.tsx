@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { requestLeave } from './app/ConfirmDialog';
 import { AppShell, PRIMARY_NAV_ITEMS, type AppSection, type SurfaceMode } from './app/AppShell';
 import { CommandPalette } from './app/CommandPalette';
-import { Resources } from './features/resources/Resources';
+import { Resources, type ResourceInitialTarget } from './features/resources/Resources';
 import { DashboardView } from './features/dashboard/DashboardView';
 import { FlashcardsView } from './features/flashcards/FlashcardsView';
 import { type LibraryJumpTarget, LibraryView } from './features/library/LibraryView';
@@ -60,10 +60,30 @@ function getInitialSerifReading(): boolean {
   }
 }
 
+type ResourceReturnContext =
+  | { tab: 'dashboard'; label: string }
+  | { tab: 'flashcards'; label: string; flashcardId: string | null }
+  | { tab: 'settings'; label: string; settingsTab: SettingsTab }
+  | {
+      tab: 'library';
+      label: string;
+      bookId: string | null;
+      jumpTarget: LibraryJumpTarget | null;
+    }
+  | {
+      tab: 'workbench';
+      label: string;
+      sessionId: string | null;
+      sessionOrdinal: number | null;
+      questionId: number | null;
+      previewChecked: boolean;
+    };
+
 export function App() {
   const jumpSeqRef = useRef<number>(0);
   const launchSeqRef = useRef<number>(0);
   const sessionSeqRef = useRef<number>(0);
+  const resourceSeqRef = useRef<number>(0);
   const composingRef = useRef<boolean>(false);
 
   const [examCheck, setExamCheck] = useState<'checking' | 'failed' | 'ready'>(() =>
@@ -100,7 +120,8 @@ export function App() {
   const [isExamFocused, setIsExamFocused] = useState<boolean>(false);
   const isExamFocusedRef = useRef<boolean>(isExamFocused);
   isExamFocusedRef.current = isExamFocused || examCheck !== 'ready';
-  const [station, setStation] = useState<string>();
+  const [station, setStation] = useState<ResourceInitialTarget>();
+  const [resourceReturnContext, setResourceReturnContext] = useState<ResourceReturnContext | null>(null);
   const [sessionActive, setSessionActive] = useState(false);
   const [reviewFocus, setReviewFocus] = useState(false);
   const [workbenchSplitOpen, setWorkbenchSplitOpen] = useState<boolean>(false);
@@ -117,6 +138,41 @@ export function App() {
   const [libraryReturnContext, setLibraryReturnContext] = useState<WorkbenchReturnContext | null>(null);
   const [initialSessionSeq, setInitialSessionSeq] = useState<number>(0);
   const [launchPreset, setLaunchPreset] = useState<WorkbenchLaunchPreset | null>(null);
+
+  const settingsTabRef = useRef<SettingsTab>(settingsTab);
+  settingsTabRef.current = settingsTab;
+  const activeBookRef = useRef<LibraryBook | null>(activeBook);
+  activeBookRef.current = activeBook;
+  const initialBookIdRef = useRef<string | null>(initialBookId);
+  initialBookIdRef.current = initialBookId;
+  const jumpTargetRef = useRef<LibraryJumpTarget | null>(jumpTarget);
+  jumpTargetRef.current = jumpTarget;
+  const selectedQuestionIdRef = useRef<number | null>(selectedQuestionId);
+  selectedQuestionIdRef.current = selectedQuestionId;
+  const previewInitialCheckedRef = useRef<boolean>(previewInitialChecked);
+  previewInitialCheckedRef.current = previewInitialChecked;
+  const selectedFlashcardIdRef = useRef<string | null>(selectedFlashcardId);
+  selectedFlashcardIdRef.current = selectedFlashcardId;
+  const initialSessionIdRef = useRef<string | null>(initialSessionId);
+  initialSessionIdRef.current = initialSessionId;
+  const initialSessionOrdinalRef = useRef<number | null>(initialSessionOrdinal);
+  initialSessionOrdinalRef.current = initialSessionOrdinal;
+  const activeWorkbenchContextRef = useRef<{
+    reported: boolean;
+    context: WorkbenchReturnContext | null;
+    previewChecked: boolean;
+  }>({ reported: false, context: null, previewChecked: false });
+
+  const handleWorkbenchReturnContextChange = useCallback(
+    (context: WorkbenchReturnContext | null, previewChecked = false) => {
+      activeWorkbenchContextRef.current = {
+        reported: context !== null || activeSectionRef.current === 'workbench',
+        context,
+        previewChecked,
+      };
+    },
+    [],
+  );
 
   // WebView có thể bị tạo lại trong lúc thi. Đọc phiên trước khi mở điều hướng.
   useEffect(() => {
@@ -136,6 +192,7 @@ export function App() {
         setInitialSessionId(exam.id);
         setInitialSessionOrdinal(null);
         setLibraryReturnContext(null);
+    setResourceReturnContext(null);
         setActiveSection('workbench');
       }
       setExamCheck('ready');
@@ -183,6 +240,7 @@ export function App() {
     if (isExamFocused) {
       setPaletteOpen(false);
       setLibraryReturnContext(null);
+    setResourceReturnContext(null);
     }
   }, [isExamFocused]);
 
@@ -191,6 +249,7 @@ export function App() {
       return;
     }
     setStation(undefined);
+    setResourceReturnContext(null);
     setActiveSection(nextSection);
     if (nextSection === 'settings') {
       setSettingsTab(tab);
@@ -202,6 +261,7 @@ export function App() {
     setInitialSessionId(null);
     setInitialSessionOrdinal(null);
     setLibraryReturnContext(null);
+    setResourceReturnContext(null);
     setLaunchPreset(null);
     if (nextSection === 'library') {
       setInitialBookId(null);
@@ -284,6 +344,7 @@ export function App() {
     setInitialSessionId(null);
     setInitialSessionOrdinal(null);
     setLibraryReturnContext(null);
+    setResourceReturnContext(null);
     setLaunchPreset(null);
     setActiveSection('library');
     setHideMobileChrome(false);
@@ -309,6 +370,7 @@ export function App() {
       setInitialSessionId(null);
       setInitialSessionOrdinal(null);
       setLibraryReturnContext(null);
+    setResourceReturnContext(null);
       setLaunchPreset(null);
       setActiveSection('library');
       setHideMobileChrome(false);
@@ -325,6 +387,7 @@ export function App() {
     setInitialBookId(bookId);
     setJumpTarget({ bookId, pageIndex, highlightId: highlightId ?? null, seq: ++jumpSeqRef.current });
     setLibraryReturnContext(returnContext ?? null);
+    setResourceReturnContext(null);
     setSelectedQuestionId(null);
     setSelectedFlashcardId(null);
     setInitialSessionId(null);
@@ -341,6 +404,7 @@ export function App() {
     if (isExamFocusedRef.current || !libraryReturnContext) return;
     const ctx = libraryReturnContext;
     setLibraryReturnContext(null);
+    setResourceReturnContext(null);
     setJumpTarget(null);
     setSelectedFlashcardId(null);
     setLaunchPreset(null);
@@ -370,6 +434,7 @@ export function App() {
     setInitialSessionId(null);
     setInitialSessionOrdinal(null);
     setLibraryReturnContext(null);
+    setResourceReturnContext(null);
     setLaunchPreset(null);
     if (activeSectionRef.current !== 'workbench') {
       setIsExamFocused(false);
@@ -388,6 +453,7 @@ export function App() {
     setInitialSessionId(null);
     setInitialSessionOrdinal(null);
     setLibraryReturnContext(null);
+    setResourceReturnContext(null);
     setLaunchPreset(null);
     setIsExamFocused(false);
     setWorkbenchSplitOpen(false);
@@ -404,12 +470,182 @@ export function App() {
     setInitialSessionId(null);
     setInitialSessionOrdinal(null);
     setLibraryReturnContext(null);
+    setResourceReturnContext(null);
     setLaunchPreset(null);
     setActiveSection('flashcards');
     setHideMobileChrome(false);
     setIsExamFocused(false);
     setWorkbenchSplitOpen(false);
   }), []);
+
+  const handleOpenResourceFromPalette = useCallback((itemId: string) => requestLeave(() => {
+    if (isExamFocusedRef.current) {
+      return;
+    }
+    const currentTab = activeSectionRef.current;
+    if (currentTab === 'library') {
+      setResourceReturnContext({
+        tab: 'library',
+        label: 'Quay lại Thư viện PDF',
+        bookId: activeBookRef.current?.id ?? initialBookIdRef.current,
+        jumpTarget: jumpTargetRef.current,
+      });
+    } else if (currentTab === 'workbench') {
+      const live = activeWorkbenchContextRef.current;
+      const liveCtx = live.context;
+      setResourceReturnContext({
+        tab: 'workbench',
+        label: 'Quay lại Bàn học',
+        sessionId:
+          liveCtx?.kind === 'session'
+            ? liveCtx.sessionId
+            : live.reported
+              ? null
+              : initialSessionIdRef.current,
+        sessionOrdinal:
+          liveCtx?.kind === 'session'
+            ? liveCtx.itemOrdinal
+            : live.reported
+              ? null
+              : initialSessionOrdinalRef.current,
+        questionId:
+          liveCtx?.kind === 'preview'
+            ? liveCtx.questionId
+            : live.reported
+              ? null
+              : selectedQuestionIdRef.current,
+        previewChecked:
+          liveCtx?.kind === 'preview'
+            ? live.previewChecked
+            : live.reported
+              ? false
+              : previewInitialCheckedRef.current,
+      });
+    } else if (currentTab === 'flashcards') {
+      setResourceReturnContext({
+        tab: 'flashcards',
+        label: 'Quay lại Thẻ ghi nhớ',
+        flashcardId: selectedFlashcardIdRef.current,
+      });
+    } else if (currentTab === 'settings') {
+      setResourceReturnContext({
+        tab: 'settings',
+        label: 'Quay lại Cài đặt',
+        settingsTab: settingsTabRef.current,
+      });
+    } else if (currentTab === 'dashboard') {
+      setResourceReturnContext({
+        tab: 'dashboard',
+        label: 'Quay lại Tổng quan',
+      });
+    }
+    setStation({ id: itemId, seq: ++resourceSeqRef.current });
+    setSelectedQuestionId(null);
+    setPreviewInitialChecked(false);
+    setSelectedFlashcardId(null);
+    setInitialSessionId(null);
+    setInitialSessionOrdinal(null);
+    setLaunchPreset(null);
+    setHideMobileChrome(false);
+    setIsExamFocused(false);
+    setWorkbenchSplitOpen(false);
+    setActiveSection('resources');
+  }), []);
+
+  const handleOpenOsceFromDashboard = useCallback((stationId?: string) => requestLeave(() => {
+    if (isExamFocusedRef.current) {
+      return;
+    }
+    setResourceReturnContext({
+      tab: 'dashboard',
+      label: 'Quay lại Tổng quan',
+    });
+    setStation(stationId ? { id: stationId, seq: ++resourceSeqRef.current } : undefined);
+    setSelectedQuestionId(null);
+    setPreviewInitialChecked(false);
+    setSelectedFlashcardId(null);
+    setInitialSessionId(null);
+    setInitialSessionOrdinal(null);
+    setLibraryReturnContext(null);
+    setLaunchPreset(null);
+    setHideMobileChrome(false);
+    setIsExamFocused(false);
+    setWorkbenchSplitOpen(false);
+    setActiveSection('resources');
+  }), []);
+
+  // Resources đã gọi requestLeave trước khi thực thi callback này.
+  const handleReturnFromResources = useCallback(() => {
+    if (isExamFocusedRef.current || !resourceReturnContext) {
+      return;
+    }
+    const ctx = resourceReturnContext;
+    setResourceReturnContext(null);
+    setStation(undefined);
+    setHideMobileChrome(false);
+    setIsExamFocused(false);
+    setWorkbenchSplitOpen(false);
+    if (ctx.tab === 'library') {
+      setSelectedQuestionId(null);
+      setPreviewInitialChecked(false);
+      setSelectedFlashcardId(null);
+      setInitialSessionId(null);
+      setInitialSessionOrdinal(null);
+      setLaunchPreset(null);
+      setInitialBookId(ctx.bookId);
+      setJumpTarget(ctx.jumpTarget);
+      setLibraryMountKey((k) => k + 1);
+      setActiveSection('library');
+      return;
+    }
+    if (ctx.tab === 'workbench') {
+      setSelectedFlashcardId(null);
+      setLaunchPreset(null);
+      if (ctx.sessionId) {
+        setSelectedQuestionId(null);
+        setPreviewInitialChecked(false);
+        setInitialSessionId(ctx.sessionId);
+        setInitialSessionOrdinal(ctx.sessionOrdinal);
+        setInitialSessionSeq(++sessionSeqRef.current);
+      } else {
+        setInitialSessionId(null);
+        setInitialSessionOrdinal(null);
+        setSelectedQuestionId(ctx.questionId);
+        setPreviewInitialChecked(ctx.previewChecked);
+      }
+      setActiveSection('workbench');
+      return;
+    }
+    if (ctx.tab === 'flashcards') {
+      setSelectedQuestionId(null);
+      setPreviewInitialChecked(false);
+      setInitialSessionId(null);
+      setInitialSessionOrdinal(null);
+      setLaunchPreset(null);
+      setSelectedFlashcardId(ctx.flashcardId);
+      setActiveSection('flashcards');
+      return;
+    }
+    if (ctx.tab === 'settings') {
+      setSelectedQuestionId(null);
+      setPreviewInitialChecked(false);
+      setSelectedFlashcardId(null);
+      setInitialSessionId(null);
+      setInitialSessionOrdinal(null);
+      setLaunchPreset(null);
+      setSettingsTab(ctx.settingsTab);
+      setSettingsTabSeq((seq) => seq + 1);
+      setActiveSection('settings');
+      return;
+    }
+    setSelectedQuestionId(null);
+    setPreviewInitialChecked(false);
+    setSelectedFlashcardId(null);
+    setInitialSessionId(null);
+    setInitialSessionOrdinal(null);
+    setLaunchPreset(null);
+    setActiveSection('dashboard');
+  }, [resourceReturnContext]);
 
   const handleStartMcqDue = useCallback(() => {
     setSelectedQuestionId(null);
@@ -418,6 +654,7 @@ export function App() {
     setInitialSessionId(null);
     setInitialSessionOrdinal(null);
     setLibraryReturnContext(null);
+    setResourceReturnContext(null);
     setLaunchPreset({
       mode: 'tutor',
       pool: 'dueSrs',
@@ -443,6 +680,7 @@ export function App() {
     setInitialSessionId(null);
     setInitialSessionOrdinal(null);
     setLibraryReturnContext(null);
+    setResourceReturnContext(null);
     setLaunchPreset({
       mode: 'tutor',
       pool: 'dueSrs',
@@ -465,6 +703,7 @@ export function App() {
     setInitialSessionId(null);
     setInitialSessionOrdinal(null);
     setLibraryReturnContext(null);
+    setResourceReturnContext(null);
     setLaunchPreset(null);
     setIsExamFocused(false);
     setWorkbenchSplitOpen(false);
@@ -479,6 +718,7 @@ export function App() {
     setInitialSessionId(sessionId);
     setInitialSessionOrdinal(null);
     setLibraryReturnContext(null);
+    setResourceReturnContext(null);
     setInitialSessionSeq(++sessionSeqRef.current);
     setIsExamFocused(false);
     setWorkbenchSplitOpen(false);
@@ -492,6 +732,7 @@ export function App() {
     setInitialSessionId(null);
     setInitialSessionOrdinal(null);
     setLibraryReturnContext(null);
+    setResourceReturnContext(null);
     setLaunchPreset({
       mode: 'tutor',
       pool: 'all',
@@ -514,6 +755,7 @@ export function App() {
     setInitialSessionId(null);
     setInitialSessionOrdinal(null);
     setLibraryReturnContext(null);
+    setResourceReturnContext(null);
     setLaunchPreset(null);
     setHideMobileChrome(false);
     setIsExamFocused(false);
@@ -589,7 +831,13 @@ export function App() {
       breadcrumbSub={breadcrumbSub}
     >
       {activeSection === 'resources' && !isExamFocused && (
-        <Resources initial={station} openBook={handleJumpToLibrary} exit={() => handleSelectSection('dashboard')} />
+        <Resources
+          initial={station}
+          openBook={handleJumpToLibrary}
+          exit={() => handleSelectSection('dashboard')}
+          returnContextLabel={resourceReturnContext?.label ?? null}
+          onReturnToContext={resourceReturnContext ? handleReturnFromResources : undefined}
+        />
       )}
       {activeSection === 'workbench' && (
         <WorkbenchView
@@ -611,6 +859,7 @@ export function App() {
           onSessionModeChange={setSessionActive}
           onFocusedModeChange={setIsExamFocused}
           onSplitViewChange={setWorkbenchSplitOpen}
+          onReturnContextChange={handleWorkbenchReturnContextChange}
         />
       )}
 
@@ -631,7 +880,10 @@ export function App() {
 
       {activeSection === 'flashcards' && (
         <FlashcardsView
-          onOpenStation={(id) => {handleSelectSection('resources'); setStation(id);}}
+          onOpenStation={(id) => {
+            handleSelectSection('resources');
+            setStation({ id, seq: ++resourceSeqRef.current });
+          }}
           onReviewFocus={setReviewFocus}
           initialCardId={selectedFlashcardId}
           onJumpToQuestion={handleOpenQuestionFromPalette}
@@ -656,6 +908,7 @@ export function App() {
       {activeSection === 'dashboard' && (
         <DashboardView
           onOpenResources={() => handleSelectSection('resources')}
+          onOpenOsce={handleOpenOsceFromDashboard}
           onStartMcqDue={handleStartMcqDue}
           onStartFlashcardsDue={handleStartFlashcardsDue}
           onOpenWorkbenchDefault={handleOpenWorkbenchDefault}
@@ -682,10 +935,12 @@ export function App() {
         onOpenBook={handleOpenBookFromPalette}
         onOpenQuestion={handleOpenQuestionFromPalette}
         onOpenFlashcard={handleOpenFlashcardFromPalette}
+        onOpenResource={handleOpenResourceFromPalette}
         onToggleTheme={toggleTheme}
         onToggleSerif={toggleSerifReading}
         theme={theme}
         serifReading={serifReading}
+        strictExam={isExamFocused}
       />
     </AppShell>
   );
