@@ -1,6 +1,6 @@
 # Hiến chương Đội ngũ AI & Cổng Phê duyệt (`TEAM_CHARTER.md`)
 
-Tài liệu quy định phân vai, thẩm quyền và luồng phối hợp giữa **Chủ dự án (Final PO)** và **đội ngũ AI (`4` vai)** khi brainstorm và phát triển tính năng trên kho Dots (`nqquanggmhs-boop/anesthesia-study-hub-rs-dots`), tuân thủ [`AGENTS.md`](../../AGENTS.md) và [quy trình Dots](../../README.md#quy-trình-dots).
+Tài liệu quy định phân vai, thẩm quyền và luồng phối hợp giữa **Chủ dự án (Final PO)** và **đội ngũ AI (`4` vai)** khi brainstorm và phát triển tính năng trên kho Dots (`nqquanggmhs-boop/anesthesia-study-hub`), tuân thủ [`AGENTS.md`](../../AGENTS.md) và [quy trình Dots](../../README.md#quy-trình-dots).
 
 ---
 
@@ -48,6 +48,6 @@ Dù Pitch đã qua Cổng 1, đội **bắt buộc dừng lại xin PO chấp th
 
 ## 4. Nguyên tắc An toàn Không Thương lượng
 
-- **Chỉ dùng kho Dots:** Luôn xác minh URL đọc/ghi `origin` và đích PR là `nqquanggmhs-boop/anesthesia-study-hub-rs-dots`; không tự đồng bộ hoặc ghi vào kho gốc.
+- **Chỉ dùng kho Dots:** Luôn xác minh URL đọc/ghi `origin` và đích PR là `nqquanggmhs-boop/anesthesia-study-hub`; không tự đồng bộ hoặc ghi vào kho gốc.
 - **Bảo vệ nhánh `main` & lịch sử:** Không commit/push trực tiếp lên `main`, không `--force`, `git reset --hard`, `git gc --prune=now` hoặc `--no-verify`.
 - **Bảo toàn `6` bất biến (`AGENTS.md §3`):** `Zero-Secret Exposure`; ranh giới `data/` & thiết bị Android thật (không `adb uninstall` / `adb shell pm clear` nếu PO chưa duyệt); `SQLite Schema v1`; `non-CDS` & `0` CDN; an toàn `Telex`/`VNI`; và chính sách QA artifacts (`/artifacts/`, `gitleaks`, rà `PHI`/`PII`/bản quyền).

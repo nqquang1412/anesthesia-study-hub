@@ -1,12 +1,12 @@
 ---
 name: ash-feature-delivery
-description: Deliver a change in anesthesia-study-hub-rs-dots using an Issue, branch, PR, green CI, independent review and lead approval. Obtain PO approval for reserved changes.
+description: Deliver a change in anesthesia-study-hub using an Issue, branch, PR, green CI, independent review and lead approval. Obtain PO approval for reserved changes.
 ---
 
 # Quy trình giao nhận thay đổi tại Dots
 
 1. **Khởi đầu từ Issue & đồng bộ `main`:**
-   - Kiểm tra URL đọc/ghi của `origin` và đích GitHub trùng `nqquanggmhs-boop/anesthesia-study-hub-rs-dots` trước khi đồng bộ. Nếu khác, dừng. Xác nhận Issue thật tại kho này.
+   - Kiểm tra URL đọc/ghi của `origin` và đích GitHub trùng `nqquanggmhs-boop/anesthesia-study-hub` trước khi đồng bộ. Nếu khác, dừng. Xác nhận Issue thật tại kho này.
    - Đồng bộ `main` (`git checkout main; git fetch origin --prune; git merge --ff-only origin/main`) rồi tách nhánh (`feat/<id>-*`, `fix/<id>-*`, `chore/<id>-*`).
 2. **Triển khai theo phạm vi Issue:**
    - Tuân thủ nghiêm `6` bất biến trong [`AGENTS.md`](../../../AGENTS.md): Zero-Secret, ranh giới `data/` & Android, `SQLite Schema v1`, `non-CDS` & `0` CDN, an toàn `Telex`/`VNI`, và chính sách QA artifacts (`/artifacts/`).
