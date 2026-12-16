@@ -46,6 +46,10 @@ export interface WorkbenchSplitRightPaneProps {
   books: LibraryBook[];
   inlineClozeSeed: InlineClozeSeed | null;
   linkedCards?: readonly FlashcardRecord[];
+  explanationContextKey?: string;
+  explanationTierOtherOpen?: boolean;
+  explanationTierDetailOpen?: boolean;
+  onToggleExplanationTier?: (expectedKey: string, tier: 'other' | 'detail', open: boolean) => void;
   hasJumpToLibrary: boolean;
   hasOpenLibrary: boolean;
   onSplitterPointerDown: (event: ReactPointerEvent<HTMLDivElement>) => void;
@@ -105,6 +109,10 @@ export function WorkbenchSplitRightPane({
   books,
   inlineClozeSeed,
   linkedCards = [],
+  explanationContextKey,
+  explanationTierOtherOpen,
+  explanationTierDetailOpen,
+  onToggleExplanationTier,
   hasJumpToLibrary,
   hasOpenLibrary,
   onSplitterPointerDown,
@@ -309,7 +317,10 @@ export function WorkbenchSplitRightPane({
                 pickedOrdinal={selectedOptionOrdinal}
                 referenceSource={activeItem.referenceSource}
                 allowSidePopButton={false}
-                questionKey={`session:${activeItem.questionId}`}
+                questionKey={explanationContextKey ?? `session:${activeItem.questionId}`}
+                tierOtherOpen={explanationTierOtherOpen}
+                tierDetailOpen={explanationTierDetailOpen}
+                onToggleTier={onToggleExplanationTier}
                 linkedCards={linkedCards}
                 selectedTerm={selectedTerm}
                 citationStatus={citationStatus}
@@ -333,7 +344,10 @@ export function WorkbenchSplitRightPane({
                 pickedOrdinal={previewPickedOrdinal}
                 referenceSource={previewDetail.referenceSource}
                 allowSidePopButton={false}
-                questionKey={`preview:${previewDetail.questionId}`}
+                questionKey={explanationContextKey ?? `preview:${previewDetail.questionId}`}
+                tierOtherOpen={explanationTierOtherOpen}
+                tierDetailOpen={explanationTierDetailOpen}
+                onToggleTier={onToggleExplanationTier}
                 linkedCards={linkedCards}
                 selectedTerm={selectedTerm}
                 citationStatus={citationStatus}

@@ -603,6 +603,10 @@ export function WorkbenchView({
         isResolvingCitation={evidence.isResolvingCitation}
         inlineClozeSeed={evidence.inlineClozeSeed}
         linkedCards={evidence.linkedCards}
+        explanationContextKey={evidence.explanationContextKey}
+        explanationTierOtherOpen={evidence.explanationTierOtherOpen}
+        explanationTierDetailOpen={evidence.explanationTierDetailOpen}
+        onToggleExplanationTier={evidence.handleToggleExplanationTier}
         loadingClozeOrdinal={loadingClozeOrdinal}
         onJumpSessionOrdinal={jump}
         onPauseOrResumeTutor={() => void handlePauseOrResumeTutor()}
@@ -650,6 +654,10 @@ export function WorkbenchView({
             books={books}
             inlineClozeSeed={evidence.inlineClozeSeed}
             linkedCards={evidence.linkedCards}
+            explanationContextKey={evidence.explanationContextKey}
+            explanationTierOtherOpen={evidence.explanationTierOtherOpen}
+            explanationTierDetailOpen={evidence.explanationTierDetailOpen}
+            onToggleExplanationTier={evidence.handleToggleExplanationTier}
             hasJumpToLibrary={Boolean(onJumpToLibrary)}
             hasOpenLibrary={Boolean(onOpenLibrary)}
             onSplitterPointerDown={evidence.handleSplitterPointerDown}

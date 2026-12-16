@@ -1,4 +1,4 @@
-import { BookOpen, Layers, Play, RotateCcw } from 'lucide-react';
+import { BookOpen, ChevronDown, Layers, Play, RotateCcw } from 'lucide-react';
 import type { StudySessionItemNavDto, StudySessionSummaryDto } from '../../lib/tauriApi';
 
 export interface SubmittedSessionSummaryProps {
@@ -46,139 +46,158 @@ export function SubmittedSessionSummary({
 
   const missedQuestionIds = Array.from(new Set(missedItems.map((item) => item.questionId)));
 
+  const countBadges = (
+    <div className="font-mono tabular-nums flex flex-wrap items-center gap-1.5 text-xs">
+      <span
+        data-testid="summary-correct-count"
+        className="rounded-md px-2 py-0.5 font-medium"
+        style={{ backgroundColor: 'var(--ok-soft)', color: 'var(--ok)' }}
+      >
+        Đúng: {correctCount.toLocaleString('vi-VN')}
+      </span>
+      <span
+        data-testid="summary-wrong-count"
+        className="rounded-md px-2 py-0.5 font-medium"
+        style={{ backgroundColor: 'var(--danger-soft)', color: 'var(--danger)' }}
+      >
+        Sai: {wrongCount.toLocaleString('vi-VN')}
+      </span>
+      <span
+        data-testid="summary-unanswered-count"
+        className="rounded-md px-2 py-0.5 font-medium"
+        style={{ backgroundColor: 'var(--warn-soft)', color: 'var(--warn)' }}
+      >
+        Bỏ trống: {unansweredCount.toLocaleString('vi-VN')}
+      </span>
+    </div>
+  );
+
   return (
     <section
       data-testid="submitted-session-summary"
       aria-label="Tổng kết phiên đã nộp"
-      className="flex flex-col gap-3 rounded-xl border p-4"
-      style={{
-        borderColor: 'var(--border-strong)',
-        backgroundColor: 'var(--bg-card)',
-        color: 'var(--text-primary)',
-      }}
+      className="submitted-summary-card"
     >
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <h2 className="m-0 text-sm font-semibold" style={{ color: 'var(--text-primary)' }}>
-          Tổng kết phiên đã nộp
-        </h2>
-        <div className="font-mono tabular-nums flex flex-wrap items-center gap-2 text-xs">
-          <span
-            data-testid="summary-correct-count"
-            className="rounded-md px-2 py-0.5 font-medium"
-            style={{ backgroundColor: 'var(--ok-soft)', color: 'var(--ok)' }}
-          >
-            Đúng: {correctCount.toLocaleString('vi-VN')}
-          </span>
-          <span
-            data-testid="summary-wrong-count"
-            className="rounded-md px-2 py-0.5 font-medium"
-            style={{ backgroundColor: 'var(--danger-soft)', color: 'var(--danger)' }}
-          >
-            Sai: {wrongCount.toLocaleString('vi-VN')}
-          </span>
-          <span
-            data-testid="summary-unanswered-count"
-            className="rounded-md px-2 py-0.5 font-medium"
-            style={{ backgroundColor: 'var(--warn-soft)', color: 'var(--warn)' }}
-          >
-            Bỏ trống: {unansweredCount.toLocaleString('vi-VN')}
-          </span>
+      {missedItems.length === 0 ? (
+        <div className="submitted-summary-bar">
+          <div className="submitted-summary-head">
+            <h2 className="m-0 text-xs font-semibold" style={{ color: 'var(--text-primary)' }}>
+              Tổng kết
+            </h2>
+            {countBadges}
+          </div>
+          <p className="m-0 text-xs" style={{ color: 'var(--text-secondary)' }}>
+            Không có câu sai hoặc bỏ trống trong phiên này.
+          </p>
         </div>
-      </div>
+      ) : (
+        <details
+          key={session.id}
+          data-testid="submitted-missed-drawer"
+          className="submitted-summary-details"
+        >
+          <summary className="submitted-summary-bar explain-tier-summary">
+            <span className="submitted-summary-head">
+              <span className="text-xs font-semibold" style={{ color: 'var(--text-primary)' }}>
+                Tổng kết
+              </span>
+              {countBadges}
+            </span>
+            <span className="submitted-summary-trigger">
+              <span>Xem {missedItems.length} câu sai / bỏ trống &amp; ôn lại</span>
+              <ChevronDown size={15} className="explain-tier-chevron shrink-0" aria-hidden="true" />
+            </span>
+          </summary>
 
-      {followupError && (
-        <p role="alert" className="m-0 text-xs" style={{ color: 'var(--danger)' }}>
-          {followupError}
-        </p>
+          <div className="submitted-summary-body">
+            <div className="flex flex-col gap-2" role="list" aria-label="Danh sách câu sai và bỏ trống">
+              {missedItems.map((item) => {
+                const unanswered = isUnansweredNavItem(item);
+                const isCurrent = item.itemOrdinal === activeOrdinal;
+                const isLoadingCloze = loadingClozeOrdinal === item.itemOrdinal;
+                return (
+                  <div
+                    key={item.sessionItemId}
+                    role="listitem"
+                    data-testid={`missed-item-${item.itemOrdinal}`}
+                    className="flex flex-wrap items-center justify-between gap-2 rounded-lg border px-3 py-2"
+                    style={{
+                      borderColor: isCurrent ? 'var(--accent)' : 'var(--border)',
+                      backgroundColor: 'var(--bg-page)',
+                    }}
+                  >
+                    <div className="flex min-w-0 flex-wrap items-center gap-2">
+                      <span className="font-mono tabular-nums text-xs font-medium">
+                        Câu #{item.itemOrdinal} · {item.externalId}
+                      </span>
+                      <span
+                        className="rounded px-1.5 py-0.5 text-[11px] font-semibold"
+                        style={{
+                          backgroundColor: unanswered ? 'var(--warn-soft)' : 'var(--danger-soft)',
+                          color: unanswered ? 'var(--warn)' : 'var(--danger)',
+                        }}
+                      >
+                        {unanswered ? 'Bỏ trống' : 'Sai'}
+                      </span>
+                    </div>
+
+                    <div className="flex flex-wrap items-center gap-2">
+                      <button
+                        type="button"
+                        disabled={isSessionBusy}
+                        onClick={() => onJumpToItem(item.itemOrdinal)}
+                        className="secondary-btn min-h-[48px] px-3 text-xs md:h-8 md:min-h-8"
+                      >
+                        <BookOpen size={13} aria-hidden="true" />
+                        <span>Xem giải thích / PDF</span>
+                      </button>
+                      <button
+                        type="button"
+                        disabled={isSessionBusy || loadingClozeOrdinal !== null}
+                        onClick={() => onCreateClozeForItem(item)}
+                        className="secondary-btn min-h-[48px] px-3 text-xs md:h-8 md:min-h-8"
+                      >
+                        <Layers size={13} aria-hidden="true" />
+                        <span>{isLoadingCloze ? 'Đang tải…' : 'Tạo Cloze'}</span>
+                      </button>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+
+            {missedQuestionIds.length > 0 && (
+              <div className="flex flex-wrap items-center gap-2 pt-1">
+                <button
+                  type="button"
+                  data-testid="summary-cram-missed-btn"
+                  disabled={isSessionBusy}
+                  onClick={() => onStartCramMissed(missedQuestionIds)}
+                  className="secondary-btn min-h-[48px] px-3 text-xs md:h-9 md:min-h-9"
+                >
+                  <RotateCcw size={14} aria-hidden="true" />
+                  <span>Ôn cấp tốc câu sai (Không cập nhật FSRS)</span>
+                </button>
+                <button
+                  type="button"
+                  data-testid="summary-tutor-missed-btn"
+                  disabled={isSessionBusy}
+                  onClick={() => onStartTutorMissed(missedQuestionIds)}
+                  className="primary-btn min-h-[48px] px-3 text-xs md:h-9 md:min-h-9"
+                >
+                  <Play size={14} aria-hidden="true" />
+                  <span>Tạo phiên Tutor sửa sai (Cập nhật FSRS)</span>
+                </button>
+              </div>
+            )}
+          </div>
+        </details>
       )}
 
-      {missedItems.length === 0 ? (
-        <p className="m-0 text-xs" style={{ color: 'var(--text-secondary)' }}>
-          Không có câu sai hoặc bỏ trống trong phiên này.
+      {followupError && (
+        <p role="alert" className="m-0 px-3 pb-2.5 text-xs" style={{ color: 'var(--danger)' }}>
+          {followupError}
         </p>
-      ) : (
-        <>
-          <div className="flex flex-col gap-2" role="list" aria-label="Danh sách câu sai và bỏ trống">
-            {missedItems.map((item) => {
-              const unanswered = isUnansweredNavItem(item);
-              const isCurrent = item.itemOrdinal === activeOrdinal;
-              const isLoadingCloze = loadingClozeOrdinal === item.itemOrdinal;
-              return (
-                <div
-                  key={item.sessionItemId}
-                  role="listitem"
-                  data-testid={`missed-item-${item.itemOrdinal}`}
-                  className="flex flex-wrap items-center justify-between gap-2 rounded-lg border px-3 py-2"
-                  style={{
-                    borderColor: isCurrent ? 'var(--accent)' : 'var(--border)',
-                    backgroundColor: 'var(--bg-page)',
-                  }}
-                >
-                  <div className="flex min-w-0 flex-wrap items-center gap-2">
-                    <span className="font-mono tabular-nums text-xs font-medium">
-                      Câu #{item.itemOrdinal} · {item.externalId}
-                    </span>
-                    <span
-                      className="rounded px-1.5 py-0.5 text-[11px] font-semibold"
-                      style={{
-                        backgroundColor: unanswered ? 'var(--warn-soft)' : 'var(--danger-soft)',
-                        color: unanswered ? 'var(--warn)' : 'var(--danger)',
-                      }}
-                    >
-                      {unanswered ? 'Bỏ trống' : 'Sai'}
-                    </span>
-                  </div>
-
-                  <div className="flex flex-wrap items-center gap-2">
-                    <button
-                      type="button"
-                      disabled={isSessionBusy}
-                      onClick={() => onJumpToItem(item.itemOrdinal)}
-                      className="secondary-btn min-h-[48px] px-3 text-xs md:h-8 md:min-h-8"
-                    >
-                      <BookOpen size={13} aria-hidden="true" />
-                      <span>Xem giải thích / PDF</span>
-                    </button>
-                    <button
-                      type="button"
-                      disabled={isSessionBusy || loadingClozeOrdinal !== null}
-                      onClick={() => onCreateClozeForItem(item)}
-                      className="secondary-btn min-h-[48px] px-3 text-xs md:h-8 md:min-h-8"
-                    >
-                      <Layers size={13} aria-hidden="true" />
-                      <span>{isLoadingCloze ? 'Đang tải…' : 'Tạo Cloze'}</span>
-                    </button>
-                  </div>
-                </div>
-              );
-            })}
-          </div>
-
-          {missedQuestionIds.length > 0 && (
-            <div className="flex flex-wrap items-center gap-2 pt-1">
-              <button
-                type="button"
-                data-testid="summary-cram-missed-btn"
-                disabled={isSessionBusy}
-                onClick={() => onStartCramMissed(missedQuestionIds)}
-                className="secondary-btn min-h-[48px] px-3 text-xs md:h-9 md:min-h-9"
-              >
-                <RotateCcw size={14} aria-hidden="true" />
-                <span>Ôn cấp tốc câu sai (Không cập nhật FSRS)</span>
-              </button>
-              <button
-                type="button"
-                data-testid="summary-tutor-missed-btn"
-                disabled={isSessionBusy}
-                onClick={() => onStartTutorMissed(missedQuestionIds)}
-                className="primary-btn min-h-[48px] px-3 text-xs md:h-9 md:min-h-9"
-              >
-                <Play size={14} aria-hidden="true" />
-                <span>Tạo phiên Tutor sửa sai (Cập nhật FSRS)</span>
-              </button>
-            </div>
-          )}
-        </>
       )}
     </section>
   );

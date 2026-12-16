@@ -1674,11 +1674,130 @@ dialog.cmd-dialog::backdrop {
     gap: 16px;
   }
 
-  .explain-card-bar {
+  .explain-header-row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+  }
+
+  .explain-header-actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px;
+  }
+
+  .explain-tier-details {
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    background: var(--bg-card);
+  }
+
+  .explain-tier-summary {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    min-height: var(--control-min);
+    padding: 8px 12px;
+    border-radius: 9px;
+    font-size: 0.8125rem;
+    font-weight: 500;
+    color: var(--text-secondary);
+    cursor: pointer;
+    list-style: none;
+    user-select: none;
+    transition: background-color 150ms var(--ease), color 150ms var(--ease);
+  }
+
+  .explain-tier-summary::-webkit-details-marker {
+    display: none;
+  }
+
+  .explain-tier-summary:hover {
+    background: var(--bg-raised);
+    color: var(--text-primary);
+  }
+
+  details[open] > .explain-tier-summary {
+    border-radius: 9px 9px 0 0;
+  }
+
+  .explain-tier-chevron {
+    color: var(--text-muted);
+    transition: transform 150ms var(--ease);
+  }
+
+  details[open] > .explain-tier-summary .explain-tier-chevron {
+    transform: rotate(180deg);
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .explain-tier-summary,
+    .explain-tier-chevron {
+      transition: none;
+    }
+  }
+
+  .explain-tier-body {
+    padding: 10px 12px 12px;
+    border-top: 1px solid var(--border);
+  }
+
+  .submitted-summary-card {
+    display: flex;
+    flex-direction: column;
+    border: 1px solid var(--border-strong);
+    border-radius: 12px;
+    background: var(--bg-card);
+    color: var(--text-primary);
+  }
+
+  .submitted-summary-details {
+    width: 100%;
+  }
+
+  .submitted-summary-bar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px 12px;
+    min-height: var(--control-min);
+    padding: 8px 12px;
+    border-radius: 11px;
+  }
+
+  details[open] > .submitted-summary-bar {
+    border-radius: 11px 11px 0 0;
+  }
+
+  .submitted-summary-head {
     display: flex;
     flex-wrap: wrap;
     align-items: center;
     gap: 8px;
+    min-width: 0;
+  }
+
+  .submitted-summary-trigger {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 0.75rem;
+    font-weight: 500;
+    color: var(--text-secondary);
+    margin-inline-start: auto;
+  }
+
+  .submitted-summary-body {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    padding: 10px 12px 12px;
+    border-top: 1px solid var(--border);
   }
 
   .explain-takeaway {
@@ -3188,6 +3307,11 @@ dialog.toc-sheet::backdrop, dialog.insight-sheet::backdrop { background: var(--s
   font-size: .875rem; line-height: 1.5;
 }
 .rationale-heading .option-badge { width: 1.875rem; height: 1.875rem; }
+.rationale-heading.is-compact {
+  grid-template-columns: 1.875rem minmax(0,1fr);
+  align-items: center;
+}
+.rationale-heading.is-compact .rationale-verdict { text-align: left; }
 .rationale-verdict { text-align: right; font-size: .75rem; font-weight: 600; }
 .rationale-copy { margin: 0; padding-left: 2.375rem; font-size: .875rem; line-height: 1.6; }
 @container (max-width: 23rem) {
