@@ -1,11 +1,14 @@
 .dash-wrap {
   container: dashboard / inline-size;
   overflow-wrap: anywhere;
+  padding: 10px 24px 20px;
+  gap: 10px;
 }
+.dash-wrap .dash-header { gap: 8px; }
 .dash-bento-grid {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 14px;
+  gap: 12px;
   align-items: stretch;
 }
 .dash-bento-col {
@@ -22,14 +25,31 @@
   border-radius: 0;
   min-height: 0;
   flex: 1;
-  padding: 16px 18px;
-  gap: 10px;
+  padding: 14px 16px;
+  gap: 8px;
 }
 .dash-bento-col .hero-addon {
   border-top: 1px solid var(--border);
-  padding: 12px 18px;
+  padding: 10px 16px;
   background: var(--bg-recessed);
 }
+.dash-addon-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 10px;
+}
+.dash-addon-info {
+  flex: 1 1 11rem;
+}
+.dash-wrap .dash-cover {
+  width: min(28%, 84px);
+}
+.dash-wrap .kpi-grid { gap: 12px; }
+.dash-wrap .kpi-card { padding: 11px 14px; gap: 4px; }
+.dash-wrap .kpi-card .stat-figure { font-size: 22px; line-height: 28px; }
+.dash-wrap .chart-panel { padding: 14px 16px; gap: 10px; }
 .dash-bento-col .hero-addon :is(.primary-btn, .secondary-btn) {
   max-width: 100%;
   min-width: 0;
@@ -93,8 +113,29 @@
   font-size: 0.875rem;
 }
 .trend-single strong { font-size: 1.125rem; }
-.dash-forecast .panel-head { gap: 8px; justify-content: flex-start; }
-.dash-forecast .panel-head button { margin-inline-start: auto; }
+.dash-forecast .dash-forecast-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.dash-forecast .dash-forecast-meta {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 0;
+}
+.dash-forecast .dash-goal-btn {
+  margin-inline-start: auto;
+  padding: 0 10px;
+  font-size: 12px;
+  white-space: nowrap;
+}
+@media (max-width: 767.98px) {
+  .dash-wrap { padding: 10px 16px 20px; gap: 10px; }
+  .dash-forecast .dash-goal-btn { min-height: 48px; padding-inline: 12px; }
+}
 .dash-forecast .forecast-strip {
   grid-template-columns: repeat(7, minmax(0, 1fr));
   align-items: stretch;

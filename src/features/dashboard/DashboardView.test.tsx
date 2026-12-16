@@ -1248,4 +1248,56 @@ describe('DashboardView', () => {
     expect(osceBtn.className).toContain('whitespace-normal');
     expect(osceBtn.className).not.toContain('shrink-0');
   });
+
+  it('giữ nút Đặt mục tiêu cùng hàng tiêu đề trong Dự báo FSRS 7 ngày và gắn bố cục dash-addon-row', async () => {
+    const snap = makePopulatedSnapshot();
+    snap.resumableSessions = [];
+    vi.mocked(ashApi.dashboardGetSnapshot).mockResolvedValueOnce(snap);
+
+    await act(async () => {
+      root!.render(
+        <DashboardView
+          onStartMcqDue={vi.fn()}
+          onStartFlashcardsDue={vi.fn()}
+          onOpenWorkbenchDefault={vi.fn()}
+          onResumeSession={vi.fn()}
+          onOpenModule={vi.fn()}
+          onOpenBook={vi.fn()}
+          onOpenSettings={vi.fn()}
+          onQuickStudy={vi.fn()}
+          onOpenOsce={vi.fn()}
+        />,
+      );
+    });
+    await flushUi();
+
+    expect(container!.querySelectorAll('.dash-addon-row')).toHaveLength(2);
+    expect(container!.querySelectorAll('.dash-addon-info')).toHaveLength(2);
+
+    await act(async () => {
+      container!.querySelector<HTMLButtonElement>('[data-testid="dash-tab-forecast"]')!.click();
+    });
+
+    const forecastHead = container!.querySelector('.dash-forecast-head')!;
+    expect(forecastHead).not.toBeNull();
+    expect(forecastHead.querySelector('.dash-forecast-meta')?.textContent).toContain('Dự báo FSRS 7 ngày');
+    expect(forecastHead.querySelector('.dash-forecast-meta')?.textContent).toContain('23 mục');
+    const goalBtn = forecastHead.querySelector<HTMLButtonElement>('.dash-goal-btn')!;
+    expect(goalBtn.textContent).toBe('Đặt mục tiêu');
+
+    await act(async () => {
+      goalBtn.click();
+    });
+    const input = container!.querySelector<HTMLInputElement>('.forecast-goal input')!;
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(input, '15');
+      input.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    await act(async () => {
+      container!.querySelector<HTMLButtonElement>('.forecast-goal button[type="submit"]')!.click();
+    });
+    expect(forecastHead.querySelector('.dash-forecast-meta')?.textContent).toContain('Mục tiêu 15 mục/ngày');
+    expect(forecastHead.querySelector('.dash-goal-btn')?.textContent).toBe('Sửa mục tiêu');
+    localStorage.removeItem('ash.dashboard.dailyReviewGoal.v1');
+  });
 });

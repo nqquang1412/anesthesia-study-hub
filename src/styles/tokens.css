@@ -334,6 +334,39 @@
 
 .pdf-page-surface {
   container-type: size;
+  background-color: #FFFFFF;
+}
+
+.pdf-page-surface[data-reading-tone="sepia"] {
+  background-color: #F2ECE0;
+}
+
+.pdf-page-surface[data-reading-tone="night"] {
+  background-color: #1F1F1F;
+}
+
+.pdf-page-raster {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  background-color: #FFFFFF;
+  background-size: 100% 100%;
+  background-repeat: no-repeat;
+  transition: filter 160ms var(--ease);
+}
+
+.pdf-page-surface[data-reading-tone="sepia"] .pdf-page-raster {
+  filter: sepia(14%) brightness(0.94) contrast(0.98);
+}
+
+.pdf-page-surface[data-reading-tone="night"] .pdf-page-raster {
+  filter: invert(0.88) hue-rotate(180deg) brightness(0.96) contrast(0.95);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .pdf-page-raster {
+    transition: none;
+  }
 }
 
 .pdf-text-span::selection {
@@ -1054,6 +1087,25 @@ dialog.cmd-dialog::backdrop {
   min-height: var(--control-min); min-width: var(--control-min); justify-content: center;
 }
 .pdf-toolbar button:not(:disabled):hover { box-shadow: inset 0 0 0 1px var(--accent); }
+.pdf-tone-section {
+  display: grid;
+  gap: 6px;
+  padding: 8px;
+  border-radius: 10px;
+  border: 1px solid var(--border);
+  background: var(--bg-recessed);
+}
+.pdf-tone-group {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 4px;
+}
+.pdf-more .pdf-tone-group button {
+  width: 100%;
+  min-width: 0;
+  padding: 6px 4px;
+  font-size: 12px;
+}
 .pdf-reader :is(input, select):focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 1px; }
 .pdf-page-count { overflow-wrap: anywhere; }
 .pdf-zoom-select {
@@ -3319,9 +3371,9 @@ dialog.toc-sheet::backdrop, dialog.insight-sheet::backdrop { background: var(--s
   .rationale-verdict { grid-column: 2; text-align: left; }
 }
 
-/* Trên điện thoại, các thanh điều hướng chiếm chỗ riêng ngoài vùng cuộn. */
-.ash-shell:not([data-desktop]) {
-  --safe-head: max(env(safe-area-inset-top, 0px), 28px);
+/* Trên điện thoại và tablet Android edge-to-edge, luôn dành vùng an toàn cho thanh trạng thái và cử chỉ. */
+.ash-shell:is(:not([data-desktop]), [data-android-touch]) {
+  --safe-head: max(env(safe-area-inset-top, 0px), 32px);
   --safe-foot: max(var(--dock-inset), 20px);
   padding-inline: env(safe-area-inset-left, 0px) env(safe-area-inset-right, 0px);
 }
@@ -3330,6 +3382,22 @@ dialog.toc-sheet::backdrop, dialog.insight-sheet::backdrop { background: var(--s
   flex: none;
 }
 .ash-shell:not([data-desktop]) .floating-pill { margin-bottom: var(--safe-foot); }
+.ash-shell[data-desktop][data-android-touch] {
+  grid-template-rows: calc(48px + var(--safe-head)) minmax(0, 1fr) var(--safe-foot);
+}
+.ash-shell[data-desktop][data-android-touch] .top-crumb {
+  height: auto;
+  min-height: calc(48px + var(--safe-head));
+  padding-top: var(--safe-head);
+}
+.ash-shell[data-desktop][data-android-touch] .sidebar {
+  padding-top: calc(var(--safe-head) + 12px);
+  padding-bottom: calc(var(--safe-foot) + 12px);
+}
+.ash-shell[data-desktop][data-android-touch] .main-stage {
+  padding-bottom: 0;
+  scroll-padding-bottom: 12px;
+}
 .ash-shell[data-study-focus] .main-stage {
   padding-block: var(--safe-head) var(--safe-foot);
   scroll-padding-block: 8px;

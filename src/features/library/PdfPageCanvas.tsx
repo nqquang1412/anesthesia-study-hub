@@ -10,6 +10,7 @@ import {
   type PdfPageTextLayout,
 } from '../../lib/tauriApi';
 import { normalizeSelectionRects } from './selectionRects';
+import type { PdfReadingTone } from './pdfReadingTone';
 import { extractSpacedTextFromRange, groupSpansIntoTextLines } from './textLayerLines';
 
 export type HighlightColorKey = 'amber' | 'teal' | 'emerald' | 'cobalt' | 'rose';
@@ -53,6 +54,7 @@ export interface PdfPageCanvasProps {
   onRasterSettled?: () => void;
   displayWidthPx?: number;
   displayHeightPx?: number;
+  readingTone?: PdfReadingTone;
   highlights: readonly LibraryHighlight[];
   activeHighlightId?: string | null;
   searchRects?: readonly NormalizedRect[];
@@ -158,6 +160,7 @@ export function PdfPageCanvas({
   onRasterSettled,
   displayWidthPx,
   displayHeightPx,
+  readingTone = 'original',
   highlights,
   activeHighlightId = null,
   searchRects = [],
@@ -418,13 +421,12 @@ export function PdfPageCanvas({
     onPageTap?.(pageIndex);
   };
 
-  const underlayStyle = useMemo<React.CSSProperties>(() => {
+  const rasterUnderlayStyle = useMemo<React.CSSProperties | undefined>(() => {
     if (!hasCommittedPage || !committedUnderlay || committedUnderlay.isQuadMode) {
-      return { backgroundColor: '#FFFFFF' };
+      return undefined;
     }
     const underlayUrl = buildPdfTileUrl(bookId, pageIndex, committedUnderlay.scalePermille);
     return {
-      backgroundColor: '#FFFFFF',
       backgroundImage: `url("${underlayUrl}")`,
       backgroundSize: '100% 100%',
       backgroundRepeat: 'no-repeat',
@@ -436,14 +438,12 @@ export function PdfPageCanvas({
       ? {
           width: `${displayWidthPx}px`,
           height: `${displayHeightPx}px`,
-          ...underlayStyle,
         }
       : {
           width: `${Math.round((scalePermille / 1000) * 100)}%`,
           maxWidth: `${Math.round((scalePermille / 1000) * 920)}px`,
           minWidth: '260px',
           aspectRatio: `${widthPt} / ${heightPt}`,
-          ...underlayStyle,
         };
 
   return (
@@ -451,6 +451,7 @@ export function PdfPageCanvas({
       ref={pageSurfaceRef}
       data-page-canvas={pageIndex}
       data-quad-mode={isQuadMode ? 'true' : 'false'}
+      data-reading-tone={readingTone}
       onPointerDown={(e) => {
         lastPointerTypeRef.current = e.pointerType;
         if (e.pointerType === 'mouse') {
@@ -500,43 +501,45 @@ export function PdfPageCanvas({
         borderColor: 'var(--border-strong)',
       }}
     >
-      {!showRaster ? null : isQuadMode ? (
-        <div
-          data-quad-grid="true"
-          className="pointer-events-none grid h-full w-full grid-cols-2 grid-rows-2 gap-0 select-none"
-        >
-          {QUAD_TILES.map((tile) => {
-            const tileId = `${tile.row}_${tile.col}`;
-            return (
-              <img
-                key={`${renderKey}:${tileId}`}
-                src={buildPdfTileUrl(bookId, pageIndex, effectiveRenderScale, tile)}
-                alt={`Trang ${pageIndex + 1} góc ${tile.row}-${tile.col}`}
-                draggable={false}
-                onLoad={() => markTileDone(tileId)}
-                onError={() => {
-                  markTileDone(tileId);
-                  onErrorRef.current?.(`Không thể nạp mảnh trang ${pageIndex + 1} (${tileId})`);
-                }}
-                className="block h-full w-full select-none object-fill"
-              />
-            );
-          })}
-        </div>
-      ) : (
-        <img
-          key={renderKey}
-          src={buildPdfTileUrl(bookId, pageIndex, effectiveRenderScale)}
-          alt={`Trang PDF ${pageIndex + 1}`}
-          draggable={false}
-          onLoad={() => markTileDone('full')}
-          onError={() => {
-            markTileDone('full');
-            onErrorRef.current?.(`Không thể nạp ảnh trang ${pageIndex + 1}`);
-          }}
-          className="pointer-events-none block h-full w-full select-none"
-        />
-      )}
+      <div className="pdf-page-raster" style={rasterUnderlayStyle}>
+        {!showRaster ? null : isQuadMode ? (
+          <div
+            data-quad-grid="true"
+            className="pointer-events-none grid h-full w-full grid-cols-2 grid-rows-2 gap-0 select-none"
+          >
+            {QUAD_TILES.map((tile) => {
+              const tileId = `${tile.row}_${tile.col}`;
+              return (
+                <img
+                  key={`${renderKey}:${tileId}`}
+                  src={buildPdfTileUrl(bookId, pageIndex, effectiveRenderScale, tile)}
+                  alt={`Trang ${pageIndex + 1} góc ${tile.row}-${tile.col}`}
+                  draggable={false}
+                  onLoad={() => markTileDone(tileId)}
+                  onError={() => {
+                    markTileDone(tileId);
+                    onErrorRef.current?.(`Không thể nạp mảnh trang ${pageIndex + 1} (${tileId})`);
+                  }}
+                  className="block h-full w-full select-none object-fill"
+                />
+              );
+            })}
+          </div>
+        ) : (
+          <img
+            key={renderKey}
+            src={buildPdfTileUrl(bookId, pageIndex, effectiveRenderScale)}
+            alt={`Trang PDF ${pageIndex + 1}`}
+            draggable={false}
+            onLoad={() => markTileDone('full')}
+            onError={() => {
+              markTileDone('full');
+              onErrorRef.current?.(`Không thể nạp ảnh trang ${pageIndex + 1}`);
+            }}
+            className="pointer-events-none block h-full w-full select-none"
+          />
+        )}
+      </div>
 
       {/* Search hit rectangles */}
       {searchRects.length > 0 && (

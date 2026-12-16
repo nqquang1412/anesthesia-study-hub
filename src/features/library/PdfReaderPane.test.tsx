@@ -2218,4 +2218,103 @@ describe('LibraryView resilience & mobile targets', () => {
       }),
     );
   });
+
+  it('tự chọn Đêm dịu / Giấy dịu theo giao diện tối, xoay vòng qua nút nhanh và giữ lớp highlight ngoài raster', async () => {
+    try {
+      localStorage.removeItem('ash-pdf-reading-tone');
+      document.documentElement.setAttribute('data-theme', 'dark');
+      document.documentElement.setAttribute('data-surface-mode', 'uniform');
+      mockedApi.libraryListHighlights.mockResolvedValueOnce([
+        {
+          id: 'hl-night-1',
+          bookId: TEST_BOOK.id,
+          pageIndex: 0,
+          rects: [{ x: 0.1, y: 0.2, w: 0.2, h: 0.03 }],
+          colorKey: 'amber',
+          quotedText: 'Propofol',
+          noteText: '',
+          termTags: [],
+          createdMs: 1000,
+          updatedMs: 1000,
+        },
+      ]);
+
+      await act(async () => {
+        root!.render(<PdfReaderPane book={TEST_BOOK} jumpToPage={0} />);
+      });
+
+      const reader = container!.querySelector<HTMLElement>('.pdf-reader')!;
+      const surface = container!.querySelector<HTMLElement>('[data-page-canvas="0"]')!;
+      const rasterLayer = surface.querySelector<HTMLElement>('.pdf-page-raster')!;
+      const highlightRect = surface.querySelector<HTMLElement>('[data-highlight-rect="hl-night-1"]')!;
+      expect(reader.dataset.readingTone).toBe('night');
+      expect(surface.dataset.readingTone).toBe('night');
+      expect(rasterLayer.querySelector('img')).not.toBeNull();
+      expect(rasterLayer.contains(highlightRect)).toBe(false);
+
+      const toggleBtn = container!.querySelector<HTMLButtonElement>('[data-testid="pdf-tone-toggle"]')!;
+      expect(toggleBtn.textContent).toContain('Đêm dịu');
+
+      // Xoay vòng: night -> original -> sepia -> night
+      await act(async () => { toggleBtn.click(); });
+      expect(surface.dataset.readingTone).toBe('original');
+      expect(localStorage.getItem('ash-pdf-reading-tone')).toBe('original');
+
+      await act(async () => { toggleBtn.click(); });
+      expect(surface.dataset.readingTone).toBe('sepia');
+      expect(localStorage.getItem('ash-pdf-reading-tone')).toBe('sepia');
+
+      await act(async () => { toggleBtn.click(); });
+      expect(surface.dataset.readingTone).toBe('night');
+      expect(localStorage.getItem('ash-pdf-reading-tone')).toBe('night');
+
+      // Kiểm tra chế độ mặc định hybrid khi xóa ghi đè thủ công
+      localStorage.removeItem('ash-pdf-reading-tone');
+      await act(async () => {
+        root!.render(null);
+      });
+      document.documentElement.setAttribute('data-surface-mode', 'hybrid');
+      await act(async () => {
+        root!.render(<PdfReaderPane book={TEST_BOOK} jumpToPage={0} />);
+      });
+      expect(container!.querySelector<HTMLElement>('[data-page-canvas="0"]')!.dataset.readingTone).toBe('sepia');
+
+      // Kiểm tra đồng bộ trong hộp thoại Công cụ PDF ở chế độ chỉ đọc (evidenceRef)
+      const trigger = container!.querySelector<HTMLButtonElement>('[aria-label="Thêm công cụ PDF"]')!;
+      await act(async () => { trigger.click(); });
+      const toneGroup = container!.querySelector('[aria-label="Chọn nền trang PDF"]')!;
+      expect(toneGroup).not.toBeNull();
+      await act(async () => {
+        toneGroup.querySelector<HTMLButtonElement>('[data-pdf-tone="original"]')!.click();
+      });
+      expect(container!.querySelector<HTMLElement>('[data-page-canvas="0"]')!.dataset.readingTone).toBe('original');
+      expect(localStorage.getItem('ash-pdf-reading-tone')).toBe('original');
+
+      // Kiểm tra hộp thoại Công cụ PDF cũng cho chọn nền trong chế độ evidenceRef (readOnly)
+      localStorage.removeItem('ash-pdf-reading-tone');
+      await act(async () => {
+        root!.render(null);
+      });
+      await act(async () => {
+        root!.render(
+          <PdfReaderPane compact evidenceRef={{ current: null }} book={TEST_BOOK} jumpToPage={0} />,
+        );
+      });
+      expect(container!.querySelector<HTMLElement>('[data-page-canvas="0"]')!.dataset.readingTone).toBe('sepia');
+      await act(async () => {
+        container!.querySelector<HTMLButtonElement>('[aria-label="Thêm công cụ PDF"]')!.click();
+      });
+      await act(async () => {
+        container!.querySelector<HTMLButtonElement>('dialog.pdf-more [data-pdf-tone="night"]')!.click();
+      });
+      expect(container!.querySelector<HTMLElement>('[data-page-canvas="0"]')!.dataset.readingTone).toBe('night');
+      await act(async () => {
+        root!.render(null);
+      });
+    } finally {
+      localStorage.removeItem('ash-pdf-reading-tone');
+      document.documentElement.removeAttribute('data-theme');
+      document.documentElement.removeAttribute('data-surface-mode');
+    }
+  });
 });

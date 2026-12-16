@@ -24,6 +24,15 @@ import {
 } from './PdfQuickHighlightPill';
 import { ImageCreator } from '../studio/ImageEditor';
 import { PdfReaderToolbar } from './PdfReaderToolbar';
+import {
+  getDefaultPdfReadingTone,
+  isPdfReadingTone,
+  PDF_READING_TONE_EVENT,
+  readSavedPdfReadingTone,
+  resolveEffectivePdfReadingTone,
+  savePdfReadingTone,
+  type PdfReadingTone,
+} from './pdfReadingTone';
 import { PdfSearchBar } from './PdfSearchBar';
 import { usePdfAnnotations } from './usePdfAnnotations';
 import { usePdfBookSearch } from './usePdfBookSearch';
@@ -146,6 +155,43 @@ export function PdfReaderPane({
   const selectedHighlightIdRef = useRef<string | null>(selectedHighlightId);
   selectedHighlightIdRef.current = selectedHighlightId;
   const [paneError, setPaneError] = useState<string | null>(null);
+  const [savedReadingTone, setSavedReadingTone] = useState<PdfReadingTone | null>(
+    readSavedPdfReadingTone,
+  );
+  const [defaultReadingTone, setDefaultReadingTone] = useState<PdfReadingTone>(
+    getDefaultPdfReadingTone,
+  );
+  const readingTone = resolveEffectivePdfReadingTone(savedReadingTone, defaultReadingTone);
+
+  useEffect(() => {
+    const syncDefaults = () => {
+      setDefaultReadingTone(getDefaultPdfReadingTone());
+    };
+    const onToneChange = (event: Event) => {
+      const detail = (event as CustomEvent<unknown>).detail;
+      if (isPdfReadingTone(detail)) {
+        setSavedReadingTone(detail);
+      }
+    };
+    const observer =
+      typeof MutationObserver === 'function' ? new MutationObserver(syncDefaults) : null;
+    if (observer && typeof document !== 'undefined') {
+      observer.observe(document.documentElement, {
+        attributes: true,
+        attributeFilter: ['data-theme', 'data-surface-mode'],
+      });
+    }
+    window.addEventListener(PDF_READING_TONE_EVENT, onToneChange);
+    return () => {
+      observer?.disconnect();
+      window.removeEventListener(PDF_READING_TONE_EVENT, onToneChange);
+    };
+  }, []);
+
+  const handleChangeReadingTone = useCallback((next: PdfReadingTone) => {
+    setSavedReadingTone(next);
+    savePdfReadingTone(next);
+  }, []);
 
   const setComposingState = useCallback((next: boolean) => {
     composingRef.current = next;
@@ -430,6 +476,7 @@ export function PdfReaderPane({
       aria-label={`Trình đọc PDF: ${book.title}`}
       data-evidence={useEvidenceToolbar || undefined}
       data-scale-permille={viewport.scalePermille}
+      data-reading-tone={readingTone}
       className="pdf-reader relative flex h-full min-h-0 min-w-0 flex-col overflow-hidden rounded-xl border"
       style={{
         backgroundColor: 'var(--bg-card)',
@@ -444,6 +491,8 @@ export function PdfReaderPane({
         extraAction={extraAction}
         imageAction={!useEvidenceToolbar && !effectiveReadOnly && <ImageCreator book={book} page={viewport.visiblePage} />}
         navBackStack={viewport.navBackStack}
+        readingTone={readingTone}
+        onChangeReadingTone={handleChangeReadingTone}
         visiblePage={viewport.visiblePage}
         pageCount={viewport.pageCount}
         pageJumpInput={viewport.pageJumpInput}
@@ -585,6 +634,7 @@ export function PdfReaderPane({
                 onRasterSettled={idx === viewport.visiblePage ? releaseNeighbours : undefined}
                 displayWidthPx={slot.widthPx}
                 displayHeightPx={slot.heightPx}
+                readingTone={readingTone}
                 highlights={pageHighlights}
                 activeHighlightId={selectedHighlightId}
                 searchRects={pageSearchInfo?.rects}

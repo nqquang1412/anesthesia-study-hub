@@ -3,11 +3,14 @@ import { usePaneWidth } from '../../app/layout';
 import { useModal } from '../../app/useModal';
 import {
   ArrowLeft,
+  BookOpen,
   Ellipsis,
   Bookmark,
   ChevronLeft,
   ChevronRight,
+  Moon,
   Search,
+  Sun,
   Undo2,
   X,
   ZoomIn,
@@ -16,6 +19,7 @@ import {
 import type { FormEvent, KeyboardEvent as ReactKeyboardEvent, MutableRefObject, ReactNode, Ref } from 'react';
 import type { LibraryBookmark, PdfPageMetrics } from '../../lib/tauriApi';
 import { QUAD_TILE_THRESHOLD_PERMILLE } from './PdfPageCanvas';
+import { nextPdfReadingTone, PDF_READING_TONE_OPTIONS, type PdfReadingTone } from './pdfReadingTone';
 
 export const ZOOM_PRESETS = [1000, 1500, 2000] as const;
 export const MIN_SCALE_PERMILLE = 500;
@@ -48,6 +52,8 @@ export interface PdfReaderToolbarProps {
   imageAction?: ReactNode;
   readOnly?: boolean;
   navBackStack: NavHistoryEntry[];
+  readingTone: PdfReadingTone;
+  onChangeReadingTone: (tone: PdfReadingTone) => void;
   visiblePage: number;
   pageCount: number;
   pageJumpInput: string;
@@ -86,6 +92,8 @@ export function PdfReaderToolbar({
   imageAction,
   readOnly = false,
   navBackStack,
+  readingTone,
+  onChangeReadingTone,
   visiblePage,
   pageCount,
   pageJumpInput,
@@ -122,8 +130,12 @@ export function PdfReaderToolbar({
   const toolbar = useRef<HTMLDivElement>(null);
   const width = usePaneWidth(toolbar, true);
   // Tính cả nút lịch sử xuất hiện sau khi tìm kiếm hoặc theo liên kết.
-  const small = width > 0 && width < (toolbarLeftSlot ? 594 : 490);
+  const small = width > 0 && width < (toolbarLeftSlot ? 632 : 528);
   const historyInMenu = readOnly || small || (width > 0 && width < (toolbarLeftSlot ? 660 : 550));
+  const activeToneOption =
+    PDF_READING_TONE_OPTIONS.find((option) => option.value === readingTone) ??
+    PDF_READING_TONE_OPTIONS[0];
+  const ToneIcon = readingTone === 'night' ? Moon : readingTone === 'sepia' ? BookOpen : Sun;
   const back = navBackStack.length > 0 && (
     <button
       type="button"
@@ -250,6 +262,28 @@ export function PdfReaderToolbar({
     </div>
 
   );
+  const toneToggle = (
+    <button
+      type="button"
+      data-testid="pdf-tone-toggle"
+      data-reading-tone={readingTone}
+      onClick={() => {
+        setMore(false);
+        onChangeReadingTone(nextPdfReadingTone(readingTone));
+      }}
+      aria-label={`Nền trang PDF: ${activeToneOption.label}. Bấm để chuyển`}
+      title={`${activeToneOption.label}: ${activeToneOption.hint}`}
+      className="inline-flex min-h-12 min-w-12 items-center justify-center gap-1.5 rounded-lg border px-2.5 text-xs font-medium md:min-h-9 md:min-w-0"
+      style={{
+        backgroundColor: readingTone === 'original' ? 'var(--bg-card)' : 'var(--accent-soft)',
+        borderColor: readingTone === 'original' ? 'var(--border)' : 'var(--accent)',
+        color: readingTone === 'original' ? 'var(--text-secondary)' : 'var(--text-primary)',
+      }}
+    >
+      <ToneIcon size={14} aria-hidden="true" />
+      <span>{activeToneOption.shortLabel}</span>
+    </button>
+  );
   const search = (
     <button
       type="button"
@@ -364,6 +398,7 @@ export function PdfReaderToolbar({
               </button>
             </>
           ) : !small && zoom}
+          {!small && toneToggle}
           {!small && search}
           <button type="button" className="ghost-btn" onClick={() => setMore(true)}
             aria-haspopup="dialog" aria-expanded={more} aria-label="Thêm công cụ PDF" title="Thêm công cụ PDF">
@@ -390,6 +425,42 @@ export function PdfReaderToolbar({
             aria-label="Đóng công cụ PDF" onClick={() => setMore(false)}><X size={16} /></button>
         </div>
         {historyInMenu && back}
+        <div className="pdf-tone-section">
+          <span className="text-xs font-medium" style={{ color: 'var(--text-secondary)' }}>
+            Nền trang PDF
+          </span>
+          <div className="pdf-tone-group" role="group" aria-label="Chọn nền trang PDF">
+            {PDF_READING_TONE_OPTIONS.map((option) => {
+              const active = readingTone === option.value;
+              const OptionIcon =
+                option.value === 'night' ? Moon : option.value === 'sepia' ? BookOpen : Sun;
+              return (
+                <button
+                  key={option.value}
+                  type="button"
+                  data-pdf-tone={option.value}
+                  aria-pressed={active}
+                  onClick={() => {
+                    setMore(false);
+                    onChangeReadingTone(option.value);
+                  }}
+                  className="inline-flex min-h-12 items-center justify-center gap-1 rounded-lg border text-xs font-medium md:min-h-9"
+                  style={{
+                    backgroundColor: active ? 'var(--accent-soft)' : 'var(--bg-card)',
+                    borderColor: active ? 'var(--accent)' : 'var(--border)',
+                    color: active ? 'var(--text-primary)' : 'var(--text-secondary)',
+                  }}
+                >
+                  <OptionIcon size={13} aria-hidden="true" />
+                  <span>{option.shortLabel}</span>
+                </button>
+              );
+            })}
+          </div>
+          <span className="text-[11px]" style={{ color: 'var(--text-muted)' }}>
+            Chọn Gốc khi xem hình giải phẫu, siêu âm hoặc đồ thị cần màu thật.
+          </span>
+        </div>
         {readOnly && <button type="button" className="secondary-btn" onClick={() => {
           setMore(false);
           onChangeScale(1000);
