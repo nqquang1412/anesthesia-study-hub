@@ -24,20 +24,20 @@ Closes #<ISSUE_ID>
 - [ ] **Zero-Secret & Ranh giới dữ liệu:** Không đọc/in/commit `.env.local`, `keystore.properties`, `*.jks`, token OAuth hay chạm dữ liệu thật trong `data/`.
 - [ ] **Windows Portable & Android Parity:** Bảo toàn `<project-root>/data/`, `<filesDir>/ash_data/`, cấu hình an toàn Android (`allowBackup="false"`, `extractNativeLibs="false"`, `16 KiB`), và không đổi version tùy tiện.
 
-## Duyệt thay đổi & Review Chéo Mô Hình
+## Duyệt thay đổi & Đánh giá Độc lập
 
 - SHA của HEAD đã kiểm tra (40 ký tự):
 - Cách hoàn tác:
-- Reviewer Độc lập (khác mô hình với tác giả) & Biên lai xác thực:
+- Thanh tra Độc lập (`ash-reviewer`, `read-only`) & Thông tin Xác thực:
   - `Reviewer Model`:
-  - `Codex Session ID` *(nếu dùng gpt-6.1-sol)*:
-  - `OpenAI Response ID` *(nếu dùng gpt-6.1-sol)*:
+  - `Chế độ review` *(chéo họ mô hình trên Antigravity / subagent độc lập cùng họ)*:
+  - `Conversation / Subagent ID` *(nếu có)*:
   - Kết luận (`APPROVE` / `REQUEST_CHANGES`) & liên kết nhận xét:
 - Các kiểm tra chưa chạy và rủi ro còn lại:
 
 Không tự review code mình viết. Khi HEAD thay đổi, kiểm tra và review lại. Chỉ ghi nhận phê duyệt trên đúng SHA hiện tại.
 
 ## Quyết định gộp trên Dots
-- **Thông thường:** Tổng Quản (`jimmyngo1412-sv`) được gộp sau khi có Cổng 1 hợp lệ, không chạm Cổng 2, CI xanh trên `HEAD`, và Biên bản Review Chéo Mô Hình kết luận `APPROVE` đúng SHA cuối.
+- **Thông thường:** Tổng Quản (`jimmyngo1412-sv`) được gộp sau khi có Cổng 1 hợp lệ, không chạm Cổng 2, CI xanh trên `HEAD`, và Biên bản Đánh giá Độc lập kết luận `APPROVE` đúng SHA cuối.
 - **[Trường hợp cần PO (`Cổng 2`)](https://github.com/nqquanggmhs-boop/anesthesia-study-hub/blob/main/README.md#quy-trình-dots):** ghi lý do và liên kết chấp thuận của `nqquanggmhs-boop` trước khi thực hiện/gộp; nếu không áp dụng, ghi `N/A`.
   - <!-- Ghi rõ phạm vi và quyết định, không tự đánh dấu đã duyệt. -->

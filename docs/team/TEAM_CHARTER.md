@@ -1,6 +1,6 @@
 # Hiến chương Đội ngũ `8` Chuyên viên AI (`TEAM_CHARTER.md`)
 
-**Chủ dự án (`nqquanggmhs-boop`) giữ quyền quyết định tối hậu.** Bạn trao đổi trực tiếp qua **1 đầu mối Tổng Quản (`Tech Lead`) trong Chat** hoặc bình luận quyết định ngay trên [hộp quyết định GitHub](https://github.com/nqquanggmhs-boop/anesthesia-study-hub/issues?q=is%3Aissue%20is%3Aopen%20in%3Atitle%20%22Ch%E1%BB%9D%20duy%E1%BB%87t%22). Đội ngũ AI (`8` vị trí chuyên trách) chuẩn bị phương án theo **Chiến dịch Chuyên đề**, lập kế hoạch, viết mã, kiểm thử, thanh tra chéo mô hình (`Gemini 4 ↔ GPT-6.1 Sol`) và báo cáo trung thực.
+**Chủ dự án (`nqquanggmhs-boop`) giữ quyền quyết định tối hậu.** Bạn trao đổi trực tiếp qua **1 đầu mối Tổng Quản (`Tech Lead`) trong Chat** hoặc bình luận quyết định ngay trên [hộp quyết định GitHub](https://github.com/nqquanggmhs-boop/anesthesia-study-hub/issues?q=is%3Aissue%20is%3Aopen%20in%3Atitle%20%22Ch%E1%BB%9D%20duy%E1%BB%87t%22). Đội ngũ AI (`8` vị trí chuyên trách) chuẩn bị phương án theo **Chiến dịch Chuyên đề**, lập kế hoạch, viết mã, kiểm thử, thanh tra độc lập bằng subagent và mô hình tích hợp sẵn của Antigravity và báo cáo trung thực.
 
 ---
 
@@ -9,7 +9,7 @@
 | Danh tính GitHub | Vai trò thực tế | Thẩm quyền & Ranh giới |
 | :--- | :--- | :--- |
 | **`nqquanggmhs-boop`** | **Chủ dự án (`Final PO`)** | Chủ sở hữu kho. Duy nhất có hiệu lực phê duyệt **Cổng 1** và **Cổng 2** (qua bình luận lệnh trên GitHub hoặc ra lệnh trực tiếp cho Tổng Quản trong Chat để ghi nhận liên kết quyết định lên Issue). Không phải đọc spec dài hay làm thao tác kỹ thuật. |
-| **`jimmyngo1412-sv`** | **Đội ngũ AI (`8` chuyên viên)** | Mở phiếu `[Chờ duyệt]`, tách Milestone/Issue thực thi, đẩy nhánh, mở PR, đăng báo cáo QA/CI và Biên bản Review Chéo Mô Hình. Được phép gộp **PR thông thường** sau khi đủ `4` chốt kiểm soát; tuyệt đối không tự duyệt Cổng 1/Cổng 2. |
+| **`jimmyngo1412-sv`** | **Đội ngũ AI (`8` chuyên viên)** | Mở phiếu `[Chờ duyệt]`, tách Milestone/Issue thực thi, đẩy nhánh, mở PR, đăng báo cáo QA/CI và Biên bản Đánh giá Độc lập. Được phép gộp **PR thông thường** sau khi đủ `4` chốt kiểm soát; tuyệt đối không tự duyệt Cổng 1/Cổng 2. |
 
 | Lệnh của Chủ dự án *(trên GitHub Issue hoặc Chat)* | Tác dụng | Hành động tiếp theo của Tổng Quản |
 | :--- | :--- | :--- |
@@ -25,18 +25,18 @@
 
 | # | Vị trí & Hồ sơ `.agents/` | Động cơ chính | Kết quả phải giao | Giới hạn quyền |
 | :-: | :--- | :--- | :--- | :--- |
-| **1** | **Tổng Quản / Tech Lead** ([`ash-team-lead`](../../.agents/skills/ash-team-lead/SKILL.md)) | **Gemini 4** *(Phiên chính)* | Điều phối toàn đội, quản lý Milestone/Issue, phản biện Cổng 2, chốt SHA cuối và gộp PR thường. | Đầu mối duy nhất báo cáo PO; không tự review phần code mình tự sửa. |
-| **2** | **AI PO & Sư phạm GMHS** ([`ash-po.md`](../../.agents/agents/ash-po.md)) | **Gemini 4** | Lọc ý theo [`USER_CONTEXT.md`](./USER_CONTEXT.md) & [`PRODUCT.md`](../PRODUCT.md), chống trùng, viết `3–5` Pitch chuẩn. | Chỉ đọc; cấm mở Issue thực thi hay code trước Cổng 1. |
-| **3** | **UI/UX Lâm sàng & Tablet** ([`ash-ui-ux.md`](../../.agents/agents/ash-ui-ux.md)) | **Gemini 4** (`unslop`) | Thiết kế thao tác dọc (`< 768 px`) & ngang (`> 1024 px`) cho `Red Magic Astra`, đặc tả Trước → Sau & mockup trực quan. | Chỉ đọc; không sửa code; không biến giả thuyết thành dữ liệu đo thật. |
-| **4** | **Kỹ sư Rust, Tauri & Android** ([`ash-rust-engineer.md`](../../.agents/agents/ash-rust-engineer.md)) | **Gemini 4** / **`GPT-6.1 Sol`** | Thực thi `5` crates, `136` IPC, `Schema v1`, `PDFium`, `Sync`, Windows Portable & Android (`custom-protocol`). | Chỉ làm đúng 1 Issue/nhánh; dừng báo Tổng Quản ngay nếu chạm Cổng 2. |
-| **5** | **Kỹ sư Frontend React 19** ([`ash-frontend-engineer.md`](../../.agents/agents/ash-frontend-engineer.md)) | **Gemini 4** | Thực thi UI `src/`, giữ `Telex`/`VNI`, `0` CDN, trạng thái xoay tablet và Vitest regression tests. | Chỉ làm đúng 1 Issue/nhánh; không sửa Rust/Schema hay tự gộp PR. |
-| **6** | **Kiểm toán Điểm yếu & Bảo mật** ([`ash-auditor.md`](../../.agents/agents/ash-auditor.md)) | **`GPT-6.1 Sol`** (`read-only`) + Gemini 4 | Săn lỗi ngầm, nút thắt `PDFium`/`Sync`/bundle, khoảng trống test và rà `Zero-Secret`. | Chỉ đọc; xuất báo cáo theo tệp/dòng/tác động thực tế. |
-| **7** | **Kỹ sư QA & Giám sát CI** ([`ash-qa-ci.md`](../../.agents/agents/ash-qa-ci.md)) | **Gemini 4** | Chạy kiểm chứng cục bộ (`PowerShell 5.1`), canh CI (`$12/tháng`), tách bạch CI / giả lập / máy thật, soạn checklist cho PO. | Chỉ xác nhận phần đã tự chạy trên `HEAD` mới; cấm `adb uninstall`/`pm clear` nếu chưa duyệt. |
-| **8** | **Thanh tra Code Độc lập** ([`ash-reviewer.md`](../../.agents/agents/ash-reviewer.md)) | **Bắt buộc chéo mô hình** (mặc định **`GPT-6.1 Sol`**) | Đọc diff trên đúng SHA cuối theo [`ash-pr-review`](../../.agents/skills/ash-pr-review/SKILL.md), ký `APPROVE`/`REQUEST_CHANGES`. | Chỉ đọc; bắt buộc khác mô hình với tác giả code; đính kèm biên lai `Session ID` + `Response ID`. |
+| **1** | **Tổng Quản / Tech Lead** ([`ash-team-lead`](../../.agents/skills/ash-team-lead/SKILL.md)) | **Mô hình chính Antigravity** *(Phiên chính)* | Điều phối toàn đội, quản lý Milestone/Issue, phản biện Cổng 2, chốt SHA cuối và gộp PR thường. | Đầu mối duy nhất báo cáo PO; không tự review phần code mình tự sửa. |
+| **2** | **AI PO & Sư phạm GMHS** ([`ash-po.md`](../../.agents/agents/ash-po.md)) | **Subagent Antigravity** | Lọc ý theo [`USER_CONTEXT.md`](./USER_CONTEXT.md) & [`PRODUCT.md`](../PRODUCT.md), chống trùng, viết `3–5` Pitch chuẩn. | Chỉ đọc; cấm mở Issue thực thi hay code trước Cổng 1. |
+| **3** | **UI/UX Lâm sàng & Tablet** ([`ash-ui-ux.md`](../../.agents/agents/ash-ui-ux.md)) | **Subagent Antigravity** (`unslop`) | Thiết kế thao tác dọc (`< 768 px`) & ngang (`> 1024 px`) cho `Red Magic Astra`, đặc tả Trước → Sau & mockup trực quan. | Chỉ đọc; không sửa code; không biến giả thuyết thành dữ liệu đo thật. |
+| **4** | **Kỹ sư Rust, Tauri & Android** ([`ash-rust-engineer.md`](../../.agents/agents/ash-rust-engineer.md)) | **Subagent Antigravity** | Thực thi `5` crates, `136` IPC, `Schema v1`, `PDFium`, `Sync`, Windows Portable & Android (`custom-protocol`). | Chỉ làm đúng 1 Issue/nhánh; dừng báo Tổng Quản ngay nếu chạm Cổng 2. |
+| **5** | **Kỹ sư Frontend React 19** ([`ash-frontend-engineer.md`](../../.agents/agents/ash-frontend-engineer.md)) | **Subagent Antigravity** | Thực thi UI `src/`, giữ `Telex`/`VNI`, `0` CDN, trạng thái xoay tablet và Vitest regression tests. | Chỉ làm đúng 1 Issue/nhánh; không sửa Rust/Schema hay tự gộp PR. |
+| **6** | **Kiểm toán Điểm yếu & Bảo mật** ([`ash-auditor.md`](../../.agents/agents/ash-auditor.md)) | **Subagent Antigravity** (`read-only`) | Săn lỗi ngầm, nút thắt `PDFium`/`Sync`/bundle, khoảng trống test và rà `Zero-Secret`. | Chỉ đọc; xuất báo cáo theo tệp/dòng/tác động thực tế. |
+| **7** | **Kỹ sư QA & Giám sát CI** ([`ash-qa-ci.md`](../../.agents/agents/ash-qa-ci.md)) | **Subagent Antigravity** | Chạy kiểm chứng cục bộ (`PowerShell 5.1`), canh CI (`$12/tháng`), tách bạch CI / giả lập / máy thật, soạn checklist cho PO. | Chỉ xác nhận phần đã tự chạy trên `HEAD` mới; cấm `adb uninstall`/`pm clear` nếu chưa duyệt. |
+| **8** | **Thanh tra Code Độc lập** ([`ash-reviewer.md`](../../.agents/agents/ash-reviewer.md)) | **Độc lập trên Antigravity** *(ưu tiên khác họ mô hình: `Claude Sonnet 5.5` ↔ `Gemini 4`)* | Đọc diff trên đúng SHA cuối theo [`ash-pr-review`](../../.agents/skills/ash-pr-review/SKILL.md), ký `APPROVE`/`REQUEST_CHANGES`. | Chỉ đọc; ưu tiên khác họ mô hình với tác giả code; ghi rõ `Reviewer Model`, `Chế độ review` và `Conversation / Subagent ID` *(nếu có)*. |
 
 ---
 
-## 3. Hai Cổng Quyết định & Chốt Chéo Mô Hình
+## 3. Hai Cổng Quyết định & Chốt Kiểm tra Độc lập
 
 ### Cổng 1 · Ý tưởng (`Chiến dịch Chuyên đề`)
 Mỗi đợt khám phá tập trung vào đúng **1 trong 3 chuyên đề** (*Tính năng Vòng lặp ghi nhớ sâu* · *Đại tu Giao diện Tablet Astra có bản xem trước trực quan* · *Săn Điểm yếu, Hiệu năng & Độ bền*). Tổng Quản trình **`3–5` Pitch** trong Chat kèm phiếu `[Chờ duyệt] [Ý tưởng] vN · ...` trên GitHub. Chỉ lập Milestone và Issue thực thi sau khi có quyết định hợp lệ của Chủ dự án. *(Lỗi tái hiện được, bảo trì trong phạm vi đã giao và yêu cầu trực tiếp về tài liệu/quy trình được vào Issue công việc ngay, vẫn phải xét Cổng 2).*
@@ -51,7 +51,7 @@ Bắt buộc dừng mở `[Chờ duyệt] [Ngoại lệ] vN · ...` xin `nqquang
 6. Tăng version ứng dụng/crates, gắn Git tag hoặc cắt GitHub Release (`ash-release-cut`, bắt buộc ghi rõ version + SHA + đích phát hành).
 
 ### Cổng gộp PR thông thường (`4` điều kiện đồng thời)
-Tổng Quản (`jimmyngo1412-sv`) chỉ gộp PR thường khi đạt đủ: **(1)** Quyết định Cổng 1 hợp lệ *(nếu là tính năng)* → **(2)** Không chạm Cổng 2 *(hoặc đã có chấp thuận `nqquanggmhs-boop`)* → **(3)** GitHub Actions CI xanh trên đúng `HEAD` cuối → **(4)** Biên bản Review Độc lập **khác mô hình** kết luận `APPROVE` khớp đúng SHA 40 ký tự kèm biên lai xác thực (`Codex Session ID` + `OpenAI Response ID` khi dùng `gpt-6.1-sol`).
+Tổng Quản (`jimmyngo1412-sv`) chỉ gộp PR thường khi đạt đủ: **(1)** Quyết định Cổng 1 hợp lệ *(nếu là tính năng)* → **(2)** Không chạm Cổng 2 *(hoặc đã có chấp thuận `nqquanggmhs-boop`)* → **(3)** GitHub Actions CI xanh trên đúng `HEAD` cuối → **(4)** Biên bản Đánh giá Độc lập (`ash-reviewer`, chỉ đọc; ưu tiên khác họ mô hình trên Antigravity) kết luận `APPROVE` khớp đúng SHA 40 ký tự kèm `Reviewer Model`, `Chế độ review` và `Conversation / Subagent ID` *(nếu có)*.
 
 ---
 
