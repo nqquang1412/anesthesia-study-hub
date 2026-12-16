@@ -285,6 +285,14 @@ export function PdfReaderToolbar({
     </div>
 
   );
+  const fitModeAriaText =
+    fitMode === 'trim'
+      ? 'chế độ Khử lề 118%'
+      : fitMode === 'col-left'
+        ? 'chế độ Cột 1/2 (185%)'
+        : fitMode === 'col-right'
+          ? 'chế độ Cột 2/2 (185%)'
+          : `thu phóng ${Math.round(scalePermille / 10)}%`;
   const toneToggle = (
     <button
       type="button"
@@ -296,7 +304,7 @@ export function PdfReaderToolbar({
       }}
       aria-haspopup="dialog"
       aria-expanded={displayOpen}
-      aria-label={`Hiển thị trang PDF: ${activeToneOption.label}, thu phóng ${Math.round(scalePermille / 10)}%. Bấm để chọn nền và thu phóng`}
+      aria-label={`Hiển thị trang PDF: ${activeToneOption.label}, ${fitModeAriaText}. Bấm để chọn nền và thu phóng`}
       title={`Hiển thị (${activeToneOption.label})`}
       className="pdf-hud-pill inline-flex min-h-12 min-w-12 items-center justify-center gap-1.5 rounded-xl px-2.5 text-xs font-medium md:min-h-9 md:min-w-0"
       style={{

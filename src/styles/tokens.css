@@ -1342,12 +1342,12 @@ dialog.cmd-dialog::backdrop {
   padding: 66px 8px 78px;
 }
 .pdf-reader[data-immersive="true"][data-portrait-compact="true"] .ash-paper-surface {
-  padding: 62px 4px 76px;
+  padding: 62px 4px 84px;
 }
 .pdf-col-snap-bar {
   position: absolute;
   left: 50%;
-  bottom: 64px;
+  bottom: 76px;
   transform: translateX(-50%);
   z-index: 26;
   display: inline-flex;
@@ -1365,7 +1365,7 @@ dialog.cmd-dialog::backdrop {
 .pdf-scrubber-nav-back {
   position: absolute;
   left: 14px;
-  bottom: 64px;
+  bottom: 76px;
   z-index: 26;
   background: rgba(20, 24, 31, 0.88);
   -webkit-backdrop-filter: blur(12px) saturate(1.2);
@@ -1375,20 +1375,30 @@ dialog.cmd-dialog::backdrop {
   box-shadow: 0 8px 22px rgba(0, 0, 0, 0.36);
   transition: opacity 180ms var(--ease), transform 180ms var(--ease);
 }
+@media (max-width: 440px) {
+  .pdf-col-snap-bar {
+    left: auto;
+    right: 14px;
+    transform: none;
+  }
+}
 .pdf-col-snap-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
   border: 0;
   border-radius: 999px;
   background: transparent;
   color: #A9B2C0;
-  padding: 6px 12px;
-  font-size: 11.5px;
+  padding: 6px 14px;
+  font-size: 12px;
   font-weight: 600;
   white-space: nowrap;
   cursor: pointer;
 }
 .pdf-col-snap-btn[aria-pressed="true"] {
-  background: var(--accent);
-  color: #FFFDF9;
+  background: var(--btn-primary-bg);
+  color: var(--btn-primary-fg);
 }
 :where(:root:not(:has(> head > meta[name="color-scheme"][content="dark"]))) .pdf-col-snap-bar,
 :where(:root:not(:has(> head > meta[name="color-scheme"][content="dark"]))) .pdf-scrubber-nav-back {
@@ -1399,9 +1409,6 @@ dialog.cmd-dialog::backdrop {
 }
 :where(:root:not(:has(> head > meta[name="color-scheme"][content="dark"]))) .pdf-col-snap-btn {
   color: #4D453B;
-}
-:where(:root:not(:has(> head > meta[name="color-scheme"][content="dark"]))) .pdf-col-snap-btn[aria-pressed="true"] {
-  color: #FFFDF9;
 }
 .pdf-reader[data-immersive="true"] :is(.pdf-col-snap-bar, .pdf-scrubber-nav-back)[data-hud-hidden="true"] {
   opacity: 0;
@@ -3845,7 +3852,7 @@ dialog.cmd-dialog::backdrop {
   .ash-shell.is-collapsed .sb-row { width: var(--control-touch); }
   :is(.ash-shell, dialog) :is(button, select, summary,
     input:not([type=checkbox], [type=radio], [type=range], [type=file])
-  ):not(.pdf-link-hotspot, .term-link, .oc-mask, .rs-compact-ctl, .pdf-col-snap-btn) {
+  ):not(.pdf-link-hotspot, .term-link, .oc-mask) {
     min-height: var(--control-touch);
     min-width: var(--control-touch);
   }

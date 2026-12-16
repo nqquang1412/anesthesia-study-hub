@@ -3249,6 +3249,7 @@ describe('LibraryView resilience & mobile targets', () => {
 
       const toneBtn = container!.querySelector<HTMLButtonElement>('[data-testid="pdf-tone-toggle"]')!;
       expect(toneBtn.textContent).toContain('Khử lề');
+      expect(toneBtn.getAttribute('aria-label')).toContain('Khử lề');
 
       // Top HUD trên Portrait ẩn quickPeek & bookmark trực tiếp và dời vào menu •••
       expect(container!.querySelector('.pdf-hud-top [data-testid="pdf-quick-peek-btn"]')).toBeNull();
@@ -3303,6 +3304,7 @@ describe('LibraryView resilience & mobile targets', () => {
       });
       expect(reader.dataset.fitMode).toBe('col-left');
       expect(reader.dataset.scalePermille).toBe('1850');
+      expect(toneBtn.getAttribute('aria-label')).toContain('Cột 1/2');
       const colSnapBar = container!.querySelector<HTMLElement>('[data-testid="pdf-col-snap-bar"]')!;
       expect(colSnapBar).not.toBeNull();
       const colLeftBtn = container!.querySelector<HTMLButtonElement>('[data-testid="pdf-col-left-btn"]')!;
@@ -3339,6 +3341,7 @@ describe('LibraryView resilience & mobile targets', () => {
       expect(reader.dataset.fitMode).toBe('page');
       expect(reader.dataset.scalePermille).toBe('1000');
       expect(reader.dataset.portraitCompact).toBeUndefined();
+      expect(surface.scrollLeft).toBe(0);
 
       // Không lưu nhầm mức zoom thích ứng 1180/1850 xuống SQLite
       const zoomCalls = mockedApi.librarySaveReadingPosition.mock.calls.map((c) => c[3]);

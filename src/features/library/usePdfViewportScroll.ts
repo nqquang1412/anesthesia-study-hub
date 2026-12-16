@@ -293,7 +293,7 @@ export function usePdfViewportScroll({
       topPx += heightPx + PAGE_GAP_PX;
     }
     return { slots, totalHeightPx: topPx + 12 };
-  }, [pageCount, metricsByPage, fallbackDims, containerWidth, scalePermille]);
+  }, [pageCount, metricsByPage, fallbackDims, containerWidth, scalePermille, compact]);
 
   const requestScrollToPage = useCallback(
     (targetBookId: string, targetPage: number, offsetPermille = 0, totalPages?: number) => {
@@ -349,11 +349,11 @@ export function usePdfViewportScroll({
         0,
         Math.round(left + targetFractionX * slot.widthPx - container.clientWidth / 2),
       );
+    } else if (fitModeRef.current === 'page' && pendingScroll) {
+      container.scrollLeft = 0;
     } else if (anchor) {
       const left = (container.scrollWidth - slot.widthPx) / 2;
       container.scrollLeft = left + anchor.fractionX * slot.widthPx - anchor.x;
-    } else if (fitModeRef.current === 'page' && pendingScroll) {
-      container.scrollLeft = 0;
     }
     const offsetPx = Math.round((target.offsetPermille / 1000) * slot.heightPx);
     container.scrollTop = Math.max(0, slot.topPx - target.insetPx + offsetPx);

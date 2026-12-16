@@ -430,17 +430,18 @@
   flex-direction: column;
   gap: 10px;
 }
-.rs-reading .rs-node {
+.rs-reading article.rs-node {
   padding: 11px 14px;
+  margin-block: 0;
   background: var(--bg-raised);
   border-radius: var(--control-radius);
   border: 1px solid var(--border);
   border-left: 3px solid var(--terracotta);
 }
-.rs-reading .rs-node.rs-node-branch {
+.rs-reading article.rs-node.rs-node-branch {
   border-left-color: var(--warn);
 }
-.rs-reading .rs-node.rs-node-end {
+.rs-reading article.rs-node.rs-node-end {
   border-left-color: var(--ok);
 }
 .rs-step-head {
@@ -599,6 +600,12 @@
   border-radius: 10px;
   overflow: hidden;
   font-size: 0.8125rem;
+}
+.rs-reading .rs-rubric-table tr.rs-node {
+  padding: 0;
+  margin-block: 0;
+  background: var(--bg-card);
+  border-left: 0;
 }
 .rs-rubric-table th {
   text-align: left;
@@ -880,4 +887,37 @@
 .rs-root button.rs-primary:hover:not(:disabled) {
   background: var(--terracotta-ink);
   box-shadow: none;
+}
+
+@media (max-width: 767.98px), (any-pointer: coarse) {
+  .rs-root :is(button, select, input:not([type=checkbox], [type=radio], [type=range], [type=file])).rs-compact-ctl,
+  .rs-root button.rs-filter-chip,
+  .rs-root .rs-clear-filter-btn,
+  .rs-root select.rs-filter-select,
+  .rs-root .rs-view-seg button.rs-compact-ctl {
+    min-height: var(--control-touch);
+    min-width: var(--control-touch);
+  }
+  .rs-filter-chips {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    scrollbar-width: none;
+    padding-block: 2px;
+  }
+  .rs-root button.rs-filter-chip {
+    flex: 0 0 auto;
+    white-space: nowrap;
+    padding: 0 12px;
+  }
+  .rs-rubric-check {
+    min-height: var(--control-touch);
+    padding: 6px 4px;
+    align-items: center;
+    margin-bottom: 0;
+  }
+  .rs-rubric-check input {
+    width: 20px;
+    height: 20px;
+    margin-top: 0;
+  }
 }
