@@ -240,6 +240,7 @@ export function LibrarySidebar({
       const ok = await onDeleteBook(bookId);
       if (ok !== false) {
         setConfirmDeleteId(null);
+        setBookMenuOpen(false);
       }
     } catch {
       // Parent handler populates errorMessage when available
@@ -576,13 +577,15 @@ export function LibrarySidebar({
         >
           Chưa có sách PDF nào. Chọn “Nhập giáo trình PDF” để thêm sách.
         </div>
-      ) : onOpenBookshelf && selectedBook ? (
+      ) : onOpenBookshelf && selectedBook ? (() => {
+        const bookMenuExpanded = bookMenuOpen || confirmDeleteId === selectedBook.id;
+        return (
         <div
           data-library-book-card={selectedBook.id}
           onKeyDown={(e) => {
             if (
               e.key === 'Escape' &&
-              bookMenuOpen &&
+              bookMenuExpanded &&
               !composingRef.current &&
               !isComposing &&
               !e.nativeEvent.isComposing &&
@@ -590,6 +593,7 @@ export function LibrarySidebar({
             ) {
               e.preventDefault();
               setBookMenuOpen(false);
+              setConfirmDeleteId(null);
             }
           }}
           className="flex flex-col gap-1.5 rounded-xl border p-2"
@@ -636,13 +640,20 @@ export function LibrarySidebar({
                 data-testid="sidebar-book-more-btn"
                 aria-label="Tùy chọn sách"
                 aria-haspopup="menu"
-                aria-expanded={bookMenuOpen}
-                onClick={() => setBookMenuOpen((prev) => !prev)}
+                aria-expanded={bookMenuExpanded}
+                onClick={() => {
+                  if (bookMenuExpanded) {
+                    setBookMenuOpen(false);
+                    setConfirmDeleteId(null);
+                  } else {
+                    setBookMenuOpen(true);
+                  }
+                }}
                 className="inline-flex min-h-12 min-w-12 items-center justify-center rounded-lg border md:min-h-8 md:min-w-8"
                 style={{
-                  backgroundColor: bookMenuOpen ? 'var(--accent-soft)' : 'var(--bg-card)',
-                  borderColor: bookMenuOpen ? 'var(--accent)' : 'var(--border)',
-                  color: bookMenuOpen ? 'var(--accent)' : 'var(--text-secondary)',
+                  backgroundColor: bookMenuExpanded ? 'var(--accent-soft)' : 'var(--bg-card)',
+                  borderColor: bookMenuExpanded ? 'var(--accent)' : 'var(--border)',
+                  color: bookMenuExpanded ? 'var(--accent)' : 'var(--text-secondary)',
                 }}
               >
                 <MoreHorizontal size={15} aria-hidden="true" />
@@ -650,7 +661,7 @@ export function LibrarySidebar({
             </div>
           </div>
 
-          {(bookMenuOpen || confirmDeleteId === selectedBook.id) && (
+          {bookMenuExpanded && (
             <div
               role="menu"
               aria-label="Quản lý sách đang đọc"
@@ -676,6 +687,7 @@ export function LibrarySidebar({
                 <div className="flex flex-wrap items-center gap-1">
                   <button
                     type="button"
+                    role="menuitem"
                     disabled={isDeletingBook}
                     onClick={() => void handleConfirmDelete(selectedBook.id)}
                     className="inline-flex min-h-12 items-center gap-1 rounded-md border px-2 text-[11px] font-medium md:min-h-7"
@@ -689,6 +701,7 @@ export function LibrarySidebar({
                   </button>
                   <button
                     type="button"
+                    role="menuitem"
                     onClick={() => {
                       setConfirmDeleteId(null);
                       setBookMenuOpen(false);
@@ -725,7 +738,8 @@ export function LibrarySidebar({
             </div>
           )}
         </div>
-      ) : books.length > 1 && selectedBook && !bookshelfExpanded ? (
+        );
+      })() : books.length > 1 && selectedBook && !bookshelfExpanded ? (
         renderBookCard(selectedBook, true)
       ) : (
         <div className="flex flex-col gap-1.5">

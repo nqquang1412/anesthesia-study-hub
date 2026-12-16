@@ -2720,6 +2720,26 @@ describe('LibraryView resilience & mobile targets', () => {
       heroCard.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
     });
     expect(heroCard.querySelector('[role="menu"]')).toBeNull();
+    expect(heroMoreBtn.getAttribute('aria-expanded')).toBe('false');
+
+    // Khi đang ở bước Xác nhận xóa: aria-expanded giữ true, nút có role="menuitem", và Escape đóng được hoàn toàn
+    await act(async () => {
+      heroMoreBtn.click();
+    });
+    const deleteMenuBtn = heroCard.querySelector<HTMLButtonElement>(`button[aria-label*="Xóa sách ${heroBook.title}"]`)!;
+    await act(async () => {
+      deleteMenuBtn.click();
+    });
+    expect(heroMoreBtn.getAttribute('aria-expanded')).toBe('true');
+    const confirmDeleteBtn = Array.from(heroCard.querySelectorAll<HTMLButtonElement>('[role="menuitem"]')).find((btn) =>
+      btn.textContent?.includes('Xác nhận xóa'),
+    );
+    expect(confirmDeleteBtn).toBeDefined();
+    await act(async () => {
+      heroCard.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    });
+    expect(heroCard.querySelector('[role="menu"]')).toBeNull();
+    expect(heroMoreBtn.getAttribute('aria-expanded')).toBe('false');
   });
 
   it('chạm đúp cảm ứng chuyển zoom 100% ↔ 150% mà vẫn giữ nguyên trạng thái ẩn/hiện HUD trên Android', async () => {
@@ -2738,11 +2758,25 @@ describe('LibraryView resilience & mobile targets', () => {
       expect(reader.dataset.scalePermille).toBe('1000');
       expect(reader.dataset.hudHidden).toBeUndefined();
 
-      // Chạm đúp cảm ứng (2 chạm touch trong 180ms tại cùng điểm): zoom lên 150% và HUD giữ nguyên trạng thái hiển thị
+      const dispatchPointer = (type: string, pointerType: string, x: number, y: number) => {
+        const ev = new MouseEvent(type, { bubbles: true, cancelable: true, button: 0, clientX: x, clientY: y });
+        Object.defineProperty(ev, 'pointerType', { value: pointerType });
+        page0.dispatchEvent(ev);
+      };
+
+      // Chạm đúp cảm ứng với đủ chuỗi sự kiện Chromium / Android WebView thật:
+      // pointerdown (touch) -> touchstart -> pointerup (touch) -> touchend -> mousedown -> mouseup
       const dispatchTouch = (x: number, y: number) => {
-        const touchEv = new Event('touchstart', { bubbles: true, cancelable: true });
-        Object.defineProperty(touchEv, 'touches', { value: [{ clientX: x, clientY: y }] });
-        page0.dispatchEvent(touchEv);
+        dispatchPointer('pointerdown', 'touch', x, y);
+        const touchStartEv = new Event('touchstart', { bubbles: true, cancelable: true });
+        Object.defineProperty(touchStartEv, 'touches', { value: [{ clientX: x, clientY: y }] });
+        page0.dispatchEvent(touchStartEv);
+        dispatchPointer('pointerup', 'touch', x, y);
+        const touchEndEv = new Event('touchend', { bubbles: true, cancelable: true });
+        Object.defineProperty(touchEndEv, 'touches', { value: [] });
+        page0.dispatchEvent(touchEndEv);
+        page0.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, cancelable: true, button: 0, clientX: x, clientY: y }));
+        expect(page0.getAttribute('data-selecting')).toBeNull();
         page0.dispatchEvent(new MouseEvent('mouseup', { bubbles: true, button: 0, clientX: x, clientY: y }));
       };
       await act(async () => {
@@ -2766,6 +2800,23 @@ describe('LibraryView resilience & mobile targets', () => {
       });
       expect(reader.dataset.scalePermille).toBe('1000');
       expect(reader.dataset.hudHidden).toBeUndefined();
+
+      // Nhấp đúp chuột Desktop KHÔNG kích hoạt zoom chạm đúp
+      const dispatchMouseClick = (x: number, y: number) => {
+        dispatchPointer('pointerdown', 'mouse', x, y);
+        page0.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, button: 0, clientX: x, clientY: y }));
+        dispatchPointer('pointerup', 'mouse', x, y);
+        page0.dispatchEvent(new MouseEvent('mouseup', { bubbles: true, button: 0, clientX: x, clientY: y }));
+      };
+      nowMs += 600;
+      await act(async () => {
+        dispatchMouseClick(140, 200);
+      });
+      nowMs += 120;
+      await act(async () => {
+        dispatchMouseClick(140, 200);
+      });
+      expect(reader.dataset.scalePermille).toBe('1000');
     } finally {
       nowSpy.mockRestore();
       uaSpy.mockRestore();

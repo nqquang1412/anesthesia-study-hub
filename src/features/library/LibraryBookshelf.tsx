@@ -483,13 +483,14 @@ export function LibraryBookshelf({
                 onKeyDown={(e) => {
                   if (
                     e.key === 'Escape' &&
-                    openMenuBookId === book.id &&
+                    isMenuOpen &&
                     !composingRef.current &&
                     !e.nativeEvent.isComposing &&
                     e.keyCode !== 229
                   ) {
                     e.preventDefault();
                     setOpenMenuBookId(null);
+                    setConfirmDeleteId(null);
                   }
                 }}
               >
@@ -631,16 +632,21 @@ export function LibraryBookshelf({
                       data-testid={`bookshelf-more-${book.id}`}
                       aria-label={`Tùy chọn cho ${accessibleTitle}`}
                       aria-haspopup="menu"
-                      aria-expanded={openMenuBookId === book.id}
+                      aria-expanded={isMenuOpen}
                       onClick={() => {
-                        setConfirmDeleteId(null);
-                        setOpenMenuBookId((prev) => (prev === book.id ? null : book.id));
+                        if (isMenuOpen) {
+                          setConfirmDeleteId(null);
+                          setOpenMenuBookId(null);
+                        } else {
+                          setConfirmDeleteId(null);
+                          setOpenMenuBookId(book.id);
+                        }
                       }}
                       className="inline-flex min-h-12 min-w-12 items-center justify-center rounded-lg border md:min-h-8 md:min-w-8"
                       style={{
-                        backgroundColor: openMenuBookId === book.id ? 'var(--accent-soft)' : 'var(--bg-recessed)',
-                        borderColor: openMenuBookId === book.id ? 'var(--accent)' : 'var(--border)',
-                        color: openMenuBookId === book.id ? 'var(--accent)' : 'var(--text-secondary)',
+                        backgroundColor: isMenuOpen ? 'var(--accent-soft)' : 'var(--bg-recessed)',
+                        borderColor: isMenuOpen ? 'var(--accent)' : 'var(--border)',
+                        color: isMenuOpen ? 'var(--accent)' : 'var(--text-secondary)',
                       }}
                     >
                       <MoreHorizontal size={15} aria-hidden="true" />
@@ -673,6 +679,7 @@ export function LibraryBookshelf({
                         <div className="flex flex-wrap items-center gap-1">
                           <button
                             type="button"
+                            role="menuitem"
                             disabled={isDeletingBook}
                             onClick={() => void handleConfirmDelete(book.id)}
                             className="inline-flex min-h-12 items-center rounded-md border px-2 text-[.75rem] font-medium md:min-h-7"
@@ -686,6 +693,7 @@ export function LibraryBookshelf({
                           </button>
                           <button
                             type="button"
+                            role="menuitem"
                             onClick={() => {
                               setConfirmDeleteId(null);
                               setOpenMenuBookId(null);

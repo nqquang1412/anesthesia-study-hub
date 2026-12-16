@@ -309,12 +309,16 @@ export function PdfPageCanvas({
       setPendingTouchSelection(payload);
     };
 
-    const handleWindowMouseUp = () => {
+    const handleWindowMouseUp = (event: Event) => {
       const wasMouseDrag = mouseDragActiveRef.current;
       mouseDragActiveRef.current = false;
       linkPointerDownRef.current = null;
       pageSurfaceRef.current?.removeAttribute('data-selecting');
-      if (lastPointerTypeRef.current === 'touch') {
+      if (event.type === 'pointercancel') {
+        tapStartRef.current = null;
+        lastTapRef.current = null;
+      }
+      if (event.type !== 'pointerup' && lastPointerTypeRef.current === 'touch') {
         lastPointerTypeRef.current = '';
       }
       if (wasMouseDrag && !disableSelection && hasTextSelectionHandler) {
@@ -387,6 +391,10 @@ export function PdfPageCanvas({
   );
 
   const handleSurfaceMouseUp = (event: React.MouseEvent<HTMLDivElement>) => {
+    const pointerType = lastPointerTypeRef.current;
+    if (pointerType === 'touch') {
+      lastPointerTypeRef.current = '';
+    }
     mouseDragActiveRef.current = false;
     linkPointerDownRef.current = null;
     const tapStart = tapStartRef.current;
@@ -438,7 +446,7 @@ export function PdfPageCanvas({
       }
     }
 
-    if (onPageDoubleTapRef.current && lastPointerTypeRef.current === 'touch') {
+    if (onPageDoubleTapRef.current && pointerType === 'touch') {
       const now = Date.now();
       const prev = lastTapRef.current;
       if (
@@ -503,10 +511,16 @@ export function PdfPageCanvas({
           pageSurfaceRef.current?.removeAttribute('data-selecting');
         }
       }}
-      onTouchStart={() => {
+      onTouchStart={(e) => {
         lastPointerTypeRef.current = 'touch';
         mouseDragActiveRef.current = false;
         pageSurfaceRef.current?.removeAttribute('data-selecting');
+        if (e.touches.length > 1) {
+          tapStartRef.current = null;
+          lastTapRef.current = null;
+        } else if (e.touches.length === 1 && !tapStartRef.current) {
+          tapStartRef.current = { x: e.touches[0].clientX, y: e.touches[0].clientY };
+        }
       }}
       onTouchEnd={() => {
         if (disableSelection || !onTextSelectionRef.current) {

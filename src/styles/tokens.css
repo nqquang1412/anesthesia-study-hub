@@ -3343,7 +3343,11 @@ dialog.cmd-dialog::backdrop {
   }
 
   /* Visual Bookshelf Cover Gallery & Editorial Bento Hero */
-  .library-shelf { overflow-wrap: anywhere; }
+  .library-shelf {
+    overflow-wrap: anywhere;
+    container-type: inline-size;
+    container-name: bookshelf;
+  }
   .library-shelf > * { flex-shrink: 0; }
   .book-cover-card[data-recent] { border-color: var(--border-strong); }
   .bookshelf-grid {
@@ -3377,7 +3381,7 @@ dialog.cmd-dialog::backdrop {
     padding-top: 6px;
     border-top: 1px dashed var(--border);
   }
-  @media (min-width: 600px) {
+  @container bookshelf (min-width: 480px) {
     .bookshelf-grid:not([data-count="1"]) .book-cover-card[data-hero] {
       grid-column: span 2;
     }
@@ -3387,7 +3391,7 @@ dialog.cmd-dialog::backdrop {
       gap: 20px;
     }
     .book-cover-card[data-hero] .book-cover-frame {
-      width: clamp(136px, 24vw, 176px);
+      width: clamp(136px, 24cqi, 176px);
     }
   }
 
