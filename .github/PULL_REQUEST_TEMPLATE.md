@@ -31,5 +31,5 @@ Không tự duyệt. Khi HEAD thay đổi, kiểm tra và duyệt lại. Chỉ g
 
 ## Quyết định gộp trên Dots
 - **Thông thường:** trưởng nhóm được gộp sau khi CI đạt, có đánh giá độc lập và đã duyệt đúng SHA cuối.
-- **[Trường hợp cần PO](https://github.com/nqquanggmhs-boop/anesthesia-study-hub-rs-dots/blob/main/README.md#quy-trình-dots):** ghi lý do và liên kết chấp thuận trước khi thực hiện; nếu không áp dụng, ghi N/A.
+- **[Trường hợp cần PO](https://github.com/nqquanggmhs-boop/anesthesia-study-hub/blob/main/README.md#quy-trình-dots):** ghi lý do và liên kết chấp thuận trước khi thực hiện; nếu không áp dụng, ghi N/A.
   - <!-- Ghi rõ phạm vi và quyết định, không tự đánh dấu đã duyệt. -->
