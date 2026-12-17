@@ -7,7 +7,7 @@
 ## 1. Release Baseline & Cách Đọc `HEAD` Thực tế
 > Các liên kết phát hành và hồ sơ kế thừa chỉ dùng để đối chiếu lịch sử. Không ghi vào kho gốc hoặc đồng bộ hai kho.
 
-- **Release baseline gần nhất:** [`v0.2.1`](https://github.com/jimmyngo1412-sv/anesthesia-study-hub-rs/releases/tag/v0.2.1) (`UI v2.1`, tag `v0.2.1` → `d87642de`, app `0.2.1`, crates `0.1.0`, Android `versionCode 2001`).
+- **Release baseline gần nhất:** [`v0.3.0`](https://github.com/nqquanggmhs-boop/anesthesia-study-hub/releases/tag/v0.3.0) (`Phase 1 Data Safety & Tablet Astra`, app `0.3.0`, crates `0.1.0`, Android `versionCode 3000`; mốc kế thừa trước đó: [`v0.2.1`](https://github.com/jimmyngo1412-sv/anesthesia-study-hub-rs/releases/tag/v0.2.1) tại `d87642de`).
 - **Mã nguồn hiện tại:** Đối chiếu `git status -sb`, `git rev-parse HEAD` và `git log -n 5 --oneline` với [nhánh `main` của Dots](https://github.com/nqquanggmhs-boop/anesthesia-study-hub/tree/main).
 
 ## 2. Quy trình Đầu Phiên cho Kỹ sư & AI Agent

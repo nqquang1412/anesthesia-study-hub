@@ -4,7 +4,7 @@
 >
 > **Nguyên tắc `non-CDS`:** Ứng dụng chỉ phục vụ học tập và ôn thi y khoa cá nhân, **không** thay thế phác đồ điều trị hay hỗ trợ quyết định lâm sàng trực tiếp trên bệnh nhân.
 
-- **Bản nền:** `v0.2.1` (UI v2.1, Android `versionCode 2001`). Dots là kho phát triển độc lập, không tự đồng bộ với kho gốc.
+- **Bản nền:** `v0.3.0` (Phase 1 Data Safety & Tablet Astra, Android `versionCode 3000`). Dots là kho phát triển độc lập, không tự đồng bộ với kho gốc.
 - **Theo dõi công việc:** [Việc cần làm](./TODO.md) · [Issues](https://github.com/nqquanggmhs-boop/anesthesia-study-hub/issues) · [Pull requests](https://github.com/nqquanggmhs-boop/anesthesia-study-hub/pulls) · [Lịch sử thay đổi](./CHANGELOG.md).
 - **Ngôn ngữ quy ước (`PO-20`):** Tài liệu và giao diện dùng **tiếng Việt**, giữ nguyên thuật ngữ y khoa và định danh kỹ thuật tiếng Anh (`FSRS-5`, `PDFium`, `SAF`, `OAuth`, `non-CDS`, `Telex`/`VNI`).
 
@@ -82,7 +82,7 @@ Tám tài liệu dưới đây mô tả ứng dụng và lịch sử phát tri�
 | Tài liệu | Vai trò | Liên kết |
 | :--- | :--- | :--- |
 | **Tổng quan dự án** | Điểm vào kho mã nguồn, stack và bản đồ tài liệu | [README.md](./README.md) |
-| **Lịch sử phát hành** | Các bản phát hành `v0.1.0` → `v0.2.1` và mã băm đối chiếu | [CHANGELOG.md](./CHANGELOG.md) |
+| **Lịch sử phát hành** | Các bản phát hành `v0.1.0` → `v0.3.0` và mã băm đối chiếu | [CHANGELOG.md](./CHANGELOG.md) |
 | **Sản phẩm sống** | Yêu cầu chức năng, ràng buộc `non-CDS`/offline/UX và luồng Backlog | [docs/PRODUCT.md](./docs/PRODUCT.md) |
 | **Kiến trúc sống** | 5 crates, `146` IPC commands, `Schema v1`, lưu trữ và bảo mật | [docs/ARCHITECTURE.md](./docs/ARCHITECTURE.md) |
 | **Quyết định PO & Kỹ thuật** | Sổ quyết định sản phẩm, kiến trúc và tái tổ chức đã chốt | [docs/DECISIONS.md](./docs/DECISIONS.md) |
