@@ -6,8 +6,28 @@ Tài liệu này ghi nhận các thay đổi đáng chú ý theo định dạng 
 
 ## [Unreleased]
 
-### Kho thử nghiệm Dots
+---
 
+## [0.3.0] — 2026-12-17 ([Release v0.3.0](https://github.com/nqquanggmhs-boop/anesthesia-study-hub/releases/tag/v0.3.0))
+
+- **Phạm vi phát hành:** Windows x64 Portable (`ASH-0.3.0-windows-x64.zip`) và Android (`ASH-0.3.0-android-arm64-v8a.apk`, `ASH-0.3.0-android-x86_64.apk`; app `0.3.0`, crates `0.1.0`, Android `versionCode 3000`). Mã băm `SHA-256` xác minh đính kèm tại `SHA256SUMS.txt` và `HUONG-DAN.md` của trang Release.
+
+### Bảo toàn Dữ liệu & Khôi phục Toàn kho An toàn (Phase 1 Data Safety)
+- **Preflight chỉ đọc 2 bước & xác nhận minh bạch:** Khôi phục toàn kho tách thành bước kiểm tra chỉ đọc (`backup_preflight_zip_dialog` / `backup_preflight_internal`) kèm đối chiếu dữ liệu hiện tại → bản sao lưu, kiểm dung lượng ổ đĩa còn trống, cảnh báo mất PDF khi nạp bản không kèm PDF, kiểm toàn vẹn `SQLite Schema v1` cùng `51` trigger bất biến và `SHA-256` toàn kho trước khi cho phép xác nhận (`backup_confirm_restore`, [PR #114](https://github.com/nqquanggmhs-boop/anesthesia-study-hub/pull/114), [Issue #113](https://github.com/nqquanggmhs-boop/anesthesia-study-hub/issues/113)).
+- **Bản bảo hiểm `pre_restore` & Retention tách riêng:** Tự động tạo và xác minh bản sao lưu bảo hiểm `pre_restore` trước khi ghi đè kho (kèm PDF khi kho đang có PDF mà bản nạp không có PDF), tách độc lập chính sách giữ bản cho 3 nhóm `Auto`, `Manual` và `PreRestore`.
+- **Cứu hộ kho khóa (`Locked-Store Rescue`) & đồng bộ hóa khóa ghi:** Không tự tạo CSDL rỗng khi kho hiện hữu hỏng hoặc bị gián đoạn giữa lúc khôi phục; giữ nguyên hiện trường trong thư mục cứu hộ, cung cấp luồng cứu hộ về trạng thái khỏe mạnh, và khóa truy cập ghi đồng thời qua `StorageActivityGate` kèm ánh xạ lỗi tệp bị khóa sang `storage_busy`.
+- **Sao lưu dung lượng lớn trên Android SAF:** Hỗ trợ chọn và khôi phục tệp sao lưu ZIP qua Android SAF lên tới `16 GiB`, tự động dọn vùng tạm khi hủy hoặc quay lại.
+
+### Vòng lặp Ghi nhớ Sâu & Luồng Học tập Chủ động
+- **QBank ↔ Flashcards ↔ PDF liền mạch:** Tạo thẻ ghi nhớ 1 chạm ngay trong lời giải QBank và hiển thị thẻ liên kết ([PR #65](https://github.com/nqquanggmhs-boop/anesthesia-study-hub/pull/65)); tô sáng PDF `5` màu và tạo Cloze trực tiếp trên sheet Android, Pill và tab Ghi chú ([PR #67](https://github.com/nqquanggmhs-boop/anesthesia-study-hub/pull/67)); giữ ngữ cảnh câu hỏi QBank cùng nút quay về khi mở PDF ([PR #69](https://github.com/nqquanggmhs-boop/anesthesia-study-hub/pull/69)).
+- **Sửa sai sâu, OSCE & Nhập/Đồng bộ theo lô:** Nối Điểm yếu & tổng kết cuối phiên sang sửa sai sâu cùng Phiên nhanh `5–10` phút ([PR #73](https://github.com/nqquanggmhs-boop/anesthesia-study-hub/pull/73)); tách lịch ôn OSCE trên Tổng quan và tìm nhanh OSCE/Sổ tay trong `Ctrl+K` ([PR #75](https://github.com/nqquanggmhs-boop/anesthesia-study-hub/pull/75)); nhập nhiều PDF cùng lúc trên Windows và đồng bộ Google Drive theo lô có tiến trình ([PR #77](https://github.com/nqquanggmhs-boop/anesthesia-study-hub/pull/77)).
+
+### Đại tu Giao diện Tablet (Red Magic Astra) & Trình đọc PDF
+- **Trình đọc PDF chuyên sâu:** Đại tu chế độ đọc Full-Bleed, HUD Liquid Glass, thanh trượt Scrubber & chế độ nền OLED/trực đêm ([PR #96](https://github.com/nqquanggmhs-boop/anesthesia-study-hub/pull/96), [PR #99](https://github.com/nqquanggmhs-boop/anesthesia-study-hub/pull/99)), ngăn Mục lục Outline sạch và chạm đúp zoom ([PR #101](https://github.com/nqquanggmhs-boop/anesthesia-study-hub/pull/101)), Kệ sách Bảo tàng thuần bìa `3:4` kèm Dải Ghi chú gần nhất ([PR #107](https://github.com/nqquanggmhs-boop/anesthesia-study-hub/pull/107)), tối ưu PDF khung dọc & chế độ xem song song lưu đồ/rubric OSCE ([PR #109](https://github.com/nqquanggmhs-boop/anesthesia-study-hub/pull/109)).
+- **Khung vỏ, Bàn học & Đồng nhất điều khiển:** Tinh gọn khung vỏ và Tổng quan trên tablet ([PR #90](https://github.com/nqquanggmhs-boop/anesthesia-study-hub/pull/90)), mở khóa Split View 2 cột ngang ([PR #91](https://github.com/nqquanggmhs-boop/anesthesia-study-hub/pull/91)), phân tầng lời giải QBank & thu gọn Tổng kết phiên 1 hàng ([PR #92](https://github.com/nqquanggmhs-boop/anesthesia-study-hub/pull/92)), thống nhất chuẩn Tab + Filter Chips toàn ứng dụng ([PR #103](https://github.com/nqquanggmhs-boop/anesthesia-study-hub/pull/103)), hoàn thiện safe-area/chạm thực tế trên Astra ([PR #105](https://github.com/nqquanggmhs-boop/anesthesia-study-hub/pull/105), [PR #111](https://github.com/nqquanggmhs-boop/anesthesia-study-hub/pull/111)).
+
+### Cải tiến Ổn định & Tương tác (Chuỗi Dots trước `v0.3.0`)
+- Thống nhất Gia sư, Thi thử, Thẻ ghi nhớ và khởi động sau khi `AppState` sẵn sàng để khôi phục đúng phiên thi ([PR #53](https://github.com/nqquanggmhs-boop/anesthesia-study-hub/pull/53), [PR #55](https://github.com/nqquanggmhs-boop/anesthesia-study-hub/pull/55), [PR #57](https://github.com/nqquanggmhs-boop/anesthesia-study-hub/pull/57), [PR #59](https://github.com/nqquanggmhs-boop/anesthesia-study-hub/pull/59), [PR #61](https://github.com/nqquanggmhs-boop/anesthesia-study-hub/pull/61)).
 - Cài đặt → Học liệu: nếu bản QA riêng có gói GMHS đã xác minh, người học có thể nạp ngoại tuyến mà không cần chọn tệp. Không tự nạp hoặc ghi đè phiên bản đang dùng; vẫn có thể nhập tệp .zip thủ công ([Issue #50](https://github.com/nqquanggmhs-boop/anesthesia-study-hub-rs-dots/issues/50)).
 - Gia sư trên điện thoại: với đề dài, bấm **Tới lựa chọn** để đến phương án đầu tiên hoặc quay lại phương án đã chọn mà không tự nộp bài ([Issue #42](https://github.com/nqquanggmhs-boop/anesthesia-study-hub-rs-dots/issues/42)).
 - Thư viện Android: khi hủy chọn PDF, ứng dụng báo “Đã hủy chọn tệp.” thay vì hiện lỗi. Vẫn báo lỗi nếu không đọc được tệp ([Issue #37](https://github.com/nqquanggmhs-boop/anesthesia-study-hub-rs-dots/issues/37)).
