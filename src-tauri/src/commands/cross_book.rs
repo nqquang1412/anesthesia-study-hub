@@ -39,34 +39,38 @@ struct File {
     path: PathBuf,
     stamp: Option<(u64, SystemTime)>,
 }
-fn catalog(db: &DbManager, layout: &StorageLayout) -> Reply<Vec<File>> {
-    let rows = db.with_practice(|conn, practice| {
+fn catalog(db: &DbManager, layout: &StorageLayout) -> Reply<(u64, Vec<File>)> {
+    let (store_gen, rows) = db.with_practice(|conn, practice| {
         let now = current_epoch_ms()?;
-        if practice.exam_active(conn, now).map_err(cache_error)?
-            || ash_core::qbank::has_active_in_progress_exam(conn, now).map_err(cache_error)?
+        if practice.has_unexpired_exam_readonly(now)
+            || ash_core::qbank::has_unexpired_active_exam_readonly(conn, now)
+                .map_err(cache_error)?
         {
             return Err("exam_active".into());
         }
+        let store_gen = db.store_generation();
         let mut stmt = conn
             .prepare_cached(
                 "SELECT id,file_sha256,page_count,file_rel_path FROM library_books ORDER BY id",
             )
             .map_err(cache_error)?;
-        stmt.query_map([], |r| {
-            Ok((
-                Source {
-                    id: r.get(0)?,
-                    hash: r.get(1)?,
-                    pages: r.get(2)?,
-                },
-                r.get::<_, String>(3)?,
-            ))
-        })
-        .map_err(cache_error)?
-        .collect::<Result<Vec<_>, _>>()
-        .map_err(cache_error)
+        let rows = stmt
+            .query_map([], |r| {
+                Ok((
+                    Source {
+                        id: r.get(0)?,
+                        hash: r.get(1)?,
+                        pages: r.get(2)?,
+                    },
+                    r.get::<_, String>(3)?,
+                ))
+            })
+            .map_err(cache_error)?
+            .collect::<Result<Vec<_>, _>>()
+            .map_err(cache_error)?;
+        Ok((store_gen, rows))
     })?;
-    Ok(rows
+    let files = rows
         .into_iter()
         .map(|(source, rel)| {
             let path = ash_storage::validate_safe_rel_path(&rel)
@@ -88,7 +92,8 @@ fn catalog(db: &DbManager, layout: &StorageLayout) -> Reply<Vec<File>> {
                 stamp,
             }
         })
-        .collect())
+        .collect();
+    Ok((store_gen, files))
 }
 fn matches_hash(f: &File) -> bool {
     if f.stamp.is_none() {
@@ -117,6 +122,7 @@ fn matches_hash(f: &File) -> bool {
 struct Store {
     files: Vec<File>,
     valid: Vec<Source>,
+    store_generation: u64,
     generation: String,
     blocked: Mutex<Vec<String>>,
     writer: Mutex<Connection>,
@@ -158,11 +164,17 @@ impl Service {
         self.check_pending()?;
         Ok(value)
     }
-    fn refresh(&self, db: &DbManager, layout: &StorageLayout, files: &[File]) -> Reply<()> {
+    fn refresh(
+        &self,
+        db: &DbManager,
+        layout: &StorageLayout,
+        store_generation: u64,
+        files: &[File],
+    ) -> Reply<()> {
         let (old, known) = {
             let guard = self.store.read().map_err(cache_error)?;
             if let Some(s) = guard.as_ref() {
-                if s.files == files {
+                if s.store_generation == store_generation && s.files == files {
                     return Ok(());
                 }
                 (s.files.clone(), s.valid.clone())
@@ -182,7 +194,8 @@ impl Service {
             .map(|f| f.source.clone())
             .collect::<Vec<_>>();
         let mut guard = self.store.write().map_err(cache_error)?;
-        if catalog(db, layout)? != files {
+        let (recheck_gen, recheck_files) = catalog(db, layout)?;
+        if recheck_gen != store_generation || recheck_files != files {
             return Err("stale".into());
         }
         *guard = None;
@@ -193,6 +206,7 @@ impl Service {
         *guard = Some(Store {
             files: files.to_vec(),
             valid,
+            store_generation,
             generation: Uuid::new_v4().to_string(),
             blocked: Mutex::new(vec![]),
             writer: Mutex::new(writer),
@@ -231,7 +245,10 @@ pub fn start(db: Arc<DbManager>, layout: StorageLayout, engine: Arc<PdfEngine>) 
     let mut turn = 0usize;
     while Arc::strong_count(&db) > 1 {
         let svc = &db.cross_book;
-        let result = if svc.failed.load(Ordering::Acquire) || svc.paused.load(Ordering::Acquire) {
+        let result = if !db.is_ready()
+            || svc.failed.load(Ordering::Acquire)
+            || svc.paused.load(Ordering::Acquire)
+        {
             Ok(false)
         } else {
             step(&db, &layout, &engine, &mut turn)
@@ -252,9 +269,9 @@ fn step(
     engine: &PdfEngine,
     turn: &mut usize,
 ) -> Reply<bool> {
-    let files = catalog(db, layout)?;
+    let (store_gen, files) = catalog(db, layout)?;
     let svc = &db.cross_book;
-    svc.refresh(db, layout, &files)?;
+    svc.refresh(db, layout, store_gen, &files)?;
     svc.ready(|s| {
         let mut w = s.writer.lock().map_err(cache_error)?;
         for _ in 0..s.valid.len() {
@@ -282,7 +299,14 @@ fn step(
                 if svc.paused.load(Ordering::Acquire) || svc.check_pending().is_err() {
                     break;
                 }
-                let page = match engine.cross_book_page(id, f.path.clone(), i, None) {
+                let page = match engine.cross_book_page_verified(
+                    id,
+                    f.path.clone(),
+                    s.store_generation,
+                    f.source.hash.clone(),
+                    i,
+                    None,
+                ) {
                     Ok(CrossBookPage::Text(t, label)) => {
                         bytes += t.len();
                         Page {
@@ -292,7 +316,7 @@ fn step(
                         }
                     }
                     Ok(_) => break,
-                    Err(PdfError::FileNotFound(_)) => {
+                    Err(PdfError::FileNotFound(_) | PdfError::DigestMismatch) => {
                         s.blocked
                             .lock()
                             .map_err(cache_error)?
@@ -315,7 +339,8 @@ fn step(
             if batch.is_empty() {
                 continue;
             }
-            if catalog(db, layout)? != s.files {
+            let (after_gen, after_files) = catalog(db, layout)?;
+            if after_gen != s.store_generation || after_files != s.files {
                 return Err("stale".into());
             }
             if retrying && batch[0].text.is_none() {
@@ -360,13 +385,14 @@ async fn guarded<T: Send + 'static>(
     let layout = state.storage_layout.clone();
     let engine = state.pdf_engine.clone();
     tokio::task::spawn_blocking(move || {
-        let files = catalog(&db, &layout)?;
+        let (store_gen, files) = catalog(&db, &layout)?;
         db.cross_book.ready(|s| {
-            if files != s.files {
+            if store_gen != s.store_generation || files != s.files {
                 return Err("preparing".into());
             }
             let result = op(s, &engine, &db.cross_book)?;
-            if catalog(&db, &layout)? != s.files {
+            let (after_gen, after_files) = catalog(&db, &layout)?;
+            if after_gen != s.store_generation || after_files != s.files {
                 return Err("stale".into());
             }
             Ok(result)
@@ -395,7 +421,7 @@ pub async fn library_retry_pdf_index(
     let db = state.db_manager.clone();
     let layout = state.storage_layout.clone();
     tokio::task::spawn_blocking(move || {
-        let files = catalog(&db, &layout)?;
+        let (_gen, files) = catalog(&db, &layout)?;
         let svc = &db.cross_book;
         let _guard = svc.changing()?;
         *svc.retry.lock().map_err(cache_error)? = files
@@ -492,12 +518,19 @@ fn resolve(
         return Err("stale".into());
     }
     let id = Uuid::parse_str(&target.book_id).map_err(cache_error)?;
-    let (rects, png) =
-        match engine.cross_book_page(id, file.path.clone(), target.page_index, Some(render)) {
-            Ok(CrossBookPage::Preview(layout, png)) => (phrase.rects(&layout), png),
-            _ if !render => (vec![], vec![]),
-            _ => return Err("preview_failed".into()),
-        };
+    let (rects, png) = match engine.cross_book_page_verified(
+        id,
+        file.path.clone(),
+        s.store_generation,
+        file.source.hash.clone(),
+        target.page_index,
+        Some(render),
+    ) {
+        Ok(CrossBookPage::Preview(layout, png)) => (phrase.rects(&layout), png),
+        Err(PdfError::DigestMismatch) => return Err("book_pdf_mismatch".into()),
+        _ if !render => (vec![], vec![]),
+        _ => return Err("preview_failed".into()),
+    };
     Ok((
         Location {
             request_id: target.request_id,

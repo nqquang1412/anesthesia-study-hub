@@ -239,38 +239,62 @@ pub(crate) fn open_library_book_blocking(
     now_ms: i64,
 ) -> Result<LibraryOpenBookDto, String> {
     let parsed_uuid = ash_storage::validate_book_uuid(book_id).map_err(|e| e.to_string())?;
-    let (mut book, position) = db_manager.with_conn(|conn| {
+    let _pdf_lease = db_manager.activity_gate.try_acquire_pdf_open()?;
+
+    let (gen_before, mut book, position) = db_manager.with_conn(|conn| {
+        let gen_now = db_manager.store_generation();
         let book = get_library_book(conn, book_id)
             .map_err(|e| e.to_string())?
             .ok_or_else(|| LibraryStoreError::BookNotFound(book_id.to_string()).to_string())?;
         let position = get_reading_position(conn, book_id).map_err(|e| e.to_string())?;
-        Ok((book, position))
+        Ok((gen_now, book, position))
     })?;
 
     let safe_rel =
         ash_storage::validate_safe_rel_path(&book.file_rel_path).map_err(|e| e.to_string())?;
     let pdf_path = layout.root.join(safe_rel);
-    let md = std::fs::symlink_metadata(&pdf_path)
-        .map_err(|e| format!("cannot inspect library PDF {}: {e}", pdf_path.display()))?;
-    if crate::is_symlink_or_reparse(&md) || !md.is_file() {
-        return Err("library PDF path must be a regular non-symlink file".into());
+    if pdf_path.parent() != Some(layout.library_books_dir.as_path()) {
+        return Err("book_pdf_mismatch".into());
     }
-    book.file_size_bytes = md.len();
+
+    // Open single handle (`FILE_SHARE_READ` on Windows), verify full SHA-256 against
+    // `library_books.file_sha256`, and load the exact verified handle into PDFium (`5.3`, `T52`, `AC-10`).
+    let (verified_file, byte_len) =
+        ash_core::library::open_and_verify_pdf_file(&pdf_path, &book.file_sha256).map_err(
+            |err| match err {
+                ash_core::library::PdfError::FileNotFound(_) => "book_pdf_missing".to_string(),
+                ash_core::library::PdfError::DigestMismatch => "book_pdf_mismatch".to_string(),
+                other => other.to_string(),
+            },
+        )?;
+    book.file_size_bytes = byte_len;
 
     let started = Instant::now();
     let meta = pdf_engine
-        .open_book(parsed_uuid, pdf_path)
+        .open_book_verified(
+            parsed_uuid,
+            verified_file,
+            gen_before,
+            book.file_sha256.clone(),
+        )
         .map_err(|e| e.to_string())?;
     let open_ms = started.elapsed().as_secs_f64() * 1000.0;
 
-    db_manager.with_conn(|conn| {
+    let update_res = db_manager.with_conn(|conn| {
+        if db_manager.store_generation() != gen_before {
+            return Err("stale_store_generation".into());
+        }
         conn.execute(
             "UPDATE library_books SET last_opened_ms = ?1 WHERE id = ?2",
             (now_ms, book_id),
         )
         .map(|_| ())
         .map_err(|e| e.to_string())
-    })?;
+    });
+    if let Err(err) = update_res {
+        let _ = pdf_engine.close_book(parsed_uuid);
+        return Err(err);
+    }
     book.last_opened_ms = Some(now_ms);
 
     Ok(LibraryOpenBookDto {
@@ -415,15 +439,25 @@ pub async fn library_pick_and_import_pdf_android(
     app: tauri::AppHandle,
     state: State<'_, AppState>,
 ) -> Result<BookImportResult, String> {
+    let now_ms = super::current_epoch_ms()?;
+    let db_manager = Arc::clone(&state.db_manager);
+    let writer_lease = {
+        let db_gate = Arc::clone(&db_manager);
+        tokio::task::spawn_blocking(move || {
+            crate::commands::spike::check_native_pdf_writer_gate(&db_gate, now_ms)
+        })
+        .await
+        .map_err(|e| format!("join library_pick_and_import_pdf_android gate failed: {e}"))??
+    };
+
     let picked = ash_android_bridge::pick_and_import_pdf(&app)
         .await
         .map_err(|e| e.to_string())?;
-    let now_ms = super::current_epoch_ms()?;
-    let db_manager = Arc::clone(&state.db_manager);
     let pdf_engine = Arc::clone(&state.pdf_engine);
     let layout = state.storage_layout.clone();
 
     tokio::task::spawn_blocking(move || {
+        let _hold_lease = writer_lease;
         register_android_picked_pdf_with_name_blocking(
             &db_manager,
             &layout,
@@ -443,15 +477,25 @@ pub async fn library_pick_and_import_pdfs_android(
     app: tauri::AppHandle,
     state: State<'_, AppState>,
 ) -> Result<LibraryBatchImportResultDto, String> {
+    let now_ms = super::current_epoch_ms()?;
+    let db_manager = Arc::clone(&state.db_manager);
+    let writer_lease = {
+        let db_gate = Arc::clone(&db_manager);
+        tokio::task::spawn_blocking(move || {
+            crate::commands::spike::check_native_pdf_writer_gate(&db_gate, now_ms)
+        })
+        .await
+        .map_err(|e| format!("join library_pick_and_import_pdfs_android gate failed: {e}"))??
+    };
+
     let picked = ash_android_bridge::pick_and_import_pdfs(&app)
         .await
         .map_err(|e| e.to_string())?;
-    let now_ms = super::current_epoch_ms()?;
-    let db_manager = Arc::clone(&state.db_manager);
     let pdf_engine = Arc::clone(&state.pdf_engine);
     let layout = state.storage_layout.clone();
 
     tokio::task::spawn_blocking(move || {
+        let _hold_lease = writer_lease;
         register_android_picked_batch_blocking(&db_manager, &layout, &pdf_engine, picked, now_ms)
     })
     .await
@@ -947,6 +991,7 @@ pub async fn library_open_external_url(app: tauri::AppHandle, url: String) -> Re
 
 #[tauri::command]
 pub fn knowledge_get_stats(state: State<'_, AppState>) -> Result<KnowledgeIndexStats, String> {
+    state.db_manager.check_ready()?;
     let guard = state
         .knowledge_index
         .read()
@@ -959,6 +1004,7 @@ pub fn knowledge_scan_text(
     state: State<'_, AppState>,
     text: String,
 ) -> Result<Vec<MatchedTermSpan>, String> {
+    state.db_manager.check_ready()?;
     let guard = state
         .knowledge_index
         .read()
@@ -971,6 +1017,7 @@ pub fn knowledge_lookup_term(
     state: State<'_, AppState>,
     term: String,
 ) -> Result<Vec<TermEvidenceItem>, String> {
+    state.db_manager.check_ready()?;
     let guard = state
         .knowledge_index
         .read()

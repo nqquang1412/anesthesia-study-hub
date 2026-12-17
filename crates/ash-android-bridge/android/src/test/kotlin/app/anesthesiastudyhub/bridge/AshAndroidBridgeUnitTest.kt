@@ -278,6 +278,110 @@ class AshAndroidBridgeUnitTest {
     }
 
     @Test
+    fun safValidators_t14_backup_zip_allows_16gib_checks_reserve_and_cleans_tmp() {
+        assertEquals(16L * 1024L * 1024L * 1024L, SafValidators.MAX_BACKUP_IMPORT_ZIP_BYTES)
+        assertEquals(128L * 1024L * 1024L, SafValidators.SAF_BACKUP_RESERVE_BYTES)
+        assertEquals(16L * 1024L * 1024L, SafValidators.SAF_STATFS_CHECK_INTERVAL_BYTES)
+
+        assertTrue(SafValidators.isWithinBackupZipSizeLimit(100L * 1024L * 1024L))
+        assertTrue(SafValidators.isWithinBackupZipSizeLimit(SafValidators.MAX_BACKUP_IMPORT_ZIP_BYTES))
+        assertFalse(SafValidators.isWithinBackupZipSizeLimit(-1L))
+        assertFalse(SafValidators.isWithinBackupZipSizeLimit(SafValidators.MAX_BACKUP_IMPORT_ZIP_BYTES + 1L))
+        assertEquals(null, SafValidators.sanitizeDisplayName(null))
+
+        val tmpDir = java.nio.file.Files.createTempDirectory("ash_saf_t14").toFile()
+        try {
+            // 1. Declared size unknown (null), valid stream succeeds with adequate headroom
+            val payload = ByteArray(128 * 1024) { 0x42 }
+            val (okFile, okBytes) = SafValidators.copyBackupStreamToTempAndPublish(
+                openInput = { java.io.ByteArrayInputStream(payload) },
+                declaredSize = null,
+                targetDir = tmpDir,
+                finalFileName = "backup_saf_ok.zip",
+                availableBytesProvider = { SafValidators.SAF_BACKUP_RESERVE_BYTES + 64L * 1024L * 1024L },
+                syncFd = false,
+            )
+            assertEquals(payload.size.toLong(), okBytes)
+            assertTrue(okFile.isFile)
+            assertFalse(java.io.File(tmpDir, "backup_saf_ok.zip.tmp").exists())
+
+            // 2. Provider > 16 GiB rejected upfront without leaving .tmp
+            var rejectedHuge = false
+            try {
+                SafValidators.copyBackupStreamToTempAndPublish(
+                    openInput = { java.io.ByteArrayInputStream(ByteArray(10)) },
+                    declaredSize = SafValidators.MAX_BACKUP_IMPORT_ZIP_BYTES + 1L,
+                    targetDir = tmpDir,
+                    finalFileName = "backup_saf_huge.zip",
+                    availableBytesProvider = { 64L * 1024L * 1024L * 1024L },
+                    syncFd = false,
+                )
+            } catch (_: IllegalStateException) {
+                rejectedHuge = true
+            }
+            assertTrue(rejectedHuge)
+            assertFalse(java.io.File(tmpDir, "backup_saf_huge.zip").exists())
+            assertFalse(java.io.File(tmpDir, "backup_saf_huge.zip.tmp").exists())
+
+            // 3. Unknown SIZE (null) + provider exhaustion below 128 MiB reserve mid-stream cleans .tmp
+            var reads = 0
+            val streamExceedsReserve = object : java.io.InputStream() {
+                override fun read(): Int = 1
+                override fun read(b: ByteArray, off: Int, len: Int): Int {
+                    reads += 1
+                    java.util.Arrays.fill(b, off, off + len, 0x55.toByte())
+                    return len
+                }
+            }
+            var calls = 0
+            var abortedReserve = false
+            try {
+                SafValidators.copyBackupStreamToTempAndPublish(
+                    openInput = { streamExceedsReserve },
+                    declaredSize = null,
+                    targetDir = tmpDir,
+                    finalFileName = "backup_saf_exhausted.zip",
+                    availableBytesProvider = {
+                        calls += 1
+                        when {
+                            calls <= 2 -> SafValidators.SAF_BACKUP_RESERVE_BYTES + 128L * 1024L
+                            else -> SafValidators.SAF_BACKUP_RESERVE_BYTES - 1L
+                        }
+                    },
+                    checkIntervalBytes = 64L * 1024L,
+                    syncFd = false,
+                )
+            } catch (_: java.io.IOException) {
+                abortedReserve = true
+            }
+            assertTrue(abortedReserve)
+            assertFalse(java.io.File(tmpDir, "backup_saf_exhausted.zip").exists())
+            assertFalse(java.io.File(tmpDir, "backup_saf_exhausted.zip.tmp").exists())
+
+            // 4. Provider lied (declared 128 bytes, actual stream exceeds custom cap 1 KiB) -> aborts & cleans .tmp
+            var abortedLiedCap = false
+            try {
+                SafValidators.copyBackupStreamToTempAndPublish(
+                    openInput = { java.io.ByteArrayInputStream(ByteArray(2048)) },
+                    declaredSize = 128L,
+                    targetDir = tmpDir,
+                    finalFileName = "backup_saf_lied.zip",
+                    availableBytesProvider = { SafValidators.SAF_BACKUP_RESERVE_BYTES + 10L * 1024L * 1024L },
+                    maxBytes = 1024L,
+                    syncFd = false,
+                )
+            } catch (_: IllegalStateException) {
+                abortedLiedCap = true
+            }
+            assertTrue(abortedLiedCap)
+            assertFalse(java.io.File(tmpDir, "backup_saf_lied.zip").exists())
+            assertFalse(java.io.File(tmpDir, "backup_saf_lied.zip.tmp").exists())
+        } finally {
+            tmpDir.deleteRecursively()
+        }
+    }
+
+    @Test
     fun googleAuthPlugin_downloadProgressThrottleEmitsAt256KiBAndCompletion() {
         assertFalse(AshGoogleAuthPlugin.shouldEmitDownloadProgress(0L, 0L, false))
         assertFalse(AshGoogleAuthPlugin.shouldEmitDownloadProgress(0L, 0L, true))

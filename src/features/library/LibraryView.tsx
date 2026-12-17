@@ -12,6 +12,7 @@ import {
   type LibraryHighlight,
   type PdfTocItem,
 } from '../../lib/tauriApi';
+import { formatRestoreErrorVi } from '../../lib/restoreErrors';
 import { InlineClozeDrawer, type InlineClozeSeed } from '../flashcards/InlineClozeDrawer';
 import { LibraryBookshelf, type ShelfReturn } from './LibraryBookshelf';
 import { isAndroidPlatform, LibrarySidebar } from './LibrarySidebar';
@@ -124,7 +125,7 @@ export function LibraryView({
       });
     } catch (err) {
       if (!unmountedRef.current) {
-        setErrorMessage(String(err));
+        setErrorMessage(formatRestoreErrorVi(err));
       }
     } finally {
       booksLoadInFlightRef.current = false;
@@ -345,7 +346,7 @@ export function LibraryView({
       await applyBatchImportResult(batch);
     } catch (err) {
       if (!unmountedRef.current) {
-        setErrorMessage(String(err));
+        setErrorMessage(formatRestoreErrorVi(err));
       }
     } finally {
       if (!unmountedRef.current) {
@@ -483,7 +484,7 @@ export function LibraryView({
   };
 
   const handleReaderError = useCallback((msg: string) => {
-    setErrorMessage(msg);
+    setErrorMessage(formatRestoreErrorVi(msg));
   }, []);
 
   const handlePageTap = () => {

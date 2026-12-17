@@ -1,12 +1,14 @@
 use crate::db::schema_v1::schema_v1_statements;
 use crate::db::{CURRENT_SCHEMA_VERSION, DbError};
-use rusqlite::{Connection, TransactionBehavior};
+use rusqlite::{Connection, OpenFlags, TransactionBehavior};
 use std::fs;
+use std::io::Read;
 use std::path::Path;
 use std::time::Duration;
 use uuid::Uuid;
 
 const MAX_BUSY_RETRIES: u32 = 25;
+const SQLITE_HEADER_MAGIC: &[u8; 16] = b"SQLite format 3\0";
 
 fn is_sqlite_busy_or_locked(err: &rusqlite::Error) -> bool {
     matches!(
@@ -46,7 +48,8 @@ where
 
 fn apply_connection_pragmas(conn: &Connection, is_disk_db: bool) -> Result<(), DbError> {
     conn.execute_batch(
-        "PRAGMA foreign_keys = ON;
+        "PRAGMA trusted_schema = OFF;
+         PRAGMA foreign_keys = ON;
          PRAGMA recursive_triggers = ON;
          PRAGMA temp_store = MEMORY;
          PRAGMA busy_timeout = 5000;",
@@ -88,7 +91,7 @@ fn create_pre_migration_backup(
     Ok(())
 }
 
-fn check_supported_version(version: i32) -> Result<(), DbError> {
+pub(crate) fn check_supported_version(version: i32) -> Result<(), DbError> {
     if version < 0 {
         return Err(DbError::IntegrityFailed(format!(
             "invalid negative schema user_version: {version}"
@@ -151,6 +154,54 @@ fn migrate_if_needed(
     unreachable!("exclusive transaction retry loop returns on Ok or final Err")
 }
 
+/// Opens an existing `anesthesia.sqlite` database strictly WITHOUT `SQLITE_OPEN_CREATE`.
+///
+/// Validates regular non-symlink file + 16-byte SQLite header, opens read-write without creating,
+/// checks `PRAGMA user_version == CURRENT_SCHEMA_VERSION` BEFORE running any mutating PRAGMAs
+/// (`journal_mode = WAL`) or extension `ensure()` statements, then applies pragmas and verifies
+/// structural and foreign-key integrity.
+pub fn open_existing_database(db_path: &Path) -> Result<Connection, DbError> {
+    let md = fs::symlink_metadata(db_path)?;
+    if crate::backup::service::is_symlink_or_reparse(&md) || !md.is_file() {
+        return Err(DbError::IntegrityFailed(
+            "database path is not a regular non-symlink file".into(),
+        ));
+    }
+    let mut header = [0u8; 16];
+    {
+        let mut f = fs::File::open(db_path)?;
+        let read = f.read(&mut header)?;
+        if read != SQLITE_HEADER_MAGIC.len() || &header != SQLITE_HEADER_MAGIC {
+            return Err(DbError::IntegrityFailed(
+                "database file lacks valid SQLite magic header".into(),
+            ));
+        }
+    }
+
+    let mut conn = Connection::open_with_flags(
+        db_path,
+        OpenFlags::SQLITE_OPEN_READ_WRITE | OpenFlags::SQLITE_OPEN_NO_MUTEX,
+    )?;
+    conn.execute_batch(
+        "PRAGMA trusted_schema = OFF;
+         PRAGMA busy_timeout = 5000;",
+    )?;
+
+    let version: i32 = conn.pragma_query_value(None, "user_version", |row| row.get(0))?;
+    check_supported_version(version)?;
+    if version == 0 {
+        return Err(DbError::IntegrityFailed(
+            "existing database has uninitialized schema user_version 0".into(),
+        ));
+    }
+
+    apply_connection_pragmas(&conn, true)?;
+    crate::insights::ensure(&mut conn)?;
+    crate::resources::ensure(&mut conn)?;
+    verify_database_integrity(&conn)?;
+    Ok(conn)
+}
+
 /// Opens (or initializes) the unified `anesthesia.sqlite` database on disk with
 /// `STRICT` tables, `WAL` journaling, `PRAGMA foreign_keys = ON`, and `FTS5`.
 pub fn open_database(db_path: &Path, backup_dir: &Path) -> Result<Connection, DbError> {
@@ -176,6 +227,22 @@ pub fn open_in_memory_database() -> Result<Connection, DbError> {
     migrate_if_needed(&mut conn, None)?;
     crate::insights::ensure(&mut conn)?;
     crate::resources::ensure(&mut conn)?;
+    verify_database_integrity(&conn)?;
+    Ok(conn)
+}
+
+/// Test helper creating a genuine pre-Wave-4 Schema v1 database without optional Wave 4 extensions.
+#[doc(hidden)]
+pub fn create_pre_wave4_schema_v1_database(db_path: &Path) -> Result<Connection, DbError> {
+    if let Some(parent) = db_path.parent()
+        && !parent.as_os_str().is_empty()
+    {
+        fs::create_dir_all(parent)?;
+    }
+    let mut conn = Connection::open(db_path)?;
+    apply_connection_pragmas(&conn, true)?;
+    migrate_if_needed(&mut conn, None)?;
+    conn.execute_batch("PRAGMA journal_mode = DELETE;")?;
     verify_database_integrity(&conn)?;
     Ok(conn)
 }

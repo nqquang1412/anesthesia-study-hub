@@ -1,6 +1,7 @@
 use ash_storage::{
+    StorageError, compute_unix_available_bytes, query_available_disk_bytes,
     resolve_android_data_root, resolve_windows_data_root, validate_book_uuid,
-    validate_safe_rel_path, StorageError,
+    validate_safe_rel_path,
 };
 
 #[test]
@@ -104,4 +105,68 @@ fn resolves_android_ash_data_subdir() {
     assert!(layout.root.ends_with("ash_data"));
     assert!(layout.db_dir.is_dir());
     assert!(layout.library_books_dir.is_dir());
+}
+
+#[test]
+fn t01_query_available_disk_bytes_handles_real_missing_file_symlink_and_arithmetic_bounds() {
+    let tmp = tempfile::tempdir().unwrap();
+
+    // Real directory returns caller-available bytes (> 0 on an active test volume).
+    let avail = query_available_disk_bytes(tmp.path()).expect("real directory must succeed");
+    assert!(avail > 0, "expected positive available bytes on test volume");
+
+    // Empty path is rejected fail-closed.
+    assert!(matches!(
+        query_available_disk_bytes(std::path::Path::new("")).unwrap_err(),
+        StorageError::ForbiddenRoot(_)
+    ));
+
+    // Missing directory returns Io(NotFound).
+    let missing = tmp.path().join("does_not_exist");
+    assert!(matches!(
+        query_available_disk_bytes(&missing).unwrap_err(),
+        StorageError::Io(e) if e.kind() == std::io::ErrorKind::NotFound
+    ));
+
+    // Regular file is rejected as non-directory.
+    let regular_file = tmp.path().join("plain.txt");
+    std::fs::write(&regular_file, b"hello").unwrap();
+    assert!(matches!(
+        query_available_disk_bytes(&regular_file).unwrap_err(),
+        StorageError::ForbiddenRoot(_)
+    ));
+
+    // Symlink / Windows junction is rejected fail-closed.
+    let real_target = tmp.path().join("real_target");
+    std::fs::create_dir_all(&real_target).unwrap();
+    let link_dir = tmp.path().join("link_dir");
+    #[cfg(unix)]
+    std::os::unix::fs::symlink(&real_target, &link_dir).unwrap();
+    #[cfg(windows)]
+    if std::os::windows::fs::symlink_dir(&real_target, &link_dir).is_err() {
+        let status = std::process::Command::new("cmd")
+            .args(["/C", "mklink", "/J"])
+            .arg(&link_dir)
+            .arg(&real_target)
+            .status()
+            .unwrap();
+        assert!(status.success());
+    }
+    assert!(matches!(
+        query_available_disk_bytes(&link_dir).unwrap_err(),
+        StorageError::SymlinkDetected(_)
+    ));
+
+    // Pure Unix statvfs arithmetic helper: 0 bytes is distinct from error, fallback & overflow work.
+    assert_eq!(compute_unix_available_bytes(0, 4096, 4096).unwrap(), 0);
+    assert_eq!(compute_unix_available_bytes(10, 4096, 8192).unwrap(), 40_960);
+    assert_eq!(compute_unix_available_bytes(10, 0, 8192).unwrap(), 81_920);
+    assert!(matches!(
+        compute_unix_available_bytes(10, 0, 0).unwrap_err(),
+        StorageError::Io(e) if e.kind() == std::io::ErrorKind::InvalidData
+    ));
+    assert!(matches!(
+        compute_unix_available_bytes(u64::MAX, 2, 2).unwrap_err(),
+        StorageError::Io(e) if e.kind() == std::io::ErrorKind::InvalidData
+    ));
 }

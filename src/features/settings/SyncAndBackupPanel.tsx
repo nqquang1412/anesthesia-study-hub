@@ -17,21 +17,33 @@ import {
   ashApi,
   type AutoBackupOutcome,
   type BackupEntrySummary,
+  type BackupKind,
   type BackupResult,
   type DeferredSyncSourceDto,
   type LibraryBook,
   type LocalSyncExportResult,
   type RemoteBookEntry,
+  type RestorePreflightDto,
   type RestoreResult,
   type SyncApplyReport,
   type SyncDeviceStatusDto,
   type SyncRunReport,
   type SyncStatusKind,
 } from '../../lib/tauriApi';
+import {
+  extractErrorRawString,
+  formatRestoreErrorVi,
+  isStoreLockedError,
+  parseRestoreErrorCode,
+} from '../../lib/restoreErrors';
+import { RestorePreflightDialog } from './RestorePreflightDialog';
 
 export interface SyncAndBackupPanelProps {
   platform?: string;
-  onDataChanged?: (cause?: 'restore') => void;
+  rescueMode?: boolean;
+  rescueNotice?: string | null;
+  onDataChanged?: (cause?: 'restore', activeExamSessionId?: string | null) => void;
+  onRecoveryRequired?: (errorMessage: string) => void;
 }
 
 type BookTransferProgress = {
@@ -180,16 +192,40 @@ function getSyncStatusMeta(status: SyncStatusKind | undefined): {
   }
 }
 
+function formatBackupKindVi(kind: BackupKind | undefined): string {
+  switch (kind) {
+    case 'auto':
+      return 'Tự động';
+    case 'preRestore':
+      return 'Trước khôi phục';
+    case 'manual':
+    default:
+      return 'Thủ công';
+  }
+}
+
 const syncSections = [
   { id: 'drive', label: 'Drive', icon: Cloud },
   { id: 'zip', label: 'Gói ZIP', icon: FolderSync },
   { id: 'backup', label: 'Sao lưu', icon: Archive },
 ] as const;
 
-export function SyncAndBackupPanel({ onDataChanged, platform }: SyncAndBackupPanelProps) {
-  const [section, setSection] = useState<typeof syncSections[number]['id']>('drive');
+export function SyncAndBackupPanel({
+  onDataChanged,
+  platform,
+  rescueMode = false,
+  rescueNotice = null,
+  onRecoveryRequired,
+}: SyncAndBackupPanelProps) {
+  const [section, setSection] = useState<typeof syncSections[number]['id']>(() =>
+    rescueMode ? 'backup' : 'drive',
+  );
   const unmountedRef = useRef(false);
   const refreshSeqRef = useRef(0);
+  const preflightReqSeqRef = useRef(0);
+  const preflightInFlightRef = useRef(false);
+  const restoreInFlightRef = useRef(false);
+  const restoreTriggerRef = useRef<HTMLElement | null>(null);
   const busyRef = useRef(false);
   const cancelRequestedRef = useRef(false);
   const confirm = useConfirm();
@@ -198,6 +234,7 @@ export function SyncAndBackupPanel({ onDataChanged, platform }: SyncAndBackupPan
 
   const [syncStatus, setSyncStatus] = useState<SyncDeviceStatusDto | null>(null);
   const [verifiedBackups, setVerifiedBackups] = useState<BackupEntrySummary[]>([]);
+  const [backupListError, setBackupListError] = useState<string | null>(null);
   const [localBooks, setLocalBooks] = useState<LibraryBook[]>([]);
   const [remoteBooks, setRemoteBooks] = useState<RemoteBookEntry[] | null>(null);
   const [loading, setLoading] = useState<boolean>(true);
@@ -208,6 +245,16 @@ export function SyncAndBackupPanel({ onDataChanged, platform }: SyncAndBackupPan
   const [statusMessage, setStatusMessage] = useState<string | null>(null);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
+  const [activePreflight, setActivePreflight] = useState<RestorePreflightDto | null>(null);
+  const activePreflightRef = useRef<RestorePreflightDto | null>(null);
+  activePreflightRef.current = activePreflight;
+  const [isPreflighting, setIsPreflighting] = useState<boolean>(false);
+  const [preflightConfirming, setPreflightConfirming] = useState<boolean>(false);
+  const [preflightRechecking, setPreflightRechecking] = useState<boolean>(false);
+  const [preflightDialogError, setPreflightDialogError] = useState<string | null>(null);
+  const [preflightRecheckRequired, setPreflightRecheckRequired] = useState<boolean>(false);
+  const [cleanupWarning, setCleanupWarning] = useState<string | null>(null);
+
   const [localExportResult, setLocalExportResult] = useState<LocalSyncExportResult | null>(null);
   const [lastReport, setLastReport] = useState<SyncApplyReport | SyncRunReport | null>(null);
   const cloudRunReport = lastReport && 'applyReport' in lastReport ? lastReport : null;
@@ -217,72 +264,129 @@ export function SyncAndBackupPanel({ onDataChanged, platform }: SyncAndBackupPan
   const [dialogRestoreResult, setDialogRestoreResult] = useState<RestoreResult | null>(null);
 
   useEffect(() => {
+    if (rescueMode) {
+      setSection('backup');
+    }
+  }, [rescueMode]);
+
+  useEffect(() => {
     unmountedRef.current = false;
     return () => {
       unmountedRef.current = true;
+      const pendingToken = activePreflightRef.current?.token;
+      if (pendingToken && typeof ashApi.backupCancelRestorePreflight === 'function') {
+        void Promise.resolve(ashApi.backupCancelRestorePreflight(pendingToken)).catch(() => {});
+      }
     };
   }, []);
 
-  const refreshPanelState = useCallback(async (opts?: { clearError?: boolean }) => {
-    const reqSeq = ++refreshSeqRef.current;
-    const clearError = opts?.clearError ?? true;
-    if (!unmountedRef.current) {
-      setLoading(true);
-      if (clearError) {
-        setErrorMessage(null);
+  const refreshPanelState = useCallback(
+    async (opts?: { clearError?: boolean; rescueOverride?: boolean }) => {
+      const reqSeq = ++refreshSeqRef.current;
+      const clearError = opts?.clearError ?? true;
+      const isRescue = opts?.rescueOverride ?? rescueMode;
+      if (!unmountedRef.current) {
+        setLoading(true);
+        setBackupListError(null);
+        if (clearError) {
+          setErrorMessage(null);
+        }
       }
-    }
-    try {
-      const [statusData, backupsData, booksData] = await Promise.all([
-        typeof ashApi.syncGetStatus === 'function'
-          ? ashApi.syncGetStatus()
-          : Promise.resolve(null),
+
+      const listPromise =
         typeof ashApi.backupListVerified === 'function'
-          ? ashApi.backupListVerified()
-          : Promise.resolve([]),
-        typeof ashApi.libraryListBooks === 'function'
-          ? ashApi.libraryListBooks().catch(() => [] as LibraryBook[])
-          : Promise.resolve([] as LibraryBook[]),
-      ]);
-      if (unmountedRef.current || refreshSeqRef.current !== reqSeq) {
-        return;
+          ? ashApi
+              .backupListVerified()
+              .then((list) => {
+                if (!unmountedRef.current && refreshSeqRef.current === reqSeq) {
+                  setVerifiedBackups(list);
+                  setBackupListError(null);
+                }
+              })
+              .catch((err) => {
+                if (!unmountedRef.current && refreshSeqRef.current === reqSeq) {
+                  setVerifiedBackups([]);
+                  setBackupListError(formatRestoreErrorVi(err));
+                }
+              })
+          : Promise.resolve();
+
+      const syncAndLibraryPromise = isRescue
+        ? Promise.resolve()
+        : (async () => {
+            const [statusRes, booksRes] = await Promise.allSettled([
+              typeof ashApi.syncGetStatus === 'function'
+                ? ashApi.syncGetStatus()
+                : Promise.resolve(null),
+              typeof ashApi.libraryListBooks === 'function'
+                ? ashApi.libraryListBooks()
+                : Promise.resolve([] as LibraryBook[]),
+            ]);
+            if (unmountedRef.current || refreshSeqRef.current !== reqSeq) {
+              return;
+            }
+            if (statusRes.status === 'fulfilled') {
+              if (statusRes.value) {
+                setSyncStatus(statusRes.value);
+              }
+            } else {
+              const raw = extractErrorRawString(statusRes.reason);
+              if (isStoreLockedError(raw)) {
+                onRecoveryRequired?.(raw);
+              } else {
+                setErrorMessage(formatRestoreErrorVi(statusRes.reason));
+              }
+            }
+            if (booksRes.status === 'fulfilled') {
+              setLocalBooks(booksRes.value);
+              setSelectedUploadBookId((prev) =>
+                prev && booksRes.value.some((b) => b.id === prev)
+                  ? prev
+                  : (booksRes.value[0]?.id ?? ''),
+              );
+            } else {
+              const raw = extractErrorRawString(booksRes.reason);
+              if (isStoreLockedError(raw)) {
+                onRecoveryRequired?.(raw);
+              } else {
+                setLocalBooks([]);
+              }
+            }
+          })();
+
+      try {
+        await Promise.all([listPromise, syncAndLibraryPromise]);
+      } finally {
+        if (!unmountedRef.current && refreshSeqRef.current === reqSeq) {
+          setLoading(false);
+        }
       }
-      if (statusData) {
-        setSyncStatus(statusData);
-      }
-      setVerifiedBackups(backupsData);
-      setLocalBooks(booksData);
-      setSelectedUploadBookId((prev) =>
-        prev && booksData.some((b) => b.id === prev) ? prev : (booksData[0]?.id ?? ''),
-      );
-    } catch (err) {
-      if (!unmountedRef.current && refreshSeqRef.current === reqSeq) {
-        setErrorMessage(String(err));
-      }
-    } finally {
-      if (!unmountedRef.current && refreshSeqRef.current === reqSeq) {
-        setLoading(false);
-      }
-    }
-  }, []);
+    },
+    [rescueMode, onRecoveryRequired],
+  );
 
   useEffect(() => {
     void refreshPanelState();
   }, [refreshPanelState]);
 
   const runBusy = async (action: () => Promise<void>) => {
-    if (busyRef.current) {
+    if (busyRef.current || restoreInFlightRef.current || preflightInFlightRef.current) {
       return;
     }
     busyRef.current = true;
     setIsBusy(true);
     setStatusMessage(null);
     setErrorMessage(null);
+    setCleanupWarning(null);
     try {
       await action();
     } catch (err) {
       if (!unmountedRef.current) {
-        setErrorMessage(String(err));
+        const raw = extractErrorRawString(err);
+        if (isStoreLockedError(raw)) {
+          onRecoveryRequired?.(raw);
+        }
+        setErrorMessage(formatRestoreErrorVi(err));
       }
     } finally {
       busyRef.current = false;
@@ -764,27 +868,159 @@ export function SyncAndBackupPanel({ onDataChanged, platform }: SyncAndBackupPan
       await refreshPanelState();
     });
 
+  const restoreFocusToTrigger = () => {
+    const trigger = restoreTriggerRef.current;
+    if (!trigger) {
+      return;
+    }
+    const focusNow = () => {
+      if (trigger.isConnected && !trigger.matches(':disabled')) {
+        trigger.focus();
+      }
+    };
+    window.setTimeout(focusNow, 0);
+  };
+
+  const startPreflightRequest = async (
+    loader: () => Promise<RestorePreflightDto | null>,
+    opts?: { trigger?: HTMLElement | null; isRecheck?: boolean },
+  ) => {
+    if (busyRef.current || restoreInFlightRef.current || preflightInFlightRef.current) {
+      return;
+    }
+    if (opts?.trigger) {
+      restoreTriggerRef.current = opts.trigger;
+    }
+    preflightInFlightRef.current = true;
+    setIsPreflighting(true);
+    if (opts?.isRecheck) {
+      setPreflightRechecking(true);
+    }
+    setStatusMessage(null);
+    setErrorMessage(null);
+    setCleanupWarning(null);
+    const reqSeq = ++preflightReqSeqRef.current;
+    try {
+      const dto = await loader();
+      if (unmountedRef.current || preflightReqSeqRef.current !== reqSeq) {
+        if (dto?.token && typeof ashApi.backupCancelRestorePreflight === 'function') {
+          void Promise.resolve(ashApi.backupCancelRestorePreflight(dto.token)).catch(() => {});
+        }
+        return;
+      }
+      if (!dto) {
+        setStatusMessage('Đã hủy khôi phục sao lưu');
+        if (!activePreflightRef.current) {
+          restoreFocusToTrigger();
+        }
+        return;
+      }
+      setPreflightDialogError(null);
+      setPreflightRecheckRequired(false);
+      setActivePreflight(dto);
+    } catch (err) {
+      if (unmountedRef.current || preflightReqSeqRef.current !== reqSeq) {
+        return;
+      }
+      const raw = extractErrorRawString(err);
+      if (isStoreLockedError(raw)) {
+        onRecoveryRequired?.(raw);
+      }
+      const formatted = formatRestoreErrorVi(err);
+      if (activePreflightRef.current) {
+        setPreflightDialogError(formatted);
+      } else {
+        setErrorMessage(formatted);
+      }
+    } finally {
+      preflightInFlightRef.current = false;
+      if (!unmountedRef.current) {
+        setIsPreflighting(false);
+        setPreflightRechecking(false);
+      }
+    }
+  };
+
   const handleRestoreBackupDialog = async (trigger: HTMLButtonElement) => {
-    if (busyRef.current || !await confirm({
-      title: 'Khôi phục từ bản sao lưu?',
-      message: 'Ngay khi bạn chọn tệp ZIP hợp lệ, dữ liệu trên máy sẽ được thay bằng bản sao lưu. Bạn có thể mất thay đổi mới hơn hoặc chưa gửi lên Drive. Nếu đã thiết lập đồng bộ, ứng dụng sẽ tạm dừng đồng bộ sau khi khôi phục.',
-      accept: 'Chọn ZIP để khôi phục', cancel: 'Giữ dữ liệu hiện tại', trigger,
-    })) return;
-    await runBusy(async () => {
-      const res = await ashApi.backupRestoreZipDialog();
-      // Kho có thể đã bị thay cả khi người dùng vừa chuyển sang tab khác.
-      if (res) onDataChanged?.('restore');
+    await startPreflightRequest(() => ashApi.backupPreflightZipDialog(), { trigger });
+  };
+
+  const handlePreflightInternal = async (fileName: string, trigger: HTMLButtonElement) => {
+    await startPreflightRequest(() => ashApi.backupPreflightInternal(fileName), { trigger });
+  };
+
+  const handleCancelPreflight = () => {
+    const pendingToken = activePreflightRef.current?.token;
+    activePreflightRef.current = null;
+    setActivePreflight(null);
+    setPreflightDialogError(null);
+    setPreflightRecheckRequired(false);
+    setStatusMessage('Đã hủy khôi phục sao lưu');
+    if (pendingToken && typeof ashApi.backupCancelRestorePreflight === 'function') {
+      void Promise.resolve(ashApi.backupCancelRestorePreflight(pendingToken)).catch(() => {});
+    }
+    restoreFocusToTrigger();
+  };
+
+  const handleConfirmPreflight = async (overwriteAck: boolean) => {
+    const current = activePreflightRef.current;
+    if (!current || restoreInFlightRef.current) {
+      return;
+    }
+    restoreInFlightRef.current = true;
+    setPreflightConfirming(true);
+    setPreflightDialogError(null);
+    setCleanupWarning(null);
+    try {
+      const res = await ashApi.backupConfirmRestore(current.token, overwriteAck);
+      // Vé đã được tiêu thụ: xóa ref trước onDataChanged để unmount từ Rescue Mode không hủy lại vé vừa confirm.
+      activePreflightRef.current = null;
+      if (!unmountedRef.current) {
+        setActivePreflight(null);
+        setPreflightRecheckRequired(false);
+        setDialogRestoreResult(res);
+        if (res.cleanupWarning) {
+          setCleanupWarning(res.cleanupWarning);
+        }
+        setStatusMessage(
+          res.recoveredFromLockedStore
+            ? `Đã cứu hộ toàn kho thành công (${formatVi(res.restoredFiles)} tệp).`
+            : `Đã khôi phục ${formatVi(res.restoredFiles)} tệp.`,
+        );
+      }
+      onDataChanged?.('restore', res.activeExamSessionId ?? null);
+      if (!unmountedRef.current) {
+        await refreshPanelState({ clearError: true, rescueOverride: false });
+      }
+    } catch (err) {
       if (unmountedRef.current) {
         return;
       }
-      if (!res) {
-        setStatusMessage('Đã hủy khôi phục sao lưu');
-        return;
+      const raw = extractErrorRawString(err);
+      const code = parseRestoreErrorCode(raw);
+      const formatted = formatRestoreErrorVi(err);
+      if (isStoreLockedError(raw)) {
+        setActivePreflight(null);
+        setPreflightRecheckRequired(false);
+        setErrorMessage(formatted);
+        onRecoveryRequired?.(raw);
+      } else if (code === 'live_store_changed_recheck') {
+        setPreflightRecheckRequired(true);
+        setPreflightDialogError(formatted);
+      } else if (code === 'overwrite_ack_required') {
+        setPreflightDialogError(formatted);
+      } else {
+        setActivePreflight(null);
+        setPreflightRecheckRequired(false);
+        setErrorMessage(formatted);
+        restoreFocusToTrigger();
       }
-      setDialogRestoreResult(res);
-      setStatusMessage(`Đã khôi phục ${formatVi(res.restoredFiles)} tệp`);
-      await refreshPanelState();
-    });
+    } finally {
+      restoreInFlightRef.current = false;
+      if (!unmountedRef.current) {
+        setPreflightConfirming(false);
+      }
+    }
   };
 
   const syncMeta = getSyncStatusMeta(syncStatus?.syncStatus);
@@ -835,27 +1071,64 @@ export function SyncAndBackupPanel({ onDataChanged, platform }: SyncAndBackupPan
     };
   }, [localBooks, remoteBooks]);
 
+  const visibleSections = rescueMode
+    ? syncSections.filter((s) => s.id === 'backup')
+    : syncSections;
+
   return (
     <div
       data-testid="sync-and-backup-panel"
       className="flex flex-col gap-6"
     >
-      <div className="settings-segmented settings-sync-switch" role="group" aria-label="Tác vụ đồng bộ và sao lưu">
-        {syncSections.map(({ id, label, icon: Icon }) => (
-          <button
-            key={id}
-            type="button"
-            className="settings-seg-btn"
-            aria-pressed={section === id}
-            aria-controls={`settings-sync-${id}`}
-            disabled={isBusy && section !== id}
-            onClick={() => setSection(id)}
-          >
-            <Icon size={16} aria-hidden="true" />
-            {label}
-          </button>
-        ))}
-      </div>
+      {rescueMode && (
+        <div
+          role="alert"
+          data-testid="rescue-mode-banner"
+          className="settings-alert"
+          style={{
+            borderColor: 'var(--danger)',
+            backgroundColor: 'var(--danger-soft)',
+            color: 'var(--danger)',
+          }}
+        >
+          {rescueNotice ??
+            'Kho dữ liệu đang bị khóa để bảo toàn hiện trường. Chỉ cho phép chọn bản sao lưu để cứu hộ toàn kho.'}
+        </div>
+      )}
+
+      {!rescueMode && (
+        <div className="settings-segmented settings-sync-switch" role="group" aria-label="Tác vụ đồng bộ và sao lưu">
+          {visibleSections.map(({ id, label, icon: Icon }) => (
+            <button
+              key={id}
+              type="button"
+              className="settings-seg-btn"
+              aria-pressed={section === id}
+              aria-controls={`settings-sync-${id}`}
+              disabled={(isBusy || isPreflighting || preflightConfirming) && section !== id}
+              onClick={() => setSection(id)}
+            >
+              <Icon size={16} aria-hidden="true" />
+              {label}
+            </button>
+          ))}
+        </div>
+      )}
+
+      {cleanupWarning && (
+        <div
+          role="status"
+          data-testid="restore-cleanup-warning"
+          className="settings-alert"
+          style={{
+            borderColor: 'var(--warn)',
+            backgroundColor: 'var(--warn-soft)',
+            color: 'var(--warn)',
+          }}
+        >
+          {cleanupWarning}
+        </div>
+      )}
 
       {isPausedAfterRestore && (
         <div
@@ -1380,71 +1653,75 @@ export function SyncAndBackupPanel({ onDataChanged, platform }: SyncAndBackupPan
       </section>
 
       {/* 3. Daily Auto-Backup */}
-      <section id="settings-sync-backup" hidden={section !== 'backup'} className="settings-section" aria-label="Sao lưu dữ liệu">
+      <section id="settings-sync-backup" hidden={!rescueMode && section !== 'backup'} className="settings-section" aria-label="Sao lưu dữ liệu">
         <h2 className="settings-section-title">Sao lưu</h2>
 
         <div className="settings-group">
-          <div className="settings-row">
-            <div className="settings-row-main">
-              <div className="settings-row-label">Sao lưu tự động hằng ngày</div>
-              <div className="settings-row-desc">
-                Tự lưu khi mở ứng dụng, giữ tối đa 7 bản mới nhất
+          {!rescueMode && (
+            <>
+              <div className="settings-row">
+                <div className="settings-row-main">
+                  <div className="settings-row-label">Sao lưu tự động hằng ngày</div>
+                  <div className="settings-row-desc">
+                    Tự lưu khi mở ứng dụng, giữ tối đa 7 bản mới nhất
+                  </div>
+                </div>
+                <div className="settings-row-actions">
+                  <button
+                    type="button"
+                    disabled={isBusy || isPreflighting || preflightConfirming}
+                    onClick={handleRunDailyAutoBackupCheck}
+                    data-testid="backup-daily-check-btn"
+                    className="settings-btn-secondary"
+                  >
+                    <Archive size={15} strokeWidth={1.5} aria-hidden="true" />
+                    <span>Sao lưu ngay</span>
+                  </button>
+                </div>
               </div>
-            </div>
-            <div className="settings-row-actions">
-              <button
-                type="button"
-                disabled={isBusy}
-                onClick={handleRunDailyAutoBackupCheck}
-                data-testid="backup-daily-check-btn"
-                className="settings-btn-secondary"
-              >
-                <Archive size={15} strokeWidth={1.5} aria-hidden="true" />
-                <span>Sao lưu ngay</span>
-              </button>
-            </div>
-          </div>
 
-          <div className="settings-row">
-            <div className="settings-row-main">
-              <div className="settings-row-label">Xuất bản sao thủ công</div>
-              <div className="settings-row-desc">
-                Kèm sách PDF sẽ làm tệp sao lưu lớn hơn.
+              <div className="settings-row">
+                <div className="settings-row-main">
+                  <div className="settings-row-label">Xuất bản sao thủ công</div>
+                  <div className="settings-row-desc">
+                    Kèm sách PDF sẽ làm tệp sao lưu lớn hơn.
+                  </div>
+                </div>
+                <div className="settings-row-actions">
+                  <label className="inline-flex min-h-12 min-w-12 cursor-pointer items-center justify-center gap-2 text-sm">
+                    <input
+                      type="checkbox"
+                      checked={includePdfsBackup}
+                      onChange={(e) => setIncludePdfsBackup(e.target.checked)}
+                      aria-label="Kèm sách PDF khi xuất thủ công"
+                    />
+                    Kèm sách PDF
+                  </label>
+                  <button
+                    type="button"
+                    disabled={isBusy || isPreflighting || preflightConfirming}
+                    onClick={handleExportBackupDialog}
+                    data-testid="backup-export-dialog-btn"
+                    className="settings-btn-secondary"
+                  >
+                    <Upload size={15} aria-hidden="true" /> Xuất bản sao…
+                  </button>
+                </div>
               </div>
-            </div>
-            <div className="settings-row-actions">
-              <label className="inline-flex min-h-12 min-w-12 cursor-pointer items-center justify-center gap-2 text-sm">
-                <input
-                  type="checkbox"
-                  checked={includePdfsBackup}
-                  onChange={(e) => setIncludePdfsBackup(e.target.checked)}
-                  aria-label="Kèm sách PDF khi xuất thủ công"
-                />
-                Kèm sách PDF
-              </label>
-              <button
-                type="button"
-                disabled={isBusy}
-                onClick={handleExportBackupDialog}
-                data-testid="backup-export-dialog-btn"
-                className="settings-btn-secondary"
-              >
-                <Upload size={15} aria-hidden="true" /> Xuất bản sao…
-              </button>
-            </div>
-          </div>
+            </>
+          )}
 
           <div className="settings-row">
             <div className="settings-row-main">
               <div className="settings-row-label">Khôi phục từ tệp ZIP</div>
-              <div className="settings-row-desc">Thay thế dữ liệu trên máy bằng bản sao lưu đã chọn.</div>
+              <div className="settings-row-desc">Kiểm tra đối chiếu nội dung trước khi thay thế dữ liệu trên máy.</div>
             </div>
             <button
               type="button"
-              disabled={isBusy}
+              disabled={isBusy || isPreflighting || preflightConfirming}
               onClick={e => void handleRestoreBackupDialog(e.currentTarget)}
               data-testid="backup-restore-dialog-btn"
-              className="settings-btn-secondary"
+              className="settings-btn-secondary min-h-[48px]"
             >
               <RotateCcw size={15} aria-hidden="true" /> Khôi phục…
             </button>
@@ -1468,6 +1745,17 @@ export function SyncAndBackupPanel({ onDataChanged, platform }: SyncAndBackupPan
             </div>
           )}
 
+          {backupListError && (
+            <div
+              role="alert"
+              data-testid="backup-list-error"
+              className="settings-alert"
+              style={{ borderColor: 'var(--warn)', color: 'var(--warn)' }}
+            >
+              Không tải được danh sách sao lưu nội bộ ({backupListError}). Bạn vẫn có thể chọn tệp ZIP ngoài ở trên.
+            </div>
+          )}
+
           <div data-testid="verified-backups-list">
             {verifiedBackups.length === 0 ? (
               <div className="settings-row">
@@ -1477,16 +1765,41 @@ export function SyncAndBackupPanel({ onDataChanged, platform }: SyncAndBackupPan
               verifiedBackups.map((entry) => (
                 <div key={entry.fileName} className="settings-row">
                   <div className="settings-row-main">
-                    <div className="settings-row-label">
-                      {formatBackupTimestampVi(entry.createdAtUtc)}
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className="settings-row-label">
+                        {formatBackupTimestampVi(entry.createdAtUtc)}
+                      </span>
+                      <span
+                        data-testid={`backup-kind-${entry.fileName}`}
+                        className="rounded-md border px-1.5 py-0.5 text-[11px] font-medium"
+                        style={{
+                          borderColor: 'var(--border)',
+                          color: 'var(--text-secondary)',
+                          background: 'var(--bg-surface)',
+                        }}
+                      >
+                        {formatBackupKindVi(entry.backupKind)}
+                      </span>
                     </div>
                     <div className="settings-row-meta truncate" title={entry.fileName}>
                       {entry.fileName}
                     </div>
                   </div>
-                  <div className="settings-row-meta text-right">
-                    {formatBytesVi(entry.archiveBytes)} ·{' '}
-                    {entry.includesPdfs ? 'Gồm PDF' : 'Chỉ dữ liệu'}
+                  <div className="settings-row-actions flex items-center gap-3">
+                    <div className="settings-row-meta text-right tabular-nums">
+                      {formatBytesVi(entry.archiveBytes)} ·{' '}
+                      {entry.includesPdfs ? 'Gồm PDF' : 'Chỉ dữ liệu'}
+                    </div>
+                    <button
+                      type="button"
+                      data-testid={`backup-restore-internal-${entry.fileName}`}
+                      disabled={isBusy || isPreflighting || preflightConfirming}
+                      onClick={(e) => void handlePreflightInternal(entry.fileName, e.currentTarget)}
+                      className="settings-btn-secondary min-h-[48px]"
+                    >
+                      <RotateCcw size={15} aria-hidden="true" />
+                      <span>Khôi phục</span>
+                    </button>
                   </div>
                 </div>
               ))
@@ -1494,6 +1807,26 @@ export function SyncAndBackupPanel({ onDataChanged, platform }: SyncAndBackupPan
           </div>
         </div>
       </section>
+
+      <RestorePreflightDialog
+        preflight={activePreflight}
+        confirming={preflightConfirming}
+        rechecking={preflightRechecking}
+        confirmError={preflightDialogError}
+        recheckRequired={preflightRecheckRequired}
+        onConfirm={(ack) => void handleConfirmPreflight(ack)}
+        onCancel={handleCancelPreflight}
+        onRecheckInternal={(fileName) =>
+          void startPreflightRequest(() => ashApi.backupPreflightInternal(fileName), {
+            isRecheck: true,
+          })
+        }
+        onRepickExternal={() =>
+          void startPreflightRequest(() => ashApi.backupPreflightZipDialog(), {
+            isRecheck: true,
+          })
+        }
+      />
     </div>
   );
 }

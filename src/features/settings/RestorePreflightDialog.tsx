@@ -1,0 +1,431 @@
+import { useEffect, useId, useRef, useState, type KeyboardEvent } from 'react';
+import { AlertTriangle, CheckCircle2, FileArchive, HardDrive, RefreshCw, ShieldAlert } from 'lucide-react';
+import { openModal } from '../../app/useModal';
+import { formatBytesVi } from '../../lib/restoreErrors';
+import type { RestorePreflightDto, StoreCountsSummary } from '../../lib/tauriApi';
+import { formatVi } from './formatVi';
+
+export interface RestorePreflightDialogProps {
+  preflight: RestorePreflightDto | null;
+  confirming: boolean;
+  rechecking: boolean;
+  confirmError: string | null;
+  recheckRequired: boolean;
+  onConfirm: (overwriteAck: boolean) => void;
+  onCancel: () => void;
+  onRecheckInternal?: (fileName: string) => void;
+  onRepickExternal?: () => void;
+}
+
+function formatUtcDisplayVi(raw: string): string {
+  const parsed = Date.parse(raw);
+  if (Number.isNaN(parsed)) {
+    return raw;
+  }
+  return new Intl.DateTimeFormat('vi-VN', {
+    dateStyle: 'medium',
+    timeStyle: 'short',
+  }).format(new Date(parsed));
+}
+
+function renderLiveCell(
+  liveUnavailable: boolean,
+  liveCounts: StoreCountsSummary | null,
+  renderValue: (c: StoreCountsSummary) => string,
+): string {
+  if (liveUnavailable || !liveCounts) {
+    return 'Không đọc được (kho đang khóa)';
+  }
+  return renderValue(liveCounts);
+}
+
+export function RestorePreflightDialog({
+  preflight,
+  confirming,
+  rechecking,
+  confirmError,
+  recheckRequired,
+  onConfirm,
+  onCancel,
+  onRecheckInternal,
+  onRepickExternal,
+}: RestorePreflightDialogProps) {
+  const dialogRef = useRef<HTMLDialogElement | null>(null);
+  const cancelBtnRef = useRef<HTMLButtonElement | null>(null);
+  const [ackChecked, setAckChecked] = useState(false);
+
+  const titleId = useId();
+  const descId = useId();
+  const isBusy = confirming || rechecking;
+
+  // Luôn reset checkbox ACK mỗi khi mở vé Preflight mới hoặc kiểm tra lại.
+  useEffect(() => {
+    setAckChecked(false);
+  }, [preflight?.token]);
+
+  useEffect(() => {
+    const dialog = dialogRef.current;
+    if (!dialog || !preflight) {
+      return;
+    }
+    const close = openModal(dialog, cancelBtnRef.current);
+    return close;
+  }, [preflight?.token]);
+
+  if (!preflight) {
+    return null;
+  }
+
+  const handleDialogKeyDown = (e: KeyboardEvent<HTMLDialogElement>) => {
+    e.stopPropagation();
+    // Bảo toàn bộ gõ tiếng Việt (Telex/VNI) và bỏ qua key repeat (`T17`, `PO-20`).
+    if (e.nativeEvent.isComposing || e.keyCode === 229 || e.repeat) {
+      return;
+    }
+    if (e.key === 'Escape') {
+      e.preventDefault();
+      if (!isBusy) {
+        onCancel();
+      }
+    }
+  };
+
+  const canConfirm =
+    (!preflight.requiresOverwriteAck || ackChecked) &&
+    !preflight.insufficientDiskSpace &&
+    !recheckRequired &&
+    !isBusy;
+
+  const hasOutboxOrDraftActivity =
+    (preflight.livePendingSyncOutboxCount ?? 0) > 0 ||
+    (preflight.livePendingResourceOutboxCount ?? 0) > 0 ||
+    (preflight.liveOpenTutorOrPracticeCount ?? 0) > 0 ||
+    (preflight.liveResourceDraftCount ?? 0) > 0;
+
+  const emptyPdfFlagWarning = preflight.includesPdfs && preflight.pdfFileCount === 0;
+  const hasPdfAlerts =
+    emptyPdfFlagWarning ||
+    preflight.pdfsRemovedOnRestoreCount > 0 ||
+    preflight.pdfsOverwrittenOnRestoreCount > 0 ||
+    preflight.backupBooksMissingPdfOnDeviceCount > 0 ||
+    preflight.backupBooksMismatchedPdfOnDeviceCount > 0;
+
+  return (
+    <dialog
+      ref={dialogRef}
+      data-testid="restore-preflight-dialog"
+      aria-labelledby={titleId}
+      aria-describedby={descId}
+      onCancel={(e) => {
+        e.preventDefault();
+        if (!isBusy) {
+          onCancel();
+        }
+      }}
+      onKeyDown={handleDialogKeyDown}
+      className="m-auto w-[min(42rem,calc(100vw-2rem))] max-h-[calc(100dvh-2rem)] overflow-auto rounded-2xl border p-5"
+      style={{
+        background: 'var(--bg-card)',
+        color: 'var(--text-primary)',
+        borderColor: 'var(--border)',
+      }}
+    >
+      <div className="flex items-start gap-3">
+        <div
+          className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl"
+          style={{
+            background: preflight.liveStoreUnavailable ? 'var(--danger-soft)' : 'var(--warn-soft)',
+            color: preflight.liveStoreUnavailable ? 'var(--danger)' : 'var(--warn)',
+          }}
+        >
+          <ShieldAlert size={20} strokeWidth={1.6} aria-hidden="true" />
+        </div>
+        <div className="min-w-0 flex-1">
+          <h2 id={titleId} className="text-lg font-semibold leading-snug">
+            {preflight.liveStoreUnavailable
+              ? 'Xác nhận cứu hộ toàn kho từ bản sao lưu'
+              : 'Kiểm tra & xác nhận khôi phục dữ liệu'}
+          </h2>
+          <p id={descId} className="mt-1 text-sm leading-relaxed" style={{ color: 'var(--text-secondary)' }}>
+            Đối chiếu dữ liệu giữa kho hiện tại và bản sao lưu trước khi thay thế. Không có thay đổi nào được ghi cho tới khi bạn xác nhận.
+          </p>
+        </div>
+      </div>
+
+      {/* Thông tin nguồn ZIP */}
+      <div
+        data-testid="restore-preflight-meta"
+        className="mt-4 rounded-xl border p-3 text-xs leading-relaxed"
+        style={{ borderColor: 'var(--border)', background: 'var(--bg-surface)' }}
+      >
+        <div className="flex flex-wrap items-center justify-between gap-2 font-medium">
+          <span className="inline-flex items-center gap-1.5" style={{ color: 'var(--text-primary)' }}>
+            <FileArchive size={15} aria-hidden="true" />
+            <span>
+              {preflight.sourceKind === 'internalBackup' ? 'Bản sao lưu nội bộ: ' : 'Tệp ZIP ngoài: '}
+              {preflight.displayName ?? preflight.sourceFileName ?? 'Bản sao lưu'}
+            </span>
+          </span>
+          <span className="tabular-nums" style={{ color: 'var(--text-secondary)' }}>
+            {formatBytesVi(preflight.archiveBytes)} · {formatUtcDisplayVi(preflight.createdAtUtc)}
+          </span>
+        </div>
+        <div className="mt-1 flex flex-wrap gap-x-4 gap-y-1 tabular-nums" style={{ color: 'var(--text-secondary)' }}>
+          <span>SHA-256: {preflight.archiveSha256.slice(0, 12)}…</span>
+          <span>Schema v{preflight.schemaVersion}</span>
+          <span>{formatVi(preflight.fileCount)} tệp ({formatVi(preflight.pdfFileCount)} PDF, {formatVi(preflight.mediaFileCount)} media)</span>
+        </div>
+      </div>
+
+      {/* Bảng đối chiếu kho hiện tại vs bản sao lưu */}
+      <div className="mt-4 overflow-x-auto rounded-xl border" style={{ borderColor: 'var(--border)' }}>
+        <table data-testid="restore-preflight-comparison" className="w-full border-collapse text-left text-xs">
+          <thead>
+            <tr style={{ background: 'var(--bg-surface)', color: 'var(--text-secondary)' }}>
+              <th className="px-3 py-2 font-semibold">Thành phần</th>
+              <th className="px-3 py-2 font-semibold">Kho trên máy hiện tại</th>
+              <th className="px-3 py-2 font-semibold">Trong bản sao lưu</th>
+            </tr>
+          </thead>
+          <tbody className="divide-y" style={{ borderColor: 'var(--border)' }}>
+            <tr>
+              <td className="px-3 py-2 font-medium">Câu hỏi ngân hàng đề</td>
+              <td className="px-3 py-2 tabular-nums">
+                {renderLiveCell(preflight.liveStoreUnavailable, preflight.liveCounts, (c) => formatVi(c.questionCount))}
+              </td>
+              <td className="px-3 py-2 tabular-nums">{formatVi(preflight.backupCounts.questionCount)}</td>
+            </tr>
+            <tr>
+              <td className="px-3 py-2 font-medium">Thẻ ghi nhớ (Flashcards)</td>
+              <td className="px-3 py-2 tabular-nums">
+                {renderLiveCell(preflight.liveStoreUnavailable, preflight.liveCounts, (c) => formatVi(c.flashcardCount))}
+              </td>
+              <td className="px-3 py-2 tabular-nums">{formatVi(preflight.backupCounts.flashcardCount)}</td>
+            </tr>
+            <tr>
+              <td className="px-3 py-2 font-medium">Lượt ôn tập FSRS-5</td>
+              <td className="px-3 py-2 tabular-nums">
+                {renderLiveCell(preflight.liveStoreUnavailable, preflight.liveCounts, (c) => formatVi(c.srsReviewCount))}
+              </td>
+              <td className="px-3 py-2 tabular-nums">{formatVi(preflight.backupCounts.srsReviewCount)}</td>
+            </tr>
+            <tr>
+              <td className="px-3 py-2 font-medium">Giáo trình PDF</td>
+              <td className="px-3 py-2 tabular-nums">
+                {renderLiveCell(preflight.liveStoreUnavailable, preflight.liveCounts, (c) => formatVi(c.bookCount))}
+              </td>
+              <td className="px-3 py-2 tabular-nums">{formatVi(preflight.backupCounts.bookCount)}</td>
+            </tr>
+            <tr>
+              <td className="px-3 py-2 font-medium">Bài thi (Exam) đang dở</td>
+              <td className="px-3 py-2">
+                {renderLiveCell(preflight.liveStoreUnavailable, preflight.liveCounts, (c) => (c.hasInProgressExam ? 'Có' : 'Không'))}
+              </td>
+              <td className="px-3 py-2">{preflight.backupCounts.hasInProgressExam ? 'Có (sẽ mở ngay)' : 'Không'}</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+
+      {/* Cảnh báo thay đổi chưa đồng bộ / nháp / phiên học mở */}
+      {hasOutboxOrDraftActivity && (
+        <div
+          data-testid="restore-preflight-outbox-warning"
+          role="note"
+          className="mt-3 rounded-xl border p-3 text-xs leading-relaxed"
+          style={{
+            borderColor: 'var(--warn)',
+            background: 'var(--warn-soft)',
+            color: 'var(--text-primary)',
+          }}
+        >
+          <div className="flex items-center gap-1.5 font-semibold" style={{ color: 'var(--warn)' }}>
+            <AlertTriangle size={15} aria-hidden="true" />
+            <span>Dữ liệu chưa đồng bộ hoặc đang soạn thảo sẽ bị ghi đè</span>
+          </div>
+          <ul className="mt-1 list-disc space-y-0.5 pl-5 tabular-nums">
+            {(preflight.livePendingSyncOutboxCount ?? 0) > 0 && (
+              <li>{formatVi(preflight.livePendingSyncOutboxCount!)} sự kiện đồng bộ đang chờ tải lên Drive</li>
+            )}
+            {(preflight.livePendingResourceOutboxCount ?? 0) > 0 && (
+              <li>{formatVi(preflight.livePendingResourceOutboxCount!)} thay đổi học liệu lâm sàng chưa đồng bộ</li>
+            )}
+            {(preflight.liveOpenTutorOrPracticeCount ?? 0) > 0 && (
+              <li>{formatVi(preflight.liveOpenTutorOrPracticeCount!)} phiên Tutor / Practice đang mở dở</li>
+            )}
+            {(preflight.liveResourceDraftCount ?? 0) > 0 && (
+              <li>{formatVi(preflight.liveResourceDraftCount!)} bản nháp ghi chú lâm sàng chưa chốt</li>
+            )}
+          </ul>
+        </div>
+      )}
+
+      {/* Cảnh báo PDF thực tế */}
+      {hasPdfAlerts && (
+        <div
+          data-testid="restore-preflight-pdf-alerts"
+          role="alert"
+          className="mt-3 rounded-xl border p-3 text-xs leading-relaxed"
+          style={{
+            borderColor: 'var(--warn)',
+            background: 'var(--warn-soft)',
+            color: 'var(--text-primary)',
+          }}
+        >
+          <div className="flex items-center gap-1.5 font-semibold" style={{ color: 'var(--warn)' }}>
+            <AlertTriangle size={15} aria-hidden="true" />
+            <span>Tác động lên giáo trình PDF trên thiết bị</span>
+          </div>
+          <ul className="mt-1 list-disc space-y-0.5 pl-5 tabular-nums">
+            {emptyPdfFlagWarning && (
+              <li>
+                Bản sao lưu đánh dấu kèm PDF nhưng danh sách tệp có 0 giáo trình PDF — các tệp PDF đang có trên máy có thể bị xóa sạch khi khôi phục.
+              </li>
+            )}
+            {preflight.pdfsRemovedOnRestoreCount > 0 && (
+              <li>{formatVi(preflight.pdfsRemovedOnRestoreCount)} tệp PDF trên thiết bị sẽ bị xóa khỏi kho sau khôi phục.</li>
+            )}
+            {preflight.pdfsOverwrittenOnRestoreCount > 0 && (
+              <li>{formatVi(preflight.pdfsOverwrittenOnRestoreCount)} tệp PDF trên máy sẽ bị ghi đè bởi nội dung khác.</li>
+            )}
+            {preflight.backupBooksMissingPdfOnDeviceCount > 0 && (
+              <li>{formatVi(preflight.backupBooksMissingPdfOnDeviceCount)} sách trong bản sao lưu hiện chưa có tệp PDF trên thiết bị.</li>
+            )}
+            {preflight.backupBooksMismatchedPdfOnDeviceCount > 0 && (
+              <li>
+                {formatVi(preflight.backupBooksMismatchedPdfOnDeviceCount)} sách trùng đường dẫn trên máy nhưng khác mã SHA-256 (sẽ bị chặn mở tới khi nạp đúng tệp PDF).
+              </li>
+            )}
+          </ul>
+        </div>
+      )}
+
+      {/* Thông tin dung lượng & bảo hiểm */}
+      <div
+        data-testid="restore-preflight-disk-info"
+        className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-xl border p-3 text-xs"
+        style={{ borderColor: 'var(--border)', background: 'var(--bg-surface)' }}
+      >
+        <div className="inline-flex items-center gap-2">
+          <HardDrive size={15} aria-hidden="true" />
+          <span className="tabular-nums">
+            Cần dung lượng trống: <strong>{formatBytesVi(preflight.requiredDiskBytes)}</strong> · Hiện có:{' '}
+            <strong>{formatBytesVi(preflight.availableDiskBytes)}</strong>
+          </span>
+        </div>
+        <span className="inline-flex items-center gap-1" style={{ color: 'var(--text-secondary)' }}>
+          <CheckCircle2 size={14} aria-hidden="true" />
+          {preflight.rescueCopyRequired
+            ? 'Sẽ sao chép bảo tồn hiện trường trước cứu hộ'
+            : preflight.isLiveStoreEmpty
+              ? 'Kho hiện tại trống'
+              : preflight.preRestoreWillIncludePdfs
+                ? 'Sẽ tạo bản bảo hiểm kèm PDF trước khi thay'
+                : 'Sẽ tạo bản bảo hiểm dữ liệu trước khi thay'}
+        </span>
+      </div>
+
+      {preflight.insufficientDiskSpace && (
+        <div
+          data-testid="restore-preflight-disk-error"
+          role="alert"
+          className="mt-3 rounded-xl border p-3 text-xs font-medium leading-relaxed"
+          style={{
+            borderColor: 'var(--danger)',
+            background: 'var(--danger-soft)',
+            color: 'var(--danger)',
+          }}
+        >
+          Không đủ dung lượng đĩa trống tối thiểu để khôi phục an toàn (kèm phần dự phòng và bản bảo hiểm). Vui lòng giải phóng bộ nhớ rồi thử lại.
+        </div>
+      )}
+
+      {confirmError && (
+        <div
+          data-testid="restore-preflight-error"
+          role="alert"
+          className="mt-3 rounded-xl border p-3 text-xs leading-relaxed"
+          style={{
+            borderColor: 'var(--danger)',
+            background: 'var(--danger-soft)',
+            color: 'var(--danger)',
+          }}
+        >
+          <div>{confirmError}</div>
+          {recheckRequired && (
+            <div className="mt-2">
+              {preflight.sourceKind === 'internalBackup' &&
+              preflight.sourceFileName &&
+              onRecheckInternal ? (
+                <button
+                  type="button"
+                  data-testid="restore-preflight-recheck-btn"
+                  disabled={isBusy}
+                  onClick={() => onRecheckInternal(preflight.sourceFileName!)}
+                  className="settings-btn-secondary min-h-[48px]"
+                >
+                  <RefreshCw size={15} aria-hidden="true" />
+                  <span>{rechecking ? 'Đang kiểm tra lại…' : 'Kiểm tra lại bản sao lưu này'}</span>
+                </button>
+              ) : (
+                onRepickExternal && (
+                  <button
+                    type="button"
+                    data-testid="restore-preflight-repick-btn"
+                    disabled={isBusy}
+                    onClick={onRepickExternal}
+                    className="settings-btn-secondary min-h-[48px]"
+                  >
+                    <RefreshCw size={15} aria-hidden="true" />
+                    <span>{rechecking ? 'Đang chọn lại…' : 'Chọn lại tệp ZIP để kiểm tra'}</span>
+                  </button>
+                )
+              )}
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* Checkbox xác nhận ghi đè bắt buộc (`G3-3A`) */}
+      {preflight.requiresOverwriteAck && (
+        <label
+          className="mt-4 flex min-h-[48px] cursor-pointer items-start gap-3 rounded-xl border p-3 text-xs leading-relaxed"
+          style={{ borderColor: 'var(--border)', background: 'var(--bg-surface)' }}
+        >
+          <input
+            type="checkbox"
+            data-testid="restore-overwrite-ack-checkbox"
+            checked={ackChecked}
+            disabled={isBusy || preflight.insufficientDiskSpace || recheckRequired}
+            onChange={(e) => setAckChecked(e.target.checked)}
+            className="mt-0.5 h-5 w-5 shrink-0"
+          />
+          <span>
+            Tôi đã đối chiếu số liệu và hiểu rằng toàn bộ dữ liệu hiện có trên máy (kể cả thay đổi chưa đồng bộ hoặc nháp đang mở) sẽ bị thay thế bởi bản sao lưu này.
+          </span>
+        </label>
+      )}
+
+      <div className="mt-5 flex flex-wrap justify-end gap-3">
+        <button
+          ref={cancelBtnRef}
+          type="button"
+          data-testid="restore-preflight-cancel-btn"
+          onClick={onCancel}
+          className="settings-btn-secondary min-h-[48px]"
+        >
+          Giữ dữ liệu hiện tại
+        </button>
+        <button
+          type="button"
+          data-testid="restore-preflight-confirm-btn"
+          disabled={!canConfirm}
+          onClick={() => onConfirm(preflight.requiresOverwriteAck ? ackChecked : false)}
+          className="settings-btn-primary min-h-[48px]"
+        >
+          {confirming ? 'Đang khôi phục…' : 'Xác nhận khôi phục'}
+        </button>
+      </div>
+    </dialog>
+  );
+}

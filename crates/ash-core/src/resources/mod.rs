@@ -36,6 +36,58 @@ fn new_id() -> String {
 }
 
 const SCHEMA: &str = include_str!("schema.sql");
+
+fn schema_ddls() -> impl Iterator<Item = (&'static str, &'static str, &'static str)> {
+    SCHEMA
+        .split(';')
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .map(|ddl| {
+            let is_table = ddl.starts_with("CREATE TABLE");
+            let obj_type = if is_table { "table" } else { "index" };
+            let name = ddl
+                .split_once('(')
+                .expect("resource schema DDL must contain '('")
+                .0
+                .split_whitespace()
+                .nth(if is_table { 2 } else { 3 })
+                .expect("resource schema DDL must declare object name");
+            (obj_type, name, ddl)
+        })
+}
+
+pub(crate) fn verify_readonly(c: &Connection) -> std::result::Result<bool, DbError> {
+    let mut present_count = 0usize;
+    let mut total_count = 0usize;
+    for (obj_type, name, ddl) in schema_ddls() {
+        total_count += 1;
+        let old: Option<String> = c
+            .query_row(
+                "SELECT sql FROM sqlite_master WHERE type = ?1 AND name = ?2",
+                params![obj_type, name],
+                |r| r.get(0),
+            )
+            .optional()?;
+        if let Some(sql) = old {
+            if !crate::backup::sqlite_verify::sql_ddl_equivalent(&sql, ddl) {
+                return Err(DbError::IntegrityFailed(format!(
+                    "Cấu trúc bảng/chỉ mục học liệu không hợp lệ: {name}"
+                )));
+            }
+            present_count += 1;
+        }
+    }
+    if present_count == 0 {
+        Ok(false)
+    } else if present_count == total_count {
+        Ok(true)
+    } else {
+        Err(DbError::IntegrityFailed(
+            "Thiếu một phần bảng hoặc chỉ mục học liệu (resources)".into(),
+        ))
+    }
+}
+
 pub fn ensure(c: &mut Connection) -> std::result::Result<(), DbError> {
     let tx = c.transaction_with_behavior(db::TransactionBehavior::Immediate)?;
     for ddl in SCHEMA.split(';').map(str::trim).filter(|s| !s.is_empty()) {

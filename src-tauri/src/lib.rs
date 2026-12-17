@@ -7,8 +7,10 @@ use ash_core::knowledge::KnowledgeIndex;
 use ash_core::library::{DEFAULT_TILE_CACHE_MAX_BYTES, PdfEngine};
 use ash_core::svg::AshSvgRenderer;
 use ash_storage::StorageLayout;
+use commands::restore_runtime::BackgroundServicesController;
 use commands::spike::{AppState, DbManager};
 use protocols::ashmedia::{DEFAULT_MEDIA_CACHE_MAX_BYTES, MediaTileCache};
+use std::collections::HashSet;
 #[cfg(not(target_os = "android"))]
 use std::path::{Path, PathBuf};
 use std::sync::atomic::AtomicU64;
@@ -183,46 +185,48 @@ pub fn run() {
             let media_cache = Arc::new(Mutex::new(MediaTileCache::new(
                 DEFAULT_MEDIA_CACHE_MAX_BYTES,
             )));
-            let db_path = storage_layout.db_dir.join("anesthesia.sqlite");
             let db_manager = Arc::new(
-                DbManager::open(&db_path, &storage_layout.backups_dir)
+                DbManager::initialize_from_layout(&storage_layout)
                     .map_err(|e| format!("initialize DbManager failed: {e}"))?,
             );
             let startup_now_ms = commands::current_epoch_ms()?;
-            commands::study::sweep_expired_exam_sessions_blocking(&db_manager, startup_now_ms)
-                .map_err(|e| format!("sweep expired exam sessions failed: {e}"))?;
-            db_manager.with_conn(|conn| {
-                ash_core::db::ensure_sync_device_state(conn, startup_now_ms)
-                    .map(|_| ())
-                    .map_err(|e| e.to_string())
-            })?;
-            let initial_knowledge = db_manager.with_conn(|conn| {
-                KnowledgeIndex::rebuild_from_db(conn)
-                    .map_err(|e| format!("initialize KnowledgeIndex failed: {e}"))
-            })?;
+            let pinned_internal_backups = Arc::new(Mutex::new(HashSet::new()));
+            let pending_restore = Arc::new(commands::restore_runtime::PendingRestoreStore::new(
+                &storage_layout.tmp_dir,
+                Arc::clone(&pinned_internal_backups),
+            ));
+            let background_services = Arc::new(BackgroundServicesController::new(
+                Arc::clone(&db_manager),
+                Arc::clone(&pdf_engine),
+                storage_layout.clone(),
+                Arc::clone(&pinned_internal_backups),
+            ));
+
+            // Conditional startup (`5.2`, `6.3`, `T40`, `T55`): ONLY run Exam sweep, Sync init,
+            // KnowledgeIndex rebuild, and background workers when store is `Ready`. When locked
+            // (`RecoveryRequired` / `UnsupportedFutureSchema`), keep `conn = None` & empty index
+            // while still mounting `AppState` and main window so Rescue UI stays usable.
+            let initial_knowledge = if db_manager.is_ready() {
+                commands::study::sweep_expired_exam_sessions_blocking(&db_manager, startup_now_ms)
+                    .map_err(|e| format!("sweep expired exam sessions failed: {e}"))?;
+                db_manager.with_conn(|conn| {
+                    ash_core::db::ensure_sync_device_state(conn, startup_now_ms)
+                        .map(|_| ())
+                        .map_err(|e| e.to_string())
+                })?;
+                let rebuilt = db_manager.with_conn(|conn| {
+                    KnowledgeIndex::rebuild_from_db(conn)
+                        .map_err(|e| format!("initialize KnowledgeIndex failed: {e}"))
+                })?;
+                let _ = background_services.ensure_started_once(startup_now_ms);
+                rebuilt
+            } else {
+                KnowledgeIndex::empty()
+            };
+
             let knowledge_index = Arc::new(RwLock::new(initial_knowledge));
             let knowledge_refresh_lock = Arc::new(Mutex::new(()));
             let pdf_search_seq = Arc::new(AtomicU64::new(0));
-
-            let index_engine = Arc::clone(&pdf_engine);
-            let auto_backup_db = Arc::clone(&db_manager);
-            let auto_backup_layout = storage_layout.clone();
-            let _ = std::thread::Builder::new()
-                .name("ash-daily-auto-backup".into())
-                .spawn(move || {
-                    let _ = ash_core::backup::ensure_daily_auto_backup_with_snapshot(
-                        &auto_backup_layout,
-                        startup_now_ms,
-                        7,
-                        |snap_path| {
-                            crate::commands::slice1::snapshot_db_for_auto_backup(
-                                &auto_backup_db,
-                                snap_path,
-                            )
-                        },
-                    );
-                    commands::cross_book::start(auto_backup_db, auto_backup_layout, index_engine);
-                });
 
             let platform = if cfg!(target_os = "android") {
                 "android"
@@ -237,6 +241,9 @@ pub fn run() {
                 db_manager,
                 knowledge_index,
                 knowledge_refresh_lock,
+                background_services,
+                pinned_internal_backups,
+                pending_restore,
                 pdf_search_seq,
                 storage_layout,
                 platform,
@@ -271,14 +278,16 @@ pub fn run() {
 
             let state = ctx.app_handle().state::<AppState>();
             let engine = Arc::clone(&state.pdf_engine);
+            let db_manager = Arc::clone(&state.db_manager);
             let layout = state.storage_layout.clone();
             let uri_path = request.uri().path().to_string();
             let query = request.uri().query().map(str::to_string);
 
             tauri::async_runtime::spawn_blocking(move || {
-                let response = protocols::ashpdf::handle_ashpdf_request(
+                let response = protocols::ashpdf::handle_ashpdf_request_with_db(
                     engine,
                     &layout,
+                    Some(&db_manager),
                     &uri_path,
                     query.as_deref(),
                 );
@@ -335,7 +344,6 @@ pub fn run() {
             commands::slice1::svg_render_self_check,
             commands::slice1::secret_sealer_self_check,
             commands::slice1::backup_create_archive,
-            commands::slice1::backup_restore_archive,
             commands::library::library_pick_pdf_file,
             commands::library::library_pick_pdf_files,
             commands::library::library_import_pdf_path,
@@ -448,7 +456,10 @@ pub fn run() {
             commands::slice1::backup_list_verified,
             commands::slice1::backup_run_daily_auto_check,
             commands::slice1::backup_export_zip_dialog,
-            commands::slice1::backup_restore_zip_dialog,
+            commands::slice1::backup_preflight_zip_dialog,
+            commands::slice1::backup_preflight_internal,
+            commands::slice1::backup_confirm_restore,
+            commands::slice1::backup_cancel_restore_preflight,
             commands::sync::sync_get_status,
             commands::sync::sync_export_local_zip,
             commands::sync::sync_import_local_zip,
@@ -724,5 +735,58 @@ mod desktop_root_tests {
             resolve_windows_data_root(&root).unwrap_err(),
             StorageError::ForbiddenRoot(_)
         ));
+    }
+
+    #[test]
+    fn ipc_registry_matches_phase1_contract() {
+        let src = include_str!("lib.rs");
+        let start = src
+            .find("tauri::generate_handler![")
+            .expect("generate_handler![] block must exist");
+        let after = &src[start + "tauri::generate_handler![".len()..];
+        let end = after.find("])").expect("generate_handler![] block must close");
+        let body = &after[..end];
+
+        let mut registered: Vec<String> = Vec::new();
+        for raw_line in body.lines() {
+            let trimmed = raw_line.trim().trim_end_matches(',');
+            if trimmed.is_empty() || trimmed.starts_with("//") {
+                continue;
+            }
+            let cmd_name = trimmed
+                .rsplit("::")
+                .next()
+                .expect("command path has name")
+                .to_string();
+            assert!(
+                !registered.contains(&cmd_name),
+                "duplicate IPC command registered: {cmd_name}"
+            );
+            registered.push(cmd_name);
+        }
+
+        assert_eq!(registered.len(), 146, "Phase 1 contract requires 146 unique IPC commands");
+        let backup_count = registered.iter().filter(|n| n.starts_with("backup_")).count();
+        let sync_count = registered.iter().filter(|n| n.starts_with("sync_")).count();
+        assert_eq!(backup_count, 8, "expected 8 backup_* commands");
+        assert_eq!(sync_count, 12, "expected 12 sync_* commands");
+
+        for required in [
+            "backup_preflight_zip_dialog",
+            "backup_preflight_internal",
+            "backup_confirm_restore",
+            "backup_cancel_restore_preflight",
+        ] {
+            assert!(
+                registered.iter().any(|n| n == required),
+                "missing new Phase 1 command {required}"
+            );
+        }
+        for removed in ["backup_restore_archive", "backup_restore_zip_dialog"] {
+            assert!(
+                !registered.iter().any(|n| n == removed),
+                "legacy unsafe command {removed} must be removed"
+            );
+        }
     }
 }

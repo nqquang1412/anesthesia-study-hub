@@ -865,4 +865,28 @@ describe('LibraryView · Windows multi-PDF import', () => {
       'Đã nhập 0 sách · 1 lỗi (bad.pdf: missing %PDF- header)',
     );
   });
+
+  it('T52/AC-10: ánh xạ book_pdf_missing, book_pdf_mismatch và stale_store_generation sang thông báo tiếng Việt rõ ràng', async () => {
+    const book = makeBook('11111111-1111-4111-8111-111111111111', 'Miller 10e');
+    mockedApi.libraryListBooks.mockResolvedValue([book]);
+
+    for (const [errCode, expectedSub] of [
+      ['book_pdf_missing', 'Không tìm thấy tệp PDF gốc'],
+      ['book_pdf_mismatch', 'SHA-256'],
+      ['stale_store_generation', 'thế hệ mới'],
+    ] as const) {
+      mockedApi.libraryOpenBook.mockRejectedValueOnce(errCode);
+      await act(async () => {
+        root!.render(
+          <LibraryView key={errCode} initialBookId={book.id} initialViewMode="reader" />,
+        );
+      });
+      await act(async () => {
+        await Promise.resolve();
+      });
+      const text = container!.textContent ?? '';
+      expect(text).toContain(expectedSub);
+      expect(text).not.toContain(errCode);
+    }
+  });
 });

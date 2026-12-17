@@ -249,6 +249,7 @@ impl SyncHttpClient for AndroidBridgeHttpClient {
 fn ensure_android_fresh_token_unlocked(
     app: &tauri::AppHandle,
     db_manager: &DbManager,
+    expected_gen: u64,
     http: &AndroidBridgeHttpClient,
     store: &AndroidKeySealerTokenStore,
     reject_paused: bool,
@@ -256,7 +257,9 @@ fn ensure_android_fresh_token_unlocked(
 ) -> Result<(), SyncError> {
     let sync_status = db_manager
         .with_conn(|conn| {
-            ash_core::db::ensure_sync_device_state(conn, now_ms).map_err(|e| e.to_string())?;
+            if db_manager.store_generation() != expected_gen {
+                return Err("stale_store_generation".into());
+            }
             let raw: String = conn
                 .query_row(
                     "SELECT sync_status FROM sync_device_state WHERE singleton_id = 1",
@@ -287,6 +290,9 @@ fn ensure_android_fresh_token_unlocked(
 
     match tauri::async_runtime::block_on(ash_android_bridge::authorize_drive(app, false)) {
         Ok(auth) => {
+            if db_manager.store_generation() != expected_gen {
+                return Err(SyncError::DriveError("stale_store_generation".into()));
+            }
             let mut email = auth
                 .account_email
                 .or_else(|| existing.as_ref().and_then(|t| t.account_email.clone()));
@@ -319,6 +325,9 @@ fn ensure_android_fresh_token_unlocked(
         }
         Err(_) => {
             let _ = db_manager.with_conn(|conn| {
+                if db_manager.store_generation() != expected_gen {
+                    return Ok(());
+                }
                 let _ = conn.execute(
                     "UPDATE sync_device_state
                      SET sync_status = CASE
@@ -341,6 +350,7 @@ fn ensure_android_fresh_token_unlocked(
 fn run_drive_http_phase<T, F>(
     app: &tauri::AppHandle,
     db_manager: &DbManager,
+    expected_gen: u64,
     http: &AndroidBridgeHttpClient,
     store: &AndroidKeySealerTokenStore,
     reject_paused: bool,
@@ -351,11 +361,27 @@ where
     F: FnMut() -> Result<T, SyncError>,
 {
     let had_cached = store.load()?.is_some();
-    ensure_android_fresh_token_unlocked(app, db_manager, http, store, reject_paused, now_ms)?;
+    ensure_android_fresh_token_unlocked(
+        app,
+        db_manager,
+        expected_gen,
+        http,
+        store,
+        reject_paused,
+        now_ms,
+    )?;
     match op() {
         Err(SyncError::AuthRequired) if had_cached => {
             let _ = store.delete();
-            ensure_android_fresh_token_unlocked(app, db_manager, http, store, reject_paused, now_ms)?;
+            ensure_android_fresh_token_unlocked(
+                app,
+                db_manager,
+                expected_gen,
+                http,
+                store,
+                reject_paused,
+                now_ms,
+            )?;
             op()
         }
         other => other,
@@ -363,9 +389,11 @@ where
 }
 
 #[cfg(not(target_os = "android"))]
+#[allow(clippy::too_many_arguments)]
 fn run_drive_http_phase<T, F>(
     _app: &tauri::AppHandle,
     _db_manager: &DbManager,
+    _expected_gen: u64,
     _http: &PlatformHttpClient,
     _store: &PlatformTokenStore,
     _reject_paused: bool,
@@ -467,6 +495,14 @@ type PlatformHttpClient = UnsupportedHttpClient;
 #[cfg(all(not(windows), not(target_os = "android")))]
 type PlatformTokenStore = NoopTokenStore;
 
+fn check_sync_write_preconditions(db_manager: &DbManager, now_ms: i64) -> Result<u64, String> {
+    db_manager.check_ready()?;
+    if db_manager.has_unexpired_active_exam_readonly(now_ms)? {
+        return Err("exam_active".into());
+    }
+    Ok(db_manager.store_generation())
+}
+
 #[tauri::command]
 pub async fn sync_get_status(
     app: tauri::AppHandle,
@@ -474,11 +510,10 @@ pub async fn sync_get_status(
 ) -> Result<SyncDeviceStatusDto, String> {
     let db_manager = Arc::clone(&state.db_manager);
     let layout = state.storage_layout.clone();
-    let now_ms = super::current_epoch_ms()?;
 
+    // Pure read-only status query (`5.4`, `9.1`, `AC-4`): zero DB writes even if singleton is absent!
     tokio::task::spawn_blocking(move || {
         db_manager.with_conn(|conn| {
-            ash_core::db::ensure_sync_device_state(conn, now_ms).map_err(|e| e.to_string())?;
             with_drive_client(&app, &layout, |client, _, _| {
                 client.get_sync_status(conn).map_err(|e| e.to_string())
             })
@@ -497,6 +532,13 @@ pub async fn sync_export_local_zip(
     let db_manager = Arc::clone(&state.db_manager);
     let layout = state.storage_layout.clone();
     let now_ms = super::current_epoch_ms()?;
+
+    {
+        let db_check = Arc::clone(&db_manager);
+        tokio::task::spawn_blocking(move || check_sync_write_preconditions(&db_check, now_ms))
+            .await
+            .map_err(|e| format!("join sync_export_local_zip gate failed: {e}"))??;
+    }
 
     #[cfg(target_os = "android")]
     {
@@ -587,6 +629,13 @@ pub async fn sync_import_local_zip(
     let layout = state.storage_layout.clone();
     let now_ms = super::current_epoch_ms()?;
 
+    let gen_before = {
+        let db_check = Arc::clone(&db_manager);
+        tokio::task::spawn_blocking(move || check_sync_write_preconditions(&db_check, now_ms))
+            .await
+            .map_err(|e| format!("join sync_import_local_zip gate failed: {e}"))??
+    };
+
     #[cfg(target_os = "android")]
     let (_cleanup_guard, target_zip) = {
         let _ = zip_path;
@@ -635,7 +684,16 @@ pub async fn sync_import_local_zip(
 
     let report = tokio::task::spawn_blocking(move || {
         let _hold = _cleanup_guard;
-        let res = db_manager.with_conn_mut(|conn| {
+        let res = db_manager.with_practice(|conn, practice| {
+            if db_manager.store_generation() != gen_before {
+                return Err("stale_store_generation".into());
+            }
+            if practice.has_unexpired_exam_readonly(now_ms)
+                || ash_core::qbank::has_unexpired_active_exam_readonly(conn, now_ms)
+                    .map_err(|e| e.to_string())?
+            {
+                return Err("exam_active".into());
+            }
             import_sync_zip(conn, &layout, &target_zip, now_ms).map_err(|e| e.to_string())
         })?;
         refresh_knowledge_index(&db_manager, &knowledge_index, &knowledge_refresh_lock)?;
@@ -679,6 +737,13 @@ pub async fn sync_google_sign_in(
     let layout = state.storage_layout.clone();
     let now_ms = super::current_epoch_ms()?;
 
+    let gen_before = {
+        let db_check = Arc::clone(&db_manager);
+        tokio::task::spawn_blocking(move || check_sync_write_preconditions(&db_check, now_ms))
+            .await
+            .map_err(|e| format!("join sync_google_sign_in gate failed: {e}"))??
+    };
+
     #[cfg(windows)]
     {
         let _ = app;
@@ -704,6 +769,9 @@ pub async fn sync_google_sign_in(
                 other => other.to_string(),
             })?;
             db_manager.with_conn(|conn| {
+                if db_manager.store_generation() != gen_before {
+                    return Err("stale_store_generation".into());
+                }
                 ash_core::db::ensure_sync_device_state(conn, now_ms).map_err(|e| e.to_string())?;
                 ash_sync::persist_signed_in_device_state(conn, &token, now_ms)
                     .map_err(|e| e.to_string())?;
@@ -748,6 +816,9 @@ pub async fn sync_google_sign_in(
             store.save(&token).map_err(|e| e.to_string())?;
 
             db_manager.with_conn(|conn| {
+                if db_manager.store_generation() != gen_before {
+                    return Err("stale_store_generation".into());
+                }
                 ash_core::db::ensure_sync_device_state(conn, now_ms).map_err(|e| e.to_string())?;
                 ash_sync::persist_signed_in_device_state(conn, &token, now_ms)
                     .map_err(|e| e.to_string())?;
@@ -761,7 +832,7 @@ pub async fn sync_google_sign_in(
 
     #[cfg(all(not(windows), not(target_os = "android")))]
     {
-        let _ = (app, db_manager, layout, now_ms);
+        let _ = (app, db_manager, layout, now_ms, gen_before);
         Err("Đăng nhập Google Drive chỉ hỗ trợ trên Windows và Android".into())
     }
 }
@@ -776,10 +847,18 @@ pub async fn sync_google_sign_out(
     let now_ms = super::current_epoch_ms()?;
 
     tokio::task::spawn_blocking(move || {
+        let gen_before = check_sync_write_preconditions(&db_manager, now_ms)?;
         with_drive_client(&app, &layout, |_, http, store| {
             ash_sync::revoke_and_delete_sealed_token(http, store).map_err(|e| e.to_string())
         })?;
         db_manager.with_conn(|conn| {
+            if db_manager.store_generation() != gen_before {
+                // OAuth token was already revoked externally; do not mutate the newly restored DB (5.5).
+                return Err(
+                    "stale_store_generation: Phiên đăng nhập Google đã được thu hồi ngoài DB nhưng kho dữ liệu đã đổi."
+                        .into(),
+                );
+            }
             ash_core::db::ensure_sync_device_state(conn, now_ms).map_err(|e| e.to_string())?;
             ash_sync::persist_signed_out_device_state(conn, now_ms)
                 .map_err(|e| e.to_string())?;
@@ -805,21 +884,31 @@ pub async fn sync_google_run_now(
 
     tokio::task::spawn_blocking(move || {
         let report = with_drive_client(&app, &layout, |client, http, store| {
-            let epoch = db_manager.image_epoch.load(std::sync::atomic::Ordering::Acquire);
+            let gen_before = check_sync_write_preconditions(&db_manager, now_ms)?;
             let prepared = db_manager.with_conn_mut(|conn| {
+                if db_manager.store_generation() != gen_before {
+                    return Err("stale_store_generation".into());
+                }
                 client
                     .prepare_sync_snapshot(conn, &layout, now_ms)
                     .map_err(|e| e.to_string())
             })?;
 
-            let http_res = run_drive_http_phase(&app, &db_manager, http, store, true, now_ms, || {
-                client.execute_sync_http(&prepared, now_ms)
-            });
+            let http_res = run_drive_http_phase(
+                &app,
+                &db_manager,
+                gen_before,
+                http,
+                store,
+                true,
+                now_ms,
+                || client.execute_sync_http(&prepared, now_ms),
+            );
 
             match http_res {
                 Ok(output) => db_manager.with_conn_mut(|conn| {
-                    if db_manager.image_epoch.load(std::sync::atomic::Ordering::Acquire) != epoch {
-                        return Err("Kho đã thay đổi. Hãy đồng bộ lại.".into());
+                    if db_manager.store_generation() != gen_before {
+                        return Err("stale_store_generation".into());
                     }
                     client
                         .commit_sync_results(conn, &layout, &output, now_ms)
@@ -827,6 +916,9 @@ pub async fn sync_google_run_now(
                 }),
                 Err(err) => {
                     let _ = db_manager.with_conn(|conn| {
+                        if db_manager.store_generation() != gen_before {
+                            return Ok::<(), String>(());
+                        }
                         let _ = client.record_sync_failure(conn, &err, now_ms);
                         Ok::<(), String>(())
                     });
@@ -851,6 +943,7 @@ pub async fn sync_resume_after_restore(
     let now_ms = super::current_epoch_ms()?;
 
     tokio::task::spawn_blocking(move || {
+        let _gen = check_sync_write_preconditions(&db_manager, now_ms)?;
         db_manager.with_conn(|conn| {
             with_drive_client(&app, &layout, |client, _, _| {
                 client
@@ -877,22 +970,31 @@ pub async fn sync_reset_from_drive(
 
     tokio::task::spawn_blocking(move || {
         let rep = with_drive_client(&app, &layout, |client, http, store| {
-            let epoch = db_manager.image_epoch.load(std::sync::atomic::Ordering::Acquire);
+            let gen_before = check_sync_write_preconditions(&db_manager, now_ms)?;
             let prepared = db_manager.with_conn(|conn| {
+                if db_manager.store_generation() != gen_before {
+                    return Err("stale_store_generation".into());
+                }
                 client
                     .prepare_reset_snapshot(conn, now_ms)
                     .map_err(|e| e.to_string())
             })?;
 
-            let http_res =
-                run_drive_http_phase(&app, &db_manager, http, store, false, now_ms, || {
-                    client.execute_reset_http(&prepared, now_ms)
-                });
+            let http_res = run_drive_http_phase(
+                &app,
+                &db_manager,
+                gen_before,
+                http,
+                store,
+                false,
+                now_ms,
+                || client.execute_reset_http(&prepared, now_ms),
+            );
 
             match http_res {
                 Ok(output) => db_manager.with_conn_mut(|conn| {
-                    if db_manager.image_epoch.load(std::sync::atomic::Ordering::Acquire) != epoch {
-                        return Err("Kho đã thay đổi. Hãy đồng bộ lại.".into());
+                    if db_manager.store_generation() != gen_before {
+                        return Err("stale_store_generation".into());
                     }
                     client
                         .commit_reset_results(conn, &layout, &prepared, &output, now_ms)
@@ -901,6 +1003,9 @@ pub async fn sync_reset_from_drive(
                 Err(err) => {
                     if matches!(err, SyncError::AuthRequired) {
                         let _ = db_manager.with_conn(|conn| {
+                            if db_manager.store_generation() != gen_before {
+                                return Ok::<(), String>(());
+                            }
                             let _ = client.record_sync_failure(conn, &err, now_ms);
                             Ok::<(), String>(())
                         });
@@ -927,16 +1032,30 @@ pub async fn sync_drive_list_books(
 
     tokio::task::spawn_blocking(move || {
         with_drive_client(&app, &layout, |client, http, store| {
+            let gen_before = check_sync_write_preconditions(&db_manager, now_ms)?;
             let prepared = db_manager.with_conn(|conn| {
+                if db_manager.store_generation() != gen_before {
+                    return Err("stale_store_generation".into());
+                }
                 client
                     .prepare_books_list_in_layout(conn, &layout, now_ms)
                     .map_err(|e| e.to_string())
             })?;
-            let output = run_drive_http_phase(&app, &db_manager, http, store, true, now_ms, || {
-                client.execute_list_books_http(&prepared, now_ms)
-            })
+            let output = run_drive_http_phase(
+                &app,
+                &db_manager,
+                gen_before,
+                http,
+                store,
+                true,
+                now_ms,
+                || client.execute_list_books_http(&prepared, now_ms),
+            )
             .map_err(|e| e.to_string())?;
             db_manager.with_conn(|conn| {
+                if db_manager.store_generation() != gen_before {
+                    return Err("stale_store_generation".into());
+                }
                 client
                     .persist_drive_folder_id(conn, &output.root_folder_id, now_ms)
                     .map_err(|e| e.to_string())
@@ -960,22 +1079,35 @@ pub async fn sync_drive_upload_book(
     let now_ms = super::current_epoch_ms()?;
 
     tokio::task::spawn_blocking(move || {
+        let _writer_lease = db_manager.activity_gate.try_acquire_writer()?;
         with_drive_client(&app, &layout, |client, http, store| {
-            let epoch = db_manager.image_epoch.load(std::sync::atomic::Ordering::Acquire);
+            let gen_before = check_sync_write_preconditions(&db_manager, now_ms)?;
             let prepared = db_manager.with_conn(|conn| {
+                if db_manager.store_generation() != gen_before {
+                    return Err("stale_store_generation".into());
+                }
                 client
                     .prepare_book_upload(conn, &layout, &book_id, now_ms)
                     .map_err(|e| e.to_string())
             })?;
-            let output = run_drive_http_phase(&app, &db_manager, http, store, true, now_ms, || {
-                client.execute_book_upload_with_progress(&prepared, now_ms, |percent| {
-                    let _ = progress.send(percent);
-                })
-            })
+            let output = run_drive_http_phase(
+                &app,
+                &db_manager,
+                gen_before,
+                http,
+                store,
+                true,
+                now_ms,
+                || {
+                    client.execute_book_upload_with_progress(&prepared, now_ms, |percent| {
+                        let _ = progress.send(percent);
+                    })
+                },
+            )
             .map_err(|e| e.to_string())?;
             db_manager.with_conn(|conn| {
-                if db_manager.image_epoch.load(std::sync::atomic::Ordering::Acquire) != epoch {
-                    return Err("Kho dữ liệu đã thay đổi trong khi tải sách lên.".into());
+                if db_manager.store_generation() != gen_before {
+                    return Err("stale_store_generation".into());
                 }
                 client
                     .commit_book_upload(conn, &prepared, &output, now_ms)
@@ -1003,24 +1135,41 @@ pub async fn sync_drive_download_book(
     let now_ms = super::current_epoch_ms()?;
 
     tokio::task::spawn_blocking(move || {
+        let _writer_lease = db_manager.activity_gate.try_acquire_writer()?;
         let imported = with_drive_client(&app, &layout, |client, http, store| {
+            let gen_before = check_sync_write_preconditions(&db_manager, now_ms)?;
             db_manager.with_conn(|conn| {
+                if db_manager.store_generation() != gen_before {
+                    return Err("stale_store_generation".into());
+                }
                 client
                     .check_books_not_paused(conn, now_ms)
                     .map_err(|e| e.to_string())
             })?;
-            let staged = run_drive_http_phase(&app, &db_manager, http, store, true, now_ms, || {
-                client.execute_download_book_pdf_to_staged_with_progress(
-                    &layout,
-                    &drive_file_id,
-                    now_ms,
-                    |percent| {
-                        let _ = progress.send(percent);
-                    },
-                )
-            })
+            let staged = run_drive_http_phase(
+                &app,
+                &db_manager,
+                gen_before,
+                http,
+                store,
+                true,
+                now_ms,
+                || {
+                    client.execute_download_book_pdf_to_staged_with_progress(
+                        &layout,
+                        &drive_file_id,
+                        now_ms,
+                        |percent| {
+                            let _ = progress.send(percent);
+                        },
+                    )
+                },
+            )
             .map_err(|e| e.to_string())?;
             db_manager.with_conn_mut(|conn| {
+                if db_manager.store_generation() != gen_before {
+                    return Err("stale_store_generation".into());
+                }
                 client
                     .commit_downloaded_book_pdf(conn, &layout, &pdf_engine, &staged, now_ms)
                     .map_err(|e| e.to_string())

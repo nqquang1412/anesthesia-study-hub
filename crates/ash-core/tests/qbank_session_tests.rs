@@ -1951,3 +1951,131 @@ fn practice_cram_question_ids_rejects_paused_empty_and_active_db_exam() {
         .unwrap_err();
     assert!(matches!(exam_err, StudySessionError::InvalidInput(_)));
 }
+
+#[test]
+fn t08_readonly_exam_checks_do_not_mutate_expired_db_or_practice_sessions() {
+    use ash_core::qbank::session::{
+        find_active_in_progress_exam_id, has_unexpired_active_exam_readonly,
+        practice::PracticeStore,
+    };
+
+    let (_tmp, mut conn, knowledge) = setup_gmhs_and_knowledge();
+    let start_ms = 1_800_000_000_000i64;
+    let exam = create_study_session(
+        &mut conn,
+        CreateStudySessionInput {
+            mode: StudyMode::Exam,
+            title: Some("Expired Exam Probe".into()),
+            pool: QuestionPoolFilter::All,
+            module_external_ids: vec![],
+            lesson_external_ids: vec![],
+            difficulties: vec![],
+            question_limit: Some(1),
+            keep_case_order: false,
+            shuffle: false,
+            time_limit_seconds: Some(60),
+            question_ids: vec![],
+            quick_mode: false,
+        },
+        &knowledge,
+        start_ms,
+    )
+    .unwrap();
+
+    // Unexpired at start_ms + 30s -> true
+    assert!(has_unexpired_active_exam_readonly(&conn, start_ms + 30_000).unwrap());
+    assert_eq!(
+        find_active_in_progress_exam_id(&conn).unwrap().as_deref(),
+        Some(exam.session.id.as_str())
+    );
+
+    // Expired at start_ms + 120s: read-only check returns false WITHOUT mutating DB!
+    let changes_before = conn.total_changes();
+    conn.pragma_update(None, "query_only", true).unwrap();
+    assert!(!has_unexpired_active_exam_readonly(&conn, start_ms + 120_000).unwrap());
+    assert_eq!(conn.total_changes(), changes_before);
+    let status: String = conn
+        .query_row(
+            "SELECT status FROM study_sessions WHERE id = ?1",
+            [&exam.session.id],
+            |r| r.get(0),
+        )
+        .unwrap();
+    assert_eq!(status, "in_progress", "readonly check must not sweep/submit DB exam");
+    conn.pragma_update(None, "query_only", false).unwrap();
+
+    // Sweep DB exam so we can create an expired Practice Exam in RAM
+    sweep_expired_exam_sessions(&mut conn, start_ms + 120_000).unwrap();
+    assert_eq!(find_active_in_progress_exam_id(&conn).unwrap(), None);
+
+    let mut practice = PracticeStore::default();
+    let p_exam = practice
+        .create(
+            &conn,
+            serde_json::from_str(r#"{"mode":"exam","timeLimitSeconds":60}"#).unwrap(),
+            &knowledge,
+            start_ms + 200_000,
+        )
+        .unwrap();
+    assert!(practice.has_unexpired_exam_readonly(start_ms + 230_000));
+    assert!(!practice.has_unexpired_exam_readonly(start_ms + 300_000));
+    // PracticeStore in RAM must remain un-mutated (still in_progress at t + 230s)!
+    assert!(practice.has_unexpired_exam_readonly(start_ms + 230_000));
+    let _ = p_exam;
+}
+
+#[test]
+fn list_study_sessions_prioritizes_active_exam_before_limit_200() {
+    let (_tmp, mut conn, knowledge) = setup_gmhs_and_knowledge();
+    let base_ms = 1_850_000_000_000i64;
+
+    let exam = create_study_session(
+        &mut conn,
+        CreateStudySessionInput {
+            mode: StudyMode::Exam,
+            title: Some("Old Active Exam".into()),
+            pool: QuestionPoolFilter::All,
+            module_external_ids: vec![],
+            lesson_external_ids: vec![],
+            difficulties: vec![],
+            question_limit: Some(1),
+            keep_case_order: false,
+            shuffle: false,
+            time_limit_seconds: Some(3600),
+            question_ids: vec![],
+            quick_mode: false,
+        },
+        &knowledge,
+        base_ms,
+    )
+    .unwrap();
+
+    // Insert 255 newer Tutor sessions directly so they outnumber LIMIT 200
+    let tx = conn.transaction().unwrap();
+    for i in 1..=255i64 {
+        let ts = base_ms + i * 1_000;
+        let id = format!("tutor-newer-{i:03}");
+        tx.execute(
+            "INSERT INTO study_sessions (
+                id, mode, title, status, keep_case_order, total_items, current_item_ordinal,
+                started_epoch_ms, last_observed_epoch_ms, submitted_epoch_ms, answered_count,
+                correct_count, incorrect_count, unanswered_count, created_at_utc, updated_at_utc
+             ) VALUES (
+                ?1, 'tutor', 'Tutor', 'submitted', 0, 1, 1, ?2, ?2, ?2, 1, 1, 0, 0,
+                '2026-12-17T00:00:00Z', '2026-12-17T00:00:00Z'
+             )",
+            params![id, ts],
+        )
+        .unwrap();
+    }
+    tx.commit().unwrap();
+
+    let listed = list_study_sessions(&conn, 200).unwrap();
+    assert_eq!(listed.len(), 200);
+    assert_eq!(
+        listed[0].id, exam.session.id,
+        "in-progress Exam must appear first even with 255 newer Tutor sessions"
+    );
+    assert_eq!(listed[1].id, "tutor-newer-255");
+    assert_eq!(listed[2].id, "tutor-newer-254");
+}

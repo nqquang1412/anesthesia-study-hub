@@ -21,7 +21,10 @@ vi.mock('../../lib/tauriApi', () => ({
     backupListVerified: vi.fn(),
     backupRunDailyAutoCheck: vi.fn(),
     backupExportZipDialog: vi.fn(),
-    backupRestoreZipDialog: vi.fn(),
+    backupPreflightZipDialog: vi.fn(),
+    backupPreflightInternal: vi.fn(),
+    backupConfirmRestore: vi.fn(),
+    backupCancelRestorePreflight: vi.fn(),
     libraryListBooks: vi.fn(),
   },
 }));
@@ -29,6 +32,8 @@ vi.mock('../../lib/tauriApi', () => ({
 import {
   ashApi,
   type BackupEntrySummary,
+  type RestorePreflightDto,
+  type RestoreResult,
   type SyncDeviceStatusDto,
 } from '../../lib/tauriApi';
 import { SyncAndBackupPanel } from './SyncAndBackupPanel';
@@ -65,8 +70,73 @@ function makeBackups(): BackupEntrySummary[] {
       fileCount: 2,
       includesPdfs: false,
       archiveBytes: 65536,
+      backupKind: 'manual',
     },
   ];
+}
+
+function makePreflight(overrides: Partial<RestorePreflightDto> = {}): RestorePreflightDto {
+  return {
+    token: 'tok-1234',
+    sourceKind: 'externalZip',
+    sourceFileName: null,
+    displayName: 'ash_backup.zip',
+    archiveSha256: 'a'.repeat(64),
+    archiveBytes: 65536,
+    schemaVersion: 1,
+    createdAtUtc: '2026-12-10T01:00:00Z',
+    includesPdfs: false,
+    fileCount: 2,
+    pdfFileCount: 0,
+    mediaFileCount: 0,
+    totalExpandedBytes: 120_000,
+    backupCounts: {
+      questionCount: 10,
+      flashcardCount: 5,
+      srsReviewCount: 3,
+      bookCount: 1,
+      hasInProgressExam: false,
+    },
+    liveStoreUnavailable: false,
+    liveCounts: {
+      questionCount: 12,
+      flashcardCount: 6,
+      srsReviewCount: 3,
+      bookCount: 1,
+      hasInProgressExam: false,
+    },
+    isLiveStoreEmpty: false,
+    requiresOverwriteAck: true,
+    preRestoreWillIncludePdfs: false,
+    rescueCopyRequired: false,
+    livePendingSyncOutboxCount: 0,
+    livePendingResourceOutboxCount: 0,
+    liveOpenTutorOrPracticeCount: 0,
+    liveResourceDraftCount: 0,
+    pdfsRemovedOnRestoreCount: 0,
+    pdfsOverwrittenOnRestoreCount: 0,
+    backupBooksMissingPdfOnDeviceCount: 0,
+    backupBooksMismatchedPdfOnDeviceCount: 0,
+    requiredDiskBytes: 256_000_000,
+    availableDiskBytes: 2_000_000_000,
+    insufficientDiskSpace: false,
+    ttlSeconds: 600,
+    ...overrides,
+  };
+}
+
+function makeRestoreResult(overrides: Partial<RestoreResult> = {}): RestoreResult {
+  return {
+    schemaVersion: 1,
+    restoredFiles: 2,
+    restoredPdfs: 0,
+    syncPaused: false,
+    preRestoreBackupFile: 'ash_backup_pre_restore_20261217.zip',
+    activeExamSessionId: null,
+    recoveredFromLockedStore: false,
+    cleanupWarning: null,
+    ...overrides,
+  };
 }
 
 async function openSection(id: 'drive' | 'zip' | 'backup') {
@@ -87,7 +157,7 @@ it('giữ lựa chọn PDF qua các nhóm và không tự ghi khi chuyển nhóm
   await openSection('drive');
   await openSection('backup');
   expect(include.checked).toBe(true);
-  expect(mockedApi.backupRestoreZipDialog).not.toHaveBeenCalled();
+  expect(mockedApi.backupPreflightZipDialog).not.toHaveBeenCalled();
   expect(mockedApi.syncImportLocalZip).not.toHaveBeenCalled();
 });
 
@@ -100,6 +170,7 @@ beforeEach(() => {
   mockedApi.syncGetStatus.mockResolvedValue(makeStatus());
   mockedApi.backupListVerified.mockResolvedValue(makeBackups());
   mockedApi.libraryListBooks.mockResolvedValue([]);
+  mockedApi.backupCancelRestorePreflight.mockResolvedValue(undefined);
 });
 
 afterEach(async () => {
@@ -627,25 +698,64 @@ describe('SyncAndBackupPanel', () => {
   });
 });
 
-it('chặn khôi phục trước picker, hủy picker và báo ZIP lỗi', async () => {
+it('mở Preflight trước khi khôi phục, chặn khi thiếu ACK, tôn trọng IME/Escape và hủy vé sạch sẽ (T15, T17)', async () => {
   const changed = vi.fn();
   await act(async () => root!.render(<SyncAndBackupPanel onDataChanged={changed} />));
   const click = (s: string) => act(async () => document.querySelector<HTMLButtonElement>(s)!.click());
   await openSection('backup');
-  const restore = '[data-testid="backup-restore-dialog-btn"]';
-  await click(restore);
-  expect(document.querySelector('.ash-confirm')?.textContent).toContain('Ngay khi bạn chọn tệp ZIP');
-  await click('.ash-confirm .secondary-btn');
-  expect(mockedApi.backupRestoreZipDialog).not.toHaveBeenCalled();
-  expect(document.activeElement).toBe(document.querySelector(restore));
-  mockedApi.backupRestoreZipDialog.mockResolvedValueOnce(null).mockRejectedValueOnce('ZIP hỏng');
-  await click(restore);
-  await click('.ash-confirm .primary-btn');
+  const restoreSel = '[data-testid="backup-restore-dialog-btn"]';
+
+  // 1) Người dùng hủy picker (null) -> báo hủy, không mở modal, trả focus
+  mockedApi.backupPreflightZipDialog.mockResolvedValueOnce(null);
+  await click(restoreSel);
   expect(container!.textContent).toContain('Đã hủy khôi phục');
-  await click(restore);
-  await click('.ash-confirm .primary-btn');
-  expect(container!.textContent).toContain('ZIP hỏng');
+  expect(document.querySelector('[data-testid="restore-preflight-dialog"]')).toBeNull();
   expect(changed).not.toHaveBeenCalled();
+
+  // 2) Preflight thành công -> mở RestorePreflightDialog, Confirm bị khóa tới khi tích checkbox (kể cả khi srsReviewCount bằng nhau - T15)
+  const dto1 = makePreflight({
+    token: 'tok-ack-1',
+    livePendingResourceOutboxCount: 2,
+  });
+  mockedApi.backupPreflightZipDialog.mockResolvedValueOnce(dto1);
+  await click(restoreSel);
+  const dialog = document.querySelector<HTMLDialogElement>('[data-testid="restore-preflight-dialog"]')!;
+  expect(dialog).not.toBeNull();
+  expect(dialog.textContent).toContain('2 thay đổi học liệu lâm sàng chưa đồng bộ');
+
+  const confirmBtn = () => document.querySelector<HTMLButtonElement>('[data-testid="restore-preflight-confirm-btn"]')!;
+  const ackCheckbox = () => document.querySelector<HTMLInputElement>('[data-testid="restore-overwrite-ack-checkbox"]')!;
+  expect(confirmBtn().disabled).toBe(true);
+
+  // T17: IME đang soạn (isComposing / keyCode 229) trên phím Escape KHÔNG được đóng modal!
+  await act(async () => {
+    dialog.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', keyCode: 229, bubbles: true, cancelable: true }));
+  });
+  expect(document.querySelector('[data-testid="restore-preflight-dialog"]')).not.toBeNull();
+  expect(mockedApi.backupCancelRestorePreflight).not.toHaveBeenCalled();
+
+  // Escape thật (hoặc Android Back cancel) hủy vé và gọi backupCancelRestorePreflight
+  await act(async () => {
+    dialog.dispatchEvent(new Event('cancel', { bubbles: true, cancelable: true }));
+  });
+  expect(document.querySelector('[data-testid="restore-preflight-dialog"]')).toBeNull();
+  expect(mockedApi.backupCancelRestorePreflight).toHaveBeenCalledWith('tok-ack-1');
+  expect(changed).not.toHaveBeenCalled();
+
+  // 3) Mở lại, tích checkbox và xác nhận -> gọi backupConfirmRestore('tok-ack-2', true) + T35 cleanupWarning!
+  mockedApi.backupPreflightZipDialog.mockResolvedValueOnce(makePreflight({ token: 'tok-ack-2' }));
+  mockedApi.backupConfirmRestore.mockResolvedValueOnce(
+    makeRestoreResult({ restoredFiles: 7, cleanupWarning: 'Không xóa được thư mục tạm sau khi chốt' }),
+  );
+  await click(restoreSel);
+  await act(async () => ackCheckbox().click());
+  expect(confirmBtn().disabled).toBe(false);
+  await act(async () => confirmBtn().click());
+  expect(mockedApi.backupConfirmRestore).toHaveBeenCalledWith('tok-ack-2', true);
+  expect(changed).toHaveBeenCalledWith('restore', null);
+  expect(container!.querySelector('[data-testid="restore-cleanup-warning"]')?.textContent).toContain(
+    'Không xóa được thư mục tạm sau khi chốt',
+  );
 });
 
 it('không reset khi không đọc được outbox hoặc số thay đổi trong lúc xác nhận', async () => {
@@ -1174,5 +1284,267 @@ describe('SyncAndBackupPanel · Pitch #5 batch & reconciliation', () => {
     const alertText = container!.querySelector('[role="alert"]')?.textContent ?? '';
     expect(alertText).toContain('Fail_First.pdf');
     expect(alertText).toContain('0/2');
+  });
+
+  it('T16/G4-Có: khôi phục từ danh sách sao lưu nội bộ giữ tab Sao lưu, hiện nhãn backupKind và nút >=48dp', async () => {
+    mockedApi.backupListVerified.mockResolvedValue([
+      {
+        fileName: 'ash_backup_auto_20261210T010000_000Z.zip',
+        archivePath: 'd:\\data\\backups\\ash_backup_auto_20261210T010000_000Z.zip',
+        createdAtUtc: '2026-12-10T01:00:00Z',
+        schemaVersion: 1,
+        fileCount: 4,
+        includesPdfs: true,
+        archiveBytes: 131072,
+        backupKind: 'auto',
+      },
+      {
+        fileName: 'ash_backup_pre_restore_20261211T010000_000Z.zip',
+        archivePath: 'd:\\data\\backups\\ash_backup_pre_restore_20261211T010000_000Z.zip',
+        createdAtUtc: '2026-12-11T01:00:00Z',
+        schemaVersion: 1,
+        fileCount: 3,
+        includesPdfs: false,
+        archiveBytes: 65536,
+        backupKind: 'preRestore',
+      },
+    ]);
+    mockedApi.backupPreflightInternal.mockResolvedValueOnce(
+      makePreflight({
+        token: 'tok-int-1',
+        sourceKind: 'internalBackup',
+        sourceFileName: 'ash_backup_auto_20261210T010000_000Z.zip',
+        displayName: 'ash_backup_auto_20261210T010000_000Z.zip',
+        isLiveStoreEmpty: true,
+        requiresOverwriteAck: false,
+      }),
+    );
+    mockedApi.backupConfirmRestore.mockResolvedValueOnce(makeRestoreResult());
+
+    await act(async () => root!.render(<SyncAndBackupPanel />));
+    await openSection('backup');
+
+    expect(
+      container!.querySelector('[data-testid="backup-kind-ash_backup_auto_20261210T010000_000Z.zip"]')?.textContent,
+    ).toBe('Tự động');
+    expect(
+      container!.querySelector('[data-testid="backup-kind-ash_backup_pre_restore_20261211T010000_000Z.zip"]')?.textContent,
+    ).toBe('Trước khôi phục');
+
+    const intBtn = container!.querySelector<HTMLButtonElement>(
+      '[data-testid="backup-restore-internal-ash_backup_auto_20261210T010000_000Z.zip"]',
+    )!;
+    expect(intBtn.className).toContain('min-h-[48px]');
+    await act(async () => intBtn.click());
+    expect(mockedApi.backupPreflightInternal).toHaveBeenCalledWith(
+      'ash_backup_auto_20261210T010000_000Z.zip',
+    );
+    await act(async () => {
+      document.querySelector<HTMLButtonElement>('[data-testid="restore-preflight-confirm-btn"]')!.click();
+    });
+    expect(mockedApi.backupConfirmRestore).toHaveBeenCalledWith('tok-int-1', false);
+
+    // T16: Không nhảy tab sang 'drive' khi khôi phục kho thường!
+    const backupTabBtn = container!.querySelector<HTMLButtonElement>('[aria-controls="settings-sync-backup"]')!;
+    expect(backupTabBtn.getAttribute('aria-pressed')).toBe('true');
+  });
+
+  it('T27/T50/T33/T34/T49: cảnh báo PDF rỗng/lệch SHA, thiếu đĩa và nút Kiểm tra lại khi live_store_changed_recheck', async () => {
+    await act(async () => root!.render(<SyncAndBackupPanel />));
+    await openSection('backup');
+
+    // Preflight hiển thị cảnh báo T33 (gắn cờ PDF nhưng 0 tệp), T34 (lệch SHA-256) và thiếu đĩa
+    mockedApi.backupPreflightInternal.mockResolvedValueOnce(
+      makePreflight({
+        token: 'tok-recheck-old',
+        sourceKind: 'internalBackup',
+        sourceFileName: 'ash_backup_20261210_010000Z.zip',
+        displayName: 'ash_backup_20261210_010000Z.zip',
+        includesPdfs: true,
+        pdfFileCount: 0,
+        backupBooksMismatchedPdfOnDeviceCount: 2,
+        insufficientDiskSpace: true,
+      }),
+    );
+    await act(async () => {
+      container!
+        .querySelector<HTMLButtonElement>(
+          '[data-testid="backup-restore-internal-ash_backup_20261210_010000Z.zip"]',
+        )!
+        .click();
+    });
+    expect(document.querySelector('[data-testid="restore-preflight-pdf-alerts"]')?.textContent).toContain(
+      '0 giáo trình PDF',
+    );
+    expect(document.querySelector('[data-testid="restore-preflight-pdf-alerts"]')?.textContent).toContain(
+      'khác mã SHA-256',
+    );
+    expect(document.querySelector('[data-testid="restore-preflight-disk-error"]')).not.toBeNull();
+    expect(
+      document.querySelector<HTMLButtonElement>('[data-testid="restore-preflight-confirm-btn"]')!.disabled,
+    ).toBe(true);
+    await act(async () => {
+      document.querySelector<HTMLButtonElement>('[data-testid="restore-preflight-cancel-btn"]')!.click();
+    });
+
+    // Khi confirm gặp live_store_changed_recheck -> giữ dialog mở + hiện nút Kiểm tra lại 1 chạm
+    mockedApi.backupPreflightInternal
+      .mockResolvedValueOnce(
+        makePreflight({
+          token: 'tok-stale',
+          sourceKind: 'internalBackup',
+          sourceFileName: 'ash_backup_20261210_010000Z.zip',
+          displayName: 'ash_backup_20261210_010000Z.zip',
+        }),
+      )
+      .mockResolvedValueOnce(
+        makePreflight({
+          token: 'tok-fresh',
+          sourceKind: 'internalBackup',
+          sourceFileName: 'ash_backup_20261210_010000Z.zip',
+          displayName: 'ash_backup_20261210_010000Z.zip',
+          livePendingSyncOutboxCount: 4,
+        }),
+      );
+    mockedApi.backupConfirmRestore
+      .mockRejectedValueOnce('live_store_changed_recheck')
+      .mockResolvedValueOnce(makeRestoreResult());
+
+    await act(async () => {
+      container!
+        .querySelector<HTMLButtonElement>(
+          '[data-testid="backup-restore-internal-ash_backup_20261210_010000Z.zip"]',
+        )!
+        .click();
+    });
+    await act(async () => {
+      document.querySelector<HTMLInputElement>('[data-testid="restore-overwrite-ack-checkbox"]')!.click();
+    });
+    await act(async () => {
+      document.querySelector<HTMLButtonElement>('[data-testid="restore-preflight-confirm-btn"]')!.click();
+    });
+
+    const recheckBtn = document.querySelector<HTMLButtonElement>('[data-testid="restore-preflight-recheck-btn"]')!;
+    expect(recheckBtn).not.toBeNull();
+    expect(
+      document.querySelector<HTMLButtonElement>('[data-testid="restore-preflight-confirm-btn"]')!.disabled,
+    ).toBe(true);
+
+    await act(async () => recheckBtn.click());
+    expect(document.querySelector('[data-testid="restore-preflight-outbox-warning"]')?.textContent).toContain(
+      '4 sự kiện đồng bộ',
+    );
+    await act(async () => {
+      document.querySelector<HTMLInputElement>('[data-testid="restore-overwrite-ack-checkbox"]')!.click();
+    });
+    await act(async () => {
+      document.querySelector<HTMLButtonElement>('[data-testid="restore-preflight-confirm-btn"]')!.click();
+    });
+    expect(mockedApi.backupConfirmRestore).toHaveBeenLastCalledWith('tok-fresh', true);
+  });
+
+  it('T41/T42: tải danh sách sao lưu độc lập khi Sync lỗi và hoạt động đầy đủ ở rescueMode', async () => {
+    // T41 case 1: Sync & Library lỗi nhưng backupListVerified vẫn hiện bình thường
+    mockedApi.syncGetStatus.mockRejectedValueOnce(new Error('Sync tạm thời lỗi'));
+    mockedApi.libraryListBooks.mockRejectedValueOnce(new Error('Thư viện lỗi'));
+    mockedApi.backupListVerified.mockResolvedValueOnce(makeBackups());
+
+    await act(async () => root!.render(<SyncAndBackupPanel />));
+    await openSection('backup');
+    expect(container!.querySelector('[data-testid="verified-backups-list"]')?.textContent).toContain(
+      'ash_backup_20261210_010000Z.zip',
+    );
+
+    // T41 case 2 & T42: rescueMode không gọi syncGetStatus/libraryListBooks, lỗi backupListVerified vẫn cho chọn ZIP ngoài
+    vi.clearAllMocks();
+    mockedApi.backupListVerified.mockRejectedValueOnce(new Error('Thư mục backup lỗi'));
+    mockedApi.backupPreflightZipDialog.mockResolvedValueOnce(
+      makePreflight({
+        token: 'tok-rescue',
+        liveStoreUnavailable: true,
+        liveCounts: null,
+        rescueCopyRequired: true,
+        requiresOverwriteAck: true,
+      }),
+    );
+
+    await act(async () =>
+      root!.render(<SyncAndBackupPanel rescueMode={true} rescueNotice="Kho đang khóa (recovery_required)" />),
+    );
+    expect(mockedApi.syncGetStatus).not.toHaveBeenCalled();
+    expect(mockedApi.libraryListBooks).not.toHaveBeenCalled();
+    expect(container!.querySelector('[data-testid="rescue-mode-banner"]')?.textContent).toContain(
+      'recovery_required',
+    );
+    expect(container!.querySelector('[data-testid="backup-daily-check-btn"]')).toBeNull();
+    expect(container!.querySelector('[data-testid="backup-list-error"]')).not.toBeNull();
+
+    const extRestoreBtn = container!.querySelector<HTMLButtonElement>('[data-testid="backup-restore-dialog-btn"]')!;
+    expect(extRestoreBtn.disabled).toBe(false);
+    await act(async () => extRestoreBtn.click());
+    expect(
+      document.querySelector('[data-testid="restore-preflight-comparison"]')?.textContent,
+    ).toContain('Không đọc được (kho đang khóa)');
+  });
+
+  it('T35/T36: hủy vé preflight khi phản hồi về muộn sau unmount và chặn nhấn Xác nhận hai lần', async () => {
+    // T36: double-click Confirm chỉ gửi 1 IPC backupConfirmRestore
+    let resolveConfirm!: (value: RestoreResult) => void;
+    mockedApi.backupPreflightZipDialog.mockResolvedValueOnce(
+      makePreflight({ token: 'tok-single-confirm', isLiveStoreEmpty: true, requiresOverwriteAck: false }),
+    );
+    mockedApi.backupConfirmRestore.mockImplementationOnce(
+      () =>
+        new Promise<RestoreResult>((resolve) => {
+          resolveConfirm = resolve;
+        }),
+    );
+
+    await act(async () => root!.render(<SyncAndBackupPanel />));
+    await openSection('backup');
+    await act(async () => {
+      container!.querySelector<HTMLButtonElement>('[data-testid="backup-restore-dialog-btn"]')!.click();
+    });
+
+    const confirmBtn = document.querySelector<HTMLButtonElement>('[data-testid="restore-preflight-confirm-btn"]')!;
+    await act(async () => {
+      confirmBtn.click();
+      confirmBtn.click();
+    });
+    expect(mockedApi.backupConfirmRestore).toHaveBeenCalledTimes(1);
+    expect(mockedApi.backupConfirmRestore).toHaveBeenCalledWith('tok-single-confirm', false);
+
+    await act(async () => {
+      resolveConfirm({
+        schemaVersion: 1,
+        restoredFiles: 2,
+        restoredPdfs: 0,
+        syncPaused: true,
+        preRestoreBackupFile: 'ash_backup_pre_restore_20261217.zip',
+        activeExamSessionId: null,
+        recoveredFromLockedStore: false,
+        cleanupWarning: null,
+      });
+    });
+
+    // T35: preflight về muộn sau khi component unmount phải tự hủy vé thay vì bỏ mồ côi
+    let resolveLatePreflight!: (value: RestorePreflightDto | null) => void;
+    mockedApi.backupPreflightZipDialog.mockImplementationOnce(
+      () =>
+        new Promise<RestorePreflightDto | null>((resolve) => {
+          resolveLatePreflight = resolve;
+        }),
+    );
+    await act(async () => {
+      container!.querySelector<HTMLButtonElement>('[data-testid="backup-restore-dialog-btn"]')!.click();
+    });
+    await act(async () => {
+      root!.unmount();
+    });
+    root = null;
+    await act(async () => {
+      resolveLatePreflight(makePreflight({ token: 'tok-late-unmount' }));
+    });
+    expect(mockedApi.backupCancelRestorePreflight).toHaveBeenCalledWith('tok-late-unmount');
   });
 });

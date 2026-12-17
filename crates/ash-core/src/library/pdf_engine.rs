@@ -8,7 +8,10 @@ use image::codecs::png::{CompressionType, FilterType, PngEncoder};
 use lru::LruCache;
 use pdfium_render::prelude::*;
 use serde::Serialize;
+use sha2::{Digest, Sha256};
 use std::collections::{HashMap, HashSet};
+use std::fs::{self, File, OpenOptions};
+use std::io::{ErrorKind, Read, Seek, SeekFrom};
 use std::num::NonZeroUsize;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
@@ -35,6 +38,8 @@ pub enum PdfError {
     BindingFailed(String),
     #[error("PDF file not found: {0}")]
     FileNotFound(PathBuf),
+    #[error("book_pdf_mismatch")]
+    DigestMismatch,
     #[error("book is not open: {0}")]
     BookNotOpen(Uuid),
     #[error("page index {page_index} out of bounds (page_count={page_count})")]
@@ -136,6 +141,13 @@ enum HighPriorityCommand {
         file_path: PathBuf,
         reply: Sender<Result<PdfBookMetadata, PdfError>>,
     },
+    OpenBookVerified {
+        book_id: Uuid,
+        file: File,
+        store_generation: u64,
+        expected_sha256: String,
+        reply: Sender<Result<PdfBookMetadata, PdfError>>,
+    },
     CloseBook {
         book_id: Uuid,
         reply: Sender<Result<(), PdfError>>,
@@ -177,6 +189,14 @@ enum HighPriorityCommand {
         max_width_px: u32,
         reply: Sender<Result<RawRenderedBitmap, PdfError>>,
     },
+    RenderCoverThumbnailVerified {
+        book_id: Option<Uuid>,
+        file: File,
+        store_generation: u64,
+        expected_sha256: String,
+        max_width_px: u32,
+        reply: Sender<Result<RawRenderedBitmap, PdfError>>,
+    },
 }
 
 pub enum CrossBookPage {
@@ -188,6 +208,8 @@ enum LowPriorityCommand {
     CrossBook {
         id: Uuid,
         file: PathBuf,
+        store_generation: Option<u64>,
+        expected_sha256: Option<String>,
         index: u32,
         preview: Option<bool>,
         reply: Sender<Result<CrossBookPage, PdfError>>,
@@ -210,6 +232,111 @@ enum LowPriorityCommand {
 struct CachedBook<'a> {
     doc: PdfDocument<'a>,
     cached_page_labels: Option<Vec<Option<String>>>,
+    store_generation: Option<u64>,
+    file_sha256: Option<String>,
+}
+
+struct TemporaryBook<'a> {
+    id: Uuid,
+    store_generation: Option<u64>,
+    file_sha256: Option<String>,
+    doc: PdfDocument<'a>,
+}
+
+fn is_symlink_or_reparse_pdf(md: &fs::Metadata) -> bool {
+    #[cfg(windows)]
+    {
+        use std::os::windows::fs::MetadataExt;
+        const FILE_ATTRIBUTE_REPARSE_POINT: u32 = 0x0400;
+        if (md.file_attributes() & FILE_ATTRIBUTE_REPARSE_POINT) != 0 {
+            return true;
+        }
+    }
+    md.file_type().is_symlink()
+}
+
+/// Opens a regular non-symlink PDF file with a single read-only handle (`FILE_SHARE_READ` on
+/// Windows), verifies its full SHA-256 from byte 0 against `expected_sha256`, and rewinds the
+/// exact same handle to byte 0 so PDFium loads the verified bytes (`5.3`, `T52`, `AC-10`).
+pub fn open_and_verify_pdf_file(
+    file_path: &Path,
+    expected_sha256: &str,
+) -> Result<(File, u64), PdfError> {
+    let pre_md = match fs::symlink_metadata(file_path) {
+        Ok(md) => md,
+        Err(err) if err.kind() == ErrorKind::NotFound => {
+            return Err(PdfError::FileNotFound(file_path.to_path_buf()));
+        }
+        Err(err) => {
+            return Err(PdfError::RenderFailed(format!(
+                "cannot stat PDF {}: {err}",
+                file_path.display()
+            )));
+        }
+    };
+    if is_symlink_or_reparse_pdf(&pre_md) || !pre_md.is_file() {
+        return Err(PdfError::RenderFailed(
+            "PDF path must be a regular non-symlink file".into(),
+        ));
+    }
+
+    let mut opts = OpenOptions::new();
+    opts.read(true);
+    #[cfg(windows)]
+    {
+        use std::os::windows::fs::OpenOptionsExt;
+        // FILE_SHARE_READ (0x1): prevent concurrent mutation or unlink while verified bytes load.
+        opts.share_mode(0x1);
+    }
+    let mut file = match opts.open(file_path) {
+        Ok(f) => f,
+        Err(err) if err.kind() == ErrorKind::NotFound => {
+            return Err(PdfError::FileNotFound(file_path.to_path_buf()));
+        }
+        Err(err) => {
+            return Err(PdfError::RenderFailed(format!(
+                "open PDF {}: {err}",
+                file_path.display()
+            )));
+        }
+    };
+    let handle_md = file
+        .metadata()
+        .map_err(|e| PdfError::RenderFailed(format!("inspect PDF handle failed: {e}")))?;
+    if is_symlink_or_reparse_pdf(&handle_md) || !handle_md.is_file() {
+        return Err(PdfError::RenderFailed(
+            "PDF handle is not a regular non-symlink file".into(),
+        ));
+    }
+
+    let mut hasher = Sha256::new();
+    let mut buf = vec![0u8; 64 * 1024];
+    let mut total_bytes = 0u64;
+    loop {
+        let n = file
+            .read(&mut buf)
+            .map_err(|e| PdfError::RenderFailed(format!("hash PDF read failed: {e}")))?;
+        if n == 0 {
+            break;
+        }
+        hasher.update(&buf[..n]);
+        total_bytes = total_bytes
+            .checked_add(n as u64)
+            .ok_or_else(|| PdfError::RenderFailed("PDF byte count overflow".into()))?;
+    }
+    let digest = hasher.finalize();
+    let mut actual_hex = String::with_capacity(64);
+    for b in digest {
+        use std::fmt::Write as _;
+        let _ = write!(&mut actual_hex, "{b:02x}");
+    }
+    if !actual_hex.eq_ignore_ascii_case(expected_sha256) {
+        return Err(PdfError::DigestMismatch);
+    }
+
+    file.seek(SeekFrom::Start(0))
+        .map_err(|e| PdfError::RenderFailed(format!("rewind verified PDF handle failed: {e}")))?;
+    Ok((file, total_bytes))
 }
 
 struct TextLayoutLruCache {
@@ -1198,9 +1325,75 @@ fn resolve_printed_page_label_for_book(
     Ok(None)
 }
 
+fn register_loaded_book<'a>(
+    book_id: Uuid,
+    doc: PdfDocument<'a>,
+    store_generation: Option<u64>,
+    file_sha256: Option<String>,
+    open_docs: &mut LruCache<Uuid, CachedBook<'a>>,
+    cache_state: &Arc<Mutex<EngineCacheState>>,
+    open_doc_count: &Arc<AtomicUsize>,
+) -> Result<PdfBookMetadata, PdfError> {
+    let page_count = doc.pages().len() as u32;
+    if page_count == 0 {
+        return Err(PdfError::RenderFailed("PDF contains 0 pages".into()));
+    }
+    let (first_page_width_pt, first_page_height_pt) = doc
+        .pages()
+        .get(0)
+        .map(|p| (p.width().value, p.height().value))
+        .map_err(|e| PdfError::RenderFailed(format!("inspect page 0 failed: {e}")))?;
+
+    let meta = doc.metadata();
+    let title = meta
+        .get(PdfDocumentMetadataTagType::Title)
+        .map(|t| t.value().trim().to_string())
+        .filter(|s| !s.is_empty());
+    let author = meta
+        .get(PdfDocumentMetadataTagType::Author)
+        .map(|t| t.value().trim().to_string())
+        .filter(|s| !s.is_empty());
+
+    if open_docs.contains(&book_id) {
+        open_docs.pop(&book_id);
+        if let Ok(mut state) = cache_state.lock() {
+            state.mark_closed(book_id);
+        }
+    } else if open_docs.len() >= MAX_OPEN_DOCUMENTS
+        && let Some((evicted_id, _)) = open_docs.pop_lru()
+        && let Ok(mut state) = cache_state.lock()
+    {
+        state.mark_closed(evicted_id);
+    }
+
+    if let Ok(mut state) = cache_state.lock() {
+        state.mark_opened(book_id, page_count);
+    }
+    open_docs.put(
+        book_id,
+        CachedBook {
+            doc,
+            cached_page_labels: None,
+            store_generation,
+            file_sha256,
+        },
+    );
+    open_doc_count.store(open_docs.len(), Ordering::Release);
+
+    Ok(PdfBookMetadata {
+        book_id,
+        page_count,
+        first_page_width_pt,
+        first_page_height_pt,
+        title,
+        author,
+    })
+}
+
 fn handle_high_priority_command<'a>(
     cmd: HighPriorityCommand,
     pdfium: &'a Pdfium,
+    temporary: &mut Option<TemporaryBook<'a>>,
     open_docs: &mut LruCache<Uuid, CachedBook<'a>>,
     cache_state: &Arc<Mutex<EngineCacheState>>,
     open_doc_count: &Arc<AtomicUsize>,
@@ -1211,72 +1404,21 @@ fn handle_high_priority_command<'a>(
             file_path,
             reply,
         } => {
+            *temporary = None;
             if !file_path.is_file() {
                 let _ = reply.send(Err(PdfError::FileNotFound(file_path)));
                 return;
             }
-
             let res = match pdfium.load_pdf_from_file(&file_path, None) {
-                Ok(doc) => {
-                    let page_count = doc.pages().len() as u32;
-                    if page_count == 0 {
-                        Err(PdfError::RenderFailed("PDF contains 0 pages".into()))
-                    } else {
-                        let page_dims = doc
-                            .pages()
-                            .get(0)
-                            .map(|p| (p.width().value, p.height().value));
-                        match page_dims {
-                            Ok((first_page_width_pt, first_page_height_pt)) => {
-                                let meta = doc.metadata();
-                                let title = meta
-                                    .get(PdfDocumentMetadataTagType::Title)
-                                    .map(|t| t.value().trim().to_string())
-                                    .filter(|s| !s.is_empty());
-                                let author = meta
-                                    .get(PdfDocumentMetadataTagType::Author)
-                                    .map(|t| t.value().trim().to_string())
-                                    .filter(|s| !s.is_empty());
-
-                                if open_docs.contains(&book_id) {
-                                    open_docs.pop(&book_id);
-                                    if let Ok(mut state) = cache_state.lock() {
-                                        state.mark_closed(book_id);
-                                    }
-                                } else if open_docs.len() >= MAX_OPEN_DOCUMENTS
-                                    && let Some((evicted_id, _)) = open_docs.pop_lru()
-                                    && let Ok(mut state) = cache_state.lock()
-                                {
-                                    state.mark_closed(evicted_id);
-                                }
-
-                                if let Ok(mut state) = cache_state.lock() {
-                                    state.mark_opened(book_id, page_count);
-                                }
-                                open_docs.put(
-                                    book_id,
-                                    CachedBook {
-                                        doc,
-                                        cached_page_labels: None,
-                                    },
-                                );
-                                open_doc_count.store(open_docs.len(), Ordering::Release);
-
-                                Ok(PdfBookMetadata {
-                                    book_id,
-                                    page_count,
-                                    first_page_width_pt,
-                                    first_page_height_pt,
-                                    title,
-                                    author,
-                                })
-                            }
-                            Err(e) => Err(PdfError::RenderFailed(format!(
-                                "inspect page 0 failed: {e}"
-                            ))),
-                        }
-                    }
-                }
+                Ok(doc) => register_loaded_book(
+                    book_id,
+                    doc,
+                    None,
+                    None,
+                    open_docs,
+                    cache_state,
+                    open_doc_count,
+                ),
                 Err(e) => Err(PdfError::RenderFailed(format!(
                     "load {}: {e}",
                     file_path.display()
@@ -1284,7 +1426,32 @@ fn handle_high_priority_command<'a>(
             };
             let _ = reply.send(res);
         }
+        HighPriorityCommand::OpenBookVerified {
+            book_id,
+            file,
+            store_generation,
+            expected_sha256,
+            reply,
+        } => {
+            *temporary = None;
+            let res = match pdfium.load_pdf_from_reader(file, None) {
+                Ok(doc) => register_loaded_book(
+                    book_id,
+                    doc,
+                    Some(store_generation),
+                    Some(expected_sha256),
+                    open_docs,
+                    cache_state,
+                    open_doc_count,
+                ),
+                Err(e) => Err(PdfError::RenderFailed(format!(
+                    "load verified PDF {book_id}: {e}"
+                ))),
+            };
+            let _ = reply.send(res);
+        }
         HighPriorityCommand::CloseBook { book_id, reply } => {
+            *temporary = None;
             open_docs.pop(&book_id);
             if let Ok(mut state) = cache_state.lock() {
                 state.mark_closed(book_id);
@@ -1293,6 +1460,7 @@ fn handle_high_priority_command<'a>(
             let _ = reply.send(Ok(()));
         }
         HighPriorityCommand::CloseAllBooks { reply } => {
+            *temporary = None;
             open_docs.clear();
             if let Ok(mut state) = cache_state.lock() {
                 state.mark_all_closed();
@@ -1381,6 +1549,31 @@ fn handle_high_priority_command<'a>(
             };
             let _ = reply.send(res);
         }
+        HighPriorityCommand::RenderCoverThumbnailVerified {
+            book_id,
+            file,
+            store_generation,
+            expected_sha256,
+            max_width_px,
+            reply,
+        } => {
+            let res = if let Some(id) = book_id
+                && let Some(open_book) = open_docs.peek(&id)
+                && open_book.store_generation == Some(store_generation)
+                && open_book
+                    .file_sha256
+                    .as_deref()
+                    .is_some_and(|sha| sha.eq_ignore_ascii_case(&expected_sha256))
+            {
+                render_cover_page_zero(&open_book.doc, max_width_px)
+            } else {
+                match pdfium.load_pdf_from_reader(file, None) {
+                    Ok(doc) => render_cover_page_zero(&doc, max_width_px),
+                    Err(e) => Err(PdfError::RenderFailed(format!("load verified cover: {e}"))),
+                }
+            };
+            let _ = reply.send(res);
+        }
     }
 }
 
@@ -1412,7 +1605,7 @@ fn cross_book_page(doc: &PdfDocument<'_>, index: u32, preview: Option<bool>) -> 
 fn handle_low_priority_command<'a>(
     cmd: LowPriorityCommand,
     pdfium: &'a Pdfium,
-    temporary: &mut Option<(Uuid, PdfDocument<'a>)>,
+    temporary: &mut Option<TemporaryBook<'a>>,
     open_docs: &mut LruCache<Uuid, CachedBook<'a>>,
     cache_state: &Arc<Mutex<EngineCacheState>>,
 ) {
@@ -1421,24 +1614,68 @@ fn handle_low_priority_command<'a>(
             *temporary = None;
             let _ = reply.send(());
         }
-        LowPriorityCommand::CrossBook { id, file, index, preview, reply } => {
-            let result = if let Some(book) = open_docs.peek(&id) {
+        LowPriorityCommand::CrossBook {
+            id,
+            file,
+            store_generation,
+            expected_sha256,
+            index,
+            preview,
+            reply,
+        } => {
+            let matches_identity = |book_gen: Option<u64>, book_sha: Option<&str>| -> bool {
+                match (store_generation, expected_sha256.as_deref()) {
+                    (Some(g), Some(sha)) => {
+                        book_gen == Some(g)
+                            && book_sha.is_some_and(|s| s.eq_ignore_ascii_case(sha))
+                    }
+                    _ => true,
+                }
+            };
+
+            let result = if let Some(book) = open_docs.peek(&id)
+                && matches_identity(book.store_generation, book.file_sha256.as_deref())
+            {
                 cross_book_page(&book.doc, index, preview)
             } else if open_docs.len() >= MAX_OPEN_DOCUMENTS {
                 Ok(CrossBookPage::Busy)
             } else {
-                if temporary.as_ref().is_none_or(|(current, _)| *current != id) {
+                let reuse_temp = temporary.as_ref().is_some_and(|t| {
+                    t.id == id && matches_identity(t.store_generation, t.file_sha256.as_deref())
+                });
+                if !reuse_temp {
                     *temporary = None;
-                    match pdfium.load_pdf_from_file(&file, None) {
-                        Ok(doc) => *temporary = Some((id, doc)),
-                        Err(_) => {
-                            let _ = reply.send(Err(PdfError::FileNotFound(PathBuf::new())));
+                    let loaded = if let Some(ref expected_sha) = expected_sha256 {
+                        match open_and_verify_pdf_file(&file, expected_sha) {
+                            Ok((verified_file, _)) => pdfium
+                                .load_pdf_from_reader(verified_file, None)
+                                .map_err(|_| PdfError::FileNotFound(PathBuf::new())),
+                            Err(err) => Err(err),
+                        }
+                    } else {
+                        pdfium
+                            .load_pdf_from_file(&file, None)
+                            .map_err(|_| PdfError::FileNotFound(PathBuf::new()))
+                    };
+                    match loaded {
+                        Ok(doc) => {
+                            *temporary = Some(TemporaryBook {
+                                id,
+                                store_generation,
+                                file_sha256: expected_sha256,
+                                doc,
+                            });
+                        }
+                        Err(err) => {
+                            let _ = reply.send(Err(err));
                             return;
                         }
                     }
                 }
-                let result = cross_book_page(&temporary.as_ref().unwrap().1, index, preview);
-                if preview.is_some() { *temporary = None; }
+                let result = cross_book_page(&temporary.as_ref().unwrap().doc, index, preview);
+                if preview.is_some() {
+                    *temporary = None;
+                }
                 result
             };
             let _ = reply.send(result);
@@ -1516,7 +1753,7 @@ fn run_pdfium_worker(
 
     let cap = NonZeroUsize::new(MAX_OPEN_DOCUMENTS).expect("MAX_OPEN_DOCUMENTS must be > 0");
     let mut open_docs: LruCache<Uuid, CachedBook<'_>> = LruCache::new(cap);
-    let mut temporary = None;
+    let mut temporary: Option<TemporaryBook<'_>> = None;
     let mut low_open = true;
 
     loop {
@@ -1525,6 +1762,7 @@ fn run_pdfium_worker(
                 Ok(cmd) => handle_high_priority_command(
                     cmd,
                     &pdfium,
+                    &mut temporary,
                     &mut open_docs,
                     &cache_state,
                     &open_doc_count,
@@ -1537,16 +1775,15 @@ fn run_pdfium_worker(
         select_biased! {
             recv(high_rx) -> msg => match msg {
                 Ok(cmd) => {
-                    if matches!(cmd, HighPriorityCommand::OpenBook {..} | HighPriorityCommand::CloseBook {..} | HighPriorityCommand::CloseAllBooks {..}) {
-                        temporary = None;
-                    }
                     handle_high_priority_command(
-                    cmd,
-                    &pdfium,
-                    &mut open_docs,
-                    &cache_state,
-                    &open_doc_count,
-                )},
+                        cmd,
+                        &pdfium,
+                        &mut temporary,
+                        &mut open_docs,
+                        &cache_state,
+                        &open_doc_count,
+                    );
+                }
                 Err(_) => break,
             },
             recv(low_rx) -> msg => match msg {
@@ -1613,7 +1850,40 @@ impl PdfEngine {
 
     pub fn cross_book_page(&self, id: Uuid, file: PathBuf, index: u32, preview: Option<bool>) -> Result<CrossBookPage, PdfError> {
         let (reply, rx) = bounded(1);
-        self.low_sender()?.send(LowPriorityCommand::CrossBook { id, file, index, preview, reply })
+        self.low_sender()?
+            .send(LowPriorityCommand::CrossBook {
+                id,
+                file,
+                store_generation: None,
+                expected_sha256: None,
+                index,
+                preview,
+                reply,
+            })
+            .map_err(|_| PdfError::WorkerClosed)?;
+        rx.recv().map_err(|_| PdfError::WorkerClosed)?
+    }
+
+    pub fn cross_book_page_verified(
+        &self,
+        id: Uuid,
+        file: PathBuf,
+        store_generation: u64,
+        expected_sha256: String,
+        index: u32,
+        preview: Option<bool>,
+    ) -> Result<CrossBookPage, PdfError> {
+        let (reply, rx) = bounded(1);
+        self.low_sender()?
+            .send(LowPriorityCommand::CrossBook {
+                id,
+                file,
+                store_generation: Some(store_generation),
+                expected_sha256: Some(expected_sha256),
+                index,
+                preview,
+                reply,
+            })
             .map_err(|_| PdfError::WorkerClosed)?;
         rx.recv().map_err(|_| PdfError::WorkerClosed)?
     }
@@ -1632,6 +1902,26 @@ impl PdfEngine {
             .send(HighPriorityCommand::OpenBook {
                 book_id,
                 file_path,
+                reply: reply_tx,
+            })
+            .map_err(|_| PdfError::WorkerClosed)?;
+        reply_rx.recv().map_err(|_| PdfError::WorkerClosed)?
+    }
+
+    pub fn open_book_verified(
+        &self,
+        book_id: Uuid,
+        file: File,
+        store_generation: u64,
+        expected_sha256: String,
+    ) -> Result<PdfBookMetadata, PdfError> {
+        let (reply_tx, reply_rx) = bounded(1);
+        self.high_sender()?
+            .send(HighPriorityCommand::OpenBookVerified {
+                book_id,
+                file,
+                store_generation,
+                expected_sha256,
                 reply: reply_tx,
             })
             .map_err(|_| PdfError::WorkerClosed)?;
@@ -1677,6 +1967,29 @@ impl PdfEngine {
             .send(HighPriorityCommand::RenderCoverThumbnail {
                 book_id,
                 file_path,
+                max_width_px,
+                reply: reply_tx,
+            })
+            .map_err(|_| PdfError::WorkerClosed)?;
+        let raw = reply_rx.recv().map_err(|_| PdfError::WorkerClosed)??;
+        encode_rgba_to_png(&raw)
+    }
+
+    pub fn render_cover_thumbnail_verified_png(
+        &self,
+        book_id: Option<Uuid>,
+        file: File,
+        store_generation: u64,
+        expected_sha256: String,
+        max_width_px: u32,
+    ) -> Result<Vec<u8>, PdfError> {
+        let (reply_tx, reply_rx) = bounded(1);
+        self.high_sender()?
+            .send(HighPriorityCommand::RenderCoverThumbnailVerified {
+                book_id,
+                file,
+                store_generation,
+                expected_sha256,
                 max_width_px,
                 reply: reply_tx,
             })

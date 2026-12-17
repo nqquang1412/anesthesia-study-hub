@@ -64,6 +64,15 @@ pub struct PickZipResult {
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
+pub struct PickBackupZipResult {
+    pub dest_path: String,
+    pub byte_length: u64,
+    #[serde(default)]
+    pub display_name: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub struct ExportZipResult {
     pub byte_length: u64,
 }
@@ -361,6 +370,20 @@ pub async fn pick_and_import_zip<R: Runtime>(
     #[cfg(target_os = "android")]
     {
         run_saf_plugin_async(app, "pickAndImportZip").await
+    }
+    #[cfg(not(target_os = "android"))]
+    {
+        let _ = app;
+        Err(BridgeError::UnsupportedPlatform)
+    }
+}
+
+pub async fn pick_and_import_backup_zip<R: Runtime>(
+    app: &AppHandle<R>,
+) -> Result<PickBackupZipResult, BridgeError> {
+    #[cfg(target_os = "android")]
+    {
+        run_saf_plugin_async(app, "pickAndImportBackupZip").await
     }
     #[cfg(not(target_os = "android"))]
     {

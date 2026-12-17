@@ -1,12 +1,19 @@
 use crate::commands::ScopedDirFileCleanupGuard;
+use crate::commands::restore_runtime::{
+    PendingRestoreStore, RestorePreflightDto, RestoreRuntimeContext, RestoreTransactionRequest,
+    confirm_restore_blocking, execute_restore_transaction, map_backup_error_code,
+    preflight_backup_archive_blocking,
+};
 use crate::commands::spike::{AppState, DbManager};
 use crate::protocols::ashmedia::MediaTileCache;
 use crate::qbank_pin::{PRIVATE_LEN, PRIVATE_SHA256};
 use ash_core::backup::{
-    AutoBackupOutcome, BackupEntrySummary, BackupError, BackupOptions, create_backup_zip,
-    ensure_daily_auto_backup_with_snapshot, list_verified_backups, prune_verified_backups,
-    restore_backup_zip, snapshot_database_for_backup,
+    AUTO_BACKUP_KEEP_COUNT, AutoBackupOutcome, BackupEntrySummary, BackupError, BackupOptions,
+    RestoreSourceKind, create_backup_zip, ensure_daily_auto_backup_with_snapshot_and_pins,
+    list_verified_backups, snapshot_database_for_backup,
 };
+#[cfg(test)]
+use ash_core::backup::restore_backup_zip;
 use ash_core::db::FtsSearchHit;
 use ash_core::knowledge::KnowledgeIndex;
 use ash_core::library::PdfEngine;
@@ -59,10 +66,15 @@ pub struct RestoreResultDto {
     pub restored_files: usize,
     pub restored_pdfs: usize,
     pub sync_paused: bool,
+    pub pre_restore_backup_file: Option<String>,
+    pub active_exam_session_id: Option<String>,
+    pub recovered_from_locked_store: bool,
+    pub cleanup_warning: Option<String>,
 }
 
 type TempZipCleanupGuard = ScopedDirFileCleanupGuard;
 
+#[cfg(test)]
 fn should_prune_backups(archive_path: &Path, backups_dir: &Path) -> Result<bool, String> {
     let abs_archive = std::path::absolute(archive_path)
         .map_err(|e| format!("resolve backup path failed: {e}"))?;
@@ -445,19 +457,61 @@ pub async fn backup_create_archive(
     dest_path: Option<String>,
     include_pdfs: bool,
 ) -> Result<BackupResultDto, String> {
-    let (now_rfc3339, file_stamp) = format_utc_timestamps(super::current_epoch_ms()?);
-    let target_zip = match dest_path {
-        Some(raw) => super::validate_output_file_path(&raw, Some(&state.storage_layout.root))?,
-        None => state
-            .storage_layout
-            .backups_dir
-            .join(format!("ash_backup_{file_stamp}.zip")),
+    let now_ms = super::current_epoch_ms()?;
+    let (now_rfc3339, file_stamp) = format_utc_timestamps(now_ms);
+    let pinned_backups = Arc::clone(&state.pinned_internal_backups);
+    let explicit_target = match dest_path {
+        Some(raw) => {
+            let validated = super::validate_output_file_path(&raw, Some(&state.storage_layout.root))?;
+            let pins_snapshot = pinned_backups
+                .lock()
+                .map_err(|_| "storage_busy".to_string())?
+                .clone();
+            super::validate_manual_backup_output_path(
+                &state.storage_layout,
+                &validated,
+                &pins_snapshot,
+            )?;
+            Some(validated)
+        }
+        None => None,
     };
 
     let db_manager = Arc::clone(&state.db_manager);
     let layout = state.storage_layout.clone();
 
     tokio::task::spawn_blocking(move || {
+        let _op_guard = db_manager
+            .storage_op_lock
+            .lock()
+            .map_err(|_| "storage_busy".to_string())?;
+        db_manager.check_ready()?;
+        if db_manager.has_unexpired_active_exam_readonly(now_ms)? {
+            return Err("exam_active".into());
+        }
+
+        let pins_snapshot = pinned_backups
+            .lock()
+            .map_err(|_| "storage_busy".to_string())?
+            .clone();
+        let target_zip = match explicit_target {
+            Some(p) => {
+                super::validate_manual_backup_output_path(&layout, &p, &pins_snapshot)?;
+                p
+            }
+            None => {
+                let mut candidate = layout.backups_dir.join(format!("ash_backup_{file_stamp}.zip"));
+                if std::fs::symlink_metadata(&candidate).is_ok() {
+                    let suffix = uuid::Uuid::new_v4().simple().to_string();
+                    candidate = layout
+                        .backups_dir
+                        .join(format!("ash_backup_{file_stamp}_{}.zip", &suffix[..8]));
+                }
+                super::validate_manual_backup_output_path(&layout, &candidate, &pins_snapshot)?;
+                candidate
+            }
+        };
+
         let res = db_manager.with_conn(|conn| {
             create_backup_zip(
                 conn,
@@ -466,28 +520,27 @@ pub async fn backup_create_archive(
                 BackupOptions { include_pdfs },
                 &now_rfc3339,
             )
-            .map_err(|e| e.to_string())
+            .map_err(|e| match &e {
+                BackupError::ReservedBackupName(_) => map_backup_error_code(&e),
+                _ => e.to_string(),
+            })
         })?;
 
-        let pruned_count = if should_prune_backups(&res.archive_path, &layout.backups_dir)? {
-            prune_verified_backups(&layout.backups_dir, 7).map_err(|e| e.to_string())?
-        } else {
-            0
-        };
-
+        // Manual backups are user-managed; NEVER auto-prune on Manual creation (`5.3`, `T28`).
         Ok(BackupResultDto {
             archive_path: res.archive_path.display().to_string(),
             archive_sha256: res.archive_sha256,
             archive_bytes: res.archive_bytes,
             file_count: res.file_count,
             includes_pdfs: res.includes_pdfs,
-            pruned_count,
+            pruned_count: 0,
         })
     })
     .await
     .map_err(|e| format!("join backup_create_archive failed: {e}"))?
 }
 
+#[cfg_attr(not(test), allow(dead_code))]
 pub(crate) fn execute_backup_restore(
     db_manager: &DbManager,
     pdf_engine: &PdfEngine,
@@ -497,69 +550,44 @@ pub(crate) fn execute_backup_restore(
     layout: &StorageLayout,
     validated_zip: &Path,
 ) -> Result<RestoreResultDto, String> {
-    let _index_guard = db_manager.cross_book.changing()?;
-    pdf_engine.close_all_books().map_err(|e| e.to_string())?;
-    media_cache
-        .lock()
-        .unwrap_or_else(|e| e.into_inner())
-        .clear();
-
-    let res = db_manager.run_with_closed_db(|| {
-        restore_backup_zip(layout, validated_zip).map_err(|e| e.to_string())
-    })?;
-
-    media_cache
-        .lock()
-        .unwrap_or_else(|e| e.into_inner())
-        .clear();
-
-    crate::commands::library::refresh_knowledge_index(
-        db_manager,
-        knowledge_index,
-        knowledge_refresh_lock,
+    let now_ms = super::current_epoch_ms()?;
+    let live_unavailable = !db_manager.is_ready();
+    let out = execute_restore_transaction(
+        RestoreRuntimeContext {
+            db_manager,
+            pdf_engine,
+            media_cache,
+            knowledge_index,
+            knowledge_refresh_lock,
+            layout,
+            background_services: None,
+            pinned_internal_backups: None,
+        },
+        RestoreTransactionRequest {
+            zip_path: validated_zip.to_path_buf(),
+            expected_archive_identity: None,
+            expected_store_generation: None,
+            expected_live_store_unavailable: live_unavailable,
+            overwrite_ack: true,
+            pinned_file_names: std::collections::HashSet::new(),
+            unpin_source_after_commit: None,
+            now_ms,
+        },
+        || Ok(()),
+        |_, _, _, _| Ok(()),
+        None,
     )?;
 
-    let now_ms = super::current_epoch_ms()?;
-    let sync_paused = db_manager.with_conn_mut(|conn| {
-        let _ = ash_core::qbank::session::sweep_expired_exam_sessions(conn, now_ms);
-        ash_core::db::mark_sync_paused_after_restore(conn, now_ms).map_err(|e| e.to_string())
-    })?;
-
     Ok(RestoreResultDto {
-        schema_version: res.schema_version,
-        restored_files: res.restored_files,
-        restored_pdfs: res.restored_pdfs,
-        sync_paused,
+        schema_version: out.schema_version,
+        restored_files: out.restored_files,
+        restored_pdfs: out.restored_pdfs,
+        sync_paused: out.sync_paused,
+        pre_restore_backup_file: out.pre_restore_backup_file,
+        active_exam_session_id: out.active_exam_session_id,
+        recovered_from_locked_store: out.recovered_from_locked_store,
+        cleanup_warning: out.cleanup_warning,
     })
-}
-
-#[tauri::command]
-pub async fn backup_restore_archive(
-    state: State<'_, AppState>,
-    zip_path: String,
-) -> Result<RestoreResultDto, String> {
-    let validated_zip =
-        super::validate_input_file_path(&zip_path, Some(&state.storage_layout.root))?;
-    let db_manager = Arc::clone(&state.db_manager);
-    let pdf_engine = Arc::clone(&state.pdf_engine);
-    let media_cache = Arc::clone(&state.media_cache);
-    let knowledge_index = Arc::clone(&state.knowledge_index);
-    let knowledge_refresh_lock = Arc::clone(&state.knowledge_refresh_lock);
-    let layout = state.storage_layout.clone();
-
-    tokio::task::spawn_blocking(move || {
-        execute_backup_restore(
-            &db_manager,
-            &pdf_engine,
-            &media_cache,
-            &knowledge_index,
-            &knowledge_refresh_lock,
-            &layout,
-            &validated_zip,
-        )
-    })
-    .await
-    .map_err(|e| format!("join backup_restore_archive failed: {e}"))?
 }
 
 #[tauri::command]
@@ -589,11 +617,28 @@ pub async fn backup_run_daily_auto_check(
 ) -> Result<AutoBackupOutcome, String> {
     let now_ms = super::current_epoch_ms()?;
     let db_manager = Arc::clone(&state.db_manager);
+    let pinned = Arc::clone(&state.pinned_internal_backups);
     let layout = state.storage_layout.clone();
     tokio::task::spawn_blocking(move || {
-        ensure_daily_auto_backup_with_snapshot(&layout, now_ms, 7, |snap_path| {
-            snapshot_db_for_auto_backup(&db_manager, snap_path)
-        })
+        let _op_guard = db_manager
+            .storage_op_lock
+            .lock()
+            .map_err(|_| "storage_busy".to_string())?;
+        db_manager.check_ready()?;
+        if db_manager.has_unexpired_active_exam_readonly(now_ms)? {
+            return Err("exam_active".into());
+        }
+        let pins = pinned
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .clone();
+        ensure_daily_auto_backup_with_snapshot_and_pins(
+            &layout,
+            now_ms,
+            AUTO_BACKUP_KEEP_COUNT,
+            &pins,
+            |snap_path| snapshot_db_for_auto_backup(&db_manager, snap_path),
+        )
         .map_err(|e| e.to_string())
     })
     .await
@@ -610,7 +655,23 @@ pub async fn backup_export_zip_dialog(
     let (now_rfc3339, file_stamp) = format_utc_timestamps(now_ms);
     let default_name = format!("ash_backup_{file_stamp}.zip");
     let db_manager = Arc::clone(&state.db_manager);
+    #[cfg_attr(not(windows), allow(unused_variables))]
+    let pinned_backups = Arc::clone(&state.pinned_internal_backups);
     let layout = state.storage_layout.clone();
+
+    // Gate BEFORE opening native save dialog (`9.1`: blocked in RecoveryRequired and Exam active).
+    {
+        let db_check = Arc::clone(&db_manager);
+        tokio::task::spawn_blocking(move || {
+            db_check.check_ready()?;
+            if db_check.has_unexpired_active_exam_readonly(now_ms)? {
+                return Err("exam_active".into());
+            }
+            Ok::<(), String>(())
+        })
+        .await
+        .map_err(|e| format!("join backup_export_zip_dialog gate failed: {e}"))??;
+    }
 
     #[cfg(target_os = "android")]
     {
@@ -622,6 +683,14 @@ pub async fn backup_export_zip_dialog(
         let export_path = staged_zip.clone();
 
         let res = tokio::task::spawn_blocking(move || {
+            let _op_guard = db_manager
+                .storage_op_lock
+                .lock()
+                .map_err(|_| "storage_busy".to_string())?;
+            db_manager.check_ready()?;
+            if db_manager.has_unexpired_active_exam_readonly(now_ms)? {
+                return Err("exam_active".into());
+            }
             db_manager.with_conn(|conn| {
                 create_backup_zip(
                     conn,
@@ -630,7 +699,10 @@ pub async fn backup_export_zip_dialog(
                     BackupOptions { include_pdfs },
                     &now_rfc3339,
                 )
-                .map_err(|e| e.to_string())
+                .map_err(|e| match &e {
+                    BackupError::ReservedBackupName(_) => map_backup_error_code(&e),
+                    _ => e.to_string(),
+                })
             })
         })
         .await
@@ -679,7 +751,13 @@ pub async fn backup_export_zip_dialog(
             let Some(picked) = picked else {
                 return Ok(None);
             };
-            super::validate_output_file_path(&picked.display().to_string(), None)?
+            let validated = super::validate_output_file_path(&picked.display().to_string(), None)?;
+            let pins_snapshot = pinned_backups
+                .lock()
+                .map_err(|_| "storage_busy".to_string())?
+                .clone();
+            super::validate_manual_backup_output_path(&layout, &validated, &pins_snapshot)?;
+            validated
         };
         #[cfg(not(windows))]
         let target_zip = {
@@ -688,6 +766,19 @@ pub async fn backup_export_zip_dialog(
         };
 
         let res = tokio::task::spawn_blocking(move || {
+            let _op_guard = db_manager
+                .storage_op_lock
+                .lock()
+                .map_err(|_| "storage_busy".to_string())?;
+            db_manager.check_ready()?;
+            if db_manager.has_unexpired_active_exam_readonly(now_ms)? {
+                return Err("exam_active".into());
+            }
+            let pins_snapshot = pinned_backups
+                .lock()
+                .map_err(|_| "storage_busy".to_string())?
+                .clone();
+            super::validate_manual_backup_output_path(&layout, &target_zip, &pins_snapshot)?;
             db_manager.with_conn(|conn| {
                 create_backup_zip(
                     conn,
@@ -696,7 +787,10 @@ pub async fn backup_export_zip_dialog(
                     BackupOptions { include_pdfs },
                     &now_rfc3339,
                 )
-                .map_err(|e| e.to_string())
+                .map_err(|e| match &e {
+                    BackupError::ReservedBackupName(_) => map_backup_error_code(&e),
+                    _ => e.to_string(),
+                })
             })
         })
         .await
@@ -713,74 +807,201 @@ pub async fn backup_export_zip_dialog(
     }
 }
 
+async fn precheck_preflight_entry(
+    db_manager: &Arc<DbManager>,
+    pending_restore: &PendingRestoreStore,
+    now_ms: i64,
+) -> Result<u64, String> {
+    pending_restore.ensure_not_confirming_or_staging()?;
+    let db_check = Arc::clone(db_manager);
+    tokio::task::spawn_blocking(move || {
+        if db_check.is_ready() && db_check.has_unexpired_active_exam_readonly(now_ms)? {
+            return Err("exam_active".into());
+        }
+        Ok::<(), String>(())
+    })
+    .await
+    .map_err(|e| format!("join preflight gate failed: {e}"))??;
+    pending_restore.allocate_preflight_generation()
+}
+
 #[tauri::command]
-pub async fn backup_restore_zip_dialog(
+pub async fn backup_preflight_zip_dialog(
     app: tauri::AppHandle,
     state: State<'_, AppState>,
-) -> Result<Option<RestoreResultDto>, String> {
+) -> Result<Option<RestorePreflightDto>, String> {
+    let now_ms = super::current_epoch_ms()?;
     let db_manager = Arc::clone(&state.db_manager);
-    let pdf_engine = Arc::clone(&state.pdf_engine);
-    let media_cache = Arc::clone(&state.media_cache);
-    let knowledge_index = Arc::clone(&state.knowledge_index);
-    let knowledge_refresh_lock = Arc::clone(&state.knowledge_refresh_lock);
+    let pending_restore = Arc::clone(&state.pending_restore);
     let layout = state.storage_layout.clone();
 
+    let req_gen = precheck_preflight_entry(&db_manager, &pending_restore, now_ms).await?;
+
     #[cfg(target_os = "android")]
-    let (_cleanup_guard, validated_zip) = {
-        let picked = match ash_android_bridge::pick_and_import_zip(&app).await {
+    let (zip_path, saf_temp_path, display_name) = {
+        let picked = match ash_android_bridge::pick_and_import_backup_zip(&app).await {
             Ok(p) => p,
             Err(err) => {
                 let msg = err.to_string();
                 if msg.contains("hủy") {
                     return Ok(None);
                 }
-                return Err(msg);
+                if msg.contains("16 GiB") || msg.contains("Vượt giới hạn") {
+                    return Err("invalid_backup_archive".into());
+                }
+                if msg.contains("dung lượng") {
+                    return Err("insufficient_disk_space:0:0".into());
+                }
+                return Err("invalid_backup_archive".into());
             }
         };
-        let guard = ScopedDirFileCleanupGuard::new(&picked.dest_path, &layout.tmp_dir);
-        let path = super::validate_input_file_path(&picked.dest_path, Some(&layout.tmp_dir))?;
-        (guard, path)
+        let mut temp_guard =
+            TempZipCleanupGuard::new(&picked.dest_path, &layout.tmp_dir);
+        let validated =
+            super::validate_input_file_path(&picked.dest_path, Some(&layout.tmp_dir))?;
+        temp_guard.disarm();
+        let display_name = picked
+            .display_name
+            .or_else(|| {
+                validated
+                    .file_name()
+                    .map(|n| n.to_string_lossy().to_string())
+            });
+        (validated.clone(), Some(validated), display_name)
     };
 
     #[cfg(not(target_os = "android"))]
-    let (_cleanup_guard, validated_zip) = {
+    let (zip_path, saf_temp_path, display_name) = {
         let _ = app;
         #[cfg(windows)]
-        let path = {
-            let picked = tokio::task::spawn_blocking(|| {
-                crate::platform::win_dialog::pick_zip_open_dialog()
-            })
+        let picked = tokio::task::spawn_blocking(crate::platform::win_dialog::pick_zip_open_dialog)
             .await
             .map_err(|e| format!("join pick_zip_open_dialog failed: {e}"))??;
-            let Some(picked) = picked else {
-                return Ok(None);
-            };
-            super::validate_input_file_path(&picked.display().to_string(), None)?
-        };
         #[cfg(not(windows))]
-        let path = {
+        let picked: Option<std::path::PathBuf> =
             return Err("Chưa hỗ trợ hộp thoại chọn tệp trên nền tảng này".into());
+
+        let Some(picked) = picked else {
+            return Ok(None);
         };
-        let unused_guard = ScopedDirFileCleanupGuard::new("", &layout.tmp_dir);
-        (unused_guard, path)
+        let validated = super::validate_input_file_path(&picked.display().to_string(), None)?;
+        let display_name = validated
+            .file_name()
+            .map(|n| n.to_string_lossy().to_string());
+        (validated, None, display_name)
     };
 
-    let restored = tokio::task::spawn_blocking(move || {
-        let _hold = _cleanup_guard;
-        execute_backup_restore(
+    let pending_clone = (*pending_restore).clone();
+    let dto = tokio::task::spawn_blocking(move || {
+        preflight_backup_archive_blocking(
+            &db_manager,
+            &pending_clone,
+            &layout,
+            req_gen,
+            RestoreSourceKind::ExternalZip,
+            None,
+            saf_temp_path,
+            zip_path,
+            display_name,
+            now_ms,
+        )
+    })
+    .await
+    .map_err(|e| format!("join backup_preflight_zip_dialog failed: {e}"))??;
+
+    Ok(Some(dto))
+}
+
+#[tauri::command]
+pub async fn backup_preflight_internal(
+    state: State<'_, AppState>,
+    file_name: String,
+) -> Result<RestorePreflightDto, String> {
+    let now_ms = super::current_epoch_ms()?;
+    let db_manager = Arc::clone(&state.db_manager);
+    let pending_restore = Arc::clone(&state.pending_restore);
+    let layout = state.storage_layout.clone();
+
+    let req_gen = precheck_preflight_entry(&db_manager, &pending_restore, now_ms).await?;
+    let pending_clone = (*pending_restore).clone();
+
+    tokio::task::spawn_blocking(move || {
+        let (zip_path, verified_name) =
+            super::validate_internal_backup_zip_path(&layout.backups_dir, &file_name)?;
+        preflight_backup_archive_blocking(
+            &db_manager,
+            &pending_clone,
+            &layout,
+            req_gen,
+            RestoreSourceKind::InternalBackup,
+            Some(verified_name.clone()),
+            None,
+            zip_path,
+            Some(verified_name),
+            now_ms,
+        )
+    })
+    .await
+    .map_err(|e| format!("join backup_preflight_internal failed: {e}"))?
+}
+
+#[tauri::command]
+pub async fn backup_confirm_restore(
+    state: State<'_, AppState>,
+    token: String,
+    overwrite_ack: bool,
+) -> Result<RestoreResultDto, String> {
+    let now_ms = super::current_epoch_ms()?;
+    let db_manager = Arc::clone(&state.db_manager);
+    let pdf_engine = Arc::clone(&state.pdf_engine);
+    let media_cache = Arc::clone(&state.media_cache);
+    let knowledge_index = Arc::clone(&state.knowledge_index);
+    let knowledge_refresh_lock = Arc::clone(&state.knowledge_refresh_lock);
+    let layout = state.storage_layout.clone();
+    let background_services = Arc::clone(&state.background_services);
+    let pinned_internal_backups = Arc::clone(&state.pinned_internal_backups);
+    let pending_restore = (*state.pending_restore).clone();
+
+    let out = tokio::task::spawn_blocking(move || {
+        confirm_restore_blocking(
             &db_manager,
             &pdf_engine,
             &media_cache,
             &knowledge_index,
             &knowledge_refresh_lock,
             &layout,
-            &validated_zip,
+            Some(&background_services),
+            &pinned_internal_backups,
+            &pending_restore,
+            &token,
+            overwrite_ack,
+            now_ms,
         )
     })
     .await
-    .map_err(|e| format!("join backup_restore_zip_dialog failed: {e}"))??;
+    .map_err(|e| format!("join backup_confirm_restore failed: {e}"))??;
 
-    Ok(Some(restored))
+    Ok(RestoreResultDto {
+        schema_version: out.schema_version,
+        restored_files: out.restored_files,
+        restored_pdfs: out.restored_pdfs,
+        sync_paused: out.sync_paused,
+        pre_restore_backup_file: out.pre_restore_backup_file,
+        active_exam_session_id: out.active_exam_session_id,
+        recovered_from_locked_store: out.recovered_from_locked_store,
+        cleanup_warning: out.cleanup_warning,
+    })
+}
+
+#[tauri::command]
+pub async fn backup_cancel_restore_preflight(
+    state: State<'_, AppState>,
+    token: String,
+) -> Result<(), String> {
+    let pending_restore = (*state.pending_restore).clone();
+    tokio::task::spawn_blocking(move || pending_restore.cancel_ticket(&token))
+        .await
+        .map_err(|e| format!("join backup_cancel_restore_preflight failed: {e}"))?
 }
 
 #[cfg(test)]
@@ -997,5 +1218,140 @@ mod tests {
             let sibling = Path::new("/tmp/ash/data/backups_other/custom.zip");
             assert!(!should_prune_backups(sibling, backups_dir).unwrap());
         }
+    }
+
+    #[test]
+    fn t13_t51_path_validators_enforce_internal_backup_isolation_and_preserve_external_imports() {
+        use crate::commands::{
+            validate_internal_backup_zip_path, validate_manual_backup_output_path,
+        };
+        use ash_core::backup::{
+            AUTO_BACKUP_PREFIX, BackupKind, PRE_RESTORE_BACKUP_PREFIX, write_managed_receipt,
+        };
+        use std::collections::HashSet;
+
+        let tmp = tempfile::tempdir().unwrap();
+        let layout = resolve_windows_data_root(tmp.path()).unwrap();
+        let db = DbManager::open(&layout.db_dir.join("anesthesia.sqlite"), &layout.backups_dir)
+            .unwrap();
+
+        // 1) Verified Manual + Auto backups inside backups_dir.
+        let manual_name = "ash_backup_manual.zip";
+        let manual_path = layout.backups_dir.join(manual_name);
+        db.with_conn(|c| {
+            create_backup_zip(
+                c,
+                &layout,
+                &manual_path,
+                BackupOptions { include_pdfs: false },
+                "2026-12-10T00:00:00Z",
+            )
+            .map_err(|e| e.to_string())
+        })
+        .unwrap();
+
+        let auto_name = format!("{AUTO_BACKUP_PREFIX}20261210T000000_000Z.zip");
+        let tmp_auto = tmp.path().join("auto_src.zip");
+        let auto_res = db
+            .with_conn(|c| {
+                create_backup_zip(
+                    c,
+                    &layout,
+                    &tmp_auto,
+                    BackupOptions { include_pdfs: false },
+                    "2026-12-10T00:00:00Z",
+                )
+                .map_err(|e| e.to_string())
+            })
+            .unwrap();
+        let auto_path = layout.backups_dir.join(&auto_name);
+        std::fs::rename(&auto_res.archive_path, &auto_path).unwrap();
+        let auto_pub = ash_core::backup::BackupResult {
+            archive_path: auto_path.clone(),
+            ..auto_res
+        };
+        write_managed_receipt(
+            &layout.backups_dir,
+            BackupKind::Auto,
+            &auto_pub,
+            "2026-12-10T00:00:00Z",
+        )
+        .unwrap();
+
+        // validate_internal_backup_zip_path accepts verified internal entries (Manual/Auto)
+        assert_eq!(
+            validate_internal_backup_zip_path(&layout.backups_dir, manual_name)
+                .unwrap()
+                .1,
+            manual_name
+        );
+        assert_eq!(
+            validate_internal_backup_zip_path(&layout.backups_dir, &auto_name)
+                .unwrap()
+                .1,
+            auto_name
+        );
+
+        // Rejects traversal, subpaths, unverified ZIP, non-ZIP, empty
+        std::fs::write(layout.backups_dir.join("unverified.zip"), b"not a zip").unwrap();
+        for bad in [
+            "",
+            "   ",
+            "../escape.zip",
+            "sub/escape.zip",
+            "sub\\escape.zip",
+            "unverified.zip",
+            "missing.zip",
+            ".zip",
+            "notzip.txt",
+        ] {
+            assert_eq!(
+                validate_internal_backup_zip_path(&layout.backups_dir, bad).unwrap_err(),
+                "invalid_backup_archive",
+                "must reject internal name {bad:?}"
+            );
+        }
+
+        // 2) Manual backup destination validation blocks internal dirs, .managed, reserved prefixes,
+        // existing files in backups_dir, and pinned names (including relative traversal equivalents!).
+        let mut pins = HashSet::new();
+        pins.insert("pinned_target.zip".to_string());
+        for bad_dest in [
+            layout.db_dir.join("evil.zip"),
+            layout.library_books_dir.join("evil.zip"),
+            layout.library_covers_dir.join("evil.zip"),
+            layout.media_svg_dir.join("evil.zip"),
+            layout.media_flashcards_dir.join("evil.zip"),
+            layout.secrets_dir.join("evil.zip"),
+            layout.tmp_dir.join("evil.zip"),
+            layout.backups_dir.join(".managed").join("evil.zip"),
+            layout.backups_dir.join("..").join("db").join("evil.zip"),
+            layout.backups_dir.join(&auto_name),
+            layout.backups_dir.join(format!(
+                "{}CUSTOM.zip",
+                PRE_RESTORE_BACKUP_PREFIX.to_uppercase()
+            )),
+            manual_path,
+            layout.backups_dir.join("pinned_target.zip"),
+        ] {
+            assert_eq!(
+                validate_manual_backup_output_path(&layout, &bad_dest, &pins).unwrap_err(),
+                "reserved_backup_name",
+                "must block overwrite to {}",
+                bad_dest.display()
+            );
+        }
+
+        // 3) External Windows imports (QBank, PDF, Flashcard) and external backup exports still succeed!
+        let outside_dir = tmp.path().join("outside_desktop");
+        std::fs::create_dir_all(&outside_dir).unwrap();
+        let outside_pdf = outside_dir.join("miller.pdf");
+        std::fs::write(&outside_pdf, b"%PDF-1.4\n").unwrap();
+        assert!(validate_input_file_path(&outside_pdf.display().to_string(), None).is_ok());
+
+        let outside_export = outside_dir.join("my_export.zip");
+        let validated_export =
+            validate_output_file_path(&outside_export.display().to_string(), None).unwrap();
+        assert!(validate_manual_backup_output_path(&layout, &validated_export, &pins).is_ok());
     }
 }

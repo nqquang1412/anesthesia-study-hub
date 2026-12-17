@@ -179,30 +179,33 @@ impl<'a, H: SyncHttpClient, S: OAuthTokenStore> GoogleDriveClient<'a, H, S> {
     }
 
     pub fn get_sync_status(&self, conn: &Connection) -> Result<SyncDeviceStatusDto, SyncError> {
-        let row: (
-            String,
-            String,
-            Option<String>,
-            Option<String>,
-            Option<i64>,
-            Option<String>,
-        ) = conn.query_row(
-            "SELECT device_id, sync_status, drive_folder_id, account_label,
-                    last_successful_sync_ms, last_error_code
-             FROM sync_device_state
-             WHERE singleton_id = 1",
-            [],
-            |r| {
-                Ok((
-                    r.get(0)?,
-                    r.get(1)?,
-                    r.get(2)?,
-                    r.get(3)?,
-                    r.get(4)?,
-                    r.get(5)?,
-                ))
-            },
-        )?;
+        struct SyncDeviceRow {
+            device_id: String,
+            sync_status: String,
+            drive_folder_id: Option<String>,
+            account_label: Option<String>,
+            last_successful_sync_ms: Option<i64>,
+            last_error_code: Option<String>,
+        }
+        let row = conn
+            .query_row(
+                "SELECT device_id, sync_status, drive_folder_id, account_label,
+                        last_successful_sync_ms, last_error_code
+                 FROM sync_device_state
+                 WHERE singleton_id = 1",
+                [],
+                |r| {
+                    Ok(SyncDeviceRow {
+                        device_id: r.get(0)?,
+                        sync_status: r.get(1)?,
+                        drive_folder_id: r.get(2)?,
+                        account_label: r.get(3)?,
+                        last_successful_sync_ms: r.get(4)?,
+                        last_error_code: r.get(5)?,
+                    })
+                },
+            )
+            .optional()?;
         let pending_outbox_count: i64 = conn.query_row(
             "SELECT COUNT(*) FROM sync_outbox WHERE uploaded_ms IS NULL",
             [],
@@ -212,16 +215,42 @@ impl<'a, H: SyncHttpClient, S: OAuthTokenStore> GoogleDriveClient<'a, H, S> {
             conn.query_row("SELECT COUNT(*) FROM sync_applied_events", [], |r| r.get(0))?;
         let has_sealed_token = self.token_store.load().ok().flatten().is_some();
 
+        let (
+            device_id,
+            sync_status,
+            drive_folder_id,
+            account_label,
+            last_successful_sync_ms,
+            last_error_code,
+        ) = match row {
+            Some(r) => (
+                r.device_id,
+                SyncStatusKind::from_db_str(&r.sync_status),
+                r.drive_folder_id,
+                r.account_label,
+                r.last_successful_sync_ms,
+                r.last_error_code,
+            ),
+            None => (
+                String::new(),
+                SyncStatusKind::Disabled,
+                None,
+                None,
+                None,
+                None,
+            ),
+        };
+
         Ok(SyncDeviceStatusDto {
-            device_id: row.0,
-            sync_status: SyncStatusKind::from_db_str(&row.1),
-            drive_folder_id: row.2,
+            device_id,
+            sync_status,
+            drive_folder_id,
             drive_folder_name: self.config.drive_folder_name.clone(),
-            account_label: row.3,
+            account_label,
             pending_outbox_count,
             applied_events_count,
-            last_successful_sync_ms: row.4,
-            last_error_code: row.5,
+            last_successful_sync_ms,
+            last_error_code,
             oauth_configured: self.config.is_configured(),
             has_sealed_token,
         })
