@@ -30,7 +30,6 @@ vi.mock('../lib/tauriApi', () => ({
     srsGetQueueCounts: vi.fn(),
     qbankPickAndImportGmhsZipAndroid: vi.fn(),
     backupCreateArchive: vi.fn(),
-    backupRestoreArchive: vi.fn(),
     dashboardGetSnapshot: vi.fn(),
     syncGetStatus: vi.fn(),
     syncExportLocalZip: vi.fn(),
@@ -46,7 +45,10 @@ vi.mock('../lib/tauriApi', () => ({
     backupListVerified: vi.fn(),
     backupRunDailyAutoCheck: vi.fn(),
     backupExportZipDialog: vi.fn(),
-    backupRestoreZipDialog: vi.fn(),
+    backupPreflightZipDialog: vi.fn(),
+    backupPreflightInternal: vi.fn(),
+    backupConfirmRestore: vi.fn(),
+    backupCancelRestorePreflight: vi.fn(),
   },
 }));
 
@@ -347,6 +349,7 @@ beforeEach(() => {
   mockedApi.resourceSearch.mockResolvedValue([]);
   mockedApi.syncGetStatus.mockResolvedValue(offlineStatus);
   mockedApi.backupListVerified.mockResolvedValue([]);
+  mockedApi.backupCancelRestorePreflight.mockResolvedValue(undefined);
 });
 
 afterEach(async () => {
@@ -2364,12 +2367,54 @@ describe('Cài đặt: kết quả nhập độc lập với thống kê QBank',
 
     await clickButton('#settings-tab-sync');
     await clickButton('[aria-controls="settings-sync-backup"]');
-    mockedApi.backupRestoreZipDialog.mockResolvedValueOnce({
-      restoredFiles: 1, schemaVersion: 1, restoredPdfs: 0,
+    mockedApi.backupPreflightZipDialog.mockResolvedValueOnce({
+      token: 'tok-settings-reg-1',
+      sourceKind: 'externalZip',
+      sourceFileName: null,
+      displayName: 'backup.zip',
+      archiveSha256: 'a'.repeat(64),
+      archiveBytes: 1024,
+      schemaVersion: 1,
+      createdAtUtc: '2026-12-10T01:00:00Z',
+      includesPdfs: false,
+      fileCount: 1,
+      pdfFileCount: 0,
+      mediaFileCount: 0,
+      totalExpandedBytes: 2048,
+      backupCounts: { questionCount: 0, flashcardCount: 0, srsReviewCount: 0, bookCount: 0, hasInProgressExam: false },
+      liveStoreUnavailable: false,
+      liveCounts: { questionCount: 4, flashcardCount: 0, srsReviewCount: 0, bookCount: 0, hasInProgressExam: false },
+      isLiveStoreEmpty: false,
+      requiresOverwriteAck: true,
+      preRestoreWillIncludePdfs: false,
+      rescueCopyRequired: false,
+      livePendingSyncOutboxCount: 0,
+      livePendingResourceOutboxCount: 0,
+      liveOpenTutorOrPracticeCount: 0,
+      liveResourceDraftCount: 0,
+      pdfsRemovedOnRestoreCount: 0,
+      pdfsOverwrittenOnRestoreCount: 0,
+      backupBooksMissingPdfOnDeviceCount: 0,
+      backupBooksMismatchedPdfOnDeviceCount: 0,
+      requiredDiskBytes: 256_000_000,
+      availableDiskBytes: 2_000_000_000,
+      insufficientDiskSpace: false,
+      ttlSeconds: 600,
+    });
+    mockedApi.backupConfirmRestore.mockResolvedValueOnce({
+      restoredFiles: 1,
+      schemaVersion: 1,
+      restoredPdfs: 0,
+      syncPaused: false,
+      preRestoreBackupFile: 'ash_backup_pre_restore_1.zip',
+      activeExamSessionId: null,
+      recoveredFromLockedStore: false,
+      cleanupWarning: null,
     });
     mockedApi.qbankGetStats.mockRejectedValueOnce('Lỗi đọc dữ liệu đã khôi phục');
     await clickButton('[data-testid="backup-restore-dialog-btn"]');
-    await act(async () => document.querySelector<HTMLButtonElement>('.ash-confirm .primary-btn')!.click());
+    await act(async () => document.querySelector<HTMLInputElement>('[data-testid="restore-overwrite-ack-checkbox"]')!.click());
+    await act(async () => document.querySelector<HTMLButtonElement>('[data-testid="restore-preflight-confirm-btn"]')!.click());
     await clickButton('#settings-tab-content');
     expect(stats().querySelector('[role="alert"]')?.textContent).toContain('thống kê');
     expect(container!.textContent).not.toContain('Không cần nhập lại gói');
@@ -2387,10 +2432,10 @@ describe('Cài đặt: kết quả nhập độc lập với thống kê QBank',
     await act(async () => button.click());
     await clickButton('#settings-tab-sync');
     await clickButton('[aria-controls="settings-sync-backup"]');
-    mockedApi.backupRestoreZipDialog.mockResolvedValueOnce(null);
+    mockedApi.backupPreflightZipDialog.mockResolvedValueOnce(null);
     await clickButton('[data-testid="backup-restore-dialog-btn"]');
-    await act(async () => document.querySelector<HTMLButtonElement>('.ash-confirm .primary-btn')!.click());
-    expect(mockedApi.backupRestoreZipDialog).toHaveBeenCalledTimes(1);
+    expect(mockedApi.backupPreflightZipDialog).toHaveBeenCalledTimes(1);
+    expect(mockedApi.backupConfirmRestore).not.toHaveBeenCalled();
     await clickButton('#settings-tab-content');
     expect(status()).toContain('Đã nhập GMHS v1');
     expect(container!.textContent).toContain('+4 mới');
@@ -2877,5 +2922,124 @@ describe('Pitch #4 integration: OSCE Dashboard + CommandPalette + Return Context
     } finally {
       ipc.mockResolvedValue(undefined);
     }
+  });
+
+  it('T40/AC-9/T16: khởi động gặp recovery_required vào Chế độ Cứu hộ, cứu hộ thành công mở khóa app và mở Exam nếu có activeExamSessionId', async () => {
+    vi.mocked(isTauri).mockReturnValue(true);
+    mockedApi.studyListSessions.mockRejectedValueOnce(
+      'recovery_required:corrupt_live_database:none',
+    );
+    mockedApi.backupListVerified.mockResolvedValueOnce([
+      {
+        fileName: 'ash_backup_pre_restore_rescue.zip',
+        archivePath: 'd:\\data\\backups\\ash_backup_pre_restore_rescue.zip',
+        createdAtUtc: '2026-12-10T01:00:00Z',
+        schemaVersion: 1,
+        fileCount: 3,
+        includesPdfs: false,
+        archiveBytes: 65536,
+        backupKind: 'preRestore',
+      },
+    ]);
+    mockedApi.syncGetStatus.mockResolvedValue({
+      deviceId: 'd1',
+      syncStatus: 'disabled',
+      driveFolderId: null,
+      driveFolderName: 'ASH',
+      accountLabel: null,
+      pendingOutboxCount: 0,
+      appliedEventsCount: 0,
+      lastSuccessfulSyncMs: null,
+      lastErrorCode: null,
+      oauthConfigured: false,
+      hasSealedToken: false,
+    });
+    mockedApi.libraryListBooks.mockResolvedValue([]);
+
+    await act(async () => {
+      root!.render(<App />);
+    });
+
+    // T40: Đang ở Chế độ Cứu hộ: không mount AppShell/Dashboard, không gọi syncGetStatus/libraryListBooks
+    expect(container!.querySelector('[data-testid="app-rescue-mode"]')).not.toBeNull();
+    expect(container!.querySelector('[data-testid="dashboard-view"]')).toBeNull();
+    expect(mockedApi.syncGetStatus).not.toHaveBeenCalled();
+    expect(mockedApi.libraryListBooks).not.toHaveBeenCalled();
+
+    // Cứu hộ từ bản nội bộ có activeExamSessionId ('exam-rescued-77') -> mở khóa và chuyển ngay vào Bàn học Exam (T16)!
+    mockedApi.backupPreflightInternal.mockResolvedValueOnce({
+      token: 'tok-rescue-ok',
+      sourceKind: 'internalBackup',
+      sourceFileName: 'ash_backup_pre_restore_rescue.zip',
+      displayName: 'ash_backup_pre_restore_rescue.zip',
+      archiveSha256: 'b'.repeat(64),
+      archiveBytes: 65536,
+      schemaVersion: 1,
+      createdAtUtc: '2026-12-10T01:00:00Z',
+      includesPdfs: false,
+      fileCount: 3,
+      pdfFileCount: 0,
+      mediaFileCount: 0,
+      totalExpandedBytes: 120_000,
+      backupCounts: {
+        questionCount: 10,
+        flashcardCount: 2,
+        srsReviewCount: 0,
+        bookCount: 0,
+        hasInProgressExam: true,
+      },
+      liveStoreUnavailable: true,
+      liveCounts: null,
+      isLiveStoreEmpty: false,
+      requiresOverwriteAck: true,
+      preRestoreWillIncludePdfs: false,
+      rescueCopyRequired: true,
+      livePendingSyncOutboxCount: null,
+      livePendingResourceOutboxCount: null,
+      liveOpenTutorOrPracticeCount: null,
+      liveResourceDraftCount: null,
+      pdfsRemovedOnRestoreCount: 0,
+      pdfsOverwrittenOnRestoreCount: 0,
+      backupBooksMissingPdfOnDeviceCount: 0,
+      backupBooksMismatchedPdfOnDeviceCount: 0,
+      requiredDiskBytes: 256_000_000,
+      availableDiskBytes: 2_000_000_000,
+      insufficientDiskSpace: false,
+      ttlSeconds: 600,
+    });
+    mockedApi.backupConfirmRestore.mockResolvedValueOnce({
+      schemaVersion: 1,
+      restoredFiles: 3,
+      restoredPdfs: 0,
+      syncPaused: false,
+      preRestoreBackupFile: null,
+      activeExamSessionId: 'exam-rescued-77',
+      recoveredFromLockedStore: true,
+      cleanupWarning: null,
+    });
+
+    await act(async () => {
+      container!
+        .querySelector<HTMLButtonElement>(
+          '[data-testid="backup-restore-internal-ash_backup_pre_restore_rescue.zip"]',
+        )!
+        .click();
+    });
+    await act(async () => {
+      document
+        .querySelector<HTMLInputElement>('[data-testid="restore-overwrite-ack-checkbox"]')!
+        .click();
+    });
+    await act(async () => {
+      document
+        .querySelector<HTMLButtonElement>('[data-testid="restore-preflight-confirm-btn"]')!
+        .click();
+    });
+
+    expect(container!.querySelector('[data-testid="app-rescue-mode"]')).toBeNull();
+    const wb = container!.querySelector('[data-testid="mock-workbench"]');
+    expect(wb).not.toBeNull();
+    expect(wb!.getAttribute('data-session-id')).toBe('exam-rescued-77');
+    expect(mockedApi.backupCancelRestorePreflight).not.toHaveBeenCalled();
   });
 });

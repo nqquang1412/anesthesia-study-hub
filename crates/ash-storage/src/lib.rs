@@ -280,3 +280,119 @@ pub fn validate_safe_rel_path(rel: &str) -> Result<PathBuf, StorageError> {
 
     Ok(clean)
 }
+
+/// Computes available disk bytes from POSIX `statvfs` block counters with checked arithmetic,
+/// distinguishing `Ok(0)` available bytes from invalid zero block size or `u64` overflow.
+pub fn compute_unix_available_bytes(
+    f_bavail: u64,
+    f_frsize: u64,
+    f_bsize: u64,
+) -> Result<u64, StorageError> {
+    let unit = if f_frsize > 0 { f_frsize } else { f_bsize };
+    if unit == 0 {
+        return Err(StorageError::Io(std::io::Error::new(
+            std::io::ErrorKind::InvalidData,
+            "filesystem reported zero block size",
+        )));
+    }
+    f_bavail.checked_mul(unit).ok_or_else(|| {
+        StorageError::Io(std::io::Error::new(
+            std::io::ErrorKind::InvalidData,
+            "available disk space arithmetic overflow",
+        ))
+    })
+}
+
+/// Queries the caller-available free disk space in bytes for the volume containing `dir`.
+///
+/// Fails closed if `dir` does not exist, is a symlink/reparse point, or is not a real directory.
+pub fn query_available_disk_bytes(dir: &Path) -> Result<u64, StorageError> {
+    if dir.as_os_str().is_empty() {
+        return Err(StorageError::ForbiddenRoot(
+            "empty directory path for disk space query".into(),
+        ));
+    }
+    let md = fs::symlink_metadata(dir)?;
+    if is_symlink_or_reparse(&md) {
+        return Err(StorageError::SymlinkDetected(dir.to_path_buf()));
+    }
+    if !md.is_dir() {
+        return Err(StorageError::ForbiddenRoot(format!(
+            "expected directory at {}",
+            dir.display()
+        )));
+    }
+
+    #[cfg(windows)]
+    {
+        use std::os::windows::ffi::OsStrExt;
+        use windows_sys::Win32::Storage::FileSystem::GetDiskFreeSpaceExW;
+
+        let mut wide: Vec<u16> = dir.as_os_str().encode_wide().collect();
+        if wide.contains(&0) {
+            return Err(StorageError::InvalidRelativePath(
+                "directory path contains interior NUL".into(),
+            ));
+        }
+        wide.push(0);
+
+        let mut free_bytes_available: u64 = 0;
+        // SAFETY: `wide` is a valid NUL-terminated UTF-16 buffer for the duration of the call,
+        // and `free_bytes_available` is a valid aligned `u64` output pointer.
+        let ok = unsafe {
+            GetDiskFreeSpaceExW(
+                wide.as_ptr(),
+                &mut free_bytes_available,
+                std::ptr::null_mut(),
+                std::ptr::null_mut(),
+            )
+        };
+        if ok == 0 {
+            return Err(StorageError::Io(std::io::Error::last_os_error()));
+        }
+        Ok(free_bytes_available)
+    }
+
+    #[cfg(unix)]
+    {
+        use std::ffi::CString;
+        use std::os::unix::ffi::OsStrExt;
+
+        let c_path = CString::new(dir.as_os_str().as_bytes()).map_err(|_| {
+            StorageError::InvalidRelativePath("directory path contains interior NUL".into())
+        })?;
+        let mut stat: libc::statvfs = unsafe { std::mem::zeroed() };
+        // SAFETY: `c_path` is a valid NUL-terminated C string and `stat` is writable storage.
+        let rc = unsafe { libc::statvfs(c_path.as_ptr(), &mut stat) };
+        if rc != 0 {
+            return Err(StorageError::Io(std::io::Error::last_os_error()));
+        }
+        let bavail = u64::try_from(stat.f_bavail).map_err(|_| {
+            StorageError::Io(std::io::Error::new(
+                std::io::ErrorKind::InvalidData,
+                "negative or unrepresentable statvfs f_bavail",
+            ))
+        })?;
+        let frsize = u64::try_from(stat.f_frsize).map_err(|_| {
+            StorageError::Io(std::io::Error::new(
+                std::io::ErrorKind::InvalidData,
+                "negative or unrepresentable statvfs f_frsize",
+            ))
+        })?;
+        let bsize = u64::try_from(stat.f_bsize).map_err(|_| {
+            StorageError::Io(std::io::Error::new(
+                std::io::ErrorKind::InvalidData,
+                "negative or unrepresentable statvfs f_bsize",
+            ))
+        })?;
+        compute_unix_available_bytes(bavail, frsize, bsize)
+    }
+
+    #[cfg(not(any(windows, unix)))]
+    {
+        Err(StorageError::Io(std::io::Error::new(
+            std::io::ErrorKind::Unsupported,
+            "disk space query is unsupported on this platform",
+        )))
+    }
+}

@@ -510,7 +510,7 @@ pub async fn srs_get_queue_counts(state: State<'_, AppState>) -> Result<SrsQueue
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
     use crate::commands::library::refresh_knowledge_index;
     use crate::commands::spike::DbManager;
@@ -521,7 +521,7 @@ mod tests {
     use ash_storage::resolve_windows_data_root;
     use std::sync::{Arc, Mutex, RwLock};
 
-    fn seed_published_qbank_with_clinical_case(db_manager: &DbManager) {
+    pub(crate) fn seed_published_qbank_with_clinical_case(db_manager: &DbManager) {
         let zero_sha = "0".repeat(64);
         let one_sha = "1".repeat(64);
         let two_sha = "2".repeat(64);

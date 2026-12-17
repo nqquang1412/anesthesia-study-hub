@@ -32,6 +32,10 @@ export interface SettingsViewProps {
   initialTab?: SettingsTab;
   settingsTabSeq?: number;
   onTabChange?: (tab: SettingsTab) => void;
+  rescueMode?: boolean;
+  rescueNotice?: string | null;
+  onDataChanged?: (cause?: 'restore', activeExamSessionId?: string | null) => void;
+  onRecoveryRequired?: (errorMessage: string) => void;
 }
 
 const SETTINGS_TABS: { id: SettingsTab; label: string }[] = [
@@ -63,10 +67,14 @@ export function SettingsView({
   initialTab = 'general',
   settingsTabSeq = 0,
   onTabChange,
+  rescueMode = false,
+  rescueNotice = null,
+  onDataChanged,
+  onRecoveryRequired,
 }: SettingsViewProps) {
-  const [activeTab, setActiveTab] = useState<SettingsTab>(initialTab);
+  const [activeTab, setActiveTab] = useState<SettingsTab>(() => (rescueMode ? 'sync' : initialTab));
 
-  useEffect(() => setActiveTab(initialTab), [initialTab, settingsTabSeq]);
+  useEffect(() => setActiveTab(rescueMode ? 'sync' : initialTab), [initialTab, settingsTabSeq, rescueMode]);
 
   const [runtimeInfo, setRuntimeInfo] = useState<SpikeRuntimeInfo | null>(null);
   const [runtimeError, setRuntimeError] = useState<string | null>(null);
@@ -191,14 +199,16 @@ export function SettingsView({
         }
       });
 
-    refreshMetrics();
-    refreshQBankStats();
-    refreshKnowledgeStats();
-    refreshSummaryCounts();
+    if (!rescueMode) {
+      refreshMetrics();
+      refreshQBankStats();
+      refreshKnowledgeStats();
+      refreshSummaryCounts();
+    }
     return () => {
       unmountedRef.current = true;
     };
-  }, [refreshMetrics, refreshQBankStats, refreshKnowledgeStats, refreshSummaryCounts]);
+  }, [rescueMode, refreshMetrics, refreshQBankStats, refreshKnowledgeStats, refreshSummaryCounts]);
 
   const handleBuiltinImport = () => {
     if (busyRef.current || builtinInFlight || builtinJob) return;
@@ -693,7 +703,10 @@ export function SettingsView({
             <p className="settings-row-desc" role="status">Đang nạp bộ câu hỏi. Đồng bộ và sao lưu sẽ sẵn sàng sau khi nạp xong.</p>
           ) : <SyncAndBackupPanel
             platform={runtimeInfo?.platform}
-            onDataChanged={(cause) => {
+            rescueMode={rescueMode}
+            rescueNotice={rescueNotice}
+            onRecoveryRequired={onRecoveryRequired}
+            onDataChanged={(cause, activeExamSessionId) => {
               if (unmountedRef.current) return;
               if (cause === 'restore') {
                 // Kết quả nhập thuộc kho cũ, không áp dụng cho bản vừa khôi phục.
@@ -702,10 +715,13 @@ export function SettingsView({
                 setImportError(null);
                 setImportStatus('Sẵn sàng');
               }
-              refreshQBankStats();
-              refreshKnowledgeStats();
-              refreshMetrics();
-              refreshSummaryCounts();
+              if (!rescueMode || cause === 'restore') {
+                refreshQBankStats();
+                refreshKnowledgeStats();
+                refreshMetrics();
+                refreshSummaryCounts();
+              }
+              onDataChanged?.(cause, activeExamSessionId);
             }}
           />}
         </div>

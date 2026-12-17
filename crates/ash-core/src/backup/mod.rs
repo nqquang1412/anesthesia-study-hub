@@ -1,7 +1,36 @@
+pub mod preflight;
+pub mod recovery;
+pub mod retention;
 pub mod service;
+pub(crate) mod sqlite_verify;
 
+pub use preflight::{
+    LiveStoreFingerprintResult, PreflightInspectionResult, RestoreSourceKind, StoreCountsSummary,
+    compute_live_store_fingerprint, inspect_backup_for_preflight, is_live_store_empty,
+};
+pub use recovery::{
+    CommitPendingMarker, CompletedRollbackCleanup, RECOVERY_RESERVE_BYTES, RescueTransaction,
+    RestoreFaultInjector, RollbackTransaction, SnapshotFileEntry, StagedRestoreArchive,
+    StartupRecoveryOutcome, TerminalMarker, check_disk_headroom_bytes,
+    clean_disposable_tmp_entries, inspect_startup_recovery_and_clean_disposable_tmp,
+    is_clean_first_install, quiesce_and_verify_wal_before_close, stage_verified_restore_archive,
+    verify_closed_db_has_no_unmerged_wal, verify_rollback_snapshot,
+};
+pub use retention::{
+    AUTO_BACKUP_KEEP_COUNT, AUTO_BACKUP_PREFIX, MANAGED_RECEIPTS_DIR_NAME,
+    PRE_RESTORE_BACKUP_KEEP_COUNT, PRE_RESTORE_BACKUP_PREFIX, LiveDiskFootprint,
+    ManagedBackupReceipt, PreRestoreBackupOutcome, PruneOutcome, RestoreDiskBudget,
+    RestoreDiskPhaseInput, collect_strict_live_assets, compute_restore_disk_budget,
+    compute_rollback_disk_requirement, create_and_verify_pre_restore_backup,
+    create_and_verify_pre_restore_backup_with_fault, estimate_phase_a_saf_bytes,
+    estimate_zip_archive_bytes, is_reserved_managed_backup_name, measure_live_store_disk_footprint,
+    prune_backups_by_kind, read_managed_receipt, validate_manual_backup_destination,
+    canonical_or_lexical, path_starts_with_platform, paths_equal_platform,
+    verify_safety_backup_recoverable, write_managed_receipt,
+};
 pub use service::{
-    DailySnapshot, create_backup_zip, ensure_daily_auto_backup, ensure_daily_auto_backup_with_snapshot,
+    DailySnapshot, create_backup_zip, ensure_daily_auto_backup,
+    ensure_daily_auto_backup_with_snapshot, ensure_daily_auto_backup_with_snapshot_and_pins,
     inspect_backup_zip, list_verified_backups, prune_verified_backups, restore_backup_zip,
     snapshot_database_for_backup,
 };
@@ -47,6 +76,14 @@ pub struct BackupResult {
     pub includes_pdfs: bool,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum BackupKind {
+    Auto,
+    PreRestore,
+    Manual,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct BackupEntrySummary {
@@ -57,6 +94,7 @@ pub struct BackupEntrySummary {
     pub file_count: usize,
     pub includes_pdfs: bool,
     pub archive_bytes: u64,
+    pub backup_kind: BackupKind,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -79,6 +117,10 @@ pub struct RestoreResult {
 
 #[derive(Debug, Error)]
 pub enum BackupError {
+    #[error("not_backup_qbank_zip")]
+    NotBackupQbankZip,
+    #[error("not_backup_sync_zip")]
+    NotBackupSyncZip,
     #[error("invalid backup archive: {0}")]
     InvalidArchive(String),
     #[error("forbidden backup entry: {0}")]
@@ -89,8 +131,28 @@ pub enum BackupError {
     CorruptDatabase(String),
     #[error("unsupported backup schema version: {0}")]
     UnsupportedSchemaVersion(i32),
+    #[error("archive_changed_since_preflight")]
+    ArchiveChangedSincePreflight,
+    #[error("database WAL busy or uncheckpointed: {0}")]
+    WalBusyOrUncheckpointed(String),
+    #[error("insufficient_disk_space:{required}:{available}")]
+    InsufficientDiskSpace { required: u64, available: u64 },
+    #[error("pre_restore_backup_failed: {0}")]
+    PreRestoreBackupFailed(String),
+    #[error("rescue_copy_failed: {0}")]
+    RescueCopyFailed(String),
+    #[error("rescue_commit_failed: {0}")]
+    RescueCommitFailed(String),
+    #[error("reserved_backup_name: {0}")]
+    ReservedBackupName(String),
     #[error("restore swap failed and was rolled back: {0}")]
     SwapFailedRolledBack(String),
+    #[error("rollback_failed_rescue_preserved:{rescue_dir_name}")]
+    RollbackFailed {
+        swap_err: String,
+        rollback_err: String,
+        rescue_dir_name: String,
+    },
     #[error("database error: {0}")]
     Db(#[from] crate::db::DbError),
     #[error("storage error: {0}")]

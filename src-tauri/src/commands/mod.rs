@@ -2,6 +2,7 @@ pub mod analytics;
 pub mod cross_book;
 pub mod flashcards;
 pub mod library;
+pub mod restore_runtime;
 pub mod slice1;
 pub mod spike;
 pub mod studio;
@@ -9,7 +10,13 @@ pub mod resources;
 pub mod study;
 pub mod sync;
 
+use ash_core::backup::{
+    canonical_or_lexical, list_verified_backups, path_starts_with_platform, paths_equal_platform,
+    validate_manual_backup_destination,
+};
 use ash_core::srs::SrsRating;
+use ash_storage::StorageLayout;
+use std::collections::HashSet;
 use std::path::{Component, Path, PathBuf, Prefix};
 use std::time::{SystemTime, UNIX_EPOCH};
 
@@ -245,4 +252,110 @@ pub(crate) fn validate_output_file_path(
 
     check_android_containment(&abs, android_allowed_dir)?;
     Ok(abs)
+}
+
+/// Validates a single-segment internal `.zip` filename strictly inside `layout.backups_dir`,
+/// rejecting symlinks/reparse points, traversal segments, and unverified archives (`5.8`, `T13`).
+pub(crate) fn validate_internal_backup_zip_path(
+    backups_dir: &Path,
+    raw_file_name: &str,
+) -> Result<(PathBuf, String), String> {
+    if raw_file_name.is_empty()
+        || raw_file_name != raw_file_name.trim()
+        || raw_file_name.contains('\0')
+        || raw_file_name.contains('/')
+        || raw_file_name.contains('\\')
+    {
+        return Err("invalid_backup_archive".into());
+    }
+    let rel = Path::new(raw_file_name);
+    let comps: Vec<Component<'_>> = rel.components().collect();
+    if !matches!(comps.as_slice(), [Component::Normal(_)]) {
+        return Err("invalid_backup_archive".into());
+    }
+    let lower = raw_file_name.to_ascii_lowercase();
+    if !lower.ends_with(".zip") || lower == ".zip" {
+        return Err("invalid_backup_archive".into());
+    }
+
+    let backups_md =
+        std::fs::symlink_metadata(backups_dir).map_err(|_| "invalid_backup_archive".to_string())?;
+    if crate::is_symlink_or_reparse(&backups_md) || !backups_md.is_dir() {
+        return Err("invalid_backup_archive".into());
+    }
+    let candidate = backups_dir.join(raw_file_name);
+    let cand_md =
+        std::fs::symlink_metadata(&candidate).map_err(|_| "invalid_backup_archive".to_string())?;
+    if crate::is_symlink_or_reparse(&cand_md) || !cand_md.is_file() {
+        return Err("invalid_backup_archive".into());
+    }
+
+    let canon_backups =
+        std::fs::canonicalize(backups_dir).map_err(|_| "invalid_backup_archive".to_string())?;
+    let canon_candidate =
+        std::fs::canonicalize(&candidate).map_err(|_| "invalid_backup_archive".to_string())?;
+    if paths_equal_platform(&canon_candidate, &canon_backups)
+        || !path_starts_with_platform(&canon_candidate, &canon_backups)
+        || !canon_candidate
+            .parent()
+            .is_some_and(|p| paths_equal_platform(p, &canon_backups))
+    {
+        return Err("invalid_backup_archive".into());
+    }
+
+    let verified =
+        list_verified_backups(backups_dir).map_err(|_| "invalid_backup_archive".to_string())?;
+    let entry = verified
+        .into_iter()
+        .find(|e| e.file_name == raw_file_name)
+        .ok_or_else(|| "invalid_backup_archive".to_string())?;
+    Ok((entry.archive_path, entry.file_name))
+}
+
+/// Validates a manual backup/export ZIP target (`backup_create_archive`, `backup_export_zip_dialog`)
+/// against reserved internal dirs, `.managed`, reserved prefixes, existing files in `backups_dir`,
+/// and currently pinned internal backups WITHOUT modifying `check_android_containment` (`5.8`, `T13`, `T51`).
+pub(crate) fn validate_manual_backup_output_path(
+    layout: &StorageLayout,
+    dest_zip: &Path,
+    pinned_file_names: &HashSet<String>,
+) -> Result<(), String> {
+    validate_manual_backup_destination(&layout.backups_dir, dest_zip)
+        .map_err(|_| "reserved_backup_name".to_string())?;
+
+    let target_norm = canonical_or_lexical(dest_zip);
+    for forbidden_dir in [
+        &layout.db_dir,
+        &layout.library_books_dir,
+        &layout.library_covers_dir,
+        &layout.media_svg_dir,
+        &layout.media_flashcards_dir,
+        &layout.secrets_dir,
+        &layout.tmp_dir,
+    ] {
+        let dir_norm = canonical_or_lexical(forbidden_dir);
+        if path_starts_with_platform(&target_norm, &dir_norm) {
+            return Err("reserved_backup_name".into());
+        }
+    }
+
+    let backups_norm = canonical_or_lexical(&layout.backups_dir);
+    if path_starts_with_platform(&target_norm, &backups_norm) {
+        if std::fs::symlink_metadata(dest_zip).is_ok() {
+            return Err("reserved_backup_name".into());
+        }
+        if let Some(name) = dest_zip.file_name().and_then(|n| n.to_str())
+            && pinned_file_names.iter().any(|p| {
+                if cfg!(windows) {
+                    p.eq_ignore_ascii_case(name)
+                } else {
+                    p == name
+                }
+            })
+        {
+            return Err("reserved_backup_name".into());
+        }
+    }
+
+    Ok(())
 }

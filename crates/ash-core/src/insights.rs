@@ -24,7 +24,18 @@ fn schema(c: &Connection) -> rusqlite::Result<Option<String>> {
     )
     .optional()
 }
-pub(crate) fn ensure(c: &mut Connection) -> Result<(), DbError> {
+pub(crate) fn verify_readonly(c: &Connection) -> Result<bool, DbError> {
+    let Some(existing) = schema(c)? else {
+        return Ok(false);
+    };
+    if !crate::backup::sqlite_verify::sql_ddl_equivalent(&existing, SQL) {
+        return Err(DbError::IntegrityFailed(
+            "Cấu trúc exam_item_insights không hợp lệ. Dữ liệu được giữ nguyên.".into(),
+        ));
+    }
+    Ok(true)
+}
+pub fn ensure(c: &mut Connection) -> Result<(), DbError> {
     if schema(c)?.is_none() {
         let tx = c.transaction_with_behavior(TransactionBehavior::Immediate)?;
         if schema(&tx)?.is_none() {

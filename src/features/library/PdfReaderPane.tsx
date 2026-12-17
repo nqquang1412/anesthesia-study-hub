@@ -18,6 +18,7 @@ import type {
   PdfPageMetrics,
   PdfTocItem,
 } from '../../lib/tauriApi';
+import { formatRestoreErrorVi } from '../../lib/restoreErrors';
 import { PdfAnnotationSidebar } from './PdfAnnotationSidebar';
 import { PdfBottomScrubber } from './PdfBottomScrubber';
 import { PdfPageCanvas } from './PdfPageCanvas';
@@ -244,8 +245,9 @@ export function PdfReaderPane({
   }, []);
 
   const reportError = useCallback((msg: string) => {
-    setPaneError(msg);
-    onErrorRef.current?.(msg);
+    const formatted = formatRestoreErrorVi(msg);
+    setPaneError(formatted);
+    onErrorRef.current?.(formatted);
   }, []);
 
   const applyHighlightsList = useCallback((nextList: LibraryHighlight[]) => {

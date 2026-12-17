@@ -19,6 +19,8 @@ import {
   shouldIgnoreGlobalShortcut,
 } from './lib/keyboard';
 import { ashApi, type LibraryBook } from './lib/tauriApi';
+import { formatRestoreErrorVi, isStoreLockedError } from './lib/restoreErrors';
+import { SyncAndBackupPanel } from './features/settings/SyncAndBackupPanel';
 
 function getInitialTheme(): 'dark' | 'light' {
   if (typeof document !== 'undefined') {
@@ -89,6 +91,7 @@ export function App() {
   const [examCheck, setExamCheck] = useState<'checking' | 'failed' | 'ready'>(() =>
     isTauri() ? 'checking' : 'ready',
   );
+  const [storeLockError, setStoreLockError] = useState<string | null>(null);
   const [activeSection, setActiveSection] = useState<AppSection>('dashboard');
   const [settingsTab, setSettingsTab] = useState<SettingsTab>('general');
   const [settingsTabSeq, setSettingsTabSeq] = useState(0);
@@ -195,10 +198,19 @@ export function App() {
     setResourceReturnContext(null);
         setActiveSection('workbench');
       }
+      setStoreLockError(null);
       setExamCheck('ready');
     };
-    void recover().catch(() => {
-      if (active) setExamCheck('failed');
+    void recover().catch((err) => {
+      if (!active) return;
+      if (isStoreLockedError(err)) {
+        setStoreLockError(formatRestoreErrorVi(err, { startupContext: true }));
+        setSettingsTab('sync');
+        setActiveSection('settings');
+        setExamCheck('ready');
+      } else {
+        setExamCheck('failed');
+      }
     });
     return () => { active = false; };
   }, [examCheck]);
@@ -774,6 +786,44 @@ export function App() {
     [handleJumpToLibrary, handleOpenBookFromPalette],
   );
 
+  const handleSettingsDataChanged = useCallback(
+    (cause?: 'restore', activeExamSessionId?: string | null) => {
+      if (cause !== 'restore') {
+        return;
+      }
+      setStoreLockError(null);
+      setActiveBook(null);
+      setInitialBookId(null);
+      setJumpTarget(null);
+      setSelectedQuestionId(null);
+      setPreviewInitialChecked(false);
+      setSelectedFlashcardId(null);
+      setLibraryReturnContext(null);
+      setResourceReturnContext(null);
+      setStation(undefined);
+      setLaunchPreset(null);
+      setLibraryMountKey((k) => k + 1);
+      if (activeExamSessionId) {
+        setIsExamFocused(true);
+        setInitialSessionId(activeExamSessionId);
+        setInitialSessionOrdinal(null);
+        setInitialSessionSeq(++sessionSeqRef.current);
+        setActiveSection('workbench');
+      } else {
+        setIsExamFocused(false);
+        setInitialSessionId(null);
+        setInitialSessionOrdinal(null);
+      }
+    },
+    [],
+  );
+
+  const handleRecoveryRequired = useCallback((errMsg: string) => {
+    setStoreLockError(formatRestoreErrorVi(errMsg, { startupContext: true }));
+    setSettingsTab('sync');
+    setActiveSection('settings');
+  }, []);
+
   if (examCheck === 'checking') return <main role="status">Đang kiểm tra phiên thi…</main>;
   if (examCheck === 'failed') return (
     <main className="p-6">
@@ -781,6 +831,19 @@ export function App() {
       <button className="secondary-btn min-h-12" onClick={() => setExamCheck('checking')}>Thử lại</button>
     </main>
   );
+
+  if (storeLockError !== null) {
+    return (
+      <main data-testid="app-rescue-mode" className="mx-auto max-w-3xl p-6">
+        <SyncAndBackupPanel
+          rescueMode={true}
+          rescueNotice={storeLockError}
+          onDataChanged={handleSettingsDataChanged}
+          onRecoveryRequired={handleRecoveryRequired}
+        />
+      </main>
+    );
+  }
 
   let breadcrumbTitle = 'Luyện câu hỏi';
   let breadcrumbSub: string | undefined;
@@ -898,6 +961,10 @@ export function App() {
           onToggleTheme={toggleTheme}
           serifReading={serifReading}
           onToggleSerif={toggleSerifReading}
+          rescueMode={storeLockError !== null}
+          rescueNotice={storeLockError}
+          onDataChanged={handleSettingsDataChanged}
+          onRecoveryRequired={handleRecoveryRequired}
         />
       )}
 

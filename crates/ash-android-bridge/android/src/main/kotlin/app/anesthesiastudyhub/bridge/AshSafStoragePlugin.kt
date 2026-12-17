@@ -4,6 +4,7 @@ import android.app.Activity
 import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.net.Uri
+import android.os.StatFs
 import android.provider.OpenableColumns
 import androidx.activity.result.ActivityResult
 import androidx.core.view.WindowCompat
@@ -111,6 +112,16 @@ class AshSafStoragePlugin(private val activity: Activity) : Plugin(activity) {
             putExtra(Intent.EXTRA_MIME_TYPES, SafValidators.ZIP_IMPORT_MIME_TYPES.toTypedArray())
         }
         startActivityForResult(invoke, intent, "handleZipPicked")
+    }
+
+    @Command
+    fun pickAndImportBackupZip(invoke: Invoke) {
+        val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
+            addCategory(Intent.CATEGORY_OPENABLE)
+            type = "*/*"
+            putExtra(Intent.EXTRA_MIME_TYPES, SafValidators.ZIP_IMPORT_MIME_TYPES.toTypedArray())
+        }
+        startActivityForResult(invoke, intent, "handleBackupZipPicked")
     }
 
     @Command
@@ -228,6 +239,27 @@ class AshSafStoragePlugin(private val activity: Activity) : Plugin(activity) {
             return destFile to totalBytes
         } finally {
             tmpFile?.delete()
+        }
+    }
+
+    private fun queryFileSize(uri: Uri): Long? {
+        return try {
+            activity.contentResolver.query(
+                uri,
+                arrayOf(OpenableColumns.SIZE),
+                null,
+                null,
+                null,
+            )?.use { cursor ->
+                if (cursor.moveToFirst()) {
+                    val idx = cursor.getColumnIndex(OpenableColumns.SIZE)
+                    if (idx >= 0 && !cursor.isNull(idx)) cursor.getLong(idx).takeIf { it >= 0L } else null
+                } else {
+                    null
+                }
+            }
+        } catch (_: Exception) {
+            null
         }
     }
 
@@ -386,6 +418,43 @@ class AshSafStoragePlugin(private val activity: Activity) : Plugin(activity) {
                 invoke.resolve(ret)
             } catch (err: Exception) {
                 invoke.reject("Lỗi sao chép ZIP qua SAF: ${err.message ?: err.javaClass.simpleName}")
+            }
+        }
+    }
+
+    @ActivityCallback
+    fun handleBackupZipPicked(invoke: Invoke, result: ActivityResult) {
+        val uri = extractValidatedLocalUri(invoke, result, "ZIP sao lưu") ?: return
+        copyExecutor.execute {
+            try {
+                val zipId = UUID.randomUUID().toString()
+                val displayName = queryDisplayName(uri)
+                val declaredSize = queryFileSize(uri)
+                val tmpDir = File(activity.filesDir, "ash_data/tmp")
+                if (!tmpDir.exists() && !tmpDir.mkdirs()) {
+                    throw IOException("Không thể tạo thư mục tạm để tiếp nhận tệp sao lưu")
+                }
+                val (destFile, totalBytes) = SafValidators.copyBackupStreamToTempAndPublish(
+                    openInput = {
+                        activity.contentResolver.openInputStream(uri)
+                            ?: throw IOException("Không thể đọc luồng dữ liệu ZIP sao lưu đã chọn")
+                    },
+                    declaredSize = declaredSize,
+                    targetDir = tmpDir,
+                    finalFileName = "backup_saf_$zipId.zip",
+                    availableBytesProvider = { StatFs(tmpDir.absolutePath).availableBytes },
+                )
+
+                val ret = JSObject().apply {
+                    put("destPath", destFile.absolutePath)
+                    put("byteLength", totalBytes)
+                    if (displayName != null) {
+                        put("displayName", displayName)
+                    }
+                }
+                invoke.resolve(ret)
+            } catch (err: Exception) {
+                invoke.reject("Lỗi tiếp nhận ZIP sao lưu qua SAF: ${err.message ?: err.javaClass.simpleName}")
             }
         }
     }

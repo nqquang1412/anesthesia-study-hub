@@ -8,7 +8,7 @@ pub use pdf_engine::{
     DEFAULT_TEXT_LAYOUT_CACHE_PAGES, DEFAULT_TILE_CACHE_MAX_BYTES, MAX_LINKS_PER_PAGE,
     MAX_OPEN_DOCUMENTS, MAX_TOC_DEPTH, MAX_TOC_ITEMS, PdfBookMetadata, PdfCharBox, PdfEngine,
     PdfError, PdfLinkTarget, PdfMemoryStats, PdfPageLink, PdfPageMetrics, PdfPageTextLayout,
-    PdfTocItem, sanitize_pdf_external_url,
+    PdfTocItem, open_and_verify_pdf_file, sanitize_pdf_external_url,
 };
 pub use search::{NormalizedRect, PdfSearchBatchResult, PdfSearchHit};
 pub use store::{

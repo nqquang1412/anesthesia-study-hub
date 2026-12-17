@@ -22,6 +22,25 @@ pub struct CardCram {
     skipped: usize,
     revealed: bool,
 }
+
+impl CardCram {
+    pub(crate) fn feed_fingerprint(&self, hasher: &mut sha2::Sha256) {
+        use sha2::Digest as _;
+        hasher.update((self.id.len() as u64).to_le_bytes());
+        hasher.update(self.id.as_bytes());
+        hasher.update((self.total as u64).to_le_bytes());
+        hasher.update((self.turn as u64).to_le_bytes());
+        hasher.update((self.skipped as u64).to_le_bytes());
+        hasher.update([u8::from(self.revealed)]);
+        hasher.update((self.queue.len() as u64).to_le_bytes());
+        for (card_id, version, retried) in &self.queue {
+            hasher.update((card_id.len() as u64).to_le_bytes());
+            hasher.update(card_id.as_bytes());
+            hasher.update(version.to_le_bytes());
+            hasher.update([u8::from(*retried)]);
+        }
+    }
+}
 #[derive(Serialize, Debug)]
 #[serde(rename_all = "camelCase")]
 pub struct CardView {

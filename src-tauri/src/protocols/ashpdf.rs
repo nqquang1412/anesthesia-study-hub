@@ -1,4 +1,5 @@
-use ash_core::library::{PdfEngine, TileRegion};
+use crate::commands::spike::DbManager;
+use ash_core::library::{PdfEngine, PdfError, TileRegion, get_library_book, open_and_verify_pdf_file};
 use ash_storage::StorageLayout;
 use std::io::ErrorKind;
 use std::sync::Arc;
@@ -126,11 +127,99 @@ fn png_response(png: Vec<u8>, cache_control: &str) -> http::Response<Vec<u8>> {
         .expect("png response builder must succeed")
 }
 
-fn handle_cover_request(
+fn handle_cover_request_with_db(
     engine: Arc<PdfEngine>,
     layout: &StorageLayout,
+    db_manager: Option<&DbManager>,
     book_id: Uuid,
 ) -> http::Response<Vec<u8>> {
+    if let Some(db) = db_manager {
+        if let Err(code) = db.check_ready() {
+            return super::text_response(http::StatusCode::SERVICE_UNAVAILABLE, &code);
+        }
+        let Ok(_pdf_lease) = db.activity_gate.try_acquire_pdf_open() else {
+            return super::text_response(http::StatusCode::SERVICE_UNAVAILABLE, "storage_busy");
+        };
+        let book_id_str = book_id.to_string();
+        let meta = db.with_conn(|conn| {
+            let gen_now = db.store_generation();
+            let book = get_library_book(conn, &book_id_str).map_err(|e| e.to_string())?;
+            Ok((gen_now, book))
+        });
+        let (store_gen, Some(book)) = (match meta {
+            Ok(v) => v,
+            Err(err) => {
+                return super::text_response(http::StatusCode::SERVICE_UNAVAILABLE, &err);
+            }
+        }) else {
+            return super::text_response(http::StatusCode::NOT_FOUND, "book_pdf_missing");
+        };
+
+        let Ok(safe_rel) = ash_storage::validate_safe_rel_path(&book.file_rel_path) else {
+            return super::text_response(http::StatusCode::BAD_REQUEST, "book_pdf_mismatch");
+        };
+        let pdf_path = layout.root.join(safe_rel);
+        if pdf_path.parent() != Some(layout.library_books_dir.as_path()) {
+            return super::text_response(http::StatusCode::BAD_REQUEST, "book_pdf_mismatch");
+        }
+
+        // Verify the physical PDF against `library_books.file_sha256` on EVERY cover check
+        // so a swapped/mismatched PDF never serves a stale or wrong cover (`5.3`, `T52`, `AC-10`).
+        let verified_file = match open_and_verify_pdf_file(&pdf_path, &book.file_sha256) {
+            Ok((f, _)) => f,
+            Err(PdfError::FileNotFound(_)) => {
+                return super::text_response(http::StatusCode::NOT_FOUND, "book_pdf_missing");
+            }
+            Err(PdfError::DigestMismatch) => {
+                return super::text_response(http::StatusCode::CONFLICT, "book_pdf_mismatch");
+            }
+            Err(err) => {
+                return super::text_response(
+                    http::StatusCode::INTERNAL_SERVER_ERROR,
+                    &err.to_string(),
+                );
+            }
+        };
+
+        let sha_tag = &book.file_sha256[..book.file_sha256.len().min(16)];
+        let cover_path = layout
+            .library_covers_dir
+            .join(format!("{book_id}_{sha_tag}.png"));
+        if let Ok(md) = std::fs::symlink_metadata(&cover_path)
+            && !crate::is_symlink_or_reparse(&md)
+            && md.is_file()
+            && let Ok(cached) = std::fs::read(&cover_path)
+            && cached.starts_with(b"\x89PNG\r\n\x1a\n")
+        {
+            return png_response(cached, "private, no-store");
+        }
+
+        return match engine.render_cover_thumbnail_verified_png(
+            Some(book_id),
+            verified_file,
+            store_gen,
+            book.file_sha256.clone(),
+            320,
+        ) {
+            Ok(png) => {
+                if matches!(
+                    std::fs::symlink_metadata(&layout.library_covers_dir),
+                    Err(err) if err.kind() == ErrorKind::NotFound
+                ) {
+                    let _ = std::fs::create_dir_all(&layout.library_covers_dir);
+                }
+                let _ = ash_storage::atomic::atomic_write_bytes(&cover_path, &png);
+                png_response(png, "private, no-store")
+            }
+            Err(err @ (PdfError::PageOutOfBounds { .. } | PdfError::FileNotFound(_))) => {
+                super::text_response(http::StatusCode::NOT_FOUND, &err.to_string())
+            }
+            Err(err) => {
+                super::text_response(http::StatusCode::INTERNAL_SERVER_ERROR, &err.to_string())
+            }
+        };
+    }
+
     let cover_path = layout.library_covers_dir.join(format!("{book_id}.png"));
     match std::fs::symlink_metadata(&cover_path) {
         Ok(md) => {
@@ -179,27 +268,35 @@ fn handle_cover_request(
             let _ = ash_storage::atomic::atomic_write_bytes(&cover_path, &png);
             png_response(png, "private, max-age=86400")
         }
-        Err(
-            err @ (ash_core::library::PdfError::PageOutOfBounds { .. }
-            | ash_core::library::PdfError::FileNotFound(_)),
-        ) => super::text_response(http::StatusCode::NOT_FOUND, &err.to_string()),
+        Err(err @ (PdfError::PageOutOfBounds { .. } | PdfError::FileNotFound(_))) => {
+            super::text_response(http::StatusCode::NOT_FOUND, &err.to_string())
+        }
         Err(err) => super::text_response(http::StatusCode::INTERNAL_SERVER_ERROR, &err.to_string()),
     }
 }
 
-pub fn handle_ashpdf_request(
+pub fn handle_ashpdf_request_with_db(
     engine: Arc<PdfEngine>,
     layout: &StorageLayout,
+    db_manager: Option<&DbManager>,
     uri_path: &str,
     query: Option<&str>,
 ) -> http::Response<Vec<u8>> {
+    if let Some(db) = db_manager
+        && let Err(code) = db.check_ready()
+    {
+        return super::text_response(http::StatusCode::SERVICE_UNAVAILABLE, &code);
+    }
+
     let parsed = match parse_pdf_uri(uri_path, query) {
         Ok(p) => p,
         Err(err) => return super::text_response(http::StatusCode::BAD_REQUEST, &err.to_string()),
     };
 
     let parsed = match parsed {
-        ParsedPdfUri::Cover { book_id } => return handle_cover_request(engine, layout, book_id),
+        ParsedPdfUri::Cover { book_id } => {
+            return handle_cover_request_with_db(engine, layout, db_manager, book_id);
+        }
         ParsedPdfUri::Render(tile_uri) => tile_uri,
     };
 
@@ -210,16 +307,26 @@ pub fn handle_ashpdf_request(
         parsed.tile,
     ) {
         Ok(png) => png_response(png, "private, max-age=300"),
-        Err(err @ ash_core::library::PdfError::InvalidTile { .. }) => {
+        Err(err @ PdfError::InvalidTile { .. }) => {
             super::text_response(http::StatusCode::BAD_REQUEST, &err.to_string())
         }
         Err(
-            err @ (ash_core::library::PdfError::BookNotOpen(_)
-            | ash_core::library::PdfError::PageOutOfBounds { .. }
-            | ash_core::library::PdfError::FileNotFound(_)),
+            err @ (PdfError::BookNotOpen(_)
+            | PdfError::PageOutOfBounds { .. }
+            | PdfError::FileNotFound(_)),
         ) => super::text_response(http::StatusCode::NOT_FOUND, &err.to_string()),
         Err(err) => super::text_response(http::StatusCode::INTERNAL_SERVER_ERROR, &err.to_string()),
     }
+}
+
+#[cfg_attr(not(test), allow(dead_code))]
+pub fn handle_ashpdf_request(
+    engine: Arc<PdfEngine>,
+    layout: &StorageLayout,
+    uri_path: &str,
+    query: Option<&str>,
+) -> http::Response<Vec<u8>> {
+    handle_ashpdf_request_with_db(engine, layout, None, uri_path, query)
 }
 
 #[cfg(test)]

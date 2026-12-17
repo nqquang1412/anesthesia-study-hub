@@ -115,11 +115,62 @@ export interface BackupResult {
   prunedCount: number;
 }
 
+export type BackupKind = 'auto' | 'preRestore' | 'manual';
+
+export type RestoreSourceKind = 'externalZip' | 'internalBackup';
+
+export interface StoreCountsSummary {
+  questionCount: number;
+  flashcardCount: number;
+  srsReviewCount: number;
+  bookCount: number;
+  hasInProgressExam: boolean;
+}
+
+export interface RestorePreflightDto {
+  token: string;
+  sourceKind: RestoreSourceKind;
+  sourceFileName: string | null;
+  displayName: string | null;
+  archiveSha256: string;
+  archiveBytes: number;
+  schemaVersion: number;
+  createdAtUtc: string;
+  includesPdfs: boolean;
+  fileCount: number;
+  pdfFileCount: number;
+  mediaFileCount: number;
+  totalExpandedBytes: number;
+  backupCounts: StoreCountsSummary;
+  liveStoreUnavailable: boolean;
+  liveCounts: StoreCountsSummary | null;
+  isLiveStoreEmpty: boolean;
+  requiresOverwriteAck: boolean;
+  preRestoreWillIncludePdfs: boolean;
+  rescueCopyRequired: boolean;
+  livePendingSyncOutboxCount: number | null;
+  livePendingResourceOutboxCount: number | null;
+  liveOpenTutorOrPracticeCount: number | null;
+  liveResourceDraftCount: number | null;
+  pdfsRemovedOnRestoreCount: number;
+  pdfsOverwrittenOnRestoreCount: number;
+  backupBooksMissingPdfOnDeviceCount: number;
+  backupBooksMismatchedPdfOnDeviceCount: number;
+  requiredDiskBytes: number;
+  availableDiskBytes: number;
+  insufficientDiskSpace: boolean;
+  ttlSeconds: number;
+}
+
 export interface RestoreResult {
   schemaVersion: number;
   restoredFiles: number;
   restoredPdfs: number;
-  syncPaused?: boolean;
+  syncPaused: boolean;
+  preRestoreBackupFile: string | null;
+  activeExamSessionId: string | null;
+  recoveredFromLockedStore: boolean;
+  cleanupWarning: string | null;
 }
 
 export interface QueueSummary {
@@ -350,6 +401,7 @@ export interface BackupEntrySummary {
   fileCount: number;
   includesPdfs: boolean;
   archiveBytes: number;
+  backupKind: BackupKind;
 }
 
 export interface AutoBackupOutcome {
@@ -987,8 +1039,6 @@ export const ashApi = {
   secretSealerSelfCheck: () => invoke<string>('secret_sealer_self_check'),
   backupCreateArchive: (destPath: string | null, includePdfs: boolean) =>
     invoke<BackupResult>('backup_create_archive', { destPath, includePdfs }),
-  backupRestoreArchive: (zipPath: string) =>
-    invoke<RestoreResult>('backup_restore_archive', { zipPath }),
 
   libraryPickPdfFile: () => invoke<string | null>('library_pick_pdf_file'),
   libraryPickPdfFiles: () => invoke<string[]>('library_pick_pdf_files'),
@@ -1251,8 +1301,14 @@ export const ashApi = {
     invoke<AutoBackupOutcome>('backup_run_daily_auto_check'),
   backupExportZipDialog: (includePdfs: boolean) =>
     invoke<BackupResult | null>('backup_export_zip_dialog', { includePdfs }),
-  backupRestoreZipDialog: () =>
-    invoke<RestoreResult | null>('backup_restore_zip_dialog'),
+  backupPreflightZipDialog: () =>
+    invoke<RestorePreflightDto | null>('backup_preflight_zip_dialog'),
+  backupPreflightInternal: (fileName: string) =>
+    invoke<RestorePreflightDto>('backup_preflight_internal', { fileName }),
+  backupConfirmRestore: (token: string, overwriteAck: boolean) =>
+    invoke<RestoreResult>('backup_confirm_restore', { token, overwriteAck }),
+  backupCancelRestorePreflight: (token: string) =>
+    invoke<void>('backup_cancel_restore_preflight', { token }),
 
   syncGetStatus: () => invoke<SyncDeviceStatusDto>('sync_get_status'),
   syncExportLocalZip: (destPath?: string | null) =>

@@ -96,6 +96,7 @@ fn pending_restore_discards_in_flight_preview_before_the_write_lock_is_granted()
     *svc.store.write().unwrap() = Some(Store {
         files: vec![],
         valid: vec![],
+        store_generation: 1,
         generation: "before".into(),
         blocked: Mutex::default(),
         writer: Mutex::new(open_cache(&path).unwrap()),

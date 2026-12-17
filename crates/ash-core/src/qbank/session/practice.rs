@@ -48,6 +48,81 @@ impl PracticeStore {
         self.0.is_some() || self.1.is_some()
     }
 
+    /// Pure read-only check whether an unexpired in-progress Practice Exam is currently active.
+    pub fn has_unexpired_exam_readonly(&self, now: i64) -> bool {
+        let Some(p) = self.0.as_ref() else {
+            return false;
+        };
+        if p.row.mode != StudyMode::Exam || p.row.status != StudySessionStatus::InProgress {
+            return false;
+        }
+        let effective_now = now.max(p.row.last_observed_epoch_ms);
+        !p.row.is_expired_at(effective_now)
+    }
+
+    pub fn open_session_count(&self) -> u64 {
+        u64::from(self.0.as_ref().is_some_and(|p| p.row.status != StudySessionStatus::Submitted))
+            + u64::from(self.1.is_some())
+    }
+
+    /// Feeds the complete in-memory `Practice` and `CardCram` state into a SHA-256 fingerprint
+    /// without mutating either session or accessing the database (`5.7`, `T08`, `T27`).
+    pub fn feed_fingerprint(&self, hasher: &mut sha2::Sha256) {
+        use sha2::Digest as _;
+        match &self.0 {
+            None => hasher.update([0u8]),
+            Some(p) => {
+                hasher.update([1u8]);
+                hasher.update((p.row.id.len() as u64).to_le_bytes());
+                hasher.update(p.row.id.as_bytes());
+                let mode = p.row.mode.as_db_str();
+                hasher.update((mode.len() as u64).to_le_bytes());
+                hasher.update(mode.as_bytes());
+                let status = p.row.status.as_db_str();
+                hasher.update((status.len() as u64).to_le_bytes());
+                hasher.update(status.as_bytes());
+                hasher.update(p.row.current_item_ordinal.to_le_bytes());
+                hasher.update(p.row.answered_count.to_le_bytes());
+                hasher.update(p.row.correct_count.to_le_bytes());
+                hasher.update(p.row.incorrect_count.to_le_bytes());
+                hasher.update((p.items.len() as u64).to_le_bytes());
+                for item in &p.items {
+                    hasher.update(item.item_ordinal.to_le_bytes());
+                    match item.draft_option_ordinal {
+                        None => hasher.update([0u8]),
+                        Some(v) => {
+                            hasher.update([1u8]);
+                            hasher.update(v.to_le_bytes());
+                        }
+                    }
+                    hasher.update([u8::from(item.is_flagged), u8::from(item.is_submitted)]);
+                }
+                let mut attempt_keys: Vec<_> = p.attempts.keys().copied().collect();
+                attempt_keys.sort_unstable();
+                hasher.update((attempt_keys.len() as u64).to_le_bytes());
+                for k in attempt_keys {
+                    let a = &p.attempts[&k];
+                    hasher.update(k.to_le_bytes());
+                    match a.selected_option_ordinal {
+                        None => hasher.update([0u8]),
+                        Some(v) => {
+                            hasher.update([1u8]);
+                            hasher.update(v.to_le_bytes());
+                        }
+                    }
+                    hasher.update([u8::from(a.is_correct), u8::from(a.is_unanswered), u8::from(a.was_flagged)]);
+                }
+            }
+        }
+        match &self.1 {
+            None => hasher.update([0u8]),
+            Some(cram) => {
+                hasher.update([1u8]);
+                cram.feed_fingerprint(hasher);
+            }
+        }
+    }
+
     pub fn exam_active(&mut self, conn: &Connection, now: i64) -> Result<bool> {
         let Some(p) = self.0.as_mut() else {
             return Ok(false);

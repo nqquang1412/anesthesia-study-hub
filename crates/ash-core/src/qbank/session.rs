@@ -732,7 +732,10 @@ pub fn list_study_sessions(
     let sql = format!(
         "SELECT {SESSION_SELECT_COLS}
          FROM study_sessions
-         ORDER BY last_observed_epoch_ms DESC, started_epoch_ms DESC, id DESC
+         ORDER BY CASE WHEN mode = 'exam' AND status = 'in_progress' THEN 0 ELSE 1 END ASC,
+                  last_observed_epoch_ms DESC,
+                  started_epoch_ms DESC,
+                  id DESC
          LIMIT ?1"
     );
     let mut stmt = conn.prepare(&sql)?;
@@ -784,6 +787,49 @@ pub fn sweep_expired_exam_sessions(
 
     tx.commit()?;
     Ok(swept)
+}
+
+/// Pure read-only check for an unexpired in-progress Exam session. Never mutates DB state.
+pub fn has_unexpired_active_exam_readonly(
+    conn: &Connection,
+    now_ms: i64,
+) -> Result<bool, StudySessionError> {
+    if now_ms <= 0 {
+        return Err(StudySessionError::InvalidInput("now_ms must be positive"));
+    }
+    let exists: i64 = conn.query_row(
+        "SELECT EXISTS(
+            SELECT 1
+            FROM study_sessions
+            WHERE mode = 'exam'
+              AND status = 'in_progress'
+              AND (
+                  deadline_epoch_ms IS NULL
+                  OR (deadline_epoch_ms > ?1 AND last_observed_epoch_ms < deadline_epoch_ms)
+              )
+        )",
+        [now_ms],
+        |row| row.get(0),
+    )?;
+    Ok(exists != 0)
+}
+
+/// Direct query (without LIMIT 200 truncation) returning the latest in-progress Exam session ID,
+/// intended for post-restore verification after `sweep_expired_exam_sessions`.
+pub fn find_active_in_progress_exam_id(
+    conn: &Connection,
+) -> Result<Option<String>, StudySessionError> {
+    conn.query_row(
+        "SELECT id
+         FROM study_sessions
+         WHERE mode = 'exam' AND status = 'in_progress'
+         ORDER BY last_observed_epoch_ms DESC, started_epoch_ms DESC, id DESC
+         LIMIT 1",
+        [],
+        |row| row.get(0),
+    )
+    .optional()
+    .map_err(StudySessionError::from)
 }
 
 /// Sweeps any expired Exam sessions and reports whether an active Exam is still in progress.

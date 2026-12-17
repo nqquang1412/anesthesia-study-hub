@@ -120,6 +120,7 @@ name = "ash-storage"
 version = "0.1.0"
 dependencies = [
  "base64 0.23.1",
+ "libc",
  "sha2",
  "tempfile",
  "thiserror 2.0.21",
