@@ -825,6 +825,23 @@ async fn precheck_preflight_entry(
     pending_restore.allocate_preflight_generation()
 }
 
+#[cfg_attr(not(any(target_os = "android", test)), allow(dead_code))]
+pub(crate) fn map_android_saf_backup_pick_error(msg: &str) -> Option<String> {
+    if msg.contains("hủy") {
+        return None;
+    }
+    if msg.contains("16 GiB")
+        || msg.contains("vượt quá giới hạn")
+        || msg.contains("Vượt giới hạn")
+    {
+        return Some("invalid_backup_archive".into());
+    }
+    if msg.contains("dung lượng") {
+        return Some("insufficient_disk_space:0:0".into());
+    }
+    Some("invalid_backup_archive".into())
+}
+
 #[tauri::command]
 pub async fn backup_preflight_zip_dialog(
     app: tauri::AppHandle,
@@ -841,19 +858,10 @@ pub async fn backup_preflight_zip_dialog(
     let (zip_path, saf_temp_path, display_name) = {
         let picked = match ash_android_bridge::pick_and_import_backup_zip(&app).await {
             Ok(p) => p,
-            Err(err) => {
-                let msg = err.to_string();
-                if msg.contains("hủy") {
-                    return Ok(None);
-                }
-                if msg.contains("16 GiB") || msg.contains("Vượt giới hạn") {
-                    return Err("invalid_backup_archive".into());
-                }
-                if msg.contains("dung lượng") {
-                    return Err("insufficient_disk_space:0:0".into());
-                }
-                return Err("invalid_backup_archive".into());
-            }
+            Err(err) => match map_android_saf_backup_pick_error(&err.to_string()) {
+                None => return Ok(None),
+                Some(code) => return Err(code),
+            },
         };
         let mut temp_guard =
             TempZipCleanupGuard::new(&picked.dest_path, &layout.tmp_dir);
@@ -1353,5 +1361,33 @@ mod tests {
         let validated_export =
             validate_output_file_path(&outside_export.display().to_string(), None).unwrap();
         assert!(validate_manual_backup_output_path(&layout, &validated_export, &pins).is_ok());
+    }
+
+    #[test]
+    fn map_android_saf_backup_pick_error_matches_saf_validators_messages() {
+        assert_eq!(
+            map_android_saf_backup_pick_error("Người dùng đã hủy chọn tệp ZIP sao lưu"),
+            None
+        );
+        assert_eq!(
+            map_android_saf_backup_pick_error(
+                "Lỗi tiếp nhận ZIP sao lưu qua SAF: Tệp sao lưu vượt quá giới hạn tối đa 16 GiB"
+            ),
+            Some("invalid_backup_archive".into())
+        );
+        assert_eq!(
+            map_android_saf_backup_pick_error("Tệp sao lưu vượt quá giới hạn tối đa 8 GiB"),
+            Some("invalid_backup_archive".into())
+        );
+        assert_eq!(
+            map_android_saf_backup_pick_error("Vượt giới hạn kích thước"),
+            Some("invalid_backup_archive".into())
+        );
+        assert_eq!(
+            map_android_saf_backup_pick_error(
+                "Không đủ dung lượng trống để chép tệp sao lưu (cần giữ dự phòng 128 MiB)"
+            ),
+            Some("insufficient_disk_space:0:0".into())
+        );
     }
 }

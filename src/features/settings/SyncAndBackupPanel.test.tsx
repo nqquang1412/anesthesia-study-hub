@@ -1547,4 +1547,18 @@ describe('SyncAndBackupPanel · Pitch #5 batch & reconciliation', () => {
     });
     expect(mockedApi.backupCancelRestorePreflight).toHaveBeenCalledWith('tok-late-unmount');
   });
+
+  it('QA-W2-01: hiển thị thông báo tệp đang bị khóa (storage_busy) thay vì báo nhầm gói ZIP hỏng', async () => {
+    mockedApi.backupPreflightZipDialog.mockRejectedValueOnce('storage_busy');
+
+    await act(async () => root!.render(<SyncAndBackupPanel />));
+    await openSection('backup');
+    await act(async () => {
+      container!.querySelector<HTMLButtonElement>('[data-testid="backup-restore-dialog-btn"]')!.click();
+    });
+
+    const alertText = container!.querySelector('[role="alert"]')?.textContent ?? '';
+    expect(alertText).toContain('tệp đang bị khóa');
+    expect(alertText).not.toContain('không hợp lệ hoặc sai chữ ký toàn vẹn');
+  });
 });

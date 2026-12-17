@@ -87,7 +87,7 @@ export function formatRestoreErrorVi(err: unknown, opts?: { startupContext?: boo
     case 'exam_active':
       return 'Đang có bài thi (Exam) chưa kết thúc. Hãy nộp bài hoặc chờ hết giờ trước khi thao tác sao lưu hoặc khôi phục.';
     case 'storage_busy':
-      return 'Hệ thống lưu trữ đang bận xử lý một tác vụ khác. Vui lòng thử lại sau giây lát.';
+      return 'Hệ thống lưu trữ đang bận hoặc có tệp đang bị khóa bởi tác vụ khác. Hãy đóng tệp đang mở rồi thử lại.';
     case 'preflight_superseded':
       return 'Đã có lượt kiểm tra bản sao lưu mới hơn; yêu cầu cũ đã được hủy an toàn.';
     case 'restore_ticket_not_found':

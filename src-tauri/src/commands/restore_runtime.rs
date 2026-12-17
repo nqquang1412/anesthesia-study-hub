@@ -287,6 +287,29 @@ pub fn run_daily_auto_backup_serialized(
     );
 }
 
+/// Returns `true` when an I/O error represents a file lock, sharing violation, memory-mapped
+/// section conflict, or OS permission/resource-busy contention rather than corrupt archive bytes.
+pub fn is_io_lock_or_permission_busy(err: &std::io::Error) -> bool {
+    if matches!(
+        err.kind(),
+        std::io::ErrorKind::PermissionDenied | std::io::ErrorKind::WouldBlock
+    ) {
+        return true;
+    }
+    #[cfg(windows)]
+    if matches!(err.raw_os_error(), Some(5 | 32 | 33 | 1224)) {
+        // 5 = ERROR_ACCESS_DENIED, 32 = ERROR_SHARING_VIOLATION,
+        // 33 = ERROR_LOCK_VIOLATION, 1224 = ERROR_USER_MAPPED_FILE
+        return true;
+    }
+    #[cfg(any(target_os = "linux", target_os = "android"))]
+    if matches!(err.raw_os_error(), Some(1 | 11 | 13 | 16)) {
+        // 1 = EPERM, 11 = EAGAIN, 13 = EACCES, 16 = EBUSY
+        return true;
+    }
+    false
+}
+
 /// Maps `BackupError` to stable IPC error codes without exposing internal OS paths (`9.3`).
 pub fn map_backup_error_code(err: &BackupError) -> String {
     match err {
@@ -315,6 +338,11 @@ pub fn map_backup_error_code(err: &BackupError) -> String {
             format!("unsupported_schema_version:{found}")
         }
         BackupError::Db(_) => "corrupt_backup_database".into(),
+        BackupError::Io(io_err) | BackupError::Storage(ash_storage::StorageError::Io(io_err))
+            if is_io_lock_or_permission_busy(io_err) =>
+        {
+            "storage_busy".into()
+        }
         BackupError::Storage(_) | BackupError::Io(_) => "invalid_backup_archive".into(),
     }
 }
@@ -3261,5 +3289,174 @@ mod tests {
         .unwrap();
         assert!(out.recovered_from_locked_store);
         assert!(db.is_ready());
+    }
+
+    #[test]
+    fn map_backup_error_code_maps_locked_or_permission_denied_io_to_storage_busy() {
+        assert_eq!(
+            map_backup_error_code(&BackupError::Io(std::io::Error::new(
+                ErrorKind::PermissionDenied,
+                "permission denied",
+            ))),
+            "storage_busy"
+        );
+        assert_eq!(
+            map_backup_error_code(&BackupError::Io(std::io::Error::new(
+                ErrorKind::WouldBlock,
+                "resource temporarily unavailable",
+            ))),
+            "storage_busy"
+        );
+        assert_eq!(
+            map_backup_error_code(&BackupError::Storage(ash_storage::StorageError::Io(
+                std::io::Error::new(ErrorKind::PermissionDenied, "permission denied"),
+            ))),
+            "storage_busy"
+        );
+
+        #[cfg(windows)]
+        for raw_code in [32, 33, 1224] {
+            assert_eq!(
+                map_backup_error_code(&BackupError::Io(std::io::Error::from_raw_os_error(
+                    raw_code
+                ))),
+                "storage_busy",
+                "Windows OS error {raw_code} must map to storage_busy"
+            );
+        }
+
+        assert_eq!(
+            map_backup_error_code(&BackupError::Io(std::io::Error::new(
+                ErrorKind::NotFound,
+                "missing zip",
+            ))),
+            "invalid_backup_archive"
+        );
+        assert_eq!(
+            map_backup_error_code(&BackupError::Io(std::io::Error::new(
+                ErrorKind::UnexpectedEof,
+                "truncated zip",
+            ))),
+            "invalid_backup_archive"
+        );
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn exclusive_lock_on_live_pdf_maps_to_storage_busy_in_preflight_and_confirm() {
+        use std::os::windows::fs::OpenOptionsExt;
+
+        let engine_guard = acquire_test_pdf_engine();
+        let pdf_engine = Arc::clone(&engine_guard.engine);
+        let tmp = tempfile::tempdir().unwrap();
+        let layout = resolve_windows_data_root(tmp.path()).unwrap();
+        let db = DbManager::open(&layout.db_dir.join("anesthesia.sqlite"), &layout.backups_dir)
+            .unwrap();
+        let ki = Arc::new(RwLock::new(KnowledgeIndex::empty()));
+        let ki_lock = Arc::new(Mutex::new(()));
+        let cache = Arc::new(Mutex::new(MediaTileCache::new(DEFAULT_MEDIA_CACHE_MAX_BYTES)));
+        let pins = Arc::new(Mutex::new(HashSet::new()));
+        let pending = PendingRestoreStore::new(&layout.tmp_dir, Arc::clone(&pins));
+
+        // Seed a valid backup ZIP (state A) before adding a live book.
+        seed_deck_and_card(&db, "Deck A", "Card A", 1_797_600_000_000);
+        let backup_zip = tmp.path().join("backup_a.zip");
+        db.with_conn(|c| {
+            create_backup_zip(
+                c,
+                &layout,
+                &backup_zip,
+                BackupOptions { include_pdfs: true },
+                "2026-12-17T06:00:00Z",
+            )
+            .map_err(|e| e.to_string())
+        })
+        .unwrap();
+
+        // Import a live PDF book and release PDFium handles so our exclusive lock simulates an external viewer.
+        let src_pdf = tmp.path().join("live_book.pdf");
+        let original_pdf_bytes = build_single_page_pdf("Exclusive Lock Live Book");
+        fs::write(&src_pdf, &original_pdf_bytes).unwrap();
+        let imported = db
+            .with_conn_mut(|c| {
+                import_pdf_book_from_path(c, &layout, &pdf_engine, &src_pdf, 1_797_600_001_000)
+                    .map_err(|e| e.to_string())
+            })
+            .unwrap();
+        pdf_engine.close_all_books().unwrap();
+        let disk_pdf = layout.root.join(&imported.book.file_rel_path);
+
+        // 1) Exclusive lock active BEFORE Preflight -> must report "storage_busy" (not "invalid_backup_archive").
+        {
+            let _lock_handle = fs::OpenOptions::new()
+                .read(true)
+                .write(true)
+                .share_mode(0)
+                .open(&disk_pdf)
+                .unwrap();
+            let g1 = pending.allocate_preflight_generation().unwrap();
+            let err = preflight_backup_archive_blocking(
+                &db,
+                &pending,
+                &layout,
+                g1,
+                RestoreSourceKind::ExternalZip,
+                None,
+                None,
+                backup_zip.clone(),
+                Some("backup_a.zip".into()),
+                1_797_600_002_000,
+            )
+            .unwrap_err();
+            assert_eq!(err, "storage_busy");
+            assert!(db.is_ready());
+        }
+        assert_eq!(fs::read(&disk_pdf).unwrap(), original_pdf_bytes);
+
+        // 2) Preflight succeeds while unlocked, then external exclusive lock acquired BEFORE Confirm -> "storage_busy".
+        let g2 = pending.allocate_preflight_generation().unwrap();
+        let dto = preflight_backup_archive_blocking(
+            &db,
+            &pending,
+            &layout,
+            g2,
+            RestoreSourceKind::ExternalZip,
+            None,
+            None,
+            backup_zip,
+            Some("backup_a.zip".into()),
+            1_797_600_003_000,
+        )
+        .unwrap();
+        {
+            let _lock_handle = fs::OpenOptions::new()
+                .read(true)
+                .write(true)
+                .share_mode(0)
+                .open(&disk_pdf)
+                .unwrap();
+            let err = confirm_restore_blocking(
+                &db,
+                &pdf_engine,
+                &cache,
+                &ki,
+                &ki_lock,
+                &layout,
+                None,
+                &pins,
+                &pending,
+                &dto.token,
+                true,
+                1_797_600_004_000,
+            )
+            .unwrap_err();
+            assert_eq!(err, "storage_busy");
+            assert!(db.is_ready());
+        }
+        assert_eq!(fs::read(&disk_pdf).unwrap(), original_pdf_bytes);
+        let live_book = db
+            .with_conn(|c| get_library_book(c, &imported.book.id).map_err(|e| e.to_string()))
+            .unwrap();
+        assert!(live_book.is_some());
     }
 }
