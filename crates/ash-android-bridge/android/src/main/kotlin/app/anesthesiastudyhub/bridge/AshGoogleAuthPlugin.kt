@@ -2,8 +2,6 @@ package app.anesthesiastudyhub.bridge
 
 import android.app.Activity
 import android.util.Base64
-import androidx.activity.ComponentActivity
-import androidx.activity.result.ActivityResultLauncher
 import androidx.activity.result.IntentSenderRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import app.tauri.annotation.Command
@@ -27,7 +25,6 @@ import java.net.URL
 import java.util.UUID
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.Executors
-import java.util.concurrent.atomic.AtomicLong
 import javax.net.ssl.HttpsURLConnection
 import org.json.JSONArray
 
@@ -55,11 +52,32 @@ internal class DriveProgressListener {
     lateinit var handler: Channel
 }
 
+private fun resolveAuthorizationResult(invoke: Invoke, result: AuthorizationResult) {
+    val accessToken = result.accessToken
+    if (accessToken.isNullOrBlank()) {
+        invoke.reject("AUTH_REQUIRED")
+        return
+    }
+    val nowMs = System.currentTimeMillis()
+    // Play Services AuthorizationResult tokens are short-lived (~60m); refresh proactively at 50m.
+    val expiresAtMs = nowMs + 50L * 60L * 1000L
+    val email = result.toGoogleSignInAccount()?.email
+
+    val ret = JSObject().apply {
+        put("accessToken", accessToken)
+        put("expiresAtMs", expiresAtMs)
+        put("scope", GoogleAuthValidators.DRIVE_FILE_SCOPE)
+        if (!email.isNullOrBlank()) {
+            put("accountEmail", email)
+        }
+    }
+    invoke.resolve(ret)
+}
+
 @TauriPlugin
 class AshGoogleAuthPlugin(private val activity: Activity) : Plugin(activity) {
     companion object {
         private val httpExecutor = Executors.newCachedThreadPool()
-        private val launcherSeq = AtomicLong(0L)
         // Rust chỉ đăng ký kênh này một lần cho cả tiến trình. Channel không giữ Activity.
         private val progressChannels = CopyOnWriteArrayList<Channel>()
 
@@ -110,83 +128,54 @@ class AshGoogleAuthPlugin(private val activity: Activity) : Plugin(activity) {
             .setRequestedScopes(listOf(Scope(GoogleAuthValidators.DRIVE_FILE_SCOPE)))
             .build()
 
-        Identity.getAuthorizationClient(activity)
-            .authorize(request)
-            .addOnSuccessListener(activity) { result ->
-                if (result.hasResolution()) {
+        activity.runOnUiThread {
+            val closed = "Cửa sổ đăng nhập Google đã đóng. Vui lòng thử lại."
+            val origin = presentingActivity(invoke) ?: return@runOnUiThread invoke.reject(closed)
+            val pending = origin.beginRequest(invoke, closed) ?: return@runOnUiThread
+            try {
+                // Listener gắn với Activity sẽ bị gỡ ở onStop, kể cả khi Task chưa trả kết quả.
+                Identity.getAuthorizationClient(origin).authorize(request).addOnCompleteListener { task ->
+                    if (!pending.isPending) return@addOnCompleteListener
+                    if (!task.isSuccessful) {
+                        pending.reject(if (task.isCanceled) "OAUTH_CANCELLED" else "OAUTH_FAILED: Không thể đăng nhập Google.")
+                        return@addOnCompleteListener
+                    }
+                    val result = task.result
+                    if (!result.hasResolution()) {
+                        pending.finish { resolveAuthorizationResult(it, result) }
+                        return@addOnCompleteListener
+                    }
                     if (!args.interactive) {
-                        invoke.reject("AUTH_REQUIRED")
-                        return@addOnSuccessListener
+                        pending.reject("AUTH_REQUIRED")
+                        return@addOnCompleteListener
                     }
-                    val pendingIntent = result.pendingIntent
-                    if (pendingIntent == null) {
-                        invoke.reject("OAUTH_FAILED: missing resolution intent")
-                        return@addOnSuccessListener
-                    }
-                    val componentActivity = activity as? ComponentActivity
-                    if (componentActivity == null) {
-                        invoke.reject("OAUTH_FAILED: host activity does not support ActivityResultRegistry")
-                        return@addOnSuccessListener
+                    val intent = result.pendingIntent
+                    if (intent == null) {
+                        pending.reject("OAUTH_FAILED: Thiếu yêu cầu xác nhận đăng nhập.")
+                        return@addOnCompleteListener
                     }
 
-                    val key = "ash_google_auth_${launcherSeq.incrementAndGet()}"
-                    var launcher: ActivityResultLauncher<IntentSenderRequest>? = null
-                    launcher = componentActivity.activityResultRegistry.register(
-                        key,
+                    pending.launch(
                         ActivityResultContracts.StartIntentSenderForResult(),
-                    ) { activityResult ->
-                        launcher?.unregister()
-                        if (activityResult.resultCode != Activity.RESULT_OK) {
-                            invoke.reject("OAUTH_CANCELLED")
-                            return@register
+                        IntentSenderRequest.Builder(intent.intentSender).build(),
+                    ) { host, call, response ->
+                        if (response.resultCode != Activity.RESULT_OK) {
+                            call.reject("OAUTH_CANCELLED")
+                            return@launch
                         }
-                        try {
-                            val resolved = Identity.getAuthorizationClient(activity)
-                                .getAuthorizationResultFromIntent(activityResult.data)
-                            resolveAuthorizationResult(invoke, resolved)
-                        } catch (err: Exception) {
-                            invoke.reject(
-                                "OAUTH_FAILED: ${err.message ?: err.javaClass.simpleName}",
-                            )
+                        val resolved = try {
+                            Identity.getAuthorizationClient(host).getAuthorizationResultFromIntent(response.data)
+                        } catch (_: Exception) {
+                            call.reject("OAUTH_FAILED: Không xác minh được kết quả đăng nhập Google.")
+                            return@launch
                         }
+                        resolveAuthorizationResult(call, resolved)
                     }
-
-                    try {
-                        val req = IntentSenderRequest.Builder(pendingIntent.intentSender).build()
-                        launcher.launch(req)
-                    } catch (err: Exception) {
-                        launcher.unregister()
-                        invoke.reject("OAUTH_FAILED: ${err.message ?: err.javaClass.simpleName}")
-                    }
-                } else {
-                    resolveAuthorizationResult(invoke, result)
                 }
-            }
-            .addOnFailureListener(activity) { err ->
-                invoke.reject("OAUTH_FAILED: ${err.message ?: err.javaClass.simpleName}")
-            }
-    }
-
-    private fun resolveAuthorizationResult(invoke: Invoke, result: AuthorizationResult) {
-        val accessToken = result.accessToken
-        if (accessToken.isNullOrBlank()) {
-            invoke.reject("AUTH_REQUIRED")
-            return
-        }
-        val nowMs = System.currentTimeMillis()
-        // Play Services AuthorizationResult tokens are short-lived (~60m); refresh proactively at 50m.
-        val expiresAtMs = nowMs + 50L * 60L * 1000L
-        val email = result.toGoogleSignInAccount()?.email
-
-        val ret = JSObject().apply {
-            put("accessToken", accessToken)
-            put("expiresAtMs", expiresAtMs)
-            put("scope", GoogleAuthValidators.DRIVE_FILE_SCOPE)
-            if (!email.isNullOrBlank()) {
-                put("accountEmail", email)
+            } catch (_: Exception) {
+                pending.reject("OAUTH_FAILED: Không thể bắt đầu đăng nhập Google.")
             }
         }
-        invoke.resolve(ret)
     }
 
     @Command

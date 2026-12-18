@@ -6,8 +6,14 @@ import android.content.Intent
 import android.net.Uri
 import android.os.StatFs
 import android.provider.OpenableColumns
+import androidx.activity.ComponentActivity
 import androidx.activity.result.ActivityResult
+import androidx.activity.result.ActivityResultLauncher
+import androidx.activity.result.contract.ActivityResultContract
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.core.view.WindowCompat
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.ViewModelProvider
 import app.tauri.annotation.Command
 import app.tauri.annotation.InvokeArg
 import app.tauri.annotation.TauriPlugin
@@ -15,14 +21,107 @@ import app.tauri.plugin.Invoke
 import app.tauri.plugin.JSArray
 import app.tauri.plugin.JSObject
 import app.tauri.plugin.Plugin
-import app.tauri.plugin.PluginManager
 import java.io.File
 import java.io.FileInputStream
 import java.io.FileOutputStream
 import java.io.IOException
-import java.lang.ref.WeakReference
 import java.util.UUID
 import java.util.concurrent.Executors
+
+// Một ViewModel cho mỗi Activity, kể cả khi PluginManager đã thay plugin theo tên.
+// Mọi chuyển trạng thái và callback ActivityResult/Task đều chạy trên luồng chính.
+class ActivityRequests : ViewModel() {
+    private val pending = mutableSetOf<PendingRequest>()
+
+    fun attach(activity: ComponentActivity) {
+        pending.toList().forEach { it.attach(activity) }
+    }
+
+    fun detach(activity: ComponentActivity) {
+        pending.toList().forEach { it.detach(activity) }
+    }
+
+    internal fun begin(activity: ComponentActivity, invoke: Invoke, closed: String): PendingRequest {
+        return PendingRequest(activity, invoke, closed) { pending.remove(it) }.also { pending.add(it) }
+    }
+}
+
+internal class PendingRequest(
+    private var owner: ComponentActivity?,
+    private var call: Invoke?,
+    private val closed: String,
+    private val remove: (PendingRequest) -> Unit,
+) {
+    private val key = "ash_request_${UUID.randomUUID()}"
+    private var launcher: ActivityResultLauncher<*>? = null
+    private var resume: ((ComponentActivity) -> Unit)? = null
+    val isPending: Boolean get() = call != null
+
+    fun attach(activity: ComponentActivity) {
+        owner = activity
+        resume?.invoke(activity)
+    }
+
+    fun detach(activity: ComponentActivity) {
+        if (owner !== activity) return
+        if (!activity.isChangingConfigurations) {
+            reject(closed)
+            return
+        }
+        owner = null
+        launcher?.unregister()
+        launcher = null
+    }
+
+    fun finish(deliver: (Invoke) -> Unit) {
+        val invoke = call ?: return
+        call = null
+        owner = null
+        resume = null
+        remove(this)
+        launcher?.unregister()
+        launcher = null
+        deliver(invoke)
+    }
+
+    fun reject(message: String) = finish { it.reject(message) }
+
+    fun <I> launch(
+        contract: ActivityResultContract<I, ActivityResult>,
+        input: I,
+        result: (ComponentActivity, Invoke, ActivityResult) -> Unit,
+    ) {
+        if (call == null) return
+        var launched = false
+        val register = { activity: ComponentActivity ->
+            try {
+                val next = activity.activityResultRegistry.register(key, contract) { value ->
+                    if (owner === activity) finish { result(activity, it, value) }
+                }
+                // register có thể trả ngay kết quả được giữ qua đổi cấu hình.
+                if (call == null) next.unregister() else {
+                    launcher = next
+                    if (!launched) {
+                        launched = true
+                        next.launch(input)
+                    }
+                }
+            } catch (_: Exception) {
+                reject("Không thể mở cửa sổ hệ thống. Vui lòng thử lại.")
+            }
+        }
+        resume = register
+        owner?.let(register)
+    }
+}
+
+internal fun Activity.beginRequest(invoke: Invoke, closed: String): PendingRequest? {
+    if (this !is ComponentActivity || isFinishing || isDestroyed) {
+        invoke.reject(closed)
+        return null
+    }
+    return ViewModelProvider(this)[ActivityRequests::class.java].begin(this, invoke, closed)
+}
 
 @InvokeArg
 internal class ExportZipArgs {
@@ -59,35 +158,22 @@ class AshSafStoragePlugin(private val activity: Activity) : Plugin(activity) {
         }
     }
 
-    private companion object {
-        val copyExecutor = Executors.newSingleThreadExecutor()
-    }
-
-    // PluginManager giữ callback gần nhất kể cả khi đã trả kết quả. Không để
-    // callback đó giữ plugin (và Activity cũ) qua lần mở cửa sổ tiếp theo.
     private fun launchPicker(
         invoke: Invoke,
         intent: Intent,
-        handleResult: AshSafStoragePlugin.(Invoke, ActivityResult) -> Unit,
+        handleResult: SafResultHandler.(Invoke, ActivityResult) -> Unit,
     ) {
-        val owner = WeakReference(this)
-        var pending: Invoke? = invoke
-        PluginManager.startActivityForResult(intent) { result ->
-            val call = pending ?: return@startActivityForResult
-            pending = null
-            val plugin = owner.get()
-            if (plugin == null || plugin.activity.isDestroyed || plugin.activity.isFinishing) {
-                call.reject("Cửa sổ chọn tệp đã đóng. Vui lòng thử lại.")
-            } else {
-                plugin.handleResult(call, result)
+        activity.runOnUiThread {
+            val closed = "Cửa sổ chọn tệp đã đóng. Vui lòng thử lại."
+            val origin = presentingActivity(invoke) ?: return@runOnUiThread invoke.reject(closed)
+            val pending = origin.beginRequest(invoke, closed) ?: return@runOnUiThread
+            pending.launch(ActivityResultContracts.StartActivityForResult(), intent) { host, call, result ->
+                // Sau khi nhận URI, tác vụ sao chép tự hoàn tất và giữ lease đến khi ghi xong.
+                if (host.isFinishing || host.isDestroyed) call.reject(closed)
+                else SafResultHandler(host).handleResult(call, result)
             }
         }
     }
-
-    private val exportLock = Any()
-
-    @Volatile
-    private var pendingExportSourceFile: File? = null
 
     @Command
     fun pickAndImportPdf(invoke: Invoke) {
@@ -95,7 +181,7 @@ class AshSafStoragePlugin(private val activity: Activity) : Plugin(activity) {
             addCategory(Intent.CATEGORY_OPENABLE)
             type = "application/pdf"
         }
-        launchPicker(invoke, intent, AshSafStoragePlugin::handlePdfPicked)
+        launchPicker(invoke, intent, SafResultHandler::handlePdfPicked)
     }
 
     @Command
@@ -105,7 +191,7 @@ class AshSafStoragePlugin(private val activity: Activity) : Plugin(activity) {
             type = "application/pdf"
             putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true)
         }
-        launchPicker(invoke, intent, AshSafStoragePlugin::handlePdfsPicked)
+        launchPicker(invoke, intent, SafResultHandler::handlePdfsPicked)
     }
 
     @Command
@@ -136,7 +222,7 @@ class AshSafStoragePlugin(private val activity: Activity) : Plugin(activity) {
             type = "*/*"
             putExtra(Intent.EXTRA_MIME_TYPES, SafValidators.ZIP_IMPORT_MIME_TYPES.toTypedArray())
         }
-        launchPicker(invoke, intent, AshSafStoragePlugin::handleZipPicked)
+        launchPicker(invoke, intent, SafResultHandler::handleZipPicked)
     }
 
     @Command
@@ -146,7 +232,7 @@ class AshSafStoragePlugin(private val activity: Activity) : Plugin(activity) {
             type = "*/*"
             putExtra(Intent.EXTRA_MIME_TYPES, SafValidators.ZIP_IMPORT_MIME_TYPES.toTypedArray())
         }
-        launchPicker(invoke, intent, AshSafStoragePlugin::handleBackupZipPicked)
+        launchPicker(invoke, intent, SafResultHandler::handleBackupZipPicked)
     }
 
     @Command
@@ -176,16 +262,18 @@ class AshSafStoragePlugin(private val activity: Activity) : Plugin(activity) {
             return
         }
 
-        synchronized(exportLock) {
-            pendingExportSourceFile = sourceFile
-        }
-
         val intent = Intent(Intent.ACTION_CREATE_DOCUMENT).apply {
             addCategory(Intent.CATEGORY_OPENABLE)
             type = "application/zip"
             putExtra(Intent.EXTRA_TITLE, suggestedName)
         }
-        launchPicker(invoke, intent, AshSafStoragePlugin::handleZipExported)
+        launchPicker(invoke, intent) { call, result -> handleZipExported(call, result, sourceFile) }
+    }
+}
+
+private class SafResultHandler(private val activity: Activity) {
+    private companion object {
+        val copyExecutor = Executors.newSingleThreadExecutor()
     }
 
     private fun extractValidatedLocalUri(
@@ -309,7 +397,7 @@ class AshSafStoragePlugin(private val activity: Activity) : Plugin(activity) {
         }
     }
 
-    private fun handlePdfPicked(invoke: Invoke, result: ActivityResult) {
+    fun handlePdfPicked(invoke: Invoke, result: ActivityResult) {
         val uri = extractValidatedLocalUri(invoke, result, "PDF") ?: return
         copyExecutor.execute {
             try {
@@ -338,7 +426,7 @@ class AshSafStoragePlugin(private val activity: Activity) : Plugin(activity) {
         }
     }
 
-    private fun handlePdfsPicked(invoke: Invoke, result: ActivityResult) {
+    fun handlePdfsPicked(invoke: Invoke, result: ActivityResult) {
         if (result.resultCode != Activity.RESULT_OK) {
             invoke.reject("Người dùng đã hủy chọn tệp PDF")
             return
@@ -419,7 +507,7 @@ class AshSafStoragePlugin(private val activity: Activity) : Plugin(activity) {
         }
     }
 
-    private fun handleZipPicked(invoke: Invoke, result: ActivityResult) {
+    fun handleZipPicked(invoke: Invoke, result: ActivityResult) {
         val uri = extractValidatedLocalUri(invoke, result, "ZIP") ?: return
         copyExecutor.execute {
             try {
@@ -444,7 +532,7 @@ class AshSafStoragePlugin(private val activity: Activity) : Plugin(activity) {
         }
     }
 
-    private fun handleBackupZipPicked(invoke: Invoke, result: ActivityResult) {
+    fun handleBackupZipPicked(invoke: Invoke, result: ActivityResult) {
         val uri = extractValidatedLocalUri(invoke, result, "ZIP sao lưu") ?: return
         copyExecutor.execute {
             try {
@@ -480,13 +568,8 @@ class AshSafStoragePlugin(private val activity: Activity) : Plugin(activity) {
         }
     }
 
-    private fun handleZipExported(invoke: Invoke, result: ActivityResult) {
-        val sourceFile = synchronized(exportLock) {
-            val f = pendingExportSourceFile
-            pendingExportSourceFile = null
-            f
-        }
-        if (sourceFile == null || !sourceFile.isFile) {
+    fun handleZipExported(invoke: Invoke, result: ActivityResult, sourceFile: File) {
+        if (!sourceFile.isFile) {
             invoke.reject("Tệp ZIP nguồn không còn sẵn sàng để xuất")
             return
         }

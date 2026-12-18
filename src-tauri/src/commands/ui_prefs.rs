@@ -1,7 +1,7 @@
 use std::fs;
 use std::io::ErrorKind;
 use std::path::Path;
-use std::sync::Mutex;
+use std::sync::{LazyLock, Mutex};
 
 use ash_storage::atomic::atomic_write_bytes;
 use serde::{Deserialize, Deserializer, Serialize};
@@ -11,7 +11,26 @@ use super::spike::AppState;
 
 const FILE_NAME: &str = "ui-prefs.json";
 const VERSION: u8 = 1;
-static WRITE_LOCK: Mutex<()> = Mutex::new(());
+
+// Một gốc dữ liệu cho mỗi tiến trình. Không ghi thứ tự IPC vào ui-prefs.json.
+#[derive(Clone, Copy, Default, PartialEq)]
+struct WriteOrder {
+    color_scheme: u64,
+    surface_mode: u64,
+    reading_serif: u64,
+    daily_review_goal: u64,
+}
+
+impl WriteOrder {
+    fn latest(self) -> u64 {
+        self.color_scheme
+            .max(self.surface_mode)
+            .max(self.reading_serif)
+            .max(self.daily_review_goal)
+    }
+}
+
+static WRITE_LOCK: LazyLock<Mutex<WriteOrder>> = LazyLock::new(Mutex::default);
 
 // Trường vắng mặt giữ nguyên giá trị. Chỉ dailyReviewGoal nhận null để bỏ mục tiêu.
 fn present<'de, D: Deserializer<'de>, T: Deserialize<'de>>(d: D) -> Result<Option<T>, D::Error> {
@@ -54,6 +73,13 @@ pub struct UiPrefsDto {
     file: PrefsFile,
 }
 
+#[derive(Serialize)]
+pub struct UiPrefsSnapshot {
+    sequence: u64,
+    #[serde(flatten)]
+    prefs: UiPrefsDto,
+}
+
 fn read(root: &Path) -> Result<UiPrefsDto, String> {
     let path = root.join(FILE_NAME);
     super::validate_output_file_path(path.to_str().ok_or("invalid prefs path")?, Some(root))?;
@@ -77,44 +103,79 @@ fn read(root: &Path) -> Result<UiPrefsDto, String> {
     Ok(dto)
 }
 
-fn write(root: &Path, patch: UiPrefsPatch) -> Result<UiPrefsDto, String> {
-    if !patch.valid() {
+fn write(
+    root: &Path,
+    patch: UiPrefsPatch,
+    initial: Option<UiPrefsPatch>,
+    sequence: u64,
+    order: &mut WriteOrder,
+) -> Result<UiPrefsDto, String> {
+    if !(1..=9_007_199_254_740_991).contains(&sequence)
+        || !patch.valid()
+        || initial.as_ref().is_some_and(|p| !p.valid() || p.daily_review_goal == Some(None))
+    {
         return Err("invalid UI preferences".into());
     }
-    // Khóa cả chu kỳ đọc–sửa–ghi để hai patch khác trường không làm mất nhau.
-    let _guard = WRITE_LOCK.lock().map_err(|_| "ui prefs lock poisoned")?;
     let mut dto = read(root)?;
+    // Thao tác trước khi GET trả về chỉ được di trú cache nếu chưa có tệp.
+    if !dto.exists && let Some(seed) = initial {
+        dto.file.prefs = seed;
+    }
     let prefs = &mut dto.file.prefs;
-    if patch.color_scheme.is_some() {
+    let mut next = *order;
+    if patch.color_scheme.is_some() && sequence > order.color_scheme {
         prefs.color_scheme = patch.color_scheme;
+        next.color_scheme = sequence;
     }
-    if patch.surface_mode.is_some() {
+    if patch.surface_mode.is_some() && sequence > order.surface_mode {
         prefs.surface_mode = patch.surface_mode;
+        next.surface_mode = sequence;
     }
-    prefs.reading_serif = patch.reading_serif.or(prefs.reading_serif);
-    if let Some(goal) = patch.daily_review_goal {
+    if patch.reading_serif.is_some() && sequence > order.reading_serif {
+        prefs.reading_serif = patch.reading_serif;
+        next.reading_serif = sequence;
+    }
+    if let Some(goal) = patch.daily_review_goal && sequence > order.daily_review_goal {
         prefs.daily_review_goal = goal.map(Some);
+        next.daily_review_goal = sequence;
+    }
+    if next == *order && dto.exists && !dto.corrupt {
+        return Ok(dto);
     }
     let bytes = serde_json::to_vec(&dto.file).map_err(|e| e.to_string())?;
     atomic_write_bytes(&root.join(FILE_NAME), &bytes).map_err(|e| e.to_string())?;
+    // Chỉ nâng mốc sau khi thay tệp thành công, kể cả khi bỏ mục tiêu.
+    *order = next;
     dto.exists = true;
     dto.corrupt = false;
     Ok(dto)
 }
 
 #[tauri::command]
-pub async fn ui_prefs_get(state: State<'_, AppState>) -> Result<UiPrefsDto, String> {
+pub async fn ui_prefs_get(state: State<'_, AppState>) -> Result<UiPrefsSnapshot, String> {
     let root = state.storage_layout.root.clone();
-    tokio::task::spawn_blocking(move || read(&root)).await.map_err(|e| e.to_string())?
+    tokio::task::spawn_blocking(move || {
+        let order = WRITE_LOCK.lock().map_err(|_| "ui prefs lock poisoned")?;
+        Ok(UiPrefsSnapshot { sequence: order.latest(), prefs: read(&root)? })
+    })
+    .await
+    .map_err(|e| e.to_string())?
 }
 
 #[tauri::command]
 pub async fn ui_prefs_set(
     state: State<'_, AppState>,
     patch: UiPrefsPatch,
+    initial: Option<UiPrefsPatch>,
+    sequence: u64,
 ) -> Result<UiPrefsDto, String> {
     let root = state.storage_layout.root.clone();
-    tokio::task::spawn_blocking(move || write(&root, patch)).await.map_err(|e| e.to_string())?
+    tokio::task::spawn_blocking(move || {
+        let mut order = WRITE_LOCK.lock().map_err(|_| "ui prefs lock poisoned")?;
+        write(&root, patch, initial, sequence, &mut order)
+    })
+    .await
+    .map_err(|e| e.to_string())?
 }
 
 #[cfg(test)]
@@ -123,7 +184,8 @@ mod tests {
     use serde_json::{Value, json};
 
     fn set(root: &Path, value: Value) -> Result<UiPrefsDto, String> {
-        write(root, serde_json::from_value(value).map_err(|e| e.to_string())?)
+        let patch = serde_json::from_value(value).map_err(|e| e.to_string())?;
+        write(root, patch, None, 1, &mut WriteOrder::default())
     }
 
     #[test]
@@ -157,6 +219,37 @@ mod tests {
             }));
             assert_eq!(fs::read_dir(&root).unwrap().count(), before + 1);
             assert_eq!(fs::read_dir(dir.path()).unwrap().count(), 1);
+        }
+    }
+
+    #[test]
+    fn late_patch_applies_only_fields_without_a_newer_write() {
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path();
+        let mut order = WriteOrder::default();
+        let patch = |value| serde_json::from_value(value).unwrap();
+        write(root, patch(json!({"colorScheme":"dark","dailyReviewGoal":null})), None, 3, &mut order).unwrap();
+        write(root, patch(json!({"readingSerif":true})), None, 2, &mut order).unwrap();
+        write(root, patch(json!({
+            "colorScheme":"light","readingSerif":false,"surfaceMode":"uniform","dailyReviewGoal":20
+        })), None, 1, &mut order).unwrap();
+        let file = fs::read(root.join(FILE_NAME)).unwrap();
+        assert_eq!(serde_json::from_slice::<Value>(&file).unwrap(), json!({
+            "version":1, "colorScheme":"dark", "readingSerif":true, "surfaceMode":"uniform"
+        }));
+        assert_eq!(order.latest(), 3);
+    }
+
+    #[test]
+    fn edits_before_get_seed_only_a_missing_file() {
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path();
+        let mut order = WriteOrder::default();
+        for (sequence, local_goal) in [(1, 20), (2, 7)] {
+            let seed = serde_json::from_value(json!({"dailyReviewGoal":local_goal})).unwrap();
+            let patch = serde_json::from_value(json!({"readingSerif":true})).unwrap();
+            let dto = write(root, patch, Some(seed), sequence, &mut order).unwrap();
+            assert_eq!(dto.file.prefs.daily_review_goal, Some(Some(20)));
         }
     }
 

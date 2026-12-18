@@ -7,6 +7,8 @@ import androidx.activity.enableEdgeToEdge
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
+import androidx.lifecycle.ViewModelProvider
+import app.anesthesiastudyhub.bridge.ActivityRequests
 import app.anesthesiastudyhub.bridge.AshGoogleAuthPlugin
 import app.anesthesiastudyhub.bridge.AshKeySealerPlugin
 import app.anesthesiastudyhub.bridge.AshMediaCapturePlugin
@@ -85,6 +87,7 @@ class MainActivity : TauriActivity() {
   override fun onCreate(savedInstanceState: Bundle?) {
     enableEdgeToEdge()
     super.onCreate(savedInstanceState)
+    ViewModelProvider(this)[ActivityRequests::class.java].attach(this)
     // Rust đăng ký lần đầu. PluginManager sống theo tiến trình, còn cả lớp
     // Plugin của Tauri 2.13 giữ Activity truyền vào constructor của từng plugin.
     if (createdBefore) {
@@ -97,5 +100,10 @@ class MainActivity : TauriActivity() {
       PluginManager.load(null, "path", app.tauri.PathPlugin(this), "{}")
     }
     createdBefore = true
+  }
+
+  override fun onDestroy() {
+    ViewModelProvider(this)[ActivityRequests::class.java].detach(this)
+    super.onDestroy()
   }
 }

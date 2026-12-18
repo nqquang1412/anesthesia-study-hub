@@ -518,6 +518,21 @@ pub fn run() {
                 }
                 tauri::RunEvent::ActivityRequested { activity_id, .. } => {
                     eprintln!("ActivityRequested: {activity_id}");
+                    // Sau Back, cùng tiến trình có thể mở lại vào ngày UTC tiếp theo.
+                    // Dùng lại khóa, danh sách bản ghim và kiểm tra ngày của lần khởi động.
+                    let app = _app.clone();
+                    tauri::async_runtime::spawn_blocking(move || {
+                        if let (Some(state), Ok(now_ms)) =
+                            (app.try_state::<AppState>(), commands::current_epoch_ms())
+                        {
+                            commands::restore_runtime::run_daily_auto_backup_serialized(
+                                &state.db_manager,
+                                &state.storage_layout,
+                                &state.pinned_internal_backups,
+                                now_ms,
+                            );
+                        }
+                    });
                     if let Err(error) = restore_main_window(_app, activity_id) {
                         eprintln!(
                             "Không thể tạo lại cửa sổ main cho Activity {activity_id}: {error}"
@@ -527,6 +542,51 @@ pub fn run() {
                 _ => {}
             }
         });
+}
+
+#[test]
+fn reopening_checks_verified_auto_backups_at_the_utc_day_boundary() {
+    use ash_core::backup::list_verified_backups;
+    use commands::restore_runtime::run_daily_auto_backup_serialized;
+
+    let tmp = tempfile::tempdir().unwrap();
+    let layout = ash_storage::resolve_android_data_root(tmp.path()).unwrap();
+    let db = DbManager::initialize_from_layout(&layout).unwrap();
+    let pins = Mutex::new(HashSet::new());
+    let check = |now_ms| {
+        run_daily_auto_backup_serialized(&db, &layout, &pins, now_ms);
+        list_verified_backups(&layout.backups_dir).unwrap()
+    };
+    let midnight = 20_000 * 86_400_000_i64;
+    let today = check(midnight - 2_000);
+    assert_eq!(today.len(), 1);
+    assert_eq!(check(midnight - 1), today);
+    let tomorrow = check(midnight);
+    assert_eq!(tomorrow.len(), 2);
+    assert_eq!(check(midnight + 1_000), tomorrow);
+}
+
+#[test]
+fn rejected_android_request_releases_writer_before_restore() {
+    let tmp = tempfile::tempdir().unwrap();
+    let layout = ash_storage::resolve_android_data_root(tmp.path()).unwrap();
+    let db = DbManager::initialize_from_layout(&layout).unwrap();
+    let gate = &db.activity_gate;
+    let request = |saf: bool, response: Result<(), String>| -> Result<(), String> {
+        let _writer_lease = if saf {
+            commands::spike::check_native_pdf_writer_gate(&db, 1_000)?
+        } else {
+            gate.try_acquire_writer()?
+        };
+        assert_eq!(gate.try_acquire_restore_exclusive().unwrap_err(), "storage_busy");
+        response?;
+        Ok(())
+    };
+    for saf in [true, false] {
+        let error = request(saf, Err("activity_destroyed".into())).unwrap_err();
+        assert_eq!(error, "activity_destroyed");
+        assert!(gate.try_acquire_restore_exclusive().is_ok());
+    }
 }
 
 #[test]
