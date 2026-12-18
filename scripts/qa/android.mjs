@@ -59,8 +59,8 @@ export function screen(host) {
     tapXY(need(hits.find(n => n.clickable) || hits[0], 'Thiếu nút ' + rx.source).b);
     await delay(ms);
   };
-  const start = async () => {
-    startActivity(shell, name, host.usb);
+  const start = async options => {
+    startActivity(shell, name, host.usb, options);
     await delay(1700);
     need(active(), 'Sai activity QA');
   };

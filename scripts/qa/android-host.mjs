@@ -65,11 +65,12 @@ function checkPackage(shell, name) {
     `Thiếu gói QA ${name} v0.3.0/3000 · pm list packages (anesthesiastudyhub) · ${packages.join(', ') || '<trống>'}`);
 }
 
-export function startActivity(shell, name, usb = false) {
+export function startActivity(shell, name, usb = false, { noHistory = false } = {}) {
+  need(!usb || !noHistory, 'NO_HISTORY chỉ dùng trên AVD');
   checkPackage(shell, name);
   // AVD audit dùng component tường minh. Giữ intent của bản w4qa trên máy thật.
   const args = usb ? ['-a','android.intent.action.MAIN','-c','android.intent.category.LAUNCHER','-p',name]
-    : ['-n', name + '/' + pkg + '.MainActivity'];
+    : [...(noHistory ? ['-f','0x50000000'] : []), '-n', name + '/' + pkg + '.MainActivity'];
   need(shell('am','start','-W',...args).includes('Status: ok'), 'Không mở được app QA');
 }
 

@@ -471,6 +471,9 @@ test('AVD · đúng gói, phiên bản và component audit, kiểm tra lại tr�
   startActivity(host.shell, qaPkg);
   assert.deepEqual(calls.slice(-2), ['shell pm list packages ' + qaPkg,
     'shell am start -W -n ' + qaPkg + '/' + pkg + '.MainActivity']);
+  startActivity(host.shell, qaPkg, false, { noHistory: true });
+  assert.equal(calls.at(-1), 'shell am start -W -f 0x50000000 -n ' + qaPkg + '/' + pkg + '.MainActivity');
+  assert.throws(() => startActivity(host.shell, qaPkg, true, { noHistory: true }), /AVD/);
 });
 
 test('AVD · thiếu gói dừng trước am, chỉ báo gói liên quan, không nuốt lỗi adb', () => {
@@ -795,11 +798,13 @@ function themeFrame(color) {
 
 test('DKA · khôi phục đúng giá trị hoặc xóa khóa vắng, kể cả khi bật hoặc đo lỗi', async () => {
   for (const original of ['null','0','1']) {
-    for (const fail of ['put','run',null]) {
+    for (const fail of ['put','readback','run',null]) {
       let value = original;
       const writes = [], setting = {};
       const a = { shell(cmd, op, scope, key, next) {
+        if (cmd === 'dumpsys') return 'mAlwaysFinishActivities=true';
         assert.deepEqual([cmd,scope,key], ['settings','global','always_finish_activities']);
+        if (op === 'get' && writes.length === 1 && fail === 'readback') return '0';
         if (op === 'get') return value;
         writes.push([op,next]);
         value = op === 'delete' ? 'null' : next;
@@ -807,13 +812,15 @@ test('DKA · khôi phục đúng giá trị hoặc xóa khóa vắng, kể cả 
       } };
       const result = withDka(a, setting, async () => {
         assert.equal(value,'1');
+        assert.equal(setting.enabled,'1');
+        assert.equal(setting.amAlwaysFinish,true);
         if (fail) throw new Error('run');
         return 42;
       });
-      if (fail) await assert.rejects(result, new RegExp(fail));
+      if (fail) await assert.rejects(result, fail === 'readback' ? /Không bật/ : new RegExp(fail));
       else assert.equal(await result,42);
       assert.deepEqual(writes,[['put','1'], original === 'null' ? ['delete',undefined] : ['put',original]]);
-      assert.deepEqual(setting,{ original, after: original, restored: true });
+      assert.deepEqual([setting.original,setting.after,setting.restored],[original,original,true]);
     }
   }
   await assert.rejects(withDka({ usb: true },{},() => {}), /AVD/);
@@ -823,11 +830,11 @@ test('DKA · khôi phục đúng giá trị hoặc xóa khóa vắng, kể cả 
 });
 
 function fakeDka(plan = {}) {
-  const result = { steps: [], logs: {}, images: [] };
+  const result = { steps: [], logs: {}, images: [], starts: [] };
   const c = { result, step(name,t) { result.steps.push({name,...t}); },
     log(key,raw) { result.logs[key] = raw; return key; },
     shot(key) { result.images.push(key); return key; } };
-  let setting = 'null', active = true, pid = '442', sample = 0, index = 0, reopen = false, item;
+  let setting = 'null', active = true, pid = '442', sample = 0, memCalls = 0, index = 0, reopen = false, item;
   const log = ['100.000 442 442 F libc: FORTIFY cũ'];
   const emit = (text, sender = pid) => log.push('100.001 ' + sender + ' 443 I ' + text);
   const frame = new PNG({ width: 60, height: 100 });
@@ -846,11 +853,13 @@ function fakeDka(plan = {}) {
       if (cmd === 'pidof') return pid;
       if (cmd === 'ps') {
         assert.deepEqual(args,['-T','-p',pid,'-o','PID,TID']);
+        assert.equal(memCalls,2 * (sample + 1));
         return 'PID TID\n' + (pid + ' 442\n').repeat(++sample);
       }
       if (cmd === 'dumpsys') {
-        assert.deepEqual(args,['meminfo',qaPkg]);
-        return 'Views: 14  Activities: ' + sample + '   Assets: 3';
+        if (args[0] === 'activity') return 'ACTIVITY MANAGER RUNNING PROCESSES';
+        assert.deepEqual(args,['meminfo',pid]);
+        return 'Views: 14  Activities: ' + (++memCalls % 2 ? 99 : sample + 1) + '   Assets: 3';
       }
       if (cmd === 'log') {
         if (args[1] === 'ASH_QA_DKA') { item = plan[++index] ?? {}; reopen = false; }
@@ -866,7 +875,12 @@ function fakeDka(plan = {}) {
       active = false;
       emit('RustStdoutStderr: ExitRequested: đã chặn thoát tiến trình',item.noExit ? '99' : pid);
     },
-    start() {
+    exit() {
+      active = false;
+      if (!plan.skipPrepDestroy) emit('wm_on_destroy_called: [123,' + pkg + '.MainActivity,performDestroy,1]');
+    },
+    start({ noHistory }) {
+      result.starts.push(noHistory);
       active = true;
       if (reopen && item.crash) {
         emit('libc: FORTIFY: mutex emulator-5560');
@@ -896,16 +910,35 @@ function fakeDka(plan = {}) {
   return { result, run: repeat => runDka(a,c,repeat,() => {}) };
 }
 
-test('DKA · đủ Home và hai Back, chỉ tính PID và log sau mốc, tổng hợp tăng đầu–cuối', async () => {
+test('DKA · NO_HISTORY chỉ cho Home, đọc lại setting và đo ba mốc sau GC', async () => {
   const { result, run } = fakeDka();
   assert.equal(await run(2),false);
   assert.deepEqual(result.steps.map(t => t.name),['home-1','home-2','back-1','back-2']);
   assert.ok(result.steps.every(t => t.exited && t.ipc === 'library_list_books' && t.reopened.image));
   assert.equal(result.images.length,4);
   assert.equal(Object.keys(result.logs).length,4);
-  const trend = { start:1, end:2, delta:1, increased:true, samePid:true };
-  assert.deepEqual(result.dka,{ repeat:2, homePassed:2, backPassed:2, failedRounds:[],
+  assert.deepEqual(result.starts,[true,true,false,false,false]);
+  assert.equal(result.setting.amAlwaysFinish,false);
+  assert.equal(result.setting.enabled,'1');
+  const trend = { start:1, middle:2, end:3, delta:2, increased:true, samePid:true };
+  const { samples, gcMethod, ...summary } = result.dka;
+  assert.match(gcMethod,/Runtime.gc/);
+  assert.deepEqual(Object.values(samples).map(s => s.pid),['442','442','442']);
+  assert.deepEqual(summary,{ repeat:2, homePassed:2, backPassed:2, failedRounds:[], notTestedRounds:[],
     pidChanged:0, blank:0, FORTIFY:0, fatal:0, died:0, ANR:0, threads:trend, activities:trend });
+  assert.equal(result.setting.restored,true);
+});
+
+test('DKA · thiếu destroy trước mở lại là NOT_TESTED kể cả khi có ActivityRequested', async () => {
+  const prep = fakeDka({skipPrepDestroy:true});
+  await assert.rejects(prep.run(2), e => e instanceof Missing && /chuẩn bị chưa bị hủy/.test(e.message));
+  assert.equal(prep.result.setting.restored,true);
+  assert.deepEqual(prep.result.starts,[]);
+  const { result, run } = fakeDka({1:{noDestroy:true},2:{noDestroy:true,noRequest:true}});
+  await assert.rejects(run(2), e => e instanceof Missing && /Điều kiện test chưa đạt/.test(e.message));
+  assert.deepEqual(result.dka.notTestedRounds,['home-1','home-2']);
+  assert.deepEqual(result.dka.failedRounds,[]);
+  assert.deepEqual(result.steps.map(t => t.status),['NOT_TESTED','NOT_TESTED','PASS','PASS']);
   assert.equal(result.setting.restored,true);
 });
 
@@ -913,11 +946,13 @@ test('DKA · sai PID, mốc cũ, thiếu IPC, ảnh trắng, crash và Back thi�
   const { result, run } = fakeDka({1:{noDestroy:true}, 2:{noRequest:true}, 3:{noIpc:true},
     4:{blank:true}, 5:{crash:true}, 6:{anr:true}, 8:{noExit:true}});
   assert.equal(await run(7),true);
-  assert.deepEqual(result.dka.failedRounds,['home-1','home-2','home-3','home-4','home-5','home-6','back-1']);
+  assert.deepEqual(result.dka.notTestedRounds,['home-1']);
+  assert.deepEqual(result.dka.failedRounds,['home-2','home-3','home-4','home-5','home-6','back-1']);
   for (const key of ['pidChanged','blank','FORTIFY','fatal','died','ANR','homePassed','backPassed']) {
     assert.equal(result.dka[key],1,key);
   }
   assert.equal(result.dka.activities.samePid,false);
+  assert.equal(result.dka.activities.delta,null);
   assert.equal(result.steps[3].reopened.rendered,false);
   assert.doesNotMatch(result.logs['home-5-logcat'], /cũ|5560/);
   assert.equal(result.setting.restored,true);

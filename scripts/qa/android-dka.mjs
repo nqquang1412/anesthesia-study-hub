@@ -12,7 +12,10 @@ export async function withDka(a, setting, run) {
   setting.original = original;
   try {
     change('put', '1');
-    need(change('get') === '1', 'Không bật được always_finish_activities');
+    setting.enabled = change('get');
+    need(setting.enabled === '1', 'Không bật được always_finish_activities');
+    setting.amAlwaysFinish = /\bmAlwaysFinishActivities=true\b/.test(a.shell('dumpsys','activity','processes'));
+    setting.homeMethod = 'FLAG_ACTIVITY_NEW_TASK | FLAG_ACTIVITY_NO_HISTORY';
     return await run();
   } finally {
     setting.restored = false;
@@ -24,25 +27,33 @@ export async function withDka(a, setting, run) {
   }
 }
 
-function sample(a) {
+const gcMethod = 'API 35 · dumpsys meminfo PID ×2 · ActivityThread.dumpMemInfo → Runtime.gc()';
+
+async function sample(a, pause) {
   const pid = appPid(a);
+  // API 35 gọi GC trong app trước khi đếm. Đợi finalizer giữa hai lượt, không lưu heap.
+  const count = () => a.shell('dumpsys','meminfo',pid).match(/\bActivities:\s*(\d+)/)?.[1];
+  need(count() !== undefined, 'Không xác nhận được GC trong app QA');
+  await pause(500);
+  const activities = count();
   // Đếm ngay trên host để bỏ header và phát hiện ps trả về rỗng.
   const rows = a.shell('ps','-T','-p',pid,'-o','PID,TID').split(/\r?\n/);
   const threads = rows.filter(line => line.trim().split(/\s+/)[0] === pid).length;
-  const activities = a.shell('dumpsys','meminfo',a.name).match(/\bActivities:\s*(\d+)/)?.[1];
   need(threads && activities !== undefined && appPid(a) === pid, 'Thiếu mẫu luồng/Activity ổn định');
   return { pid, threads, activities: Number(activities) };
 }
 
-export function dkaSummary(trials, repeat, start, end) {
-  const trend = key => ({ start: start[key], end: end?.[key] ?? null,
-    delta: end ? end[key] - start[key] : null, increased: end ? end[key] > start[key] : null,
-    samePid: end ? start.pid === end.pid : null });
+export function dkaSummary(trials, repeat, start, middle, end) {
+  const samePid = end ? start.pid === middle?.pid && start.pid === end.pid && !trials.some(t => t.pidChanged) : null;
+  const trend = key => ({ start: start[key], middle: middle?.[key] ?? null, end: end?.[key] ?? null,
+    delta: samePid ? end[key] - start[key] : null, increased: samePid ? end[key] > start[key] : null, samePid });
   const passed = mode => trials.filter(t => t.mode === mode && t.status === 'PASS').length;
   const count = key => trials.reduce((n,t) => n + (t.logcat?.[key] ?? 0), 0);
   return {
     repeat, homePassed: passed('home'), backPassed: passed('back'),
-    failedRounds: trials.filter(t => t.status !== 'PASS').map(t => t.mode + '-' + t.round),
+    gcMethod, samples: { start, middle: middle ?? null, end: end ?? null },
+    failedRounds: trials.filter(t => t.status === 'PRODUCT_BUG_REPRODUCED').map(t => t.mode + '-' + t.round),
+    notTestedRounds: trials.filter(t => t.status === 'NOT_TESTED').map(t => t.mode + '-' + t.round),
     pidChanged: trials.filter(t => t.pidChanged).length, blank: trials.filter(t => t.blank).length,
     FORTIFY: count('FORTIFY'), fatal: count('fatal'), died: count('died'), ANR: count('ANR'),
     threads: trend('threads'), activities: trend('activities'),
@@ -103,13 +114,14 @@ function afterMark(log, mark, pid, match) {
 const destroyed = e => e.tag === 'wm_on_destroy_called' && e.message.split(',')[1] === pkg + '.MainActivity';
 const prevented = e => e.tag === 'RustStdoutStderr' && /ExitRequested:\s*đã chặn thoát/.test(e.message);
 const requested = e => e.tag === 'RustStdoutStderr' && /ActivityRequested:\s*\S+/.test(e.message);
+const unmet = 'Điều kiện test chưa đạt · thiếu wm_on_destroy_called trước mở lại';
 
-async function cycle(a, c, key, t, pause) {
+async function cycle(a, c, key, t, pause, repeat) {
   const home = t.mode === 'home';
   const mark = markLog(a, 'ASH_QA_DKA');
   let reopen;
   try {
-    await a.start();
+    if (!a.active()) await a.start({ noHistory: home });
     await webView(a,c,key,t,'before',pause);
     t.pid = appPid(a);
     const action = markLog(a, 'ASH_QA_DKA_KEY');
@@ -125,7 +137,7 @@ async function cycle(a, c, key, t, pause) {
     }
     t.exited = !a.active();
     reopen = markLog(a, 'ASH_QA_DKA_REOPEN');
-    await a.start();
+    await a.start({ noHistory: home && t.round < repeat });
     t.reopenedPid = appPid(a);
     await webView(a,c,key,t,'reopened',pause);
     // Mount lại LibraryView để library_list_books phải trả sách từ kho QA.
@@ -141,7 +153,7 @@ async function cycle(a, c, key, t, pause) {
   }
   need(t.exited, 'App vẫn ở foreground');
   if (home) {
-    need(t.destroyed, 'Thiếu wm_on_destroy_called trước mở lại');
+    need(t.destroyed, unmet);
     need(t.activityRequested, 'Thiếu ActivityRequested sau mở lại');
   } else need(t.exitPrevented, 'Thiếu ExitRequested đã chặn thoát');
   need(!t.pidChanged, 'PID đã đổi');
@@ -153,35 +165,56 @@ export async function runDka(a, c, repeat = 20, pause = delay) {
   const trials = [];
   const setting = c.result.setting = {};
   return withDka(a, setting, async () => {
+    // singleTask đang chạy sau seed chỉ nhận onNewIntent. Đóng nó trước khi
+    // tạo Activity có NO_HISTORY. Không tính Back chuẩn bị vào hai lượt đối chứng.
     if (!a.active()) await a.start();
-    const start = sample(a);
+    setting.preparationPid = appPid(a);
+    const preparation = markLog(a, 'ASH_QA_DKA_PREP');
+    await a.exit();
+    setting.preparationDestroyed = afterMark(readLog(a,preparation), preparation, setting.preparationPid, destroyed);
+    need(setting.preparationDestroyed, 'Điều kiện test chưa đạt · Activity chuẩn bị chưa bị hủy');
+    await a.start({ noHistory: true });
+    need(appPid(a) === setting.preparationPid, 'Đổi PID khi chuẩn bị NO_HISTORY');
+    const start = await sample(a,pause);
+    const checkpoint = async errorKey => {
+      try { return await sample(a,pause); }
+      catch (e) {
+        // Không để PID đã mất che lỗi sản phẩm đã ghi nhận ở vòng trước.
+        if (!(e instanceof Missing) || !c.result.dka.failedRounds.length) throw e;
+        c.result[errorKey] = clean(e);
+      }
+    };
+    let middle;
     let previousPid = start.pid;
     for (const [mode, total] of [['home',repeat], ['back',2]]) {
       for (let round = 1; round <= total; round++) {
         const key = mode + '-' + round;
         const trial = { mode, round, previousPid, blank: false };
         try {
-          await cycle(a,c,key,trial,pause);
+          await cycle(a,c,key,trial,pause,repeat);
           trial.status = 'PASS';
         } catch (e) {
-          trial.reason = clean(e);
-          trial.status = e instanceof Missing ? 'PRODUCT_BUG_REPRODUCED' : 'HARNESS_ERROR';
+          const missingDestroy = mode === 'home' && trial.destroyed === false;
+          trial.reason = missingDestroy && e instanceof Missing ? unmet : clean(e);
+          trial.status = !(e instanceof Missing) ? 'HARNESS_ERROR'
+            : missingDestroy ? 'NOT_TESTED' : 'PRODUCT_BUG_REPRODUCED';
           if (!(e instanceof Missing)) throw e;
         } finally {
           previousPid = trial.finalPid ?? trial.reopenedPid;
           trials.push(trial);
-          c.result.dka = dkaSummary(trials,repeat,start);
+          c.result.dka = dkaSummary(trials,repeat,start,middle);
           c.step(key,trial);
+        }
+        if (mode === 'home' && round === Math.ceil(repeat / 2)) {
+          middle = await checkpoint('middleSampleError');
+          c.result.dka = dkaSummary(trials,repeat,start,middle);
         }
       }
     }
-    let end;
-    try { end = sample(a); }
-    catch (e) {
-      if (!(e instanceof Missing) || !c.result.dka.failedRounds.length) throw e;
-      c.result.sampleError = clean(e);
-    }
-    c.result.dka = dkaSummary(trials,repeat,start,end);
-    return c.result.dka.failedRounds.length > 0;
+    const end = await checkpoint('sampleError');
+    c.result.dka = dkaSummary(trials,repeat,start,middle,end);
+    if (c.result.dka.failedRounds.length) return true;
+    need(!c.result.dka.notTestedRounds.length, unmet);
+    return false;
   });
 }
