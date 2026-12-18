@@ -1,4 +1,5 @@
 import { useCallback, useLayoutEffect, useRef } from 'react';
+import { useBackLayer } from './backStack';
 import { openModal } from './useModal';
 import './confirm.css';
 
@@ -109,6 +110,30 @@ export function useConfirm() {
     document.body.append(dialog);
     const closeModal = openModal(dialog, cancel);
   }), []);
+}
+
+// Giữ nguyên lớp đang sửa trong khi hỏi. Back trên hộp xác nhận tương đương ở lại.
+export function useDraftDismiss(dirty: boolean, close: () => void, busy = false) {
+  const confirm = useConfirm();
+  return () => {
+    if (busy) return;
+    if (!dirty) return close();
+    void confirm({
+      title: 'Bỏ thay đổi chưa lưu?',
+      message: 'Nếu bỏ, bạn sẽ mất những thay đổi vừa nhập.',
+      accept: 'Bỏ thay đổi',
+      cancel: 'Ở lại',
+    }).then(ok => { if (ok) close(); });
+  };
+}
+
+export function useDraftBack(active: boolean, dirty: boolean, close: () => void, busy = false) {
+  const dismiss = useDraftDismiss(dirty, close, busy);
+  useBackLayer(active, () => {
+    dismiss();
+    return 'handled';
+  });
+  return dismiss;
 }
 
 // Chỉ chuyển màn sau khi nơi giữ nháp đã lưu thành công.

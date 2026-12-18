@@ -1490,6 +1490,30 @@ describe('SettingsView', () => {
 });
 
 describe('App integration smoke', () => {
+  it('V11e · Back đóng Thêm, trả phiên từ Cài đặt, rồi mới về Tổng quan và nhường hệ thống', async () => {
+    vi.spyOn(navigator, 'userAgent', 'get').mockReturnValue('Android 15');
+    vi.stubGlobal('innerWidth', 390);
+    await act(async () => root!.render(<App />));
+    const back = () => act(async () => { expect(window.__ashHandleBack!()).toBe(true); });
+    expect(window.__ashHandleBack!()).toBe(false);
+    await clickButton('.pill-tab[aria-haspopup]');
+    await back();
+    expect(container!.querySelector('.mobile-destinations[open]')).toBeNull();
+    expect(window.__ashHandleBack!()).toBe(false);
+    await clickButton('[data-testid="dash-cta-mcq-due"]');
+    await clickButton('[data-testid="mock-activate-preset-session"]');
+    await clickButton('.mobile-topbar [aria-label="Cài đặt"]');
+    expect(container!.querySelector('#settings-tab-content')).toBeTruthy();
+    await back();
+    const wb = container!.querySelector<HTMLElement>('[data-testid="mock-workbench"]')!;
+    expect(wb.dataset.sessionId).toBe('sess-quick-5');
+    expect(wb.dataset.sessionOrdinal).toBe('2');
+    expect(container!.querySelector('#settings-tab-content')).toBeNull();
+    await back();
+    expect(container!.querySelector('[data-testid="dashboard-view"]')).toBeTruthy();
+    expect(window.__ashHandleBack!()).toBe(false);
+  });
+
   it('mở sách từ bảng lệnh xóa ngữ cảnh quay về câu hỏi', async () => {
     vi.useFakeTimers();
     await act(async () => root!.render(<App />));
@@ -2562,6 +2586,10 @@ describe('Pitch #4 integration: OSCE Dashboard + CommandPalette + Return Context
         }
         return makeDetail(request.itemId, 'osce', 'Sốc phản vệ trong gây mê');
       }
+      if (op === 'osce_start' || op === 'osce_pause') return {
+        itemId: 'osce-1', runId: 'test', title: 'Trạm QA', sourceLabel: 'QA', seq: 1,
+        step: { ordinal: 1, revealed: false }, prompt: 'Bước 1', status: 'open', paused: op === 'osce_pause',
+      };
       return undefined;
     });
 
@@ -2584,6 +2612,18 @@ describe('Pitch #4 integration: OSCE Dashboard + CommandPalette + Return Context
       expect(returnBtn?.className).toContain('min-h-[48px]');
       // .rs-banner đứng trước nút quay lại trong DOM
       expect(Boolean(bannerEl!.compareDocumentPosition(returnBtn!) & Node.DOCUMENT_POSITION_FOLLOWING)).toBe(true);
+
+      const train = Array.from(container!.querySelectorAll('button')).find(b => b.textContent === 'Luyện tự do')!;
+      await act(async () => train.click());
+      const navigation = container!.querySelector('.floating-pill')!;
+      expect(navigation.getAttribute('aria-hidden')).toBe('true');
+      expect(navigation.hasAttribute('inert')).toBe(true);
+      await act(async () => { expect(window.__ashHandleBack!()).toBe(true); });
+      expect(container!.querySelector('.rs-practice')).toBeTruthy();
+      await act(async () => document.querySelector<HTMLButtonElement>('.ash-confirm .primary-btn')!.click());
+      expect(container!.querySelector('.rs-practice')).toBeNull();
+      expect(container!.querySelector('.rs-article-heading')).toBeTruthy();
+      expect(navigation.hasAttribute('inert')).toBe(false);
 
       await act(async () => {
         returnBtn!.click();

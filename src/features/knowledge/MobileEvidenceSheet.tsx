@@ -9,6 +9,7 @@ import {
   useState,
 } from 'react';
 import { requestLeave } from '../../app/ConfirmDialog';
+import { shouldIgnoreGlobalShortcut } from '../../lib/keyboard';
 import { useModal } from '../../app/useModal';
 import { ashApi, type FlashcardRecord, type LibraryBook } from '../../lib/tauriApi';
 import { InlineClozeDrawer, type InlineClozeSeed } from '../flashcards/InlineClozeDrawer';
@@ -360,7 +361,8 @@ export function MobileEvidenceSheet({
             return;
           }
           event.preventDefault();
-          if (event.nativeEvent.isComposing || event.keyCode === 229 || composingRef.current) {
+          if (event.repeat || shouldIgnoreGlobalShortcut(event.nativeEvent, document.activeElement, composingRef.current) ||
+              shouldIgnoreGlobalShortcut(event.nativeEvent, event.target as Element, false)) {
             return;
           }
           if (inlineClozeSeedRef.current) {

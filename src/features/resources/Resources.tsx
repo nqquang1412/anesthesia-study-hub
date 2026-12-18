@@ -1,6 +1,6 @@
 import { useConfirm, requestLeave } from '../../app/ConfirmDialog';
 import { useModal } from '../../app/useModal';
-import { isSingleKeyShortcut } from '../../lib/keyboard';
+import { useBackLayer } from '../../app/backStack';
 import { useEffect, useRef, useState } from 'react';
 import { ArrowLeft, BookOpen, ChevronRight, GitBranch, Plus, Search, ShieldCheck } from 'lucide-react';
 import {
@@ -26,6 +26,7 @@ type Props = {
   initial?: ResourceInitialTarget;
   openBook: (id: string, page: number) => void;
   exit: () => void;
+  onPracticeChange?: (active: boolean) => void;
   returnContextLabel?: string | null;
   onReturnToContext?: () => void;
 };
@@ -446,6 +447,7 @@ export function Resources({
   initial,
   openBook,
   exit,
+  onPracticeChange,
   returnContextLabel,
   onReturnToContext,
 }: Props) {
@@ -742,39 +744,49 @@ export function Resources({
   }, [osce, query, filter, offset, epoch]);
   useEffect(() => {
     if (!focused && menu.current) menu.current.scrollTop = scroll.current;
-    const back = (e: Event) => {
-      if (practice || document.querySelector('dialog[open]')) return;
-      const layer = document.querySelector<HTMLDetailsElement>('.rs-root details[open]:not(.rs-note-details)');
-      if (layer) {
-        layer.open = false;
-        layer.querySelector('summary')?.focus();
-        e.preventDefault();
-        return;
-      }
-      e.preventDefault();
-      if (draft) requestLeave(close);
-      else if (focused) close();
-      else exit();
-    };
-    const key = (e: KeyboardEvent) => {
-      if (
-        !isSingleKeyShortcut(e, 'Escape', document.activeElement, false) ||
-        e.repeat ||
-        e.defaultPrevented ||
-        document.querySelector('dialog[open]') ||
-        (e.target as HTMLElement)?.closest?.('input,textarea,select,[contenteditable]')
-      )
-        return;
-      e.preventDefault();
-      window.dispatchEvent(new Event('resource-back', { cancelable: true }));
-    };
-    window.addEventListener('resource-back', back);
-    window.addEventListener('keydown', key);
-    return () => {
-      window.removeEventListener('resource-back', back);
-      window.removeEventListener('keydown', key);
-    };
-  }, [draft, practice, focused, exit]);
+  }, [focused]);
+  const practicing = !!practice;
+  useEffect(() => {
+    onPracticeChange?.(practicing);
+    return () => onPracticeChange?.(false);
+  }, [practicing, onPracticeChange]);
+
+  useBackLayer(!practice, () => {
+    const layer = document.querySelector<HTMLDetailsElement>('.rs-root details[open]:not(.rs-note-details)');
+    if (layer) {
+      layer.open = false;
+      layer.querySelector('summary')?.focus();
+    } else if (draft) {
+      requestLeave(() => {
+        if (detail) edit(undefined);
+        else close();
+      });
+    } else if (detail) {
+      const key = noteKey(detail);
+      if (noteStates.get(key) === 'pending') return 'handled';
+      if (noteDrafts.current.has(key)) {
+        void confirm({
+          title: 'Bỏ ghi chú chưa lưu?',
+          message: 'Ghi chú bạn vừa sửa sẽ mất khi trở về danh mục.',
+          accept: 'Bỏ ghi chú',
+          cancel: 'Ở lại',
+        }).then(ok => {
+          if (ok && detailRef.current === detail) {
+            noteDrafts.current.delete(key);
+            close();
+          }
+        });
+      } else close();
+    } else if (noteDrafts.current.size) {
+      void confirm({
+        title: 'Bỏ ghi chú chưa lưu?',
+        message: 'Các ghi chú vừa sửa sẽ mất khi rời OSCE & Sổ tay.',
+        accept: 'Bỏ ghi chú',
+        cancel: 'Ở lại',
+      }).then(ok => { if (ok) exit(); });
+    } else exit();
+    return 'handled';
+  });
   function changeResults(nextQuery: string, nextFilter: string, nextOffset = 0) {
     if (query === nextQuery && filter === nextFilter && offset === nextOffset) return;
     // Loại phản hồi cũ ngay, không đợi hết thời gian debounce.
@@ -847,7 +859,8 @@ export function Resources({
           close={close}
         />
       ) : practice ? (
-        <Practice initial={practice} close={close} open={(id) => void open(id)} />
+        <Practice initial={practice} close={close} open={(id) => void open(id)}
+          onBack={() => void open(practice.itemId)} />
       ) : (
         <>
           <div className="rs-tabs-bar">

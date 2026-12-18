@@ -4,7 +4,7 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { invoke } from '@tauri-apps/api/core';
 import { Calculate, Practice } from './Practice';
 import { Editor } from './Editor';
-import { banner, create, formula, type Formula, type Run } from './model';
+import { banner, create, formula, source as makeSource, type Formula, type Run } from './model';
 import { Resources } from './Resources';
 import ibw from '../../../crates/ash-core/src/resources/r1/ibw.json';
 import apfel from '../../../crates/ash-core/src/resources/r1/apfel.json';
@@ -38,6 +38,37 @@ it('keeps the disclaimer above the scroll region and ignores IME Escape', async 
   );
   expect(exit).not.toHaveBeenCalled();
 });
+it('Back trong luyện OSCE đóng nguồn, hỏi, giữ bước khi hủy và tạm dừng trước khi về trạm', async () => {
+  const initial: Run = {
+    itemId: 'item', revisionId: 'r1', title: 'QA', runId: 'run', seq: 2, status: 'open',
+    step: { revealed: true, ordinal: 2, prompt: 'QA', choice: '', elapsed: 0, mark: 'skip' },
+    source: makeSource(), prompt: 'QA', scope: 'QA', sourceLabel: 'QA',
+    paused: false, scheduled: false, canSkip: false,
+  };
+  const leave = vi.fn();
+  const close = vi.fn();
+  mock.mockResolvedValue({ ...initial, paused: true, seq: 3 });
+  await act(async () => root.render(<Practice initial={initial} open={vi.fn()} close={close} onBack={leave} />));
+  const back = () => act(async () => {
+    expect(window.dispatchEvent(new Event('resource-back', { cancelable: true }))).toBe(false);
+  });
+  const source = container.querySelector('details')!;
+  source.open = true;
+  await back();
+  expect(source.open).toBe(false);
+  expect(document.querySelector('.ash-confirm')).toBeNull();
+  await back();
+  expect(document.querySelector('.ash-confirm[open]')).toBeTruthy();
+  await back();
+  expect(container.textContent).toContain('Bước hiện tại · 2');
+  expect(mock).not.toHaveBeenCalled();
+  await back();
+  await act(async () => document.querySelector<HTMLButtonElement>('.ash-confirm .primary-btn')!.click());
+  expect(mock).toHaveBeenCalledWith('osce_pause', { request: expect.objectContaining({ action: 'pause' }) });
+  expect(leave).toHaveBeenCalledOnce();
+  expect(close).not.toHaveBeenCalled();
+});
+
 it('does not render an answer before reveal and stops focus timing on blur', async () => {
   const r = {
     title: 'QA',

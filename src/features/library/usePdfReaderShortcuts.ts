@@ -17,15 +17,10 @@ export interface UsePdfReaderShortcutsOptions {
   redoStackRef: MutableRefObject<PdfHistoryEntry[]>;
   navBackStackRef: MutableRefObject<NavHistoryEntry[]>;
   navForwardStackRef: MutableRefObject<NavHistoryEntry[]>;
-  pendingTouchRef: MutableRefObject<{ pageIndex: number } | null>;
   hasHighlightDraft: boolean;
   bookmarkPopoverOpen: boolean;
-  searchOpen: boolean;
   clearNativeSelection: () => void;
   setSearchOpen: (open: boolean) => void;
-  closeSearchBar: () => void;
-  closeHighlightDraft: () => void;
-  setBookmarkPopoverOpen: (open: boolean) => void;
   openBookmarkPopover: () => void;
   setPreferredColor: (colorKey: HighlightColorKey) => void;
   handleUndo: () => Promise<void>;
@@ -47,15 +42,10 @@ export function usePdfReaderShortcuts({
   redoStackRef,
   navBackStackRef,
   navForwardStackRef,
-  pendingTouchRef,
   hasHighlightDraft,
   bookmarkPopoverOpen,
-  searchOpen,
   clearNativeSelection,
   setSearchOpen,
-  closeSearchBar,
-  closeHighlightDraft,
-  setBookmarkPopoverOpen,
   openBookmarkPopover,
   setPreferredColor,
   handleUndo,
@@ -145,7 +135,7 @@ export function usePdfReaderShortcuts({
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.defaultPrevented || event.repeat || blocked() ||
           shouldIgnoreGlobalShortcut(event, document.activeElement, composingRef.current)) return;
-      if ((hasHighlightDraft || bookmarkPopoverOpen) && event.key !== 'Escape') return;
+      if (hasHighlightDraft || bookmarkPopoverOpen) return;
       if (
         isGlobalChordShortcut(event, 'f', composingRef.current) &&
         !shouldIgnoreGlobalShortcut(event, document.activeElement, composingRef.current)
@@ -243,16 +233,6 @@ export function usePdfReaderShortcuts({
         if (option) {
           setPreferredColor(option.key);
         }
-      } else if (event.key === 'Escape') {
-        if (hasHighlightDraft) {
-          closeHighlightDraft();
-        } else if (bookmarkPopoverOpen) {
-          setBookmarkPopoverOpen(false);
-        } else if (searchOpen) {
-          closeSearchBar();
-        } else if (pendingTouchRef.current) {
-          clearNativeSelection();
-        }
       }
     };
 
@@ -268,8 +248,6 @@ export function usePdfReaderShortcuts({
     bookmarkPopoverOpen,
     changeScale,
     clearNativeSelection,
-    closeHighlightDraft,
-    closeSearchBar,
     composingRef,
     disableBookmarkAndUndo,
     handleNavBack,
@@ -280,13 +258,10 @@ export function usePdfReaderShortcuts({
     navBackStackRef,
     navForwardStackRef,
     openBookmarkPopover,
-    pendingTouchRef,
     redoStackRef,
     readOnly,
     scalePermilleRef,
     searchInputRef,
-    searchOpen,
-    setBookmarkPopoverOpen,
     setComposingState,
     setPreferredColor,
     setSearchOpen,

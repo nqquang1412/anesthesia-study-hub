@@ -1,5 +1,6 @@
 import { desktopHost, usePaneWidth, useViewportWidth } from '../../app/layout';
-import { requestLeave } from '../../app/ConfirmDialog';
+import { useBackLayer } from '../../app/backStack';
+import { requestLeave, useConfirm } from '../../app/ConfirmDialog';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ashApi,
@@ -412,18 +413,46 @@ export function WorkbenchView({
     setViewMode('setup');
     void loadSetupData();
   });
-  useEffect(() => {
-    if (viewMode === 'setup') return;
-    const back = (event: Event) => {
-      if (document.querySelector('dialog[open]:not(.is-docked)') || evidence.inlineClozeSeed) return;
-      event.preventDefault();
-      if (evidence.mobileSheetOpen) evidence.setMobileSheetOpen(false);
-      else if (evidence.selectedTerm) evidence.setSelectedTerm(null);
-      else if (viewMode === 'session' && navRailOpen) setNavRailOpen(false);
-      else if (!isStrictExam && !session.isSessionBusy) setup();
-    };
-    window.addEventListener('resource-back', back);
-    return () => window.removeEventListener('resource-back', back);
+  const confirmBack = useConfirm();
+  const [examNotice, setExamNotice] = useState(false);
+  useEffect(() => { setExamNotice(false); }, [contextKey, isStrictExam]);
+  useBackLayer(viewMode !== 'setup' || session.isCreatingSession, () => {
+    const missed = splitHostRef.current?.querySelector<HTMLDetailsElement>('.submitted-summary-details[open]');
+    if (missed) {
+      missed.open = false;
+      missed.querySelector('summary')?.focus();
+    } else if (isStrictExam) {
+      setExamNotice(true);
+    } else if (!session.isSessionBusy && !session.isCreatingSession) {
+      const current = session.currentSession;
+      const hasProgress = current && (current.answeredCount > 0 || current.currentItemOrdinal > 1 ||
+        session.selectedOptionOrdinal !== null ||
+        session.sessionState?.navItems.some(item => item.isSubmitted || item.hasDraft || item.isFlagged));
+      if (viewMode === 'session' && current?.mode === 'tutor' && current.status === 'inProgress' && hasProgress) {
+        void confirmBack({
+          title: 'Rời phiên Gia sư?',
+          message: 'Bạn có thể mở lại phiên từ Bàn học.',
+          accept: 'Về thiết lập',
+          cancel: 'Ở lại',
+        }).then(ok => {
+          if (ok && activeSessionIdRef.current === current.id &&
+              !unmountedRef.current && !isStrictExamRef.current) setup();
+        });
+      } else setup();
+    }
+    return 'handled';
+  });
+  useBackLayer(isStrictExam && examNotice, () => {
+    setExamNotice(false);
+    return 'handled';
+  });
+  useBackLayer(!hostDesktop && viewMode === 'session' && navRailOpen, () => {
+    setNavRailOpen(false);
+    return 'handled';
+  });
+  useBackLayer(!isStrictExam && !supportsSplit && !!evidence.selectedTerm && !evidence.mobileSheetOpen, () => {
+    evidence.setSelectedTerm(null);
+    return 'handled';
   });
 
   // Global IME-safe keyboard shortcuts
@@ -523,9 +552,16 @@ export function WorkbenchView({
 
   return (
     <div className="flex h-full min-h-0 flex-col">
+      {isStrictExam && examNotice && (
+        <div className="practice-notice" role="status">
+          <span>Bạn đang thi thử. Bài chưa nộp. Hãy dùng nút Nộp bài thi khi làm xong.</span>
+          <button type="button" className="secondary-btn min-h-12" onClick={() => setExamNotice(false)}>Đã hiểu</button>
+        </div>
+      )}
       {viewMode === 'session' && session.currentSession?.id.startsWith('practice:') && (
         <div className="practice-notice">
-          <span>{session.currentSession.id.startsWith('practice:cram:') ? 'Ôn cấp tốc · Không cập nhật FSRS' : 'Luyện nháp · Không đổi lịch ôn. Thoát ứng dụng sẽ mất phiên.'}</span>
+          <span>{isStrictExam ? 'Thi thử nháp · Thoát ứng dụng sẽ mất phiên.' :
+            session.currentSession.id.startsWith('practice:cram:') ? 'Ôn cấp tốc · Không cập nhật FSRS' : 'Luyện nháp · Không đổi lịch ôn. Thoát ứng dụng sẽ mất phiên.'}</span>
           <button type="button" className="secondary-btn" disabled={session.isSessionBusy}
             onClick={() => requestLeave(() => void handleFinishSession(true))}>
             {session.currentSession.status === 'submitted' ? 'Đóng kết quả' : 'Bỏ phiên nháp'}

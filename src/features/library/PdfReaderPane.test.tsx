@@ -759,6 +759,25 @@ describe('PdfReaderPane', () => {
     expect(container!.textContent).not.toContain('STALE PROPOFOL RESULT');
   });
 
+  it('V11a · Back trước 350 ms vẫn ghi trang vừa chuyển, rồi mới trở lại tủ sách', async () => {
+    vi.useFakeTimers();
+    await act(async () => root!.render(<LibraryView initialBookId={TEST_BOOK.id} />));
+    const input = container!.querySelector<HTMLInputElement>('[aria-label="Nhảy tới số trang hoặc nhãn trang in"]')!;
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(input, '7');
+      input.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    await act(async () => {
+      input.form!.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+    });
+    expect(mockedApi.librarySaveReadingPosition).not.toHaveBeenCalled();
+    await act(async () => {
+      expect(window.dispatchEvent(new Event('resource-back', { cancelable: true }))).toBe(false);
+    });
+    expect(mockedApi.librarySaveReadingPosition).toHaveBeenCalledWith(TEST_BOOK.id, 6, 0, 1000);
+    expect(container!.querySelector('[data-testid="library-bookshelf"]')).toBeTruthy();
+  });
+
   it('debounces_reading_position_save_350ms_and_resolves_printed_page_label', async () => {
     vi.useFakeTimers();
     mockedApi.libraryResolvePrintedPage.mockResolvedValueOnce(6);
@@ -1877,6 +1896,26 @@ describe('LibraryView resilience & mobile targets', () => {
     });
     expect(mockedApi.libraryUpdateHighlight).toHaveBeenCalledTimes(1);
     expect(container!.querySelector('textarea[aria-label="Ghi chú lề"]')).not.toBeNull();
+
+    // V11b · Back trên xác nhận phải giữ nguyên cả text và focus.
+    const back = () => act(async () => {
+      expect(window.dispatchEvent(new Event('resource-back', { cancelable: true }))).toBe(false);
+    });
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')!.set!.call(noteArea, 'Ghi chú dở');
+      noteArea.dispatchEvent(new Event('input', { bubbles: true }));
+      noteArea.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    });
+    expect(document.querySelector('.ash-confirm')).toBeNull();
+    await back();
+    expect(document.querySelector('.ash-confirm[open]')).toBeTruthy();
+    await back();
+    expect(document.activeElement).toBe(noteArea);
+    expect(noteArea.value).toBe('Ghi chú dở');
+    await back();
+    await act(async () => document.querySelector<HTMLButtonElement>('.ash-confirm .primary-btn')!.click());
+    expect(noteArea.isConnected).toBe(false);
+    expect(mockedApi.libraryUpdateHighlight).toHaveBeenCalledTimes(1);
   });
 
   it('opens_bookshelf_cover_gallery_with_progress_search_and_returns_cleanly_from_reader', async () => {
@@ -1952,6 +1991,20 @@ describe('LibraryView resilience & mobile targets', () => {
         'button[title="1. Phạm vi thực hành gây mê hiện đại với tiêu đề rất dài cần tooltip"]',
       ),
     ).not.toBeNull();
+
+    // V11a/c · Back giữ truy vấn và vị trí trên kệ, sau đó chỉ đóng menu sách.
+    const back = () => act(async () => {
+      expect(window.dispatchEvent(new Event('resource-back', { cancelable: true }))).toBe(false);
+    });
+    await back();
+    expect(container!.querySelector<HTMLInputElement>('[aria-label="Tìm sách trong tủ sách"]')?.value).toBe('butterworth');
+    const more = container!.querySelector<HTMLButtonElement>('[aria-haspopup="menu"]')!;
+    await act(async () => more.click());
+    expect(container!.querySelector('[role="menu"]')).toBeTruthy();
+    await back();
+    expect(container!.querySelector('[role="menu"]')).toBeNull();
+    expect(document.activeElement).toBe(more);
+    await act(async () => container!.querySelector<HTMLButtonElement>('button[aria-label^="Mở sách"]')!.click());
 
     // Clicking ← Tủ sách (2) returns to the cover bookshelf gallery
     const backBtn = container!.querySelector(

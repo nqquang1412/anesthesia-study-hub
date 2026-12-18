@@ -1,3 +1,5 @@
+import { useBackLayer } from '../../app/backStack';
+import { useDraftBack } from '../../app/ConfirmDialog';
 import { bookEditions } from '../../lib/bookEditions';
 import { BookOpen, FilePlus2, MoreHorizontal, Pencil, Plus, Search, Trash2, X } from 'lucide-react';
 import { type FormEvent, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
@@ -114,6 +116,19 @@ export function LibraryBookshelf({
   const [isDeletingBook, setIsDeletingBook] = useState<boolean>(false);
 
   const activeMenuBookId = openMenuBookId ?? confirmDeleteId;
+  useBackLayer(!!activeMenuBookId, () => {
+    if (!isDeletingBook) {
+      setOpenMenuBookId(null);
+      setConfirmDeleteId(null);
+      shelfRef.current?.querySelector<HTMLButtonElement>('[aria-haspopup="menu"][aria-expanded="true"]')?.focus();
+    }
+    return 'handled';
+  });
+  const editing = books.find(book => book.id === editingBookId);
+  useDraftBack(!!editing, !!editing && (
+    metaTitle !== editing.title || metaAuthors !== editing.authors ||
+    metaAliases !== editing.citationAliases.join(', ') || metaOffset !== String(editing.pageLabelOffset)
+  ), () => setEditingBookId(null), isSavingMeta);
   useEffect(() => {
     if (!activeMenuBookId) {
       return;
@@ -127,23 +142,7 @@ export function LibraryBookshelf({
       }
     };
     document.addEventListener('pointerdown', handleOutsidePointerDown);
-    const handleDocumentEscape = (event: KeyboardEvent) => {
-      if (
-        event.key === 'Escape' &&
-        !composingRef.current &&
-        !event.isComposing &&
-        event.keyCode !== 229
-      ) {
-        event.preventDefault();
-        setOpenMenuBookId(null);
-        setConfirmDeleteId(null);
-      }
-    };
-    document.addEventListener('keydown', handleDocumentEscape);
-    return () => {
-      document.removeEventListener('pointerdown', handleOutsidePointerDown);
-      document.removeEventListener('keydown', handleDocumentEscape);
-    };
+    return () => document.removeEventListener('pointerdown', handleOutsidePointerDown);
   }, [activeMenuBookId]);
 
   const totalPages = useMemo(
@@ -504,19 +503,6 @@ export function LibraryBookshelf({
                   className="book-cover-card"
                   data-recent={isRecentActive || undefined}
                   data-menu-open={isMenuOpen ? 'true' : undefined}
-                  onKeyDown={(e) => {
-                    if (
-                      e.key === 'Escape' &&
-                      isMenuOpen &&
-                      !composingRef.current &&
-                      !e.nativeEvent.isComposing &&
-                      e.keyCode !== 229
-                    ) {
-                      e.preventDefault();
-                      setOpenMenuBookId(null);
-                      setConfirmDeleteId(null);
-                    }
-                  }}
                 >
                   <button
                     type="button"

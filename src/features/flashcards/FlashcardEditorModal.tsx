@@ -14,6 +14,7 @@ import {
   type FlashcardImageRef,
   type FlashcardRecord,
 } from '../../lib/tauriApi';
+import { useDraftDismiss } from '../../app/ConfirmDialog';
 import { useModal } from '../../app/useModal';
 import { hasValidClozeMarkup, wrapSelectionAsCloze } from './cloze';
 import { ClozeContentText, safeBuildFlashcardMediaUrl } from './SwipeableClozeStack';
@@ -292,6 +293,14 @@ export function FlashcardEditorModal({
     }
   };
 
+  const dirty = deckId !== (editingCard?.deckId ?? defaultDeckId) ||
+    cardType !== (editingCard?.cardType ?? 'cloze') ||
+    front !== (editingCard?.front ?? '') || back !== (editingCard?.back ?? '') ||
+    clozeTemplate !== (editingCard?.clozeTemplate ?? editingCard?.front ?? '') ||
+    extraNote !== (editingCard?.extraNote ?? '') ||
+    JSON.stringify(imageRefs) !== JSON.stringify(editingCard?.imageRefs ?? []);
+  const dismiss = useDraftDismiss(dirty, onClose, isSaving || isAttachingImage);
+
   const handleDialogKeyDown = (e: ReactKeyboardEvent<HTMLDialogElement>) => {
     if (composingRef.current || e.nativeEvent.isComposing || e.keyCode === 229) {
       if (e.key === 'Escape') e.preventDefault();
@@ -299,7 +308,7 @@ export function FlashcardEditorModal({
     }
     if (e.key === 'Escape') {
       e.preventDefault();
-      onClose();
+      if (!e.repeat && !(e.target as Element).closest('input, textarea, select, [contenteditable]')) dismiss();
     }
   };
 
@@ -314,7 +323,7 @@ export function FlashcardEditorModal({
       onCancel={(e) => {
         e.preventDefault();
         if (!composingRef.current) {
-          onClose();
+          dismiss();
         }
       }}
       onMouseDown={(e) => {
@@ -322,7 +331,7 @@ export function FlashcardEditorModal({
       }}
       onClick={(e) => {
         if (pressedOutsideRef.current && e.target === dialogRef.current) {
-          onClose();
+          dismiss();
         }
         pressedOutsideRef.current = false;
       }}
@@ -342,7 +351,7 @@ export function FlashcardEditorModal({
 
         <button
           type="button"
-          onClick={onClose}
+          onClick={dismiss}
           aria-label="Đóng hộp thoại thẻ"
           className="icon-btn"
           data-initial-focus
@@ -627,7 +636,7 @@ export function FlashcardEditorModal({
         className="flex shrink-0 flex-wrap items-center justify-end gap-2 border-t px-4 py-3"
         style={{ borderColor: 'var(--border)' }}
       >
-        <button type="button" onClick={onClose} className="ghost-btn min-h-12 px-4 md:h-9 md:min-h-9">
+        <button type="button" onClick={dismiss} className="ghost-btn min-h-12 px-4 md:h-9 md:min-h-9">
           <span>Hủy</span>
         </button>
         <button

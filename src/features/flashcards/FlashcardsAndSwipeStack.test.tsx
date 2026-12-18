@@ -334,6 +334,33 @@ afterEach(async () => {
 });
 
 describe('FlashcardsView, FlashcardEditorModal, and SwipeableClozeStack', () => {
+  it('V11d · Back hủy xóa, trả focus và bảo vệ nháp editor qua hai lớp', async () => {
+    const back = () => act(async () => {
+      expect(window.dispatchEvent(new Event('resource-back', { cancelable: true }))).toBe(false);
+    });
+    await act(async () => root!.render(<FlashcardsView initialCardId="fc-cloze-1" />));
+    const remove = () => container!.querySelector<HTMLButtonElement>('[aria-label="Xóa thẻ fc-cloze-1"]')!;
+    await act(async () => remove().click());
+    await back();
+    expect(document.activeElement).toBe(remove());
+    expect(mockedApi.flashcardDeleteCard).not.toHaveBeenCalled();
+    const create = Array.from(container!.querySelectorAll('button')).find(b => b.textContent?.includes('Tạo thẻ mới'))!;
+    create.focus();
+    await act(async () => create.click());
+    const field = container!.querySelector<HTMLTextAreaElement>('[aria-label="Nội dung Cloze"]')!;
+    await act(async () => { field.focus(); setInputValue(field, 'Gõ dở'); });
+    await back();
+    expect(document.querySelector('.ash-confirm[open]')).toBeTruthy();
+    await back();
+    expect(field.value).toBe('Gõ dở');
+    expect(document.activeElement).toBe(field);
+    await back();
+    await act(async () => document.querySelector<HTMLButtonElement>('.ash-confirm .primary-btn')!.click());
+    expect(container!.querySelector('dialog[open]')).toBeNull();
+    expect(document.activeElement).toBe(create);
+    expect(mockedApi.flashcardCreateCard).not.toHaveBeenCalled();
+  });
+
   it('supports_deck_create_update_delete_and_prevents_deleting_default_deck', async () => {
     const newDeck: FlashcardDeckRecord = {
       id: 'deck-new',

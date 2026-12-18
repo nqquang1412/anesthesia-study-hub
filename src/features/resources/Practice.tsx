@@ -1,4 +1,5 @@
-import { useConfirm } from '../../app/ConfirmDialog';
+import { useBackLayer } from '../../app/backStack';
+import { useConfirm, requestLeave } from '../../app/ConfirmDialog';
 import { isSingleKeyShortcut } from '../../lib/keyboard';
 import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import {
@@ -161,10 +162,12 @@ const duration = (ms: number | null) =>
 export function Practice({
   initial,
   close,
+  onBack = close,
   open,
 }: {
   initial: Run;
   close: () => void;
+  onBack?: () => void;
   open: (id: string) => void;
 }) {
   const confirm = useConfirm();
@@ -299,20 +302,7 @@ export function Practice({
         if (latest.current.paused) resume?.();
       });
     };
-    const back = (e: Event) => {
-      e.preventDefault();
-      e.stopImmediatePropagation();
-      const source = document.querySelector<HTMLDetailsElement>('.rs-practice details[open]');
-      if (source) {
-        source.open = false;
-        source.querySelector('summary')?.focus();
-        return;
-      }
-      if (latest.current.status === 'done') close();
-      else leave(new CustomEvent('resource-leave', { detail: close, cancelable: true }));
-    };
     window.addEventListener('resource-leave', leave);
-    window.addEventListener('resource-back', back);
     window.addEventListener('blur', pause);
     document.addEventListener('visibilitychange', visibility);
     return () => {
@@ -320,9 +310,18 @@ export function Practice({
       window.removeEventListener('blur', pause);
       document.removeEventListener('visibilitychange', visibility);
       window.removeEventListener('resource-leave', leave);
-      window.removeEventListener('resource-back', back);
     };
   }, []);
+  useBackLayer(true, () => {
+    const source = document.querySelector<HTMLDetailsElement>('.rs-practice details[open]');
+    if (source) {
+      source.open = false;
+      source.querySelector('summary')?.focus();
+    } else if (latest.current.status === 'done') {
+      if (!pending.current) onBack();
+    } else requestLeave(onBack);
+    return 'handled';
+  });
   const steps = run.steps ?? [];
   const counts = (m: Mark) => steps.filter((s) => s.mark === m).length;
   return (

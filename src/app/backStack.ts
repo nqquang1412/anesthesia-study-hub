@@ -1,0 +1,123 @@
+import { useLayoutEffect, useRef } from 'react';
+import { isSingleKeyShortcut, shouldIgnoreGlobalShortcut } from '../lib/keyboard';
+
+type OnBack = () => 'handled' | 'pass';
+type Layer = { id: symbol; onBack: OnBack };
+const layers: Layer[] = [];
+let route: (() => boolean) | undefined;
+let compositionTarget: EventTarget | null = null;
+
+function isComposing() {
+  // WebView có thể gỡ ô nhập trước khi phát compositionend.
+  if (compositionTarget instanceof Element && !compositionTarget.isConnected) compositionTarget = null;
+  return compositionTarget !== null;
+}
+
+declare global {
+  interface Window {
+    __ashHandleBack?: () => boolean;
+  }
+}
+
+// Chụp thứ tự trước khi gọi. Hộp xác nhận vừa mở phải đợi lần Back kế tiếp.
+export function handleBack(): boolean {
+  if (isComposing()) return true;
+  for (const layer of layers.slice().reverse()) {
+    if (layers.includes(layer) && layer.onBack() === 'handled') return true;
+  }
+  return route?.() ?? false;
+}
+
+function resourceBack(event: Event) {
+  if (!event.defaultPrevented && handleBack()) event.preventDefault();
+}
+
+function composition(event: Event) {
+  if (event.type === 'compositionstart') compositionTarget = event.target;
+  else if (event.type === 'compositionend' || event.target === compositionTarget) compositionTarget = null;
+}
+
+function escape(event: KeyboardEvent) {
+  // Để thao tác kéo trên canvas nhận Esc ở pha capture của window trước.
+  if (event.currentTarget === window && event.target !== window) return;
+  if (event.defaultPrevented || event.repeat || event.shiftKey ||
+      !isSingleKeyShortcut(event, 'Escape', document.activeElement, isComposing()) ||
+      (event.target instanceof Element && shouldIgnoreGlobalShortcut(event, event.target, false))) return;
+  const dialog = event.target instanceof Element && event.target.closest('dialog[open]');
+  if (dialog && !dialog.hasAttribute('data-back-layer') && !dialog.matches('.is-docked')) return;
+  if (handleBack()) {
+    event.preventDefault();
+    // Chặn cả cancel mặc định của <dialog> và phím tắt cục bộ bên dưới.
+    event.stopImmediatePropagation();
+  }
+}
+
+let listening = false;
+function syncListeners() {
+  const needed = !!(layers.length || route);
+  if (listening === needed) return;
+  listening = needed;
+  if (needed) {
+    window.addEventListener('resource-back', resourceBack);
+    window.addEventListener('compositionstart', composition, true);
+    window.addEventListener('compositionend', composition, true);
+    window.addEventListener('focusout', composition, true);
+    document.addEventListener('keydown', escape, true);
+    window.addEventListener('keydown', escape);
+  } else {
+    window.removeEventListener('resource-back', resourceBack);
+    window.removeEventListener('compositionstart', composition, true);
+    window.removeEventListener('compositionend', composition, true);
+    window.removeEventListener('focusout', composition, true);
+    document.removeEventListener('keydown', escape, true);
+    window.removeEventListener('keydown', escape);
+    compositionTarget = null;
+  }
+}
+
+export function registerBackLayer(onBack: OnBack) {
+  const layer = { id: Symbol(), onBack };
+  layers.push(layer);
+  syncListeners();
+  return () => {
+    const index = layers.findIndex(item => item.id === layer.id);
+    if (index < 0) return;
+    layers.splice(index, 1);
+    syncListeners();
+  };
+}
+
+export function useBackLayer(active: boolean, onBack: OnBack) {
+  const latest = useRef(onBack);
+  useLayoutEffect(() => { latest.current = onBack; });
+  useLayoutEffect(() => {
+    if (!active) return;
+    const trigger = document.activeElement;
+    const remove = registerBackLayer(() => latest.current());
+    return () => {
+      remove();
+      // Đợi React gỡ phần tử đang focus, không giành focus của lớp mới.
+      queueMicrotask(() => {
+        if (document.activeElement === document.body && trigger instanceof HTMLElement &&
+            trigger.isConnected && !trigger.closest('[inert], [hidden], dialog:not([open])')) {
+          trigger.focus({ preventScroll: true });
+        }
+      });
+    };
+  }, [active]);
+}
+
+export function useBackNavigation(fallback: () => boolean) {
+  const latest = useRef(fallback);
+  useLayoutEffect(() => { latest.current = fallback; });
+  useLayoutEffect(() => {
+    route = () => latest.current();
+    window.__ashHandleBack = handleBack;
+    syncListeners();
+    return () => {
+      delete window.__ashHandleBack;
+      route = undefined;
+      syncListeners();
+    };
+  }, []);
+}

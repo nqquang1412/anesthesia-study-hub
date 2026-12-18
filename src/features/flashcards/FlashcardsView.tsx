@@ -1,3 +1,5 @@
+import { useBackLayer } from '../../app/backStack';
+import { useDraftBack } from '../../app/ConfirmDialog';
 import {
   BookOpen,
   Clock,
@@ -173,16 +175,10 @@ export function FlashcardsView({
   const linked = station(activeReviewItem?.card.sourceRef);
   const imageActive = mode === 'review' && isImage(activeReviewItem?.card.sourceRef);
   const mobileReview = !isDesktop && mode === 'review' && !!activeReviewItem && !linked && !isLoading;
-  useEffect(() => {
-    if (!mobileReview) return;
-    const back = (event: Event) => {
-      if (document.querySelector('dialog[open]')) return;
-      event.preventDefault();
-      if (!submittingRef.current) setMode('browse');
-    };
-    window.addEventListener('resource-back', back);
-    return () => window.removeEventListener('resource-back', back);
-  }, [mobileReview]);
+  useBackLayer(mobileReview, () => {
+    if (!submittingRef.current) setMode('browse');
+    return 'handled';
+  });
   useEffect(() => {
     onReviewFocus?.(mobileReview);
     return () => onReviewFocus?.(false);
@@ -191,6 +187,28 @@ export function FlashcardsView({
     () => decks.find((d) => d.id === selectedDeckId) ?? null,
     [decks, selectedDeckId],
   );
+
+  const originalDeck = deckFormMode === 'edit' ? selectedDeck : null;
+  useDraftBack(!!deckFormMode, deckNameInput !== (originalDeck?.name ?? '') ||
+    deckDescInput !== (originalDeck?.description ?? '') || deckColorInput !== (originalDeck?.colorToken ?? 'teal'),
+    () => setDeckFormMode(null), isSavingDeck);
+  const restoreDelete = useRef<string | null>(null);
+  const focusDelete = (id: string) => (node: HTMLButtonElement | null) => {
+    if (node && restoreDelete.current === id) {
+      restoreDelete.current = null;
+      node.focus({ preventScroll: true });
+    }
+  };
+  useBackLayer(!!confirmDeleteDeckId, () => {
+    restoreDelete.current = 'deck';
+    setConfirmDeleteDeckId(null);
+    return 'handled';
+  });
+  useBackLayer(!!confirmDeleteCardId, () => {
+    restoreDelete.current = confirmDeleteCardId;
+    setConfirmDeleteCardId(null);
+    return 'handled';
+  });
 
   const isModalOpen = isEditorOpen || deckFormMode !== null;
 
@@ -815,6 +833,7 @@ export function FlashcardsView({
                 <button
                   type="button"
                   onClick={() => setConfirmDeleteDeckId(selectedDeck.id)}
+                  ref={focusDelete('deck')}
                   aria-label="Xóa bộ thẻ đang chọn"
                   className="ghost-btn min-h-12 md:h-8 md:min-h-8"
                 >
@@ -1449,6 +1468,7 @@ export function FlashcardsView({
                       ) : (
                         <button
                           type="button"
+                          ref={focusDelete(card.id)}
                           aria-label={`Xóa thẻ ${card.id}`}
                           onClick={() => setConfirmDeleteCardId(card.id)}
                           className="ghost-btn min-h-12 text-xs md:h-8 md:min-h-8"

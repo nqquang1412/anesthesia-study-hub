@@ -1,5 +1,6 @@
 import { Highlighter, Plus, Trash2, X } from 'lucide-react';
-import type { MutableRefObject } from 'react';
+import { useDraftBack } from '../../app/ConfirmDialog';
+import { useImperativeHandle, useLayoutEffect, useRef, type MutableRefObject, type Ref } from 'react';
 import type { NormalizedRect } from '../../lib/tauriApi';
 import { HIGHLIGHT_COLOR_OPTIONS, type HighlightColorKey } from './PdfPageCanvas';
 
@@ -24,6 +25,7 @@ export interface PdfAnnotationSidebarProps {
   isComposing: boolean;
   onSetComposingState: (composing: boolean) => void;
   onCloseDraft: () => void;
+  dismissRef?: Ref<() => void>;
   onSelectColor: (colorKey: HighlightColorKey) => void;
   onNoteChange: (noteText: string) => void;
   onToggleTag: (tag: string) => void;
@@ -43,6 +45,7 @@ export function PdfAnnotationSidebar({
   isComposing,
   onSetComposingState,
   onCloseDraft,
+  dismissRef,
   onSelectColor,
   onNoteChange,
   onToggleTag,
@@ -52,6 +55,17 @@ export function PdfAnnotationSidebar({
   onCreateClozeFromDraft,
   onSaveHighlight,
 }: PdfAnnotationSidebarProps) {
+  const original = useRef(highlightDraft);
+  useLayoutEffect(() => {
+    original.current = highlightDraft;
+  }, [highlightDraft?.mode, highlightDraft?.highlightId, highlightDraft?.pageIndex, highlightDraft?.quotedText]);
+  const before = original.current;
+  const dirty = !!highlightDraft && !!before && (
+    highlightDraft.noteText !== before.noteText || highlightDraft.colorKey !== before.colorKey ||
+    JSON.stringify(highlightDraft.termTags) !== JSON.stringify(before.termTags) || !!customTagInput
+  );
+  const dismiss = useDraftBack(!!highlightDraft, dirty, onCloseDraft, isSavingHighlight);
+  useImperativeHandle(dismissRef, () => dismiss, [dismiss]);
   if (!highlightDraft) {
     return null;
   }
@@ -77,7 +91,7 @@ export function PdfAnnotationSidebar({
         </div>
         <button
           type="button"
-          onClick={onCloseDraft}
+          onClick={dismiss}
           aria-label="Đóng khung ghi chú highlight"
           className="inline-flex min-h-12 min-w-12 items-center justify-center rounded-md md:min-h-7 md:min-w-7"
           style={{ color: 'var(--text-muted)' }}
@@ -133,20 +147,6 @@ export function PdfAnnotationSidebar({
         onChange={(e) => onNoteChange(e.target.value)}
         onCompositionStart={() => onSetComposingState(true)}
         onCompositionEnd={() => onSetComposingState(false)}
-        onKeyDown={(e) => {
-          if (
-            composingRef.current ||
-            isComposing ||
-            e.nativeEvent.isComposing ||
-            e.keyCode === 229
-          ) {
-            return;
-          }
-          if (e.key === 'Escape') {
-            e.preventDefault();
-            onCloseDraft();
-          }
-        }}
         placeholder="Ghi chú lề lâm sàng (tiếng Việt Telex/VNI an toàn)..."
         aria-label="Ghi chú lề"
         className="w-full rounded-lg border p-2.5 text-xs outline-none"
@@ -220,9 +220,7 @@ export function PdfAnnotationSidebar({
               if (e.key === 'Enter') {
                 e.preventDefault();
                 onAddCustomTag();
-              } else if (e.key === 'Escape') {
-                e.preventDefault();
-                onCloseDraft();
+
               }
             }}
             placeholder="Thêm thẻ thuật ngữ (ví dụ: Đường thở khó)..."
@@ -276,7 +274,7 @@ export function PdfAnnotationSidebar({
           )}
           <button
             type="button"
-            onClick={onCloseDraft}
+            onClick={dismiss}
             className="ghost-btn md:h-9"
           >
             Hủy

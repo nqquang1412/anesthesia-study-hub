@@ -53,13 +53,29 @@ beforeEach(async () => {
       rows: ids.map(id => ({ id, title: id, topic: 'A', reasons: [] })) };
   });
   await act(async () => root.render(<Studio resume={vi.fn()} />));
-  host.querySelector('dialog')!.showModal = vi.fn();
+  host.querySelector<HTMLButtonElement>('.studio-trigger')!.focus();
   await click('Điểm yếu');
 });
 
 afterEach(async () => {
   await act(async () => root.unmount());
   host.remove();
+});
+
+it('V10 · Back gỡ kế hoạch trước sheet Điểm yếu và trả focus', async () => {
+  const dialog = host.querySelector('dialog')!;
+  const back = () => act(async () => {
+    expect(window.dispatchEvent(new Event('resource-back', { cancelable: true }))).toBe(false);
+  });
+  await click('Chọn cả trang');
+  await click('Ôn cấp tốc');
+  expect(dialog.open).toBe(true);
+  await back();
+  expect(dialog.open).toBe(true);
+  expect(host.querySelector('.studio-list')).toBeTruthy();
+  await back();
+  expect(dialog.open).toBe(false);
+  expect(document.activeElement).toBe(host.querySelector('.studio-trigger'));
 });
 
 it('chọn trang loại trùng, giữ mục ngoài trang và chỉ gửi mỗi ID một lần', async () => {

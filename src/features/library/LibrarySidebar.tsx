@@ -1,3 +1,5 @@
+import { useBackLayer } from '../../app/backStack';
+import { useDraftBack } from '../../app/ConfirmDialog';
 import {
   ArrowLeft,
   Bookmark,
@@ -165,6 +167,26 @@ export function LibrarySidebar({
   const [tocFilter, setTocFilter] = useState<string>('');
   const [bookshelfExpanded, setBookshelfExpanded] = useState<boolean>(false);
   const [bookMenuOpen, setBookMenuOpen] = useState<boolean>(false);
+  const bookMenuTrigger = useRef<HTMLButtonElement>(null);
+  useBackLayer(bookshelfExpanded, () => {
+    setBookshelfExpanded(false);
+    return 'handled';
+  });
+  useBackLayer(bookMenuOpen || !!confirmDeleteId, () => {
+    if (!isDeletingBook) {
+      setBookMenuOpen(false);
+      setConfirmDeleteId(null);
+      bookMenuTrigger.current?.focus({ preventScroll: true });
+    }
+    return 'handled';
+  });
+  useDraftBack(editingMeta, !!selectedBook && (
+    metaTitle !== selectedBook.title || metaAuthors !== selectedBook.authors ||
+    metaAliases !== selectedBook.citationAliases.join(', ') || metaOffset !== String(selectedBook.pageLabelOffset)
+  ), () => setEditingMeta(false), isSavingMeta);
+  useDraftBack(!!editingBookmarkId,
+    editingBookmarkLabel !== bookmarks.find(item => item.id === editingBookmarkId)?.label,
+    () => setEditingBookmarkId(null));
 
   useEffect(() => {
     if (books.length <= 1) {
@@ -614,20 +636,6 @@ export function LibrarySidebar({
         return (
         <div
           data-library-book-card={selectedBook.id}
-          onKeyDown={(e) => {
-            if (
-              e.key === 'Escape' &&
-              bookMenuExpanded &&
-              !composingRef.current &&
-              !isComposing &&
-              !e.nativeEvent.isComposing &&
-              e.keyCode !== 229
-            ) {
-              e.preventDefault();
-              setBookMenuOpen(false);
-              setConfirmDeleteId(null);
-            }
-          }}
           className="flex flex-col gap-1.5 rounded-xl border p-2"
           style={{
             backgroundColor: 'var(--bg-recessed)',
@@ -669,6 +677,7 @@ export function LibrarySidebar({
 
               <button
                 type="button"
+                ref={bookMenuTrigger}
                 data-testid="sidebar-book-more-btn"
                 aria-label="Tùy chọn sách"
                 aria-haspopup="menu"

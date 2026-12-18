@@ -26,6 +26,7 @@ export type SurfaceMode = 'hybrid' | 'uniform';
 export interface AppShellProps {
   activeSection: AppSection;
   onSelectSection: (s: AppSection) => void;
+  onOpenTopbarSettings?: (trigger: HTMLButtonElement) => void;
   theme: 'dark' | 'light';
   surfaceMode?: SurfaceMode;
   syncPanelOpen?: boolean;
@@ -127,6 +128,7 @@ function SyncStatusPill() {
 export function AppShell({
   activeSection,
   onSelectSection,
+  onOpenTopbarSettings,
   theme,
   surfaceMode = 'hybrid',
   syncPanelOpen = false,
@@ -413,7 +415,9 @@ export function AppShell({
             <button
               type="button"
               disabled={commandPaletteLocked}
-              onClick={() => onSelectSection('settings')}
+              onClick={event => onOpenTopbarSettings
+                ? onOpenTopbarSettings(event.currentTarget)
+                : onSelectSection('settings')}
               className="inline-flex min-h-12 min-w-12 items-center justify-center rounded-lg border disabled:cursor-not-allowed disabled:opacity-40"
               style={{
                 backgroundColor:

@@ -1,4 +1,5 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useBackNavigation } from './app/backStack';
+import { Activity, useCallback, useEffect, useRef, useState } from 'react';
 import { requestLeave } from './app/ConfirmDialog';
 import { AppShell, PRIMARY_NAV_ITEMS, type AppSection } from './app/AppShell';
 import { AndroidGoalContext, useUiPrefs } from './lib/uiPrefs';
@@ -54,6 +55,9 @@ export function App() {
   );
   const [storeLockError, setStoreLockError] = useState<string | null>(null);
   const [activeSection, setActiveSection] = useState<AppSection>('dashboard');
+  const settingsTrigger = useRef<HTMLButtonElement | null>(null);
+  const [settingsFrom, setSettingsFrom] = useState<AppSection | null>(null);
+  const [practicingOsce, setPracticingOsce] = useState(false);
   const [settingsTab, setSettingsTab] = useState<SettingsTab>('general');
   const [settingsTabSeq, setSettingsTabSeq] = useState(0);
   const activeSectionRef = useRef<AppSection>(activeSection);
@@ -203,6 +207,7 @@ export function App() {
     }
     setStation(undefined);
     setResourceReturnContext(null);
+    setSettingsFrom(null);
     setActiveSection(nextSection);
     if (nextSection === 'settings') {
       setSettingsTab(tab);
@@ -729,6 +734,7 @@ export function App() {
         return;
       }
       setStoreLockError(null);
+      setSettingsFrom(null);
       setActiveBook(null);
       setInitialBookId(null);
       setJumpTarget(null);
@@ -760,6 +766,37 @@ export function App() {
     setSettingsTab('sync');
     setActiveSection('settings');
   }, []);
+
+  // Cài đặt từ thanh tiêu đề tạm ẩn màn trước. Activity giữ state của phiên
+  // nhưng tháo các effect (phím tắt, lớp Back) cho đến khi người học trở lại.
+  const previous = activeSection === 'settings' ? settingsFrom : null;
+  const studySection = previous ?? activeSection;
+  useEffect(() => {
+    if (activeSection !== 'settings' || storeLockError) {
+      setSettingsFrom(null);
+      settingsTrigger.current = null;
+    }
+  }, [activeSection, storeLockError]);
+  useBackNavigation(() => {
+    if (examCheck !== 'ready' || storeLockError || isExamFocused) return true;
+    if (activeSection === 'dashboard') return false;
+    if (previous) {
+      requestLeave(() => {
+        const trigger = settingsTrigger.current;
+        setActiveSection(previous);
+        requestAnimationFrame(() => {
+          if (activeSectionRef.current === previous && trigger?.isConnected &&
+              !trigger.closest('[inert], [hidden]') && document.activeElement === document.body) {
+            trigger.focus({ preventScroll: true });
+          }
+        });
+        setSettingsFrom(null);
+      });
+    } else {
+      handleSelectSection('dashboard');
+    }
+    return true;
+  });
 
   if (examCheck === 'checking') return <main role="status">Đang kiểm tra phiên thi…</main>;
   if (examCheck === 'failed') return (
@@ -801,12 +838,29 @@ export function App() {
   const effectiveHideMobileChrome =
     (activeSection === 'library' && hideMobileChrome) ||
     (activeSection === 'flashcards' && reviewFocus) ||
+    (activeSection === 'resources' && practicingOsce) ||
     (activeSection === 'workbench' && (sessionActive || isExamFocused));
 
   return (
     <AppShell
       activeSection={activeSection}
       onSelectSection={handleSelectSection}
+      onOpenTopbarSettings={trigger => requestLeave(() => {
+        if (isExamFocusedRef.current || activeSection === 'settings') return;
+        if (activeSection === 'workbench') {
+          const { context, previewChecked } = activeWorkbenchContextRef.current;
+          // Các effect mở phiên sẽ chạy lại khi Activity hiện ra.
+          setInitialSessionId(context?.kind === 'session' ? context.sessionId : null);
+          setInitialSessionOrdinal(context?.kind === 'session' ? context.itemOrdinal : null);
+          setSelectedQuestionId(context?.kind === 'preview' ? context.questionId : null);
+          setPreviewInitialChecked(context?.kind === 'preview' && previewChecked);
+        }
+        settingsTrigger.current = trigger;
+        setSettingsFrom(activeSection);
+        setSettingsTab('general');
+        setSettingsTabSeq(seq => seq + 1);
+        setActiveSection('settings');
+      })}
       theme={theme}
       surfaceMode={surfaceMode}
       syncPanelOpen={activeSection === 'settings' && settingsTab === 'sync'}
@@ -826,66 +880,69 @@ export function App() {
       breadcrumbTitle={breadcrumbTitle}
       breadcrumbSub={breadcrumbSub}
     >
-      {activeSection === 'resources' && !isExamFocused && (
-        <Resources
-          initial={station}
-          openBook={handleJumpToLibrary}
-          exit={() => handleSelectSection('dashboard')}
-          returnContextLabel={resourceReturnContext?.label ?? null}
-          onReturnToContext={resourceReturnContext ? handleReturnFromResources : undefined}
-        />
-      )}
-      {activeSection === 'workbench' && (
-        <WorkbenchView
-          selectedQuestionId={selectedQuestionId}
-          initialPreviewChecked={previewInitialChecked}
-          onSelectQuestionId={(id) => {
-            setSelectedQuestionId(id);
-            setPreviewInitialChecked(false);
-          }}
-          initialSessionId={initialSessionId}
-          initialSessionOrdinal={initialSessionOrdinal}
-          initialSessionSeq={initialSessionSeq}
-          initialLaunchPreset={launchPreset}
-          onJumpToLibrary={handleJumpToLibraryFromWorkbench}
-          onOpenFlashcard={handleOpenFlashcardFromPalette}
-          onOpenLibrary={() => handleSelectSection('library')}
-          onOpenSettings={handleOpenContentSettings}
-          activeLibraryBookId={activeBook?.id ?? null}
-          onSessionModeChange={setSessionActive}
-          onFocusedModeChange={setIsExamFocused}
-          onSplitViewChange={setWorkbenchSplitOpen}
-          onReturnContextChange={handleWorkbenchReturnContextChange}
-        />
-      )}
+      <Activity mode={previous ? 'hidden' : 'visible'}>
+        {studySection === 'resources' && !isExamFocused && (
+          <Resources
+            initial={station}
+            onPracticeChange={setPracticingOsce}
+            openBook={handleJumpToLibrary}
+            exit={() => handleSelectSection('dashboard')}
+            returnContextLabel={resourceReturnContext?.label ?? null}
+            onReturnToContext={resourceReturnContext ? handleReturnFromResources : undefined}
+          />
+        )}
+        {studySection === 'workbench' && (
+          <WorkbenchView
+            selectedQuestionId={selectedQuestionId}
+            initialPreviewChecked={previewInitialChecked}
+            onSelectQuestionId={(id) => {
+              setSelectedQuestionId(id);
+              setPreviewInitialChecked(false);
+            }}
+            initialSessionId={initialSessionId}
+            initialSessionOrdinal={initialSessionOrdinal}
+            initialSessionSeq={initialSessionSeq}
+            initialLaunchPreset={launchPreset}
+            onJumpToLibrary={handleJumpToLibraryFromWorkbench}
+            onOpenFlashcard={handleOpenFlashcardFromPalette}
+            onOpenLibrary={() => handleSelectSection('library')}
+            onOpenSettings={handleOpenContentSettings}
+            activeLibraryBookId={activeBook?.id ?? null}
+            onSessionModeChange={setSessionActive}
+            onFocusedModeChange={setIsExamFocused}
+            onSplitViewChange={setWorkbenchSplitOpen}
+            onReturnContextChange={handleWorkbenchReturnContextChange}
+          />
+        )}
 
-      {activeSection === 'library' && (
-        <LibraryView
-          key={libraryMountKey}
-          initialBookId={initialBookId}
-          jumpTarget={jumpTarget}
-          returnToQuestion={libraryReturnContext}
-          onReturnToQuestion={handleReturnToQuestionFromLibrary}
-          onDismissReturnToQuestion={() => setLibraryReturnContext(null)}
-          onActiveBookChange={setActiveBook}
-          hideMobileChrome={hideMobileChrome}
-          onToggleMobileChrome={() => setHideMobileChrome((prev) => !prev)}
-          onSetMobileChromeHidden={setHideMobileChrome}
-        />
-      )}
+        {studySection === 'library' && (
+          <LibraryView
+            key={libraryMountKey}
+            initialBookId={initialBookId}
+            jumpTarget={jumpTarget}
+            returnToQuestion={libraryReturnContext}
+            onReturnToQuestion={handleReturnToQuestionFromLibrary}
+            onDismissReturnToQuestion={() => setLibraryReturnContext(null)}
+            onActiveBookChange={setActiveBook}
+            hideMobileChrome={hideMobileChrome}
+            onToggleMobileChrome={() => setHideMobileChrome((prev) => !prev)}
+            onSetMobileChromeHidden={setHideMobileChrome}
+          />
+        )}
 
-      {activeSection === 'flashcards' && (
-        <FlashcardsView
-          onOpenStation={(id) => {
-            handleSelectSection('resources');
-            setStation({ id, seq: ++resourceSeqRef.current });
-          }}
-          onReviewFocus={setReviewFocus}
-          initialCardId={selectedFlashcardId}
-          onJumpToQuestion={handleOpenQuestionFromPalette}
-          onJumpToLibrary={handleJumpToLibrary}
-        />
-      )}
+        {studySection === 'flashcards' && (
+          <FlashcardsView
+            onOpenStation={(id) => {
+              handleSelectSection('resources');
+              setStation({ id, seq: ++resourceSeqRef.current });
+            }}
+            onReviewFocus={setReviewFocus}
+            initialCardId={selectedFlashcardId}
+            onJumpToQuestion={handleOpenQuestionFromPalette}
+            onJumpToLibrary={handleJumpToLibrary}
+          />
+        )}
+      </Activity>
 
       {activeSection === 'settings' && (
         <SettingsView

@@ -1,5 +1,5 @@
 import { requestLeave, useConfirm } from '../../app/ConfirmDialog';
-import { shouldIgnoreGlobalShortcut } from '../../lib/keyboard';
+import { useBackLayer } from '../../app/backStack';
 import { Check, Layers, X } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
@@ -268,34 +268,14 @@ export function InlineClozeDrawer({
         if (resume !== onClose) resume?.();
       });
     };
-    const back = (event: Event) => {
-      const blockedByOuterModal = Array.from(
-        document.querySelectorAll('dialog[open]:not(.is-docked), .evidence-sheet.is-open'),
-      ).some((layer) => !layer.contains(containerRef.current));
-      if (blockedByOuterModal) return;
-      event.preventDefault();
-      event.stopImmediatePropagation();
-      requestLeave(onClose);
-    };
-    const escape = (event: KeyboardEvent) => {
-      if (
-        event.key === 'Escape' &&
-        !event.defaultPrevented &&
-        !event.repeat &&
-        !shouldIgnoreGlobalShortcut(event, document.activeElement, composingRef.current)
-      ) {
-        back(event);
-      }
-    };
     window.addEventListener('resource-leave', leave);
-    window.addEventListener('resource-back', back);
-    window.addEventListener('keydown', escape);
-    return () => {
-      window.removeEventListener('resource-leave', leave);
-      window.removeEventListener('resource-back', back);
-      window.removeEventListener('keydown', escape);
-    };
+    return () => window.removeEventListener('resource-leave', leave);
   }, [confirm, dirty, isSaving, onClose, seed]);
+
+  useBackLayer(true, () => {
+    requestLeave(onClose);
+    return 'handled';
+  });
 
   const handleSelectSourcePreset = (preset: InlineCardSourcePreset) => {
     setActivePresetId(preset.id);

@@ -92,6 +92,31 @@ async function mount(initial?: string) {
   await flushList();
 }
 
+it('Back đóng nguồn trước, giữ nháp ghi chú khi hủy và chỉ rời chi tiết sau xác nhận', async () => {
+  await mount();
+  const back = () => act(async () => {
+    expect(window.dispatchEvent(new Event('resource-back', { cancelable: true }))).toBe(false);
+  });
+  await click(entries()[0]);
+  type(note()!, 'Nháp QA');
+  const trigger = button('Xem nguồn');
+  trigger.focus();
+  await click(trigger);
+  await back();
+  expect(host.querySelector('.rs-sources')).toBeNull();
+  expect(document.activeElement).toBe(trigger);
+  expect(note()?.value).toBe('Nháp QA');
+  await back();
+  expect(document.querySelector('.ash-confirm[open]')).toBeTruthy();
+  await back();
+  expect(note()?.value).toBe('Nháp QA');
+  await back();
+  await click(document.querySelector<HTMLButtonElement>('.ash-confirm .primary-btn')!);
+  expect(note()).toBeNull();
+  await click(entries()[0]);
+  expect(note()?.value).toBe('Gốc A n1');
+});
+
 it('ẩn hàng cũ ngay khi gõ và bỏ danh sách về trễ, kể cả trước khi hết debounce', async () => {
   const first = deferred<Catalog>();
   list = ({ query }) => query === 'cũ' ? first.promise : catalog(query || 'A');

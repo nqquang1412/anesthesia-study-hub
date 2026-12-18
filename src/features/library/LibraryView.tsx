@@ -1,3 +1,4 @@
+import { useBackLayer } from '../../app/backStack';
 import { requestLeave } from '../../app/ConfirmDialog';
 import { desktopHost, usePaneWidth, useViewportWidth } from '../../app/layout';
 import { useModal } from '../../app/useModal';
@@ -536,6 +537,11 @@ export function LibraryView({
     setViewMode('shelf');
     onSetMobileChromeHidden?.(false);
   };
+
+  useBackLayer(viewMode === 'reader', () => {
+    requestLeave(handleReturnToShelf);
+    return 'handled';
+  });
 
   const libraryHost = useRef<HTMLDivElement>(null);
   const windowWidth = useViewportWidth();

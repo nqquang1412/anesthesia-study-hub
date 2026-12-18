@@ -535,6 +535,37 @@ describe('Kiểm tra trước khi nộp', () => {
     return state;
   };
 
+  const back = () => act(async () => {
+    expect(window.dispatchEvent(new Event('resource-back', { cancelable: true }))).toBe(false);
+  });
+
+  it('Back hủy hộp nộp trước, sau đó báo đang thi và giữ Strict Exam Isolation', async () => {
+    await exam('back-exam');
+    await press('Nộp bài thi');
+    await back();
+    expect(document.querySelector('.ash-confirm')).toBeNull();
+    expect(container!.textContent).not.toContain('Bài chưa nộp');
+    await back();
+    expect(container!.textContent).toContain('Bài chưa nộp');
+    expect(container!.textContent).not.toMatch(/FSRS|Đáp án đúng|Lịch ôn/);
+    expect(container!.querySelector('.option-btn')).toBeTruthy();
+    expect(mockedApi.studyFinishOrAbandonSession).not.toHaveBeenCalled();
+  });
+
+  it('Back hỏi trước khi rời Gia sư đang làm, ở lại giữ nguyên phiên', async () => {
+    const state = makeTutorState(true);
+    mockedApi.studyGetSessionState.mockResolvedValue(state);
+    await act(async () => root!.render(<WorkbenchView initialSessionId={state.session.id} />));
+    await back();
+    expect(document.querySelector('.ash-confirm')?.textContent).toContain('Rời phiên Gia sư?');
+    await back();
+    expect(container!.querySelector('.option-btn')).toBeTruthy();
+    await back();
+    await press('Về thiết lập');
+    expect(button('Duyệt nhanh QBank')).toBeTruthy();
+    expect(mockedApi.studyFinishOrAbandonSession).not.toHaveBeenCalled();
+  });
+
   it('0/20, Esc, Tab, 20/20 kèm cờ, bước đã chốt và chỉ nộp một lần', async () => {
     const state = await exam('wave-empty');
     await press('Nộp bài thi');
@@ -3512,14 +3543,22 @@ describe('WorkbenchView', () => {
     const drawer = sheet.querySelector('.inline-cloze-drawer') as HTMLElement;
     expect(drawer).not.toBeNull();
 
-    // Open search inside reader too, then test Android Back (`cancel`) order:
-    // InlineClozeDrawer closes FIRST while sheet & search remain open!
+    // Back hệ thống luôn gỡ lớp vừa mở trước, kể cả trong sheet bằng chứng.
     const searchToggle = sheet.querySelector('[data-testid="pdf-search-toggle"]') as HTMLButtonElement;
     await act(async () => {
       searchToggle.click();
     });
     expect(sheet.querySelector('[data-testid="pdf-search-input"]')).not.toBeNull();
+    await act(async () => {
+      expect(window.dispatchEvent(new Event('resource-back', { cancelable: true }))).toBe(false);
+    });
+    expect(sheet.querySelector('[data-testid="pdf-search-input"]')).toBeNull();
+    expect(sheet.querySelector('.inline-cloze-drawer')).toBe(drawer);
+    expect(sheet.open).toBe(true);
 
+    // Kiểm riêng đường cancel gốc của dialog, vẫn ưu tiên khung Cloze.
+    await act(async () => searchToggle.click());
+    expect(sheet.querySelector('[data-testid="pdf-search-input"]')).not.toBeNull();
     await act(async () => {
       sheet.dispatchEvent(new Event('cancel', { cancelable: true }));
     });
@@ -4527,5 +4566,8 @@ describe('WorkbenchView', () => {
       jumpBtn.click();
     });
     expect(summary.querySelector<HTMLDetailsElement>('[data-testid="submitted-missed-drawer"]')!.open).toBe(true);
+    await act(async () => { window.dispatchEvent(new Event('resource-back', { cancelable: true })); });
+    expect(drawer.open).toBe(false);
+    expect(document.activeElement).toBe(drawer.querySelector('summary'));
   });
 });

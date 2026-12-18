@@ -1,3 +1,4 @@
+import { registerBackLayer } from './backStack';
 import { useLayoutEffect, useRef } from 'react';
 
 // showModal khóa nền. Khép vòng Tab tại hai biên để focus không đi ra chrome WebView.
@@ -6,6 +7,17 @@ export function openModal(dialog: HTMLDialogElement, initial?: HTMLElement | nul
   if (dialog.showModal) dialog.showModal();
   else dialog.open = true;
   (initial ?? dialog.querySelector<HTMLElement>('[data-initial-focus]'))?.focus();
+
+  const close = () => {
+    if (dialog.close) dialog.close();
+    else dialog.open = false;
+  };
+  dialog.setAttribute('data-back-layer', '');
+  const unregister = registerBackLayer(() => {
+    if (!dialog.isConnected || !dialog.open) return 'pass';
+    if (dialog.dispatchEvent(new Event('cancel', { cancelable: true }))) close();
+    return 'handled';
+  });
 
   const keepTabInside = (e: KeyboardEvent) => {
     if (e.key !== 'Tab' || e.defaultPrevented || e.isComposing || e.keyCode === 229) return;
@@ -24,9 +36,10 @@ export function openModal(dialog: HTMLDialogElement, initial?: HTMLElement | nul
   };
   dialog.addEventListener('keydown', keepTabInside);
   return () => {
+    unregister();
+    dialog.removeAttribute('data-back-layer');
     dialog.removeEventListener('keydown', keepTabInside);
-    if (dialog.close) dialog.close();
-    else dialog.open = false;
+    close();
     if (trigger instanceof HTMLElement && trigger.isConnected &&
         (document.activeElement === document.body || dialog.contains(document.activeElement))) {
       trigger.focus();

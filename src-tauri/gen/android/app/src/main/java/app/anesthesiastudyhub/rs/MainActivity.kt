@@ -46,24 +46,13 @@ class MainActivity : TauriActivity() {
     }
     onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
       override fun handleOnBackPressed() {
-        // Let the same dialog cancel handler serve Android Back and Escape.
-        webView.evaluateJavascript(
-          """(() => {
-            // Hộp xác nhận nằm ở body. Bên trong sheet PDF có thể có trình sửa ảnh.
-            let dialog = document.querySelector('dialog.ash-confirm[open]') ||
-              document.activeElement?.closest('dialog[open]') ||
-              document.querySelector('dialog[open]');
-            while (dialog?.querySelector('dialog[open]')) {
-              dialog = dialog.querySelector('dialog[open]');
-            }
-            if (!dialog) return !window.dispatchEvent(new Event('resource-back', {cancelable: true}));
-            if (dialog.dispatchEvent(new Event('cancel', {cancelable: true}))) {
-              dialog.close();
-            }
-            return true;
-          })()"""
-        ) { handled ->
-          if (handled != "true" && !isFinishing && !isDestroyed) {
+        // Back đầu tiên chỉ ẩn IME, kể cả khi WebView chưa nhận insets mới.
+        if (ViewCompat.getRootWindowInsets(webView)?.isVisible(WindowInsetsCompat.Type.ime()) == true) {
+          WindowCompat.getInsetsController(window, webView).hide(WindowInsetsCompat.Type.ime())
+          return
+        }
+        webView.evaluateJavascript("window.__ashHandleBack?.()") { handled ->
+          if (handled == "false" && !isFinishing && !isDestroyed) {
             isEnabled = false
             try {
               onBackPressedDispatcher.onBackPressed()
