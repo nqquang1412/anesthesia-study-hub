@@ -29,7 +29,7 @@ export function prepare(build) {
   return work;
 }
 
-export function lastReview(work) {
+export function lastReview(work, kind = null, question = null) {
   need(path.dirname(path.resolve(work)) === path.resolve(qa) && /^rm00-[0-9a-f-]{36}$/.test(path.basename(work)),
     'DB phải thuộc bản sao riêng của lượt QA');
   plain(work);
@@ -43,13 +43,18 @@ export function lastReview(work) {
   try {
     con.exec('PRAGMA query_only = ON');
     need(con.prepare('PRAGMA user_version').get().user_version === 1, 'Sai Schema v1');
-    const row = con.prepare(`SELECT l.rowid AS seq, q.external_id AS question, c.card_kind AS kind,
+    const row = con.prepare(`SELECT l.rowid AS seq, prior.rowid AS supersedes,
+      q.external_id AS question, c.card_kind AS kind,
       l.rating, l.rating_source AS source, l.state_before AS prior, l.state_after AS state,
       l.scheduled_days AS days, c.scheduled_days AS cardDays, c.due_epoch_ms AS due,
       l.review_epoch_ms AS reviewed, l.due_epoch_ms_after AS logDue,
       (l.due_epoch_ms_after-l.review_epoch_ms)/60000.0 AS minutes
       FROM srs_review_logs l JOIN srs_cards c ON c.card_id=l.card_id
-      LEFT JOIN questions q ON q.id=c.question_id ORDER BY l.rowid DESC LIMIT 1`).get();
+      LEFT JOIN questions q ON q.id=c.question_id
+      LEFT JOIN srs_review_logs prior ON prior.id=l.supersedes_log_id
+      WHERE (? IS NULL OR c.card_kind=?) AND (? IS NULL OR q.external_id=?)
+        AND NOT EXISTS (SELECT 1 FROM srs_review_logs newer WHERE newer.supersedes_log_id=l.id)
+      ORDER BY l.rowid DESC LIMIT 1`).get(kind, kind, question, question);
     return need(row, 'Không có review log');
   } finally { con.close(); }
 }
@@ -221,65 +226,142 @@ async function pointer(p, c) {
   return false;
 }
 
-export function matches(label, row) {
-  const m = label.match(/(\d+)\s*(phút|giờ|ngày|tháng|năm)/);
-  need(m, 'Không đọc được đơn vị FSRS');
-  const unit = { phút: 1, giờ: 60, ngày: 1440, tháng: 43200, năm: 525600 }[m[2]];
-  return Math.round(row.minutes / unit) === Number(m[1]) && row.due === row.logDue && row.days === row.cardDays;
+const ratings = ['Lại', 'Khó', 'Tốt', 'Dễ'];
+const minutesPerUnit = { phút: 1, giờ: 60, ngày: 1440, tháng: 30 * 1440, năm: 365 * 1440 };
+
+export function matches(label, row, tolerance = 0) {
+  const m = label.match(/(?:^|\s)(\d+)\s*(phút|giờ|ngày|tháng|năm)$/);
+  need(m, 'Thiếu khoảng ôn hoặc không đọc được đơn vị FSRS');
+  const rounded = Math.round(row.minutes / minutesPerUnit[m[2]]);
+  return Math.abs(rounded - Number(m[1])) <= tolerance &&
+    row.due === row.logDue && row.days === row.cardDays;
 }
 
-const dock = '[role=group][aria-label="Đánh giá FSRS-5 sau câu hỏi"]';
-async function labels(p, fc = false) {
-  const list = await p.locator(fc ? 'main button' : dock + ' button').allInnerTexts();
-  const bar = list.map(x => x.replace(/\s+/g, ' ').trim()).filter(x => /^[1-4]?\s*(Lại|Khó|Tốt|Dễ)/.test(x));
-  need(bar.length === 4, 'Thiếu nhãn FSRS');
-  return bar;
+export function matchesStatus(status, row) {
+  if (status?.state !== 'idle' || !status.text || row.due !== row.logDue || row.days !== row.cardDays) return false;
+  const due = new Date(row.due);
+  const date = due.toLocaleDateString('vi-VN', {
+    weekday: 'long', day: '2-digit', month: '2-digit', year: 'numeric',
+  });
+  const schedule = row.cardDays > 0
+    ? `${row.cardDays} ngày — ${date}`
+    : `10 phút — ${due.toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' })}, ${date}`;
+  const prefix = row.source === 'auto' ? 'Đã lưu (tự chấm)' : 'Đã lưu';
+  const expected = `${prefix}: ${ratings[row.rating - 1]} · ôn lại sau ${schedule}`;
+  return row.minutes === (row.cardDays ? row.cardDays * 1440 : 10) &&
+    status.text.toLocaleLowerCase('vi-VN') === expected.toLocaleLowerCase('vi-VN');
 }
 
-async function fsrs(p, c, work) {
+async function tutorQuestion(p, c, tag, question) {
+  await setup(p);
+  await button(p, 'Bộ lọc').click();
+  await button(p.getByRole('group', { name: 'Số lượng câu' }), 'Tất cả').click();
+  await button(p, 'Bắt đầu phiên Gia sư').click();
+  const meta = p.locator('.workbench-subbar .question-meta');
+  const code = meta.getByText(/^QA-Q\d+$/);
+  const next = button(p.locator('footer.workbench-action-bar'), 'Câu tiếp theo');
+  const visited = [];
+  for (;;) {
+    await code.waitFor();
+    const id = (await code.innerText()).trim();
+    need(!visited.includes(id), `Mã câu lặp khi tìm ${question}`);
+    visited.push(id);
+    if (id === question) break;
+    need(await next.isVisible(), `Hết phiên sau ${visited.length} câu, thiếu ${question}`);
+    await next.click();
+    await meta.getByText(id, { exact: true }).waitFor({ state: 'hidden' });
+  }
+  c.step(tag + '-question', { question, visited });
+  await p.locator('button.option-btn:enabled').first().click();
+  await button(p, /Nộp đáp án/).click();
+}
+
+async function labels(buttons) {
+  const list = await buttons.evaluateAll(nodes => nodes.map(b => {
+    const spans = b.querySelectorAll(':scope > span');
+    const name = (spans[0]?.innerText ?? '').replace(/^\s*[1-4]?\s*·?\s*/, '').trim();
+    const interval = spans[1]?.checkVisibility({ visibilityProperty: true }) ? spans[1].innerText.trim() : '';
+    return { name, label: (name + ' ' + interval).trim(), pressed: b.getAttribute('aria-pressed') === 'true' };
+  }));
+  need(list.length === 4 && ratings.every(name => list.some(b => b.name === name)), 'Thiếu bốn mức FSRS');
+  return {
+    labels: ratings.map(name => list.find(b => b.name === name).label),
+    pressed: list.filter(b => b.pressed).map(b => b.name),
+  };
+}
+
+async function fsrs(p, c, work, run) {
   let prev = lastReview(work);
   let bug = false;
   const read = (kind, question, rating) => {
-    const r = lastReview(work);
-    need(r.seq > prev.seq && r.kind === kind && (!question || r.question === question) &&
-      (!rating || r.rating === rating), 'Thiếu review log mới khớp thao tác');
+    const r = lastReview(work, kind, question);
+    need(r.seq > prev.seq && (!rating || r.rating === rating), 'Thiếu review log mới khớp thao tác');
+    if (kind === 'qbank' && rating) {
+      need(r.source === 'user_override' && r.supersedes === prev.seq && r.reviewed === prev.reviewed,
+        'Log đổi mức không thay thế đúng lượt ôn');
+    } else need(r.source === (rating ? 'manual' : 'auto'), 'Sai nguồn review log');
     prev = r;
     return r;
   };
-  // Seed ZIP có QA-Q001 ở relearning. Đưa vào review qua UI để đo đúng ca cũ.
-  for (const [tag, skip] of [['warmup', 0], ['review', 0], ['learning', 6]]) {
-    await session(p);
-    for (let i = 0; i < skip; i++) await click(button(p, 'Câu tiếp theo'), 700);
-    const question = (await p.locator('main').innerText()).match(/QA-Q\d+/)?.[0];
-    need(question === (skip ? 'QA-Q007' : 'QA-Q001'), 'Sai thứ tự câu seed');
-    await click(p.locator('button.option-btn').first());
-    await click(button(p, /Nộp đáp án|Kiểm tra đáp án/), 1000);
-    await p.locator(dock).waitFor();
+  const dock = p.locator('footer.workbench-action-bar');
+  const group = dock.getByRole('group').filter({ has: p.locator('button.rate-btn') });
+  const buttons = group.locator('button.rate-btn');
+  const line = dock.getByTestId('fsrs-saved-status');
+  // Bản RM-04 vẫn phải kiểm tra trạng thái nếu dòng này biến mất hoàn toàn.
+  let requireStatus = run.refSha?.startsWith('b9a98e9') ?? false;
+  const captureDock = async name => {
+    await group.locator('button.rate-btn:enabled').first().waitFor();
+    const bar = await labels(buttons);
+    const status = await line.isVisible() ? {
+      text: (await line.innerText()).replace(/\s+/g, ' ').trim(),
+      state: await line.getAttribute('data-state'),
+    } : null;
+    requireStatus ||= (await line.count()) > 0;
+    c.shot(name, await dock.screenshot());
+    if (status && status.state !== 'idle') {
+      c.step(name, { ...bar, status });
+      throw new Missing(`Không xác nhận được lịch đã lưu · ${status.state}`);
+    }
+    return { ...bar, status };
+  };
+
+  // ZIP có QA-Q001 ở relearning. Chỉ thay đổi qua UI trên hồ sơ riêng.
+  for (const [tag, question] of [['warmup', 'QA-Q001'], ['review', 'QA-Q001'], ['learning', 'QA-Q007']]) {
+    await tutorQuestion(p, c, tag, question);
+    let bar = await captureDock(tag + '-auto');
     const auto = read('qbank', question);
-    let before = await labels(p);
-    c.step(tag + '-auto', { before, auto });
-    c.shot(tag + '-auto', await p.locator(dock).screenshot());
-    if (tag !== 'warmup') need(auto.prior === tag, `Cần trạng thái ${tag}, thấy ${auto.prior}`);
+    const autoStatus = requireStatus ? matchesStatus(bar.status, auto) : null;
+    c.step(tag + '-auto', { before: bar.labels, auto, pressed: bar.pressed, status: bar.status, statusMatch: autoStatus });
+    if (tag !== 'warmup') {
+      need(auto.prior === tag, `${question} cần trạng thái ${tag}, thấy ${auto.prior}`);
+      bug ||= autoStatus === false;
+    }
     for (const rating of tag === 'warmup' ? [4] : [3, 4]) {
       if (rating === auto.rating && tag === 'warmup') break;
-      await p.evaluate(() => document.activeElement.blur());
-      await p.keyboard.press(String(rating));
-      await delay(1100);
+      const before = bar.labels;
+      const name = `${tag}-${rating}`;
+      await click(buttons.filter({ hasText: ratings[rating - 1] }));
+      bar = await captureDock(name);
       const saved = read('qbank', question, rating);
-      need(saved.source === 'user_override', 'Thiếu đổi mức');
-      const after = await labels(p);
-      const match = matches(before[rating - 1], saved);
-      c.step(`${tag}-${rating}`, { before, after, saved, match, selectedMatch: matches(after[rating - 1], saved) });
-      c.shot(`${tag}-${rating}`, await p.locator(dock).screenshot());
-      if (tag !== 'warmup') bug ||= !match || !matches(after[rating - 1], saved) || before.join() !== after.join();
-      before = after;
+      const complete = before.every((label, i) => label !== ratings[i]);
+      const match = complete ? matches(before[rating - 1], saved, requireStatus ? 0 : 1) : null;
+      const statusMatch = requireStatus ? matchesStatus(bar.status, saved) : null;
+      const selected = bar.pressed.length === 1 && bar.pressed[0] === ratings[rating - 1];
+      c.step(name, { before, after: bar.labels, saved, match, pressed: bar.pressed, selected,
+        status: bar.status, statusMatch });
+      if (tag !== 'warmup') {
+        need(complete, `${question} thiếu khoảng ôn trước khi chọn ${ratings[rating - 1]}`);
+        bug ||= !match || statusMatch === false || (requireStatus && !selected);
+      }
     }
+    if (tag === 'warmup') need(prev.state === 'review', 'QA-Q001 chưa chuyển sang review');
   }
   await review(p);
   await click(button(p, /Hiện đáp án/));
-  const before = await labels(p, true);
+  const cardButtons = p.locator('main button:is(.rate-btn,.mobile-rate-btn):visible');
+  const { labels: before } = await labels(cardButtons);
   await shot(p, c, 'card-front-rating');
-  await click(p.locator('main button').filter({ hasText: /^\s*[1-4]?\s*Tốt/ }).first(), 1100);
+  await click(cardButtons.filter({ hasText: 'Tốt' }), 1100);
   const saved = read('flashcard', null, 3);
   const match = matches(before[2], saved);
   c.step('Ôn thẻ', { before, saved, match });

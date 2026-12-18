@@ -68,7 +68,7 @@ Mở `summary.md` để so với `ui-audit-2026-12-17/08_SCREENSHOTS`, `run.json
 | Ca | Cách kiểm |
 |---|---|
 | V2 | Từ sidebar cùng mục, palette sau Tổng quan và BODY, ghi focus, lựa chọn sau phím 1, trạng thái sau Enter và độ trễ hoặc timeout 2 s. |
-| V5 | Chuẩn bị QA-Q001 ở review qua UI, đối chứng QA-Q007 learning và Ôn thẻ. Chụp dock sau nộp và đổi mức 3/4. Chỉ mở bản sao SQLite kèm WAL/SHM bằng readOnly và query_only. So khớp row mới, nguồn, lịch thẻ và log. Khi so nhãn tháng dùng quy ước làm tròn 30 ngày, giữ số phút thực để rà lại. |
+| V5 | Tìm theo mã hiển thị trong phiên Gia sư. Đưa QA-Q001 vào `review` qua UI, đối chứng QA-Q007 ở `learning` và Ôn thẻ. Chụp dock sau nộp, sau Tốt (3) và sau Dễ (4). Chỉ mở bản sao SQLite kèm WAL/SHM bằng `readOnly` và `query_only`. Kiểm log hiệu lực, chuỗi ghi đè và lịch thẻ. |
 | V9 | Đối chiếu lề trái Cài đặt với ảnh audit V9-t2 và baseline. Tại x = 18 px trên phoneL, lấy 8 điểm từ 10% đến 80% chiều cao. Cần ≥ 6 điểm khớp RGB tối `#161a20` hoặc Ivory `#fbf9f5` (±4 mỗi kênh). Lượt nhanh chờ 300 ms, chụp lại nếu chưa thấy Ivory, tối đa 3 ảnh. Xem `samples`, `toBackMs` (≤ 1.000 ms cho lượt nhanh), ảnh trước Back, ảnh mở lại và số dòng logcat theo PID/gói. |
 | V10 | Giao theo trục dọc của các bounds có giao ngang. Đọc status bar từ dumpsys window. Thiếu node hoặc frame thì không suy đoán. |
 | V11 | Reader, nháp highlight, menu sách, xác nhận xóa thẻ và Cài đặt từ Bàn học. Ghi ảnh trước/sau một Back, activity, lớp còn mở và khả năng nhìn thấy nháp. Không bấm xác nhận xóa. |
@@ -76,6 +76,8 @@ Mở `summary.md` để so với `ui-audit-2026-12-17/08_SCREENSHOTS`, `run.json
 | H-006 | Ghi work area, monitor, DPI thật. Giữ NOT_TESTED theo quyết định PO đến trước RM-06, không resize hay đổi DPR. |
 | H-020 | Đọc SM_DIGITIZER và SM_MAXIMUMTOUCHES, media queries, nút và keycap trước/sau phím 1 trên WebView thật. PASS chỉ nói đã thu đủ mẫu PC hiện tại. Mẫu máy lai riêng còn mở. |
 | Matrix | Chụp đủ 12 màn mỗi theme, bao gồm Sao lưu. Dùng ảnh phoneL dọc đã có để đối chiếu, không lấy ảnh màn trống thay trạng thái có seed. |
+
+V5 so nhãn `before` của mức vừa bấm với `saved.minutes` (due trừ review), làm tròn theo đơn vị hiển thị. Một tháng tính 30 ngày, một năm 365 ngày. Baseline báo lỗi nhãn Gia sư khi lệch hơn một đơn vị. RM-04 yêu cầu khớp sau làm tròn, đúng nút đang chọn và dòng `status` ở `idle` ghi đúng mức, khoảng ôn và ngày hẹn theo giờ máy. Nhãn ẩn trước khi bấm khiến phép đo thiếu bằng chứng (`NOT_TESTED`).
 
 H-002 tính `signalToBackMs` từ lần đầu harness đọc được cây UI có tín hiệu đến khi lệnh Back trả về, gồm cả chụp ảnh. Ngưỡng ≤ 1.000 ms, mục tiêu ≤ 500 ms. UI có thể đã đổi trong lúc chờ `uiautomator`. Xem thêm `tapToSignalMs` và `tapToBackMs` tính từ lúc bấm Lưu. Sau 3 cây không có tín hiệu, chỉ dừng loại đó và ghi `NOT_TESTED` cùng lý do trong `trials`. Hai loại còn lại tiếp tục. Thiếu tín hiệu, quá ngưỡng, danh sách chưa đủ hoặc Back chưa thoát thì không kết luận mất.
 

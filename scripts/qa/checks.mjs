@@ -13,7 +13,7 @@ import { device, pkg, allowDevice, adbFailure, app, diagnostic, startActivity, w
 import { dumpUi, captureTheme } from './android.mjs';
 import { checkPortFlag, freePort, launchOptions, listTargets, waitForTauri, withCdpPolicy } from './cdp.mjs';
 import { measure, parse, classifyTheme, overlap, logSummary, settingsTheme } from './measure.mjs';
-import { marker, matches } from './windows.mjs';
+import { marker, matches, matchesStatus } from './windows.mjs';
 import { highlightSave, highlightProbe, cardProbe, observeSave, runTrials, trialSummary } from './retention.mjs';
 import { PNG } from 'pngjs';
 
@@ -433,7 +433,66 @@ test('FSRS đối chiếu lịch thật và đơn vị hiển thị', () => {
   assert.equal(matches('Tốt 4 tháng', row), false);
   assert.equal(matches('Tốt 2 tháng', row), true);
   assert.equal(matches('Tốt 2 tháng', { ...row, due: 2 }), false);
+  assert.equal(matches('Tốt 2 tháng', { ...row, cardDays: 50 }), false);
   assert.throws(() => matches('Tốt', row), Missing);
+  assert.throws(() => matches('3 · Tốt', row), Missing);
+  assert.throws(() => matches('Dễ 1,5 năm', row), Missing);
+});
+test('V5 · làm tròn phút, giờ, ngày, tháng 30 ngày và năm 365 ngày', () => {
+  for (const [minutes, label] of [
+    [10, 'Lại 10 phút'], [90, 'Khó 2 giờ'], [1440, '3 · Tốt 1 ngày'],
+    [45 * 1440 - 1, 'Tốt 1 tháng'], [45 * 1440, 'Tốt 2 tháng'],
+    [547 * 1440, 'Dễ 1 năm'], [548 * 1440, 'Dễ 2 năm'],
+  ]) {
+    const days = Math.floor(minutes / 1440);
+    const due = minutes * 60000;
+    assert.equal(matches(label, { minutes, due, logDue: due, days, cardDays: days }), true, label);
+  }
+});
+test('V5 · baseline chỉ báo lệch trên một đơn vị, RM-04 yêu cầu khớp sau làm tròn', () => {
+  const saved = days => ({ minutes: days * 1440, days, cardDays: days, due: 1, logDue: 1 });
+  assert.equal(matches('Tốt 12 ngày', saved(5), 1), false);
+  assert.equal(matches('Dễ 12 ngày', saved(9), 1), false);
+  assert.equal(matches('Tốt 4 tháng', saved(49), 1), false);
+  assert.equal(matches('Dễ 4 tháng', saved(82), 1), true);
+  assert.equal(matches('Dễ 4 tháng', saved(82)), false);
+  assert.equal(matches('Tốt 1 ngày', saved(2), 1), true);
+  assert.equal(matches('Tốt 1 ngày', saved(3), 1), false);
+  assert.equal(matches('Tốt 1 ngày', { ...saved(1), due: 2 }, 1), false);
+});
+test('V5 · đối chiếu nhãn trước mỗi lần bấm với hai lượt audit Gia sư', offline, () => {
+  for (const [file, expected] of [['run1-QA-Q001', [false, true]], ['run2-QA-Q007', [true, true]]]) {
+    const { tutor } = JSON.parse(read(`_verify/data/V5-fsrs-labels-${file}.json`));
+    const results = [3, 4].map(rating => {
+      const before = rating === 3 ? tutor.barAfterSubmit : tutor.barAfterOverride3;
+      const [row] = tutor[`dbAfterOverride${rating}`];
+      assert.equal(row.ext, tutor.ext);
+      assert.equal(row.rating, rating);
+      return matches(before[rating - 1].text, {
+        minutes: row.due_minus_review_days * 1440, days: row.sched_days, cardDays: row.card_sched,
+        due: row.card_due_at, logDue: row.due_after_at,
+      }, 1);
+    });
+    assert.deepEqual(results, expected);
+  }
+});
+test('V5 · trạng thái RM-04 phải khớp mức, ngày ôn cục bộ, khoảng ôn và nguồn', () => {
+  const due = new Date(2027, 1, 4, 0, 5).getTime();
+  const row = { rating: 3, source: 'user_override', minutes: 5 * 1440, due, logDue: due, days: 5, cardDays: 5 };
+  const text = 'Đã lưu: Tốt · ôn lại sau 5 ngày — Thứ Năm, 04/02/2027';
+  const status = { state: 'idle', text };
+  assert.equal(matchesStatus(status, row), true);
+  for (const change of [null, { ...status, state: 'saving' }, { ...status, state: 'error' },
+    { ...status, text: text.replace('Tốt', 'Dễ') }, { ...status, text: text.replace('5 ngày', '15 ngày') },
+    { ...status, text: text.replace('04/02', '03/02') }]) {
+    assert.equal(matchesStatus(change, row), false);
+  }
+  assert.equal(matchesStatus(status, { ...row, source: 'auto' }), false);
+  assert.equal(matchesStatus(status, { ...row, logDue: due + 1 }), false);
+  assert.equal(matchesStatus(status, { ...row, minutes: 1440 }), false);
+  assert.equal(matchesStatus({ state: 'idle',
+    text: 'Đã lưu (tự chấm): Lại · ôn lại sau 10 phút — 00:05, Thứ Năm, 04/02/2027' },
+  { ...row, rating: 1, source: 'auto', minutes: 10, days: 0, cardDays: 0 }), true);
 });
 test('không tính giao nếu hai vùng tách theo trục x', () => {
   assert.equal(overlap([1,1,2,4], [3,1,4,4]), 0);
