@@ -46,12 +46,13 @@ export function LibraryView(props: LibraryViewProps) {
   useSectionDraft(drafts.checkDrafts);
   return (
     <SectionDrafts.Provider value={drafts}>
-      <LibraryContent {...props} />
+      <LibraryContent {...props} canAutoOpen={() => drafts.checkDrafts() === 'clean'} />
     </SectionDrafts.Provider>
   );
 }
 
 function LibraryContent({
+  canAutoOpen,
   initialBookId = null,
   initialViewMode,
   jumpTarget = null,
@@ -62,7 +63,7 @@ function LibraryContent({
   hideMobileChrome: _hideMobileChrome = false,
   onToggleMobileChrome: _onToggleMobileChrome,
   onSetMobileChromeHidden,
-}: LibraryViewProps) {
+}: LibraryViewProps & { canAutoOpen: () => boolean }) {
   const unmountedRef = useRef<boolean>(false);
   const tocGenRef = useRef<number>(0);
   const highlightCountsSeqRef = useRef<number>(0);
@@ -295,15 +296,19 @@ function LibraryContent({
 
     if (allSuccess.length === 1 && batch.failed.length === 0) {
       const single = allSuccess[0];
-      setShelfReturn(null);
-      setSelectedBookId(single.book.id);
-      setReaderJumpPage(null);
-      setActiveHighlightId(null);
       setStatusMessage(
         single.deduplicated
           ? `Sách đã tồn tại trong tủ sách: ${single.book.title}`
           : `Đã nhập sách: ${single.book.title}`,
       );
+      // Trong lúc chờ IPC, người dùng có thể vừa sửa sách hoặc mở hộp xác nhận.
+      if (!canAutoOpen() || document.querySelector('dialog.ash-confirm[open], [data-library-confirm-delete]')) {
+        return;
+      }
+      setShelfReturn(null);
+      setSelectedBookId(single.book.id);
+      setReaderJumpPage(null);
+      setActiveHighlightId(null);
       setMobileDrawerOpen(false);
       setViewMode('reader');
     } else {

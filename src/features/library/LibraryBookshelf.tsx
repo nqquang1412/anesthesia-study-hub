@@ -1,5 +1,5 @@
 import { useBackLayer } from '../../app/backStack';
-import { useDraftBack } from '../../app/ConfirmDialog';
+import { useConfirm, useDraftBack } from '../../app/ConfirmDialog';
 import { bookEditions } from '../../lib/bookEditions';
 import { BookOpen, FilePlus2, MoreHorizontal, Pencil, Plus, Search, Trash2, X } from 'lucide-react';
 import { type FormEvent, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
@@ -116,7 +116,9 @@ export function LibraryBookshelf({
 
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
   const [openMenuBookId, setOpenMenuBookId] = useState<string | null>(null);
-  const [isDeletingBook, setIsDeletingBook] = useState<boolean>(false);
+  const [deletingBookId, setDeletingBookId] = useState<string | null>(null);
+  const isDeletingBook = deletingBookId !== null;
+  const confirm = useConfirm();
 
   const filteredBooks = useMemo(() => {
     const q = foldBookSearch(searchQuery.trim());
@@ -153,16 +155,19 @@ export function LibraryBookshelf({
     // Mục “Sửa thông tin” đã bị gỡ cùng menu, nút tùy chọn vẫn thuộc đúng cuốn.
     (editTrigger.current ?? searchRef.current)?.focus({ preventScroll: true });
   };
-  const dismissMetadata = useDraftBack(!!editing, !!editing && (
+  const metadataDirty = !!editing && (
     metaTitle !== editing.title || metaAuthors !== editing.authors ||
     metaAliases !== editing.citationAliases.join(', ') || metaOffset !== String(editing.pageLabelOffset)
-  ), closeMetadata, isSavingMeta);
+  );
+  const deletingEditedBook = !!editing && deletingBookId === editing.id;
+  const dismissMetadata = useDraftBack(!!editing, metadataDirty, closeMetadata, isSavingMeta || deletingEditedBook);
   useEffect(() => {
     if (!activeMenuBookId) {
       return;
     }
     const handleOutsidePointerDown = (event: PointerEvent) => {
       const target = event.target as Node | null;
+      if (target instanceof Element && target.closest('dialog.ash-confirm')) return;
       const activeCard = shelfRef.current?.querySelector(`[data-library-book-card="${activeMenuBookId}"]`);
       if (activeCard && target && !activeCard.contains(target)) {
         setOpenMenuBookId(null);
@@ -192,7 +197,7 @@ export function LibraryBookshelf({
 
   const handleSaveMetadata = async (event: FormEvent) => {
     event.preventDefault();
-    if (!editingBookId || composingRef.current || isSavingMeta) {
+    if (!editingBookId || composingRef.current || isSavingMeta || deletingEditedBook) {
       return;
     }
     const targetBook = books.find((b) => b.id === editingBookId);
@@ -221,18 +226,28 @@ export function LibraryBookshelf({
   };
 
   const handleConfirmDelete = async (bookId: string) => {
-    if (isDeletingBook) {
+    if (isDeletingBook || isSavingMeta) {
       return;
     }
-    setIsDeletingBook(true);
+    if (editingBookId === bookId && metadataDirty) {
+      const accepted = await confirm({
+        title: 'Xóa sách và bỏ thay đổi chưa lưu?',
+        message: 'Nếu xóa sách, bạn sẽ mất thông tin vừa sửa.',
+        accept: 'Xóa sách',
+        cancel: 'Ở lại',
+      });
+      if (!accepted) return;
+    }
+    setDeletingBookId(bookId);
     try {
       const ok = await onDeleteBook(bookId);
       if (ok !== false) {
+        setEditingBookId(current => current === bookId ? null : current);
         setConfirmDeleteId(null);
         setOpenMenuBookId(null);
       }
     } finally {
-      setIsDeletingBook(false);
+      setDeletingBookId(null);
     }
   };
 
@@ -331,8 +346,9 @@ export function LibraryBookshelf({
       )}
 
       {/* Inline Book Metadata Editor */}
-      {editingBookId && (
+      {editing && (
         <form
+          inert={deletingEditedBook}
           onSubmit={(e) => void handleSaveMetadata(e)}
           className="flex flex-col gap-3 rounded-xl border p-4"
           style={{
@@ -659,6 +675,7 @@ export function LibraryBookshelf({
                         <button
                           type="button"
                           role="menuitem"
+                          disabled={isDeletingBook}
                           onClick={() => startEdit(book)}
                           aria-label={`Sửa thông tin ${accessibleTitle}`}
                           className="inline-flex min-h-12 w-full items-center gap-2 rounded-lg px-2.5 text-left text-xs font-medium hover:bg-[var(--bg-raised)] md:min-h-8"
@@ -673,7 +690,8 @@ export function LibraryBookshelf({
                             <button
                               type="button"
                               role="menuitem"
-                              disabled={isDeletingBook}
+                              data-library-confirm-delete
+                              disabled={isDeletingBook || isSavingMeta}
                               onClick={() => void handleConfirmDelete(book.id)}
                               className="inline-flex min-h-12 flex-1 items-center justify-center rounded-lg border px-2 text-xs font-medium md:min-h-8"
                               style={{

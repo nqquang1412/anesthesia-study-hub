@@ -35,7 +35,7 @@ export interface SettingsViewProps {
   onTabChange?: (tab: SettingsTab) => void;
   rescueMode?: boolean;
   rescueNotice?: string | null;
-  onDataChanged?: (cause?: 'restore', activeExamSessionId?: string | null) => void;
+  onDataChanged?: (cause?: 'restore' | 'qbank', activeExamSessionId?: string | null) => void;
   onRecoveryRequired?: (errorMessage: string) => void;
 }
 
@@ -217,7 +217,11 @@ export function SettingsView({
     setImportError(null);
     setImportSummary(null);
     importStatusRef.current?.focus({ preventScroll: true });
-    builtinInFlight = importBuiltin().finally(() => { builtinInFlight = null; });
+    // Báo cho App đúng một lần, kể cả khi Cài đặt đã đóng trước khi IPC hoàn tất.
+    builtinInFlight = importBuiltin().then(result => {
+      if (result.summary) onDataChanged?.('qbank');
+      return result;
+    }).finally(() => { builtinInFlight = null; });
     setBuiltinJob(builtinInFlight);
   };
 
@@ -283,6 +287,20 @@ export function SettingsView({
       }
     });
 
+  const completeZipImport = (summary: ImportSummary, started: number) => {
+    const elapsed = performance.now() - started;
+    onDataChanged?.('qbank');
+    if (unmountedRef.current) return;
+    setImportSummary(summary);
+    setImportMs(elapsed);
+    setImportStatus(
+      `Đã nhập ${summary.catalogId} v${summary.catalogVersion} trong ${formatVi(elapsed, 1)} ms`,
+    );
+    setBuiltinRevision((value) => value + 1);
+    refreshQBankStats();
+    refreshKnowledgeStats();
+  };
+
   const handleImportGmhsPath = async () =>
     runBusyAction(async () => {
       setImportError(null);
@@ -296,15 +314,7 @@ export function SettingsView({
       const started = performance.now();
       try {
         const summary = await ashApi.qbankImportGmhsZip(trimmed);
-        const elapsed = performance.now() - started;
-        setImportSummary(summary);
-        setImportMs(elapsed);
-        setImportStatus(
-          `Đã nhập ${summary.catalogId} v${summary.catalogVersion} trong ${formatVi(elapsed, 1)} ms`,
-        );
-        setBuiltinRevision((value) => value + 1);
-        refreshQBankStats();
-        refreshKnowledgeStats();
+        completeZipImport(summary, started);
       } catch (err) {
         setImportError(String(err));
       }
@@ -318,15 +328,7 @@ export function SettingsView({
       const started = performance.now();
       try {
         const summary = await ashApi.qbankPickAndImportGmhsZipAndroid();
-        const elapsed = performance.now() - started;
-        setImportSummary(summary);
-        setImportMs(elapsed);
-        setImportStatus(
-          `Đã nhập ${summary.catalogId} v${summary.catalogVersion} trong ${formatVi(elapsed, 1)} ms`,
-        );
-        setBuiltinRevision((value) => value + 1);
-        refreshQBankStats();
-        refreshKnowledgeStats();
+        completeZipImport(summary, started);
       } catch (err) {
         const message = String(err).replace(/^plugin invoke failed:\s*/i, '');
         if (/^Người dùng đã hủy chọn tệp ZIP[.!]?$/i.test(message)) {

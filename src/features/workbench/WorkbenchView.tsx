@@ -44,6 +44,7 @@ export type WorkbenchReturnContext =
   | { kind: 'preview'; questionId: number; externalId?: string | null };
 
 export interface WorkbenchViewProps {
+  qbankRevision?: number | null;
   selectedQuestionId?: number | null;
   initialPreviewChecked?: boolean;
   onSelectQuestionId?: (questionId: number | null) => void;
@@ -64,6 +65,7 @@ export interface WorkbenchViewProps {
 }
 
 export function WorkbenchView({
+  qbankRevision = 0,
   selectedQuestionId = null,
   initialPreviewChecked = false,
   onSelectQuestionId,
@@ -112,6 +114,7 @@ export function WorkbenchView({
   const isStrictExamRef = useRef(false);
 
   const session = useWorkbenchSession({
+    qbankRevision,
     unmountedRef,
     viewMode,
     initialSessionId,

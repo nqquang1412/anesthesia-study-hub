@@ -66,6 +66,7 @@ export function App() {
   const [practicingOsce, setPracticingOsce] = useState(false);
   const [settingsTab, setSettingsTab] = useState<SettingsTab>('general');
   const [settingsTabSeq, setSettingsTabSeq] = useState(0);
+  const [qbankRevision, setQbankRevision] = useState(0);
   const activeSectionRef = useRef<AppSection>(activeSection);
   activeSectionRef.current = activeSection;
   const { colorScheme: theme, surfaceMode, readingSerif: serifReading, save, notice, androidGoal } = useUiPrefs();
@@ -740,7 +741,11 @@ export function App() {
   );
 
   const handleSettingsDataChanged = useCallback(
-    (cause?: 'restore', activeExamSessionId?: string | null) => {
+    (cause?: 'restore' | 'qbank', activeExamSessionId?: string | null) => {
+      if (cause === 'qbank') {
+        setQbankRevision(revision => revision + 1);
+        return;
+      }
       if (cause !== 'restore') {
         return;
       }
@@ -902,6 +907,7 @@ export function App() {
         )}
         {activeSection === 'workbench' && (
           <WorkbenchView
+            qbankRevision={settingsOpen ? null : qbankRevision}
             selectedQuestionId={selectedQuestionId}
             initialPreviewChecked={previewInitialChecked}
             onSelectQuestionId={(id) => {
