@@ -9,6 +9,7 @@ import { avdOptions, deviceDisabled, emulator, readApk } from './android-host.mj
 import { restoreSeed } from './android-seed.mjs';
 import { android, init, screen } from './android.mjs';
 import { v9ImagesComplete, v9Operations, v9Target } from './android-v9.mjs';
+import { v11ImagesComplete } from './android-v11.mjs';
 import { dkaTrendRows } from './android-dka.mjs';
 import { runAx } from './android-ax.mjs';
 import { imeReport, imeCsv } from './ime-measure.mjs';
@@ -161,7 +162,7 @@ const flush = () => {
   fs.writeFileSync(path.join(dir,'summary.md'), lines.join('\n') + '\n');
   save(path.join(dir,'run.json'),run);
 };
-const minimum = { IME: 1, AX: repeat, AXPRIME: repeat, HEAP: repeat, DKA: repeat+2, V2: 6, V5: 9, V10: 1, V11: repeat*10, Matrix: 36, 'H-020': 2, 'H-002': 120, 'DIAG-EXIT': 0 };
+const minimum = { IME: 1, AX: repeat, AXPRIME: repeat, HEAP: repeat, DKA: repeat+2, V2: 6, V5: 9, V10: 1, Matrix: 36, 'H-020': 2, 'H-002': 120, 'DIAG-EXIT': 0 };
 async function execute(r, fn) {
   const c = record(dir, r, flush);
   try {
@@ -170,9 +171,9 @@ async function execute(r, fn) {
     // Một abort đã xác nhận vẫn là bằng chứng khi app chết trước ảnh mở lại.
     const confirmedV9 = r.id === 'V9' && bug && r.v9.rounds.some(t => t.status === 'PRODUCT_BUG_REPRODUCED');
     const failedDka = r.id === 'DKA' && bug && r.dka.failedRounds.length > 0;
-    const skipped = r.id === 'V11' ? r.steps.filter(t => t.inApp === false).length : 0;
-    const required = r.key === 'V5-avd' ? 5 : minimum[r.id] - skipped;
-    const enough = r.id === 'V9' ? v9ImagesComplete(r) : r.images.length >= required;
+    const required = r.key === 'V5-avd' ? 5 : minimum[r.id];
+    const enough = r.id === 'V9' ? v9ImagesComplete(r)
+      : r.id === 'V11' ? v11ImagesComplete(r, repeat) : r.images.length >= required;
     need(r.p0 || (r.env.theme && r.env.build && (confirmedV9 || failedDka || enough) &&
       r.images.every(file => fs.statSync(path.join(dir,file)).size > 0)), 'Thiếu metadata hoặc ảnh');
     r.status = bug ? 'PRODUCT_BUG_REPRODUCED' : 'PASS';

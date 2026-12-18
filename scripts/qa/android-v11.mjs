@@ -1,0 +1,267 @@
+import { clean, delay, Missing, need } from './common.mjs';
+import { pkg, qaPkg } from './android-host.mjs';
+import { closeIme } from './android-ime.mjs';
+import { imeFrame, inputNodes } from './ime-measure.mjs';
+import { setupButton } from './android-v5.mjs';
+import { find } from './measure.mjs';
+
+const bug = 'PRODUCT_BUG_REPRODUCED';
+const targets = {
+  reader: 'shelf', draft: 'confirm', menu: 'shelf', delete: 'cards', settings: 'workbench',
+};
+const initial = { draft:'empty', menu:'shelf', delete:'list', settings:'session' };
+const launcher = /^(?:com\.google\.android\.apps\.nexuslauncher|com\.android\.launcher3)\/[\w.$]*Launcher[\w.$]*$/i;
+const pdf = /^Nội dung PDF: Giáo trình.*QA synthetic/;
+const book = /^Mở sách Giáo trình.*QA synthetic/;
+const menu = /^(Thao tác với|Sửa thông tin|Xóa sách) /;
+const sheet = /^Tạo hoặc chỉnh sửa highlight và ghi chú lề$/;
+const confirm = /^Xác nhận xóa thẻ /;
+const stay = /^Ở lại$/;
+const discard = /^Bỏ thay đổi$/;
+const summary = /^Xem tóm tắt · (?:Gia sư|Thi thử) · (?:\d+ câu|Tất cả câu (?:đến hạn|phù hợp)|Chưa chọn số câu)$/;
+const title = nodes => nodes.find(n => n.visible && n.parent === 'Thanh tiêu đề di động' && n.cls === 'TextView')?.label;
+
+function destination(nodes) {
+  if (find(nodes,/^Tổng quan học tập$|^Hàng đợi ôn tập FSRS hôm nay$/) ||
+    find(nodes,/^Tổng quan$/,'TextView')) return 'dashboard';
+  if (find(nodes,/^Nhóm cài đặt$/) || title(nodes) === 'Cài đặt') return 'settings';
+  if (find(nodes,sheet)) return 'draft';
+  if (find(nodes,pdf)) return 'reader';
+  if (find(nodes,/^Tủ sách của bạn$/) && find(nodes,book)) return 'shelf';
+  if (find(nodes,/^Danh sách thẻ ghi nhớ$/) || find(nodes,/^Quản lý thẻ \(0\)$/)) return 'cards';
+  if (title(nodes) === 'Luyện câu hỏi' && find(nodes,/^Thiết lập phiên học$/)) return 'workbench';
+  if (title(nodes) === 'OSCE & Sổ tay') return 'resources';
+  return null;
+}
+
+function page(nodes) {
+  need(destination(nodes) === 'reader' && find(nodes,/^Về tủ sách$/) &&
+    !nodes.some(n => n.visible && (n.cls === 'Dialog' || /^(Tạo highlight|Lưu highlight|Đóng mục lục|Đóng tìm kiếm)$/.test(n.label))),
+  'Chưa xác minh Reader không lớp phủ');
+  const fields = nodes.filter(n => n.visible && n.cls === 'EditText' && n.parent === 'Điều hướng trang PDF');
+  need(fields.length === 1 && /^[1-9]\d*$/.test(fields[0].label), 'Thiếu số trang Reader');
+  return Number(fields[0].label);
+}
+
+function note(nodes) {
+  need(find(nodes,sheet) && nodes.some(n => n.label === 'Lưu highlight'), 'Thiếu sheet highlight');
+  const field = inputNodes(nodes,'reader')[1];
+  need(field.visible && typeof field.value === 'string', 'Thiếu giá trị ô ghi chú lề');
+  return field;
+}
+
+function count(nodes) {
+  const value = find(nodes,/^Quản lý thẻ \(\d+\)$/)?.label;
+  return value ? Number(value.match(/\d+/)[0]) : null;
+}
+
+async function prepare(a, row, shot, pause) {
+  const { mode, round } = row;
+  if (mode === 'reader') {
+    const reader = await a.reader();
+    row.pageBefore = page(reader);
+    row.book = find(reader,pdf).label.slice('Nội dung PDF: '.length);
+  } else if (mode === 'draft') {
+    await a.reader();
+    const field = note(await a.draft({ allowScroll:true }));
+    need(field.value === '', 'Ô ghi chú không trống');
+    shot('empty');
+    a.tapXY(field.b);
+    await pause(850);
+    need(inputNodes(await a.dump(),'reader')[1].focused, 'Chưa focus ghi chú lề');
+    row.marker = 'QA-RM01-' + round;
+    a.shell('input','text',row.marker);
+    await pause(500);
+    await closeIme(a,pause);
+  } else if (mode === 'menu') {
+    const shelf = await a.library();
+    need(destination(shelf) === 'shelf' && !find(shelf,menu), 'Thiếu Tủ sách');
+    shot('shelf');
+    await a.tap(/^Tùy chọn cho Giáo trình.*QA synthetic/,shelf);
+  } else if (mode === 'delete') {
+    const list = await a.manage();
+    row.countBefore = count(list);
+    const button = list.find(n => n.visible && n.clickable && /^Xóa thẻ [\w-]+$/.test(n.label));
+    need(destination(list) === 'cards' && row.countBefore > 0 && button, 'Thiếu thẻ cần kiểm');
+    row.card = button.label.slice('Xóa thẻ '.length);
+    shot('list');
+    a.tapXY(button.b);
+    await pause(750);
+  } else {
+    // phoneL ẩn topbar trong câu hỏi. Đổi số câu tại Thiết lập để nhận ra phiên bị đặt lại.
+    await a.tap(/^(Học|Bàn học)$/);
+    const setup = await a.dump();
+    need(destination(setup) === 'workbench' && find(setup,summary), 'Thiếu Thiết lập phiên học');
+    const limit = find(setup,summary).label.endsWith('· 5 câu') ? 10 : 5;
+    shot('setup');
+    await a.tap(/^Bộ lọc$/,setup);
+    await setupButton(a,limit === 5 ? /^5$/ : /^10$/,pause,'Số lượng câu');
+    let session = await a.dump();
+    for (let i = 0; i < 12 && !find(session,/^Thiết lập phiên học$/); i++) {
+      a.shell('input','swipe',540,800,540,1900,450);
+      await pause(550);
+      session = await a.dump();
+    }
+    row.sessionBefore = find(session,summary)?.label;
+    need(destination(session) === 'workbench' && row.sessionBefore?.endsWith('· ' + limit + ' câu'),
+      'Chưa xác nhận số câu đã đổi');
+    const settings = session.find(n => n.visible && n.clickable && n.label === 'Cài đặt' && n.parent === 'Thanh tiêu đề di động');
+    need(settings, 'Thiếu Cài đặt trên topbar');
+    shot('session');
+    a.tapXY(settings.b);
+    await pause(750);
+  }
+  const before = await a.dump();
+  if (mode === 'reader') need(page(before) === row.pageBefore && find(before,pdf).label === 'Nội dung PDF: ' + row.book,
+    'Sách hoặc trang chưa ổn định');
+  if (mode === 'draft') {
+    need(note(before).value === row.marker, 'Chưa nhập đúng mã vào ghi chú lề');
+    row.draftEntered = true;
+  }
+  if (mode === 'menu') need(destination(before) === 'shelf' && find(before,/^Sửa thông tin Giáo trình.*QA synthetic/), 'Thiếu menu sách');
+  if (mode === 'delete') need(find(before,confirm)?.label === 'Xác nhận xóa thẻ ' + row.card, 'Thiếu xác nhận đúng thẻ');
+  if (mode === 'settings') need(destination(before) === 'settings' && find(before,/^Chung$/), 'Thiếu màn Cài đặt');
+  const ime = imeFrame(a.shell('dumpsys','input_method'),a.shell('dumpsys','window'),a.info);
+  need(ime.open === false, 'Chưa xác minh IME đã đóng');
+  row.imeClosed = true;
+  shot('before');
+}
+
+const confirmation = nodes => find(nodes,/^Bỏ thay đổi chưa lưu\?$/) &&
+  find(nodes,stay)?.clickable && find(nodes,discard)?.clickable;
+
+async function verify(a, row, shot, pause) {
+  const nodes = await a.dump();
+  row.destination = confirmation(nodes) ? 'confirm' : destination(nodes);
+  if (row.mode === 'draft' && !confirmation(nodes) && find(nodes,/^(Ở lại|Bỏ thay đổi|Bỏ thay đổi chưa lưu\?)$/))
+    throw new Missing('Thiếu bằng chứng hộp xác nhận nháp');
+  need(row.destination, 'Chưa nhận diện màn sau Back');
+  if (row.destination !== targets[row.mode]) return 'Sai màn sau Back · ' + row.destination;
+  if (row.mode !== 'draft' && find(nodes,/./,'Dialog')) return 'Còn hộp thoại sau Back';
+  switch (row.mode) {
+    case 'reader': {
+      if (find(nodes,menu)) return 'Back mở menu sách';
+      const matches = nodes.filter(n => n.visible && n.clickable && n.label === 'Mở sách ' + row.book);
+      need(matches.length === 1, 'Không xác định được đúng sách để mở lại');
+      await a.tap(book,matches,1800);
+      const reopened = await a.dump();
+      shot('reopened');
+      row.pageAfter = page(reopened);
+      if (find(reopened,pdf).label !== 'Nội dung PDF: ' + row.book) return 'Mở lại sai sách';
+      if (row.pageAfter !== row.pageBefore) return 'Mất vị trí đọc';
+      break;
+    }
+    case 'draft': {
+      await a.tap(stay,nodes);
+      await closeIme(a,pause);
+      const editor = await a.dump();
+      shot('stay');
+      if (find(editor,stay)) return 'Ở lại chưa đóng xác nhận';
+      const screen = destination(editor);
+      if (screen && screen !== 'draft') return 'Mất sheet sau Ở lại';
+      row.draftRetained = note(editor).value === row.marker;
+      if (!row.draftRetained) return 'Mất hoặc đổi ghi chú sau Ở lại';
+      break;
+    }
+    case 'menu':
+      if (find(nodes,menu) || find(nodes,/^Đóng biểu mẫu sửa sách$/)) return 'Menu sách chưa đóng đúng';
+      break;
+    case 'delete': {
+      if (find(nodes,confirm) || find(nodes,/^Hủy$/)) return 'Chưa hủy xác nhận xóa';
+      row.countAfter = count(nodes);
+      row.cardRetained = nodes.some(n => n.visible && n.label === 'Xóa thẻ ' + row.card);
+      if (row.countAfter !== null && row.countAfter < row.countBefore) return 'Giảm số thẻ';
+      const ids = new Set(nodes.filter(n => n.visible && /^Xóa thẻ [\w-]+$/.test(n.label)).map(n => n.label));
+      if (!row.cardRetained && ids.size === row.countAfter) return 'Mất thẻ đã chọn';
+      need(row.cardRetained && (row.countAfter === null || row.countAfter === row.countBefore),
+        'Chưa xác minh lại đúng thẻ');
+      break;
+    }
+    case 'settings':
+      row.sessionAfter = find(nodes,summary)?.label;
+      need(row.sessionAfter, 'Thiếu tóm tắt phiên sau Back');
+      if (row.sessionAfter !== row.sessionBefore) return 'Thay đổi thiết lập phiên';
+      break;
+  }
+}
+
+// Chỉ dọn nháp synthetic sau khi đã ghi kết quả. Không bao giờ chạm nút xóa thẻ.
+async function dismissDraft(a, pause) {
+  await closeIme(a,pause);
+  let nodes = await a.dump();
+  if (find(nodes,sheet) && !confirmation(nodes)) {
+    await a.tap(/^Đóng khung ghi chú highlight$/,nodes);
+    nodes = await a.dump();
+  }
+  if (confirmation(nodes)) await a.tap(discard,nodes);
+}
+
+export function v11ImagesComplete({ key, images, steps, env }, repeat) {
+  const files = new Set(images);
+  if (![pkg,qaPkg].includes(env?.appId)) return false;
+  const main = env.appId + '/' + pkg + '.MainActivity';
+  const rows = new Map(steps.map(t => [t.name,t]));
+  for (let round = 1; round <= repeat; round++) {
+    for (const mode of Object.keys(targets)) {
+      const name = mode + '-' + round;
+      const row = rows.get(name);
+      const has = stage => files.has(key + '/' + name + '-' + stage + '.png');
+      if (row?.mode !== mode || row.round !== round || row.previous !== main || !row.imeClosed ||
+          !has('before') || (initial[mode] && !has(initial[mode])) || (mode === 'settings' && !has('setup'))) return false;
+      if (mode === 'draft' && (!row.draftEntered || row.marker !== 'QA-RM01-' + round)) return false;
+      if (row.inApp === false && row.status === bug && launcher.test(row.topResumedActivity)) continue;
+      if (!row.inApp || row.topResumedActivity !== main || !has('after')) return false;
+      if (row.destination === 'confirm' && mode === 'draft' && !has('stay')) return false;
+      if (row.pageAfter && !has('reopened')) return false;
+      if (row.status === bug) continue;
+      if (row.status !== 'PASS' || row.destination !== targets[mode]) return false;
+      if (mode === 'reader' && (!row.book || !row.pageBefore || row.pageBefore !== row.pageAfter)) return false;
+      if (mode === 'draft' && !row.draftRetained) return false;
+      if (mode === 'delete' && (!row.card || !row.cardRetained || !row.countBefore)) return false;
+      if (mode === 'settings' && (!row.sessionBefore || row.sessionBefore !== row.sessionAfter)) return false;
+    }
+  }
+  return true;
+}
+
+export async function runV11(a, c, repeat, pause = delay) {
+  const main = a.name + '/' + pkg + '.MainActivity';
+  const rows = [];
+  for (let round = 1; round <= repeat; round++) {
+    for (const mode of Object.keys(targets)) {
+      const name = mode + '-' + round;
+      const row = { mode, round, status:'NOT_TESTED' };
+      const shot = stage => c.shot(name + '-' + stage,a.png());
+      try {
+        if (a.active()) await a.exit();
+        await a.start();
+        await prepare(a,row,shot,pause);
+        row.previous = a.top();
+        need(row.previous === main, 'Sai Activity trước Back');
+        a.back();
+        await pause(1500);
+        row.topResumedActivity = a.top();
+        row.inApp = row.topResumedActivity === main;
+        if (row.inApp) {
+          shot('after');
+          row.reason = await verify(a,row,shot,pause);
+        } else {
+          if (!launcher.test(row.topResumedActivity)) a.assertForeground();
+          need(launcher.test(row.topResumedActivity), 'Chưa xác minh launcher');
+          row.reason = 'Back về launcher';
+        }
+        row.status = row.reason ? bug : 'PASS';
+      } catch (e) {
+        if (!(e instanceof Missing)) throw e;
+        row.reason = clean(e);
+      }
+      rows.push(row);
+      c.step(name,row);
+      if (mode === 'draft' && row.marker && a.active()) await dismissDraft(a,pause);
+    }
+  }
+  if (a.active()) await a.exit();
+  const missing = rows.find(t => t.status === 'NOT_TESTED');
+  need(!missing,missing?.reason);
+  return rows.some(t => t.status === bug);
+}

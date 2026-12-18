@@ -16,6 +16,7 @@ import { dkaTrendRows, parseMeminfo, recreateForHeap, runDka, withDka } from './
 import './heap-checks.mjs';
 import './ax-checks.mjs';
 import './android-checks.mjs';
+import './v11-checks.mjs';
 import './ime-checks.mjs';
 import { builds, pdfiumHash, qaOverlay, readQaBuild } from './qa-exe.mjs';
 import { device, pkg, qaPkg, avdOptions, allowDevice, adbFailure, app, diagnostic, startActivity, waitForBoot, readApk, avdApp } from './android-host.mjs';

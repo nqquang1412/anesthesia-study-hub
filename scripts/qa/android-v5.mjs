@@ -40,7 +40,7 @@ export function savedSchedule(label, status, today) {
     labelMatch: Math.abs(expected - Number(amount)) <= 1 };
 }
 
-async function setupButton(a, rx, pause, parent) {
+export async function setupButton(a, rx, pause, parent) {
   for (let i = 0; i <= 14; i++) {
     const nodes = await a.dump();
     const wanted = n => rx.test(n.label) && (!parent || n.parent === parent);

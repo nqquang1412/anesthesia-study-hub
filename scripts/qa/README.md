@@ -38,6 +38,8 @@ Mặc định dùng gói release `app.anesthesiastudyhub.rs` đã cài. Chỉ d�
 $env:Path = "$env:ANDROID_HOME\emulator;$env:Path"
 $dir = 'D:\Dev\ash-local-archives\ui-audit-20261217\qa-apks'
 $qa = @{ Targets = 'avd'; AppId = 'app.anesthesiastudyhub.rs.w4qa'; Seed = $true }
+.\scripts\qa\run-qa.ps1 @qa -Cases V11 -Repeat 10 -Apk "$dir\f8b75a2-w4qa-x86_64.apk"
+.\scripts\qa\run-qa.ps1 @qa -Cases V11 -Repeat 10 -Apk "$dir\c3bde5e-w4qa-x86_64.apk"
 .\scripts\qa\run-qa.ps1 @qa -Cases V5 -Apk "$dir\b9a98e9-w4qa-x86_64.apk"
 .\scripts\qa\run-qa.ps1 @qa -Cases V5 -Apk "$dir\c3bde5e-w4qa-x86_64.apk"
 .\scripts\qa\run-qa.ps1 @qa -Cases V9 -Apk "$dir\f6f884b-w4qa-x86_64.apk" -ValidTarget 20 -V9Ops theme,highlight,fsrs
@@ -122,7 +124,7 @@ Mở `summary.md` để so với `ui-audit-2026-12-17/08_SCREENSHOTS`, `run.json
 | V5 AVD | Chỉ w4qa có seed. Xác định QA-Q001 bằng mã hoặc toàn bộ câu dẫn synthetic trên phoneL. Chấm Dễ để chuyển từ `relearning` sang `review`. Mở phiên Gia sư mới, nộp, đọc bốn nhãn rồi chọn Tốt và Dễ. Xem 5 ảnh và `method` trong `V5-avd.json`. |
 | V9 | Đối chiếu lề trái Cài đặt với ảnh audit V9-t2 và baseline. Tại x = 18 px trên phoneL, lấy 8 điểm từ 10% đến 80% chiều cao. Cần ≥ 6 điểm khớp RGB tối `#161a20` hoặc Ivory `#fbf9f5` (±4 mỗi kênh). Xem `signal` (fast), `samples` (control), `lastActionToBackMs`, `backExited`, ảnh trước chạm, ảnh mở lại và `logcat`. |
 | V10 | Giao theo trục dọc của các bounds có giao ngang. Đọc status bar từ dumpsys window. Thiếu node hoặc frame thì không suy đoán. |
-| V11 | Reader, nháp highlight, menu sách, xác nhận xóa thẻ và Cài đặt từ Bàn học. Ghi ảnh trước Back, Activity, lớp còn mở và khả năng nhìn thấy nháp. Chỉ lấy ảnh sau Back khi còn trong app. Không bấm xác nhận xóa. |
+| V11 | Mỗi lượt kiểm một Back khi IME đã đóng. Reader phải về Tủ sách và mở lại đúng sách, đúng trang. Chọn Ở lại trong hộp xác nhận phải giữ nguyên ghi chú `QA-RM01-<lượt>`. Menu sách phải đóng tại Tủ sách. Xác nhận xóa phải biến mất và đúng mã thẻ phải còn. Trên phoneL, topbar ẩn khi đang làm câu hỏi nên đổi số câu tại Thiết lập phiên học, mở Cài đặt từ topbar rồi kiểm lại màn và tóm tắt phiên. Xem từng lượt trong `V11-avd.json` và ảnh cùng tên bước. Thiếu bằng chứng ghi `NOT_TESTED`. Sai đích, mất dữ liệu hoặc về launcher ghi `PRODUCT_BUG_REPRODUCED`. |
 | H-002 | Highlight mang mã ở thẻ thuật ngữ, ghi chú mang mã ở nội dung lề. Cả hai cùng dùng `libraryCreateHighlight`. Sau lưu, `PdfPageCanvas` phải có thêm một nút `Mở highlight` khớp đoạn trích. Thẻ Basic phải có thêm một thẻ trong `Quản lý thẻ` và mã mặt trước xuất hiện trong danh sách. Mở lại để kiểm mã và số lượng. Nếu xác nhận mất, dừng và báo **ĐỀ XUẤT NÂNG ASH-UX-002 LÊN P0**. |
 | H-006 | Ghi work area, monitor, DPI thật. Giữ NOT_TESTED theo quyết định PO đến trước RM-06, không resize hay đổi DPR. |
 | H-020 | Đọc SM_DIGITIZER và SM_MAXIMUMTOUCHES, media queries, nút và keycap trước/sau phím 1 trên WebView thật. Mẫu máy lai riêng còn mở. |

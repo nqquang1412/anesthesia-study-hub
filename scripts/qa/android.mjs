@@ -5,6 +5,7 @@ import { guarded } from './android-foreground.mjs';
 import { find, bounds, measure, parse, classifyTheme } from './measure.mjs';
 import { diagExit } from './android-exit.mjs';
 import { runV9 } from './android-v9.mjs';
+import { runV11 } from './android-v11.mjs';
 import { runV5 } from './android-v5.mjs';
 import { retention } from './retention.mjs';
 import { runDka } from './android-dka.mjs';
@@ -162,46 +163,6 @@ async function weak(a, c) {
   return result.bug;
 }
 
-const layers = {
-  reader: /^Về tủ sách$/, draft: /^Lưu highlight$/, menu: /^Sửa thông tin Giáo trình/,
-  delete: /^Xác nhận xóa/, settings: /^Chung$/,
-};
-
-async function context(a, c, key, mode) {
-  await a.start();
-  switch (mode) {
-    case 'reader': await a.reader(); break;
-    case 'draft':
-      await a.reader();
-      await a.draft();
-      break;
-    case 'menu': await a.tap(/^Tùy chọn cho Giáo trình/, await a.library()); break;
-    case 'delete': await a.tap(/^Xóa thẻ /, await a.manage()); break;
-    case 'settings':
-      await a.tap(/^(Học|Bàn học)$/);
-      bounds(await a.dump(), /^(Duyệt nhanh QBank|Phiên nhanh|Thiết lập|Mở phiên|Bắt đầu phiên|Nộp đáp án)/);
-      await a.tap(/^Cài đặt$/);
-      break;
-  }
-  const before = await a.dump();
-  bounds(before, layers[mode]);
-  c.shot(key + '-before', a.png());
-  const previous = a.top();
-  a.back();
-  await delay(1500);
-  const topResumedActivity = a.top();
-  const inApp = topResumedActivity === previous;
-  if (inApp) c.shot(key + '-after', a.png());
-  else if (!/launcher/i.test(topResumedActivity)) a.assertForeground();
-  const nodes = inApp ? await a.dump() : [];
-  const remaining = Object.keys(layers).filter(k => find(nodes, layers[k]));
-  const draft = mode === 'draft' ? { before: 'highlight chưa lưu',
-    after: remaining.includes('draft') ? 'còn mở' : 'không còn hiển thị' } : null;
-  c.step(key, { previous, topResumedActivity, remaining, draft, inApp });
-  if (inApp) await a.exit();
-  return !inApp || remaining.includes(mode);
-}
-
 export async function android(a, c, repeat, v9Ops, validTarget) {
   const { id } = c.result;
   c.step('Đúng đích, version và sách QA synthetic');
@@ -212,28 +173,13 @@ export async function android(a, c, repeat, v9Ops, validTarget) {
   if (id === 'DIAG-EXIT') return diagExit(a, c, repeat);
   if (id === 'V5') return runV5(a, c);
   if (id === 'V9') return runV9(a, c, repeat, v9Ops, { validTarget });
-  const failures = [];
-  let bug = false;
-  const attempt = async (key, fn) => {
-    try {
-      if (a.active()) await a.exit();
-      const observed = await fn();
-      bug ||= observed;
-    } catch (e) {
-      if (!(e instanceof Missing)) throw e;
-      failures.push(clean(e));
-      c.step(key + '-incomplete', { reason: clean(e) });
-    }
-  };
-  if (id === 'V10') await attempt(id, () => weak(a, c));
-  for (let n = 1; n <= repeat; n++) {
-    if (id === 'V11') {
-      for (const mode of Object.keys(layers)) {
-        const key = mode + '-' + n;
-        await attempt(key, () => context(a, c, key, mode));
-      }
-    }
+  if (id === 'V11') return runV11(a, c, repeat);
+  need(id === 'V10', 'Sai ca Android');
+  try {
+    if (a.active()) await a.exit();
+    return await weak(a, c);
+  } catch (e) {
+    if (e instanceof Missing) c.step(id + '-incomplete', { reason: clean(e) });
+    throw e;
   }
-  need(!failures.length, failures.join(' · '));
-  return bug;
 }

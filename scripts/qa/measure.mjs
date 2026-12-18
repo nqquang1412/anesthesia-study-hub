@@ -17,6 +17,7 @@ export function parse(xml, pkg) {
     if (b?.length !== 4) return;
     nodes.push({
       label, parent, focused: attr.focused === 'true',
+      ...(attr.class.endsWith('.EditText') && { value: attr.text }),
       desc: (attr['content-desc'] || '').trim(), checked: attr.checked === 'true',
       cls: attr.class.split('.').at(-1), b,
       visible: b[2] > b[0] && b[3] > b[1],

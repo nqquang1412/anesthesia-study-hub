@@ -8,7 +8,7 @@ const keyboard = a => a.shell('settings','get','secure','default_input_method').
 const frame = a => imeFrame(a.shell('dumpsys','input_method'),a.shell('dumpsys','window'),a.info);
 const input = (nodes,row) => inputNodes(nodes,row.flow)[row.index];
 
-async function closeIme(a, pause) {
+export async function closeIme(a, pause) {
   const state = frame(a);
   if (state.open === false) return;
   need(state.open, 'Không xác nhận được trạng thái IME để Back');
