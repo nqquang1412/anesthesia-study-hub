@@ -81,7 +81,7 @@ export function guarded(host) {
     const helper = args[2] === 'app_process';
     const capture = cmd === 'screencap' || (cmd === 'cat' && /^\/sdcard\/ash_(ui|ax)_/.test(op));
     if (cmd === 'input' || cmd === 'keyevent' || capture || helper || cmd === 'debuggerd' ||
-        (cmd === 'dumpsys' && op === 'window') ||
+        (cmd === 'dumpsys' && ['window','input_method'].includes(op)) ||
         (cmd === 'uiautomator' && op === 'dump') || (cmd === 'am' && op === 'dumpheap')) assertForeground();
     try {
       const out = host.adb(args, ...rest);

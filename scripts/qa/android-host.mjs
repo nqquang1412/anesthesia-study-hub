@@ -2,6 +2,7 @@ import { spawn } from 'node:child_process';
 import { once } from 'node:events';
 import fs from 'node:fs';
 import path from 'node:path';
+import { withDisplay } from './android-display.mjs';
 import { need, plain, qa, delay, command, clean, Missing, ps, sha256, hasSecret } from './common.mjs';
 
 export const pkg = 'app.anesthesiastudyhub.rs';
@@ -199,7 +200,7 @@ function ports() {
     .filter(([proto, local, , , pid]) => proto === 'TCP' && /:556[01]$/.test(local) && Number(pid) > 0);
 }
 
-export async function emulator(use, apk, appId = pkg) {
+export async function emulator(use, apk, appId = pkg, preserveDisplay = false) {
   const ini = fs.readFileSync(plain(path.join(home, avd + '.ini')), 'utf8');
   const dir = plain(path.join(home, avd + '.avd'));
   need(ini.match(/^path=(.+)$/m)?.[1].trim() === dir && /^target=android-35\s*$/m.test(ini), 'AVD ngoài vùng QA');
@@ -235,11 +236,16 @@ export async function emulator(use, apk, appId = pkg) {
     // -read-only dùng overlay tạm. Không ghi trạng thái mới vào AVD audit.
     host.shell('settings','put','system','accelerometer_rotation','0');
     host.shell('settings','put','system','user_rotation','0');
-    host.shell('wm','size','1080x2400');
-    host.shell('wm','density','440');
-    host.shell('settings','put','system','font_scale','1.0');
-    await delay(2000);
-    await use(host);
+    const prepare = async () => {
+      host.shell('wm','size','1080x2400');
+      host.shell('wm','density','440');
+      host.shell('settings','put','system','font_scale','1.0');
+      await delay(2000);
+      await use(host);
+    };
+    // Chụp trước cả cấu hình phoneL dùng để init/seed.
+    if (preserveDisplay) await withDisplay(host, prepare);
+    else await prepare();
   } catch (e) {
     primary = e;
   } finally {

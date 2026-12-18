@@ -74,7 +74,7 @@ test('NP05J và AVD · giữ focus QA vẫn chặn chia màn hình, PiP, freefor
     for (const usb of [true,false]) {
       for (const act of [a => a.png(), a => a.draft(), a => a.back(), a => a.dump(),
         a => a.tapXY([0,0,1,1]), a => a.adb(['shell','CLASSPATH=x','app_process']),
-        a => a.shell('dumpsys','window'), a => a.shell('debuggerd','-b','123')]) {
+        a => a.shell('dumpsys','window'), a => a.shell('dumpsys','input_method'), a => a.shell('debuggerd','-b','123')]) {
         const { a, state } = mockScreen(usb);
         state.windows = windows;
         await assert.rejects(async () => act(a), ForegroundError);

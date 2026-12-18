@@ -1,0 +1,242 @@
+import { clean, delay, Missing, need } from './common.mjs';
+import { find } from './measure.mjs';
+import { setDisplay, withDisplay } from './android-display.mjs';
+import { blankBand, forms, geometry, imeFrame, inputNodes, profiles, unobstructed } from './ime-measure.mjs';
+
+const bug = 'PRODUCT_BUG_REPRODUCED';
+const keyboard = a => a.shell('settings','get','secure','default_input_method').trim();
+const frame = a => imeFrame(a.shell('dumpsys','input_method'),a.shell('dumpsys','window'),a.info);
+const input = (nodes,row) => inputNodes(nodes,row.flow)[row.index];
+
+async function closeIme(a, pause) {
+  const state = frame(a);
+  if (state.open === false) return;
+  need(state.open, 'Không xác nhận được trạng thái IME để Back');
+  a.back();
+  await pause(650);
+  need(frame(a).open === false, 'Back chưa đóng IME');
+}
+
+async function home(a, pause) {
+  if (!a.active()) await a.start();
+  await closeIme(a,pause);
+  for (let i = 0; i < 5; i++) {
+    const nodes = await a.dump();
+    const hit = find(nodes,/^Lưu và rời$/) ?? find(nodes,/^Đóng khung ghi chú highlight$/)
+      ?? find(nodes,/^Về tủ sách$/) ?? find(nodes,/^Tổng quan$/,'Button');
+    if (hit?.clickable) {
+      a.tapXY(hit.b);
+      await pause(750);
+      if (hit.label === 'Tổng quan' && !find(await a.dump(),/^Lưu và rời$/)) return;
+    } else {
+      a.back();
+      await pause(800);
+      if (!a.active()) await a.start();
+    }
+  }
+  throw new Missing('Không về được Tổng quan');
+}
+
+// Chỉ cuộn trước khi focus. Không sửa vị trí sau focus để làm đẹp số đo.
+async function reveal(a, row, select, pause) {
+  const { width, height } = row;
+  for (let i = 0; i < 12; i++) {
+    const nodes = await a.dump();
+    const node = need(select(nodes), 'Thiếu phần tử trong form ' + row.flow);
+    const dialog = find(nodes,/^Tạo hoặc chỉnh sửa highlight/,'Dialog');
+    const top = dialog ? dialog.b[1] : height * (row.flow === 'devine' ? .2 : .135);
+    const bottom = dialog ? dialog.b[3] : height * .91;
+    if (node.visible && node.b[1] > top && node.b[3] < bottom &&
+        unobstructed(node.b,nodes,row,bottom)) return { nodes, node };
+    const above = node.visible ? node.b[1] <= top :
+      nodes.slice(nodes.indexOf(node)+1).some(n => n.visible && n.cls === 'EditText' && n.b[1] < bottom);
+    const x = Math.round(width*.62);
+    const y = fraction => Math.round(top+(bottom-top)*fraction);
+    a.shell('input','swipe',x,y(above ? .28 : .75),x,y(above ? .75 : .28),520);
+    await pause(550);
+  }
+  throw new Missing('Chưa đưa được ô vào vùng chạm');
+}
+
+async function openForm(a, row, pause) {
+  await home(a,pause);
+  if (row.flow === 'reader') {
+    await a.reader();
+    await a.draft({ allowScroll:true });
+    return;
+  }
+  await a.tap(/^Thêm$/);
+  await a.tap(/^OSCE & Sổ tay$/);
+  await a.tap(/^Sổ tay$/);
+  if (row.flow === 'editor') {
+    await a.tap(/^Thêm mục$/);
+    try { await enableSave(a,row,pause); }
+    catch (e) {
+      // Vẫn đo các ô nếu chưa đưa được checkbox vào viewport.
+      if (!(e instanceof Missing)) throw e;
+      row.setupWarning = clean(e);
+    }
+    return;
+  }
+  const { node } = await reveal(a,row,nodes => nodes.find(n => n.cls === 'Button' && /theo Devine\b/.test(n.label)),pause);
+  need(node.clickable,'Thiếu nút Devine');
+  a.tapXY(node.b);
+  await pause(850);
+}
+
+async function enableSave(a, row, pause) {
+  const { node, nodes } = await reveal(a,row,list => list.find(n => n.cls === 'CheckBox' &&
+    n.label === 'Tôi đã đối chiếu nội dung với nguồn.'),pause);
+  // Form mới trống trên overlay QA. Chỉ thử phản hồi validation, không tạo học liệu hợp lệ.
+  need(!inputNodes(nodes,'editor')[0].label && node.clickable, 'Không phải mục QA trống');
+  if (!node.checked) a.tapXY(node.b);
+  await pause(450);
+}
+
+function capture(a,c,row,phase) {
+  const buf = a.png();
+  row[phase] = c.shot([row.key,row.flow,row.index,phase].join('-'),buf);
+  return buf;
+}
+
+function compare(row, base, image, bottom) {
+  const band = blankBand(base,image,row,bottom);
+  row.blankDp = Math.max(row.blankDp ?? 0,band);
+}
+
+async function focus(a,c,row,initial,phase,pause) {
+  a.tapXY(initial);
+  await pause(850);
+  let nodes = await a.dump();
+  if (phase === 'open' && row.flow !== 'editor' && row.field !== 'Thẻ thuật ngữ') {
+    need(input(nodes,row).focused && frame(a).open,'Chưa focus để nhập mã QA');
+    a.shell('input','text',row.flow === 'reader' ? 'qaime' : '175');
+    await pause(450);
+    nodes = await a.dump();
+  }
+  const state = frame(a);
+  const image = capture(a,c,row,phase);
+  if (phase === 'open') {
+    const field = input(nodes,row);
+    if (field.focused && field.visible) Object.assign(row,{ bounds:field.b, fieldBottomPx:field.b[3] });
+    if (state.imeTopPx) Object.assign(row,{ imeTopPx:state.imeTopPx, source:state.source });
+  }
+  const measured = geometry(row,nodes,state,initial);
+  if (phase === 'open') Object.assign(row,measured,{ fieldStatus:measured.fieldPass ? 'PASS' : bug });
+  else row.reopenMeasurement = measured;
+  need(keyboard(a) === row.keyboard,'IME mặc định đã thay đổi');
+  return { nodes, image, measured };
+}
+
+async function probeButton(a,c,row,sample,pause) {
+  const { buttonBounds, buttonAbove, clickable, imeTopPx } = sample.measured;
+  row.tapStatus = 'NOT_TESTED';
+  need(buttonBounds,'Thiếu bounds nút ' + row.action);
+  if (!buttonAbove) { row.tapStatus = bug; return; }
+  need(clickable,'Nút chưa bật · ' + row.action);
+  need(frame(a).imeTopPx === imeTopPx,'IME đã đổi trước khi chạm');
+  a.tapXY(buttonBounds);
+  await pause(800);
+  const after = await a.dump();
+  capture(a,c,row,'afterTap');
+  const confirmed = row.flow === 'reader'
+    ? !after.some(n => n.label === 'Lưu highlight') && !!find(after,/^Nội dung PDF:.*QA synthetic/)
+    : after.some(n => /^(Còn thiếu|Hãy điền đủ nguồn|Số thập phân không hợp lệ|Không thể hoàn tất|Kết quả bài tập)/.test(n.label) &&
+      !sample.nodes.some(old => old.label === n.label));
+  need(confirmed,'Không xác minh được phản hồi sau chạm ' + row.action);
+  row.tapStatus = 'PASS';
+}
+
+async function measureField(a,c,row,pause) {
+  await closeIme(a,pause);
+  const last = row.index === forms[row.flow].fields.length-1;
+  if (last && row.flow === 'editor') await enableSave(a,row,pause);
+  const select = nodes => input(nodes,row);
+  const { node } = await reveal(a,row,select,pause);
+  row.initialBounds = node.b;
+  const before = capture(a,c,row,'before');
+  const first = await focus(a,c,row,node.b,'open',pause);
+  compare(row,before,first.image,row.imeTopPx);
+  const draft = select(first.nodes).label;
+  await closeIme(a,pause);
+  const closedNodes = await a.dump();
+  const closed = capture(a,c,row,'closed');
+  compare(row,before,closed,row.height);
+  row.draftRetained = select(closedNodes).label === draft;
+  if (row.flow === 'reader' && last) need(draft.includes('qaime'),'Chưa thấy mã ghi chú lề');
+  if (row.flow === 'devine') need(draft.includes('175'),'Chưa thấy dữ liệu thử Devine');
+
+  // Đổi ô trực tiếp khi IME đang mở. Kiểm cả lần focus thứ hai.
+  if (last || row.index === 0) {
+    const again = await reveal(a,row,select,pause);
+    const second = await focus(a,c,row,again.node.b,'reopened',pause);
+    compare(row,first.image,second.image,Math.min(row.imeTopPx,second.measured.imeTopPx));
+    if (last) await probeButton(a,c,row,second,pause);
+    else {
+      const next = inputNodes(second.nodes,row.flow)[1];
+      need(unobstructed(next.b,second.nodes,row,second.measured.imeTopPx),'Chưa đổi được ô khi IME mở');
+      a.tapXY(next.b);
+      await pause(800);
+      const nodes = await a.dump();
+      const state = frame(a);
+      const image = capture(a,c,row,'switched');
+      row.switchMeasurement = { field:forms[row.flow].fields[1], ...geometry({ ...row,index:1 },nodes,state,next.b) };
+      compare(row,second.image,image,Math.min(second.measured.imeTopPx,state.imeTopPx));
+    }
+  }
+  need(row.buttonBounds,'Thiếu bounds nút ' + row.action);
+  if (row.buttonAbove) need(row.clickable,'Chưa xác nhận nút có thể chạm · ' + row.action);
+  const failed = !row.fieldPass || !row.draftRetained || row.blankDp >= 96 ||
+    row.reopenMeasurement?.fieldPass === false || row.switchMeasurement?.fieldPass === false ||
+    row.tapStatus === bug || !row.buttonAbove;
+  row.status = failed ? bug : 'PASS';
+  delete row.reason;
+}
+
+export async function runIme(a,c,pause = delay) {
+  const { ime } = c.result;
+  need(!a.usb && a.info.api === 35 && c.result.target === 'avd','IME chỉ chạy trên AVD API 35');
+  if (!a.active()) await a.start();
+  await withDisplay(a,async before => {
+    ime.before = before;
+    for (const p of profiles) {
+      const current = { ...p };
+      ime.profiles.push(current);
+      const rows = ime.rows.filter(row => row.key === p.key);
+      try {
+        current.actual = await setDisplay(a,p,pause);
+        current.keyboard = keyboard(a);
+        need(/^[\w.]+\/[\w.$]+$/.test(current.keyboard),'Thiếu IME mặc định');
+      } catch (e) {
+        if (!(e instanceof Missing)) throw e;
+        for (const row of rows) row.reason = clean(e);
+        // Kích thước chưa xác minh được, không tiếp tục thao tác với tọa độ cũ.
+        break;
+      }
+      for (const flow of Object.keys(forms)) {
+        const group = rows.filter(row => row.flow === flow);
+        for (const row of group) row.keyboard = current.keyboard;
+        try {
+          await openForm(a,group[0],pause);
+          for (const row of group) {
+            try { await measureField(a,c,row,pause); }
+            catch (e) {
+              if (!(e instanceof Missing)) throw e;
+              row.reason = clean(e);
+            }
+            c.step(p.key + '-' + flow + '-' + row.index,{ status:row.status });
+          }
+        } catch (e) {
+          if (!(e instanceof Missing)) throw e;
+          for (const row of group) row.reason = clean(e);
+          c.step(p.key + '-' + flow,{ reason:clean(e) });
+        }
+      }
+      await home(a,pause);
+    }
+  },pause);
+  ime.restored = true;
+  const missing = ime.rows.filter(row => row.status === 'NOT_TESTED').length;
+  need(!missing,missing + ' ô chưa đủ bằng chứng · xem IME-avd.csv');
+  return ime.rows.some(row => row.status === bug);
+}

@@ -9,6 +9,7 @@ import { runV5 } from './android-v5.mjs';
 import { retention } from './retention.mjs';
 import { runDka } from './android-dka.mjs';
 import { runHeap } from './android-heap.mjs';
+import { runIme } from './android-ime.mjs';
 
 // uiautomator có thể trả 0 dù WebView chưa idle. Chỉ đọc tệp của lần dump đã xác nhận.
 export async function dumpUi(adb, name, pause = delay) {
@@ -91,7 +92,7 @@ export function screen(host) {
     await tap(/^Quản lý thẻ/);
     return dump();
   };
-  const draft = async () => {
+  const draft = async ({ allowScroll = false } = {}) => {
     for (const y of [.41, .54, .34, .62]) {
       const x = Math.round(info.width * .46), top = Math.round(info.height * y);
       shell('input','swipe',x,top,x,top,800);
@@ -100,7 +101,8 @@ export function screen(host) {
       if (find(nodes, /^Tạo highlight$/)) {
         await tap(/^Tạo highlight$/,nodes);
         const editor = await dump();
-        bounds(editor, /^Lưu highlight$/);
+        if (allowScroll) need(editor.some(n => n.label === 'Lưu highlight'), 'Thiếu form highlight');
+        else bounds(editor, /^Lưu highlight$/);
         return editor;
       }
     }
@@ -203,6 +205,7 @@ async function context(a, c, key, mode) {
 export async function android(a, c, repeat, v9Ops, validTarget) {
   const { id } = c.result;
   c.step('Đúng đích, version và sách QA synthetic');
+  if (id === 'IME') return runIme(a, c);
   if (id === 'H-002') return retention(a, c);
   if (id === 'DKA') return runDka(a, c, repeat);
   if (id === 'HEAP') return runHeap(a, c, repeat);

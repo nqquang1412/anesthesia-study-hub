@@ -16,7 +16,7 @@ export function parse(xml, pkg) {
     const b = attr.bounds?.match(/-?\d+/g)?.map(Number);
     if (b?.length !== 4) return;
     nodes.push({
-      label, parent,
+      label, parent, focused: attr.focused === 'true',
       desc: (attr['content-desc'] || '').trim(), checked: attr.checked === 'true',
       cls: attr.class.split('.').at(-1), b,
       visible: b[2] > b[0] && b[3] > b[1],

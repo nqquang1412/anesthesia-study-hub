@@ -16,6 +16,7 @@ import { dkaTrendRows, parseMeminfo, recreateForHeap, runDka, withDka } from './
 import './heap-checks.mjs';
 import './ax-checks.mjs';
 import './android-checks.mjs';
+import './ime-checks.mjs';
 import { builds, pdfiumHash, qaOverlay, readQaBuild } from './qa-exe.mjs';
 import { device, pkg, qaPkg, avdOptions, allowDevice, adbFailure, app, diagnostic, startActivity, waitForBoot, readApk, avdApp } from './android-host.mjs';
 import { dumpUi } from './android.mjs';
@@ -372,7 +373,7 @@ test('AVD · đợi lại sau offline, chỉ sẵn sàng khi boot_completed là 
 
 test('PowerShell · DKA mặc định 20, HEAP 5, tôn trọng -Repeat và giữ mặc định V9',
   { skip: process.platform !== 'win32' }, () => {
-    for (const [options, expected] of [['AX','25'],['AXPRIME','25'],['HEAP','5'],['HEAP -Repeat 7','7'],['DKA','20'],['DKA -Repeat 1','1'],['DKA -Repeat 50','50'],['V9','1']]) {
+    for (const [options, expected] of [['IME','1'],['AX','25'],['AXPRIME','25'],['HEAP','5'],['HEAP -Repeat 7','7'],['DKA','20'],['DKA -Repeat 1','1'],['DKA -Repeat 50','50'],['V9','1']]) {
       const result = command('powershell.exe', ['-NoProfile','-NonInteractive','-Command',
         'function node { $global:LASTEXITCODE = 0; $args | ConvertTo-Json -Compress }; ' +
         '& .\\run-qa.ps1 -Targets avd -Cases ' + options], { cwd: import.meta.dirname });

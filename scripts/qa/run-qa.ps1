@@ -1,6 +1,6 @@
 [CmdletBinding()]
 param(
-    [ValidateSet('V2','V5','V9','V10','V11','H-002','H-006','H-020','Matrix','DIAG-EXIT','DKA','HEAP','AX','AXPRIME')]
+    [ValidateSet('V2','V5','V9','V10','V11','H-002','H-006','H-020','Matrix','DIAG-EXIT','DKA','HEAP','AX','AXPRIME','IME')]
     [string[]]$Cases = @('V2','V5','V9','V10','V11'),
     [ValidateSet('win','avd','device')][string[]]$Targets = @('win','avd'),
     [ValidateRange(1,100)][int]$Repeat = 1,

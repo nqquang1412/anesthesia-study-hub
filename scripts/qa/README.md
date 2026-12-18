@@ -59,6 +59,22 @@ Kiểm `$LASTEXITCODE` sau từng lệnh. Dừng khi khác 0. Build Tools 35.0.0
 
 Trong Cài đặt → Đồng bộ & Sao lưu → Sao lưu, harness chọn Khôi phục ở hàng `ash_ui_audit_seed.zip`, đối chiếu tên và phần SHA-256 ở preflight, tick nếu cần và chờ “Đã khôi phục 7 tệp.”. Lỗi ghi `HARNESS_ERROR` và chỉ lưu `seed-error.png` khi xác minh được foreground QA. Xem `seedAdbd`, `appId`, `apkSha256`, `seedSha256` và `seedRestored` trong `run.json`.
 
+## RM-03 · IME trên AVD API 35
+
+Dùng `$dir` và `$qa` ở đoạn APK bên trên. Chạy riêng mỗi bản và đối chiếu `apkSha256` trong `run.json`. Thay `<SHA-RM03>` bằng mã bản dựng khi có APK.
+
+```powershell
+.\scripts\qa\run-qa.ps1 @qa -Cases IME -Apk "$dir\c3bde5e-w4qa-x86_64.apk"
+.\scripts\qa\run-qa.ps1 @qa -Cases IME -Apk "$dir\<SHA-RM03>-w4qa-x86_64.apk"
+```
+
+Mỗi lượt dùng IME mặc định, Obsidian dọc, phoneS 720×1600 @320 và phoneL 1080×2400 @440 (360 và xấp xỉ 393 dp), mỗi cỡ ở font scale 1.0 và 1.3. Kiểm lại cấu hình và foreground toàn màn hình trước khi đo. Trong `finally`, khôi phục và đọc lại cả override ban đầu hoặc trạng thái không có override, kể cả khi thiếu khóa `font_scale`.
+
+- `IME-avd.csv` và `IME-avd.json` có 88 dòng dự kiến. Mỗi cấu hình đo 19 ô của mục Công thức mới, thẻ thuật ngữ và ghi chú lề trong sheet highlight, cùng ô Chiều cao ở Devine. Hệ số Devine dùng danh sách chọn. Ảnh từng bước nằm trong `IME-avd/`.
+- `fieldStatus` xét đúng EditText đang focus, kích thước so với trước focus, vùng che và `gapDp = (imeTopPx − fieldBottomPx) × 160 / densityDpi` ≥ 8. Mép IME lấy từ inset đang hiển thị hoặc `mImeFrame` khớp màn hình. Thiếu bằng chứng hoặc mép mâu thuẫn thì ghi `NOT_TESTED`. Không lưu dump thô.
+- Xem `buttonBounds`, `buttonAbove`, `clickable` khi focus từng ô. Ở ô cuối mỗi form, mở lại IME, chỉ chạm nút khi còn ở trên IME và kiểm phản hồi trong `tapStatus`. Lưu highlight đóng sheet. Editor trống trên overlay QA bật ô xác nhận để thử phản hồi thiếu dữ liệu. Devine nhập 175, để trống hệ số để kiểm phản hồi. Phép thử không đánh giá kết quả y khoa.
+- So ảnh trước, mở, đóng, mở lại và đổi ô. `blankDp` là chiều cao dải màu đồng nhất mới trên phần màn hình ứng dụng. Cờ cảnh báo từ 96 dp là ngưỡng dò ảnh của harness, cần rà ảnh để xác nhận nguyên nhân và các dải nhỏ hơn. Không tự đổi IME. NP05J, Gboard/Laban Key và Telex/VNI thật đều `NOT_TESTED`.
+
 ## EXE Windows chỉ dùng cho QA
 
 Khi WebView2 bỏ qua biến môi trường và policy, dùng bản có cổng CDP trong cấu hình Tauri. Đóng app trước khi chạy. Không phát hành hoặc mở trực tiếp EXE này.

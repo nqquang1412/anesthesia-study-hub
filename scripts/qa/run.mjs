@@ -11,9 +11,11 @@ import { android, init, screen } from './android.mjs';
 import { v9ImagesComplete, v9Operations, v9Target } from './android-v9.mjs';
 import { dkaTrendRows } from './android-dka.mjs';
 import { runAx } from './android-ax.mjs';
+import { imeReport, imeCsv } from './ime-measure.mjs';
 import { alert, trialSummary } from './retention.mjs';
 
 const reference = {
+  IME: 'RM-03 · khoảng hở ô nhập ≥ 8 dp trên AVD',
   AX: 'RM-02 · cây UI khi mở lại',
   AXPRIME: 'RM-02 · cây UI sau --windows đầu lượt',
   HEAP: 'RM-02 · đường GC root sau tái tạo Activity',
@@ -29,7 +31,7 @@ const reference = {
   'H-002': 'Chưa đo ba loại bản ghi',
   Matrix: '08_SCREENSHOTS/windows và android',
 };
-const platform = { win: ['V2','V5','H-020','H-006','Matrix'], avd: ['V5','V9','V10','V11','H-002','DIAG-EXIT','DKA','HEAP','AX','AXPRIME'], device: ['H-002'] };
+const platform = { win: ['V2','V5','H-020','H-006','Matrix'], avd: ['V5','V9','V10','V11','H-002','DIAG-EXIT','DKA','HEAP','AX','AXPRIME','IME'], device: ['H-002'] };
 const [cases, targets, repeatText, output = artifacts, ...flags] = process.argv.slice(2);
 const repeat = Number(repeatText);
 need(Number.isInteger(repeat) && repeat > 0 && repeat <= 100, 'Sai Repeat');
@@ -88,6 +90,7 @@ for (const id of requested) {
       input: null, dpi: null, fontScale: null, width: null, height: null };
     if (target === 'win') env.os = 'Windows ' + os.release();
     results.push({ id, target, key: id + '-' + target, status: 'NOT_TESTED',
+      ...(id === 'IME' && target === 'avd' && { ime: imeReport() }),
       reason: !selected.has(target) ? 'Chưa chọn môi trường phù hợp' : 'Chưa chạy', env, steps: [], images: [] });
   }
 }
@@ -106,7 +109,14 @@ const flush = () => {
   for (const r of results) {
     if (r.trials) r.byKind = trialSummary(r.trials);
     save(path.join(dir,r.key + '.json'),r);
+    if (r.ime) fs.writeFileSync(path.join(dir,r.key + '.csv'), imeCsv(r.ime.rows));
     lines.push(`| [${r.key}](${r.key}.json) | ${reference[r.id]} | ${r.status} ${r.reason || ''} · ${r.images.length} ảnh |`);
+    if (r.ime) {
+      const rows = r.ime.rows;
+      lines.push('| ↳ [CSV theo ô](IME-avd.csv) | Giả lập · Gboard/Laban Key và Telex/VNI thật NOT_TESTED | ' +
+        rows.filter(x => x.status === 'PASS').length + '/' + rows.length + ' đạt · ' +
+        rows.filter(x => x.status === 'NOT_TESTED').length + ' NOT_TESTED |');
+    }
     if (r.heap?.counts) {
       const { activities, webViews, paths, unreachable } = r.heap.counts;
       lines.push(`| ↳ [GC root](${r.key}/hprof-roots.md) | ${repeat} Home · ${activities} Activity · ${webViews} WebView | ${paths} đường · ${unreachable} không tìm thấy đường |`);
@@ -151,7 +161,7 @@ const flush = () => {
   fs.writeFileSync(path.join(dir,'summary.md'), lines.join('\n') + '\n');
   save(path.join(dir,'run.json'),run);
 };
-const minimum = { AX: repeat, AXPRIME: repeat, HEAP: repeat, DKA: repeat+2, V2: 6, V5: 9, V10: 1, V11: repeat*10, Matrix: 36, 'H-020': 2, 'H-002': 120, 'DIAG-EXIT': 0 };
+const minimum = { IME: 1, AX: repeat, AXPRIME: repeat, HEAP: repeat, DKA: repeat+2, V2: 6, V5: 9, V10: 1, V11: repeat*10, Matrix: 36, 'H-020': 2, 'H-002': 120, 'DIAG-EXIT': 0 };
 async function execute(r, fn) {
   const c = record(dir, r, flush);
   try {
@@ -208,7 +218,7 @@ for (const target of ['avd','device']) {
   try {
     if (target === 'avd') {
       if (process.env.ASH_QA_AVD_BLOCKED) throw new Missing(process.env.ASH_QA_AVD_BLOCKED);
-      await emulator(use, apk, avd.appId);
+      await emulator(use, apk, avd.appId, requested.includes('IME'));
     } else {
       need(selected.has('device'), 'NP05J chưa sẵn sàng · không thao tác');
       await use(device(flags.includes('--device-confirmed')));
