@@ -1,7 +1,7 @@
 import { desktopHost, usePaneWidth, useViewportWidth } from '../../app/layout';
 import { useBackLayer } from '../../app/backStack';
 import { requestLeave, useConfirm } from '../../app/ConfirmDialog';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import {
   ashApi,
   type LibraryBook,
@@ -57,6 +57,7 @@ export interface WorkbenchViewProps {
   onOpenSettings?: () => void;
   activeLibraryBookId?: string | null;
   onSessionModeChange?: (active: boolean) => void;
+  onSessionOpeningChange?: (opening: boolean) => void;
   onFocusedModeChange?: (isFocusedExam: boolean) => void;
   onSplitViewChange?: (isSplitOpen: boolean) => void;
   onReturnContextChange?: (context: WorkbenchReturnContext | null, previewChecked?: boolean) => void;
@@ -77,6 +78,7 @@ export function WorkbenchView({
   activeLibraryBookId = null,
   onFocusedModeChange,
   onSessionModeChange,
+  onSessionOpeningChange,
   onSplitViewChange,
   onReturnContextChange,
 }: WorkbenchViewProps) {
@@ -102,14 +104,10 @@ export function WorkbenchView({
   const [books, setBooks] = useState<LibraryBook[]>([]);
   const [navRailOpen, setNavRailOpen] = useState<boolean>(hostDesktop);
 
-  // Unmount flag + focused mode cleanup
   useEffect(() => {
     unmountedRef.current = false;
-    return () => {
-      unmountedRef.current = true;
-      onFocusedModeChange?.(false);
-    };
-  }, [onFocusedModeChange]);
+    return () => { unmountedRef.current = true; };
+  }, []);
 
   const isStrictExamRef = useRef(false);
 
@@ -224,14 +222,24 @@ export function WorkbenchView({
 
   const { resetForStrictExam } = evidence;
   const { setShowClues } = session;
-  // Strict Exam Isolation notification & pane lockdown
-  useEffect(() => {
+  // Khóa trước khi vẽ để Activity không ẩn Workbench giữa IPC và lúc nhận phiên.
+  const opening = session.isCreatingSession ||
+    (session.isSessionBusy && session.currentSession?.status === 'paused');
+  useLayoutEffect(() => {
+    onSessionOpeningChange?.(opening);
     onFocusedModeChange?.(isStrictExam);
+    return () => {
+      onSessionOpeningChange?.(false);
+      onFocusedModeChange?.(false);
+    };
+  }, [opening, isStrictExam, onSessionOpeningChange, onFocusedModeChange]);
+
+  useEffect(() => {
     if (isStrictExam) {
       resetForStrictExam();
       setShowClues(false);
     }
-  }, [isStrictExam, onFocusedModeChange, resetForStrictExam, setShowClues]);
+  }, [isStrictExam, resetForStrictExam, setShowClues]);
 
   const { setSplitSwapped } = evidence;
   const { setPreviewPickedOrdinal } = preview;
@@ -414,6 +422,25 @@ export function WorkbenchView({
     void loadSetupData();
   });
   const confirmBack = useConfirm();
+  const requestSetup = () => {
+    if (isStrictExam || session.isSessionBusy || session.isCreatingSession) return;
+    const current = session.currentSession;
+    if (viewMode !== 'session' || current?.mode !== 'tutor' ||
+        (current.status !== 'inProgress' && current.status !== 'paused')) return setup();
+    const hasProgress = current.answeredCount > 0 || current.currentItemOrdinal > 1 ||
+      session.selectedOptionOrdinal !== null ||
+      session.sessionState?.navItems.some(item => item.isSubmitted || item.hasDraft || item.isFlagged);
+    if (!hasProgress) return setup();
+    void confirmBack({
+      title: 'Rời phiên Gia sư?',
+      message: 'Bạn có thể mở lại phiên từ Bàn học.',
+      accept: 'Về thiết lập',
+      cancel: 'Ở lại',
+    }).then(ok => {
+      if (ok && activeSessionIdRef.current === current.id &&
+          !unmountedRef.current && !isStrictExamRef.current) setup();
+    });
+  };
   const [examNotice, setExamNotice] = useState(false);
   useEffect(() => { setExamNotice(false); }, [contextKey, isStrictExam]);
   useBackLayer(viewMode !== 'setup' || session.isCreatingSession, () => {
@@ -423,23 +450,7 @@ export function WorkbenchView({
       missed.querySelector('summary')?.focus();
     } else if (isStrictExam) {
       setExamNotice(true);
-    } else if (!session.isSessionBusy && !session.isCreatingSession) {
-      const current = session.currentSession;
-      const hasProgress = current && (current.answeredCount > 0 || current.currentItemOrdinal > 1 ||
-        session.selectedOptionOrdinal !== null ||
-        session.sessionState?.navItems.some(item => item.isSubmitted || item.hasDraft || item.isFlagged));
-      if (viewMode === 'session' && current?.mode === 'tutor' && current.status === 'inProgress' && hasProgress) {
-        void confirmBack({
-          title: 'Rời phiên Gia sư?',
-          message: 'Bạn có thể mở lại phiên từ Bàn học.',
-          accept: 'Về thiết lập',
-          cancel: 'Ở lại',
-        }).then(ok => {
-          if (ok && activeSessionIdRef.current === current.id &&
-              !unmountedRef.current && !isStrictExamRef.current) setup();
-        });
-      } else setup();
-    }
+    } else requestSetup();
     return 'handled';
   });
   useBackLayer(isStrictExam && examNotice, () => {
@@ -587,7 +598,7 @@ export function WorkbenchView({
         splitOpen={evidence.splitOpen}
         rightTab={evidence.rightTab}
         hasMobileBooks={books.length > 0}
-        onBackToSetup={setup}
+        onBackToSetup={requestSetup}
         onToggleNavRail={() => setNavRailOpen((prev) => !prev)}
         onSelectPreviewQuestion={selectPreview}
         onToggleClues={() => setShowClues((prev) => !prev)}
@@ -733,7 +744,7 @@ export function WorkbenchView({
         selectedOptionOrdinal={session.selectedOptionOrdinal}
         onOverrideSrsRating={(code) => void handleOverrideSrsRating(code)}
         onJumpSessionOrdinal={jump}
-        onReturnToSetup={setup}
+        onReturnToSetup={requestSetup}
         onToggleFlag={handleToggleFlag}
         onSubmitTutorItem={() => void handleSubmitTutorItem()}
         onLockExamCaseStep={() => void handleLockExamCaseStep()}

@@ -1,5 +1,5 @@
 import { useBackLayer } from '../../app/backStack';
-import { useDraftBack, useDraftGuard } from '../../app/ConfirmDialog';
+import { useDraftBack, useDraftGuard, useSectionLeave } from '../../app/ConfirmDialog';
 import {
   ArrowLeft,
   Bookmark,
@@ -204,6 +204,7 @@ export function LibrarySidebar({
     if (tab !== activeTab) dismissBookmark(() => setActiveTab(tab));
   };
   const guardSidebar = useDraftGuard(metaDirty || bookmarkDirty, isSavingMeta);
+  const leaveReader = useSectionLeave();
   useImperativeHandle(leaveGuardRef, () => guardSidebar);
 
   useEffect(() => {
@@ -494,7 +495,7 @@ export function LibrarySidebar({
       >
         <button
           type="button"
-          onClick={() => guardSidebar(() => {
+          onClick={() => leaveReader(() => {
             onSelectBook(book.id);
             setBookshelfExpanded(false);
           })}
@@ -566,7 +567,7 @@ export function LibrarySidebar({
                 <button
                   type="button"
                   disabled={isDeletingBook}
-                  onClick={() => guardSidebar(() => void handleConfirmDelete(book.id))}
+                  onClick={() => leaveReader(() => void handleConfirmDelete(book.id))}
                   className="inline-flex min-h-12 items-center gap-1 rounded-md border px-2 text-[11px] font-medium md:min-h-7"
                   style={{
                     backgroundColor: 'var(--danger-soft)',
@@ -671,7 +672,7 @@ export function LibrarySidebar({
             <div className="flex shrink-0 items-center gap-1">
               <button
                 type="button"
-                onClick={() => guardSidebar(onOpenBookshelf)}
+                onClick={onOpenBookshelf}
                 data-testid="sidebar-open-shelf-btn"
                 className="inline-flex min-h-12 items-center gap-1 rounded-lg border px-2 text-[11px] font-medium whitespace-nowrap md:min-h-8"
                 style={{
@@ -739,7 +740,7 @@ export function LibrarySidebar({
                     type="button"
                     role="menuitem"
                     disabled={isDeletingBook}
-                    onClick={() => guardSidebar(() => void handleConfirmDelete(selectedBook.id))}
+                    onClick={() => leaveReader(() => void handleConfirmDelete(selectedBook.id))}
                     className="inline-flex min-h-12 items-center gap-1 rounded-md border px-2 text-[11px] font-medium md:min-h-7"
                     style={{
                       backgroundColor: 'var(--danger-soft)',

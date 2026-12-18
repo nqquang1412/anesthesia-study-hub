@@ -1,5 +1,5 @@
 import { useBackLayer } from '../../app/backStack';
-import { requestLeave, useSectionLeave } from '../../app/ConfirmDialog';
+import { requestLeave, SectionDrafts, useSectionDraft, useSectionDrafts, useSectionLeave } from '../../app/ConfirmDialog';
 import { desktopHost, usePaneWidth, useViewportWidth } from '../../app/layout';
 import { useModal } from '../../app/useModal';
 import type { WorkbenchReturnContext } from '../workbench/WorkbenchView';
@@ -40,7 +40,18 @@ export interface LibraryViewProps {
   onSetMobileChromeHidden?: (hidden: boolean) => void;
 }
 
-export function LibraryView({
+export function LibraryView(props: LibraryViewProps) {
+  // Gom nháp của Reader và thanh bên cho cả điều hướng nội bộ lẫn đổi mục ở App.
+  const drafts = useSectionDrafts(false);
+  useSectionDraft(drafts.checkDrafts);
+  return (
+    <SectionDrafts.Provider value={drafts}>
+      <LibraryContent {...props} />
+    </SectionDrafts.Provider>
+  );
+}
+
+function LibraryContent({
   initialBookId = null,
   initialViewMode,
   jumpTarget = null,
@@ -539,16 +550,16 @@ export function LibraryView({
     if (sidebarGuard.current) sidebarGuard.current(leave);
     else leave();
   }, []);
-  const handleReturnToShelf = () => {
+  const handleReturnToShelf = () => leaveSection(() => {
     openedBookReadyIdRef.current = null;
     setMobileDrawerOpen(false);
     setHudVisible(true);
     setViewMode('shelf');
     onSetMobileChromeHidden?.(false);
-  };
+  });
 
   useBackLayer(viewMode === 'reader', () => {
-    leaveSidebar(() => requestLeave(handleReturnToShelf));
+    handleReturnToShelf();
     return 'handled';
   });
 
@@ -572,9 +583,7 @@ export function LibraryView({
       style={{ borderColor: 'var(--border)', backgroundColor: 'var(--bg-card)', color: 'var(--text-secondary)' }}>
       <button type="button" data-testid="library-return-to-question-btn"
         className="primary-btn min-h-12 shrink-0 px-3 text-xs md:min-h-8"
-        onClick={() => viewMode === 'shelf'
-          ? leaveSection(onReturnToQuestion)
-          : leaveSidebar(() => requestLeave(onReturnToQuestion))}>
+        onClick={() => leaveSection(onReturnToQuestion)}>
         <ArrowLeft size={14} aria-hidden="true" />
         <span>{returnToQuestion.kind === 'session' ? `Về câu #${returnToQuestion.itemOrdinal}`
           : returnToQuestion.externalId ? `Về ${returnToQuestion.externalId}` : 'Về câu hỏi'}</span>
@@ -632,7 +641,7 @@ export function LibraryView({
   const tiny = libraryWidth < 304;
   const shelfButton = (
     <button type="button" data-testid="library-back-to-shelf-btn"
-      onClick={() => leaveSidebar(handleReturnToShelf)} className="ghost-btn"
+      onClick={handleReturnToShelf} className="ghost-btn"
       title="Về tủ sách" aria-label="Về tủ sách">
       <ArrowLeft size={16} aria-hidden="true" /><span>Tủ sách</span>
     </button>

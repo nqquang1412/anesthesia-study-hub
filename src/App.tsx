@@ -93,8 +93,10 @@ export function App() {
   paletteOpenRef.current = paletteOpen;
   const [hideMobileChrome, setHideMobileChrome] = useState<boolean>(false);
   const [isExamFocused, setIsExamFocused] = useState<boolean>(false);
-  const isExamFocusedRef = useRef<boolean>(isExamFocused);
-  isExamFocusedRef.current = isExamFocused || examCheck !== 'ready';
+  const [sessionOpening, setSessionOpening] = useState(false);
+  const navigationLocked = isExamFocused || sessionOpening || examCheck !== 'ready';
+  const navigationLockedRef = useRef(navigationLocked);
+  navigationLockedRef.current = navigationLocked;
   const [station, setStation] = useState<ResourceInitialTarget>();
   const [resourceReturnContext, setResourceReturnContext] = useState<ResourceReturnContext | null>(null);
   const [sessionActive, setSessionActive] = useState(false);
@@ -204,12 +206,12 @@ export function App() {
   }, [surfaceMode]);
 
   useEffect(() => {
+    if (navigationLocked) setPaletteOpen(false);
     if (isExamFocused) {
-      setPaletteOpen(false);
       setLibraryReturnContext(null);
-    setResourceReturnContext(null);
+      setResourceReturnContext(null);
     }
-  }, [isExamFocused]);
+  }, [navigationLocked, isExamFocused]);
 
   const handleSelectSection = useCallback((nextSection: AppSection, tab: SettingsTab = 'general') => {
     if (settingsOverlay && nextSection === studySection) {
@@ -217,7 +219,7 @@ export function App() {
       return;
     }
     leaveSection(() => {
-      if (isExamFocusedRef.current) {
+      if (navigationLockedRef.current) {
         return;
       }
       setStation(undefined);
@@ -266,7 +268,7 @@ export function App() {
         return;
       }
       if (isGlobalChordShortcut(event, 'k', composingRef.current)) {
-        if (isExamFocusedRef.current) {
+        if (navigationLockedRef.current) {
           return;
         }
         event.preventDefault();
@@ -275,7 +277,7 @@ export function App() {
       }
       if (
         !event.shiftKey &&
-        !isExamFocusedRef.current &&
+        !navigationLockedRef.current &&
         !paletteOpenRef.current &&
         document.querySelector('dialog[open]:not(.is-docked)') === null &&
         /^[1-9]$/.test(event.key) && PRIMARY_NAV_ITEMS[Number(event.key) - 1] &&
@@ -301,7 +303,7 @@ export function App() {
   const toggleSerifReading = useCallback(() => save({ readingSerif: !serifReading }), [save, serifReading]);
 
   const handleOpenBookFromPalette = useCallback((bookId: string) => leaveSection(() => {
-    if (isExamFocusedRef.current) {
+    if (navigationLockedRef.current) {
       return;
     }
     setJumpTarget(null);
@@ -322,7 +324,7 @@ export function App() {
 
   const handleJumpToLibrary = useCallback(
     (bookId: string, pageIndex: number, highlightId?: string | null, matchRects?: LibraryJumpTarget["matchRects"]) => leaveSection(() => {
-      if (isExamFocusedRef.current) {
+      if (navigationLockedRef.current) {
         return;
       }
       setInitialBookId(bookId);
@@ -351,7 +353,7 @@ export function App() {
   const handleJumpToLibraryFromWorkbench = useCallback((
     bookId: string, pageIndex: number, highlightId?: string | null, returnContext?: WorkbenchReturnContext,
   ) => leaveSection(() => {
-    if (isExamFocusedRef.current) return;
+    if (navigationLockedRef.current) return;
     setInitialBookId(bookId);
     setJumpTarget({ bookId, pageIndex, highlightId: highlightId ?? null, seq: ++jumpSeqRef.current });
     setLibraryReturnContext(returnContext ?? null);
@@ -369,7 +371,7 @@ export function App() {
 
   // LibraryView đã kiểm tra bản nháp bằng requestLeave trước khi gọi callback này.
   const handleReturnToQuestionFromLibrary = useCallback(() => {
-    if (isExamFocusedRef.current || !libraryReturnContext) return;
+    if (navigationLockedRef.current || !libraryReturnContext) return;
     const ctx = libraryReturnContext;
     setLibraryReturnContext(null);
     setResourceReturnContext(null);
@@ -393,7 +395,7 @@ export function App() {
   }, [libraryReturnContext]);
 
   const handleOpenQuestionFromPalette = useCallback((questionId: number) => leaveSection(() => {
-    if (activeSectionRef.current === 'workbench' && isExamFocusedRef.current) {
+    if (activeSectionRef.current === 'workbench' && navigationLockedRef.current) {
       return;
     }
     setSelectedQuestionId(questionId);
@@ -412,7 +414,7 @@ export function App() {
   }), [leaveSection]);
 
   const handleOpenQuestionFromStudio = useCallback((questionId: number) => leaveSection(() => {
-    if (isExamFocusedRef.current) {
+    if (navigationLockedRef.current) {
       return;
     }
     setSelectedQuestionId(questionId);
@@ -430,7 +432,7 @@ export function App() {
   }), [leaveSection]);
 
   const handleOpenFlashcardFromPalette = useCallback((flashcardId: string) => leaveSection(() => {
-    if (isExamFocusedRef.current) {
+    if (navigationLockedRef.current) {
       return;
     }
     setSelectedQuestionId(null);
@@ -448,7 +450,7 @@ export function App() {
   }), [leaveSection]);
 
   const handleOpenResourceFromPalette = useCallback((itemId: string) => leaveSection(() => {
-    if (isExamFocusedRef.current) {
+    if (navigationLockedRef.current) {
       return;
     }
     const currentTab = activeSectionRef.current;
@@ -522,7 +524,7 @@ export function App() {
   }), [leaveSection]);
 
   const handleOpenOsceFromDashboard = useCallback((stationId?: string) => leaveSection(() => {
-    if (isExamFocusedRef.current) {
+    if (navigationLockedRef.current) {
       return;
     }
     setResourceReturnContext({
@@ -545,7 +547,7 @@ export function App() {
 
   // Resources đã gọi requestLeave trước khi thực thi callback này.
   const handleReturnFromResources = useCallback(() => {
-    if (isExamFocusedRef.current || !resourceReturnContext) {
+    if (navigationLockedRef.current || !resourceReturnContext) {
       return;
     }
     const ctx = resourceReturnContext;
@@ -641,7 +643,7 @@ export function App() {
   }, []);
 
   const handleQuickStudy = useCallback((count: 5 | 10) => {
-    if (isExamFocusedRef.current) {
+    if (navigationLockedRef.current) {
       return;
     }
     setSelectedQuestionId(null);
@@ -784,7 +786,7 @@ export function App() {
   }, []);
 
   useBackNavigation(() => {
-    if (examCheck !== 'ready' || storeLockError || isExamFocused) return true;
+    if (navigationLocked || storeLockError) return true;
     if (settingsOverlay) {
       const { trigger } = settingsOverlay;
       setSettingsOverlay(null);
@@ -849,7 +851,7 @@ export function App() {
       activeSection={activeSection}
       onSelectSection={handleSelectSection}
       onOpenTopbarSettings={trigger => {
-        if (isExamFocusedRef.current || effectiveHideMobileChrome || activeSection === 'settings') return;
+        if (navigationLockedRef.current || effectiveHideMobileChrome || activeSection === 'settings') return;
         // Activity tháo các effect khi ẩn. Giữ cờ nháp để bảo vệ cả lần đổi tab từ Cài đặt.
         const state = sectionDrafts.checkDrafts('cover');
         if (state === 'busy') return;
@@ -871,9 +873,9 @@ export function App() {
       hideMobileChrome={effectiveHideMobileChrome}
       autoCollapseSidebar={(activeSection === 'workbench' && workbenchSplitOpen) ||
           (activeSection === 'library' && activeBook !== null)}
-      commandPaletteLocked={isExamFocused}
+      commandPaletteLocked={navigationLocked}
       onOpenCommandPalette={() => {
-        if (isExamFocusedRef.current) {
+        if (navigationLockedRef.current) {
           return;
         }
         setPaletteOpen(true);
@@ -911,6 +913,7 @@ export function App() {
               onOpenSettings={handleOpenContentSettings}
               activeLibraryBookId={activeBook?.id ?? null}
               onSessionModeChange={setSessionActive}
+              onSessionOpeningChange={setSessionOpening}
               onFocusedModeChange={setIsExamFocused}
               onSplitViewChange={setWorkbenchSplitOpen}
               onReturnContextChange={handleWorkbenchReturnContextChange}
@@ -997,7 +1000,7 @@ export function App() {
 
       <CommandPalette
         onOpenContentSettings={handleOpenContentSettings}
-        isOpen={paletteOpen && !isExamFocused}
+        isOpen={paletteOpen && !navigationLocked}
         onClose={() => setPaletteOpen(false)}
         onSelectSection={handleSelectSection}
         onOpenPage={(id, page, highlight, rects) => {

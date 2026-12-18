@@ -561,6 +561,65 @@ describe('Điều hướng Android qua AppShell và Workbench', () => {
   });
   afterEach(() => { vi.restoreAllMocks(); });
 
+  it.each(['tạo', 'mở lại'] as const)('khóa Cài đặt và Palette khi %s Thi thử với IPC chậm', async action => {
+    const state = makeTutorState(false);
+    Object.assign(state.session, { id: 'exam-slow', mode: 'exam', remainingMs: 60000 });
+    let resolve!: (value: StudySessionStateDto) => void;
+    const pending = new Promise<StudySessionStateDto>(done => { resolve = done; });
+    const creating = action === 'tạo';
+    if (creating) mockedApi.studyCreateSession.mockReturnValueOnce(pending);
+    else {
+      mockedApi.studyListSessions.mockResolvedValue([state.session]);
+      mockedApi.studyGetSessionState.mockReturnValueOnce(pending);
+    }
+    await click('.floating-pill button:nth-child(2)');
+    if (creating) await click('input[name="study-mode"][value="exam"]');
+    const start = [...container!.querySelectorAll('button')].find(b =>
+      b.textContent?.trim() === (creating ? 'Bắt đầu thi thử' : 'Mở phiên'));
+    await act(async () => start!.click());
+    expect(creating ? mockedApi.studyCreateSession : mockedApi.studyGetSessionState).toHaveBeenCalledTimes(1);
+    const tryPalette = async () => {
+      await act(async () => {
+        window.dispatchEvent(new KeyboardEvent('keydown', { key: 'k', ctrlKey: true, bubbles: true }));
+      });
+      expect(find('[data-palette][open]')).toBeNull();
+    };
+    await click(settings);
+    expect(find('#settings-tab-general')).toBeNull();
+    await click('.mobile-topbar [aria-label="Tìm nhanh"]');
+    expect(find('[data-palette][open]')).toBeNull();
+    await tryPalette();
+    await act(async () => resolve(state));
+    expect(container!.textContent).not.toContain('Đang khởi tạo');
+    expect(find('.option-btn')).toBeTruthy();
+    chrome(true);
+    await tryPalette();
+    await back();
+    const workbench = find('.workbench-subbar')!.parentElement!;
+    expect(workbench.textContent).toContain('Bài chưa nộp');
+    expect(workbench.textContent).not.toMatch(/FSRS|Đáp án đúng|Lịch ôn/);
+    expect(mockedApi.studyFinishOrAbandonSession).not.toHaveBeenCalled();
+  });
+
+  it('mở lại điều hướng sau khi IPC tiếp tục Gia sư thất bại', async () => {
+    const state = makeTutorState(true);
+    mockedApi.studyListSessions.mockResolvedValue([{ ...state.session, status: 'paused' }]);
+    let reject!: (error: Error) => void;
+    mockedApi.studyResumeTutorSession.mockReturnValueOnce(new Promise((_, fail) => { reject = fail; }));
+    await click('.floating-pill button:nth-child(2)');
+    await act(async () => [...container!.querySelectorAll('button')].find(b => b.textContent === 'Tiếp tục')!.click());
+    expect(mockedApi.studyResumeTutorSession).toHaveBeenCalledWith(state.session.id);
+    await click(settings);
+    expect(find('#settings-tab-general')).toBeNull();
+    await act(async () => reject(new Error('Không thể tiếp tục')));
+    expect(container!.textContent).toContain('Không thể tiếp tục');
+    await click(settings);
+    expect(find('#settings-tab-general')).toBeTruthy();
+    await back();
+    await back();
+    expect(find('[data-testid="dashboard-view"]')).toBeTruthy();
+  });
+
   it.each([
     ['tiếp tục', resume],
     ['ôn đến hạn', '[data-testid="dash-cta-mcq-due"]'],
@@ -691,6 +750,25 @@ describe('Kiểm tra trước khi nộp', () => {
     await press('Về thiết lập');
     expect(button('Duyệt nhanh QBank')).toBeTruthy();
     expect(mockedApi.studyFinishOrAbandonSession).not.toHaveBeenCalled();
+  });
+
+  it('Gia sư đã trả lời rồi tạm dừng, Back và Thiết lập cùng hỏi trước khi rời', async () => {
+    const state = makeTutorState(true);
+    mockedApi.studyGetSessionState.mockResolvedValue(state);
+    mockedApi.studyPauseTutorSession.mockResolvedValue({ ...state.session, status: 'paused' });
+    await act(async () => root!.render(<WorkbenchView initialSessionId={state.session.id} />));
+    await press('Tạm dừng');
+    expect(button('Tiếp tục')).toBeTruthy();
+    await back();
+    expect(document.querySelector('.ash-confirm')?.textContent).toContain('Rời phiên Gia sư?');
+    await press('Ở lại');
+    expect(button('Tiếp tục')).toBeTruthy();
+    await press('Thiết lập');
+    expect(document.querySelector('.ash-confirm')?.textContent).toContain('Rời phiên Gia sư?');
+    await press('Về thiết lập');
+    expect(button('Duyệt nhanh QBank')).toBeTruthy();
+    expect(mockedApi.studyFinishOrAbandonSession).not.toHaveBeenCalled();
+    expect(mockedApi.studyResumeTutorSession).not.toHaveBeenCalled();
   });
 
   it('0/20, Esc, Tab, 20/20 kèm cờ, bước đã chốt và chỉ nộp một lần', async () => {
@@ -2563,6 +2641,7 @@ describe('WorkbenchView', () => {
     await act(async () => {
       setupBtn.click();
     });
+    await act(async () => document.querySelector<HTMLButtonElement>('.ash-confirm .primary-btn')!.click());
 
     const examModeBtn = container!.querySelector<HTMLInputElement>('input[name="study-mode"][value="exam"]')!;
     await act(async () => {

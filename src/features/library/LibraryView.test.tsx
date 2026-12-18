@@ -215,6 +215,42 @@ describe('LibraryView · quay về QBank', () => {
     document.querySelector<HTMLButtonElement>(selector)!.click();
   });
 
+  it.each([
+    ['Ghi chú lề', '[data-highlight-pin="hl-draft"]', 'library-back-to-shelf-btn'],
+    ['Nhãn dấu trang', '[data-testid="pdf-bookmark-toggle"]', 'library-back-to-shelf-btn'],
+    ['Ghi chú lề', '[data-highlight-pin="hl-draft"]', 'sidebar-open-shelf-btn'],
+    ['Nhãn dấu trang', '[data-testid="pdf-bookmark-toggle"]', 'library-return-to-question-btn'],
+  ])('giữ nháp %s khi hủy và chỉ rời Reader sau xác nhận (%s → %s)', async (label, open, exit) => {
+    const book = makeBook('book-guard', 'Sách thử');
+    mockedApi.libraryListBooks.mockResolvedValue([book]);
+    mockedApi.libraryListHighlights.mockResolvedValue([{
+      id: 'hl-draft', bookId: book.id, pageIndex: 0, rects: [{ x: 0.1, y: 0.2, w: 0.3, h: 0.03 }],
+      colorKey: 'teal', quotedText: 'Đoạn đã chọn', noteText: '', termTags: [], createdMs: 1, updatedMs: 1,
+    }]);
+    mockedApi.librarySuggestTermTags.mockResolvedValue([]);
+    const returnToQuestion = vi.fn();
+    await act(async () => root!.render(<LibraryView initialBookId={book.id} returnToQuestion={context}
+      onReturnToQuestion={returnToQuestion} />));
+    await click(open);
+    const field = container!.querySelector<HTMLInputElement | HTMLTextAreaElement>(`[aria-label="${label}"]`)!;
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(Object.getPrototypeOf(field), 'value')!.set!.call(field, 'Nháp đang sửa');
+      field.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    const leave = () => click(`[data-testid="${exit}"]`);
+    await leave();
+    expect(document.querySelectorAll('.ash-confirm[open]')).toHaveLength(1);
+    expect(returnToQuestion).not.toHaveBeenCalled();
+    await click('.ash-confirm .secondary-btn');
+    expect(field.isConnected).toBe(true);
+    expect(field.value).toBe('Nháp đang sửa');
+    await leave();
+    await click('.ash-confirm .primary-btn');
+    expect(document.querySelector('.ash-confirm')).toBeNull();
+    if (exit === 'library-return-to-question-btn') expect(returnToQuestion).toHaveBeenCalledTimes(1);
+    else expect(container!.querySelector('[data-testid="library-bookshelf"]')).toBeTruthy();
+  });
+
   it('hiện câu 1-based và giữ thanh quay về khi rời trình đọc về tủ sách', async () => {
     const book = makeBook('book-return', 'Sách thử');
     mockedApi.libraryListBooks.mockResolvedValueOnce([book]);
