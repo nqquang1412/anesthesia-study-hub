@@ -13,6 +13,7 @@ export function parse(xml, pkg) {
     if (b?.length !== 4) return;
     nodes.push({
       label: (attr.text || attr['content-desc'] || '').trim(),
+      desc: (attr['content-desc'] || '').trim(), checked: attr.checked === 'true',
       cls: attr.class.split('.').at(-1), b,
       visible: b[2] > b[0] && b[3] > b[1],
       clickable: attr.clickable === 'true' && attr.enabled !== 'false',
@@ -88,18 +89,18 @@ export function settingsTheme(buf) {
   return { theme: votes.ivory >= 6 ? 'ivory' : votes.dark >= 6 ? 'dark' : null, votes };
 }
 
-export function logSummary(text, name, pid, reopenedPid, marker) {
+export function logSummary(text, name, pid, reopenedPid, marker, markerTag = 'ASH_QA_V9') {
   const app = new Set([pid, reopenedPid].filter(Boolean).map(String));
   const counts = { FORTIFY: 0, fatal: 0, died: 0, ANR: 0 };
   let lines = 0, started = !marker;
   for (const line of text.split(/\r?\n/)) {
-    // threadtime + epoch của harness, hoặc time của audit v0.3.0.
-    const entry = line.match(/^\s*\d+\.\d+\s+(?<sender>\d+)\s+\d+\s+\w\s+(?<tag>\S+?)\s*:\s*(?<message>.*)$/)
+    // threadtime (có hoặc không có epoch), hoặc time của audit v0.3.0.
+    const entry = line.match(/^\s*(?:\d+\.\d+|\d\d-\d\d\s+[\d:.]+)\s+(?<sender>\d+)\s+\d+\s+\w\s+(?<tag>\S+?)\s*:\s*(?<message>.*)$/)
       ?? line.match(/^\d\d-\d\d\s+[\d:.]+\s+\w\/(?<tag>\S+?)\s*\(\s*(?<sender>\d+)\):\s*(?<message>.*)$/);
     if (!entry) continue;
     const { sender, tag, message } = entry.groups;
     if (!started) {
-      started = tag === 'ASH_QA_V9' && message === marker;
+      started = tag === markerTag && message === marker;
       continue;
     }
     if (tag === 'ActivityManager') {
@@ -117,7 +118,7 @@ export function logSummary(text, name, pid, reopenedPid, marker) {
     }
     lines++;
   }
-  need(started, 'Thiếu mốc V9 trong logcat');
+  need(started, 'Thiếu mốc ' + (markerTag === 'ASH_QA_V9' ? 'V9' : 'DIAG-EXIT') + ' trong logcat');
   return { package: name, lines, ...counts };
 }
 

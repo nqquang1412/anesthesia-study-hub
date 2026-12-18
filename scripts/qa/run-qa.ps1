@@ -1,6 +1,6 @@
 [CmdletBinding()]
 param(
-    [ValidateSet('V2','V5','V9','V10','V11','H-002','H-006','H-020','Matrix')]
+    [ValidateSet('V2','V5','V9','V10','V11','H-002','H-006','H-020','Matrix','DIAG-EXIT')]
     [string[]]$Cases = @('V2','V5','V9','V10','V11'),
     [ValidateSet('win','avd','device')][string[]]$Targets = @('win','avd'),
     [ValidateRange(1,100)][int]$Repeat = 1,
@@ -8,6 +8,9 @@ param(
     [switch]$CdpViaPolicy,
     [ValidateNotNullOrEmpty()][string]$QaExe,
     [ValidateNotNullOrEmpty()][string]$Apk,
+    [ValidateSet('app.anesthesiastudyhub.rs','app.anesthesiastudyhub.rs.w4qa')][string]$AppId,
+    [switch]$Seed,
+    [ValidateNotNullOrEmpty()][string]$SymDir,
     [string]$OutDir = 'D:\Dev\anesthesia-study-hub\artifacts',
     [Alias('device-confirmed','-device-confirmed')][switch]$DeviceConfirmed
 )
@@ -17,6 +20,9 @@ if ($Baseline) { $arguments += '--baseline' }
 if ($CdpViaPolicy) { $arguments += '--cdp-via-policy' }
 if ($QaExe) { $arguments += "--qa-exe=$QaExe" }
 if ($Apk) { $arguments += "--apk=$Apk" }
+if ($AppId) { $arguments += "--app-id=$AppId" }
+if ($Seed) { $arguments += '--seed' }
+if ($SymDir) { $arguments += "--sym-dir=$SymDir" }
 if ($DeviceConfirmed) { $arguments += '--device-confirmed' }
 & node @arguments
 exit $LASTEXITCODE

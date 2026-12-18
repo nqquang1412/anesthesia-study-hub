@@ -1,0 +1,127 @@
+import path from 'node:path';
+import fs from 'node:fs';
+import { randomUUID } from 'node:crypto';
+import { need, Missing, command, plain, delay, clean } from './common.mjs';
+import { logSummary } from './measure.mjs';
+
+export function appPid(a) {
+  try { return need(a.shell('pidof', a.name).match(/^\d+$/)?.[0], 'Thiếu PID QA'); }
+  catch (e) {
+    if (e.status === 1 && e.empty) throw new Missing('Không còn PID QA');
+    throw e;
+  }
+}
+
+export function redactLog(value) {
+  let text = value.toString();
+  for (const id of [process.env.ASH_QA_DEVICE, process.env.ANDROID_SERIAL]) {
+    if (id) text = text.replaceAll(id, '<serial>');
+  }
+  return text.replace(/emulator-\d+/gi, '<avd>')
+    .replace(/(\bserial(?:no|number)?\b[\t :=\]\["']+)[\w.-]+/gi, '$1<serial>')
+    .replace(/(?:[a-z]:[\\/]+(?:Users|Documents and Settings)|\/(?:Users|home))[\\/]+[^\\/\r\n]+/gi, '<user>')
+    .replace(/[\w.+-]+@[\w.-]+\.[a-z]+/gi, '<account>')
+    .replace(/^.*(?:authorization:|bearer\s+|(?:access_token|refresh_token|client_secret|password)\s*[:=]).*$/gim, '<đã ẩn>');
+}
+
+export function symbols(log, symDir, inspect = command) {
+  if (!/\*\*\* \*\*\* \*\*\*/.test(log)) return { status: 'Không có crash dump' };
+  if (!symDir) return { status: 'Không có -SymDir để đối chiếu Build ID' };
+  const ndk = process.env.NDK_HOME || process.env.ANDROID_NDK_HOME;
+  if (!ndk) return { status: 'Thiếu NDK_HOME để kiểm Build ID' };
+  try {
+    const dir = plain(path.resolve(symDir));
+    need(!/[\\/]data[\\/]secrets(?:[\\/]|$)/i.test(dir), 'SymDir không hợp lệ');
+    const llvm = path.join(ndk,'toolchains','llvm','prebuilt','windows-x86_64');
+    const libs = new Map();
+    for (const line of log.split(/\r?\n/)) {
+      const frame = line.match(/#\d+\s+pc\s+[\da-f]+\s+(?:\S*[\/!])?([\w.+-]+\.so)\b(.*)$/i);
+      if (!frame) continue;
+      const file = plain(path.join(dir,frame[1]));
+      if (!fs.statSync(file, { throwIfNoEntry: false })?.isFile()) continue;
+      const id = frame[2].match(/Build\s*Id:\s*([a-f\d]+)/i)?.[1].toLowerCase();
+      if (!libs.has(file)) {
+        const report = inspect(path.join(llvm,'bin','llvm-readelf.exe'), ['-n','-S',file]);
+        if (!/\.(?:symtab|debug_info)\b/.test(report)) return { status: 'Thiếu symbol chưa strip · ' + frame[1] };
+        libs.set(file, report.match(/Build ID:\s*([a-f\d]+)/i)?.[1].toLowerCase());
+      }
+      if (!id || libs.get(file) !== id) return { status: 'Thiếu hoặc sai Build ID · ' + frame[1] };
+    }
+    if (!libs.size) return { status: 'Không có .so khớp Build ID trong -SymDir' };
+    // Cùng entry point với ndk-stack.cmd của NDK r28, không nội suy đường dẫn vào cmd.exe.
+    const stack = path.join(ndk,'prebuilt','windows-x86_64','bin','ndkstack.pyz');
+    const output = inspect(path.join(llvm,'python3','python.exe'), ['-u',stack,'-sym',dir],
+      { input: log, timeout: 60000 });
+    need(output, 'ndk-stack không trả kết quả');
+    return { status: 'ndk-stack', buildIds: [...libs.values()], output: redactLog(output) };
+  } catch (e) { return { status: 'Không chạy được ndk-stack · ' + clean(e) }; }
+}
+
+export function markLog(a, tag = 'ASH_QA_V9') {
+  const since = need(a.shell('date','+%s').match(/^\d+$/)?.[0], 'Thiếu mốc logcat') + '.000';
+  const marker = randomUUID();
+  a.shell('log','-t',tag,marker);
+  return { since, marker, tag };
+}
+
+export function captureLog(a, c, key, trial, { since, marker, tag }, pid, reopenedPid) {
+  // Cần cả system_server và crash_dump, không lọc --pid ở nguồn.
+  const all = a.adb(['logcat','-b','main','-b','system','-b','crash','-b','events',
+    '-d','-v','threadtime','-T',since], true).toString();
+  const pos = all.indexOf(marker);
+  const log = pos < 0 ? all : all.slice(all.lastIndexOf('\n',pos) + 1);
+  const raw = redactLog(log);
+  trial.rawLog = c.log(key + '-logcat', raw);
+  const { output, ...meta } = symbols(raw, a.symDir);
+  if (output) meta.file = c.log(key + '-ndk-stack', output);
+  trial.symbols = meta;
+  trial.logcat = logSummary(log, a.name, pid, reopenedPid, marker, tag);
+}
+
+export async function diagExit(a, c, repeat, pause = delay) {
+  let bug = false, incomplete;
+  for (let round = 1; round <= repeat; round++) {
+    const key = 'exit-' + round;
+    const trial = { round };
+    try {
+      if (!a.active()) await a.start();
+      const pid = trial.pid = appPid(a);
+      const mark = markLog(a, 'ASH_QA_EXIT');
+      const threads = a.adb(['shell','ps','-T','-p',pid,'-o','PID,TID,NAME'], true);
+      trial.threads = c.log(key + '-threads', redactLog(threads));
+      need(threads.toString().split(/\r?\n/).some(line => line.trim().split(/\s+/)[0] === pid),
+        'ps thiếu luồng của PID QA');
+      let stack;
+      try { stack = a.adb(['shell','debuggerd','-b',pid], true); }
+      catch (e) {
+        if (!e.debuggerd) throw e;
+        stack = e.debuggerd;
+        trial.debuggerdError = 'debuggerd exit ' + e.status;
+      }
+      trial.debuggerd = c.log(key + '-debuggerd', redactLog(stack));
+      if (!stack.length || /permission denied|failed to|not allowed|not permitted/i.test(stack.toString())) {
+        trial.debuggerdError ??= 'Không lấy được stack debuggerd';
+      }
+      need(a.active() && appPid(a) === pid, 'Đổi activity hoặc PID trước Back');
+      a.back();
+      await pause(5000);
+      try { captureLog(a,c,key,trial,mark,pid); }
+      finally {
+        const exit = a.adb(['shell','dumpsys','activity','exit-info',a.name], true);
+        trial.exitInfo = c.log(key + '-exit-info', redactLog(exit));
+        need(exit.length, 'Thiếu exit-info');
+      }
+      trial.backExited = !a.active();
+      const { FORTIFY, fatal, died, ANR } = trial.logcat;
+      trial.crash = !!(FORTIFY || fatal || died || ANR);
+      bug ||= trial.crash;
+      if (!trial.backExited || trial.debuggerdError) incomplete ??= trial.debuggerdError || 'Back chưa thoát';
+    } catch (e) {
+      trial.reason = clean(e);
+      if (!(e instanceof Missing)) throw e;
+      incomplete ??= trial.reason;
+    } finally { c.step(key, trial); }
+  }
+  need(bug || !incomplete, incomplete);
+  return bug;
+}

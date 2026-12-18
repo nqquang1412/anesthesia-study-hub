@@ -1,7 +1,8 @@
 import { randomUUID } from 'node:crypto';
 import { delay, need, Missing, clean } from './common.mjs';
 import { diagnostic, startActivity } from './android-host.mjs';
-import { find, bounds, measure, parse, classifyTheme, settingsTheme, logSummary, v9Summary } from './measure.mjs';
+import { find, bounds, measure, parse, classifyTheme, settingsTheme, v9Summary } from './measure.mjs';
+import { appPid, captureLog, diagExit, markLog } from './android-exit.mjs';
 import { retention } from './retention.mjs';
 
 // uiautomator có thể trả 0 dù WebView chưa idle. Chỉ đọc tệp của lần dump đã xác nhận.
@@ -49,7 +50,7 @@ export function screen(host) {
   };
   const active = () => top().startsWith(name + '/');
   const png = () => adb(['exec-out','screencap','-p'], true);
-  const dump = () => dumpUi(adb, name);
+  const dump = (owner = name) => dumpUi(adb, owner);
   const tapXY = ([l,t,r,b]) => shell('input','tap', Math.floor((l+r)/2), Math.floor((t+b)/2));
   const tap = async (rx, nodes, ms = 650) => {
     nodes ??= await dump();
@@ -58,7 +59,7 @@ export function screen(host) {
     await delay(ms);
   };
   const start = async () => {
-    startActivity(shell, name);
+    startActivity(shell, name, host.usb);
     await delay(1700);
     need(active(), 'Sai activity QA');
   };
@@ -119,7 +120,7 @@ export function screen(host) {
   return { ...host, top, active, png, dump, tapXY, tap, start, back, exit, library, reader, manage, draft, type };
 }
 
-export async function init(a, target) {
+export async function init(a, target, restore) {
   const { info, shell } = a;
   const size = shell('wm','size').match(/(\d+)x(\d+)/g)?.at(-1);
   const [width, height] = need(size, 'Thiếu wm size').split('x').map(Number);
@@ -127,7 +128,8 @@ export async function init(a, target) {
     fontScale: Number(shell('settings','get','system','font_scale')) });
   if (target === 'avd') need(size === '1080x2400' && info.dpi === 440 && info.fontScale === 1, 'Sai phoneL');
   need(!a.active(), 'Ứng dụng đã mở từ trước');
-  await a.start();
+  if (restore) await restore();
+  else await a.start();
   info.theme = classifyTheme(a.png());
   await a.library();
   await a.tap(/^Tổng quan$/);
@@ -155,14 +157,6 @@ export function captureTheme(a, start, now = () => performance.now()) {
   return { frame, samples, appliedTheme: signal.theme };
 }
 
-function appPid(a) {
-  try { return need(a.shell('pidof', a.name).match(/^\d+$/)?.[0], 'Thiếu PID QA'); }
-  catch (e) {
-    if (e.status === 1 && e.empty) throw new Missing('Không còn PID QA');
-    throw e;
-  }
-}
-
 async function themeBack(a, c, key, trial, pause) {
   if (a.active()) await a.exit();
   await a.start();
@@ -181,9 +175,7 @@ async function themeBack(a, c, key, trial, pause) {
   need(a.active(), 'App không ở foreground trước khi đổi theme');
   const pid = appPid(a);
   // Mốc riêng loại log cũ cùng giây, kể cả Back dọn ca trước. Không xóa buffer.
-  const since = need(a.shell('date','+%s').match(/^\d+$/)?.[0], 'Thiếu mốc logcat') + '.000';
-  const marker = randomUUID();
-  a.shell('log','-t','ASH_QA_V9',marker);
+  const mark = markLog(a);
   let reopenedPid;
   try {
     const t = performance.now();
@@ -210,8 +202,8 @@ async function themeBack(a, c, key, trial, pause) {
     if (appliedTheme === trial.chosen && trial.reopened) trial.lostChange = trial.reopened !== trial.chosen;
   } finally {
     // ActivityManager ghi "has died" vào system bằng PID của system_server.
-    const logs = a.adb(['logcat','-b','crash,main','-b','system','-d','-v','threadtime','-v','epoch','-T',since]);
-    const logcat = trial.logcat = logSummary(logs, a.name, pid, reopenedPid, marker);
+    captureLog(a,c,key,trial,mark,pid,reopenedPid);
+    const { logcat } = trial;
     logcat.pidChanged = !!reopenedPid && reopenedPid !== pid;
     trial.abort = !!(logcat.FORTIFY || logcat.fatal || logcat.died || logcat.pidChanged);
   }
@@ -306,6 +298,7 @@ export async function android(a, c, repeat) {
   const { id } = c.result;
   c.step('Đúng đích, version và sách QA synthetic');
   if (id === 'H-002') return retention(a, c);
+  if (id === 'DIAG-EXIT') return diagExit(a, c, repeat);
   if (id === 'V9') return runV9(a, c, repeat);
   const failures = [];
   let bug = false;

@@ -5,6 +5,8 @@ import path from 'node:path';
 import { need, plain, qa, delay, command, clean, Missing, ps, sha256 } from './common.mjs';
 
 export const pkg = 'app.anesthesiastudyhub.rs';
+export const qaPkg = pkg + '.w4qa';
+const debugCert = '01bdc24d332e52e6830bac31fcec2890cbdab641777d2b85c7971deed4b8e5a8';
 const avd = 'ash_audit_v030';
 const port = 5560;
 const home = path.resolve(qa, 'android-avd');
@@ -29,11 +31,13 @@ export function adbFailure(args, target, { error, status, stderr, stdout }) {
   if (args[0] === 'shell' && ['-tt','getprop','pm','dumpsys'].includes(args[1])) count = 3;
   const action = args.slice(0, count).join(' ');
   const code = error?.code || `exit ${status}`;
-  const output = args[0] === 'logcat' ? '<logcat>' : diagnostic(stdout, target);
+  const stack = args[1] === 'debuggerd' && !error;
+  const output = args[0] === 'logcat' || stack ? '<log>' : diagnostic(stdout, target);
   const reason = `adb.exe ${action} ${code} · stderr: ${diagnostic(stderr, target)} · stdout: ${output}`;
   // Giữ tín hiệu từ stdout riêng, không suy diễn từ stderr hay chuỗi chẩn đoán đã lọc.
   const dumped = args[1] === 'uiautomator' && /\bdumped\s+to\b/i.test(stdout?.toString('utf8'));
-  return Object.assign(new Error(reason), { adbCode: error?.code, status, dumped, empty: !stderr?.length && !stdout?.length });
+  return Object.assign(new Error(reason), { adbCode: error?.code, status, dumped, empty: !stderr?.length && !stdout?.length,
+    ...(stack && { debuggerd: Buffer.concat([Buffer.from(stdout || ''), Buffer.from(stderr || '')]) }) });
 }
 
 function adbCommand(target, args, binary = false, timeout = 60000, onStderr) {
@@ -50,9 +54,9 @@ const transport = target => adbCommand.bind(null, target);
 function checkPackage(shell, name) {
   let output = '';
   try {
-    output = shell('pm','list','packages','|','grep','anesthesiastudyhub');
+    output = shell('pm','list','packages',name);
   } catch (e) {
-    // grep trả 1 khi không có dòng khớp. Giữ nguyên lỗi transport/pm có chẩn đoán.
+    // Giữ nguyên lỗi transport/pm có chẩn đoán.
     if (e.status !== 1 || e.adbCode || !e.empty) throw e;
   }
   const packages = output.split(/\r?\n/).map(s => s.trim())
@@ -61,11 +65,11 @@ function checkPackage(shell, name) {
     `Thiếu gói QA ${name} v0.3.0/3000 · pm list packages (anesthesiastudyhub) · ${packages.join(', ') || '<trống>'}`);
 }
 
-export function startActivity(shell, name) {
+export function startActivity(shell, name, usb = false) {
   checkPackage(shell, name);
   // AVD audit dùng component tường minh. Giữ intent của bản w4qa trên máy thật.
-  const args = name === pkg ? ['-n', pkg + '/.MainActivity']
-    : ['-a','android.intent.action.MAIN','-c','android.intent.category.LAUNCHER','-p',name];
+  const args = usb ? ['-a','android.intent.action.MAIN','-c','android.intent.category.LAUNCHER','-p',name]
+    : ['-n', name + '/' + pkg + '.MainActivity'];
   need(shell('am','start','-W',...args).includes('Status: ok'), 'Không mở được app QA');
 }
 
@@ -76,13 +80,13 @@ export function app(adb, name, installed) {
   const version = build.match(/versionName=(\S+)/)?.[1];
   const code = build.match(/versionCode=(\d+)/)?.[1];
   if (installed) {
-    need(name === pkg && version && Number(code) === installed.versionCode, 'Sai versionCode sau cài APK QA');
+    need(name === qaPkg && version && Number(code) === installed.versionCode, 'Sai versionCode sau cài APK QA');
   } else {
     need(version === '0.3.0' && code === '3000', `Sai phiên bản gói QA ${name} · cần v0.3.0/3000`);
   }
   const info = {
     build: version, versionCode: Number(code), api: Number(shell('getprop', 'ro.build.version.sdk')),
-    input: 'adb input · chạm và Back hệ thống', seed: 'ash_ui_audit_seed.zip · hồ sơ đã nạp, kiểm qua UI',
+    input: 'adb input · chạm và Back hệ thống', appId: name, seed: 'ash_ui_audit_seed.zip · kiểm qua UI',
   };
   return { adb, name, shell, info };
 }
@@ -100,7 +104,7 @@ export function device(confirmed) {
   const adb = transport(target);
   need(adb(['shell','getprop','ro.product.model']) === 'NP05J', 'Sai model');
   allowDevice(adb(['shell','pm','list','packages','-u',pkg]));
-  return app(adb, pkg + '.w4qa');
+  return { ...app(adb, qaPkg), usb: true };
 }
 
 function assertAvd(adb) {
@@ -108,34 +112,54 @@ function assertAvd(adb) {
   need(adb(['shell','getprop','ro.build.version.sdk']) === '35', 'Sai API AVD');
 }
 
+export function avdOptions(flags, targets) {
+  const ids = flags.filter(f => f.startsWith('--app-id='));
+  const dirs = flags.filter(f => f.startsWith('--sym-dir='));
+  const seed = flags.includes('--seed');
+  const install = flags.some(f => f.startsWith('--apk='));
+  if (ids.length || dirs.length || seed || install) {
+    need(targets.size === 1 && targets.has('avd'), 'AppId, Apk, Seed, SymDir chỉ dùng với -Targets avd');
+  }
+  const appId = ids[0]?.slice('--app-id='.length) ?? pkg;
+  need(ids.length <= 1 && [pkg,qaPkg].includes(appId), 'Sai AppId AVD');
+  need(!(seed || install) || appId === qaPkg, 'Apk và Seed cần -AppId ' + qaPkg);
+  need(dirs.length <= 1 && dirs[0] !== '--sym-dir=', 'Sai SymDir');
+  return { appId, seed, symDir: dirs[0]?.slice('--sym-dir='.length) };
+}
+
 export function readApk(flags, targets, inspect = command) {
+  const { appId } = avdOptions(flags, targets);
   const args = flags.filter(f => f.startsWith('--apk='));
   if (!args.length) return null;
-  need(args.length === 1 && targets.size === 1 && targets.has('avd'), 'Apk chỉ dùng với -Targets avd');
+  need(args.length === 1, 'Chỉ nhận một APK');
   const file = plain(path.resolve(args[0].slice('--apk='.length)));
   need(path.extname(file).toLowerCase() === '.apk' && !/[\\/]data[\\/]secrets[\\/]/i.test(file)
     && fs.statSync(file, { throwIfNoEntry: false })?.isFile(), 'Cần tệp APK QA');
   const sdk = process.env.ANDROID_HOME || process.env.ANDROID_SDK_ROOT ||
     path.join(process.env.LOCALAPPDATA, 'Android', 'Sdk');
-  const tool = path.join(sdk, 'build-tools', '35.0.0', 'aapt2.exe');
+  const tools = path.join(sdk, 'build-tools', '35.0.0');
   const apkSha256 = sha256(file);
-  const manifest = inspect(tool, ['dump','badging',file]);
+  const manifest = inspect(path.join(tools,'aapt2.exe'), ['dump','badging',file]);
   const header = manifest.match(/^package: name='([^']+)' versionCode='(\d+)'/m);
-  need(header?.[1] === pkg, 'Sai applicationId APK QA · cần ' + pkg);
+  need(header?.[1] === appId, 'Sai applicationId APK QA · cần ' + appId);
   const versionCode = Number(header[2]);
   need(Number.isSafeInteger(versionCode) && versionCode > 0, 'Thiếu versionCode APK QA');
-  return { file, applicationId: pkg, versionCode, apkSha256 };
+  const certs = inspect('java.exe', ['-jar',path.join(tools,'lib','apksigner.jar'),'verify','--print-certs',file]);
+  const digests = [...certs.matchAll(/^Signer #\d+ certificate SHA-256 digest:\s*([a-f0-9]+)\s*$/gim)];
+  need(digests.length === 1 && digests[0][1].toLowerCase() === debugCert, 'Sai chứng chỉ Android Debug w4qa');
+  return { file, applicationId: appId, versionCode, apkSha256, certificateSha256: debugCert };
 }
 
-export function avdApp(adb, ownsPort, apk) {
-  const baseline = app(adb, pkg);
-  if (!apk) return baseline;
-  need(apk.applicationId === pkg && sha256(apk.file) === apk.apkSha256, 'APK QA đã đổi sau khi kiểm tra');
+export function avdApp(adb, ownsPort, apk, appId = pkg) {
+  if (!apk) return app(adb, appId);
+  need(appId === qaPkg && apk.applicationId === appId && apk.certificateSha256 === debugCert,
+    'Chỉ cài APK w4qa ký Android Debug');
   need(ownsPort(), 'Sai PID AVD trước khi cài');
   assertAvd(adb);
+  need(sha256(apk.file) === apk.apkSha256, 'APK QA đã đổi sau khi kiểm tra');
   const output = adb(['install','-r',apk.file], false, 120000);
   need(/^Success\s*$/m.test(output), 'Cài APK QA thất bại');
-  return app(adb, pkg, apk);
+  return app(adb, appId, apk);
 }
 
 export async function waitForBoot(adb, checkChild, pause = delay) {
@@ -170,7 +194,7 @@ function ports() {
     .filter(([proto, local, , , pid]) => proto === 'TCP' && /:556[01]$/.test(local) && Number(pid) > 0);
 }
 
-export async function emulator(use, apk) {
+export async function emulator(use, apk, appId = pkg) {
   const ini = fs.readFileSync(plain(path.join(home, avd + '.ini')), 'utf8');
   const dir = plain(path.join(home, avd + '.avd'));
   need(ini.match(/^path=(.+)$/m)?.[1].trim() === dir && /^target=android-35\s*$/m.test(ini), 'AVD ngoài vùng QA');
@@ -201,7 +225,7 @@ export async function emulator(use, apk) {
     need(ownsPort(), 'Sai PID AVD');
     assertAvd(adb);
     verified = true;
-    const host = avdApp(adb, ownsPort, apk);
+    const host = avdApp(adb, ownsPort, apk, appId);
     // -read-only dùng overlay tạm. Không ghi trạng thái mới vào AVD audit.
     host.shell('settings','put','system','accelerometer_rotation','0');
     host.shell('settings','put','system','user_rotation','0');

@@ -69,6 +69,12 @@ export function record(dir, result, flush) {
   fs.mkdirSync(folder);
   return {
     result,
+    log(name, text) {
+      need(/^[\w-]+$/.test(name), 'Sai tên log QA');
+      const file = `${result.key}/${name}.txt`;
+      fs.writeFileSync(path.join(dir, file), text, { flag: 'wx' });
+      return file;
+    },
     step(name, data = {}) {
       result.steps.push({ name, ...data });
       flush();

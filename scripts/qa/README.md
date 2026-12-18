@@ -15,7 +15,7 @@ Bỏ `-Baseline` để chỉ chạy năm ca. Cờ này bổ sung H-002, H-006, H
 .\scripts\qa\run-qa.ps1 -Cases V2 -Targets win -CdpViaPolicy
 .\scripts\qa\run-qa.ps1 -Cases V9 -Targets avd -Repeat 10
 .\scripts\qa\run-qa.ps1 -Cases V9,H-002 -Targets avd
-.\scripts\qa\run-qa.ps1 -Cases V9 -Targets avd -Repeat 20 -Apk '<apk RM-02>'
+.\scripts\qa\run-qa.ps1 -Cases DIAG-EXIT -Targets avd -Repeat 3
 .\scripts\qa\run-qa.ps1 -Cases V11 -Targets avd -Repeat 10
 .\scripts\qa\run-qa.ps1 -Cases H-002 -Targets avd
 .\scripts\qa\run-qa.ps1 -Cases H-020,Matrix -Targets win
@@ -26,9 +26,23 @@ npm test --prefix scripts/qa
 
 ## APK chỉ dùng trên AVD
 
-Mặc định harness giữ nguyên gói có sẵn. Thay `<apk RM-02>` bằng đường dẫn APK QA đã build, cùng chữ ký với gói audit. Chỉ dùng `-Apk` với `-Targets avd`. Harness dùng `aapt2.exe dump badging` từ Android SDK Build Tools 35.0.0 để kiểm `applicationId` đúng `app.anesthesiastudyhub.rs` và đọc `versionCode`. Xem hai trường này và `apkSha256` trong `run.json`.
+Mặc định dùng gói release `app.anesthesiastudyhub.rs` đã cài. Chỉ dùng `-Apk` và `-Seed` với `-Targets avd -AppId app.anesthesiastudyhub.rs.w4qa`. Mỗi lệnh mở overlay riêng nên cần cài và nạp lại seed ở mỗi lệnh so sánh.
 
-Sau khi kiểm gói nền và kiểm lại SHA-256, PID giữ cổng, tên `ash_audit_v030` và API 35, harness chạy `adb -s emulator-5560 install -r` một lần trong phiên tạm. Harness so `versionCode` đã cài với APK trước khi mở app. Nếu cài thất bại thì dừng, giữ dữ liệu.
+```powershell
+. .\scripts\dev-env.ps1
+$env:Path = "$env:ANDROID_HOME\emulator;$env:Path"
+$dir = 'D:\Dev\ash-local-archives\ui-audit-20261217\qa-apks'
+$qa = @{ Targets = 'avd'; AppId = 'app.anesthesiastudyhub.rs.w4qa'; Seed = $true }
+.\scripts\qa\run-qa.ps1 @qa -Cases V9 -Apk "$dir\c3bde5e-w4qa-x86_64.apk" -Repeat 10
+.\scripts\qa\run-qa.ps1 @qa -Cases V9 -Apk "$dir\049a6e2-w4qa-x86_64.apk" -Repeat 20
+.\scripts\qa\run-qa.ps1 @qa -Cases H-002 -Apk "$dir\c3bde5e-w4qa-x86_64.apk"
+.\scripts\qa\run-qa.ps1 @qa -Cases H-002 -Apk "$dir\049a6e2-w4qa-x86_64.apk"
+.\scripts\qa\run-qa.ps1 -Cases DIAG-EXIT -Targets avd -Repeat 3
+```
+
+Kiểm `$LASTEXITCODE` sau từng lệnh. Dừng khi khác 0. Build Tools 35.0.0 cung cấp `aapt2 dump badging` và `apksigner verify --print-certs`. Harness đối chiếu applicationId, ghim SHA-256 chứng chỉ Android Debug theo `qa-apks/build.json`, kiểm PID giữ cổng, tên AVD, API 35 và SHA-256 APK trước `adb -s emulator-5560 install -r`. Lệnh cài mới hoặc thay bản w4qa cùng chữ ký. Harness kiểm lại versionCode sau cài.
+
+`-Seed` kiểm SHA-256 ZIP synthetic trước và sau khi đẩy vào `/sdcard/Download/`. Harness mở Cài đặt → Đồng bộ & Sao lưu → Sao lưu → Khôi phục… → SAF → Downloads, chọn đúng ZIP, đối chiếu tên và phần SHA-256 hiển thị ở preflight, tick xác nhận ghi đè và chờ “Đã khôi phục 7 tệp.”. Kho trống có thể không yêu cầu tick. Lỗi ghi `HARNESS_ERROR`, bước thất bại và `seed-error.png` trong thư mục ca đầu tiên nếu chụp được. Trong `run.json`, xem `appId`, `apkSha256`, `seedSha256` và `seedRestored`. Hash là `null` khi chưa kiểm tệp tương ứng. Chỉ đặt `seedRestored` sau khi thấy thông báo thành công trong lượt này.
 
 ## EXE Windows chỉ dùng cho QA
 
@@ -50,7 +64,7 @@ Với `-Ref`, script tạo worktree detached của clone cục bộ trong `artif
 
 - Hồ sơ gốc là `D:\Dev\ash-local-archives\ui-audit-20261217`. Không đổi marker. Harness kiểm tra `app\ash-project-root.txt` trỏ đúng `qa-root`, kiểm SHA-256 của EXE, PDFium và `fixtures\ash_ui_audit_seed.zip`. Mỗi ca Windows mở một bản sao mới trong `rm00-<UUID>`, có marker riêng và dữ liệu synthetic. Các biến WebView2 chỉ truyền cho tiến trình con. Harness yêu cầu hồ sơ WebView riêng, kiểm PID, đường dẫn EXE, tiến trình WebView2 con, hồ sơ và cổng loopback trước khi gắn Playwright. Nếu runtime vẫn dùng hồ sơ chung `%LOCALAPPDATA%\app.anesthesiastudyhub.rs\EBWebView` thì kiểm tra hồ sơ có thể chặn ca đo. Cần quyền đọc Win32_Process và Get-NetTCPConnection. Hồ sơ và snapshot DB để riêng ngoài Git, không tự xóa.
 - Mặc định CDP dùng `WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS`. Chỉ bật `-CdpViaPolicy` khi đã đóng mọi `ash-app.exe`. Không mở thêm bản khác trong lúc chạy. Harness kiểm tra tiến trình, tạm đặt giá trị `ash-app.exe` tại `HKCU:\Software\Policies\Microsoft\Edge\WebView2\AdditionalBrowserArguments` và ghi `cdpMethod` là `policy-hkcu` trong `run.json`. PowerShell khôi phục giá trị và kiểu cũ khi kiểm tra xong cờ của WebView2, khi lỗi hoặc khi mất kết nối với Node. Không cưỡng bức dừng PowerShell đang giữ policy.
-- Android chỉ khởi động `ash_audit_v030` tại `android-avd` trong cùng hồ sơ, API 35, cổng 5560 phải trống. Dùng `-read-only -no-snapshot -no-window` để giữ AVD. Cần app 0.3.0/3000 đã khôi phục seed như audit. Kiểm tra PID, tên AVD, API và sách QA synthetic. Thay đổi phoneL 1080×2400 @440, font 1.0 và thao tác lưu nằm trong phiên tạm. Kết thúc theo đúng tiến trình do harness mở. Không gỡ gói hoặc xóa dữ liệu.
+- Android chỉ khởi động `ash_audit_v030` tại `android-avd` trong cùng hồ sơ, API 35, cổng 5560 phải trống. Dùng `-read-only -no-snapshot -no-window` để giữ AVD. Khi không truyền APK, cần app 0.3.0/3000. Khi không truyền `-Seed`, cần có sẵn seed. Kiểm tra PID, tên AVD, API và sách QA synthetic. Thay đổi phoneL 1080×2400 @440, font 1.0 và thao tác lưu nằm trong phiên tạm. Kết thúc theo đúng tiến trình do harness mở. Không gỡ gói hoặc xóa dữ liệu.
 - **NP05J chưa sẵn sàng.** Lệnh mặc định không gọi adb đến máy thật. Chỉ sau khi PO xử lý bản cũ và xác nhận, đặt `ASH_QA_DEVICE` trong phiên cục bộ, chuẩn bị riêng gói `app.anesthesiastudyhub.rs.w4qa` có seed synthetic. Lệnh riêng là `.\scripts\qa\run-qa.ps1 -Cases H-002 -Targets device --device-confirmed`. Thiếu xác nhận, sai model, thiếu gói QA hoặc còn gói production thì dừng. Trên máy thật, H-002 tạo bản ghi QA và giữ lại. Không đặt serial trong file hoặc dòng lệnh. Tắt thông báo có PII trước khi chụp.
 - `-OutDir` mặc định `D:\Dev\anesthesia-study-hub\artifacts`, cũng nhận thư mục `artifacts` ở gốc worktree. Không nhận đường dẫn con tùy ý hoặc junction. Mỗi lần tạo `<ngày>/baseline/<7 ký tự SHA của worktree>/<UUID>/`. SHA worktree có thể khác SHA của binary baseline `c3bde5e`.
 - Khi GUI bị sandbox từ chối, có thể truyền lý do đã lọc vào biến phiên `ASH_QA_WIN_BLOCKED` để chỉ đo Win32. Tương tự, `ASH_QA_AVD_BLOCKED` chỉ ghi nhận lý do không chạy AVD. Không đặt hai biến này khi chạy nghiệm thu. Không điền đường dẫn hay thông tin cá nhân.
@@ -59,7 +73,7 @@ Với `-Ref`, script tạo worktree detached của clone cục bộ trong `artif
 
 Nếu Windows dừng lúc khởi chạy, xem bước cuối và `reason` trong JSON. Harness ưu tiên cổng 9333, chọn cổng loopback khác nếu bận, chờ tối đa 15 giây để kiểm tra `--remote-debugging-port` trên WebView2 con rồi mới gọi `/json/list`. Thời hạn chờ trang `https://tauri.localhost/` là 45 giây. Lỗi ở bước HTTP ghi cổng, phản hồi HTTP hoặc lỗi kết nối gần nhất, stderr đã lọc và mã thoát nếu EXE dừng sớm.
 
-AVD dùng dữ liệu đã cài khi cold boot như audit. Trước mỗi lần mở `app.anesthesiastudyhub.rs/.MainActivity`, harness kiểm tra danh sách gói chứa `anesthesiastudyhub`. Nếu thiếu đúng gói, `reason` ghi danh sách đã lọc hoặc `<trống>`. Không chuyển sang gói `.w4qa` trên AVD.
+Trước mỗi lần mở `<AppId>/app.anesthesiastudyhub.rs.MainActivity`, harness kiểm tra đúng tên gói đã chọn. Nếu thiếu, `reason` ghi danh sách đã lọc hoặc `<trống>`. Không tự chuyển gói.
 
 Android dùng `uiautomator dump` vào tệp riêng trên `/sdcard`, đọc bằng `exec-out cat` rồi xóa tệp tạm. Với exit 137, chỉ nhận kết quả khi stdout có `dumped to` và `saxes` đọc được XML hợp lệ có đủ nội dung của gói QA. Khi thiếu bằng chứng hoặc chưa idle, harness thử tối đa 3 lần, cách nhau 1,5 giây. Xem stderr đã lọc trong `reason` khi hết lượt.
 
@@ -79,7 +93,11 @@ Mở `summary.md` để so với `ui-audit-2026-12-17/08_SCREENSHOTS`, `run.json
 
 V5 so nhãn `before` của mức vừa bấm với `saved.minutes` (due trừ review), làm tròn theo đơn vị hiển thị. Một tháng tính 30 ngày, một năm 365 ngày. Baseline báo lỗi nhãn Gia sư khi lệch hơn một đơn vị. RM-04 yêu cầu khớp sau làm tròn, đúng nút đang chọn và dòng `status` ở `idle` ghi đúng mức, khoảng ôn và ngày hẹn theo giờ máy. Nhãn ẩn trước khi bấm khiến phép đo thiếu bằng chứng (`NOT_TESTED`).
 
-V9 đánh dấu logcat ngay trước khi bấm Sáng và đọc sau khi mở lại, kể cả khi mở lỗi. Harness lọc `crash,main` theo PID và kiểm thêm `ActivityManager` trong `system` theo đúng gói và PID. Chỉ lưu số liệu. `abort` gồm FORTIFY, tín hiệu fatal, SIGABRT, thông báo tiến trình chết hoặc PID thay đổi. `lostChange` chỉ có giá trị khi đã thấy Ivory trước Back và đọc được theme khi mở lại. Sau đúng một Back, nếu app vẫn giữ `topResumedActivity` thì chưa chứng minh được đã thoát và không suy ra mất theme.
+V9 đánh dấu logcat ngay trước khi bấm Sáng và đọc sau khi mở lại, kể cả khi mở lỗi. Bộ đếm lọc theo PID và kiểm thêm `ActivityManager` theo đúng gói và PID. `abort` gồm FORTIFY, tín hiệu fatal, SIGABRT, thông báo tiến trình chết hoặc PID thay đổi. `lostChange` chỉ có giá trị khi đã thấy Ivory trước Back và đọc được theme khi mở lại. Sau đúng một Back, nếu app vẫn giữ `topResumedActivity` thì chưa chứng minh được đã thoát và không suy ra mất theme.
+
+DIAG-EXIT ghi `exit-N-threads.txt` (PID, TID, tên) và `exit-N-debuggerd.txt` trước một Back, chờ 5 giây rồi ghi logcat và `exit-N-exit-info.txt`. Nếu AVD từ chối debuggerd, xem `debuggerdError`. Mỗi lượt DIAG-EXIT, V9 fast và V9 control lưu riêng `*-logcat.txt` dạng threadtime từ mốc đo, gồm main, system, crash, events. Log được lọc serial và đường dẫn người dùng. Giữ cục bộ, quét gitleaks và rà PHI, PII, bản quyền trước khi chia sẻ.
+
+Khi có crash dump, `-SymDir` trỏ thẳng tới thư mục chứa các tệp `.so` chưa strip cho ABI đang đo. Harness dùng `llvm-readelf` của NDK r28 để đối chiếu Build ID trong frame, chạy ndk-stack khi khớp rồi lưu `*-ndk-stack.txt`. Xem kết quả hoặc lý do bỏ qua tại `steps[].symbols`.
 
 Mỗi vòng V9 gồm `fast` và `control`. Chỉ cần một lượt có `abort`, `lostChange` hoặc ANR là đủ kết luận `PRODUCT_BUG_REPRODUCED`, kể cả khi thiếu ảnh vì app chết. Chỉ `PASS` khi cả hai lượt đủ bằng chứng, đã thoát, giữ theme và không gặp các lỗi trên. Trường hợp còn thiếu ghi `NOT_TESTED`. Xem `v9.rounds` và `v9.byMode` trong JSON. `summary.md` đếm mỗi vòng tối đa một lần cho từng loại lỗi và báo khoảng thời gian từ lúc gửi lệnh đổi theme tới lúc gửi Back theo từng chế độ.
 

@@ -7,9 +7,11 @@ import http from 'node:http';
 import { once } from 'node:events';
 import { spawn } from 'node:child_process';
 import { PassThrough } from 'node:stream';
-import { matrix, old, newRun, clean, Missing, qa, command, save, sha256 } from './common.mjs';
+import { matrix, old, newRun, clean, Missing, qa, command, save, sha256, seedHash, seed, record } from './common.mjs';
+import { restoreSeed } from './android-seed.mjs';
+import { diagExit, symbols, redactLog } from './android-exit.mjs';
 import { builds, pdfiumHash, qaOverlay, readQaBuild } from './qa-exe.mjs';
-import { device, pkg, allowDevice, adbFailure, app, diagnostic, startActivity, waitForBoot, readApk, avdApp } from './android-host.mjs';
+import { device, pkg, qaPkg, avdOptions, allowDevice, adbFailure, app, diagnostic, startActivity, waitForBoot, readApk, avdApp } from './android-host.mjs';
 import { dumpUi, captureTheme, runV9 } from './android.mjs';
 import { checkPortFlag, freePort, launchOptions, listTargets, waitForTauri, withCdpPolicy } from './cdp.mjs';
 import { measure, parse, classifyTheme, overlap, logSummary, settingsTheme } from './measure.mjs';
@@ -365,11 +367,12 @@ test('PowerShell · -Apk giữ đường dẫn có khoảng trắng và Repeat 2
   { skip: process.platform !== 'win32' }, () => {
     const output = command('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', String.raw`
       function node { $global:LASTEXITCODE = 0; $args | ConvertTo-Json -Compress }
-      & .\run-qa.ps1 -Cases V9 -Targets avd -Repeat 20 -Apk 'D:\qa build\RM-02.apk'
+      & .\run-qa.ps1 -Cases V9,DIAG-EXIT -Targets avd -Repeat 20 -Apk 'D:\qa build\RM-02.apk' -AppId app.anesthesiastudyhub.rs.w4qa -Seed -SymDir 'D:\qa sym'
     `], { cwd: import.meta.dirname });
     const args = JSON.parse(output);
-    assert.deepEqual(args.slice(1, 4), ['V9','avd','20']);
-    assert.deepEqual(args.slice(5), [String.raw`--apk=D:\qa build\RM-02.apk`]);
+    assert.deepEqual(args.slice(1, 4), ['V9,DIAG-EXIT','avd','20']);
+    assert.deepEqual(args.slice(5), [String.raw`--apk=D:\qa build\RM-02.apk`, '--app-id=' + qaPkg,
+      '--seed', String.raw`--sym-dir=D:\qa sym`]);
   });
 
 test('AVD · APK chỉ cài đè trên AVD audit đúng PID, API, gói, SHA và đối chiếu versionCode', t => {
@@ -377,20 +380,34 @@ test('AVD · APK chỉ cài đè trên AVD audit đúng PID, API, gói, SHA và 
   const file = path.join(dir, 'RM 02.apk');
   fs.writeFileSync(file, 'fixture');
   t.after(() => { fs.unlinkSync(file); fs.rmdirSync(dir); });
-  const flags = ['--apk=' + file], avd = new Set(['avd']);
+  const flags = ['--apk=' + file, '--app-id=' + qaPkg], avd = new Set(['avd']);
+  const cert = '01bdc24d332e52e6830bac31fcec2890cbdab641777d2b85c7971deed4b8e5a8';
+  const signer = 'Signer #1 certificate SHA-256 digest: ' + cert;
   const badging = (name, code) => () => `package: name='${name}' versionCode='${code}' versionName='0.3.1'`;
   assert.equal(readApk([], avd), null);
   for (const target of [['win'],['device'],['avd','device'],['win','avd']]) {
     assert.throws(() => readApk(flags, new Set(target)), /Targets avd/);
   }
-  assert.throws(() => readApk(flags, avd, badging(pkg + '.w4qa',3001)), /applicationId/);
-  assert.throws(() => readApk(flags, avd, badging(pkg,0)), /versionCode/);
+  assert.equal(avdOptions([], avd).appId, pkg);
+  for (const f of [[flags[0]], ['--seed'], ['--app-id=' + pkg, '--seed'], ['--app-id=other'], [flags[1],flags[1]]]) {
+    assert.throws(() => avdOptions(f, avd), /AppId/);
+  }
+  assert.throws(() => avdOptions(['--seed',flags[1]], new Set(['device'])), /Targets avd/);
+  assert.throws(() => readApk(flags, avd, badging(pkg,3001)), /applicationId/);
+  assert.throws(() => readApk(flags, avd, badging(qaPkg,0)), /versionCode/);
+  for (const bad of ['', signer.replace('01bdc24d','b9ed6510'), signer + '\n' + signer]) {
+    assert.throws(() => readApk(flags, avd, tool => tool === 'java.exe' ? bad : badging(qaPkg,3000)()), /chứng chỉ/);
+  }
   const apk = readApk(flags, avd, (tool,args) => {
+    if (tool === 'java.exe') {
+      assert.deepEqual(args.slice(-3), ['verify','--print-certs',file]);
+      return signer;
+    }
     assert.equal(path.basename(tool), 'aapt2.exe');
     assert.deepEqual(args, ['dump','badging',file]);
-    return badging(pkg,3001)();
+    return badging(qaPkg,3001)();
   });
-  assert.deepEqual(apk, { file, applicationId: pkg, versionCode: 3001, apkSha256: sha256(file) });
+  assert.deepEqual(apk, { file, applicationId: qaPkg, versionCode: 3001, apkSha256: sha256(file), certificateSha256: cert });
   const installs = [];
   function host({ name = 'ash_audit_v030', api = '35', code = 3001, owned = true, result = 'Success', build = apk } = {}) {
     let installed = false;
@@ -401,17 +418,23 @@ test('AVD · APK chỉ cài đè trên AVD audit đúng PID, API, gói, SHA và 
         installed = true;
         return result;
       }
-      if (args[1] === 'pm') return 'package:' + pkg;
+      if (args[1] === 'pm') {
+        assert.ok(installed || !build);
+        assert.equal(args.at(-1), qaPkg);
+        return 'package:' + qaPkg;
+      }
       if (args[1] === 'getprop') return api;
       assert.equal(args[1], 'dumpsys');
       return installed ? 'versionName=0.3.1 versionCode=' + code : 'versionName=0.3.0 versionCode=3000';
-    }, () => owned, build);
+    }, () => owned, build, qaPkg);
   }
   assert.equal(host({ build: null }).info.versionCode, 3000);
   assert.throws(() => host({ name: 'other' }), /tên AVD/);
   assert.throws(() => host({ api: '36' }), /API AVD/);
   assert.throws(() => host({ owned: false }), /PID AVD/);
-  assert.throws(() => host({ build: { ...apk, applicationId: pkg + '.w4qa' } }), Missing);
+  assert.throws(() => host({ build: { ...apk, applicationId: pkg } }), Missing);
+  assert.throws(() => host({ build: { ...apk, certificateSha256: 'b9ed6510' } }), Missing);
+  assert.throws(() => avdApp(() => assert.fail(), () => true, apk), /w4qa/);
   assert.equal(installs.length, 0);
   assert.equal(host().info.versionCode, 3001);
   assert.deepEqual(installs, [['install','-r',file]]);
@@ -432,8 +455,11 @@ test('AVD · đúng gói, phiên bản và component audit, kiểm tra lại tr�
   const host = app(adb, pkg);
   assert.equal(host.info.versionCode, 3000);
   startActivity(host.shell, host.name);
-  assert.deepEqual(calls.slice(-2), ['shell pm list packages | grep anesthesiastudyhub',
-    'shell am start -W -n app.anesthesiastudyhub.rs/.MainActivity']);
+  assert.deepEqual(calls.slice(-2), ['shell pm list packages ' + pkg,
+    'shell am start -W -n ' + pkg + '/' + pkg + '.MainActivity']);
+  startActivity(host.shell, qaPkg);
+  assert.deepEqual(calls.slice(-2), ['shell pm list packages ' + qaPkg,
+    'shell am start -W -n ' + qaPkg + '/' + pkg + '.MainActivity']);
 });
 
 test('AVD · thiếu gói dừng trước am, chỉ báo gói liên quan, không nuốt lỗi adb', () => {
@@ -556,7 +582,181 @@ test('V9 nhận diện cặp ảnh cũ và đối chứng 15 s', offline, () => 
     assert.equal(classifyTheme(read('_verify/V9-' + name + '.png')), expected);
   }
 });
-test('logcat không xuất dòng thô, không tính crash gói khác', () => {
+function seedHarness({ empty, audit, missing, local = seedHash, remote = seedHash, ready } = {}) {
+  const run = { seedRestored: false }, calls = [], shots = [];
+  const picker = 'com.google.android.documentsui';
+  const node = (label, extra) => ({ label, visible: true, clickable: true, b: label, ...extra });
+  const xml = stem => parse(read('_data/android/ui-phoneL-' + stem + '-port-obsidian.xml').toString(), pkg);
+  const ack = node('Tôi đã đối chiếu số liệu', { cls: 'CheckBox' });
+  const pre = audit ? xml('restore-preflight-zip-step1') : [
+    node('Kiểm tra & xác nhận khôi phục dữ liệu'), node('ash_ui_audit_seed.zip'),
+    node(missing === 'hash' ? 'aabbcc' : seedHash.slice(0,12)), empty ? node('Kho hiện tại trống') : ack,
+    node('Xác nhận khôi phục', { clickable: !!empty }),
+  ];
+  const checked = pre.map(n => n.label === 'Xác nhận khôi phục' ? { ...n, clickable: true } : n);
+  const pages = [
+    [node('Cài đặt')], [node('Đồng bộ & Sao lưu')], [node('Sao lưu')],
+    audit ? xml('settings-sync-backup-empty') : [node('Khôi phục…')],
+    ...(!ready ? [[node('menu', { desc: 'Show roots' })], [node('Downloads')]] : []),
+    [node('Downloads'), node('ash_ui_audit_seed.zip.old'), node('ash_ui_audit_seed.zip')],
+    pre, ...(!empty ? [checked] : []),
+    audit ? xml('restore-result-after-confirm') : [node(missing === 'result' ? 'Đã khôi phục 6 tệp.' : 'Đã khôi phục 7 tệp.')],
+  ];
+  let index = 0, retry = true;
+  const a = {
+    name: qaPkg, info: { width: 1080, height: 2400 },
+    adb(args) { calls.push(args); },
+    shell(cmd, file) { if (cmd === 'sha256sum') { calls.push([cmd,file]); return remote + '  ' + file; } },
+    start() { calls.push('start'); },
+    top() { return (index >= 4 && index <= (ready ? 4 : 6) ? picker : qaPkg) + '/Activity'; },
+    dump(name) {
+      assert.equal(name, a.top().split('/')[0]);
+      if (retry) { retry = false; throw new Missing('Chưa idle'); }
+      return pages[index];
+    },
+    tapXY(b) { calls.push(b); index++; },
+    png: () => 'ảnh lỗi',
+  };
+  return { run, calls, shots, a, restore: () => restoreSeed(a, run, p => shots.push(p), () => {}, () => local) };
+}
+
+test('Seed · SAF, text/content-desc, retry, tick nếu cần, kiểm ZIP đã push', async () => {
+  for (const empty of [false,true]) {
+    const h = seedHarness({ empty, ready: empty });
+    await h.restore();
+    assert.deepEqual(h.run, { seedRestored: true, seedSha256: seedHash });
+    const remote = '/sdcard/Download/ash_ui_audit_seed.zip';
+    assert.deepEqual(h.calls, [['push',seed,remote],['sha256sum',remote],'start',
+      'Cài đặt','Đồng bộ & Sao lưu','Sao lưu','Khôi phục…', ...(!empty ? ['menu','Downloads'] : []),
+      'ash_ui_audit_seed.zip', ...(!empty ? ['Tôi đã đối chiếu số liệu'] : []),'Xác nhận khôi phục']);
+    assert.equal(h.shots.length, 0);
+  }
+});
+
+test('Seed · dùng XML audit thật cho nút ZIP, preflight và banner', offline, async () => {
+  const h = seedHarness({ audit: true });
+  await h.restore();
+  assert.deepEqual(h.calls.slice(-2), [[143,1702,200,1760],[528,2167,957,2301]]);
+  assert.equal(h.run.seedRestored, true);
+});
+
+test('Seed · chặn release, sai hash, thiếu preflight hoặc banner, lưu ảnh và trả HARNESS_ERROR', async () => {
+  for (const options of [{ release: true }, { local: 'bad' }, { remote: 'bad' }, { missing: 'hash' }, { missing: 'result' }]) {
+    const h = seedHarness(options);
+    if (options.release) h.a.name = pkg;
+    await assert.rejects(h.restore(), e => !(e instanceof Missing) && /^Seed · /.test(e.message));
+    assert.deepEqual(h.shots, ['ảnh lỗi']);
+    assert.equal(h.run.seedRestored, false);
+    if (!options.missing) assert.ok(!h.calls.includes('start'));
+    if (options.missing !== 'result') assert.ok(!h.calls.includes('Xác nhận khôi phục'));
+  }
+});
+
+test('DIAG-EXIT · mỗi vòng một Back, đủ bốn buffer, tách mốc, giữ stack và exit-info đúng gói', async t => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ash-diag-'));
+  const r = { key: 'DIAG-EXIT-avd', steps: [] };
+  const c = record(dir, r, () => {});
+  const files = [];
+  t.after(() => {
+    for (const file of files) fs.unlinkSync(path.join(dir,file));
+    fs.rmdirSync(path.join(dir,r.key));
+    fs.rmdirSync(dir);
+  });
+  const write = c.log;
+  c.log = (name, data) => { const f = write(name,data); files.push(f); return f; };
+  const calls = [];
+  let active = false, marker;
+  const a = {
+    name: qaPkg, active: () => active, start() { active = true; calls.push('start'); },
+    shell(cmd,...args) {
+      if (cmd === 'pidof') { assert.equal(args[0],qaPkg); return '442'; }
+      if (cmd === 'date') return '100';
+      assert.equal(cmd,'log');
+      marker = args.at(-1);
+    },
+    back() { active = false; calls.push('Back'); },
+    adb(args) {
+      calls.push(args.join(' '));
+      if (args[1] === 'ps') return Buffer.from('PID TID NAME\n442 453 render\n');
+      if (args[1] === 'debuggerd') return Buffer.from('  native stack\n  #00 pc\n');
+      if (args[1] === 'dumpsys') return Buffer.from('ExitInfo\n');
+      assert.equal(args[0], 'logcat');
+      return Buffer.from(['12-18 01:01:00.001 442 442 F libc: FORTIFY cũ',
+        '12-18 01:01:00.002 500 500 I ASH_QA_EXIT: ' + marker,
+        '12-18 01:01:00.003 499 499 F DEBUG   : *** *** *** emulator-5560 C:\\Users\\tester\\trace',
+        '12-18 01:01:00.004 442 442 F libc    : Fatal signal 6'].join('\n'));
+    },
+  };
+  assert.equal(await diagExit(a,c,2,ms => calls.push(ms)),true);
+  const cycle = ['start','shell ps -T -p 442 -o PID,TID,NAME','shell debuggerd -b 442','Back',5000,
+    'logcat -b main -b system -b crash -b events -d -v threadtime -T 100.000','shell dumpsys activity exit-info ' + qaPkg];
+  assert.deepEqual(calls,[...cycle,...cycle]);
+  assert.equal(files.length,8);
+  const load = f => fs.readFileSync(path.join(dir,f),'utf8');
+  for (const trial of r.steps) {
+    assert.equal(trial.logcat.fatal,1);
+    assert.equal(load(trial.debuggerd),'  native stack\n  #00 pc\n');
+    assert.match(load(trial.rawLog), /\*\*\* \*\*\* \*\*\*/);
+    assert.doesNotMatch(load(trial.rawLog), /cũ|tester|5560/);
+    assert.match(trial.symbols.status, /SymDir/);
+  }
+});
+
+test('DIAG-EXIT · debuggerd bị từ chối vẫn lưu lỗi, Back và exit-info, không báo PASS', async () => {
+  const logs = {}, steps = [];
+  let marker, active = true;
+  const c = { log(key,data) { logs[key] = data; return key; }, step(key,t) { steps.push(t); } };
+  const a = {
+    name: pkg, active: () => active, back() { active = false; },
+    shell(cmd,...args) {
+      if (cmd === 'date') return '100';
+      if (cmd === 'pidof') return '101';
+      marker = args.at(-1);
+    },
+    adb(args) {
+      if (args[1] === 'ps') return '101 101 main';
+      if (args[1] === 'debuggerd') throw adbFailure(args,'emulator-5560',
+        { status: 1, stderr: Buffer.from('permission denied\n') });
+      if (args[0] === 'logcat') return '100.002 500 500 I ASH_QA_EXIT: ' + marker;
+      assert.equal(args.at(-1),pkg);
+      return 'exit-info';
+    },
+  };
+  await assert.rejects(diagExit(a,c,1,() => {}), /debuggerd exit 1/);
+  assert.equal(logs['exit-1-debuggerd'],'permission denied\n');
+  assert.equal(logs['exit-1-exit-info'],'exit-info');
+  assert.equal(steps[0].backExited,true);
+});
+
+test('NDK · chỉ giải địa chỉ khi .so chưa strip khớp Build ID', t => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ash-sym-'));
+  const so = path.join(dir,'libash_app.so');
+  fs.writeFileSync(so,'fixture');
+  const before = process.env.NDK_HOME;
+  process.env.NDK_HOME = dir;
+  t.after(() => {
+    if (before === undefined) delete process.env.NDK_HOME;
+    else process.env.NDK_HOME = before;
+    fs.unlinkSync(so);
+    fs.rmdirSync(dir);
+  });
+  const log = 'F DEBUG : *** *** ***\nF DEBUG : #01 pc 000a /data/app/base.apk!lib/x86_64/libash_app.so (BuildId: abcd)';
+  let count = 0;
+  const inspect = (tool,args,opts) => {
+    if (tool.endsWith('llvm-readelf.exe')) { assert.equal(args.at(-1),so); return '.symtab\nBuild ID: abcd'; }
+    assert.match(args[1], /ndkstack\.pyz$/);
+    assert.equal(opts.input,log);
+    count++;
+    return 'stack';
+  };
+  assert.match(symbols(log.replace('abcd','1234'),dir,inspect).status, /sai Build ID/);
+  assert.match(symbols(log,dir,() => 'Build ID: abcd').status, /chưa strip/);
+  assert.equal(symbols(log,dir,inspect).output,'stack');
+  assert.equal(count,1);
+  assert.doesNotMatch(redactLog('serial=XYZ /home/tester/foo\nAuthorization: Bearer hidden'), /XYZ|tester|hidden/);
+});
+
+test('logSummary chỉ đếm tín hiệu đúng PID', () => {
   const rec = logSummary('100.001 442 441 F libc: FORTIFY\n100.100 443 443 F libc: Fatal signal', pkg, '442');
   assert.deepEqual(rec, { package: pkg, lines: 1, FORTIFY: 1, fatal: 0, died: 0, ANR: 0 });
 });
@@ -585,7 +785,8 @@ function themeFrame(color) {
 function fakeV9(plan) {
   const dark = themeFrame(0x161a20ff), light = themeFrame(0xfbf9f5ff);
   const steps = [], result = { steps };
-  const c = { result, step: (name, t) => steps.push({ name, ...t }), shot() {} };
+  const c = { result, step: (name, t) => steps.push({ name, ...t }), shot() {},
+    log(name, data) { (result.logs ??= {})[name] = data; return name; } };
   let foreground = false, stage = 'before', marker, item;
   const a = {
     name: pkg, active: () => foreground,
@@ -610,7 +811,7 @@ function fakeV9(plan) {
     },
     adb(args) {
       assert.equal(stage, item.overlay || item.failOpen ? 'back' : 'opened');
-      assert.deepEqual(args.slice(0,5), ['logcat','-b','crash,main','-b','system']);
+      assert.deepEqual(args.slice(0,9), ['logcat','-b','main','-b','system','-b','crash','-b','events']);
       stage = 'before';
       const logs = ['100.001 442 442 F libc: FORTIFY cũ',
         '100.002 100 100 I ASH_QA_V9: ' + (item.noMarker ? 'cũ' : marker), item.log ?? ''];
@@ -628,6 +829,9 @@ test('V9 · hai lượt abort chỉ tính một vòng, mất theme độc lập,
   ]);
   assert.equal(await run(), true);
   assert.equal(result.v9.abort, 1);
+  assert.equal(Object.keys(result.logs).length, 6);
+  assert.match(result.logs['fast-1-logcat'], /has died/);
+  assert.doesNotMatch(result.logs['fast-1-logcat'], /cũ/);
   assert.equal(result.v9.lostChange, 1);
   assert.deepEqual(result.v9.rounds.map(r => r.status), ['PRODUCT_BUG_REPRODUCED','PRODUCT_BUG_REPRODUCED','PASS']);
   assert.deepEqual(result.steps.map(t => [t.abort,t.lostChange]),
