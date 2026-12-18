@@ -92,6 +92,9 @@ class MainActivity : TauriActivity() {
       PluginManager.load(null, "ash-key-sealer", AshKeySealerPlugin(this), "{}")
       PluginManager.load(null, "ash-media-capture", AshMediaCapturePlugin(this), "{}")
       PluginManager.load(null, "ash-google-auth", AshGoogleAuthPlugin(this), "{}")
+      // Plugin lõi của Tauri 2.13 ("app", "path") cũng giữ Activity (và WebView) đầu tiên.
+      PluginManager.load(null, "app", app.tauri.AppPlugin(this), "{}")
+      PluginManager.load(null, "path", app.tauri.PathPlugin(this), "{}")
     }
     createdBefore = true
   }
