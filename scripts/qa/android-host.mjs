@@ -2,7 +2,7 @@ import { spawn } from 'node:child_process';
 import { once } from 'node:events';
 import fs from 'node:fs';
 import path from 'node:path';
-import { need, plain, qa, delay, command, clean, Missing, ps, sha256 } from './common.mjs';
+import { need, plain, qa, delay, command, clean, Missing, ps, sha256, hasSecret } from './common.mjs';
 
 export const pkg = 'app.anesthesiastudyhub.rs';
 export const qaPkg = pkg + '.w4qa';
@@ -16,7 +16,7 @@ export function diagnostic(buf, target) {
   if (!buf?.length) return '<trống>';
   if (buf[0] === 0x89 && buf.toString('ascii', 1, 4) === 'PNG') return '<PNG>';
   let s = buf.toString('utf8').replace(/<(?:\?xml|hierarchy\b|node\b)[\s\S]*/i, '<UI>');
-  if (/token|secret|authorization|bearer|password|ya29\.|AIza/i.test(s)) return '<đã ẩn>';
+  if (hasSecret(s) || /secret/i.test(s)) return '<đã ẩn>';
   for (const id of [target, process.env.ASH_QA_DEVICE, process.env.ANDROID_SERIAL]) {
     if (id) s = s.replaceAll(id, '<target>');
   }

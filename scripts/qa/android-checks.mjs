@@ -1,9 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
+import os from 'node:os';
 import { spawnSync } from 'node:child_process';
 import path from 'node:path';
-import { old, Missing } from './common.mjs';
+import { old, Missing, command } from './common.mjs';
 import { adbFailure, pkg, qaPkg } from './android-host.mjs';
 import { ForegroundError } from './android-foreground.mjs';
 import { dumpUi, screen } from './android.mjs';
@@ -12,8 +13,15 @@ import { parse } from './measure.mjs';
 import { fsrsDock, runV5, savedSchedule } from './android-v5.mjs';
 
 const main = qaPkg + '/' + pkg + '.MainActivity';
+const fullscreen = [
+  'Display: mDisplayId=0', '  init=1080x2400 cur=1080x2400 app=1080x2240',
+  '  * Task{123 #7 type=standard visible=true visibleRequested=true mode=fullscreen}',
+  '  Window #2 Window{abc u0 ' + main + '}:',
+  '    mDisplayId=0 rootTaskId=7',
+  '    Frames: parent=[0,0][1080,2400] display=[0,0][1080,2400] frame=[0,0][1080,2400]',
+].join('\n');
 function mockScreen(usb, onCall = () => {}) {
-  const state = { top:main, focus:main, app:main, user:0, calls:[] };
+  const state = { top:main, focus:main, app:main, user:0, calls:[], windows:fullscreen };
   const a = screen({
     name:qaPkg, usb, info:{ width:1080, height:2400 },
     shell(cmd, kind) {
@@ -22,7 +30,7 @@ function mockScreen(usb, onCall = () => {}) {
       assert.equal(kind,'window');
       return state.noFocus ? 'mCurrentFocus=null' :
         ' mCurrentFocus=Window{abc u' + state.user + ' ' + state.focus + '}\n' +
-        ' mFocusedApp=ActivityRecord{a123 u0 ' + state.app + ' t7}';
+        ' mFocusedApp=ActivityRecord{a123 u0 ' + state.app + ' t7}\n' + state.windows;
     },
     adb(args) {
       state.calls.push(args);
@@ -51,6 +59,62 @@ test('AVD và USB · chặn sai Activity, package, user hoặc thiếu focus tr�
     }
   }
 });
+
+const unsafeWindows = ['', fullscreen.replace('cur=', 'old='), fullscreen.replace('#7','#17'),
+    fullscreen.replace('mode=fullscreen',''), fullscreen.replace('frame=', 'last='),
+    fullscreen.replace('frame=[0,0]', 'frame=[20,0]'), fullscreen.replace('Window{abc','Window{def'),
+    fullscreen.replace('frame=[0,0][1080,2400]', 'frame=[0,0][1080,1200]'),
+    fullscreen + '\n * Task{456 #8 visible=true mode=pinned}', fullscreen + '\ninMultiWindowMode=true',
+    fullscreen + '\nrootPinnedTask=Task{456 #8}', fullscreen + '\n * Task{456 #8 visible=true mode=fullscreen}',
+    fullscreen + '\n  mWindowingMode=multi-window', fullscreen + '\n  windowingMode=2',
+    ...['split-screen-primary','multi-window','pinned','freeform'].map(m => fullscreen.replace('fullscreen',m))];
+
+test('NP05J và AVD · giữ focus QA vẫn chặn chia màn hình, PiP, freeform và thiếu bằng chứng', async () => {
+  for (const windows of unsafeWindows) {
+    for (const usb of [true,false]) {
+      for (const act of [a => a.png(), a => a.draft(), a => a.back(), a => a.dump(),
+        a => a.tapXY([0,0,1,1]), a => a.adb(['shell','CLASSPATH=x','app_process']),
+        a => a.shell('dumpsys','window'), a => a.shell('debuggerd','-b','123')]) {
+        const { a, state } = mockScreen(usb);
+        state.windows = windows;
+        await assert.rejects(async () => act(a), ForegroundError);
+        assert.ok(state.calls.every(args => args[1] === 'rm'));
+      }
+    }
+  }
+  const { a } = mockScreen(true, s => { s.windows = ''; return Buffer.from('frame'); });
+  assert.throws(() => a.png(),ForegroundError);
+});
+
+test('Java · kiểm tra lại cùng các dump giả trước thao tác trong app_process',
+  { skip:!process.env.JAVA_HOME || process.platform !== 'win32' }, t => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(),'ash-window-'));
+    const bin = path.join(process.env.JAVA_HOME,'bin');
+    t.after(() => {
+      for (const file of ['Probe.java','Probe.class','QaForeground.class']) fs.rmSync(path.join(dir,file),{ force:true });
+      fs.rmdirSync(dir);
+    });
+    const src = path.join(dir,'Probe.java');
+    fs.writeFileSync(src,[
+      'import java.util.*;',
+      'class Probe { public static void main(String[] args) {',
+      '  Scanner in = new Scanner(System.in, "UTF-8");',
+      '  List<String> lines = new ArrayList<>();',
+      '  while (in.hasNextLine()) {',
+      '    String line = in.nextLine().trim();',
+      '    if (!line.equals("---")) { lines.add(line); continue; }',
+      '    try { QaForeground.check(args[0], lines); System.out.print("1"); }',
+      '    catch (IllegalStateException e) { System.out.print("0"); }',
+      '    lines.clear();',
+      '  }',
+      '} }',
+    ].join('\n'));
+    command(path.join(bin,'javac.exe'),['--release','8','-encoding','UTF-8','-proc:none','-d',dir,
+      path.join(import.meta.dirname,'QaForeground.java'),src]);
+    const input = [fullscreen,...unsafeWindows].map(dump => 'mCurrentFocus=Window{abc u0 ' + main +
+      '}\nmFocusedApp=ActivityRecord{a123 u0 ' + main + ' t7}\n' + dump + '\n---\n').join('');
+    assert.equal(command(path.join(bin,'java.exe'),['-cp',dir,'Probe',qaPkg],{input}), '1' + '0'.repeat(unsafeWindows.length));
+  });
 
 test('H-002 · đổi focus sau lưu, giữa dump, khi chụp hoặc ngay trước Back thì dừng', async () => {
   for (const lost of ['input','uiautomator','cat','screencap','back']) {
@@ -113,7 +177,7 @@ test('V5 AVD · theo ngày AVD qua năm mới, sai số tối đa một đơn v�
   }
 });
 
-function tutor({ baseline, drift, missing, wrongDate, wrongLabel } = {}) {
+function tutor({ baseline, drift, missing, wrongDate, wrongLabel, badWarmup } = {}) {
   const group = baseline ? 'Đánh giá FSRS-5 sau câu hỏi' : 'Mức nhớ FSRS-5 cho câu này';
   const node = (label, parent) => ({ label, parent, visible:true, clickable:true, cls:'ToggleButton', b:[0,300,300,450] });
   const bar = (status, good = 'Tốt 2 tháng') => [node(group), ...['Lại 10 phút','Khó 1 tháng',good,'Dễ 3 tháng']
@@ -122,7 +186,7 @@ function tutor({ baseline, drift, missing, wrongDate, wrongLabel } = {}) {
   const question = [node('Câu 1/50'),node('Gia sư · Đã làm 0/50'),node('QA-Q001'),node('A synthetic','Các lựa chọn trả lời')];
   const easy = 'Đã lưu: Dễ · ôn lại sau 82 ngày — Thứ Tư, 10/03/2027';
   const good = 'Đã lưu: Tốt · ôn lại sau 49 ngày — Thứ Sáu, ' + (wrongDate ? '04' : '05') + '/02/2027';
-  const pages = [setup,setup,setup,setup,question,bar(),bar(easy),
+  const pages = [setup,setup,setup,setup,question,bar(),bar(badWarmup ? easy.replace('10/03','11/03') : easy),
     [node('Thiết lập')],setup,setup,setup,question,bar(null,wrongLabel ? 'Tốt 4 tháng' : undefined),
     bar(missing ? null : good,drift ? 'Tốt 1 tháng' : undefined),bar(easy)];
   const result = { steps:[], images:[] };
@@ -131,6 +195,12 @@ function tutor({ baseline, drift, missing, wrongDate, wrongLabel } = {}) {
     shell(...args) { assert.deepEqual(args,['date','+%Y-%m-%d']); return '2026-12-18'; } };
   return { a, result, run:() => runV5(a,c,() => {}) };
 }
+
+test('V5 AVD · riêng ngày warmup sai cũng là lỗi dù hai lịch review đều đúng', async () => {
+  const h = tutor({ badWarmup:true });
+  assert.equal(await h.run(),true);
+  assert.deepEqual(h.result.steps.filter(s => s.days).map(s => s.dateMatch),[false,true,true]);
+});
 
 test('V5 AVD · warmup Dễ rồi Tốt và Dễ trong phiên mới, không PASS khi thiếu lịch', async () => {
   const h = tutor();

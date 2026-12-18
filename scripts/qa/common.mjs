@@ -20,7 +20,15 @@ export function need(value, reason) {
   return value;
 }
 
+// Nhận cả tên trường trong JSON lồng, chuỗi JSON đã escape và XML dump.
+export function hasSecret(text) {
+  const decoded = text.replace(/\\+u([a-f\d]{4})|&#(?:x([a-f\d]+)|(\d+));/gi,
+    (_, unicode, hex, decimal) => String.fromCharCode(decimal ? Number(decimal) : parseInt(unicode || hex, 16)));
+  return /token|authorization|bearer|ya29\.|AIza|client[_ -]?secret|password/i.test(decoded);
+}
+
 export function clean(err) {
+  if (hasSecret(String(err.message || err))) return '[REDACTED]';
   return String(err.message || err).trim().split(/\r?\n/)[0]
     .replace(/[a-z]:[\\/].*/i, '<path>').replace(/emulator-\d+/gi, '<avd>')
     .replace(/[\w.+-]+@[\w.-]+\.[a-z]+/gi, '<account>').slice(0, 700);

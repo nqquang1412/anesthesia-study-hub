@@ -117,8 +117,8 @@ export async function runV5(a, c, pause = delay) {
         need(a.shell('date','+%Y-%m-%d') === today, 'Ngày AVD đổi trong lúc chấm');
         const saved = savedSchedule(before[i],bar.status,today);
         c.step(key + '-saved', saved);
-        if (tag === 'review') bug ||= !saved.labelMatch || !saved.dateMatch;
-      } else if (tag === 'review') bug ||= drift;
+        bug ||= !saved.labelMatch || !saved.dateMatch;
+      } else bug ||= drift;
     }
   }
   need(group === current || bug, 'Baseline không có lịch đã lưu và chưa quan sát được nhãn trôi');

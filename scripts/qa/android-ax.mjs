@@ -3,7 +3,7 @@ import { PNG } from 'pngjs';
 import { SaxesParser } from 'saxes';
 import { clean, delay, need } from './common.mjs';
 import { assertAvd, qaPkg, pkg } from './android-host.mjs';
-import { appPid } from './android-exit.mjs';
+import { appPid, redactLog } from './android-exit.mjs';
 import { screen } from './android.mjs';
 import { ForegroundError } from './android-foreground.mjs';
 import { recreateForHeap } from './android-dka.mjs';
@@ -66,7 +66,7 @@ function tree(c, key, xml) {
       if (!value || /^(?:class|package|bounds|id|type|index|active|focused|clickable|enabled|rotation|accessibility-focused)$/.test(name)) return attr;
       return /^(?:text|content-desc)$/.test(name) && nav.test(value) ? attr : ' ' + name + '="[ẩn]"';
     });
-    m.xml = c.log(key + '-xml', safe);
+    m.xml = c.log(key + '-xml', redactLog(safe));
   }
   return m;
 }

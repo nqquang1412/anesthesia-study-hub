@@ -13,7 +13,39 @@ function readComponent(text, field) {
   const rows = text.split(/\r?\n/).filter(line => line.trimStart().startsWith(field + '='));
   const match = rows.length === 1 && rows[0].match(/\bu(\d+)\s+([\w.]+\/[\w.$]+)(?=[\s}])/);
   if (!match) throw new ForegroundError('Không xác minh được ' + field);
-  return { user: match[1], component: component(match[2]) };
+  return { user: match[1], component: component(match[2]), task: rows[0].match(/\bt(\d+)\b/)?.[1] };
+}
+
+// Chỉ dùng frame của chính Window có focus. Display và task cha có thể vẫn
+// fullscreen khi cửa sổ con bị thu nhỏ hoặc một task PiP đang phủ lên trên.
+function fullscreen(windows, task, info) {
+  const size = [...windows.matchAll(/\bcur=(\d+)x(\d+)\b/g)];
+  if (!task || size.length !== 1 || !info?.width || !info.height ||
+      Number(size[0][1]) !== info.width || Number(size[0][2]) !== info.height) return false;
+  const focus = windows.match(/^\s*mCurrentFocus=(Window\{[^}\r\n]+\})\s*$/m)?.[1];
+  if (!focus) return false;
+  let taskVisible = false, frames = 0, focused = false, display = false;
+  for (const line of windows.split(/\r?\n/)) {
+    if (/\brootPinnedTask=|\bm?(?:inMultiWindowMode|inPictureInPictureMode|isInPipMode)=true\b/i.test(line)) return false;
+    if (/\bTask\{/.test(line) && /\bvisible(?:Requested)?=true\b/.test(line)) {
+      if (!/\bmode=fullscreen\b/.test(line) || line.match(/#(\d+)\b/)?.[1] !== task) return false;
+      if (/\bvisible=true\b/.test(line)) taskVisible = true;
+    }
+    const header = line.match(/^\s*Window #\d+ (Window\{[^}]+\}):/);
+    if (header) focused = header[1] === focus;
+    if (!focused) continue;
+    if (/\bm?windowingMode=(?:multi-window|split-screen|pinned|freeform|pip|[2-6])\b/i.test(line)) return false;
+    if (/^\s*mDisplayId=/.test(line)) {
+      if (!/^\s*mDisplayId=0\b/.test(line)) return false;
+      display = true;
+    }
+    const frame = line.match(/^\s*Frames:.*\sframe=(\S+)/);
+    if (frame) {
+      if (frame[1] !== '[0,0][' + info.width + ',' + info.height + ']') return false;
+      frames++;
+    }
+  }
+  return taskVisible && display && frames === 1;
 }
 
 export function guarded(host) {
@@ -21,7 +53,7 @@ export function guarded(host) {
   const main = name + '/' + pkg + '.MainActivity';
   let failure;
   const stop = () => {
-    failure ??= new ForegroundError('Không xác minh được package, Activity và focus QA. Dừng thao tác.');
+    failure ??= new ForegroundError('Không xác minh được Activity và cửa sổ QA toàn màn hình. Dừng thao tác.');
     throw failure;
   };
   const resumed = () => readComponent(host.shell('dumpsys','activity','activities'), 'topResumedActivity');
@@ -34,13 +66,12 @@ export function guarded(host) {
     try {
       if (name !== qaPkg && (host.usb || name !== pkg)) stop();
       const current = resumed();
-      const windows = host.shell('dumpsys','window');
+      const windows = host.shell('dumpsys','window','-a');
       const focus = readComponent(windows, 'mCurrentFocus');
       if (current.component !== main || focus.component !== main || current.user !== focus.user) stop();
-      if (/^\s*mFocusedApp=/m.test(windows)) {
-        const app = readComponent(windows, 'mFocusedApp');
-        if (app.component !== main || app.user !== current.user) stop();
-      }
+      const app = readComponent(windows, 'mFocusedApp');
+      if (app.component !== main || app.user !== current.user || app.task !== current.task ||
+          !fullscreen(windows, current.task, host.info)) stop();
     } catch { stop(); }
   };
   // Tất cả đường gọi shell, exec-out, kể cả retry dump và AX --windows,
@@ -49,12 +80,13 @@ export function guarded(host) {
     const [, cmd, op] = args;
     const helper = args[2] === 'app_process';
     const capture = cmd === 'screencap' || (cmd === 'cat' && /^\/sdcard\/ash_(ui|ax)_/.test(op));
-    if (cmd === 'input' || cmd === 'keyevent' || capture || helper ||
+    if (cmd === 'input' || cmd === 'keyevent' || capture || helper || cmd === 'debuggerd' ||
+        (cmd === 'dumpsys' && op === 'window') ||
         (cmd === 'uiautomator' && op === 'dump') || (cmd === 'am' && op === 'dumpheap')) assertForeground();
     try {
       const out = host.adb(args, ...rest);
       if (helper && out?.includes('ASH_FOREGROUND_ERROR')) stop();
-      if (cmd === 'screencap') assertForeground();
+      if (capture) assertForeground();
       return out;
     } catch (e) {
       if (helper && /ASH_FOREGROUND_ERROR/.test(e.message)) stop();

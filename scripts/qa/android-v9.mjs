@@ -206,7 +206,11 @@ async function measureBack(a, c, key, trial, pause, fast) {
     c.shot(key + '-reopened', await verify(a, trial));
   } finally {
     if (!a.stopped?.()) {
-      captureLog(a,c,key,trial,mark,pid,reopenedPid);
+      try { captureLog(a,c,key,trial,mark,pid,reopenedPid); }
+      catch (e) {
+        if (trial.op !== 'highlight' || !trial.lostChange) throw e;
+        throw new Missing('Không thu được logcat · ' + clean(e));
+      }
       const { logcat } = trial;
       need(logcat.lines > 0, 'Thiếu dòng logcat thuộc gói hoặc PID QA');
       logcat.pidChanged = !!reopenedPid && reopenedPid !== pid;
@@ -265,13 +269,14 @@ export async function runV9(a, c, repeat, ops = ['theme'], { validTarget, pause 
             trial.timing = timing(trial.lastActionToBackMs);
             if (trial.timing !== 'đạt ngưỡng nhắm') trial.reason ??= 'Back nhanh · ' + trial.timing;
           }
-          trial.status ??= !trial.logcat?.lines ? 'NOT_TESTED'
+          if (op === 'highlight' && trial.lostChange) c.result.p0 = true;
+          trial.status ??= c.result.p0 ? 'PRODUCT_BUG_REPRODUCED'
+            : !trial.logcat?.lines ? 'NOT_TESTED'
             : trial.abort || trial.lostChange || trial.logcat.ANR ? 'PRODUCT_BUG_REPRODUCED'
             : trial.reason || trial.abort !== false || trial.lostChange !== false ? 'NOT_TESTED' : 'PASS';
           trials.push(trial);
           c.result.v9 = v9Summary(trials, validTarget ? round : repeat, ops);
           if (validTarget) Object.assign(c.result.v9, { validTarget, maxRounds: 2*validTarget });
-          if (op === 'highlight' && trial.lostChange && trial.logcat?.lines) c.result.p0 = true;
           c.step(key, trial);
         }
         if (c.result.p0) {

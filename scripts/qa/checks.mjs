@@ -865,6 +865,36 @@ test('DIAG-EXIT · debuggerd bị từ chối vẫn lưu lỗi, Back và exit-in
   assert.equal(steps[0].backExited,true);
 });
 
+test('DIAG-EXIT · stack và exit-info đủ vẫn cần dòng QA sau marker, mọi dump đã lọc', async () => {
+  const logs = {}, steps = [];
+  const c = { log(key,data) { logs[key] = data; return key; }, step(key,t) { steps.push(t); } };
+  let marker, active = true, qaLine = '';
+  const secret = JSON.stringify({ extra:JSON.stringify({ accessToken:'fixture-private' }) });
+  const a = {
+    name:qaPkg, active:() => active, back() { active = false; },
+    shell(cmd,...args) {
+      if (cmd === 'date') return '100';
+      if (cmd === 'pidof') return '442';
+      marker = args.at(-1);
+    },
+    adb(args) {
+      if (args[0] === 'logcat') return '100.001 500 1 I ASH_QA_EXIT: ' + marker +
+        '\n100.002 4423 1 I app: foreign\n100.003 442 1 I app: ' + secret + qaLine;
+      return Buffer.from(({ ps:'442 442 main', debuggerd:'native stack', dumpsys:'exit-info' })[args[1]] + '\n' + secret);
+    },
+  };
+  await assert.rejects(diagExit(a,c,1,() => {}), e => e instanceof Missing && /Thiếu dòng logcat/.test(e.message));
+  assert.equal(steps[0].logcat.lines,0);
+  assert.equal(Object.keys(logs).length,4);
+  for (const output of Object.values(logs)) {
+    assert.doesNotMatch(output,/fixture-private|foreign/);
+    assert.match(output,/\[REDACTED\]/);
+  }
+  active = true;
+  qaLine = '\n100.004 442 1 I app: done';
+  assert.equal(await diagExit(a,c,1,() => {}),false);
+});
+
 test('NDK · chỉ giải địa chỉ khi .so chưa strip khớp Build ID', t => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ash-sym-'));
   const so = path.join(dir,'libash_app.so');
@@ -884,17 +914,24 @@ test('NDK · chỉ giải địa chỉ khi .so chưa strip khớp Build ID', t =
     assert.match(args[1], /ndkstack\.pyz$/);
     assert.equal(opts.input,log);
     count++;
-    return 'stack';
+    return 'stack\n{"token":"fixture-private"}';
   };
   assert.match(symbols(log.replace('abcd','1234'),dir,inspect).status, /sai Build ID/);
   assert.match(symbols(log,dir,() => 'Build ID: abcd').status, /chưa strip/);
-  assert.equal(symbols(log,dir,inspect).output,'stack');
+  assert.equal(symbols(log,dir,inspect).output,'stack\n[REDACTED]');
   assert.equal(count,1);
   assert.doesNotMatch(redactLog('serial=XYZ /home/tester/foo\nAuthorization: Bearer hidden'), /XYZ|tester|hidden/);
 });
 
 test('logcat · lọc trước khi ghi, kể cả JSON, PID ngoài QA, component gần giống và crash khác', () => {
   const mark = { since:'100.000', tag:'ASH_QA_V9', marker:'here' };
+  const secrets = ['access_token','refresh_token','ID_TOKEN','Bearer ','ya29.','AIza','client_secret','password',
+    'accessToken','refreshToken','idToken','token','Authorization','clientSecret','Bearer']
+    .flatMap(key => {
+      const nested = { session:{ [key]:'bí mật' } };
+      return [JSON.stringify(nested), JSON.stringify({ payload:JSON.stringify(nested) })];
+    });
+  secrets.push('{"access\\u0054oken":"bí mật"}','Authorization: bí mật','Bearer bí mật','ya29.bí mật','AIzabí mật');
   const lines = [
     '442 I AshLifecycle: trước mốc', '100 I ASH_QA_V9: here',
     '900 I other: {"access_token":"ngoài QA"}', '900 I AshLifecycle: ngoài QA',
@@ -905,8 +942,7 @@ test('logcat · lọc trước khi ghi, kể cả JSON, PID ngoài QA, component
     '500 I wm_resume_activity: [0,' + qaPkg + '/' + pkg + '.MainActivity]',
     '500 I ActivityManager: Start proc 542:' + qaPkg + '/u0a1',
     '542 I AshLifecycle: resumed', '442 I app: visible', '541 I app: reopened',
-    ...['access_token','refresh_token','ID_TOKEN','Bearer ','ya29.','AIza','client_secret','password']
-      .map(k => '442 I app: {"' + k + '":"bí mật"}'),
+    ...secrets.map(s => '442 I app: ' + s),
   ].map(row => '100.100 ' + row.replace(' ', ' 1 ')).join('\n');
   const files = [];
   const a = { name:qaPkg, adb:() => lines };
@@ -915,7 +951,12 @@ test('logcat · lọc trước khi ghi, kể cả JSON, PID ngoài QA, component
   captureLog(a,c,'test',trial,mark,'442','541');
   assert.equal(files.length,1);
   assert.doesNotMatch(files[0], /ngoài QA|bí mật|token|trước mốc|Fake|\.other|4423/i);
-  assert.equal(files[0].match(/\[REDACTED\]/g).length,8);
+  assert.equal(files[0].match(/\[REDACTED\]/g).length,secrets.length);
+  assert.doesNotMatch(redactLog('{"token":\n  "bí mật"}'),/bí mật/);
+  for (const raw of secrets) {
+    assert.doesNotMatch(clean(new Error(raw)),/bí mật/);
+    assert.doesNotMatch(diagnostic(Buffer.from(raw)),/bí mật/);
+  }
   assert.match(files[0], /wm_resume_activity.*\n.*Start proc.*\n.*resumed.*\n.*visible.*\n.*reopened/);
   assert.equal(trial.logcat.lines,5);
   assert.throws(() => captureLog(a,c,'stale',{}, { ...mark, marker:'lost' },'442'), Missing);
@@ -1432,6 +1473,20 @@ test('V9 · hai lượt abort chỉ tính một vòng, mất theme độc lập,
   }
 });
 
+test('V9 · am_anr chỉ nhận đúng PID và đúng gói, ANR loại vòng khỏi mẫu hợp lệ', async () => {
+  const event = (pid, name) => '100.003 596 601 I am_anr: [0,' + pid + ',' + name + ',42,timeout]';
+  const log = [event(4423,pkg),event(442,qaPkg),event(442,pkg + ':renderer'),event(442,pkg)].join('\n');
+  const h = fakeV9([{ log },{}]);
+  assert.equal(await h.run(),true);
+  assert.equal(h.result.steps[0].logcat.ANR,1);
+  assert.equal(h.result.steps[0].logcat.lines,1);
+  assert.equal(h.result.v9.rounds[0].status,'PRODUCT_BUG_REPRODUCED');
+  assert.equal(h.result.v9.validRounds,0);
+  assert.equal(h.result.v9.passedRounds,0);
+  assert.equal(logSummary(event(541,qaPkg),qaPkg,'442','541').ANR,1);
+  assert.equal(logSummary(event(442,pkg),qaPkg,'442').lines,0);
+});
+
 test('V9 · chỉ có mốc hoặc PID khác thì cả fast và control đều thiếu bằng chứng', async () => {
   const h = fakeV9([{ log:'', lost:true },{ log:'100.003 4423 4423 I app: unrelated' }]);
   await assert.rejects(h.run(), /Thiếu dòng logcat/);
@@ -1494,10 +1549,10 @@ test('V9 · ảnh nhanh cũ còn tối dù mở lại sáng', { skip: !fs.exists
 const node = (cls, label, visible = true) => ({ cls, label, visible });
 const editor = [node('Button','Đóng khung ghi chú highlight'), node('TextView','đoạn thử')];
 const pin = node('Button','Mở highlight: đoạn thử');
-function dataV9(op, { hits = 1, lost = false, incomplete = false, empty = false, overlay = [] } = {}) {
+function dataV9(op, { hits = 1, lost = false, incomplete = false, empty = false, overlay = [], log } = {}) {
   const result = { steps: [], shots: [] };
-  const c = { result, step(key, t) {
-    result.steps.push({ key, ...t });
+  const c = { result, step(name, t) {
+    result.steps.push({ name, ...t });
     sent = false;
     id = undefined;
   },
@@ -1519,7 +1574,10 @@ function dataV9(op, { hits = 1, lost = false, incomplete = false, empty = false,
     },
     adb(args) {
       assert.equal(args[0], 'logcat');
-      return '100.002 100 100 I ASH_QA_V9: ' + marker + '\n100.003 442 442 I AshLifecycle: onResume';
+      if (log === 'error') throw new Error('adb logcat failed');
+      if (log === 'empty') return '';
+      return '100.002 100 100 I ASH_QA_V9: ' + marker +
+        (log === 'marker' ? '' : '\n100.003 442 442 I AshLifecycle: onResume');
     },
     png: () => 'png', reader() { page = 'reader'; },
     draft: () => [...editor,...fields],
@@ -1560,6 +1618,21 @@ function dataV9(op, { hits = 1, lost = false, incomplete = false, empty = false,
   };
   return { result, run: validTarget => runV9(a,c,1,[op].flat(),{ validTarget, pause: () => {}, fast }) };
 }
+
+test('V9 · mất highlight đã xác nhận luôn dừng P0, kể cả khi logcat thiếu hoặc lỗi', async () => {
+  for (const log of ['marker','empty','error']) {
+    const h = dataV9('highlight',{ lost:true, log });
+    assert.equal(await h.run(4),true);
+    assert.equal(h.result.p0,true);
+    assert.equal(h.result.steps[0].status,'PRODUCT_BUG_REPRODUCED');
+    assert.equal(h.result.v9.repeat,1);
+    assert.equal(h.result.v9.validRounds,0);
+    assert.match(h.result.steps[1].name,/P0/);
+  }
+  const partial = dataV9('highlight',{ lost:true, log:'marker', incomplete:true });
+  await assert.rejects(partial.run(),Missing);
+  assert.ok(!partial.result.p0);
+});
 
 test('V9 · FSRS đã giảm nhưng Back về kho thẻ vẫn chưa kết luận, chạy bù đúng thao tác', async () => {
   const h = dataV9(['highlight','fsrs'], { overlay: [2] });

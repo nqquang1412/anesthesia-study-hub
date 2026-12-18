@@ -1,7 +1,7 @@
 import path from 'node:path';
 import fs from 'node:fs';
 import { randomUUID } from 'node:crypto';
-import { need, Missing, command, plain, delay, clean } from './common.mjs';
+import { need, Missing, command, plain, delay, clean, hasSecret } from './common.mjs';
 import { logSummary, scopedLog } from './measure.mjs';
 
 export function appPid(a) {
@@ -13,7 +13,13 @@ export function appPid(a) {
 }
 
 export function redactLog(value) {
-  let text = value.toString().replace(/^.*(?:authorization:|access_token|refresh_token|id_token|Bearer\s|ya29\.|AIza|client_secret|password).*$/gim, '[REDACTED]');
+  let continuation = false;
+  let text = value.toString().replace(/[^\r\n]+/g, line => {
+    if (!continuation && !hasSecret(line)) return line;
+    // Giá trị có thể bắt đầu ở dòng kế tiếp hoặc là cả một object nhiều dòng.
+    if (/[:=]\s*[\[{]?\s*$/.test(line)) continuation = true;
+    return '[REDACTED]';
+  });
   for (const id of [process.env.ASH_QA_DEVICE, process.env.ANDROID_SERIAL]) {
     if (id) text = text.replaceAll(id, '<serial>');
   }
@@ -119,6 +125,7 @@ export async function diagExit(a, c, repeat, pause = delay) {
       trial.crash = !!(FORTIFY || fatal || died || ANR);
       bug ||= trial.crash;
       if (!trial.backExited || trial.debuggerdError) incomplete ??= trial.debuggerdError || 'Back chưa thoát';
+      need(trial.logcat.lines > 0, 'Thiếu dòng logcat thuộc gói hoặc PID QA');
     } catch (e) {
       trial.reason = clean(e);
       if (!(e instanceof Missing)) throw e;

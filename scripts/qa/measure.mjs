@@ -129,6 +129,10 @@ export function scopedLog(text, name, pid, reopenedPid, marks = []) {
       if (launch?.[2] === name) app.add(launch[1]);
       const death = message.match(/^Process (\S+) \(pid (\d+)\) has died\b/);
       if (death && (death[1] !== name || !app.has(death[2]))) continue;
+    } else if (tag === 'am_anr') {
+      // events của system_server: [user, PID, process, flags, reason].
+      const anr = message.match(/^\[\s*\d+\s*,\s*(\d+)\s*,\s*([^,\s]+)\s*,.*\]$/);
+      if (!anr || !app.has(anr[1]) || anr[2] !== name) continue;
     } else if (tag.startsWith('wm_')) {
       const fields = message.split(/[\s,\[\]{}]+/);
       if (!fields.some(f => full.has(f)) &&
@@ -164,7 +168,8 @@ export function logSummary(text, name, pid, reopenedPid, marker, markerTag = 'AS
   let lines = 0;
   for (const { tag, message, mark } of rows) {
     if (mark) continue;
-    if (tag === 'ActivityManager') {
+    if (tag === 'am_anr') counts.ANR++;
+    else if (tag === 'ActivityManager') {
       if (/^Process \S+ \(pid \d+\) has died\b/.test(message)) counts.died++;
       else if (message.match(/^ANR in ([^\s(]+)/)?.[1] === name) counts.ANR++;
     } else {
@@ -192,7 +197,7 @@ export function v9Summary(trials, repeat, ops = ['theme']) {
       : complete && rows.every(t => t.status === 'PASS') ? 'PASS' : 'NOT_TESTED';
     const valid = complete && fast.timing === 'đạt ngưỡng nhắm' &&
       rows.every(t => ['PASS','PRODUCT_BUG_REPRODUCED'].includes(t.status) && t.backExited &&
-        typeof t.lostChange === 'boolean' && typeof t.abort === 'boolean');
+        !t.logcat?.ANR && typeof t.lostChange === 'boolean' && typeof t.abort === 'boolean');
     return { round: i + 1, op, status, valid, timing: fast?.timing ?? 'chưa đo',
       lastActionToBackMs: fast?.lastActionToBackMs ?? null, abort: either('abort'), lostChange: either('lostChange') };
   });

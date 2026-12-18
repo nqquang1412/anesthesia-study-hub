@@ -43,6 +43,16 @@ test('AX · thu XML cả khi dump trả 137, lọc nhãn, không tạo thêm phi
   assert.equal(c.result.dumps[0].exit,137);
 });
 
+test('AX · lọc cả chuỗi JSON thoát trong thuộc tính XML được giữ lại', () => {
+  const c = { result:{}, log(k,v) { assert.equal(v,'[REDACTED]'); return k; } };
+  const xml = wrap(nav.replace('class="android.widget.Button"',
+    'class="{&quot;refreshToken&quot;:&quot;fixture-private&quot;}"'));
+  const adb = traceAx(args => args[0] === 'shell' ? 'dumped to one' : Buffer.from(xml),c);
+  adb(['shell','uiautomator','dump','one']);
+  adb(['exec-out','cat','one']);
+  assert.equal(c.result.dumps[0].xml,'dump-1-xml');
+});
+
 test('AX · chỉ đọc đủ năm mẫu số, chặn USB và AVD không do harness sở hữu', () => {
   const row = 'ASH_AX 1000 38 58 2 52 3 1 2\n';
   assert.equal(parseAxSamples(row.repeat(5))[0].qaBooks,2);
