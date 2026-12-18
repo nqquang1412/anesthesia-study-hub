@@ -1,8 +1,11 @@
 package app.anesthesiastudyhub.rs
 
 import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
 import android.util.Log
 import android.webkit.WebView
+import android.webkit.WebViewClient
 import androidx.activity.OnBackPressedCallback
 import androidx.activity.enableEdgeToEdge
 import androidx.core.view.ViewCompat
@@ -18,15 +21,22 @@ import app.tauri.plugin.PluginManager
 
 class MainActivity : TauriActivity() {
   private companion object {
+    const val TAG = "AshLifecycle"
     const val REMOVE_IPC_ON_DESTROY = true
     var createdBefore = false
   }
 
-  private var ipcWebView: WebView? = null
+  private val ipcWebViews = mutableSetOf<WebView>()
 
   override fun onWebViewCreate(webView: WebView) {
     super.onWebViewCreate(webView)
-    ipcWebView = webView
+    Log.i(TAG, "onWebViewCreate activity=$id webView=${System.identityHashCode(webView)}")
+    if (isDestroyed) {
+      // CreateWebView có thể còn trong MainPipe. Wry chỉ gắn Ipc sau khi hook này trả về.
+      Handler(Looper.getMainLooper()).post { releaseIpc(webView) }
+      return
+    }
+    ipcWebViews.add(webView)
     // Với edge-to-edge, visualViewport có thể giữ nguyên khi bàn phím che WebView.
     // Giới hạn theo mép trên IME để không trừ chiều cao hai lần khi hệ thống đã resize.
     var previousBottom = 0
@@ -80,21 +90,44 @@ class MainActivity : TauriActivity() {
   }
 
   override fun onDestroy() {
-    val webView = ipcWebView
-    ipcWebView = null
-    // Để Wry gửi OnDestroy và Tauri thông báo cho plugin trước khi tháo IPC.
-    super.onDestroy()
-    if (!REMOVE_IPC_ON_DESTROY || isChangingConfigurations || webView == null) return
-
-    // onDestroy chạy trên UI thread. Tháo đúng loại cầu nối mà Ipc.kt đã đăng ký.
+    Log.i(TAG, "onDestroy activity=$id isChangingConfigurations=$isChangingConfigurations " +
+      "webView=${ipcWebViews.lastOrNull()?.let { System.identityHashCode(it) }} count=${ipcWebViews.size}")
     try {
-      if (WebViewFeature.isFeatureSupported(WebViewFeature.WEB_MESSAGE_LISTENER)) {
+      // Khi đổi cấu hình Wry giữ cửa sổ Rust nhưng tạo RustWebView mới cho Activity mới.
+      ipcWebViews.forEach { releaseIpc(it) }
+    } finally {
+      ipcWebViews.clear()
+      super.onDestroy()
+    }
+  }
+
+  private fun releaseIpc(webView: WebView) {
+    if (!REMOVE_IPC_ON_DESTROY) return
+    val viewHash = System.identityHashCode(webView)
+    var supported: Boolean? = null
+    try {
+      supported = WebViewFeature.isFeatureSupported(WebViewFeature.WEB_MESSAGE_LISTENER)
+      if (supported) {
         WebViewCompat.removeWebMessageListener(webView, "ipc")
       } else {
         webView.removeJavascriptInterface("ipc")
       }
+      Log.i(TAG, "removeIpc webView=$viewHash webMessageListener=$supported ok")
     } catch (e: Exception) {
-      Log.w("MainActivity", "Không thể tháo IPC của WebView (${e.javaClass.simpleName})")
+      Log.i(TAG, "removeIpc webView=$viewHash webMessageListener=$supported error=${e.javaClass.simpleName}")
+    }
+
+    // Chromium có thể giữ holder của trang hiện tại sau khi tháo đăng ký.
+    // Nạp trang trống không qua RustWebView.loadUrl hay callback của Wry.
+    // Không destroy(): MainPipe xử lý OnDestroy bất đồng bộ và có thể còn lệnh eval.
+    try {
+      webView.stopLoading()
+      webView.webChromeClient = null
+      webView.webViewClient = WebViewClient()
+      webView.settings.javaScriptEnabled = false
+      webView.loadDataWithBaseURL(null, "", "text/html", "UTF-8", null)
+    } catch (e: Exception) {
+      Log.i(TAG, "blankPage webView=$viewHash error=${e.javaClass.simpleName}")
     }
   }
 
