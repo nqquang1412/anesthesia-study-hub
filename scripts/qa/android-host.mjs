@@ -10,22 +10,46 @@ const port = 5560;
 const home = path.resolve(qa, 'android-avd');
 const serial = 'emulator-' + port;
 
-function transport(target) {
-  return (args, binary = false) => {
-    try {
-      return command('adb.exe', ['-s', target, ...args.map(String)], { binary, timeout: 25000 });
-    } catch (e) {
-      throw new Missing(clean(e).replaceAll(target, '<target>'));
-    }
-  };
+function diagnostic(buf, target) {
+  if (!buf?.length) return '<trống>';
+  if (buf[0] === 0x89 && buf.toString('ascii', 1, 4) === 'PNG') return '<PNG>';
+  let s = buf.toString('utf8').replace(/<(?:\?xml|hierarchy\b)[\s\S]*/i, '<UI>');
+  for (const id of [target, process.env.ASH_QA_DEVICE, process.env.ANDROID_SERIAL]) {
+    if (id) s = s.replaceAll(id, '<target>');
+  }
+  return s.split(/[\r\n]+/).map(clean).filter(Boolean)
+    .map(line => /^\d+\.\d+\s+\d+\s+\d+\s+/.test(line) ? '<logcat>' : line)
+    .join(' · ').slice(0, 230) || '<trống>';
 }
 
-function app(adb, name) {
+export function adbFailure(args, target, { error, status, stderr, stdout }) {
+  // Không ghi tham số input hoặc serial vào tên bước.
+  let count = ['emu','exec-out','shell'].includes(args[0]) ? 2 : 1;
+  if (args[0] === 'shell' && ['-tt','getprop','pm','dumpsys'].includes(args[1])) count = 3;
+  const action = args.slice(0, count).join(' ');
+  const code = error?.code || `exit ${status}`;
+  const reason = `adb.exe ${action} ${code} · stderr: ${diagnostic(stderr, target)} · stdout: ${diagnostic(stdout, target)}`;
+  return Object.assign(new Error(reason), { adbCode: error?.code, status });
+}
+
+function adbCommand(target, args, binary = false, timeout = 60000) {
+  need(target || args[0] === 'start-server', 'Thiếu đích adb tường minh');
+  const prefix = target ? ['-s', target] : [];
+  return command('adb.exe', [...prefix, ...args.map(String)], {
+    binary, timeout, failure: result => adbFailure(args, target, result),
+  });
+}
+
+const transport = target => adbCommand.bind(null, target);
+
+export function app(adb, name) {
   const shell = (...args) => adb(['shell', ...args]);
+  const packages = shell('pm', 'list', 'packages', name).split(/\r?\n/).map(s => s.trim());
+  need(packages.includes('package:' + name), `Thiếu gói QA ${name} v0.3.0/3000 đã cài sẵn`);
   const build = shell('dumpsys', 'package', name);
   const version = build.match(/versionName=(\S+)/)?.[1];
   const code = build.match(/versionCode=(\d+)/)?.[1];
-  need(version === '0.3.0' && code === '3000', 'Cần gói QA v0.3.0/3000 có sẵn');
+  need(version === '0.3.0' && code === '3000', `Sai phiên bản gói QA ${name} · cần v0.3.0/3000`);
   const info = {
     build: version, versionCode: Number(code), api: Number(shell('getprop', 'ro.build.version.sdk')),
     input: 'adb input · chạm và Back hệ thống', seed: 'ash_ui_audit_seed.zip · hồ sơ đã nạp, kiểm qua UI',
@@ -54,41 +78,67 @@ function assertAvd(adb) {
   need(adb(['shell','getprop','ro.build.version.sdk']) === '35', 'Sai API AVD');
 }
 
+export async function waitForBoot(adb, checkChild, pause = delay) {
+  const deadline = Date.now() + 240000;
+  let connected = false, last = 'wait-for-device';
+  while (Date.now() < deadline) {
+    checkChild(last);
+    const timeout = () => Math.max(1, Math.min(10000, deadline - Date.now()));
+    try {
+      if (!connected) {
+        adb(['wait-for-device'], false, timeout());
+        connected = true;
+      }
+      const boot = adb(['shell','getprop','sys.boot_completed'], false, timeout());
+      if (boot === '1') return;
+      last = 'sys.boot_completed=' + (boot || '<trống>');
+    } catch (e) {
+      const transient = e.status === 1 && /offline|not found|still authorizing|closed|no devices|stderr: <trống> · stdout: <trống>/i.test(e.message);
+      if (e.adbCode !== 'ETIMEDOUT' && !transient) throw e;
+      last = clean(e);
+      connected = false;
+    }
+    await pause(1500);
+  }
+  throw new Error('AVD chưa boot sau 240 s · ' + last);
+}
+
+// Chỉ xét cổng cục bộ còn PID, bỏ kết nối TIME_WAIT của lượt vừa kết thúc.
+function ports() {
+  return command('netstat.exe', ['-ano','-p','tcp']).split(/\r?\n/)
+    .map(line => line.trim().split(/\s+/))
+    .filter(([proto, local, , , pid]) => proto === 'TCP' && /:556[01]$/.test(local) && Number(pid) > 0);
+}
+
 export async function emulator(use) {
   const ini = fs.readFileSync(plain(path.join(home, avd + '.ini')), 'utf8');
   const dir = plain(path.join(home, avd + '.avd'));
   need(ini.match(/^path=(.+)$/m)?.[1].trim() === dir && /^target=android-35\s*$/m.test(ini), 'AVD ngoài vùng QA');
-  need(!/:556[01]\s/.test(command('netstat.exe', ['-ano','-p','tcp'])), 'Cổng AVD đang dùng');
+  need(!ports().length, 'Cổng AVD đang dùng');
+  adbCommand(null, ['start-server']);
   const adb = transport(serial);
   const child = spawn('emulator.exe', ['-avd',avd,'-port',String(port),'-no-window','-no-boot-anim',
     '-no-snapshot','-read-only','-no-audio'], {
     stdio: ['ignore','pipe','pipe'], windowsHide: true, env: { ...process.env, ANDROID_AVD_HOME: home },
   });
-  let error = '', transportError = '';
+  let error = '';
   for (const stream of [child.stdout, child.stderr]) stream.on('data', b => {
     const fatal = b.toString().split(/\r?\n/).find(s => /ERROR|PANIC|denied|failed/i.test(s));
     if (fatal) error = clean(fatal);
   });
   await once(child, 'spawn');
   const exited = once(child, 'exit');
-  let verified = false;
+  let pid, verified = false, primary, cleanup;
+  const ownsPort = () => ports().some(([, local, remote, , owner]) =>
+    local.endsWith(':' + port) && remote.endsWith(':0') && owner === pid);
   try {
-    let ready = false;
-    const limit = Date.now() + 130000;
-    while (Date.now() < limit) {
-      await delay(1600);
-      need(child.exitCode === null, `emulator exit ${child.exitCode} ${error}`);
-      try {
-        if (adb(['shell','getprop','sys.boot_completed']) === '1') { ready = true; break; }
-      } catch (e) {
-        if (!/offline|not found|still authorizing/i.test(e.message)) throw e;
-        transportError = clean(e);
+    await waitForBoot(adb, last => {
+      if (child.exitCode !== null || child.signalCode) {
+        throw new Error(`emulator exit ${child.signalCode || child.exitCode} · ${last} · ${error}`);
       }
-    }
-    need(ready, 'AVD chưa boot · ' + [error, transportError].filter(Boolean).join(' · '));
-    const pid = ps('emulator-pid.ps1', '-Launcher', child.pid);
-    need(command('netstat.exe', ['-ano','-p','tcp']).split('\n')
-      .some(line => /:5560\s/.test(line) && line.trim().split(/\s+/).at(-1) === pid), 'Sai PID AVD');
+    });
+    pid = ps('emulator-pid.ps1', '-Launcher', child.pid);
+    need(ownsPort(), 'Sai PID AVD');
     assertAvd(adb);
     verified = true;
     const host = app(adb, pkg);
@@ -100,17 +150,32 @@ export async function emulator(use) {
     host.shell('settings','put','system','font_scale','1.0');
     await delay(2000);
     await use(host);
+  } catch (e) {
+    primary = e;
   } finally {
-    if (child.exitCode === null && verified) {
+    if (child.exitCode === null && !child.signalCode && verified) {
       try {
+        need(ownsPort(), 'PID giữ cổng AVD đã đổi');
         assertAvd(adb);
         adb(['emu','kill']);
         await Promise.race([exited, delay(10000, null, { ref: false })]);
-      } catch { /* Không gửi thêm lệnh adb nếu đích đã đổi. */ }
+      } catch (e) { cleanup = clean(e); }
     }
-    if (child.exitCode === null) {
-      ps('emulator-pid.ps1', '-Launcher', child.pid, '-Stop');
-      await exited;
+    if (child.exitCode === null && !child.signalCode) {
+      try {
+        ps('emulator-pid.ps1', '-Launcher', child.pid, '-Stop');
+        await Promise.race([exited, delay(10000, null, { ref: false })]);
+        if (child.exitCode === null && !child.signalCode) throw new Error('Hết hạn chờ launcher AVD dừng');
+      } catch (e) {
+        cleanup = [cleanup, clean(e)].filter(Boolean).join(' · ');
+        if (child.exitCode === null && !child.signalCode) {
+          child.unref();
+          child.stdout.destroy();
+          child.stderr.destroy();
+        }
+      }
     }
   }
+  if (cleanup) throw new Error((primary ? clean(primary) + ' · ' : '') + 'Dừng AVD · ' + cleanup);
+  if (primary) throw primary;
 }

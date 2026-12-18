@@ -23,10 +23,13 @@ if ($AppId) {
     $app = Get-Process -Id $AppId
     $hwnd = $app.MainWindowHandle
     if ($app.Path -ne $Exe -or !$hwnd.ToInt64()) { throw 'Unexpected process/window' }
-    $listener = @(Get-NetTCPConnection -State Listen -LocalPort $Port)
-    if ($listener.Count -ne 1 -or $listener[0].LocalAddress -ne '127.0.0.1') { throw 'CDP not loopback only' }
+    $listener = @(Get-NetTCPConnection -State Listen -LocalPort $Port -ErrorAction Stop)
+    if ($listener.Count -ne 1 -or $listener[0].LocalAddress -ne '127.0.0.1' -or !$listener[0].OwningProcess) {
+        throw 'Cannot verify unique loopback CDP listener and PID'
+    }
     $owner = $listener[0].OwningProcess
-    $web = Get-CimInstance Win32_Process -Filter "ProcessId=$owner"
+    $web = Get-CimInstance Win32_Process -Filter "ProcessId=$owner" -ErrorAction Stop
+    if (!$web -or !$web.CommandLine -or !$web.ParentProcessId) { throw 'Missing Win32_Process CDP identity' }
     if ($web.Name -ne 'msedgewebview2.exe' -or $web.ParentProcessId -ne $AppId -or
         !$web.CommandLine.ToLowerInvariant().Contains($Profile.ToLowerInvariant())) { throw 'CDP process/profile mismatch' }
     $outer = New-Object AshScreen+Rect
@@ -36,10 +39,11 @@ if ($AppId) {
 $m = New-Object AshScreen+Info
 $m.size = 40
 if (![AshScreen]::GetMonitorInfo([AshScreen]::MonitorFromWindow($hwnd,1),[ref]$m)) { throw 'GetMonitorInfo failed' }
-$font = Get-ItemPropertyValue -LiteralPath 'HKCU:\Software\Microsoft\Accessibility' -Name TextScaleFactor -ErrorAction SilentlyContinue
+if (!$dpi) { throw 'Cannot measure DPI' }
+$scale = & "$PSScriptRoot\text-scale.ps1"
 @{
     workArea=$m.work; monitor=$m.monitor; window=$outer; dpi=$dpi
-    fontScale=$(if ($font) { $font/100.0 } else { 1.0 })
+    fontScale=$scale.fontScale; textScaleSource=$scale.textScaleSource
     SM_DIGITIZER=[AshScreen]::GetSystemMetrics(94)
     SM_MAXIMUMTOUCHES=[AshScreen]::GetSystemMetrics(95)
 } | ConvertTo-Json -Depth 3 -Compress

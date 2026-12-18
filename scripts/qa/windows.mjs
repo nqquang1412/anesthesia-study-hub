@@ -54,7 +54,10 @@ export function lastReview(work) {
   } finally { con.close(); }
 }
 
-export function probe(...args) { return JSON.parse(ps('probe.ps1', ...args)); }
+export function probe(...args) {
+  try { return JSON.parse(ps('probe.ps1', ...args)); }
+  catch (e) { throw new Error(`Đo môi trường Windows · ${clean(e)}`, { cause: e }); }
+}
 
 async function freePort() {
   const s = net.createServer();
