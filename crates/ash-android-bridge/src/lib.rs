@@ -14,37 +14,10 @@ const BRIDGE_PACKAGE: &str = "app.anesthesiastudyhub.bridge";
 pub enum BridgeError {
     #[error("Android bridge unavailable on this platform")]
     UnsupportedPlatform,
-    #[error("Cửa sổ Android đã đóng. Vui lòng thử lại.")]
-    OriginUnavailable,
-    #[error("Cần đăng nhập Google Drive.")]
-    AuthRequired,
     #[error("Thông tin niêm phong không hợp lệ.")]
     InvalidSealedSecret,
     #[error("plugin invoke failed: {0}")]
     InvokeFailed(String),
-}
-
-#[cfg(any(target_os = "android", test))]
-fn drive_rejection(code: Option<&str>, message: Option<&str>) -> Option<BridgeError> {
-    match (code, message) {
-        (Some("ORIGIN_UNAVAILABLE"), _) => Some(BridgeError::OriginUnavailable),
-        (Some("SECRET_INVALID"), _) => Some(BridgeError::InvalidSealedSecret),
-        (Some("AUTH_REQUIRED"), _) | (None, Some("AUTH_REQUIRED")) => Some(BridgeError::AuthRequired),
-        _ => None,
-    }
-}
-
-#[cfg(target_os = "android")]
-fn drive_bridge_error(err: tauri::plugin::mobile::PluginInvokeError) -> BridgeError {
-    use tauri::plugin::mobile::PluginInvokeError;
-    match &err {
-        PluginInvokeError::UnreachableWebview | PluginInvokeError::Jni(_) => BridgeError::OriginUnavailable,
-        PluginInvokeError::InvokeRejected(response) => {
-            drive_rejection(response.code.as_deref(), response.message.as_deref())
-                .unwrap_or_else(|| BridgeError::InvokeFailed(err.to_string()))
-        }
-        _ => BridgeError::InvokeFailed("Không nhận được phản hồi từ Android.".into()),
-    }
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -492,7 +465,7 @@ pub async fn seal_secret<R: Runtime>(
                 SealRequest { alias, plaintext },
             )
             .await
-            .map_err(drive_bridge_error)?;
+            .map_err(|e| BridgeError::InvokeFailed(e.to_string()))?;
         Ok(res.envelope)
     }
     #[cfg(not(target_os = "android"))]
@@ -517,7 +490,11 @@ pub async fn unseal_secret<R: Runtime>(
                 UnsealRequest { alias, envelope },
             )
             .await
-            .map_err(drive_bridge_error)?;
+            .map_err(|e| match e {
+                tauri::plugin::mobile::PluginInvokeError::InvokeRejected(ref response)
+                    if response.code.as_deref() == Some("SECRET_INVALID") => BridgeError::InvalidSealedSecret,
+                _ => BridgeError::InvokeFailed("Chưa thể giải niêm phong.".into()),
+            })?;
         Ok(res.plaintext)
     }
     #[cfg(not(target_os = "android"))]
@@ -542,7 +519,7 @@ pub async fn authorize_drive<R: Runtime>(
                 AuthorizeDriveArgs { interactive },
             )
             .await
-            .map_err(drive_bridge_error)
+            .map_err(|e| BridgeError::InvokeFailed(e.to_string()))
     }
     #[cfg(not(target_os = "android"))]
     {
@@ -641,7 +618,7 @@ pub async fn google_api_request<R: Runtime>(
             .plugin
             .run_mobile_plugin_async::<GoogleApiHttpResponse>("googleApiRequest", request)
             .await
-            .map_err(drive_bridge_error)
+            .map_err(|e| BridgeError::InvokeFailed(e.to_string()))
     }
     #[cfg(not(target_os = "android"))]
     {
@@ -727,7 +704,7 @@ where
             }
         };
 
-        response.map_err(drive_bridge_error)
+        response.map_err(|e| BridgeError::InvokeFailed(e.to_string()))
     }
     #[cfg(not(target_os = "android"))]
     {
@@ -738,16 +715,7 @@ where
 
 #[cfg(test)]
 mod tests {
-    use super::{BridgeError, drive_rejection, parse_drive_download_progress_payload};
-
-    #[test]
-    fn origin_loss_is_distinct_from_auth_and_invalid_secrets() {
-        assert!(matches!(drive_rejection(Some("ORIGIN_UNAVAILABLE"), Some("AUTH_REQUIRED")),
-            Some(BridgeError::OriginUnavailable)));
-        assert!(matches!(drive_rejection(None, Some("AUTH_REQUIRED")), Some(BridgeError::AuthRequired)));
-        assert!(matches!(drive_rejection(Some("SECRET_INVALID"), None), Some(BridgeError::InvalidSealedSecret)));
-        assert!(drive_rejection(None, Some("no Activity")).is_none());
-    }
+    use super::parse_drive_download_progress_payload;
 
     #[test]
     fn parses_drive_download_progress_payload_scoped_to_request_id() {

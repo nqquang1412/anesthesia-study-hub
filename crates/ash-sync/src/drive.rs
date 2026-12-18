@@ -213,7 +213,7 @@ impl<'a, H: SyncHttpClient, S: OAuthTokenStore> GoogleDriveClient<'a, H, S> {
         )?;
         let applied_events_count: i64 =
             conn.query_row("SELECT COUNT(*) FROM sync_applied_events", [], |r| r.get(0))?;
-        let has_sealed_token = self.token_store.has_sealed_token();
+        let has_sealed_token = self.token_store.load().ok().flatten().is_some();
 
         let (
             device_id,
@@ -514,10 +514,10 @@ impl<'a, H: SyncHttpClient, S: OAuthTokenStore> GoogleDriveClient<'a, H, S> {
     ) -> Result<(), SyncError> {
         match err {
             SyncError::AuthRequired => {
-                let code = if self.token_store.has_sealed_token() {
-                    "http_401"
-                } else {
+                let code = if self.token_store.load().ok().flatten().is_none() {
                     "auth_required"
+                } else {
+                    "http_401"
                 };
                 mark_auth_required(conn, now_ms, code)
             }
@@ -718,9 +718,14 @@ impl<'a, H: SyncHttpClient, S: OAuthTokenStore> GoogleDriveClient<'a, H, S> {
         let prepared = self.prepare_reset_snapshot(conn, now_ms)?;
         let output = match self.execute_reset_http(&prepared, now_ms) {
             Ok(out) => out,
-            Err(err @ (SyncError::AuthRequired | SyncError::BridgeUnavailable)) => {
-                self.record_sync_failure(conn, &err, now_ms)?;
-                return Err(err);
+            Err(SyncError::AuthRequired) => {
+                let code = if self.token_store.load().ok().flatten().is_none() {
+                    "auth_required"
+                } else {
+                    "http_401"
+                };
+                mark_auth_required(conn, now_ms, code)?;
+                return Err(SyncError::AuthRequired);
             }
             Err(err) => return Err(err),
         };
@@ -1867,7 +1872,6 @@ fn mark_sync_error(conn: &Connection, now_ms: i64, code: &str) -> Result<(), Syn
 
 fn classify_sync_error_code(err: &SyncError) -> String {
     match err {
-        SyncError::BridgeUnavailable => "bridge_unavailable".to_string(),
         SyncError::HttpError { status, .. } => format!("http_{status}"),
         SyncError::ForbiddenContent(_) => "forbidden_content".to_string(),
         SyncError::DigestMismatch { .. } => "digest_mismatch".to_string(),

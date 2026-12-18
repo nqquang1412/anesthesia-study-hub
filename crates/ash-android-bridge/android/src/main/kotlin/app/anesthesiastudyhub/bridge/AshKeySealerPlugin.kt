@@ -2,7 +2,6 @@ package app.anesthesiastudyhub.bridge
 
 import android.app.Activity
 import android.security.keystore.KeyGenParameterSpec
-import android.security.keystore.KeyPermanentlyInvalidatedException
 import android.security.keystore.KeyProperties
 import app.tauri.annotation.Command
 import app.tauri.annotation.InvokeArg
@@ -11,7 +10,6 @@ import app.tauri.plugin.Invoke
 import app.tauri.plugin.JSObject
 import app.tauri.plugin.Plugin
 import java.security.KeyStore
-import javax.crypto.AEADBadTagException
 import javax.crypto.Cipher
 import javax.crypto.KeyGenerator
 import javax.crypto.SecretKey
@@ -71,8 +69,8 @@ class AshKeySealerPlugin(private val activity: Activity) : Plugin(activity) {
                 put("envelope", envelope)
             }
             invoke.resolve(ret)
-        } catch (_: Exception) {
-            invoke.reject("Không thể niêm phong. Vui lòng thử lại.")
+        } catch (err: Exception) {
+            invoke.reject("Lỗi niêm phong AndroidKeyStore: ${err.message ?: err.javaClass.simpleName}")
         }
     }
 
@@ -87,11 +85,8 @@ class AshKeySealerPlugin(private val activity: Activity) : Plugin(activity) {
                 return
             }
 
-            val (iv, ciphertext) = try {
-                SealedEnvelopeCodec.unpack(envelope)
-            } catch (_: IllegalArgumentException) {
-                invoke.reject("Tệp niêm phong không hợp lệ.", "SECRET_INVALID")
-                return
+            val (iv, ciphertext) = try { SealedEnvelopeCodec.unpack(envelope) } catch (_: IllegalArgumentException) {
+                return invoke.reject("Tệp niêm phong không hợp lệ.", "SECRET_INVALID")
             }
             val keyStore = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
             val secretKey = keyStore.getKey(alias, null) as? SecretKey
@@ -108,11 +103,10 @@ class AshKeySealerPlugin(private val activity: Activity) : Plugin(activity) {
                 put("plaintext", plaintext)
             }
             invoke.resolve(ret)
-        } catch (_: AEADBadTagException) {
-            invoke.reject("Tệp niêm phong không hợp lệ.", "SECRET_INVALID")
-        } catch (_: KeyPermanentlyInvalidatedException) {
-            invoke.reject("Khóa niêm phong không còn hợp lệ.", "SECRET_INVALID")
-        } catch (_: Exception) {
+        } catch (err: Exception) {
+            if (err is javax.crypto.AEADBadTagException || err is android.security.keystore.KeyPermanentlyInvalidatedException) {
+                return invoke.reject("Tệp hoặc khóa niêm phong không hợp lệ.", "SECRET_INVALID")
+            }
             invoke.reject("Chưa thể giải niêm phong. Vui lòng thử lại.")
         }
     }
