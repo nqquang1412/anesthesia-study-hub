@@ -38,7 +38,7 @@ Mặc định dùng gói release `app.anesthesiastudyhub.rs` đã cài. Chỉ d�
 $env:Path = "$env:ANDROID_HOME\emulator;$env:Path"
 $dir = 'D:\Dev\ash-local-archives\ui-audit-20261217\qa-apks'
 $qa = @{ Targets = 'avd'; AppId = 'app.anesthesiastudyhub.rs.w4qa'; Seed = $true }
-.\scripts\qa\run-qa.ps1 @qa -Cases V11 -Repeat 10 -Apk "$dir\f8b75a2-w4qa-x86_64.apk"
+.\scripts\qa\run-qa.ps1 @qa -Cases V11 -Repeat 10 -Apk "$dir\e7926cd-w4qa-x86_64.apk"
 .\scripts\qa\run-qa.ps1 @qa -Cases V11 -Repeat 10 -Apk "$dir\c3bde5e-w4qa-x86_64.apk"
 .\scripts\qa\run-qa.ps1 @qa -Cases V5 -Apk "$dir\b9a98e9-w4qa-x86_64.apk"
 .\scripts\qa\run-qa.ps1 @qa -Cases V5 -Apk "$dir\c3bde5e-w4qa-x86_64.apk"
@@ -59,6 +59,8 @@ $qa = @{ Targets = 'avd'; AppId = 'app.anesthesiastudyhub.rs.w4qa'; Seed = $true
 Kiểm `$LASTEXITCODE` sau từng lệnh. Dừng khi khác 0. Build Tools 35.0.0 cung cấp `aapt2 dump badging` và `apksigner verify --print-certs`. Harness đối chiếu applicationId, ghim SHA-256 chứng chỉ Android Debug theo `qa-apks/build.json`, kiểm PID giữ cổng, tên AVD, API 35 và SHA-256 APK trước `adb -s emulator-5560 install -r`. Lệnh cài mới hoặc thay bản w4qa cùng chữ ký. Harness kiểm lại versionCode sau cài.
 
 `-Seed` cần `-Apk` w4qa đã xác minh và **AVD audit cho phép `adb root` tạm thời**. Để giữ mọi thao tác UI trong app, harness khởi chạy w4qa rồi đặt riêng ZIP synthetic vào `<filesDir>/ash_data/backups/` trên overlay tạm. Harness kiểm PID giữ cổng, tên AVD, API, đường dẫn thật, UID chủ thư mục và SHA-256 ZIP trước/sau khi đẩy. Từ chối ghi đè. Trả UID adbd trong `finally` trước khi điều khiển UI. Nếu không có quyền hoặc không trả được UID, dừng lượt. Không dùng DocumentsUI hay đọc DB Android.
+
+Seed và HEAP dùng chung quy trình đổi UID. Sau mỗi lệnh `root` hoặc `unroot`, kể cả khi adb báo `closed`, harness chạy `wait-for-device`, kiểm chủ cổng, tên AVD, API và `id -u`. Cần hai mẫu UID liên tiếp khớp trên đúng AVD. Mỗi lệnh có tối đa 10 lần kiểm tra, chỉ gửi lại khi UID vẫn chưa đổi, tối đa 3 lần gửi. Xem `rootAttempts` và `unrootAttempts` trong `seedAdbd` hoặc `heap`. Khi image từ chối root, chỉ HEAP được thử lấy heap trực tiếp.
 
 Trong Cài đặt → Đồng bộ & Sao lưu → Sao lưu, harness chọn Khôi phục ở hàng `ash_ui_audit_seed.zip`, đối chiếu tên và phần SHA-256 ở preflight, tick nếu cần và chờ “Đã khôi phục 7 tệp.”. Lỗi ghi `HARNESS_ERROR` và chỉ lưu `seed-error.png` khi xác minh được foreground QA. Xem `seedAdbd`, `appId`, `apkSha256`, `seedSha256` và `seedRestored` trong `run.json`.
 
@@ -137,6 +139,8 @@ V5 Windows so nhãn `before` của mức vừa bấm với `saved.minutes` (due 
 V5 AVD dùng UI vì hai APK ký debug nhưng không bật `debuggable`. Cả lần Dễ ở warmup và hai lần Tốt, Dễ ở review đều tính nghiệm thu. RM-04 yêu cầu mỗi nhãn trước khi chấm khớp lịch đã lưu trong `role="status"` (sai số tối đa một đơn vị hiển thị), đúng mức và đúng ngày AVD cộng N ngày. Baseline thiếu dòng lịch nên chỉ ghi `PRODUCT_BUG_REPRODUCED` khi nhãn trôi sau ghi đè. Thiếu bằng chứng hoặc không thấy nhãn baseline trôi thì ghi `NOT_TESTED`.
 
 V9 đánh dấu logcat trước thao tác cuối và đọc sau khi mở lại, kể cả khi mở lỗi. Bộ đếm lọc theo PID và kiểm thêm `ActivityManager` theo đúng gói và PID. `abort` gồm FORTIFY, tín hiệu fatal, SIGABRT, thông báo tiến trình chết hoặc PID thay đổi. Sau tín hiệu lưu, Back lùi từng cấp về Tổng quan rồi thoát, tối đa sáu lần kể cả Back đầu. Mỗi lần đều kiểm tra foreground QA. Dừng gửi phím ngay khi Activity rời foreground, kể cả khi bản cũ thoát sau một Back. Chỉ kết luận `lostChange` khi có bằng chứng áp dụng trước Back, rời foreground và đối chiếu được khi mở lại.
+
+V11 mở “Về kho thẻ” từ màn ôn để tránh “Quản lý thẻ này” tự cuộn đến thẻ đang ôn. Bộ đếm `Quản lý thẻ (N)` có thể nằm ngoài màn hình. Harness cuộn tối đa bốn lần, chỉ chạm nút `Xóa thẻ <id>` nhìn thấy và chừa chỗ cho xác nhận inline. Harness không chạm nút xác nhận. Xem `listScrolls`, `countBefore`, `card` và ảnh `delete-<lượt>-list.png` để kiểm tra bước chọn thẻ.
 
 DKA, HEAP, AX và AXPRIME kiểm PID giữ cổng 5560, tên AVD và API 35 trước từng lệnh đọc, ghi và khôi phục `always_finish_activities`. Mất đích thì dừng và giữ `restored=false`.
 

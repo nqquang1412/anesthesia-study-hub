@@ -788,6 +788,38 @@ test('Seed · dùng XML audit thật cho preflight và banner', offline, async (
   assert.equal(h.run.seedRestored, true);
 });
 
+test('Seed IME · unroot báo closed, kiểm lại UID trước khi thử lại hoặc chạm UI', async () => {
+  for (const applied of [false,true]) {
+    const h = seedHarness({ empty:true });
+    const { adb, shell } = h.a;
+    const trace = [];
+    let attempts = 0;
+    h.a.adb = args => {
+      trace.push(args.join(' '));
+      if (args[0] === 'unroot' && ++attempts === 1) {
+        if (applied) adb(args);
+        throw new Error('adb.exe unroot exit 1 · adb: unable to connect for unroot: closed');
+      }
+      return adb(args);
+    };
+    h.a.shell = (...args) => {
+      trace.push(args.join(' '));
+      return shell(...args);
+    };
+    await h.restore();
+    assert.equal(h.run.seedRestored,true);
+    assert.equal(h.run.seedAdbd.uidAfter,2000);
+    assert.equal(h.run.seedAdbd.unrootAttempts,applied ? 1 : 2);
+    assert.match(h.run.seedAdbd.unrootError,/closed/);
+    assert.equal(attempts,applied ? 1 : 2);
+    for (const [i,cmd] of trace.entries()) {
+      if (cmd !== 'root' && cmd !== 'unroot') continue;
+      const probe = ['wait-for-device','emu avd name','shell getprop ro.build.version.sdk','id -u'];
+      assert.deepEqual(trace.slice(i+1,i+9),[...probe,...probe]);
+    }
+  }
+});
+
 test('Seed · chặn release, sai hash, thiếu preflight hoặc banner, lưu ảnh và trả HARNESS_ERROR', async () => {
   for (const options of [{ release: true }, { local: 'bad' }, { remote: 'bad' }, { missing: 'hash' }, { missing: 'result' }]) {
     const h = seedHarness(options);

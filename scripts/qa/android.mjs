@@ -49,6 +49,16 @@ export async function dumpUi(adb, name, pause = delay) {
   throw new Missing(`uiautomator dump sau 3 lần · ${last}`);
 }
 
+export async function manageCards({ tap, dump }) {
+  await tap(/^(Thẻ|Thẻ ghi nhớ)$/);
+  const nodes = await dump();
+  if (find(nodes, /^Danh sách thẻ ghi nhớ$/)) return nodes;
+  // "Quản lý thẻ này" đặt focusedCardId và cuộn tới một hàng, che bộ đếm.
+  const open = /^(Về kho thẻ|Quản lý thẻ \(\d+\)|Xem kho thẻ)$/;
+  await tap(open, nodes.filter(n => n.clickable));
+  return dump();
+}
+
 export function screen(host) {
   const { name, info } = host;
   const guard = guarded(host);
@@ -88,11 +98,7 @@ export function screen(host) {
     bounds(nodes, /^Nội dung PDF:.*QA synthetic/);
     return nodes;
   };
-  const manage = async () => {
-    await tap(/^(Thẻ|Thẻ ghi nhớ)$/);
-    await tap(/^Quản lý thẻ/);
-    return dump();
-  };
+  const manage = () => manageCards({ tap, dump });
   const draft = async ({ allowScroll = false } = {}) => {
     for (const y of [.41, .54, .34, .62]) {
       const x = Math.round(info.width * .46), top = Math.round(info.height * y);

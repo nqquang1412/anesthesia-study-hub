@@ -12,18 +12,38 @@ function uid(a) {
   return Number(value);
 }
 
-// adbd có thể vừa nhận lệnh nhưng chưa ngắt transport cũ.
-async function reconnect(a, expected, pause) {
+// Transport cũ có thể còn trả lời sau root/unroot. Đòi hai mẫu liên tiếp
+// trên đúng AVD, kể cả khi adb báo "closed" và chưa rõ lệnh đã tới hay chưa.
+async function reconnect(a, expected, pause, timeout = 10000) {
+  let previous;
   for (let i = 0; i < 10; i++) {
     await pause(500);
     try {
-      a.adb(['wait-for-device'], false, 10000);
+      a.adb(['wait-for-device'], false, timeout);
       verifyQaAvd(a);
       const current = uid(a);
-      if (current === expected || i === 9) return current;
+      if (previous === current && (expected === undefined || current === expected || i === 9)) return current;
+      previous = current;
     } catch (e) {
       if (e instanceof Missing || i === 9) throw e;
+      previous = undefined;
     }
+  }
+  throw new Error('UID adbd chưa ổn định');
+}
+
+async function changeUid(a, state, pause, action, expected) {
+  for (let attempt = 1; attempt <= 3; attempt++) {
+    verifyQaAvd(a);
+    state[action + 'Attempts'] = attempt;
+    let reply;
+    try { reply = state[action + 'Reply'] = clean(a.adb([action])); }
+    catch (e) { reply = state[action + 'Error'] = clean(e); }
+    const denied = /cannot run as root|denied|not allowed/i.test(reply);
+    const current = await reconnect(a, denied ? undefined : expected, pause);
+    if (current === expected || denied) return current;
+    // Không gửi lại khi adbd đã đổi UID dù lệnh trước báo lỗi.
+    if (attempt === 3) throw new Error(action + ' · UID adbd vẫn là ' + current + ' · ' + reply);
   }
 }
 
@@ -34,11 +54,8 @@ export async function withAvdRoot(a, state, pause, run, before) {
   let primary;
   try {
     if (state.uidBefore !== 0) {
-      verifyQaAvd(a);
       state.rootRequested = true;
-      try { state.rootReply = clean(a.adb(['root'])); }
-      catch (e) { state.rootError = clean(e); }
-      state.uidDump = await reconnect(a, 0, pause);
+      state.uidDump = await changeUid(a, state, pause, 'root', 0);
     } else state.uidDump = state.uidBefore;
     verifyQaAvd(a);
     return await run();
@@ -48,12 +65,9 @@ export async function withAvdRoot(a, state, pause, run, before) {
   } finally {
     // Ngay cả khi mất kết nối giữa lệnh root và lần đọc UID đầu tiên.
     try {
-      if (state.rootRequested && state.uidDump === undefined) a.adb(['wait-for-device'], false, 15000);
-      verifyQaAvd(a);
-      state.uidAfter = uid(a);
+      state.uidAfter = await reconnect(a, undefined, pause, 15000);
       if (state.rootRequested && state.uidAfter === 0) {
-        a.adb(['unroot']);
-        state.uidAfter = await reconnect(a, state.uidBefore, pause);
+        state.uidAfter = await changeUid(a, state, pause, 'unroot', state.uidBefore);
         state.unrooted = state.uidAfter === state.uidBefore;
       }
       need(state.uidAfter === state.uidBefore, 'UID adbd chưa khôi phục');

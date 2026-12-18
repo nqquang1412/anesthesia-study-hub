@@ -221,6 +221,50 @@ test('HEAP · mất kết nối ngay sau root vẫn kiểm UID và unroot khi k�
   assert.ok(!h.calls.some(s => s.includes('dumpheap')));
 });
 
+test('HEAP · root báo closed, bỏ mẫu UID cũ và chờ kết nối ổn định trước dump', async t => {
+  const h = fakeAdb();
+  const { adb } = h.a;
+  let attempts = 0, samples = 0;
+  h.a.adb = args => {
+    if (args[0] === 'root' && ++attempts === 1) throw new Error('unable to connect for root: closed');
+    if (args[0] === 'shell' && args[1] === 'am') assert.ok(samples >= 5);
+    return adb(args);
+  };
+  h.a.shell = (...args) => {
+    if (args[0] === 'id' && attempts === 2 && !h.calls.includes('unroot')) {
+      samples++;
+      if (samples === 2) throw new Error('transport offline');
+      if (samples === 3) return '2000';
+    }
+    return adb(['shell',...args]);
+  };
+  await h.run(temporary(t));
+  assert.equal(attempts,2);
+  assert.equal(h.c.result.heap.direct,false);
+  assert.equal(h.c.result.heap.uidAfter,2000);
+});
+
+test('HEAP · không gửi lại unroot nếu đổi AVD, dừng sau ba lần nếu vẫn closed', async t => {
+  for (const changed of ['name','api','port',null]) {
+    const h = fakeAdb();
+    const { adb } = h.a;
+    let attempts = 0;
+    h.a.ownsPort = () => !attempts || changed !== 'port';
+    h.a.adb = args => {
+      if (args[0] === 'unroot') {
+        attempts++;
+        throw new Error('unable to connect for unroot: closed');
+      }
+      if (attempts && changed === 'name' && args[0] === 'emu') return 'other';
+      if (attempts && changed === 'api' && args[1] === 'getprop') return '34';
+      return adb(args);
+    };
+    await assert.rejects(h.run(temporary(t)),changed ? /Khôi phục adbd.*AVD/ : /Khôi phục adbd.*closed/);
+    assert.equal(attempts,changed ? 1 : 3);
+    assert.equal(h.c.result.heap.unrooted,false);
+  }
+});
+
 test('HEAP · chờ kích thước ổn định, dọn tệp, chỉ unroot khi đã đổi UID, hỗ trợ root bị từ chối', async t => {
   for (const options of [{},{ before:0 },{ deny:true },{ deny:'throw' }]) {
     const h = fakeAdb(options);

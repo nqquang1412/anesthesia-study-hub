@@ -16,6 +16,7 @@ const book = /^Mở sách Giáo trình.*QA synthetic/;
 const menu = /^(Thao tác với|Sửa thông tin|Xóa sách) /;
 const sheet = /^Tạo hoặc chỉnh sửa highlight và ghi chú lề$/;
 const confirm = /^Xác nhận xóa thẻ /;
+const remove = /^Xóa thẻ [\w-]+$/;
 const stay = /^Ở lại$/;
 const discard = /^Bỏ thay đổi$/;
 const summary = /^Xem tóm tắt · (?:Gia sư|Thi thử) · (?:\d+ câu|Tất cả câu (?:đến hạn|phù hợp)|Chưa chọn số câu)$/;
@@ -51,8 +52,39 @@ function note(nodes) {
 }
 
 function count(nodes) {
-  const value = find(nodes,/^Quản lý thẻ \(\d+\)$/)?.label;
+  // WebView vẫn xuất nhãn bộ đếm ngoài viewport với bounds toàn 0.
+  const value = nodes.find(n => /^Quản lý thẻ \(\d+\)$/.test(n.label))?.label;
   return value ? Number(value.match(/\d+/)[0]) : null;
+}
+
+async function selectCard(a, row, shot, pause) {
+  let list = await a.manage();
+  const { width, height } = a.info;
+  const x = Math.round(width * .5);
+  let button;
+  for (let i = 0; i <= 4; i++) {
+    row.listScrolls = i;
+    row.countBefore = count(list) ?? row.countBefore ?? null;
+    if (destination(list) !== 'cards' || row.countBefore === 0 || list.some(n => confirm.test(n.label))) break;
+    const bottom = find(list,/^Điều hướng di động$/)?.b[1] ?? height * .9;
+    // Trên phoneL cặp Xác nhận/Hủy xuống dòng, cần chừa chỗ trên thanh điều hướng.
+    button = list.find(n => n.visible && n.clickable && remove.test(n.label) &&
+      n.b[1] >= height * .12 && n.b[3] + height * .08 <= bottom);
+    if ((row.countBefore && button) || i === 4) break;
+    const [from,to] = row.countBefore ? [.74,.45] : [.35,.75];
+    a.shell('input','swipe',x,Math.round(height * from),x,Math.round(height * to),450);
+    await pause(550);
+    list = await a.dump();
+  }
+  shot('list');
+  need(destination(list) === 'cards', 'Chưa mở Danh sách thẻ ghi nhớ');
+  need(!list.some(n => confirm.test(n.label)), 'Đã có xác nhận xóa trước khi chọn thẻ');
+  need(row.countBefore !== null, 'Thiếu bộ đếm Quản lý thẻ');
+  need(row.countBefore > 0, 'Kho thẻ trống');
+  need(button, 'Không thấy nút Xóa thẻ trong vùng chạm');
+  row.card = button.label.slice('Xóa thẻ '.length);
+  a.tapXY(button.b);
+  await pause(750);
 }
 
 async function prepare(a, row, shot, pause) {
@@ -79,14 +111,7 @@ async function prepare(a, row, shot, pause) {
     shot('shelf');
     await a.tap(/^Tùy chọn cho Giáo trình.*QA synthetic/,shelf);
   } else if (mode === 'delete') {
-    const list = await a.manage();
-    row.countBefore = count(list);
-    const button = list.find(n => n.visible && n.clickable && /^Xóa thẻ [\w-]+$/.test(n.label));
-    need(destination(list) === 'cards' && row.countBefore > 0 && button, 'Thiếu thẻ cần kiểm');
-    row.card = button.label.slice('Xóa thẻ '.length);
-    shot('list');
-    a.tapXY(button.b);
-    await pause(750);
+    await selectCard(a,row,shot,pause);
   } else {
     // phoneL ẩn topbar trong câu hỏi. Đổi số câu tại Thiết lập để nhận ra phiên bị đặt lại.
     await a.tap(/^(Học|Bàn học)$/);
@@ -119,7 +144,11 @@ async function prepare(a, row, shot, pause) {
     row.draftEntered = true;
   }
   if (mode === 'menu') need(destination(before) === 'shelf' && find(before,/^Sửa thông tin Giáo trình.*QA synthetic/), 'Thiếu menu sách');
-  if (mode === 'delete') need(find(before,confirm)?.label === 'Xác nhận xóa thẻ ' + row.card, 'Thiếu xác nhận đúng thẻ');
+  if (mode === 'delete') {
+    const inline = find(before,confirm);
+    need(destination(before) === 'cards' && inline?.clickable &&
+      inline.label === 'Xác nhận xóa thẻ ' + row.card, 'Thiếu xác nhận đúng thẻ');
+  }
   if (mode === 'settings') need(destination(before) === 'settings' && find(before,/^Chung$/), 'Thiếu màn Cài đặt');
   const ime = imeFrame(a.shell('dumpsys','input_method'),a.shell('dumpsys','window'),a.info);
   need(ime.open === false, 'Chưa xác minh IME đã đóng');
@@ -167,11 +196,11 @@ async function verify(a, row, shot, pause) {
       if (find(nodes,menu) || find(nodes,/^Đóng biểu mẫu sửa sách$/)) return 'Menu sách chưa đóng đúng';
       break;
     case 'delete': {
-      if (find(nodes,confirm) || find(nodes,/^Hủy$/)) return 'Chưa hủy xác nhận xóa';
+      if (nodes.some(n => confirm.test(n.label)) || find(nodes,/^Hủy$/)) return 'Chưa hủy xác nhận xóa';
       row.countAfter = count(nodes);
       row.cardRetained = nodes.some(n => n.visible && n.label === 'Xóa thẻ ' + row.card);
       if (row.countAfter !== null && row.countAfter < row.countBefore) return 'Giảm số thẻ';
-      const ids = new Set(nodes.filter(n => n.visible && /^Xóa thẻ [\w-]+$/.test(n.label)).map(n => n.label));
+      const ids = new Set(nodes.filter(n => n.visible && remove.test(n.label)).map(n => n.label));
       if (!row.cardRetained && ids.size === row.countAfter) return 'Mất thẻ đã chọn';
       need(row.cardRetained && (row.countAfter === null || row.countAfter === row.countBefore),
         'Chưa xác minh lại đúng thẻ');

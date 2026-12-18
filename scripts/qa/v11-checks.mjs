@@ -5,6 +5,7 @@ import { Missing, old } from './common.mjs';
 import { pkg, qaPkg } from './android-host.mjs';
 import { ForegroundError } from './android-foreground.mjs';
 import { parse } from './measure.mjs';
+import { manageCards } from './android.mjs';
 import { runV11, v11ImagesComplete } from './android-v11.mjs';
 
 const product = 'PRODUCT_BUG_REPRODUCED';
@@ -23,7 +24,8 @@ const audit = old + '/_data/android/ui-phoneL-';
 
 function mock(fault, xml = false) {
   const screens = {
-    home:[title('Tổng quan'),node('Học')],
+    home:[title('Tổng quan'),node('Học'),node('Thẻ')],
+    review:[node('Quản lý thẻ này'),node('Về kho thẻ')],
     reader:[node('Về tủ sách'),text('Nội dung PDF: ' + book),edit('13','Điều hướng trang PDF')],
     shelf:[text('Tủ sách của bạn'),node('Mở sách ' + book),node('Tùy chọn cho ' + book)],
     form:[node(dialog,'Dialog'),node('Đóng khung ghi chú highlight'),edit('',dialog),edit('',dialog),node('Lưu highlight')],
@@ -39,10 +41,20 @@ function mock(fault, xml = false) {
   if (xml) {
     for (const [name,file] of Object.entries({
       home:'dashboard-seeded', reader:'reader-open', shelf:'library-shelf-seeded', menu:'library-book-options',
-      form:'reader-highlight-create', cards:'flashcards-manage-list', inline:'flashcards-delete-confirm',
+      form:'reader-highlight-create', review:'flashcards-seeded', cards:'flashcards-manage-list', inline:'flashcards-delete-confirm',
       setup:'workbench-setup', settings:'settings-content-from-workbench',
     })) screens[name] = parse(fs.readFileSync(audit + file + '-port-obsidian.xml','utf8'),pkg);
   }
+  if (fault === 'scrolled') {
+    screens.cards[1].visible = false;
+    screens.cards[1].b = [0,0,0,0];
+  }
+  if (fault === 'below' || fault === 'stuck') {
+    screens.review = [node('Quản lý thẻ này'),node('Quản lý thẻ (2)')];
+    for (const n of screens.cards.slice(2)) n.visible = false;
+  }
+  if (fault === 'empty') screens.cards = [text('Danh sách thẻ ghi nhớ'),node('Quản lý thẻ (0)')];
+  if (fault === 'wrong-confirm') screens.inline[1].label = 'Xác nhận xóa thẻ qa-2';
   screens.session = screens.setup.map(n => ({ ...n, label:n.label.replace('· 10 câu','· 5 câu') }));
   const note = screens.form.filter(n => n.cls === 'EditText' && n.parent === dialog)[0];
   const go = name => { state = name; return screens[name]; };
@@ -62,9 +74,18 @@ function mock(fault, xml = false) {
     dump:() => { assert.ok(a.active()); return screens[state]; },
     reader:() => { reopened = false; return go('reader'); },
     draft:() => { note.value = ''; note.focused = false; return go('form'); },
-    manage:() => go('cards'), library:() => go('shelf'),
+    manage:() => manageCards(a), library:() => go('shelf'),
     shell(cmd,op,value) {
       if (cmd === 'dumpsys') return op === 'input_method' && fault !== 'ime' ? 'mInputShown=' + ime : '';
+      if (op === 'swipe') {
+        assert.equal(state,'cards');
+        if (fault === 'stuck') return;
+        const button = screens.cards.find(n => /^Xóa thẻ /.test(n.label));
+        button.visible = true;
+        button.b = [555,706,723,841];
+        screens.cards = screens.cards.filter(n => !/^Quản lý thẻ /.test(n.label));
+        return;
+      }
       assert.equal(op,'text');
       assert.ok(note.focused);
       typed.push(value);
@@ -72,12 +93,15 @@ function mock(fault, xml = false) {
     },
     tapXY(b) {
       if (state === 'form') { assert.equal(b,note.b); note.focused = true; ime = true; }
-      else if (state === 'cards') go('inline');
+      else if (state === 'cards') {
+        assert.equal(b,screens.cards.find(n => n.visible && /^Xóa thẻ /.test(n.label)).b);
+        go('inline');
+      }
       else if (state === 'filters') go('session');
       else { assert.equal(state,'session'); go('settings'); }
     },
     tap(rx, nodes = a.dump()) {
-      const hit = nodes.find(n => n.clickable && rx.test(n.label));
+      const hit = nodes.find(n => n.visible && n.clickable && rx.test(n.label));
       assert.ok(hit,rx.source);
       assert.doesNotMatch(hit.label,/^Xác nhận xóa/);
       if (state === 'shelf') {
@@ -86,7 +110,11 @@ function mock(fault, xml = false) {
         if (fault === 'page') screens.reader.at(-1).label = '1';
         return go('reader');
       }
-      if (state === 'home') return go('setup');
+      if (state === 'home') return go(hit.label === 'Học' ? 'setup' : 'review');
+      if (state === 'review') {
+        assert.match(hit.label,/^(Về kho thẻ|Quản lý thẻ \(2\))$/);
+        return go('cards');
+      }
       if (state === 'setup') return go('filters');
       if (state === 'form') return go('confirm');
       assert.equal(state,'confirm');
@@ -106,6 +134,7 @@ function mock(fault, xml = false) {
         case 'form': return go(fault === 'no-confirm' ? 'form' : 'confirm');
         case 'menu': return go(fault === 'menu' ? 'menu' : 'shelf');
         case 'inline':
+          if (fault === 'still-inline') return go('inline');
           if (fault === 'deleted') screens.cards = [text('Danh sách thẻ ghi nhớ'),node('Quản lý thẻ (1)'),node('Xóa thẻ qa-2')];
           if (fault === 'missing-id') screens.cards.splice(-2);
           if (fault === 'replaced') screens.cards[2] = node('Xóa thẻ qa-3');
@@ -140,7 +169,34 @@ test('V11 · các node thật từ XML audit phoneL, mô phỏng Back và nháp'
   const { result,run } = mock(null,true);
   assert.equal(await run(),false);
   assert.ok(v11ImagesComplete(result,1));
+  assert.equal(result.steps.find(t => t.mode === 'delete').listScrolls,1);
 });
+
+for (const fault of ['scrolled','below']) {
+  test('V11 · đúng thẻ khi bộ đếm hoặc hàng nằm ngoài màn hình · ' + fault, async () => {
+    const { result,run,backs } = mock(fault);
+    assert.equal(await run(),false);
+    const row = result.steps.find(t => t.mode === 'delete');
+    assert.equal(row.countBefore,2);
+    assert.equal(row.listScrolls,fault === 'below' ? 1 : 0);
+    assert.equal(row.card,'qa-1');
+    assert.equal(row.cardRetained,true);
+    assert.equal(backs.filter(s => s === 'inline').length,1);
+    assert.ok(v11ImagesComplete(result,1));
+  });
+}
+
+for (const fault of ['empty','stuck','wrong-confirm']) {
+  test('V11 · dừng trước Back nếu chưa có xác nhận đúng thẻ · ' + fault, async () => {
+    const { result,run,backs } = mock(fault);
+    await assert.rejects(run(),Missing);
+    const row = result.steps.find(t => t.mode === 'delete');
+    assert.equal(row.status,'NOT_TESTED');
+    assert.equal(row.listScrolls,fault === 'stuck' ? 4 : 0);
+    assert.ok(result.images.includes('V11-avd/delete-1-list.png'));
+    assert.ok(!backs.includes('inline'));
+  });
+}
 
 test('V11 · gói khác có chữ launcher vẫn bị chặn trước ảnh hoặc thao tác kế tiếp', async () => {
   const { result,run,backs } = mock('foreign');
@@ -160,7 +216,7 @@ for (const fault of ['home','launcher']) {
 }
 
 for (const [fault,mode] of Object.entries({ lost:'draft', extra:'draft', sheet:'draft', 'no-confirm':'draft',
-  deleted:'delete', replaced:'delete', reset:'settings', page:'reader', menu:'menu' })) {
+  deleted:'delete', replaced:'delete', 'still-inline':'delete', reset:'settings', page:'reader', menu:'menu' })) {
   test('V11 · ' + fault + ' không PASS', async () => {
     const { result,run } = mock(fault);
     assert.equal(await run(),true);
