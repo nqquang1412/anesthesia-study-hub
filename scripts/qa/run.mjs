@@ -78,6 +78,15 @@ const flush = () => {
     if (r.trials) r.byKind = trialSummary(r.trials);
     save(path.join(dir,r.key + '.json'),r);
     lines.push(`| [${r.key}](${r.key}.json) | ${reference[r.id]} | ${r.status} ${r.reason || ''} · ${r.images.length} ảnh |`);
+    if (r.v9) {
+      const { repeat, abort, lostChange, notTested, byMode } = r.v9;
+      lines.push(`| ↳ V9 · ${repeat} vòng | — | ${abort} vòng abort · ${lostChange} vòng mất theme · ${notTested} vòng chưa kết luận |`);
+      for (const m of byMode) {
+        const times = m.toBackMs;
+        const range = times.length ? `${Math.min(...times)}–${Math.max(...times)} ms (n=${times.length})` : 'chưa đo';
+        lines.push(`| ↳ ${m.mode} | — | abort ${m.abort}/${repeat} · mất theme ${m.lostChange}/${repeat} · đổi theme → Back ${range} · chưa kết luận ${m.notTested} |`);
+      }
+    }
     for (const item of r.byKind ?? []) {
       const detail = item.reason ? `(${item.reason})` : '';
       lines.push(`| ↳ ${item.kind} | — | ${item.status}${detail} · ${item.passed}/${item.total} đạt |`);
@@ -101,7 +110,9 @@ async function execute(r, fn) {
   try {
     const bug = await fn(c);
     need(typeof bug === 'boolean' && r.steps.length, 'Thiếu kết quả');
-    need(r.p0 || (r.env.theme && r.env.build && r.images.length >= minimum[r.id] &&
+    // Một abort đã xác nhận vẫn là bằng chứng khi app chết trước ảnh mở lại.
+    const confirmedV9 = r.id === 'V9' && bug && r.v9.rounds.some(t => t.status === 'PRODUCT_BUG_REPRODUCED');
+    need(r.p0 || (r.env.theme && r.env.build && (confirmedV9 || r.images.length >= minimum[r.id]) &&
       r.images.every(file => fs.statSync(path.join(dir,file)).size > 0)), 'Thiếu metadata hoặc ảnh');
     r.status = bug ? 'PRODUCT_BUG_REPRODUCED' : 'PASS';
     delete r.reason;

@@ -29,8 +29,11 @@ export function adbFailure(args, target, { error, status, stderr, stdout }) {
   if (args[0] === 'shell' && ['-tt','getprop','pm','dumpsys'].includes(args[1])) count = 3;
   const action = args.slice(0, count).join(' ');
   const code = error?.code || `exit ${status}`;
-  const reason = `adb.exe ${action} ${code} · stderr: ${diagnostic(stderr, target)} · stdout: ${diagnostic(stdout, target)}`;
-  return Object.assign(new Error(reason), { adbCode: error?.code, status, empty: !stderr?.length && !stdout?.length });
+  const output = args[0] === 'logcat' ? '<logcat>' : diagnostic(stdout, target);
+  const reason = `adb.exe ${action} ${code} · stderr: ${diagnostic(stderr, target)} · stdout: ${output}`;
+  // Giữ tín hiệu từ stdout riêng, không suy diễn từ stderr hay chuỗi chẩn đoán đã lọc.
+  const dumped = args[1] === 'uiautomator' && /\bdumped\s+to\b/i.test(stdout?.toString('utf8'));
+  return Object.assign(new Error(reason), { adbCode: error?.code, status, dumped, empty: !stderr?.length && !stdout?.length });
 }
 
 function adbCommand(target, args, binary = false, timeout = 60000, onStderr) {

@@ -10,7 +10,7 @@ import { PassThrough } from 'node:stream';
 import { matrix, old, newRun, clean, Missing, qa, command, save, sha256 } from './common.mjs';
 import { builds, pdfiumHash, qaOverlay, readQaBuild } from './qa-exe.mjs';
 import { device, pkg, allowDevice, adbFailure, app, diagnostic, startActivity, waitForBoot, readApk, avdApp } from './android-host.mjs';
-import { dumpUi, captureTheme } from './android.mjs';
+import { dumpUi, captureTheme, runV9 } from './android.mjs';
 import { checkPortFlag, freePort, launchOptions, listTargets, waitForTauri, withCdpPolicy } from './cdp.mjs';
 import { measure, parse, classifyTheme, overlap, logSummary, settingsTheme } from './measure.mjs';
 import { marker, matches, matchesStatus } from './windows.mjs';
@@ -285,6 +285,45 @@ test('V10 · chờ idle, bỏ cây WebView trống rồi đọc đúng XML mới
   assert.deepEqual(removed, files);
 });
 
+test('dump · exit 137 chỉ nhận stdout dumped to và XML hợp lệ từ đúng tệp mới', async () => {
+  const node = `<node package="${pkg}" class="Button" text="Lưu thẻ" bounds="[0,0][1,1]"/>`;
+  const xml = '<hierarchy>' + node.repeat(5) + '</hierarchy>';
+  const files = [], removed = [], waits = [];
+  let reads = 0;
+  const adb = args => {
+    const file = args.at(-1);
+    if (args[1] === 'rm') return removed.push(file);
+    if (args[1] === 'uiautomator') {
+      files.push(file);
+      const message = Buffer.from('UI hierchary dumped to: ' + file);
+      throw adbFailure(args, 'avd', { status: 137, stderr: message, stdout: files.length === 1 ? '' : message });
+    }
+    assert.deepEqual(args, ['exec-out','cat',files.at(-1)]);
+    assert.ok(files.length > 1, 'Không tin thông báo chỉ có trong stderr');
+    reads++;
+    return Buffer.from(files.length === 2 ? xml.replace('</hierarchy>', '<node></hierarchy>') : xml);
+  };
+  assert.equal((await dumpUi(adb, pkg, ms => waits.push(ms)))[0].label, 'Lưu thẻ');
+  assert.deepEqual(waits, [1500,1500]);
+  assert.equal(reads, 2);
+  assert.equal(new Set(files).size, 3);
+  assert.deepEqual(removed, files);
+});
+
+test('dump · exit 137 nhưng không đọc được XML thì thử ba lần, mã lỗi khác vẫn dừng', async () => {
+  let status = 137, removed = 0;
+  const adb = args => {
+    if (args[1] === 'rm') return removed++;
+    if (args[1] === 'cat') throw adbFailure(args, 'avd', { status: 1, stderr: 'No such file' });
+    throw adbFailure(args, 'avd', { status, stdout: 'UI hierchary dumped to: ' + args.at(-1) });
+  };
+  await assert.rejects(dumpUi(adb, pkg, () => {}), e => e instanceof Missing && /3 lần.*No such file/.test(e.message));
+  assert.equal(removed, 3);
+  status = 2;
+  await assert.rejects(dumpUi(adb, pkg, () => {}), /exit 2/);
+  assert.equal(removed, 4);
+});
+
 test('V10 · exit 0 nhưng thiếu XML, giữ stderr đã lọc và không đọc tệp cũ', async () => {
   let count = 0;
   const adb = (args, binary, timeout, capture) => {
@@ -521,13 +560,102 @@ test('logcat không xuất dòng thô, không tính crash gói khác', () => {
   const rec = logSummary('100.001 442 441 F libc: FORTIFY\n100.100 443 443 F libc: Fatal signal', pkg, '442');
   assert.deepEqual(rec, { package: pkg, lines: 1, FORTIFY: 1, fatal: 0, died: 0, ANR: 0 });
 });
-test('V9 · chờ nền Ivory, không suy diễn từ thời gian hoặc ảnh mở lại', () => {
-  const frame = color => {
-    const png = new PNG({ width: 60, height: 100 });
-    for (let i = 0; i < png.data.length; i += 4) png.data.writeUInt32BE(color, i);
-    return PNG.sync.write(png);
+test('V9 · lọc PID trước/sau mở lại, tên gói và PID trong bản tin ActivityManager', () => {
+  const logs = [
+    '100.001 442 443 F libc    : Fatal signal 6 (SIGABRT)',
+    '100.002 541 541 F libc    : SIGABRT',
+    '100.003 596 601 I ActivityManager: Process ' + pkg + ' (pid 442) has died: cch CRE',
+    '100.003 596 601 I ActivityManager: Process ' + pkg + '.w4qa (pid 442) has died',
+    '100.003 596 601 I ActivityManager: Process ' + pkg + ' (pid 4423) has died',
+    '100.003 596 601 I ActivityManager: Process ' + pkg + ':renderer (pid 442) has died',
+    '100.004 4423 442 F libc: FORTIFY SIGABRT ' + pkg,
+    '12-18 01:21:02.978 F/libc    (  442): FORTIFY: pthread_mutex_lock',
+    '12-18 01:21:03.019 I/ActivityManager(  596): Process com.google.android.webview (pid 3666) has died',
+  ];
+  assert.deepEqual(logSummary(logs.join('\r\n'), pkg, '442', '541'),
+    { package: pkg, lines: 4, FORTIFY: 1, fatal: 2, died: 1, ANR: 0 });
+});
+
+function themeFrame(color) {
+  const png = new PNG({ width: 60, height: 100 });
+  for (let i = 0; i < png.data.length; i += 4) png.data.writeUInt32BE(color, i);
+  return PNG.sync.write(png);
+}
+
+function fakeV9(plan) {
+  const dark = themeFrame(0x161a20ff), light = themeFrame(0xfbf9f5ff);
+  const steps = [], result = { steps };
+  const c = { result, step: (name, t) => steps.push({ name, ...t }), shot() {} };
+  let foreground = false, stage = 'before', marker, item;
+  const a = {
+    name: pkg, active: () => foreground,
+    exit() { assert.equal(stage, 'before'); foreground = false; },
+    start() {
+      foreground = true;
+      if (stage === 'back') {
+        if (item.failOpen) throw new Missing('Không mở lại được');
+        stage = 'opened';
+      }
+    },
+    tap() {}, dump: () => [{ label: 'Sáng', visible: true, b: [0,0,1,1] }],
+    png: () => stage === 'before' || (stage === 'opened' && item.lost) ? dark : light,
+    tapXY() { assert.ok(marker); stage = 'applied'; },
+    back() { assert.equal(stage, 'applied'); stage = 'back'; foreground = !!item.overlay; },
+    shell(cmd, ...args) {
+      if (cmd === 'pidof') return stage === 'opened' ? item.newPid ?? '442' : '442';
+      if (cmd === 'date') return '100';
+      assert.equal(cmd, 'log');
+      marker = args.at(-1);
+      item = plan.shift();
+    },
+    adb(args) {
+      assert.equal(stage, item.overlay || item.failOpen ? 'back' : 'opened');
+      assert.deepEqual(args.slice(0,5), ['logcat','-b','crash,main','-b','system']);
+      stage = 'before';
+      const logs = ['100.001 442 442 F libc: FORTIFY cũ',
+        '100.002 100 100 I ASH_QA_V9: ' + (item.noMarker ? 'cũ' : marker), item.log ?? ''];
+      marker = null;
+      return logs.join('\n');
+    },
   };
-  const dark = frame(0x161a20ff), light = frame(0xfbf9f5ff), white = frame(0xffffffff);
+  return { result, run: () => runV9(a, c, plan.length / 2, () => {}) };
+}
+
+test('V9 · hai lượt abort chỉ tính một vòng, mất theme độc lập, giữ độ trễ theo chế độ', async () => {
+  const { result, run } = fakeV9([
+    { log: '100.100 596 601 I ActivityManager: Process ' + pkg + ' (pid 442) has died' },
+    { log: '100.200 442 445 F libc: SIGABRT' }, { lost: true }, {}, {}, {},
+  ]);
+  assert.equal(await run(), true);
+  assert.equal(result.v9.abort, 1);
+  assert.equal(result.v9.lostChange, 1);
+  assert.deepEqual(result.v9.rounds.map(r => r.status), ['PRODUCT_BUG_REPRODUCED','PRODUCT_BUG_REPRODUCED','PASS']);
+  assert.deepEqual(result.steps.map(t => [t.abort,t.lostChange]),
+    [[true,false],[true,false],[false,true],[false,false],[false,false],[false,false]]);
+  for (const m of result.v9.byMode) {
+    assert.deepEqual(m.toBackMs, result.steps.filter(t => t.mode === m.mode).map(t => t.toBackMs));
+    assert.equal(m.toBackMs.length, 3);
+  }
+});
+
+test('V9 · một Back chưa thoát hoặc mất mốc log thì không PASS, vẫn giữ bằng chứng chết khi mở lại lỗi', async () => {
+  const overlay = fakeV9([{ overlay: true }, {}]);
+  await assert.rejects(overlay.run(), /foreground/);
+  assert.equal(overlay.result.steps[0].backExited, false);
+  assert.equal(overlay.result.steps[0].lostChange, null);
+  assert.equal(overlay.result.v9.notTested, 1);
+  await assert.rejects(fakeV9([{ noMarker: true }, {}]).run(), /mốc V9/);
+  assert.equal(await fakeV9([{}, {}]).run(), false);
+  assert.equal(await fakeV9([{ lost: true }, {}]).run(), true);
+  assert.equal(await fakeV9([{ newPid: '541' }, {}]).run(), true);
+  const crash = fakeV9([{ failOpen: true, log: '100.300 442 442 F libc: FORTIFY' }, {}]);
+  assert.equal(await crash.run(), true);
+  assert.equal(crash.result.steps[0].abort, true);
+  assert.equal(crash.result.steps[0].lostChange, null);
+});
+
+test('V9 · chờ nền Ivory, không suy diễn từ thời gian hoặc ảnh mở lại', () => {
+  const dark = themeFrame(0x161a20ff), light = themeFrame(0xfbf9f5ff), white = themeFrame(0xffffffff);
   const frames = [dark,light];
   const capture = captureTheme({ png: () => frames.shift() }, 0, () => 550);
   assert.equal(capture.frame, light);

@@ -13,7 +13,7 @@ Bỏ `-Baseline` để chỉ chạy năm ca. Cờ này bổ sung H-002, H-006, H
 ```powershell
 .\scripts\qa\run-qa.ps1 -Cases V10 -Targets avd
 .\scripts\qa\run-qa.ps1 -Cases V2 -Targets win -CdpViaPolicy
-.\scripts\qa\run-qa.ps1 -Cases V9 -Targets avd -Repeat 20
+.\scripts\qa\run-qa.ps1 -Cases V9 -Targets avd -Repeat 10
 .\scripts\qa\run-qa.ps1 -Cases V9,H-002 -Targets avd
 .\scripts\qa\run-qa.ps1 -Cases V9 -Targets avd -Repeat 20 -Apk '<apk RM-02>'
 .\scripts\qa\run-qa.ps1 -Cases V11 -Targets avd -Repeat 10
@@ -61,7 +61,7 @@ Nếu Windows dừng lúc khởi chạy, xem bước cuối và `reason` trong J
 
 AVD dùng dữ liệu đã cài khi cold boot như audit. Trước mỗi lần mở `app.anesthesiastudyhub.rs/.MainActivity`, harness kiểm tra danh sách gói chứa `anesthesiastudyhub`. Nếu thiếu đúng gói, `reason` ghi danh sách đã lọc hoặc `<trống>`. Không chuyển sang gói `.w4qa` trên AVD.
 
-Android dùng `uiautomator dump` vào tệp riêng trên `/sdcard`, đọc bằng `exec-out cat` rồi xóa tệp tạm. Khi chưa idle hoặc chưa có cây UI đủ nội dung, harness thử tối đa 3 lần, cách nhau 1,5 giây. Xem stderr đã lọc trong `reason` khi hết lượt.
+Android dùng `uiautomator dump` vào tệp riêng trên `/sdcard`, đọc bằng `exec-out cat` rồi xóa tệp tạm. Với exit 137, chỉ nhận kết quả khi stdout có `dumped to` và `saxes` đọc được XML hợp lệ có đủ nội dung của gói QA. Khi thiếu bằng chứng hoặc chưa idle, harness thử tối đa 3 lần, cách nhau 1,5 giây. Xem stderr đã lọc trong `reason` khi hết lượt.
 
 Mở `summary.md` để so với `ui-audit-2026-12-17/08_SCREENSHOTS`, `run.json` để xem metadata và `<ca>-<đích>.json` để kiểm từng bước. Ảnh nằm trong thư mục cùng tên ca. Đường dẫn Android trong ma trận tương đối với `08_SCREENSHOTS` của audit. Ô không có ảnh tương ứng ghi `NOT_TESTED`.
 
@@ -69,7 +69,7 @@ Mở `summary.md` để so với `ui-audit-2026-12-17/08_SCREENSHOTS`, `run.json
 |---|---|
 | V2 | Từ sidebar cùng mục, palette sau Tổng quan và BODY, ghi focus, lựa chọn sau phím 1, trạng thái sau Enter và độ trễ hoặc timeout 2 s. |
 | V5 | Tìm theo mã hiển thị trong phiên Gia sư. Đưa QA-Q001 vào `review` qua UI, đối chứng QA-Q007 ở `learning` và Ôn thẻ. Chụp dock sau nộp, sau Tốt (3) và sau Dễ (4). Chỉ mở bản sao SQLite kèm WAL/SHM bằng `readOnly` và `query_only`. Kiểm log hiệu lực, chuỗi ghi đè và lịch thẻ. |
-| V9 | Đối chiếu lề trái Cài đặt với ảnh audit V9-t2 và baseline. Tại x = 18 px trên phoneL, lấy 8 điểm từ 10% đến 80% chiều cao. Cần ≥ 6 điểm khớp RGB tối `#161a20` hoặc Ivory `#fbf9f5` (±4 mỗi kênh). Lượt nhanh chờ 300 ms, chụp lại nếu chưa thấy Ivory, tối đa 3 ảnh. Xem `samples`, `toBackMs` (≤ 1.000 ms cho lượt nhanh), ảnh trước Back, ảnh mở lại và số dòng logcat theo PID/gói. |
+| V9 | Đối chiếu lề trái Cài đặt với ảnh audit V9-t2 và baseline. Tại x = 18 px trên phoneL, lấy 8 điểm từ 10% đến 80% chiều cao. Cần ≥ 6 điểm khớp RGB tối `#161a20` hoặc Ivory `#fbf9f5` (±4 mỗi kênh). Lượt nhanh chờ 300 ms, chụp lại nếu chưa thấy Ivory, tối đa 3 ảnh. Xem `samples`, `toBackMs` (≤ 1.000 ms cho lượt nhanh), `backExited`, ảnh trước Back, ảnh mở lại và `logcat`. |
 | V10 | Giao theo trục dọc của các bounds có giao ngang. Đọc status bar từ dumpsys window. Thiếu node hoặc frame thì không suy đoán. |
 | V11 | Reader, nháp highlight, menu sách, xác nhận xóa thẻ và Cài đặt từ Bàn học. Ghi ảnh trước/sau một Back, activity, lớp còn mở và khả năng nhìn thấy nháp. Không bấm xác nhận xóa. |
 | H-002 | Highlight mang mã ở thẻ thuật ngữ, ghi chú mang mã ở nội dung lề. Cả hai cùng dùng `libraryCreateHighlight`. Sau lưu, `PdfPageCanvas` phải có thêm một nút `Mở highlight` khớp đoạn trích. Thẻ Basic phải có thêm một thẻ trong `Quản lý thẻ` và mã mặt trước xuất hiện trong danh sách. Mở lại để kiểm mã và số lượng. Nếu xác nhận mất, dừng và báo **ĐỀ XUẤT NÂNG ASH-UX-002 LÊN P0**. |
@@ -79,8 +79,12 @@ Mở `summary.md` để so với `ui-audit-2026-12-17/08_SCREENSHOTS`, `run.json
 
 V5 so nhãn `before` của mức vừa bấm với `saved.minutes` (due trừ review), làm tròn theo đơn vị hiển thị. Một tháng tính 30 ngày, một năm 365 ngày. Baseline báo lỗi nhãn Gia sư khi lệch hơn một đơn vị. RM-04 yêu cầu khớp sau làm tròn, đúng nút đang chọn và dòng `status` ở `idle` ghi đúng mức, khoảng ôn và ngày hẹn theo giờ máy. Nhãn ẩn trước khi bấm khiến phép đo thiếu bằng chứng (`NOT_TESTED`).
 
+V9 đánh dấu logcat ngay trước khi bấm Sáng và đọc sau khi mở lại, kể cả khi mở lỗi. Harness lọc `crash,main` theo PID và kiểm thêm `ActivityManager` trong `system` theo đúng gói và PID. Chỉ lưu số liệu. `abort` gồm FORTIFY, tín hiệu fatal, SIGABRT, thông báo tiến trình chết hoặc PID thay đổi. `lostChange` chỉ có giá trị khi đã thấy Ivory trước Back và đọc được theme khi mở lại. Sau đúng một Back, nếu app vẫn giữ `topResumedActivity` thì chưa chứng minh được đã thoát và không suy ra mất theme.
+
+Mỗi vòng V9 gồm `fast` và `control`. Chỉ cần một lượt có `abort`, `lostChange` hoặc ANR là đủ kết luận `PRODUCT_BUG_REPRODUCED`, kể cả khi thiếu ảnh vì app chết. Chỉ `PASS` khi cả hai lượt đủ bằng chứng, đã thoát, giữ theme và không gặp các lỗi trên. Trường hợp còn thiếu ghi `NOT_TESTED`. Xem `v9.rounds` và `v9.byMode` trong JSON. `summary.md` đếm mỗi vòng tối đa một lần cho từng loại lỗi và báo khoảng thời gian từ lúc gửi lệnh đổi theme tới lúc gửi Back theo từng chế độ.
+
 H-002 tính `signalToBackMs` từ lần đầu harness đọc được cây UI có tín hiệu đến khi lệnh Back trả về, gồm cả chụp ảnh. Ngưỡng ≤ 1.000 ms, mục tiêu ≤ 500 ms. UI có thể đã đổi trong lúc chờ `uiautomator`. Xem thêm `tapToSignalMs` và `tapToBackMs` tính từ lúc bấm Lưu. Sau 3 cây không có tín hiệu, chỉ dừng loại đó và ghi `NOT_TESTED` cùng lý do trong `trials`. Hai loại còn lại tiếp tục. Thiếu tín hiệu, quá ngưỡng, danh sách chưa đủ hoặc Back chưa thoát thì không kết luận mất.
 
-`PASS` và `PRODUCT_BUG_REPRODUCED` đều yêu cầu đủ chứng cứ cho ca, trừ khi phải dừng khẩn do mất bản ghi. Mã thoát 0 khi thu đủ kết quả, 1 khi còn `NOT_TESTED`, 2 khi có `HARNESS_ERROR` hoặc lỗi dọn tiến trình, 3 khi phát hiện mất nội dung đã xác nhận lưu. Vì H-006 và NP05J còn mở, chạy `-Baseline` có thể trả 1 ngay cả khi đủ năm ca chính.
+`PASS` và `PRODUCT_BUG_REPRODUCED` đều yêu cầu đủ chứng cứ cho ca, trừ lỗi V9 đã xác nhận hoặc khi phải dừng khẩn do mất bản ghi. Mã thoát 0 khi thu đủ kết quả, 1 khi còn `NOT_TESTED`, 2 khi có `HARNESS_ERROR` hoặc lỗi dọn tiến trình, 3 khi phát hiện mất nội dung đã xác nhận lưu. Vì H-006 và NP05J còn mở, chạy `-Baseline` có thể trả 1 ngay cả khi đủ năm ca chính.
 
 Chạy `gitleaks dir --no-banner --redact <thư-mục-lượt>` rồi xem thủ công ảnh và JSON để loại PHI, PII, đường dẫn cá nhân và nội dung có bản quyền trước khi chia sẻ. Không commit DB, ảnh hay log. Nếu lỗi ở bước chạy, giữ nguyên thư mục lượt và chạy lại vào lượt mới.

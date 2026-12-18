@@ -1,21 +1,26 @@
 import { PNG } from 'pngjs';
-import { need } from './common.mjs';
+import { SaxesParser } from 'saxes';
+import { Missing, need } from './common.mjs';
 
 export function parse(xml, pkg) {
   const nodes = [];
-  need(xml.includes('</hierarchy>'), 'Thiếu cây UI Android');
-  for (const m of xml.matchAll(/<node\b([^>]+)>/g)) {
-    const attr = Object.fromEntries([...m[1].matchAll(/([\w-]+)="([^"]*)"/g)].map(x => [x[1], x[2]]));
-    if (attr.package !== pkg) continue;
+  const parser = new SaxesParser();
+  let root;
+  parser.on('opentag', ({ name, attributes: attr }) => {
+    root ??= name;
+    if (name !== 'node' || attr.package !== pkg || !attr.class) return;
     const b = attr.bounds?.match(/-?\d+/g)?.map(Number);
-    if (b?.length !== 4) continue;
+    if (b?.length !== 4) return;
     nodes.push({
-      label: (attr.text || attr['content-desc'] || '').trim().replaceAll('&amp;', '&'),
+      label: (attr.text || attr['content-desc'] || '').trim(),
       cls: attr.class.split('.').at(-1), b,
       visible: b[2] > b[0] && b[3] > b[1],
       clickable: attr.clickable === 'true' && attr.enabled !== 'false',
     });
-  }
+  });
+  try { parser.write(xml).close(); }
+  catch { throw new Missing('XML UI Android không hợp lệ'); }
+  need(root === 'hierarchy', 'Thiếu cây UI Android');
   need(nodes.length > 4, 'Không đủ node của gói QA');
   return nodes;
 }
@@ -83,16 +88,58 @@ export function settingsTheme(buf) {
   return { theme: votes.ivory >= 6 ? 'ivory' : votes.dark >= 6 ? 'dark' : null, votes };
 }
 
-export function logSummary(text, name, pid) {
+export function logSummary(text, name, pid, reopenedPid, marker) {
+  const app = new Set([pid, reopenedPid].filter(Boolean).map(String));
   const counts = { FORTIFY: 0, fatal: 0, died: 0, ANR: 0 };
-  let lines = 0;
-  for (const line of text.split('\n')) {
-    if (!line.includes(name) && !new RegExp('^\\S+\\s+' + pid + '\\s+').test(line)) continue;
+  let lines = 0, started = !marker;
+  for (const line of text.split(/\r?\n/)) {
+    // threadtime + epoch của harness, hoặc time của audit v0.3.0.
+    const entry = line.match(/^\s*\d+\.\d+\s+(?<sender>\d+)\s+\d+\s+\w\s+(?<tag>\S+?)\s*:\s*(?<message>.*)$/)
+      ?? line.match(/^\d\d-\d\d\s+[\d:.]+\s+\w\/(?<tag>\S+?)\s*\(\s*(?<sender>\d+)\):\s*(?<message>.*)$/);
+    if (!entry) continue;
+    const { sender, tag, message } = entry.groups;
+    if (!started) {
+      started = tag === 'ASH_QA_V9' && message === marker;
+      continue;
+    }
+    if (tag === 'ActivityManager') {
+      // Có thể chết ngay khi mở lại, trước lúc pidof chạy được.
+      const launch = message.match(/^Start proc (\d+):([^/\s]+)\//);
+      if (launch?.[2] === name) app.add(launch[1]);
+      const death = message.match(/^Process (\S+) \(pid (\d+)\) has died\b/);
+      if (death?.[1] === name && app.has(death[2])) counts.died++;
+      else if (message.match(/^ANR in ([^\s(]+)/)?.[1] === name) counts.ANR++;
+      else continue;
+    } else {
+      if (!app.has(sender)) continue;
+      if (/\bFORTIFY\b/.test(message)) counts.FORTIFY++;
+      if (/Fatal signal|\bSIGABRT\b|FATAL EXCEPTION|Abort message/i.test(message)) counts.fatal++;
+    }
     lines++;
-    if (/FORTIFY/.test(line)) counts.FORTIFY++;
-    if (/Fatal signal|FATAL EXCEPTION|Abort message/i.test(line)) counts.fatal++;
-    if (/has died|am_proc_died/.test(line)) counts.died++;
-    if (/ANR in/.test(line)) counts.ANR++;
   }
+  need(started, 'Thiếu mốc V9 trong logcat');
   return { package: name, lines, ...counts };
+}
+
+// Một vòng -Repeat gồm fast và control. Hai lần chết trong cùng vòng chỉ tính một vòng.
+export function v9Summary(trials, repeat) {
+  const groups = Object.groupBy(trials, t => t.round);
+  const rounds = Array.from({ length: repeat }, (_, i) => {
+    const pair = groups[i + 1] ?? [];
+    const either = key => pair.some(t => t[key]) ? true
+      : pair.length === 2 && pair.every(t => t[key] === false) ? false : null;
+    const status = pair.some(t => t.status === 'PRODUCT_BUG_REPRODUCED') ? 'PRODUCT_BUG_REPRODUCED'
+      : pair.length === 2 && pair.every(t => t.status === 'PASS') ? 'PASS' : 'NOT_TESTED';
+    return { round: i + 1, status, abort: either('abort'), lostChange: either('lostChange') };
+  });
+  const totals = rows => ({
+    abort: rows.filter(t => t.abort).length, lostChange: rows.filter(t => t.lostChange).length,
+    notTested: repeat - rows.filter(t => t.status !== 'NOT_TESTED').length,
+  });
+  const byMode = ['fast','control'].map(mode => {
+    const rows = trials.filter(t => t.mode === mode);
+    const toBackMs = rows.map(t => t.toBackMs).filter(Number.isFinite);
+    return { mode, ...totals(rows), toBackMs };
+  });
+  return { repeat, ...totals(rounds), rounds, byMode };
 }
