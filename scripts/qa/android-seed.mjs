@@ -1,32 +1,52 @@
 import path from 'node:path';
 import { clean, delay, Missing, need, plain, seed, seedHash, sha256 } from './common.mjs';
 import { qaPkg } from './android-host.mjs';
+import { verifyQaAvd, withAvdRoot } from './android-adbd.mjs';
 
-const saf = /^com\.(?:android|google\.android)\.documentsui$/;
-const downloads = /^(?:Downloads|Tải xuống|Tệp đã tải xuống)$/i;
-const zip = /^ash_ui_audit_seed\.zip$/i;
-const document = /^ash_ui_audit_seed\.zip(?:$|, |\n)/i;
+const zip = /^(?:Bản sao lưu nội bộ:\s*)?ash_ui_audit_seed\.zip$/i;
 const ack = /^Tôi đã đối chiếu số liệu/;
 const match = (node, rx) => rx.test(node.label) || rx.test(node.desc || '');
-const visible = (nodes, rx) => nodes.find(n => n.visible && match(n, rx));
 const button = (nodes, rx) => nodes.find(n => n.visible && n.clickable && match(n, rx));
+
+// Không điều khiển DocumentsUI. Chỉ đặt ZIP đã ghim vào thư mục backups do
+// chính w4qa tạo trên overlay tạm. Trả UID adbd trước mọi thao tác khôi phục.
+async function stageBackup(a, run, pause) {
+  const state = run.seedAdbd = {};
+  await withAvdRoot(a, state, pause, () => {
+    need(state.uidDump === 0, 'AVD không cho đặt ZIP nội bộ bằng adb root');
+    a.assertForeground();
+    const suffix = '/' + qaPkg + '/files/ash_data/backups';
+    const dir = a.shell('realpath','/data/user/0' + suffix);
+    need(['/data/user/0' + suffix,'/data/data' + suffix].includes(dir), 'Sai thư mục backups w4qa');
+    const uid = a.shell('stat','-c','%u',dir);
+    need(/^1\d{4}$/.test(uid) && a.shell('pm','list','packages','-U','--user','0',qaPkg)
+      .split(/\r?\n/).includes('package:' + qaPkg + ' uid:' + uid), 'Sai chủ thư mục backups w4qa');
+    const remote = dir + '/' + path.basename(seed);
+    need(a.shell('if [ -e ' + remote + ' ] || [ -L ' + remote + ' ]; then echo busy; else echo free; fi') === 'free',
+      'ZIP seed đã tồn tại trong backups');
+    verifyQaAvd(a);
+    a.adb(['push',seed,remote]);
+    need(a.shell('sha256sum',remote).split(/\s+/)[0] === seedHash, 'Sai SHA-256 sau push');
+    a.shell('chmod','600',remote);
+    a.shell('chown',uid + ':' + uid,remote);
+    a.shell('restorecon',remote);
+  });
+}
 
 export async function restoreSeed(a, run, screenshot, pause = delay, hash = sha256) {
   let step = 'kiểm tra gói';
-  const owner = () => a.top().split('/')[0];
-  const wait = async (label, picker, select, scroll = false, tries = 6) => {
+  let opened = false;
+  const wait = async (label, select, scroll = false, tries = 6) => {
     step = label;
     let last;
     for (let i = 0; i < tries; i++) {
       await pause(i ? 850 : 400);
       try {
-        const name = owner();
-        need(picker ? saf.test(name) : name === qaPkg, 'Chưa đúng cửa sổ');
-        const nodes = await a.dump(name);
+        const nodes = await a.dump();
         const hit = select(nodes);
         if (hit) return hit;
         last = 'Thiếu phần tử UI';
-        if (scroll && i >= 1 && owner() === name) {
+        if (scroll && i >= 1) {
           const x = Math.round(a.info.width / 2), h = a.info.height;
           a.shell('input','swipe',x,Math.round(h * .73),x,Math.round(h * .42),350);
         }
@@ -37,41 +57,33 @@ export async function restoreSeed(a, run, screenshot, pause = delay, hash = sha2
     }
     throw new Error(last);
   };
-  const tap = (node, picker = false) => {
-    const name = owner();
-    need(picker ? saf.test(name) : name === qaPkg, 'Đã đổi cửa sổ trước khi chạm');
-    a.tapXY(node.b);
-  };
+  const tap = node => a.tapXY(node.b);
   try {
-    need(a.name === qaPkg && !a.usb, 'Seed chỉ dùng trên AVD w4qa');
+    verifyQaAvd(a);
+    need(run.apkSha256 && run.applicationId === qaPkg, 'Seed cần APK w4qa đã xác minh');
     step = 'SHA-256 ZIP cục bộ';
     run.seedSha256 = hash(plain(seed));
     need(run.seedSha256 === seedHash, 'Sai SHA-256 seed');
-    step = 'push ZIP và đối chiếu SHA-256';
-    const remote = '/sdcard/Download/' + path.basename(seed);
-    a.adb(['push', seed, remote]);
-    need(a.shell('sha256sum',remote).split(/\s+/)[0] === seedHash, 'Sai SHA-256 sau push');
     step = 'mở w4qa';
     await a.start();
-    for (const rx of [/^Cài đặt$/, /^Đồng bộ & Sao lưu$/, /^Sao lưu$/, /^Khôi phục(?:…|\.{3})$/]) {
-      tap(await wait(rx.source, false, nodes => button(nodes, rx), true));
+    opened = true;
+    step = 'đặt ZIP nội bộ và đối chiếu SHA-256';
+    await stageBackup(a,run,pause);
+    for (const rx of [/^Cài đặt$/, /^Đồng bộ & Sao lưu$/, /^Sao lưu$/]) {
+      tap(await wait(rx.source, nodes => button(nodes, rx), true));
     }
-    // SAF có thể nhớ Downloads hoặc mở ở Recent. Chỉ chọn ZIP trong Downloads.
-    const location = await wait('SAF · mở Downloads', true, nodes => {
-      if (visible(nodes, downloads)) return visible(nodes, document) ? 'ready' : 'downloads';
-      return visible(nodes, /^(?:Show roots|Open navigation drawer|Show navigation drawer|Hiện thư mục gốc|Hiển thị thư mục gốc|Mở ngăn điều hướng)$/i);
-    });
-    if (location !== 'ready') {
-      if (location !== 'downloads') tap(location, true);
-      tap(await wait('SAF · Downloads', true, nodes => visible(nodes, downloads)), true);
-    }
-    tap(await wait('SAF · ash_ui_audit_seed.zip', true, nodes =>
-      visible(nodes, downloads) && visible(nodes, document), true), true);
+    tap(await wait('Khôi phục ZIP nội bộ', nodes => {
+      const index = nodes.findIndex(n => match(n,zip));
+      if (index < 0) return;
+      // Mỗi hàng có đúng một nút Khôi phục sau tên tệp và kích thước.
+      const action = nodes.slice(index+1).find(n => n.label === 'Khôi phục' || /\.zip$/i.test(n.label));
+      if (action?.label === 'Khôi phục' && action.visible && action.clickable) return action;
+    }, true, 10));
 
     // WebView giữ cả nhãn ngoài viewport trong cây, chỉ chạm node có tọa độ hợp lệ.
     const preflight = nodes => nodes.some(n => match(n, /^Kiểm tra & xác nhận khôi phục dữ liệu$/))
       && nodes.some(n => match(n, zip)) && nodes.some(n => n.label.includes(seedHash.slice(0,12)));
-    const box = await wait('preflight · ZIP, SHA-256 và xác nhận ghi đè', false, nodes => {
+    const box = await wait('preflight · ZIP, SHA-256 và xác nhận ghi đè', nodes => {
       if (!preflight(nodes)) return;
       const check = nodes.find(n => n.cls === 'CheckBox' && match(n, ack));
       if (check) return check.visible && check.clickable && check;
@@ -79,14 +91,14 @@ export async function restoreSeed(a, run, screenshot, pause = delay, hash = sha2
       if (nodes.some(n => match(n, /^Kho hiện tại trống$/))) return 'empty';
     }, true);
     if (box !== 'empty' && !box.checked) tap(box);
-    tap(await wait('preflight · Xác nhận khôi phục', false, nodes =>
+    tap(await wait('preflight · Xác nhận khôi phục', nodes =>
       preflight(nodes) && button(nodes, /^Xác nhận khôi phục$/), true));
-    await wait('Đã khôi phục 7 tệp', false, nodes =>
+    await wait('Đã khôi phục 7 tệp', nodes =>
       !preflight(nodes) && nodes.some(n => match(n, /(?:^|· )Đã khôi phục 7 tệp\.?(?:$| ·)/)), false, 15);
     run.seedRestored = true;
   } catch (e) {
     let reason = 'Seed · ' + step + ' · ' + clean(e);
-    try { screenshot(a.png()); }
+    try { if (opened && !a.stopped()) screenshot(a.png()); }
     catch (err) { reason += ' · Không lưu được ảnh · ' + clean(err); }
     // Thiếu bước seed là lỗi harness, không để Missing biến thành NOT_TESTED.
     throw new Error(reason);

@@ -66,13 +66,37 @@ export function probe(...args) {
 
 export async function windows(c, run, blocked, build) {
   const withSeed = visit => withWindowsSeed(c, run, blocked, build, visit);
-  if (c.result.id === 'Matrix') return captureMatrix(c, run, withSeed);
-  return withSeed(({ V2: enter, V5: fsrs, 'H-020': pointer })[c.result.id]);
+  const { result: r } = c;
+  const bug = r.id === 'Matrix' ? await captureMatrix(c, run, withSeed)
+    : await withSeed(({ V2: enter, V5: fsrs, 'H-020': pointer })[r.id]);
+  if (r.id === 'Matrix' || r.id === 'H-020') acceptDesktop(r);
+  return bug;
+}
+
+// Lưu cả ba lần khởi chạy Matrix. Một lần báo coarse cũng loại mẫu nghiệm thu.
+export function acceptDesktop(r) {
+  const samples = r.pointerSamples ?? [];
+  need(samples.length && samples.every(s => Number.isInteger(s.SM_DIGITIZER) && typeof s.anyCoarse === 'boolean'),
+    'Thiếu số đo digitizer hoặc any-pointer:coarse');
+  r.collection = { status: 'PASS', images: r.images.length };
+  const reported = samples.find(s => s.SM_DIGITIZER !== 0 || s.anyCoarse);
+  if (!reported) return;
+  const { SM_DIGITIZER: flags, SM_MAXIMUMTOUCHES: touches, anyCoarse } = reported;
+  // Hồ sơ máy chạy QA do PO xác nhận (Parsec/MuMu). Vẫn loại khỏi PC không cảm ứng.
+  r.env.profile = flags === 193 && touches === 10 ? 'desktop-virtual-digitizer' : 'digitizer-reported';
+  throw new Missing('máy báo digitizer: SM_DIGITIZER=' + flags + ', SM_MAXIMUMTOUCHES=' + touches +
+    ', any-pointer:coarse=' + anyCoarse + ' · ' + r.env.profile);
+}
+
+function pointerSample(r, anyCoarse) {
+  const { SM_DIGITIZER, SM_MAXIMUMTOUCHES } = r.env;
+  (r.pointerSamples ??= []).push({ SM_DIGITIZER, SM_MAXIMUMTOUCHES, anyCoarse });
 }
 
 async function withWindowsSeed(c, run, blocked, build, visit) {
   const { result: r } = c;
   Object.assign(r.env, probe(), { input: 'Win32 thật · chưa khởi chạy WebView' });
+  const initial = { SM_DIGITIZER:r.env.SM_DIGITIZER, SM_MAXIMUMTOUCHES:r.env.SM_MAXIMUMTOUCHES };
   if (r.id === 'H-020') r.hybrid = { status: 'NOT_TESTED', reason: 'Thiếu mẫu máy lai thật trước RM-44' };
   c.step('Win32 trước khởi chạy', { digitizer: r.env.SM_DIGITIZER, touches: r.env.SM_MAXIMUMTOUCHES });
   if (r.id === 'H-006') throw new Missing('PO giữ mở đến trước RM-06 · thiếu màn 1366×768@100% hoặc 1920×1080@150%');
@@ -109,6 +133,13 @@ async function withWindowsSeed(c, run, blocked, build, visit) {
       { theme: await theme(page), build: build?.version ?? '0.3.0', exeHash: build?.exeSha256 ?? exeHash,
         seedHash, input: 'PC thật · chuột và phím CDP, media mặc định' });
     c.step('Đúng tiến trình, marker, WebView và seed QA');
+    if (r.id === 'Matrix' || r.id === 'H-020') {
+      const coarse = await page.evaluate(() => matchMedia('(any-pointer:coarse)').matches);
+      if (initial.SM_DIGITIZER !== r.env.SM_DIGITIZER) {
+        (r.pointerSamples ??= []).push({ ...initial, anyCoarse:coarse });
+      }
+      pointerSample(r, coarse);
+    }
     return await visit(page, c, work, run);
   } finally {
     await browser?.close().catch(() => {});
@@ -226,6 +257,7 @@ async function pointer(p, c) {
       };
     });
     need(data.buttons.length && (mode === 'before' || (await state(p)).selected === 0), 'Thiếu phép đo bàn phím');
+    pointerSample(c.result, data.media['any-pointer:coarse']);
     c.step(mode, data);
     await shot(p, c, mode);
   }

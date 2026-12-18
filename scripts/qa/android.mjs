@@ -1,9 +1,11 @@
 import { randomUUID } from 'node:crypto';
 import { delay, need, Missing, clean } from './common.mjs';
 import { diagnostic, startActivity } from './android-host.mjs';
+import { guarded } from './android-foreground.mjs';
 import { find, bounds, measure, parse, classifyTheme } from './measure.mjs';
 import { diagExit } from './android-exit.mjs';
 import { runV9 } from './android-v9.mjs';
+import { runV5 } from './android-v5.mjs';
 import { retention } from './retention.mjs';
 import { runDka } from './android-dka.mjs';
 import { runHeap } from './android-heap.mjs';
@@ -46,14 +48,11 @@ export async function dumpUi(adb, name, pause = delay) {
 }
 
 export function screen(host) {
-  const { adb, shell, name, info } = host;
-  const top = () => {
-    const s = shell('dumpsys','activity','activities');
-    return need(s.match(/topResumedActivity=[^\n]*?\s([\w.]+\/[\w.$]+)/)?.[1], 'Thiếu topResumedActivity');
-  };
-  const active = () => top().startsWith(name + '/');
+  const { name, info } = host;
+  const guard = guarded(host);
+  const { adb, shell, active, assertForeground } = guard;
   const png = () => adb(['exec-out','screencap','-p'], true);
-  const dump = (owner = name) => dumpUi(adb, owner);
+  const dump = () => dumpUi(adb, name);
   const tapXY = ([l,t,r,b]) => shell('input','tap', Math.floor((l+r)/2), Math.floor((t+b)/2));
   const tap = async (rx, nodes, ms = 650) => {
     nodes ??= await dump();
@@ -62,9 +61,10 @@ export function screen(host) {
     await delay(ms);
   };
   const start = async options => {
+    if (guard.stopped()) assertForeground();
     startActivity(shell, name, host.usb, options);
     await delay(1700);
-    need(active(), 'Sai activity QA');
+    assertForeground();
   };
   const back = () => shell('input','keyevent','4');
   const exit = async () => {
@@ -120,7 +120,7 @@ export function screen(host) {
     need(nodes.some(n => n.cls === 'EditText' && n.label.includes(value)), 'Chưa nhập được mã QA');
     return nodes;
   };
-  return { ...host, top, active, png, dump, tapXY, tap, start, back, exit, library, reader, manage, draft, type };
+  return { ...host, ...guard, png, dump, tapXY, tap, start, back, exit, library, reader, manage, draft, type };
 }
 
 export async function init(a, target, restore) {
@@ -188,9 +188,9 @@ async function context(a, c, key, mode) {
   a.back();
   await delay(1500);
   const topResumedActivity = a.top();
-  const inApp = topResumedActivity.startsWith(a.name + '/');
-  need(inApp || /launcher/i.test(topResumedActivity), 'Activity khác, bỏ ảnh để bảo vệ PII');
-  c.shot(key + '-after', a.png());
+  const inApp = topResumedActivity === previous;
+  if (inApp) c.shot(key + '-after', a.png());
+  else if (!/launcher/i.test(topResumedActivity)) a.assertForeground();
   const nodes = inApp ? await a.dump() : [];
   const remaining = Object.keys(layers).filter(k => find(nodes, layers[k]));
   const draft = mode === 'draft' ? { before: 'highlight chưa lưu',
@@ -207,6 +207,7 @@ export async function android(a, c, repeat, v9Ops, validTarget) {
   if (id === 'DKA') return runDka(a, c, repeat);
   if (id === 'HEAP') return runHeap(a, c, repeat);
   if (id === 'DIAG-EXIT') return diagExit(a, c, repeat);
+  if (id === 'V5') return runV5(a, c);
   if (id === 'V9') return runV9(a, c, repeat, v9Ops, { validTarget });
   const failures = [];
   let bug = false;

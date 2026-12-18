@@ -15,6 +15,7 @@ public final class V9Back implements Runnable {
     private long deadline;
     // Chỉ công bố mẫu đã đọc xong. Luồng gửi Back không chờ một lần đọc AX bị treo.
     private volatile long[] last = {0, 0, -1, 0};
+    private volatile boolean unsafe;
 
     private V9Back(UiAutomation ui, String pkg, String op, String label, int expected) {
         this.ui = ui;
@@ -46,7 +47,7 @@ public final class V9Back implements Runnable {
             if (!ui.clearCache()) throw new IllegalStateException("AX cache");
             AccessibilityNodeInfo n = ui.getRootInActiveWindow();
             if (n != null) {
-                if (!pkg.equals(String.valueOf(n.getPackageName()))) throw new IllegalStateException("Wrong window");
+                if (!pkg.equals(String.valueOf(n.getPackageName()))) QaForeground.fail();
                 return n;
             }
             if (beforeTap) SystemClock.sleep(100);
@@ -72,6 +73,8 @@ public final class V9Back implements Runnable {
         for (int attempt = 1; now() < deadline; attempt++) {
             long probe = now();
             try {
+                QaForeground.require(pkg);
+                if (now() >= deadline) return;
                 AccessibilityNodeInfo tree = root(false);
                 int hits = count(tree, label, cls);
                 if (done && hits == expected && count(tree, "Ôn tập (0)", "android.widget.ToggleButton") != 1) hits = 0;
@@ -80,6 +83,10 @@ public final class V9Back implements Runnable {
                 last = new long[]{probe, observed, hits, attempt};
                 if (hits == expected) return;
             } catch (RuntimeException unavailable) {
+                if ("ASH_FOREGROUND_ERROR".equals(unavailable.getMessage())) {
+                    unsafe = true;
+                    return;
+                }
                 // WebView có thể vừa thay cây. Không dùng mẫu dở dang.
             }
             SystemClock.sleep(12);
@@ -99,17 +106,23 @@ public final class V9Back implements Runnable {
             V9Back sample = new V9Back(ui, pkg, args[3], label, Integer.parseInt(args[5]));
             Thread worker = new Thread(sample, "ash-v9-ax");
             worker.setDaemon(true);
+            QaForeground.require(pkg);
             sample.root(true);
+            QaForeground.require(pkg);
             long down = SystemClock.uptimeMillis(), start = now();
             touch(ui, down, MotionEvent.ACTION_DOWN, x, y);
+            QaForeground.require(pkg);
             touch(ui, down, MotionEvent.ACTION_UP, x, y);
             sample.deadline = start + 440000000L;
             worker.start();
             long budget = (sample.deadline - now()) / 1000000;
             if (budget > 0) worker.join(budget);
             long[] signal = sample.last;
+            QaForeground.require(pkg);
+            if (sample.unsafe) QaForeground.fail();
             long key = SystemClock.uptimeMillis(), sent = now();
             back(ui, key, KeyEvent.ACTION_DOWN);
+            QaForeground.require(pkg);
             back(ui, key, KeyEvent.ACTION_UP);
             long done = now();
             System.out.println("ASH_V9_AX " + start + " " + signal[0] + " " + signal[1] + " "

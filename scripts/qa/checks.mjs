@@ -11,17 +11,18 @@ import { PassThrough } from 'node:stream';
 import timers from 'node:timers/promises';
 import { matrix, old, newRun, clean, Missing, qa, command, save, sha256, seedHash, seed, record } from './common.mjs';
 import { restoreSeed } from './android-seed.mjs';
-import { diagExit, symbols, redactLog } from './android-exit.mjs';
+import { captureLog, diagExit, symbols, redactLog } from './android-exit.mjs';
 import { dkaTrendRows, parseMeminfo, recreateForHeap, runDka, withDka } from './android-dka.mjs';
 import './heap-checks.mjs';
 import './ax-checks.mjs';
+import './android-checks.mjs';
 import { builds, pdfiumHash, qaOverlay, readQaBuild } from './qa-exe.mjs';
 import { device, pkg, qaPkg, avdOptions, allowDevice, adbFailure, app, diagnostic, startActivity, waitForBoot, readApk, avdApp } from './android-host.mjs';
 import { dumpUi } from './android.mjs';
 import { captureTheme, fsrsDue, ivoryHint, parseFast, runV9, v9ImagesComplete, v9Operations, v9Target } from './android-v9.mjs';
 import { checkPortFlag, freePort, launchOptions, listTargets, waitForTauri, withCdpPolicy } from './cdp.mjs';
 import { measure, parse, classifyTheme, overlap, logSummary, settingsTheme, v9Summary } from './measure.mjs';
-import { captureMatrix, marker, matches, matchesStatus } from './windows.mjs';
+import { acceptDesktop, captureMatrix, marker, matches, matchesStatus } from './windows.mjs';
 import { highlightSave, highlightProbe, cardProbe, observeSave, runTrials, trialSummary } from './retention.mjs';
 import { PNG } from 'pngjs';
 
@@ -581,6 +582,20 @@ test('V5 · trạng thái RM-04 phải khớp mức, ngày ôn cục bộ, kho�
 test('không tính giao nếu hai vùng tách theo trục x', () => {
   assert.equal(overlap([1,1,2,4], [3,1,4,4]), 0);
 });
+test('H-020 và Matrix · vẫn thu mẫu trên desktop có digitizer, chỉ nghiệm thu khi không cảm ứng', () => {
+  const mouse = { SM_DIGITIZER:0, SM_MAXIMUMTOUCHES:0, anyCoarse:false };
+  for (const id of ['H-020','Matrix']) {
+    for (const sample of [{ ...mouse, anyCoarse:true }, { ...mouse, SM_DIGITIZER:193, SM_MAXIMUMTOUCHES:10 }]) {
+      const r = { id, env:{}, images:['ảnh'], pointerSamples:[mouse,sample,mouse] };
+      assert.throws(() => acceptDesktop(r), e => e instanceof Missing && /máy báo digitizer/.test(e.message));
+      assert.deepEqual(r.collection, { status:'PASS', images:1 });
+      if (sample.SM_DIGITIZER) assert.equal(r.env.profile,'desktop-virtual-digitizer');
+    }
+    assert.doesNotThrow(() => acceptDesktop({ id, images:[], pointerSamples:[mouse] }));
+    assert.throws(() => acceptDesktop({ id, images:[], pointerSamples:[] }), Missing);
+  }
+});
+
 test('ma trận đủ ba theme và 3 ô Sao lưu', () => {
   const cells = matrix();
   assert.equal(cells.length, 36);
@@ -672,9 +687,8 @@ test('V9 nhận diện cặp ảnh cũ và đối chứng 15 s', offline, () => 
     assert.equal(classifyTheme(read('_verify/V9-' + name + '.png')), expected);
   }
 });
-function seedHarness({ empty, audit, missing, local = seedHash, remote = seedHash, ready } = {}) {
-  const run = { seedRestored: false }, calls = [], shots = [];
-  const picker = 'com.google.android.documentsui';
+function seedHarness({ empty, audit, missing, local = seedHash, remote = seedHash, busy, deny, owner = '10123' } = {}) {
+  const run = { seedRestored:false, apkSha256:'a'.repeat(64), applicationId:qaPkg }, calls = [], shots = [];
   const node = (label, extra) => ({ label, visible: true, clickable: true, b: label, ...extra });
   const xml = stem => parse(read('_data/android/ui-phoneL-' + stem + '-port-obsidian.xml').toString(), pkg);
   const ack = node('Tôi đã đối chiếu số liệu', { cls: 'CheckBox' });
@@ -686,21 +700,38 @@ function seedHarness({ empty, audit, missing, local = seedHash, remote = seedHas
   const checked = pre.map(n => n.label === 'Xác nhận khôi phục' ? { ...n, clickable: true } : n);
   const pages = [
     [node('Cài đặt')], [node('Đồng bộ & Sao lưu')], [node('Sao lưu')],
-    audit ? xml('settings-sync-backup-empty') : [node('Khôi phục…')],
-    ...(!ready ? [[node('menu', { desc: 'Show roots' })], [node('Downloads')]] : []),
-    [node('Downloads'), node('ash_ui_audit_seed.zip.old'), node('ash_ui_audit_seed.zip')],
+    [node('Khôi phục…'), node('other.zip'), node('Khôi phục',{ b:'wrong' }),
+      node('ash_ui_audit_seed.zip'), node('Gồm PDF'), node('Khôi phục')],
     pre, ...(!empty ? [checked] : []),
     audit ? xml('restore-result-after-confirm') : [node(missing === 'result' ? 'Đã khôi phục 6 tệp.' : 'Đã khôi phục 7 tệp.')],
   ];
-  let index = 0, retry = true;
+  let index = 0, retry = true, uid = '2000';
   const a = {
     name: qaPkg, info: { width: 1080, height: 2400 },
-    adb(args) { calls.push(args); },
-    shell(cmd, file) { if (cmd === 'sha256sum') { calls.push([cmd,file]); return remote + '  ' + file; } },
+    ownsPort:() => true, stopped:() => false, assertForeground() {},
+    adb(args) {
+      if (args[0] === 'emu') return 'ash_audit_v030';
+      if (args[1] === 'getprop') return '35';
+      if (args[0] === 'wait-for-device') return;
+      if (args[0] === 'push') { calls.push(args); return; }
+      calls.push(args[0]);
+      if (args[0] === 'root' && !deny) uid = '0';
+      if (args[0] === 'unroot') uid = '2000';
+      return 'ok';
+    },
+    shell(cmd, file, ...args) {
+      if (cmd === 'id') return uid;
+      if (cmd === 'realpath') return file;
+      if (cmd === 'stat') return owner;
+      if (cmd === 'pm') return 'package:' + qaPkg + ' uid:10123';
+      if (cmd.startsWith('if [ -e ')) return busy ? 'busy' : 'free';
+      if (cmd === 'input') { assert.equal(uid,'2000'); return; }
+      calls.push([cmd,file,...args]);
+      if (cmd === 'sha256sum') return remote + '  ' + file;
+    },
     start() { calls.push('start'); },
-    top() { return (index >= 4 && index <= (ready ? 4 : 6) ? picker : qaPkg) + '/Activity'; },
-    dump(name) {
-      assert.equal(name, a.top().split('/')[0]);
+    dump() {
+      assert.equal(uid,'2000');
       if (retry) { retry = false; throw new Missing('Chưa idle'); }
       return pages[index];
     },
@@ -710,20 +741,22 @@ function seedHarness({ empty, audit, missing, local = seedHash, remote = seedHas
   return { run, calls, shots, a, restore: () => restoreSeed(a, run, p => shots.push(p), () => {}, () => local) };
 }
 
-test('Seed · SAF, text/content-desc, retry, tick nếu cần, kiểm ZIP đã push', async () => {
+test('Seed · chỉ khôi phục ZIP trong w4qa, trả UID trước lần dump đầu, retry và tick nếu cần', async () => {
   for (const empty of [false,true]) {
-    const h = seedHarness({ empty, ready: empty });
+    const h = seedHarness({ empty });
     await h.restore();
-    assert.deepEqual(h.run, { seedRestored: true, seedSha256: seedHash });
-    const remote = '/sdcard/Download/ash_ui_audit_seed.zip';
-    assert.deepEqual(h.calls, [['push',seed,remote],['sha256sum',remote],'start',
-      'Cài đặt','Đồng bộ & Sao lưu','Sao lưu','Khôi phục…', ...(!empty ? ['menu','Downloads'] : []),
-      'ash_ui_audit_seed.zip', ...(!empty ? ['Tôi đã đối chiếu số liệu'] : []),'Xác nhận khôi phục']);
+    assert.equal(h.run.seedRestored,true);
+    assert.equal(h.run.seedSha256,seedHash);
+    assert.equal(h.run.seedAdbd.unrooted,true);
+    const remote = '/data/user/0/' + qaPkg + '/files/ash_data/backups/ash_ui_audit_seed.zip';
+    assert.deepEqual(h.calls, ['start','root',['push',seed,remote],['sha256sum',remote],
+      ['chmod','600',remote],['chown','10123:10123',remote],['restorecon',remote],'unroot',
+      'Cài đặt','Đồng bộ & Sao lưu','Sao lưu','Khôi phục', ...(!empty ? ['Tôi đã đối chiếu số liệu'] : []),'Xác nhận khôi phục']);
     assert.equal(h.shots.length, 0);
   }
 });
 
-test('Seed · dùng XML audit thật cho nút ZIP, preflight và banner', offline, async () => {
+test('Seed · dùng XML audit thật cho preflight và banner', offline, async () => {
   const h = seedHarness({ audit: true });
   await h.restore();
   assert.deepEqual(h.calls.slice(-2), [[143,1702,200,1760],[528,2167,957,2301]]);
@@ -735,10 +768,23 @@ test('Seed · chặn release, sai hash, thiếu preflight hoặc banner, lưu �
     const h = seedHarness(options);
     if (options.release) h.a.name = pkg;
     await assert.rejects(h.restore(), e => !(e instanceof Missing) && /^Seed · /.test(e.message));
-    assert.deepEqual(h.shots, ['ảnh lỗi']);
+    assert.deepEqual(h.shots, options.release || options.local ? [] : ['ảnh lỗi']);
     assert.equal(h.run.seedRestored, false);
-    if (!options.missing) assert.ok(!h.calls.includes('start'));
+    if (options.release || options.local) assert.ok(!h.calls.includes('start'));
+    if (options.remote) assert.equal(h.run.seedAdbd.unrooted,true);
     if (options.missing !== 'result') assert.ok(!h.calls.includes('Xác nhận khôi phục'));
+  }
+});
+
+test('Seed · từ chối trước push nếu mất quyền, sai chủ, ZIP có sẵn, USB hoặc AVD lạ', async () => {
+  for (const options of [{ busy:true },{ deny:true },{ owner:'10124' },{ usb:true },{ lost:true }]) {
+    const h = seedHarness(options);
+    h.a.usb = options.usb;
+    h.a.ownsPort = () => !options.lost;
+    await assert.rejects(h.restore(), /Seed ·/);
+    assert.ok(!h.calls.some(c => c[0] === 'push'));
+    if (options.usb || options.lost) assert.deepEqual(h.calls,[]);
+    else assert.equal(h.run.seedAdbd.uidAfter,2000);
   }
 });
 
@@ -774,6 +820,7 @@ test('DIAG-EXIT · mỗi vòng một Back, đủ bốn buffer, tách mốc, gi�
       return Buffer.from(['12-18 01:01:00.001 442 442 F libc: FORTIFY cũ',
         '12-18 01:01:00.002 500 500 I ASH_QA_EXIT: ' + marker,
         '12-18 01:01:00.003 499 499 F DEBUG   : *** *** *** emulator-5560 C:\\Users\\tester\\trace',
+        '12-18 01:01:00.003 499 499 F DEBUG   : pid: 442, tid: 443, name: QA',
         '12-18 01:01:00.004 442 442 F libc    : Fatal signal 6'].join('\n'));
     },
   };
@@ -844,6 +891,35 @@ test('NDK · chỉ giải địa chỉ khi .so chưa strip khớp Build ID', t =
   assert.equal(symbols(log,dir,inspect).output,'stack');
   assert.equal(count,1);
   assert.doesNotMatch(redactLog('serial=XYZ /home/tester/foo\nAuthorization: Bearer hidden'), /XYZ|tester|hidden/);
+});
+
+test('logcat · lọc trước khi ghi, kể cả JSON, PID ngoài QA, component gần giống và crash khác', () => {
+  const mark = { since:'100.000', tag:'ASH_QA_V9', marker:'here' };
+  const lines = [
+    '442 I AshLifecycle: trước mốc', '100 I ASH_QA_V9: here',
+    '900 I other: {"access_token":"ngoài QA"}', '900 I AshLifecycle: ngoài QA',
+    '900 I other: ' + qaPkg, '900 F DEBUG: *** *** *** ngoài QA', '900 F DEBUG: pid: 123, tid: 442',
+    '900 F DEBUG: #00 pc ngoài QA', '900 F libc: Fatal signal 6 pid 4423',
+    '500 I ActivityManager: ANR in ' + qaPkg + '.other',
+    '500 I wm_resume_activity: [0,' + qaPkg + '/' + pkg + '.MainActivityFake]',
+    '500 I wm_resume_activity: [0,' + qaPkg + '/' + pkg + '.MainActivity]',
+    '500 I ActivityManager: Start proc 542:' + qaPkg + '/u0a1',
+    '542 I AshLifecycle: resumed', '442 I app: visible', '541 I app: reopened',
+    ...['access_token','refresh_token','ID_TOKEN','Bearer ','ya29.','AIza','client_secret','password']
+      .map(k => '442 I app: {"' + k + '":"bí mật"}'),
+  ].map(row => '100.100 ' + row.replace(' ', ' 1 ')).join('\n');
+  const files = [];
+  const a = { name:qaPkg, adb:() => lines };
+  const c = { log(key, data) { files.push(data); return key; } };
+  const trial = {};
+  captureLog(a,c,'test',trial,mark,'442','541');
+  assert.equal(files.length,1);
+  assert.doesNotMatch(files[0], /ngoài QA|bí mật|token|trước mốc|Fake|\.other|4423/i);
+  assert.equal(files[0].match(/\[REDACTED\]/g).length,8);
+  assert.match(files[0], /wm_resume_activity.*\n.*Start proc.*\n.*resumed.*\n.*visible.*\n.*reopened/);
+  assert.equal(trial.logcat.lines,5);
+  assert.throws(() => captureLog(a,c,'stale',{}, { ...mark, marker:'lost' },'442'), Missing);
+  assert.equal(files[1],'');
 });
 
 test('logSummary chỉ đếm tín hiệu đúng PID', () => {
@@ -963,6 +1039,7 @@ function fakeDka(plan = {}) {
       }
       if (cmd === 'log') {
         if (args[1] === 'ASH_QA_DKA') { item = plan[++index] ?? {}; reopen = false; }
+        if (args[1] === item?.dropMarker) return;
         if (args[1] === 'ASH_QA_DKA_REOPEN') reopen = true;
         emit(args[1] + ': ' + args[2],'100');
         return;
@@ -1074,12 +1151,22 @@ test('DKA · thiếu destroy trước mở lại là NOT_TESTED kể cả khi c�
   assert.equal(result.setting.restored,true);
 });
 
-test('DKA · sai PID, mốc cũ, thiếu IPC, ảnh trắng, crash và Back thiếu log đều làm hỏng vòng', async () => {
+test('DKA · mất mốc riêng dù PID ổn định và đã destroy không phải lỗi sản phẩm', async () => {
+  for (const dropMarker of ['ASH_QA_DKA','ASH_QA_MARK','ASH_QA_DKA_REOPEN']) {
+    const { result, run } = fakeDka({1:{dropMarker},2:{dropMarker}});
+    await assert.rejects(run(1), Missing);
+    assert.deepEqual(result.dka.notTestedRounds,['home-1','back-1']);
+    assert.deepEqual(result.dka.failedRounds,[]);
+    assert.equal(result.setting.restored,true);
+  }
+});
+
+test('DKA · phân biệt thiếu IPC, mốc sự kiện với ảnh trắng, crash và ANR', async () => {
   const { result, run } = fakeDka({1:{noDestroy:true}, 2:{noRequest:true}, 3:{noIpc:true},
     4:{blank:true}, 5:{crash:true}, 6:{anr:true}, 8:{noExit:true}});
   assert.equal(await run(7),true);
-  assert.deepEqual(result.dka.notTestedRounds,['home-1']);
-  assert.deepEqual(result.dka.failedRounds,['home-2','home-3','home-4','home-5','home-6','back-1']);
+  assert.deepEqual(result.dka.notTestedRounds,['home-1','home-2','home-3','back-1']);
+  assert.deepEqual(result.dka.failedRounds,['home-4','home-5','home-6']);
   for (const key of ['pidChanged','blank','FORTIFY','fatal','died','ANR','homePassed','backPassed']) {
     assert.equal(result.dka[key],1,key);
   }
@@ -1137,7 +1224,8 @@ function fakeV9(plan, useJar = false) {
   let foreground = false, stage = 'before', marker, item, jar;
   const calls = [];
   const a = {
-    name: pkg, active: () => foreground, ownsPort: () => true, info: { width: 1080, height: 2400 },
+    name: pkg, active: () => foreground, assertForeground: () => assert.ok(foreground),
+    ownsPort: () => true, info: { width: 1080, height: 2400 },
     exit() { assert.equal(stage, 'before'); foreground = false; },
     start() {
       foreground = true;
@@ -1178,7 +1266,8 @@ function fakeV9(plan, useJar = false) {
       assert.deepEqual(args.slice(0,9), ['logcat','-b','main','-b','system','-b','crash','-b','events']);
       stage = 'before';
       const logs = ['100.001 442 442 F libc: FORTIFY cũ',
-        '100.002 100 100 I ASH_QA_V9: ' + (item.noMarker ? 'cũ' : marker), item.log ?? ''];
+        '100.002 100 100 I ASH_QA_V9: ' + (item.noMarker ? 'cũ' : marker),
+        item.log ?? '100.003 442 442 I AshLifecycle: onResume'];
       marker = null;
       return logs.join('\n');
     },
@@ -1343,6 +1432,16 @@ test('V9 · hai lượt abort chỉ tính một vòng, mất theme độc lập,
   }
 });
 
+test('V9 · chỉ có mốc hoặc PID khác thì cả fast và control đều thiếu bằng chứng', async () => {
+  const h = fakeV9([{ log:'', lost:true },{ log:'100.003 4423 4423 I app: unrelated' }]);
+  await assert.rejects(h.run(), /Thiếu dòng logcat/);
+  assert.deepEqual(h.result.steps.map(t => t.status), ['NOT_TESTED','NOT_TESTED']);
+  assert.equal(h.result.v9.validRounds,0);
+  const retry = fakeV9([{ log:'' },{}, {},{}]);
+  assert.equal(await retry.run(1),false);
+  assert.equal(retry.result.v9.repeat,2);
+});
+
 test('V9 · một Back chưa thoát hoặc mất mốc log thì không PASS, vẫn giữ bằng chứng chết khi mở lại lỗi', async () => {
   const overlay = fakeV9([{ overlay: true }, {}]);
   await assert.rejects(overlay.run(), /foreground/);
@@ -1409,7 +1508,8 @@ function dataV9(op, { hits = 1, lost = false, incomplete = false, empty = false,
   const fields = [node('EditText',''),node('EditText','')];
   let foreground = false, marker, id, sent = false, added = false, page;
   const a = {
-    name: qaPkg, active: () => foreground, start() { foreground = true; page = 'start'; },
+    name: qaPkg, active: () => foreground, assertForeground: () => assert.ok(foreground),
+    start() { foreground = true; page = 'start'; },
     exit() { foreground = false; },
     shell(cmd, ...args) {
       if (cmd === 'log') marker = args.at(-1);
@@ -1419,7 +1519,7 @@ function dataV9(op, { hits = 1, lost = false, incomplete = false, empty = false,
     },
     adb(args) {
       assert.equal(args[0], 'logcat');
-      return '100.002 100 100 I ASH_QA_V9: ' + marker;
+      return '100.002 100 100 I ASH_QA_V9: ' + marker + '\n100.003 442 442 I AshLifecycle: onResume';
     },
     png: () => 'png', reader() { page = 'reader'; },
     draft: () => [...editor,...fields],

@@ -29,7 +29,7 @@ const reference = {
   'H-002': 'Chưa đo ba loại bản ghi',
   Matrix: '08_SCREENSHOTS/windows và android',
 };
-const platform = { win: ['V2','V5','H-020','H-006','Matrix'], avd: ['V9','V10','V11','H-002','DIAG-EXIT','DKA','HEAP','AX','AXPRIME'], device: ['H-002'] };
+const platform = { win: ['V2','V5','H-020','H-006','Matrix'], avd: ['V5','V9','V10','V11','H-002','DIAG-EXIT','DKA','HEAP','AX','AXPRIME'], device: ['H-002'] };
 const [cases, targets, repeatText, output = artifacts, ...flags] = process.argv.slice(2);
 const repeat = Number(repeatText);
 need(Number.isInteger(repeat) && repeat > 0 && repeat <= 100, 'Sai Repeat');
@@ -47,6 +47,9 @@ const v9Ops = v9Operations(flags, validTarget ?? repeat);
 need(!(validTarget || flags.some(f => f.startsWith('--v9-ops='))) || (requested.includes('V9') && selected.has('avd')),
   'V9Ops và ValidTarget cần ca V9 trên AVD');
 const avd = avdOptions(flags, selected);
+// Baseline win,avd chạy V5 trên Windows. Android cần lượt riêng có APK w4qa và seed.
+const v5Avd = requested.includes('V5') && selected.has('avd') && !selected.has('win');
+if (v5Avd) need(avd.seed && flags.some(f => f.startsWith('--apk=')), 'V5 AVD cần -AppId app.anesthesiastudyhub.rs.w4qa -Apk <APK QA> -Seed');
 const ax = requested.some(id => id === 'AX' || id === 'AXPRIME');
 if (ax) {
   need(requested.length === 1 && repeat <= 25 && avd.seed && flags.some(f => f.startsWith('--apk=')),
@@ -57,6 +60,7 @@ if (requested.includes('HEAP')) {
     'HEAP cần -Targets avd -AppId app.anesthesiastudyhub.rs.w4qa -Apk <APK QA> -Seed');
 }
 const apk = readApk(flags, selected);
+need(!avd.seed || apk, 'Seed cần -Apk w4qa đã xác minh trên AVD');
 need(!(apk || avd.seed) || requested.some(id => platform.avd.includes(id)), 'Apk và Seed cần ca chạy trên AVD');
 
 function revision() {
@@ -77,7 +81,7 @@ const runId = randomUUID();
 const dir = newRun(output, sha, runId, date);
 const results = [];
 for (const id of requested) {
-  const eligible = [...selected].filter(t => platform[t].includes(id));
+  const eligible = [...selected].filter(t => platform[t].includes(id) && (id !== 'V5' || t !== 'avd' || v5Avd));
   if (id === 'H-002' && flags.includes('--baseline') && !eligible.includes('device')) eligible.push('device');
   for (const target of eligible.length ? eligible : ['none']) {
     const env = { type: target === 'win' ? 'win-real' : target, build: null, api: null, theme: null,
@@ -130,6 +134,10 @@ const flush = () => {
       const detail = item.reason ? `(${item.reason})` : '';
       lines.push(`| ↳ ${item.kind} | — | ${item.status}${detail} · ${item.passed}/${item.total} đạt |`);
     }
+    if (r.collection) {
+      lines.push('| ↳ Thu mẫu ' + r.id + ' | PC không cảm ứng | ' + r.collection.status + ' · ' +
+        r.collection.images + ' ảnh · ' + (r.env.profile ?? 'không báo cảm ứng') + ' |');
+    }
     if (r.id === 'H-020' && r.env.monitor) {
       const e = r.env;
       lines.push(`| Win32 thật | Mẫu máy lai riêng còn thiếu | SM_DIGITIZER ${e.SM_DIGITIZER}, SM_MAXIMUMTOUCHES ${e.SM_MAXIMUMTOUCHES}, DPI ${e.dpi} · máy lai NOT_TESTED |`);
@@ -152,7 +160,9 @@ async function execute(r, fn) {
     // Một abort đã xác nhận vẫn là bằng chứng khi app chết trước ảnh mở lại.
     const confirmedV9 = r.id === 'V9' && bug && r.v9.rounds.some(t => t.status === 'PRODUCT_BUG_REPRODUCED');
     const failedDka = r.id === 'DKA' && bug && r.dka.failedRounds.length > 0;
-    const enough = r.id === 'V9' ? v9ImagesComplete(r) : r.images.length >= minimum[r.id];
+    const skipped = r.id === 'V11' ? r.steps.filter(t => t.inApp === false).length : 0;
+    const required = r.key === 'V5-avd' ? 5 : minimum[r.id] - skipped;
+    const enough = r.id === 'V9' ? v9ImagesComplete(r) : r.images.length >= required;
     need(r.p0 || (r.env.theme && r.env.build && (confirmedV9 || failedDka || enough) &&
       r.images.every(file => fs.statSync(path.join(dir,file)).size > 0)), 'Thiếu metadata hoặc ảnh');
     r.status = bug ? 'PRODUCT_BUG_REPRODUCED' : 'PASS';
@@ -182,16 +192,17 @@ for (const target of ['avd','device']) {
       const restore = target === 'avd' && avd.seed ? () => restoreSeed(a, run,
         png => record(dir, group[0], flush).shot('seed-error', png)) : null;
       await init(a, target, restore);
+      if (v5Avd) need(run.seedRestored && run.seedSha256 === seedHash, 'V5 thiếu seed synthetic');
       if (group.some(r => r.id === 'HEAP')) need(run.seedRestored && run.seedSha256 === seedHash, 'HEAP thiếu seed synthetic');
       if (ax) need(run.seedRestored && run.seedSha256 === seedHash, 'AX thiếu seed synthetic');
       for (const r of group) {
         Object.assign(r.env, host.info);
         if (r.id === 'V9') r.env.input = 'UiAutomation · fast trên AVD, adb input · điều hướng và control';
         await execute(r, c => ax ? runAx(host, c, repeat, Date.parse(run.started)) : android(a, c, repeat, v9Ops, validTarget));
-        if (r.p0) break;
+        if (r.p0 || r.status === 'HARNESS_ERROR') break;
       }
     } finally {
-      if (target === 'device' && host.info.theme && a.active()) await a.exit();
+      if (target === 'device' && host.info.theme && !a.stopped() && a.active()) await a.exit();
     }
   };
   try {

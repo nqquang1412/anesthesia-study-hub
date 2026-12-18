@@ -38,12 +38,14 @@ public final class AxHold {
             long start = SystemClock.uptimeMillis();
             for (int i = 1; i <= 5; i++) {
                 SystemClock.sleep(Math.max(0, start + i * 1000 - SystemClock.uptimeMillis()));
+                QaForeground.require(QA);
                 if (!ui.clearCache()) throw new IllegalStateException("AX clearCache");
                 AccessibilityNodeInfo root = ui.getRootInActiveWindow();
+                if (root == null || !QA.equals(String.valueOf(root.getPackageName()))) QaForeground.fail();
                 AxHold s = new AxHold();
                 s.count(root, false);
                 System.out.println("ASH_AX " + (SystemClock.uptimeMillis() - start) + " "
-                        + (root == null ? -1 : root.getWindowId()) + " " + s.nodes + " "
+                        + root.getWindowId() + " " + s.nodes + " "
                         + s.webViews + " " + s.descendants + " " + s.nav + " "
                         + s.library + " " + s.qaBooks);
             }

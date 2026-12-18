@@ -5,6 +5,7 @@ import { clean, delay, need } from './common.mjs';
 import { assertAvd, qaPkg, pkg } from './android-host.mjs';
 import { appPid } from './android-exit.mjs';
 import { screen } from './android.mjs';
+import { ForegroundError } from './android-foreground.mjs';
 import { recreateForHeap } from './android-dka.mjs';
 import { holdTree } from './ax-hold.mjs';
 
@@ -161,7 +162,10 @@ function foreground(a, pid) {
 }
 
 function attempt(fn) {
-  try { return fn(); } catch (e) { return { error: clean(e) }; }
+  try { return fn(); } catch (e) {
+    if (e instanceof ForegroundError) throw e;
+    return { error: clean(e) };
+  }
 }
 
 // Không cho phép kết quả phục hồi sau thăm dò ghi đè lỗi của lần đo gốc.
@@ -248,7 +252,10 @@ export async function runAx(host, c, repeat, started) {
     if (!sample.control && sample.rendered) {
       r.loss = { key, phase, dump: sample.dump, treeError: sample.treeError };
       try { await challenge(a, c, { ...ref, shelfFrame }, trial.previousPid, frame); }
-      catch (e) { r.probeError = clean(e); }
+      catch (e) {
+        if (e instanceof ForegroundError) throw e;
+        r.probeError = clean(e);
+      }
     }
   };
   let first = 0;

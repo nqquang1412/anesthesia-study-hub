@@ -21,15 +21,18 @@ function build(dir, type) {
   const jdk = process.env.JAVA_HOME;
   need(jdk && sdk, 'Cần nạp scripts/dev-env.ps1 để đo ' + type);
   const android = path.join(sdk, 'platforms', 'android-35', 'android.jar');
-  const d8 = path.join(sdk, 'build-tools', '35.0.0', 'lib', 'd8.jar');
+  // D8 của Build Tools 35.0.0 cảnh báo chỉ hỗ trợ đến API 34.
+  const d8 = need(['36.0.0','35.0.0'].map(v => path.join(sdk,'build-tools',v,'lib','d8.jar'))
+    .find(file => fs.existsSync(file)), 'Thiếu D8 trong Android Build Tools');
   const jar = path.join(dir, 'ax.jar');
+  const classes = [type, 'QaForeground'].map(name => path.join(dir,name + '.class'));
   command(path.join(jdk, 'bin', 'javac.exe'), [
     '--release', '8', '-encoding', 'UTF-8', '-proc:none', '-cp', android, '-d', dir,
-    path.join(import.meta.dirname, type + '.java'),
+    path.join(import.meta.dirname, type + '.java'), path.join(import.meta.dirname, 'QaForeground.java'),
   ]);
   command(path.join(jdk, 'bin', 'java.exe'), [
     '-cp', d8, 'com.android.tools.r8.D8', '--min-api', '35', '--lib', android,
-    '--output', jar, path.join(dir, type + '.class'),
+    '--output', jar, ...classes,
   ]);
   return jar;
 }
@@ -54,7 +57,6 @@ export function installHelper(a, type) {
   try {
     const jar = build(dir, type);
     verify();
-    need(a.active(), 'Mất foreground trước khi đo ' + type);
     a.shell('mkdir', '-m', '700', remote);
     try {
       a.adb(['push', jar, file]);
@@ -70,7 +72,7 @@ export function installHelper(a, type) {
       throw e;
     }
   } finally {
-    for (const name of [type + '.class', 'ax.jar']) fs.rmSync(path.join(dir, name), { force: true });
+    for (const name of [type + '.class', 'QaForeground.class', 'ax.jar']) fs.rmSync(path.join(dir, name), { force: true });
     fs.rmdirSync(dir);
   }
 }

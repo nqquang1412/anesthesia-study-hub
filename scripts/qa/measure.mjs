@@ -5,20 +5,25 @@ import { Missing, need } from './common.mjs';
 export function parse(xml, pkg) {
   const nodes = [];
   const parser = new SaxesParser();
+  const parents = [];
   let root;
   parser.on('opentag', ({ name, attributes: attr }) => {
     root ??= name;
+    const parent = parents.at(-1);
+    const label = (attr.text || attr['content-desc'] || '').trim();
+    parents.push(attr.package === pkg ? label || parent : '');
     if (name !== 'node' || attr.package !== pkg || !attr.class) return;
     const b = attr.bounds?.match(/-?\d+/g)?.map(Number);
     if (b?.length !== 4) return;
     nodes.push({
-      label: (attr.text || attr['content-desc'] || '').trim(),
+      label, parent,
       desc: (attr['content-desc'] || '').trim(), checked: attr.checked === 'true',
       cls: attr.class.split('.').at(-1), b,
       visible: b[2] > b[0] && b[3] > b[1],
       clickable: attr.clickable === 'true' && attr.enabled !== 'false',
     });
   });
+  parser.on('closetag', () => { parents.pop(); });
   try { parser.write(xml).close(); }
   catch { throw new Missing('XML UI Android không hợp lệ'); }
   need(root === 'hierarchy', 'Thiếu cây UI Android');
@@ -95,37 +100,80 @@ export function logEntry(line) {
     ?? line.match(/^\d\d-\d\d\s+[\d:.]+\s+\w\/(?<tag>\S+?)\s*\(\s*(?<sender>\d+)\):\s*(?<message>.*)$/))?.groups;
 }
 
-export function logSummary(text, name, pid, reopenedPid, marker, markerTag = 'ASH_QA_V9') {
+// Chỉ nhận bản tin có cấu trúc. PID của crash_dump khác PID nạn nhân.
+// Giữ phần đầu tombstone trong RAM đến khi xác nhận được nạn nhân.
+export function scopedLog(text, name, pid, reopenedPid, marks = []) {
   const app = new Set([pid, reopenedPid].filter(Boolean).map(String));
-  const counts = { FORTIFY: 0, fatal: 0, died: 0, ANR: 0 };
-  let lines = 0, started = !marker;
+  const component = name + '/app.anesthesiastudyhub.rs.MainActivity';
+  const full = new Set([component, ...(name.endsWith('.w4qa') ? [] : [name + '/.MainActivity'])]);
+  const crashes = new Map(), rows = [];
+  let started = !marks.length;
   for (const line of text.split(/\r?\n/)) {
     const entry = logEntry(line);
     if (!entry) continue;
     const { sender, tag, message } = entry;
-    if (!started) {
-      started = tag === markerTag && message === marker;
+    const mark = marks.findIndex(m => m && m.tag === tag && m.marker === message);
+    if (mark === 0) started = true;
+    if (!started) continue;
+    if (mark >= 0) {
+      rows.push({ line, mark: true });
       continue;
     }
-    if (tag === 'am_anr' && message.split(',')[2] === name) {
-      counts.ANR++;
-    } else if (tag === 'ActivityManager') {
-      // Có thể chết ngay khi mở lại, trước lúc pidof chạy được.
+    if (tag.startsWith('ASH_QA_')) continue;
+    const row = { line, ...entry };
+    if (tag === 'ActivityManager') {
       const launch = message.match(/^Start proc (\d+):([^/\s]+)\//);
+      // Không nhận hậu tố gói gần giống hoặc process phụ (gói:renderer).
+      if (launch?.[2] !== name && !message.split(/[^\w.$:]+/).some(word =>
+        word === name || word === name + ':' || word.replace(/^\d+:/,'') === name)) continue;
       if (launch?.[2] === name) app.add(launch[1]);
       const death = message.match(/^Process (\S+) \(pid (\d+)\) has died\b/);
-      if (death?.[1] === name && app.has(death[2])) counts.died++;
+      if (death && (death[1] !== name || !app.has(death[2]))) continue;
+    } else if (tag.startsWith('wm_')) {
+      const fields = message.split(/[\s,\[\]{}]+/);
+      if (!fields.some(f => full.has(f)) &&
+          !(app.has(sender) && fields.includes('app.anesthesiastudyhub.rs.MainActivity'))) continue;
+    } else if (!app.has(sender)) {
+      if (tag === 'DEBUG') {
+        if (/^\*\*\* \*\*\* \*\*\*/.test(message)) crashes.set(sender, []);
+        const victim = message.match(/^pid:\s*(\d+),/i);
+        if (victim) {
+          const head = crashes.get(sender);
+          crashes.delete(sender);
+          if (!app.has(victim[1])) continue;
+          if (head) rows.push(...head);
+          crashes.set(sender, null);
+        }
+        const pending = crashes.get(sender);
+        if (pending !== null) {
+          if (pending && pending.length < 24) pending.push(row);
+          continue;
+        }
+      } else if (tag !== 'libc' || !/Fatal signal|FORTIFY|SIGABRT/i.test(message) ||
+          !app.has(message.match(/\bpid\s*[:=]?\s*(\d+)\b/i)?.[1])) continue;
+    }
+    rows.push(row);
+  }
+  return { rows, started };
+}
+
+export function logSummary(text, name, pid, reopenedPid, marker, markerTag = 'ASH_QA_V9') {
+  const { rows, started } = scopedLog(text, name, pid, reopenedPid, marker ? [{ tag: markerTag, marker }] : []);
+  need(started, 'Thiếu mốc ' + (markerTag === 'ASH_QA_EXIT' ? 'DIAG-EXIT' : markerTag.replace(/^ASH_QA_/, '')) + ' trong logcat');
+  const counts = { FORTIFY: 0, fatal: 0, died: 0, ANR: 0 };
+  let lines = 0;
+  for (const { tag, message, mark } of rows) {
+    if (mark) continue;
+    if (tag === 'ActivityManager') {
+      if (/^Process \S+ \(pid \d+\) has died\b/.test(message)) counts.died++;
       else if (message.match(/^ANR in ([^\s(]+)/)?.[1] === name) counts.ANR++;
-      else continue;
     } else {
-      if (!app.has(sender)) continue;
       if (/\bFORTIFY\b/.test(message)) counts.FORTIFY++;
       if (/\bANR\b/.test(message)) counts.ANR++;
       if (/Fatal signal|\bSIGABRT\b|FATAL EXCEPTION|Abort message/i.test(message)) counts.fatal++;
     }
     lines++;
   }
-  need(started, 'Thiếu mốc ' + (markerTag === 'ASH_QA_EXIT' ? 'DIAG-EXIT' : markerTag.replace(/^ASH_QA_/, '')) + ' trong logcat');
   return { package: name, lines, ...counts };
 }
 
@@ -139,10 +187,11 @@ export function v9Summary(trials, repeat, ops = ['theme']) {
     const complete = !!fast && (op !== 'theme' || rows.some(t => t.mode === 'control'));
     const either = key => rows.some(t => t[key]) ? true
       : complete && rows.every(t => t[key] === false) ? false : null;
-    const status = rows.some(t => t.status === 'PRODUCT_BUG_REPRODUCED') ? 'PRODUCT_BUG_REPRODUCED'
+    const status = rows.some(t => t.status === 'HARNESS_ERROR') ? 'HARNESS_ERROR'
+      : rows.some(t => t.status === 'PRODUCT_BUG_REPRODUCED') ? 'PRODUCT_BUG_REPRODUCED'
       : complete && rows.every(t => t.status === 'PASS') ? 'PASS' : 'NOT_TESTED';
     const valid = complete && fast.timing === 'đạt ngưỡng nhắm' &&
-      rows.every(t => t.status !== 'NOT_TESTED' && t.backExited &&
+      rows.every(t => ['PASS','PRODUCT_BUG_REPRODUCED'].includes(t.status) && t.backExited &&
         typeof t.lostChange === 'boolean' && typeof t.abort === 'boolean');
     return { round: i + 1, op, status, valid, timing: fast?.timing ?? 'chưa đo',
       lastActionToBackMs: fast?.lastActionToBackMs ?? null, abort: either('abort'), lostChange: either('lostChange') };

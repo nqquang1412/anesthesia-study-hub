@@ -16,7 +16,7 @@ export function diagnostic(buf, target) {
   if (!buf?.length) return '<trống>';
   if (buf[0] === 0x89 && buf.toString('ascii', 1, 4) === 'PNG') return '<PNG>';
   let s = buf.toString('utf8').replace(/<(?:\?xml|hierarchy\b|node\b)[\s\S]*/i, '<UI>');
-  if (/token|secret|authorization|bearer|password/i.test(s)) return '<đã ẩn>';
+  if (/token|secret|authorization|bearer|password|ya29\.|AIza/i.test(s)) return '<đã ẩn>';
   for (const id of [target, process.env.ASH_QA_DEVICE, process.env.ANDROID_SERIAL]) {
     if (id) s = s.replaceAll(id, '<target>');
   }
@@ -26,6 +26,9 @@ export function diagnostic(buf, target) {
 }
 
 export function adbFailure(args, target, { error, status, stderr, stdout }) {
+  if (args[2] === 'app_process' && [stderr,stdout].some(buf => buf?.includes('ASH_FOREGROUND_ERROR'))) {
+    return new Error('ASH_FOREGROUND_ERROR');
+  }
   // Không ghi tham số input hoặc serial vào tên bước.
   let count = ['emu','exec-out','shell'].includes(args[0]) ? 2 : 1;
   if (args[0] === 'shell' && ['-tt','getprop','pm','dumpsys'].includes(args[1])) count = 3;
@@ -33,7 +36,8 @@ export function adbFailure(args, target, { error, status, stderr, stdout }) {
   const code = error?.code || `exit ${status}`;
   const stack = args[1] === 'debuggerd' && !error;
   const output = args[0] === 'logcat' || stack ? '<log>' : diagnostic(stdout, target);
-  const reason = `adb.exe ${action} ${code} · stderr: ${diagnostic(stderr, target)} · stdout: ${output}`;
+  const errorText = args[0] === 'logcat' ? '<log>' : diagnostic(stderr, target);
+  const reason = `adb.exe ${action} ${code} · stderr: ${errorText} · stdout: ${output}`;
   // Giữ tín hiệu từ stdout riêng, không suy diễn từ stderr hay chuỗi chẩn đoán đã lọc.
   const dumped = args[1] === 'uiautomator' && /\bdumped\s+to\b/i.test(stdout?.toString('utf8'));
   return Object.assign(new Error(reason), { adbCode: error?.code, status, dumped, empty: !stderr?.length && !stdout?.length,

@@ -124,7 +124,6 @@ async function webView(a, c, key, t, phase, pause) {
     if (!(e instanceof Missing) || !/Không đủ node của gói QA|WebView chưa có nội dung/.test(e.message)) throw e;
     treeError = clean(e);
   }
-  need(a.active(), 'Mất foreground khi kiểm WebView');
   const frame = a.png();
   const rendered = hasContent(frame);
   t[phase] = { control: control?.label ?? null, rendered, treeError };
@@ -155,18 +154,18 @@ const unmet = 'Điều kiện test chưa đạt · thiếu wm_on_destroy_called 
 async function cycle(a, c, key, t, pause, repeat) {
   const home = t.mode === 'home';
   const mark = markLog(a, 'ASH_QA_DKA');
-  let reopen;
+  let action, reopen;
   try {
     if (!a.active()) await a.start({ noHistory: home });
     await webView(a,c,key,t,'before',pause);
     t.pid = appPid(a);
-    const action = markLog(a, 'ASH_QA_DKA_KEY');
+    action = markLog(a, 'ASH_QA_MARK');
     if (home) a.shell('input','keyevent','3');
     else a.back();
     // Chỉ nhận sự kiện xảy ra trước lần am start tiếp theo.
     for (let i = 0; i < 10; i++) {
       await pause(500);
-      const log = readLog(a, action);
+      const log = readLog(a, action, t.pid);
       t.destroyed = afterMark(log, action, t.pid, destroyed);
       t.exitPrevented = afterMark(log, action, t.pid, prevented);
       if ((home ? t.destroyed : t.exitPrevented) && !a.active()) break;
@@ -183,10 +182,15 @@ async function cycle(a, c, key, t, pause, repeat) {
     await a.tap(/^Tổng quan$/);
     t.finalPid = appPid(a);
   } finally {
-    const log = captureLog(a,c,key,t,mark,t.pid,t.reopenedPid);
-    t.pidChanged = !!t.pid && [t.previousPid,t.reopenedPid,t.finalPid].some(p => p && p !== t.pid);
-    t.activityRequested = !!reopen && afterMark(log, reopen, t.pid, requested);
+    if (!a.stopped?.()) {
+      const log = captureLog(a,c,key,t,mark,t.pid,t.reopenedPid,[action,reopen]);
+      const entries = log.split(/\r?\n/).map(logEntry);
+      t.markers = [action,reopen].every(m => m && entries.some(e => e?.tag === m.tag && e.message === m.marker));
+      t.pidChanged = !!t.pid && [t.previousPid,t.reopenedPid,t.finalPid].some(p => p && p !== t.pid);
+      t.activityRequested = !!reopen && afterMark(log, reopen, t.pid, requested);
+    }
   }
+  need(t.markers, 'Thiếu mốc thao tác hoặc mở lại DKA');
   need(t.exited, 'App vẫn ở foreground');
   if (home) {
     need(t.destroyed, unmet);
@@ -204,7 +208,7 @@ async function prepareDka(a, setting) {
   setting.preparationPid = appPid(a);
   const preparation = markLog(a, 'ASH_QA_DKA_PREP');
   await a.exit();
-  setting.preparationDestroyed = afterMark(readLog(a,preparation), preparation, setting.preparationPid, destroyed);
+  setting.preparationDestroyed = afterMark(readLog(a,preparation,setting.preparationPid), preparation, setting.preparationPid, destroyed);
   need(setting.preparationDestroyed, 'Điều kiện test chưa đạt · Activity chuẩn bị chưa bị hủy');
   await a.start({ noHistory: true });
   need(appPid(a) === setting.preparationPid, 'Đổi PID khi chuẩn bị NO_HISTORY');
@@ -258,10 +262,10 @@ export async function runDka(a, c, repeat = 20, pause = delay) {
           const missingDestroy = mode === 'home' && trial.destroyed === false;
           const { FORTIFY, fatal, died, ANR } = trial.logcat ?? {};
           const processFailure = trial.pidChanged || FORTIFY || fatal || died || ANR;
-          const noMeasurement = missingDestroy || !trial.pid || (trial.missingControl && !trial.blank);
+          const blankAfterReopen = trial.markers && trial.exited && trial.reopened?.rendered === false;
           trial.reason = missingDestroy && !processFailure && e instanceof Missing ? unmet : clean(e);
           trial.status = !(e instanceof Missing) ? 'HARNESS_ERROR'
-            : noMeasurement && !processFailure ? 'NOT_TESTED' : 'PRODUCT_BUG_REPRODUCED';
+            : processFailure || blankAfterReopen ? 'PRODUCT_BUG_REPRODUCED' : 'NOT_TESTED';
           if (!(e instanceof Missing)) throw e;
         } finally {
           previousPid = trial.finalPid ?? trial.reopenedPid;

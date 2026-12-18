@@ -172,7 +172,7 @@ async function measureBack(a, c, key, trial, pause, fast) {
   await a.start();
   const action = await prepare(a, trial, pause);
   c.shot(key + '-before', action.before);
-  need(a.active(), 'App không ở foreground trước thao tác V9');
+  a.assertForeground();
   const pid = appPid(a), mark = markLog(a);
   let reopenedPid;
   try {
@@ -205,10 +205,13 @@ async function measureBack(a, c, key, trial, pause, fast) {
     reopenedPid = appPid(a);
     c.shot(key + '-reopened', await verify(a, trial));
   } finally {
-    captureLog(a,c,key,trial,mark,pid,reopenedPid);
-    const { logcat } = trial;
-    logcat.pidChanged = !!reopenedPid && reopenedPid !== pid;
-    trial.abort = !!(logcat.FORTIFY || logcat.fatal || logcat.died || logcat.pidChanged);
+    if (!a.stopped?.()) {
+      captureLog(a,c,key,trial,mark,pid,reopenedPid);
+      const { logcat } = trial;
+      need(logcat.lines > 0, 'Thiếu dòng logcat thuộc gói hoặc PID QA');
+      logcat.pidChanged = !!reopenedPid && reopenedPid !== pid;
+      trial.abort = !!(logcat.FORTIFY || logcat.fatal || logcat.died || logcat.pidChanged);
+    }
   }
   need(!trial.reason, trial.reason);
   if (trial.op === 'theme') {
@@ -252,19 +255,23 @@ export async function runV9(a, c, repeat, ops = ['theme'], { validTarget, pause 
         } catch (e) {
           const reason = clean(e);
           trial.reason = trial.reason && trial.reason !== reason ? trial.reason + ' · ' + reason : reason;
-          if (!(e instanceof Missing)) throw e;
+          if (!(e instanceof Missing)) {
+            trial.status = 'HARNESS_ERROR';
+            throw e;
+          }
         } finally {
           trial.toBackMs = trial.lastActionToBackMs;
           if (mode === 'fast') {
             trial.timing = timing(trial.lastActionToBackMs);
             if (trial.timing !== 'đạt ngưỡng nhắm') trial.reason ??= 'Back nhanh · ' + trial.timing;
           }
-          trial.status = trial.abort || trial.lostChange || trial.logcat?.ANR ? 'PRODUCT_BUG_REPRODUCED'
+          trial.status ??= !trial.logcat?.lines ? 'NOT_TESTED'
+            : trial.abort || trial.lostChange || trial.logcat.ANR ? 'PRODUCT_BUG_REPRODUCED'
             : trial.reason || trial.abort !== false || trial.lostChange !== false ? 'NOT_TESTED' : 'PASS';
           trials.push(trial);
           c.result.v9 = v9Summary(trials, validTarget ? round : repeat, ops);
           if (validTarget) Object.assign(c.result.v9, { validTarget, maxRounds: 2*validTarget });
-          if (op === 'highlight' && trial.lostChange) c.result.p0 = true;
+          if (op === 'highlight' && trial.lostChange && trial.logcat?.lines) c.result.p0 = true;
           c.step(key, trial);
         }
         if (c.result.p0) {

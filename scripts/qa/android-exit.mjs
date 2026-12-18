@@ -2,7 +2,7 @@ import path from 'node:path';
 import fs from 'node:fs';
 import { randomUUID } from 'node:crypto';
 import { need, Missing, command, plain, delay, clean } from './common.mjs';
-import { logSummary } from './measure.mjs';
+import { logSummary, scopedLog } from './measure.mjs';
 
 export function appPid(a) {
   try { return need(a.shell('pidof', a.name).match(/^\d+$/)?.[0], 'Thiếu PID QA'); }
@@ -13,15 +13,14 @@ export function appPid(a) {
 }
 
 export function redactLog(value) {
-  let text = value.toString();
+  let text = value.toString().replace(/^.*(?:authorization:|access_token|refresh_token|id_token|Bearer\s|ya29\.|AIza|client_secret|password).*$/gim, '[REDACTED]');
   for (const id of [process.env.ASH_QA_DEVICE, process.env.ANDROID_SERIAL]) {
     if (id) text = text.replaceAll(id, '<serial>');
   }
   return text.replace(/emulator-\d+/gi, '<avd>')
     .replace(/(\bserial(?:no|number)?\b[\t :=\]\["']+)[\w.-]+/gi, '$1<serial>')
     .replace(/(?:[a-z]:[\\/]+(?:Users|Documents and Settings)|\/(?:Users|home))[\\/]+[^\\/\r\n]+/gi, '<user>')
-    .replace(/[\w.+-]+@[\w.-]+\.[a-z]+/gi, '<account>')
-    .replace(/^.*(?:authorization:|bearer\s+|(?:access_token|refresh_token|client_secret|password)\s*[:=]).*$/gim, '<đã ẩn>');
+    .replace(/[\w.+-]+@[\w.-]+\.[a-z]+/gi, '<account>');
 }
 
 export function symbols(log, symDir, inspect = command) {
@@ -64,19 +63,18 @@ export function markLog(a, tag = 'ASH_QA_V9') {
   return { since, marker, tag };
 }
 
-export function readLog(a, { since, marker }) {
+export function readLog(a, mark, pid, reopenedPid, extra = []) {
   // Cần cả system_server và crash_dump, không lọc --pid ở nguồn.
   const all = a.adb(['logcat','-b','main','-b','system','-b','crash','-b','events',
-    '-d','-v','threadtime','-T',since], true).toString();
-  const pos = all.indexOf(marker);
-  return pos < 0 ? all : all.slice(all.lastIndexOf('\n',pos) + 1);
+    '-d','-v','threadtime','-T',mark.since], true).toString();
+  const { rows } = scopedLog(all, a.name, pid, reopenedPid, [mark, ...extra]);
+  return redactLog(rows.map(row => row.line).join('\n'));
 }
 
-export function captureLog(a, c, key, trial, mark, pid, reopenedPid) {
-  const log = readLog(a, mark);
-  const raw = redactLog(log);
-  trial.rawLog = c.log(key + '-logcat', raw);
-  const { output, ...meta } = symbols(raw, a.symDir);
+export function captureLog(a, c, key, trial, mark, pid, reopenedPid, extra) {
+  const log = readLog(a, mark, pid, reopenedPid, extra);
+  trial.rawLog = c.log(key + '-logcat', log);
+  const { output, ...meta } = symbols(log, a.symDir);
   if (output) meta.file = c.log(key + '-ndk-stack', output);
   trial.symbols = meta;
   trial.logcat = logSummary(log, a.name, pid, reopenedPid, mark.marker, mark.tag);
@@ -107,7 +105,7 @@ export async function diagExit(a, c, repeat, pause = delay) {
       if (!stack.length || /permission denied|failed to|not allowed|not permitted/i.test(stack.toString())) {
         trial.debuggerdError ??= 'Không lấy được stack debuggerd';
       }
-      need(a.active() && appPid(a) === pid, 'Đổi activity hoặc PID trước Back');
+      need(appPid(a) === pid, 'Đổi PID trước Back');
       a.back();
       await pause(5000);
       try { captureLog(a,c,key,trial,mark,pid); }
