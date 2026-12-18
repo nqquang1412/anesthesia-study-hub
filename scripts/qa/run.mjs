@@ -58,6 +58,7 @@ for (const id of requested) {
   }
 }
 const run = { sha, runId, date, started: new Date().toISOString(), repeat, results,
+  cdpMethod: flags.includes('--cdp-via-policy') ? 'policy-hkcu' : 'env',
   appBaseline: 'v0.3.0 · c3bde5e', seed: { file: 'ash_ui_audit_seed.zip', expectedSha256: seedHash },
   matrix: requested.includes('Matrix') ? matrix() : [], reference: 'ui-audit-2026-12-17/08_SCREENSHOTS/_verify/data' };
 const flush = () => {

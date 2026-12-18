@@ -26,13 +26,14 @@ export function clean(err) {
     .replace(/[\w.+-]+@[\w.-]+\.[a-z]+/gi, '<account>').slice(0, 700);
 }
 
-export function command(file, args, { binary, failure, ...options } = {}) {
+export function command(file, args, { binary, failure, onStderr, ...options } = {}) {
   const r = spawnSync(file, args, {
     windowsHide: true, timeout: 30000, maxBuffer: 16 * 1024 * 1024, ...options,
   });
   if (failure && (r.error || r.status !== 0)) throw failure(r);
   if (r.error) throw new Missing(clean(r.error));
   if (r.status !== 0) throw new Missing(`${file} exit ${r.status} · ${clean(r.stderr.toString())}`);
+  if (r.stderr.length) onStderr?.(r.stderr);
   return binary ? r.stdout : r.stdout.toString('utf8').trim();
 }
 

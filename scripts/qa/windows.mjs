@@ -5,7 +5,7 @@ import { spawn } from 'node:child_process';
 import { once } from 'node:events';
 import { DatabaseSync } from 'node:sqlite';
 import { chromium } from 'playwright-core';
-import { freePort, launchOptions, tauriPage, waitForTauri } from './cdp.mjs';
+import { checkPortFlag, freePort, launchOptions, tauriPage, waitForTauri, withCdpPolicy } from './cdp.mjs';
 import { delay, Missing, need, ps, qa, seed, seedHash, sha256, plain, themes, clean } from './common.mjs';
 
 export const exeHash = '3cf264971d1fec886411ccd2f73bf3d36c5c13aa06aae3d9df79bef21ea85e33';
@@ -71,10 +71,18 @@ export async function windows(c, run, blocked) {
   const profile = path.join(work, 'webview');
   const port = await freePort();
   c.step('Đã kiểm tra bản sao EXE, PDFium, marker và seed', { port });
-  const child = spawn(exe, [], launchOptions(work, profile, port));
-  await once(child, 'spawn');
-  let browser;
+  const viaPolicy = run.cdpMethod === 'policy-hkcu';
+  let child, browser;
+  const launch = async () => {
+    child = spawn(exe, [], launchOptions(work, profile, port, process.env, viaPolicy));
+    await once(child, 'spawn');
+    const status = ps('probe.ps1', '-CheckPort', '-AppId', child.pid, '-Port', port, '-Exe', exe);
+    checkPortFlag(status, viaPolicy);
+  };
   try {
+    if (viaPolicy) await withCdpPolicy(port, launch);
+    else await launch();
+    c.step('WebView2 con có đúng --remote-debugging-port', { port });
     const url = `http://127.0.0.1:${port}`;
     await waitForTauri(child, port);
     c.step('CDP /json/list có WebView Tauri', { port });
@@ -92,7 +100,7 @@ export async function windows(c, run, blocked) {
     return await ({ V2: enter, V5: fsrs, 'H-020': pointer, Matrix: capture })[r.id](page, c, work, run);
   } finally {
     await browser?.close().catch(() => {});
-    if (child.exitCode === null && child.signalCode === null) {
+    if (child?.pid && child.exitCode === null && child.signalCode === null) {
       const exited = once(child, 'exit');
       child.kill();
       await exited;

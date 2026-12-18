@@ -1,4 +1,7 @@
 import { once } from 'node:events';
+import { spawn } from 'node:child_process';
+import path from 'node:path';
+import { createInterface } from 'node:readline';
 import http from 'node:http';
 import net from 'node:net';
 import { clean, delay, Missing } from './common.mjs';
@@ -17,15 +20,55 @@ export async function freePort(preferred = 9333) {
   return port;
 }
 
-export function launchOptions(work, profile, port, parent = process.env) {
+export function launchOptions(work, profile, port, parent = process.env, viaPolicy = false) {
   // Trên Windows tên biến không phân biệt hoa thường. Chỉ thay môi trường con.
   const env = { ...parent };
   for (const key of Object.keys(env)) {
     if (/^WEBVIEW2_(ADDITIONAL_BROWSER_ARGUMENTS|USER_DATA_FOLDER)$/i.test(key)) delete env[key];
   }
   env.WEBVIEW2_USER_DATA_FOLDER = profile;
-  env.WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS = '--remote-debugging-port=' + port;
+  if (!viaPolicy) env.WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS = '--remote-debugging-port=' + port;
   return { cwd: work, stdio: ['ignore','ignore','pipe'], env };
+}
+
+// PowerShell giữ giá trị gốc trong bộ nhớ, tự phục hồi cả khi Node mất kết nối.
+function policyGuard(port) {
+  return spawn('powershell.exe', ['-NoProfile','-NonInteractive','-File',
+    path.join(import.meta.dirname, 'cdp-policy.ps1'), '-Port', String(port)], { windowsHide: true });
+}
+
+export async function withCdpPolicy(port, launch, start = policyGuard) {
+  const guard = start(port);
+  await once(guard, 'spawn');
+  const closed = once(guard, 'close');
+  let error = '', ready = false;
+  guard.stderr.setEncoding('utf8').on('data', chunk => { error = (error + chunk).slice(0, 500); });
+  const lines = createInterface({ input: guard.stdout });
+  try {
+    for await (const line of lines) {
+      if (line !== 'READY') throw new Error('Phản hồi policy HKCU không hợp lệ');
+      ready = true;
+      return await launch();
+    }
+    throw new Missing('Không khởi tạo được policy HKCU');
+  } finally {
+    guard.stdin.end();
+    const [code] = await closed;
+    if (code !== 0) {
+      if (ready) throw new Error('Không xác nhận được khôi phục policy HKCU · kiểm tra ash-app.exe');
+      if (error.includes('ash-app.exe running')) throw new Missing('Đã có ash-app.exe đang chạy');
+      if (error.includes('CDP policy busy')) throw new Missing('Một lượt QA khác đang giữ policy HKCU');
+      throw new Missing('Không đặt được policy HKCU · kiểm tra quyền ghi AdditionalBrowserArguments');
+    }
+  }
+}
+
+export function checkPortFlag(status, viaPolicy) {
+  if (status === 'ready') return;
+  if (status === 'ignored') throw new Missing(viaPolicy
+    ? 'WebView2 không nhận đúng --remote-debugging-port từ policy HKCU'
+    : 'webview2 bỏ qua WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS; thử -CdpViaPolicy');
+  throw new Missing(status === 'exited' ? 'EXE QA thoát trước khi kiểm tra CDP' : 'Thiếu tiến trình con WebView2 sau 15 s');
 }
 
 export const tauriPage = url => /^https:\/\/tauri\.localhost(?:\/|$)/.test(url);

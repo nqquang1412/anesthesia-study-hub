@@ -3,10 +3,12 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import http from 'node:http';
 import { once } from 'node:events';
+import { spawn } from 'node:child_process';
 import { PassThrough } from 'node:stream';
 import { matrix, old, newRun, clean, Missing, qa, command } from './common.mjs';
-import { device, pkg, allowDevice, adbFailure, app, startActivity, waitForBoot } from './android-host.mjs';
-import { freePort, launchOptions, listTargets, waitForTauri } from './cdp.mjs';
+import { device, pkg, allowDevice, adbFailure, app, diagnostic, startActivity, waitForBoot } from './android-host.mjs';
+import { dumpUi } from './android.mjs';
+import { checkPortFlag, freePort, launchOptions, listTargets, waitForTauri, withCdpPolicy } from './cdp.mjs';
 import { measure, parse, classifyTheme, overlap, logSummary } from './measure.mjs';
 import { marker, matches } from './windows.mjs';
 import { closed } from './retention.mjs';
@@ -23,7 +25,51 @@ test('Windows · dùng cwd bản sao, chỉ đặt cờ CDP và hồ sơ cho ti�
     WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: '--remote-debugging-port=9333' });
   assert.equal(parent.WEBVIEW2_USER_DATA_FOLDER, 'old');
   assert.equal(parent.WebView2_Additional_Browser_Arguments, 'old');
+  assert.deepEqual(launchOptions('copy', 'copy/webview', 9333, parent, true).env,
+    { Path: 'test', WEBVIEW2_USER_DATA_FOLDER: 'copy/webview' });
 });
+
+test('CDP · chỉ chấp nhận đúng cổng của WebView2 con, gợi ý policy khi env bị bỏ qua',
+  { skip: process.platform !== 'win32' }, () => {
+    const status = command('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', String.raw`
+      $ErrorActionPreference = 'Stop'
+      function Get-Process { [pscustomobject]@{ Path='stub' } }
+      function Get-CimInstance {
+        param($Filter)
+        if ($Filter -ne "ParentProcessId=17 AND Name='msedgewebview2.exe'") { throw 'wrong filter' }
+        [pscustomobject]@{ CommandLine=$cmd }
+      }
+      foreach ($cmd in 'web --remote-debugging-port=93330','web --no-sandbox','web "--remote-debugging-port=9333"') {
+        & .\probe.ps1 -CheckPort -AppId 17 -Port 9333 -Exe stub
+      }
+    `], { cwd: import.meta.dirname });
+    assert.deepEqual(status.split(/\r?\n/), ['ignored','ignored','ready']);
+    assert.throws(() => checkPortFlag('ignored', false), e => e instanceof Missing &&
+      e.message === 'webview2 bỏ qua WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS; thử -CdpViaPolicy');
+    assert.throws(() => checkPortFlag('ignored', true), /policy HKCU/);
+  });
+
+test('CDP · mock HKCU phục hồi khi thành công, lỗi, EOF và chặn ash-app đang chạy',
+  { skip: process.platform !== 'win32', timeout: 30000 }, async () => {
+    const start = sample => port => spawn('powershell.exe', ['-NoProfile','-NonInteractive','-File',
+      './policy-mock.ps1', sample, String(port)], { cwd: import.meta.dirname, windowsHide: true });
+    const launch = () => 'launched';
+    for (const sample of ['absent','empty','other-value','other-key']) {
+      assert.equal(await withCdpPolicy(9333, launch, start(sample)), 'launched');
+    }
+    await assert.rejects(withCdpPolicy(9333, () => { throw new Error('launch failed'); }, start('existing')),
+      /launch failed/);
+    await assert.rejects(withCdpPolicy(9333, () => assert.fail('đã mở app'), start('busy')),
+      /Đã có ash-app.exe đang chạy/);
+    await assert.rejects(withCdpPolicy(9333, launch, start('restore-error')),
+      e => !(e instanceof Missing) && /khôi phục policy HKCU/.test(e.message));
+    // Mô phỏng Node mất kết nối đột ngột, không chạy finally bên JS.
+    const interrupted = start('existing')(9333);
+    const closed = once(interrupted, 'close');
+    assert.equal((await once(interrupted.stdout, 'data'))[0].toString().trim(), 'READY');
+    interrupted.stdin.destroy();
+    assert.deepEqual(await closed, [0, null]);
+  });
 
 const fakeChild = () => ({ exitCode: null, signalCode: null, stderr: new PassThrough() });
 test('CDP · tránh cổng bận, chỉ nhận đúng trang Tauri từ /json/list trên loopback', async t => {
@@ -120,6 +166,43 @@ test('adb lỗi · giữ cả hai luồng, xóa serial trước khi giới hạn
   const failed = stdout => clean(adbFailure(['wait-for-device'], target, { status: 1, stdout }));
   assert.match(failed('only stdout'), /stderr: <trống> · stdout: only stdout/);
   assert.match(failed(''), /wait-for-device exit 1 · stderr: <trống> · stdout: <trống>/);
+});
+
+test('V10 · chờ idle, bỏ cây WebView trống rồi đọc đúng XML mới qua exec-out', async () => {
+  const files = [], removed = [], waits = [];
+  const node = `<node package="${pkg}" class="android.widget.Button" text="Điểm yếu" bounds="[0,0][1,1]"/>`;
+  const adb = args => {
+    const file = args.at(-1);
+    if (args[1] === 'rm') return removed.push(file);
+    if (args[1] === 'uiautomator') {
+      assert.deepEqual(args.slice(0, 3), ['shell','uiautomator','dump']);
+      assert.match(file, /^\/sdcard\/ash_ui_[\da-f-]+\.xml$/);
+      files.push(file);
+      if (files.length === 1) throw adbFailure(args, 'emulator-9999',
+        { status: 1, stderr: 'ERROR: could not get idle state.' });
+      return 'UI hierchary dumped to: ' + file;
+    }
+    assert.deepEqual(args, ['exec-out','cat',files.at(-1)]);
+    return Buffer.from(`<hierarchy>${files.length === 2 ? '' : node.repeat(5)}</hierarchy>`);
+  };
+  assert.equal((await dumpUi(adb, pkg, ms => waits.push(ms)))[0].label, 'Điểm yếu');
+  assert.deepEqual(waits, [1500,1500]);
+  assert.equal(new Set(files).size, 3);
+  assert.deepEqual(removed, files);
+});
+
+test('V10 · exit 0 nhưng thiếu XML, giữ stderr đã lọc và không đọc tệp cũ', async () => {
+  let count = 0;
+  const adb = (args, binary, timeout, capture) => {
+    if (args[1] === 'rm') return;
+    assert.equal(args[1], 'uiautomator');
+    count++;
+    capture(diagnostic('ERROR: could not get idle state. emulator-9999 qa@example.org <node text="private"/>'));
+    return '';
+  };
+  await assert.rejects(dumpUi(adb, pkg, () => {}), e => e instanceof Missing &&
+    /3 lần .*stderr: ERROR: could not get idle state/.test(e.message) && !/private|9999|example/.test(e.message));
+  assert.equal(count, 3);
 });
 
 test('AVD · hết hạn cold boot vẫn giữ lý do adb, lỗi khởi tạo dừng ngay', async t => {

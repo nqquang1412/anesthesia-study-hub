@@ -1,5 +1,23 @@
-param([int]$AppId = 0, [int]$Port = 0, [string]$Exe, [string]$Profile)
+param([int]$AppId = 0, [int]$Port = 0, [string]$Exe, [string]$Profile, [switch]$CheckPort)
 $ErrorActionPreference = 'Stop'
+$portArg = '(?:^|\s)"?--remote-debugging-port=' + $Port + '"?(?=\s|$)'
+if ($CheckPort) {
+    $deadline = [DateTime]::UtcNow.AddSeconds(15)
+    do {
+        $app = Get-Process -Id $AppId -ErrorAction SilentlyContinue
+        if (!$app) { return 'exited' }
+        if ($app.Path -ne $Exe) { throw 'Unexpected QA executable' }
+        $children = @(Get-CimInstance Win32_Process -Filter "ParentProcessId=$AppId AND Name='msedgewebview2.exe'" -ErrorAction Stop)
+        foreach ($child in $children) {
+            if (!$child.CommandLine) { throw 'Cannot read WebView2 command line' }
+            if ($child.CommandLine -match '(?:^|\s)"?--type=') { continue }
+            if ($child.CommandLine -match $portArg) { return 'ready' }
+            return 'ignored'
+        }
+        Start-Sleep -Milliseconds 250
+    } while ([DateTime]::UtcNow -lt $deadline)
+    return 'missing'
+}
 Add-Type -TypeDefinition @"
 using System;
 using System.Runtime.InteropServices;
@@ -41,6 +59,7 @@ if ($AppId) {
     catch { throw "Get-CimInstance Win32_Process CDP failed - $($_.Exception.Message)" }
     if (!$web -or !$web.CommandLine -or !$web.ParentProcessId) { throw 'Missing Win32_Process CDP identity' }
     if ($web.Name -ne 'msedgewebview2.exe' -or $web.ParentProcessId -ne $AppId -or
+        $web.CommandLine -notmatch $portArg -or
         !$web.CommandLine.ToLowerInvariant().Contains($Profile.ToLowerInvariant())) { throw 'CDP process/profile mismatch' }
     $outer = New-Object AshScreen+Rect
     if (![AshScreen]::GetWindowRect($hwnd,[ref]$outer)) { throw 'GetWindowRect failed' }

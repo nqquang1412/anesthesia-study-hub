@@ -5,12 +5,14 @@ param(
     [ValidateSet('win','avd','device')][string[]]$Targets = @('win','avd'),
     [ValidateRange(1,100)][int]$Repeat = 1,
     [switch]$Baseline,
+    [switch]$CdpViaPolicy,
     [string]$OutDir = 'D:\Dev\anesthesia-study-hub\artifacts',
     [Alias('device-confirmed','-device-confirmed')][switch]$DeviceConfirmed
 )
 $ErrorActionPreference = 'Stop'
 $arguments = @("$PSScriptRoot\run.mjs", ($Cases -join ','), ($Targets -join ','), "$Repeat", $OutDir)
 if ($Baseline) { $arguments += '--baseline' }
+if ($CdpViaPolicy) { $arguments += '--cdp-via-policy' }
 if ($DeviceConfirmed) { $arguments += '--device-confirmed' }
 & node @arguments
 exit $LASTEXITCODE

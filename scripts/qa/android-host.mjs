@@ -10,10 +10,11 @@ const port = 5560;
 const home = path.resolve(qa, 'android-avd');
 const serial = 'emulator-' + port;
 
-function diagnostic(buf, target) {
+export function diagnostic(buf, target) {
   if (!buf?.length) return '<trống>';
   if (buf[0] === 0x89 && buf.toString('ascii', 1, 4) === 'PNG') return '<PNG>';
-  let s = buf.toString('utf8').replace(/<(?:\?xml|hierarchy\b)[\s\S]*/i, '<UI>');
+  let s = buf.toString('utf8').replace(/<(?:\?xml|hierarchy\b|node\b)[\s\S]*/i, '<UI>');
+  if (/token|secret|authorization|bearer|password/i.test(s)) return '<đã ẩn>';
   for (const id of [target, process.env.ASH_QA_DEVICE, process.env.ANDROID_SERIAL]) {
     if (id) s = s.replaceAll(id, '<target>');
   }
@@ -32,11 +33,12 @@ export function adbFailure(args, target, { error, status, stderr, stdout }) {
   return Object.assign(new Error(reason), { adbCode: error?.code, status, empty: !stderr?.length && !stdout?.length });
 }
 
-function adbCommand(target, args, binary = false, timeout = 60000) {
+function adbCommand(target, args, binary = false, timeout = 60000, onStderr) {
   need(target || args[0] === 'start-server', 'Thiếu đích adb tường minh');
   const prefix = target ? ['-s', target] : [];
   return command('adb.exe', [...prefix, ...args.map(String)], {
     binary, timeout, failure: result => adbFailure(args, target, result),
+    onStderr: buf => onStderr?.(diagnostic(buf, target)),
   });
 }
 

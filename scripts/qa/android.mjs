@@ -1,7 +1,38 @@
+import { randomUUID } from 'node:crypto';
 import { delay, need, Missing, clean } from './common.mjs';
-import { startActivity } from './android-host.mjs';
+import { diagnostic, startActivity } from './android-host.mjs';
 import { find, bounds, measure, parse, classifyTheme, logSummary } from './measure.mjs';
 import { retention } from './retention.mjs';
+
+// uiautomator có thể trả 0 dù WebView chưa idle. Chỉ đọc tệp của lần dump đã xác nhận.
+export async function dumpUi(adb, name, pause = delay) {
+  let last, stderr = '<trống>';
+  const capture = line => { stderr = line; };
+  for (let attempt = 1; attempt <= 3; attempt++) {
+    if (attempt > 1) await pause(1500);
+    const file = `/sdcard/ash_ui_${randomUUID()}.xml`;
+    let failure;
+    try {
+      const out = adb(['shell','uiautomator','dump',file], false, 60000, capture);
+      need(/\bdumped\b/i.test(out), 'Chưa dump được UI · ' + diagnostic(out));
+      const xml = adb(['exec-out','cat',file], true, 60000, capture);
+      const nodes = parse(xml.toString('utf8'), name);
+      need(nodes.some(n => n.visible && n.label && n.cls !== 'WebView'), 'WebView chưa có nội dung');
+      return nodes;
+    } catch (e) {
+      failure = clean(e);
+      if (!(e instanceof Missing) && !/could not get idle state|null root node/i.test(e.message)
+          && e.adbCode !== 'ETIMEDOUT') throw e;
+      last = failure.includes(' · stderr:') ? failure : `${failure} · stderr: ${stderr}`;
+    } finally {
+      try { adb(['shell','rm','-f',file]); }
+      catch (e) {
+        throw new Error((failure ? failure + ' · ' : '') + 'Không dọn được XML tạm · ' + clean(e));
+      }
+    }
+  }
+  throw new Missing(`uiautomator dump sau 3 lần · ${last}`);
+}
 
 export function screen(host) {
   const { adb, shell, name, info } = host;
@@ -11,9 +42,10 @@ export function screen(host) {
   };
   const active = () => top().startsWith(name + '/');
   const png = () => adb(['exec-out','screencap','-p'], true);
-  const dump = () => parse(adb(['shell','-tt','uiautomator','dump','/dev/tty']), name);
+  const dump = () => dumpUi(adb, name);
   const tapXY = ([l,t,r,b]) => shell('input','tap', Math.floor((l+r)/2), Math.floor((t+b)/2));
-  const tap = async (rx, nodes = dump(), ms = 650) => {
+  const tap = async (rx, nodes, ms = 650) => {
+    nodes ??= await dump();
     const hits = nodes.filter(n => rx.test(n.label) && n.visible);
     tapXY(need(hits.find(n => n.clickable) || hits[0], 'Thiếu nút ' + rx.source).b);
     await delay(ms);
@@ -30,16 +62,16 @@ export function screen(host) {
     await delay(1600);
   };
   const library = async () => {
-    const nodes = dump();
+    const nodes = await dump();
     if (find(nodes, /^Về tủ sách$/)) await tap(/^Về tủ sách$/, nodes);
     else await tap(/^Thư viện( PDF)?$/, nodes);
-    const shelf = dump();
+    const shelf = await dump();
     bounds(shelf, /^Mở sách Giáo trình.*QA synthetic/);
     return shelf;
   };
   const reader = async () => {
     await tap(/^Mở sách Giáo trình/, await library(), 1800);
-    const nodes = dump();
+    const nodes = await dump();
     bounds(nodes, /^Nội dung PDF:.*QA synthetic/);
     return nodes;
   };
@@ -53,10 +85,10 @@ export function screen(host) {
       const x = Math.round(info.width * .46), top = Math.round(info.height * y);
       shell('input','swipe',x,top,x,top,800);
       await delay(400);
-      const nodes = dump();
+      const nodes = await dump();
       if (find(nodes, /^Tạo highlight$/)) {
         await tap(/^Tạo highlight$/,nodes);
-        const editor = dump();
+        const editor = await dump();
         bounds(editor, /^Lưu highlight$/);
         return editor;
       }
@@ -73,7 +105,7 @@ export function screen(host) {
       back();
       await delay(500);
     }
-    const nodes = dump();
+    const nodes = await dump();
     need(nodes.some(n => n.cls === 'EditText' && n.label.includes(value)), 'Chưa nhập được mã QA');
     return nodes;
   };
@@ -112,7 +144,7 @@ async function themeBack(a, c, key, wait) {
     await a.tap(/^Tối$/);
     await delay(15000);
   }
-  const nodes = a.dump(), before = a.png();
+  const nodes = await a.dump(), before = a.png();
   const original = classifyTheme(before);
   need(original === 'dark', 'Thiếu nền tối ban đầu');
   const chosen = 'ivory';
@@ -137,7 +169,7 @@ async function themeBack(a, c, key, wait) {
   await a.start();
   await a.tap(/^Cài đặt$/);
   await a.tap(/^Chung$/);
-  bounds(a.dump(), /^Sáng$/);
+  bounds(await a.dump(), /^Sáng$/);
   const opened = a.png();
   c.shot(key + '-reopened', opened);
   const appliedTheme = classifyTheme(applied), reopened = classifyTheme(opened);
@@ -156,7 +188,7 @@ async function themeBack(a, c, key, wait) {
 async function weak(a, c) {
   await a.start();
   await a.tap(/^Điểm yếu$/);
-  const nodes = a.dump();
+  const nodes = await a.dump();
   c.shot('weakspots', a.png());
   const result = measure(nodes, a.shell('dumpsys','window'));
   c.step('phoneL dọc · px', result);
@@ -182,11 +214,11 @@ async function context(a, c, key, mode) {
     case 'delete': await a.tap(/^Xóa thẻ /, await a.manage()); break;
     case 'settings':
       await a.tap(/^(Học|Bàn học)$/);
-      bounds(a.dump(), /^(Duyệt nhanh QBank|Phiên nhanh|Thiết lập|Mở phiên|Bắt đầu phiên|Nộp đáp án)/);
+      bounds(await a.dump(), /^(Duyệt nhanh QBank|Phiên nhanh|Thiết lập|Mở phiên|Bắt đầu phiên|Nộp đáp án)/);
       await a.tap(/^Cài đặt$/);
       break;
   }
-  const before = a.dump();
+  const before = await a.dump();
   bounds(before, layers[mode]);
   c.shot(key + '-before', a.png());
   const previous = a.top();
@@ -196,7 +228,7 @@ async function context(a, c, key, mode) {
   const inApp = topResumedActivity.startsWith(a.name + '/');
   need(inApp || /launcher/i.test(topResumedActivity), 'Activity khác, bỏ ảnh để bảo vệ PII');
   c.shot(key + '-after', a.png());
-  const nodes = inApp ? a.dump() : [];
+  const nodes = inApp ? await a.dump() : [];
   const remaining = Object.keys(layers).filter(k => find(nodes, layers[k]));
   const draft = mode === 'draft' ? { before: 'highlight chưa lưu',
     after: remaining.includes('draft') ? 'còn mở' : 'không còn hiển thị' } : null;

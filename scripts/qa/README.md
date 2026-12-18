@@ -11,6 +11,8 @@ Chạy từ gốc worktree bằng Windows PowerShell 5.1, Node.js 24 và Git. Đ
 Bỏ `-Baseline` để chỉ chạy năm ca. Cờ này bổ sung H-002, H-006, H-020 và ma trận. Có thể chọn riêng từng ca.
 
 ```powershell
+.\scripts\qa\run-qa.ps1 -Cases V10 -Targets avd
+.\scripts\qa\run-qa.ps1 -Cases V2 -Targets win -CdpViaPolicy
 .\scripts\qa\run-qa.ps1 -Cases V9 -Targets avd -Repeat 20
 .\scripts\qa\run-qa.ps1 -Cases V11 -Targets avd -Repeat 10
 .\scripts\qa\run-qa.ps1 -Cases H-002 -Targets avd
@@ -22,7 +24,8 @@ npm test --prefix scripts/qa
 
 ## Phạm vi an toàn
 
-- Hồ sơ gốc là `D:\Dev\ash-local-archives\ui-audit-20261217`. Không đổi marker. Harness kiểm tra `app\ash-project-root.txt` trỏ đúng `qa-root`, kiểm SHA-256 của EXE, PDFium và `fixtures\ash_ui_audit_seed.zip`. Mỗi ca Windows mở một bản sao mới trong `rm00-<UUID>`, có marker riêng, dữ liệu synthetic và WebView riêng. Các biến WebView2 chỉ truyền cho tiến trình con. Trước khi kết nối CDP, kiểm PID, đường dẫn EXE, tiến trình WebView2 con, hồ sơ và cổng loopback. Cần quyền đọc Win32_Process và Get-NetTCPConnection. Hồ sơ và snapshot DB để riêng ngoài Git, không tự xóa.
+- Hồ sơ gốc là `D:\Dev\ash-local-archives\ui-audit-20261217`. Không đổi marker. Harness kiểm tra `app\ash-project-root.txt` trỏ đúng `qa-root`, kiểm SHA-256 của EXE, PDFium và `fixtures\ash_ui_audit_seed.zip`. Mỗi ca Windows mở một bản sao mới trong `rm00-<UUID>`, có marker riêng và dữ liệu synthetic. Các biến WebView2 chỉ truyền cho tiến trình con. Harness yêu cầu hồ sơ WebView riêng, kiểm PID, đường dẫn EXE, tiến trình WebView2 con, hồ sơ và cổng loopback trước khi gắn Playwright. Nếu runtime vẫn dùng hồ sơ chung `%LOCALAPPDATA%\app.anesthesiastudyhub.rs\EBWebView` thì kiểm tra hồ sơ có thể chặn ca đo. Cần quyền đọc Win32_Process và Get-NetTCPConnection. Hồ sơ và snapshot DB để riêng ngoài Git, không tự xóa.
+- Mặc định CDP dùng `WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS`. Chỉ bật `-CdpViaPolicy` khi đã đóng mọi `ash-app.exe`. Không mở thêm bản khác trong lúc chạy. Harness kiểm tra tiến trình, tạm đặt giá trị `ash-app.exe` tại `HKCU:\Software\Policies\Microsoft\Edge\WebView2\AdditionalBrowserArguments` và ghi `cdpMethod` là `policy-hkcu` trong `run.json`. PowerShell khôi phục giá trị và kiểu cũ khi kiểm tra xong cờ của WebView2, khi lỗi hoặc khi mất kết nối với Node. Không cưỡng bức dừng PowerShell đang giữ policy.
 - Android chỉ khởi động `ash_audit_v030` tại `android-avd` trong cùng hồ sơ, API 35, cổng 5560 phải trống. Dùng `-read-only -no-snapshot -no-window` để giữ AVD. Cần app 0.3.0/3000 đã khôi phục seed như audit. Kiểm tra PID, tên AVD, API và sách QA synthetic. Thay đổi phoneL 1080×2400 @440, font 1.0 và thao tác lưu nằm trong phiên tạm. Kết thúc theo đúng tiến trình do harness mở. Không cài gói, gỡ gói hoặc xóa dữ liệu.
 - **NP05J chưa sẵn sàng.** Lệnh mặc định không gọi adb đến máy thật. Chỉ sau khi PO xử lý bản cũ và xác nhận, đặt `ASH_QA_DEVICE` trong phiên cục bộ, chuẩn bị riêng gói `app.anesthesiastudyhub.rs.w4qa` có seed synthetic. Lệnh riêng là `.\scripts\qa\run-qa.ps1 -Cases H-002 -Targets device --device-confirmed`. Thiếu xác nhận, sai model, thiếu gói QA hoặc còn gói production thì dừng. Trên máy thật, H-002 tạo bản ghi QA và giữ lại. Không đặt serial trong file hoặc dòng lệnh. Tắt thông báo có PII trước khi chụp.
 - `-OutDir` mặc định `D:\Dev\anesthesia-study-hub\artifacts`, cũng nhận thư mục `artifacts` ở gốc worktree. Không nhận đường dẫn con tùy ý hoặc junction. Mỗi lần tạo `<ngày>/baseline/<7 ký tự SHA của worktree>/<UUID>/`. SHA worktree có thể khác SHA của binary baseline `c3bde5e`.
@@ -30,9 +33,11 @@ npm test --prefix scripts/qa
 
 ## Đọc kết quả
 
-Nếu Windows dừng lúc khởi chạy, xem bước cuối và `reason` trong JSON. Harness ưu tiên cổng 9333, chọn cổng loopback khác nếu bận và chờ tối đa 45 giây để `/json/list` có trang `https://tauri.localhost/`. Lỗi ở bước này ghi cổng, phản hồi HTTP hoặc lỗi kết nối gần nhất, stderr đã lọc và mã thoát nếu EXE dừng sớm. Sau đó harness mới kiểm tra cửa sổ, PID và hồ sơ WebView2.
+Nếu Windows dừng lúc khởi chạy, xem bước cuối và `reason` trong JSON. Harness ưu tiên cổng 9333, chọn cổng loopback khác nếu bận, chờ tối đa 15 giây để kiểm tra `--remote-debugging-port` trên WebView2 con rồi mới gọi `/json/list`. Thời hạn chờ trang `https://tauri.localhost/` là 45 giây. Lỗi ở bước HTTP ghi cổng, phản hồi HTTP hoặc lỗi kết nối gần nhất, stderr đã lọc và mã thoát nếu EXE dừng sớm.
 
 AVD dùng dữ liệu đã cài khi cold boot như audit. Trước mỗi lần mở `app.anesthesiastudyhub.rs/.MainActivity`, harness kiểm tra danh sách gói chứa `anesthesiastudyhub`. Nếu thiếu đúng gói, `reason` ghi danh sách đã lọc hoặc `<trống>`. Không chuyển sang gói `.w4qa` trên AVD.
+
+Android dùng `uiautomator dump` vào tệp riêng trên `/sdcard`, đọc bằng `exec-out cat` rồi xóa tệp tạm. Khi chưa idle hoặc chưa có cây UI đủ nội dung, harness thử tối đa 3 lần, cách nhau 1,5 giây. Xem stderr đã lọc trong `reason` khi hết lượt.
 
 Mở `summary.md` để so với `ui-audit-2026-12-17/08_SCREENSHOTS`, `run.json` để xem metadata và `<ca>-<đích>.json` để kiểm từng bước. Ảnh nằm trong thư mục cùng tên ca. Đường dẫn Android trong ma trận tương đối với `08_SCREENSHOTS` của audit. Ô không có ảnh tương ứng ghi `NOT_TESTED`.
 

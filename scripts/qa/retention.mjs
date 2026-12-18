@@ -27,7 +27,7 @@ export function closed(base, editor, saved) {
 async function notes(a) {
   await a.tap(/^Hiện mục lục$/);
   await a.tap(/^Ghi chú \(/);
-  const nodes = a.dump();
+  const nodes = await a.dump();
   const count = Number(need(find(nodes, /^Ghi chú \(\d+\)/), 'Thiếu số ghi chú').label.match(/\d+/)[0]);
   const rows = nodes.filter(n => n.cls === 'Button' && / tr\. \d+/.test(n.label));
   return { nodes, rows, count };
@@ -45,7 +45,7 @@ async function form(a, kind, id) {
     await a.tap(/^Tạo thẻ mới$/,list);
     await a.tap(/^Thẻ cơ bản$/);
     const fields = n => n.filter(x => x.cls === 'EditText' && x.visible);
-    const edited = await a.type(fields(a.dump())[0], id);
+    const edited = await a.type(fields(await a.dump())[0], id);
     const ready = await a.type(fields(edited)[1], id + 'back');
     return { base, count, save: bounds(ready, /^Lưu thẻ$/) };
   }
@@ -58,7 +58,7 @@ async function form(a, kind, id) {
   need(edits.length === 2, 'Thiếu ô ghi chú hoặc thẻ thuật ngữ');
   const updated = await a.type(edits[kind === 'note' ? 0 : 1], id);
   if (kind === 'highlight') await a.tap(/^Thêm thẻ$/, updated);
-  const ready = a.dump();
+  const ready = await a.dump();
   need(ready.some(n => n.label.toLowerCase().includes(id)), 'Chưa gắn mã QA');
   return { base, count, save: bounds(ready, /^Lưu highlight$/) };
 }
@@ -69,11 +69,11 @@ async function verify(a, kind, id) {
     const count = cards(list);
     await a.type(list.find(n => n.cls === 'EditText' && n.visible), id);
     await delay(600);
-    const matches = a.dump();
+    const matches = await a.dump();
     const hit = matches.some(n => n.cls !== 'EditText' && n.label.toLowerCase().includes(id));
     if (hit) {
       await a.tap(/^Sửa thẻ /, matches);
-      const fields = a.dump().filter(n => n.cls === 'EditText').map(n => n.label.toLowerCase());
+      const fields = (await a.dump()).filter(n => n.cls === 'EditText').map(n => n.label.toLowerCase());
       return { count, found: fields.includes(id) && fields.includes(id + 'back'), complete: true };
     }
     return { count, found: false, complete: matches.some(n => /Không (tìm thấy|có thẻ)/.test(n.label)) };
