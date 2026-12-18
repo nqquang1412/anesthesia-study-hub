@@ -334,3 +334,55 @@ fn identical_review_timestamp_is_not_exact() {
         assert!(!preview_srs_rerate_intervals(&conn, id).unwrap().is_exact);
     }
 }
+/// Reviewer round 2: after an older review A is overridden, the card is replayed and the later
+/// review B's immutable log keeps its old schedule. The truthful confirmation for B is the card's
+/// replayed schedule, and B's label for its own rating must equal that schedule.
+#[test]
+fn latest_review_labels_follow_card_replay_after_older_override() {
+    let (_tmp, mut conn, card_id) = setup_card();
+    let t_a = T0 + 30_000;
+    let a_out = record_srs_review(
+        &mut conn,
+        RecordSrsReviewInput {
+            card_id: card_id.clone(),
+            rating: SrsRating::Good,
+            rating_source: RatingSource::Auto,
+            idempotency_key: "a".to_string(),
+            attempt_id: None,
+            active_focus_ms: None,
+            review_epoch_ms: t_a,
+        },
+    )
+    .unwrap();
+    let t_b = t_a + 6 * 60 * 60 * 1000; // same day as A
+    let b_out = record_srs_review(
+        &mut conn,
+        RecordSrsReviewInput {
+            card_id: card_id.clone(),
+            rating: SrsRating::Good,
+            rating_source: RatingSource::Auto,
+            idempotency_key: "b".to_string(),
+            attempt_id: None,
+            active_focus_ms: None,
+            review_epoch_ms: t_b,
+        },
+    )
+    .unwrap();
+    override_srs_review(&mut conn, &a_out.log.id, SrsRating::Easy, "a-ovr", t_b + 1).unwrap();
+
+    let card = get_srs_card(&conn, &card_id).unwrap().unwrap();
+    let b_now = preview_srs_rerate_intervals(&conn, &b_out.log.id).unwrap();
+    assert!(b_now.is_exact, "B is still the latest review");
+    // B's label for its saved rating (Good) equals the card's real, replayed schedule …
+    assert_eq!(b_now.interval_previews[2].due_epoch_ms, card.due_epoch_ms);
+    assert_eq!(b_now.interval_previews[2].scheduled_days, card.scheduled_days);
+    // … which may differ from B's immutable historical log row.
+    let b_log_due: i64 = conn
+        .query_row(
+            "SELECT due_epoch_ms_after FROM srs_review_logs WHERE id = ?1",
+            [&b_out.log.id],
+            |row| row.get(0),
+        )
+        .unwrap();
+    println!("RM-04 A->B->override A: B log due={b_log_due} card due={}", card.due_epoch_ms);
+}

@@ -114,20 +114,20 @@ describe('WorkbenchFsrsBar (RM-04 · 02-A)', () => {
 
   it('says the new rating was not saved when an override fails, keeping the old one', () => {
     const before = makeSrs();
-    render(before);
     render(before, true);
-    // Failure: parent keeps the old srs (same lastLogId) and clears the saving flag.
-    render(before, false);
+    expect(status().textContent).toBe('Đang lưu mức mới…');
+    // useWorkbenchSession records the failure from its own try/catch on this review.
+    render({ ...before, overrideFailedRating: 4 }, false);
     expect(status().textContent).toMatch(/^Không lưu được mức mới\. Vẫn giữ — Đã lưu \(tự chấm\): Tốt/);
     expect(status().getAttribute('data-state')).toBe('error');
-
-    // A later successful save clears the error.
-    render(before, true);
-    render(makeSrs({ lastLogId: 'log-3', currentRating: 'hard', ratingSource: 'userOverride', scheduledDays: 21, dueEpochMs: REVIEW_MS + 21 * DAY }), false);
+    // While retrying, the saving state wins over the stale failure.
+    render({ ...before, overrideFailedRating: 4 }, true);
+    expect(status().textContent).toBe('Đang lưu mức mới…');
+    // A later success clears it (the hook sets overrideFailedRating: null).
+    render(makeSrs({ lastLogId: 'log-3', currentRating: 'hard', ratingSource: 'userOverride', scheduledDays: 21, dueEpochMs: REVIEW_MS + 21 * DAY, overrideFailedRating: null }), false);
     expect(status().textContent).toMatch(/^Đã lưu: Khó · ôn lại sau 21 ngày — /);
     expect(status().getAttribute('data-state')).toBe('idle');
   });
-
   it('hides interval numbers (02-B) and reports the card schedule when previews are not exact', () => {
     const due = REVIEW_MS + 60 * DAY;
     render(makeSrs({ intervalPreviewsExact: false, scheduledDays: 5, dueEpochMs: due }));

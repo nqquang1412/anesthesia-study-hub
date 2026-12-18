@@ -1,4 +1,3 @@
-import { useEffect, useRef, useState } from 'react';
 import type {
   RatingIntervalPreview,
   SrsRatingCode,
@@ -75,46 +74,17 @@ export function describeSavedRating(
   return `${failedPrefix}${prefix}: ${label} · ${describeCardSchedule(srs)}`;
 }
 
-/**
- * Detects a failed override without extra plumbing: saving ended (`isOverridingSrs` true → false)
- * while the persisted log id stayed the same. Cleared on the next save or when the item changes.
- */
-function useOverrideFailed(srs: SrsState | null | undefined, isOverridingSrs: boolean): boolean {
-  const [failed, setFailed] = useState(false);
-  const pendingFromLogId = useRef<string | null | undefined>(undefined);
-  const cardId = srs?.cardId;
-  const lastLogId = srs?.lastLogId ?? null;
-
-  useEffect(() => {
-    if (isOverridingSrs) {
-      pendingFromLogId.current = lastLogId;
-      setFailed(false);
-      return;
-    }
-    if (pendingFromLogId.current !== undefined) {
-      setFailed(pendingFromLogId.current === lastLogId);
-      pendingFromLogId.current = undefined;
-    }
-  }, [isOverridingSrs, lastLogId]);
-
-  useEffect(() => {
-    setFailed(false);
-    pendingFromLogId.current = undefined;
-  }, [cardId]);
-
-  return failed;
-}
-
 export function WorkbenchFsrsBar({
   isStrictExam,
   srs,
   isOverridingSrs,
   onOverrideSrsRating,
 }: WorkbenchFsrsBarProps) {
-  const saveFailed = useOverrideFailed(srs, isOverridingSrs);
   if (isStrictExam || !srs) {
     return null;
   }
+  // Set by useWorkbenchSession from the override's own try/catch for this review; cleared on success.
+  const saveFailed = !isOverridingSrs && srs.overrideFailedRating != null;
   // Only a persisted rating is shown as selected; the advisor's suggestion stays in the tooltip.
   const savedCode = srs.lastLogId && srs.currentRating ? ratingToCode(srs.currentRating) : null;
   // 02-B fallback: hide interval numbers when they would not be the card's next schedule.
