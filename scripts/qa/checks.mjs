@@ -5,8 +5,10 @@ import os from 'node:os';
 import path from 'node:path';
 import http from 'node:http';
 import { once } from 'node:events';
+import { syncBuiltinESMExports } from 'node:module';
 import { spawn } from 'node:child_process';
 import { PassThrough } from 'node:stream';
+import timers from 'node:timers/promises';
 import { matrix, old, newRun, clean, Missing, qa, command, save, sha256, seedHash, seed, record } from './common.mjs';
 import { restoreSeed } from './android-seed.mjs';
 import { diagExit, symbols, redactLog } from './android-exit.mjs';
@@ -16,7 +18,7 @@ import { device, pkg, qaPkg, avdOptions, allowDevice, adbFailure, app, diagnosti
 import { dumpUi, captureTheme, runV9 } from './android.mjs';
 import { checkPortFlag, freePort, launchOptions, listTargets, waitForTauri, withCdpPolicy } from './cdp.mjs';
 import { measure, parse, classifyTheme, overlap, logSummary, settingsTheme } from './measure.mjs';
-import { marker, matches, matchesStatus } from './windows.mjs';
+import { captureMatrix, marker, matches, matchesStatus } from './windows.mjs';
 import { highlightSave, highlightProbe, cardProbe, observeSave, runTrials, trialSummary } from './retention.mjs';
 import { PNG } from 'pngjs';
 
@@ -582,6 +584,77 @@ test('ma trận đủ ba theme và 3 ô Sao lưu', () => {
   assert.equal(cells.filter(x => x.screen === 'backup').length, 3);
   assert.ok(cells.every(x => !x.win));
 });
+
+function matrixHarness(t, missing) {
+  // Bỏ thời gian chờ hiệu ứng UI, kể cả binding delay nhập từ common.mjs.
+  const timeout = t.mock.method(timers, 'setTimeout', async () => {});
+  syncBuiltinESMExports();
+  t.after(() => { timeout.mock.restore(); syncBuiltinESMExports(); });
+  const run = { matrix: matrix() }, copies = [], errors = [];
+  const c = {
+    step(name, data) { if (data?.reason) errors.push([name, data.reason]); },
+    shot(name, events) { events.push(name); return 'Matrix-win/' + name + '.png'; },
+  };
+  const withSeed = async visit => {
+    const events = [];
+    copies.push(events);
+    let mode;
+    const getByRole = (_, { name }) => locator(name);
+    const locator = name => ({
+      getByRole, first() { return this; }, isVisible: () => name === 'Gia sư',
+      fill() {}, press() {},
+      click() {
+        if (name === 'Sáng') mode = 'ivory';
+        if (name === 'Giấy ngà') mode = 'hybrid';
+        if (name === 'Thuần tối') mode = 'obsidian';
+        if (name === 'Bắt đầu phiên Gia sư' || name === 'button.option-btn:enabled') events.push(name);
+        if (name instanceof RegExp && name.test('Nộp đáp án (Enter)')) events.push('nộp');
+      },
+      waitFor() {
+        if (name === 'button.option-btn:enabled' && missing === 'question') throw new Missing('Thiếu câu hỏi');
+        if (name === '.explain-pane .rationale-card') {
+          if (mode === 'hybrid' && missing === 'explanation') throw new Missing('Thiếu lời giải');
+          events.push('thấy lời giải');
+        }
+      },
+    });
+    await visit({
+      locator, getByRole, getByText: locator, evaluate: () => mode, screenshot: () => events,
+      keyboard: { press: key => events.push(key) }, reload() {},
+    });
+  };
+  return { cells: run.matrix, copies, errors, capture: () => captureMatrix(c, run, withSeed) };
+}
+
+test('Matrix Windows · seed riêng cho mỗi theme, chụp trước khi chọn và sau khi hiện lời giải', async t => {
+  const h = matrixHarness(t);
+  assert.equal(await h.capture(), false);
+  assert.deepEqual(h.errors, []);
+  assert.equal(h.copies.length, 3);
+  for (const [i, mode] of ['ivory', 'hybrid', 'obsidian'].entries()) {
+    const events = h.copies[i];
+    assert.equal(events.filter(x => x === 'Control+k').length, 1);
+    assert.deepEqual(events.slice(-7), [mode + '-setup', 'Bắt đầu phiên Gia sư', mode + '-question',
+      'button.option-btn:enabled', 'nộp', 'thấy lời giải', mode + '-explanation']);
+  }
+  for (const cell of h.cells) assert.equal(cell.win, `Matrix-win/${cell.theme}-${cell.screen}.png`);
+});
+
+test('Matrix Windows · thiếu lời giải không được tính đủ dù đã nộp, giữ các ô khác', async t => {
+  const h = matrixHarness(t, 'explanation');
+  await assert.rejects(h.capture(), /Thiếu ô trong ma trận Windows/);
+  assert.deepEqual(h.errors, [['hybrid-explanation-incomplete', 'Thiếu lời giải']]);
+  assert.deepEqual(h.cells.filter(x => !x.win).map(x => [x.theme, x.screen]), [['hybrid', 'explanation']]);
+});
+
+test('Matrix Windows · chưa thấy câu hỏi thì không nộp, giữ đủ 30 ô cũ', async t => {
+  const h = matrixHarness(t, 'question');
+  await assert.rejects(h.capture(), /Thiếu ô trong ma trận Windows/);
+  assert.equal(h.cells.filter(x => x.win).length, 30);
+  assert.ok(h.copies.every(events => !events.includes('nộp')));
+  assert.deepEqual(h.errors, ['ivory', 'hybrid', 'obsidian'].map(mode => [mode + '-question-incomplete', 'Thiếu câu hỏi']));
+});
+
 test('V10 đối chiếu XML phoneL cũ, status bar từ nhật ký cũ', offline, () => {
   const xml = read('_data/android/ui-phoneL-dashboard-weakness-port-obsidian.xml');
   const nodes = parse(xml.toString(), pkg);

@@ -92,7 +92,7 @@ Mở `summary.md` để so với `ui-audit-2026-12-17/08_SCREENSHOTS`, `run.json
 | H-002 | Highlight mang mã ở thẻ thuật ngữ, ghi chú mang mã ở nội dung lề. Cả hai cùng dùng `libraryCreateHighlight`. Sau lưu, `PdfPageCanvas` phải có thêm một nút `Mở highlight` khớp đoạn trích. Thẻ Basic phải có thêm một thẻ trong `Quản lý thẻ` và mã mặt trước xuất hiện trong danh sách. Mở lại để kiểm mã và số lượng. Nếu xác nhận mất, dừng và báo **ĐỀ XUẤT NÂNG ASH-UX-002 LÊN P0**. |
 | H-006 | Ghi work area, monitor, DPI thật. Giữ NOT_TESTED theo quyết định PO đến trước RM-06, không resize hay đổi DPR. |
 | H-020 | Đọc SM_DIGITIZER và SM_MAXIMUMTOUCHES, media queries, nút và keycap trước/sau phím 1 trên WebView thật. PASS chỉ nói đã thu đủ mẫu PC hiện tại. Mẫu máy lai riêng còn mở. |
-| Matrix | Chụp đủ 12 màn mỗi theme, bao gồm Sao lưu. Dùng ảnh phoneL dọc đã có để đối chiếu, không lấy ảnh màn trống thay trạng thái có seed. |
+| Matrix | Chụp đủ 12 màn mỗi theme, bao gồm Sao lưu. Windows dùng bản sao seed mới cho từng theme. Từ Thiết lập, bắt đầu phiên Gia sư, chụp Câu hỏi trước khi chọn, nộp một đáp án rồi chờ lời giải hiện để chụp Giải thích. Dùng ảnh phoneL dọc đã có để đối chiếu, không lấy ảnh màn trống thay trạng thái có seed. |
 
 V5 so nhãn `before` của mức vừa bấm với `saved.minutes` (due trừ review), làm tròn theo đơn vị hiển thị. Một tháng tính 30 ngày, một năm 365 ngày. Baseline báo lỗi nhãn Gia sư khi lệch hơn một đơn vị. RM-04 yêu cầu khớp sau làm tròn, đúng nút đang chọn và dòng `status` ở `idle` ghi đúng mức, khoảng ôn và ngày hẹn theo giờ máy. Nhãn ẩn trước khi bấm khiến phép đo thiếu bằng chứng (`NOT_TESTED`).
 

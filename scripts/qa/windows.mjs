@@ -65,6 +65,12 @@ export function probe(...args) {
 }
 
 export async function windows(c, run, blocked, build) {
+  const withSeed = visit => withWindowsSeed(c, run, blocked, build, visit);
+  if (c.result.id === 'Matrix') return captureMatrix(c, run, withSeed);
+  return withSeed(({ V2: enter, V5: fsrs, 'H-020': pointer })[c.result.id]);
+}
+
+async function withWindowsSeed(c, run, blocked, build, visit) {
   const { result: r } = c;
   Object.assign(r.env, probe(), { input: 'Win32 thật · chưa khởi chạy WebView' });
   if (r.id === 'H-020') r.hybrid = { status: 'NOT_TESTED', reason: 'Thiếu mẫu máy lai thật trước RM-44' };
@@ -103,7 +109,7 @@ export async function windows(c, run, blocked, build) {
       { theme: await theme(page), build: build?.version ?? '0.3.0', exeHash: build?.exeSha256 ?? exeHash,
         seedHash, input: 'PC thật · chuột và phím CDP, media mặc định' });
     c.step('Đúng tiến trình, marker, WebView và seed QA');
-    return await ({ V2: enter, V5: fsrs, 'H-020': pointer, Matrix: capture })[r.id](page, c, work, run);
+    return await visit(page, c, work, run);
   } finally {
     await browser?.close().catch(() => {});
     if (child?.pid && child.exitCode === null && child.signalCode === null) {
@@ -272,6 +278,10 @@ async function tutorQuestion(p, c, tag, question) {
     await meta.getByText(id, { exact: true }).waitFor({ state: 'hidden' });
   }
   c.step(tag + '-question', { question, visited });
+  await submitTutorAnswer(p);
+}
+
+async function submitTutorAnswer(p) {
   await p.locator('button.option-btn:enabled').first().click();
   await button(p, /Nộp đáp án/).click();
 }
@@ -369,8 +379,9 @@ async function fsrs(p, c, work, run) {
   return bug || !match;
 }
 
-async function capture(p, c, work, run) {
-  for (const mode of themes) {
+export async function captureMatrix(c, run, withSeed) {
+  // Nộp trong phiên Gia sư ghi tiến độ. Mỗi theme bắt đầu từ một bản sao seed mới.
+  for (const mode of themes) await withSeed(async p => {
     const snap = async (id, ready) => {
       await ready.waitFor({ state: 'visible' });
       need(await theme(p) === mode, 'Sai theme');
@@ -380,11 +391,12 @@ async function capture(p, c, work, run) {
       c.step(mode + '-' + id);
     };
     const section = async (label, fn) => {
-      try { await fn(); }
+      try { await fn(); return true; }
       catch (e) {
         c.step(mode + '-' + label + '-incomplete', { reason: clean(e) });
         await p.reload();
         await p.locator('aside.sidebar nav').waitFor();
+        return false;
       }
     };
     const settings = async () => {
@@ -398,7 +410,7 @@ async function capture(p, c, work, run) {
       if (mode !== 'ivory') await click(button(group('Nền khi dùng giao diện tối'), mode === 'hybrid' ? 'Giấy ngà' : 'Thuần tối'));
       await snap('general', group('Chọn giao diện'));
     });
-    if (await theme(p) !== mode) continue;
+    if (await theme(p) !== mode) return;
     await section('backup', async () => {
       await settings();
       await click(p.getByRole('tab', { name: 'Đồng bộ & Sao lưu' }));
@@ -408,17 +420,6 @@ async function capture(p, c, work, run) {
     await section('dashboard', async () => {
       await nav(p, 'Tổng quan');
       await snap('dashboard', button(p, /Điểm yếu/));
-    });
-    await section('setup', async () => {
-      await setup(p);
-      await snap('setup', button(p, 'Bắt đầu phiên Gia sư'));
-    });
-    await section('question', async () => {
-      await palette(p, true);
-      await snap('question', p.locator('button.option-btn:enabled').first());
-      await click(p.locator('button.option-btn').first());
-      await click(button(p, /Kiểm tra đáp án/));
-      await snap('explanation', p.locator('button.option-btn:disabled').first());
     });
     await section('library', async () => {
       await nav(p, 'Thư viện PDF');
@@ -447,7 +448,22 @@ async function capture(p, c, work, run) {
       await snap('palette', p.locator('dialog[open] input').first());
       await p.keyboard.press('Escape');
     });
-  }
+    const setupReady = await section('setup', async () => {
+      await setup(p);
+      await snap('setup', button(p, 'Bắt đầu phiên Gia sư'));
+    });
+    if (!setupReady) return;
+    const questionReady = await section('question', async () => {
+      await button(p, 'Bắt đầu phiên Gia sư').click();
+      await button(p, /Nộp đáp án/).waitFor();
+      await snap('question', p.locator('button.option-btn:enabled').first());
+    });
+    if (!questionReady) return;
+    await section('explanation', async () => {
+      await submitTutorAnswer(p);
+      await snap('explanation', p.locator('.explain-pane .rationale-card').first());
+    });
+  });
   need(run.matrix.every(cell => cell.win), 'Thiếu ô trong ma trận Windows');
   return false;
 }
