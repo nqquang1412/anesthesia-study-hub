@@ -11,7 +11,7 @@ import androidx.activity.result.ActivityResult
 import androidx.activity.result.contract.ActivityResultContract
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.core.view.WindowCompat
-import androidx.lifecycle.ViewModel
+import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.ViewModelProvider
 import app.tauri.annotation.Command
 import app.tauri.annotation.InvokeArg
@@ -29,17 +29,7 @@ import java.util.concurrent.Executors
 
 // Một ViewModel cho mỗi Activity, kể cả khi PluginManager đã thay plugin theo tên.
 // Mọi chuyển trạng thái và callback ActivityResult/Task đều chạy trên luồng chính.
-class ActivityRequests : ViewModel() {
-    internal val pending = mutableSetOf<AndroidRequest>()
-
-    fun attach(activity: ComponentActivity) {
-        pending.toList().forEach { it.attach(activity) }
-    }
-
-    fun detach(activity: ComponentActivity) {
-        pending.toList().forEach { it.detach(activity, activity.isChangingConfigurations) }
-    }
-}
+class ActivityRequests : RequestViewModel<ComponentActivity, Invoke>()
 
 internal typealias AndroidRequest = PendingRequest<ComponentActivity, Invoke>
 private const val PICKER_CLOSED = "Cửa sổ chọn tệp đã đóng. Vui lòng thử lại."
@@ -50,8 +40,13 @@ internal fun Invoke.withRequest(closed: String, start: (ComponentActivity, Andro
     val origin = activity as? ComponentActivity
     val request = beginRequest(
         origin, this, closed,
-        available = { !it.isFinishing && !it.isDestroyed },
-        reject = { call, message -> call.reject(message) },
+        available = {
+            !it.isFinishing && !it.isDestroyed && it.lifecycle.currentState != Lifecycle.State.DESTROYED
+        },
+        reject = { call, message ->
+            if (message == closed) call.reject(message, "ORIGIN_UNAVAILABLE")
+            else call.reject(message)
+        },
         requests = { ViewModelProvider(it)[ActivityRequests::class.java].pending },
     ) ?: return
     try {

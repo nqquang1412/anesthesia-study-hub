@@ -16,6 +16,8 @@ import app.anesthesiastudyhub.bridge.AshSafStoragePlugin
 import app.tauri.plugin.PluginManager
 
 class MainActivity : TauriActivity() {
+  private lateinit var requests: ActivityRequests
+
   private companion object {
     var createdBefore = false
   }
@@ -87,7 +89,8 @@ class MainActivity : TauriActivity() {
   override fun onCreate(savedInstanceState: Bundle?) {
     enableEdgeToEdge()
     super.onCreate(savedInstanceState)
-    ViewModelProvider(this)[ActivityRequests::class.java].attach(this)
+    requests = ViewModelProvider(this)[ActivityRequests::class.java]
+    requests.attach(this)
     // Rust đăng ký lần đầu. PluginManager sống theo tiến trình, còn cả lớp
     // Plugin của Tauri 2.13 giữ Activity truyền vào constructor của từng plugin.
     if (createdBefore) {
@@ -103,7 +106,7 @@ class MainActivity : TauriActivity() {
   }
 
   override fun onDestroy() {
-    ViewModelProvider(this)[ActivityRequests::class.java].detach(this)
+    requests.detach(this, isChangingConfigurations)
     super.onDestroy()
   }
 }

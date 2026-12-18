@@ -21,6 +21,8 @@ pub enum SyncError {
     PausedAfterRestore,
     #[error("Google Drive sign-in or re-authorization is required")]
     AuthRequired,
+    #[error("Android tạm thời không thể kết nối với Google Drive. Vui lòng thử lại.")]
+    BridgeUnavailable,
     #[error("Google OAuth client is not configured at build time (.env.local)")]
     OAuthNotConfigured,
     #[error("Google sign-in was cancelled")]

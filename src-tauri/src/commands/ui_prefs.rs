@@ -5,7 +5,7 @@ use std::sync::{LazyLock, Mutex};
 
 use ash_storage::atomic::atomic_write_bytes;
 use serde::{Deserialize, Deserializer, Serialize};
-use tauri::State;
+use tauri::{Emitter, State};
 
 use super::spike::AppState;
 
@@ -15,6 +15,7 @@ const VERSION: u8 = 1;
 // Một gốc dữ liệu cho mỗi tiến trình. Không ghi thứ tự IPC vào ui-prefs.json.
 #[derive(Clone, Copy, Default, PartialEq)]
 struct WriteOrder {
+    revision: u64,
     color_scheme: u64,
     surface_mode: u64,
     reading_serif: u64,
@@ -22,6 +23,13 @@ struct WriteOrder {
 }
 
 impl WriteOrder {
+    // Hai thao tác trên các trường khác nhau có thể cùng latest() dù tệp đã đổi.
+    // Đánh số snapshot ngay dưới WRITE_LOCK, trước khi trả IPC hoặc phát sự kiện.
+    fn snapshot(&mut self, prefs: UiPrefsDto) -> UiPrefsSnapshot {
+        self.revision += 1;
+        UiPrefsSnapshot { revision: self.revision, sequence: self.latest(), prefs }
+    }
+
     fn latest(self) -> u64 {
         self.color_scheme
             .max(self.surface_mode)
@@ -75,6 +83,7 @@ pub struct UiPrefsDto {
 
 #[derive(Serialize)]
 pub struct UiPrefsSnapshot {
+    revision: u64,
     sequence: u64,
     #[serde(flatten)]
     prefs: UiPrefsDto,
@@ -157,8 +166,8 @@ fn write(
 pub async fn ui_prefs_get(state: State<'_, AppState>) -> Result<UiPrefsSnapshot, String> {
     let root = state.storage_layout.root.clone();
     tokio::task::spawn_blocking(move || {
-        let order = WRITE_LOCK.lock().map_err(|_| "ui prefs lock poisoned")?;
-        Ok(UiPrefsSnapshot { sequence: order.latest(), prefs: read(&root)? })
+        let mut order = WRITE_LOCK.lock().map_err(|_| "ui prefs lock poisoned")?;
+        Ok(order.snapshot(read(&root)?))
     })
     .await
     .map_err(|e| e.to_string())?
@@ -166,18 +175,23 @@ pub async fn ui_prefs_get(state: State<'_, AppState>) -> Result<UiPrefsSnapshot,
 
 #[tauri::command]
 pub async fn ui_prefs_set(
+    app: tauri::AppHandle,
     state: State<'_, AppState>,
     patch: UiPrefsPatch,
     initial: Option<UiPrefsPatch>,
     sequence: u64,
-) -> Result<UiPrefsDto, String> {
+) -> Result<UiPrefsSnapshot, String> {
     let root = state.storage_layout.root.clone();
-    tokio::task::spawn_blocking(move || {
+    let snapshot = tokio::task::spawn_blocking(move || {
         let mut order = WRITE_LOCK.lock().map_err(|_| "ui prefs lock poisoned")?;
-        write(&root, patch, initial, sequence, &mut order)
+        let prefs = write(&root, patch, initial, sequence, &mut order)?;
+        Ok::<_, String>(order.snapshot(prefs))
     })
     .await
-    .map_err(|e| e.to_string())?
+    .map_err(|e| e.to_string())??;
+    // Phiên gửi SET có thể đã đóng. Phiên đang mở vẫn cần nhận kết quả ghi của nó.
+    let _ = app.emit("ui-prefs-changed", &snapshot);
+    Ok(snapshot)
 }
 
 #[cfg(test)]
@@ -240,6 +254,22 @@ mod tests {
             "version":1, "colorScheme":"dark", "readingSerif":true, "surfaceMode":"uniform"
         }));
         assert_eq!(order.latest(), 3);
+    }
+
+    #[test]
+    fn snapshot_revision_follows_file_even_when_latest_edit_sequence_is_unchanged() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut order = WriteOrder::default();
+        let patch = |value| serde_json::from_value(value).unwrap();
+        let a = write(dir.path(), patch(json!({"colorScheme":"light"})),
+            Some(patch(json!({"dailyReviewGoal":20}))), 2, &mut order).unwrap();
+        let before = order.snapshot(a);
+        let b = write(dir.path(), patch(json!({"dailyReviewGoal":null})), None, 1, &mut order).unwrap();
+        let after = order.snapshot(b);
+        assert_eq!(before.sequence, after.sequence);
+        assert!(before.revision < after.revision);
+        assert_eq!(before.prefs.file.prefs.daily_review_goal, Some(Some(20)));
+        assert_eq!(after.prefs.file.prefs.daily_review_goal, None);
     }
 
     #[test]

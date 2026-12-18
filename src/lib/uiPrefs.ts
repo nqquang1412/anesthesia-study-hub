@@ -1,4 +1,5 @@
 import { invoke, isTauri } from '@tauri-apps/api/core';
+import { listen, type UnlistenFn } from '@tauri-apps/api/event';
 import { createContext, useCallback, useEffect, useRef, useState } from 'react';
 import type { SurfaceMode } from '../app/AppShell';
 
@@ -10,7 +11,9 @@ interface UiPrefs {
 }
 
 type Patch = Partial<UiPrefs>;
-type UiPrefsDto = Patch & { version: 1; exists: boolean; corrupt: boolean; sequence?: number };
+type UiPrefsDto = Patch & {
+  version: 1; exists: boolean; corrupt: boolean; sequence?: number; revision?: number;
+};
 const keys = {
   colorScheme: 'ash-color-scheme',
   surfaceMode: 'ash-surface-mode',
@@ -93,19 +96,25 @@ export function useUiPrefs() {
   });
   const [notice, setNotice] = useState<string | null>(null);
   const edits = useRef<Patch>({});
-  const lifecycle = useRef<'idle' | 'mounted' | 'unmounted'>('idle');
+  const mounted = useRef(false);
+  const issued = useRef(0);
+  const applied = useRef(0);
   const needsInitial = useRef(true);
   const sequenced = useRef(true);
   const retry = useRef<Patch>({});
 
-  const applyFile = useCallback((dto: UiPrefsDto) => {
-    if (lifecycle.current !== 'mounted') return;
+  const applyFile = useCallback((dto: UiPrefsDto, request: number) => {
+    // Rust đánh số theo thứ tự chụp dưới mutex. Bridge cũ chỉ có thứ tự gửi IPC.
+    const revision = dto.revision ?? request;
+    if (!mounted.current || revision <= applied.current) return;
+    applied.current = revision;
+    lastSequence = Math.max(lastSequence, dto.sequence ?? 0);
     needsInitial.current = false;
     if (dto.corrupt) {
       setNotice('Tệp tùy chọn giao diện bị hỏng. Đang dùng tùy chọn trên thiết bị.');
       return;
     }
-    // GET hoặc di trú có thể về sau thao tác mới, kể cả khi đang chờ bỏ mục tiêu.
+    // Đồng bộ cả SET và thay đổi từ WebView khác, giữ các trường vừa chỉnh ở phiên này.
     const loaded: Patch = { dailyReviewGoal: dto.dailyReviewGoal ?? null };
     if (dto.colorScheme !== undefined) loaded.colorScheme = dto.colorScheme;
     if (dto.surfaceMode !== undefined) loaded.surfaceMode = dto.surfaceMode;
@@ -120,20 +129,21 @@ export function useUiPrefs() {
     const changes = patch ? { ...retry.current, ...patch } : {};
     if (patch) retry.current = {};
     const initializing = needsInitial.current;
+    const request = ++issued.current;
     try {
       const saved = await invoke<UiPrefsDto>('ui_prefs_set', {
         patch: changes,
         ...(sequenced.current && { sequence: nextSequence() }),
         ...(initializing && { initial: local }),
       });
-      if (lifecycle.current !== 'mounted') return;
-      if (needsInitial.current) applyFile(saved);
+      if (!mounted.current) return;
+      applyFile(saved, request);
       if (changes.dailyReviewGoal === null && edits.current.dailyReviewGoal === null
           && saved.dailyReviewGoal == null) {
         mirror({ dailyReviewGoal: null });
       }
     } catch {
-      if (lifecycle.current !== 'mounted') return;
+      if (!mounted.current) return;
       if (initializing) {
         for (const key of Object.keys(changes) as (keyof UiPrefs)[]) {
           if (edits.current[key] === changes[key]) Object.assign(retry.current, { [key]: changes[key] });
@@ -151,28 +161,44 @@ export function useUiPrefs() {
 
   useEffect(() => {
     if (!android) return;
-    // StrictMode dùng lại cùng GET. Bỏ qua phản hồi của phiên đã unmount.
-    const first = lifecycle.current === 'idle';
-    lifecycle.current = 'mounted';
-    const cleanup = () => { lifecycle.current = 'unmounted'; };
-    if (!first) return cleanup;
+    mounted.current = true;
+    let disposed = false;
+    let stop: UnlistenFn | undefined;
     void (async () => {
+      // Đăng ký trước GET để không bỏ lỡ SET từ phiên đã đóng trong lúc di trú.
+      try {
+        stop = await listen<UiPrefsDto>('ui-prefs-changed', ({ payload }) => {
+          if (!disposed) applyFile(payload, 0);
+        });
+      } catch {
+        // Vẫn nhận được snapshot qua GET và SET khi bridge cũ không hỗ trợ sự kiện.
+      }
+      if (disposed) {
+        stop?.();
+        return;
+      }
+      const request = ++issued.current;
       let dto: UiPrefsDto;
       try {
         dto = await invoke<UiPrefsDto>('ui_prefs_get');
-        if (lifecycle.current !== 'mounted') return;
+        if (disposed) return;
         // Bản bridge cũ chỉ nhận patch.
         sequenced.current = dto.sequence !== undefined;
         lastSequence = Math.max(lastSequence, dto.sequence ?? 0);
       } catch {
-        setNotice('Không đọc được tùy chọn giao diện. Đang dùng tùy chọn trong WebView.');
+        if (!disposed && needsInitial.current) {
+          setNotice('Không đọc được tùy chọn giao diện. Đang dùng tùy chọn trong WebView.');
+        }
         return;
       }
-      if (!needsInitial.current) return;
-      if (dto.exists) applyFile(dto);
-      else await write();
+      if (dto.exists) applyFile(dto, request);
+      else if (needsInitial.current) await write();
     })().catch(() => setNotice(saveError));
-    return cleanup;
+    return () => {
+      disposed = true;
+      mounted.current = false;
+      stop?.();
+    };
   }, [android, applyFile, write]);
 
   // Windows vẫn ghi từng khóa khi mount và khi chính giá trị đó thay đổi.

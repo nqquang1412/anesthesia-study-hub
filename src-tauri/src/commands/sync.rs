@@ -6,20 +6,25 @@ use ash_sync::{
     RemoteBookEntry, SyncApplyReport, SyncDeviceStatusDto, SyncError, SyncRunReport,
     export_sync_zip, import_sync_zip,
 };
-#[cfg(not(windows))]
+#[cfg(any(not(windows), test))]
 use ash_sync::OAuthTokenStore;
 use tauri::{Manager, State};
-#[cfg(target_os = "android")]
+#[cfg(any(target_os = "android", test))]
 use {
+    ash_android_bridge::{AuthorizeDriveResult, BridgeError},
     ash_storage::StorageLayout,
     ash_sync::{
-        DRIVE_FILE_SCOPE, HttpBody, HttpRequest, HttpResponse, OAUTH_SECRET_ALIAS,
-        SealedOAuthToken, SyncHttpClient, fetch_drive_account_info, validate_google_https_url,
+        DRIVE_FILE_SCOPE, HttpRequest, HttpResponse, OAUTH_SECRET_ALIAS,
+        SealedOAuthToken, SyncHttpClient, fetch_drive_account_info,
     },
-    base64::Engine as _,
-    base64::engine::general_purpose::STANDARD as BASE64_STANDARD,
     std::fs,
     std::path::Path,
+};
+#[cfg(target_os = "android")]
+use {
+    ash_sync::{HttpBody, validate_google_https_url},
+    base64::Engine as _,
+    base64::engine::general_purpose::STANDARD as BASE64_STANDARD,
 };
 
 use crate::commands::ScopedDirFileCleanupGuard;
@@ -58,15 +63,32 @@ pub(crate) fn oauth_build_config() -> OAuthBuildConfig {
     }
 }
 
-#[cfg(target_os = "android")]
-struct AndroidKeySealerTokenStore {
-    app: tauri::AppHandle,
-    layout: StorageLayout,
+#[cfg(any(target_os = "android", test))]
+trait AndroidKeySealer: Send + Sync {
+    fn unseal(&self, envelope: &str) -> Result<String, BridgeError>;
+    fn seal(&self, plaintext: &str) -> Result<String, BridgeError>;
 }
 
 #[cfg(target_os = "android")]
-impl AndroidKeySealerTokenStore {
-    fn new(app: tauri::AppHandle, layout: StorageLayout) -> Self {
+impl AndroidKeySealer for tauri::AppHandle {
+    fn unseal(&self, envelope: &str) -> Result<String, BridgeError> {
+        tauri::async_runtime::block_on(ash_android_bridge::unseal_secret(self, OAUTH_SECRET_ALIAS, envelope))
+    }
+
+    fn seal(&self, plaintext: &str) -> Result<String, BridgeError> {
+        tauri::async_runtime::block_on(ash_android_bridge::seal_secret(self, OAUTH_SECRET_ALIAS, plaintext))
+    }
+}
+
+#[cfg(any(target_os = "android", test))]
+struct AndroidKeySealerTokenStore<B = tauri::AppHandle> {
+    app: B,
+    layout: StorageLayout,
+}
+
+#[cfg(any(target_os = "android", test))]
+impl<B> AndroidKeySealerTokenStore<B> {
+    fn new(app: B, layout: StorageLayout) -> Self {
         Self { app, layout }
     }
 
@@ -77,8 +99,13 @@ impl AndroidKeySealerTokenStore {
     }
 }
 
-#[cfg(target_os = "android")]
-impl OAuthTokenStore for AndroidKeySealerTokenStore {
+#[cfg(any(target_os = "android", test))]
+impl<B: AndroidKeySealer> OAuthTokenStore for AndroidKeySealerTokenStore<B> {
+    fn has_sealed_token(&self) -> bool {
+        // Xem trạng thái và ghi nhận lỗi không được gọi lại bridge khi Activity đã mất.
+        self.sealed_path().metadata().is_ok_and(|m| m.is_file() && m.len() > 0)
+    }
+
     fn load(&self) -> Result<Option<SealedOAuthToken>, SyncError> {
         let path = self.sealed_path();
         let envelope = match fs::read_to_string(&path) {
@@ -90,30 +117,18 @@ impl OAuthTokenStore for AndroidKeySealerTokenStore {
             return Ok(None);
         }
 
-        let plaintext = match tauri::async_runtime::block_on(ash_android_bridge::unseal_secret(
-            &self.app,
-            OAUTH_SECRET_ALIAS,
-            envelope.trim(),
-        )) {
+        let plaintext = match self.app.unseal(envelope.trim()) {
             Ok(p) => p,
-            Err(_) => {
-                // Missing Keystore key (e.g. restored backup across installs): force clean re-auth.
-                let _ = fs::remove_file(&path);
-                return Ok(None);
-            }
+            // Không xóa khi đọc. Chỉ thay tệp sau khi đã niêm phong thành công.
+            Err(BridgeError::InvalidSealedSecret) => return Ok(None),
+            Err(_) => return Err(SyncError::BridgeUnavailable),
         };
-        let parsed: SealedOAuthToken = serde_json::from_str(&plaintext)?;
-        Ok(Some(parsed))
+        serde_json::from_str(&plaintext).map(Some).map_err(|_| SyncError::AuthRequired)
     }
 
     fn save(&self, token: &SealedOAuthToken) -> Result<(), SyncError> {
         let json_str = serde_json::to_string(token)?;
-        let sealed = tauri::async_runtime::block_on(ash_android_bridge::seal_secret(
-            &self.app,
-            OAUTH_SECRET_ALIAS,
-            &json_str,
-        ))
-        .map_err(|e| SyncError::OAuthFailed(e.to_string()))?;
+        let sealed = self.app.seal(&json_str).map_err(|_| SyncError::BridgeUnavailable)?;
         ash_storage::atomic::atomic_write_bytes(&self.sealed_path(), sealed.as_bytes())?;
         Ok(())
     }
@@ -187,7 +202,10 @@ impl AndroidBridgeHttpClient {
                 &self.app, bridge_req,
             )),
         }
-        .map_err(|e| SyncError::DriveError(e.to_string()))?;
+        .map_err(|e| match e {
+            BridgeError::OriginUnavailable => SyncError::BridgeUnavailable,
+            _ => SyncError::DriveError(e.to_string()),
+        })?;
 
         let headers = resp
             .headers
@@ -245,16 +263,18 @@ impl SyncHttpClient for AndroidBridgeHttpClient {
     }
 }
 
-#[cfg(target_os = "android")]
-fn ensure_android_fresh_token_unlocked(
-    webview: &tauri::Webview,
+#[cfg(any(target_os = "android", test))]
+#[allow(clippy::too_many_arguments)]
+fn run_android_drive_phase<T>(
+    authorize: impl Fn() -> Result<AuthorizeDriveResult, BridgeError>,
     db_manager: &DbManager,
     expected_gen: u64,
-    http: &AndroidBridgeHttpClient,
-    store: &AndroidKeySealerTokenStore,
+    http: &impl SyncHttpClient,
+    store: &impl OAuthTokenStore,
     reject_paused: bool,
     now_ms: i64,
-) -> Result<(), SyncError> {
+    mut op: impl FnMut() -> Result<T, SyncError>,
+) -> Result<T, SyncError> {
     let sync_status = db_manager
         .with_conn(|conn| {
             if db_manager.store_generation() != expected_gen {
@@ -284,70 +304,66 @@ fn ensure_android_fresh_token_unlocked(
         None => true,
         Some(tok) => tok.expires_at_ms <= now_ms + 60_000 && tok.refresh_token.is_none(),
     };
-    if !needs_silent_refresh {
-        return Ok(());
-    }
+    let refresh = || {
+        if db_manager.store_generation() != expected_gen {
+            return Err(SyncError::DriveError("stale_store_generation".into()));
+        }
+        let auth = authorize().map_err(|err| match err {
+            BridgeError::AuthRequired => SyncError::AuthRequired,
+            _ => SyncError::BridgeUnavailable,
+        })?;
+        if db_manager.store_generation() != expected_gen {
+            return Err(SyncError::DriveError("stale_store_generation".into()));
+        }
+        let mut email = auth
+            .account_email
+            .or_else(|| existing.as_ref().and_then(|t| t.account_email.clone()));
+        let mut display_name = existing.as_ref().and_then(|t| t.account_name.clone());
+        if email.is_none()
+            && let Ok(info) = fetch_drive_account_info(http, &auth.access_token)
+        {
+            email = info.email;
+            display_name = info.display_name;
+        }
+        let updated = SealedOAuthToken {
+            access_token: auth.access_token,
+            refresh_token: None,
+            expires_at_ms: auth.expires_at_ms,
+            scope: if auth.scope.trim().is_empty() {
+                existing
+                    .as_ref()
+                    .map(|t| t.scope.clone())
+                    .filter(|s| !s.trim().is_empty())
+                    .unwrap_or_else(|| DRIVE_FILE_SCOPE.to_string())
+            } else {
+                auth.scope
+            },
+            account_email: email,
+            account_name: display_name,
+            updated_ms: now_ms,
+        };
+        if db_manager.store_generation() != expected_gen {
+            return Err(SyncError::DriveError("stale_store_generation".into()));
+        }
+        store.save(&updated)
+    };
 
-    match tauri::async_runtime::block_on(ash_android_bridge::authorize_drive(webview, false)) {
-        Ok(auth) => {
-            if db_manager.store_generation() != expected_gen {
-                return Err(SyncError::DriveError("stale_store_generation".into()));
-            }
-            let mut email = auth
-                .account_email
-                .or_else(|| existing.as_ref().and_then(|t| t.account_email.clone()));
-            let mut display_name = existing.as_ref().and_then(|t| t.account_name.clone());
-            if email.is_none()
-                && let Ok(info) = fetch_drive_account_info(http, &auth.access_token)
-            {
-                email = info.email;
-                display_name = info.display_name;
-            }
-            let updated = SealedOAuthToken {
-                access_token: auth.access_token,
-                refresh_token: None,
-                expires_at_ms: auth.expires_at_ms,
-                scope: if auth.scope.trim().is_empty() {
-                    existing
-                        .as_ref()
-                        .map(|t| t.scope.clone())
-                        .filter(|s| !s.trim().is_empty())
-                        .unwrap_or_else(|| DRIVE_FILE_SCOPE.to_string())
-                } else {
-                    auth.scope
-                },
-                account_email: email,
-                account_name: display_name,
-                updated_ms: now_ms,
-            };
-            store.save(&updated)?;
-            Ok(())
+    if needs_silent_refresh {
+        refresh()?;
+    }
+    match op() {
+        Err(SyncError::AuthRequired) if existing.is_some() => {
+            // HTTP 401 buộc làm mới, nhưng không xóa bản cũ trước khi có bản thay thế.
+            refresh()?;
+            op()
         }
-        Err(_) => {
-            let _ = db_manager.with_conn(|conn| {
-                if db_manager.store_generation() != expected_gen {
-                    return Ok(());
-                }
-                let _ = conn.execute(
-                    "UPDATE sync_device_state
-                     SET sync_status = CASE
-                             WHEN sync_status = 'paused_after_restore' THEN 'paused_after_restore'
-                             ELSE 'auth_required'
-                         END,
-                         last_error_code = 'auth_required',
-                         updated_ms = MAX(updated_ms, ?1)
-                     WHERE singleton_id = 1",
-                    [now_ms],
-                );
-                Ok(())
-            });
-            Err(SyncError::AuthRequired)
-        }
+        other => other,
     }
 }
 
 #[cfg(target_os = "android")]
-fn run_drive_http_phase<T, F>(
+#[allow(clippy::too_many_arguments)]
+fn run_drive_http_phase<T>(
     webview: &tauri::Webview,
     db_manager: &DbManager,
     expected_gen: u64,
@@ -355,37 +371,12 @@ fn run_drive_http_phase<T, F>(
     store: &AndroidKeySealerTokenStore,
     reject_paused: bool,
     now_ms: i64,
-    mut op: F,
-) -> Result<T, SyncError>
-where
-    F: FnMut() -> Result<T, SyncError>,
-{
-    let had_cached = store.load()?.is_some();
-    ensure_android_fresh_token_unlocked(
-        webview,
-        db_manager,
-        expected_gen,
-        http,
-        store,
-        reject_paused,
-        now_ms,
-    )?;
-    match op() {
-        Err(SyncError::AuthRequired) if had_cached => {
-            let _ = store.delete();
-            ensure_android_fresh_token_unlocked(
-                webview,
-                db_manager,
-                expected_gen,
-                http,
-                store,
-                reject_paused,
-                now_ms,
-            )?;
-            op()
-        }
-        other => other,
-    }
+    op: impl FnMut() -> Result<T, SyncError>,
+) -> Result<T, SyncError> {
+    run_android_drive_phase(
+        || tauri::async_runtime::block_on(ash_android_bridge::authorize_drive(webview, false)),
+        db_manager, expected_gen, http, store, reject_paused, now_ms, op,
+    )
 }
 
 #[cfg(not(target_os = "android"))]
@@ -501,6 +492,37 @@ fn check_sync_write_preconditions(db_manager: &DbManager, now_ms: i64) -> Result
         return Err("exam_active".into());
     }
     Ok(db_manager.store_generation())
+}
+
+fn record_drive_failure(
+    db: &DbManager,
+    generation: u64,
+    client: &GoogleDriveClient<'_, impl ash_sync::SyncHttpClient, impl ash_sync::OAuthTokenStore>,
+    err: &SyncError,
+    now_ms: i64,
+) {
+    let _ = db.with_conn(|conn| {
+        if db.store_generation() == generation {
+            client.record_sync_failure(conn, err, now_ms).map_err(|e| e.to_string())?;
+        }
+        Ok(())
+    });
+}
+
+// Các lệnh sách cũng làm mới phiên Android, kể cả khi không chạy đồng bộ toàn bộ.
+fn drive_book_error(
+    db: &DbManager,
+    generation: u64,
+    client: &GoogleDriveClient<'_, PlatformHttpClient, PlatformTokenStore>,
+    error: SyncError,
+    now_ms: i64,
+) -> String {
+    if cfg!(target_os = "android")
+        && matches!(error, SyncError::AuthRequired | SyncError::BridgeUnavailable)
+    {
+        record_drive_failure(db, generation, client, &error, now_ms);
+    }
+    error.to_string()
 }
 
 #[tauri::command]
@@ -916,13 +938,7 @@ pub async fn sync_google_run_now(
                         .map_err(|e| e.to_string())
                 }),
                 Err(err) => {
-                    let _ = db_manager.with_conn(|conn| {
-                        if db_manager.store_generation() != gen_before {
-                            return Ok::<(), String>(());
-                        }
-                        let _ = client.record_sync_failure(conn, &err, now_ms);
-                        Ok::<(), String>(())
-                    });
+                    record_drive_failure(&db_manager, gen_before, client, &err, now_ms);
                     Err(err.to_string())
                 }
             }
@@ -1002,14 +1018,8 @@ pub async fn sync_reset_from_drive(
                         .map_err(|e| e.to_string())
                 }),
                 Err(err) => {
-                    if matches!(err, SyncError::AuthRequired) {
-                        let _ = db_manager.with_conn(|conn| {
-                            if db_manager.store_generation() != gen_before {
-                                return Ok::<(), String>(());
-                            }
-                            let _ = client.record_sync_failure(conn, &err, now_ms);
-                            Ok::<(), String>(())
-                        });
+                    if matches!(err, SyncError::AuthRequired | SyncError::BridgeUnavailable) {
+                        record_drive_failure(&db_manager, gen_before, client, &err, now_ms);
                     }
                     Err(err.to_string())
                 }
@@ -1052,7 +1062,7 @@ pub async fn sync_drive_list_books(
                 now_ms,
                 || client.execute_list_books_http(&prepared, now_ms),
             )
-            .map_err(|e| e.to_string())?;
+            .map_err(|e| drive_book_error(&db_manager, gen_before, client, e, now_ms))?;
             db_manager.with_conn(|conn| {
                 if db_manager.store_generation() != gen_before {
                     return Err("stale_store_generation".into());
@@ -1105,7 +1115,7 @@ pub async fn sync_drive_upload_book(
                     })
                 },
             )
-            .map_err(|e| e.to_string())?;
+            .map_err(|e| drive_book_error(&db_manager, gen_before, client, e, now_ms))?;
             db_manager.with_conn(|conn| {
                 if db_manager.store_generation() != gen_before {
                     return Err("stale_store_generation".into());
@@ -1166,7 +1176,7 @@ pub async fn sync_drive_download_book(
                     )
                 },
             )
-            .map_err(|e| e.to_string())?;
+            .map_err(|e| drive_book_error(&db_manager, gen_before, client, e, now_ms))?;
             db_manager.with_conn_mut(|conn| {
                 if db_manager.store_generation() != gen_before {
                     return Err("stale_store_generation".into());
@@ -1193,4 +1203,132 @@ fn desktop_cancellation_is_scoped_to_the_waiting_attempt() {
     *DESKTOP_LOGIN.lock().unwrap() = Some(("next".into(), LoginPhase::Exchanging));
     assert!(!sync_google_cancel_sign_in("next".into()).unwrap());
     *DESKTOP_LOGIN.lock().unwrap() = None;
+}
+
+#[cfg(test)]
+mod android_drive_tests {
+    use super::*;
+    use ash_sync::SyncStatusKind;
+    use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
+
+    // Chỉ lưu nhãn của kịch bản trong tệp tạm. Không dùng AndroidKeyStore hay tài khoản thật.
+    struct FakeSealer {
+        unavailable: AtomicBool,
+        loads: AtomicUsize,
+    }
+
+    impl AndroidKeySealer for FakeSealer {
+        fn unseal(&self, envelope: &str) -> Result<String, BridgeError> {
+            self.loads.fetch_add(1, Ordering::SeqCst);
+            if self.unavailable.load(Ordering::SeqCst) {
+                return Err(BridgeError::InvokeFailed("no Activity".into()));
+            }
+            let value = SealedOAuthToken {
+                access_token: uuid::Uuid::new_v4().to_string(),
+                refresh_token: None,
+                expires_at_ms: if envelope == "expired" { 1 } else { 120_000 },
+                scope: DRIVE_FILE_SCOPE.into(),
+                account_email: None,
+                account_name: None,
+                updated_ms: 1,
+            };
+            Ok(serde_json::to_string(&value).unwrap())
+        }
+
+        fn seal(&self, _: &str) -> Result<String, BridgeError> {
+            if self.unavailable.load(Ordering::SeqCst) {
+                return Err(BridgeError::OriginUnavailable);
+            }
+            Ok("renewed".into())
+        }
+    }
+
+    struct EmptyDrive;
+
+    impl SyncHttpClient for EmptyDrive {
+        fn execute(&self, request: HttpRequest) -> Result<HttpResponse, SyncError> {
+            if request.url == ash_sync::GOOGLE_REVOKE_ENDPOINT {
+                return Err(SyncError::BridgeUnavailable);
+            }
+            Ok(HttpResponse {
+                status: 200,
+                headers: vec![],
+                body: br#"{"id":"folder","files":[]}"#.to_vec(),
+            })
+        }
+
+        fn execute_to_file(&self, _: HttpRequest, _: &Path, _: u64) -> Result<HttpResponse, SyncError> {
+            unreachable!()
+        }
+    }
+
+    #[test]
+    fn lost_activity_preserves_sealed_file_and_next_sync_succeeds() {
+        for stage in ["unseal", "refresh", "retry_401", "seal"] {
+            let dir = tempfile::tempdir().unwrap();
+            let layout = ash_storage::resolve_android_data_root(dir.path()).unwrap();
+            let db = DbManager::initialize_from_layout(&layout).unwrap();
+            let generation = db.store_generation();
+            let store = AndroidKeySealerTokenStore::new(FakeSealer {
+                unavailable: AtomicBool::new(stage == "unseal"),
+                loads: AtomicUsize::new(0),
+            }, layout.clone());
+            let label = if stage == "retry_401" { "valid" } else { "expired" };
+            fs::write(store.sealed_path(), label).unwrap();
+            let client = GoogleDriveClient::new(&EmptyDrive, &store, OAuthBuildConfig {
+                client_id: "test".into(),
+                client_secret: None,
+                drive_folder_name: "test".into(),
+            });
+            let prepared = db.with_conn_mut(|conn| {
+                client.prepare_sync_snapshot(conn, &layout, 10).map_err(|e| e.to_string())
+            }).unwrap();
+            let auth = || AuthorizeDriveResult {
+                access_token: uuid::Uuid::new_v4().to_string(),
+                expires_at_ms: 120_000,
+                scope: DRIVE_FILE_SCOPE.into(),
+                account_email: None,
+            };
+            let result = run_android_drive_phase(
+                || {
+                    store.app.unavailable.store(true, Ordering::SeqCst);
+                    if stage == "seal" { Ok(auth()) } else { Err(BridgeError::OriginUnavailable) }
+                },
+                &db, generation, &EmptyDrive, &store, true, 10,
+                || Err::<(), _>(SyncError::AuthRequired),
+            );
+            let err = result.unwrap_err();
+            assert!(matches!(err, SyncError::BridgeUnavailable), "{stage}");
+            let loads = store.app.loads.load(Ordering::SeqCst);
+            record_drive_failure(&db, generation, &client, &err, 10);
+            let status = || db.with_conn(|conn| {
+                client.get_sync_status(conn).map_err(|e| e.to_string())
+            }).unwrap();
+            let failed = status();
+            assert_eq!(failed.sync_status, SyncStatusKind::Error);
+            assert_eq!(failed.last_error_code.as_deref(), Some("bridge_unavailable"));
+            assert!(failed.has_sealed_token);
+            assert_eq!(store.app.loads.load(Ordering::SeqCst), loads);
+            assert!(matches!(ash_sync::revoke_and_delete_sealed_token(&EmptyDrive, &store),
+                Err(SyncError::BridgeUnavailable)));
+            assert!(fs::read(store.sealed_path()).unwrap() == label.as_bytes());
+
+            store.app.unavailable.store(false, Ordering::SeqCst);
+            // Mất bridge sau khi đọc thành công nhưng trước khi gửi yêu cầu thu hồi.
+            assert!(matches!(ash_sync::revoke_and_delete_sealed_token(&EmptyDrive, &store),
+                Err(SyncError::BridgeUnavailable)));
+            assert!(fs::read(store.sealed_path()).unwrap() == label.as_bytes());
+            let output = run_android_drive_phase(
+                || Ok(auth()), &db, generation, &EmptyDrive, &store, true, 20,
+                || client.execute_sync_http(&prepared, 20),
+            ).unwrap();
+            db.with_conn_mut(|conn| {
+                client.commit_sync_results(conn, &layout, &output, 20).map_err(|e| e.to_string())
+            }).unwrap();
+            let recovered = status();
+            assert_eq!(recovered.sync_status, SyncStatusKind::Ready);
+            assert!(recovered.last_error_code.is_none());
+            assert!(recovered.has_sealed_token);
+        }
+    }
 }

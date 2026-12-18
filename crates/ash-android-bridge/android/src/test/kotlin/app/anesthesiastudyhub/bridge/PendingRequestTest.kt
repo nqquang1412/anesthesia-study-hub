@@ -1,12 +1,20 @@
 package app.anesthesiastudyhub.bridge
 
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.LifecycleOwner
+import androidx.lifecycle.LifecycleRegistry
+import androidx.lifecycle.ViewModelProvider
+import androidx.lifecycle.ViewModelStore
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class PendingRequestTest {
-    private class Host {
+    internal class Requests : RequestViewModel<Host, MutableList<String>>()
+
+    internal class Host {
         var destroyed = false
         var launches = 0
         var unregisters = 0
@@ -31,6 +39,47 @@ class PendingRequestTest {
             host.callback = callback
             RequestLauncher({ host.launches++ }, { host.unregisters++ })
         }) { _, call, result -> call.add(result) }
+    }
+
+    @Test
+    fun onDestroyEventClearsStoreBeforeActivityCallbackAndClosesAllRequestsOnce() {
+        val host = Host()
+        val owner = object : LifecycleOwner {
+            override val lifecycle = LifecycleRegistry.createUnsafe(this)
+        }
+        val store = ViewModelStore()
+        val provider = ViewModelProvider(store, ViewModelProvider.NewInstanceFactory())
+        val requests = provider[Requests::class.java]
+        owner.lifecycle.addObserver(LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_DESTROY) store.clear()
+        })
+        owner.lifecycle.handleLifecycleEvent(Lifecycle.Event.ON_CREATE)
+        requests.attach(host)
+        fun start(replies: MutableList<String>) = beginRequest(
+            host, replies, "closed",
+            available = { owner.lifecycle.currentState != Lifecycle.State.DESTROYED },
+            reject = { call, message -> call.add(message) },
+            requests = { provider[Requests::class.java].pending },
+        )
+        val picker = mutableListOf<String>()
+        val auth = mutableListOf<String>()
+        start(picker)!!.launch<String>({ activity, callback ->
+            activity.callback = callback
+            RequestLauncher({}, { activity.unregisters++; error("launcher already removed") })
+        }) { _, call, value -> call.add(value) }
+        val waiting = start(auth)!!
+        owner.lifecycle.handleLifecycleEvent(Lifecycle.Event.ON_DESTROY)
+        assertTrue(requests.pending.isEmpty())
+        assertEquals(listOf("closed"), picker)
+        assertEquals(listOf("closed"), auth)
+        assertNull(start(mutableListOf()))
+        // onDestroy của Activity và kết quả hệ thống đều đến sau clear().
+        requests.detach(host, changingConfigurations = false)
+        host.callback("late")
+        waiting.finish { it.add("late") }
+        assertEquals(1, host.unregisters)
+        assertEquals(listOf("closed"), picker)
+        assertEquals(listOf("closed"), auth)
     }
 
     @Test

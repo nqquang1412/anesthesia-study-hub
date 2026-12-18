@@ -1,5 +1,30 @@
 package app.anesthesiastudyhub.bridge
 
+import androidx.lifecycle.ViewModel
+
+open class RequestViewModel<Host : Any, Call : Any> : ViewModel() {
+    internal val pending = mutableSetOf<PendingRequest<Host, Call>>()
+
+    fun attach(activity: Host) {
+        pending.toList().forEach { it.attach(activity) }
+    }
+
+    fun detach(activity: Host, changingConfigurations: Boolean) {
+        pending.toList().forEach { it.detach(activity, changingConfigurations) }
+    }
+
+    // AndroidX có thể xóa ViewModelStore trước khi Activity.onDestroy chạy.
+    override fun onCleared() {
+        for (request in pending.toList()) {
+            try {
+                request.close()
+            } catch (_: Exception) {
+                // finish đã tách yêu cầu này. Lỗi hủy launcher không được giữ các IPC còn lại.
+            }
+        }
+    }
+}
+
 // Chạy trên luồng UI. Chỉ lấy danh sách yêu cầu sau khi xác nhận nguồn IPC còn sống.
 internal fun <Host : Any, Call : Any> beginRequest(
     origin: Host?,
@@ -39,7 +64,7 @@ internal class PendingRequest<Host : Any, Call : Any>(
     fun detach(activity: Host, changingConfigurations: Boolean) {
         if (owner !== activity) return
         if (!changingConfigurations) {
-            reject(closed)
+            close()
             return
         }
         owner = null
@@ -62,6 +87,7 @@ internal class PendingRequest<Host : Any, Call : Any>(
     }
 
     fun reject(message: String) = finish { rejectCall(it, message) }
+    fun close() = reject(closed)
 
     fun <Result> launch(
         register: (Host, (Result) -> Unit) -> RequestLauncher,

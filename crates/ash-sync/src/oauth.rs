@@ -70,6 +70,9 @@ pub struct SealedOAuthToken {
 
 pub trait OAuthTokenStore: Send + Sync {
     fn load(&self) -> Result<Option<SealedOAuthToken>, SyncError>;
+    fn has_sealed_token(&self) -> bool {
+        matches!(self.load(), Ok(Some(_)))
+    }
     fn save(&self, token: &SealedOAuthToken) -> Result<(), SyncError>;
     fn delete(&self) -> Result<(), SyncError>;
 }
@@ -389,19 +392,19 @@ pub fn exchange_code_and_persist(
     Ok(token)
 }
 
-/// Revokes any stored OAuth token (best effort) and clears sealed storage without holding a DB lock.
+/// Explicit sign-out only. Keep the sealed file if loading or dispatching revocation fails.
 pub fn revoke_and_delete_sealed_token(
     http: &dyn SyncHttpClient,
     token_store: &dyn OAuthTokenStore,
 ) -> Result<(), SyncError> {
-    if let Ok(Some(token)) = token_store.load()
+    if let Some(token) = token_store.load()?
         && let Some(revoke_tok) = token
             .refresh_token
             .as_deref()
             .filter(|s| !s.trim().is_empty())
             .or(Some(token.access_token.as_str()).filter(|s| !s.trim().is_empty()))
     {
-        let _ = http.execute(HttpRequest {
+        http.execute(HttpRequest {
             method: HttpMethod::Post,
             url: GOOGLE_REVOKE_ENDPOINT.to_string(),
             headers: vec![(
@@ -409,7 +412,7 @@ pub fn revoke_and_delete_sealed_token(
                 "application/x-www-form-urlencoded".to_string(),
             )],
             body: HttpBody::Bytes(encode_form_body(&[("token", revoke_tok)])),
-        });
+        })?;
     }
 
     token_store.delete()?;

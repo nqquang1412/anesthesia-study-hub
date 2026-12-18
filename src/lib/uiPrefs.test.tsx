@@ -6,6 +6,14 @@ import { FsrsForecastChart } from '../features/dashboard/DashboardCharts';
 import { AndroidGoalContext, useUiPrefs } from './uiPrefs';
 
 vi.mock('@tauri-apps/api/core', () => ({ isTauri: () => true, invoke: vi.fn() }));
+const listeners = new Set<(event: { payload: unknown }) => void>();
+vi.mock('@tauri-apps/api/event', () => ({
+  listen: async (name: string, callback: (event: { payload: unknown }) => void) => {
+    if (name !== 'ui-prefs-changed') throw Error('unexpected event');
+    listeners.add(callback);
+    return () => listeners.delete(callback);
+  },
+}));
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
 const ipc = vi.mocked(invoke);
@@ -20,7 +28,10 @@ function Harness() {
   prefs = useUiPrefs();
   return (
     <AndroidGoalContext.Provider value={prefs.androidGoal}>
-      <FsrsForecastChart buckets={[]} overdueCount={0} />
+      <FsrsForecastChart buckets={[{
+        dayOffset: 0, dateYmd: '2026-12-18', labelShort: 'Hôm nay',
+        qbankDue: 20, flashcardDue: 5, totalDue: 25, isToday: true,
+      }]} overdueCount={0} />
       {prefs.notice}
     </AndroidGoalContext.Provider>
   );
@@ -39,6 +50,7 @@ beforeEach(() => {
 
 afterEach(async () => {
   await act(async () => root.unmount());
+  expect(listeners.size).toBe(0);
   vi.restoreAllMocks();
   localStorage.clear();
 });
@@ -242,6 +254,54 @@ it('GET phiên B vượt SET bỏ mục tiêu của A rồi di trú sau SET, kh�
   expect(container.textContent).toContain('Đặt mục tiêu');
   await mount(2);
   expect(prefs.dailyReviewGoal).toBeNull();
+});
+
+it.each([true, false])('B di trú 20 trước khi A bỏ mục tiêu, đồng bộ cảnh báo khi có sự kiện = %s', async (emit) => {
+  localStorage.setItem(goalKey, '20');
+  let clearA!: (dto: unknown) => void;
+  let staleB!: (dto: unknown) => void;
+  const missing = { ...file, exists: false, revision: 1 };
+  const migrated = { ...file, dailyReviewGoal: 20, revision: 3 };
+  const cleared = { ...file, revision: 5, sequence: 2 };
+  ipc.mockReturnValueOnce(new Promise(() => {}))
+    .mockImplementationOnce(() => new Promise(done => { clearA = done; }))
+    .mockResolvedValueOnce(missing)
+    .mockResolvedValueOnce(migrated)
+    .mockImplementationOnce(() => new Promise(done => { staleB = done; }))
+    .mockResolvedValueOnce({ ...cleared, revision: 6, colorScheme: 'light', readingSerif: true });
+  await mount();
+  act(() => { void prefs.save({ dailyReviewGoal: null }); });
+  await mount(1);
+  expect(listeners.size).toBe(1);
+  expect(ipc.mock.calls[1]).toEqual(['ui_prefs_set', {
+    initial: { dailyReviewGoal: 20 }, patch: { dailyReviewGoal: null }, sequence,
+  }]);
+  expect(ipc.mock.calls[3]).toEqual(['ui_prefs_set', {
+    initial: { dailyReviewGoal: 20 }, patch: {}, sequence,
+  }]);
+  expect(container.textContent).toContain('Mục tiêu 20 mục/ngày');
+  expect(container.textContent).toContain('Vượt 5 mục');
+  act(() => { void prefs.save({ readingSerif: true }); });
+  const assertCleared = () => {
+    expect(prefs.dailyReviewGoal).toBeNull();
+    expect(localStorage.getItem(goalKey)).toBeNull();
+    expect(container.textContent).toContain('Đặt mục tiêu');
+    expect(container.textContent).not.toMatch(/Mục tiêu 20|Vượt 5 mục/);
+    expect(container.querySelector('[data-over]')).toBeNull();
+  };
+  await act(async () => {
+    clearA(cleared);
+    if (emit) listeners.forEach(listener => listener({ payload: cleared }));
+  });
+  if (emit) assertCleared();
+  await act(async () => prefs.save({ colorScheme: 'light' }));
+  assertCleared();
+  await act(async () => {
+    staleB({ ...migrated, revision: 4 });
+    listeners.forEach(listener => listener({ payload: migrated }));
+  });
+  assertCleared();
+  expect(prefs).toMatchObject({ colorScheme: 'light', readingSerif: true });
 });
 
 it('di trú đang chờ chỉ đi kèm trường vừa đổi và không khôi phục mục tiêu cũ', async () => {
