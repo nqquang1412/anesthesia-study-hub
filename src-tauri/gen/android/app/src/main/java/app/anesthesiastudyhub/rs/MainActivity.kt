@@ -18,6 +18,7 @@ import app.anesthesiastudyhub.bridge.AshKeySealerPlugin
 import app.anesthesiastudyhub.bridge.AshMediaCapturePlugin
 import app.anesthesiastudyhub.bridge.AshSafStoragePlugin
 import app.tauri.plugin.PluginManager
+import java.lang.ref.WeakReference
 import java.util.Collections
 import java.util.WeakHashMap
 
@@ -28,6 +29,33 @@ class MainActivity : TauriActivity() {
     // Chỉ dùng trên luồng UI. Không giữ sống Activity trong lúc chờ mở lại.
     val retiredWebViews = Collections.newSetFromMap(WeakHashMap<WebView, Boolean>())
     var createdBefore = false
+
+    private fun destroyWhenIdle(webView: WebView) {
+      val pending = WeakReference(webView)
+      Looper.myQueue().addIdleHandler {
+        // Nếu đã mở lại, đường thay thế đã nhận trách nhiệm dọn view này.
+        pending.get()?.let { old ->
+          if (retiredWebViews.remove(old)) destroyRetiredWebView(old, "idle")
+        }
+        false
+      }
+    }
+
+    private fun destroyRetiredWebView(old: WebView, phase: String) {
+      val viewHash = System.identityHashCode(old)
+      try {
+        (old.parent as? ViewGroup)?.removeView(old)
+        if (old.parent != null || old.isAttachedToWindow) {
+          retiredWebViews.add(old)
+          Log.i(TAG, "destroyWebView webView=$viewHash skip=attached phase=$phase")
+          return
+        }
+        old.destroy()
+        Log.i(TAG, "destroyWebView webView=$viewHash ok phase=$phase")
+      } catch (e: Exception) {
+        Log.i(TAG, "destroyWebView webView=$viewHash error=${e.javaClass.simpleName} phase=$phase")
+      }
+    }
   }
 
   private val ipcWebViews = mutableSetOf<WebView>()
@@ -95,8 +123,10 @@ class MainActivity : TauriActivity() {
   }
 
   override fun onWebViewHistoryChanged(webView: WebView) {
+    // AppPlugin có thể gọi canGoBack() khi nhận lịch sử đến muộn.
+    if (isDestroyed || webView !in ipcWebViews) return
     super.onWebViewHistoryChanged(webView)
-    if (!loggedNavigation && webView in ipcWebViews) {
+    if (!loggedNavigation) {
       loggedNavigation = true
       Log.i(TAG, "firstNavigation activity=$id webView=${System.identityHashCode(webView)} " +
         "attached=${webView.isAttachedToWindow} js=${webView.settings.javaScriptEnabled}")
@@ -118,13 +148,13 @@ class MainActivity : TauriActivity() {
     if (!REMOVE_IPC_ON_DESTROY || !retiredWebViews.add(webView)) return
     // CreateWebView đến muộn vẫn gắn Ipc sau khi onWebViewCreate trả về.
     if (creating) {
-      Handler(Looper.getMainLooper()).post { releaseIpc(webView) }
+      Handler(Looper.getMainLooper()).post { releaseRetiredWebView(webView) }
     } else {
-      releaseIpc(webView)
+      releaseRetiredWebView(webView)
     }
   }
 
-  private fun releaseIpc(webView: WebView) {
+  private fun releaseRetiredWebView(webView: WebView) {
     val viewHash = System.identityHashCode(webView)
     var supported: Boolean? = null
     try {
@@ -138,31 +168,20 @@ class MainActivity : TauriActivity() {
     } catch (e: Exception) {
       Log.i(TAG, "removeIpc webView=$viewHash webMessageListener=$supported error=${e.javaClass.simpleName}")
     }
+    // Wry đã gửi OnDestroy vào MainPipe trong super.onDestroy(). Để luồng UI
+    // xử lý pipe và các lệnh eval đã xếp hàng trước khi hủy view cũ. Khi
+    // xoay màn hình Wry còn giữ proxy cho tới khi tạo xong view thay thế.
+    if (!isChangingConfigurations) destroyWhenIdle(webView)
   }
 
   private fun destroyRetiredWebViews(current: WebView) {
     if (retiredWebViews.isEmpty()) return
-    // MainPipe xử lý OnDestroy rồi CreateWebView theo FIFO. Khi đổi cấu hình,
-    // proxy chỉ thay WebView sau hook này. Chốt danh sách trước khi post để
-    // không hủy nhầm view vừa đóng trong lúc chờ các lệnh eval cũ chạy xong.
+    // Dự phòng cho đổi cấu hình, tạo muộn hoặc mở lại trước khi hàng đợi rảnh.
+    // Wry thay proxy sau hook này. Chỉ lấy các view đã nghỉ trước lần mở này.
     val retired = retiredWebViews.filter { it !== current }
     retiredWebViews.clear()
     Handler(Looper.getMainLooper()).post {
-      for (old in retired) {
-        val viewHash = System.identityHashCode(old)
-        try {
-          (old.parent as? ViewGroup)?.removeView(old)
-          if (old.parent != null || old.isAttachedToWindow) {
-            retiredWebViews.add(old)
-            Log.i(TAG, "destroyWebView webView=$viewHash skip=attached")
-            continue
-          }
-          old.destroy()
-          Log.i(TAG, "destroyWebView webView=$viewHash ok")
-        } catch (e: Exception) {
-          Log.i(TAG, "destroyWebView webView=$viewHash error=${e.javaClass.simpleName}")
-        }
-      }
+      retired.forEach { destroyRetiredWebView(it, "replacement") }
     }
   }
 
