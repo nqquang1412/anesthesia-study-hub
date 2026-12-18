@@ -1,0 +1,187 @@
+import { PNG } from 'pngjs';
+import { clean, delay, Missing, need } from './common.mjs';
+import { pkg } from './android-host.mjs';
+import { appPid, captureLog, markLog, readLog } from './android-exit.mjs';
+import { find, logEntry } from './measure.mjs';
+
+export async function withDka(a, setting, run) {
+  need(!a.usb, 'DKA chỉ chạy trên AVD');
+  const change = (op, ...args) => a.shell('settings', op, 'global', 'always_finish_activities', ...args);
+  const original = change('get');
+  need(/^(?:null|-?\d+)$/.test(original), 'Không đọc được always_finish_activities');
+  setting.original = original;
+  try {
+    change('put', '1');
+    need(change('get') === '1', 'Không bật được always_finish_activities');
+    return await run();
+  } finally {
+    setting.restored = false;
+    if (original === 'null') change('delete');
+    else change('put', original);
+    setting.after = change('get');
+    if (setting.after !== original) throw new Error('Khôi phục always_finish_activities không khớp');
+    setting.restored = true;
+  }
+}
+
+function sample(a) {
+  const pid = appPid(a);
+  // Đếm ngay trên host để bỏ header và phát hiện ps trả về rỗng.
+  const rows = a.shell('ps','-T','-p',pid,'-o','PID,TID').split(/\r?\n/);
+  const threads = rows.filter(line => line.trim().split(/\s+/)[0] === pid).length;
+  const activities = a.shell('dumpsys','meminfo',a.name).match(/\bActivities:\s*(\d+)/)?.[1];
+  need(threads && activities !== undefined && appPid(a) === pid, 'Thiếu mẫu luồng/Activity ổn định');
+  return { pid, threads, activities: Number(activities) };
+}
+
+export function dkaSummary(trials, repeat, start, end) {
+  const trend = key => ({ start: start[key], end: end?.[key] ?? null,
+    delta: end ? end[key] - start[key] : null, increased: end ? end[key] > start[key] : null,
+    samePid: end ? start.pid === end.pid : null });
+  const passed = mode => trials.filter(t => t.mode === mode && t.status === 'PASS').length;
+  const count = key => trials.reduce((n,t) => n + (t.logcat?.[key] ?? 0), 0);
+  return {
+    repeat, homePassed: passed('home'), backPassed: passed('back'),
+    failedRounds: trials.filter(t => t.status !== 'PASS').map(t => t.mode + '-' + t.round),
+    pidChanged: trials.filter(t => t.pidChanged).length, blank: trials.filter(t => t.blank).length,
+    FORTIFY: count('FORTIFY'), fatal: count('fatal'), died: count('died'), ANR: count('ANR'),
+    threads: trend('threads'), activities: trend('activities'),
+  };
+}
+
+// Bỏ thanh trạng thái và điều hướng. Cây accessibility có thể còn nội dung khi khung hình đã trắng.
+function hasContent(frame) {
+  const { width, height, data } = PNG.sync.read(frame);
+  let min = 255, max = 0;
+  for (let y = Math.floor(height * .12); y < height * .86; y += 6) {
+    for (let x = 0; x < width; x += 6) {
+      const i = (y * width + x) * 4;
+      const v = (data[i] + data[i+1] + data[i+2]) / 3;
+      min = Math.min(min, v);
+      max = Math.max(max, v);
+      if (max - min >= 32) return true;
+    }
+  }
+  return false;
+}
+
+async function webView(a, c, key, t, phase, pause) {
+  let control;
+  try {
+    for (let i = 0; i < 3; i++) {
+      const nodes = await a.dump();
+      control = nodes.some(n => n.visible && n.cls === 'WebView') &&
+        find(nodes, /^(Thư viện( PDF)?|Tổng quan|Cài đặt)$/, 'Button');
+      if (control) break;
+      if (i < 2) await pause(700);
+    }
+  } catch (e) {
+    if (!(e instanceof Missing) || !/Không đủ node của gói QA|WebView chưa có nội dung/.test(e.message)) throw e;
+  }
+  need(a.active(), 'Mất foreground khi kiểm WebView');
+  const frame = a.png();
+  const rendered = hasContent(frame);
+  t[phase] = { control: control?.label ?? null, rendered };
+  if (phase === 'reopened' || !control || !rendered) t[phase].image = c.shot(key + '-' + phase, frame);
+  if (!control || !rendered) {
+    t.blank = true;
+    throw new Missing('WebView thiếu nội dung · ' + phase);
+  }
+}
+
+function afterMark(log, mark, pid, match) {
+  let started = false;
+  for (const line of log.split(/\r?\n/)) {
+    const entry = logEntry(line);
+    if (!entry) continue;
+    if (entry.tag === mark.tag && entry.message === mark.marker) started = true;
+    else if (started && entry.sender === pid && match(entry)) return true;
+  }
+  return false;
+}
+
+const destroyed = e => e.tag === 'wm_on_destroy_called' && e.message.split(',')[1] === pkg + '.MainActivity';
+const prevented = e => e.tag === 'RustStdoutStderr' && /ExitRequested:\s*đã chặn thoát/.test(e.message);
+const requested = e => e.tag === 'RustStdoutStderr' && /ActivityRequested:\s*\S+/.test(e.message);
+
+async function cycle(a, c, key, t, pause) {
+  const home = t.mode === 'home';
+  const mark = markLog(a, 'ASH_QA_DKA');
+  let reopen;
+  try {
+    await a.start();
+    await webView(a,c,key,t,'before',pause);
+    t.pid = appPid(a);
+    const action = markLog(a, 'ASH_QA_DKA_KEY');
+    if (home) a.shell('input','keyevent','3');
+    else a.back();
+    // Chỉ nhận sự kiện xảy ra trước lần am start tiếp theo.
+    for (let i = 0; i < 10; i++) {
+      await pause(500);
+      const log = readLog(a, action);
+      t.destroyed = afterMark(log, action, t.pid, destroyed);
+      t.exitPrevented = afterMark(log, action, t.pid, prevented);
+      if ((home ? t.destroyed : t.exitPrevented) && !a.active()) break;
+    }
+    t.exited = !a.active();
+    reopen = markLog(a, 'ASH_QA_DKA_REOPEN');
+    await a.start();
+    t.reopenedPid = appPid(a);
+    await webView(a,c,key,t,'reopened',pause);
+    // Mount lại LibraryView để library_list_books phải trả sách từ kho QA.
+    await a.tap(/^Tổng quan$/);
+    await a.library();
+    t.ipc = 'library_list_books';
+    await a.tap(/^Tổng quan$/);
+    t.finalPid = appPid(a);
+  } finally {
+    const log = captureLog(a,c,key,t,mark,t.pid,t.reopenedPid);
+    t.pidChanged = !!t.pid && [t.previousPid,t.reopenedPid,t.finalPid].some(p => p && p !== t.pid);
+    t.activityRequested = !!reopen && afterMark(log, reopen, t.pid, requested);
+  }
+  need(t.exited, 'App vẫn ở foreground');
+  if (home) {
+    need(t.destroyed, 'Thiếu wm_on_destroy_called trước mở lại');
+    need(t.activityRequested, 'Thiếu ActivityRequested sau mở lại');
+  } else need(t.exitPrevented, 'Thiếu ExitRequested đã chặn thoát');
+  need(!t.pidChanged, 'PID đã đổi');
+  const { FORTIFY, fatal, died, ANR } = t.logcat;
+  need(!(FORTIFY || fatal || died || ANR), 'Logcat có lỗi tiến trình QA');
+}
+
+export async function runDka(a, c, repeat = 20, pause = delay) {
+  const trials = [];
+  const setting = c.result.setting = {};
+  return withDka(a, setting, async () => {
+    if (!a.active()) await a.start();
+    const start = sample(a);
+    let previousPid = start.pid;
+    for (const [mode, total] of [['home',repeat], ['back',2]]) {
+      for (let round = 1; round <= total; round++) {
+        const key = mode + '-' + round;
+        const trial = { mode, round, previousPid, blank: false };
+        try {
+          await cycle(a,c,key,trial,pause);
+          trial.status = 'PASS';
+        } catch (e) {
+          trial.reason = clean(e);
+          trial.status = e instanceof Missing ? 'PRODUCT_BUG_REPRODUCED' : 'HARNESS_ERROR';
+          if (!(e instanceof Missing)) throw e;
+        } finally {
+          previousPid = trial.finalPid ?? trial.reopenedPid;
+          trials.push(trial);
+          c.result.dka = dkaSummary(trials,repeat,start);
+          c.step(key,trial);
+        }
+      }
+    }
+    let end;
+    try { end = sample(a); }
+    catch (e) {
+      if (!(e instanceof Missing) || !c.result.dka.failedRounds.length) throw e;
+      c.result.sampleError = clean(e);
+    }
+    c.result.dka = dkaSummary(trials,repeat,start,end);
+    return c.result.dka.failedRounds.length > 0;
+  });
+}

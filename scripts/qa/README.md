@@ -22,7 +22,7 @@ Bỏ `-Baseline` để chỉ chạy năm ca. Cờ này bổ sung H-002, H-006, H
 npm test --prefix scripts/qa
 ```
 
-`-Repeat` mặc định 1. Một vòng V9 gồm cả đổi nhanh và chờ 15 s. Một vòng V11 gồm năm ngữ cảnh. H-002 luôn lên lịch 10 lần mỗi loại. Bộ test Node chạy ngoại tuyến, dùng lại ảnh và XML audit nếu có. Đó là phép thử bộ đo, không được tính vào baseline.
+`-Repeat` mặc định 1, hoặc 20 khi chọn DKA. Một vòng V9 gồm cả đổi nhanh và chờ 15 s. Một vòng V11 gồm năm ngữ cảnh. H-002 luôn lên lịch 10 lần mỗi loại. Bộ test Node chạy ngoại tuyến, dùng lại ảnh và XML audit nếu có. Đó là phép thử bộ đo, không được tính vào baseline.
 
 ## APK chỉ dùng trên AVD
 
@@ -33,6 +33,7 @@ Mặc định dùng gói release `app.anesthesiastudyhub.rs` đã cài. Chỉ d�
 $env:Path = "$env:ANDROID_HOME\emulator;$env:Path"
 $dir = 'D:\Dev\ash-local-archives\ui-audit-20261217\qa-apks'
 $qa = @{ Targets = 'avd'; AppId = 'app.anesthesiastudyhub.rs.w4qa'; Seed = $true }
+.\scripts\qa\run-qa.ps1 @qa -Cases DKA -Apk "$dir\ff5e416-w4qa-x86_64.apk" -Repeat 20
 .\scripts\qa\run-qa.ps1 @qa -Cases V9 -Apk "$dir\c3bde5e-w4qa-x86_64.apk" -Repeat 10
 .\scripts\qa\run-qa.ps1 @qa -Cases V9 -Apk "$dir\049a6e2-w4qa-x86_64.apk" -Repeat 20
 .\scripts\qa\run-qa.ps1 @qa -Cases H-002 -Apk "$dir\c3bde5e-w4qa-x86_64.apk"
@@ -81,6 +82,7 @@ Mở `summary.md` để so với `ui-audit-2026-12-17/08_SCREENSHOTS`, `run.json
 
 | Ca | Cách kiểm |
 |---|---|
+| DKA | Chỉ AVD. Mỗi vòng Home phải có `wm_on_destroy_called` của MainActivity trước khi mở lại và `ActivityRequested` sau đó. Thêm hai lượt Back, mỗi lượt cần thoát foreground và có `ExitRequested: đã chặn thoát`. |
 | V2 | Từ sidebar cùng mục, palette sau Tổng quan và BODY, ghi focus, lựa chọn sau phím 1, trạng thái sau Enter và độ trễ hoặc timeout 2 s. |
 | V5 | Tìm theo mã hiển thị trong phiên Gia sư. Đưa QA-Q001 vào `review` qua UI, đối chứng QA-Q007 ở `learning` và Ôn thẻ. Chụp dock sau nộp, sau Tốt (3) và sau Dễ (4). Chỉ mở bản sao SQLite kèm WAL/SHM bằng `readOnly` và `query_only`. Kiểm log hiệu lực, chuỗi ghi đè và lịch thẻ. |
 | V9 | Đối chiếu lề trái Cài đặt với ảnh audit V9-t2 và baseline. Tại x = 18 px trên phoneL, lấy 8 điểm từ 10% đến 80% chiều cao. Cần ≥ 6 điểm khớp RGB tối `#161a20` hoặc Ivory `#fbf9f5` (±4 mỗi kênh). Lượt nhanh chờ 300 ms, chụp lại nếu chưa thấy Ivory, tối đa 3 ảnh. Xem `samples`, `toBackMs` (≤ 1.000 ms cho lượt nhanh), `backExited`, ảnh trước Back, ảnh mở lại và `logcat`. |
@@ -95,7 +97,9 @@ V5 so nhãn `before` của mức vừa bấm với `saved.minutes` (due trừ re
 
 V9 đánh dấu logcat ngay trước khi bấm Sáng và đọc sau khi mở lại, kể cả khi mở lỗi. Bộ đếm lọc theo PID và kiểm thêm `ActivityManager` theo đúng gói và PID. `abort` gồm FORTIFY, tín hiệu fatal, SIGABRT, thông báo tiến trình chết hoặc PID thay đổi. `lostChange` chỉ có giá trị khi đã thấy Ivory trước Back và đọc được theme khi mở lại. Sau đúng một Back, nếu app vẫn giữ `topResumedActivity` thì chưa chứng minh được đã thoát và không suy ra mất theme.
 
-DIAG-EXIT ghi `exit-N-threads.txt` (PID, TID, tên) và `exit-N-debuggerd.txt` trước một Back, chờ 5 giây rồi ghi logcat và `exit-N-exit-info.txt`. Nếu AVD từ chối debuggerd, xem `debuggerdError`. Mỗi lượt DIAG-EXIT, V9 fast và V9 control lưu riêng `*-logcat.txt` dạng threadtime từ mốc đo, gồm main, system, crash, events. Log được lọc serial và đường dẫn người dùng. Giữ cục bộ, quét gitleaks và rà PHI, PII, bản quyền trước khi chia sẻ.
+DKA lưu `global always_finish_activities`, bật và đọc lại giá trị 1. Trong `finally`, harness trả lại giá trị cũ hoặc xóa khóa nếu ban đầu là `null`, rồi đọc lại để xác minh. Xem `setting` trong `DKA-avd.json`. Mỗi lượt cần giữ PID, có nút ứng dụng trong WebView, ảnh có nội dung và không có FORTIFY, fatal, tiến trình chết hay ANR của gói. Mở Thư viện từ Tổng quan phải hiện sách QA synthetic do `library_list_books` trả về. Xem `dka.failedRounds` và `steps` khi có `PRODUCT_BUG_REPRODUCED`. So sánh `dka.threads` và `dka.activities` đầu–cuối khi cùng PID. Số tăng là tín hiệu cần theo dõi, chưa đủ kết luận rò rỉ.
+
+DIAG-EXIT ghi `exit-N-threads.txt` (PID, TID, tên) và `exit-N-debuggerd.txt` trước một Back, chờ 5 giây rồi ghi logcat và `exit-N-exit-info.txt`. Nếu AVD từ chối debuggerd, xem `debuggerdError`. Mỗi lượt DKA, DIAG-EXIT, V9 fast và V9 control lưu riêng `*-logcat.txt` dạng threadtime từ mốc đo, gồm main, system, crash, events. Log được lọc serial và đường dẫn người dùng. Giữ cục bộ, quét gitleaks và rà PHI, PII, bản quyền trước khi chia sẻ.
 
 Khi có crash dump, `-SymDir` trỏ thẳng tới thư mục chứa các tệp `.so` chưa strip cho ABI đang đo. Harness dùng `llvm-readelf` của NDK r28 để đối chiếu Build ID trong frame, chạy ndk-stack khi khớp rồi lưu `*-ndk-stack.txt`. Xem kết quả hoặc lý do bỏ qua tại `steps[].symbols`.
 
@@ -103,6 +107,6 @@ Mỗi vòng V9 gồm `fast` và `control`. Chỉ cần một lượt có `abort`
 
 H-002 tính `signalToBackMs` từ lần đầu harness đọc được cây UI có tín hiệu đến khi lệnh Back trả về, gồm cả chụp ảnh. Ngưỡng ≤ 1.000 ms, mục tiêu ≤ 500 ms. UI có thể đã đổi trong lúc chờ `uiautomator`. Xem thêm `tapToSignalMs` và `tapToBackMs` tính từ lúc bấm Lưu. Sau 3 cây không có tín hiệu, chỉ dừng loại đó và ghi `NOT_TESTED` cùng lý do trong `trials`. Hai loại còn lại tiếp tục. Thiếu tín hiệu, quá ngưỡng, danh sách chưa đủ hoặc Back chưa thoát thì không kết luận mất.
 
-`PASS` và `PRODUCT_BUG_REPRODUCED` đều yêu cầu đủ chứng cứ cho ca, trừ lỗi V9 đã xác nhận hoặc khi phải dừng khẩn do mất bản ghi. Mã thoát 0 khi thu đủ kết quả, 1 khi còn `NOT_TESTED`, 2 khi có `HARNESS_ERROR` hoặc lỗi dọn tiến trình, 3 khi phát hiện mất nội dung đã xác nhận lưu. Vì H-006 và NP05J còn mở, chạy `-Baseline` có thể trả 1 ngay cả khi đủ năm ca chính.
+`PASS` yêu cầu đủ chứng cứ cho ca. DKA và V9 vẫn báo `PRODUCT_BUG_REPRODUCED` khi đã phát hiện lỗi nhưng app chết trước ảnh mở lại. Mã thoát 0 khi thu đủ kết quả, 1 khi còn `NOT_TESTED`, 2 khi có `HARNESS_ERROR` hoặc lỗi dọn tiến trình, 3 khi phát hiện mất nội dung đã xác nhận lưu. Vì H-006 và NP05J còn mở, chạy `-Baseline` có thể trả 1 ngay cả khi đủ năm ca chính.
 
 Chạy `gitleaks dir --no-banner --redact <thư-mục-lượt>` rồi xem thủ công ảnh và JSON để loại PHI, PII, đường dẫn cá nhân và nội dung có bản quyền trước khi chia sẻ. Không commit DB, ảnh hay log. Nếu lỗi ở bước chạy, giữ nguyên thư mục lượt và chạy lại vào lượt mới.

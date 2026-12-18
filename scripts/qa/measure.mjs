@@ -89,21 +89,27 @@ export function settingsTheme(buf) {
   return { theme: votes.ivory >= 6 ? 'ivory' : votes.dark >= 6 ? 'dark' : null, votes };
 }
 
+// threadtime (có hoặc không có epoch), hoặc time của audit v0.3.0.
+export function logEntry(line) {
+  return (line.match(/^\s*(?:\d+\.\d+|\d\d-\d\d\s+[\d:.]+)\s+(?<sender>\d+)\s+\d+\s+\w\s+(?<tag>\S+?)\s*:\s*(?<message>.*)$/)
+    ?? line.match(/^\d\d-\d\d\s+[\d:.]+\s+\w\/(?<tag>\S+?)\s*\(\s*(?<sender>\d+)\):\s*(?<message>.*)$/))?.groups;
+}
+
 export function logSummary(text, name, pid, reopenedPid, marker, markerTag = 'ASH_QA_V9') {
   const app = new Set([pid, reopenedPid].filter(Boolean).map(String));
   const counts = { FORTIFY: 0, fatal: 0, died: 0, ANR: 0 };
   let lines = 0, started = !marker;
   for (const line of text.split(/\r?\n/)) {
-    // threadtime (có hoặc không có epoch), hoặc time của audit v0.3.0.
-    const entry = line.match(/^\s*(?:\d+\.\d+|\d\d-\d\d\s+[\d:.]+)\s+(?<sender>\d+)\s+\d+\s+\w\s+(?<tag>\S+?)\s*:\s*(?<message>.*)$/)
-      ?? line.match(/^\d\d-\d\d\s+[\d:.]+\s+\w\/(?<tag>\S+?)\s*\(\s*(?<sender>\d+)\):\s*(?<message>.*)$/);
+    const entry = logEntry(line);
     if (!entry) continue;
-    const { sender, tag, message } = entry.groups;
+    const { sender, tag, message } = entry;
     if (!started) {
       started = tag === markerTag && message === marker;
       continue;
     }
-    if (tag === 'ActivityManager') {
+    if (tag === 'am_anr' && message.split(',')[2] === name) {
+      counts.ANR++;
+    } else if (tag === 'ActivityManager') {
       // Có thể chết ngay khi mở lại, trước lúc pidof chạy được.
       const launch = message.match(/^Start proc (\d+):([^/\s]+)\//);
       if (launch?.[2] === name) app.add(launch[1]);
@@ -114,11 +120,12 @@ export function logSummary(text, name, pid, reopenedPid, marker, markerTag = 'AS
     } else {
       if (!app.has(sender)) continue;
       if (/\bFORTIFY\b/.test(message)) counts.FORTIFY++;
+      if (/\bANR\b/.test(message)) counts.ANR++;
       if (/Fatal signal|\bSIGABRT\b|FATAL EXCEPTION|Abort message/i.test(message)) counts.fatal++;
     }
     lines++;
   }
-  need(started, 'Thiếu mốc ' + (markerTag === 'ASH_QA_V9' ? 'V9' : 'DIAG-EXIT') + ' trong logcat');
+  need(started, 'Thiếu mốc ' + (markerTag === 'ASH_QA_EXIT' ? 'DIAG-EXIT' : markerTag.replace(/^ASH_QA_/, '')) + ' trong logcat');
   return { package: name, lines, ...counts };
 }
 

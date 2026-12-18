@@ -11,6 +11,7 @@ import { android, init, screen } from './android.mjs';
 import { alert, trialSummary } from './retention.mjs';
 
 const reference = {
+  DKA: 'RM-02 · Home với Don’t keep activities và 2 lượt Back',
   'DIAG-EXIT': 'RM-02 · luồng, stack và lý do thoát sau Back',
   V2: 'A/C lỗi Enter, BODY nộp được · V2-enter-focus.json',
   V5: 'QA-Q001 Tốt 4 tháng → 49 ngày, thẻ 3 ngày khớp · V5-fsrs-labels-run1-QA-Q001.json',
@@ -22,7 +23,7 @@ const reference = {
   'H-002': 'Chưa đo ba loại bản ghi',
   Matrix: '08_SCREENSHOTS/windows và android',
 };
-const platform = { win: ['V2','V5','H-020','H-006','Matrix'], avd: ['V9','V10','V11','H-002','DIAG-EXIT'], device: ['H-002'] };
+const platform = { win: ['V2','V5','H-020','H-006','Matrix'], avd: ['V9','V10','V11','H-002','DIAG-EXIT','DKA'], device: ['H-002'] };
 const [cases, targets, repeatText, output = artifacts, ...flags] = process.argv.slice(2);
 const repeat = Number(repeatText);
 need(Number.isInteger(repeat) && repeat > 0 && repeat <= 100, 'Sai Repeat');
@@ -82,6 +83,13 @@ const flush = () => {
     if (r.trials) r.byKind = trialSummary(r.trials);
     save(path.join(dir,r.key + '.json'),r);
     lines.push(`| [${r.key}](${r.key}.json) | ${reference[r.id]} | ${r.status} ${r.reason || ''} · ${r.images.length} ảnh |`);
+    if (r.dka) {
+      const { homePassed, backPassed, failedRounds, pidChanged, FORTIFY, blank, threads, activities } = r.dka;
+      lines.push(`| ↳ DKA | Home ${homePassed}/${repeat} · Back ${backPassed}/2 | Đổi PID ${pidChanged} · FORTIFY ${FORTIFY} · trắng ${blank} · lỗi ${failedRounds.join(', ') || '—'} |`);
+      const trend = m => m.end === null ? `${m.start} → chưa đo`
+        : `${m.start} → ${m.end} (${m.samePid ? (m.delta > 0 ? '+' : '') + m.delta : 'khác PID'})`;
+      lines.push(`| ↳ Đầu → cuối | Luồng ${trend(threads)} | Activity ${trend(activities)} |`);
+    }
     if (r.v9) {
       const { repeat, abort, lostChange, notTested, byMode } = r.v9;
       lines.push(`| ↳ V9 · ${repeat} vòng | — | ${abort} vòng abort · ${lostChange} vòng mất theme · ${notTested} vòng chưa kết luận |`);
@@ -108,7 +116,7 @@ const flush = () => {
   fs.writeFileSync(path.join(dir,'summary.md'), lines.join('\n') + '\n');
   save(path.join(dir,'run.json'),run);
 };
-const minimum = { V2: 6, V5: 9, V9: repeat*6, V10: 1, V11: repeat*10, Matrix: 36, 'H-020': 2, 'H-002': 120, 'DIAG-EXIT': 0 };
+const minimum = { DKA: repeat+2, V2: 6, V5: 9, V9: repeat*6, V10: 1, V11: repeat*10, Matrix: 36, 'H-020': 2, 'H-002': 120, 'DIAG-EXIT': 0 };
 async function execute(r, fn) {
   const c = record(dir, r, flush);
   try {
@@ -116,7 +124,8 @@ async function execute(r, fn) {
     need(typeof bug === 'boolean' && r.steps.length, 'Thiếu kết quả');
     // Một abort đã xác nhận vẫn là bằng chứng khi app chết trước ảnh mở lại.
     const confirmedV9 = r.id === 'V9' && bug && r.v9.rounds.some(t => t.status === 'PRODUCT_BUG_REPRODUCED');
-    need(r.p0 || (r.env.theme && r.env.build && (confirmedV9 || r.images.length >= minimum[r.id]) &&
+    const failedDka = r.id === 'DKA' && bug && r.dka.failedRounds.length > 0;
+    need(r.p0 || (r.env.theme && r.env.build && (confirmedV9 || failedDka || r.images.length >= minimum[r.id]) &&
       r.images.every(file => fs.statSync(path.join(dir,file)).size > 0)), 'Thiếu metadata hoặc ảnh');
     r.status = bug ? 'PRODUCT_BUG_REPRODUCED' : 'PASS';
     delete r.reason;

@@ -64,18 +64,23 @@ export function markLog(a, tag = 'ASH_QA_V9') {
   return { since, marker, tag };
 }
 
-export function captureLog(a, c, key, trial, { since, marker, tag }, pid, reopenedPid) {
+export function readLog(a, { since, marker }) {
   // Cần cả system_server và crash_dump, không lọc --pid ở nguồn.
   const all = a.adb(['logcat','-b','main','-b','system','-b','crash','-b','events',
     '-d','-v','threadtime','-T',since], true).toString();
   const pos = all.indexOf(marker);
-  const log = pos < 0 ? all : all.slice(all.lastIndexOf('\n',pos) + 1);
+  return pos < 0 ? all : all.slice(all.lastIndexOf('\n',pos) + 1);
+}
+
+export function captureLog(a, c, key, trial, mark, pid, reopenedPid) {
+  const log = readLog(a, mark);
   const raw = redactLog(log);
   trial.rawLog = c.log(key + '-logcat', raw);
   const { output, ...meta } = symbols(raw, a.symDir);
   if (output) meta.file = c.log(key + '-ndk-stack', output);
   trial.symbols = meta;
-  trial.logcat = logSummary(log, a.name, pid, reopenedPid, marker, tag);
+  trial.logcat = logSummary(log, a.name, pid, reopenedPid, mark.marker, mark.tag);
+  return log;
 }
 
 export async function diagExit(a, c, repeat, pause = delay) {

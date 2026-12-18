@@ -10,6 +10,7 @@ import { PassThrough } from 'node:stream';
 import { matrix, old, newRun, clean, Missing, qa, command, save, sha256, seedHash, seed, record } from './common.mjs';
 import { restoreSeed } from './android-seed.mjs';
 import { diagExit, symbols, redactLog } from './android-exit.mjs';
+import { runDka, withDka } from './android-dka.mjs';
 import { builds, pdfiumHash, qaOverlay, readQaBuild } from './qa-exe.mjs';
 import { device, pkg, qaPkg, avdOptions, allowDevice, adbFailure, app, diagnostic, startActivity, waitForBoot, readApk, avdApp } from './android-host.mjs';
 import { dumpUi, captureTheme, runV9 } from './android.mjs';
@@ -362,6 +363,16 @@ test('AVD · đợi lại sau offline, chỉ sẵn sàng khi boot_completed là 
   await waitForBoot(adb, () => {}, async () => {});
   assert.deepEqual(calls, ['wait-for-device','wait-for-device','shell getprop sys.boot_completed','shell getprop sys.boot_completed']);
 });
+
+test('PowerShell · DKA mặc định 20, tôn trọng -Repeat và giữ mặc định V9',
+  { skip: process.platform !== 'win32' }, () => {
+    for (const [options, expected] of [['DKA','20'],['DKA -Repeat 1','1'],['V9','1']]) {
+      const result = command('powershell.exe', ['-NoProfile','-NonInteractive','-Command',
+        'function node { $global:LASTEXITCODE = 0; $args | ConvertTo-Json -Compress }; ' +
+        '& .\\run-qa.ps1 -Targets avd -Cases ' + options], { cwd: import.meta.dirname });
+      assert.deepEqual(JSON.parse(result).slice(1,4), [options.split(' ')[0],'avd',expected]);
+    }
+  });
 
 test('PowerShell · -Apk giữ đường dẫn có khoảng trắng và Repeat 20',
   { skip: process.platform !== 'win32' }, () => {
@@ -781,6 +792,150 @@ function themeFrame(color) {
   for (let i = 0; i < png.data.length; i += 4) png.data.writeUInt32BE(color, i);
   return PNG.sync.write(png);
 }
+
+test('DKA · khôi phục đúng giá trị hoặc xóa khóa vắng, kể cả khi bật hoặc đo lỗi', async () => {
+  for (const original of ['null','0','1']) {
+    for (const fail of ['put','run',null]) {
+      let value = original;
+      const writes = [], setting = {};
+      const a = { shell(cmd, op, scope, key, next) {
+        assert.deepEqual([cmd,scope,key], ['settings','global','always_finish_activities']);
+        if (op === 'get') return value;
+        writes.push([op,next]);
+        value = op === 'delete' ? 'null' : next;
+        if (writes.length === 1 && fail === 'put') throw new Error('put');
+      } };
+      const result = withDka(a, setting, async () => {
+        assert.equal(value,'1');
+        if (fail) throw new Error('run');
+        return 42;
+      });
+      if (fail) await assert.rejects(result, new RegExp(fail));
+      else assert.equal(await result,42);
+      assert.deepEqual(writes,[['put','1'], original === 'null' ? ['delete',undefined] : ['put',original]]);
+      assert.deepEqual(setting,{ original, after: original, restored: true });
+    }
+  }
+  await assert.rejects(withDka({ usb: true },{},() => {}), /AVD/);
+  let value = '0';
+  const broken = { shell(cmd, op) { if (op === 'put') value = '1'; return value; } };
+  await assert.rejects(withDka(broken,{},() => {}), /Khôi phục/);
+});
+
+function fakeDka(plan = {}) {
+  const result = { steps: [], logs: {}, images: [] };
+  const c = { result, step(name,t) { result.steps.push({name,...t}); },
+    log(key,raw) { result.logs[key] = raw; return key; },
+    shot(key) { result.images.push(key); return key; } };
+  let setting = 'null', active = true, pid = '442', sample = 0, index = 0, reopen = false, item;
+  const log = ['100.000 442 442 F libc: FORTIFY cũ'];
+  const emit = (text, sender = pid) => log.push('100.001 ' + sender + ' 443 I ' + text);
+  const frame = new PNG({ width: 60, height: 100 });
+  frame.data.fill(255,frame.data.length / 2);
+  const good = PNG.sync.write(frame), white = themeFrame(0xffffffff);
+  const a = {
+    name: qaPkg, active: () => active,
+    shell(cmd,...args) {
+      if (cmd === 'settings') {
+        if (args[0] === 'put') setting = args.at(-1);
+        if (args[0] === 'delete') setting = 'null';
+        return setting;
+      }
+      assert.equal(setting,'1');
+      if (cmd === 'date') return '100';
+      if (cmd === 'pidof') return pid;
+      if (cmd === 'ps') {
+        assert.deepEqual(args,['-T','-p',pid,'-o','PID,TID']);
+        return 'PID TID\n' + (pid + ' 442\n').repeat(++sample);
+      }
+      if (cmd === 'dumpsys') {
+        assert.deepEqual(args,['meminfo',qaPkg]);
+        return 'Views: 14  Activities: ' + sample + '   Assets: 3';
+      }
+      if (cmd === 'log') {
+        if (args[1] === 'ASH_QA_DKA') { item = plan[++index] ?? {}; reopen = false; }
+        if (args[1] === 'ASH_QA_DKA_REOPEN') reopen = true;
+        emit(args[1] + ': ' + args[2],'100');
+        return;
+      }
+      assert.deepEqual([cmd,...args],['input','keyevent','3']);
+      active = false;
+      emit('wm_on_destroy_called: [123,' + pkg + '.MainActivity,performDestroy,1]',item.noDestroy ? '99' : pid);
+    },
+    back() {
+      active = false;
+      emit('RustStdoutStderr: ExitRequested: đã chặn thoát tiến trình',item.noExit ? '99' : pid);
+    },
+    start() {
+      active = true;
+      if (reopen && item.crash) {
+        emit('libc: FORTIFY: mutex emulator-5560');
+        emit('libc: Fatal signal 6');
+        emit('ActivityManager: Process ' + qaPkg + ' (pid ' + pid + ') has died','600');
+        if (item.failOpen) {
+          active = false;
+          throw new Missing('Mở lại lỗi');
+        }
+        pid = '541';
+      }
+      emit('RustStdoutStderr: ActivityRequested: 8',reopen && item.noRequest ? '99' : pid);
+      emit('ActivityManager: ANR in ' + pkg,'600');
+      if (reopen && item.anr) emit('ActivityManager: ANR in ' + qaPkg,'600');
+    },
+    adb(args) { assert.equal(args[0],'logcat'); return log.join('\n'); },
+    dump() {
+      if (reopen && item.empty) throw new Missing('WebView chưa có nội dung');
+      return [{ visible:true, cls:'WebView' }, { visible:true, cls:'Button', label:'Thư viện' }];
+    },
+    png: () => reopen && item.blank ? white : good,
+    tap() {}, library() {
+      if (item.adbError) throw new Error('adb offline');
+      if (item.noIpc) throw new Missing('Thiếu sách');
+    },
+  };
+  return { result, run: repeat => runDka(a,c,repeat,() => {}) };
+}
+
+test('DKA · đủ Home và hai Back, chỉ tính PID và log sau mốc, tổng hợp tăng đầu–cuối', async () => {
+  const { result, run } = fakeDka();
+  assert.equal(await run(2),false);
+  assert.deepEqual(result.steps.map(t => t.name),['home-1','home-2','back-1','back-2']);
+  assert.ok(result.steps.every(t => t.exited && t.ipc === 'library_list_books' && t.reopened.image));
+  assert.equal(result.images.length,4);
+  assert.equal(Object.keys(result.logs).length,4);
+  const trend = { start:1, end:2, delta:1, increased:true, samePid:true };
+  assert.deepEqual(result.dka,{ repeat:2, homePassed:2, backPassed:2, failedRounds:[],
+    pidChanged:0, blank:0, FORTIFY:0, fatal:0, died:0, ANR:0, threads:trend, activities:trend });
+  assert.equal(result.setting.restored,true);
+});
+
+test('DKA · sai PID, mốc cũ, thiếu IPC, ảnh trắng, crash và Back thiếu log đều làm hỏng vòng', async () => {
+  const { result, run } = fakeDka({1:{noDestroy:true}, 2:{noRequest:true}, 3:{noIpc:true},
+    4:{blank:true}, 5:{crash:true}, 6:{anr:true}, 8:{noExit:true}});
+  assert.equal(await run(7),true);
+  assert.deepEqual(result.dka.failedRounds,['home-1','home-2','home-3','home-4','home-5','home-6','back-1']);
+  for (const key of ['pidChanged','blank','FORTIFY','fatal','died','ANR','homePassed','backPassed']) {
+    assert.equal(result.dka[key],1,key);
+  }
+  assert.equal(result.dka.activities.samePid,false);
+  assert.equal(result.steps[3].reopened.rendered,false);
+  assert.doesNotMatch(result.logs['home-5-logcat'], /cũ|5560/);
+  assert.equal(result.setting.restored,true);
+});
+
+test('DKA · giữ log khi mở lại lỗi, chụp UI rỗng và khôi phục sau lỗi transport', async () => {
+  const { result, run } = fakeDka({1:{crash:true,failOpen:true}, 2:{empty:true}});
+  assert.equal(await run(2),true);
+  assert.deepEqual(result.dka.failedRounds,['home-1','home-2']);
+  assert.equal(result.dka.blank,1);
+  assert.equal(result.dka.died,1);
+  assert.match(result.logs['home-1-logcat'],/FORTIFY/);
+  assert.deepEqual(result.images,['home-2-reopened','back-1-reopened','back-2-reopened']);
+  const broken = fakeDka({1:{adbError:true}});
+  await assert.rejects(broken.run(1),/adb offline/);
+  assert.equal(broken.result.steps[0].status,'HARNESS_ERROR');
+  assert.equal(broken.result.setting.restored,true);
+});
 
 function fakeV9(plan) {
   const dark = themeFrame(0x161a20ff), light = themeFrame(0xfbf9f5ff);

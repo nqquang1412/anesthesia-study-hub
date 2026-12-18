@@ -1,6 +1,6 @@
 [CmdletBinding()]
 param(
-    [ValidateSet('V2','V5','V9','V10','V11','H-002','H-006','H-020','Matrix','DIAG-EXIT')]
+    [ValidateSet('V2','V5','V9','V10','V11','H-002','H-006','H-020','Matrix','DIAG-EXIT','DKA')]
     [string[]]$Cases = @('V2','V5','V9','V10','V11'),
     [ValidateSet('win','avd','device')][string[]]$Targets = @('win','avd'),
     [ValidateRange(1,100)][int]$Repeat = 1,
@@ -15,6 +15,7 @@ param(
     [Alias('device-confirmed','-device-confirmed')][switch]$DeviceConfirmed
 )
 $ErrorActionPreference = 'Stop'
+if ($Cases -contains 'DKA' -and !$PSBoundParameters.ContainsKey('Repeat')) { $Repeat = 20 }
 $arguments = @("$PSScriptRoot\run.mjs", ($Cases -join ','), ($Targets -join ','), "$Repeat", $OutDir)
 if ($Baseline) { $arguments += '--baseline' }
 if ($CdpViaPolicy) { $arguments += '--cdp-via-policy' }

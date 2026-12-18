@@ -4,6 +4,7 @@ import { diagnostic, startActivity } from './android-host.mjs';
 import { find, bounds, measure, parse, classifyTheme, settingsTheme, v9Summary } from './measure.mjs';
 import { appPid, captureLog, diagExit, markLog } from './android-exit.mjs';
 import { retention } from './retention.mjs';
+import { runDka } from './android-dka.mjs';
 
 // uiautomator có thể trả 0 dù WebView chưa idle. Chỉ đọc tệp của lần dump đã xác nhận.
 export async function dumpUi(adb, name, pause = delay) {
@@ -298,6 +299,7 @@ export async function android(a, c, repeat) {
   const { id } = c.result;
   c.step('Đúng đích, version và sách QA synthetic');
   if (id === 'H-002') return retention(a, c);
+  if (id === 'DKA') return runDka(a, c, repeat);
   if (id === 'DIAG-EXIT') return diagExit(a, c, repeat);
   if (id === 'V9') return runV9(a, c, repeat);
   const failures = [];
