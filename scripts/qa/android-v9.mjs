@@ -5,12 +5,22 @@ import { installHelper } from './ax-hold.mjs';
 import { alert, retentionForm, verifyRetention } from './retention.mjs';
 import { bounds, classifyTheme, find, settingsTheme, v9Summary } from './measure.mjs';
 
+// SettingsView chỉ hiện dòng này khi isLightTheme. WebView không luôn xuất aria-pressed.
+export const ivoryHint = 'Lựa chọn này có hiệu lực khi chuyển sang giao diện tối.';
+
+export function v9Target(flags) {
+  const args = flags.filter(f => f.startsWith('--valid-target'));
+  if (!args.length) return;
+  need(args.length === 1 && /^--valid-target=(?:[1-9]\d?|100)$/.test(args[0]), 'Sai ValidTarget (1–100)');
+  return Number(args[0].split('=')[1]);
+}
+
 export function v9Operations(flags, repeat) {
   const args = flags.filter(f => f.startsWith('--v9-ops='));
   const ops = (args[0]?.slice('--v9-ops='.length) ?? 'theme').toLowerCase().split(',');
   need(args.length <= 1 && ops.length === new Set(ops).size &&
     ops.every(op => ['theme','highlight','fsrs'].includes(op)), 'Sai hoặc trùng V9Ops');
-  need(repeat >= ops.length, 'Repeat phải đủ một vòng cho mỗi thao tác V9Ops');
+  need(repeat >= ops.length, 'Repeat hoặc ValidTarget phải đủ một vòng cho mỗi thao tác V9Ops');
   return ops;
 }
 
@@ -21,31 +31,26 @@ function timing(ms) {
 
 // Giữ ns gốc dạng chuỗi. Trừ trước khi chuyển sang Number để không mất độ chính xác.
 export function parseFast(output) {
-  const rows = output.split(/\r?\n/).filter(s => s.startsWith('ASH_V9 '));
-  need(rows.length === 1 && /^ASH_V9 (?:\d+ ){6}(?:-1|\d+)$/.test(rows[0]), 'Thiếu hoặc sai mốc V9');
-  const [, tap, capture, captured, observed, back, done, hits] = rows[0].split(' ');
-  const [t, a, b, o, k, d] = [tap,capture,captured,observed,back,done].map(BigInt);
-  const timeout = a === 0n && b === 0n && o === 0n && hits === '-1';
-  need(t < k && k <= d && (timeout || (t < a && a < b && b <= o && o < k)),
-    'Ảnh hoặc tín hiệu V9 không nằm trước Back');
+  const rows = output.split(/\r?\n/).filter(s => s.startsWith('ASH_V9_AX '));
+  need(rows.length === 1 && /^ASH_V9_AX (?:\d+ ){5}(?:-1|\d+) \d+$/.test(rows[0]), 'Thiếu hoặc sai mốc V9');
+  const [, tap, probe, observed, back, done, hits, attempt] = rows[0].split(' ');
+  const [t, p, o, k, d] = [tap,probe,observed,back,done].map(BigInt);
+  const timeout = p === 0n && o === 0n && hits === '-1' && attempt === '0';
+  need(t < k && k <= d && (timeout || (t < p && p < o && o < k && o - t <= 440000000n &&
+    Number(hits) >= 0 && Number(attempt) > 0)), 'Tín hiệu AX V9 không nằm trước Back trong 440 ms');
   const ms = n => Number(n - t) / 1e6;
-  return { elapsedRealtimeNs: { tap, capture, captured, observed, back, done },
-    captureStartMs: timeout ? null : ms(a), capturedMs: timeout ? null : ms(b),
+  return { elapsedRealtimeNs: { tap, probe, observed, back, done },
+    probeStartMs: timeout ? null : ms(p), attempt: Number(attempt),
     observedMs: timeout ? null : ms(o), lastActionToBackMs: ms(k),
     backDoneMs: ms(d), hits: Number(hits) };
 }
 
-function fastBack(a, helper, trial, { save, label }) {
+function fastBack(a, helper, trial, { save, label }, expected) {
   const [l,t,r,b] = save;
   const x = Math.floor((l+r)/2), y = Math.floor((t+b)/2);
   need(x >= 0 && x < a.info.width && y >= 0 && y < a.info.height, 'Sai tọa độ V9');
-  const file = helper.remote + '/frame.png';
-  try {
-    const output = helper.run(a.name, x, y, file, trial.op, Buffer.from(label ?? 'theme').toString('base64url'));
-    Object.assign(trial, parseFast(output));
-    if (trial.capturedMs === null) return null;
-    return a.adb(['exec-out','cat',file], true);
-  } finally { a.shell('rm','-f',file); }
+  const output = helper.run(a.name, x, y, trial.op, Buffer.from(label).toString('base64url'), expected);
+  return parseFast(output);
 }
 
 export function captureTheme(a, start, now = () => performance.now()) {
@@ -91,12 +96,14 @@ async function prepare(a, trial, pause) {
       await a.tap(/^Tối$/);
       await pause(15000);
     }
-    const save = bounds(await a.dump(), /^Sáng$/);
+    const nodes = await a.dump();
+    const save = bounds(nodes, /^Sáng$/);
+    need(!nodes.some(n => n.visible && n.label === ivoryHint), 'Đã có tín hiệu Sáng trước khi chạm');
     const before = a.png();
     trial.original = settingsTheme(before).theme;
     need(trial.original === 'dark', 'Thiếu nền tối ban đầu');
     trial.chosen = 'ivory';
-    return { save, before };
+    return { save, before, label: ivoryHint };
   }
   const id = 'qav' + randomBytes(5).toString('hex');
   if (trial.op === 'highlight') {
@@ -105,7 +112,7 @@ async function prepare(a, trial, pause) {
     return { save, label, before: a.png() };
   }
   let nodes = await review(a);
-  // Seed audit chỉ có bốn thẻ đến hạn. Khi hết, tạo đúng một thẻ Basic qua UI.
+  // Khi hết thẻ đến hạn, tạo đúng một thẻ Basic qua UI.
   if (fsrsDue(nodes) === 0) {
     trial.addedCard = id;
     const { save } = await retentionForm(a, 'card', id, nodes);
@@ -129,6 +136,7 @@ async function prepare(a, trial, pause) {
   need(good?.clickable, 'Thiếu nút Tốt của thẻ FSRS');
   trial.rating = good.label;
   const label = count === 1 ? 'Đã ôn xong các thẻ đến hạn' : 'Còn ' + (count-1) + ' thẻ';
+  need(!ratings.some(n => n.visible && n.label === label), 'Đã có tín hiệu FSRS trước khi chấm');
   return { save: good.b, label, before: a.png() };
 }
 
@@ -168,20 +176,16 @@ async function measureBack(a, c, key, trial, pause, fast) {
   const pid = appPid(a), mark = markLog(a);
   let reopenedPid;
   try {
-    let frame;
     if (trial.mode === 'fast') {
-      frame = fast(trial, action);
-      if (!frame) {
-        trial.reason = 'Không thu đủ ảnh và tín hiệu trước Back trong 440 ms';
-        trial.signal = { confirmed: false };
-      } else if (trial.op === 'theme') {
-        const sample = settingsTheme(frame);
-        trial.samples = [{ ...sample, ms: trial.capturedMs }];
-        trial.appliedTheme = sample.theme;
-      } else {
-        const expected = trial.op === 'highlight' ? trial.pinsBefore + 1 : 1;
-        trial.signal = { expected, hits: trial.hits, confirmed: trial.hits === expected, ms: trial.observedMs };
-      }
+      const expected = trial.op === 'highlight' ? trial.pinsBefore + 1 : 1;
+      Object.assign(trial, fast(trial, action, expected));
+      const { hits, observedMs: ms, attempt } = trial;
+      const confirmed = ms != null && hits === expected;
+      const source = trial.op === 'highlight' ? 'Mở highlight · cùng đoạn trích' : action.label;
+      trial.signal = { source, expected, hits, confirmed, ms, attempt };
+      if (!confirmed) trial.reason = ms == null ? 'Không đọc được tín hiệu AX trước Back trong 440 ms'
+        : `Thiếu tín hiệu lưu ${trial.op} trước Back (${hits}/${expected} node)`;
+      if (trial.op === 'theme' && confirmed) trial.appliedTheme = trial.chosen;
     } else {
       const start = performance.now();
       a.tapXY(action.save);
@@ -190,11 +194,10 @@ async function measureBack(a, c, key, trial, pause, fast) {
       trial.lastActionToBackMs = performance.now() - start;
       a.back();
       trial.backDoneMs = performance.now() - start;
-      frame = sample.frame;
+      c.shot(key + '-applied', sample.frame);
       trial.samples = sample.samples;
       trial.appliedTheme = sample.appliedTheme;
     }
-    if (frame) c.shot(key + '-applied', frame);
     await pause(2400);
     trial.backExited = !a.active();
     need(trial.backExited, 'Sau một Back app vẫn ở foreground, có thể chỉ đóng overlay');
@@ -216,28 +219,39 @@ async function measureBack(a, c, key, trial, pause, fast) {
       await pause(15000);
     }
   } else {
-    need(trial.signal.confirmed, 'Thiếu tín hiệu lưu ' + trial.op + ' trước Back');
     need(trial.lostChange !== null, 'Thiếu bằng chứng mở lại ' + trial.op);
   }
 }
 
-export async function runV9(a, c, repeat, ops = ['theme'], pause = delay, fast) {
+// Mỗi lượt đạt cần đúng cặp ảnh của nó. Ảnh của lượt chạy bù không thay thế được.
+export function v9ImagesComplete({ key, images, steps }) {
+  const files = new Set(images);
+  const passed = steps.filter(t => t.mode && t.status === 'PASS');
+  return passed.length > 0 && passed.every(t => {
+    const stages = t.mode === 'control' ? ['before','applied','reopened'] : ['before','reopened'];
+    return stages.every(stage => files.has(`${key}/${t.name}-${stage}.png`));
+  });
+}
+
+export async function runV9(a, c, repeat, ops = ['theme'], { validTarget, pause = delay, fast } = {}) {
   const trials = [];
+  const plan = Array.from({ length: validTarget ?? repeat }, (_, i) => ops[i % ops.length]);
   let helper;
   if (!fast) {
-    fast = (trial, action) => fastBack(a, helper ??= installHelper(a, 'V9Back'), trial, action);
+    fast = (trial, action, expected) => fastBack(a, helper ??= installHelper(a, 'V9Back'), trial, action, expected);
   }
   try {
-    for (let round = 1; round <= repeat; round++) {
-      const op = ops[(round-1) % ops.length];
+    for (let round = 1; round <= plan.length; round++) {
+      const op = plan[round-1];
       for (const mode of op === 'theme' ? ['fast','control'] : ['fast']) {
         const key = (op === 'theme' ? '' : op + '-') + mode + '-' + round;
-        const trial = { round, op, mode, wait: mode === 'fast' ? 300 : 15000,
+        const trial = { round, op, mode, wait: mode === 'fast' ? 0 : 15000,
           abort: null, lostChange: null, backExited: null };
         try {
           await measureBack(a, c, key, trial, pause, fast);
         } catch (e) {
-          trial.reason = clean(e);
+          const reason = clean(e);
+          trial.reason = trial.reason && trial.reason !== reason ? trial.reason + ' · ' + reason : reason;
           if (!(e instanceof Missing)) throw e;
         } finally {
           trial.toBackMs = trial.lastActionToBackMs;
@@ -248,7 +262,8 @@ export async function runV9(a, c, repeat, ops = ['theme'], pause = delay, fast) 
           trial.status = trial.abort || trial.lostChange || trial.logcat?.ANR ? 'PRODUCT_BUG_REPRODUCED'
             : trial.reason || trial.abort !== false || trial.lostChange !== false ? 'NOT_TESTED' : 'PASS';
           trials.push(trial);
-          c.result.v9 = v9Summary(trials, repeat, ops);
+          c.result.v9 = v9Summary(trials, validTarget ? round : repeat, ops);
+          if (validTarget) Object.assign(c.result.v9, { validTarget, maxRounds: 2*validTarget });
           if (op === 'highlight' && trial.lostChange) c.result.p0 = true;
           c.step(key, trial);
         }
@@ -257,9 +272,16 @@ export async function runV9(a, c, repeat, ops = ['theme'], pause = delay, fast) 
           return true;
         }
       }
+      // Chạy bù đúng thao tác thiếu, sau lượt đã lên lịch. Giữ nguyên mọi kết quả cũ.
+      if (validTarget && !c.result.v9.rounds.at(-1).valid && plan.length < 2*validTarget) plan.push(op);
     }
   } finally { helper?.close(); }
   if (trials.some(t => t.status === 'PRODUCT_BUG_REPRODUCED')) return true;
+  if (validTarget) {
+    const { validRounds } = c.result.v9;
+    need(validRounds === validTarget, `Chỉ có ${validRounds}/${validTarget} vòng hợp lệ sau ${plan.length} vòng`);
+    return false;
+  }
   const missing = trials.find(t => t.status !== 'PASS');
   need(!missing, missing?.reason ?? 'Thiếu bằng chứng V9');
   return false;

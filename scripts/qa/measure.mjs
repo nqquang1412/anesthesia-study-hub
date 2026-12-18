@@ -133,8 +133,9 @@ export function logSummary(text, name, pid, reopenedPid, marker, markerTag = 'AS
 export function v9Summary(trials, repeat, ops = ['theme']) {
   const groups = Object.groupBy(trials, t => t.round);
   const rounds = Array.from({ length: repeat }, (_, i) => {
-    const op = ops[i % ops.length], rows = groups[i + 1] ?? [];
+    const rows = groups[i + 1] ?? [];
     const fast = rows.find(t => t.mode === 'fast');
+    const op = fast?.op ?? ops[i % ops.length];
     const complete = !!fast && (op !== 'theme' || rows.some(t => t.mode === 'control'));
     const either = key => rows.some(t => t[key]) ? true
       : complete && rows.every(t => t[key] === false) ? false : null;

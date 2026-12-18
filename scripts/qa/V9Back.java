@@ -1,27 +1,27 @@
 import android.app.UiAutomation;
-import android.graphics.Bitmap;
 import android.os.SystemClock;
 import android.util.Base64;
 import android.view.InputDevice;
 import android.view.KeyEvent;
 import android.view.MotionEvent;
 import android.view.accessibility.AccessibilityNodeInfo;
-import java.io.FileOutputStream;
 import java.nio.charset.StandardCharsets;
 
-// Cùng đồng hồ đơn điệu trên AVD cho cả hai lần gửi và ảnh nằm giữa.
+// Cùng đồng hồ đơn điệu trên AVD cho chạm, đọc AX và gửi Back.
 public final class V9Back implements Runnable {
     private final UiAutomation ui;
     private final String pkg, op, label;
-    private Bitmap frame;
-    private long capture, captured, observed;
-    private int hits = -1;
+    private final int expected;
+    private long deadline;
+    // Chỉ công bố mẫu đã đọc xong. Luồng gửi Back không chờ một lần đọc AX bị treo.
+    private volatile long[] last = {0, 0, -1, 0};
 
-    private V9Back(UiAutomation ui, String pkg, String op, String label) {
+    private V9Back(UiAutomation ui, String pkg, String op, String label, int expected) {
         this.ui = ui;
         this.pkg = pkg;
         this.op = op;
         this.label = label;
+        this.expected = expected;
     }
 
     private static long now() { return SystemClock.elapsedRealtimeNanos(); }
@@ -55,65 +55,65 @@ public final class V9Back implements Runnable {
     }
 
     // Chỉ trả về số nút khớp, không xuất văn bản hay cây UI.
-    private static int count(AccessibilityNodeInfo n, String label, boolean button) {
-        if (n == null) return 0;
+    private int count(AccessibilityNodeInfo n, String target, String cls) {
+        if (n == null || !pkg.equals(String.valueOf(n.getPackageName()))) return 0;
         CharSequence text = n.getText();
         String value = String.valueOf(text == null || text.length() == 0 ? n.getContentDescription() : text).trim();
-        int hits = n.isVisibleToUser() && label.equals(value)
-                && (!button || "android.widget.Button".equals(String.valueOf(n.getClassName()))) ? 1 : 0;
-        for (int i = 0; i < n.getChildCount(); i++) hits += count(n.getChild(i), label, button);
+        int hits = n.isVisibleToUser() && target.equals(value)
+                && cls.equals(String.valueOf(n.getClassName())) ? 1 : 0;
+        for (int i = 0; i < n.getChildCount(); i++) hits += count(n.getChild(i), target, cls);
         return hits;
     }
 
     public void run() {
-        try {
-            capture = now();
-            frame = ui.takeScreenshot();
-            captured = now();
-            if (!op.equals("theme")) hits = count(root(false), label, op.equals("highlight"));
-            observed = now();
-        } catch (RuntimeException unavailable) {
-            // Không dùng mẫu dở dang, vẫn gửi Back và ghi thời gian thực.
-            observed = 0;
+        boolean done = op.equals("fsrs") && label.equals("Đã ôn xong các thẻ đến hạn");
+        String cls = op.equals("highlight") ? "android.widget.Button"
+                : op.equals("fsrs") && !done ? "android.view.View" : "android.widget.TextView";
+        for (int attempt = 1; now() < deadline; attempt++) {
+            long probe = now();
+            try {
+                AccessibilityNodeInfo tree = root(false);
+                int hits = count(tree, label, cls);
+                if (done && hits == expected && count(tree, "Ôn tập (0)", "android.widget.ToggleButton") != 1) hits = 0;
+                long observed = now();
+                if (observed > deadline) return;
+                last = new long[]{probe, observed, hits, attempt};
+                if (hits == expected) return;
+            } catch (RuntimeException unavailable) {
+                // WebView có thể vừa thay cây. Không dùng mẫu dở dang.
+            }
+            SystemClock.sleep(12);
         }
     }
 
     public static void main(String[] args) throws Exception {
-        String pkg = args[0], path = args[3];
+        String pkg = args[0];
         int x = Integer.parseInt(args[1]), y = Integer.parseInt(args[2]);
-        String label = new String(Base64.decode(args[5], Base64.URL_SAFE), StandardCharsets.UTF_8);
+        String label = new String(Base64.decode(args[4], Base64.URL_SAFE), StandardCharsets.UTF_8);
         Class<?> type = Class.forName("com.android.uiautomator.core.UiAutomationShellWrapper");
         Object wrapper = type.getConstructor().newInstance();
         type.getMethod("connect").invoke(wrapper);
         try {
             type.getMethod("setCompressedLayoutHierarchy", boolean.class).invoke(wrapper, false);
             UiAutomation ui = (UiAutomation) type.getMethod("getUiAutomation").invoke(wrapper);
-            V9Back sample = new V9Back(ui, pkg, args[4], label);
-            Thread worker = new Thread(sample, "ash-v9-frame");
+            V9Back sample = new V9Back(ui, pkg, args[3], label, Integer.parseInt(args[5]));
+            Thread worker = new Thread(sample, "ash-v9-ax");
             worker.setDaemon(true);
             sample.root(true);
             long down = SystemClock.uptimeMillis(), start = now();
             touch(ui, down, MotionEvent.ACTION_DOWN, x, y);
             touch(ui, down, MotionEvent.ACTION_UP, x, y);
-            SystemClock.sleep(Math.max(0, 300 - (now() - start) / 1000000));
+            sample.deadline = start + 440000000L;
             worker.start();
-            long budget = 440 - (now() - start) / 1000000;
+            long budget = (sample.deadline - now()) / 1000000;
             if (budget > 0) worker.join(budget);
-            // isAlive() == false bảo đảm đã thấy toàn bộ kết quả trước khi gửi phím.
-            boolean ready = !worker.isAlive() && sample.observed > 0 && sample.frame != null;
+            long[] signal = sample.last;
             long key = SystemClock.uptimeMillis(), sent = now();
             back(ui, key, KeyEvent.ACTION_DOWN);
             back(ui, key, KeyEvent.ACTION_UP);
             long done = now();
-            String times = ready ? sample.capture + " " + sample.captured + " " + sample.observed : "0 0 0";
-            System.out.println("ASH_V9 " + start + " " + times + " " + sent + " " + done
-                    + " " + (ready ? sample.hits : -1));
-            // Giữ nguyên bitmap đã chụp trước Back. Nén và truyền sau khi nhả phím.
-            if (ready) {
-                try (FileOutputStream out = new FileOutputStream(path)) {
-                    if (!sample.frame.compress(Bitmap.CompressFormat.PNG, 100, out)) throw new IllegalStateException("PNG");
-                } finally { sample.frame.recycle(); }
-            }
+            System.out.println("ASH_V9_AX " + start + " " + signal[0] + " " + signal[1] + " "
+                    + sent + " " + done + " " + signal[2] + " " + signal[3]);
         } finally { type.getMethod("disconnect").invoke(wrapper); }
     }
 }

@@ -22,7 +22,7 @@ Bỏ `-Baseline` để chỉ chạy năm ca. Cờ này bổ sung H-002, H-006, H
 npm test --prefix scripts/qa
 ```
 
-`-Repeat` mặc định 1, riêng DKA là 20 và HEAP là 5. V9 mặc định đổi theme nhanh và đối chứng 15 s. Nếu chỉ định `-V9Ops` mà bỏ `-Repeat`, V9 chạy mỗi thao tác một lần. Một vòng V11 gồm năm ngữ cảnh. H-002 luôn lên lịch 10 lần mỗi loại. Bộ test Node chạy ngoại tuyến, dùng lại ảnh và XML audit nếu có. Đó là phép thử bộ đo, không được tính vào baseline.
+`-Repeat` mặc định 1, riêng DKA là 20 và HEAP là 5. V9 mặc định đổi theme nhanh và đối chứng 15 s. Nếu chỉ định `-V9Ops` mà bỏ cả `-Repeat` và `-ValidTarget`, V9 chạy mỗi thao tác một lần. Một vòng V11 gồm năm ngữ cảnh. H-002 luôn lên lịch 10 lần mỗi loại. Bộ test Node chạy ngoại tuyến, dùng lại ảnh và XML audit nếu có. Đó là phép thử bộ đo, không được tính vào baseline.
 
 ## APK chỉ dùng trên AVD
 
@@ -39,6 +39,7 @@ $qa = @{ Targets = 'avd'; AppId = 'app.anesthesiastudyhub.rs.w4qa'; Seed = $true
 .\scripts\qa\run-qa.ps1 @qa -Cases V9 -Apk "$dir\c3bde5e-w4qa-x86_64.apk" -Repeat 10
 .\scripts\qa\run-qa.ps1 @qa -Cases V9 -Apk "$dir\049a6e2-w4qa-x86_64.apk" -Repeat 20
 .\scripts\qa\run-qa.ps1 @qa -Cases V9 -Apk "$dir\6f871a1-w4qa-x86_64.apk" -Repeat 20 -V9Ops theme,highlight,fsrs
+.\scripts\qa\run-qa.ps1 @qa -Cases V9 -Apk "$dir\af08d78-w4qa-x86_64.apk" -ValidTarget 20 -V9Ops theme,highlight,fsrs
 .\scripts\qa\run-qa.ps1 @qa -Cases H-002 -Apk "$dir\c3bde5e-w4qa-x86_64.apk"
 .\scripts\qa\run-qa.ps1 @qa -Cases H-002 -Apk "$dir\049a6e2-w4qa-x86_64.apk"
 .\scripts\qa\run-qa.ps1 -Cases DIAG-EXIT -Targets avd -Repeat 3
@@ -90,7 +91,7 @@ Mở `summary.md` để so với `ui-audit-2026-12-17/08_SCREENSHOTS`, `run.json
 | AX, AXPRIME | Chạy riêng từng ca trên AVD w4qa. Đối chiếu XML, ảnh và phản hồi khi mất nút sau Home. AXPRIME thêm một lần `--windows` đầu lượt. |
 | V2 | Từ sidebar cùng mục, palette sau Tổng quan và BODY, ghi focus, lựa chọn sau phím 1, trạng thái sau Enter và độ trễ hoặc timeout 2 s. |
 | V5 | Tìm theo mã hiển thị trong phiên Gia sư. Đưa QA-Q001 vào `review` qua UI, đối chứng QA-Q007 ở `learning` và Ôn thẻ. Chụp dock sau nộp, sau Tốt (3) và sau Dễ (4). Chỉ mở bản sao SQLite kèm WAL/SHM bằng `readOnly` và `query_only`. Kiểm log hiệu lực, chuỗi ghi đè và lịch thẻ. |
-| V9 | Đối chiếu lề trái Cài đặt với ảnh audit V9-t2 và baseline. Tại x = 18 px trên phoneL, lấy 8 điểm từ 10% đến 80% chiều cao. Cần ≥ 6 điểm khớp RGB tối `#161a20` hoặc Ivory `#fbf9f5` (±4 mỗi kênh). Xem `samples` hoặc `signal`, `lastActionToBackMs`, `backExited`, ảnh trước Back, ảnh mở lại và `logcat`. |
+| V9 | Đối chiếu lề trái Cài đặt với ảnh audit V9-t2 và baseline. Tại x = 18 px trên phoneL, lấy 8 điểm từ 10% đến 80% chiều cao. Cần ≥ 6 điểm khớp RGB tối `#161a20` hoặc Ivory `#fbf9f5` (±4 mỗi kênh). Xem `signal` (fast), `samples` (control), `lastActionToBackMs`, `backExited`, ảnh trước chạm, ảnh mở lại và `logcat`. |
 | V10 | Giao theo trục dọc của các bounds có giao ngang. Đọc status bar từ dumpsys window. Thiếu node hoặc frame thì không suy đoán. |
 | V11 | Reader, nháp highlight, menu sách, xác nhận xóa thẻ và Cài đặt từ Bàn học. Ghi ảnh trước/sau một Back, activity, lớp còn mở và khả năng nhìn thấy nháp. Không bấm xác nhận xóa. |
 | H-002 | Highlight mang mã ở thẻ thuật ngữ, ghi chú mang mã ở nội dung lề. Cả hai cùng dùng `libraryCreateHighlight`. Sau lưu, `PdfPageCanvas` phải có thêm một nút `Mở highlight` khớp đoạn trích. Thẻ Basic phải có thêm một thẻ trong `Quản lý thẻ` và mã mặt trước xuất hiện trong danh sách. Mở lại để kiểm mã và số lượng. Nếu xác nhận mất, dừng và báo **ĐỀ XUẤT NÂNG ASH-UX-002 LÊN P0**. |
@@ -149,11 +150,15 @@ Khi có crash dump, `-SymDir` trỏ thẳng tới thư mục chứa các tệp `
 
 **V9 và AC #118 trên AVD.** Nạp `. .\scripts\dev-env.ps1` để dùng JDK, SDK 35 và D8. Mỗi vòng chạy một lượt `fast` lần lượt theo `-V9Ops`. Với `-Repeat 20 -V9Ops theme,highlight,fsrs`, có 7 vòng theme, 7 highlight và 6 FSRS. Chỉ theme kèm `control` chờ 15 s, không tính đối chứng vào 20 lượt nhanh. Có thể chạy riêng từng thao tác. Số vòng phải đủ cho mọi thao tác đã chọn.
 
-Harness biên dịch `V9Back.java` một lần, dùng JAR tạm trên AVD do harness mở và dọn sau ca. Trong `fast`, UiAutomation gửi chạm, bắt đầu chụp khoảng 300 ms từ lúc gửi chạm và chỉ đợi đến mốc 440 ms để dành thời gian gửi Back. Nén PNG, tải và đo pixel sau Back trên đúng bitmap trước Back. Nếu thiếu ảnh hoặc cây UI chưa đọc xong, vẫn kiểm thoát và logcat, bỏ mẫu dở dang. Xem các mốc `elapsedRealtimeNs` trên AVD. `lastActionToBackMs` (cũng ghi `toBackMs`) tính từ gửi chạm đến gửi Back. `backDoneMs` tính đến khi nhả phím. Đối chứng dùng đồng hồ đơn điệu trên máy chạy adb.
+`-ValidTarget N` (1–100, chỉ V9 trên AVD) thay số vòng cố định của V9 bằng mục tiêu N vòng hợp lệ. Sau mỗi vòng thiếu, harness thêm đúng thao tác đó vào cuối lịch, tối đa 2×N vòng. Với ba thao tác trên và N = 20, cần đủ 7 theme, 7 highlight và 6 FSRS trong tối đa 40 vòng. `v9.repeat` ghi số vòng đã chạy, `validTarget` và `maxRounds` ghi mục tiêu và trần. Vòng thiếu vẫn là `NOT_TESTED` trong báo cáo. Nếu chạm trần mà chưa đủ, ca cũng là `NOT_TESTED`. Lỗi sản phẩm ở bất kỳ lượt nào vẫn được ưu tiên và mất highlight vẫn dừng ngay.
 
-- **Theme** cần thấy Ivory trong ảnh trước Back và đọc lại màu Cài đặt sau khi mở.
+Harness biên dịch `V9Back.java` một lần, dùng JAR tạm trên AVD do harness mở và dọn sau ca. Trong `fast`, ngay sau khi nhả chạm, một luồng UiAutomation làm mới cây AX và đếm node hiển thị đúng gói, lớp và nhãn. Luồng gửi Back chờ đến khi khớp hoặc tới mốc 440 ms từ đầu chạm. Chỉ nhận mẫu đã đọc xong trước Back. `signal` ghi nhãn hoặc loại tín hiệu, số khớp, lần đọc và thời gian. Thiếu tín hiệu vẫn kiểm thoát và logcat. Hai ảnh bắt buộc là `before` và `reopened`. Riêng `control` có thêm ảnh `applied` trước Back.
+
+Xem các mốc `elapsedRealtimeNs` trên AVD. `lastActionToBackMs` (cũng ghi `toBackMs`) tính từ gửi chạm đến gửi Back. `backDoneMs` tính đến khi nhả phím. Đối chứng dùng đồng hồ đơn điệu trên máy chạy adb.
+
+- **Theme** cần nền tối ban đầu. Trong `fast`, dòng “Lựa chọn này có hiệu lực khi chuyển sang giao diện tối.” phải chuyển từ vắng mặt sang hiển thị đúng một lần trước Back. `SettingsView` chỉ hiện dòng này ở theme sáng. Đối chứng 15 s đo màu Ivory. Cả hai đều đọc lại màu Cài đặt khi mở lại.
 - **Highlight** dùng form H-002 với mã riêng, đếm thêm một nút lề đúng đoạn trích trước Back rồi kiểm mã và tổng số khi mở lại. Nếu xác nhận mất, dừng và báo P0. Ca H-002 độc lập vẫn giữ lịch 10 lượt mỗi loại.
-- **FSRS** bấm Tốt và xác nhận hàng đợi giảm một thẻ cả trước Back lẫn sau mở lại. Khi hết thẻ đến hạn, tạo một thẻ Basic synthetic qua UI và xác nhận mặt trước trước khi chấm. Phép đo dựa trên UI, không đọc DB Android.
+- **FSRS** bấm Tốt và kiểm dòng `role="status"` giảm đúng một thẻ. Với thẻ cuối, cần cả “Đã ôn xong các thẻ đến hạn” và “Ôn tập (0)”. Khi mở lại phải đối chiếu được số thẻ. Nếu Back chỉ về kho thẻ và app vẫn ở foreground thì vòng đó chưa kết luận, kể cả khi đã thấy số thẻ giảm. Khi hết thẻ đến hạn, tạo một thẻ Basic synthetic qua UI và xác nhận mặt trước trước khi chấm. Phép đo dựa trên UI, không đọc DB Android.
 
 `summary.md` và `v9.byOp` tách vòng ngoài ngưỡng nhắm (trên 500 đến 1.000 ms) và không hợp lệ (trên 1.000 ms). Cả hai đều không tính vào mẫu đạt. `v9.validRounds` đếm vòng nhanh ≤ 500 ms có đủ bằng chứng, kể cả lỗi sản phẩm đã đối chiếu. `passedRounds` chỉ đếm vòng hợp lệ đạt mọi bước. Xem chi tiết ở `v9.rounds`, `v9.byMode` và `steps`. Một lượt có `abort`, `lostChange` hoặc ANR vẫn báo `PRODUCT_BUG_REPRODUCED` dù quá giờ hoặc thiếu ảnh vì app chết. Nếu thiếu bằng chứng hoặc quá ngưỡng mà chưa thấy lỗi, ghi `NOT_TESTED`.
 

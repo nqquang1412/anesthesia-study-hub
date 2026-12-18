@@ -6,7 +6,7 @@ import path from 'node:path';
 import http from 'node:http';
 import { once } from 'node:events';
 import { syncBuiltinESMExports } from 'node:module';
-import { spawn } from 'node:child_process';
+import { spawn, spawnSync } from 'node:child_process';
 import { PassThrough } from 'node:stream';
 import timers from 'node:timers/promises';
 import { matrix, old, newRun, clean, Missing, qa, command, save, sha256, seedHash, seed, record } from './common.mjs';
@@ -18,7 +18,7 @@ import './ax-checks.mjs';
 import { builds, pdfiumHash, qaOverlay, readQaBuild } from './qa-exe.mjs';
 import { device, pkg, qaPkg, avdOptions, allowDevice, adbFailure, app, diagnostic, startActivity, waitForBoot, readApk, avdApp } from './android-host.mjs';
 import { dumpUi } from './android.mjs';
-import { captureTheme, fsrsDue, parseFast, runV9, v9Operations } from './android-v9.mjs';
+import { captureTheme, fsrsDue, ivoryHint, parseFast, runV9, v9ImagesComplete, v9Operations, v9Target } from './android-v9.mjs';
 import { checkPortFlag, freePort, launchOptions, listTargets, waitForTauri, withCdpPolicy } from './cdp.mjs';
 import { measure, parse, classifyTheme, overlap, logSummary, settingsTheme, v9Summary } from './measure.mjs';
 import { captureMatrix, marker, matches, matchesStatus } from './windows.mjs';
@@ -1130,10 +1130,11 @@ test('DKA · thiếu cây khi ảnh có nội dung không được tính là tr�
 
 function fakeV9(plan, useJar = false) {
   const dark = themeFrame(0x161a20ff), light = themeFrame(0xfbf9f5ff);
-  const steps = [], result = { steps };
-  const c = { result, step: (name, t) => steps.push({ name, ...t }), shot() {},
+  const steps = [], result = { steps, key: 'V9-avd', images: [] };
+  const c = { result, step: (name, t) => steps.push({ name, ...t }),
+    shot(name) { result.images.push('V9-avd/' + name + '.png'); },
     log(name, data) { (result.logs ??= {})[name] = data; return name; } };
-  let foreground = false, stage = 'before', marker, item, jar, shot;
+  let foreground = false, stage = 'before', marker, item, jar;
   const calls = [];
   const a = {
     name: pkg, active: () => foreground, ownsPort: () => true, info: { width: 1080, height: 2400 },
@@ -1168,16 +1169,10 @@ function fakeV9(plan, useJar = false) {
       if (args[2] === 'app_process') {
         assert.equal(args[1], 'CLASSPATH=' + jar + ':/system/framework/uiautomator.jar');
         assert.deepEqual(args.slice(4,8), ['V9Back',pkg,0,0]);
-        shot = args[8];
-        assert.equal(args[9], 'theme');
+        assert.deepEqual(args.slice(8), ['theme',Buffer.from(ivoryHint).toString('base64url'),1]);
         a.tapXY();
         a.back();
-        return 'ASH_V9 100 300000100 330000100 330000101 330000102 340000100 -1';
-      }
-      if (args[0] === 'exec-out') {
-        assert.equal(stage, 'back');
-        assert.deepEqual(args, ['exec-out','cat',shot]);
-        return light;
+        return 'ASH_V9_AX 100 300000100 330000101 330000102 340000100 1 4';
       }
       assert.equal(stage, item.overlay || item.failOpen ? 'back' : 'opened');
       assert.deepEqual(args.slice(0,9), ['logcat','-b','main','-b','system','-b','crash','-b','events']);
@@ -1188,36 +1183,37 @@ function fakeV9(plan, useJar = false) {
       return logs.join('\n');
     },
   };
-  const fast = (trial, action) => {
+  const fast = (trial, action, expected) => {
+    assert.equal(action.label, ivoryHint);
+    assert.equal(expected, 1);
     a.tapXY(action.save);
-    const frame = item.dark ? dark : a.png();
     a.back();
-    if (item.timeout) {
-      Object.assign(trial, parseFast('ASH_V9 100 0 0 0 441000100 445000100 -1'));
-      return null;
-    }
+    if (item.timeout) return parseFast('ASH_V9_AX 100 0 0 441000100 445000100 -1 0');
     const sent = (item.ms ?? 365) * 1e6;
-    Object.assign(trial, parseFast('ASH_V9 0 300000000 340000000 341000000 ' + sent + ' ' + (sent+40000000) + ' -1'));
-    return frame;
+    return parseFast(`ASH_V9_AX 0 80000000 91000000 ${sent} ${sent+40000000} ${item.hits ?? 1} 3`);
   };
-  return { result, calls, run: () => runV9(a, c, plan.length / 2, ['theme'], () => {}, useJar ? undefined : fast) };
+  return { result, calls, run: validTarget => runV9(a, c, plan.length / 2, ['theme'],
+    { validTarget, pause: () => {}, fast: useJar ? undefined : fast }) };
 }
 
-test('V9 · JDK/D8 SDK 35, adb giả lấy ảnh sau Back, dọn PNG và JAR',
+test('V9 · JDK/D8 SDK 35, adb giả nhận AX trước Back, không truyền PNG, dọn JAR',
   { skip: !process.env.JAVA_HOME || !process.env.ANDROID_HOME || process.platform !== 'win32' }, async () => {
     const h = fakeV9([{},{}], true);
     assert.equal(await h.run(), false);
     assert.equal(h.result.steps[0].lastActionToBackMs, 330.000002);
-    assert.ok(h.result.steps[0].samples[0].ms < h.result.steps[0].lastActionToBackMs);
-    assert.deepEqual(h.calls.map(c => c[0]), ['mkdir','chmod','rm','rm','rmdir']);
-    assert.match(h.calls[2].at(-1), /\/frame\.png$/);
-    assert.match(h.calls[3].at(-1), /\/ax\.jar$/);
+    assert.ok(h.result.steps[0].signal.ms < h.result.steps[0].lastActionToBackMs);
+    assert.equal(h.result.steps[0].signal.attempt, 4);
+    assert.deepEqual(h.calls.map(c => c[0]), ['mkdir','chmod','rm','rmdir']);
+    assert.match(h.calls[2].at(-1), /\/ax\.jar$/);
   });
 
-test('V9 · chặn ảnh chụp muộn, mốc lặp, thiếu hoặc đảo thứ tự', () => {
-  const good = 'ASH_V9 10 11 12 13 14 15 -1';
-  for (const row of ['', good + '\n' + good, 'ASH_V9 10 11 14 15 14 16 1',
-    'ASH_V9 10 11 12 14 14 16 1', 'ASH_V9 10 12 11 13 14 15 1']) {
+test('V9 · chặn AX muộn, mốc lặp, thiếu, đảo thứ tự hoặc timeout kèm tín hiệu', () => {
+  const good = 'ASH_V9_AX 10 11 440000010 440000011 440000012 1 3';
+  assert.equal(parseFast(good).observedMs, 440);
+  for (const row of ['', good + '\n' + good, 'ASH_V9_AX 10 11 15 14 16 1 2',
+    'ASH_V9_AX 10 11 14 14 16 1 1', 'ASH_V9_AX 10 12 11 14 15 1 1',
+    'ASH_V9_AX 10 0 0 14 15 1 0', 'ASH_V9_AX 10 11 12 14 15 1 0',
+    'ASH_V9_AX 10 11 440000011 450000010 460000000 1 4']) {
     assert.throws(() => parseFast(row), Missing);
   }
 });
@@ -1241,11 +1237,14 @@ test('V9 · tách >500 và >1000 ms ngay cả khi chỉ lệch 1 ns, bỏ qua th
   assert.equal(crash.result.v9.abort, 1);
 });
 
-test('V9 · ảnh trước Back còn tối dù mở lại Ivory không đủ chứng cứ', async () => {
-  const h = fakeV9([{ dark: true },{}]);
-  await assert.rejects(h.run(), /trước Back/);
-  assert.equal(h.result.steps[0].lostChange, null);
-  assert.equal(h.result.v9.validRounds, 0);
+test('V9 · mở lại Ivory không đủ khi AX trước Back thiếu hoặc trùng nhãn', async () => {
+  for (const hits of [0,2]) {
+    const h = fakeV9([{ hits },{}]);
+    await assert.rejects(h.run(), /trước Back/);
+    assert.equal(h.result.steps[0].lostChange, null);
+    assert.equal(h.result.steps[0].signal.confirmed, false);
+    assert.equal(h.result.v9.validRounds, 0);
+  }
   const timeout = fakeV9([{ timeout: true },{}]);
   await assert.rejects(timeout.run(), /440 ms/);
   assert.equal(timeout.result.steps[0].lastActionToBackMs, 441);
@@ -1267,13 +1266,61 @@ test('V9Ops · chia 20 vòng và không tính nhầm 7 control', () => {
   assert.throws(() => v9Operations(['--v9-ops=theme,fsrs'],1), Missing);
 });
 
+test('V9 · ValidTarget giữ vòng thiếu, chạy bù tới đủ 20 và kiểm ảnh theo tên từng lượt', async () => {
+  const h = fakeV9([{ timeout: true },{}, {},{ overlay: true }, { ms: 500.000001 },{},
+    ...Array.from({ length: 40 }, () => ({}))]);
+  assert.equal(await h.run(20), false);
+  const { repeat, validTarget, maxRounds, validRounds, passedRounds, notTested, rounds } = h.result.v9;
+  assert.deepEqual([repeat,validTarget,maxRounds,validRounds,passedRounds,notTested], [23,20,40,20,20,3]);
+  assert.ok(rounds.slice(0,3).every(r => !r.valid && r.status === 'NOT_TESTED'));
+  assert.equal(v9ImagesComplete(h.result), true);
+  for (const name of ['fast-4-before','fast-4-reopened','control-4-applied']) {
+    const images = h.result.images.filter(file => file !== 'V9-avd/' + name + '.png');
+    assert.equal(v9ImagesComplete({ ...h.result, images }), false);
+  }
+});
+
+test('V9 · ValidTarget dừng ở 2×N, không xóa lỗi sản phẩm khi chạy bù', async () => {
+  const short = fakeV9(Array.from({ length: 8 }, () => ({ hits: 0 })));
+  await assert.rejects(short.run(2), /0\/2 vòng hợp lệ sau 4 vòng/);
+  assert.equal(short.result.v9.notTested, 4);
+  const crash = fakeV9([{ timeout: true, log: '100.300 442 442 F libc: FORTIFY' },{}, {},{}]);
+  assert.equal(await crash.run(1), true);
+  assert.equal(crash.result.v9.abort, 1);
+  assert.equal(crash.result.v9.validRounds, 1);
+  const loss = fakeV9([{ lost: true },{}]);
+  assert.equal(await loss.run(1), true);
+  assert.equal(loss.result.v9.validRounds, 1);
+  assert.equal(loss.result.v9.passedRounds, 0);
+});
+
+test('V9 · ValidTarget chỉ nhận 1–100 cho V9 trên AVD', () => {
+  assert.equal(v9Target([]), undefined);
+  assert.equal(v9Target(['--valid-target=100']), 100);
+  for (const bad of ['0','-1','1.2','101','','NaN']) {
+    assert.throws(() => v9Target(['--valid-target=' + bad]), Missing);
+  }
+  assert.throws(() => v9Target(['--valid-target=2','--valid-target=3']), Missing);
+  for (const [id,target] of [['V9','win'],['V10','avd']]) {
+    const child = spawnSync(process.execPath, [path.join(import.meta.dirname,'run.mjs'),
+      id,target,'1','unused','--valid-target=20'], { encoding: 'utf8', windowsHide: true });
+    assert.notEqual(child.status, 0);
+    assert.match(child.stderr, /ValidTarget cần ca V9/);
+  }
+});
+
 test('PowerShell · V9Ops giữ danh sách, mặc định chạy mỗi thao tác một lần',
   { skip: process.platform !== 'win32' }, () => {
-    const args = JSON.parse(command('powershell.exe', ['-NoProfile','-NonInteractive','-Command',
+    const invoke = extra => JSON.parse(command('powershell.exe', ['-NoProfile','-NonInteractive','-Command',
       'function node { $global:LASTEXITCODE = 0; $args | ConvertTo-Json -Compress }; ' +
-      '& .\\run-qa.ps1 -Cases V9 -Targets avd -V9Ops theme,highlight,fsrs'], { cwd: import.meta.dirname }));
+      '& .\\run-qa.ps1 -Cases V9 -Targets avd -V9Ops theme,highlight,fsrs ' + extra], { cwd: import.meta.dirname }));
+    const args = invoke('');
     assert.equal(args[3], '3');
     assert.equal(args.at(-1), '--v9-ops=theme,highlight,fsrs');
+    const target = invoke('-ValidTarget 20');
+    assert.equal(target[3], '20');
+    assert.equal(v9Target(target), 20);
+    assert.deepEqual(v9Operations(target,20), ['theme','highlight','fsrs']);
   });
 
 test('V9 · hai lượt abort chỉ tính một vòng, mất theme độc lập, giữ độ trễ theo chế độ', async () => {
@@ -1327,6 +1374,15 @@ test('V9 · lề trái Cài đặt của audit t2', offline, () => {
   assert.equal(settingsTheme(read('_verify/V9-t2-b-relaunch.png')).votes.dark, 8);
 });
 
+test('V9 · XML phoneL chỉ có nhãn đích ở Ivory, hai nút không cần xuất checked', offline, () => {
+  for (const mode of ['hybrid','ivory']) {
+    const nodes = parse(read('_data/android/ui-phoneL-settings-general-themesel-port-' + mode + '.xml').toString(), pkg);
+    const hits = nodes.filter(n => n.visible && n.cls === 'TextView' && n.label === ivoryHint);
+    assert.equal(hits.length, mode === 'ivory' ? 1 : 0);
+    assert.equal(nodes.find(n => n.label === 'Sáng').checked, false);
+  }
+});
+
 const baseline = path.resolve(old, '../../2026-12-18/baseline/0241ca3/dc190c7d-daa6-4c3b-bf4e-6ae40e800cff/V9-avd');
 test('V9 · ảnh nhanh cũ còn tối dù mở lại sáng', { skip: !fs.existsSync(baseline) }, () => {
   for (const mode of ['fast','control']) {
@@ -1339,17 +1395,22 @@ test('V9 · ảnh nhanh cũ còn tối dù mở lại sáng', { skip: !fs.exists
 const node = (cls, label, visible = true) => ({ cls, label, visible });
 const editor = [node('Button','Đóng khung ghi chú highlight'), node('TextView','đoạn thử')];
 const pin = node('Button','Mở highlight: đoạn thử');
-function dataV9(op, { hits = 1, lost = false, incomplete = false, empty = false } = {}) {
+function dataV9(op, { hits = 1, lost = false, incomplete = false, empty = false, overlay = [] } = {}) {
   const result = { steps: [], shots: [] };
-  const c = { result, step: (key, t) => result.steps.push({ key, ...t }),
+  const c = { result, step(key, t) {
+    result.steps.push({ key, ...t });
+    sent = false;
+    id = undefined;
+  },
     shot: key => result.shots.push(key), log: key => key };
   const button = label => ({ ...node('Button',label), b: [0,0,20,20], clickable: true });
-  const left = count => node('TextView','Còn ' + count + ' thẻ');
+  const left = count => node('View','Còn ' + count + ' thẻ');
   const done = [button('Ôn tập (0)'), node('TextView','Đã ôn xong các thẻ đến hạn'), button('Quản lý thẻ (7)')];
   const fields = [node('EditText',''),node('EditText','')];
   let foreground = false, marker, id, sent = false, added = false, page;
   const a = {
     name: qaPkg, active: () => foreground, start() { foreground = true; page = 'start'; },
+    exit() { foreground = false; },
     shell(cmd, ...args) {
       if (cmd === 'log') marker = args.at(-1);
       else if (cmd === 'date') return '100';
@@ -1388,23 +1449,39 @@ function dataV9(op, { hits = 1, lost = false, incomplete = false, empty = false 
       return [left(count),button('Hiện đáp án'),node('TextView',id ?? 'qa')];
     },
   };
-  const fast = (trial, action) => {
+  const fast = (trial, action, expected) => {
     assert.ok(marker && foreground && !sent);
-    assert.equal(action.label, op === 'highlight' ? pin.label : empty ? done[1].label : 'Còn 3 thẻ');
+    assert.equal(expected, 1);
+    assert.equal(action.label, trial.op === 'highlight' ? pin.label : empty ? done[1].label : 'Còn 3 thẻ');
     assert.deepEqual(action.save, [0,0,20,20]);
     sent = true;
-    foreground = false;
-    Object.assign(trial, parseFast('ASH_V9 0 300000000 330000000 350000000 360000000 365000000 ' + hits));
-    return 'png';
+    foreground = overlay.includes(trial.round);
+    return parseFast('ASH_V9_AX 0 330000000 350000000 360000000 365000000 ' + hits + ' 5');
   };
-  return { result, run: () => runV9(a,c,1,[op],() => {},fast) };
+  return { result, run: validTarget => runV9(a,c,1,[op].flat(),{ validTarget, pause: () => {}, fast }) };
 }
+
+test('V9 · FSRS đã giảm nhưng Back về kho thẻ vẫn chưa kết luận, chạy bù đúng thao tác', async () => {
+  const h = dataV9(['highlight','fsrs'], { overlay: [2] });
+  assert.equal(await h.run(2), false);
+  const first = h.result.steps[1];
+  assert.equal(first.signal.confirmed, true);
+  assert.equal(first.backExited, false);
+  assert.equal(first.lostChange, null);
+  assert.equal(first.status, 'NOT_TESTED');
+  assert.deepEqual(h.result.v9.rounds.map(r => r.op), ['highlight','fsrs','fsrs']);
+  assert.deepEqual(h.result.v9.byOp.map(r => r.validRounds), [1,1]);
+  const p0 = dataV9('highlight', { lost: true });
+  assert.equal(await p0.run(20), true);
+  assert.equal(p0.result.p0, true);
+  assert.equal(p0.result.v9.repeat, 1);
+});
 
 test('V9 · lưu highlight và chấm Tốt xác nhận trước Back rồi kiểm lại sau mở', async () => {
   for (const op of ['highlight','fsrs']) {
     const h = dataV9(op);
     assert.equal(await h.run(), false);
-    assert.equal(h.result.shots.length, 3);
+    assert.deepEqual(h.result.shots, [op + '-fast-1-before', op + '-fast-1-reopened']);
     assert.equal(h.result.v9.validRounds, 1);
     assert.equal(h.result.v9.byOp[0].passedRounds, 1);
     assert.equal(h.result.steps[0].signal.ms, 350);

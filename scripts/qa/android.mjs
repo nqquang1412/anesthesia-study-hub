@@ -200,14 +200,14 @@ async function context(a, c, key, mode) {
   return !inApp || remaining.includes(mode);
 }
 
-export async function android(a, c, repeat, v9Ops) {
+export async function android(a, c, repeat, v9Ops, validTarget) {
   const { id } = c.result;
   c.step('Đúng đích, version và sách QA synthetic');
   if (id === 'H-002') return retention(a, c);
   if (id === 'DKA') return runDka(a, c, repeat);
   if (id === 'HEAP') return runHeap(a, c, repeat);
   if (id === 'DIAG-EXIT') return diagExit(a, c, repeat);
-  if (id === 'V9') return runV9(a, c, repeat, v9Ops);
+  if (id === 'V9') return runV9(a, c, repeat, v9Ops, { validTarget });
   const failures = [];
   let bug = false;
   const attempt = async (key, fn) => {
