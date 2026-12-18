@@ -12,7 +12,8 @@ import timers from 'node:timers/promises';
 import { matrix, old, newRun, clean, Missing, qa, command, save, sha256, seedHash, seed, record } from './common.mjs';
 import { restoreSeed } from './android-seed.mjs';
 import { diagExit, symbols, redactLog } from './android-exit.mjs';
-import { dkaTrendRows, parseMeminfo, runDka, withDka } from './android-dka.mjs';
+import { dkaTrendRows, parseMeminfo, recreateForHeap, runDka, withDka } from './android-dka.mjs';
+import './heap-checks.mjs';
 import { builds, pdfiumHash, qaOverlay, readQaBuild } from './qa-exe.mjs';
 import { device, pkg, qaPkg, avdOptions, allowDevice, adbFailure, app, diagnostic, startActivity, waitForBoot, readApk, avdApp } from './android-host.mjs';
 import { dumpUi, captureTheme, runV9 } from './android.mjs';
@@ -366,9 +367,9 @@ test('AVD · đợi lại sau offline, chỉ sẵn sàng khi boot_completed là 
   assert.deepEqual(calls, ['wait-for-device','wait-for-device','shell getprop sys.boot_completed','shell getprop sys.boot_completed']);
 });
 
-test('PowerShell · DKA mặc định 20, tôn trọng -Repeat và giữ mặc định V9',
+test('PowerShell · DKA mặc định 20, HEAP 5, tôn trọng -Repeat và giữ mặc định V9',
   { skip: process.platform !== 'win32' }, () => {
-    for (const [options, expected] of [['DKA','20'],['DKA -Repeat 1','1'],['DKA -Repeat 50','50'],['V9','1']]) {
+    for (const [options, expected] of [['HEAP','5'],['HEAP -Repeat 7','7'],['DKA','20'],['DKA -Repeat 1','1'],['DKA -Repeat 50','50'],['V9','1']]) {
       const result = command('powershell.exe', ['-NoProfile','-NonInteractive','-Command',
         'function node { $global:LASTEXITCODE = 0; $args | ConvertTo-Json -Compress }; ' +
         '& .\\run-qa.ps1 -Targets avd -Cases ' + options], { cwd: import.meta.dirname });
@@ -1004,8 +1005,23 @@ function fakeDka(plan = {}) {
       if (item.noIpc) throw new Missing('Thiếu sách');
     },
   };
-  return { result, run: repeat => runDka(a,c,repeat,() => {}) };
+  return { result, run: repeat => runDka(a,c,repeat,() => {}), heap: repeat => recreateForHeap(a,c,repeat,() => {}) };
 }
+
+test('HEAP · đúng N Home rồi GC cùng PID, dừng trước dump nếu thiếu destroy hoặc đổi PID', async () => {
+  const { result, heap } = fakeDka();
+  assert.equal(await heap(5),'442');
+  assert.deepEqual(result.starts,[true,true,true,true,true,false]);
+  assert.deepEqual(result.steps.map(t => t.name),['home-1','home-2','home-3','home-4','home-5','GC']);
+  assert.equal(result.steps.at(-1).pid,'442');
+  assert.equal(result.setting.restored,true);
+  for (const item of [{ noDestroy:true },{ crash:true }]) {
+    const failed = fakeDka({ 2:item });
+    await assert.rejects(failed.heap(5),Missing);
+    assert.equal(failed.result.setting.restored,true);
+    assert.equal(failed.result.steps.length,2);
+  }
+});
 
 test('DKA · NO_HISTORY chỉ cho Home, đọc lại setting và đo ba mốc sau GC', async () => {
   const { result, run } = fakeDka();

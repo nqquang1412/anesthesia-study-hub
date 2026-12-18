@@ -12,6 +12,7 @@ import { dkaTrendRows } from './android-dka.mjs';
 import { alert, trialSummary } from './retention.mjs';
 
 const reference = {
+  HEAP: 'RM-02 · đường GC root sau tái tạo Activity',
   DKA: 'RM-02 · Home với NO_HISTORY và 2 lượt Back thường',
   'DIAG-EXIT': 'RM-02 · luồng, stack và lý do thoát sau Back',
   V2: 'A/C lỗi Enter, BODY nộp được · V2-enter-focus.json',
@@ -24,7 +25,7 @@ const reference = {
   'H-002': 'Chưa đo ba loại bản ghi',
   Matrix: '08_SCREENSHOTS/windows và android',
 };
-const platform = { win: ['V2','V5','H-020','H-006','Matrix'], avd: ['V9','V10','V11','H-002','DIAG-EXIT','DKA'], device: ['H-002'] };
+const platform = { win: ['V2','V5','H-020','H-006','Matrix'], avd: ['V9','V10','V11','H-002','DIAG-EXIT','DKA','HEAP'], device: ['H-002'] };
 const [cases, targets, repeatText, output = artifacts, ...flags] = process.argv.slice(2);
 const repeat = Number(repeatText);
 need(Number.isInteger(repeat) && repeat > 0 && repeat <= 100, 'Sai Repeat');
@@ -38,6 +39,10 @@ const build = qaArg ? readQaBuild(qaArg.slice('--qa-exe='.length)) : null;
 if (flags.includes('--baseline')) chosen.push('H-006','H-020','Matrix','H-002');
 const requested = [...new Set(chosen)];
 const avd = avdOptions(flags, selected);
+if (requested.includes('HEAP')) {
+  need(avd.seed && flags.some(f => f.startsWith('--apk=')),
+    'HEAP cần -Targets avd -AppId app.anesthesiastudyhub.rs.w4qa -Apk <APK QA> -Seed');
+}
 const apk = readApk(flags, selected);
 need(!(apk || avd.seed) || requested.some(id => platform.avd.includes(id)), 'Apk và Seed cần ca chạy trên AVD');
 
@@ -84,6 +89,10 @@ const flush = () => {
     if (r.trials) r.byKind = trialSummary(r.trials);
     save(path.join(dir,r.key + '.json'),r);
     lines.push(`| [${r.key}](${r.key}.json) | ${reference[r.id]} | ${r.status} ${r.reason || ''} · ${r.images.length} ảnh |`);
+    if (r.heap?.counts) {
+      const { activities, webViews, paths, unreachable } = r.heap.counts;
+      lines.push(`| ↳ [GC root](${r.key}/hprof-roots.md) | ${repeat} Home · ${activities} Activity · ${webViews} WebView | ${paths} đường · ${unreachable} không tìm thấy đường |`);
+    }
     if (r.dka) {
       const { homePassed, backPassed, failedRounds, notTestedRounds, pidChanged, FORTIFY, blank } = r.dka;
       lines.push(`| ↳ DKA | Home ${homePassed}/${repeat} · Back ${backPassed}/2 | Đổi PID ${pidChanged} · FORTIFY ${FORTIFY} · trắng ${blank} · lỗi ${failedRounds.join(', ') || '—'} · NOT_TESTED ${notTestedRounds.join(', ') || '—'} |`);
@@ -115,7 +124,7 @@ const flush = () => {
   fs.writeFileSync(path.join(dir,'summary.md'), lines.join('\n') + '\n');
   save(path.join(dir,'run.json'),run);
 };
-const minimum = { DKA: repeat+2, V2: 6, V5: 9, V9: repeat*6, V10: 1, V11: repeat*10, Matrix: 36, 'H-020': 2, 'H-002': 120, 'DIAG-EXIT': 0 };
+const minimum = { HEAP: repeat, DKA: repeat+2, V2: 6, V5: 9, V9: repeat*6, V10: 1, V11: repeat*10, Matrix: 36, 'H-020': 2, 'H-002': 120, 'DIAG-EXIT': 0 };
 async function execute(r, fn) {
   const c = record(dir, r, flush);
   try {
@@ -153,6 +162,7 @@ for (const target of ['avd','device']) {
       const restore = target === 'avd' && avd.seed ? () => restoreSeed(a, run,
         png => record(dir, group[0], flush).shot('seed-error', png)) : null;
       await init(a, target, restore);
+      if (group.some(r => r.id === 'HEAP')) need(run.seedRestored && run.seedSha256 === seedHash, 'HEAP thiếu seed synthetic');
       for (const r of group) {
         Object.assign(r.env, host.info);
         await execute(r, c => android(a, c, repeat));

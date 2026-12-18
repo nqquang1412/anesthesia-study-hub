@@ -191,20 +191,45 @@ async function cycle(a, c, key, t, pause, repeat) {
   need(!(FORTIFY || fatal || died || ANR), 'Logcat có lỗi tiến trình QA');
 }
 
+async function prepareDka(a, setting) {
+  // singleTask đang chạy sau seed chỉ nhận onNewIntent. Đóng nó trước khi
+  // tạo Activity có NO_HISTORY. Không tính Back chuẩn bị vào các vòng đo.
+  if (!a.active()) await a.start();
+  setting.preparationPid = appPid(a);
+  const preparation = markLog(a, 'ASH_QA_DKA_PREP');
+  await a.exit();
+  setting.preparationDestroyed = afterMark(readLog(a,preparation), preparation, setting.preparationPid, destroyed);
+  need(setting.preparationDestroyed, 'Điều kiện test chưa đạt · Activity chuẩn bị chưa bị hủy');
+  await a.start({ noHistory: true });
+  need(appPid(a) === setting.preparationPid, 'Đổi PID khi chuẩn bị NO_HISTORY');
+}
+
+// HEAP chỉ lấy mẫu sau đúng N vòng Home hợp lệ, không thêm hai Back đối chứng.
+export async function recreateForHeap(a, c, repeat, pause = delay) {
+  const setting = c.result.setting = {};
+  return withDka(a, setting, async () => {
+    await prepareDka(a, setting);
+    for (let round = 1; round <= repeat; round++) {
+      const key = 'home-' + round;
+      const trial = { mode: 'home', round, previousPid: setting.preparationPid, blank: false };
+      try {
+        await cycle(a,c,key,trial,pause,repeat);
+      } finally {
+        c.step(key,trial);
+      }
+    }
+    const end = await sample(a,pause);
+    need(end.pid === setting.preparationPid, 'Đổi PID khi lấy mẫu HEAP');
+    c.step('GC', { gcMethod, ...end });
+    return end.pid;
+  });
+}
+
 export async function runDka(a, c, repeat = 20, pause = delay) {
   const trials = [];
   const setting = c.result.setting = {};
   return withDka(a, setting, async () => {
-    // singleTask đang chạy sau seed chỉ nhận onNewIntent. Đóng nó trước khi
-    // tạo Activity có NO_HISTORY. Không tính Back chuẩn bị vào hai lượt đối chứng.
-    if (!a.active()) await a.start();
-    setting.preparationPid = appPid(a);
-    const preparation = markLog(a, 'ASH_QA_DKA_PREP');
-    await a.exit();
-    setting.preparationDestroyed = afterMark(readLog(a,preparation), preparation, setting.preparationPid, destroyed);
-    need(setting.preparationDestroyed, 'Điều kiện test chưa đạt · Activity chuẩn bị chưa bị hủy');
-    await a.start({ noHistory: true });
-    need(appPid(a) === setting.preparationPid, 'Đổi PID khi chuẩn bị NO_HISTORY');
+    await prepareDka(a, setting);
     const start = await sample(a,pause);
     const checkpoint = async errorKey => {
       try { return await sample(a,pause); }

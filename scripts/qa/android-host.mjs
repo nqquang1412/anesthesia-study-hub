@@ -108,7 +108,7 @@ export function device(confirmed) {
   return { ...app(adb, qaPkg), usb: true };
 }
 
-function assertAvd(adb) {
+export function assertAvd(adb) {
   need(adb(['emu','avd','name']).split(/\r?\n/)[0].trim() === avd, 'Sai tên AVD');
   need(adb(['shell','getprop','ro.build.version.sdk']) === '35', 'Sai API AVD');
 }
@@ -227,6 +227,7 @@ export async function emulator(use, apk, appId = pkg) {
     assertAvd(adb);
     verified = true;
     const host = avdApp(adb, ownsPort, apk, appId);
+    host.ownsPort = ownsPort;
     // -read-only dùng overlay tạm. Không ghi trạng thái mới vào AVD audit.
     host.shell('settings','put','system','accelerometer_rotation','0');
     host.shell('settings','put','system','user_rotation','0');

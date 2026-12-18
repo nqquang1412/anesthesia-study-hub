@@ -22,7 +22,7 @@ Bỏ `-Baseline` để chỉ chạy năm ca. Cờ này bổ sung H-002, H-006, H
 npm test --prefix scripts/qa
 ```
 
-`-Repeat` mặc định 1, hoặc 20 khi chọn DKA. Một vòng V9 gồm cả đổi nhanh và chờ 15 s. Một vòng V11 gồm năm ngữ cảnh. H-002 luôn lên lịch 10 lần mỗi loại. Bộ test Node chạy ngoại tuyến, dùng lại ảnh và XML audit nếu có. Đó là phép thử bộ đo, không được tính vào baseline.
+`-Repeat` mặc định 1, riêng DKA là 20 và HEAP là 5. Một vòng V9 gồm cả đổi nhanh và chờ 15 s. Một vòng V11 gồm năm ngữ cảnh. H-002 luôn lên lịch 10 lần mỗi loại. Bộ test Node chạy ngoại tuyến, dùng lại ảnh và XML audit nếu có. Đó là phép thử bộ đo, không được tính vào baseline.
 
 ## APK chỉ dùng trên AVD
 
@@ -35,6 +35,7 @@ $dir = 'D:\Dev\ash-local-archives\ui-audit-20261217\qa-apks'
 $qa = @{ Targets = 'avd'; AppId = 'app.anesthesiastudyhub.rs.w4qa'; Seed = $true }
 .\scripts\qa\run-qa.ps1 @qa -Cases DKA -Apk "$dir\ff5e416-w4qa-x86_64.apk" -Repeat 20
 .\scripts\qa\run-qa.ps1 @qa -Cases DKA -Repeat 50 -Apk "$dir\6f871a1-w4qa-x86_64.apk"
+.\scripts\qa\run-qa.ps1 @qa -Cases HEAP -Repeat 5 -Apk "$dir\90af63f-w4qa-x86_64.apk"
 .\scripts\qa\run-qa.ps1 @qa -Cases V9 -Apk "$dir\c3bde5e-w4qa-x86_64.apk" -Repeat 10
 .\scripts\qa\run-qa.ps1 @qa -Cases V9 -Apk "$dir\049a6e2-w4qa-x86_64.apk" -Repeat 20
 .\scripts\qa\run-qa.ps1 @qa -Cases H-002 -Apk "$dir\c3bde5e-w4qa-x86_64.apk"
@@ -84,6 +85,7 @@ Mở `summary.md` để so với `ui-audit-2026-12-17/08_SCREENSHOTS`, `run.json
 | Ca | Cách kiểm |
 |---|---|
 | DKA | Chỉ AVD. Mỗi vòng Home phải có `wm_on_destroy_called` của MainActivity trước khi mở lại và `ActivityRequested` sau đó. Thêm hai lượt Back, mỗi lượt cần thoát foreground và có `ExitRequested: đã chặn thoát`. |
+| HEAP | Chỉ AVD w4qa với APK debug-signed và seed synthetic. Sau đúng N vòng Home cùng PID, lấy heap và truy đường GC root. PASS xác nhận thu và đọc được bằng chứng, ứng dụng vẫn có thể rò bộ nhớ. |
 | V2 | Từ sidebar cùng mục, palette sau Tổng quan và BODY, ghi focus, lựa chọn sau phím 1, trạng thái sau Enter và độ trễ hoặc timeout 2 s. |
 | V5 | Tìm theo mã hiển thị trong phiên Gia sư. Đưa QA-Q001 vào `review` qua UI, đối chứng QA-Q007 ở `learning` và Ôn thẻ. Chụp dock sau nộp, sau Tốt (3) và sau Dễ (4). Chỉ mở bản sao SQLite kèm WAL/SHM bằng `readOnly` và `query_only`. Kiểm log hiệu lực, chuỗi ghi đè và lịch thẻ. |
 | V9 | Đối chiếu lề trái Cài đặt với ảnh audit V9-t2 và baseline. Tại x = 18 px trên phoneL, lấy 8 điểm từ 10% đến 80% chiều cao. Cần ≥ 6 điểm khớp RGB tối `#161a20` hoặc Ivory `#fbf9f5` (±4 mỗi kênh). Lượt nhanh chờ 300 ms, chụp lại nếu chưa thấy Ivory, tối đa 3 ảnh. Xem `samples`, `toBackMs` (≤ 1.000 ms cho lượt nhanh), `backExited`, ảnh trước Back, ảnh mở lại và `logcat`. |
@@ -108,7 +110,17 @@ Thiếu `wm_on_destroy_called` đúng PID của MainActivity giữa Home và m�
 
 Xem từng chỉ số trong `DKA-avd.json` và `summary.md`. Chỉ tính `delta` (cuối trừ đầu) và `perRound` (delta chia số vòng Home và Back) khi đủ ba mẫu cùng PID và không phát hiện đổi PID giữa các vòng. Với `-Repeat 50`, mốc giữa là Home 25 và mẫu số cuối là 52. Đây là số liệu của PID ứng dụng, chưa tính tiến trình renderer riêng. Mức tăng sau GC chưa xác định được đối tượng nào giữ Activity.
 
-DIAG-EXIT ghi `exit-N-threads.txt` (PID, TID, tên) và `exit-N-debuggerd.txt` trước một Back, chờ 5 giây rồi ghi logcat và `exit-N-exit-info.txt`. Nếu AVD từ chối debuggerd, xem `debuggerdError`. Mỗi lượt DKA, DIAG-EXIT, V9 fast và V9 control lưu riêng `*-logcat.txt` dạng threadtime từ mốc đo, gồm main, system, crash, events. Log được lọc serial và đường dẫn người dùng. Giữ cục bộ, quét gitleaks và rà PHI, PII, bản quyền trước khi chia sẻ.
+**HEAP để truy nguồn giữ Activity.** Chạy riêng lệnh HEAP ở mục APK. Sau Back chuẩn bị, harness dùng lại N vòng Home của DKA, bỏ hai Back đối chứng rồi lấy mẫu GC hai lần như trên. Do có Back chuẩn bị, số Activity cũ có thể lớn hơn N. Nếu thiếu destroy, WebView hoặc PID ổn định, harness dừng trước khi lấy heap.
+
+Harness đối chiếu PID giữ cổng, tên `ash_audit_v030` và API 35, lưu UID của adbd trong `HEAP-avd.json`. Nếu chưa có quyền root, chỉ thử `adb -s emulator-5560 root` trên AVD này. Khi image từ chối, harness vẫn thử `am dumpheap` trực tiếp. Xem `heap.uidBefore`, `uidDump`, `uidAfter`, `direct` và `reason` nếu lỗi. Harness từ chối ghi đè `/data/local/tmp/ash.hprof`, chờ ba mẫu kích thước dương bằng nhau, đối chiếu số byte sau pull, dọn tệp tạm và trả adbd về UID ban đầu trong `finally`. Nếu tiến trình host bị ngắt đột ngột, cần kiểm tra trạng thái AVD trước khi dùng lại.
+
+Trong thư mục lượt, `HEAP-avd/ash.android.hprof` là bản gốc và `HEAP-avd/ash.hprof` là bản chuẩn do `platform-tools/hprof-conv.exe` tạo. Dự trù dung lượng cho cả hai tệp và RAM cho Buffer cùng chỉ mục Node. **Chỉ dùng dữ liệu synthetic, giữ cả hai tệp ở artifacts cục bộ, tuyệt đối không đưa HPROF vào Git hoặc Issue.**
+
+Phân tích lại ngoại tuyến bằng `node scripts/qa/hprof-roots.mjs <đường-dẫn-ash.hprof> [đường-dẫn-ash.android.hprof]`. Lệnh ghi lại `hprof-roots.json` và `hprof-roots.md` cạnh bản chuẩn. Nên truyền cả hai tệp của cùng một lượt như harness. Trong test tổng hợp, `hprof-conv` chuyển cả `UNREACHABLE` thành `ROOT_UNKNOWN`. Bộ phân tích đọc cạnh từ bản chuẩn và dùng nhãn từ bản Android để loại gốc giả này. Nếu chỉ có bản chuẩn, kiểm tra cảnh báo trong Markdown.
+
+JSON liệt kê các lớp con của Activity và WebView. Loại Activity duy nhất có `mResumed` và chưa bị hủy, hoặc Activity duy nhất có `mDestroyed=false`. Nhận diện WebView qua `mWebView`/`webView` hoặc `mContext` qua `mBase`. Nếu chưa xác định đủ cặp, ca ghi `NOT_TESTED` và cảnh báo trong Markdown. BFS đa nguồn bỏ cạnh `referent` của WeakReference, SoftReference, FinalizerReference và PhantomReference. Mỗi `instances[].path` có ID, lớp và cạnh đi vào từng nút. `null` nghĩa là chưa thấy đường mạnh trong đồ thị đã lọc. Markdown lấy 5 chuỗi phổ biến nhất, gộp các chỉ số mảng thành `[]`. Một đường ngắn nhất chỉ cho biết tham chiếu tại thời điểm dump.
+
+DIAG-EXIT ghi `exit-N-threads.txt` (PID, TID, tên) và `exit-N-debuggerd.txt` trước một Back, chờ 5 giây rồi ghi logcat và `exit-N-exit-info.txt`. Nếu AVD từ chối debuggerd, xem `debuggerdError`. Mỗi lượt DKA, HEAP, DIAG-EXIT, V9 fast và V9 control lưu riêng `*-logcat.txt` dạng threadtime từ mốc đo, gồm main, system, crash, events. Log được lọc serial và đường dẫn người dùng. Giữ cục bộ, quét gitleaks và rà PHI, PII, bản quyền trước khi chia sẻ.
 
 Khi có crash dump, `-SymDir` trỏ thẳng tới thư mục chứa các tệp `.so` chưa strip cho ABI đang đo. Harness dùng `llvm-readelf` của NDK r28 để đối chiếu Build ID trong frame, chạy ndk-stack khi khớp rồi lưu `*-ndk-stack.txt`. Xem kết quả hoặc lý do bỏ qua tại `steps[].symbols`.
 

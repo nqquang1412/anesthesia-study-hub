@@ -68,7 +68,7 @@ export function record(dir, result, flush) {
   const folder = path.join(dir, result.key);
   fs.mkdirSync(folder);
   return {
-    result,
+    result, folder,
     log(name, text) {
       need(/^[\w-]+$/.test(name), 'Sai tên log QA');
       const file = `${result.key}/${name}.txt`;
