@@ -8,6 +8,7 @@ import { readQaBuild } from './qa-exe.mjs';
 import { avdOptions, device, emulator, readApk } from './android-host.mjs';
 import { restoreSeed } from './android-seed.mjs';
 import { android, init, screen } from './android.mjs';
+import { dkaTrendRows } from './android-dka.mjs';
 import { alert, trialSummary } from './retention.mjs';
 
 const reference = {
@@ -84,11 +85,9 @@ const flush = () => {
     save(path.join(dir,r.key + '.json'),r);
     lines.push(`| [${r.key}](${r.key}.json) | ${reference[r.id]} | ${r.status} ${r.reason || ''} · ${r.images.length} ảnh |`);
     if (r.dka) {
-      const { homePassed, backPassed, failedRounds, notTestedRounds, pidChanged, FORTIFY, blank, threads, activities, gcMethod } = r.dka;
+      const { homePassed, backPassed, failedRounds, notTestedRounds, pidChanged, FORTIFY, blank } = r.dka;
       lines.push(`| ↳ DKA | Home ${homePassed}/${repeat} · Back ${backPassed}/2 | Đổi PID ${pidChanged} · FORTIFY ${FORTIFY} · trắng ${blank} · lỗi ${failedRounds.join(', ') || '—'} · NOT_TESTED ${notTestedRounds.join(', ') || '—'} |`);
-      const trend = m => [m.start, m.middle, m.end].map(v => v ?? 'chưa đo').join(' → ') +
-        (m.end === null ? '' : ` (${m.samePid ? (m.delta > 0 ? '+' : '') + m.delta : 'không đủ mẫu cùng PID'})`);
-      lines.push(`| ↳ Sau GC · đầu → Home ${Math.ceil(repeat / 2)} → cuối | Luồng ${trend(threads)} · Activity ${trend(activities)} | ${gcMethod} |`);
+      lines.push(...dkaTrendRows(r.dka));
     }
     if (r.v9) {
       const { repeat, abort, lostChange, notTested, byMode } = r.v9;

@@ -10,7 +10,7 @@ import { PassThrough } from 'node:stream';
 import { matrix, old, newRun, clean, Missing, qa, command, save, sha256, seedHash, seed, record } from './common.mjs';
 import { restoreSeed } from './android-seed.mjs';
 import { diagExit, symbols, redactLog } from './android-exit.mjs';
-import { runDka, withDka } from './android-dka.mjs';
+import { dkaTrendRows, parseMeminfo, runDka, withDka } from './android-dka.mjs';
 import { builds, pdfiumHash, qaOverlay, readQaBuild } from './qa-exe.mjs';
 import { device, pkg, qaPkg, avdOptions, allowDevice, adbFailure, app, diagnostic, startActivity, waitForBoot, readApk, avdApp } from './android-host.mjs';
 import { dumpUi, captureTheme, runV9 } from './android.mjs';
@@ -366,7 +366,7 @@ test('AVD · đợi lại sau offline, chỉ sẵn sàng khi boot_completed là 
 
 test('PowerShell · DKA mặc định 20, tôn trọng -Repeat và giữ mặc định V9',
   { skip: process.platform !== 'win32' }, () => {
-    for (const [options, expected] of [['DKA','20'],['DKA -Repeat 1','1'],['V9','1']]) {
+    for (const [options, expected] of [['DKA','20'],['DKA -Repeat 1','1'],['DKA -Repeat 50','50'],['V9','1']]) {
       const result = command('powershell.exe', ['-NoProfile','-NonInteractive','-Command',
         'function node { $global:LASTEXITCODE = 0; $args | ConvertTo-Json -Compress }; ' +
         '& .\\run-qa.ps1 -Targets avd -Cases ' + options], { cwd: import.meta.dirname });
@@ -829,6 +829,30 @@ test('DKA · khôi phục đúng giá trị hoặc xóa khóa vắng, kể cả 
   await assert.rejects(withDka(broken,{},() => {}), /Khôi phục/);
 });
 
+function meminfo(round) {
+  return ` Native Heap    111   222   333
+ App Summary
+                       Pss(KB)                        Rss(KB)
+           Java Heap:     1234                           4444
+         Native Heap:     5678                           9999
+            Graphics:     ${500 - round}                             999
+           TOTAL PSS:    ${8500 + 10 * round}       TOTAL RSS: 12000    TOTAL SWAP PSS: 9
+ Objects
+               Views:       ${14 + round}         ViewRootImpl: 1
+         AppContexts:        3           Activities: ${1 + round}
+            WebViews:        ${round}`;
+}
+
+test('DKA · meminfo lấy PSS, phân biệt Views/WebViews và từ chối mẫu thiếu hoặc sai', () => {
+  const text = meminfo(0).replaceAll('\n','\r\n');
+  assert.deepEqual(parseMeminfo(text), { totalPssKiB:8500, javaHeapKiB:1234, nativeHeapKiB:5678,
+    graphicsKiB:500, views:14, webViews:0, viewRootImpl:1, appContexts:3, activities:1 });
+  assert.throws(() => parseMeminfo(text.replace('Views:', 'OtherViews:')), /Views/);
+  assert.throws(() => parseMeminfo(text.replace('8500', '8500x')), /TOTAL PSS/);
+  assert.throws(() => parseMeminfo(text.replace('1234', '')), /Java Heap/);
+  assert.equal(parseMeminfo(text.replace('Rss(KB)', '').replace('4444', '')).javaHeapKiB,1234);
+});
+
 function fakeDka(plan = {}) {
   const result = { steps: [], logs: {}, images: [], starts: [] };
   const c = { result, step(name,t) { result.steps.push({name,...t}); },
@@ -859,7 +883,7 @@ function fakeDka(plan = {}) {
       if (cmd === 'dumpsys') {
         if (args[0] === 'activity') return 'ACTIVITY MANAGER RUNNING PROCESSES';
         assert.deepEqual(args,['meminfo',pid]);
-        return 'Views: 14  Activities: ' + (++memCalls % 2 ? 99 : sample + 1) + '   Assets: 3';
+        return meminfo(++memCalls % 2 ? 99 : index);
       }
       if (cmd === 'log') {
         if (args[1] === 'ASH_QA_DKA') { item = plan[++index] ?? {}; reopen = false; }
@@ -920,13 +944,28 @@ test('DKA · NO_HISTORY chỉ cho Home, đọc lại setting và đo ba mốc sa
   assert.deepEqual(result.starts,[true,true,false,false,false]);
   assert.equal(result.setting.amAlwaysFinish,false);
   assert.equal(result.setting.enabled,'1');
-  const trend = { start:1, middle:2, end:3, delta:2, increased:true, samePid:true };
-  const { samples, gcMethod, ...summary } = result.dka;
+  const { samples, gcMethod, threads, activities, homePassed, backPassed } = result.dka;
   assert.match(gcMethod,/Runtime.gc/);
   assert.deepEqual(Object.values(samples).map(s => s.pid),['442','442','442']);
-  assert.deepEqual(summary,{ repeat:2, homePassed:2, backPassed:2, failedRounds:[], notTestedRounds:[],
-    pidChanged:0, blank:0, FORTIFY:0, fatal:0, died:0, ANR:0, threads:trend, activities:trend });
+  assert.deepEqual([homePassed,backPassed],[2,2]);
+  assert.deepEqual(result.dka.failedRounds,[]);
+  assert.deepEqual(result.dka.notTestedRounds,[]);
+  for (const key of ['pidChanged','blank','FORTIFY','fatal','died','ANR']) assert.equal(result.dka[key],0,key);
+  assert.deepEqual(threads,{ start:1, middle:2, end:3, delta:2, perRound:0.5, increased:true, samePid:true });
+  assert.deepEqual(activities,{ start:1, middle:2, end:5, delta:4, perRound:1, increased:true, samePid:true });
   assert.equal(result.setting.restored,true);
+});
+
+test('DKA · Repeat 50 đo Home 25, tính cả 2 Back và giữ dấu của biến động', async () => {
+  const { result, run } = fakeDka();
+  assert.equal(await run(50),false);
+  const { samples, totalPssKiB, webViews, graphicsKiB } = result.dka;
+  assert.deepEqual(Object.values(samples).map(s => s.webViews),[0,25,52]);
+  assert.deepEqual([webViews.delta,webViews.perRound,graphicsKiB.perRound],[52,1,-1]);
+  assert.deepEqual([totalPssKiB.delta,totalPssKiB.perRound],[520,10]);
+  const report = dkaTrendRows(result.dka).join('\n');
+  assert.match(report,/Home 25.*52 vòng/);
+  assert.ok(report.includes('TOTAL PSS (KiB) | 8500 → 8750 → 9020 | +520 · +10.000/vòng'));
 });
 
 test('DKA · thiếu destroy trước mở lại là NOT_TESTED kể cả khi có ActivityRequested', async () => {
@@ -953,6 +992,8 @@ test('DKA · sai PID, mốc cũ, thiếu IPC, ảnh trắng, crash và Back thi�
   }
   assert.equal(result.dka.activities.samePid,false);
   assert.equal(result.dka.activities.delta,null);
+  assert.equal(result.dka.totalPssKiB.perRound,null);
+  assert.equal(result.dka.webViews.delta,null);
   assert.equal(result.steps[3].reopened.rendered,false);
   assert.doesNotMatch(result.logs['home-5-logcat'], /cũ|5560/);
   assert.equal(result.setting.restored,true);

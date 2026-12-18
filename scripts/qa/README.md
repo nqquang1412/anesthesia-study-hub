@@ -34,6 +34,7 @@ $env:Path = "$env:ANDROID_HOME\emulator;$env:Path"
 $dir = 'D:\Dev\ash-local-archives\ui-audit-20261217\qa-apks'
 $qa = @{ Targets = 'avd'; AppId = 'app.anesthesiastudyhub.rs.w4qa'; Seed = $true }
 .\scripts\qa\run-qa.ps1 @qa -Cases DKA -Apk "$dir\ff5e416-w4qa-x86_64.apk" -Repeat 20
+.\scripts\qa\run-qa.ps1 @qa -Cases DKA -Repeat 50 -Apk "$dir\6f871a1-w4qa-x86_64.apk"
 .\scripts\qa\run-qa.ps1 @qa -Cases V9 -Apk "$dir\c3bde5e-w4qa-x86_64.apk" -Repeat 10
 .\scripts\qa\run-qa.ps1 @qa -Cases V9 -Apk "$dir\049a6e2-w4qa-x86_64.apk" -Repeat 20
 .\scripts\qa\run-qa.ps1 @qa -Cases H-002 -Apk "$dir\c3bde5e-w4qa-x86_64.apk"
@@ -103,7 +104,9 @@ DKA lưu `global always_finish_activities`, bật và xác nhận `setting.enabl
 
 Thiếu `wm_on_destroy_called` đúng PID của MainActivity giữa Home và mốc mở lại thì ghi `NOT_TESTED` vào `dka.notTestedRounds`. Nếu vòng khác có lỗi sản phẩm, ca vẫn báo `PRODUCT_BUG_REPRODUCED` với `dka.failedRounds` riêng. Mỗi lượt cần giữ PID, có nút ứng dụng trong WebView, ảnh có nội dung và không có FORTIFY, fatal, tiến trình chết hay ANR của gói. Mở Thư viện từ Tổng quan phải hiện sách QA synthetic do `library_list_books` trả về.
 
-`dka.samples` ghi PID, số Activity và luồng ở đầu, sau nửa số vòng Home (làm tròn lên) và sau cả hai Back. Mỗi mốc gọi hai lần `dumpsys meminfo <pid>` cách nhau 500 ms. Trên API 35, [ActivityThread.dumpMemInfo](https://github.com/aosp-mirror/platform_frameworks_base/blob/android-15.0.0_r1/core/java/android/app/ActivityThread.java#L1521-L1535) gọi `Runtime.gc()` trong app trước khi đếm. Chỉ lấy `Activities:` lần hai rồi đếm luồng bằng `ps -T`, không ghi HPROF. Chỉ tính chênh lệch khi đủ mẫu cùng PID. Số tăng cần được đối chiếu với các tham chiếu giữ Activity cũ.
+`dka.samples` ghi PID và các chỉ số ở đầu, sau nửa số vòng Home (làm tròn lên) và sau cả hai Back. Mỗi mốc gọi hai lần `dumpsys meminfo <pid>` cách nhau 500 ms. Trên API 35, [ActivityThread.dumpMemInfo](https://github.com/aosp-mirror/platform_frameworks_base/blob/android-15.0.0_r1/core/java/android/app/ActivityThread.java#L1521-L1535) gọi `Runtime.gc()` trong app trước khi đếm. Lần hai lấy TOTAL PSS, Java Heap, Native Heap, Graphics (cột PSS trong App Summary, KiB), Views, WebViews, ViewRootImpl, AppContexts và Activities. Đếm luồng bằng `ps -T`. Không lưu dump hoặc HPROF.
+
+Xem từng chỉ số trong `DKA-avd.json` và `summary.md`. Chỉ tính `delta` (cuối trừ đầu) và `perRound` (delta chia số vòng Home và Back) khi đủ ba mẫu cùng PID và không phát hiện đổi PID giữa các vòng. Với `-Repeat 50`, mốc giữa là Home 25 và mẫu số cuối là 52. Đây là số liệu của PID ứng dụng, chưa tính tiến trình renderer riêng. Mức tăng sau GC chưa xác định được đối tượng nào giữ Activity.
 
 DIAG-EXIT ghi `exit-N-threads.txt` (PID, TID, tên) và `exit-N-debuggerd.txt` trước một Back, chờ 5 giây rồi ghi logcat và `exit-N-exit-info.txt`. Nếu AVD từ chối debuggerd, xem `debuggerdError`. Mỗi lượt DKA, DIAG-EXIT, V9 fast và V9 control lưu riêng `*-logcat.txt` dạng threadtime từ mốc đo, gồm main, system, crash, events. Log được lọc serial và đường dẫn người dùng. Giữ cục bộ, quét gitleaks và rà PHI, PII, bản quyền trước khi chia sẻ.
 

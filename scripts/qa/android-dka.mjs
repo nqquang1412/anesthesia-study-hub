@@ -29,24 +29,42 @@ export async function withDka(a, setting, run) {
 
 const gcMethod = 'API 35 · dumpsys meminfo PID ×2 · ActivityThread.dumpMemInfo → Runtime.gc()';
 
+const memory = { totalPssKiB: 'TOTAL PSS', javaHeapKiB: 'Java Heap', nativeHeapKiB: 'Native Heap', graphicsKiB: 'Graphics' };
+const objects = { views: 'Views', webViews: 'WebViews', viewRootImpl: 'ViewRootImpl', appContexts: 'AppContexts', activities: 'Activities' };
+const fields = { ...memory, ...objects };
+
+export function parseMeminfo(text) {
+  const hasRss = /Pss\(KB\)[ \t]+Rss\(KB\)/.test(text);
+  return Object.fromEntries(Object.entries(fields).map(([key, label]) => {
+    // Khi có hai cột phải thấy cả hai số, tránh đọc nhầm RSS nếu thiếu PSS.
+    const rss = hasRss && key in memory && key !== 'totalPssKiB' ? String.raw`[ \t]+\d+` : '';
+    const match = text.match(new RegExp(String.raw`\b${label}:[ \t]*(\d+)${rss}(?=\s|$)`));
+    need(match && Number.isSafeInteger(Number(match[1])), 'Mẫu meminfo thiếu hoặc sai ' + label);
+    return [key, Number(match[1])];
+  }));
+}
+
 async function sample(a, pause) {
   const pid = appPid(a);
   // API 35 gọi GC trong app trước khi đếm. Đợi finalizer giữa hai lượt, không lưu heap.
-  const count = () => a.shell('dumpsys','meminfo',pid).match(/\bActivities:\s*(\d+)/)?.[1];
-  need(count() !== undefined, 'Không xác nhận được GC trong app QA');
+  const dump = () => a.shell('dumpsys','meminfo',pid);
+  need(/\bActivities:[ \t]*\d+\b/.test(dump()), 'Không xác nhận được GC trong app QA');
   await pause(500);
-  const activities = count();
+  const metrics = parseMeminfo(dump());
   // Đếm ngay trên host để bỏ header và phát hiện ps trả về rỗng.
   const rows = a.shell('ps','-T','-p',pid,'-o','PID,TID').split(/\r?\n/);
   const threads = rows.filter(line => line.trim().split(/\s+/)[0] === pid).length;
-  need(threads && activities !== undefined && appPid(a) === pid, 'Thiếu mẫu luồng/Activity ổn định');
-  return { pid, threads, activities: Number(activities) };
+  need(threads && appPid(a) === pid, 'Thiếu mẫu luồng/Activity ổn định');
+  return { pid, threads, ...metrics };
 }
 
 export function dkaSummary(trials, repeat, start, middle, end) {
   const samePid = end ? start.pid === middle?.pid && start.pid === end.pid && !trials.some(t => t.pidChanged) : null;
-  const trend = key => ({ start: start[key], middle: middle?.[key] ?? null, end: end?.[key] ?? null,
-    delta: samePid ? end[key] - start[key] : null, increased: samePid ? end[key] > start[key] : null, samePid });
+  const trend = key => {
+    const delta = samePid ? end[key] - start[key] : null;
+    return { start: start[key], middle: middle?.[key] ?? null, end: end?.[key] ?? null,
+      delta, perRound: samePid ? delta / trials.length : null, increased: samePid ? delta > 0 : null, samePid };
+  };
   const passed = mode => trials.filter(t => t.mode === mode && t.status === 'PASS').length;
   const count = key => trials.reduce((n,t) => n + (t.logcat?.[key] ?? 0), 0);
   return {
@@ -56,8 +74,20 @@ export function dkaSummary(trials, repeat, start, middle, end) {
     notTestedRounds: trials.filter(t => t.status === 'NOT_TESTED').map(t => t.mode + '-' + t.round),
     pidChanged: trials.filter(t => t.pidChanged).length, blank: trials.filter(t => t.blank).length,
     FORTIFY: count('FORTIFY'), fatal: count('fatal'), died: count('died'), ANR: count('ANR'),
-    threads: trend('threads'), activities: trend('activities'),
+    threads: trend('threads'), ...Object.fromEntries(Object.keys(fields).map(key => [key, trend(key)])),
   };
+}
+
+export function dkaTrendRows(dka) {
+  const signed = n => (n > 0 ? '+' : '') + n;
+  const rows = [`| ↳ Sau GC | Đầu → Home ${Math.ceil(dka.repeat / 2)} → sau 2 Back | ${dka.gcMethod} · Δ cuối − đầu trên ${dka.repeat + 2} vòng |`];
+  for (const [key, label] of Object.entries({ threads: 'Luồng', ...fields })) {
+    const m = dka[key];
+    const values = [m.start, m.middle, m.end].map(v => v ?? 'chưa đo').join(' → ');
+    const change = m.samePid ? `${signed(m.delta)} · ${signed(m.perRound.toFixed(3))}/vòng` : 'không đủ mẫu cùng PID';
+    rows.push(`| ↳ ${label}${key in memory ? ' (KiB)' : ''} | ${values} | ${change} |`);
+  }
+  return rows;
 }
 
 // Bỏ thanh trạng thái và điều hướng. Cây accessibility có thể còn nội dung khi khung hình đã trắng.
