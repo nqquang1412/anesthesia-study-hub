@@ -1,4 +1,4 @@
-import { useCallback, useLayoutEffect, useRef } from 'react';
+import { createContext, useCallback, useContext, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { useBackLayer } from './backStack';
 import { openModal } from './useModal';
 import './confirm.css';
@@ -112,28 +112,66 @@ export function useConfirm() {
   }), []);
 }
 
+type DraftCheck = (action: 'cover' | 'leave') => 'clean' | 'dirty' | 'busy';
+export const SectionDrafts = createContext<{
+  checks: Set<DraftCheck>;
+  leaveSection: (next: () => void) => void;
+} | null>(null);
+
+// Chỉ hỏi khi rời hẳn một mục. Back trong mục vẫn do từng lớp xử lý.
+export function useSectionDraft(check: DraftCheck) {
+  const checks = useContext(SectionDrafts)?.checks;
+  useLayoutEffect(() => {
+    if (!checks) return;
+    checks.add(check);
+    return () => { checks.delete(check); };
+  }, [checks, check]);
+}
+
+export function useSectionLeave() {
+  return useContext(SectionDrafts)?.leaveSection ?? requestLeave;
+}
+
+function guardDraft(confirm: ReturnType<typeof useConfirm>, dirty: boolean, busy: boolean, close: () => void) {
+  if (busy) return;
+  if (!dirty) return close();
+  void confirm({
+    title: 'Bỏ thay đổi chưa lưu?',
+    message: 'Nếu bỏ, bạn sẽ mất những thay đổi vừa nhập.',
+    accept: 'Bỏ thay đổi',
+    cancel: 'Ở lại',
+  }).then(ok => { if (ok) close(); });
+}
+
+export function useSectionDrafts(coveredDirty: boolean) {
+  const confirm = useConfirm();
+  const [checks] = useState(() => new Set<DraftCheck>());
+  const checkDrafts = useCallback((action: 'cover' | 'leave') => {
+    const states = Array.from(checks, check => check(action));
+    return states.includes('busy') ? 'busy' : states.includes('dirty') ? 'dirty' : 'clean';
+  }, [checks]);
+  const leaveSection = useCallback((next: () => void) => {
+    const state = checkDrafts('leave');
+    guardDraft(confirm, coveredDirty || state === 'dirty', state === 'busy', () => requestLeave(next));
+  }, [checkDrafts, confirm, coveredDirty]);
+  return useMemo(() => ({ checks, checkDrafts, leaveSection }), [checks, checkDrafts, leaveSection]);
+}
+
 // Giữ nguyên lớp đang sửa trong khi hỏi. Back trên hộp xác nhận tương đương ở lại.
 export function useDraftGuard(dirty: boolean, busy = false) {
+  useSectionDraft(() => busy ? 'busy' : dirty ? 'dirty' : 'clean');
   const confirm = useConfirm();
-  return (close: () => void) => {
-    if (busy) return;
-    if (!dirty) return close();
-    void confirm({
-      title: 'Bỏ thay đổi chưa lưu?',
-      message: 'Nếu bỏ, bạn sẽ mất những thay đổi vừa nhập.',
-      accept: 'Bỏ thay đổi',
-      cancel: 'Ở lại',
-    }).then(ok => { if (ok) close(); });
-  };
+  return (close: () => void) => guardDraft(confirm, dirty, busy, close);
 }
 
 export function useDraftDismiss(dirty: boolean, close: () => void, busy = false) {
-  const guard = useDraftGuard(dirty, busy);
-  return () => guard(close);
+  const confirm = useConfirm();
+  return () => guardDraft(confirm, dirty, busy, close);
 }
 
 export function useDraftBack(active: boolean, dirty: boolean, close: () => void, busy = false) {
-  const dismiss = useDraftDismiss(dirty, close, busy);
+  const guard = useDraftGuard(active && dirty, active && busy);
+  const dismiss = () => guard(close);
   useBackLayer(active, () => {
     dismiss();
     return 'handled';

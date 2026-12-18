@@ -452,7 +452,7 @@ export function AppShell({
       </header>
 
       <main className={`main-stage${focus ? ' mobile-focus' : ''}`}>
-        <div key={activeSection} className="ash-view-stage">
+        <div className="ash-view-stage">
           {children}
         </div>
       </main>

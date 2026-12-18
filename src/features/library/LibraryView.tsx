@@ -1,5 +1,5 @@
 import { useBackLayer } from '../../app/backStack';
-import { requestLeave } from '../../app/ConfirmDialog';
+import { requestLeave, useSectionLeave } from '../../app/ConfirmDialog';
 import { desktopHost, usePaneWidth, useViewportWidth } from '../../app/layout';
 import { useModal } from '../../app/useModal';
 import type { WorkbenchReturnContext } from '../workbench/WorkbenchView';
@@ -57,7 +57,8 @@ export function LibraryView({
   const highlightCountsSeqRef = useRef<number>(0);
   const openedBookReadyIdRef = useRef<string | null>(null);
   const booksRef = useRef<LibraryBook[]>([]);
-  const initialPreferredBookRef = useRef<string | null>(jumpTarget?.bookId ?? initialBookId);
+  // Các giá trị khởi tạo bên dưới đã áp dụng đích đầu tiên.
+  const consumedJump = useRef(jumpTarget);
   const booksLoadCompletedRef = useRef<boolean>(false);
   const booksLoadInFlightRef = useRef<boolean>(false);
 
@@ -144,14 +145,16 @@ export function LibraryView({
         }
       })
       .catch(() => {});
-    void loadBooks(initialPreferredBookRef.current);
+    if (!booksLoadCompletedRef.current) void loadBooks();
   }, [loadBooks]);
 
-  // Apply external jumpTarget from CommandPalette or QBank citation
+  // Activity nối lại effect khi đóng Cài đặt. Chỉ lệnh nhảy mới được mở Reader.
   useEffect(() => {
-    if (!jumpTarget) {
-      return;
-    }
+    const previous = consumedJump.current;
+    if (previous === jumpTarget) return;
+    consumedJump.current = jumpTarget;
+    if (!jumpTarget || (jumpTarget.seq !== undefined && previous?.seq === jumpTarget.seq &&
+        previous.bookId === jumpTarget.bookId)) return;
     setShelfReturn(null);
     setSelectedBookId(jumpTarget.bookId);
     setReaderJumpPage(jumpTarget.pageIndex);
@@ -530,6 +533,7 @@ export function LibraryView({
     );
   }, []);
 
+  const leaveSection = useSectionLeave();
   const sidebarGuard = useRef<((leave: () => void) => void) | null>(null);
   const leaveSidebar = useCallback((leave: () => void) => {
     if (sidebarGuard.current) sidebarGuard.current(leave);
@@ -568,7 +572,9 @@ export function LibraryView({
       style={{ borderColor: 'var(--border)', backgroundColor: 'var(--bg-card)', color: 'var(--text-secondary)' }}>
       <button type="button" data-testid="library-return-to-question-btn"
         className="primary-btn min-h-12 shrink-0 px-3 text-xs md:min-h-8"
-        onClick={() => leaveSidebar(() => requestLeave(() => onReturnToQuestion()))}>
+        onClick={() => viewMode === 'shelf'
+          ? leaveSection(onReturnToQuestion)
+          : leaveSidebar(() => requestLeave(onReturnToQuestion))}>
         <ArrowLeft size={14} aria-hidden="true" />
         <span>{returnToQuestion.kind === 'session' ? `Về câu #${returnToQuestion.itemOrdinal}`
           : returnToQuestion.externalId ? `Về ${returnToQuestion.externalId}` : 'Về câu hỏi'}</span>

@@ -70,11 +70,13 @@ export function LibraryBookshelf({
   const searchRef = useRef<HTMLInputElement>(null);
   const emptyImportRef = useRef<HTMLButtonElement>(null);
   const returnButtonRef = useRef<HTMLButtonElement>(null);
+  const restoredReturn = useRef<ShelfReturn | null>(null);
 
   // Khôi phục ngay lúc trở về, không chờ bìa tải hoặc giành lại tiêu điểm sau khi lọc.
   useLayoutEffect(() => {
     const shelf = shelfRef.current;
-    if (!returnTo || !shelf) return;
+    if (!returnTo || !shelf || restoredReturn.current === returnTo) return;
+    restoredReturn.current = returnTo;
     const button = returnButtonRef.current;
     if (button) shelf.scrollTop = returnTo.scrollTop;
     if (document.activeElement !== document.body) return;
@@ -115,7 +117,27 @@ export function LibraryBookshelf({
   const [openMenuBookId, setOpenMenuBookId] = useState<string | null>(null);
   const [isDeletingBook, setIsDeletingBook] = useState<boolean>(false);
 
-  const activeMenuBookId = openMenuBookId ?? confirmDeleteId;
+  const filteredBooks = useMemo(() => {
+    const q = foldBookSearch(searchQuery.trim());
+    if (!q) {
+      return books;
+    }
+    return books.filter((b) => {
+      const haystack = foldBookSearch(
+        [b.title, b.authors, b.citationAliases.join(' ')].join(' '),
+      );
+      return haystack.includes(q);
+    });
+  }, [books, searchQuery]);
+
+  const menuBookId = openMenuBookId ?? confirmDeleteId;
+  const activeMenuBookId = filteredBooks.some(book => book.id === menuBookId) ? menuBookId : null;
+  useEffect(() => {
+    if (menuBookId && !activeMenuBookId) {
+      setOpenMenuBookId(null);
+      setConfirmDeleteId(null);
+    }
+  }, [menuBookId, activeMenuBookId]);
   useBackLayer(!!activeMenuBookId, () => {
     if (!isDeletingBook) {
       setOpenMenuBookId(null);
@@ -151,18 +173,6 @@ export function LibraryBookshelf({
   );
 
   const editions = useMemo(() => bookEditions(books), [books]);
-  const filteredBooks = useMemo(() => {
-    const q = foldBookSearch(searchQuery.trim());
-    if (!q) {
-      return books;
-    }
-    return books.filter((b) => {
-      const haystack = foldBookSearch(
-        [b.title, b.authors, b.citationAliases.join(' ')].join(' '),
-      );
-      return haystack.includes(q);
-    });
-  }, [books, searchQuery]);
 
   const startEdit = (book: LibraryBook) => {
     setOpenMenuBookId(null);
@@ -492,7 +502,7 @@ export function LibraryBookshelf({
                 ? Math.min(100, Math.max(1, Math.round((currentPageNum / Math.max(1, book.pageCount)) * 100)))
                 : 0;
               const isRecentActive = book.id === books[0]?.id && book.lastOpenedMs !== null;
-              const isMenuOpen = openMenuBookId === book.id || confirmDeleteId === book.id;
+              const isMenuOpen = activeMenuBookId === book.id;
               const coverFailed = Boolean(failedCovers[book.id]);
 
               return (

@@ -520,6 +520,34 @@ describe('LibraryView · trở về tủ sách', () => {
     await act(async () => { root!.render(<LibraryView />); });
   };
 
+  it('lọc bằng bàn phím ẩn sách đang mở menu thì gỡ luôn lớp Back', async () => {
+    await mount();
+    await click(shelf().querySelector<HTMLButtonElement>(`[data-testid="bookshelf-more-${ninth.id}"]`)!);
+    expect(shelf().querySelector('[role="menu"]')).toBeTruthy();
+    search().focus();
+    await filter('thứ 10');
+    expect(cover(ninth.id)).toBeNull();
+    expect(cover(tenth.id)).toBeTruthy();
+    expect(window.dispatchEvent(new Event('resource-back', { cancelable: true }))).toBe(true);
+    await filter('');
+    expect(shelf().querySelector('[role="menu"]')).toBeNull();
+  });
+
+  it('chỉ mở lại cùng trang khi có lệnh nhảy mới', async () => {
+    mockedApi.libraryListBooks.mockResolvedValueOnce([ninth]);
+    const jump = (seq: number) => act(async () => {
+      root!.render(<LibraryView jumpTarget={{ bookId: ninth.id, pageIndex: 3, seq }} />);
+    });
+    await jump(1);
+    await back();
+    await jump(1);
+    expect(shelf()).toBeTruthy();
+    expect(mockedApi.libraryOpenBook).toHaveBeenCalledTimes(1);
+    await jump(2);
+    expect(shelf()).toBeNull();
+    expect(mockedApi.libraryOpenBook).toHaveBeenCalledTimes(2);
+  });
+
   it('giữ nguyên truy vấn, vị trí cuộn và đúng ID khi lần lượt mở hai cuốn cùng tên', async () => {
     await mount();
     await filter('  An ban  ');

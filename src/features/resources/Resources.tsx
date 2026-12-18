@@ -1,4 +1,4 @@
-import { useConfirm, requestLeave } from '../../app/ConfirmDialog';
+import { useConfirm, requestLeave, useSectionDraft, useSectionLeave } from '../../app/ConfirmDialog';
 import { useModal } from '../../app/useModal';
 import { useBackLayer } from '../../app/backStack';
 import { useEffect, useRef, useState } from 'react';
@@ -487,7 +487,7 @@ export function Resources({
   const [listError, reportListError] = useState('');
   const [noteStates, setNoteStates] = useState(() => new Map<string, NoteState>());
   const live = useRef(true);
-  const opening = useRef<{ itemId: string; updates: Map<string, Detail> } | null>(null);
+  const opening = useRef<{ itemId: string; seq: number; updates: Map<string, Detail> } | null>(null);
   const autoSelectPendingRef = useRef(!initialId);
   const suppressFocusRef = useRef(false);
   const detailRef = useRef(detail);
@@ -505,6 +505,12 @@ export function Resources({
     menu = useRef<HTMLElement>(null),
     scroll = useRef(0);
   const focused = !!detail || !!draft || !!practice;
+  const leaveSection = useSectionLeave();
+  useSectionDraft(action => {
+    if (Array.from(noteStates.values()).includes('pending')) return 'busy';
+    // Khi đang hiện, Editor tự lưu nháp qua resource-leave trước khi đổi mục.
+    return noteDrafts.current.size || (action === 'cover' && draft) ? 'dirty' : 'clean';
+  });
   const previousFocus = useRef<HTMLElement | null>(null);
   useEffect(() => {
     if (!focused) {
@@ -554,7 +560,7 @@ export function Resources({
     if (!options?.silentFocus && menu.current?.contains(document.activeElement))
       previousFocus.current = document.activeElement as HTMLElement;
     const n = ++seq.current;
-    const pending = { itemId, updates: new Map<string, Detail>() };
+    const pending = { itemId, seq: n, updates: new Map<string, Detail>() };
     opening.current = pending;
     tell('');
     let opened = false;
@@ -686,21 +692,20 @@ export function Resources({
   }
   useEffect(() => {
     live.current = true;
-    let initialRequest: number | undefined;
-    // Activity giữ state khi vào Cài đặt nhưng chạy lại effect lúc quay về.
+    return () => {
+      live.current = false;
+      if (opening.current?.seq !== seq.current) seq.current++;
+    };
+  }, []);
+  useEffect(() => {
+    // Lần đọc đang chờ vẫn thuộc màn này khi Activity ẩn. Chỉ lệnh mới thay thế nó.
     if (!initialId) {
+      if (consumedInitial.current) seq.current++;
       consumedInitial.current = null;
     } else if (consumedInitial.current?.id !== initialId || consumedInitial.current.seq !== initialSeq) {
       consumedInitial.current = { id: initialId, seq: initialSeq };
       void open(initialId);
-      initialRequest = seq.current;
     }
-    return () => {
-      live.current = false;
-      // Cho phép thử lại nếu React ngắt chính lần đọc này trước khi có kết quả.
-      if (opening.current && initialRequest === seq.current) consumedInitial.current = null;
-      seq.current++;
-    };
   }, [initialId, initialSeq]);
   useEffect(() => {
     const n = ++listSeq.current;
@@ -794,7 +799,11 @@ export function Resources({
         message: 'Các ghi chú vừa sửa sẽ mất khi rời OSCE & Sổ tay.',
         accept: 'Bỏ ghi chú',
         cancel: 'Ở lại',
-      }).then(ok => { if (ok) exit(); });
+      }).then(ok => {
+        if (!ok) return;
+        noteDrafts.current.clear();
+        exit();
+      });
     } else exit();
     return 'handled';
   });
@@ -848,7 +857,7 @@ export function Resources({
             data-testid="resources-return-btn"
             className="min-h-[48px]"
             style={{ minHeight: 48 }}
-            onClick={() => requestLeave(() => onReturnToContext())}
+            onClick={() => leaveSection(onReturnToContext)}
           >
             <ArrowLeft size={16} aria-hidden="true" />
             <span>{normalizedReturnLabel}</span>

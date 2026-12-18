@@ -1,4 +1,6 @@
 import { StrictMode, act } from 'react';
+import { App } from '../../App';
+import { makeAppSmokeSnapshot } from '../../app/appSmokeFixture';
 import { BedsideVitalsBar } from './BedsideVitalsBar';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -7,6 +9,11 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 vi.mock('../../lib/tauriApi', () => ({
   ashApi: {
+    dashboardGetSnapshot: vi.fn(),
+    syncGetStatus: vi.fn(async () => ({ syncStatus: 'disabled' })),
+    spikeGetPdfMetrics: vi.fn(async () => ({ open_doc_count: 0, tile_cache_bytes: 0, tile_cache_entries: 0 })),
+    knowledgeGetStats: vi.fn(async () => ({ uniqueTermCount: 0, evidenceCount: 0, buildMs: 0 })),
+    qbankGetStats: vi.fn(async () => ({ questionCount: 4 })),
     spikeGetRuntimeInfo: vi.fn(),
     libraryListBooks: vi.fn(),
     libraryGetBook: vi.fn(),
@@ -518,6 +525,126 @@ afterEach(async () => {
   container = null;
   root = null;
   vi.useRealTimers();
+});
+
+describe('Điều hướng Android qua AppShell và Workbench', () => {
+  const find = (selector: string) => container!.querySelector<HTMLElement>(selector);
+  const click = (selector: string) => act(async () => {
+    const target = document.querySelector<HTMLElement>(selector)!;
+    expect(target, selector).toBeTruthy();
+    expect(target.closest('[inert]')).toBeNull();
+    target.click();
+  });
+  const back = () => act(async () => { expect(window.__ashHandleBack!()).toBe(true); });
+  const settings = '.mobile-topbar [aria-label="Cài đặt"]';
+  const resume = '[data-testid="dashboard-view"] button[aria-label^="Tiếp tục:"]';
+  const shelf = '[data-testid="library-bookshelf"]';
+  const chrome = (hidden: boolean) => {
+    for (const selector of ['.mobile-topbar', '.floating-pill']) {
+      const element = find(selector)!;
+      expect(element.classList.contains('is-hidden')).toBe(hidden);
+      expect(element.hasAttribute('inert')).toBe(hidden);
+      expect(element.getAttribute('aria-hidden')).toBe(hidden ? 'true' : null);
+    }
+  };
+
+  beforeEach(async () => {
+    vi.spyOn(navigator, 'userAgent', 'get').mockReturnValue('Android 15');
+    setViewportDesktop(false);
+    const state = makeTutorState(true);
+    const snapshot = makeAppSmokeSnapshot();
+    snapshot.resumableSessions[0].id = state.session.id;
+    mockedApi.dashboardGetSnapshot.mockResolvedValue(snapshot);
+    mockedApi.studyGetSessionState.mockResolvedValue(state);
+    mockedApi.studyCreateSession.mockResolvedValue(state);
+    await act(async () => root!.render(<App />));
+  });
+  afterEach(() => { vi.restoreAllMocks(); });
+
+  it.each([
+    ['tiếp tục', resume],
+    ['ôn đến hạn', '[data-testid="dash-cta-mcq-due"]'],
+  ])('V11e · Gia sư (%s) ẩn topbar, Back từ Cài đặt trả về thiết lập rồi về Tổng quan', async (_, start) => {
+    expect(window.__ashHandleBack!()).toBe(false);
+    await click('.pill-tab[aria-haspopup]');
+    expect(find('.mobile-destinations[open]')).toBeTruthy();
+    await back();
+    expect(find('.mobile-destinations[open]')).toBeNull();
+    expect(window.__ashHandleBack!()).toBe(false);
+    await click(start);
+    expect(find('.option-btn')).toBeTruthy();
+    chrome(true);
+    await back();
+    expect(document.querySelector('.ash-confirm')?.textContent).toContain('Rời phiên Gia sư?');
+    await click('.ash-confirm .primary-btn');
+    chrome(false);
+    const setup = find('[data-testid="study-setup-panel"]')!;
+    expect(setup).toBeTruthy();
+    await click(settings);
+    expect(find('#settings-tab-general')).toBeTruthy();
+    expect(setup.isConnected).toBe(true);
+    await back();
+    expect(find('#settings-tab-general')).toBeNull();
+    expect(find('[data-testid="study-setup-panel"]')).toBe(setup);
+    expect(mockedApi.studyGetSessionState).toHaveBeenCalledTimes(start === resume ? 1 : 0);
+    expect(mockedApi.studyCreateSession).toHaveBeenCalledTimes(start === resume ? 0 : 1);
+    expect(mockedApi.studyFinishOrAbandonSession).not.toHaveBeenCalled();
+    chrome(false);
+    await back();
+    expect(find('[data-testid="dashboard-view"]')).toBeTruthy();
+    expect(window.__ashHandleBack!()).toBe(false);
+  });
+
+  it('trích dẫn → Reader → Tủ sách → Cài đặt → Back không phát lại lệnh mở sách', async () => {
+    await click(resume);
+    await click('[data-testid="workbench-citation-btn"]');
+    await click('[aria-label="Mở sách trong Thư viện"]');
+    expect(find('[data-testid="library-back-to-shelf-btn"]')).toBeTruthy();
+    expect(mockedApi.libraryOpenBook).toHaveBeenCalledWith(BOOK_MILLER.id);
+    chrome(true);
+    await back();
+    chrome(false);
+    const before = find(shelf)!;
+    expect(before).toBeTruthy();
+    const opens = mockedApi.libraryOpenBook.mock.calls.length;
+    await click(settings);
+    expect(find('#settings-tab-general')).toBeTruthy();
+    await back();
+    expect(find('#settings-tab-general')).toBeNull();
+    expect(find(shelf)).toBe(before);
+    expect(find('[data-testid="library-return-to-question-btn"]')?.textContent).toBe('Về câu #1');
+    expect(find('[data-testid="library-back-to-shelf-btn"]')).toBeNull();
+    expect(mockedApi.libraryOpenBook).toHaveBeenCalledTimes(opens);
+    chrome(false);
+  });
+
+  it('giữ nháp metadata dưới Cài đặt, kể cả khi hủy đổi tab từ lớp phủ', async () => {
+    await click('.floating-pill button:nth-child(3)');
+    await click('[data-testid^="bookshelf-more-"]');
+    await click('[role="menu"] [aria-label^="Sửa thông tin"]');
+    const title = '[aria-label="Tên sách"]';
+    const input = find(title) as HTMLInputElement;
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(input, 'Tên đang sửa');
+      input.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    await click(settings);
+    expect(find('#settings-tab-general')).toBeTruthy();
+    expect(document.querySelector('.ash-confirm')).toBeNull();
+    await click('.floating-pill button:first-child');
+    expect(document.querySelector('.ash-confirm[open]')).toBeTruthy();
+    await back();
+    expect(find('#settings-tab-general')).toBeTruthy();
+    await back();
+    expect(find('#settings-tab-general')).toBeNull();
+    expect(find(title)).toBe(input);
+    expect(input.value).toBe('Tên đang sửa');
+    await click('.floating-pill button:first-child');
+    expect(document.querySelector('.ash-confirm[open]')).toBeTruthy();
+    await click('.ash-confirm .primary-btn');
+    expect(find('[data-testid="dashboard-view"]')).toBeTruthy();
+    expect(find(title)).toBeNull();
+  });
 });
 
 describe('Kiểm tra trước khi nộp', () => {

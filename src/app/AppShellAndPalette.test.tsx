@@ -52,98 +52,14 @@ vi.mock('../lib/tauriApi', () => ({
   },
 }));
 
-import { ashApi, type DashboardSnapshot, type SyncDeviceStatusDto } from '../lib/tauriApi';
+import { makeAppSmokeSnapshot } from './appSmokeFixture';
+import { create } from '../features/resources/model';
+import { ashApi, type SyncDeviceStatusDto } from '../lib/tauriApi';
 import { SettingsView } from '../features/settings/SettingsView';
 import { type WorkbenchLaunchPreset, type WorkbenchReturnContext } from '../features/workbench/WorkbenchView';
 import { App } from '../App';
 import { AppShell } from './AppShell';
 import { CommandPalette } from './CommandPalette';
-
-function makeAppSmokeSnapshot(): DashboardSnapshot {
-  return {
-    generatedEpochMs: 1_765_324_800_000,
-    tzOffsetMinutes: 420,
-    queue: {
-      qbankDueCount: 12,
-      flashcardDueCount: 5,
-      totalDueCount: 17,
-      qbankTotalCount: 42,
-      flashcardTotalCount: 18,
-      suspendedCount: 0,
-    },
-    resumableSessions: [
-      {
-        id: 'sess-smoke-1',
-        mode: 'tutor',
-        status: 'paused',
-        title: 'Tutor Đường thở',
-        answeredCount: 6,
-        totalItems: 20,
-        currentItemOrdinal: 7,
-        remainingMs: null,
-        updatedAtUtc: '2026-12-10T08:00:00Z',
-      },
-    ],
-    recentBook: null,
-    tutorAccuracy: {
-      correct: 15,
-      total: 20,
-      percent: 75,
-      recent30dCorrect: 15,
-      recent30dTotal: 20,
-      recent30dPercent: 75,
-      prev30dCorrect: 0,
-      prev30dTotal: 0,
-      prev30dPercent: null,
-      deltaPercent: null,
-    },
-    examScore: {
-      correct: 0,
-      total: 0,
-      percent: null,
-      recent30dCorrect: 0,
-      recent30dTotal: 0,
-      recent30dPercent: null,
-      prev30dCorrect: 0,
-      prev30dTotal: 0,
-      prev30dPercent: null,
-      deltaPercent: null,
-    },
-    fsrsRetention30d: {
-      passed: 18,
-      total: 20,
-      percent: 90,
-      prev30dPassed: 0,
-      prev30dTotal: 0,
-      prev30dPercent: null,
-      deltaPercent: null,
-    },
-    mastery: {
-      mastered: 10,
-      learning: 12,
-      needsReview: 5,
-      unseen: 15,
-      totalActive: 42,
-    },
-    modules: [],
-    trend30d: [],
-    heatmap26w: [],
-    currentStreakDays: 3,
-    longestStreakDays: 7,
-    forecast7d: [
-      {
-        dayOffset: 0,
-        dateYmd: '2026-12-10',
-        labelShort: 'Hôm nay',
-        qbankDue: 12,
-        flashcardDue: 5,
-        totalDue: 17,
-        isToday: true,
-      },
-    ],
-    forecastOverdueCount: 0,
-  };
-}
 
 vi.mock('../features/workbench/WorkbenchView', () => ({
   WorkbenchView: (props: {
@@ -1490,28 +1406,101 @@ describe('SettingsView', () => {
 });
 
 describe('App integration smoke', () => {
-  it('V11e · Back đóng Thêm, trả phiên từ Cài đặt, rồi mới về Tổng quan và nhường hệ thống', async () => {
-    vi.spyOn(navigator, 'userAgent', 'get').mockReturnValue('Android 15');
-    vi.stubGlobal('innerWidth', 390);
-    await act(async () => root!.render(<App />));
+  describe('Cài đặt từ topbar khi mở trạm OSCE từ Tổng quan', () => {
     const back = () => act(async () => { expect(window.__ashHandleBack!()).toBe(true); });
-    expect(window.__ashHandleBack!()).toBe(false);
-    await clickButton('.pill-tab[aria-haspopup]');
-    await back();
-    expect(container!.querySelector('.mobile-destinations[open]')).toBeNull();
-    expect(window.__ashHandleBack!()).toBe(false);
-    await clickButton('[data-testid="dash-cta-mcq-due"]');
-    await clickButton('[data-testid="mock-activate-preset-session"]');
-    await clickButton('.mobile-topbar [aria-label="Cài đặt"]');
-    expect(container!.querySelector('#settings-tab-content')).toBeTruthy();
-    await back();
-    const wb = container!.querySelector<HTMLElement>('[data-testid="mock-workbench"]')!;
-    expect(wb.dataset.sessionId).toBe('sess-quick-5');
-    expect(wb.dataset.sessionOrdinal).toBe('2');
-    expect(container!.querySelector('#settings-tab-content')).toBeNull();
-    await back();
-    expect(container!.querySelector('[data-testid="dashboard-view"]')).toBeTruthy();
-    expect(window.__ashHandleBack!()).toBe(false);
+    const settings = '.mobile-topbar [aria-label="Cài đặt"]';
+    const openStation = () => clickButton('[data-testid="dash-cta-osce"]');
+    const note = () => container!.querySelector<HTMLTextAreaElement>('[aria-label="Ghi chú cá nhân"]');
+    const reads = () => vi.mocked(invoke).mock.calls.filter(([op]) => op === 'resource_get').length;
+    let waitForRead: Promise<void> | undefined;
+
+    beforeEach(async () => {
+      vi.useFakeTimers();
+      vi.spyOn(navigator, 'userAgent', 'get').mockReturnValue('Android 15');
+      vi.stubGlobal('innerWidth', 390);
+      const snapshot = makeAppSmokeSnapshot();
+      snapshot.osce = {
+        dueCount: 1, scheduledCount: 1, inProgressCount: 0,
+        nextTarget: { id: 'A', title: 'Trạm A', scope: 'QA', status: 'due' },
+      };
+      mockedApi.dashboardGetSnapshot.mockResolvedValue(snapshot);
+      waitForRead = undefined;
+      vi.mocked(invoke).mockImplementation(async op => {
+        if (op === 'resource_get') {
+          await waitForRead;
+          return {
+            itemId: 'A', due: null, history: [], notes: [],
+            heads: [{ revisionId: 'a1', deleted: false, updated: 1,
+              payload: { ...create('osce').payload, title: 'Trạm A' } }],
+          };
+        }
+        if (op === 'resource_list') return { items: [], total: 0, drafts: [], pending: 0, packErrors: [] };
+      });
+      await act(async () => root!.render(<App />));
+    });
+    afterEach(() => { vi.mocked(invoke).mockResolvedValue(undefined); });
+
+    it('Back về danh mục rồi mở và đóng Cài đặt không đọc lại trạm A', async () => {
+      await openStation();
+      expect(note()).toBeTruthy();
+      expect(reads()).toBe(1);
+      await back();
+      expect(note()).toBeNull();
+      const catalog = container!.querySelector('.rs-menu')!;
+      await clickButton(settings);
+      expect(container!.querySelector('#settings-tab-general')).toBeTruthy();
+      expect(catalog.isConnected).toBe(true);
+      expect(catalog.closest<HTMLElement>('.rs-root')?.style.display).toBe('none');
+      await back();
+      await act(async () => { await vi.advanceTimersByTimeAsync(100); });
+      expect(container!.querySelector('#settings-tab-general')).toBeNull();
+      expect(container!.querySelector('.rs-menu')).toBe(catalog);
+      expect(note()).toBeNull();
+      expect(reads()).toBe(1);
+    });
+
+    it('nhận kết quả đọc trạm đang chờ dưới lớp Cài đặt đúng một lần', async () => {
+      let finish!: () => void;
+      waitForRead = new Promise(resolve => { finish = resolve; });
+      await openStation();
+      expect(reads()).toBe(1);
+      expect(note()).toBeNull();
+      await clickButton(settings);
+      await act(async () => finish());
+      expect(container!.querySelector('#settings-tab-general')).toBeTruthy();
+      await back();
+      expect(note()).toBeTruthy();
+      expect(reads()).toBe(1);
+    });
+
+    it('giữ nháp ghi chú qua Cài đặt và hỏi trước khi rời OSCE bằng tab', async () => {
+      await openStation();
+      await act(async () => container!.querySelector<HTMLElement>('.rs-note-details summary')!.click());
+      const field = note()!;
+      await act(async () => {
+        Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')!.set!.call(field, 'Nháp A');
+        field.dispatchEvent(new Event('input', { bubbles: true }));
+      });
+      await clickButton(settings);
+      expect(container!.querySelector('#settings-tab-general')).toBeTruthy();
+      expect(document.querySelector('.ash-confirm')).toBeNull();
+      await back();
+      expect(note()).toBe(field);
+      expect(note()?.value).toBe('Nháp A');
+      expect(reads()).toBe(1);
+      await clickButton('[data-testid="resources-return-btn"]');
+      expect(document.querySelector('.ash-confirm[open]')).toBeTruthy();
+      await back();
+      expect(note()?.value).toBe('Nháp A');
+      await clickButton('.floating-pill button:first-child');
+      expect(document.querySelector('.ash-confirm[open]')).toBeTruthy();
+      await back();
+      expect(note()?.value).toBe('Nháp A');
+      await clickButton('.floating-pill button:first-child');
+      await act(async () => document.querySelector<HTMLButtonElement>('.ash-confirm .primary-btn')!.click());
+      expect(container!.querySelector('[data-testid="dashboard-view"]')).toBeTruthy();
+      expect(note()).toBeNull();
+    });
   });
 
   it('mở sách từ bảng lệnh xóa ngữ cảnh quay về câu hỏi', async () => {
