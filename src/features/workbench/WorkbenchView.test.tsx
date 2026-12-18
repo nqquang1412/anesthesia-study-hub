@@ -3328,9 +3328,11 @@ describe('WorkbenchView', () => {
     });
     expect(onOpenFlashcard).toHaveBeenCalledWith('fc-existing-q101');
 
-    // Tap 1: Prominent "Tạo thẻ ghi nhớ" directly in wrong answer explanation (without opening "..." menu)
+    // Tap 1: "Tạo thẻ ghi nhớ" directly in wrong answer explanation (without opening "..." menu).
+    // 02-A (ASH-UX-004/014): secondary so it never competes with the single primary action.
     const createBtn = container!.querySelector('[data-testid="explain-create-card-btn"]') as HTMLButtonElement;
-    expect(createBtn.className).toContain('primary-btn');
+    expect(createBtn.className).toContain('secondary-btn');
+    expect(createBtn.className).not.toContain('primary-btn');
     expect(createBtn.textContent).toContain('Tạo thẻ ghi nhớ');
     await act(async () => {
       createBtn.click();

@@ -895,6 +895,8 @@ export function useWorkbenchSession({
                 currentRating: outcome.log.rating,
                 ratingSource: outcome.log.ratingSource,
                 intervalPreviews: outcome.intervalPreviews,
+                intervalPreviewsExact: outcome.intervalPreviewsExact ?? true,
+                overrideFailedRating: null,
               },
             },
           };
@@ -902,6 +904,15 @@ export function useWorkbenchSession({
       } catch (err) {
         if (!unmountedRef.current) {
           setSessionError(err instanceof Error ? err.message : String(err));
+          // RM-04: record the failure on the exact item/review so the rating bar can say the new
+          // level was not saved (no optimistic claim, no inference from render timing).
+          setSessionState((prev) => {
+            const prevSrs = prev?.activeItem.srs;
+            if (!prev || prev.activeItem.itemOrdinal !== itemOrdinal || !prevSrs || prevSrs.lastLogId !== logId) {
+              return prev;
+            }
+            return { ...prev, activeItem: { ...prev.activeItem, srs: { ...prevSrs, overrideFailedRating: ratingCode } } };
+          });
         }
       } finally {
         if (!unmountedRef.current) {

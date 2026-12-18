@@ -166,6 +166,13 @@ pub struct SrsReviewOutcome {
     pub log: SrsReviewLogRecord,
     pub idempotent_replay: bool,
     pub interval_previews: [RatingIntervalPreview; 4],
+    /// See [`RerateIntervalPreviews::is_exact`]. Defaults to `true` for older payloads.
+    #[serde(default = "default_true")]
+    pub interval_previews_exact: bool,
+}
+
+fn default_true() -> bool {
+    true
 }
 
 /// Summary counts of due and total SRS cards across QBank and Flashcards.
@@ -354,6 +361,83 @@ pub fn preview_srs_card_intervals(
     Ok(FsrsEngine::default_v5().preview_intervals(&card.to_fsrs_state(), now_ms))
 }
 
+/// FSRS-5 previews for re-rating one review, plus whether they are exact for the card.
+#[derive(Debug, Clone, PartialEq)]
+pub struct RerateIntervalPreviews {
+    /// Schedules `override_srs_review` would persist on that review's log for `[1..=4]`.
+    pub interval_previews: [RatingIntervalPreview; 4],
+    /// `false` when another active log of the card has the same or a later `review_epoch_ms`:
+    /// the card's next due then also depends on that log (or, for an identical timestamp, on the
+    /// random id of the future override row), so the previews must not be presented as the
+    /// card's next schedule (02-B fallback, ASH-UX-004).
+    pub is_exact: bool,
+}
+
+/// Computes FSRS-5 previews (`1..=4`) for **re-rating** the review identified by `log_id`.
+///
+/// The previews start from the card state just *before* the active tip of the log's
+/// `supersedes_log_id` chain and are stepped at that review's own timestamp, mirroring the
+/// transition [`override_srs_review`] would persist for each rating. When `is_exact` is true,
+/// each preview's `scheduled_days`/`due_epoch_ms` equals what would be stored as the card's next
+/// schedule if the learner picked that rating now (Truth-telling). Read-only: no row is written.
+pub fn preview_srs_rerate_intervals(
+    conn: &Connection,
+    log_id: &str,
+) -> Result<RerateIntervalPreviews, SrsError> {
+    let trimmed = log_id.trim();
+    if trimmed.is_empty() {
+        return Err(SrsError::InvalidInput("log_id must not be empty"));
+    }
+    let log = find_log_by_id(conn, trimmed)?
+        .ok_or_else(|| SrsError::LogNotFound(trimmed.to_string()))?;
+    let tip_log = resolve_active_tip(conn, log)?;
+    let card = get_srs_card(conn, &tip_log.card_id)?
+        .ok_or_else(|| SrsError::CardNotFound(tip_log.card_id.clone()))?;
+    let engine = FsrsEngine::default_v5();
+    let all_logs = load_card_replay_logs(conn, &tip_log.card_id)?;
+    let superseded: HashSet<&str> = all_logs
+        .iter()
+        .filter_map(|e| e.supersedes_log_id.as_deref())
+        .collect();
+    let is_exact = !all_logs.iter().any(|e| {
+        e.id != tip_log.id
+            && !superseded.contains(e.id.as_str())
+            && e.review_epoch_ms >= tip_log.review_epoch_ms
+    });
+    // Same filter as `override_srs_review`; for an identical timestamp the override compares
+    // against its new random id, which is why such a case is reported as not exact above.
+    let logs_before_tip = filter_active_logs_before(
+        &all_logs,
+        Some(&tip_log.id),
+        tip_log.review_epoch_ms,
+        &tip_log.id,
+    );
+    let before_state = engine.replay(card.created_ms, &logs_before_tip);
+    Ok(RerateIntervalPreviews {
+        interval_previews: engine.preview_intervals(&before_state, tip_log.review_epoch_ms),
+        is_exact,
+    })
+}
+
+/// Walks the `supersedes_log_id` chain from `log` to its current un-superseded tip.
+fn resolve_active_tip(
+    conn: &Connection,
+    log: SrsReviewLogRecord,
+) -> Result<SrsReviewLogRecord, SrsError> {
+    let mut tip_log = log;
+    let mut visited = HashSet::new();
+    visited.insert(tip_log.id.clone());
+    while let Some(next_log) = find_superseding_log(conn, &tip_log.id)? {
+        if !visited.insert(next_log.id.clone()) {
+            return Err(SrsError::InvalidInput(
+                "cycle detected in supersedes_log_id chain",
+            ));
+        }
+        tip_log = next_log;
+    }
+    Ok(tip_log)
+}
+
 /// Records one review inside an existing connection/transaction, enforcing `idempotency_key`.
 pub fn record_srs_review_in_tx(
     conn: &Connection,
@@ -383,13 +467,13 @@ pub fn record_srs_review_in_tx(
         }
         let card = get_srs_card(conn, &existing_log.card_id)?
             .ok_or_else(|| SrsError::CardNotFound(existing_log.card_id.clone()))?;
-        let preview_at = existing_log.review_epoch_ms.max(input.review_epoch_ms);
-        let interval_previews = engine.preview_intervals(&card.to_fsrs_state(), preview_at);
+        let rerate = preview_srs_rerate_intervals(conn, &existing_log.id)?;
         return Ok(SrsReviewOutcome {
             card,
             log: existing_log,
             idempotent_replay: true,
-            interval_previews,
+            interval_previews: rerate.interval_previews,
+            interval_previews_exact: rerate.is_exact,
         });
     }
 
@@ -450,16 +534,14 @@ pub fn record_srs_review_in_tx(
         input.review_epoch_ms.max(card.updated_ms),
     )?;
     enqueue_srs_review_log_by_id(conn, &log.id, input.review_epoch_ms)?;
-    let preview_at = input
-        .review_epoch_ms
-        .max(updated_card.last_review_epoch_ms.unwrap_or(input.review_epoch_ms));
-    let interval_previews = engine.preview_intervals(&updated_card.to_fsrs_state(), preview_at);
+    let rerate = preview_srs_rerate_intervals(conn, &log.id)?;
 
     Ok(SrsReviewOutcome {
         card: updated_card,
         log,
         idempotent_replay: false,
-        interval_previews,
+        interval_previews: rerate.interval_previews,
+        interval_previews_exact: rerate.is_exact,
     })
 }
 
@@ -509,29 +591,19 @@ pub fn override_srs_review(
         }
         let card = get_srs_card(&tx, &existing_log.card_id)?
             .ok_or_else(|| SrsError::CardNotFound(existing_log.card_id.clone()))?;
-        let preview_at = now_ms.max(card.last_review_epoch_ms.unwrap_or(now_ms));
-        let interval_previews = engine.preview_intervals(&card.to_fsrs_state(), preview_at);
+        let rerate = preview_srs_rerate_intervals(&tx, &existing_log.id)?;
         tx.commit()?;
         return Ok(SrsReviewOutcome {
             card,
             log: existing_log,
             idempotent_replay: true,
-            interval_previews,
+            interval_previews: rerate.interval_previews,
+            interval_previews_exact: rerate.is_exact,
         });
     }
 
     // Walk to the current un-superseded tip so uq_srs_review_logs_supersedes (1-to-1) holds.
-    let mut tip_log = target_log;
-    let mut visited = HashSet::new();
-    visited.insert(tip_log.id.clone());
-    while let Some(next_log) = find_superseding_log(&tx, &tip_log.id)? {
-        if !visited.insert(next_log.id.clone()) {
-            return Err(SrsError::InvalidInput(
-                "cycle detected in supersedes_log_id chain",
-            ));
-        }
-        tip_log = next_log;
-    }
+    let tip_log = resolve_active_tip(&tx, target_log)?;
 
     let card = get_srs_card(&tx, &tip_log.card_id)?
         .ok_or_else(|| SrsError::CardNotFound(tip_log.card_id.clone()))?;
@@ -578,8 +650,7 @@ pub fn override_srs_review(
         now_ms.max(card.updated_ms),
     )?;
     enqueue_srs_review_log_by_id(&tx, &inserted_log.id, now_ms)?;
-    let preview_at = now_ms.max(updated_card.last_review_epoch_ms.unwrap_or(now_ms));
-    let interval_previews = engine.preview_intervals(&updated_card.to_fsrs_state(), preview_at);
+    let rerate = preview_srs_rerate_intervals(&tx, &inserted_log.id)?;
 
     tx.commit()?;
 
@@ -587,7 +658,8 @@ pub fn override_srs_review(
         card: updated_card,
         log: inserted_log,
         idempotent_replay: false,
-        interval_previews,
+        interval_previews: rerate.interval_previews,
+        interval_previews_exact: rerate.is_exact,
     })
 }
 
