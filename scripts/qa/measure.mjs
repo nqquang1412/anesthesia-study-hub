@@ -69,6 +69,20 @@ export function classifyTheme(buf) {
   return v > 185 ? 'ivory' : 'dark';
 }
 
+// Lề trái Cài đặt trên phoneL, x=18. Màu đối chiếu từ V9-t2 và ảnh baseline.
+export function settingsTheme(buf) {
+  const { width, height, data } = PNG.sync.read(buf);
+  const x = Math.round(width / 60);
+  const votes = { ivory: 0, dark: 0 };
+  for (let i = 1; i <= 8; i++) {
+    const k = (Math.round(height * i / 10) * width + x) * 4;
+    const matches = rgb => rgb.every((v, j) => Math.abs(data[k + j] - v) <= 4);
+    if (matches([251,249,245])) votes.ivory++;
+    if (matches([22,26,32])) votes.dark++;
+  }
+  return { theme: votes.ivory >= 6 ? 'ivory' : votes.dark >= 6 ? 'dark' : null, votes };
+}
+
 export function logSummary(text, name, pid) {
   const counts = { FORTIFY: 0, fatal: 0, died: 0, ANR: 0 };
   let lines = 0;

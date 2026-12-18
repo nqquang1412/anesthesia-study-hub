@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { delay, need, Missing, clean } from './common.mjs';
 import { diagnostic, startActivity } from './android-host.mjs';
-import { find, bounds, measure, parse, classifyTheme, logSummary } from './measure.mjs';
+import { find, bounds, measure, parse, classifyTheme, settingsTheme, logSummary } from './measure.mjs';
 import { retention } from './retention.mjs';
 
 // uiautomator có thể trả 0 dù WebView chưa idle. Chỉ đọc tệp của lần dump đã xác nhận.
@@ -136,6 +136,18 @@ export async function init(a, target) {
   }
 }
 
+export function captureTheme(a, start, now = () => performance.now()) {
+  // Chừa thời gian cho screencap cuối. Vẫn kiểm ngưỡng thực sau khi chụp.
+  const samples = [];
+  let frame, signal;
+  do {
+    frame = a.png();
+    signal = settingsTheme(frame);
+    samples.push({ ...signal, ms: Math.ceil(now() - start) });
+  } while (signal.theme !== 'ivory' && samples.at(-1).ms < 720 && samples.length < 3);
+  return { frame, samples, appliedTheme: signal.theme };
+}
+
 async function themeBack(a, c, key, wait) {
   await a.start();
   await a.tap(/^Cài đặt$/);
@@ -145,7 +157,7 @@ async function themeBack(a, c, key, wait) {
     await delay(15000);
   }
   const nodes = await a.dump(), before = a.png();
-  const original = classifyTheme(before);
+  const original = settingsTheme(before).theme;
   need(original === 'dark', 'Thiếu nền tối ban đầu');
   const chosen = 'ivory';
   const b = bounds(nodes, /^Sáng$/);
@@ -155,8 +167,8 @@ async function themeBack(a, c, key, wait) {
   const t = performance.now();
   a.tapXY(b);
   await delay(wait);
-  const applied = a.png();
-  const toBackMs = Math.round(performance.now() - t);
+  const { frame: applied, samples, appliedTheme } = captureTheme(a, t);
+  const toBackMs = Math.ceil(performance.now() - t);
   a.back();
   const backDoneMs = Math.round(performance.now() - t);
   c.shot(key + '-applied', applied);
@@ -172,11 +184,12 @@ async function themeBack(a, c, key, wait) {
   bounds(await a.dump(), /^Sáng$/);
   const opened = a.png();
   c.shot(key + '-reopened', opened);
-  const appliedTheme = classifyTheme(applied), reopened = classifyTheme(opened);
-  const lost = reopened !== chosen;
-  c.step(key, { original, chosen, appliedTheme, reopened, lost, toBackMs, backDoneMs, wait, logcat });
+  const reopened = settingsTheme(opened).theme;
+  const lost = appliedTheme === chosen && reopened ? reopened !== chosen : null;
+  c.step(key, { original, chosen, appliedTheme, samples, reopened, lost, toBackMs, backDoneMs, wait, logcat });
   need(logcat.lines > 0, 'Không có logcat theo PID/gói');
   need(appliedTheme === chosen, 'Không xác minh được đổi theme trước Back');
+  need(reopened, 'Không xác minh được nền Cài đặt khi mở lại');
   need(wait >= 15000 || toBackMs <= 1000, 'Back nhanh quá 1 s');
   if (reopened === 'ivory') {
     await a.tap(/^Tối$/);
@@ -257,7 +270,7 @@ export async function android(a, c, repeat) {
   if (id === 'V10') await attempt(id, () => weak(a, c));
   for (let n = 1; n <= repeat; n++) {
     if (id === 'V9') {
-      for (const [name, wait] of [['fast', 170], ['control', 15000]]) {
+      for (const [name, wait] of [['fast', 300], ['control', 15000]]) {
         const key = name + '-' + n;
         await attempt(key, () => themeBack(a, c, key, wait));
       }

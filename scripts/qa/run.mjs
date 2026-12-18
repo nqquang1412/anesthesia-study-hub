@@ -5,9 +5,9 @@ import os from 'node:os';
 import { artifacts, clean, command, matrix, Missing, need, newRun, record, root, save, seedHash } from './common.mjs';
 import { windows } from './windows.mjs';
 import { readQaBuild } from './qa-exe.mjs';
-import { device, emulator } from './android-host.mjs';
+import { device, emulator, readApk } from './android-host.mjs';
 import { android, init, screen } from './android.mjs';
-import { alert } from './retention.mjs';
+import { alert, trialSummary } from './retention.mjs';
 
 const reference = {
   V2: 'A/C lỗi Enter, BODY nộp được · V2-enter-focus.json',
@@ -33,6 +33,8 @@ need(!qaArg || (selected.has('win') && !flags.includes('--cdp-via-policy')),
 const build = qaArg ? readQaBuild(qaArg.slice('--qa-exe='.length)) : null;
 if (flags.includes('--baseline')) chosen.push('H-006','H-020','Matrix','H-002');
 const requested = [...new Set(chosen)];
+const apk = readApk(flags, selected);
+need(!apk || requested.some(id => platform.avd.includes(id)), 'Apk cần ca chạy trên AVD');
 
 function revision() {
   try { return command('git', ['-C',root,'rev-parse','HEAD']); }
@@ -65,15 +67,21 @@ for (const id of requested) {
 const run = { sha, runId, date, started: new Date().toISOString(), repeat, results,
   cdpMethod: build ? 'tauri-config' : flags.includes('--cdp-via-policy') ? 'policy-hkcu' : 'env',
   ...(build && { exeKind: build.exeKind, refSha: build.refSha, exeSha256: build.exeSha256, port: build.port }),
-  appBaseline: 'v0.3.0 · c3bde5e', seed: { file: 'ash_ui_audit_seed.zip', expectedSha256: seedHash },
+  ...(apk && { apkSha256: apk.apkSha256, applicationId: apk.applicationId, versionCode: apk.versionCode }),
+  appBaseline: apk ? null : 'v0.3.0 · c3bde5e', seed: { file: 'ash_ui_audit_seed.zip', expectedSha256: seedHash },
   matrix: requested.includes('Matrix') ? matrix() : [], reference: 'ui-audit-2026-12-17/08_SCREENSHOTS/_verify/data' };
 const flush = () => {
   const p0 = results.some(r => r.p0);
   const lines = [p0 ? '**' + alert + '**\n' : '', '# RM-00 · ' + sha.slice(0,7), '',
     'Đối chiếu ' + run.reference, '', '| Ca | Audit 17–18/12 | Lượt này |', '|---|---|---|'];
   for (const r of results) {
+    if (r.trials) r.byKind = trialSummary(r.trials);
     save(path.join(dir,r.key + '.json'),r);
     lines.push(`| [${r.key}](${r.key}.json) | ${reference[r.id]} | ${r.status} ${r.reason || ''} · ${r.images.length} ảnh |`);
+    for (const item of r.byKind ?? []) {
+      const detail = item.reason ? `(${item.reason})` : '';
+      lines.push(`| ↳ ${item.kind} | — | ${item.status}${detail} · ${item.passed}/${item.total} đạt |`);
+    }
     if (r.id === 'H-020' && r.env.monitor) {
       const e = r.env;
       lines.push(`| Win32 thật | Mẫu máy lai riêng còn thiếu | SM_DIGITIZER ${e.SM_DIGITIZER}, SM_MAXIMUMTOUCHES ${e.SM_MAXIMUMTOUCHES}, DPI ${e.dpi} · máy lai NOT_TESTED |`);
@@ -131,7 +139,7 @@ for (const target of ['avd','device']) {
   try {
     if (target === 'avd') {
       if (process.env.ASH_QA_AVD_BLOCKED) throw new Missing(process.env.ASH_QA_AVD_BLOCKED);
-      await emulator(use);
+      await emulator(use, apk);
     } else {
       need(selected.has('device'), 'NP05J chưa sẵn sàng · không thao tác');
       await use(device(flags.includes('--device-confirmed')));

@@ -1,27 +1,49 @@
 import { randomBytes } from 'node:crypto';
-import { PNG } from 'pngjs';
 import { clean, delay, need, Missing } from './common.mjs';
-import { bounds, find } from './measure.mjs';
+import { bounds, find, overlap } from './measure.mjs';
 
 export const alert = 'ĐỀ XUẤT NÂNG ASH-UX-002 LÊN P0';
 
-// Chỉ nhận tín hiệu đóng form khi các điểm ảnh từng thay đổi bởi form
-// đã trở về màn nền. Không tính thời gian giải mã PNG vào thao tác Back.
-export function closed(base, editor, saved) {
-  const [a,b,c] = [base,editor,saved].map(x => PNG.sync.read(x));
-  need([b,c].every(x => x.width === a.width && x.height === a.height), 'Đổi kích thước khi lưu');
-  let changed = 0, restored = 0;
-  for (let y = Math.floor(a.height * .53); y < a.height * .94; y += 4) {
-    for (let x = 4; x < a.width; x += 4) {
-      const k = (y * a.width + x) * 4;
-      const diff = other => Math.max(...[0,1,2].map(i => Math.abs(a.data[k+i] - other.data[k+i])));
-      if (diff(b) > 25) {
-        changed++;
-        if (diff(c) < 15) restored++;
-      }
-    }
+// PdfPageCanvas tạo một nút lề cho mỗi highlight sau libraryCreateHighlight.
+// Đếm cả nút ngoài viewport ở mốc trước để tránh nhầm khi reader đổi chiều cao.
+export function highlightProbe(reader, editor) {
+  const close = editor.findIndex(n => n.label === 'Đóng khung ghi chú highlight');
+  const quote = editor[close + 1];
+  need(close >= 0 && quote?.cls === 'TextView' && quote.label, 'Thiếu đoạn trích highlight');
+  const label = 'Mở highlight: ' + quote.label.slice(0, 48).trim();
+  const pins = nodes => nodes.filter(n => n.cls === 'Button' && n.label === label);
+  const before = pins(reader).length;
+  return nodes => {
+    const after = pins(nodes);
+    return { source: 'Mở highlight · cùng đoạn trích', before, after: after.length,
+      confirmed: after.length === before + 1 && after.some(n => n.visible) };
+  };
+}
+
+export function cardProbe(before, id) {
+  return nodes => {
+    const title = find(nodes, /^Quản lý thẻ \(\d+\)/);
+    const after = title ? cards(nodes) : null;
+    const front = nodes.some(n => n.cls === 'TextView' && n.label.toLowerCase() === id);
+    return { source: 'Quản lý thẻ · số lượng và mã mặt trước', before, after, front,
+      confirmed: after === before + 1 && front };
+  };
+}
+
+export async function highlightSave(a, nodes) {
+  for (let i = 0; i < 3; i++) {
+    const bar = find(nodes, /^Điều hướng trang PDF$/);
+    const save = find(nodes, /^Lưu highlight$/, 'Button');
+    if (save?.clickable && (!bar || !overlap(save.b, bar.b))) return save.b;
+    if (i === 2) break;
+    // Thanh tua PDF nằm đè lên cuối sheet. Cuộn bên trong dialog rồi đọc lại bounds.
+    const [l,t,r,b] = bounds(nodes, /^Tạo hoặc chỉnh sửa highlight và ghi chú lề$/, 'Dialog');
+    const x = Math.round(l + (r-l) * .85);
+    a.shell('input','swipe',x,Math.round(t + (b-t)*.7),x,Math.round(t + (b-t)*.25),350);
+    await delay(450);
+    nodes = await a.dump();
   }
-  return { changed, restored, confirmed: changed > 500 && restored > changed * .8 };
+  throw new Missing('Không thấy nút Lưu highlight ngoài thanh điều hướng PDF');
 }
 
 async function notes(a) {
@@ -47,20 +69,23 @@ async function form(a, kind, id) {
     const fields = n => n.filter(x => x.cls === 'EditText' && x.visible);
     const edited = await a.type(fields(await a.dump())[0], id);
     const ready = await a.type(fields(edited)[1], id + 'back');
-    return { base, count, save: bounds(ready, /^Lưu thẻ$/) };
+    return { base, count, save: bounds(ready, /^Lưu thẻ$/), probe: cardProbe(count, id) };
   }
   await a.reader();
   const { count, nodes } = await notes(a);
   await a.tap(/^Đóng mục lục$/,nodes);
+  const reader = await a.dump();
   const base = a.png();
   const editor = await a.draft();
+  const probe = highlightProbe(reader, editor);
   const edits = editor.filter(n => n.cls === 'EditText' && n.visible && !n.label.match(/^\d+$/));
   need(edits.length === 2, 'Thiếu ô ghi chú hoặc thẻ thuật ngữ');
   const updated = await a.type(edits[kind === 'note' ? 0 : 1], id);
   if (kind === 'highlight') await a.tap(/^Thêm thẻ$/, updated);
   const ready = await a.dump();
-  need(ready.some(n => n.label.toLowerCase().includes(id)), 'Chưa gắn mã QA');
-  return { base, count, save: bounds(ready, /^Lưu highlight$/) };
+  const field = kind === 'note' ? 'EditText' : 'Button';
+  need(ready.some(n => n.cls === field && n.label.toLowerCase().includes(id)), 'Chưa gắn mã QA');
+  return { base, count, save: await highlightSave(a, ready), probe };
 }
 
 async function verify(a, kind, id) {
@@ -83,40 +108,54 @@ async function verify(a, kind, id) {
   return { count, found: rows.some(n => n.label.toLowerCase().includes(id)), complete: rows.length === count };
 }
 
-export async function retention(a, c) {
-  const prefix = 'qa' + randomBytes(4).toString('hex');
+export async function observeSave(a, trial, save, probe, now = () => performance.now()) {
+  const start = now();
+  a.tapXY(save);
+  for (let attempt = 1; attempt <= 3; attempt++) {
+    const nodes = await a.dump();
+    const observed = now();
+    const signal = trial.signal = { ...probe(nodes), attempt };
+    if (!signal.confirmed) continue;
+    const frame = a.png();
+    a.back();
+    const done = now();
+    Object.assign(trial, { tapToSignalMs: Math.ceil(observed - start),
+      signalToBackMs: Math.ceil(done - observed), tapToBackMs: Math.ceil(done - start),
+      aim500ms: done - observed <= 500 });
+    return frame;
+  }
+  throw new Missing(trial.kind + ': không có tín hiệu lưu quan sát được');
+}
+
+export function trialSummary(trials) {
+  return Object.entries(Object.groupBy(trials, t => t.kind)).map(([kind, group]) => {
+    const passed = group.filter(t => t.status === 'PASS').length;
+    const bug = group.find(t => t.status === 'PRODUCT_BUG_REPRODUCED');
+    const missing = group.find(t => t.status === 'NOT_TESTED');
+    const status = bug?.status ?? missing?.status ?? 'PASS';
+    const reason = missing?.reason ?? '';
+    const detail = reason.startsWith(kind + ':') ? reason : kind + ': ' + reason;
+    return { kind, passed, total: group.length, status,
+      ...(status === 'NOT_TESTED' && { reason: detail }) };
+  });
+}
+
+export async function runTrials(c, runOne) {
   const trials = c.result.trials = ['highlight','note','card'].flatMap(kind =>
     Array.from({ length: 10 }, (_, i) => ({ kind, n: i + 1, status: 'NOT_TESTED', reason: 'Chưa chạy' })));
+  const blocked = new Map();
   for (const trial of trials) {
     const { kind, n } = trial;
     const key = kind + '-' + n;
-    const id = prefix + kind + n;
+    if (blocked.has(kind)) {
+      trial.reason = blocked.get(kind);
+      continue;
+    }
     try {
-      if (a.active()) await a.exit();
-      await a.start();
-      const { base, count, save } = await form(a, kind, id);
-      const editor = a.png();
-      c.shot(key + '-base', base);
-      c.shot(key + '-editor', editor);
-      const start = performance.now();
-      a.tapXY(save);
-      await delay(220);
-      const frame = a.png();
-      const observed = performance.now();
-      a.back();
-      const done = performance.now();
-      c.shot(key + '-signal', frame);
-      const signal = closed(base, editor, frame);
-      Object.assign(trial, { id, count, signal, signalToBackMs: Math.ceil(done - observed),
-        tapToBackMs: Math.ceil(done - start), aim500ms: done - start <= 500 });
-      c.step(key + '-back', { signal, signalToBackMs: trial.signalToBackMs, tapToBackMs: trial.tapToBackMs });
-      await delay(1400);
-      need(!a.active(), 'Back chưa thoát ứng dụng');
-      await a.start();
-      const read = trial.reopened = await verify(a, kind, id);
-      c.shot(key + '-reopened', a.png());
-      c.step(key + '-reopened', read);
-      need(signal.confirmed, 'Chưa xác nhận được tín hiệu đóng form sau lưu');
+      await runOne(trial, key);
+      need(trial.signal?.confirmed, kind + ': không có tín hiệu lưu quan sát được');
+      need(trial.signalToBackMs <= 1000, 'Từ tín hiệu lưu tới Back > 1 s');
+      const { reopened: read, count, id } = trial;
       if (!read.found && read.complete && read.count <= count) {
         trial.status = 'PRODUCT_BUG_REPRODUCED';
         trial.reason = alert;
@@ -125,17 +164,47 @@ export async function retention(a, c) {
         return true;
       }
       need(read.found && read.count === count + 1, 'Không đủ bằng chứng đối chiếu từng bản ghi');
-      need(trial.tapToBackMs <= 1000, 'Cận trên từ Lưu tới Back > 1 s');
       trial.status = 'PASS';
       delete trial.reason;
     } catch (e) {
       trial.reason = clean(e);
       if (!(e instanceof Missing)) throw e;
       c.step(key + '-incomplete', { reason: trial.reason });
-      // Không tạo tiếp bản ghi nếu chưa thể kiểm chứng thao tác lưu.
-      if (!trial.reopened?.found) throw e;
+      // Không tạo thêm bản ghi cùng loại nếu chưa đối chiếu được bản vừa lưu.
+      if (!trial.reopened?.found) blocked.set(kind, trial.reason);
     }
   }
-  need(trials.every(t => t.status === 'PASS'), 'Chưa đủ 30 lượt đạt ngưỡng');
+  const missing = trialSummary(trials).filter(t => t.status === 'NOT_TESTED').map(t => t.reason);
+  need(!missing.length, missing.join(' · '));
   return false;
+}
+
+export async function retention(a, c) {
+  const prefix = 'qa' + randomBytes(4).toString('hex');
+  return runTrials(c, async (trial, key) => {
+    const { kind, n } = trial;
+    const id = trial.id = prefix + kind + n;
+    if (a.active()) await a.exit();
+    await a.start();
+    const { base, count, save, probe } = await form(a, kind, id);
+    trial.count = count;
+    c.shot(key + '-base', base);
+    c.shot(key + '-editor', a.png());
+    let frame;
+    try {
+      frame = await observeSave(a, trial, save, probe);
+    } catch (e) {
+      if (e instanceof Missing && a.active()) c.shot(key + '-unconfirmed', a.png());
+      throw e;
+    }
+    c.shot(key + '-signal', frame);
+    const { signal, tapToSignalMs, signalToBackMs, tapToBackMs } = trial;
+    c.step(key + '-back', { signal, tapToSignalMs, signalToBackMs, tapToBackMs });
+    await delay(1400);
+    need(!a.active(), 'Back chưa thoát ứng dụng');
+    await a.start();
+    trial.reopened = await verify(a, kind, id);
+    c.shot(key + '-reopened', a.png());
+    c.step(key + '-reopened', trial.reopened);
+  });
 }

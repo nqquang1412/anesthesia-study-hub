@@ -14,6 +14,8 @@ Bỏ `-Baseline` để chỉ chạy năm ca. Cờ này bổ sung H-002, H-006, H
 .\scripts\qa\run-qa.ps1 -Cases V10 -Targets avd
 .\scripts\qa\run-qa.ps1 -Cases V2 -Targets win -CdpViaPolicy
 .\scripts\qa\run-qa.ps1 -Cases V9 -Targets avd -Repeat 20
+.\scripts\qa\run-qa.ps1 -Cases V9,H-002 -Targets avd
+.\scripts\qa\run-qa.ps1 -Cases V9 -Targets avd -Repeat 20 -Apk '<apk RM-02>'
 .\scripts\qa\run-qa.ps1 -Cases V11 -Targets avd -Repeat 10
 .\scripts\qa\run-qa.ps1 -Cases H-002 -Targets avd
 .\scripts\qa\run-qa.ps1 -Cases H-020,Matrix -Targets win
@@ -21,6 +23,12 @@ npm test --prefix scripts/qa
 ```
 
 `-Repeat` mặc định 1. Một vòng V9 gồm cả đổi nhanh và chờ 15 s. Một vòng V11 gồm năm ngữ cảnh. H-002 luôn lên lịch 10 lần mỗi loại. Bộ test Node chạy ngoại tuyến, dùng lại ảnh và XML audit nếu có. Đó là phép thử bộ đo, không được tính vào baseline.
+
+## APK chỉ dùng trên AVD
+
+Mặc định harness giữ nguyên gói có sẵn. Thay `<apk RM-02>` bằng đường dẫn APK QA đã build, cùng chữ ký với gói audit. Chỉ dùng `-Apk` với `-Targets avd`. Harness dùng `aapt2.exe dump badging` từ Android SDK Build Tools 35.0.0 để kiểm `applicationId` đúng `app.anesthesiastudyhub.rs` và đọc `versionCode`. Xem hai trường này và `apkSha256` trong `run.json`.
+
+Sau khi kiểm gói nền và kiểm lại SHA-256, PID giữ cổng, tên `ash_audit_v030` và API 35, harness chạy `adb -s emulator-5560 install -r` một lần trong phiên tạm. Harness so `versionCode` đã cài với APK trước khi mở app. Nếu cài thất bại thì dừng, giữ dữ liệu.
 
 ## EXE Windows chỉ dùng cho QA
 
@@ -42,7 +50,7 @@ Với `-Ref`, script tạo worktree detached của clone cục bộ trong `artif
 
 - Hồ sơ gốc là `D:\Dev\ash-local-archives\ui-audit-20261217`. Không đổi marker. Harness kiểm tra `app\ash-project-root.txt` trỏ đúng `qa-root`, kiểm SHA-256 của EXE, PDFium và `fixtures\ash_ui_audit_seed.zip`. Mỗi ca Windows mở một bản sao mới trong `rm00-<UUID>`, có marker riêng và dữ liệu synthetic. Các biến WebView2 chỉ truyền cho tiến trình con. Harness yêu cầu hồ sơ WebView riêng, kiểm PID, đường dẫn EXE, tiến trình WebView2 con, hồ sơ và cổng loopback trước khi gắn Playwright. Nếu runtime vẫn dùng hồ sơ chung `%LOCALAPPDATA%\app.anesthesiastudyhub.rs\EBWebView` thì kiểm tra hồ sơ có thể chặn ca đo. Cần quyền đọc Win32_Process và Get-NetTCPConnection. Hồ sơ và snapshot DB để riêng ngoài Git, không tự xóa.
 - Mặc định CDP dùng `WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS`. Chỉ bật `-CdpViaPolicy` khi đã đóng mọi `ash-app.exe`. Không mở thêm bản khác trong lúc chạy. Harness kiểm tra tiến trình, tạm đặt giá trị `ash-app.exe` tại `HKCU:\Software\Policies\Microsoft\Edge\WebView2\AdditionalBrowserArguments` và ghi `cdpMethod` là `policy-hkcu` trong `run.json`. PowerShell khôi phục giá trị và kiểu cũ khi kiểm tra xong cờ của WebView2, khi lỗi hoặc khi mất kết nối với Node. Không cưỡng bức dừng PowerShell đang giữ policy.
-- Android chỉ khởi động `ash_audit_v030` tại `android-avd` trong cùng hồ sơ, API 35, cổng 5560 phải trống. Dùng `-read-only -no-snapshot -no-window` để giữ AVD. Cần app 0.3.0/3000 đã khôi phục seed như audit. Kiểm tra PID, tên AVD, API và sách QA synthetic. Thay đổi phoneL 1080×2400 @440, font 1.0 và thao tác lưu nằm trong phiên tạm. Kết thúc theo đúng tiến trình do harness mở. Không cài gói, gỡ gói hoặc xóa dữ liệu.
+- Android chỉ khởi động `ash_audit_v030` tại `android-avd` trong cùng hồ sơ, API 35, cổng 5560 phải trống. Dùng `-read-only -no-snapshot -no-window` để giữ AVD. Cần app 0.3.0/3000 đã khôi phục seed như audit. Kiểm tra PID, tên AVD, API và sách QA synthetic. Thay đổi phoneL 1080×2400 @440, font 1.0 và thao tác lưu nằm trong phiên tạm. Kết thúc theo đúng tiến trình do harness mở. Không gỡ gói hoặc xóa dữ liệu.
 - **NP05J chưa sẵn sàng.** Lệnh mặc định không gọi adb đến máy thật. Chỉ sau khi PO xử lý bản cũ và xác nhận, đặt `ASH_QA_DEVICE` trong phiên cục bộ, chuẩn bị riêng gói `app.anesthesiastudyhub.rs.w4qa` có seed synthetic. Lệnh riêng là `.\scripts\qa\run-qa.ps1 -Cases H-002 -Targets device --device-confirmed`. Thiếu xác nhận, sai model, thiếu gói QA hoặc còn gói production thì dừng. Trên máy thật, H-002 tạo bản ghi QA và giữ lại. Không đặt serial trong file hoặc dòng lệnh. Tắt thông báo có PII trước khi chụp.
 - `-OutDir` mặc định `D:\Dev\anesthesia-study-hub\artifacts`, cũng nhận thư mục `artifacts` ở gốc worktree. Không nhận đường dẫn con tùy ý hoặc junction. Mỗi lần tạo `<ngày>/baseline/<7 ký tự SHA của worktree>/<UUID>/`. SHA worktree có thể khác SHA của binary baseline `c3bde5e`.
 - Khi GUI bị sandbox từ chối, có thể truyền lý do đã lọc vào biến phiên `ASH_QA_WIN_BLOCKED` để chỉ đo Win32. Tương tự, `ASH_QA_AVD_BLOCKED` chỉ ghi nhận lý do không chạy AVD. Không đặt hai biến này khi chạy nghiệm thu. Không điền đường dẫn hay thông tin cá nhân.
@@ -61,13 +69,15 @@ Mở `summary.md` để so với `ui-audit-2026-12-17/08_SCREENSHOTS`, `run.json
 |---|---|
 | V2 | Từ sidebar cùng mục, palette sau Tổng quan và BODY, ghi focus, lựa chọn sau phím 1, trạng thái sau Enter và độ trễ hoặc timeout 2 s. |
 | V5 | Chuẩn bị QA-Q001 ở review qua UI, đối chứng QA-Q007 learning và Ôn thẻ. Chụp dock sau nộp và đổi mức 3/4. Chỉ mở bản sao SQLite kèm WAL/SHM bằng readOnly và query_only. So khớp row mới, nguồn, lịch thẻ và log. Khi so nhãn tháng dùng quy ước làm tròn 30 ngày, giữ số phút thực để rà lại. |
-| V9 | Từ tối sang sáng, chụp trước, ngay sau đổi và sau mở lại. So độ sáng nền và đếm logcat theo PID/gói, không lưu log thô. Đo từ khi gửi thao tác đổi tới Back đầu tiên. |
+| V9 | Đối chiếu lề trái Cài đặt với ảnh audit V9-t2 và baseline. Tại x = 18 px trên phoneL, lấy 8 điểm từ 10% đến 80% chiều cao. Cần ≥ 6 điểm khớp RGB tối `#161a20` hoặc Ivory `#fbf9f5` (±4 mỗi kênh). Lượt nhanh chờ 300 ms, chụp lại nếu chưa thấy Ivory, tối đa 3 ảnh. Xem `samples`, `toBackMs` (≤ 1.000 ms cho lượt nhanh), ảnh trước Back, ảnh mở lại và số dòng logcat theo PID/gói. |
 | V10 | Giao theo trục dọc của các bounds có giao ngang. Đọc status bar từ dumpsys window. Thiếu node hoặc frame thì không suy đoán. |
 | V11 | Reader, nháp highlight, menu sách, xác nhận xóa thẻ và Cài đặt từ Bàn học. Ghi ảnh trước/sau một Back, activity, lớp còn mở và khả năng nhìn thấy nháp. Không bấm xác nhận xóa. |
-| H-002 | Highlight kèm thẻ thuật ngữ, ghi chú lề và thẻ Basic mang mã riêng. Tín hiệu UI gián tiếp là form đóng về màn nền sau Lưu. So ảnh nền, form và khung hình sau Lưu. `signalToBackMs` tính từ khi nhận khung hình đến khi lệnh Back trả về. Dùng thêm cận trên `tapToBackMs` từ lúc bấm Lưu, yêu cầu ≤ 1.000 ms, nhắm ≤ 500 ms. Mở lại, kiểm mã và số bản ghi. Thiếu tín hiệu, danh sách chưa đủ hoặc chưa thoát thì không kết luận mất. Dừng khi không kiểm chứng được bản ghi. Nếu xác nhận mất, báo cáo mở đầu bằng **ĐỀ XUẤT NÂNG ASH-UX-002 LÊN P0**. Báo PO ngay và giữ nguyên bằng chứng. |
+| H-002 | Highlight mang mã ở thẻ thuật ngữ, ghi chú mang mã ở nội dung lề. Cả hai cùng dùng `libraryCreateHighlight`. Sau lưu, `PdfPageCanvas` phải có thêm một nút `Mở highlight` khớp đoạn trích. Thẻ Basic phải có thêm một thẻ trong `Quản lý thẻ` và mã mặt trước xuất hiện trong danh sách. Mở lại để kiểm mã và số lượng. Nếu xác nhận mất, dừng và báo **ĐỀ XUẤT NÂNG ASH-UX-002 LÊN P0**. |
 | H-006 | Ghi work area, monitor, DPI thật. Giữ NOT_TESTED theo quyết định PO đến trước RM-06, không resize hay đổi DPR. |
 | H-020 | Đọc SM_DIGITIZER và SM_MAXIMUMTOUCHES, media queries, nút và keycap trước/sau phím 1 trên WebView thật. PASS chỉ nói đã thu đủ mẫu PC hiện tại. Mẫu máy lai riêng còn mở. |
 | Matrix | Chụp đủ 12 màn mỗi theme, bao gồm Sao lưu. Dùng ảnh phoneL dọc đã có để đối chiếu, không lấy ảnh màn trống thay trạng thái có seed. |
+
+H-002 tính `signalToBackMs` từ lần đầu harness đọc được cây UI có tín hiệu đến khi lệnh Back trả về, gồm cả chụp ảnh. Ngưỡng ≤ 1.000 ms, mục tiêu ≤ 500 ms. UI có thể đã đổi trong lúc chờ `uiautomator`. Xem thêm `tapToSignalMs` và `tapToBackMs` tính từ lúc bấm Lưu. Sau 3 cây không có tín hiệu, chỉ dừng loại đó và ghi `NOT_TESTED` cùng lý do trong `trials`. Hai loại còn lại tiếp tục. Thiếu tín hiệu, quá ngưỡng, danh sách chưa đủ hoặc Back chưa thoát thì không kết luận mất.
 
 `PASS` và `PRODUCT_BUG_REPRODUCED` đều yêu cầu đủ chứng cứ cho ca, trừ khi phải dừng khẩn do mất bản ghi. Mã thoát 0 khi thu đủ kết quả, 1 khi còn `NOT_TESTED`, 2 khi có `HARNESS_ERROR` hoặc lỗi dọn tiến trình, 3 khi phát hiện mất nội dung đã xác nhận lưu. Vì H-006 và NP05J còn mở, chạy `-Baseline` có thể trả 1 ngay cả khi đủ năm ca chính.
 

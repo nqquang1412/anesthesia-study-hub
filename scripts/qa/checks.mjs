@@ -9,12 +9,13 @@ import { spawn } from 'node:child_process';
 import { PassThrough } from 'node:stream';
 import { matrix, old, newRun, clean, Missing, qa, command, save, sha256 } from './common.mjs';
 import { builds, pdfiumHash, qaOverlay, readQaBuild } from './qa-exe.mjs';
-import { device, pkg, allowDevice, adbFailure, app, diagnostic, startActivity, waitForBoot } from './android-host.mjs';
-import { dumpUi } from './android.mjs';
+import { device, pkg, allowDevice, adbFailure, app, diagnostic, startActivity, waitForBoot, readApk, avdApp } from './android-host.mjs';
+import { dumpUi, captureTheme } from './android.mjs';
 import { checkPortFlag, freePort, launchOptions, listTargets, waitForTauri, withCdpPolicy } from './cdp.mjs';
-import { measure, parse, classifyTheme, overlap, logSummary } from './measure.mjs';
+import { measure, parse, classifyTheme, overlap, logSummary, settingsTheme } from './measure.mjs';
 import { marker, matches } from './windows.mjs';
-import { closed } from './retention.mjs';
+import { highlightSave, highlightProbe, cardProbe, observeSave, runTrials, trialSummary } from './retention.mjs';
+import { PNG } from 'pngjs';
 
 const read = file => fs.readFileSync(old + '/' + file);
 const offline = { skip: !fs.existsSync(old) };
@@ -321,6 +322,67 @@ test('AVD · đợi lại sau offline, chỉ sẵn sàng khi boot_completed là 
   assert.deepEqual(calls, ['wait-for-device','wait-for-device','shell getprop sys.boot_completed','shell getprop sys.boot_completed']);
 });
 
+test('PowerShell · -Apk giữ đường dẫn có khoảng trắng và Repeat 20',
+  { skip: process.platform !== 'win32' }, () => {
+    const output = command('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', String.raw`
+      function node { $global:LASTEXITCODE = 0; $args | ConvertTo-Json -Compress }
+      & .\run-qa.ps1 -Cases V9 -Targets avd -Repeat 20 -Apk 'D:\qa build\RM-02.apk'
+    `], { cwd: import.meta.dirname });
+    const args = JSON.parse(output);
+    assert.deepEqual(args.slice(1, 4), ['V9','avd','20']);
+    assert.deepEqual(args.slice(5), [String.raw`--apk=D:\qa build\RM-02.apk`]);
+  });
+
+test('AVD · APK chỉ cài đè trên AVD audit đúng PID, API, gói, SHA và đối chiếu versionCode', t => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ash-qa-'));
+  const file = path.join(dir, 'RM 02.apk');
+  fs.writeFileSync(file, 'fixture');
+  t.after(() => { fs.unlinkSync(file); fs.rmdirSync(dir); });
+  const flags = ['--apk=' + file], avd = new Set(['avd']);
+  const badging = (name, code) => () => `package: name='${name}' versionCode='${code}' versionName='0.3.1'`;
+  assert.equal(readApk([], avd), null);
+  for (const target of [['win'],['device'],['avd','device'],['win','avd']]) {
+    assert.throws(() => readApk(flags, new Set(target)), /Targets avd/);
+  }
+  assert.throws(() => readApk(flags, avd, badging(pkg + '.w4qa',3001)), /applicationId/);
+  assert.throws(() => readApk(flags, avd, badging(pkg,0)), /versionCode/);
+  const apk = readApk(flags, avd, (tool,args) => {
+    assert.equal(path.basename(tool), 'aapt2.exe');
+    assert.deepEqual(args, ['dump','badging',file]);
+    return badging(pkg,3001)();
+  });
+  assert.deepEqual(apk, { file, applicationId: pkg, versionCode: 3001, apkSha256: sha256(file) });
+  const installs = [];
+  function host({ name = 'ash_audit_v030', api = '35', code = 3001, owned = true, result = 'Success', build = apk } = {}) {
+    let installed = false;
+    return avdApp(args => {
+      if (args[0] === 'emu') return name + '\r\nOK';
+      if (args[0] === 'install') {
+        installs.push(args);
+        installed = true;
+        return result;
+      }
+      if (args[1] === 'pm') return 'package:' + pkg;
+      if (args[1] === 'getprop') return api;
+      assert.equal(args[1], 'dumpsys');
+      return installed ? 'versionName=0.3.1 versionCode=' + code : 'versionName=0.3.0 versionCode=3000';
+    }, () => owned, build);
+  }
+  assert.equal(host({ build: null }).info.versionCode, 3000);
+  assert.throws(() => host({ name: 'other' }), /tên AVD/);
+  assert.throws(() => host({ api: '36' }), /API AVD/);
+  assert.throws(() => host({ owned: false }), /PID AVD/);
+  assert.throws(() => host({ build: { ...apk, applicationId: pkg + '.w4qa' } }), Missing);
+  assert.equal(installs.length, 0);
+  assert.equal(host().info.versionCode, 3001);
+  assert.deepEqual(installs, [['install','-r',file]]);
+  assert.throws(() => host({ code: 3000 }), /versionCode/);
+  assert.throws(() => host({ result: 'Failure' }), /thất bại/);
+  fs.writeFileSync(file, 'changed');
+  assert.throws(() => host(), /đã đổi/);
+  assert.equal(installs.length, 3);
+});
+
 test('AVD · đúng gói, phiên bản và component audit, kiểm tra lại trước am start', () => {
   const calls = [];
   const adb = args => {
@@ -400,9 +462,114 @@ test('logcat không xuất dòng thô, không tính crash gói khác', () => {
   const rec = logSummary('100.001 442 441 F libc: FORTIFY\n100.100 443 443 F libc: Fatal signal', pkg, '442');
   assert.deepEqual(rec, { package: pkg, lines: 1, FORTIFY: 1, fatal: 0, died: 0, ANR: 0 });
 });
-test('chưa đóng form thì không xác nhận lưu', offline, () => {
-  const base = read('android/A-reader-open-phoneL-port-obsidian.png');
-  const form = read('android/A-reader-highlight-create-phoneL-port-obsidian.png');
-  assert.equal(closed(base,form,form).confirmed, false);
-  assert.equal(closed(base,form,base).confirmed, true);
+test('V9 · chờ nền Ivory, không suy diễn từ thời gian hoặc ảnh mở lại', () => {
+  const frame = color => {
+    const png = new PNG({ width: 60, height: 100 });
+    for (let i = 0; i < png.data.length; i += 4) png.data.writeUInt32BE(color, i);
+    return PNG.sync.write(png);
+  };
+  const dark = frame(0x161a20ff), light = frame(0xfbf9f5ff), white = frame(0xffffffff);
+  const frames = [dark,light];
+  const capture = captureTheme({ png: () => frames.shift() }, 0, () => 550);
+  assert.equal(capture.frame, light);
+  assert.deepEqual(capture.samples.map(x => x.theme), ['dark','ivory']);
+  assert.equal(captureTheme({ png: () => dark }, 0, () => 740).samples.length, 1);
+  assert.equal(captureTheme({ png: () => white }, 0, () => 600).appliedTheme, null);
+});
+
+test('V9 · lề trái Cài đặt của audit t2', offline, () => {
+  assert.equal(settingsTheme(read('_verify/V9-t2-theme-ivory-applied-before-back.png')).votes.ivory, 8);
+  assert.equal(settingsTheme(read('_verify/V9-t2-b-relaunch.png')).votes.dark, 8);
+});
+
+const baseline = path.resolve(old, '../../2026-12-18/baseline/0241ca3/dc190c7d-daa6-4c3b-bf4e-6ae40e800cff/V9-avd');
+test('V9 · ảnh nhanh cũ còn tối dù mở lại sáng', { skip: !fs.existsSync(baseline) }, () => {
+  for (const mode of ['fast','control']) {
+    const themes = ['before','applied','reopened'].map(step =>
+      settingsTheme(fs.readFileSync(path.join(baseline, mode + '-1-' + step + '.png'))).theme);
+    assert.deepEqual(themes, ['dark', mode === 'fast' ? 'dark' : 'ivory', 'ivory']);
+  }
+});
+
+const node = (cls, label, visible = true) => ({ cls, label, visible });
+const editor = [node('Button','Đóng khung ghi chú highlight'), node('TextView','đoạn thử')];
+const pin = node('Button','Mở highlight: đoạn thử');
+test('H-002 · nút lề đúng trích đoạn phải tăng, đóng form hoặc nút cũ chưa đủ', () => {
+  const probe = highlightProbe([pin], editor);
+  for (const nodes of [[], [pin], [pin, node('Button','Mở highlight: khác')], editor]) {
+    assert.equal(probe(nodes).confirmed, false);
+  }
+  assert.equal(probe([pin, pin]).confirmed, true);
+  assert.equal(highlightProbe([], editor)([{ ...pin, visible: false }]).confirmed, false);
+  assert.throws(() => highlightProbe([], []), Missing);
+});
+
+test('H-002 · XML audit cho thấy nút Lưu bị thanh tua che, đọc bounds mới sau cuộn', offline, async () => {
+  const xml = name => parse(read('_data/android/ui-phoneL-reader-' + name + '-port-obsidian.xml').toString(), pkg);
+  const draft = xml('highlight-create'), reader = xml('open');
+  const probe = highlightProbe(reader, draft);
+  assert.equal(probe(reader).confirmed, false);
+  assert.equal(probe([...reader, node('Button','Mở highlight: em')]).confirmed, true);
+  const b = [594,1800,907,1935];
+  const calls = [];
+  const host = { shell: (...args) => calls.push(args), dump: () =>
+    draft.map(n => n.label === 'Lưu highlight' ? { ...n, b } : n) };
+  assert.deepEqual(await highlightSave(host, draft), b);
+  assert.equal(calls.length, 1);
+  assert.deepEqual(calls[0].slice(0, 2), ['input','swipe']);
+});
+
+test('H-002 · thẻ cần tổng tăng và mã mặt trước trong danh sách', () => {
+  const probe = cardProbe(7, 'qa123');
+  const total = n => node('ToggleButton','Quản lý thẻ (' + n + ')');
+  const front = node('TextView','qa123');
+  assert.equal(probe([total(8),front]).confirmed, true);
+  for (const nodes of [[total(7),front],[total(8)],[total(8),node('EditText','qa123')],[front]]) {
+    assert.equal(probe(nodes).confirmed, false);
+  }
+});
+
+test('H-002 · đo từ cây đầu tiên xác nhận lưu, tính cả thời gian chụp và Back', async () => {
+  const trial = { kind: 'note' };
+  let ms = 0;
+  const a = { tapXY() {}, dump() { ms += 1500; return ms > 1500 ? [pin] : []; },
+    png() { ms += 260; return 'ảnh'; }, back() { ms += 40; } };
+  assert.equal(await observeSave(a, trial, [], highlightProbe([], editor), () => ms), 'ảnh');
+  assert.equal(trial.tapToSignalMs, 3000);
+  assert.equal(trial.signalToBackMs, 300);
+  assert.equal(trial.tapToBackMs, 3300);
+  assert.equal(trial.aim500ms, true);
+});
+
+test('H-002 · thiếu tín hiệu riêng highlight vẫn chạy đủ ghi chú và thẻ', async () => {
+  const c = { result: {}, step() {} };
+  let taps = 0;
+  const a = { tapXY() { taps++; }, dump: () => [] };
+  await assert.rejects(runTrials(c, async trial => {
+    if (trial.kind === 'highlight') return observeSave(a, trial, [], highlightProbe([], editor));
+    Object.assign(trial, { count: 7, signal: { confirmed: true }, signalToBackMs: 450,
+      reopened: { count: 8, found: true } });
+  }), /highlight: không có tín hiệu lưu quan sát được/);
+  assert.equal(taps, 1);
+  assert.equal(c.result.trials.filter(t => t.status === 'PASS').length, 20);
+  const summary = trialSummary(c.result.trials);
+  assert.deepEqual(summary.map(t => t.status), ['NOT_TESTED','PASS','PASS']);
+  assert.equal(summary[0].reason, 'highlight: không có tín hiệu lưu quan sát được');
+  assert.ok(c.result.trials.slice(0,10).every(t => t.status === 'NOT_TESTED' && t.reason.includes('highlight:')));
+  assert.ok(!c.result.p0);
+});
+
+test('H-002 · chỉ báo P0 sau tín hiệu đã xác nhận, đúng hạn và danh sách đầy đủ', async () => {
+  for (const [confirmed, ms, complete] of [[false,300,true],[true,1001,true],[true,300,false],[true,1000,true]]) {
+    const c = { result: {}, step() {} };
+    const result = runTrials(c, trial => Object.assign(trial, { count: 7, signal: { confirmed }, signalToBackMs: ms,
+      reopened: { count: 7, found: false, complete } }));
+    if (confirmed && ms <= 1000 && complete) {
+      assert.equal(await result, true);
+      assert.equal(c.result.p0, true);
+    } else {
+      await assert.rejects(result, Missing);
+      assert.ok(!c.result.p0);
+    }
+  }
 });

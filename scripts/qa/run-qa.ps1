@@ -7,6 +7,7 @@ param(
     [switch]$Baseline,
     [switch]$CdpViaPolicy,
     [ValidateNotNullOrEmpty()][string]$QaExe,
+    [ValidateNotNullOrEmpty()][string]$Apk,
     [string]$OutDir = 'D:\Dev\anesthesia-study-hub\artifacts',
     [Alias('device-confirmed','-device-confirmed')][switch]$DeviceConfirmed
 )
@@ -15,6 +16,7 @@ $arguments = @("$PSScriptRoot\run.mjs", ($Cases -join ','), ($Targets -join ',')
 if ($Baseline) { $arguments += '--baseline' }
 if ($CdpViaPolicy) { $arguments += '--cdp-via-policy' }
 if ($QaExe) { $arguments += "--qa-exe=$QaExe" }
+if ($Apk) { $arguments += "--apk=$Apk" }
 if ($DeviceConfirmed) { $arguments += '--device-confirmed' }
 & node @arguments
 exit $LASTEXITCODE

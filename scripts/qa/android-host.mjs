@@ -2,7 +2,7 @@ import { spawn } from 'node:child_process';
 import { once } from 'node:events';
 import fs from 'node:fs';
 import path from 'node:path';
-import { need, plain, qa, delay, command, clean, Missing, ps } from './common.mjs';
+import { need, plain, qa, delay, command, clean, Missing, ps, sha256 } from './common.mjs';
 
 export const pkg = 'app.anesthesiastudyhub.rs';
 const avd = 'ash_audit_v030';
@@ -66,13 +66,17 @@ export function startActivity(shell, name) {
   need(shell('am','start','-W',...args).includes('Status: ok'), 'Không mở được app QA');
 }
 
-export function app(adb, name) {
+export function app(adb, name, installed) {
   const shell = (...args) => adb(['shell', ...args]);
   checkPackage(shell, name);
   const build = shell('dumpsys', 'package', name);
   const version = build.match(/versionName=(\S+)/)?.[1];
   const code = build.match(/versionCode=(\d+)/)?.[1];
-  need(version === '0.3.0' && code === '3000', `Sai phiên bản gói QA ${name} · cần v0.3.0/3000`);
+  if (installed) {
+    need(name === pkg && version && Number(code) === installed.versionCode, 'Sai versionCode sau cài APK QA');
+  } else {
+    need(version === '0.3.0' && code === '3000', `Sai phiên bản gói QA ${name} · cần v0.3.0/3000`);
+  }
   const info = {
     build: version, versionCode: Number(code), api: Number(shell('getprop', 'ro.build.version.sdk')),
     input: 'adb input · chạm và Back hệ thống', seed: 'ash_ui_audit_seed.zip · hồ sơ đã nạp, kiểm qua UI',
@@ -99,6 +103,36 @@ export function device(confirmed) {
 function assertAvd(adb) {
   need(adb(['emu','avd','name']).split(/\r?\n/)[0].trim() === avd, 'Sai tên AVD');
   need(adb(['shell','getprop','ro.build.version.sdk']) === '35', 'Sai API AVD');
+}
+
+export function readApk(flags, targets, inspect = command) {
+  const args = flags.filter(f => f.startsWith('--apk='));
+  if (!args.length) return null;
+  need(args.length === 1 && targets.size === 1 && targets.has('avd'), 'Apk chỉ dùng với -Targets avd');
+  const file = plain(path.resolve(args[0].slice('--apk='.length)));
+  need(path.extname(file).toLowerCase() === '.apk' && !/[\\/]data[\\/]secrets[\\/]/i.test(file)
+    && fs.statSync(file, { throwIfNoEntry: false })?.isFile(), 'Cần tệp APK QA');
+  const sdk = process.env.ANDROID_HOME || process.env.ANDROID_SDK_ROOT ||
+    path.join(process.env.LOCALAPPDATA, 'Android', 'Sdk');
+  const tool = path.join(sdk, 'build-tools', '35.0.0', 'aapt2.exe');
+  const apkSha256 = sha256(file);
+  const manifest = inspect(tool, ['dump','badging',file]);
+  const header = manifest.match(/^package: name='([^']+)' versionCode='(\d+)'/m);
+  need(header?.[1] === pkg, 'Sai applicationId APK QA · cần ' + pkg);
+  const versionCode = Number(header[2]);
+  need(Number.isSafeInteger(versionCode) && versionCode > 0, 'Thiếu versionCode APK QA');
+  return { file, applicationId: pkg, versionCode, apkSha256 };
+}
+
+export function avdApp(adb, ownsPort, apk) {
+  const baseline = app(adb, pkg);
+  if (!apk) return baseline;
+  need(apk.applicationId === pkg && sha256(apk.file) === apk.apkSha256, 'APK QA đã đổi sau khi kiểm tra');
+  need(ownsPort(), 'Sai PID AVD trước khi cài');
+  assertAvd(adb);
+  const output = adb(['install','-r',apk.file], false, 120000);
+  need(/^Success\s*$/m.test(output), 'Cài APK QA thất bại');
+  return app(adb, pkg, apk);
 }
 
 export async function waitForBoot(adb, checkChild, pause = delay) {
@@ -133,7 +167,7 @@ function ports() {
     .filter(([proto, local, , , pid]) => proto === 'TCP' && /:556[01]$/.test(local) && Number(pid) > 0);
 }
 
-export async function emulator(use) {
+export async function emulator(use, apk) {
   const ini = fs.readFileSync(plain(path.join(home, avd + '.ini')), 'utf8');
   const dir = plain(path.join(home, avd + '.avd'));
   need(ini.match(/^path=(.+)$/m)?.[1].trim() === dir && /^target=android-35\s*$/m.test(ini), 'AVD ngoài vùng QA');
@@ -164,7 +198,7 @@ export async function emulator(use) {
     need(ownsPort(), 'Sai PID AVD');
     assertAvd(adb);
     verified = true;
-    const host = app(adb, pkg);
+    const host = avdApp(adb, ownsPort, apk);
     // -read-only dùng overlay tạm. Không ghi trạng thái mới vào AVD audit.
     host.shell('settings','put','system','accelerometer_rotation','0');
     host.shell('settings','put','system','user_rotation','0');
