@@ -11,7 +11,7 @@
 ```mermaid
 flowchart TB
     UI["Frontend React 19 + TypeScript + Tailwind v4<br/>8 miền feature trong src/features/"]
-    IPC["Tauri v2 IPC (146 commands) + Async Protocols<br/>ashpdf:// (PDF tiles) & ashmedia:// (SVG / Flashcard blobs)"]
+    IPC["Tauri v2 IPC (148 commands) + Async Protocols<br/>ashpdf:// (PDF tiles) & ashmedia:// (SVG / Flashcard blobs)"]
     APP["src-tauri (crate ash-app 0.3.0)<br/>commands/, protocols/, platform/"]
     CORE["crates/ash-core (0.1.0)<br/>db, qbank, analytics, srs, flashcards, library, knowledge, svg, backup, resources, studio, cram, insights"]
     STOR["crates/ash-storage (0.1.0)<br/>StorageLayout, Windows DPAPI, path/symlink guards"]
@@ -40,7 +40,7 @@ flowchart TB
 | [`crates/ash-storage`](../crates/ash-storage/Cargo.toml) | `0.1.0` | Ranh giới kho dữ liệu fail-closed ([`lib.rs`](../crates/ash-storage/src/lib.rs)): từ chối UNC paths, `..`, junction/symlink/reparse point, và nhánh chứa `target`, `build`, `worktrees` hoặc tệp `.git` worktree. Niêm phong bí mật Windows qua DPAPI `CryptProtectData` với cờ `CRYPTPROTECT_UI_FORBIDDEN` và tiền tố `ash-dpapi-v1:` ([`secrets.rs`](../crates/ash-storage/src/secrets.rs)). |
 | [`crates/ash-sync`](../crates/ash-sync/Cargo.toml) | `0.1.0` | Đồng bộ 2 lớp: `local_zip.rs` (`ash_sync_v1.zip`), `drive.rs` + `http.rs` + `winhttp.rs` (streaming đĩa tới `2 GiB`, nối tiếp khi rớt mạng), `oauth.rs`, `merge.rs`, `backfill.rs`. |
 | [`crates/ash-android-bridge`](../crates/ash-android-bridge/Cargo.toml) | `0.1.0` | Cầu nối Rust ↔ Kotlin gồm 4 plugin: `AshSafStoragePlugin.kt` (lọc `3` authority hệ thống + `openExternalUrl` qua `Intent.ACTION_VIEW`), `AshKeySealerPlugin.kt` (`AndroidKeyStore` AES-256-GCM), `AshGoogleAuthPlugin.kt`, `AshMediaCapturePlugin.kt`. |
-| [`src-tauri`](../src-tauri/Cargo.toml) | `0.3.0` | Host `ash-app`: khởi tạo `AppState`, quét quá hạn Exam khi khởi động, sao lưu tự động hằng ngày nền, chỉ mục nền `cross_book`, đăng ký `146` `#[tauri::command]` và `2` protocol bất đồng bộ `ashpdf://`, `ashmedia://` ([`lib.rs`](../src-tauri/src/lib.rs)). |
+| [`src-tauri`](../src-tauri/Cargo.toml) | `0.3.0` | Host `ash-app`: khởi tạo `AppState`, quét quá hạn Exam khi khởi động, sao lưu tự động hằng ngày nền, chỉ mục nền `cross_book`, đăng ký `148` `#[tauri::command]` (gồm `ui_prefs_get`/`ui_prefs_set` lưu tùy chọn giao diện Android vào `ui-prefs.json` trong gốc dữ liệu) và `2` protocol bất đồng bộ `ashpdf://`, `ashmedia://` ([`lib.rs`](../src-tauri/src/lib.rs)). |
 | [`src/`](../package.json) | `0.3.0` | Shell lai tại `src/app/` (`AppShell`, `CommandPalette`, `CrossBookSearch`, `ConfirmDialog`) và `8` miền `src/features/`: `dashboard`, `workbench`, `library`, `flashcards`, `knowledge`, `studio`, `resources`, `settings`. |
 
 ---

@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { requestLeave } from './app/ConfirmDialog';
-import { AppShell, PRIMARY_NAV_ITEMS, type AppSection, type SurfaceMode } from './app/AppShell';
+import { AppShell, PRIMARY_NAV_ITEMS, type AppSection } from './app/AppShell';
+import { AndroidGoalContext, useUiPrefs } from './lib/uiPrefs';
 import { CommandPalette } from './app/CommandPalette';
 import { Resources, type ResourceInitialTarget } from './features/resources/Resources';
 import { DashboardView } from './features/dashboard/DashboardView';
@@ -21,46 +22,6 @@ import {
 import { ashApi, type LibraryBook } from './lib/tauriApi';
 import { formatRestoreErrorVi, isStoreLockedError } from './lib/restoreErrors';
 import { SyncAndBackupPanel } from './features/settings/SyncAndBackupPanel';
-
-function getInitialTheme(): 'dark' | 'light' {
-  if (typeof document !== 'undefined') {
-    const meta = document
-      .querySelector('meta[name="color-scheme"]')
-      ?.getAttribute('content');
-    if (meta === 'light' || meta === 'dark') {
-      return meta;
-    }
-  }
-  try {
-    const saved = localStorage.getItem('ash-color-scheme');
-    if (saved === 'light' || saved === 'dark') {
-      return saved;
-    }
-  } catch {
-    // Ignore restricted storage access
-  }
-  return 'dark';
-}
-
-const SURFACE_MODE_KEY = 'ash-surface-mode';
-
-function getInitialSurfaceMode(): SurfaceMode {
-  try {
-    const saved = localStorage.getItem(SURFACE_MODE_KEY);
-    if (saved === 'hybrid' || saved === 'uniform') return saved;
-  } catch {
-    // Vẫn cho phép đổi nền trong phiên khi bộ nhớ bị chặn.
-  }
-  return typeof window !== 'undefined' && window.innerWidth < 768 ? 'uniform' : 'hybrid';
-}
-
-function getInitialSerifReading(): boolean {
-  try {
-    return localStorage.getItem('ash-reading-serif') === 'true';
-  } catch {
-    return false;
-  }
-}
 
 type ResourceReturnContext =
   | { tab: 'dashboard'; label: string }
@@ -97,9 +58,7 @@ export function App() {
   const [settingsTabSeq, setSettingsTabSeq] = useState(0);
   const activeSectionRef = useRef<AppSection>(activeSection);
   activeSectionRef.current = activeSection;
-  const [theme, setTheme] = useState<'dark' | 'light'>(getInitialTheme);
-  const [surfaceMode, setSurfaceMode] = useState<SurfaceMode>(getInitialSurfaceMode);
-  const [serifReading, setSerifReading] = useState<boolean>(getInitialSerifReading);
+  const { colorScheme: theme, surfaceMode, readingSerif: serifReading, save, notice, androidGoal } = useUiPrefs();
   useEffect(() => {
     if (!isTauri()) return;
     const update = () => {
@@ -224,29 +183,11 @@ export function App() {
     if (isTauri()) {
       void invoke('set_system_bar_theme', { theme }).catch(console.error);
     }
-    try {
-      localStorage.setItem('ash-color-scheme', theme);
-    } catch {
-      // Ignore storage errors inside restricted environments.
-    }
   }, [theme]);
 
   useEffect(() => {
     document.documentElement.dataset.surfaceMode = surfaceMode;
-    try {
-      localStorage.setItem(SURFACE_MODE_KEY, surfaceMode);
-    } catch {
-      // Chỉ lưu trong phiên khi không truy cập được localStorage.
-    }
   }, [surfaceMode]);
-
-  useEffect(() => {
-    try {
-      localStorage.setItem('ash-reading-serif', serifReading ? 'true' : 'false');
-    } catch {
-      // Ignore storage errors inside restricted environments.
-    }
-  }, [serifReading]);
 
   useEffect(() => {
     if (isExamFocused) {
@@ -336,13 +277,9 @@ export function App() {
     };
   }, [handleSelectSection]);
 
-  const toggleTheme = useCallback(() => {
-    setTheme((prev) => (prev === 'dark' ? 'light' : 'dark'));
-  }, []);
+  const toggleTheme = useCallback(() => save({ colorScheme: theme === 'dark' ? 'light' : 'dark' }), [save, theme]);
 
-  const toggleSerifReading = useCallback(() => {
-    setSerifReading((prev) => !prev);
-  }, []);
+  const toggleSerifReading = useCallback(() => save({ readingSerif: !serifReading }), [save, serifReading]);
 
   const handleOpenBookFromPalette = useCallback((bookId: string) => requestLeave(() => {
     if (isExamFocusedRef.current) {
@@ -957,7 +894,7 @@ export function App() {
           onTabChange={setSettingsTab}
           theme={theme}
           surfaceMode={surfaceMode}
-          onSurfaceModeChange={setSurfaceMode}
+          onSurfaceModeChange={next => save({ surfaceMode: next })}
           onToggleTheme={toggleTheme}
           serifReading={serifReading}
           onToggleSerif={toggleSerifReading}
@@ -969,21 +906,32 @@ export function App() {
       )}
 
       {activeSection === 'dashboard' && (
-        <DashboardView
-          onOpenResources={() => handleSelectSection('resources')}
-          onOpenOsce={handleOpenOsceFromDashboard}
-          onStartMcqDue={handleStartMcqDue}
-          onStartFlashcardsDue={handleStartFlashcardsDue}
-          onOpenWorkbenchDefault={handleOpenWorkbenchDefault}
-          onResumeSession={handleResumeSessionFromDashboard}
-          onOpenModule={handleOpenModuleFromDashboard}
-          onOpenBook={handleOpenBookFromDashboard}
-          onOpenSettings={handleOpenContentSettings}
-          onOpenLibrary={() => handleSelectSection('library')}
-          onQuickStudy={handleQuickStudy}
-          onOpenQuestion={handleOpenQuestionFromStudio}
-          isStrictExam={isExamFocused}
-        />
+        <AndroidGoalContext.Provider value={androidGoal}>
+          <DashboardView
+            onOpenResources={() => handleSelectSection('resources')}
+            onOpenOsce={handleOpenOsceFromDashboard}
+            onStartMcqDue={handleStartMcqDue}
+            onStartFlashcardsDue={handleStartFlashcardsDue}
+            onOpenWorkbenchDefault={handleOpenWorkbenchDefault}
+            onResumeSession={handleResumeSessionFromDashboard}
+            onOpenModule={handleOpenModuleFromDashboard}
+            onOpenBook={handleOpenBookFromDashboard}
+            onOpenSettings={handleOpenContentSettings}
+            onOpenLibrary={() => handleSelectSection('library')}
+            onQuickStudy={handleQuickStudy}
+            onOpenQuestion={handleOpenQuestionFromStudio}
+            isStrictExam={isExamFocused}
+          />
+        </AndroidGoalContext.Provider>
+      )}
+
+      {notice && (
+        <div
+          role="status"
+          className="pointer-events-none fixed top-14 inset-x-3 z-50 mx-auto w-fit max-w-full rounded-lg border border-[var(--border-strong)] bg-[var(--bg-card)] px-3 py-2 text-sm text-[var(--text-primary)] shadow-md"
+        >
+          {notice}
+        </div>
       )}
 
       <CommandPalette

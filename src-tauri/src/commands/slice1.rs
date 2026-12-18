@@ -292,10 +292,10 @@ pub async fn qbank_import_gmhs_zip(
 
 #[tauri::command]
 pub async fn qbank_pick_and_import_gmhs_zip_android(
-    app: tauri::AppHandle,
+    webview: tauri::Webview,
     state: State<'_, AppState>,
 ) -> Result<ImportSummary, String> {
-    let picked = ash_android_bridge::pick_and_import_zip(&app)
+    let picked = ash_android_bridge::pick_and_import_zip(&webview)
         .await
         .map_err(|e| e.to_string())?;
     let cleanup_guard =
@@ -647,7 +647,7 @@ pub async fn backup_run_daily_auto_check(
 
 #[tauri::command]
 pub async fn backup_export_zip_dialog(
-    app: tauri::AppHandle,
+    webview: tauri::Webview,
     state: State<'_, AppState>,
     include_pdfs: bool,
 ) -> Result<Option<BackupResultDto>, String> {
@@ -709,7 +709,7 @@ pub async fn backup_export_zip_dialog(
         .map_err(|e| format!("join backup_export_zip_dialog failed: {e}"))??;
 
         let saf_res = match ash_android_bridge::export_zip_to_saf(
-            &app,
+            &webview,
             &staged_zip.display().to_string(),
             &default_name,
         )
@@ -739,7 +739,7 @@ pub async fn backup_export_zip_dialog(
 
     #[cfg(not(target_os = "android"))]
     {
-        let _ = app;
+        let _ = webview;
         #[cfg(windows)]
         let target_zip = {
             let suggested = default_name.clone();
@@ -844,7 +844,7 @@ pub(crate) fn map_android_saf_backup_pick_error(msg: &str) -> Option<String> {
 
 #[tauri::command]
 pub async fn backup_preflight_zip_dialog(
-    app: tauri::AppHandle,
+    webview: tauri::Webview,
     state: State<'_, AppState>,
 ) -> Result<Option<RestorePreflightDto>, String> {
     let now_ms = super::current_epoch_ms()?;
@@ -856,7 +856,7 @@ pub async fn backup_preflight_zip_dialog(
 
     #[cfg(target_os = "android")]
     let (zip_path, saf_temp_path, display_name) = {
-        let picked = match ash_android_bridge::pick_and_import_backup_zip(&app).await {
+        let picked = match ash_android_bridge::pick_and_import_backup_zip(&webview).await {
             Ok(p) => p,
             Err(err) => match map_android_saf_backup_pick_error(&err.to_string()) {
                 None => return Ok(None),
@@ -880,7 +880,7 @@ pub async fn backup_preflight_zip_dialog(
 
     #[cfg(not(target_os = "android"))]
     let (zip_path, saf_temp_path, display_name) = {
-        let _ = app;
+        let _ = webview;
         #[cfg(windows)]
         let picked = tokio::task::spawn_blocking(crate::platform::win_dialog::pick_zip_open_dialog)
             .await
