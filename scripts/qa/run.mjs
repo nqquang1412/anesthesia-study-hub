@@ -4,6 +4,7 @@ import { randomUUID } from 'node:crypto';
 import os from 'node:os';
 import { artifacts, clean, command, matrix, Missing, need, newRun, record, root, save, seedHash } from './common.mjs';
 import { windows } from './windows.mjs';
+import { readQaBuild } from './qa-exe.mjs';
 import { device, emulator } from './android-host.mjs';
 import { android, init, screen } from './android.mjs';
 import { alert } from './retention.mjs';
@@ -26,6 +27,10 @@ need(Number.isInteger(repeat) && repeat > 0 && repeat <= 100, 'Sai Repeat');
 const chosen = cases.split(',').map(s => need(Object.keys(reference).find(k => k.toLowerCase() === s.toLowerCase()), 'Sai ca'));
 const selected = new Set(targets.toLowerCase().split(','));
 need([...selected].every(t => Object.hasOwn(platform, t)), 'Sai target');
+const qaArg = flags.find(f => f.startsWith('--qa-exe='));
+need(!qaArg || (selected.has('win') && !flags.includes('--cdp-via-policy')),
+  'QaExe cần target win và không dùng cùng CdpViaPolicy');
+const build = qaArg ? readQaBuild(qaArg.slice('--qa-exe='.length)) : null;
 if (flags.includes('--baseline')) chosen.push('H-006','H-020','Matrix','H-002');
 const requested = [...new Set(chosen)];
 
@@ -58,7 +63,8 @@ for (const id of requested) {
   }
 }
 const run = { sha, runId, date, started: new Date().toISOString(), repeat, results,
-  cdpMethod: flags.includes('--cdp-via-policy') ? 'policy-hkcu' : 'env',
+  cdpMethod: build ? 'tauri-config' : flags.includes('--cdp-via-policy') ? 'policy-hkcu' : 'env',
+  ...(build && { exeKind: build.exeKind, refSha: build.refSha, exeSha256: build.exeSha256, port: build.port }),
   appBaseline: 'v0.3.0 · c3bde5e', seed: { file: 'ash_ui_audit_seed.zip', expectedSha256: seedHash },
   matrix: requested.includes('Matrix') ? matrix() : [], reference: 'ui-audit-2026-12-17/08_SCREENSHOTS/_verify/data' };
 const flush = () => {
@@ -103,7 +109,7 @@ async function execute(r, fn) {
 console.log(date + '/baseline/' + sha.slice(0,7) + '/' + runId);
 flush();
 for (const r of results.filter(x => x.target === 'win')) {
-  await execute(r, c => windows(c, run, process.env.ASH_QA_WIN_BLOCKED));
+  await execute(r, c => windows(c, run, process.env.ASH_QA_WIN_BLOCKED, build));
 }
 for (const target of ['avd','device']) {
   const group = results.filter(r => r.target === target);

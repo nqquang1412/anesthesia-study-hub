@@ -7,24 +7,24 @@ import { DatabaseSync } from 'node:sqlite';
 import { chromium } from 'playwright-core';
 import { checkPortFlag, freePort, launchOptions, tauriPage, waitForTauri, withCdpPolicy } from './cdp.mjs';
 import { delay, Missing, need, ps, qa, seed, seedHash, sha256, plain, themes, clean } from './common.mjs';
+import { checkPdfium } from './qa-exe.mjs';
 
 export const exeHash = '3cf264971d1fec886411ccd2f73bf3d36c5c13aa06aae3d9df79bef21ea85e33';
-export function marker(dir, expected) {
+export function marker(dir, expected, expectedHash = exeHash) {
   const raw = fs.readFileSync(plain(path.join(dir, 'ash-project-root.txt')), 'utf8');
   need(!raw.startsWith('\ufeff') && raw.trim() === path.resolve(expected), 'Marker không trỏ đúng hồ sơ QA');
   plain(expected);
-  need(sha256(plain(path.join(dir, 'ash-app.exe'))) === exeHash, 'Sai SHA-256 EXE v0.3.0');
-  need(sha256(plain(path.join(dir, 'pdfium.dll'))) === 'c77f05e64e9f096bf2f1259cb0223510463c895232e4aa4eca210a4f5c972341',
-    'Sai SHA-256 PDFium QA');
+  need(sha256(plain(path.join(dir, 'ash-app.exe'))) === expectedHash, 'Sai SHA-256 EXE QA');
+  checkPdfium(dir);
 }
 
-export function prepare() {
-  marker(qa + '/app', qa + '/qa-root');
+export function prepare(build) {
+  marker(build?.dir ?? qa + '/app', qa + '/qa-root', build?.exeSha256);
   need(sha256(plain(seed)) === seedHash, 'Sai SHA-256 seed');
   const id = randomUUID();
-  ps('prepare.ps1', id);
+  ps('prepare.ps1', id, ...(build ? ['-Build', path.basename(build.dir), '-Version', build.version] : []));
   const work = path.resolve(qa, 'rm00-' + id);
-  marker(work, work);
+  marker(work, work, build?.exeSha256);
   plain(path.join(work, 'data/db/anesthesia.sqlite'));
   return work;
 }
@@ -59,25 +59,25 @@ export function probe(...args) {
   catch (e) { throw new Error(`Đo môi trường Windows · ${clean(e)}`, { cause: e }); }
 }
 
-export async function windows(c, run, blocked) {
+export async function windows(c, run, blocked, build) {
   const { result: r } = c;
   Object.assign(r.env, probe(), { input: 'Win32 thật · chưa khởi chạy WebView' });
   if (r.id === 'H-020') r.hybrid = { status: 'NOT_TESTED', reason: 'Thiếu mẫu máy lai thật trước RM-44' };
   c.step('Win32 trước khởi chạy', { digitizer: r.env.SM_DIGITIZER, touches: r.env.SM_MAXIMUMTOUCHES });
   if (r.id === 'H-006') throw new Missing('PO giữ mở đến trước RM-06 · thiếu màn 1366×768@100% hoặc 1920×1080@150%');
   if (blocked) throw new Missing(blocked);
-  const work = prepare();
+  const port = await freePort(build?.port, !build);
+  const work = prepare(build);
   const exe = path.join(work, 'ash-app.exe');
   const profile = path.join(work, 'webview');
-  const port = await freePort();
   c.step('Đã kiểm tra bản sao EXE, PDFium, marker và seed', { port });
   const viaPolicy = run.cdpMethod === 'policy-hkcu';
   let child, browser;
   const launch = async () => {
-    child = spawn(exe, [], launchOptions(work, profile, port, process.env, viaPolicy));
+    child = spawn(exe, [], launchOptions(work, profile, port, process.env, run.cdpMethod));
     await once(child, 'spawn');
     const status = ps('probe.ps1', '-CheckPort', '-AppId', child.pid, '-Port', port, '-Exe', exe);
-    checkPortFlag(status, viaPolicy);
+    checkPortFlag(status, run.cdpMethod);
   };
   try {
     if (viaPolicy) await withCdpPolicy(port, launch);
@@ -87,7 +87,7 @@ export async function windows(c, run, blocked) {
     await waitForTauri(child, port);
     c.step('CDP /json/list có WebView Tauri', { port });
     Object.assign(r.env, probe('-AppId', child.pid, '-Port', port, '-Exe', exe, '-Profile', profile));
-    marker(work, work);
+    marker(work, work, build?.exeSha256);
     browser = await chromium.connectOverCDP(url, { timeout: 10000 });
     const pages = browser.contexts().flatMap(ctx => ctx.pages()).filter(p => tauriPage(p.url()));
     need(pages.length === 1, 'Không xác định được đúng WebView Tauri');
@@ -95,7 +95,8 @@ export async function windows(c, run, blocked) {
     page.setDefaultTimeout(6500);
     await page.locator('aside.sidebar nav').waitFor();
     Object.assign(r.env, await page.evaluate(() => ({ width: innerWidth, height: innerHeight, dpr: devicePixelRatio })),
-      { theme: await theme(page), build: '0.3.0', exeHash, seedHash, input: 'PC thật · chuột và phím CDP, media mặc định' });
+      { theme: await theme(page), build: build?.version ?? '0.3.0', exeHash: build?.exeSha256 ?? exeHash,
+        seedHash, input: 'PC thật · chuột và phím CDP, media mặc định' });
     c.step('Đúng tiến trình, marker, WebView và seed QA');
     return await ({ V2: enter, V5: fsrs, 'H-020': pointer, Matrix: capture })[r.id](page, c, work, run);
   } finally {

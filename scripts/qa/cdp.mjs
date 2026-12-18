@@ -6,12 +6,15 @@ import http from 'node:http';
 import net from 'node:net';
 import { clean, delay, Missing } from './common.mjs';
 
-export async function freePort(preferred = 9333) {
+export async function freePort(preferred = 9333, fallback = true) {
   const server = net.createServer();
   server.listen(preferred, '127.0.0.1');
   try { await once(server, 'listening'); }
   catch (e) {
-    if (preferred && ['EADDRINUSE','EACCES'].includes(e.code)) return freePort(0);
+    if (preferred && ['EADDRINUSE','EACCES'].includes(e.code)) {
+      if (!fallback) throw new Missing(`Cổng CDP cố định ${preferred} đang bận hoặc bị chặn`);
+      return freePort(0);
+    }
     throw e;
   }
   const { port } = server.address();
@@ -20,14 +23,14 @@ export async function freePort(preferred = 9333) {
   return port;
 }
 
-export function launchOptions(work, profile, port, parent = process.env, viaPolicy = false) {
+export function launchOptions(work, profile, port, parent = process.env, method = 'env') {
   // Trên Windows tên biến không phân biệt hoa thường. Chỉ thay môi trường con.
   const env = { ...parent };
   for (const key of Object.keys(env)) {
     if (/^WEBVIEW2_(ADDITIONAL_BROWSER_ARGUMENTS|USER_DATA_FOLDER)$/i.test(key)) delete env[key];
   }
   env.WEBVIEW2_USER_DATA_FOLDER = profile;
-  if (!viaPolicy) env.WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS = '--remote-debugging-port=' + port;
+  if (method === 'env') env.WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS = '--remote-debugging-port=' + port;
   return { cwd: work, stdio: ['ignore','ignore','pipe'], env };
 }
 
@@ -63,9 +66,10 @@ export async function withCdpPolicy(port, launch, start = policyGuard) {
   }
 }
 
-export function checkPortFlag(status, viaPolicy) {
+export function checkPortFlag(status, method) {
   if (status === 'ready') return;
-  if (status === 'ignored') throw new Missing(viaPolicy
+  if (status === 'ignored' && method === 'tauri-config') throw new Missing('WebView2 không nhận đúng --remote-debugging-port từ EXE QA');
+  if (status === 'ignored') throw new Missing(method === 'policy-hkcu'
     ? 'WebView2 không nhận đúng --remote-debugging-port từ policy HKCU'
     : 'webview2 bỏ qua WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS; thử -CdpViaPolicy');
   throw new Missing(status === 'exited' ? 'EXE QA thoát trước khi kiểm tra CDP' : 'Thiếu tiến trình con WebView2 sau 15 s');

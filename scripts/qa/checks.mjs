@@ -1,11 +1,14 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
 import http from 'node:http';
 import { once } from 'node:events';
 import { spawn } from 'node:child_process';
 import { PassThrough } from 'node:stream';
-import { matrix, old, newRun, clean, Missing, qa, command } from './common.mjs';
+import { matrix, old, newRun, clean, Missing, qa, command, save, sha256 } from './common.mjs';
+import { builds, pdfiumHash, qaOverlay, readQaBuild } from './qa-exe.mjs';
 import { device, pkg, allowDevice, adbFailure, app, diagnostic, startActivity, waitForBoot } from './android-host.mjs';
 import { dumpUi } from './android.mjs';
 import { checkPortFlag, freePort, launchOptions, listTargets, waitForTauri, withCdpPolicy } from './cdp.mjs';
@@ -25,9 +28,97 @@ test('Windows · dùng cwd bản sao, chỉ đặt cờ CDP và hồ sơ cho ti�
     WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: '--remote-debugging-port=9333' });
   assert.equal(parent.WEBVIEW2_USER_DATA_FOLDER, 'old');
   assert.equal(parent.WebView2_Additional_Browser_Arguments, 'old');
-  assert.deepEqual(launchOptions('copy', 'copy/webview', 9333, parent, true).env,
+  for (const method of ['policy-hkcu', 'tauri-config']) assert.deepEqual(launchOptions('copy', 'copy/webview', 9333, parent, method).env,
     { Path: 'test', WEBVIEW2_USER_DATA_FOLDER: 'copy/webview' });
 });
+
+test('QA EXE · chỉ phủ mảng windows, giữ cấu hình và mặc định wry kể cả autoplay', () => {
+  const main = { label: 'main', create: false, width: 1280, useHttpsScheme: true };
+  const other = { label: 'other', additionalBrowserArgs: '--custom' };
+  const config = { identifier: 'test', version: '0.3.0', app: { security: { csp: 'test' }, windows: [main, other] } };
+  const before = structuredClone(config);
+  assert.deepEqual(qaOverlay(config, 9444), { app: { windows: [
+    { ...main, additionalBrowserArgs: '--disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection ' +
+      '--autoplay-policy=no-user-gesture-required --remote-debugging-port=9444' },
+    { ...other, additionalBrowserArgs: '--custom --remote-debugging-port=9444' },
+  ] } });
+  assert.deepEqual(config, before);
+  assert.throws(() => qaOverlay(qaOverlay(config, 9444), 9333), Missing);
+  for (const port of [0, 65536, 1.5]) assert.throws(() => qaOverlay(config, port), Missing);
+});
+
+test('QaExe · ràng buộc thư mục, SHA, cổng và marker của bản sao', t => {
+  const base = fs.mkdtempSync(path.join(os.tmpdir(), 'ash-qa-'));
+  t.after(() => fs.rmSync(base, { recursive: true, force: true }));
+  const dir = path.join(base, 'c3bde5e-cdp');
+  fs.mkdirSync(dir);
+  const exe = path.join(dir, 'ash-app.exe');
+  fs.writeFileSync(exe, 'fixture');
+  const build = { exeKind: 'qa-cdp-build', refSha: 'c3bde5e' + 'a'.repeat(33), port: 9444,
+    version: '0.3.0', exeSha256: sha256(exe) };
+  const manifest = { ...build, pdfiumSha256: pdfiumHash, overlay: qaOverlay({ app: { windows: [{}] } }, 9444) };
+  const file = path.join(dir, 'build.json');
+  save(file, manifest);
+  assert.deepEqual(readQaBuild(dir, base), { dir, ...build });
+  assert.throws(() => readQaBuild(dir), /qa-builds/);
+  for (const bad of [{ refSha: 'b'.repeat(40) }, { port: 9333 }, { exeSha256: '' }, { pdfiumSha256: '' }]) {
+    save(file, { ...manifest, ...bad });
+    assert.throws(() => readQaBuild(dir, base), Missing);
+  }
+  fs.writeFileSync(path.join(dir, 'ash-project-root.txt'), dir);
+  assert.throws(() => marker(dir, base, build.exeSha256), /Marker/);
+  assert.throws(() => marker(dir, dir), /SHA-256 EXE/);
+  fs.writeFileSync(path.join(dir, 'pdfium.dll'), 'wrong');
+  assert.throws(() => marker(dir, dir, build.exeSha256), /PDFium/);
+  fs.writeFileSync(exe, 'changed');
+  assert.throws(() => marker(dir, dir, build.exeSha256), /SHA-256 EXE/);
+});
+
+test('PowerShell · -QaExe truyền nguyên thư mục cho V2,V5 trên win, không bật policy',
+  { skip: process.platform !== 'win32' }, () => {
+    const result = command('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', String.raw`
+      function node { $global:LASTEXITCODE = 0; $args | ConvertTo-Json -Compress }
+      & .\run-qa.ps1 -Cases V2,V5 -Targets win -QaExe 'D:\qa path\c3bde5e-cdp'
+    `], { cwd: import.meta.dirname });
+    const args = JSON.parse(result);
+    assert.deepEqual(args.slice(1, 3), ['V2,V5', 'win']);
+    assert.deepEqual(args.slice(5), [String.raw`--qa-exe=D:\qa path\c3bde5e-cdp`]);
+  });
+
+test('QaExe · prepare chọn EXE và DLL cùng bản, vẫn kiểm marker trước khi sao chép',
+  { skip: process.platform !== 'win32' }, () => {
+    const output = command('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', String.raw`
+      function Get-Content { param($LiteralPath, [switch]$Raw, $Encoding)
+        if ($LiteralPath -ne "$source\ash-project-root.txt") { throw 'unexpected marker' }
+        if ($bad) { return 'wrong' }
+        "$qa\qa-root"
+      }
+      function Get-Process {}
+      function Get-Item { [pscustomobject]@{ VersionInfo = @{ ProductVersion = '0.3.0' } } }
+      function New-Item {}
+      function Copy-Item { param($LiteralPath, $Destination)
+        if ($Destination -ne "$qa\rm00-$Id") { throw 'wrong destination' }
+        $LiteralPath
+        throw 'stop before extracting'
+      }
+      foreach ($bad in $true,$false) {
+        try { & .\prepare.ps1 ('a' * 36) -Build 'c3bde5e-cdp' -Version '0.3.0' }
+        catch { $_.Exception.Message }
+      }
+    `], { cwd: import.meta.dirname });
+    const dir = path.join(builds, 'c3bde5e-cdp');
+    assert.deepEqual(output.split(/\r?\n/), ['QA marker mismatch', path.join(dir, 'ash-app.exe'),
+      path.join(dir, 'pdfium.dll'), 'stop before extracting']);
+  });
+
+for (const short of ['c3bde5e', 'b9a98e9']) {
+  const dir = path.join(builds, short + '-cdp');
+  test('QaExe · xác minh EXE và PDFium đã build ' + short, { skip: !fs.existsSync(dir) }, () => {
+    const build = readQaBuild(dir);
+    marker(dir, qa + '/qa-root', build.exeSha256);
+    assert.ok(fs.readFileSync(path.join(dir, 'ash-app.exe')).includes('--remote-debugging-port=' + build.port));
+  });
+}
 
 test('CDP · chỉ chấp nhận đúng cổng của WebView2 con, gợi ý policy khi env bị bỏ qua',
   { skip: process.platform !== 'win32' }, () => {
@@ -44,9 +135,10 @@ test('CDP · chỉ chấp nhận đúng cổng của WebView2 con, gợi ý poli
       }
     `], { cwd: import.meta.dirname });
     assert.deepEqual(status.split(/\r?\n/), ['ignored','ignored','ready']);
-    assert.throws(() => checkPortFlag('ignored', false), e => e instanceof Missing &&
+    assert.throws(() => checkPortFlag('ignored', 'env'), e => e instanceof Missing &&
       e.message === 'webview2 bỏ qua WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS; thử -CdpViaPolicy');
-    assert.throws(() => checkPortFlag('ignored', true), /policy HKCU/);
+    assert.throws(() => checkPortFlag('ignored', 'policy-hkcu'), /policy HKCU/);
+    assert.throws(() => checkPortFlag('ignored', 'tauri-config'), /EXE QA/);
   });
 
 test('CDP · mock HKCU phục hồi khi thành công, lỗi, EOF và chặn ash-app đang chạy',
@@ -86,6 +178,7 @@ test('CDP · tránh cổng bận, chỉ nhận đúng trang Tauri từ /json/lis
   t.after(() => server.close());
   const { port } = server.address();
   assert.notEqual(await freePort(port), port);
+  await assert.rejects(freePort(port, false), /cố định/);
   await assert.rejects(listTargets(port, 2000), /HTTP 403/);
   await assert.rejects(listTargets(port, 2000), /Sai JSON CDP/);
   await waitForTauri(fakeChild(), port, listTargets, async () => {});

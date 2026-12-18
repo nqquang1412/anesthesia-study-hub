@@ -22,6 +22,22 @@ npm test --prefix scripts/qa
 
 `-Repeat` mặc định 1. Một vòng V9 gồm cả đổi nhanh và chờ 15 s. Một vòng V11 gồm năm ngữ cảnh. H-002 luôn lên lịch 10 lần mỗi loại. Bộ test Node chạy ngoại tuyến, dùng lại ảnh và XML audit nếu có. Đó là phép thử bộ đo, không được tính vào baseline.
 
+## EXE Windows chỉ dùng cho QA
+
+Khi WebView2 bỏ qua biến môi trường và policy, dùng bản có cổng CDP trong cấu hình Tauri. Đóng app trước khi chạy. Không phát hành hoặc mở trực tiếp EXE này.
+
+```powershell
+$builds = 'D:\Dev\ash-local-archives\ui-audit-20261217\qa-builds'
+.\scripts\qa\build-qa-exe.ps1 -Ref c3bde5e
+.\scripts\qa\build-qa-exe.ps1 -Ref fix/121-rm04-fsrs-preview
+.\scripts\qa\run-qa.ps1 -Cases V2,V5 -Targets win -QaExe "$builds\c3bde5e-cdp"
+.\scripts\qa\run-qa.ps1 -Cases V2,V5 -Targets win -QaExe "$builds\b9a98e9-cdp"
+```
+
+Với `-Ref`, script tạo worktree detached của clone cục bộ trong `artifacts/qa-cdp`, dọn worktree và overlay sau build, giữ cache Cargo riêng. Bỏ `-Ref` để dùng nguồn hiện tại kể cả thay đổi chưa commit, `refSha` khi đó là HEAD. Nếu có cấu hình OAuth cục bộ, dùng `-Ref HEAD`. Build lại cùng SHA thay bản QA trước. `build.json` lưu SHA đầy đủ, lệnh, nội dung overlay và SHA-256 của EXE cùng PDFium audit.
+
+`-QaExe` nhận thư mục `qa-builds/<sha7>-cdp`. Harness kiểm marker nguồn, SHA-256 và marker của bản sao từng ca. Cổng được cố định khi build (mặc định 9333, đổi bằng `-Port`). Nếu cổng bận, ca dừng trước khi mở app. Không dùng chung với `-CdpViaPolicy`. Xem `exeKind`, `refSha`, `exeSha256`, `port` và `cdpMethod: tauri-config` trong `run.json`. Trường `sha` vẫn chỉ worktree chạy harness.
+
 ## Phạm vi an toàn
 
 - Hồ sơ gốc là `D:\Dev\ash-local-archives\ui-audit-20261217`. Không đổi marker. Harness kiểm tra `app\ash-project-root.txt` trỏ đúng `qa-root`, kiểm SHA-256 của EXE, PDFium và `fixtures\ash_ui_audit_seed.zip`. Mỗi ca Windows mở một bản sao mới trong `rm00-<UUID>`, có marker riêng và dữ liệu synthetic. Các biến WebView2 chỉ truyền cho tiến trình con. Harness yêu cầu hồ sơ WebView riêng, kiểm PID, đường dẫn EXE, tiến trình WebView2 con, hồ sơ và cổng loopback trước khi gắn Playwright. Nếu runtime vẫn dùng hồ sơ chung `%LOCALAPPDATA%\app.anesthesiastudyhub.rs\EBWebView` thì kiểm tra hồ sơ có thể chặn ca đo. Cần quyền đọc Win32_Process và Get-NetTCPConnection. Hồ sơ và snapshot DB để riêng ngoài Git, không tự xóa.
