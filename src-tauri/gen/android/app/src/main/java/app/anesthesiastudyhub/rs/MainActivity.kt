@@ -1,12 +1,15 @@
 package app.anesthesiastudyhub.rs
 
 import android.os.Bundle
+import android.util.Log
 import android.webkit.WebView
 import androidx.activity.OnBackPressedCallback
 import androidx.activity.enableEdgeToEdge
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
+import androidx.webkit.WebViewCompat
+import androidx.webkit.WebViewFeature
 import app.anesthesiastudyhub.bridge.AshGoogleAuthPlugin
 import app.anesthesiastudyhub.bridge.AshKeySealerPlugin
 import app.anesthesiastudyhub.bridge.AshMediaCapturePlugin
@@ -15,11 +18,15 @@ import app.tauri.plugin.PluginManager
 
 class MainActivity : TauriActivity() {
   private companion object {
+    const val REMOVE_IPC_ON_DESTROY = true
     var createdBefore = false
   }
 
+  private var ipcWebView: WebView? = null
+
   override fun onWebViewCreate(webView: WebView) {
     super.onWebViewCreate(webView)
+    ipcWebView = webView
     // Với edge-to-edge, visualViewport có thể giữ nguyên khi bàn phím che WebView.
     // Giới hạn theo mép trên IME để không trừ chiều cao hai lần khi hệ thống đã resize.
     var previousBottom = 0
@@ -70,6 +77,25 @@ class MainActivity : TauriActivity() {
         }
       }
     })
+  }
+
+  override fun onDestroy() {
+    val webView = ipcWebView
+    ipcWebView = null
+    // Để Wry gửi OnDestroy và Tauri thông báo cho plugin trước khi tháo IPC.
+    super.onDestroy()
+    if (!REMOVE_IPC_ON_DESTROY || isChangingConfigurations || webView == null) return
+
+    // onDestroy chạy trên UI thread. Tháo đúng loại cầu nối mà Ipc.kt đã đăng ký.
+    try {
+      if (WebViewFeature.isFeatureSupported(WebViewFeature.WEB_MESSAGE_LISTENER)) {
+        WebViewCompat.removeWebMessageListener(webView, "ipc")
+      } else {
+        webView.removeJavascriptInterface("ipc")
+      }
+    } catch (e: Exception) {
+      Log.w("MainActivity", "Không thể tháo IPC của WebView (${e.javaClass.simpleName})")
+    }
   }
 
   override fun onWindowFocusChanged(hasFocus: Boolean) {
