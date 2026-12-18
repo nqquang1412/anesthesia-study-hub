@@ -1,6 +1,6 @@
 [CmdletBinding()]
 param(
-    [ValidateSet('V2','V5','V9','V10','V11','H-002','H-006','H-020','Matrix','DIAG-EXIT','DKA','HEAP')]
+    [ValidateSet('V2','V5','V9','V10','V11','H-002','H-006','H-020','Matrix','DIAG-EXIT','DKA','HEAP','AX','AXPRIME')]
     [string[]]$Cases = @('V2','V5','V9','V10','V11'),
     [ValidateSet('win','avd','device')][string[]]$Targets = @('win','avd'),
     [ValidateRange(1,100)][int]$Repeat = 1,
@@ -17,6 +17,7 @@ param(
 $ErrorActionPreference = 'Stop'
 if (!$PSBoundParameters.ContainsKey('Repeat')) {
     if ($Cases -contains 'HEAP') { $Repeat = 5 }
+    elseif ($Cases -contains 'AX' -or $Cases -contains 'AXPRIME') { $Repeat = 25 }
     elseif ($Cases -contains 'DKA') { $Repeat = 20 }
 }
 $arguments = @("$PSScriptRoot\run.mjs", ($Cases -join ','), ($Targets -join ','), "$Repeat", $OutDir)

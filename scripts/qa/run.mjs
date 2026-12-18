@@ -9,9 +9,12 @@ import { avdOptions, device, emulator, readApk } from './android-host.mjs';
 import { restoreSeed } from './android-seed.mjs';
 import { android, init, screen } from './android.mjs';
 import { dkaTrendRows } from './android-dka.mjs';
+import { runAx } from './android-ax.mjs';
 import { alert, trialSummary } from './retention.mjs';
 
 const reference = {
+  AX: 'RM-02 · cây UI khi mở lại',
+  AXPRIME: 'RM-02 · cây UI sau --windows đầu lượt',
   HEAP: 'RM-02 · đường GC root sau tái tạo Activity',
   DKA: 'RM-02 · Home với NO_HISTORY và 2 lượt Back thường',
   'DIAG-EXIT': 'RM-02 · luồng, stack và lý do thoát sau Back',
@@ -25,7 +28,7 @@ const reference = {
   'H-002': 'Chưa đo ba loại bản ghi',
   Matrix: '08_SCREENSHOTS/windows và android',
 };
-const platform = { win: ['V2','V5','H-020','H-006','Matrix'], avd: ['V9','V10','V11','H-002','DIAG-EXIT','DKA','HEAP'], device: ['H-002'] };
+const platform = { win: ['V2','V5','H-020','H-006','Matrix'], avd: ['V9','V10','V11','H-002','DIAG-EXIT','DKA','HEAP','AX','AXPRIME'], device: ['H-002'] };
 const [cases, targets, repeatText, output = artifacts, ...flags] = process.argv.slice(2);
 const repeat = Number(repeatText);
 need(Number.isInteger(repeat) && repeat > 0 && repeat <= 100, 'Sai Repeat');
@@ -39,6 +42,11 @@ const build = qaArg ? readQaBuild(qaArg.slice('--qa-exe='.length)) : null;
 if (flags.includes('--baseline')) chosen.push('H-006','H-020','Matrix','H-002');
 const requested = [...new Set(chosen)];
 const avd = avdOptions(flags, selected);
+const ax = requested.some(id => id === 'AX' || id === 'AXPRIME');
+if (ax) {
+  need(requested.length === 1 && repeat <= 25 && avd.seed && flags.some(f => f.startsWith('--apk=')),
+    'Chạy riêng AX hoặc AXPRIME với AVD, APK w4qa, seed và tối đa 25 Home');
+}
 if (requested.includes('HEAP')) {
   need(avd.seed && flags.some(f => f.startsWith('--apk=')),
     'HEAP cần -Targets avd -AppId app.anesthesiastudyhub.rs.w4qa -Apk <APK QA> -Seed');
@@ -95,7 +103,7 @@ const flush = () => {
     }
     if (r.dka) {
       const { homePassed, backPassed, failedRounds, notTestedRounds, pidChanged, FORTIFY, blank } = r.dka;
-      lines.push(`| ↳ DKA | Home ${homePassed}/${repeat} · Back ${backPassed}/2 | Đổi PID ${pidChanged} · FORTIFY ${FORTIFY} · trắng ${blank} · lỗi ${failedRounds.join(', ') || '—'} · NOT_TESTED ${notTestedRounds.join(', ') || '—'} |`);
+      lines.push(`| ↳ DKA | Home ${homePassed}/${repeat} · Back ${backPassed}/2 | Đổi PID ${pidChanged} · FORTIFY ${FORTIFY} · ảnh thiếu tương phản ${blank} · thiếu nút ${r.dka.missingControl} · lỗi ${failedRounds.join(', ') || '—'} · NOT_TESTED ${notTestedRounds.join(', ') || '—'} |`);
       lines.push(...dkaTrendRows(r.dka));
     }
     if (r.v9) {
@@ -124,7 +132,7 @@ const flush = () => {
   fs.writeFileSync(path.join(dir,'summary.md'), lines.join('\n') + '\n');
   save(path.join(dir,'run.json'),run);
 };
-const minimum = { HEAP: repeat, DKA: repeat+2, V2: 6, V5: 9, V9: repeat*6, V10: 1, V11: repeat*10, Matrix: 36, 'H-020': 2, 'H-002': 120, 'DIAG-EXIT': 0 };
+const minimum = { AX: repeat, AXPRIME: repeat, HEAP: repeat, DKA: repeat+2, V2: 6, V5: 9, V9: repeat*6, V10: 1, V11: repeat*10, Matrix: 36, 'H-020': 2, 'H-002': 120, 'DIAG-EXIT': 0 };
 async function execute(r, fn) {
   const c = record(dir, r, flush);
   try {
@@ -163,9 +171,10 @@ for (const target of ['avd','device']) {
         png => record(dir, group[0], flush).shot('seed-error', png)) : null;
       await init(a, target, restore);
       if (group.some(r => r.id === 'HEAP')) need(run.seedRestored && run.seedSha256 === seedHash, 'HEAP thiếu seed synthetic');
+      if (ax) need(run.seedRestored && run.seedSha256 === seedHash, 'AX thiếu seed synthetic');
       for (const r of group) {
         Object.assign(r.env, host.info);
-        await execute(r, c => android(a, c, repeat));
+        await execute(r, c => ax ? runAx(host, c, repeat, Date.parse(run.started)) : android(a, c, repeat));
         if (r.p0) break;
       }
     } finally {

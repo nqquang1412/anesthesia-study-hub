@@ -86,6 +86,7 @@ Mở `summary.md` để so với `ui-audit-2026-12-17/08_SCREENSHOTS`, `run.json
 |---|---|
 | DKA | Chỉ AVD. Mỗi vòng Home phải có `wm_on_destroy_called` của MainActivity trước khi mở lại và `ActivityRequested` sau đó. Thêm hai lượt Back, mỗi lượt cần thoát foreground và có `ExitRequested: đã chặn thoát`. |
 | HEAP | Chỉ AVD w4qa với APK debug-signed và seed synthetic. Sau đúng N vòng Home cùng PID, lấy heap và truy đường GC root. PASS xác nhận thu và đọc được bằng chứng, ứng dụng vẫn có thể rò bộ nhớ. |
+| AX, AXPRIME | Chạy riêng từng ca trên AVD w4qa. Đối chiếu XML, ảnh và phản hồi khi mất nút sau Home. AXPRIME thêm một lần `--windows` đầu lượt. |
 | V2 | Từ sidebar cùng mục, palette sau Tổng quan và BODY, ghi focus, lựa chọn sau phím 1, trạng thái sau Enter và độ trễ hoặc timeout 2 s. |
 | V5 | Tìm theo mã hiển thị trong phiên Gia sư. Đưa QA-Q001 vào `review` qua UI, đối chứng QA-Q007 ở `learning` và Ôn thẻ. Chụp dock sau nộp, sau Tốt (3) và sau Dễ (4). Chỉ mở bản sao SQLite kèm WAL/SHM bằng `readOnly` và `query_only`. Kiểm log hiệu lực, chuỗi ghi đè và lịch thẻ. |
 | V9 | Đối chiếu lề trái Cài đặt với ảnh audit V9-t2 và baseline. Tại x = 18 px trên phoneL, lấy 8 điểm từ 10% đến 80% chiều cao. Cần ≥ 6 điểm khớp RGB tối `#161a20` hoặc Ivory `#fbf9f5` (±4 mỗi kênh). Lượt nhanh chờ 300 ms, chụp lại nếu chưa thấy Ivory, tối đa 3 ảnh. Xem `samples`, `toBackMs` (≤ 1.000 ms cho lượt nhanh), `backExited`, ảnh trước Back, ảnh mở lại và `logcat`. |
@@ -108,7 +109,28 @@ Thiếu `wm_on_destroy_called` đúng PID của MainActivity giữa Home và m�
 
 `dka.samples` ghi PID và các chỉ số ở đầu, sau nửa số vòng Home (làm tròn lên) và sau cả hai Back. Mỗi mốc gọi hai lần `dumpsys meminfo <pid>` cách nhau 500 ms. Trên API 35, [ActivityThread.dumpMemInfo](https://github.com/aosp-mirror/platform_frameworks_base/blob/android-15.0.0_r1/core/java/android/app/ActivityThread.java#L1521-L1535) gọi `Runtime.gc()` trong app trước khi đếm. Lần hai lấy TOTAL PSS, Java Heap, Native Heap, Graphics (cột PSS trong App Summary, KiB), Views, WebViews, ViewRootImpl, AppContexts và Activities. Đếm luồng bằng `ps -T`. Không lưu dump hoặc HPROF.
 
-Xem từng chỉ số trong `DKA-avd.json` và `summary.md`. Chỉ tính `delta` (cuối trừ đầu) và `perRound` (delta chia số vòng Home và Back) khi đủ ba mẫu cùng PID và không phát hiện đổi PID giữa các vòng. Với `-Repeat 50`, mốc giữa là Home 25 và mẫu số cuối là 52. Đây là số liệu của PID ứng dụng, chưa tính tiến trình renderer riêng. Mức tăng sau GC chưa xác định được đối tượng nào giữ Activity.
+Xem từng chỉ số trong `DKA-avd.json` và `summary.md`. Chỉ tính `delta` khi đủ ba mẫu cùng PID và không phát hiện đổi PID giữa các vòng. Chỉ tính `perRound` khi xác nhận tái tạo ở mọi vòng qua destroy, PID mở lại và ActivityRequested. Với `-Repeat 50`, mốc giữa là Home 25 và mẫu số tối đa là 52. Đây là số liệu của PID ứng dụng, chưa tính tiến trình renderer riêng. Mức tăng sau GC chưa xác định được đối tượng nào giữ Activity.
+
+`blank` ghi ảnh thiếu tương phản. `missingControl` ghi thiếu nút điều hướng. Khi ảnh vẫn có nội dung mà thiếu nút, hoặc chưa gửi phím ở bước `before`, vòng đó là `NOT_TESTED` trừ khi đã có bằng chứng lỗi tiến trình. Xem `treeError` để phân biệt thiếu node với việc tìm nhãn thất bại.
+
+**Đối chiếu cây UI trên phoneL API 35**
+
+```powershell
+. .\scripts\dev-env.ps1
+$env:Path = "$env:ANDROID_HOME\emulator;$env:Path"
+$apk = 'D:\Dev\ash-local-archives\ui-audit-20261217\qa-apks\f36fbec-w4qa-x86_64.apk'
+$q = @{ Targets='avd'; AppId='app.anesthesiastudyhub.rs.w4qa'; Apk=$apk; Seed=$true; Repeat=25 }
+.\scripts\qa\run-qa.ps1 @q -Cases AX
+if ($LASTEXITCODE -gt 1) { throw 'Lỗi chạy AX' }
+.\scripts\qa\run-qa.ps1 @q -Cases AXPRIME
+if ($LASTEXITCODE -gt 1) { throw 'Lỗi chạy AXPRIME' }
+```
+
+Mỗi ca dùng tối đa 25 Home như HEAP, không lấy HPROF. Hai ca cùng dành 2,5 giây sau khởi tạo, chỉ AXPRIME gọi `uiautomator dump --windows` trong khoảng đó. Xem `initialMs` nếu dump kéo dài hơn. Sau mỗi vòng kiểm tra mốc 16 phút tính từ đầu lượt để dành thời gian dọn AVD. `dumps` ghi XML đã ẩn nhãn, `partial` đánh dấu container thân Tổng quan rỗng dù còn nút. Ca thiếu bằng chứng trả mã 1, kể cả khi hồi phục sau thăm dò.
+
+Khi ảnh có nội dung nhưng mất nút, xem `loss` và `challenge` trong JSON. Đối chiếu `windows.focusedWindow` với cửa sổ QA và kiểm tra `held` ở năm lần đọc cùng kết nối UiAutomation, mỗi lần xóa cache. Harness biên dịch `AxHold.java` bằng JDK và D8 của SDK 35, dùng JAR tạm trên AVD rồi dọn trong `finally`. Không yêu cầu root. Lỗi công cụ hoặc sai cửa sổ khiến mẫu đó chưa thể kết luận. ID cửa sổ accessibility có thể thay đổi giữa các lần kết nối.
+
+Chỉ chạm Thư viện khi PID, Activity, focus và ảnh vùng ứng dụng khớp với tọa độ đã đo. `matchesShelf` đối chiếu với ảnh kệ có sách QA đã xác minh ở vòng đạt đầu tiên. `afterWindows` và `afterHeld` kiểm tra node sách. Nếu cây trở lại trước chạm, kiểm tra cách lấy mẫu. Nếu kệ hiện đúng mà cả hai kênh vẫn thiếu node, kiểm tra accessibility của WebView. Chỉ một ảnh bất động hoặc một lần không tái hiện chưa đủ chứng minh nguyên nhân. Đây là phép đo UiAutomation, không kiểm chứng trực tiếp TalkBack.
 
 **HEAP để truy nguồn giữ Activity.** Chạy riêng lệnh HEAP ở mục APK. Sau Back chuẩn bị, harness dùng lại N vòng Home của DKA, bỏ hai Back đối chứng rồi lấy mẫu GC hai lần như trên. Do có Back chuẩn bị, số Activity cũ có thể lớn hơn N. Nếu thiếu destroy, WebView hoặc PID ổn định, harness dừng trước khi lấy heap.
 

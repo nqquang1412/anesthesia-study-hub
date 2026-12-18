@@ -60,15 +60,18 @@ async function sample(a, pause) {
 
 export function dkaSummary(trials, repeat, start, middle, end) {
   const samePid = end ? start.pid === middle?.pid && start.pid === end.pid && !trials.some(t => t.pidChanged) : null;
+  const recreated = trials.filter(t => t.destroyed && t.activityRequested && t.reopenedPid).length;
   const trend = key => {
     const delta = samePid ? end[key] - start[key] : null;
     return { start: start[key], middle: middle?.[key] ?? null, end: end?.[key] ?? null,
-      delta, perRound: samePid ? delta / trials.length : null, increased: samePid ? delta > 0 : null, samePid };
+      delta, perRound: samePid && recreated === trials.length && recreated ? delta / recreated : null,
+      increased: samePid ? delta > 0 : null, samePid };
   };
   const passed = mode => trials.filter(t => t.mode === mode && t.status === 'PASS').length;
   const count = key => trials.reduce((n,t) => n + (t.logcat?.[key] ?? 0), 0);
   return {
-    repeat, homePassed: passed('home'), backPassed: passed('back'),
+    repeat, recreated, homePassed: passed('home'), backPassed: passed('back'),
+    missingControl: trials.filter(t => t.missingControl).length,
     gcMethod, samples: { start, middle: middle ?? null, end: end ?? null },
     failedRounds: trials.filter(t => t.status === 'PRODUCT_BUG_REPRODUCED').map(t => t.mode + '-' + t.round),
     notTestedRounds: trials.filter(t => t.status === 'NOT_TESTED').map(t => t.mode + '-' + t.round),
@@ -80,11 +83,12 @@ export function dkaSummary(trials, repeat, start, middle, end) {
 
 export function dkaTrendRows(dka) {
   const signed = n => (n > 0 ? '+' : '') + n;
-  const rows = [`| ↳ Sau GC | Đầu → Home ${Math.ceil(dka.repeat / 2)} → sau 2 Back | ${dka.gcMethod} · Δ cuối − đầu trên ${dka.repeat + 2} vòng |`];
+  const rows = [`| ↳ Sau GC | Đầu → mốc Home ${Math.ceil(dka.repeat / 2)} → cuối | ${dka.gcMethod} · xác nhận tái tạo ${dka.recreated}/${dka.repeat + 2} vòng |`];
   for (const [key, label] of Object.entries({ threads: 'Luồng', ...fields })) {
     const m = dka[key];
     const values = [m.start, m.middle, m.end].map(v => v ?? 'chưa đo').join(' → ');
-    const change = m.samePid ? `${signed(m.delta)} · ${signed(m.perRound.toFixed(3))}/vòng` : 'không đủ mẫu cùng PID';
+    const change = !m.samePid ? 'không đủ mẫu cùng PID' : m.perRound == null
+      ? `${signed(m.delta)} · thiếu vòng tái tạo` : `${signed(m.delta)} · ${signed(m.perRound.toFixed(3))}/vòng`;
     rows.push(`| ↳ ${label}${key in memory ? ' (KiB)' : ''} | ${values} | ${change} |`);
   }
   return rows;
@@ -107,10 +111,10 @@ function hasContent(frame) {
 }
 
 async function webView(a, c, key, t, phase, pause) {
-  let control;
+  let control, nodes, treeError;
   try {
     for (let i = 0; i < 3; i++) {
-      const nodes = await a.dump();
+      nodes = await a.dump();
       control = nodes.some(n => n.visible && n.cls === 'WebView') &&
         find(nodes, /^(Thư viện( PDF)?|Tổng quan|Cài đặt)$/, 'Button');
       if (control) break;
@@ -118,16 +122,18 @@ async function webView(a, c, key, t, phase, pause) {
     }
   } catch (e) {
     if (!(e instanceof Missing) || !/Không đủ node của gói QA|WebView chưa có nội dung/.test(e.message)) throw e;
+    treeError = clean(e);
   }
   need(a.active(), 'Mất foreground khi kiểm WebView');
   const frame = a.png();
   const rendered = hasContent(frame);
-  t[phase] = { control: control?.label ?? null, rendered };
+  t[phase] = { control: control?.label ?? null, rendered, treeError };
   if (phase === 'reopened' || !control || !rendered) t[phase].image = c.shot(key + '-' + phase, frame);
-  if (!control || !rendered) {
-    t.blank = true;
-    throw new Missing('WebView thiếu nội dung · ' + phase);
-  }
+  t.blank = !rendered;
+  if (!control) t.missingControl = phase;
+  await a.observeWebView?.({ key, phase, frame, nodes, trial: t });
+  need(rendered, 'Ảnh WebView thiếu tương phản · ' + phase);
+  need(control, 'Thiếu nút điều hướng trong cây UI · ' + phase);
 }
 
 function afterMark(log, mark, pid, match) {
@@ -250,9 +256,12 @@ export async function runDka(a, c, repeat = 20, pause = delay) {
           trial.status = 'PASS';
         } catch (e) {
           const missingDestroy = mode === 'home' && trial.destroyed === false;
-          trial.reason = missingDestroy && e instanceof Missing ? unmet : clean(e);
+          const { FORTIFY, fatal, died, ANR } = trial.logcat ?? {};
+          const processFailure = trial.pidChanged || FORTIFY || fatal || died || ANR;
+          const noMeasurement = missingDestroy || !trial.pid || (trial.missingControl && !trial.blank);
+          trial.reason = missingDestroy && !processFailure && e instanceof Missing ? unmet : clean(e);
           trial.status = !(e instanceof Missing) ? 'HARNESS_ERROR'
-            : missingDestroy ? 'NOT_TESTED' : 'PRODUCT_BUG_REPRODUCED';
+            : noMeasurement && !processFailure ? 'NOT_TESTED' : 'PRODUCT_BUG_REPRODUCED';
           if (!(e instanceof Missing)) throw e;
         } finally {
           previousPid = trial.finalPid ?? trial.reopenedPid;
@@ -269,7 +278,8 @@ export async function runDka(a, c, repeat = 20, pause = delay) {
     const end = await checkpoint('sampleError');
     c.result.dka = dkaSummary(trials,repeat,start,middle,end);
     if (c.result.dka.failedRounds.length) return true;
-    need(!c.result.dka.notTestedRounds.length, unmet);
+    const incomplete = trials.find(t => t.status === 'NOT_TESTED');
+    need(!incomplete, incomplete?.reason);
     return false;
   });
 }

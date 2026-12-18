@@ -14,6 +14,7 @@ import { restoreSeed } from './android-seed.mjs';
 import { diagExit, symbols, redactLog } from './android-exit.mjs';
 import { dkaTrendRows, parseMeminfo, recreateForHeap, runDka, withDka } from './android-dka.mjs';
 import './heap-checks.mjs';
+import './ax-checks.mjs';
 import { builds, pdfiumHash, qaOverlay, readQaBuild } from './qa-exe.mjs';
 import { device, pkg, qaPkg, avdOptions, allowDevice, adbFailure, app, diagnostic, startActivity, waitForBoot, readApk, avdApp } from './android-host.mjs';
 import { dumpUi, captureTheme, runV9 } from './android.mjs';
@@ -369,7 +370,7 @@ test('AVD · đợi lại sau offline, chỉ sẵn sàng khi boot_completed là 
 
 test('PowerShell · DKA mặc định 20, HEAP 5, tôn trọng -Repeat và giữ mặc định V9',
   { skip: process.platform !== 'win32' }, () => {
-    for (const [options, expected] of [['HEAP','5'],['HEAP -Repeat 7','7'],['DKA','20'],['DKA -Repeat 1','1'],['DKA -Repeat 50','50'],['V9','1']]) {
+    for (const [options, expected] of [['AX','25'],['AXPRIME','25'],['HEAP','5'],['HEAP -Repeat 7','7'],['DKA','20'],['DKA -Repeat 1','1'],['DKA -Repeat 50','50'],['V9','1']]) {
       const result = command('powershell.exe', ['-NoProfile','-NonInteractive','-Command',
         'function node { $global:LASTEXITCODE = 0; $args | ConvertTo-Json -Compress }; ' +
         '& .\\run-qa.ps1 -Targets avd -Cases ' + options], { cwd: import.meta.dirname });
@@ -971,6 +972,7 @@ function fakeDka(plan = {}) {
     },
     back() {
       active = false;
+      emit('wm_on_destroy_called: [123,' + pkg + '.MainActivity,performDestroy,1]');
       emit('RustStdoutStderr: ExitRequested: đã chặn thoát tiến trình',item.noExit ? '99' : pid);
     },
     exit() {
@@ -996,6 +998,7 @@ function fakeDka(plan = {}) {
     },
     adb(args) { assert.equal(args[0],'logcat'); return log.join('\n'); },
     dump() {
+      if (!reopen && item.beforeEmpty) throw new Missing('Không đủ node của gói QA');
       if (reopen && item.empty) throw new Missing('WebView chưa có nội dung');
       return [{ visible:true, cls:'WebView' }, { visible:true, cls:'Button', label:'Thư viện' }];
     },
@@ -1091,8 +1094,10 @@ test('DKA · sai PID, mốc cũ, thiếu IPC, ảnh trắng, crash và Back thi�
 test('DKA · giữ log khi mở lại lỗi, chụp UI rỗng và khôi phục sau lỗi transport', async () => {
   const { result, run } = fakeDka({1:{crash:true,failOpen:true}, 2:{empty:true}});
   assert.equal(await run(2),true);
-  assert.deepEqual(result.dka.failedRounds,['home-1','home-2']);
-  assert.equal(result.dka.blank,1);
+  assert.deepEqual(result.dka.failedRounds,['home-1']);
+  assert.deepEqual(result.dka.notTestedRounds,['home-2']);
+  assert.equal(result.dka.blank,0);
+  assert.equal(result.dka.missingControl,1);
   assert.equal(result.dka.died,1);
   assert.match(result.logs['home-1-logcat'],/FORTIFY/);
   assert.deepEqual(result.images,['home-2-reopened','back-1-reopened','back-2-reopened']);
@@ -1100,6 +1105,26 @@ test('DKA · giữ log khi mở lại lỗi, chụp UI rỗng và khôi phục s
   await assert.rejects(broken.run(1),/adb offline/);
   assert.equal(broken.result.steps[0].status,'HARNESS_ERROR');
   assert.equal(broken.result.setting.restored,true);
+});
+
+test('DKA · thiếu cây khi ảnh có nội dung không được tính là trắng hay đủ vòng đo', async () => {
+  const { result, run } = fakeDka({1:{empty:true},2:{beforeEmpty:true},3:{beforeEmpty:true},4:{beforeEmpty:true}});
+  await assert.rejects(run(2), /Thiếu nút điều hướng/);
+  assert.deepEqual(result.dka.failedRounds, []);
+  assert.deepEqual(result.dka.notTestedRounds, ['home-1','home-2','back-1','back-2']);
+  assert.equal(result.dka.recreated,1);
+  assert.equal(result.dka.blank,0);
+  assert.equal(result.dka.missingControl,4);
+  assert.equal(result.steps[0].missingControl,'reopened');
+  assert.equal(result.steps[1].missingControl,'before');
+  assert.equal(result.steps[1].pid,undefined);
+  assert.match(result.steps[1].before.treeError,/Không đủ node/);
+  assert.equal(result.dka.activities.perRound,null);
+  assert.match(dkaTrendRows(result.dka).join('\n'),/1\/4 vòng.*\n.*thiếu vòng tái tạo/);
+  assert.equal(result.setting.restored,true);
+  const crash = fakeDka({1:{empty:true,crash:true}});
+  assert.equal(await crash.run(1),true);
+  assert.deepEqual(crash.result.dka.failedRounds,['home-1']);
 });
 
 function fakeV9(plan) {
