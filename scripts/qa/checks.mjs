@@ -1,14 +1,83 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
+import http from 'node:http';
+import { once } from 'node:events';
+import { PassThrough } from 'node:stream';
 import { matrix, old, newRun, clean, Missing, qa, command } from './common.mjs';
-import { device, pkg, allowDevice, adbFailure, app, waitForBoot } from './android-host.mjs';
+import { device, pkg, allowDevice, adbFailure, app, startActivity, waitForBoot } from './android-host.mjs';
+import { freePort, launchOptions, listTargets, waitForTauri } from './cdp.mjs';
 import { measure, parse, classifyTheme, overlap, logSummary } from './measure.mjs';
 import { marker, matches } from './windows.mjs';
 import { closed } from './retention.mjs';
 
 const read = file => fs.readFileSync(old + '/' + file);
 const offline = { skip: !fs.existsSync(old) };
+
+test('Windows · dùng cwd bản sao, chỉ đặt cờ CDP và hồ sơ cho tiến trình con', () => {
+  const parent = { Path: 'test', WebView2_Additional_Browser_Arguments: 'old', WEBVIEW2_USER_DATA_FOLDER: 'old' };
+  const opts = launchOptions('copy', 'copy/webview', 9333, parent);
+  assert.equal(opts.cwd, 'copy');
+  assert.equal(opts.stdio[2], 'pipe');
+  assert.deepEqual(opts.env, { Path: 'test', WEBVIEW2_USER_DATA_FOLDER: 'copy/webview',
+    WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: '--remote-debugging-port=9333' });
+  assert.equal(parent.WEBVIEW2_USER_DATA_FOLDER, 'old');
+  assert.equal(parent.WebView2_Additional_Browser_Arguments, 'old');
+});
+
+const fakeChild = () => ({ exitCode: null, signalCode: null, stderr: new PassThrough() });
+test('CDP · tránh cổng bận, chỉ nhận đúng trang Tauri từ /json/list trên loopback', async t => {
+  const calls = [];
+  const server = http.createServer((req, res) => {
+    calls.push(req.url);
+    if (calls.length === 1) return res.writeHead(403).end();
+    if (calls.length === 2) return res.end('invalid JSON');
+    const url = calls.length === 3 ? 'https://tauri.localhost.example/' : 'https://tauri.localhost/';
+    res.end(JSON.stringify([{ url }]));
+  });
+  server.listen(0, '127.0.0.1');
+  await once(server, 'listening');
+  t.after(() => server.close());
+  const { port } = server.address();
+  assert.notEqual(await freePort(port), port);
+  await assert.rejects(listTargets(port, 2000), /HTTP 403/);
+  await assert.rejects(listTargets(port, 2000), /Sai JSON CDP/);
+  await waitForTauri(fakeChild(), port, listTargets, async () => {});
+  assert.deepEqual(calls, Array(4).fill('/json/list'));
+});
+
+test('CDP · thoát sớm ghi mã và stderr đã lọc, hết hạn giữ lỗi cuối', async t => {
+  const child = fakeChild();
+  await assert.rejects(waitForTauri(child, 9333, async () => {
+    child.stderr.write('WebView failed D:\\Users\\qa\\test');
+    child.exitCode = 7;
+    return [];
+  }, async () => {}), e => e instanceof Missing && /exit 7 .*stderr: WebView failed <path>/.test(e.message));
+  t.mock.timers.enable({ apis: ['Date'], now: 1 });
+  const stuck = fakeChild();
+  await assert.rejects(waitForTauri(stuck, 9333, async () => {
+    stuck.stderr.write('authorization: private');
+    throw Object.assign(new Error(), { code: 'ECONNREFUSED' });
+  }, async () => t.mock.timers.tick(45000)), /45 s .*9333\/json\/list .*ECONNREFUSED .*stderr: <đã ẩn>/);
+});
+
+test('PowerShell 5.1 · lỗi kiểm tra listener và WMI đều dừng trước khi gắn CDP',
+  { skip: process.platform !== 'win32' }, () => {
+    for (const source of ['Get-NetTCPConnection', 'Get-CimInstance']) {
+      const output = command('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', `
+        $ErrorActionPreference = 'Stop'
+        function Get-Process { [pscustomobject]@{ Path='stub'; MainWindowHandle=[IntPtr]1 } }
+        function Get-NetTCPConnection {
+          if ('${source}' -eq 'Get-NetTCPConnection') { throw 'denied' }
+          [pscustomobject]@{ LocalAddress='127.0.0.1'; OwningProcess=42 }
+        }
+        function Get-CimInstance { throw 'denied' }
+        try { & .\\probe.ps1 -AppId 1 -Port 9333 -Exe stub -Profile fake }
+        catch { $_.Exception.Message }
+      `], { cwd: import.meta.dirname });
+      assert.match(output, new RegExp('^' + source + ' .*denied'));
+    }
+  });
 
 test('PowerShell 5.1 · chỉ mặc định 100% khi thiếu khóa hoặc giá trị', { skip: process.platform !== 'win32' }, () => {
   // Thay cmdlet trong tiến trình con, không đọc registry hoặc mở cửa sổ.
@@ -76,9 +145,31 @@ test('AVD · đợi lại sau offline, chỉ sẵn sàng khi boot_completed là 
   assert.deepEqual(calls, ['wait-for-device','wait-for-device','shell getprop sys.boot_completed','shell getprop sys.boot_completed']);
 });
 
-test('AVD · thiếu đúng gói QA là NOT_TESTED, không nhầm với w4qa', () => {
-  assert.throws(() => app(() => 'package:' + pkg + '.w4qa', pkg),
-    e => e instanceof Missing && e.message.includes('Thiếu gói QA ' + pkg));
+test('AVD · đúng gói, phiên bản và component audit, kiểm tra lại trước am start', () => {
+  const calls = [];
+  const adb = args => {
+    calls.push(args.join(' '));
+    return { pm: 'package:' + pkg + '.w4qa\r\npackage:' + pkg, dumpsys: 'versionName=0.3.0 versionCode=3000',
+      getprop: '35', am: 'Status: ok' }[args[1]];
+  };
+  const host = app(adb, pkg);
+  assert.equal(host.info.versionCode, 3000);
+  startActivity(host.shell, host.name);
+  assert.deepEqual(calls.slice(-2), ['shell pm list packages | grep anesthesiastudyhub',
+    'shell am start -W -n app.anesthesiastudyhub.rs/.MainActivity']);
+});
+
+test('AVD · thiếu gói dừng trước am, chỉ báo gói liên quan, không nuốt lỗi adb', () => {
+  const wrong = 'package:unrelated\r\npackage:' + pkg + '.w4qa\r\nother output';
+  assert.throws(() => app(() => wrong, pkg), e => e instanceof Missing &&
+    e.message.includes('Thiếu gói QA ' + pkg) && e.message.endsWith('package:' + pkg + '.w4qa') &&
+    !/unrelated|other output/.test(e.message));
+  const fail = stderr => (...args) => {
+    assert.equal(args[0], 'pm');
+    throw adbFailure(['shell', ...args], 'emulator-9999', { status: 1, stderr });
+  };
+  assert.throws(() => startActivity(fail(''), pkg), e => e instanceof Missing && e.message.endsWith('<trống>'));
+  assert.throws(() => startActivity(fail('offline'), pkg), e => !(e instanceof Missing) && /offline/.test(e.message));
 });
 
 test('không gọi adb khi chưa xác nhận, chặn production và đích trống', () => {

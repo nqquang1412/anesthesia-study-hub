@@ -1,0 +1,83 @@
+import { once } from 'node:events';
+import http from 'node:http';
+import net from 'node:net';
+import { clean, delay, Missing } from './common.mjs';
+
+export async function freePort(preferred = 9333) {
+  const server = net.createServer();
+  server.listen(preferred, '127.0.0.1');
+  try { await once(server, 'listening'); }
+  catch (e) {
+    if (preferred && ['EADDRINUSE','EACCES'].includes(e.code)) return freePort(0);
+    throw e;
+  }
+  const { port } = server.address();
+  server.close();
+  await once(server, 'close');
+  return port;
+}
+
+export function launchOptions(work, profile, port, parent = process.env) {
+  // Trên Windows tên biến không phân biệt hoa thường. Chỉ thay môi trường con.
+  const env = { ...parent };
+  for (const key of Object.keys(env)) {
+    if (/^WEBVIEW2_(ADDITIONAL_BROWSER_ARGUMENTS|USER_DATA_FOLDER)$/i.test(key)) delete env[key];
+  }
+  env.WEBVIEW2_USER_DATA_FOLDER = profile;
+  env.WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS = '--remote-debugging-port=' + port;
+  return { cwd: work, stdio: ['ignore','ignore','pipe'], env };
+}
+
+export const tauriPage = url => /^https:\/\/tauri\.localhost(?:\/|$)/.test(url);
+
+// GET trực tiếp tới loopback, không theo chuyển hướng hoặc gửi header của fetch.
+export function listTargets(port, timeout) {
+  return new Promise((resolve, reject) => {
+    const req = http.get({ host: '127.0.0.1', port, path: '/json/list', agent: false,
+      signal: AbortSignal.timeout(timeout) }, res => {
+      res.on('error', reject);
+      if (res.statusCode !== 200) {
+        res.destroy();
+        return reject(new Error('HTTP ' + res.statusCode));
+      }
+      let body = '';
+      res.setEncoding('utf8');
+      res.on('data', chunk => {
+        body += chunk;
+        if (body.length > 1048576) res.destroy(new Error('Phản hồi CDP quá lớn'));
+      });
+      res.on('end', () => {
+        try {
+          const targets = JSON.parse(body);
+          if (Array.isArray(targets)) return resolve(targets);
+        } catch { /* Không đưa nội dung trả về vào log. */ }
+        reject(new Error('Sai JSON CDP'));
+      });
+    });
+    req.on('error', reject);
+  });
+}
+
+export async function waitForTauri(child, port, read = listTargets, pause = delay) {
+  const deadline = Date.now() + 45000;
+  let stderr = '', last = 'chưa có phản hồi';
+  child.stderr.setEncoding('utf8').on('data', chunk => {
+    stderr = (stderr + chunk).slice(0, 2048);
+  });
+  const failure = reason => {
+    const detail = /token|secret|authorization|bearer|password/i.test(stderr)
+      ? '<đã ẩn>' : clean(stderr).slice(0, 250) || '<trống>';
+    return new Missing(`${reason} · 127.0.0.1:${port}/json/list · ${last} · stderr: ${detail}`);
+  };
+  for (;;) {
+    if (child.exitCode !== null || child.signalCode) throw failure('EXE QA exit ' + (child.signalCode || child.exitCode));
+    const remaining = deadline - Date.now();
+    if (remaining <= 0) throw failure('Không có WebView2 Tauri sau 45 s');
+    try {
+      const targets = await read(port, Math.min(2000, remaining));
+      if (targets.some(t => tauriPage(t?.url))) return;
+      last = `HTTP 200 · ${targets.length} target, chưa có Tauri`;
+    } catch (e) { last = e.code || clean(e); }
+    await pause(400);
+  }
+}

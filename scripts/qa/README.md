@@ -30,6 +30,10 @@ npm test --prefix scripts/qa
 
 ## Đọc kết quả
 
+Nếu Windows dừng lúc khởi chạy, xem bước cuối và `reason` trong JSON. Harness ưu tiên cổng 9333, chọn cổng loopback khác nếu bận và chờ tối đa 45 giây để `/json/list` có trang `https://tauri.localhost/`. Lỗi ở bước này ghi cổng, phản hồi HTTP hoặc lỗi kết nối gần nhất, stderr đã lọc và mã thoát nếu EXE dừng sớm. Sau đó harness mới kiểm tra cửa sổ, PID và hồ sơ WebView2.
+
+AVD dùng dữ liệu đã cài khi cold boot như audit. Trước mỗi lần mở `app.anesthesiastudyhub.rs/.MainActivity`, harness kiểm tra danh sách gói chứa `anesthesiastudyhub`. Nếu thiếu đúng gói, `reason` ghi danh sách đã lọc hoặc `<trống>`. Không chuyển sang gói `.w4qa` trên AVD.
+
 Mở `summary.md` để so với `ui-audit-2026-12-17/08_SCREENSHOTS`, `run.json` để xem metadata và `<ca>-<đích>.json` để kiểm từng bước. Ảnh nằm trong thư mục cùng tên ca. Đường dẫn Android trong ma trận tương đối với `08_SCREENSHOTS` của audit. Ô không có ảnh tương ứng ghi `NOT_TESTED`.
 
 | Ca | Cách kiểm |

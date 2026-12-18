@@ -1,4 +1,5 @@
 import { delay, need, Missing, clean } from './common.mjs';
+import { startActivity } from './android-host.mjs';
 import { find, bounds, measure, parse, classifyTheme, logSummary } from './measure.mjs';
 import { retention } from './retention.mjs';
 
@@ -18,8 +19,7 @@ export function screen(host) {
     await delay(ms);
   };
   const start = async () => {
-    need(shell('am','start','-W','-a','android.intent.action.MAIN','-c','android.intent.category.LAUNCHER',
-      '-p', name).includes('Status: ok'), 'Không mở được app QA');
+    startActivity(shell, name);
     await delay(1700);
     need(active(), 'Sai activity QA');
   };

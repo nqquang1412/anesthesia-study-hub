@@ -4,8 +4,8 @@ import { randomUUID } from 'node:crypto';
 import { spawn } from 'node:child_process';
 import { once } from 'node:events';
 import { DatabaseSync } from 'node:sqlite';
-import net from 'node:net';
 import { chromium } from 'playwright-core';
+import { freePort, launchOptions, tauriPage, waitForTauri } from './cdp.mjs';
 import { delay, Missing, need, ps, qa, seed, seedHash, sha256, plain, themes, clean } from './common.mjs';
 
 export const exeHash = '3cf264971d1fec886411ccd2f73bf3d36c5c13aa06aae3d9df79bef21ea85e33';
@@ -59,16 +59,6 @@ export function probe(...args) {
   catch (e) { throw new Error(`Đo môi trường Windows · ${clean(e)}`, { cause: e }); }
 }
 
-async function freePort() {
-  const s = net.createServer();
-  s.listen(0, '127.0.0.1');
-  await once(s, 'listening');
-  const { port } = s.address();
-  s.close();
-  await once(s, 'close');
-  return port;
-}
-
 export async function windows(c, run, blocked) {
   const { result: r } = c;
   Object.assign(r.env, probe(), { input: 'Win32 thật · chưa khởi chạy WebView' });
@@ -80,26 +70,18 @@ export async function windows(c, run, blocked) {
   const exe = path.join(work, 'ash-app.exe');
   const profile = path.join(work, 'webview');
   const port = await freePort();
-  const child = spawn(exe, [], { cwd: work, stdio: 'ignore', windowsHide: true, env: {
-    ...process.env, WEBVIEW2_USER_DATA_FOLDER: profile,
-    WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: `--remote-debugging-port=${port} --remote-debugging-address=127.0.0.1`,
-  } });
+  c.step('Đã kiểm tra bản sao EXE, PDFium, marker và seed', { port });
+  const child = spawn(exe, [], launchOptions(work, profile, port));
   await once(child, 'spawn');
   let browser;
   try {
     const url = `http://127.0.0.1:${port}`;
-    let ready = false;
-    for (let i = 0; i < 60 && !ready; i++) {
-      await delay(500);
-      need(child.exitCode === null, `EXE QA exit ${child.exitCode}`);
-      ready = await fetch(url + '/json/version', { signal: AbortSignal.timeout(700), redirect: 'error' })
-        .then(res => res.ok, () => false);
-    }
-    need(ready, 'Không có WebView2 CDP trên loopback sau 30 s');
+    await waitForTauri(child, port);
+    c.step('CDP /json/list có WebView Tauri', { port });
     Object.assign(r.env, probe('-AppId', child.pid, '-Port', port, '-Exe', exe, '-Profile', profile));
     marker(work, work);
     browser = await chromium.connectOverCDP(url, { timeout: 10000 });
-    const pages = browser.contexts().flatMap(ctx => ctx.pages()).filter(p => /^https:\/\/tauri\.localhost\//.test(p.url()));
+    const pages = browser.contexts().flatMap(ctx => ctx.pages()).filter(p => tauriPage(p.url()));
     need(pages.length === 1, 'Không xác định được đúng WebView Tauri');
     const page = pages[0];
     page.setDefaultTimeout(6500);

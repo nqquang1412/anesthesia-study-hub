@@ -29,7 +29,7 @@ export function adbFailure(args, target, { error, status, stderr, stdout }) {
   const action = args.slice(0, count).join(' ');
   const code = error?.code || `exit ${status}`;
   const reason = `adb.exe ${action} ${code} · stderr: ${diagnostic(stderr, target)} · stdout: ${diagnostic(stdout, target)}`;
-  return Object.assign(new Error(reason), { adbCode: error?.code, status });
+  return Object.assign(new Error(reason), { adbCode: error?.code, status, empty: !stderr?.length && !stdout?.length });
 }
 
 function adbCommand(target, args, binary = false, timeout = 60000) {
@@ -42,10 +42,31 @@ function adbCommand(target, args, binary = false, timeout = 60000) {
 
 const transport = target => adbCommand.bind(null, target);
 
+function checkPackage(shell, name) {
+  let output = '';
+  try {
+    output = shell('pm','list','packages','|','grep','anesthesiastudyhub');
+  } catch (e) {
+    // grep trả 1 khi không có dòng khớp. Giữ nguyên lỗi transport/pm có chẩn đoán.
+    if (e.status !== 1 || e.adbCode || !e.empty) throw e;
+  }
+  const packages = output.split(/\r?\n/).map(s => s.trim())
+    .filter(s => /^package:[\w.]*anesthesiastudyhub[\w.]*$/.test(s));
+  need(packages.includes('package:' + name),
+    `Thiếu gói QA ${name} v0.3.0/3000 · pm list packages (anesthesiastudyhub) · ${packages.join(', ') || '<trống>'}`);
+}
+
+export function startActivity(shell, name) {
+  checkPackage(shell, name);
+  // AVD audit dùng component tường minh. Giữ intent của bản w4qa trên máy thật.
+  const args = name === pkg ? ['-n', pkg + '/.MainActivity']
+    : ['-a','android.intent.action.MAIN','-c','android.intent.category.LAUNCHER','-p',name];
+  need(shell('am','start','-W',...args).includes('Status: ok'), 'Không mở được app QA');
+}
+
 export function app(adb, name) {
   const shell = (...args) => adb(['shell', ...args]);
-  const packages = shell('pm', 'list', 'packages', name).split(/\r?\n/).map(s => s.trim());
-  need(packages.includes('package:' + name), `Thiếu gói QA ${name} v0.3.0/3000 đã cài sẵn`);
+  checkPackage(shell, name);
   const build = shell('dumpsys', 'package', name);
   const version = build.match(/versionName=(\S+)/)?.[1];
   const code = build.match(/versionCode=(\d+)/)?.[1];
