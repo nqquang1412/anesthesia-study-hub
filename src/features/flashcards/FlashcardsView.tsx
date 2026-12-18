@@ -39,6 +39,7 @@ export interface FlashcardsViewProps {
   onOpenStation?: (id:string) => void;
   onReviewFocus?: (active:boolean) => void;
   initialCardId?: string | null;
+  initialCardSeq?: number;
   onJumpToQuestion?: (questionId: number) => void;
   onJumpToLibrary?: (bookId: string, pageIndex: number, highlightId?: string | null) => void;
 }
@@ -117,11 +118,13 @@ export function FlashcardsView({
   onOpenStation,
   onReviewFocus,
   initialCardId = null,
+  initialCardSeq = 0,
   onJumpToQuestion,
   onJumpToLibrary,
 }: FlashcardsViewProps) {
   const unmountedRef = useRef<boolean>(false);
   const loadSeqRef = useRef<number>(0);
+  const consumedCard = useRef(initialCardId ? { id: initialCardId, seq: initialCardSeq } : null);
   const submittingRef = useRef(false);
   const reviewIdemSeqRef = useRef<number>(0);
   const windowComposingRef = useRef<boolean>(false);
@@ -134,7 +137,10 @@ export function FlashcardsView({
     initialCardId ? 'browse' : 'review',
   );
   const [decks, setDecks] = useState<FlashcardDeckRecord[]>([]);
-  const [selectedDeckId, setSelectedDeckId] = useState<string | null>(null);
+  const [browseRequest, setBrowseRequest] = useState<{ deckId: string | null; targetCardId: string | null }>({
+    deckId: null, targetCardId: initialCardId,
+  });
+  const selectedDeckId = browseRequest.deckId;
   const [cards, setCards] = useState<FlashcardRecord[]>([]);
   const [dueQueue, setDueQueue] = useState<FlashcardReviewItem[]>([]);
   const [queueCounts, setQueueCounts] = useState<SrsQueueCounts | null>(null);
@@ -161,7 +167,7 @@ export function FlashcardsView({
   const [isEditorOpen, setIsEditorOpen] = useState<boolean>(false);
   const [editingCard, setEditingCard] = useState<FlashcardRecord | null>(null);
 
-  const [deckFormMode, setDeckFormMode] = useState<'create' | 'edit' | null>(null);
+  const [deckForm, setDeckForm] = useState<'create' | FlashcardDeckRecord | null>(null);
   const [deckNameInput, setDeckNameInput] = useState<string>('');
   const [deckDescInput, setDeckDescInput] = useState<string>('');
   const [deckColorInput, setDeckColorInput] = useState<string>('teal');
@@ -188,10 +194,10 @@ export function FlashcardsView({
     [decks, selectedDeckId],
   );
 
-  const originalDeck = deckFormMode === 'edit' ? selectedDeck : null;
-  useDraftBack(!!deckFormMode, deckNameInput !== (originalDeck?.name ?? '') ||
+  const originalDeck = deckForm === 'create' ? null : deckForm;
+  useDraftBack(!!deckForm, deckNameInput !== (originalDeck?.name ?? '') ||
     deckDescInput !== (originalDeck?.description ?? '') || deckColorInput !== (originalDeck?.colorToken ?? 'teal'),
-    () => setDeckFormMode(null), isSavingDeck);
+    () => setDeckForm(null), isSavingDeck);
   const restoreDelete = useRef<string | null>(null);
   const focusDelete = (id: string) => (node: HTMLButtonElement | null) => {
     if (node && restoreDelete.current === id) {
@@ -199,13 +205,21 @@ export function FlashcardsView({
       node.focus({ preventScroll: true });
     }
   };
-  useBackLayer(!!confirmDeleteDeckId, () => {
+  const totalCardsCount = queueCounts?.flashcardTotalCount ?? cards.length;
+  const deckControlsVisible = !mobileReview && (totalCardsCount > 0 || decks.length > 1 || !!deckForm);
+  const deleteDeckVisible = deckControlsVisible && !!selectedDeck && !selectedDeck.isDefault &&
+    confirmDeleteDeckId === selectedDeck.id;
+  useBackLayer(deleteDeckVisible, () => {
     restoreDelete.current = 'deck';
     setConfirmDeleteDeckId(null);
     return 'handled';
   });
 
-  const isModalOpen = isEditorOpen || deckFormMode !== null;
+  useEffect(() => {
+    if (confirmDeleteDeckId && !deleteDeckVisible) setConfirmDeleteDeckId(null);
+  }, [confirmDeleteDeckId, deleteDeckVisible]);
+
+  const isModalOpen = isEditorOpen || deckForm !== null;
 
   const focusStopwatch = useFocusStopwatch({
     isActive:
@@ -249,16 +263,20 @@ export function FlashcardsView({
   }, []);
 
   useEffect(() => {
-    if (initialCardId) {
+    // Activity chạy lại effect khi trở về từ Cài đặt. Chỉ lệnh mới được đặt lại bộ lọc.
+    if (!initialCardId) {
+      consumedCard.current = null;
+    } else if (consumedCard.current?.id !== initialCardId || consumedCard.current.seq !== initialCardSeq) {
+      consumedCard.current = { id: initialCardId, seq: initialCardSeq };
       setFocusedCardId(initialCardId);
       setSearchQuery('');
       setStatusFilter('all');
-      setSelectedDeckId(null);
+      setBrowseRequest({ deckId: null, targetCardId: initialCardId });
       setBrowseLimit(BROWSE_PAGE_SIZE);
       setHasMoreCards(false);
       setMode('browse');
     }
-  }, [initialCardId]);
+  }, [initialCardId, initialCardSeq]);
 
   const loadWorkspaceData = useCallback(
     async (
@@ -345,9 +363,8 @@ export function FlashcardsView({
   );
 
   useEffect(() => {
-    const targetCardId = selectedDeckId === null ? initialCardId : null;
-    void loadWorkspaceData(selectedDeckId, BROWSE_PAGE_SIZE, targetCardId);
-  }, [selectedDeckId, initialCardId, loadWorkspaceData]);
+    void loadWorkspaceData(browseRequest.deckId, BROWSE_PAGE_SIZE, browseRequest.targetCardId);
+  }, [browseRequest, loadWorkspaceData]);
 
   useEffect(() => {
     if (mode !== 'browse' || !focusedCardId || typeof document === 'undefined') {
@@ -458,7 +475,7 @@ export function FlashcardsView({
 
   const handleOpenCreateDeck = () => {
     setConfirmDeleteDeckId(null);
-    setDeckFormMode('create');
+    setDeckForm('create');
     setDeckNameInput('');
     setDeckDescInput('');
     setDeckColorInput('teal');
@@ -470,7 +487,7 @@ export function FlashcardsView({
       return;
     }
     setConfirmDeleteDeckId(null);
-    setDeckFormMode('edit');
+    setDeckForm(selectedDeck);
     setDeckNameInput(selectedDeck.name);
     setDeckDescInput(selectedDeck.description ?? '');
     setDeckColorInput(selectedDeck.colorToken ?? 'teal');
@@ -490,7 +507,7 @@ export function FlashcardsView({
     setErrorMessage(null);
     try {
       const trimmedDesc = deckDescInput.trim() || null;
-      if (deckFormMode === 'create') {
+      if (deckForm === 'create') {
         const created = await ashApi.flashcardCreateDeck(
           trimmedName,
           trimmedDesc,
@@ -500,20 +517,20 @@ export function FlashcardsView({
           return;
         }
         setDecks((prev) => [...prev, created]);
-        setDeckFormMode(null);
-      } else if (deckFormMode === 'edit' && selectedDeck) {
+        setDeckForm(null);
+      } else if (originalDeck) {
         const updated = await ashApi.flashcardUpdateDeck(
-          selectedDeck.id,
+          originalDeck.id,
           trimmedName,
           trimmedDesc,
           deckColorInput,
-          selectedDeck.sortOrder,
+          originalDeck.sortOrder,
         );
         if (unmountedRef.current) {
           return;
         }
         setDecks((prev) => prev.map((d) => (d.id === updated.id ? updated : d)));
-        setDeckFormMode(null);
+        setDeckForm(null);
       }
     } catch (err) {
       if (!unmountedRef.current) {
@@ -540,8 +557,8 @@ export function FlashcardsView({
       setConfirmDeleteDeckId(null);
       setBrowseLimit(BROWSE_PAGE_SIZE);
       setHasMoreCards(false);
-      setSelectedDeckId(null);
-      setDeckFormMode(null);
+      setBrowseRequest({ deckId: null, targetCardId: null });
+      setDeckForm(null);
     } catch (err) {
       if (!unmountedRef.current) {
         setErrorMessage(err instanceof Error ? err.message : String(err));
@@ -645,7 +662,6 @@ export function FlashcardsView({
     if (confirmDeleteCardId && !deleteVisible) setConfirmDeleteCardId(null);
   }, [confirmDeleteCardId, deleteVisible]);
 
-  const totalCardsCount = queueCounts?.flashcardTotalCount ?? cards.length;
   const deckTotal = Math.max(
     selectedDeck
       ? selectedDeck.cardCount
@@ -670,7 +686,7 @@ export function FlashcardsView({
     setConfirmDeleteCardId(null);
     setBrowseLimit(BROWSE_PAGE_SIZE);
     setHasMoreCards(false);
-    setSelectedDeckId(nextDeckId);
+    setBrowseRequest({ deckId: nextDeckId, targetCardId: null });
   };
 
   const manageCard = mobileReview && activeReviewItem && (
@@ -754,7 +770,7 @@ export function FlashcardsView({
         </div>
 
         <div
-          className={`flex flex-wrap items-center justify-between gap-2 border-t pt-3 ${totalCardsCount === 0 && decks.length <= 1 && !deckFormMode ? 'hidden' : ''}`}
+          className={`flex flex-wrap items-center justify-between gap-2 border-t pt-3 ${deckControlsVisible ? '' : 'hidden'}`}
           style={{ borderColor: 'var(--border)' }}
         >
           <div className="flashcards-decks ash-filter-chips" role="group" aria-label="Chọn bộ thẻ">
@@ -811,7 +827,7 @@ export function FlashcardsView({
             )}
 
             {selectedDeck && !selectedDeck.isDefault && (
-              confirmDeleteDeckId === selectedDeck.id ? (
+              deleteDeckVisible ? (
                 <div className="flex items-center gap-1.5">
                   <button
                     type="button"
@@ -851,7 +867,7 @@ export function FlashcardsView({
           </div>
         </div>
 
-        {deckFormMode !== null && (
+        {deckForm !== null && (
           <div
             className="flex flex-wrap items-end gap-3 rounded-lg border p-3"
             style={{
@@ -914,7 +930,7 @@ export function FlashcardsView({
             <div className="flex items-center gap-2">
               <button
                 type="button"
-                onClick={() => setDeckFormMode(null)}
+                onClick={() => setDeckForm(null)}
                 className="ghost-btn min-h-12 md:h-8 md:min-h-8"
               >
                 <span>Hủy</span>
@@ -925,7 +941,7 @@ export function FlashcardsView({
                 onClick={() => void handleSaveDeck()}
                 className="secondary-btn min-h-12 px-3 text-xs disabled:opacity-50 md:h-8 md:min-h-8"
               >
-                <span>{deckFormMode === 'create' ? 'Tạo bộ thẻ' : 'Lưu bộ thẻ'}</span>
+                <span>{deckForm === 'create' ? 'Tạo bộ thẻ' : 'Lưu bộ thẻ'}</span>
               </button>
             </div>
           </div>

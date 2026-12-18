@@ -1,4 +1,4 @@
-import { act, StrictMode, useState } from 'react';
+import { act, Activity, StrictMode, useState } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { handleBack, registerBackLayer, useBackLayer, useBackNavigation } from './backStack';
@@ -61,6 +61,32 @@ it('giữ thứ tự khi render lại, dùng callback mới và gỡ đúng khi 
   expect(called).toHaveBeenLastCalledWith('nền', 4);
 });
 
+it('Activity đăng ký lại con trước cha nhưng chỉ mở lại thật sự mới đổi thứ tự Back', () => {
+  const called = vi.fn();
+  function Child({ active }: { active: boolean }) {
+    useBackLayer(active, () => { called('con'); return 'handled'; });
+    return null;
+  }
+  function Parent({ parent, child }: { parent: boolean; child: boolean }) {
+    useBackLayer(parent, () => { called('cha'); return 'handled'; });
+    return <Child active={child} />;
+  }
+  const render = (parent: boolean, child: boolean, hidden = false) => act(() => root.render(
+    <Activity mode={hidden ? 'hidden' : 'visible'}><Parent parent={parent} child={child} /></Activity>,
+  ));
+  render(true, false);
+  render(true, true);
+  render(true, true, true);
+  expect(handleBack()).toBe(false);
+  render(true, true);
+  expect(handleBack()).toBe(true);
+  expect(called).toHaveBeenCalledExactlyOnceWith('con');
+  render(false, true);
+  render(true, true);
+  expect(handleBack()).toBe(true);
+  expect(called).toHaveBeenLastCalledWith('cha');
+});
+
 function Demo() {
   const [open, setOpen] = useState(false);
   const [draft, setDraft] = useState(false);
@@ -75,6 +101,21 @@ function Demo() {
     </dialog>
   </>;
 }
+
+it('Activity hiện lại dialog vẫn ưu tiên lớp nháp đã mở bên trong', async () => {
+  const render = (hidden: boolean) => act(async () => {
+    root.render(<Activity mode={hidden ? 'hidden' : 'visible'}><Demo /></Activity>);
+  });
+  await render(false);
+  await act(async () => host.querySelector('button')!.click());
+  await act(async () => host.querySelector<HTMLButtonElement>('dialog button')!.click());
+  await render(true);
+  await render(false);
+  await act(async () => { expect(handleBack()).toBe(true); });
+  expect(host.querySelector('dialog')!.open).toBe(true);
+  expect(document.querySelector('.ash-confirm[open]')).toBeTruthy();
+  await act(async () => { expect(handleBack()).toBe(true); });
+});
 
 it('bridge boolean đồng bộ, dialog gốc → nháp → xác nhận → ở lại hoặc bỏ, trả focus từng lớp', async () => {
   act(() => root.render(<Demo />));

@@ -28,6 +28,10 @@ vi.mock('../lib/tauriApi', () => ({
     qbankImportGmhsZip: vi.fn(),
     qbankPickGmhsZipWindows: vi.fn(),
     srsGetQueueCounts: vi.fn(),
+    flashcardListDecks: vi.fn(),
+    flashcardListCards: vi.fn(),
+    flashcardGetDueQueue: vi.fn(),
+    flashcardUpdateDeck: vi.fn(),
     qbankPickAndImportGmhsZipAndroid: vi.fn(),
     backupCreateArchive: vi.fn(),
     dashboardGetSnapshot: vi.fn(),
@@ -56,6 +60,7 @@ import { makeAppSmokeSnapshot } from './appSmokeFixture';
 import { create } from '../features/resources/model';
 import { ashApi, type SyncDeviceStatusDto } from '../lib/tauriApi';
 import { SettingsView } from '../features/settings/SettingsView';
+import { FlashcardsView } from '../features/flashcards/FlashcardsView';
 import { type WorkbenchLaunchPreset, type WorkbenchReturnContext } from '../features/workbench/WorkbenchView';
 import { App } from '../App';
 import { AppShell } from './AppShell';
@@ -143,7 +148,7 @@ vi.mock('../features/library/LibraryView', () => ({
 }));
 
 vi.mock('../features/flashcards/FlashcardsView', () => ({
-  FlashcardsView: (props: {
+  FlashcardsView: vi.fn((props: {
     initialCardId?: string | null;
     onJumpToQuestion?: (questionId: number) => void;
     onJumpToLibrary?: (bookId: string, pageIndex: number, highlightId?: string | null) => void;
@@ -156,7 +161,7 @@ vi.mock('../features/flashcards/FlashcardsView', () => ({
         mock-jump-library
       </button>
     </div>
-  ),
+  )),
 }));
 
 const mockedApi = vi.mocked(ashApi);
@@ -1406,6 +1411,80 @@ describe('SettingsView', () => {
 });
 
 describe('App integration smoke', () => {
+  describe('Bộ thẻ mở từ Palette qua Cài đặt', () => {
+    const deck = {
+      id: 'deck-a', name: 'Bộ A', description: null, colorToken: 'teal', sortOrder: 3,
+      isDefault: false, cardCount: 1, createdMs: 1, updatedMs: 1,
+    };
+    const back = () => act(async () => { expect(window.__ashHandleBack!()).toBe(true); });
+    const settings = '.mobile-topbar [aria-label="Cài đặt"]';
+    const selectDeck = '.flashcards-decks button:nth-child(2)';
+    const enter = (input: HTMLInputElement, value: string) => act(async () => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(input, value);
+      input.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    async function openCard() {
+      await clickButton('.mobile-topbar [aria-label="Tìm nhanh"]');
+      await enter(container!.querySelector<HTMLInputElement>('#cmdSearchInput')!, 'khi quan');
+      await act(async () => vi.advanceTimersByTimeAsync(150));
+      const option = Array.from(container!.querySelectorAll<HTMLButtonElement>('button[role="option"]'))
+        .find(button => button.textContent?.includes('Thẻ Propofol'))!;
+      await act(async () => option.click());
+      expect(container!.querySelector('[data-focused-card="true"]')?.textContent).toContain('Thẻ Propofol');
+    }
+    beforeEach(async () => {
+      const actual = await vi.importActual<typeof import('../features/flashcards/FlashcardsView')>(
+        '../features/flashcards/FlashcardsView',
+      );
+      vi.mocked(FlashcardsView).mockImplementation(actual.FlashcardsView);
+      vi.useFakeTimers();
+      vi.spyOn(navigator, 'userAgent', 'get').mockReturnValue('Android 15');
+      vi.stubGlobal('innerWidth', 390);
+      mockedApi.flashcardListDecks.mockResolvedValue([deck]);
+      mockedApi.flashcardListCards.mockResolvedValue([{
+        id: 'fc-99', deckId: deck.id, deckName: deck.name, cardType: 'basic',
+        front: 'Thẻ Propofol', back: 'Mặt sau', clozeTemplate: null, extraNote: null, imageRefs: [],
+        sourceKind: 'manual', sourceRef: null, sourceQuestionId: null, sourceHighlightId: null,
+        bookId: null, bookTitle: null, pageIndex: null, isSuspended: false, dueEpochMs: null,
+        createdMs: 1, updatedMs: 1,
+      }]);
+      mockedApi.flashcardGetDueQueue.mockResolvedValue([]);
+      await act(async () => root!.render(<App />));
+      await openCard();
+      await clickButton(selectDeck);
+    });
+    afterEach(() => { vi.mocked(FlashcardsView).mockReset(); });
+
+    it('giữ bộ đang sửa và lưu đúng ID sau Back từ Cài đặt', async () => {
+      mockedApi.flashcardUpdateDeck.mockResolvedValue({ ...deck, name: 'Bộ A mới' });
+      await clickButton('[aria-label="Sửa bộ thẻ đang chọn"]');
+      const name = () => container!.querySelector<HTMLInputElement>('[aria-label="Tên bộ thẻ"]');
+      await enter(name()!, 'Bộ A mới');
+      await clickButton(settings);
+      expect(container!.querySelector('#settings-tab-general')).toBeTruthy();
+      await back();
+      expect(name()?.value).toBe('Bộ A mới');
+      expect(container!.querySelector(selectDeck)?.getAttribute('aria-pressed')).toBe('true');
+      const save = Array.from(container!.querySelectorAll('button')).find(b => b.textContent === 'Lưu bộ thẻ')!;
+      await act(async () => save.click());
+      expect(mockedApi.flashcardUpdateDeck).toHaveBeenCalledExactlyOnceWith('deck-a', 'Bộ A mới', null, 'teal', 3);
+      expect(name()).toBeNull();
+    });
+
+    it('giữ xác nhận xóa qua Cài đặt, mở lại cùng thẻ từ Palette gỡ lớp Back đã ẩn', async () => {
+      const confirm = () => container!.querySelector('[aria-label="Xác nhận xóa bộ thẻ"]');
+      await clickButton('[aria-label="Xóa bộ thẻ đang chọn"]');
+      await clickButton(settings);
+      await back();
+      expect(confirm()).toBeTruthy();
+      await openCard();
+      expect(container!.querySelector(selectDeck)?.getAttribute('aria-pressed')).toBe('false');
+      expect(confirm()).toBeNull();
+      await back();
+      expect(container!.querySelector('[data-testid="dashboard-view"]')).toBeTruthy();
+    });
+  });
+
   describe('Cài đặt từ topbar khi mở trạm OSCE từ Tổng quan', () => {
     const back = () => act(async () => { expect(window.__ashHandleBack!()).toBe(true); });
     const settings = '.mobile-topbar [aria-label="Cài đặt"]';
@@ -1439,6 +1518,24 @@ describe('App integration smoke', () => {
       await act(async () => root!.render(<App />));
     });
     afterEach(() => { vi.mocked(invoke).mockResolvedValue(undefined); });
+
+    it('Tạo trạm → Xem thử → Cài đặt → Back → Back đóng Xem thử trước trình sửa', async () => {
+      await openStation();
+      await back();
+      await clickButton('.rs-create-btn');
+      const preview = container!.querySelector<HTMLButtonElement>('.rs-editor button[aria-pressed]')!;
+      expect(preview.textContent).toContain('Xem thử');
+      await act(async () => preview.click());
+      await clickButton(settings);
+      expect(container!.querySelector('#settings-tab-general')).toBeTruthy();
+      await back();
+      expect(container!.querySelector('#settings-tab-general')).toBeNull();
+      expect(preview.getAttribute('aria-pressed')).toBe('true');
+      await back();
+      expect(document.querySelector('.ash-confirm')).toBeNull();
+      expect(preview.getAttribute('aria-pressed')).toBe('false');
+      expect(container!.querySelector('.rs-editor fieldset')).toBeTruthy();
+    });
 
     it('Back về danh mục rồi mở và đóng Cài đặt không đọc lại trạm A', async () => {
       await openStation();

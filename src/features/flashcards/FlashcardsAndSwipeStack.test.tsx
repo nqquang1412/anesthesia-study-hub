@@ -334,6 +334,26 @@ afterEach(async () => {
 });
 
 describe('FlashcardsView, FlashcardEditorModal, and SwipeableClozeStack', () => {
+  it('vào ôn tập di động gỡ xác nhận xóa bộ, quay lại kho không hiện lại xác nhận', async () => {
+    setViewportDesktop(false);
+    await act(async () => root!.render(<FlashcardsView initialCardId="fc-basic-2" />));
+    const click = (selector: string) => act(async () => container!.querySelector<HTMLButtonElement>(selector)!.click());
+    const confirm = () => container!.querySelector('[aria-label="Xác nhận xóa bộ thẻ"]');
+    await click('.flashcards-decks button:last-child');
+    await click('[aria-label="Xóa bộ thẻ đang chọn"]');
+    expect(confirm()).toBeTruthy();
+    await click('.flashcards-modes [role="group"] button:first-child');
+    expect(container!.querySelector('.mobile-review')).toBeTruthy();
+    expect(confirm()).toBeNull();
+    await act(async () => {
+      expect(window.dispatchEvent(new Event('resource-back', { cancelable: true }))).toBe(false);
+    });
+    expect(container!.querySelector('.mobile-review')).toBeNull();
+    expect(confirm()).toBeNull();
+    expect(window.dispatchEvent(new Event('resource-back', { cancelable: true }))).toBe(true);
+    expect(mockedApi.flashcardDeleteDeck).not.toHaveBeenCalled();
+  });
+
   it('lọc ẩn thẻ hủy xác nhận xóa và nhường Back ngay cho lớp dưới', async () => {
     await act(async () => root!.render(<FlashcardsView initialCardId="fc-cloze-1" />));
     const remove = () => container!.querySelector<HTMLButtonElement>('[aria-label="Xóa thẻ fc-cloze-1"]');

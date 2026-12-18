@@ -2,8 +2,9 @@ import { useLayoutEffect, useRef } from 'react';
 import { isSingleKeyShortcut, shouldIgnoreGlobalShortcut } from '../lib/keyboard';
 
 type OnBack = () => 'handled' | 'pass';
-type Layer = { id: symbol; onBack: OnBack };
+type Layer = { id: symbol; order: number; onBack: OnBack };
 const layers: Layer[] = [];
+let lastOpened = 0;
 let route: (() => boolean) | undefined;
 let compositionTarget: EventTarget | null = null;
 
@@ -75,9 +76,10 @@ function syncListeners() {
   }
 }
 
-export function registerBackLayer(onBack: OnBack) {
-  const layer = { id: Symbol(), onBack };
+export function registerBackLayer(onBack: OnBack, order = ++lastOpened) {
+  const layer = { id: Symbol(), order, onBack };
   layers.push(layer);
+  layers.sort((a, b) => a.order - b.order);
   syncListeners();
   return () => {
     const index = layers.findIndex(item => item.id === layer.id);
@@ -87,13 +89,25 @@ export function registerBackLayer(onBack: OnBack) {
   };
 }
 
+export function useBackLayerOrder(active: boolean) {
+  const openOrder = useRef<number | undefined>(undefined);
+  useLayoutEffect(() => {
+    // Activity tháo effect khi ẩn và có thể đăng ký lại con trước cha.
+    // Chỉ quên thứ tự mở khi lớp thật sự đóng.
+    if (active) openOrder.current ??= ++lastOpened;
+    else openOrder.current = undefined;
+  }, [active]);
+  return openOrder;
+}
+
 export function useBackLayer(active: boolean, onBack: OnBack) {
   const latest = useRef(onBack);
+  const openOrder = useBackLayerOrder(active);
   useLayoutEffect(() => { latest.current = onBack; });
   useLayoutEffect(() => {
     if (!active) return;
     const trigger = document.activeElement;
-    const remove = registerBackLayer(() => latest.current());
+    const remove = registerBackLayer(() => latest.current(), openOrder.current);
     return () => {
       remove();
       // Đợi React gỡ phần tử đang focus, không giành focus của lớp mới.
@@ -104,7 +118,7 @@ export function useBackLayer(active: boolean, onBack: OnBack) {
         }
       });
     };
-  }, [active]);
+  }, [active, openOrder]);
 }
 
 export function useBackNavigation(fallback: () => boolean) {

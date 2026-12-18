@@ -1,9 +1,11 @@
-import { handleBack, registerBackLayer } from './backStack';
+import { handleBack, registerBackLayer, useBackLayerOrder } from './backStack';
 import { isEditableTarget } from '../lib/keyboard';
 import { useLayoutEffect, useRef } from 'react';
 
 // showModal khóa nền. Khép vòng Tab tại hai biên để focus không đi ra chrome WebView.
-export function openModal(dialog: HTMLDialogElement, initial?: HTMLElement | null, onBack?: () => void) {
+export function openModal(
+  dialog: HTMLDialogElement, initial?: HTMLElement | null, onBack?: () => void, order?: number,
+) {
   const trigger = document.activeElement;
   if (dialog.showModal) dialog.showModal();
   else dialog.open = true;
@@ -27,7 +29,7 @@ export function openModal(dialog: HTMLDialogElement, initial?: HTMLElement | nul
     if (onBack) onBack();
     else if (dialog.dispatchEvent(new Event('cancel', { cancelable: true }))) close();
     return 'handled';
-  });
+  }, order);
 
   const keepTabInside = (e: KeyboardEvent) => {
     if (e.key !== 'Tab' || e.defaultPrevented || e.isComposing || e.keyCode === 229) return;
@@ -60,8 +62,9 @@ export function openModal(dialog: HTMLDialogElement, initial?: HTMLElement | nul
 
 export function useModal(isOpen: boolean, onBack?: () => void) {
   const ref = useRef<HTMLDialogElement>(null);
+  const openOrder = useBackLayerOrder(isOpen);
   useLayoutEffect(() => {
-    if (isOpen && ref.current) return openModal(ref.current, null, onBack);
-  }, [isOpen, onBack]);
+    if (isOpen && ref.current) return openModal(ref.current, null, onBack, openOrder.current);
+  }, [isOpen, onBack, openOrder]);
   return ref;
 }

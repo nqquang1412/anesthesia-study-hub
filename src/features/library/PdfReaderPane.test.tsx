@@ -2459,6 +2459,29 @@ describe('LibraryView resilience & mobile targets', () => {
     }
   });
 
+  it('Esc trong nhãn dấu trang giữ nháp, chỉ Back mới hỏi bỏ thay đổi', async () => {
+    await act(async () => root!.render(<PdfReaderPane book={TEST_BOOK} jumpToPage={0} />));
+    await act(async () => container!.querySelector<HTMLButtonElement>('[data-testid="pdf-bookmark-toggle"]')!.click());
+    const input = container!.querySelector<HTMLInputElement>('[aria-label="Nhãn dấu trang"]')!;
+    await act(async () => {
+      input.focus();
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(input, 'Nhãn đang sửa');
+      input.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    for (const init of [{ isComposing: true }, { keyCode: 229 }, {}]) {
+      await act(async () => {
+        input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true, ...init }));
+      });
+      expect(document.querySelector('.ash-confirm')).toBeNull();
+      expect(document.activeElement).toBe(input);
+      expect(input.value).toBe('Nhãn đang sửa');
+    }
+    await act(async () => { window.dispatchEvent(new Event('resource-back', { cancelable: true })); });
+    expect(document.querySelector('.ash-confirm[open]')).toBeTruthy();
+    await act(async () => { window.dispatchEvent(new Event('resource-back', { cancelable: true })); });
+    expect(input.value).toBe('Nhãn đang sửa');
+  });
+
   it('cung cấp Bottom Page Scrubber kèm bong bóng tên chương, giữ guard Telex/VNI và gỡ tem đen góc trang', async () => {
     const tocItems = [
       { title: 'Ch. 1 · Mở đầu', pageIndex: 0, depth: 0, children: [] },

@@ -108,6 +108,7 @@ export function App() {
   const [selectedQuestionId, setSelectedQuestionId] = useState<number | null>(null);
   const [previewInitialChecked, setPreviewInitialChecked] = useState<boolean>(false);
   const [selectedFlashcardId, setSelectedFlashcardId] = useState<string | null>(null);
+  const [initialCardSeq, setInitialCardSeq] = useState(0);
   const [initialSessionId, setInitialSessionId] = useState<string | null>(null);
   const [initialSessionOrdinal, setInitialSessionOrdinal] = useState<number | null>(null);
   const [libraryReturnContext, setLibraryReturnContext] = useState<WorkbenchReturnContext | null>(null);
@@ -434,6 +435,7 @@ export function App() {
     }
     setSelectedQuestionId(null);
     setSelectedFlashcardId(flashcardId);
+    setInitialCardSeq(seq => seq + 1);
     setInitialSessionId(null);
     setInitialSessionOrdinal(null);
     setLibraryReturnContext(null);
@@ -590,6 +592,7 @@ export function App() {
       setInitialSessionOrdinal(null);
       setLaunchPreset(null);
       setSelectedFlashcardId(ctx.flashcardId);
+      setInitialCardSeq(seq => seq + 1);
       setActiveSection('flashcards');
       return;
     }
@@ -937,6 +940,7 @@ export function App() {
               }}
               onReviewFocus={setReviewFocus}
               initialCardId={selectedFlashcardId}
+              initialCardSeq={initialCardSeq}
               onJumpToQuestion={handleOpenQuestionFromPalette}
               onJumpToLibrary={handleJumpToLibrary}
             />
