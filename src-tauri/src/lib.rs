@@ -16,6 +16,7 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::AtomicU64;
 use std::sync::{Arc, Mutex, RwLock};
 use tauri::Manager;
+use tauri::utils::config::WindowConfig;
 
 pub(crate) fn is_symlink_or_reparse(md: &std::fs::Metadata) -> bool {
     #[cfg(windows)]
@@ -158,6 +159,43 @@ fn init_storage_layout<R: tauri::Runtime>(_app: &tauri::AppHandle<R>) -> Result<
     }
 }
 
+fn main_window_config(config: &tauri::Config) -> Result<&WindowConfig, &'static str> {
+    config
+        .app
+        .windows
+        .iter()
+        .find(|window| window.label == "main")
+        .ok_or("missing main window configuration")
+}
+
+#[cfg(any(target_os = "android", test))]
+fn main_window_to_restore(
+    config: &tauri::Config,
+    main_exists: bool,
+) -> Result<Option<&WindowConfig>, &'static str> {
+    if main_exists {
+        return Ok(None);
+    }
+    main_window_config(config).map(Some)
+}
+
+#[cfg(target_os = "android")]
+fn restore_main_window(
+    app: &tauri::AppHandle,
+    activity_id: i32,
+) -> Result<(), Box<dyn std::error::Error>> {
+    let main_exists = app.get_webview_window("main").is_some();
+    let Some(main) = main_window_to_restore(app.config(), main_exists)? else {
+        return Ok(());
+    };
+
+    // Chỉ gắn lại WebView. AppState và các worker vẫn thuộc lần setup đầu tiên.
+    tauri::WebviewWindowBuilder::from_config(app, main)?
+        .activity_id(activity_id)
+        .build()?;
+    Ok(())
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     #[cfg(windows)]
@@ -253,13 +291,7 @@ pub fn run() {
 
             // Tauri tạo cửa sổ tự động trước setup. Chỉ cho WebView gọi IPC
             // khôi phục phiên sau khi đã xử lý bài hết giờ và đăng ký AppState.
-            let main = app
-                .config()
-                .app
-                .windows
-                .iter()
-                .find(|window| window.label == "main")
-                .ok_or("missing main window configuration")?;
+            let main = main_window_config(app.config())?;
             tauri::WebviewWindowBuilder::from_config(app.handle(), main)?.build()?;
             Ok(())
         })
@@ -475,23 +507,50 @@ pub fn run() {
             commands::sync::sync_drive_upload_book,
             commands::sync::sync_drive_download_book,
         ])
-        .run(tauri::generate_context!())
-        .expect("error while running Anesthesia Study Hub");
+        .build(tauri::generate_context!())
+        .expect("error building Anesthesia Study Hub")
+        .run(|_app, _event| {
+            #[cfg(target_os = "android")]
+            match _event {
+                tauri::RunEvent::ExitRequested { code: None, api, .. } => {
+                    api.prevent_exit();
+                    eprintln!("ExitRequested: đã chặn thoát khi hết cửa sổ Android");
+                }
+                tauri::RunEvent::ActivityRequested { activity_id, .. } => {
+                    eprintln!("ActivityRequested: {activity_id}");
+                    if let Err(error) = restore_main_window(_app, activity_id) {
+                        eprintln!(
+                            "Không thể tạo lại cửa sổ main cho Activity {activity_id}: {error}"
+                        );
+                    }
+                }
+                _ => {}
+            }
+        });
 }
 
 #[test]
 fn main_webview_waits_for_setup() {
     let config: tauri::Config = serde_json::from_str(include_str!("../tauri.conf.json")).unwrap();
-    let main = config
-        .app
-        .windows
-        .iter()
-        .find(|window| window.label == "main")
-        .unwrap();
+    let main = main_window_config(&config).unwrap();
     assert!(
         !main.create,
         "main must not start IPC before AppState is managed"
     );
+}
+
+#[test]
+fn restore_only_missing_main_by_label() {
+    let mut config: tauri::Config =
+        serde_json::from_str(include_str!("../tauri.conf.json")).unwrap();
+    let mut other = main_window_config(&config).unwrap().clone();
+    other.label = "other".into();
+    config.app.windows.insert(0, other);
+    assert!(main_window_to_restore(&config, true).unwrap().is_none());
+    let main = main_window_to_restore(&config, false).unwrap().unwrap();
+    assert_eq!(main.label, "main");
+    config.app.windows.retain(|window| window.label != "main");
+    assert!(main_window_to_restore(&config, false).is_err());
 }
 
 #[cfg(test)]

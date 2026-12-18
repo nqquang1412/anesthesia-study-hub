@@ -9,6 +9,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import app.tauri.annotation.Command
 import app.tauri.annotation.InvokeArg
 import app.tauri.annotation.TauriPlugin
+import app.tauri.plugin.Channel
 import app.tauri.plugin.Invoke
 import app.tauri.plugin.JSArray
 import app.tauri.plugin.JSObject
@@ -24,6 +25,7 @@ import java.io.FileOutputStream
 import java.io.IOException
 import java.net.URL
 import java.util.UUID
+import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicLong
 import javax.net.ssl.HttpsURLConnection
@@ -48,12 +50,23 @@ internal class GoogleApiRequestArgs {
     var progressRequestId: String? = null
 }
 
+@InvokeArg
+internal class DriveProgressListener {
+    lateinit var handler: Channel
+}
+
 @TauriPlugin
 class AshGoogleAuthPlugin(private val activity: Activity) : Plugin(activity) {
-    private val httpExecutor = Executors.newCachedThreadPool()
-    private val launcherSeq = AtomicLong(0L)
-
     companion object {
+        private val httpExecutor = Executors.newCachedThreadPool()
+        private val launcherSeq = AtomicLong(0L)
+        // Rust chỉ đăng ký kênh này một lần cho cả tiến trình. Channel không giữ Activity.
+        private val progressChannels = CopyOnWriteArrayList<Channel>()
+
+        private fun emitProgress(payload: JSObject) {
+            progressChannels.forEach { it.send(payload) }
+        }
+
         internal const val PROGRESS_EMIT_INTERVAL_BYTES: Long = 262_144L
 
         internal fun shouldEmitDownloadProgress(
@@ -68,6 +81,26 @@ class AshGoogleAuthPlugin(private val activity: Activity) : Plugin(activity) {
                 (totalBytesWritten - lastEmittedBytes) >= PROGRESS_EMIT_INTERVAL_BYTES
             }
         }
+    }
+
+    @Command
+    override fun registerListener(invoke: Invoke) {
+        if (invoke.getArgs().getString("event") != "driveDownloadProgress") {
+            return super.registerListener(invoke)
+        }
+        progressChannels.add(invoke.parseArgs(DriveProgressListener::class.java).handler)
+        invoke.resolve()
+    }
+
+    @Command
+    override fun removeListener(invoke: Invoke) {
+        val args = invoke.getArgs()
+        if (args.getString("event") != "driveDownloadProgress") {
+            return super.removeListener(invoke)
+        }
+        val id = args.getLong("channelId")
+        progressChannels.removeIf { it.id == id }
+        invoke.resolve()
     }
 
     @Command
@@ -159,6 +192,7 @@ class AshGoogleAuthPlugin(private val activity: Activity) : Plugin(activity) {
     @Command
     fun googleApiRequest(invoke: Invoke) {
         val args = invoke.parseArgs(GoogleApiRequestArgs::class.java)
+        val filesDir = activity.filesDir
         httpExecutor.execute {
             try {
                 val method = GoogleAuthValidators.normalizeHttpMethod(args.method)
@@ -192,7 +226,7 @@ class AshGoogleAuthPlugin(private val activity: Activity) : Plugin(activity) {
                 }
 
                 val bodyFile = args.bodyFilePath?.takeIf { it.isNotBlank() }?.let { raw ->
-                    GoogleAuthValidators.resolveSafeInternalFile(activity.filesDir, raw, "ash_data")
+                    GoogleAuthValidators.resolveSafeInternalFile(filesDir, raw, "ash_data")
                 }
                 val bodyBytes = args.bodyBase64?.takeIf { it.isNotEmpty() }?.let { b64 ->
                     Base64.decode(b64, Base64.DEFAULT)
@@ -258,7 +292,7 @@ class AshGoogleAuthPlugin(private val activity: Activity) : Plugin(activity) {
                 val destPathRaw = args.destFilePath?.takeIf { it.isNotBlank() }
                 val bodyOutBase64 = if (destPathRaw != null && status in 200..299) {
                     val destFile = GoogleAuthValidators.resolveSafeInternalFile(
-                        activity.filesDir,
+                        filesDir,
                         destPathRaw,
                         "ash_data/tmp",
                     )
@@ -286,8 +320,7 @@ class AshGoogleAuthPlugin(private val activity: Activity) : Plugin(activity) {
                                     output.write(buf, 0, read)
                                     if (reqId != null && shouldEmitDownloadProgress(total, lastEmittedBytes, false)) {
                                         lastEmittedBytes = total
-                                        trigger(
-                                            "driveDownloadProgress",
+                                        emitProgress(
                                             JSObject().apply {
                                                 put("requestId", reqId)
                                                 put("bytes", total)
@@ -302,8 +335,7 @@ class AshGoogleAuthPlugin(private val activity: Activity) : Plugin(activity) {
                             }
                         }
                         if (reqId != null && shouldEmitDownloadProgress(total, lastEmittedBytes, true)) {
-                            trigger(
-                                "driveDownloadProgress",
+                            emitProgress(
                                 JSObject().apply {
                                     put("requestId", reqId)
                                     put("bytes", total)
