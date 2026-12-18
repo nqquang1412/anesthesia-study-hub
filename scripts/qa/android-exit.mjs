@@ -3,6 +3,7 @@ import fs from 'node:fs';
 import { randomUUID } from 'node:crypto';
 import { need, Missing, command, plain, delay, clean, hasSecret } from './common.mjs';
 import { logSummary, scopedLog } from './measure.mjs';
+import { evidenceMessage, exitRecord, nativeFrame, stackRows, threadRows } from './android-evidence.mjs';
 
 export function appPid(a) {
   try { return need(a.shell('pidof', a.name).match(/^\d+$/)?.[0], 'Thiếu PID QA'); }
@@ -58,8 +59,14 @@ export function symbols(log, symDir, inspect = command) {
     const output = inspect(path.join(llvm,'python3','python.exe'), ['-u',stack,'-sym',dir],
       { input: log, timeout: 60000 });
     need(output, 'ndk-stack không trả kết quả');
-    return { status: 'ndk-stack', buildIds: [...libs.values()], output: redactLog(output) };
-  } catch (e) { return { status: 'Không chạy được ndk-stack · ' + clean(e) }; }
+    const frames = output.split(/\r?\n/).map(line => {
+      const frame = nativeFrame(line);
+      if (frame) return frame + ' [omitted]';
+      const source = line.match(/\b(lib\.rs|main\.rs|mod\.rs):(\d{1,7})\b/);
+      return source ? source[0] + ' [omitted]' : '[omitted]';
+    });
+    return { status: 'ndk-stack', buildIds: [...libs.values()], output: redactLog(frames.join('\n')) };
+  } catch { return { status: 'Không chạy được ndk-stack' }; }
 }
 
 export function markLog(a, tag = 'ASH_QA_V9') {
@@ -74,7 +81,16 @@ export function readLog(a, mark, pid, reopenedPid, extra = []) {
   const all = a.adb(['logcat','-b','main','-b','system','-b','crash','-b','events',
     '-d','-v','threadtime','-T',mark.since], true).toString();
   const { rows } = scopedLog(all, a.name, pid, reopenedPid, [mark, ...extra]);
-  return redactLog(rows.map(row => row.line).join('\n'));
+  const safe = [];
+  for (const row of rows) {
+    const message = evidenceMessage(row, a.name);
+    if (!message) continue;
+    // logEntry chỉ nhận header logcat có cấu trúc. Không sao chép phần payload.
+    const prefix = row.line.slice(0, row.line.length - row.message.length);
+    const omitted = row.message !== message && !message.includes('[omitted]') ? ' [omitted]' : '';
+    safe.push(prefix + message + omitted);
+  }
+  return redactLog(safe.join('\n'));
 }
 
 export function captureLog(a, c, key, trial, mark, pid, reopenedPid, extra) {
@@ -87,6 +103,11 @@ export function captureLog(a, c, key, trial, mark, pid, reopenedPid, extra) {
   return log;
 }
 
+function avdClock(a) {
+  const time = a.shell('date','+%Y-%m-%dT%H:%M:%S').replace('T',' ');
+  return need(/^\d{4}-\d\d-\d\d \d\d:\d\d:\d\d$/.test(time) && time, 'Thiếu mốc Back trên AVD');
+}
+
 export async function diagExit(a, c, repeat, pause = delay) {
   let bug = false, incomplete;
   for (let round = 1; round <= repeat; round++) {
@@ -97,9 +118,9 @@ export async function diagExit(a, c, repeat, pause = delay) {
       const pid = trial.pid = appPid(a);
       const mark = markLog(a, 'ASH_QA_EXIT');
       const threads = a.adb(['shell','ps','-T','-p',pid,'-o','PID,TID,NAME'], true);
-      trial.threads = c.log(key + '-threads', redactLog(threads));
-      need(threads.toString().split(/\r?\n/).some(line => line.trim().split(/\s+/)[0] === pid),
-        'ps thiếu luồng của PID QA');
+      const rows = threadRows(threads, pid);
+      trial.threads = c.log(key + '-threads', redactLog(rows.join('\n') || '[omitted]'));
+      need(rows.length, 'ps thiếu luồng của PID QA');
       let stack;
       try { stack = a.adb(['shell','debuggerd','-b',pid], true); }
       catch (e) {
@@ -107,24 +128,32 @@ export async function diagExit(a, c, repeat, pause = delay) {
         stack = e.debuggerd;
         trial.debuggerdError = 'debuggerd exit ' + e.status;
       }
-      trial.debuggerd = c.log(key + '-debuggerd', redactLog(stack));
-      if (!stack.length || /permission denied|failed to|not allowed|not permitted/i.test(stack.toString())) {
-        trial.debuggerdError ??= 'Không lấy được stack debuggerd';
-      }
+      const frames = stackRows(stack, pid, a.name);
+      trial.debuggerd = c.log(key + '-debuggerd', redactLog(frames.join('\n') || '[omitted]'));
+      if (!frames.length) trial.debuggerdError ??= 'Không lấy được stack debuggerd hợp lệ';
+      const since = avdClock(a);
       need(appPid(a) === pid, 'Đổi PID trước Back');
       a.back();
       await pause(5000);
       try { captureLog(a,c,key,trial,mark,pid); }
       finally {
-        const exit = a.adb(['shell','dumpsys','activity','exit-info',a.name], true);
-        trial.exitInfo = c.log(key + '-exit-info', redactLog(exit));
-        need(exit.length, 'Thiếu exit-info');
+        let exit;
+        try { exit = a.adb(['shell','dumpsys','activity','exit-info',a.name], true); }
+        catch (e) {
+          if (e.status === undefined && !e.adbCode) throw e;
+          trial.exitInfoError = 'Không đọc được exit-info';
+        }
+        const record = exit && exitRecord(exit, pid, a.name, since, avdClock(a));
+        trial.exitInfo = c.log(key + '-exit-info', redactLog(record ?? '[omitted]'));
+        if (!record) trial.exitInfoError ??= 'Thiếu exit-info của PID và gói QA sau Back';
       }
       trial.backExited = !a.active();
       const { FORTIFY, fatal, died, ANR } = trial.logcat;
       trial.crash = !!(FORTIFY || fatal || died || ANR);
       bug ||= trial.crash;
-      if (!trial.backExited || trial.debuggerdError) incomplete ??= trial.debuggerdError || 'Back chưa thoát';
+      need(!trial.debuggerdError, trial.debuggerdError);
+      need(!trial.exitInfoError, trial.exitInfoError);
+      need(trial.backExited, 'Back chưa thoát');
       need(trial.logcat.lines > 0, 'Thiếu dòng logcat thuộc gói hoặc PID QA');
     } catch (e) {
       trial.reason = clean(e);
@@ -132,6 +161,6 @@ export async function diagExit(a, c, repeat, pause = delay) {
       incomplete ??= trial.reason;
     } finally { c.step(key, trial); }
   }
-  need(bug || !incomplete, incomplete);
+  need(!incomplete, incomplete);
   return bug;
 }

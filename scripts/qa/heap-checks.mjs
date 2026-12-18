@@ -193,7 +193,7 @@ function fakeAdb({ before = 2000, name = 'ash_audit_v030', owned = true, api = '
 test('HEAP · từ chối thiếu APK, thiếu seed hoặc chọn sai target trước khi tạo lượt', () => {
   for (const [target, flags, reason] of [
     ['avd',['--seed'],/HEAP cần/],['avd',['--apk=qa.apk'],/HEAP cần/],
-    ['device',['--seed','--apk=qa.apk'],/Targets avd/],
+    ['device',['--seed','--apk=qa.apk'],/NP05J chưa được PO xác nhận/],
   ]) {
     const r = spawnSync(process.execPath,[path.join(import.meta.dirname,'run.mjs'),'HEAP',target,'5',
       'invalid-outdir','--app-id=' + qaPkg,...flags],{ windowsHide:true });

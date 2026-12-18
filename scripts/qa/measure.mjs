@@ -116,7 +116,7 @@ export function scopedLog(text, name, pid, reopenedPid, marks = []) {
     if (mark === 0) started = true;
     if (!started) continue;
     if (mark >= 0) {
-      rows.push({ line, mark: true });
+      rows.push({ line, ...entry, mark: true });
       continue;
     }
     if (tag.startsWith('ASH_QA_')) continue;
@@ -129,12 +129,12 @@ export function scopedLog(text, name, pid, reopenedPid, marks = []) {
       if (launch?.[2] === name) app.add(launch[1]);
       const death = message.match(/^Process (\S+) \(pid (\d+)\) has died\b/);
       if (death && (death[1] !== name || !app.has(death[2]))) continue;
-    } else if (tag === 'am_anr') {
+    } else if (tag === 'am_anr' || tag === 'am_crash') {
       // events của system_server: [user, PID, process, flags, reason].
       const anr = message.match(/^\[\s*\d+\s*,\s*(\d+)\s*,\s*([^,\s]+)\s*,.*\]$/);
       if (!anr || !app.has(anr[1]) || anr[2] !== name) continue;
-    } else if (tag.startsWith('wm_')) {
-      const fields = message.split(/[\s,\[\]{}]+/);
+    } else if (tag.startsWith('wm_') || tag === 'ActivityTaskManager') {
+      const fields = message.replace(/: (?=\+?\d)/g,' ').split(/[\s,\[\]{}]+/);
       if (!fields.some(f => full.has(f)) &&
           !(app.has(sender) && fields.includes('app.anesthesiastudyhub.rs.MainActivity'))) continue;
     } else if (!app.has(sender)) {
@@ -169,6 +169,7 @@ export function logSummary(text, name, pid, reopenedPid, marker, markerTag = 'AS
   for (const { tag, message, mark } of rows) {
     if (mark) continue;
     if (tag === 'am_anr') counts.ANR++;
+    else if (tag === 'am_crash') counts.fatal++;
     else if (tag === 'ActivityManager') {
       if (/^Process \S+ \(pid \d+\) has died\b/.test(message)) counts.died++;
       else if (message.match(/^ANR in ([^\s(]+)/)?.[1] === name) counts.ANR++;

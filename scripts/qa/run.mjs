@@ -5,7 +5,7 @@ import os from 'node:os';
 import { artifacts, clean, command, matrix, Missing, need, newRun, record, root, save, seedHash } from './common.mjs';
 import { windows } from './windows.mjs';
 import { readQaBuild } from './qa-exe.mjs';
-import { avdOptions, device, emulator, readApk } from './android-host.mjs';
+import { avdOptions, deviceDisabled, emulator, readApk } from './android-host.mjs';
 import { restoreSeed } from './android-seed.mjs';
 import { android, init, screen } from './android.mjs';
 import { v9ImagesComplete, v9Operations, v9Target } from './android-v9.mjs';
@@ -31,12 +31,13 @@ const reference = {
   'H-002': 'Chưa đo ba loại bản ghi',
   Matrix: '08_SCREENSHOTS/windows và android',
 };
-const platform = { win: ['V2','V5','H-020','H-006','Matrix'], avd: ['V5','V9','V10','V11','H-002','DIAG-EXIT','DKA','HEAP','AX','AXPRIME','IME'], device: ['H-002'] };
+const platform = { win: ['V2','V5','H-020','H-006','Matrix'], avd: ['V5','V9','V10','V11','H-002','DIAG-EXIT','DKA','HEAP','AX','AXPRIME','IME'] };
 const [cases, targets, repeatText, output = artifacts, ...flags] = process.argv.slice(2);
+const selected = new Set(targets.toLowerCase().split(','));
+need(!selected.has('device'), deviceDisabled);
 const repeat = Number(repeatText);
 need(Number.isInteger(repeat) && repeat > 0 && repeat <= 100, 'Sai Repeat');
 const chosen = cases.split(',').map(s => need(Object.keys(reference).find(k => k.toLowerCase() === s.toLowerCase()), 'Sai ca'));
-const selected = new Set(targets.toLowerCase().split(','));
 need([...selected].every(t => Object.hasOwn(platform, t)), 'Sai target');
 const qaArg = flags.find(f => f.startsWith('--qa-exe='));
 need(!qaArg || (selected.has('win') && !flags.includes('--cdp-via-policy')),
@@ -91,7 +92,7 @@ for (const id of requested) {
     if (target === 'win') env.os = 'Windows ' + os.release();
     results.push({ id, target, key: id + '-' + target, status: 'NOT_TESTED',
       ...(id === 'IME' && target === 'avd' && { ime: imeReport() }),
-      reason: !selected.has(target) ? 'Chưa chọn môi trường phù hợp' : 'Chưa chạy', env, steps: [], images: [] });
+      reason: target === 'device' ? deviceDisabled : !selected.has(target) ? 'Chưa chọn môi trường phù hợp' : 'Chưa chạy', env, steps: [], images: [] });
   }
 }
 const run = { sha, runId, date, started: new Date().toISOString(), repeat, results,
@@ -191,38 +192,28 @@ flush();
 for (const r of results.filter(x => x.target === 'win')) {
   await execute(r, c => windows(c, run, process.env.ASH_QA_WIN_BLOCKED, build));
 }
-for (const target of ['avd','device']) {
-  const group = results.filter(r => r.target === target);
-  if (!group.length) continue;
-  if (results.some(r => r.p0)) break;
+const target = 'avd';
+const group = results.filter(r => r.target === target);
+if (group.length && !results.some(r => r.p0)) {
   const use = async host => {
     const a = screen(host);
-    try {
-      if (target === 'avd') a.symDir = avd.symDir;
-      const restore = target === 'avd' && avd.seed ? () => restoreSeed(a, run,
-        png => record(dir, group[0], flush).shot('seed-error', png)) : null;
-      await init(a, target, restore);
-      if (v5Avd) need(run.seedRestored && run.seedSha256 === seedHash, 'V5 thiếu seed synthetic');
-      if (group.some(r => r.id === 'HEAP')) need(run.seedRestored && run.seedSha256 === seedHash, 'HEAP thiếu seed synthetic');
-      if (ax) need(run.seedRestored && run.seedSha256 === seedHash, 'AX thiếu seed synthetic');
-      for (const r of group) {
-        Object.assign(r.env, host.info);
-        if (r.id === 'V9') r.env.input = 'UiAutomation · fast trên AVD, adb input · điều hướng và control';
-        await execute(r, c => ax ? runAx(host, c, repeat, Date.parse(run.started)) : android(a, c, repeat, v9Ops, validTarget));
-        if (r.p0 || r.status === 'HARNESS_ERROR') break;
-      }
-    } finally {
-      if (target === 'device' && host.info.theme && !a.stopped() && a.active()) await a.exit();
+    a.symDir = avd.symDir;
+    const restore = avd.seed ? () => restoreSeed(a, run,
+      png => record(dir, group[0], flush).shot('seed-error', png)) : null;
+    await init(a, target, restore);
+    if (v5Avd) need(run.seedRestored && run.seedSha256 === seedHash, 'V5 thiếu seed synthetic');
+    if (group.some(r => r.id === 'HEAP')) need(run.seedRestored && run.seedSha256 === seedHash, 'HEAP thiếu seed synthetic');
+    if (ax) need(run.seedRestored && run.seedSha256 === seedHash, 'AX thiếu seed synthetic');
+    for (const r of group) {
+      Object.assign(r.env, host.info);
+      if (r.id === 'V9') r.env.input = 'UiAutomation · fast trên AVD, adb input · điều hướng và control';
+      await execute(r, c => ax ? runAx(host, c, repeat, Date.parse(run.started)) : android(a, c, repeat, v9Ops, validTarget));
+      if (r.p0 || r.status === 'HARNESS_ERROR') break;
     }
   };
   try {
-    if (target === 'avd') {
-      if (process.env.ASH_QA_AVD_BLOCKED) throw new Missing(process.env.ASH_QA_AVD_BLOCKED);
-      await emulator(use, apk, avd.appId, requested.includes('IME'));
-    } else {
-      need(selected.has('device'), 'NP05J chưa sẵn sàng · không thao tác');
-      await use(device(flags.includes('--device-confirmed')));
-    }
+    if (process.env.ASH_QA_AVD_BLOCKED) throw new Missing(process.env.ASH_QA_AVD_BLOCKED);
+    await emulator(use, apk, avd.appId, requested.includes('IME'));
   } catch (e) {
     for (const r of group) {
       if (r.reason === 'Chưa chạy' || !selected.has(target)) {

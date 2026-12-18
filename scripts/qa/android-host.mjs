@@ -2,13 +2,14 @@ import { spawn } from 'node:child_process';
 import { once } from 'node:events';
 import fs from 'node:fs';
 import path from 'node:path';
-import { withDisplay } from './android-display.mjs';
+import { avd, withDisplay, writeDisplay, assertAvd } from './android-display.mjs';
 import { need, plain, qa, delay, command, clean, Missing, ps, sha256, hasSecret } from './common.mjs';
 
 export const pkg = 'app.anesthesiastudyhub.rs';
 export const qaPkg = pkg + '.w4qa';
 const debugCert = '01bdc24d332e52e6830bac31fcec2890cbdab641777d2b85c7971deed4b8e5a8';
-const avd = 'ash_audit_v030';
+export { assertAvd };
+export const deviceDisabled = 'NP05J chưa được PO xác nhận; target thiết bị thật sẽ được bật ở Issue riêng';
 const port = 5560;
 const home = path.resolve(qa, 'android-avd');
 const serial = 'emulator-' + port;
@@ -26,6 +27,10 @@ export function diagnostic(buf, target) {
     .join(' · ').slice(0, 230) || '<trống>';
 }
 
+function sensitiveDump(args) {
+  return args[0] === 'logcat' || ['ps','debuggerd'].includes(args[1]) || args[3] === 'exit-info';
+}
+
 export function adbFailure(args, target, { error, status, stderr, stdout }) {
   if (args[2] === 'app_process' && [stderr,stdout].some(buf => buf?.includes('ASH_FOREGROUND_ERROR'))) {
     return new Error('ASH_FOREGROUND_ERROR');
@@ -36,8 +41,9 @@ export function adbFailure(args, target, { error, status, stderr, stdout }) {
   const action = args.slice(0, count).join(' ');
   const code = error?.code || `exit ${status}`;
   const stack = args[1] === 'debuggerd' && !error;
-  const output = args[0] === 'logcat' || stack ? '<log>' : diagnostic(stdout, target);
-  const errorText = args[0] === 'logcat' ? '<log>' : diagnostic(stderr, target);
+  const sensitive = sensitiveDump(args);
+  const output = sensitive ? '<log>' : diagnostic(stdout, target);
+  const errorText = sensitive ? '<log>' : diagnostic(stderr, target);
   const reason = `adb.exe ${action} ${code} · stderr: ${errorText} · stdout: ${output}`;
   // Giữ tín hiệu từ stdout riêng, không suy diễn từ stderr hay chuỗi chẩn đoán đã lọc.
   const dumped = args[1] === 'uiautomator' && /\bdumped\s+to\b/i.test(stdout?.toString('utf8'));
@@ -46,11 +52,10 @@ export function adbFailure(args, target, { error, status, stderr, stdout }) {
 }
 
 function adbCommand(target, args, binary = false, timeout = 60000, onStderr) {
-  need(target || args[0] === 'start-server', 'Thiếu đích adb tường minh');
-  const prefix = target ? ['-s', target] : [];
-  return command('adb.exe', [...prefix, ...args.map(String)], {
+  need(target === serial, deviceDisabled);
+  return command('adb.exe', ['-s', serial, ...args.map(String)], {
     binary, timeout, failure: result => adbFailure(args, target, result),
-    onStderr: buf => onStderr?.(diagnostic(buf, target)),
+    onStderr: buf => onStderr?.(sensitiveDump(args) ? '<log>' : diagnostic(buf, target)),
   });
 }
 
@@ -104,18 +109,13 @@ export function allowDevice(packages) {
 }
 
 export function device(confirmed) {
-  need(confirmed, 'NP05J chưa có --device-confirmed');
+  need(confirmed, deviceDisabled);
   const target = process.env.ASH_QA_DEVICE;
-  need(target && /^[a-zA-Z0-9_-]+$/.test(target) && !target.startsWith('emulator-'), 'Thiếu đích USB tường minh');
+  need(target && /^[a-zA-Z0-9_-]+$/.test(target) && !target.startsWith('emulator-'), deviceDisabled);
   const adb = transport(target);
   need(adb(['shell','getprop','ro.product.model']) === 'NP05J', 'Sai model');
   allowDevice(adb(['shell','pm','list','packages','-u',pkg]));
   return { ...app(adb, qaPkg), usb: true };
-}
-
-export function assertAvd(adb) {
-  need(adb(['emu','avd','name']).split(/\r?\n/)[0].trim() === avd, 'Sai tên AVD');
-  need(adb(['shell','getprop','ro.build.version.sdk']) === '35', 'Sai API AVD');
 }
 
 export function avdOptions(flags, targets) {
@@ -205,8 +205,8 @@ export async function emulator(use, apk, appId = pkg, preserveDisplay = false) {
   const dir = plain(path.join(home, avd + '.avd'));
   need(ini.match(/^path=(.+)$/m)?.[1].trim() === dir && /^target=android-35\s*$/m.test(ini), 'AVD ngoài vùng QA');
   need(!ports().length, 'Cổng AVD đang dùng');
-  adbCommand(null, ['start-server']);
   const adb = transport(serial);
+  adb(['start-server']);
   const child = spawn('emulator.exe', ['-avd',avd,'-port',String(port),'-no-window','-no-boot-anim',
     '-no-snapshot','-read-only','-no-audio'], {
     stdio: ['ignore','pipe','pipe'], windowsHide: true, env: { ...process.env, ANDROID_AVD_HOME: home },
@@ -234,12 +234,12 @@ export async function emulator(use, apk, appId = pkg, preserveDisplay = false) {
     const host = avdApp(adb, ownsPort, apk, appId);
     host.ownsPort = ownsPort;
     // -read-only dùng overlay tạm. Không ghi trạng thái mới vào AVD audit.
-    host.shell('settings','put','system','accelerometer_rotation','0');
-    host.shell('settings','put','system','user_rotation','0');
+    writeDisplay(host, 'settings','put','system','accelerometer_rotation','0');
+    writeDisplay(host, 'settings','put','system','user_rotation','0');
     const prepare = async () => {
-      host.shell('wm','size','1080x2400');
-      host.shell('wm','density','440');
-      host.shell('settings','put','system','font_scale','1.0');
+      writeDisplay(host, 'wm','size','1080x2400');
+      writeDisplay(host, 'wm','density','440');
+      writeDisplay(host, 'settings','put','system','font_scale','1.0');
       await delay(2000);
       await use(host);
     };

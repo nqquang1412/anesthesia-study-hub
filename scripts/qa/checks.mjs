@@ -496,6 +496,29 @@ test('AVD · thiếu gói dừng trước am, chỉ báo gói liên quan, không
   assert.throws(() => startActivity(fail('offline'), pkg), e => !(e instanceof Missing) && /offline/.test(e.message));
 });
 
+test('NP05J · cả hai CLI và transport từ chối dù đã truyền cờ xác nhận', () => {
+  const reason = 'NP05J chưa được PO xác nhận; target thiết bị thật sẽ được bật ở Issue riêng';
+  const previous = process.env.ASH_QA_DEVICE;
+  try {
+    process.env.ASH_QA_DEVICE = 'mock-usb';
+    assert.throws(() => device(true), e => e instanceof Missing && e.message === reason);
+    const run = spawnSync(process.execPath,[path.join(import.meta.dirname,'run.mjs'),'H-002','avd,DEVICE','1',
+      'invalid-outdir','--device-confirmed'],{ windowsHide:true });
+    assert.notEqual(run.status,0);
+    assert.ok(run.stderr.toString().includes(reason));
+    const script = path.join(import.meta.dirname,'run-qa.ps1');
+    const wrapper = spawnSync('powershell.exe',['-NoProfile','-NonInteractive','-Command',
+      "[Console]::OutputEncoding = [Text.Encoding]::UTF8; try { & '" + script.replaceAll("'","''") +
+      "' -Targets win,device -DeviceConfirmed -OutDir invalid } catch { [Console]::WriteLine($_.Exception.Message); exit 7 }"],
+    { windowsHide:true });
+    assert.equal(wrapper.status,7);
+    assert.equal(wrapper.stdout.toString().trim(),reason);
+  } finally {
+    if (previous === undefined) delete process.env.ASH_QA_DEVICE;
+    else process.env.ASH_QA_DEVICE = previous;
+  }
+});
+
 test('không gọi adb khi chưa xác nhận, chặn production và đích trống', () => {
   assert.throws(() => device(false), Missing);
   const qaPkg = 'package:' + pkg + '.w4qa';
@@ -789,6 +812,52 @@ test('Seed · từ chối trước push nếu mất quyền, sai chủ, ZIP có 
   }
 });
 
+const diagStack = '----- pid 442 at 2026-12-19 -----\n  #00 pc 0000000000000123 /apex/lib64/libc.so (fixture-private)';
+const diagRecord = (name,pid = '442') => 'ApplicationExitInfo #0:\n timestamp=2026-12-19 01:01:01.500 pid=' +
+  pid + ' realUid=10001\n process=' + name + ' reason=1 (EXIT_SELF) subreason=0\n description=fixture-private';
+
+test('DIAG-EXIT · log QA vẫn không đủ khi stack sai hoặc không có bản ghi đúng lượt', async () => {
+  const valid = diagRecord(qaPkg);
+  for (const [stack,exit,reason] of [
+    [' \r\n\t',valid,/debuggerd/], ['native stack\n #00 pc',valid,/debuggerd/],
+    [diagStack.replace('pid 442','pid 441'),valid,/debuggerd/],
+    [diagStack,'No records found',/exit-info/],
+    [diagStack,diagRecord(pkg) + '\n' + diagRecord(qaPkg,'4423'),/exit-info/],
+    [diagStack,valid.replace('2026-12-19','2026-12-18'),/exit-info/],
+    [diagStack,valid.replace('01:01:01','01:01:10'),/exit-info/],
+    [diagStack,valid.replace('reason=1','unknown'),/exit-info/],
+  ]) {
+    let active = true, marker;
+    const saved = [];
+    const a = {
+      name:qaPkg, active:() => active, back() { active = false; },
+      shell(cmd,...args) {
+        if (cmd === 'date') return args[0] === '+%s' ? '100' : active ? '2026-12-19T01:01:00' : '2026-12-19T01:01:05';
+        if (cmd === 'pidof') return '442';
+        marker = args.at(-1);
+      },
+      adb(args) {
+        if (args[0] === 'logcat') return '100.001 500 1 I ASH_QA_EXIT: ' + marker +
+          '\n100.002 442 1 F libc: FORTIFY fixture-private';
+        return ({ ps:'442 442 fixture-private', debuggerd:stack, dumpsys:exit })[args[1]] +
+          '\n{"refreshToken":"\nfixture-private"}';
+      },
+    };
+    const c = { log(key,data) { saved.push(data); return key; }, step(key,t) { saved.push(JSON.stringify(t)); } };
+    await assert.rejects(diagExit(a,c,1,() => {}),e => e instanceof Missing && reason.test(e.message));
+    assert.doesNotMatch(saved.join('\n'),/fixture-private|refreshToken/);
+    assert.equal(saved.length,5);
+  }
+});
+
+test('adb · không chuyển payload log, stack, ps hoặc exit-info lỗi sang lý do lưu trên đĩa', () => {
+  for (const args of [['logcat'],['shell','debuggerd'],['shell','ps'],['shell','dumpsys','activity','exit-info',qaPkg]]) {
+    const raw = Buffer.from('fixture-private');
+    const error = adbFailure(args,'emulator-5560',{ status:1, stderr:raw, stdout:raw });
+    assert.doesNotMatch(clean(error),/fixture-private/);
+  }
+});
+
 test('DIAG-EXIT · mỗi vòng một Back, đủ bốn buffer, tách mốc, giữ stack và exit-info đúng gói', async t => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ash-diag-'));
   const r = { key: 'DIAG-EXIT-avd', steps: [] };
@@ -807,7 +876,7 @@ test('DIAG-EXIT · mỗi vòng một Back, đủ bốn buffer, tách mốc, gi�
     name: qaPkg, active: () => active, start() { active = true; calls.push('start'); },
     shell(cmd,...args) {
       if (cmd === 'pidof') { assert.equal(args[0],qaPkg); return '442'; }
-      if (cmd === 'date') return '100';
+      if (cmd === 'date') return args[0] === '+%s' ? '100' : active ? '2026-12-19T01:01:00' : '2026-12-19T01:01:05';
       assert.equal(cmd,'log');
       marker = args.at(-1);
     },
@@ -815,8 +884,8 @@ test('DIAG-EXIT · mỗi vòng một Back, đủ bốn buffer, tách mốc, gi�
     adb(args) {
       calls.push(args.join(' '));
       if (args[1] === 'ps') return Buffer.from('PID TID NAME\n442 453 render\n');
-      if (args[1] === 'debuggerd') return Buffer.from('  native stack\n  #00 pc\n');
-      if (args[1] === 'dumpsys') return Buffer.from('ExitInfo\n');
+      if (args[1] === 'debuggerd') return Buffer.from(diagStack);
+      if (args[1] === 'dumpsys') return Buffer.from(diagRecord(qaPkg));
       assert.equal(args[0], 'logcat');
       return Buffer.from(['12-18 01:01:00.001 442 442 F libc: FORTIFY cũ',
         '12-18 01:01:00.002 500 500 I ASH_QA_EXIT: ' + marker,
@@ -833,7 +902,8 @@ test('DIAG-EXIT · mỗi vòng một Back, đủ bốn buffer, tách mốc, gi�
   const load = f => fs.readFileSync(path.join(dir,f),'utf8');
   for (const trial of r.steps) {
     assert.equal(trial.logcat.fatal,1);
-    assert.equal(load(trial.debuggerd),'  native stack\n  #00 pc\n');
+    assert.match(load(trial.debuggerd),/#00 pc 0000000000000123 libc\.so \[omitted\]/);
+    assert.match(load(trial.exitInfo),/pid=442 process=.*w4qa reason=1/);
     assert.match(load(trial.rawLog), /\*\*\* \*\*\* \*\*\*/);
     assert.doesNotMatch(load(trial.rawLog), /cũ|tester|5560/);
     assert.match(trial.symbols.status, /SymDir/);
@@ -847,7 +917,7 @@ test('DIAG-EXIT · debuggerd bị từ chối vẫn lưu lỗi, Back và exit-in
   const a = {
     name: pkg, active: () => active, back() { active = false; },
     shell(cmd,...args) {
-      if (cmd === 'date') return '100';
+      if (cmd === 'date') return args[0] === '+%s' ? '100' : active ? '2026-12-19T01:01:00' : '2026-12-19T01:01:05';
       if (cmd === 'pidof') return '101';
       marker = args.at(-1);
     },
@@ -861,8 +931,8 @@ test('DIAG-EXIT · debuggerd bị từ chối vẫn lưu lỗi, Back và exit-in
     },
   };
   await assert.rejects(diagExit(a,c,1,() => {}), /debuggerd exit 1/);
-  assert.equal(logs['exit-1-debuggerd'],'permission denied\n');
-  assert.equal(logs['exit-1-exit-info'],'exit-info');
+  assert.equal(logs['exit-1-debuggerd'],'[omitted]');
+  assert.equal(logs['exit-1-exit-info'],'[omitted]');
   assert.equal(steps[0].backExited,true);
 });
 
@@ -874,14 +944,14 @@ test('DIAG-EXIT · stack và exit-info đủ vẫn cần dòng QA sau marker, m�
   const a = {
     name:qaPkg, active:() => active, back() { active = false; },
     shell(cmd,...args) {
-      if (cmd === 'date') return '100';
+      if (cmd === 'date') return args[0] === '+%s' ? '100' : active ? '2026-12-19T01:01:00' : '2026-12-19T01:01:05';
       if (cmd === 'pidof') return '442';
       marker = args.at(-1);
     },
     adb(args) {
       if (args[0] === 'logcat') return '100.001 500 1 I ASH_QA_EXIT: ' + marker +
         '\n100.002 4423 1 I app: foreign\n100.003 442 1 I app: ' + secret + qaLine;
-      return Buffer.from(({ ps:'442 442 main', debuggerd:'native stack', dumpsys:'exit-info' })[args[1]] + '\n' + secret);
+      return Buffer.from(({ ps:'442 442 main', debuggerd:diagStack, dumpsys:diagRecord(qaPkg) })[args[1]] + '\n' + secret);
     },
   };
   await assert.rejects(diagExit(a,c,1,() => {}), e => e instanceof Missing && /Thiếu dòng logcat/.test(e.message));
@@ -889,10 +959,10 @@ test('DIAG-EXIT · stack và exit-info đủ vẫn cần dòng QA sau marker, m�
   assert.equal(Object.keys(logs).length,4);
   for (const output of Object.values(logs)) {
     assert.doesNotMatch(output,/fixture-private|foreign/);
-    assert.match(output,/\[REDACTED\]/);
+    if (!output.includes('ASH_QA_EXIT')) assert.match(output,/\[omitted\]/);
   }
   active = true;
-  qaLine = '\n100.004 442 1 I app: done';
+  qaLine = '\n100.004 442 1 I AshLifecycle: onDestroy';
   assert.equal(await diagExit(a,c,1,() => {}),false);
 });
 
@@ -919,7 +989,7 @@ test('NDK · chỉ giải địa chỉ khi .so chưa strip khớp Build ID', t =
   };
   assert.match(symbols(log.replace('abcd','1234'),dir,inspect).status, /sai Build ID/);
   assert.match(symbols(log,dir,() => 'Build ID: abcd').status, /chưa strip/);
-  assert.equal(symbols(log,dir,inspect).output,'stack\n[REDACTED]');
+  assert.equal(symbols(log,dir,inspect).output,'[omitted]\n[omitted]');
   assert.equal(count,1);
   assert.doesNotMatch(redactLog('serial=XYZ /home/tester/foo\nAuthorization: Bearer hidden'), /XYZ|tester|hidden/);
 });
@@ -943,7 +1013,16 @@ test('logcat · lọc trước khi ghi, kể cả JSON, PID ngoài QA, component
     '500 I wm_resume_activity: [0,' + qaPkg + '/' + pkg + '.MainActivity]',
     '500 I ActivityManager: Start proc 542:' + qaPkg + '/u0a1',
     '542 I AshLifecycle: resumed', '442 I app: visible', '541 I app: reopened',
-    ...secrets.map(s => '442 I app: ' + s),
+    ...secrets.map(s => '442 I AshLifecycle: onResume ' + s),
+    '442 I AshLifecycle: {"refreshToken":"', '442 I AshLifecycle: split-value"}',
+    '442 I AshLifecycle: onPause {"accessToken":"\ncontinued-private"}',
+    '442 I Mistagged: onResume unknown-private', '442 I chromium: overlay-private',
+    '442 I chromium: ERR_FAILED overlay-private', '442 I wm_unknown: [' + qaPkg + '/' + pkg + '.MainActivity]',
+    '500 I ActivityTaskManager: Displayed overlay.other/.Activity: +5ms',
+    '500 I ActivityManager: overlay.other overlaps ' + qaPkg,
+    '500 I wm_resume_activity: [0,overlay.other/.Activity]',
+    '500 I am_crash: [0,442,' + qaPkg + ',0,overlay-private]',
+    '500 I am_crash: [0,442,overlay.other,0,overlay-private]',
   ].map(row => '100.100 ' + row.replace(' ', ' 1 ')).join('\n');
   const files = [];
   const a = { name:qaPkg, adb:() => lines };
@@ -952,14 +1031,17 @@ test('logcat · lọc trước khi ghi, kể cả JSON, PID ngoài QA, component
   captureLog(a,c,'test',trial,mark,'442','541');
   assert.equal(files.length,1);
   assert.doesNotMatch(files[0], /ngoài QA|bí mật|token|trước mốc|Fake|\.other|4423/i);
-  assert.equal(files[0].match(/\[REDACTED\]/g).length,secrets.length);
+  assert.doesNotMatch(files[0], /split-value|private|overlay|Mistagged|wm_unknown|visible|reopened/);
+  assert.match(files[0], /onPause \[omitted\]/);
+  assert.match(files[0], /chromium: ERR_FAILED \[omitted\]/);
+  assert.equal(trial.logcat.fatal,1);
   assert.doesNotMatch(redactLog('{"token":\n  "bí mật"}'),/bí mật/);
   for (const raw of secrets) {
     assert.doesNotMatch(clean(new Error(raw)),/bí mật/);
     assert.doesNotMatch(diagnostic(Buffer.from(raw)),/bí mật/);
   }
-  assert.match(files[0], /wm_resume_activity.*\n.*Start proc.*\n.*resumed.*\n.*visible.*\n.*reopened/);
-  assert.equal(trial.logcat.lines,5);
+  assert.match(files[0], /wm_resume_activity.*\n.*Start proc.*\n.*resumed/);
+  assert.equal(trial.logcat.lines,secrets.length + 6);
   assert.throws(() => captureLog(a,c,'stale',{}, { ...mark, marker:'lost' },'442'), Missing);
   assert.equal(files[1],'');
 });

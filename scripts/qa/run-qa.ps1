@@ -1,4 +1,4 @@
-[CmdletBinding()]
+﻿[CmdletBinding()]
 param(
     [ValidateSet('V2','V5','V9','V10','V11','H-002','H-006','H-020','Matrix','DIAG-EXIT','DKA','HEAP','AX','AXPRIME','IME')]
     [string[]]$Cases = @('V2','V5','V9','V10','V11'),
@@ -17,6 +17,7 @@ param(
     [Alias('device-confirmed','-device-confirmed')][switch]$DeviceConfirmed
 )
 $ErrorActionPreference = 'Stop'
+if ($Targets -contains 'device') { throw 'NP05J chưa được PO xác nhận; target thiết bị thật sẽ được bật ở Issue riêng' }
 if (!$PSBoundParameters.ContainsKey('Repeat')) {
     if ($Cases -contains 'HEAP') { $Repeat = 5 }
     elseif ($Cases -contains 'AX' -or $Cases -contains 'AXPRIME') { $Repeat = 25 }

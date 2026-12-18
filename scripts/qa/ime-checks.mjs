@@ -102,7 +102,7 @@ function display(size, density, font) {
     if (key === 'get') return state.font;
     state.font = key === 'delete' ? 'null' : v;
   };
-  return { shell, calls, info:{ width:1080,height:2400,dpi:440,fontScale:1,api:35 }, assertForeground() {} };
+  return { shell, calls, ownsPort:() => true, adb:args => args[0] === 'emu' ? 'ash_audit_v030' : '35', info:{ width:1080,height:2400,dpi:440,fontScale:1,api:35 }, assertForeground() {} };
 }
 
 test('IME · finally giữ override trùng giá trị vật lý, khóa vắng và chuỗi scale khi mất foreground',async () => {
@@ -132,6 +132,46 @@ test('IME · lỗi giữa cấu hình vẫn thử khôi phục cả ba, từ ch�
   await assert.rejects(withDisplay(a,() => setDisplay(a,profiles[0],pause),pause),/Không khôi phục/);
   assert.ok(a.calls.some(args => args[2] === 'reset'));
   assert.ok(a.calls.some(args => args[4] === '1.0'));
+});
+
+test('IME · mất PID, sai tên hoặc API trước từng lệnh ghi thì dừng cả hai lớp khôi phục',async () => {
+  for (const fail of ['PID','name','api']) {
+    for (let limit = 0; limit < 6; limit++) {
+      const a = display(null,null,'null');
+      const writes = () => a.calls.filter(([cmd,key,v]) => cmd === 'wm' ? v : key !== 'get').length;
+      let failed = false, checked = [];
+      const failNow = field => {
+        checked.push(field);
+        if (failed || field !== fail || writes() !== limit) return false;
+        failed = true;
+        return true;
+      };
+      a.ownsPort = () => !failNow('PID');
+      a.adb = args => args[0] === 'emu' ? (failNow('name') ? 'other' : 'ash_audit_v030')
+        : failNow('api') ? '34' : '35';
+      const shell = a.shell;
+      a.shell = (...args) => {
+        if (args[0] === 'wm' ? args[2] : args[1] !== 'get') {
+          assert.deepEqual(checked.slice(-3),['PID','name','api']);
+          checked = [];
+        }
+        return shell(...args);
+      };
+      await assert.rejects(withDisplay(a, () => withDisplay({...a},
+        () => setDisplay(a,profiles[0],pause),pause),pause),/Claude.*thủ công/);
+      assert.equal(writes(),limit);
+      assert.ok(failed);
+    }
+  }
+});
+
+test('IME · mất cổng trong lúc đo thì finally không gửi lệnh khôi phục nào',async () => {
+  const a = display(null,null,'null');
+  await assert.rejects(withDisplay(a,async () => {
+    a.calls.length = 0;
+    a.ownsPort = () => false;
+  },pause),/Claude.*thủ công/);
+  assert.deepEqual(a.calls,[]);
 });
 
 test('IME · CSV và JSON có đủ 88 dòng kể cả khi chưa chạy, không kết luận cho máy thật',async () => {
