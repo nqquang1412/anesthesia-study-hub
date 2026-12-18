@@ -1,5 +1,5 @@
 use crate::commands::ScopedDirFileCleanupGuard;
-use crate::commands::spike::{AppState, DbManager};
+use crate::commands::spike::{AppState, DbManager, pick_pdf_with_lease};
 use ash_core::knowledge::{
     KnowledgeIndex, KnowledgeIndexStats, MatchedTermSpan, ResolvedCitation, TermEvidenceItem,
     resolve_citation_against_books,
@@ -436,23 +436,16 @@ pub async fn library_import_pdf_path(
 
 #[tauri::command]
 pub async fn library_pick_and_import_pdf_android(
-    app: tauri::AppHandle,
+    webview: tauri::Webview,
     state: State<'_, AppState>,
 ) -> Result<BookImportResult, String> {
     let now_ms = super::current_epoch_ms()?;
     let db_manager = Arc::clone(&state.db_manager);
-    let writer_lease = {
-        let db_gate = Arc::clone(&db_manager);
-        tokio::task::spawn_blocking(move || {
-            crate::commands::spike::check_native_pdf_writer_gate(&db_gate, now_ms)
-        })
-        .await
-        .map_err(|e| format!("join library_pick_and_import_pdf_android gate failed: {e}"))??
-    };
-
-    let picked = ash_android_bridge::pick_and_import_pdf(&app)
-        .await
-        .map_err(|e| e.to_string())?;
+    let (picked, writer_lease) = pick_pdf_with_lease(
+        Arc::clone(&db_manager),
+        now_ms,
+        ash_android_bridge::pick_and_import_pdf(&webview),
+    ).await?;
     let pdf_engine = Arc::clone(&state.pdf_engine);
     let layout = state.storage_layout.clone();
 
@@ -474,23 +467,16 @@ pub async fn library_pick_and_import_pdf_android(
 
 #[tauri::command]
 pub async fn library_pick_and_import_pdfs_android(
-    app: tauri::AppHandle,
+    webview: tauri::Webview,
     state: State<'_, AppState>,
 ) -> Result<LibraryBatchImportResultDto, String> {
     let now_ms = super::current_epoch_ms()?;
     let db_manager = Arc::clone(&state.db_manager);
-    let writer_lease = {
-        let db_gate = Arc::clone(&db_manager);
-        tokio::task::spawn_blocking(move || {
-            crate::commands::spike::check_native_pdf_writer_gate(&db_gate, now_ms)
-        })
-        .await
-        .map_err(|e| format!("join library_pick_and_import_pdfs_android gate failed: {e}"))??
-    };
-
-    let picked = ash_android_bridge::pick_and_import_pdfs(&app)
-        .await
-        .map_err(|e| e.to_string())?;
+    let (picked, writer_lease) = pick_pdf_with_lease(
+        Arc::clone(&db_manager),
+        now_ms,
+        ash_android_bridge::pick_and_import_pdfs(&webview),
+    ).await?;
     let pdf_engine = Arc::clone(&state.pdf_engine);
     let layout = state.storage_layout.clone();
 

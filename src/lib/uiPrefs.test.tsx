@@ -53,16 +53,16 @@ it('Android chỉ di trú các khóa hợp lệ một lần qua StrictMode và l
   await mount();
   await mount(1);
   expect(ipc.mock.calls).toEqual([
-    ['ui_prefs_get'], ['ui_prefs_set', { patch, sequence }], ['ui_prefs_get'],
+    ['ui_prefs_get'], ['ui_prefs_set', { patch: {}, initial: patch, sequence }], ['ui_prefs_get'],
   ]);
 });
 
 it('không gửi mặc định khi mọi khóa cũ đều thiếu hoặc không hợp lệ', async () => {
   localStorage.setItem('ash-reading-serif', 'yes');
   localStorage.setItem(goalKey, '1e3');
-  ipc.mockResolvedValueOnce({ ...file, exists: false });
+  ipc.mockResolvedValueOnce({ ...file, exists: false }).mockResolvedValueOnce(file);
   await mount();
-  expect(ipc).toHaveBeenLastCalledWith('ui_prefs_set', { patch: {}, sequence });
+  expect(ipc).toHaveBeenLastCalledWith('ui_prefs_set', { patch: {}, initial: {}, sequence });
 });
 
 it('render từ cache rồi áp dụng tệp, kể cả khi dashboard đã mount, không ghi ngược mặc định', async () => {
@@ -102,8 +102,10 @@ it('render từ cache rồi áp dụng tệp, kể cả khi dashboard đã mount
 it('gửi ngay từng thay đổi trước khi GET trả về và giữ thao tác mới sau lỗi ghi', async () => {
   let resolve!: (value: unknown) => void;
   let reject!: (error: Error) => void;
+  let finishSecond!: (value: unknown) => void;
   ipc.mockReturnValueOnce(new Promise(done => { resolve = done; }))
-    .mockImplementationOnce(() => new Promise((_, fail) => { reject = fail; }));
+    .mockImplementationOnce(() => new Promise((_, fail) => { reject = fail; }))
+    .mockImplementationOnce(() => new Promise(done => { finishSecond = done; }));
   await mount();
   let saved!: Promise<void>;
   await act(async () => {
@@ -120,6 +122,7 @@ it('gửi ngay từng thay đổi trước khi GET trả về và giữ thao tá
     ['ui_prefs_set', { patch: { readingSerif: true }, initial: {}, sequence }],
   ]);
   await act(async () => {
+    finishSecond({ ...file, readingSerif: true, surfaceMode: 'uniform' });
     reject(Error('write failed'));
     await saved;
   });
@@ -155,9 +158,12 @@ it('lỗi di trú vẫn giữ cache và cho phép lưu thay đổi sau đó', as
   expect(prefs.surfaceMode).toBe('uniform');
   expect(prefs.notice).toContain('Không lưu được');
   vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => { throw Error('blocked'); });
+  ipc.mockResolvedValueOnce({ ...file, surfaceMode: 'hybrid' });
   await act(async () => prefs.save({ surfaceMode: 'hybrid' }));
   expect(prefs.surfaceMode).toBe('hybrid');
-  expect(ipc).toHaveBeenLastCalledWith('ui_prefs_set', { patch: { surfaceMode: 'hybrid' }, sequence });
+  expect(ipc).toHaveBeenLastCalledWith('ui_prefs_set', {
+    patch: { surfaceMode: 'hybrid' }, initial: { surfaceMode: 'uniform' }, sequence,
+  });
 });
 
 it('di trú lỗi rồi đổi theme thành công vẫn giữ mục tiêu 20 khi mở lại', async () => {
@@ -166,8 +172,8 @@ it('di trú lỗi rồi đổi theme thành công vẫn giữ mục tiêu 20 khi
   ipc.mockResolvedValueOnce(disk).mockRejectedValueOnce(Error('write failed'))
     .mockImplementation(async (command, args) => {
       if (command === 'ui_prefs_set') {
-        const { patch, sequence } = args as { patch: object; sequence: number };
-        disk = { ...disk, ...patch, sequence, exists: true };
+        const { patch, initial, sequence } = args as { patch: object; initial: object; sequence: number };
+        disk = { ...disk, ...(!disk.exists && initial), ...patch, sequence, exists: true };
       }
       return disk;
     });
@@ -201,6 +207,43 @@ it('gửi mọi patch trước unmount khi Back nhanh, không đợi IPC trướ
   expect(localStorage.getItem('ash-color-scheme')).toBe('dark');
 });
 
+it('GET phiên B vượt SET bỏ mục tiêu của A rồi di trú sau SET, không khôi phục 20', async () => {
+  localStorage.setItem(goalKey, '20');
+  let disk: typeof file & { dailyReviewGoal?: number } = { ...file, exists: false };
+  const writes: Array<() => void> = [];
+  ipc.mockImplementation((command, args) => {
+    if (command === 'ui_prefs_get') return Promise.resolve({ ...disk });
+    return new Promise(done => writes.push(() => {
+      const { initial, patch } = args as { initial: object; patch: { dailyReviewGoal?: number | null } };
+      if (!disk.exists) disk = { ...file, ...initial };
+      if (patch.dailyReviewGoal === null) delete disk.dailyReviewGoal;
+      else if (patch.dailyReviewGoal !== undefined) disk.dailyReviewGoal = patch.dailyReviewGoal;
+      done({ ...disk });
+    }));
+  });
+  // A rời màn hình trước cả phản hồi GET. Cache chỉ được xóa khi SET thành công.
+  let getA!: (dto: unknown) => void;
+  ipc.mockReturnValueOnce(new Promise(done => { getA = done; }));
+  await mount();
+  act(() => { void prefs.save({ dailyReviewGoal: null }); });
+  await mount(1);
+  expect(prefs.dailyReviewGoal).toBe(20);
+  const initial = { dailyReviewGoal: 20 };
+  expect(ipc.mock.calls).toEqual([
+    ['ui_prefs_get'], ['ui_prefs_set', { patch: { dailyReviewGoal: null }, initial, sequence }],
+    ['ui_prefs_get'], ['ui_prefs_set', { patch: {}, initial, sequence }],
+  ]);
+  await act(async () => { getA(disk); writes[0](); });
+  expect(localStorage.getItem(goalKey)).toBe('20');
+  await act(async () => writes[1]());
+  expect(disk.dailyReviewGoal).toBeUndefined();
+  expect(prefs.dailyReviewGoal).toBeNull();
+  expect(localStorage.getItem(goalKey)).toBeNull();
+  expect(container.textContent).toContain('Đặt mục tiêu');
+  await mount(2);
+  expect(prefs.dailyReviewGoal).toBeNull();
+});
+
 it('di trú đang chờ chỉ đi kèm trường vừa đổi và không khôi phục mục tiêu cũ', async () => {
   localStorage.setItem(goalKey, '20');
   const replies: Array<(value: unknown) => void> = [];
@@ -212,11 +255,12 @@ it('di trú đang chờ chỉ đi kèm trường vừa đổi và không khôi p
     void prefs.save({ readingSerif: true });
     void prefs.save({ colorScheme: 'light' });
   });
+  const initial = { dailyReviewGoal: 20 };
   expect(ipc.mock.calls.slice(1)).toEqual([
-    ['ui_prefs_set', { patch: { dailyReviewGoal: 20 }, sequence }],
-    ['ui_prefs_set', { patch: { dailyReviewGoal: 30 }, sequence }],
-    ['ui_prefs_set', { patch: { dailyReviewGoal: 30, readingSerif: true }, sequence }],
-    ['ui_prefs_set', { patch: { dailyReviewGoal: 30, colorScheme: 'light' }, sequence }],
+    ['ui_prefs_set', { patch: {}, initial, sequence }],
+    ['ui_prefs_set', { patch: { dailyReviewGoal: 30 }, initial, sequence }],
+    ['ui_prefs_set', { patch: { readingSerif: true }, initial, sequence }],
+    ['ui_prefs_set', { patch: { colorScheme: 'light' }, initial, sequence }],
   ]);
   await act(async () => {
     for (const reply of replies.reverse()) reply({ ...file, dailyReviewGoal: 30 });

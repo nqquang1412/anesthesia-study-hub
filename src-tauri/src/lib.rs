@@ -567,6 +567,39 @@ fn reopening_checks_verified_auto_backups_at_the_utc_day_boundary() {
 }
 
 #[test]
+fn contextual_picker_rejection_or_cancellation_allows_restore() {
+    use ash_android_bridge::BridgeError;
+    use commands::spike::pick_pdf_with_lease;
+
+    let tmp = tempfile::tempdir().unwrap();
+    let layout = ash_storage::resolve_android_data_root(tmp.path()).unwrap();
+    let db = Arc::new(DbManager::initialize_from_layout(&layout).unwrap());
+    let gate = &db.activity_gate;
+    tauri::async_runtime::block_on(async {
+        for reason in ["ORIGIN_UNAVAILABLE", "activity_destroyed"] {
+            let result = pick_pdf_with_lease(Arc::clone(&db), 1_000, async {
+                assert_eq!(gate.try_acquire_restore_exclusive().unwrap_err(), "storage_busy");
+                Err::<(), _>(BridgeError::InvokeFailed(reason.into()))
+            }).await;
+            assert!(result.unwrap_err().contains(reason));
+            assert!(gate.try_acquire_restore_exclusive().is_ok());
+        }
+
+        let (started, waiting) = tokio::sync::oneshot::channel();
+        let picker = pick_pdf_with_lease(Arc::clone(&db), 1_000, async {
+            started.send(()).unwrap();
+            std::future::pending::<Result<(), BridgeError>>().await
+        });
+        let task = tokio::spawn(picker);
+        waiting.await.unwrap();
+        assert_eq!(gate.try_acquire_restore_exclusive().unwrap_err(), "storage_busy");
+        task.abort();
+        assert!(task.await.unwrap_err().is_cancelled());
+        assert!(gate.try_acquire_restore_exclusive().is_ok());
+    });
+}
+
+#[test]
 fn rejected_android_request_releases_writer_before_restore() {
     let tmp = tempfile::tempdir().unwrap();
     let layout = ash_storage::resolve_android_data_root(tmp.path()).unwrap();

@@ -8,7 +8,7 @@ use ash_sync::{
 };
 #[cfg(not(windows))]
 use ash_sync::OAuthTokenStore;
-use tauri::State;
+use tauri::{Manager, State};
 #[cfg(target_os = "android")]
 use {
     ash_storage::StorageLayout,
@@ -247,7 +247,7 @@ impl SyncHttpClient for AndroidBridgeHttpClient {
 
 #[cfg(target_os = "android")]
 fn ensure_android_fresh_token_unlocked(
-    app: &tauri::AppHandle,
+    webview: &tauri::Webview,
     db_manager: &DbManager,
     expected_gen: u64,
     http: &AndroidBridgeHttpClient,
@@ -288,7 +288,7 @@ fn ensure_android_fresh_token_unlocked(
         return Ok(());
     }
 
-    match tauri::async_runtime::block_on(ash_android_bridge::authorize_drive(app, false)) {
+    match tauri::async_runtime::block_on(ash_android_bridge::authorize_drive(webview, false)) {
         Ok(auth) => {
             if db_manager.store_generation() != expected_gen {
                 return Err(SyncError::DriveError("stale_store_generation".into()));
@@ -348,7 +348,7 @@ fn ensure_android_fresh_token_unlocked(
 
 #[cfg(target_os = "android")]
 fn run_drive_http_phase<T, F>(
-    app: &tauri::AppHandle,
+    webview: &tauri::Webview,
     db_manager: &DbManager,
     expected_gen: u64,
     http: &AndroidBridgeHttpClient,
@@ -362,7 +362,7 @@ where
 {
     let had_cached = store.load()?.is_some();
     ensure_android_fresh_token_unlocked(
-        app,
+        webview,
         db_manager,
         expected_gen,
         http,
@@ -374,7 +374,7 @@ where
         Err(SyncError::AuthRequired) if had_cached => {
             let _ = store.delete();
             ensure_android_fresh_token_unlocked(
-                app,
+                webview,
                 db_manager,
                 expected_gen,
                 http,
@@ -391,7 +391,7 @@ where
 #[cfg(not(target_os = "android"))]
 #[allow(clippy::too_many_arguments)]
 fn run_drive_http_phase<T, F>(
-    _app: &tauri::AppHandle,
+    _webview: &tauri::Webview,
     _db_manager: &DbManager,
     _expected_gen: u64,
     _http: &PlatformHttpClient,
@@ -525,7 +525,7 @@ pub async fn sync_get_status(
 
 #[tauri::command]
 pub async fn sync_export_local_zip(
-    app: tauri::AppHandle,
+    webview: tauri::Webview,
     state: State<'_, AppState>,
     dest_path: Option<String>,
 ) -> Result<Option<LocalSyncExportResult>, String> {
@@ -559,7 +559,7 @@ pub async fn sync_export_local_zip(
         .map_err(|e| format!("join sync_export_local_zip failed: {e}"))??;
 
         let saf_res = match ash_android_bridge::export_zip_to_saf(
-            &app,
+            &webview,
             &staged_zip.display().to_string(),
             "ash_sync_v1.zip",
         )
@@ -583,7 +583,7 @@ pub async fn sync_export_local_zip(
 
     #[cfg(not(target_os = "android"))]
     {
-        let _ = app;
+        let _ = webview;
         let target = match dest_path {
             Some(raw) => super::validate_output_file_path(&raw, Some(&state.storage_layout.root))?,
             None => {
@@ -619,7 +619,7 @@ pub async fn sync_export_local_zip(
 
 #[tauri::command]
 pub async fn sync_import_local_zip(
-    app: tauri::AppHandle,
+    webview: tauri::Webview,
     state: State<'_, AppState>,
     zip_path: Option<String>,
 ) -> Result<Option<SyncApplyReport>, String> {
@@ -639,7 +639,7 @@ pub async fn sync_import_local_zip(
     #[cfg(target_os = "android")]
     let (_cleanup_guard, target_zip) = {
         let _ = zip_path;
-        let picked = match ash_android_bridge::pick_and_import_zip(&app).await {
+        let picked = match ash_android_bridge::pick_and_import_zip(&webview).await {
             Ok(p) => p,
             Err(err) => {
                 let msg = err.to_string();
@@ -656,7 +656,7 @@ pub async fn sync_import_local_zip(
 
     #[cfg(not(target_os = "android"))]
     let (_cleanup_guard, target_zip) = {
-        let _ = app;
+        let _ = webview;
         let path = match zip_path {
             Some(raw) => super::validate_input_file_path(&raw, Some(&layout.root))?,
             None => {
@@ -727,7 +727,7 @@ pub fn sync_google_cancel_sign_in(attempt: String) -> Result<bool, String> {
 
 #[tauri::command]
 pub async fn sync_google_sign_in(
-    app: tauri::AppHandle,
+    webview: tauri::Webview,
     attempt: Option<String>,
     state: State<'_, AppState>,
 ) -> Result<SyncDeviceStatusDto, String> {
@@ -746,7 +746,7 @@ pub async fn sync_google_sign_in(
 
     #[cfg(windows)]
     {
-        let _ = app;
+        let _ = webview;
         tokio::task::spawn_blocking(move || {
             let cfg = oauth_build_config();
             let http = ash_sync::WinHttpClient::new();
@@ -785,11 +785,12 @@ pub async fn sync_google_sign_in(
 
     #[cfg(target_os = "android")]
     {
-        let auth = ash_android_bridge::authorize_drive(&app, true)
+        let auth = ash_android_bridge::authorize_drive(&webview, true)
             .await
             .map_err(|e| e.to_string())?;
         tokio::task::spawn_blocking(move || {
             let cfg = oauth_build_config();
+            let app = webview.app_handle().clone();
             let http = AndroidBridgeHttpClient::new(app.clone());
             let store = AndroidKeySealerTokenStore::new(app, layout.clone());
             let mut account_email = auth.account_email;
@@ -832,7 +833,7 @@ pub async fn sync_google_sign_in(
 
     #[cfg(all(not(windows), not(target_os = "android")))]
     {
-        let _ = (app, db_manager, layout, now_ms, gen_before);
+        let _ = (webview, db_manager, layout, now_ms, gen_before);
         Err("Đăng nhập Google Drive chỉ hỗ trợ trên Windows và Android".into())
     }
 }
@@ -873,7 +874,7 @@ pub async fn sync_google_sign_out(
 
 #[tauri::command]
 pub async fn sync_google_run_now(
-    app: tauri::AppHandle,
+    webview: tauri::Webview,
     state: State<'_, AppState>,
 ) -> Result<SyncRunReport, String> {
     let db_manager = Arc::clone(&state.db_manager);
@@ -883,7 +884,7 @@ pub async fn sync_google_run_now(
     let now_ms = super::current_epoch_ms()?;
 
     tokio::task::spawn_blocking(move || {
-        let report = with_drive_client(&app, &layout, |client, http, store| {
+        let report = with_drive_client(webview.app_handle(), &layout, |client, http, store| {
             let gen_before = check_sync_write_preconditions(&db_manager, now_ms)?;
             let prepared = db_manager.with_conn_mut(|conn| {
                 if db_manager.store_generation() != gen_before {
@@ -895,7 +896,7 @@ pub async fn sync_google_run_now(
             })?;
 
             let http_res = run_drive_http_phase(
-                &app,
+                &webview,
                 &db_manager,
                 gen_before,
                 http,
@@ -959,7 +960,7 @@ pub async fn sync_resume_after_restore(
 
 #[tauri::command]
 pub async fn sync_reset_from_drive(
-    app: tauri::AppHandle,
+    webview: tauri::Webview,
     state: State<'_, AppState>,
 ) -> Result<SyncApplyReport, String> {
     let db_manager = Arc::clone(&state.db_manager);
@@ -969,7 +970,7 @@ pub async fn sync_reset_from_drive(
     let now_ms = super::current_epoch_ms()?;
 
     tokio::task::spawn_blocking(move || {
-        let rep = with_drive_client(&app, &layout, |client, http, store| {
+        let rep = with_drive_client(webview.app_handle(), &layout, |client, http, store| {
             let gen_before = check_sync_write_preconditions(&db_manager, now_ms)?;
             let prepared = db_manager.with_conn(|conn| {
                 if db_manager.store_generation() != gen_before {
@@ -981,7 +982,7 @@ pub async fn sync_reset_from_drive(
             })?;
 
             let http_res = run_drive_http_phase(
-                &app,
+                &webview,
                 &db_manager,
                 gen_before,
                 http,
@@ -1023,7 +1024,7 @@ pub async fn sync_reset_from_drive(
 
 #[tauri::command]
 pub async fn sync_drive_list_books(
-    app: tauri::AppHandle,
+    webview: tauri::Webview,
     state: State<'_, AppState>,
 ) -> Result<Vec<RemoteBookEntry>, String> {
     let db_manager = Arc::clone(&state.db_manager);
@@ -1031,7 +1032,7 @@ pub async fn sync_drive_list_books(
     let now_ms = super::current_epoch_ms()?;
 
     tokio::task::spawn_blocking(move || {
-        with_drive_client(&app, &layout, |client, http, store| {
+        with_drive_client(webview.app_handle(), &layout, |client, http, store| {
             let gen_before = check_sync_write_preconditions(&db_manager, now_ms)?;
             let prepared = db_manager.with_conn(|conn| {
                 if db_manager.store_generation() != gen_before {
@@ -1042,7 +1043,7 @@ pub async fn sync_drive_list_books(
                     .map_err(|e| e.to_string())
             })?;
             let output = run_drive_http_phase(
-                &app,
+                &webview,
                 &db_manager,
                 gen_before,
                 http,
@@ -1069,7 +1070,7 @@ pub async fn sync_drive_list_books(
 
 #[tauri::command]
 pub async fn sync_drive_upload_book(
-    app: tauri::AppHandle,
+    webview: tauri::Webview,
     state: State<'_, AppState>,
     book_id: String,
     progress: tauri::ipc::Channel<u8>,
@@ -1080,7 +1081,7 @@ pub async fn sync_drive_upload_book(
 
     tokio::task::spawn_blocking(move || {
         let _writer_lease = db_manager.activity_gate.try_acquire_writer()?;
-        with_drive_client(&app, &layout, |client, http, store| {
+        with_drive_client(webview.app_handle(), &layout, |client, http, store| {
             let gen_before = check_sync_write_preconditions(&db_manager, now_ms)?;
             let prepared = db_manager.with_conn(|conn| {
                 if db_manager.store_generation() != gen_before {
@@ -1091,7 +1092,7 @@ pub async fn sync_drive_upload_book(
                     .map_err(|e| e.to_string())
             })?;
             let output = run_drive_http_phase(
-                &app,
+                &webview,
                 &db_manager,
                 gen_before,
                 http,
@@ -1122,7 +1123,7 @@ pub async fn sync_drive_upload_book(
 
 #[tauri::command]
 pub async fn sync_drive_download_book(
-    app: tauri::AppHandle,
+    webview: tauri::Webview,
     state: State<'_, AppState>,
     drive_file_id: String,
     progress: tauri::ipc::Channel<u8>,
@@ -1136,7 +1137,7 @@ pub async fn sync_drive_download_book(
 
     tokio::task::spawn_blocking(move || {
         let _writer_lease = db_manager.activity_gate.try_acquire_writer()?;
-        let imported = with_drive_client(&app, &layout, |client, http, store| {
+        let imported = with_drive_client(webview.app_handle(), &layout, |client, http, store| {
             let gen_before = check_sync_write_preconditions(&db_manager, now_ms)?;
             db_manager.with_conn(|conn| {
                 if db_manager.store_generation() != gen_before {
@@ -1147,7 +1148,7 @@ pub async fn sync_drive_download_book(
                     .map_err(|e| e.to_string())
             })?;
             let staged = run_drive_http_phase(
-                &app,
+                &webview,
                 &db_manager,
                 gen_before,
                 http,

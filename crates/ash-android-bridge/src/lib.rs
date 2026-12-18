@@ -265,13 +265,13 @@ pub fn init_google_auth<R: Runtime>() -> TauriPlugin<R> {
 
 #[cfg(target_os = "android")]
 async fn run_saf_plugin_async<R: Runtime, T: serde::de::DeserializeOwned>(
-    app: &AppHandle<R>,
+    webview: &tauri::Webview<R>,
     method: &str,
 ) -> Result<T, BridgeError> {
-    let handle = app.state::<SafBridgeHandle<R>>();
+    let handle = webview.state::<SafBridgeHandle<R>>();
     handle
         .0
-        .run_mobile_plugin_async::<T>(method, serde_json::json!({}))
+        .run_mobile_plugin_with_webview_async::<T>(webview, method, serde_json::json!({}))
         .await
         .map_err(|e| BridgeError::InvokeFailed(e.to_string()))
 }
@@ -290,29 +290,29 @@ async fn run_media_capture_async<R: Runtime, T: serde::de::DeserializeOwned>(
 }
 
 pub async fn pick_and_import_pdf<R: Runtime>(
-    app: &AppHandle<R>,
+    webview: &tauri::Webview<R>,
 ) -> Result<PickAndImportResult, BridgeError> {
     #[cfg(target_os = "android")]
     {
-        run_saf_plugin_async(app, "pickAndImportPdf").await
+        run_saf_plugin_async(webview, "pickAndImportPdf").await
     }
     #[cfg(not(target_os = "android"))]
     {
-        let _ = app;
+        let _ = webview;
         Err(BridgeError::UnsupportedPlatform)
     }
 }
 
 pub async fn pick_and_import_pdfs<R: Runtime>(
-    app: &AppHandle<R>,
+    webview: &tauri::Webview<R>,
 ) -> Result<PickAndImportPdfsResult, BridgeError> {
     #[cfg(target_os = "android")]
     {
-        run_saf_plugin_async(app, "pickAndImportPdfs").await
+        run_saf_plugin_async(webview, "pickAndImportPdfs").await
     }
     #[cfg(not(target_os = "android"))]
     {
-        let _ = app;
+        let _ = webview;
         Err(BridgeError::UnsupportedPlatform)
     }
 }
@@ -365,44 +365,45 @@ pub async fn open_external_url<R: Runtime>(
 }
 
 pub async fn pick_and_import_zip<R: Runtime>(
-    app: &AppHandle<R>,
+    webview: &tauri::Webview<R>,
 ) -> Result<PickZipResult, BridgeError> {
     #[cfg(target_os = "android")]
     {
-        run_saf_plugin_async(app, "pickAndImportZip").await
+        run_saf_plugin_async(webview, "pickAndImportZip").await
     }
     #[cfg(not(target_os = "android"))]
     {
-        let _ = app;
+        let _ = webview;
         Err(BridgeError::UnsupportedPlatform)
     }
 }
 
 pub async fn pick_and_import_backup_zip<R: Runtime>(
-    app: &AppHandle<R>,
+    webview: &tauri::Webview<R>,
 ) -> Result<PickBackupZipResult, BridgeError> {
     #[cfg(target_os = "android")]
     {
-        run_saf_plugin_async(app, "pickAndImportBackupZip").await
+        run_saf_plugin_async(webview, "pickAndImportBackupZip").await
     }
     #[cfg(not(target_os = "android"))]
     {
-        let _ = app;
+        let _ = webview;
         Err(BridgeError::UnsupportedPlatform)
     }
 }
 
 pub async fn export_zip_to_saf<R: Runtime>(
-    app: &AppHandle<R>,
+    webview: &tauri::Webview<R>,
     source_path: &str,
     suggested_filename: &str,
 ) -> Result<ExportZipResult, BridgeError> {
     #[cfg(target_os = "android")]
     {
-        let handle = app.state::<SafBridgeHandle<R>>();
+        let handle = webview.state::<SafBridgeHandle<R>>();
         handle
             .0
-            .run_mobile_plugin_async::<ExportZipResult>(
+            .run_mobile_plugin_with_webview_async::<ExportZipResult>(
+                webview,
                 "exportZipToSaf",
                 ExportZipArgs {
                     source_path,
@@ -414,7 +415,7 @@ pub async fn export_zip_to_saf<R: Runtime>(
     }
     #[cfg(not(target_os = "android"))]
     {
-        let _ = (app, source_path, suggested_filename);
+        let _ = (webview, source_path, suggested_filename);
         Err(BridgeError::UnsupportedPlatform)
     }
 }
@@ -498,15 +499,16 @@ pub async fn unseal_secret<R: Runtime>(
 }
 
 pub async fn authorize_drive<R: Runtime>(
-    app: &AppHandle<R>,
+    webview: &tauri::Webview<R>,
     interactive: bool,
 ) -> Result<AuthorizeDriveResult, BridgeError> {
     #[cfg(target_os = "android")]
     {
-        let handle = app.state::<GoogleAuthHandle<R>>();
+        let handle = webview.state::<GoogleAuthHandle<R>>();
         handle
             .plugin
-            .run_mobile_plugin_async::<AuthorizeDriveResult>(
+            .run_mobile_plugin_with_webview_async::<AuthorizeDriveResult>(
+                webview,
                 "authorizeDrive",
                 AuthorizeDriveArgs { interactive },
             )
@@ -515,7 +517,7 @@ pub async fn authorize_drive<R: Runtime>(
     }
     #[cfg(not(target_os = "android"))]
     {
-        let _ = (app, interactive);
+        let _ = (webview, interactive);
         Err(BridgeError::UnsupportedPlatform)
     }
 }

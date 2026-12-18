@@ -94,34 +94,54 @@ export function useUiPrefs() {
   const [notice, setNotice] = useState<string | null>(null);
   const edits = useRef<Patch>({});
   const lifecycle = useRef<'idle' | 'mounted' | 'unmounted'>('idle');
-  const loadedFile = useRef(false);
+  const needsInitial = useRef(true);
   const sequenced = useRef(true);
-  const migration = useRef<Patch | null>(null);
+  const retry = useRef<Patch>({});
 
-  const write = useCallback(async (patch: Patch) => {
-    if (migration.current) {
-      // Phản hồi cũ chỉ xác nhận đúng phiên bản khóa di trú đã gửi đi.
-      for (const [key, value] of Object.entries(patch)) {
-        if (key in migration.current) migration.current = { ...migration.current, [key]: value };
-      }
+  const applyFile = useCallback((dto: UiPrefsDto) => {
+    if (lifecycle.current !== 'mounted') return;
+    needsInitial.current = false;
+    if (dto.corrupt) {
+      setNotice('Tệp tùy chọn giao diện bị hỏng. Đang dùng tùy chọn trên thiết bị.');
+      return;
     }
-    const pending = migration.current;
-    const changes = { ...pending, ...patch };
+    // GET hoặc di trú có thể về sau thao tác mới, kể cả khi đang chờ bỏ mục tiêu.
+    const loaded: Patch = { dailyReviewGoal: dto.dailyReviewGoal ?? null };
+    if (dto.colorScheme !== undefined) loaded.colorScheme = dto.colorScheme;
+    if (dto.surfaceMode !== undefined) loaded.surfaceMode = dto.surfaceMode;
+    if (dto.readingSerif !== undefined) loaded.readingSerif = dto.readingSerif;
+    for (const key of Object.keys(edits.current) as (keyof UiPrefs)[]) delete loaded[key];
+    mirror(loaded);
+    setPrefs(prev => ({ ...prev, ...loaded }));
+  }, []);
+
+  const write = useCallback(async (patch?: Patch) => {
+    // Cache chỉ khởi tạo tệp. Chỉ thử lại thao tác người dùng đã thất bại khi di trú.
+    const changes = patch ? { ...retry.current, ...patch } : {};
+    if (patch) retry.current = {};
+    const initializing = needsInitial.current;
     try {
       const saved = await invoke<UiPrefsDto>('ui_prefs_set', {
         patch: changes,
         ...(sequenced.current && { sequence: nextSequence() }),
-        ...(!loadedFile.current && { initial: local }),
+        ...(initializing && { initial: local }),
       });
-      if (migration.current === pending) migration.current = null;
-      if (lifecycle.current === 'mounted' && changes.dailyReviewGoal === null && edits.current.dailyReviewGoal === null
+      if (lifecycle.current !== 'mounted') return;
+      if (needsInitial.current) applyFile(saved);
+      if (changes.dailyReviewGoal === null && edits.current.dailyReviewGoal === null
           && saved.dailyReviewGoal == null) {
         mirror({ dailyReviewGoal: null });
       }
     } catch {
+      if (lifecycle.current !== 'mounted') return;
+      if (initializing) {
+        for (const key of Object.keys(changes) as (keyof UiPrefs)[]) {
+          if (edits.current[key] === changes[key]) Object.assign(retry.current, { [key]: changes[key] });
+        }
+      }
       setNotice(saveError);
     }
-  }, [local]);
+  }, [applyFile, local]);
 
   useEffect(() => {
     if (!notice) return;
@@ -141,7 +161,6 @@ export function useUiPrefs() {
       try {
         dto = await invoke<UiPrefsDto>('ui_prefs_get');
         if (lifecycle.current !== 'mounted') return;
-        loadedFile.current = true;
         // Bản bridge cũ chỉ nhận patch.
         sequenced.current = dto.sequence !== undefined;
         lastSequence = Math.max(lastSequence, dto.sequence ?? 0);
@@ -149,27 +168,12 @@ export function useUiPrefs() {
         setNotice('Không đọc được tùy chọn giao diện. Đang dùng tùy chọn trong WebView.');
         return;
       }
-      if (dto.corrupt) {
-        setNotice('Tệp tùy chọn giao diện bị hỏng. Đang dùng tùy chọn trên thiết bị.');
-        return;
-      }
-      if (!dto.exists) {
-        migration.current = { ...local, ...edits.current };
-        await write({});
-        return;
-      }
-      // Không khôi phục mục tiêu đã bỏ từ cache WebView chưa kịp cập nhật.
-      const loaded: Patch = { dailyReviewGoal: dto.dailyReviewGoal ?? null };
-      if (dto.colorScheme !== undefined) loaded.colorScheme = dto.colorScheme;
-      if (dto.surfaceMode !== undefined) loaded.surfaceMode = dto.surfaceMode;
-      if (dto.readingSerif !== undefined) loaded.readingSerif = dto.readingSerif;
-      // GET đến muộn không được ghi đè thao tác mới, kể cả khi đang chờ bỏ mục tiêu.
-      for (const key of Object.keys(edits.current) as (keyof UiPrefs)[]) delete loaded[key];
-      mirror(loaded);
-      setPrefs(prev => ({ ...prev, ...loaded }));
+      if (!needsInitial.current) return;
+      if (dto.exists) applyFile(dto);
+      else await write();
     })().catch(() => setNotice(saveError));
     return cleanup;
-  }, [android, local, write]);
+  }, [android, applyFile, write]);
 
   // Windows vẫn ghi từng khóa khi mount và khi chính giá trị đó thay đổi.
   useEffect(() => {

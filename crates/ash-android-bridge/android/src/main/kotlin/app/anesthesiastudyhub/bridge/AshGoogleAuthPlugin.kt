@@ -123,16 +123,13 @@ class AshGoogleAuthPlugin(private val activity: Activity) : Plugin(activity) {
 
     @Command
     fun authorizeDrive(invoke: Invoke) {
-        val args = invoke.parseArgs(AuthorizeDriveArgs::class.java)
-        val request = AuthorizationRequest.Builder()
-            .setRequestedScopes(listOf(Scope(GoogleAuthValidators.DRIVE_FILE_SCOPE)))
-            .build()
-
-        activity.runOnUiThread {
-            val closed = "Cửa sổ đăng nhập Google đã đóng. Vui lòng thử lại."
-            val origin = presentingActivity(invoke) ?: return@runOnUiThread invoke.reject(closed)
-            val pending = origin.beginRequest(invoke, closed) ?: return@runOnUiThread
+        val closed = "Cửa sổ đăng nhập Google đã đóng. Vui lòng thử lại."
+        invoke.withRequest(closed) { origin, pending ->
             try {
+                val args = invoke.parseArgs(AuthorizeDriveArgs::class.java)
+                val request = AuthorizationRequest.Builder()
+                    .setRequestedScopes(listOf(Scope(GoogleAuthValidators.DRIVE_FILE_SCOPE)))
+                    .build()
                 // Listener gắn với Activity sẽ bị gỡ ở onStop, kể cả khi Task chưa trả kết quả.
                 Identity.getAuthorizationClient(origin).authorize(request).addOnCompleteListener { task ->
                     if (!pending.isPending) return@addOnCompleteListener

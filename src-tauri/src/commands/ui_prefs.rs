@@ -117,7 +117,8 @@ fn write(
         return Err("invalid UI preferences".into());
     }
     let mut dto = read(root)?;
-    // Thao tác trước khi GET trả về chỉ được di trú cache nếu chưa có tệp.
+    // GET có thể đã bị một SET từ WebView khác vượt qua. Kiểm tra lại dưới WRITE_LOCK.
+    // initial không nâng mốc thứ tự của bất kỳ trường nào, kể cả khi tạo tệp.
     if !dto.exists && let Some(seed) = initial {
         dto.file.prefs = seed;
     }
@@ -139,7 +140,8 @@ fn write(
         prefs.daily_review_goal = goal.map(Some);
         next.daily_review_goal = sequence;
     }
-    if next == *order && dto.exists && !dto.corrupt {
+    // Di trú thuần (patch rỗng) không được thay cả tệp hỏng vừa xuất hiện.
+    if next == *order && dto.exists {
         return Ok(dto);
     }
     let bytes = serde_json::to_vec(&dto.file).map_err(|e| e.to_string())?;
@@ -241,6 +243,31 @@ mod tests {
     }
 
     #[test]
+    fn migration_cannot_restore_a_goal_cleared_by_another_webview() {
+        for migrate_first in [false, true] {
+            let dir = tempfile::tempdir().unwrap();
+            let root = dir.path();
+            let mut order = WriteOrder::default();
+            let seed = || serde_json::from_value(json!({"dailyReviewGoal":20})).unwrap();
+            let clear = || serde_json::from_value(json!({"dailyReviewGoal":null})).unwrap();
+            // A đã gửi SET(1) rồi Back. GET của B vượt SET và đọc cache 20.
+            assert!(!read(root).unwrap().exists);
+            if migrate_first {
+                write(root, UiPrefsPatch::default(), Some(seed()), 2, &mut order).unwrap();
+                assert_eq!(order.latest(), 0);
+            }
+            let mut saved = write(root, clear(), Some(seed()), 1, &mut order).unwrap();
+            if !migrate_first {
+                saved = write(root, UiPrefsPatch::default(), Some(seed()), 2, &mut order).unwrap();
+            }
+            assert_eq!(order.latest(), 1);
+            assert!(saved.exists && !saved.corrupt);
+            assert_eq!(saved.file.prefs.daily_review_goal, None);
+            assert_eq!(read(root).unwrap().file.prefs.daily_review_goal, None);
+        }
+    }
+
+    #[test]
     fn edits_before_get_seed_only_a_missing_file() {
         let dir = tempfile::tempdir().unwrap();
         let root = dir.path();
@@ -283,6 +310,10 @@ mod tests {
             assert_eq!(serde_json::to_value(read(dir.path()).unwrap()).unwrap(), json!({
                 "version": 1, "exists": true, "corrupt": true
             }));
+            assert_eq!(fs::read_to_string(&path).unwrap(), data);
+            let dto = write(dir.path(), UiPrefsPatch::default(), Some(UiPrefsPatch::default()),
+                1, &mut WriteOrder::default()).unwrap();
+            assert!(dto.corrupt);
             assert_eq!(fs::read_to_string(&path).unwrap(), data);
         }
         set(dir.path(), json!({"colorScheme":"dark"})).unwrap();

@@ -8,7 +8,6 @@ import android.os.StatFs
 import android.provider.OpenableColumns
 import androidx.activity.ComponentActivity
 import androidx.activity.result.ActivityResult
-import androidx.activity.result.ActivityResultLauncher
 import androidx.activity.result.contract.ActivityResultContract
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.core.view.WindowCompat
@@ -31,96 +30,47 @@ import java.util.concurrent.Executors
 // Một ViewModel cho mỗi Activity, kể cả khi PluginManager đã thay plugin theo tên.
 // Mọi chuyển trạng thái và callback ActivityResult/Task đều chạy trên luồng chính.
 class ActivityRequests : ViewModel() {
-    private val pending = mutableSetOf<PendingRequest>()
+    internal val pending = mutableSetOf<AndroidRequest>()
 
     fun attach(activity: ComponentActivity) {
         pending.toList().forEach { it.attach(activity) }
     }
 
     fun detach(activity: ComponentActivity) {
-        pending.toList().forEach { it.detach(activity) }
-    }
-
-    internal fun begin(activity: ComponentActivity, invoke: Invoke, closed: String): PendingRequest {
-        return PendingRequest(activity, invoke, closed) { pending.remove(it) }.also { pending.add(it) }
+        pending.toList().forEach { it.detach(activity, activity.isChangingConfigurations) }
     }
 }
 
-internal class PendingRequest(
-    private var owner: ComponentActivity?,
-    private var call: Invoke?,
-    private val closed: String,
-    private val remove: (PendingRequest) -> Unit,
+internal typealias AndroidRequest = PendingRequest<ComponentActivity, Invoke>
+private const val PICKER_CLOSED = "Cửa sổ chọn tệp đã đóng. Vui lòng thử lại."
+
+// Tauri 2.13 điều phối lệnh có WebView trên luồng UI. Không dùng Activity
+// của plugin hiện hành khi nguồn đã mất hoặc IPC thiếu ngữ cảnh.
+internal fun Invoke.withRequest(closed: String, start: (ComponentActivity, AndroidRequest) -> Unit) {
+    val origin = activity as? ComponentActivity
+    val request = beginRequest(
+        origin, this, closed,
+        available = { !it.isFinishing && !it.isDestroyed },
+        reject = { call, message -> call.reject(message) },
+        requests = { ViewModelProvider(it)[ActivityRequests::class.java].pending },
+    ) ?: return
+    try {
+        start(requireNotNull(origin), request)
+    } catch (_: Exception) {
+        request.reject(closed)
+    }
+}
+
+internal fun <I> AndroidRequest.launch(
+    contract: ActivityResultContract<I, ActivityResult>,
+    input: I,
+    result: (ComponentActivity, Invoke, ActivityResult) -> Unit,
 ) {
-    private val key = "ash_request_${UUID.randomUUID()}"
-    private var launcher: ActivityResultLauncher<*>? = null
-    private var resume: ((ComponentActivity) -> Unit)? = null
-    val isPending: Boolean get() = call != null
-
-    fun attach(activity: ComponentActivity) {
-        owner = activity
-        resume?.invoke(activity)
-    }
-
-    fun detach(activity: ComponentActivity) {
-        if (owner !== activity) return
-        if (!activity.isChangingConfigurations) {
-            reject(closed)
-            return
-        }
-        owner = null
-        launcher?.unregister()
-        launcher = null
-    }
-
-    fun finish(deliver: (Invoke) -> Unit) {
-        val invoke = call ?: return
-        call = null
-        owner = null
-        resume = null
-        remove(this)
-        launcher?.unregister()
-        launcher = null
-        deliver(invoke)
-    }
-
-    fun reject(message: String) = finish { it.reject(message) }
-
-    fun <I> launch(
-        contract: ActivityResultContract<I, ActivityResult>,
-        input: I,
-        result: (ComponentActivity, Invoke, ActivityResult) -> Unit,
-    ) {
-        if (call == null) return
-        var launched = false
-        val register = { activity: ComponentActivity ->
-            try {
-                val next = activity.activityResultRegistry.register(key, contract) { value ->
-                    if (owner === activity) finish { result(activity, it, value) }
-                }
-                // register có thể trả ngay kết quả được giữ qua đổi cấu hình.
-                if (call == null) next.unregister() else {
-                    launcher = next
-                    if (!launched) {
-                        launched = true
-                        next.launch(input)
-                    }
-                }
-            } catch (_: Exception) {
-                reject("Không thể mở cửa sổ hệ thống. Vui lòng thử lại.")
-            }
-        }
-        resume = register
-        owner?.let(register)
-    }
-}
-
-internal fun Activity.beginRequest(invoke: Invoke, closed: String): PendingRequest? {
-    if (this !is ComponentActivity || isFinishing || isDestroyed) {
-        invoke.reject(closed)
-        return null
-    }
-    return ViewModelProvider(this)[ActivityRequests::class.java].begin(this, invoke, closed)
+    val key = "ash_request_${UUID.randomUUID()}"
+    launch({ host, callback ->
+        val launcher = host.activityResultRegistry.register(key, contract) { callback(it) }
+        RequestLauncher({ launcher.launch(input) }, { launcher.unregister() })
+    }, result)
 }
 
 @InvokeArg
@@ -163,15 +113,17 @@ class AshSafStoragePlugin(private val activity: Activity) : Plugin(activity) {
         intent: Intent,
         handleResult: SafResultHandler.(Invoke, ActivityResult) -> Unit,
     ) {
-        activity.runOnUiThread {
-            val closed = "Cửa sổ chọn tệp đã đóng. Vui lòng thử lại."
-            val origin = presentingActivity(invoke) ?: return@runOnUiThread invoke.reject(closed)
-            val pending = origin.beginRequest(invoke, closed) ?: return@runOnUiThread
-            pending.launch(ActivityResultContracts.StartActivityForResult(), intent) { host, call, result ->
-                // Sau khi nhận URI, tác vụ sao chép tự hoàn tất và giữ lease đến khi ghi xong.
-                if (host.isFinishing || host.isDestroyed) call.reject(closed)
-                else SafResultHandler(host).handleResult(call, result)
-            }
+        invoke.withRequest(PICKER_CLOSED) { _, pending -> pending.openDocument(intent, handleResult) }
+    }
+
+    private fun AndroidRequest.openDocument(
+        intent: Intent,
+        handleResult: SafResultHandler.(Invoke, ActivityResult) -> Unit,
+    ) {
+        launch(ActivityResultContracts.StartActivityForResult(), intent) { host, call, result ->
+            // Sau khi nhận URI, tác vụ sao chép tự hoàn tất và giữ lease đến khi ghi xong.
+            if (host.isFinishing || host.isDestroyed) call.reject(PICKER_CLOSED)
+            else SafResultHandler(host).handleResult(call, result)
         }
     }
 
@@ -237,28 +189,33 @@ class AshSafStoragePlugin(private val activity: Activity) : Plugin(activity) {
 
     @Command
     fun exportZipToSaf(invoke: Invoke) {
-        val args = invoke.parseArgs(ExportZipArgs::class.java)
+        invoke.withRequest(PICKER_CLOSED) { origin, pending ->
+            pending.createZip(origin, invoke.parseArgs(ExportZipArgs::class.java))
+        }
+    }
+
+    private fun AndroidRequest.createZip(origin: Activity, args: ExportZipArgs) {
         val rawPath = args.sourcePath
         if (rawPath.isNullOrBlank()) {
-            invoke.reject("Thiếu đường dẫn tệp ZIP nguồn để xuất qua SAF")
+            reject("Thiếu đường dẫn tệp ZIP nguồn để xuất qua SAF")
             return
         }
 
         val sourceFile = try {
-            GoogleAuthValidators.resolveSafeInternalFile(activity.filesDir, rawPath, "ash_data")
+            GoogleAuthValidators.resolveSafeInternalFile(origin.filesDir, rawPath, "ash_data")
         } catch (err: Exception) {
-            invoke.reject("Đường dẫn xuất ZIP không hợp lệ: ${err.message ?: err.javaClass.simpleName}")
+            reject("Đường dẫn xuất ZIP không hợp lệ: ${err.message ?: err.javaClass.simpleName}")
             return
         }
         if (!sourceFile.isFile) {
-            invoke.reject("Tệp ZIP nguồn không tồn tại trong kho nội bộ")
+            reject("Tệp ZIP nguồn không tồn tại trong kho nội bộ")
             return
         }
 
         val suggestedName = try {
             GoogleAuthValidators.sanitizeZipExportFilename(args.suggestedFilename)
         } catch (err: Exception) {
-            invoke.reject("Tên tệp ZIP không hợp lệ: ${err.message ?: err.javaClass.simpleName}")
+            reject("Tên tệp ZIP không hợp lệ: ${err.message ?: err.javaClass.simpleName}")
             return
         }
 
@@ -267,7 +224,7 @@ class AshSafStoragePlugin(private val activity: Activity) : Plugin(activity) {
             type = "application/zip"
             putExtra(Intent.EXTRA_TITLE, suggestedName)
         }
-        launchPicker(invoke, intent) { call, result -> handleZipExported(call, result, sourceFile) }
+        openDocument(intent) { call, result -> handleZipExported(call, result, sourceFile) }
     }
 }
 
