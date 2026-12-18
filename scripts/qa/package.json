@@ -1,0 +1,9 @@
+{
+  "name": "ash-qa",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "engines": { "node": ">=24" },
+  "scripts": { "test": "node --test checks.mjs" },
+  "dependencies": { "playwright-core": "1.66.0", "pngjs": "7.0.0" }
+}

@@ -1,0 +1,377 @@
+import fs from 'node:fs';
+import path from 'node:path';
+import { randomUUID } from 'node:crypto';
+import { spawn } from 'node:child_process';
+import { once } from 'node:events';
+import { DatabaseSync } from 'node:sqlite';
+import net from 'node:net';
+import { chromium } from 'playwright-core';
+import { delay, Missing, need, ps, qa, seed, seedHash, sha256, plain, themes, clean } from './common.mjs';
+
+export const exeHash = '3cf264971d1fec886411ccd2f73bf3d36c5c13aa06aae3d9df79bef21ea85e33';
+export function marker(dir, expected) {
+  const raw = fs.readFileSync(plain(path.join(dir, 'ash-project-root.txt')), 'utf8');
+  need(!raw.startsWith('\ufeff') && raw.trim() === path.resolve(expected), 'Marker không trỏ đúng hồ sơ QA');
+  plain(expected);
+  need(sha256(plain(path.join(dir, 'ash-app.exe'))) === exeHash, 'Sai SHA-256 EXE v0.3.0');
+  need(sha256(plain(path.join(dir, 'pdfium.dll'))) === 'c77f05e64e9f096bf2f1259cb0223510463c895232e4aa4eca210a4f5c972341',
+    'Sai SHA-256 PDFium QA');
+}
+
+export function prepare() {
+  marker(qa + '/app', qa + '/qa-root');
+  need(sha256(plain(seed)) === seedHash, 'Sai SHA-256 seed');
+  const id = randomUUID();
+  ps('prepare.ps1', id);
+  const work = path.resolve(qa, 'rm00-' + id);
+  marker(work, work);
+  plain(path.join(work, 'data/db/anesthesia.sqlite'));
+  return work;
+}
+
+export function lastReview(work) {
+  need(path.dirname(path.resolve(work)) === path.resolve(qa) && /^rm00-[0-9a-f-]{36}$/.test(path.basename(work)),
+    'DB phải thuộc bản sao riêng của lượt QA');
+  plain(work);
+  const db = 'anesthesia.sqlite';
+  const copy = fs.mkdtempSync(path.join(work, 'snapshot-'));
+  for (const suffix of ['', '-wal', '-shm']) {
+    const src = plain(path.join(work, 'data/db', db + suffix));
+    if (!suffix || fs.existsSync(src)) fs.copyFileSync(src, path.join(copy, db + suffix));
+  }
+  const con = new DatabaseSync(path.join(copy, db), { readOnly: true });
+  try {
+    con.exec('PRAGMA query_only = ON');
+    need(con.prepare('PRAGMA user_version').get().user_version === 1, 'Sai Schema v1');
+    const row = con.prepare(`SELECT l.rowid AS seq, q.external_id AS question, c.card_kind AS kind,
+      l.rating, l.rating_source AS source, l.state_before AS prior, l.state_after AS state,
+      l.scheduled_days AS days, c.scheduled_days AS cardDays, c.due_epoch_ms AS due,
+      l.review_epoch_ms AS reviewed, l.due_epoch_ms_after AS logDue,
+      (l.due_epoch_ms_after-l.review_epoch_ms)/60000.0 AS minutes
+      FROM srs_review_logs l JOIN srs_cards c ON c.card_id=l.card_id
+      LEFT JOIN questions q ON q.id=c.question_id ORDER BY l.rowid DESC LIMIT 1`).get();
+    return need(row, 'Không có review log');
+  } finally { con.close(); }
+}
+
+export function probe(...args) { return JSON.parse(ps('probe.ps1', ...args)); }
+
+async function freePort() {
+  const s = net.createServer();
+  s.listen(0, '127.0.0.1');
+  await once(s, 'listening');
+  const { port } = s.address();
+  s.close();
+  await once(s, 'close');
+  return port;
+}
+
+export async function windows(c, run, blocked) {
+  const { result: r } = c;
+  Object.assign(r.env, probe(), { input: 'Win32 thật · chưa khởi chạy WebView' });
+  if (r.id === 'H-020') r.hybrid = { status: 'NOT_TESTED', reason: 'Thiếu mẫu máy lai thật trước RM-44' };
+  c.step('Win32 trước khởi chạy', { digitizer: r.env.SM_DIGITIZER, touches: r.env.SM_MAXIMUMTOUCHES });
+  if (r.id === 'H-006') throw new Missing('PO giữ mở đến trước RM-06 · thiếu màn 1366×768@100% hoặc 1920×1080@150%');
+  if (blocked) throw new Missing(blocked);
+  const work = prepare();
+  const exe = path.join(work, 'ash-app.exe');
+  const profile = path.join(work, 'webview');
+  const port = await freePort();
+  const child = spawn(exe, [], { cwd: work, stdio: 'ignore', windowsHide: true, env: {
+    ...process.env, WEBVIEW2_USER_DATA_FOLDER: profile,
+    WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: `--remote-debugging-port=${port} --remote-debugging-address=127.0.0.1`,
+  } });
+  await once(child, 'spawn');
+  let browser;
+  try {
+    const url = `http://127.0.0.1:${port}`;
+    let ready = false;
+    for (let i = 0; i < 60 && !ready; i++) {
+      await delay(500);
+      need(child.exitCode === null, `EXE QA exit ${child.exitCode}`);
+      ready = await fetch(url + '/json/version', { signal: AbortSignal.timeout(700), redirect: 'error' })
+        .then(res => res.ok, () => false);
+    }
+    need(ready, 'Không có WebView2 CDP trên loopback sau 30 s');
+    Object.assign(r.env, probe('-AppId', child.pid, '-Port', port, '-Exe', exe, '-Profile', profile));
+    marker(work, work);
+    browser = await chromium.connectOverCDP(url, { timeout: 10000 });
+    const pages = browser.contexts().flatMap(ctx => ctx.pages()).filter(p => /^https:\/\/tauri\.localhost\//.test(p.url()));
+    need(pages.length === 1, 'Không xác định được đúng WebView Tauri');
+    const page = pages[0];
+    page.setDefaultTimeout(6500);
+    await page.locator('aside.sidebar nav').waitFor();
+    Object.assign(r.env, await page.evaluate(() => ({ width: innerWidth, height: innerHeight, dpr: devicePixelRatio })),
+      { theme: await theme(page), build: '0.3.0', exeHash, seedHash, input: 'PC thật · chuột và phím CDP, media mặc định' });
+    c.step('Đúng tiến trình, marker, WebView và seed QA');
+    return await ({ V2: enter, V5: fsrs, 'H-020': pointer, Matrix: capture })[r.id](page, c, work, run);
+  } finally {
+    await browser?.close().catch(() => {});
+    if (child.exitCode === null && child.signalCode === null) {
+      const exited = once(child, 'exit');
+      child.kill();
+      await exited;
+    }
+  }
+}
+
+const button = (p, name) => p.getByRole('button', { name, exact: typeof name === 'string' }).first();
+async function click(loc, ms = 500) { await loc.click(); await delay(ms); }
+const nav = (p, name) => click(p.locator(`aside.sidebar nav button[aria-label="${name}"]`), 750);
+const shot = async (p, c, id) => c.shot(id, await p.screenshot());
+const theme = p => p.evaluate(() => {
+  const d = document.documentElement.dataset;
+  return d.theme === 'light' ? 'ivory' : d.theme === 'dark' ? (d.surfaceMode === 'uniform' ? 'obsidian' : 'hybrid') : null;
+});
+
+async function setup(p) {
+  await nav(p, 'Bàn học');
+  for (const label of ['Về Thiết lập', 'Thiết lập']) {
+    if (await button(p, label).isVisible()) { await click(button(p, label)); break; }
+  }
+  const tutor = p.getByText('Gia sư', { exact: true }).first();
+  if (await tutor.isVisible()) await click(tutor);
+  await button(p, 'Bắt đầu phiên Gia sư').waitFor();
+}
+async function session(p) {
+  await setup(p);
+  await click(button(p, 'Bắt đầu phiên Gia sư'), 1000);
+  await p.locator('button.option-btn:enabled').first().waitFor();
+}
+async function palette(p, open) {
+  await p.keyboard.press('Control+k');
+  await p.locator('dialog[open] input').first().fill(open ? 'Bệnh nhân nam 58 tuổi' : 'propofol');
+  const hits = p.locator('dialog[open] [role=option]');
+  if (open) await click(hits.filter({ hasText: /QA-Q001|58 tuổi/ }).first(), 1100);
+  else { await hits.first().waitFor(); await delay(500); }
+}
+async function review(p) {
+  await nav(p, 'Thẻ ghi nhớ');
+  await click(button(p, /^Ôn tập/));
+  await button(p, /Hiện đáp án/).waitFor();
+}
+
+const state = p => p.evaluate(() => {
+  const el = document.activeElement;
+  const opts = [...document.querySelectorAll('button.option-btn')];
+  return {
+    focus: el.tagName + '.' + (el.classList[0] || '') + ' ' + (el.closest('aside') ? el.ariaLabel : ''),
+    visible: el.matches(':focus-visible'),
+    section: document.querySelector('aside.sidebar nav [aria-current=page]')?.ariaLabel,
+    selected: opts.findIndex(o => o.ariaPressed === 'true'),
+    count: opts.length, submitted: opts.length > 0 && opts.every(o => o.disabled),
+  };
+});
+
+async function enter(p, c) {
+  let bug = false;
+  for (const mode of ['sidebar', 'palette', 'body']) {
+    if (mode === 'palette') {
+      await nav(p, 'Tổng quan');
+      await palette(p, true);
+    } else {
+      await session(p);
+      await nav(p, 'Bàn học');
+      if (mode === 'body') await p.evaluate(() => document.activeElement.blur());
+    }
+    const start = await state(p);
+    need(start.count && !start.submitted && start.section === 'Bàn học', 'Thiếu câu chưa nộp');
+    need(mode !== 'body' || start.focus.startsWith('BODY'), 'Đối chứng chưa focus BODY');
+    need(mode === 'body' || start.focus.includes(mode === 'sidebar' ? 'Bàn học' : 'Tổng quan'),
+      'Focus khác điều kiện của audit');
+    await shot(p, c, mode + '-before');
+    await p.keyboard.press('1');
+    await delay(350);
+    const selected = await state(p);
+    need(selected.selected === 0 && !selected.submitted, 'Phím 1 chưa chọn A');
+    const t = performance.now();
+    await p.keyboard.press('Enter');
+    let end;
+    do {
+      await delay(40);
+      end = await state(p);
+    } while (!end.submitted && end.section === 'Bàn học' && performance.now() - t < 2000);
+    const ms = Math.round(performance.now() - t);
+    await delay(350);
+    end = await state(p);
+    c.step(mode, { start, selected, end, ms, timeout: ms >= 2000 && !end.submitted });
+    await shot(p, c, mode + '-after');
+    need(end.section && (end.count || end.section !== 'Bàn học'), 'Không đọc được kết quả Enter');
+    bug ||= !end.submitted;
+  }
+  return bug;
+}
+
+async function pointer(p, c) {
+  await session(p);
+  for (const mode of ['before', 'after']) {
+    if (mode === 'after') { await p.keyboard.press('1'); await delay(450); }
+    const data = await p.evaluate(() => {
+      const mq = ['pointer:coarse','pointer:fine','any-pointer:coarse','any-pointer:fine','hover:hover',
+        'hover:none','any-hover:hover','any-hover:none'];
+      const keys = [...document.querySelectorAll('.keycap,.touch-hide-hint,.fsrs-key-prefix,.fsrs-dock-prefix')];
+      const visible = e => e.getClientRects().length && getComputedStyle(e).visibility !== 'hidden';
+      return {
+        media: Object.fromEntries(mq.map(k => [k, matchMedia('(' + k + ')').matches])),
+        keycapCount: keys.length, keycapVisible: keys.filter(visible).map(e => e.textContent.trim().slice(0, 12)),
+        buttons: [...document.querySelectorAll('button')].filter(visible).map(b => {
+          const { width, height } = b.getBoundingClientRect();
+          return { className: b.classList[0], width, height };
+        }),
+      };
+    });
+    need(data.buttons.length && (mode === 'before' || (await state(p)).selected === 0), 'Thiếu phép đo bàn phím');
+    c.step(mode, data);
+    await shot(p, c, mode);
+  }
+  return false;
+}
+
+export function matches(label, row) {
+  const m = label.match(/(\d+)\s*(phút|giờ|ngày|tháng|năm)/);
+  need(m, 'Không đọc được đơn vị FSRS');
+  const unit = { phút: 1, giờ: 60, ngày: 1440, tháng: 43200, năm: 525600 }[m[2]];
+  return Math.round(row.minutes / unit) === Number(m[1]) && row.due === row.logDue && row.days === row.cardDays;
+}
+
+const dock = '[role=group][aria-label="Đánh giá FSRS-5 sau câu hỏi"]';
+async function labels(p, fc = false) {
+  const list = await p.locator(fc ? 'main button' : dock + ' button').allInnerTexts();
+  const bar = list.map(x => x.replace(/\s+/g, ' ').trim()).filter(x => /^[1-4]?\s*(Lại|Khó|Tốt|Dễ)/.test(x));
+  need(bar.length === 4, 'Thiếu nhãn FSRS');
+  return bar;
+}
+
+async function fsrs(p, c, work) {
+  let prev = lastReview(work);
+  let bug = false;
+  const read = (kind, question, rating) => {
+    const r = lastReview(work);
+    need(r.seq > prev.seq && r.kind === kind && (!question || r.question === question) &&
+      (!rating || r.rating === rating), 'Thiếu review log mới khớp thao tác');
+    prev = r;
+    return r;
+  };
+  // Seed ZIP có QA-Q001 ở relearning. Đưa vào review qua UI để đo đúng ca cũ.
+  for (const [tag, skip] of [['warmup', 0], ['review', 0], ['learning', 6]]) {
+    await session(p);
+    for (let i = 0; i < skip; i++) await click(button(p, 'Câu tiếp theo'), 700);
+    const question = (await p.locator('main').innerText()).match(/QA-Q\d+/)?.[0];
+    need(question === (skip ? 'QA-Q007' : 'QA-Q001'), 'Sai thứ tự câu seed');
+    await click(p.locator('button.option-btn').first());
+    await click(button(p, /Nộp đáp án|Kiểm tra đáp án/), 1000);
+    await p.locator(dock).waitFor();
+    const auto = read('qbank', question);
+    let before = await labels(p);
+    c.step(tag + '-auto', { before, auto });
+    c.shot(tag + '-auto', await p.locator(dock).screenshot());
+    if (tag !== 'warmup') need(auto.prior === tag, `Cần trạng thái ${tag}, thấy ${auto.prior}`);
+    for (const rating of tag === 'warmup' ? [4] : [3, 4]) {
+      if (rating === auto.rating && tag === 'warmup') break;
+      await p.evaluate(() => document.activeElement.blur());
+      await p.keyboard.press(String(rating));
+      await delay(1100);
+      const saved = read('qbank', question, rating);
+      need(saved.source === 'user_override', 'Thiếu đổi mức');
+      const after = await labels(p);
+      const match = matches(before[rating - 1], saved);
+      c.step(`${tag}-${rating}`, { before, after, saved, match, selectedMatch: matches(after[rating - 1], saved) });
+      c.shot(`${tag}-${rating}`, await p.locator(dock).screenshot());
+      if (tag !== 'warmup') bug ||= !match || !matches(after[rating - 1], saved) || before.join() !== after.join();
+      before = after;
+    }
+  }
+  await review(p);
+  await click(button(p, /Hiện đáp án/));
+  const before = await labels(p, true);
+  await shot(p, c, 'card-front-rating');
+  await click(p.locator('main button').filter({ hasText: /^\s*[1-4]?\s*Tốt/ }).first(), 1100);
+  const saved = read('flashcard', null, 3);
+  const match = matches(before[2], saved);
+  c.step('Ôn thẻ', { before, saved, match });
+  await shot(p, c, 'card-after');
+  return bug || !match;
+}
+
+async function capture(p, c, work, run) {
+  for (const mode of themes) {
+    const snap = async (id, ready) => {
+      await ready.waitFor({ state: 'visible' });
+      need(await theme(p) === mode, 'Sai theme');
+      await delay(450);
+      const cell = run.matrix.find(x => x.theme === mode && x.screen === id);
+      cell.win = await shot(p, c, mode + '-' + id);
+      c.step(mode + '-' + id);
+    };
+    const section = async (label, fn) => {
+      try { await fn(); }
+      catch (e) {
+        c.step(mode + '-' + label + '-incomplete', { reason: clean(e) });
+        await p.reload();
+        await p.locator('aside.sidebar nav').waitFor();
+      }
+    };
+    const settings = async () => {
+      await nav(p, 'Cài đặt');
+      await click(p.getByRole('tab', { name: 'Chung' }));
+    };
+    await section('general', async () => {
+      await settings();
+      const group = name => p.getByRole('group', { name, exact: true });
+      await click(button(group('Chọn giao diện'), mode === 'ivory' ? 'Sáng' : 'Tối'));
+      if (mode !== 'ivory') await click(button(group('Nền khi dùng giao diện tối'), mode === 'hybrid' ? 'Giấy ngà' : 'Thuần tối'));
+      await snap('general', group('Chọn giao diện'));
+    });
+    if (await theme(p) !== mode) continue;
+    await section('backup', async () => {
+      await settings();
+      await click(p.getByRole('tab', { name: 'Đồng bộ & Sao lưu' }));
+      await click(button(p, 'Sao lưu'));
+      await snap('backup', button(p, /Xuất bản sao/));
+    });
+    await section('dashboard', async () => {
+      await nav(p, 'Tổng quan');
+      await snap('dashboard', button(p, /Điểm yếu/));
+    });
+    await section('setup', async () => {
+      await setup(p);
+      await snap('setup', button(p, 'Bắt đầu phiên Gia sư'));
+    });
+    await section('question', async () => {
+      await palette(p, true);
+      await snap('question', p.locator('button.option-btn:enabled').first());
+      await click(p.locator('button.option-btn').first());
+      await click(button(p, /Kiểm tra đáp án/));
+      await snap('explanation', p.locator('button.option-btn:disabled').first());
+    });
+    await section('library', async () => {
+      await nav(p, 'Thư viện PDF');
+      if (await button(p, 'Về tủ sách').isVisible()) await click(button(p, 'Về tủ sách'));
+      const book = button(p, /Mở sách.*Giáo trình/);
+      await snap('shelf', book);
+      await click(book);
+      const input = p.locator('input[aria-label="Nhảy tới số trang hoặc nhãn trang in"]');
+      await input.fill('5');
+      await input.press('Enter');
+      await delay(1300);
+      await snap('reader', p.locator('.pdf-text-span').first());
+    });
+    await section('cards', async () => {
+      await review(p);
+      await snap('front', button(p, /Hiện đáp án/));
+      await click(button(p, /Hiện đáp án/));
+      await snap('back', button(p, /Tốt/));
+    });
+    await section('osce', async () => {
+      await nav(p, 'OSCE & Sổ tay');
+      await snap('osce', p.getByText('Lưu đồ OSCE', { exact: true }).first());
+    });
+    await section('palette', async () => {
+      await palette(p, false);
+      await snap('palette', p.locator('dialog[open] input').first());
+      await p.keyboard.press('Escape');
+    });
+  }
+  need(run.matrix.every(cell => cell.win), 'Thiếu ô trong ma trận Windows');
+  return false;
+}

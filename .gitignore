@@ -6,6 +6,7 @@
 local.properties
 /target/
 /node_modules/
+/scripts/qa/node_modules/
 /dist/
 /dist-win/
 /dist-portable/

@@ -1,0 +1,147 @@
+import fs from 'node:fs';
+import path from 'node:path';
+import { randomUUID } from 'node:crypto';
+import os from 'node:os';
+import { artifacts, clean, command, matrix, Missing, need, newRun, record, root, save, seedHash } from './common.mjs';
+import { windows } from './windows.mjs';
+import { device, emulator } from './android-host.mjs';
+import { android, init, screen } from './android.mjs';
+import { alert } from './retention.mjs';
+
+const reference = {
+  V2: 'A/C lỗi Enter, BODY nộp được · V2-enter-focus.json',
+  V5: 'QA-Q001 Tốt 4 tháng → 49 ngày, thẻ 3 ngày khớp · V5-fsrs-labels-run1-QA-Q001.json',
+  V9: 'Abort 8/8, theme mất khi Back nhanh, giữ sau 15 s · android/V9-t2,t3,t8',
+  V10: 'Ô chọn 39 px, chip 44/30 px, status bar 33 px · android/V10-nodes.txt',
+  V11: 'Về launcher 5/5 · android/V11-results.txt',
+  'H-006': 'V7 chỉ mô phỏng · V7-overflow.json',
+  'H-020': 'V1 máy có digitizer, nút 48 px · V1-compare.json',
+  'H-002': 'Chưa đo ba loại bản ghi',
+  Matrix: '08_SCREENSHOTS/windows và android',
+};
+const platform = { win: ['V2','V5','H-020','H-006','Matrix'], avd: ['V9','V10','V11','H-002'], device: ['H-002'] };
+const [cases, targets, repeatText, output = artifacts, ...flags] = process.argv.slice(2);
+const repeat = Number(repeatText);
+need(Number.isInteger(repeat) && repeat > 0 && repeat <= 100, 'Sai Repeat');
+const chosen = cases.split(',').map(s => need(Object.keys(reference).find(k => k.toLowerCase() === s.toLowerCase()), 'Sai ca'));
+const selected = new Set(targets.toLowerCase().split(','));
+need([...selected].every(t => Object.hasOwn(platform, t)), 'Sai target');
+if (flags.includes('--baseline')) chosen.push('H-006','H-020','Matrix','H-002');
+const requested = [...new Set(chosen)];
+
+function revision() {
+  try { return command('git', ['-C',root,'rev-parse','HEAD']); }
+  catch {
+    // Hỗ trợ worktree có loose ref khi git.exe ngoài sandbox.
+    const link = fs.readFileSync(path.join(root,'.git'), 'utf8').trim();
+    const local = path.resolve(root, need(link.match(/^gitdir: (.+)$/), 'Không rõ gitdir')[1]);
+    const common = path.resolve(local, fs.readFileSync(path.join(local,'commondir'),'utf8').trim());
+    const ref = fs.readFileSync(path.join(local, 'HEAD'), 'utf8').trim();
+    need(/^ref: refs\/heads\/[\w/-]+$/.test(ref), 'Không xác định được nhánh');
+    return fs.readFileSync(path.join(common,ref.slice(5)),'utf8').trim();
+  }
+}
+const sha = revision();
+const date = new Date().toLocaleDateString('sv-SE', { timeZone: 'Asia/Ho_Chi_Minh' });
+const runId = randomUUID();
+const dir = newRun(output, sha, runId, date);
+const results = [];
+for (const id of requested) {
+  const eligible = [...selected].filter(t => platform[t].includes(id));
+  if (id === 'H-002' && flags.includes('--baseline') && !eligible.includes('device')) eligible.push('device');
+  for (const target of eligible.length ? eligible : ['none']) {
+    const env = { type: target === 'win' ? 'win-real' : target, build: null, api: null, theme: null,
+      input: null, dpi: null, fontScale: null, width: null, height: null };
+    if (target === 'win') env.os = 'Windows ' + os.release();
+    results.push({ id, target, key: id + '-' + target, status: 'NOT_TESTED',
+      reason: !selected.has(target) ? 'Chưa chọn môi trường phù hợp' : 'Chưa chạy', env, steps: [], images: [] });
+  }
+}
+const run = { sha, runId, date, started: new Date().toISOString(), repeat, results,
+  appBaseline: 'v0.3.0 · c3bde5e', seed: { file: 'ash_ui_audit_seed.zip', expectedSha256: seedHash },
+  matrix: requested.includes('Matrix') ? matrix() : [], reference: 'ui-audit-2026-12-17/08_SCREENSHOTS/_verify/data' };
+const flush = () => {
+  const p0 = results.some(r => r.p0);
+  const lines = [p0 ? '**' + alert + '**\n' : '', '# RM-00 · ' + sha.slice(0,7), '',
+    'Đối chiếu ' + run.reference, '', '| Ca | Audit 17–18/12 | Lượt này |', '|---|---|---|'];
+  for (const r of results) {
+    save(path.join(dir,r.key + '.json'),r);
+    lines.push(`| [${r.key}](${r.key}.json) | ${reference[r.id]} | ${r.status} ${r.reason || ''} · ${r.images.length} ảnh |`);
+    if (r.id === 'H-020' && r.env.monitor) {
+      const e = r.env;
+      lines.push(`| Win32 thật | Mẫu máy lai riêng còn thiếu | SM_DIGITIZER ${e.SM_DIGITIZER}, SM_MAXIMUMTOUCHES ${e.SM_MAXIMUMTOUCHES}, DPI ${e.dpi} · máy lai NOT_TESTED |`);
+    }
+  }
+  if (run.matrix.length) {
+    lines.push('', '## Ma trận theo theme', '', 'Android chỉ đối chiếu ảnh phoneL dọc của audit. Ô trống bằng chứng ghi NOT_TESTED.',
+      '', '| Theme | Màn | Windows lượt này | Android 17–18/12 |','|---|---|---|---|');
+    for (const cell of run.matrix) lines.push(`| ${cell.theme} | ${cell.title} | ${cell.win || 'NOT_TESTED'} | ${cell.auditPhoneL || 'NOT_TESTED'} |`);
+  }
+  fs.writeFileSync(path.join(dir,'summary.md'), lines.join('\n') + '\n');
+  save(path.join(dir,'run.json'),run);
+};
+const minimum = { V2: 6, V5: 9, V9: repeat*6, V10: 1, V11: repeat*10, Matrix: 36, 'H-020': 2, 'H-002': 120 };
+async function execute(r, fn) {
+  const c = record(dir, r, flush);
+  try {
+    const bug = await fn(c);
+    need(typeof bug === 'boolean' && r.steps.length, 'Thiếu kết quả');
+    need(r.p0 || (r.env.theme && r.env.build && r.images.length >= minimum[r.id] &&
+      r.images.every(file => fs.statSync(path.join(dir,file)).size > 0)), 'Thiếu metadata hoặc ảnh');
+    r.status = bug ? 'PRODUCT_BUG_REPRODUCED' : 'PASS';
+    delete r.reason;
+  } catch (e) {
+    r.status = e instanceof Missing || e.name === 'TimeoutError' || ['EPERM','EACCES','ENOENT'].includes(e.code)
+      ? 'NOT_TESTED' : 'HARNESS_ERROR';
+    r.reason = clean(e);
+  }
+  flush();
+  console.log(r.key, r.status, r.reason || '');
+}
+
+console.log(date + '/baseline/' + sha.slice(0,7) + '/' + runId);
+flush();
+for (const r of results.filter(x => x.target === 'win')) {
+  await execute(r, c => windows(c, run, process.env.ASH_QA_WIN_BLOCKED));
+}
+for (const target of ['avd','device']) {
+  const group = results.filter(r => r.target === target);
+  if (!group.length) continue;
+  if (results.some(r => r.p0)) break;
+  const use = async host => {
+    const a = screen(host);
+    try {
+      await init(a, target);
+      for (const r of group) {
+        Object.assign(r.env, host.info);
+        await execute(r, c => android(a, c, repeat));
+        if (r.p0) break;
+      }
+    } finally {
+      if (target === 'device' && host.info.theme && a.active()) await a.exit();
+    }
+  };
+  try {
+    if (target === 'avd') {
+      if (process.env.ASH_QA_AVD_BLOCKED) throw new Missing(process.env.ASH_QA_AVD_BLOCKED);
+      await emulator(use);
+    } else {
+      need(selected.has('device'), 'NP05J chưa sẵn sàng · không thao tác');
+      await use(device(flags.includes('--device-confirmed')));
+    }
+  } catch (e) {
+    for (const r of group) {
+      if (r.reason === 'Chưa chạy' || !selected.has(target)) {
+        r.reason = clean(e);
+        if (!(e instanceof Missing)) r.status = 'HARNESS_ERROR';
+      } else run.cleanupError = clean(e);
+    }
+    console.log(target, clean(e));
+  }
+  flush();
+}
+run.finished = new Date().toISOString();
+flush();
+if (results.some(r => r.p0)) { console.error(alert); process.exitCode = 3; }
+else if (run.cleanupError || results.some(r => r.status === 'HARNESS_ERROR')) process.exitCode = 2;
+else if (results.some(r => r.status === 'NOT_TESTED')) process.exitCode = 1;
