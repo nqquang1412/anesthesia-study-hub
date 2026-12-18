@@ -4,8 +4,8 @@ import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 import android.util.Log
+import android.view.ViewGroup
 import android.webkit.WebView
-import android.webkit.WebViewClient
 import androidx.activity.OnBackPressedCallback
 import androidx.activity.enableEdgeToEdge
 import androidx.core.view.ViewCompat
@@ -18,24 +18,29 @@ import app.anesthesiastudyhub.bridge.AshKeySealerPlugin
 import app.anesthesiastudyhub.bridge.AshMediaCapturePlugin
 import app.anesthesiastudyhub.bridge.AshSafStoragePlugin
 import app.tauri.plugin.PluginManager
+import java.util.Collections
+import java.util.WeakHashMap
 
 class MainActivity : TauriActivity() {
   private companion object {
     const val TAG = "AshLifecycle"
     const val REMOVE_IPC_ON_DESTROY = true
+    // Chỉ dùng trên luồng UI. Không giữ sống Activity trong lúc chờ mở lại.
+    val retiredWebViews = Collections.newSetFromMap(WeakHashMap<WebView, Boolean>())
     var createdBefore = false
   }
 
   private val ipcWebViews = mutableSetOf<WebView>()
+  private var loggedNavigation = false
 
   override fun onWebViewCreate(webView: WebView) {
     super.onWebViewCreate(webView)
     Log.i(TAG, "onWebViewCreate activity=$id webView=${System.identityHashCode(webView)}")
     if (isDestroyed) {
-      // CreateWebView có thể còn trong MainPipe. Wry chỉ gắn Ipc sau khi hook này trả về.
-      Handler(Looper.getMainLooper()).post { releaseIpc(webView) }
+      retireWebView(webView, creating = true)
       return
     }
+    destroyRetiredWebViews(webView)
     ipcWebViews.add(webView)
     // Với edge-to-edge, visualViewport có thể giữ nguyên khi bàn phím che WebView.
     // Giới hạn theo mép trên IME để không trừ chiều cao hai lần khi hệ thống đã resize.
@@ -89,20 +94,37 @@ class MainActivity : TauriActivity() {
     })
   }
 
+  override fun onWebViewHistoryChanged(webView: WebView) {
+    super.onWebViewHistoryChanged(webView)
+    if (!loggedNavigation && webView in ipcWebViews) {
+      loggedNavigation = true
+      Log.i(TAG, "firstNavigation activity=$id webView=${System.identityHashCode(webView)} " +
+        "attached=${webView.isAttachedToWindow} js=${webView.settings.javaScriptEnabled}")
+    }
+  }
+
   override fun onDestroy() {
     Log.i(TAG, "onDestroy activity=$id isChangingConfigurations=$isChangingConfigurations " +
       "webView=${ipcWebViews.lastOrNull()?.let { System.identityHashCode(it) }} count=${ipcWebViews.size}")
     try {
-      // Khi đổi cấu hình Wry giữ cửa sổ Rust nhưng tạo RustWebView mới cho Activity mới.
-      ipcWebViews.forEach { releaseIpc(it) }
-    } finally {
-      ipcWebViews.clear()
       super.onDestroy()
+    } finally {
+      ipcWebViews.forEach { retireWebView(it) }
+      ipcWebViews.clear()
+    }
+  }
+
+  private fun retireWebView(webView: WebView, creating: Boolean = false) {
+    if (!REMOVE_IPC_ON_DESTROY || !retiredWebViews.add(webView)) return
+    // CreateWebView đến muộn vẫn gắn Ipc sau khi onWebViewCreate trả về.
+    if (creating) {
+      Handler(Looper.getMainLooper()).post { releaseIpc(webView) }
+    } else {
+      releaseIpc(webView)
     }
   }
 
   private fun releaseIpc(webView: WebView) {
-    if (!REMOVE_IPC_ON_DESTROY) return
     val viewHash = System.identityHashCode(webView)
     var supported: Boolean? = null
     try {
@@ -116,18 +138,31 @@ class MainActivity : TauriActivity() {
     } catch (e: Exception) {
       Log.i(TAG, "removeIpc webView=$viewHash webMessageListener=$supported error=${e.javaClass.simpleName}")
     }
+  }
 
-    // Chromium có thể giữ holder của trang hiện tại sau khi tháo đăng ký.
-    // Nạp trang trống không qua RustWebView.loadUrl hay callback của Wry.
-    // Không destroy(): MainPipe xử lý OnDestroy bất đồng bộ và có thể còn lệnh eval.
-    try {
-      webView.stopLoading()
-      webView.webChromeClient = null
-      webView.webViewClient = WebViewClient()
-      webView.settings.javaScriptEnabled = false
-      webView.loadDataWithBaseURL(null, "", "text/html", "UTF-8", null)
-    } catch (e: Exception) {
-      Log.i(TAG, "blankPage webView=$viewHash error=${e.javaClass.simpleName}")
+  private fun destroyRetiredWebViews(current: WebView) {
+    if (retiredWebViews.isEmpty()) return
+    // MainPipe xử lý OnDestroy rồi CreateWebView theo FIFO. Khi đổi cấu hình,
+    // proxy chỉ thay WebView sau hook này. Chốt danh sách trước khi post để
+    // không hủy nhầm view vừa đóng trong lúc chờ các lệnh eval cũ chạy xong.
+    val retired = retiredWebViews.filter { it !== current }
+    retiredWebViews.clear()
+    Handler(Looper.getMainLooper()).post {
+      for (old in retired) {
+        val viewHash = System.identityHashCode(old)
+        try {
+          (old.parent as? ViewGroup)?.removeView(old)
+          if (old.parent != null || old.isAttachedToWindow) {
+            retiredWebViews.add(old)
+            Log.i(TAG, "destroyWebView webView=$viewHash skip=attached")
+            continue
+          }
+          old.destroy()
+          Log.i(TAG, "destroyWebView webView=$viewHash ok")
+        } catch (e: Exception) {
+          Log.i(TAG, "destroyWebView webView=$viewHash error=${e.javaClass.simpleName}")
+        }
+      }
     }
   }
 
