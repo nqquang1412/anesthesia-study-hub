@@ -34,6 +34,13 @@ export function inspectAx(xml) {
     if (web && a.bounds === '[0,242][1080,2178]' && !body) {
       body = depth;
       m.bodyChildren = 0;
+      m.bodyButtons = [];
+    }
+    if (body && a.class?.endsWith('.Button')) {
+      const [x, y, right, bottom] = a.bounds?.match(/-?\d+/g)?.map(Number) ?? [];
+      if (0 <= x && x < right && right <= 1080 && 242 <= y && y < bottom && bottom <= 2178) {
+        m.bodyButtons.push([x, y, right, bottom]);
+      }
     }
     const label = (a.text || a['content-desc'] || '').trim();
     if (a.class?.endsWith('.Button') && nav.test(label)) m.nav++;
@@ -106,10 +113,44 @@ function windows(a, c, key) {
   } finally { a.shell('rm','-f',file); }
 }
 
-export function contentHash(frame) {
+function pixels(frame) {
   const { width, height, data } = PNG.sync.read(frame);
   need(width === 1080 && height === 2400, 'Sai kích thước phoneL');
-  return createHash('sha256').update(data.subarray(100 * width * 4, 2300 * width * 4)).digest('hex');
+  return data;
+}
+
+const stride = 1080 * 4;
+const content = frame => pixels(frame).subarray(100 * stride, 2300 * stride);
+
+export function contentHash(frame) {
+  return createHash('sha256').update(content(frame)).digest('hex');
+}
+
+// Chỉ đánh dấu nút mất khỏi XML khi chính vùng ảnh của nó còn nguyên.
+// Bỏ qua dịch chuyển nhỏ của bounds nếu vẫn có nút phủ tâm cũ.
+export function missingButtons(before, current, frame) {
+  const missing = before.buttons.filter(([x, y, r, b]) => {
+    const cx = (x + r) / 2, cy = (y + b) / 2;
+    return !current.some(([l, t, right, bottom]) => l <= cx && cx < right && t <= cy && cy < bottom);
+  });
+  if (!missing.length) return [];
+  const a = pixels(before.frame), z = pixels(frame);
+  return missing.filter(([x, y, right, bottom]) => {
+    for (let row = y; row < bottom; row++) {
+      const start = row * stride + x * 4, end = row * stride + right * 4;
+      if (!a.subarray(start, end).equals(z.subarray(start, end))) return false;
+    }
+    return true;
+  });
+}
+
+export function shelfPixelDiff(reference, after) {
+  const a = content(reference), b = content(after);
+  let count = 0;
+  for (let i = 0; i < a.length; i += 4) {
+    if (a.readUInt32LE(i) !== b.readUInt32LE(i)) count++;
+  }
+  return count;
 }
 
 function foreground(a, pid) {
@@ -145,6 +186,7 @@ export async function challenge(a, c, ref, pid, frame, hold = holdTree, pause = 
   p.afterWindows = attempt(() => windows(a, c, 'after-windows'));
   p.afterHeld = attempt(() => hold(a));
   p.sameActivity = foreground(a, pid) === p.activity;
+  if (ref.shelfFrame) p.shelfDifferentPixels = shelfPixelDiff(ref.shelfFrame, after);
 }
 
 export async function runAx(host, c, repeat, started) {
@@ -165,10 +207,12 @@ export async function runAx(host, c, repeat, started) {
   r.initialMs = Date.now() - initial;
   const observed = screen({ ...host, adb: traceAx(host.adb, c) });
   const openShelf = observed.library;
+  let before, shelfFrame;
   observed.library = async () => {
     const nodes = await openShelf();
     if (!ref.shelf) {
       const frame = a.png();
+      shelfFrame = frame;
       ref.shelf = contentHash(frame);
       ref.image = c.shot('reference-shelf', frame);
     }
@@ -178,8 +222,11 @@ export async function runAx(host, c, repeat, started) {
     const sample = trial[phase];
     const last = r.dumps.at(-1);
     sample.dump = last?.key;
-    if (last?.bodyChildren === 0) {
-      r.partial.push({ key, phase, dump: last.key });
+    if (phase === 'before') before = { buttons: last?.bodyButtons ?? [], frame };
+    const missing = phase === 'reopened' && sample.control && before && !last?.invalid
+      ? missingButtons(before, last?.bodyButtons ?? [], frame) : [];
+    if (last?.bodyChildren === 0 || missing.length) {
+      r.partial.push({ key, phase, dump: last.key, missingButtons: missing });
       // Có thể vẫn bấm được thanh điều hướng. Giữ nguyên IPC của cycle sau phép đo này.
       if (sample.control && !r.partialProbe) {
         const pid = trial.previousPid;
@@ -200,7 +247,7 @@ export async function runAx(host, c, repeat, started) {
     }
     if (!sample.control && sample.rendered) {
       r.loss = { key, phase, dump: sample.dump, treeError: sample.treeError };
-      try { await challenge(a, c, ref, trial.previousPid, frame); }
+      try { await challenge(a, c, { ...ref, shelfFrame }, trial.previousPid, frame); }
       catch (e) { r.probeError = clean(e); }
     }
   };
@@ -210,6 +257,6 @@ export async function runAx(host, c, repeat, started) {
     first = r.dumps.length;
     need(Date.now() - started < 16 * 60000, 'Hết ngân sách đo AX');
   } }, repeat);
-  need(!r.partial.length, 'Vùng thân Tổng quan rỗng trong XML, xem partial');
+  need(!r.partial.length, 'Vùng thân Tổng quan rỗng hoặc thiếu nút trong XML, xem partial');
   return false;
 }

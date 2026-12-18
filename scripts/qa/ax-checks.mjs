@@ -4,7 +4,7 @@ import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import { PNG } from 'pngjs';
-import { challenge, contentHash, inspectAx, traceAx } from './android-ax.mjs';
+import { challenge, contentHash, inspectAx, missingButtons, shelfPixelDiff, traceAx } from './android-ax.mjs';
 import { holdTree, parseAxSamples } from './ax-hold.mjs';
 import { qaPkg, pkg } from './android-host.mjs';
 
@@ -85,9 +85,35 @@ function frame(v) {
   return PNG.sync.write(png);
 }
 
+test('AX · đối chiếu nút trong thân, bỏ nút khuất, nút tràn và vùng ảnh đã đổi', () => {
+  const button = bounds => nav.replace('/>', ' bounds="' + bounds + '"/>');
+  const children = ['[0,0][0,0]', '[88,2167][536,2301]', '[20,300][40,350]', '[50,300][70,350]']
+    .map(button).join('');
+  const tree = inspectAx(wrap(body.replace('/>', '>' + children + '</node>') + nav));
+  const buttons = [[20,300,40,350], [50,300,70,350]];
+  assert.deepEqual(tree.bodyButtons,buttons);
+  const before = { buttons, frame:frame(12) };
+  const after = PNG.sync.read(before.frame);
+  after.data[(310 * 1080 + 60) * 4]++;
+  assert.deepEqual(missingButtons(before, [], PNG.sync.write(after)), [buttons[0]]);
+  assert.deepEqual(missingButtons(before, [[21,301,41,351]], before.frame), [buttons[1]]);
+  assert.deepEqual(missingButtons(before, buttons, before.frame), []);
+});
+
+test('AX · đếm pixel khác trong ảnh kệ mà vẫn giữ phép so hash tuyệt đối', () => {
+  const ref = frame(10);
+  const after = PNG.sync.read(ref);
+  after.data[0]++;
+  after.data.fill(20, 1080 * 400 * 4, (1080 * 400 + 6) * 4);
+  after.data[1080 * 2300 * 4]++;
+  const changed = PNG.sync.write(after);
+  assert.notEqual(contentHash(ref),contentHash(changed));
+  assert.equal(shelfPixelDiff(ref,changed),6);
+});
+
 test('AX · chỉ chạm khi khớp ảnh, PID, token và focus. Hồi phục vẫn giữ loss', async () => {
   const home = frame(10), shelf = frame(100);
-  const ref = {home:contentHash(home),shelf:contentHash(shelf),button:[440,2200,640,2334]};
+  const ref = {home:contentHash(home),shelf:contentHash(shelf),shelfFrame:shelf,button:[440,2200,640,2334]};
   const c = {result:{loss:{key:'home-11'}},shot:k=>k,log:k=>k};
   let taps = 0, focus = true, token = 'a123', pid = '44';
   const a = {
@@ -117,6 +143,7 @@ test('AX · chỉ chạm khi khớp ảnh, PID, token và focus. Hồi phục v�
   assert.equal(c.result.challenge.held.error,'hold unavailable');
   assert.equal(c.result.challenge.changed,true);
   assert.equal(c.result.challenge.matchesShelf,true);
+  assert.equal(c.result.challenge.shelfDifferentPixels,0);
   assert.equal(c.result.challenge.afterWindows.qaBooks,1);
   assert.equal(c.result.loss.key,'home-11');
 });
