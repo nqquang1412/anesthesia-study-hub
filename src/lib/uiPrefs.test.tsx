@@ -1,0 +1,155 @@
+import { invoke } from '@tauri-apps/api/core';
+import { act, StrictMode } from 'react';
+import { createRoot, type Root } from 'react-dom/client';
+import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { FsrsForecastChart } from '../features/dashboard/DashboardCharts';
+import { AndroidGoalContext, useUiPrefs } from './uiPrefs';
+
+vi.mock('@tauri-apps/api/core', () => ({ isTauri: () => true, invoke: vi.fn() }));
+(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+
+const ipc = vi.mocked(invoke);
+const goalKey = 'ash.dashboard.dailyReviewGoal.v1';
+const file = { version: 1, exists: true, corrupt: false };
+let root: Root;
+let container: HTMLDivElement;
+let prefs: ReturnType<typeof useUiPrefs>;
+
+function Harness() {
+  prefs = useUiPrefs();
+  return (
+    <AndroidGoalContext.Provider value={prefs.androidGoal}>
+      <FsrsForecastChart buckets={[]} overdueCount={0} />
+      {prefs.notice}
+    </AndroidGoalContext.Provider>
+  );
+}
+
+async function mount(key = 0) {
+  await act(async () => { root.render(<StrictMode><Harness key={key} /></StrictMode>); });
+}
+
+beforeEach(() => {
+  vi.spyOn(navigator, 'userAgent', 'get').mockReturnValue('Android 15');
+  ipc.mockReset();
+  container = document.createElement('div');
+  root = createRoot(container);
+});
+
+afterEach(async () => {
+  await act(async () => root.unmount());
+  vi.restoreAllMocks();
+  localStorage.clear();
+});
+
+it('Android chỉ di trú các khóa hợp lệ một lần qua StrictMode và lần mở lại', async () => {
+  localStorage.setItem('ash-color-scheme', 'light');
+  localStorage.setItem('ash-surface-mode', 'bad');
+  localStorage.setItem('ash-reading-serif', 'false');
+  localStorage.setItem(goalKey, ' 20 ');
+  const patch = { colorScheme: 'light', readingSerif: false, dailyReviewGoal: 20 };
+  ipc.mockResolvedValueOnce({ ...file, exists: false }).mockResolvedValue({ ...file, ...patch });
+  await mount();
+  await mount(1);
+  expect(ipc.mock.calls).toEqual([
+    ['ui_prefs_get'], ['ui_prefs_set', { patch }], ['ui_prefs_get'],
+  ]);
+});
+
+it('không gửi mặc định khi mọi khóa cũ đều thiếu hoặc không hợp lệ', async () => {
+  localStorage.setItem('ash-reading-serif', 'yes');
+  localStorage.setItem(goalKey, '1e3');
+  ipc.mockResolvedValueOnce({ ...file, exists: false });
+  await mount();
+  expect(ipc).toHaveBeenLastCalledWith('ui_prefs_set', { patch: {} });
+});
+
+it('render từ cache rồi áp dụng tệp, kể cả khi dashboard đã mount, không ghi ngược mặc định', async () => {
+  localStorage.setItem('ash-color-scheme', 'light');
+  localStorage.setItem('ash-reading-serif', 'true');
+  localStorage.setItem(goalKey, '7');
+  let resolve!: (value: unknown) => void;
+  ipc.mockReturnValueOnce(new Promise(done => { resolve = done; }));
+  await mount();
+  expect(prefs.colorScheme).toBe('light');
+  expect(container.textContent).toContain('Mục tiêu 7 mục/ngày');
+  await act(async () => resolve({
+    ...file, colorScheme: 'dark', readingSerif: false, surfaceMode: 'uniform', dailyReviewGoal: 19,
+  }));
+  expect(prefs).toMatchObject({ colorScheme: 'dark', surfaceMode: 'uniform', readingSerif: false });
+  expect(container.textContent).toContain('Mục tiêu 19 mục/ngày');
+  expect(localStorage.getItem('ash-color-scheme')).toBe('dark');
+  expect(localStorage.getItem('ash-surface-mode')).toBe('uniform');
+  expect(localStorage.getItem('ash-reading-serif')).toBe('false');
+  expect(localStorage.getItem(goalKey)).toBe('19');
+  expect(ipc.mock.calls).toEqual([['ui_prefs_get']]);
+  const click = async (label: string) => act(async () => {
+    Array.from(container.querySelectorAll('button')).find(b => b.textContent === label)!.click();
+  });
+  await click('Sửa mục tiêu');
+  await click('Bỏ mục tiêu');
+  expect(ipc).toHaveBeenLastCalledWith('ui_prefs_set', { patch: { dailyReviewGoal: null } });
+  expect(localStorage.getItem(goalKey)).toBeNull();
+  localStorage.setItem(goalKey, '19');
+  ipc.mockResolvedValueOnce(file);
+  await mount(1);
+  expect(container.textContent).toContain('Đặt mục tiêu');
+  expect(localStorage.getItem(goalKey)).toBeNull();
+});
+
+it('giữ thao tác mới khi get về muộn, chờ từng set và tiếp tục sau lỗi', async () => {
+  let resolve!: (value: unknown) => void;
+  let reject!: (error: Error) => void;
+  ipc.mockReturnValueOnce(new Promise(done => { resolve = done; }))
+    .mockImplementationOnce(() => new Promise((_, fail) => { reject = fail; }));
+  await mount();
+  let saved!: Promise<void>;
+  await act(async () => {
+    void prefs.save({ colorScheme: 'light' });
+    saved = prefs.save({ readingSerif: true });
+  });
+  expect(prefs.colorScheme).toBe('light');
+  await act(async () => resolve({ ...file, colorScheme: 'dark', surfaceMode: 'uniform' }));
+  expect(prefs).toMatchObject({ colorScheme: 'light', surfaceMode: 'uniform', readingSerif: true });
+  expect(localStorage.getItem('ash-color-scheme')).toBe('light');
+  expect(ipc.mock.calls).toEqual([['ui_prefs_get'], ['ui_prefs_set', { patch: { colorScheme: 'light' } }]]);
+  await act(async () => {
+    reject(Error('write failed'));
+    await saved;
+  });
+  expect(ipc).toHaveBeenLastCalledWith('ui_prefs_set', { patch: { readingSerif: true } });
+  expect(container.textContent).toContain('Không lưu được');
+  expect(container.textContent).not.toMatch(/đã lưu/i);
+});
+
+it('không di trú khi tệp hỏng hoặc đọc IPC lỗi', async () => {
+  ipc.mockResolvedValueOnce({ ...file, corrupt: true }).mockRejectedValueOnce(Error('read failed'));
+  await mount();
+  expect(prefs.notice).toContain('bị hỏng');
+  await mount(1);
+  expect(prefs.notice).toContain('Không đọc được');
+  expect(ipc.mock.calls).toEqual([['ui_prefs_get'], ['ui_prefs_get']]);
+});
+
+it('lỗi di trú vẫn giữ cache và cho phép lưu thay đổi sau đó', async () => {
+  localStorage.setItem('ash-surface-mode', 'uniform');
+  ipc.mockResolvedValueOnce({ ...file, exists: false }).mockRejectedValueOnce(Error('write failed'));
+  await mount();
+  expect(prefs.surfaceMode).toBe('uniform');
+  expect(prefs.notice).toContain('Không lưu được');
+  vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => { throw Error('blocked'); });
+  await act(async () => prefs.save({ surfaceMode: 'hybrid' }));
+  expect(prefs.surfaceMode).toBe('hybrid');
+  expect(ipc).toHaveBeenLastCalledWith('ui_prefs_set', { patch: { surfaceMode: 'hybrid' } });
+});
+
+it('Windows Tauri vẫn lưu bằng localStorage và không gọi IPC tùy chọn', async () => {
+  vi.spyOn(navigator, 'userAgent', 'get').mockReturnValue('Windows NT 10.0');
+  await mount();
+  await act(async () => prefs.save({ colorScheme: 'light', surfaceMode: 'uniform', readingSerif: true }));
+  expect(localStorage.getItem('ash-color-scheme')).toBe('light');
+  expect(localStorage.getItem('ash-surface-mode')).toBe('uniform');
+  expect(localStorage.getItem('ash-reading-serif')).toBe('true');
+  expect(prefs.androidGoal).toBeNull();
+  expect(ipc).not.toHaveBeenCalled();
+});

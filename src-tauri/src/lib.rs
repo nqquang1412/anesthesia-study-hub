@@ -327,6 +327,8 @@ pub fn run() {
         })
         .invoke_handler(tauri::generate_handler![
             commands::spike::set_system_bar_theme,
+            commands::ui_prefs::ui_prefs_get,
+            commands::ui_prefs::ui_prefs_set,
             commands::spike::spike_get_runtime_info,
             commands::spike::spike_open_pdf_path,
             commands::spike::spike_get_page_text_layout,
@@ -765,13 +767,15 @@ mod desktop_root_tests {
             registered.push(cmd_name);
         }
 
-        assert_eq!(registered.len(), 146, "Phase 1 contract requires 146 unique IPC commands");
+        assert_eq!(registered.len(), 148, "expected 146 Phase 1 commands and 2 UI prefs commands");
         let backup_count = registered.iter().filter(|n| n.starts_with("backup_")).count();
         let sync_count = registered.iter().filter(|n| n.starts_with("sync_")).count();
         assert_eq!(backup_count, 8, "expected 8 backup_* commands");
         assert_eq!(sync_count, 12, "expected 12 sync_* commands");
 
         for required in [
+            "ui_prefs_get",
+            "ui_prefs_set",
             "backup_preflight_zip_dialog",
             "backup_preflight_internal",
             "backup_confirm_restore",
@@ -779,7 +783,7 @@ mod desktop_root_tests {
         ] {
             assert!(
                 registered.iter().any(|n| n == required),
-                "missing new Phase 1 command {required}"
+                "missing IPC command {required}"
             );
         }
         for removed in ["backup_restore_archive", "backup_restore_zip_dialog"] {
