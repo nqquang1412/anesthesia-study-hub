@@ -12,7 +12,7 @@ pub use fsrs5::{
     ReplayLogEntry, SrsCardStateKind, SrsRating, format_interval_label_vi,
 };
 pub use store::{
-    RatingSource, RecordSrsReviewInput, SrsCardKind, SrsCardRecord, SrsError, SrsQueueCounts,
+    RatingSource, RecordSrsReviewInput, RerateIntervalPreviews, SrsCardKind, SrsCardRecord, SrsError, SrsQueueCounts,
     SrsReviewLogRecord, SrsReviewOutcome, ensure_flashcard_srs_card, ensure_qbank_srs_card,
     flashcard_card_id, get_srs_card, override_srs_review, preview_srs_card_intervals,
     preview_srs_rerate_intervals,

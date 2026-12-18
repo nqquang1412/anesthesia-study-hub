@@ -326,6 +326,15 @@ pub struct StudySessionSrsStateDto {
     pub advised_rating: SrsRating,
     pub advised_reason_code: String,
     pub interval_previews: [RatingIntervalPreview; 4],
+    /// `false` when the previews cannot be presented as the card's next schedule (the attempt's
+    /// review is not the card's latest, or shares its timestamp with another review): the UI
+    /// then hides interval numbers (02-B) instead of showing a misleading value (ASH-UX-004).
+    #[serde(default = "default_previews_exact")]
+    pub interval_previews_exact: bool,
+}
+
+fn default_previews_exact() -> bool {
+    true
 }
 
 /// Lightweight item entry for the session navigator strip.
@@ -2827,11 +2836,17 @@ fn load_item_srs_dto(
     // Truth-telling (ASH-UX-004): once this attempt has an active review log, the rating buttons
     // re-rate *that* review, so previews must start from the state before it (what an override
     // would persist), not from the post-review card state.
-    let interval_previews = match active_log.as_ref() {
-        Some((log_id, _, _)) => preview_srs_rerate_intervals(conn, log_id)?,
+    let (interval_previews, interval_previews_exact) = match active_log.as_ref() {
+        Some((log_id, _, _)) => {
+            let rerate = preview_srs_rerate_intervals(conn, log_id)?;
+            (rerate.interval_previews, rerate.is_exact)
+        }
         None => {
             let preview_at = effective_now.max(card.last_review_epoch_ms.unwrap_or(effective_now));
-            FsrsEngine::default_v5().preview_intervals(&card.to_fsrs_state(), preview_at)
+            (
+                FsrsEngine::default_v5().preview_intervals(&card.to_fsrs_state(), preview_at),
+                true,
+            )
         }
     };
 
@@ -2852,6 +2867,7 @@ fn load_item_srs_dto(
         advised_rating: advice.rating,
         advised_reason_code: advice.reason_code.to_string(),
         interval_previews,
+        interval_previews_exact,
     }))
 }
 

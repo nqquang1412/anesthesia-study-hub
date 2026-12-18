@@ -1,3 +1,4 @@
+import { useEffect, useRef, useState } from 'react';
 import type {
   RatingIntervalPreview,
   SrsRatingCode,
@@ -25,34 +26,83 @@ const DUE_DATE_FORMAT = new Intl.DateTimeFormat('vi-VN', {
   month: '2-digit',
   year: 'numeric',
 });
+const DUE_TIME_FORMAT = new Intl.DateTimeFormat('vi-VN', { hour: '2-digit', minute: '2-digit' });
 
 function capitalizeFirst(text: string): string {
   return text.charAt(0).toLocaleUpperCase('vi-VN') + text.slice(1);
 }
 
-/** "Thứ Năm, 04/02/2027" from the persisted `dueEpochMs` (local time zone). */
+/** "Thứ Năm, 04/02/2027" from a persisted epoch (device time zone). */
 export function formatDueDateVi(dueEpochMs: number): string {
   return capitalizeFirst(DUE_DATE_FORMAT.format(new Date(dueEpochMs)));
 }
 
+/** "00:05, Thứ Sáu, 19/12/2026" — used for the 10-minute relearn delay, which can cross midnight. */
+export function formatDueDateTimeVi(dueEpochMs: number): string {
+  return `${DUE_TIME_FORMAT.format(new Date(dueEpochMs))}, ${formatDueDateVi(dueEpochMs)}`;
+}
+
+function describeCardSchedule(srs: SrsState): string {
+  return srs.scheduledDays <= 0
+    ? `ôn lại sau 10 phút — ${formatDueDateTimeVi(srs.dueEpochMs)}`
+    : `ôn lại sau ${srs.scheduledDays} ngày — ${formatDueDateVi(srs.dueEpochMs)}`;
+}
+
 /**
- * Status line text (Truth-telling, ASH-UX-004): only claims "Đã lưu" for a rating the backend
- * has persisted, and takes the interval and date from the stored card schedule, never from a
- * preview. While a new rating is being saved it says so instead of pre-announcing it.
+ * Status line text (Truth-telling, ASH-UX-004). Only claims "Đã lưu" for a rating the backend
+ * has persisted, takes the interval/date from the stored card schedule (never from a preview),
+ * never pre-announces a rating while it is being saved, and says so when saving failed.
  */
-export function describeSavedRating(srs: SrsState, isSaving: boolean): string {
+export function describeSavedRating(
+  srs: SrsState,
+  isSaving: boolean,
+  saveFailed = false,
+): string {
   if (isSaving) {
     return 'Đang lưu mức mới…';
   }
   if (!srs.lastLogId || !srs.currentRating) {
-    return 'Chưa lưu mức nhớ cho câu này.';
+    return saveFailed ? 'Không lưu được mức nhớ.' : 'Chưa lưu mức nhớ cho câu này.';
   }
   const label = RATING_LABELS_VI[srs.currentRating];
-  const prefix = srs.ratingSource === 'auto' ? 'Đã lưu (tự chấm)' : 'Đã lưu';
-  if (srs.scheduledDays <= 0) {
-    return `${prefix}: ${label} · ôn lại sau 10 phút`;
+  const failedPrefix = saveFailed ? 'Không lưu được mức mới. Vẫn giữ — ' : '';
+  if (srs.intervalPreviewsExact === false) {
+    // The attempt's review is not the card's latest (or shares its timestamp with another one):
+    // the card's next due is driven by that other review, so report the card's real schedule.
+    return `${failedPrefix}Đã lưu ${label} cho lượt này. Thẻ đã có lượt ôn khác — lịch hiện tại: ${describeCardSchedule(srs)}`;
   }
-  return `${prefix}: ${label} · ôn lại sau ${srs.scheduledDays} ngày — ${formatDueDateVi(srs.dueEpochMs)}`;
+  const prefix = srs.ratingSource === 'auto' ? 'Đã lưu (tự chấm)' : 'Đã lưu';
+  return `${failedPrefix}${prefix}: ${label} · ${describeCardSchedule(srs)}`;
+}
+
+/**
+ * Detects a failed override without extra plumbing: saving ended (`isOverridingSrs` true → false)
+ * while the persisted log id stayed the same. Cleared on the next save or when the item changes.
+ */
+function useOverrideFailed(srs: SrsState | null | undefined, isOverridingSrs: boolean): boolean {
+  const [failed, setFailed] = useState(false);
+  const pendingFromLogId = useRef<string | null | undefined>(undefined);
+  const cardId = srs?.cardId;
+  const lastLogId = srs?.lastLogId ?? null;
+
+  useEffect(() => {
+    if (isOverridingSrs) {
+      pendingFromLogId.current = lastLogId;
+      setFailed(false);
+      return;
+    }
+    if (pendingFromLogId.current !== undefined) {
+      setFailed(pendingFromLogId.current === lastLogId);
+      pendingFromLogId.current = undefined;
+    }
+  }, [isOverridingSrs, lastLogId]);
+
+  useEffect(() => {
+    setFailed(false);
+    pendingFromLogId.current = undefined;
+  }, [cardId]);
+
+  return failed;
 }
 
 export function WorkbenchFsrsBar({
@@ -61,11 +111,14 @@ export function WorkbenchFsrsBar({
   isOverridingSrs,
   onOverrideSrsRating,
 }: WorkbenchFsrsBarProps) {
+  const saveFailed = useOverrideFailed(srs, isOverridingSrs);
   if (isStrictExam || !srs) {
     return null;
   }
   // Only a persisted rating is shown as selected; the advisor's suggestion stays in the tooltip.
   const savedCode = srs.lastLogId && srs.currentRating ? ratingToCode(srs.currentRating) : null;
+  // 02-B fallback: hide interval numbers when they would not be the card's next schedule.
+  const showIntervals = srs.intervalPreviewsExact !== false;
 
   const previews: readonly RatingIntervalPreview[] =
     srs.intervalPreviews.length === 4
@@ -104,12 +157,14 @@ export function WorkbenchFsrsBar({
               <span className="whitespace-nowrap font-medium">
                 <span className="fsrs-key-prefix">{code} · </span>{RATING_LABELS_VI[ratingKey]}
               </span>
-              <span
-                className="font-mono tabular-nums whitespace-nowrap text-[11px]"
-                style={{ color: isSelected ? 'var(--text-secondary)' : 'var(--text-muted)' }}
-              >
-                {preview.labelVi}
-              </span>
+              {showIntervals && (
+                <span
+                  className="font-mono tabular-nums whitespace-nowrap text-[11px]"
+                  style={{ color: isSelected ? 'var(--text-secondary)' : 'var(--text-muted)' }}
+                >
+                  {preview.labelVi}
+                </span>
+              )}
             </button>
           );
         })}
@@ -119,8 +174,9 @@ export function WorkbenchFsrsBar({
         role="status"
         aria-live="polite"
         data-testid="fsrs-saved-status"
+        data-state={isOverridingSrs ? 'saving' : saveFailed ? 'error' : 'idle'}
       >
-        {describeSavedRating(srs, isOverridingSrs)}
+        {describeSavedRating(srs, isOverridingSrs, saveFailed)}
       </p>
     </>
   );

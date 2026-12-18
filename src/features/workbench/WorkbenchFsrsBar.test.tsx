@@ -3,12 +3,23 @@ import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { StudySessionStateDto } from '../../lib/tauriApi';
-import { WorkbenchFsrsBar, describeSavedRating, formatDueDateVi } from './WorkbenchFsrsBar';
+import {
+  WorkbenchFsrsBar,
+  describeSavedRating,
+  formatDueDateTimeVi,
+  formatDueDateVi,
+} from './WorkbenchFsrsBar';
 
 type Srs = NonNullable<StudySessionStateDto['activeItem']['srs']>;
 
 const REVIEW_MS = Date.UTC(2026, 11, 17, 3, 0, 0);
 const DAY = 86_400_000;
+const pad = (n: number) => String(n).padStart(2, '0');
+/** Independent expectation of the calendar part (device time zone), not via formatDueDateVi. */
+function ddmmyyyy(ms: number): string {
+  const d = new Date(ms);
+  return `${pad(d.getDate())}/${pad(d.getMonth() + 1)}/${d.getFullYear()}`;
+}
 
 function makeSrs(overrides: Partial<Srs> = {}): Srs {
   return {
@@ -76,7 +87,8 @@ describe('WorkbenchFsrsBar (RM-04 · 02-A)', () => {
       `Đã lưu (tự chấm): Tốt · ôn lại sau 49 ngày — ${formatDueDateVi(REVIEW_MS + 49 * DAY)}`,
     );
     expect(status().getAttribute('aria-live')).toBe('polite');
-    expect(formatDueDateVi(REVIEW_MS + 49 * DAY)).toMatch(/^Thứ .+, \d{2}\/\d{2}\/\d{4}$|^Chủ nhật, /i);
+    expect(status().textContent).toContain(ddmmyyyy(REVIEW_MS + 49 * DAY));
+    expect(formatDueDateVi(REVIEW_MS + 49 * DAY)).toMatch(/^(Thứ .+|Chủ nhật), \d{2}\/\d{2}\/\d{4}$/);
   });
 
   it('announces an override as saved only after the backend confirms it', () => {
@@ -100,14 +112,31 @@ describe('WorkbenchFsrsBar (RM-04 · 02-A)', () => {
     );
   });
 
-  it('keeps the previous saved rating when an override fails (no optimistic claim)', () => {
+  it('says the new rating was not saved when an override fails, keeping the old one', () => {
     const before = makeSrs();
+    render(before);
     render(before, true);
-    // Failure: parent keeps the old srs and clears the saving flag.
+    // Failure: parent keeps the old srs (same lastLogId) and clears the saving flag.
     render(before, false);
-    expect(status().textContent).toContain('Đã lưu (tự chấm): Tốt');
+    expect(status().textContent).toMatch(/^Không lưu được mức mới\. Vẫn giữ — Đã lưu \(tự chấm\): Tốt/);
+    expect(status().getAttribute('data-state')).toBe('error');
+
+    // A later successful save clears the error.
+    render(before, true);
+    render(makeSrs({ lastLogId: 'log-3', currentRating: 'hard', ratingSource: 'userOverride', scheduledDays: 21, dueEpochMs: REVIEW_MS + 21 * DAY }), false);
+    expect(status().textContent).toMatch(/^Đã lưu: Khó · ôn lại sau 21 ngày — /);
+    expect(status().getAttribute('data-state')).toBe('idle');
   });
 
+  it('hides interval numbers (02-B) and reports the card schedule when previews are not exact', () => {
+    const due = REVIEW_MS + 60 * DAY;
+    render(makeSrs({ intervalPreviewsExact: false, scheduledDays: 5, dueEpochMs: due }));
+    expect(buttons().map((b) => b.textContent)).toEqual(['1 · Lại', '2 · Khó', '3 · Tốt', '4 · Dễ']);
+    expect(status().textContent).toBe(
+      `Đã lưu Tốt cho lượt này. Thẻ đã có lượt ôn khác — lịch hiện tại: ôn lại sau 5 ngày — ${formatDueDateVi(due)}`,
+    );
+    expect(status().textContent).toContain(ddmmyyyy(due));
+  });
   it('marks exactly the saved rating with aria-pressed and the raised selected style', () => {
     render(makeSrs());
     const pressed = buttons().filter((b) => b.getAttribute('aria-pressed') === 'true');
@@ -117,15 +146,17 @@ describe('WorkbenchFsrsBar (RM-04 · 02-A)', () => {
     expect(container.querySelectorAll('.primary-btn')).toHaveLength(0);
   });
 
-  it('shows the 10-minute relearn delay for Again without a calendar date', () => {
-    expect(
-      describeSavedRating(
-        makeSrs({ currentRating: 'again', ratingSource: 'userOverride', scheduledDays: 0 }),
-        false,
-      ),
-    ).toBe('Đã lưu: Lại · ôn lại sau 10 phút');
+  it('shows the 10-minute relearn delay with time and date, crossing midnight', () => {
+    const lateNight = new Date(2026, 11, 18, 23, 55).getTime();
+    const due = lateNight + 10 * 60_000;
+    const text = describeSavedRating(
+      makeSrs({ currentRating: 'again', ratingSource: 'userOverride', scheduledDays: 0, dueEpochMs: due }),
+      false,
+    );
+    expect(text).toBe(`Đã lưu: Lại · ôn lại sau 10 phút — ${formatDueDateTimeVi(due)}`);
+    expect(text).toContain('00:05');
+    expect(text).toContain('19/12/2026');
   });
-
   it('does not show an unsaved advisor suggestion as selected', () => {
     render(makeSrs({ lastLogId: null, currentRating: null, ratingSource: null }));
     expect(status().textContent).toBe('Chưa lưu mức nhớ cho câu này.');

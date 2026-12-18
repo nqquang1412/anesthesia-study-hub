@@ -180,8 +180,11 @@ fn rating_labels_match_persisted_schedule_for_every_state_and_rating() {
                 &format!("{ctx} auto"),
             );
             assert_eq!(auto_out.card.due_epoch_ms, auto_out.log.due_epoch_ms_after);
+            assert!(auto_out.interval_previews_exact, "{ctx}: latest review is exact");
             assert_eq!(
-                preview_srs_rerate_intervals(&conn, &auto_out.log.id).unwrap(),
+                preview_srs_rerate_intervals(&conn, &auto_out.log.id)
+                    .unwrap()
+                    .interval_previews,
                 shown,
                 "{ctx}: read-only preview equals outcome preview"
             );
@@ -219,6 +222,7 @@ fn rating_labels_match_persisted_schedule_for_every_state_and_rating() {
                 );
                 assert_eq!(o.card.due_epoch_ms, o.log.due_epoch_ms_after, "{octx}: card due");
                 assert_eq!(o.interval_previews, shown, "{octx}: labels must not drift");
+                assert!(o.interval_previews_exact, "{octx}: still exact");
                 target = o.log.id.clone();
             }
             table.push(format!(
@@ -269,4 +273,64 @@ fn rerate_preview_rejects_unknown_log() {
     let (_tmp, conn, _card_id) = setup_card();
     assert!(preview_srs_rerate_intervals(&conn, "missing").is_err());
     assert!(preview_srs_rerate_intervals(&conn, "  ").is_err());
+}
+
+/// Reviewer finding 1: an older attempt re-opened after a later review must not present its
+/// previews as the card's next schedule.
+#[test]
+fn older_review_superseded_by_a_later_review_is_not_exact() {
+    let (_tmp, mut conn, card_id) = setup_card();
+    let t_a = T0 + 30_000;
+    let a = record_srs_review(
+        &mut conn,
+        RecordSrsReviewInput {
+            card_id: card_id.clone(),
+            rating: SrsRating::Good,
+            rating_source: RatingSource::Auto,
+            idempotency_key: "a".to_string(),
+            attempt_id: None,
+            active_focus_ms: None,
+            review_epoch_ms: t_a,
+        },
+    )
+    .unwrap();
+    assert!(a.interval_previews_exact);
+    record(&mut conn, &card_id, SrsRating::Again, a.card.due_epoch_ms, "b");
+
+    let reopened = preview_srs_rerate_intervals(&conn, &a.log.id).unwrap();
+    assert!(!reopened.is_exact, "A is no longer the latest review");
+    let o = override_srs_review(&mut conn, &a.log.id, SrsRating::Easy, "a-ovr", t_a + 99).unwrap();
+    assert!(!o.interval_previews_exact);
+    // The A log itself still stores exactly what its preview said.
+    assert_eq!(o.log.due_epoch_ms_after, reopened.interval_previews[3].due_epoch_ms);
+    // …but the card's next schedule is driven by the later review B.
+    assert_ne!(o.card.due_epoch_ms, o.log.due_epoch_ms_after);
+}
+
+/// Reviewer finding 2: two active reviews with an identical timestamp make the override replay
+/// depend on a random id, so previews are flagged as not exact.
+#[test]
+fn identical_review_timestamp_is_not_exact() {
+    let (_tmp, mut conn, card_id) = setup_card();
+    let t = T0 + 30_000;
+    let mut ids = Vec::new();
+    for key in ["tie-1", "tie-2"] {
+        let out = record_srs_review(
+            &mut conn,
+            RecordSrsReviewInput {
+                card_id: card_id.clone(),
+                rating: SrsRating::Easy,
+                rating_source: RatingSource::Auto,
+                idempotency_key: key.to_string(),
+                attempt_id: None,
+                active_focus_ms: None,
+                review_epoch_ms: t,
+            },
+        )
+        .unwrap();
+        ids.push(out.log.id);
+    }
+    for id in &ids {
+        assert!(!preview_srs_rerate_intervals(&conn, id).unwrap().is_exact);
+    }
 }

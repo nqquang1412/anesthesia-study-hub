@@ -702,6 +702,8 @@ export interface SrsReviewOutcome {
     RatingIntervalPreview,
     RatingIntervalPreview,
   ];
+  /** `false`: previews are not the card's next schedule (older or same-time review) — hide numbers (02-B). Absent = `true`. */
+  intervalPreviewsExact?: boolean;
 }
 
 export interface SrsQueueCounts {
@@ -840,6 +842,8 @@ export interface StudySessionSrsStateDto {
     RatingIntervalPreview,
     RatingIntervalPreview,
   ];
+  /** `false`: previews are not the card's next schedule (older or same-time review) — hide numbers (02-B). Absent = `true`. */
+  intervalPreviewsExact?: boolean;
 }
 
 export interface StudySessionItemNavDto {

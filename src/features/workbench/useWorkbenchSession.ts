@@ -895,6 +895,7 @@ export function useWorkbenchSession({
                 currentRating: outcome.log.rating,
                 ratingSource: outcome.log.ratingSource,
                 intervalPreviews: outcome.intervalPreviews,
+                intervalPreviewsExact: outcome.intervalPreviewsExact ?? true,
               },
             },
           };

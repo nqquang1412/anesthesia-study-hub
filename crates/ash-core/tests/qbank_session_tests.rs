@@ -570,6 +570,7 @@ fn tutor_session_grades_items_runs_fsrs_advisor_supports_pause_resume_and_rating
         srs1.interval_previews[1].scheduled_days,
         overridden.log.scheduled_days
     );
+    assert!(srs1.interval_previews_exact && srs1_after.interval_previews_exact);
     assert_eq!(srs1_after.interval_previews, srs1.interval_previews);
     assert_eq!(overridden.interval_previews, srs1.interval_previews);
     assert_eq!(srs1_after.due_epoch_ms, overridden.log.due_epoch_ms_after);
