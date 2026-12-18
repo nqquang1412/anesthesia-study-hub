@@ -77,12 +77,30 @@ impl AndroidKeySealerTokenStore {
     }
 }
 
+// Các IPC dùng chung tệp. Chỉ khóa thao tác tệp sau khi bridge đã trả về.
 #[cfg(any(target_os = "android", test))]
-fn discard_invalid_secret(path: &std::path::Path, error: ash_android_bridge::BridgeError) -> Result<(), SyncError> {
+static ANDROID_SEALED_FILE_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
+#[cfg(any(target_os = "android", test))]
+fn write_sealed_secret(path: &std::path::Path, sealed: &[u8]) -> Result<(), SyncError> {
+    let _guard = ANDROID_SEALED_FILE_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+    ash_storage::atomic::atomic_write_bytes(path, sealed)?;
+    Ok(())
+}
+
+#[cfg(any(target_os = "android", test))]
+fn discard_invalid_secret(
+    path: &std::path::Path,
+    original: &[u8],
+    error: ash_android_bridge::BridgeError,
+) -> Result<(), SyncError> {
     if !matches!(error, ash_android_bridge::BridgeError::InvalidSealedSecret) {
         return Err(SyncError::AuthRequired);
     }
-    let _ = std::fs::remove_file(path);
+    let _guard = ANDROID_SEALED_FILE_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+    if std::fs::read(path).is_ok_and(|current| current == original) {
+        let _ = std::fs::remove_file(path);
+    }
     Ok(())
 }
 
@@ -106,7 +124,7 @@ impl OAuthTokenStore for AndroidKeySealerTokenStore {
         )) {
             Ok(p) => p,
             Err(error) => {
-                discard_invalid_secret(&path, error)?;
+                discard_invalid_secret(&path, envelope.as_bytes(), error)?;
                 return Ok(None);
             }
         };
@@ -122,8 +140,7 @@ impl OAuthTokenStore for AndroidKeySealerTokenStore {
             &json_str,
         ))
         .map_err(|e| SyncError::OAuthFailed(e.to_string()))?;
-        ash_storage::atomic::atomic_write_bytes(&self.sealed_path(), sealed.as_bytes())?;
-        Ok(())
+        write_sealed_secret(&self.sealed_path(), sealed.as_bytes())
     }
 
     fn delete(&self) -> Result<(), SyncError> {
@@ -1198,12 +1215,31 @@ pub async fn sync_drive_download_book(
 fn android_unseal_only_removes_confirmed_invalid_secrets() {
     use ash_android_bridge::BridgeError;
     let path = tempfile::NamedTempFile::new().unwrap().into_temp_path();
-    std::fs::write(&path, b"fixture").unwrap();
+    write_sealed_secret(&path, b"fixture\n").unwrap();
+    let original = std::fs::read(&path).unwrap();
     let lost = BridgeError::InvokeFailed("no Activity".into());
-    assert!(matches!(discard_invalid_secret(&path, lost), Err(SyncError::AuthRequired)));
-    assert!(std::fs::read(&path).unwrap() == b"fixture");
-    discard_invalid_secret(&path, BridgeError::InvalidSealedSecret).unwrap();
+    assert!(matches!(
+        discard_invalid_secret(&path, &original, lost),
+        Err(SyncError::AuthRequired)
+    ));
+    assert!(std::fs::read(&path).unwrap() == original);
+    discard_invalid_secret(&path, &original, BridgeError::InvalidSealedSecret).unwrap();
     assert!(!path.exists());
+}
+
+#[test]
+fn android_stale_unseal_failure_preserves_new_sign_in() {
+    use ash_android_bridge::BridgeError;
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("fixture.sealed");
+    write_sealed_secret(&path, b"fixture-A").unwrap();
+
+    // A chờ unseal sau khi đọc. B đăng nhập xong trước khi A nhận lỗi.
+    let original = std::fs::read(&path).unwrap();
+    write_sealed_secret(&path, b"fixture-B").unwrap();
+    discard_invalid_secret(&path, &original, BridgeError::InvalidSealedSecret).unwrap();
+
+    assert!(std::fs::read(&path).unwrap() == b"fixture-B");
 }
 
 #[cfg(all(test, windows))]
