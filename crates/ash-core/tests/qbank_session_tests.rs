@@ -552,6 +552,28 @@ fn tutor_session_grades_items_runs_fsrs_advisor_supports_pause_resume_and_rating
     assert_eq!(srs1_after.current_rating, Some(SrsRating::Hard));
     assert_eq!(srs1_after.rating_source, Some(RatingSource::UserOverride));
 
+    // ASH-UX-004 Truth-telling: the label shown before tapping a rating equals the schedule
+    // persisted after tapping it, and re-rating the same review does not drift the labels.
+    let auto_due_after: i64 = conn
+        .query_row(
+            "SELECT due_epoch_ms_after FROM srs_review_logs WHERE id = ?1",
+            [&log1_id],
+            |row| row.get(0),
+        )
+        .unwrap();
+    assert_eq!(srs1.interval_previews[3].due_epoch_ms, auto_due_after);
+    assert_eq!(
+        srs1.interval_previews[1].due_epoch_ms,
+        overridden.log.due_epoch_ms_after
+    );
+    assert_eq!(
+        srs1.interval_previews[1].scheduled_days,
+        overridden.log.scheduled_days
+    );
+    assert_eq!(srs1_after.interval_previews, srs1.interval_previews);
+    assert_eq!(overridden.interval_previews, srs1.interval_previews);
+    assert_eq!(srs1_after.due_epoch_ms, overridden.log.due_epoch_ms_after);
+
     // Pause and resume Tutor session
     let paused = pause_tutor_session(&mut conn, &sid, t0 + 7_000).unwrap();
     assert_eq!(paused.status, StudySessionStatus::Paused);

@@ -236,7 +236,7 @@ export function WorkbenchExplanationPanel({
                 type="button"
                 data-testid="explain-create-card-btn"
                 onClick={onOpenCreateCard}
-                className={`${emphasizedCreate ? 'primary-btn' : 'secondary-btn'} min-h-12 px-3 text-xs md:h-8 md:min-h-8`}
+                className="secondary-btn min-h-12 px-3 text-xs md:h-8 md:min-h-8"
               >
                 <Layers size={14} aria-hidden="true" />
                 <span>{emphasizedCreate ? 'Tạo thẻ ghi nhớ' : 'Tạo thẻ'}</span>

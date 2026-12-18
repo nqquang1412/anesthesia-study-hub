@@ -16,7 +16,8 @@ use crate::srs::advisor::RatingAdvisorInput;
 use crate::srs::{
     FsrsEngine, RatingIntervalPreview, RatingSource, RecordSrsReviewInput, SrsCardRecord,
     SrsCardStateKind, SrsError, SrsRating, advise_qbank_rating, clamp_active_focus_ms,
-    ensure_qbank_srs_card, get_srs_card, qbank_card_id, record_srs_review_in_tx,
+    ensure_qbank_srs_card, get_srs_card, preview_srs_rerate_intervals, qbank_card_id,
+    record_srs_review_in_tx,
 };
 use crate::time::format_epoch_ms_utc;
 
@@ -2823,9 +2824,16 @@ fn load_item_srs_dto(
         active_focus_ms: attempt.active_focus_ms,
         stem_char_len,
     });
-    let preview_at = effective_now.max(card.last_review_epoch_ms.unwrap_or(effective_now));
-    let interval_previews =
-        FsrsEngine::default_v5().preview_intervals(&card.to_fsrs_state(), preview_at);
+    // Truth-telling (ASH-UX-004): once this attempt has an active review log, the rating buttons
+    // re-rate *that* review, so previews must start from the state before it (what an override
+    // would persist), not from the post-review card state.
+    let interval_previews = match active_log.as_ref() {
+        Some((log_id, _, _)) => preview_srs_rerate_intervals(conn, log_id)?,
+        None => {
+            let preview_at = effective_now.max(card.last_review_epoch_ms.unwrap_or(effective_now));
+            FsrsEngine::default_v5().preview_intervals(&card.to_fsrs_state(), preview_at)
+        }
+    };
 
     Ok(Some(StudySessionSrsStateDto {
         card_id: card.card_id,
