@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { PNG } from 'pngjs';
-import { Missing, old } from './common.mjs';
+import { artifacts, Missing, old } from './common.mjs';
 import { ForegroundError } from './android-foreground.mjs';
 import { displayState, setDisplay, withDisplay } from './android-display.mjs';
 import { blankBand, forms, geometry, imeCsv, imeFrame, imeReport, inputNodes, profiles } from './ime-measure.mjs';
@@ -13,6 +13,21 @@ const pause = async () => {};
 const large = profiles[2];
 const method = 'mInputShown=true';
 const inset = 'InsetsSource id=3 type=ime frame=[0,1630][1080,2400] visible=true';
+
+const baseline = artifacts + '/2026-12-19/baseline/726f1db/130dde05-fe22-4c37-87e7-b2053e0054ad/IME-avd.json';
+test('IME · baseline c3bde5e có đủ 88 số đo, tách lỗi nút và chuyển ô', { skip:!fs.existsSync(baseline) }, () => {
+  const { ime } = JSON.parse(fs.readFileSync(baseline,'utf8'));
+  assert.equal(ime.rows.length,88);
+  for (const row of ime.rows) {
+    assert.equal(row.source,'InsetsSource ime');
+    assert.equal(row.gapDp,(row.imeTopPx-row.bounds[3])*160/row.densityDpi);
+    assert.equal(row.fieldPass,row.fullyVisible && row.gapDp >= 8);
+    assert.equal(typeof row.clickable,'boolean');
+  }
+  assert.equal(ime.rows.filter(r => !r.fieldPass).length,47);
+  assert.equal(ime.rows.filter(r => r.reason?.startsWith('Thiếu bounds nút')).length,72);
+  assert.equal(ime.rows.filter(r => r.reason?.startsWith('Chưa đổi được ô')).length,5);
+});
 
 test('IME · chỉ nhận mép đang mở khớp màn hình, thiếu hoặc mâu thuẫn thì bỏ số đo', () => {
   for (const s of [inset,'mType=ime mFrame=[0,1630][1080,2400] mVisible=true',
@@ -37,6 +52,16 @@ test('IME · đo chính xác 8 dp, ô bị cắt, nút dưới IME và mất foc
   assert.equal(check().gapDp,8);
   assert.equal(check().fieldPass,true);
   assert.equal(check().buttonAbove,false);
+  const action = nodes.pop();
+  assert.equal(check().buttonAbove,null);
+  nodes.push({ ...action,visible:false,b:[0,0,0,0] });
+  assert.deepEqual(check().buttonBounds,[0,0,0,0]);
+  assert.equal(check().buttonState,'ngoài màn hình');
+  assert.equal(check().buttonAbove,false);
+  nodes.at(-1).b = [0,0,0,12];
+  assert.equal(check().buttonAbove,null);
+  nodes.pop();
+  nodes.push(action);
   assert.equal(check(row,[60,1400,1010,1608]).fullyVisible,false);
   field.b[3]++;
   assert.equal(check().fieldPass,false);
@@ -200,8 +225,8 @@ test('IME · chạy ngoại tuyến đủ ba luồng, 12 lần chạm có phản
   // So ảnh PNG thật đã kiểm riêng. Ở đây dùng bộ đệm dùng chung cho cả 88 ô.
   const pixels = Buffer.alloc(1080*2400*4);
   t.mock.method(PNG.sync,'read',image => image);
-  let flow, focused, text, checked, response, taps = 0;
-  const open = name => { flow = name; focused = null; text = ''; checked = response = false; };
+  let flow, focused, text, checked, response, taps = 0, scrolled, hidden = false, swipes = 0;
+  const open = name => { flow = name; focused = null; text = ''; checked = response = scrolled = false; };
   const node = (label,cls,x) => ({ label,cls,visible:true,clickable:true,b:[x,500,x+15,590] });
   Object.assign(a,{
     active:() => true, png:() => ({ ...a.info,data:pixels }),
@@ -211,6 +236,13 @@ test('IME · chạy ngoại tuyến đủ ba luồng, 12 lần chạm có phản
         return 'type=ime frame=[0,1000]['+a.info.width+','+a.info.height+'] visible='+(focused !== null);
       }
       if (cmd === 'input') {
+        if (args[0] === 'swipe') {
+          assert.equal(focused,0);
+          assert.ok(args[2] < 1000 && args[4] < 1000);
+          swipes++;
+          scrolled = flow === 'editor';
+          return;
+        }
         assert.equal(args[0],'text');
         text = args[1];
         return;
@@ -243,8 +275,10 @@ test('IME · chạy ngoại tuyến đủ ba luồng, 12 lần chạm có phản
       const inputs = fields.map((name,i) => [
         node(name,'TextView',5),{ ...node(i === fields.length-1 ? text : '','EditText',100+i*20),focused:focused === i },
       ]);
+      if (hidden && focused === 0 && inputs[1] && !scrolled) inputs[1][1].b = [120,950,135,1040];
       nodes.push(...(flow === 'reader' ? inputs.reverse() : inputs).flat(),
         { ...node('Tôi đã đối chiếu nội dung với nguồn.','CheckBox',50),checked },node(action,'Button',70));
+      if (hidden && focused !== null) Object.assign(nodes.at(-1),{visible:false,b:[0,0,0,0]});
       if (response) nodes.push(node('Còn thiếu · b','TextView',90));
       return nodes;
     },
@@ -254,5 +288,17 @@ test('IME · chạy ngoại tuyến đủ ba luồng, 12 lần chạm có phản
   assert.equal(ime.rows.filter(row => row.switched).length,8);
   assert.equal(ime.rows.filter(row => row.tapStatus === 'PASS').length,12);
   assert.ok(ime.rows.every(row => row.status === 'PASS' && row.before && row.open && row.closed));
+  assert.deepEqual(displayState(shell),before);
+  hidden = true;
+  shots.clear();
+  c.result.ime = imeReport();
+  assert.equal(await runIme(a,c,pause),true);
+  const { rows } = c.result.ime;
+  assert.ok(rows.every(row => row.fieldStatus === 'PASS' && row.status === 'PRODUCT_BUG_REPRODUCED' &&
+    row.buttonState === 'ngoài màn hình' && row.buttonAbove === false));
+  assert.equal(taps,12);
+  assert.equal(swipes,16);
+  assert.equal(rows.filter(r => r.switchStatus === 'PASS' && r.switched).length,4);
+  assert.equal(rows.filter(r => r.switchStatus === 'NOT_TESTED' && r.switchReason).length,4);
   assert.deepEqual(displayState(shell),before);
 });

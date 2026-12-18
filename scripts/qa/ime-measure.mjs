@@ -31,7 +31,8 @@ export function imeReport() {
 
 export function imeCsv(rows) {
   const keys = ['key','width','height','densityDpi','fontScale','keyboard','flow','field','bounds','fieldBottomPx',
-    'imeTopPx','source','gapDp','fullyVisible','fieldStatus','action','buttonBounds','buttonAbove','clickable','tapStatus',
+    'imeTopPx','source','gapDp','fullyVisible','fieldStatus','action','buttonBounds','buttonState','buttonAbove','clickable','tapStatus',
+    'switchStatus','switchReason',
     'blankDp','status','reason','before','open','closed','reopened','switched','afterTap'];
   const cell = x => '"' + String(x ?? '').replaceAll('"','""') + '"';
   return '\ufeff' + keys.join(',') + '\r\n' + rows.map(row => keys.map(k => cell(row[k])).join(',')).join('\r\n') + '\r\n';
@@ -101,11 +102,15 @@ export function geometry(row, nodes, frame, initial) {
   const gapDp = (imeTopPx - fieldBottomPx) * 160 / row.densityDpi;
   const fullyVisible = unobstructed(field.b,nodes,row,imeTopPx) &&
     r-l >= initial[2]-initial[0]-1 && fieldBottomPx-t >= initial[3]-initial[1]-1;
-  const button = nodes.find(n => n.cls === 'Button' && n.label === row.action);
-  const buttonBounds = valid(button?.b) ? button.b : null;
+  const matches = nodes.filter(n => n.cls === 'Button' && n.label === row.action);
+  const button = matches.length === 1 ? matches[0] : null;
+  // WebView vẫn xuất node ngoài viewport với [0,0][0,0]. Khác với mất node hoặc rect hỏng.
+  const offscreen = button?.visible === false && button.b?.length === 4 && button.b.every(v => v === 0);
+  const buttonBounds = valid(button?.b) || offscreen ? button.b : null;
   const buttonAbove = buttonBounds ? unobstructed(buttonBounds,nodes,row,imeTopPx) : null;
+  const buttonState = offscreen ? 'ngoài màn hình' : !buttonBounds ? 'chưa đo' : buttonAbove ? 'hiển thị' : 'bị che';
   return { bounds:field.b, fieldBottomPx, imeTopPx, source, gapDp, fullyVisible, buttonBounds,
-    buttonAbove, clickable:button?.clickable ?? null, fieldPass:fullyVisible && gapDp >= 8 };
+    buttonState, buttonAbove, clickable:button?.clickable ?? null, fieldPass:fullyVisible && gapDp >= 8 };
 }
 
 // Tìm dải trống mới trên cùng màn hình, kể cả nền Obsidian.

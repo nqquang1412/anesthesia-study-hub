@@ -1,12 +1,17 @@
 import { PNG } from 'pngjs';
 import { clean, delay, Missing, need } from './common.mjs';
 import { pkg } from './android-host.mjs';
+import { verifyAvdTarget } from './android-display.mjs';
 import { appPid, captureLog, markLog, readLog } from './android-exit.mjs';
 import { find, logEntry } from './measure.mjs';
 
 export async function withDka(a, setting, run) {
   need(!a.usb, 'DKA chỉ chạy trên AVD');
-  const change = (op, ...args) => a.shell('settings', op, 'global', 'always_finish_activities', ...args);
+  setting.restored = false;
+  const change = (op, ...args) => {
+    verifyAvdTarget(a, 'always_finish_activities');
+    return a.shell('settings', op, 'global', 'always_finish_activities', ...args);
+  };
   const original = change('get');
   need(/^(?:null|-?\d+)$/.test(original), 'Không đọc được always_finish_activities');
   setting.original = original;
@@ -18,7 +23,6 @@ export async function withDka(a, setting, run) {
     setting.homeMethod = 'FLAG_ACTIVITY_NEW_TASK | FLAG_ACTIVITY_NO_HISTORY';
     return await run();
   } finally {
-    setting.restored = false;
     if (original === 'null') change('delete');
     else change('put', original);
     setting.after = change('get');

@@ -93,40 +93,58 @@ public final class V9Back implements Runnable {
         }
     }
 
+    // Epoch cùng hệ với logcat -v epoch. Không tính thời gian khởi động app_process.
+    private static long[] sendBack(UiAutomation ui, String pkg) {
+        QaForeground.require(pkg);
+        long key = SystemClock.uptimeMillis(), epoch = System.currentTimeMillis(), sent = now();
+        back(ui, key, KeyEvent.ACTION_DOWN);
+        QaForeground.require(pkg);
+        back(ui, key, KeyEvent.ACTION_UP);
+        long done = now();
+        System.out.println("ASH_V9_BACK " + epoch + " " + sent + " " + done);
+        return new long[]{sent, done};
+    }
+
     public static void main(String[] args) throws Exception {
         String pkg = args[0];
-        int x = Integer.parseInt(args[1]), y = Integer.parseInt(args[2]);
-        String label = new String(Base64.decode(args[4], Base64.URL_SAFE), StandardCharsets.UTF_8);
+        if (args.length != 1 && args.length != 3 && args.length != 6) throw new IllegalArgumentException();
         Class<?> type = Class.forName("com.android.uiautomator.core.UiAutomationShellWrapper");
         Object wrapper = type.getConstructor().newInstance();
         type.getMethod("connect").invoke(wrapper);
         try {
             type.getMethod("setCompressedLayoutHierarchy", boolean.class).invoke(wrapper, false);
             UiAutomation ui = (UiAutomation) type.getMethod("getUiAutomation").invoke(wrapper);
-            V9Back sample = new V9Back(ui, pkg, args[3], label, Integer.parseInt(args[5]));
+            if (args.length == 1) {
+                sendBack(ui, pkg);
+                return;
+            }
+            int x = Integer.parseInt(args[1]), y = Integer.parseInt(args[2]);
+            boolean fast = args.length == 6;
+            String label = fast ? new String(Base64.decode(args[4], Base64.URL_SAFE), StandardCharsets.UTF_8) : "";
+            V9Back sample = new V9Back(ui, pkg, fast ? args[3] : "theme", label, fast ? Integer.parseInt(args[5]) : 1);
             Thread worker = new Thread(sample, "ash-v9-ax");
             worker.setDaemon(true);
             QaForeground.require(pkg);
             sample.root(true);
             QaForeground.require(pkg);
-            long down = SystemClock.uptimeMillis(), start = now();
+            long down = SystemClock.uptimeMillis(), epoch = System.currentTimeMillis(), start = now();
             touch(ui, down, MotionEvent.ACTION_DOWN, x, y);
             QaForeground.require(pkg);
             touch(ui, down, MotionEvent.ACTION_UP, x, y);
+            if (!fast) {
+                System.out.println("ASH_V9_TAP " + epoch + " " + start);
+                return;
+            }
             sample.deadline = start + 440000000L;
             worker.start();
             long budget = (sample.deadline - now()) / 1000000;
             if (budget > 0) worker.join(budget);
             long[] signal = sample.last;
-            QaForeground.require(pkg);
             if (sample.unsafe) QaForeground.fail();
-            long key = SystemClock.uptimeMillis(), sent = now();
-            back(ui, key, KeyEvent.ACTION_DOWN);
-            QaForeground.require(pkg);
-            back(ui, key, KeyEvent.ACTION_UP);
-            long done = now();
+            long[] key = sendBack(ui, pkg);
+            System.out.println("ASH_V9_TAP " + epoch + " " + start);
             System.out.println("ASH_V9_AX " + start + " " + signal[0] + " " + signal[1] + " "
-                    + sent + " " + done + " " + signal[2] + " " + signal[3]);
+                    + key[0] + " " + key[1] + " " + signal[2] + " " + signal[3]);
         } finally { type.getMethod("disconnect").invoke(wrapper); }
     }
 }

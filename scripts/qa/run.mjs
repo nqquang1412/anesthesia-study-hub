@@ -136,9 +136,8 @@ const flush = () => {
         lines.push(`| ↳ ${op.op} · ${op.total} vòng | ${op.validRounds} hợp lệ · ${op.passedRounds} đạt | ngoài ngưỡng nhắm (500 < ms ≤ 1.000) vòng ${op.outsideTarget.join(', ') || '—'} · không hợp lệ (> 1.000 ms) vòng ${op.invalid.join(', ') || '—'} |`);
       }
       for (const m of byMode) {
-        const times = m.toBackMs;
-        const range = times.length ? `${Math.min(...times).toFixed(3)}–${Math.max(...times).toFixed(3)} ms (n=${times.length})` : 'chưa đo';
-        lines.push(`| ↳ ${m.mode} | — | abort ${m.abort}/${m.total} · mất thay đổi ${m.lostChange}/${m.total} · thao tác cuối → Back ${range} · chưa kết luận ${m.notTested} |`);
+        const range = times => times.length ? `${Math.min(...times)}–${Math.max(...times)} ms (n=${times.length})` : 'chưa đo';
+        lines.push(`| ↳ ${m.mode} | Back cuối → finish ${range(m.lastBackToExitMs)} · thao tác cuối → finish ${range(m.lastActionToExitMs)} | abort ${m.abort}/${m.total} · mất thay đổi ${m.lostChange}/${m.total} · chưa kết luận ${m.notTested} |`);
       }
     }
     for (const item of r.byKind ?? []) {
@@ -206,7 +205,7 @@ if (group.length && !results.some(r => r.p0)) {
     if (ax) need(run.seedRestored && run.seedSha256 === seedHash, 'AX thiếu seed synthetic');
     for (const r of group) {
       Object.assign(r.env, host.info);
-      if (r.id === 'V9') r.env.input = 'UiAutomation · fast trên AVD, adb input · điều hướng và control';
+      if (r.id === 'V9') r.env.input = 'UiAutomation · chạm và Back trên AVD, adb input · chuẩn bị và kiểm lại';
       await execute(r, c => ax ? runAx(host, c, repeat, Date.parse(run.started)) : android(a, c, repeat, v9Ops, validTarget));
       if (r.p0 || r.status === 'HARNESS_ERROR') break;
     }

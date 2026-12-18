@@ -37,7 +37,7 @@ async function home(a, pause) {
   throw new Missing('Không về được Tổng quan');
 }
 
-// Chỉ cuộn trước khi focus. Không sửa vị trí sau focus để làm đẹp số đo.
+// Chỉ cuộn trước khi focus ô cần đo. Giữ nguyên vị trí sau focus.
 async function reveal(a, row, select, pause) {
   const { width, height } = row;
   for (let i = 0; i < 12; i++) {
@@ -147,6 +147,39 @@ async function probeButton(a,c,row,sample,pause) {
   row.tapStatus = 'PASS';
 }
 
+// Chỉ cuộn để chuẩn bị lần đổi ô, sau khi đã lưu số đo và ảnh mở lại.
+// Không gửi phím khi đang nhập, không chạm xuyên qua bàn phím.
+async function switchField(a,c,row,second,pause) {
+  let { nodes } = second;
+  const bottom = second.measured.imeTopPx;
+  row.switchStatus = 'NOT_TESTED';
+  for (let i = 0; i <= 3; i++) {
+    const [current,next] = inputNodes(nodes,row.flow);
+    need(current.focused && frame(a).imeTopPx === bottom, 'Đổi focus hoặc mép IME trước khi chuyển ô');
+    if (unobstructed(next.b,nodes,row,bottom)) {
+      a.tapXY(next.b);
+      await pause(800);
+      nodes = await a.dump();
+      const state = frame(a);
+      const image = capture(a,c,row,'switched');
+      row.switchMeasurement = { field:forms[row.flow].fields[1], ...geometry({ ...row,index:1 },nodes,state,next.b) };
+      compare(row,second.image,image,Math.min(bottom,state.imeTopPx));
+      row.switchStatus = row.switchMeasurement.fieldPass ? 'PASS' : bug;
+      return;
+    }
+    const dialog = find(nodes,/^Tạo hoặc chỉnh sửa highlight/,'Dialog');
+    const top = Math.max(row.height*.16, dialog?.b[1] ?? 0);
+    if (i === 3 || bottom-top < row.densityDpi*.5) break;
+    const up = next.visible ? next.b[3] > bottom : row.flow === 'editor';
+    const x = Math.round(row.width*.6);
+    const y = f => Math.round(top+(bottom-top)*f);
+    a.shell('input','swipe',x,y(up ? .8 : .2),x,y(up ? .2 : .8),450);
+    await pause(550);
+    nodes = await a.dump();
+  }
+  row.switchReason = 'Ô kế tiếp ngoài vùng chạm khi IME mở';
+}
+
 async function measureField(a,c,row,pause) {
   await closeIme(a,pause);
   const last = row.index === forms[row.flow].fields.length-1;
@@ -173,15 +206,11 @@ async function measureField(a,c,row,pause) {
     compare(row,first.image,second.image,Math.min(row.imeTopPx,second.measured.imeTopPx));
     if (last) await probeButton(a,c,row,second,pause);
     else {
-      const next = inputNodes(second.nodes,row.flow)[1];
-      need(unobstructed(next.b,second.nodes,row,second.measured.imeTopPx),'Chưa đổi được ô khi IME mở');
-      a.tapXY(next.b);
-      await pause(800);
-      const nodes = await a.dump();
-      const state = frame(a);
-      const image = capture(a,c,row,'switched');
-      row.switchMeasurement = { field:forms[row.flow].fields[1], ...geometry({ ...row,index:1 },nodes,state,next.b) };
-      compare(row,second.image,image,Math.min(second.measured.imeTopPx,state.imeTopPx));
+      try { await switchField(a,c,row,second,pause); }
+      catch (e) {
+        if (!(e instanceof Missing)) throw e;
+        row.switchReason = clean(e);
+      }
     }
   }
   need(row.buttonBounds,'Thiếu bounds nút ' + row.action);
@@ -189,6 +218,7 @@ async function measureField(a,c,row,pause) {
   const failed = !row.fieldPass || !row.draftRetained || row.blankDp >= 96 ||
     row.reopenMeasurement?.fieldPass === false || row.switchMeasurement?.fieldPass === false ||
     row.tapStatus === bug || !row.buttonAbove;
+  if (!failed) need(row.switchStatus !== 'NOT_TESTED',row.switchReason);
   row.status = failed ? bug : 'PASS';
   delete row.reason;
 }

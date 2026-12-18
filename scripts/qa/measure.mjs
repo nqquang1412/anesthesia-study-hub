@@ -133,10 +133,11 @@ export function scopedLog(text, name, pid, reopenedPid, marks = []) {
       // events của system_server: [user, PID, process, flags, reason].
       const anr = message.match(/^\[\s*\d+\s*,\s*(\d+)\s*,\s*([^,\s]+)\s*,.*\]$/);
       if (!anr || !app.has(anr[1]) || anr[2] !== name) continue;
+    } else if (tag.startsWith('wm_on_')) {
+      if (!app.has(sender) || message.split(',')[1]?.trim() !== 'app.anesthesiastudyhub.rs.MainActivity') continue;
     } else if (tag.startsWith('wm_') || tag === 'ActivityTaskManager') {
       const fields = message.replace(/: (?=\+?\d)/g,' ').split(/[\s,\[\]{}]+/);
-      if (!fields.some(f => full.has(f)) &&
-          !(app.has(sender) && fields.includes('app.anesthesiastudyhub.rs.MainActivity'))) continue;
+      if (!fields.some(f => full.has(f))) continue;
     } else if (!app.has(sender)) {
       if (tag === 'DEBUG') {
         if (/^\*\*\* \*\*\* \*\*\*/.test(message)) crashes.set(sender, []);
@@ -198,9 +199,12 @@ export function v9Summary(trials, repeat, ops = ['theme']) {
       : complete && rows.every(t => t.status === 'PASS') ? 'PASS' : 'NOT_TESTED';
     const valid = complete && fast.timing === 'đạt ngưỡng nhắm' &&
       rows.every(t => ['PASS','PRODUCT_BUG_REPRODUCED'].includes(t.status) && t.backExited &&
-        !t.logcat?.ANR && typeof t.lostChange === 'boolean' && typeof t.abort === 'boolean');
+        t.logcat?.lines > 0 && !t.logcat.ANR && t.lastActionToExitMs > 0 && t.lastBackToExitMs > 0 &&
+        typeof t.lostChange === 'boolean' && typeof t.abort === 'boolean');
     return { round: i + 1, op, status, valid, timing: fast?.timing ?? 'chưa đo',
-      lastActionToBackMs: fast?.lastActionToBackMs ?? null, abort: either('abort'), lostChange: either('lostChange') };
+      lastActionToBackMs: fast?.lastActionToBackMs ?? null, lastActionToExitMs:fast?.lastActionToExitMs ?? null,
+      lastBackToExitMs:fast?.lastBackToExitMs ?? null, backCount:fast?.backs?.length ?? 0,
+      abort: either('abort'), lostChange: either('lostChange') };
   });
   const totals = (rows, expected = rows.length) => ({
     abort: rows.filter(t => t.abort).length, lostChange: rows.filter(t => t.lostChange).length,
@@ -210,7 +214,9 @@ export function v9Summary(trials, repeat, ops = ['theme']) {
     const rows = trials.filter(t => t.mode === mode);
     const total = mode === 'fast' ? repeat : rounds.filter(r => r.op === 'theme').length;
     const toBackMs = rows.map(t => t.lastActionToBackMs).filter(Number.isFinite);
-    return { mode, total, ...totals(rows, total), toBackMs };
+    return { mode, total, ...totals(rows, total), toBackMs,
+      lastActionToExitMs:rows.map(t => t.lastActionToExitMs).filter(Number.isFinite),
+      lastBackToExitMs:rows.map(t => t.lastBackToExitMs).filter(Number.isFinite) };
   }).filter(m => m.total);
   const counts = rows => ({
     validRounds: rows.filter(r => r.valid).length,
@@ -221,7 +227,9 @@ export function v9Summary(trials, repeat, ops = ['theme']) {
   const byOp = ops.map(op => {
     const rows = rounds.filter(r => r.op === op);
     return { op, total: rows.length, ...totals(rows), ...counts(rows),
-      lastActionToBackMs: rows.map(r => r.lastActionToBackMs).filter(Number.isFinite) };
+      lastActionToBackMs: rows.map(r => r.lastActionToBackMs).filter(Number.isFinite),
+      lastActionToExitMs:rows.map(r => r.lastActionToExitMs).filter(Number.isFinite),
+      lastBackToExitMs:rows.map(r => r.lastBackToExitMs).filter(Number.isFinite) };
   });
   return { repeat, ...totals(rounds), ...counts(rounds), rounds, byMode, byOp };
 }

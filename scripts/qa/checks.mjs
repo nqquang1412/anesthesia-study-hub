@@ -9,7 +9,7 @@ import { syncBuiltinESMExports } from 'node:module';
 import { spawn, spawnSync } from 'node:child_process';
 import { PassThrough } from 'node:stream';
 import timers from 'node:timers/promises';
-import { matrix, old, newRun, clean, Missing, qa, command, save, sha256, seedHash, seed, record } from './common.mjs';
+import { artifacts, matrix, old, newRun, clean, Missing, qa, command, save, sha256, seedHash, seed, record } from './common.mjs';
 import { restoreSeed } from './android-seed.mjs';
 import { captureLog, diagExit, symbols, redactLog } from './android-exit.mjs';
 import { dkaTrendRows, parseMeminfo, recreateForHeap, runDka, withDka } from './android-dka.mjs';
@@ -22,7 +22,7 @@ import { device, pkg, qaPkg, avdOptions, allowDevice, adbFailure, app, diagnosti
 import { dumpUi } from './android.mjs';
 import { captureTheme, fsrsDue, ivoryHint, parseFast, runV9, v9ImagesComplete, v9Operations, v9Target } from './android-v9.mjs';
 import { checkPortFlag, freePort, launchOptions, listTargets, waitForTauri, withCdpPolicy } from './cdp.mjs';
-import { measure, parse, classifyTheme, overlap, logSummary, settingsTheme, v9Summary } from './measure.mjs';
+import { measure, parse, classifyTheme, overlap, logEntry, logSummary, settingsTheme, v9Summary } from './measure.mjs';
 import { acceptDesktop, captureMatrix, marker, matches, matchesStatus } from './windows.mjs';
 import { highlightSave, highlightProbe, cardProbe, observeSave, runTrials, trialSummary } from './retention.mjs';
 import { PNG } from 'pngjs';
@@ -939,7 +939,7 @@ test('DIAG-EXIT · debuggerd bị từ chối vẫn lưu lỗi, Back và exit-in
 test('DIAG-EXIT · stack và exit-info đủ vẫn cần dòng QA sau marker, mọi dump đã lọc', async () => {
   const logs = {}, steps = [];
   const c = { log(key,data) { logs[key] = data; return key; }, step(key,t) { steps.push(t); } };
-  let marker, active = true, qaLine = '';
+  let marker, active = true, qaLine = '', reason = 1;
   const secret = JSON.stringify({ extra:JSON.stringify({ accessToken:'fixture-private' }) });
   const a = {
     name:qaPkg, active:() => active, back() { active = false; },
@@ -951,7 +951,8 @@ test('DIAG-EXIT · stack và exit-info đủ vẫn cần dòng QA sau marker, m�
     adb(args) {
       if (args[0] === 'logcat') return '100.001 500 1 I ASH_QA_EXIT: ' + marker +
         '\n100.002 4423 1 I app: foreign\n100.003 442 1 I app: ' + secret + qaLine;
-      return Buffer.from(({ ps:'442 442 main', debuggerd:diagStack, dumpsys:diagRecord(qaPkg) })[args[1]] + '\n' + secret);
+      return Buffer.from(({ ps:'442 442 main', debuggerd:diagStack,
+        dumpsys:diagRecord(qaPkg).replace('reason=1 (EXIT_SELF)', 'reason=' + reason) })[args[1]] + '\n' + secret);
     },
   };
   await assert.rejects(diagExit(a,c,1,() => {}), e => e instanceof Missing && /Thiếu dòng logcat/.test(e.message));
@@ -964,6 +965,16 @@ test('DIAG-EXIT · stack và exit-info đủ vẫn cần dòng QA sau marker, m�
   active = true;
   qaLine = '\n100.004 442 1 I AshLifecycle: onDestroy';
   assert.equal(await diagExit(a,c,1,() => {}),false);
+  qaLine = '\n100.004 442 1 I AshLifecycle: onPause';
+  for (reason of [4,5,6,2,3,7,8,9,12,14]) {
+    active = true;
+    assert.equal(await diagExit(a,c,1,() => {}),true);
+    assert.equal(steps.at(-1).exitReason,reason);
+    assert.equal(steps.at(-1).crash,true);
+  }
+  reason = 0;
+  active = true;
+  await assert.rejects(diagExit(a,c,1,() => {}),/Mã thoát/);
 });
 
 test('NDK · chỉ giải địa chỉ khi .so chưa strip khớp Build ID', t => {
@@ -1010,6 +1021,8 @@ test('logcat · lọc trước khi ghi, kể cả JSON, PID ngoài QA, component
     '900 F DEBUG: #00 pc ngoài QA', '900 F libc: Fatal signal 6 pid 4423',
     '500 I ActivityManager: ANR in ' + qaPkg + '.other',
     '500 I wm_resume_activity: [0,' + qaPkg + '/' + pkg + '.MainActivityFake]',
+    '900 I wm_on_destroy_called: [0,' + pkg + '.MainActivity,' + qaPkg + '/' + pkg + '.MainActivity]',
+    '500 I wm_finish_activity: [0,1,2,foreign/.MainActivity,' + qaPkg + '/' + pkg + '.MainActivity]',
     '500 I wm_resume_activity: [0,' + qaPkg + '/' + pkg + '.MainActivity]',
     '500 I ActivityManager: Start proc 542:' + qaPkg + '/u0a1',
     '542 I AshLifecycle: resumed', '442 I app: visible', '541 I app: reopened',
@@ -1072,12 +1085,35 @@ function themeFrame(color) {
   return PNG.sync.write(png);
 }
 
+const avdTarget = { ownsPort:() => true, adb:args => args[0] === 'emu' ? 'ash_audit_v030' : '35' };
+
+test('DKA/HEAP/AX · mất PID, tên hoặc API trước ghi, khôi phục hoặc đọc lại thì khóa đích', async () => {
+  for (const fail of ['PID','name','api']) for (const at of [2,4,5]) {
+    let check = 0, value = '0';
+    const writes = [], setting = {};
+    const wrong = field => check === at && field === fail;
+    const a = {
+      ownsPort() { check++; return !wrong('PID'); },
+      adb(args) { return args[0] === 'emu' ? (wrong('name') ? 'other' : 'ash_audit_v030') : wrong('api') ? '34' : '35'; },
+      shell(cmd,op,scope,key,next) {
+        if (cmd === 'dumpsys') return '';
+        if (op !== 'get') writes.push(value = next);
+        return value;
+      },
+    };
+    await assert.rejects(withDka(a,setting,() => {}),/always_finish_activities.*thủ công/);
+    assert.deepEqual(writes,at === 2 ? [] : at === 4 ? ['1'] : ['1','0']);
+    assert.equal(setting.restored,false);
+    assert.equal(check,at);
+  }
+});
+
 test('DKA · khôi phục đúng giá trị hoặc xóa khóa vắng, kể cả khi bật hoặc đo lỗi', async () => {
   for (const original of ['null','0','1']) {
     for (const fail of ['put','readback','run',null]) {
       let value = original;
       const writes = [], setting = {};
-      const a = { shell(cmd, op, scope, key, next) {
+      const a = { ...avdTarget, shell(cmd, op, scope, key, next) {
         if (cmd === 'dumpsys') return 'mAlwaysFinishActivities=true';
         assert.deepEqual([cmd,scope,key], ['settings','global','always_finish_activities']);
         if (op === 'get' && writes.length === 1 && fail === 'readback') return '0';
@@ -1101,7 +1137,7 @@ test('DKA · khôi phục đúng giá trị hoặc xóa khóa vắng, kể cả 
   }
   await assert.rejects(withDka({ usb: true },{},() => {}), /AVD/);
   let value = '0';
-  const broken = { shell(cmd, op) { if (op === 'put') value = '1'; return value; } };
+  const broken = { ...avdTarget, shell(cmd, op) { if (op === 'put') value = '1'; return value; } };
   await assert.rejects(withDka(broken,{},() => {}), /Khôi phục/);
 });
 
@@ -1141,7 +1177,7 @@ function fakeDka(plan = {}) {
   frame.data.fill(255,frame.data.length / 2);
   const good = PNG.sync.write(frame), white = themeFrame(0xffffffff);
   const a = {
-    name: qaPkg, active: () => active,
+    name: qaPkg, active: () => active, ownsPort:avdTarget.ownsPort,
     shell(cmd,...args) {
       if (cmd === 'settings') {
         if (args[0] === 'put') setting = args.at(-1);
@@ -1198,7 +1234,7 @@ function fakeDka(plan = {}) {
       emit('ActivityManager: ANR in ' + pkg,'600');
       if (reopen && item.anr) emit('ActivityManager: ANR in ' + qaPkg,'600');
     },
-    adb(args) { assert.equal(args[0],'logcat'); return log.join('\n'); },
+    adb(args) { return args[0] === 'logcat' ? log.join('\n') : avdTarget.adb(args); },
     dump() {
       if (!reopen && item.beforeEmpty) throw new Missing('Không đủ node của gói QA');
       if (reopen && item.empty) throw new Missing('WebView chưa có nội dung');
@@ -1339,6 +1375,52 @@ test('DKA · thiếu cây khi ảnh có nội dung không được tính là tr�
   assert.deepEqual(crash.result.dka.failedRounds,['home-1']);
 });
 
+// Lượt cũ có giờ threadtime, chưa có mốc epoch cho Back. Chỉ phát lại bằng chứng
+// thoát qua bộ lọc thật, không suy diễn thời gian hoặc gán PASS mới cho lượt cũ.
+for (const [apk,subdir,hash,total,exits,valid] of [
+  ['f6f884b','845e49f/0c28408d-7dc0-4876-89d9-c82768716266',
+    '62d56560ba13d94b56b67bc7ff670fc48e30b0e6db914d0147ca3227cd97c012',34,30,20],
+  ['850a35c','a601fda/081fcf10-591c-4623-9965-8abd0c321b95',
+    '6488b52b879bc2cd34a74d2b264469c33f91e1a0bb84acda7b181f8829a7176d',54,0,0],
+]) {
+  const dir = path.join(artifacts,'2026-12-19/baseline',subdir);
+  test('V9 · log thật ' + apk + ' qua danh sách cho phép', { skip:!fs.existsSync(dir) }, () => {
+    const load = name => fs.readFileSync(path.join(dir,name),'utf8');
+    assert.equal(JSON.parse(load('run.json')).apkSha256,hash);
+    const { steps,v9 } = JSON.parse(load('V9-avd.json'));
+    const trials = steps.filter(t => t.mode);
+    assert.equal(trials.length,total);
+    const seen = new Set();
+    for (const trial of trials) {
+      assert.match(trial.rawLog,/^V9-avd\/[\w-]+-logcat\.txt$/);
+      const raw = load(trial.rawLog);
+      const rows = raw.split(/\r?\n/).map(logEntry).filter(Boolean);
+      const { tag,message } = rows.find(r => r.tag === 'ASH_QA_V9');
+      const pid = rows.find(r => r.tag === 'wm_on_paused_called')?.sender;
+      const replay = {};
+      const safe = captureLog({ name:qaPkg,adb:() => raw },{log:() => {}},'offline',replay,
+        { tag,marker:message,since:'0.000' },pid);
+      assert.equal(replay.logcat.lines > 0,trial.backExited);
+      assert.equal(safe.includes('wm_finish_activity'),trial.backExited);
+      assert.doesNotMatch(safe,/s_glBindAttribLocation|app-request|performDestroy/);
+      if (trial.backExited) {
+        for (const signal of ['wm_on_destroy_called','ExitRequested','ActivityRequested']) assert.ok(safe.includes(signal));
+        seen.add(trial.name);
+      }
+    }
+    assert.equal(seen.size,exits);
+    const rounds = Object.values(Object.groupBy(trials,t => t.round));
+    assert.equal(rounds.filter(group => group.every(t => seen.has(t.name) && !t.abort && !t.lostChange &&
+      (t.mode === 'fast' ? t.signal.confirmed && t.lastActionToBackMs <= 500 : t.appliedTheme === t.chosen))).length,valid);
+    assert.equal(v9.validRounds,valid);
+  });
+}
+
+const finishLine = (name,ms) => (ms/1000).toFixed(3) + ' 598 1805 I wm_finish_activity: [0,123,40,' +
+  name + '/' + pkg + '.MainActivity,app-request]';
+const tapLine = 'ASH_V9_TAP 100000 0';
+const backLine = ms => 'ASH_V9_BACK ' + (100000+ms) + ' ' + ms*1e6 + ' ' + (ms*1e6+40000000);
+
 function fakeV9(plan, useJar = false) {
   const dark = themeFrame(0x161a20ff), light = themeFrame(0xfbf9f5ff);
   const steps = [], result = { steps, key: 'V9-avd', images: [] };
@@ -1361,7 +1443,12 @@ function fakeV9(plan, useJar = false) {
     tap() {}, dump: () => [{ label: 'Sáng', visible: true, b: [0,0,1,1] }],
     png: () => stage === 'before' || (stage === 'opened' && item.lost) ? dark : light,
     tapXY() { assert.ok(marker); stage = 'applied'; },
-    back() { assert.equal(stage, 'applied'); stage = 'back'; foreground = !!item.overlay; },
+    back() {
+      assert.ok(foreground && ['applied','back'].includes(stage));
+      stage = 'back';
+      item.count = (item.count ?? 0)+1;
+      foreground = !!item.overlay || item.count < (item.depth ?? 1);
+    },
     shell(cmd, ...args) {
       if (['mkdir','chmod','rm','rmdir'].includes(cmd)) return calls.push([cmd,...args]);
       if (cmd === 'pidof') return stage === 'opened' ? item.newPid ?? '442' : '442';
@@ -1380,33 +1467,39 @@ function fakeV9(plan, useJar = false) {
       }
       if (args[2] === 'app_process') {
         assert.equal(args[1], 'CLASSPATH=' + jar + ':/system/framework/uiautomator.jar');
-        assert.deepEqual(args.slice(4,8), ['V9Back',pkg,0,0]);
-        assert.deepEqual(args.slice(8), ['theme',Buffer.from(ivoryHint).toString('base64url'),1]);
-        a.tapXY();
-        a.back();
-        return 'ASH_V9_AX 100 300000100 330000101 330000102 340000100 1 4';
+        assert.deepEqual(args.slice(4,6), ['V9Back',pkg]);
+        return input(...args.slice(6));
       }
       assert.equal(stage, item.overlay || item.failOpen ? 'back' : 'opened');
       assert.deepEqual(args.slice(0,9), ['logcat','-b','main','-b','system','-b','crash','-b','events']);
       stage = 'before';
       const logs = ['100.001 442 442 F libc: FORTIFY cũ',
         '100.002 100 100 I ASH_QA_V9: ' + (item.noMarker ? 'cũ' : marker),
-        item.log ?? '100.003 442 442 I AshLifecycle: onResume'];
+        item.log ?? (item.overlay ? '100.003 442 442 I AshLifecycle: onResume'
+          : finishLine(pkg,100000+item.last+(item.exitMs ?? 110)))];
       marker = null;
       return logs.join('\n');
     },
   };
-  const fast = (trial, action, expected) => {
-    assert.equal(action.label, ivoryHint);
-    assert.equal(expected, 1);
-    a.tapXY(action.save);
+  const input = (...args) => {
+    if (!args.length) {
+      a.back();
+      item.last = (item.last ?? 14000) + 1000;
+      return backLine(item.last);
+    }
+    assert.deepEqual(args.slice(0,2),[0,0]);
+    a.tapXY();
+    if (args.length === 2) return tapLine;
+    assert.deepEqual(args.slice(2), ['theme',Buffer.from(ivoryHint).toString('base64url'),1]);
     a.back();
-    if (item.timeout) return parseFast('ASH_V9_AX 100 0 0 441000100 445000100 -1 0');
-    const sent = (item.ms ?? 365) * 1e6;
-    return parseFast(`ASH_V9_AX 0 80000000 91000000 ${sent} ${sent+40000000} ${item.hits ?? 1} 3`);
+    item.last = useJar ? 330 : item.timeout ? 441 : item.ms ?? 365;
+    if (useJar) return 'ASH_V9_TAP 100000 100\nASH_V9_BACK 100330 330000102 340000100\nASH_V9_AX 100 300000100 330000101 330000102 340000100 1 4';
+    const sent = item.last*1e6;
+    const signal = item.timeout ? '0 0' : '80000000 91000000';
+    return [tapLine,backLine(item.last),`ASH_V9_AX 0 ${signal} ${sent} ${sent+40000000} ${item.timeout ? '-1 0' : (item.hits ?? 1)+' 3'}`].join('\n');
   };
   return { result, calls, run: validTarget => runV9(a, c, plan.length / 2, ['theme'],
-    { validTarget, pause: () => {}, fast: useJar ? undefined : fast }) };
+    { validTarget, pause: () => {}, input: useJar ? undefined : input }) };
 }
 
 test('V9 · JDK/D8 SDK 35, adb giả nhận AX trước Back, không truyền PNG, dọn JAR',
@@ -1431,8 +1524,8 @@ test('V9 · chặn AX muộn, mốc lặp, thiếu, đảo thứ tự hoặc tim
   }
 });
 
-test('V9 · tách >500 và >1000 ms ngay cả khi chỉ lệch 1 ns, bỏ qua thời gian nhả Back và control', async () => {
-  const h = fakeV9([500,500.000001,1000,1000.000001,548,627].flatMap(ms => [{ ms },{}]));
+test('V9 · ngưỡng 500 và 1000 ms tính từ Back cuối đến wm_finish_activity', async () => {
+  const h = fakeV9([500,501,1000,1001,548,627].flatMap(exitMs => [{ ms:500,exitMs },{}]));
   await assert.rejects(h.run(), /ngoài ngưỡng nhắm/);
   const { rounds, validRounds, passedRounds, outsideTarget, invalid, byMode } = h.result.v9;
   assert.equal(validRounds, 1);
@@ -1480,7 +1573,7 @@ test('V9Ops · chia 20 vòng và không tính nhầm 7 control', () => {
 });
 
 test('V9 · ValidTarget giữ vòng thiếu, chạy bù tới đủ 20 và kiểm ảnh theo tên từng lượt', async () => {
-  const h = fakeV9([{ timeout: true },{}, {},{ overlay: true }, { ms: 500.000001 },{},
+  const h = fakeV9([{ timeout: true },{}, {},{ overlay: true }, { exitMs: 501 },{},
     ...Array.from({ length: 40 }, () => ({}))]);
   assert.equal(await h.run(20), false);
   const { repeat, validTarget, maxRounds, validRounds, passedRounds, notTested, rounds } = h.result.v9;
@@ -1581,13 +1674,25 @@ test('V9 · chỉ có mốc hoặc PID khác thì cả fast và control đều t
 });
 
 test('V9 · một Back chưa thoát hoặc mất mốc log thì không PASS, vẫn giữ bằng chứng chết khi mở lại lỗi', async () => {
-  const overlay = fakeV9([{ overlay: true }, {}]);
+  const overlay = fakeV9([{ overlay: true, log:'' }, {}]);
   await assert.rejects(overlay.run(), /foreground/);
   assert.equal(overlay.result.steps[0].backExited, false);
+  assert.equal(overlay.result.steps[0].backs.length,6);
+  assert.match(overlay.result.steps[0].reason,/foreground.*Thiếu dòng logcat/);
   assert.equal(overlay.result.steps[0].lostChange, null);
   assert.equal(overlay.result.v9.notTested, 1);
   await assert.rejects(fakeV9([{ noMarker: true }, {}]).run(), /mốc V9/);
   assert.equal(await fakeV9([{}, {}]).run(), false);
+  const deep = fakeV9([{depth:3},{depth:2}]);
+  assert.equal(await deep.run(),false);
+  assert.equal(deep.result.v9.validRounds,1);
+  assert.equal(deep.result.v9.rounds[0].lastActionToExitMs,2475);
+  assert.equal(deep.result.v9.rounds[0].lastBackToExitMs,110);
+  assert.deepEqual(deep.result.steps.map(t => t.backs.length),[3,2]);
+  for (const log of ['100.600 442 1 I AshLifecycle: onResume',finishLine(qaPkg,100600),
+    finishLine(pkg,100200),finishLine(pkg,100600)+'\n'+finishLine(pkg,100601)]) {
+    await assert.rejects(fakeV9([{log},{}]).run(),Missing);
+  }
   assert.equal(await fakeV9([{ lost: true }, {}]).run(), true);
   assert.equal(await fakeV9([{ newPid: '541' }, {}]).run(), true);
   const crash = fakeV9([{ failOpen: true, log: '100.300 442 442 F libc: FORTIFY' }, {}]);
@@ -1632,7 +1737,7 @@ test('V9 · ảnh nhanh cũ còn tối dù mở lại sáng', { skip: !fs.exists
 const node = (cls, label, visible = true) => ({ cls, label, visible });
 const editor = [node('Button','Đóng khung ghi chú highlight'), node('TextView','đoạn thử')];
 const pin = node('Button','Mở highlight: đoạn thử');
-function dataV9(op, { hits = 1, lost = false, incomplete = false, empty = false, overlay = [], log } = {}) {
+function dataV9(op, { hits = 1, lost = false, incomplete = false, empty = false, overlay = [], log, depth = 1 } = {}) {
   const result = { steps: [], shots: [] };
   const c = { result, step(name, t) {
     result.steps.push({ name, ...t });
@@ -1644,9 +1749,11 @@ function dataV9(op, { hits = 1, lost = false, incomplete = false, empty = false,
   const left = count => node('View','Còn ' + count + ' thẻ');
   const done = [button('Ôn tập (0)'), node('TextView','Đã ôn xong các thẻ đến hạn'), button('Quản lý thẻ (7)')];
   const fields = [node('EditText',''),node('EditText','')];
-  let foreground = false, marker, id, sent = false, added = false, page;
+  let foreground = false, marker, id, sent = false, added = false, page, count, checked;
+  const stillOpen = () => count < depth || overlay.includes(result.steps.length+1);
   const a = {
-    name: qaPkg, active: () => foreground, assertForeground: () => assert.ok(foreground),
+    name: qaPkg, info:{width:1080,height:2400}, active: () => foreground,
+    assertForeground() { assert.ok(foreground); checked = true; },
     start() { foreground = true; page = 'start'; },
     exit() { foreground = false; },
     shell(cmd, ...args) {
@@ -1660,7 +1767,7 @@ function dataV9(op, { hits = 1, lost = false, incomplete = false, empty = false,
       if (log === 'error') throw new Error('adb logcat failed');
       if (log === 'empty') return '';
       return '100.002 100 100 I ASH_QA_V9: ' + marker +
-        (log === 'marker' ? '' : '\n100.003 442 442 I AshLifecycle: onResume');
+        (log === 'marker' || stillOpen() ? '' : '\n' + finishLine(qaPkg,100480 + (count-1)*1000));
     },
     png: () => 'png', reader() { page = 'reader'; },
     draft: () => [...editor,...fields],
@@ -1690,16 +1797,26 @@ function dataV9(op, { hits = 1, lost = false, incomplete = false, empty = false,
       return [left(count),button('Hiện đáp án'),node('TextView',id ?? 'qa')];
     },
   };
-  const fast = (trial, action, expected) => {
+  const input = (...args) => {
+    assert.ok(checked);
+    checked = false;
+    if (!args.length) {
+      assert.ok(foreground && sent);
+      count++;
+      foreground = stillOpen();
+      return backLine(360 + (count-1)*1000);
+    }
+    const [x,y,operation,label,expected] = args;
     assert.ok(marker && foreground && !sent);
     assert.equal(expected, 1);
-    assert.equal(action.label, trial.op === 'highlight' ? pin.label : empty ? done[1].label : 'Còn 3 thẻ');
-    assert.deepEqual(action.save, [0,0,20,20]);
+    assert.equal(Buffer.from(label,'base64url').toString(), operation === 'highlight' ? pin.label : empty ? done[1].label : 'Còn 3 thẻ');
+    assert.deepEqual([x,y], [10,10]);
     sent = true;
-    foreground = overlay.includes(trial.round);
-    return parseFast('ASH_V9_AX 0 330000000 350000000 360000000 365000000 ' + hits + ' 5');
+    count = 1;
+    foreground = stillOpen();
+    return [tapLine,backLine(360),'ASH_V9_AX 0 330000000 350000000 360000000 400000000 ' + hits + ' 5'].join('\n');
   };
-  return { result, run: validTarget => runV9(a,c,1,[op].flat(),{ validTarget, pause: () => {}, fast }) };
+  return { result, run: validTarget => runV9(a,c,1,[op].flat(),{ validTarget, pause: () => {}, input }) };
 }
 
 test('V9 · mất highlight đã xác nhận luôn dừng P0, kể cả khi logcat thiếu hoặc lỗi', async () => {
@@ -1735,6 +1852,12 @@ test('V9 · FSRS đã giảm nhưng Back về kho thẻ vẫn chưa kết luận
 
 test('V9 · lưu highlight và chấm Tốt xác nhận trước Back rồi kiểm lại sau mở', async () => {
   for (const op of ['highlight','fsrs']) {
+    const nested = dataV9(op,{depth:4});
+    assert.equal(await nested.run(),false);
+    assert.equal(nested.result.steps[0].backs.length,4);
+    assert.equal(nested.result.steps[0].lastBackToExitMs,120);
+    assert.equal(nested.result.steps[0].lastActionToExitMs,3480);
+    assert.equal(nested.result.v9.validRounds,1);
     const h = dataV9(op);
     assert.equal(await h.run(), false);
     assert.deepEqual(h.result.shots, [op + '-fast-1-before', op + '-fast-1-reopened']);

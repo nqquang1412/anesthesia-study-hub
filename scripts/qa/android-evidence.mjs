@@ -39,6 +39,13 @@ export function evidenceMessage({ tag, message: m, mark }, name) {
     if (event) return '[' + event[1] + ',' + event[2] + ',' + name + ',[omitted]]';
   }
   if (windowEvent.test(tag)) {
+    if (tag === 'wm_finish_activity') {
+      const component = m.match(/^\[\d+,\s*-?\d+,\s*\d+,\s*([^,\s]+),/)?.[1];
+      if (component === name + '/' + activity || (name + '.MainActivity' === activity && component === name + '/.MainActivity')) {
+        return '[[omitted],' + component + ',[omitted]]';
+      }
+      return;
+    }
     const fields = m.split(/[\s,\[\]{}]+/);
     const component = tag.startsWith('wm_on_')
       ? (m.split(',')[1]?.trim() === activity && activity)
@@ -91,7 +98,8 @@ export function exitRecord(value, pid, name, since, until) {
     const time = record.match(/^\s*timestamp=(\d{4}-\d\d-\d\d \d\d:\d\d:\d\d\.\d{3})\s+pid=(\d+)\b/m);
     const process = record.match(/^\s*process=(\S+)\s+reason=(\d{1,2})\b/m);
     if (time?.[2] !== pid || process?.[1] !== name || time[1] < since || time[1] > until + '.999') continue;
-    return 'ApplicationExitInfo timestamp=' + time[1] + ' pid=' + pid + ' process=' + name +
-      ' reason=' + process[2] + ' [omitted]';
+    const reason = Number(process[2]);
+    return { reason, text:'ApplicationExitInfo timestamp=' + time[1] + ' pid=' + pid + ' process=' + name +
+      ' reason=' + reason + ' [omitted]' };
   }
 }

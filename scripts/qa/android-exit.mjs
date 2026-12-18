@@ -79,7 +79,7 @@ export function markLog(a, tag = 'ASH_QA_V9') {
 export function readLog(a, mark, pid, reopenedPid, extra = []) {
   // Cần cả system_server và crash_dump, không lọc --pid ở nguồn.
   const all = a.adb(['logcat','-b','main','-b','system','-b','crash','-b','events',
-    '-d','-v','threadtime','-T',mark.since], true).toString();
+    '-d','-v','threadtime', ...(mark.tag === 'ASH_QA_V9' ? ['-v','epoch'] : []), '-T',mark.since], true).toString();
   const { rows } = scopedLog(all, a.name, pid, reopenedPid, [mark, ...extra]);
   const safe = [];
   for (const row of rows) {
@@ -144,15 +144,19 @@ export async function diagExit(a, c, repeat, pause = delay) {
           trial.exitInfoError = 'Không đọc được exit-info';
         }
         const record = exit && exitRecord(exit, pid, a.name, since, avdClock(a));
-        trial.exitInfo = c.log(key + '-exit-info', redactLog(record ?? '[omitted]'));
+        trial.exitInfo = c.log(key + '-exit-info', redactLog(record?.text ?? '[omitted]'));
+        trial.exitReason = record?.reason ?? null;
         if (!record) trial.exitInfoError ??= 'Thiếu exit-info của PID và gói QA sau Back';
       }
       trial.backExited = !a.active();
       const { FORTIFY, fatal, died, ANR } = trial.logcat;
-      trial.crash = !!(FORTIFY || fatal || died || ANR);
+      // ApplicationExitInfo: signal, thiếu bộ nhớ, crash, ANR, khởi tạo, quyền,
+      // tài nguyên, tiến trình phụ thuộc hoặc freezer.
+      trial.crash = !!(FORTIFY || fatal || died || ANR || [2,3,4,5,6,7,8,9,12,14].includes(trial.exitReason));
       bug ||= trial.crash;
       need(!trial.debuggerdError, trial.debuggerdError);
       need(!trial.exitInfoError, trial.exitInfoError);
+      need(trial.crash || [1,10,11].includes(trial.exitReason), 'Mã thoát chưa kết luận · ' + trial.exitReason);
       need(trial.backExited, 'Back chưa thoát');
       need(trial.logcat.lines > 0, 'Thiếu dòng logcat thuộc gói hoặc PID QA');
     } catch (e) {

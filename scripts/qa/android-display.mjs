@@ -8,20 +8,21 @@ export function assertAvd(adb) {
 
 // screen() và host dùng chung info. Khóa cả hai phạm vi finally sau lần sai đích đầu tiên.
 const lost = new WeakMap();
-function verifyDisplay(host) {
-  if (lost.has(host.info)) throw lost.get(host.info);
+export function verifyAvdTarget(host, operation = 'màn hình AVD') {
+  const key = host.info ?? host;
+  if (lost.has(key)) throw lost.get(key);
   try {
     need(!host.usb && host.ownsPort?.(), 'Sai PID giữ cổng 5560');
     assertAvd(host.adb);
   } catch (e) {
-    const error = new Error('Dừng thay đổi và khôi phục màn hình AVD. Claude cần kiểm tra thủ công · ' + clean(e));
-    lost.set(host.info, error);
+    const error = new Error('Dừng thay đổi và khôi phục ' + operation + '. Claude cần kiểm tra thủ công · ' + clean(e));
+    lost.set(key, error);
     throw error;
   }
 }
 
 export function writeDisplay(host, ...args) {
-  verifyDisplay(host);
+  verifyAvdTarget(host);
   host.shell(...args);
 }
 
@@ -47,7 +48,7 @@ export function displayState(shell) {
 // Lưu override riêng, kể cả khi nó bằng giá trị vật lý. Không có khóa khác với 1.0.
 export async function withDisplay(host, work, pause = delay) {
   const { shell, info } = host;
-  verifyDisplay(host);
+  verifyAvdTarget(host);
   const before = displayState(shell);
   const original = { ...info };
   try {
@@ -60,11 +61,11 @@ export async function withDisplay(host, work, pause = delay) {
       before.font === 'null' ? ['settings','delete','system','font_scale']
         : ['settings','put','system','font_scale',before.font],
     ]) {
-      verifyDisplay(host);
+      verifyAvdTarget(host);
       try { shell(...args); } catch (e) { errors.push(clean(e)); }
     }
     await pause(1800);
-    verifyDisplay(host);
+    verifyAvdTarget(host);
     try {
       need(JSON.stringify(displayState(shell)) === JSON.stringify(before), 'Sai trạng thái sau khi khôi phục');
     } catch (e) { errors.push(clean(e)); }
@@ -81,7 +82,7 @@ export async function setDisplay(a, profile, pause = delay) {
   writeDisplay(a,'wm','density',String(densityDpi));
   writeDisplay(a,'settings','put','system','font_scale',fontScale.toFixed(1));
   await pause(2200);
-  verifyDisplay(a);
+  verifyAvdTarget(a);
   const actual = displayState(a.shell);
   need((actual.size.override ?? actual.size.physical) === size &&
     Number(actual.density.override ?? actual.density.physical) === densityDpi &&

@@ -3,7 +3,7 @@ import { clean, delay, Missing, need } from './common.mjs';
 import { appPid, captureLog, markLog } from './android-exit.mjs';
 import { installHelper } from './ax-hold.mjs';
 import { alert, retentionForm, verifyRetention } from './retention.mjs';
-import { bounds, classifyTheme, find, settingsTheme, v9Summary } from './measure.mjs';
+import { bounds, classifyTheme, find, logEntry, settingsTheme, v9Summary } from './measure.mjs';
 
 // SettingsView chỉ hiện dòng này khi isLightTheme. WebView không luôn xuất aria-pressed.
 export const ivoryHint = 'Lựa chọn này có hiệu lực khi chuyển sang giao diện tối.';
@@ -45,12 +45,58 @@ export function parseFast(output) {
     backDoneMs: ms(d), hits: Number(hits) };
 }
 
-function fastBack(a, helper, trial, { save, label }, expected) {
+function coordinates(a, save) {
   const [l,t,r,b] = save;
   const x = Math.floor((l+r)/2), y = Math.floor((t+b)/2);
   need(x >= 0 && x < a.info.width && y >= 0 && y < a.info.height, 'Sai tọa độ V9');
-  const output = helper.run(a.name, x, y, trial.op, Buffer.from(label).toString('base64url'), expected);
-  return parseFast(output);
+  return [x,y];
+}
+
+function stamp(output, type) {
+  const rows = output.split(/\r?\n/).filter(s => s.startsWith('ASH_V9_' + type + ' '));
+  const values = rows[0]?.split(' ').slice(1);
+  need(rows.length === 1 && values.length === (type === 'TAP' ? 2 : 3) &&
+    values.every(v => /^\d+$/.test(v)) && Number.isSafeInteger(Number(values[0])), 'Sai mốc V9 ' + type);
+  const [epoch, sent, done] = values;
+  if (done) need(BigInt(done) >= BigInt(sent), 'Sai thứ tự nhả Back');
+  return { epochMs:Number(epoch), sent, done };
+}
+
+// Chỉ đọc log đã được lọc theo mốc và component. Không tính thời gian đợi adb hay mở lại.
+function exitTiming(log, tap, last) {
+  const finishes = [];
+  for (const line of log.split(/\r?\n/)) {
+    const tag = logEntry(line)?.tag;
+    if (tag === 'wm_create_activity') break;
+    if (tag !== 'wm_finish_activity') continue;
+    const epoch = line.match(/^\s*(\d+)\.(\d{3})\d*\s/);
+    if (epoch) finishes.push(Number(epoch[1])*1000 + Number(epoch[2]));
+  }
+  need(finishes.length === 1, 'Thiếu hoặc trùng wm_finish_activity của gói QA');
+  const finishEpochMs = finishes[0];
+  const lastBackToExitMs = finishEpochMs - last.epochMs;
+  const toLast = Number(BigInt(last.sent) - BigInt(tap.sent)) / 1e6;
+  // Đối chiếu hai đồng hồ AVD để loại lượt có bước nhảy giờ giữa chạm và Back.
+  need(toLast > 0 && Math.abs(last.epochMs - tap.epochMs - toLast) <= 5 &&
+    lastBackToExitMs > 0, 'Mốc Back và Activity finish không khớp');
+  return { finishEpochMs, lastBackToExitMs, lastActionToExitMs:finishEpochMs - tap.epochMs };
+}
+
+async function exitByBack(a, trial, pause, input) {
+  // Back đầu có thể đã đóng Activity (v0.3.0) hoặc chỉ lùi một cấp (#119).
+  for (;;) {
+    await pause(800);
+    trial.backExited = !a.active();
+    if (trial.backExited) break;
+    need(trial.backs.length < 6, 'Sau 6 Back app vẫn ở foreground');
+    a.assertForeground();
+    const next = stamp(input(), 'BACK');
+    need(BigInt(next.sent) > BigInt(trial.backs.at(-1).done), 'Mốc Back không tăng');
+    trial.backs.push(next);
+  }
+  await pause(1600);
+  trial.backExited = !a.active();
+  need(trial.backExited, 'App trở lại foreground trước khi mở lại');
 }
 
 export function captureTheme(a, start, now = () => performance.now()) {
@@ -167,18 +213,25 @@ async function verify(a, trial) {
   return a.png();
 }
 
-async function measureBack(a, c, key, trial, pause, fast) {
+async function measureBack(a, c, key, trial, pause, input) {
   if (a.active()) await a.exit();
   await a.start();
   const action = await prepare(a, trial, pause);
   c.shot(key + '-before', action.before);
   a.assertForeground();
   const pid = appPid(a), mark = markLog(a);
-  let reopenedPid;
+  let reopenedPid, failure;
   try {
+    const xy = coordinates(a, action.save);
     if (trial.mode === 'fast') {
       const expected = trial.op === 'highlight' ? trial.pinsBefore + 1 : 1;
-      Object.assign(trial, fast(trial, action, expected));
+      const output = input(...xy, trial.op, Buffer.from(action.label).toString('base64url'), expected);
+      Object.assign(trial, parseFast(output));
+      trial.tap = stamp(output, 'TAP');
+      trial.backs = [stamp(output, 'BACK')];
+      const ns = trial.elapsedRealtimeNs;
+      need(ns.tap === trial.tap.sent && ns.back === trial.backs[0].sent && ns.done === trial.backs[0].done,
+        'Mốc AX và Back không khớp');
       const { hits, observedMs: ms, attempt } = trial;
       const confirmed = ms != null && hits === expected;
       const source = trial.op === 'highlight' ? 'Mở highlight · cùng đoạn trích' : action.label;
@@ -188,35 +241,39 @@ async function measureBack(a, c, key, trial, pause, fast) {
       if (trial.op === 'theme' && confirmed) trial.appliedTheme = trial.chosen;
     } else {
       const start = performance.now();
-      a.tapXY(action.save);
+      trial.tap = stamp(input(...xy), 'TAP');
       await pause(trial.wait);
       const sample = captureTheme(a, start);
-      trial.lastActionToBackMs = performance.now() - start;
-      a.back();
-      trial.backDoneMs = performance.now() - start;
+      const back = stamp(input(), 'BACK');
+      trial.backs = [back];
+      trial.lastActionToBackMs = Number(BigInt(back.sent) - BigInt(trial.tap.sent)) / 1e6;
+      trial.backDoneMs = Number(BigInt(back.done) - BigInt(trial.tap.sent)) / 1e6;
       c.shot(key + '-applied', sample.frame);
       trial.samples = sample.samples;
       trial.appliedTheme = sample.appliedTheme;
     }
-    await pause(2400);
-    trial.backExited = !a.active();
-    need(trial.backExited, 'Sau một Back app vẫn ở foreground, có thể chỉ đóng overlay');
+    await exitByBack(a, trial, pause, input);
     await a.start();
     reopenedPid = appPid(a);
     c.shot(key + '-reopened', await verify(a, trial));
-  } finally {
-    if (!a.stopped?.()) {
-      try { captureLog(a,c,key,trial,mark,pid,reopenedPid); }
-      catch (e) {
-        if (trial.op !== 'highlight' || !trial.lostChange) throw e;
-        throw new Missing('Không thu được logcat · ' + clean(e));
-      }
+  } catch (e) { failure = e; }
+  if (!a.stopped?.()) {
+    try {
+      const log = captureLog(a,c,key,trial,mark,pid,reopenedPid);
       const { logcat } = trial;
       need(logcat.lines > 0, 'Thiếu dòng logcat thuộc gói hoặc PID QA');
       logcat.pidChanged = !!reopenedPid && reopenedPid !== pid;
       trial.abort = !!(logcat.FORTIFY || logcat.fatal || logcat.died || logcat.pidChanged);
+      if (trial.backExited) Object.assign(trial, exitTiming(log, trial.tap, trial.backs.at(-1)));
+    } catch (e) {
+      const detail = (failure ? clean(failure) + ' · ' : '') + clean(e);
+      if (trial.op === 'highlight' && trial.lostChange) throw new Missing('Không thu được logcat · ' + detail);
+      if (!failure) throw e;
+      if (failure instanceof Missing && e instanceof Missing) throw new Missing(detail);
+      throw new Error(detail);
     }
   }
+  if (failure) throw failure;
   need(!trial.reason, trial.reason);
   if (trial.op === 'theme') {
     need(trial.appliedTheme === trial.chosen, 'Không xác minh được đổi theme trước Back');
@@ -240,13 +297,11 @@ export function v9ImagesComplete({ key, images, steps }) {
   });
 }
 
-export async function runV9(a, c, repeat, ops = ['theme'], { validTarget, pause = delay, fast } = {}) {
+export async function runV9(a, c, repeat, ops = ['theme'], { validTarget, pause = delay, input } = {}) {
   const trials = [];
   const plan = Array.from({ length: validTarget ?? repeat }, (_, i) => ops[i % ops.length]);
   let helper;
-  if (!fast) {
-    fast = (trial, action, expected) => fastBack(a, helper ??= installHelper(a, 'V9Back'), trial, action, expected);
-  }
+  input ??= (...args) => (helper ??= installHelper(a, 'V9Back')).run(a.name, ...args);
   try {
     for (let round = 1; round <= plan.length; round++) {
       const op = plan[round-1];
@@ -255,7 +310,7 @@ export async function runV9(a, c, repeat, ops = ['theme'], { validTarget, pause 
         const trial = { round, op, mode, wait: mode === 'fast' ? 0 : 15000,
           abort: null, lostChange: null, backExited: null };
         try {
-          await measureBack(a, c, key, trial, pause, fast);
+          await measureBack(a, c, key, trial, pause, input);
         } catch (e) {
           const reason = clean(e);
           trial.reason = trial.reason && trial.reason !== reason ? trial.reason + ' · ' + reason : reason;
@@ -266,7 +321,7 @@ export async function runV9(a, c, repeat, ops = ['theme'], { validTarget, pause 
         } finally {
           trial.toBackMs = trial.lastActionToBackMs;
           if (mode === 'fast') {
-            trial.timing = timing(trial.lastActionToBackMs);
+            trial.timing = timing(trial.lastBackToExitMs);
             if (trial.timing !== 'đạt ngưỡng nhắm') trial.reason ??= 'Back nhanh · ' + trial.timing;
           }
           if (op === 'highlight' && trial.lostChange) c.result.p0 = true;
