@@ -263,7 +263,7 @@ export function FlashcardsView({
   }, []);
 
   useEffect(() => {
-    // Activity chạy lại effect khi trở về từ Cài đặt. Chỉ lệnh mới được đặt lại bộ lọc.
+    // Lần mở đầu đã khởi tạo bộ lọc. Chỉ đặt lại khi nhận lệnh mới từ Palette.
     if (!initialCardId) {
       consumedCard.current = null;
     } else if (consumedCard.current?.id !== initialCardId || consumedCard.current.seq !== initialCardSeq) {

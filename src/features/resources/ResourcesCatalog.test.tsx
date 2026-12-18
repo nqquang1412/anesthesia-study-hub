@@ -1,4 +1,4 @@
-import { act, Activity, StrictMode } from 'react';
+import { act, StrictMode } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { invoke } from '@tauri-apps/api/core';
@@ -92,27 +92,27 @@ async function mount(initial?: string) {
   await flushList();
 }
 
-it('Activity hiện lại danh mục sau Back, chỉ mở lại trạm khi có seq mới', async () => {
-  const render = (mode: 'visible' | 'hidden', seq = 1) => act(async () => {
-    root.render(<StrictMode><Activity mode={mode}>
+it('StrictMode chỉ đọc trạm một lần và chỉ mở lại sau Back khi có seq mới', async () => {
+  const render = (seq: number) => act(async () => {
+    root.render(<StrictMode>
       <Resources initial={{ id: 'A', seq }} openBook={vi.fn()} exit={vi.fn()} />
-    </Activity></StrictMode>);
+    </StrictMode>);
   });
   const reads = () => vi.mocked(invoke).mock.calls.filter(([op]) => op === 'resource_get').length;
-  await render('visible');
+  await render(1);
   await flushList();
+  expect(reads()).toBe(1);
   expect(note()?.value).toBe('Gốc A n1');
   await act(async () => {
     expect(window.dispatchEvent(new Event('resource-back', { cancelable: true }))).toBe(false);
   });
   expect(note()).toBeNull();
   const before = reads();
-  await render('hidden');
-  await render('visible');
+  await render(1);
   await flushList();
   expect(reads()).toBe(before);
   expect(note()).toBeNull();
-  await render('visible', 2);
+  await render(2);
   expect(reads()).toBe(before + 1);
   expect(note()?.value).toBe('Gốc A n1');
 });

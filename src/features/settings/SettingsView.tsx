@@ -23,6 +23,7 @@ import { SyncAndBackupPanel } from './SyncAndBackupPanel';
 export type SettingsTab = 'general' | 'content' | 'sync' | 'diagnostics';
 
 export interface SettingsViewProps {
+  inDialog?: boolean;
   theme?: 'dark' | 'light';
   onToggleTheme?: () => void;
   surfaceMode?: SurfaceMode;
@@ -58,6 +59,7 @@ async function importBuiltin() {
 let builtinInFlight: ReturnType<typeof importBuiltin> | null = null;
 
 export function SettingsView({
+  inDialog = false,
   theme = 'dark',
   onToggleTheme,
   surfaceMode = 'hybrid',
@@ -340,7 +342,7 @@ export function SettingsView({
 
   return (
     <div className="settings-wrap" data-testid="settings-view">
-      <h1 className="settings-title sr-only">Cài đặt</h1>
+      {!inDialog && <h1 className="settings-title sr-only">Cài đặt</h1>}
 
       <div className="settings-tabs" role="tablist" aria-label="Nhóm cài đặt">
         {SETTINGS_TABS.map((tab, index) => (

@@ -42,7 +42,7 @@ export interface LibraryViewProps {
 
 export function LibraryView(props: LibraryViewProps) {
   // Gom nháp của Reader và thanh bên cho cả điều hướng nội bộ lẫn đổi mục ở App.
-  const drafts = useSectionDrafts(false);
+  const drafts = useSectionDrafts();
   useSectionDraft(drafts.checkDrafts);
   return (
     <SectionDrafts.Provider value={drafts}>
@@ -156,10 +156,10 @@ function LibraryContent({
         }
       })
       .catch(() => {});
-    if (!booksLoadCompletedRef.current) void loadBooks();
+    void loadBooks();
   }, [loadBooks]);
 
-  // Activity nối lại effect khi đóng Cài đặt. Chỉ lệnh nhảy mới được mở Reader.
+  // Cùng một lệnh nhảy có thể được truyền lại bằng object khác.
   useEffect(() => {
     const previous = consumedJump.current;
     if (previous === jumpTarget) return;
@@ -598,7 +598,7 @@ function LibraryContent({
     </div>
   ) : null;
 
-  const handleOpenBookFromShelf = (point: ShelfReturn) => {
+  const handleOpenBookFromShelf = (point: ShelfReturn) => leaveSection(() => {
     setShelfReturn(point);
     setErrorMessage(null);
     setSelectedBookId(point.bookId);
@@ -608,7 +608,7 @@ function LibraryContent({
     setActiveHighlightId(null);
     setMobileDrawerOpen(false);
     setViewMode('reader');
-  };
+  });
 
   if (viewMode === 'shelf') {
     const bookshelf = (

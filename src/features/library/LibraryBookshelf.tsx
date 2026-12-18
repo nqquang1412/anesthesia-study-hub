@@ -107,6 +107,7 @@ export function LibraryBookshelf({
   const [failedCovers, setFailedCovers] = useState<Record<string, boolean>>({});
 
   const [editingBookId, setEditingBookId] = useState<string | null>(null);
+  const editTrigger = useRef<HTMLButtonElement>(null);
   const [metaTitle, setMetaTitle] = useState<string>('');
   const [metaAuthors, setMetaAuthors] = useState<string>('');
   const [metaAliases, setMetaAliases] = useState<string>('');
@@ -147,10 +148,15 @@ export function LibraryBookshelf({
     return 'handled';
   });
   const editing = books.find(book => book.id === editingBookId);
-  useDraftBack(!!editing, !!editing && (
+  const closeMetadata = () => {
+    setEditingBookId(null);
+    // Mục “Sửa thông tin” đã bị gỡ cùng menu, nút tùy chọn vẫn thuộc đúng cuốn.
+    (editTrigger.current ?? searchRef.current)?.focus({ preventScroll: true });
+  };
+  const dismissMetadata = useDraftBack(!!editing, !!editing && (
     metaTitle !== editing.title || metaAuthors !== editing.authors ||
     metaAliases !== editing.citationAliases.join(', ') || metaOffset !== String(editing.pageLabelOffset)
-  ), () => setEditingBookId(null), isSavingMeta);
+  ), closeMetadata, isSavingMeta);
   useEffect(() => {
     if (!activeMenuBookId) {
       return;
@@ -207,7 +213,7 @@ export function LibraryBookshelf({
         pageLabelOffset: Number.isFinite(parsedOffset) ? parsedOffset : 0,
       });
       if (ok !== false) {
-        setEditingBookId(null);
+        closeMetadata();
       }
     } finally {
       setIsSavingMeta(false);
@@ -340,7 +346,7 @@ export function LibraryBookshelf({
             </span>
             <button
               type="button"
-              onClick={() => setEditingBookId(null)}
+              onClick={dismissMetadata}
               aria-label="Đóng biểu mẫu sửa sách"
               className="ghost-btn min-h-12 min-w-12 md:h-8 md:min-h-8 md:min-w-8"
             >
@@ -412,7 +418,7 @@ export function LibraryBookshelf({
           <div className="flex justify-end gap-2">
             <button
               type="button"
-              onClick={() => setEditingBookId(null)}
+              onClick={dismissMetadata}
               className="ghost-btn min-h-12 md:h-8 md:min-h-8"
             >
               Hủy
@@ -625,6 +631,7 @@ export function LibraryBookshelf({
                   <div className="book-card-more-anchor">
                     <button
                       type="button"
+                      ref={editingBookId === book.id ? editTrigger : undefined}
                       data-testid={`bookshelf-more-${book.id}`}
                       aria-label={`Tùy chọn cho ${accessibleTitle}`}
                       aria-haspopup="menu"

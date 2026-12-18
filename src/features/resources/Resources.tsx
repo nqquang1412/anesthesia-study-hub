@@ -506,10 +506,10 @@ export function Resources({
     scroll = useRef(0);
   const focused = !!detail || !!draft || !!practice;
   const leaveSection = useSectionLeave();
-  useSectionDraft(action => {
+  useSectionDraft(() => {
     if (Array.from(noteStates.values()).includes('pending')) return 'busy';
-    // Khi đang hiện, Editor tự lưu nháp qua resource-leave trước khi đổi mục.
-    return noteDrafts.current.size || (action === 'cover' && draft) ? 'dirty' : 'clean';
+    // Editor tự lưu nháp qua resource-leave trước khi đổi mục.
+    return noteDrafts.current.size ? 'dirty' : 'clean';
   });
   const previousFocus = useRef<HTMLElement | null>(null);
   useEffect(() => {
@@ -523,7 +523,7 @@ export function Resources({
     }
     if (practice || document.activeElement === searchField.current) return;
     const heading = document.querySelector<HTMLElement>('.rs-root .rs-panel:not(.rs-menu) h2');
-    if (heading) {
+    if (heading && !heading.closest('[inert]')) {
       heading.tabIndex = -1;
       heading.focus({ preventScroll: true });
     }
@@ -698,7 +698,7 @@ export function Resources({
     };
   }, []);
   useEffect(() => {
-    // Lần đọc đang chờ vẫn thuộc màn này khi Activity ẩn. Chỉ lệnh mới thay thế nó.
+    // Mỗi lệnh mở trạm chỉ đọc một lần, kể cả khi StrictMode chạy lại effect.
     if (!initialId) {
       if (consumedInitial.current) seq.current++;
       consumedInitial.current = null;

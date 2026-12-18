@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef } from 'react';
+import { createContext, useContext, useLayoutEffect, useRef } from 'react';
 import { isSingleKeyShortcut, shouldIgnoreGlobalShortcut } from '../lib/keyboard';
 
 type OnBack = () => 'handled' | 'pass';
@@ -89,10 +89,12 @@ export function registerBackLayer(onBack: OnBack, order = ++lastOpened) {
   };
 }
 
-export function useBackLayerOrder(active: boolean) {
+// IPC có thể mở một lớp mới (ví dụ Reader) trong khi màn bên dưới đang inert.
+export const BackLayersInert = createContext(false);
+
+function useBackLayerOrder(active: boolean) {
   const openOrder = useRef<number | undefined>(undefined);
   useLayoutEffect(() => {
-    // Activity tháo effect khi ẩn và có thể đăng ký lại con trước cha.
     // Chỉ quên thứ tự mở khi lớp thật sự đóng.
     if (active) openOrder.current ??= ++lastOpened;
     else openOrder.current = undefined;
@@ -101,9 +103,10 @@ export function useBackLayerOrder(active: boolean) {
 }
 
 export function useBackLayer(active: boolean, onBack: OnBack) {
+  const inert = useContext(BackLayersInert);
   const latest = useRef(onBack);
   const openOrder = useBackLayerOrder(active);
-  useLayoutEffect(() => { latest.current = onBack; });
+  useLayoutEffect(() => { latest.current = inert ? () => 'pass' : onBack; });
   useLayoutEffect(() => {
     if (!active) return;
     const trigger = document.activeElement;

@@ -242,6 +242,7 @@ describe('LibraryView · quay về QBank', () => {
     expect(document.querySelectorAll('.ash-confirm[open]')).toHaveLength(1);
     expect(returnToQuestion).not.toHaveBeenCalled();
     await click('.ash-confirm .secondary-btn');
+    if (label === 'Nhãn dấu trang') await click(open);
     expect(field.isConnected).toBe(true);
     expect(field.value).toBe('Nháp đang sửa');
     await leave();
@@ -555,6 +556,44 @@ describe('LibraryView · trở về tủ sách', () => {
     mockedApi.libraryListBooks.mockResolvedValueOnce(books);
     await act(async () => { root!.render(<LibraryView />); });
   };
+
+  it('Back đóng form sạch trả focus về tùy chọn đúng cuốn khi hai cuốn trùng tên', async () => {
+    await mount();
+    const trigger = shelf().querySelector<HTMLButtonElement>(`[data-testid="bookshelf-more-${tenth.id}"]`)!;
+    trigger.focus();
+    await click(trigger);
+    const edit = shelf().querySelector<HTMLButtonElement>('[aria-label^="Sửa thông tin"]')!;
+    edit.focus();
+    await click(edit);
+    expect(edit.isConnected).toBe(false);
+    shelf().querySelector<HTMLInputElement>('[aria-label="Tên sách"]')!.focus();
+    await act(async () => {
+      expect(window.dispatchEvent(new Event('resource-back', { cancelable: true }))).toBe(false);
+    });
+    expect(shelf().querySelector('form')).toBeNull();
+    expect(document.activeElement).toBe(trigger);
+  });
+
+  it('chỉ mở sách khác từ kệ sau khi xác nhận bỏ nháp metadata', async () => {
+    await mount();
+    await click(shelf().querySelector(`[data-testid="bookshelf-more-${ninth.id}"]`)!);
+    await click(button('Sửa thông tin'));
+    const field = shelf().querySelector<HTMLInputElement>('[aria-label="Tên sách"]')!;
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(field, 'Nháp');
+      field.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    await click(cover(tenth.id));
+    expect(mockedApi.libraryOpenBook).not.toHaveBeenCalled();
+    await click(document.querySelector('.ash-confirm .secondary-btn')!);
+    expect(field.value).toBe('Nháp');
+    await click(cover(tenth.id));
+    await click(document.querySelector('.ash-confirm .primary-btn')!);
+    expect(mockedApi.libraryOpenBook).toHaveBeenCalledExactlyOnceWith(tenth.id);
+    await back();
+    expect(shelf().querySelector('form')).toBeNull();
+    expect(document.activeElement).toBe(cover(tenth.id));
+  });
 
   it('lọc bằng bàn phím ẩn sách đang mở menu thì gỡ luôn lớp Back', async () => {
     await mount();

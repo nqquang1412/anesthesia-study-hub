@@ -112,7 +112,7 @@ export function useConfirm() {
   }), []);
 }
 
-type DraftCheck = (action: 'cover' | 'leave') => 'clean' | 'dirty' | 'busy';
+type DraftCheck = () => 'clean' | 'dirty' | 'busy';
 export const SectionDrafts = createContext<{
   checks: Set<DraftCheck>;
   leaveSection: (next: () => void) => void;
@@ -143,17 +143,17 @@ function guardDraft(confirm: ReturnType<typeof useConfirm>, dirty: boolean, busy
   }).then(ok => { if (ok) close(); });
 }
 
-export function useSectionDrafts(coveredDirty: boolean) {
+export function useSectionDrafts() {
   const confirm = useConfirm();
   const [checks] = useState(() => new Set<DraftCheck>());
-  const checkDrafts = useCallback((action: 'cover' | 'leave') => {
-    const states = Array.from(checks, check => check(action));
+  const checkDrafts = useCallback(() => {
+    const states = Array.from(checks, check => check());
     return states.includes('busy') ? 'busy' : states.includes('dirty') ? 'dirty' : 'clean';
   }, [checks]);
   const leaveSection = useCallback((next: () => void) => {
-    const state = checkDrafts('leave');
-    guardDraft(confirm, coveredDirty || state === 'dirty', state === 'busy', () => requestLeave(next));
-  }, [checkDrafts, confirm, coveredDirty]);
+    const state = checkDrafts();
+    guardDraft(confirm, state === 'dirty', state === 'busy', () => requestLeave(next));
+  }, [checkDrafts, confirm]);
   return useMemo(() => ({ checks, checkDrafts, leaveSection }), [checks, checkDrafts, leaveSection]);
 }
 

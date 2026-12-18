@@ -1,7 +1,7 @@
-import { act, Activity, StrictMode, useState } from 'react';
+import { act, StrictMode, useState } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import { handleBack, registerBackLayer, useBackLayer, useBackNavigation } from './backStack';
+import { BackLayersInert, handleBack, registerBackLayer, useBackLayer, useBackNavigation } from './backStack';
 import { useDraftBack } from './ConfirmDialog';
 import { openModal, useModal } from './useModal';
 
@@ -61,7 +61,7 @@ it('giữ thứ tự khi render lại, dùng callback mới và gỡ đúng khi 
   expect(called).toHaveBeenLastCalledWith('nền', 4);
 });
 
-it('Activity đăng ký lại con trước cha nhưng chỉ mở lại thật sự mới đổi thứ tự Back', () => {
+it('màn inert nhường Back, chỉ mở lại lớp mới đổi thứ tự cha và con', () => {
   const called = vi.fn();
   function Child({ active }: { active: boolean }) {
     useBackLayer(active, () => { called('con'); return 'handled'; });
@@ -71,8 +71,8 @@ it('Activity đăng ký lại con trước cha nhưng chỉ mở lại thật s�
     useBackLayer(parent, () => { called('cha'); return 'handled'; });
     return <Child active={child} />;
   }
-  const render = (parent: boolean, child: boolean, hidden = false) => act(() => root.render(
-    <Activity mode={hidden ? 'hidden' : 'visible'}><Parent parent={parent} child={child} /></Activity>,
+  const render = (parent: boolean, child: boolean, inert = false) => act(() => root.render(
+    <BackLayersInert.Provider value={inert}><Parent parent={parent} child={child} /></BackLayersInert.Provider>,
   ));
   render(true, false);
   render(true, true);
@@ -102,12 +102,16 @@ function Demo() {
   </>;
 }
 
-it('Activity hiện lại dialog vẫn ưu tiên lớp nháp đã mở bên trong', async () => {
-  const render = (hidden: boolean) => act(async () => {
-    root.render(<Activity mode={hidden ? 'hidden' : 'visible'}><Demo /></Activity>);
+it('dialog phát sinh dưới lớp phủ chờ tới khi hết inert, giữ đúng thứ tự nháp', async () => {
+  const render = (inert: boolean) => act(async () => {
+    root.render(<BackLayersInert.Provider value={inert}><Demo /></BackLayersInert.Provider>);
   });
-  await render(false);
+  await render(true);
   await act(async () => host.querySelector('button')!.click());
+  expect(host.querySelector('dialog')!.open).toBe(false);
+  expect(handleBack()).toBe(false);
+  await render(false);
+  expect(host.querySelector('dialog')!.open).toBe(true);
   await act(async () => host.querySelector<HTMLButtonElement>('dialog button')!.click());
   await render(true);
   await render(false);

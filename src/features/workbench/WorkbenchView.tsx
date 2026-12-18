@@ -222,7 +222,7 @@ export function WorkbenchView({
 
   const { resetForStrictExam } = evidence;
   const { setShowClues } = session;
-  // Khóa trước khi vẽ để Activity không ẩn Workbench giữa IPC và lúc nhận phiên.
+  // Khóa điều hướng trước khi vẽ cho tới khi nhận được phiên từ IPC.
   const opening = session.isCreatingSession ||
     (session.isSessionBusy && session.currentSession?.status === 'paused');
   useLayoutEffect(() => {

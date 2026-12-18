@@ -1519,6 +1519,46 @@ describe('App integration smoke', () => {
     });
     afterEach(() => { vi.mocked(invoke).mockResolvedValue(undefined); });
 
+    it('Cài đặt giữ Tab trong dialog, chặn phím tắt nền và trả focus khi Esc hoặc đóng', async () => {
+      const trigger = container!.querySelector<HTMLButtonElement>(settings)!;
+      const key = (key: string, init: KeyboardEventInit = {}) => act(async () => {
+        document.activeElement!.dispatchEvent(new KeyboardEvent('keydown', {
+          key, bubbles: true, cancelable: true, ...init,
+        }));
+      });
+      trigger.focus();
+      await clickButton(settings);
+      const dialog = container!.querySelector<HTMLDialogElement>('dialog[open][aria-modal="true"]')!;
+      expect(dialog.closest('[inert]')).toBeNull();
+      expect(dialog.querySelector(`#${dialog.getAttribute('aria-labelledby')}`)?.textContent).toBe('Cài đặt');
+      const close = dialog.querySelector('[aria-label="Đóng Cài đặt"]')!;
+      expect(document.activeElement).toBe(close);
+      await key('Tab', { shiftKey: true });
+      expect(document.activeElement).not.toBe(close);
+      expect(dialog.contains(document.activeElement)).toBe(true);
+      await key('Tab');
+      expect(document.activeElement).toBe(close);
+      await key('k', { ctrlKey: true });
+      await key('3', { altKey: true });
+      await key('Escape', { isComposing: true });
+      await key('Escape', { keyCode: 229 });
+      expect(container!.querySelector('[data-palette][open]')).toBeNull();
+      expect(dialog.open).toBe(true);
+      await clickButton('#settings-tab-content');
+      dialog.querySelector<HTMLInputElement>('#settings-gmhs-zip-input')!.focus();
+      await key('Escape');
+      expect(dialog.open).toBe(true);
+      dialog.querySelector<HTMLElement>('#settings-tab-content')!.focus();
+      await key('Escape');
+      expect(dialog.isConnected).toBe(false);
+      expect(document.activeElement).toBe(trigger);
+      expect(trigger.closest('[inert], [aria-hidden="true"]')).toBeNull();
+      await clickButton(settings);
+      await clickButton('[aria-label="Đóng Cài đặt"]');
+      expect(document.activeElement).toBe(trigger);
+      expect(window.__ashHandleBack!()).toBe(false);
+    });
+
     it('Tạo trạm → Xem thử → Cài đặt → Back → Back đóng Xem thử trước trình sửa', async () => {
       await openStation();
       await back();
@@ -1547,11 +1587,14 @@ describe('App integration smoke', () => {
       await clickButton(settings);
       expect(container!.querySelector('#settings-tab-general')).toBeTruthy();
       expect(catalog.isConnected).toBe(true);
-      expect(catalog.closest<HTMLElement>('.rs-root')?.style.display).toBe('none');
+      expect(catalog.closest('[inert][aria-hidden="true"]')).toBeTruthy();
+      expect(catalog.closest<HTMLElement>('.rs-root')?.style.display).not.toBe('none');
       await back();
       await act(async () => { await vi.advanceTimersByTimeAsync(100); });
       expect(container!.querySelector('#settings-tab-general')).toBeNull();
       expect(container!.querySelector('.rs-menu')).toBe(catalog);
+      expect(catalog.closest('[inert]')).toBeNull();
+      expect(document.activeElement).toBe(container!.querySelector(settings));
       expect(note()).toBeNull();
       expect(reads()).toBe(1);
     });
@@ -1565,6 +1608,8 @@ describe('App integration smoke', () => {
       await clickButton(settings);
       await act(async () => finish());
       expect(container!.querySelector('#settings-tab-general')).toBeTruthy();
+      expect(note()?.closest('[inert]')).toBeTruthy();
+      expect(document.activeElement?.closest('dialog[open]')).toBeTruthy();
       await back();
       expect(note()).toBeTruthy();
       expect(reads()).toBe(1);
