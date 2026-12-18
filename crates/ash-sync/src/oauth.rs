@@ -394,7 +394,11 @@ pub fn revoke_and_delete_sealed_token(
     http: &dyn SyncHttpClient,
     token_store: &dyn OAuthTokenStore,
 ) -> Result<(), SyncError> {
-    if let Ok(Some(token)) = token_store.load()
+    let token = match token_store.load() {
+        Err(err) if cfg!(target_os = "android") => return Err(err),
+        result => result.unwrap_or_default(),
+    };
+    if let Some(token) = token
         && let Some(revoke_tok) = token
             .refresh_token
             .as_deref()

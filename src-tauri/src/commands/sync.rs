@@ -8,7 +8,7 @@ use ash_sync::{
 };
 #[cfg(not(windows))]
 use ash_sync::OAuthTokenStore;
-use tauri::State;
+use tauri::{Manager, State};
 #[cfg(target_os = "android")]
 use {
     ash_storage::StorageLayout,
@@ -77,6 +77,33 @@ impl AndroidKeySealerTokenStore {
     }
 }
 
+// Các IPC dùng chung tệp. Chỉ khóa thao tác tệp sau khi bridge đã trả về.
+#[cfg(any(target_os = "android", test))]
+static ANDROID_SEALED_FILE_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
+#[cfg(any(target_os = "android", test))]
+fn write_sealed_secret(path: &std::path::Path, sealed: &[u8]) -> Result<(), SyncError> {
+    let _guard = ANDROID_SEALED_FILE_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+    ash_storage::atomic::atomic_write_bytes(path, sealed)?;
+    Ok(())
+}
+
+#[cfg(any(target_os = "android", test))]
+fn discard_invalid_secret(
+    path: &std::path::Path,
+    original: &[u8],
+    error: ash_android_bridge::BridgeError,
+) -> Result<(), SyncError> {
+    if !matches!(error, ash_android_bridge::BridgeError::InvalidSealedSecret) {
+        return Err(SyncError::AuthRequired);
+    }
+    let _guard = ANDROID_SEALED_FILE_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+    if std::fs::read(path).is_ok_and(|current| current == original) {
+        let _ = std::fs::remove_file(path);
+    }
+    Ok(())
+}
+
 #[cfg(target_os = "android")]
 impl OAuthTokenStore for AndroidKeySealerTokenStore {
     fn load(&self) -> Result<Option<SealedOAuthToken>, SyncError> {
@@ -96,9 +123,8 @@ impl OAuthTokenStore for AndroidKeySealerTokenStore {
             envelope.trim(),
         )) {
             Ok(p) => p,
-            Err(_) => {
-                // Missing Keystore key (e.g. restored backup across installs): force clean re-auth.
-                let _ = fs::remove_file(&path);
+            Err(error) => {
+                discard_invalid_secret(&path, envelope.as_bytes(), error)?;
                 return Ok(None);
             }
         };
@@ -114,8 +140,7 @@ impl OAuthTokenStore for AndroidKeySealerTokenStore {
             &json_str,
         ))
         .map_err(|e| SyncError::OAuthFailed(e.to_string()))?;
-        ash_storage::atomic::atomic_write_bytes(&self.sealed_path(), sealed.as_bytes())?;
-        Ok(())
+        write_sealed_secret(&self.sealed_path(), sealed.as_bytes())
     }
 
     fn delete(&self) -> Result<(), SyncError> {
@@ -247,11 +272,12 @@ impl SyncHttpClient for AndroidBridgeHttpClient {
 
 #[cfg(target_os = "android")]
 fn ensure_android_fresh_token_unlocked(
-    app: &tauri::AppHandle,
+    webview: &tauri::Webview,
     db_manager: &DbManager,
     expected_gen: u64,
     http: &AndroidBridgeHttpClient,
     store: &AndroidKeySealerTokenStore,
+    force_refresh: bool,
     reject_paused: bool,
     now_ms: i64,
 ) -> Result<(), SyncError> {
@@ -275,7 +301,7 @@ fn ensure_android_fresh_token_unlocked(
         return Err(SyncError::PausedAfterRestore);
     }
 
-    let existing = store.load()?;
+    let existing = if force_refresh { None } else { store.load()? };
     if sync_status == "disabled" && existing.is_none() {
         return Err(SyncError::AuthRequired);
     }
@@ -288,7 +314,7 @@ fn ensure_android_fresh_token_unlocked(
         return Ok(());
     }
 
-    match tauri::async_runtime::block_on(ash_android_bridge::authorize_drive(app, false)) {
+    match tauri::async_runtime::block_on(ash_android_bridge::authorize_drive(webview, false)) {
         Ok(auth) => {
             if db_manager.store_generation() != expected_gen {
                 return Err(SyncError::DriveError("stale_store_generation".into()));
@@ -348,7 +374,7 @@ fn ensure_android_fresh_token_unlocked(
 
 #[cfg(target_os = "android")]
 fn run_drive_http_phase<T, F>(
-    app: &tauri::AppHandle,
+    webview: &tauri::Webview,
     db_manager: &DbManager,
     expected_gen: u64,
     http: &AndroidBridgeHttpClient,
@@ -362,23 +388,25 @@ where
 {
     let had_cached = store.load()?.is_some();
     ensure_android_fresh_token_unlocked(
-        app,
+        webview,
         db_manager,
         expected_gen,
         http,
         store,
+        false,
         reject_paused,
         now_ms,
     )?;
     match op() {
         Err(SyncError::AuthRequired) if had_cached => {
-            let _ = store.delete();
+            // Bỏ qua bản cũ khi thử lại. Chỉ ghi đè sau khi làm mới thành công.
             ensure_android_fresh_token_unlocked(
-                app,
+                webview,
                 db_manager,
                 expected_gen,
                 http,
                 store,
+                true,
                 reject_paused,
                 now_ms,
             )?;
@@ -391,7 +419,7 @@ where
 #[cfg(not(target_os = "android"))]
 #[allow(clippy::too_many_arguments)]
 fn run_drive_http_phase<T, F>(
-    _app: &tauri::AppHandle,
+    _webview: &tauri::Webview,
     _db_manager: &DbManager,
     _expected_gen: u64,
     _http: &PlatformHttpClient,
@@ -525,7 +553,7 @@ pub async fn sync_get_status(
 
 #[tauri::command]
 pub async fn sync_export_local_zip(
-    app: tauri::AppHandle,
+    webview: tauri::Webview,
     state: State<'_, AppState>,
     dest_path: Option<String>,
 ) -> Result<Option<LocalSyncExportResult>, String> {
@@ -559,7 +587,7 @@ pub async fn sync_export_local_zip(
         .map_err(|e| format!("join sync_export_local_zip failed: {e}"))??;
 
         let saf_res = match ash_android_bridge::export_zip_to_saf(
-            &app,
+            &webview,
             &staged_zip.display().to_string(),
             "ash_sync_v1.zip",
         )
@@ -583,7 +611,7 @@ pub async fn sync_export_local_zip(
 
     #[cfg(not(target_os = "android"))]
     {
-        let _ = app;
+        let _ = webview;
         let target = match dest_path {
             Some(raw) => super::validate_output_file_path(&raw, Some(&state.storage_layout.root))?,
             None => {
@@ -619,7 +647,7 @@ pub async fn sync_export_local_zip(
 
 #[tauri::command]
 pub async fn sync_import_local_zip(
-    app: tauri::AppHandle,
+    webview: tauri::Webview,
     state: State<'_, AppState>,
     zip_path: Option<String>,
 ) -> Result<Option<SyncApplyReport>, String> {
@@ -639,7 +667,7 @@ pub async fn sync_import_local_zip(
     #[cfg(target_os = "android")]
     let (_cleanup_guard, target_zip) = {
         let _ = zip_path;
-        let picked = match ash_android_bridge::pick_and_import_zip(&app).await {
+        let picked = match ash_android_bridge::pick_and_import_zip(&webview).await {
             Ok(p) => p,
             Err(err) => {
                 let msg = err.to_string();
@@ -656,7 +684,7 @@ pub async fn sync_import_local_zip(
 
     #[cfg(not(target_os = "android"))]
     let (_cleanup_guard, target_zip) = {
-        let _ = app;
+        let _ = webview;
         let path = match zip_path {
             Some(raw) => super::validate_input_file_path(&raw, Some(&layout.root))?,
             None => {
@@ -727,7 +755,7 @@ pub fn sync_google_cancel_sign_in(attempt: String) -> Result<bool, String> {
 
 #[tauri::command]
 pub async fn sync_google_sign_in(
-    app: tauri::AppHandle,
+    webview: tauri::Webview,
     attempt: Option<String>,
     state: State<'_, AppState>,
 ) -> Result<SyncDeviceStatusDto, String> {
@@ -746,7 +774,7 @@ pub async fn sync_google_sign_in(
 
     #[cfg(windows)]
     {
-        let _ = app;
+        let _ = webview;
         tokio::task::spawn_blocking(move || {
             let cfg = oauth_build_config();
             let http = ash_sync::WinHttpClient::new();
@@ -785,11 +813,12 @@ pub async fn sync_google_sign_in(
 
     #[cfg(target_os = "android")]
     {
-        let auth = ash_android_bridge::authorize_drive(&app, true)
+        let auth = ash_android_bridge::authorize_drive(&webview, true)
             .await
             .map_err(|e| e.to_string())?;
         tokio::task::spawn_blocking(move || {
             let cfg = oauth_build_config();
+            let app = webview.app_handle().clone();
             let http = AndroidBridgeHttpClient::new(app.clone());
             let store = AndroidKeySealerTokenStore::new(app, layout.clone());
             let mut account_email = auth.account_email;
@@ -832,7 +861,7 @@ pub async fn sync_google_sign_in(
 
     #[cfg(all(not(windows), not(target_os = "android")))]
     {
-        let _ = (app, db_manager, layout, now_ms, gen_before);
+        let _ = (webview, db_manager, layout, now_ms, gen_before);
         Err("Đăng nhập Google Drive chỉ hỗ trợ trên Windows và Android".into())
     }
 }
@@ -873,7 +902,7 @@ pub async fn sync_google_sign_out(
 
 #[tauri::command]
 pub async fn sync_google_run_now(
-    app: tauri::AppHandle,
+    webview: tauri::Webview,
     state: State<'_, AppState>,
 ) -> Result<SyncRunReport, String> {
     let db_manager = Arc::clone(&state.db_manager);
@@ -883,7 +912,7 @@ pub async fn sync_google_run_now(
     let now_ms = super::current_epoch_ms()?;
 
     tokio::task::spawn_blocking(move || {
-        let report = with_drive_client(&app, &layout, |client, http, store| {
+        let report = with_drive_client(webview.app_handle(), &layout, |client, http, store| {
             let gen_before = check_sync_write_preconditions(&db_manager, now_ms)?;
             let prepared = db_manager.with_conn_mut(|conn| {
                 if db_manager.store_generation() != gen_before {
@@ -895,7 +924,7 @@ pub async fn sync_google_run_now(
             })?;
 
             let http_res = run_drive_http_phase(
-                &app,
+                &webview,
                 &db_manager,
                 gen_before,
                 http,
@@ -959,7 +988,7 @@ pub async fn sync_resume_after_restore(
 
 #[tauri::command]
 pub async fn sync_reset_from_drive(
-    app: tauri::AppHandle,
+    webview: tauri::Webview,
     state: State<'_, AppState>,
 ) -> Result<SyncApplyReport, String> {
     let db_manager = Arc::clone(&state.db_manager);
@@ -969,7 +998,7 @@ pub async fn sync_reset_from_drive(
     let now_ms = super::current_epoch_ms()?;
 
     tokio::task::spawn_blocking(move || {
-        let rep = with_drive_client(&app, &layout, |client, http, store| {
+        let rep = with_drive_client(webview.app_handle(), &layout, |client, http, store| {
             let gen_before = check_sync_write_preconditions(&db_manager, now_ms)?;
             let prepared = db_manager.with_conn(|conn| {
                 if db_manager.store_generation() != gen_before {
@@ -981,7 +1010,7 @@ pub async fn sync_reset_from_drive(
             })?;
 
             let http_res = run_drive_http_phase(
-                &app,
+                &webview,
                 &db_manager,
                 gen_before,
                 http,
@@ -1023,7 +1052,7 @@ pub async fn sync_reset_from_drive(
 
 #[tauri::command]
 pub async fn sync_drive_list_books(
-    app: tauri::AppHandle,
+    webview: tauri::Webview,
     state: State<'_, AppState>,
 ) -> Result<Vec<RemoteBookEntry>, String> {
     let db_manager = Arc::clone(&state.db_manager);
@@ -1031,7 +1060,7 @@ pub async fn sync_drive_list_books(
     let now_ms = super::current_epoch_ms()?;
 
     tokio::task::spawn_blocking(move || {
-        with_drive_client(&app, &layout, |client, http, store| {
+        with_drive_client(webview.app_handle(), &layout, |client, http, store| {
             let gen_before = check_sync_write_preconditions(&db_manager, now_ms)?;
             let prepared = db_manager.with_conn(|conn| {
                 if db_manager.store_generation() != gen_before {
@@ -1042,7 +1071,7 @@ pub async fn sync_drive_list_books(
                     .map_err(|e| e.to_string())
             })?;
             let output = run_drive_http_phase(
-                &app,
+                &webview,
                 &db_manager,
                 gen_before,
                 http,
@@ -1069,7 +1098,7 @@ pub async fn sync_drive_list_books(
 
 #[tauri::command]
 pub async fn sync_drive_upload_book(
-    app: tauri::AppHandle,
+    webview: tauri::Webview,
     state: State<'_, AppState>,
     book_id: String,
     progress: tauri::ipc::Channel<u8>,
@@ -1080,7 +1109,7 @@ pub async fn sync_drive_upload_book(
 
     tokio::task::spawn_blocking(move || {
         let _writer_lease = db_manager.activity_gate.try_acquire_writer()?;
-        with_drive_client(&app, &layout, |client, http, store| {
+        with_drive_client(webview.app_handle(), &layout, |client, http, store| {
             let gen_before = check_sync_write_preconditions(&db_manager, now_ms)?;
             let prepared = db_manager.with_conn(|conn| {
                 if db_manager.store_generation() != gen_before {
@@ -1091,7 +1120,7 @@ pub async fn sync_drive_upload_book(
                     .map_err(|e| e.to_string())
             })?;
             let output = run_drive_http_phase(
-                &app,
+                &webview,
                 &db_manager,
                 gen_before,
                 http,
@@ -1122,7 +1151,7 @@ pub async fn sync_drive_upload_book(
 
 #[tauri::command]
 pub async fn sync_drive_download_book(
-    app: tauri::AppHandle,
+    webview: tauri::Webview,
     state: State<'_, AppState>,
     drive_file_id: String,
     progress: tauri::ipc::Channel<u8>,
@@ -1136,7 +1165,7 @@ pub async fn sync_drive_download_book(
 
     tokio::task::spawn_blocking(move || {
         let _writer_lease = db_manager.activity_gate.try_acquire_writer()?;
-        let imported = with_drive_client(&app, &layout, |client, http, store| {
+        let imported = with_drive_client(webview.app_handle(), &layout, |client, http, store| {
             let gen_before = check_sync_write_preconditions(&db_manager, now_ms)?;
             db_manager.with_conn(|conn| {
                 if db_manager.store_generation() != gen_before {
@@ -1147,7 +1176,7 @@ pub async fn sync_drive_download_book(
                     .map_err(|e| e.to_string())
             })?;
             let staged = run_drive_http_phase(
-                &app,
+                &webview,
                 &db_manager,
                 gen_before,
                 http,
@@ -1180,6 +1209,37 @@ pub async fn sync_drive_download_book(
     })
     .await
     .map_err(|e| format!("join sync_drive_download_book failed: {e}"))?
+}
+
+#[test]
+fn android_unseal_only_removes_confirmed_invalid_secrets() {
+    use ash_android_bridge::BridgeError;
+    let path = tempfile::NamedTempFile::new().unwrap().into_temp_path();
+    write_sealed_secret(&path, b"fixture\n").unwrap();
+    let original = std::fs::read(&path).unwrap();
+    let lost = BridgeError::InvokeFailed("no Activity".into());
+    assert!(matches!(
+        discard_invalid_secret(&path, &original, lost),
+        Err(SyncError::AuthRequired)
+    ));
+    assert!(std::fs::read(&path).unwrap() == original);
+    discard_invalid_secret(&path, &original, BridgeError::InvalidSealedSecret).unwrap();
+    assert!(!path.exists());
+}
+
+#[test]
+fn android_stale_unseal_failure_preserves_new_sign_in() {
+    use ash_android_bridge::BridgeError;
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("fixture.sealed");
+    write_sealed_secret(&path, b"fixture-A").unwrap();
+
+    // A chờ unseal sau khi đọc. B đăng nhập xong trước khi A nhận lỗi.
+    let original = std::fs::read(&path).unwrap();
+    write_sealed_secret(&path, b"fixture-B").unwrap();
+    discard_invalid_secret(&path, &original, BridgeError::InvalidSealedSecret).unwrap();
+
+    assert!(std::fs::read(&path).unwrap() == b"fixture-B");
 }
 
 #[cfg(all(test, windows))]

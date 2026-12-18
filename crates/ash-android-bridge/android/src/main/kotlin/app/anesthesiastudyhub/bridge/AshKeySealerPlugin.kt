@@ -85,11 +85,13 @@ class AshKeySealerPlugin(private val activity: Activity) : Plugin(activity) {
                 return
             }
 
-            val (iv, ciphertext) = SealedEnvelopeCodec.unpack(envelope)
+            val (iv, ciphertext) = try { SealedEnvelopeCodec.unpack(envelope) } catch (_: IllegalArgumentException) {
+                return invoke.reject("Tệp niêm phong không hợp lệ.", "SECRET_INVALID")
+            }
             val keyStore = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
             val secretKey = keyStore.getKey(alias, null) as? SecretKey
             if (secretKey == null) {
-                invoke.reject("Không tìm thấy khóa AndroidKeyStore cho alias: $alias")
+                invoke.reject("Không tìm thấy khóa niêm phong.", "SECRET_INVALID")
                 return
             }
 
@@ -102,7 +104,10 @@ class AshKeySealerPlugin(private val activity: Activity) : Plugin(activity) {
             }
             invoke.resolve(ret)
         } catch (err: Exception) {
-            invoke.reject("Lỗi giải niêm phong AndroidKeyStore: ${err.message ?: err.javaClass.simpleName}")
+            if (err is javax.crypto.AEADBadTagException || err is android.security.keystore.KeyPermanentlyInvalidatedException) {
+                return invoke.reject("Tệp hoặc khóa niêm phong không hợp lệ.", "SECRET_INVALID")
+            }
+            invoke.reject("Chưa thể giải niêm phong. Vui lòng thử lại.")
         }
     }
 }

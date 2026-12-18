@@ -1622,6 +1622,28 @@ describe('App integration smoke', () => {
     expect(container!.querySelector('.sb-footer')?.textContent).toContain('Có chân');
   });
 
+  it('Android giữ theme mới trong phiên và báo lỗi khi IPC ghi thất bại', async () => {
+    vi.spyOn(navigator, 'userAgent', 'get').mockReturnValue('Android 15');
+    vi.stubGlobal('innerWidth', 390);
+    vi.mocked(isTauri).mockReturnValue(true);
+    vi.mocked(invoke).mockImplementation(async (name) => {
+      if (name === 'ui_prefs_get') return { version: 1, exists: true, corrupt: false, colorScheme: 'dark' };
+      if (name === 'ui_prefs_set') throw Error('write failed');
+    });
+    try {
+      await act(async () => { root!.render(<App />); });
+      await clickButton('.mobile-topbar [aria-label="Cài đặt"]');
+      await clickButton('[aria-label="Chọn giao diện"] button:last-child');
+      expect(invoke).toHaveBeenCalledWith('ui_prefs_set', { patch: { colorScheme: 'light' } });
+      expect(document.documentElement.dataset.theme).toBe('light');
+      expect(localStorage.getItem('ash-color-scheme')).toBe('light');
+      expect(container!.textContent).toContain('Không lưu được tùy chọn giao diện');
+      expect(container!.textContent).not.toMatch(/đã lưu/i);
+    } finally {
+      vi.mocked(invoke).mockResolvedValue(undefined);
+    }
+  });
+
   it('lưu nền giấy độc lập với theme và chỉ cập nhật thanh hệ thống khi đổi theme', async () => {
     vi.mocked(isTauri).mockReturnValue(true);
     localStorage.setItem('ash-color-scheme', 'dark');
@@ -1659,6 +1681,7 @@ describe('App integration smoke', () => {
     await clickButton('[aria-label="Nền khi dùng giao diện tối"] button:last-child');
     await act(async () => { root!.render(<App key="reload" />); });
     expect(container!.querySelector('.ash-shell')?.getAttribute('data-surface-mode')).toBe('uniform');
+    expect(vi.mocked(invoke).mock.calls.some(([name]) => name.startsWith('ui_prefs_'))).toBe(false);
   });
 
   it('dùng nền đồng nhất trên mobile khi lựa chọn lưu không hợp lệ và cho phép bật lại giấy ngà', async () => {
