@@ -453,6 +453,7 @@ export function Resources({
 }: Props) {
   const initialId = typeof initial === 'string' ? initial : initial?.id;
   const initialSeq = typeof initial === 'string' ? undefined : initial?.seq;
+  const consumedInitial = useRef<{ id: string; seq?: number } | null>(null);
   const confirm = useConfirm();
   const [osce, tab] = useState(true),
     [osceViewMode, setOsceViewMode] = useState<OsceViewMode>(() => {
@@ -685,9 +686,19 @@ export function Resources({
   }
   useEffect(() => {
     live.current = true;
-    if (initialId) void open(initialId);
+    let initialRequest: number | undefined;
+    // Activity giữ state khi vào Cài đặt nhưng chạy lại effect lúc quay về.
+    if (!initialId) {
+      consumedInitial.current = null;
+    } else if (consumedInitial.current?.id !== initialId || consumedInitial.current.seq !== initialSeq) {
+      consumedInitial.current = { id: initialId, seq: initialSeq };
+      void open(initialId);
+      initialRequest = seq.current;
+    }
     return () => {
       live.current = false;
+      // Cho phép thử lại nếu React ngắt chính lần đọc này trước khi có kết quả.
+      if (opening.current && initialRequest === seq.current) consumedInitial.current = null;
       seq.current++;
     };
   }, [initialId, initialSeq]);

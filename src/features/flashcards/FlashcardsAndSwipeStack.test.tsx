@@ -334,6 +334,30 @@ afterEach(async () => {
 });
 
 describe('FlashcardsView, FlashcardEditorModal, and SwipeableClozeStack', () => {
+  it('lọc ẩn thẻ hủy xác nhận xóa và nhường Back ngay cho lớp dưới', async () => {
+    await act(async () => root!.render(<FlashcardsView initialCardId="fc-cloze-1" />));
+    const remove = () => container!.querySelector<HTMLButtonElement>('[aria-label="Xóa thẻ fc-cloze-1"]');
+    const search = container!.querySelector<HTMLInputElement>('[aria-label="Tìm kiếm thẻ ghi nhớ"]')!;
+    const filter = (label: string) => act(async () => {
+      Array.from(container!.querySelectorAll<HTMLButtonElement>('.ash-filter-chips button'))
+        .find(button => button.textContent === label)!.click();
+    });
+    const back = () => act(async () => {
+      expect(window.dispatchEvent(new Event('resource-back', { cancelable: true }))).toBe(true);
+    });
+    await act(async () => remove()!.click());
+    await act(async () => setInputValue(search, 'không khớp thẻ nào'));
+    await back();
+    await act(async () => setInputValue(search, ''));
+    expect(remove()).toBeTruthy();
+    await act(async () => remove()!.click());
+    await filter('Tạm hoãn');
+    await back();
+    await filter('Tất cả');
+    expect(remove()).toBeTruthy();
+    expect(mockedApi.flashcardDeleteCard).not.toHaveBeenCalled();
+  });
+
   it('V11d · Back hủy xóa, trả focus và bảo vệ nháp editor qua hai lớp', async () => {
     const back = () => act(async () => {
       expect(window.dispatchEvent(new Event('resource-back', { cancelable: true }))).toBe(false);

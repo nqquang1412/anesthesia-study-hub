@@ -530,6 +530,11 @@ export function LibraryView({
     );
   }, []);
 
+  const sidebarGuard = useRef<((leave: () => void) => void) | null>(null);
+  const leaveSidebar = useCallback((leave: () => void) => {
+    if (sidebarGuard.current) sidebarGuard.current(leave);
+    else leave();
+  }, []);
   const handleReturnToShelf = () => {
     openedBookReadyIdRef.current = null;
     setMobileDrawerOpen(false);
@@ -539,7 +544,7 @@ export function LibraryView({
   };
 
   useBackLayer(viewMode === 'reader', () => {
-    requestLeave(handleReturnToShelf);
+    leaveSidebar(() => requestLeave(handleReturnToShelf));
     return 'handled';
   });
 
@@ -548,7 +553,8 @@ export function LibraryView({
   const libraryWidth = usePaneWidth(libraryHost, viewMode === 'reader') || windowWidth;
   const canPin = !touchHost && libraryWidth >= 600 + 288;
   const temporary = !canPin && mobileDrawerOpen && viewMode === 'reader';
-  const tocDialog = useModal(temporary);
+  const closeDrawer = useCallback(() => leaveSidebar(() => setMobileDrawerOpen(false)), [leaveSidebar]);
+  const tocDialog = useModal(temporary, closeDrawer);
   useEffect(() => {
     if (canPin && mobileDrawerOpen) {
       setDesktopSidebarOpen(true);
@@ -562,7 +568,7 @@ export function LibraryView({
       style={{ borderColor: 'var(--border)', backgroundColor: 'var(--bg-card)', color: 'var(--text-secondary)' }}>
       <button type="button" data-testid="library-return-to-question-btn"
         className="primary-btn min-h-12 shrink-0 px-3 text-xs md:min-h-8"
-        onClick={() => requestLeave(() => onReturnToQuestion())}>
+        onClick={() => leaveSidebar(() => requestLeave(() => onReturnToQuestion()))}>
         <ArrowLeft size={14} aria-hidden="true" />
         <span>{returnToQuestion.kind === 'session' ? `Về câu #${returnToQuestion.itemOrdinal}`
           : returnToQuestion.externalId ? `Về ${returnToQuestion.externalId}` : 'Về câu hỏi'}</span>
@@ -620,13 +626,14 @@ export function LibraryView({
   const tiny = libraryWidth < 304;
   const shelfButton = (
     <button type="button" data-testid="library-back-to-shelf-btn"
-      onClick={handleReturnToShelf} className="ghost-btn"
+      onClick={() => leaveSidebar(handleReturnToShelf)} className="ghost-btn"
       title="Về tủ sách" aria-label="Về tủ sách">
       <ArrowLeft size={16} aria-hidden="true" /><span>Tủ sách</span>
     </button>
   );
   const sidebar = (
     <LibrarySidebar
+      leaveGuardRef={sidebarGuard}
       books={books}
       selectedBookId={selectedBookId}
       currentPageIndex={currentPageIndex}
@@ -647,8 +654,8 @@ export function LibraryView({
       }}
       onOpenBookshelf={handleReturnToShelf}
       onCreateClozeFromHighlight={(hl) => {
-        setMobileDrawerOpen(false);
-        requestLeave(() =>
+        const create = () => requestLeave(() => {
+          setMobileDrawerOpen(false);
           setInlineClozeTarget({
             highlightId: hl.id,
             bookId: hl.bookId,
@@ -656,12 +663,17 @@ export function LibraryView({
             pageIndex: hl.pageIndex,
             quotedText: hl.quotedText,
             noteText: hl.noteText,
-          }),
-        );
+          });
+        });
+        if (temporary) leaveSidebar(create);
+        else create();
       }}
       onUpdateBookMetadata={handleUpdateBookMetadata}
       onDeleteBook={handleDeleteBook}
-      onJumpToPage={handleSidebarJump}
+      onJumpToPage={(page, highlight) => {
+        if (temporary) leaveSidebar(() => handleSidebarJump(page, highlight));
+        else handleSidebarJump(page, highlight);
+      }}
       onRenameBookmark={handleRenameBookmark}
       onDeleteBookmark={handleDeleteBookmark}
     />
@@ -670,8 +682,7 @@ export function LibraryView({
   return (
     <div ref={libraryHost} className="library-reader-host">
       <div className="library-layout" data-pinned={canPin && desktopSidebarOpen || undefined}>
-        <dialog ref={tocDialog} className="toc-sheet" aria-label="Mục lục và ghi chú"
-          onCancel={e => { e.preventDefault(); setMobileDrawerOpen(false); }}>
+        <dialog ref={tocDialog} className="toc-sheet" aria-label="Mục lục và ghi chú">
           <div className="toc-sheet-head flex items-center justify-between gap-2 pb-1">
             <span className="text-xs font-semibold" style={{ color: 'var(--text-primary)' }}>
               Mục lục &amp; ghi chú
@@ -681,7 +692,7 @@ export function LibraryView({
               data-initial-focus
               aria-label="Đóng mục lục"
               className="ghost-btn min-h-12 min-w-12 md:min-h-8 md:min-w-8"
-              onClick={() => setMobileDrawerOpen(false)}
+              onClick={closeDrawer}
             >
               <X size={16} aria-hidden="true" />
             </button>
@@ -724,7 +735,11 @@ export function LibraryView({
                     <div className="reader-library-nav">
                       {!tiny && shelfButton}
                       <button type="button" className="ghost-btn" title="Mục lục và ghi chú"
-                        onClick={() => canPin ? setDesktopSidebarOpen(prev => !prev) : setMobileDrawerOpen(true)}
+                        onClick={() => {
+                          if (!canPin) setMobileDrawerOpen(true);
+                          else if (desktopSidebarOpen) leaveSidebar(() => setDesktopSidebarOpen(false));
+                          else setDesktopSidebarOpen(true);
+                        }}
                         aria-expanded={canPin ? desktopSidebarOpen : mobileDrawerOpen}
                         aria-label={canPin && desktopSidebarOpen ? 'Ẩn mục lục' : 'Hiện mục lục'}>
                         <PanelLeft size={16} aria-hidden="true" /><span>Mục lục</span>

@@ -1,5 +1,5 @@
 import { useBackLayer } from '../../app/backStack';
-import { useDraftBack } from '../../app/ConfirmDialog';
+import { useDraftBack, useDraftGuard } from '../../app/ConfirmDialog';
 import {
   ArrowLeft,
   Bookmark,
@@ -17,8 +17,9 @@ import {
 } from 'lucide-react';
 import {
   type FormEvent,
-  type KeyboardEvent as ReactKeyboardEvent,
+  type Ref,
   useEffect,
+  useImperativeHandle,
   useMemo,
   useRef,
   useState,
@@ -36,6 +37,7 @@ import { resolveActiveTocPath } from './pdfReadingTone';
 export type LibrarySidebarTab = 'toc' | 'bookmarks' | 'highlights';
 
 export interface LibrarySidebarProps {
+  leaveGuardRef?: Ref<(leave: () => void) => void>;
   books: readonly LibraryBook[];
   selectedBookId: string | null;
   currentPageIndex?: number;
@@ -126,6 +128,7 @@ function filterTocTree(
 }
 
 export function LibrarySidebar({
+  leaveGuardRef,
   books,
   selectedBookId,
   currentPageIndex = 0,
@@ -180,13 +183,28 @@ export function LibrarySidebar({
     }
     return 'handled';
   });
-  useDraftBack(editingMeta, !!selectedBook && (
+  const metaDirty = editingMeta && !!selectedBook && (
     metaTitle !== selectedBook.title || metaAuthors !== selectedBook.authors ||
     metaAliases !== selectedBook.citationAliases.join(', ') || metaOffset !== String(selectedBook.pageLabelOffset)
-  ), () => setEditingMeta(false), isSavingMeta);
-  useDraftBack(!!editingBookmarkId,
-    editingBookmarkLabel !== bookmarks.find(item => item.id === editingBookmarkId)?.label,
-    () => setEditingBookmarkId(null));
+  );
+  const dismissMeta = useDraftBack(editingMeta && !!selectedBook, metaDirty, () => setEditingMeta(false), isSavingMeta);
+  const editingBookmark = activeTab === 'bookmarks' && selectedBook
+    ? bookmarks.find(item => item.id === editingBookmarkId) : undefined;
+  const bookmarkDirty = !!editingBookmark && editingBookmarkLabel !== editingBookmark.label;
+  const guardBookmark = useDraftGuard(bookmarkDirty);
+  const dismissBookmark = (after?: () => void) => guardBookmark(() => {
+    setEditingBookmarkId(null);
+    after?.();
+  });
+  useBackLayer(!!editingBookmark, () => {
+    dismissBookmark();
+    return 'handled';
+  });
+  const changeTab = (tab: LibrarySidebarTab) => {
+    if (tab !== activeTab) dismissBookmark(() => setActiveTab(tab));
+  };
+  const guardSidebar = useDraftGuard(metaDirty || bookmarkDirty, isSavingMeta);
+  useImperativeHandle(leaveGuardRef, () => guardSidebar);
 
   useEffect(() => {
     if (books.length <= 1) {
@@ -199,7 +217,10 @@ export function LibrarySidebar({
     setIsComposing(next);
   };
 
+  const previousBookId = useRef(selectedBook?.id);
   useEffect(() => {
+    if (previousBookId.current === selectedBook?.id) return;
+    previousBookId.current = selectedBook?.id;
     setEditingMeta(false);
     setConfirmDeleteId(null);
     setBookMenuOpen(false);
@@ -218,6 +239,7 @@ export function LibrarySidebar({
     }
     setBookMenuOpen(false);
     setConfirmDeleteId(null);
+    if (editingMeta) return;
     setMetaTitle(selectedBook.title);
     setMetaAuthors(selectedBook.authors);
     setMetaAliases(selectedBook.citationAliases.join(', '));
@@ -456,19 +478,6 @@ export function LibrarySidebar({
     });
   };
 
-  const handleInputEsc = (
-    event: ReactKeyboardEvent<HTMLInputElement>,
-    onEsc: () => void,
-  ) => {
-    if (composingRef.current || isComposing || event.nativeEvent.isComposing || event.keyCode === 229) {
-      return;
-    }
-    if (event.key === 'Escape') {
-      event.preventDefault();
-      onEsc();
-    }
-  };
-
   const renderBookCard = (book: LibraryBook, showSwitcherToggle: boolean) => {
     const active = book.id === selectedBookId;
     const authorDisplay = book.authors || 'Chưa rõ tác giả';
@@ -485,10 +494,10 @@ export function LibrarySidebar({
       >
         <button
           type="button"
-          onClick={() => {
+          onClick={() => guardSidebar(() => {
             onSelectBook(book.id);
             setBookshelfExpanded(false);
-          }}
+          })}
           className="flex min-h-12 w-full flex-col justify-center gap-0.5 text-left md:min-h-0"
         >
           <span
@@ -557,7 +566,7 @@ export function LibrarySidebar({
                 <button
                   type="button"
                   disabled={isDeletingBook}
-                  onClick={() => void handleConfirmDelete(book.id)}
+                  onClick={() => guardSidebar(() => void handleConfirmDelete(book.id))}
                   className="inline-flex min-h-12 items-center gap-1 rounded-md border px-2 text-[11px] font-medium md:min-h-7"
                   style={{
                     backgroundColor: 'var(--danger-soft)',
@@ -662,7 +671,7 @@ export function LibrarySidebar({
             <div className="flex shrink-0 items-center gap-1">
               <button
                 type="button"
-                onClick={onOpenBookshelf}
+                onClick={() => guardSidebar(onOpenBookshelf)}
                 data-testid="sidebar-open-shelf-btn"
                 className="inline-flex min-h-12 items-center gap-1 rounded-lg border px-2 text-[11px] font-medium whitespace-nowrap md:min-h-8"
                 style={{
@@ -730,7 +739,7 @@ export function LibrarySidebar({
                     type="button"
                     role="menuitem"
                     disabled={isDeletingBook}
-                    onClick={() => void handleConfirmDelete(selectedBook.id)}
+                    onClick={() => guardSidebar(() => void handleConfirmDelete(selectedBook.id))}
                     className="inline-flex min-h-12 items-center gap-1 rounded-md border px-2 text-[11px] font-medium md:min-h-7"
                     style={{
                       backgroundColor: 'var(--danger-soft)',
@@ -821,7 +830,7 @@ export function LibrarySidebar({
             <span>Thông tin trích dẫn sách</span>
             <button
               type="button"
-              onClick={() => setEditingMeta(false)}
+              onClick={dismissMeta}
               aria-label="Đóng biểu mẫu sửa sách"
               className="inline-flex min-h-12 min-w-12 items-center justify-center rounded-md md:min-h-7 md:min-w-7"
               style={{ color: 'var(--text-muted)' }}
@@ -836,7 +845,6 @@ export function LibrarySidebar({
             onChange={(e) => setMetaTitle(e.target.value)}
             onCompositionStart={() => setComposingState(true)}
             onCompositionEnd={() => setComposingState(false)}
-            onKeyDown={(e) => handleInputEsc(e, () => setEditingMeta(false))}
             placeholder="Tên sách"
             aria-label="Tên sách"
             className="min-h-12 rounded-lg border px-2.5 text-xs outline-none md:min-h-8"
@@ -853,7 +861,6 @@ export function LibrarySidebar({
             onChange={(e) => setMetaAuthors(e.target.value)}
             onCompositionStart={() => setComposingState(true)}
             onCompositionEnd={() => setComposingState(false)}
-            onKeyDown={(e) => handleInputEsc(e, () => setEditingMeta(false))}
             placeholder="Tác giả"
             aria-label="Tác giả"
             className="min-h-12 rounded-lg border px-2.5 text-xs outline-none md:min-h-8"
@@ -870,7 +877,6 @@ export function LibrarySidebar({
             onChange={(e) => setMetaAliases(e.target.value)}
             onCompositionStart={() => setComposingState(true)}
             onCompositionEnd={() => setComposingState(false)}
-            onKeyDown={(e) => handleInputEsc(e, () => setEditingMeta(false))}
             placeholder="Biệt danh trích dẫn (cách nhau dấu phẩy: Millers, Miller 9e)"
             aria-label="Biệt danh trích dẫn"
             className="min-h-12 rounded-lg border px-2.5 text-xs outline-none md:min-h-8"
@@ -892,7 +898,6 @@ export function LibrarySidebar({
               onChange={(e) => setMetaOffset(e.target.value)}
               onCompositionStart={() => setComposingState(true)}
               onCompositionEnd={() => setComposingState(false)}
-              onKeyDown={(e) => handleInputEsc(e, () => setEditingMeta(false))}
               className="font-mono tabular-nums min-h-12 w-24 rounded-lg border px-2 text-center text-xs outline-none md:min-h-8"
               style={{
                 backgroundColor: 'var(--bg-card)',
@@ -905,7 +910,7 @@ export function LibrarySidebar({
           <div className="flex justify-end gap-1.5">
             <button
               type="button"
-              onClick={() => setEditingMeta(false)}
+              onClick={dismissMeta}
               className="ghost-btn md:h-8"
             >
               Hủy
@@ -935,7 +940,7 @@ export function LibrarySidebar({
           type="button"
           role="tab"
           aria-selected={activeTab === 'toc'}
-          onClick={() => setActiveTab('toc')}
+          onClick={() => changeTab('toc')}
           className="inline-flex min-h-11 items-center justify-center gap-1 rounded-lg px-1.5 text-[11px] font-medium transition-colors md:min-h-8"
           style={{
             backgroundColor: activeTab === 'toc' ? 'var(--bg-card)' : 'transparent',
@@ -951,7 +956,7 @@ export function LibrarySidebar({
           type="button"
           role="tab"
           aria-selected={activeTab === 'bookmarks'}
-          onClick={() => setActiveTab('bookmarks')}
+          onClick={() => changeTab('bookmarks')}
           className="inline-flex min-h-11 items-center justify-center gap-1 rounded-lg px-1.5 text-[11px] font-medium transition-colors md:min-h-8"
           style={{
             backgroundColor: activeTab === 'bookmarks' ? 'var(--bg-card)' : 'transparent',
@@ -967,7 +972,7 @@ export function LibrarySidebar({
           type="button"
           role="tab"
           aria-selected={activeTab === 'highlights'}
-          onClick={() => setActiveTab('highlights')}
+          onClick={() => changeTab('highlights')}
           className="inline-flex min-h-11 items-center justify-center gap-1 rounded-lg px-1.5 text-[11px] font-medium transition-colors md:min-h-8"
           style={{
             backgroundColor: activeTab === 'highlights' ? 'var(--bg-card)' : 'transparent',
@@ -1003,7 +1008,6 @@ export function LibrarySidebar({
                     onChange={(e) => setTocFilter(e.target.value)}
                     onCompositionStart={() => setComposingState(true)}
                     onCompositionEnd={() => setComposingState(false)}
-                    onKeyDown={(e) => handleInputEsc(e, () => setTocFilter(''))}
                     placeholder="Lọc chương..."
                     aria-label="Lọc mục lục"
                     className="min-h-12 w-full rounded-lg border pl-7 pr-2.5 text-xs outline-none md:min-h-8"
@@ -1077,7 +1081,6 @@ export function LibrarySidebar({
                         onChange={(e) => setEditingBookmarkLabel(e.target.value)}
                         onCompositionStart={() => setComposingState(true)}
                         onCompositionEnd={() => setComposingState(false)}
-                        onKeyDown={(e) => handleInputEsc(e, () => setEditingBookmarkId(null))}
                         aria-label="Sửa nhãn dấu trang"
                         className="min-h-12 min-w-0 flex-1 rounded border px-2 text-xs outline-none md:min-h-7"
                         style={{
@@ -1100,7 +1103,7 @@ export function LibrarySidebar({
                       </button>
                       <button
                         type="button"
-                        onClick={() => setEditingBookmarkId(null)}
+                        onClick={() => dismissBookmark()}
                         aria-label="Hủy đổi tên dấu trang"
                         className="inline-flex min-h-12 min-w-12 items-center justify-center rounded border px-2 text-[11px] md:min-h-7 md:min-w-0"
                         style={{
@@ -1134,10 +1137,11 @@ export function LibrarySidebar({
                   <div className="flex items-center justify-end gap-1">
                     <button
                       type="button"
-                      onClick={() => {
+                      disabled={editingBookmarkId === bm.id}
+                      onClick={() => dismissBookmark(() => {
                         setEditingBookmarkId(bm.id);
                         setEditingBookmarkLabel(bm.label);
-                      }}
+                      })}
                       className="inline-flex min-h-12 items-center gap-1 rounded px-2 text-[11px] md:min-h-6"
                       style={{ color: 'var(--text-secondary)' }}
                     >
@@ -1146,7 +1150,10 @@ export function LibrarySidebar({
                     </button>
                     <button
                       type="button"
-                      onClick={() => void handleDeleteBookmarkClick(bm.id)}
+                      onClick={() => {
+                        if (editingBookmarkId === bm.id) guardBookmark(() => void handleDeleteBookmarkClick(bm.id));
+                        else void handleDeleteBookmarkClick(bm.id);
+                      }}
                       className="inline-flex min-h-12 min-w-12 items-center justify-center gap-1 rounded px-2 text-[11px] md:min-h-6 md:min-w-0"
                       style={{ color: 'var(--danger)' }}
                     >

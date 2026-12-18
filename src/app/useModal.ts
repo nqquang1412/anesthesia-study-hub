@@ -1,8 +1,9 @@
-import { registerBackLayer } from './backStack';
+import { handleBack, registerBackLayer } from './backStack';
+import { isEditableTarget } from '../lib/keyboard';
 import { useLayoutEffect, useRef } from 'react';
 
 // showModal khóa nền. Khép vòng Tab tại hai biên để focus không đi ra chrome WebView.
-export function openModal(dialog: HTMLDialogElement, initial?: HTMLElement | null) {
+export function openModal(dialog: HTMLDialogElement, initial?: HTMLElement | null, onBack?: () => void) {
   const trigger = document.activeElement;
   if (dialog.showModal) dialog.showModal();
   else dialog.open = true;
@@ -13,9 +14,18 @@ export function openModal(dialog: HTMLDialogElement, initial?: HTMLElement | nul
     else dialog.open = false;
   };
   dialog.setAttribute('data-back-layer', '');
+  // Sheet có lớp con chuyển cancel gốc qua ngăn xếp đúng một lần.
+  // Back từ thiết bị vẫn đến được lớp nháp khi ô nhập đang có focus.
+  const cancel = (event: Event) => {
+    if (event.target !== dialog) return;
+    event.preventDefault();
+    if (!isEditableTarget(document.activeElement)) handleBack();
+  };
+  if (onBack) dialog.addEventListener('cancel', cancel);
   const unregister = registerBackLayer(() => {
     if (!dialog.isConnected || !dialog.open) return 'pass';
-    if (dialog.dispatchEvent(new Event('cancel', { cancelable: true }))) close();
+    if (onBack) onBack();
+    else if (dialog.dispatchEvent(new Event('cancel', { cancelable: true }))) close();
     return 'handled';
   });
 
@@ -37,6 +47,7 @@ export function openModal(dialog: HTMLDialogElement, initial?: HTMLElement | nul
   dialog.addEventListener('keydown', keepTabInside);
   return () => {
     unregister();
+    dialog.removeEventListener('cancel', cancel);
     dialog.removeAttribute('data-back-layer');
     dialog.removeEventListener('keydown', keepTabInside);
     close();
@@ -47,10 +58,10 @@ export function openModal(dialog: HTMLDialogElement, initial?: HTMLElement | nul
   };
 }
 
-export function useModal(isOpen: boolean) {
+export function useModal(isOpen: boolean, onBack?: () => void) {
   const ref = useRef<HTMLDialogElement>(null);
   useLayoutEffect(() => {
-    if (isOpen && ref.current) return openModal(ref.current);
-  }, [isOpen]);
+    if (isOpen && ref.current) return openModal(ref.current, null, onBack);
+  }, [isOpen, onBack]);
   return ref;
 }

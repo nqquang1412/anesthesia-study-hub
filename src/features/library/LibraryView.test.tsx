@@ -132,6 +132,83 @@ afterEach(async () => {
   root = null;
 });
 
+describe('LibrarySidebar · bảo vệ nháp', () => {
+  const click = (label: string) => act(async () => {
+    const scope = document.querySelector('.ash-confirm[open]') ?? container!.querySelector('.toc-sheet[open]') ?? container!;
+    const target = Array.from(scope.querySelectorAll('button')).find(button =>
+      button.getAttribute('aria-label') === label || button.textContent === label,
+    );
+    expect(target, label).toBeTruthy();
+    target!.click();
+  });
+  const field = (label: string) => container!.querySelector<HTMLInputElement>(`[aria-label="${label}"]`);
+  const edit = (label: string) => act(async () => {
+    const input = field(label)!;
+    input.focus();
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(input, 'Nháp mới');
+    input.dispatchEvent(new Event('input', { bubbles: true }));
+  });
+  beforeEach(async () => {
+    vi.stubGlobal('innerWidth', 390);
+    mockedApi.libraryListBooks.mockResolvedValue([makeBook('a', 'Sách A')]);
+    mockedApi.libraryListBookmarks.mockResolvedValue([
+      { id: 'b', bookId: 'a', pageIndex: 0, label: 'Mốc A', createdMs: 0, updatedMs: 0 },
+    ]);
+    await act(async () => root!.render(<LibraryView initialBookId="a" />));
+    await click('Hiện mục lục');
+    await click('Dấu (1)');
+    await click('Đổi tên');
+    await edit('Sửa nhãn dấu trang');
+  });
+  afterEach(() => vi.unstubAllGlobals());
+
+  it('Esc trong ô sửa không bỏ nháp, Hủy, Đóng và Back cùng hỏi trước khi bỏ', async () => {
+    const check = async (label: string, cancel: string) => {
+      const input = field(label)!;
+      for (const ime of [{ isComposing: true }, { keyCode: 229 }, {}]) {
+        await act(async () => {
+          input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, ...ime }));
+        });
+        expect(field(label)?.value).toBe('Nháp mới');
+        expect(document.querySelector('.ash-confirm')).toBeNull();
+      }
+      await click(cancel);
+      await click('Ở lại');
+      await click('Đóng mục lục');
+      await click('Ở lại');
+      expect(field(label)?.value).toBe('Nháp mới');
+      await act(async () => {
+        expect(window.dispatchEvent(new Event('resource-back', { cancelable: true }))).toBe(false);
+      });
+      await click('Bỏ thay đổi');
+      expect(field(label)).toBeNull();
+    };
+    await check('Sửa nhãn dấu trang', 'Hủy đổi tên dấu trang');
+    await click('Tùy chọn sách');
+    await click('Sửa thông tin');
+    await edit('Tên sách');
+    await check('Tên sách', 'Đóng biểu mẫu sửa sách');
+  });
+
+  it('đổi tab hỏi trước khi bỏ nhãn, không giữ lớp Back ở tab đã ẩn', async () => {
+    await click('Mục lục');
+    await click('Ở lại');
+    expect(field('Sửa nhãn dấu trang')?.value).toBe('Nháp mới');
+    await click('Ghi chú (0)');
+    await click('Bỏ thay đổi');
+    expect(container!.querySelector('.toc-sheet [aria-selected=true]')?.textContent).toBe('Ghi chú (0)');
+    await click('Dấu (1)');
+    expect(field('Sửa nhãn dấu trang')).toBeNull();
+    expect(container!.textContent).toContain('Mốc A');
+    await click('Mục lục');
+    await act(async () => {
+      expect(window.dispatchEvent(new Event('resource-back', { cancelable: true }))).toBe(false);
+    });
+    expect(document.querySelector('.ash-confirm')).toBeNull();
+    expect(container!.querySelector('.toc-sheet[open]')).toBeNull();
+  });
+});
+
 describe('LibraryView · quay về QBank', () => {
   const context = { kind: 'session' as const, sessionId: 'sess-77', itemOrdinal: 3, externalId: 'QB-303' };
   const click = async (selector: string) => act(async () => {

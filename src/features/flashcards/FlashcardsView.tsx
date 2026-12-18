@@ -204,11 +204,6 @@ export function FlashcardsView({
     setConfirmDeleteDeckId(null);
     return 'handled';
   });
-  useBackLayer(!!confirmDeleteCardId, () => {
-    restoreDelete.current = confirmDeleteCardId;
-    setConfirmDeleteCardId(null);
-    return 'handled';
-  });
 
   const isModalOpen = isEditorOpen || deckFormMode !== null;
 
@@ -638,6 +633,17 @@ export function FlashcardsView({
       return haystack.includes(queryFolded);
     });
   }, [cards, searchQuery, statusFilter]);
+
+  const deleteVisible = !!confirmDeleteCardId && !isLoading && mode === 'browse' &&
+    filteredCards.some(card => card.id === confirmDeleteCardId);
+  useBackLayer(deleteVisible, () => {
+    restoreDelete.current = confirmDeleteCardId;
+    setConfirmDeleteCardId(null);
+    return 'handled';
+  });
+  useEffect(() => {
+    if (confirmDeleteCardId && !deleteVisible) setConfirmDeleteCardId(null);
+  }, [confirmDeleteCardId, deleteVisible]);
 
   const totalCardsCount = queueCounts?.flashcardTotalCount ?? cards.length;
   const deckTotal = Math.max(

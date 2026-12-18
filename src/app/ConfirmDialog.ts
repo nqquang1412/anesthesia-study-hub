@@ -113,9 +113,9 @@ export function useConfirm() {
 }
 
 // Giữ nguyên lớp đang sửa trong khi hỏi. Back trên hộp xác nhận tương đương ở lại.
-export function useDraftDismiss(dirty: boolean, close: () => void, busy = false) {
+export function useDraftGuard(dirty: boolean, busy = false) {
   const confirm = useConfirm();
-  return () => {
+  return (close: () => void) => {
     if (busy) return;
     if (!dirty) return close();
     void confirm({
@@ -125,6 +125,11 @@ export function useDraftDismiss(dirty: boolean, close: () => void, busy = false)
       cancel: 'Ở lại',
     }).then(ok => { if (ok) close(); });
   };
+}
+
+export function useDraftDismiss(dirty: boolean, close: () => void, busy = false) {
+  const guard = useDraftGuard(dirty, busy);
+  return () => guard(close);
 }
 
 export function useDraftBack(active: boolean, dirty: boolean, close: () => void, busy = false) {

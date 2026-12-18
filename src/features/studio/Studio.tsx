@@ -1,5 +1,5 @@
 import { invoke } from '@tauri-apps/api/core';
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { ChartNoAxesColumn, X } from 'lucide-react';
 import { useBackLayer } from '../../app/backStack';
 import { useModal } from '../../app/useModal';
@@ -54,7 +54,8 @@ export interface StudioProps {
 
 export function Studio({ resume, onOpenQuestion, isStrictExam = false }: StudioProps) {
   const [open, setOpen] = useState(false);
-  const ref = useModal(open);
+  const closeSheet = useCallback(() => setOpen(false), []);
+  const ref = useModal(open, closeSheet);
   return (
     <>
       <button
@@ -65,12 +66,7 @@ export function Studio({ resume, onOpenQuestion, isStrictExam = false }: StudioP
         Điểm yếu
       </button>
       <dialog ref={ref} className="studio-dialog" aria-label="Điểm yếu"
-        onClose={e => { if (!e.currentTarget.open) setOpen(false); }}
-        onCancel={e => {
-          if (e.target !== e.currentTarget) return;
-          e.preventDefault();
-          setOpen(false);
-        }}>
+        onClose={e => { if (!e.currentTarget.open) setOpen(false); }}>
         {open && (
           <Report
             close={() => ref.current?.close ? ref.current.close() : setOpen(false)}
@@ -116,7 +112,6 @@ function Report({
   const [loadingClozeId, setLoadingClozeId] = useState<number | null>(null);
   const [crammingQuestionId, setCrammingQuestionId] = useState<number | null>(null);
   const [clozeNotice, setClozeNotice] = useState<string | null>(null);
-  const clozeHostRef = useRef<HTMLDivElement>(null);
   const clozeSeqRef = useRef(0);
   const unmountedRef = useRef(false);
 
@@ -126,17 +121,6 @@ function Report({
       unmountedRef.current = true;
     };
   }, []);
-
-  useEffect(() => {
-    const dialog = clozeHostRef.current?.closest('dialog');
-    if (!clozeSeed || !dialog) return;
-    const onCancel = (e: Event) => {
-      e.preventDefault();
-      requestLeave(() => setClozeSeed(null));
-    };
-    dialog.addEventListener('cancel', onCancel);
-    return () => dialog.removeEventListener('cancel', onCancel);
-  }, [clozeSeed]);
 
   useEffect(() => {
     if (isStrictExam && clozeSeed) {
@@ -620,7 +604,6 @@ function Report({
       </div>
       {clozeSeed && !isStrictExam && (
         <div
-          ref={clozeHostRef}
           className="overflow-hidden rounded-xl border"
           style={{ borderColor: 'var(--border)' }}
         >

@@ -101,11 +101,7 @@ it('xóa lựa chọn khi đổi bộ lọc hoặc loại học liệu', async (
   expect(host.textContent).toContain('Đã chọn 0');
 });
 
-it('mở câu hỏi, tạo thẻ Cloze và ôn cấp tốc trực tiếp từ dòng Điểm yếu', async () => {
-  const resume = vi.fn();
-  const onOpenQuestion = vi.fn();
-  const closeDialog = vi.fn();
-
+function mockClozeQuestion() {
   vi.mocked(invoke).mockImplementation(async (cmd) => {
     if (cmd === 'studio_card_action') return null;
     return {
@@ -155,6 +151,44 @@ it('mở câu hỏi, tạo thẻ Cloze và ôn cấp tốc trực tiếp từ d�
     referenceSource: "Miller's Anesthesia, tr. 120",
     media: [],
   });
+}
+
+it('Esc ở ô nhập và cancel gốc giữ sheet Điểm yếu, chỉ gỡ Cloze sau xác nhận', async () => {
+  mockClozeQuestion();
+  await click('Hay sai');
+  await click('Tạo Cloze');
+  const dialog = host.querySelector('dialog')!;
+  const field = dialog.querySelector('textarea')!;
+  const cancel = () => act(async () => {
+    expect(dialog.dispatchEvent(new Event('cancel', { cancelable: true }))).toBe(false);
+  });
+  await act(async () => {
+    field.focus();
+    Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')!.set!.call(field, 'Nháp Cloze');
+    field.dispatchEvent(new Event('input', { bubbles: true }));
+    field.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
+  });
+  await cancel();
+  expect(dialog.open).toBe(true);
+  expect(document.querySelector('.ash-confirm')).toBeNull();
+  dialog.querySelector<HTMLButtonElement>('[aria-label="Đóng khung tạo thẻ"]')!.focus();
+  await cancel();
+  expect(document.querySelectorAll('.ash-confirm[open]')).toHaveLength(1);
+  await act(async () => document.querySelector<HTMLButtonElement>('.ash-confirm .secondary-btn')!.click());
+  expect(dialog.querySelector('textarea')?.value).toBe('Nháp Cloze');
+  await cancel();
+  await act(async () => document.querySelector<HTMLButtonElement>('.ash-confirm .primary-btn')!.click());
+  expect(dialog.querySelector('textarea')).toBeNull();
+  expect(dialog.open).toBe(true);
+  await cancel();
+  expect(dialog.open).toBe(false);
+});
+
+it('mở câu hỏi, tạo thẻ Cloze và ôn cấp tốc trực tiếp từ dòng Điểm yếu', async () => {
+  const resume = vi.fn();
+  const onOpenQuestion = vi.fn();
+  const closeDialog = vi.fn();
+  mockClozeQuestion();
   vi.mocked(ashApi.flashcardCreateCard).mockResolvedValueOnce({
     id: 'fc-studio-1',
     deckId: 'deck-default',
