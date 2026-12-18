@@ -6,18 +6,23 @@ export const alert = 'ĐỀ XUẤT NÂNG ASH-UX-002 LÊN P0';
 
 // PdfPageCanvas tạo một nút lề cho mỗi highlight sau libraryCreateHighlight.
 // Đếm cả nút ngoài viewport ở mốc trước để tránh nhầm khi reader đổi chiều cao.
-export function highlightProbe(reader, editor) {
+function highlightTarget(reader, editor) {
   const close = editor.findIndex(n => n.label === 'Đóng khung ghi chú highlight');
   const quote = editor[close + 1];
   need(close >= 0 && quote?.cls === 'TextView' && quote.label, 'Thiếu đoạn trích highlight');
   const label = 'Mở highlight: ' + quote.label.slice(0, 48).trim();
   const pins = nodes => nodes.filter(n => n.cls === 'Button' && n.label === label);
   const before = pins(reader).length;
-  return nodes => {
+  const probe = nodes => {
     const after = pins(nodes);
     return { source: 'Mở highlight · cùng đoạn trích', before, after: after.length,
       confirmed: after.length === before + 1 && after.some(n => n.visible) };
   };
+  return { label, pinsBefore: before, probe };
+}
+
+export function highlightProbe(reader, editor) {
+  return highlightTarget(reader, editor).probe;
 }
 
 export function cardProbe(before, id) {
@@ -59,9 +64,9 @@ function cards(nodes) {
   return Number(need(find(nodes, /^Quản lý thẻ \(\d+\)/), 'Thiếu số thẻ').label.match(/\d+/)[0]);
 }
 
-async function form(a, kind, id) {
+export async function retentionForm(a, kind, id, list) {
   if (kind === 'card') {
-    const list = await a.manage();
+    list ??= await a.manage();
     const count = cards(list);
     const base = a.png();
     await a.tap(/^Tạo thẻ mới$/,list);
@@ -77,7 +82,7 @@ async function form(a, kind, id) {
   const reader = await a.dump();
   const base = a.png();
   const editor = await a.draft();
-  const probe = highlightProbe(reader, editor);
+  const target = highlightTarget(reader, editor);
   const edits = editor.filter(n => n.cls === 'EditText' && n.visible && !n.label.match(/^\d+$/));
   need(edits.length === 2, 'Thiếu ô ghi chú hoặc thẻ thuật ngữ');
   const updated = await a.type(edits[kind === 'note' ? 0 : 1], id);
@@ -85,10 +90,10 @@ async function form(a, kind, id) {
   const ready = await a.dump();
   const field = kind === 'note' ? 'EditText' : 'Button';
   need(ready.some(n => n.cls === field && n.label.toLowerCase().includes(id)), 'Chưa gắn mã QA');
-  return { base, count, save: await highlightSave(a, ready), probe };
+  return { base, count, save: await highlightSave(a, ready), ...target };
 }
 
-async function verify(a, kind, id) {
+export async function verifyRetention(a, kind, id) {
   if (kind === 'card') {
     const list = await a.manage();
     const count = cards(list);
@@ -186,7 +191,7 @@ export async function retention(a, c) {
     const id = trial.id = prefix + kind + n;
     if (a.active()) await a.exit();
     await a.start();
-    const { base, count, save, probe } = await form(a, kind, id);
+    const { base, count, save, probe } = await retentionForm(a, kind, id);
     trial.count = count;
     c.shot(key + '-base', base);
     c.shot(key + '-editor', a.png());
@@ -203,7 +208,7 @@ export async function retention(a, c) {
     await delay(1400);
     need(!a.active(), 'Back chưa thoát ứng dụng');
     await a.start();
-    trial.reopened = await verify(a, kind, id);
+    trial.reopened = await verifyRetention(a, kind, id);
     c.shot(key + '-reopened', a.png());
     c.step(key + '-reopened', trial.reopened);
   });

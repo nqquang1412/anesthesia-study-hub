@@ -4,6 +4,7 @@ param(
     [string[]]$Cases = @('V2','V5','V9','V10','V11'),
     [ValidateSet('win','avd','device')][string[]]$Targets = @('win','avd'),
     [ValidateRange(1,100)][int]$Repeat = 1,
+    [ValidateSet('theme','highlight','fsrs')][string[]]$V9Ops,
     [switch]$Baseline,
     [switch]$CdpViaPolicy,
     [ValidateNotNullOrEmpty()][string]$QaExe,
@@ -19,6 +20,7 @@ if (!$PSBoundParameters.ContainsKey('Repeat')) {
     if ($Cases -contains 'HEAP') { $Repeat = 5 }
     elseif ($Cases -contains 'AX' -or $Cases -contains 'AXPRIME') { $Repeat = 25 }
     elseif ($Cases -contains 'DKA') { $Repeat = 20 }
+    elseif ($V9Ops) { $Repeat = $V9Ops.Count }
 }
 $arguments = @("$PSScriptRoot\run.mjs", ($Cases -join ','), ($Targets -join ','), "$Repeat", $OutDir)
 if ($Baseline) { $arguments += '--baseline' }
@@ -28,6 +30,7 @@ if ($Apk) { $arguments += "--apk=$Apk" }
 if ($AppId) { $arguments += "--app-id=$AppId" }
 if ($Seed) { $arguments += '--seed' }
 if ($SymDir) { $arguments += "--sym-dir=$SymDir" }
+if ($V9Ops) { $arguments += "--v9-ops=$($V9Ops -join ',')" }
 if ($DeviceConfirmed) { $arguments += '--device-confirmed' }
 & node @arguments
 exit $LASTEXITCODE

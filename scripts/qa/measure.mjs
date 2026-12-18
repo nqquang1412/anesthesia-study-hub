@@ -129,25 +129,43 @@ export function logSummary(text, name, pid, reopenedPid, marker, markerTag = 'AS
   return { package: name, lines, ...counts };
 }
 
-// Một vòng -Repeat gồm fast và control. Hai lần chết trong cùng vòng chỉ tính một vòng.
-export function v9Summary(trials, repeat) {
+// Mỗi vòng có đúng một lượt fast. Chỉ theme kèm control 15 s.
+export function v9Summary(trials, repeat, ops = ['theme']) {
   const groups = Object.groupBy(trials, t => t.round);
   const rounds = Array.from({ length: repeat }, (_, i) => {
-    const pair = groups[i + 1] ?? [];
-    const either = key => pair.some(t => t[key]) ? true
-      : pair.length === 2 && pair.every(t => t[key] === false) ? false : null;
-    const status = pair.some(t => t.status === 'PRODUCT_BUG_REPRODUCED') ? 'PRODUCT_BUG_REPRODUCED'
-      : pair.length === 2 && pair.every(t => t.status === 'PASS') ? 'PASS' : 'NOT_TESTED';
-    return { round: i + 1, status, abort: either('abort'), lostChange: either('lostChange') };
+    const op = ops[i % ops.length], rows = groups[i + 1] ?? [];
+    const fast = rows.find(t => t.mode === 'fast');
+    const complete = !!fast && (op !== 'theme' || rows.some(t => t.mode === 'control'));
+    const either = key => rows.some(t => t[key]) ? true
+      : complete && rows.every(t => t[key] === false) ? false : null;
+    const status = rows.some(t => t.status === 'PRODUCT_BUG_REPRODUCED') ? 'PRODUCT_BUG_REPRODUCED'
+      : complete && rows.every(t => t.status === 'PASS') ? 'PASS' : 'NOT_TESTED';
+    const valid = complete && fast.timing === 'đạt ngưỡng nhắm' &&
+      rows.every(t => t.status !== 'NOT_TESTED' && t.backExited &&
+        typeof t.lostChange === 'boolean' && typeof t.abort === 'boolean');
+    return { round: i + 1, op, status, valid, timing: fast?.timing ?? 'chưa đo',
+      lastActionToBackMs: fast?.lastActionToBackMs ?? null, abort: either('abort'), lostChange: either('lostChange') };
   });
-  const totals = rows => ({
+  const totals = (rows, expected = rows.length) => ({
     abort: rows.filter(t => t.abort).length, lostChange: rows.filter(t => t.lostChange).length,
-    notTested: repeat - rows.filter(t => t.status !== 'NOT_TESTED').length,
+    notTested: expected - rows.filter(t => t.status !== 'NOT_TESTED').length,
   });
   const byMode = ['fast','control'].map(mode => {
     const rows = trials.filter(t => t.mode === mode);
-    const toBackMs = rows.map(t => t.toBackMs).filter(Number.isFinite);
-    return { mode, ...totals(rows), toBackMs };
+    const total = mode === 'fast' ? repeat : rounds.filter(r => r.op === 'theme').length;
+    const toBackMs = rows.map(t => t.lastActionToBackMs).filter(Number.isFinite);
+    return { mode, total, ...totals(rows, total), toBackMs };
+  }).filter(m => m.total);
+  const counts = rows => ({
+    validRounds: rows.filter(r => r.valid).length,
+    passedRounds: rows.filter(r => r.valid && r.status === 'PASS').length,
+    outsideTarget: rows.filter(r => r.timing === 'ngoài ngưỡng nhắm').map(r => r.round),
+    invalid: rows.filter(r => r.timing === 'không hợp lệ').map(r => r.round),
   });
-  return { repeat, ...totals(rounds), rounds, byMode };
+  const byOp = ops.map(op => {
+    const rows = rounds.filter(r => r.op === op);
+    return { op, total: rows.length, ...totals(rows), ...counts(rows),
+      lastActionToBackMs: rows.map(r => r.lastActionToBackMs).filter(Number.isFinite) };
+  });
+  return { repeat, ...totals(rounds), ...counts(rounds), rounds, byMode, byOp };
 }

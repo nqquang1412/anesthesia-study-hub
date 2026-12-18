@@ -8,6 +8,7 @@ import { readQaBuild } from './qa-exe.mjs';
 import { avdOptions, device, emulator, readApk } from './android-host.mjs';
 import { restoreSeed } from './android-seed.mjs';
 import { android, init, screen } from './android.mjs';
+import { v9Operations } from './android-v9.mjs';
 import { dkaTrendRows } from './android-dka.mjs';
 import { runAx } from './android-ax.mjs';
 import { alert, trialSummary } from './retention.mjs';
@@ -41,6 +42,9 @@ need(!qaArg || (selected.has('win') && !flags.includes('--cdp-via-policy')),
 const build = qaArg ? readQaBuild(qaArg.slice('--qa-exe='.length)) : null;
 if (flags.includes('--baseline')) chosen.push('H-006','H-020','Matrix','H-002');
 const requested = [...new Set(chosen)];
+const v9Ops = v9Operations(flags, repeat);
+need(!flags.some(f => f.startsWith('--v9-ops=')) || (requested.includes('V9') && selected.has('avd')),
+  'V9Ops cần ca V9 trên AVD');
 const avd = avdOptions(flags, selected);
 const ax = requested.some(id => id === 'AX' || id === 'AXPRIME');
 if (ax) {
@@ -83,6 +87,7 @@ for (const id of requested) {
   }
 }
 const run = { sha, runId, date, started: new Date().toISOString(), repeat, results,
+  ...(requested.includes('V9') && { v9Ops }),
   cdpMethod: build ? 'tauri-config' : flags.includes('--cdp-via-policy') ? 'policy-hkcu' : 'env',
   ...(build && { exeKind: build.exeKind, refSha: build.refSha, exeSha256: build.exeSha256, port: build.port }),
   ...(selected.has('avd') && { appId: avd.appId, apkSha256: apk?.apkSha256 ?? null, seedSha256: null, seedRestored: false }),
@@ -107,12 +112,15 @@ const flush = () => {
       lines.push(...dkaTrendRows(r.dka));
     }
     if (r.v9) {
-      const { repeat, abort, lostChange, notTested, byMode } = r.v9;
-      lines.push(`| ↳ V9 · ${repeat} vòng | — | ${abort} vòng abort · ${lostChange} vòng mất theme · ${notTested} vòng chưa kết luận |`);
+      const { repeat, abort, lostChange, notTested, byMode, byOp, validRounds, passedRounds } = r.v9;
+      lines.push(`| ↳ V9 · ${repeat} vòng | ${validRounds} hợp lệ · ${passedRounds} đạt | ${abort} vòng abort · ${lostChange} vòng mất thay đổi · ${notTested} vòng chưa kết luận |`);
+      for (const op of byOp) {
+        lines.push(`| ↳ ${op.op} · ${op.total} vòng | ${op.validRounds} hợp lệ · ${op.passedRounds} đạt | ngoài ngưỡng nhắm (500 < ms ≤ 1.000) vòng ${op.outsideTarget.join(', ') || '—'} · không hợp lệ (> 1.000 ms) vòng ${op.invalid.join(', ') || '—'} |`);
+      }
       for (const m of byMode) {
         const times = m.toBackMs;
-        const range = times.length ? `${Math.min(...times)}–${Math.max(...times)} ms (n=${times.length})` : 'chưa đo';
-        lines.push(`| ↳ ${m.mode} | — | abort ${m.abort}/${repeat} · mất theme ${m.lostChange}/${repeat} · đổi theme → Back ${range} · chưa kết luận ${m.notTested} |`);
+        const range = times.length ? `${Math.min(...times).toFixed(3)}–${Math.max(...times).toFixed(3)} ms (n=${times.length})` : 'chưa đo';
+        lines.push(`| ↳ ${m.mode} | — | abort ${m.abort}/${m.total} · mất thay đổi ${m.lostChange}/${m.total} · thao tác cuối → Back ${range} · chưa kết luận ${m.notTested} |`);
       }
     }
     for (const item of r.byKind ?? []) {
@@ -132,7 +140,7 @@ const flush = () => {
   fs.writeFileSync(path.join(dir,'summary.md'), lines.join('\n') + '\n');
   save(path.join(dir,'run.json'),run);
 };
-const minimum = { AX: repeat, AXPRIME: repeat, HEAP: repeat, DKA: repeat+2, V2: 6, V5: 9, V9: repeat*6, V10: 1, V11: repeat*10, Matrix: 36, 'H-020': 2, 'H-002': 120, 'DIAG-EXIT': 0 };
+const minimum = { AX: repeat, AXPRIME: repeat, HEAP: repeat, DKA: repeat+2, V2: 6, V5: 9, V10: 1, V11: repeat*10, Matrix: 36, 'H-020': 2, 'H-002': 120, 'DIAG-EXIT': 0 };
 async function execute(r, fn) {
   const c = record(dir, r, flush);
   try {
@@ -141,7 +149,8 @@ async function execute(r, fn) {
     // Một abort đã xác nhận vẫn là bằng chứng khi app chết trước ảnh mở lại.
     const confirmedV9 = r.id === 'V9' && bug && r.v9.rounds.some(t => t.status === 'PRODUCT_BUG_REPRODUCED');
     const failedDka = r.id === 'DKA' && bug && r.dka.failedRounds.length > 0;
-    need(r.p0 || (r.env.theme && r.env.build && (confirmedV9 || failedDka || r.images.length >= minimum[r.id]) &&
+    const required = r.id === 'V9' ? r.v9.byMode.reduce((n,m) => n + 3*m.total, 0) : minimum[r.id];
+    need(r.p0 || (r.env.theme && r.env.build && (confirmedV9 || failedDka || r.images.length >= required) &&
       r.images.every(file => fs.statSync(path.join(dir,file)).size > 0)), 'Thiếu metadata hoặc ảnh');
     r.status = bug ? 'PRODUCT_BUG_REPRODUCED' : 'PASS';
     delete r.reason;
@@ -174,7 +183,8 @@ for (const target of ['avd','device']) {
       if (ax) need(run.seedRestored && run.seedSha256 === seedHash, 'AX thiếu seed synthetic');
       for (const r of group) {
         Object.assign(r.env, host.info);
-        await execute(r, c => ax ? runAx(host, c, repeat, Date.parse(run.started)) : android(a, c, repeat));
+        if (r.id === 'V9') r.env.input = 'UiAutomation · fast trên AVD, adb input · điều hướng và control';
+        await execute(r, c => ax ? runAx(host, c, repeat, Date.parse(run.started)) : android(a, c, repeat, v9Ops));
         if (r.p0) break;
       }
     } finally {

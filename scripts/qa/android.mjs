@@ -1,8 +1,9 @@
 import { randomUUID } from 'node:crypto';
 import { delay, need, Missing, clean } from './common.mjs';
 import { diagnostic, startActivity } from './android-host.mjs';
-import { find, bounds, measure, parse, classifyTheme, settingsTheme, v9Summary } from './measure.mjs';
-import { appPid, captureLog, diagExit, markLog } from './android-exit.mjs';
+import { find, bounds, measure, parse, classifyTheme } from './measure.mjs';
+import { diagExit } from './android-exit.mjs';
+import { runV9 } from './android-v9.mjs';
 import { retention } from './retention.mjs';
 import { runDka } from './android-dka.mjs';
 import { runHeap } from './android-heap.mjs';
@@ -147,103 +148,6 @@ export async function init(a, target, restore) {
   }
 }
 
-export function captureTheme(a, start, now = () => performance.now()) {
-  // Chừa thời gian cho screencap cuối. Vẫn kiểm ngưỡng thực sau khi chụp.
-  const samples = [];
-  let frame, signal;
-  do {
-    frame = a.png();
-    signal = settingsTheme(frame);
-    samples.push({ ...signal, ms: Math.ceil(now() - start) });
-  } while (signal.theme !== 'ivory' && samples.at(-1).ms < 720 && samples.length < 3);
-  return { frame, samples, appliedTheme: signal.theme };
-}
-
-async function themeBack(a, c, key, trial, pause) {
-  if (a.active()) await a.exit();
-  await a.start();
-  await a.tap(/^Cài đặt$/);
-  await a.tap(/^Chung$/);
-  if (classifyTheme(a.png()) === 'ivory') {
-    await a.tap(/^Tối$/);
-    await pause(15000);
-  }
-  const nodes = await a.dump(), before = a.png();
-  const original = settingsTheme(before).theme;
-  need(original === 'dark', 'Thiếu nền tối ban đầu');
-  Object.assign(trial, { original, chosen: 'ivory' });
-  const b = bounds(nodes, /^Sáng$/);
-  c.shot(key + '-before', before);
-  need(a.active(), 'App không ở foreground trước khi đổi theme');
-  const pid = appPid(a);
-  // Mốc riêng loại log cũ cùng giây, kể cả Back dọn ca trước. Không xóa buffer.
-  const mark = markLog(a);
-  let reopenedPid;
-  try {
-    const t = performance.now();
-    a.tapXY(b);
-    await pause(trial.wait);
-    const { frame, samples, appliedTheme } = captureTheme(a, t);
-    trial.toBackMs = Math.ceil(performance.now() - t);
-    a.back();
-    trial.backDoneMs = Math.ceil(performance.now() - t);
-    Object.assign(trial, { samples, appliedTheme });
-    c.shot(key + '-applied', frame);
-    await pause(2400);
-    // Chỉ một Back trong cửa sổ đo. Không dùng exit() để đóng tiếp overlay.
-    trial.backExited = !a.active();
-    need(trial.backExited, 'Sau một Back app vẫn ở foreground, có thể chỉ đóng overlay');
-    await a.start();
-    reopenedPid = appPid(a);
-    await a.tap(/^Cài đặt$/);
-    await a.tap(/^Chung$/);
-    bounds(await a.dump(), /^Sáng$/);
-    const opened = a.png();
-    c.shot(key + '-reopened', opened);
-    trial.reopened = settingsTheme(opened).theme;
-    if (appliedTheme === trial.chosen && trial.reopened) trial.lostChange = trial.reopened !== trial.chosen;
-  } finally {
-    // ActivityManager ghi "has died" vào system bằng PID của system_server.
-    captureLog(a,c,key,trial,mark,pid,reopenedPid);
-    const { logcat } = trial;
-    logcat.pidChanged = !!reopenedPid && reopenedPid !== pid;
-    trial.abort = !!(logcat.FORTIFY || logcat.fatal || logcat.died || logcat.pidChanged);
-  }
-  need(trial.appliedTheme === trial.chosen, 'Không xác minh được đổi theme trước Back');
-  need(trial.reopened, 'Không xác minh được nền Cài đặt khi mở lại');
-  need(trial.wait >= 15000 || trial.toBackMs <= 1000, 'Back nhanh quá 1 s');
-  if (trial.reopened === 'ivory') {
-    await a.tap(/^Tối$/);
-    await pause(15000);
-  }
-}
-
-export async function runV9(a, c, repeat, pause = delay) {
-  const trials = [];
-  for (let round = 1; round <= repeat; round++) {
-    for (const [mode, wait] of [['fast', 300], ['control', 15000]]) {
-      const key = mode + '-' + round;
-      const trial = { round, mode, wait, abort: null, lostChange: null, backExited: null };
-      try {
-        await themeBack(a, c, key, trial, pause);
-      } catch (e) {
-        trial.reason = clean(e);
-        if (!(e instanceof Missing)) throw e;
-      } finally {
-        trial.status = trial.abort || trial.lostChange || trial.logcat?.ANR ? 'PRODUCT_BUG_REPRODUCED'
-          : trial.reason || trial.abort !== false || trial.lostChange !== false ? 'NOT_TESTED' : 'PASS';
-        trials.push(trial);
-        c.result.v9 = v9Summary(trials, repeat);
-        c.step(key, trial);
-      }
-    }
-  }
-  if (trials.some(t => t.status === 'PRODUCT_BUG_REPRODUCED')) return true;
-  const missing = trials.find(t => t.status !== 'PASS');
-  need(!missing, missing?.reason ?? 'Thiếu bằng chứng V9');
-  return false;
-}
-
 async function weak(a, c) {
   await a.start();
   await a.tap(/^Điểm yếu$/);
@@ -296,14 +200,14 @@ async function context(a, c, key, mode) {
   return !inApp || remaining.includes(mode);
 }
 
-export async function android(a, c, repeat) {
+export async function android(a, c, repeat, v9Ops) {
   const { id } = c.result;
   c.step('Đúng đích, version và sách QA synthetic');
   if (id === 'H-002') return retention(a, c);
   if (id === 'DKA') return runDka(a, c, repeat);
   if (id === 'HEAP') return runHeap(a, c, repeat);
   if (id === 'DIAG-EXIT') return diagExit(a, c, repeat);
-  if (id === 'V9') return runV9(a, c, repeat);
+  if (id === 'V9') return runV9(a, c, repeat, v9Ops);
   const failures = [];
   let bug = false;
   const attempt = async (key, fn) => {
