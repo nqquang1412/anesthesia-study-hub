@@ -706,7 +706,7 @@ export function Editor({
     }
   }
   return (
-    <section className="rs-panel rs-editor">
+    <section className="rs-panel rs-editor ime-form">
       <div className="rs-row">
         <button
           disabled={busy}
@@ -1022,7 +1022,7 @@ export function Editor({
         <input type="checkbox" checked={checked} onChange={(e) => check(e.target.checked)} />
         Tôi đã đối chiếu nội dung với nguồn.
       </label>
-      <div className="rs-row">
+      <div className="rs-row ime-actions">
         <button disabled={busy} onClick={() => void submit(true)}>
           Kiểm tra
         </button>

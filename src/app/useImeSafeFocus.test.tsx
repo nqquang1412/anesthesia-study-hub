@@ -1,0 +1,370 @@
+import { act, type ReactNode } from 'react';
+import { createRoot, type Root } from 'react-dom/client';
+import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { PdfAnnotationSidebar } from '../features/library/PdfAnnotationSidebar';
+import { useImeSafeFocus } from './useImeSafeFocus';
+
+const html = document.documentElement;
+const css = (key: string) => html.style.getPropertyValue(key);
+const scroll = vi.fn();
+let host: HTMLElement;
+let root: Root;
+let field: HTMLInputElement;
+let viewport: EventTarget & { height: number; offsetTop: number; scale: number };
+
+function Form() {
+  useImeSafeFocus();
+  return <div><input defaultValue="Ghi chú" /></div>;
+}
+
+function mount(userAgent = 'Android') {
+  vi.spyOn(navigator, 'userAgent', 'get').mockReturnValue(userAgent);
+  act(() => root.render(<Form />));
+  field = host.querySelector('input')!;
+  field.scrollIntoView = scroll;
+  field.getBoundingClientRect = () => new DOMRect(0, 500, 250, 48);
+  field.focus();
+}
+
+function native(open: boolean, inset: number, height = 1600) {
+  window.__ashIme = { open, inset, height };
+  window.dispatchEvent(new Event('ash-ime'));
+}
+
+function resizeOrPan(height: number, offsetTop: number) {
+  const type = viewport.height === height ? 'scroll' : 'resize';
+  Object.assign(viewport, { height, offsetTop });
+  viewport.dispatchEvent(new Event(type));
+}
+
+beforeEach(() => {
+  vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
+  vi.stubGlobal('innerHeight', 800);
+  vi.stubGlobal('devicePixelRatio', 2);
+  vi.stubGlobal('matchMedia', () => ({ matches: false }));
+  viewport = Object.assign(new EventTarget(), { height: 800, offsetTop: 0, scale: 1 });
+  vi.stubGlobal('visualViewport', viewport);
+  vi.useFakeTimers();
+  host = document.createElement('div');
+  document.body.append(host);
+  root = createRoot(host);
+  scroll.mockClear();
+});
+
+afterEach(() => {
+  act(() => root.unmount());
+  host.remove();
+  delete window.__ashIme;
+  vi.restoreAllMocks();
+  vi.useRealTimers();
+  vi.unstubAllGlobals();
+});
+
+it('đổi px vật lý sang CSS, không trừ lại IME khi visualViewport và WebView cùng co', () => {
+  mount();
+  native(true, 600);
+  expect(css('--ime-inset')).toBe('300px');
+  expect(css('--visible-height')).toBe('500px');
+  viewport.height = 500;
+  viewport.dispatchEvent(new Event('resize'));
+  expect(css('--visible-height')).toBe('500px');
+  vi.stubGlobal('innerHeight', 650);
+  native(true, 300, 1300);
+  expect(css('--ime-inset')).toBe('150px');
+  expect(css('--visible-height')).toBe('500px');
+  vi.stubGlobal('innerHeight', 500);
+  window.dispatchEvent(new Event('resize'));
+  expect(css('--ime-inset')).toBe('0px');
+  native(true, 0, 1000);
+  expect(html.hasAttribute('data-ime-open')).toBe(true);
+  vi.advanceTimersToNextFrame();
+  expect(scroll).toHaveBeenCalledWith({ block: 'center', inline: 'nearest', behavior: 'smooth' });
+  native(false, 0);
+  expect(html.hasAttribute('data-ime-open')).toBe(false);
+  expect(css('--ime-inset')).toBe('0px');
+  expect(field.value).toBe('Ghi chú');
+  expect(document.activeElement).toBe(field);
+});
+
+it.each([
+  [0, 300],
+  [100, 200],
+  [300, 0],
+])('khi IME native mở và viewport pan %i px, chỉ bù %i px còn bị che', (offsetTop, inset) => {
+  mount();
+  native(true, 600);
+  resizeOrPan(500, 0);
+  resizeOrPan(500, offsetTop);
+  expect(css('--ime-inset')).toBe(`${inset}px`);
+  expect(html.hasAttribute('data-ime-open')).toBe(true);
+});
+
+it('dùng visualViewport khi thiếu tín hiệu native, tính offset và ưu tiên cả số 0 từ Kotlin', () => {
+  mount();
+  viewport.height = 480;
+  viewport.offsetTop = 20;
+  viewport.dispatchEvent(new Event('scroll'));
+  expect(css('--ime-inset')).toBe('300px');
+  expect(css('--visible-top')).toBe('20px');
+  expect(css('--visible-height')).toBe('480px');
+  native(false, 0);
+  vi.advanceTimersToNextFrame();
+  expect(scroll).not.toHaveBeenCalled();
+  expect(css('--ime-inset')).toBe('0px');
+});
+
+it('giữ IME mở khi pan hết phần che và chỉ cuộn nếu ô nằm ngoài vùng nhìn mới', () => {
+  mount();
+  resizeOrPan(500, 0);
+  vi.advanceTimersToNextFrame();
+  expect(scroll).toHaveBeenCalledTimes(1);
+  resizeOrPan(500, 300);
+  vi.advanceTimersToNextFrame();
+  expect(html.hasAttribute('data-ime-open')).toBe(true);
+  expect(css('--ime-inset')).toBe('0px');
+  expect(css('--visible-top')).toBe('300px');
+  expect(css('--visible-height')).toBe('500px');
+  expect(scroll).toHaveBeenCalledTimes(1);
+  resizeOrPan(800, 0);
+  vi.advanceTimersToNextFrame();
+  expect(html.hasAttribute('data-ime-open')).toBe(false);
+  expect(scroll).toHaveBeenCalledTimes(1);
+});
+
+it('gộp resize và pan liên tiếp trong một frame, bỏ qua co nhẹ và phóng to', () => {
+  mount();
+  resizeOrPan(780, 0);
+  vi.advanceTimersToNextFrame();
+  expect(html.hasAttribute('data-ime-open')).toBe(false);
+  viewport.scale = 1.5;
+  resizeOrPan(500, 0);
+  vi.advanceTimersToNextFrame();
+  expect(html.hasAttribute('data-ime-open')).toBe(false);
+  expect(scroll).toHaveBeenCalledTimes(0);
+  viewport.scale = 1;
+  resizeOrPan(450, 0);
+  resizeOrPan(450, 30);
+  resizeOrPan(500, 30);
+  resizeOrPan(500, 40);
+  vi.advanceTimersToNextFrame();
+  expect(css('--ime-inset')).toBe('260px');
+  expect(scroll).toHaveBeenCalledTimes(1);
+  resizeOrPan(500, 0);
+  resizeOrPan(500, 300);
+  vi.advanceTimersToNextFrame();
+  expect(html.hasAttribute('data-ime-open')).toBe(true);
+  expect(scroll).toHaveBeenCalledTimes(1);
+});
+
+it('chỉ cuộn khi còn dưới 8 dp, kể cả đổi focus khi IME đã mở, tôn trọng giảm chuyển động', () => {
+  vi.stubGlobal('matchMedia', () => ({ matches: true }));
+  native(true, 488);
+  mount();
+  vi.advanceTimersToNextFrame();
+  expect(scroll).not.toHaveBeenCalled();
+  field.blur();
+  field.getBoundingClientRect = () => new DOMRect(0, 501, 250, 48);
+  field.focus();
+  vi.advanceTimersToNextFrame();
+  expect(scroll).toHaveBeenCalledWith(expect.objectContaining({ block: 'center', behavior: 'instant' }));
+});
+
+it('lấy giao cả hai khung cuộn khi khung ngoài che mép trên hoặc dưới của ô', () => {
+  mount();
+  const inner = field.parentElement!;
+  inner.style.overflowY = 'auto';
+  inner.getBoundingClientRect = () => new DOMRect(0, 400, 250, 200);
+  host.style.overflowY = 'scroll';
+  host.getBoundingClientRect = () => new DOMRect(0, 0, 250, 550);
+  native(true, 400);
+  vi.advanceTimersToNextFrame();
+  expect(scroll).toHaveBeenCalledTimes(1);
+  host.getBoundingClientRect = () => new DOMRect(0, 510, 250, 90);
+  window.dispatchEvent(new Event('resize'));
+  vi.advanceTimersToNextFrame();
+  expect(scroll).toHaveBeenCalledTimes(2);
+  host.getBoundingClientRect = () => new DOMRect(0, 500, 250, 56);
+  window.dispatchEvent(new Event('resize'));
+  vi.advanceTimersToNextFrame();
+  expect(scroll).toHaveBeenCalledTimes(2);
+});
+
+async function mountTouchReader(children: ReactNode) {
+  const fs = await import(/* @vite-ignore */ 'node:' + 'fs');
+  const tokens: string = fs.readFileSync('src/styles/tokens.css', 'utf8');
+  vi.spyOn(navigator, 'userAgent', 'get').mockReturnValue('Android');
+  function Reader() {
+    useImeSafeFocus();
+    return (
+      <div className="pdf-reader" data-immersive="true">
+        <style>{tokens.slice(tokens.indexOf(':root[data-ime-open]'))}</style>
+        {children}
+      </div>
+    );
+  }
+  act(() => root.render(<Reader />));
+}
+
+it('giữ ô nhảy trang khi chính ô này mở IME trong Reader cảm ứng', async () => {
+  await mountTouchReader(
+    <div className="pdf-scrubber-bar"><form className="pdf-scrubber-jump"><input /></form></div>,
+  );
+  const jump = host.querySelector('input')!;
+  jump.focus();
+  native(true, 550);
+  expect(html.hasAttribute('data-ime-open')).toBe(true);
+  expect(getComputedStyle(host.querySelector('.pdf-scrubber-bar')!).display).not.toBe('none');
+  expect(document.activeElement).toBe(jump);
+});
+
+it('chỉ ghim cả hàng thao tác highlight ngoài vùng cuộn khi mở IME', async () => {
+  await mountTouchReader(
+    <PdfAnnotationSidebar
+      highlightDraft={{
+        mode: 'create', pageIndex: 0, rects: [], quotedText: 'QA', colorKey: 'amber',
+        noteText: '', termTags: [], suggestedTags: [],
+      }}
+      customTagInput="" isSavingHighlight={false} canCreateCloze
+      composingRef={{ current: false }} isComposing={false} onSetComposingState={vi.fn()}
+      onCloseDraft={vi.fn()} onSelectColor={vi.fn()} onNoteChange={vi.fn()}
+      onToggleTag={vi.fn()} onCustomTagInputChange={vi.fn()} onAddCustomTag={vi.fn()}
+      onDeleteHighlight={vi.fn()} onCreateClozeFromDraft={vi.fn()} onSaveHighlight={vi.fn()}
+    />,
+  );
+  const actions = host.querySelector('.pdf-annotation > .ime-actions')!;
+  const fields = host.querySelector('.pdf-annotation > .annotation-fields')!;
+  expect([...actions.querySelectorAll('button')].map(button => button.textContent))
+    .toEqual(['Lưu & Tạo Cloze', 'Hủy', 'Lưu highlight']);
+  expect(fields.querySelectorAll('textarea, input')).toHaveLength(2);
+  expect(getComputedStyle(actions).position).not.toBe('sticky');
+  native(true, 550);
+  expect(html.hasAttribute('data-ime-open')).toBe(true);
+  expect(getComputedStyle(fields).overflowY).toBe('auto');
+  expect(getComputedStyle(actions).position).toBe('sticky');
+  expect(getComputedStyle(actions).bottom).toBe('0px');
+  expect(getComputedStyle(actions).flexShrink).toBe('0');
+  native(false, 0);
+  expect(getComputedStyle(actions).position).not.toBe('sticky');
+  expect(getComputedStyle(fields).overflowY).not.toBe('auto');
+});
+
+it('tính cả nút ghim trong form khi mép IME còn xa', () => {
+  mount();
+  host.className = 'ime-form';
+  const actions = document.createElement('div');
+  actions.className = 'ime-actions';
+  actions.getBoundingClientRect = () => new DOMRect(0, 536, 250, 64);
+  host.append(actions);
+  native(true, 400);
+  vi.advanceTimersToNextFrame();
+  expect(scroll).toHaveBeenCalledOnce();
+});
+
+it('không cuộn khi resize giữa phiên ghép, cuộn sau compositionend và keyup 229 cùng frame', () => {
+  mount();
+  native(true, 600);
+  field.setSelectionRange(1, 4);
+  field.dispatchEvent(new CompositionEvent('compositionstart', { bubbles: true }));
+  field.dispatchEvent(new KeyboardEvent('keydown', { key: '3', bubbles: true }));
+  for (const height of [480, 460]) {
+    resizeOrPan(height, 0);
+    vi.advanceTimersToNextFrame();
+    expect(scroll).toHaveBeenCalledTimes(0);
+    expect(document.activeElement).toBe(field);
+    expect([field.selectionStart, field.selectionEnd]).toEqual([1, 4]);
+  }
+  field.dispatchEvent(new CompositionEvent('compositionend', { bubbles: true }));
+  field.dispatchEvent(new KeyboardEvent('keyup', { keyCode: 229, bubbles: true }));
+  expect(scroll).toHaveBeenCalledTimes(0);
+  vi.advanceTimersToNextFrame();
+  expect(scroll).toHaveBeenCalledTimes(1);
+});
+
+it('chuỗi toàn 229 không có phiên ghép vẫn cuộn được trước và sau khi đóng mở IME', () => {
+  mount();
+  native(true, 600);
+  for (let i = 0; i < 3; i++) {
+    field.dispatchEvent(new KeyboardEvent('keydown', { keyCode: 229, bubbles: true }));
+    field.dispatchEvent(new KeyboardEvent('keyup', { keyCode: 229, bubbles: true }));
+  }
+  expect(scroll).toHaveBeenCalledTimes(0);
+  vi.advanceTimersToNextFrame();
+  expect(scroll).toHaveBeenCalledTimes(1);
+  native(false, 0);
+  vi.advanceTimersToNextFrame();
+  expect(scroll).toHaveBeenCalledTimes(1);
+  native(true, 600);
+  vi.advanceTimersToNextFrame();
+  expect(scroll).toHaveBeenCalledTimes(2);
+  resizeOrPan(480, 0);
+  vi.advanceTimersToNextFrame();
+  expect(scroll).toHaveBeenCalledTimes(3);
+});
+
+it.each(['compositionend', 'focusout', 'đóng mở IME'])('kết thúc hoãn cuộn khi có %s', release => {
+  mount();
+  native(true, 600);
+  field.dispatchEvent(new CompositionEvent('compositionstart', { bubbles: true }));
+  field.dispatchEvent(new KeyboardEvent('keyup', { keyCode: 229, bubbles: true }));
+  vi.advanceTimersToNextFrame();
+  expect(scroll).toHaveBeenCalledTimes(0);
+  if (release === 'compositionend') {
+    field.dispatchEvent(new CompositionEvent('compositionend', { bubbles: true }));
+  } else if (release === 'focusout') {
+    field.blur();
+    field.focus();
+  } else {
+    native(false, 0);
+    native(true, 600);
+  }
+  vi.advanceTimersToNextFrame();
+  expect(scroll).toHaveBeenCalledTimes(1);
+});
+
+// Các tổ hợp IME của keyboard.json, đo riêng tác động của hook lên ô nhập.
+it.each([
+  { key: '1', isComposing: true },
+  { key: '2', keyCode: 229 },
+  { key: 'h', isComposing: true },
+  { key: 'c', keyCode: 229 },
+  { key: 'k', ctrlKey: true, isComposing: true },
+  { key: '1', altKey: true, keyCode: 229 },
+])('chỉ lên lịch cuộn ở frame sau khi nhận %o ngoài phiên ghép', flags => {
+  mount();
+  native(true, 600);
+  vi.advanceTimersToNextFrame();
+  scroll.mockClear();
+  const key = new KeyboardEvent('keydown', { ...flags, bubbles: true, cancelable: true });
+  field.dispatchEvent(key);
+  expect(key.defaultPrevented).toBe(false);
+  expect(scroll).toHaveBeenCalledTimes(0);
+  expect(document.activeElement).toBe(field);
+  vi.advanceTimersToNextFrame();
+  expect(scroll).toHaveBeenCalledTimes(1);
+  field.dispatchEvent(new KeyboardEvent('keyup', { ...flags, bubbles: true }));
+  expect(scroll).toHaveBeenCalledTimes(1);
+  vi.advanceTimersToNextFrame();
+  expect(scroll).toHaveBeenCalledTimes(2);
+});
+
+it('phím 1 bình thường không trì hoãn cuộn và không bị hook chặn', () => {
+  mount();
+  const key = new KeyboardEvent('keydown', { key: '1', bubbles: true, cancelable: true });
+  field.dispatchEvent(key);
+  native(true, 600);
+  vi.advanceTimersToNextFrame();
+  expect(key.defaultPrevented).toBe(false);
+  expect(scroll).toHaveBeenCalledOnce();
+});
+
+it('desktop vẫn cập nhật chiều cao dialog, không bật bù IME hoặc cuộn ô nhập', () => {
+  mount('Windows NT 10.0');
+  viewport.height = 400;
+  viewport.dispatchEvent(new Event('resize'));
+  native(true, 800);
+  vi.advanceTimersToNextFrame();
+  expect(css('--visible-height')).toBe('400px');
+  expect(css('--ime-inset')).toBe('');
+  expect(html.hasAttribute('data-ime-open')).toBe(false);
+  expect(scroll).not.toHaveBeenCalled();
+});

@@ -331,7 +331,7 @@ function Article({
           osceViewMode={osce ? osceViewMode : 'flow'}
           stationKey={`${id}:${rev}`}
         />
-        <details className="rs-note-details" open={noteExpanded}>
+        <details className="rs-note-details ime-form" open={noteExpanded}>
           <summary
             onClick={(e) => {
               e.preventDefault();
@@ -376,6 +376,7 @@ function Article({
               <small>Ghi chú chưa lưu. Bản nháp chỉ giữ khi còn ở OSCE &amp; Sổ tay.</small>
             )}
             <button
+              className="ime-actions"
               disabled={busy || readFailed}
               onClick={() => void saveNote(d, note)}
             >

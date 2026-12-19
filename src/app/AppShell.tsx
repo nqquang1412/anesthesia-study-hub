@@ -1,4 +1,5 @@
 import { useModal } from './useModal';
+import { useImeSafeFocus } from './useImeSafeFocus';
 import { BackLayersInert } from './backStack';
 import { readingFontChoice } from './readingFont';
 import { desktopHost, useViewportWidth } from './layout';
@@ -184,22 +185,7 @@ export function AppShell({
   const navBtnRefs = useRef<Partial<Record<AppSection, HTMLButtonElement | null>>>({});
   const [navIndicator, setNavIndicator] = useState<{ top: number; height: number } | null>(null);
 
-  useEffect(() => {
-    const viewport = window.visualViewport;
-    const syncViewport = () => {
-      document.documentElement.style.setProperty('--visible-height', `min(${viewport?.height ?? window.innerHeight}px, var(--ime-limit, 100dvh))`);
-      document.documentElement.style.setProperty('--visible-top', `${viewport?.offsetTop ?? 0}px`);
-    };
-    syncViewport();
-    viewport?.addEventListener('resize', syncViewport);
-    viewport?.addEventListener('scroll', syncViewport);
-    window.addEventListener('resize', syncViewport);
-    return () => {
-      viewport?.removeEventListener('resize', syncViewport);
-      viewport?.removeEventListener('scroll', syncViewport);
-      window.removeEventListener('resize', syncViewport);
-    };
-  }, []);
+  useImeSafeFocus();
 
   useLayoutEffect(() => {
     const syncIndicator = () => {
