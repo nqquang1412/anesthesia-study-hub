@@ -1,6 +1,6 @@
-import { useConfirm, requestLeave } from '../../app/ConfirmDialog';
+import { useConfirm, requestLeave, useSectionDraft, useSectionLeave } from '../../app/ConfirmDialog';
 import { useModal } from '../../app/useModal';
-import { isSingleKeyShortcut } from '../../lib/keyboard';
+import { useBackLayer } from '../../app/backStack';
 import { useEffect, useRef, useState } from 'react';
 import { ArrowLeft, BookOpen, ChevronRight, GitBranch, Plus, Search, ShieldCheck } from 'lucide-react';
 import {
@@ -26,6 +26,7 @@ type Props = {
   initial?: ResourceInitialTarget;
   openBook: (id: string, page: number) => void;
   exit: () => void;
+  onPracticeChange?: (active: boolean) => void;
   returnContextLabel?: string | null;
   onReturnToContext?: () => void;
 };
@@ -446,11 +447,13 @@ export function Resources({
   initial,
   openBook,
   exit,
+  onPracticeChange,
   returnContextLabel,
   onReturnToContext,
 }: Props) {
   const initialId = typeof initial === 'string' ? initial : initial?.id;
   const initialSeq = typeof initial === 'string' ? undefined : initial?.seq;
+  const consumedInitial = useRef<{ id: string; seq?: number } | null>(null);
   const confirm = useConfirm();
   const [osce, tab] = useState(true),
     [osceViewMode, setOsceViewMode] = useState<OsceViewMode>(() => {
@@ -484,7 +487,7 @@ export function Resources({
   const [listError, reportListError] = useState('');
   const [noteStates, setNoteStates] = useState(() => new Map<string, NoteState>());
   const live = useRef(true);
-  const opening = useRef<{ itemId: string; updates: Map<string, Detail> } | null>(null);
+  const opening = useRef<{ itemId: string; seq: number; updates: Map<string, Detail> } | null>(null);
   const autoSelectPendingRef = useRef(!initialId);
   const suppressFocusRef = useRef(false);
   const detailRef = useRef(detail);
@@ -502,6 +505,12 @@ export function Resources({
     menu = useRef<HTMLElement>(null),
     scroll = useRef(0);
   const focused = !!detail || !!draft || !!practice;
+  const leaveSection = useSectionLeave();
+  useSectionDraft(() => {
+    if (Array.from(noteStates.values()).includes('pending')) return 'busy';
+    // Editor tự lưu nháp qua resource-leave trước khi đổi mục.
+    return noteDrafts.current.size ? 'dirty' : 'clean';
+  });
   const previousFocus = useRef<HTMLElement | null>(null);
   useEffect(() => {
     if (!focused) {
@@ -514,7 +523,7 @@ export function Resources({
     }
     if (practice || document.activeElement === searchField.current) return;
     const heading = document.querySelector<HTMLElement>('.rs-root .rs-panel:not(.rs-menu) h2');
-    if (heading) {
+    if (heading && !heading.closest('[inert]')) {
       heading.tabIndex = -1;
       heading.focus({ preventScroll: true });
     }
@@ -551,7 +560,7 @@ export function Resources({
     if (!options?.silentFocus && menu.current?.contains(document.activeElement))
       previousFocus.current = document.activeElement as HTMLElement;
     const n = ++seq.current;
-    const pending = { itemId, updates: new Map<string, Detail>() };
+    const pending = { itemId, seq: n, updates: new Map<string, Detail>() };
     opening.current = pending;
     tell('');
     let opened = false;
@@ -683,11 +692,20 @@ export function Resources({
   }
   useEffect(() => {
     live.current = true;
-    if (initialId) void open(initialId);
     return () => {
       live.current = false;
-      seq.current++;
+      if (opening.current?.seq !== seq.current) seq.current++;
     };
+  }, []);
+  useEffect(() => {
+    // Mỗi lệnh mở trạm chỉ đọc một lần, kể cả khi StrictMode chạy lại effect.
+    if (!initialId) {
+      if (consumedInitial.current) seq.current++;
+      consumedInitial.current = null;
+    } else if (consumedInitial.current?.id !== initialId || consumedInitial.current.seq !== initialSeq) {
+      consumedInitial.current = { id: initialId, seq: initialSeq };
+      void open(initialId);
+    }
   }, [initialId, initialSeq]);
   useEffect(() => {
     const n = ++listSeq.current;
@@ -742,39 +760,53 @@ export function Resources({
   }, [osce, query, filter, offset, epoch]);
   useEffect(() => {
     if (!focused && menu.current) menu.current.scrollTop = scroll.current;
-    const back = (e: Event) => {
-      if (practice || document.querySelector('dialog[open]')) return;
-      const layer = document.querySelector<HTMLDetailsElement>('.rs-root details[open]:not(.rs-note-details)');
-      if (layer) {
-        layer.open = false;
-        layer.querySelector('summary')?.focus();
-        e.preventDefault();
-        return;
-      }
-      e.preventDefault();
-      if (draft) requestLeave(close);
-      else if (focused) close();
-      else exit();
-    };
-    const key = (e: KeyboardEvent) => {
-      if (
-        !isSingleKeyShortcut(e, 'Escape', document.activeElement, false) ||
-        e.repeat ||
-        e.defaultPrevented ||
-        document.querySelector('dialog[open]') ||
-        (e.target as HTMLElement)?.closest?.('input,textarea,select,[contenteditable]')
-      )
-        return;
-      e.preventDefault();
-      window.dispatchEvent(new Event('resource-back', { cancelable: true }));
-    };
-    window.addEventListener('resource-back', back);
-    window.addEventListener('keydown', key);
-    return () => {
-      window.removeEventListener('resource-back', back);
-      window.removeEventListener('keydown', key);
-    };
-  }, [draft, practice, focused, exit]);
+  }, [focused]);
+  const practicing = !!practice;
+  useEffect(() => {
+    onPracticeChange?.(practicing);
+    return () => onPracticeChange?.(false);
+  }, [practicing, onPracticeChange]);
+
+  useBackLayer(!practice, () => {
+    const layer = document.querySelector<HTMLDetailsElement>('.rs-root details[open]:not(.rs-note-details)');
+    if (layer) {
+      layer.open = false;
+      layer.querySelector('summary')?.focus();
+    } else if (draft) {
+      requestLeave(() => {
+        if (detail) edit(undefined);
+        else close();
+      });
+    } else if (detail) {
+      const key = noteKey(detail);
+      if (noteStates.get(key) === 'pending') return 'handled';
+      if (noteDrafts.current.has(key)) {
+        void confirm({
+          title: 'Bỏ ghi chú chưa lưu?',
+          message: 'Ghi chú bạn vừa sửa sẽ mất khi trở về danh mục.',
+          accept: 'Bỏ ghi chú',
+          cancel: 'Ở lại',
+        }).then(ok => {
+          if (ok && detailRef.current === detail) {
+            noteDrafts.current.delete(key);
+            close();
+          }
+        });
+      } else close();
+    } else if (noteDrafts.current.size) {
+      void confirm({
+        title: 'Bỏ ghi chú chưa lưu?',
+        message: 'Các ghi chú vừa sửa sẽ mất khi rời OSCE & Sổ tay.',
+        accept: 'Bỏ ghi chú',
+        cancel: 'Ở lại',
+      }).then(ok => {
+        if (!ok) return;
+        noteDrafts.current.clear();
+        exit();
+      });
+    } else exit();
+    return 'handled';
+  });
   function changeResults(nextQuery: string, nextFilter: string, nextOffset = 0) {
     if (query === nextQuery && filter === nextFilter && offset === nextOffset) return;
     // Loại phản hồi cũ ngay, không đợi hết thời gian debounce.
@@ -825,7 +857,7 @@ export function Resources({
             data-testid="resources-return-btn"
             className="min-h-[48px]"
             style={{ minHeight: 48 }}
-            onClick={() => requestLeave(() => onReturnToContext())}
+            onClick={() => leaveSection(onReturnToContext)}
           >
             <ArrowLeft size={16} aria-hidden="true" />
             <span>{normalizedReturnLabel}</span>
@@ -847,7 +879,8 @@ export function Resources({
           close={close}
         />
       ) : practice ? (
-        <Practice initial={practice} close={close} open={(id) => void open(id)} />
+        <Practice initial={practice} close={close} open={(id) => void open(id)}
+          onBack={() => void open(practice.itemId)} />
       ) : (
         <>
           <div className="rs-tabs-bar">

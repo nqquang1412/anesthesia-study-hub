@@ -1,4 +1,6 @@
 import { StrictMode, act } from 'react';
+import { App } from '../../App';
+import { makeAppSmokeSnapshot } from '../../app/appSmokeFixture';
 import { BedsideVitalsBar } from './BedsideVitalsBar';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -7,8 +9,17 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 vi.mock('../../lib/tauriApi', () => ({
   ashApi: {
+    dashboardGetSnapshot: vi.fn(),
+    syncGetStatus: vi.fn(async () => ({ syncStatus: 'disabled' })),
+    spikeGetPdfMetrics: vi.fn(async () => ({ open_doc_count: 0, tile_cache_bytes: 0, tile_cache_entries: 0 })),
+    knowledgeGetStats: vi.fn(async () => ({ uniqueTermCount: 0, evidenceCount: 0, buildMs: 0 })),
+    qbankGetStats: vi.fn(async () => ({ questionCount: 4 })),
+    gmhsBuiltinQBankInfo: vi.fn(async () => ({ status: 'unavailable', questionCount: 0, sha256: null })),
+    qbankPickAndImportGmhsZipAndroid: vi.fn(),
     spikeGetRuntimeInfo: vi.fn(),
     libraryListBooks: vi.fn(),
+    libraryPickAndImportPdfsAndroid: vi.fn(),
+    libraryDeleteBook: vi.fn(),
     libraryGetBook: vi.fn(),
     libraryGetToc: vi.fn(),
     libraryOpenBook: vi.fn(),
@@ -75,6 +86,13 @@ import { LibraryView } from '../library/LibraryView';
 import { WorkbenchView } from './WorkbenchView';
 
 const mockedApi = vi.mocked(ashApi);
+
+function deferred<T>() {
+  let resolve!: (value: T) => void;
+  let reject!: (reason: Error) => void;
+  const promise = new Promise<T>((ok, fail) => { resolve = ok; reject = fail; });
+  return { promise, resolve, reject };
+}
 
 const BOOK_MILLER: LibraryBook = {
   id: '11111111-1111-4111-8111-111111111111',
@@ -520,6 +538,419 @@ afterEach(async () => {
   vi.useRealTimers();
 });
 
+describe('Điều hướng Android qua AppShell và Workbench', () => {
+  const find = (selector: string) => container!.querySelector<HTMLElement>(selector);
+  const click = (selector: string) => act(async () => {
+    const target = document.querySelector<HTMLElement>(selector)!;
+    expect(target, selector).toBeTruthy();
+    expect(target.closest('[inert]')).toBeNull();
+    target.click();
+  });
+  const back = () => act(async () => { expect(window.__ashHandleBack!()).toBe(true); });
+  const settings = '.mobile-topbar [aria-label="Cài đặt"]';
+  const resume = '[data-testid="dashboard-view"] button[aria-label^="Tiếp tục:"]';
+  const shelf = '[data-testid="library-bookshelf"]';
+  const androidRuntime = {
+    platform: 'android', dataRoot: '', booksDir: '', maxCacheBytes: 0, maxOpenDocs: 2,
+  };
+  const editTitle = async () => {
+    await click('[data-testid^="bookshelf-more-"]');
+    await click('[role="menu"] [aria-label^="Sửa thông tin"]');
+    const input = find('[aria-label="Tên sách"]') as HTMLInputElement;
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(input, 'Tên đang sửa');
+      input.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    return input;
+  };
+  const chrome = (hidden: boolean) => {
+    for (const selector of ['.mobile-topbar', '.floating-pill']) {
+      const element = find(selector)!;
+      expect(element.classList.contains('is-hidden')).toBe(hidden);
+      expect(element.hasAttribute('inert')).toBe(hidden);
+      expect(element.getAttribute('aria-hidden')).toBe(hidden ? 'true' : null);
+    }
+  };
+
+  beforeEach(async () => {
+    vi.spyOn(navigator, 'userAgent', 'get').mockReturnValue('Android 15');
+    setViewportDesktop(false);
+    const state = makeTutorState(true);
+    const snapshot = makeAppSmokeSnapshot();
+    snapshot.resumableSessions[0].id = state.session.id;
+    mockedApi.dashboardGetSnapshot.mockResolvedValue(snapshot);
+    mockedApi.studyGetSessionState.mockResolvedValue(state);
+    mockedApi.studyCreateSession.mockResolvedValue(state);
+    await act(async () => root!.render(<App />));
+  });
+  afterEach(() => { vi.restoreAllMocks(); });
+
+  it.each(['tạo', 'mở lại'] as const)('khóa Cài đặt và Palette khi %s Thi thử với IPC chậm', async action => {
+    const state = makeTutorState(false);
+    Object.assign(state.session, { id: 'exam-slow', mode: 'exam', remainingMs: 60000 });
+    let resolve!: (value: StudySessionStateDto) => void;
+    const pending = new Promise<StudySessionStateDto>(done => { resolve = done; });
+    const creating = action === 'tạo';
+    if (creating) mockedApi.studyCreateSession.mockReturnValueOnce(pending);
+    else {
+      mockedApi.studyListSessions.mockResolvedValue([state.session]);
+      mockedApi.studyGetSessionState.mockReturnValueOnce(pending);
+    }
+    await click('.floating-pill button:nth-child(2)');
+    if (creating) await click('input[name="study-mode"][value="exam"]');
+    const start = [...container!.querySelectorAll('button')].find(b =>
+      b.textContent?.trim() === (creating ? 'Bắt đầu thi thử' : 'Mở phiên'));
+    await act(async () => start!.click());
+    expect(creating ? mockedApi.studyCreateSession : mockedApi.studyGetSessionState).toHaveBeenCalledTimes(1);
+    const tryPalette = async () => {
+      await act(async () => {
+        window.dispatchEvent(new KeyboardEvent('keydown', { key: 'k', ctrlKey: true, bubbles: true }));
+      });
+      expect(find('[data-palette][open]')).toBeNull();
+    };
+    await click(settings);
+    expect(find('#settings-tab-general')).toBeNull();
+    await click('.mobile-topbar [aria-label="Tìm nhanh"]');
+    expect(find('[data-palette][open]')).toBeNull();
+    await tryPalette();
+    await act(async () => resolve(state));
+    expect(container!.textContent).not.toContain('Đang khởi tạo');
+    expect(find('.option-btn')).toBeTruthy();
+    chrome(true);
+    await tryPalette();
+    await back();
+    const workbench = find('.workbench-subbar')!.parentElement!;
+    expect(workbench.textContent).toContain('Bài chưa nộp');
+    expect(workbench.textContent).not.toMatch(/FSRS|Đáp án đúng|Lịch ôn/);
+    expect(mockedApi.studyFinishOrAbandonSession).not.toHaveBeenCalled();
+  });
+
+  it('mở lại điều hướng sau khi IPC tiếp tục Gia sư thất bại', async () => {
+    const state = makeTutorState(true);
+    mockedApi.studyListSessions.mockResolvedValue([{ ...state.session, status: 'paused' }]);
+    let reject!: (error: Error) => void;
+    mockedApi.studyResumeTutorSession.mockReturnValueOnce(new Promise((_, fail) => { reject = fail; }));
+    await click('.floating-pill button:nth-child(2)');
+    await act(async () => [...container!.querySelectorAll('button')].find(b => b.textContent === 'Tiếp tục')!.click());
+    expect(mockedApi.studyResumeTutorSession).toHaveBeenCalledWith(state.session.id);
+    await click(settings);
+    expect(find('#settings-tab-general')).toBeNull();
+    await act(async () => reject(new Error('Không thể tiếp tục')));
+    expect(container!.textContent).toContain('Không thể tiếp tục');
+    await click(settings);
+    expect(find('#settings-tab-general')).toBeTruthy();
+    await back();
+    await back();
+    expect(find('[data-testid="dashboard-view"]')).toBeTruthy();
+  });
+
+  it.each([
+    ['tiếp tục', resume],
+    ['ôn đến hạn', '[data-testid="dash-cta-mcq-due"]'],
+  ])('V11e · Gia sư (%s) ẩn topbar, Back từ Cài đặt trả về thiết lập rồi về Tổng quan', async (_, start) => {
+    expect(window.__ashHandleBack!()).toBe(false);
+    await click('.pill-tab[aria-haspopup]');
+    expect(find('.mobile-destinations[open]')).toBeTruthy();
+    await back();
+    expect(find('.mobile-destinations[open]')).toBeNull();
+    expect(window.__ashHandleBack!()).toBe(false);
+    await click(start);
+    expect(find('.option-btn')).toBeTruthy();
+    chrome(true);
+    await back();
+    expect(document.querySelector('.ash-confirm')?.textContent).toContain('Rời phiên Gia sư?');
+    await click('.ash-confirm .primary-btn');
+    chrome(false);
+    const setup = find('[data-testid="study-setup-panel"]')!;
+    expect(setup).toBeTruthy();
+    await click(settings);
+    expect(find('#settings-tab-general')).toBeTruthy();
+    expect(setup.isConnected).toBe(true);
+    await back();
+    expect(find('#settings-tab-general')).toBeNull();
+    expect(find('[data-testid="study-setup-panel"]')).toBe(setup);
+    expect(mockedApi.studyGetSessionState).toHaveBeenCalledTimes(start === resume ? 1 : 0);
+    expect(mockedApi.studyCreateSession).toHaveBeenCalledTimes(start === resume ? 0 : 1);
+    expect(mockedApi.studyFinishOrAbandonSession).not.toHaveBeenCalled();
+    chrome(false);
+    await back();
+    expect(find('[data-testid="dashboard-view"]')).toBeTruthy();
+    expect(window.__ashHandleBack!()).toBe(false);
+  });
+
+  it('trích dẫn → Reader → Tủ sách → Cài đặt → Back không phát lại lệnh mở sách', async () => {
+    await click(resume);
+    await click('[data-testid="workbench-citation-btn"]');
+    await click('[aria-label="Mở sách trong Thư viện"]');
+    expect(find('[data-testid="library-back-to-shelf-btn"]')).toBeTruthy();
+    expect(mockedApi.libraryOpenBook).toHaveBeenCalledWith(BOOK_MILLER.id);
+    chrome(true);
+    await back();
+    chrome(false);
+    const before = find(shelf)!;
+    expect(before).toBeTruthy();
+    const opens = mockedApi.libraryOpenBook.mock.calls.length;
+    await click(settings);
+    expect(find('#settings-tab-general')).toBeTruthy();
+    await back();
+    expect(find('#settings-tab-general')).toBeNull();
+    expect(find(shelf)).toBe(before);
+    expect(find('[data-testid="library-return-to-question-btn"]')?.textContent).toBe('Về câu #1');
+    expect(find('[data-testid="library-back-to-shelf-btn"]')).toBeNull();
+    expect(mockedApi.libraryOpenBook).toHaveBeenCalledTimes(opens);
+    chrome(false);
+  });
+
+  it.each(['kho trống', 'đã chọn bộ lọc'])('nhập QBank chậm từ Cài đặt, cập nhật Bàn học khi %s', async scenario => {
+    const empty = scenario === 'kho trống';
+    const pending = deferred<void>();
+    mockedApi.spikeGetRuntimeInfo.mockResolvedValue(androidRuntime);
+    if (empty) mockedApi.qbankGetFilterCatalog.mockResolvedValueOnce({ ...FILTER_CATALOG, totalQuestions: 0, modules: [] });
+    mockedApi.qbankPickAndImportGmhsZipAndroid.mockImplementationOnce(async () => {
+      await pending.promise;
+      mockedApi.qbankGetFilterCatalog.mockResolvedValue({ ...FILTER_CATALOG, totalQuestions: 17 });
+      return {
+        runId: 'qa', releaseId: 1, catalogId: 'GMHS', catalogVersion: 1, replay: false,
+        newCount: 17, changedCount: 0, unchangedCount: 0, svgAssetCount: 0, srsCardsReset: 0,
+      };
+    });
+    await click('.floating-pill button:nth-child(2)');
+    const setup = find('[data-testid="study-setup-panel"]');
+    if (empty) expect(container!.textContent).toContain('Thêm bộ câu hỏi đầu tiên');
+    else await click('[data-pool="unanswered"]');
+    await click(settings);
+    await click('#settings-tab-content');
+    await click('#settings-gmhs-saf');
+    expect(mockedApi.qbankPickAndImportGmhsZipAndroid).toHaveBeenCalledTimes(1);
+    if (!empty) await back();
+    expect(mockedApi.qbankGetFilterCatalog).toHaveBeenCalledTimes(1);
+    await act(async () => pending.resolve());
+    if (empty) {
+      expect(find('#settings-import-status')?.textContent).toContain('Đã nhập GMHS');
+      expect(mockedApi.qbankGetFilterCatalog).toHaveBeenCalledTimes(1);
+      await back();
+    } else {
+      expect(find('[data-testid="study-setup-panel"]')).toBe(setup);
+      expect(find('[data-pool="unanswered"]')?.getAttribute('aria-pressed')).toBe('true');
+    }
+    expect(mockedApi.qbankGetFilterCatalog).toHaveBeenCalledTimes(2);
+    expect(find('[data-pool="all"] .font-mono')?.textContent).toBe('17');
+  });
+
+  it('hủy nhập QBank không tải lại catalog khi đóng Cài đặt', async () => {
+    const pending = deferred<Awaited<ReturnType<typeof ashApi.qbankPickAndImportGmhsZipAndroid>>>();
+    mockedApi.spikeGetRuntimeInfo.mockResolvedValue(androidRuntime);
+    mockedApi.qbankPickAndImportGmhsZipAndroid.mockReturnValueOnce(pending.promise);
+    await click('.floating-pill button:nth-child(2)');
+    await click(settings);
+    await click('#settings-tab-content');
+    await click('#settings-gmhs-saf');
+    await act(async () => pending.reject(new Error('Người dùng đã hủy chọn tệp ZIP.')));
+    await back();
+    expect(mockedApi.qbankGetFilterCatalog).toHaveBeenCalledTimes(1);
+  });
+
+  const startSlowPdfImport = () => {
+    const pending = deferred<void>();
+    const added = { ...BOOK_MILLER, id: 'added', title: 'Sách mới' };
+    mockedApi.spikeGetRuntimeInfo.mockResolvedValue(androidRuntime);
+    mockedApi.libraryPickAndImportPdfsAndroid.mockImplementationOnce(async () => {
+      await pending.promise;
+      mockedApi.libraryListBooks.mockResolvedValue([BOOK_MILLER, added]);
+      return { imported: [{ book: added, deduplicated: false }], deduplicated: [], failed: [] };
+    });
+    return pending;
+  };
+
+  it('nhập PDF chậm không đóng xác nhận xóa trên kệ dù không có nháp', async () => {
+    const pending = startSlowPdfImport();
+    await click('.floating-pill button:nth-child(3)');
+    await click('[data-testid="bookshelf-add-slot"]');
+    await click('[data-testid^="bookshelf-more-"]');
+    await click('[aria-label^="Xóa sách"]');
+    await act(async () => pending.resolve());
+    expect(find('[role="menu"]')?.textContent).toContain('Xác nhận xóa');
+    expect(find('[data-library-book-card="added"]')).toBeTruthy();
+    expect(mockedApi.libraryOpenBook).not.toHaveBeenCalled();
+    await back();
+    expect(find('[role="menu"]')).toBeNull();
+    expect(find(shelf)).toBeTruthy();
+  });
+
+  it.each(['đang hỏi', 'đã ở lại và mở Cài đặt'])('nhập PDF chậm giữ nháp metadata khi %s', async scenario => {
+    const pending = startSlowPdfImport();
+    await click('.floating-pill button:nth-child(3)');
+    const asking = scenario === 'đang hỏi';
+    if (asking) await click('[data-testid="bookshelf-add-slot"]');
+    const input = await editTitle();
+    if (!asking) await click('[data-testid="bookshelf-add-slot"]');
+    await back();
+    const dialog = document.querySelector('.ash-confirm[open]');
+    expect(dialog).toBeTruthy();
+    if (!asking) {
+      await back();
+      await click(settings);
+    }
+    await act(async () => pending.resolve());
+    if (asking) expect(document.querySelector('.ash-confirm[open]')).toBe(dialog);
+    else expect(find('#settings-tab-general')).toBeTruthy();
+    await back();
+    expect(find('[aria-label="Tên sách"]')).toBe(input);
+    expect(input.value).toBe('Tên đang sửa');
+    expect(find('[data-library-book-card="added"]')).toBeTruthy();
+    expect(mockedApi.libraryOpenBook).not.toHaveBeenCalled();
+    await back();
+    expect(document.querySelector('.ash-confirm[open]')).toBeTruthy();
+    await back();
+  });
+
+  it.each([1, 2])('nhận kết quả nhập %i PDF khi Cài đặt đang mở, Back đóng đúng lớp', async count => {
+    const prior = { ...BOOK_MILLER, id: 'prior', title: 'Sách có sẵn' };
+    const added = [BOOK_MILLER, { ...BOOK_MILLER, id: 'other', title: 'Sách thứ hai' }].slice(0, count);
+    mockedApi.libraryListBooks.mockResolvedValue([prior]);
+    mockedApi.spikeGetRuntimeInfo.mockResolvedValue(androidRuntime);
+    let finish!: () => void;
+    const pending = new Promise<void>(resolve => { finish = resolve; });
+    mockedApi.libraryPickAndImportPdfsAndroid.mockImplementationOnce(async () => {
+      await pending;
+      mockedApi.libraryListBooks.mockResolvedValue([prior, ...added]);
+      return { imported: added.map(book => ({ book, deduplicated: false })), deduplicated: [], failed: [] };
+    });
+    await click('.floating-pill button:nth-child(3)');
+    await click('[data-testid="bookshelf-add-slot"]');
+    expect(find(shelf)?.textContent).toContain('Đang nhập...');
+    await click(settings);
+    const close = find('[aria-label="Đóng Cài đặt"]');
+    expect(close).toBeTruthy();
+    await act(async () => finish());
+    expect(mockedApi.libraryPickAndImportPdfsAndroid).toHaveBeenCalledTimes(1);
+    expect(document.activeElement).toBe(close);
+    expect(find(shelf)?.closest('[inert]')).toBeTruthy();
+    expect(find(shelf)?.textContent).toContain(count === 1 ? `Đã nhập ${BOOK_MILLER.title}` : 'Đã nhập 2 sách');
+    await back();
+    expect(find('#settings-tab-general')).toBeNull();
+    expect(document.activeElement).toBe(find(settings));
+    expect(mockedApi.libraryOpenBook).not.toHaveBeenCalled();
+    expect(find(shelf)?.textContent).not.toContain('Đang nhập...');
+    expect(find('[data-testid="bookshelf-add-slot"]')?.matches(':disabled')).toBe(false);
+    for (const book of added) expect(find(`[data-library-book-card="${book.id}"]`)).toBeTruthy();
+  });
+
+  it('xóa sách hoàn tất dưới Cài đặt, Back trả về đúng kệ và gỡ menu xóa', async () => {
+    const kept = { ...BOOK_MILLER, id: 'kept', title: 'Sách giữ lại' };
+    mockedApi.libraryListBooks.mockResolvedValue([BOOK_MILLER, kept]);
+    let finish!: () => void;
+    mockedApi.libraryDeleteBook.mockReturnValueOnce(new Promise(resolve => { finish = resolve; }));
+    await click('.floating-pill button:nth-child(3)');
+    const before = find(shelf);
+    await click(`[data-testid="bookshelf-more-${BOOK_MILLER.id}"]`);
+    await click('[aria-label^="Xóa sách"]');
+    await click('[role="menu"] div [role="menuitem"]');
+    expect(mockedApi.libraryDeleteBook).toHaveBeenCalledExactlyOnceWith(BOOK_MILLER.id);
+    expect(before?.textContent).toContain('Đang xóa...');
+    await click(settings);
+    await act(async () => finish());
+    expect(find('#settings-tab-general')).toBeTruthy();
+    expect(before?.textContent).toContain('Đã xóa sách khỏi tủ sách.');
+    await back();
+    expect(find(shelf)).toBe(before);
+    expect(find(`[data-library-book-card="${BOOK_MILLER.id}"]`)).toBeNull();
+    expect(find('[data-library-book-card="kept"]')).toBeTruthy();
+    expect(document.activeElement).toBe(find(settings));
+    await back();
+    expect(find('[data-testid="dashboard-view"]')).toBeTruthy();
+  });
+
+  it.each([true, false])('bảo vệ nháp khi xóa cuốn đang sửa, IPC thành công = %s', async success => {
+    const pending = deferred<void>();
+    mockedApi.libraryDeleteBook.mockReturnValueOnce(pending.promise);
+    await click('.floating-pill button:nth-child(3)');
+    const input = await editTitle();
+    const requestDelete = async () => {
+      await click('[data-testid^="bookshelf-more-"]');
+      await click('[aria-label^="Xóa sách"]');
+      await click('[role="menu"] div [role="menuitem"]');
+    };
+    await requestDelete();
+    expect(mockedApi.libraryDeleteBook).not.toHaveBeenCalled();
+    expect(document.querySelector('.ash-confirm[open]')).toBeTruthy();
+    await back();
+    expect(input.value).toBe('Tên đang sửa');
+    expect(mockedApi.libraryDeleteBook).not.toHaveBeenCalled();
+    expect(find('[role="menu"]')).toBeTruthy();
+    await back();
+    await requestDelete();
+    await click('.ash-confirm .primary-btn');
+    expect(mockedApi.libraryDeleteBook).toHaveBeenCalledExactlyOnceWith(BOOK_MILLER.id);
+    await back();
+    expect(find('[aria-label="Tên sách"]')).toBe(input);
+    await act(async () => success ? pending.resolve() : pending.reject(new Error('Không xóa được')));
+    if (success) {
+      expect(find('[aria-label="Tên sách"]')).toBeNull();
+      expect(find('[role="menu"]')).toBeNull();
+      expect(find(shelf)?.textContent).toContain('Đã xóa sách');
+      await back();
+      expect(find('[data-testid="dashboard-view"]')).toBeTruthy();
+    } else {
+      expect(find('[aria-label="Tên sách"]')).toBe(input);
+      expect(input.value).toBe('Tên đang sửa');
+      expect(find('[role="menu"]')).toBeTruthy();
+      await back();
+      await back();
+      expect(document.querySelector('.ash-confirm[open]')).toBeTruthy();
+      await back();
+    }
+  });
+
+  it('chọn sửa lại cùng sách giữ nháp, chỉ chuyển sang sửa sách khác khi đồng ý bỏ nháp', async () => {
+    const other = { ...BOOK_MILLER, id: 'other', title: 'Sách khác' };
+    mockedApi.libraryListBooks.mockResolvedValue([BOOK_MILLER, other]);
+    await click('.floating-pill button:nth-child(3)');
+    const input = await editTitle();
+    await back();
+    await back();
+    const edit = '[role="menu"] [aria-label^="Sửa thông tin"]';
+    await click(`[data-testid="bookshelf-more-${BOOK_MILLER.id}"]`);
+    await click(edit);
+    expect(document.querySelector('.ash-confirm')).toBeNull();
+    expect(input.value).toBe('Tên đang sửa');
+    await click('[data-testid="bookshelf-more-other"]');
+    await click(edit);
+    expect(document.querySelector('.ash-confirm[open]')).toBeTruthy();
+    await back();
+    expect(find('[aria-label="Tên sách"]')).toBe(input);
+    expect(input.value).toBe('Tên đang sửa');
+    await click(edit);
+    await click('.ash-confirm .primary-btn');
+    expect((find('[aria-label="Tên sách"]') as HTMLInputElement).value).toBe(other.title);
+  });
+
+  it('giữ nháp metadata dưới Cài đặt, hỏi trước khi mở sách hoặc đổi tab sau Back', async () => {
+    await click('.floating-pill button:nth-child(3)');
+    const title = '[aria-label="Tên sách"]';
+    const input = await editTitle();
+    await click(settings);
+    expect(find('#settings-tab-general')).toBeTruthy();
+    expect(document.querySelector('.ash-confirm')).toBeNull();
+    expect(find('.floating-pill')?.closest('[inert][aria-hidden="true"]')).toBeTruthy();
+    await back();
+    expect(find('#settings-tab-general')).toBeNull();
+    expect(find(title)).toBe(input);
+    expect(input.value).toBe('Tên đang sửa');
+    await click('[aria-label^="Mở sách "]');
+    expect(document.querySelector('.ash-confirm[open]')).toBeTruthy();
+    await back();
+    expect(mockedApi.libraryOpenBook).not.toHaveBeenCalled();
+    expect(find(title)).toBe(input);
+    expect(input.value).toBe('Tên đang sửa');
+    await click('.floating-pill button:first-child');
+    expect(document.querySelector('.ash-confirm[open]')).toBeTruthy();
+    await click('.ash-confirm .primary-btn');
+    expect(find('[data-testid="dashboard-view"]')).toBeTruthy();
+    expect(find(title)).toBeNull();
+  });
+});
+
 describe('Kiểm tra trước khi nộp', () => {
   const button = (label: string) => Array.from(document.querySelectorAll('button'))
     .find(b => b.textContent?.trim() === label)!;
@@ -534,6 +965,56 @@ describe('Kiểm tra trước khi nộp', () => {
     await act(async () => root!.render(<WorkbenchView initialSessionId={id} />));
     return state;
   };
+
+  const back = () => act(async () => {
+    expect(window.dispatchEvent(new Event('resource-back', { cancelable: true }))).toBe(false);
+  });
+
+  it('Back hủy hộp nộp trước, sau đó báo đang thi và giữ Strict Exam Isolation', async () => {
+    await exam('back-exam');
+    await press('Nộp bài thi');
+    await back();
+    expect(document.querySelector('.ash-confirm')).toBeNull();
+    expect(container!.textContent).not.toContain('Bài chưa nộp');
+    await back();
+    expect(container!.textContent).toContain('Bài chưa nộp');
+    expect(container!.textContent).not.toMatch(/FSRS|Đáp án đúng|Lịch ôn/);
+    expect(container!.querySelector('.option-btn')).toBeTruthy();
+    expect(mockedApi.studyFinishOrAbandonSession).not.toHaveBeenCalled();
+  });
+
+  it('Back hỏi trước khi rời Gia sư đang làm, ở lại giữ nguyên phiên', async () => {
+    const state = makeTutorState(true);
+    mockedApi.studyGetSessionState.mockResolvedValue(state);
+    await act(async () => root!.render(<WorkbenchView initialSessionId={state.session.id} />));
+    await back();
+    expect(document.querySelector('.ash-confirm')?.textContent).toContain('Rời phiên Gia sư?');
+    await back();
+    expect(container!.querySelector('.option-btn')).toBeTruthy();
+    await back();
+    await press('Về thiết lập');
+    expect(button('Duyệt nhanh QBank')).toBeTruthy();
+    expect(mockedApi.studyFinishOrAbandonSession).not.toHaveBeenCalled();
+  });
+
+  it('Gia sư đã trả lời rồi tạm dừng, Back và Thiết lập cùng hỏi trước khi rời', async () => {
+    const state = makeTutorState(true);
+    mockedApi.studyGetSessionState.mockResolvedValue(state);
+    mockedApi.studyPauseTutorSession.mockResolvedValue({ ...state.session, status: 'paused' });
+    await act(async () => root!.render(<WorkbenchView initialSessionId={state.session.id} />));
+    await press('Tạm dừng');
+    expect(button('Tiếp tục')).toBeTruthy();
+    await back();
+    expect(document.querySelector('.ash-confirm')?.textContent).toContain('Rời phiên Gia sư?');
+    await press('Ở lại');
+    expect(button('Tiếp tục')).toBeTruthy();
+    await press('Thiết lập');
+    expect(document.querySelector('.ash-confirm')?.textContent).toContain('Rời phiên Gia sư?');
+    await press('Về thiết lập');
+    expect(button('Duyệt nhanh QBank')).toBeTruthy();
+    expect(mockedApi.studyFinishOrAbandonSession).not.toHaveBeenCalled();
+    expect(mockedApi.studyResumeTutorSession).not.toHaveBeenCalled();
+  });
 
   it('0/20, Esc, Tab, 20/20 kèm cờ, bước đã chốt và chỉ nộp một lần', async () => {
     const state = await exam('wave-empty');
@@ -1020,12 +1501,6 @@ describe('Duyệt nhanh QBank: chuyển câu khi IPC chậm', () => {
       })),
       attendingTip: '', keyLearningPoint: 'Ghi nhớ ' + id, keyLearningTermSpans: [], media: [],
     };
-  }
-  function deferred<T>() {
-    let resolve!: (value: T) => void;
-    let reject!: (reason: Error) => void;
-    const promise = new Promise<T>((ok, fail) => { resolve = ok; reject = fail; });
-    return { promise, resolve, reject };
   }
   const render = (id?: number) => act(async () => {
     root!.render(<WorkbenchView selectedQuestionId={id} />);
@@ -2405,6 +2880,7 @@ describe('WorkbenchView', () => {
     await act(async () => {
       setupBtn.click();
     });
+    await act(async () => document.querySelector<HTMLButtonElement>('.ash-confirm .primary-btn')!.click());
 
     const examModeBtn = container!.querySelector<HTMLInputElement>('input[name="study-mode"][value="exam"]')!;
     await act(async () => {
@@ -3514,14 +3990,22 @@ describe('WorkbenchView', () => {
     const drawer = sheet.querySelector('.inline-cloze-drawer') as HTMLElement;
     expect(drawer).not.toBeNull();
 
-    // Open search inside reader too, then test Android Back (`cancel`) order:
-    // InlineClozeDrawer closes FIRST while sheet & search remain open!
+    // Back hệ thống luôn gỡ lớp vừa mở trước, kể cả trong sheet bằng chứng.
     const searchToggle = sheet.querySelector('[data-testid="pdf-search-toggle"]') as HTMLButtonElement;
     await act(async () => {
       searchToggle.click();
     });
     expect(sheet.querySelector('[data-testid="pdf-search-input"]')).not.toBeNull();
+    await act(async () => {
+      expect(window.dispatchEvent(new Event('resource-back', { cancelable: true }))).toBe(false);
+    });
+    expect(sheet.querySelector('[data-testid="pdf-search-input"]')).toBeNull();
+    expect(sheet.querySelector('.inline-cloze-drawer')).toBe(drawer);
+    expect(sheet.open).toBe(true);
 
+    // Kiểm riêng đường cancel gốc của dialog, vẫn ưu tiên khung Cloze.
+    await act(async () => searchToggle.click());
+    expect(sheet.querySelector('[data-testid="pdf-search-input"]')).not.toBeNull();
     await act(async () => {
       sheet.dispatchEvent(new Event('cancel', { cancelable: true }));
     });
@@ -4529,5 +5013,8 @@ describe('WorkbenchView', () => {
       jumpBtn.click();
     });
     expect(summary.querySelector<HTMLDetailsElement>('[data-testid="submitted-missed-drawer"]')!.open).toBe(true);
+    await act(async () => { window.dispatchEvent(new Event('resource-back', { cancelable: true })); });
+    expect(drawer.open).toBe(false);
+    expect(document.activeElement).toBe(drawer.querySelector('summary'));
   });
 });

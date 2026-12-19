@@ -794,20 +794,6 @@ export function PdfReaderToolbar({
             onChange={(e) => onBookmarkLabelChange(e.target.value)}
             onCompositionStart={() => onSetComposingState(true)}
             onCompositionEnd={() => onSetComposingState(false)}
-            onKeyDown={(e) => {
-              if (
-                composingRef.current ||
-                isComposing ||
-                e.nativeEvent.isComposing ||
-                e.keyCode === 229
-              ) {
-                return;
-              }
-              if (e.key === 'Escape') {
-                e.preventDefault();
-                onCloseBookmarkPopover();
-              }
-            }}
             placeholder="Nhãn dấu trang (từ 4 ký tự để lập chỉ mục thuật ngữ)..."
             aria-label="Nhãn dấu trang"
             className="min-h-12 min-w-0 flex-1 rounded-lg border px-3 text-xs outline-none md:min-h-9"

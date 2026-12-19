@@ -1,3 +1,5 @@
+import { useBackLayer } from '../../app/backStack';
+import { useDraftBack } from '../../app/ConfirmDialog';
 import { Undo2, X } from 'lucide-react';
 import {
   type ReactNode,
@@ -403,8 +405,20 @@ export function PdfReaderPane({
 
   const searchToggleRef = useRef<HTMLButtonElement>(null);
   const searchingBook = useRef<string | null>(null);
+  const dismissHighlight = useRef<() => void>(null);
   const draftOpenRef = useRef<boolean>(false);
   const searchOpen = search.searchOpen;
+  useBackLayer(searchOpen, () => {
+    search.closeSearchBar();
+    return 'handled';
+  });
+  useBackLayer(!!annotations.pendingTouchSelection && !annotations.highlightDraft, () => {
+    annotations.clearNativeSelection();
+    return 'handled';
+  });
+  const dismissBookmark = useDraftBack(annotations.bookmarkPopoverOpen,
+    annotations.bookmarkLabelInput !== (annotations.currentPageBookmark?.label ?? `Trang ${viewport.visiblePage + 1}`),
+    () => annotations.setBookmarkPopoverOpen(false), annotations.isSavingBookmark);
   useLayoutEffect(() => {
     // Chỉ khôi phục khi đóng thanh tìm hoặc khung nháp highlight của cùng sách và tiêu điểm vừa mất.
     const wasSearching = searchingBook.current === book.id;
@@ -449,8 +463,7 @@ export function PdfReaderPane({
       },
       dismissActiveLayer: () => {
         if (annotations.highlightDraft) {
-          annotations.closeHighlightDraft();
-          restoreDialogFocus();
+          dismissHighlight.current?.();
           return true;
         }
         if (pendingTouchRef.current || annotations.pendingTouchSelection) {
@@ -459,8 +472,7 @@ export function PdfReaderPane({
           return true;
         }
         if (annotations.bookmarkPopoverOpen) {
-          annotations.setBookmarkPopoverOpen(false);
-          restoreDialogFocus();
+          dismissBookmark();
           return true;
         }
         if (search.searchOpen) {
@@ -475,9 +487,8 @@ export function PdfReaderPane({
     annotations.highlightDraft,
     annotations.pendingTouchSelection,
     annotations.bookmarkPopoverOpen,
-    annotations.closeHighlightDraft,
     annotations.clearNativeSelection,
-    annotations.setBookmarkPopoverOpen,
+    dismissBookmark,
     search.searchOpen,
     search.closeSearchBar,
   ]);
@@ -495,15 +506,10 @@ export function PdfReaderPane({
     redoStackRef: history.redoStackRef,
     navBackStackRef: viewport.navBackStackRef,
     navForwardStackRef: viewport.navForwardStackRef,
-    pendingTouchRef,
     hasHighlightDraft: Boolean(annotations.highlightDraft),
     bookmarkPopoverOpen: annotations.bookmarkPopoverOpen,
-    searchOpen: search.searchOpen,
     clearNativeSelection: annotations.clearNativeSelection,
     setSearchOpen: search.setSearchOpen,
-    closeSearchBar: search.closeSearchBar,
-    closeHighlightDraft: annotations.closeHighlightDraft,
-    setBookmarkPopoverOpen: annotations.setBookmarkPopoverOpen,
     openBookmarkPopover: annotations.openBookmarkPopover,
     setPreferredColor: annotations.setPreferredColor,
     handleUndo: history.handleUndo,
@@ -645,7 +651,7 @@ export function PdfReaderPane({
         onBookmarkLabelChange={annotations.setBookmarkLabelInput}
         onSaveBookmark={(e) => void annotations.handleSaveBookmark(e)}
         onRemoveBookmark={() => void annotations.handleRemoveBookmark()}
-        onCloseBookmarkPopover={() => annotations.setBookmarkPopoverOpen(false)}
+        onCloseBookmarkPopover={dismissBookmark}
       />
 
       <PdfSearchBar
@@ -873,6 +879,7 @@ export function PdfReaderPane({
             isComposing={isComposing}
             onSetComposingState={setComposingState}
             onCloseDraft={annotations.closeHighlightDraft}
+            dismissRef={dismissHighlight}
             onSelectColor={(colorKey) => {
               annotations.setPreferredColor(colorKey);
               annotations.setHighlightDraft((prev) => (prev ? { ...prev, colorKey } : prev));

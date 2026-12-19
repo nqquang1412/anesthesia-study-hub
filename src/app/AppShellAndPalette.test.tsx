@@ -28,6 +28,10 @@ vi.mock('../lib/tauriApi', () => ({
     qbankImportGmhsZip: vi.fn(),
     qbankPickGmhsZipWindows: vi.fn(),
     srsGetQueueCounts: vi.fn(),
+    flashcardListDecks: vi.fn(),
+    flashcardListCards: vi.fn(),
+    flashcardGetDueQueue: vi.fn(),
+    flashcardUpdateDeck: vi.fn(),
     qbankPickAndImportGmhsZipAndroid: vi.fn(),
     backupCreateArchive: vi.fn(),
     dashboardGetSnapshot: vi.fn(),
@@ -52,98 +56,15 @@ vi.mock('../lib/tauriApi', () => ({
   },
 }));
 
-import { ashApi, type DashboardSnapshot, type SyncDeviceStatusDto } from '../lib/tauriApi';
+import { makeAppSmokeSnapshot } from './appSmokeFixture';
+import { create } from '../features/resources/model';
+import { ashApi, type SyncDeviceStatusDto } from '../lib/tauriApi';
 import { SettingsView } from '../features/settings/SettingsView';
+import { FlashcardsView } from '../features/flashcards/FlashcardsView';
 import { type WorkbenchLaunchPreset, type WorkbenchReturnContext } from '../features/workbench/WorkbenchView';
 import { App } from '../App';
 import { AppShell } from './AppShell';
 import { CommandPalette } from './CommandPalette';
-
-function makeAppSmokeSnapshot(): DashboardSnapshot {
-  return {
-    generatedEpochMs: 1_765_324_800_000,
-    tzOffsetMinutes: 420,
-    queue: {
-      qbankDueCount: 12,
-      flashcardDueCount: 5,
-      totalDueCount: 17,
-      qbankTotalCount: 42,
-      flashcardTotalCount: 18,
-      suspendedCount: 0,
-    },
-    resumableSessions: [
-      {
-        id: 'sess-smoke-1',
-        mode: 'tutor',
-        status: 'paused',
-        title: 'Tutor Đường thở',
-        answeredCount: 6,
-        totalItems: 20,
-        currentItemOrdinal: 7,
-        remainingMs: null,
-        updatedAtUtc: '2026-12-10T08:00:00Z',
-      },
-    ],
-    recentBook: null,
-    tutorAccuracy: {
-      correct: 15,
-      total: 20,
-      percent: 75,
-      recent30dCorrect: 15,
-      recent30dTotal: 20,
-      recent30dPercent: 75,
-      prev30dCorrect: 0,
-      prev30dTotal: 0,
-      prev30dPercent: null,
-      deltaPercent: null,
-    },
-    examScore: {
-      correct: 0,
-      total: 0,
-      percent: null,
-      recent30dCorrect: 0,
-      recent30dTotal: 0,
-      recent30dPercent: null,
-      prev30dCorrect: 0,
-      prev30dTotal: 0,
-      prev30dPercent: null,
-      deltaPercent: null,
-    },
-    fsrsRetention30d: {
-      passed: 18,
-      total: 20,
-      percent: 90,
-      prev30dPassed: 0,
-      prev30dTotal: 0,
-      prev30dPercent: null,
-      deltaPercent: null,
-    },
-    mastery: {
-      mastered: 10,
-      learning: 12,
-      needsReview: 5,
-      unseen: 15,
-      totalActive: 42,
-    },
-    modules: [],
-    trend30d: [],
-    heatmap26w: [],
-    currentStreakDays: 3,
-    longestStreakDays: 7,
-    forecast7d: [
-      {
-        dayOffset: 0,
-        dateYmd: '2026-12-10',
-        labelShort: 'Hôm nay',
-        qbankDue: 12,
-        flashcardDue: 5,
-        totalDue: 17,
-        isToday: true,
-      },
-    ],
-    forecastOverdueCount: 0,
-  };
-}
 
 vi.mock('../features/workbench/WorkbenchView', () => ({
   WorkbenchView: (props: {
@@ -227,7 +148,7 @@ vi.mock('../features/library/LibraryView', () => ({
 }));
 
 vi.mock('../features/flashcards/FlashcardsView', () => ({
-  FlashcardsView: (props: {
+  FlashcardsView: vi.fn((props: {
     initialCardId?: string | null;
     onJumpToQuestion?: (questionId: number) => void;
     onJumpToLibrary?: (bookId: string, pageIndex: number, highlightId?: string | null) => void;
@@ -240,7 +161,7 @@ vi.mock('../features/flashcards/FlashcardsView', () => ({
         mock-jump-library
       </button>
     </div>
-  ),
+  )),
 }));
 
 const mockedApi = vi.mocked(ashApi);
@@ -1490,6 +1411,240 @@ describe('SettingsView', () => {
 });
 
 describe('App integration smoke', () => {
+  describe('Bộ thẻ mở từ Palette qua Cài đặt', () => {
+    const deck = {
+      id: 'deck-a', name: 'Bộ A', description: null, colorToken: 'teal', sortOrder: 3,
+      isDefault: false, cardCount: 1, createdMs: 1, updatedMs: 1,
+    };
+    const back = () => act(async () => { expect(window.__ashHandleBack!()).toBe(true); });
+    const settings = '.mobile-topbar [aria-label="Cài đặt"]';
+    const selectDeck = '.flashcards-decks button:nth-child(2)';
+    const enter = (input: HTMLInputElement, value: string) => act(async () => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(input, value);
+      input.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    async function openCard() {
+      await clickButton('.mobile-topbar [aria-label="Tìm nhanh"]');
+      await enter(container!.querySelector<HTMLInputElement>('#cmdSearchInput')!, 'khi quan');
+      await act(async () => vi.advanceTimersByTimeAsync(150));
+      const option = Array.from(container!.querySelectorAll<HTMLButtonElement>('button[role="option"]'))
+        .find(button => button.textContent?.includes('Thẻ Propofol'))!;
+      await act(async () => option.click());
+      expect(container!.querySelector('[data-focused-card="true"]')?.textContent).toContain('Thẻ Propofol');
+    }
+    beforeEach(async () => {
+      const actual = await vi.importActual<typeof import('../features/flashcards/FlashcardsView')>(
+        '../features/flashcards/FlashcardsView',
+      );
+      vi.mocked(FlashcardsView).mockImplementation(actual.FlashcardsView);
+      vi.useFakeTimers();
+      vi.spyOn(navigator, 'userAgent', 'get').mockReturnValue('Android 15');
+      vi.stubGlobal('innerWidth', 390);
+      mockedApi.flashcardListDecks.mockResolvedValue([deck]);
+      mockedApi.flashcardListCards.mockResolvedValue([{
+        id: 'fc-99', deckId: deck.id, deckName: deck.name, cardType: 'basic',
+        front: 'Thẻ Propofol', back: 'Mặt sau', clozeTemplate: null, extraNote: null, imageRefs: [],
+        sourceKind: 'manual', sourceRef: null, sourceQuestionId: null, sourceHighlightId: null,
+        bookId: null, bookTitle: null, pageIndex: null, isSuspended: false, dueEpochMs: null,
+        createdMs: 1, updatedMs: 1,
+      }]);
+      mockedApi.flashcardGetDueQueue.mockResolvedValue([]);
+      await act(async () => root!.render(<App />));
+      await openCard();
+      await clickButton(selectDeck);
+    });
+    afterEach(() => { vi.mocked(FlashcardsView).mockReset(); });
+
+    it('giữ bộ đang sửa và lưu đúng ID sau Back từ Cài đặt', async () => {
+      mockedApi.flashcardUpdateDeck.mockResolvedValue({ ...deck, name: 'Bộ A mới' });
+      await clickButton('[aria-label="Sửa bộ thẻ đang chọn"]');
+      const name = () => container!.querySelector<HTMLInputElement>('[aria-label="Tên bộ thẻ"]');
+      await enter(name()!, 'Bộ A mới');
+      await clickButton(settings);
+      expect(container!.querySelector('#settings-tab-general')).toBeTruthy();
+      await back();
+      expect(name()?.value).toBe('Bộ A mới');
+      expect(container!.querySelector(selectDeck)?.getAttribute('aria-pressed')).toBe('true');
+      const save = Array.from(container!.querySelectorAll('button')).find(b => b.textContent === 'Lưu bộ thẻ')!;
+      await act(async () => save.click());
+      expect(mockedApi.flashcardUpdateDeck).toHaveBeenCalledExactlyOnceWith('deck-a', 'Bộ A mới', null, 'teal', 3);
+      expect(name()).toBeNull();
+    });
+
+    it('giữ xác nhận xóa qua Cài đặt, mở lại cùng thẻ từ Palette gỡ lớp Back đã ẩn', async () => {
+      const confirm = () => container!.querySelector('[aria-label="Xác nhận xóa bộ thẻ"]');
+      await clickButton('[aria-label="Xóa bộ thẻ đang chọn"]');
+      await clickButton(settings);
+      await back();
+      expect(confirm()).toBeTruthy();
+      await openCard();
+      expect(container!.querySelector(selectDeck)?.getAttribute('aria-pressed')).toBe('false');
+      expect(confirm()).toBeNull();
+      await back();
+      expect(container!.querySelector('[data-testid="dashboard-view"]')).toBeTruthy();
+    });
+  });
+
+  describe('Cài đặt từ topbar khi mở trạm OSCE từ Tổng quan', () => {
+    const back = () => act(async () => { expect(window.__ashHandleBack!()).toBe(true); });
+    const settings = '.mobile-topbar [aria-label="Cài đặt"]';
+    const openStation = () => clickButton('[data-testid="dash-cta-osce"]');
+    const note = () => container!.querySelector<HTMLTextAreaElement>('[aria-label="Ghi chú cá nhân"]');
+    const reads = () => vi.mocked(invoke).mock.calls.filter(([op]) => op === 'resource_get').length;
+    let waitForRead: Promise<void> | undefined;
+
+    beforeEach(async () => {
+      vi.useFakeTimers();
+      vi.spyOn(navigator, 'userAgent', 'get').mockReturnValue('Android 15');
+      vi.stubGlobal('innerWidth', 390);
+      const snapshot = makeAppSmokeSnapshot();
+      snapshot.osce = {
+        dueCount: 1, scheduledCount: 1, inProgressCount: 0,
+        nextTarget: { id: 'A', title: 'Trạm A', scope: 'QA', status: 'due' },
+      };
+      mockedApi.dashboardGetSnapshot.mockResolvedValue(snapshot);
+      waitForRead = undefined;
+      vi.mocked(invoke).mockImplementation(async op => {
+        if (op === 'resource_get') {
+          await waitForRead;
+          return {
+            itemId: 'A', due: null, history: [], notes: [],
+            heads: [{ revisionId: 'a1', deleted: false, updated: 1,
+              payload: { ...create('osce').payload, title: 'Trạm A' } }],
+          };
+        }
+        if (op === 'resource_list') return { items: [], total: 0, drafts: [], pending: 0, packErrors: [] };
+      });
+      await act(async () => root!.render(<App />));
+    });
+    afterEach(() => { vi.mocked(invoke).mockResolvedValue(undefined); });
+
+    it('Cài đặt giữ Tab trong dialog, chặn phím tắt nền và trả focus khi Esc hoặc đóng', async () => {
+      const trigger = container!.querySelector<HTMLButtonElement>(settings)!;
+      const key = (key: string, init: KeyboardEventInit = {}) => act(async () => {
+        document.activeElement!.dispatchEvent(new KeyboardEvent('keydown', {
+          key, bubbles: true, cancelable: true, ...init,
+        }));
+      });
+      trigger.focus();
+      await clickButton(settings);
+      const dialog = container!.querySelector<HTMLDialogElement>('dialog[open][aria-modal="true"]')!;
+      expect(dialog.closest('[inert]')).toBeNull();
+      expect(dialog.querySelector(`#${dialog.getAttribute('aria-labelledby')}`)?.textContent).toBe('Cài đặt');
+      const close = dialog.querySelector('[aria-label="Đóng Cài đặt"]')!;
+      expect(document.activeElement).toBe(close);
+      await key('Tab', { shiftKey: true });
+      expect(document.activeElement).not.toBe(close);
+      expect(dialog.contains(document.activeElement)).toBe(true);
+      await key('Tab');
+      expect(document.activeElement).toBe(close);
+      await key('k', { ctrlKey: true });
+      await key('3', { altKey: true });
+      await key('Escape', { isComposing: true });
+      await key('Escape', { keyCode: 229 });
+      expect(container!.querySelector('[data-palette][open]')).toBeNull();
+      expect(dialog.open).toBe(true);
+      await clickButton('#settings-tab-content');
+      dialog.querySelector<HTMLInputElement>('#settings-gmhs-zip-input')!.focus();
+      await key('Escape');
+      expect(dialog.open).toBe(true);
+      dialog.querySelector<HTMLElement>('#settings-tab-content')!.focus();
+      await key('Escape');
+      expect(dialog.isConnected).toBe(false);
+      expect(document.activeElement).toBe(trigger);
+      expect(trigger.closest('[inert], [aria-hidden="true"]')).toBeNull();
+      await clickButton(settings);
+      await clickButton('[aria-label="Đóng Cài đặt"]');
+      expect(document.activeElement).toBe(trigger);
+      expect(window.__ashHandleBack!()).toBe(false);
+    });
+
+    it('Tạo trạm → Xem thử → Cài đặt → Back → Back đóng Xem thử trước trình sửa', async () => {
+      await openStation();
+      await back();
+      await clickButton('.rs-create-btn');
+      const preview = container!.querySelector<HTMLButtonElement>('.rs-editor button[aria-pressed]')!;
+      expect(preview.textContent).toContain('Xem thử');
+      await act(async () => preview.click());
+      await clickButton(settings);
+      expect(container!.querySelector('#settings-tab-general')).toBeTruthy();
+      await back();
+      expect(container!.querySelector('#settings-tab-general')).toBeNull();
+      expect(preview.getAttribute('aria-pressed')).toBe('true');
+      await back();
+      expect(document.querySelector('.ash-confirm')).toBeNull();
+      expect(preview.getAttribute('aria-pressed')).toBe('false');
+      expect(container!.querySelector('.rs-editor fieldset')).toBeTruthy();
+    });
+
+    it('Back về danh mục rồi mở và đóng Cài đặt không đọc lại trạm A', async () => {
+      await openStation();
+      expect(note()).toBeTruthy();
+      expect(reads()).toBe(1);
+      await back();
+      expect(note()).toBeNull();
+      const catalog = container!.querySelector('.rs-menu')!;
+      await clickButton(settings);
+      expect(container!.querySelector('#settings-tab-general')).toBeTruthy();
+      expect(catalog.isConnected).toBe(true);
+      expect(catalog.closest('[inert][aria-hidden="true"]')).toBeTruthy();
+      expect(catalog.closest<HTMLElement>('.rs-root')?.style.display).not.toBe('none');
+      await back();
+      await act(async () => { await vi.advanceTimersByTimeAsync(100); });
+      expect(container!.querySelector('#settings-tab-general')).toBeNull();
+      expect(container!.querySelector('.rs-menu')).toBe(catalog);
+      expect(catalog.closest('[inert]')).toBeNull();
+      expect(document.activeElement).toBe(container!.querySelector(settings));
+      expect(note()).toBeNull();
+      expect(reads()).toBe(1);
+    });
+
+    it('nhận kết quả đọc trạm đang chờ dưới lớp Cài đặt đúng một lần', async () => {
+      let finish!: () => void;
+      waitForRead = new Promise(resolve => { finish = resolve; });
+      await openStation();
+      expect(reads()).toBe(1);
+      expect(note()).toBeNull();
+      await clickButton(settings);
+      await act(async () => finish());
+      expect(container!.querySelector('#settings-tab-general')).toBeTruthy();
+      expect(note()?.closest('[inert]')).toBeTruthy();
+      expect(document.activeElement?.closest('dialog[open]')).toBeTruthy();
+      await back();
+      expect(note()).toBeTruthy();
+      expect(reads()).toBe(1);
+    });
+
+    it('giữ nháp ghi chú qua Cài đặt và hỏi trước khi rời OSCE bằng tab', async () => {
+      await openStation();
+      await act(async () => container!.querySelector<HTMLElement>('.rs-note-details summary')!.click());
+      const field = note()!;
+      await act(async () => {
+        Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')!.set!.call(field, 'Nháp A');
+        field.dispatchEvent(new Event('input', { bubbles: true }));
+      });
+      await clickButton(settings);
+      expect(container!.querySelector('#settings-tab-general')).toBeTruthy();
+      expect(document.querySelector('.ash-confirm')).toBeNull();
+      await back();
+      expect(note()).toBe(field);
+      expect(note()?.value).toBe('Nháp A');
+      expect(reads()).toBe(1);
+      await clickButton('[data-testid="resources-return-btn"]');
+      expect(document.querySelector('.ash-confirm[open]')).toBeTruthy();
+      await back();
+      expect(note()?.value).toBe('Nháp A');
+      await clickButton('.floating-pill button:first-child');
+      expect(document.querySelector('.ash-confirm[open]')).toBeTruthy();
+      await back();
+      expect(note()?.value).toBe('Nháp A');
+      await clickButton('.floating-pill button:first-child');
+      await act(async () => document.querySelector<HTMLButtonElement>('.ash-confirm .primary-btn')!.click());
+      expect(container!.querySelector('[data-testid="dashboard-view"]')).toBeTruthy();
+      expect(note()).toBeNull();
+    });
+  });
+
   it('mở sách từ bảng lệnh xóa ngữ cảnh quay về câu hỏi', async () => {
     vi.useFakeTimers();
     await act(async () => root!.render(<App />));
@@ -2562,6 +2717,10 @@ describe('Pitch #4 integration: OSCE Dashboard + CommandPalette + Return Context
         }
         return makeDetail(request.itemId, 'osce', 'Sốc phản vệ trong gây mê');
       }
+      if (op === 'osce_start' || op === 'osce_pause') return {
+        itemId: 'osce-1', runId: 'test', title: 'Trạm QA', sourceLabel: 'QA', seq: 1,
+        step: { ordinal: 1, revealed: false }, prompt: 'Bước 1', status: 'open', paused: op === 'osce_pause',
+      };
       return undefined;
     });
 
@@ -2584,6 +2743,18 @@ describe('Pitch #4 integration: OSCE Dashboard + CommandPalette + Return Context
       expect(returnBtn?.className).toContain('min-h-[48px]');
       // .rs-banner đứng trước nút quay lại trong DOM
       expect(Boolean(bannerEl!.compareDocumentPosition(returnBtn!) & Node.DOCUMENT_POSITION_FOLLOWING)).toBe(true);
+
+      const train = Array.from(container!.querySelectorAll('button')).find(b => b.textContent === 'Luyện tự do')!;
+      await act(async () => train.click());
+      const navigation = container!.querySelector('.floating-pill')!;
+      expect(navigation.getAttribute('aria-hidden')).toBe('true');
+      expect(navigation.hasAttribute('inert')).toBe(true);
+      await act(async () => { expect(window.__ashHandleBack!()).toBe(true); });
+      expect(container!.querySelector('.rs-practice')).toBeTruthy();
+      await act(async () => document.querySelector<HTMLButtonElement>('.ash-confirm .primary-btn')!.click());
+      expect(container!.querySelector('.rs-practice')).toBeNull();
+      expect(container!.querySelector('.rs-article-heading')).toBeTruthy();
+      expect(navigation.hasAttribute('inert')).toBe(false);
 
       await act(async () => {
         returnBtn!.click();

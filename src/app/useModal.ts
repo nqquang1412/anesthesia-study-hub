@@ -1,11 +1,35 @@
-import { useLayoutEffect, useRef } from 'react';
+import { BackLayersInert, handleBack, registerBackLayer, useBackLayer } from './backStack';
+import { isEditableTarget } from '../lib/keyboard';
+import { useContext, useLayoutEffect, useRef } from 'react';
+
+function closeDialog(dialog: HTMLDialogElement) {
+  if (dialog.close) dialog.close();
+  else dialog.open = false;
+}
+
+function backFromDialog(dialog: HTMLDialogElement | null, onBack?: () => void) {
+  if (!dialog?.isConnected || !dialog.open) return 'pass';
+  if (onBack) onBack();
+  else if (dialog.dispatchEvent(new Event('cancel', { cancelable: true }))) closeDialog(dialog);
+  return 'handled';
+}
 
 // showModal khóa nền. Khép vòng Tab tại hai biên để focus không đi ra chrome WebView.
-export function openModal(dialog: HTMLDialogElement, initial?: HTMLElement | null) {
+function showDialog(dialog: HTMLDialogElement, initial?: HTMLElement | null, onBack?: () => void) {
   const trigger = document.activeElement;
   if (dialog.showModal) dialog.showModal();
   else dialog.open = true;
   (initial ?? dialog.querySelector<HTMLElement>('[data-initial-focus]'))?.focus();
+
+  dialog.setAttribute('data-back-layer', '');
+  // Sheet có lớp con chuyển cancel gốc qua ngăn xếp đúng một lần.
+  // Back từ thiết bị vẫn đến được lớp nháp khi ô nhập đang có focus.
+  const cancel = (event: Event) => {
+    if (event.target !== dialog) return;
+    event.preventDefault();
+    if (!isEditableTarget(document.activeElement)) handleBack();
+  };
+  if (onBack) dialog.addEventListener('cancel', cancel);
 
   const keepTabInside = (e: KeyboardEvent) => {
     if (e.key !== 'Tab' || e.defaultPrevented || e.isComposing || e.keyCode === 229) return;
@@ -24,20 +48,33 @@ export function openModal(dialog: HTMLDialogElement, initial?: HTMLElement | nul
   };
   dialog.addEventListener('keydown', keepTabInside);
   return () => {
+    dialog.removeEventListener('cancel', cancel);
+    dialog.removeAttribute('data-back-layer');
     dialog.removeEventListener('keydown', keepTabInside);
-    if (dialog.close) dialog.close();
-    else dialog.open = false;
-    if (trigger instanceof HTMLElement && trigger.isConnected &&
+    closeDialog(dialog);
+    if (trigger instanceof HTMLElement && trigger.isConnected && !trigger.closest('[inert]') &&
         (document.activeElement === document.body || dialog.contains(document.activeElement))) {
       trigger.focus();
     }
   };
 }
 
-export function useModal(isOpen: boolean) {
+export function openModal(dialog: HTMLDialogElement, initial?: HTMLElement | null, onBack?: () => void) {
+  const close = showDialog(dialog, initial, onBack);
+  const unregister = registerBackLayer(() => backFromDialog(dialog, onBack));
+  return () => {
+    unregister();
+    close();
+  };
+}
+
+export function useModal(isOpen: boolean, onBack?: () => void) {
   const ref = useRef<HTMLDialogElement>(null);
+  const inert = useContext(BackLayersInert);
+  useBackLayer(isOpen, () => backFromDialog(ref.current, onBack));
   useLayoutEffect(() => {
-    if (isOpen && ref.current) return openModal(ref.current);
-  }, [isOpen]);
+    // showModal có thể vượt qua inert của cha nếu IPC mở dialog ở màn nền.
+    if (isOpen && !inert && ref.current) return showDialog(ref.current, null, onBack);
+  }, [isOpen, inert, onBack]);
   return ref;
 }

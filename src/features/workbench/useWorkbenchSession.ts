@@ -39,6 +39,7 @@ async function changePractice(id: string, action: PracticeAction) {
 }
 
 export interface UseWorkbenchSessionOptions {
+  qbankRevision: number | null;
   unmountedRef: MutableRefObject<boolean>;
   viewMode: WorkbenchViewMode;
   initialSessionId: string | null;
@@ -55,6 +56,7 @@ export interface UseWorkbenchSessionOptions {
 }
 
 export function useWorkbenchSession({
+  qbankRevision,
   unmountedRef,
   viewMode,
   initialSessionId,
@@ -186,6 +188,14 @@ export function useWorkbenchSession({
     }
     void loadSetupData();
   }, [loadSetupData]);
+
+  // Cài đặt che Bàn học thì hoãn tải. Giữ nguyên StudySetupPanel và lựa chọn của người học.
+  const loadedQbankRevision = useRef(qbankRevision);
+  useEffect(() => {
+    if (qbankRevision === null || loadedQbankRevision.current === qbankRevision) return;
+    loadedQbankRevision.current = qbankRevision;
+    if (viewMode === 'setup') void loadSetupData();
+  }, [qbankRevision, viewMode, loadSetupData]);
 
   const applySessionState = useCallback(
     (next: StudySessionStateDto) => {

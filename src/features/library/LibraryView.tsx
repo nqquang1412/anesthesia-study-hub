@@ -1,4 +1,5 @@
-import { requestLeave } from '../../app/ConfirmDialog';
+import { useBackLayer } from '../../app/backStack';
+import { requestLeave, SectionDrafts, useSectionDraft, useSectionDrafts, useSectionLeave } from '../../app/ConfirmDialog';
 import { desktopHost, usePaneWidth, useViewportWidth } from '../../app/layout';
 import { useModal } from '../../app/useModal';
 import type { WorkbenchReturnContext } from '../workbench/WorkbenchView';
@@ -39,7 +40,18 @@ export interface LibraryViewProps {
   onSetMobileChromeHidden?: (hidden: boolean) => void;
 }
 
-export function LibraryView({
+export function LibraryView(props: LibraryViewProps) {
+  // Gom nháp của Reader và thanh bên cho cả điều hướng nội bộ lẫn đổi mục ở App.
+  const drafts = useSectionDrafts();
+  useSectionDraft(drafts.checkDrafts);
+  return (
+    <SectionDrafts.Provider value={drafts}>
+      <LibraryContent {...props} />
+    </SectionDrafts.Provider>
+  );
+}
+
+function LibraryContent({
   initialBookId = null,
   initialViewMode,
   jumpTarget = null,
@@ -56,7 +68,8 @@ export function LibraryView({
   const highlightCountsSeqRef = useRef<number>(0);
   const openedBookReadyIdRef = useRef<string | null>(null);
   const booksRef = useRef<LibraryBook[]>([]);
-  const initialPreferredBookRef = useRef<string | null>(jumpTarget?.bookId ?? initialBookId);
+  // Các giá trị khởi tạo bên dưới đã áp dụng đích đầu tiên.
+  const consumedJump = useRef(jumpTarget);
   const booksLoadCompletedRef = useRef<boolean>(false);
   const booksLoadInFlightRef = useRef<boolean>(false);
 
@@ -86,6 +99,7 @@ export function LibraryView({
   const [isLoadingBooks, setIsLoadingBooks] = useState<boolean>(true);
   const [isImporting, setIsImporting] = useState<boolean>(false);
   const [statusMessage, setStatusMessage] = useState<string | null>(null);
+  const [importNotice, setImportNotice] = useState<{ message: string; bookId?: string } | null>(null);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [showPostImportSync, setShowPostImportSync] = useState<boolean>(false);
   const [isSyncingAfterImport, setIsSyncingAfterImport] = useState<boolean>(false);
@@ -106,23 +120,13 @@ export function LibraryView({
     };
   }, []);
 
-  const loadBooks = useCallback(async (preferredBookId?: string | null) => {
+  const loadBooks = useCallback(async (imported?: LibraryBook[]) => {
     booksLoadInFlightRef.current = true;
     setIsLoadingBooks(true);
+    let list: LibraryBook[] | undefined;
     try {
-      const list = await ashApi.libraryListBooks();
-      if (unmountedRef.current) {
-        return;
-      }
+      list = await ashApi.libraryListBooks();
       booksLoadCompletedRef.current = true;
-      setBooks(list);
-      setSelectedBookId((prev) => {
-        const candidate = preferredBookId ?? prev;
-        if (candidate && list.some((b) => b.id === candidate)) {
-          return candidate;
-        }
-        return list[0]?.id ?? null;
-      });
     } catch (err) {
       if (!unmountedRef.current) {
         setErrorMessage(formatRestoreErrorVi(err));
@@ -133,6 +137,20 @@ export function LibraryView({
         setIsLoadingBooks(false);
       }
     }
+    if (unmountedRef.current) return;
+    if (imported) {
+      // Nhập chỉ bổ sung sách. Danh sách thiếu hoặc tải lỗi không được gỡ Reader hay form đang sửa.
+      setBooks(current => {
+        const byId = new Map(list?.map(book => [book.id, book]));
+        for (const book of [...current, ...imported]) {
+          if (!byId.has(book.id)) byId.set(book.id, book);
+        }
+        return [...byId.values()];
+      });
+    } else if (list) {
+      setBooks(list);
+    }
+    return list;
   }, []);
 
   useEffect(() => {
@@ -143,14 +161,21 @@ export function LibraryView({
         }
       })
       .catch(() => {});
-    void loadBooks(initialPreferredBookRef.current);
+    // Chỉ chọn sách mặc định lúc khởi tạo Reader, không chọn lại khi cập nhật danh sách.
+    void loadBooks().then(list => {
+      if (viewMode === 'reader' && list && !unmountedRef.current) {
+        setSelectedBookId(current => list.some(book => book.id === current) ? current : list[0]?.id ?? null);
+      }
+    });
   }, [loadBooks]);
 
-  // Apply external jumpTarget from CommandPalette or QBank citation
+  // Cùng một lệnh nhảy có thể được truyền lại bằng object khác.
   useEffect(() => {
-    if (!jumpTarget) {
-      return;
-    }
+    const previous = consumedJump.current;
+    if (previous === jumpTarget) return;
+    consumedJump.current = jumpTarget;
+    if (!jumpTarget || (jumpTarget.seq !== undefined && previous?.seq === jumpTarget.seq &&
+        previous.bookId === jumpTarget.bookId)) return;
     setShelfReturn(null);
     setSelectedBookId(jumpTarget.bookId);
     setReaderJumpPage(jumpTarget.pageIndex);
@@ -165,7 +190,7 @@ export function LibraryView({
       !booksLoadInFlightRef.current &&
       !booksRef.current.some((b) => b.id === jumpTarget.bookId)
     ) {
-      void loadBooks(jumpTarget.bookId);
+      void loadBooks();
     }
   }, [jumpTarget, loadBooks]);
 
@@ -268,29 +293,20 @@ export function LibraryView({
   }) => {
     const allSuccess = [...batch.imported, ...batch.deduplicated];
     if (allSuccess.length > 0) {
-      await loadBooks(allSuccess[0].book.id);
+      await loadBooks(allSuccess.map(item => item.book));
       if (unmountedRef.current) {
         return;
-      }
-      const syncSt = await Promise.resolve(ashApi.syncGetStatus?.()).catch(() => null);
-      if (!unmountedRef.current && syncSt?.syncStatus === 'ready' && syncSt.hasSealedToken) {
-        setShowPostImportSync(true);
       }
     }
 
     if (allSuccess.length === 1 && batch.failed.length === 0) {
       const single = allSuccess[0];
-      setShelfReturn(null);
-      setSelectedBookId(single.book.id);
-      setReaderJumpPage(null);
-      setActiveHighlightId(null);
-      setStatusMessage(
-        single.deduplicated
+      setImportNotice({
+        bookId: single.book.id,
+        message: single.deduplicated
           ? `Sách đã tồn tại trong tủ sách: ${single.book.title}`
-          : `Đã nhập sách: ${single.book.title}`,
-      );
-      setMobileDrawerOpen(false);
-      setViewMode('reader');
+          : `Đã nhập ${single.book.title}`,
+      });
     } else {
       const summaryParts: string[] = [`Đã nhập ${batch.imported.length} sách`];
       if (batch.deduplicated.length > 0) {
@@ -303,8 +319,13 @@ export function LibraryView({
       const detailSuffix = firstFail
         ? ` (${firstFail.displayName ? `${firstFail.displayName}: ` : ''}${firstFail.reason})`
         : '';
-      setStatusMessage(`${summaryParts.join(' · ')}${detailSuffix}`);
-      setViewMode('shelf');
+      setImportNotice({ message: `${summaryParts.join(' · ')}${detailSuffix}` });
+    }
+    if (allSuccess.length > 0) {
+      const syncSt = await Promise.resolve(ashApi.syncGetStatus?.()).catch(() => null);
+      if (!unmountedRef.current && syncSt?.syncStatus === 'ready' && syncSt.hasSealedToken) {
+        setShowPostImportSync(true);
+      }
     }
   };
 
@@ -313,6 +334,7 @@ export function LibraryView({
       return;
     }
     setIsImporting(true);
+    setImportNotice(null);
     setErrorMessage(null);
     setStatusMessage(null);
     setShowPostImportSync(false);
@@ -367,7 +389,7 @@ export function LibraryView({
         return;
       }
       setShowPostImportSync(false);
-      await loadBooks(selectedBookIdRef.current);
+      await loadBooks();
       if (!unmountedRef.current) {
         setStatusMessage(
           `Đã đồng bộ metadata & ghi chú (+${report?.applyReport?.eventsApplied ?? 0} cập nhật).`,
@@ -420,6 +442,7 @@ export function LibraryView({
       const wasSelected = selectedBookIdRef.current === bookId;
       const remainingBooks = booksRef.current.filter((b) => b.id !== bookId);
       setBooks(remainingBooks);
+      setImportNotice(notice => notice?.bookId === bookId ? null : notice);
       setSelectedBookId((prevSel) => {
         if (prevSel !== bookId) {
           return prevSel;
@@ -529,20 +552,32 @@ export function LibraryView({
     );
   }, []);
 
-  const handleReturnToShelf = () => {
+  const leaveSection = useSectionLeave();
+  const sidebarGuard = useRef<((leave: () => void) => void) | null>(null);
+  const leaveSidebar = useCallback((leave: () => void) => {
+    if (sidebarGuard.current) sidebarGuard.current(leave);
+    else leave();
+  }, []);
+  const handleReturnToShelf = () => leaveSection(() => {
     openedBookReadyIdRef.current = null;
     setMobileDrawerOpen(false);
     setHudVisible(true);
     setViewMode('shelf');
     onSetMobileChromeHidden?.(false);
-  };
+  });
+
+  useBackLayer(viewMode === 'reader', () => {
+    handleReturnToShelf();
+    return 'handled';
+  });
 
   const libraryHost = useRef<HTMLDivElement>(null);
   const windowWidth = useViewportWidth();
   const libraryWidth = usePaneWidth(libraryHost, viewMode === 'reader') || windowWidth;
   const canPin = !touchHost && libraryWidth >= 600 + 288;
   const temporary = !canPin && mobileDrawerOpen && viewMode === 'reader';
-  const tocDialog = useModal(temporary);
+  const closeDrawer = useCallback(() => leaveSidebar(() => setMobileDrawerOpen(false)), [leaveSidebar]);
+  const tocDialog = useModal(temporary, closeDrawer);
   useEffect(() => {
     if (canPin && mobileDrawerOpen) {
       setDesktopSidebarOpen(true);
@@ -556,7 +591,7 @@ export function LibraryView({
       style={{ borderColor: 'var(--border)', backgroundColor: 'var(--bg-card)', color: 'var(--text-secondary)' }}>
       <button type="button" data-testid="library-return-to-question-btn"
         className="primary-btn min-h-12 shrink-0 px-3 text-xs md:min-h-8"
-        onClick={() => requestLeave(() => onReturnToQuestion())}>
+        onClick={() => leaveSection(onReturnToQuestion)}>
         <ArrowLeft size={14} aria-hidden="true" />
         <span>{returnToQuestion.kind === 'session' ? `Về câu #${returnToQuestion.itemOrdinal}`
           : returnToQuestion.externalId ? `Về ${returnToQuestion.externalId}` : 'Về câu hỏi'}</span>
@@ -571,7 +606,7 @@ export function LibraryView({
     </div>
   ) : null;
 
-  const handleOpenBookFromShelf = (point: ShelfReturn) => {
+  const openBook = (point: ShelfReturn) => leaveSection(() => {
     setShelfReturn(point);
     setErrorMessage(null);
     setSelectedBookId(point.bookId);
@@ -580,8 +615,40 @@ export function LibraryView({
     setCurrentPageIndex(0);
     setActiveHighlightId(null);
     setMobileDrawerOpen(false);
+    setHudVisible(true);
     setViewMode('reader');
-  };
+  });
+
+  const importedId = importNotice?.bookId;
+  const importBanner = importNotice && (
+    <div role="status"
+      className="flex flex-wrap items-center gap-2 rounded-xl border px-3 py-2 text-xs"
+      style={{ borderColor: 'var(--border)', backgroundColor: 'var(--bg-card)', color: 'var(--text-secondary)' }}>
+      <span className="min-w-0 flex-1 wrap-anywhere">{importNotice.message}</span>
+      {importedId && (viewMode === 'shelf' || selectedBookId !== importedId) && (
+        <button type="button" data-testid="library-open-imported-book"
+          data-open-imported-book={importedId}
+          className="primary-btn min-h-12 px-3 text-xs md:min-h-8"
+          disabled={!books.some(book => book.id === importedId)}
+          onClick={() => openBook({ source: 'import', bookId: importedId })}>
+          Mở sách
+        </button>
+      )}
+      {showPostImportSync && (
+        <button type="button" data-testid="library-post-import-sync-btn"
+          disabled={isSyncingAfterImport}
+          onClick={() => void handleSyncAfterImport()}
+          className="secondary-btn min-h-12 px-3 text-xs md:min-h-8">
+          {isSyncingAfterImport ? 'Đang đồng bộ...' : 'Đồng bộ ngay để áp dụng metadata & ghi chú'}
+        </button>
+      )}
+      <button type="button" aria-label="Đóng thông báo nhập PDF"
+        className="ghost-btn min-h-12 min-w-12 md:min-h-8 md:min-w-8"
+        onClick={() => setImportNotice(null)}>
+        <X size={15} aria-hidden="true" />
+      </button>
+    </div>
+  );
 
   if (viewMode === 'shelf') {
     const bookshelf = (
@@ -593,10 +660,8 @@ export function LibraryView({
         isImporting={isImporting}
         statusMessage={statusMessage}
         errorMessage={errorMessage}
-        showPostImportSyncAction={showPostImportSync}
-        isSyncingAfterImport={isSyncingAfterImport}
-        onSyncAfterImport={() => void handleSyncAfterImport()}
-        onOpenBook={handleOpenBookFromShelf}
+        importBanner={importBanner}
+        onOpenBook={openBook}
         onImportPdf={() => void handleImportPdf()}
         onUpdateBookMetadata={handleUpdateBookMetadata}
         onDeleteBook={handleDeleteBook}
@@ -621,6 +686,7 @@ export function LibraryView({
   );
   const sidebar = (
     <LibrarySidebar
+      leaveGuardRef={sidebarGuard}
       books={books}
       selectedBookId={selectedBookId}
       currentPageIndex={currentPageIndex}
@@ -641,8 +707,8 @@ export function LibraryView({
       }}
       onOpenBookshelf={handleReturnToShelf}
       onCreateClozeFromHighlight={(hl) => {
-        setMobileDrawerOpen(false);
-        requestLeave(() =>
+        const create = () => requestLeave(() => {
+          setMobileDrawerOpen(false);
           setInlineClozeTarget({
             highlightId: hl.id,
             bookId: hl.bookId,
@@ -650,12 +716,17 @@ export function LibraryView({
             pageIndex: hl.pageIndex,
             quotedText: hl.quotedText,
             noteText: hl.noteText,
-          }),
-        );
+          });
+        });
+        if (temporary) leaveSidebar(create);
+        else create();
       }}
       onUpdateBookMetadata={handleUpdateBookMetadata}
       onDeleteBook={handleDeleteBook}
-      onJumpToPage={handleSidebarJump}
+      onJumpToPage={(page, highlight) => {
+        if (temporary) leaveSidebar(() => handleSidebarJump(page, highlight));
+        else handleSidebarJump(page, highlight);
+      }}
       onRenameBookmark={handleRenameBookmark}
       onDeleteBookmark={handleDeleteBookmark}
     />
@@ -664,8 +735,7 @@ export function LibraryView({
   return (
     <div ref={libraryHost} className="library-reader-host">
       <div className="library-layout" data-pinned={canPin && desktopSidebarOpen || undefined}>
-        <dialog ref={tocDialog} className="toc-sheet" aria-label="Mục lục và ghi chú"
-          onCancel={e => { e.preventDefault(); setMobileDrawerOpen(false); }}>
+        <dialog ref={tocDialog} className="toc-sheet" aria-label="Mục lục và ghi chú">
           <div className="toc-sheet-head flex items-center justify-between gap-2 pb-1">
             <span className="text-xs font-semibold" style={{ color: 'var(--text-primary)' }}>
               Mục lục &amp; ghi chú
@@ -675,7 +745,7 @@ export function LibraryView({
               data-initial-focus
               aria-label="Đóng mục lục"
               className="ghost-btn min-h-12 min-w-12 md:min-h-8 md:min-w-8"
-              onClick={() => setMobileDrawerOpen(false)}
+              onClick={closeDrawer}
             >
               <X size={16} aria-hidden="true" />
             </button>
@@ -685,30 +755,7 @@ export function LibraryView({
         {canPin && desktopSidebarOpen && sidebar}
         <div className="flex min-h-0 min-w-0 flex-col">
           {returnBar}
-          {showPostImportSync && (
-            <div
-              role="status"
-              className="mb-2 flex flex-wrap items-center justify-between gap-2 rounded-xl border px-3 py-2 text-xs"
-              style={{
-                borderColor: 'var(--border)',
-                backgroundColor: 'var(--bg-card)',
-                color: 'var(--text-secondary)',
-              }}
-            >
-              <span className="min-w-0 flex-1">{statusMessage ?? 'Đã nhập sách mới.'}</span>
-              <button
-                type="button"
-                data-testid="library-post-import-sync-btn"
-                disabled={isSyncingAfterImport}
-                onClick={() => void handleSyncAfterImport()}
-                className="secondary-btn min-h-12 shrink-0 px-3 text-xs md:min-h-8"
-              >
-                {isSyncingAfterImport
-                  ? 'Đang đồng bộ...'
-                  : 'Đồng bộ ngay để áp dụng metadata & ghi chú'}
-              </button>
-            </div>
-          )}
+          {importBanner}
           {selectedBook ? (
             <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
               <div className="min-h-0 flex-1">
@@ -718,7 +765,11 @@ export function LibraryView({
                     <div className="reader-library-nav">
                       {!tiny && shelfButton}
                       <button type="button" className="ghost-btn" title="Mục lục và ghi chú"
-                        onClick={() => canPin ? setDesktopSidebarOpen(prev => !prev) : setMobileDrawerOpen(true)}
+                        onClick={() => {
+                          if (!canPin) setMobileDrawerOpen(true);
+                          else if (desktopSidebarOpen) leaveSidebar(() => setDesktopSidebarOpen(false));
+                          else setDesktopSidebarOpen(true);
+                        }}
                         aria-expanded={canPin ? desktopSidebarOpen : mobileDrawerOpen}
                         aria-label={canPin && desktopSidebarOpen ? 'Ẩn mục lục' : 'Hiện mục lục'}>
                         <PanelLeft size={16} aria-hidden="true" /><span>Mục lục</span>
