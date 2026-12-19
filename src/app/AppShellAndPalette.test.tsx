@@ -2708,7 +2708,9 @@ describe('RestorePreflightDialog từ Cài đặt trên thanh tiêu đề', () =
     const viewport = document.documentElement.style;
     expect(viewport.getPropertyValue('--visible-height')).toBe(`${height}px`);
     expect(viewport.getPropertyValue('--android-inset-bottom')).toBe(`${inset}px`);
-    const body = dialog.querySelector<HTMLElement>(':scope > [role="region"]')!;
+    const body = dialog.querySelector<HTMLElement>(':scope > [data-testid="restore-preflight-body"]')!;
+    // Hồi quy Android WebView: vùng cuộn có tên + focus được che toàn bộ nội dung khỏi cây accessibility.
+    for (const attr of ['role', 'aria-labelledby', 'aria-label', 'tabindex']) expect(body.hasAttribute(attr)).toBe(false);
     const footer = dialog.querySelector<HTMLElement>(':scope > footer')!;
     expect(body.matches('.min-h-0.overflow-auto')).toBe(true);
     expect(body.querySelector('dl')).not.toBeNull();

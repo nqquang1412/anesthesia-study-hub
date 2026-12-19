@@ -143,7 +143,9 @@ export function RestorePreflightDialog({
         borderColor: 'var(--border)',
       }}
     >
-      <div className="min-h-0 overflow-auto" role="region" aria-labelledby={titleId} tabIndex={0}>
+      {/* Không đặt role/aria-labelledby/tabIndex: trên Android WebView, vùng cuộn vừa focus được vừa có tên bị coi là
+          node lá → toàn bộ nội dung preflight (tệp, SHA-256, số liệu) biến khỏi cây accessibility (TalkBack, harness). */}
+      <div className="min-h-0 overflow-auto" data-testid="restore-preflight-body">
         <div className="flex items-start gap-3">
           <div
             className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl"
