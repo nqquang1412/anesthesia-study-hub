@@ -1,6 +1,9 @@
 import { useLayoutEffect } from 'react';
 import { isEditableTarget } from '../lib/keyboard';
 
+// Bỏ qua dao động nhỏ do thanh công cụ khi không có tín hiệu native.
+const MIN_IME_SHRINK_PX = 80;
+
 declare global {
   interface Window {
     // MainActivity gửi px vật lý, có thể trước khi AppShell được gắn.
@@ -22,7 +25,6 @@ function revealField(top: number, bottom: number) {
     const bounds = el.getBoundingClientRect();
     top = Math.max(top, bounds.top);
     bottom = Math.min(bottom, bounds.bottom);
-    break;
   }
   const rect = field.getBoundingClientRect();
   if (rect.bottom <= bottom - 8 && rect.top >= top) return;
@@ -64,14 +66,15 @@ export function useImeSafeFocus() {
       height = viewport?.height ?? layout;
       if (android) {
         const native = window.__ashIme;
+        // Pan chỉ thay đổi phần còn bị che, không làm bàn phím đóng.
+        const shrink = layout - height;
+        open = native?.open ?? (viewport?.scale === 1 && shrink >= MIN_IME_SHRINK_PX);
         // WebView có thể tự co layout viewport mà không đổi kích thước View.
         // So sánh hai mép dưới thay vì trừ inset khỏi visualViewport.height.
         const dpr = window.devicePixelRatio;
         const inset = native
           ? Math.min(native.inset / dpr, Math.max(0, layout - (native.height - native.inset) / dpr))
-          : Math.max(0, layout - top - height);
-        open = native?.open ?? (inset >= 1 && (viewport?.scale ?? 1) === 1);
-        if (!open) imeKey = false;
+          : Math.max(0, shrink - top);
         root.style.setProperty('--ime-inset', `${open ? inset : 0}px`);
         root.toggleAttribute('data-ime-open', open);
         if (open) height = Math.min(height, layout - inset);
@@ -88,7 +91,7 @@ export function useImeSafeFocus() {
     }
     function keyboard(event: KeyboardEvent) {
       // Chỉ quan sát, không chặn phím hoặc đổi focus/selection của bộ gõ.
-      imeKey = event.isComposing || (event.type === 'keydown' && event.keyCode === 229);
+      imeKey = event.isComposing || event.keyCode === 229;
       if (deferred && !imeKey && !composing) schedule();
     }
 

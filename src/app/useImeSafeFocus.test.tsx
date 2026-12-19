@@ -13,7 +13,7 @@ let viewport: EventTarget & { height: number; offsetTop: number; scale: number }
 
 function Form() {
   useImeSafeFocus();
-  return <input defaultValue="Ghi chú" />;
+  return <div><input defaultValue="Ghi chú" /></div>;
 }
 
 function mount(userAgent = 'Android') {
@@ -28,6 +28,12 @@ function mount(userAgent = 'Android') {
 function native(open: boolean, inset: number, height = 1600) {
   window.__ashIme = { open, inset, height };
   window.dispatchEvent(new Event('ash-ime'));
+}
+
+function resizeOrPan(height: number, offsetTop: number) {
+  const type = viewport.height === height ? 'scroll' : 'resize';
+  Object.assign(viewport, { height, offsetTop });
+  viewport.dispatchEvent(new Event(type));
 }
 
 beforeEach(() => {
@@ -93,6 +99,49 @@ it('dùng visualViewport khi thiếu tín hiệu native, tính offset và ưu ti
   expect(css('--ime-inset')).toBe('0px');
 });
 
+it('giữ IME mở khi pan hết phần che và chỉ cuộn nếu ô nằm ngoài vùng nhìn mới', () => {
+  mount();
+  resizeOrPan(500, 0);
+  vi.advanceTimersToNextFrame();
+  expect(scroll).toHaveBeenCalledTimes(1);
+  resizeOrPan(500, 300);
+  vi.advanceTimersToNextFrame();
+  expect(html.hasAttribute('data-ime-open')).toBe(true);
+  expect(css('--ime-inset')).toBe('0px');
+  expect(css('--visible-top')).toBe('300px');
+  expect(css('--visible-height')).toBe('500px');
+  expect(scroll).toHaveBeenCalledTimes(1);
+  resizeOrPan(800, 0);
+  vi.advanceTimersToNextFrame();
+  expect(html.hasAttribute('data-ime-open')).toBe(false);
+  expect(scroll).toHaveBeenCalledTimes(1);
+});
+
+it('gộp resize và pan liên tiếp trong một frame, bỏ qua co nhẹ và phóng to', () => {
+  mount();
+  resizeOrPan(780, 0);
+  vi.advanceTimersToNextFrame();
+  expect(html.hasAttribute('data-ime-open')).toBe(false);
+  viewport.scale = 1.5;
+  resizeOrPan(500, 0);
+  vi.advanceTimersToNextFrame();
+  expect(html.hasAttribute('data-ime-open')).toBe(false);
+  expect(scroll).toHaveBeenCalledTimes(0);
+  viewport.scale = 1;
+  resizeOrPan(450, 0);
+  resizeOrPan(450, 30);
+  resizeOrPan(500, 30);
+  resizeOrPan(500, 40);
+  vi.advanceTimersToNextFrame();
+  expect(css('--ime-inset')).toBe('260px');
+  expect(scroll).toHaveBeenCalledTimes(1);
+  resizeOrPan(500, 0);
+  resizeOrPan(500, 300);
+  vi.advanceTimersToNextFrame();
+  expect(html.hasAttribute('data-ime-open')).toBe(true);
+  expect(scroll).toHaveBeenCalledTimes(1);
+});
+
 it('chỉ cuộn khi còn dưới 8 dp, kể cả đổi focus khi IME đã mở, tôn trọng giảm chuyển động', () => {
   vi.stubGlobal('matchMedia', () => ({ matches: true }));
   native(true, 488);
@@ -104,6 +153,26 @@ it('chỉ cuộn khi còn dưới 8 dp, kể cả đổi focus khi IME đã mở
   field.focus();
   vi.advanceTimersToNextFrame();
   expect(scroll).toHaveBeenCalledWith(expect.objectContaining({ block: 'center', behavior: 'instant' }));
+});
+
+it('lấy giao cả hai khung cuộn khi khung ngoài che mép trên hoặc dưới của ô', () => {
+  mount();
+  const inner = field.parentElement!;
+  inner.style.overflowY = 'auto';
+  inner.getBoundingClientRect = () => new DOMRect(0, 400, 250, 200);
+  host.style.overflowY = 'scroll';
+  host.getBoundingClientRect = () => new DOMRect(0, 0, 250, 550);
+  native(true, 400);
+  vi.advanceTimersToNextFrame();
+  expect(scroll).toHaveBeenCalledTimes(1);
+  host.getBoundingClientRect = () => new DOMRect(0, 510, 250, 90);
+  window.dispatchEvent(new Event('resize'));
+  vi.advanceTimersToNextFrame();
+  expect(scroll).toHaveBeenCalledTimes(2);
+  host.getBoundingClientRect = () => new DOMRect(0, 500, 250, 56);
+  window.dispatchEvent(new Event('resize'));
+  vi.advanceTimersToNextFrame();
+  expect(scroll).toHaveBeenCalledTimes(2);
 });
 
 it('tính cả nút ghim trong form khi mép IME còn xa', () => {
@@ -128,6 +197,31 @@ it('hoãn cuộn suốt chuỗi ghép Telex/VNI rồi kiểm tra lại khi compo
   field.dispatchEvent(new CompositionEvent('compositionend', { bubbles: true }));
   vi.advanceTimersToNextFrame();
   expect(scroll).toHaveBeenCalledOnce();
+});
+
+it.each(['compositionend', 'phím thường', 'blur'])('giữ hoãn sau keyup 229 cho tới khi có %s', release => {
+  mount();
+  native(true, 600);
+  field.dispatchEvent(new KeyboardEvent('keydown', { keyCode: 229, bubbles: true }));
+  vi.advanceTimersToNextFrame();
+  expect(scroll).toHaveBeenCalledTimes(0);
+  field.dispatchEvent(new KeyboardEvent('keyup', { keyCode: 229, isComposing: false, bubbles: true }));
+  vi.advanceTimersToNextFrame();
+  expect(scroll).toHaveBeenCalledTimes(0);
+  native(false, 0);
+  native(true, 600);
+  vi.advanceTimersToNextFrame();
+  expect(scroll).toHaveBeenCalledTimes(0);
+  if (release === 'compositionend') {
+    field.dispatchEvent(new CompositionEvent('compositionend', { bubbles: true }));
+  } else if (release === 'phím thường') {
+    field.dispatchEvent(new KeyboardEvent('keydown', { key: 'a', keyCode: 65, bubbles: true }));
+  } else {
+    field.blur();
+    field.focus();
+  }
+  vi.advanceTimersToNextFrame();
+  expect(scroll).toHaveBeenCalledTimes(1);
 });
 
 // Các tổ hợp IME của keyboard.json, đo riêng tác động của hook lên ô nhập.
