@@ -20,7 +20,7 @@ import './home-checks.mjs';
 import './v11-checks.mjs';
 import './ime-checks.mjs';
 import { builds, pdfiumHash, qaOverlay, readQaBuild } from './qa-exe.mjs';
-import { device, pkg, qaPkg, avdOptions, allowDevice, adbFailure, app, diagnostic, startActivity, waitForBoot, readApk, avdApp } from './android-host.mjs';
+import { device, pkg, qaPkg, avdOptions, allowDevice, adbFailure, app, diagnostic, startActivity, waitForBoot, readApk, readApkBuildMeta, avdApp } from './android-host.mjs';
 import { dumpUi } from './android.mjs';
 import { captureTheme, fsrsDue, ivoryHint, parseFast, runV9, v9ImagesComplete, v9Operations, v9Target } from './android-v9.mjs';
 import { checkPortFlag, freePort, launchOptions, listTargets, waitForTauri, withCdpPolicy } from './cdp.mjs';
@@ -375,7 +375,7 @@ test('AVD · đợi lại sau offline, chỉ sẵn sàng khi boot_completed là 
 
 test('PowerShell · DKA mặc định 20, HEAP 5, tôn trọng -Repeat và giữ mặc định V9',
   { skip: process.platform !== 'win32' }, () => {
-    for (const [options, expected] of [['IME','1'],['AX','25'],['AXPRIME','25'],['HEAP','5'],['HEAP -Repeat 7','7'],['DKA','20'],['DKA -Repeat 1','1'],['DKA -Repeat 50','50'],['V9','1']]) {
+    for (const [options, expected] of [['IME','1'],['COLD-START','1'],['AX','25'],['AXPRIME','25'],['HEAP','5'],['HEAP -Repeat 7','7'],['DKA','20'],['DKA -Repeat 1','1'],['DKA -Repeat 50','50'],['V9','1']]) {
       const result = command('powershell.exe', ['-NoProfile','-NonInteractive','-Command',
         'function node { $global:LASTEXITCODE = 0; $args | ConvertTo-Json -Compress }; ' +
         '& .\\run-qa.ps1 -Targets avd -Cases ' + options], { cwd: import.meta.dirname });
@@ -427,7 +427,32 @@ test('AVD · APK chỉ cài đè trên AVD audit đúng PID, API, gói, SHA và 
     assert.deepEqual(args, ['dump','badging',file]);
     return badging(qaPkg,3001)();
   });
-  assert.deepEqual(apk, { file, applicationId: qaPkg, versionCode: 3001, apkSha256: sha256(file), certificateSha256: cert });
+  assert.deepEqual(apk, {
+    file, applicationId: qaPkg, versionCode: 3001, apkSha256: sha256(file), certificateSha256: cert,
+    apkRefSha: null, apkBuild: null, apkAbi: null,
+    apkBuildWarning: 'Thiếu tệp build-<sha7>.json hoặc build.json cạnh APK; không suy đoán refSha',
+  });
+  // Kiểm tra đọc build-<sha7>.json (mảng) và build.json (object), không suy đoán khi lệch SHA.
+  const refSha = '7381d7b7b9b1f45915f666b775db8122c563b0be';
+  const namedApk = path.join(path.dirname(file), '7381d7b-w4qa-x86_64.apk');
+  fs.copyFileSync(file, namedApk);
+  const hashNamed = sha256(namedApk);
+  const metaArray = path.join(path.dirname(file), 'build-7381d7b.json');
+  fs.writeFileSync(metaArray, JSON.stringify([{ refSha, apkSha256: hashNamed, abi: 'x86_64' }]));
+  const okArray = readApkBuildMeta(namedApk, hashNamed);
+  assert.deepEqual(okArray, { apkRefSha: refSha, apkBuild: metaArray, apkAbi: 'x86_64', apkBuildWarning: null });
+  // Lệch SHA-256 -> cảnh báo, không suy đoán refSha.
+  const mismatch = readApkBuildMeta(namedApk, '0'.repeat(64));
+  assert.equal(mismatch.apkRefSha, null);
+  assert.match(mismatch.apkBuildWarning, /không khớp/);
+  // Xóa build-<sha7>.json, thử fallback build.json dạng object đơn.
+  fs.rmSync(metaArray);
+  const metaObj = path.join(path.dirname(file), 'build.json');
+  fs.writeFileSync(metaObj, JSON.stringify({ refSha, apkSha256: hashNamed, abi: 'arm64-v8a' }));
+  const okObj = readApkBuildMeta(namedApk, hashNamed);
+  assert.deepEqual(okObj, { apkRefSha: refSha, apkBuild: metaObj, apkAbi: 'arm64-v8a', apkBuildWarning: null });
+  fs.rmSync(metaObj);
+  fs.rmSync(namedApk);
   const installs = [];
   function host({ name = 'ash_audit_v030', api = '35', code = 3001, owned = true, result = 'Success', build = apk } = {}) {
     let installed = false;

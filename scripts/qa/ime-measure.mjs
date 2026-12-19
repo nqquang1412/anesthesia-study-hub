@@ -29,11 +29,19 @@ export function imeReport() {
   };
 }
 
+export function imeSummary(rows) {
+  const total = rows.length;
+  const pass = rows.filter(x => x.status === 'PASS').length;
+  const bug = rows.filter(x => x.status === 'PRODUCT_BUG_REPRODUCED').length;
+  const notTested = rows.filter(x => x.status === 'NOT_TESTED').length;
+  return { total, pass, bug, notTested, measured: pass + bug };
+}
+
 export function imeCsv(rows) {
   const keys = ['key','width','height','densityDpi','fontScale','keyboard','flow','field','bounds','fieldBottomPx',
     'imeTopPx','source','gapDp','fullyVisible','fieldStatus','action','buttonBounds','buttonState','buttonAbove','clickable','tapStatus',
     'switchStatus','switchReason',
-    'blankDp','status','reason','before','open','closed','reopened','switched','afterTap'];
+    'blankDp','scrollEndPadDp','blankDpAdjusted','blankNote','status','reason','before','open','closed','reopened','switched','afterTap'];
   const cell = x => '"' + String(x ?? '').replaceAll('"','""') + '"';
   return '\ufeff' + keys.join(',') + '\r\n' + rows.map(row => keys.map(k => cell(row[k])).join(',')).join('\r\n') + '\r\n';
 }
@@ -100,8 +108,10 @@ export function geometry(row, nodes, frame, initial) {
     Number.isFinite(row.densityDpi) && row.densityDpi > 0, 'Thiếu mép IME hoặc mật độ');
   const [l,t,r,fieldBottomPx] = field.b;
   const gapDp = (imeTopPx - fieldBottomPx) * 160 / row.densityDpi;
+  // Làm tròn subpixel của WebView theo DPR (1 dp = 2 px ở 320 dpi, 3 px ở 440 dpi) không phải cắt ô.
+  const tol = Math.max(1, Math.ceil(row.densityDpi / 160));
   const fullyVisible = unobstructed(field.b,nodes,row,imeTopPx) &&
-    r-l >= initial[2]-initial[0]-1 && fieldBottomPx-t >= initial[3]-initial[1]-1;
+    r-l >= initial[2]-initial[0]-tol && fieldBottomPx-t >= initial[3]-initial[1]-tol;
   const matches = nodes.filter(n => n.cls === 'Button' && n.label === row.action);
   const button = matches.length === 1 ? matches[0] : null;
   // WebView vẫn xuất node ngoài viewport với [0,0][0,0]. Khác với mất node hoặc rect hỏng.
@@ -113,8 +123,8 @@ export function geometry(row, nodes, frame, initial) {
     buttonState, buttonAbove, clickable:button?.clickable ?? null, fieldPass:fullyVisible && gapDp >= 8 };
 }
 
-// Tìm dải trống mới trên cùng màn hình, kể cả nền Obsidian.
-export function blankBand(reference, current, profile, bottom) {
+// Tìm các dải trống mới trên cùng màn hình, kể cả nền Obsidian.
+export function blankBands(reference, current, profile, bottom) {
   const [a,b] = [reference,current].map(buf => PNG.sync.read(buf));
   need([a,b].every(x => x.width === profile.width && x.height === profile.height), 'Ảnh khác hệ tọa độ');
   const { width, densityDpi } = profile;
@@ -125,11 +135,68 @@ export function blankBand(reference, current, profile, bottom) {
     }
     return true;
   };
-  let start = Math.floor(32*densityDpi/160), changed = 0, longest = 0;
+  const minChanged = 12*densityDpi/160;
+  let start = Math.floor(32*densityDpi/160), changed = 0;
+  const bands = [];
   for (let y = start; y < bottom; y++) {
-    if (!flat(b.data,y)) { start = y+1; changed = 0; continue; }
+    if (!flat(b.data,y)) {
+      if (changed >= minChanged) bands.push({ y0: start, y1: y - 1, dp: (y - start) * 160 / densityDpi });
+      start = y+1; changed = 0; continue;
+    }
     if (!flat(a.data,y)) changed++;
-    if (changed >= 12*densityDpi/160) longest = Math.max(longest,y-start+1);
   }
-  return longest * 160 / densityDpi;
+  if (changed >= minChanged) bands.push({ y0: start, y1: bottom - 1, dp: (bottom - start) * 160 / densityDpi });
+  return bands;
+}
+
+export function blankBand(reference, current, profile, bottom) {
+  return blankBands(reference, current, profile, bottom).reduce((max, b) => Math.max(max, b.dp), 0);
+}
+
+const contentClasses = new Set(['TextView','EditText','Button','CheckBox','ToggleButton','Image','ImageView','RadioButton','Switch','Spinner']);
+// Trần phụ 120 dp tương ứng .rs-panel { padding: 12px 14px 82px; } (src/features/resources/resources.css:888)
+// cộng lề thẻ và khoảng hở tới thanh điều hướng dưới (~96–101 dp); inset IME tồn dư (~250–350 dp) vẫn bị bắt.
+const scrollEndPadCapDp = 120;
+// Chỉ cho phép cắt tối đa 12 dp phần viền ngang phẳng + đệm trong đỉnh pill "Điều hướng di động"
+// (trên phoneL thực tế: 5,45–5,82 dp); dải lấn sâu hơn phủ thanh nav vẫn bị giữ vào adjustedDp.
+const navBorderCapDp = 12;
+
+export function adjustedClosedBlank(reference, current, nodes, row, bottom) {
+  const bands = blankBands(reference, current, row, bottom);
+  const rawDp = bands.reduce((max, b) => Math.max(max, b.dp), 0);
+  if (!bands.length || !Array.isArray(nodes) || !nodes.length) {
+    return { rawDp, adjustedDp: rawDp, scrollEndPadDp: 0, note: '' };
+  }
+  const nav = nodes.find(n => n.visible && n.label === 'Điều hướng di động' && valid(n.b));
+  const actionBtns = nodes.filter(n => n.visible && n.cls === 'Button' && valid(n.b) &&
+    (n.label === row.action || (row.flow === 'editor' && n.label === 'Kiểm tra')));
+  const action = actionBtns.find(n => n.label === row.action);
+  const lastContentBottom = action && nav && actionBtns.every(n => unobstructed(n.b, nodes, row, nav.b[1]))
+    ? Math.max(...actionBtns.map(n => n.b[3])) : null;
+  const tol = Math.max(1, Math.ceil(row.densityDpi / 160));
+  let adjustedDp = 0, scrollEndPadDp = 0;
+  for (const band of bands) {
+    // Trên phoneL, viền ngang trên và đệm trong của thanh "Điều hướng di động" có thể phẳng theo hàng
+    // khiến blankBands() kéo band.y1 lấn qua nav.b[1]; chỉ cắt khi mức lấn <= navBorderCapDp (12 dp).
+    const navOverlapDp = nav && band.y0 < nav.b[1] && band.y1 >= nav.b[1]
+      ? (band.y1 - nav.b[1] + 1) * 160 / row.densityDpi : 0;
+    const visibleY1 = navOverlapDp > 0 && navOverlapDp <= navBorderCapDp ? nav.b[1] - 1 : band.y1;
+    const visibleDp = (visibleY1 + 1 - band.y0) * 160 / row.densityDpi;
+    const isBottomPad = lastContentBottom !== null && nav !== undefined &&
+      band.y0 >= lastContentBottom - tol &&
+      band.y0 < nav.b[1] &&
+      visibleY1 < nav.b[1] &&
+      visibleDp <= scrollEndPadCapDp &&
+      !nodes.some(n => n.visible && valid(n.b) && contentClasses.has(n.cls) &&
+        n.label !== 'Điều hướng di động' && n.parent !== 'Điều hướng di động' &&
+        n.b[3] > band.y0 + (actionBtns.includes(n) ? tol : 0) && n.b[1] <= visibleY1);
+    if (isBottomPad) scrollEndPadDp = Math.max(scrollEndPadDp, visibleDp);
+    else adjustedDp = Math.max(adjustedDp, band.dp);
+  }
+  const note = scrollEndPadDp > 0
+    ? (row.flow === 'editor'
+      ? 'Loại trừ đệm cuối vùng cuộn dưới nút hành động trên thanh điều hướng dưới (resources.css:888), không che phần tử'
+      : 'Loại trừ đệm cuối vùng cuộn dưới nút hành động trên thanh điều hướng dưới, không che phần tử')
+    : '';
+  return { rawDp, adjustedDp, scrollEndPadDp, note };
 }

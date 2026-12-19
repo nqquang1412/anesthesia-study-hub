@@ -67,7 +67,7 @@ if (!(Test-Path -LiteralPath "$exe\build.json")) { .\scripts\qa\build-qa-exe.ps1
 if ($LASTEXITCODE -gt 1) { throw 'Baseline QA gặp lỗi hoặc phát hiện mất dữ liệu' }
 ```
 
-Lượt chung chạy V2 và V5 trên Windows, V9–V11 trên AVD. `-Baseline` thêm các ca H và Matrix. Mã 1 có nghĩa còn ca `NOT_TESTED`. Xem `summary.md` để phân biệt ca thiếu bằng chứng với lỗi đã tái hiện. V5 Android dùng lượt w4qa riêng theo README QA.
+Lượt chung chạy V2 và V5 trên Windows, V9–V11 trên AVD. `-Baseline` thêm các ca H và Matrix. Mã 1 có nghĩa còn ca `NOT_TESTED`. Xem `summary.md` để phân biệt ca thiếu bằng chứng với lỗi đã tái hiện. V5 Android, H-002 mở lại lạnh và ca khởi động lạnh `COLD-START` (`-Cases COLD-START -Targets avd -AppId app.anesthesiastudyhub.rs.w4qa -Seed -Apk <APK QA>`) dùng lượt `.w4qa` riêng theo README QA.
 
 Chỉ nhận `win` và `avd`. NP05J chưa được PO xác nhận nên `-Targets device` bị từ chối kể cả khi có cờ xác nhận. Issue thiết bị thật sẽ xử lý foreground và overlay. Android chỉ dùng `adb -s emulator-5560` với `ash_audit_v030` API 35. Nếu PID giữ cổng, tên AVD hoặc API thay đổi, dừng cấu hình và khôi phục màn hình, chuyển cảnh báo cho Claude kiểm tra thủ công.
 

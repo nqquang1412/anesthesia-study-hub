@@ -12,6 +12,7 @@ import { retention } from './retention.mjs';
 import { runDka } from './android-dka.mjs';
 import { runHeap } from './android-heap.mjs';
 import { runIme } from './android-ime.mjs';
+import { runColdStart } from './android-cold-start.mjs';
 
 // uiautomator có thể trả 0 dù WebView chưa idle. Chỉ đọc tệp của lần dump đã xác nhận.
 export async function dumpUi(adb, name, pause = delay) {
@@ -81,7 +82,7 @@ export function screen(host) {
   };
   const back = () => shell('input','keyevent','4');
   const exit = async () => {
-    for (let i = 0; i < 4 && active(); i++) { back(); await delay(800); }
+    for (let i = 0; i < 6 && active(); i++) { back(); await delay(800); }
     need(!active(), 'Chưa thoát bằng Back');
     await delay(1600);
   };
@@ -177,6 +178,7 @@ export async function android(a, c, repeat, v9Ops, validTarget) {
   const { id } = c.result;
   c.step('Đúng đích, version và sách QA synthetic');
   if (id === 'IME') return runIme(a, c);
+  if (id === 'COLD-START') return runColdStart(a, c);
   if (id === 'H-002') return retention(a, c);
   if (id === 'DKA') return runDka(a, c, repeat);
   if (id === 'HEAP') return runHeap(a, c, repeat);
