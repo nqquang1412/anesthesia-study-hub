@@ -1,0 +1,39 @@
+/* Tách số và biểu tượng để câu có ba chữ số vẫn đủ chỗ cho cả cờ. */
+.q-nav-item {
+  flex-direction: column;
+  gap: 1px;
+  padding: 2px;
+  line-height: 1.2;
+  border-width: 2px;
+  scroll-margin: 5px;
+}
+
+.q-nav-item::before { content: none; }
+
+/* Giữ viền câu hiện tại cả khi các nút tạm bị vô hiệu hóa lúc tải. */
+.q-nav-rail .q-nav-item[aria-current="step"] {
+  border-color: var(--accent);
+  font-weight: 700;
+}
+
+.q-nav-item.is-locked {
+  opacity: 1;
+  color: var(--text-muted);
+}
+
+.q-nav-marks {
+  display: flex;
+  gap: 3px;
+  color: var(--text-secondary);
+}
+
+.q-nav-item.is-locked .q-nav-marks { color: var(--text-muted); }
+.q-nav-item.is-draft .q-nav-marks { color: var(--info); }
+.q-nav-item.is-correct .q-nav-marks { color: var(--ok); }
+.q-nav-item.is-wrong .q-nav-marks { color: var(--danger); }
+.q-nav-item.is-unanswered .q-nav-marks,
+.q-nav-flag { color: var(--warn); }
+
+@media (forced-colors: active) {
+  .q-nav-rail .q-nav-item[aria-current="step"] { border-style: dashed; }
+}
