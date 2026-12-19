@@ -411,25 +411,39 @@ test('IME · adjustedClosedBlank chỉ loại trừ đệm cuối vùng cuộn h
   const rStuck = adjustedClosedBlank(before, stuckClosed, stuckNodes, p, p.height);
   assert.equal(rStuck.scrollEndPadDp, 0);
   assert.equal(rStuck.adjustedDp, 140);
-  // 5. Viền ngang trên phẳng của "Điều hướng di động" khiến blankBands lấn qua nav.b[1] và sai số DPR <= 1 dp ở action.b[3].
+  // 5. Viền ngang trên phẳng của "Điều hướng di động" khiến blankBands lấn <= 12 dp qua nav.b[1] và sai số DPR <= 1 dp ở action.b[3].
   const navOverlapNodes = [
     { label: 'Lưu và kích hoạt', cls: 'Button', visible: true, clickable: true, b: [40, 150, 150, 183] },
     { label: 'Điều hướng di động', cls: 'View', visible: true, clickable: false, b: [0, 280, 160, 320] },
   ];
-  const navOverlapClosed = makeImg([182, 295]);
+  const navOverlapClosed = makeImg([182, 290]);
   const rNavOverlap = adjustedClosedBlank(before, navOverlapClosed, navOverlapNodes, p, p.height);
-  assert.equal(rNavOverlap.rawDp, 113);
+  assert.equal(rNavOverlap.rawDp, 108);
   assert.equal(rNavOverlap.scrollEndPadDp, 98);
   assert.equal(rNavOverlap.adjustedDp, 0);
+  // 5b. Luồng khác editor (devine) dùng ghi chú trung tính, không dẫn resources.css:888.
+  const devineRow = { ...p, flow: 'devine', action: 'Tính kết quả' };
+  const devineNodes = [
+    { label: 'Tính kết quả', cls: 'Button', visible: true, clickable: true, b: [40, 150, 150, 180] },
+    { label: 'Điều hướng di động', cls: 'View', visible: true, clickable: false, b: [0, 285, 160, 320] },
+  ];
+  const rDevine = adjustedClosedBlank(before, padClosed, devineNodes, devineRow, p.height);
+  assert.equal(rDevine.scrollEndPadDp, 100);
+  assert.doesNotMatch(rDevine.note, /resources\.css:888/);
   // 6. Vượt trần 120 dp dù band.y1 lấn qua nav.b[1] vẫn KHÔNG được loại trừ.
   const stuckNavNodes = [
     { label: 'Lưu và kích hoạt', cls: 'Button', visible: true, clickable: true, b: [40, 100, 150, 140] },
     { label: 'Điều hướng di động', cls: 'View', visible: true, clickable: false, b: [0, 280, 160, 320] },
   ];
-  const stuckNavClosed = makeImg([140, 295]);
+  const stuckNavClosed = makeImg([140, 290]);
   const rStuckNav = adjustedClosedBlank(before, stuckNavClosed, stuckNavNodes, p, p.height);
   assert.equal(rStuckNav.scrollEndPadDp, 0);
-  assert.equal(rStuckNav.adjustedDp, 155);
+  assert.equal(rStuckNav.adjustedDp, 150);
+  // 7. Dải <= 120 dp phía trên nav.b[1] nhưng phủ sâu (> 12 dp) qua thanh "Điều hướng di động" -> KHÔNG được loại trừ.
+  const coverNavClosed = makeImg([182, 320]);
+  const rCoverNav = adjustedClosedBlank(before, coverNavClosed, navOverlapNodes, p, p.height);
+  assert.equal(rCoverNav.scrollEndPadDp, 0);
+  assert.equal(rCoverNav.adjustedDp, 138);
 });
 
 test('IME · enableSave không bỏ tick khi gọi lần hai dù WebView báo checked=false, và báo Missing nếu nút vẫn tắt', async () => {

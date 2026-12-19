@@ -157,6 +157,9 @@ const contentClasses = new Set(['TextView','EditText','Button','CheckBox','Toggl
 // Trần phụ 120 dp tương ứng .rs-panel { padding: 12px 14px 82px; } (src/features/resources/resources.css:888)
 // cộng lề thẻ và khoảng hở tới thanh điều hướng dưới (~96–101 dp); inset IME tồn dư (~250–350 dp) vẫn bị bắt.
 const scrollEndPadCapDp = 120;
+// Chỉ cho phép cắt tối đa 12 dp phần viền ngang phẳng + đệm trong đỉnh pill "Điều hướng di động"
+// (trên phoneL thực tế: 5,45–5,82 dp); dải lấn sâu hơn phủ thanh nav vẫn bị giữ vào adjustedDp.
+const navBorderCapDp = 12;
 
 export function adjustedClosedBlank(reference, current, nodes, row, bottom) {
   const bands = blankBands(reference, current, row, bottom);
@@ -168,19 +171,21 @@ export function adjustedClosedBlank(reference, current, nodes, row, bottom) {
   const actionBtns = nodes.filter(n => n.visible && n.cls === 'Button' && valid(n.b) &&
     (n.label === row.action || (row.flow === 'editor' && n.label === 'Kiểm tra')));
   const action = actionBtns.find(n => n.label === row.action);
-  const lastContentBottom = action && nav && unobstructed(action.b, nodes, row, nav.b[1])
+  const lastContentBottom = action && nav && actionBtns.every(n => unobstructed(n.b, nodes, row, nav.b[1]))
     ? Math.max(...actionBtns.map(n => n.b[3])) : null;
   const tol = Math.max(1, Math.ceil(row.densityDpi / 160));
   let adjustedDp = 0, scrollEndPadDp = 0;
   for (const band of bands) {
     // Trên phoneL, viền ngang trên và đệm trong của thanh "Điều hướng di động" có thể phẳng theo hàng
-    // khiến blankBands() kéo band.y1 lấn qua nav.b[1]; chỉ cắt phần nằm bên trong nav khi kiểm đệm cuối.
-    const visibleY1 = nav && band.y0 < nav.b[1] && band.y1 >= nav.b[1] ? nav.b[1] - 1 : band.y1;
+    // khiến blankBands() kéo band.y1 lấn qua nav.b[1]; chỉ cắt khi mức lấn <= navBorderCapDp (12 dp).
+    const navOverlapDp = nav && band.y0 < nav.b[1] && band.y1 >= nav.b[1]
+      ? (band.y1 - nav.b[1] + 1) * 160 / row.densityDpi : 0;
+    const visibleY1 = navOverlapDp > 0 && navOverlapDp <= navBorderCapDp ? nav.b[1] - 1 : band.y1;
     const visibleDp = (visibleY1 + 1 - band.y0) * 160 / row.densityDpi;
     const isBottomPad = lastContentBottom !== null && nav !== undefined &&
       band.y0 >= lastContentBottom - tol &&
       band.y0 < nav.b[1] &&
-      visibleY1 <= nav.b[1] &&
+      visibleY1 < nav.b[1] &&
       visibleDp <= scrollEndPadCapDp &&
       !nodes.some(n => n.visible && valid(n.b) && contentClasses.has(n.cls) &&
         n.label !== 'Điều hướng di động' && n.parent !== 'Điều hướng di động' &&
@@ -189,7 +194,9 @@ export function adjustedClosedBlank(reference, current, nodes, row, bottom) {
     else adjustedDp = Math.max(adjustedDp, band.dp);
   }
   const note = scrollEndPadDp > 0
-    ? 'Loại trừ đệm cuối vùng cuộn dưới nút hành động trên thanh điều hướng dưới (resources.css:888), không che phần tử'
+    ? (row.flow === 'editor'
+      ? 'Loại trừ đệm cuối vùng cuộn dưới nút hành động trên thanh điều hướng dưới (resources.css:888), không che phần tử'
+      : 'Loại trừ đệm cuối vùng cuộn dưới nút hành động trên thanh điều hướng dưới, không che phần tử')
     : '';
   return { rawDp, adjustedDp, scrollEndPadDp, note };
 }

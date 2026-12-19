@@ -132,6 +132,7 @@ async function setGoal(a, value, pause) {
 }
 
 async function restoreDefaults(a, c, pause) {
+  let goalRestoreWarning = null;
   if (!a.active()) await a.start();
   await goHome(a, c, pause);
   try {
@@ -152,8 +153,9 @@ async function restoreDefaults(a, c, pause) {
     if (clearBtn?.clickable) {
       await scrollAndTap(a, /^Bỏ mục tiêu$/, pause, 4);
     }
-  } catch {
-    // Vẫn tiếp tục khôi phục giao diện và phông chữ đọc.
+  } catch (e) {
+    // Vẫn tiếp tục khôi phục giao diện và phông chữ đọc, đồng thời ghi cảnh báo trung thực.
+    goalRestoreWarning = clean(e);
   }
   await goHome(a, c, pause);
   await a.tap(/^Cài đặt$/);
@@ -163,6 +165,7 @@ async function restoreDefaults(a, c, pause) {
   await scrollAndTap(a, /^Không chân$/, pause, 6);
   await pause(800);
   await goHome(a, c, pause);
+  return { goalRestoreWarning };
 }
 
 export async function runColdStart(a, c, pause = delay, deps = {}) {
@@ -219,6 +222,7 @@ export async function runColdStart(a, c, pause = delay, deps = {}) {
 
     // 4. Khởi động lạnh: am force-stop CHỈ trên gói QA .w4qa.
     need(a.name === qaPkg && a.name.endsWith('.w4qa'), 'Chỉ cho phép force-stop gói QA .w4qa');
+    if (a.ownsPort) need(a.ownsPort(), 'Mất PID giữ cổng AVD trước force-stop');
     a.shell('am', 'force-stop', a.name);
     await pause(1500);
     need(!a.active(), 'force-stop chưa dừng gói QA');
@@ -272,8 +276,9 @@ export async function runColdStart(a, c, pause = delay, deps = {}) {
     throw e;
   } finally {
     try {
-      await restore(a, c, pause);
-      report.restored = true;
+      const res = await restore(a, c, pause);
+      if (res?.goalRestoreWarning) report.goalRestoreWarning = res.goalRestoreWarning;
+      report.restored = !res?.goalRestoreWarning;
     } catch (e) {
       report.restoreError = clean(e);
       if (!primaryError) throw new Error('Khôi phục sau COLD-START · ' + clean(e));

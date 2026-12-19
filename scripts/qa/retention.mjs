@@ -1,6 +1,7 @@
 import { randomBytes } from 'node:crypto';
 import { clean, delay, need, Missing } from './common.mjs';
 import { appPid } from './android-exit.mjs';
+import { qaPkg } from './android-host.mjs';
 import { bounds, find, overlap } from './measure.mjs';
 
 export const alert = 'ĐỀ XUẤT NÂNG ASH-UX-002 LÊN P0';
@@ -204,7 +205,8 @@ export async function exitAppForRetention(a, trial, pause = delay) {
   trial.backExited = !a.active();
   need(trial.backExited, 'App trở lại foreground trước khi mở lại');
   // Sau RM-02 tiến trình vẫn sống sau Back. Chỉ force-stop trên gói QA .w4qa để mở lại lạnh từ đĩa.
-  if (a.name?.endsWith('.w4qa') && !a.usb) {
+  if (!a.usb && a.name === qaPkg && a.name.endsWith('.w4qa')) {
+    if (a.ownsPort) need(a.ownsPort(), 'Mất PID giữ cổng AVD trước force-stop');
     a.shell('am', 'force-stop', a.name);
     await pause(1000);
     need(!a.active(), 'force-stop chưa dừng gói QA');
