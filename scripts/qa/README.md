@@ -105,9 +105,87 @@ Với `-Ref`, script tạo worktree detached của clone cục bộ trong `artif
 - Hồ sơ gốc là `D:\Dev\ash-local-archives\ui-audit-20261217`. Không đổi marker. Harness kiểm tra `app\ash-project-root.txt` trỏ đúng `qa-root`, kiểm SHA-256 của EXE, PDFium và `fixtures\ash_ui_audit_seed.zip`. Mỗi ca Windows mở một bản sao mới trong `rm00-<UUID>`, có marker riêng và dữ liệu synthetic. Các biến WebView2 chỉ truyền cho tiến trình con. Harness yêu cầu hồ sơ WebView riêng, kiểm PID, đường dẫn EXE, tiến trình WebView2 con, hồ sơ và cổng loopback trước khi gắn Playwright. Nếu runtime vẫn dùng hồ sơ chung `%LOCALAPPDATA%\app.anesthesiastudyhub.rs\EBWebView` thì kiểm tra hồ sơ có thể chặn ca đo. Cần quyền đọc Win32_Process và Get-NetTCPConnection. Hồ sơ và snapshot DB để riêng ngoài Git, không tự xóa.
 - Mặc định CDP dùng `WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS`. Chỉ bật `-CdpViaPolicy` khi đã đóng mọi `ash-app.exe`. Không mở thêm bản khác trong lúc chạy. Harness kiểm tra tiến trình, tạm đặt giá trị `ash-app.exe` tại `HKCU:\Software\Policies\Microsoft\Edge\WebView2\AdditionalBrowserArguments` và ghi `cdpMethod` là `policy-hkcu` trong `run.json`. PowerShell khôi phục giá trị và kiểu cũ khi kiểm tra xong cờ của WebView2, khi lỗi hoặc khi mất kết nối với Node. Không cưỡng bức dừng PowerShell đang giữ policy.
 - Android chỉ khởi động `ash_audit_v030` tại `android-avd` trong cùng hồ sơ, API 35, cổng 5560 phải trống. Dùng `-read-only -no-snapshot -no-window` để giữ AVD. Khi không truyền APK, cần app 0.3.0/3000. Khi không truyền `-Seed`, cần có sẵn seed. Mọi lệnh adb đều dùng `-s emulator-5560`. Kiểm tra PID, tên AVD, API và sách QA synthetic. Thay đổi phoneL 1080×2400 @440, font 1.0 và thao tác lưu nằm trong phiên tạm. Kết thúc theo đúng tiến trình do harness mở. Không gỡ gói hoặc xóa dữ liệu.
-- **NP05J chưa được PO xác nhận.** Cả hai điểm vào từ chối `-Targets device`, kể cả khi chọn cùng target khác hoặc có `-DeviceConfirmed`. Baseline chỉ ghi H-002 trên máy thật là `NOT_TESTED`. Issue thiết bị thật sẽ xử lý việc kiểm tra foreground và overlay của ứng dụng khác trước khi cho phép chạm hoặc chụp ảnh trên NP05J.
+- **Thiết bị thật NP05J (`-Targets device`, #132):** Đã bật riêng sau khi PO xác nhận cài song song gói QA `app.anesthesiastudyhub.rs.w4qa` (không chạm app production `app.anesthesiastudyhub.rs`). Bắt buộc chạy **riêng lẻ** (`-Targets device`, không gộp `win`/`avd`), kèm cờ `-DeviceConfirmed` và biến môi trường `$env:ASH_QA_DEVICE` khớp mã băm SHA-256 của NP05J (`model=NP05J`, `API=36`, `arm64-v8a`, `1504×2400 @360 dpi`, không có `wm` override). Mọi lệnh adb đều đi qua danh sách cho phép (`assertDeviceCommand` trong `android-device.mjs`): cấm tuyệt đối `uninstall`, `pm clear`, `root`/`unroot`, `reboot`, `pull`, `run-as`, `wm` ghi, `settings put` ngoài ba khóa `system` gồm `font_scale`, `accelerometer_rotation` (0–1) và `user_rotation` (0–3) và mọi tham chiếu tới gói production (trừ `pm list packages` chỉ đọc). Baseline `-Targets win,avd` vẫn ghi `H-002-device` là `NOT_TESTED` (`Chưa chọn -Targets device`).
+
+## Thiết bị thật NP05J (Android 16 · API 36 · gói `.w4qa` cài song song)
+
+### Checklist chuẩn bị của PO trước khi chạy
+1. Cắm cáp USB debug ổn định, mở khóa màn hình NP05J và đặt máy về màn hình chính (app `.w4qa` chưa mở sẵn).
+2. Trong **Tùy chọn nhà phát triển**, bật **Duy trì chế độ thức (Stay awake)** để giữ màn hình sáng khi cắm cáp, nhất là lượt dài. NP05J có mật khẩu khóa màn hình. Khi máy khóa, `.w4qa` mất foreground. Bật **Cài đặt qua USB** nếu ROM hỏi xác nhận cài APK debug.
+3. Chọn bố cục **English** trên **Gboard** cho các ca tự động để `adb shell input text` không ghép dấu vào mã QA. Riêng `IME-VI`, chọn **Tiếng Việt → QWERTY** để gõ Telex, rồi chuyển lại **English** trước khi chạy ca khác.
+4. Bật **Không làm phiền (Do Not Disturb)** để tránh thông báo/overlay cắt ngang foreground guard.
+5. Đặt máy hướng **dọc (`1504×2400`)**. Nếu chạy `IME` hoặc `Matrix` không kèm `-AutoRotate`, bật **Tự động xoay** trên máy rồi xoay theo lời nhắc.
+
+### Lệnh chạy mẫu (PowerShell 5.1 — không ghi serial thật vào kho)
+```powershell
+. .\scripts\dev-env.ps1
+$env:ASH_QA_DEVICE = '<serial-NP05J-cua-ban>'
+$apk = 'D:\Dev\ash-local-archives\ui-audit-20261217\qa-apks\7381d7b-w4qa-arm64-v8a.apk'
+$dev = @{ Targets = 'device'; DeviceConfirmed = $true; AppId = 'app.anesthesiastudyhub.rs.w4qa' }
+
+# Cài APK arm64-v8a (ký debug) và nạp seed không root qua /sdcard/Download/ + SAF
+.\scripts\qa\run-qa.ps1 @dev -Cases V5 -Apk $apk -Seed
+
+# Các ca đóng cổng W1 -> W2
+.\scripts\qa\run-qa.ps1 @dev -Cases V9 -ValidTarget 20 -V9Ops theme,highlight,fsrs
+.\scripts\qa\run-qa.ps1 @dev -Cases V11 -Repeat 10
+.\scripts\qa\run-qa.ps1 @dev -Cases H-002
+.\scripts\qa\run-qa.ps1 @dev -Cases COLD-START
+.\scripts\qa\run-qa.ps1 @dev -Cases PBACK
+.\scripts\qa\run-qa.ps1 @dev -Cases IME
+.\scripts\qa\run-qa.ps1 @dev -Cases IME-VI -ImeLayout telex
+# Bỏ qua -ImeLayout vni trên Gboard của NP05J (NOT_TESTED).
+.\scripts\qa\run-qa.ps1 @dev -Cases Matrix
+
+# Chạy từng lượt riêng. Chọn sẵn tiếng Việt QWERTY Telex cho lượt IME-VI.
+& .\scripts\qa\run-qa.ps1 -Cases IME-VI -ImeLayout telex -ImeAutoType -Targets device -DeviceConfirmed -AppId app.anesthesiastudyhub.rs.w4qa
+& .\scripts\qa\run-qa.ps1 -Cases Matrix -AutoRotate -Targets device -DeviceConfirmed -AppId app.anesthesiastudyhub.rs.w4qa
+.\scripts\qa\run-qa.ps1 @dev -Cases IME -AutoRotate
+```
+
+### Tự gõ và tự xoay trên NP05J
+
+Cả hai cờ mặc định tắt và chỉ dùng với `-Targets device`. Chạy riêng `IME-VI` để PO chọn đúng bố cục trước khi đo. Harness không đổi IME hoặc cài đặt Gboard.
+
+- **`-ImeAutoType` (`--ime-auto-type`)** cần ca `IME-VI` và `-ImeLayout telex` hoặc `vni`. Harness dùng `input tap` trên phím Gboard, nghỉ khoảng 150 ms giữa hai phím. Với chuỗi VNI, [`gboard-typer.mjs`](./gboard-typer.mjs) mô phỏng phím số bằng `input swipe` tại chỗ 700 ms trên hàng QWERTY. Harness không dùng `input text` để gõ chuỗi này.
+- **Gboard trên NP05J không có VNI.** Mục Tiếng Việt chỉ cho chọn bố cục như QWERTY, Viết tay, QWERTZ… Số nhập từ `?123` không ghép dấu. `-ImeLayout vni` chỉ chọn chuỗi thử `Ga6y me6 ho62i su71c`. Ca `IME-VI` với `vni` vẫn là `NOT_TESTED`. Cần IME khác hỗ trợ VNI, chẳng hạn Laban Key (ngoài phạm vi theo PO).
+- Hồ sơ `np05j-gboard-qwerty-portrait` chỉ áp dụng cho NP05J dọc 1504×2400 @360 dpi, Gboard QWERTY tiếng Việt, `imeTopPx = 1743 ± 24`. Thiếu điều kiện đo, ô chưa rỗng, sai focus hoặc không sửa được chữ hoa thì ô đó là `NOT_TESTED`. Nếu lệch văn bản, harness lưu ảnh và giá trị, kiểm lại đúng ô, xóa bằng Backspace rồi thử lại một lần. Khi màn hình hoặc IME đã đổi, harness dừng gõ vào ô đó. Nếu chỉ còn sai văn bản thì PO cần gõ tay xác nhận. Lỗi phím tắt, hình học, nút bị che hoặc đổi IME vẫn được ghi nhận dù gõ lại đúng chữ.
+- `IME-VI-device.json` và `IME-VI-prompts.md` ghi `inputMode` (`manual` hoặc `auto-tap-gboard`), hồ sơ và `selected_input_method_subtype` trước/sau. Mã subtype chỉ để đối chiếu. Chọn `-ImeLayout` không tự chuyển bố cục bàn phím.
+- **`-AutoRotate` (`--auto-rotate`)** áp dụng cho phiên có `IME` hoặc `Matrix`. Harness lưu hai khóa xoay, đặt `accelerometer_rotation=0`, chọn `user_rotation=0` khi dọc hoặc `1` khi ngang và chờ kích thước hiển thị xác nhận. Trong `finally`, harness trả góc và chế độ cảm biến về giá trị gốc rồi đọc lại cả hai, kể cả khi ca đo lỗi. Xem `run.json` → `device.rotationSettings` (`original`, `after`, `restored`). Nếu thiếu giá trị gốc thì dừng trước khi ghi. Nếu mất kết nối hoặc khôi phục thất bại, đối chiếu giá trị gốc trong báo cáo và kiểm tra lại máy trước lượt tiếp theo.
+
+### Phạm vi các ca thiết bị
+
+- **Seed không root (`restoreSeedDevice`):** Kiểm tra SHA-256 ZIP cục bộ; chỉ đẩy lên `/sdcard/Download/ash_ui_audit_seed.zip` khi chưa có (trùng hash thì dùng lại và không xóa; khác hash thì dừng), mở `"Khôi phục từ tệp ZIP"` → `"Khôi phục…"` và tạm mở ngoại lệ foreground guard riêng cho `DocumentsUI` trong `withSafPicker` (tự tắt ở `finally`, chờ tối đa 180 s nếu cần PO chọn tay), sau đó xác nhận preflight `"Đã khôi phục 7 tệp"`.
+- **`IME` trên thiết bị thật** đo 4 hồ sơ tablet (`tabletP-fs100`, `tabletP-fs130`, `tabletL-fs130`, `tabletL-fs100`, tổng 88 dòng tại `IME-device.csv`), đổi tạm `font_scale` có khôi phục và kiểm lại trong `finally`, chờ tối đa 300 s/lần xoay.
+- **`IME-VI` trên Gboard** đo lần lượt `Thẻ thuật ngữ`, `Ghi chú lề`, `Tên học liệu`, `Mặt trước thẻ`, `Tìm nhanh` (Devine chỉ có ô số nên ghi `NOT_APPLICABLE`). Mặc định PO gõ `Gaay mee hooif suwcs` (Telex) để đối chiếu NFC với `Gây mê hồi sức` và xác nhận không kích hoạt phím tắt. Trong [`android-ime-vi.mjs`](./android-ime-vi.mjs), `fullyVisible` kiểm tra ô không bị che và chỉ so chiều cao trước/sau khi gõ vì ô `Tìm nhanh` có thể hẹp lại để nhường chỗ cho nút xóa `⌫`. Khoảng hở với IME vẫn phải `≥ 8 dp`.
+- **`PBACK` (ASH-UX-074)** cần `navigation_mode == 2` (khác 2 ghi `NOT_TESTED`). Vuốt từ mép trái ở Tổng quan phải về launcher mà không crash. Nếu có lớp phủ (`Dialog` hoặc `AlertDialog`), cử chỉ chỉ đóng lớp phủ và giữ Tổng quan.
 - `-OutDir` mặc định `D:\Dev\anesthesia-study-hub\artifacts`, cũng nhận thư mục `artifacts` ở gốc worktree. Không nhận đường dẫn con tùy ý hoặc junction. Mỗi lần tạo `<ngày>/baseline/<7 ký tự SHA của worktree>/<UUID>/`. SHA worktree có thể khác SHA của binary baseline `c3bde5e`.
 - Khi GUI bị sandbox từ chối, có thể truyền lý do đã lọc vào biến phiên `ASH_QA_WIN_BLOCKED` để chỉ đo Win32. Tương tự, `ASH_QA_AVD_BLOCKED` chỉ ghi nhận lý do không chạy AVD. Không đặt hai biến này khi chạy nghiệm thu. Không điền đường dẫn hay thông tin cá nhân.
+
+### Bẫy kỹ thuật trên NP05J
+
+**WebView 159 (Android 16)** có thể trả về lớp và nhãn accessibility khác AVD. `uiautomator dump` bỏ sót `aria-label` chuyển sang `getContainerTitle()`. Với `.w4qa`, [`AxDump`](./AxDump.java) đọc thêm `container-title` và `pane-title`. [`parse()`](./measure.mjs) lấy nhãn theo thứ tự `text` → `content-desc` → `container-title` → `pane-title`. AVD và `dumpSaf()` vẫn dùng `uiautomator dump`.
+
+- **Matrix** gặp `AlertDialog` ở bước rời phiên thay cho `Dialog` trên AVD. [`goHome()`](./android-home.mjs) tìm câu “Rời phiên …?” cùng nút “Ở lại” rồi mới chọn “Về thiết lập”.
+- **V10** chỉ nhận `AlertDialog` nhãn rỗng hoặc “Điểm yếu” khi có nút “Đóng phân tích”. Hai `<select>` có thể là `View` mang giá trị “Mọi chuyên đề” và “Mọi bài”. [`measure()`](./measure.mjs) tìm các giá trị này nếu thiếu nhãn “Chuyên đề” và “Bài”.
+- **IME** nhận `AlertDialog` của highlight khi có nút “Đóng khung ghi chú highlight”. Trong Editor, [`findEditorVerifyCheckbox()`](./android-ime.mjs) ưu tiên tìm theo nhãn. Khi mất nhãn, chỉ nhận `CheckBox` duy nhất ngay trước “Kiểm tra” → “Lưu và kích hoạt”. Chỉ `View` rỗng không bấm được mới được xen giữa. Harness kiểm tra `clickable` của nút lưu để tránh bỏ chọn khi `checked` báo sai.
+- **V11** tìm `TextView` cùng hàng bên trái “Tìm nhanh” nếu thanh tiêu đề mất nhãn. Khi thiếu tiêu đề khung ghi chú, [V11](./android-v11.mjs) tìm cặp “Đóng khung ghi chú highlight” và “Lưu highlight”. Với nút “Tùy chọn” mất nhãn, `findBookMenuButton()` yêu cầu đúng một ứng viên ở góc trên bên phải thẻ sách QA, đồng thời là `Button` hiển thị đầu tiên sau thẻ.
+- [`dumpAx()`](./android.mjs) thử tối đa 3 lần, cách nhau 1,5 giây khi lỗi tạm thời (`Missing`, `ETIMEDOUT`, exit 137, lỗi cửa sổ hoặc cache AX). Sai thiết bị hoặc mất foreground thì dừng ngay.
+- [`clean()`](./common.mjs) dùng lookbehind âm `(?<![\w.])` để ẩn đường dẫn ổ đĩa Windows mà vẫn giữ phần `ax.jar:/system` của `CLASSPATH` và thông báo lỗi phía sau.
+
+**V9 trên ROM ZTE/nubia.** NP05J tắt `logd` (`ro.debuggable=0`). Chỉ khi thiếu marker và buffer `logcat -b main` rỗng trên máy thật, [`captureDeviceExitEvidence()`](./android-exit.mjs) mới dùng `dumpsys activity exit-info` theo đúng gói, PID và khoảng thời gian đo. [V9](./android-v9.mjs) ghi `abort=true` nếu mã thoát báo lỗi hoặc PID đổi khi mở lại. `summary.md` ghi `logcat=NOT_TESTED (logd tắt)`, JSON ghi `logcatStatus=DEVICE_LOGD_DISABLED_NOT_TESTED`. Lượt `fast` vẫn đo `lastActionToBackMs`. Hai mốc `lastBackToExitMs` và `lastActionToExitMs` để `null`, `timing` ghi `NOT_TESTED (logd tắt)`.
+
+**PBACK vuốt nguyên tử.** [`swipeBackFromLeftEdge()`](./android-pback.mjs) gửi một lệnh `input swipe` 220 ms qua `a.shell()` trong `withPredictiveBackGesture()`. Harness bỏ ảnh giữa cử chỉ vì độ trễ chụp qua USB có thể khiến Android 16 hủy Back. Kiểm tra hiệu ứng bằng mắt (`previewVisual: 'MANUAL_REVIEW'`). Chuỗi `motionevent DOWN/MOVE/UP` cũ (`fe4148a`) phải luôn nhả `UP` qua `rawAdb` kể cả khi mất foreground. `input swipe` không cần gửi `UP` riêng.
+
+### Kết quả NP05J ngày 20/12/2026
+
+Tiền tố `serialHash` là `36161c2c487d`. Mã lượt là 8 ký tự đầu của UUID.
+
+| Ca | Kết quả | Bằng chứng | Mã lượt |
+|---|---|---|---|
+| `IME-VI` · `telex` | `PASS` | 5/5 ô, `-ImeAutoType` | `fe8065f2` |
+| `Matrix` | `PASS` | 38 ảnh với `-AutoRotate`, gồm 36 ảnh dọc và 2 ảnh ngang (Tổng quan, Reader) | `a6ed00bb` |
+| `IME-VI` · `vni` | `NOT_TESTED` | Gboard trên máy không có VNI | — |
 
 ## Đọc kết quả
 

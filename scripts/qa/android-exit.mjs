@@ -93,6 +93,14 @@ export function readLog(a, mark, pid, reopenedPid, extra = []) {
   return redactLog(safe.join('\n'));
 }
 
+export const deviceLogdDisabled = 'DEVICE_LOGD_DISABLED_NOT_TESTED';
+export const crashExitReasons = Object.freeze([2, 3, 4, 5, 6, 7, 8, 9, 12, 14]);
+
+export function deviceClock(a) {
+  const time = a.shell('date', '+%Y-%m-%dT%H:%M:%S').replace('T', ' ');
+  return need(/^\d{4}-\d\d-\d\d \d\d:\d\d:\d\d$/.test(time) && time, 'Thiếu mốc thời gian thiết bị thật');
+}
+
 export function captureLog(a, c, key, trial, mark, pid, reopenedPid, extra) {
   const log = readLog(a, mark, pid, reopenedPid, extra);
   trial.rawLog = c.log(key + '-logcat', log);
@@ -101,6 +109,34 @@ export function captureLog(a, c, key, trial, mark, pid, reopenedPid, extra) {
   trial.symbols = meta;
   trial.logcat = logSummary(log, a.name, pid, reopenedPid, mark.marker, mark.tag);
   return log;
+}
+
+// ROM thiết bị thật (ví dụ ZTE NP05J persist.sys.ztelog.enable=0) có thể trả 0 byte cho logcat -b main.
+// Chỉ fallback sang dumpsys activity exit-info khi đã xác minh main buffer rỗng trên thiết bị thật; AVD giữ nguyên lỗi.
+export function captureDeviceExitEvidence(a, c, key, trial, mark, pid, reopenedPid, since, extra) {
+  try {
+    const log = captureLog(a, c, key, trial, mark, pid, reopenedPid, extra);
+    return { log, logdDisabled: false, exitCrash: false, pidChanged: Boolean(reopenedPid && reopenedPid !== pid) };
+  } catch (e) {
+    const isDevice = Boolean(a.usb && typeof a.verifyDevice === 'function');
+    if (!isDevice || !(e instanceof Missing) || !/^Thiếu mốc .+ trong logcat$/.test(e.message)) throw e;
+    const mainRaw = String(a.adb(['logcat', '-b', 'main', '-d', '-v', 'threadtime'], true) ?? '').trim();
+    if (mainRaw.length > 0) throw e;
+    const until = deviceClock(a);
+    const exitRaw = a.adb(['shell', 'dumpsys', 'activity', 'exit-info', a.name], true);
+    const rec = exitRecord(exitRaw, pid, a.name, since, until);
+    const pidChanged = Boolean(reopenedPid && reopenedPid !== pid);
+    const exitCrash = Boolean(rec && crashExitReasons.includes(rec.reason));
+    trial.logcatStatus = deviceLogdDisabled;
+    trial.exitInfo = c.log(key + '-exit-info', redactLog(rec?.text ?? '[không có ApplicationExitInfo cho PID trong cửa sổ]'));
+    trial.exitReason = rec?.reason ?? null;
+    trial.exitInfoCrash = exitCrash;
+    trial.logcat = {
+      package: a.name, lines: 0, FORTIFY: 0, fatal: 0, died: 0, ANR: 0,
+      status: deviceLogdDisabled, pidChanged,
+    };
+    return { log: null, logdDisabled: true, exitCrash, pidChanged };
+  }
 }
 
 function avdClock(a) {

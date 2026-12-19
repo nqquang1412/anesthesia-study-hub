@@ -29,8 +29,11 @@ export function hasSecret(text) {
 
 export function clean(err) {
   if (hasSecret(String(err.message || err))) return '[REDACTED]';
-  return String(err.message || err).trim().split(/\r?\n/)[0]
-    .replace(/[a-z]:[\\/].*/i, '<path>').replace(/emulator-\d+/gi, '<avd>')
+  let s = String(err.message || err).trim().split(/\r?\n/)[0];
+  for (const id of [process.env.ASH_QA_DEVICE, process.env.ANDROID_SERIAL]) {
+    if (id) s = s.replaceAll(id, '<target>');
+  }
+  return s.replace(/(?<![\w.])[a-z]:[\\/].*/i, '<path>').replace(/emulator-\d+/gi, '<avd>')
     .replace(/[\w.+-]+@[\w.-]+\.[a-z]+/gi, '<account>').slice(0, 700);
 }
 
@@ -124,6 +127,6 @@ export const screens = {
 export function matrix() {
   return themes.flatMap(theme => Object.entries(screens).map(([screen, [title, stem]]) => {
     const ref = `android/A-${stem}-phoneL-port-${theme}.png`;
-    return { theme, screen, title, win: null, auditPhoneL: fs.existsSync(path.join(old, ref)) ? ref : null };
+    return { theme, screen, title, win: null, device: null, auditPhoneL: fs.existsSync(path.join(old, ref)) ? ref : null };
   }));
 }

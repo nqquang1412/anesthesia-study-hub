@@ -123,8 +123,15 @@ export async function observeSave(a, trial, save, probe, now = () => performance
     const observed = now();
     const signal = trial.signal = { ...probe(nodes), attempt };
     if (!signal.confirmed) continue;
-    const frame = a.png();
-    a.back();
+    const isRealDevice = Boolean(a.usb && typeof a.verifyDevice === 'function');
+    let frame = null;
+    if (isRealDevice) {
+      a.back();
+      trial.signalFrame = 'SKIPPED_REAL_DEVICE_LATENCY';
+    } else {
+      frame = a.png();
+      a.back();
+    }
     const done = now();
     Object.assign(trial, { tapToSignalMs: Math.ceil(observed - start),
       signalToBackMs: Math.ceil(done - observed), tapToBackMs: Math.ceil(done - start),
@@ -205,8 +212,9 @@ export async function exitAppForRetention(a, trial, pause = delay) {
   trial.backExited = !a.active();
   need(trial.backExited, 'App trở lại foreground trước khi mở lại');
   // Sau RM-02 tiến trình vẫn sống sau Back. Chỉ force-stop trên gói QA .w4qa để mở lại lạnh từ đĩa.
-  if (!a.usb && a.name === qaPkg && a.name.endsWith('.w4qa')) {
-    if (a.ownsPort) need(a.ownsPort(), 'Mất PID giữ cổng AVD trước force-stop');
+  if (a.name === qaPkg && a.name.endsWith('.w4qa') && (!a.usb || typeof a.verifyDevice === 'function')) {
+    if (a.usb) a.verifyDevice();
+    else if (a.ownsPort) need(a.ownsPort(), 'Mất PID giữ cổng AVD trước force-stop');
     a.shell('am', 'force-stop', a.name);
     await pause(1000);
     need(!a.active(), 'force-stop chưa dừng gói QA');
@@ -236,7 +244,7 @@ export async function retention(a, c, pause = delay) {
       if (e instanceof Missing && a.active()) c.shot(key + '-unconfirmed', a.png());
       throw e;
     }
-    c.shot(key + '-signal', frame);
+    if (frame) c.shot(key + '-signal', frame);
     await exitAppForRetention(a, trial, pause);
     const { signal, tapToSignalMs, signalToBackMs, tapToBackMs, backs, activityExitedAt, reopenMode } = trial;
     c.step(key + '-back', { signal, tapToSignalMs, signalToBackMs, tapToBackMs, backs, activityExitedAt, reopenMode });

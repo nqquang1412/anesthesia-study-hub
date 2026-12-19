@@ -1,8 +1,10 @@
 import { clean, delay, Missing, need } from './common.mjs';
+import { qaPkg, readDeviceFontScale, setDeviceFontScale } from './android-host.mjs';
+import { waitDeviceOrientation } from './android-device.mjs';
 import { find } from './measure.mjs';
 import { goHome } from './android-home.mjs';
 import { setDisplay, withDisplay } from './android-display.mjs';
-import { adjustedClosedBlank, blankBand, forms, geometry, imeFrame, inputNodes, profiles, unobstructed } from './ime-measure.mjs';
+import { adjustedClosedBlank, blankBand, deviceProfiles, forms, geometry, imeFrame, inputNodes, profiles, unobstructed } from './ime-measure.mjs';
 
 const bug = 'PRODUCT_BUG_REPRODUCED';
 const keyboard = a => a.shell('settings','get','secure','default_input_method').trim();
@@ -20,13 +22,20 @@ export async function closeIme(a, pause) {
   need(frame(a).open === false, 'Back chưa đóng IME');
 }
 
+function findHighlightDialog(nodes) {
+  return find(nodes, /^Tạo hoặc chỉnh sửa highlight/, 'Dialog')
+    ?? (find(nodes, /^Đóng khung ghi chú highlight$/, 'Button')
+      ? nodes.find(n => n.visible && n.cls === 'AlertDialog')
+      : null);
+}
+
 // Chỉ cuộn trước khi focus ô cần đo. Giữ nguyên vị trí sau focus.
 async function reveal(a, row, select, pause) {
   const { width, height } = row;
   for (let i = 0; i < 12; i++) {
     const nodes = await a.dump();
     const node = need(select(nodes), 'Thiếu phần tử trong form ' + row.flow);
-    const dialog = find(nodes,/^Tạo hoặc chỉnh sửa highlight/,'Dialog');
+    const dialog = findHighlightDialog(nodes);
     const top = dialog ? dialog.b[1] : height * (row.flow === 'devine' ? .2 : .135);
     const bottom = dialog ? dialog.b[3] : height * .91;
     if (node.visible && node.b[1] > top && node.b[3] < bottom &&
@@ -47,8 +56,15 @@ async function openForm(a, row, pause) {
     await a.draft({ allowScroll:true });
     return;
   }
-  await a.tap(/^Thêm$/);
-  await a.tap(/^OSCE & Sổ tay$/);
+  const navNodes = await a.dump();
+  const directOsce = navNodes.find(n => n.visible && n.clickable && /^(OSCE|OSCE & Sổ tay)$/.test(n.label));
+  if (directOsce) {
+    a.tapXY(directOsce.b);
+    await pause(650);
+  } else {
+    await a.tap(/^Thêm$/, navNodes);
+    await a.tap(/^OSCE & Sổ tay$/);
+  }
   await a.tap(/^Sổ tay$/);
   if (row.flow === 'editor') {
     await a.tap(/^Thêm mục$/);
@@ -66,14 +82,31 @@ async function openForm(a, row, pause) {
   await pause(850);
 }
 
+export function findEditorVerifyCheckbox(nodes) {
+  const labeled = nodes.find(n => n.cls === 'CheckBox' && n.label === 'Tôi đã đối chiếu nội dung với nguồn.');
+  if (labeled) return labeled;
+  // WebView 159 trên Android 16 xuất <label className="rs-check"><input type="checkbox"/>...</label>
+  // thành CheckBox nhãn rỗng duy nhất ngay trước nút "Kiểm tra" và "Lưu và kích hoạt".
+  const checkIdx = nodes.findIndex(n => n.cls === 'Button' && n.label === 'Kiểm tra');
+  const saveIdx = nodes.findIndex(n => n.cls === 'Button' && n.label === forms.editor.action);
+  if (checkIdx < 0 || saveIdx <= checkIdx) return undefined;
+  const boxes = nodes.filter(n => n.cls === 'CheckBox');
+  if (boxes.length !== 1 || boxes[0].label) return undefined;
+  const idx = nodes.indexOf(boxes[0]);
+  if (idx < 0 || idx >= checkIdx) return undefined;
+  const betweenCheck = nodes.slice(idx + 1, checkIdx);
+  const betweenSave = nodes.slice(checkIdx + 1, saveIdx);
+  const inert = n => n.cls === 'View' && !n.label && !n.clickable;
+  return betweenCheck.every(inert) && betweenSave.every(inert) ? boxes[0] : undefined;
+}
+
 export async function enableSave(a, row, pause) {
   // Editor.tsx:1029 chỉ bật "Lưu và kích hoạt" khi checkbox được tick (disabled={!checked || busy}).
   // Không dựa vào node.checked của WebView (có thể luôn trả false và gây bỏ tick khi gọi lần hai).
   const saveBtn = list => list.find(n => n.cls === 'Button' && n.label === forms.editor.action);
   const current = await a.dump();
   if (saveBtn(current)?.clickable) return;
-  const { node, nodes } = await reveal(a,row,list => list.find(n => n.cls === 'CheckBox' &&
-    n.label === 'Tôi đã đối chiếu nội dung với nguồn.'),pause);
+  const { node, nodes } = await reveal(a,row,findEditorVerifyCheckbox,pause);
   if (saveBtn(nodes)?.clickable) return;
   // Form mới trống trên overlay QA. Chỉ thử phản hồi validation, không tạo học liệu hợp lệ.
   need(!inputNodes(nodes,'editor')[0].label && node.clickable, 'Không phải mục QA trống');
@@ -168,7 +201,7 @@ async function switchField(a,c,row,second,pause) {
       row.switchStatus = row.switchMeasurement.fieldPass ? 'PASS' : bug;
       return;
     }
-    const dialog = find(nodes,/^Tạo hoặc chỉnh sửa highlight/,'Dialog');
+    const dialog = findHighlightDialog(nodes);
     const top = Math.max(row.height*.16, dialog?.b[1] ?? 0);
     if (i === 3 || bottom-top < row.densityDpi*.5) break;
     const up = next.visible ? next.b[3] > bottom : row.flow === 'editor';
@@ -224,9 +257,99 @@ async function measureField(a,c,row,pause) {
   delete row.reason;
 }
 
-export async function runIme(a,c,pause = delay) {
-  const { ime } = c.result;
-  need(!a.usb && a.info.api === 35 && c.result.target === 'avd','IME chỉ chạy trên AVD API 35');
+async function runImeProfileFlows(a, c, p, current, rows, pause) {
+  await goHome(a,c,pause,closeIme);
+  for (const flow of Object.keys(forms)) {
+    const group = rows.filter(row => row.flow === flow);
+    for (const row of group) row.keyboard = current.keyboard;
+    let completed = 0;
+    try {
+      await openForm(a,group[0],pause);
+      await closeIme(a,pause);
+      for (const row of group) {
+        try { await measureField(a,c,row,pause); }
+        catch (e) {
+          if (!(e instanceof Missing)) throw e;
+          row.reason = clean(e);
+        }
+        c.step(p.key + '-' + flow + '-' + row.index,{ status:row.status });
+        // Giữ form để đo đổi focus, đóng IME cả khi ô vừa đo thiếu bằng chứng.
+        completed++;
+        if (completed < group.length) await closeIme(a,pause);
+      }
+    } catch (e) {
+      if (!(e instanceof Missing)) throw e;
+      for (const row of group.slice(completed)) row.reason = clean(e);
+      c.step(p.key + '-' + flow,{ reason:clean(e) });
+    }
+    // Dọn sheet và nháp ngay khi xong form, trước khi mở luồng tiếp theo.
+    await goHome(a,c,pause,closeIme);
+  }
+}
+
+export async function runIme(a,c,pause = delay, { rotationTimeoutMs = 300000, log = console.log } = {}) {
+  const { ime, target, key } = c.result;
+  if (target === 'device') {
+    need(a.usb && a.name === qaPkg && a.info?.api === 36 && typeof a.verifyDevice === 'function',
+      'IME trên thiết bị thật chỉ chạy trên NP05J API 36 gói .w4qa');
+    a.verifyDevice();
+    if (!a.active()) await a.start();
+    const beforeFont = readDeviceFontScale(a.shell);
+    ime.before = { font: beforeFont };
+    let primary;
+    try {
+      for (const p of deviceProfiles) {
+        const current = { ...p };
+        ime.profiles.push(current);
+        const rows = ime.rows.filter(row => row.key === p.key);
+        const metrics = await waitDeviceOrientation(a, p.orientation, rotationTimeoutMs, pause, log, 'IME');
+        if (!metrics) {
+          const reason = `Hết thời gian chờ xoay màn hình ${p.orientation} (${Math.round(rotationTimeoutMs / 1000)} s)`;
+          for (const row of rows) row.reason = reason;
+          c.step(p.key + '-orientation-timeout', { status: 'NOT_TESTED', reason });
+          continue;
+        }
+        if (metrics.width !== p.width || metrics.height !== p.height || metrics.physicalDensity !== p.densityDpi) {
+          const reason = `Kích thước thiết bị lệch (${metrics.width}x${metrics.height}@${metrics.physicalDensity}, cần ${p.width}x${p.height}@${p.densityDpi})`;
+          for (const row of rows) row.reason = reason;
+          c.step(p.key + '-metrics-mismatch', { status: 'NOT_TESTED', reason });
+          continue;
+        }
+        Object.assign(a.info, { width: p.width, height: p.height, dpi: p.densityDpi, fontScale: p.fontScale });
+        try {
+          const actualFont = await setDeviceFontScale(a, p.fontScale.toFixed(1), pause);
+          current.actual = { size: { physical: `${p.width}x${p.height}`, override: null }, density: { physical: String(p.densityDpi), override: null }, font: actualFont };
+          current.keyboard = keyboard(a);
+          need(/^[\w.]+\/[\w.$]+$/.test(current.keyboard), 'Thiếu IME mặc định');
+        } catch (e) {
+          if (!(e instanceof Missing)) throw e;
+          for (const row of rows) row.reason = clean(e);
+          continue;
+        }
+        await runImeProfileFlows(a, c, p, current, rows, pause);
+      }
+      const portrait = await waitDeviceOrientation(a, 'portrait', 60000, pause, log, 'IME');
+      if (a.autoRotate) need(portrait, 'Chưa xác nhận xoay dọc sau IME');
+    } catch (e) {
+      primary = e;
+    } finally {
+      try {
+        await setDeviceFontScale(a, beforeFont, pause);
+        ime.restored = true;
+      } catch (restoreErr) {
+        ime.restored = false;
+        const msg = 'Không khôi phục được font_scale trên NP05J · ' + clean(restoreErr);
+        if (!primary) throw new Error(msg);
+        primary = new Error(clean(primary) + ' · ' + msg);
+      }
+    }
+    if (primary) throw primary;
+    const missing = ime.rows.filter(row => row.status === 'NOT_TESTED').length;
+    need(!missing, missing + ' ô chưa đủ bằng chứng · xem ' + (key ?? 'IME-device') + '.csv');
+    return ime.rows.some(row => row.status === bug);
+  }
+
+  need(!a.usb && a.info.api === 35 && target === 'avd','IME chỉ chạy trên AVD API 35');
   if (!a.active()) await a.start();
   await withDisplay(a,async before => {
     ime.before = before;
@@ -244,37 +367,11 @@ export async function runIme(a,c,pause = delay) {
         // Kích thước chưa xác minh được, không tiếp tục thao tác với tọa độ cũ.
         break;
       }
-      await goHome(a,c,pause,closeIme);
-      for (const flow of Object.keys(forms)) {
-        const group = rows.filter(row => row.flow === flow);
-        for (const row of group) row.keyboard = current.keyboard;
-        let completed = 0;
-        try {
-          await openForm(a,group[0],pause);
-          await closeIme(a,pause);
-          for (const row of group) {
-            try { await measureField(a,c,row,pause); }
-            catch (e) {
-              if (!(e instanceof Missing)) throw e;
-              row.reason = clean(e);
-            }
-            c.step(p.key + '-' + flow + '-' + row.index,{ status:row.status });
-            // Giữ form để đo đổi focus, đóng IME cả khi ô vừa đo thiếu bằng chứng.
-            completed++;
-            if (completed < group.length) await closeIme(a,pause);
-          }
-        } catch (e) {
-          if (!(e instanceof Missing)) throw e;
-          for (const row of group.slice(completed)) row.reason = clean(e);
-          c.step(p.key + '-' + flow,{ reason:clean(e) });
-        }
-        // Dọn sheet và nháp ngay khi xong form, trước khi mở luồng tiếp theo.
-        await goHome(a,c,pause,closeIme);
-      }
+      await runImeProfileFlows(a, c, p, current, rows, pause);
     }
   },pause);
   ime.restored = true;
   const missing = ime.rows.filter(row => row.status === 'NOT_TESTED').length;
-  need(!missing,missing + ' ô chưa đủ bằng chứng · xem IME-avd.csv');
+  need(!missing,missing + ' ô chưa đủ bằng chứng · xem ' + (key ?? 'IME-avd') + '.csv');
   return ime.rows.some(row => row.status === bug);
 }

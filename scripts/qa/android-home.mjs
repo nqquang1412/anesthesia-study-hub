@@ -19,7 +19,7 @@ export function dashboard(nodes) {
 
 // Chỉ lưu trường cấu trúc và nhãn điều hướng cố định của gói đã lọc trong parse().
 function navigationXml(nodes) {
-  const safe = /^(Tổng quan|Tổng quan học tập|Hàng đợi ôn tập FSRS hôm nay|Cài đặt|Đóng Cài đặt|Điều hướng di động|Thanh tiêu đề di động|Thêm|Thêm mục điều hướng|Đóng điều hướng|Về tủ sách|Về kho thẻ|Thiết lập|Đóng khung ghi chú highlight|Hủy|Lưu và rời|Bỏ thay đổi|Đã khôi phục 7 tệp\.?)$/;
+  const safe = /^(Tổng quan|Tổng quan học tập|Hàng đợi ôn tập FSRS hôm nay|Cài đặt|Đóng Cài đặt|Điều hướng di động|Thanh tiêu đề di động|Thêm|Thêm mục điều hướng|Đóng điều hướng|Về tủ sách|Về kho thẻ|Thiết lập|Đóng khung ghi chú highlight|Hủy|Lưu và rời|Bỏ thay đổi|Rời phiên Gia sư\?|Ở lại|Về thiết lập|Đã khôi phục 7 tệp\.?)$/;
   const label = s => safe.test(s) ? s : '[ẩn]';
   return ['<hierarchy>', ...nodes.map(n => {
     const cls = /^\w+$/.test(n.cls) ? n.cls : 'View';
@@ -97,6 +97,11 @@ export async function goHome(a, c, pause = delay, closeKeyboard) {
       } else {
         hit ??= button(nodes,/^Đóng Cài đặt$/) ?? button(nodes,close);
         if (!hit && dialog) hit = button(overlay,/^Hủy$/);
+        // Rời phiên (Gia sư…) chỉ về Thiết lập, phiên mở lại được từ Bàn học — không mất dữ liệu đã lưu.
+        // WebView 159 báo hộp này là AlertDialog (không phải Dialog) nên dò theo nội dung, không theo lớp.
+        if (!hit && find(overlay,/^Rời phiên .+\?$/) && button(overlay,/^Ở lại$/)) {
+          hit = button(overlay,/^Về thiết lập$/);
+        }
       }
       if (!hit && !dialog && !note && !more) {
         if (dashboard(nodes)) return nodes;

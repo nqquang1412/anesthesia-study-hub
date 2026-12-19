@@ -52,18 +52,25 @@ export async function setupButton(a, rx, pause, parent) {
       await pause(750);
       continue;
     }
+    const w = a.info?.width ?? 1080;
+    const h = a.info?.height ?? 2400;
+    const minY = Math.round(h * 0.10);
+    const maxY = Math.round(h * 0.9075);
     const wanted = n => rx.test(n.label) && (!parent || n.parent === parent);
     const hit = nodes.find(n => n.clickable && n.visible && wanted(n));
-    if (hit && hit.b[1] >= 242 && hit.b[3] <= 2178) {
+    if (hit && hit.b[1] >= minY && hit.b[3] <= maxY) {
       a.tapXY(hit.b);
       await pause(750);
       return;
     }
     need(i < 14, 'Thiếu nút Thiết lập · ' + rx.source);
     const index = nodes.findIndex(wanted);
-    const above = hit ? hit.b[1] < 242 : index >= 0 && nodes.slice(index+1).some(n =>
-      n.visible && n.b[1] >= 242 && n.b[3] <= 2178 && n.label);
-    a.shell('input','swipe',540,above ? 920 : 1830,540,above ? 1830 : 920,480);
+    const above = hit ? hit.b[1] < minY : index >= 0 && nodes.slice(index+1).some(n =>
+      n.visible && n.b[1] >= minY && n.b[3] <= maxY && n.label);
+    const x = Math.round(w * 0.5);
+    const yTop = Math.round(h * 0.383);
+    const yBot = Math.round(h * 0.7625);
+    a.shell('input','swipe',x,above ? yTop : yBot,x,above ? yBot : yTop,480);
     await pause(550);
   }
 }
@@ -96,7 +103,8 @@ async function submit(a, c, tag, pause) {
 }
 
 export async function runV5(a, c, pause = delay) {
-  need(!a.usb && a.name === qaPkg, 'V5 Android chỉ dùng AVD w4qa có seed');
+  need(a.name === qaPkg && (!a.usb || typeof a.verifyDevice === 'function'), 'V5 Android chỉ dùng w4qa đã xác minh có seed');
+  if (a.usb) a.verifyDevice();
   if (!a.active()) await a.start();
   await a.tap(/^(Học|Bàn học)$/);
   let bug = false, group;

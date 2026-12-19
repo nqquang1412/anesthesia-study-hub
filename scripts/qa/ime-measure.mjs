@@ -7,6 +7,13 @@ export const profiles = [
   { phone:'phoneL', width:1080, height:2400, densityDpi:440 },
 ].flatMap(p => [1,1.3].map(fontScale => ({ ...p, fontScale, key:p.phone + '-fs' + fontScale * 100 })));
 
+export const deviceProfiles = [
+  { phone:'tabletP', width:1504, height:2400, densityDpi:360, fontScale:1, key:'tabletP-fs100', orientation:'portrait' },
+  { phone:'tabletP', width:1504, height:2400, densityDpi:360, fontScale:1.3, key:'tabletP-fs130', orientation:'portrait' },
+  { phone:'tabletL', width:2400, height:1504, densityDpi:360, fontScale:1.3, key:'tabletL-fs130', orientation:'landscape' },
+  { phone:'tabletL', width:2400, height:1504, densityDpi:360, fontScale:1, key:'tabletL-fs100', orientation:'landscape' },
+];
+
 export const forms = {
   editor: { action:'Lưu và kích hoạt', fields:[
     'Tên học liệu','Phạm vi và tình huống giả định','Viết tắt và thẻ chủ đề','Tác giả hoặc tổ chức',
@@ -18,12 +25,19 @@ export const forms = {
   devine: { action:'Tính kết quả', fields:['Chiều cao'] },
 };
 
-export function imeReport() {
+export function imeReport(target = 'avd') {
+  const list = target === 'device' ? deviceProfiles : profiles;
+  const environment = target === 'device'
+    ? 'Thiết bị thật NP05J (Android 16 · API 36) · Gboard'
+    : 'Giả lập AVD API 35 · IME mặc định';
+  const realDevice = target === 'device'
+    ? { NP05J:'MEASURED', Gboard:'MEASURED', 'Laban Key':'NOT_TESTED', Telex:'SEE_IME-VI', VNI:'SEE_IME-VI' }
+    : { NP05J:'NOT_TESTED', Gboard:'NOT_TESTED', 'Laban Key':'NOT_TESTED', Telex:'NOT_TESTED', VNI:'NOT_TESTED' };
   return {
-    environment:'Giả lập AVD API 35 · IME mặc định',
-    realDevice:{ NP05J:'NOT_TESTED', Gboard:'NOT_TESTED', 'Laban Key':'NOT_TESTED', Telex:'NOT_TESTED', VNI:'NOT_TESTED' },
+    environment,
+    realDevice,
     profiles:[],
-    rows:profiles.flatMap(p => Object.entries(forms).flatMap(([flow,{ fields,action }]) =>
+    rows:list.flatMap(p => Object.entries(forms).flatMap(([flow,{ fields,action }]) =>
       fields.map((field,index) => ({ ...p, flow, index, field, action, fieldStatus:'NOT_TESTED',
         status:'NOT_TESTED', reason:'Chưa đo' })))),
   };

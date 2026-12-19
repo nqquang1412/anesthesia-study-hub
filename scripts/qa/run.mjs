@@ -5,9 +5,10 @@ import os from 'node:os';
 import { artifacts, clean, command, matrix, Missing, need, newRun, record, root, save, seedHash } from './common.mjs';
 import { windows } from './windows.mjs';
 import { readQaBuild } from './qa-exe.mjs';
-import { avdOptions, deviceDisabled, emulator, readApk } from './android-host.mjs';
-import { restoreSeed } from './android-seed.mjs';
+import { avdOptions, deviceDisabled, deviceSession, emulator, qaPkg, readApk } from './android-host.mjs';
+import { restoreSeed, restoreSeedDevice } from './android-seed.mjs';
 import { android, init, screen } from './android.mjs';
+import { parseImeLayout } from './android-ime-vi.mjs';
 import { v9ImagesComplete, v9Operations, v9Target } from './android-v9.mjs';
 import { v11ImagesComplete } from './android-v11.mjs';
 import { dkaTrendRows } from './android-dka.mjs';
@@ -16,7 +17,9 @@ import { imeReport, imeCsv, imeSummary } from './ime-measure.mjs';
 import { alert, trialSummary } from './retention.mjs';
 
 const reference = {
-  IME: 'RM-03 · khoảng hở ô nhập ≥ 8 dp trên AVD',
+  IME: 'RM-03 · khoảng hở ô nhập ≥ 8 dp trên AVD/NP05J',
+  'IME-VI': 'RM-03 · Telex/VNI trên Gboard NP05J (Laban Key NOT_TESTED)',
+  PBACK: 'ASH-UX-074 · predictive Back Android 16 trên NP05J (Tổng quan + lớp phủ)',
   AX: 'RM-02 · cây UI khi mở lại',
   AXPRIME: 'RM-02 · cây UI sau --windows đầu lượt',
   HEAP: 'RM-02 · đường GC root sau tái tạo Activity',
@@ -33,10 +36,20 @@ const reference = {
   'H-002': 'Lưu bền highlight, ghi chú, thẻ sau thoát nhanh (Back lặp + mở lại lạnh QA)',
   Matrix: '08_SCREENSHOTS/windows và android',
 };
-const platform = { win: ['V2','V5','H-020','H-006','Matrix'], avd: ['V5','V9','V10','V11','H-002','COLD-START','DIAG-EXIT','DKA','HEAP','AX','AXPRIME','IME'] };
+const platform = {
+  win: ['V2','V5','H-020','H-006','Matrix'],
+  avd: ['V5','V9','V10','V11','H-002','COLD-START','DIAG-EXIT','DKA','HEAP','AX','AXPRIME','IME'],
+  device: ['V5','V9','V10','V11','IME','IME-VI','H-002','COLD-START','PBACK','Matrix'],
+};
 const [cases, targets, repeatText, output = artifacts, ...flags] = process.argv.slice(2);
 const selected = new Set(targets.toLowerCase().split(','));
-need(!selected.has('device'), deviceDisabled);
+const isDevice = selected.has('device');
+const deviceConfirmed = flags.includes('--device-confirmed');
+if (isDevice) {
+  need(selected.size === 1, 'Target device phải chạy riêng, không gộp cùng win hoặc avd');
+  need(deviceConfirmed, 'Target device bắt buộc truyền -DeviceConfirmed / --device-confirmed');
+  need(process.env.ASH_QA_DEVICE, 'Target device bắt buộc đặt biến môi trường ASH_QA_DEVICE');
+}
 const repeat = Number(repeatText);
 need(Number.isInteger(repeat) && repeat > 0 && repeat <= 100, 'Sai Repeat');
 const chosen = cases.split(',').map(s => need(Object.keys(reference).find(k => k.toLowerCase() === s.toLowerCase()), 'Sai ca'));
@@ -47,30 +60,48 @@ need(!qaArg || (selected.has('win') && !flags.includes('--cdp-via-policy')),
 const build = qaArg ? readQaBuild(qaArg.slice('--qa-exe='.length)) : null;
 if (flags.includes('--baseline')) chosen.push('H-006','H-020','Matrix','H-002');
 const requested = [...new Set(chosen)];
+if (isDevice) {
+  const unsupported = requested.filter(id => !platform.device.includes(id));
+  need(!unsupported.length, 'Ca không chạy trên target device: ' + unsupported.join(', '));
+}
+const imeAutoType = flags.includes('--ime-auto-type');
+const autoRotate = flags.includes('--auto-rotate');
+need(!imeAutoType || (isDevice && requested.includes('IME-VI')), '--ime-auto-type chỉ dùng với -Cases IME-VI -Targets device');
+need(!autoRotate || isDevice, '--auto-rotate chỉ dùng với -Targets device');
+const imeLayout = parseImeLayout(flags, requested.includes('IME-VI'));
+if (requested.includes('IME-VI') || requested.includes('PBACK')) {
+  need(isDevice, 'IME-VI và PBACK chỉ chạy với -Targets device -DeviceConfirmed');
+}
 const validTarget = v9Target(flags);
 const v9Ops = v9Operations(flags, validTarget ?? repeat);
-need(!(validTarget || flags.some(f => f.startsWith('--v9-ops='))) || (requested.includes('V9') && selected.has('avd')),
-  'V9Ops và ValidTarget cần ca V9 trên AVD');
+need(!(validTarget || flags.some(f => f.startsWith('--v9-ops='))) || (requested.includes('V9') && (selected.has('avd') || isDevice)),
+  'V9Ops và ValidTarget cần ca V9 trên AVD hoặc device');
 const avd = avdOptions(flags, selected);
-// Baseline win,avd chạy V5 trên Windows. Android cần lượt riêng có APK w4qa và seed.
+// Baseline win,avd chạy V5 trên Windows. Android AVD cần lượt riêng có APK w4qa và seed.
 const v5Avd = requested.includes('V5') && selected.has('avd') && !selected.has('win');
 if (v5Avd) need(avd.seed && flags.some(f => f.startsWith('--apk=')), 'V5 AVD cần -AppId app.anesthesiastudyhub.rs.w4qa -Apk <APK QA> -Seed');
 const ax = requested.some(id => id === 'AX' || id === 'AXPRIME');
 if (ax) {
-  need(requested.length === 1 && repeat <= 25 && avd.seed && flags.some(f => f.startsWith('--apk=')),
+  need(selected.has('avd') && requested.length === 1 && repeat <= 25 && avd.seed && flags.some(f => f.startsWith('--apk=')),
     'Chạy riêng AX hoặc AXPRIME với AVD, APK w4qa, seed và tối đa 25 Home');
 }
 if (requested.includes('HEAP')) {
-  need(avd.seed && flags.some(f => f.startsWith('--apk=')),
+  need(selected.has('avd') && avd.seed && flags.some(f => f.startsWith('--apk=')),
     'HEAP cần -Targets avd -AppId app.anesthesiastudyhub.rs.w4qa -Apk <APK QA> -Seed');
 }
 if (requested.includes('COLD-START')) {
-  need(selected.has('avd') && avd.appId === 'app.anesthesiastudyhub.rs.w4qa' && avd.seed && flags.some(f => f.startsWith('--apk=')),
-    'COLD-START cần -Targets avd -AppId app.anesthesiastudyhub.rs.w4qa -Apk <APK QA> -Seed');
+  if (selected.has('avd')) {
+    need(avd.appId === qaPkg && avd.seed && flags.some(f => f.startsWith('--apk=')),
+      'COLD-START cần -Targets avd -AppId app.anesthesiastudyhub.rs.w4qa -Apk <APK QA> -Seed');
+  } else {
+    need(isDevice && avd.appId === qaPkg, 'COLD-START trên device cần -AppId ' + qaPkg);
+  }
 }
 const apk = readApk(flags, selected);
-need(!avd.seed || apk, 'Seed cần -Apk w4qa đã xác minh trên AVD');
-need(!(apk || avd.seed) || requested.some(id => platform.avd.includes(id)), 'Apk và Seed cần ca chạy trên AVD');
+if (selected.has('avd')) {
+  need(!avd.seed || apk, 'Seed cần -Apk w4qa đã xác minh trên AVD');
+  need(!(apk || avd.seed) || requested.some(id => platform.avd.includes(id)), 'Apk và Seed cần ca chạy trên AVD');
+}
 
 function revision() {
   try { return command('git', ['-C',root,'rev-parse','HEAD']); }
@@ -97,15 +128,17 @@ for (const id of requested) {
       input: null, dpi: null, fontScale: null, width: null, height: null };
     if (target === 'win') env.os = 'Windows ' + os.release();
     results.push({ id, target, key: id + '-' + target, status: 'NOT_TESTED',
-      ...(id === 'IME' && target === 'avd' && { ime: imeReport() }),
-      reason: target === 'device' ? deviceDisabled : !selected.has(target) ? 'Chưa chọn môi trường phù hợp' : 'Chưa chạy', env, steps: [], images: [] });
+      ...(id === 'IME' && (target === 'avd' || target === 'device') && { ime: imeReport(target) }),
+      reason: target === 'device' && !selected.has('device') ? deviceDisabled : !selected.has(target) ? 'Chưa chọn môi trường phù hợp' : 'Chưa chạy', env, steps: [], images: [] });
   }
 }
 const run = { sha, runId, date, started: new Date().toISOString(), repeat, results,
   ...(requested.includes('V9') && { v9Ops, validTarget }),
   cdpMethod: build ? 'tauri-config' : flags.includes('--cdp-via-policy') ? 'policy-hkcu' : 'env',
   ...(build && { exeKind: build.exeKind, refSha: build.refSha, exeSha256: build.exeSha256, port: build.port }),
-  ...(selected.has('avd') && { appId: avd.appId, apkSha256: apk?.apkSha256 ?? null, seedSha256: null, seedRestored: false }),
+  ...((selected.has('avd') || isDevice) && { appId: avd.appId, apkSha256: apk?.apkSha256 ?? null, seedSha256: null, seedRestored: false }),
+  ...(imeLayout && { imeLayout }),
+  ...(isDevice && { imeAutoType, autoRotate }),
   ...(apk && {
     applicationId: apk.applicationId, versionCode: apk.versionCode, certificateSha256: apk.certificateSha256,
     apkRefSha: apk.apkRefSha ?? null, apkBuild: apk.apkBuild ?? null,
@@ -121,9 +154,14 @@ const flush = () => {
       ? `APK QA: \`refSha=${apk.apkRefSha.slice(0,7)}\` (\`${apk.apkRefSha}\`) · \`apkSha256=${apk.apkSha256.slice(0,12)}…\` · \`${path.basename(apk.apkBuild)}\``
       : `**Cảnh báo truy vết APK:** ${apk.apkBuildWarning} · \`apkSha256=${apk.apkSha256.slice(0,12)}…\``
   ) : null;
+  const deviceMetaLine = run.device
+    ? `NP05J thật: \`model=${run.device.model}\` · \`API ${run.device.api}\` · \`${run.device.abi}\` · \`serialHash=${run.device.serialHashPrefix}…\` · \`fontRestored=${run.device.restored}\`` +
+      (run.device.rotationSettings ? ` · \`rotationRestored=${run.device.rotationSettings.restored}\`` : '')
+    : null;
   const lines = [p0 ? '**' + alert + '**\n' : '', '# RM-00 · ' + sha.slice(0,7), '',
     ...(run.cleanupError ? ['**Cảnh báo khi dọn dẹp** · ' + run.cleanupError, ''] : []),
     ...(apkMetaLine ? [apkMetaLine, ''] : []),
+    ...(deviceMetaLine ? [deviceMetaLine, ''] : []),
     'Đối chiếu ' + run.reference, '', '| Ca | Audit 17–18/12 | Lượt này |', '|---|---|---|'];
   for (const r of results) {
     if (r.trials) r.byKind = trialSummary(r.trials);
@@ -141,8 +179,24 @@ const flush = () => {
     lines.push(`| [${r.key}](${r.key}.json) | ${reference[r.id]} | ${detail} · ${r.images.length} ảnh |`);
     if (r.ime) {
       const s = imeSummary(r.ime.rows);
-      lines.push('| ↳ [CSV theo ô](IME-avd.csv) | Giả lập · Gboard/Laban Key và Telex/VNI thật NOT_TESTED | ' +
+      const envNote = r.target === 'device'
+        ? 'Thiết bị thật NP05J · Gboard · Laban Key NOT_TESTED · Telex/VNI xem IME-VI'
+        : 'Giả lập · Gboard/Laban Key và Telex/VNI thật NOT_TESTED';
+      lines.push(`| ↳ [CSV theo ô](${r.key}.csv) | ${envNote} | ` +
         `${s.pass}/${s.total} đạt · ${s.bug} PRODUCT_BUG_REPRODUCED · ${s.notTested} NOT_TESTED |`);
+    }
+    if (r.imeVi) {
+      const vi = r.imeVi;
+      const appFields = vi.fields.filter(f => f.applicable !== false);
+      const passed = appFields.filter(f => f.status === 'PASS').length;
+      const bugs = appFields.filter(f => f.status === 'PRODUCT_BUG_REPRODUCED').length;
+      const nt = appFields.filter(f => f.status === 'NOT_TESTED').length;
+      lines.push(`| ↳ IME-VI (${vi.layout.toUpperCase()}) | Gboard · ${vi.inputMode} · Laban Key NOT_TESTED | ${passed}/${appFields.length} đạt · ${bugs} lỗi · ${nt} NOT_TESTED (Devine NOT_APPLICABLE) |`);
+    }
+    if (r.pback) {
+      const pb = r.pback;
+      const logNote = pb.logcatStatus === 'DEVICE_LOGD_DISABLED_NOT_TESTED' ? ' · logcat=NOT_TESTED (logd tắt)' : '';
+      lines.push(`| ↳ Predictive Back (API 36) | nav_mode=${pb.navigationMode} · preview=${pb.previewVisual}${logNote} | home=${pb.home?.status ?? 'NOT_TESTED'} · overlay=${pb.overlay?.status ?? 'NOT_TESTED'} |`);
     }
     if (r.coldStart) {
       const cs = r.coldStart;
@@ -161,7 +215,8 @@ const flush = () => {
       const { repeat, abort, lostChange, notTested, byMode, byOp, validRounds, passedRounds } = r.v9;
       const target = r.v9.validTarget ? `/${r.v9.validTarget}` : '';
       const cap = r.v9.maxRounds ? `/${r.v9.maxRounds}` : '';
-      lines.push(`| ↳ V9 · ${repeat}${cap} vòng | ${validRounds}${target} hợp lệ · ${passedRounds} đạt | ${abort} vòng abort · ${lostChange} vòng mất thay đổi · ${notTested} vòng chưa kết luận |`);
+      const logNote = r.v9.logcatStatus === 'DEVICE_LOGD_DISABLED_NOT_TESTED' ? ' · logcat=NOT_TESTED (logd tắt)' : '';
+      lines.push(`| ↳ V9 · ${repeat}${cap} vòng | ${validRounds}${target} hợp lệ · ${passedRounds} đạt${logNote} | ${abort} vòng abort · ${lostChange} vòng mất thay đổi · ${notTested} vòng chưa kết luận |`);
       for (const op of byOp) {
         lines.push(`| ↳ ${op.op} · ${op.total} vòng | ${op.validRounds} hợp lệ · ${op.passedRounds} đạt | ngoài ngưỡng nhắm (500 < ms ≤ 1.000) vòng ${op.outsideTarget.join(', ') || '—'} · không hợp lệ (> 1.000 ms) vòng ${op.invalid.join(', ') || '—'} |`);
       }
@@ -184,14 +239,16 @@ const flush = () => {
     }
   }
   if (run.matrix.length) {
-    lines.push('', '## Ma trận theo theme', '', 'Android chỉ đối chiếu ảnh phoneL dọc của audit. Ô trống bằng chứng ghi NOT_TESTED.',
-      '', '| Theme | Màn | Windows lượt này | Android 17–18/12 |','|---|---|---|---|');
-    for (const cell of run.matrix) lines.push(`| ${cell.theme} | ${cell.title} | ${cell.win || 'NOT_TESTED'} | ${cell.auditPhoneL || 'NOT_TESTED'} |`);
+    lines.push('', '## Ma trận theo theme', '', 'Android chỉ đối chiếu ảnh phoneL dọc của audit và ảnh NP05J (khi chạy -Targets device). Ô trống bằng chứng ghi NOT_TESTED.',
+      '', '| Theme | Màn | Windows lượt này | NP05J lượt này | Android 17–18/12 |','|---|---|---|---|---|');
+    for (const cell of run.matrix) {
+      lines.push(`| ${cell.theme} | ${cell.title} | ${cell.win || 'NOT_TESTED'} | ${cell.device || 'NOT_TESTED'} | ${cell.auditPhoneL || 'NOT_TESTED'} |`);
+    }
   }
   fs.writeFileSync(path.join(dir,'summary.md'), lines.join('\n') + '\n');
   save(path.join(dir,'run.json'),run);
 };
-const minimum = { IME: 1, 'COLD-START': 4, AX: repeat, AXPRIME: repeat, HEAP: repeat, DKA: repeat+2, V2: 6, V5: 9, V10: 1, Matrix: 36, 'H-020': 2, 'H-002': 120, 'DIAG-EXIT': 0 };
+const minimum = { IME: 1, 'IME-VI': 1, PBACK: 2, 'COLD-START': 4, AX: repeat, AXPRIME: repeat, HEAP: repeat, DKA: repeat+2, V2: 6, V5: 9, V10: 1, Matrix: 36, 'H-020': 2, 'H-002': 120, 'DIAG-EXIT': 0 };
 async function execute(r, fn, c = record(dir, r, flush)) {
   try {
     const bug = await fn(c);
@@ -199,7 +256,8 @@ async function execute(r, fn, c = record(dir, r, flush)) {
     // Một abort đã xác nhận vẫn là bằng chứng khi app chết trước ảnh mở lại.
     const confirmedV9 = r.id === 'V9' && bug && r.v9.rounds.some(t => t.status === 'PRODUCT_BUG_REPRODUCED');
     const failedDka = r.id === 'DKA' && bug && r.dka.failedRounds.length > 0;
-    const required = r.key === 'V5-avd' ? 5 : minimum[r.id];
+    const required = (r.key === 'V5-avd' || r.key === 'V5-device') ? 5
+      : r.key === 'H-002-device' ? 90 : minimum[r.id];
     const enough = r.id === 'V9' ? v9ImagesComplete(r)
       : r.id === 'V11' ? v11ImagesComplete(r, repeat) : r.images.length >= required;
     need(r.p0 || (r.env.theme && r.env.build && (confirmedV9 || failedDka || enough) &&
@@ -252,6 +310,55 @@ if (group.length && !results.some(r => r.p0)) {
       } else run.cleanupError = clean(e);
     }
     console.log(target, clean(e));
+  }
+  flush();
+}
+const deviceGroup = results.filter(r => r.target === 'device' && selected.has('device'));
+if (deviceGroup.length && !results.some(r => r.p0)) {
+  const useDevice = async host => {
+    const a = screen(host);
+    a.symDir = avd.symDir;
+    const first = record(dir, deviceGroup[0], flush);
+    const restore = avd.seed ? () => restoreSeedDevice(a, run, first) : null;
+    try {
+      await init(a, 'device', restore, first);
+      if (avd.seed) need(run.seedRestored && run.seedSha256 === seedHash, 'Seed thiết bị thật chưa hoàn tất');
+      for (const r of deviceGroup) {
+        Object.assign(r.env, host.info, {
+          deviceModel: host.deviceMeta?.model,
+          abi: host.deviceMeta?.abi,
+          serialHashPrefix: host.deviceMeta?.serialHashPrefix,
+        });
+        if (r.id === 'V9') r.env.input = 'UiAutomation · chạm và Back trên NP05J, adb input · chuẩn bị và kiểm lại';
+        if (r.id === 'IME-VI') r.env.input = imeAutoType ? 'Gboard · auto-tap-gboard' : 'Gboard · gõ tay';
+        await execute(
+          r,
+          c => android(a, c, repeat, v9Ops, validTarget, { imeLayout, imeAutoType, run }),
+          r === deviceGroup[0] ? first : undefined,
+        );
+        if (r.p0 || r.status === 'HARNESS_ERROR') break;
+      }
+    } finally {
+      try {
+        a.closeHelpers?.();
+      } catch (e) {
+        run.deviceHelperCleanup = clean(e);
+      }
+    }
+  };
+  try {
+    await deviceSession(useDevice, apk, {
+      confirmed: deviceConfirmed, run,
+      autoRotate: autoRotate && deviceGroup.some(r => r.id === 'IME' || r.id === 'Matrix'),
+    });
+  } catch (e) {
+    for (const r of deviceGroup) {
+      if (r.reason === 'Chưa chạy') {
+        r.reason = clean(e);
+        if (!(e instanceof Missing)) r.status = 'HARNESS_ERROR';
+      } else run.cleanupError = clean(e);
+    }
+    console.log('device', clean(e));
   }
   flush();
 }

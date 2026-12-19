@@ -2,6 +2,11 @@ import { pkg, qaPkg } from './android-host.mjs';
 
 export class ForegroundError extends Error {}
 
+export const safPickerPackages = new Set([
+  'com.google.android.documentsui',
+  'com.android.documentsui',
+]);
+
 // Chuẩn hóa tên rút gọn Android. Với w4qa, .MainActivity của chính w4qa
 // khác app.anesthesiastudyhub.rs.MainActivity trong manifest.
 function component(value) {
@@ -52,6 +57,8 @@ export function guarded(host) {
   const { name } = host;
   const main = name + '/' + pkg + '.MainActivity';
   let failure;
+  let safActive = false;
+  let pbackActive = false;
   const stop = () => {
     failure ??= new ForegroundError('Không xác minh được Activity và cửa sổ QA toàn màn hình. Dừng thao tác.');
     throw failure;
@@ -61,6 +68,12 @@ export function guarded(host) {
     if (failure) throw failure;
     try { return resumed().component; } catch { stop(); }
   };
+  const allowedComponent = comp => {
+    if (comp === main) return true;
+    if (!safActive || !host.usb) return false;
+    const owner = comp.split('/')[0];
+    return safPickerPackages.has(owner);
+  };
   const assertForeground = () => {
     if (failure) throw failure;
     try {
@@ -68,20 +81,37 @@ export function guarded(host) {
       const current = resumed();
       const windows = host.shell('dumpsys','window','-a');
       const focus = readComponent(windows, 'mCurrentFocus');
-      if (current.component !== main || focus.component !== main || current.user !== focus.user) stop();
+      const okSame = current.component === focus.component && allowedComponent(current.component);
+      if (!okSame || current.user !== focus.user) stop();
       const app = readComponent(windows, 'mFocusedApp');
-      if (app.component !== main || app.user !== current.user || app.task !== current.task ||
-          !fullscreen(windows, current.task, host.info)) stop();
+      if (app.component !== current.component || app.user !== current.user || app.task !== current.task) stop();
+      if (!pbackActive && !fullscreen(windows, current.task, host.info)) stop();
     } catch { stop(); }
   };
+  async function withSafPicker(fn) {
+    if (!host.usb || name !== qaPkg) throw new ForegroundError('Chỉ cho phép ngoại lệ DocumentsUI trên thiết bị thật gói .w4qa');
+    if (failure) throw failure;
+    safActive = true;
+    try { return await fn(); }
+    finally { safActive = false; }
+  }
+  async function withPredictiveBackGesture(fn) {
+    if (!host.usb || name !== qaPkg) throw new ForegroundError('Chỉ cho phép cử chỉ predictive Back trên thiết bị thật gói .w4qa');
+    if (failure) throw failure;
+    assertForeground();
+    pbackActive = true;
+    try { return await fn(); }
+    finally { pbackActive = false; }
+  }
   // Tất cả đường gọi shell, exec-out, kể cả retry dump và AX --windows,
   // đều qua đây. Sau lỗi vẫn cho phép dọn XML, JAR và khôi phục settings.
   const adb = (args, ...rest) => {
-    const [, cmd, op] = args;
+    const [, cmd, op, sub] = args;
     const helper = args[2] === 'app_process';
     const capture = cmd === 'screencap' || (cmd === 'cat' && /^\/sdcard\/ash_(ui|ax)_/.test(op));
+    const displaysRead = cmd === 'dumpsys' && op === 'window' && sub === 'displays';
     if (cmd === 'input' || cmd === 'keyevent' || capture || helper || cmd === 'debuggerd' ||
-        (cmd === 'dumpsys' && ['window','input_method'].includes(op)) ||
+        (!displaysRead && cmd === 'dumpsys' && ['window','input_method'].includes(op)) ||
         (cmd === 'uiautomator' && op === 'dump') || (cmd === 'am' && op === 'dumpheap')) assertForeground();
     try {
       const out = host.adb(args, ...rest);
@@ -94,5 +124,5 @@ export function guarded(host) {
     }
   };
   const shell = (...args) => adb(['shell', ...args]);
-  return { adb, shell, top, active: () => top() === main, assertForeground, stopped: () => !!failure };
+  return { adb, shell, top, active: () => top() === main, assertForeground, withSafPicker, withPredictiveBackGesture, isSafPickerActive: () => safActive, stopped: () => !!failure };
 }

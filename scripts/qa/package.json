@@ -7,7 +7,7 @@
     "node": ">=24"
   },
   "scripts": {
-    "test": "node --test checks.mjs"
+    "test": "node --test checks.mjs device-checks.mjs"
   },
   "dependencies": {
     "playwright-core": "1.66.0",

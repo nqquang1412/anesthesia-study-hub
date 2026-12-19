@@ -1,6 +1,6 @@
 import { createHash, randomBytes } from 'node:crypto';
 import { clean, delay, Missing, need } from './common.mjs';
-import { appPid, captureLog, markLog } from './android-exit.mjs';
+import { appPid, captureDeviceExitEvidence, captureLog, deviceClock, deviceLogdDisabled, markLog } from './android-exit.mjs';
 import { goHome } from './android-home.mjs';
 import { installHelper } from './ax-hold.mjs';
 import { alert, retentionForm, verifyRetention } from './retention.mjs';
@@ -222,6 +222,7 @@ async function measureBack(a, c, key, trial, pause, input) {
   c.shot(key + '-before', action.before);
   a.assertForeground();
   const pid = appPid(a), mark = markLog(a);
+  const since = a.usb && typeof a.verifyDevice === 'function' ? deviceClock(a) : null;
   let reopenedPid, failure;
   try {
     const xy = coordinates(a, action.save);
@@ -262,12 +263,20 @@ async function measureBack(a, c, key, trial, pause, input) {
   } catch (e) { failure = e; }
   if (!a.stopped?.()) {
     try {
-      const log = captureLog(a,c,key,trial,mark,pid,reopenedPid);
-      const { logcat } = trial;
-      need(logcat.lines > 0, 'Thiếu dòng logcat thuộc gói hoặc PID QA');
-      logcat.pidChanged = !!reopenedPid && reopenedPid !== pid;
-      trial.abort = !!(logcat.FORTIFY || logcat.fatal || logcat.died || logcat.pidChanged);
-      if (trial.backExited) Object.assign(trial, exitTiming(log, trial.tap, trial.backs.at(-1)));
+      const ev = a.usb && typeof a.verifyDevice === 'function'
+        ? captureDeviceExitEvidence(a, c, key, trial, mark, pid, reopenedPid, since)
+        : { log: captureLog(a, c, key, trial, mark, pid, reopenedPid), logdDisabled: false, exitCrash: false, pidChanged: Boolean(reopenedPid && reopenedPid !== pid) };
+      if (ev.logdDisabled) {
+        trial.abort = Boolean(ev.exitCrash || ev.pidChanged);
+        trial.lastBackToExitMs = null;
+        trial.lastActionToExitMs = null;
+      } else {
+        const { logcat } = trial;
+        need(logcat.lines > 0, 'Thiếu dòng logcat thuộc gói hoặc PID QA');
+        logcat.pidChanged = !!reopenedPid && reopenedPid !== pid;
+        trial.abort = !!(logcat.FORTIFY || logcat.fatal || logcat.died || logcat.pidChanged);
+        if (trial.backExited) Object.assign(trial, exitTiming(ev.log, trial.tap, trial.backs.at(-1)));
+      }
     } catch (e) {
       const detail = (failure ? clean(failure) + ' · ' : '') + clean(e);
       if (trial.op === 'highlight' && trial.lostChange) throw new Missing('Không thu được logcat · ' + detail);
@@ -324,13 +333,18 @@ export async function runV9(a, c, repeat, ops = ['theme'], { validTarget, pause 
         } finally {
           trial.toBackMs = trial.lastActionToBackMs;
           if (mode === 'fast') {
-            trial.timing = timing(trial.lastBackToExitMs);
-            if (trial.timing !== 'đạt ngưỡng nhắm') trial.reason ??= 'Back nhanh · ' + trial.timing;
+            if (trial.logcatStatus === deviceLogdDisabled) {
+              trial.timing = 'NOT_TESTED (logd tắt)';
+            } else {
+              trial.timing = timing(trial.lastBackToExitMs);
+              if (trial.timing !== 'đạt ngưỡng nhắm') trial.reason ??= 'Back nhanh · ' + trial.timing;
+            }
           }
           if (op === 'highlight' && trial.lostChange) c.result.p0 = true;
+          const hasLogEvidence = trial.logcat?.lines > 0 || trial.logcatStatus === deviceLogdDisabled;
           trial.status ??= c.result.p0 ? 'PRODUCT_BUG_REPRODUCED'
-            : !trial.logcat?.lines ? 'NOT_TESTED'
-            : trial.abort || trial.lostChange || trial.logcat.ANR ? 'PRODUCT_BUG_REPRODUCED'
+            : !hasLogEvidence ? 'NOT_TESTED'
+            : trial.abort || trial.lostChange || trial.logcat?.ANR ? 'PRODUCT_BUG_REPRODUCED'
             : trial.reason || trial.abort !== false || trial.lostChange !== false ? 'NOT_TESTED' : 'PASS';
           trials.push(trial);
           c.result.v9 = v9Summary(trials, validTarget ? round : repeat, ops);
