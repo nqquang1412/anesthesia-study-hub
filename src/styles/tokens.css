@@ -1008,11 +1008,32 @@ dialog.cmd-dialog > :not(.cmd-list):not(.overflow-y-auto) {
   display: none;
 }
 
+/* WebView có thể trả env() = 0 khi vẽ sát mép. Đặt cả viền dialog
+   dưới thanh trạng thái, không chỉ đẩy nội dung bên trong xuống. */
+:root {
+  --status-inset: max(env(safe-area-inset-top, 0px), var(--android-inset-top, 32px));
+  --dialog-top: max(32px, calc(var(--status-inset) + 8px));
+}
+dialog.overlay-fullscreen {
+  --dialog-bottom: max(24px, var(--dock-inset));
+  --dialog-limit: calc(var(--visible-height, 100dvh) - var(--dialog-top) - var(--dialog-bottom));
+  position: fixed;
+  inset-block-start: calc(var(--visible-top, 0px) + var(--dialog-top));
+  inset-block-end: calc(100dvh - var(--visible-top, 0px) - var(--visible-height, 100dvh) + var(--dialog-bottom));
+  margin-block: auto;
+  max-height: var(--dialog-limit);
+  overscroll-behavior: contain;
+}
+dialog.overlay-fullscreen::backdrop { background: var(--scrim); }
+dialog.restore-preflight {
+  overflow-wrap: anywhere;
+  min-width: 0;
+}
+dialog.restore-preflight table { table-layout: fixed; }
+
 @media (max-width: 767.98px) {
   dialog.cmd-dialog {
     position: fixed;
-    /* WebView Android có thể trả về inset bằng 0 khi vẽ sát mép. */
-    --dialog-top: max(32px, calc(env(safe-area-inset-top, 0px) + 8px));
     --dialog-limit: calc(var(--visible-height, 100dvh) - var(--dialog-top) - max(24px, var(--dock-inset)));
     inset: calc(var(--visible-top, 0px) + var(--dialog-top)) 12px auto;
     margin: 0 auto;
@@ -3982,7 +4003,7 @@ dialog.toc-sheet::backdrop, dialog.insight-sheet::backdrop { background: var(--s
 
 /* Trên điện thoại và tablet Android edge-to-edge, luôn dành vùng an toàn cho thanh trạng thái và cử chỉ. */
 .ash-shell:is(:not([data-desktop]), [data-android-touch]) {
-  --safe-head: max(env(safe-area-inset-top, 0px), 32px);
+  --safe-head: max(var(--status-inset), 32px);
   --safe-foot: max(var(--dock-inset), 20px);
   padding-inline: env(safe-area-inset-left, 0px) env(safe-area-inset-right, 0px);
 }
@@ -4019,11 +4040,13 @@ dialog.toc-sheet::backdrop, dialog.insight-sheet::backdrop { background: var(--s
 }
 .ash-shell[data-study-focus] .mobile-topbar { display: none; }
 
-/* Android: bù một lần ở khung ngoài. Các panel cao 100% và sheet trong
-   Reader đã kết thúc ngay trên IME, nên nút bên trong chỉ cần bottom: 0. */
+/* Bám theo cả hai mép visualViewport khi WebView pan. Ngăn cuộn khung
+   ngoài kéo header lên dưới thanh trạng thái khi trình duyệt tìm ô nhập. */
 :root[data-ime-open] .ash-shell {
-  box-sizing: border-box;
-  padding-bottom: var(--ime-inset);
+  position: fixed;
+  inset: var(--visible-top, 0px) 0 auto;
+  height: var(--visible-height, calc(100dvh - var(--ime-inset)));
+  overflow: clip;
   --safe-foot: 8px;
 }
 :root[data-ime-open] .ash-shell .floating-pill { display: none; }
@@ -4054,6 +4077,22 @@ dialog.toc-sheet::backdrop, dialog.insight-sheet::backdrop { background: var(--s
 :root[data-ime-open] .rs-row.ime-actions button {
   min-height: 48px;
   overflow-wrap: anywhere;
+}
+:root[data-ime-open] .rs-root .rs-editor { container: ime-editor / size; }
+@container ime-editor (height < 240px) {
+  :root[data-ime-open] .rs-editor .rs-row.ime-actions {
+    padding-block: 2px;
+    margin-block: 4px 0;
+  }
+  /* Chừa 53 px cho hàng nút và khoảng trống quanh ô đang nhập. */
+  :root[data-ime-open] .rs-editor textarea:focus {
+    min-height: clamp(48px, calc(100cqh - 64px), 88px);
+    max-height: max(48px, calc(100cqh - 64px));
+  }
+}
+@container ime-editor (height < 112px) {
+  /* Khi không đủ chỗ cho hai hàng chạm, cuộn đến nút ở cuối biểu mẫu. */
+  :root[data-ime-open] .rs-editor .rs-row.ime-actions { position: static; }
 }
 :root[data-ime-open] .rs-root .ime-form :is(.rs-notice, [role="alert"]) {
   position: static;
@@ -4105,7 +4144,6 @@ dialog.toc-sheet::backdrop, dialog.insight-sheet::backdrop { background: var(--s
   top: calc(var(--visible-top) + 12px);
   bottom: auto;
 }
-:root[data-ime-open] dialog.oc-editor,
 :root[data-ime-open] dialog.pdf-more,
 :root[data-ime-open] dialog.pdf-display-popover {
   top: var(--visible-top);

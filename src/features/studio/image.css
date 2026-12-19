@@ -128,7 +128,7 @@
   min-height: var(--control-min);
 }
 .oc-editor .oc-target input { flex-shrink: 0; width: 18px; height: 18px; }
-.oc-editor .studio-pane { max-height: min(92dvh, var(--visible-height, 100dvh)); }
+.oc-editor .studio-pane { max-height: min(92dvh, calc(var(--dialog-limit) - 2px)); }
 .oc-editor .studio-pane > header { flex-wrap: nowrap; gap: 8px; }
 .oc-editor .studio-pane > header h2 { font-size: 1.125rem; overflow-wrap: anywhere; }
 .oc-editor .studio-pane p { overflow-wrap: anywhere; }
@@ -139,7 +139,6 @@
   .oc-editor .oc-scroll { --oc-height: max(120px, 42dvh); }
   .oc-editor .oc-picture { position: static; }
   .oc-editor .studio-pane { max-height: none; }
-  .studio-dialog.oc-editor { max-height: min(100dvh, var(--visible-height, 100dvh)); }
   .oc-editor .oc-grid { overflow: visible; }
 }
 .oc-prompt {

@@ -199,7 +199,7 @@ function EditorSession({ book, id, page = 0, close }: Props) {
   }
 
   return (
-    <dialog className="studio-dialog oc-editor" aria-label="Chỉnh thẻ ảnh" ref={ref}
+    <dialog className="studio-dialog oc-editor overlay-fullscreen" aria-label="Chỉnh thẻ ảnh" ref={ref}
       onCompositionStart={() => { composing.current = true; }}
       onCompositionEnd={() => { composing.current = false; }}
       onKeyDown={e => {

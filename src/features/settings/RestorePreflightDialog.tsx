@@ -1,6 +1,7 @@
 import { useEffect, useId, useRef, useState, type KeyboardEvent } from 'react';
 import { AlertTriangle, CheckCircle2, FileArchive, HardDrive, RefreshCw, ShieldAlert } from 'lucide-react';
 import { openModal } from '../../app/useModal';
+import { useViewportWidth } from '../../app/layout';
 import { formatBytesVi } from '../../lib/restoreErrors';
 import type { RestorePreflightDto, StoreCountsSummary } from '../../lib/tauriApi';
 import { formatVi } from './formatVi';
@@ -50,6 +51,7 @@ export function RestorePreflightDialog({
   onRecheckInternal,
   onRepickExternal,
 }: RestorePreflightDialogProps) {
+  const compact = useViewportWidth() < 400;
   const dialogRef = useRef<HTMLDialogElement | null>(null);
   const cancelBtnRef = useRef<HTMLButtonElement | null>(null);
   const [ackChecked, setAckChecked] = useState(false);
@@ -103,6 +105,17 @@ export function RestorePreflightDialog({
     (preflight.liveResourceDraftCount ?? 0) > 0;
 
   const emptyPdfFlagWarning = preflight.includesPdfs && preflight.pdfFileCount === 0;
+  const { liveStoreUnavailable, liveCounts, backupCounts } = preflight;
+  const live = (value: (counts: StoreCountsSummary) => string) =>
+    renderLiveCell(liveStoreUnavailable, liveCounts, value);
+  const comparison = [
+    ['Câu hỏi ngân hàng đề', live(c => formatVi(c.questionCount)), formatVi(backupCounts.questionCount)],
+    ['Thẻ ghi nhớ (Flashcards)', live(c => formatVi(c.flashcardCount)), formatVi(backupCounts.flashcardCount)],
+    ['Lượt ôn tập FSRS-5', live(c => formatVi(c.srsReviewCount)), formatVi(backupCounts.srsReviewCount)],
+    ['Giáo trình PDF', live(c => formatVi(c.bookCount)), formatVi(backupCounts.bookCount)],
+    ['Bài thi (Exam) đang dở', live(c => c.hasInProgressExam ? 'Có' : 'Không'),
+      backupCounts.hasInProgressExam ? 'Có (sẽ mở ngay)' : 'Không'],
+  ];
   const hasPdfAlerts =
     emptyPdfFlagWarning ||
     preflight.pdfsRemovedOnRestoreCount > 0 ||
@@ -123,7 +136,7 @@ export function RestorePreflightDialog({
         }
       }}
       onKeyDown={handleDialogKeyDown}
-      className="m-auto w-[min(42rem,calc(100vw-2rem))] max-h-[calc(100dvh-2rem)] overflow-auto rounded-2xl border p-5"
+      className="overlay-fullscreen restore-preflight m-auto w-[min(42rem,calc(100vw-2rem))] overflow-auto rounded-2xl border p-5"
       style={{
         background: 'var(--bg-card)',
         color: 'var(--text-primary)',
@@ -159,7 +172,7 @@ export function RestorePreflightDialog({
         style={{ borderColor: 'var(--border)', background: 'var(--bg-surface)' }}
       >
         <div className="flex flex-wrap items-center justify-between gap-2 font-medium">
-          <span className="inline-flex items-center gap-1.5" style={{ color: 'var(--text-primary)' }}>
+          <span className="inline-flex min-w-0 items-center gap-1.5" style={{ color: 'var(--text-primary)' }}>
             <FileArchive size={15} aria-hidden="true" />
             <span>
               {preflight.sourceKind === 'internalBackup' ? 'Bản sao lưu nội bộ: ' : 'Tệp ZIP ngoài: '}
@@ -177,54 +190,37 @@ export function RestorePreflightDialog({
         </div>
       </div>
 
-      {/* Bảng đối chiếu kho hiện tại vs bản sao lưu */}
-      <div className="mt-4 overflow-x-auto rounded-xl border" style={{ borderColor: 'var(--border)' }}>
-        <table data-testid="restore-preflight-comparison" className="w-full border-collapse text-left text-xs">
-          <thead>
-            <tr style={{ background: 'var(--bg-surface)', color: 'var(--text-secondary)' }}>
-              <th className="px-3 py-2 font-semibold">Thành phần</th>
-              <th className="px-3 py-2 font-semibold">Kho trên máy hiện tại</th>
-              <th className="px-3 py-2 font-semibold">Trong bản sao lưu</th>
-            </tr>
-          </thead>
-          <tbody className="divide-y" style={{ borderColor: 'var(--border)' }}>
-            <tr>
-              <td className="px-3 py-2 font-medium">Câu hỏi ngân hàng đề</td>
-              <td className="px-3 py-2 tabular-nums">
-                {renderLiveCell(preflight.liveStoreUnavailable, preflight.liveCounts, (c) => formatVi(c.questionCount))}
-              </td>
-              <td className="px-3 py-2 tabular-nums">{formatVi(preflight.backupCounts.questionCount)}</td>
-            </tr>
-            <tr>
-              <td className="px-3 py-2 font-medium">Thẻ ghi nhớ (Flashcards)</td>
-              <td className="px-3 py-2 tabular-nums">
-                {renderLiveCell(preflight.liveStoreUnavailable, preflight.liveCounts, (c) => formatVi(c.flashcardCount))}
-              </td>
-              <td className="px-3 py-2 tabular-nums">{formatVi(preflight.backupCounts.flashcardCount)}</td>
-            </tr>
-            <tr>
-              <td className="px-3 py-2 font-medium">Lượt ôn tập FSRS-5</td>
-              <td className="px-3 py-2 tabular-nums">
-                {renderLiveCell(preflight.liveStoreUnavailable, preflight.liveCounts, (c) => formatVi(c.srsReviewCount))}
-              </td>
-              <td className="px-3 py-2 tabular-nums">{formatVi(preflight.backupCounts.srsReviewCount)}</td>
-            </tr>
-            <tr>
-              <td className="px-3 py-2 font-medium">Giáo trình PDF</td>
-              <td className="px-3 py-2 tabular-nums">
-                {renderLiveCell(preflight.liveStoreUnavailable, preflight.liveCounts, (c) => formatVi(c.bookCount))}
-              </td>
-              <td className="px-3 py-2 tabular-nums">{formatVi(preflight.backupCounts.bookCount)}</td>
-            </tr>
-            <tr>
-              <td className="px-3 py-2 font-medium">Bài thi (Exam) đang dở</td>
-              <td className="px-3 py-2">
-                {renderLiveCell(preflight.liveStoreUnavailable, preflight.liveCounts, (c) => (c.hasInProgressExam ? 'Có' : 'Không'))}
-              </td>
-              <td className="px-3 py-2">{preflight.backupCounts.hasInProgressExam ? 'Có (sẽ mở ngay)' : 'Không'}</td>
-            </tr>
-          </tbody>
-        </table>
+      <div className="mt-4 rounded-xl border text-xs tabular-nums" style={{ borderColor: 'var(--border)' }}>
+        {compact ? (
+          <dl data-testid="restore-preflight-comparison" className="divide-y">
+            {comparison.map(([label, current, backup]) => (
+              <div className="p-3" key={label}>
+                <dt className="font-semibold">{label}</dt>
+                <dd className="mt-1">Kho trên máy hiện tại: {current}</dd>
+                <dd>Trong bản sao lưu: {backup}</dd>
+              </div>
+            ))}
+          </dl>
+        ) : (
+          <table data-testid="restore-preflight-comparison" className="w-full border-collapse text-left">
+            <thead>
+              <tr style={{ background: 'var(--bg-surface)', color: 'var(--text-secondary)' }}>
+                <th className="px-3 py-2 font-semibold">Thành phần</th>
+                <th className="px-3 py-2 font-semibold">Kho trên máy hiện tại</th>
+                <th className="px-3 py-2 font-semibold">Trong bản sao lưu</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y" style={{ borderColor: 'var(--border)' }}>
+              {comparison.map(([label, current, backup]) => (
+                <tr key={label}>
+                  <th scope="row" className="px-3 py-2 font-medium">{label}</th>
+                  <td className="px-3 py-2">{current}</td>
+                  <td className="px-3 py-2">{backup}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        )}
       </div>
 
       {/* Cảnh báo thay đổi chưa đồng bộ / nháp / phiên học mở */}

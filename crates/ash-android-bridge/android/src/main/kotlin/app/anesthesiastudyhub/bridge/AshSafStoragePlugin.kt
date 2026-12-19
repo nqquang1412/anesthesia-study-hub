@@ -82,6 +82,26 @@ internal class OpenExternalUrlArgs {
 @InvokeArg
 internal class SystemBarThemeArgs {
     var theme: String? = null
+    var surfaceTone: String? = null
+}
+
+interface SystemBarHost {
+    fun updateSystemBars(theme: String, surfaceTone: String?)
+}
+
+internal fun systemBarTone(theme: String?, surfaceTone: String?): String? {
+    if (theme != "light" && theme != "dark") return null
+    return when (surfaceTone) {
+        null -> theme
+        "light", "dark" -> surfaceTone
+        else -> null
+    }
+}
+
+fun Activity.applySystemBarTone(surfaceTone: String?) {
+    val controller = WindowCompat.getInsetsController(window, window.decorView)
+    controller.isAppearanceLightStatusBars = surfaceTone == "light"
+    controller.isAppearanceLightNavigationBars = surfaceTone == "light"
 }
 
 @TauriPlugin
@@ -89,16 +109,19 @@ class AshSafStoragePlugin(private val activity: Activity) : Plugin(activity) {
     @Command
     fun setSystemBarTheme(invoke: Invoke) {
         val args = invoke.parseArgs(SystemBarThemeArgs::class.java)
-        if (args.theme != "light" && args.theme != "dark") {
+        val tone = systemBarTone(args.theme, args.surfaceTone)
+        if (tone == null) {
             invoke.reject("Invalid theme")
             return
         }
         activity.runOnUiThread {
             activity.getSharedPreferences("ash-display", Activity.MODE_PRIVATE)
                 .edit().putString("theme", args.theme).apply()
-            val controller = WindowCompat.getInsetsController(activity.window, activity.window.decorView)
-            controller.isAppearanceLightStatusBars = args.theme == "light"
-            controller.isAppearanceLightNavigationBars = args.theme == "light"
+            if (activity is SystemBarHost) {
+                activity.updateSystemBars(requireNotNull(args.theme), args.surfaceTone)
+            } else {
+                activity.applySystemBarTone(tone)
+            }
             invoke.resolve(JSObject())
         }
     }

@@ -8,6 +8,16 @@ import org.junit.Test
 
 class AshAndroidBridgeUnitTest {
     @Test
+    fun systemBarTone_uses_surface_and_preserves_legacy_theme_calls() {
+        assertEquals("light", systemBarTone("light", null))
+        assertEquals("dark", systemBarTone("dark", null))
+        assertEquals("dark", systemBarTone("light", "dark"))
+        assertEquals("light", systemBarTone("dark", "light"))
+        assertEquals(null, systemBarTone("light", "unknown"))
+        assertEquals(null, systemBarTone(null, "dark"))
+    }
+
+    @Test
     fun isLocalDocumentAuthority_accepts_local_and_rejects_cloud_providers() {
         assertTrue(SafValidators.isLocalDocumentAuthority("com.android.externalstorage.documents"))
         assertTrue(SafValidators.isLocalDocumentAuthority("com.android.providers.downloads.documents"))

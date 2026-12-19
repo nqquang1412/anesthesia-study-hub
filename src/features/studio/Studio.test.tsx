@@ -62,6 +62,21 @@ afterEach(async () => {
   host.remove();
 });
 
+it('V10 · giữ hai ô chọn, hàng chip và tóm tắt trước danh sách cuộn riêng', async () => {
+  const pane = host.querySelector('dialog.overlay-fullscreen[open] .studio-report')!;
+  const header = pane.querySelector('.studio-report-head')!;
+  const filters = header.querySelector('.studio-filters')!;
+  expect([...filters.children].map(el => el.tagName)).toEqual(['SELECT', 'SELECT', 'DIV']);
+  expect(filters.lastElementChild?.querySelectorAll('.ash-chip')).toHaveLength(3);
+  expect(filters.nextElementSibling?.matches('.studio-summary[role="status"]')).toBe(true);
+  expect(header.nextElementSibling?.matches('.studio-list')).toBe(true);
+  expect(pane.lastElementChild?.tagName).toBe('FOOTER');
+  await click('Thẻ');
+  expect(filters.querySelectorAll('select')).toHaveLength(1);
+  expect(filters.lastElementChild?.querySelectorAll('.ash-chip')).toHaveLength(2);
+  expect(header.querySelector('.studio-summary')?.textContent).toContain('thẻ đang hoạt động');
+});
+
 it('V10 · Back gỡ kế hoạch trước sheet Điểm yếu và trả focus', async () => {
   const dialog = host.querySelector('dialog')!;
   const back = () => act(async () => {
@@ -158,6 +173,7 @@ it('Esc ở ô nhập và cancel gốc giữ sheet Điểm yếu, chỉ gỡ Clo
   await click('Hay sai');
   await click('Tạo Cloze');
   const dialog = host.querySelector('dialog')!;
+  expect(document.activeElement).toBe(dialog.querySelector('.studio-cloze'));
   const field = dialog.querySelector('textarea')!;
   const cancel = () => act(async () => {
     expect(dialog.dispatchEvent(new Event('cancel', { cancelable: true }))).toBe(false);
@@ -180,6 +196,7 @@ it('Esc ở ô nhập và cancel gốc giữ sheet Điểm yếu, chỉ gỡ Clo
   await act(async () => document.querySelector<HTMLButtonElement>('.ash-confirm .primary-btn')!.click());
   expect(dialog.querySelector('textarea')).toBeNull();
   expect(dialog.open).toBe(true);
+  expect(document.activeElement?.textContent).toBe('Tạo Cloze');
   await cancel();
   expect(dialog.open).toBe(false);
 });
