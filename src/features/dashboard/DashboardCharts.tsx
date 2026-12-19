@@ -456,7 +456,7 @@ export function FsrsForecastChart({ buckets, overdueCount }: FsrsForecastChartPr
               setError('');
             }} />
           </label>
-          <button className="primary-btn" type="submit">Lưu</button>
+          <button className="secondary-btn font-semibold" type="submit">Lưu</button>
           <button className="secondary-btn" type="button" onClick={() => { setDraft(null); setError(''); }}>Hủy</button>
           {goal !== null && <button className="secondary-btn" type="button" onClick={() => save(null)}>Bỏ mục tiêu</button>}
           <span className="panel-sub">Chỉ lưu trên thiết bị này. Cảnh báo khi số mục dự báo vượt mục tiêu.</span>
