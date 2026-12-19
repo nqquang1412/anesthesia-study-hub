@@ -7,7 +7,7 @@
 - **Ngôn ngữ (`PO-20`):** Trao đổi, tài liệu và UI dùng **tiếng Việt**; giữ nguyên thuật ngữ y khoa và định danh kỹ thuật tiếng Anh (`FSRS-5`, `PDFium`, `SAF`, `OAuth`, `non-CDS`, `Telex`/`VNI`).
 
 ## 2. Quy trình Đầu Phiên & Quản trị GitHub
-- **Phạm vi Dots:** Chỉ thao tác với `nqquanggmhs-boop/anesthesia-study-hub`. Đối chiếu cả URL đọc và ghi của remote trước khi đồng bộ. Nếu không khớp, dừng. [Issues](https://github.com/nqquanggmhs-boop/anesthesia-study-hub/issues) ghi trạng thái; [TODO.md](./TODO.md) là danh sách nghiệm thu dùng lại. Mọi tham chiếu Project, Milestone và Release kế thừa chỉ có giá trị lịch sử.
+- **Phạm vi Dots:** Chỉ thao tác với `nqquang1412/anesthesia-study-hub`. Đối chiếu cả URL đọc và ghi của remote trước khi đồng bộ. Nếu không khớp, dừng. [Issues](https://github.com/nqquang1412/anesthesia-study-hub/issues) ghi trạng thái; [TODO.md](./TODO.md) là danh sách nghiệm thu dùng lại. Mọi tham chiếu Project, Milestone và Release kế thừa chỉ có giá trị lịch sử.
 - **Điều phối Đội ngũ AI:** Đọc [hiến chương](./docs/team/TEAM_CHARTER.md) và [sổ tay điều phối](./docs/team/OPERATIONS.md). Phân biệt phiếu quyết định với Issue thực thi. Chỉ nhận tính năng có quyết định Cổng 1 hợp lệ. Thiếu bằng chứng thì dừng phần liên quan.
 - **Luồng thay đổi:** Issue thật → nhánh riêng từ `main` của Dots → [PR](./.github/PULL_REQUEST_TEMPLATE.md) (`Closes #<ID>`) → CI đạt và đánh giá độc lập → trưởng nhóm duyệt SHA cuối và có thể gộp thay đổi thông thường. Không tự duyệt. Nếu HEAD đổi phải kiểm tra và duyệt lại. [Trường hợp cần PO](./README.md#quy-trình-dots) phải có chấp thuận trước. Không tự đồng bộ hoặc ghi vào kho gốc.
 

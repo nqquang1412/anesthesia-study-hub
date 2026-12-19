@@ -5,14 +5,14 @@
 > **Nguyên tắc `non-CDS`:** Ứng dụng chỉ phục vụ học tập và ôn thi y khoa cá nhân, **không** thay thế phác đồ điều trị hay hỗ trợ quyết định lâm sàng trực tiếp trên bệnh nhân.
 
 - **Bản nền:** `v0.3.0` (Phase 1 Data Safety & Tablet Astra, Android `versionCode 3000`). Dots là kho phát triển độc lập, không tự đồng bộ với kho gốc.
-- **Theo dõi công việc:** [Việc cần làm](./TODO.md) · [Issues](https://github.com/nqquanggmhs-boop/anesthesia-study-hub/issues) · [Pull requests](https://github.com/nqquanggmhs-boop/anesthesia-study-hub/pulls) · [Lịch sử thay đổi](./CHANGELOG.md).
+- **Theo dõi công việc:** [Việc cần làm](./TODO.md) · [Issues](https://github.com/nqquang1412/anesthesia-study-hub/issues) · [Pull requests](https://github.com/nqquang1412/anesthesia-study-hub/pulls) · [Lịch sử thay đổi](./CHANGELOG.md).
 - **Ngôn ngữ quy ước (`PO-20`):** Tài liệu và giao diện dùng **tiếng Việt**, giữ nguyên thuật ngữ y khoa và định danh kỹ thuật tiếng Anh (`FSRS-5`, `PDFium`, `SAF`, `OAuth`, `non-CDS`, `Telex`/`VNI`).
 
 ## Quy trình Dots
 
-Chỉ dùng `nqquanggmhs-boop/anesthesia-study-hub`. Trước khi ghi, kiểm tra `git remote -v` và đích của PR. Nếu không đúng kho này, dừng lại. Các liên kết phát hành và hồ sơ cũ chỉ dùng để đối chiếu.
+Chỉ dùng `nqquang1412/anesthesia-study-hub`. Trước khi ghi, kiểm tra `git remote -v` và đích của PR. Nếu không đúng kho này, dừng lại. Các liên kết phát hành và hồ sơ cũ chỉ dùng để đối chiếu.
 
-**Chủ dự án (`nqquanggmhs-boop`)** duyệt ý tưởng tại [các quyết định đang chờ](https://github.com/nqquanggmhs-boop/anesthesia-study-hub/issues?q=is%3Aissue%20is%3Aopen%20in%3Atitle%20%22Ch%E1%BB%9D%20duy%E1%BB%87t%22) hoặc trực tiếp qua Tổng Quản trong Chat theo [hiến chương đội 8 chuyên viên](./docs/team/TEAM_CHARTER.md). **Đội AI (`jimmyngo1412-sv`)** dùng [sổ tay điều phối](./docs/team/OPERATIONS.md) để mở Chiến dịch Chuyên đề, tách Milestone/Issue và đánh giá độc lập qua các subagent/mô hình mặc định của Antigravity. Ý tưởng tính năng mới cần được duyệt trước khi mở việc triển khai.
+**Chủ dự án (`nqquang1412`)** duyệt ý tưởng tại [các quyết định đang chờ](https://github.com/nqquang1412/anesthesia-study-hub/issues?q=is%3Aissue%20is%3Aopen%20in%3Atitle%20%22Ch%E1%BB%9D%20duy%E1%BB%87t%22) hoặc trực tiếp qua Tổng Quản trong Chat theo [hiến chương đội 8 chuyên viên](./docs/team/TEAM_CHARTER.md). **Đội AI (`jimmyngo1412-sv`)** dùng [sổ tay điều phối](./docs/team/OPERATIONS.md) để mở Chiến dịch Chuyên đề, tách Milestone/Issue và đánh giá độc lập qua các subagent/mô hình mặc định của Antigravity. Ý tưởng tính năng mới cần được duyệt trước khi mở việc triển khai.
 
 1. Mở Issue mô tả vấn đề, cách tái hiện và điều kiện đạt. Tách một nhánh từ `main` của kho này cho mỗi thay đổi có thể kiểm tra và hoàn tác riêng.
 2. Tạo PR theo [mẫu](./.github/PULL_REQUEST_TEMPLATE.md), liên kết Issue và ghi rõ kết quả kiểm tra trên commit mới nhất. Tách kết quả chạy trên cloud khỏi kết quả trên thiết bị thật.

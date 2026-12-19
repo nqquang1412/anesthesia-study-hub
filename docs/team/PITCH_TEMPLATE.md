@@ -21,7 +21,7 @@ Mỗi **Chiến dịch Chuyên đề** (Tính năng *Vòng lặp ghi nhớ sâu*
 ```
 
 - Khi xin ngoại lệ **Cổng 2**, đổi `[Ý tưởng]` → `[Ngoại lệ]`, thay `/duyet` → `/chap-thuan`, nêu rõ phương án ít rủi ro nhất, tác động, cách khôi phục, liên kết phiếu gốc (và version + SHA nếu xin phát hành).
-- Chỉ dùng tiền tố `[Chờ duyệt]` khi thật sự chờ Chủ dự án (`nqquanggmhs-boop`) chốt; tuyệt đối không hứa mức cải thiện chưa đo kiểm.
+- Chỉ dùng tiền tố `[Chờ duyệt]` khi thật sự chờ Chủ dự án (`nqquang1412`) chốt; tuyệt đối không hứa mức cải thiện chưa đo kiểm.
 
 ---
 

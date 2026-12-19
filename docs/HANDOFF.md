@@ -1,18 +1,18 @@
 # Handoff Sống — Anesthesia Study Hub RS
 
-> **Theo dõi công việc:** [Issues của Dots](https://github.com/nqquanggmhs-boop/anesthesia-study-hub/issues) là nơi duy nhất cập nhật tiến độ. [TODO.md](../TODO.md) là danh sách kiểm tra cho từng PR.
+> **Theo dõi công việc:** [Issues của Dots](https://github.com/nqquang1412/anesthesia-study-hub/issues) là nơi duy nhất cập nhật tiến độ. [TODO.md](../TODO.md) là danh sách kiểm tra cho từng PR.
 >
 > **Lưu ý quy ước (`PO-20`):** Tài liệu bàn giao ngắn gọn (`< 80` dòng). Không sao chép TODO hay nhật ký dài dòng vào đây; xem chi tiết kỹ thuật tại hệ thống `8` tài liệu sống hoặc kho tài liệu lịch sử bên dưới.
 
 ## 1. Release Baseline & Cách Đọc `HEAD` Thực tế
 > Các liên kết phát hành và hồ sơ kế thừa chỉ dùng để đối chiếu lịch sử. Không ghi vào kho gốc hoặc đồng bộ hai kho.
 
-- **Release baseline gần nhất:** [`v0.3.0`](https://github.com/nqquanggmhs-boop/anesthesia-study-hub/releases/tag/v0.3.0) (`Phase 1 Data Safety & Tablet Astra`, app `0.3.0`, crates `0.1.0`, Android `versionCode 3000`; mốc kế thừa trước đó: [`v0.2.1`](https://github.com/jimmyngo1412-sv/anesthesia-study-hub-rs/releases/tag/v0.2.1) tại `d87642de`).
-- **Mã nguồn hiện tại:** Đối chiếu `git status -sb`, `git rev-parse HEAD` và `git log -n 5 --oneline` với [nhánh `main` của Dots](https://github.com/nqquanggmhs-boop/anesthesia-study-hub/tree/main).
+- **Release baseline gần nhất:** [`v0.3.0`](https://github.com/nqquang1412/anesthesia-study-hub/releases/tag/v0.3.0) (`Phase 1 Data Safety & Tablet Astra`, app `0.3.0`, crates `0.1.0`, Android `versionCode 3000`; mốc kế thừa trước đó: [`v0.2.1`](https://github.com/jimmyngo1412-sv/anesthesia-study-hub-rs/releases/tag/v0.2.1) tại `d87642de`).
+- **Mã nguồn hiện tại:** Đối chiếu `git status -sb`, `git rev-parse HEAD` và `git log -n 5 --oneline` với [nhánh `main` của Dots](https://github.com/nqquang1412/anesthesia-study-hub/tree/main).
 
 ## 2. Quy trình Đầu Phiên cho Kỹ sư & AI Agent
-1. Xác minh cả đích đọc (`fetch`), đích ghi (`push`) và kho đích của PR đều là `nqquanggmhs-boop/anesthesia-study-hub`. Nếu sai hoặc chưa rõ, dừng lại.
-2. Chọn hoặc mở Issue trên Dots. Tạo nhánh riêng từ `main` của Dots và liên kết [PR](https://github.com/nqquanggmhs-boop/anesthesia-study-hub/pulls) với Issue đó.
+1. Xác minh cả đích đọc (`fetch`), đích ghi (`push`) và kho đích của PR đều là `nqquang1412/anesthesia-study-hub`. Nếu sai hoặc chưa rõ, dừng lại.
+2. Chọn hoặc mở Issue trên Dots. Tạo nhánh riêng từ `main` của Dots và liên kết [PR](https://github.com/nqquang1412/anesthesia-study-hub/pulls) với Issue đó.
 3. Đọc [Sổ tay Vận hành (`docs/RUNBOOK.md`)](./RUNBOOK.md) trước khi chạy `Vitest`, build Android (`--features tauri/custom-protocol`), chạm `adb` hoặc thao tác QA artifacts (`/artifacts/` ngoài Git).
 4. Giữ **Zero-Secret** (`.env.local`, `keystore.properties`, `*.jks`), bảo toàn `data/` và `Schema v1`. Với [trường hợp cần PO](../README.md#quy-trình-dots), phải có chấp thuận trước khi thực hiện.
 5. Chỉ gộp thay đổi thông thường khi CI đạt, có đánh giá độc lập và trưởng nhóm đã duyệt đúng SHA cuối của PR. Không tự duyệt. Nếu `HEAD` đổi, kiểm tra và duyệt lại.
