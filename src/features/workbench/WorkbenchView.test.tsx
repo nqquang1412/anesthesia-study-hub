@@ -954,6 +954,90 @@ describe('Điều hướng Android qua AppShell và Workbench', () => {
   });
 });
 
+describe('Trạng thái điều hướng câu hỏi (RM-10)', () => {
+  async function openNav(state: StudySessionStateDto, desktop = true) {
+    setViewportDesktop(desktop);
+    mockedApi.studyGetSessionState.mockResolvedValue(state);
+    await act(async () => root!.render(<WorkbenchView initialSessionId={state.session.id} />));
+    if (!desktop) {
+      const toggle = container!.querySelector<HTMLButtonElement>('[title="Ẩn/hiện danh sách câu hỏi"]')!;
+      await act(async () => toggle.click());
+    }
+    return container!.querySelector<HTMLElement>('nav[aria-label="Danh sách câu hỏi"]')!;
+  }
+
+  function expectStatus(button: HTMLButtonElement, name: string, icon: string) {
+    expect(button.getAttribute('aria-label')).toBe(name);
+    expect(button.querySelector(`[aria-hidden="true"] svg.lucide-${icon}`)).not.toBeNull();
+  }
+
+  it('Gia sư phân biệt câu đã chấm và cập nhật nháp, cờ ngay khi chọn', async () => {
+    const state = makeTutorState(false, 2);
+    state.navItems[0] = makeTutorState(true).navItems[0];
+    const nav = await openNav(state);
+    const [first, current] = nav.querySelectorAll('button');
+    expectStatus(first, 'Câu 1: Đúng', 'check');
+    expectStatus(current, 'Câu 2: Chưa trả lời', 'minus');
+    expect(nav.querySelectorAll('[aria-current]')).toHaveLength(1);
+    expect(current.getAttribute('aria-current')).toBe('step');
+
+    await act(async () => container!.querySelector<HTMLButtonElement>('.option-btn')!.click());
+    expectStatus(current, 'Câu 2: Đang nháp', 'pencil');
+    await act(async () => container!.querySelector<HTMLButtonElement>('[title="Gắn cờ"]')!.click());
+    expectStatus(current, 'Câu 2: Đang nháp, Đã gắn cờ', 'pencil');
+    expect(current.querySelector('.lucide-flag')).not.toBeNull();
+  });
+
+  it.each([true, false])('Thi thử chưa nộp ẩn kết quả kể cả khi DTO có điểm (desktop=%s)', async desktop => {
+    const state = makeTutorState(false);
+    state.session.mode = 'exam';
+    state.session.totalItems = 4;
+    const [base] = state.navItems;
+    state.navItems = [
+      { ...base, isCorrect: false, isUnanswered: true },
+      { ...base, sessionItemId: 102, itemOrdinal: 2, hasDraft: true, isCorrect: false, isFlagged: true },
+      { ...base, sessionItemId: 103, itemOrdinal: 3, isSubmitted: true, hasDraft: true, isCorrect: true },
+      { ...base, sessionItemId: 104, itemOrdinal: 4, isLocked: true, isUnanswered: true, isCorrect: false },
+    ];
+    const nav = await openNav(state, desktop);
+    const [current, draft, answered, locked] = nav.querySelectorAll('button');
+    expectStatus(current, 'Câu 1: Chưa trả lời', 'minus');
+    expect(current.getAttribute('aria-current')).toBe('step');
+    expectStatus(draft, 'Câu 2: Đã trả lời (nháp), Đã gắn cờ', 'pencil');
+    expect(draft.querySelector('.lucide-flag')).not.toBeNull();
+    expectStatus(answered, 'Câu 3: Đã trả lời', 'circle-dot');
+    expectStatus(locked, 'Câu 4: Đã khóa', 'lock');
+    expect(locked.getAttribute('aria-description')).toBe('Xem điều kiện mở khóa');
+    await act(async () => container!.querySelector<HTMLButtonElement>('.option-btn')!.click());
+    expectStatus(current, 'Câu 1: Đã trả lời (nháp)', 'pencil');
+    expect(nav.innerHTML).not.toMatch(/đúng|sai|bỏ trống|is-correct|is-wrong|is-unanswered|lucide-check|lucide-x/i);
+  });
+
+  it.each([true, false])('xem lại Thi thử tách 8 câu sai và 2 câu bỏ trống (desktop=%s)', async desktop => {
+    const state = makeTutorState(false, 10);
+    Object.assign(state.session, {
+      mode: 'exam', status: 'submitted', totalItems: 10, answeredCount: 8,
+      incorrectCount: 8, unansweredCount: 2, scorePercent: 0,
+    });
+    Object.assign(state.activeItem, { isSubmitted: true, isCorrect: false, isUnanswered: true, isFlagged: true });
+    state.navItems = Array.from({ length: 10 }, (_, i) => ({
+      ...state.navItems[0], sessionItemId: 101 + i, itemOrdinal: i + 1,
+      isSubmitted: true, isCorrect: false, isUnanswered: i >= 8, hasDraft: i < 8, draftOptionOrdinal: i < 8 ? 1 : null,
+      isFlagged: i === 9,
+    }));
+    const nav = await openNav(state, desktop);
+    const buttons = nav.querySelectorAll('button');
+    expect(nav.querySelectorAll('.is-wrong')).toHaveLength(8);
+    expect(nav.querySelectorAll('.is-unanswered')).toHaveLength(2);
+    for (let i = 0; i < 8; i++) expectStatus(buttons[i], `Câu ${i + 1}: Sai`, 'x');
+    expectStatus(buttons[8], 'Câu 9: Bỏ trống', 'circle');
+    expectStatus(buttons[9], 'Câu 10: Bỏ trống, Đã gắn cờ', 'circle');
+    expect(buttons[9].getAttribute('aria-current')).toBe('step');
+    expect(buttons[9].querySelector('.lucide-flag')).not.toBeNull();
+    expect(buttons[9].querySelector('.lucide-x')).toBeNull();
+  });
+});
+
 describe('Kiểm tra trước khi nộp', () => {
   const button = (label: string) => Array.from(document.querySelectorAll('button'))
     .find(b => b.textContent?.trim() === label)!;

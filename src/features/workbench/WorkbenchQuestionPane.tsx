@@ -1,5 +1,5 @@
 import { Component, createRef, useState } from 'react';
-import { ArrowLeft, Check, Flag, Lock, Play, X } from 'lucide-react';
+import { ArrowLeft, Check, Lock, Play, X } from 'lucide-react';
 import type { ReactNode, RefObject } from 'react';
 import type {
   FlashcardRecord,
@@ -10,6 +10,7 @@ import type {
 import { InlineClozeDrawer, type InlineClozeSeed } from '../flashcards/InlineClozeDrawer';
 import { BedsideVitalsBar } from './BedsideVitalsBar';
 import { ClinicalText } from './ClinicalText';
+import { QuestionNav } from './QuestionNav';
 import { SubmittedSessionSummary } from './SubmittedSessionSummary';
 import {
   WorkbenchExplanationPanel,
@@ -213,38 +214,13 @@ export function WorkbenchQuestionPane({
   return (
     <div className="workbench-body">
       {viewMode === 'session' && sessionState && navRailOpen && (
-        <nav className="q-nav-rail" aria-label="Danh sách câu hỏi">
-          {sessionState.navItems.map((nav) => {
-            const isCurrent = nav.itemOrdinal === activeItem?.itemOrdinal;
-            const statusClass = nav.isLocked
-              ? 'is-locked'
-              : !isStrictExam && nav.isCorrect === true
-                ? 'is-correct'
-                : !isStrictExam && nav.isCorrect === false
-                  ? 'is-wrong'
-                  : nav.isFlagged
-                    ? 'is-flagged'
-                    : nav.hasDraft
-                      ? 'is-draft'
-                      : '';
-            return (
-              <button
-                key={nav.sessionItemId}
-                type="button"
-                disabled={isSessionBusy}
-                aria-current={isCurrent ? 'step' : undefined}
-                onClick={() => onJumpSessionOrdinal(nav.itemOrdinal)}
-                className={`q-nav-item ${statusClass}`}
-              >
-                {nav.isLocked && <Lock size={10} aria-hidden="true" />}
-                <span>{nav.itemOrdinal}</span>
-                {!nav.isLocked && nav.isFlagged && (
-                  <Flag size={10} style={{ color: 'var(--warn)' }} aria-hidden="true" />
-                )}
-              </button>
-            );
-          })}
-        </nav>
+        <QuestionNav
+          state={sessionState}
+          isStrictExam={isStrictExam}
+          selectedOptionOrdinal={selectedOptionOrdinal}
+          disabled={isSessionBusy}
+          onJump={onJumpSessionOrdinal}
+        />
       )}
 
       <div className="split-host min-h-0 flex-1" ref={splitHostRef}>
