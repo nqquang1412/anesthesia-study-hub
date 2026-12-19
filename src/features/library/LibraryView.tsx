@@ -606,10 +606,10 @@ function LibraryContent({
     </div>
   ) : null;
 
-  const openBook = (bookId: string, point: ShelfReturn | null) => leaveSection(() => {
+  const openBook = (point: ShelfReturn) => leaveSection(() => {
     setShelfReturn(point);
     setErrorMessage(null);
-    setSelectedBookId(bookId);
+    setSelectedBookId(point.bookId);
     setMatchRects(undefined);
     setReaderJumpPage(null);
     setCurrentPageIndex(0);
@@ -627,9 +627,10 @@ function LibraryContent({
       <span className="min-w-0 flex-1 wrap-anywhere">{importNotice.message}</span>
       {importedId && (viewMode === 'shelf' || selectedBookId !== importedId) && (
         <button type="button" data-testid="library-open-imported-book"
+          data-open-imported-book={importedId}
           className="primary-btn min-h-12 px-3 text-xs md:min-h-8"
           disabled={!books.some(book => book.id === importedId)}
-          onClick={() => openBook(importedId, null)}>
+          onClick={() => openBook({ source: 'import', bookId: importedId })}>
           Mở sách
         </button>
       )}
@@ -660,7 +661,7 @@ function LibraryContent({
         statusMessage={statusMessage}
         errorMessage={errorMessage}
         importBanner={importBanner}
-        onOpenBook={point => openBook(point.bookId, point)}
+        onOpenBook={openBook}
         onImportPdf={() => void handleImportPdf()}
         onUpdateBookMetadata={handleUpdateBookMetadata}
         onDeleteBook={handleDeleteBook}

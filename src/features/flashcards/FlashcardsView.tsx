@@ -558,7 +558,7 @@ export function FlashcardsView({
       setBrowseLimit(BROWSE_PAGE_SIZE);
       setHasMoreCards(false);
       setBrowseRequest({ deckId: null, targetCardId: null });
-      setDeckForm(null);
+      setDeckForm(current => current !== 'create' && current?.id === selectedDeck.id ? null : current);
     } catch (err) {
       if (!unmountedRef.current) {
         setErrorMessage(err instanceof Error ? err.message : String(err));

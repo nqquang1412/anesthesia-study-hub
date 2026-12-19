@@ -354,6 +354,39 @@ describe('FlashcardsView, FlashcardEditorModal, and SwipeableClozeStack', () => 
     expect(mockedApi.flashcardDeleteDeck).not.toHaveBeenCalled();
   });
 
+  it.each(['tạo mới', 'sửa bộ khác', 'sửa bộ bị xóa'])(
+    'xóa bộ thẻ hoàn tất khi đang %s chỉ đóng biểu mẫu của bộ bị xóa',
+    async (mode) => {
+      let finish!: () => void;
+      mockedApi.flashcardDeleteDeck.mockReturnValueOnce(new Promise<void>(resolve => { finish = resolve; }));
+      const click = (selector: string) => act(async () => container!.querySelector<HTMLButtonElement>(selector)!.click());
+      const back = () => act(async () => {
+        expect(window.dispatchEvent(new Event('resource-back', { cancelable: true }))).toBe(false);
+      });
+      await act(async () => root!.render(<FlashcardsView initialCardId="fc-basic-2" />));
+      await click('.flashcards-decks button:last-child');
+      await click('[aria-label="Xóa bộ thẻ đang chọn"]');
+      await click('[aria-label="Xác nhận xóa bộ thẻ"]');
+      expect(mockedApi.flashcardDeleteDeck).toHaveBeenCalledExactlyOnceWith(CUSTOM_DECK.id);
+      if (mode === 'tạo mới') {
+        await act(async () => Array.from(container!.querySelectorAll('button'))
+          .find(button => button.textContent === 'Bộ thẻ mới')!.click());
+      } else {
+        if (mode === 'sửa bộ khác') await click('.flashcards-decks button:nth-child(2)');
+        await click('[aria-label="Sửa bộ thẻ đang chọn"]');
+      }
+      const name = () => container!.querySelector<HTMLInputElement>('[aria-label="Tên bộ thẻ"]');
+      await act(async () => setInputValue(name()!, 'Tên đang nhập'));
+      await back();
+      expect(document.querySelector('.ash-confirm[open]')).toBeTruthy();
+      await back();
+      mockedApi.flashcardListDecks.mockResolvedValue([DEFAULT_DECK]);
+      await act(async () => finish());
+      if (mode === 'sửa bộ bị xóa') expect(name()).toBeNull();
+      else expect(name()?.value).toBe('Tên đang nhập');
+    },
+  );
+
   it('lọc ẩn thẻ hủy xác nhận xóa và nhường Back ngay cho lớp dưới', async () => {
     await act(async () => root!.render(<FlashcardsView initialCardId="fc-cloze-1" />));
     const remove = () => container!.querySelector<HTMLButtonElement>('[aria-label="Xóa thẻ fc-cloze-1"]');

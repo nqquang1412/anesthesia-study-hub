@@ -6,13 +6,14 @@ import { type FormEvent, type ReactNode, useEffect, useLayoutEffect, useMemo, us
 import { buildPdfCoverUrl } from '../../lib/protocol';
 import type { LibraryBook, UpdateBookMetadataInput } from '../../lib/tauriApi';
 
-export interface ShelfReturn {
+export type ShelfReturn = { source: 'import'; bookId: string } | {
+  source: 'cover';
   bookId: string;
   query: string;
   scrollTop: number;
   shelfWidth: number;
   shelfHeight: number;
-}
+};
 
 export interface LibraryBookshelfProps {
   returnTo: ShelfReturn | null;
@@ -61,10 +62,10 @@ export function LibraryBookshelf({
   onDeleteBook,
 }: LibraryBookshelfProps) {
   const composingRef = useRef<boolean>(false);
-  const [searchQuery, setSearchQuery] = useState(returnTo?.query ?? '');
+  const [searchQuery, setSearchQuery] = useState(returnTo?.source === 'cover' ? returnTo.query : '');
   const shelfRef = useRef<HTMLDivElement>(null);
   const searchRef = useRef<HTMLInputElement>(null);
-  const emptyImportRef = useRef<HTMLButtonElement>(null);
+  const importRef = useRef<HTMLButtonElement>(null);
   const returnButtonRef = useRef<HTMLButtonElement>(null);
   const restoredReturn = useRef<ShelfReturn | null>(null);
 
@@ -74,10 +75,19 @@ export function LibraryBookshelf({
     if (!returnTo || !shelf || restoredReturn.current === returnTo) return;
     restoredReturn.current = returnTo;
     const button = returnButtonRef.current;
-    if (button) shelf.scrollTop = returnTo.scrollTop;
+    if (button && returnTo.source === 'cover') shelf.scrollTop = returnTo.scrollTop;
     if (document.activeElement !== document.body) return;
+    if (returnTo.source === 'import') {
+      const open = shelf.querySelector<HTMLButtonElement>('[data-open-imported-book]:enabled');
+      if (open?.dataset.openImportedBook === returnTo.bookId) {
+        open.focus();
+        return;
+      }
+      (button ?? searchRef.current ?? importRef.current)?.focus();
+      return;
+    }
     if (!button) {
-      (searchRef.current ?? emptyImportRef.current)?.focus();
+      (searchRef.current ?? importRef.current)?.focus();
       return;
     }
     button.focus({ preventScroll: true });
@@ -312,6 +322,7 @@ export function LibraryBookshelf({
 
           {books.length > 0 && (
             <button
+              ref={importRef}
               type="button"
               disabled={isImporting}
               onClick={onImportPdf}
@@ -474,7 +485,7 @@ export function LibraryBookshelf({
             </p>
           </div>
           <button
-            ref={emptyImportRef}
+            ref={importRef}
             type="button"
             disabled={isImporting}
             onClick={onImportPdf}
@@ -537,6 +548,7 @@ export function LibraryBookshelf({
                       const shelf = shelfRef.current;
                       if (!shelf) return;
                       onOpenBook({
+                        source: 'cover',
                         bookId: book.id,
                         query: searchQuery,
                         scrollTop: shelf.scrollTop,

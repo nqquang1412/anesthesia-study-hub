@@ -844,7 +844,7 @@ describe('LibraryView · trở về tủ sách', () => {
     expect(document.activeElement).not.toBe(cover(tenth.id));
   });
 
-  it('giữ bộ lọc sau nhập, chỉ bỏ điểm quay về cũ khi bấm Mở sách trong thông báo', async () => {
+  it.each([true, false])('Back sau khi mở sách vừa nhập trả focus về thông báo nếu còn, nếu không về bìa (còn thông báo: %s)', async (keepNotice) => {
     await mount();
     await filter('thứ 10');
     await click(cover(tenth.id));
@@ -857,12 +857,16 @@ describe('LibraryView · trở về tủ sách', () => {
     await click(button('Nhập giáo trình PDF'));
     expect(search().value).toBe('thứ 10');
     expect(mockedApi.libraryOpenBook).toHaveBeenCalledExactlyOnceWith(tenth.id);
+    button('Mở sách').focus();
     await click(button('Mở sách'));
     expect(mockedApi.libraryOpenBook).toHaveBeenLastCalledWith(added.id);
-    await back();
+    if (!keepNotice) await click(container!.querySelector('[aria-label="Đóng thông báo nhập PDF"]')!);
+    await act(async () => {
+      expect(window.dispatchEvent(new Event('resource-back', { cancelable: true }))).toBe(false);
+    });
     expect(search().value).toBe('');
     expect(cover(added.id)).not.toBeNull();
-    expect(document.activeElement).not.toBe(cover(tenth.id));
+    expect(document.activeElement).toBe(keepNotice ? button('Mở sách') : cover(added.id));
   });
 
   it('shows_card_count_badges_and_creates_cloze_from_library_sidebar_highlights_tab', async () => {
