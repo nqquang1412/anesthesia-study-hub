@@ -43,6 +43,8 @@ test('Windows · dùng cwd bản sao, chỉ đặt cờ CDP và hồ sơ cho ti�
   assert.equal(parent.WebView2_Additional_Browser_Arguments, 'old');
   for (const method of ['policy-hkcu', 'tauri-config']) assert.deepEqual(launchOptions('copy', 'copy/webview', 9333, parent, method).env,
     { Path: 'test', WEBVIEW2_USER_DATA_FOLDER: 'copy/webview' });
+  // #123: bản tự quản data/webview + WebView ẩn legacy-prefs — không ép (và xóa) WEBVIEW2_USER_DATA_FOLDER kế thừa.
+  assert.deepEqual(launchOptions('copy', null, 9333, parent, 'tauri-config').env, { Path: 'test' });
 });
 
 test('QA EXE · chỉ phủ mảng windows, giữ cấu hình và mặc định wry kể cả autoplay', () => {
@@ -141,13 +143,16 @@ test('CDP · chỉ chấp nhận đúng cổng của WebView2 con, gợi ý poli
       function Get-CimInstance {
         param($Filter)
         if ($Filter -ne "ParentProcessId=17 AND Name='msedgewebview2.exe'") { throw 'wrong filter' }
-        [pscustomobject]@{ CommandLine=$cmd }
+        foreach ($c in @($cmd)) { [pscustomobject]@{ CommandLine=$c } }
       }
       foreach ($cmd in 'web --remote-debugging-port=93330','web --no-sandbox','web "--remote-debugging-port=9333"') {
-        & .\probe.ps1 -CheckPort -AppId 17 -Port 9333 -Exe stub
+        & .\probe.ps1 -CheckPort -AppId 17 -Port 9333 -Exe stub -WaitSeconds 0
       }
+      # #123: WebView2 ẩn legacy-prefs (không cổng) đứng trước cửa sổ main có cổng.
+      $cmd = @('web --user-data-dir=legacy', 'web --type=renderer', 'web --user-data-dir=data\webview --remote-debugging-port=9333')
+      & .\probe.ps1 -CheckPort -AppId 17 -Port 9333 -Exe stub -WaitSeconds 0
     `], { cwd: import.meta.dirname });
-    assert.deepEqual(status.split(/\r?\n/), ['ignored','ignored','ready']);
+    assert.deepEqual(status.split(/\r?\n/), ['ignored','ignored','ready','ready']);
     assert.throws(() => checkPortFlag('ignored', 'env'), e => e instanceof Missing &&
       e.message === 'webview2 bỏ qua WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS; thử -CdpViaPolicy');
     assert.throws(() => checkPortFlag('ignored', 'policy-hkcu'), /policy HKCU/);

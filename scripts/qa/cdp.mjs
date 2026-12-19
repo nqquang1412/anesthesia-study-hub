@@ -29,7 +29,9 @@ export function launchOptions(work, profile, port, parent = process.env, method 
   for (const key of Object.keys(env)) {
     if (/^WEBVIEW2_(ADDITIONAL_BROWSER_ARGUMENTS|USER_DATA_FOLDER)$/i.test(key)) delete env[key];
   }
-  env.WEBVIEW2_USER_DATA_FOLDER = profile;
+  // Từ #123 app tự đặt data_directory (<root>/data/webview) và mở WebView ẩn legacy-prefs; biến này sẽ ghi đè
+  // thư mục của CẢ HAI WebView (khác tùy chọn CDP) làm WebView2 từ chối → chỉ đặt cho bản cũ (profile khác null).
+  if (profile) env.WEBVIEW2_USER_DATA_FOLDER = profile;
   if (method === 'env') env.WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS = '--remote-debugging-port=' + port;
   return { cwd: work, stdio: ['ignore','ignore','pipe'], env };
 }
