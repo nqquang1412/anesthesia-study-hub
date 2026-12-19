@@ -45,7 +45,11 @@ async function scrollUntilVisible(a, rx, pause, maxSwipes = 8) {
 }
 
 export async function readUiPrefsFile(a, state, pause = delay) {
-  if (a.usb || a.name !== qaPkg || !a.ownsPort?.()) return 'NOT_TESTED';
+  if (a.usb) {
+    if (state && typeof state === 'object') state.note = 'Không có quyền root trên thiết bị thật';
+    return 'NOT_TESTED';
+  }
+  if (a.name !== qaPkg || !a.ownsPort?.()) return 'NOT_TESTED';
   try {
     let raw = null;
     await withAvdRoot(a, state, pause, () => {
@@ -169,7 +173,11 @@ async function restoreDefaults(a, c, pause) {
 }
 
 export async function runColdStart(a, c, pause = delay, deps = {}) {
-  need(!a.usb && a.name === qaPkg && a.name.endsWith('.w4qa'), 'COLD-START chỉ chạy trên AVD với gói QA .w4qa');
+  need(
+    a.name === qaPkg && a.name.endsWith('.w4qa') && (!a.usb || typeof a.verifyDevice === 'function'),
+    'COLD-START chỉ chạy trên AVD hoặc thiết bị thật đã xác minh với gói QA .w4qa',
+  );
+  if (a.usb) a.verifyDevice();
   const getPid = deps.appPid ?? appPid;
   const readPrefs = deps.readUiPrefsFile ?? readUiPrefsFile;
   const home = deps.goHome ?? goHome;
@@ -222,7 +230,8 @@ export async function runColdStart(a, c, pause = delay, deps = {}) {
 
     // 4. Khởi động lạnh: am force-stop CHỈ trên gói QA .w4qa.
     need(a.name === qaPkg && a.name.endsWith('.w4qa'), 'Chỉ cho phép force-stop gói QA .w4qa');
-    if (a.ownsPort) need(a.ownsPort(), 'Mất PID giữ cổng AVD trước force-stop');
+    if (a.usb) a.verifyDevice();
+    else if (a.ownsPort) need(a.ownsPort(), 'Mất PID giữ cổng AVD trước force-stop');
     a.shell('am', 'force-stop', a.name);
     await pause(1500);
     need(!a.active(), 'force-stop chưa dừng gói QA');

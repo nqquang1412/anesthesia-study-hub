@@ -1,8 +1,9 @@
 import { clean, delay, Missing, need } from './common.mjs';
+import { parseDisplayMetrics, qaPkg, readDeviceFontScale, setDeviceFontScale } from './android-host.mjs';
 import { find } from './measure.mjs';
 import { goHome } from './android-home.mjs';
 import { setDisplay, withDisplay } from './android-display.mjs';
-import { adjustedClosedBlank, blankBand, forms, geometry, imeFrame, inputNodes, profiles, unobstructed } from './ime-measure.mjs';
+import { adjustedClosedBlank, blankBand, deviceProfiles, forms, geometry, imeFrame, inputNodes, profiles, unobstructed } from './ime-measure.mjs';
 
 const bug = 'PRODUCT_BUG_REPRODUCED';
 const keyboard = a => a.shell('settings','get','secure','default_input_method').trim();
@@ -224,9 +225,120 @@ async function measureField(a,c,row,pause) {
   delete row.reason;
 }
 
-export async function runIme(a,c,pause = delay) {
-  const { ime } = c.result;
-  need(!a.usb && a.info.api === 35 && c.result.target === 'avd','IME chỉ chạy trên AVD API 35');
+async function waitDeviceOrientation(a, wanted, timeoutMs, pause, log) {
+  const read = () => parseDisplayMetrics(
+    a.shell('dumpsys', 'window', 'displays'),
+    a.shell('wm', 'size'),
+    a.shell('wm', 'density'),
+  );
+  let m = read();
+  if (m.orientation === wanted) return m;
+  const label = wanted === 'landscape' ? 'NGANG (2400×1504)' : 'DỌC (1504×2400)';
+  log(`[IME] Vui lòng xoay NP05J sang màn hình ${label} (hạn ${Math.round(timeoutMs / 1000)} s)...`);
+  const deadline = Date.now() + timeoutMs;
+  while (Date.now() < deadline) {
+    await pause(1500);
+    m = read();
+    if (m.orientation === wanted) {
+      await pause(800);
+      return m;
+    }
+  }
+  return null;
+}
+
+async function runImeProfileFlows(a, c, p, current, rows, pause) {
+  await goHome(a,c,pause,closeIme);
+  for (const flow of Object.keys(forms)) {
+    const group = rows.filter(row => row.flow === flow);
+    for (const row of group) row.keyboard = current.keyboard;
+    let completed = 0;
+    try {
+      await openForm(a,group[0],pause);
+      await closeIme(a,pause);
+      for (const row of group) {
+        try { await measureField(a,c,row,pause); }
+        catch (e) {
+          if (!(e instanceof Missing)) throw e;
+          row.reason = clean(e);
+        }
+        c.step(p.key + '-' + flow + '-' + row.index,{ status:row.status });
+        // Giữ form để đo đổi focus, đóng IME cả khi ô vừa đo thiếu bằng chứng.
+        completed++;
+        if (completed < group.length) await closeIme(a,pause);
+      }
+    } catch (e) {
+      if (!(e instanceof Missing)) throw e;
+      for (const row of group.slice(completed)) row.reason = clean(e);
+      c.step(p.key + '-' + flow,{ reason:clean(e) });
+    }
+    // Dọn sheet và nháp ngay khi xong form, trước khi mở luồng tiếp theo.
+    await goHome(a,c,pause,closeIme);
+  }
+}
+
+export async function runIme(a,c,pause = delay, { rotationTimeoutMs = 300000, log = console.log } = {}) {
+  const { ime, target, key } = c.result;
+  if (target === 'device') {
+    need(a.usb && a.name === qaPkg && a.info?.api === 36 && typeof a.verifyDevice === 'function',
+      'IME trên thiết bị thật chỉ chạy trên NP05J API 36 gói .w4qa');
+    a.verifyDevice();
+    if (!a.active()) await a.start();
+    const beforeFont = readDeviceFontScale(a.shell);
+    ime.before = { font: beforeFont };
+    let primary;
+    try {
+      for (const p of deviceProfiles) {
+        const current = { ...p };
+        ime.profiles.push(current);
+        const rows = ime.rows.filter(row => row.key === p.key);
+        const metrics = await waitDeviceOrientation(a, p.orientation, rotationTimeoutMs, pause, log);
+        if (!metrics) {
+          const reason = `Hết thời gian chờ xoay màn hình ${p.orientation} (${Math.round(rotationTimeoutMs / 1000)} s)`;
+          for (const row of rows) row.reason = reason;
+          c.step(p.key + '-orientation-timeout', { status: 'NOT_TESTED', reason });
+          continue;
+        }
+        if (metrics.width !== p.width || metrics.height !== p.height || metrics.physicalDensity !== p.densityDpi) {
+          const reason = `Kích thước thiết bị lệch (${metrics.width}x${metrics.height}@${metrics.physicalDensity}, cần ${p.width}x${p.height}@${p.densityDpi})`;
+          for (const row of rows) row.reason = reason;
+          c.step(p.key + '-metrics-mismatch', { status: 'NOT_TESTED', reason });
+          continue;
+        }
+        Object.assign(a.info, { width: p.width, height: p.height, dpi: p.densityDpi, fontScale: p.fontScale });
+        try {
+          const actualFont = await setDeviceFontScale(a, p.fontScale.toFixed(1), pause);
+          current.actual = { size: { physical: `${p.width}x${p.height}`, override: null }, density: { physical: String(p.densityDpi), override: null }, font: actualFont };
+          current.keyboard = keyboard(a);
+          need(/^[\w.]+\/[\w.$]+$/.test(current.keyboard), 'Thiếu IME mặc định');
+        } catch (e) {
+          if (!(e instanceof Missing)) throw e;
+          for (const row of rows) row.reason = clean(e);
+          continue;
+        }
+        await runImeProfileFlows(a, c, p, current, rows, pause);
+      }
+      await waitDeviceOrientation(a, 'portrait', 60000, pause, log);
+    } catch (e) {
+      primary = e;
+    } finally {
+      try {
+        await setDeviceFontScale(a, beforeFont, pause);
+        ime.restored = true;
+      } catch (restoreErr) {
+        ime.restored = false;
+        const msg = 'Không khôi phục được font_scale trên NP05J · ' + clean(restoreErr);
+        if (!primary) throw new Error(msg);
+        primary = new Error(clean(primary) + ' · ' + msg);
+      }
+    }
+    if (primary) throw primary;
+    const missing = ime.rows.filter(row => row.status === 'NOT_TESTED').length;
+    need(!missing, missing + ' ô chưa đủ bằng chứng · xem ' + (key ?? 'IME-device') + '.csv');
+    return ime.rows.some(row => row.status === bug);
+  }
+
+  need(!a.usb && a.info.api === 35 && target === 'avd','IME chỉ chạy trên AVD API 35');
   if (!a.active()) await a.start();
   await withDisplay(a,async before => {
     ime.before = before;
@@ -244,37 +356,11 @@ export async function runIme(a,c,pause = delay) {
         // Kích thước chưa xác minh được, không tiếp tục thao tác với tọa độ cũ.
         break;
       }
-      await goHome(a,c,pause,closeIme);
-      for (const flow of Object.keys(forms)) {
-        const group = rows.filter(row => row.flow === flow);
-        for (const row of group) row.keyboard = current.keyboard;
-        let completed = 0;
-        try {
-          await openForm(a,group[0],pause);
-          await closeIme(a,pause);
-          for (const row of group) {
-            try { await measureField(a,c,row,pause); }
-            catch (e) {
-              if (!(e instanceof Missing)) throw e;
-              row.reason = clean(e);
-            }
-            c.step(p.key + '-' + flow + '-' + row.index,{ status:row.status });
-            // Giữ form để đo đổi focus, đóng IME cả khi ô vừa đo thiếu bằng chứng.
-            completed++;
-            if (completed < group.length) await closeIme(a,pause);
-          }
-        } catch (e) {
-          if (!(e instanceof Missing)) throw e;
-          for (const row of group.slice(completed)) row.reason = clean(e);
-          c.step(p.key + '-' + flow,{ reason:clean(e) });
-        }
-        // Dọn sheet và nháp ngay khi xong form, trước khi mở luồng tiếp theo.
-        await goHome(a,c,pause,closeIme);
-      }
+      await runImeProfileFlows(a, c, p, current, rows, pause);
     }
   },pause);
   ime.restored = true;
   const missing = ime.rows.filter(row => row.status === 'NOT_TESTED').length;
-  need(!missing,missing + ' ô chưa đủ bằng chứng · xem IME-avd.csv');
+  need(!missing,missing + ' ô chưa đủ bằng chứng · xem ' + (key ?? 'IME-avd') + '.csv');
   return ime.rows.some(row => row.status === bug);
 }

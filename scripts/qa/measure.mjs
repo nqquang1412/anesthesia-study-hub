@@ -3,6 +3,7 @@ import { SaxesParser } from 'saxes';
 import { Missing, need } from './common.mjs';
 
 export function parse(xml, pkg) {
+  const allowed = Array.isArray(pkg) ? pkg : [pkg];
   const nodes = [];
   const parser = new SaxesParser();
   const parents = [];
@@ -11,8 +12,9 @@ export function parse(xml, pkg) {
     root ??= name;
     const parent = parents.at(-1);
     const label = (attr.text || attr['content-desc'] || '').trim();
-    parents.push(attr.package === pkg ? label || parent : '');
-    if (name !== 'node' || attr.package !== pkg || !attr.class) return;
+    const matchedPkg = allowed.includes(attr.package);
+    parents.push(matchedPkg ? label || parent : '');
+    if (name !== 'node' || !matchedPkg || !attr.class) return;
     const b = attr.bounds?.match(/-?\d+/g)?.map(Number);
     if (b?.length !== 4) return;
     nodes.push({

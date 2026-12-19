@@ -1,6 +1,6 @@
 import path from 'node:path';
 import { clean, delay, Missing, need, plain, seed, seedHash, sha256 } from './common.mjs';
-import { qaPkg } from './android-host.mjs';
+import { deviceSeedRemote, qaPkg } from './android-host.mjs';
 import { verifyQaAvd, withAvdRoot } from './android-adbd.mjs';
 import { goHome, UiError, uiFailure } from './android-home.mjs';
 
@@ -8,6 +8,24 @@ const zip = /^(?:Bản sao lưu nội bộ:\s*)?ash_ui_audit_seed\.zip$/i;
 const ack = /^Tôi đã đối chiếu số liệu/;
 const match = (node, rx) => rx.test(node.label) || rx.test(node.desc || '');
 const button = (nodes, rx) => nodes.find(n => n.visible && n.clickable && match(n, rx));
+
+async function confirmSeedPreflight(a, run, wait, tap) {
+  const preflight = nodes => nodes.some(n => match(n, /^Kiểm tra & xác nhận khôi phục dữ liệu$/))
+    && nodes.some(n => match(n, zip)) && nodes.some(n => n.label.includes(seedHash.slice(0,12)));
+  const box = await wait('preflight · ZIP, SHA-256 và xác nhận ghi đè', nodes => {
+    if (!preflight(nodes)) return;
+    const check = nodes.find(n => n.cls === 'CheckBox' && match(n, ack));
+    if (check) return check.visible && check.clickable && check;
+    // Kho trống không yêu cầu requiresOverwriteAck.
+    if (nodes.some(n => match(n, /^Kho hiện tại trống$/))) return 'empty';
+  }, true);
+  if (box !== 'empty' && !box.checked) tap(box);
+  tap(await wait('preflight · Xác nhận khôi phục', nodes =>
+    preflight(nodes) && button(nodes, /^Xác nhận khôi phục$/), true));
+  await wait('Đã khôi phục 7 tệp', nodes =>
+    !preflight(nodes) && nodes.some(n => match(n, /(?:^|· )Đã khôi phục 7 tệp\.?(?:$| ·)/)), false, 15);
+  run.seedRestored = true;
+}
 
 // Không điều khiển DocumentsUI. Chỉ đặt ZIP đã ghim vào thư mục backups do
 // chính w4qa tạo trên overlay tạm. Trả UID adbd trước mọi thao tác khôi phục.
@@ -88,22 +106,7 @@ export async function restoreSeed(a, run, c, pause = delay, hash = sha256) {
       if (action?.label === 'Khôi phục' && action.visible && action.clickable) return action;
     }, true, 10));
 
-    // WebView giữ cả nhãn ngoài viewport trong cây, chỉ chạm node có tọa độ hợp lệ.
-    const preflight = nodes => nodes.some(n => match(n, /^Kiểm tra & xác nhận khôi phục dữ liệu$/))
-      && nodes.some(n => match(n, zip)) && nodes.some(n => n.label.includes(seedHash.slice(0,12)));
-    const box = await wait('preflight · ZIP, SHA-256 và xác nhận ghi đè', nodes => {
-      if (!preflight(nodes)) return;
-      const check = nodes.find(n => n.cls === 'CheckBox' && match(n, ack));
-      if (check) return check.visible && check.clickable && check;
-      // Kho trống không yêu cầu requiresOverwriteAck.
-      if (nodes.some(n => match(n, /^Kho hiện tại trống$/))) return 'empty';
-    }, true);
-    if (box !== 'empty' && !box.checked) tap(box);
-    tap(await wait('preflight · Xác nhận khôi phục', nodes =>
-      preflight(nodes) && button(nodes, /^Xác nhận khôi phục$/), true));
-    await wait('Đã khôi phục 7 tệp', nodes =>
-      !preflight(nodes) && nodes.some(n => match(n, /(?:^|· )Đã khôi phục 7 tệp\.?(?:$| ·)/)), false, 15);
-    run.seedRestored = true;
+    await confirmSeedPreflight(a, run, wait, tap);
   } catch (e) {
     const reason = 'Seed · ' + step + ' · ' + clean(e);
     // Thiếu bước seed là lỗi harness, không để Missing biến thành NOT_TESTED.
@@ -111,4 +114,155 @@ export async function restoreSeed(a, run, c, pause = delay, hash = sha256) {
     throw new Error(reason);
   }
   await goHome(a,c,pause);
+}
+
+export async function restoreSeedDevice(
+  a,
+  run,
+  c,
+  { pause = delay, hash = sha256, manualTimeoutMs = 180000, log = console.log } = {},
+) {
+  let step = 'kiểm tra thiết bị thật';
+  let opened = false;
+  let pushedByRun = false;
+  const wait = async (label, select, scroll = false, tries = 6) => {
+    step = label;
+    let last;
+    for (let i = 0; i < tries; i++) {
+      await pause(i ? 850 : 400);
+      try {
+        const nodes = await a.dump();
+        const hit = select(nodes);
+        if (hit) return hit;
+        last = 'Thiếu phần tử UI';
+        if (scroll && i >= 1) {
+          const x = Math.round(a.info.width / 2), h = a.info.height;
+          a.shell('input','swipe',x,Math.round(h * .73),x,Math.round(h * .42),350);
+        }
+      } catch (e) {
+        if (!(e instanceof Missing)) throw e;
+        last = clean(e);
+      }
+    }
+    throw new Error(last);
+  };
+  const tap = node => a.tapXY(node.b);
+
+  try {
+    need(a.usb && a.name === qaPkg && typeof a.verifyDevice === 'function', 'restoreSeedDevice chỉ dùng trên thiết bị thật gói .w4qa');
+    a.verifyDevice();
+    step = 'SHA-256 ZIP cục bộ';
+    run.seedSha256 = hash(plain(seed));
+    need(run.seedSha256 === seedHash, 'Sai SHA-256 seed');
+
+    step = 'kiểm tra /sdcard/Download/ash_ui_audit_seed.zip';
+    let remoteHash = null;
+    try {
+      const out = a.shell('sha256sum', deviceSeedRemote);
+      remoteHash = out.trim().split(/\s+/)[0]?.toLowerCase() ?? null;
+    } catch {}
+    if (remoteHash) {
+      need(remoteHash === seedHash, 'Đã tồn tại tệp ash_ui_audit_seed.zip khác SHA-256 trong Download; dừng và không ghi đè');
+    } else {
+      step = 'đẩy ZIP seed vào /sdcard/Download/';
+      a.verifyDevice();
+      a.adb(['push', plain(seed), deviceSeedRemote]);
+      pushedByRun = true;
+      if (a.deviceCtx) a.deviceCtx.pushedSeed = true;
+      const afterHash = a.shell('sha256sum', deviceSeedRemote).trim().split(/\s+/)[0]?.toLowerCase();
+      need(afterHash === seedHash, 'Sai SHA-256 seed sau push lên thiết bị thật');
+    }
+
+    step = 'mở w4qa';
+    if (!a.active()) await a.start();
+    opened = true;
+    step = 'về Tổng quan';
+    await goHome(a, c, pause);
+
+    tap(await wait('Thêm', nodes => button(nodes, /^Thêm$/)));
+    tap(await wait('Cài đặt trong Thêm', nodes =>
+      button(nodes.filter(n => n.parent === 'Thêm mục điều hướng'), /^Cài đặt$/)));
+    for (const rx of [/^Đồng bộ & Sao lưu$/, /^Sao lưu$/]) {
+      tap(await wait(rx.source, nodes => button(nodes, rx), true));
+    }
+    tap(await wait('Khôi phục từ tệp ZIP (SAF)', nodes => {
+      const rowIdx = nodes.findIndex(n => match(n, /^Khôi phục từ tệp ZIP$/));
+      if (rowIdx < 0) return;
+      return nodes.slice(rowIdx).find(n => n.visible && n.clickable && /^Khôi phục…$/.test(n.label));
+    }, true, 10));
+
+    let usedManual = false;
+    await a.withSafPicker(async () => {
+      step = 'chọn ash_ui_audit_seed.zip trong DocumentsUI (SAF)';
+      let selected = false;
+      for (let i = 0; i < 6 && !selected; i++) {
+        await pause(900);
+        if (a.active()) {
+          const appNodes = await a.dump();
+          if (appNodes.some(n => match(n, /^Kiểm tra & xác nhận khôi phục dữ liệu$/))) {
+            selected = true;
+            break;
+          }
+        }
+        try {
+          const safNodes = await a.dumpSaf();
+          const hit = safNodes.find(n => n.visible && (match(n, /ash_ui_audit_seed\.zip/i)));
+          if (hit) {
+            tap(hit);
+            await pause(1200);
+            selected = true;
+            break;
+          }
+          if (i === 1) {
+            const roots = safNodes.find(n => n.visible && n.clickable && match(n, /^(Hiển thị gốc|Show roots|Mở ngăn điều hướng|Open navigation drawer)$/i));
+            if (roots) { tap(roots); await pause(700); continue; }
+          }
+          if (i === 2) {
+            const dl = safNodes.find(n => n.visible && match(n, /^(Downloads|Tải xuống|Tệp đã tải xuống)$/i));
+            if (dl) { tap(dl); await pause(800); continue; }
+          }
+          const x = Math.round(a.info.width / 2), h = a.info.height;
+          a.shell('input', 'swipe', x, Math.round(h * .72), x, Math.round(h * .35), 350);
+        } catch {}
+      }
+
+      if (!selected) {
+        usedManual = true;
+        log(`[Seed SAF] Không tự chọn được tệp trên DocumentsUI. Vui lòng chọn tay "ash_ui_audit_seed.zip" trong Tải xuống/Downloads trên NP05J (hạn ${Math.round(manualTimeoutMs / 1000)} s)...`);
+        const deadline = Date.now() + manualTimeoutMs;
+        let ready = false;
+        while (Date.now() < deadline) {
+          await pause(1500);
+          if (!a.active()) continue;
+          try {
+            const appNodes = await a.dump();
+            if (appNodes.some(n => match(n, /^Kiểm tra & xác nhận khôi phục dữ liệu$/))) {
+              ready = true;
+              break;
+            }
+          } catch {}
+        }
+        need(ready, `Hết thời gian chờ PO chọn tay ash_ui_audit_seed.zip qua SAF (${Math.round(manualTimeoutMs / 1000)} s)`);
+      }
+    });
+
+    run.seedMode = usedManual ? 'saf-manual' : 'saf-download';
+    await confirmSeedPreflight(a, run, wait, tap);
+  } catch (e) {
+    const reason = 'SeedDevice · ' + step + ' · ' + clean(e);
+    if (opened && !(e instanceof UiError) && a.active()) throw await uiFailure(a, c, 'seed-error', reason);
+    throw new Error(reason);
+  } finally {
+    if (pushedByRun) {
+      try {
+        a.verifyDevice();
+        a.shell('rm', '-f', deviceSeedRemote);
+      } catch (cleanupErr) {
+        run.seedCleanupWarning = clean(cleanupErr);
+      } finally {
+        if (a.deviceCtx) a.deviceCtx.pushedSeed = false;
+      }
+    }
+  }
+  await goHome(a, c, pause);
 }

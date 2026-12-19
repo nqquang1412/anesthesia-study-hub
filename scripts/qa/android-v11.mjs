@@ -11,7 +11,7 @@ const targets = {
   reader: 'shelf', draft: 'confirm', menu: 'shelf', delete: 'cards', settings: 'workbench',
 };
 const initial = { draft:'empty', menu:'shelf', delete:'list', settings:'session' };
-const launcher = /^(?:com\.google\.android\.apps\.nexuslauncher|com\.android\.launcher3)\/[\w.$]*Launcher[\w.$]*$/i;
+const launcher = /^(?:com\.google\.android\.apps\.nexuslauncher|com\.android\.launcher3|cn\.nubia\.launcher|com\.zte\.mifavor\.launcher)\/[\w.$]*Launcher[\w.$]*$/i;
 const pdf = /^Nội dung PDF: Giáo trình.*QA synthetic/;
 const book = /^Mở sách Giáo trình.*QA synthetic/;
 const menu = /^(Thao tác với|Sửa thông tin|Xóa sách) /;
@@ -122,8 +122,9 @@ async function prepare(a, row, shot, pause) {
     await a.tap(/^Bộ lọc$/,setup);
     await setupButton(a,limit === 5 ? /^5$/ : /^10$/,pause,'Số lượng câu');
     let session = await a.dump();
+    const sx = Math.round((a.info?.width || 1080) * 0.5);
     for (let i = 0; i < 12 && !find(session,/^Thiết lập phiên học$/); i++) {
-      a.shell('input','swipe',540,800,540,1900,450);
+      a.shell('input','swipe',sx,800,sx,1900,450);
       await pause(550);
       session = await a.dump();
     }

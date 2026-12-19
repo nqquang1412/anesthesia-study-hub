@@ -205,8 +205,9 @@ export async function exitAppForRetention(a, trial, pause = delay) {
   trial.backExited = !a.active();
   need(trial.backExited, 'App trở lại foreground trước khi mở lại');
   // Sau RM-02 tiến trình vẫn sống sau Back. Chỉ force-stop trên gói QA .w4qa để mở lại lạnh từ đĩa.
-  if (!a.usb && a.name === qaPkg && a.name.endsWith('.w4qa')) {
-    if (a.ownsPort) need(a.ownsPort(), 'Mất PID giữ cổng AVD trước force-stop');
+  if (a.name === qaPkg && a.name.endsWith('.w4qa') && (!a.usb || typeof a.verifyDevice === 'function')) {
+    if (a.usb) a.verifyDevice();
+    else if (a.ownsPort) need(a.ownsPort(), 'Mất PID giữ cổng AVD trước force-stop');
     a.shell('am', 'force-stop', a.name);
     await pause(1000);
     need(!a.active(), 'force-stop chưa dừng gói QA');

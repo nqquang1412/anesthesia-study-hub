@@ -1,11 +1,12 @@
 ﻿[CmdletBinding()]
 param(
-    [ValidateSet('V2','V5','V9','V10','V11','H-002','H-006','H-020','Matrix','COLD-START','DIAG-EXIT','DKA','HEAP','AX','AXPRIME','IME')]
+    [ValidateSet('V2','V5','V9','V10','V11','H-002','H-006','H-020','Matrix','COLD-START','DIAG-EXIT','DKA','HEAP','AX','AXPRIME','IME','IME-VI','PBACK')]
     [string[]]$Cases = @('V2','V5','V9','V10','V11'),
     [ValidateSet('win','avd','device')][string[]]$Targets = @('win','avd'),
     [ValidateRange(1,100)][int]$Repeat = 1,
     [ValidateSet('theme','highlight','fsrs')][string[]]$V9Ops,
     [ValidateRange(1,100)][int]$ValidTarget,
+    [ValidateSet('telex','vni')][string]$ImeLayout,
     [switch]$Baseline,
     [switch]$CdpViaPolicy,
     [ValidateNotNullOrEmpty()][string]$QaExe,
@@ -17,7 +18,15 @@ param(
     [Alias('device-confirmed','-device-confirmed')][switch]$DeviceConfirmed
 )
 $ErrorActionPreference = 'Stop'
-if ($Targets -contains 'device') { throw 'NP05J chưa được PO xác nhận; target thiết bị thật sẽ được bật ở Issue riêng' }
+if ($Targets -contains 'device') {
+    if ($Targets.Count -ne 1) { throw 'Target device phải chạy riêng, không gộp cùng win hoặc avd' }
+    if (!$DeviceConfirmed) { throw 'Target device bắt buộc truyền -DeviceConfirmed' }
+    if ([string]::IsNullOrWhiteSpace($env:ASH_QA_DEVICE)) { throw 'Target device bắt buộc đặt biến môi trường ASH_QA_DEVICE' }
+    if ($AppId -and $AppId -ne 'app.anesthesiastudyhub.rs.w4qa') { throw 'Target device chỉ cho phép AppId app.anesthesiastudyhub.rs.w4qa' }
+}
+if ($Cases -contains 'IME-VI' -and [string]::IsNullOrWhiteSpace($ImeLayout)) {
+    throw 'Ca IME-VI bắt buộc truyền -ImeLayout telex|vni'
+}
 if (!$PSBoundParameters.ContainsKey('Repeat')) {
     if ($Cases -contains 'HEAP') { $Repeat = 5 }
     elseif ($Cases -contains 'AX' -or $Cases -contains 'AXPRIME') { $Repeat = 25 }
@@ -35,6 +44,7 @@ if ($Seed) { $arguments += '--seed' }
 if ($SymDir) { $arguments += "--sym-dir=$SymDir" }
 if ($V9Ops) { $arguments += "--v9-ops=$($V9Ops -join ',')" }
 if ($ValidTarget) { $arguments += "--valid-target=$ValidTarget" }
+if ($ImeLayout) { $arguments += "--ime-layout=$ImeLayout" }
 if ($DeviceConfirmed) { $arguments += '--device-confirmed' }
 & node @arguments
 exit $LASTEXITCODE

@@ -105,7 +105,43 @@ Với `-Ref`, script tạo worktree detached của clone cục bộ trong `artif
 - Hồ sơ gốc là `D:\Dev\ash-local-archives\ui-audit-20261217`. Không đổi marker. Harness kiểm tra `app\ash-project-root.txt` trỏ đúng `qa-root`, kiểm SHA-256 của EXE, PDFium và `fixtures\ash_ui_audit_seed.zip`. Mỗi ca Windows mở một bản sao mới trong `rm00-<UUID>`, có marker riêng và dữ liệu synthetic. Các biến WebView2 chỉ truyền cho tiến trình con. Harness yêu cầu hồ sơ WebView riêng, kiểm PID, đường dẫn EXE, tiến trình WebView2 con, hồ sơ và cổng loopback trước khi gắn Playwright. Nếu runtime vẫn dùng hồ sơ chung `%LOCALAPPDATA%\app.anesthesiastudyhub.rs\EBWebView` thì kiểm tra hồ sơ có thể chặn ca đo. Cần quyền đọc Win32_Process và Get-NetTCPConnection. Hồ sơ và snapshot DB để riêng ngoài Git, không tự xóa.
 - Mặc định CDP dùng `WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS`. Chỉ bật `-CdpViaPolicy` khi đã đóng mọi `ash-app.exe`. Không mở thêm bản khác trong lúc chạy. Harness kiểm tra tiến trình, tạm đặt giá trị `ash-app.exe` tại `HKCU:\Software\Policies\Microsoft\Edge\WebView2\AdditionalBrowserArguments` và ghi `cdpMethod` là `policy-hkcu` trong `run.json`. PowerShell khôi phục giá trị và kiểu cũ khi kiểm tra xong cờ của WebView2, khi lỗi hoặc khi mất kết nối với Node. Không cưỡng bức dừng PowerShell đang giữ policy.
 - Android chỉ khởi động `ash_audit_v030` tại `android-avd` trong cùng hồ sơ, API 35, cổng 5560 phải trống. Dùng `-read-only -no-snapshot -no-window` để giữ AVD. Khi không truyền APK, cần app 0.3.0/3000. Khi không truyền `-Seed`, cần có sẵn seed. Mọi lệnh adb đều dùng `-s emulator-5560`. Kiểm tra PID, tên AVD, API và sách QA synthetic. Thay đổi phoneL 1080×2400 @440, font 1.0 và thao tác lưu nằm trong phiên tạm. Kết thúc theo đúng tiến trình do harness mở. Không gỡ gói hoặc xóa dữ liệu.
-- **NP05J chưa được PO xác nhận.** Cả hai điểm vào từ chối `-Targets device`, kể cả khi chọn cùng target khác hoặc có `-DeviceConfirmed`. Baseline chỉ ghi H-002 trên máy thật là `NOT_TESTED`. Issue thiết bị thật sẽ xử lý việc kiểm tra foreground và overlay của ứng dụng khác trước khi cho phép chạm hoặc chụp ảnh trên NP05J.
+- **Thiết bị thật NP05J (`-Targets device`, #132):** Đã bật riêng sau khi PO xác nhận cài song song gói QA `app.anesthesiastudyhub.rs.w4qa` (không chạm app production `app.anesthesiastudyhub.rs`). Bắt buộc chạy **riêng lẻ** (`-Targets device`, không gộp `win`/`avd`), kèm cờ `-DeviceConfirmed` và biến môi trường `$env:ASH_QA_DEVICE` khớp mã băm SHA-256 của NP05J (`model=NP05J`, `API=36`, `arm64-v8a`, `1504×2400 @360 dpi`, không có `wm` override). Mọi lệnh adb đều đi qua danh sách cho phép (`assertDeviceCommand` trong `android-device.mjs`): cấm tuyệt đối `uninstall`, `pm clear`, `root`/`unroot`, `reboot`, `pull`, `run-as`, `wm` ghi, `settings put` ngoài `system font_scale` (lưu gốc, khôi phục trong `finally` và đọc lại xác nhận) và mọi tham chiếu tới gói production (trừ `pm list packages` chỉ đọc). Baseline `-Targets win,avd` vẫn ghi `H-002-device` là `NOT_TESTED` (`Chưa chọn -Targets device`).
+
+## Thiết bị thật NP05J (Android 16 · API 36 · gói `.w4qa` cài song song)
+
+### Checklist chuẩn bị của PO trước khi chạy
+1. Cắm cáp USB debug ổn định, mở khóa màn hình NP05J và đặt máy về màn hình chính (app `.w4qa` chưa mở sẵn).
+2. Trong **Tùy chọn nhà phát triển**, bật **Duy trì chế độ thức (Stay awake)** trong suốt phiên đo và bật **Cài đặt qua USB** (nếu ROM hỏi xác nhận cài APK debug).
+3. Trong **Gboard**, thêm sẵn bố cục tiếng Việt **Telex** và **VNI** (harness tuyệt đối không đổi cài đặt IME; Laban Key = `NOT_TESTED`).
+4. Bật **Không làm phiền (Do Not Disturb)** để tránh thông báo/overlay cắt ngang foreground guard.
+5. Đặt máy hướng **dọc (`1504×2400`)**, bật **Tự động xoay** để xoay thủ công khi harness nhắc ở ca `IME` / `Matrix`.
+
+### Lệnh chạy mẫu (PowerShell 5.1 — không ghi serial thật vào kho)
+```powershell
+. .\scripts\dev-env.ps1
+$env:ASH_QA_DEVICE = '<serial-NP05J-cua-ban>'
+$apk = 'D:\Dev\ash-local-archives\ui-audit-20261217\qa-apks\7381d7b-w4qa-arm64-v8a.apk'
+$dev = @{ Targets = 'device'; DeviceConfirmed = $true; AppId = 'app.anesthesiastudyhub.rs.w4qa' }
+
+# Cài APK arm64-v8a (ký debug) và nạp seed không root qua /sdcard/Download/ + SAF
+.\scripts\qa\run-qa.ps1 @dev -Cases V5 -Apk $apk -Seed
+
+# Các ca đóng cổng W1 -> W2
+.\scripts\qa\run-qa.ps1 @dev -Cases V9 -ValidTarget 20 -V9Ops theme,highlight,fsrs
+.\scripts\qa\run-qa.ps1 @dev -Cases V11 -Repeat 10
+.\scripts\qa\run-qa.ps1 @dev -Cases H-002
+.\scripts\qa\run-qa.ps1 @dev -Cases COLD-START
+.\scripts\qa\run-qa.ps1 @dev -Cases PBACK
+.\scripts\qa\run-qa.ps1 @dev -Cases IME
+.\scripts\qa\run-qa.ps1 @dev -Cases IME-VI -ImeLayout telex
+.\scripts\qa\run-qa.ps1 @dev -Cases IME-VI -ImeLayout vni
+.\scripts\qa\run-qa.ps1 @dev -Cases Matrix
+```
+
+- **Seed không root (`restoreSeedDevice`):** Kiểm tra SHA-256 ZIP cục bộ; chỉ đẩy lên `/sdcard/Download/ash_ui_audit_seed.zip` khi chưa có (trùng hash thì dùng lại và không xóa; khác hash thì dừng), mở `"Khôi phục từ tệp ZIP"` → `"Khôi phục…"` và tạm mở ngoại lệ foreground guard riêng cho `DocumentsUI` trong `withSafPicker` (tự tắt ở `finally`, chờ tối đa 180 s nếu cần PO chọn tay), sau đó xác nhận preflight `"Đã khôi phục 7 tệp"`.
+- **`IME` thiết bị thật:** Đo 4 hồ sơ tablet (`tabletP-fs100`, `tabletP-fs130`, `tabletL-fs130`, `tabletL-fs100` — tổng 88 dòng tại `IME-device.csv`), chỉ đổi tạm `font_scale` có khôi phục + kiểm lại trong `finally`, xoay dọc/ngang bán thủ công (chờ tối đa 300 s/lần xoay).
+- **`IME-VI` (bán thủ công, Gboard):** Nhắm lần lượt `Thẻ thuật ngữ`, `Ghi chú lề`, `Tên học liệu`, `Mặt trước thẻ`, `Tìm nhanh` (Devine chỉ có ô số nên ghi `NOT_APPLICABLE`). PO gõ `Gaay mee hooif suwcs` (Telex) hoặc `Ga6y me6 ho62i su71c` (VNI) để đối chiếu NFC với `"Gây mê hồi sức"`, xác nhận không kích hoạt phím tắt và giữ khoảng hở `≥ 8 dp`.
+- **`PBACK` (ASH-UX-074):** Kiểm `navigation_mode == 2` (khác 2 ghi `NOT_TESTED`); vuốt cử chỉ từ mép trái tại Tổng quan không lớp phủ (rời về launcher, không crash) và khi mở lớp phủ (chỉ đóng lớp phủ, ở lại Tổng quan). Ảnh giữa cử chỉ luôn gắn `previewVisual: 'MANUAL_REVIEW'`.
 - `-OutDir` mặc định `D:\Dev\anesthesia-study-hub\artifacts`, cũng nhận thư mục `artifacts` ở gốc worktree. Không nhận đường dẫn con tùy ý hoặc junction. Mỗi lần tạo `<ngày>/baseline/<7 ký tự SHA của worktree>/<UUID>/`. SHA worktree có thể khác SHA của binary baseline `c3bde5e`.
 - Khi GUI bị sandbox từ chối, có thể truyền lý do đã lọc vào biến phiên `ASH_QA_WIN_BLOCKED` để chỉ đo Win32. Tương tự, `ASH_QA_AVD_BLOCKED` chỉ ghi nhận lý do không chạy AVD. Không đặt hai biến này khi chạy nghiệm thu. Không điền đường dẫn hay thông tin cá nhân.
 

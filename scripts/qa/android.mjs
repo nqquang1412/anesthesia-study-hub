@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { delay, need, Missing, clean } from './common.mjs';
-import { diagnostic, startActivity } from './android-host.mjs';
-import { guarded } from './android-foreground.mjs';
+import { diagnostic, parseDisplayMetrics, startActivity } from './android-host.mjs';
+import { guarded, safPickerPackages } from './android-foreground.mjs';
 import { goHome } from './android-home.mjs';
 import { find, bounds, measure, parse, classifyTheme } from './measure.mjs';
 import { diagExit } from './android-exit.mjs';
@@ -12,7 +12,10 @@ import { retention } from './retention.mjs';
 import { runDka } from './android-dka.mjs';
 import { runHeap } from './android-heap.mjs';
 import { runIme } from './android-ime.mjs';
+import { runImeVi } from './android-ime-vi.mjs';
 import { runColdStart } from './android-cold-start.mjs';
+import { runPredictiveBack } from './android-pback.mjs';
+import { runAndroidMatrix } from './android-matrix.mjs';
 
 // uiautomator có thể trả 0 dù WebView chưa idle. Chỉ đọc tệp của lần dump đã xác nhận.
 export async function dumpUi(adb, name, pause = delay) {
@@ -67,6 +70,7 @@ export function screen(host) {
   const { adb, shell, active, assertForeground } = guard;
   const png = () => adb(['exec-out','screencap','-p'], true);
   const dump = () => dumpUi(adb, name);
+  const dumpSaf = () => dumpUi(adb, [name, ...safPickerPackages]);
   const tapXY = ([l,t,r,b]) => shell('input','tap', Math.floor((l+r)/2), Math.floor((t+b)/2));
   const tap = async (rx, nodes, ms = 650) => {
     nodes ??= await dump();
@@ -131,16 +135,26 @@ export function screen(host) {
     need(nodes.some(n => n.cls === 'EditText' && n.label.includes(value)), 'Chưa nhập được mã QA');
     return nodes;
   };
-  return { ...host, ...guard, png, dump, tapXY, tap, start, back, exit, library, reader, manage, draft, type };
+  return { ...host, ...guard, png, dump, dumpSaf, tapXY, tap, start, back, exit, library, reader, manage, draft, type };
 }
 
 export async function init(a, target, restore, c) {
   const { info, shell } = a;
-  const size = shell('wm','size').match(/(\d+)x(\d+)/g)?.at(-1);
-  const [width, height] = need(size, 'Thiếu wm size').split('x').map(Number);
-  Object.assign(info, { width, height, dpi: Number(shell('wm','density').match(/\d+/g)?.at(-1)),
-    fontScale: Number(shell('settings','get','system','font_scale')) });
-  if (target === 'avd') need(size === '1080x2400' && info.dpi === 440 && info.fontScale === 1, 'Sai phoneL');
+  const wmSize = shell('wm','size');
+  const wmDensity = shell('wm','density');
+  const fontRaw = shell('settings','get','system','font_scale').trim();
+  const fontScale = fontRaw === 'null' ? 1 : Number(fontRaw);
+  if (target === 'device') {
+    const metrics = parseDisplayMetrics(shell('dumpsys','window','displays'), wmSize, wmDensity);
+    need(metrics.width === 1504 && metrics.height === 2400 && metrics.physicalDensity === 360 && fontScale === 1,
+      `NP05J cần ở hướng dọc 1504x2400 @360 dpi, font_scale=1.0 (hiện tại ${metrics.width}x${metrics.height}@${metrics.physicalDensity}, font=${fontRaw})`);
+    Object.assign(info, { width: metrics.width, height: metrics.height, dpi: metrics.physicalDensity, fontScale });
+  } else {
+    const size = wmSize.match(/(\d+)x(\d+)/g)?.at(-1);
+    const [width, height] = need(size, 'Thiếu wm size').split('x').map(Number);
+    Object.assign(info, { width, height, dpi: Number(wmDensity.match(/\d+/g)?.at(-1)), fontScale });
+    if (target === 'avd') need(size === '1080x2400' && info.dpi === 440 && info.fontScale === 1, 'Sai phoneL');
+  }
   need(!a.active(), 'Ứng dụng đã mở từ trước');
   if (restore) await restore();
   else {
@@ -150,12 +164,12 @@ export async function init(a, target, restore, c) {
   info.theme = classifyTheme(a.png());
   await a.library();
   await goHome(a,c);
-  if (target === 'avd') {
+  if (target === 'avd' || target === 'device') {
     await a.tap(/^Cài đặt$/);
     await a.tap(/^Chung$/);
     await a.tap(/^Tối$/);
     await a.tap(/^Thuần tối$/);
-    await delay(15000);
+    await delay(target === 'device' ? 1200 : 15000);
     need(classifyTheme(a.png()) === 'dark', 'Chưa đặt được nền tối');
     info.theme = 'obsidian';
     await goHome(a,c);
@@ -174,10 +188,13 @@ async function weak(a, c) {
   return result.bug;
 }
 
-export async function android(a, c, repeat, v9Ops, validTarget) {
+export async function android(a, c, repeat, v9Ops, validTarget, extra = {}) {
   const { id } = c.result;
   c.step('Đúng đích, version và sách QA synthetic');
   if (id === 'IME') return runIme(a, c);
+  if (id === 'IME-VI') return runImeVi(a, c, extra.imeLayout);
+  if (id === 'PBACK') return runPredictiveBack(a, c);
+  if (id === 'Matrix') return runAndroidMatrix(a, c, extra.run);
   if (id === 'COLD-START') return runColdStart(a, c);
   if (id === 'H-002') return retention(a, c);
   if (id === 'DKA') return runDka(a, c, repeat);

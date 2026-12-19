@@ -20,7 +20,7 @@ import './home-checks.mjs';
 import './v11-checks.mjs';
 import './ime-checks.mjs';
 import { builds, pdfiumHash, qaOverlay, readQaBuild } from './qa-exe.mjs';
-import { device, pkg, qaPkg, avdOptions, allowDevice, adbFailure, app, diagnostic, startActivity, waitForBoot, readApk, readApkBuildMeta, avdApp } from './android-host.mjs';
+import { device, pkg, qaPkg, avdOptions, adbFailure, app, diagnostic, startActivity, waitForBoot, readApk, readApkBuildMeta, avdApp, DeviceGuardError } from './android-host.mjs';
 import { dumpUi } from './android.mjs';
 import { captureTheme, fsrsDue, ivoryHint, parseFast, runV9, v9ImagesComplete, v9Operations, v9Target } from './android-v9.mjs';
 import { checkPortFlag, freePort, launchOptions, listTargets, waitForTauri, withCdpPolicy } from './cdp.mjs';
@@ -405,14 +405,14 @@ test('AVD · APK chỉ cài đè trên AVD audit đúng PID, API, gói, SHA và 
   const signer = 'Signer #1 certificate SHA-256 digest: ' + cert;
   const badging = (name, code) => () => `package: name='${name}' versionCode='${code}' versionName='0.3.1'`;
   assert.equal(readApk([], avd), null);
-  for (const target of [['win'],['device'],['avd','device'],['win','avd']]) {
+  for (const target of [['win'],['avd','device'],['win','avd']]) {
     assert.throws(() => readApk(flags, new Set(target)), /Targets avd/);
   }
   assert.equal(avdOptions([], avd).appId, pkg);
   for (const f of [[flags[0]], ['--seed'], ['--app-id=' + pkg, '--seed'], ['--app-id=other'], [flags[1],flags[1]]]) {
     assert.throws(() => avdOptions(f, avd), /AppId/);
   }
-  assert.throws(() => avdOptions(['--seed',flags[1]], new Set(['device'])), /Targets avd/);
+  assert.throws(() => avdOptions(['--seed','--app-id=' + pkg], new Set(['device'])), /\.w4qa/);
   assert.throws(() => readApk(flags, avd, badging(pkg,3001)), /applicationId/);
   assert.throws(() => readApk(flags, avd, badging(qaPkg,0)), /versionCode/);
   for (const bad of ['', signer.replace('01bdc24d','b9ed6510'), signer + '\n' + signer]) {
@@ -523,35 +523,27 @@ test('AVD · thiếu gói dừng trước am, chỉ báo gói liên quan, không
   assert.throws(() => startActivity(fail('offline'), pkg), e => !(e instanceof Missing) && /offline/.test(e.message));
 });
 
-test('NP05J · cả hai CLI và transport từ chối dù đã truyền cờ xác nhận', () => {
-  const reason = 'NP05J chưa được PO xác nhận; target thiết bị thật sẽ được bật ở Issue riêng';
+test('NP05J · từ chối serial giả, trộn target và thiếu cờ xác nhận trên cả CLI lẫn transport', () => {
   const previous = process.env.ASH_QA_DEVICE;
   try {
     process.env.ASH_QA_DEVICE = 'mock-usb';
-    assert.throws(() => device(true), e => e instanceof Missing && e.message === reason);
+    assert.throws(() => device(true), DeviceGuardError);
+    assert.throws(() => device(false), Missing);
     const run = spawnSync(process.execPath,[path.join(import.meta.dirname,'run.mjs'),'H-002','avd,DEVICE','1',
       'invalid-outdir','--device-confirmed'],{ windowsHide:true });
     assert.notEqual(run.status,0);
-    assert.ok(run.stderr.toString().includes(reason));
+    assert.match(run.stderr.toString(), /chạy riêng/);
     const script = path.join(import.meta.dirname,'run-qa.ps1');
     const wrapper = spawnSync('powershell.exe',['-NoProfile','-NonInteractive','-Command',
       "[Console]::OutputEncoding = [Text.Encoding]::UTF8; try { & '" + script.replaceAll("'","''") +
       "' -Targets win,device -DeviceConfirmed -OutDir invalid } catch { [Console]::WriteLine($_.Exception.Message); exit 7 }"],
     { windowsHide:true });
     assert.equal(wrapper.status,7);
-    assert.equal(wrapper.stdout.toString().trim(),reason);
+    assert.match(wrapper.stdout.toString().trim(), /chạy riêng/);
   } finally {
     if (previous === undefined) delete process.env.ASH_QA_DEVICE;
     else process.env.ASH_QA_DEVICE = previous;
   }
-});
-
-test('không gọi adb khi chưa xác nhận, chặn production và đích trống', () => {
-  assert.throws(() => device(false), Missing);
-  const qaPkg = 'package:' + pkg + '.w4qa';
-  assert.throws(() => allowDevice('package:' + pkg + '\n' + qaPkg), Missing);
-  assert.throws(() => allowDevice(''), Missing);
-  assert.doesNotThrow(() => allowDevice(qaPkg));
 });
 test('từ chối đích audit cũ, kể cả bên dưới thư mục ảnh', () => {
   assert.throws(() => newRun(old, '1'.repeat(40), 'abcdef', '2026-12-18'), Missing);
