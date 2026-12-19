@@ -296,6 +296,68 @@ afterEach(async () => {
 });
 
 describe('AppShell', () => {
+  it.each([640, 1280])('Windows %i px có cảm ứng, gợi ý theo bàn phím và giữ phím trong tooltip', async width => {
+    vi.stubGlobal('innerWidth', width);
+    vi.spyOn(navigator, 'platform', 'get').mockReturnValue('Win32');
+    vi.stubGlobal('matchMedia', (query: string) => ({ matches: query === '(any-pointer: coarse)' }));
+    await act(async () => root!.render(
+      <AppShell activeSection="workbench" onSelectSection={vi.fn()} theme="dark" onToggleTheme={vi.fn()}
+        serifReading={false} onToggleSerif={vi.fn()} onOpenCommandPalette={vi.fn()} breadcrumbTitle="Bàn học">
+        <input />
+        <div contentEditable><span tabIndex={0} /></div>
+      </AppShell>,
+    ));
+    const main = container!.querySelector('main')!;
+    const search = container!.querySelector<HTMLButtonElement>('.sb-search')!;
+    const hints = () => document.documentElement.dataset.kbd;
+    const press = (init: KeyboardEventInit = {}) => document.activeElement!.dispatchEvent(
+      new KeyboardEvent('keydown', { key: '1', bubbles: true, ...init }),
+    );
+    expect(hints()).toBe('0');
+    expect(search.title).toContain('Ctrl+K');
+    expect(search.getAttribute('aria-keyshortcuts')).toBe('Control+k');
+    expect(search.querySelector('.keycap')?.textContent).toBe('Ctrl+K');
+    main.focus();
+    press({ key: '1', isComposing: true });
+    press({ key: '2', keyCode: 229 });
+    press({ key: 'h', isComposing: true });
+    press({ key: 'c', keyCode: 229 });
+    press({ key: 'k', ctrlKey: true, isComposing: true });
+    press({ key: '1', altKey: true, keyCode: 229 });
+    press({ key: 'Unidentified' });
+    main.dispatchEvent(new CompositionEvent('compositionstart', { bubbles: true }));
+    press({ key: '3' });
+    main.dispatchEvent(new CompositionEvent('compositionend', { bubbles: true }));
+    expect(hints()).toBe('0');
+    for (const control of main.querySelectorAll<HTMLElement>('input, [contenteditable] span')) {
+      control.focus();
+      press();
+      expect(hints()).toBe('0');
+    }
+    main.focus();
+    press();
+    expect(hints()).toBe('1');
+    const pointer = (pointerType: string) => main.dispatchEvent(Object.assign(
+      new Event('pointerdown', { bubbles: true }), { pointerType },
+    ));
+    pointer('mouse');
+    expect(hints()).toBe('1');
+    pointer('touch');
+    expect(hints()).toBe('0');
+    press({ key: 'Tab' });
+    expect(hints()).toBe('1');
+    await act(async () => root!.render(null));
+    expect(hints()).toBeUndefined();
+  });
+
+  it('Windows có pointer: fine hiện gợi ý ban đầu, chạm sẽ ẩn lại', async () => {
+    vi.stubGlobal('matchMedia', (query: string) => ({ matches: query === '(pointer: fine)' }));
+    await act(async () => root!.render(<App />));
+    expect(document.documentElement.dataset.kbd).toBe('1');
+    window.dispatchEvent(Object.assign(new Event('pointerdown'), { pointerType: 'touch' }));
+    expect(document.documentElement.dataset.kbd).toBe('0');
+  });
+
   it('Thêm mở OSCE và Cài đặt, Back trả focus, xoay ngang vẫn giữ phiên học', async () => {
     const go = vi.fn();
     const ua = vi.spyOn(navigator, 'userAgent', 'get').mockReturnValue('Android 15');
@@ -323,6 +385,7 @@ describe('AppShell', () => {
         await act(async () => more.click());
         await act(async () => container!.querySelectorAll<HTMLButtonElement>('.mobile-destinations > div button')[index].click());
         expect(go).toHaveBeenLastCalledWith(id);
+        expect(document.activeElement).toBe(container!.querySelector('main'));
       }
       await show(true);
       Object.defineProperty(window, 'innerWidth', { configurable: true, value: 915 });
@@ -492,7 +555,14 @@ describe('AppShell', () => {
       await resize(1067);
       expect(shell.dataset.androidTouch).toBe('true');
       expect(shell.dataset.desktop).toBe('true');
-      expect(container!.querySelector('.top-crumb .keycap')).toBeNull();
+      expect(document.documentElement.dataset.kbd).toBe('0');
+      const keycap = container!.querySelector<HTMLElement>('.top-crumb .keycap')!;
+      const style = document.createElement('style');
+      style.textContent = tokensCss.slice(tokensCss.indexOf('.top-crumb .sb-search'), tokensCss.indexOf('/* Native Command Palette'));
+      container!.append(style);
+      expect(getComputedStyle(keycap).display).toBe('none');
+      window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Tab' }));
+      expect(getComputedStyle(keycap).display).not.toBe('none');
       expect(container!.querySelector('button[aria-label="Mở bảng lệnh nhanh"]')).not.toBeNull();
 
       await act(async () => {
@@ -782,6 +852,27 @@ describe('AppShell', () => {
 });
 
 describe('CommandPalette', () => {
+  it.each(['Điều hướng', 'Escape', 'Chế độ'])('sau %s chỉ chuyển tiêu điểm vào nội dung khi điều hướng', async action => {
+    await act(async () => root!.render(<App />));
+    const trigger = container!.querySelector<HTMLButtonElement>('.sb-nav button')!;
+    trigger.focus();
+    await act(async () => {
+      trigger.dispatchEvent(new KeyboardEvent('keydown', { key: 'k', ctrlKey: true, bubbles: true }));
+    });
+    const input = container!.querySelector<HTMLInputElement>('#cmdSearchInput')!;
+    expect(document.activeElement).toBe(input);
+    if (action === 'Escape') {
+      await press(input, 'Escape');
+    } else {
+      const label = action === 'Điều hướng' ? 'Luyện câu hỏi' : 'Chuyển sang giao diện';
+      const row = [...container!.querySelectorAll<HTMLButtonElement>('.cmd-row')]
+        .find(button => button.textContent?.includes(label))!;
+      await act(async () => row.click());
+    }
+    expect(container!.querySelector('dialog[open]')).toBeNull();
+    expect(document.activeElement).toBe(action === 'Điều hướng' ? container!.querySelector('main') : trigger);
+  });
+
   const openPalette = async () => {
     const onClose = vi.fn();
     const onOpenBook = vi.fn();
@@ -2313,9 +2404,12 @@ describe('App integration smoke', () => {
     const items = [...container!.querySelectorAll<HTMLButtonElement>('.sb-nav button')];
     expect(items).toHaveLength(6);
     for (const i of [6, 5, 4, 3, 2, 1]) {
+      items[0].focus();
       expect(items[i - 1].title).toContain('Alt+' + i);
+      expect(items[i - 1].getAttribute('aria-keyshortcuts')).toBe('Alt+' + i);
       await act(async () => { window.dispatchEvent(new KeyboardEvent('keydown', { key: String(i), altKey: true })); });
       expect(items[i - 1].getAttribute('aria-current')).toBe('page');
+      expect(document.activeElement).toBe(container!.querySelector('main'));
     }
 
     // Alt+3 switches to Library

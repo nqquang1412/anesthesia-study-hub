@@ -1,6 +1,7 @@
 import { useEffect, useRef } from 'react';
 import {
   isAltChordShortcut,
+  isEditableTarget,
   isSingleKeyShortcut,
   isSplitToggleShortcut,
   shouldIgnoreGlobalShortcut,
@@ -12,22 +13,22 @@ import type {
 } from '../../lib/tauriApi';
 import type { WorkbenchViewMode } from './workbenchHelpers';
 
-// A digit changes the selection. Keep an existing option focus in sync for Enter,
-// but never steal focus from the page or another control.
-function followOptionFocus(active: Element | null, index: number) {
-  if (!active?.matches('button.option-btn')) return;
-  const list = active.closest('.option-list');
-  const target = list?.querySelectorAll<HTMLButtonElement>('button.option-btn')[index];
+const optionSelector = '.option-list button.option-btn';
+const optionKeys = ['1', '2', '3', '4'] as const;
+
+// Phím số chuyển cả lựa chọn và tiêu điểm để Enter không kích hoạt nút cũ.
+function followOptionFocus(index: number) {
+  const target = document.querySelectorAll<HTMLButtonElement>(optionSelector)[index];
   if (!target || target.disabled) return;
   target.focus({ preventScroll: true });
 
-  // Reveal only a clipped choice, without scrolling the shell or the adjacent PDF.
+  // Chỉ cuộn trong khung câu hỏi nếu lựa chọn bị khuất.
   const pane = target.closest<HTMLElement>('.desk-pane');
   if (!pane) return;
   const frame = pane.getBoundingClientRect();
   const item = target.getBoundingClientRect();
   if (item.top >= frame.top && item.bottom <= frame.bottom) return;
-  const gap = 6; // Leave room for the focus outline.
+  const gap = 6;
   pane.scrollTop += item.top < frame.top || item.height > frame.height - 2 * gap
     ? item.top - frame.top - gap
     : item.bottom - frame.bottom + gap;
@@ -77,6 +78,25 @@ export function useWorkbenchKeyboard({
   const composingRef = useRef(false);
 
   useEffect(() => {
+    if (viewMode === 'setup') return;
+    const options = document.querySelectorAll<HTMLButtonElement>(optionSelector);
+    const annotated: HTMLButtonElement[] = [];
+    optionKeys.forEach((key, index) => {
+      const button = options[index];
+      if (!button || button.disabled) return;
+      annotated.push(button);
+      button.setAttribute('aria-keyshortcuts', key);
+      button.title = `Chọn đáp án ${button.querySelector('.option-badge')?.textContent ?? key} (${key})`;
+    });
+    return () => {
+      annotated.forEach(button => {
+        button.removeAttribute('aria-keyshortcuts');
+        button.removeAttribute('title');
+      });
+    };
+  }, [viewMode, currentSession, activeItem, previewDetail, previewChecked]);
+
+  useEffect(() => {
     const onCompositionStart = () => {
       composingRef.current = true;
     };
@@ -85,7 +105,8 @@ export function useWorkbenchKeyboard({
     };
 
     const onKeyDown = (event: KeyboardEvent) => {
-      if (event.defaultPrevented || viewMode === 'setup') {
+      if (event.defaultPrevented || viewMode === 'setup' ||
+          (event.target instanceof Element && isEditableTarget(event.target))) {
         return;
       }
 
@@ -127,7 +148,7 @@ export function useWorkbenchKeyboard({
       }
 
       // 1-4: either select option OR 1-tap FSRS override when revealed
-      for (const digit of ['1', '2', '3', '4'] as const) {
+      for (const digit of optionKeys) {
         if (isSingleKeyShortcut(event, digit, activeEl, composingRef.current)) {
           const num = Number.parseInt(digit, 10);
           if (viewMode === 'session' && currentSession && activeItem) {
@@ -143,7 +164,7 @@ export function useWorkbenchKeyboard({
               if (opt) {
                 event.preventDefault();
                 onPickSessionOption(opt.ordinal);
-                followOptionFocus(activeEl, num - 1);
+                followOptionFocus(num - 1);
               }
             } else if (reveal && !isStrictExam && activeItem.srs?.lastLogId) {
               event.preventDefault();
@@ -154,7 +175,7 @@ export function useWorkbenchKeyboard({
             if (opt) {
               event.preventDefault();
               onPickPreviewOption(opt.ordinal);
-              followOptionFocus(activeEl, num - 1);
+              followOptionFocus(num - 1);
             }
           }
           return;
@@ -187,8 +208,9 @@ export function useWorkbenchKeyboard({
       }
 
       if (isSingleKeyShortcut(event, 'Enter', activeEl, composingRef.current)) {
-        // An unselected option must receive the native click before Enter can submit it.
-        if (activeEl?.matches('button') && !activeEl.matches('.option-btn[aria-pressed="true"]')) {
+        // Giữ Enter gốc cho đáp án chưa chọn và các nút chức năng trong phiên.
+        if (activeEl?.matches('button, a[href], summary, [role="button"]') &&
+            !activeEl.matches('.option-btn[aria-pressed="true"], .sb-nav button, .floating-pill button:not([aria-haspopup])')) {
           return;
         }
         if (
@@ -202,7 +224,10 @@ export function useWorkbenchKeyboard({
         ) {
           event.preventDefault();
           onSubmitTutorItem();
-        } else if (viewMode === 'quickPreview' && previewDetail && !previewChecked) {
+        } else if (
+          viewMode === 'quickPreview' && previewDetail && !previewChecked &&
+          document.querySelector(`${optionSelector}[aria-pressed="true"]`)
+        ) {
           event.preventDefault();
           onCheckPreview();
         }

@@ -120,12 +120,15 @@ export function WorkbenchFsrsBar({
               key={code}
               type="button"
               disabled={isOverridingSrs || !srs.lastLogId}
+              title={srs.lastLogId ? `${RATING_LABELS_VI[ratingKey]} (${code})` : undefined}
+              aria-keyshortcuts={srs.lastLogId ? String(code) : undefined}
               aria-pressed={isSelected}
               onClick={() => onOverrideSrsRating(code)}
               className={`rate-btn ${isSelected ? 'is-advised' : ''}`}
             >
               <span className="whitespace-nowrap font-medium">
-                <span className="fsrs-key-prefix">{code} · </span>{RATING_LABELS_VI[ratingKey]}
+                {srs.lastLogId && <span className="fsrs-key-prefix" aria-hidden="true">{code} · </span>}
+                {RATING_LABELS_VI[ratingKey]}
               </span>
               {showIntervals && (
                 <span

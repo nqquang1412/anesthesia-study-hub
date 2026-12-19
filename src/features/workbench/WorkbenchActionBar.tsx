@@ -125,6 +125,8 @@ export function WorkbenchActionBar({
   }
 
   const selectedIndex = activeItem?.options.findIndex(opt => opt.ordinal === selectedOptionOrdinal) ?? -1;
+  const count = Math.min(4, (viewMode === 'session' ? activeItem : previewDetail)?.options.length ?? 0);
+  const pickHint = count > 1 ? `Phím 1–${count} chọn` : 'Phím 1 chọn';
   return (
     <footer className={`workbench-action-bar${isStrictExam ? ' is-strict-exam' : ''}`}>
       {viewMode === 'session' && currentSession && activeItem ? (
@@ -201,9 +203,9 @@ export function WorkbenchActionBar({
                 <span className="strict-exam-notice hidden text-xs md:inline" style={{ color: 'var(--text-muted)' }}>
                   Phòng thi nghiêm ngặt · Khóa manh mối, tra cứu và chia đôi PDF
                 </span>
-              ) : (
-                <span className="touch-hide-hint hidden text-xs md:inline" style={{ color: 'var(--text-muted)' }}>
-                  Phím 1–4 chọn · Chuột phải gạch bỏ · Enter nộp đáp án
+              ) : count > 0 && !activeItem.isLocked && !activeItem.isSubmitted && currentSession.status === 'inProgress' && (
+                <span className="touch-hide-hint text-xs" style={{ color: 'var(--text-muted)' }}>
+                  {pickHint} · Chuột phải gạch bỏ{currentSession.mode === 'tutor' && ' · Enter nộp đáp án'}
                 </span>
               )}
             </div>
@@ -227,9 +229,11 @@ export function WorkbenchActionBar({
                     type="button"
                     disabled={selectedOptionOrdinal === null || isSessionBusy}
                     onClick={onSubmitTutorItem}
+                    title="Nộp đáp án (Enter)"
+                    aria-keyshortcuts="Enter"
                     className="primary-btn min-h-12 disabled:opacity-50 md:min-h-9"
                   >
-                    Nộp đáp án <span className="action-hint hidden md:inline">(Enter)</span>
+                    Nộp đáp án <span className="action-hint touch-hide-hint">(Enter)</span>
                   </button>
                 )}
 
@@ -270,13 +274,15 @@ export function WorkbenchActionBar({
           >
             {previewChecked
               ? 'Duyệt nhanh QBank · Không tính điểm FSRS'
-              : 'Phím 1–4 chọn · Chuột phải gạch bỏ · Enter kiểm tra'}
+              : count > 0 && `${pickHint} · Chuột phải gạch bỏ · Enter kiểm tra`}
           </span>
           <div className="flex shrink-0 flex-wrap items-center gap-2">
             {!previewChecked && (
               <button
                 type="button"
                 onClick={onCheckPreview}
+                title="Kiểm tra đáp án (Enter)"
+                aria-keyshortcuts="Enter"
                 className="primary-btn min-h-12 md:min-h-9"
               >
                 Kiểm tra đáp án

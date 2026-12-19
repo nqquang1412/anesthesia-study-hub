@@ -1,8 +1,14 @@
 import { act } from 'react';
+import { invoke } from '@tauri-apps/api/core';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+
+vi.mock('@tauri-apps/api/core', async importOriginal => ({
+  ...await importOriginal<typeof import('@tauri-apps/api/core')>(),
+  invoke: vi.fn(),
+}));
 
 vi.mock('../../lib/tauriApi', () => ({
   ashApi: {
@@ -203,7 +209,10 @@ function makeQueueCounts(): SrsQueueCounts {
 }
 
 function setViewportDesktop(desktop: boolean) {
-  const width = desktop ? 1280 : 390;
+  setViewportWidth(desktop ? 1280 : 390);
+}
+
+function setViewportWidth(width: number) {
   Object.defineProperty(window, 'innerWidth', {
     writable: true,
     configurable: true,
@@ -334,6 +343,70 @@ afterEach(async () => {
 });
 
 describe('FlashcardsView, FlashcardEditorModal, and SwipeableClozeStack', () => {
+  it('thẻ ảnh chỉ gợi ý phím của mặt đang ôn sau khi ảnh tải xong', async () => {
+    const png = 'data:image/png;base64,YWJj';
+    vi.stubGlobal('URL', { createObjectURL: vi.fn(() => 'blob:preview'), revokeObjectURL: vi.fn() });
+    try {
+      vi.mocked(invoke).mockResolvedValueOnce({ png }).mockResolvedValueOnce({ png, answer: 'Đáp án' });
+      mockedApi.flashcardGetDueQueue.mockResolvedValue([
+        makeReviewItem({ ...CARD_BASIC_LIB, sourceRef: { occlusion: {} } }),
+      ]);
+      await act(async () => root!.render(<FlashcardsView />));
+      const loadFace = () => act(async () => {
+        container!.querySelector('.oc-picture img')!.dispatchEvent(new Event('load'));
+      });
+      await loadFace();
+      const reveal = container!.querySelector<HTMLButtonElement>('.oc-dock .primary-btn')!;
+      expect(reveal.getAttribute('aria-keyshortcuts')).toBe('Space');
+      expect(reveal.title).toContain('Space');
+      await act(async () => reveal.click());
+      await loadFace();
+      const buttons = [...container!.querySelectorAll<HTMLButtonElement>('.oc-ratings button')];
+      expect(buttons.map(button => button.getAttribute('aria-keyshortcuts'))).toEqual(['1', '2', '3', '4']);
+      expect(buttons[0].title).toBe('Lại (1)');
+      expect(mockedApi.flashcardReviewCard).not.toHaveBeenCalled();
+    } finally {
+      await act(async () => root!.render(null));
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it.each([640, 1280])('thẻ ở %i px luôn có tooltip và phím truy cập, gợi ý số theo bàn phím', async width => {
+    setViewportWidth(width);
+    const loadBuiltin = (name: string) => import(/* @vite-ignore */ `node:${name}`);
+    const fs = await loadBuiltin('fs');
+    const css: string = fs.readFileSync('src/styles/tokens.css', 'utf8');
+    const style = document.createElement('style');
+    style.textContent = css.slice(css.indexOf('.top-crumb .sb-search'), css.indexOf('/* Native Command Palette'));
+    document.head.append(style);
+    try {
+      await act(async () => root!.render(<FlashcardsView />));
+      const reveal = container!.querySelector<HTMLButtonElement>('button[aria-keyshortcuts="Space"]')!;
+      expect(reveal.title).toContain('Space');
+      await act(async () => reveal.click());
+      const ratings = container!.querySelectorAll<HTMLButtonElement>('button[aria-keyshortcuts]');
+      expect(ratings).toHaveLength(4);
+      for (const [index, button] of ratings.entries()) {
+        const key = String(index + 1);
+        expect(button.getAttribute('aria-keyshortcuts')).toBe(key);
+        expect(button.title).toContain(`(${key})`);
+        const hint = button.querySelector<HTMLElement>('.keycap') ?? button.firstElementChild!;
+        if (width === 640) {
+          expect(button.dataset.ratingLabel).toBe(['Lại', 'Khó', 'Tốt', 'Dễ'][index]);
+          expect(button.getAttribute('aria-label')).toContain(button.dataset.ratingLabel);
+        }
+        document.documentElement.dataset.kbd = '0';
+        expect(getComputedStyle(hint).display).toBe('none');
+        document.documentElement.dataset.kbd = '1';
+        expect(getComputedStyle(hint).display).not.toBe('none');
+      }
+      expect(mockedApi.flashcardReviewCard).not.toHaveBeenCalled();
+    } finally {
+      style.remove();
+      delete document.documentElement.dataset.kbd;
+    }
+  });
+
   it('vào ôn tập di động gỡ xác nhận xóa bộ, quay lại kho không hiện lại xác nhận', async () => {
     setViewportDesktop(false);
     await act(async () => root!.render(<FlashcardsView initialCardId="fc-basic-2" />));

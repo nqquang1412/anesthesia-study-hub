@@ -86,6 +86,16 @@ export function CommandPalette({
   onOpenContentSettings,
 }: CommandPaletteProps) {
   const dialogRef = useModal(isOpen);
+  const focusAfterNavigation = useRef(false);
+  useLayoutEffect(() => {
+    // useModal đã đóng dialog và trả tiêu điểm cho nút mở ở bước dọn dẹp.
+    if (isOpen || !focusAfterNavigation.current) return;
+    focusAfterNavigation.current = false;
+    const main = dialogRef.current?.closest('main') ?? document.querySelector('main');
+    if (!main?.closest('[inert]') && !document.querySelector('dialog[open]:not(.is-docked)')) {
+      main?.focus({ preventScroll: true });
+    }
+  }, [isOpen, dialogRef]);
   const [booksError, setBooksError] = useState(false);
   const [retry, setRetry] = useState(0);
   const inputRef = useRef<HTMLInputElement | null>(null);
@@ -107,7 +117,10 @@ export function CommandPalette({
   const [resourceSearchError, setResourceSearchError] = useState<string | null>(null);
   const [activeId, setActiveId] = useState<string | null>(null);
 
-  const pdf = useCrossBook(isOpen && !!query.trim(), isComposing ? '' : query, onOpenPage);
+  const pdf = useCrossBook(isOpen && !!query.trim(), isComposing ? '' : query, onOpenPage && ((...args) => {
+    focusAfterNavigation.current = true;
+    onOpenPage(...args);
+  }));
   const inBooks = pdf.active && pdf.expanded;
 
   const setComposingState = (next: boolean) => {
@@ -446,6 +459,7 @@ export function CommandPalette({
     if (!item || composingRef.current || isComposing) {
       return;
     }
+    focusAfterNavigation.current = item.group !== 'Chế độ';
     item.run();
     onClose();
   };
@@ -677,7 +691,11 @@ export function CommandPalette({
                 : 'Không tìm thấy học liệu phù hợp. Thử tên chủ đề hoặc từ khóa khác'}
             </p>
             {learningItemCount === 0 && books.length === 0 && onOpenContentSettings && (
-              <button type="button" className="primary-btn" onClick={() => { onClose(); onOpenContentSettings(); }}>
+              <button type="button" className="primary-btn" onClick={() => {
+                focusAfterNavigation.current = true;
+                onClose();
+                onOpenContentSettings();
+              }}>
                 Thêm bộ câu hỏi
               </button>
             )}

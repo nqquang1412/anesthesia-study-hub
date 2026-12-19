@@ -20,6 +20,7 @@ import {
   Type,
 } from 'lucide-react';
 import { type ReactNode, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { isEditableTarget, shouldIgnoreGlobalShortcut } from '../lib/keyboard';
 import { ashApi, type SyncStatusKind } from '../lib/tauriApi';
 
 export type AppSection = 'workbench' | 'library' | 'flashcards' | 'settings' | 'dashboard' | 'resources';
@@ -98,6 +99,37 @@ const SYNC_LABELS: Record<SyncStatusKind | 'loading' | 'unknown', string> = {
   unknown: 'Chưa rõ trạng thái Drive',
 };
 
+function useKeyboardHints() {
+  useLayoutEffect(() => {
+    const root = document.documentElement;
+    // Android có thể nhận chuột hoặc bút trước khi người học gắn bàn phím.
+    const fine = !/Android/i.test(navigator.userAgent) && window.matchMedia?.('(pointer: fine)').matches;
+    root.dataset.kbd = fine ? '1' : '0';
+    let composing = false;
+    const start = () => { composing = true; };
+    const end = () => { composing = false; };
+    const keyDown = (event: KeyboardEvent) => {
+      if (event.repeat || !event.key || ['Unidentified', 'Process', 'Dead'].includes(event.key) ||
+          shouldIgnoreGlobalShortcut(event, document.activeElement, composing) ||
+          (event.target instanceof Element && isEditableTarget(event.target))) return;
+      if (root.dataset.kbd !== '1') root.dataset.kbd = '1';
+    };
+    const pointerDown = (event: PointerEvent) => {
+      if (event.pointerType === 'touch') root.dataset.kbd = '0';
+    };
+    const listeners = new AbortController();
+    const capture = { capture: true, signal: listeners.signal };
+    window.addEventListener('compositionstart', start, capture);
+    window.addEventListener('compositionend', end, capture);
+    window.addEventListener('keydown', keyDown, capture);
+    window.addEventListener('pointerdown', pointerDown, capture);
+    return () => {
+      listeners.abort();
+      delete root.dataset.kbd;
+    };
+  }, []);
+}
+
 function SyncStatusPill() {
   const [status, setStatus] = useState<keyof typeof SYNC_LABELS>('loading');
 
@@ -164,6 +196,29 @@ export function AppShell({
   const settingsDialog = useModal(covered, settingsOverlay?.onClose);
   const settingsButton = useRef<HTMLButtonElement>(null);
   const main = useRef<HTMLElement>(null);
+  const focusAfterMore = useRef(false);
+  const previousSection = useRef(activeSection);
+  const navigate = (section: AppSection) => {
+    if (showMore) {
+      focusAfterMore.current = true;
+      setShowMore(false);
+    } else {
+      // Bấm lại mục hiện tại không làm đổi activeSection.
+      main.current?.focus({ preventScroll: true });
+    }
+    onSelectSection(section);
+  };
+  useLayoutEffect(() => {
+    const fromNav = previousSection.current !== activeSection &&
+      document.activeElement?.closest('.sb-nav, .floating-pill');
+    previousSection.current = activeSection;
+    if (!showMore && (focusAfterMore.current || fromNav)) {
+      focusAfterMore.current = false;
+      if (!covered && !document.querySelector('dialog[open]:not(.is-docked)')) {
+        main.current?.focus({ preventScroll: true });
+      }
+    }
+  }, [activeSection, covered, showMore]);
   const wasCovered = useRef(false);
   useLayoutEffect(() => {
     if (wasCovered.current && !covered && !document.querySelector('dialog[open]:not(.is-docked)')) {
@@ -186,6 +241,7 @@ export function AppShell({
   const [navIndicator, setNavIndicator] = useState<{ top: number; height: number } | null>(null);
 
   useImeSafeFocus();
+  useKeyboardHints();
 
   useLayoutEffect(() => {
     const syncIndicator = () => {
@@ -282,7 +338,8 @@ export function AppShell({
                 type="button"
                 disabled={isNavLocked}
                 aria-disabled={isNavLocked || undefined}
-                onClick={() => onSelectSection(item.id)}
+                onClick={() => navigate(item.id)}
+                aria-keyshortcuts={isNavLocked ? undefined : `Alt+${idx + 1}`}
                 className="sb-row disabled:cursor-not-allowed disabled:opacity-45"
                 title={
                   isNavLocked
@@ -387,10 +444,10 @@ export function AppShell({
             disabled={commandPaletteLocked}
             onClick={onOpenCommandPalette}
             className="ghost-btn sb-search disabled:cursor-not-allowed disabled:opacity-40"
-            title={touchHost ? 'Tìm nhanh' : 'Tìm nhanh (Ctrl+K)'} aria-label="Mở bảng lệnh nhanh"
+            title="Tìm nhanh (Ctrl+K)" aria-keyshortcuts="Control+k" aria-label="Mở bảng lệnh nhanh"
           >
             <Search size={14} aria-hidden="true" />
-            {!touchHost && <span className="keycap">Ctrl+K</span>}
+            <span className="keycap">Ctrl+K</span>
           </button>
           {/* Tab Đồng bộ hiển thị trạng thái trực tiếp. Đọc lại khi rời tab. */}
           {!syncPanelOpen && <SyncStatusPill />}
@@ -424,7 +481,7 @@ export function AppShell({
               aria-haspopup={onOpenTopbarSettings && activeSection !== 'settings' ? 'dialog' : undefined}
               onClick={() => onOpenTopbarSettings
                 ? onOpenTopbarSettings()
-                : onSelectSection('settings')}
+                : navigate('settings')}
               className="inline-flex min-h-12 min-w-12 items-center justify-center rounded-lg border disabled:cursor-not-allowed disabled:opacity-40"
               style={{
                 backgroundColor:
@@ -451,6 +508,8 @@ export function AppShell({
               color: 'var(--text-secondary)',
             }}
             aria-label="Tìm nhanh"
+            title="Tìm nhanh (Ctrl+K)"
+            aria-keyshortcuts="Control+k"
           >
             <Search size={18} aria-hidden="true" />
           </button>
@@ -471,12 +530,14 @@ export function AppShell({
         aria-hidden={hideMobileChrome || undefined}
         inert={hideMobileChrome ? true : undefined}
       >
-        {(tabletPortraitNav ? PRIMARY_NAV_ITEMS : PRIMARY_NAV_ITEMS.slice(0, 4)).map(({ id, icon: Icon }, index) => (
+        {(tabletPortraitNav ? PRIMARY_NAV_ITEMS : PRIMARY_NAV_ITEMS.slice(0, 4)).map(({ id, icon: Icon, label }, index) => (
           <button
             key={id}
             type="button"
             disabled={commandPaletteLocked && activeSection !== id}
-            onClick={() => onSelectSection(id)}
+            onClick={() => navigate(id)}
+            title={commandPaletteLocked ? label : `${label} (Alt+${index + 1})`}
+            aria-keyshortcuts={commandPaletteLocked ? undefined : `Alt+${index + 1}`}
             className="pill-tab min-h-12 disabled:cursor-not-allowed disabled:opacity-45"
             aria-current={activeSection === id ? 'page' : undefined}
           >
@@ -511,7 +572,7 @@ export function AppShell({
             {PRIMARY_NAV_ITEMS.slice(4).map(({ id, label, icon: Icon }, index) => (
               <button type="button" key={id} className="ghost-btn" data-initial-focus={index === 0 || undefined}
                 aria-current={activeSection === id ? 'page' : undefined}
-                onClick={() => { setShowMore(false); onSelectSection(id); }}>
+                onClick={() => navigate(id)}>
                 <Icon size={18} aria-hidden="true" />
                 {label}
               </button>

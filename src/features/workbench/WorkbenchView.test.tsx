@@ -45,6 +45,7 @@ vi.mock('../../lib/tauriApi', () => ({
     knowledgeLookupTerm: vi.fn(),
     knowledgeResolveCitation: vi.fn(),
     qbankListPreviewQuestions: vi.fn(),
+    qbankSearchFts: vi.fn(),
     qbankGetPreviewQuestion: vi.fn(),
     qbankGetFilterCatalog: vi.fn(),
     qbankCountMatchingQuestions: vi.fn(),
@@ -1357,6 +1358,45 @@ describe('Tới lựa chọn trong Gia sư trên điện thoại', () => {
 });
 
 describe('Enter và tiêu điểm trên các lựa chọn', () => {
+  it.each(['sidebar cùng mục', 'body'])('Gia sư từ %s, phím 1 rồi Enter nộp đúng một lần', async (start) => {
+    const state = makeTutorState(false);
+    const snapshot = makeAppSmokeSnapshot();
+    snapshot.resumableSessions[0].id = state.session.id;
+    mockedApi.dashboardGetSnapshot.mockResolvedValue(snapshot);
+    mockedApi.studyGetSessionState.mockResolvedValue(state);
+    mockedApi.studySubmitTutorItem.mockResolvedValue(makeTutorState(true));
+    await act(async () => root!.render(<App />));
+    await act(async () => container!.querySelector<HTMLButtonElement>('button[aria-label^="Tiếp tục:"]')!.click());
+    const nav = container!.querySelector<HTMLButtonElement>('.sb-nav [aria-label="Bàn học"]')!;
+    const a = container!.querySelector<HTMLButtonElement>('.option-btn')!;
+    expect(a.getAttribute('aria-keyshortcuts')).toBe('1');
+    expect(a.title).toContain('(1)');
+    expect(container!.querySelector('.workbench-action-bar [aria-keyshortcuts="Enter"]')?.getAttribute('title'))
+      .toBe('Nộp đáp án (Enter)');
+    if (start === 'sidebar cùng mục') {
+      nav.focus();
+      await act(async () => nav.click());
+      expect(document.activeElement).toBe(container!.querySelector('main'));
+      nav.focus();
+    } else {
+      (document.activeElement as HTMLElement).blur();
+      expect(document.activeElement).toBe(document.body);
+    }
+    expect(await keyAtFocus('Enter')).toBe(false);
+    expect(mockedApi.studySubmitTutorItem).not.toHaveBeenCalled();
+    const focus = vi.spyOn(a, 'focus');
+    expect(await keyAtFocus('1')).toBe(true);
+    expect(focus).toHaveBeenCalledWith({ preventScroll: true });
+    expect(document.activeElement).toBe(a);
+    expect(a.getAttribute('aria-pressed')).toBe('true');
+    expect(await keyAtFocus('Enter')).toBe(true);
+    expect(mockedApi.studySubmitTutorItem).toHaveBeenCalledExactlyOnceWith(
+      state.session.id, 1, 1, expect.any(Number),
+    );
+    expect(nav.getAttribute('aria-current')).toBe('page');
+    expect(a.hasAttribute('aria-keyshortcuts')).toBe(false);
+  });
+
   async function open(mode: 'tutor' | 'exam' = 'tutor') {
     const state = makeTutorState(false);
     state.session.mode = mode;
@@ -1454,15 +1494,39 @@ describe('Enter và tiêu điểm trên các lựa chọn', () => {
     expect(pane.scrollTop).toBe(500);
   });
 
-  it('không lấy tiêu điểm của nút gắn cờ và không can thiệp Enter trên nút này', async () => {
+  it('giữ Enter gốc trên nút gắn cờ, chỉ chuyển tiêu điểm khi chọn bằng phím số', async () => {
     const [, b] = await open();
     const flag = container!.querySelector<HTMLButtonElement>('button[title="Gắn cờ"]')!;
     flag.focus();
-    await keyAtFocus('2');
-    expect(b.getAttribute('aria-pressed')).toBe('true');
-    expect(document.activeElement).toBe(flag);
     expect(await keyAtFocus('Enter')).toBe(false);
     expect(mockedApi.studySubmitTutorItem).not.toHaveBeenCalled();
+    await keyAtFocus('2');
+    expect(b.getAttribute('aria-pressed')).toBe('true');
+    expect(document.activeElement).toBe(b);
+    expect(await keyAtFocus('Enter')).toBe(true);
+  });
+
+  it('Enter từ thanh điều hướng chỉ nộp khi đã chọn và bỏ qua bộ gõ, ô nhập', async () => {
+    const [a, b] = await open();
+    const nav = document.createElement('nav');
+    nav.className = 'sb-nav';
+    const button = document.createElement('button');
+    const input = document.createElement('input');
+    nav.append(button, input);
+    container!.prepend(nav);
+    for (const init of [{ isComposing: true }, { keyCode: 229 }, {}]) {
+      const target = 'keyCode' in init || 'isComposing' in init ? button : input;
+      target.focus();
+      expect(await keyAtFocus('2', init)).toBe(false);
+      expect(await keyAtFocus('Enter', init)).toBe(false);
+      expect(document.activeElement).toBe(target);
+      expect(a.getAttribute('aria-pressed')).toBe('true');
+      expect(b.getAttribute('aria-pressed')).toBe('false');
+      expect(mockedApi.studySubmitTutorItem).not.toHaveBeenCalled();
+    }
+    button.focus();
+    expect(await keyAtFocus('Enter')).toBe(true);
+    expect(mockedApi.studySubmitTutorItem).toHaveBeenCalledTimes(1);
   });
 
   it('giữ Enter trên lựa chọn không kích hoạt lại nút khi phím lặp', async () => {
@@ -1519,6 +1583,39 @@ describe('Duyệt nhanh QBank: chuyển câu khi IPC chậm', () => {
   beforeEach(() => {
     mockedApi.qbankListPreviewQuestions.mockResolvedValue(rows);
     mockedApi.qbankGetPreviewQuestion.mockImplementation(async (id) => question(id));
+  });
+
+  it('từ sidebar qua Palette vào Duyệt nhanh, phím 1 rồi Enter chỉ kiểm tra câu vừa mở', async () => {
+    vi.useFakeTimers();
+    mockedApi.dashboardGetSnapshot.mockResolvedValue(makeAppSmokeSnapshot());
+    mockedApi.qbankSearchFts.mockResolvedValue([
+      { entity_kind: 'qbank_question', entity_id: '101', title_nfc: 'Đề thử 101', snippet: '', rank: 1 },
+    ]);
+    await act(async () => root!.render(<App />));
+    container!.querySelector<HTMLButtonElement>('.sb-nav [aria-label="Tổng quan"]')!.focus();
+    expect(await keyAtFocus('k', { ctrlKey: true })).toBe(true);
+    const input = container!.querySelector<HTMLInputElement>('#cmdSearchInput')!;
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(input, 'Đề thử');
+      input.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    await act(async () => { vi.advanceTimersByTime(150); });
+    const row = [...container!.querySelectorAll<HTMLButtonElement>('.cmd-row')]
+      .find(button => button.textContent?.includes('Đề thử 101'))!;
+    await act(async () => row.click());
+    expect(document.activeElement).toBe(container!.querySelector('main'));
+    const [a] = options();
+    expect(container!.querySelector('.workbench-action-bar [aria-keyshortcuts="Enter"]')?.getAttribute('title'))
+      .toBe('Kiểm tra đáp án (Enter)');
+    expect(await keyAtFocus('Enter')).toBe(false);
+    expect(a.disabled).toBe(false);
+    expect(await keyAtFocus('1')).toBe(true);
+    expect(document.activeElement).toBe(a);
+    expect(await keyAtFocus('Enter')).toBe(true);
+    expect(a.disabled).toBe(true);
+    expect(a.getAttribute('aria-pressed')).toBe('true');
+    expect(container!.querySelector('.sb-nav [aria-current="page"]')?.getAttribute('aria-label')).toBe('Bàn học');
+    expect(mockedApi.studySubmitTutorItem).not.toHaveBeenCalled();
   });
 
   it.each([false, true])('Enter khi focus ở B chưa chọn không mở đáp án (đã chọn A: %s)', async (picked) => {
