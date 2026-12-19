@@ -7,10 +7,11 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 vi.mock('../../lib/tauriApi', () => ({
   ashApi: {
     dashboardGetSnapshot: vi.fn(),
+    studyGetSessionState: vi.fn(),
   },
 }));
 
-import { ashApi, type DashboardSnapshot } from '../../lib/tauriApi';
+import { ashApi, type DashboardSnapshot, type StudySessionStateDto } from '../../lib/tauriApi';
 import { AccuracyTrendChart, ActivityHeatmapChart, FsrsForecastChart, formatDeltaVi, parseReviewGoal } from './DashboardCharts';
 import { DashboardView } from './DashboardView';
 
@@ -286,6 +287,22 @@ async function flushUi() {
   });
 }
 
+async function renderDashboard(snapshot: DashboardSnapshot) {
+  vi.mocked(ashApi.dashboardGetSnapshot).mockResolvedValueOnce(snapshot);
+  const actions = {
+    onStartMcqDue: vi.fn(),
+    onStartFlashcardsDue: vi.fn(),
+    onOpenWorkbenchDefault: vi.fn(),
+    onResumeSession: vi.fn(),
+    onOpenModule: vi.fn(),
+    onOpenBook: vi.fn(),
+    onOpenSettings: vi.fn(),
+    onOpenLibrary: vi.fn(),
+  };
+  await act(async () => { root!.render(<DashboardView {...actions} />); });
+  return actions;
+}
+
 function trendWindow(firstDay: number) {
   return Array.from({ length: 30 }, (_, i) => {
     const dateYmd = new Date(Date.UTC(2026, 10, firstDay + i)).toISOString().slice(0, 10);
@@ -320,6 +337,7 @@ async function pickTrendDay(label: string) {
 describe('DashboardView', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    vi.mocked(ashApi.studyGetSessionState).mockRejectedValue(new Error('Chưa có chuyên đề'));
     container = document.createElement('div');
     document.body.appendChild(container);
     root = createRoot(container);
@@ -625,92 +643,166 @@ describe('DashboardView', () => {
     expect(start).toHaveBeenCalledOnce();
   });
 
-  it('ưu tiên phiên dở theo thứ tự bàn phím trên màn hẹp, giữ phiên và ngày khi đổi khổ', async () => {
+  it('giữ hàng đợi trước phiên mới nhất, sách và OSCE khi đổi khổ, không mất focus hay ngày đã chọn', async () => {
     const snap = makePopulatedSnapshot();
     snap.trend30d = trendWindow(1);
-    vi.mocked(ashApi.dashboardGetSnapshot).mockResolvedValueOnce(snap);
-    const resume = vi.fn();
+    snap.resumableSessions.push({ ...snap.resumableSessions[0], id: 'sess-3' });
     const resize = (width: number) => act(async () => {
       vi.stubGlobal('innerWidth', width);
       window.dispatchEvent(new Event('resize'));
     });
-    const controls = () => Array.from(
-      container!.querySelectorAll<HTMLButtonElement>('.dash-sessions button, .hero-card button'),
-    );
+    const controls = () => Array.from(container!.querySelectorAll<HTMLButtonElement>(
+      '.hero-card button, .resumable-card button, [data-testid="dash-cta-osce"]',
+    ));
     try {
-      await resize(390);
-      await act(async () => {
-        root!.render(
-          <DashboardView
-            onStartMcqDue={vi.fn()}
-            onStartFlashcardsDue={vi.fn()}
-            onOpenWorkbenchDefault={vi.fn()}
-            onResumeSession={resume}
-            onOpenModule={vi.fn()}
-            onOpenBook={vi.fn()}
-            onOpenSettings={vi.fn()}
-          />,
-        );
-      });
+      await resize(320);
+      const { onResumeSession } = await renderDashboard(snap);
       await pickTrendDay('11/11');
-      const [first, second, mcq, flashcards, read] = controls();
-      expect(first.textContent?.trim()).toBe('Tiếp tục');
-      expect(first.getAttribute('aria-label')).toContain('Tiếp tục: Ôn đường thở khó');
-      expect(second.getAttribute('aria-label')).toContain('Tiếp tục: Thi thử Hồi sức');
+      const [mcq, flashcards, first, read, osce] = controls();
+      expect(controls()).toHaveLength(5);
       expect(mcq.dataset.testid).toBe('dash-cta-mcq-due');
       expect(flashcards.dataset.testid).toBe('dash-cta-flashcards-due');
+      expect(first.getAttribute('aria-label')).toContain('Tiếp tục: Thi thử Hồi sức · 2/15 câu');
+      expect(container!.querySelector('.resumable-card')?.textContent).toContain('Còn 12 phút');
       expect(read.textContent).toContain('Đọc tiếp');
-      second.focus();
-      for (const width of [1440, 780]) {
+      expect(osce.dataset.testid).toBe('dash-cta-osce');
+      expect(ashApi.studyGetSessionState).not.toHaveBeenCalled();
+      first.focus();
+      for (const width of [360, 412, 640, 752, 1200, 1280]) {
         await resize(width);
-        expect(controls()).toEqual(
-          width === 1440 ? [mcq, flashcards, read, first, second] : [first, second, mcq, flashcards, read],
-        );
-        expect(document.activeElement).toBe(second);
+        expect(controls()).toEqual([mcq, flashcards, first, read, osce]);
+        expect([...container!.querySelectorAll('.primary-btn')]).toEqual([mcq]);
+        expect(document.activeElement).toBe(first);
         expect(trendSelect().selectedOptions[0].text).toBe('11/11');
       }
-      expect(resume).not.toHaveBeenCalled();
-      await act(async () => { second.click(); });
-      expect(resume).toHaveBeenCalledExactlyOnceWith('sess-2');
+      await act(async () => { first.click(); });
+      expect(onResumeSession).toHaveBeenCalledExactlyOnceWith('sess-2');
       expect(ashApi.dashboardGetSnapshot).toHaveBeenCalledOnce();
     } finally {
       vi.unstubAllGlobals();
     }
   });
 
-  it('một phiên dở đứng trước ôn tập và thẻ sách trống mà vẫn mở được thư viện', async () => {
+  it('gộp theo ID, giữ từng phiên Gia sư 1/50 trùng tên và giờ, chỉ đọc chuyên đề khi hiện', async () => {
     const snap = makePopulatedSnapshot();
-    snap.resumableSessions = snap.resumableSessions.slice(0, 1);
+    const tutor = {
+      ...snap.resumableSessions[0], title: 'Gia sư · 50 câu', answeredCount: 1,
+      totalItems: 50, currentItemOrdinal: 2,
+    };
+    snap.resumableSessions = [
+      { ...tutor, id: 'a', answeredCount: 0, updatedAtUtc: '2026-12-10T06:00:00Z' },
+      { ...tutor, id: 'b' },
+      { ...tutor, id: 'a', updatedAtUtc: '2026-12-10T08:00:00Z' },
+      { ...tutor, id: 'c' },
+    ];
+    const getSession = vi.mocked(ashApi.studyGetSessionState).mockImplementation(async id => ({
+      session: { id },
+      activeItem: { itemOrdinal: 2, moduleName: 'Kiểm soát đường thở' },
+    } as StudySessionStateDto));
+    const { onResumeSession } = await renderDashboard(snap);
+    const section = container!.querySelector('.dash-sessions')!;
+    expect(section.querySelector('h2')!.textContent).toContain('Tiếp tục học');
+    expect(section.querySelectorAll('.resumable-card')).toHaveLength(1);
+    expect(section.textContent).toContain('Chuyên đề câu 2 · Kiểm soát đường thở');
+    expect(section.textContent).toContain('1/50 câu');
+    expect(section.textContent).not.toContain('0/50 câu');
+    expect(section.textContent!.match(/Gia sư/g)).toHaveLength(1);
+    expect(section.textContent).toContain(new Date('2026-12-10T08:00:00Z')
+      .toLocaleString('vi-VN', { dateStyle: 'short', timeStyle: 'short' }));
+    expect(section.querySelector('progress')?.value).toBe(1);
+    expect(section.querySelector('progress')?.max).toBe(50);
+    expect(getSession).toHaveBeenCalledExactlyOnceWith('a');
+    const more = section.querySelector<HTMLButtonElement>('[aria-expanded]')!;
+    expect(more.textContent).toContain('Và 2 phiên khác');
+    expect(more.getAttribute('aria-expanded')).toBe('false');
+    await act(async () => { more.click(); });
+    expect(more.getAttribute('aria-expanded')).toBe('true');
+    const rows = [...section.querySelectorAll('.resumable-card')];
+    expect(rows).toHaveLength(3);
+    expect(new Set(rows.map(row => row.textContent)).size).toBe(3);
+    expect(getSession.mock.calls).toEqual([['a'], ['b'], ['c']]);
+    for (const row of rows) await act(async () => { row.querySelector('button')!.click(); });
+    expect(onResumeSession.mock.calls).toEqual([['a'], ['b'], ['c']]);
+    await act(async () => { more.click(); });
+    expect(section.querySelectorAll('.resumable-card')).toHaveLength(1);
+  });
+
+  it('vẫn mở đúng phiên và thư viện nếu thiếu giờ, chuyên đề hoặc sách', async () => {
+    const snap = makePopulatedSnapshot();
+    snap.resumableSessions = [{ ...snap.resumableSessions[0], updatedAtUtc: '' }];
     snap.recentBook = null;
-    const onOpenLibrary = vi.fn();
-    const onResumeSession = vi.fn();
-    vi.mocked(ashApi.dashboardGetSnapshot).mockResolvedValueOnce(snap);
-    vi.stubGlobal('innerWidth', 390);
-    try {
-      await act(async () => {
-        root!.render(
-          <DashboardView
-            onStartMcqDue={vi.fn()}
-            onStartFlashcardsDue={vi.fn()}
-            onOpenWorkbenchDefault={vi.fn()}
-            onResumeSession={onResumeSession}
-            onOpenModule={vi.fn()}
-            onOpenBook={vi.fn()}
-            onOpenSettings={vi.fn()}
-            onOpenLibrary={onOpenLibrary}
-          />,
-        );
-      });
-      const buttons = container!.querySelectorAll<HTMLButtonElement>('.dash-sessions button, .hero-card button');
-      expect(buttons).toHaveLength(4);
-      expect(buttons[0].textContent?.trim()).toBe('Tiếp tục');
-      expect(buttons[3].textContent).toContain('Mở thư viện');
-      await act(async () => { buttons[3].click(); });
-      expect(onOpenLibrary).toHaveBeenCalledOnce();
-      expect(onResumeSession).not.toHaveBeenCalled();
-    } finally {
-      vi.unstubAllGlobals();
-    }
+    vi.mocked(ashApi.studyGetSessionState).mockRejectedValueOnce(new Error('Không có dữ liệu'));
+    const { onOpenLibrary, onResumeSession } = await renderDashboard(snap);
+    const section = container!.querySelector('.dash-sessions')!;
+    expect(section.querySelector('[aria-expanded]')).toBeNull();
+    expect(section.textContent).toContain('Chưa rõ thời điểm cập nhật');
+    expect(section.textContent).not.toMatch(/Invalid Date|Chuyên đề câu/);
+    const library = container!.querySelector<HTMLButtonElement>('.hero-card[data-empty] button')!;
+    expect(library.textContent).toContain('Mở thư viện');
+    await act(async () => { library.click(); section.querySelector('button')!.click(); });
+    expect(onOpenLibrary).toHaveBeenCalledOnce();
+    expect(onResumeSession).toHaveBeenCalledExactlyOnceWith('sess-1');
+  });
+
+  it('không đọc chi tiết phiên khi Thi thử đang chạy với trạng thái in_progress từ snapshot', async () => {
+    const snap = makePopulatedSnapshot();
+    snap.resumableSessions[1].status = 'in_progress';
+    await renderDashboard(snap);
+    await act(async () => { container!.querySelector<HTMLButtonElement>('.dash-more-sessions')!.click(); });
+    expect(ashApi.studyGetSessionState).not.toHaveBeenCalled();
+    expect(container!.querySelector<HTMLButtonElement>('[data-testid="dash-cta-osce"]')!.disabled).toBe(true);
+    expect(container!.querySelector<HTMLButtonElement>('[data-testid="dash-quick-study-5"]')!.disabled).toBe(true);
+  });
+
+  it('ưu tiên thẻ đến hạn dù có QBank, phiên dở và trạm OSCE, mở đúng hàng đợi', async () => {
+    const snap = makePopulatedSnapshot();
+    snap.resumableSessions = [snap.resumableSessions[0]];
+    snap.queue = { ...snap.queue, qbankDueCount: 0, flashcardDueCount: 3, flashcardTotalCount: 7, totalDueCount: 3 };
+    snap.osce = {
+      dueCount: 1, scheduledCount: 1, inProgressCount: 0,
+      nextTarget: { id: 's1', scope: 'QA', title: 'Trạm 1', status: 'due' },
+    };
+    const { onStartFlashcardsDue, onOpenWorkbenchDefault } = await renderDashboard(snap);
+    const primary = container!.querySelector<HTMLButtonElement>('.primary-btn')!;
+    expect(container!.querySelectorAll('.primary-btn')).toHaveLength(1);
+    expect(primary).toBe(container!.querySelector('.dash-actions button'));
+    expect(primary.textContent).toBe('Ôn 3 thẻ');
+    expect(container!.querySelector('.dash-queue-counts')!.textContent).toContain('Thẻ: 3 đến hạn / 7');
+    expect(container!.querySelector('.dash-queue-counts')!.textContent).toContain('MCQ: 0 đến hạn / 50 câu');
+    expect(container!.querySelector('.dash-headline')!.textContent).toBe('3 mục cần ôn');
+    await act(async () => { primary.click(); });
+    expect(onStartFlashcardsDue).toHaveBeenCalledOnce();
+    expect(onOpenWorkbenchDefault).not.toHaveBeenCalled();
+  });
+
+  it('tô đúng tỷ lệ thành thạo của từng chuyên đề và giữ phân bố bốn mức ở Dự báo', async () => {
+    const snap = makePopulatedSnapshot();
+    snap.modules = [[0, 9], [2, 9], [10, 25], [8, 8], [0, 0]].map(([mastered, totalQuestions], i) => ({
+      ...snap.modules[1], externalId: String(i), mastered, totalQuestions, unseen: totalQuestions - mastered,
+    }));
+    await renderDashboard(snap);
+    const panel = container!.querySelector('#dash-panel-modules')!;
+    expect(panel.hasAttribute('hidden')).toBe(false);
+    expect(panel.textContent).toContain('đúng cả 2 lượt gần nhất trên phiên bản hiện tại của câu hỏi');
+    expect(panel.textContent).toContain('tổng số câu đang hoạt động trong chuyên đề');
+    const rows = panel.querySelectorAll('tbody tr');
+    snap.modules.forEach(({ mastered, totalQuestions }, index) => {
+      const cell = rows[index].querySelector('td:last-child')!;
+      expect(rows[index].textContent).toContain('Chưa làm');
+      expect(rows[index].textContent).not.toContain('(0/0)');
+      if (totalQuestions === 0) {
+        expect(cell.textContent).toContain('Chưa có câu hỏi');
+        expect(cell.querySelector('.mastery-bar')).toBeNull();
+        return;
+      }
+      expect(cell.textContent).toContain(`${mastered}/${totalQuestions} câu`);
+      const fills = cell.querySelectorAll<HTMLElement>('.mastery-bar > span');
+      expect(fills).toHaveLength(1);
+      expect(fills[0].style.width).toMatch(/%$/);
+      expect(parseFloat(fills[0].style.width)).toBeCloseTo((mastered / totalQuestions) * 100, 3);
+      if (!mastered) expect(fills[0].style.width).toBe('0%');
+    });
+    expect(container!.querySelectorAll('#dash-panel-forecast .mastery-bar > span')).toHaveLength(4);
   });
 
   it('renders em-dash without fabricated percentages on empty database', async () => {
@@ -732,6 +824,10 @@ describe('DashboardView', () => {
     await flushUi();
 
     expect(container!.querySelector('.dash-sessions')).toBeNull();
+    expect(container!.querySelector('.dash-today-title')?.textContent).toBe('Hôm nay');
+    expect(container!.querySelector('.primary-btn')?.textContent).toBe('Thêm bộ câu hỏi');
+    expect(container!.querySelector('.dash-queue-counts')).toBeNull();
+    expect(container!.textContent).not.toMatch(/đã hoàn thành|đã ôn xong|0 mục cần ôn/i);
     expect(container!.querySelector('[data-testid="kpi-tutor-percent"]')?.textContent).toBe('—');
     expect(container!.querySelector('[data-testid="kpi-exam-percent"]')?.textContent).toBe('—');
     expect(container!.querySelector('[data-testid="kpi-fsrs-retention"]')?.textContent).toBe('—');
@@ -802,7 +898,7 @@ describe('DashboardView', () => {
       readBookBtn!.click();
     });
 
-    expect(onResumeSession).toHaveBeenCalledWith('sess-1');
+    expect(onResumeSession).toHaveBeenCalledWith('sess-2');
     expect(onOpenBook).toHaveBeenCalledWith('book-1', 4);
   });
 
@@ -887,7 +983,8 @@ describe('DashboardView', () => {
     });
     await flushUi();
 
-    expect(container!.textContent).toContain('MCQ: 0 đến hạn · 6.741 câu');
+    expect(container!.textContent).toContain('MCQ: 0 đến hạn / 6.741 câu');
+    expect(container!.querySelector('.dash-headline')?.textContent).toBe('Chưa có mục đến hạn');
     expect(container!.textContent).toContain('Luyện thêm câu hỏi');
     expect(container!.textContent).toContain('Mở thẻ ghi nhớ');
     expect(container!.textContent).toContain('6.741 câu hoạt động');
@@ -896,7 +993,7 @@ describe('DashboardView', () => {
     expect(container!.querySelector('.dash-bottom-grid')).toBeNull();
     expect(container!.querySelector('.module-matrix')).not.toBeNull();
     expect(Array.from(container!.querySelectorAll('.module-matrix-head th[scope="col"]'), (cell) => cell.textContent))
-      .toEqual(['Chuyên đề', 'Chính xác', 'Đến hạn', 'Thành thạo']);
+      .toEqual(['Chuyên đề', 'Đúng / lượt làm', 'Đến hạn', 'Thành thạo']);
     expect(container!.querySelectorAll('.module-matrix th[scope="row"] button')).toHaveLength(snap.modules.length);
     const bookTitleEl = container!.querySelector(
       'span[title="Miller Anesthesia 10th Edition Very Long Medical Book Title For Tooltip"]',
@@ -1288,6 +1385,9 @@ describe('DashboardView', () => {
     await act(async () => {
       goalBtn.click();
     });
+    expect([...container!.querySelectorAll('.primary-btn')]).toEqual([
+      container!.querySelector('[data-testid="dash-cta-mcq-due"]'),
+    ]);
     const input = container!.querySelector<HTMLInputElement>('.forecast-goal input')!;
     await act(async () => {
       Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(input, '15');
@@ -1328,7 +1428,8 @@ describe('DashboardView', () => {
     expect(mcqBtn.className).toContain('secondary-btn');
     expect(fcBtn.className).toContain('primary-btn');
     expect(fcBtn.textContent).toContain('Ôn 4 thẻ');
-    expect(container!.querySelector('.dash-header-meta')?.textContent).toContain('4 mục cần ôn hôm nay');
+    expect(container!.querySelector('.dash-headline')?.textContent).toBe('4 mục cần ôn');
+    expect(container!.querySelector('.dash-queue-counts')?.textContent).toContain('Thẻ: 4 đến hạn / 12');
     expect(container!.querySelector('[data-testid="kpi-tutor-percent"]')?.textContent).toBe('—');
   });
 });
