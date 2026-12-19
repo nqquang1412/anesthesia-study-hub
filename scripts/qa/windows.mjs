@@ -220,7 +220,10 @@ async function enter(p, c) {
     const start = await state(p);
     need(start.count && !start.submitted && start.section === 'Bàn học', 'Thiếu câu chưa nộp');
     need(mode !== 'body' || start.focus.startsWith('BODY'), 'Đối chứng chưa focus BODY');
-    need(mode === 'body' || start.focus.includes(mode === 'sidebar' ? 'Bàn học' : 'Tổng quan'),
+    // Audit: focus nằm trên nút sidebar. Sau RM-05 (#133) điều hướng/palette đưa focus về <main>;
+    // chấp nhận cả hai, `start.focus` ghi lại trạng thái thực tế.
+    need(mode === 'body' || start.focus.startsWith('MAIN') ||
+      start.focus.includes(mode === 'sidebar' ? 'Bàn học' : 'Tổng quan'),
       'Focus khác điều kiện của audit');
     await shot(p, c, mode + '-before');
     await p.keyboard.press('1');

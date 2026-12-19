@@ -12,7 +12,7 @@ import {
   Search,
   Trash2,
 } from 'lucide-react';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import './clozeReview.css';
 import { isSingleKeyShortcut } from '../../lib/keyboard';
 import {
@@ -73,6 +73,28 @@ function queryIsDesktop(): boolean {
     }
   }
   return window.innerWidth >= 768;
+}
+
+// Thẻ vuốt và thẻ ảnh dùng cùng thứ tự FSRS, nhưng chỉ thẻ vuốt ghép
+// số với tên mức nhớ. Cung cấp nhãn không số cho chế độ chạm.
+function setReviewShortcuts(section: HTMLElement, item: FlashcardReviewItem) {
+  const card = section.querySelector<HTMLElement>('.swipe-front-card');
+  if (card) {
+    card.title = 'Lật thẻ (Enter hoặc Space)';
+    card.setAttribute('aria-keyshortcuts', 'Enter Space');
+  }
+  const reveal = section.querySelector<HTMLButtonElement>('.swipe-arena + button, .oc-dock > .primary-btn');
+  if (reveal) {
+    reveal.title = 'Hiện đáp án (Space)';
+    reveal.setAttribute('aria-keyshortcuts', 'Space');
+  }
+  section.querySelectorAll<HTMLButtonElement>('.mobile-rate-btn, .oc-ratings .rate-btn').forEach((button, index) => {
+    const { label, rating } = FSRS_RATING_META[index];
+    button.dataset.ratingLabel = label;
+    button.title = `${label} (${rating})`;
+    button.setAttribute('aria-keyshortcuts', String(rating));
+    button.setAttribute('aria-label', `${label} ${getIntervalLabel(item.intervalPreviews, rating)}`.trim());
+  });
 }
 
 function foldVietnameseSearch(input: string): string {
@@ -181,6 +203,10 @@ export function FlashcardsView({
   const linked = station(activeReviewItem?.card.sourceRef);
   const imageActive = mode === 'review' && isImage(activeReviewItem?.card.sourceRef);
   const mobileReview = !isDesktop && mode === 'review' && !!activeReviewItem && !linked && !isLoading;
+  const swipeSection = useRef<HTMLElement>(null);
+  useLayoutEffect(() => {
+    if (swipeSection.current && activeReviewItem) setReviewShortcuts(swipeSection.current, activeReviewItem);
+  }, [mobileReview, activeReviewItem, isRevealed]);
   useBackLayer(mobileReview, () => {
     if (!submittingRef.current) setMode('browse');
     return 'handled';
@@ -705,7 +731,12 @@ export function FlashcardsView({
   );
 
   return (
-    <div className={mobileReview ? 'flashcards-page mobile-review' : 'flashcards-page mx-auto flex w-full max-w-6xl flex-col gap-4 p-4 pb-24 md:p-6 md:pb-8'}>
+    <div className={mobileReview ? 'flashcards-page mobile-review' : 'flashcards-page mx-auto flex w-full max-w-6xl flex-col gap-4 p-4 pb-24 md:p-6 md:pb-8'}
+      onLoadCapture={imageActive && activeReviewItem ? event => {
+        // Phím của thẻ ảnh chỉ có hiệu lực sau khi tải xong từng mặt.
+        const review = event.target instanceof HTMLImageElement && event.target.closest<HTMLElement>('.oc-review');
+        if (review) setReviewShortcuts(review, activeReviewItem);
+      } : undefined}>
       {mobileReview && (
         <div className="review-exit">
           <button type="button" className="ghost-btn" disabled={isSubmittingReview} onClick={() => setMode('browse')}>
@@ -1016,6 +1047,7 @@ export function FlashcardsView({
                 role="group"
                 aria-label={isRevealed ? 'Đã hiện đáp án. Chọn mức độ nhớ' : 'Thẻ ôn tập. Nhấn Enter hoặc Space để lật thẻ'}
                 aria-keyshortcuts="Enter Space"
+                title="Lật thẻ (Enter hoặc Space)"
                 tabIndex={0}
                 onClick={() => {
                   if (!isSubmittingReview) setIsRevealed((prev) => !prev);
@@ -1146,6 +1178,8 @@ export function FlashcardsView({
                 <button
                   type="button"
                   data-testid="flashcard-reveal-btn"
+                  title="Hiện đáp án (Space)"
+                  aria-keyshortcuts="Space"
                   onClick={(event) => {
                     focusRatings.current = document.activeElement === event.currentTarget;
                     setIsRevealed(true);
@@ -1153,7 +1187,7 @@ export function FlashcardsView({
                   className="primary-btn min-h-12 w-full justify-center"
                 >
                   <span>Hiện đáp án</span>
-                  <kbd className="touch-hide-hint">Space</kbd>
+                  <kbd className="touch-hide-hint" aria-hidden="true">Space</kbd>
                 </button>
               ) : (
                 <div ref={attachRatings} tabIndex={-1} className="fsrs-row" role="group" aria-label="Chấm mức độ nhớ FSRS-5">
@@ -1171,10 +1205,11 @@ export function FlashcardsView({
                           void handleSubmitReview(activeReviewItem.card.id, item.rating)
                         }
                         aria-keyshortcuts={String(item.rating)}
+                        title={`${item.label} (${item.rating})`}
                         className="rate-btn min-h-12 disabled:opacity-50"
                       >
                         <span className="inline-flex items-center gap-1.5">
-                          <span className="keycap touch-hide-hint">{item.rating}</span>
+                          <span className="keycap touch-hide-hint" aria-hidden="true">{item.rating}</span>
                           <span>{item.label}</span>
                         </span>
                         <span
@@ -1190,7 +1225,7 @@ export function FlashcardsView({
               )}
             </section>
           ) : (
-            <section aria-label="Ôn thẻ FSRS-5">
+            <section ref={swipeSection} aria-label="Ôn thẻ FSRS-5">
               <SwipeableClozeStack
                 items={dueQueue}
                 manageCard={manageCard}

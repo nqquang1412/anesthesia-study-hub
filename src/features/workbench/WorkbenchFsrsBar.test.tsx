@@ -81,6 +81,18 @@ describe('WorkbenchFsrsBar (RM-04 · 02-A)', () => {
   const status = () => container.querySelector('[role="status"]') as HTMLElement;
   const buttons = () => Array.from(container.querySelectorAll('button.rate-btn')) as HTMLButtonElement[];
 
+  it('chỉ gợi ý 1–4 khi có lượt ôn cho phép chỉnh mức nhớ', () => {
+    render(makeSrs());
+    buttons().forEach((button, index) => {
+      const key = String(index + 1);
+      expect(button.getAttribute('aria-keyshortcuts')).toBe(key);
+      expect(button.title).toContain(`(${key})`);
+      expect(button.querySelector('.fsrs-key-prefix')?.textContent).toBe(key + ' · ');
+    });
+    render(makeSrs({ lastLogId: null }));
+    expect(container.querySelector('.fsrs-key-prefix, [aria-keyshortcuts]')).toBeNull();
+  });
+
   it('announces the persisted auto rating with exact interval and stored due date', () => {
     render(makeSrs());
     expect(status().textContent).toBe(
