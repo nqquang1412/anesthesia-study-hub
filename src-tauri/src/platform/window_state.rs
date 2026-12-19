@@ -239,8 +239,11 @@ pub(crate) fn show(window: WebviewWindow, root: PathBuf, desired: (f64, f64)) ->
             eprintln!("Không thể đặt khung cửa sổ: {error}");
         }
     })?;
-    if state.is_some_and(|s| s.maximized) {
-        window.maximize()?;
+    // Lỗi phóng to không được làm cửa sổ (đang ẩn) ẩn vĩnh viễn: luôn show().
+    if state.is_some_and(|s| s.maximized)
+        && let Err(error) = window.maximize()
+    {
+        eprintln!("Không thể phóng to cửa sổ: {error}");
     }
     window.show()?;
     if let Err(error) = listen(&window, root) {
