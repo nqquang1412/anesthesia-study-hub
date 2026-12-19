@@ -854,6 +854,7 @@ describe('PdfReaderPane', () => {
     await act(async () => {
       pinBtn.click();
     });
+    expect(container!.querySelector('.pdf-scrubber-bar')).not.toBeNull(); // Desktop
 
     const roseBtn = container!.querySelector('button[data-hl-color="rose"]') as HTMLButtonElement;
     const noteArea = container!.querySelector('textarea[aria-label="Ghi chú lề"]') as HTMLTextAreaElement;
@@ -1085,8 +1086,10 @@ describe('PdfReaderPane', () => {
 
   it('supports_android_touch_selectionchange_capture_and_rejects_cross_page_ranges', async () => {
     await act(async () => {
-      root!.render(<PdfReaderPane book={TEST_BOOK} jumpToPage={0} />);
+      root!.render(<PdfReaderPane book={TEST_BOOK} jumpToPage={0} immersiveTouch hudVisible />);
     });
+    const scrubber = () => container!.querySelector('.pdf-scrubber-bar');
+    expect(scrubber()).not.toBeNull();
 
     const page0 = container!.querySelector('[data-page-canvas="0"]') as HTMLElement;
     const page1 = container!.querySelector('[data-page-canvas="1"]') as HTMLElement;
@@ -1152,6 +1155,7 @@ describe('PdfReaderPane', () => {
     expect(touchBtn.textContent).toContain('Tạo highlight');
     expect(touchBtn.className).toContain('min-h-12');
     expect(container!.querySelector('div[role="dialog"]')).toBeNull();
+    expect(scrubber()).toBeNull();
 
     // PointerDown captures selection before WebView collapses it, then click opens draft modal
     let pointerEvt!: Event;
@@ -1171,6 +1175,23 @@ describe('PdfReaderPane', () => {
     expect(dialog?.textContent).toContain('Đánh dấu đoạn trích (trang 1)');
     expect(dialog?.textContent).toContain('Trang1');
     expect(container!.querySelector('[data-testid="touch-highlight-btn-0"]')).toBeNull();
+    expect(scrubber()).toBeNull();
+    const cancel = [...dialog!.querySelectorAll<HTMLButtonElement>('.annotation-footer button')]
+      .find(button => button.textContent === 'Hủy')!;
+    await act(async () => cancel.click());
+    expect(container!.querySelector('.pdf-annotation')).toBeNull();
+    expect(scrubber()?.querySelector<HTMLInputElement>('[data-testid="pdf-page-scrubber"]')?.value).toBe('1');
+  });
+
+  it.each([
+    ['search', 'Đóng thanh tìm kiếm'],
+    ['bookmark', 'Đóng khung dấu trang'],
+  ])('ẩn thanh tua khi mở biểu mẫu %s trên Reader cảm ứng', async (form, closeLabel) => {
+    await act(async () => root!.render(<PdfReaderPane book={TEST_BOOK} immersiveTouch />));
+    await act(async () => container!.querySelector<HTMLButtonElement>(`[data-testid="pdf-${form}-toggle"]`)!.click());
+    expect(container!.querySelector('.pdf-scrubber-bar')).toBeNull();
+    await act(async () => container!.querySelector<HTMLButtonElement>(`[aria-label="${closeLabel}"]`)!.click());
+    expect(container!.querySelector('.pdf-scrubber-bar')).not.toBeNull();
   });
 
   it('retriggers_search_on_ime_compositionend_and_clears_hits_on_toggle_and_escape', async () => {

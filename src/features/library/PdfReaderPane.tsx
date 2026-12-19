@@ -408,6 +408,11 @@ export function PdfReaderPane({
   const dismissHighlight = useRef<() => void>(null);
   const draftOpenRef = useRef<boolean>(false);
   const searchOpen = search.searchOpen;
+  // HUD dưới nằm đè lên nội dung ở chế độ cảm ứng. Chỉ trả lại khi đóng
+  // biểu mẫu, kể cả khi Back đã đóng IME trước đó.
+  const hideBottomHud = effectiveImmersive && Boolean(
+    annotations.highlightDraft || annotations.pendingTouchSelection || annotations.bookmarkPopoverOpen || searchOpen,
+  );
   useBackLayer(searchOpen, () => {
     search.closeSearchBar();
     return 'handled';
@@ -758,7 +763,7 @@ export function PdfReaderPane({
         </div>
       </div>
 
-      {standalone && (
+      {standalone && !hideBottomHud && (
         <>
           {viewport.isPortraitTouch && viewport.navBackStack.length > 0 && (
             <button

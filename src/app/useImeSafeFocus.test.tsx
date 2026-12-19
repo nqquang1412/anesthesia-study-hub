@@ -1,4 +1,4 @@
-import { act } from 'react';
+import { act, type ReactNode } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { PdfAnnotationSidebar } from '../features/library/PdfAnnotationSidebar';
@@ -189,31 +189,50 @@ it('lấy giao cả hai khung cuộn khi khung ngoài che mép trên hoặc dư�
   expect(scroll).toHaveBeenCalledTimes(2);
 });
 
-it('chỉ ghim cả hàng thao tác highlight ngoài vùng cuộn khi mở IME', async () => {
+async function mountTouchReader(children: ReactNode) {
   const fs = await import(/* @vite-ignore */ 'node:' + 'fs');
   const tokens: string = fs.readFileSync('src/styles/tokens.css', 'utf8');
   vi.spyOn(navigator, 'userAgent', 'get').mockReturnValue('Android');
-  act(() => root.render(
-    <div className="pdf-reader" data-immersive="true">
-      <style>{tokens.slice(tokens.indexOf(':root[data-ime-open]'))}</style>
-      <Form />
-      <div className="pdf-scrubber-bar" />
-      <PdfAnnotationSidebar
-        highlightDraft={{
-          mode: 'create', pageIndex: 0, rects: [], quotedText: 'QA', colorKey: 'amber',
-          noteText: '', termTags: [], suggestedTags: [],
-        }}
-        customTagInput="" isSavingHighlight={false} canCreateCloze
-        composingRef={{ current: false }} isComposing={false} onSetComposingState={vi.fn()}
-        onCloseDraft={vi.fn()} onSelectColor={vi.fn()} onNoteChange={vi.fn()}
-        onToggleTag={vi.fn()} onCustomTagInputChange={vi.fn()} onAddCustomTag={vi.fn()}
-        onDeleteHighlight={vi.fn()} onCreateClozeFromDraft={vi.fn()} onSaveHighlight={vi.fn()}
-      />
-    </div>,
-  ));
+  function Reader() {
+    useImeSafeFocus();
+    return (
+      <div className="pdf-reader" data-immersive="true">
+        <style>{tokens.slice(tokens.indexOf(':root[data-ime-open]'))}</style>
+        {children}
+      </div>
+    );
+  }
+  act(() => root.render(<Reader />));
+}
+
+it('giữ ô nhảy trang khi chính ô này mở IME trong Reader cảm ứng', async () => {
+  await mountTouchReader(
+    <div className="pdf-scrubber-bar"><form className="pdf-scrubber-jump"><input /></form></div>,
+  );
+  const jump = host.querySelector('input')!;
+  jump.focus();
+  native(true, 550);
+  expect(html.hasAttribute('data-ime-open')).toBe(true);
+  expect(getComputedStyle(host.querySelector('.pdf-scrubber-bar')!).display).not.toBe('none');
+  expect(document.activeElement).toBe(jump);
+});
+
+it('chỉ ghim cả hàng thao tác highlight ngoài vùng cuộn khi mở IME', async () => {
+  await mountTouchReader(
+    <PdfAnnotationSidebar
+      highlightDraft={{
+        mode: 'create', pageIndex: 0, rects: [], quotedText: 'QA', colorKey: 'amber',
+        noteText: '', termTags: [], suggestedTags: [],
+      }}
+      customTagInput="" isSavingHighlight={false} canCreateCloze
+      composingRef={{ current: false }} isComposing={false} onSetComposingState={vi.fn()}
+      onCloseDraft={vi.fn()} onSelectColor={vi.fn()} onNoteChange={vi.fn()}
+      onToggleTag={vi.fn()} onCustomTagInputChange={vi.fn()} onAddCustomTag={vi.fn()}
+      onDeleteHighlight={vi.fn()} onCreateClozeFromDraft={vi.fn()} onSaveHighlight={vi.fn()}
+    />,
+  );
   const actions = host.querySelector('.pdf-annotation > .ime-actions')!;
   const fields = host.querySelector('.pdf-annotation > .annotation-fields')!;
-  const scrubber = host.querySelector('.pdf-scrubber-bar')!;
   expect([...actions.querySelectorAll('button')].map(button => button.textContent))
     .toEqual(['Lưu & Tạo Cloze', 'Hủy', 'Lưu highlight']);
   expect(fields.querySelectorAll('textarea, input')).toHaveLength(2);
@@ -224,11 +243,9 @@ it('chỉ ghim cả hàng thao tác highlight ngoài vùng cuộn khi mở IME',
   expect(getComputedStyle(actions).position).toBe('sticky');
   expect(getComputedStyle(actions).bottom).toBe('0px');
   expect(getComputedStyle(actions).flexShrink).toBe('0');
-  expect(getComputedStyle(scrubber).display).toBe('none');
   native(false, 0);
   expect(getComputedStyle(actions).position).not.toBe('sticky');
   expect(getComputedStyle(fields).overflowY).not.toBe('auto');
-  expect(getComputedStyle(scrubber).display).not.toBe('none');
 });
 
 it('tính cả nút ghim trong form khi mép IME còn xa', () => {

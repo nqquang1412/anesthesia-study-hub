@@ -4057,10 +4057,6 @@ dialog.toc-sheet::backdrop, dialog.insight-sheet::backdrop { background: var(--s
 :root[data-ime-open] .rs-root .ime-form :is(.rs-notice, [role="alert"]) {
   position: static;
 }
-/* Thanh tua nằm sau sheet, không để TalkBack chọn nhầm khi đang nhập. */
-:root[data-ime-open] .pdf-reader[data-immersive="true"]:has(> .pdf-annotation) > .pdf-scrubber-bar {
-  display: none;
-}
 :root[data-ime-open] .pdf-annotation {
   z-index: 27;
   min-height: 0;
