@@ -12,13 +12,17 @@ const indicators = {
   locked: { label: 'Đã khóa', Icon: Lock },
 };
 
+export function submittedStatus(item: StudySessionItemNavDto) {
+  // Câu bỏ trống cũng có thể mang isCorrect = false.
+  if (item.isUnanswered || (item.isUnanswered === null && item.isCorrect === null)) return 'unanswered';
+  if (item.isCorrect !== null) return item.isCorrect ? 'correct' : 'wrong';
+  return null;
+}
+
 function questionStatus(item: StudySessionItemNavDto, showResult: boolean, hasSelection: boolean) {
   if (item.isLocked) return 'locked';
-  if (showResult) {
-    // Câu bỏ trống cũng có thể mang isCorrect = false.
-    if (item.isUnanswered || (item.isUnanswered === null && item.isCorrect === null)) return 'unanswered';
-    if (item.isCorrect !== null) return item.isCorrect ? 'correct' : 'wrong';
-  }
+  const result = showResult && submittedStatus(item);
+  if (result) return result;
   if (item.isSubmitted) return 'answered';
   if (hasSelection || item.hasDraft || item.draftOptionOrdinal !== null) return 'draft';
   return 'pending';
@@ -31,6 +35,8 @@ function revealCurrent(button: HTMLButtonElement | null) {
 
 interface QuestionNavProps {
   state: StudySessionStateDto;
+  items?: readonly StudySessionItemNavDto[];
+  overview?: boolean;
   isStrictExam: boolean;
   selectedOptionOrdinal: number | null;
   disabled: boolean;
@@ -39,11 +45,12 @@ interface QuestionNavProps {
 
 export function QuestionNav({
   state: { session, navItems, activeItem }, isStrictExam, selectedOptionOrdinal, disabled, onJump,
+  items = navItems, overview = false,
 }: QuestionNavProps) {
   return (
     <nav className="q-nav-rail" aria-label="Danh sách câu hỏi">
-      {navItems.map(item => {
-        const current = item.itemOrdinal === activeItem.itemOrdinal;
+      {items.map(item => {
+        const current = !overview && item.itemOrdinal === activeItem.itemOrdinal;
         const showResult = !isStrictExam && (session.status === 'submitted' ||
           (session.mode === 'tutor' && item.isSubmitted));
         const status = questionStatus(item, showResult, current && selectedOptionOrdinal !== null);

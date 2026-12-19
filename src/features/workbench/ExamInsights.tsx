@@ -1,0 +1,142 @@
+import { invoke } from '@tauri-apps/api/core';
+import { useEffect, useState } from 'react';
+import { useModal } from '../../app/useModal';
+import type { StudySessionStateDto } from '../../lib/tauriApi';
+import { seconds } from './examStatistics';
+
+const labels: Record<string, string> = {
+  knowledge: 'Hổng kiến thức',
+  reading: 'Đọc sót dữ kiện',
+  dose: 'Nhầm liều/phác đồ',
+  changed: 'Đổi đúng thành sai',
+  other: 'Khác',
+};
+
+interface Report {
+  tracked: number;
+  changed: number;
+  blank: number;
+  untagged: number;
+  tags: Record<string, number>;
+  transitions: number[];
+  times: Record<string, [number, number]>;
+  items: Record<number, {
+    wrong: boolean;
+    first: number | null;
+    changes: number | null;
+    tag: string | null;
+  }>;
+}
+
+interface InsightsProps {
+  state: StudySessionStateDto;
+  overview?: boolean;
+}
+
+export function ExamInsights({ state, overview }: InsightsProps) {
+  const [open, setOpen] = useState(false);
+  const ref = useModal(open);
+  const { session, activeItem } = state;
+  if (session.mode !== 'exam' || session.status !== 'submitted' ||
+      session.id.startsWith('practice:') || (!overview && activeItem.isLocked)) return null;
+  return (
+    <>
+      <button type="button" aria-haspopup="dialog" className="ghost-btn min-h-12"
+        onClick={() => setOpen(true)}>Phân tích bài thi</button>
+      <dialog ref={ref} className="exam-insights insight-sheet exam-report" aria-label="Phân tích bài thi"
+        onCancel={event => { event.preventDefault(); setOpen(false); }}>
+        <header className="flex items-center justify-between gap-2">
+          <h2>Phân tích bài thi</h2>
+          <button type="button" className="ghost-btn min-h-12" data-initial-focus
+            onClick={() => setOpen(false)}>Đóng</button>
+        </header>
+        {open && <ReportBody key={session.id} state={state} overview={overview} />}
+      </dialog>
+    </>
+  );
+}
+
+function ReportBody({ state: { session, activeItem }, overview }: InsightsProps) {
+  const [report, setReport] = useState<Report>();
+  const [pending, setPending] = useState(false);
+  const [error, setError] = useState('');
+  useEffect(() => {
+    let live = true;
+    void invoke<Report>('studio_exam', { session: session.id })
+      .then(data => { if (live) setReport(data); })
+      .catch(reason => { if (live) setError(String(reason)); });
+    return () => { live = false; };
+  }, [session.id]);
+
+  async function save(tag: string) {
+    setPending(true);
+    setError('');
+    try {
+      setReport(await invoke<Report>('studio_exam', {
+        session: session.id, item: activeItem.sessionItemId, tag: tag || null,
+      }));
+    } catch (reason) {
+      setError(String(reason));
+    } finally {
+      setPending(false);
+    }
+  }
+
+  if (!report) return error ? <p role="alert">{error}</p> : <p role="status">Đang tải phân tích…</p>;
+  const { items, tracked, changed, times } = report;
+  const current = items[activeItem.sessionItemId];
+  const timed = Object.entries(times).filter(([, [ms, n]]) => ms > 0 && n > 0);
+  return (
+    <>
+      <p>Chỉ tính lượt thi này trên thiết bị này.</p>
+      {error && <p role="alert">{error}</p>}
+      {!overview && (
+        <section aria-label={`Câu ${activeItem.itemOrdinal}`}>
+          <h3>Câu {activeItem.itemOrdinal}</h3>
+          <p>{activeItem.isUnanswered ? 'Bỏ trống.' :
+            current?.first != null && current.changes != null
+              ? `Lựa chọn đầu tiên: ${String.fromCharCode(64 + current.first)} · Tổng số lần đổi đáp án: ${current.changes}.`
+              : 'Chưa ghi nhận lịch sử chọn đáp án của câu này.'}</p>
+          {activeItem.activeFocusMs != null && activeItem.activeFocusMs > 0 && (
+            <p>Tổng thời gian tập trung: {seconds(activeItem.activeFocusMs)}.</p>
+          )}
+          {current?.wrong && (
+            <label>Nguyên nhân sai{' '}
+              <select disabled={pending} value={current.tag ?? ''} onChange={e => void save(e.target.value)}>
+                <option value="">Chưa phân loại</option>
+                {Object.entries(labels).map(([key, label]) => <option key={key} value={key}>{label}</option>)}
+              </select>
+            </label>
+          )}
+        </section>
+      )}
+      <section aria-label="Cả bài">
+        <h3>Cả bài · {session.totalItems} câu</h3>
+        {Object.keys(items).length === 0 ? <p>Chưa có dữ liệu phân tích cho lượt thi này.</p> : (
+          <>
+            {tracked > 0 ? (
+              <>
+                <p>Đã đổi đáp án ở {changed}/{tracked} câu có lịch sử lựa chọn ({Math.round(100 * changed / tracked)}%).</p>
+                <div className="exam-scale" aria-hidden="true">
+                  <span>0%</span><meter min={0} max={tracked} value={changed} /><span>100%</span>
+                </div>
+              </>
+            ) : <p>Chưa ghi nhận lịch sử lựa chọn để tính tỷ lệ đổi đáp án.</p>}
+            {changed > 0 && (
+              <p>Từ lựa chọn đầu đến cuối: {['Đúng → sai', 'Sai → đúng', 'Sai → sai', 'Đúng → đúng']
+                .map((label, i) => `${label} ${report.transitions[i]} câu`).join(' · ')}</p>
+            )}
+            <p>Bỏ trống {report.blank} câu · Chưa phân loại {report.untagged} câu sai.</p>
+            {Object.entries(report.tags).map(([key, n]) => <p key={key}>{labels[key]}: {n} câu sai</p>)}
+            <h4>Thời gian tập trung theo chuyên đề</h4>
+            {timed.length === 0 && <p>Chưa ghi nhận thời gian từng câu.</p>}
+            {timed.map(([name, [ms, n]]) => (
+              <p key={name}><strong>{name}</strong> · Tổng {seconds(ms)} · Trung bình {seconds(ms / n)}/câu
+                {' '}({n} câu có ghi nhận thời gian)</p>
+            ))}
+          </>
+        )}
+      </section>
+    </>
+  );
+}

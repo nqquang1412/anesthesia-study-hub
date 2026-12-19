@@ -337,6 +337,15 @@ fn default_previews_exact() -> bool {
     true
 }
 
+/// Chỉ có sau khi nộp Thi thử, theo bản câu hỏi được ghim trong phiên.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ExamTopic {
+    pub module_external_id: String,
+    pub module_name: String,
+    pub active_focus_ms: Option<i64>,
+}
+
 /// Lightweight item entry for the session navigator strip.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -352,6 +361,8 @@ pub struct StudySessionItemNavDto {
     pub draft_option_ordinal: Option<i32>,
     pub is_correct: Option<bool>,
     pub is_unanswered: Option<bool>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub exam_topic: Option<ExamTopic>,
     pub case_step_ordinal: Option<i32>,
     pub case_total_steps: Option<i32>,
 }
@@ -2406,6 +2417,31 @@ fn load_session_state_in_tx(
     )
 }
 
+// Đọc theo lô cả với phiên nháp trong bộ nhớ. Không mở lần lượt từng câu
+// và không dùng bản QBank hiện hành thay cho bản đã thi.
+fn exam_modules(
+    conn: &Connection,
+    items: &[SessionItemRow],
+) -> rusqlite::Result<HashMap<i64, (String, String)>> {
+    let mut modules = HashMap::new();
+    for batch in items.chunks(500) {
+        let ids: Vec<_> = batch.iter().map(|item| item.question_revision_id).collect();
+        let mut sql = String::from(
+            "SELECT r.id, r.module_external_id, m.name FROM question_revisions r
+             JOIN qbank_modules m ON m.release_id = r.origin_release_id
+               AND m.external_id = r.module_external_id WHERE 1",
+        );
+        let mut args = Vec::new();
+        append_i64_in_clause(&mut sql, "r.id", &ids, &mut args);
+        let mut stmt = conn.prepare_cached(&sql)?;
+        let mut rows = stmt.query(params_from_iter(args))?;
+        while let Some(row) = rows.next()? {
+            modules.insert(row.get(0)?, (row.get(1)?, row.get(2)?));
+        }
+    }
+    Ok(modules)
+}
+
 fn render_state(
     conn: &Connection,
     session: &SessionRow,
@@ -2423,6 +2459,11 @@ fn render_state(
         .find(|it| it.item_ordinal == active_ordinal)
         .ok_or(StudySessionError::ItemNotFound(active_ordinal))?;
 
+    let modules = if session.mode == StudyMode::Exam && session.status == StudySessionStatus::Submitted {
+        exam_modules(conn, items)?
+    } else {
+        HashMap::new()
+    };
     let nav_items: Vec<StudySessionItemNavDto> = items
         .iter()
         .map(|it| {
@@ -2453,6 +2494,11 @@ fn render_state(
                 } else {
                     None
                 },
+                exam_topic: modules.get(&it.question_revision_id).map(|(id, name)| ExamTopic {
+                    module_external_id: id.clone(),
+                    module_name: name.clone(),
+                    active_focus_ms: attempt.map(|a| a.active_focus_ms).filter(|&ms| ms > 0),
+                }),
                 case_step_ordinal: it.clinical_case_member_ordinal,
                 case_total_steps: it.case_total_steps,
             }

@@ -94,6 +94,7 @@ export interface WorkbenchQuestionPaneProps {
   currentSession: StudySessionStateDto['session'] | null;
   activeItem: StudySessionStateDto['activeItem'] | null;
   navRailOpen: boolean;
+  reviewItems?: readonly StudySessionItemNavDto[];
   isSessionBusy: boolean;
   isStrictExam: boolean;
   isDesktop: boolean;
@@ -151,6 +152,7 @@ export function WorkbenchQuestionPane({
   currentSession,
   activeItem,
   navRailOpen,
+  reviewItems,
   isSessionBusy,
   isStrictExam,
   isDesktop,
@@ -216,6 +218,7 @@ export function WorkbenchQuestionPane({
       {viewMode === 'session' && sessionState && navRailOpen && (
         <QuestionNav
           state={sessionState}
+          items={reviewItems}
           isStrictExam={isStrictExam}
           selectedOptionOrdinal={selectedOptionOrdinal}
           disabled={isSessionBusy}
@@ -249,6 +252,7 @@ export function WorkbenchQuestionPane({
 
             {viewMode === 'session' &&
               currentSession?.status === 'submitted' &&
+              currentSession.mode === 'tutor' &&
               sessionState &&
               !isStrictExam &&
               onCreateClozeForSubmittedItem &&

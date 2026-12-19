@@ -1,4 +1,5 @@
 import { StrictMode, act } from 'react';
+import { invoke } from '@tauri-apps/api/core';
 import { App } from '../../App';
 import { makeAppSmokeSnapshot } from '../../app/appSmokeFixture';
 import { BedsideVitalsBar } from './BedsideVitalsBar';
@@ -6,6 +7,11 @@ import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+
+vi.mock('@tauri-apps/api/core', async original => ({
+  ...await original<typeof import('@tauri-apps/api/core')>(),
+  invoke: vi.fn(),
+}));
 
 vi.mock('../../lib/tauriApi', () => ({
   ashApi: {
@@ -959,7 +965,12 @@ describe('Trạng thái điều hướng câu hỏi (RM-10)', () => {
     setViewportDesktop(desktop);
     mockedApi.studyGetSessionState.mockResolvedValue(state);
     await act(async () => root!.render(<WorkbenchView initialSessionId={state.session.id} />));
-    if (!desktop) {
+    if (state.session.mode === 'exam' && state.session.status === 'submitted') {
+      const current = container!.querySelector<HTMLButtonElement>(
+        `.exam-results .q-nav-item[aria-label^="Câu ${state.activeItem.itemOrdinal}:"]`,
+      )!;
+      await act(async () => current.click());
+    } else if (!desktop) {
       const toggle = container!.querySelector<HTMLButtonElement>('[title="Ẩn/hiện danh sách câu hỏi"]')!;
       await act(async () => toggle.click());
     }
@@ -1001,6 +1012,8 @@ describe('Trạng thái điều hướng câu hỏi (RM-10)', () => {
     ];
     const nav = await openNav(state, desktop);
     const [current, draft, answered, locked] = nav.querySelectorAll('button');
+    expect(container!.querySelector('.exam-results, .exam-filters, .exam-insights, .rate-btn, .explanation-box')).toBeNull();
+    expect(vi.mocked(invoke)).not.toHaveBeenCalledWith('studio_exam', expect.anything());
     expectStatus(current, 'Câu 1: Chưa trả lời', 'minus');
     expect(current.getAttribute('aria-current')).toBe('step');
     expectStatus(draft, 'Câu 2: Đã trả lời (nháp), Đã gắn cờ', 'pencil');
@@ -1035,6 +1048,196 @@ describe('Trạng thái điều hướng câu hỏi (RM-10)', () => {
     expect(buttons[9].getAttribute('aria-current')).toBe('step');
     expect(buttons[9].querySelector('.lucide-flag')).not.toBeNull();
     expect(buttons[9].querySelector('.lucide-x')).toBeNull();
+  });
+});
+
+describe('Kết quả Thi thử (RM-08)', () => {
+  const press = (text: string) => act(async () => {
+    const button = [...container!.querySelectorAll('button')].find(b => b.textContent?.trim() === text);
+    expect(button?.disabled).toBe(false);
+    button!.click();
+  });
+  const navLabels = () => [...container!.querySelectorAll('.q-nav-item')].map(b => b.getAttribute('aria-label'));
+  const open = async (perfect = false, noTopics = false) => {
+    const base = makeTutorState(true);
+    const navItems = [true, false, null, false, true].map((correct, i) => ({
+      ...base.navItems[0], sessionItemId: 101 + i, itemOrdinal: i + 1, questionId: 51 + i,
+      isCorrect: perfect || correct === true, isUnanswered: !perfect && correct === null,
+      isFlagged: !perfect && [0, 2, 3].includes(i),
+      examTopic: noTopics ? undefined : {
+        moduleExternalId: i < 3 ? 'A' : i === 3 ? 'B' : 'C',
+        moduleName: i < 3 ? 'Đường thở' : i === 3 ? 'Gây tê vùng' : 'Hồi sức',
+        activeFocusMs: [1200, 3000, null, 0, 9000][i],
+      },
+    }));
+    const session = {
+      ...base.session, id: 'exam-rm08', mode: 'exam' as const, status: 'submitted' as const,
+      totalItems: 5, correctCount: perfect ? 5 : 2, incorrectCount: perfect ? 0 : 2,
+      unansweredCount: perfect ? 0 : 1, answeredCount: perfect ? 5 : 4, scorePercent: perfect ? 100 : 40,
+    };
+    mockedApi.studyGetSessionState.mockImplementation(async (_id, ordinal) => {
+      const index = (ordinal ?? 1) - 1;
+      const item = navItems[index];
+      return { session, navItems, activeItem: {
+        ...makeTutorItem(true, index + 1), ...item, activeFocusMs: item.examTopic?.activeFocusMs ?? null,
+        stem: `Nội dung câu ${index + 1}`,
+      } };
+    });
+    await act(async () => root!.render(<WorkbenchView initialSessionId={session.id} />));
+  };
+
+  it('tính trên tất cả câu kể cả câu trống, chỉ lấy thời gian đã ghi và xếp tỷ lệ thấp lên đầu', async () => {
+    await open();
+    expect(document.activeElement?.textContent).toBe('Kết quả Thi thử');
+    expect(container!.querySelector('.exam-score')?.textContent).toContain('2/5 câu đúng 40%');
+    const rows = [...container!.querySelectorAll('tbody tr')].map(row => [...row.children].map(c => c.textContent));
+    expect(rows).toEqual([
+      ['Gây tê vùng', '0/1 câu', 'Chưa ghi nhận'],
+      ['Đường thở', '1/3 câu', '2,1 giây (2/3 câu)'],
+      ['Hồi sức', '1/1 câu', '9 giây (1/1 câu)'],
+    ]);
+    expect(container!.querySelector('aside')?.textContent).toContain('4,4 giây/câu (3/5 câu có ghi nhận)');
+    expect(container!.querySelectorAll('.exam-composition > span')).toHaveLength(3);
+    expect(container!.querySelectorAll('.exam-legend svg[aria-hidden="true"]')).toHaveLength(4);
+    expect(container!.querySelectorAll('.exam-results .primary-btn')).toHaveLength(1);
+    expect(mockedApi.studyGetSessionState).toHaveBeenCalledTimes(1);
+    await act(async () => {
+      window.dispatchEvent(new KeyboardEvent('keydown', { key: '1', bubbles: true }));
+    });
+    expect(mockedApi.srsOverrideReview).not.toHaveBeenCalled();
+    await press('Về Thiết lập');
+    expect(container!.querySelector('.exam-results')).toBeNull();
+    expect(container!.textContent).toContain('Duyệt nhanh QBank');
+  });
+
+  it.each([true, false])('lọc đúng tập, nhảy theo số câu gốc và đi tiếp trong bộ lọc (desktop=%s)', async desktop => {
+    setViewportDesktop(desktop);
+    await open();
+    const wrong = ['Câu 2: Sai', 'Câu 4: Sai, Đã gắn cờ'];
+    const blank = 'Câu 3: Bỏ trống, Đã gắn cờ';
+    const flagged = ['Câu 1: Đúng, Đã gắn cờ', blank, wrong[1]];
+    await press('Sai 2');
+    expect(navLabels()).toEqual(wrong);
+    await press('Bỏ trống 1');
+    expect(navLabels()).toEqual([blank]);
+    await press('Cờ 3');
+    expect(navLabels()).toEqual(flagged);
+    expect(container!.querySelector('[aria-label="Lọc câu xem lại"] [aria-pressed="true"]')?.textContent).toBe('Cờ 3');
+    await press('Xem lại câu sai & bỏ trống');
+    expect(navLabels()).toEqual([wrong[0], blank, wrong[1]]);
+    expect(container!.textContent).toContain('Nội dung câu 2');
+    await press('Sai 2');
+    await press('Câu tiếp theo');
+    expect(mockedApi.studyGetSessionState).toHaveBeenLastCalledWith('exam-rm08', 4);
+    expect(container!.textContent).toContain('Nội dung câu 4');
+    await press('Trước');
+    expect(container!.textContent).toContain('Nội dung câu 2');
+    await press('Bỏ trống 1');
+    expect(navLabels()).toEqual([blank]);
+    expect(container!.textContent).toContain('Nội dung câu 3');
+    await press('Cờ 3');
+    expect(navLabels()).toEqual(flagged);
+    await act(async () => container!.querySelector<HTMLButtonElement>('.q-nav-item')!.click());
+    expect(container!.textContent).toContain('Nội dung câu 1');
+    await press('Kết quả');
+    expect(container!.querySelector('.exam-results')).not.toBeNull();
+  });
+
+  it('không dựng điểm chuyên đề hoặc thời gian khi thiếu dữ liệu, vẫn xem được bài đạt 100%', async () => {
+    await open(true, true);
+    expect(container!.textContent).toContain('100%');
+    expect(container!.textContent).toContain('Chưa có đủ dữ liệu chuyên đề');
+    expect(container!.textContent).toContain('Không có câu sai hoặc bỏ trống');
+    expect(container!.querySelector('table, [data-testid="summary-tutor-missed-btn"]')).toBeNull();
+    expect(container!.textContent).not.toMatch(/NaN|0\/0|0 giây/);
+    await press('Cờ 0');
+    expect(container!.querySelector('[role="status"]')?.textContent).toBe('Không có câu nào khớp bộ lọc.');
+    expect(navLabels()).toEqual([]);
+    await press('Xem lại tất cả');
+    expect(navLabels()).toHaveLength(5);
+  });
+
+  it('giữ tổng kết và báo lỗi khi chưa tải được câu cần xem, cho phép thử lại', async () => {
+    await open();
+    mockedApi.studyGetSessionState.mockRejectedValueOnce(new Error('Không mở được câu 2.'));
+    await press('Xem lại câu sai & bỏ trống');
+    expect(container!.querySelector('.exam-results [role="alert"]')?.textContent).toBe('Không mở được câu 2.');
+    expect(container!.querySelector('.option-btn, .rate-btn')).toBeNull();
+    await press('Xem lại câu sai & bỏ trống');
+    expect(container!.textContent).toContain('Nội dung câu 2');
+    expect(container!.querySelector('.exam-review-bar [role="heading"]')).toBe(document.activeElement);
+  });
+
+  it('không suy ra số cờ, câu sai hoặc tỷ lệ đổi đáp án khi thiếu danh sách và báo cáo', async () => {
+    const state = makeTutorState(true);
+    Object.assign(state.session, {
+      mode: 'exam', status: 'submitted', totalItems: 2, correctCount: 1,
+      incorrectCount: 1, unansweredCount: 0, scorePercent: 50,
+    });
+    state.navItems = [];
+    mockedApi.studyGetSessionState.mockResolvedValue(state);
+    await act(async () => root!.render(<WorkbenchView initialSessionId={state.session.id} />));
+    expect(container!.textContent).toContain('Chưa có đủ danh sách câu để xem lại.');
+    expect(container!.textContent).not.toMatch(/Cờ: 0|Không có câu sai|Tạo phiên Gia sư từ câu sai/);
+    vi.mocked(invoke).mockResolvedValue({ items: {}, times: {}, tracked: 0, changed: 0 });
+    await press('Phân tích bài thi');
+    const dialog = container!.querySelector('dialog.exam-report[open]')!;
+    expect(dialog.textContent).toContain('Chưa có dữ liệu phân tích cho lượt thi này.');
+    expect(dialog.textContent).not.toMatch(/0\/0|NaN|0%/);
+    expect(dialog.querySelector('meter')).toBeNull();
+  });
+
+  it('Thi thử nháp chỉ báo điểm, không gọi phân tích lịch sử trên thiết bị', async () => {
+    const state = makeTutorState(true);
+    Object.assign(state.session, {
+      id: 'practice:rm08', mode: 'exam', status: 'submitted', totalItems: 1, unansweredCount: 0,
+    });
+    state.navItems = [state.navItems[0]];
+    mockedApi.practiceApply.mockResolvedValue({ kind: 'practice', state });
+    await act(async () => root!.render(<WorkbenchView initialSessionId={state.session.id} />));
+    expect(container!.querySelector('.exam-score')?.textContent).toContain('100%');
+    expect(container!.querySelector('.exam-insights')).toBeNull();
+    await press('Xem lại tất cả');
+    expect(container!.textContent).not.toContain('Phân tích bài thi');
+    expect(invoke).not.toHaveBeenCalledWith('studio_exam', expect.anything());
+  });
+
+  it('tách phạm vi câu và cả lượt, phân biệt 0 lần đổi với thiếu lịch sử, giữ thao tác phân loại sai', async () => {
+    await open();
+    const report = {
+      tracked: 2, changed: 0, blank: 1, untagged: 2, tags: {}, transitions: [0, 0, 0, 0],
+      items: {
+        101: { first: 1, changes: 0, wrong: false, tag: null },
+        102: { first: null, changes: null, wrong: true, tag: null },
+        103: { first: null, changes: null, wrong: false, tag: null },
+        104: { first: 2, changes: 0, wrong: true, tag: null },
+        105: { first: null, changes: null, wrong: false, tag: null },
+      },
+      times: { 'Đường thở': [4200, 2] },
+    };
+    const ipc = vi.mocked(invoke).mockResolvedValue(report);
+    await press('Phân tích bài thi');
+    const dialog = () => container!.querySelector<HTMLDialogElement>('dialog.exam-report[open]')!;
+    expect(dialog().querySelector('section[aria-label^="Câu "]')).toBeNull();
+    expect(dialog().querySelector('[aria-label="Cả bài"]')?.textContent).toContain('0/2 câu có lịch sử lựa chọn (0%)');
+    expect(dialog().textContent).toContain('Tổng 4,2 giây · Trung bình 2,1 giây/câu');
+    expect(dialog().querySelector('meter')?.max).toBe(2);
+    await press('Đóng');
+    await press('Xem lại câu sai & bỏ trống');
+    await press('Phân tích bài thi');
+    expect(dialog().querySelector('[aria-label="Câu 2"]')?.textContent).toContain('Chưa ghi nhận lịch sử');
+    expect(dialog().textContent).not.toContain('Không có dữ liệu đổi đáp án');
+    const select = dialog().querySelector('select')!;
+    await act(async () => {
+      select.value = 'reading';
+      select.dispatchEvent(new Event('change', { bubbles: true }));
+    });
+    expect(ipc).toHaveBeenLastCalledWith('studio_exam', { session: 'exam-rm08', item: 102, tag: 'reading' });
+    await press('Đóng');
+    await press('Câu tiếp theo');
+    await press('Phân tích bài thi');
+    expect(dialog().querySelector('[aria-label="Câu 3"]')?.textContent).toContain('Bỏ trống.');
+    expect(dialog().querySelector('select')).toBeNull();
   });
 });
 
@@ -1165,7 +1368,7 @@ describe('Kiểm tra trước khi nộp', () => {
     expect(document.querySelector('.ash-confirm')).toBeNull();
     expect(mockedApi.studyObserveClock).toHaveBeenCalledTimes(1);
     expect(mockedApi.studyFinishOrAbandonSession).not.toHaveBeenCalled();
-    expect(document.activeElement?.textContent).toContain('Xem lại');
+    expect(document.activeElement?.textContent).toBe('Kết quả Thi thử');
   });
 
   it('đọc lại trước khi nộp, hủy khi đáp án đổi nhưng tổng số không đổi', async () => {
@@ -1194,7 +1397,7 @@ describe('Kiểm tra trước khi nộp', () => {
     await act(async () => done());
     expect(document.querySelector('.ash-confirm')).toBeNull();
     expect(mockedApi.studyFinishOrAbandonSession).not.toHaveBeenCalled();
-    expect(document.activeElement?.textContent).toContain('Xem lại');
+    expect(document.activeElement?.textContent).toBe('Kết quả Thi thử');
   });
 
   it('đổi phiên khi đang xác nhận không được nộp phiên cũ', async () => {
@@ -2586,7 +2789,10 @@ describe('WorkbenchView', () => {
     expect(mockedApi.studyObserveClock).toHaveBeenCalledWith('sess-exam-1');
     expect(onFocusedModeChange).toHaveBeenLastCalledWith(false);
 
-    // Exam Review unlocks explanations, FSRS-5 buttons, H clues, and Split PDF!
+    expect(container!.querySelector('.exam-results h2')?.textContent).toBe('Kết quả Thi thử');
+    expect(container!.querySelector('.rate-btn, .option-btn')).toBeNull();
+    await act(async () => container!.querySelector<HTMLButtonElement>('.exam-results .q-nav-item')!.click());
+    // Chỉ khi mở câu đã nộp mới có lời giải, FSRS và PDF.
     expect(container!.textContent).toContain('Hóa giải tức thì liều giải cứu.');
     expect(container!.querySelectorAll('button.rate-btn')).toHaveLength(4);
     expect(
@@ -3357,13 +3563,9 @@ describe('WorkbenchView', () => {
     expect(mockedApi.studyFinishOrAbandonSession).not.toHaveBeenCalled();
     await act(async () => document.querySelector<HTMLButtonElement>('.ash-confirm .primary-btn')!.click());
 
-    expect(
-      Array.from(container!.querySelectorAll('.workbench-subbar button')).find((b) =>
-        b.textContent?.includes('Thiết lập'),
-      ),
-    ).toBeDefined();
-    expect(container!.textContent).toContain('Thi thử · Xem lại');
-    expect(container!.querySelector('.workbench-action-bar')?.textContent).not.toContain('Nộp đáp án');
+    expect(container!.querySelector('.exam-results header button')?.textContent).toContain('Về Thiết lập');
+    expect(container!.textContent).toContain('Kết quả Thi thử');
+    expect(container!.querySelector('.workbench-action-bar')).toBeNull();
   });
 
   it('auto_opens_option_a_explanation_pane_splits_lech_nguon_supports_strikeout_and_keeps_setup_checklist', async () => {
@@ -4537,9 +4739,13 @@ describe('WorkbenchView', () => {
     expect(summary.querySelector('[data-testid="summary-correct-count"]')?.textContent).toContain('Đúng: 1');
     expect(summary.querySelector('[data-testid="summary-wrong-count"]')?.textContent).toContain('Sai: 1');
     expect(summary.querySelector('[data-testid="summary-unanswered-count"]')?.textContent).toContain('Bỏ trống: 1');
+    expect(summary.textContent).not.toMatch(/streak|XP|huy hiệu/i);
+    await act(async () => {
+      summary.querySelector('summary')!.click();
+      await new Promise(resolve => setTimeout(resolve, 0));
+    });
     expect(summary.querySelector('[data-testid="missed-item-2"]')?.textContent).toContain('Sai');
     expect(summary.querySelector('[data-testid="missed-item-3"]')?.textContent).toContain('Bỏ trống');
-    expect(summary.textContent).not.toMatch(/streak|XP|huy hiệu/i);
 
     // Tạo Cloze cho item 2 (không active) phải gọi studyGetSessionState để giữ pinned questionRevisionId
     const item2ClozeBtn = [...summary.querySelectorAll('[data-testid="missed-item-2"] button')].find(
@@ -4566,6 +4772,8 @@ describe('WorkbenchView', () => {
     });
     expect(mockedApi.studyGetSessionState).toHaveBeenLastCalledWith('sess-submitted-3', 3);
     expect(container!.textContent).toContain('Điểm nhớ câu 3 (rev 3003).');
+    await act(async () => container!.querySelector<HTMLButtonElement>('.exam-review-bar button')!.click());
+    await act(async () => container!.querySelector<HTMLElement>('.exam-results summary')!.click());
 
     // Ôn cấp tốc câu sai (Không cập nhật FSRS)
     const cramState = makeTutorState(false, 1);
@@ -4579,7 +4787,7 @@ describe('WorkbenchView', () => {
       'Ôn cấp tốc · Không cập nhật FSRS',
     );
 
-    // Quay lại phiên đã nộp để thử Tạo phiên Tutor sửa sai (Cập nhật FSRS)
+    // Gia sư chỉ nhận câu sai, không kèm câu bỏ trống.
     mockedApi.studyGetSessionState.mockResolvedValueOnce(makeSubmitted3State(1));
     await act(async () => {
       root!.render(<WorkbenchView key="submitted-again" initialSessionId="sess-submitted-3" />);
@@ -4591,7 +4799,7 @@ describe('WorkbenchView', () => {
     expect(mockedApi.studyCreateSession).toHaveBeenCalledWith({
       mode: 'tutor',
       pool: 'all',
-      questionIds: [102, 103],
+      questionIds: [102],
       keepCaseOrder: false,
     });
   });

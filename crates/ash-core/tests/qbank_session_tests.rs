@@ -189,6 +189,7 @@ fn practice_exam_preserves_isolation_and_timeout_precedes_abandon() {
     .unwrap();
     assert_eq!(step.active_item.item_ordinal, 2);
     assert!(step.nav_items.iter().all(|n| n.is_correct.is_none()));
+    assert!(step.nav_items.iter().all(|n| n.exam_topic.is_none()));
     assert!(
         apply(
             UpdateDraft {
@@ -204,6 +205,9 @@ fn practice_exam_preserves_isolation_and_timeout_precedes_abandon() {
     assert_eq!(done.session.submission_reason.as_deref(), Some("timeout"));
     assert_eq!(done.session.score_percent, Some(20.0));
     assert_eq!(done.session.unanswered_count, 4);
+    assert!(done.nav_items.iter().all(|n| {
+        n.exam_topic.as_ref().is_some_and(|t| !t.module_name.is_empty() && t.active_focus_ms.is_none())
+    }));
     assert_eq!(apply(Finish, 60001).unwrap().unwrap(), done);
     assert!(done.active_item.key_learning_point.is_some());
     assert!(done.active_item.srs.is_none());
@@ -690,6 +694,32 @@ fn tutor_session_grades_items_runs_fsrs_advisor_supports_pause_resume_and_rating
     assert_eq!(cat_after.unanswered_count, 0);
     assert_eq!(cat_after.incorrect_count, 1);
     assert_eq!(cat_after.flagged_count, 1);
+}
+
+#[test]
+fn exam_topics_are_only_returned_after_submission_with_recorded_focus_time() {
+    let (_tmp, mut conn, knowledge) = setup_gmhs_and_knowledge();
+    let now = 1_750_000_000_000;
+    let input = serde_json::from_str(r#"{"mode":"exam","timeLimitSeconds":600}"#).unwrap();
+    let state = create_study_session(&mut conn, input, &knowledge, now).unwrap();
+    let sid = &state.session.id;
+    let before = serde_json::to_value(&state.nav_items).unwrap();
+    assert!(before.as_array().unwrap().iter().all(|n| n.get("examTopic").is_none()));
+    let done = finish_or_abandon_session(
+        &mut conn,
+        sid,
+        false,
+        &BTreeMap::from([(1, 4200), (2, 0)]),
+        &knowledge,
+        now + 6000,
+    )
+    .unwrap();
+    let nav = serde_json::to_value(&done.nav_items).unwrap();
+    assert_eq!(nav[0]["examTopic"]["moduleName"], state.active_item.module_name);
+    assert_eq!(nav[0]["examTopic"]["moduleExternalId"], state.active_item.module_external_id);
+    assert_eq!(nav[0]["examTopic"]["activeFocusMs"], 4200);
+    assert!(nav[1]["examTopic"]["activeFocusMs"].is_null());
+    assert!(done.nav_items.iter().all(|item| item.exam_topic.is_some()));
 }
 
 #[test]
