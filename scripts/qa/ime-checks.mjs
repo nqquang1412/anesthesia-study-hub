@@ -1,0 +1,361 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import { PNG } from 'pngjs';
+import { artifacts, Missing, old } from './common.mjs';
+import { ForegroundError } from './android-foreground.mjs';
+import { displayState, setDisplay, withDisplay } from './android-display.mjs';
+import { blankBand, forms, geometry, imeCsv, imeFrame, imeReport, inputNodes, profiles } from './ime-measure.mjs';
+import { parse } from './measure.mjs';
+import { closeIme, runIme } from './android-ime.mjs';
+
+const pause = async () => {};
+const large = profiles[2];
+const method = 'mInputShown=true';
+const inset = 'InsetsSource id=3 type=ime frame=[0,1630][1080,2400] visible=true';
+
+test('IME · chỉ Back khi IME mở, kiểm foreground hai phía và dừng ngay khi mất app',async () => {
+  for (const fail of ['trước','sau',null]) {
+    let open = true;
+    const calls = [];
+    const a = {
+      info:large,
+      shell:(_,key) => key === 'input_method' ? 'mInputShown=' + open : '',
+      assertForeground() {
+        const when = open ? 'trước' : 'sau';
+        calls.push(when);
+        if (fail === when) throw new ForegroundError('Sai foreground');
+      },
+      back() { calls.push('Back'); open = false; },
+    };
+    if (fail) await assert.rejects(closeIme(a,pause),ForegroundError);
+    else {
+      await closeIme(a,pause);
+      await closeIme(a,pause);
+    }
+    assert.deepEqual(calls,fail === 'trước' ? ['trước'] : ['trước','Back','sau']);
+  }
+});
+
+const baseline = artifacts + '/2026-12-19/baseline/726f1db/130dde05-fe22-4c37-87e7-b2053e0054ad/IME-avd.json';
+test('IME · baseline c3bde5e có đủ 88 số đo, tách lỗi nút và chuyển ô', { skip:!fs.existsSync(baseline) }, () => {
+  const { ime } = JSON.parse(fs.readFileSync(baseline,'utf8'));
+  assert.equal(ime.rows.length,88);
+  for (const row of ime.rows) {
+    assert.equal(row.source,'InsetsSource ime');
+    assert.equal(row.gapDp,(row.imeTopPx-row.bounds[3])*160/row.densityDpi);
+    assert.equal(row.fieldPass,row.fullyVisible && row.gapDp >= 8);
+    assert.equal(typeof row.clickable,'boolean');
+  }
+  assert.equal(ime.rows.filter(r => !r.fieldPass).length,47);
+  assert.equal(ime.rows.filter(r => r.reason?.startsWith('Thiếu bounds nút')).length,72);
+  assert.equal(ime.rows.filter(r => r.reason?.startsWith('Chưa đổi được ô')).length,5);
+});
+
+test('IME · chỉ nhận mép đang mở khớp màn hình, thiếu hoặc mâu thuẫn thì bỏ số đo', () => {
+  for (const s of [inset,'mType=ime mFrame=[0,1630][1080,2400] mVisible=true',
+    'mImeFrame=Rect(0, 1630 - 1080, 2400)','mImeFrame=[0,1630][1080,2400]']) {
+    assert.equal(imeFrame(method,s,large).imeTopPx,1630);
+  }
+  assert.equal(imeFrame('',inset,large).imeTopPx,1630);
+  assert.equal(imeFrame('mInputShown=false',inset.replace('true','false'),large).open,false);
+  assert.equal(imeFrame('mInputShown=false',inset,large).open,null);
+  for (const s of ['',inset.replace('true','false'),inset.replace('1080','720'),inset.replace('2400','2300'),
+    inset.replace('1630','0'),inset.replace('type=ime','type=statusBars'),inset+'\nmImeFrame=[0,1600][1080,2400]']) {
+    assert.equal(imeFrame(method,s,large).imeTopPx,undefined);
+  }
+});
+
+test('IME · đo chính xác 8 dp, ô bị cắt, nút dưới IME và mất focus', () => {
+  const row = { ...large, flow:'devine', index:0, action:'Tính kết quả' };
+  const field = { cls:'EditText', b:[60,1473,1010,1608], focused:true };
+  const nodes = [{ label:'Chiều cao' },field,{ label:row.action, cls:'Button', b:[20,1630,280,1750], clickable:true }];
+  const frame = imeFrame(method,inset,row);
+  const check = (args = row, initial = field.b) => geometry(args,nodes,frame,initial);
+  assert.equal(check().gapDp,8);
+  assert.equal(check().fieldPass,true);
+  assert.equal(check().buttonAbove,false);
+  const action = nodes.pop();
+  assert.equal(check().buttonAbove,null);
+  nodes.push({ ...action,visible:false,b:[0,0,0,0] });
+  assert.deepEqual(check().buttonBounds,[0,0,0,0]);
+  assert.equal(check().buttonState,'ngoài màn hình');
+  assert.equal(check().buttonAbove,false);
+  nodes.at(-1).b = [0,0,0,12];
+  assert.equal(check().buttonAbove,null);
+  nodes.pop();
+  nodes.push(action);
+  assert.equal(check(row,[60,1400,1010,1608]).fullyVisible,false);
+  field.b[3]++;
+  assert.equal(check().fieldPass,false);
+  field.b[3] = 2079;
+  assert.equal(check().gapDp,(1630-2079)*160/440);
+  assert.equal(check().fullyVisible,false);
+  assert.throws(() => check({ ...row,densityDpi:null }),Missing);
+  assert.throws(() => geometry(row,nodes,{open:true},field.b),Missing);
+  field.focused = false;
+  assert.throws(() => check(),Missing);
+  field.focused = true;
+  field.b = [0,0,0,0];
+  assert.throws(() => check(),Missing);
+});
+
+test('IME · nhận đúng ô trong XML audit, tách số trang, ghi chú, thẻ và hệ số Devine',
+  { skip:!fs.existsSync(old) }, () => {
+    const load = key => parse(fs.readFileSync(old+'/_data/android/ui-phoneL-'+key+'-port-obsidian.xml','utf8'),
+      'app.anesthesiastudyhub.rs');
+    const editor = load('resources-notebook-editor');
+    assert.equal(inputNodes(editor,'editor').length,19);
+    assert.deepEqual(inputNodes(editor,'editor')[3].b,[82,1944,981,2079]);
+    assert.throws(() => inputNodes(editor.filter(n => n.label !== 'Tác giả hoặc tổ chức'),'editor'),Missing);
+    const reader = inputNodes(load('reader-highlight-create'),'reader');
+    assert.deepEqual(reader[1].b,[44,1782,1023,1845]);
+    assert.equal(reader.length,2);
+    const devine = load('resources-notebook-formula-keyboard');
+    const [field] = inputNodes(devine,'devine');
+    assert.equal(field.focused,true);
+    const row = imeReport().rows.find(r => r.key === large.key && r.flow === 'devine');
+    assert.equal(geometry(row,devine,imeFrame(method,inset,row),field.b).fieldPass,false);
+  });
+
+test('IME · ảnh cùng hệ px, so dải trống mới trong viewport và loại vùng bàn phím', () => {
+  const p = { width:160,height:320,densityDpi:160 };
+  const img = new PNG(p);
+  for (let i = 0; i < img.data.length; i += 4) {
+    img.data[i] = (i/4)%p.width;
+    img.data[i+3] = 255;
+  }
+  const original = PNG.sync.write(img);
+  img.data.fill(255,160*180*4);
+  const after = PNG.sync.write(img);
+  assert.equal(blankBand(original,after,p,180),0);
+  assert.equal(blankBand(original,after,p,320),140);
+  assert.equal(blankBand(after,after,p,320),0);
+  assert.throws(() => blankBand(original,after,large,320),Missing);
+});
+
+function display(size, density, font) {
+  const state = { size,density,font };
+  const calls = [];
+  const shell = (cmd,key,value,setting,v) => {
+    calls.push([cmd,key,value,setting,v]);
+    if (cmd === 'wm') {
+      if (value) { state[key] = value === 'reset' ? null : value; return ''; }
+      return 'Physical '+key+': '+(key === 'size' ? '1080x2400' : '440') +
+        (state[key] ? '\nOverride '+key+': '+state[key] : '');
+    }
+    assert.equal(cmd,'settings');
+    if (setting === 'default_input_method') return 'qa.ime/.LatinIME';
+    assert.equal(setting,'font_scale');
+    if (key === 'get') return state.font;
+    state.font = key === 'delete' ? 'null' : v;
+  };
+  return { shell, calls, ownsPort:() => true, adb:args => args[0] === 'emu' ? 'ash_audit_v030' : '35', info:{ width:1080,height:2400,dpi:440,fontScale:1,api:35 }, assertForeground() {} };
+}
+
+test('IME · finally giữ override trùng giá trị vật lý, khóa vắng và chuỗi scale khi mất foreground',async () => {
+  for (const initial of [[null,null,'null'],['1080x2400','440','1.00'],['900x1800','410','1.15']]) {
+    const a = display(...initial);
+    const before = displayState(a.shell);
+    const info = { ...a.info };
+    await assert.rejects(withDisplay(a,async () => {
+      await setDisplay(a,profiles[1],pause);
+      assert.equal(a.info.width,720);
+      assert.equal(a.info.fontScale,1.3);
+      throw new ForegroundError('Dừng');
+    },pause),ForegroundError);
+    assert.deepEqual(displayState(a.shell),before);
+    assert.deepEqual(a.info,info);
+  }
+});
+
+test('IME · lỗi giữa cấu hình vẫn thử khôi phục cả ba, từ chối kết quả sai khi đọc lại',async () => {
+  const a = display(null,null,'1.0');
+  const shell = a.shell;
+  a.shell = (...args) => {
+    if (args.join(' ') === 'wm density 320') throw new Error('lỗi density');
+    if (args.join(' ') === 'wm size reset') return '';
+    return shell(...args);
+  };
+  await assert.rejects(withDisplay(a,() => setDisplay(a,profiles[0],pause),pause),/Không khôi phục/);
+  assert.ok(a.calls.some(args => args[2] === 'reset'));
+  assert.ok(a.calls.some(args => args[4] === '1.0'));
+});
+
+test('IME · mất PID, sai tên hoặc API trước từng lệnh ghi thì dừng cả hai lớp khôi phục',async () => {
+  for (const fail of ['PID','name','api']) {
+    for (let limit = 0; limit < 6; limit++) {
+      const a = display(null,null,'null');
+      const writes = () => a.calls.filter(([cmd,key,v]) => cmd === 'wm' ? v : key !== 'get').length;
+      let failed = false, checked = [];
+      const failNow = field => {
+        checked.push(field);
+        if (failed || field !== fail || writes() !== limit) return false;
+        failed = true;
+        return true;
+      };
+      a.ownsPort = () => !failNow('PID');
+      a.adb = args => args[0] === 'emu' ? (failNow('name') ? 'other' : 'ash_audit_v030')
+        : failNow('api') ? '34' : '35';
+      const shell = a.shell;
+      a.shell = (...args) => {
+        if (args[0] === 'wm' ? args[2] : args[1] !== 'get') {
+          assert.deepEqual(checked.slice(-3),['PID','name','api']);
+          checked = [];
+        }
+        return shell(...args);
+      };
+      await assert.rejects(withDisplay(a, () => withDisplay({...a},
+        () => setDisplay(a,profiles[0],pause),pause),pause),/Claude.*thủ công/);
+      assert.equal(writes(),limit);
+      assert.ok(failed);
+    }
+  }
+});
+
+test('IME · mất cổng trong lúc đo thì finally không gửi lệnh khôi phục nào',async () => {
+  const a = display(null,null,'null');
+  await assert.rejects(withDisplay(a,async () => {
+    a.calls.length = 0;
+    a.ownsPort = () => false;
+  },pause),/Claude.*thủ công/);
+  assert.deepEqual(a.calls,[]);
+});
+
+test('IME · CSV và JSON có đủ 88 dòng kể cả khi chưa chạy, không kết luận cho máy thật',async () => {
+  const ime = imeReport();
+  assert.deepEqual(profiles.map(p => Math.round(p.width*160/p.densityDpi)),[360,360,393,393]);
+  assert.equal(ime.rows.length,88);
+  assert.ok(ime.rows.every(r => r.status === 'NOT_TESTED'));
+  assert.ok(Object.values(ime.realDevice).every(x => x === 'NOT_TESTED'));
+  const csv = imeCsv(ime.rows);
+  assert.equal(csv.trim().split('\r\n').length,89);
+  assert.match(csv,/"Chương, mục, trang in hoặc trang PDF"/);
+  await assert.rejects(runIme({ usb:true },{ result:{ ime,target:'device' } },pause),Missing);
+});
+
+test('IME · chạy ngoại tuyến đủ ba luồng, 12 lần chạm có phản hồi, đổi ô và khôi phục',async t => {
+  const a = display('1080x2400','440','1.0');
+  const shell = a.shell;
+  const before = displayState(shell);
+  const ime = imeReport();
+  const shots = new Set();
+  const exits = [];
+  const c = { result:{ target:'avd',ime }, step() {}, shot(key) {
+    assert.ok(!shots.has(key));
+    shots.add(key);
+    return key+'.png';
+  } };
+  // So ảnh PNG thật đã kiểm riêng. Ở đây dùng bộ đệm dùng chung cho cả 88 ô.
+  const pixels = Buffer.alloc(1080*2400*4);
+  t.mock.method(PNG.sync,'read',image => image);
+  let flow, focused, text, checked, response, taps = 0, scrolled, hidden = false, swipes = 0;
+  const open = name => { flow = name; focused = null; text = ''; checked = response = scrolled = false; };
+  const node = (label,cls,x) => ({ label,cls,visible:true,clickable:true,b:[x,500,x+15,590] });
+  Object.assign(a,{
+    active:() => true, png:() => ({ ...a.info,data:pixels }),
+    shell(cmd,...args) {
+      if (cmd === 'dumpsys') {
+        if (args[0] === 'input_method') return 'mInputShown='+(focused !== null);
+        return 'type=ime frame=[0,1000]['+a.info.width+','+a.info.height+'] visible='+(focused !== null);
+      }
+      if (cmd === 'input') {
+        if (args[0] === 'swipe') {
+          assert.equal(focused,0);
+          assert.ok(args[2] < 1000 && args[4] < 1000);
+          swipes++;
+          scrolled = flow === 'editor';
+          return;
+        }
+        assert.equal(args[0],'text');
+        text = args[1];
+        return;
+      }
+      return shell(cmd,...args);
+    },
+    back() { assert.notEqual(focused,null); focused = null; },
+    reader() {}, draft() { open('reader'); },
+    tap(rx) { if (rx.test('Thêm mục')) open('editor'); },
+    tapXY([x]) {
+      if (x === 10) {
+        assert.ok(!['reader','confirm'].includes(flow));
+        if (flow === 'shelf') exits.push('Tổng quan');
+        return open(null);
+      }
+      if (x === 12) {
+        assert.equal(focused,null);
+        assert.equal(text,'qaime');
+        exits.push('Hủy');
+        if (a.info.fontScale === 1.3) return open('confirm');
+        response = true;
+        return;
+      }
+      if (x === 14) {
+        assert.equal(flow,'confirm');
+        exits.push('Bỏ thay đổi');
+        open('reader');
+        response = true;
+        return;
+      }
+      if (x === 16) {
+        assert.equal(response,true);
+        exits.push('Về tủ sách');
+        return open('shelf');
+      }
+      if (x === 30) return open('devine');
+      if (x === 50) { checked = true; return; }
+      if (x === 70) {
+        assert.notEqual(focused,null);
+        assert.ok(flow !== 'editor' || checked);
+        taps++;
+        response = true;
+        focused = null;
+        return;
+      }
+      focused = (x-100)/20;
+    },
+    dump() {
+      const nodes = [node('Tổng quan','Button',10),node('Cân nặng lý tưởng theo Devine','Button',30)];
+      if (!flow) return [...nodes,node('Tổng quan học tập','TextView',5)];
+      if (flow === 'shelf') return nodes;
+      if (flow === 'confirm') return [node('Bỏ thay đổi chưa lưu?','Dialog',1),
+        node('Ở lại','Button',2),node('Bỏ thay đổi','Button',14)];
+      if (response && flow === 'reader') return [...nodes,node('Nội dung PDF: QA synthetic','View',20),
+        node('Về tủ sách','Button',16)];
+      if (flow === 'reader') nodes.push(node('Đóng khung ghi chú highlight','Button',8));
+      const { fields,action } = forms[flow];
+      const inputs = fields.map((name,i) => [
+        node(name,'TextView',5),{ ...node(i === fields.length-1 ? text : '','EditText',100+i*20),focused:focused === i },
+      ]);
+      if (hidden && focused === 0 && inputs[1] && !scrolled) inputs[1][1].b = [120,950,135,1040];
+      nodes.push(...(flow === 'reader' ? inputs.reverse() : inputs).flat(),
+        { ...node('Tôi đã đối chiếu nội dung với nguồn.','CheckBox',50),checked },node(action,'Button',70));
+      if (hidden && focused !== null) Object.assign(nodes.at(-1),{visible:false,b:[0,0,0,0]});
+      if (flow === 'reader') nodes.push(node('Hủy','Button',12));
+      if (response) nodes.push(node('Còn thiếu · b','TextView',90));
+      return nodes;
+    },
+  });
+  assert.equal(await runIme(a,c,pause),false);
+  assert.equal(taps,12);
+  assert.deepEqual(exits,profiles.flatMap(() => ['Về tủ sách','Tổng quan']));
+  exits.length = 0;
+  assert.equal(ime.rows.filter(row => row.switched).length,8);
+  assert.equal(ime.rows.filter(row => row.tapStatus === 'PASS').length,12);
+  assert.ok(ime.rows.every(row => row.status === 'PASS' && row.before && row.open && row.closed));
+  assert.deepEqual(displayState(shell),before);
+  hidden = true;
+  shots.clear();
+  c.result.ime = imeReport();
+  assert.equal(await runIme(a,c,pause),true);
+  const { rows } = c.result.ime;
+  assert.ok(rows.every(row => row.fieldStatus === 'PASS' && row.status === 'PRODUCT_BUG_REPRODUCED' &&
+    row.buttonState === 'ngoài màn hình' && row.buttonAbove === false));
+  assert.equal(taps,12);
+  assert.equal(swipes,16);
+  assert.deepEqual(exits,profiles.flatMap(p => ['Hủy',...(p.fontScale === 1.3 ? ['Bỏ thay đổi'] : []),
+    'Về tủ sách','Tổng quan']));
+  assert.equal(rows.filter(r => r.switchStatus === 'PASS' && r.switched).length,4);
+  assert.equal(rows.filter(r => r.switchStatus === 'NOT_TESTED' && r.switchReason).length,4);
+  assert.deepEqual(displayState(shell),before);
+});

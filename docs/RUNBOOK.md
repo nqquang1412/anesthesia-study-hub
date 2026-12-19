@@ -54,6 +54,23 @@ gitleaks git --redact --no-banner
 > [!IMPORTANT]
 > **Nguyên nhân gốc lỗi `Vitest v5.1.2` trên Windows (`Phase 4A`):** Biến `CI=1` / `CI=true` **không** phải nguyên nhân lỗi. Khi `Vitest v5.1.2` chạy trên Windows từ `cwd` mang chữ ổ đĩa thường (`d:\...`), Node.js nạp trước chunk của Vitest dưới `file:///d:/...`, trong khi nhánh `relativeRoot` của Vite module runner ghép `root` chuẩn hóa chữ hoa (`D:/...`) để externalize `/node_modules/vitest/dist/index.js` thành `file:///D:/...`. Vì bộ nhớ đệm ESM của Node.js phân biệt hoa/thường URL, Vitest bị nạp hai lần khiến state runner bị `undefined` (`Vitest failed to find the runner` / `Cannot read properties of undefined (reading 'config')`). Script `npm test` hiện chạy qua [`scripts/run-vitest.mjs`](../scripts/run-vitest.mjs) để chuẩn hóa chữ hoa/thường `cwd` và đường dẫn entrypoint trên Windows mà **giữ nguyên hoàn toàn biến môi trường `CI`**. Nếu gọi trực tiếp `npx vitest` (bỏ qua `npm test`), cần chạy từ `cwd` có chữ ổ đĩa in hoa chuẩn của hệ điều hành (`D:\...`).
 
+### 2.2.1 Baseline giao diện QA (#117)
+
+Chuẩn bị hồ sơ riêng và cài phụ thuộc theo [hướng dẫn QA](../scripts/qa/README.md). Chạy từ gốc worktree bằng PowerShell 5.1. Dùng thư mục EXE QA có CDP do `build-qa-exe.ps1` tạo. Nếu đã có bản được kiểm chứng, bỏ qua bước build.
+
+```powershell
+. .\scripts\dev-env.ps1
+$env:Path = "$env:ANDROID_HOME\emulator;$env:Path"
+$exe = 'D:\Dev\ash-local-archives\ui-audit-20261217\qa-builds\c3bde5e-cdp'
+if (!(Test-Path -LiteralPath "$exe\build.json")) { .\scripts\qa\build-qa-exe.ps1 -Ref c3bde5e }
+.\scripts\qa\run-qa.ps1 -Cases V2,V5,V9,V10,V11 -Targets win,avd -Baseline -QaExe $exe
+if ($LASTEXITCODE -gt 1) { throw 'Baseline QA gặp lỗi hoặc phát hiện mất dữ liệu' }
+```
+
+Lượt chung chạy V2 và V5 trên Windows, V9–V11 trên AVD. `-Baseline` thêm các ca H và Matrix. Mã 1 có nghĩa còn ca `NOT_TESTED`. Xem `summary.md` để phân biệt ca thiếu bằng chứng với lỗi đã tái hiện. V5 Android dùng lượt w4qa riêng theo README QA.
+
+Chỉ nhận `win` và `avd`. NP05J chưa được PO xác nhận nên `-Targets device` bị từ chối kể cả khi có cờ xác nhận. Issue thiết bị thật sẽ xử lý foreground và overlay. Android chỉ dùng `adb -s emulator-5560` với `ash_audit_v030` API 35. Nếu PID giữ cổng, tên AVD hoặc API thay đổi, dừng cấu hình và khôi phục màn hình, chuyển cảnh báo cho Claude kiểm tra thủ công.
+
 ### 2.3 GitHub Actions CI ([`.github/workflows/ci.yml`](../.github/workflows/ci.yml))
 - **Cơ chế billing GitHub Free & kiểm soát ngân sách:** Theo mô hình billing hiện hành của GitHub Free cho repo Private, tài khoản có hạn mức **`$12` compute usage/tháng** (làm tròn lên theo từng phút cho mỗi job; đơn giá chuẩn tham khảo `$0.006`/phút cho Linux 2-core và `$0.010`/phút cho Windows 2-core). Các con số tính từ thời lượng job trong báo cáo là **chi phí ước tính**, khác với **billing thực tế** hiển thị trên `GitHub Settings → Billing` (chỉ có trên giao diện GitHub hoặc API quyền `user` mà workflow/CLI không tự mở rộng). Workflow kiểm soát chi phí bằng `concurrency` (tự hủy lượt chạy cũ trên nhánh/PR, bảo toàn lượt chạy trên `main`), `timeout-minutes` chặt (`5–25` phút), cache `npm`, `gitleaks`, `Cargo`/target, `Gradle`, `PDFium`, và `dorny/paths-filter` để bỏ qua job không liên quan.
 - **Phân bổ `5` job theo chi phí và phụ thuộc nền tảng:**

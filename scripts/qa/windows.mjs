@@ -1,0 +1,501 @@
+import fs from 'node:fs';
+import path from 'node:path';
+import { randomUUID } from 'node:crypto';
+import { spawn } from 'node:child_process';
+import { once } from 'node:events';
+import { DatabaseSync } from 'node:sqlite';
+import { chromium } from 'playwright-core';
+import { checkPortFlag, freePort, launchOptions, tauriPage, waitForTauri, withCdpPolicy } from './cdp.mjs';
+import { delay, Missing, need, ps, qa, seed, seedHash, sha256, plain, themes, clean } from './common.mjs';
+import { checkPdfium } from './qa-exe.mjs';
+
+export const exeHash = '3cf264971d1fec886411ccd2f73bf3d36c5c13aa06aae3d9df79bef21ea85e33';
+export function marker(dir, expected, expectedHash = exeHash) {
+  const raw = fs.readFileSync(plain(path.join(dir, 'ash-project-root.txt')), 'utf8');
+  need(!raw.startsWith('\ufeff') && raw.trim() === path.resolve(expected), 'Marker không trỏ đúng hồ sơ QA');
+  plain(expected);
+  need(sha256(plain(path.join(dir, 'ash-app.exe'))) === expectedHash, 'Sai SHA-256 EXE QA');
+  checkPdfium(dir);
+}
+
+export function prepare(build) {
+  marker(build?.dir ?? qa + '/app', qa + '/qa-root', build?.exeSha256);
+  need(sha256(plain(seed)) === seedHash, 'Sai SHA-256 seed');
+  const id = randomUUID();
+  ps('prepare.ps1', id, ...(build ? ['-Build', path.basename(build.dir), '-Version', build.version] : []));
+  const work = path.resolve(qa, 'rm00-' + id);
+  marker(work, work, build?.exeSha256);
+  plain(path.join(work, 'data/db/anesthesia.sqlite'));
+  return work;
+}
+
+export function lastReview(work, kind = null, question = null) {
+  need(path.dirname(path.resolve(work)) === path.resolve(qa) && /^rm00-[0-9a-f-]{36}$/.test(path.basename(work)),
+    'DB phải thuộc bản sao riêng của lượt QA');
+  plain(work);
+  const db = 'anesthesia.sqlite';
+  const copy = fs.mkdtempSync(path.join(work, 'snapshot-'));
+  for (const suffix of ['', '-wal', '-shm']) {
+    const src = plain(path.join(work, 'data/db', db + suffix));
+    if (!suffix || fs.existsSync(src)) fs.copyFileSync(src, path.join(copy, db + suffix));
+  }
+  const con = new DatabaseSync(path.join(copy, db), { readOnly: true });
+  try {
+    con.exec('PRAGMA query_only = ON');
+    need(con.prepare('PRAGMA user_version').get().user_version === 1, 'Sai Schema v1');
+    const row = con.prepare(`SELECT l.rowid AS seq, prior.rowid AS supersedes,
+      q.external_id AS question, c.card_kind AS kind,
+      l.rating, l.rating_source AS source, l.state_before AS prior, l.state_after AS state,
+      l.scheduled_days AS days, c.scheduled_days AS cardDays, c.due_epoch_ms AS due,
+      l.review_epoch_ms AS reviewed, l.due_epoch_ms_after AS logDue,
+      (l.due_epoch_ms_after-l.review_epoch_ms)/60000.0 AS minutes
+      FROM srs_review_logs l JOIN srs_cards c ON c.card_id=l.card_id
+      LEFT JOIN questions q ON q.id=c.question_id
+      LEFT JOIN srs_review_logs prior ON prior.id=l.supersedes_log_id
+      WHERE (? IS NULL OR c.card_kind=?) AND (? IS NULL OR q.external_id=?)
+        AND NOT EXISTS (SELECT 1 FROM srs_review_logs newer WHERE newer.supersedes_log_id=l.id)
+      ORDER BY l.rowid DESC LIMIT 1`).get(kind, kind, question, question);
+    return need(row, 'Không có review log');
+  } finally { con.close(); }
+}
+
+export function probe(...args) {
+  try { return JSON.parse(ps('probe.ps1', ...args)); }
+  catch (e) { throw new Error(`Đo môi trường Windows · ${clean(e)}`, { cause: e }); }
+}
+
+export async function windows(c, run, blocked, build) {
+  const withSeed = visit => withWindowsSeed(c, run, blocked, build, visit);
+  const { result: r } = c;
+  const bug = r.id === 'Matrix' ? await captureMatrix(c, run, withSeed)
+    : await withSeed(({ V2: enter, V5: fsrs, 'H-020': pointer })[r.id]);
+  if (r.id === 'Matrix' || r.id === 'H-020') acceptDesktop(r);
+  return bug;
+}
+
+// Lưu cả ba lần khởi chạy Matrix. Một lần báo coarse cũng loại mẫu nghiệm thu.
+export function acceptDesktop(r) {
+  const samples = r.pointerSamples ?? [];
+  need(samples.length && samples.every(s => Number.isInteger(s.SM_DIGITIZER) && typeof s.anyCoarse === 'boolean'),
+    'Thiếu số đo digitizer hoặc any-pointer:coarse');
+  r.collection = { status: 'PASS', images: r.images.length };
+  const reported = samples.find(s => s.SM_DIGITIZER !== 0 || s.anyCoarse);
+  if (!reported) return;
+  const { SM_DIGITIZER: flags, SM_MAXIMUMTOUCHES: touches, anyCoarse } = reported;
+  // Hồ sơ máy chạy QA do PO xác nhận (Parsec/MuMu). Vẫn loại khỏi PC không cảm ứng.
+  r.env.profile = flags === 193 && touches === 10 ? 'desktop-virtual-digitizer' : 'digitizer-reported';
+  throw new Missing('máy báo digitizer: SM_DIGITIZER=' + flags + ', SM_MAXIMUMTOUCHES=' + touches +
+    ', any-pointer:coarse=' + anyCoarse + ' · ' + r.env.profile);
+}
+
+function pointerSample(r, anyCoarse) {
+  const { SM_DIGITIZER, SM_MAXIMUMTOUCHES } = r.env;
+  (r.pointerSamples ??= []).push({ SM_DIGITIZER, SM_MAXIMUMTOUCHES, anyCoarse });
+}
+
+async function withWindowsSeed(c, run, blocked, build, visit) {
+  const { result: r } = c;
+  Object.assign(r.env, probe(), { input: 'Win32 thật · chưa khởi chạy WebView' });
+  const initial = { SM_DIGITIZER:r.env.SM_DIGITIZER, SM_MAXIMUMTOUCHES:r.env.SM_MAXIMUMTOUCHES };
+  if (r.id === 'H-020') r.hybrid = { status: 'NOT_TESTED', reason: 'Thiếu mẫu máy lai thật trước RM-44' };
+  c.step('Win32 trước khởi chạy', { digitizer: r.env.SM_DIGITIZER, touches: r.env.SM_MAXIMUMTOUCHES });
+  if (r.id === 'H-006') throw new Missing('PO giữ mở đến trước RM-06 · thiếu màn 1366×768@100% hoặc 1920×1080@150%');
+  if (blocked) throw new Missing(blocked);
+  const port = await freePort(build?.port, !build);
+  const work = prepare(build);
+  const exe = path.join(work, 'ash-app.exe');
+  const profile = path.join(work, 'webview');
+  c.step('Đã kiểm tra bản sao EXE, PDFium, marker và seed', { port });
+  const viaPolicy = run.cdpMethod === 'policy-hkcu';
+  let child, browser;
+  const launch = async () => {
+    child = spawn(exe, [], launchOptions(work, profile, port, process.env, run.cdpMethod));
+    await once(child, 'spawn');
+    const status = ps('probe.ps1', '-CheckPort', '-AppId', child.pid, '-Port', port, '-Exe', exe);
+    checkPortFlag(status, run.cdpMethod);
+  };
+  try {
+    if (viaPolicy) await withCdpPolicy(port, launch);
+    else await launch();
+    c.step('WebView2 con có đúng --remote-debugging-port', { port });
+    const url = `http://127.0.0.1:${port}`;
+    await waitForTauri(child, port);
+    c.step('CDP /json/list có WebView Tauri', { port });
+    Object.assign(r.env, probe('-AppId', child.pid, '-Port', port, '-Exe', exe, '-Profile', profile));
+    marker(work, work, build?.exeSha256);
+    browser = await chromium.connectOverCDP(url, { timeout: 10000 });
+    const pages = browser.contexts().flatMap(ctx => ctx.pages()).filter(p => tauriPage(p.url()));
+    need(pages.length === 1, 'Không xác định được đúng WebView Tauri');
+    const page = pages[0];
+    page.setDefaultTimeout(6500);
+    await page.locator('aside.sidebar nav').waitFor();
+    Object.assign(r.env, await page.evaluate(() => ({ width: innerWidth, height: innerHeight, dpr: devicePixelRatio })),
+      { theme: await theme(page), build: build?.version ?? '0.3.0', exeHash: build?.exeSha256 ?? exeHash,
+        seedHash, input: 'PC thật · chuột và phím CDP, media mặc định' });
+    c.step('Đúng tiến trình, marker, WebView và seed QA');
+    if (r.id === 'Matrix' || r.id === 'H-020') {
+      const coarse = await page.evaluate(() => matchMedia('(any-pointer:coarse)').matches);
+      if (initial.SM_DIGITIZER !== r.env.SM_DIGITIZER) {
+        (r.pointerSamples ??= []).push({ ...initial, anyCoarse:coarse });
+      }
+      pointerSample(r, coarse);
+    }
+    return await visit(page, c, work, run);
+  } finally {
+    await browser?.close().catch(() => {});
+    if (child?.pid && child.exitCode === null && child.signalCode === null) {
+      const exited = once(child, 'exit');
+      child.kill();
+      await exited;
+    }
+  }
+}
+
+const button = (p, name) => p.getByRole('button', { name, exact: typeof name === 'string' }).first();
+async function click(loc, ms = 500) { await loc.click(); await delay(ms); }
+const nav = (p, name) => click(p.locator(`aside.sidebar nav button[aria-label="${name}"]`), 750);
+const shot = async (p, c, id) => c.shot(id, await p.screenshot());
+const theme = p => p.evaluate(() => {
+  const d = document.documentElement.dataset;
+  return d.theme === 'light' ? 'ivory' : d.theme === 'dark' ? (d.surfaceMode === 'uniform' ? 'obsidian' : 'hybrid') : null;
+});
+
+async function setup(p) {
+  await nav(p, 'Bàn học');
+  for (const label of ['Về Thiết lập', 'Thiết lập']) {
+    if (await button(p, label).isVisible()) { await click(button(p, label)); break; }
+  }
+  const tutor = p.getByText('Gia sư', { exact: true }).first();
+  if (await tutor.isVisible()) await click(tutor);
+  await button(p, 'Bắt đầu phiên Gia sư').waitFor();
+}
+async function session(p) {
+  await setup(p);
+  await click(button(p, 'Bắt đầu phiên Gia sư'), 1000);
+  await p.locator('button.option-btn:enabled').first().waitFor();
+}
+async function palette(p, open) {
+  await p.keyboard.press('Control+k');
+  await p.locator('dialog[open] input').first().fill(open ? 'Bệnh nhân nam 58 tuổi' : 'propofol');
+  const hits = p.locator('dialog[open] [role=option]');
+  if (open) await click(hits.filter({ hasText: /QA-Q001|58 tuổi/ }).first(), 1100);
+  else { await hits.first().waitFor(); await delay(500); }
+}
+async function review(p) {
+  await nav(p, 'Thẻ ghi nhớ');
+  await click(button(p, /^Ôn tập/));
+  await button(p, /Hiện đáp án/).waitFor();
+}
+
+const state = p => p.evaluate(() => {
+  const el = document.activeElement;
+  const opts = [...document.querySelectorAll('button.option-btn')];
+  return {
+    focus: el.tagName + '.' + (el.classList[0] || '') + ' ' + (el.closest('aside') ? el.ariaLabel : ''),
+    visible: el.matches(':focus-visible'),
+    section: document.querySelector('aside.sidebar nav [aria-current=page]')?.ariaLabel,
+    selected: opts.findIndex(o => o.ariaPressed === 'true'),
+    count: opts.length, submitted: opts.length > 0 && opts.every(o => o.disabled),
+  };
+});
+
+async function enter(p, c) {
+  let bug = false;
+  for (const mode of ['sidebar', 'palette', 'body']) {
+    if (mode === 'palette') {
+      await nav(p, 'Tổng quan');
+      await palette(p, true);
+    } else {
+      await session(p);
+      await nav(p, 'Bàn học');
+      if (mode === 'body') await p.evaluate(() => document.activeElement.blur());
+    }
+    const start = await state(p);
+    need(start.count && !start.submitted && start.section === 'Bàn học', 'Thiếu câu chưa nộp');
+    need(mode !== 'body' || start.focus.startsWith('BODY'), 'Đối chứng chưa focus BODY');
+    need(mode === 'body' || start.focus.includes(mode === 'sidebar' ? 'Bàn học' : 'Tổng quan'),
+      'Focus khác điều kiện của audit');
+    await shot(p, c, mode + '-before');
+    await p.keyboard.press('1');
+    await delay(350);
+    const selected = await state(p);
+    need(selected.selected === 0 && !selected.submitted, 'Phím 1 chưa chọn A');
+    const t = performance.now();
+    await p.keyboard.press('Enter');
+    let end;
+    do {
+      await delay(40);
+      end = await state(p);
+    } while (!end.submitted && end.section === 'Bàn học' && performance.now() - t < 2000);
+    const ms = Math.round(performance.now() - t);
+    await delay(350);
+    end = await state(p);
+    c.step(mode, { start, selected, end, ms, timeout: ms >= 2000 && !end.submitted });
+    await shot(p, c, mode + '-after');
+    need(end.section && (end.count || end.section !== 'Bàn học'), 'Không đọc được kết quả Enter');
+    bug ||= !end.submitted;
+  }
+  return bug;
+}
+
+async function pointer(p, c) {
+  await session(p);
+  for (const mode of ['before', 'after']) {
+    if (mode === 'after') { await p.keyboard.press('1'); await delay(450); }
+    const data = await p.evaluate(() => {
+      const mq = ['pointer:coarse','pointer:fine','any-pointer:coarse','any-pointer:fine','hover:hover',
+        'hover:none','any-hover:hover','any-hover:none'];
+      const keys = [...document.querySelectorAll('.keycap,.touch-hide-hint,.fsrs-key-prefix,.fsrs-dock-prefix')];
+      const visible = e => e.getClientRects().length && getComputedStyle(e).visibility !== 'hidden';
+      return {
+        media: Object.fromEntries(mq.map(k => [k, matchMedia('(' + k + ')').matches])),
+        keycapCount: keys.length, keycapVisible: keys.filter(visible).map(e => e.textContent.trim().slice(0, 12)),
+        buttons: [...document.querySelectorAll('button')].filter(visible).map(b => {
+          const { width, height } = b.getBoundingClientRect();
+          return { className: b.classList[0], width, height };
+        }),
+      };
+    });
+    need(data.buttons.length && (mode === 'before' || (await state(p)).selected === 0), 'Thiếu phép đo bàn phím');
+    pointerSample(c.result, data.media['any-pointer:coarse']);
+    c.step(mode, data);
+    await shot(p, c, mode);
+  }
+  return false;
+}
+
+const ratings = ['Lại', 'Khó', 'Tốt', 'Dễ'];
+const minutesPerUnit = { phút: 1, giờ: 60, ngày: 1440, tháng: 30 * 1440, năm: 365 * 1440 };
+
+export function matches(label, row, tolerance = 0) {
+  const m = label.match(/(?:^|\s)(\d+)\s*(phút|giờ|ngày|tháng|năm)$/);
+  need(m, 'Thiếu khoảng ôn hoặc không đọc được đơn vị FSRS');
+  const rounded = Math.round(row.minutes / minutesPerUnit[m[2]]);
+  return Math.abs(rounded - Number(m[1])) <= tolerance &&
+    row.due === row.logDue && row.days === row.cardDays;
+}
+
+export function matchesStatus(status, row) {
+  if (status?.state !== 'idle' || !status.text || row.due !== row.logDue || row.days !== row.cardDays) return false;
+  const due = new Date(row.due);
+  const date = due.toLocaleDateString('vi-VN', {
+    weekday: 'long', day: '2-digit', month: '2-digit', year: 'numeric',
+  });
+  const schedule = row.cardDays > 0
+    ? `${row.cardDays} ngày — ${date}`
+    : `10 phút — ${due.toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' })}, ${date}`;
+  const prefix = row.source === 'auto' ? 'Đã lưu (tự chấm)' : 'Đã lưu';
+  const expected = `${prefix}: ${ratings[row.rating - 1]} · ôn lại sau ${schedule}`;
+  return row.minutes === (row.cardDays ? row.cardDays * 1440 : 10) &&
+    status.text.toLocaleLowerCase('vi-VN') === expected.toLocaleLowerCase('vi-VN');
+}
+
+async function tutorQuestion(p, c, tag, question) {
+  await setup(p);
+  await button(p, 'Bộ lọc').click();
+  await button(p.getByRole('group', { name: 'Số lượng câu' }), 'Tất cả').click();
+  await button(p, 'Bắt đầu phiên Gia sư').click();
+  const meta = p.locator('.workbench-subbar .question-meta');
+  const code = meta.getByText(/^QA-Q\d+$/);
+  const next = button(p.locator('footer.workbench-action-bar'), 'Câu tiếp theo');
+  const visited = [];
+  for (;;) {
+    await code.waitFor();
+    const id = (await code.innerText()).trim();
+    need(!visited.includes(id), `Mã câu lặp khi tìm ${question}`);
+    visited.push(id);
+    if (id === question) break;
+    need(await next.isVisible(), `Hết phiên sau ${visited.length} câu, thiếu ${question}`);
+    await next.click();
+    await meta.getByText(id, { exact: true }).waitFor({ state: 'hidden' });
+  }
+  c.step(tag + '-question', { question, visited });
+  await submitTutorAnswer(p);
+}
+
+async function submitTutorAnswer(p) {
+  await p.locator('button.option-btn:enabled').first().click();
+  await button(p, /Nộp đáp án/).click();
+}
+
+async function labels(buttons) {
+  const list = await buttons.evaluateAll(nodes => nodes.map(b => {
+    const spans = b.querySelectorAll(':scope > span');
+    const name = (spans[0]?.innerText ?? '').replace(/^\s*[1-4]?\s*·?\s*/, '').trim();
+    const interval = spans[1]?.checkVisibility({ visibilityProperty: true }) ? spans[1].innerText.trim() : '';
+    return { name, label: (name + ' ' + interval).trim(), pressed: b.getAttribute('aria-pressed') === 'true' };
+  }));
+  need(list.length === 4 && ratings.every(name => list.some(b => b.name === name)), 'Thiếu bốn mức FSRS');
+  return {
+    labels: ratings.map(name => list.find(b => b.name === name).label),
+    pressed: list.filter(b => b.pressed).map(b => b.name),
+  };
+}
+
+async function fsrs(p, c, work, run) {
+  let prev = lastReview(work);
+  let bug = false;
+  const read = (kind, question, rating) => {
+    const r = lastReview(work, kind, question);
+    need(r.seq > prev.seq && (!rating || r.rating === rating), 'Thiếu review log mới khớp thao tác');
+    if (kind === 'qbank' && rating) {
+      need(r.source === 'user_override' && r.supersedes === prev.seq && r.reviewed === prev.reviewed,
+        'Log đổi mức không thay thế đúng lượt ôn');
+    } else need(r.source === (rating ? 'manual' : 'auto'), 'Sai nguồn review log');
+    prev = r;
+    return r;
+  };
+  const dock = p.locator('footer.workbench-action-bar');
+  const group = dock.getByRole('group').filter({ has: p.locator('button.rate-btn') });
+  const buttons = group.locator('button.rate-btn');
+  const line = dock.getByTestId('fsrs-saved-status');
+  // Bản RM-04 vẫn phải kiểm tra trạng thái nếu dòng này biến mất hoàn toàn.
+  let requireStatus = run.refSha?.startsWith('b9a98e9') ?? false;
+  const captureDock = async name => {
+    await group.locator('button.rate-btn:enabled').first().waitFor();
+    const bar = await labels(buttons);
+    const status = await line.isVisible() ? {
+      text: (await line.innerText()).replace(/\s+/g, ' ').trim(),
+      state: await line.getAttribute('data-state'),
+    } : null;
+    requireStatus ||= (await line.count()) > 0;
+    c.shot(name, await dock.screenshot());
+    if (status && status.state !== 'idle') {
+      c.step(name, { ...bar, status });
+      throw new Missing(`Không xác nhận được lịch đã lưu · ${status.state}`);
+    }
+    return { ...bar, status };
+  };
+
+  // ZIP có QA-Q001 ở relearning. Chỉ thay đổi qua UI trên hồ sơ riêng.
+  for (const [tag, question] of [['warmup', 'QA-Q001'], ['review', 'QA-Q001'], ['learning', 'QA-Q007']]) {
+    await tutorQuestion(p, c, tag, question);
+    let bar = await captureDock(tag + '-auto');
+    const auto = read('qbank', question);
+    const autoStatus = requireStatus ? matchesStatus(bar.status, auto) : null;
+    c.step(tag + '-auto', { before: bar.labels, auto, pressed: bar.pressed, status: bar.status, statusMatch: autoStatus });
+    if (tag !== 'warmup') {
+      need(auto.prior === tag, `${question} cần trạng thái ${tag}, thấy ${auto.prior}`);
+      bug ||= autoStatus === false;
+    }
+    for (const rating of tag === 'warmup' ? [4] : [3, 4]) {
+      if (rating === auto.rating && tag === 'warmup') break;
+      const before = bar.labels;
+      const name = `${tag}-${rating}`;
+      await click(buttons.filter({ hasText: ratings[rating - 1] }));
+      bar = await captureDock(name);
+      const saved = read('qbank', question, rating);
+      const complete = before.every((label, i) => label !== ratings[i]);
+      const match = complete ? matches(before[rating - 1], saved, requireStatus ? 0 : 1) : null;
+      const statusMatch = requireStatus ? matchesStatus(bar.status, saved) : null;
+      const selected = bar.pressed.length === 1 && bar.pressed[0] === ratings[rating - 1];
+      c.step(name, { before, after: bar.labels, saved, match, pressed: bar.pressed, selected,
+        status: bar.status, statusMatch });
+      if (tag !== 'warmup') {
+        need(complete, `${question} thiếu khoảng ôn trước khi chọn ${ratings[rating - 1]}`);
+        bug ||= !match || statusMatch === false || (requireStatus && !selected);
+      }
+    }
+    if (tag === 'warmup') need(prev.state === 'review', 'QA-Q001 chưa chuyển sang review');
+  }
+  await review(p);
+  await click(button(p, /Hiện đáp án/));
+  const cardButtons = p.locator('main button:is(.rate-btn,.mobile-rate-btn):visible');
+  const { labels: before } = await labels(cardButtons);
+  await shot(p, c, 'card-front-rating');
+  await click(cardButtons.filter({ hasText: 'Tốt' }), 1100);
+  const saved = read('flashcard', null, 3);
+  const match = matches(before[2], saved);
+  c.step('Ôn thẻ', { before, saved, match });
+  await shot(p, c, 'card-after');
+  return bug || !match;
+}
+
+export async function captureMatrix(c, run, withSeed) {
+  // Nộp trong phiên Gia sư ghi tiến độ. Mỗi theme bắt đầu từ một bản sao seed mới.
+  for (const mode of themes) await withSeed(async p => {
+    const snap = async (id, ready) => {
+      await ready.waitFor({ state: 'visible' });
+      need(await theme(p) === mode, 'Sai theme');
+      await delay(450);
+      const cell = run.matrix.find(x => x.theme === mode && x.screen === id);
+      cell.win = await shot(p, c, mode + '-' + id);
+      c.step(mode + '-' + id);
+    };
+    const section = async (label, fn) => {
+      try { await fn(); return true; }
+      catch (e) {
+        c.step(mode + '-' + label + '-incomplete', { reason: clean(e) });
+        await p.reload();
+        await p.locator('aside.sidebar nav').waitFor();
+        return false;
+      }
+    };
+    const settings = async () => {
+      await nav(p, 'Cài đặt');
+      await click(p.getByRole('tab', { name: 'Chung' }));
+    };
+    await section('general', async () => {
+      await settings();
+      const group = name => p.getByRole('group', { name, exact: true });
+      await click(button(group('Chọn giao diện'), mode === 'ivory' ? 'Sáng' : 'Tối'));
+      if (mode !== 'ivory') await click(button(group('Nền khi dùng giao diện tối'), mode === 'hybrid' ? 'Giấy ngà' : 'Thuần tối'));
+      await snap('general', group('Chọn giao diện'));
+    });
+    if (await theme(p) !== mode) return;
+    await section('backup', async () => {
+      await settings();
+      await click(p.getByRole('tab', { name: 'Đồng bộ & Sao lưu' }));
+      await click(button(p, 'Sao lưu'));
+      await snap('backup', button(p, /Xuất bản sao/));
+    });
+    await section('dashboard', async () => {
+      await nav(p, 'Tổng quan');
+      await snap('dashboard', button(p, /Điểm yếu/));
+    });
+    await section('library', async () => {
+      await nav(p, 'Thư viện PDF');
+      if (await button(p, 'Về tủ sách').isVisible()) await click(button(p, 'Về tủ sách'));
+      const book = button(p, /Mở sách.*Giáo trình/);
+      await snap('shelf', book);
+      await click(book);
+      const input = p.locator('input[aria-label="Nhảy tới số trang hoặc nhãn trang in"]');
+      await input.fill('5');
+      await input.press('Enter');
+      await delay(1300);
+      await snap('reader', p.locator('.pdf-text-span').first());
+    });
+    await section('cards', async () => {
+      await review(p);
+      await snap('front', button(p, /Hiện đáp án/));
+      await click(button(p, /Hiện đáp án/));
+      await snap('back', button(p, /Tốt/));
+    });
+    await section('osce', async () => {
+      await nav(p, 'OSCE & Sổ tay');
+      await snap('osce', p.getByText('Lưu đồ OSCE', { exact: true }).first());
+    });
+    await section('palette', async () => {
+      await palette(p, false);
+      await snap('palette', p.locator('dialog[open] input').first());
+      await p.keyboard.press('Escape');
+    });
+    const setupReady = await section('setup', async () => {
+      await setup(p);
+      await snap('setup', button(p, 'Bắt đầu phiên Gia sư'));
+    });
+    if (!setupReady) return;
+    const questionReady = await section('question', async () => {
+      await button(p, 'Bắt đầu phiên Gia sư').click();
+      await button(p, /Nộp đáp án/).waitFor();
+      await snap('question', p.locator('button.option-btn:enabled').first());
+    });
+    if (!questionReady) return;
+    await section('explanation', async () => {
+      await submitTutorAnswer(p);
+      await snap('explanation', p.locator('.explain-pane .rationale-card').first());
+    });
+  });
+  need(run.matrix.every(cell => cell.win), 'Thiếu ô trong ma trận Windows');
+  return false;
+}
