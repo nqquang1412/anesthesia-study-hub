@@ -208,9 +208,10 @@ export function useWorkbenchKeyboard({
       }
 
       if (isSingleKeyShortcut(event, 'Enter', activeEl, composingRef.current)) {
-        // Giữ Enter gốc cho đáp án chưa chọn và các nút chức năng trong phiên.
+        // Giữ Enter gốc cho đáp án chưa chọn, các nút chức năng và mục điều hướng KHÁC mục hiện tại.
+        // Chỉ mục điều hướng đang chọn (aria-current="page") được coi là "đứng yên" để Enter nộp đáp án.
         if (activeEl?.matches('button, a[href], summary, [role="button"]') &&
-            !activeEl.matches('.option-btn[aria-pressed="true"], .sb-nav button, .floating-pill button:not([aria-haspopup])')) {
+            !activeEl.matches('.option-btn[aria-pressed="true"], .sb-nav button[aria-current="page"], .floating-pill button[aria-current="page"]:not([aria-haspopup])')) {
           return;
         }
         if (

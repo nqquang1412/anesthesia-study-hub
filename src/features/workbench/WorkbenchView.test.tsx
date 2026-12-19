@@ -1511,9 +1511,15 @@ describe('Enter và tiêu điểm trên các lựa chọn', () => {
     const nav = document.createElement('nav');
     nav.className = 'sb-nav';
     const button = document.createElement('button');
+    button.setAttribute('aria-current', 'page');
+    const other = document.createElement('button');
     const input = document.createElement('input');
-    nav.append(button, input);
+    nav.append(button, other, input);
     container!.prepend(nav);
+    // Mục điều hướng KHÁC mục hiện tại: Enter giữ hành vi gốc (điều hướng), không nộp đáp án.
+    other.focus();
+    expect(await keyAtFocus('Enter')).toBe(false);
+    expect(mockedApi.studySubmitTutorItem).not.toHaveBeenCalled();
     for (const init of [{ isComposing: true }, { keyCode: 229 }, {}]) {
       const target = 'keyCode' in init || 'isComposing' in init ? button : input;
       target.focus();
