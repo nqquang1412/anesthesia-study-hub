@@ -7,12 +7,35 @@ import { ForegroundError } from './android-foreground.mjs';
 import { displayState, setDisplay, withDisplay } from './android-display.mjs';
 import { blankBand, forms, geometry, imeCsv, imeFrame, imeReport, inputNodes, profiles } from './ime-measure.mjs';
 import { parse } from './measure.mjs';
-import { runIme } from './android-ime.mjs';
+import { closeIme, runIme } from './android-ime.mjs';
 
 const pause = async () => {};
 const large = profiles[2];
 const method = 'mInputShown=true';
 const inset = 'InsetsSource id=3 type=ime frame=[0,1630][1080,2400] visible=true';
+
+test('IME · chỉ Back khi IME mở, kiểm foreground hai phía và dừng ngay khi mất app',async () => {
+  for (const fail of ['trước','sau',null]) {
+    let open = true;
+    const calls = [];
+    const a = {
+      info:large,
+      shell:(_,key) => key === 'input_method' ? 'mInputShown=' + open : '',
+      assertForeground() {
+        const when = open ? 'trước' : 'sau';
+        calls.push(when);
+        if (fail === when) throw new ForegroundError('Sai foreground');
+      },
+      back() { calls.push('Back'); open = false; },
+    };
+    if (fail) await assert.rejects(closeIme(a,pause),ForegroundError);
+    else {
+      await closeIme(a,pause);
+      await closeIme(a,pause);
+    }
+    assert.deepEqual(calls,fail === 'trước' ? ['trước'] : ['trước','Back','sau']);
+  }
+});
 
 const baseline = artifacts + '/2026-12-19/baseline/726f1db/130dde05-fe22-4c37-87e7-b2053e0054ad/IME-avd.json';
 test('IME · baseline c3bde5e có đủ 88 số đo, tách lỗi nút và chuyển ô', { skip:!fs.existsSync(baseline) }, () => {
@@ -217,6 +240,7 @@ test('IME · chạy ngoại tuyến đủ ba luồng, 12 lần chạm có phản
   const before = displayState(shell);
   const ime = imeReport();
   const shots = new Set();
+  const exits = [];
   const c = { result:{ target:'avd',ime }, step() {}, shot(key) {
     assert.ok(!shots.has(key));
     shots.add(key);
@@ -253,7 +277,31 @@ test('IME · chạy ngoại tuyến đủ ba luồng, 12 lần chạm có phản
     reader() {}, draft() { open('reader'); },
     tap(rx) { if (rx.test('Thêm mục')) open('editor'); },
     tapXY([x]) {
-      if (x === 10) return open(null);
+      if (x === 10) {
+        assert.ok(!['reader','confirm'].includes(flow));
+        if (flow === 'shelf') exits.push('Tổng quan');
+        return open(null);
+      }
+      if (x === 12) {
+        assert.equal(focused,null);
+        assert.equal(text,'qaime');
+        exits.push('Hủy');
+        if (a.info.fontScale === 1.3) return open('confirm');
+        response = true;
+        return;
+      }
+      if (x === 14) {
+        assert.equal(flow,'confirm');
+        exits.push('Bỏ thay đổi');
+        open('reader');
+        response = true;
+        return;
+      }
+      if (x === 16) {
+        assert.equal(response,true);
+        exits.push('Về tủ sách');
+        return open('shelf');
+      }
       if (x === 30) return open('devine');
       if (x === 50) { checked = true; return; }
       if (x === 70) {
@@ -269,8 +317,12 @@ test('IME · chạy ngoại tuyến đủ ba luồng, 12 lần chạm có phản
     dump() {
       const nodes = [node('Tổng quan','Button',10),node('Cân nặng lý tưởng theo Devine','Button',30)];
       if (!flow) return [...nodes,node('Tổng quan học tập','TextView',5)];
-      if (response && flow === 'reader') return [...nodes,node('Nội dung PDF: QA synthetic','View',20)];
-      if (flow === 'reader') nodes.push(node('Đóng khung ghi chú highlight','Button',10));
+      if (flow === 'shelf') return nodes;
+      if (flow === 'confirm') return [node('Bỏ thay đổi chưa lưu?','Dialog',1),
+        node('Ở lại','Button',2),node('Bỏ thay đổi','Button',14)];
+      if (response && flow === 'reader') return [...nodes,node('Nội dung PDF: QA synthetic','View',20),
+        node('Về tủ sách','Button',16)];
+      if (flow === 'reader') nodes.push(node('Đóng khung ghi chú highlight','Button',8));
       const { fields,action } = forms[flow];
       const inputs = fields.map((name,i) => [
         node(name,'TextView',5),{ ...node(i === fields.length-1 ? text : '','EditText',100+i*20),focused:focused === i },
@@ -279,12 +331,15 @@ test('IME · chạy ngoại tuyến đủ ba luồng, 12 lần chạm có phản
       nodes.push(...(flow === 'reader' ? inputs.reverse() : inputs).flat(),
         { ...node('Tôi đã đối chiếu nội dung với nguồn.','CheckBox',50),checked },node(action,'Button',70));
       if (hidden && focused !== null) Object.assign(nodes.at(-1),{visible:false,b:[0,0,0,0]});
+      if (flow === 'reader') nodes.push(node('Hủy','Button',12));
       if (response) nodes.push(node('Còn thiếu · b','TextView',90));
       return nodes;
     },
   });
   assert.equal(await runIme(a,c,pause),false);
   assert.equal(taps,12);
+  assert.deepEqual(exits,profiles.flatMap(() => ['Về tủ sách','Tổng quan']));
+  exits.length = 0;
   assert.equal(ime.rows.filter(row => row.switched).length,8);
   assert.equal(ime.rows.filter(row => row.tapStatus === 'PASS').length,12);
   assert.ok(ime.rows.every(row => row.status === 'PASS' && row.before && row.open && row.closed));
@@ -298,6 +353,8 @@ test('IME · chạy ngoại tuyến đủ ba luồng, 12 lần chạm có phản
     row.buttonState === 'ngoài màn hình' && row.buttonAbove === false));
   assert.equal(taps,12);
   assert.equal(swipes,16);
+  assert.deepEqual(exits,profiles.flatMap(p => ['Hủy',...(p.fontScale === 1.3 ? ['Bỏ thay đổi'] : []),
+    'Về tủ sách','Tổng quan']));
   assert.equal(rows.filter(r => r.switchStatus === 'PASS' && r.switched).length,4);
   assert.equal(rows.filter(r => r.switchStatus === 'NOT_TESTED' && r.switchReason).length,4);
   assert.deepEqual(displayState(shell),before);

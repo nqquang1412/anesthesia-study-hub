@@ -5,8 +5,9 @@ const nav = 'Điều hướng di động';
 const bar = 'Thanh tiêu đề di động';
 const maxSteps = 7;
 const highlight = /^Tạo hoặc chỉnh sửa highlight và ghi chú lề$/;
+const closeNote = /^Đóng khung ghi chú highlight$/;
 const close = /^Đóng(?:\s|$|…)/;
-const button = (nodes, rx, parent) => nodes.find(n => n.visible && n.clickable &&
+const button = (nodes, rx, parent) => nodes.find(n => n.visible && n.clickable && n.cls !== 'EditText' &&
   (!parent || n.parent === parent) && (rx.test(n.label) || rx.test(n.desc)));
 
 export function dashboard(nodes) {
@@ -51,33 +52,62 @@ export async function uiFailure(a, c, key, reason, nodes) {
   return new UiError(reason);
 }
 
-// Không dùng Back để dò màn. Chỉ lùi khi cây hiện tại xác nhận có lớp phủ.
+function noteExit(nodes, dialog, allowDraft) {
+  const start = nodes.findIndex(n => highlight.test(n.label) || closeNote.test(n.label));
+  if (start < 0 || (dialog && nodes.indexOf(dialog) > start)) return;
+  const sheet = nodes.slice(start);
+  // Ô ghi chú đứng trước ô thẻ. Không dùng mã ở ô khác hoặc nhãn đã trim để cho phép bỏ nháp.
+  const [value, ...tags] = sheet.filter(n => n.cls === 'EditText').map(n => n.value ?? n.label);
+  const synthetic = allowDraft && /^(?:qaime|QA-[A-Za-z0-9]+(?:[-_][A-Za-z0-9]+)*)$/.test(value);
+  if ((value && !synthetic) || tags.some(Boolean)) throw new Error('Chưa xác minh nháp ghi chú QA');
+  // WebView có thể báo bounds khác 0 cho nút đã cuộn ra ngoài sheet.
+  const inside = sheet.filter(n => !dialog || (n.b[0] >= dialog.b[0] && n.b[1] >= dialog.b[1] &&
+    n.b[2] <= dialog.b[2] && n.b[3] <= dialog.b[3]));
+  const hit = button(inside,/^Hủy$/) ?? button(inside,closeNote);
+  return { hit, synthetic };
+}
+
+// Không dùng Back để dò màn. Chỉ lùi khi lớp phủ không còn nút UI.
 export async function goHome(a, c, pause = delay, closeKeyboard) {
-  let nodes, openedMore = false, backed = false, dismissingNote = false;
+  let nodes, openedMore = false, backed = false, dismissingNote = false, revealedReader = false;
   try {
     if (closeKeyboard) await closeKeyboard(a,pause);
     for (let step = 0; step <= maxSteps; step++) {
       nodes = await readScreen(a);
       const dialog = nodes.findLast(n => n.visible && n.cls === 'Dialog');
-      const note = find(nodes,highlight) || nodes.some(n => n.label === 'Đóng khung ghi chú highlight');
+      const justDismissed = dismissingNote;
+      dismissingNote = false;
+      const overlay = dialog ? nodes.slice(nodes.indexOf(dialog)) : nodes;
+      const prompt = find(overlay,/^Bỏ thay đổi chưa lưu\?$/);
+      const discard = button(overlay,/^Bỏ thay đổi$/);
+      const note = !prompt && !discard && noteExit(nodes,dialog,!!closeKeyboard);
       const more = find(nodes,/^Thêm mục điều hướng$|^Đóng điều hướng$/);
       const home = button(nodes,/^Tổng quan$/,nav) ?? button(nodes.filter(n => n.cls === 'Button'),/^Tổng quan$/);
       let hit = button(nodes,/^(Lưu và rời|Tạm dừng và rời)$/);
-      if (dismissingNote && find(nodes,/^Bỏ thay đổi chưa lưu\?$/) && find(nodes,/^Ở lại$/)) {
-        hit = button(nodes,/^Bỏ thay đổi$/);
+      if (prompt || discard) {
+        if (!justDismissed || !prompt || !button(overlay,/^Ở lại$/) || !discard) {
+          throw new Error('Chưa xác minh yêu cầu bỏ nháp QA');
+        }
+        hit = discard;
+      } else if (note) {
+        hit = note.hit;
+        dismissingNote = !!hit && note.synthetic;
       } else if (more && home && home.parent !== nav) {
         hit = home;
-      } else if (note && (!dialog || highlight.test(dialog.label))) {
-        // Trên phoneS đầu sheet có thể đã cuộn khỏi màn hình khi nhập ghi chú.
-        hit = button(nodes,/^Đóng khung ghi chú highlight$/) ?? button(nodes,/^Hủy$/);
-        // Chỉ xác nhận bỏ chính nháp synthetic do IME vừa nhập.
-        dismissingNote = !!closeKeyboard && nodes.some(n => n.cls === 'EditText' && n.label === 'qaime');
       } else {
         hit ??= button(nodes,/^Đóng Cài đặt$/) ?? button(nodes,close);
+        if (!hit && dialog) hit = button(overlay,/^Hủy$/);
       }
       if (!hit && !dialog && !note && !more) {
         if (dashboard(nodes)) return nodes;
-        hit = home ?? button(nodes,/^(Về tủ sách|Về kho thẻ|Về Thiết lập|Thiết lập)$/);
+        const pdf = find(nodes,/^Nội dung PDF:.*QA synthetic/);
+        hit = button(nodes,/^Về tủ sách$/) ?? button(nodes,/^←$/,pdf ? undefined : 'Công cụ đọc PDF');
+        if (!hit && !home && pdf && !revealedReader && !find(nodes,/^Công cụ đọc PDF$/)) {
+          // Chạm trang synthetic một lần để hiện lại thanh công cụ Reader.
+          hit = pdf;
+          revealedReader = true;
+        }
+        hit ??= home ?? button(nodes,/^(Về kho thẻ|Về Thiết lập|Thiết lập)$/);
         if (!hit && !openedMore) {
           hit = button(nodes,/^Thêm$/);
           openedMore = !!hit;
@@ -85,7 +115,11 @@ export async function goHome(a, c, pause = delay, closeKeyboard) {
       }
       if (step === maxSteps) break;
       if (hit) a.tapXY(hit.b);
-      else if (dialog && !backed) {
+      else if (note && dialog) {
+        const [l,t,r,b] = dialog.b;
+        const x = Math.floor((l+r)/2);
+        a.shell('input','swipe',x,Math.floor(t+.8*(b-t)),x,Math.floor(t+.3*(b-t)),450);
+      } else if (dialog && !backed && !nodes.some(n => n.visible && n.clickable && n.cls === 'Button')) {
         a.assertForeground();
         a.back();
         backed = true;

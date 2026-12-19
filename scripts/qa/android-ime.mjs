@@ -13,8 +13,10 @@ export async function closeIme(a, pause) {
   const state = frame(a);
   if (state.open === false) return;
   need(state.open, 'Không xác nhận được trạng thái IME để Back');
+  a.assertForeground();
   a.back();
   await pause(650);
+  a.assertForeground();
   need(frame(a).open === false, 'Back chưa đóng IME');
 }
 
@@ -39,8 +41,7 @@ async function reveal(a, row, select, pause) {
   throw new Missing('Chưa đưa được ô vào vùng chạm');
 }
 
-async function openForm(a, c, row, pause) {
-  await goHome(a,c,pause,closeIme);
+async function openForm(a, row, pause) {
   if (row.flow === 'reader') {
     await a.reader();
     await a.draft({ allowScroll:true });
@@ -90,7 +91,9 @@ async function focus(a,c,row,initial,phase,pause) {
   await pause(850);
   let nodes = await a.dump();
   if (phase === 'open' && row.flow !== 'editor' && row.field !== 'Thẻ thuật ngữ') {
-    need(input(nodes,row).focused && frame(a).open,'Chưa focus để nhập mã QA');
+    const field = input(nodes,row);
+    need(field.focused && frame(a).open,'Chưa focus để nhập mã QA');
+    if (row.flow === 'reader') need((field.value ?? field.label) === '','Ô ghi chú không trống');
     a.shell('input','text',row.flow === 'reader' ? 'qaime' : '175');
     await pause(450);
     nodes = await a.dump();
@@ -162,7 +165,6 @@ async function switchField(a,c,row,second,pause) {
 }
 
 async function measureField(a,c,row,pause) {
-  await closeIme(a,pause);
   const last = row.index === forms[row.flow].fields.length-1;
   if (last && row.flow === 'editor') await enableSave(a,row,pause);
   const select = nodes => input(nodes,row);
@@ -224,11 +226,14 @@ export async function runIme(a,c,pause = delay) {
         // Kích thước chưa xác minh được, không tiếp tục thao tác với tọa độ cũ.
         break;
       }
+      await goHome(a,c,pause,closeIme);
       for (const flow of Object.keys(forms)) {
         const group = rows.filter(row => row.flow === flow);
         for (const row of group) row.keyboard = current.keyboard;
+        let completed = 0;
         try {
-          await openForm(a,c,group[0],pause);
+          await openForm(a,group[0],pause);
+          await closeIme(a,pause);
           for (const row of group) {
             try { await measureField(a,c,row,pause); }
             catch (e) {
@@ -236,14 +241,18 @@ export async function runIme(a,c,pause = delay) {
               row.reason = clean(e);
             }
             c.step(p.key + '-' + flow + '-' + row.index,{ status:row.status });
+            // Giữ form để đo đổi focus, đóng IME cả khi ô vừa đo thiếu bằng chứng.
+            completed++;
+            if (completed < group.length) await closeIme(a,pause);
           }
         } catch (e) {
           if (!(e instanceof Missing)) throw e;
-          for (const row of group) row.reason = clean(e);
+          for (const row of group.slice(completed)) row.reason = clean(e);
           c.step(p.key + '-' + flow,{ reason:clean(e) });
         }
+        // Dọn sheet và nháp ngay khi xong form, trước khi mở luồng tiếp theo.
+        await goHome(a,c,pause,closeIme);
       }
-      await goHome(a,c,pause,closeIme);
     }
   },pause);
   ime.restored = true;

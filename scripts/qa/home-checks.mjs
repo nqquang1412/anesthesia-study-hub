@@ -14,10 +14,13 @@ const tab = node('Tổng quan','Button','Điều hướng di động');
 const home = [title('Tổng quan'),tab];
 const settings = [title('Cài đặt'),node('Cài đặt'),tab,node('Thêm')];
 const sheet = 'Tạo hoặc chỉnh sửa highlight và ghi chú lề';
+const confirm = [node('Bỏ thay đổi chưa lưu?','Dialog'),node('Ở lại'),node('Bỏ thay đổi')];
+const draft = value => [node(sheet,'Dialog'),node('Đóng khung ghi chú highlight'),
+  { ...node(value.trim(),'EditText'),value },node('','EditText'),node('Hủy'),node('Lưu highlight')];
 
 function fixture(...pages) {
   let i = 0, stopped = false;
-  const actions = [], evidence = {};
+  const actions = [], evidence = {}, foreground = [];
   const next = action => {
     actions.push(action);
     if (i + 1 < pages.length) i++;
@@ -30,8 +33,10 @@ function fixture(...pages) {
       next(hit.label);
     },
     back:() => next('Back'),
+    shell(...args) { next(args); },
     stopped:() => stopped,
     assertForeground() {
+      foreground.push(i);
       if (!pages[i]) { stopped = true; throw new Error('Sai foreground'); }
     },
     png:() => 'png',
@@ -40,7 +45,7 @@ function fixture(...pages) {
     shot(key,data) { evidence[key + '.png'] = data; },
     xml(key,data) { evidence[key + '.xml'] = data; },
   };
-  return { actions, evidence, run:closeKeyboard => goHome(a,c,() => {},closeKeyboard) };
+  return { actions, evidence, foreground, run:closeKeyboard => goHome(a,c,() => {},closeKeyboard) };
 }
 
 for (const [name,pages,expected] of [
@@ -50,7 +55,7 @@ for (const [name,pages,expected] of [
   ['dialog Cài đặt ẩn thanh dưới',[[node('Cài đặt','Dialog'),node('Đóng Cài đặt')],settings,home],
     ['Đóng Cài đặt','Tổng quan']],
   ['sheet che tiêu đề Tổng quan',[[...home,node('Điểm yếu','Dialog'),node('Đóng phân tích')],home],['Đóng phân tích']],
-  ['sheet không nút đóng',[[node('Điểm yếu','Dialog')],home],['Back']],
+  ['dialog có Hủy',[[node('Điểm yếu','Dialog'),node('Hủy')],home],['Hủy']],
   ['Thêm khi thiếu tab',[[node('Thêm')],[node('Thêm mục điều hướng','Dialog'),node('Đóng điều hướng'),
     node('Tổng quan','Button','Thêm mục điều hướng')],home],['Thêm','Tổng quan']],
   ['IME · đầu sheet ngoài viewport',[[node('Về tủ sách'),node(sheet,'Dialog'),
@@ -67,12 +72,69 @@ for (const [name,pages,expected] of [
   });
 }
 
-test('Tổng quan · chỉ bỏ nháp IME có đúng mã do QA nhập',async () => {
-  for (const value of ['qaime','khác']) {
-    const h = fixture([node(sheet,'Dialog'),node('Hủy'),node(value,'EditText')],
-      [node('Bỏ thay đổi chưa lưu?','Dialog'),node('Ở lại'),node('Bỏ thay đổi')],home);
-    await h.run(() => h.actions.push('IME'));
-    assert.deepEqual(h.actions,['IME','Hủy',value === 'qaime' ? 'Bỏ thay đổi' : 'Back']);
+test('Tổng quan · phoneS không back-stack, nút đóng có bounds nhưng ở trên sheet',async () => {
+  const page = draft('qaime');
+  page[0].b = [0,812,720,1560];
+  page[1].b = [580,634,676,732];
+  page[4].b = [318,1272,422,1368];
+  const h = fixture(page,[node('Về tủ sách'),tab],[tab],home);
+  await h.run(() => {});
+  assert.deepEqual(h.actions,['Hủy','Về tủ sách','Tổng quan']);
+});
+
+test('Tổng quan · cuộn trong sheet khi cả hai nút ở ngoài, đọc lại trước khi chạm',async () => {
+  const page = draft('qaime');
+  page[0].b = [0,800,720,1500];
+  page[1].b = [580,634,676,732];
+  page[4].b = [318,1510,422,1606];
+  const h = fixture(page,draft('qaime'),[node('Về tủ sách')],[tab],home);
+  await h.run(() => {});
+  assert.deepEqual(h.actions,[['input','swipe',360,1360,360,1010,450],'Hủy','Về tủ sách','Tổng quan']);
+});
+
+test('Tổng quan · hiện lại thanh công cụ của PDF synthetic và dùng mũi tên Reader',async () => {
+  const pdf = node('Nội dung PDF: QA synthetic','View');
+  const h = fixture([{ ...pdf,clickable:true }],[pdf,node('←'),tab],[tab],home);
+  await h.run();
+  assert.deepEqual(h.actions,[pdf.label,'←','Tổng quan']);
+});
+
+test('Tổng quan · có back-stack, ưu tiên UI và chỉ Back khi dialog hết nút',async () => {
+  const h = fixture([node('Điểm yếu','Dialog')],settings,home);
+  await h.run();
+  assert.deepEqual(h.actions,['Back','Tổng quan']);
+  assert.deepEqual(h.foreground,[0,1]);
+});
+
+test('Tổng quan · chỉ bỏ nháp synthetic khi xác nhận ngay sau Hủy',async () => {
+  for (const value of ['qaime','QA-RM01-1']) {
+    const h = fixture(draft(value),confirm,[node('Về tủ sách')],[tab],home);
+    await h.run(() => {});
+    assert.deepEqual(h.actions,['Hủy','Bỏ thay đổi','Về tủ sách','Tổng quan']);
+  }
+});
+
+test('Tổng quan · R7 Hủy → Về tủ sách → Bỏ thay đổi không được dùng lại quyền bỏ nháp',async () => {
+  const h = fixture(draft('qaime'),[node('Về tủ sách')],confirm,home);
+  await assert.rejects(h.run(() => {}),/Chưa xác minh yêu cầu bỏ nháp/);
+  assert.deepEqual(h.actions,['Hủy','Về tủ sách']);
+});
+
+test('Tổng quan · không xác nhận khi thiếu nút Ở lại hoặc sau khi đã bỏ nháp một lần',async () => {
+  for (const pages of [[confirm.filter(n => n.label !== 'Ở lại')],[confirm,confirm]]) {
+    const h = fixture(draft('qaime'),...pages,home);
+    await assert.rejects(h.run(() => {}),/Chưa xác minh yêu cầu bỏ nháp/);
+    assert.deepEqual(h.actions,pages.length === 1 ? ['Hủy'] : ['Hủy','Bỏ thay đổi']);
+  }
+});
+
+test('Tổng quan · không hủy ghi chú khác, mã ở ô thẻ hoặc mã chỉ khớp sau trim',async () => {
+  const tag = draft('');
+  tag[3] = node('qaime','EditText');
+  for (const page of [draft('khác'),draft('qaime '),draft('QA-1 ghi chú'),tag]) {
+    const h = fixture(page,confirm,home);
+    await assert.rejects(h.run(() => {}),/Chưa xác minh nháp ghi chú/);
+    assert.deepEqual(h.actions,[]);
   }
 });
 
@@ -102,7 +164,7 @@ test('Tổng quan · XML audit thật qua sheet, Reader, tủ sách và trang C�
   { skip:!fs.existsSync(old) },async () => {
     const xml = name => parse(fs.readFileSync(old + '/_data/android/ui-phoneL-' + name + '-port-obsidian.xml','utf8'),pkg);
     for (const [screens,actions] of [
-      [['reader-highlight-create','reader-open','library-shelf-seeded'],['Đóng khung ghi chú highlight','Về tủ sách','Tổng quan']],
+      [['reader-highlight-create','reader-open','library-shelf-seeded'],['Hủy','Về tủ sách','Tổng quan']],
       [['more-sheet-open','restore-result-after-confirm'],['Đóng điều hướng','Tổng quan']],
       [['flashcards-seeded','flashcards-manage-list'],['Về kho thẻ','Tổng quan']],
       [['workbench-tutor-question','workbench-setup'],['Thiết lập','Tổng quan']],

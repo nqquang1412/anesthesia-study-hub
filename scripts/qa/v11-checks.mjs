@@ -69,7 +69,9 @@ function mock(fault, xml = false) {
     active:() => state !== 'launcher',
     top:() => state === 'foreign' ? 'other.launcher/other.launcher.Activity'
       : a.active() ? qaPkg + '/' + pkg + '.MainActivity' : launcher,
-    assertForeground() { throw new ForegroundError('Sai foreground'); },
+    assertForeground() {
+      if (state === 'foreign' || !a.active()) throw new ForegroundError('Sai foreground');
+    },
     start:() => go(fault === 'restored' ? 'overlay' : 'home'), exit:() => go('launcher'),
     png:() => assert.ok(a.active()),
     dump:() => { assert.ok(a.active()); return screens[state]; },
