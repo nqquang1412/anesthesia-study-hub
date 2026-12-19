@@ -6,7 +6,7 @@ body:
   - type: markdown
     attributes:
       value: |
-        Mỗi phiếu xin một quyết định từ Chủ dự án (`nqquanggmhs-boop`). Với Cổng 2, đổi `[Ý tưởng]` thành `[Ngoại lệ]` trong tiêu đề.
+        Mỗi phiếu xin một quyết định từ Chủ dự án (`nqquang1412`). Với Cổng 2, đổi `[Ý tưởng]` thành `[Ngoại lệ]` trong tiêu đề.
         Nếu thuộc chuyên đề Giao diện UI, đính kèm mô tả Trước → Sau và bản xem trước trực quan.
         Giữ nguyên bản đã trình; khi sửa, đăng bản `vN` đầy đủ trong bình luận mới và tăng phiên bản ở tiêu đề.
   - type: textarea
@@ -33,7 +33,7 @@ body:
   - type: dropdown
     id: decision
     attributes:
-      label: "Chủ dự án (nqquanggmhs-boop) chọn một lệnh để bình luận (hoặc chốt trong Chat)"
+      label: "Chủ dự án (nqquang1412) chọn một lệnh để bình luận (hoặc chốt trong Chat)"
       options:
         - "Ý tưởng · /duyet v1 · /sua v1 <ý muốn sửa> · /hoan v1 · /loai v1"
         - "Ngoại lệ · /chap-thuan v1 · /sua v1 <ý muốn sửa> · /hoan v1 · /loai v1"

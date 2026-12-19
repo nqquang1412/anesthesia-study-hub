@@ -14,7 +14,7 @@ body:
     id: approved_scope
     attributes:
       label: "Phiếu gốc, quyết định, khóa công việc và chuyên viên phụ trách"
-      description: "Dán liên kết quyết định Cổng 1 (từ nqquanggmhs-boop), khóa ASH-<phiếu>-<thứ tự>, Milestone, chuyên viên thực thi (ash-rust-engineer / ash-frontend-engineer), và trạng thái Cổng 2."
+      description: "Dán liên kết quyết định Cổng 1 (từ nqquang1412), khóa ASH-<phiếu>-<thứ tự>, Milestone, chuyên viên thực thi (ash-rust-engineer / ash-frontend-engineer), và trạng thái Cổng 2."
     validations:
       required: true
 
@@ -66,5 +66,5 @@ body:
           required: true
         - label: "Không phá vỡ `SQLite Schema v1` (`user_version = 1`), tính bất biến `question_revisions` và ranh giới lưu trữ cục bộ (`<project-root>/data/` & `<filesDir>/ash_data/`)"
           required: true
-        - label: "Đã xác minh quyết định Cổng 1 của nqquanggmhs-boop. Nếu chạm Cổng 2, dừng chờ chấp thuận trước khi sửa."
+        - label: "Đã xác minh quyết định Cổng 1 của nqquang1412. Nếu chạm Cổng 2, dừng chờ chấp thuận trước khi sửa."
           required: true

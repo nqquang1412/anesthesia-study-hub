@@ -15,7 +15,7 @@ Thực hiện với tâm thế **chỉ đọc** (không tự sửa code nguồn 
    - **Lưu trữ & Platform:** Giữ `<project-root>/data/` (Windows), `<filesDir>/ash_data/` & `allowBackup="false"` / `16 KiB` / `tauri/custom-protocol` (Android).
    - **SQLite & Y khoa:** Không phá `Schema v1` (`user_version = 1`), triggers bất biến `question_revisions` / `srs_review_logs`, `non-CDS`, `Truth-telling UI`, và chặn phím tắt `Telex`/`VNI` (`isComposing || keyCode === 229`).
    - **Offline & QA Policy:** `0` CDN ngoài trong `dist/`; không commit QA screenshots/recordings/dumps mới sai chính sách.
-   - **Chuẩn Cổng 1 & Cổng 2:** Đối chiếu quyết định Cổng 1 của `nqquanggmhs-boop` và xác nhận PR không lén chạm 6 mục Cổng 2.
+   - **Chuẩn Cổng 1 & Cổng 2:** Đối chiếu quyết định Cổng 1 của `nqquang1412` và xác nhận PR không lén chạm 6 mục Cổng 2.
 3. **Kiểm chứng Độ tin cậy & Bằng chứng:**
    - Đối chiếu regression tests bao phủ các ca biên và lỗi dễ gặp (Unicode/khoảng trắng, xoay Dọc ↔ Ngang tablet, Windows paths, PowerShell 5.1, `CI=true`).
    - Xác minh mọi lệnh test/CI báo cáo trong PR khớp chính xác SHA `HEAD` hiện tại (không chấp nhận số liệu cũ hoặc CI giả định).

@@ -30,4 +30,4 @@ Sử dụng kỹ năng này khi Chủ dự án phát lệnh mở một đợt t�
    - Nếu là chuyên đề **Đại tu Giao diện**, trình kèm bản phác UI trực quan để Chủ dự án phản hồi ngay trên thiết kế.
 5. **Trình Cổng 1 & đồng bộ GitHub:**
    - Trình danh sách `3–5` Pitch ngay trong khung Chat **và** mở phiếu `[Chờ duyệt] [Ý tưởng] v1 · ...` trên GitHub bằng tài khoản `jimmyngo1412-sv` (theo `.github/ISSUE_TEMPLATE/decision.yml`).
-   - Dừng tuyệt đối ở Cổng 1 — không tạo Issue thực thi, không tách nhánh, không viết code trước khi `nqquanggmhs-boop` chốt chọn.
+   - Dừng tuyệt đối ở Cổng 1 — không tạo Issue thực thi, không tách nhánh, không viết code trước khi `nqquang1412` chốt chọn.

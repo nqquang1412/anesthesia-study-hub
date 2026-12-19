@@ -39,5 +39,5 @@ Không tự review code mình viết. Khi HEAD thay đổi, kiểm tra và revie
 
 ## Quyết định gộp trên Dots
 - **Thông thường:** Tổng Quản (`jimmyngo1412-sv`) được gộp sau khi có Cổng 1 hợp lệ, không chạm Cổng 2, CI xanh trên `HEAD`, và Biên bản Đánh giá Độc lập kết luận `APPROVE` đúng SHA cuối.
-- **[Trường hợp cần PO (`Cổng 2`)](https://github.com/nqquanggmhs-boop/anesthesia-study-hub/blob/main/README.md#quy-trình-dots):** ghi lý do và liên kết chấp thuận của `nqquanggmhs-boop` trước khi thực hiện/gộp; nếu không áp dụng, ghi `N/A`.
+- **[Trường hợp cần PO (`Cổng 2`)](https://github.com/nqquang1412/anesthesia-study-hub/blob/main/README.md#quy-trình-dots):** ghi lý do và liên kết chấp thuận của `nqquang1412` trước khi thực hiện/gộp; nếu không áp dụng, ghi `N/A`.
   - <!-- Ghi rõ phạm vi và quyết định, không tự đánh dấu đã duyệt. -->

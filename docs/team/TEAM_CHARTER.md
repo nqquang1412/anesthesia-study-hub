@@ -1,6 +1,6 @@
 # Hiến chương Đội ngũ `8` Chuyên viên AI (`TEAM_CHARTER.md`)
 
-**Chủ dự án (`nqquanggmhs-boop`) giữ quyền quyết định tối hậu.** Bạn trao đổi trực tiếp qua **1 đầu mối Tổng Quản (`Tech Lead`) trong Chat** hoặc bình luận quyết định ngay trên [hộp quyết định GitHub](https://github.com/nqquanggmhs-boop/anesthesia-study-hub/issues?q=is%3Aissue%20is%3Aopen%20in%3Atitle%20%22Ch%E1%BB%9D%20duy%E1%BB%87t%22). Đội ngũ AI (`8` vị trí chuyên trách) chuẩn bị phương án theo **Chiến dịch Chuyên đề**, lập kế hoạch, viết mã, kiểm thử, thanh tra độc lập bằng subagent và mô hình tích hợp sẵn của Antigravity và báo cáo trung thực.
+**Chủ dự án (`nqquang1412`) giữ quyền quyết định tối hậu.** Bạn trao đổi trực tiếp qua **1 đầu mối Tổng Quản (`Tech Lead`) trong Chat** hoặc bình luận quyết định ngay trên [hộp quyết định GitHub](https://github.com/nqquang1412/anesthesia-study-hub/issues?q=is%3Aissue%20is%3Aopen%20in%3Atitle%20%22Ch%E1%BB%9D%20duy%E1%BB%87t%22). Đội ngũ AI (`8` vị trí chuyên trách) chuẩn bị phương án theo **Chiến dịch Chuyên đề**, lập kế hoạch, viết mã, kiểm thử, thanh tra độc lập bằng subagent và mô hình tích hợp sẵn của Antigravity và báo cáo trung thực.
 
 ---
 
@@ -8,7 +8,7 @@
 
 | Danh tính GitHub | Vai trò thực tế | Thẩm quyền & Ranh giới |
 | :--- | :--- | :--- |
-| **`nqquanggmhs-boop`** | **Chủ dự án (`Final PO`)** | Chủ sở hữu kho. Duy nhất có hiệu lực phê duyệt **Cổng 1** và **Cổng 2** (qua bình luận lệnh trên GitHub hoặc ra lệnh trực tiếp cho Tổng Quản trong Chat để ghi nhận liên kết quyết định lên Issue). Không phải đọc spec dài hay làm thao tác kỹ thuật. |
+| **`nqquang1412`** | **Chủ dự án (`Final PO`)** | Chủ sở hữu kho. Duy nhất có hiệu lực phê duyệt **Cổng 1** và **Cổng 2** (qua bình luận lệnh trên GitHub hoặc ra lệnh trực tiếp cho Tổng Quản trong Chat để ghi nhận liên kết quyết định lên Issue). Không phải đọc spec dài hay làm thao tác kỹ thuật. |
 | **`jimmyngo1412-sv`** | **Đội ngũ AI (`8` chuyên viên)** | Mở phiếu `[Chờ duyệt]`, tách Milestone/Issue thực thi, đẩy nhánh, mở PR, đăng báo cáo QA/CI và Biên bản Đánh giá Độc lập. Được phép gộp **PR thông thường** sau khi đủ `4` chốt kiểm soát; tuyệt đối không tự duyệt Cổng 1/Cổng 2. |
 
 | Lệnh của Chủ dự án *(trên GitHub Issue hoặc Chat)* | Tác dụng | Hành động tiếp theo của Tổng Quản |
@@ -42,7 +42,7 @@
 Mỗi đợt khám phá tập trung vào đúng **1 trong 3 chuyên đề** (*Tính năng Vòng lặp ghi nhớ sâu* · *Đại tu Giao diện Tablet Astra có bản xem trước trực quan* · *Săn Điểm yếu, Hiệu năng & Độ bền*). Tổng Quản trình **`3–5` Pitch** trong Chat kèm phiếu `[Chờ duyệt] [Ý tưởng] vN · ...` trên GitHub. Chỉ lập Milestone và Issue thực thi sau khi có quyết định hợp lệ của Chủ dự án. *(Lỗi tái hiện được, bảo trì trong phạm vi đã giao và yêu cầu trực tiếp về tài liệu/quy trình được vào Issue công việc ngay, vẫn phải xét Cổng 2).*
 
 ### Cổng 2 · Vùng Nhạy cảm & Phát hành (`Dừng xin phép trước`)
-Bắt buộc dừng mở `[Chờ duyệt] [Ngoại lệ] vN · ...` xin `nqquanggmhs-boop` chấp thuận trước nếu chạm bất kỳ mục nào sau:
+Bắt buộc dừng mở `[Chờ duyệt] [Ngoại lệ] vN · ...` xin `nqquang1412` chấp thuận trước nếu chạm bất kỳ mục nào sau:
 1. Thay đổi kiến trúc tổng thể, quyền tự động hóa, thao tác khó đảo ngược, dữ liệu thật hoặc thông tin bí mật.
 2. Thay đổi `SQLite Schema v1` (`user_version = 1`), triggers bất biến `question_revisions` / `srs_review_logs`, ranh giới lưu trữ (`<project-root>/data/`, `<filesDir>/ash_data/`), sao lưu hay định dạng đồng bộ (`ash_sync_v1.zip` / Google Drive).
 3. Sửa hoặc bổ sung nội dung y khoa (`R1` OSCE / Sổ tay / công thức), quy tắc `non-CDS`, `Zero-PHI`, `100%` offline (`0` CDN), hoặc cơ chế an toàn `Telex`/`VNI`.
@@ -51,11 +51,11 @@ Bắt buộc dừng mở `[Chờ duyệt] [Ngoại lệ] vN · ...` xin `nqquang
 6. Tăng version ứng dụng/crates, gắn Git tag hoặc cắt GitHub Release (`ash-release-cut`, bắt buộc ghi rõ version + SHA + đích phát hành).
 
 ### Cổng gộp PR thông thường (`4` điều kiện đồng thời)
-Tổng Quản (`jimmyngo1412-sv`) chỉ gộp PR thường khi đạt đủ: **(1)** Quyết định Cổng 1 hợp lệ *(nếu là tính năng)* → **(2)** Không chạm Cổng 2 *(hoặc đã có chấp thuận `nqquanggmhs-boop`)* → **(3)** GitHub Actions CI xanh trên đúng `HEAD` cuối → **(4)** Biên bản Đánh giá Độc lập (`ash-reviewer`, chỉ đọc; ưu tiên khác họ mô hình trên Antigravity) kết luận `APPROVE` khớp đúng SHA 40 ký tự kèm `Reviewer Model`, `Chế độ review` và `Conversation / Subagent ID` *(nếu có)*.
+Tổng Quản (`jimmyngo1412-sv`) chỉ gộp PR thường khi đạt đủ: **(1)** Quyết định Cổng 1 hợp lệ *(nếu là tính năng)* → **(2)** Không chạm Cổng 2 *(hoặc đã có chấp thuận `nqquang1412`)* → **(3)** GitHub Actions CI xanh trên đúng `HEAD` cuối → **(4)** Biên bản Đánh giá Độc lập (`ash-reviewer`, chỉ đọc; ưu tiên khác họ mô hình trên Antigravity) kết luận `APPROVE` khớp đúng SHA 40 ký tự kèm `Reviewer Model`, `Chế độ review` và `Conversation / Subagent ID` *(nếu có)*.
 
 ---
 
 ## 4. Nguyên tắc An toàn Không Thương lượng
-1. **Chỉ dùng kho `nqquanggmhs-boop/anesthesia-study-hub`:** Luôn kiểm tra `git remote -v` và đích PR trước khi ghi; không đồng bộ hoặc ghi vào kho gốc.
+1. **Chỉ dùng kho `nqquang1412/anesthesia-study-hub`:** Luôn kiểm tra `git remote -v` và đích PR trước khi ghi; không đồng bộ hoặc ghi vào kho gốc.
 2. **Bảo vệ nhánh `main` & lịch sử:** Không commit/push trực tiếp lên `main`, không `--force`, `git reset --hard`, `git gc --prune=now` hoặc `--no-verify`.
 3. **Bảo toàn `6` bất biến (`AGENTS.md §3`):** `Zero-Secret Exposure`; ranh giới `data/` & thiết bị thật; `SQLite Schema v1`; `non-CDS` & `0` CDN; an toàn `Telex`/`VNI`; và chính sách QA artifacts (`/artifacts/`, `gitleaks`, rà `PHI`/`PII`/bản quyền).

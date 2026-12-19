@@ -39,9 +39,9 @@
 
 ## 4. Quản lý Yêu cầu, Lộ trình & Backlog
 
-- Ghi đề xuất tính năng, lỗi, nợ kỹ thuật và yêu cầu rà soát y khoa vào [Issues của Dots](https://github.com/nqquanggmhs-boop/anesthesia-study-hub/issues) theo [các mẫu yêu cầu](../.github/ISSUE_TEMPLATE/). Đây là nơi duy nhất cập nhật tiến độ.
+- Ghi đề xuất tính năng, lỗi, nợ kỹ thuật và yêu cầu rà soát y khoa vào [Issues của Dots](https://github.com/nqquang1412/anesthesia-study-hub/issues) theo [các mẫu yêu cầu](../.github/ISSUE_TEMPLATE/). Đây là nơi duy nhất cập nhật tiến độ.
 - [Phiếu quyết định](./team/PITCH_TEMPLATE.md) dùng để chốt ý tưởng và ngoại lệ. [Đội AI](./team/OPERATIONS.md) chỉ lập milestone và Issue thực thi tính năng sau khi xác minh phê duyệt hợp lệ.
-- Mỗi thay đổi có một nhánh riêng từ `main` của Dots và một [PR](https://github.com/nqquanggmhs-boop/anesthesia-study-hub/pulls) liên kết với Issue tương ứng. [TODO.md](../TODO.md) là danh sách kiểm tra cho từng PR, không phải bảng tiến độ.
+- Mỗi thay đổi có một nhánh riêng từ `main` của Dots và một [PR](https://github.com/nqquang1412/anesthesia-study-hub/pulls) liên kết với Issue tương ứng. [TODO.md](../TODO.md) là danh sách kiểm tra cho từng PR, không phải bảng tiến độ.
 - Áp dụng [quy trình Dots](../README.md#quy-trình-dots) khi kiểm thử, đánh giá độc lập và xác định trường hợp cần chủ dự án chấp thuận trước.
 - **Hồ sơ đặc tả gốc & lịch sử (giữ nguyên tại chỗ để tham chiếu):**
   - [Đặc tả gốc (`2026-12-09`)](./specs/2026-12-09-anesthesia-study-hub-rs-design.md)
