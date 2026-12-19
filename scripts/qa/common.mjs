@@ -77,6 +77,13 @@ export function record(dir, result, flush) {
   fs.mkdirSync(folder);
   return {
     result, folder,
+    xml(name, text) {
+      need(/^[\w-]+$/.test(name), 'Sai tên XML QA');
+      const file = `${result.key}/${name}.xml`;
+      fs.writeFileSync(path.join(dir, file), text, { flag: 'wx' });
+      (result.xml ??= []).push(file);
+      flush();
+    },
     log(name, text) {
       need(/^[\w-]+$/.test(name), 'Sai tên log QA');
       const file = `${result.key}/${name}.txt`;

@@ -1,6 +1,7 @@
 import { createHash, randomBytes } from 'node:crypto';
 import { clean, delay, Missing, need } from './common.mjs';
 import { appPid, captureLog, markLog } from './android-exit.mjs';
+import { goHome } from './android-home.mjs';
 import { installHelper } from './ax-hold.mjs';
 import { alert, retentionForm, verifyRetention } from './retention.mjs';
 import { bounds, classifyTheme, find, logEntry, settingsTheme, v9Summary } from './measure.mjs';
@@ -216,6 +217,7 @@ async function verify(a, trial) {
 async function measureBack(a, c, key, trial, pause, input) {
   if (a.active()) await a.exit();
   await a.start();
+  await goHome(a,c,pause);
   const action = await prepare(a, trial, pause);
   c.shot(key + '-before', action.before);
   a.assertForeground();
@@ -255,6 +257,7 @@ async function measureBack(a, c, key, trial, pause, input) {
     await exitByBack(a, trial, pause, input);
     await a.start();
     reopenedPid = appPid(a);
+    await goHome(a,c,pause);
     c.shot(key + '-reopened', await verify(a, trial));
   } catch (e) { failure = e; }
   if (!a.stopped?.()) {

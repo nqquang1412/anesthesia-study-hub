@@ -1,5 +1,6 @@
 import { clean, delay, Missing, need } from './common.mjs';
 import { find } from './measure.mjs';
+import { goHome } from './android-home.mjs';
 import { setDisplay, withDisplay } from './android-display.mjs';
 import { blankBand, forms, geometry, imeFrame, inputNodes, profiles, unobstructed } from './ime-measure.mjs';
 
@@ -15,26 +16,6 @@ export async function closeIme(a, pause) {
   a.back();
   await pause(650);
   need(frame(a).open === false, 'Back chưa đóng IME');
-}
-
-async function home(a, pause) {
-  if (!a.active()) await a.start();
-  await closeIme(a,pause);
-  for (let i = 0; i < 5; i++) {
-    const nodes = await a.dump();
-    const hit = find(nodes,/^Lưu và rời$/) ?? find(nodes,/^Đóng khung ghi chú highlight$/)
-      ?? find(nodes,/^Về tủ sách$/) ?? find(nodes,/^Tổng quan$/,'Button');
-    if (hit?.clickable) {
-      a.tapXY(hit.b);
-      await pause(750);
-      if (hit.label === 'Tổng quan' && !find(await a.dump(),/^Lưu và rời$/)) return;
-    } else {
-      a.back();
-      await pause(800);
-      if (!a.active()) await a.start();
-    }
-  }
-  throw new Missing('Không về được Tổng quan');
 }
 
 // Chỉ cuộn trước khi focus ô cần đo. Giữ nguyên vị trí sau focus.
@@ -58,8 +39,8 @@ async function reveal(a, row, select, pause) {
   throw new Missing('Chưa đưa được ô vào vùng chạm');
 }
 
-async function openForm(a, row, pause) {
-  await home(a,pause);
+async function openForm(a, c, row, pause) {
+  await goHome(a,c,pause,closeIme);
   if (row.flow === 'reader') {
     await a.reader();
     await a.draft({ allowScroll:true });
@@ -247,7 +228,7 @@ export async function runIme(a,c,pause = delay) {
         const group = rows.filter(row => row.flow === flow);
         for (const row of group) row.keyboard = current.keyboard;
         try {
-          await openForm(a,group[0],pause);
+          await openForm(a,c,group[0],pause);
           for (const row of group) {
             try { await measureField(a,c,row,pause); }
             catch (e) {
@@ -262,7 +243,7 @@ export async function runIme(a,c,pause = delay) {
           c.step(p.key + '-' + flow,{ reason:clean(e) });
         }
       }
-      await home(a,pause);
+      await goHome(a,c,pause,closeIme);
     }
   },pause);
   ime.restored = true;

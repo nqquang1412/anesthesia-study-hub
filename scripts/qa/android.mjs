@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { delay, need, Missing, clean } from './common.mjs';
 import { diagnostic, startActivity } from './android-host.mjs';
 import { guarded } from './android-foreground.mjs';
+import { goHome } from './android-home.mjs';
 import { find, bounds, measure, parse, classifyTheme } from './measure.mjs';
 import { diagExit } from './android-exit.mjs';
 import { runV9 } from './android-v9.mjs';
@@ -132,7 +133,7 @@ export function screen(host) {
   return { ...host, ...guard, png, dump, tapXY, tap, start, back, exit, library, reader, manage, draft, type };
 }
 
-export async function init(a, target, restore) {
+export async function init(a, target, restore, c) {
   const { info, shell } = a;
   const size = shell('wm','size').match(/(\d+)x(\d+)/g)?.at(-1);
   const [width, height] = need(size, 'Thiếu wm size').split('x').map(Number);
@@ -141,10 +142,13 @@ export async function init(a, target, restore) {
   if (target === 'avd') need(size === '1080x2400' && info.dpi === 440 && info.fontScale === 1, 'Sai phoneL');
   need(!a.active(), 'Ứng dụng đã mở từ trước');
   if (restore) await restore();
-  else await a.start();
+  else {
+    await a.start();
+    await goHome(a,c);
+  }
   info.theme = classifyTheme(a.png());
   await a.library();
-  await a.tap(/^Tổng quan$/);
+  await goHome(a,c);
   if (target === 'avd') {
     await a.tap(/^Cài đặt$/);
     await a.tap(/^Chung$/);
@@ -153,7 +157,7 @@ export async function init(a, target, restore) {
     await delay(15000);
     need(classifyTheme(a.png()) === 'dark', 'Chưa đặt được nền tối');
     info.theme = 'obsidian';
-    await a.tap(/^Tổng quan$/);
+    await goHome(a,c);
   }
 }
 

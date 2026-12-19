@@ -25,6 +25,7 @@ const audit = old + '/_data/android/ui-phoneL-';
 function mock(fault, xml = false) {
   const screens = {
     home:[title('Tổng quan'),node('Học'),node('Thẻ')],
+    overlay:[node('Cài đặt','Dialog'),node('Đóng Cài đặt')],
     review:[node('Quản lý thẻ này'),node('Về kho thẻ')],
     reader:[node('Về tủ sách'),text('Nội dung PDF: ' + book),edit('13','Điều hướng trang PDF')],
     shelf:[text('Tủ sách của bạn'),node('Mở sách ' + book),node('Tùy chọn cho ' + book)],
@@ -69,7 +70,7 @@ function mock(fault, xml = false) {
     top:() => state === 'foreign' ? 'other.launcher/other.launcher.Activity'
       : a.active() ? qaPkg + '/' + pkg + '.MainActivity' : launcher,
     assertForeground() { throw new ForegroundError('Sai foreground'); },
-    start:() => go('home'), exit:() => go('launcher'),
+    start:() => go(fault === 'restored' ? 'overlay' : 'home'), exit:() => go('launcher'),
     png:() => assert.ok(a.active()),
     dump:() => { assert.ok(a.active()); return screens[state]; },
     reader:() => { reopened = false; return go('reader'); },
@@ -92,6 +93,7 @@ function mock(fault, xml = false) {
       note.value = value;
     },
     tapXY(b) {
+      if (state === 'overlay') { assert.equal(b,screens.overlay[1].b); return go('home'); }
       if (state === 'form') { assert.equal(b,note.b); note.focused = true; ime = true; }
       else if (state === 'cards') {
         assert.equal(b,screens.cards.find(n => n.visible && /^Xóa thẻ /.test(n.label)).b);
@@ -147,8 +149,8 @@ function mock(fault, xml = false) {
   return { result, backs, typed, run:(repeat = 1) => runV11(a,c,repeat,async () => {}) };
 }
 
-test('V11 · kiểm từng ảnh và đúng một Back ngoài IME mỗi ngữ cảnh ×10', async () => {
-  const { result, backs, typed, run } = mock();
+test('V11 · đóng Cài đặt khi khởi động, kiểm từng ảnh và đúng một Back ngoài IME mỗi ngữ cảnh ×10', async () => {
+  const { result, backs, typed, run } = mock('restored');
   assert.equal(await run(10),false);
   assert.equal(backs.length,50);
   assert.deepEqual(typed,Array.from({ length:10 },(_,i) => 'QA-RM01-' + (i+1)));

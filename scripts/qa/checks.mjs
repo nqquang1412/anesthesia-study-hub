@@ -16,6 +16,7 @@ import { dkaTrendRows, parseMeminfo, recreateForHeap, runDka, withDka } from './
 import './heap-checks.mjs';
 import './ax-checks.mjs';
 import './android-checks.mjs';
+import './home-checks.mjs';
 import './v11-checks.mjs';
 import './ime-checks.mjs';
 import { builds, pdfiumHash, qaOverlay, readQaBuild } from './qa-exe.mjs';
@@ -723,12 +724,17 @@ function seedHarness({ empty, audit, missing, local = seedHash, remote = seedHas
     node('Xác nhận khôi phục', { clickable: !!empty }),
   ];
   const checked = pre.map(n => n.label === 'Xác nhận khôi phục' ? { ...n, clickable: true } : n);
+  const home = [node('Tổng quan học tập',{ cls:'TextView', clickable:false }),node('Cài đặt'),node('Thêm')];
   const pages = [
-    [node('Cài đặt')], [node('Đồng bộ & Sao lưu')], [node('Sao lưu')],
+    ...(audit ? [xml('settings-content-from-workbench'),xml('dashboard-seeded')] : [home]),
+    audit ? xml('more-sheet-open') : [node('Cài đặt',{ parent:'Thêm mục điều hướng' })],
+    [node('Đồng bộ & Sao lưu')], [node('Sao lưu')],
     [node('Khôi phục…'), node('other.zip'), node('Khôi phục',{ b:'wrong' }),
       node('ash_ui_audit_seed.zip'), node('Gồm PDF'), node('Khôi phục')],
     pre, ...(!empty ? [checked] : []),
-    audit ? xml('restore-result-after-confirm') : [node(missing === 'result' ? 'Đã khôi phục 6 tệp.' : 'Đã khôi phục 7 tệp.')],
+    audit ? xml('restore-result-after-confirm') : [node(missing === 'result' ? 'Đã khôi phục 6 tệp.' : 'Đã khôi phục 7 tệp.'),
+      node('Tổng quan',{ cls:'Button' })],
+    home,
   ];
   let index = 0, retry = true, uid = '2000';
   const a = {
@@ -763,7 +769,9 @@ function seedHarness({ empty, audit, missing, local = seedHash, remote = seedHas
     tapXY(b) { calls.push(b); index++; },
     png: () => 'ảnh lỗi',
   };
-  return { run, calls, shots, a, restore: () => restoreSeed(a, run, p => shots.push(p), () => {}, () => local) };
+  const xmls = [];
+  const c = { shot: (_,p) => shots.push(p), xml: (_,data) => xmls.push(data) };
+  return { run, calls, shots, xmls, a, restore: () => restoreSeed(a, run, c, () => {}, () => local) };
 }
 
 test('Seed · chỉ khôi phục ZIP trong w4qa, trả UID trước lần dump đầu, retry và tick nếu cần', async () => {
@@ -776,15 +784,15 @@ test('Seed · chỉ khôi phục ZIP trong w4qa, trả UID trước lần dump �
     const remote = '/data/user/0/' + qaPkg + '/files/ash_data/backups/ash_ui_audit_seed.zip';
     assert.deepEqual(h.calls, ['start','root',['push',seed,remote],['sha256sum',remote],
       ['chmod','600',remote],['chown','10123:10123',remote],['restorecon',remote],'unroot',
-      'Cài đặt','Đồng bộ & Sao lưu','Sao lưu','Khôi phục', ...(!empty ? ['Tôi đã đối chiếu số liệu'] : []),'Xác nhận khôi phục']);
+      'Thêm','Cài đặt','Đồng bộ & Sao lưu','Sao lưu','Khôi phục', ...(!empty ? ['Tôi đã đối chiếu số liệu'] : []),'Xác nhận khôi phục','Tổng quan']);
     assert.equal(h.shots.length, 0);
   }
 });
 
-test('Seed · dùng XML audit thật cho preflight và banner', offline, async () => {
+test('Seed · XML audit từ trang Cài đặt qua Thêm, preflight, banner rồi về Tổng quan', offline, async () => {
   const h = seedHarness({ audit: true });
   await h.restore();
-  assert.deepEqual(h.calls.slice(-2), [[143,1702,200,1760],[528,2167,957,2301]]);
+  assert.deepEqual(h.calls.slice(-3,-1), [[143,1702,200,1760],[528,2167,957,2301]]);
   assert.equal(h.run.seedRestored, true);
 });
 
@@ -826,6 +834,7 @@ test('Seed · chặn release, sai hash, thiếu preflight hoặc banner, lưu �
     if (options.release) h.a.name = pkg;
     await assert.rejects(h.restore(), e => !(e instanceof Missing) && /^Seed · /.test(e.message));
     assert.deepEqual(h.shots, options.release || options.local ? [] : ['ảnh lỗi']);
+    assert.equal(h.xmls.length,h.shots.length);
     assert.equal(h.run.seedRestored, false);
     if (options.release || options.local) assert.ok(!h.calls.includes('start'));
     if (options.remote) assert.equal(h.run.seedAdbd.unrooted,true);
@@ -1460,7 +1469,7 @@ function fakeV9(plan, useJar = false) {
   const c = { result, step: (name, t) => steps.push({ name, ...t }),
     shot(name) { result.images.push('V9-avd/' + name + '.png'); },
     log(name, data) { (result.logs ??= {})[name] = data; return name; } };
-  let foreground = false, stage = 'before', marker, item, jar;
+  let foreground = false, stage = 'before', marker, item, jar, restored;
   const calls = [];
   const a = {
     name: pkg, active: () => foreground, assertForeground: () => assert.ok(foreground),
@@ -1468,14 +1477,22 @@ function fakeV9(plan, useJar = false) {
     exit() { assert.equal(stage, 'before'); foreground = false; },
     start() {
       foreground = true;
+      restored = true;
       if (stage === 'back') {
         if (item.failOpen) throw new Missing('Không mở lại được');
         stage = 'opened';
       }
     },
-    tap() {}, dump: () => [{ label: 'Sáng', visible: true, b: [0,0,1,1] }],
+    tap() { assert.equal(restored,false); },
+    dump: () => restored
+      ? [node('TextView','Cài đặt'),{ ...node('Button','Tổng quan'),clickable:true,b:[1,1,2,2] }]
+      : [node('TextView','Tổng quan học tập'),{ label: 'Sáng', visible: true, b: [0,0,1,1] }],
     png: () => stage === 'before' || (stage === 'opened' && item.lost) ? dark : light,
-    tapXY() { assert.ok(marker); stage = 'applied'; },
+    tapXY(b) {
+      if (restored) { assert.deepEqual(b,[1,1,2,2]); restored = false; return; }
+      assert.ok(marker);
+      stage = 'applied';
+    },
     back() {
       assert.ok(foreground && ['applied','back'].includes(stage));
       stage = 'back';
@@ -1816,6 +1833,7 @@ function dataV9(op, { hits = 1, lost = false, incomplete = false, empty = false,
       page = dest;
     },
     dump() {
+      if (page === 'start') return [node('TextView','Tổng quan học tập')];
       if (page === 'Ghi chú (') {
         const found = sent && !lost;
         return [button('Ghi chú (' + (incomplete ? 2 : Number(found)) + ')'), ...(found ? [button(id + ' tr. 1')] : [])];

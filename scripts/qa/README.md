@@ -62,7 +62,9 @@ Kiểm `$LASTEXITCODE` sau từng lệnh. Dừng khi khác 0. Build Tools 35.0.0
 
 Seed và HEAP dùng chung quy trình đổi UID. Sau mỗi lệnh `root` hoặc `unroot`, kể cả khi adb báo `closed`, harness chạy `wait-for-device`, kiểm chủ cổng, tên AVD, API và `id -u`. Cần hai mẫu UID liên tiếp khớp trên đúng AVD. Mỗi lệnh có tối đa 10 lần kiểm tra, chỉ gửi lại khi UID vẫn chưa đổi, tối đa 3 lần gửi. Xem `rootAttempts` và `unrootAttempts` trong `seedAdbd` hoặc `heap`. Khi image từ chối root, chỉ HEAP được thử lấy heap trực tiếp.
 
-Trong Cài đặt → Đồng bộ & Sao lưu → Sao lưu, harness chọn Khôi phục ở hàng `ash_ui_audit_seed.zip`, đối chiếu tên và phần SHA-256 ở preflight, tick nếu cần và chờ “Đã khôi phục 7 tệp.”. Lỗi ghi `HARNESS_ERROR` và chỉ lưu `seed-error.png` khi xác minh được foreground QA. Xem `seedAdbd`, `appId`, `apkSha256`, `seedSha256` và `seedRestored` trong `run.json`.
+Seed mở Thêm → Cài đặt → Đồng bộ & Sao lưu → Sao lưu để giữ thông báo kết quả khi RM-01 đóng dialog của thanh trên. Harness chọn Khôi phục ở hàng `ash_ui_audit_seed.zip`, đối chiếu tên và phần SHA-256 ở preflight, tick nếu cần và chờ “Đã khôi phục 7 tệp.”. Xem `seedAdbd`, `appId`, `apkSha256`, `seedSha256` và `seedRestored` trong `run.json`. Harness không ghi trực tiếp `ui-prefs.json`.
+
+Seed, V9, V11 và IME dùng chung `goHome` để đóng lớp phủ, về Tổng quan và xác minh tiêu đề hoặc nội dung trong tối đa 7 bước. Riêng V11 chỉ điều hướng lúc chuẩn bị, giữ nguyên màn sau Back để đánh giá. Khi kẹt, harness trả `HARNESS_ERROR` và lưu `home-error.png` cùng `home-error.xml` trong thư mục ca nếu còn xác minh được foreground QA. Lỗi riêng của seed dùng tên `seed-error`. XML chỉ giữ cấu trúc node của app và nhãn điều hướng cho phép. Xem cảnh báo dọn dẹp trong `summary.md` nếu có `run.cleanupError`.
 
 ## RM-03 · IME trên AVD API 35
 

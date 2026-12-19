@@ -268,7 +268,7 @@ test('IME · chạy ngoại tuyến đủ ba luồng, 12 lần chạm có phản
     },
     dump() {
       const nodes = [node('Tổng quan','Button',10),node('Cân nặng lý tưởng theo Devine','Button',30)];
-      if (!flow) return nodes;
+      if (!flow) return [...nodes,node('Tổng quan học tập','TextView',5)];
       if (response && flow === 'reader') return [...nodes,node('Nội dung PDF: QA synthetic','View',20)];
       if (flow === 'reader') nodes.push(node('Đóng khung ghi chú highlight','Button',10));
       const { fields,action } = forms[flow];

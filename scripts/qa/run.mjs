@@ -107,6 +107,7 @@ const run = { sha, runId, date, started: new Date().toISOString(), repeat, resul
 const flush = () => {
   const p0 = results.some(r => r.p0);
   const lines = [p0 ? '**' + alert + '**\n' : '', '# RM-00 · ' + sha.slice(0,7), '',
+    ...(run.cleanupError ? ['**Cảnh báo khi dọn dẹp** · ' + run.cleanupError, ''] : []),
     'Đối chiếu ' + run.reference, '', '| Ca | Audit 17–18/12 | Lượt này |', '|---|---|---|'];
   for (const r of results) {
     if (r.trials) r.byKind = trialSummary(r.trials);
@@ -163,8 +164,7 @@ const flush = () => {
   save(path.join(dir,'run.json'),run);
 };
 const minimum = { IME: 1, AX: repeat, AXPRIME: repeat, HEAP: repeat, DKA: repeat+2, V2: 6, V5: 9, V10: 1, Matrix: 36, 'H-020': 2, 'H-002': 120, 'DIAG-EXIT': 0 };
-async function execute(r, fn) {
-  const c = record(dir, r, flush);
+async function execute(r, fn, c = record(dir, r, flush)) {
   try {
     const bug = await fn(c);
     need(typeof bug === 'boolean' && r.steps.length, 'Thiếu kết quả');
@@ -198,16 +198,17 @@ if (group.length && !results.some(r => r.p0)) {
   const use = async host => {
     const a = screen(host);
     a.symDir = avd.symDir;
-    const restore = avd.seed ? () => restoreSeed(a, run,
-      png => record(dir, group[0], flush).shot('seed-error', png)) : null;
-    await init(a, target, restore);
+    const first = record(dir, group[0], flush);
+    const restore = avd.seed ? () => restoreSeed(a, run, first) : null;
+    await init(a, target, restore, first);
     if (v5Avd) need(run.seedRestored && run.seedSha256 === seedHash, 'V5 thiếu seed synthetic');
     if (group.some(r => r.id === 'HEAP')) need(run.seedRestored && run.seedSha256 === seedHash, 'HEAP thiếu seed synthetic');
     if (ax) need(run.seedRestored && run.seedSha256 === seedHash, 'AX thiếu seed synthetic');
     for (const r of group) {
       Object.assign(r.env, host.info);
       if (r.id === 'V9') r.env.input = 'UiAutomation · chạm và Back trên AVD, adb input · chuẩn bị và kiểm lại';
-      await execute(r, c => ax ? runAx(host, c, repeat, Date.parse(run.started)) : android(a, c, repeat, v9Ops, validTarget));
+      await execute(r, c => ax ? runAx(host, c, repeat, Date.parse(run.started)) : android(a, c, repeat, v9Ops, validTarget),
+        r === group[0] ? first : undefined);
       if (r.p0 || r.status === 'HARNESS_ERROR') break;
     }
   };

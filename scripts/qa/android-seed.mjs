@@ -2,6 +2,7 @@ import path from 'node:path';
 import { clean, delay, Missing, need, plain, seed, seedHash, sha256 } from './common.mjs';
 import { qaPkg } from './android-host.mjs';
 import { verifyQaAvd, withAvdRoot } from './android-adbd.mjs';
+import { goHome, UiError, uiFailure } from './android-home.mjs';
 
 const zip = /^(?:Bản sao lưu nội bộ:\s*)?ash_ui_audit_seed\.zip$/i;
 const ack = /^Tôi đã đối chiếu số liệu/;
@@ -33,7 +34,7 @@ async function stageBackup(a, run, pause) {
   });
 }
 
-export async function restoreSeed(a, run, screenshot, pause = delay, hash = sha256) {
+export async function restoreSeed(a, run, c, pause = delay, hash = sha256) {
   let step = 'kiểm tra gói';
   let opened = false;
   const wait = async (label, select, scroll = false, tries = 6) => {
@@ -69,7 +70,14 @@ export async function restoreSeed(a, run, screenshot, pause = delay, hash = sha2
     opened = true;
     step = 'đặt ZIP nội bộ và đối chiếu SHA-256';
     await stageBackup(a,run,pause);
-    for (const rx of [/^Cài đặt$/, /^Đồng bộ & Sao lưu$/, /^Sao lưu$/]) {
+    step = 'về Tổng quan';
+    await goHome(a,c,pause);
+    // RM-01 tháo dialog của topbar khi khôi phục, làm mất cả banner kết quả.
+    // Qua Thêm để giữ nguyên trang Cài đặt và kiểm đủ 7 tệp như trước.
+    tap(await wait('Thêm', nodes => button(nodes,/^Thêm$/)));
+    tap(await wait('Cài đặt trong Thêm', nodes =>
+      button(nodes.filter(n => n.parent === 'Thêm mục điều hướng'),/^Cài đặt$/)));
+    for (const rx of [/^Đồng bộ & Sao lưu$/, /^Sao lưu$/]) {
       tap(await wait(rx.source, nodes => button(nodes, rx), true));
     }
     tap(await wait('Khôi phục ZIP nội bộ', nodes => {
@@ -97,10 +105,10 @@ export async function restoreSeed(a, run, screenshot, pause = delay, hash = sha2
       !preflight(nodes) && nodes.some(n => match(n, /(?:^|· )Đã khôi phục 7 tệp\.?(?:$| ·)/)), false, 15);
     run.seedRestored = true;
   } catch (e) {
-    let reason = 'Seed · ' + step + ' · ' + clean(e);
-    try { if (opened && !a.stopped()) screenshot(a.png()); }
-    catch (err) { reason += ' · Không lưu được ảnh · ' + clean(err); }
+    const reason = 'Seed · ' + step + ' · ' + clean(e);
     // Thiếu bước seed là lỗi harness, không để Missing biến thành NOT_TESTED.
+    if (opened && !(e instanceof UiError)) throw await uiFailure(a,c,'seed-error',reason);
     throw new Error(reason);
   }
+  await goHome(a,c,pause);
 }

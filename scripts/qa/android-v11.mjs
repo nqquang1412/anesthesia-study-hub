@@ -1,6 +1,7 @@
 import { clean, delay, Missing, need } from './common.mjs';
 import { pkg, qaPkg } from './android-host.mjs';
 import { closeIme } from './android-ime.mjs';
+import { dashboard, goHome } from './android-home.mjs';
 import { imeFrame, inputNodes } from './ime-measure.mjs';
 import { setupButton } from './android-v5.mjs';
 import { find } from './measure.mjs';
@@ -23,10 +24,9 @@ const summary = /^Xem tóm tắt · (?:Gia sư|Thi thử) · (?:\d+ câu|Tất c
 const title = nodes => nodes.find(n => n.visible && n.parent === 'Thanh tiêu đề di động' && n.cls === 'TextView')?.label;
 
 function destination(nodes) {
-  if (find(nodes,/^Tổng quan học tập$|^Hàng đợi ôn tập FSRS hôm nay$/) ||
-    find(nodes,/^Tổng quan$/,'TextView')) return 'dashboard';
-  if (find(nodes,/^Nhóm cài đặt$/) || title(nodes) === 'Cài đặt') return 'settings';
+  if (find(nodes,/^(Nhóm cài đặt|Đóng Cài đặt)$/) || title(nodes) === 'Cài đặt') return 'settings';
   if (find(nodes,sheet)) return 'draft';
+  if (dashboard(nodes)) return 'dashboard';
   if (find(nodes,pdf)) return 'reader';
   if (find(nodes,/^Tủ sách của bạn$/) && find(nodes,book)) return 'shelf';
   if (find(nodes,/^Danh sách thẻ ghi nhớ$/) || find(nodes,/^Quản lý thẻ \(0\)$/)) return 'cards';
@@ -264,6 +264,7 @@ export async function runV11(a, c, repeat, pause = delay) {
       try {
         if (a.active()) await a.exit();
         await a.start();
+        await goHome(a,c,pause);
         await prepare(a,row,shot,pause);
         row.previous = a.top();
         need(row.previous === main, 'Sai Activity trước Back');
