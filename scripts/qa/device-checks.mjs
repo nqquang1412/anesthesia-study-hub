@@ -27,7 +27,7 @@ import { exitAppForRetention } from './retention.mjs';
 import { readUiPrefsFile, runColdStart } from './android-cold-start.mjs';
 import { deviceProfiles, imeReport } from './ime-measure.mjs';
 import { evaluateViField, parseImeLayout, viFields, viTargetText } from './android-ime-vi.mjs';
-import { isNonAppActivity, runPredictiveBack } from './android-pback.mjs';
+import { isNonAppActivity, runPredictiveBack, swipeBackFromLeftEdge } from './android-pback.mjs';
 import { installHelper } from './ax-hold.mjs';
 
 const sampleUuid = '12345678-1234-4123-8123-123456789abc';
@@ -576,4 +576,60 @@ test('IME thiết bị thật, IME-VI, PBACK, clean redaction và ax-hold trên 
     else process.env.ASH_QA_DEVICE = prev;
   }
   assert.equal(typeof deviceSession, 'function');
+});
+
+test('PBACK · guard thất bại ở MOVE thứ 2 vẫn gửi đúng 1 lệnh UP qua rawAdb và giữ nguyên lỗi gốc', async () => {
+  const pause = async () => {};
+  const rawCalls = [];
+  let moves = 0;
+  let guardFailed = false;
+  const report = {};
+  const a = {
+    info: { width: 1504, height: 2400 },
+    async withPredictiveBackGesture(fn) { return fn(); },
+    shell(...args) {
+      if (guardFailed) throw new ForegroundError('Guard đã khóa');
+      if (args[0] === 'input' && args[1] === 'motionevent' && args[2] === 'MOVE') {
+        moves++;
+        if (moves === 2) {
+          guardFailed = true;
+          throw new ForegroundError('Mất foreground ở MOVE thứ 2');
+        }
+      }
+      return '';
+    },
+    rawAdb(args) {
+      assertDeviceCommand(args, {});
+      rawCalls.push(args);
+      return '';
+    },
+    png() { throw new Error('không nên chụp ảnh sau khi MOVE lỗi'); },
+  };
+  const c = { shot() { throw new Error('không nên lưu ảnh'); } };
+  await assert.rejects(
+    swipeBackFromLeftEdge(a, c, 'home', pause, report),
+    e => e instanceof ForegroundError && /MOVE thứ 2/.test(e.message),
+  );
+  assert.equal(rawCalls.length, 1);
+  assert.deepEqual(rawCalls[0].slice(0, 4), ['shell', 'input', 'motionevent', 'UP']);
+  assert.equal(report.upError, undefined);
+
+  // Nếu rawAdb UP cũng lỗi, ghi report.upError nhưng vẫn ném lỗi ForegroundError gốc.
+  const report2 = {};
+  let moves2 = 0;
+  const a2 = {
+    ...a,
+    shell(...args) {
+      if (args[0] === 'input' && args[1] === 'motionevent' && args[2] === 'MOVE' && ++moves2 === 2) {
+        throw new ForegroundError('Mất foreground lần 2');
+      }
+      return '';
+    },
+    rawAdb() { throw new Error('usb disconnected'); },
+  };
+  await assert.rejects(
+    swipeBackFromLeftEdge(a2, c, 'home', pause, report2),
+    e => e instanceof ForegroundError && /lần 2/.test(e.message),
+  );
+  assert.match(report2.upError, /usb disconnected/);
 });

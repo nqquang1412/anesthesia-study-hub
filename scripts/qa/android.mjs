@@ -135,7 +135,7 @@ export function screen(host) {
     need(nodes.some(n => n.cls === 'EditText' && n.label.includes(value)), 'Chưa nhập được mã QA');
     return nodes;
   };
-  return { ...host, ...guard, png, dump, dumpSaf, tapXY, tap, start, back, exit, library, reader, manage, draft, type };
+  return { ...host, ...guard, rawAdb: host.adb, png, dump, dumpSaf, tapXY, tap, start, back, exit, library, reader, manage, draft, type };
 }
 
 export async function init(a, target, restore, c) {

@@ -10,7 +10,7 @@ export function isNonAppActivity(topComponent) {
   return owner !== qaPkg && owner !== pkg;
 }
 
-async function swipeBackFromLeftEdge(a, c, tag, pause) {
+export async function swipeBackFromLeftEdge(a, c, tag, pause, report = null) {
   const { width, height } = a.info;
   const y = Math.round(height * 0.5);
   const xStart = 2;
@@ -27,7 +27,12 @@ async function swipeBackFromLeftEdge(a, c, tag, pause) {
       await pause(120);
       c.shot(tag + '-mid-gesture', a.png());
     } finally {
-      a.shell('input', 'motionevent', 'UP', xEnd, y);
+      try {
+        // Dùng rawAdb (vẫn qua assertDeviceCommand, bỏ qua foreground guard) để luôn nhả UP, tránh kẹt DOWN.
+        a.rawAdb(['shell', 'input', 'motionevent', 'UP', xEnd, y]);
+      } catch (upErr) {
+        if (report) report.upError = clean(upErr);
+      }
     }
   });
 }
@@ -57,7 +62,7 @@ export async function runPredictiveBack(a, c, { pause = delay } = {}) {
   c.shot('home-before', a.png());
   const homePidBefore = appPid(a);
   const homeMark = markLog(a, 'ASH_QA_PBACK');
-  await swipeBackFromLeftEdge(a, c, 'home', pause);
+  await swipeBackFromLeftEdge(a, c, 'home', pause, report);
   await pause(1500);
   const homeTopAfter = a.top();
   const homeExited = !a.active() && isNonAppActivity(homeTopAfter);
@@ -97,7 +102,7 @@ export async function runPredictiveBack(a, c, { pause = delay } = {}) {
   c.shot('overlay-before', a.png());
   const overlayPidBefore = appPid(a);
   const overlayMark = markLog(a, 'ASH_QA_PBACK');
-  await swipeBackFromLeftEdge(a, c, 'overlay', pause);
+  await swipeBackFromLeftEdge(a, c, 'overlay', pause, report);
   await pause(1200);
   const stayedInApp = a.active();
   let overlayDismissed = false;
