@@ -187,38 +187,62 @@ it('tính cả nút ghim trong form khi mép IME còn xa', () => {
   expect(scroll).toHaveBeenCalledOnce();
 });
 
-it('hoãn cuộn suốt chuỗi ghép Telex/VNI rồi kiểm tra lại khi compositionend', () => {
+it('không cuộn khi resize giữa phiên ghép, cuộn sau compositionend và keyup 229 cùng frame', () => {
+  mount();
+  native(true, 600);
+  field.setSelectionRange(1, 4);
+  field.dispatchEvent(new CompositionEvent('compositionstart', { bubbles: true }));
+  field.dispatchEvent(new KeyboardEvent('keydown', { key: '3', bubbles: true }));
+  for (const height of [480, 460]) {
+    resizeOrPan(height, 0);
+    vi.advanceTimersToNextFrame();
+    expect(scroll).toHaveBeenCalledTimes(0);
+    expect(document.activeElement).toBe(field);
+    expect([field.selectionStart, field.selectionEnd]).toEqual([1, 4]);
+  }
+  field.dispatchEvent(new CompositionEvent('compositionend', { bubbles: true }));
+  field.dispatchEvent(new KeyboardEvent('keyup', { keyCode: 229, bubbles: true }));
+  expect(scroll).toHaveBeenCalledTimes(0);
+  vi.advanceTimersToNextFrame();
+  expect(scroll).toHaveBeenCalledTimes(1);
+});
+
+it('chuỗi toàn 229 không có phiên ghép vẫn cuộn được trước và sau khi đóng mở IME', () => {
+  mount();
+  native(true, 600);
+  for (let i = 0; i < 3; i++) {
+    field.dispatchEvent(new KeyboardEvent('keydown', { keyCode: 229, bubbles: true }));
+    field.dispatchEvent(new KeyboardEvent('keyup', { keyCode: 229, bubbles: true }));
+  }
+  expect(scroll).toHaveBeenCalledTimes(0);
+  vi.advanceTimersToNextFrame();
+  expect(scroll).toHaveBeenCalledTimes(1);
+  native(false, 0);
+  vi.advanceTimersToNextFrame();
+  expect(scroll).toHaveBeenCalledTimes(1);
+  native(true, 600);
+  vi.advanceTimersToNextFrame();
+  expect(scroll).toHaveBeenCalledTimes(2);
+  resizeOrPan(480, 0);
+  vi.advanceTimersToNextFrame();
+  expect(scroll).toHaveBeenCalledTimes(3);
+});
+
+it.each(['compositionend', 'focusout', 'đóng mở IME'])('kết thúc hoãn cuộn khi có %s', release => {
   mount();
   native(true, 600);
   field.dispatchEvent(new CompositionEvent('compositionstart', { bubbles: true }));
-  field.dispatchEvent(new KeyboardEvent('keydown', { key: '3', bubbles: true }));
-  vi.advanceTimersToNextFrame();
-  expect(scroll).not.toHaveBeenCalled();
-  field.dispatchEvent(new CompositionEvent('compositionend', { bubbles: true }));
-  vi.advanceTimersToNextFrame();
-  expect(scroll).toHaveBeenCalledOnce();
-});
-
-it.each(['compositionend', 'phím thường', 'blur'])('giữ hoãn sau keyup 229 cho tới khi có %s', release => {
-  mount();
-  native(true, 600);
-  field.dispatchEvent(new KeyboardEvent('keydown', { keyCode: 229, bubbles: true }));
-  vi.advanceTimersToNextFrame();
-  expect(scroll).toHaveBeenCalledTimes(0);
-  field.dispatchEvent(new KeyboardEvent('keyup', { keyCode: 229, isComposing: false, bubbles: true }));
-  vi.advanceTimersToNextFrame();
-  expect(scroll).toHaveBeenCalledTimes(0);
-  native(false, 0);
-  native(true, 600);
+  field.dispatchEvent(new KeyboardEvent('keyup', { keyCode: 229, bubbles: true }));
   vi.advanceTimersToNextFrame();
   expect(scroll).toHaveBeenCalledTimes(0);
   if (release === 'compositionend') {
     field.dispatchEvent(new CompositionEvent('compositionend', { bubbles: true }));
-  } else if (release === 'phím thường') {
-    field.dispatchEvent(new KeyboardEvent('keydown', { key: 'a', keyCode: 65, bubbles: true }));
-  } else {
+  } else if (release === 'focusout') {
     field.blur();
     field.focus();
+  } else {
+    native(false, 0);
+    native(true, 600);
   }
   vi.advanceTimersToNextFrame();
   expect(scroll).toHaveBeenCalledTimes(1);
@@ -232,21 +256,22 @@ it.each([
   { key: 'c', keyCode: 229 },
   { key: 'k', ctrlKey: true, isComposing: true },
   { key: '1', altKey: true, keyCode: 229 },
-])('không chặn phím hay cuộn trong lúc gõ %o', flags => {
+])('chỉ lên lịch cuộn ở frame sau khi nhận %o ngoài phiên ghép', flags => {
   mount();
-  const key = new KeyboardEvent('keydown', { ...flags, bubbles: true, cancelable: true });
-  field.dispatchEvent(key);
   native(true, 600);
   vi.advanceTimersToNextFrame();
+  scroll.mockClear();
+  const key = new KeyboardEvent('keydown', { ...flags, bubbles: true, cancelable: true });
+  field.dispatchEvent(key);
   expect(key.defaultPrevented).toBe(false);
-  expect(scroll).not.toHaveBeenCalled();
+  expect(scroll).toHaveBeenCalledTimes(0);
   expect(document.activeElement).toBe(field);
-  field.dispatchEvent(new KeyboardEvent('keyup', { key: flags.key, bubbles: true, isComposing: true }));
   vi.advanceTimersToNextFrame();
-  expect(scroll).not.toHaveBeenCalled();
-  field.dispatchEvent(new KeyboardEvent('keyup', { key: flags.key, bubbles: true }));
+  expect(scroll).toHaveBeenCalledTimes(1);
+  field.dispatchEvent(new KeyboardEvent('keyup', { ...flags, bubbles: true }));
+  expect(scroll).toHaveBeenCalledTimes(1);
   vi.advanceTimersToNextFrame();
-  expect(scroll).toHaveBeenCalledOnce();
+  expect(scroll).toHaveBeenCalledTimes(2);
 });
 
 it('phím 1 bình thường không trì hoãn cuộn và không bị hook chặn', () => {
