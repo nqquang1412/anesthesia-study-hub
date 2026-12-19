@@ -14,7 +14,7 @@ describe('studyPresets', () => {
     window.localStorage.clear();
   });
 
-  it('defines unique curated Exam and Tutor presets covering school and specialty formats', () => {
+  it('giữ ID và mô tả mẫu theo tham số, không gắn tên trường hay chuẩn thi', () => {
     const ids = new Set(BUILTIN_STUDY_PRESETS.map((p) => p.id));
     expect(ids.size).toBe(BUILTIN_STUDY_PRESETS.length);
     const examPresets = BUILTIN_STUDY_PRESETS.filter((p) => p.category === 'exam');
@@ -22,6 +22,13 @@ describe('studyPresets', () => {
     expect(examPresets.length).toBeGreaterThanOrEqual(5);
     expect(tutorPresets.length).toBeGreaterThanOrEqual(5);
     expect(examPresets.some((p) => p.id === 'exam-hmu-nt' && p.questionLimit === 100 && p.examMinutes === 90)).toBe(true);
+    for (const preset of BUILTIN_STUDY_PRESETS) {
+      expect(`${preset.name} ${preset.subtitle} ${preset.badge}`).not.toMatch(
+        /HMU|UMP|ABA|EDAIC|Y Hà Nội|Y Dược|Y Huế|Cần Thơ|chuẩn quốc tế|CK[12]|\d+ câu đến hạn/i,
+      );
+      expect(preset.subtitle).toContain(`Yêu cầu ${preset.questionLimit} câu`);
+      if (preset.mode === 'exam') expect(preset.name).toContain(`${preset.examMinutes} phút`);
+    }
   });
 
   it('intersects preset module IDs safely against partial or synthetic catalogs', () => {
