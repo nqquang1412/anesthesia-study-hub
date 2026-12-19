@@ -2,7 +2,7 @@ import { clean, delay, Missing, need } from './common.mjs';
 import { find } from './measure.mjs';
 import { goHome } from './android-home.mjs';
 import { setDisplay, withDisplay } from './android-display.mjs';
-import { blankBand, forms, geometry, imeFrame, inputNodes, profiles, unobstructed } from './ime-measure.mjs';
+import { adjustedClosedBlank, blankBand, forms, geometry, imeFrame, inputNodes, profiles, unobstructed } from './ime-measure.mjs';
 
 const bug = 'PRODUCT_BUG_REPRODUCED';
 const keyboard = a => a.shell('settings','get','secure','default_input_method').trim();
@@ -66,13 +66,21 @@ async function openForm(a, row, pause) {
   await pause(850);
 }
 
-async function enableSave(a, row, pause) {
+export async function enableSave(a, row, pause) {
+  // Editor.tsx:1029 chỉ bật "Lưu và kích hoạt" khi checkbox được tick (disabled={!checked || busy}).
+  // Không dựa vào node.checked của WebView (có thể luôn trả false và gây bỏ tick khi gọi lần hai).
+  const saveBtn = list => list.find(n => n.cls === 'Button' && n.label === forms.editor.action);
+  const current = await a.dump();
+  if (saveBtn(current)?.clickable) return;
   const { node, nodes } = await reveal(a,row,list => list.find(n => n.cls === 'CheckBox' &&
     n.label === 'Tôi đã đối chiếu nội dung với nguồn.'),pause);
+  if (saveBtn(nodes)?.clickable) return;
   // Form mới trống trên overlay QA. Chỉ thử phản hồi validation, không tạo học liệu hợp lệ.
   need(!inputNodes(nodes,'editor')[0].label && node.clickable, 'Không phải mục QA trống');
-  if (!node.checked) a.tapXY(node.b);
+  a.tapXY(node.b);
   await pause(450);
+  const after = await a.dump();
+  need(saveBtn(after)?.clickable, 'Đã tick xác nhận nhưng nút Lưu và kích hoạt vẫn chưa bật');
 }
 
 function capture(a,c,row,phase) {
@@ -81,9 +89,18 @@ function capture(a,c,row,phase) {
   return buf;
 }
 
-function compare(row, base, image, bottom) {
+function compare(row, base, image, bottom, closedNodes = null) {
+  if (closedNodes) {
+    const { rawDp, adjustedDp, scrollEndPadDp, note } = adjustedClosedBlank(base, image, closedNodes, row, bottom);
+    row.blankDp = Math.max(row.blankDp ?? 0, rawDp);
+    row.blankDpAdjusted = Math.max(row.blankDpAdjusted ?? 0, adjustedDp);
+    row.scrollEndPadDp = Math.max(row.scrollEndPadDp ?? 0, scrollEndPadDp);
+    if (note) row.blankNote = note;
+    return;
+  }
   const band = blankBand(base,image,row,bottom);
   row.blankDp = Math.max(row.blankDp ?? 0,band);
+  row.blankDpAdjusted = Math.max(row.blankDpAdjusted ?? 0,band);
 }
 
 async function focus(a,c,row,initial,phase,pause) {
@@ -177,7 +194,7 @@ async function measureField(a,c,row,pause) {
   await closeIme(a,pause);
   const closedNodes = await a.dump();
   const closed = capture(a,c,row,'closed');
-  compare(row,before,closed,row.height);
+  compare(row,before,closed,row.height,closedNodes);
   row.draftRetained = select(closedNodes).label === draft;
   if (row.flow === 'reader' && last) need(draft.includes('qaime'),'Chưa thấy mã ghi chú lề');
   if (row.flow === 'devine') need(draft.includes('175'),'Chưa thấy dữ liệu thử Devine');
@@ -198,7 +215,8 @@ async function measureField(a,c,row,pause) {
   }
   need(row.buttonBounds,'Thiếu bounds nút ' + row.action);
   if (row.buttonAbove) need(row.clickable,'Chưa xác nhận nút có thể chạm · ' + row.action);
-  const failed = !row.fieldPass || !row.draftRetained || row.blankDp >= 96 ||
+  const blankEffective = row.blankDpAdjusted ?? row.blankDp;
+  const failed = !row.fieldPass || !row.draftRetained || blankEffective >= 96 ||
     row.reopenMeasurement?.fieldPass === false || row.switchMeasurement?.fieldPass === false ||
     row.tapStatus === bug || !row.buttonAbove;
   if (!failed) need(row.switchStatus !== 'NOT_TESTED',row.switchReason);

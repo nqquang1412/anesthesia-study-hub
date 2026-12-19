@@ -133,6 +133,48 @@ export function avdOptions(flags, targets) {
   return { appId, seed, symDir: dirs[0]?.slice('--sym-dir='.length) };
 }
 
+export function readApkBuildMeta(file, apkSha256) {
+  const dir = path.dirname(file);
+  const base = path.basename(file);
+  const shaPrefix = base.match(/^([a-f0-9]{7,40})-/i)?.[1];
+  const candidates = [...(shaPrefix ? [`build-${shaPrefix}.json`] : []), 'build.json']
+    .map(name => path.join(dir, name))
+    .filter(p => fs.statSync(p, { throwIfNoEntry: false })?.isFile());
+  if (!candidates.length) {
+    return {
+      apkRefSha: null, apkBuild: null, apkAbi: null,
+      apkBuildWarning: 'Thiếu tệp build-<sha7>.json hoặc build.json cạnh APK; không suy đoán refSha',
+    };
+  }
+  for (const metaPath of candidates) {
+    let parsed;
+    try { parsed = JSON.parse(fs.readFileSync(metaPath, 'utf8')); }
+    catch {
+      return {
+        apkRefSha: null, apkBuild: metaPath, apkAbi: null,
+        apkBuildWarning: `Tệp ${path.basename(metaPath)} không phải JSON hợp lệ; không suy đoán refSha`,
+      };
+    }
+    const list = Array.isArray(parsed) ? parsed : (parsed && typeof parsed === 'object' ? [parsed] : []);
+    const matched = list.find(entry =>
+      typeof entry?.apkSha256 === 'string' && entry.apkSha256.toLowerCase() === apkSha256.toLowerCase());
+    if (!matched) continue;
+    const refSha = typeof matched.refSha === 'string' && /^[a-f0-9]{40}$/i.test(matched.refSha.trim())
+      ? matched.refSha.trim().toLowerCase() : null;
+    if (!refSha) {
+      return {
+        apkRefSha: null, apkBuild: metaPath, apkAbi: matched.abi ?? null,
+        apkBuildWarning: `Khớp SHA-256 trong ${path.basename(metaPath)} nhưng thiếu refSha 40 ký tự hợp lệ`,
+      };
+    }
+    return { apkRefSha: refSha, apkBuild: metaPath, apkAbi: matched.abi ?? null, apkBuildWarning: null };
+  }
+  return {
+    apkRefSha: null, apkBuild: candidates[0], apkAbi: null,
+    apkBuildWarning: `SHA-256 APK không khớp bản ghi nào trong ${path.basename(candidates[0])}; không suy đoán refSha`,
+  };
+}
+
 export function readApk(flags, targets, inspect = command) {
   const { appId } = avdOptions(flags, targets);
   const args = flags.filter(f => f.startsWith('--apk='));
@@ -153,7 +195,8 @@ export function readApk(flags, targets, inspect = command) {
   const certs = inspect('java.exe', ['-jar',path.join(tools,'lib','apksigner.jar'),'verify','--print-certs',file]);
   const digests = [...certs.matchAll(/^Signer #\d+ certificate SHA-256 digest:\s*([a-f0-9]+)\s*$/gim)];
   need(digests.length === 1 && digests[0][1].toLowerCase() === debugCert, 'Sai chứng chỉ Android Debug w4qa');
-  return { file, applicationId: appId, versionCode, apkSha256, certificateSha256: debugCert };
+  const meta = readApkBuildMeta(file, apkSha256);
+  return { file, applicationId: appId, versionCode, apkSha256, certificateSha256: debugCert, ...meta };
 }
 
 export function avdApp(adb, ownsPort, apk, appId = pkg) {

@@ -5,9 +5,9 @@ import { PNG } from 'pngjs';
 import { artifacts, Missing, old } from './common.mjs';
 import { ForegroundError } from './android-foreground.mjs';
 import { displayState, setDisplay, withDisplay } from './android-display.mjs';
-import { blankBand, forms, geometry, imeCsv, imeFrame, imeReport, inputNodes, profiles } from './ime-measure.mjs';
+import { adjustedClosedBlank, blankBand, forms, geometry, imeCsv, imeFrame, imeReport, imeSummary, inputNodes, profiles } from './ime-measure.mjs';
 import { parse } from './measure.mjs';
-import { closeIme, runIme } from './android-ime.mjs';
+import { closeIme, enableSave, runIme } from './android-ime.mjs';
 
 const pause = async () => {};
 const large = profiles[2];
@@ -86,6 +86,9 @@ test('IME · đo chính xác 8 dp, ô bị cắt, nút dưới IME và mất foc
   nodes.pop();
   nodes.push(action);
   assert.equal(check(row,[60,1400,1010,1608]).fullyVisible,false);
+  // Làm tròn subpixel WebView ở 440 dpi (tol = ceil(440/160) = 3 px): lệch 3 px đạt, cắt 4 px trượt.
+  assert.equal(check(row,[60,1470,1010,1608]).fullyVisible,true);
+  assert.equal(check(row,[60,1469,1010,1608]).fullyVisible,false);
   field.b[3]++;
   assert.equal(check().fieldPass,false);
   field.b[3] = 2079;
@@ -329,7 +332,8 @@ test('IME · chạy ngoại tuyến đủ ba luồng, 12 lần chạm có phản
       ]);
       if (hidden && focused === 0 && inputs[1] && !scrolled) inputs[1][1].b = [120,950,135,1040];
       nodes.push(...(flow === 'reader' ? inputs.reverse() : inputs).flat(),
-        { ...node('Tôi đã đối chiếu nội dung với nguồn.','CheckBox',50),checked },node(action,'Button',70));
+        { ...node('Tôi đã đối chiếu nội dung với nguồn.','CheckBox',50),checked },
+        { ...node(action,'Button',70), clickable: flow !== 'editor' || checked });
       if (hidden && focused !== null) Object.assign(nodes.at(-1),{visible:false,b:[0,0,0,0]});
       if (flow === 'reader') nodes.push(node('Hủy','Button',12));
       if (response) nodes.push(node('Còn thiếu · b','TextView',90));
@@ -358,4 +362,113 @@ test('IME · chạy ngoại tuyến đủ ba luồng, 12 lần chạm có phản
   assert.equal(rows.filter(r => r.switchStatus === 'PASS' && r.switched).length,4);
   assert.equal(rows.filter(r => r.switchStatus === 'NOT_TESTED' && r.switchReason).length,4);
   assert.deepEqual(displayState(shell),before);
+});
+
+test('IME · adjustedClosedBlank chỉ loại trừ đệm cuối vùng cuộn hợp lệ, giữ lỗi giữa form, che node và >120 dp', () => {
+  const p = { width: 160, height: 320, densityDpi: 160, flow: 'editor', action: 'Lưu và kích hoạt' };
+  const makeImg = blankRange => {
+    const img = new PNG(p);
+    for (let y = 0; y < p.height; y++) {
+      const isBlank = blankRange && y >= blankRange[0] && y < blankRange[1];
+      for (let x = 0; x < p.width; x++) {
+        const k = (y * p.width + x) * 4;
+        img.data[k] = isBlank ? 20 : (x * 7) % 255;
+        img.data[k + 1] = isBlank ? 20 : 120;
+        img.data[k + 2] = isBlank ? 20 : 200;
+        img.data[k + 3] = 255;
+      }
+    }
+    return PNG.sync.write(img);
+  };
+  const before = makeImg(null);
+  const baseNodes = [
+    { label: 'Lưu và kích hoạt', cls: 'Button', visible: true, clickable: true, b: [40, 150, 150, 180] },
+    { label: 'Điều hướng di động', cls: 'View', visible: true, clickable: false, b: [0, 285, 160, 320] },
+  ];
+  // 1. Đệm cuối 100 dp giữa action (180) và bottom nav (285), không có node giao -> loại trừ, adjustedDp = 0.
+  const padClosed = makeImg([182, 282]);
+  const rPad = adjustedClosedBlank(before, padClosed, baseNodes, p, p.height);
+  assert.equal(rPad.rawDp, 100);
+  assert.equal(rPad.scrollEndPadDp, 100);
+  assert.equal(rPad.adjustedDp, 0);
+  assert.match(rPad.note, /resources\.css:888/);
+  // 2. Dải 100 dp nằm giữa nội dung (y=40..140, phía trên nút hành động) -> KHÔNG loại trừ.
+  const midClosed = makeImg([40, 140]);
+  const rMid = adjustedClosedBlank(before, midClosed, baseNodes, p, p.height);
+  assert.equal(rMid.scrollEndPadDp, 0);
+  assert.equal(rMid.adjustedDp, 100);
+  // 3. Dải 100 dp dưới action nhưng có node hiển thị giao với dải -> KHÔNG loại trừ.
+  const withChild = [...baseNodes, { label: 'Thông báo lỗi', cls: 'TextView', visible: true, b: [10, 200, 120, 220] }];
+  const rCover = adjustedClosedBlank(before, padClosed, withChild, p, p.height);
+  assert.equal(rCover.scrollEndPadDp, 0);
+  assert.equal(rCover.adjustedDp, 100);
+  // 4. Dải 140 dp vượt trần 120 dp (inset IME tồn dư) -> KHÔNG loại trừ.
+  const stuckNodes = [
+    { label: 'Lưu và kích hoạt', cls: 'Button', visible: true, clickable: true, b: [40, 100, 150, 130] },
+    { label: 'Điều hướng di động', cls: 'View', visible: true, clickable: false, b: [0, 285, 160, 320] },
+  ];
+  const stuckClosed = makeImg([135, 275]);
+  const rStuck = adjustedClosedBlank(before, stuckClosed, stuckNodes, p, p.height);
+  assert.equal(rStuck.scrollEndPadDp, 0);
+  assert.equal(rStuck.adjustedDp, 140);
+  // 5. Viền ngang trên phẳng của "Điều hướng di động" khiến blankBands lấn qua nav.b[1] và sai số DPR <= 1 dp ở action.b[3].
+  const navOverlapNodes = [
+    { label: 'Lưu và kích hoạt', cls: 'Button', visible: true, clickable: true, b: [40, 150, 150, 183] },
+    { label: 'Điều hướng di động', cls: 'View', visible: true, clickable: false, b: [0, 280, 160, 320] },
+  ];
+  const navOverlapClosed = makeImg([182, 295]);
+  const rNavOverlap = adjustedClosedBlank(before, navOverlapClosed, navOverlapNodes, p, p.height);
+  assert.equal(rNavOverlap.rawDp, 113);
+  assert.equal(rNavOverlap.scrollEndPadDp, 98);
+  assert.equal(rNavOverlap.adjustedDp, 0);
+  // 6. Vượt trần 120 dp dù band.y1 lấn qua nav.b[1] vẫn KHÔNG được loại trừ.
+  const stuckNavNodes = [
+    { label: 'Lưu và kích hoạt', cls: 'Button', visible: true, clickable: true, b: [40, 100, 150, 140] },
+    { label: 'Điều hướng di động', cls: 'View', visible: true, clickable: false, b: [0, 280, 160, 320] },
+  ];
+  const stuckNavClosed = makeImg([140, 295]);
+  const rStuckNav = adjustedClosedBlank(before, stuckNavClosed, stuckNavNodes, p, p.height);
+  assert.equal(rStuckNav.scrollEndPadDp, 0);
+  assert.equal(rStuckNav.adjustedDp, 155);
+});
+
+test('IME · enableSave không bỏ tick khi gọi lần hai dù WebView báo checked=false, và báo Missing nếu nút vẫn tắt', async () => {
+  const row = { ...profiles[0], flow: 'editor', index: 18, action: forms.editor.action };
+  let taps = 0, enabled = false, forceDisabled = false;
+  const makeNodes = () => {
+    const inputs = forms.editor.fields.flatMap((name, i) => [
+      { label: name, cls: 'TextView', visible: true, b: [10, 250 + i * 2, 100, 252 + i * 2] },
+      { label: '', cls: 'EditText', visible: true, b: [10, 260 + i * 2, 100, 262 + i * 2] },
+    ]);
+    return [
+      ...inputs,
+      // Mô phỏng quirk WebView: checked luôn là false kể cả sau khi đã tick.
+      { label: 'Tôi đã đối chiếu nội dung với nguồn.', cls: 'CheckBox', visible: true, clickable: true, checked: false, b: [20, 500, 300, 560] },
+      { label: forms.editor.action, cls: 'Button', visible: true, clickable: enabled && !forceDisabled, b: [300, 600, 650, 660] },
+    ];
+  };
+  const a = {
+    dump: async () => makeNodes(),
+    tapXY() { taps++; enabled = !enabled; },
+    shell() {},
+  };
+  await enableSave(a, row, pause);
+  assert.equal(taps, 1);
+  assert.equal(enabled, true);
+  // Gọi lần hai ở ô cuối: nút đã clickable -> KHÔNG được chạm checkbox lần nữa.
+  await enableSave(a, row, pause);
+  assert.equal(taps, 1);
+  assert.equal(enabled, true);
+  // Nếu sau khi chạm mà nút vẫn không bật -> báo Missing rõ ràng.
+  enabled = false; forceDisabled = true;
+  await assert.rejects(enableSave(a, row, pause), /vẫn chưa bật/);
+});
+
+test('IME · imeSummary đếm đủ đạt, PRODUCT_BUG_REPRODUCED và NOT_TESTED khớp CSV', () => {
+  const rows = [
+    { status: 'PASS' }, { status: 'PASS' },
+    { status: 'PRODUCT_BUG_REPRODUCED' },
+    { status: 'NOT_TESTED' },
+  ];
+  assert.deepEqual(imeSummary(rows), { total: 4, pass: 2, bug: 1, notTested: 1, measured: 3 });
 });

@@ -1,5 +1,6 @@
 import { randomBytes } from 'node:crypto';
 import { clean, delay, need, Missing } from './common.mjs';
+import { appPid } from './android-exit.mjs';
 import { bounds, find, overlap } from './measure.mjs';
 
 export const alert = 'ĐỀ XUẤT NÂNG ASH-UX-002 LÊN P0';
@@ -184,13 +185,44 @@ export async function runTrials(c, runOne) {
   return false;
 }
 
-export async function retention(a, c) {
+export async function exitAppForRetention(a, trial, pause = delay) {
+  // observeSave đã gửi Back đầu tiên (signalToBackMs tính từ Back này).
+  // Sau RM-01, Back lùi từng lớp nên lặp tối đa 6 lần như V9 cho tới khi rời Activity.
+  trial.backs = 1;
+  for (let i = 0; i < 6; i++) {
+    await pause(800);
+    trial.backExited = !a.active();
+    if (trial.backExited) break;
+    if (trial.backs >= 6) break;
+    a.assertForeground();
+    a.back();
+    trial.backs++;
+  }
+  need(trial.backExited, 'Back chưa thoát ứng dụng');
+  trial.activityExitedAt = Date.now();
+  await pause(1000);
+  trial.backExited = !a.active();
+  need(trial.backExited, 'App trở lại foreground trước khi mở lại');
+  // Sau RM-02 tiến trình vẫn sống sau Back. Chỉ force-stop trên gói QA .w4qa để mở lại lạnh từ đĩa.
+  if (a.name?.endsWith('.w4qa') && !a.usb) {
+    a.shell('am', 'force-stop', a.name);
+    await pause(1000);
+    need(!a.active(), 'force-stop chưa dừng gói QA');
+    trial.reopenMode = 'cold';
+    return;
+  }
+  trial.reopenMode = 'warm';
+  throw new Missing('H-002 chỉ force-stop trên gói QA .w4qa; mở lại ấm chưa kết luận độ bền');
+}
+
+export async function retention(a, c, pause = delay) {
   const prefix = 'qa' + randomBytes(4).toString('hex');
   return runTrials(c, async (trial, key) => {
     const { kind, n } = trial;
     const id = trial.id = prefix + kind + n;
     if (a.active()) await a.exit();
     await a.start();
+    const pidBefore = appPid(a);
     const { base, count, save, probe } = await retentionForm(a, kind, id);
     trial.count = count;
     c.shot(key + '-base', base);
@@ -203,13 +235,15 @@ export async function retention(a, c) {
       throw e;
     }
     c.shot(key + '-signal', frame);
-    const { signal, tapToSignalMs, signalToBackMs, tapToBackMs } = trial;
-    c.step(key + '-back', { signal, tapToSignalMs, signalToBackMs, tapToBackMs });
-    await delay(1400);
-    need(!a.active(), 'Back chưa thoát ứng dụng');
+    await exitAppForRetention(a, trial, pause);
+    const { signal, tapToSignalMs, signalToBackMs, tapToBackMs, backs, activityExitedAt, reopenMode } = trial;
+    c.step(key + '-back', { signal, tapToSignalMs, signalToBackMs, tapToBackMs, backs, activityExitedAt, reopenMode });
     await a.start();
+    const pidAfter = appPid(a);
+    trial.pidChanged = Boolean(pidBefore && pidAfter && pidAfter !== pidBefore);
+    need(trial.pidChanged, 'PID không đổi sau force-stop — chưa xác minh khởi động lạnh');
     trial.reopened = await verifyRetention(a, kind, id);
     c.shot(key + '-reopened', a.png());
-    c.step(key + '-reopened', trial.reopened);
+    c.step(key + '-reopened', { ...trial.reopened, reopenMode: trial.reopenMode, pidChanged: trial.pidChanged });
   });
 }

@@ -12,7 +12,7 @@ import { v9ImagesComplete, v9Operations, v9Target } from './android-v9.mjs';
 import { v11ImagesComplete } from './android-v11.mjs';
 import { dkaTrendRows } from './android-dka.mjs';
 import { runAx } from './android-ax.mjs';
-import { imeReport, imeCsv } from './ime-measure.mjs';
+import { imeReport, imeCsv, imeSummary } from './ime-measure.mjs';
 import { alert, trialSummary } from './retention.mjs';
 
 const reference = {
@@ -29,10 +29,11 @@ const reference = {
   V11: 'Về launcher 5/5 · android/V11-results.txt',
   'H-006': 'V7 chỉ mô phỏng · V7-overflow.json',
   'H-020': 'V1 máy có digitizer, nút 48 px · V1-compare.json',
-  'H-002': 'Chưa đo ba loại bản ghi',
+  'COLD-START': 'RM-02 · khởi động lạnh (force-stop gói QA) giữ theme, phông đọc, mục tiêu ôn',
+  'H-002': 'Lưu bền highlight, ghi chú, thẻ sau thoát nhanh (Back lặp + mở lại lạnh QA)',
   Matrix: '08_SCREENSHOTS/windows và android',
 };
-const platform = { win: ['V2','V5','H-020','H-006','Matrix'], avd: ['V5','V9','V10','V11','H-002','DIAG-EXIT','DKA','HEAP','AX','AXPRIME','IME'] };
+const platform = { win: ['V2','V5','H-020','H-006','Matrix'], avd: ['V5','V9','V10','V11','H-002','COLD-START','DIAG-EXIT','DKA','HEAP','AX','AXPRIME','IME'] };
 const [cases, targets, repeatText, output = artifacts, ...flags] = process.argv.slice(2);
 const selected = new Set(targets.toLowerCase().split(','));
 need(!selected.has('device'), deviceDisabled);
@@ -62,6 +63,10 @@ if (ax) {
 if (requested.includes('HEAP')) {
   need(avd.seed && flags.some(f => f.startsWith('--apk=')),
     'HEAP cần -Targets avd -AppId app.anesthesiastudyhub.rs.w4qa -Apk <APK QA> -Seed');
+}
+if (requested.includes('COLD-START')) {
+  need(selected.has('avd') && avd.appId === 'app.anesthesiastudyhub.rs.w4qa' && avd.seed && flags.some(f => f.startsWith('--apk=')),
+    'COLD-START cần -Targets avd -AppId app.anesthesiastudyhub.rs.w4qa -Apk <APK QA> -Seed');
 }
 const apk = readApk(flags, selected);
 need(!avd.seed || apk, 'Seed cần -Apk w4qa đã xác minh trên AVD');
@@ -101,24 +106,47 @@ const run = { sha, runId, date, started: new Date().toISOString(), repeat, resul
   cdpMethod: build ? 'tauri-config' : flags.includes('--cdp-via-policy') ? 'policy-hkcu' : 'env',
   ...(build && { exeKind: build.exeKind, refSha: build.refSha, exeSha256: build.exeSha256, port: build.port }),
   ...(selected.has('avd') && { appId: avd.appId, apkSha256: apk?.apkSha256 ?? null, seedSha256: null, seedRestored: false }),
-  ...(apk && { applicationId: apk.applicationId, versionCode: apk.versionCode, certificateSha256: apk.certificateSha256 }),
+  ...(apk && {
+    applicationId: apk.applicationId, versionCode: apk.versionCode, certificateSha256: apk.certificateSha256,
+    apkRefSha: apk.apkRefSha ?? null, apkBuild: apk.apkBuild ?? null,
+    ...(apk.apkAbi && { apkAbi: apk.apkAbi }),
+    ...(apk.apkBuildWarning && { apkBuildWarning: apk.apkBuildWarning }),
+  }),
   appBaseline: apk || avd.appId.endsWith('.w4qa') ? null : 'v0.3.0 · c3bde5e', seed: { file: 'ash_ui_audit_seed.zip', expectedSha256: seedHash },
   matrix: requested.includes('Matrix') ? matrix() : [], reference: 'ui-audit-2026-12-17/08_SCREENSHOTS/_verify/data' };
 const flush = () => {
   const p0 = results.some(r => r.p0);
+  const apkMetaLine = apk ? (
+    apk.apkRefSha
+      ? `APK QA: \`refSha=${apk.apkRefSha.slice(0,7)}\` (\`${apk.apkRefSha}\`) · \`apkSha256=${apk.apkSha256.slice(0,12)}…\` · \`${path.basename(apk.apkBuild)}\``
+      : `**Cảnh báo truy vết APK:** ${apk.apkBuildWarning} · \`apkSha256=${apk.apkSha256.slice(0,12)}…\``
+  ) : null;
   const lines = [p0 ? '**' + alert + '**\n' : '', '# RM-00 · ' + sha.slice(0,7), '',
     ...(run.cleanupError ? ['**Cảnh báo khi dọn dẹp** · ' + run.cleanupError, ''] : []),
+    ...(apkMetaLine ? [apkMetaLine, ''] : []),
     'Đối chiếu ' + run.reference, '', '| Ca | Audit 17–18/12 | Lượt này |', '|---|---|---|'];
   for (const r of results) {
     if (r.trials) r.byKind = trialSummary(r.trials);
     save(path.join(dir,r.key + '.json'),r);
     if (r.ime) fs.writeFileSync(path.join(dir,r.key + '.csv'), imeCsv(r.ime.rows));
-    lines.push(`| [${r.key}](${r.key}.json) | ${reference[r.id]} | ${r.status} ${r.reason || ''} · ${r.images.length} ảnh |`);
+    let displayStatus = r.status;
+    let displayReason = r.reason || '';
     if (r.ime) {
-      const rows = r.ime.rows;
+      const s = imeSummary(r.ime.rows);
+      if (s.measured > 0 && r.status === 'NOT_TESTED' && r.reason === 'Chưa chạy') {
+        displayReason = `${s.pass}/${s.total} đạt · ${s.bug} PRODUCT_BUG_REPRODUCED · ${s.notTested} NOT_TESTED (đang chạy)`;
+      }
+    }
+    const detail = [displayStatus, displayReason].filter(Boolean).join(' ');
+    lines.push(`| [${r.key}](${r.key}.json) | ${reference[r.id]} | ${detail} · ${r.images.length} ảnh |`);
+    if (r.ime) {
+      const s = imeSummary(r.ime.rows);
       lines.push('| ↳ [CSV theo ô](IME-avd.csv) | Giả lập · Gboard/Laban Key và Telex/VNI thật NOT_TESTED | ' +
-        rows.filter(x => x.status === 'PASS').length + '/' + rows.length + ' đạt · ' +
-        rows.filter(x => x.status === 'NOT_TESTED').length + ' NOT_TESTED |');
+        `${s.pass}/${s.total} đạt · ${s.bug} PRODUCT_BUG_REPRODUCED · ${s.notTested} NOT_TESTED |`);
+    }
+    if (r.coldStart) {
+      const cs = r.coldStart;
+      lines.push(`| ↳ Khởi động lạnh | PID ${cs.pidBefore ?? '—'} → ${cs.pidAfter ?? '—'} (pidChanged=${cs.pidChanged}) | theme=${cs.uiAfter.theme ?? '—'} · serif=${cs.uiAfter.readingSerif ?? '—'} · goal=${cs.uiAfter.goalVisible} · ui-prefs.json=${cs.uiPrefsFile} |`);
     }
     if (r.heap?.counts) {
       const { activities, webViews, paths, unreachable } = r.heap.counts;
@@ -163,7 +191,7 @@ const flush = () => {
   fs.writeFileSync(path.join(dir,'summary.md'), lines.join('\n') + '\n');
   save(path.join(dir,'run.json'),run);
 };
-const minimum = { IME: 1, AX: repeat, AXPRIME: repeat, HEAP: repeat, DKA: repeat+2, V2: 6, V5: 9, V10: 1, Matrix: 36, 'H-020': 2, 'H-002': 120, 'DIAG-EXIT': 0 };
+const minimum = { IME: 1, 'COLD-START': 4, AX: repeat, AXPRIME: repeat, HEAP: repeat, DKA: repeat+2, V2: 6, V5: 9, V10: 1, Matrix: 36, 'H-020': 2, 'H-002': 120, 'DIAG-EXIT': 0 };
 async function execute(r, fn, c = record(dir, r, flush)) {
   try {
     const bug = await fn(c);
@@ -204,6 +232,7 @@ if (group.length && !results.some(r => r.p0)) {
     if (v5Avd) need(run.seedRestored && run.seedSha256 === seedHash, 'V5 thiếu seed synthetic');
     if (group.some(r => r.id === 'HEAP')) need(run.seedRestored && run.seedSha256 === seedHash, 'HEAP thiếu seed synthetic');
     if (ax) need(run.seedRestored && run.seedSha256 === seedHash, 'AX thiếu seed synthetic');
+    if (group.some(r => r.id === 'COLD-START')) need(run.seedRestored && run.seedSha256 === seedHash, 'COLD-START thiếu seed synthetic');
     for (const r of group) {
       Object.assign(r.env, host.info);
       if (r.id === 'V9') r.env.input = 'UiAutomation · chạm và Back trên AVD, adb input · chuẩn bị và kiểm lại';

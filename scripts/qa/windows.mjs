@@ -163,7 +163,14 @@ const theme = p => p.evaluate(() => {
 async function setup(p) {
   await nav(p, 'Bàn học');
   for (const label of ['Về Thiết lập', 'Thiết lập']) {
-    if (await button(p, label).isVisible()) { await click(button(p, label)); break; }
+    if (await button(p, label).isVisible()) {
+      await click(button(p, label));
+      // RM-01 mở hộp xác nhận "Rời phiên Gia sư?" khi rời phiên đang có tiến độ.
+      const dialog = p.locator('dialog[open]').filter({ hasText: 'Rời phiên Gia sư?' }).first();
+      const confirm = dialog.getByRole('button', { name: 'Về thiết lập', exact: true }).first();
+      if (await confirm.isVisible()) await click(confirm);
+      break;
+    }
   }
   const tutor = p.getByText('Gia sư', { exact: true }).first();
   if (await tutor.isVisible()) await click(tutor);

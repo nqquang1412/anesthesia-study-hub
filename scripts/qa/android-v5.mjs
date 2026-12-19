@@ -43,6 +43,15 @@ export function savedSchedule(label, status, today) {
 export async function setupButton(a, rx, pause, parent) {
   for (let i = 0; i <= 14; i++) {
     const nodes = await a.dump();
+    // RM-01 mở hộp xác nhận "Rời phiên Gia sư?" khi bấm "Về Thiết lập" trong phiên đã có tiến độ.
+    if (find(nodes, /^Rời phiên Gia sư\?$/)) {
+      const accept = nodes.find(n => n.visible && n.clickable && n.cls === 'Button' && n.label === 'Về thiết lập')
+        ?? nodes.find(n => n.visible && n.clickable && n.label === 'Về thiết lập');
+      need(accept, 'Thiếu nút Về thiết lập trong hộp xác nhận Rời phiên Gia sư?');
+      a.tapXY(accept.b);
+      await pause(750);
+      continue;
+    }
     const wanted = n => rx.test(n.label) && (!parent || n.parent === parent);
     const hit = nodes.find(n => n.clickable && n.visible && wanted(n));
     if (hit && hit.b[1] >= 242 && hit.b[3] <= 2178) {

@@ -8,7 +8,8 @@ import { old, Missing, command } from './common.mjs';
 import { adbFailure, pkg, qaPkg } from './android-host.mjs';
 import { ForegroundError } from './android-foreground.mjs';
 import { dumpUi, screen } from './android.mjs';
-import { observeSave } from './retention.mjs';
+import { exitAppForRetention, observeSave } from './retention.mjs';
+import { readReadingFontUi, runColdStart } from './android-cold-start.mjs';
 import { parse } from './measure.mjs';
 import { fsrsDock, runV5, savedSchedule } from './android-v5.mjs';
 
@@ -177,23 +178,26 @@ test('V5 AVD · theo ngày AVD qua năm mới, sai số tối đa một đơn v�
   }
 });
 
-function tutor({ baseline, drift, missing, wrongDate, wrongLabel, badWarmup } = {}) {
+function tutor({ baseline, drift, missing, wrongDate, wrongLabel, badWarmup, confirmLeave } = {}) {
   const group = baseline ? 'Đánh giá FSRS-5 sau câu hỏi' : 'Mức nhớ FSRS-5 cho câu này';
-  const node = (label, parent) => ({ label, parent, visible:true, clickable:true, cls:'ToggleButton', b:[0,300,300,450] });
+  const node = (label, parent, cls = 'ToggleButton') => ({ label, parent, visible:true, clickable:true, cls, b:[0,300,300,450] });
   const bar = (status, good = 'Tốt 2 tháng') => [node(group), ...['Lại 10 phút','Khó 1 tháng',good,'Dễ 3 tháng']
     .map(label => node(label,group)), ...(!baseline && status ? [node(status)] : [])];
   const setup = [node('Bộ lọc'),node('Tất cả','Số lượng câu'),node('Bắt đầu phiên Gia sư')];
+  const leaveDialog = [node('Rời phiên Gia sư?', undefined, 'TextView'), node('Ở lại', undefined, 'Button'), node('Về thiết lập', undefined, 'Button')];
   const question = [node('Câu 1/50'),node('Gia sư · Đã làm 0/50'),node('QA-Q001'),node('A synthetic','Các lựa chọn trả lời')];
   const easy = 'Đã lưu: Dễ · ôn lại sau 82 ngày — Thứ Tư, 10/03/2027';
   const good = 'Đã lưu: Tốt · ôn lại sau 49 ngày — Thứ Sáu, ' + (wrongDate ? '04' : '05') + '/02/2027';
   const pages = [setup,setup,setup,setup,question,bar(),bar(badWarmup ? easy.replace('10/03','11/03') : easy),
-    [node('Thiết lập')],setup,setup,setup,question,bar(null,wrongLabel ? 'Tốt 4 tháng' : undefined),
+    [node('Về Thiết lập')], ...(confirmLeave ? [leaveDialog] : []),
+    setup,setup,setup,question,bar(null,wrongLabel ? 'Tốt 4 tháng' : undefined),
     bar(missing ? null : good,drift ? 'Tốt 1 tháng' : undefined),bar(easy)];
+  const tapped = [];
   const result = { steps:[], images:[] };
   const c = { result, step:(name, data) => result.steps.push({name,...data}), shot:key => result.images.push(key) };
-  const a = { name:qaPkg, active:() => true, dump:() => pages.shift(), tap() {}, tapXY() {}, png:() => 'QA',
+  const a = { name:qaPkg, active:() => true, dump:() => pages.shift(), tap() {}, tapXY(b) { tapped.push(b); }, png:() => 'QA',
     shell(...args) { assert.deepEqual(args,['date','+%Y-%m-%d']); return '2026-12-18'; } };
-  return { a, result, run:() => runV5(a,c,() => {}) };
+  return { a, result, tapped, run:() => runV5(a,c,() => {}) };
 }
 
 test('V5 AVD · riêng ngày warmup sai cũng là lỗi dù hai lịch review đều đúng', async () => {
@@ -217,4 +221,153 @@ test('V5 AVD · warmup Dễ rồi Tốt và Dễ trong phiên mới, không PASS
     await assert.rejects(blocked.run(),Missing);
     assert.equal(blocked.result.images.length,0);
   }
+  // Xác nhận hộp thoại RM-01 "Rời phiên Gia sư?" → bấm "Về thiết lập" để vào vòng review.
+  const withDialog = tutor({ confirmLeave: true });
+  assert.equal(await withDialog.run(), false);
+  assert.equal(withDialog.result.images.length, 5);
+});
+
+test('H-002 · Back lặp tối đa 6 lần rồi chỉ force-stop trên gói .w4qa; gói khác giữ warm và không kết luận', async () => {
+  const pause = async () => {};
+  // 1. Gói QA .w4qa: cần 3 Back để rời foreground, sau đó chạy am force-stop đúng gói QA.
+  let remaining = 2;
+  const calls = [];
+  const trialQa = {};
+  const aQa = {
+    name: qaPkg, usb: false,
+    active: () => remaining > 0,
+    assertForeground() { calls.push('fg'); },
+    back() { calls.push('back'); remaining--; },
+    shell(...args) { calls.push(args.join(' ')); return ''; },
+  };
+  await exitAppForRetention(aQa, trialQa, pause);
+  assert.equal(trialQa.backs, 3);
+  assert.equal(trialQa.backExited, true);
+  assert.equal(trialQa.reopenMode, 'cold');
+  assert.ok(trialQa.activityExitedAt > 0);
+  assert.deepEqual(calls, ['fg', 'back', 'fg', 'back', 'am force-stop ' + qaPkg]);
+
+  // 2. Gói production (không phải .w4qa): tuyệt đối KHÔNG gọi force-stop, ghi warm và báo Missing.
+  const callsProd = [];
+  const trialProd = {};
+  const aProd = {
+    name: pkg, usb: false,
+    active: () => false,
+    assertForeground() {},
+    back() {},
+    shell(...args) { callsProd.push(args.join(' ')); return ''; },
+  };
+  await assert.rejects(exitAppForRetention(aProd, trialProd, pause), Missing);
+  assert.equal(trialProd.reopenMode, 'warm');
+  assert.deepEqual(callsProd, []);
+});
+
+test('COLD-START · chặn gói không phải .w4qa/USB, kiểm force-stop + pidChanged + root bị từ chối và khôi phục khi lỗi', async () => {
+  const pause = async () => {};
+  const emptyC = () => ({ result: {}, step() {}, shot() {} });
+  // Từ chối production và USB.
+  await assert.rejects(runColdStart({ name: pkg, usb: false }, emptyC(), pause), Missing);
+  await assert.rejects(runColdStart({ name: qaPkg, usb: true }, emptyC(), pause), Missing);
+  // Từ chối thiếu APK hoặc thiếu --seed trên run.mjs.
+  const badCli = spawnSync(process.execPath, [path.join(import.meta.dirname, 'run.mjs'), 'COLD-START', 'avd', '1', 'unused', '--app-id=' + qaPkg],
+    { windowsHide: true, encoding: 'utf8' });
+  assert.notEqual(badCli.status, 0);
+  assert.match(badCli.stderr, /COLD-START cần/);
+  const noSeedCli = spawnSync(process.execPath, [path.join(import.meta.dirname, 'run.mjs'), 'COLD-START', 'avd', '1', 'unused', '--app-id=' + qaPkg, '--apk=dummy.apk'],
+    { windowsHide: true, encoding: 'utf8' });
+  assert.notEqual(noSeedCli.status, 0);
+  assert.match(noSeedCli.stderr, /-Seed/);
+
+  // Chạy đạt: root bị từ chối (uiPrefsFile='NOT_TESTED') không làm hỏng ca; force-stop chỉ gói .w4qa; khôi phục ở finally.
+  let running = true, pid = '1001', restoredCount = 0;
+  const shellCalls = [];
+  const cOk = emptyC();
+  const aOk = {
+    name: qaPkg, usb: false, info: { width: 1080, height: 2400 },
+    active: () => running,
+    async start() { running = true; pid = '2002'; },
+    async tap() {},
+    tapXY() {},
+    png: () => Buffer.from('ivory'),
+    shell(...args) {
+      shellCalls.push(args.join(' '));
+      if (args[0] === 'am' && args[1] === 'force-stop') {
+        assert.equal(args[2], qaPkg);
+        running = false;
+      }
+      return '';
+    },
+    async dump() {
+      return [
+        { label: 'Sáng', cls: 'Button', visible: true, clickable: true, b: [100, 500, 300, 600] },
+        { label: 'Có chân', cls: 'Button', visible: true, clickable: true, b: [100, 700, 300, 800] },
+        { label: 'Dự báo & Nhịp', cls: 'Button', visible: true, clickable: true, b: [100, 500, 300, 600] },
+        { label: 'Mục tiêu 42 mục/ngày', cls: 'TextView', visible: true, clickable: false, b: [100, 700, 400, 760] },
+        { label: 'Lựa chọn này có hiệu lực khi chuyển sang giao diện tối.', cls: 'TextView', visible: true, clickable: false, b: [50, 900, 800, 950] },
+      ];
+    },
+  };
+  const bug = await runColdStart(aOk, cOk, pause, {
+    appPid: () => pid,
+    readUiPrefsFile: async () => 'NOT_TESTED',
+    goHome: async () => {},
+    readReadingFontUi: async () => true,
+    setGoal: async () => ({ found: true }),
+    restoreDefaults: async () => { restoredCount++; },
+    settingsTheme: () => ({ theme: 'ivory' }),
+  });
+  assert.equal(bug, false);
+  assert.equal(cOk.result.coldStart.pidChanged, true);
+  assert.equal(cOk.result.coldStart.uiPrefsFile, 'NOT_TESTED');
+  assert.equal(cOk.result.coldStart.restored, true);
+  assert.equal(restoredCount, 1);
+  assert.ok(shellCalls.includes('am force-stop ' + qaPkg));
+
+  // Khi lỗi giữa chừng (PID không đổi) vẫn phải chạy restoreDefaults trong finally.
+  let restoredOnErr = 0;
+  const cErr = emptyC();
+  await assert.rejects(runColdStart(aOk, cErr, pause, {
+    appPid: () => '1001',
+    readUiPrefsFile: async () => 'NOT_TESTED',
+    goHome: async () => {},
+    readReadingFontUi: async () => true,
+    setGoal: async () => ({ found: true }),
+    restoreDefaults: async () => { restoredOnErr++; },
+    settingsTheme: () => ({ theme: 'ivory' }),
+  }), /PID không đổi/);
+  assert.equal(restoredOnErr, 1);
+  assert.equal(cErr.result.coldStart.restored, true);
+});
+
+test('COLD-START · readReadingFontUi khớp nút topbar dọc Tìm nhanh và nhãn ghép', async () => {
+  const pause = async () => {};
+  const tapped = [];
+  let stage = 0;
+  const a = {
+    async tap(rx) {
+      assert.ok(rx.test('Tìm nhanh'));
+      assert.ok(rx.test('Mở bảng lệnh nhanh'));
+      tapped.push(rx.source);
+      stage = 1;
+    },
+    async type(node, value) {
+      assert.equal(node.cls, 'EditText');
+      assert.equal(value, 'serif');
+      stage = 2;
+    },
+    tapXY(b) { tapped.push('close:' + b.join(',')); },
+    back() { tapped.push('back'); },
+    async dump() {
+      if (stage === 1) {
+        return [{ label: '', cls: 'EditText', visible: true, clickable: true, b: [100, 120, 900, 220] }];
+      }
+      return [
+        { label: 'Chuyển sang chữ không chân Chế độ · Đang dùng: Có chân Phông chữ', cls: 'Button', visible: true, clickable: true, b: [80, 320, 980, 440] },
+        { label: 'Đóng bảng lệnh nhanh', cls: 'Button', visible: true, clickable: true, b: [920, 120, 1020, 220] },
+      ];
+    },
+  };
+  assert.equal(await readReadingFontUi(a, pause), true);
+  assert.equal(tapped.length, 2);
+  assert.equal(tapped[1], 'close:920,120,1020,220');
 });
