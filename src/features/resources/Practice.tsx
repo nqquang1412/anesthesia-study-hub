@@ -96,7 +96,7 @@ export function Calculate({
   return (
     <section className="rs-exercise">
       <h3>Bài tập giả định</h3>
-      <div className="rs-calculator">
+      <div className="rs-calculator ime-form">
         <div>
           <Variables
             choices={choices}
@@ -126,7 +126,7 @@ export function Calculate({
               ))}
             </select>
           </label>
-          <div className="rs-row">
+          <div className="rs-row ime-actions">
             <button className="rs-primary" onClick={() => void calculate()}>
               Tính kết quả
             </button>

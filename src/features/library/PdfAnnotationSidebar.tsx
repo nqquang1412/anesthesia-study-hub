@@ -74,7 +74,7 @@ export function PdfAnnotationSidebar({
     <div
       role="dialog"
       aria-label="Tạo hoặc chỉnh sửa highlight và ghi chú lề"
-      className="flex max-h-[50%] max-w-full shrink-0 flex-col gap-2.5 overflow-y-auto border-t px-4 py-2.5 pb-24 md:max-h-[45%] md:gap-3 md:py-3 md:pb-3"
+      className="pdf-annotation ime-form flex max-h-[50%] max-w-full shrink-0 flex-col gap-2.5 overflow-y-auto border-t px-4 py-2.5 pb-24 md:max-h-[45%] md:gap-3 md:py-3 md:pb-3"
       style={{
         borderColor: 'var(--border-strong)',
         backgroundColor: 'var(--bg-sidebar)',
@@ -243,7 +243,7 @@ export function PdfAnnotationSidebar({
         </div>
       </div>
 
-      <div className="flex flex-wrap items-center justify-between gap-2">
+      <div className="annotation-footer flex flex-wrap items-center justify-between gap-2">
         {highlightDraft.mode === 'edit' && highlightDraft.highlightId ? (
           <button
             type="button"
@@ -283,7 +283,7 @@ export function PdfAnnotationSidebar({
             type="button"
             disabled={isSavingHighlight}
             onClick={onSaveHighlight}
-            className="primary-btn md:h-9"
+            className="primary-btn ime-actions md:h-9"
           >
             {isSavingHighlight ? 'Đang lưu...' : 'Lưu highlight'}
           </button>

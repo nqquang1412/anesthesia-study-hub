@@ -4017,6 +4017,83 @@ dialog.toc-sheet::backdrop, dialog.insight-sheet::backdrop { background: var(--s
   background-color: #E6DEC8;
 }
 .ash-shell[data-study-focus] .mobile-topbar { display: none; }
+
+/* Android: bù một lần ở khung ngoài. Các panel cao 100% và sheet trong
+   Reader đã kết thúc ngay trên IME, nên nút bên trong chỉ cần bottom: 0. */
+:root[data-ime-open] .ash-shell {
+  box-sizing: border-box;
+  padding-bottom: var(--ime-inset);
+  --safe-foot: 8px;
+}
+:root[data-ime-open] .ash-shell .floating-pill { display: none; }
+:root[data-ime-open] .main-stage { scroll-padding-block: 8px; }
+:root[data-ime-open] .rs-root .rs-panel {
+  padding-bottom: 12px;
+  scroll-padding-bottom: 76px;
+}
+:root[data-ime-open] .ime-actions,
+:root[data-ime-open] .reader-toc > form > div:last-child,
+:root[data-ime-open] .inline-cloze-drawer > :last-child {
+  position: sticky;
+  bottom: 0;
+  z-index: 2;
+  min-height: 48px;
+}
+:root[data-ime-open] .rs-root .rs-row.ime-actions,
+:root[data-ime-open] .reader-toc > form > div:last-child,
+:root[data-ime-open] .inline-cloze-drawer > :last-child {
+  padding-block: 8px;
+  border-top: 1px solid var(--border);
+  background: var(--bg-card);
+}
+:root[data-ime-open] .rs-root .rs-row.ime-actions {
+  flex-wrap: nowrap;
+  justify-content: flex-end;
+}
+:root[data-ime-open] .rs-row.ime-actions button {
+  min-height: 48px;
+  overflow-wrap: anywhere;
+}
+:root[data-ime-open] .rs-root .ime-form :is(.rs-notice, [role="alert"]) {
+  position: static;
+}
+:root[data-ime-open] .pdf-annotation {
+  /* Thanh tua trang nổi của Reader dùng z-index 25. */
+  z-index: 27;
+  max-height: 80%;
+  padding-bottom: 8px;
+  scroll-padding-bottom: 64px;
+}
+:root[data-ime-open] .pdf-annotation > * { flex-shrink: 0; }
+/* Ghim nút Lưu theo sheet kể cả khi các thao tác phụ xuống dòng. */
+:root[data-ime-open] .annotation-footer,
+:root[data-ime-open] .annotation-footer > div { display: contents; }
+:root[data-ime-open] .pdf-annotation .ime-actions {
+  flex: none;
+  justify-content: center;
+}
+:root[data-ime-open] .library-reader-host :has(> .inline-cloze-drawer) {
+  max-height: 90%;
+  overflow-y: auto;
+  scroll-padding-bottom: 80px;
+}
+/* Dialog ở top layer không kế thừa kích thước của khung cuộn. */
+:root[data-ime-open] dialog.toc-sheet {
+  top: var(--visible-top);
+  height: var(--visible-height);
+  max-height: var(--visible-height);
+}
+:root[data-ime-open] dialog.source-sheet {
+  top: calc(var(--visible-top) + 12px);
+  bottom: auto;
+}
+:root[data-ime-open] dialog.oc-editor,
+:root[data-ime-open] dialog.pdf-more,
+:root[data-ime-open] dialog.pdf-display-popover {
+  top: var(--visible-top);
+  bottom: auto;
+  max-height: var(--visible-height);
+}
 .pill-tab { overflow-wrap: anywhere; font-size: .6875rem; line-height: 1.2; }
 @media (max-width: 359px) {
   .workbench-subbar[data-compact] .tutor-progress { display: block; }

@@ -1,0 +1,118 @@
+import { useLayoutEffect } from 'react';
+import { isEditableTarget } from '../lib/keyboard';
+
+declare global {
+  interface Window {
+    // MainActivity gửi px vật lý, có thể trước khi AppShell được gắn.
+    __ashIme?: { open: boolean; inset: number; height: number };
+  }
+}
+
+function revealField(top: number, bottom: number) {
+  const field = document.activeElement;
+  if (!(field instanceof HTMLElement) || !isEditableTarget(field) ||
+      field.matches('select, input:is([type=checkbox], [type=radio], [type=range], [type=file])')) return;
+
+  // Ô vẫn có thể nằm dưới nút ghim hoặc ngoài khung cuộn của sheet.
+  const actions = field.closest('.ime-form')?.querySelector('.ime-actions') ??
+    field.closest('.inline-cloze-drawer, .reader-toc > form')?.lastElementChild;
+  if (actions) bottom = Math.min(bottom, actions.getBoundingClientRect().top);
+  for (let el = field.parentElement; el; el = el.parentElement) {
+    if (!['auto', 'scroll'].includes(getComputedStyle(el).overflowY)) continue;
+    const bounds = el.getBoundingClientRect();
+    top = Math.max(top, bounds.top);
+    bottom = Math.min(bottom, bounds.bottom);
+    break;
+  }
+  const rect = field.getBoundingClientRect();
+  if (rect.bottom <= bottom - 8 && rect.top >= top) return;
+  field.scrollIntoView({
+    block: 'center', inline: 'nearest',
+    behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth',
+  });
+}
+
+export function useImeSafeFocus() {
+  useLayoutEffect(() => {
+    const root = document.documentElement;
+    const viewport = window.visualViewport;
+    const listeners = new AbortController();
+    const { signal } = listeners;
+    const android = /Android/i.test(navigator.userAgent);
+    let frame = 0;
+    let open = false;
+    let composing = false;
+    let imeKey = false;
+    let deferred = false;
+    let top = 0;
+    let height = 0;
+
+    function schedule() {
+      if (frame) cancelAnimationFrame(frame);
+      deferred = false;
+      if (!open) return;
+      frame = requestAnimationFrame(() => {
+        frame = 0;
+        deferred = composing || imeKey;
+        if (!deferred) revealField(top, top + height);
+      });
+    }
+
+    function syncViewport() {
+      const layout = window.innerHeight;
+      top = viewport?.offsetTop ?? 0;
+      height = viewport?.height ?? layout;
+      if (android) {
+        const native = window.__ashIme;
+        // WebView có thể tự co layout viewport mà không đổi kích thước View.
+        // So sánh hai mép dưới thay vì trừ inset khỏi visualViewport.height.
+        const dpr = window.devicePixelRatio;
+        const inset = native
+          ? Math.min(native.inset / dpr, Math.max(0, layout - (native.height - native.inset) / dpr))
+          : Math.max(0, layout - top - height);
+        open = native?.open ?? (inset >= 1 && (viewport?.scale ?? 1) === 1);
+        if (!open) imeKey = false;
+        root.style.setProperty('--ime-inset', `${open ? inset : 0}px`);
+        root.toggleAttribute('data-ime-open', open);
+        if (open) height = Math.min(height, layout - inset);
+        schedule();
+      }
+      root.style.setProperty('--visible-height', `${height}px`);
+      root.style.setProperty('--visible-top', `${top}px`);
+    }
+
+    function composition(event: Event) {
+      composing = event.type === 'compositionstart';
+      if (!composing) imeKey = false;
+      if (event.type === 'compositionend' && deferred) schedule();
+    }
+    function keyboard(event: KeyboardEvent) {
+      // Chỉ quan sát, không chặn phím hoặc đổi focus/selection của bộ gõ.
+      imeKey = event.isComposing || (event.type === 'keydown' && event.keyCode === 229);
+      if (deferred && !imeKey && !composing) schedule();
+    }
+
+    syncViewport();
+    viewport?.addEventListener('resize', syncViewport, { signal });
+    viewport?.addEventListener('scroll', syncViewport, { signal });
+    window.addEventListener('resize', syncViewport, { signal });
+    if (android) {
+      window.addEventListener('ash-ime', syncViewport, { signal });
+      document.addEventListener('focusin', schedule, { signal });
+      const capture = { signal, capture: true };
+      document.addEventListener('focusout', composition, capture);
+      document.addEventListener('compositionstart', composition, capture);
+      document.addEventListener('compositionend', composition, capture);
+      document.addEventListener('keydown', keyboard, capture);
+      document.addEventListener('keyup', keyboard, capture);
+    }
+    return () => {
+      listeners.abort();
+      if (android) {
+        if (frame) cancelAnimationFrame(frame);
+        root.style.removeProperty('--ime-inset');
+        root.removeAttribute('data-ime-open');
+      }
+    };
+  }, []);
+}

@@ -24,26 +24,32 @@ class MainActivity : TauriActivity() {
 
   override fun onWebViewCreate(webView: WebView) {
     super.onWebViewCreate(webView)
-    // Với edge-to-edge, visualViewport có thể giữ nguyên khi bàn phím che WebView.
-    // Giới hạn theo mép trên IME để không trừ chiều cao hai lần khi hệ thống đã resize.
-    var previousBottom = 0
+    // Insets và đáy WebView phải cùng hệ tọa độ cửa sổ. IME đã bao gồm thanh
+    // điều hướng, không cộng thêm systemBars hay trừ lại phần đã resize.
     val location = IntArray(2)
-    ViewCompat.setOnApplyWindowInsetsListener(webView) { view, insets ->
+    var previous: String? = null
+    fun publishIme() {
+      val insets = ViewCompat.getRootWindowInsets(webView) ?: return
       val keyboard = insets.getInsets(WindowInsetsCompat.Type.ime()).bottom
-      view.getLocationInWindow(location)
-      val bottom = if (keyboard > 0) view.rootView.height - location[1] - keyboard else 0
-      if (bottom != previousBottom) {
-        previousBottom = bottom
-        webView.evaluateJavascript(
-          if (bottom > 0)
-            "document.documentElement?.style.setProperty('--ime-limit', ($bottom / window.devicePixelRatio) + 'px')"
-          else
-            "document.documentElement?.style.removeProperty('--ime-limit')",
-          null
-        )
-      }
+      val bars = insets.getInsets(WindowInsetsCompat.Type.systemBars()).bottom
+      val open = insets.isVisible(WindowInsetsCompat.Type.ime()) && keyboard > bars
+      webView.getLocationInWindow(location)
+      val height = webView.height
+      val imeTop = webView.rootView.height - keyboard
+      val inset = if (open) (location[1] + height - imeTop).coerceIn(0, height) else 0
+      // Giữ cả trạng thái mở khi inset = 0 để web vẫn ghim nút sau adjustResize.
+      val state = "{open:$open,inset:$inset,height:$height}"
+      if (state == previous) return
+      previous = state
+      webView.evaluateJavascript(
+        "window.__ashIme=$state;window.dispatchEvent(new Event('ash-ime'))", null
+      )
+    }
+    ViewCompat.setOnApplyWindowInsetsListener(webView) { view, insets ->
+      view.post { publishIme() }
       ViewCompat.onApplyWindowInsets(view, insets)
     }
+    webView.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> publishIme() }
     onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
       override fun handleOnBackPressed() {
         // Back đầu tiên chỉ ẩn IME, kể cả khi WebView chưa nhận insets mới.
