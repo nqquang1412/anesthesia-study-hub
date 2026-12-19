@@ -340,6 +340,111 @@ afterEach(async () => {
   container?.remove();
   container = null;
   root = null;
+  vi.unstubAllGlobals();
+});
+
+describe('Ảnh thu nhỏ trong danh sách thẻ', () => {
+  const card: FlashcardRecord = {
+    ...CARD_BASIC_LIB,
+    id: 'fc-image-1',
+    sourceKind: 'manual',
+    sourceRef: { occlusion: true },
+    front: 'Vùng 1 được đánh dấu là gì?',
+    back: '',
+    extraNote: null,
+  };
+  const png = 'data:image/png;base64,YWJj';
+  const renderList = async (...cards: FlashcardRecord[]) => {
+    mockedApi.flashcardListCards.mockResolvedValue(cards);
+    await act(async () => root!.render(<FlashcardsView initialCardId={card.id} />));
+    return container!.querySelectorAll('.flashcards-list article');
+  };
+
+  beforeEach(() => {
+    vi.stubGlobal('URL', { createObjectURL: vi.fn(() => 'blob:thumbnail'), revokeObjectURL: vi.fn() });
+  });
+
+  it('ghi đúng ba nhãn, chỉ tải mặt đã che của thẻ ảnh và giữ ảnh đính kèm Cloze', async () => {
+    vi.mocked(invoke).mockResolvedValueOnce({ png });
+    const [basic, cloze, image] = await renderList(CARD_BASIC_LIB, CARD_CLOZE_QBANK, card);
+    expect(basic.textContent).toContain('Thẻ cơ bản');
+    expect(cloze.textContent).toContain('Cloze');
+    expect(image.textContent).toContain('Che vùng ảnh');
+    expect(image.textContent).not.toContain('Thẻ cơ bản');
+    expect(image.textContent).toContain(card.front);
+    expect(basic.querySelector('img')).toBeNull();
+    expect(cloze.querySelectorAll('img')).toHaveLength(1);
+    expect(cloze.querySelector('img')?.alt).toBe('Phác đồ cấp cứu');
+    expect(invoke).toHaveBeenCalledExactlyOnceWith('studio_image', {
+      id: card.id, version: card.updatedMs, reveal: false, cram: true,
+    });
+    const thumbnail = image.querySelector('img')!;
+    expect(thumbnail.alt).toBe('Ảnh thu nhỏ thẻ che vùng ảnh');
+    expect(thumbnail.getAttribute('src')).toBe('blob:thumbnail');
+    expect(thumbnail.width).toBeGreaterThanOrEqual(48);
+    expect(thumbnail.height).toBeGreaterThanOrEqual(48);
+
+    await act(async () => { thumbnail.dispatchEvent(new Event('error')); });
+    expect(image.querySelector('img')).toBeNull();
+    expect(image.textContent).toContain('Không tải được ảnh');
+    expect(URL.revokeObjectURL).toHaveBeenCalledWith('blob:thumbnail');
+  });
+
+  it('tải lần lượt từng vùng và vẫn hiện ảnh kế tiếp khi yêu cầu trước thất bại', async () => {
+    let fail!: () => void;
+    vi.mocked(invoke)
+      .mockReturnValueOnce(new Promise((_, reject) => { fail = () => reject(new Error('Thiếu ảnh')); }))
+      .mockResolvedValueOnce({ png });
+    const [first, second] = await renderList(card, { ...card, id: 'fc-image-2' });
+    expect(invoke).toHaveBeenCalledTimes(1);
+    await act(async () => fail());
+    expect(first.textContent).toContain('Không tải được ảnh');
+    expect(first.querySelector('img')).toBeNull();
+    expect(second.querySelector('img')?.getAttribute('src')).toBe('blob:thumbnail');
+  });
+
+  it('chỉ giữ ảnh gần vùng nhìn thấy và không yêu cầu ảnh của thẻ tạm hoãn', async () => {
+    let notify!: (entries: { isIntersecting: boolean }[]) => void;
+    vi.stubGlobal('IntersectionObserver', class {
+      constructor(callback: typeof notify) { notify = callback; }
+      observe() {}
+      disconnect() {}
+    });
+    vi.mocked(invoke).mockResolvedValue({ png });
+    const [image, suspended] = await renderList(card, { ...card, id: 'fc-paused', isSuspended: true });
+    expect(invoke).not.toHaveBeenCalled();
+    expect(suspended.textContent).toContain('Tạm ẩn ảnh khi hoãn thẻ');
+    await act(async () => notify([{ isIntersecting: true }]));
+    expect(image.querySelector('img')).not.toBeNull();
+    expect(invoke).toHaveBeenCalledTimes(1);
+    await act(async () => notify([{ isIntersecting: false }]));
+    expect(image.querySelector('img')).toBeNull();
+    expect(URL.revokeObjectURL).toHaveBeenCalledWith('blob:thumbnail');
+  });
+
+  it('bỏ qua ảnh đang tải và hủy yêu cầu đang chờ khi chuyển sang ôn', async () => {
+    let finish!: () => void;
+    vi.mocked(invoke).mockReturnValueOnce(new Promise(resolve => { finish = () => resolve({ png }); }));
+    await renderList(card, { ...card, id: 'fc-image-2' });
+    const review = container!.querySelector<HTMLButtonElement>('.flashcards-modes [role="group"] button:first-child')!;
+    await act(async () => review.click());
+    await act(async () => finish());
+    expect(invoke).toHaveBeenCalledTimes(1);
+    expect(URL.createObjectURL).not.toHaveBeenCalled();
+    expect(container!.querySelector('button[aria-keyshortcuts="Space"]')).not.toBeNull();
+  });
+
+  it.each([
+    { png: 'https://example.invalid/anh.png' },
+    { png: 'data:image/png;base64,abc' },
+    { png, answer: 'Đáp án' },
+  ])('không dùng ảnh ngoài, dữ liệu hỏng hoặc mặt đáp án (ca %$)', async face => {
+    vi.mocked(invoke).mockResolvedValueOnce(face);
+    const [image] = await renderList(card);
+    expect(image.textContent).toContain('Không tải được ảnh');
+    expect(image.querySelector('img')).toBeNull();
+    expect(URL.createObjectURL).not.toHaveBeenCalled();
+  });
 });
 
 describe('FlashcardsView, FlashcardEditorModal, and SwipeableClozeStack', () => {

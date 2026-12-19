@@ -27,6 +27,7 @@ import { clampActiveFocusMs, useFocusStopwatch } from '../workbench/useFocusStop
 import { ImageReview, isImage } from '../studio/ImageReview';
 import { ImageEditor } from '../studio/ImageEditor';
 import { FlashcardEditorModal } from './FlashcardEditorModal';
+import { OcclusionThumbnail } from './OcclusionThumbnail';
 import {
   ClozeContentText,
   FSRS_RATING_META,
@@ -1358,6 +1359,7 @@ export function FlashcardsView({
             <div className="flex flex-col gap-3">
               {filteredCards.map((card) => {
                 const isFocused = focusedCardId === card.id;
+                const isImageCard = isImage(card.sourceRef);
                 return (
                   <article
                     key={card.id}
@@ -1379,7 +1381,7 @@ export function FlashcardsView({
                         {card.deckName}
                       </span>
                       <span style={{ color: 'var(--text-muted)' }}>
-                        {card.cardType === 'cloze' ? 'Cloze' : 'Thẻ cơ bản'}
+                        {isImageCard ? 'Che vùng ảnh' : card.cardType === 'cloze' ? 'Cloze' : 'Thẻ cơ bản'}
                       </span>
                       {card.isSuspended && (
                         <span
@@ -1395,7 +1397,14 @@ export function FlashcardsView({
                     </div>
 
                     <div className="reading-copy flex flex-col gap-2 text-base">
-                      {card.cardType === 'cloze' ? (
+                      {isImageCard ? (
+                        <div className="flex items-center gap-3">
+                          <OcclusionThumbnail card={card} />
+                          <div className="min-w-0 line-clamp-2 font-medium" style={{ color: 'var(--text-primary)' }}>
+                            {card.front}
+                          </div>
+                        </div>
+                      ) : card.cardType === 'cloze' ? (
                         <div className="line-clamp-2" style={{ color: 'var(--text-primary)' }}>
                           <ClozeContentText
                             template={card.clozeTemplate ?? card.front}
@@ -1411,13 +1420,13 @@ export function FlashcardsView({
                         </>
                       )}
 
-                      {card.extraNote && (
+                      {!isImageCard && card.extraNote && (
                         <p className="m-0 line-clamp-1 text-xs" style={{ color: 'var(--text-muted)' }}>
                           {card.extraNote}
                         </p>
                       )}
 
-                      {card.imageRefs.length > 0 && (
+                      {!isImageCard && card.imageRefs.length > 0 && (
                         <div className="flex flex-wrap gap-2 pt-1">
                           {card.imageRefs.map((ref) => {
                             const mediaUrl = safeBuildFlashcardMediaUrl(ref.sha256);
@@ -1471,7 +1480,7 @@ export function FlashcardsView({
                         type="button"
                         aria-label={`Sửa thẻ ${card.id}`}
                         onClick={() => {
-                          if (isImage(card.sourceRef)) { setImageEdit(card.id); return; }
+                          if (isImageCard) { setImageEdit(card.id); return; }
                           setEditingCard(card);
                           setIsEditorOpen(true);
                         }}
