@@ -2,7 +2,7 @@ import { useBackNavigation } from './app/backStack';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { SectionDrafts, useSectionDrafts } from './app/ConfirmDialog';
 import { AppShell, PRIMARY_NAV_ITEMS, type AppSection } from './app/AppShell';
-import { AndroidGoalContext, useUiPrefs } from './lib/uiPrefs';
+import { UiPrefsContext, useUiPrefs } from './lib/uiPrefs';
 import { CommandPalette } from './app/CommandPalette';
 import { Resources, type ResourceInitialTarget } from './features/resources/Resources';
 import { DashboardView } from './features/dashboard/DashboardView';
@@ -69,7 +69,9 @@ export function App() {
   const [qbankRevision, setQbankRevision] = useState(0);
   const activeSectionRef = useRef<AppSection>(activeSection);
   activeSectionRef.current = activeSection;
-  const { colorScheme: theme, surfaceMode, readingSerif: serifReading, save, notice, androidGoal } = useUiPrefs();
+  const {
+    colorScheme: theme, surfaceMode, readingSerif: serifReading, save, notice, ready: prefsReady, context,
+  } = useUiPrefs();
   useEffect(() => {
     if (!isTauri()) return;
     const update = () => {
@@ -92,7 +94,7 @@ export function App() {
   const [hideMobileChrome, setHideMobileChrome] = useState<boolean>(false);
   const [isExamFocused, setIsExamFocused] = useState<boolean>(false);
   const [sessionOpening, setSessionOpening] = useState(false);
-  const navigationLocked = isExamFocused || sessionOpening || examCheck !== 'ready';
+  const navigationLocked = isExamFocused || sessionOpening || examCheck !== 'ready' || !prefsReady;
   const navigationLockedRef = useRef(navigationLocked);
   navigationLockedRef.current = navigationLocked;
   const [station, setStation] = useState<ResourceInitialTarget>();
@@ -790,9 +792,23 @@ export function App() {
     return true;
   });
 
-  if (examCheck === 'checking') return <main role="status">Đang kiểm tra phiên thi…</main>;
+  const preferenceNotice = notice && (
+    <div
+      role="status"
+      className="pointer-events-none fixed top-14 inset-x-3 z-50 mx-auto w-fit max-w-full rounded-lg border border-[var(--border-strong)] bg-[var(--bg-card)] px-3 py-2 text-sm text-[var(--text-primary)] shadow-md"
+    >
+      {notice}
+    </div>
+  );
+  if (examCheck === 'checking' || !prefsReady) return (
+    <main>
+      <p role="status">{examCheck === 'checking' ? 'Đang kiểm tra phiên thi…' : 'Đang đọc tùy chọn giao diện…'}</p>
+      {preferenceNotice}
+    </main>
+  );
   if (examCheck === 'failed') return (
     <main className="p-6">
+      {preferenceNotice}
       <p role="alert">Chưa kiểm tra được phiên thi đang làm.</p>
       <button className="secondary-btn min-h-12" onClick={() => setExamCheck('checking')}>Thử lại</button>
     </main>
@@ -801,6 +817,7 @@ export function App() {
   if (storeLockError !== null) {
     return (
       <main data-testid="app-rescue-mode" className="mx-auto max-w-3xl p-6">
+        {preferenceNotice}
         <SyncAndBackupPanel
           rescueMode={true}
           rescueNotice={storeLockError}
@@ -851,16 +868,7 @@ export function App() {
       onRecoveryRequired={handleRecoveryRequired}
     />
   );
-  const preferenceNotice = notice && (
-    <div
-      role="status"
-      className="pointer-events-none fixed top-14 inset-x-3 z-50 mx-auto w-fit max-w-full rounded-lg border border-[var(--border-strong)] bg-[var(--bg-card)] px-3 py-2 text-sm text-[var(--text-primary)] shadow-md"
-    >
-      {notice}
-    </div>
-  );
-
-  return (
+  const shell = (
     <AppShell
       activeSection={activeSection}
       onSelectSection={handleSelectSection}
@@ -961,23 +969,21 @@ export function App() {
         )}
 
         {activeSection === 'dashboard' && (
-          <AndroidGoalContext.Provider value={androidGoal}>
-            <DashboardView
-              onOpenResources={() => handleSelectSection('resources')}
-              onOpenOsce={handleOpenOsceFromDashboard}
-              onStartMcqDue={handleStartMcqDue}
-              onStartFlashcardsDue={handleStartFlashcardsDue}
-              onOpenWorkbenchDefault={handleOpenWorkbenchDefault}
-              onResumeSession={handleResumeSessionFromDashboard}
-              onOpenModule={handleOpenModuleFromDashboard}
-              onOpenBook={handleOpenBookFromDashboard}
-              onOpenSettings={handleOpenContentSettings}
-              onOpenLibrary={() => handleSelectSection('library')}
-              onQuickStudy={handleQuickStudy}
-              onOpenQuestion={handleOpenQuestionFromStudio}
-              isStrictExam={isExamFocused}
-            />
-          </AndroidGoalContext.Provider>
+          <DashboardView
+            onOpenResources={() => handleSelectSection('resources')}
+            onOpenOsce={handleOpenOsceFromDashboard}
+            onStartMcqDue={handleStartMcqDue}
+            onStartFlashcardsDue={handleStartFlashcardsDue}
+            onOpenWorkbenchDefault={handleOpenWorkbenchDefault}
+            onResumeSession={handleResumeSessionFromDashboard}
+            onOpenModule={handleOpenModuleFromDashboard}
+            onOpenBook={handleOpenBookFromDashboard}
+            onOpenSettings={handleOpenContentSettings}
+            onOpenLibrary={() => handleSelectSection('library')}
+            onQuickStudy={handleQuickStudy}
+            onOpenQuestion={handleOpenQuestionFromStudio}
+            isStrictExam={isExamFocused}
+          />
         )}
       </SectionDrafts.Provider>
 
@@ -1005,6 +1011,7 @@ export function App() {
       />
     </AppShell>
   );
+  return <UiPrefsContext.Provider value={context}>{shell}</UiPrefsContext.Provider>;
 }
 
 export default App;

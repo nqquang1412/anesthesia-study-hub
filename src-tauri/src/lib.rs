@@ -9,6 +9,8 @@ use ash_core::svg::AshSvgRenderer;
 use ash_storage::StorageLayout;
 use commands::restore_runtime::BackgroundServicesController;
 use commands::spike::{AppState, DbManager};
+#[cfg(windows)]
+use commands::ui_prefs::legacy;
 use protocols::ashmedia::{DEFAULT_MEDIA_CACHE_MAX_BYTES, MediaTileCache};
 use std::collections::HashSet;
 #[cfg(not(target_os = "android"))]
@@ -159,6 +161,28 @@ fn init_storage_layout<R: tauri::Runtime>(_app: &tauri::AppHandle<R>) -> Result<
     }
 }
 
+#[cfg(windows)]
+fn prepare_webview_directory(layout: &StorageLayout) -> std::io::Result<PathBuf> {
+    let path = layout.root.join("webview");
+    // Không cho junction hoặc symlink chuyển hồ sơ ra ngoài gốc dữ liệu đã kiểm tra.
+    if let Err(error) = std::fs::create_dir(&path)
+        && error.kind() != std::io::ErrorKind::AlreadyExists
+    {
+        return Err(error);
+    }
+    // WebView2 tự tạo EBWebView bên dưới. Kiểm tra cả điểm này khi mở lại.
+    for dir in [&path, &path.join("EBWebView")] {
+        let metadata = match std::fs::symlink_metadata(dir) {
+            Err(e) if dir != &path && e.kind() == std::io::ErrorKind::NotFound => continue,
+            result => result?,
+        };
+        if !metadata.is_dir() || is_symlink_or_reparse(&metadata) {
+            return Err(std::io::Error::other("Thư mục dữ liệu WebView2 không hợp lệ"));
+        }
+    }
+    Ok(path)
+}
+
 fn main_window_config(config: &tauri::Config) -> Result<&WindowConfig, &'static str> {
     config
         .app
@@ -196,6 +220,21 @@ fn restore_main_window(
     Ok(())
 }
 
+// Repo dùng ACL của Tauri cho plugin. Khi chưa có app manifest, lệnh ứng dụng
+// cục bộ vẫn phải kiểm tra label tại đây trước khi vào generate_handler!.
+fn restrict_legacy_ipc(
+    handler: impl Fn(tauri::ipc::Invoke<tauri::Wry>) -> bool,
+) -> impl Fn(tauri::ipc::Invoke<tauri::Wry>) -> bool {
+    move |invoke| {
+        #[cfg(windows)]
+        if !legacy::allows(invoke.message.webview_ref().label(), invoke.message.command()) {
+            invoke.resolver.reject("Cửa sổ di trú chỉ được gửi tùy chọn giao diện");
+            return true;
+        }
+        handler(invoke)
+    }
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     #[cfg(windows)]
@@ -212,6 +251,8 @@ pub fn run() {
         .plugin(ash_android_bridge::init_google_auth())
         .setup(|app| {
             let storage_layout = init_storage_layout(app.handle())?;
+            #[cfg(windows)]
+            let webview_directory = prepare_webview_directory(&storage_layout)?;
             let pdf_engine = Arc::new(
                 PdfEngine::new(None, DEFAULT_TILE_CACHE_MAX_BYTES)
                     .map_err(|e| format!("initialize PdfEngine failed: {e}"))?,
@@ -291,11 +332,19 @@ pub fn run() {
 
             // Tauri tạo cửa sổ tự động trước setup. Chỉ cho WebView gọi IPC
             // khôi phục phiên sau khi đã xử lý bài hết giờ và đăng ký AppState.
-            let main = main_window_config(app.config())?;
-            tauri::WebviewWindowBuilder::from_config(app.handle(), main)?.build()?;
+            #[cfg(windows)]
+            legacy::start(app.handle(), webview_directory)?;
+            #[cfg(not(windows))]
+            tauri::WebviewWindowBuilder::from_config(app.handle(), main_window_config(app.config())?)?
+                .build()?;
             Ok(())
         })
         .register_asynchronous_uri_scheme_protocol("ashpdf", |ctx, request, responder| {
+            #[cfg(windows)]
+            if ctx.webview_label() == legacy::LABEL {
+                responder.respond(protocols::text_response(http::StatusCode::FORBIDDEN, "forbidden"));
+                return;
+            }
             if request.method() == http::Method::OPTIONS {
                 responder.respond(protocols::cors_preflight_response());
                 return;
@@ -327,6 +376,11 @@ pub fn run() {
             });
         })
         .register_asynchronous_uri_scheme_protocol("ashmedia", |ctx, request, responder| {
+            #[cfg(windows)]
+            if ctx.webview_label() == legacy::LABEL {
+                responder.respond(protocols::text_response(http::StatusCode::FORBIDDEN, "forbidden"));
+                return;
+            }
             if request.method() == http::Method::OPTIONS {
                 responder.respond(protocols::cors_preflight_response());
                 return;
@@ -357,7 +411,7 @@ pub fn run() {
                 responder.respond(response);
             });
         })
-        .invoke_handler(tauri::generate_handler![
+        .invoke_handler(restrict_legacy_ipc(tauri::generate_handler![
             commands::spike::set_system_bar_theme,
             commands::ui_prefs::ui_prefs_get,
             commands::ui_prefs::ui_prefs_set,
@@ -506,7 +560,7 @@ pub fn run() {
             commands::sync::sync_drive_list_books,
             commands::sync::sync_drive_upload_book,
             commands::sync::sync_drive_download_book,
-        ])
+        ]))
         .build(tauri::generate_context!())
         .expect("error building Anesthesia Study Hub")
         .run(|_app, _event| {
@@ -722,6 +776,34 @@ mod desktop_root_tests {
     use super::resolve_desktop_project_root_from;
     use ash_storage::{StorageError, resolve_windows_data_root};
     use std::path::PathBuf;
+
+    #[cfg(windows)]
+    #[test]
+    fn webview_follows_each_portable_data_root_and_reuses_its_profile() {
+        let tmp = tempfile::tempdir().unwrap();
+        for name in ["Bản A", "Bản B"] {
+            let project = tmp.path().join(name);
+            std::fs::create_dir(&project).unwrap();
+            let layout = resolve_windows_data_root(&project).unwrap();
+            let dir = super::prepare_webview_directory(&layout).unwrap();
+            assert_eq!(dir, project.join("data").join("webview"));
+            assert!(dir.is_dir());
+            assert_eq!(super::prepare_webview_directory(&layout).unwrap(), dir);
+        }
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn invalid_webview_directory_blocks_startup_instead_of_falling_back() {
+        for relative in ["webview", "webview/EBWebView"] {
+            let tmp = tempfile::tempdir().unwrap();
+            let layout = resolve_windows_data_root(tmp.path()).unwrap();
+            let occupied = layout.root.join(relative);
+            std::fs::create_dir_all(occupied.parent().unwrap()).unwrap();
+            std::fs::write(occupied, b"occupied").unwrap();
+            assert!(super::prepare_webview_directory(&layout).is_err());
+        }
+    }
 
     fn make_workspace_fixture() -> (tempfile::TempDir, PathBuf) {
         let tmp = tempfile::tempdir().unwrap();

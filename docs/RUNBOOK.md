@@ -119,6 +119,38 @@ Chỉ nhận `win` và `avd`. NP05J chưa được PO xác nhận nên `-Targets
 - Bắt buộc phân phối cùng `ash-app.exe`, `pdfium.dll` và tệp `ash-project-root.txt` (UTF-8 không BOM) trỏ tới `<project-root>` chứa `data/`.
 - Khi kiểm tra mở lại từ shortcut/EXE lần hai, xác nhận cửa sổ `Anesthesia Study Hub` hiện lên trước màn hình (không chỉ kiểm tra tiến trình thoát mã `0`).
 
+#### Hồ sơ WebView2 và tùy chọn giao diện (#123)
+
+Windows đặt hồ sơ WebView2 tại `<project-root>\data\webview\` và lưu tùy chọn tại `<project-root>\data\ui-prefs.json`. Tham số `--ash-project-root` được ưu tiên hơn `ash-project-root.txt`. Khi sao chép bản portable, hãy kiểm tra lại đường dẫn trong tệp này. Hai bản cùng trỏ tới một gốc sẽ dùng chung dữ liệu.
+
+Lần đầu nâng cấp mỗi gốc portable, ứng dụng kiểm tra hồ sơ mặc định cũ tại `%LOCALAPPDATA%\app.anesthesiastudyhub.rs\EBWebView`. Nếu có, cửa sổ ẩn `legacy-prefs` đọc các tùy chọn hợp lệ và gửi về trong tối đa 8 giây chờ IPC. Các giá trị đã có trong `ui-prefs.json` được giữ nguyên. Kiểm tra trường `webview2LegacyMigration` trong tệp của bản QA.
+
+| Cờ | Kết quả |
+| --- | --- |
+| `done` | Đã nhận tùy chọn hợp lệ. Đối chiếu màu, mặt giấy, phông đọc, mục tiêu ôn, mẫu phiên, tông PDF và kiểu xem OSCE. |
+| `empty` | Không có hồ sơ cũ hoặc không có khóa hợp lệ. Cài mới không hiện thông báo. |
+| `failed` | Lỗi di trú hoặc hết hạn. Ứng dụng báo một lần và dùng mặc định cho các trường còn thiếu. Có thể chọn lại trong ứng dụng. |
+
+Khi đã có một trong ba cờ, ứng dụng không tự thử lại. Nếu tệp hỏng hoặc không đọc được, giữ nguyên bản gốc để phục hồi. Kiểm tra quyền truy cập và dung lượng nếu có lỗi ghi. Khi không ghi được cả cờ, ứng dụng vẫn báo lỗi và có thể thử lại lần mở sau.
+
+**Kiểm tra trên Windows** bằng hai bản QA có gốc riêng A và B. Mở từng bản lần lượt vì ứng dụng dùng chung mutex. Khi cửa sổ đang mở, chạy PowerShell sau để chỉ hiện tham số thư mục của tiến trình WebView2 con.
+
+```powershell
+$ashIds = @(Get-Process -Name ash-app -ErrorAction Stop | Select-Object -ExpandProperty Id)
+Get-CimInstance Win32_Process -Filter "Name = 'msedgewebview2.exe'" |
+  Where-Object { $_.ParentProcessId -in $ashIds } |
+  ForEach-Object {
+    if ($_.CommandLine -match '--user-data-dir=("[^"]+"|\S+)') { $Matches[0] }
+  }
+```
+
+1. Dùng tài khoản Windows QA cô lập. Trong bản portable cũ, chọn giao diện **Sáng**, nền **Thuần tối**, phông đọc **Có chân** và đặt mục tiêu 19. Đóng hẳn rồi nâng cấp A với cùng identifier và origin. Kiểm tra cả bốn lựa chọn và cờ `done`. Tùy chọn **Thuần tối** chỉ có hiệu lực khi chuyển sang giao diện tối. Không dùng hồ sơ Windows thật để tạo dữ liệu thử.
+2. Khi cửa sổ ẩn đã đóng, xác nhận `--user-data-dir` nằm dưới `A\data\webview\` (thường có thêm `EBWebView`). Chỉ lúc di trú mới có thể thấy tiến trình dùng đường dẫn cũ. Đổi màu và mục tiêu ôn, rồi thoát hẳn A.
+3. Mở B, xác nhận đường dẫn tương ứng dưới B và chọn giá trị khác. Đóng B rồi mở lại A và B lần lượt. Mỗi bản phải giữ giá trị riêng, không mở lại hồ sơ cũ hoặc lặp thông báo.
+4. Trên tài khoản QA khác chưa có hồ sơ cũ, kiểm tra cờ `empty`, không có thông báo và không tạo thư mục cũ. Kiểm tra nhánh lỗi bằng bài Rust `timeout_closes_channel_keeps_existing_values_and_notifies_only_once` và Vitest trong `src/lib/uiPrefs.test.tsx`.
+
+**Dọn hồ sơ cũ khi gỡ ứng dụng**. Ứng dụng không tự xóa `%LOCALAPPDATA%\app.anesthesiastudyhub.rs\EBWebView`. Thư mục này có thể dùng chung cho nhiều bản cũ. Chỉ khi đã đóng mọi bản, xác nhận không còn cần các tùy chọn cũ và không còn bản nào dùng hồ sơ đó, người dùng mới nên mở đường dẫn trên trong File Explorer và xóa thủ công riêng thư mục `EBWebView`. Giữ nguyên `<project-root>\data\`.
+
 ### 3.2 Android Release APKs (`arm64-v8a` & `x86_64`)
 ```powershell
 . .\scripts\dev-env.ps1

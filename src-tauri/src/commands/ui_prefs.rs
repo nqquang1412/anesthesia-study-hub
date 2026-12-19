@@ -5,9 +5,12 @@ use std::sync::{LazyLock, Mutex};
 
 use ash_storage::atomic::atomic_write_bytes;
 use serde::{Deserialize, Deserializer, Serialize};
-use tauri::{Emitter, State};
+use tauri::{Emitter, Manager, State};
 
 use super::spike::AppState;
+
+#[cfg(windows)]
+pub(crate) mod legacy;
 
 const FILE_NAME: &str = "ui-prefs.json";
 const VERSION: u8 = 1;
@@ -20,6 +23,11 @@ struct WriteOrder {
     surface_mode: u64,
     reading_serif: u64,
     daily_review_goal: u64,
+    pdf_reading_tone: u64,
+    osce_view_mode: u64,
+    custom_study_presets: u64,
+    #[cfg(windows)]
+    migration_failed: bool,
 }
 
 impl WriteOrder {
@@ -27,7 +35,13 @@ impl WriteOrder {
     // Đánh số snapshot ngay dưới WRITE_LOCK, trước khi trả IPC hoặc phát sự kiện.
     fn snapshot(&mut self, prefs: UiPrefsDto) -> UiPrefsSnapshot {
         self.revision += 1;
-        UiPrefsSnapshot { revision: self.revision, sequence: self.latest(), prefs }
+        UiPrefsSnapshot {
+            revision: self.revision,
+            sequence: self.latest(),
+            #[cfg(windows)]
+            migration_failed: std::mem::take(&mut self.migration_failed),
+            prefs,
+        }
     }
 
     fn latest(self) -> u64 {
@@ -35,6 +49,9 @@ impl WriteOrder {
             .max(self.surface_mode)
             .max(self.reading_serif)
             .max(self.daily_review_goal)
+            .max(self.pdf_reading_tone)
+            .max(self.osce_view_mode)
+            .max(self.custom_study_presets)
     }
 }
 
@@ -45,9 +62,49 @@ fn present<'de, D: Deserializer<'de>, T: Deserialize<'de>>(d: D) -> Result<Optio
     T::deserialize(d).map(Some)
 }
 
-#[derive(Debug, Default, Deserialize, Serialize)]
+// Chỉ nhận cấu hình tạo phiên. Không chuyển nội dung câu hỏi, đáp án hay tiến độ.
+#[derive(Debug, PartialEq, Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct CustomStudyPreset {
+    id: String,
+    category: String,
+    name: String,
+    subtitle: String,
+    badge: String,
+    mode: String,
+    pool: String,
+    module_external_ids: Vec<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    lesson_external_ids: Option<Vec<String>>,
+    difficulties: Vec<u8>,
+    question_limit: Option<u32>,
+    exam_minutes: u16,
+    keep_case_order: bool,
+    shuffle: bool,
+}
+
+impl CustomStudyPreset {
+    fn valid(&self) -> bool {
+        self.category == "custom"
+            && !self.id.trim().is_empty()
+            && !self.name.trim().is_empty()
+            && matches!(self.mode.as_str(), "tutor" | "exam")
+            && matches!(
+                self.pool.as_str(),
+                "all" | "unanswered" | "dueSrs" | "incorrect" | "flagged" | "mastered"
+            )
+            && self.difficulties.iter().all(|n| (1..=5).contains(n))
+            && self.question_limit != Some(0)
+            && (1..=240).contains(&self.exam_minutes)
+    }
+}
+
+#[derive(Debug, Default, PartialEq, Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", default)]
 pub struct UiPrefsPatch {
+    #[cfg(windows)]
+    #[serde(deserialize_with = "present", skip_serializing_if = "Option::is_none")]
+    webview2_legacy_migration: Option<legacy::Migration>,
     #[serde(deserialize_with = "present", skip_serializing_if = "Option::is_none")]
     color_scheme: Option<String>,
     #[serde(deserialize_with = "present", skip_serializing_if = "Option::is_none")]
@@ -56,6 +113,12 @@ pub struct UiPrefsPatch {
     reading_serif: Option<bool>,
     #[serde(deserialize_with = "present", skip_serializing_if = "Option::is_none")]
     daily_review_goal: Option<Option<u64>>,
+    #[serde(deserialize_with = "present", skip_serializing_if = "Option::is_none")]
+    pdf_reading_tone: Option<String>,
+    #[serde(deserialize_with = "present", skip_serializing_if = "Option::is_none")]
+    osce_view_mode: Option<String>,
+    #[serde(deserialize_with = "present", skip_serializing_if = "Option::is_none")]
+    custom_study_presets: Option<Vec<CustomStudyPreset>>,
 }
 
 impl UiPrefsPatch {
@@ -63,6 +126,9 @@ impl UiPrefsPatch {
         matches!(self.color_scheme.as_deref(), None | Some("light" | "dark"))
             && matches!(self.surface_mode.as_deref(), None | Some("hybrid" | "uniform"))
             && self.daily_review_goal.flatten().is_none_or(|n| (1..=9_007_199_254_740_991).contains(&n))
+            && matches!(self.pdf_reading_tone.as_deref(), None | Some("original" | "sepia" | "night"))
+            && matches!(self.osce_view_mode.as_deref(), None | Some("flow" | "rubric"))
+            && self.custom_study_presets.as_ref().is_none_or(|items| items.iter().all(CustomStudyPreset::valid))
     }
 }
 
@@ -85,6 +151,10 @@ pub struct UiPrefsDto {
 pub struct UiPrefsSnapshot {
     revision: u64,
     sequence: u64,
+    // Chỉ báo trong lần khởi động gặp lỗi. Cờ trên đĩa vẫn là failed sau khi báo.
+    #[cfg(windows)]
+    #[serde(rename = "migrationFailed", skip_serializing_if = "std::ops::Not::not")]
+    migration_failed: bool,
     #[serde(flatten)]
     prefs: UiPrefsDto,
 }
@@ -95,7 +165,10 @@ fn read(root: &Path) -> Result<UiPrefsDto, String> {
     let mut dto = UiPrefsDto {
         exists: false,
         corrupt: false,
-        file: PrefsFile { version: VERSION, prefs: UiPrefsPatch::default() },
+        file: PrefsFile {
+            version: VERSION,
+            prefs: UiPrefsPatch::default(),
+        },
     };
     let bytes = match fs::read(path) {
         Ok(bytes) => bytes,
@@ -112,6 +185,15 @@ fn read(root: &Path) -> Result<UiPrefsDto, String> {
     Ok(dto)
 }
 
+fn persist(root: &Path, dto: &UiPrefsDto) -> Result<(), String> {
+    #[cfg(windows)]
+    if dto.corrupt {
+        return Err("Tệp tùy chọn giao diện bị hỏng hoặc không tương thích".into());
+    }
+    let bytes = serde_json::to_vec(&dto.file).map_err(|e| e.to_string())?;
+    atomic_write_bytes(&root.join(FILE_NAME), &bytes).map_err(|e| e.to_string())
+}
+
 fn write(
     root: &Path,
     patch: UiPrefsPatch,
@@ -119,6 +201,12 @@ fn write(
     sequence: u64,
     order: &mut WriteOrder,
 ) -> Result<UiPrefsDto, String> {
+    #[cfg(windows)]
+    if patch.webview2_legacy_migration.is_some()
+        || initial.as_ref().is_some_and(|p| p.webview2_legacy_migration.is_some())
+    {
+        return Err("Chỉ cửa sổ di trú được gửi trạng thái di trú".into());
+    }
     if !(1..=9_007_199_254_740_991).contains(&sequence)
         || !patch.valid()
         || initial.as_ref().is_some_and(|p| !p.valid() || p.daily_review_goal == Some(None))
@@ -128,7 +216,7 @@ fn write(
     let mut dto = read(root)?;
     // GET có thể đã bị một SET từ WebView khác vượt qua. Kiểm tra lại dưới WRITE_LOCK.
     // initial không nâng mốc thứ tự của bất kỳ trường nào, kể cả khi tạo tệp.
-    if !dto.exists && let Some(seed) = initial {
+    if let Some(seed) = initial.filter(|_| !dto.exists) {
         dto.file.prefs = seed;
     }
     let prefs = &mut dto.file.prefs;
@@ -149,12 +237,23 @@ fn write(
         prefs.daily_review_goal = goal.map(Some);
         next.daily_review_goal = sequence;
     }
+    if patch.pdf_reading_tone.is_some() && sequence > order.pdf_reading_tone {
+        prefs.pdf_reading_tone = patch.pdf_reading_tone;
+        next.pdf_reading_tone = sequence;
+    }
+    if patch.osce_view_mode.is_some() && sequence > order.osce_view_mode {
+        prefs.osce_view_mode = patch.osce_view_mode;
+        next.osce_view_mode = sequence;
+    }
+    if patch.custom_study_presets.is_some() && sequence > order.custom_study_presets {
+        prefs.custom_study_presets = patch.custom_study_presets;
+        next.custom_study_presets = sequence;
+    }
     // Di trú thuần (patch rỗng) không được thay cả tệp hỏng vừa xuất hiện.
     if next == *order && dto.exists {
         return Ok(dto);
     }
-    let bytes = serde_json::to_vec(&dto.file).map_err(|e| e.to_string())?;
-    atomic_write_bytes(&root.join(FILE_NAME), &bytes).map_err(|e| e.to_string())?;
+    persist(root, &dto)?;
     // Chỉ nâng mốc sau khi thay tệp thành công, kể cả khi bỏ mục tiêu.
     *order = next;
     dto.exists = true;
@@ -175,12 +274,17 @@ pub async fn ui_prefs_get(state: State<'_, AppState>) -> Result<UiPrefsSnapshot,
 
 #[tauri::command]
 pub async fn ui_prefs_set(
-    app: tauri::AppHandle,
+    webview: tauri::Webview,
     state: State<'_, AppState>,
     patch: UiPrefsPatch,
     initial: Option<UiPrefsPatch>,
     sequence: u64,
-) -> Result<UiPrefsSnapshot, String> {
+) -> Result<Option<UiPrefsSnapshot>, String> {
+    #[cfg(windows)]
+    if webview.label() == legacy::LABEL {
+        // SET cũng là tín hiệu hoàn tất. Không trả dữ liệu hồ sơ mới cho WebView cũ.
+        return legacy::submit(&webview, patch).map(|()| None);
+    }
     let root = state.storage_layout.root.clone();
     let snapshot = tokio::task::spawn_blocking(move || {
         let mut order = WRITE_LOCK.lock().map_err(|_| "ui prefs lock poisoned")?;
@@ -190,8 +294,8 @@ pub async fn ui_prefs_set(
     .await
     .map_err(|e| e.to_string())??;
     // Phiên gửi SET có thể đã đóng. Phiên đang mở vẫn cần nhận kết quả ghi của nó.
-    let _ = app.emit("ui-prefs-changed", &snapshot);
-    Ok(snapshot)
+    let _ = webview.app_handle().emit("ui-prefs-changed", &snapshot);
+    Ok(Some(snapshot))
 }
 
 #[cfg(test)]
@@ -202,6 +306,69 @@ mod tests {
     fn set(root: &Path, value: Value) -> Result<UiPrefsDto, String> {
         let patch = serde_json::from_value(value).map_err(|e| e.to_string())?;
         write(root, patch, None, 1, &mut WriteOrder::default())
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn windows_preserves_existing_v1_and_round_trips_only_preset_settings() {
+        let dir = tempfile::tempdir().unwrap();
+        let root = ash_storage::resolve_windows_data_root(dir.path()).unwrap().root;
+        let path = root.join(FILE_NAME);
+        let old = r#"{"version":1,"colorScheme":"light","dailyReviewGoal":19}"#;
+        fs::write(&path, old).unwrap();
+        let seed = serde_json::from_value(json!({"colorScheme":"dark"})).unwrap();
+        write(&root, UiPrefsPatch::default(), Some(seed), 1, &mut WriteOrder::default()).unwrap();
+        assert_eq!(fs::read_to_string(&path).unwrap(), old);
+        let mut preset = json!({
+            "id":"p", "category":"custom", "name":"Mẫu 1", "subtitle":"", "badge":"5c",
+            "mode":"tutor", "pool":"mastered", "moduleExternalIds":[], "lessonExternalIds":["L1"],
+            "difficulties":[1,5], "questionLimit":5, "examMinutes":15, "keepCaseOrder":true, "shuffle":false
+        });
+        set(&root, json!({
+            "pdfReadingTone":"sepia", "osceViewMode":"rubric", "customStudyPresets":[preset]
+        })).unwrap();
+        let saved = serde_json::to_value(read(&root).unwrap()).unwrap();
+        assert_eq!(saved["colorScheme"], "light");
+        assert_eq!(saved["dailyReviewGoal"], 19);
+        assert_eq!(saved["pdfReadingTone"], "sepia");
+        assert_eq!(saved["osceViewMode"], "rubric");
+        assert_eq!(saved["customStudyPresets"][0], preset);
+        preset["answers"] = json!([]);
+        assert!(set(&root, json!({"customStudyPresets":[preset]})).is_err());
+        assert_eq!(saved, serde_json::to_value(read(&root).unwrap()).unwrap());
+        set(&root, json!({"customStudyPresets":[]})).unwrap();
+        assert_eq!(read(&root).unwrap().file.prefs.custom_study_presets, Some(vec![]));
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn windows_io_error_is_not_an_empty_profile() {
+        let dir = tempfile::tempdir().unwrap();
+        let root = ash_storage::resolve_windows_data_root(dir.path()).unwrap().root;
+        let path = root.join(FILE_NAME);
+        fs::create_dir(&path).unwrap();
+        assert!(read(&root).is_err());
+        assert!(write(&root, UiPrefsPatch::default(), Some(UiPrefsPatch::default()),
+            1, &mut WriteOrder::default()).is_err());
+        assert!(path.is_dir());
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn windows_portable_profiles_keep_independent_preferences() {
+        let tmp = tempfile::tempdir().unwrap();
+        let mut roots = Vec::new();
+        for (name, goal) in [("A", 11), ("B", 23)] {
+            let project = tmp.path().join(name);
+            fs::create_dir(&project).unwrap();
+            let root = ash_storage::resolve_windows_data_root(&project).unwrap().root;
+            assert!(!read(&root).unwrap().exists);
+            let seed = serde_json::from_value(json!({"dailyReviewGoal": goal})).unwrap();
+            write(&root, UiPrefsPatch::default(), Some(seed), 1, &mut WriteOrder::default()).unwrap();
+            roots.push(root);
+        }
+        assert_eq!(read(&roots[0]).unwrap().file.prefs.daily_review_goal, Some(Some(11)));
+        assert_eq!(read(&roots[1]).unwrap().file.prefs.daily_review_goal, Some(Some(23)));
     }
 
     #[test]
@@ -322,6 +489,8 @@ mod tests {
             json!({"readingSerif":"true"}), json!({"readingSerif":null}),
             json!({"dailyReviewGoal":0}), json!({"dailyReviewGoal":-1}),
             json!({"dailyReviewGoal":2.5}), json!({"dailyReviewGoal":9007199254740992_u64}),
+            json!({"pdfReadingTone":"black"}), json!({"osceViewMode":"invalid"}),
+            json!({"customStudyPresets":[{}]}), json!({"customStudyPresets":null}),
         ] {
             assert!(set(root, bad).is_err());
         }
@@ -329,7 +498,7 @@ mod tests {
     }
 
     #[test]
-    fn corrupt_file_survives_get_until_explicit_set() {
+    fn corrupt_file_survives_get_and_migration() {
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join(FILE_NAME);
         for data in [
@@ -346,8 +515,9 @@ mod tests {
             assert!(dto.corrupt);
             assert_eq!(fs::read_to_string(&path).unwrap(), data);
         }
-        set(dir.path(), json!({"colorScheme":"dark"})).unwrap();
-        assert!(!read(dir.path()).unwrap().corrupt);
+        let result = set(dir.path(), json!({"colorScheme":"dark"}));
+        assert_eq!(result.is_err(), cfg!(windows));
+        assert_eq!(read(dir.path()).unwrap().corrupt, cfg!(windows));
     }
 
     #[cfg(windows)]

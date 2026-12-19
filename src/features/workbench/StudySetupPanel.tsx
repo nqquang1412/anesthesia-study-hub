@@ -11,6 +11,7 @@ import {
   Trash2,
 } from 'lucide-react';
 import { useMatchingCount } from './useMatchingCount';
+import { useWindowsPrefs } from '../../lib/uiPrefs';
 import './studySetup.css';
 import { type FormEvent, useCallback, useId, useRef, useState } from 'react';
 import {
@@ -159,11 +160,22 @@ export function StudySetupPanel({
   const [customTitle, setCustomTitle] = useState<string>(initialPreset?.title ?? '');
   const [presetCategory, setPresetCategory] = useState<StudyPresetCategory>(mode);
   const [activePresetId, setActivePresetId] = useState<string | null>(null);
-  const [customPresets, setCustomPresets] = useState<StudyPreset[]>(() => loadCustomStudyPresets());
+  const windows = useWindowsPrefs();
+  const [localPresets, setLocalPresets] = useState<StudyPreset[]>(() => windows ? [] : loadCustomStudyPresets());
+  const customPresets = windows?.customStudyPresets ?? localPresets;
   const [isSavePresetOpen, setIsSavePresetOpen] = useState<boolean>(false);
   const [savePresetName, setSavePresetName] = useState<string>('');
 
   const [storageError, setStorageError] = useState(false);
+
+  const updatePresets = (next: StudyPreset[]) => {
+    if (windows) {
+      void windows.save({ customStudyPresets: next });
+      return;
+    }
+    setLocalPresets(next);
+    setStorageError(!saveCustomStudyPresets(next));
+  };
 
   const markEdited = () => {
     setActivePresetId(null);
@@ -234,8 +246,7 @@ export function StudySetupPanel({
       shuffle,
     };
     const next = [newPreset, ...customPresets];
-    setCustomPresets(next);
-    setStorageError(!saveCustomStudyPresets(next));
+    updatePresets(next);
     setPresetCategory('custom');
     setActivePresetId(newPreset.id);
     setSavePresetName('');
@@ -244,8 +255,7 @@ export function StudySetupPanel({
 
   const handleDeleteCustomPreset = (presetId: string) => {
     const next = customPresets.filter((p) => p.id !== presetId);
-    setCustomPresets(next);
-    setStorageError(!saveCustomStudyPresets(next));
+    updatePresets(next);
     if (activePresetId === presetId) {
       setActivePresetId(null);
     }

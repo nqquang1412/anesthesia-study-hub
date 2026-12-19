@@ -1,18 +1,26 @@
 import { invoke, isTauri } from '@tauri-apps/api/core';
 import { listen, type UnlistenFn } from '@tauri-apps/api/event';
-import { createContext, useCallback, useEffect, useRef, useState } from 'react';
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import type { SurfaceMode } from '../app/AppShell';
+import { isPdfReadingTone, PDF_READING_TONE_KEY, type PdfReadingTone } from '../features/library/pdfReadingTone';
+import type { OsceViewMode } from '../features/resources/Editor';
+import { loadCustomStudyPresets, type StudyPreset } from '../features/workbench/studyPresets';
 
 interface UiPrefs {
   colorScheme: 'light' | 'dark';
   surfaceMode: SurfaceMode;
   readingSerif: boolean;
   dailyReviewGoal: number | null;
+  pdfReadingTone?: PdfReadingTone;
+  osceViewMode?: OsceViewMode;
+  customStudyPresets?: StudyPreset[];
 }
 
 type Patch = Partial<UiPrefs>;
 type UiPrefsDto = Patch & {
   version: 1; exists: boolean; corrupt: boolean; sequence?: number; revision?: number;
+  webview2LegacyMigration?: 'done' | 'empty' | 'failed';
+  migrationFailed?: boolean;
 };
 const keys = {
   colorScheme: 'ash-color-scheme',
@@ -27,7 +35,7 @@ export function parseReviewGoal(raw: string | null) {
   return /^[0-9]+$/.test(value) && Number.isSafeInteger(n) && n > 0 ? n : null;
 }
 
-function cached(key: keyof UiPrefs) {
+function cached(key: keyof typeof keys) {
   try {
     return localStorage.getItem(keys[key]);
   } catch {
@@ -44,12 +52,12 @@ export function storeReviewGoal(goal: number | null) {
   else localStorage.setItem(keys.dailyReviewGoal, String(goal));
 }
 
-function readLocal(): Patch {
+function readLocal(get = cached): Patch {
   const patch: Patch = {};
-  const color = cached('colorScheme');
-  const surface = cached('surfaceMode');
-  const serif = cached('readingSerif');
-  const goal = readReviewGoal();
+  const color = get('colorScheme');
+  const surface = get('surfaceMode');
+  const serif = get('readingSerif');
+  const goal = parseReviewGoal(get('dailyReviewGoal'));
   if (color === 'dark' || color === 'light') patch.colorScheme = color;
   if (surface === 'hybrid' || surface === 'uniform') patch.surfaceMode = surface;
   if (serif === 'true' || serif === 'false') patch.readingSerif = serif === 'true';
@@ -57,8 +65,37 @@ function readLocal(): Patch {
   return patch;
 }
 
+// Chỉ gọi từ cửa sổ ẩn dùng hồ sơ mặc định cũ của Windows.
+function readWindowsMigration(): Patch {
+  const patch = readLocal(key => localStorage.getItem(keys[key]));
+  const tone = localStorage.getItem(PDF_READING_TONE_KEY);
+  const mode = localStorage.getItem('ash-osce-view-mode');
+  const presets = loadCustomStudyPresets(true);
+  if (isPdfReadingTone(tone)) patch.pdfReadingTone = tone;
+  if (mode === 'flow' || mode === 'rubric') patch.osceViewMode = mode;
+  if (presets.length) patch.customStudyPresets = presets;
+  return patch;
+}
+
+export async function exportLegacyPrefs() {
+  let patch: Patch & Pick<UiPrefsDto, 'webview2LegacyMigration'>;
+  try {
+    const prefs = readWindowsMigration();
+    patch = { ...prefs, webview2LegacyMigration: Object.keys(prefs).length ? 'done' : 'empty' };
+  } catch {
+    patch = { webview2LegacyMigration: 'failed' };
+  }
+  try {
+    // Một SET duy nhất, đồng thời báo Rust kết thúc chờ. Không GET hồ sơ portable.
+    await invoke('ui_prefs_set', { patch, sequence: nextSequence() });
+  } catch {
+    // Rust tự ghi failed khi hết hạn nếu IPC không đến được.
+  }
+}
+
 function mirror(patch: Patch) {
-  for (const key of Object.keys(patch) as (keyof UiPrefs)[]) {
+  for (const key of Object.keys(keys) as (keyof typeof keys)[]) {
+    if (patch[key] === undefined) continue;
     try {
       if (key === 'dailyReviewGoal') storeReviewGoal(patch[key] ?? null);
       else localStorage.setItem(keys[key], String(patch[key]));
@@ -68,10 +105,15 @@ function mirror(patch: Patch) {
   }
 }
 
-export const AndroidGoalContext = createContext<{
-  goal: number | null;
+export const UiPrefsContext = createContext<UiPrefs & {
+  windows: boolean;
   save: (patch: Patch) => Promise<void>;
 } | null>(null);
+
+export function useWindowsPrefs() {
+  const prefs = useContext(UiPrefsContext);
+  return prefs?.windows ? prefs : null;
+}
 
 const saveError = 'Không lưu được tùy chọn giao diện. Thay đổi có thể mất khi thoát.';
 
@@ -83,12 +125,21 @@ function nextSequence() {
 }
 
 export function useUiPrefs() {
-  const [android] = useState(() => /Android/i.test(navigator.userAgent) && isTauri());
-  const [local] = useState(readLocal);
+  const [platform] = useState(() => {
+    if (/Android/i.test(navigator.userAgent) && isTauri()) return 'android';
+    if (/Windows NT/i.test(navigator.userAgent) && isTauri()) return 'windows';
+    return 'web';
+  });
+  const windows = platform === 'windows';
+  const native = platform !== 'web';
+  const [ready, setReady] = useState(!windows);
+  const [local] = useState<Patch>(() => windows ? {} : readLocal());
+  const initial = useRef(local);
+  const blocked = useRef(false);
   const [prefs, setPrefs] = useState<UiPrefs>(() => {
     const meta = document.querySelector('meta[name="color-scheme"]')?.getAttribute('content');
     return {
-      colorScheme: !android && (meta === 'light' || meta === 'dark') ? meta : local.colorScheme ?? 'dark',
+      colorScheme: !native && (meta === 'light' || meta === 'dark') ? meta : local.colorScheme ?? 'dark',
       surfaceMode: local.surfaceMode ?? (window.innerWidth < 768 ? 'uniform' : 'hybrid'),
       readingSerif: local.readingSerif ?? false,
       dailyReviewGoal: local.dailyReviewGoal ?? null,
@@ -111,7 +162,10 @@ export function useUiPrefs() {
     lastSequence = Math.max(lastSequence, dto.sequence ?? 0);
     needsInitial.current = false;
     if (dto.corrupt) {
-      setNotice('Tệp tùy chọn giao diện bị hỏng. Đang dùng tùy chọn trên thiết bị.');
+      blocked.current = windows;
+      setNotice(windows
+        ? 'Tệp tùy chọn giao diện bị hỏng hoặc không tương thích. Ứng dụng giữ nguyên tệp và tạm dùng mặc định.'
+        : 'Tệp tùy chọn giao diện bị hỏng. Đang dùng tùy chọn trên thiết bị.');
       return;
     }
     // Đồng bộ cả SET và thay đổi từ WebView khác, giữ các trường vừa chỉnh ở phiên này.
@@ -119,10 +173,15 @@ export function useUiPrefs() {
     if (dto.colorScheme !== undefined) loaded.colorScheme = dto.colorScheme;
     if (dto.surfaceMode !== undefined) loaded.surfaceMode = dto.surfaceMode;
     if (dto.readingSerif !== undefined) loaded.readingSerif = dto.readingSerif;
+    if (windows) {
+      if (dto.pdfReadingTone !== undefined) loaded.pdfReadingTone = dto.pdfReadingTone;
+      if (dto.osceViewMode !== undefined) loaded.osceViewMode = dto.osceViewMode;
+      if (dto.customStudyPresets !== undefined) loaded.customStudyPresets = dto.customStudyPresets;
+    }
     for (const key of Object.keys(edits.current) as (keyof UiPrefs)[]) delete loaded[key];
-    mirror(loaded);
+    if (!windows) mirror(loaded);
     setPrefs(prev => ({ ...prev, ...loaded }));
-  }, []);
+  }, [windows]);
 
   const write = useCallback(async (patch?: Patch) => {
     // Cache chỉ khởi tạo tệp. Chỉ thử lại thao tác người dùng đã thất bại khi di trú.
@@ -134,14 +193,15 @@ export function useUiPrefs() {
       const saved = await invoke<UiPrefsDto>('ui_prefs_set', {
         patch: changes,
         ...(sequenced.current && { sequence: nextSequence() }),
-        ...(initializing && { initial: local }),
+        ...(initializing && { initial: initial.current }),
       });
       if (!mounted.current) return;
       applyFile(saved, request);
-      if (changes.dailyReviewGoal === null && edits.current.dailyReviewGoal === null
+      if (!windows && changes.dailyReviewGoal === null && edits.current.dailyReviewGoal === null
           && saved.dailyReviewGoal == null) {
         mirror({ dailyReviewGoal: null });
       }
+      return saved;
     } catch {
       if (!mounted.current) return;
       if (initializing) {
@@ -151,7 +211,7 @@ export function useUiPrefs() {
       }
       setNotice(saveError);
     }
-  }, [applyFile, local]);
+  }, [applyFile, windows]);
 
   useEffect(() => {
     if (!notice) return;
@@ -160,7 +220,7 @@ export function useUiPrefs() {
   }, [notice]);
 
   useEffect(() => {
-    if (!android) return;
+    if (!native) return;
     mounted.current = true;
     let disposed = false;
     let stop: UnlistenFn | undefined;
@@ -187,40 +247,63 @@ export function useUiPrefs() {
         lastSequence = Math.max(lastSequence, dto.sequence ?? 0);
       } catch {
         if (!disposed && needsInitial.current) {
-          setNotice('Không đọc được tùy chọn giao diện. Đang dùng tùy chọn trong WebView.');
+          blocked.current = windows;
+          setNotice(windows
+            ? 'Không đọc được ui-prefs.json. Ứng dụng tạm dùng mặc định và sẽ không ghi đè tệp trong phiên này.'
+            : 'Không đọc được tùy chọn giao diện. Đang dùng tùy chọn trong WebView.');
         }
         return;
       }
-      if (dto.exists) applyFile(dto, request);
-      else if (needsInitial.current) await write();
-    })().catch(() => setNotice(saveError));
+      if (windows || dto.corrupt || dto.exists) {
+        applyFile(dto, request);
+        if (windows && !dto.corrupt && dto.migrationFailed) {
+          setNotice(dto.webview2LegacyMigration === 'failed'
+            ? 'Không chuyển được tùy chọn giao diện cũ. Ứng dụng dùng giá trị mặc định cho các tùy chọn chưa lưu.'
+            : 'Không lưu được kết quả di trú vào ui-prefs.json. Ứng dụng dùng mặc định cho các tùy chọn chưa lưu và có thể thử lại khi mở lần sau.');
+        }
+        return;
+      }
+      if (!needsInitial.current) return;
+      await write();
+    })().catch(() => {
+      if (!disposed) setNotice(saveError);
+    }).finally(() => {
+      if (!disposed) setReady(true);
+    });
     return () => {
       disposed = true;
       mounted.current = false;
       stop?.();
     };
-  }, [android, applyFile, write]);
+  }, [native, windows, applyFile, write]);
 
-  // Windows vẫn ghi từng khóa khi mount và khi chính giá trị đó thay đổi.
+  // Chỉ bản web và các nền tảng khác còn lưu trực tiếp từng khóa khi mount.
   useEffect(() => {
-    if (!android) mirror({ colorScheme: prefs.colorScheme });
-  }, [android, prefs.colorScheme]);
+    if (!native) mirror({ colorScheme: prefs.colorScheme });
+  }, [native, prefs.colorScheme]);
   useEffect(() => {
-    if (!android) mirror({ surfaceMode: prefs.surfaceMode });
-  }, [android, prefs.surfaceMode]);
+    if (!native) mirror({ surfaceMode: prefs.surfaceMode });
+  }, [native, prefs.surfaceMode]);
   useEffect(() => {
-    if (!android) mirror({ readingSerif: prefs.readingSerif });
-  }, [android, prefs.readingSerif]);
+    if (!native) mirror({ readingSerif: prefs.readingSerif });
+  }, [native, prefs.readingSerif]);
 
   const save = useCallback(async (patch: Patch) => {
     setPrefs(prev => ({ ...prev, ...patch }));
-    if (!android) return;
+    if (!native) return;
+    if (blocked.current) {
+      setNotice('Chưa đọc được tệp tùy chọn. Thay đổi chỉ có hiệu lực trong phiên này.');
+      return;
+    }
     Object.assign(edits.current, patch);
-    const cache = { ...patch };
-    if (cache.dailyReviewGoal === null) delete cache.dailyReviewGoal;
-    mirror(cache);
+    if (!windows) {
+      const cache = { ...patch };
+      if (cache.dailyReviewGoal === null) delete cache.dailyReviewGoal;
+      mirror(cache);
+    }
     await write(patch);
-  }, [android, write]);
+  }, [native, windows, write]);
 
-  return { ...prefs, save, notice, androidGoal: android ? { goal: prefs.dailyReviewGoal, save } : null };
+  const context = useMemo(() => native ? { ...prefs, save, windows } : null, [native, prefs, save, windows]);
+  return { ...prefs, save, notice, ready, context };
 }

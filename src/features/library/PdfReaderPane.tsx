@@ -1,4 +1,5 @@
 import { useBackLayer } from '../../app/backStack';
+import { useWindowsPrefs } from '../../lib/uiPrefs';
 import { useDraftBack } from '../../app/ConfirmDialog';
 import { Undo2, X } from 'lucide-react';
 import {
@@ -172,9 +173,11 @@ export function PdfReaderPane({
   const selectedHighlightIdRef = useRef<string | null>(selectedHighlightId);
   selectedHighlightIdRef.current = selectedHighlightId;
   const [paneError, setPaneError] = useState<string | null>(null);
-  const [savedReadingTone, setSavedReadingTone] = useState<PdfReadingTone | null>(
-    readSavedPdfReadingTone,
+  const windows = useWindowsPrefs();
+  const [localTone, setSavedReadingTone] = useState<PdfReadingTone | null>(
+    () => windows ? null : readSavedPdfReadingTone(),
   );
+  const savedReadingTone = windows ? windows.pdfReadingTone ?? null : localTone;
   const [defaultReadingTone, setDefaultReadingTone] = useState<PdfReadingTone>(
     getDefaultPdfReadingTone,
   );
@@ -237,9 +240,13 @@ export function PdfReaderPane({
   }, []);
 
   const handleChangeReadingTone = useCallback((next: PdfReadingTone) => {
+    if (windows) {
+      void windows.save({ pdfReadingTone: next });
+      return;
+    }
     setSavedReadingTone(next);
     savePdfReadingTone(next);
-  }, []);
+  }, [windows]);
 
   const setComposingState = useCallback((next: boolean) => {
     composingRef.current = next;

@@ -318,29 +318,31 @@ function sanitizeStoredPreset(raw: unknown): StudyPreset | null {
   };
 }
 
-function loadPresets(key: string): StudyPreset[] {
-  if (typeof window === 'undefined') {
+function loadPresets(key: string, migrating: boolean): StudyPreset[] {
+  let raw: string | null;
+  try {
+    raw = window.localStorage.getItem(key);
+  } catch (error) {
+    // Không coi lỗi truy cập hồ sơ là danh sách trống.
+    if (migrating) throw error;
     return [];
   }
+  if (raw === null) return [];
   try {
-    const raw = window.localStorage.getItem(key);
-    if (!raw) {
-      return [];
-    }
-    const parsed = JSON.parse(raw);
-    if (!Array.isArray(parsed)) {
-      return [];
-    }
-    return parsed
-      .map(sanitizeStoredPreset)
-      .filter((item): item is StudyPreset => item !== null);
+    const parsed: unknown = JSON.parse(raw);
+    if (!Array.isArray(parsed)) return [];
+    return parsed.map(sanitizeStoredPreset).filter((item): item is StudyPreset => item !== null);
   } catch {
+    // Bỏ riêng khóa sai định dạng, vẫn nhập các tùy chọn hợp lệ khác.
     return [];
   }
 }
 
-export function loadCustomStudyPresets(): StudyPreset[] {
-  const presets = [...loadPresets(advancedKey), ...loadPresets(CUSTOM_STUDY_PRESETS_STORAGE_KEY)];
+export function loadCustomStudyPresets(migrating = false): StudyPreset[] {
+  const presets = [
+    ...loadPresets(advancedKey, migrating),
+    ...loadPresets(CUSTOM_STUDY_PRESETS_STORAGE_KEY, migrating),
+  ];
   return [...new Map(presets.map((p) => [p.id, p])).values()];
 }
 
