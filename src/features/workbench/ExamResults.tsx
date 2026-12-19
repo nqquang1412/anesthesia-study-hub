@@ -1,0 +1,177 @@
+import { ArrowLeft, Check, Circle, Flag, RotateCcw, X } from 'lucide-react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { useBackLayer } from '../../app/backStack';
+import type { StudySessionStateDto } from '../../lib/tauriApi';
+import { ExamInsights } from './ExamInsights';
+import { seconds, topicScores, type ReviewFilter, type ReviewGroups } from './examStatistics';
+import { QuestionNav } from './QuestionNav';
+import { MissedItems, type SubmittedSessionSummaryProps } from './SubmittedSessionSummary';
+import './examResults.css';
+
+const filters = [
+  ['all', 'Tất cả'], ['missed', 'Sai + trống'], ['wrong', 'Sai'],
+  ['unanswered', 'Bỏ trống'], ['flagged', 'Cờ'],
+] as const;
+
+export function ExamFilters({ groups, selected, disabled, onSelect, overview }: {
+  groups: ReviewGroups;
+  selected: ReviewFilter;
+  disabled: boolean;
+  onSelect: (filter: ReviewFilter) => void;
+  overview?: boolean;
+}) {
+  return (
+    <div className="exam-filters" role="group" aria-label="Lọc câu xem lại">
+      {filters.map(([key, label]) => overview && key === 'missed' ? null : (
+        <button key={key} type="button" aria-pressed={selected === key}
+          disabled={disabled || (!overview && !groups[key].length)}
+          onClick={() => onSelect(key)}>
+          {label} <span>{groups[key].length}</span>
+        </button>
+      ))}
+    </div>
+  );
+}
+
+interface ResultsProps extends Pick<SubmittedSessionSummaryProps, 'isSessionBusy' | 'loadingClozeOrdinal' |
+  'onStartCramMissed' | 'onStartTutorMissed' | 'onCreateClozeForItem' | 'followupError'> {
+  state: StudySessionStateDto;
+  groups: ReviewGroups;
+  onSetup: () => void;
+  onReview: (filter: ReviewFilter, ordinal: number) => void;
+  children?: ReactNode;
+}
+
+export function ExamResults({
+  state, groups, isSessionBusy, loadingClozeOrdinal, onSetup, onReview, onCreateClozeForItem,
+  onStartTutorMissed, onStartCramMissed, followupError, children,
+}: ResultsProps) {
+  const [filter, setFilter] = useState<ReviewFilter>('all');
+  const [expanded, setExpanded] = useState(false);
+  const extras = useRef<HTMLDetailsElement>(null);
+  useBackLayer(expanded, () => {
+    if (!extras.current?.open) return 'pass';
+    extras.current.open = false;
+    extras.current.querySelector('summary')?.focus();
+    return 'handled';
+  });
+  const heading = useRef<HTMLHeadingElement>(null);
+  useEffect(() => { heading.current?.focus(); }, []);
+  const { session, navItems } = state;
+  if (session.mode !== 'exam' || session.status !== 'submitted') return null;
+  const { correctCount, incorrectCount, unansweredCount, totalItems } = session;
+  const { wrong, missed, flagged } = groups;
+  const hasList = navItems.length === totalItems && totalItems > 0;
+  const rows = hasList ? topicScores(navItems) : [];
+  const timed = rows.reduce((n, row) => n + row.timed, 0);
+  const focus = rows.reduce((ms, row) => ms + row.focusMs, 0);
+  const busy = isSessionBusy || loadingClozeOrdinal != null;
+  const complete = totalItems > 0 && correctCount + incorrectCount + unansweredCount === totalItems;
+  return (
+    <section data-testid="submitted-session-summary" className="exam-results" aria-label="Kết quả Thi thử">
+      <header>
+        <button type="button" className="ghost-btn" disabled={busy} onClick={onSetup}>
+          <ArrowLeft size={16} aria-hidden="true" /> Về Thiết lập
+        </button>
+        <h2 ref={heading} tabIndex={-1}>Kết quả Thi thử</h2>
+        <span>{session.title}</span>
+      </header>
+      {followupError && <p role="alert">{followupError}</p>}
+      <div className="exam-layout">
+        <div className="exam-paper ash-paper-surface">
+          {complete ? (
+            <>
+              <div className="exam-score">
+                <strong>{correctCount}/{totalItems}</strong> câu đúng{' '}
+                <b>{(correctCount / totalItems).toLocaleString('vi-VN', {
+                  style: 'percent', maximumFractionDigits: 1,
+                })}</b>
+              </div>
+              <div className="exam-composition" aria-hidden="true">
+                <span style={{ flex: correctCount }} />
+                <span style={{ flex: incorrectCount }} />
+                <span style={{ flex: unansweredCount }} />
+              </div>
+              <div className="exam-legend">
+                <span data-testid="summary-correct-count"><Check aria-hidden="true" />Đúng: {correctCount} câu</span>
+                <span data-testid="summary-wrong-count"><X aria-hidden="true" />Sai: {incorrectCount} câu</span>
+                <span data-testid="summary-unanswered-count"><Circle aria-hidden="true" />Bỏ trống: {unansweredCount} câu</span>
+                {hasList && <span><Flag aria-hidden="true" />Cờ: {flagged.length} câu</span>}
+              </div>
+            </>
+          ) : <p>Chưa đủ dữ liệu để tính điểm cho lượt thi này.</p>}
+          {complete && correctCount === totalItems && <p>Không có câu sai hoặc bỏ trống trong lượt thi này.</p>}
+          {hasList && <div className="exam-actions">
+            {missed.length > 0 && (
+              <button type="button" className="primary-btn" disabled={busy}
+                onClick={() => onReview('missed', missed[0].itemOrdinal)}>
+                <RotateCcw size={16} aria-hidden="true" /> Xem lại câu sai &amp; bỏ trống
+              </button>
+            )}
+            {wrong.length > 0 && (
+              <button type="button" className="secondary-btn" data-testid="summary-tutor-missed-btn"
+                disabled={busy} aria-describedby="exam-tutor-note"
+                onClick={() => onStartTutorMissed([...new Set(wrong.map(item => item.questionId))])}>
+                Tạo phiên Gia sư từ câu sai
+              </button>
+            )}
+            <button type="button" className={missed.length ? 'ghost-btn' : 'primary-btn'} disabled={busy}
+              onClick={() => onReview('all', navItems[0].itemOrdinal)}>Xem lại tất cả</button>
+          </div>}
+          {hasList && wrong.length > 0 && <p id="exam-tutor-note">Phiên Gia sư cập nhật FSRS khi trả lời.</p>}
+          <h3>Theo chuyên đề</h3>
+          {rows.length ? (
+            <>
+              <p>Xếp theo tỷ lệ đúng từ thấp đến cao. Thời gian chỉ tính trên các câu có ghi nhận.</p>
+              <table>
+                <caption className="sr-only">Điểm và thời gian tập trung theo chuyên đề trong lượt thi này</caption>
+                <thead><tr>
+                  <th scope="col">Chuyên đề</th>
+                  <th scope="col">Đúng / tổng</th>
+                  <th scope="col">Trung bình mỗi câu</th>
+                </tr></thead>
+                <tbody>
+                  {rows.map(row => (
+                    <tr key={row.id}>
+                      <th scope="row">{row.name}</th>
+                      <td>{row.correct}/{row.total} câu
+                        <span className="exam-rate"><span style={{ width: `${100 * row.correct / row.total}%` }} /></span>
+                      </td>
+                      <td>{row.timed
+                        ? <>{seconds(row.focusMs / row.timed)} <small>({row.timed}/{row.total} câu)</small></>
+                        : 'Chưa ghi nhận'}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </>
+          ) : <p>Chưa có đủ dữ liệu chuyên đề cho lượt thi này.</p>}
+          {hasList && missed.length > 0 && (
+            <details ref={extras} className="submitted-summary-details" onToggle={e => setExpanded(e.currentTarget.open)}>
+              <summary>Tạo thẻ và ôn cấp tốc · {missed.length} câu sai hoặc bỏ trống</summary>
+              <button type="button" className="secondary-btn" data-testid="summary-cram-missed-btn" disabled={busy}
+                onClick={() => onStartCramMissed([...new Set(missed.map(item => item.questionId))])}>
+                Ôn cấp tốc, không cập nhật FSRS
+              </button>
+              {expanded && <MissedItems items={missed} isSessionBusy={busy} loadingClozeOrdinal={loadingClozeOrdinal}
+                onJumpToItem={ordinal => onReview('missed', ordinal)} onCreateClozeForItem={onCreateClozeForItem} />}
+            </details>
+          )}
+          {children}
+        </div>
+        <aside aria-label="Xem lại bài thi">
+          <h3>Danh sách câu</h3>
+          {hasList && <ExamFilters groups={groups} selected={filter} disabled={busy} onSelect={setFilter} overview />}
+          {hasList && groups[filter].length ? (
+            <QuestionNav state={state} items={groups[filter]} overview isStrictExam={false} disabled={busy}
+              selectedOptionOrdinal={null} onJump={ordinal => onReview(filter, ordinal)} />
+          ) : <p role="status">{hasList ? 'Không có câu nào khớp bộ lọc.' : 'Chưa có đủ danh sách câu để xem lại.'}</p>}
+          <h3>Cả bài · Lượt thi này</h3>
+          <p>{timed ? <>Thời gian tập trung trung bình <strong>{seconds(focus / timed)}/câu</strong>
+            {' '}({timed}/{totalItems} câu có ghi nhận).</> : 'Chưa ghi nhận thời gian từng câu.'}</p>
+          <ExamInsights state={state} overview />
+        </aside>
+      </div>
+    </section>
+  );
+}

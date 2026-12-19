@@ -1,5 +1,6 @@
 import { BookOpen, ChevronDown, Layers, Play, RotateCcw } from 'lucide-react';
 import type { StudySessionItemNavDto, StudySessionSummaryDto } from '../../lib/tauriApi';
+import { submittedStatus } from './QuestionNav';
 
 export interface SubmittedSessionSummaryProps {
   session: StudySessionSummaryDto;
@@ -14,8 +15,71 @@ export interface SubmittedSessionSummaryProps {
   onStartTutorMissed: (questionIds: number[]) => void;
 }
 
-function isUnansweredNavItem(item: StudySessionItemNavDto): boolean {
-  return item.isUnanswered === true || (item.isCorrect === null && item.isUnanswered === null);
+export function MissedItems({
+  items: missedItems, activeOrdinal, isSessionBusy, loadingClozeOrdinal = null, onJumpToItem, onCreateClozeForItem,
+}: Pick<SubmittedSessionSummaryProps, 'isSessionBusy' | 'loadingClozeOrdinal' | 'onJumpToItem' | 'onCreateClozeForItem'> & {
+  items: readonly StudySessionItemNavDto[];
+  activeOrdinal?: number;
+}) {
+  return (
+    <div className="flex flex-col gap-2" role="list" aria-label="Danh sách câu sai và bỏ trống">
+      {missedItems.map((item) => {
+        const unanswered = submittedStatus(item) === 'unanswered';
+        const isCurrent = item.itemOrdinal === activeOrdinal;
+        const isLoadingCloze = loadingClozeOrdinal === item.itemOrdinal;
+        return (
+          <div
+            key={item.sessionItemId}
+            role="listitem"
+            data-testid={`missed-item-${item.itemOrdinal}`}
+            className="flex flex-wrap items-center justify-between gap-2 rounded-lg border px-3 py-2"
+            style={{
+              borderColor: isCurrent ? 'var(--accent)' : 'var(--border)',
+              backgroundColor: 'var(--bg-page)',
+            }}
+          >
+            <div className="flex min-w-0 flex-wrap items-center gap-2">
+              <span className="font-mono tabular-nums text-xs font-medium">
+                Câu #{item.itemOrdinal} · {item.externalId}
+              </span>
+              <span
+                className="rounded px-1.5 py-0.5 text-[11px] font-semibold"
+                style={{
+                  backgroundColor: unanswered ? 'var(--warn-soft)' : 'var(--danger-soft)',
+                  color: unanswered ? 'var(--warn)' : 'var(--danger)',
+                }}
+              >
+                {unanswered ? 'Bỏ trống' : 'Sai'}
+              </span>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                disabled={isSessionBusy}
+                aria-label={`Xem giải thích / PDF câu ${item.itemOrdinal}`}
+                onClick={() => onJumpToItem(item.itemOrdinal)}
+                className="secondary-btn min-h-[48px] px-3 text-xs md:h-8 md:min-h-8"
+              >
+                <BookOpen size={13} aria-hidden="true" />
+                <span>Xem giải thích / PDF</span>
+              </button>
+              <button
+                type="button"
+                disabled={isSessionBusy || loadingClozeOrdinal !== null}
+                aria-label={`${isLoadingCloze ? 'Đang tải' : 'Tạo Cloze'} câu ${item.itemOrdinal}`}
+                onClick={() => onCreateClozeForItem(item)}
+                className="secondary-btn min-h-[48px] px-3 text-xs md:h-8 md:min-h-8"
+              >
+                <Layers size={13} aria-hidden="true" />
+                <span>{isLoadingCloze ? 'Đang tải…' : 'Tạo Cloze'}</span>
+              </button>
+            </div>
+          </div>
+        );
+      })}
+    </div>
+  );
 }
 
 export function SubmittedSessionSummary({
@@ -37,7 +101,7 @@ export function SubmittedSessionSummary({
   const missedItems = navItems.filter((item) => !item.isCorrect);
   const unansweredCount =
     navItems.length > 0
-      ? missedItems.filter((item) => isUnansweredNavItem(item)).length
+      ? missedItems.filter((item) => submittedStatus(item) === 'unanswered').length
       : session.unansweredCount;
   const wrongCount =
     navItems.length > 0
@@ -110,61 +174,9 @@ export function SubmittedSessionSummary({
           </summary>
 
           <div className="submitted-summary-body">
-            <div className="flex flex-col gap-2" role="list" aria-label="Danh sách câu sai và bỏ trống">
-              {missedItems.map((item) => {
-                const unanswered = isUnansweredNavItem(item);
-                const isCurrent = item.itemOrdinal === activeOrdinal;
-                const isLoadingCloze = loadingClozeOrdinal === item.itemOrdinal;
-                return (
-                  <div
-                    key={item.sessionItemId}
-                    role="listitem"
-                    data-testid={`missed-item-${item.itemOrdinal}`}
-                    className="flex flex-wrap items-center justify-between gap-2 rounded-lg border px-3 py-2"
-                    style={{
-                      borderColor: isCurrent ? 'var(--accent)' : 'var(--border)',
-                      backgroundColor: 'var(--bg-page)',
-                    }}
-                  >
-                    <div className="flex min-w-0 flex-wrap items-center gap-2">
-                      <span className="font-mono tabular-nums text-xs font-medium">
-                        Câu #{item.itemOrdinal} · {item.externalId}
-                      </span>
-                      <span
-                        className="rounded px-1.5 py-0.5 text-[11px] font-semibold"
-                        style={{
-                          backgroundColor: unanswered ? 'var(--warn-soft)' : 'var(--danger-soft)',
-                          color: unanswered ? 'var(--warn)' : 'var(--danger)',
-                        }}
-                      >
-                        {unanswered ? 'Bỏ trống' : 'Sai'}
-                      </span>
-                    </div>
-
-                    <div className="flex flex-wrap items-center gap-2">
-                      <button
-                        type="button"
-                        disabled={isSessionBusy}
-                        onClick={() => onJumpToItem(item.itemOrdinal)}
-                        className="secondary-btn min-h-[48px] px-3 text-xs md:h-8 md:min-h-8"
-                      >
-                        <BookOpen size={13} aria-hidden="true" />
-                        <span>Xem giải thích / PDF</span>
-                      </button>
-                      <button
-                        type="button"
-                        disabled={isSessionBusy || loadingClozeOrdinal !== null}
-                        onClick={() => onCreateClozeForItem(item)}
-                        className="secondary-btn min-h-[48px] px-3 text-xs md:h-8 md:min-h-8"
-                      >
-                        <Layers size={13} aria-hidden="true" />
-                        <span>{isLoadingCloze ? 'Đang tải…' : 'Tạo Cloze'}</span>
-                      </button>
-                    </div>
-                  </div>
-                );
-              })}
-            </div>
+            <MissedItems items={missedItems} activeOrdinal={activeOrdinal} isSessionBusy={isSessionBusy}
+              loadingClozeOrdinal={loadingClozeOrdinal} onJumpToItem={onJumpToItem}
+              onCreateClozeForItem={onCreateClozeForItem} />
 
             {missedQuestionIds.length > 0 && (
               <div className="flex flex-wrap items-center gap-2 pt-1">

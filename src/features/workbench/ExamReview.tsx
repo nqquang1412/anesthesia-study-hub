@@ -1,0 +1,92 @@
+import { ArrowLeft, ChevronLeft, ChevronRight, PanelLeft } from 'lucide-react';
+import type { ReactNode } from 'react';
+import type { SrsRatingCode, StudySessionStateDto } from '../../lib/tauriApi';
+import { ExamInsights } from './ExamInsights';
+import { ExamFilters } from './ExamResults';
+import { submittedStatus } from './QuestionNav';
+import type { ReviewFilter, ReviewGroups } from './examStatistics';
+import { WorkbenchFsrsBar } from './WorkbenchFsrsBar';
+
+interface ReviewProps {
+  state: StudySessionStateDto;
+  groups: ReviewGroups;
+  filter: ReviewFilter;
+  busy: boolean;
+  onResults: () => void;
+}
+
+export function ExamReviewBar({
+  state, groups, filter, busy, onResults, navOpen, onToggleNav, onFilter, children,
+}: ReviewProps & {
+  navOpen: boolean;
+  onToggleNav: () => void;
+  onFilter: (filter: ReviewFilter) => void;
+  children: ReactNode;
+}) {
+  const { activeItem, session } = state;
+  const current = groups.all.find(item => item.itemOrdinal === activeItem.itemOrdinal);
+  const status = current && submittedStatus(current);
+  return (
+    <div className="workbench-subbar exam-review-bar">
+      <div className="flex items-center gap-1">
+        <button type="button" className="ghost-btn" disabled={busy} onClick={onResults}>
+          <ArrowLeft size={16} aria-hidden="true" /> Kết quả
+        </button>
+        <button type="button" className="ghost-btn tabular-nums" aria-expanded={navOpen}
+          title="Ẩn/hiện danh sách câu hỏi" onClick={onToggleNav}>
+          <PanelLeft size={16} aria-hidden="true" /> Câu {activeItem.itemOrdinal}/{session.totalItems}
+        </button>
+        <span role="heading" aria-level={2} tabIndex={-1} className="text-sm font-semibold">
+          <span className="sr-only">Xem lại câu {activeItem.itemOrdinal}. </span>
+          {status === 'correct' ? 'Đúng' : status === 'wrong' ? 'Sai' : status === 'unanswered' ? 'Bỏ trống' : 'Xem lại'}
+          {current?.isFlagged && ' · Cờ'}
+        </span>
+        <span className="question-meta text-xs">{activeItem.moduleName} · {activeItem.externalId}</span>
+      </div>
+      <div className="flex items-center gap-1">
+        <ExamInsights key={session.id} state={state} />
+        {children}
+      </div>
+      {navOpen && <ExamFilters groups={groups} selected={filter} onSelect={onFilter} disabled={busy} />}
+    </div>
+  );
+}
+
+export function ExamReviewActions({
+  state, groups, filter, busy, onResults, onJump, onRate, saving,
+}: ReviewProps & {
+  onJump: (ordinal: number) => void;
+  onRate: (code: SrsRatingCode) => void;
+  saving: boolean;
+}) {
+  const { activeItem } = state;
+  const items = groups[filter];
+  const index = items.findIndex(item => item.itemOrdinal === activeItem.itemOrdinal);
+  const previous = items[index - 1];
+  const next = items[index + 1];
+  return (
+    <footer className="workbench-action-bar">
+      <div className="flex min-w-0 basis-full flex-wrap items-center gap-2 md:flex-1">
+        <WorkbenchFsrsBar isStrictExam={false} srs={activeItem.srs}
+          isOverridingSrs={saving} onOverrideSrsRating={onRate} />
+      </div>
+      <div className="flex flex-wrap items-center gap-2">
+        <button type="button" className="ghost-btn min-h-12" disabled={busy || !previous}
+          onClick={() => onJump(previous.itemOrdinal)}>
+          <ChevronLeft size={16} aria-hidden="true" /> Trước
+        </button>
+        <span role="status" className="tabular-nums text-xs">{index + 1}/{items.length} câu</span>
+        {next ? (
+          <button type="button" className="primary-btn min-h-12" disabled={busy}
+            onClick={() => onJump(next.itemOrdinal)}>
+            Câu tiếp theo <ChevronRight size={16} aria-hidden="true" />
+          </button>
+        ) : (
+          <button type="button" className="secondary-btn min-h-12" disabled={busy} onClick={onResults}>
+            Về kết quả
+          </button>
+        )}
+      </div>
+    </footer>
+  );
+}
