@@ -1,4 +1,5 @@
 import { useModal } from './useModal';
+import { BackLayersInert } from './backStack';
 import { readingFontChoice } from './readingFont';
 import { desktopHost, useViewportWidth } from './layout';
 import {
@@ -26,6 +27,8 @@ export type SurfaceMode = 'hybrid' | 'uniform';
 export interface AppShellProps {
   activeSection: AppSection;
   onSelectSection: (s: AppSection) => void;
+  onOpenTopbarSettings?: () => void;
+  settingsOverlay?: { content: ReactNode; onClose: () => void };
   theme: 'dark' | 'light';
   surfaceMode?: SurfaceMode;
   syncPanelOpen?: boolean;
@@ -127,6 +130,8 @@ function SyncStatusPill() {
 export function AppShell({
   activeSection,
   onSelectSection,
+  onOpenTopbarSettings,
+  settingsOverlay,
   theme,
   surfaceMode = 'hybrid',
   syncPanelOpen = false,
@@ -154,6 +159,20 @@ export function AppShell({
   const [showMore, setShowMore] = useState(false);
   const canOpenMore = !desktop && !tabletPortraitNav && !hideMobileChrome && !commandPaletteLocked;
   const moreDialog = useModal(showMore && canOpenMore);
+  const covered = !!settingsOverlay;
+  const settingsDialog = useModal(covered, settingsOverlay?.onClose);
+  const settingsButton = useRef<HTMLButtonElement>(null);
+  const main = useRef<HTMLElement>(null);
+  const wasCovered = useRef(false);
+  useLayoutEffect(() => {
+    if (wasCovered.current && !covered && !document.querySelector('dialog[open]:not(.is-docked)')) {
+      // Nhập một PDF có thể đã mở Reader và ẩn topbar trong lúc chờ.
+      const trigger = settingsButton.current;
+      const target = trigger && !trigger.closest('[inert]') && !desktop ? trigger : main.current;
+      target?.focus({ preventScroll: true });
+    }
+    wasCovered.current = covered;
+  }, [covered, desktop]);
 
   useEffect(() => {
     if (!canOpenMore) setShowMore(false);
@@ -201,8 +220,10 @@ export function AppShell({
     };
   }, [activeSection, sidebarCollapsed]);
 
-  return (
+  return (<>
     <div
+      inert={covered || undefined}
+      aria-hidden={covered || undefined}
       data-desktop={desktop || undefined}
       data-android-touch={touchHost || undefined}
       data-study-focus={focus || undefined}
@@ -413,7 +434,11 @@ export function AppShell({
             <button
               type="button"
               disabled={commandPaletteLocked}
-              onClick={() => onSelectSection('settings')}
+              ref={settingsButton}
+              aria-haspopup={onOpenTopbarSettings && activeSection !== 'settings' ? 'dialog' : undefined}
+              onClick={() => onOpenTopbarSettings
+                ? onOpenTopbarSettings()
+                : onSelectSection('settings')}
               className="inline-flex min-h-12 min-w-12 items-center justify-center rounded-lg border disabled:cursor-not-allowed disabled:opacity-40"
               style={{
                 backgroundColor:
@@ -447,9 +472,9 @@ export function AppShell({
         </div>
       </header>
 
-      <main className={`main-stage${focus ? ' mobile-focus' : ''}`}>
-        <div key={activeSection} className="ash-view-stage">
-          {children}
+      <main ref={main} tabIndex={-1} className={`main-stage${focus ? ' mobile-focus' : ''}`}>
+        <div className="ash-view-stage">
+          <BackLayersInert.Provider value={covered}>{children}</BackLayersInert.Provider>
         </div>
       </main>
 
@@ -509,5 +534,25 @@ export function AppShell({
         </dialog>
       )}
     </div>
-  );
+    {settingsOverlay && (
+      <dialog ref={settingsDialog} aria-modal="true" aria-labelledby="settings-title"
+        className="fixed inset-x-0 m-0 w-full max-w-none max-h-none overflow-y-auto overscroll-contain border-0 p-0"
+        style={{
+          top: 'var(--visible-top, 0px)', height: 'var(--visible-height, 100dvh)',
+          background: 'var(--bg-page)', color: 'var(--text-primary)',
+          paddingBottom: 'max(var(--dock-inset, 0px), 20px)',
+        }}>
+        <header className="sticky top-0 z-10 flex items-center justify-between gap-2 border-b px-4"
+          style={{ background: 'var(--bg-page)', borderColor: 'var(--border)',
+            paddingTop: 'max(env(safe-area-inset-top, 0px), 32px)' }}>
+          <h1 id="settings-title" className="m-0 text-base font-semibold">Cài đặt</h1>
+          <button type="button" data-initial-focus aria-label="Đóng Cài đặt"
+            className="ghost-btn min-h-12 min-w-12 justify-center" onClick={settingsOverlay.onClose}>
+            <X size={20} aria-hidden="true" />
+          </button>
+        </header>
+        {settingsOverlay.content}
+      </dialog>
+    )}
+  </>);
 }

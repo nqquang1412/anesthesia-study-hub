@@ -1,16 +1,19 @@
+import { useBackLayer } from '../../app/backStack';
+import { useConfirm, useDraftBack } from '../../app/ConfirmDialog';
 import { bookEditions } from '../../lib/bookEditions';
 import { BookOpen, FilePlus2, MoreHorizontal, Pencil, Plus, Search, Trash2, X } from 'lucide-react';
-import { type FormEvent, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { type FormEvent, type ReactNode, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { buildPdfCoverUrl } from '../../lib/protocol';
 import type { LibraryBook, UpdateBookMetadataInput } from '../../lib/tauriApi';
 
-export interface ShelfReturn {
+export type ShelfReturn = { source: 'import'; bookId: string } | {
+  source: 'cover';
   bookId: string;
   query: string;
   scrollTop: number;
   shelfWidth: number;
   shelfHeight: number;
-}
+};
 
 export interface LibraryBookshelfProps {
   returnTo: ShelfReturn | null;
@@ -20,9 +23,7 @@ export interface LibraryBookshelfProps {
   isImporting: boolean;
   statusMessage: string | null;
   errorMessage: string | null;
-  showPostImportSyncAction?: boolean;
-  isSyncingAfterImport?: boolean;
-  onSyncAfterImport?: () => void;
+  importBanner: ReactNode;
   onOpenBook: (point: ShelfReturn) => void;
   onImportPdf: () => void;
   onUpdateBookMetadata: (
@@ -54,30 +55,39 @@ export function LibraryBookshelf({
   isImporting,
   statusMessage,
   errorMessage,
-  showPostImportSyncAction = false,
-  isSyncingAfterImport = false,
-  onSyncAfterImport,
+  importBanner,
   onOpenBook,
   onImportPdf,
   onUpdateBookMetadata,
   onDeleteBook,
 }: LibraryBookshelfProps) {
   const composingRef = useRef<boolean>(false);
-  const [searchQuery, setSearchQuery] = useState(returnTo?.query ?? '');
+  const [searchQuery, setSearchQuery] = useState(returnTo?.source === 'cover' ? returnTo.query : '');
   const shelfRef = useRef<HTMLDivElement>(null);
   const searchRef = useRef<HTMLInputElement>(null);
-  const emptyImportRef = useRef<HTMLButtonElement>(null);
+  const importRef = useRef<HTMLButtonElement>(null);
   const returnButtonRef = useRef<HTMLButtonElement>(null);
+  const restoredReturn = useRef<ShelfReturn | null>(null);
 
   // Khôi phục ngay lúc trở về, không chờ bìa tải hoặc giành lại tiêu điểm sau khi lọc.
   useLayoutEffect(() => {
     const shelf = shelfRef.current;
-    if (!returnTo || !shelf) return;
+    if (!returnTo || !shelf || restoredReturn.current === returnTo) return;
+    restoredReturn.current = returnTo;
     const button = returnButtonRef.current;
-    if (button) shelf.scrollTop = returnTo.scrollTop;
+    if (button && returnTo.source === 'cover') shelf.scrollTop = returnTo.scrollTop;
     if (document.activeElement !== document.body) return;
+    if (returnTo.source === 'import') {
+      const open = shelf.querySelector<HTMLButtonElement>('[data-open-imported-book]:enabled');
+      if (open?.dataset.openImportedBook === returnTo.bookId) {
+        open.focus();
+        return;
+      }
+      (button ?? searchRef.current ?? importRef.current)?.focus();
+      return;
+    }
     if (!button) {
-      (searchRef.current ?? emptyImportRef.current)?.focus();
+      (searchRef.current ?? importRef.current)?.focus();
       return;
     }
     button.focus({ preventScroll: true });
@@ -103,6 +113,7 @@ export function LibraryBookshelf({
   const [failedCovers, setFailedCovers] = useState<Record<string, boolean>>({});
 
   const [editingBookId, setEditingBookId] = useState<string | null>(null);
+  const editTrigger = useRef<HTMLButtonElement>(null);
   const [metaTitle, setMetaTitle] = useState<string>('');
   const [metaAuthors, setMetaAuthors] = useState<string>('');
   const [metaAliases, setMetaAliases] = useState<string>('');
@@ -111,47 +122,10 @@ export function LibraryBookshelf({
 
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
   const [openMenuBookId, setOpenMenuBookId] = useState<string | null>(null);
-  const [isDeletingBook, setIsDeletingBook] = useState<boolean>(false);
+  const [deletingBookId, setDeletingBookId] = useState<string | null>(null);
+  const isDeletingBook = deletingBookId !== null;
+  const confirm = useConfirm();
 
-  const activeMenuBookId = openMenuBookId ?? confirmDeleteId;
-  useEffect(() => {
-    if (!activeMenuBookId) {
-      return;
-    }
-    const handleOutsidePointerDown = (event: PointerEvent) => {
-      const target = event.target as Node | null;
-      const activeCard = shelfRef.current?.querySelector(`[data-library-book-card="${activeMenuBookId}"]`);
-      if (activeCard && target && !activeCard.contains(target)) {
-        setOpenMenuBookId(null);
-        setConfirmDeleteId(null);
-      }
-    };
-    document.addEventListener('pointerdown', handleOutsidePointerDown);
-    const handleDocumentEscape = (event: KeyboardEvent) => {
-      if (
-        event.key === 'Escape' &&
-        !composingRef.current &&
-        !event.isComposing &&
-        event.keyCode !== 229
-      ) {
-        event.preventDefault();
-        setOpenMenuBookId(null);
-        setConfirmDeleteId(null);
-      }
-    };
-    document.addEventListener('keydown', handleDocumentEscape);
-    return () => {
-      document.removeEventListener('pointerdown', handleOutsidePointerDown);
-      document.removeEventListener('keydown', handleDocumentEscape);
-    };
-  }, [activeMenuBookId]);
-
-  const totalPages = useMemo(
-    () => books.reduce((sum, b) => sum + b.pageCount, 0),
-    [books],
-  );
-
-  const editions = useMemo(() => bookEditions(books), [books]);
   const filteredBooks = useMemo(() => {
     const q = foldBookSearch(searchQuery.trim());
     if (!q) {
@@ -165,9 +139,71 @@ export function LibraryBookshelf({
     });
   }, [books, searchQuery]);
 
-  const startEdit = (book: LibraryBook) => {
+  const menuBookId = openMenuBookId ?? confirmDeleteId;
+  const activeMenuBookId = filteredBooks.some(book => book.id === menuBookId) ? menuBookId : null;
+  useEffect(() => {
+    if (menuBookId && !activeMenuBookId) {
+      setOpenMenuBookId(null);
+      setConfirmDeleteId(null);
+    }
+  }, [menuBookId, activeMenuBookId]);
+  useBackLayer(!!activeMenuBookId, () => {
+    if (!isDeletingBook) {
+      setOpenMenuBookId(null);
+      setConfirmDeleteId(null);
+      shelfRef.current?.querySelector<HTMLButtonElement>('[aria-haspopup="menu"][aria-expanded="true"]')?.focus();
+    }
+    return 'handled';
+  });
+  const editing = books.find(book => book.id === editingBookId);
+  const closeMetadata = () => {
+    setEditingBookId(null);
+    // Mục “Sửa thông tin” đã bị gỡ cùng menu, nút tùy chọn vẫn thuộc đúng cuốn.
+    (editTrigger.current ?? searchRef.current)?.focus({ preventScroll: true });
+  };
+  const metadataDirty = !!editing && (
+    metaTitle !== editing.title || metaAuthors !== editing.authors ||
+    metaAliases !== editing.citationAliases.join(', ') || metaOffset !== String(editing.pageLabelOffset)
+  );
+  const deletingEditedBook = !!editing && deletingBookId === editing.id;
+  const dismissMetadata = useDraftBack(!!editing, metadataDirty, closeMetadata, isSavingMeta || deletingEditedBook);
+  useEffect(() => {
+    if (!activeMenuBookId) {
+      return;
+    }
+    const handleOutsidePointerDown = (event: PointerEvent) => {
+      const target = event.target as Node | null;
+      if (target instanceof Element && target.closest('dialog.ash-confirm')) return;
+      const activeCard = shelfRef.current?.querySelector(`[data-library-book-card="${activeMenuBookId}"]`);
+      if (activeCard && target && !activeCard.contains(target)) {
+        setOpenMenuBookId(null);
+        setConfirmDeleteId(null);
+      }
+    };
+    document.addEventListener('pointerdown', handleOutsidePointerDown);
+    return () => document.removeEventListener('pointerdown', handleOutsidePointerDown);
+  }, [activeMenuBookId]);
+
+  const totalPages = useMemo(
+    () => books.reduce((sum, b) => sum + b.pageCount, 0),
+    [books],
+  );
+
+  const editions = useMemo(() => bookEditions(books), [books]);
+
+  const startEdit = async (book: LibraryBook) => {
+    if (editingBookId !== book.id && metadataDirty) {
+      const accepted = await confirm({
+        title: 'Bỏ thay đổi chưa lưu?',
+        message: 'Nếu chuyển sang sửa sách khác, bạn sẽ mất thông tin vừa sửa.',
+        accept: 'Bỏ thay đổi',
+        cancel: 'Ở lại',
+      });
+      if (!accepted) return;
+    }
     setOpenMenuBookId(null);
     setConfirmDeleteId(null);
+    if (editingBookId === book.id) return;
     setEditingBookId(book.id);
     setMetaTitle(book.title);
     setMetaAuthors(book.authors);
@@ -177,7 +213,7 @@ export function LibraryBookshelf({
 
   const handleSaveMetadata = async (event: FormEvent) => {
     event.preventDefault();
-    if (!editingBookId || composingRef.current || isSavingMeta) {
+    if (!editingBookId || composingRef.current || isSavingMeta || deletingEditedBook) {
       return;
     }
     const targetBook = books.find((b) => b.id === editingBookId);
@@ -198,7 +234,7 @@ export function LibraryBookshelf({
         pageLabelOffset: Number.isFinite(parsedOffset) ? parsedOffset : 0,
       });
       if (ok !== false) {
-        setEditingBookId(null);
+        closeMetadata();
       }
     } finally {
       setIsSavingMeta(false);
@@ -206,18 +242,28 @@ export function LibraryBookshelf({
   };
 
   const handleConfirmDelete = async (bookId: string) => {
-    if (isDeletingBook) {
+    if (isDeletingBook || isSavingMeta) {
       return;
     }
-    setIsDeletingBook(true);
+    if (editingBookId === bookId && metadataDirty) {
+      const accepted = await confirm({
+        title: 'Xóa sách và bỏ thay đổi chưa lưu?',
+        message: 'Nếu xóa sách, bạn sẽ mất thông tin vừa sửa.',
+        accept: 'Xóa sách',
+        cancel: 'Ở lại',
+      });
+      if (!accepted) return;
+    }
+    setDeletingBookId(bookId);
     try {
       const ok = await onDeleteBook(bookId);
       if (ok !== false) {
+        setEditingBookId(current => current === bookId ? null : current);
         setConfirmDeleteId(null);
         setOpenMenuBookId(null);
       }
     } finally {
-      setIsDeletingBook(false);
+      setDeletingBookId(null);
     }
   };
 
@@ -276,6 +322,7 @@ export function LibraryBookshelf({
 
           {books.length > 0 && (
             <button
+              ref={importRef}
               type="button"
               disabled={isImporting}
               onClick={onImportPdf}
@@ -288,6 +335,7 @@ export function LibraryBookshelf({
         </div>
       </div>
 
+      {importBanner}
       {(errorMessage || statusMessage) && (
         <div
           role={errorMessage ? 'alert' : 'status'}
@@ -299,25 +347,13 @@ export function LibraryBookshelf({
           }}
         >
           <span className="min-w-0 flex-1">{errorMessage ?? statusMessage}</span>
-          {showPostImportSyncAction && onSyncAfterImport && (
-            <button
-              type="button"
-              data-testid="library-post-import-sync-btn"
-              disabled={isSyncingAfterImport}
-              onClick={onSyncAfterImport}
-              className="secondary-btn min-h-12 shrink-0 px-3 text-xs md:min-h-8"
-            >
-              {isSyncingAfterImport
-                ? 'Đang đồng bộ...'
-                : 'Đồng bộ ngay để áp dụng metadata & ghi chú'}
-            </button>
-          )}
         </div>
       )}
 
       {/* Inline Book Metadata Editor */}
-      {editingBookId && (
+      {editing && (
         <form
+          inert={deletingEditedBook}
           onSubmit={(e) => void handleSaveMetadata(e)}
           className="flex flex-col gap-3 rounded-xl border p-4"
           style={{
@@ -331,7 +367,7 @@ export function LibraryBookshelf({
             </span>
             <button
               type="button"
-              onClick={() => setEditingBookId(null)}
+              onClick={dismissMetadata}
               aria-label="Đóng biểu mẫu sửa sách"
               className="ghost-btn min-h-12 min-w-12 md:h-8 md:min-h-8 md:min-w-8"
             >
@@ -403,7 +439,7 @@ export function LibraryBookshelf({
           <div className="flex justify-end gap-2">
             <button
               type="button"
-              onClick={() => setEditingBookId(null)}
+              onClick={dismissMetadata}
               className="ghost-btn min-h-12 md:h-8 md:min-h-8"
             >
               Hủy
@@ -449,7 +485,7 @@ export function LibraryBookshelf({
             </p>
           </div>
           <button
-            ref={emptyImportRef}
+            ref={importRef}
             type="button"
             disabled={isImporting}
             onClick={onImportPdf}
@@ -493,7 +529,7 @@ export function LibraryBookshelf({
                 ? Math.min(100, Math.max(1, Math.round((currentPageNum / Math.max(1, book.pageCount)) * 100)))
                 : 0;
               const isRecentActive = book.id === books[0]?.id && book.lastOpenedMs !== null;
-              const isMenuOpen = openMenuBookId === book.id || confirmDeleteId === book.id;
+              const isMenuOpen = activeMenuBookId === book.id;
               const coverFailed = Boolean(failedCovers[book.id]);
 
               return (
@@ -504,19 +540,6 @@ export function LibraryBookshelf({
                   className="book-cover-card"
                   data-recent={isRecentActive || undefined}
                   data-menu-open={isMenuOpen ? 'true' : undefined}
-                  onKeyDown={(e) => {
-                    if (
-                      e.key === 'Escape' &&
-                      isMenuOpen &&
-                      !composingRef.current &&
-                      !e.nativeEvent.isComposing &&
-                      e.keyCode !== 229
-                    ) {
-                      e.preventDefault();
-                      setOpenMenuBookId(null);
-                      setConfirmDeleteId(null);
-                    }
-                  }}
                 >
                   <button
                     type="button"
@@ -525,6 +548,7 @@ export function LibraryBookshelf({
                       const shelf = shelfRef.current;
                       if (!shelf) return;
                       onOpenBook({
+                        source: 'cover',
                         bookId: book.id,
                         query: searchQuery,
                         scrollTop: shelf.scrollTop,
@@ -629,6 +653,7 @@ export function LibraryBookshelf({
                   <div className="book-card-more-anchor">
                     <button
                       type="button"
+                      ref={editingBookId === book.id ? editTrigger : undefined}
                       data-testid={`bookshelf-more-${book.id}`}
                       aria-label={`Tùy chọn cho ${accessibleTitle}`}
                       aria-haspopup="menu"
@@ -656,7 +681,8 @@ export function LibraryBookshelf({
                         <button
                           type="button"
                           role="menuitem"
-                          onClick={() => startEdit(book)}
+                          disabled={isDeletingBook || isSavingMeta}
+                          onClick={() => void startEdit(book)}
                           aria-label={`Sửa thông tin ${accessibleTitle}`}
                           className="inline-flex min-h-12 w-full items-center gap-2 rounded-lg px-2.5 text-left text-xs font-medium hover:bg-[var(--bg-raised)] md:min-h-8"
                           style={{ color: 'var(--text-primary)' }}
@@ -670,7 +696,8 @@ export function LibraryBookshelf({
                             <button
                               type="button"
                               role="menuitem"
-                              disabled={isDeletingBook}
+                              data-library-confirm-delete
+                              disabled={isDeletingBook || isSavingMeta}
                               onClick={() => void handleConfirmDelete(book.id)}
                               className="inline-flex min-h-12 flex-1 items-center justify-center rounded-lg border px-2 text-xs font-medium md:min-h-8"
                               style={{

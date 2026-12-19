@@ -143,12 +143,13 @@ export function usePdfAnnotations({
   );
 
   const openBookmarkPopover = useCallback(() => {
+    if (bookmarkPopoverOpen) return;
     clearNativeSelection();
     setBookmarkLabelInput(
       currentPageBookmark?.label ?? `Trang ${visiblePage + 1}`,
     );
     setBookmarkPopoverOpen(true);
-  }, [clearNativeSelection, currentPageBookmark, visiblePage]);
+  }, [bookmarkPopoverOpen, clearNativeSelection, currentPageBookmark, visiblePage]);
 
   const handleTextSelection = useCallback(
     (pageIndex: number, quotedText: string, rects: NormalizedRect[]) => {

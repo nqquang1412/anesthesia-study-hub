@@ -1,4 +1,5 @@
-import { useMemo, useState } from 'react';
+import { useContext, useMemo, useState } from 'react';
+import { AndroidGoalContext, parseReviewGoal, readReviewGoal, storeReviewGoal } from '../../lib/uiPrefs';
 import { type DailyTrendPoint, type ForecastDayBucket, type HeatmapDayCell } from '../../lib/tauriApi';
 
 export function formatIntVi(value: number | null | undefined): string {
@@ -391,21 +392,7 @@ export function ActivityHeatmapChart({
   );
 }
 
-const goalKey = 'ash.dashboard.dailyReviewGoal.v1';
-
-export function parseReviewGoal(raw: string | null) {
-  const value = raw?.trim() ?? '';
-  const n = Number(value);
-  return /^[0-9]+$/.test(value) && Number.isSafeInteger(n) && n > 0 ? n : null;
-}
-
-function readGoal() {
-  try {
-    return parseReviewGoal(localStorage.getItem(goalKey));
-  } catch {
-    return null;
-  }
-}
+export { parseReviewGoal };
 
 interface FsrsForecastChartProps {
   buckets: ForecastDayBucket[];
@@ -413,13 +400,20 @@ interface FsrsForecastChartProps {
 }
 
 export function FsrsForecastChart({ buckets, overdueCount }: FsrsForecastChartProps) {
-  const [goal, setGoal] = useState(readGoal);
+  const android = useContext(AndroidGoalContext);
+  const [localGoal, setGoal] = useState(readReviewGoal);
+  const goal = android ? android.goal : localGoal;
   const [draft, setDraft] = useState<string | null>(null);
   const [error, setError] = useState('');
-  const save = (next: number | null) => {
+  const save = async (next: number | null) => {
+    if (android) {
+      setDraft(null);
+      setError('');
+      await android.save({ dailyReviewGoal: next });
+      return;
+    }
     try {
-      if (next === null) localStorage.removeItem(goalKey);
-      else localStorage.setItem(goalKey, String(next));
+      storeReviewGoal(next);
       setGoal(next);
       setDraft(null);
       setError('');

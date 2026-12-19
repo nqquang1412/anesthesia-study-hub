@@ -2362,9 +2362,19 @@ dialog.cmd-dialog::backdrop {
     background: var(--bg-raised);
   }
 
+  /* Mức đã lưu (02-A, ASH-UX-004): nền nâng + vạch 2 px, không tô đầy accent để không cạnh
+     tranh với nút chính "Câu tiếp theo". Tên lớp giữ nguyên vì test/selector đang dùng. */
   .rate-btn.is-advised {
-    border-color: var(--accent);
-    background: var(--accent-soft);
+    border-color: var(--border-strong);
+    background: var(--bg-raised);
+    box-shadow: inset 0 -2px 0 var(--accent);
+    font-weight: 600;
+  }
+
+  .fsrs-status {
+    margin: 0;
+    color: var(--text-secondary);
+    font-variant-numeric: tabular-nums;
   }
 
   .inline-cloze-drawer {

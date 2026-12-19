@@ -7,8 +7,21 @@ import androidx.activity.enableEdgeToEdge
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
+import androidx.lifecycle.ViewModelProvider
+import app.anesthesiastudyhub.bridge.ActivityRequests
+import app.anesthesiastudyhub.bridge.AshGoogleAuthPlugin
+import app.anesthesiastudyhub.bridge.AshKeySealerPlugin
+import app.anesthesiastudyhub.bridge.AshMediaCapturePlugin
+import app.anesthesiastudyhub.bridge.AshSafStoragePlugin
+import app.tauri.plugin.PluginManager
 
 class MainActivity : TauriActivity() {
+  private lateinit var requests: ActivityRequests
+
+  private companion object {
+    var createdBefore = false
+  }
+
   override fun onWebViewCreate(webView: WebView) {
     super.onWebViewCreate(webView)
     // Với edge-to-edge, visualViewport có thể giữ nguyên khi bàn phím che WebView.
@@ -33,24 +46,13 @@ class MainActivity : TauriActivity() {
     }
     onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
       override fun handleOnBackPressed() {
-        // Let the same dialog cancel handler serve Android Back and Escape.
-        webView.evaluateJavascript(
-          """(() => {
-            // Hộp xác nhận nằm ở body. Bên trong sheet PDF có thể có trình sửa ảnh.
-            let dialog = document.querySelector('dialog.ash-confirm[open]') ||
-              document.activeElement?.closest('dialog[open]') ||
-              document.querySelector('dialog[open]');
-            while (dialog?.querySelector('dialog[open]')) {
-              dialog = dialog.querySelector('dialog[open]');
-            }
-            if (!dialog) return !window.dispatchEvent(new Event('resource-back', {cancelable: true}));
-            if (dialog.dispatchEvent(new Event('cancel', {cancelable: true}))) {
-              dialog.close();
-            }
-            return true;
-          })()"""
-        ) { handled ->
-          if (handled != "true" && !isFinishing && !isDestroyed) {
+        // Back đầu tiên chỉ ẩn IME, kể cả khi WebView chưa nhận insets mới.
+        if (ViewCompat.getRootWindowInsets(webView)?.isVisible(WindowInsetsCompat.Type.ime()) == true) {
+          WindowCompat.getInsetsController(window, webView).hide(WindowInsetsCompat.Type.ime())
+          return
+        }
+        webView.evaluateJavascript("window.__ashHandleBack?.()") { handled ->
+          if (handled == "false" && !isFinishing && !isDestroyed) {
             isEnabled = false
             try {
               onBackPressedDispatcher.onBackPressed()
@@ -76,5 +78,24 @@ class MainActivity : TauriActivity() {
   override fun onCreate(savedInstanceState: Bundle?) {
     enableEdgeToEdge()
     super.onCreate(savedInstanceState)
+    requests = ViewModelProvider(this)[ActivityRequests::class.java]
+    requests.attach(this)
+    // Rust đăng ký lần đầu. PluginManager sống theo tiến trình, còn cả lớp
+    // Plugin của Tauri 2.13 giữ Activity truyền vào constructor của từng plugin.
+    if (createdBefore) {
+      PluginManager.load(null, "ash-saf-storage", AshSafStoragePlugin(this), "{}")
+      PluginManager.load(null, "ash-key-sealer", AshKeySealerPlugin(this), "{}")
+      PluginManager.load(null, "ash-media-capture", AshMediaCapturePlugin(this), "{}")
+      PluginManager.load(null, "ash-google-auth", AshGoogleAuthPlugin(this), "{}")
+      // Plugin lõi của Tauri 2.13 ("app", "path") cũng giữ Activity (và WebView) đầu tiên.
+      PluginManager.load(null, "app", app.tauri.AppPlugin(this), "{}")
+      PluginManager.load(null, "path", app.tauri.PathPlugin(this), "{}")
+    }
+    createdBefore = true
+  }
+
+  override fun onDestroy() {
+    requests.detach(this, isChangingConfigurations)
+    super.onDestroy()
   }
 }

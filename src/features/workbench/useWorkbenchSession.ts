@@ -39,6 +39,7 @@ async function changePractice(id: string, action: PracticeAction) {
 }
 
 export interface UseWorkbenchSessionOptions {
+  qbankRevision: number | null;
   unmountedRef: MutableRefObject<boolean>;
   viewMode: WorkbenchViewMode;
   initialSessionId: string | null;
@@ -55,6 +56,7 @@ export interface UseWorkbenchSessionOptions {
 }
 
 export function useWorkbenchSession({
+  qbankRevision,
   unmountedRef,
   viewMode,
   initialSessionId,
@@ -186,6 +188,14 @@ export function useWorkbenchSession({
     }
     void loadSetupData();
   }, [loadSetupData]);
+
+  // Cài đặt che Bàn học thì hoãn tải. Giữ nguyên StudySetupPanel và lựa chọn của người học.
+  const loadedQbankRevision = useRef(qbankRevision);
+  useEffect(() => {
+    if (qbankRevision === null || loadedQbankRevision.current === qbankRevision) return;
+    loadedQbankRevision.current = qbankRevision;
+    if (viewMode === 'setup') void loadSetupData();
+  }, [qbankRevision, viewMode, loadSetupData]);
 
   const applySessionState = useCallback(
     (next: StudySessionStateDto) => {
@@ -895,6 +905,8 @@ export function useWorkbenchSession({
                 currentRating: outcome.log.rating,
                 ratingSource: outcome.log.ratingSource,
                 intervalPreviews: outcome.intervalPreviews,
+                intervalPreviewsExact: outcome.intervalPreviewsExact ?? true,
+                overrideFailedRating: null,
               },
             },
           };
@@ -902,6 +914,15 @@ export function useWorkbenchSession({
       } catch (err) {
         if (!unmountedRef.current) {
           setSessionError(err instanceof Error ? err.message : String(err));
+          // RM-04: record the failure on the exact item/review so the rating bar can say the new
+          // level was not saved (no optimistic claim, no inference from render timing).
+          setSessionState((prev) => {
+            const prevSrs = prev?.activeItem.srs;
+            if (!prev || prev.activeItem.itemOrdinal !== itemOrdinal || !prevSrs || prevSrs.lastLogId !== logId) {
+              return prev;
+            }
+            return { ...prev, activeItem: { ...prev.activeItem, srs: { ...prevSrs, overrideFailedRating: ratingCode } } };
+          });
         }
       } finally {
         if (!unmountedRef.current) {

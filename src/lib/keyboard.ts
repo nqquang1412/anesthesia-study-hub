@@ -1,6 +1,6 @@
 const TEXT_INPUT_TAGS = new Set(['INPUT', 'TEXTAREA', 'SELECT']);
 
-function isEditableTarget(element: Element | null): boolean {
+export function isEditableTarget(element: Element | null): boolean {
   if (!element) {
     return false;
   }

@@ -1,3 +1,4 @@
+import { useBackLayer } from '../../app/backStack';
 import { useConfirm } from '../../app/ConfirmDialog';
 import { useEffect, useId, useRef, useState } from 'react';
 import {
@@ -627,6 +628,10 @@ export function Editor({
     [notice, tell] = useState(''),
     [busy, lock] = useState(false),
     [preview, show] = useState(false);
+  useBackLayer(preview, () => {
+    show(false);
+    return 'handled';
+  });
   const history = useRef<Draft[]>([]),
     queue = useRef(Promise.resolve()),
     saved = useRef(initial);

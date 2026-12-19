@@ -16,6 +16,7 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::AtomicU64;
 use std::sync::{Arc, Mutex, RwLock};
 use tauri::Manager;
+use tauri::utils::config::WindowConfig;
 
 pub(crate) fn is_symlink_or_reparse(md: &std::fs::Metadata) -> bool {
     #[cfg(windows)]
@@ -158,6 +159,43 @@ fn init_storage_layout<R: tauri::Runtime>(_app: &tauri::AppHandle<R>) -> Result<
     }
 }
 
+fn main_window_config(config: &tauri::Config) -> Result<&WindowConfig, &'static str> {
+    config
+        .app
+        .windows
+        .iter()
+        .find(|window| window.label == "main")
+        .ok_or("missing main window configuration")
+}
+
+#[cfg(any(target_os = "android", test))]
+fn main_window_to_restore(
+    config: &tauri::Config,
+    main_exists: bool,
+) -> Result<Option<&WindowConfig>, &'static str> {
+    if main_exists {
+        return Ok(None);
+    }
+    main_window_config(config).map(Some)
+}
+
+#[cfg(target_os = "android")]
+fn restore_main_window(
+    app: &tauri::AppHandle,
+    activity_id: i32,
+) -> Result<(), Box<dyn std::error::Error>> {
+    let main_exists = app.get_webview_window("main").is_some();
+    let Some(main) = main_window_to_restore(app.config(), main_exists)? else {
+        return Ok(());
+    };
+
+    // Chỉ gắn lại WebView. AppState và các worker vẫn thuộc lần setup đầu tiên.
+    tauri::WebviewWindowBuilder::from_config(app, main)?
+        .activity_id(activity_id)
+        .build()?;
+    Ok(())
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     #[cfg(windows)]
@@ -253,13 +291,7 @@ pub fn run() {
 
             // Tauri tạo cửa sổ tự động trước setup. Chỉ cho WebView gọi IPC
             // khôi phục phiên sau khi đã xử lý bài hết giờ và đăng ký AppState.
-            let main = app
-                .config()
-                .app
-                .windows
-                .iter()
-                .find(|window| window.label == "main")
-                .ok_or("missing main window configuration")?;
+            let main = main_window_config(app.config())?;
             tauri::WebviewWindowBuilder::from_config(app.handle(), main)?.build()?;
             Ok(())
         })
@@ -327,6 +359,8 @@ pub fn run() {
         })
         .invoke_handler(tauri::generate_handler![
             commands::spike::set_system_bar_theme,
+            commands::ui_prefs::ui_prefs_get,
+            commands::ui_prefs::ui_prefs_set,
             commands::spike::spike_get_runtime_info,
             commands::spike::spike_open_pdf_path,
             commands::spike::spike_get_page_text_layout,
@@ -473,23 +507,143 @@ pub fn run() {
             commands::sync::sync_drive_upload_book,
             commands::sync::sync_drive_download_book,
         ])
-        .run(tauri::generate_context!())
-        .expect("error while running Anesthesia Study Hub");
+        .build(tauri::generate_context!())
+        .expect("error building Anesthesia Study Hub")
+        .run(|_app, _event| {
+            #[cfg(target_os = "android")]
+            match _event {
+                tauri::RunEvent::ExitRequested { code: None, api, .. } => {
+                    api.prevent_exit();
+                    eprintln!("ExitRequested: đã chặn thoát khi hết cửa sổ Android");
+                }
+                tauri::RunEvent::ActivityRequested { activity_id, .. } => {
+                    eprintln!("ActivityRequested: {activity_id}");
+                    // Sau Back, cùng tiến trình có thể mở lại vào ngày UTC tiếp theo.
+                    // Dùng lại khóa, danh sách bản ghim và kiểm tra ngày của lần khởi động.
+                    let app = _app.clone();
+                    tauri::async_runtime::spawn_blocking(move || {
+                        if let (Some(state), Ok(now_ms)) =
+                            (app.try_state::<AppState>(), commands::current_epoch_ms())
+                        {
+                            commands::restore_runtime::run_daily_auto_backup_serialized(
+                                &state.db_manager,
+                                &state.storage_layout,
+                                &state.pinned_internal_backups,
+                                now_ms,
+                            );
+                        }
+                    });
+                    if let Err(error) = restore_main_window(_app, activity_id) {
+                        eprintln!(
+                            "Không thể tạo lại cửa sổ main cho Activity {activity_id}: {error}"
+                        );
+                    }
+                }
+                _ => {}
+            }
+        });
+}
+
+#[test]
+fn reopening_checks_verified_auto_backups_at_the_utc_day_boundary() {
+    use ash_core::backup::list_verified_backups;
+    use commands::restore_runtime::run_daily_auto_backup_serialized;
+
+    let tmp = tempfile::tempdir().unwrap();
+    let layout = ash_storage::resolve_android_data_root(tmp.path()).unwrap();
+    let db = DbManager::initialize_from_layout(&layout).unwrap();
+    let pins = Mutex::new(HashSet::new());
+    let check = |now_ms| {
+        run_daily_auto_backup_serialized(&db, &layout, &pins, now_ms);
+        list_verified_backups(&layout.backups_dir).unwrap()
+    };
+    let midnight = 20_000 * 86_400_000_i64;
+    let today = check(midnight - 2_000);
+    assert_eq!(today.len(), 1);
+    assert_eq!(check(midnight - 1), today);
+    let tomorrow = check(midnight);
+    assert_eq!(tomorrow.len(), 2);
+    assert_eq!(check(midnight + 1_000), tomorrow);
+}
+
+#[test]
+fn contextual_picker_rejection_or_cancellation_allows_restore() {
+    use ash_android_bridge::BridgeError;
+    use commands::spike::pick_pdf_with_lease;
+
+    let tmp = tempfile::tempdir().unwrap();
+    let layout = ash_storage::resolve_android_data_root(tmp.path()).unwrap();
+    let db = Arc::new(DbManager::initialize_from_layout(&layout).unwrap());
+    let gate = &db.activity_gate;
+    tauri::async_runtime::block_on(async {
+        for reason in ["ORIGIN_UNAVAILABLE", "activity_destroyed"] {
+            let result = pick_pdf_with_lease(Arc::clone(&db), 1_000, async {
+                assert_eq!(gate.try_acquire_restore_exclusive().unwrap_err(), "storage_busy");
+                Err::<(), _>(BridgeError::InvokeFailed(reason.into()))
+            }).await;
+            assert!(result.unwrap_err().contains(reason));
+            assert!(gate.try_acquire_restore_exclusive().is_ok());
+        }
+
+        let (started, waiting) = tokio::sync::oneshot::channel();
+        let picker = pick_pdf_with_lease(Arc::clone(&db), 1_000, async {
+            started.send(()).unwrap();
+            std::future::pending::<Result<(), BridgeError>>().await
+        });
+        let task = tokio::spawn(picker);
+        waiting.await.unwrap();
+        assert_eq!(gate.try_acquire_restore_exclusive().unwrap_err(), "storage_busy");
+        task.abort();
+        assert!(task.await.unwrap_err().is_cancelled());
+        assert!(gate.try_acquire_restore_exclusive().is_ok());
+    });
+}
+
+#[test]
+fn rejected_android_request_releases_writer_before_restore() {
+    let tmp = tempfile::tempdir().unwrap();
+    let layout = ash_storage::resolve_android_data_root(tmp.path()).unwrap();
+    let db = DbManager::initialize_from_layout(&layout).unwrap();
+    let gate = &db.activity_gate;
+    let request = |saf: bool, response: Result<(), String>| -> Result<(), String> {
+        let _writer_lease = if saf {
+            commands::spike::check_native_pdf_writer_gate(&db, 1_000)?
+        } else {
+            gate.try_acquire_writer()?
+        };
+        assert_eq!(gate.try_acquire_restore_exclusive().unwrap_err(), "storage_busy");
+        response?;
+        Ok(())
+    };
+    for saf in [true, false] {
+        let error = request(saf, Err("activity_destroyed".into())).unwrap_err();
+        assert_eq!(error, "activity_destroyed");
+        assert!(gate.try_acquire_restore_exclusive().is_ok());
+    }
 }
 
 #[test]
 fn main_webview_waits_for_setup() {
     let config: tauri::Config = serde_json::from_str(include_str!("../tauri.conf.json")).unwrap();
-    let main = config
-        .app
-        .windows
-        .iter()
-        .find(|window| window.label == "main")
-        .unwrap();
+    let main = main_window_config(&config).unwrap();
     assert!(
         !main.create,
         "main must not start IPC before AppState is managed"
     );
+}
+
+#[test]
+fn restore_only_missing_main_by_label() {
+    let mut config: tauri::Config =
+        serde_json::from_str(include_str!("../tauri.conf.json")).unwrap();
+    let mut other = main_window_config(&config).unwrap().clone();
+    other.label = "other".into();
+    config.app.windows.insert(0, other);
+    assert!(main_window_to_restore(&config, true).unwrap().is_none());
+    let main = main_window_to_restore(&config, false).unwrap().unwrap();
+    assert_eq!(main.label, "main");
+    config.app.windows.retain(|window| window.label != "main");
+    assert!(main_window_to_restore(&config, false).is_err());
 }
 
 #[cfg(test)]
@@ -765,13 +919,15 @@ mod desktop_root_tests {
             registered.push(cmd_name);
         }
 
-        assert_eq!(registered.len(), 146, "Phase 1 contract requires 146 unique IPC commands");
+        assert_eq!(registered.len(), 148, "expected 146 Phase 1 commands and 2 UI prefs commands");
         let backup_count = registered.iter().filter(|n| n.starts_with("backup_")).count();
         let sync_count = registered.iter().filter(|n| n.starts_with("sync_")).count();
         assert_eq!(backup_count, 8, "expected 8 backup_* commands");
         assert_eq!(sync_count, 12, "expected 12 sync_* commands");
 
         for required in [
+            "ui_prefs_get",
+            "ui_prefs_set",
             "backup_preflight_zip_dialog",
             "backup_preflight_internal",
             "backup_confirm_restore",
@@ -779,7 +935,7 @@ mod desktop_root_tests {
         ] {
             assert!(
                 registered.iter().any(|n| n == required),
-                "missing new Phase 1 command {required}"
+                "missing IPC command {required}"
             );
         }
         for removed in ["backup_restore_archive", "backup_restore_zip_dialog"] {

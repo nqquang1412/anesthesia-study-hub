@@ -258,6 +258,9 @@ impl SyncHttpClient for MockDriveHttpClient {
         let parsed = validate_google_https_url(&request.url)?;
         let mut st = self.state.lock().unwrap();
         st.request_count += 1;
+        if request.url == ash_sync::GOOGLE_REVOKE_ENDPOINT {
+            return Err(std::io::Error::from(std::io::ErrorKind::NotConnected).into());
+        }
 
         let body_bytes = match &request.body {
             HttpBody::Empty => Vec::new(),
@@ -755,6 +758,22 @@ impl LayoutExt for StorageLayout {
     fn db_path(&self) -> PathBuf {
         self.db_dir.join("anesthesia.sqlite")
     }
+}
+
+#[cfg(windows)]
+#[test]
+fn windows_offline_sign_out_clears_dpapi_and_disables_sync() {
+    let dev = MockDevice::new(1);
+    let store = ash_sync::WindowsDpapiTokenStore::new(dev.layout.clone());
+    let http = MockDriveHttpClient::new();
+    let token = valid_sealed_token(1);
+    store.save(&token).unwrap();
+    ash_sync::persist_signed_in_device_state(&dev.conn, &token, 1).unwrap();
+    ash_sync::sign_out(&http, &store, &dev.conn, 2).unwrap();
+    assert_eq!(http.request_count(), 1);
+    assert!(store.load().unwrap().is_none());
+    let client = GoogleDriveClient::new(&http, &store, test_config());
+    assert_eq!(client.get_sync_status(&dev.conn).unwrap().sync_status, SyncStatusKind::Disabled);
 }
 
 #[test]

@@ -1,6 +1,8 @@
 import { invoke } from '@tauri-apps/api/core';
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { ChartNoAxesColumn, X } from 'lucide-react';
+import { useBackLayer } from '../../app/backStack';
+import { useModal } from '../../app/useModal';
 import { requestLeave } from '../../app/ConfirmDialog';
 import { ashApi, type StudioRowDto } from '../../lib/tauriApi';
 import { buildInlineClozeSeed } from '../flashcards/clozeSeedBuilder';
@@ -51,24 +53,23 @@ export interface StudioProps {
 }
 
 export function Studio({ resume, onOpenQuestion, isStrictExam = false }: StudioProps) {
-  const ref = useRef<HTMLDialogElement>(null);
   const [open, setOpen] = useState(false);
+  const closeSheet = useCallback(() => setOpen(false), []);
+  const ref = useModal(open, closeSheet);
   return (
     <>
       <button
         className="secondary-btn studio-trigger"
-        onClick={() => {
-          setOpen(true);
-          ref.current?.showModal();
-        }}
+        onClick={() => setOpen(true)}
       >
         <ChartNoAxesColumn size={16} />
         Điểm yếu
       </button>
-      <dialog ref={ref} className="studio-dialog" aria-label="Điểm yếu" onClose={() => setOpen(false)}>
+      <dialog ref={ref} className="studio-dialog" aria-label="Điểm yếu"
+        onClose={e => { if (!e.currentTarget.open) setOpen(false); }}>
         {open && (
           <Report
-            close={() => ref.current?.close()}
+            close={() => ref.current?.close ? ref.current.close() : setOpen(false)}
             resume={resume}
             onOpenQuestion={onOpenQuestion}
             isStrictExam={isStrictExam}
@@ -102,23 +103,15 @@ function Report({
   const [card, setCard] = useState<Card | null>(null);
   const [draft, setDraft] = useState('');
   const [plan, setPlan] = useState<Plan>();
-  const planPane = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    const dialog = planPane.current?.closest('dialog');
-    if (!plan || !dialog) return;
-    const back = (e: Event) => {
-      e.preventDefault();
-      setPlan(undefined);
-    };
-    dialog.addEventListener('cancel', back);
-    return () => dialog.removeEventListener('cancel', back);
-  }, [plan]);
+  useBackLayer(!!plan, () => {
+    setPlan(undefined);
+    return 'handled';
+  });
   const [busy, setBusy] = useState(false);
   const [clozeSeed, setClozeSeed] = useState<InlineClozeSeed | null>(null);
   const [loadingClozeId, setLoadingClozeId] = useState<number | null>(null);
   const [crammingQuestionId, setCrammingQuestionId] = useState<number | null>(null);
   const [clozeNotice, setClozeNotice] = useState<string | null>(null);
-  const clozeHostRef = useRef<HTMLDivElement>(null);
   const clozeSeqRef = useRef(0);
   const unmountedRef = useRef(false);
 
@@ -128,17 +121,6 @@ function Report({
       unmountedRef.current = true;
     };
   }, []);
-
-  useEffect(() => {
-    const dialog = clozeHostRef.current?.closest('dialog');
-    if (!clozeSeed || !dialog) return;
-    const onCancel = (e: Event) => {
-      e.preventDefault();
-      requestLeave(() => setClozeSeed(null));
-    };
-    dialog.addEventListener('cancel', onCancel);
-    return () => dialog.removeEventListener('cancel', onCancel);
-  }, [clozeSeed]);
 
   useEffect(() => {
     if (isStrictExam && clozeSeed) {
@@ -396,7 +378,7 @@ function Report({
     );
   if (plan)
     return (
-      <div className="studio-pane" ref={planPane}>
+      <div className="studio-pane">
         <h2>Ôn cấp tốc · Không cập nhật FSRS</h2>
         <p>
           {plan.items.length} {cards ? 'thẻ' : 'câu'} · Đã loại {plan.removed} mục không còn hợp lệ
@@ -622,7 +604,6 @@ function Report({
       </div>
       {clozeSeed && !isStrictExam && (
         <div
-          ref={clozeHostRef}
           className="overflow-hidden rounded-xl border"
           style={{ borderColor: 'var(--border)' }}
         >

@@ -1,4 +1,4 @@
-import { act } from 'react';
+import { act, StrictMode } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { invoke } from '@tauri-apps/api/core';
@@ -91,6 +91,56 @@ async function mount(initial?: string) {
   });
   await flushList();
 }
+
+it('StrictMode chỉ đọc trạm một lần và chỉ mở lại sau Back khi có seq mới', async () => {
+  const render = (seq: number) => act(async () => {
+    root.render(<StrictMode>
+      <Resources initial={{ id: 'A', seq }} openBook={vi.fn()} exit={vi.fn()} />
+    </StrictMode>);
+  });
+  const reads = () => vi.mocked(invoke).mock.calls.filter(([op]) => op === 'resource_get').length;
+  await render(1);
+  await flushList();
+  expect(reads()).toBe(1);
+  expect(note()?.value).toBe('Gốc A n1');
+  await act(async () => {
+    expect(window.dispatchEvent(new Event('resource-back', { cancelable: true }))).toBe(false);
+  });
+  expect(note()).toBeNull();
+  const before = reads();
+  await render(1);
+  await flushList();
+  expect(reads()).toBe(before);
+  expect(note()).toBeNull();
+  await render(2);
+  expect(reads()).toBe(before + 1);
+  expect(note()?.value).toBe('Gốc A n1');
+});
+
+it('Back đóng nguồn trước, giữ nháp ghi chú khi hủy và chỉ rời chi tiết sau xác nhận', async () => {
+  await mount();
+  const back = () => act(async () => {
+    expect(window.dispatchEvent(new Event('resource-back', { cancelable: true }))).toBe(false);
+  });
+  await click(entries()[0]);
+  type(note()!, 'Nháp QA');
+  const trigger = button('Xem nguồn');
+  trigger.focus();
+  await click(trigger);
+  await back();
+  expect(host.querySelector('.rs-sources')).toBeNull();
+  expect(document.activeElement).toBe(trigger);
+  expect(note()?.value).toBe('Nháp QA');
+  await back();
+  expect(document.querySelector('.ash-confirm[open]')).toBeTruthy();
+  await back();
+  expect(note()?.value).toBe('Nháp QA');
+  await back();
+  await click(document.querySelector<HTMLButtonElement>('.ash-confirm .primary-btn')!);
+  expect(note()).toBeNull();
+  await click(entries()[0]);
+  expect(note()?.value).toBe('Gốc A n1');
+});
 
 it('ẩn hàng cũ ngay khi gõ và bỏ danh sách về trễ, kể cả trước khi hết debounce', async () => {
   const first = deferred<Catalog>();
