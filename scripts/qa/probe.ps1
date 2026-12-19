@@ -1,8 +1,11 @@
-param([int]$AppId = 0, [int]$Port = 0, [string]$Exe, [string]$Profile, [switch]$CheckPort)
+param([int]$AppId = 0, [int]$Port = 0, [string]$Exe, [string]$Profile, [switch]$CheckPort, [int]$WaitSeconds = 15)
 $ErrorActionPreference = 'Stop'
 $portArg = '(?:^|\s)"?--remote-debugging-port=' + $Port + '"?(?=\s|$)'
 if ($CheckPort) {
-    $deadline = [DateTime]::UtcNow.AddSeconds(15)
+    # Từ #123, lần đầu trên hồ sơ mới app có thể mở WebView2 ẩn `legacy-prefs` (profile cũ, không cổng CDP)
+    # trước cửa sổ main: quét mọi tiến trình gốc, chỉ kết luận `ignored` khi hết hạn mà không có tiến trình mang cổng.
+    $deadline = [DateTime]::UtcNow.AddSeconds($WaitSeconds)
+    $sawBrowser = $false
     do {
         $app = Get-Process -Id $AppId -ErrorAction SilentlyContinue
         if (!$app) { return 'exited' }
@@ -12,10 +15,11 @@ if ($CheckPort) {
             if (!$child.CommandLine) { throw 'Cannot read WebView2 command line' }
             if ($child.CommandLine -match '(?:^|\s)"?--type=') { continue }
             if ($child.CommandLine -match $portArg) { return 'ready' }
-            return 'ignored'
+            $sawBrowser = $true
         }
         Start-Sleep -Milliseconds 250
     } while ([DateTime]::UtcNow -lt $deadline)
+    if ($sawBrowser) { return 'ignored' }
     return 'missing'
 }
 Add-Type -TypeDefinition @"

@@ -104,12 +104,14 @@ async function withWindowsSeed(c, run, blocked, build, visit) {
   const port = await freePort(build?.port, !build);
   const work = prepare(build);
   const exe = path.join(work, 'ash-app.exe');
-  const profile = path.join(work, 'webview');
+  // Bản có #123 (chuỗi `legacy-prefs` trong EXE) tự quản profile tại data/webview: không ép WEBVIEW2_USER_DATA_FOLDER.
+  const ownsProfile = fs.readFileSync(exe).includes('legacy-prefs');
+  const profile = ownsProfile ? path.join(work, 'data', 'webview') : path.join(work, 'webview');
   c.step('Đã kiểm tra bản sao EXE, PDFium, marker và seed', { port });
   const viaPolicy = run.cdpMethod === 'policy-hkcu';
   let child, browser;
   const launch = async () => {
-    child = spawn(exe, [], launchOptions(work, profile, port, process.env, run.cdpMethod));
+    child = spawn(exe, [], launchOptions(work, ownsProfile ? null : profile, port, process.env, run.cdpMethod));
     await once(child, 'spawn');
     const status = ps('probe.ps1', '-CheckPort', '-AppId', child.pid, '-Port', port, '-Exe', exe);
     checkPortFlag(status, run.cdpMethod);
