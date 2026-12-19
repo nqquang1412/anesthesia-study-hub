@@ -702,6 +702,8 @@ export interface SrsReviewOutcome {
     RatingIntervalPreview,
     RatingIntervalPreview,
   ];
+  /** `false`: previews are not the card's next schedule (older or same-time review) — hide numbers (02-B). Absent = `true`. */
+  intervalPreviewsExact?: boolean;
 }
 
 export interface SrsQueueCounts {
@@ -840,6 +842,10 @@ export interface StudySessionSrsStateDto {
     RatingIntervalPreview,
     RatingIntervalPreview,
   ];
+  /** `false`: previews are not the card's next schedule (older or same-time review) — hide numbers (02-B). Absent = `true`. */
+  intervalPreviewsExact?: boolean;
+  /** Client-only (never sent by the backend): rating code of the last override that failed for this review; cleared on success. */
+  overrideFailedRating?: SrsRatingCode | null;
 }
 
 export interface StudySessionItemNavDto {
