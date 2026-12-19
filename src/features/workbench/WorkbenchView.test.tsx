@@ -825,25 +825,12 @@ describe('Điều hướng Android qua AppShell và Workbench', () => {
     await act(async () => finish());
     expect(mockedApi.libraryPickAndImportPdfsAndroid).toHaveBeenCalledTimes(1);
     expect(document.activeElement).toBe(close);
-    if (count === 1) {
-      expect(find('[data-testid="library-back-to-shelf-btn"]')?.closest('[inert]')).toBeTruthy();
-      await act(async () => {
-        window.dispatchEvent(new KeyboardEvent('keydown', { key: 'f', ctrlKey: true }));
-      });
-      expect(find('[data-testid="pdf-search-input"]')).toBeNull();
-    } else {
-      expect(find(shelf)?.textContent).toContain('Đã nhập 2 sách');
-    }
+    expect(find(shelf)?.closest('[inert]')).toBeTruthy();
+    expect(find(shelf)?.textContent).toContain(count === 1 ? `Đã nhập ${BOOK_MILLER.title}` : 'Đã nhập 2 sách');
     await back();
     expect(find('#settings-tab-general')).toBeNull();
-    if (count === 1) {
-      expect(find('[data-testid="library-back-to-shelf-btn"]')).toBeTruthy();
-      expect(document.activeElement).toBe(find('main.main-stage'));
-      expect(mockedApi.libraryOpenBook).toHaveBeenCalledExactlyOnceWith(BOOK_MILLER.id);
-      await back();
-    } else {
-      expect(document.activeElement).toBe(find(settings));
-    }
+    expect(document.activeElement).toBe(find(settings));
+    expect(mockedApi.libraryOpenBook).not.toHaveBeenCalled();
     expect(find(shelf)?.textContent).not.toContain('Đang nhập...');
     expect(find('[data-testid="bookshelf-add-slot"]')?.matches(':disabled')).toBe(false);
     for (const book of added) expect(find(`[data-library-book-card="${book.id}"]`)).toBeTruthy();
@@ -913,6 +900,29 @@ describe('Điều hướng Android qua AppShell và Workbench', () => {
       expect(document.querySelector('.ash-confirm[open]')).toBeTruthy();
       await back();
     }
+  });
+
+  it('chọn sửa lại cùng sách giữ nháp, chỉ chuyển sang sửa sách khác khi đồng ý bỏ nháp', async () => {
+    const other = { ...BOOK_MILLER, id: 'other', title: 'Sách khác' };
+    mockedApi.libraryListBooks.mockResolvedValue([BOOK_MILLER, other]);
+    await click('.floating-pill button:nth-child(3)');
+    const input = await editTitle();
+    await back();
+    await back();
+    const edit = '[role="menu"] [aria-label^="Sửa thông tin"]';
+    await click(`[data-testid="bookshelf-more-${BOOK_MILLER.id}"]`);
+    await click(edit);
+    expect(document.querySelector('.ash-confirm')).toBeNull();
+    expect(input.value).toBe('Tên đang sửa');
+    await click('[data-testid="bookshelf-more-other"]');
+    await click(edit);
+    expect(document.querySelector('.ash-confirm[open]')).toBeTruthy();
+    await back();
+    expect(find('[aria-label="Tên sách"]')).toBe(input);
+    expect(input.value).toBe('Tên đang sửa');
+    await click(edit);
+    await click('.ash-confirm .primary-btn');
+    expect((find('[aria-label="Tên sách"]') as HTMLInputElement).value).toBe(other.title);
   });
 
   it('giữ nháp metadata dưới Cài đặt, hỏi trước khi mở sách hoặc đổi tab sau Back', async () => {

@@ -46,13 +46,12 @@ export function LibraryView(props: LibraryViewProps) {
   useSectionDraft(drafts.checkDrafts);
   return (
     <SectionDrafts.Provider value={drafts}>
-      <LibraryContent {...props} canAutoOpen={() => drafts.checkDrafts() === 'clean'} />
+      <LibraryContent {...props} />
     </SectionDrafts.Provider>
   );
 }
 
 function LibraryContent({
-  canAutoOpen,
   initialBookId = null,
   initialViewMode,
   jumpTarget = null,
@@ -63,7 +62,7 @@ function LibraryContent({
   hideMobileChrome: _hideMobileChrome = false,
   onToggleMobileChrome: _onToggleMobileChrome,
   onSetMobileChromeHidden,
-}: LibraryViewProps & { canAutoOpen: () => boolean }) {
+}: LibraryViewProps) {
   const unmountedRef = useRef<boolean>(false);
   const tocGenRef = useRef<number>(0);
   const highlightCountsSeqRef = useRef<number>(0);
@@ -100,6 +99,7 @@ function LibraryContent({
   const [isLoadingBooks, setIsLoadingBooks] = useState<boolean>(true);
   const [isImporting, setIsImporting] = useState<boolean>(false);
   const [statusMessage, setStatusMessage] = useState<string | null>(null);
+  const [importNotice, setImportNotice] = useState<{ message: string; bookId?: string } | null>(null);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [showPostImportSync, setShowPostImportSync] = useState<boolean>(false);
   const [isSyncingAfterImport, setIsSyncingAfterImport] = useState<boolean>(false);
@@ -120,23 +120,13 @@ function LibraryContent({
     };
   }, []);
 
-  const loadBooks = useCallback(async (preferredBookId?: string | null) => {
+  const loadBooks = useCallback(async (imported?: LibraryBook[]) => {
     booksLoadInFlightRef.current = true;
     setIsLoadingBooks(true);
+    let list: LibraryBook[] | undefined;
     try {
-      const list = await ashApi.libraryListBooks();
-      if (unmountedRef.current) {
-        return;
-      }
+      list = await ashApi.libraryListBooks();
       booksLoadCompletedRef.current = true;
-      setBooks(list);
-      setSelectedBookId((prev) => {
-        const candidate = preferredBookId ?? prev;
-        if (candidate && list.some((b) => b.id === candidate)) {
-          return candidate;
-        }
-        return list[0]?.id ?? null;
-      });
     } catch (err) {
       if (!unmountedRef.current) {
         setErrorMessage(formatRestoreErrorVi(err));
@@ -147,6 +137,20 @@ function LibraryContent({
         setIsLoadingBooks(false);
       }
     }
+    if (unmountedRef.current) return;
+    if (imported) {
+      // Nhập chỉ bổ sung sách. Danh sách thiếu hoặc tải lỗi không được gỡ Reader hay form đang sửa.
+      setBooks(current => {
+        const byId = new Map(list?.map(book => [book.id, book]));
+        for (const book of [...current, ...imported]) {
+          if (!byId.has(book.id)) byId.set(book.id, book);
+        }
+        return [...byId.values()];
+      });
+    } else if (list) {
+      setBooks(list);
+    }
+    return list;
   }, []);
 
   useEffect(() => {
@@ -157,7 +161,12 @@ function LibraryContent({
         }
       })
       .catch(() => {});
-    void loadBooks();
+    // Chỉ chọn sách mặc định lúc khởi tạo Reader, không chọn lại khi cập nhật danh sách.
+    void loadBooks().then(list => {
+      if (viewMode === 'reader' && list && !unmountedRef.current) {
+        setSelectedBookId(current => list.some(book => book.id === current) ? current : list[0]?.id ?? null);
+      }
+    });
   }, [loadBooks]);
 
   // Cùng một lệnh nhảy có thể được truyền lại bằng object khác.
@@ -181,7 +190,7 @@ function LibraryContent({
       !booksLoadInFlightRef.current &&
       !booksRef.current.some((b) => b.id === jumpTarget.bookId)
     ) {
-      void loadBooks(jumpTarget.bookId);
+      void loadBooks();
     }
   }, [jumpTarget, loadBooks]);
 
@@ -284,33 +293,20 @@ function LibraryContent({
   }) => {
     const allSuccess = [...batch.imported, ...batch.deduplicated];
     if (allSuccess.length > 0) {
-      await loadBooks(allSuccess[0].book.id);
+      await loadBooks(allSuccess.map(item => item.book));
       if (unmountedRef.current) {
         return;
-      }
-      const syncSt = await Promise.resolve(ashApi.syncGetStatus?.()).catch(() => null);
-      if (!unmountedRef.current && syncSt?.syncStatus === 'ready' && syncSt.hasSealedToken) {
-        setShowPostImportSync(true);
       }
     }
 
     if (allSuccess.length === 1 && batch.failed.length === 0) {
       const single = allSuccess[0];
-      setStatusMessage(
-        single.deduplicated
+      setImportNotice({
+        bookId: single.book.id,
+        message: single.deduplicated
           ? `Sách đã tồn tại trong tủ sách: ${single.book.title}`
-          : `Đã nhập sách: ${single.book.title}`,
-      );
-      // Trong lúc chờ IPC, người dùng có thể vừa sửa sách hoặc mở hộp xác nhận.
-      if (!canAutoOpen() || document.querySelector('dialog.ash-confirm[open], [data-library-confirm-delete]')) {
-        return;
-      }
-      setShelfReturn(null);
-      setSelectedBookId(single.book.id);
-      setReaderJumpPage(null);
-      setActiveHighlightId(null);
-      setMobileDrawerOpen(false);
-      setViewMode('reader');
+          : `Đã nhập ${single.book.title}`,
+      });
     } else {
       const summaryParts: string[] = [`Đã nhập ${batch.imported.length} sách`];
       if (batch.deduplicated.length > 0) {
@@ -323,8 +319,13 @@ function LibraryContent({
       const detailSuffix = firstFail
         ? ` (${firstFail.displayName ? `${firstFail.displayName}: ` : ''}${firstFail.reason})`
         : '';
-      setStatusMessage(`${summaryParts.join(' · ')}${detailSuffix}`);
-      setViewMode('shelf');
+      setImportNotice({ message: `${summaryParts.join(' · ')}${detailSuffix}` });
+    }
+    if (allSuccess.length > 0) {
+      const syncSt = await Promise.resolve(ashApi.syncGetStatus?.()).catch(() => null);
+      if (!unmountedRef.current && syncSt?.syncStatus === 'ready' && syncSt.hasSealedToken) {
+        setShowPostImportSync(true);
+      }
     }
   };
 
@@ -333,6 +334,7 @@ function LibraryContent({
       return;
     }
     setIsImporting(true);
+    setImportNotice(null);
     setErrorMessage(null);
     setStatusMessage(null);
     setShowPostImportSync(false);
@@ -387,7 +389,7 @@ function LibraryContent({
         return;
       }
       setShowPostImportSync(false);
-      await loadBooks(selectedBookIdRef.current);
+      await loadBooks();
       if (!unmountedRef.current) {
         setStatusMessage(
           `Đã đồng bộ metadata & ghi chú (+${report?.applyReport?.eventsApplied ?? 0} cập nhật).`,
@@ -440,6 +442,7 @@ function LibraryContent({
       const wasSelected = selectedBookIdRef.current === bookId;
       const remainingBooks = booksRef.current.filter((b) => b.id !== bookId);
       setBooks(remainingBooks);
+      setImportNotice(notice => notice?.bookId === bookId ? null : notice);
       setSelectedBookId((prevSel) => {
         if (prevSel !== bookId) {
           return prevSel;
@@ -603,17 +606,48 @@ function LibraryContent({
     </div>
   ) : null;
 
-  const handleOpenBookFromShelf = (point: ShelfReturn) => leaveSection(() => {
+  const openBook = (bookId: string, point: ShelfReturn | null) => leaveSection(() => {
     setShelfReturn(point);
     setErrorMessage(null);
-    setSelectedBookId(point.bookId);
+    setSelectedBookId(bookId);
     setMatchRects(undefined);
     setReaderJumpPage(null);
     setCurrentPageIndex(0);
     setActiveHighlightId(null);
     setMobileDrawerOpen(false);
+    setHudVisible(true);
     setViewMode('reader');
   });
+
+  const importedId = importNotice?.bookId;
+  const importBanner = importNotice && (
+    <div role="status"
+      className="flex flex-wrap items-center gap-2 rounded-xl border px-3 py-2 text-xs"
+      style={{ borderColor: 'var(--border)', backgroundColor: 'var(--bg-card)', color: 'var(--text-secondary)' }}>
+      <span className="min-w-0 flex-1 wrap-anywhere">{importNotice.message}</span>
+      {importedId && (viewMode === 'shelf' || selectedBookId !== importedId) && (
+        <button type="button" data-testid="library-open-imported-book"
+          className="primary-btn min-h-12 px-3 text-xs md:min-h-8"
+          disabled={!books.some(book => book.id === importedId)}
+          onClick={() => openBook(importedId, null)}>
+          Mở sách
+        </button>
+      )}
+      {showPostImportSync && (
+        <button type="button" data-testid="library-post-import-sync-btn"
+          disabled={isSyncingAfterImport}
+          onClick={() => void handleSyncAfterImport()}
+          className="secondary-btn min-h-12 px-3 text-xs md:min-h-8">
+          {isSyncingAfterImport ? 'Đang đồng bộ...' : 'Đồng bộ ngay để áp dụng metadata & ghi chú'}
+        </button>
+      )}
+      <button type="button" aria-label="Đóng thông báo nhập PDF"
+        className="ghost-btn min-h-12 min-w-12 md:min-h-8 md:min-w-8"
+        onClick={() => setImportNotice(null)}>
+        <X size={15} aria-hidden="true" />
+      </button>
+    </div>
+  );
 
   if (viewMode === 'shelf') {
     const bookshelf = (
@@ -625,10 +659,8 @@ function LibraryContent({
         isImporting={isImporting}
         statusMessage={statusMessage}
         errorMessage={errorMessage}
-        showPostImportSyncAction={showPostImportSync}
-        isSyncingAfterImport={isSyncingAfterImport}
-        onSyncAfterImport={() => void handleSyncAfterImport()}
-        onOpenBook={handleOpenBookFromShelf}
+        importBanner={importBanner}
+        onOpenBook={point => openBook(point.bookId, point)}
         onImportPdf={() => void handleImportPdf()}
         onUpdateBookMetadata={handleUpdateBookMetadata}
         onDeleteBook={handleDeleteBook}
@@ -722,30 +754,7 @@ function LibraryContent({
         {canPin && desktopSidebarOpen && sidebar}
         <div className="flex min-h-0 min-w-0 flex-col">
           {returnBar}
-          {showPostImportSync && (
-            <div
-              role="status"
-              className="mb-2 flex flex-wrap items-center justify-between gap-2 rounded-xl border px-3 py-2 text-xs"
-              style={{
-                borderColor: 'var(--border)',
-                backgroundColor: 'var(--bg-card)',
-                color: 'var(--text-secondary)',
-              }}
-            >
-              <span className="min-w-0 flex-1">{statusMessage ?? 'Đã nhập sách mới.'}</span>
-              <button
-                type="button"
-                data-testid="library-post-import-sync-btn"
-                disabled={isSyncingAfterImport}
-                onClick={() => void handleSyncAfterImport()}
-                className="secondary-btn min-h-12 shrink-0 px-3 text-xs md:min-h-8"
-              >
-                {isSyncingAfterImport
-                  ? 'Đang đồng bộ...'
-                  : 'Đồng bộ ngay để áp dụng metadata & ghi chú'}
-              </button>
-            </div>
-          )}
+          {importBanner}
           {selectedBook ? (
             <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
               <div className="min-h-0 flex-1">

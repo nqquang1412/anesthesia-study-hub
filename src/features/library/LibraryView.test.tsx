@@ -209,10 +209,88 @@ describe('LibrarySidebar · bảo vệ nháp', () => {
   });
 });
 
-describe('LibraryView · quay về QBank', () => {
+describe('LibraryView · bảo vệ nháp Reader và quay về QBank', () => {
   const context = { kind: 'session' as const, sessionId: 'sess-77', itemOrdinal: 3, externalId: 'QB-303' };
   const click = async (selector: string) => act(async () => {
     document.querySelector<HTMLButtonElement>(selector)!.click();
+  });
+
+  const setupBook = () => {
+    const book = makeBook('book-guard', 'Sách thử');
+    mockedApi.libraryListBooks.mockResolvedValue([book]);
+    mockedApi.libraryListHighlights.mockResolvedValue([{
+      id: 'hl-draft', bookId: book.id, pageIndex: 0, rects: [{ x: 0.1, y: 0.2, w: 0.3, h: 0.03 }],
+      colorKey: 'teal', quotedText: 'Đoạn đã chọn', noteText: '', termTags: [], createdMs: 1, updatedMs: 1,
+    }]);
+    mockedApi.librarySuggestTermTags.mockResolvedValue([]);
+    return book;
+  };
+  const editDraft = async (label: string, open: string) => {
+    await click(open);
+    const field = container!.querySelector<HTMLInputElement | HTMLTextAreaElement>(`[aria-label="${label}"]`)!;
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(Object.getPrototypeOf(field), 'value')!.set!.call(field, 'Nháp đang sửa');
+      field.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    return field;
+  };
+
+  it.each([
+    [1, 'Ghi chú lề', '[data-highlight-pin="hl-draft"]'],
+    [2, 'Nhãn dấu trang', '[data-testid="pdf-bookmark-toggle"]'],
+    [1, 'không có nháp', null],
+  ] as const)('nhập chậm %i PDF giữ nguyên Reader (%s) đến khi người dùng chọn mở', async (count, label, open) => {
+    const book = setupBook();
+    const added = [makeBook('new', 'Sách mới'), makeBook('second', 'Sách thứ hai')].slice(0, count);
+    let finish!: () => void;
+    const pending = new Promise<void>(resolve => { finish = resolve; });
+    mockedApi.libraryPickAndImportPdfsAndroid.mockImplementationOnce(async () => {
+      await pending;
+      // Kể cả khi danh sách tải lại chỉ trả về các sách vừa nhập.
+      mockedApi.libraryListBooks.mockResolvedValue(count === 2 ? added : [...added, { ...book }]);
+      return { imported: added.map(book => ({ book, deduplicated: false })), deduplicated: [], failed: [] };
+    });
+    const back = () => act(async () => {
+      expect(window.dispatchEvent(new Event('resource-back', { cancelable: true }))).toBe(false);
+    });
+    await act(async () => root!.render(<LibraryView />));
+    await click('[data-testid="bookshelf-add-slot"]');
+    await click('[aria-label^="Mở sách "]');
+    const field = open && await editDraft(label, open);
+    if (field) {
+      await back();
+      expect(document.querySelector('.ash-confirm[open]')).toBeTruthy();
+      await back();
+    }
+    await act(async () => finish());
+    expect(document.querySelector('.ash-confirm')).toBeNull();
+    expect(container!.querySelector('[aria-label="Trình đọc PDF: Sách thử"]')).toBeTruthy();
+    expect(container!.querySelector('[data-testid="library-bookshelf"]')).toBeNull();
+    expect(mockedApi.libraryOpenBook).toHaveBeenCalledExactlyOnceWith(book.id);
+    expect(mockedApi.libraryCloseBook).not.toHaveBeenCalled();
+    if (field) {
+      expect(field.isConnected).toBe(true);
+      expect(field.value).toBe('Nháp đang sửa');
+    }
+    expect(container!.querySelector('[role="status"]')?.textContent)
+      .toContain(count === 1 ? 'Đã nhập Sách mới' : 'Đã nhập 2 sách');
+    const action = '[data-testid="library-open-imported-book"]';
+    if (count === 2) {
+      expect(container!.querySelector(action)).toBeNull();
+      return;
+    }
+    await click(action);
+    if (field) {
+      expect(document.querySelector('.ash-confirm[open]')).toBeTruthy();
+      await back();
+      expect(field.isConnected).toBe(true);
+      expect(field.value).toBe('Nháp đang sửa');
+      expect(mockedApi.libraryOpenBook).toHaveBeenCalledTimes(1);
+      await click(action);
+      await click('.ash-confirm .primary-btn');
+    }
+    expect(document.querySelector('.ash-confirm')).toBeNull();
+    expect(mockedApi.libraryOpenBook).toHaveBeenLastCalledWith(added[0].id);
   });
 
   it.each([
@@ -221,22 +299,11 @@ describe('LibraryView · quay về QBank', () => {
     ['Ghi chú lề', '[data-highlight-pin="hl-draft"]', 'sidebar-open-shelf-btn'],
     ['Nhãn dấu trang', '[data-testid="pdf-bookmark-toggle"]', 'library-return-to-question-btn'],
   ])('giữ nháp %s khi hủy và chỉ rời Reader sau xác nhận (%s → %s)', async (label, open, exit) => {
-    const book = makeBook('book-guard', 'Sách thử');
-    mockedApi.libraryListBooks.mockResolvedValue([book]);
-    mockedApi.libraryListHighlights.mockResolvedValue([{
-      id: 'hl-draft', bookId: book.id, pageIndex: 0, rects: [{ x: 0.1, y: 0.2, w: 0.3, h: 0.03 }],
-      colorKey: 'teal', quotedText: 'Đoạn đã chọn', noteText: '', termTags: [], createdMs: 1, updatedMs: 1,
-    }]);
-    mockedApi.librarySuggestTermTags.mockResolvedValue([]);
+    const book = setupBook();
     const returnToQuestion = vi.fn();
     await act(async () => root!.render(<LibraryView initialBookId={book.id} returnToQuestion={context}
       onReturnToQuestion={returnToQuestion} />));
-    await click(open);
-    const field = container!.querySelector<HTMLInputElement | HTMLTextAreaElement>(`[aria-label="${label}"]`)!;
-    await act(async () => {
-      Object.getOwnPropertyDescriptor(Object.getPrototypeOf(field), 'value')!.set!.call(field, 'Nháp đang sửa');
-      field.dispatchEvent(new Event('input', { bubbles: true }));
-    });
+    const field = await editDraft(label, open);
     const leave = () => click(`[data-testid="${exit}"]`);
     await leave();
     expect(document.querySelectorAll('.ash-confirm[open]')).toHaveLength(1);
@@ -777,7 +844,7 @@ describe('LibraryView · trở về tủ sách', () => {
     expect(document.activeElement).not.toBe(cover(tenth.id));
   });
 
-  it('không dùng lại điểm quay về cũ sau khi nhập một PDF mới', async () => {
+  it('giữ bộ lọc sau nhập, chỉ bỏ điểm quay về cũ khi bấm Mở sách trong thông báo', async () => {
     await mount();
     await filter('thứ 10');
     await click(cover(tenth.id));
@@ -788,6 +855,9 @@ describe('LibraryView · trở về tủ sách', () => {
     });
     mockedApi.libraryListBooks.mockResolvedValueOnce([added, ninth, tenth]);
     await click(button('Nhập giáo trình PDF'));
+    expect(search().value).toBe('thứ 10');
+    expect(mockedApi.libraryOpenBook).toHaveBeenCalledExactlyOnceWith(tenth.id);
+    await click(button('Mở sách'));
     expect(mockedApi.libraryOpenBook).toHaveBeenLastCalledWith(added.id);
     await back();
     expect(search().value).toBe('');
@@ -933,7 +1003,7 @@ describe('LibraryView · Windows multi-PDF import', () => {
     expect(container!.querySelector('[role="status"]')).toBeNull();
   });
 
-  it('windows_single_pdf_opens_reader_directly', async () => {
+  it('Windows chỉ mở PDF vừa nhập khi bấm Mở sách', async () => {
     const book = makeBook('win-single-1', 'Stoelting Pharmacology');
     mockedApi.libraryPickPdfFiles.mockResolvedValueOnce(['D:\\PDFs\\stoelting.pdf']);
     mockedApi.libraryImportPdfPaths.mockResolvedValueOnce({
@@ -956,7 +1026,12 @@ describe('LibraryView · Windows multi-PDF import', () => {
     });
 
     expect(mockedApi.libraryImportPdfPaths).toHaveBeenCalledWith(['D:\\PDFs\\stoelting.pdf']);
-    expect(mockedApi.libraryOpenBook).toHaveBeenCalledWith('win-single-1');
+    expect(mockedApi.libraryOpenBook).not.toHaveBeenCalled();
+    const status = container!.querySelector('[data-testid="library-bookshelf"] [role="status"]')!;
+    expect(status.textContent).toContain('Đã nhập Stoelting Pharmacology');
+    const open = Array.from(status.querySelectorAll('button')).find(b => b.textContent === 'Mở sách')!;
+    await act(async () => open.click());
+    expect(mockedApi.libraryOpenBook).toHaveBeenCalledExactlyOnceWith('win-single-1');
     expect(container!.querySelector('[data-testid="library-bookshelf"]')).toBeNull();
   });
 

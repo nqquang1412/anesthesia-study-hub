@@ -2,7 +2,7 @@ import { useBackLayer } from '../../app/backStack';
 import { useConfirm, useDraftBack } from '../../app/ConfirmDialog';
 import { bookEditions } from '../../lib/bookEditions';
 import { BookOpen, FilePlus2, MoreHorizontal, Pencil, Plus, Search, Trash2, X } from 'lucide-react';
-import { type FormEvent, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { type FormEvent, type ReactNode, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { buildPdfCoverUrl } from '../../lib/protocol';
 import type { LibraryBook, UpdateBookMetadataInput } from '../../lib/tauriApi';
 
@@ -22,9 +22,7 @@ export interface LibraryBookshelfProps {
   isImporting: boolean;
   statusMessage: string | null;
   errorMessage: string | null;
-  showPostImportSyncAction?: boolean;
-  isSyncingAfterImport?: boolean;
-  onSyncAfterImport?: () => void;
+  importBanner: ReactNode;
   onOpenBook: (point: ShelfReturn) => void;
   onImportPdf: () => void;
   onUpdateBookMetadata: (
@@ -56,9 +54,7 @@ export function LibraryBookshelf({
   isImporting,
   statusMessage,
   errorMessage,
-  showPostImportSyncAction = false,
-  isSyncingAfterImport = false,
-  onSyncAfterImport,
+  importBanner,
   onOpenBook,
   onImportPdf,
   onUpdateBookMetadata,
@@ -185,9 +181,19 @@ export function LibraryBookshelf({
 
   const editions = useMemo(() => bookEditions(books), [books]);
 
-  const startEdit = (book: LibraryBook) => {
+  const startEdit = async (book: LibraryBook) => {
+    if (editingBookId !== book.id && metadataDirty) {
+      const accepted = await confirm({
+        title: 'Bỏ thay đổi chưa lưu?',
+        message: 'Nếu chuyển sang sửa sách khác, bạn sẽ mất thông tin vừa sửa.',
+        accept: 'Bỏ thay đổi',
+        cancel: 'Ở lại',
+      });
+      if (!accepted) return;
+    }
     setOpenMenuBookId(null);
     setConfirmDeleteId(null);
+    if (editingBookId === book.id) return;
     setEditingBookId(book.id);
     setMetaTitle(book.title);
     setMetaAuthors(book.authors);
@@ -318,6 +324,7 @@ export function LibraryBookshelf({
         </div>
       </div>
 
+      {importBanner}
       {(errorMessage || statusMessage) && (
         <div
           role={errorMessage ? 'alert' : 'status'}
@@ -329,19 +336,6 @@ export function LibraryBookshelf({
           }}
         >
           <span className="min-w-0 flex-1">{errorMessage ?? statusMessage}</span>
-          {showPostImportSyncAction && onSyncAfterImport && (
-            <button
-              type="button"
-              data-testid="library-post-import-sync-btn"
-              disabled={isSyncingAfterImport}
-              onClick={onSyncAfterImport}
-              className="secondary-btn min-h-12 shrink-0 px-3 text-xs md:min-h-8"
-            >
-              {isSyncingAfterImport
-                ? 'Đang đồng bộ...'
-                : 'Đồng bộ ngay để áp dụng metadata & ghi chú'}
-            </button>
-          )}
         </div>
       )}
 
@@ -675,8 +669,8 @@ export function LibraryBookshelf({
                         <button
                           type="button"
                           role="menuitem"
-                          disabled={isDeletingBook}
-                          onClick={() => startEdit(book)}
+                          disabled={isDeletingBook || isSavingMeta}
+                          onClick={() => void startEdit(book)}
                           aria-label={`Sửa thông tin ${accessibleTitle}`}
                           className="inline-flex min-h-12 w-full items-center gap-2 rounded-lg px-2.5 text-left text-xs font-medium hover:bg-[var(--bg-raised)] md:min-h-8"
                           style={{ color: 'var(--text-primary)' }}
