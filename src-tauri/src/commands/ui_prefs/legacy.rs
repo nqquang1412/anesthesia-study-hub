@@ -105,8 +105,12 @@ fn finish(root: &Path, export: UiPrefsPatch) {
 
 fn open_main(app: &AppHandle, directory: PathBuf) -> tauri::Result<()> {
     let config = crate::main_window_config(app.config()).map_err(std::io::Error::other)?;
-    WebviewWindowBuilder::from_config(app, config)?.data_directory(directory).build()?;
-    Ok(())
+    let window = WebviewWindowBuilder::from_config(app, config)?
+        .data_directory(directory)
+        .visible(false)
+        .build()?;
+    let root = app.state::<AppState>().storage_layout.root.clone();
+    crate::platform::window_state::show(window, root, (config.width, config.height))
 }
 
 pub(crate) fn start(app: &AppHandle, directory: PathBuf) -> tauri::Result<()> {

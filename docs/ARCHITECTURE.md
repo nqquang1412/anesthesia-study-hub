@@ -74,13 +74,17 @@ Khởi tạo với `STRICT`, `WAL`, `FOREIGN KEY` và `FTS5` ([`schema_v1.rs`](.
 
 | Nền tảng | Đường dẫn lưu trữ dữ liệu (`StorageLayout`) | Lớp bảo mật & Cấu hình xác minh |
 | :--- | :--- | :--- |
-| **Windows Portable** | `<project-root>/data/` gồm `db/`, `library/{books,covers}`, `media/{svg,flashcards}`, `secrets/`, `backups/`, `tmp/`, `webview/` (hồ sơ WebView2) và `ui-prefs.json` (tùy chọn giao diện). | Định vị qua `--ash-project-root` hoặc tệp `ash-project-root.txt` (UTF-8 không BOM) cạnh `ash-app.exe`. Cửa sổ chính không lưu dữ liệu tại `%LOCALAPPDATA%`. Guard single-instance đối chiếu tiêu đề `Anesthesia Study Hub`. Token OAuth niêm phong DPAPI trong `secrets/*.dpapi`. |
+| **Windows Portable** | `<project-root>/data/` gồm `db/`, `library/{books,covers}`, `media/{svg,flashcards}`, `secrets/`, `backups/`, `tmp/`, `webview/` (hồ sơ WebView2), `ui-prefs.json` (tùy chọn giao diện) và `window-state.json` (khung cửa sổ chính). | Định vị qua `--ash-project-root` hoặc tệp `ash-project-root.txt` (UTF-8 không BOM) cạnh `ash-app.exe`. Cửa sổ chính không lưu dữ liệu tại `%LOCALAPPDATA%`. Guard single-instance đối chiếu tiêu đề `Anesthesia Study Hub`. Token OAuth niêm phong DPAPI trong `secrets/*.dpapi`. |
 | **Android** | `<Context.filesDir>/ash_data/` (cấu trúc thư mục con đồng nhất qua `resolve_android_data_root`). | [`AndroidManifest.xml`](../src-tauri/gen/android/app/src/main/AndroidManifest.xml): chỉ 2 quyền (`INTERNET`, `ACCESS_NETWORK_STATE`), `0` quyền Camera/Storage, `allowBackup="false"`, `extractNativeLibs="false"`, `windowSoftInputMode="adjustResize"`, `usesCleartextTraffic="false"` cho bản release. [`build.gradle.kts`](../src-tauri/gen/android/app/build.gradle.kts): `minSdk 26`, `targetSdk 36`, `useLegacyPackaging = false` (căn chỉnh ELF `16 KiB`). |
 | **Biên dịch OAuth** | Biến môi trường lúc build hoặc `.env.local` (bị `.gitignore` chặn). | [`src-tauri/build.rs`](../src-tauri/build.rs) chủ động xóa `ASH_GOOGLE_DESKTOP_CLIENT_SECRET` thành rỗng khi `CARGO_CFG_TARGET_OS == "android"`; `assert-android-packages.ps1` quét nhị phân `.so` cấm chuỗi `GOCSPX-` và khóa bí mật. |
 
 Trên Windows, [`setup`](../src-tauri/src/lib.rs) tạo `data/webview/` dưới gốc đã xác thực, rồi đặt `data_directory` trên cửa sổ `main` dựng từ cấu hình Tauri. Nếu đường dẫn là tệp, symlink, junction hoặc không tạo được thư mục, ứng dụng dừng khởi động để tránh dùng hồ sơ mặc định của Windows.
 
 [`ui-prefs.json` v1](../src-tauri/src/commands/ui_prefs.rs) được ghi nguyên tử. Windows và Android dùng chung các trường màu, nền, phông đọc và mục tiêu ôn. Windows lưu thêm tông PDF, kiểu xem OSCE và mẫu phiên tự tạo (gộp hai khóa preset v1/v2). Hồ sơ WebView2 và tệp tùy chọn nằm ngoài SQLite, gói sao lưu và đồng bộ.
+
+Sau bước di trú, [Windows](../src-tauri/src/platform/window_state.rs) đặt khung `main` trước khi hiện cửa sổ. `data/window-state.json` lưu khung ngoài ở chế độ thường (`x`, `y`, `width`, `height` theo pixel vật lý), vùng làm việc `workArea` và cờ `maximized`. Khi vùng làm việc không đổi, ứng dụng giữ cả phần viền vô hình của Windows Snap. Nếu không màn hình nào còn giao với khung ít nhất 64×32 px logic, ứng dụng căn giữa và giới hạn khung trong vùng làm việc chính.
+
+Tệp được ghi nguyên tử sau 300 ms ngừng di chuyển hoặc đổi kích thước và khi đóng. Thu nhỏ xuống thanh tác vụ giữ nguyên trạng thái trước đó. Tệp hỏng được giữ riêng với đuôi `.corrupt`. Trạng thái này chỉ thuộc gốc portable đang dùng, nằm ngoài SQLite, sao lưu và đồng bộ.
 
 #### Di trú một lần trên Windows (#123)
 

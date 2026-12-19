@@ -165,6 +165,80 @@ Get-CimInstance Win32_Process -Filter "Name = 'msedgewebview2.exe'" |
 
 **Dọn hồ sơ cũ khi gỡ ứng dụng**. Ứng dụng không tự xóa `%LOCALAPPDATA%\app.anesthesiastudyhub.rs\EBWebView`. Thư mục này có thể dùng chung cho nhiều bản cũ. Chỉ khi đã đóng mọi bản, xác nhận không còn cần các tùy chọn cũ và không còn bản nào dùng hồ sơ đó, người dùng mới nên mở đường dẫn trên trong File Explorer và xóa thủ công riêng thư mục `EBWebView`. Giữ nguyên `<project-root>\data\`.
 
+#### Kiểm tra khung cửa sổ Windows (RM-06)
+
+Ghi lại cấu hình màn hình gốc. Trong **Settings → System → Display**, lần lượt chọn **1366×768 ở 100%** và **1920×1080 ở 150%** trên màn hình thật, thêm **2560×1440 ở 125%** nếu có. Xác nhận từng thay đổi và kiểm tra DPI thực đo. Dùng một gốc QA riêng chưa có `data/window-state.json` cho lần mở đầu ở mỗi cấu hình. Khôi phục độ phân giải, tỉ lệ và bố trí màn hình ban đầu sau khi thử, kể cả khi gặp lỗi.
+
+Mở bản portable QA, đợi cửa sổ chính hiện rồi chạy đoạn PowerShell 5.1 dưới đây. `Get-AshWindowFrame` chỉ đọc số đo. Tham số `-TestMinimum` yêu cầu thu khung ngoài xuống 300×200 pixel vật lý bằng `SetWindowPos` khi cửa sổ đang ở chế độ thường.
+
+```powershell
+if (-not ('AshWindowProbe' -as [type])) {
+    Add-Type -TypeDefinition @'
+using System;
+using System.Runtime.InteropServices;
+public static class AshWindowProbe {
+    [DllImport("user32.dll")] public static extern IntPtr SetThreadDpiAwarenessContext(IntPtr value);
+    [DllImport("user32.dll")] public static extern IntPtr MonitorFromWindow(IntPtr h, uint flags);
+    [DllImport("user32.dll")] public static extern bool GetMonitorInfoW(IntPtr m, [In, Out] int[] info);
+    [DllImport("user32.dll")] public static extern bool GetWindowRect(IntPtr h, [Out] int[] rect);
+    [DllImport("user32.dll")] public static extern bool GetClientRect(IntPtr h, [Out] int[] rect);
+    [DllImport("user32.dll")] public static extern uint GetDpiForWindow(IntPtr h);
+    [DllImport("user32.dll")] public static extern bool IsZoomed(IntPtr h);
+    [DllImport("user32.dll")] public static extern bool IsIconic(IntPtr h);
+    [DllImport("user32.dll")] public static extern bool SetWindowPos(IntPtr h, IntPtr z, int x, int y, int w, int height, uint flags);
+    [DllImport("dwmapi.dll")] public static extern int DwmGetWindowAttribute(IntPtr h, int attr, [Out] int[] rect, int size);
+}
+'@
+}
+function Get-AshWindowFrame {
+    param([switch]$TestMinimum)
+    $app = @(Get-Process -Name ash-app -ErrorAction Stop |
+        Where-Object { $_.MainWindowTitle -eq 'Anesthesia Study Hub' })
+    if ($app.Count -ne 1) { throw 'Cần đúng một cửa sổ chính của bản QA' }
+    $h = $app[0].MainWindowHandle
+    $old = [AshWindowProbe]::SetThreadDpiAwarenessContext([IntPtr](-4))
+    if ($old -eq [IntPtr]::Zero) { throw 'Không đặt được DPI theo màn hình' }
+    try {
+        $zoom = [AshWindowProbe]::IsZoomed($h)
+        if ([AshWindowProbe]::IsIconic($h) -or ($TestMinimum -and $zoom)) {
+            throw 'Hãy khôi phục cửa sổ về chế độ thường'
+        }
+        if ($TestMinimum -and -not [AshWindowProbe]::SetWindowPos($h, [IntPtr]::Zero, 0, 0, 300, 200, 0x16)) {
+            throw 'SetWindowPos thất bại'
+        }
+        $monitor = [AshWindowProbe]::MonitorFromWindow($h, 2)
+        $info = [int[]]::new(10)
+        $info[0] = 40
+        $outer = [int[]]::new(4)
+        $client = [int[]]::new(4)
+        $visible = [int[]]::new(4)
+        if (-not [AshWindowProbe]::GetMonitorInfoW($monitor, $info) -or
+            -not [AshWindowProbe]::GetWindowRect($h, $outer) -or
+            -not [AshWindowProbe]::GetClientRect($h, $client) -or
+            [AshWindowProbe]::DwmGetWindowAttribute($h, 9, $visible, 16) -ne 0) {
+            throw 'Không đọc được khung hoặc vùng làm việc'
+        }
+        $dpi = [AshWindowProbe]::GetDpiForWindow($h)
+        [pscustomobject]@{
+            dpi = $dpi
+            maximized = $zoom
+            windowRect = $outer
+            visibleFrame = $visible
+            workArea = $info[5..8]
+            clientCss = @(($client[2] * 96 / $dpi), ($client[3] * 96 / $dpi))
+        } | ConvertTo-Json -Compress
+    } finally {
+        [void][AshWindowProbe]::SetThreadDpiAwarenessContext($old)
+    }
+}
+Get-AshWindowFrame
+```
+
+1. Các khung trong JSON theo thứ tự trái, trên, phải, dưới. Lần đầu, khung ngoài mong muốn 1280×820 nhân với `dpi / 96`, giới hạn theo từng chiều và căn giữa trong `workArea`. Nếu rộng dưới 1100 hoặc cao dưới 700 px logic, kiểm tra `maximized = true` và `visibleFrame` nằm trong vùng làm việc. Khi phóng to, `windowRect` có thể gồm viền vô hình ngoài màn hình.
+2. Ở chế độ thường, di chuyển và đổi kích thước. Đợi hơn 300 ms, kiểm tra tệp trong gốc QA. Đo trước khi đóng, mở lại và chạy `Get-AshWindowFrame` để so từng cạnh `windowRect` (sai lệch tối đa 2 px). Lặp lại khi đóng ngay sau khi kéo và khi phóng to. Khôi phục từ phóng to phải về đúng khung thường.
+3. Chạy `Get-AshWindowFrame -TestMinimum`. Kiểm tra `clientCss` dừng ở 640×480, cuộn rail để bấm đủ sáu mục điều hướng, nút đổi giao diện và phông đọc. Kiểm tra nút mở rộng thanh bên.
+4. Đóng trên màn hình phụ, ngắt màn hình đó rồi mở lại. Khung phải trở về giữa vùng làm việc màn hình chính. Với một gốc QA khác chứa tệp JSON hỏng, xác nhận mở được theo mặc định và bản hỏng còn nguyên dưới đuôi `.corrupt`. Kiểm tra tệp trạng thái chỉ xuất hiện trong `data/` của từng gốc. Lưu JSON đo và ảnh QA theo mục 4.
+
 ### 3.2 Android Release APKs (`arm64-v8a` & `x86_64`)
 ```powershell
 . .\scripts\dev-env.ps1
