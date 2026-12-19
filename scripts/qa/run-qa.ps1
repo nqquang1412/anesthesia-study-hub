@@ -7,6 +7,8 @@ param(
     [ValidateSet('theme','highlight','fsrs')][string[]]$V9Ops,
     [ValidateRange(1,100)][int]$ValidTarget,
     [ValidateSet('telex','vni')][string]$ImeLayout,
+    [switch]$ImeAutoType,
+    [switch]$AutoRotate,
     [switch]$Baseline,
     [switch]$CdpViaPolicy,
     [ValidateNotNullOrEmpty()][string]$QaExe,
@@ -23,6 +25,12 @@ if ($Targets -contains 'device') {
     if (!$DeviceConfirmed) { throw 'Target device bắt buộc truyền -DeviceConfirmed' }
     if ([string]::IsNullOrWhiteSpace($env:ASH_QA_DEVICE)) { throw 'Target device bắt buộc đặt biến môi trường ASH_QA_DEVICE' }
     if ($AppId -and $AppId -ne 'app.anesthesiastudyhub.rs.w4qa') { throw 'Target device chỉ cho phép AppId app.anesthesiastudyhub.rs.w4qa' }
+}
+if ($ImeAutoType -and ($Targets -notcontains 'device' -or $Cases -notcontains 'IME-VI')) {
+    throw '-ImeAutoType chỉ dùng với -Cases IME-VI -Targets device'
+}
+if ($AutoRotate -and $Targets -notcontains 'device') {
+    throw '-AutoRotate chỉ dùng với -Targets device'
 }
 if ($Cases -contains 'IME-VI' -and [string]::IsNullOrWhiteSpace($ImeLayout)) {
     throw 'Ca IME-VI bắt buộc truyền -ImeLayout telex|vni'
@@ -45,6 +53,8 @@ if ($SymDir) { $arguments += "--sym-dir=$SymDir" }
 if ($V9Ops) { $arguments += "--v9-ops=$($V9Ops -join ',')" }
 if ($ValidTarget) { $arguments += "--valid-target=$ValidTarget" }
 if ($ImeLayout) { $arguments += "--ime-layout=$ImeLayout" }
+if ($ImeAutoType) { $arguments += '--ime-auto-type' }
+if ($AutoRotate) { $arguments += '--auto-rotate' }
 if ($DeviceConfirmed) { $arguments += '--device-confirmed' }
 & node @arguments
 exit $LASTEXITCODE

@@ -11,7 +11,7 @@ export function parse(xml, pkg) {
   parser.on('opentag', ({ name, attributes: attr }) => {
     root ??= name;
     const parent = parents.at(-1);
-    const label = (attr.text || attr['content-desc'] || '').trim();
+    const label = (attr.text || attr['content-desc'] || attr['container-title'] || attr['pane-title'] || '').trim();
     const matchedPkg = allowed.includes(attr.package);
     parents.push(matchedPkg ? label || parent : '');
     if (name !== 'node' || !matchedPkg || !attr.class) return;
@@ -49,8 +49,15 @@ export function overlap(a, b) {
 export function measure(nodes, windowDump) {
   const frame = windowDump.match(/(?:type|mType)=statusBars\b[^\n]*?frame=\[(\d+),(\d+)\]\[(\d+),(\d+)\]/i);
   const status = need(frame, 'Thiếu frame statusBars').slice(1).map(Number);
-  const sheet = bounds(nodes, /^Điểm yếu$/, 'Dialog');
-  const filters = [/^Chuyên đề$/, /^Bài$/].map(rx => bounds(nodes, rx));
+  const dialogNode = find(nodes, /^Điểm yếu$/, 'Dialog')
+    ?? (find(nodes, /^Đóng phân tích$/, 'Button')
+      ? nodes.find(n => n.visible && n.cls === 'AlertDialog' && (!n.label || /^Điểm yếu$/.test(n.label)))
+      : null);
+  const sheet = need(dialogNode, 'Thiếu node ^Điểm yếu$').b;
+  const filters = [
+    () => find(nodes, /^Chuyên đề$/)?.b ?? bounds(nodes, /^Mọi chuyên đề$/),
+    () => find(nodes, /^Bài$/)?.b ?? bounds(nodes, /^Mọi bài$/),
+  ].map(fn => fn());
   const summary = bounds(nodes, /^\d+ mục · .*câu/);
   const chips = [/^Chuyên đề yếu$/, /^Đúng nhưng chậm$/, /^Hay sai$/].map(rx => bounds(nodes, rx));
   const first = bounds(nodes, /^Đường thở · /, 'TextView');
@@ -200,9 +207,12 @@ export function v9Summary(trials, repeat, ops = ['theme']) {
     const status = rows.some(t => t.status === 'HARNESS_ERROR') ? 'HARNESS_ERROR'
       : rows.some(t => t.status === 'PRODUCT_BUG_REPRODUCED') ? 'PRODUCT_BUG_REPRODUCED'
       : complete && rows.every(t => t.status === 'PASS') ? 'PASS' : 'NOT_TESTED';
-    const valid = complete && fast.timing === 'đạt ngưỡng nhắm' &&
+    const logdOff = t => t.logcatStatus === 'DEVICE_LOGD_DISABLED_NOT_TESTED';
+    const valid = complete && (logdOff(fast) || fast.timing === 'đạt ngưỡng nhắm') &&
       rows.every(t => ['PASS','PRODUCT_BUG_REPRODUCED'].includes(t.status) && t.backExited &&
-        t.logcat?.lines > 0 && !t.logcat.ANR && t.lastActionToExitMs > 0 && t.lastBackToExitMs > 0 &&
+        (logdOff(t)
+          ? t.lastActionToBackMs > 0
+          : (t.logcat?.lines > 0 && !t.logcat.ANR && t.lastActionToExitMs > 0 && t.lastBackToExitMs > 0)) &&
         typeof t.lostChange === 'boolean' && typeof t.abort === 'boolean');
     return { round: i + 1, op, status, valid, timing: fast?.timing ?? 'chưa đo',
       lastActionToBackMs: fast?.lastActionToBackMs ?? null, lastActionToExitMs:fast?.lastActionToExitMs ?? null,
@@ -234,5 +244,7 @@ export function v9Summary(trials, repeat, ops = ['theme']) {
       lastActionToExitMs:rows.map(r => r.lastActionToExitMs).filter(Number.isFinite),
       lastBackToExitMs:rows.map(r => r.lastBackToExitMs).filter(Number.isFinite) };
   });
-  return { repeat, ...totals(rounds), ...counts(rounds), rounds, byMode, byOp };
+  const hasLogdOff = trials.some(t => t.logcatStatus === 'DEVICE_LOGD_DISABLED_NOT_TESTED');
+  return { repeat, ...totals(rounds), ...counts(rounds), rounds, byMode, byOp,
+    ...(hasLogdOff && { logcatStatus: 'DEVICE_LOGD_DISABLED_NOT_TESTED' }) };
 }

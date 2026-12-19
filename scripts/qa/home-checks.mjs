@@ -61,6 +61,10 @@ for (const [name,pages,expected] of [
   ['IME · đầu sheet ngoài viewport',[[node('Về tủ sách'),node(sheet,'Dialog'),
     { ...node('Đóng khung ghi chú highlight'),visible:false },node('Hủy'),node('Lưu highlight')],
     [node('Về tủ sách')],[tab],[node('Hàng đợi ôn tập FSRS hôm nay','View')]],['Hủy','Về tủ sách','Tổng quan']],
+  ['Matrix · rời phiên Gia sư về Thiết lập',[[node('Rời phiên Gia sư?','Dialog'),node('Ở lại'),node('Về thiết lập')],
+    [node('Thiết lập')],home],['Về thiết lập','Thiết lập']],
+  ['Matrix · rời phiên Gia sư (AlertDialog WebView 159)',[[node('Rời phiên Gia sư?','AlertDialog'),node('Ở lại'),node('Về thiết lập')],
+    [node('Thiết lập')],home],['Về thiết lập','Thiết lập']],
   ['IME · lưu nháp trước khi rời',[[tab],[node('Lưu nháp và rời trình sửa?','Dialog'),node('Lưu và rời')],home],
     ['Tổng quan','Lưu và rời']],
 ]) {

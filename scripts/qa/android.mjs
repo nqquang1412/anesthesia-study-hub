@@ -1,10 +1,11 @@
 import { randomUUID } from 'node:crypto';
 import { delay, need, Missing, clean } from './common.mjs';
-import { diagnostic, parseDisplayMetrics, startActivity } from './android-host.mjs';
-import { guarded, safPickerPackages } from './android-foreground.mjs';
+import { DeviceGuardError, diagnostic, parseDisplayMetrics, startActivity } from './android-host.mjs';
+import { ForegroundError, guarded, safPickerPackages } from './android-foreground.mjs';
 import { goHome } from './android-home.mjs';
 import { find, bounds, measure, parse, classifyTheme } from './measure.mjs';
 import { diagExit } from './android-exit.mjs';
+import { installHelper } from './ax-hold.mjs';
 import { runV9 } from './android-v9.mjs';
 import { runV11 } from './android-v11.mjs';
 import { runV5 } from './android-v5.mjs';
@@ -64,12 +65,43 @@ export async function manageCards({ tap, dump }) {
   return dump();
 }
 
-export function screen(host) {
+export function screen(host, { installAx = installHelper } = {}) {
   const { name, info } = host;
   const guard = guarded(host);
   const { adb, shell, active, assertForeground } = guard;
   const png = () => adb(['exec-out','screencap','-p'], true);
-  const dump = () => dumpUi(adb, name);
+  let axHelper;
+  const closeHelpers = () => {
+    const h = axHelper;
+    axHelper = undefined;
+    h?.close();
+  };
+  const dumpAx = async () => {
+    assertForeground();
+    axHelper ??= installAx({ ...host, adb, shell }, 'AxDump');
+    let last;
+    for (let attempt = 1; attempt <= 3; attempt++) {
+      if (attempt > 1) await delay(1500);
+      try {
+        const raw = String(axHelper.run(name) ?? '');
+        const start = raw.indexOf('<?xml') >= 0 ? raw.indexOf('<?xml') : raw.indexOf('<hierarchy');
+        const end = raw.lastIndexOf('</hierarchy>');
+        need(start >= 0 && end > start, 'AxDump thiếu cây XML hợp lệ');
+        const xml = raw.slice(start, end + '</hierarchy>'.length);
+        const nodes = parse(xml, name);
+        need(nodes.some(n => n.visible && n.label && n.cls !== 'WebView'), 'WebView chưa có nội dung');
+        return nodes;
+      } catch (e) {
+        const retryable = e instanceof Missing || e.adbCode === 'ETIMEDOUT' || e.status === 137 ||
+          /Missing window|AX clearCache|IllegalStateException|NullPointerException/i.test(e.message);
+        if (e instanceof DeviceGuardError || e instanceof ForegroundError ||
+          /ASH_FOREGROUND_ERROR/.test(e.message) || !retryable) throw e;
+        last = clean(e);
+      }
+    }
+    throw new Missing(`AxDump sau 3 lần · ${last}`);
+  };
+  const dump = () => (host.usb && typeof host.verifyDevice === 'function') ? dumpAx() : dumpUi(adb, name);
   const dumpSaf = () => dumpUi(adb, [name, ...safPickerPackages]);
   const tapXY = ([l,t,r,b]) => shell('input','tap', Math.floor((l+r)/2), Math.floor((t+b)/2));
   const tap = async (rx, nodes, ms = 650) => {
@@ -105,11 +137,43 @@ export function screen(host) {
     return nodes;
   };
   const manage = () => manageCards({ tap, dump });
-  const draft = async ({ allowScroll = false } = {}) => {
+  const draft = async ({ allowScroll = false, pause = delay } = {}) => {
+    if (host.usb && typeof host.verifyDevice === 'function') {
+      const initNodes = await dump();
+      const toolbar = find(initNodes, /^Công cụ đọc PDF$/);
+      const scrubber = find(initNodes, /^Điều hướng trang PDF$/);
+      let minY = toolbar ? toolbar.b[3] + 24 : Math.round(info.height * .12);
+      let maxY = scrubber ? scrubber.b[1] - 24 : Math.round(info.height * .88);
+      if (maxY <= minY) {
+        minY = Math.round(info.height * .12);
+        maxY = Math.round(info.height * .88);
+      }
+      const xs = [.46, .30, .62].map(f => Math.round(info.width * f));
+      const ys = Array.from({ length: 6 }, (_, row) => Math.round(minY + ((maxY - minY) * (row + 0.5)) / 6));
+      const points = ys.flatMap(y => xs.map(x => [x, y]));
+      for (const [x, y] of points) {
+        shell('input', 'motionevent', 'DOWN', x, y);
+        try {
+          await pause(900);
+        } finally {
+          host.adb(['shell', 'input', 'motionevent', 'UP', x, y]);
+        }
+        await pause(700);
+        const nodes = await dump();
+        if (find(nodes, /^Tạo highlight$/)) {
+          await tap(/^Tạo highlight$/, nodes);
+          const editor = await dump();
+          if (allowScroll) need(editor.some(n => n.label === 'Lưu highlight'), 'Thiếu form highlight');
+          else bounds(editor, /^Lưu highlight$/);
+          return editor;
+        }
+      }
+      throw new Missing(`Không chọn được văn bản PDF (lưới ${points.length} điểm)`);
+    }
     for (const y of [.41, .54, .34, .62]) {
       const x = Math.round(info.width * .46), top = Math.round(info.height * y);
       shell('input','swipe',x,top,x,top,800);
-      await delay(400);
+      await pause(400);
       const nodes = await dump();
       if (find(nodes, /^Tạo highlight$/)) {
         await tap(/^Tạo highlight$/,nodes);
@@ -132,10 +196,16 @@ export function screen(host) {
       await delay(500);
     }
     const nodes = await dump();
-    need(nodes.some(n => n.cls === 'EditText' && n.label.includes(value)), 'Chưa nhập được mã QA');
+    if (!nodes.some(n => n.cls === 'EditText' && n.label.includes(value))) {
+      const mutated = nodes.find(n => n.visible && n.cls === 'EditText' && n.label && n.label !== value && /[^\x00-\x7F]/.test(n.label));
+      if (mutated) {
+        throw new Missing(`Gboard đang ở bố cục gõ tiếng Việt (Telex/VNI) làm biến đổi mã QA ("${value}" → "${mutated.label}"); chuyển Gboard sang English rồi chạy lại`);
+      }
+      throw new Missing('Chưa nhập được mã QA');
+    }
     return nodes;
   };
-  return { ...host, ...guard, rawAdb: host.adb, png, dump, dumpSaf, tapXY, tap, start, back, exit, library, reader, manage, draft, type };
+  return { ...host, ...guard, rawAdb: host.adb, png, dump, dumpSaf, closeHelpers, tapXY, tap, start, back, exit, library, reader, manage, draft, type };
 }
 
 export async function init(a, target, restore, c) {
@@ -192,7 +262,7 @@ export async function android(a, c, repeat, v9Ops, validTarget, extra = {}) {
   const { id } = c.result;
   c.step('Đúng đích, version và sách QA synthetic');
   if (id === 'IME') return runIme(a, c);
-  if (id === 'IME-VI') return runImeVi(a, c, extra.imeLayout);
+  if (id === 'IME-VI') return runImeVi(a, c, extra.imeLayout, { imeAutoType: extra.imeAutoType });
   if (id === 'PBACK') return runPredictiveBack(a, c);
   if (id === 'Matrix') return runAndroidMatrix(a, c, extra.run);
   if (id === 'COLD-START') return runColdStart(a, c);

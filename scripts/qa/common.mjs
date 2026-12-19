@@ -33,7 +33,7 @@ export function clean(err) {
   for (const id of [process.env.ASH_QA_DEVICE, process.env.ANDROID_SERIAL]) {
     if (id) s = s.replaceAll(id, '<target>');
   }
-  return s.replace(/[a-z]:[\\/].*/i, '<path>').replace(/emulator-\d+/gi, '<avd>')
+  return s.replace(/(?<![\w.])[a-z]:[\\/].*/i, '<path>').replace(/emulator-\d+/gi, '<avd>')
     .replace(/[\w.+-]+@[\w.-]+\.[a-z]+/gi, '<account>').slice(0, 700);
 }
 

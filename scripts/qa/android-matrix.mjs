@@ -1,5 +1,6 @@
 import { clean, delay, Missing, need, themes } from './common.mjs';
-import { parseDisplayMetrics, qaPkg } from './android-host.mjs';
+import { qaPkg } from './android-host.mjs';
+import { waitDeviceOrientation } from './android-device.mjs';
 import { closeIme } from './android-ime.mjs';
 import { goHome } from './android-home.mjs';
 import { setupButton } from './android-v5.mjs';
@@ -9,32 +10,6 @@ export const androidMatrixOrder = Object.freeze([
   'dashboard', 'setup', 'question', 'explanation', 'shelf', 'reader',
   'front', 'back', 'osce', 'general', 'backup', 'palette',
 ]);
-
-async function waitForOrientation(a, wanted, timeoutMs, pause, log) {
-  const read = () => parseDisplayMetrics(
-    a.shell('dumpsys', 'window', 'displays'),
-    a.shell('wm', 'size'),
-    a.shell('wm', 'density'),
-  );
-  let m = read();
-  if (m.orientation === wanted) {
-    Object.assign(a.info, { width: m.width, height: m.height, dpi: m.physicalDensity });
-    return true;
-  }
-  const label = wanted === 'landscape' ? 'NGANG (2400×1504)' : 'DỌC (1504×2400)';
-  log(`[Matrix] Vui lòng xoay NP05J sang màn hình ${label} (hạn ${Math.round(timeoutMs / 1000)} s)...`);
-  const deadline = Date.now() + timeoutMs;
-  while (Date.now() < deadline) {
-    await pause(1500);
-    m = read();
-    if (m.orientation === wanted) {
-      Object.assign(a.info, { width: m.width, height: m.height, dpi: m.physicalDensity });
-      await pause(800);
-      return true;
-    }
-  }
-  return false;
-}
 
 async function applyTheme(a, c, mode, pause) {
   await goHome(a, c, pause, closeIme);
@@ -73,12 +48,19 @@ async function capturePortraitTheme(a, c, run, mode, pause) {
 
   await snap('backup', async () => {
     await goHome(a, c, pause, closeIme);
-    await a.tap(/^Thêm$/);
-    const more = await a.dump();
-    const cfg = more.find(n => n.visible && n.clickable && n.parent === 'Thêm mục điều hướng' && /^Cài đặt$/.test(n.label));
-    need(cfg, 'Thiếu Cài đặt trong Thêm');
-    a.tapXY(cfg.b);
-    await pause(650);
+    const navNodes = await a.dump();
+    const directCfg = navNodes.find(n => n.visible && n.clickable && n.parent !== 'Thanh tiêu đề di động' && /^Cài đặt$/.test(n.label));
+    if (directCfg) {
+      a.tapXY(directCfg.b);
+      await pause(650);
+    } else {
+      await a.tap(/^Thêm$/, navNodes);
+      const more = await a.dump();
+      const cfg = more.find(n => n.visible && n.clickable && n.parent === 'Thêm mục điều hướng' && /^Cài đặt$/.test(n.label));
+      need(cfg, 'Thiếu Cài đặt trong Thêm');
+      a.tapXY(cfg.b);
+      await pause(650);
+    }
     await a.tap(/^Đồng bộ & Sao lưu$/);
     await a.tap(/^Sao lưu$/);
     await pause(600);
@@ -145,9 +127,16 @@ async function capturePortraitTheme(a, c, run, mode, pause) {
   await goHome(a, c, pause, closeIme);
 
   await snap('osce', async () => {
-    await a.tap(/^Thêm$/);
-    await a.tap(/^OSCE & Sổ tay$/);
-    await pause(600);
+    const navNodes = await a.dump();
+    const directOsce = navNodes.find(n => n.visible && n.clickable && /^(OSCE|OSCE & Sổ tay)$/.test(n.label));
+    if (directOsce) {
+      a.tapXY(directOsce.b);
+      await pause(600);
+    } else {
+      await a.tap(/^Thêm$/, navNodes);
+      await a.tap(/^OSCE & Sổ tay$/);
+      await pause(600);
+    }
   });
   await goHome(a, c, pause, closeIme);
 
@@ -176,7 +165,7 @@ export async function runAndroidMatrix(
   };
 
   try {
-    const isPort = await waitForOrientation(a, 'portrait', rotationTimeoutMs, pause, log);
+    const isPort = await waitDeviceOrientation(a, 'portrait', rotationTimeoutMs, pause, log, 'Matrix');
     need(isPort, 'Hết thời gian chờ xoay dọc trước Matrix');
     for (const mode of themes) {
       report.portrait[mode] = await capturePortraitTheme(a, c, run, mode, pause);
@@ -186,8 +175,8 @@ export async function runAndroidMatrix(
       });
     }
 
-    // Sau 3 theme dọc (kết thúc ở obsidian), mời xoay ngang chụp Tổng quan + Reader.
-    const isLand = await waitForOrientation(a, 'landscape', rotationTimeoutMs, pause, log);
+    // Sau 3 theme dọc (kết thúc ở obsidian), xoay ngang chụp Tổng quan + Reader.
+    const isLand = await waitDeviceOrientation(a, 'landscape', rotationTimeoutMs, pause, log, 'Matrix');
     if (isLand) {
       try {
         await goHome(a, c, pause, closeIme);
@@ -205,7 +194,8 @@ export async function runAndroidMatrix(
       }
       await goHome(a, c, pause, closeIme);
       c.step('matrix-land-obsidian', report.landscape);
-      await waitForOrientation(a, 'portrait', 60000, pause, log);
+      const portrait = await waitDeviceOrientation(a, 'portrait', 60000, pause, log, 'Matrix');
+      if (a.autoRotate) need(portrait, 'Chưa xác nhận xoay dọc sau Matrix');
     } else {
       const msg = `Hết thời gian chờ xoay ngang (${Math.round(rotationTimeoutMs / 1000)} s)`;
       report.landscape.dashboard = { status: 'NOT_TESTED', reason: msg };

@@ -1,5 +1,6 @@
 import { clean, delay, Missing, need } from './common.mjs';
-import { parseDisplayMetrics, qaPkg, readDeviceFontScale, setDeviceFontScale } from './android-host.mjs';
+import { qaPkg, readDeviceFontScale, setDeviceFontScale } from './android-host.mjs';
+import { waitDeviceOrientation } from './android-device.mjs';
 import { find } from './measure.mjs';
 import { goHome } from './android-home.mjs';
 import { setDisplay, withDisplay } from './android-display.mjs';
@@ -21,13 +22,20 @@ export async function closeIme(a, pause) {
   need(frame(a).open === false, 'Back chưa đóng IME');
 }
 
+function findHighlightDialog(nodes) {
+  return find(nodes, /^Tạo hoặc chỉnh sửa highlight/, 'Dialog')
+    ?? (find(nodes, /^Đóng khung ghi chú highlight$/, 'Button')
+      ? nodes.find(n => n.visible && n.cls === 'AlertDialog')
+      : null);
+}
+
 // Chỉ cuộn trước khi focus ô cần đo. Giữ nguyên vị trí sau focus.
 async function reveal(a, row, select, pause) {
   const { width, height } = row;
   for (let i = 0; i < 12; i++) {
     const nodes = await a.dump();
     const node = need(select(nodes), 'Thiếu phần tử trong form ' + row.flow);
-    const dialog = find(nodes,/^Tạo hoặc chỉnh sửa highlight/,'Dialog');
+    const dialog = findHighlightDialog(nodes);
     const top = dialog ? dialog.b[1] : height * (row.flow === 'devine' ? .2 : .135);
     const bottom = dialog ? dialog.b[3] : height * .91;
     if (node.visible && node.b[1] > top && node.b[3] < bottom &&
@@ -48,8 +56,15 @@ async function openForm(a, row, pause) {
     await a.draft({ allowScroll:true });
     return;
   }
-  await a.tap(/^Thêm$/);
-  await a.tap(/^OSCE & Sổ tay$/);
+  const navNodes = await a.dump();
+  const directOsce = navNodes.find(n => n.visible && n.clickable && /^(OSCE|OSCE & Sổ tay)$/.test(n.label));
+  if (directOsce) {
+    a.tapXY(directOsce.b);
+    await pause(650);
+  } else {
+    await a.tap(/^Thêm$/, navNodes);
+    await a.tap(/^OSCE & Sổ tay$/);
+  }
   await a.tap(/^Sổ tay$/);
   if (row.flow === 'editor') {
     await a.tap(/^Thêm mục$/);
@@ -67,14 +82,31 @@ async function openForm(a, row, pause) {
   await pause(850);
 }
 
+export function findEditorVerifyCheckbox(nodes) {
+  const labeled = nodes.find(n => n.cls === 'CheckBox' && n.label === 'Tôi đã đối chiếu nội dung với nguồn.');
+  if (labeled) return labeled;
+  // WebView 159 trên Android 16 xuất <label className="rs-check"><input type="checkbox"/>...</label>
+  // thành CheckBox nhãn rỗng duy nhất ngay trước nút "Kiểm tra" và "Lưu và kích hoạt".
+  const checkIdx = nodes.findIndex(n => n.cls === 'Button' && n.label === 'Kiểm tra');
+  const saveIdx = nodes.findIndex(n => n.cls === 'Button' && n.label === forms.editor.action);
+  if (checkIdx < 0 || saveIdx <= checkIdx) return undefined;
+  const boxes = nodes.filter(n => n.cls === 'CheckBox');
+  if (boxes.length !== 1 || boxes[0].label) return undefined;
+  const idx = nodes.indexOf(boxes[0]);
+  if (idx < 0 || idx >= checkIdx) return undefined;
+  const betweenCheck = nodes.slice(idx + 1, checkIdx);
+  const betweenSave = nodes.slice(checkIdx + 1, saveIdx);
+  const inert = n => n.cls === 'View' && !n.label && !n.clickable;
+  return betweenCheck.every(inert) && betweenSave.every(inert) ? boxes[0] : undefined;
+}
+
 export async function enableSave(a, row, pause) {
   // Editor.tsx:1029 chỉ bật "Lưu và kích hoạt" khi checkbox được tick (disabled={!checked || busy}).
   // Không dựa vào node.checked của WebView (có thể luôn trả false và gây bỏ tick khi gọi lần hai).
   const saveBtn = list => list.find(n => n.cls === 'Button' && n.label === forms.editor.action);
   const current = await a.dump();
   if (saveBtn(current)?.clickable) return;
-  const { node, nodes } = await reveal(a,row,list => list.find(n => n.cls === 'CheckBox' &&
-    n.label === 'Tôi đã đối chiếu nội dung với nguồn.'),pause);
+  const { node, nodes } = await reveal(a,row,findEditorVerifyCheckbox,pause);
   if (saveBtn(nodes)?.clickable) return;
   // Form mới trống trên overlay QA. Chỉ thử phản hồi validation, không tạo học liệu hợp lệ.
   need(!inputNodes(nodes,'editor')[0].label && node.clickable, 'Không phải mục QA trống');
@@ -169,7 +201,7 @@ async function switchField(a,c,row,second,pause) {
       row.switchStatus = row.switchMeasurement.fieldPass ? 'PASS' : bug;
       return;
     }
-    const dialog = find(nodes,/^Tạo hoặc chỉnh sửa highlight/,'Dialog');
+    const dialog = findHighlightDialog(nodes);
     const top = Math.max(row.height*.16, dialog?.b[1] ?? 0);
     if (i === 3 || bottom-top < row.densityDpi*.5) break;
     const up = next.visible ? next.b[3] > bottom : row.flow === 'editor';
@@ -225,28 +257,6 @@ async function measureField(a,c,row,pause) {
   delete row.reason;
 }
 
-async function waitDeviceOrientation(a, wanted, timeoutMs, pause, log) {
-  const read = () => parseDisplayMetrics(
-    a.shell('dumpsys', 'window', 'displays'),
-    a.shell('wm', 'size'),
-    a.shell('wm', 'density'),
-  );
-  let m = read();
-  if (m.orientation === wanted) return m;
-  const label = wanted === 'landscape' ? 'NGANG (2400×1504)' : 'DỌC (1504×2400)';
-  log(`[IME] Vui lòng xoay NP05J sang màn hình ${label} (hạn ${Math.round(timeoutMs / 1000)} s)...`);
-  const deadline = Date.now() + timeoutMs;
-  while (Date.now() < deadline) {
-    await pause(1500);
-    m = read();
-    if (m.orientation === wanted) {
-      await pause(800);
-      return m;
-    }
-  }
-  return null;
-}
-
 async function runImeProfileFlows(a, c, p, current, rows, pause) {
   await goHome(a,c,pause,closeIme);
   for (const flow of Object.keys(forms)) {
@@ -292,7 +302,7 @@ export async function runIme(a,c,pause = delay, { rotationTimeoutMs = 300000, lo
         const current = { ...p };
         ime.profiles.push(current);
         const rows = ime.rows.filter(row => row.key === p.key);
-        const metrics = await waitDeviceOrientation(a, p.orientation, rotationTimeoutMs, pause, log);
+        const metrics = await waitDeviceOrientation(a, p.orientation, rotationTimeoutMs, pause, log, 'IME');
         if (!metrics) {
           const reason = `Hết thời gian chờ xoay màn hình ${p.orientation} (${Math.round(rotationTimeoutMs / 1000)} s)`;
           for (const row of rows) row.reason = reason;
@@ -318,7 +328,8 @@ export async function runIme(a,c,pause = delay, { rotationTimeoutMs = 300000, lo
         }
         await runImeProfileFlows(a, c, p, current, rows, pause);
       }
-      await waitDeviceOrientation(a, 'portrait', 60000, pause, log);
+      const portrait = await waitDeviceOrientation(a, 'portrait', 60000, pause, log, 'IME');
+      if (a.autoRotate) need(portrait, 'Chưa xác nhận xoay dọc sau IME');
     } catch (e) {
       primary = e;
     } finally {

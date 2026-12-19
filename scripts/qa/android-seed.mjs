@@ -1,6 +1,7 @@
 import path from 'node:path';
 import { clean, delay, Missing, need, plain, seed, seedHash, sha256 } from './common.mjs';
-import { deviceSeedRemote, qaPkg } from './android-host.mjs';
+import { deviceSeedRemote, DeviceGuardError, qaPkg } from './android-host.mjs';
+import { ForegroundError } from './android-foreground.mjs';
 import { verifyQaAvd, withAvdRoot } from './android-adbd.mjs';
 import { goHome, UiError, uiFailure } from './android-home.mjs';
 
@@ -8,6 +9,20 @@ const zip = /^(?:Bản sao lưu nội bộ:\s*)?ash_ui_audit_seed\.zip$/i;
 const ack = /^Tôi đã đối chiếu số liệu/;
 const match = (node, rx) => rx.test(node.label) || rx.test(node.desc || '');
 const button = (nodes, rx) => nodes.find(n => n.visible && n.clickable && match(n, rx));
+
+export function findSafFileNode(safNodes, fileName = 'ash_ui_audit_seed.zip') {
+  const target = fileName.trim().toLowerCase();
+  const isPreview = n =>
+    n.cls === 'ImageView' ||
+    n.cls === 'ImageButton' ||
+    /preview|xem trước|xem nhanh/i.test(n.desc || '') ||
+    /preview|xem trước|xem nhanh/i.test(n.label || '');
+  return (
+    safNodes.find(n => n.visible && !isPreview(n) && n.cls === 'TextView' && n.label.trim().toLowerCase() === target) ??
+    safNodes.find(n => n.visible && !isPreview(n) && n.label.trim().toLowerCase() === target) ??
+    null
+  );
+}
 
 async function confirmSeedPreflight(a, run, wait, tap) {
   const preflight = nodes => nodes.some(n => match(n, /^Kiểm tra & xác nhận khôi phục dữ liệu$/))
@@ -18,7 +33,7 @@ async function confirmSeedPreflight(a, run, wait, tap) {
     if (check) return check.visible && check.clickable && check;
     // Kho trống không yêu cầu requiresOverwriteAck.
     if (nodes.some(n => match(n, /^Kho hiện tại trống$/))) return 'empty';
-  }, true);
+  }, true, 10);
   if (box !== 'empty' && !box.checked) tap(box);
   tap(await wait('preflight · Xác nhận khôi phục', nodes =>
     preflight(nodes) && button(nodes, /^Xác nhận khôi phục$/), true));
@@ -179,9 +194,16 @@ export async function restoreSeedDevice(
     step = 'về Tổng quan';
     await goHome(a, c, pause);
 
-    tap(await wait('Thêm', nodes => button(nodes, /^Thêm$/)));
-    tap(await wait('Cài đặt trong Thêm', nodes =>
-      button(nodes.filter(n => n.parent === 'Thêm mục điều hướng'), /^Cài đặt$/)));
+    const navNodes = await a.dump();
+    const directSettings = button(navNodes.filter(n => n.parent !== 'Thanh tiêu đề di động'), /^Cài đặt$/);
+    if (directSettings) {
+      tap(directSettings);
+      await pause(650);
+    } else {
+      tap(await wait('Thêm', nodes => button(nodes, /^Thêm$/)));
+      tap(await wait('Cài đặt trong Thêm', nodes =>
+        button(nodes.filter(n => n.parent === 'Thêm mục điều hướng'), /^Cài đặt$/)));
+    }
     for (const rx of [/^Đồng bộ & Sao lưu$/, /^Sao lưu$/]) {
       tap(await wait(rx.source, nodes => button(nodes, rx), true));
     }
@@ -206,12 +228,26 @@ export async function restoreSeedDevice(
         }
         try {
           const safNodes = await a.dumpSaf();
-          const hit = safNodes.find(n => n.visible && (match(n, /ash_ui_audit_seed\.zip/i)));
+          const hit = findSafFileNode(safNodes);
           if (hit) {
             tap(hit);
-            await pause(1200);
-            selected = true;
-            break;
+            for (let p = 0; p < 6; p++) {
+              await pause(700);
+              if (a.active()) { selected = true; break; }
+            }
+            if (!selected) {
+              const afterSaf = await a.dumpSaf();
+              const confirmBtn = afterSaf.find(n => n.visible && n.clickable && match(n, /^(Chọn|Select|Mở|Open)$/i));
+              if (confirmBtn) {
+                tap(confirmBtn);
+                for (let p = 0; p < 4; p++) {
+                  await pause(600);
+                  if (a.active()) { selected = true; break; }
+                }
+              }
+            }
+            if (selected) break;
+            continue;
           }
           if (i === 1) {
             const roots = safNodes.find(n => n.visible && n.clickable && match(n, /^(Hiển thị gốc|Show roots|Mở ngăn điều hướng|Open navigation drawer)$/i));
@@ -223,7 +259,9 @@ export async function restoreSeedDevice(
           }
           const x = Math.round(a.info.width / 2), h = a.info.height;
           a.shell('input', 'swipe', x, Math.round(h * .72), x, Math.round(h * .35), 350);
-        } catch {}
+        } catch (e) {
+          if (e instanceof ForegroundError || e instanceof DeviceGuardError) throw e;
+        }
       }
 
       if (!selected) {

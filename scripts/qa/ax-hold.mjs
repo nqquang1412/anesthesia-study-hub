@@ -39,12 +39,12 @@ function build(dir, type) {
 
 // JAR riêng trên overlay của AVD, dùng lại trong cùng một ca. Không cài APK.
 export function installHelper(a, type) {
-  need(['AxHold','V9Back'].includes(type), 'Sai công cụ UiAutomation');
+  need(['AxHold','V9Back','AxDump'].includes(type), 'Sai công cụ UiAutomation');
   const verify = () => {
     if (a.usb) {
-      need(type === 'V9Back', 'AxHold chỉ dùng AVD w4qa do harness mở');
+      need(type === 'V9Back' || type === 'AxDump', 'AxHold chỉ dùng AVD w4qa do harness mở');
       need(a.name === qaPkg && typeof a.verifyDevice === 'function',
-        'Trên thiết bị thật chỉ cho phép helper V9Back cho gói .w4qa đã xác minh');
+        'Trên thiết bị thật chỉ cho phép helper ' + type + ' cho gói .w4qa đã xác minh');
       a.verifyDevice();
       return;
     }

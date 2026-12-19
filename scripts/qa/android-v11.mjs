@@ -21,11 +21,25 @@ const remove = /^Xóa thẻ [\w-]+$/;
 const stay = /^Ở lại$/;
 const discard = /^Bỏ thay đổi$/;
 const summary = /^Xem tóm tắt · (?:Gia sư|Thi thử) · (?:\d+ câu|Tất cả câu (?:đến hạn|phù hợp)|Chưa chọn số câu)$/;
-const title = nodes => nodes.find(n => n.visible && n.parent === 'Thanh tiêu đề di động' && n.cls === 'TextView')?.label;
+export function title(nodes) {
+  const direct = nodes.find(n => n.visible && n.parent === 'Thanh tiêu đề di động' && n.cls === 'TextView')?.label;
+  if (direct) return direct;
+  const maxH = Math.max(1600, ...nodes.map(n => n.b?.[3] || 0));
+  const searchBtn = nodes.find(n => n.visible && n.clickable && n.label === 'Tìm nhanh' && n.b[3] <= maxH * 0.15);
+  if (!searchBtn) return undefined;
+  return nodes.find(n => {
+    if (!n.visible || n.cls !== 'TextView' || !n.label || n.b[2] > searchBtn.b[0]) return false;
+    const midY = (n.b[1] + n.b[3]) / 2;
+    return midY >= searchBtn.b[1] && midY <= searchBtn.b[3];
+  })?.label;
+}
 
-function destination(nodes) {
+const hasHighlightSheet = nodes =>
+  Boolean(find(nodes, sheet) || (find(nodes, /^Đóng khung ghi chú highlight$/) && nodes.some(n => n.label === 'Lưu highlight')));
+
+export function destination(nodes) {
   if (find(nodes,/^(Nhóm cài đặt|Đóng Cài đặt)$/) || title(nodes) === 'Cài đặt') return 'settings';
-  if (find(nodes,sheet)) return 'draft';
+  if (hasHighlightSheet(nodes)) return 'draft';
   if (dashboard(nodes)) return 'dashboard';
   if (find(nodes,pdf)) return 'reader';
   if (find(nodes,/^Tủ sách của bạn$/) && find(nodes,book)) return 'shelf';
@@ -45,7 +59,7 @@ function page(nodes) {
 }
 
 function note(nodes) {
-  need(find(nodes,sheet) && nodes.some(n => n.label === 'Lưu highlight'), 'Thiếu sheet highlight');
+  need(hasHighlightSheet(nodes) && nodes.some(n => n.label === 'Lưu highlight'), 'Thiếu sheet highlight');
   const field = inputNodes(nodes,'reader')[1];
   need(field.visible && typeof field.value === 'string', 'Thiếu giá trị ô ghi chú lề');
   return field;
@@ -87,6 +101,26 @@ async function selectCard(a, row, shot, pause) {
   await pause(750);
 }
 
+export function findBookMenuButton(shelf) {
+  const labeled = shelf.find(n => n.visible && n.clickable && /^Tùy chọn cho Giáo trình.*QA synthetic/.test(n.label));
+  if (labeled) return { node: labeled, kind: 'label' };
+  const cards = shelf.filter(n => n.visible && book.test(n.label));
+  need(cards.length === 1, 'Thiếu nút Tùy chọn của sách QA synthetic');
+  const card = cards[0];
+  const cardIdx = shelf.indexOf(card);
+  const [cl, ct, cr, cb] = card.b;
+  const candidates = shelf.slice(cardIdx + 1).filter(n => {
+    if (n.cls !== 'Button' || !n.visible || !n.clickable || n.label !== '') return false;
+    const [l, t, r, b] = n.b;
+    if (l < cl || t < ct || r > cr || b > cb) return false;
+    const cx = (l + r) / 2, cy = (t + b) / 2;
+    return cx > (cl + cr) / 2 && cy < ct + (cb - ct) * 0.25;
+  });
+  const nextBtn = shelf.slice(cardIdx + 1).find(n => n.cls === 'Button' && n.visible);
+  need(candidates.length === 1 && candidates[0] === nextBtn, 'Thiếu nút Tùy chọn của sách QA synthetic');
+  return { node: candidates[0], kind: 'fallback-unlabeled' };
+}
+
 async function prepare(a, row, shot, pause) {
   const { mode, round } = row;
   if (mode === 'reader') {
@@ -109,7 +143,10 @@ async function prepare(a, row, shot, pause) {
     const shelf = await a.library();
     need(destination(shelf) === 'shelf' && !find(shelf,menu), 'Thiếu Tủ sách');
     shot('shelf');
-    await a.tap(/^Tùy chọn cho Giáo trình.*QA synthetic/,shelf);
+    const { node: menuBtn, kind } = findBookMenuButton(shelf);
+    row.menuButton = kind;
+    if (kind === 'label') await a.tap(/^Tùy chọn cho Giáo trình.*QA synthetic/, shelf);
+    else { a.tapXY(menuBtn.b); await pause(650); }
   } else if (mode === 'delete') {
     await selectCard(a,row,shot,pause);
   } else {
@@ -131,8 +168,13 @@ async function prepare(a, row, shot, pause) {
     row.sessionBefore = find(session,summary)?.label;
     need(destination(session) === 'workbench' && row.sessionBefore?.endsWith('· ' + limit + ' câu'),
       'Chưa xác nhận số câu đã đổi');
-    const settings = session.find(n => n.visible && n.clickable && n.label === 'Cài đặt' && n.parent === 'Thanh tiêu đề di động');
-    need(settings, 'Thiếu Cài đặt trên topbar');
+    const topbarSettings = session.find(n => n.visible && n.clickable && n.label === 'Cài đặt' && n.parent === 'Thanh tiêu đề di động');
+    const navSettings = topbarSettings
+      ? null
+      : session.find(n => n.visible && n.clickable && n.label === 'Cài đặt' && n.parent === 'Điều hướng di động');
+    const settings = topbarSettings ?? navSettings;
+    need(settings, 'Thiếu Cài đặt trên topbar hoặc thanh điều hướng di động');
+    row.settingsMode = topbarSettings ? 'topbar-dialog' : 'nav-tab';
     shot('session');
     a.tapXY(settings.b);
     await pause(750);
@@ -166,7 +208,8 @@ async function verify(a, row, shot, pause) {
   if (row.mode === 'draft' && !confirmation(nodes) && find(nodes,/^(Ở lại|Bỏ thay đổi|Bỏ thay đổi chưa lưu\?)$/))
     throw new Missing('Thiếu bằng chứng hộp xác nhận nháp');
   need(row.destination, 'Chưa nhận diện màn sau Back');
-  if (row.destination !== targets[row.mode]) return 'Sai màn sau Back · ' + row.destination;
+  const expected = row.mode === 'settings' && row.settingsMode === 'nav-tab' ? 'dashboard' : targets[row.mode];
+  if (row.destination !== expected) return 'Sai màn sau Back · ' + row.destination;
   if (row.mode !== 'draft' && find(nodes,/./,'Dialog')) return 'Còn hộp thoại sau Back';
   switch (row.mode) {
     case 'reader': {
@@ -208,6 +251,7 @@ async function verify(a, row, shot, pause) {
       break;
     }
     case 'settings':
+      if (row.settingsMode === 'nav-tab') break;
       row.sessionAfter = find(nodes,summary)?.label;
       need(row.sessionAfter, 'Thiếu tóm tắt phiên sau Back');
       if (row.sessionAfter !== row.sessionBefore) return 'Thay đổi thiết lập phiên';
@@ -219,7 +263,7 @@ async function verify(a, row, shot, pause) {
 async function dismissDraft(a, pause) {
   await closeIme(a,pause);
   let nodes = await a.dump();
-  if (find(nodes,sheet) && !confirmation(nodes)) {
+  if (hasHighlightSheet(nodes) && !confirmation(nodes)) {
     await a.tap(/^Đóng khung ghi chú highlight$/,nodes);
     nodes = await a.dump();
   }
@@ -244,11 +288,12 @@ export function v11ImagesComplete({ key, images, steps, env }, repeat) {
       if (row.destination === 'confirm' && mode === 'draft' && !has('stay')) return false;
       if (row.pageAfter && !has('reopened')) return false;
       if (row.status === bug) continue;
-      if (row.status !== 'PASS' || row.destination !== targets[mode]) return false;
+      const expectedDest = mode === 'settings' && row.settingsMode === 'nav-tab' ? 'dashboard' : targets[mode];
+      if (row.status !== 'PASS' || row.destination !== expectedDest) return false;
       if (mode === 'reader' && (!row.book || !row.pageBefore || row.pageBefore !== row.pageAfter)) return false;
       if (mode === 'draft' && !row.draftRetained) return false;
       if (mode === 'delete' && (!row.card || !row.cardRetained || !row.countBefore)) return false;
-      if (mode === 'settings' && (!row.sessionBefore || row.sessionBefore !== row.sessionAfter)) return false;
+      if (mode === 'settings' && row.settingsMode !== 'nav-tab' && (!row.sessionBefore || row.sessionBefore !== row.sessionAfter)) return false;
     }
   }
   return true;

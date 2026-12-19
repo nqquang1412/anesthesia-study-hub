@@ -15,6 +15,8 @@ import {
   serialHash,
   setDeviceFontScale,
   verifyDeviceIdentity,
+  waitDeviceOrientation,
+  withDeviceRotation,
 } from './android-device.mjs';
 import { need, plain, qa, delay, command, clean, Missing, ps, sha256, hasSecret } from './common.mjs';
 
@@ -120,10 +122,9 @@ function checkPackage(shell, name) {
 
 export function startActivity(shell, name, usb = false, { noHistory = false } = {}) {
   need(!usb || !noHistory, 'NO_HISTORY chỉ dùng trên AVD');
+  need(!usb || name === qaPkg, 'Thiết bị thật chỉ khởi chạy gói QA .w4qa');
   checkPackage(shell, name);
-  // AVD audit dùng component tường minh. Giữ intent của bản w4qa trên máy thật.
-  const args = usb ? ['-a','android.intent.action.MAIN','-c','android.intent.category.LAUNCHER','-p',name]
-    : [...(noHistory ? ['-f','0x50000000'] : []), '-n', name + '/' + pkg + '.MainActivity'];
+  const args = [...(!usb && noHistory ? ['-f','0x50000000'] : []), '-n', name + '/' + pkg + '.MainActivity'];
   need(shell('am','start','-W',...args).includes('Status: ok'), 'Không mở được app QA');
 }
 
@@ -160,7 +161,7 @@ export function device(confirmed, deps = {}) {
   return { ...host, usb: true, verifyDevice, deviceCtx, deviceMeta };
 }
 
-export async function deviceSession(use, apk, { confirmed = false, run = null, pause = delay, deps = {} } = {}) {
+export async function deviceSession(use, apk, { confirmed = false, run = null, autoRotate = false, pause = delay, deps = {} } = {}) {
   need(confirmed, 'Target thiết bị thật bắt buộc truyền -DeviceConfirmed / --device-confirmed');
   const target = deps.serial ?? process.env.ASH_QA_DEVICE;
   need(target && /^[a-zA-Z0-9_-]+$/.test(target) && !target.startsWith('emulator-'),
@@ -227,7 +228,17 @@ export async function deviceSession(use, apk, { confirmed = false, run = null, p
       fontChanged = true;
     }
     host.info.fontScale = 1.0;
-    await use(host);
+    if (autoRotate) {
+      host.autoRotate = true;
+      host.deviceReport = deviceReport;
+      await withDeviceRotation(host, async () => {
+        need(await waitDeviceOrientation(host, 'portrait', 60000, pause, console.log, 'NP05J'),
+          'Hết thời gian chờ xoay dọc trước khi khởi tạo NP05J');
+        await use(host);
+      }, pause);
+    } else {
+      await use(host);
+    }
   } catch (e) {
     primary = e;
   } finally {
@@ -251,7 +262,10 @@ export async function deviceSession(use, apk, { confirmed = false, run = null, p
       cleanup = clean(e);
     }
   }
-  if (cleanup) throw new Error((primary ? clean(primary) + ' · ' : '') + 'Dọn dẹp thiết bị thật · ' + cleanup);
+  if (cleanup) {
+    const ErrorClass = primary instanceof DeviceGuardError ? DeviceGuardError : Error;
+    throw new ErrorClass((primary ? clean(primary) + ' · ' : '') + 'Dọn dẹp thiết bị thật · ' + cleanup);
+  }
   if (primary) throw primary;
 }
 

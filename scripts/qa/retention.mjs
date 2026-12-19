@@ -123,8 +123,15 @@ export async function observeSave(a, trial, save, probe, now = () => performance
     const observed = now();
     const signal = trial.signal = { ...probe(nodes), attempt };
     if (!signal.confirmed) continue;
-    const frame = a.png();
-    a.back();
+    const isRealDevice = Boolean(a.usb && typeof a.verifyDevice === 'function');
+    let frame = null;
+    if (isRealDevice) {
+      a.back();
+      trial.signalFrame = 'SKIPPED_REAL_DEVICE_LATENCY';
+    } else {
+      frame = a.png();
+      a.back();
+    }
     const done = now();
     Object.assign(trial, { tapToSignalMs: Math.ceil(observed - start),
       signalToBackMs: Math.ceil(done - observed), tapToBackMs: Math.ceil(done - start),
@@ -237,7 +244,7 @@ export async function retention(a, c, pause = delay) {
       if (e instanceof Missing && a.active()) c.shot(key + '-unconfirmed', a.png());
       throw e;
     }
-    c.shot(key + '-signal', frame);
+    if (frame) c.shot(key + '-signal', frame);
     await exitAppForRetention(a, trial, pause);
     const { signal, tapToSignalMs, signalToBackMs, tapToBackMs, backs, activityExitedAt, reopenMode } = trial;
     c.step(key + '-back', { signal, tapToSignalMs, signalToBackMs, tapToBackMs, backs, activityExitedAt, reopenMode });

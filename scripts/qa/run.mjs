@@ -18,7 +18,7 @@ import { alert, trialSummary } from './retention.mjs';
 
 const reference = {
   IME: 'RM-03 · khoảng hở ô nhập ≥ 8 dp trên AVD/NP05J',
-  'IME-VI': 'RM-03 · bán thủ công Telex/VNI thật trên Gboard NP05J (Laban Key NOT_TESTED)',
+  'IME-VI': 'RM-03 · Telex/VNI trên Gboard NP05J (Laban Key NOT_TESTED)',
   PBACK: 'ASH-UX-074 · predictive Back Android 16 trên NP05J (Tổng quan + lớp phủ)',
   AX: 'RM-02 · cây UI khi mở lại',
   AXPRIME: 'RM-02 · cây UI sau --windows đầu lượt',
@@ -64,6 +64,10 @@ if (isDevice) {
   const unsupported = requested.filter(id => !platform.device.includes(id));
   need(!unsupported.length, 'Ca không chạy trên target device: ' + unsupported.join(', '));
 }
+const imeAutoType = flags.includes('--ime-auto-type');
+const autoRotate = flags.includes('--auto-rotate');
+need(!imeAutoType || (isDevice && requested.includes('IME-VI')), '--ime-auto-type chỉ dùng với -Cases IME-VI -Targets device');
+need(!autoRotate || isDevice, '--auto-rotate chỉ dùng với -Targets device');
 const imeLayout = parseImeLayout(flags, requested.includes('IME-VI'));
 if (requested.includes('IME-VI') || requested.includes('PBACK')) {
   need(isDevice, 'IME-VI và PBACK chỉ chạy với -Targets device -DeviceConfirmed');
@@ -134,6 +138,7 @@ const run = { sha, runId, date, started: new Date().toISOString(), repeat, resul
   ...(build && { exeKind: build.exeKind, refSha: build.refSha, exeSha256: build.exeSha256, port: build.port }),
   ...((selected.has('avd') || isDevice) && { appId: avd.appId, apkSha256: apk?.apkSha256 ?? null, seedSha256: null, seedRestored: false }),
   ...(imeLayout && { imeLayout }),
+  ...(isDevice && { imeAutoType, autoRotate }),
   ...(apk && {
     applicationId: apk.applicationId, versionCode: apk.versionCode, certificateSha256: apk.certificateSha256,
     apkRefSha: apk.apkRefSha ?? null, apkBuild: apk.apkBuild ?? null,
@@ -150,7 +155,8 @@ const flush = () => {
       : `**Cảnh báo truy vết APK:** ${apk.apkBuildWarning} · \`apkSha256=${apk.apkSha256.slice(0,12)}…\``
   ) : null;
   const deviceMetaLine = run.device
-    ? `NP05J thật: \`model=${run.device.model}\` · \`API ${run.device.api}\` · \`${run.device.abi}\` · \`serialHash=${run.device.serialHashPrefix}…\` · \`fontRestored=${run.device.restored}\``
+    ? `NP05J thật: \`model=${run.device.model}\` · \`API ${run.device.api}\` · \`${run.device.abi}\` · \`serialHash=${run.device.serialHashPrefix}…\` · \`fontRestored=${run.device.restored}\`` +
+      (run.device.rotationSettings ? ` · \`rotationRestored=${run.device.rotationSettings.restored}\`` : '')
     : null;
   const lines = [p0 ? '**' + alert + '**\n' : '', '# RM-00 · ' + sha.slice(0,7), '',
     ...(run.cleanupError ? ['**Cảnh báo khi dọn dẹp** · ' + run.cleanupError, ''] : []),
@@ -185,11 +191,12 @@ const flush = () => {
       const passed = appFields.filter(f => f.status === 'PASS').length;
       const bugs = appFields.filter(f => f.status === 'PRODUCT_BUG_REPRODUCED').length;
       const nt = appFields.filter(f => f.status === 'NOT_TESTED').length;
-      lines.push(`| ↳ IME-VI (${vi.layout.toUpperCase()}) | Gboard · Laban Key NOT_TESTED | ${passed}/${appFields.length} đạt · ${bugs} lỗi · ${nt} NOT_TESTED (Devine NOT_APPLICABLE) |`);
+      lines.push(`| ↳ IME-VI (${vi.layout.toUpperCase()}) | Gboard · ${vi.inputMode} · Laban Key NOT_TESTED | ${passed}/${appFields.length} đạt · ${bugs} lỗi · ${nt} NOT_TESTED (Devine NOT_APPLICABLE) |`);
     }
     if (r.pback) {
       const pb = r.pback;
-      lines.push(`| ↳ Predictive Back (API 36) | nav_mode=${pb.navigationMode} · preview=${pb.previewVisual} | home=${pb.home?.status ?? 'NOT_TESTED'} · overlay=${pb.overlay?.status ?? 'NOT_TESTED'} |`);
+      const logNote = pb.logcatStatus === 'DEVICE_LOGD_DISABLED_NOT_TESTED' ? ' · logcat=NOT_TESTED (logd tắt)' : '';
+      lines.push(`| ↳ Predictive Back (API 36) | nav_mode=${pb.navigationMode} · preview=${pb.previewVisual}${logNote} | home=${pb.home?.status ?? 'NOT_TESTED'} · overlay=${pb.overlay?.status ?? 'NOT_TESTED'} |`);
     }
     if (r.coldStart) {
       const cs = r.coldStart;
@@ -208,7 +215,8 @@ const flush = () => {
       const { repeat, abort, lostChange, notTested, byMode, byOp, validRounds, passedRounds } = r.v9;
       const target = r.v9.validTarget ? `/${r.v9.validTarget}` : '';
       const cap = r.v9.maxRounds ? `/${r.v9.maxRounds}` : '';
-      lines.push(`| ↳ V9 · ${repeat}${cap} vòng | ${validRounds}${target} hợp lệ · ${passedRounds} đạt | ${abort} vòng abort · ${lostChange} vòng mất thay đổi · ${notTested} vòng chưa kết luận |`);
+      const logNote = r.v9.logcatStatus === 'DEVICE_LOGD_DISABLED_NOT_TESTED' ? ' · logcat=NOT_TESTED (logd tắt)' : '';
+      lines.push(`| ↳ V9 · ${repeat}${cap} vòng | ${validRounds}${target} hợp lệ · ${passedRounds} đạt${logNote} | ${abort} vòng abort · ${lostChange} vòng mất thay đổi · ${notTested} vòng chưa kết luận |`);
       for (const op of byOp) {
         lines.push(`| ↳ ${op.op} · ${op.total} vòng | ${op.validRounds} hợp lệ · ${op.passedRounds} đạt | ngoài ngưỡng nhắm (500 < ms ≤ 1.000) vòng ${op.outsideTarget.join(', ') || '—'} · không hợp lệ (> 1.000 ms) vòng ${op.invalid.join(', ') || '—'} |`);
       }
@@ -248,7 +256,8 @@ async function execute(r, fn, c = record(dir, r, flush)) {
     // Một abort đã xác nhận vẫn là bằng chứng khi app chết trước ảnh mở lại.
     const confirmedV9 = r.id === 'V9' && bug && r.v9.rounds.some(t => t.status === 'PRODUCT_BUG_REPRODUCED');
     const failedDka = r.id === 'DKA' && bug && r.dka.failedRounds.length > 0;
-    const required = (r.key === 'V5-avd' || r.key === 'V5-device') ? 5 : minimum[r.id];
+    const required = (r.key === 'V5-avd' || r.key === 'V5-device') ? 5
+      : r.key === 'H-002-device' ? 90 : minimum[r.id];
     const enough = r.id === 'V9' ? v9ImagesComplete(r)
       : r.id === 'V11' ? v11ImagesComplete(r, repeat) : r.images.length >= required;
     need(r.p0 || (r.env.theme && r.env.build && (confirmedV9 || failedDka || enough) &&
@@ -311,25 +320,37 @@ if (deviceGroup.length && !results.some(r => r.p0)) {
     a.symDir = avd.symDir;
     const first = record(dir, deviceGroup[0], flush);
     const restore = avd.seed ? () => restoreSeedDevice(a, run, first) : null;
-    await init(a, 'device', restore, first);
-    if (avd.seed) need(run.seedRestored && run.seedSha256 === seedHash, 'Seed thiết bị thật chưa hoàn tất');
-    for (const r of deviceGroup) {
-      Object.assign(r.env, host.info, {
-        deviceModel: host.deviceMeta?.model,
-        abi: host.deviceMeta?.abi,
-        serialHashPrefix: host.deviceMeta?.serialHashPrefix,
-      });
-      if (r.id === 'V9') r.env.input = 'UiAutomation · chạm và Back trên NP05J, adb input · chuẩn bị và kiểm lại';
-      await execute(
-        r,
-        c => android(a, c, repeat, v9Ops, validTarget, { imeLayout, run }),
-        r === deviceGroup[0] ? first : undefined,
-      );
-      if (r.p0 || r.status === 'HARNESS_ERROR') break;
+    try {
+      await init(a, 'device', restore, first);
+      if (avd.seed) need(run.seedRestored && run.seedSha256 === seedHash, 'Seed thiết bị thật chưa hoàn tất');
+      for (const r of deviceGroup) {
+        Object.assign(r.env, host.info, {
+          deviceModel: host.deviceMeta?.model,
+          abi: host.deviceMeta?.abi,
+          serialHashPrefix: host.deviceMeta?.serialHashPrefix,
+        });
+        if (r.id === 'V9') r.env.input = 'UiAutomation · chạm và Back trên NP05J, adb input · chuẩn bị và kiểm lại';
+        if (r.id === 'IME-VI') r.env.input = imeAutoType ? 'Gboard · auto-tap-gboard' : 'Gboard · gõ tay';
+        await execute(
+          r,
+          c => android(a, c, repeat, v9Ops, validTarget, { imeLayout, imeAutoType, run }),
+          r === deviceGroup[0] ? first : undefined,
+        );
+        if (r.p0 || r.status === 'HARNESS_ERROR') break;
+      }
+    } finally {
+      try {
+        a.closeHelpers?.();
+      } catch (e) {
+        run.deviceHelperCleanup = clean(e);
+      }
     }
   };
   try {
-    await deviceSession(useDevice, apk, { confirmed: deviceConfirmed, run });
+    await deviceSession(useDevice, apk, {
+      confirmed: deviceConfirmed, run,
+      autoRotate: autoRotate && deviceGroup.some(r => r.id === 'IME' || r.id === 'Matrix'),
+    });
   } catch (e) {
     for (const r of deviceGroup) {
       if (r.reason === 'Chưa chạy') {

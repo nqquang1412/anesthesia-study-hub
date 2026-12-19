@@ -6,6 +6,7 @@ import { closeIme } from './android-ime.mjs';
 import { goHome } from './android-home.mjs';
 import { imeFrame, inputNodes, unobstructed } from './ime-measure.mjs';
 import { find } from './measure.mjs';
+import { gboardProfile, typeGboard } from './gboard-typer.mjs';
 
 export const viTargetText = 'Gây mê hồi sức';
 export const viLayouts = Object.freeze({
@@ -27,6 +28,7 @@ export const viFields = Object.freeze([
 ]);
 
 const keyboardOf = a => a.shell('settings', 'get', 'secure', 'default_input_method').trim();
+const subtypeOf = a => a.shell('settings', 'get', 'secure', 'selected_input_method_subtype').trim();
 const imeState = a => imeFrame(a.shell('dumpsys', 'input_method'), a.shell('dumpsys', 'window'), a.info);
 
 export function parseImeLayout(flags, required = false) {
@@ -44,6 +46,7 @@ export function parseImeLayout(flags, required = false) {
 export function evaluateViField({
   observed,
   expected = viTargetText,
+  imeAutoType = false,
   beforeMarker,
   afterMarker,
   paletteUnexpected = false,
@@ -57,7 +60,7 @@ export function evaluateViField({
 }) {
   const reasons = [];
   const textMatch = typeof observed === 'string' && observed.normalize('NFC') === expected.normalize('NFC');
-  if (!textMatch) reasons.push(`Văn bản lệch kỳ vọng NFC ("${observed ?? ''}" !== "${expected}")`);
+  if (!textMatch && !imeAutoType) reasons.push(`Văn bản lệch kỳ vọng NFC ("${observed ?? ''}" !== "${expected}")`);
   const noShortcutTriggered = Boolean(!paletteUnexpected && (!beforeMarker || beforeMarker === afterMarker));
   if (!noShortcutTriggered) reasons.push('Phím tắt hoặc điều hướng bị kích hoạt trong khi đang ghép tiếng Việt');
   const geometryPass = Boolean(fullyVisible && Number.isFinite(gapDp) && gapDp >= 8);
@@ -66,20 +69,27 @@ export function evaluateViField({
   if (!buttonPass) reasons.push('Nút hành động bị IME che hoặc không chạm được');
   const keyboardUnchanged = !keyboardBefore || keyboardBefore === keyboardAfter;
   if (!keyboardUnchanged) reasons.push('IME mặc định đã thay đổi trong lúc đo');
-  const pass = textMatch && noShortcutTriggered && geometryPass && buttonPass && keyboardUnchanged;
+  const otherChecksPass = noShortcutTriggered && geometryPass && buttonPass && keyboardUnchanged;
+  const status = !otherChecksPass || (!textMatch && !imeAutoType) ? 'PRODUCT_BUG_REPRODUCED'
+    : textMatch ? 'PASS' : 'NOT_TESTED';
+  if (status === 'NOT_TESTED') reasons.push('auto-type lệch kỳ vọng — cần PO gõ tay xác nhận');
   return {
     textMatch,
     noShortcutTriggered,
     geometryPass,
     buttonPass,
     keyboardUnchanged,
-    status: pass ? 'PASS' : 'PRODUCT_BUG_REPRODUCED',
+    status,
     reasons,
   };
 }
 
 function screenMarker(nodes, flow) {
-  if (flow === 'reader') return find(nodes, /^Tạo hoặc chỉnh sửa highlight và ghi chú lề$/) ? 'reader-highlight' : 'other';
+  if (flow === 'reader') {
+    const hasSheet = find(nodes, /^Tạo hoặc chỉnh sửa highlight và ghi chú lề$/)
+      || (find(nodes, /^Đóng khung ghi chú highlight$/) && nodes.some(n => n.label === 'Lưu highlight'));
+    return hasSheet ? 'reader-highlight' : 'other';
+  }
   if (flow === 'editor') return find(nodes, /^Tên học liệu$/) ? 'handbook-editor' : 'other';
   if (flow === 'card') return find(nodes, /^Lưu thẻ$/) ? 'card-editor' : 'other';
   if (flow === 'palette') return find(nodes, /^Đóng bảng lệnh nhanh$|^Tìm nhanh/) ? 'palette' : 'other';
@@ -105,8 +115,15 @@ async function openViField(a, field, pause) {
     return;
   }
   if (field.flow === 'editor') {
-    await a.tap(/^Thêm$/);
-    await a.tap(/^OSCE & Sổ tay$/);
+    const navNodes = await a.dump();
+    const directOsce = navNodes.find(n => n.visible && n.clickable && /^(OSCE|OSCE & Sổ tay)$/.test(n.label));
+    if (directOsce) {
+      a.tapXY(directOsce.b);
+      await pause(650);
+    } else {
+      await a.tap(/^Thêm$/, navNodes);
+      await a.tap(/^OSCE & Sổ tay$/);
+    }
     await a.tap(/^Sổ tay$/);
     await a.tap(/^Thêm mục$/);
     await pause(500);
@@ -152,11 +169,94 @@ async function dismissViDraft(a, field, pause) {
   }
 }
 
+async function readGboardInput(a, field) {
+  const nodes = await a.dump();
+  const input = selectViInput(nodes, field);
+  need(input?.focused && nodes.filter(n => n.cls === 'EditText' && n.focused).length === 1,
+    'Chưa xác nhận đúng ô đang focus để tự gõ · ' + field.label);
+  return { value: input.value, frame: imeState(a), keyboard: keyboardOf(a) };
+}
+
+async function pollViField(a, field, { pause, pollMs, timeoutMs, stableMs, imeAutoType }) {
+  const deadline = Date.now() + timeoutMs;
+  let lastVal = null;
+  let stableSince = 0;
+  while (Date.now() < deadline) {
+    await pause(pollMs);
+    const typedNodes = await a.dump();
+    const cur = selectViInput(typedNodes, field);
+    const val = imeAutoType ? cur?.value : String(cur?.value ?? cur?.label ?? '').trim();
+    if (typeof val === 'string' && (imeAutoType || val.length > 0) && val === lastVal) {
+      if (Date.now() - stableSince >= stableMs) return { observed: val, typedNodes };
+    } else {
+      lastVal = val;
+      stableSince = Date.now();
+    }
+  }
+  const action = imeAutoType ? 'nội dung ổn định sau khi tự gõ' : 'PO gõ tay';
+  throw new Missing(`Hết thời gian chờ ${action} (${Math.round(timeoutMs / 1000)} s)`);
+}
+
+function measureViInput(a, field, { observed, typedNodes }, {
+  beforeMarker, initialBounds, openState, initialKeyboard, imeAutoType,
+}) {
+  const typedState = imeState(a);
+  const curNode = selectViInput(typedNodes, field);
+  const profile = { width: a.info.width, height: a.info.height, densityDpi: a.info.dpi };
+  const tol = Math.max(1, Math.ceil(profile.densityDpi / 160));
+  const imeTopPx = typedState.imeTopPx ?? openState.imeTopPx;
+  const gapDp = curNode && imeTopPx ? (imeTopPx - curNode.b[3]) * 160 / profile.densityDpi : NaN;
+  const fullyVisible = Boolean(
+    curNode && imeTopPx &&
+    unobstructed(curNode.b, typedNodes, profile, imeTopPx) &&
+    // Chỉ so chiều cao: IME che từ dưới lên. Chiều ngang có thể hẹp lại hợp lệ khi ô hiện nút xóa (⌫)
+    // sau khi có chữ (Tìm nhanh NP05J: 1288 → 1160 px, run 06196e1e) — không phải bị che.
+    curNode.b[3] - curNode.b[1] >= initialBounds[3] - initialBounds[1] - tol,
+  );
+  const btn = field.action
+    ? typedNodes.find(n => n.cls === 'Button' && n.label === field.action && n.visible)
+    : null;
+  const buttonAbove = btn && imeTopPx ? unobstructed(btn.b, typedNodes, profile, imeTopPx) : null;
+  const afterMarker = screenMarker(typedNodes, field.flow);
+  const paletteUnexpected = hasUnexpectedPalette(typedNodes, field.flow);
+  const kbAfter = keyboardOf(a);
+
+  const evalRes = evaluateViField({
+    observed, imeAutoType,
+    beforeMarker,
+    afterMarker,
+    paletteUnexpected,
+    gapDp,
+    fullyVisible,
+    buttonAbove,
+    clickable: field.flow === 'editor' ? true : (btn?.clickable ?? false),
+    hasAction: Boolean(field.action),
+    keyboardBefore: initialKeyboard,
+    keyboardAfter: kbAfter,
+  });
+
+  return {
+    observed,
+    gapDp: Number.isFinite(gapDp) ? Number(gapDp.toFixed(2)) : null,
+    imeTopPx,
+    fullyVisible,
+    buttonAbove,
+    textMatch: evalRes.textMatch,
+    noShortcutTriggered: evalRes.noShortcutTriggered,
+    keyboardUnchanged: evalRes.keyboardUnchanged,
+    geometryPass: evalRes.geometryPass,
+    buttonPass: evalRes.buttonPass,
+    status: evalRes.status,
+    ...(evalRes.reasons.length ? { reason: evalRes.reasons.join(' · ') } : {}),
+  };
+}
+
 export async function runImeVi(
   a,
   c,
   layout,
-  { pause = delay, pollMs = 1000, timeoutMs = 240000, stableMs = 3000, log = console.log } = {},
+  { pause = delay, pollMs = 1000, timeoutMs = 240000, stableMs = 3000, log = console.log,
+    imeAutoType = false, keyDelayMs = 150 } = {},
 ) {
   need(Object.hasOwn(viLayouts, layout), 'Sai bố cục IME-VI (chỉ nhận telex hoặc vni)');
   need(
@@ -165,9 +265,15 @@ export async function runImeVi(
   );
   a.verifyDevice();
   const initialKeyboard = keyboardOf(a);
-  need(/^[\w.]+\/[\w.$]+$/.test(initialKeyboard), 'Thiếu IME mặc định trên thiết bị thật');
+  if (!imeAutoType) need(/^[\w.]+\/[\w.$]+$/.test(initialKeyboard), 'Thiếu IME mặc định trên thiết bị thật');
 
   const sequence = viLayouts[layout];
+  const inputMode = imeAutoType ? 'auto-tap-gboard' : 'manual';
+  const calibrationProfile = imeAutoType ? gboardProfile.id : null;
+  const inputNote = imeAutoType
+    ? 'Gõ tự động bằng `input tap` lên phím Gboard (engine Telex/VNI của Gboard), không phải tay người.'
+    : 'PO gõ tay trên Gboard.';
+  const subtype = { before: subtypeOf(a), after: null };
   const promptFile = path.join(c.folder, 'IME-VI-prompts.md');
   const writePrompt = line => fs.appendFileSync(promptFile, line + '\n', 'utf8');
   fs.writeFileSync(
@@ -180,6 +286,10 @@ export async function runImeVi(
   const report = c.result.imeVi = {
     layout,
     sequence,
+    inputMode,
+    inputNote,
+    calibrationProfile,
+    selected_input_method_subtype: subtype,
     expected: viTargetText,
     keyboard: initialKeyboard,
     labanKey: 'NOT_TESTED',
@@ -187,6 +297,25 @@ export async function runImeVi(
     fields: [],
   };
 
+  writePrompt(`- inputMode: \`${inputMode}\`\n- calibrationProfile: \`${calibrationProfile ?? 'không áp dụng'}\``);
+  writePrompt(`- selected_input_method_subtype trước: \`${subtype.before}\`\n- ${inputNote}\n`);
+  try {
+    await runViFields(a, c, report, writePrompt, { pause, pollMs, timeoutMs, stableMs, log, imeAutoType, keyDelayMs });
+  } finally {
+    subtype.after = subtypeOf(a);
+    writePrompt(`\n- selected_input_method_subtype sau: \`${subtype.after}\``);
+  }
+
+  const applicable = report.fields.filter(f => f.applicable !== false);
+  const missing = applicable.filter(f => f.status === 'NOT_TESTED');
+  if (applicable.some(f => f.status === 'PRODUCT_BUG_REPRODUCED')) return true;
+  need(!missing.length, `${missing.length} ô IME-VI (${layout}) chưa hoàn tất đo`);
+  return false;
+}
+
+async function runViFields(a, c, report, writePrompt, options) {
+  const { pause, timeoutMs, log, imeAutoType, keyDelayMs } = options;
+  const { layout, sequence, keyboard: initialKeyboard } = report;
   if (!a.active()) await a.start();
   await goHome(a, c, pause, closeIme);
 
@@ -223,102 +352,47 @@ export async function runImeVi(
       need(openState.open && Number.isInteger(openState.imeTopPx), 'IME Gboard chưa mở cho ô ' + field.label);
       row.openImage = c.shot(`${field.id}-open`, a.png());
 
-      const instruction = `[IME-VI/${layout.toUpperCase()}] Ô "${field.label}" đang focus. Hãy gõ trên Gboard: ${sequence} -> "${viTargetText}". KHÔNG bấm Enter/Lưu; chờ 3 giây sau khi gõ xong (hạn ${Math.round(timeoutMs / 1000)} s).`;
+      const instruction = imeAutoType
+        ? `[IME-VI/${layout.toUpperCase()}] Tự gõ trên Gboard ở ô "${field.label}".`
+        : `[IME-VI/${layout.toUpperCase()}] Ô "${field.label}" đang focus. Hãy gõ trên Gboard: ${sequence} -> "${viTargetText}". KHÔNG bấm Enter/Lưu; chờ 3 giây sau khi gõ xong (hạn ${Math.round(timeoutMs / 1000)} s).`;
       log(instruction);
       writePrompt(`- **${field.id}** (${field.label}): ${instruction}`);
 
-      const deadline = Date.now() + timeoutMs;
-      let lastVal = '';
-      let stableSince = 0;
-      let observed = null;
-      let typedNodes = null;
-      while (Date.now() < deadline) {
-        await pause(pollMs);
-        typedNodes = await a.dump();
-        const cur = selectViInput(typedNodes, field);
-        const val = String(cur?.value ?? cur?.label ?? '').trim();
-        if (val.length > 0 && val === lastVal) {
-          if (Date.now() - stableSince >= stableMs) {
-            observed = val;
-            break;
-          }
-        } else {
-          lastVal = val;
-          stableSince = Date.now();
+      const context = { beforeMarker, initialBounds, openState, initialKeyboard, imeAutoType };
+      for (let attempt = 1; attempt <= (imeAutoType ? 2 : 1); attempt++) {
+        if (imeAutoType) {
+          row.attempts = attempt;
+          await typeGboard(a, sequence, layout, () => readGboardInput(a, field), {
+            previous: row.firstAttempt?.observed, pause, keyDelayMs,
+          });
         }
+        const sample = await pollViField(a, field, options);
+        const result = measureViInput(a, field, sample, context);
+        // Không chạm tọa độ cũ nếu phím tắt đã chuyển màn hoặc IME đã đổi.
+        if (imeAutoType && attempt === 1 && !result.textMatch && result.noShortcutTriggered && result.keyboardUnchanged) {
+          row.firstAttempt = { ...result, image: c.shot(`${field.id}-typed-1`, a.png()) };
+          continue;
+        }
+        delete row.reason;
+        Object.assign(row, result);
+        row.typedImage = c.shot(`${field.id}-typed`, a.png());
+        break;
       }
-
-      if (observed === null) {
-        row.status = 'NOT_TESTED';
-        row.reason = `Hết thời gian chờ PO gõ tay (${Math.round(timeoutMs / 1000)} s)`;
-        c.step('vi-' + field.id, { status: row.status, reason: row.reason });
-        await dismissViDraft(a, field, pause);
-        await goHome(a, c, pause, closeIme);
-        continue;
-      }
-
-      const typedState = imeState(a);
-      row.typedImage = c.shot(`${field.id}-typed`, a.png());
-      const curNode = selectViInput(typedNodes, field);
-      const profile = { width: a.info.width, height: a.info.height, densityDpi: a.info.dpi };
-      const tol = Math.max(1, Math.ceil(profile.densityDpi / 160));
-      const imeTopPx = typedState.imeTopPx ?? openState.imeTopPx;
-      const gapDp = curNode && imeTopPx ? (imeTopPx - curNode.b[3]) * 160 / profile.densityDpi : NaN;
-      const fullyVisible = Boolean(
-        curNode && imeTopPx &&
-        unobstructed(curNode.b, typedNodes, profile, imeTopPx) &&
-        curNode.b[2] - curNode.b[0] >= initialBounds[2] - initialBounds[0] - tol &&
-        curNode.b[3] - curNode.b[1] >= initialBounds[3] - initialBounds[1] - tol,
-      );
-      const btn = field.action
-        ? typedNodes.find(n => n.cls === 'Button' && n.label === field.action && n.visible)
-        : null;
-      const buttonAbove = btn && imeTopPx ? unobstructed(btn.b, typedNodes, profile, imeTopPx) : null;
-      const afterMarker = screenMarker(typedNodes, field.flow);
-      const paletteUnexpected = hasUnexpectedPalette(typedNodes, field.flow);
-      const kbAfter = keyboardOf(a);
-
-      const evalRes = evaluateViField({
-        observed,
-        beforeMarker,
-        afterMarker,
-        paletteUnexpected,
-        gapDp,
-        fullyVisible,
-        buttonAbove,
-        clickable: field.flow === 'editor' ? true : (btn?.clickable ?? false),
-        hasAction: Boolean(field.action),
-        keyboardBefore: initialKeyboard,
-        keyboardAfter: kbAfter,
-      });
-
-      Object.assign(row, {
-        observed,
-        gapDp: Number.isFinite(gapDp) ? Number(gapDp.toFixed(2)) : null,
-        imeTopPx,
-        fullyVisible,
-        buttonAbove,
-        textMatch: evalRes.textMatch,
-        noShortcutTriggered: evalRes.noShortcutTriggered,
-        status: evalRes.status,
-        ...(evalRes.reasons.length ? { reason: evalRes.reasons.join(' · ') } : {}),
-      });
-      if (!evalRes.reasons.length) delete row.reason;
 
       await closeIme(a, pause);
       row.closedImage = c.shot(`${field.id}-closed`, a.png());
-      c.step('vi-' + field.id, {
-        status: row.status,
-        textMatch: row.textMatch,
-        noShortcutTriggered: row.noShortcutTriggered,
-        gapDp: row.gapDp,
-      });
     } catch (e) {
       if (!(e instanceof Missing)) throw e;
-      row.status = 'NOT_TESTED';
-      row.reason = clean(e);
-      c.step('vi-' + field.id, { status: row.status, reason: row.reason });
+      if (!imeAutoType || row.status !== 'PRODUCT_BUG_REPRODUCED') {
+        row.status = 'NOT_TESTED';
+        row.reason = clean(e);
+      } else row.cleanupWarning = clean(e);
     } finally {
+      // Lượt gõ lại chỉ xác minh văn bản, không xóa bằng chứng lỗi hình học hoặc nút ở lượt đầu.
+      if (row.firstAttempt?.status === 'PRODUCT_BUG_REPRODUCED' && row.status !== 'PRODUCT_BUG_REPRODUCED') {
+        row.status = row.firstAttempt.status;
+        row.reason = 'Lần gõ đầu · ' + row.firstAttempt.reason;
+      }
       try {
         await dismissViDraft(a, field, pause);
         await goHome(a, c, pause, closeIme);
@@ -326,11 +400,12 @@ export async function runImeVi(
         row.cleanupWarning = clean(e);
       }
     }
+    c.step('vi-' + field.id, {
+      status: row.status,
+      reason: row.reason,
+      textMatch: row.textMatch,
+      noShortcutTriggered: row.noShortcutTriggered,
+      gapDp: row.gapDp,
+    });
   }
-
-  const applicable = report.fields.filter(f => f.applicable !== false);
-  const missing = applicable.filter(f => f.status === 'NOT_TESTED');
-  if (applicable.some(f => f.status === 'PRODUCT_BUG_REPRODUCED')) return true;
-  need(!missing.length, `${missing.length} ô IME-VI (${layout}) chưa hoàn tất đo`);
-  return false;
 }

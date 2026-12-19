@@ -88,6 +88,11 @@ function validateDumpsys(rest) {
   guard(allowed.has(joined), 'dumpsys ngoài allowlist');
 }
 
+function validRotation(key, value) {
+  return (key === 'accelerometer_rotation' && /^[01]$/.test(value)) ||
+    (key === 'user_rotation' && /^[0-3]$/.test(value));
+}
+
 function validateSettings(rest) {
   const [op, ns, key, val] = rest;
   if (op === 'get') {
@@ -97,11 +102,10 @@ function validateSettings(rest) {
   }
   if (op === 'put') {
     const num = Number(val);
-    guard(
-      rest.length === 4 && ns === 'system' && key === 'font_scale' &&
-      /^\d+(?:\.\d+)?$/.test(val ?? '') && Number.isFinite(num) && num >= 0.5 && num <= 2.0,
-      'settings put chỉ cho phép system font_scale trong khoảng 0.5–2.0',
-    );
+    const font = key === 'font_scale' && /^\d+(?:\.\d+)?$/.test(val ?? '') &&
+      Number.isFinite(num) && num >= 0.5 && num <= 2.0;
+    guard(rest.length === 4 && ns === 'system' && (font || validRotation(key, val)),
+      'settings put chỉ cho phép system font_scale 0.5–2.0, accelerometer_rotation 0–1 hoặc user_rotation 0–3');
     return;
   }
   if (op === 'delete') {
@@ -171,15 +175,15 @@ function validatePm(rest) {
 }
 
 function validateHelper(rest) {
-  // ['CLASSPATH=...', 'app_process', '/system/bin', 'V9Back'|'AxHold', qaPkg, ...]
+  // ['CLASSPATH=...', 'app_process', '/system/bin', 'V9Back'|'AxHold'|'AxDump', qaPkg, ...]
   guard(rest.length >= 5, 'lệnh app_process thiếu tham số');
   const [cp, proc, bin, cls, targetPkg, ...extra] = rest;
   guard(axClasspathRe.test(cp), 'CLASSPATH helper ngoài thư mục tạm ash_ax');
   guard(proc === 'app_process' && bin === '/system/bin', 'binary helper không hợp lệ');
-  guard(cls === 'V9Back' || cls === 'AxHold', 'lớp helper ngoài allowlist');
+  guard(cls === 'V9Back' || cls === 'AxHold' || cls === 'AxDump', 'lớp helper ngoài allowlist');
   guard(targetPkg === qaOnlyPkg, 'helper chỉ được nhắm gói .w4qa');
-  if (cls === 'AxHold') {
-    guard(extra.length === 0, 'AxHold không nhận tham số phụ');
+  if (cls === 'AxHold' || cls === 'AxDump') {
+    guard(extra.length === 0, cls + ' không nhận tham số phụ');
     return;
   }
   if (extra.length === 0) return;
@@ -394,6 +398,95 @@ export function parseDisplayMetrics(displaysOut, wmSizeOut, wmDensityOut) {
 export function parseWakefulness(powerOut) {
   const match = String(powerOut ?? '').match(/\bmWakefulness=([A-Za-z]+)\b/);
   return match?.[1] ?? 'Unknown';
+}
+
+function verifyRotationHost(host) {
+  if (typeof host.verifyDevice !== 'function') throw new DeviceGuardError('Thiếu verifyDevice() trước khi đổi hướng NP05J');
+  host.verifyDevice();
+}
+
+function readRotation(host) {
+  const read = key => {
+    const value = String(host.shell('settings', 'get', 'system', key)).trim();
+    if (!validRotation(key, value)) throw new DeviceGuardError('Không đọc được giá trị hợp lệ của ' + key);
+    return value;
+  };
+  return { accelerometer_rotation: read('accelerometer_rotation'), user_rotation: read('user_rotation') };
+}
+
+export function setDeviceOrientation(host, wanted) {
+  verifyRotationHost(host);
+  if (!['portrait', 'landscape'].includes(wanted)) throw new DeviceGuardError('Hướng NP05J không hợp lệ');
+  const rotation = wanted === 'landscape' ? '1' : '0';
+  host.shell('settings', 'put', 'system', 'accelerometer_rotation', '0');
+  host.shell('settings', 'put', 'system', 'user_rotation', rotation);
+  const actual = readRotation(host);
+  if (actual.accelerometer_rotation !== '0' || actual.user_rotation !== rotation) {
+    throw new DeviceGuardError('Không đặt được hướng NP05J ' + wanted);
+  }
+}
+
+export async function withDeviceRotation(host, work, pause = delay) {
+  verifyRotationHost(host);
+  // Không ghi nếu thiếu một trong hai giá trị gốc vì allowlist không cho xóa khóa xoay.
+  const original = Object.freeze(readRotation(host));
+  const report = { original, after: null, restored: false };
+  if (host.deviceReport) host.deviceReport.rotationSettings = report;
+  let primary;
+  try {
+    return await work(original);
+  } catch (e) {
+    primary = e;
+    throw e;
+  } finally {
+    const errors = [];
+    // Khôi phục góc trước khi trả quyền điều khiển cho cảm biến, thử cả hai dù một lệnh lỗi.
+    for (const key of ['user_rotation', 'accelerometer_rotation']) {
+      try {
+        verifyRotationHost(host);
+        host.shell('settings', 'put', 'system', key, original[key]);
+      } catch (e) { errors.push(clean(e)); }
+    }
+    try {
+      await pause(800);
+      verifyRotationHost(host);
+      report.after = readRotation(host);
+      if (Object.keys(original).some(key => report.after[key] !== original[key])) {
+        errors.push('Đọc lại lệch ' + JSON.stringify(report.after));
+      }
+    } catch (e) { errors.push(clean(e)); }
+    if (errors.length) {
+      const msg = 'Không khôi phục được hướng NP05J gốc ' + JSON.stringify(original) + ' · ' + errors.join(' · ');
+      throw new DeviceGuardError(msg + (primary ? ' · Lỗi khi chạy ca ' + clean(primary) : ''));
+    }
+    report.restored = true;
+  }
+}
+
+export async function waitDeviceOrientation(a, wanted, timeoutMs, pause, log, name) {
+  if (a.autoRotate) setDeviceOrientation(a, wanted);
+  const deadline = Date.now() + timeoutMs;
+  let first = true;
+  do {
+    const displays = a.shell('dumpsys', 'window', 'displays');
+    const metrics = parseDisplayMetrics(displays, a.shell('wm', 'size'), a.shell('wm', 'density'));
+    // Khi chỉ có kích thước vật lý, parseDisplayMetrics mặc định dọc. Chưa đủ bằng chứng máy đã xoay.
+    const confirmed = metrics.rotation === null ? /\bcur=\d+x\d+\b/.test(displays)
+      : metrics.rotation === (wanted === 'landscape' ? 1 : 0);
+    if (metrics.orientation === wanted && (!a.autoRotate || confirmed)) {
+      Object.assign(a.info, { width: metrics.width, height: metrics.height, dpi: metrics.physicalDensity });
+      if (!first || a.autoRotate) await pause(800);
+      return metrics;
+    }
+    if (first) {
+      const label = wanted === 'landscape' ? 'NGANG (2400×1504)' : 'DỌC (1504×2400)';
+      const action = a.autoRotate ? 'Chờ NP05J tự xoay' : 'Vui lòng xoay NP05J';
+      log(`[${name}] ${action} sang màn hình ${label} (hạn ${Math.round(timeoutMs / 1000)} s)...`);
+    }
+    first = false;
+    await pause(1500);
+  } while (Date.now() < deadline);
+  return null;
 }
 
 export function readDeviceFontScale(shell) {
