@@ -1,5 +1,6 @@
 import { useConfirm, requestLeave, useSectionDraft, useSectionLeave } from '../../app/ConfirmDialog';
 import { useModal } from '../../app/useModal';
+import { useWindowsPrefs } from '../../lib/uiPrefs';
 import { useBackLayer } from '../../app/backStack';
 import { useEffect, useRef, useState } from 'react';
 import { ArrowLeft, BookOpen, ChevronRight, GitBranch, Plus, Search, ShieldCheck } from 'lucide-react';
@@ -456,8 +457,10 @@ export function Resources({
   const initialSeq = typeof initial === 'string' ? undefined : initial?.seq;
   const consumedInitial = useRef<{ id: string; seq?: number } | null>(null);
   const confirm = useConfirm();
+  const windows = useWindowsPrefs();
   const [osce, tab] = useState(true),
-    [osceViewMode, setOsceViewMode] = useState<OsceViewMode>(() => {
+    [localViewMode, setOsceViewMode] = useState<OsceViewMode>(() => {
+      if (windows) return 'flow';
       try {
         return typeof window !== 'undefined' &&
           window.localStorage?.getItem('ash-osce-view-mode') === 'rubric'
@@ -470,7 +473,12 @@ export function Resources({
     [query, search] = useState(''),
     [filter, select] = useState(''),
     [offset, page] = useState(0);
+  const osceViewMode = windows?.osceViewMode ?? localViewMode;
   const changeOsceViewMode = (mode: OsceViewMode) => {
+    if (windows) {
+      void windows.save({ osceViewMode: mode });
+      return;
+    }
     setOsceViewMode(mode);
     try {
       window.localStorage?.setItem('ash-osce-view-mode', mode);

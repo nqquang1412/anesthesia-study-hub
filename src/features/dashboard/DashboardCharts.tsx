@@ -1,5 +1,5 @@
 import { useContext, useMemo, useState } from 'react';
-import { AndroidGoalContext, parseReviewGoal, readReviewGoal, storeReviewGoal } from '../../lib/uiPrefs';
+import { UiPrefsContext, parseReviewGoal, readReviewGoal, storeReviewGoal } from '../../lib/uiPrefs';
 import { type DailyTrendPoint, type ForecastDayBucket, type HeatmapDayCell } from '../../lib/tauriApi';
 
 export function formatIntVi(value: number | null | undefined): string {
@@ -400,16 +400,16 @@ interface FsrsForecastChartProps {
 }
 
 export function FsrsForecastChart({ buckets, overdueCount }: FsrsForecastChartProps) {
-  const android = useContext(AndroidGoalContext);
-  const [localGoal, setGoal] = useState(readReviewGoal);
-  const goal = android ? android.goal : localGoal;
+  const prefs = useContext(UiPrefsContext);
+  const [localGoal, setGoal] = useState(() => prefs ? null : readReviewGoal());
+  const goal = prefs ? prefs.dailyReviewGoal : localGoal;
   const [draft, setDraft] = useState<string | null>(null);
   const [error, setError] = useState('');
   const save = async (next: number | null) => {
-    if (android) {
+    if (prefs) {
       setDraft(null);
       setError('');
-      await android.save({ dailyReviewGoal: next });
+      await prefs.save({ dailyReviewGoal: next });
       return;
     }
     try {

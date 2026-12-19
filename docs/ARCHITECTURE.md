@@ -40,7 +40,7 @@ flowchart TB
 | [`crates/ash-storage`](../crates/ash-storage/Cargo.toml) | `0.1.0` | Ranh giới kho dữ liệu fail-closed ([`lib.rs`](../crates/ash-storage/src/lib.rs)): từ chối UNC paths, `..`, junction/symlink/reparse point, và nhánh chứa `target`, `build`, `worktrees` hoặc tệp `.git` worktree. Niêm phong bí mật Windows qua DPAPI `CryptProtectData` với cờ `CRYPTPROTECT_UI_FORBIDDEN` và tiền tố `ash-dpapi-v1:` ([`secrets.rs`](../crates/ash-storage/src/secrets.rs)). |
 | [`crates/ash-sync`](../crates/ash-sync/Cargo.toml) | `0.1.0` | Đồng bộ 2 lớp: `local_zip.rs` (`ash_sync_v1.zip`), `drive.rs` + `http.rs` + `winhttp.rs` (streaming đĩa tới `2 GiB`, nối tiếp khi rớt mạng), `oauth.rs`, `merge.rs`, `backfill.rs`. |
 | [`crates/ash-android-bridge`](../crates/ash-android-bridge/Cargo.toml) | `0.1.0` | Cầu nối Rust ↔ Kotlin gồm 4 plugin: `AshSafStoragePlugin.kt` (lọc `3` authority hệ thống + `openExternalUrl` qua `Intent.ACTION_VIEW`), `AshKeySealerPlugin.kt` (`AndroidKeyStore` AES-256-GCM), `AshGoogleAuthPlugin.kt`, `AshMediaCapturePlugin.kt`. |
-| [`src-tauri`](../src-tauri/Cargo.toml) | `0.3.0` | Host `ash-app`: khởi tạo `AppState`, quét quá hạn Exam khi khởi động, sao lưu tự động hằng ngày nền, chỉ mục nền `cross_book`, đăng ký `148` `#[tauri::command]` (gồm `ui_prefs_get`/`ui_prefs_set` lưu tùy chọn giao diện Android vào `ui-prefs.json` trong gốc dữ liệu) và `2` protocol bất đồng bộ `ashpdf://`, `ashmedia://` ([`lib.rs`](../src-tauri/src/lib.rs)). |
+| [`src-tauri`](../src-tauri/Cargo.toml) | `0.3.0` | Host `ash-app`: khởi tạo `AppState`, quét quá hạn Exam khi khởi động, sao lưu tự động hằng ngày nền, chỉ mục nền `cross_book`, đăng ký `148` `#[tauri::command]` (gồm `ui_prefs_get`/`ui_prefs_set` lưu tùy chọn giao diện Windows và Android vào `ui-prefs.json` trong gốc dữ liệu) và `2` protocol bất đồng bộ `ashpdf://`, `ashmedia://` ([`lib.rs`](../src-tauri/src/lib.rs)). |
 | [`src/`](../package.json) | `0.3.0` | Shell lai tại `src/app/` (`AppShell`, `CommandPalette`, `CrossBookSearch`, `ConfirmDialog`) và `8` miền `src/features/`: `dashboard`, `workbench`, `library`, `flashcards`, `knowledge`, `studio`, `resources`, `settings`. |
 
 ---
@@ -74,9 +74,21 @@ Khởi tạo với `STRICT`, `WAL`, `FOREIGN KEY` và `FTS5` ([`schema_v1.rs`](.
 
 | Nền tảng | Đường dẫn lưu trữ dữ liệu (`StorageLayout`) | Lớp bảo mật & Cấu hình xác minh |
 | :--- | :--- | :--- |
-| **Windows Portable** | `<project-root>/data/` gồm `db/`, `library/{books,covers}`, `media/{svg,flashcards}`, `secrets/`, `backups/`, `tmp/`. | Định vị qua `--ash-project-root` hoặc tệp `ash-project-root.txt` (UTF-8 không BOM) cạnh `ash-app.exe`; **cấm dùng `%LOCALAPPDATA%`**. Guard single-instance đối chiếu tiêu đề `Anesthesia Study Hub`. Token OAuth niêm phong DPAPI trong `secrets/*.dpapi`. |
+| **Windows Portable** | `<project-root>/data/` gồm `db/`, `library/{books,covers}`, `media/{svg,flashcards}`, `secrets/`, `backups/`, `tmp/`, `webview/` (hồ sơ WebView2) và `ui-prefs.json` (tùy chọn giao diện). | Định vị qua `--ash-project-root` hoặc tệp `ash-project-root.txt` (UTF-8 không BOM) cạnh `ash-app.exe`. Cửa sổ chính không lưu dữ liệu tại `%LOCALAPPDATA%`. Guard single-instance đối chiếu tiêu đề `Anesthesia Study Hub`. Token OAuth niêm phong DPAPI trong `secrets/*.dpapi`. |
 | **Android** | `<Context.filesDir>/ash_data/` (cấu trúc thư mục con đồng nhất qua `resolve_android_data_root`). | [`AndroidManifest.xml`](../src-tauri/gen/android/app/src/main/AndroidManifest.xml): chỉ 2 quyền (`INTERNET`, `ACCESS_NETWORK_STATE`), `0` quyền Camera/Storage, `allowBackup="false"`, `extractNativeLibs="false"`, `windowSoftInputMode="adjustResize"`, `usesCleartextTraffic="false"` cho bản release. [`build.gradle.kts`](../src-tauri/gen/android/app/build.gradle.kts): `minSdk 26`, `targetSdk 36`, `useLegacyPackaging = false` (căn chỉnh ELF `16 KiB`). |
 | **Biên dịch OAuth** | Biến môi trường lúc build hoặc `.env.local` (bị `.gitignore` chặn). | [`src-tauri/build.rs`](../src-tauri/build.rs) chủ động xóa `ASH_GOOGLE_DESKTOP_CLIENT_SECRET` thành rỗng khi `CARGO_CFG_TARGET_OS == "android"`; `assert-android-packages.ps1` quét nhị phân `.so` cấm chuỗi `GOCSPX-` và khóa bí mật. |
+
+Trên Windows, [`setup`](../src-tauri/src/lib.rs) tạo `data/webview/` dưới gốc đã xác thực, rồi đặt `data_directory` trên cửa sổ `main` dựng từ cấu hình Tauri. Nếu đường dẫn là tệp, symlink, junction hoặc không tạo được thư mục, ứng dụng dừng khởi động để tránh dùng hồ sơ mặc định của Windows.
+
+[`ui-prefs.json` v1](../src-tauri/src/commands/ui_prefs.rs) được ghi nguyên tử. Windows và Android dùng chung các trường màu, nền, phông đọc và mục tiêu ôn. Windows lưu thêm tông PDF, kiểu xem OSCE và mẫu phiên tự tạo (gộp hai khóa preset v1/v2). Hồ sơ WebView2 và tệp tùy chọn nằm ngoài SQLite, gói sao lưu và đồng bộ.
+
+#### Di trú một lần trên Windows (#123)
+
+1. [Rust](../src-tauri/src/commands/ui_prefs/legacy.rs) kiểm tra `webview2LegacyMigration` trước khi mở `main`. Nếu đã có cờ thì bỏ qua cả bước dò hồ sơ cũ. Nếu tệp hỏng hoặc không đọc được, ứng dụng giữ nguyên tệp và báo lỗi. Nếu chưa có cờ và không có thư mục `%LOCALAPPDATA%\<identifier Tauri>\EBWebView`, Rust ghi `empty` và mở thẳng `main`.
+2. Khi có thư mục cũ, Rust mở `legacy-prefs` ẩn với thư mục mặc định của Tauri và cùng `useHttpsScheme` để truy cập đúng origin. Với `ashLegacyPrefsExport=1`, [điểm vào frontend](../src/main.tsx) chỉ [đọc tám khóa tùy chọn](../src/lib/uiPrefs.ts) và gửi `ui_prefs_set` một lần để báo kết quả. Cửa sổ này không nạp `App`, không có quyền plugin, không được dùng `ashpdf` hoặc `ashmedia`. Bộ điều phối Rust chỉ cho phép lệnh SET này vì ACL plugin không giới hạn các lệnh ứng dụng cục bộ khi chưa có app manifest. Tổng số IPC giữ nguyên **148 → 148**.
+3. Luồng chờ kiểm tra dữ liệu, đọc lại tệp dưới mutex, chỉ bổ sung trường còn thiếu và ghi cùng cờ `done` hoặc `empty`. Lỗi mở, đọc hoặc hết 8 giây chờ IPC dẫn đến `failed`. Kết quả đến muộn không thể ghi tệp. Rust chỉ dựng `main` sau khi xử lý kết quả rồi hủy cửa sổ ẩn để tránh thoát khi không còn cửa sổ. Lần đọc đầu tiên của `main` nhận thông báo nếu vừa có lỗi. Cờ lưu trên đĩa ngăn di trú lại ở lần mở sau.
+
+Ứng dụng không tự xóa hồ sơ cũ. Trong lần mở tạm, chính WebView2 có thể cập nhật tệp nội bộ của hồ sơ đó. Ứng dụng không sao chép cả hồ sơ hay đọc trực tiếp cơ sở dữ liệu của WebView2.
 
 ---
 

@@ -3,7 +3,9 @@ import { act, StrictMode } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { FsrsForecastChart } from '../features/dashboard/DashboardCharts';
-import { AndroidGoalContext, useUiPrefs } from './uiPrefs';
+import { StudySetupPanel } from '../features/workbench/StudySetupPanel';
+import { BUILTIN_STUDY_PRESETS, CUSTOM_STUDY_PRESETS_STORAGE_KEY } from '../features/workbench/studyPresets';
+import { exportLegacyPrefs, UiPrefsContext, useUiPrefs } from './uiPrefs';
 
 vi.mock('@tauri-apps/api/core', () => ({ isTauri: () => true, invoke: vi.fn() }));
 const listeners = new Set<(event: { payload: unknown }) => void>();
@@ -27,13 +29,21 @@ let prefs: ReturnType<typeof useUiPrefs>;
 function Harness() {
   prefs = useUiPrefs();
   return (
-    <AndroidGoalContext.Provider value={prefs.androidGoal}>
+    <UiPrefsContext.Provider value={prefs.context}>
       <FsrsForecastChart buckets={[{
         dayOffset: 0, dateYmd: '2026-12-18', labelShort: 'Hôm nay',
         qbankDue: 20, flashcardDue: 5, totalDue: 25, isToday: true,
       }]} overdueCount={0} />
+      {prefs.context?.windows && prefs.customStudyPresets && (
+        <StudySetupPanel
+          catalog={{ totalQuestions: 5, unansweredCount: 5, dueSrsCount: 0, incorrectCount: 0, flaggedCount: 0, modules: [] }}
+          sessions={[]} practice={null} isLoading={false} isSubmitting={false} errorMessage={null}
+          onStartSession={vi.fn()} onResumeOrOpenSession={vi.fn()} onOpenQuickPreview={vi.fn()}
+          onRefresh={vi.fn()} onClearError={vi.fn()}
+        />
+      )}
       {prefs.notice}
-    </AndroidGoalContext.Provider>
+    </UiPrefsContext.Provider>
   );
 }
 
@@ -360,13 +370,126 @@ it('không xóa mục tiêu trong cache nếu lệnh bỏ mục tiêu thất b�
   expect(localStorage.getItem(goalKey)).toBe('30');
 });
 
-it('Windows Tauri vẫn lưu bằng localStorage và không gọi IPC tùy chọn', async () => {
-  vi.spyOn(navigator, 'userAgent', 'get').mockReturnValue('Windows NT 10.0');
+it('Windows nạp tệp v1 trước khi cho sửa, lưu qua IPC khi WebView2 chặn localStorage', async () => {
+  vi.spyOn(navigator, 'userAgent', 'get').mockReturnValue('Mozilla/5.0 (Windows NT 10.0; Win64; x64)');
+  const read = vi.spyOn(Storage.prototype, 'getItem').mockImplementation(() => { throw Error('blocked'); });
+  const write = vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => { throw Error('blocked'); });
+  const saved = {
+    ...file, colorScheme: 'light', surfaceMode: 'uniform', readingSerif: true, dailyReviewGoal: 19,
+    pdfReadingTone: 'night', osceViewMode: 'rubric', customStudyPresets: [],
+  };
+  let resolve!: (value: unknown) => void;
+  ipc.mockReturnValueOnce(new Promise(done => { resolve = done; }));
   await mount();
-  await act(async () => prefs.save({ colorScheme: 'light', surfaceMode: 'uniform', readingSerif: true }));
-  expect(localStorage.getItem('ash-color-scheme')).toBe('light');
-  expect(localStorage.getItem('ash-surface-mode')).toBe('uniform');
-  expect(localStorage.getItem('ash-reading-serif')).toBe('true');
-  expect(prefs.androidGoal).toBeNull();
-  expect(ipc).not.toHaveBeenCalled();
+  expect(prefs.ready).toBe(false);
+  await act(async () => resolve(saved));
+  expect(prefs.ready).toBe(true);
+  expect(prefs.notice).toBeNull();
+  expect(prefs).toMatchObject({ colorScheme: 'light', surfaceMode: 'uniform', readingSerif: true });
+  expect(prefs.context).toMatchObject({ windows: true, pdfReadingTone: 'night', osceViewMode: 'rubric', customStudyPresets: [] });
+  expect(container.textContent).toContain('Mục tiêu 19 mục/ngày');
+  const patch = { colorScheme: 'dark', pdfReadingTone: 'sepia', osceViewMode: 'flow' } as const;
+  ipc.mockResolvedValueOnce({ ...saved, ...patch });
+  await act(async () => prefs.save(patch));
+  const click = (label: string) => act(async () => {
+    Array.from(container.querySelectorAll('button')).find(b => b.textContent === label)!.click();
+  });
+  await click('Sửa mục tiêu');
+  ipc.mockResolvedValueOnce({ ...saved, ...patch, dailyReviewGoal: undefined });
+  await click('Bỏ mục tiêu');
+  expect(ipc.mock.calls).toEqual([
+    ['ui_prefs_get'], ['ui_prefs_set', { patch, sequence }],
+    ['ui_prefs_set', { patch: { dailyReviewGoal: null }, sequence }],
+  ]);
+  expect(read).not.toHaveBeenCalled();
+  expect(write).not.toHaveBeenCalled();
+});
+
+it.each(['empty', 'done'])('Windows không báo hoặc nhập lại từ hồ sơ mới khi có cờ %s', async marker => {
+  vi.spyOn(navigator, 'userAgent', 'get').mockReturnValue('Windows NT 10.0');
+  ipc.mockResolvedValue({ ...file, webview2LegacyMigration: marker });
+  localStorage.setItem(goalKey, '20');
+  localStorage.setItem('ash-color-scheme', 'light');
+  const read = vi.spyOn(Storage.prototype, 'getItem');
+  await mount();
+  expect(prefs.notice).toBeNull();
+  expect(prefs).toMatchObject({ dailyReviewGoal: null, colorScheme: 'dark' });
+  expect(read).not.toHaveBeenCalled();
+  expect(ipc.mock.calls).toEqual([['ui_prefs_get']]);
+});
+
+it('Windows chỉ báo failed một lần, giữ tùy chọn đã có khi khởi động lại', async () => {
+  vi.spyOn(navigator, 'userAgent', 'get').mockReturnValue('Windows NT 10.0');
+  const failed = { ...file, webview2LegacyMigration: 'failed', dailyReviewGoal: 11 };
+  ipc.mockResolvedValueOnce({ ...failed, migrationFailed: true }).mockResolvedValue(failed);
+  await mount();
+  expect(container.textContent).toContain('Không chuyển được tùy chọn giao diện cũ');
+  expect(prefs.notice).toContain('mặc định');
+  expect(prefs.dailyReviewGoal).toBe(11);
+  await mount(1);
+  expect(prefs.notice).toBeNull();
+  expect(prefs.dailyReviewGoal).toBe(11);
+  expect(ipc.mock.calls).toEqual([['ui_prefs_get'], ['ui_prefs_get']]);
+});
+
+it('Windows chỉ nhập tùy chọn hợp lệ, gộp mẫu v1 và v2, bỏ nội dung học', async () => {
+  vi.spyOn(navigator, 'userAgent', 'get').mockReturnValue('Windows NT 10.0');
+  const basic = { ...BUILTIN_STUDY_PRESETS[0], category: 'custom' };
+  const advanced = { ...basic, id: 'p2', lessonExternalIds: ['L1'], pool: 'mastered' };
+  localStorage.setItem(CUSTOM_STUDY_PRESETS_STORAGE_KEY, JSON.stringify([{ ...basic, answers: [1] }, {}]));
+  localStorage.setItem('ash.study.customPresets.v2', JSON.stringify([advanced]));
+  localStorage.setItem('ash-color-scheme', 'light');
+  localStorage.setItem('ash-surface-mode', 'uniform');
+  localStorage.setItem('ash-reading-serif', 'false');
+  localStorage.setItem(goalKey, '20');
+  localStorage.setItem('ash-osce-view-mode', 'rubric');
+  localStorage.setItem('ash-pdf-reading-tone', 'sepia');
+  localStorage.setItem('answers', '[1]');
+  const initial = {
+    colorScheme: 'light', surfaceMode: 'uniform', readingSerif: false, dailyReviewGoal: 20,
+    osceViewMode: 'rubric', pdfReadingTone: 'sepia', customStudyPresets: [advanced, basic],
+  };
+  await exportLegacyPrefs();
+  const patch = { ...initial, webview2LegacyMigration: 'done' };
+  expect(ipc.mock.calls).toEqual([['ui_prefs_set', { patch, sequence }]]);
+  localStorage.clear();
+  ipc.mockResolvedValue({ ...file, ...patch });
+  await mount();
+  expect(prefs.notice).toBeNull();
+  expect(prefs).toMatchObject(initial);
+  const selectCustom = container.querySelector<HTMLButtonElement>('[aria-label="Phân loại mẫu đề"] button:last-child')!;
+  expect(selectCustom.textContent).toBe('Của tôi (2)');
+  await act(async () => selectCustom.click());
+  await act(async () => container.querySelector<HTMLButtonElement>('.preset-delete')!.click());
+  expect(ipc).toHaveBeenLastCalledWith('ui_prefs_set', { patch: { customStudyPresets: [basic] }, sequence });
+  await act(async () => container.querySelector<HTMLButtonElement>('.preset-delete')!.click());
+  expect(ipc).toHaveBeenLastCalledWith('ui_prefs_set', { patch: { customStudyPresets: [] }, sequence });
+  expect(prefs.customStudyPresets).toEqual([]);
+  expect(selectCustom.textContent).toBe('Của tôi (0)');
+  expect(localStorage.length).toBe(0);
+});
+
+it('Windows không ghi đè khi đọc lỗi hoặc tệp hỏng, kể cả khi người dùng đổi giao diện', async () => {
+  vi.spyOn(navigator, 'userAgent', 'get').mockReturnValue('Windows NT 10.0');
+  ipc.mockRejectedValueOnce(Error('I/O')).mockResolvedValueOnce({ ...file, corrupt: true });
+  await mount();
+  expect(prefs.ready).toBe(true);
+  expect(prefs.notice).toContain('Không đọc được');
+  await act(async () => prefs.save({ readingSerif: true }));
+  expect(prefs.notice).toContain('trong phiên này');
+  await mount(1);
+  expect(prefs.notice).toContain('bị hỏng');
+  await act(async () => prefs.save({ colorScheme: 'light' }));
+  expect(ipc.mock.calls).toEqual([['ui_prefs_get'], ['ui_prefs_get']]);
+});
+
+it('Windows báo lỗi di trú cả khi chưa thể ghi cờ và không lấy giá trị từ WebView mới', async () => {
+  vi.spyOn(navigator, 'userAgent', 'get').mockReturnValue('Windows NT 10.0');
+  localStorage.setItem(goalKey, '22');
+  ipc.mockResolvedValueOnce({ ...file, exists: false, migrationFailed: true });
+  await mount();
+  expect(prefs.notice).toContain('Không lưu được kết quả di trú vào ui-prefs.json');
+  expect(prefs.dailyReviewGoal).toBeNull();
+  expect(prefs.ready).toBe(true);
+  expect(ipc.mock.calls).toEqual([['ui_prefs_get']]);
 });

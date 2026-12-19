@@ -21,6 +21,16 @@
       }
     ],
     "security": {
+      "capabilities": [
+        "default",
+        {
+          "identifier": "legacy-prefs",
+          "description": "Chỉ xuất tùy chọn qua ui_prefs_set do Rust kiểm soát. Không cấp quyền plugin.",
+          "platforms": ["windows"],
+          "windows": ["legacy-prefs"],
+          "permissions": []
+        }
+      ],
       "csp": "default-src 'self' ashpdf: ashmedia:; img-src 'self' ashpdf: https://ashpdf.localhost http://ashpdf.localhost ashmedia: https://ashmedia.localhost http://ashmedia.localhost blob:; connect-src 'self' ipc: http://ipc.localhost https://ipc.localhost https://ashpdf.localhost https://ashmedia.localhost http://ashmedia.localhost; style-src 'self' 'unsafe-inline'; font-src 'self' data:;"
     }
   },
