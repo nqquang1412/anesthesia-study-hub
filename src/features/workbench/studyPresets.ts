@@ -45,14 +45,40 @@ export const CUSTOM_STUDY_PRESETS_STORAGE_KEY = 'ash.study.customPresets.v1';
 
 const advancedKey = 'ash.study.customPresets.v2';
 
-export const BUILTIN_STUDY_PRESETS: readonly StudyPreset[] = [
-  // Exam Presets
+type PresetSettings = Omit<StudyPreset, 'category' | 'badge' | 'subtitle' | 'name'>;
+
+function difficultyLabel(levels: number[]): string {
+  if (!levels.length) return 'Mọi độ khó';
+  const sorted = [...levels].sort((a, b) => a - b);
+  const contiguous = sorted.length > 1 && sorted.every((d, i) => d === sorted[0] + i);
+  return `Độ khó ${contiguous ? `${sorted[0]}–${sorted[sorted.length - 1]}` : sorted.join(', ')}`;
+}
+
+// Giới hạn là yêu cầu khi tạo phiên. Số câu khớp được đếm riêng theo bộ lọc.
+export function presetParameters(preset: PresetSettings, customPoolLabel?: string): string {
+  const parts: string[] = [];
+  if (customPoolLabel) {
+    parts.push(preset.mode === 'exam' ? `Thi thử ${preset.examMinutes} phút` : 'Chấm từng câu', customPoolLabel);
+    if (preset.moduleExternalIds.length) parts.push(`${preset.moduleExternalIds.length} chuyên đề`);
+    if (preset.lessonExternalIds?.length) parts.push(`${preset.lessonExternalIds.length} bài`);
+  }
+  if ((customPoolLabel || preset.mode === 'tutor') && preset.difficulties.length) {
+    parts.push(difficultyLabel(preset.difficulties));
+  }
+  parts.push(preset.questionLimit === null
+    ? 'Tất cả câu khớp'
+    : `Yêu cầu ${preset.questionLimit.toLocaleString('vi-VN')} câu`);
+  if (preset.keepCaseOrder && preset.shuffle) parts.push('Trộn, giữ thứ tự trong ca');
+  else if (preset.keepCaseOrder) parts.push('Giữ thứ tự trong ca');
+  else if (preset.shuffle) parts.push('Trộn câu');
+  return parts.join(' · ');
+}
+
+type BuiltinSettings = PresetSettings & ({ mode: 'exam' } | { mode: 'tutor'; name: string });
+
+const builtinSettings: BuiltinSettings[] = [
   {
     id: 'exam-hmu-nt',
-    category: 'exam',
-    name: 'Nội trú · Y Hà Nội (HMU)',
-    subtitle: '100 câu · 90 phút · Độ khó 3–5 · Liền mạch ca lâm sàng',
-    badge: 'HMU',
     mode: 'exam',
     pool: 'all',
     moduleExternalIds: [],
@@ -64,10 +90,6 @@ export const BUILTIN_STUDY_PRESETS: readonly StudyPreset[] = [
   },
   {
     id: 'exam-ump-ck1',
-    category: 'exam',
-    name: 'CK1 / Nội trú · Y Dược TP.HCM (UMP)',
-    subtitle: '100 câu · 60 phút · Tốc độ nhanh 36s/câu · Độ khó 2–5',
-    badge: 'UMP',
     mode: 'exam',
     pool: 'all',
     moduleExternalIds: [],
@@ -79,10 +101,6 @@ export const BUILTIN_STUDY_PRESETS: readonly StudyPreset[] = [
   },
   {
     id: 'exam-ck2-advanced',
-    category: 'exam',
-    name: 'CK2 GMHS Chuyên sâu',
-    subtitle: '80 câu · 90 phút · Độ khó 4–5 · Ca lâm sàng biến chứng',
-    badge: 'CK2',
     mode: 'exam',
     pool: 'all',
     moduleExternalIds: [],
@@ -94,10 +112,6 @@ export const BUILTIN_STUDY_PRESETS: readonly StudyPreset[] = [
   },
   {
     id: 'exam-hue-ct',
-    category: 'exam',
-    name: 'Thi thử · Y Huế / Y Cần Thơ',
-    subtitle: '60 câu · 60 phút · Độ khó 2–4 · Tất cả chuyên đề',
-    badge: '60c/60p',
     mode: 'exam',
     pool: 'all',
     moduleExternalIds: [],
@@ -109,10 +123,6 @@ export const BUILTIN_STUDY_PRESETS: readonly StudyPreset[] = [
   },
   {
     id: 'exam-aba-edaic',
-    category: 'exam',
-    name: 'Chuẩn Quốc tế (ABA / EDAIC)',
-    subtitle: '100 câu · 120 phút · Độ khó 3–5 · Tổng hợp lâm sàng',
-    badge: 'Quốc tế',
     mode: 'exam',
     pool: 'all',
     moduleExternalIds: [],
@@ -124,10 +134,6 @@ export const BUILTIN_STUDY_PRESETS: readonly StudyPreset[] = [
   },
   {
     id: 'exam-sprint-15',
-    category: 'exam',
-    name: 'Kiểm tra nhanh (Sprint)',
-    subtitle: '20 câu · 15 phút · Trộn ngẫu nhiên mọi độ khó',
-    badge: 'Nhanh',
     mode: 'exam',
     pool: 'all',
     moduleExternalIds: [],
@@ -138,13 +144,9 @@ export const BUILTIN_STUDY_PRESETS: readonly StudyPreset[] = [
     shuffle: true,
   },
 
-  // Tutor Presets
   {
     id: 'tutor-fresh-cases',
-    category: 'tutor',
-    name: 'Luyện ca lâm sàng mới',
-    subtitle: '20 câu Chưa làm · Giữ liền mạch tình huống bệnh nhân',
-    badge: 'Chưa làm',
+    name: 'Câu chưa làm',
     mode: 'tutor',
     pool: 'unanswered',
     moduleExternalIds: [],
@@ -156,10 +158,7 @@ export const BUILTIN_STUDY_PRESETS: readonly StudyPreset[] = [
   },
   {
     id: 'tutor-wrong-drill',
-    category: 'tutor',
-    name: 'Săn lỗi sai gần nhất',
-    subtitle: '20 câu làm sai · Trộn ngẫu nhiên để kiểm tra nhớ thật',
-    badge: 'Sửa sai',
+    name: 'Câu sai gần nhất',
     mode: 'tutor',
     pool: 'incorrect',
     moduleExternalIds: [],
@@ -171,10 +170,7 @@ export const BUILTIN_STUDY_PRESETS: readonly StudyPreset[] = [
   },
   {
     id: 'tutor-fsrs-due',
-    category: 'tutor',
-    name: 'Ôn tập đến hạn FSRS-5',
-    subtitle: '40 câu đến hạn FSRS-5 · Giữ nhịp trí nhớ dài hạn',
-    badge: 'FSRS-5',
+    name: 'Ôn đến hạn FSRS-5',
     mode: 'tutor',
     pool: 'dueSrs',
     moduleExternalIds: [],
@@ -186,10 +182,7 @@ export const BUILTIN_STUDY_PRESETS: readonly StudyPreset[] = [
   },
   {
     id: 'tutor-foundations',
-    category: 'tutor',
     name: 'Nền tảng GMHS & Dược lý',
-    subtitle: '20 câu · GMHS cơ sở, cơ bản & Dược lâm sàng',
-    badge: '3 chuyên đề',
     mode: 'tutor',
     pool: 'all',
     moduleExternalIds: [
@@ -205,10 +198,7 @@ export const BUILTIN_STUDY_PRESETS: readonly StudyPreset[] = [
   },
   {
     id: 'tutor-subspecialties',
-    category: 'tutor',
     name: 'Chuyên khoa sâu (Sản · Nhi · TK · LN · CTCH)',
-    subtitle: '20 câu · Độ khó 3–5 · 5 phân ngành phẫu thuật đặc biệt',
-    badge: '5 chuyên đề',
     mode: 'tutor',
     pool: 'all',
     moduleExternalIds: [
@@ -226,10 +216,7 @@ export const BUILTIN_STUDY_PRESETS: readonly StudyPreset[] = [
   },
   {
     id: 'tutor-icu-regional',
-    category: 'tutor',
     name: 'Hồi sức, Vô cảm vùng & Dinh dưỡng',
-    subtitle: '20 câu · Hồi sức chuyên ngành, Vô cảm vùng & Dinh dưỡng chu phẫu',
-    badge: '3 chuyên đề',
     mode: 'tutor',
     pool: 'all',
     moduleExternalIds: [
@@ -244,6 +231,14 @@ export const BUILTIN_STUDY_PRESETS: readonly StudyPreset[] = [
     shuffle: false,
   },
 ];
+
+export const BUILTIN_STUDY_PRESETS: readonly StudyPreset[] = builtinSettings.map((preset) => ({
+  ...preset,
+  category: preset.mode,
+  name: preset.mode === 'exam' ? `${preset.examMinutes} phút · ${difficultyLabel(preset.difficulties)}` : preset.name,
+  subtitle: presetParameters(preset),
+  badge: studyModeLabel(preset.mode),
+}));
 
 /**
  * Intersects preset module IDs with the active QBank catalog modules.

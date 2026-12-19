@@ -13,7 +13,7 @@ import {
 import { useMatchingCount } from './useMatchingCount';
 import { useWindowsPrefs } from '../../lib/uiPrefs';
 import './studySetup.css';
-import { type FormEvent, useCallback, useId, useRef, useState } from 'react';
+import { type FormEvent, useCallback, useId, useMemo, useRef, useState } from 'react';
 import {
   type QBankFilterCatalog,
   type QuestionPoolFilter,
@@ -24,13 +24,12 @@ import {
 import {
   BUILTIN_STUDY_PRESETS,
   createQuickStudyInput,
-  presetDisplayText,
+  presetParameters,
   studyModeLabel,
   loadCustomStudyPresets,
   resolvePresetModules,
   saveCustomStudyPresets,
   type StudyPreset,
-  type StudyPresetCategory,
 } from './studyPresets';
 
 export interface StudySetupPanelProps {
@@ -70,6 +69,53 @@ const EXAM_MINUTE_PRESETS: readonly number[] = [15, 30, 45, 60, 90, 120];
 
 function formatViNumber(value: number): string {
   return value.toLocaleString('vi-VN');
+}
+
+function PresetChoice({ preset, catalog, loading, selectedMatch, onApply }: {
+  preset: StudyPreset;
+  catalog: QBankFilterCatalog;
+  loading: boolean;
+  selectedMatch?: ReturnType<typeof useMatchingCount>;
+  onApply: (preset: StudyPreset) => void;
+}) {
+  const custom = preset.category === 'custom';
+  // Dùng đúng giao chuyên đề sẽ áp dụng, kể cả khi QBank chỉ có một phần của mẫu.
+  const resolved = useMemo(() => ({
+    ...preset,
+    moduleExternalIds: custom ? preset.moduleExternalIds : resolvePresetModules(preset.moduleExternalIds, catalog.modules),
+    lessonExternalIds: preset.lessonExternalIds ?? [],
+  }), [preset, custom, catalog.modules]);
+  const { pool, moduleExternalIds, lessonExternalIds, difficulties } = resolved;
+  // Khi đã chọn mẫu, dùng chung kết quả với tóm tắt, kể cả sau khi thử đếm lại.
+  const preview = useMatchingCount(
+    catalog, pool, moduleExternalIds, lessonExternalIds, difficulties, loading || !!selectedMatch, null,
+  );
+  const matching = selectedMatch ?? preview;
+  const option = POOL_OPTIONS.find((item) => item.id === pool)!;
+  // Với bản cũ, chỉ số toàn nhóm là chính xác khi không có bộ lọc bổ sung.
+  const wholePool = !moduleExternalIds.length && !lessonExternalIds.length && !difficulties.length;
+  const count = matching.supported ? matching.count : wholePool ? catalog[option.countKey] ?? null : null;
+  return (
+    <button
+      type="button"
+      className="preset-choice"
+      data-testid={`study-preset-${preset.id}`}
+      aria-pressed={!!selectedMatch}
+      onClick={() => onApply(resolved)}
+    >
+      <strong className={custom ? 'pr-10 wrap-anywhere' : undefined}>{preset.name}</strong>
+      <span className="panel-sub">
+        {custom ? presetParameters(resolved, option.label) : preset.subtitle}
+        {moduleExternalIds.length < preset.moduleExternalIds.length && (
+          moduleExternalIds.length ? ' · Chỉ dùng chuyên đề hiện có' : ' · Áp dụng cho tất cả chuyên đề'
+        )}
+      </span>
+      <span className="mt-auto text-sm font-medium tabular-nums">
+        {loading || count === undefined ? 'Đang đếm…'
+          : count === null ? 'Chưa đếm được' : `Khớp ${formatViNumber(count)} câu`}
+      </span>
+    </button>
+  );
 }
 
 function formatSessionStatusLabel(session: StudySessionSummaryDto): string {
@@ -158,7 +204,7 @@ export function StudySetupPanel({
     sessions.some((s) => s.mode === 'exam' && s.status === 'inProgress');
   const invalid = practiceBusy || unsupported || unavailable.length > 0 || invalidLimit || (mode === 'exam' && invalidMinutes);
   const [customTitle, setCustomTitle] = useState<string>(initialPreset?.title ?? '');
-  const [presetCategory, setPresetCategory] = useState<StudyPresetCategory>(mode);
+  const [showCustom, setShowCustom] = useState(false);
   const [activePresetId, setActivePresetId] = useState<string | null>(null);
   const windows = useWindowsPrefs();
   const [localPresets, setLocalPresets] = useState<StudyPreset[]>(() => windows ? [] : loadCustomStudyPresets());
@@ -178,6 +224,10 @@ export function StudySetupPanel({
   };
 
   const markEdited = () => {
+    // Bỏ tên tự sinh khi tham số đã khác mẫu, giữ nguyên tên người học tự nhập.
+    if (BUILTIN_STUDY_PRESETS.some((p) => p.id === activePresetId && p.name === customTitle)) {
+      setCustomTitle('');
+    }
     setActivePresetId(null);
     if (errorMessage) onClearError();
   };
@@ -196,18 +246,14 @@ export function StudySetupPanel({
     );
   };
 
-  const visiblePresets =
-    presetCategory === 'custom'
-      ? customPresets
-      : BUILTIN_STUDY_PRESETS.filter((p) => p.category === presetCategory);
+  const visiblePresets = showCustom ? customPresets : BUILTIN_STUDY_PRESETS.filter((p) => p.mode === mode);
 
   const applyStudyPreset = (preset: StudyPreset) => {
     onClearError();
     setActivePresetId(preset.id);
     setMode(preset.mode);
     setPool(preset.pool);
-    setSelectedModules(preset.category === 'custom' ? [...preset.moduleExternalIds]
-      : resolvePresetModules(preset.moduleExternalIds, catalog?.modules ?? []));
+    setSelectedModules([...preset.moduleExternalIds]);
     setSelectedLessons([...(preset.lessonExternalIds ?? [])]);
     setSelectedDifficulties([...preset.difficulties]);
     setLimitText(preset.questionLimit === null ? null : String(preset.questionLimit));
@@ -247,7 +293,7 @@ export function StudySetupPanel({
     };
     const next = [newPreset, ...customPresets];
     updatePresets(next);
-    setPresetCategory('custom');
+    setShowCustom(true);
     setActivePresetId(newPreset.id);
     setSavePresetName('');
     setIsSavePresetOpen(false);
@@ -293,7 +339,6 @@ export function StudySetupPanel({
   const expected = !invalidLimit && typeof available === 'number'
     ? Math.min(questionLimit ?? available, available)
     : null;
-  const modeLabel = studyModeLabel(mode);
   const duration = mode === 'tutor' ? 'Không giới hạn thời gian'
     : invalidMinutes ? 'Chưa chọn thời lượng' : `${examMinutes} phút`;
   const scopeSummary =
@@ -416,7 +461,7 @@ export function StudySetupPanel({
                   ? 'Chưa có câu hỏi khả dụng để tạo phiên nhanh.'
                   : totalQuestions < 10
                     ? `Ưu tiên câu đến hạn FSRS-5 và câu sai gần nhất (hiện có ${formatViNumber(totalQuestions)} câu khả dụng).`
-                    : 'Ưu tiên câu đến hạn FSRS-5 và câu sai gần nhất, vào học ngay chế độ Gia sư.'}
+                    : 'Ưu tiên câu đến hạn FSRS-5 và câu sai gần nhất. Chấm từng câu.'}
             </p>
           </div>
           <div className="flex flex-wrap items-center gap-2">
@@ -451,6 +496,37 @@ export function StudySetupPanel({
               <ListFilter size={16} aria-hidden="true" /> Bộ lọc
             </button>
           </div>
+          <div className="flex flex-wrap items-center gap-2" role="group" aria-label="Phân loại mẫu đề">
+            <div className="setup-seg-track min-w-[min(100%,11rem)] flex-1 grid-cols-2" role="radiogroup" aria-label="Chế độ làm bài">
+              {(['tutor', 'exam'] as const).map((value) => (
+                <label key={value} className="setup-seg-btn setup-mode">
+                  <input
+                    type="radio"
+                    name="study-mode"
+                    value={value}
+                    checked={mode === value}
+                    onChange={() => {
+                      markEdited();
+                      setMode(value);
+                      setShowCustom(false);
+                    }}
+                  />
+                  {studyModeLabel(value)}
+                </label>
+              ))}
+            </div>
+            {!showFilters && (
+              <button
+                type="button"
+                className={`ghost-btn min-h-12 ${showCustom ? 'is-active' : ''}`}
+                aria-pressed={showCustom}
+                aria-controls={`${summaryId}-presets`}
+                onClick={() => setShowCustom((current) => !current)}
+              >
+                Của tôi ({customPresets.length})
+              </button>
+            )}
+          </div>
           <button
             type="button"
             className="secondary-btn setup-jump"
@@ -459,29 +535,11 @@ export function StudySetupPanel({
               summaryRef.current?.scrollIntoView({ block: 'start' });
             }}
           >
-            Xem tóm tắt · {modeLabel} · {limitSummary}
+            Xem tóm tắt · {limitSummary}
           </button>
           <div className="setup-page" hidden={showFilters} id={`${summaryId}-presets`}>
-            <p className="panel-sub">Chọn nhóm để xem mẫu. Chọn một mẫu để áp dụng chế độ và bộ lọc.</p>
-            <div className="setup-seg-track grid-cols-3" role="group" aria-label="Phân loại mẫu đề">
-              {(['exam', 'tutor', 'custom'] as const).map((category) => (
-                <button
-                  type="button"
-                  key={category}
-                  className="setup-seg-btn"
-                  aria-pressed={presetCategory === category}
-                  onClick={() => setPresetCategory(category)}
-                >
-                  {category === 'exam'
-                    ? 'Mẫu thi thử'
-                    : category === 'tutor'
-                      ? 'Mẫu gia sư'
-                      : `Của tôi (${customPresets.length})`}
-                </button>
-              ))}
-            </div>
             <div className="panel-head">
-              <h2 className="panel-title">Mẫu đề nhanh</h2>
+              <h2 className="panel-title">{showCustom ? 'Mẫu đã lưu' : 'Mẫu đề nhanh'}</h2>
               <button
                 type="button"
                 data-testid="save-custom-preset-btn"
@@ -502,7 +560,7 @@ export function StudySetupPanel({
                   type="text"
                   value={savePresetName}
                   onChange={(e) => setSavePresetName(e.target.value)}
-                  placeholder="Ví dụ: Đề Y Huế 60 câu · Độ khó 3-4..."
+                  placeholder="Ôn sáng · 20 câu"
                   aria-label="Tên mẫu đề tự lưu"
                   className="field-input min-h-12 min-w-0 flex-1 sm:min-w-[220px] md:min-w-0 lg:min-w-[220px] md:min-h-8"
                 />
@@ -526,23 +584,19 @@ export function StudySetupPanel({
             {storageError && (
               <p role="alert">Không ghi được vào bộ nhớ. Thay đổi mẫu chỉ có hiệu lực trong phiên này.</p>
             )}
-            {visiblePresets.length === 0 ? (
+            {!showFilters && (visiblePresets.length === 0 ? (
               <p className="panel-sub">Chưa có mẫu riêng. Chọn bộ lọc rồi bấm “Lưu cấu hình hiện tại”.</p>
             ) : (
               <div className="preset-grid">
                 {visiblePresets.map((preset) => (
                   <div key={preset.id} className="preset-card">
-                    <button
-                      type="button"
-                      className="preset-choice"
-                      data-testid={`study-preset-${preset.id}`}
-                      aria-pressed={activePresetId === preset.id}
-                      onClick={() => applyStudyPreset(preset)}
-                    >
-                      <span className="preset-badge">{presetDisplayText(preset.badge)}</span>
-                      <strong>{preset.name}</strong>
-                      <span className="panel-sub">{presetDisplayText(preset.subtitle)}</span>
-                    </button>
+                    <PresetChoice
+                      preset={preset}
+                      catalog={catalog}
+                      loading={isLoading}
+                      selectedMatch={activePresetId === preset.id ? matching : undefined}
+                      onApply={applyStudyPreset}
+                    />
                     {preset.category === 'custom' && (
                       <button
                         type="button"
@@ -556,7 +610,7 @@ export function StudySetupPanel({
                   </div>
                 ))}
               </div>
-            )}
+            ))}
           </div>
           <div className="setup-page" hidden={!showFilters} id={`${summaryId}-filters`}>
             <div className="setup-part">
@@ -818,23 +872,6 @@ export function StudySetupPanel({
             aria-label="Thiết lập phiên học mới"
           >
             <h2 className="panel-title">Tóm tắt phiên học</h2>
-            <div className="setup-seg-track grid-cols-2" role="radiogroup" aria-label="Chế độ làm bài">
-              {(['tutor', 'exam'] as const).map((value) => (
-                <label key={value} className="setup-seg-btn setup-mode">
-                  <input
-                    type="radio"
-                    name="study-mode"
-                    value={value}
-                    checked={mode === value}
-                    onChange={() => {
-                      markEdited();
-                      setMode(value);
-                    }}
-                  />
-                  {studyModeLabel(value)}
-                </label>
-              ))}
-            </div>
             {mode === 'exam' && (
               <>
                 <h3 className="flex items-center gap-2">
@@ -875,7 +912,7 @@ export function StudySetupPanel({
             )}
             <div className="setup-summary">
               <strong>
-                {studyModeLabel(mode)} · {scopeSummary}
+                {scopeSummary}
                 {selectedLessons.length > 0 && ` · ${selectedLessons.length} bài`}
                 {difficultySummary} · {limitSummary}
               </strong>
@@ -921,7 +958,7 @@ export function StudySetupPanel({
               </div>
             )}
             <div className="setup-launch-summary" aria-live="polite" aria-atomic="true" id={summaryId}>
-              <strong>{modeLabel} · {practiceOnly ? 'Luyện nháp' : 'Lưu kết quả'} · {duration}</strong>
+              <strong>{practiceOnly ? 'Luyện nháp' : 'Lưu kết quả'} · {duration}</strong>
               {expected !== null && typeof available === 'number' && !unsupported && !unavailable.length && (
                 <p>
                   {matching.supported ? 'Khớp' : 'Tối đa'} {formatViNumber(available)} câu · Yêu cầu {limitSummary}
@@ -1015,7 +1052,7 @@ export function StudySetupPanel({
 
             {sessions.length === 0 ? (
               <p className="m-0 text-xs" style={{ color: 'var(--text-muted)' }}>
-                Chưa có phiên Gia sư hoặc Thi thử nào được lưu.
+                Chưa có phiên học nào được lưu.
               </p>
             ) : (
               <div className="flex max-h-[260px] flex-col gap-2 overflow-y-auto pr-0.5">
@@ -1037,7 +1074,7 @@ export function StudySetupPanel({
                           className="font-mono tabular-nums mt-0.5 text-[11px]"
                           style={{ color: 'var(--text-muted)' }}
                         >
-                          {studyModeLabel(sess.mode)} · {formatSessionStatusLabel(sess)}
+                          {sess.mode === 'exam' ? 'Thi thử' : 'Chấm từng câu'} · {formatSessionStatusLabel(sess)}
                         </div>
                       </div>
                       {sess.scorePercent !== null && (

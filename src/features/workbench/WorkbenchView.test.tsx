@@ -85,6 +85,8 @@ import {
 import { TermInspectorCard } from '../knowledge/TermInspectorCard';
 import { LibraryView } from '../library/LibraryView';
 import { WorkbenchView } from './WorkbenchView';
+import { BUILTIN_STUDY_PRESETS, CUSTOM_STUDY_PRESETS_STORAGE_KEY } from './studyPresets';
+import { UiPrefsContext } from '../../lib/uiPrefs';
 
 const mockedApi = vi.mocked(ashApi);
 
@@ -3434,7 +3436,7 @@ describe('WorkbenchView', () => {
     expect(mockedApi.libraryOpenBook).toHaveBeenCalledWith(BOOK_MILLER.id);
   });
 
-  it('applies_school_exam_presets_and_saves_deletes_custom_presets_in_StudySetupPanel', async () => {
+  it('áp dụng mẫu thi theo tham số, lưu và xóa mẫu riêng', async () => {
     window.localStorage.clear();
 
     await act(async () => {
@@ -3442,25 +3444,24 @@ describe('WorkbenchView', () => {
     });
 
     const category = container!.querySelector('[aria-label="Phân loại mẫu đề"]')!;
-    expect(category.querySelector('[aria-pressed="true"]')?.textContent).toBe('Mẫu gia sư');
-    await act(async () => { category.querySelector('button')!.click(); });
-    expect(container!.querySelector<HTMLInputElement>('input[name="study-mode"]:checked')?.value).toBe('tutor');
-    expect(container!.querySelector('.setup-launch-summary')?.textContent).toContain('Gia sư · Lưu kết quả');
+    expect(category.querySelector<HTMLInputElement>('input:checked')?.value).toBe('tutor');
+    await act(async () => { category.querySelector<HTMLInputElement>('input[value="exam"]')!.click(); });
+    expect(category.querySelector<HTMLInputElement>('input:checked')?.value).toBe('exam');
+    expect(container!.querySelector('.setup-launch-summary')?.textContent).toContain('Lưu kết quả · 15 phút');
 
-    // Click HMU Nội trú Exam preset -> switches mode to Exam, 100 questions, 90 minutes, diffs 3-5
-    const hmuBtn = container!.querySelector(
+    const examPreset = container!.querySelector(
       '[data-testid="study-preset-exam-hmu-nt"]',
     ) as HTMLButtonElement;
-    expect(hmuBtn).not.toBeNull();
+    expect(examPreset).not.toBeNull();
     await act(async () => {
-      hmuBtn.click();
+      examPreset.click();
     });
 
     const examLaunchBtn = Array.from(container!.querySelectorAll('button')).find((b) =>
       b.textContent?.includes('Bắt đầu thi thử'),
     ) as HTMLButtonElement;
     expect(examLaunchBtn).toBeDefined();
-    expect(container!.textContent).toContain('Thi thử · Tất cả 1 chuyên đề');
+    expect(container!.querySelector('.setup-summary')?.textContent).toContain('Tất cả 1 chuyên đề');
     expect(container!.textContent).toContain('Độ khó 3, 4, 5 · 100 câu');
 
     await act(async () => {
@@ -3469,7 +3470,7 @@ describe('WorkbenchView', () => {
     expect(mockedApi.studyCreateSession).toHaveBeenCalledWith(
       expect.objectContaining({
         mode: 'exam',
-        title: 'Nội trú · Y Hà Nội (HMU)',
+        title: '90 phút · Độ khó 3–5',
         questionLimit: 100,
         difficulties: [3, 4, 5],
         timeLimitSeconds: 5400,
@@ -3478,7 +3479,7 @@ describe('WorkbenchView', () => {
       }),
     );
 
-    // Re-mount setup screen -> save current configuration as custom preset, then delete it
+    // Quay lại thiết lập để lưu rồi xóa mẫu riêng.
     mockedApi.studyListSessions.mockResolvedValueOnce([]);
     await act(async () => {
       root!.render(<WorkbenchView />);
@@ -3538,8 +3539,158 @@ describe('WorkbenchView', () => {
     const pool = (index: number) => container!.querySelectorAll<HTMLButtonElement>('.setup-pool-btn')[index];
     const difficulty = (n: number) => button(n ? String(n) : 'Tất cả', '[aria-label="Độ khó"]');
     const launch = () => container!.querySelector<HTMLButtonElement>('.setup-launch .primary-btn')!;
+    const mode = (value: 'exam' | 'tutor') =>
+      container!.querySelector<HTMLInputElement>(`input[name="study-mode"][value="${value}"]`)!;
+    const card = (id: string) =>
+      container!.querySelector<HTMLButtonElement>(`[data-testid="study-preset-${id}"]`)!;
 
     afterEach(() => window.localStorage.clear());
+
+    it('đếm đúng từng mẫu theo nhóm, giao chuyên đề và độ khó, kể cả khi khớp 0 hoặc vượt yêu cầu', async () => {
+      const modules = ['mod-02-gmhs-co-ban', 'mod-10-gmhs-san', 'mod-13-dinh-duong-chu-phau']
+        .map((externalId) => ({ ...FILTER_CATALOG.modules[0], externalId, lessons: [] }));
+      mockedApi.qbankGetFilterCatalog.mockResolvedValue({ ...FILTER_CATALOG, modules, totalQuestions: 200, masteredCount: 0 });
+      const counts: Record<string, number> = {
+        'unanswered//': 62, 'incorrect//': 13, 'dueSrs//': 0,
+        'all/mod-02-gmhs-co-ban/': 9, 'all/mod-10-gmhs-san/345': 6, 'all/mod-13-dinh-duong-chu-phau/': 17,
+        'all//345': 101, 'all//2345': 123, 'all//45': 44, 'all//234': 83, 'all//': 200,
+      };
+      mockedApi.qbankCountMatchingQuestions.mockImplementation(async (input) => ({
+        matchedCount: counts[`${input.pool}/${input.moduleExternalIds?.join(',')}/${input.difficulties?.join('')}`],
+        asOfEpochMs: 1,
+      }));
+      mockedApi.studyListSessions.mockResolvedValue([1, 2, 3].map((i) => ({
+        ...makeTutorState(true).session, id: `sess-${i}`, title: `Ôn tập ${i}`, status: 'submitted' as const,
+      })));
+      await act(async () => { root!.render(<WorkbenchView />); });
+      const panel = container!.querySelector('.study-setup')!;
+      const checkCards = (kind: 'tutor' | 'exam', expected: number[]) => {
+        const presets = BUILTIN_STUDY_PRESETS.filter((p) => p.mode === kind);
+        expect(panel.querySelectorAll('.preset-choice')).toHaveLength(expected.length);
+        expect(panel.querySelectorAll('.preset-badge')).toHaveLength(0);
+        expect(panel.textContent?.match(/gia sư/gi)?.length ?? 0).toBeLessThanOrEqual(2);
+        presets.forEach((p, i) => {
+          expect(card(p.id).textContent).toContain(`Khớp ${expected[i]} câu`);
+          expect(card(p.id).textContent).toContain(`Yêu cầu ${p.questionLimit} câu`);
+        });
+      };
+      checkCards('tutor', [62, 13, 0, 9, 6, 17]);
+      expect(card('tutor-foundations').textContent).toContain('Chỉ dùng chuyên đề hiện có');
+      expect(card('tutor-fsrs-due').textContent).not.toMatch(/\d+ câu đến hạn/);
+      await click(card('tutor-fsrs-due'));
+      expect(launch().disabled).toBe(true);
+      await click(card('tutor-subspecialties'));
+      expect(mockedApi.qbankCountMatchingQuestions).toHaveBeenLastCalledWith({
+        pool: 'all', moduleExternalIds: ['mod-10-gmhs-san'], lessonExternalIds: [], difficulties: [3, 4, 5],
+      });
+      expect(panel.querySelector('.setup-launch-summary')?.textContent).toContain('Khớp 6 câu');
+      await click(mode('exam'));
+      checkCards('exam', [101, 123, 44, 83, 101, 200]);
+    });
+
+    it('tab mẫu và chế độ dùng chung một lựa chọn, kể cả sau khi đổi chế độ trong bộ lọc', async () => {
+      await act(async () => { root!.render(<WorkbenchView />); });
+      expect(container!.querySelectorAll('[aria-label="Chế độ làm bài"]')).toHaveLength(1);
+      expect(mode('tutor').checked).toBe(true);
+      await click(mode('exam').closest('label')!);
+      expect(mode('exam').checked).toBe(true);
+      expect(card('exam-sprint-15')).not.toBeNull();
+      expect(card('tutor-fsrs-due')).toBeNull();
+      await click(card('exam-sprint-15'));
+      const title = container!.querySelector<HTMLInputElement>('input[aria-label="Tên phiên học (tùy chọn)"]')!;
+      expect(title.value).toContain('15 phút');
+      await click(button('30', '.setup-launch'));
+      expect(title.value).toBe('');
+      expect(launch().textContent).toContain('Bắt đầu thi thử');
+      expect(container!.querySelector('.setup-launch-summary')?.textContent).toContain('30 phút');
+      await fill('Tên phiên học (tùy chọn)', 'Ôn cuối tuần');
+      await click(button('Bộ lọc', '.setup-switch'));
+      await click(mode('tutor'));
+      await click(button('Mẫu đề', '.setup-switch'));
+      expect(title.value).toBe('Ôn cuối tuần');
+      expect(card('tutor-fsrs-due')).not.toBeNull();
+      expect(card('exam-sprint-15')).toBeNull();
+      expect(container!.querySelector('[aria-label="Số phút thi thử"]')).toBeNull();
+      expect(launch().textContent).toContain('Bắt đầu phiên Gia sư');
+    });
+
+    it('QBank cũ chỉ hiển thị số đúng cho cả nhóm, không suy đoán giao bộ lọc', async () => {
+      await act(async () => { root!.render(<WorkbenchView />); });
+      expect(card('tutor-fsrs-due').textContent).toContain('Khớp 1 câu');
+      expect(card('tutor-foundations').textContent).toContain('Áp dụng cho tất cả chuyên đề');
+      expect(card('tutor-foundations').textContent).toContain('Khớp 4 câu');
+      await click(mode('exam'));
+      expect(card('exam-hmu-nt').textContent).toContain('Chưa đếm được');
+      expect(card('exam-hmu-nt').textContent).not.toMatch(/Khớp \d+/);
+      expect(mockedApi.qbankCountMatchingQuestions).not.toHaveBeenCalled();
+    });
+
+    it('đếm lại khi quay về danh sách, không hiện số cũ hoặc số giả khi IPC lỗi', async () => {
+      mockedApi.qbankGetFilterCatalog.mockResolvedValue({ ...FILTER_CATALOG, masteredCount: 0 });
+      const pending = deferred<{ matchedCount: number; asOfEpochMs: number }>();
+      const countDue = vi.fn().mockReturnValueOnce(pending.promise)
+        .mockResolvedValueOnce({ matchedCount: 3, asOfEpochMs: 2 })
+        .mockRejectedValueOnce(Error('offline'))
+        .mockRejectedValueOnce(Error('offline'))
+        .mockResolvedValueOnce({ matchedCount: 5, asOfEpochMs: 3 });
+      mockedApi.qbankCountMatchingQuestions.mockImplementation(async ({ pool }) =>
+        pool === 'dueSrs' ? countDue() : { matchedCount: 4, asOfEpochMs: 2 });
+      await act(async () => { root!.render(<WorkbenchView />); });
+      const due = () => card('tutor-fsrs-due').textContent;
+      expect(due()).toContain('Đang đếm');
+      await click(mode('exam'));
+      await click(mode('tutor'));
+      await act(async () => pending.resolve({ matchedCount: 1, asOfEpochMs: 1 }));
+      expect(due()).toContain('Khớp 3 câu');
+      await click(button('Bộ lọc', '.setup-switch'));
+      await click(button('Mẫu đề', '.setup-switch'));
+      expect(due()).toContain('Chưa đếm được');
+      expect(due()).not.toMatch(/Khớp \d+/);
+      await click(card('tutor-fsrs-due'));
+      expect(launch().disabled).toBe(true);
+      await click(button('Thử đếm lại'));
+      expect(due()).toContain('Khớp 5 câu');
+      expect(container!.querySelector('.setup-launch-summary')?.textContent).toContain('Khớp 5 câu');
+    });
+
+    it('Windows đọc mẫu đã lưu và ghi qua tùy chọn giao diện, không ghi số khớp vào mẫu', async () => {
+      const saved = {
+        ...BUILTIN_STUDY_PRESETS[0], id: 'custom-old', category: 'custom' as const, name: 'Ôn buổi tối',
+        subtitle: 'Exam 90 phút · 100 câu', badge: '100 câu', pool: 'mastered' as const, lessonExternalIds: ['LES-1'],
+      };
+      const save = vi.fn().mockResolvedValue(undefined);
+      mockedApi.qbankGetFilterCatalog.mockResolvedValue({ ...FILTER_CATALOG, masteredCount: 2 });
+      mockedApi.qbankCountMatchingQuestions.mockImplementation(async (input) => ({
+        matchedCount: input.pool === 'mastered' && input.lessonExternalIds?.[0] === 'LES-1' ? 1 : 4, asOfEpochMs: 1,
+      }));
+      await act(async () => {
+        root!.render(
+          <UiPrefsContext.Provider value={{
+            windows: true, save, customStudyPresets: [saved], colorScheme: 'dark',
+            surfaceMode: 'hybrid', readingSerif: false, dailyReviewGoal: null,
+          }}>
+            <WorkbenchView />
+          </UiPrefsContext.Provider>,
+        );
+      });
+      await click(button('Của tôi (1)'));
+      expect(card(saved.id).textContent).toContain('Khớp 1 câu');
+      expect(card(saved.id).querySelector('.preset-badge')).toBeNull();
+      await click(card(saved.id));
+      expect(mode('exam').checked).toBe(true);
+      expect(pool(5).getAttribute('aria-pressed')).toBe('true');
+      await click(button('Lưu cấu hình hiện tại'));
+      await fill('Tên mẫu đề tự lưu', 'Ôn buổi sáng');
+      await click(button('Lưu mẫu'));
+      const [copy, original] = save.mock.calls[0][0].customStudyPresets;
+      expect(original).toEqual(saved);
+      expect(copy).toEqual({
+        ...saved, id: expect.stringMatching(/^custom-/), name: 'Ôn buổi sáng',
+        subtitle: 'Thi thử 90 phút · Tất cả 1 chuyên đề · Độ khó 3, 4, 5 · 100 câu', badge: '100c/90p',
+      });
+      expect(localStorage.getItem(CUSTOM_STUDY_PRESETS_STORAGE_KEY)).toBeNull();
+      expect(localStorage.getItem('ash.study.customPresets.v2')).toBeNull();
+    });
 
     it('đổi giữa mẫu đề và bộ lọc không làm mất lựa chọn hoặc bỏ qua lỗi số câu', async () => {
       await act(async () => { root!.render(<WorkbenchView />); });
@@ -3564,7 +3715,7 @@ describe('WorkbenchView', () => {
 
     it.each([17, null])('restores a custom preset with limit %s after switching Exam to Tutor', async (limit) => {
       await act(async () => { root!.render(<WorkbenchView />); });
-      await click(button('Mẫu thi thử'));
+      await click(mode('exam'));
       await click(container!.querySelector<HTMLButtonElement>('[data-testid="study-preset-exam-hmu-nt"]')!);
       await click(container!.querySelector<HTMLInputElement>('input[name="study-mode"][value="tutor"]')!);
       await click(difficulty(0));
@@ -3636,13 +3787,14 @@ describe('WorkbenchView', () => {
         root!.render(<WorkbenchView initialLaunchPreset={{ mode: 'exam', timeLimitSeconds: 1800, questionLimit: 20 }} />);
       });
       const summary = () => container!.querySelector('.setup-launch-summary')!;
-      expect(button('Mẫu thi thử').getAttribute('aria-pressed')).toBe('true');
-      expect(summary().textContent).toContain('Thi thử · Lưu kết quả · 30 phút');
+      expect(mode('exam').checked).toBe(true);
+      expect(card('exam-sprint-15')).not.toBeNull();
+      expect(summary().textContent).toContain('Lưu kết quả · 30 phút');
       expect(summary().textContent).toContain('Khớp 7 câu · Yêu cầu 20 câu · Dự kiến 7 câu');
       expect(summary().textContent).toContain('vượt giới hạn');
       expect(launch().getAttribute('aria-describedby')).toBe(summary().id);
       await click(container!.querySelector<HTMLInputElement>('.setup-launch input[type="checkbox"]')!);
-      expect(summary().textContent).toContain('Thi thử · Luyện nháp · 30 phút');
+      expect(summary().textContent).toContain('Luyện nháp · 30 phút');
       await click(button('Lưu cấu hình hiện tại'));
       await fill('Tên mẫu đề tự lưu', 'Ôn nháp buổi sáng');
       await click(button('Lưu mẫu'));
@@ -3650,13 +3802,14 @@ describe('WorkbenchView', () => {
       await act(async () => { root!.render(<WorkbenchView key="reload" />); });
       await click(button('Của tôi (1)'));
       await click(container!.querySelector<HTMLButtonElement>('.preset-choice')!);
-      expect(summary().textContent).toContain('Thi thử · Lưu kết quả · 30 phút');
+      expect(mode('exam').checked).toBe(true);
+      expect(summary().textContent).toContain('Lưu kết quả · 30 phút');
       expect(mockedApi.practiceCreateSession).not.toHaveBeenCalled();
     });
 
     it('không cho bắt đầu khi giao bộ lọc rỗng', async () => {
       mockedApi.qbankGetFilterCatalog.mockResolvedValueOnce({...FILTER_CATALOG, masteredCount: 2});
-      mockedApi.qbankCountMatchingQuestions.mockResolvedValueOnce({matchedCount: 0, asOfEpochMs: 1});
+      mockedApi.qbankCountMatchingQuestions.mockResolvedValue({matchedCount: 0, asOfEpochMs: 1});
       await act(async () => { root!.render(<WorkbenchView />); });
       expect(container!.querySelector('.setup-launch-summary')?.textContent).toContain('Khớp 0 câu');
       expect(launch().disabled).toBe(true);
@@ -3665,17 +3818,18 @@ describe('WorkbenchView', () => {
 
     it('counts intersecting lessons, ignores old responses and retries failures', async () => {
       mockedApi.qbankGetFilterCatalog.mockResolvedValueOnce({...FILTER_CATALOG, masteredCount: 2});
-      let delayed!: (result: { matchedCount: number; asOfEpochMs: number }) => void;
-      mockedApi.qbankCountMatchingQuestions
-        .mockImplementationOnce(() => new Promise((resolve) => { delayed = resolve; }))
-        .mockResolvedValueOnce({matchedCount: 2, asOfEpochMs: 10})
-        .mockRejectedValueOnce('offline')
+      const delayed = deferred<{ matchedCount: number; asOfEpochMs: number }>();
+      const countLesson = vi.fn().mockRejectedValueOnce('offline')
         .mockResolvedValueOnce({matchedCount: 1, asOfEpochMs: 12});
+      mockedApi.qbankCountMatchingQuestions.mockImplementation(async (input) => {
+        if (input.pool !== 'mastered') return delayed.promise;
+        return input.lessonExternalIds?.length ? countLesson() : {matchedCount: 2, asOfEpochMs: 10};
+      });
       await act(async () => { root!.render(<WorkbenchView />); });
       expect(launch().disabled).toBe(true);
       await click(pool(5));
-      await act(async () => delayed({matchedCount: 0, asOfEpochMs: 1}));
-      expect(container!.textContent).toContain('Khớp 2 câu');
+      await act(async () => delayed.resolve({matchedCount: 0, asOfEpochMs: 1}));
+      expect(container!.querySelector('.setup-launch-summary')?.textContent).toContain('Khớp 2 câu');
       await click(container!.querySelector<HTMLButtonElement>('.setup-lessons button')!);
       expect(launch().disabled).toBe(true);
       await click(button('Thử đếm lại'));
