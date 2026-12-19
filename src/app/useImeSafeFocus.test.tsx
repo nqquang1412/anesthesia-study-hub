@@ -85,6 +85,19 @@ it('đổi px vật lý sang CSS, không trừ lại IME khi visualViewport và 
   expect(document.activeElement).toBe(field);
 });
 
+it.each([
+  [0, 300],
+  [100, 200],
+  [300, 0],
+])('khi IME native mở và viewport pan %i px, chỉ bù %i px còn bị che', (offsetTop, inset) => {
+  mount();
+  native(true, 600);
+  resizeOrPan(500, 0);
+  resizeOrPan(500, offsetTop);
+  expect(css('--ime-inset')).toBe(`${inset}px`);
+  expect(html.hasAttribute('data-ime-open')).toBe(true);
+});
+
 it('dùng visualViewport khi thiếu tín hiệu native, tính offset và ưu tiên cả số 0 từ Kotlin', () => {
   mount();
   viewport.height = 480;

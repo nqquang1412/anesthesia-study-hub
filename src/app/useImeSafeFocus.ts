@@ -73,9 +73,10 @@ export function useImeSafeFocus() {
         // WebView có thể tự co layout viewport mà không đổi kích thước View.
         // So sánh hai mép dưới thay vì trừ inset khỏi visualViewport.height.
         const dpr = window.devicePixelRatio;
-        const inset = native
+        const layoutOverlap = native
           ? Math.min(native.inset / dpr, Math.max(0, layout - (native.height - native.inset) / dpr))
-          : Math.max(0, shrink - top);
+          : shrink;
+        const inset = Math.max(0, layoutOverlap - top);
         root.style.setProperty('--ime-inset', `${open ? inset : 0}px`);
         root.toggleAttribute('data-ime-open', open);
         if (open) height = Math.min(height, layout - inset);
