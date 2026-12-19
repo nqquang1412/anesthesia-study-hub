@@ -2678,8 +2678,16 @@ describe('RestorePreflightDialog từ Cài đặt trên thanh tiêu đề', () =
     expect(container!.textContent).not.toContain('Đã khôi phục dữ liệu từ bản sao lưu.');
   });
 
-  it.each([360, 393])('giữ cả hai cột dữ liệu ở %i dp và báo thành công sau khi đóng dialog', async width => {
+  it.each([
+    { width: 393, height: 873, dpr: 2.75, bottom: 84, inset: 31 },
+    { width: 360, height: 640, dpr: 3, bottom: 144, inset: 48 },
+  ])('giữ hai nút ngoài vùng cuộn ở $width×$height và báo thành công sau khi đóng dialog', async ({
+    width, height, dpr, bottom, inset,
+  }) => {
     vi.stubGlobal('innerWidth', width);
+    vi.stubGlobal('innerHeight', height);
+    vi.stubGlobal('devicePixelRatio', dpr);
+    vi.stubGlobal('__ashIme', { open: false, inset: 0, height: Math.round(height * dpr), top: 24 * dpr, bottom });
     vi.spyOn(navigator, 'userAgent', 'get').mockReturnValue('Android 16');
     vi.mocked(isTauri).mockReturnValue(true);
     localStorage.setItem('ash-color-scheme', 'light');
@@ -2697,8 +2705,34 @@ describe('RestorePreflightDialog từ Cài đặt trên thanh tiêu đề', () =
     expect(dialog.querySelectorAll('dl dd')).toHaveLength(10);
     expect(dialog.querySelector('dl dd')?.textContent).toContain('Kho trên máy hiện tại: 4');
     expect(dialog.querySelector('dl dd + dd')?.textContent).toContain('Trong bản sao lưu: 0');
-    // jsdom không dựng layout. Kiểm tra thêm kích thước thực khi chạy trong trình duyệt.
-    if (dialog.clientWidth > 0) expect(dialog.scrollWidth).toBeLessThanOrEqual(dialog.clientWidth);
+    const viewport = document.documentElement.style;
+    expect(viewport.getPropertyValue('--visible-height')).toBe(`${height}px`);
+    expect(viewport.getPropertyValue('--android-inset-bottom')).toBe(`${inset}px`);
+    const body = dialog.querySelector<HTMLElement>(':scope > [role="region"]')!;
+    const footer = dialog.querySelector<HTMLElement>(':scope > footer')!;
+    expect(body.matches('.min-h-0.overflow-auto')).toBe(true);
+    expect(body.querySelector('dl')).not.toBeNull();
+    expect(body.querySelector('[data-testid="restore-overwrite-ack-checkbox"]')).not.toBeNull();
+    expect(footer.classList.contains('shrink-0')).toBe(true);
+    const cancel = footer.querySelector<HTMLButtonElement>('[data-testid="restore-preflight-cancel-btn"]')!;
+    const confirm = footer.querySelector<HTMLButtonElement>('[data-testid="restore-preflight-confirm-btn"]')!;
+    expect(document.activeElement).toBe(cancel);
+    expect(confirm.disabled).toBe(true);
+    // jsdom chỉ kiểm tra cấu trúc và inset. Đo thêm tọa độ khi có trình duyệt dựng layout.
+    if (dialog.clientWidth > 0) {
+      expect(dialog.scrollWidth).toBeLessThanOrEqual(dialog.clientWidth);
+      expect(body.scrollWidth).toBeLessThanOrEqual(body.clientWidth);
+      const bounds = footer.getBoundingClientRect();
+      expect(bounds.bottom).toBeLessThanOrEqual(height - inset - 8);
+      for (const button of [cancel, confirm]) {
+        const rect = button.getBoundingClientRect();
+        expect(rect.top).toBeGreaterThanOrEqual(bounds.top);
+        expect(rect.bottom).toBeLessThanOrEqual(bounds.bottom);
+        expect(rect.height).toBeGreaterThanOrEqual(48);
+      }
+      body.scrollTop = body.scrollHeight;
+      expect(footer.getBoundingClientRect().bottom).toBe(bounds.bottom);
+    }
     await act(async () => {
       vi.stubGlobal('innerWidth', 400);
       window.dispatchEvent(new Event('resize'));

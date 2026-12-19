@@ -43,10 +43,12 @@ class MainActivity : TauriActivity(), SystemBarHost {
       webView.getLocationInWindow(location)
       val height = webView.height
       val top = (bars.top - location[1]).coerceIn(0, height)
-      val imeTop = webView.rootView.height - keyboard
-      val inset = if (open) (location[1] + height - imeTop).coerceIn(0, height) else 0
+      // Chỉ gửi phần thanh điều hướng thực sự phủ lên WebView.
+      val gapBelow = webView.rootView.height - (location[1] + height)
+      val bottom = (bars.bottom - gapBelow).coerceIn(0, height)
+      val inset = if (open) (keyboard - gapBelow).coerceIn(0, height) else 0
       // Giữ cả trạng thái mở khi inset = 0 để web vẫn ghim nút sau adjustResize.
-      val state = "{open:$open,inset:$inset,height:$height,top:$top}"
+      val state = "{open:$open,inset:$inset,height:$height,top:$top,bottom:$bottom}"
       if (state == previous) return
       previous = state
       webView.evaluateJavascript(

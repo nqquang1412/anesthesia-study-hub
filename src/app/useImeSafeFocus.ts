@@ -7,7 +7,7 @@ const MIN_IME_SHRINK_PX = 80;
 declare global {
   interface Window {
     // MainActivity gửi px vật lý, có thể trước khi AppShell được gắn.
-    __ashIme?: { open: boolean; inset: number; height: number; top?: number };
+    __ashIme?: { open: boolean; inset: number; height: number; top?: number; bottom?: number };
   }
 }
 
@@ -91,6 +91,9 @@ export function useImeSafeFocus() {
         if (native?.top != null) {
           root.style.setProperty('--android-inset-top', `${Math.ceil(native.top / dpr)}px`);
         }
+        // Dành chỗ cho thanh ba nút đến khi WebView gửi số đo đầu tiên, kể cả 0.
+        const bottom = native?.bottom == null ? 48 : Math.ceil(native.bottom / dpr);
+        root.style.setProperty('--android-inset-bottom', `${bottom}px`);
         const layoutOverlap = native
           ? Math.min(native.inset / dpr, Math.max(0, layout - (native.height - native.inset) / dpr))
           : shrink;
@@ -133,6 +136,7 @@ export function useImeSafeFocus() {
         if (frame) cancelAnimationFrame(frame);
         root.style.removeProperty('--ime-inset');
         root.style.removeProperty('--android-inset-top');
+        root.style.removeProperty('--android-inset-bottom');
         root.removeAttribute('data-ime-open');
       }
     };

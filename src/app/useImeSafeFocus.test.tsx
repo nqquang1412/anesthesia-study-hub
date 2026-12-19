@@ -101,6 +101,7 @@ it.each([
 
 it('dùng visualViewport khi thiếu tín hiệu native, tính offset và ưu tiên cả số 0 từ Kotlin', () => {
   mount();
+  expect(css('--android-inset-bottom')).toBe('48px');
   viewport.height = 480;
   viewport.offsetTop = 20;
   viewport.dispatchEvent(new Event('scroll'));
@@ -260,18 +261,20 @@ it('tính cả nút ghim trong form khi mép IME còn xa', () => {
   expect(scroll).toHaveBeenCalledOnce();
 });
 
-it('NP05J · giữ inset trên sau khi pan, kể cả khi WebView đã co hết phần IME', () => {
+it('NP05J · cập nhật hai inset khi xoay, không trừ thêm thanh điều hướng khỏi chiều cao IME', () => {
   vi.stubGlobal('devicePixelRatio', 2.25);
-  window.__ashIme = { open: true, height: 1504, inset: 657, top: 68 };
+  window.__ashIme = { open: true, height: 1504, inset: 657, top: 68, bottom: 72 };
   mount();
   resizeOrPan(376, 120);
   expect(css('--android-inset-top')).toBe('31px');
+  expect(css('--android-inset-bottom')).toBe('32px');
   expect(css('--visible-top')).toBe('120px');
   expect(css('--visible-height')).toBe('376px');
   expect(html.hasAttribute('data-ime-open')).toBe(true);
-  window.__ashIme = { open: false, height: 2400, inset: 0, top: 90 };
+  window.__ashIme = { open: false, height: 2400, inset: 0, top: 90, bottom: 0 };
   window.dispatchEvent(new Event('ash-ime'));
   expect(css('--android-inset-top')).toBe('40px');
+  expect(css('--android-inset-bottom')).toBe('0px');
   expect(html.hasAttribute('data-ime-open')).toBe(false);
 });
 
@@ -404,6 +407,7 @@ it('desktop vẫn cập nhật chiều cao dialog, không bật bù IME hoặc c
   vi.advanceTimersToNextFrame();
   expect(css('--visible-height')).toBe('400px');
   expect(css('--ime-inset')).toBe('');
+  expect(css('--android-inset-bottom')).toBe('');
   expect(html.hasAttribute('data-ime-open')).toBe(false);
   expect(scroll).not.toHaveBeenCalled();
 });

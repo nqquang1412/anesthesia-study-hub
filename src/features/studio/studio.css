@@ -20,7 +20,7 @@
 .studio-pane {
   display: flex;
   flex-direction: column;
-  max-height: 92dvh;
+  max-height: min(92dvh, calc(var(--dialog-limit) - 2px));
   gap: 14px;
   padding: 20px;
   font-size: 0.875rem;
@@ -79,7 +79,7 @@
 }
 .studio-list {
   overflow: auto;
-  flex: 1 1 0;
+  flex: 1 1 auto;
   min-height: 0;
   border-block: 1px solid var(--border);
   overscroll-behavior: contain;
@@ -143,9 +143,6 @@
   .studio-trigger {
     margin-left: 0;
   }
-  .studio-pane {
-    max-height: 97dvh;
-  }
 }
 
 dialog.exam-insights {
@@ -183,7 +180,6 @@ dialog.exam-insights {
 .studio-pane footer [role="status"] { font-variant-numeric: tabular-nums; }
 .studio-pane .studio-select-page { margin-inline-end: auto; }
 @media (max-width: 540px), (max-height: 540px) {
-  .studio-dialog .studio-pane:not(.studio-report) { overflow-y: auto; }
   .studio-pane footer :is(button, [role="status"]) { flex: 1 1 auto; margin: 0; }
 }
 
@@ -198,12 +194,14 @@ dialog.exam-insights {
   display: flex;
   flex-direction: column;
   gap: inherit;
-  flex: none;
+  min-height: 0;
   max-height: 60%;
   overflow-y: auto;
   overflow-wrap: anywhere;
 }
 .studio-report-head > * { flex-shrink: 0; }
+/* Chừa chỗ cho danh sách khi các nút phân trang xuống hàng ở cỡ chữ lớn. */
+.studio-report > .studio-list { flex: 1 0 min(20%, 64px); }
 .studio-report .studio-filters {
   display: grid;
   flex-shrink: 0;
@@ -220,7 +218,7 @@ dialog.exam-insights {
 }
 .studio-report > footer {
   margin-top: auto;
-  max-height: 30%;
+  max-height: 40%;
   overflow-y: auto;
 }
 .studio-report > footer > div { min-width: 0; }

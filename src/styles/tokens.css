@@ -1015,7 +1015,7 @@ dialog.cmd-dialog > :not(.cmd-list):not(.overflow-y-auto) {
   --dialog-top: max(32px, calc(var(--status-inset) + 8px));
 }
 dialog.overlay-fullscreen {
-  --dialog-bottom: max(24px, var(--dock-inset));
+  --dialog-bottom: max(24px, calc(max(var(--dock-inset), var(--android-inset-bottom, 0px)) + 8px));
   --dialog-limit: calc(var(--visible-height, 100dvh) - var(--dialog-top) - var(--dialog-bottom));
   position: fixed;
   inset-block-start: calc(var(--visible-top, 0px) + var(--dialog-top));
@@ -1024,8 +1024,13 @@ dialog.overlay-fullscreen {
   max-height: var(--dialog-limit);
   overscroll-behavior: contain;
 }
+/* Khi bàn phím mở, --visible-height đã loại cả IME và thanh điều hướng. */
+:root[data-ime-open] dialog.overlay-fullscreen { --dialog-bottom: 8px; }
 dialog.overlay-fullscreen::backdrop { background: var(--scrim); }
-dialog.restore-preflight {
+dialog.restore-preflight[open] {
+  display: flex;
+  flex-direction: column;
+  overflow: clip;
   overflow-wrap: anywhere;
   min-width: 0;
 }
