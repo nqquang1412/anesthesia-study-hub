@@ -13,6 +13,21 @@ import { bug, cellVerdict, collect, preflightBounds, verdict, verifyTarget, with
 import { actualProfile, insetGap, runV10, v10Report, v10Summary } from './android-v10.mjs';
 import { measurePreflightWidths, preflightBoundsResult, preflightWidths, readWidths, widthResult } from './android-preflight-dom.mjs';
 import { measure, parse } from './measure.mjs';
+import { androidGroup } from './android.mjs';
+
+test('SYSBAR · lọc đúng đích và đo lần đổi đầu trước V10 dù chọn V10,SYSBAR', () => {
+  const results = ['avd','device'].flatMap(target => [
+    { id:'V10',target },{ id:'SYSBAR',target,sysbar:sysbarReport() },
+  ]);
+  checkSysbarInstall(() => '',{results},'device');
+  checkSysbarInstall(() => 'package:' + qaPkg,{results},'avd');
+  for (const target of ['avd','device']) {
+    const group = androidGroup(results,target);
+    assert.deepEqual(group.map(r => r.id),['SYSBAR','V10']);
+    assert.equal(group[0].sysbar.freshInstall,target === 'device');
+  }
+  assert.equal(results[0].id,'V10');
+});
 
 const pause = () => {};
 const info = { width:100,height:200 };
@@ -194,7 +209,9 @@ test('RM-07 · không nuốt lỗi chốt và không nâng thiếu bằng chứn
   assert.equal(verdict([]),'NOT_TESTED');
   assert.equal(verdict(['PASS','NOT_TESTED']),'NOT_TESTED');
   assert.equal(verdict(['PASS',bug]),bug);
-  assert.equal(cellVerdict([bug,'NOT_TESTED']),'NOT_TESTED');
+  assert.equal(cellVerdict([bug,'NOT_TESTED']),bug);
+  assert.equal(cellVerdict(['NOT_TESTED',bug,'HARNESS_ERROR']),'HARNESS_ERROR');
+  assert.equal(cellVerdict(['PASS','NOT_TESTED']),'NOT_TESTED');
   assert.equal(verdict([bug,'NOT_TESTED']),bug);
   assert.equal(verdict(['PASS',bug,'HARNESS_ERROR']),'HARNESS_ERROR');
   const row = {};
@@ -284,6 +301,20 @@ test('V10 · CDP chỉ trên AVD QA, dọn forward cả khi thiếu WebView ho�
   assert.equal(actions.filter(x => x === 'forward tcp:0 localabstract:webview_devtools_remote_423').length,3);
 });
 
+test('V10 · giữ lỗi đọc DOM khi PID đổi trong finally, không dùng bounds sau lỗi kiểm đích', async () => {
+  const { a,actions } = mockAvd();
+  const first = new Error('Lỗi đọc DOM ban đầu');
+  const change = () => { a.shell = () => '424'; throw first; };
+  await assert.rejects(readWidths(a,async () => [page('a')],change),e =>
+    e === first && /PID QA đã đổi/.test(e.cleanupError));
+  assert.equal(actions.at(-1),'forward --remove tcp:31000');
+  const next = mockAvd().a;
+  await assert.rejects(measurePreflightWidths(next,preflightTree(),host => readWidths(host,async () => {
+    host.shell = () => '424';
+    throw new Missing('Mất CDP');
+  })),/không cung cấp CDP/);
+});
+
 const page = (id,url = 'http://tauri.localhost/') => ({ id,type:'page',url });
 const width = { clientWidth:320,scrollWidth:320 };
 const fitting = { dialog:width,body:width };
@@ -338,7 +369,10 @@ function preflightTree({ bounds = '[12,40][84,80]', cls = 'TextView', extra = ''
 }
 
 test('V10 · uiautomator chỉ kiểm cây con preflight, bắt tràn bốn cạnh và cuộn ngang', () => {
-  assert.deepEqual(preflightBoundsResult(preflightTree()),{ method:'uiautomator-bounds', checked:4, outside:0, horizontal:0, status:'PASS' });
+  const boundsOnly = preflightBoundsResult(preflightTree());
+  assert.equal(boundsOnly.status,'NOT_TESTED');
+  assert.match(boundsOnly.reason,/scrollWidth/);
+  assert.equal(boundsOnly.checked,4);
   for (const bounds of ['[9,40][84,80]','[12,19][84,80]','[12,40][91,80]','[12,40][84,181]']) {
     assert.equal(preflightBoundsResult(preflightTree({ bounds })).status,bug);
   }
@@ -360,7 +394,8 @@ test('V10 · thiếu CDP hoặc nhiều preflight dùng bounds, không thay kế
   const unavailable = async () => { throw new Error('closed'); };
   const fallback = await probe(unavailable);
   assert.equal(fallback.method,'uiautomator-bounds');
-  assert.equal(fallback.status,'PASS');
+  assert.equal(fallback.status,'NOT_TESTED');
+  assert.match(fallback.reason,/scrollWidth/);
   assert.match(fallback.cdpReason,/CDP/);
   const missing = await probe(unavailable,assert.fail,[]);
   assert.equal(missing.status,'NOT_TESTED');
@@ -464,7 +499,7 @@ test('SYSBAR · chạy trọn luồng giả lập, kiểm lần đổi đầu, �
     checkSysbarInstall(args => {
       assert.deepEqual(args,['shell','pm','list','packages','-u',qaPkg]);
       return hidden ? 'package:' + qaPkg : '';
-    },{ results:[c.result] });
+    },{ results:[c.result] },'avd');
     report.initialObsidian = true;
     const shots = [];
     c.shot = key => { shots.push(key); return key + '.png'; };

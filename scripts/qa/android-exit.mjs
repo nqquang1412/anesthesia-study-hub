@@ -2,7 +2,7 @@ import path from 'node:path';
 import fs from 'node:fs';
 import { randomUUID } from 'node:crypto';
 import { need, Missing, command, plain, delay, clean, hasSecret } from './common.mjs';
-import { logSummary, scopedLog } from './measure.mjs';
+import { logEntry, logSummary, scopedLog } from './measure.mjs';
 import { evidenceMessage, exitRecord, nativeFrame, stackRows, threadRows } from './android-evidence.mjs';
 import { DeviceGuardError, qaPkg } from './android-host.mjs';
 
@@ -77,13 +77,23 @@ export function markLog(a, tag = 'ASH_QA_V9') {
   return { since, marker, tag };
 }
 
-export function readLog(a, mark, pid, reopenedPid, extra = []) {
+export function readLog(a, mark, pid, reopenedPid, extra = [], stop) {
   // Cần cả system_server và crash_dump, không lọc --pid ở nguồn.
   const all = a.adb(['logcat','-b','main','-b','system','-b','crash','-b','events',
     '-d','-v','threadtime', ...(mark.tag === 'ASH_QA_V9' ? ['-v','epoch'] : []), '-T',mark.since], true).toString();
-  const { rows } = scopedLog(all, a.name, pid, reopenedPid, [mark, ...extra]);
+  const { rows, started } = scopedLog(all, a.name, pid, reopenedPid, [mark, ...extra]);
+  if (started && stop?.tap) {
+    // LOGCAT cũng chứa events. Đọc hết lượt mở lạnh, kể cả khi mở lại thất bại.
+    stop.events = parseExitEvents(all,stop.tap.epochMs,Number.MAX_SAFE_INTEGER,pid,reopenedPid,stop.epochMs);
+  }
   const safe = [];
   for (const row of rows) {
+    if (row.tag === 'ActivityManager' && Number.isSafeInteger(stop?.epochMs) &&
+        row.message.match(/^Process \S+ \(pid (\d+)\) has died\b/)?.[1] === pid &&
+        epochMs(row.line) >= stop.epochMs) {
+      stop.intentionalDeaths++;
+      continue;
+    }
     const message = evidenceMessage(row, a.name);
     if (!message) continue;
     // logEntry chỉ nhận header logcat có cấu trúc. Không sao chép phần payload.
@@ -95,6 +105,7 @@ export function readLog(a, mark, pid, reopenedPid, extra = []) {
 }
 
 export const deviceLogdDisabled = 'DEVICE_LOGD_DISABLED_NOT_TESTED';
+export const eventsOnly = 'EVENTS_ONLY';
 export const crashExitReasons = Object.freeze([2, 3, 4, 5, 6, 7, 8, 9, 12, 14]);
 
 export function deviceClock(a) {
@@ -103,20 +114,92 @@ export function deviceClock(a) {
 }
 
 export function captureLog(a, c, key, trial, mark, pid, reopenedPid, extra) {
-  const log = readLog(a, mark, pid, reopenedPid, extra);
+  const stop = trial.forceStop ? { tap:trial.tap, epochMs:trial.forceStopEpochMs, intentionalDeaths:0 } : null;
+  const log = readLog(a, mark, pid, reopenedPid, extra, stop);
   trial.rawLog = c.log(key + '-logcat', log);
   const { output, ...meta } = symbols(log, a.symDir);
   if (output) meta.file = c.log(key + '-ndk-stack', output);
   trial.symbols = meta;
   trial.logcat = logSummary(log, a.name, pid, reopenedPid, mark.marker, mark.tag);
+  if (stop?.events) {
+    trial.logcat.events = stop.events.counts;
+    trial.logcat.intentionalDeaths = stop.intentionalDeaths;
+    if (stop.events.lines) trial.eventsLog = c.log(key + '-events',stop.events.log);
+  }
+  trial.logcatStatus = 'LOGCAT';
   return log;
+}
+
+function epochMs(line) {
+  const time = line.match(/^\s*(\d+)\.(\d{3})\d*\s/);
+  return time ? Number(time[1])*1000 + Number(time[2]) : NaN;
+}
+
+function qaAnchor({ tag, sender, message }, pids, pid, reopenedPid, time, stop) {
+  if (!message.startsWith('[') || !message.endsWith(']')) return false;
+  const fields = message.slice(1,-1).split(',').map(s => s.trim());
+  if (tag === 'am_proc_start') {
+    // [user, pid, uid, process, ...] khi mở lại lạnh.
+    return fields[0] === '0' && fields[1] === reopenedPid && pid !== reopenedPid &&
+      fields[3] === qaPkg && (stop == null || time >= stop);
+  }
+  const activity = 'app.anesthesiastudyhub.rs.MainActivity';
+  const component = value => value === qaPkg + '/' + activity || value === qaPkg + '/.MainActivity';
+  if (tag === 'wm_on_resume_called' || tag === 'wm_on_paused_called') {
+    // Tên lớp không có applicationIdSuffix. Khi chỉ có tên lớp, buộc PID gửi thuộc QA.
+    return component(fields[1]) || (fields[1] === activity && pids.has(sender));
+  }
+  return (tag === 'am_focused_activity' || tag === 'wm_set_resumed_activity') &&
+    fields[0] === '0' && component(fields[1]);
+}
+
+// Dùng epoch mili giây của thiết bị cho cả chạm, force-stop và events, không
+// chuyển qua giờ máy chạy harness. PID nạn nhân khác PID gửi của system_server.
+export function parseExitEvents(raw, since, until, pid, reopenedPid, stop) {
+  const counts = { anchors:0, am_proc_died:0, am_crash:0, am_anr:0, am_kill:0, forceStopDeaths:0, forceStopKills:0 };
+  const pids = new Set([pid,reopenedPid].filter(Boolean).map(String));
+  const rows = [];
+  let readable = false;
+  if (!Number.isSafeInteger(since) || !Number.isSafeInteger(until) || until < since) return null;
+  for (const line of String(raw).split(/\r?\n/)) {
+    const time = epochMs(line);
+    if (!Number.isSafeInteger(time) || time < since || time > until) continue;
+    const entry = logEntry(line);
+    if (!entry) continue;
+    readable = true;
+    const { tag, message } = entry;
+    if (qaAnchor(entry,pids,pid,reopenedPid,time,stop)) {
+      counts.anchors++;
+      rows.push(time + ' ' + tag + ' ' + qaPkg);
+      continue;
+    }
+    if (!['am_proc_died','am_crash','am_anr','am_kill'].includes(tag)) continue;
+    const match = message.match(/^\[\s*0\s*,\s*([1-9]\d*)\s*,\s*([\w.:-]+)\s*(?:,.*)?\]$/);
+    if (!match) continue;
+    const [, victim, processName] = match;
+    const child = processName.startsWith(qaPkg + ':') && /^[\w.-]+(?::[\w.-]+)*$/.test(processName.slice(qaPkg.length+1));
+    if (!child && processName !== qaPkg) continue;
+    // Chỉ miễn đúng PID chính đã kiểm ngay trước lệnh thành công. Không miễn
+    // PID thứ ba, tiến trình con, crash/ANR hay sự kiện trước mốc gửi.
+    const intentional = !child && victim === pid && Number.isSafeInteger(stop) && time >= stop &&
+      (tag === 'am_proc_died' || tag === 'am_kill');
+    const counter = intentional ? (tag === 'am_proc_died' ? 'forceStopDeaths' : 'forceStopKills') : tag;
+    counts[counter]++;
+    rows.push(time + ' ' + tag + ' [0,' + victim + ',' + processName + ']' + (intentional ? ' force-stop' : ''));
+  }
+  if (!readable) return null;
+  // Không có đối chứng vẫn giữ lỗi thấy được, nhưng không suy ra số 0.
+  if (!counts.anchors) {
+    for (const tag of Object.keys(counts)) if (tag !== 'anchors' && counts[tag] === 0) counts[tag] = null;
+  }
+  return { counts, lines:rows.length, log:redactLog(rows.join('\n')) };
 }
 
 // Chỉ dùng chỉ mục DropBox. Không đọc nội dung crash của ứng dụng khác.
 // Nếu có bản ghi trùng cửa sổ, metadata không đủ để quy lỗi cho gói QA.
-export function deviceCrashEvidence(a, since, until, pid, reopenedPid, exitCrash) {
+export function deviceCrashEvidence(a, since, until, pid, reopenedPid, exitCrash, stopped = false) {
   const result = { source:'DropBox + PID + exit-info', since, until, status:'NOT_TESTED', counts:{} };
-  if (exitCrash || (reopenedPid && pid !== reopenedPid)) {
+  if (exitCrash || (!stopped && reopenedPid && pid !== reopenedPid)) {
     return { ...result, status:'PRODUCT_BUG_REPRODUCED', reason:exitCrash ? 'exit-info báo lỗi' : 'PID QA đổi' };
   }
   if (!reopenedPid || !since || until < since || since.slice(0,10) !== until.slice(0,10)) {
@@ -151,17 +234,37 @@ export function deviceCrashEvidence(a, since, until, pid, reopenedPid, exitCrash
 }
 
 // ROM thiết bị thật (ví dụ ZTE NP05J persist.sys.ztelog.enable=0) có thể trả 0 byte cho logcat -b main.
-// Chỉ fallback sang dumpsys activity exit-info khi đã xác minh main buffer rỗng trên thiết bị thật; AVD giữ nguyên lỗi.
+// Chỉ xét nguồn thay thế khi đã xác minh main rỗng trên máy thật. AVD giữ nguyên lỗi.
 export function captureDeviceExitEvidence(a, c, key, trial, mark, pid, reopenedPid, since, extra) {
+  const stopped = Number.isSafeInteger(trial.forceStopEpochMs);
+  const pidChanged = Boolean(!stopped && reopenedPid && reopenedPid !== pid);
   try {
     const log = captureLog(a, c, key, trial, mark, pid, reopenedPid, extra);
-    return { log, logdDisabled: false, exitCrash: false, pidChanged: Boolean(reopenedPid && reopenedPid !== pid) };
+    return { log, logdDisabled: false, exitCrash: false, pidChanged };
   } catch (e) {
     const isDevice = Boolean(a.usb && typeof a.verifyDevice === 'function');
     if (!isDevice || !(e instanceof Missing) || !/^Thiếu mốc .+ trong logcat$/.test(e.message)) throw e;
-    const mainRaw = String(a.adb(['logcat', '-b', 'main', '-d', '-v', 'threadtime'], true) ?? '').trim();
-    if (mainRaw.length > 0) throw e;
+    const mainRaw = a.adb(['logcat', '-b', 'main', '-d', '-v', 'threadtime'], true);
+    if (mainRaw == null || String(mainRaw).trim().length > 0) throw e;
     const until = deviceClock(a);
+    let events;
+    if (mark.tag === 'ASH_QA_V9') {
+      need(a.name === qaPkg, 'Chỉ đọc events của gói QA');
+      a.verifyDevice();
+      const start = trial.tap?.epochMs;
+      if (Number.isSafeInteger(start)) {
+        const from = (start/1000).toFixed(3);
+        try {
+          const raw = a.adb(['logcat','-b','events','-d','-v','threadtime','-v','epoch','-T',from],true);
+          const end = Number(a.shell('date','+%s'))*1000 + 999;
+          events = parseExitEvents(raw,start,end,pid,reopenedPid,trial.forceStopEpochMs);
+        } catch (failure) {
+          if (failure instanceof DeviceGuardError ||
+              (!(failure instanceof Missing) && failure.status === undefined && !failure.adbCode)) throw failure;
+          trial.eventsError = 'Không đọc được buffer events hoặc mốc kết thúc';
+        }
+      }
+    }
     let exitRaw;
     try { exitRaw = a.adb(['shell', 'dumpsys', 'activity', 'exit-info', a.name], true); }
     catch (failure) {
@@ -170,25 +273,34 @@ export function captureDeviceExitEvidence(a, c, key, trial, mark, pid, reopenedP
     }
     const exitReadable = /ACTIVITY MANAGER PROCESS EXIT INFO|ApplicationExitInfo/i.test(String(exitRaw)) &&
       !/permission deni|securityexception|timed out/i.test(String(exitRaw));
-    const rec = exitRecord(exitRaw, pid, a.name, since, until);
-    const pidChanged = Boolean(reopenedPid && reopenedPid !== pid);
-    const exitCrash = Boolean(rec && crashExitReasons.includes(rec.reason));
-    trial.logcatStatus = deviceLogdDisabled;
-    trial.exitInfo = c.log(key + '-exit-info', redactLog(rec?.text ?? (exitReadable
+    const records = [...new Set([pid,reopenedPid].filter(Boolean))]
+      .map(id => exitRecord(exitRaw,id,a.name,since,until)).filter(Boolean);
+    const crash = records.find(r => crashExitReasons.includes(r.reason));
+    const exitCrash = !!crash;
+    const anchored = events?.counts.anchors > 0;
+    trial.logcatStatus = anchored ? eventsOnly : deviceLogdDisabled;
+    trial.exitInfo = c.log(key + '-exit-info', redactLog(records.map(r => r.text).join('\n') || (exitReadable
       ? '[không có ApplicationExitInfo cho PID trong cửa sổ]' : '[không đọc được exit-info]')));
-    trial.exitReason = rec?.reason ?? null;
+    trial.exitReason = (crash ?? records[0])?.reason ?? null;
     trial.exitInfoCrash = exitCrash;
     trial.logcat = {
-      package: a.name, lines: 0, FORTIFY: null, fatal: null, died: null, ANR: null,
-      status: deviceLogdDisabled, pidChanged,
+      package:a.name, lines:events?.lines ?? null, FORTIFY:null, fatal:null,
+      died:null, ANR:null,
+      status:trial.logcatStatus, pidChanged,
     };
+    if (events) {
+      if (events.lines) trial.rawLog = c.log(key + '-events',events.log);
+      trial.logcat.events = events.counts;
+      trial.logcat.died = events.counts.am_proc_died;
+      trial.logcat.ANR = events.counts.am_anr;
+    }
     if (mark.tag === 'ASH_QA_V9') {
-      trial.crashEvidence = deviceCrashEvidence(a,since,until,pid,reopenedPid,exitCrash);
+      trial.crashEvidence = deviceCrashEvidence(a,since,until,pid,reopenedPid,exitCrash,stopped);
       if (!exitReadable && trial.crashEvidence.status === 'PASS') {
         Object.assign(trial.crashEvidence,{ status:'NOT_TESTED', reason:'Không xác minh được exit-info' });
       }
     }
-    return { log: null, logdDisabled: true, exitCrash, pidChanged };
+    return { log:events?.log ?? null, logdDisabled:!anchored, eventsOnly:anchored, exitCrash, pidChanged };
   }
 }
 

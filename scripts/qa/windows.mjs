@@ -8,6 +8,7 @@ import { chromium } from 'playwright-core';
 import { checkPortFlag, freePort, launchOptions, tauriPage, waitForTauri, withCdpPolicy } from './cdp.mjs';
 import { artifacts, checkRun, command, delay, Missing, need, ps, qa, seed, seedHash, sha256, plain, themes, clean } from './common.mjs';
 import { checkPdfium } from './qa-exe.mjs';
+import { runRm08Win } from './rm08-win.mjs';
 
 export const exeHash = '3cf264971d1fec886411ccd2f73bf3d36c5c13aa06aae3d9df79bef21ea85e33';
 export function marker(dir, expected, expectedHash = exeHash) {
@@ -100,8 +101,9 @@ export function probe(...args) {
 }
 
 export async function windows(c, run, blocked, build) {
-  const withSeed = visit => withWindowsSeed(c, run, blocked, build, visit);
+  const withSeed = (visit, beforeLaunch) => withWindowsSeed(c, run, blocked, build, visit, { beforeLaunch });
   const { result: r } = c;
+  if (r.id === 'RM08') return runRm08Win(c,run,withSeed);
   const bug = r.id === 'Matrix' ? await captureMatrix(c, run, withSeed)
     : await withSeed(({ V2: enter, V5: fsrs, 'H-020': pointer })[r.id]);
   if (r.id === 'Matrix' || r.id === 'H-020') acceptDesktop(r);
@@ -132,7 +134,7 @@ export function ownsWebviewProfile(exe) {
   return fs.readFileSync(exe).includes('legacy-prefs');
 }
 
-export async function withWindowsSeed(c, run, blocked, build, visit, { empty = false, stage = () => {} } = {}) {
+export async function withWindowsSeed(c, run, blocked, build, visit, { empty = false, stage = () => {}, beforeLaunch } = {}) {
   const { result: r } = c;
   checkRun(run);
   Object.assign(r.env, probe(), { input: 'Win32 thật · chưa khởi chạy WebView' });
@@ -153,6 +155,7 @@ export async function withWindowsSeed(c, run, blocked, build, visit, { empty = f
     fs.writeFileSync(plain(path.join(work, 'data/ui-prefs.json')),
       JSON.stringify({ version: 1, webview2LegacyMigration: 'empty' }), { flag: 'wx' });
   }
+  beforeLaunch?.(work, ownsProfile);
   const profile = ownsProfile ? path.join(work, 'data', 'webview') : path.join(work, 'webview');
   c.step('Đã kiểm tra bản sao EXE, PDFium, marker và seed', { port, ...(empty && { empty: true }) });
   const viaPolicy = r.cdpMethod === 'policy-hkcu';

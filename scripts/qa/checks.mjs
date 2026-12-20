@@ -23,10 +23,11 @@ import './android-checks.mjs';
 import './home-checks.mjs';
 import './v11-checks.mjs';
 import './ime-checks.mjs';
+import './rm08-checks.mjs';
 import { builds, pdfiumHash, qaOverlay, readQaBuild } from './qa-exe.mjs';
 import { device, pkg, qaPkg, avdOptions, adbFailure, app, diagnostic, startActivity, waitForBoot, readApk, readApkBuildMeta, avdApp, DeviceGuardError } from './android-host.mjs';
 import { dumpUi } from './android.mjs';
-import { captureTheme, fsrsDue, ivoryHint, parseFast, runV9, v9ImagesComplete, v9Operations, v9Target } from './android-v9.mjs';
+import { captureTheme, fsrsDue, ivoryHint, parseFast, parseStrictResult, readPoll, runV9, v9ImagesComplete, v9Operations, v9Target, v9Timing } from './android-v9.mjs';
 import { checkPortFlag, freePort, launchOptions, listTargets, waitForTauri, withCdpPolicy } from './cdp.mjs';
 import { measure, parse, classifyTheme, overlap, logEntry, logSummary, settingsTheme, v9Summary } from './measure.mjs';
 import { acceptDesktop, captureMatrix, enter, marker, matches, matchesStatus, negativeEnterStatus, ownsWebviewProfile, positiveEnterStatus, sendImeEnter } from './windows.mjs';
@@ -1688,6 +1689,7 @@ for (const [apk,subdir,hash,total,exits,valid] of [
 const finishLine = (name,ms) => (ms/1000).toFixed(3) + ' 598 1805 I wm_finish_activity: [0,123,40,' +
   name + '/' + pkg + '.MainActivity,app-request]';
 const tapLine = 'ASH_V9_TAP 100000 0';
+const pausedQa = '100.310 442 442 I wm_on_paused_called: [123,' + pkg + '.MainActivity,onPause,35]';
 const backLine = ms => 'ASH_V9_BACK ' + (100000+ms) + ' ' + ms*1e6 + ' ' + (ms*1e6+40000000);
 
 function fakeV9(plan, useJar = false, device = false) {
@@ -1696,11 +1698,16 @@ function fakeV9(plan, useJar = false, device = false) {
   const c = { result, step: (name, t) => steps.push({ name, ...t }),
     shot(name) { result.images.push('V9-avd/' + name + '.png'); },
     log(name, data) { (result.logs ??= {})[name] = data; return name; } };
-  let foreground = false, stage = 'before', marker, item, jar, restored;
+  let foreground = false, stage = 'before', marker, item, jar, restored, cold = false;
   const calls = [], pauses = [];
   const a = {
     name: device ? qaPkg : pkg, usb:device, verifyDevice() {},
-    active: () => foreground, assertForeground: () => assert.ok(foreground),
+    stopped: () => !!item?.guardStopped && stage === 'back',
+    active() {
+      if (stage === 'back' && item.returned) return true;
+      return foreground;
+    },
+    assertForeground: () => assert.ok(foreground),
     ownsPort: () => true, info: { width: 1080, height: 2400 },
     exit() { assert.equal(stage, 'before'); foreground = false; },
     start() {
@@ -1729,14 +1736,15 @@ function fakeV9(plan, useJar = false, device = false) {
     },
     shell(cmd, ...args) {
       if (['mkdir','chmod','rm','rmdir'].includes(cmd)) return calls.push([cmd,...args]);
-      if (cmd === 'pidof') return stage === 'opened' ? item.newPid ?? '442' : '442';
+      if (cmd === 'pidof') return stage === 'opened' ? item.newPid ?? (cold ? '443' : '442') : '442';
       if (device && cmd === 'date' && args[0] !== '+%s') return '2026-12-20T12:00:00';
       if (device && cmd === 'dumpsys') return item.dropbox ??
         'Drop box contents: 3 entries\nSearching for: 2026-12-20 '+args.at(-1)+'\n(No entries found.)';
-      if (cmd === 'date') return '100';
+      if (cmd === 'date') return device && marker ? '120' : '100';
       assert.equal(cmd, 'log');
       marker = args.at(-1);
       item = plan.shift();
+      cold = false;
     },
     adb(args) {
       if (device) {
@@ -1747,6 +1755,17 @@ function fakeV9(plan, useJar = false, device = false) {
           return 'ACTIVITY MANAGER PROCESS EXIT INFO';
         }
         assert.equal(args[0],'logcat');
+        if (args[2] === 'events') {
+          assert.ok(args.includes('epoch'));
+          if (item.eventsError) throw Object.assign(new Error('logcat'),{status:1});
+          if (item.requireReopen) assert.equal(stage,'opened');
+          return Object.hasOwn(item,'events') ? item.events : pausedQa;
+        }
+        if (item.mainLog) {
+          assert.equal(stage,'opened');
+          stage = 'before';
+          return '100.002 100 100 I ASH_QA_V9: ' + marker + '\n' + item.mainLog;
+        }
         return '';
       }
       if (args[0] === 'emu') return 'ash_audit_v030';
@@ -1781,27 +1800,277 @@ function fakeV9(plan, useJar = false, device = false) {
     assert.deepEqual(args.slice(0,2),[0,0]);
     a.tapXY();
     if (args.length === 2) return tapLine;
-    assert.deepEqual(args.slice(2), ['theme',Buffer.from(ivoryHint).toString('base64url'),1]);
+    const label = Buffer.from(args[3],'base64url').toString();
+    const strict = label.startsWith('strict\n');
+    item.stop = label.startsWith('strict\nforce-stop ');
+    assert.equal(label,(strict ? 'strict\n' : '') + (item.stop ? 'force-stop 442\n' : '') + ivoryHint);
+    assert.equal(args[2],'theme');
+    assert.equal(args[4],1);
+    if (strict) {
+      const hits = item.hits ?? 1;
+      const signal = item.timeout ? '0 0 -1 0' : '80000000 91000000 '+hits+' 3';
+      const rows = [tapLine, 'ASH_V9_SIGNAL 0 40000000 '+signal];
+      if (item.timeout || hits !== 1) return rows.join('\n');
+      a.back();
+      rows.push(backLine(item.last = item.ms ?? 365));
+      if (item.early) rows.push('ASH_V9_EARLY_EXIT 2');
+      else {
+        a.back();
+        rows.push(backLine(item.last += 60));
+      }
+      return rows.join('\n');
+    }
     a.back();
     item.last = useJar ? 330 : item.timeout ? 441 : item.ms ?? 365;
     if (useJar) return 'ASH_V9_TAP 100000 100\nASH_V9_BACK 100330 330000102 340000100\nASH_V9_AX 100 300000100 330000101 330000102 340000100 1 4';
     const sent = item.last*1e6;
     const signal = item.timeout ? '0 0' : '80000000 91000000';
-    return [tapLine,backLine(item.last),`ASH_V9_AX 0 ${signal} ${sent} ${sent+40000000} ${item.timeout ? '-1 0' : (item.hits ?? 1)+' 3'}`].join('\n');
+    const rows = [tapLine,backLine(item.last),`ASH_V9_AX 0 ${signal} ${sent} ${sent+40000000} ${item.timeout ? '-1 0' : (item.hits ?? 1)+' 3'}`];
+    return rows.join('\n');
   };
   const withPoll = (...args) => {
     let output = input(...args);
-    if (!device || args.length === 2) return output;
+    if (!device || args.length === 2 || item.early || !output.includes('ASH_V9_BACK ')) return output;
     const sent = item.last*1e6, observed = sent + (item.exitMs ?? 90)*1e6;
-    if (!item.noWait) output += '\nASH_V9_WAIT '+sent+' 800';
+    if (!item.noWait && !output.includes('ASH_V9_SIGNAL ')) output += '\nASH_V9_WAIT '+sent+' 800';
     if (foreground || item.noPoll) return output;
     const times = item.times?.map(ms => sent + ms*1e6) ?? [observed,observed+63e6];
     const poll = ['ASH_V9_POLL',sent,times.length,...times].join(' ');
+    if (item.stop) {
+      if (item.stopError) output += '\n' + item.stopError;
+      else {
+        const at = observed + (item.stopMs ?? 80)*1e6;
+        cold = true;
+        calls.push(['force-stop',qaPkg]);
+        output += '\nASH_V9_FORCE_STOP ' + (100000+Math.floor(at/1e6)) + ' ' + at + ' 0';
+      }
+    }
     return output+'\n'+poll+(item.duplicate ? '\n'+poll : '');
   };
-  return { result, calls, pauses, run: validTarget => runV9(a, c, plan.length / 2, ['theme'],
-    { validTarget, pause: ms => { pauses.push(ms); }, input: useJar ? undefined : withPoll }) };
+  return { result, calls, pauses, run: (validTarget,options = {}) => runV9(a, c, plan.length / 2, ['theme'],
+    { validTarget, ...options, pause: ms => { pauses.push(ms); }, input: useJar ? undefined : withPoll }) };
 }
+
+test('V9 · sai số gồm đoạn từ nhả Back tới mẫu đầu và helper chờ in xong POLL', () => {
+  const lines = ['ASH_V9_POLL 1 2 190000000 240000000'];
+  assert.equal(readPoll(lines,'1','10000000').periodMs,180);
+  assert.equal(readPoll(['ASH_V9_POLL 1 2 190000000'],'1','10000000'),undefined);
+  const java = fs.readFileSync(path.join(import.meta.dirname,'V9Back.java'),'utf8');
+  assert.match(java,/reader\.start\(\)[\s\S]*reader\.join\(100\);\s*System\.out\.flush\(\);\s*System\.out\.println\("ASH_V9_WAIT/);
+});
+
+test('V9 nghiêm · parse một lượt helper, giữ ns vượt 2^53 và đo từ mẫu thoát đầu tiên', () => {
+  const ns = ms => String(9007199254740993n + BigInt(ms)*1000000n);
+  const output = [
+    `ASH_V9_TAP 100000 ${ns(0)}`,
+    `ASH_V9_SIGNAL ${ns(0)} ${ns(40)} ${ns(60)} ${ns(104)} 3 2`,
+    ...[130,170,210].map(ms => `ASH_V9_BACK ${100000+ms} ${ns(ms)} ${ns(ms+5)}`),
+    `ASH_V9_FORCE_STOP 100700 ${ns(700)} 0`,
+    `ASH_V9_POLL ${ns(210)} 3 ${ns(250)} ${ns(500)} ${ns(530)}`,
+  ].join('\r\n');
+  const trial = { op:'highlight', pinsBefore:2, forceStop:true };
+  parseStrictResult(output, trial, 'Mở highlight');
+  assert.deepEqual(trial.elapsedRealtimeNs, { tap:ns(0), tapDone:ns(40), probe:ns(60), observed:ns(104),
+    back:ns(130), done:ns(135), exit:ns(500), exitConfirmed:ns(530), forceStop:ns(700) });
+  assert.deepEqual(trial.signal, { source:'Mở highlight', expected:3, hits:3, confirmed:true, ms:104, attempt:2 });
+  assert.equal(trial.lastActionToExitMs,500);
+  assert.equal(trial.backExited,true);
+  assert.equal(trial.appliedToExitMs,396);
+  assert.equal(trial.exitToForceStopMs,200);
+  assert.deepEqual(trial.backGapsMs,[35,35]);
+  assert.equal(trial.forceStopEpochMs,100700);
+});
+
+test('V9 nghiêm · loại tín hiệu trễ, khác lượt, thiếu, trùng hoặc không nằm giữa nhả chạm và Back', () => {
+  const signal = 'ASH_V9_SIGNAL 0 40000000 80000000 300000000 1 2';
+  const parse = row => parseStrictResult([tapLine,row,backLine(310),backLine(370),
+    'ASH_V9_POLL 370000000 2 450000000 490000000'].join('\n'), { op:'theme' }, ivoryHint);
+  assert.doesNotThrow(() => parse(signal));
+  for (const row of ['', signal+'\n'+signal, signal.replace('SIGNAL 0','SIGNAL 1'),
+    signal.replace('300000000','300000001'), signal.replace('80000000','39999999'),
+    signal.replace('300000000','80000000'), signal.replace('1 2','1 0'), signal.replace('1 2','-1 0'),
+    signal.replace('1 2','2 2'), 'ASH_V9_SIGNAL 0 40000000 0 0 1 0',
+    signal+'\nASH_V9_FORCE_STOP 100520 520000000 0']) {
+    assert.throws(() => parse(row), Missing);
+  }
+  assert.throws(() => parseStrictResult([tapLine,signal,backLine(300),backLine(370),
+    'ASH_V9_POLL 370000000 2 450000000 490000000'].join('\n'),{op:'theme'},ivoryHint), /trước Back/);
+});
+
+test('V9 nghiêm · chỉ nhận cặp mẫu của Back cuối và duy nhất một lệnh dừng đã xác nhận', () => {
+  const poll = 'ASH_V9_POLL 260000000 2 350000000 380000000';
+  const stop = 'ASH_V9_FORCE_STOP 100400 400000000 0';
+  const parse = (p,s) => parseStrictResult([tapLine,'ASH_V9_SIGNAL 0 40000000 80000000 100000000 1 2',
+    backLine(200),backLine(260),s,p].join('\n'), { op:'fsrs', count:1, forceStop:true }, 'Đã ôn xong');
+  assert.doesNotThrow(() => parse(poll,stop));
+  for (const p of ['',poll+'\n'+poll,poll.replace('260','200'),poll.replace('350','299'),
+    poll.replace('380','350'),poll.replace(' 2 ',' 3 ')]) assert.throws(() => parse(p,stop), Missing);
+  for (const s of ['',stop+'\n'+stop,stop+'\nASH_V9_STOP_FAILED',stop.replace('100400','100410'),
+    stop.replace(/0$/,'1'),'ASH_V9_FORCE_STOP 100379 379999999 0']) assert.throws(() => parse(poll,s), Missing);
+});
+
+test('V9 nghiêm · hết hạn hoặc sai số node thì không gửi Back hay dừng, ghi NOT_TESTED và chạy bù', async () => {
+  for (const first of [{timeout:true},{hits:0},{hits:2}]) {
+    const h = fakeV9([first,{depth:2,ms:200}],false,true);
+    assert.equal(await h.run(1,{strict:true,forceStop:true}),false);
+    const [t] = h.result.steps;
+    assert.equal(t.signal.confirmed,false);
+    assert.equal(t.lostChange,null);
+    assert.equal(t.exitToForceStopMs,null);
+    assert.match(t.reason,/300 ms/);
+    assert.deepEqual(h.calls,[['force-stop',qaPkg]]);
+    assert.deepEqual(h.result.v9.rounds.map(r => [r.status,r.backCount,r.valid]),
+      [['NOT_TESTED',0,false],['PASS',2,true]]);
+  }
+});
+
+test('V9 nghiêm · tính từ chạm, thay vòng quá 500 ms, không chờ giữa hai Back', async () => {
+  for (const ms of [null,undefined,NaN,0,-1]) assert.equal(v9Timing(ms,true),'chưa đo');
+  assert.equal(v9Timing(500,true),'đạt ngưỡng nhắm');
+  assert.equal(v9Timing(500.001,true),'không hợp lệ');
+  assert.equal(v9Timing(501),'ngoài ngưỡng nhắm');
+  const h = fakeV9([{depth:2,ms:351},{depth:2,ms:350}],false,true);
+  assert.equal(await h.run(undefined,{strict:true}),false);
+  assert.deepEqual(h.result.v9.invalid,[1]);
+  assert.deepEqual(h.result.v9.rounds.map(r => [r.valid,r.lastActionToExitMs,r.backCount]),[[false,501,2],[true,500,2]]);
+  assert.equal(h.result.v9.validRounds,1);
+  assert.deepEqual(h.result.v9.byMode.map(r => r.mode),['fast']);
+  assert.ok(!h.pauses.includes(800));
+  await assert.rejects(fakeV9([{},{}]).run(1,{strict:true}),/w4qa/);
+  await assert.rejects(fakeV9([{},{}]).run(1,{forceStop:true}),/V9Strict/);
+});
+
+test('V9 nghiêm · dòng bất kỳ, thiếu đối chứng hoặc buffer rỗng không cho 0 hay PASS', async () => {
+  for (const events of ['100.310 101 102 I wm_on_pause_called: [0,1]', '', null,
+    pausedQa.replace('442 442','111 111'),pausedQa.replace('100.310','99.999')]) {
+    const item = {depth:2,ms:200,events};
+    const h = fakeV9([{...item},{...item}],false,true);
+    await assert.rejects(h.run(1,{strict:true,forceStop:true}),/0\/1/);
+    const [t] = h.result.steps;
+    assert.equal(t.logcatStatus,'DEVICE_LOGD_DISABLED_NOT_TESTED');
+    assert.equal(t.abort,null);
+    assert.equal(t.logcat.died,null);
+    assert.equal(t.logcat.ANR,null);
+    assert.equal(t.status,'NOT_TESTED');
+    assert.equal(h.result.v9.validRounds,0);
+    assert.equal(h.result.v9.rounds[0].anchors,events && events.startsWith('100.') ? 0 : null);
+  }
+});
+
+test('V9 nghiêm · đối chứng QA, đọc qua mở lạnh, tách cái chết do force-stop khỏi crash', async () => {
+  const died = '100.430 101 102 I am_proc_died: [0,442,'+qaPkg+',42]';
+  const events = [pausedQa,died,died.replace('am_proc_died','am_kill'),
+    '101.000 101 102 I am_proc_start: [0,443,10001,'+qaPkg+',activity,RIENG]'].join('\n');
+  const h = fakeV9([{depth:2,ms:200,events,requireReopen:true}],false,true);
+  assert.equal(await h.run(1,{strict:true,forceStop:true}),false);
+  assert.deepEqual(h.calls,[['force-stop',qaPkg]]);
+  const [t] = h.result.steps;
+  assert.equal(t.reopenMode,'cold');
+  assert.equal(t.abort,false);
+  assert.equal(t.logcat.FORTIFY,null);
+  assert.equal(t.logcat.fatal,null);
+  assert.equal(t.logcat.events.anchors,2);
+  assert.equal(t.logcat.events.forceStopDeaths,1);
+  assert.equal(t.logcat.events.forceStopKills,1);
+  assert.equal(t.logcat.events.am_proc_died,0);
+  assert.equal(t.logcat.events.am_kill,0);
+  assert.equal(t.forceStopEpochMs,100430);
+  assert.equal(t.exitToForceStopMs,80);
+  assert.equal(h.result.v9.rounds[0].anchors,2);
+  assert.match(h.result.logs['fast-1-events'],/wm_on_paused_called/);
+  assert.doesNotMatch(h.result.logs['fast-1-events'],/RIENG/);
+  assert.deepEqual(h.result.v9.logSources,{EVENTS_ONLY:1});
+  for (const crash of [died.replace('.430','.429'),died.replace('442','999'),died.replace('442','443'),
+    died.replace('am_proc_died','am_crash'),died.replace('am_proc_died','am_anr')]) {
+    const item = {depth:2,ms:200,events:events+'\n'+crash};
+    const fail = fakeV9([{...item},{...item}],false,true);
+    assert.equal(await fail.run(1,{strict:true,forceStop:true}),true);
+    assert.equal(fail.result.steps[0].abort,true);
+  }
+});
+
+test('V9 nghiêm · 200 ms được nhận, 200,001 ms phải bù, ghi mốc AX và khoảng nghỉ Back', async () => {
+  const h = fakeV9([200.001,200].map(stopMs => ({depth:2,ms:200,stopMs})),false,true);
+  assert.equal(await h.run(1,{strict:true,forceStop:true}),false);
+  assert.deepEqual(h.result.v9.rounds.map(r => [r.valid,r.exitToForceStopMs,r.appliedToExitMs,r.backGapsMs]),
+    [[false,200.001,259,[20]],[true,200,259,[20]]]);
+  assert.match(h.result.steps[0].reason,/200 ms/);
+  assert.deepEqual(h.result.v9.invalid,[1]);
+  assert.deepEqual(h.result.v9.byMode[0].exitToForceStopMs,[200.001,200]);
+  assert.equal(h.result.steps[0].status,'NOT_TESTED');
+  const accepted = {...h.result.steps[1],round:1};
+  for (const exitToForceStopMs of [null,undefined,NaN,-1,200.001]) {
+    assert.equal(v9Summary([{...accepted,exitToForceStopMs}],1).validRounds,0);
+  }
+  for (const fields of [{anchors:0},{anchors:null},{am_proc_died:null},{am_crash:null},{am_kill:null}]) {
+    const logcat = {...accepted.logcat,events:{...accepted.logcat.events,...fields}};
+    assert.equal(v9Summary([{...accepted,logcat}],1).validRounds,0);
+  }
+});
+
+test('V9 nghiêm · thoát sớm chỉ loại vòng đó, không gửi thêm Back, vẫn chạy bù', async () => {
+  const h = fakeV9([{early:true,ms:200},{depth:2,ms:200}],false,true);
+  assert.equal(await h.run(1,{strict:true,forceStop:true}),false);
+  assert.deepEqual(h.result.v9.rounds.map(r => [r.valid,r.status,r.backCount,r.earlyExit]),
+    [[false,'NOT_TESTED',1,true],[true,'PASS',2,false]]);
+  assert.equal(h.calls.length,1);
+});
+
+test('V9 nghiêm · mất hoặc đổi PID trước lệnh dừng là abort dù logd tắt', async () => {
+  for (const stopError of ['ASH_V9_PID_GONE','ASH_V9_PID_CHANGED']) {
+    const h = fakeV9([{depth:2,ms:200,stopError,events:''},{depth:2,ms:200}],false,true);
+    assert.equal(await h.run(1,{strict:true,forceStop:true}),true);
+    assert.equal(h.result.steps[0].pidGone,stopError.endsWith('GONE'));
+    assert.equal(h.result.steps[0].abort,true);
+    assert.equal(h.result.steps[0].status,'PRODUCT_BUG_REPRODUCED');
+  }
+});
+
+test('V9 nghiêm · crash khi mở lạnh vẫn được ghi khi chưa lấy được PID mới và thiếu đối chứng', async () => {
+  const events = '101.100 101 102 I am_crash: [0,777,'+qaPkg+',0,RIENG]';
+  const h = fakeV9([{depth:2,ms:200,events,failOpen:true,guardStopped:true},{depth:2,ms:200}],false,true);
+  assert.equal(await h.run(1,{strict:true,forceStop:true}),true);
+  const [t] = h.result.steps;
+  assert.equal(t.logcatStatus,'DEVICE_LOGD_DISABLED_NOT_TESTED');
+  assert.equal(t.abort,true);
+  assert.equal(t.logcat.events.am_crash,1);
+  assert.equal(t.logcat.events.am_proc_died,null);
+  assert.equal(t.status,'PRODUCT_BUG_REPRODUCED');
+  assert.doesNotMatch(h.result.logs['fast-1-events'],/RIENG/);
+});
+
+test('V9 · lỗi đọc events giữ bộ đếm chưa đo và chạy bù dù DropBox sạch', async () => {
+  const h = fakeV9([{depth:2,ms:200,eventsError:true},{depth:2,ms:200}],false,true);
+  assert.equal(await h.run(1,{strict:true}),false);
+  const [t] = h.result.steps;
+  assert.equal(t.logcatStatus,'DEVICE_LOGD_DISABLED_NOT_TESTED');
+  assert.equal(t.logcat.ANR,null);
+  assert.equal(t.crashEvidence.status,'PASS');
+  assert.equal(t.abort,null);
+  assert.equal(t.status,'NOT_TESTED');
+  assert.deepEqual(h.result.v9.rounds.map(r => r.valid),[false,true]);
+});
+
+test('V9 nghiêm · loại vòng tự trở lại foreground, thiếu lệnh dừng hoặc mở lạnh giữ PID cũ', async () => {
+  for (const [forceStop,item] of [[false,{returned:true}],[true,{returned:true}],
+    [true,{stopError:'ASH_V9_STOP_FAILED'}],[true,{newPid:'442'}],[true,{stopMs:60}]]) {
+    const h = fakeV9([{depth:2,ms:200,...item},{depth:2,ms:200}],false,true);
+    assert.equal(await h.run(1,{strict:true,forceStop}),false);
+    assert.deepEqual(h.result.v9.rounds.map(r => r.valid),[false,true]);
+  }
+});
+
+test('V9 nghiêm · LOGCAT giữ chết trước force-stop và crash khi mở lạnh, bỏ đúng PID dừng', async () => {
+  const death = '100.430 101 102 I ActivityManager: Process '+qaPkg+' (pid 442) has died';
+  for (const [line,abort] of [[death,false],[death.replace('.430','.429'),true],
+    [death.replace('442','443'),true],['101.100 101 102 I am_crash: [0,443,'+qaPkg+',0,err]',true]]) {
+    const mainLog = finishLine(qaPkg,100310)+'\n'+line;
+    const h = fakeV9([{depth:2,ms:200,mainLog}],false,true);
+    assert.equal(await h.run(1,{strict:true,forceStop:true}),abort);
+    assert.equal(h.result.steps[0].logcatStatus,'LOGCAT');
+    assert.equal(h.result.steps[0].abort,abort);
+  }
+});
 
 test('V9 NP05J · tách Back đầu và cuối, không suy ra PASS từ PID còn sống', async () => {
   const good = fakeV9([{depth:2,times:[80,211.25,410,500,570]},{}],false,true);
@@ -1974,6 +2243,7 @@ test('PowerShell · V9Ops giữ danh sách, mặc định chạy mỗi thao tác
     assert.equal(target[3], '20');
     assert.equal(v9Target(target), 20);
     assert.deepEqual(v9Operations(target,20), ['theme','highlight','fsrs']);
+    assert.deepEqual(invoke('-V9Strict -V9ForceStop').slice(-2),['--v9-strict','--v9-force-stop']);
   });
 
 test('V9 · hai lượt abort chỉ tính một vòng, mất theme độc lập, giữ độ trễ theo chế độ', async () => {
@@ -2084,7 +2354,7 @@ test('V9 · ảnh nhanh cũ còn tối dù mở lại sáng', { skip: !fs.exists
 const node = (cls, label, visible = true) => ({ cls, label, visible });
 const editor = [node('Button','Đóng khung ghi chú highlight'), node('TextView','đoạn thử')];
 const pin = node('Button','Mở highlight: đoạn thử');
-function dataV9(op, { hits = 1, lost = false, incomplete = false, empty = false, overlay = [], log, depth = 1 } = {}) {
+function dataV9(op, { hits = 1, lost = false, incomplete = false, empty = false, overlay = [], log, depth = 1, strict = false } = {}) {
   const result = { steps: [], shots: [] };
   const c = { result, step(name, t) {
     result.steps.push({ name, ...t });
@@ -2157,15 +2427,35 @@ function dataV9(op, { hits = 1, lost = false, incomplete = false, empty = false,
     const [x,y,operation,label,expected] = args;
     assert.ok(marker && foreground && !sent);
     assert.equal(expected, 1);
-    assert.equal(Buffer.from(label,'base64url').toString(), operation === 'highlight' ? pin.label : empty ? done[1].label : 'Còn 3 thẻ');
+    const target = operation === 'highlight' ? pin.label : empty ? done[1].label : 'Còn 3 thẻ';
+    assert.equal(Buffer.from(label,'base64url').toString(), (strict ? 'strict\n' : '') + target);
     assert.deepEqual([x,y], [10,10]);
     sent = true;
-    count = 1;
+    count = strict ? depth : 1;
     foreground = stillOpen();
+    if (strict) {
+      const last = (180 + (depth-1)*70)*1e6;
+      return [tapLine,'ASH_V9_SIGNAL 0 50000000 100000000 150000000 1 2',
+        ...Array.from({length:depth},(_,i) => backLine(180+i*70)),
+        `ASH_V9_POLL ${last} 2 420000000 510000000`].join('\n');
+    }
     return [tapLine,backLine(360),'ASH_V9_AX 0 330000000 350000000 360000000 400000000 ' + hits + ' 5'].join('\n');
   };
-  return { result, run: validTarget => runV9(a,c,1,[op].flat(),{ validTarget, pause: () => {}, input }) };
+  return { result, run: validTarget => runV9(a,c,1,[op].flat(),{ validTarget, strict, pause: () => {}, input }) };
 }
+
+test('V9 nghiêm AVD · ba Back từ Reader và phiên ôn, hai Back sau thẻ cuối, dùng mốc rời foreground', async () => {
+  for (const [op,empty,depth] of [['highlight',false,3],['fsrs',false,3],['fsrs',true,2]]) {
+    const h = dataV9(op,{strict:true,depth,empty});
+    assert.equal(await h.run(1),false);
+    const [r] = h.result.v9.rounds;
+    assert.equal(r.backCount,depth);
+    assert.equal(r.timingSource,'topResumedActivity');
+    assert.equal(r.lastActionToExitMs,420);
+    assert.deepEqual(r.logSources,['LOGCAT']);
+    assert.equal(r.valid,true);
+  }
+});
 
 test('V9 · mất highlight đã xác nhận luôn dừng P0, kể cả khi logcat thiếu hoặc lỗi', async () => {
   for (const log of ['marker','empty','error']) {

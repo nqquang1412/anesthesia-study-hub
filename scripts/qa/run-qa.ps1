@@ -1,10 +1,12 @@
 ﻿[CmdletBinding()]
 param(
-    [ValidateSet('V2','V5','V9','V10','V11','SYSBAR','H-002','H-006','H-020','Matrix','Axe','COLD-START','DIAG-EXIT','DKA','HEAP','AX','AXPRIME','IME','IME-VI','PBACK')]
+    [ValidateSet('V2','V5','V9','V10','V11','SYSBAR','RM08','H-002','H-006','H-020','Matrix','Axe','COLD-START','DIAG-EXIT','DKA','HEAP','AX','AXPRIME','IME','IME-VI','PBACK')]
     [string[]]$Cases = @('V2','V5','V9','V10','V11'),
     [ValidateSet('win','avd','device')][string[]]$Targets = @('win','avd'),
     [ValidateRange(1,100)][int]$Repeat = 1,
     [ValidateSet('theme','highlight','fsrs')][string[]]$V9Ops,
+    [switch]$V9Strict,
+    [switch]$V9ForceStop,
     [ValidateRange(1,100)][int]$ValidTarget,
     [ValidateSet('telex','vni')][string]$ImeLayout,
     [switch]$ImeAutoType,
@@ -54,6 +56,8 @@ if ($Seed) { $arguments += '--seed' }
 if ($AxeEmptyPreflight) { $arguments += '--axe-empty-preflight' }
 if ($SymDir) { $arguments += "--sym-dir=$SymDir" }
 if ($V9Ops) { $arguments += "--v9-ops=$($V9Ops -join ',')" }
+if ($V9Strict) { $arguments += '--v9-strict' }
+if ($V9ForceStop) { $arguments += '--v9-force-stop' }
 if ($ValidTarget) { $arguments += "--valid-target=$ValidTarget" }
 if ($ImeLayout) { $arguments += "--ime-layout=$ImeLayout" }
 if ($ImeAutoType) { $arguments += '--ime-auto-type' }

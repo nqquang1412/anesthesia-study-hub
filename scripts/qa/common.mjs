@@ -51,9 +51,12 @@ export async function runWithSignals(run, work, flush, source = process) {
     else if (run.interrupted || run.cleanupError || results.some(r => r.status === 'HARNESS_ERROR' || r.harnessError)) source.exitCode = 2;
     else if (results.some(r => r.status === 'NOT_TESTED' ||
       (r.id === 'Axe' && r.status === 'PRODUCT_BUG_REPRODUCED'))) source.exitCode = 1;
-    flush();
+    await flush();
     // Chỉ thoát cưỡng bức sau khi các finally đã chạy và đã đọc lại cài đặt.
     if (run.forceExitRequested && (!device || (device.restored && (!device.rotationSettings || device.rotationSettings.restored)))) {
+      // Callback của lần ghi cuối chỉ chạy sau khi các khối trước đã ra khỏi hàng đợi pipe.
+      await Promise.all([source.stdout,source.stderr].filter(s => s?.writable && !s.isTTY)
+        .map(s => new Promise(resolve => s.write('',resolve))));
       source.exit(source.exitCode);
     }
   }

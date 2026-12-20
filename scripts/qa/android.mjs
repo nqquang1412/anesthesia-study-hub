@@ -22,6 +22,7 @@ import { runSysbar } from './android-sysbar.mjs';
 import { runV10 } from './android-v10.mjs';
 import { runAxeAndroid } from './axe-android.mjs';
 import { deviceReason } from './axe-common.mjs';
+import { runAndroidRm08 } from './android-rm08.mjs';
 
 // uiautomator có thể trả 0 dù WebView chưa idle. Chỉ đọc tệp của lần dump đã xác nhận.
 export async function dumpUi(adb, name, pause = delay) {
@@ -214,7 +215,7 @@ export function screen(host, { installAx = installHelper } = {}) {
 }
 
 export function requireAvdSeed(ids, seeded) {
-  const required = ids.filter(id => ['V9','V10','V11','SYSBAR','H-002','IME','Axe'].includes(id));
+  const required = ids.filter(id => ['V9','V10','V11','SYSBAR','RM08','H-002','IME','Axe'].includes(id));
   need(seeded || !required.length, required.join(', ') + ' trên AVD -read-only cần -Seed -Apk <APK QA> -AppId ' + qaPkg);
 }
 
@@ -239,6 +240,11 @@ export async function stopQaIfRunning(a, pause = delay) {
   a.shell('am','force-stop',qaPkg);
   await pause(400);
   need(!running() && !a.active(), 'Gói QA chưa dừng trước ca');
+}
+
+// Phải đo lần chuyển đầu trước mọi ca có thể đổi giao diện, kể cả V10.
+export function androidGroup(results,target) {
+  return results.filter(r => r.target === target).sort((a,b) => Number(!!b.sysbar) - Number(!!a.sysbar));
 }
 
 export async function init(a, target, restore, c) {
@@ -268,10 +274,12 @@ export async function init(a, target, restore, c) {
   info.theme = classifyTheme(a.png());
   await a.library();
   await goHome(a,c);
+  // RM08 đọc và khôi phục cả lựa chọn nền tối khi người dùng đang ở Ivory.
+  if (c?.result?.id === 'RM08') return;
   if (target === 'avd' || target === 'device') {
     await a.tap(/^Cài đặt$/);
     await a.tap(/^Chung$/);
-    const sysbar = c?.result?.sysbar;
+    const sysbar = a.run?.results?.find(r => r.target === target && r.sysbar)?.sysbar ?? c?.result?.sysbar;
     if (sysbar) sysbar.initialObsidian = !!find(await a.dump(),/^Nền giấy ngà đã tắt/);
     if (!sysbar?.initialObsidian) {
       await a.tap(/^Tối$/);
@@ -296,13 +304,14 @@ export async function android(a, c, repeat, v9Ops, validTarget, extra = {}) {
   if (id === 'Matrix') return runAndroidMatrix(a, c, extra.run);
   if (id === 'SYSBAR') return runSysbar(a,c);
   if (id === 'V10') return runV10(a,c);
+  if (id === 'RM08') return runAndroidRm08(a,c);
   if (id === 'COLD-START') return runColdStart(a, c);
   if (id === 'H-002') return retention(a, c);
   if (id === 'DKA') return runDka(a, c, repeat);
   if (id === 'HEAP') return runHeap(a, c, repeat);
   if (id === 'DIAG-EXIT') return diagExit(a, c, repeat);
   if (id === 'V5') return runV5(a, c);
-  if (id === 'V9') return runV9(a, c, repeat, v9Ops, { validTarget });
+  if (id === 'V9') return runV9(a, c, repeat, v9Ops, { validTarget, strict:extra.strict, forceStop:extra.forceStop });
   if (id === 'V11') return runV11(a, c, repeat);
   throw new Missing('Sai ca Android');
 }

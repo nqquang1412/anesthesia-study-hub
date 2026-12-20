@@ -1,7 +1,8 @@
 import { createHash, randomBytes } from 'node:crypto';
 import { clean, runDelay, Missing, need } from './common.mjs';
-import { appPid, captureDeviceExitEvidence, captureLog, deviceClock, deviceLogdDisabled, markLog } from './android-exit.mjs';
+import { appPid, captureDeviceExitEvidence, captureLog, deviceClock, deviceLogdDisabled, eventsOnly, markLog } from './android-exit.mjs';
 import { goHome } from './android-home.mjs';
+import { qaPkg } from './android-host.mjs';
 import { installHelper } from './ax-hold.mjs';
 import { alert, retentionForm, verifyRetention } from './retention.mjs';
 import { bounds, classifyTheme, find, logEntry, settingsTheme, v9Summary } from './measure.mjs';
@@ -25,8 +26,9 @@ export function v9Operations(flags, repeat) {
   return ops;
 }
 
-function timing(ms) {
+export function v9Timing(ms, strict = false) {
   if (!Number.isFinite(ms) || ms <= 0) return 'chưa đo';
+  if (strict && ms > 500) return 'không hợp lệ';
   return ms > 1000 ? 'không hợp lệ' : ms > 500 ? 'ngoài ngưỡng nhắm' : 'đạt ngưỡng nhắm';
 }
 
@@ -55,7 +57,7 @@ function coordinates(a, save) {
 
 const backPauseMs = 800;
 
-function readPoll(lines, sent, done) {
+export function readPoll(lines, sent, done) {
   const polls = lines.filter(s => s.startsWith('ASH_V9_POLL '));
   if (polls.length !== 1) return;
   const [, back, count, ...times] = polls[0].split(' ');
@@ -63,14 +65,51 @@ function readPoll(lines, sent, done) {
       !times.every(t => /^\d+$/.test(t))) return;
   const ns = times.map(BigInt);
   if (ns[0] < BigInt(done) || ns.at(-1) - BigInt(done) > BigInt(backPauseMs) * 1000000n) return;
-  // Khoảng lớn nhất giữa hai lần đọc xong, kể cả khi dumpsys chậm hơn mục tiêu 50 ms.
-  let max = 0n;
+  // Khoảng lớn nhất giữa hai lần đọc xong, kể cả khi dumpsys chậm hơn chu kỳ nhắm tới.
+  let max = ns[0] - BigInt(done);
   for (let i = 1; i < ns.length; i++) {
     const gap = ns[i] - ns[i-1];
     if (gap <= 0n) return;
     if (gap > max) max = gap;
   }
   return { observed:times.at(-2), confirmed:times.at(-1), samples:times.length, periodMs:Number(max)/1e6 };
+}
+
+function strictBacks(lines, trial) {
+  const rows = lines.filter(s => s.startsWith('ASH_V9_BACK '));
+  const backs = trial.backs = rows.map(row => stamp(row,'BACK'));
+  const last = backs.at(-1);
+  if (last) last.poll = readPoll(lines,last.sent,last.done);
+  trial.backCount = backs.length;
+  need(backs.every((b,i) => !i || BigInt(b.sent) > BigInt(backs[i-1].done)), 'Mốc Back không tăng');
+  trial.backGapsMs = backs.slice(1).map((b,i) => Number(BigInt(b.sent) - BigInt(backs[i].done))/1e6);
+  const early = lines.filter(s => s.startsWith('ASH_V9_EARLY_EXIT '));
+  if (early.length) {
+    need(early.length === 1 && early[0] === 'ASH_V9_EARLY_EXIT ' + (backs.length+1), 'Sai mốc thoát sớm V9');
+    trial.earlyExit = true;
+    trial.backExited = true;
+    throw new Missing('App rời foreground sớm sau ' + backs.length + ' Back');
+  }
+}
+
+function readForceStop(lines, trial) {
+  if (lines.includes('ASH_V9_PID_GONE') || lines.includes('ASH_V9_PID_CHANGED')) {
+    trial.pidGone = lines.includes('ASH_V9_PID_GONE');
+    trial.pidChanged = !trial.pidGone;
+    trial.abort = true;
+    throw new Missing(trial.pidGone ? 'Không còn PID QA trước force-stop' : 'PID QA đổi trước force-stop');
+  }
+  const poll = trial.backs.at(-1)?.poll;
+  const rows = lines.filter(s => /^ASH_V9_(?:FORCE_STOP|PID_|STOP_)/.test(s));
+  const stop = rows[0]?.match(/^ASH_V9_FORCE_STOP (\d+) (\d+) 0$/);
+  need(poll && rows.length === 1 && stop, 'Thiếu mốc thoát hoặc chưa xác nhận force-stop thành công');
+  const sent = BigInt(stop[2]), epoch = Number(stop[1]);
+  const elapsed = Number(sent - BigInt(trial.tap.sent))/1e6;
+  need(sent >= BigInt(poll.confirmed) && Number.isSafeInteger(epoch) &&
+    Math.abs(epoch - trial.tap.epochMs - elapsed) <= 5, 'Mốc force-stop không khớp đồng hồ thiết bị');
+  trial.forceStopEpochMs = epoch;
+  trial.elapsedRealtimeNs.forceStop = stop[2];
+  trial.exitToForceStopMs = Number(sent - BigInt(poll.observed))/1e6;
 }
 
 function stamp(output, type) {
@@ -100,6 +139,56 @@ export function deviceBackTiming(tap, backs) {
       backs.slice(0,-1).some(back => back.poll)) return null;
   return { timingSource:'topResumedActivity', lastActionToExitMs:ms(tap),
     firstBackToExitMs:ms(backs[0]), lastBackToExitMs:ms(last), lastBackToExitErrorMs:last.poll.periodMs };
+}
+
+function recordExitTiming(trial) {
+  const measured = deviceBackTiming(trial.tap, trial.backs);
+  if (!measured) return;
+  Object.assign(trial, measured);
+  if (trial.signal?.confirmed) {
+    const { observed, confirmed } = trial.backs.at(-1).poll;
+    Object.assign(trial.elapsedRealtimeNs, { exit:observed, exitConfirmed:confirmed });
+    trial.appliedToExitMs = Number(BigInt(observed) - BigInt(trial.elapsedRealtimeNs.observed))/1e6;
+  }
+}
+
+// Ghi cả mốc đã kiểm được vào vòng đang đo nếu phần sau bị thiếu (ví dụ PID
+// biến mất). Không lấy thời điểm adb trả về để điền bất kỳ mốc nào.
+export function parseStrictResult(output, trial, source) {
+  trial.tap = stamp(output, 'TAP');
+  const lines = output.split(/\r?\n/);
+  const rows = lines.filter(s => s.startsWith('ASH_V9_SIGNAL '));
+  need(rows.length === 1 && /^ASH_V9_SIGNAL (?:\d+ ){4}(?:-1|\d+) \d+$/.test(rows[0]),
+    'Thiếu hoặc sai tín hiệu AX V9 nghiêm');
+  const [,tap,tapDone,probe,observed,hitsText,attemptText] = rows[0].split(' ');
+  const [t,u,p,o] = [tap,tapDone,probe,observed].map(BigInt);
+  const hits = Number(hitsText), attempt = Number(attemptText);
+  const expected = trial.op === 'highlight' ? trial.pinsBefore + 1 : 1;
+  const timeout = p === 0n && o === 0n && hits === -1 && attempt === 0;
+  need(tap === trial.tap.sent && t < u && Number.isSafeInteger(hits) && Number.isSafeInteger(attempt) &&
+    (timeout || (u <= p && p < o && o - t <= 300000000n && hits >= 0 && attempt > 0)),
+    'Mốc AX V9 nghiêm không khớp lần chạm hoặc vượt 300 ms');
+  const ms = n => Number(n - t)/1e6;
+  const ns = trial.elapsedRealtimeNs = { tap, tapDone, probe, observed };
+  trial.tap.done = tapDone;
+  const confirmed = !timeout && hits === expected && expected > 0;
+  Object.assign(trial, { hits, attempt, probeStartMs:timeout ? null : ms(p), observedMs:timeout ? null : ms(o) });
+  trial.signal = { source, expected, hits, confirmed, ms:trial.observedMs, attempt };
+  strictBacks(lines, trial);
+  need(confirmed, timeout ? 'Không đọc được tín hiệu AX V9 nghiêm trong 300 ms'
+    : `Thiếu tín hiệu lưu ${trial.op} trong 300 ms (${hits}/${expected} node)`);
+  const nested = trial.op === 'highlight' || (trial.op === 'fsrs' && trial.count > 1);
+  need(trial.backCount === (nested ? 3 : 2), 'Sai số Back theo ngữ cảnh V9 nghiêm');
+  const first = trial.backs[0];
+  need(o < BigInt(first.sent), 'Tín hiệu AX phải có trước Back đầu');
+  Object.assign(ns, { back:first.sent, done:first.done });
+  trial.lastActionToBackMs = ms(BigInt(first.sent));
+  trial.backDoneMs = ms(BigInt(first.done));
+  recordExitTiming(trial);
+  if (ns.exit) trial.backExited = true;
+  if (trial.forceStop) readForceStop(lines, trial);
+  else need(!lines.some(s => /^ASH_V9_(?:FORCE_STOP|PID_|STOP_)/.test(s)), 'Có lệnh dừng ngoài yêu cầu V9');
+  need(ns.exit, 'Thiếu hai mẫu Activity sau Back cuối');
 }
 
 // Chỉ đọc log đã được lọc theo mốc và component. Không tính thời gian đợi adb hay mở lại.
@@ -140,6 +229,28 @@ async function exitByBack(a, trial, pause, input) {
   await pause(1600);
   trial.backExited = !a.active();
   need(trial.backExited, 'App trở lại foreground trước khi mở lại');
+}
+
+function exitEvidence(a,c,key,trial,mark,pid,after,since) {
+  const ev = a.usb && typeof a.verifyDevice === 'function'
+    ? captureDeviceExitEvidence(a,c,key,trial,mark,pid,after,since)
+    : { log:captureLog(a,c,key,trial,mark,pid,after) };
+  const { logcat } = trial;
+  const counts = logcat.events;
+  const crash = trial.abort === true || ev.exitCrash || ev.pidChanged ||
+    (counts && (counts.am_crash > 0 || counts.am_proc_died > 0 || counts.am_kill > 0 || counts.am_anr > 0));
+  if (ev.logdDisabled || ev.eventsOnly) {
+    trial.abort = crash ? true : ev.eventsOnly && trial.crashEvidence?.status === 'PASS' ? false : null;
+    if (ev.logdDisabled) trial.reason ??= 'Thiếu sự kiện đối chứng của .w4qa trong events';
+    if (!trial.lastBackToExitMs) trial.reason ??= 'NOT_TESTED · thiếu hai mẫu Activity sau Back cuối';
+    if (trial.abort === null) trial.reason ??= trial.crashEvidence?.reason ?? 'Thiếu bằng chứng crash';
+  } else {
+    logcat.pidChanged = !trial.forceStopEpochMs && !!after && after !== pid;
+    if (crash || logcat.FORTIFY || logcat.fatal || logcat.died || logcat.pidChanged) trial.abort = true;
+    need(logcat.lines > 0, 'Thiếu dòng logcat thuộc gói hoặc PID QA');
+    trial.abort ??= false;
+    if (trial.backExited && !trial.strict) Object.assign(trial, exitTiming(ev.log, trial.tap, trial.backs));
+  }
 }
 
 export function captureTheme(a, start, now = () => performance.now()) {
@@ -270,20 +381,26 @@ async function measureBack(a, c, key, trial, pause, input) {
     const xy = coordinates(a, action.save);
     if (trial.mode === 'fast') {
       const expected = trial.op === 'highlight' ? trial.pinsBefore + 1 : 1;
-      const output = input(...xy, trial.op, Buffer.from(action.label).toString('base64url'), expected);
-      Object.assign(trial, parseFast(output));
-      trial.tap = stamp(output, 'TAP');
-      trial.backs = [stamp(output, 'BACK')];
-      const ns = trial.elapsedRealtimeNs;
-      need(ns.tap === trial.tap.sent && ns.back === trial.backs[0].sent && ns.done === trial.backs[0].done,
-        'Mốc AX và Back không khớp');
-      const { hits, observedMs: ms, attempt } = trial;
-      const confirmed = ms != null && hits === expected;
+      const stop = trial.forceStop ? 'force-stop ' + pid + '\n' : '';
+      const label = trial.strict ? 'strict\n' + stop + action.label : action.label;
+      const output = input(...xy, trial.op, Buffer.from(label).toString('base64url'), expected);
       const source = trial.op === 'highlight' ? 'Mở highlight · cùng đoạn trích' : action.label;
-      trial.signal = { source, expected, hits, confirmed, ms, attempt };
-      if (!confirmed) trial.reason = ms == null ? 'Không đọc được tín hiệu AX trước Back trong 440 ms'
-        : `Thiếu tín hiệu lưu ${trial.op} trước Back (${hits}/${expected} node)`;
-      if (trial.op === 'theme' && confirmed) trial.appliedTheme = trial.chosen;
+      if (trial.strict) {
+        parseStrictResult(output, trial, source);
+      } else {
+        trial.tap = stamp(output, 'TAP');
+        trial.backs = [stamp(output, 'BACK')];
+        Object.assign(trial, parseFast(output));
+        const ns = trial.elapsedRealtimeNs;
+        need(ns.tap === trial.tap.sent && ns.back === trial.backs[0].sent && ns.done === trial.backs[0].done,
+          'Mốc AX và Back không khớp');
+        const { hits, observedMs: ms, attempt } = trial;
+        const confirmed = ms != null && hits === expected;
+        trial.signal = { source, expected, hits, confirmed, ms, attempt };
+        if (!confirmed) trial.reason = ms == null ? 'Không đọc được tín hiệu AX trước Back trong 440 ms'
+          : `Thiếu tín hiệu lưu ${trial.op} trước Back (${hits}/${expected} node)`;
+      }
+      if (trial.op === 'theme' && trial.signal.confirmed) trial.appliedTheme = trial.chosen;
     } else {
       const start = performance.now();
       trial.tap = stamp(input(...xy), 'TAP');
@@ -297,33 +414,29 @@ async function measureBack(a, c, key, trial, pause, input) {
       trial.samples = sample.samples;
       trial.appliedTheme = sample.appliedTheme;
     }
-    await exitByBack(a, trial, pause, input);
-    if (a.usb) {
-      const measured = deviceBackTiming(trial.tap,trial.backs);
-      if (measured) Object.assign(trial,measured);
+    if (trial.strict) {
+      // Helper đã chốt mốc thoát và gửi lệnh dừng nếu có. Kiểm tra app có tự quay lại.
+      need(!a.active(), 'App trở lại foreground trước khi mở lại');
+    } else {
+      await exitByBack(a, trial, pause, input);
+      if (a.usb) recordExitTiming(trial);
     }
     await a.start();
     reopenedPid = appPid(a);
+    if (trial.forceStop) {
+      trial.pidChanged = reopenedPid !== pid;
+      need(trial.pidChanged, 'PID không đổi sau force-stop');
+      trial.reopenMode = 'cold';
+    }
     await goHome(a,c,pause);
     c.shot(key + '-reopened', await verify(a, trial));
   } catch (e) { failure = e; }
-  if (!a.stopped?.()) {
+  // Một cửa sổ liên tục từ trước chạm đến sau kiểm tra mở lại, kể cả khi a.start() lỗi.
+  // Nếu app chết trong a.start(), guard có thể đã khóa thao tác UI. Vẫn
+  // thu bằng chứng chỉ đọc của lần mở lạnh và giữ nguyên lỗi foreground.
+  if (!a.stopped?.() || Number.isSafeInteger(trial.forceStopEpochMs)) {
     try {
-      const ev = a.usb && typeof a.verifyDevice === 'function'
-        ? captureDeviceExitEvidence(a, c, key, trial, mark, pid, reopenedPid, since)
-        : { log: captureLog(a, c, key, trial, mark, pid, reopenedPid), logdDisabled: false, exitCrash: false, pidChanged: Boolean(reopenedPid && reopenedPid !== pid) };
-      if (ev.logdDisabled) {
-        const crash = ev.exitCrash || ev.pidChanged;
-        trial.abort = crash ? true : trial.crashEvidence?.status === 'PASS' ? false : null;
-        if (!trial.lastBackToExitMs) trial.reason ??= 'NOT_TESTED · thiếu hai mẫu Activity sau Back cuối';
-        if (!crash && trial.abort === null) trial.reason ??= trial.crashEvidence?.reason ?? 'Thiếu bằng chứng crash';
-      } else {
-        const { logcat } = trial;
-        need(logcat.lines > 0, 'Thiếu dòng logcat thuộc gói hoặc PID QA');
-        logcat.pidChanged = !!reopenedPid && reopenedPid !== pid;
-        trial.abort = !!(logcat.FORTIFY || logcat.fatal || logcat.died || logcat.pidChanged);
-        if (trial.backExited) Object.assign(trial, exitTiming(ev.log, trial.tap, trial.backs));
-      }
+      exitEvidence(a,c,key,trial,mark,pid,reopenedPid,since);
     } catch (e) {
       const detail = (failure ? clean(failure) + ' · ' : '') + clean(e);
       if (trial.op === 'highlight' && trial.lostChange) throw new Missing('Không thu được logcat · ' + detail);
@@ -356,7 +469,11 @@ export function v9ImagesComplete({ key, images, steps }) {
   });
 }
 
-export async function runV9(a, c, repeat, ops = ['theme'], { validTarget, pause = ms => runDelay(a.run,ms), input } = {}) {
+export async function runV9(a, c, repeat, ops = ['theme'], { validTarget, strict = false, forceStop = false,
+  pause = ms => runDelay(a.run,ms), input } = {}) {
+  need(!forceStop || strict, 'V9ForceStop cần V9Strict');
+  need(!strict || a.name === qaPkg, 'V9 nghiêm chỉ dùng với .w4qa');
+  if (strict) validTarget ??= repeat;
   const trials = [];
   const plan = Array.from({ length: validTarget ?? repeat }, (_, i) => ops[i % ops.length]);
   let helper;
@@ -364,9 +481,10 @@ export async function runV9(a, c, repeat, ops = ['theme'], { validTarget, pause 
   try {
     for (let round = 1; round <= plan.length; round++) {
       const op = plan[round-1];
-      for (const mode of op === 'theme' ? ['fast','control'] : ['fast']) {
+      for (const mode of op === 'theme' && !strict ? ['fast','control'] : ['fast']) {
         const key = (op === 'theme' ? '' : op + '-') + mode + '-' + round;
-        const trial = { round, op, mode, wait: mode === 'fast' ? 0 : 15000,
+        const trial = { round, op, mode, strict, forceStop, wait: mode === 'fast' ? 0 : 15000,
+          ...(forceStop && { exitToForceStopMs:null }),
           abort: null, lostChange: null, backExited: null };
         try {
           await measureBack(a, c, key, trial, pause, input);
@@ -380,12 +498,14 @@ export async function runV9(a, c, repeat, ops = ['theme'], { validTarget, pause 
         } finally {
           trial.toBackMs = trial.lastActionToBackMs;
           if (mode === 'fast') {
-            trial.timing = timing(trial.lastBackToExitMs);
+            trial.timing = v9Timing(strict ? trial.lastActionToExitMs : trial.lastBackToExitMs,strict);
+            if (trial.exitToForceStopMs > 200) trial.reason ??= 'Từ thoát đến force-stop vượt 200 ms';
             if (trial.timing !== 'đạt ngưỡng nhắm') trial.reason ??= 'Back nhanh · ' + trial.timing;
           }
           if (op === 'highlight' && trial.lostChange) c.result.p0 = true;
-          const hasEvidence = trial.logcat?.lines > 0 || trial.crashEvidence?.status === 'PASS';
-          const loss = trial.lostChange && (hasEvidence || trial.logcatStatus === deviceLogdDisabled);
+          const hasEvidence = trial.logcatStatus === 'LOGCAT' ? trial.logcat.lines > 0
+            : trial.logcatStatus === eventsOnly && trial.logcat?.events?.anchors > 0 && trial.crashEvidence?.status === 'PASS';
+          const loss = trial.lostChange && (hasEvidence || [eventsOnly,deviceLogdDisabled].includes(trial.logcatStatus));
           trial.status ??= c.result.p0 || trial.abort || trial.logcat?.ANR || loss ? 'PRODUCT_BUG_REPRODUCED'
             : !hasEvidence || trial.reason || trial.abort !== false || trial.lostChange !== false ? 'NOT_TESTED' : 'PASS';
           trials.push(trial);

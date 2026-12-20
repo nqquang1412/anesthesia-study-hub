@@ -1,0 +1,16 @@
+<hierarchy>
+  <node class="View" text="Kết quả Thi thử" content-desc="[ẩn]" hint="[ẩn]" parent="[ẩn]" bounds="[0,72][1504,2313]" visible="true" clickable="false" checked="false" focused="false"/>
+  <node class="Button" text="Về Thiết lập" content-desc="[ẩn]" hint="[ẩn]" parent="Kết quả Thi thử" bounds="[29,101][310,211]" visible="true" clickable="true" checked="false" focused="false"/>
+  <node class="TextView" text="Kết quả Thi thử" content-desc="[ẩn]" hint="[ẩn]" parent="Kết quả Thi thử" bounds="[342,121][679,191]" visible="true" clickable="false" checked="false" focused="true"/>
+  <node class="TextView" text="Theo chuyên đề" content-desc="[ẩn]" hint="[ẩn]" parent="Kết quả Thi thử" bounds="[63,738][1440,794]" visible="true" clickable="false" checked="false" focused="false"/>
+  <node class="View" text="Yếu nhất:" content-desc="[ẩn]" hint="[ẩn]" parent="Kết quả Thi thử" bounds="[92,823][252,868]" visible="true" clickable="false" checked="false" focused="false"/>
+  <node class="TextView" text="Đường thở · 0/1 câu đúng (0,0%)" content-desc="[ẩn]" hint="[ẩn]" parent="Kết quả Thi thử" bounds="[258,823][807,868]" visible="true" clickable="false" checked="false" focused="false"/>
+  <node class="View" text="Chuyên đề" content-desc="[ẩn]" hint="[ẩn]" parent="Kết quả Thi thử" bounds="[63,960][540,1053]" visible="true" clickable="false" checked="false" focused="false"/>
+  <node class="View" text="Đúng / tổng" content-desc="[ẩn]" hint="[ẩn]" parent="Kết quả Thi thử" bounds="[537,960][965,1053]" visible="true" clickable="false" checked="false" focused="false"/>
+  <node class="View" text="Đường thở Yếu nhất" content-desc="[ẩn]" hint="[ẩn]" parent="Kết quả Thi thử" bounds="[63,1050][540,1174]" visible="true" clickable="false" checked="false" focused="false"/>
+  <node class="View" text="0/1 câu đúng (0,0%)" content-desc="[ẩn]" hint="[ẩn]" parent="Kết quả Thi thử" bounds="[537,1050][965,1174]" visible="true" clickable="false" checked="false" focused="false"/>
+  <node class="View" text="Hồi sức cấp cứu" content-desc="[ẩn]" hint="[ẩn]" parent="Kết quả Thi thử" bounds="[63,1172][540,1293]" visible="true" clickable="false" checked="false" focused="false"/>
+  <node class="View" text="1/2 câu đúng (50,0%)" content-desc="[ẩn]" hint="[ẩn]" parent="Kết quả Thi thử" bounds="[537,1172][965,1293]" visible="true" clickable="false" checked="false" focused="false"/>
+  <node class="View" text="Dược lý gây mê" content-desc="[ẩn]" hint="[ẩn]" parent="Kết quả Thi thử" bounds="[63,1289][540,1413]" visible="true" clickable="false" checked="false" focused="false"/>
+  <node class="View" text="1/1 câu đúng (100,0%)" content-desc="[ẩn]" hint="[ẩn]" parent="Kết quả Thi thử" bounds="[537,1289][965,1413]" visible="true" clickable="false" checked="false" focused="false"/>
+</hierarchy>

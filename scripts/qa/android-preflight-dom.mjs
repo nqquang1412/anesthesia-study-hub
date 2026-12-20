@@ -120,7 +120,7 @@ export async function selectPage(port,list,probe,checkPid,screen) {
 
 // Giữ nguyên allowlist NP05J. Chỉ dùng socket CDP nếu WebView AVD QA đã mở sẵn.
 // Không bật debugging, không kết nối URL do trang trả về, không tái dùng cổng cũ.
-export async function withWebView(a,work) {
+export async function withWebView(a,work,{ preserveReadError = false } = {}) {
   need(!a.usb, 'Không có CDP trong allowlist NP05J');
   verifyQaAvd(a);
   a.assertForeground();
@@ -132,8 +132,12 @@ export async function withWebView(a,work) {
   };
   const port = a.adb(['forward','tcp:0','localabstract:webview_devtools_remote_' + pid]);
   if (!/^\d{1,5}$/.test(port) || Number(port) < 1 || Number(port) > 65535) throw new Error('Sai cổng CDP tạm của AVD');
+  let primary;
   try {
     return await work(Number(port),checkPid);
+  } catch (e) {
+    primary = e;
+    throw e;
   } finally {
     try {
       verifyQaAvd(a);
@@ -142,7 +146,12 @@ export async function withWebView(a,work) {
       if (a.run) a.run.cleanupError = 'Không xác nhận được đã gỡ forward CDP';
       throw new Error('Không xác nhận được đã gỡ forward CDP');
     }
-    checkPid();
+    try { checkPid(); }
+    catch (e) {
+      // Axe phải dừng nếu mất PID. V10 giữ lỗi đọc và chặn dự phòng qua cleanupError.
+      if (!primary || !preserveReadError) throw e;
+      primary.cleanupError = clean(e);
+    }
   }
 }
 
@@ -154,7 +163,7 @@ export async function readWidths(a, list = listTargets, read = evaluate) {
     };
     const { value,cdp } = await selectPage(port,list,probe,checkPid,'preflight');
     return { ...value,cdp };
-  });
+  },{ preserveReadError:true });
 }
 
 export function preflightBoundsResult(nodes) {
@@ -170,13 +179,14 @@ export function preflightBoundsResult(nodes) {
   const outside = children.filter(({ b:[x,y,right,bottom] }) => x < l || y < t || right > r || bottom > b).length;
   const horizontal = [dialog,...descendants].filter(n => n.horizontal).length;
   return { method:'uiautomator-bounds', checked:children.length, outside, horizontal,
-    status:outside || horizontal ? bug : 'PASS' };
+    ...(outside || horizontal ? { status:bug } : { status:'NOT_TESTED',
+      reason:'Dự phòng uiautomator-bounds không đo được scrollWidth trong WebView' }) };
 }
 
 export async function measurePreflightWidths(a,nodes,readDom = readWidths) {
   try { return await readDom(a); }
   catch (e) {
-    if (!(e instanceof CdpUnavailable)) throw e;
+    if (!(e instanceof CdpUnavailable) || e.cleanupError) throw e;
     const fallback = { method:'uiautomator-bounds', cdp:e.cdp, cdpReason:clean(e) };
     try { return { ...fallback, ...preflightBoundsResult(nodes) }; }
     catch (err) {

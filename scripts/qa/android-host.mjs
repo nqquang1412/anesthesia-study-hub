@@ -162,8 +162,8 @@ export function device(confirmed, deps = {}) {
 }
 
 // Chỉ ghi kết quả kiểm tra gói QA, không lưu danh sách package hay mã thiết bị.
-export function checkSysbarInstall(adb,run) {
-  const test = run?.results?.find(r => r.sysbar);
+export function checkSysbarInstall(adb,run,target) {
+  const test = run?.results?.find(r => r.sysbar && r.target === target);
   if (!test) return;
   const before = adb(['shell','pm','list','packages','-u',qaPkg]).trim();
   test.sysbar.freshInstall = before === '' ? true :
@@ -188,7 +188,7 @@ export async function deviceSession(use, apk, { confirmed = false, run = null, a
       'Thiết bị thật NP05J yêu cầu APK ABI ' + deviceProfile.abi);
     need(sha256(apk.file) === apk.apkSha256, 'APK QA đã đổi sau khi kiểm tra');
     verifyDevice();
-    checkSysbarInstall(adb,run);
+    checkSysbarInstall(adb,run,'device');
     const out = adb(['install', '-r', apk.file], false, 120000);
     need(/^Success\s*$/m.test(out), 'Cài APK QA lên thiết bị thật thất bại');
   }
@@ -381,7 +381,7 @@ export function avdApp(adb, ownsPort, apk, appId = pkg, run) {
   need(ownsPort(), 'Sai PID AVD trước khi cài');
   assertAvd(adb);
   need(sha256(apk.file) === apk.apkSha256, 'APK QA đã đổi sau khi kiểm tra');
-  checkSysbarInstall(adb,run);
+  checkSysbarInstall(adb,run,'avd');
   const output = adb(['install','-r',apk.file], false, 120000);
   need(/^Success\s*$/m.test(output), 'Cài APK QA thất bại');
   return app(adb, appId, apk);
