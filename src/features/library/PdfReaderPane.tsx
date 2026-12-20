@@ -30,7 +30,7 @@ import {
   PdfQuickHighlightPill,
 } from './PdfQuickHighlightPill';
 import { ImageCreator } from '../studio/ImageEditor';
-import { PdfReaderToolbar } from './PdfReaderToolbar';
+import { getNavBackLabel, PdfReaderToolbar } from './PdfReaderToolbar';
 import {
   getDefaultPdfReadingTone,
   isPdfReadingTone,
@@ -562,6 +562,7 @@ export function PdfReaderPane({
     () => (standalone ? resolveActiveTocTitle(tocItems, viewport.visiblePage) : null),
     [standalone, tocItems, viewport.visiblePage],
   );
+  const portraitBackLabel = viewport.isPortraitTouch ? getNavBackLabel(viewport.navBackStack) : null;
 
   return (
     <section
@@ -772,7 +773,7 @@ export function PdfReaderPane({
 
       {standalone && !hideBottomHud && (
         <>
-          {viewport.isPortraitTouch && viewport.navBackStack.length > 0 && (
+          {portraitBackLabel && (
             <button
               type="button"
               data-testid="pdf-nav-back-btn"
@@ -780,14 +781,12 @@ export function PdfReaderPane({
               aria-hidden={(effectiveImmersive && !effectiveHudVisible) || undefined}
               inert={effectiveImmersive && !effectiveHudVisible ? true : undefined}
               onClick={viewport.handleNavBack}
-              aria-label={`Quay lại trang ${viewport.navBackStack[viewport.navBackStack.length - 1].pageIndex + 1}`}
-              title="Quay lại vị trí trước"
+              aria-label={portraitBackLabel.name}
+              title={portraitBackLabel.title}
               className="pdf-scrubber-nav-back inline-flex min-h-12 min-w-12 items-center gap-1 rounded-full px-3 text-xs font-medium"
             >
               <Undo2 size={14} aria-hidden="true" />
-              <span className="font-mono tabular-nums">
-                Tr. {viewport.navBackStack[viewport.navBackStack.length - 1].pageIndex + 1}
-              </span>
+              <span className="font-mono tabular-nums">{portraitBackLabel.text}</span>
             </button>
           )}
 

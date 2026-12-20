@@ -35,6 +35,18 @@ export interface NavHistoryEntry {
   scrollOffsetPermille: number;
 }
 
+export function getNavBackLabel(stack: readonly NavHistoryEntry[]) {
+  const previous = stack.at(-1);
+  if (!previous) return null;
+  const page = previous.pageIndex + 1;
+  const text = `Tr. ${page}`;
+  return {
+    text,
+    name: `${text}, quay lại vị trí trước`,
+    title: `Quay lại vị trí trước (trang ${page})`,
+  };
+}
+
 export function clampPage(page: number, pageCount: number): number {
   const safeMax = Math.max(0, pageCount - 1);
   if (!Number.isFinite(page)) {
@@ -161,13 +173,14 @@ export function PdfReaderToolbar({
     PDF_READING_TONE_OPTIONS.find((option) => option.value === readingTone) ??
     PDF_READING_TONE_OPTIONS[0];
   const ToneIcon = readingTone === 'night' ? Moon : readingTone === 'sepia' ? BookOpen : Sun;
-  const back = navBackStack.length > 0 && (
+  const backLabel = getNavBackLabel(navBackStack);
+  const back = backLabel && (
     <button
       type="button"
       data-testid="pdf-nav-back-btn"
       onClick={() => { setMore(false); onNavBack(); }}
-      aria-label={`Quay lại trang ${navBackStack[navBackStack.length - 1].pageIndex + 1}`}
-      title="Quay lại vị trí trước (Alt+←)"
+      aria-label={backLabel.name}
+      title={`${backLabel.title} · Alt+←`}
       className="inline-flex min-h-12 min-w-12 items-center gap-1 rounded-lg border px-2 text-xs font-medium md:min-h-9 md:min-w-0"
       style={{
         backgroundColor: 'var(--bg-card)',
@@ -176,9 +189,7 @@ export function PdfReaderToolbar({
       }}
     >
       <Undo2 size={14} aria-hidden="true" />
-      <span className="font-mono tabular-nums">
-        Tr. {navBackStack[navBackStack.length - 1].pageIndex + 1}
-      </span>
+      <span className="font-mono tabular-nums">{backLabel.text}</span>
     </button>
   );
   const zoom = (
@@ -755,7 +766,7 @@ export function PdfReaderToolbar({
                 data-testid="pdf-more-bookmark-btn"
                 onClick={() => { setMore(false); onOpenBookmarkPopover(); }}
                 aria-pressed={Boolean(currentPageBookmark)}
-                aria-label={currentPageBookmark ? 'Chỉnh sửa dấu trang' : 'Đánh dấu trang này'}
+                aria-label={currentPageBookmark ? 'Đã đánh dấu, chỉnh sửa dấu trang' : 'Đánh dấu trang này'}
                 className="inline-flex min-h-12 min-w-12 items-center justify-center gap-1.5 rounded-lg border px-2.5 text-xs font-medium md:min-h-9 md:min-w-0"
                 style={{
                   backgroundColor: currentPageBookmark ? 'var(--accent-soft)' : 'var(--bg-card)',
