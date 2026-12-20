@@ -542,6 +542,19 @@ describe('PdfReaderPane', () => {
     expect(document.activeElement).toBe(trigger);
   });
 
+  it('giữ chữ “Đã đánh dấu” trong tên nút chỉnh sửa dấu trang ở menu Thêm', async () => {
+    mockedApi.libraryListBookmarks.mockResolvedValueOnce([
+      { id: 'bm-1', bookId: TEST_BOOK.id, pageIndex: 0, label: 'Trang 1', createdMs: 1, updatedMs: 1 },
+    ]);
+    await act(async () => { root!.render(<PdfReaderPane compact book={TEST_BOOK} />); });
+    await act(async () => {
+      container!.querySelector<HTMLButtonElement>('button[aria-label="Thêm công cụ PDF"]')!.click();
+    });
+    const bookmark = container!.querySelector('dialog.pdf-more[open] button[data-testid="pdf-more-bookmark-btn"]')!;
+    expect(bookmark.textContent).toBe('Đã đánh dấu');
+    expect(bookmark.getAttribute('aria-label')).toBe('Đã đánh dấu, chỉnh sửa dấu trang');
+  });
+
   it('khung tra cứu cho phép đổi trang và zoom, chặn sửa bằng nút và phím tắt', async () => {
     const ref = { current: null as { dismissSearch: () => boolean } | null };
     await act(async () => {
@@ -2122,6 +2135,7 @@ describe('LibraryView resilience & mobile targets', () => {
     const navBackBtn = container!.querySelector('[data-testid="pdf-nav-back-btn"]') as HTMLButtonElement;
     expect(navBackBtn).not.toBeNull();
     expect(navBackBtn.textContent).toContain('Tr. 1');
+    expect(navBackBtn.getAttribute('aria-label')).toBe('Tr. 1, quay lại vị trí trước');
 
     // Clicking Back returns to page 1 (index 0)
     await act(async () => {
@@ -3328,7 +3342,7 @@ describe('LibraryView resilience & mobile targets', () => {
         },
         position: {
           bookId: tocBook.id,
-          pageIndex: 10,
+          pageIndex: 11,
           scrollOffsetPermille: 0,
           zoomPermille: 1000,
           updatedMs: 1000,
@@ -3369,8 +3383,19 @@ describe('LibraryView resilience & mobile targets', () => {
       await act(async () => {
         tocChapterBtn.click();
       });
-      const bottomNavBackBtn = container!.querySelector<HTMLButtonElement>('.pdf-scrubber-nav-back[data-testid="pdf-nav-back-btn"]')!;
-      expect(bottomNavBackBtn).not.toBeNull();
+      const backToPage12 = () => {
+        const buttons = reader.querySelectorAll<HTMLButtonElement>('button[data-testid="pdf-nav-back-btn"]');
+        expect(buttons).toHaveLength(1);
+        const button = buttons[0];
+        expect(button.textContent).toBe('Tr. 12');
+        expect(button.hasAttribute('aria-labelledby')).toBe(false);
+        expect(button.getAttribute('aria-label')).toBe('Tr. 12, quay lại vị trí trước');
+        expect(button.closest('[aria-hidden="true"], [inert], dialog:not([open])')).toBeNull();
+        return button;
+      };
+      const bottomNavBackBtn = backToPage12();
+      expect(bottomNavBackBtn.classList.contains('pdf-scrubber-nav-back')).toBe(true);
+      expect(bottomNavBackBtn.title).toBe('Quay lại vị trí trước (trang 12)');
       expect(container!.querySelector('.pdf-hud-top [data-testid="pdf-nav-back-btn"]')).toBeNull();
 
       // Chạm đúp nửa trái trang sách -> Khóa Cột 1/2 (185%, Quad 2×2) + hiện pill chuyển cột
@@ -3444,6 +3469,9 @@ describe('LibraryView resilience & mobile targets', () => {
       expect(reader.dataset.scalePermille).toBe('1000');
       expect(reader.dataset.portraitCompact).toBeUndefined();
       expect(surface.scrollLeft).toBe(0);
+      const toolbarNavBackBtn = backToPage12();
+      expect(toolbarNavBackBtn.closest('.pdf-hud-top')).not.toBeNull();
+      expect(toolbarNavBackBtn.title).toBe('Quay lại vị trí trước (trang 12) · Alt+←');
 
       // Không lưu nhầm mức zoom thích ứng 1180/1850 xuống SQLite
       const zoomCalls = mockedApi.librarySaveReadingPosition.mock.calls.map((c) => c[3]);
