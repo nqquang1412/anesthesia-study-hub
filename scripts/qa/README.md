@@ -33,6 +33,43 @@ npm test --prefix scripts/qa
 
 `-Repeat` mặc định 1, riêng DKA là 20 và HEAP là 5. V9 mặc định đổi theme nhanh và đối chứng 15 s. Nếu chỉ định `-V9Ops` mà bỏ cả `-Repeat` và `-ValidTarget`, V9 chạy mỗi thao tác một lần. Một vòng V11 gồm năm ngữ cảnh. H-002 luôn lên lịch 10 lần mỗi loại. Bộ test Node chạy ngoại tuyến, dùng lại ảnh và XML audit nếu có. Đó là phép thử bộ đo, không được tính vào baseline.
 
+## Ảnh nền Matrix và ΔE2000 (#173)
+
+Mỗi lượt chụp 12 màn × 3 theme. Đóng `ash-app.exe`, để trống cổng 9333, 5560 và 5561. Dùng EXE CDP và APK debug `.w4qa` x86_64 kèm `build-<sha7>.json` trong kho QA. Chạy từ gốc worktree bằng PowerShell 5.1. `-DryRun` kiểm nguồn, seed và mốc đối chiếu mà không mở ứng dụng. Lượt thật cần SDK và AVD như [Axe](#axe--windows-webview2-và-avd-172).
+
+```powershell
+$audit = 'D:\Dev\ash-local-archives\ui-audit-20261217'
+$cli = '.\scripts\qa\baseline.mjs'
+& .\scripts\qa\run-stability.ps1 -Ref 7bc9f36 -CompareWith 7bc9f36 -DryRun
+if ($LASTEXITCODE -ne 0) { throw 'Kiểm tra lại nguồn và mốc' }
+
+$out = & .\scripts\qa\run-stability.ps1 -Ref 7bc9f36 -CompareWith 7bc9f36
+if ($LASTEXITCODE -ne 0) { throw 'Kiểm tra manifest và diff của lượt lỗi' }
+gitleaks dir --redact --no-banner $out
+if ($LASTEXITCODE -ne 0) { throw 'Cần rà bí mật' }
+```
+
+Script kiểm mốc bằng `verify`, chụp lần lượt `win1`, `win2`, `avd1`, `avd2` dưới `artifacts/`, so hai lượt trong `diff-win` và `diff-avd`, kiểm `freeze --dry-run` rồi so từng lượt với mốc trong `vs-win1` đến `vs-avd2`. Bỏ `-CompareWith` khi chưa có mốc. Mỗi báo cáo phải có 36 dòng `SAME` hoặc `WITHIN`. Để chạy lẻ, dùng `node $cli capture-win --qa-exe "$audit\qa-builds\7bc9f36-cdp" --out <dir>` hoặc `node $cli capture-avd --apk "$audit\qa-apks\7bc9f36-w4qa-x86_64.apk" --out <dir>` sau khi nạp môi trường Android. Có thể thay `--out <dir>` bằng `--dry-run`.
+
+- Windows dùng bản sao seed mới từng theme, CDP 1280×820, DPR 1 (sai số dưới `1e-6`), reduced motion, chờ font, hai khung rồi ba mẫu cuộn và focus ổn định trong tối đa 1,5 giây. Nhãn `desktop-virtual-digitizer` vẫn để H-020 ở `NOT_TESTED`.
+- Chỉ chụp AVD `ash_audit_v030` API 35, phoneL dọc 1080×2400, 440 dpi, font scale 1. Từ chối máy thật, kể cả NP05J. SystemUI demo cố định 12:00, pin 100% và ẩn thông báo. Kiểm đồng hồ trên PNG, `systemUiDemo.configured/exited/restored`, `original === after`, `seedRestored`, UID adbd về 2000, `themeRestored` và `avdDisplay.restored` trong manifest. Nếu mất xác minh đích, dừng và kiểm tra thủ công.
+- Mặc định đếm pixel **ΔE2000 ≥ 2** trên phần còn lại sau khi hợp vùng che của hai ảnh. Từng ảnh phải đạt **≤ 0,1%**. Dùng `--threshold`, `--max-ratio`, `--strict` (>) hoặc `--inclusive` (≥) để đối chứng. Đọc `diff.json`, `diff.md` và `maps/*.png` khi có pixel đạt ngưỡng (đỏ, vùng che sọc xám). Mã 2 báo lỗi đầu vào, SHA-256, PNG 8 bit đục hoặc I/O, ưu tiên hơn 3 (thiếu ảnh, trống, sai cỡ), 1 (`DIFF`) và 0.
+- Như mốc 0d, công cụ đọc RGB theo sRGB D65, không chuyển đổi màu theo ICC của màn hình. Với PNG WebView2 có ICC, công cụ kiểm đường cong sRGB dạng tham số và ghi SHA-256 của hồ sơ. Nếu thấy `COLOR_PROFILE_CHANGED`, hãy đối chiếu môi trường trước khi kết luận về màu.
+- Vùng che DOM gồm `today`, `autoBackup`, `fsrsStatus`, `fsrsDock`, `fsrsCards`, `sessionUpdated`, `sessionTitle` và ngày giờ tương đối. Palette AVD thêm `ime` khi đo được, nếu thiếu thì ghi `NOT_MEASURED`. `MASKS_MISSING_BASE` hoặc `MASKS_MISSING_HEAD` báo phía thiếu mask. `NO_UNMASKED_PIXELS` không đủ bằng chứng. **`MASK_LARGE` khi che > 10%** cần rà, không tự làm trượt ảnh.
+- **RM-15 bắt buộc soát bằng mắt thanh chấm FSRS và Palette/IME trên PNG gốc** vì mask có thể che hồi quy CSS. Ở mốc `7bc9f36`, Palette AVD bị che khoảng 32–34%, Giải thích Ivory và Obsidian khoảng 10,11%. Dùng thêm `--no-masks` để đối chứng.
+
+Sau khi rà PHI, PII, bản quyền và báo cáo, chỉ đóng băng vào **thư mục chưa tồn tại** trong `artifacts/` hoặc `$audit\baselines\`. Lệnh kiểm bốn manifest, cùng ref, từng cặp cùng môi trường, SHA-256 của manifest và PNG, rồi chép 72 ảnh lượt đầu, báo cáo và `diff/manifest-run2.json`. Lệnh tự xác minh lại bản chép. Mốc lịch sử có manifest lượt hai cạnh manifest lượt đầu vẫn đọc được.
+
+```powershell
+node $cli verify --dir "$audit\baselines\7bc9f36"
+if ($LASTEXITCODE -ne 0) { throw 'Mốc không toàn vẹn' }
+node $cli diff --base "$audit\baselines\7bc9f36\avd" --head "$out\avd1" --out "$out\raw-avd" --no-masks
+if ($LASTEXITCODE -gt 1) { throw 'Lỗi đối chứng toàn ảnh' }
+$dest = "$out\freeze-test"
+node $cli freeze --win1 "$out\win1" --win2 "$out\win2" --avd1 "$out\avd1" --avd2 "$out\avd2" --diff-win "$out\diff-win" --diff-avd "$out\diff-avd" --dest $dest
+if ($LASTEXITCODE -ne 0) { throw 'Dừng đóng băng' }
+```
+
 ## Axe · Windows WebView2 và AVD (#172)
 
 Chạy từ gốc worktree. Cài cả devDependencies của QA bằng `npm ci --prefix scripts/qa --include=dev`. Harness kiểm phiên bản rồi tiêm `axe-core@4.14.1` cục bộ qua CDP. Ứng dụng không phụ thuộc axe. Chạy riêng từng lượt để bắt đầu với kho thử sạch.

@@ -1,0 +1,251 @@
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
+import { spawnSync } from 'node:child_process';
+import { test } from 'node:test';
+import { here, PNG, plan, write } from './baseline-common.mjs';
+import { fixtureDir } from './baseline-fixture.mjs';
+import { lab } from './qa-diff.mjs';
+import { deltaE2000 } from './sysbar-measure.mjs';
+
+const black = [0, 0, 0, 255], white = [255, 255, 255, 255];
+function png(width = 1, height = 1, edits = []) {
+  const image = new PNG({ width, height });
+  image.data.fill(Buffer.from(black));
+  for (const [pixel, rgba] of edits) image.data.set(rgba, pixel * 4);
+  return PNG.sync.write(image);
+}
+
+function fixture(t) {
+  const root = fixtureDir(t);
+  const base = path.join(root, 'base'), head = path.join(root, 'head');
+  fs.mkdirSync(base); fs.mkdirSync(head);
+  let index = 0;
+  function pair(a, b, file = 'p.png') {
+    if (a) write(base, file, a);
+    if (b) write(head, file, b);
+  }
+  function run(code, ...args) {
+    const out = path.join(root, 'out-' + (++index));
+    const child = spawnSync(process.execPath, [path.join(here, 'qa-diff.mjs'), '--base', base, '--head', head,
+      '--out', out, ...args], { encoding: 'utf8', cwd: here });
+    assert.equal(child.status, code, child.stderr || String(child.error));
+    if (!fs.existsSync(out)) return null;
+    const report = JSON.parse(fs.readFileSync(path.join(out, 'diff.json'), 'utf8'));
+    assert.equal(report.exitCode, code);
+    const md = fs.readFileSync(path.join(out, 'diff.md'), 'utf8');
+    return { ...report, out, md, row: report.rows[0] };
+  }
+  return { base, head, pair, run };
+}
+
+test('sRGB D65 · Lab đỏ và ΔE2000 đỏ so với xanh lá', t => {
+  const [l, a, b] = lab(255,0,0);
+  assert.ok(Math.abs(l - 53.2408) < .0001 && Math.abs(a - 80.0925) < .0001 && Math.abs(b - 67.2032) < .0001);
+  const { pair, run } = fixture(t);
+  pair(png(1,1,[[0,[255,0,0,255]]]), png(1,1,[[0,[0,255,0,255]]]));
+  const { row } = run(1);
+  assert.ok(Math.abs(row.max - 86.6082) < .0001);
+  assert.equal(row.p99, row.max);
+});
+
+test('72 ô trùng màu, ghép theo tên trong win/avd, không ghi bản đồ', t => {
+  const { base, head, run } = fixture(t);
+  for (const platform of ['win', 'avd']) {
+    for (const dir of [base, head]) {
+      const folder = path.join(dir, platform);
+      fs.mkdirSync(folder);
+      for (const cell of plan(platform)) write(folder, cell.file, png());
+    }
+  }
+  const { row, totals, md, out } = run(0);
+  assert.equal(totals.SAME, 72);
+  assert.equal(md.match(/^\| (?:win|avd)-.*\.png \|/gm).length, 72);
+  assert.deepEqual([row.max, row.p99, row.count, row.ratio, row.bbox], [0,0,0,0,null]);
+  assert.equal(fs.existsSync(path.join(out, 'maps')), false);
+});
+
+test('ΔE đúng ngưỡng được tính mặc định, --strict chỉ tính khi vượt ngưỡng', t => {
+  const { pair, run } = fixture(t);
+  const d = deltaE2000(lab(0,0,0), lab(255,255,255));
+  assert.ok(Math.abs(d - 100) < .0001);
+  pair(png(), png(1,1,[[0, white]]));
+  const { row, out } = run(0, '--threshold', String(d), '--strict');
+  assert.equal(row.status, 'WITHIN');
+  assert.deepEqual([row.max, row.p99, row.count, row.changed], [d,d,0,1]);
+  assert.equal(fs.existsSync(path.join(out, 'maps')), false);
+  assert.equal(run(1, '--threshold', String(d)).row.count, 1);
+  assert.equal(run(1, '--threshold', String(d), '--inclusive').row.count, 1);
+  assert.equal(run(1, '--threshold', String(d - 1e-9)).row.status, 'DIFF');
+});
+
+test('1/1000 đúng biên tỷ lệ, bản đồ nền mờ và đúng pixel đỏ', t => {
+  const { pair, run } = fixture(t);
+  pair(png(40,25), png(40,25,[[82, white]]));
+  const { row, out } = run(0);
+  assert.deepEqual([row.status, row.count, row.ratio, row.p99], ['WITHIN',1,.001,0]);
+  assert.deepEqual(row.bbox, { left: 2, top: 2, right: 2, bottom: 2 });
+  const { data } = PNG.sync.read(fs.readFileSync(path.join(out, row.map)));
+  assert.deepEqual([...data.subarray(0,4)], [170,170,170,255]);
+  assert.deepEqual([...data.subarray(328,332)], [255,0,0,255]);
+  assert.equal(run(1, '--max-ratio', '0.000999').row.status, 'DIFF');
+});
+
+test('vượt 0,1% ở một ảnh, p99 tính cả pixel trùng và hộp bao đúng hai đầu', t => {
+  const { pair, run } = fixture(t);
+  pair(png(10,10), png(10,10,[[18,white],[71,[140,140,140,255]]]));
+  pair(png(100,100), png(100,100), 'z.png');
+  const { row, totals } = run(1);
+  assert.deepEqual([totals.DIFF, totals.SAME, row.count, row.ratio], [1,1,2,.02]);
+  assert.ok(row.p99 > 0 && row.p99 < row.max);
+  assert.deepEqual(row.bbox, { left: 1, top: 1, right: 8, bottom: 7 });
+});
+
+test('thiếu bất kỳ phía nào, kể cả ô chỉ có trong manifest, ưu tiên mã 3', t => {
+  const { base, pair, run } = fixture(t);
+  pair(png(), null, 'left.png');
+  pair(null, png(), 'right.png');
+  pair(png(), png(1,1,[[0,white]]));
+  write(base, 'manifest.json', { cells: [{ file: 'none.png' }] });
+  const { totals, rows } = run(3);
+  assert.equal(totals.MISSING, 3);
+  assert.equal(totals.DIFF, 1);
+  assert.deepEqual(rows.find(r => r.file === 'none.png').missing, ['base', 'head']);
+});
+
+test('không đủ bằng chứng khi hai thư mục trống hoặc sai cỡ', t => {
+  const { pair, run } = fixture(t);
+  assert.equal(run(3).rows.length, 0);
+  pair(png(2,3), png(3,2));
+  const { row } = run(3);
+  assert.deepEqual([row.status, row.baseSize, row.headSize], ['SIZE',[2,3],[3,2]]);
+  assert.equal(row.map, undefined);
+});
+
+test('alpha khác 255 kể cả hai ảnh giống hệt, tệp hỏng hoặc sai SHA đều trả 2', t => {
+  const { base, pair, run } = fixture(t);
+  const alpha = png(1,1,[[0,[0,0,0,254]]]);
+  pair(alpha, alpha);
+  pair(png(), Buffer.from('bad png'), 'bad.png');
+  pair(png(), png(), 'hash.png');
+  write(base, 'manifest.json', { cells: [{ file: 'hash.png', sha256: '0'.repeat(64) }] });
+  const { errors, totals } = run(2);
+  assert.equal(errors.length, 3);
+  assert.match(errors.find(e => e.file === 'p.png').reason, /Alpha/);
+  assert.match(errors.find(e => e.file === 'hash.png').reason, /SHA-256/);
+  assert.equal(totals.SAME, 0);
+});
+
+test('từ chối tham số sai và ghi đè đầu ra', t => {
+  const { pair, run, base } = fixture(t);
+  pair(png(), png());
+  assert.equal(run(2, '--threshold', '-1'), null);
+  assert.equal(run(2, '--max-ratio', '1.1'), null);
+  assert.equal(run(2, '--strict', '--inclusive'), null);
+  assert.equal(run(2, '--out', base), null);
+  assert.deepEqual(fs.readdirSync(base), ['p.png']);
+});
+
+test('PNG · từ chối gamma tuyến tính và ưu tiên lỗi 2 trước ảnh thiếu', t => {
+  const { pair, run } = fixture(t);
+  const linear = PNG.sync.read(png());
+  linear.gamma = 1;
+  pair(png(), PNG.sync.write(linear));
+  pair(png(), null, 'missing.png');
+  const report = run(2);
+  assert.match(report.errors[0].reason, /sRGB/);
+  assert.equal(report.totals.MISSING, 1);
+});
+
+function manifest(dir, masks) {
+  write(dir, 'manifest.json', { cells: [{ file: 'p.png', masks }] });
+}
+
+test('PLAN-W3 · mặc định ΔE ≥ 2 và tỷ lệ 0,001, cảnh báo khi che hơn 10%', t => {
+  const { base, head, pair, run } = fixture(t);
+  pair(png(100, 1), png(100, 1, [[99, [13,13,13,255]]]));
+  manifest(base, [{ x: 0, y: 0, width: 11, height: 1 }]);
+  manifest(head, []);
+  const { threshold, inclusive, maxRatio, row } = run(1);
+  assert.deepEqual([threshold, inclusive, maxRatio], [2, true, .001]);
+  assert.ok(row.max >= 2 && row.max < 2.3 && row.count === 1);
+  assert.deepEqual(row.warnings, ['MASK_LARGE']);
+});
+
+test('Che hết ảnh phải báo không còn pixel để so', t => {
+  const { base, head, pair, run } = fixture(t);
+  pair(png(), png());
+  manifest(base, [{ x: 0, y: 0, width: 1, height: 1 }]);
+  manifest(head, []);
+  const { row } = run(0);
+  assert.deepEqual(row.warnings, ['MASK_LARGE', 'NO_UNMASKED_PIXELS']);
+  assert.equal(row.comparedPixels, 0);
+});
+
+test('hợp hai lượt, vùng chồng tính một lần, --no-masks so lại toàn ảnh', t => {
+  const { base, head, pair, run } = fixture(t);
+  pair(png(10,10), png(10,10,[[0,white],[4,white],[9,white]]));
+  manifest(base, [{ x: 0, y: 0, width: 6, height: 1 }]);
+  manifest(head, [{ x: 4, y: 0, width: 6, height: 1 }]);
+  const { row, out } = run(0);
+  assert.deepEqual([row.status, row.maskedPixels, row.maskedRatio, row.comparedPixels], ['SAME',10,.1,90]);
+  assert.deepEqual([row.changed, row.count, row.ratio, row.max, row.p99, row.bbox], [0,0,0,0,0,null]);
+  assert.deepEqual(row.warnings, []);
+  assert.equal(fs.existsSync(path.join(out, 'maps')), false);
+  const raw = run(1, '--no-masks');
+  assert.equal(raw.useMasks, false);
+  assert.deepEqual([raw.row.status, raw.row.maskedPixels, raw.row.count], ['DIFF',0,3]);
+});
+
+test('chỉ một phía có masks vẫn che được và ghi rõ phía thiếu', t => {
+  for (const side of ['BASE','HEAD']) {
+    const { base, head, pair, run } = fixture(t);
+    pair(png(4,2), png(4,2,[[6,white]]));
+    manifest(side === 'BASE' ? head : base, [{ x: 2, y: 1, width: 1, height: 1 }]);
+    manifest(side === 'BASE' ? base : head, undefined);
+    const { row, md } = run(0);
+    assert.deepEqual([row.status, row.maskedPixels, row.maskedRatio], ['SAME',1,.125]);
+    assert.deepEqual(row.warnings, ['MASKS_MISSING_' + side, 'MASK_LARGE']);
+    assert.ok(md.includes('MASKS_MISSING_' + side) && md.includes('MASK_LARGE'));
+  }
+});
+
+test('ngoài vùng che vẫn DIFF, p99 và mẫu số bỏ pixel che, bản đồ xám sọc', t => {
+  const { base, head, pair, run } = fixture(t);
+  pair(png(10,10), png(10,10,[[0,white],[10,[100,100,100,255]]]));
+  manifest(base, [{ x: 0, y: 0, width: 10, height: 1 }]);
+  manifest(head, []);
+  const { row, out } = run(1, '--max-ratio', '0.01');
+  assert.deepEqual([row.status, row.changed, row.count, row.ratio], ['DIFF',1,1,1/90]);
+  assert.deepEqual(row.bbox, { left: 0, top: 1, right: 0, bottom: 1 });
+  assert.ok(row.max > 0 && row.max < 100 && row.p99 === row.max);
+  const { data } = PNG.sync.read(fs.readFileSync(path.join(out, row.map)));
+  const pixel = i => [...data.subarray(i*4, i*4+4)];
+  assert.deepEqual(pixel(0), [115,115,115,255]);
+  assert.deepEqual(pixel(4), [185,185,185,255]);
+  assert.deepEqual(pixel(10), [255,0,0,255]);
+  assert.deepEqual(pixel(11), [170,170,170,255]);
+});
+
+test('manifest cũ không che, phân biệt thiếu masks và danh sách rỗng', t => {
+  const { base, head, pair, run } = fixture(t);
+  pair(png(), png(1,1,[[0,white]]));
+  manifest(base, undefined);
+  manifest(head, undefined);
+  const { row, md } = run(1);
+  assert.deepEqual([row.maskedPixels, row.maskedRatio, row.count], [0,0,1]);
+  assert.deepEqual(row.warnings, ['MASKS_MISSING_BASE','MASKS_MISSING_HEAD']);
+  assert.match(md, /MASKS_MISSING_BASE, MASKS_MISSING_HEAD/);
+});
+
+test('vùng che sai không được bỏ qua âm thầm, alpha vẫn kiểm cả vùng che', t => {
+  const { base, pair, run } = fixture(t);
+  pair(png(), png());
+  manifest(base, [{ x: 0, y: 0, width: 2, height: 1 }]);
+  assert.match(run(2).errors[0].reason, /vùng che/);
+  assert.equal(run(0,'--no-masks').row.status, 'SAME');
+  const other = fixture(t);
+  other.pair(png(), png(1,1,[[0,[0,0,0,0]]]));
+  manifest(other.head, [{ x: 0, y: 0, width: 1, height: 1 }]);
+  assert.match(other.run(2).errors[0].reason, /Alpha/);
+});

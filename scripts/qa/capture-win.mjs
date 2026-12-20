@@ -1,0 +1,214 @@
+// Matrix Windows dùng cùng bản sao seed, hồ sơ WebView2 và vòng đời EXE với Axe.
+import path from 'node:path';
+import { parseArgs } from 'node:util';
+import { createRequire } from 'node:module';
+import { checkRun, command, Missing, need, qa, themes, watchSignals } from './common.mjs';
+import { acceptDesktop, captureMatrix, marker, withWindowsSeed } from './windows.mjs';
+import { pdfiumHash, readQaBuild } from './qa-exe.mjs';
+import { dryRun, finish, missing, newRun, outputDir, plan, savePng, verifySeed } from './baseline-common.mjs';
+import { maskExpression, projectMasks } from './masks.mjs';
+
+const playwright = createRequire(import.meta.url)('playwright-core/package.json').version;
+const metrics = { width: 1280, height: 820, deviceScaleFactor: 1, mobile: false };
+const media = { features: [{ name: 'prefers-reduced-motion', value: 'reduce' }] };
+
+function verify(build) {
+  marker(build.dir, qa + '/qa-root', build.exeSha256);
+  verifySeed();
+}
+
+async function bounded(promise, ms) {
+  let timer;
+  try {
+    return await Promise.race([promise, new Promise((_, reject) => {
+      timer = setTimeout(() => reject(new Missing('timeout')), ms);
+    })]);
+  } finally { clearTimeout(timer); }
+}
+
+// Chỉ trả về kích thước, cờ trạng thái và số animation. Không thu DOM hay văn bản.
+async function layout(theme, screen) {
+  await document.fonts.ready;
+  const frame = () => new Promise(resolve => requestAnimationFrame(() => resolve()));
+  await frame();
+  await frame();
+  // Override viewport gây layout lại; danh sách có thể tự cuộn phần tử đang chọn vào khung.
+  // Chờ vị trí cuộn và vị trí phần tử focus đứng yên 3 khung liên tiếp (tối đa 1,5 s).
+  const sample = () => {
+    const parts = [];
+    for (const el of document.querySelectorAll('*')) {
+      if (el.scrollTop || el.scrollLeft) parts.push(el.scrollTop, el.scrollLeft);
+    }
+    const r = document.activeElement?.getBoundingClientRect();
+    if (r) parts.push(r.x, r.y, r.width, r.height);
+    return parts.join(',');
+  };
+  let last = sample();
+  for (let same = 1, start = performance.now(); same < 3 && performance.now() - start < 1500;) {
+    await frame();
+    const now = sample();
+    same = now === last ? same + 1 : 1;
+    last = now;
+  }
+  const d = document.documentElement.dataset;
+  const mode = d.theme === 'light' ? 'ivory' : d.theme === 'dark'
+    ? (d.surfaceMode === 'uniform' ? 'obsidian' : 'hybrid') : null;
+  const choices = [...document.querySelectorAll('button.option-btn')];
+  const state = screen === 'question' ? choices.length > 0 && choices.every(b => !b.disabled && b.ariaPressed !== 'true')
+    : screen === 'explanation' ? choices.length > 0 && choices.every(b => b.disabled) &&
+      choices.some(b => b.ariaPressed === 'true') && !!document.querySelector('.explain-pane .rationale-card') : true;
+  return { width: innerWidth, height: innerHeight, dpr: devicePixelRatio,
+    ready: mode === theme && state && document.visibilityState === 'visible' && document.fonts.status === 'loaded',
+    reducedMotion: matchMedia('(prefers-reduced-motion: reduce)').matches,
+    runningAnimations: document.getAnimations().filter(a => a.playState === 'running').length };
+}
+
+const send = (cdp, method, params) => bounded(cdp.send(method, params), 15000);
+async function emulate(cdp) {
+  await send(cdp, 'Emulation.setDeviceMetricsOverride', metrics);
+  await send(cdp, 'Emulation.setEmulatedMedia', media);
+}
+
+export async function captureCell(cdp, cell, out) {
+  let stage = 'Không áp dụng được viewport hoặc media CDP';
+  try {
+    await emulate(cdp);
+    stage = 'Không xác minh được layout, theme hoặc trạng thái Matrix';
+    const { result, exceptionDetails } = await send(cdp, 'Runtime.evaluate', {
+      expression: '(' + layout.toString() + ')(' + JSON.stringify(cell.theme) + ',' + JSON.stringify(cell.screen) + ')',
+      awaitPromise: true, returnByValue: true, silent: true, timeout: 12000,
+    });
+    need(!exceptionDetails && result?.value?.ready, 'state');
+    const { width, height, dpr, reducedMotion, runningAnimations } = result.value;
+    cell.viewport = { width, height, dpr };
+    Object.assign(cell, { reducedMotion, runningAnimations });
+    stage = 'Viewport CDP khác 1280×820 CSS px, DPR 1';
+    // WebView2 trả DPR float32 (1.0000000149…) sau override. Chấp nhận sai số dấu phẩy động.
+    need(width === metrics.width && height === metrics.height && Math.abs(dpr - 1) < 1e-6, 'viewport');
+    stage = 'CDP không xác nhận prefers-reduced-motion: reduce';
+    need(reducedMotion === true, 'media');
+    stage = 'Không đo được vùng che DOM trong viewport Windows';
+    const probe = await send(cdp, 'Runtime.evaluate', {
+      expression: maskExpression, returnByValue: true, silent: true, timeout: 3000,
+    });
+    const sample = probe.result?.value;
+    need(!probe.exceptionDetails && sample?.width === width && sample.height === height &&
+      Math.abs(sample.dpr - 1) < 1e-6 && sample.scale === 1, 'mask-viewport');
+    Object.assign(cell, projectMasks(sample, { source: 'CDP viewport', x: 0, y: 0, width, height }, 1));
+    stage = 'Page.captureScreenshot không trả PNG hợp lệ';
+    const { data } = await send(cdp, 'Page.captureScreenshot', {
+      format: 'png', fromSurface: true, captureBeyondViewport: false,
+    });
+    stage = 'Không ghi được PNG đục 1280×820';
+    savePng(out, cell, Buffer.from(data, 'base64'), metrics.width, metrics.height);
+  } catch (e) {
+    missing([cell], stage + (e.message === 'timeout' ? ' · hết thời gian chờ' : ''));
+  }
+  console.log(cell.file, cell.status, cell.reason ?? '');
+  return cell.status === 'PASS' ? cell.file : null;
+}
+
+// Đọc version từ đúng tiến trình giữ cổng đã được probe.ps1 xác minh.
+export function webViewVersion(port, pid, invoke = command) {
+  const version = invoke('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', [
+    "$ErrorActionPreference = 'Stop'",
+    '$listener = @(Get-NetTCPConnection -State Listen -LocalPort ' + port + ')',
+    "if ($listener.Count -ne 1 -or $listener[0].LocalAddress -ne '127.0.0.1') { throw 'listener' }",
+    '$owner = $listener[0].OwningProcess',
+    '$web = Get-CimInstance Win32_Process -Filter "ProcessId=$owner"',
+    "if ($web.Name -ne 'msedgewebview2.exe' -or $web.ParentProcessId -ne " + pid + ") { throw 'identity' }",
+    // Get-Process VersionInfo trả rỗng với msedgewebview2.exe trên máy QA. Đọc từ tệp thực thi.
+    '[Diagnostics.FileVersionInfo]::GetVersionInfo($web.ExecutablePath).ProductVersion',
+  ].join('\n')]);
+  return need(version.match(/^\d+\.\d+\.\d+\.\d+/)?.[0], 'version');
+}
+
+function recordInput(run, theme, before, after, anyCoarse) {
+  const samples = [before, after].map(({ SM_DIGITIZER, SM_MAXIMUMTOUCHES }) =>
+    ({ SM_DIGITIZER, SM_MAXIMUMTOUCHES, anyCoarse }));
+  run.pointerSamples.push(...samples.map(s => ({ theme, ...s })));
+  const r = { env: {}, images: [], pointerSamples: run.pointerSamples };
+  try { acceptDesktop(r); }
+  catch (e) {
+    // H-020 loại mẫu digitizer. Vẫn giữ nhãn thật và ảnh làm đối chứng 0d.
+    if (!(e instanceof Missing && r.env.profile)) throw e;
+  }
+  run.inputProfile = r.env.profile ?? 'desktop';
+}
+
+async function execute(directory, out, cells) {
+  const run = Object.assign(newRun('win', cells), {
+    method: 'captureMatrix · CDP Page.captureScreenshot · fonts.ready + 2 khung, chờ cuộn và focus',
+    viewport: { width: 1280, height: 820, dpr: 1 }, metrics, media, environment: {}, pointerSamples: [],
+    input: 'Chuột và bàn phím qua CDP', caret: 'Theo ứng dụng và WebView2, chỉ mô phỏng reduced motion',
+    cdpMethod: 'tauri-config', playwright,
+  });
+  const unwatch = watchSignals(run);
+  let stage = 'Không xác minh được build.json, marker, EXE, PDFium hoặc seed';
+  try {
+    const build = readQaBuild(directory);
+    verify(build);
+    Object.assign(run, { refSha: build.refSha, exeKind: build.exeKind, exeSha256: build.exeSha256,
+      pdfiumSha256: pdfiumHash, port: build.port, appVersion: build.version, inputsVerified: true });
+    stage = 'Cần Windows với môi trường QA được phép chạy';
+    need(process.platform === 'win32' && !process.env.ASH_QA_WIN_BLOCKED, 'blocked');
+    const result = { id: 'Capture', env: {}, cdpMethod: run.cdpMethod };
+    const context = { result, step() {} };
+    let cdp, index = 0;
+    const withSeed = visit => {
+      const theme = themes[index++];
+      stage = 'Chuẩn bị hồ sơ Windows';
+      return withWindowsSeed(context, run, false, build, async (page, _context, _work, _run, { pid, initial }) => {
+        checkRun(run);
+        stage = 'Không xác định được phiên bản WebView2 hoặc input';
+        const { width, height, dpr, dpi, fontScale } = result.env;
+        const anyCoarse = await page.evaluate(() => matchMedia('(any-pointer:coarse)').matches);
+        recordInput(run, theme, initial, result.env, anyCoarse);
+        const version = webViewVersion(build.port, pid);
+        run.webView2Version ??= version;
+        need(run.webView2Version === version, 'WebView2 đã đổi');
+        run.environment[theme] = { native: { width, height, dpr, anyCoarse }, dpi, fontScale, webView2Version: version };
+        stage = 'Không áp dụng được viewport CDP trước Matrix';
+        page.setDefaultNavigationTimeout(15000);
+        cdp = await page.context().newCDPSession(page);
+        await emulate(cdp);
+        stage = 'Luồng Matrix bị gián đoạn';
+        await visit(page);
+        missing(cells.filter(c => c.theme === theme), 'Matrix chưa tới mốc chụp của theme ' + theme);
+      }, { stage: name => { stage = name; } });
+    };
+    await captureMatrix(context, run, withSeed, async (_, theme, screen) => {
+      checkRun(run);
+      const cell = need(cells.find(c => c.theme === theme && c.screen === screen && !c.status), 'Sai mốc Matrix');
+      await captureCell(cdp, cell, out);
+    });
+  } catch { run.error = stage; }
+  finally {
+    unwatch();
+    if (run.interrupted) run.error = 'Đã nhận yêu cầu dừng';
+  }
+  return finish(out, run);
+}
+
+export async function captureWin(argv) {
+  const { values: args } = parseArgs({ args: argv, options: {
+    'qa-exe': { type: 'string' }, out: { type: 'string' }, 'dry-run': { type: 'boolean' },
+  } });
+  const cells = plan('win');
+  if (args['dry-run']) {
+    const build = readQaBuild(args['qa-exe'] ?? path.join(qa, 'qa-builds/7bc9f36-cdp'));
+    verify(build);
+    dryRun(cells, build.refSha, build.exeSha256);
+    return 0;
+  }
+  need(args['qa-exe'] && args.out, 'Thiếu tham số');
+  return execute(args['qa-exe'], outputDir(args.out, { allowEmpty: true }), cells);
+}
+
+if (import.meta.main) {
+  try { process.exitCode = await captureWin(process.argv.slice(2)); }
+  catch {
+    console.error('Kiểm tra EXE QA, seed và thư mục mới. Dùng --qa-exe <dir> --out <dir> hoặc --dry-run.');
+    process.exitCode = 2;
+  }
+}
