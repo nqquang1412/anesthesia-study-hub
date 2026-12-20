@@ -39,7 +39,9 @@ function compareAccuracy(a: TopicScore, b: TopicScore) {
 
 export function weakestTopics(sorted: readonly TopicScore[]) {
   if (sorted.length < 2) return [];
-  return sorted.filter(row => compareAccuracy(row, sorted[0]) === 0);
+  const weakest = sorted.filter(row => compareAccuracy(row, sorted[0]) === 0);
+  // Mọi chuyên đề đồng hạng thì không có chuyên đề nào "yếu nhất".
+  return weakest.length === sorted.length ? [] : weakest;
 }
 
 export function topicScores(items: readonly ExamItem[]) {

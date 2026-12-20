@@ -1162,6 +1162,12 @@ describe('Kết quả Thi thử (RM-08)', () => {
     expect(container!.querySelectorAll('tbody .exam-weakest-badge')).toHaveLength(1);
   });
 
+  it('không gắn nhãn yếu nhất khi mọi chuyên đề đồng hạng', async () => {
+    await open([['Đường thở', true], ['Hồi sức', true], ['Gây tê vùng', false], ['Gây tê vùng', true], ['Hồi sức', false], ['Đường thở', false]]);
+    expect(container!.querySelectorAll('tbody tr')).toHaveLength(3);
+    expect(container!.textContent).not.toContain('Yếu nhất');
+  });
+
   it('giữ bảng điểm nhưng không gắn nhãn yếu nhất khi chỉ có một chuyên đề', async () => {
     await open([['Đường thở', false], ['Đường thở', true]]);
     expect(container!.querySelector('tbody td')?.textContent).toBe('1/2 câu đúng (50,0%)');
