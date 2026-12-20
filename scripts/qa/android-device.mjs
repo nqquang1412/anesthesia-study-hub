@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import { clean, delay, need } from './common.mjs';
+import { checkRun, clean, delay, need } from './common.mjs';
 
 const prodPkg = 'app.anesthesiastudyhub.rs';
 const qaOnlyPkg = prodPkg + '.w4qa';
@@ -33,7 +33,6 @@ const axJarRe = new RegExp(`^/data/local/tmp/ash_ax_${uuidRe}/ax\\.jar$`);
 const axClasspathRe = new RegExp(`^CLASSPATH=/data/local/tmp/ash_ax_${uuidRe}/ax\\.jar:/system/framework/uiautomator\\.jar$`);
 const nonNegIntRe = /^\d+$/;
 const safePropRe = /^[a-z0-9._-]+$/i;
-const safeKeyRe = /^[a-z0-9_]+$/i;
 const safeTextRe = /^[A-Za-z0-9._-]+$/;
 const safeBase64UrlRe = /^[A-Za-z0-9_-]{1,256}$/;
 const safeShellMetaRe = /[;&|`$<>()\r\n]/;
@@ -73,6 +72,12 @@ function validateLogcat(rest) {
 }
 
 function validateDumpsys(rest) {
+  // Chỉ metadata theo ngày và đúng một tag. Không cho --print/--file.
+  if (rest[0] === 'dropbox') {
+    guard(rest.length === 3 && /^\d{4}-\d\d-\d\d$/.test(rest[1]) &&
+      ['data_app_native_crash','data_app_crash'].includes(rest[2]), 'dumpsys dropbox ngoài allowlist');
+    return;
+  }
   const joined = rest.join(' ');
   const allowed = new Set([
     'window',
@@ -96,7 +101,9 @@ function validRotation(key, value) {
 function validateSettings(rest) {
   const [op, ns, key, val] = rest;
   if (op === 'get') {
-    guard(rest.length === 3 && ['system', 'secure', 'global'].includes(ns) && safeKeyRe.test(key),
+    guard(rest.length === 3 && (
+      (ns === 'system' && ['font_scale', 'accelerometer_rotation', 'user_rotation'].includes(key)) ||
+      (ns === 'secure' && ['default_input_method', 'selected_input_method_subtype', 'navigation_mode'].includes(key))),
       'settings get ngoài allowlist');
     return;
   }
@@ -464,10 +471,12 @@ export async function withDeviceRotation(host, work, pause = delay) {
 }
 
 export async function waitDeviceOrientation(a, wanted, timeoutMs, pause, log, name) {
+  checkRun(a.run);
   if (a.autoRotate) setDeviceOrientation(a, wanted);
   const deadline = Date.now() + timeoutMs;
   let first = true;
   do {
+    checkRun(a.run);
     const displays = a.shell('dumpsys', 'window', 'displays');
     const metrics = parseDisplayMetrics(displays, a.shell('wm', 'size'), a.shell('wm', 'density'));
     // Khi chỉ có kích thước vật lý, parseDisplayMetrics mặc định dọc. Chưa đủ bằng chứng máy đã xoay.
@@ -536,8 +545,8 @@ export async function withDeviceFontScale(host, targetValue, work, pause = delay
   let primaryError = null;
   try {
     if (Math.abs(beforeNum - targetNum) >= 0.001) {
-      await setDeviceFontScale(host, targetNum.toFixed(1), pause);
       changed = true;
+      await setDeviceFontScale(host, targetNum.toFixed(1), pause);
     }
     return await work(before);
   } catch (e) {

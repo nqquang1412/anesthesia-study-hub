@@ -25,12 +25,50 @@ import { dumpUi } from './android.mjs';
 import { captureTheme, fsrsDue, ivoryHint, parseFast, runV9, v9ImagesComplete, v9Operations, v9Target } from './android-v9.mjs';
 import { checkPortFlag, freePort, launchOptions, listTargets, waitForTauri, withCdpPolicy } from './cdp.mjs';
 import { measure, parse, classifyTheme, overlap, logEntry, logSummary, settingsTheme, v9Summary } from './measure.mjs';
-import { acceptDesktop, captureMatrix, marker, matches, matchesStatus } from './windows.mjs';
+import { acceptDesktop, captureMatrix, marker, matches, matchesStatus, negativeEnterStatus, ownsWebviewProfile, sendImeEnter } from './windows.mjs';
 import { highlightSave, highlightProbe, cardProbe, observeSave, runTrials, trialSummary } from './retention.mjs';
 import { PNG } from 'pngjs';
 
 const read = file => fs.readFileSync(old + '/' + file);
 const offline = { skip: !fs.existsSync(old) };
+
+test('V2 · Enter chưa chọn và IME có đáp án, chỉ đạt khi WebView nhận đúng sự kiện tin cậy', async () => {
+  const state = { count:4, selected:-1, submitted:false, section:'Bàn học' };
+  const event = { trusted:true, key:'Enter', keyCode:13, isComposing:false };
+  for (const ime of [false,true]) {
+    const initial = { ...state, selected:ime ? 0 : -1 };
+    const key = { ...event, keyCode:ime ? 229 : 13 };
+    const status = (change, e = key) => negativeEnterStatus(initial,{ ...initial,...change },e,ime);
+    assert.equal(status({}),'PASS');
+    assert.equal(status({ submitted:true }),'PRODUCT_BUG_REPRODUCED');
+    assert.equal(status({ section:'Tổng quan' }),'PRODUCT_BUG_REPRODUCED');
+    assert.equal(status({ count:0 }),'NOT_TESTED');
+    assert.equal(status({},null),'NOT_TESTED');
+    assert.equal(status({},{ ...key,trusted:false }),'NOT_TESTED');
+    assert.equal(status({},{ ...key,keyCode:ime ? 13 : 229 }),'NOT_TESTED');
+    assert.equal(status({},{ ...key,key:'Process' }),'NOT_TESTED');
+  }
+  const calls = [];
+  const session = { send:(method,args) => calls.push([method,args.type,args.key,args.windowsVirtualKeyCode]),
+    detach:() => calls.push('detach') };
+  const page = { context:() => ({ newCDPSession:p => { assert.equal(p,page); return session; } }) };
+  await sendImeEnter(page);
+  assert.deepEqual(calls,[['Input.dispatchKeyEvent','rawKeyDown','Enter',229],
+    ['Input.dispatchKeyEvent','keyUp','Enter',229],'detach']);
+  session.send = () => { throw new Error('CDP'); };
+  await assert.rejects(sendImeEnter(page),/CDP/);
+  assert.equal(calls.filter(x => x === 'detach').length,2);
+});
+
+test('CDP · nhận diện EXE tự quản profile qua dấu legacy-prefs', t => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(),'ash-profile-'));
+  t.after(() => fs.rmSync(dir,{ recursive:true,force:true }));
+  const exe = path.join(dir,'stub.bin');
+  for (const [data,expected] of [['legacy',false],['\0legacy-prefs\0',true]]) {
+    fs.writeFileSync(exe,data);
+    assert.equal(ownsWebviewProfile(exe),expected);
+  }
+});
 
 test('Windows · dùng cwd bản sao, chỉ đặt cờ CDP và hồ sơ cho tiến trình con', () => {
   const parent = { Path: 'test', WebView2_Additional_Browser_Arguments: 'old', WEBVIEW2_USER_DATA_FOLDER: 'old' };
@@ -149,14 +187,39 @@ test('CDP · chỉ chấp nhận đúng cổng của WebView2 con, gợi ý poli
         & .\probe.ps1 -CheckPort -AppId 17 -Port 9333 -Exe stub -WaitSeconds 0
       }
       # #123: WebView2 ẩn legacy-prefs (không cổng) đứng trước cửa sổ main có cổng.
-      $cmd = @('web --user-data-dir=legacy', 'web --type=renderer', 'web --user-data-dir=data\webview --remote-debugging-port=9333')
+      $cmd = @($null, 'web --user-data-dir=legacy', 'web --type=renderer', 'web --user-data-dir=data\webview --remote-debugging-port=9333')
+      & .\probe.ps1 -CheckPort -AppId 17 -Port 9333 -Exe stub -WaitSeconds 0
+      $cmd = @($null, 'web --type=renderer')
+      & .\probe.ps1 -CheckPort -AppId 17 -Port 9333 -Exe stub -WaitSeconds 0
+      function Get-Process { return $null }
       & .\probe.ps1 -CheckPort -AppId 17 -Port 9333 -Exe stub -WaitSeconds 0
     `], { cwd: import.meta.dirname });
-    assert.deepEqual(status.split(/\r?\n/), ['ignored','ignored','ready','ready']);
+    assert.deepEqual(status.split(/\r?\n/), ['ignored','ignored','ready','ready','missing','exited']);
+    assert.throws(() => checkPortFlag('missing','env'), /sau 15 s/);
+    assert.throws(() => checkPortFlag('exited','env'), /thoát trước/);
     assert.throws(() => checkPortFlag('ignored', 'env'), e => e instanceof Missing &&
       e.message === 'webview2 bỏ qua WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS; thử -CdpViaPolicy');
     assert.throws(() => checkPortFlag('ignored', 'policy-hkcu'), /policy HKCU/);
     assert.throws(() => checkPortFlag('ignored', 'tauri-config'), /EXE QA/);
+  });
+
+test('CDP · probe quét nhiều lần đến hết hạn hoặc EXE dừng sau khi đã thấy WebView',
+  { skip:process.platform !== 'win32' }, () => {
+    const out = command('powershell.exe',['-NoProfile','-NonInteractive','-Command',String.raw`
+      function Get-Process {
+        $global:passes++
+        if (!$leave -or $global:passes -eq 1) { [pscustomobject]@{ Path='stub' } }
+      }
+      function Get-CimInstance {
+        if ($leave) { [pscustomobject]@{ CommandLine='web --user-data-dir=legacy' } }
+      }
+      foreach ($leave in $false,$true) {
+        $global:passes = 0
+        & .\probe.ps1 -CheckPort -AppId 17 -Port 9333 -Exe stub -WaitSeconds 1
+        if ($global:passes -lt 2) { throw 'probe did not retry' }
+      }
+    `],{ cwd:import.meta.dirname });
+    assert.deepEqual(out.split(/\r?\n/),['missing','exited']);
   });
 
 test('CDP · mock HKCU phục hồi khi thành công, lỗi, EOF và chặn ash-app đang chạy',
@@ -1485,7 +1548,7 @@ const finishLine = (name,ms) => (ms/1000).toFixed(3) + ' 598 1805 I wm_finish_ac
 const tapLine = 'ASH_V9_TAP 100000 0';
 const backLine = ms => 'ASH_V9_BACK ' + (100000+ms) + ' ' + ms*1e6 + ' ' + (ms*1e6+40000000);
 
-function fakeV9(plan, useJar = false) {
+function fakeV9(plan, useJar = false, device = false) {
   const dark = themeFrame(0x161a20ff), light = themeFrame(0xfbf9f5ff);
   const steps = [], result = { steps, key: 'V9-avd', images: [] };
   const c = { result, step: (name, t) => steps.push({ name, ...t }),
@@ -1494,7 +1557,8 @@ function fakeV9(plan, useJar = false) {
   let foreground = false, stage = 'before', marker, item, jar, restored;
   const calls = [];
   const a = {
-    name: pkg, active: () => foreground, assertForeground: () => assert.ok(foreground),
+    name: device ? qaPkg : pkg, usb:device, verifyDevice() {},
+    active: () => foreground, assertForeground: () => assert.ok(foreground),
     ownsPort: () => true, info: { width: 1080, height: 2400 },
     exit() { assert.equal(stage, 'before'); foreground = false; },
     start() {
@@ -1524,12 +1588,25 @@ function fakeV9(plan, useJar = false) {
     shell(cmd, ...args) {
       if (['mkdir','chmod','rm','rmdir'].includes(cmd)) return calls.push([cmd,...args]);
       if (cmd === 'pidof') return stage === 'opened' ? item.newPid ?? '442' : '442';
+      if (device && cmd === 'date' && args[0] !== '+%s') return '2026-12-20T12:00:00';
+      if (device && cmd === 'dumpsys') return item.dropbox ??
+        'Drop box contents: 3 entries\nSearching for: 2026-12-20 '+args.at(-1)+'\n(No entries found.)';
       if (cmd === 'date') return '100';
       assert.equal(cmd, 'log');
       marker = args.at(-1);
       item = plan.shift();
     },
     adb(args) {
+      if (device) {
+        if (args[3] === 'exit-info') {
+          stage = 'before';
+          marker = null;
+          if (item.exitDenied) throw new Error('Permission Denial');
+          return 'ACTIVITY MANAGER PROCESS EXIT INFO';
+        }
+        assert.equal(args[0],'logcat');
+        return '';
+      }
       if (args[0] === 'emu') return 'ash_audit_v030';
       if (args[1] === 'getprop') return '35';
       if (args[0] === 'push') {
@@ -1570,9 +1647,44 @@ function fakeV9(plan, useJar = false) {
     const signal = item.timeout ? '0 0' : '80000000 91000000';
     return [tapLine,backLine(item.last),`ASH_V9_AX 0 ${signal} ${sent} ${sent+40000000} ${item.timeout ? '-1 0' : (item.hits ?? 1)+' 3'}`].join('\n');
   };
+  const withPoll = (...args) => {
+    const output = input(...args);
+    if (!device || foreground || item.noPoll) return output;
+    const sent = item.last*1e6, observed = sent + (item.exitMs ?? 90)*1e6;
+    const poll = 'ASH_V9_POLL '+sent+' '+observed+' '+(observed+50e6)+' 3';
+    return output+'\n'+poll+(item.duplicate ? '\n'+poll : '');
+  };
   return { result, calls, run: validTarget => runV9(a, c, plan.length / 2, ['theme'],
-    { validTarget, pause: () => {}, input: useJar ? undefined : input }) };
+    { validTarget, pause: () => {}, input: useJar ? undefined : withPoll }) };
 }
+
+test('V9 NP05J · tách Back đầu và cuối, không suy ra PASS từ PID còn sống', async () => {
+  const good = fakeV9([{depth:2,exitMs:500},{}],false,true);
+  assert.equal(await good.run(),false);
+  const [fast,control] = good.result.steps;
+  assert.equal(fast.firstBackToExitMs,1500);
+  assert.equal(fast.lastBackToExitMs,500);
+  assert.equal(fast.lastActionToExitMs,1865);
+  assert.equal(fast.backs[1].poll.periodMs,50);
+  assert.equal(control.firstBackToExitMs,control.lastBackToExitMs);
+  assert.equal(good.result.v9.validRounds,1);
+  assert.equal(fast.logcat.FORTIFY,null);
+  for (const change of [{noPoll:true},{duplicate:true},{exitMs:10},{exitMs:501},{exitMs:1001},
+    {dropbox:'Permission Denial'},{exitDenied:true}]) {
+    const h = fakeV9([change,{}],false,true);
+    await assert.rejects(h.run(),Missing);
+    assert.equal(h.result.v9.validRounds,0);
+    assert.equal(h.result.steps[0].status,'NOT_TESTED');
+    if (change.dropbox || change.exitDenied) {
+      assert.equal(h.result.steps[0].abort,null);
+      assert.equal(h.result.steps[0].lastBackToExitMs,90);
+      assert.match(h.result.steps[0].reason,/DropBox|exit-info/);
+    }
+  }
+  const changed = fakeV9([{newPid:'443',noPoll:true},{}],false,true);
+  assert.equal(await changed.run(),true);
+  assert.equal(changed.result.steps[0].abort,true);
+});
 
 test('V9 · JDK/D8 SDK 35, adb giả nhận AX trước Back, không truyền PNG, dọn JAR',
   { skip: !process.env.JAVA_HOME || !process.env.ANDROID_HOME || process.platform !== 'win32' }, async () => {

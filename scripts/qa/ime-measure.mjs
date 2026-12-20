@@ -150,6 +150,41 @@ export function blankBands(reference, current, profile, bottom) {
     return true;
   };
   const minChanged = 12*densityDpi/160;
+  // Khi cuộn, cùng một khối nền và nhãn ngay dưới nó có thể đổi tọa độ.
+  // Căn theo mép dưới (mép trên có thể bị toolbar cắt). Không miễn dải
+  // chạm đáy, dải dài thêm hoặc chỉ giống màu mà thiếu nội dung làm mốc.
+  const shifted = ({ y0, y1, dp }) => {
+    const edge = Math.ceil(minChanged);
+    if (dp < 96 || y1 + edge >= bottom) return false;
+    const rowsMatch = (y, refY) => {
+      for (let x = Math.floor(width*.06); x < width*.94; x += 4) {
+        const i = (y*width+x)*4, j = (refY*width+x)*4;
+        for (let c = 0; c < 3; c++) if (Math.abs(b.data[i+c]-a.data[j+c]) > 6) return false;
+      }
+      return true;
+    };
+    let length = 0;
+    for (let y = 0; y + edge <= a.height; y++) {
+      if (flat(a.data,y)) { length++; continue; }
+      const offset = y - (y1 + 1);
+      if (offset && length >= y1-y0+1) {
+        let matched = true, detail = 0;
+        for (let k = 1; k <= edge; k++) {
+          if (!rowsMatch(y1+k, y1+k+offset)) { matched = false; break; }
+          if (!flat(b.data,y1+k)) detail++;
+        }
+        // Tối đa 12 dp ở đỉnh có thể là phần nền cố định của thanh trên.
+        if (matched && detail >= edge/3) {
+          for (let k = y0 + edge; k <= y1; k++) {
+            if (!rowsMatch(k,k+offset)) { matched = false; break; }
+          }
+          if (matched) return true;
+        }
+      }
+      length = 0;
+    }
+    return false;
+  };
   let start = Math.floor(32*densityDpi/160), changed = 0;
   const bands = [];
   for (let y = start; y < bottom; y++) {
@@ -160,7 +195,7 @@ export function blankBands(reference, current, profile, bottom) {
     if (!flat(a.data,y)) changed++;
   }
   if (changed >= minChanged) bands.push({ y0: start, y1: bottom - 1, dp: (bottom - start) * 160 / densityDpi });
-  return bands;
+  return bands.filter(band => !shifted(band));
 }
 
 export function blankBand(reference, current, profile, bottom) {

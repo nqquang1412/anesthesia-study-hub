@@ -93,19 +93,23 @@ function pointerSample(r, anyCoarse) {
   (r.pointerSamples ??= []).push({ SM_DIGITIZER, SM_MAXIMUMTOUCHES, anyCoarse });
 }
 
+export function ownsWebviewProfile(exe) {
+  return fs.readFileSync(exe).includes('legacy-prefs');
+}
+
 async function withWindowsSeed(c, run, blocked, build, visit) {
   const { result: r } = c;
   Object.assign(r.env, probe(), { input: 'Win32 thật · chưa khởi chạy WebView' });
   const initial = { SM_DIGITIZER:r.env.SM_DIGITIZER, SM_MAXIMUMTOUCHES:r.env.SM_MAXIMUMTOUCHES };
   if (r.id === 'H-020') r.hybrid = { status: 'NOT_TESTED', reason: 'Thiếu mẫu máy lai thật trước RM-44' };
   c.step('Win32 trước khởi chạy', { digitizer: r.env.SM_DIGITIZER, touches: r.env.SM_MAXIMUMTOUCHES });
-  if (r.id === 'H-006') throw new Missing('PO giữ mở đến trước RM-06 · thiếu màn 1366×768@100% hoặc 1920×1080@150%');
+  if (r.id === 'H-006') throw new Missing('Lượt này chỉ ghi thông số Win32. Đối chiếu phép đo màn vật lý riêng của RM-06 (#144)');
   if (blocked) throw new Missing(blocked);
   const port = await freePort(build?.port, !build);
   const work = prepare(build);
   const exe = path.join(work, 'ash-app.exe');
   // Bản có #123 (chuỗi `legacy-prefs` trong EXE) tự quản profile tại data/webview: không ép WEBVIEW2_USER_DATA_FOLDER.
-  const ownsProfile = fs.readFileSync(exe).includes('legacy-prefs');
+  const ownsProfile = ownsWebviewProfile(exe);
   const profile = ownsProfile ? path.join(work, 'data', 'webview') : path.join(work, 'webview');
   c.step('Đã kiểm tra bản sao EXE, PDFium, marker và seed', { port });
   const viaPolicy = run.cdpMethod === 'policy-hkcu';
@@ -208,8 +212,62 @@ const state = p => p.evaluate(() => {
   };
 });
 
+export function negativeEnterStatus(start, end, event, ime) {
+  if (!event?.trusted || event.key !== 'Enter' ||
+      (event.isComposing || event.keyCode === 229) !== ime ||
+      !start.count || start.submitted || start.section !== 'Bàn học' ||
+      (ime ? start.selected < 0 : start.selected !== -1) || !end.section) return 'NOT_TESTED';
+  if (end.submitted || end.section !== start.section) return 'PRODUCT_BUG_REPRODUCED';
+  return end.count === start.count && end.selected === start.selected ? 'PASS' : 'NOT_TESTED';
+}
+
+export async function sendImeEnter(page) {
+  const session = await page.context().newCDPSession(page);
+  const key = { key:'Enter', code:'Enter', windowsVirtualKeyCode:229, nativeVirtualKeyCode:229 };
+  try {
+    await session.send('Input.dispatchKeyEvent',{ type:'rawKeyDown', ...key });
+    await session.send('Input.dispatchKeyEvent',{ type:'keyUp', ...key });
+  } finally { await session.detach(); }
+}
+
+async function negativeEnter(p, c, mode, ime) {
+  const name = mode + (ime ? '-ime-229' : '-unselected');
+  const start = await state(p);
+  const t = performance.now();
+  // Xác minh keydown thật mà WebView2 nhận. Không tự tạo KeyboardEvent trong DOM.
+  await p.evaluate(() => {
+    window.__ashQaEnter = e => {
+      window.__ashQaEnterSample = { trusted:e.isTrusted, key:e.key === 'Enter' ? 'Enter' : null,
+        keyCode:e.keyCode, isComposing:e.isComposing };
+    };
+    window.addEventListener('keydown',window.__ashQaEnter,{ capture:true, once:true });
+  });
+  let event, error;
+  try {
+    if (ime) await sendImeEnter(p);
+    else await p.keyboard.press('Enter');
+    await delay(350);
+  } catch (e) { error = clean(e); }
+  finally {
+    event = await p.evaluate(() => {
+      window.removeEventListener('keydown',window.__ashQaEnter,true);
+      const sample = window.__ashQaEnterSample ?? null;
+      delete window.__ashQaEnterSample;
+      delete window.__ashQaEnter;
+      return sample;
+    });
+  }
+  const end = await state(p);
+  const status = error ? 'NOT_TESTED' : negativeEnterStatus(start,end,event,ime);
+  c.step(name,{ start, event, end, ms:Math.round(performance.now()-t), status,
+    ...(status === 'NOT_TESTED' && { reason:error || 'Chưa xác minh được keydown hoặc trạng thái câu hỏi' }) });
+  await shot(p,c,name);
+  return status;
+}
+
 async function enter(p, c) {
   let bug = false;
+  let missing = false;
   for (const mode of ['sidebar', 'palette', 'body']) {
     if (mode === 'palette') {
       await nav(p, 'Tổng quan');
@@ -220,7 +278,7 @@ async function enter(p, c) {
       if (mode === 'body') await p.evaluate(() => document.activeElement.blur());
     }
     const start = await state(p);
-    need(start.count && !start.submitted && start.section === 'Bàn học', 'Thiếu câu chưa nộp');
+    need(start.count && start.selected === -1 && !start.submitted && start.section === 'Bàn học', 'Thiếu câu chưa chọn đáp án');
     need(mode !== 'body' || start.focus.startsWith('BODY'), 'Đối chứng chưa focus BODY');
     // Audit: focus nằm trên nút sidebar. Sau RM-05 (#133) điều hướng/palette đưa focus về <main>;
     // chấp nhận cả hai, `start.focus` ghi lại trạng thái thực tế.
@@ -228,10 +286,21 @@ async function enter(p, c) {
       start.focus.includes(mode === 'sidebar' ? 'Bàn học' : 'Tổng quan'),
       'Focus khác điều kiện của audit');
     await shot(p, c, mode + '-before');
+    const unselected = await negativeEnter(p,c,mode,false);
+    if (unselected === 'PRODUCT_BUG_REPRODUCED') { bug = true; continue; }
+    missing ||= unselected === 'NOT_TESTED';
     await p.keyboard.press('1');
     await delay(350);
     const selected = await state(p);
     need(selected.selected === 0 && !selected.submitted, 'Phím 1 chưa chọn A');
+    // Có đáp án để Enter thông thường nộp được. Tránh hành vi click mặc định của button.
+    await p.evaluate(() => document.activeElement.blur());
+    const composing = await negativeEnter(p,c,mode,true);
+    if (composing === 'PRODUCT_BUG_REPRODUCED') { bug = true; continue; }
+    missing ||= composing === 'NOT_TESTED';
+    if (selected.focus.startsWith('BUTTON.option-btn')) await p.locator('button.option-btn').first().focus();
+    const ready = await state(p);
+    need(ready.selected === 0 && !ready.submitted && ready.section === start.section, 'Mất trạng thái trước Enter đối chứng');
     const t = performance.now();
     await p.keyboard.press('Enter');
     let end;
@@ -242,11 +311,12 @@ async function enter(p, c) {
     const ms = Math.round(performance.now() - t);
     await delay(350);
     end = await state(p);
-    c.step(mode, { start, selected, end, ms, timeout: ms >= 2000 && !end.submitted });
+    c.step(mode, { start, selected, ready, end, ms, timeout: ms >= 2000 && !end.submitted });
     await shot(p, c, mode + '-after');
     need(end.section && (end.count || end.section !== 'Bàn học'), 'Không đọc được kết quả Enter');
-    bug ||= !end.submitted;
+    bug ||= !end.submitted || end.section !== start.section || ms > 200;
   }
+  need(bug || !missing, 'Thiếu bằng chứng ca âm Enter · xem steps');
   return bug;
 }
 

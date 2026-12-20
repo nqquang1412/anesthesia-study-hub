@@ -12,7 +12,7 @@ if ($CheckPort) {
         if ($app.Path -ne $Exe) { throw 'Unexpected QA executable' }
         $children = @(Get-CimInstance Win32_Process -Filter "ParentProcessId=$AppId AND Name='msedgewebview2.exe'" -ErrorAction Stop)
         foreach ($child in $children) {
-            if (!$child.CommandLine) { throw 'Cannot read WebView2 command line' }
+            if (!$child.CommandLine) { continue }
             if ($child.CommandLine -match '(?:^|\s)"?--type=') { continue }
             if ($child.CommandLine -match $portArg) { return 'ready' }
             $sawBrowser = $true

@@ -60,11 +60,32 @@ function stamp(output, type) {
     values.every(v => /^\d+$/.test(v)) && Number.isSafeInteger(Number(values[0])), 'Sai mốc V9 ' + type);
   const [epoch, sent, done] = values;
   if (done) need(BigInt(done) >= BigInt(sent), 'Sai thứ tự nhả Back');
-  return { epochMs:Number(epoch), sent, done };
+  const result = { epochMs:Number(epoch), sent, done };
+  if (type === 'BACK') {
+    const polls = output.split(/\r?\n/).filter(s => s.startsWith('ASH_V9_POLL '));
+    const match = polls.length === 1 && polls[0].match(/^ASH_V9_POLL (\d+) (\d+) (\d+) (\d+)$/);
+    if (match && match[1] === sent && Number(match[4]) >= 2 &&
+        BigInt(match[2]) >= BigInt(done) && BigInt(match[3]) > BigInt(match[2])) {
+      result.poll = { observed:match[2], confirmed:match[3], samples:Number(match[4]), periodMs:50 };
+    }
+  }
+  return result;
+}
+
+export function deviceBackTiming(tap, backs) {
+  const last = backs?.at(-1);
+  if (!tap || !last?.poll) return null;
+  const exit = BigInt(last.poll.observed);
+  const ms = event => Number(exit - BigInt(event.sent)) / 1e6;
+  if (ms(last) <= 0 || ms(backs[0]) < ms(last) || ms(tap) <= ms(backs[0]) ||
+      backs.slice(0,-1).some(back => back.poll)) return null;
+  return { timingSource:'topResumedActivity', lastActionToExitMs:ms(tap),
+    firstBackToExitMs:ms(backs[0]), lastBackToExitMs:ms(last) };
 }
 
 // Chỉ đọc log đã được lọc theo mốc và component. Không tính thời gian đợi adb hay mở lại.
-function exitTiming(log, tap, last) {
+function exitTiming(log, tap, backs) {
+  const last = backs.at(-1);
   const finishes = [];
   for (const line of log.split(/\r?\n/)) {
     const tag = logEntry(line)?.tag;
@@ -80,7 +101,8 @@ function exitTiming(log, tap, last) {
   // Đối chiếu hai đồng hồ AVD để loại lượt có bước nhảy giờ giữa chạm và Back.
   need(toLast > 0 && Math.abs(last.epochMs - tap.epochMs - toLast) <= 5 &&
     lastBackToExitMs > 0, 'Mốc Back và Activity finish không khớp');
-  return { finishEpochMs, lastBackToExitMs, lastActionToExitMs:finishEpochMs - tap.epochMs };
+  return { timingSource:'wm_finish_activity', finishEpochMs, firstBackToExitMs:finishEpochMs - backs[0].epochMs,
+    lastBackToExitMs, lastActionToExitMs:finishEpochMs - tap.epochMs };
 }
 
 async function exitByBack(a, trial, pause, input) {
@@ -256,6 +278,10 @@ async function measureBack(a, c, key, trial, pause, input) {
       trial.appliedTheme = sample.appliedTheme;
     }
     await exitByBack(a, trial, pause, input);
+    if (a.usb) {
+      const measured = deviceBackTiming(trial.tap,trial.backs);
+      if (measured) Object.assign(trial,measured);
+    }
     await a.start();
     reopenedPid = appPid(a);
     await goHome(a,c,pause);
@@ -267,15 +293,16 @@ async function measureBack(a, c, key, trial, pause, input) {
         ? captureDeviceExitEvidence(a, c, key, trial, mark, pid, reopenedPid, since)
         : { log: captureLog(a, c, key, trial, mark, pid, reopenedPid), logdDisabled: false, exitCrash: false, pidChanged: Boolean(reopenedPid && reopenedPid !== pid) };
       if (ev.logdDisabled) {
-        trial.abort = Boolean(ev.exitCrash || ev.pidChanged);
-        trial.lastBackToExitMs = null;
-        trial.lastActionToExitMs = null;
+        const crash = ev.exitCrash || ev.pidChanged;
+        trial.abort = crash ? true : trial.crashEvidence?.status === 'PASS' ? false : null;
+        if (!trial.lastBackToExitMs) trial.reason ??= 'NOT_TESTED · thiếu hai mẫu Activity sau Back cuối';
+        if (!crash && trial.abort === null) trial.reason ??= trial.crashEvidence?.reason ?? 'Thiếu bằng chứng crash';
       } else {
         const { logcat } = trial;
         need(logcat.lines > 0, 'Thiếu dòng logcat thuộc gói hoặc PID QA');
         logcat.pidChanged = !!reopenedPid && reopenedPid !== pid;
         trial.abort = !!(logcat.FORTIFY || logcat.fatal || logcat.died || logcat.pidChanged);
-        if (trial.backExited) Object.assign(trial, exitTiming(ev.log, trial.tap, trial.backs.at(-1)));
+        if (trial.backExited) Object.assign(trial, exitTiming(ev.log, trial.tap, trial.backs));
       }
     } catch (e) {
       const detail = (failure ? clean(failure) + ' · ' : '') + clean(e);
@@ -333,19 +360,14 @@ export async function runV9(a, c, repeat, ops = ['theme'], { validTarget, pause 
         } finally {
           trial.toBackMs = trial.lastActionToBackMs;
           if (mode === 'fast') {
-            if (trial.logcatStatus === deviceLogdDisabled) {
-              trial.timing = 'NOT_TESTED (logd tắt)';
-            } else {
-              trial.timing = timing(trial.lastBackToExitMs);
-              if (trial.timing !== 'đạt ngưỡng nhắm') trial.reason ??= 'Back nhanh · ' + trial.timing;
-            }
+            trial.timing = timing(trial.lastBackToExitMs);
+            if (trial.timing !== 'đạt ngưỡng nhắm') trial.reason ??= 'Back nhanh · ' + trial.timing;
           }
           if (op === 'highlight' && trial.lostChange) c.result.p0 = true;
-          const hasLogEvidence = trial.logcat?.lines > 0 || trial.logcatStatus === deviceLogdDisabled;
-          trial.status ??= c.result.p0 ? 'PRODUCT_BUG_REPRODUCED'
-            : !hasLogEvidence ? 'NOT_TESTED'
-            : trial.abort || trial.lostChange || trial.logcat?.ANR ? 'PRODUCT_BUG_REPRODUCED'
-            : trial.reason || trial.abort !== false || trial.lostChange !== false ? 'NOT_TESTED' : 'PASS';
+          const hasEvidence = trial.logcat?.lines > 0 || trial.crashEvidence?.status === 'PASS';
+          const loss = trial.lostChange && (hasEvidence || trial.logcatStatus === deviceLogdDisabled);
+          trial.status ??= c.result.p0 || trial.abort || trial.logcat?.ANR || loss ? 'PRODUCT_BUG_REPRODUCED'
+            : !hasEvidence || trial.reason || trial.abort !== false || trial.lostChange !== false ? 'NOT_TESTED' : 'PASS';
           trials.push(trial);
           c.result.v9 = v9Summary(trials, validTarget ? round : repeat, ops);
           if (validTarget) Object.assign(c.result.v9, { validTarget, maxRounds: 2*validTarget });

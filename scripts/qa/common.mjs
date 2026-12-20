@@ -15,6 +15,18 @@ export const sha256 = file => createHash('sha256').update(fs.readFileSync(file))
 export { delay };
 
 export class Missing extends Error {}
+
+// Dừng ở ranh giới thao tác. Không process.exit() hay hủy timer của finally.
+export function watchSignals(run, source = process) {
+  const stop = signal => { run.interrupted ??= signal; };
+  const signals = ['SIGINT','SIGTERM'];
+  for (const signal of signals) source.on(signal,stop);
+  return () => { for (const signal of signals) source.off(signal,stop); };
+}
+
+export function checkRun(run) {
+  if (run?.interrupted) throw new Error('Dừng lượt QA theo ' + run.interrupted);
+}
 export function need(value, reason) {
   if (!value) throw new Missing(reason);
   return value;
@@ -75,7 +87,7 @@ export function save(file, data) {
   fs.writeFileSync(file, JSON.stringify(data, null, 2) + '\n');
 }
 
-export function record(dir, result, flush) {
+export function record(dir, result, flush, run) {
   const folder = path.join(dir, result.key);
   fs.mkdirSync(folder);
   return {
@@ -98,6 +110,7 @@ export function record(dir, result, flush) {
       flush();
     },
     shot(name, buf) {
+      checkRun(run);
       const { width, height } = PNG.sync.read(buf);
       need(width > 0 && height > 0, 'Ảnh rỗng');
       const file = `${result.key}/${name}.png`;

@@ -6,7 +6,20 @@ import { pkg, qaPkg } from './android-host.mjs';
 import { ForegroundError } from './android-foreground.mjs';
 import { parse } from './measure.mjs';
 import { manageCards } from './android.mjs';
-import { runV11, v11ImagesComplete } from './android-v11.mjs';
+import { runV11, selectCard, v11ImagesComplete } from './android-v11.mjs';
+
+test('V11 · bỏ qua hai tóm tắt trùng, không chạm khi hết thẻ duy nhất', async () => {
+  const list = [node('Danh sách thẻ ghi nhớ'),node('Quản lý thẻ (3)'),
+    node('Xóa thẻ: trùng'),node('Xóa thẻ: trùng'),node('Xóa thẻ: khác')];
+  const taps = [], row = {};
+  const a = { info:{ width:1080, height:2400 }, manage:() => list, dump:() => list,
+    shell() {}, tapXY:b => taps.push(b) };
+  await selectCard(a,row,() => {},() => {});
+  assert.equal(row.card,'khác');
+  assert.equal(taps[0],list.pop().b);
+  await assert.rejects(selectCard(a,{},() => {},() => {}),/duy nhất/);
+  assert.equal(taps.length,1);
+});
 
 const product = 'PRODUCT_BUG_REPRODUCED';
 const launcher = 'com.google.android.apps.nexuslauncher/com.google.android.apps.nexuslauncher.NexusLauncherActivity';

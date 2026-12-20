@@ -61,28 +61,48 @@ Chuẩn bị hồ sơ riêng và cài phụ thuộc theo [hướng dẫn QA](../
 ```powershell
 . .\scripts\dev-env.ps1
 $env:Path = "$env:ANDROID_HOME\emulator;$env:Path"
-$exe = 'D:\Dev\ash-local-archives\ui-audit-20261217\qa-builds\c3bde5e-cdp'
-if (!(Test-Path -LiteralPath "$exe\build.json")) { .\scripts\qa\build-qa-exe.ps1 -Ref c3bde5e }
-.\scripts\qa\run-qa.ps1 -Cases V2,V5,V9,V10,V11 -Targets win,avd -Baseline -QaExe $exe
+$audit = 'D:\Dev\ash-local-archives\ui-audit-20261217'
+$exe = "$audit\qa-builds\2ead82c-cdp"
+$avd = @{ Targets='avd'; AppId='app.anesthesiastudyhub.rs.w4qa'; Seed=$true; Apk="$audit\qa-apks\2ead82c-w4qa-x86_64.apk" }
+if (!(Test-Path -LiteralPath "$exe\build.json")) { .\scripts\qa\build-qa-exe.ps1 -Ref 2ead82c }
+.\scripts\qa\run-qa.ps1 -Cases V2,V5 -Targets win -QaExe $exe
+if ($LASTEXITCODE -gt 1) { throw 'Lỗi QA Windows' }
+.\scripts\qa\run-qa.ps1 @avd -Cases V9 -ValidTarget 20 -V9Ops theme,highlight,fsrs
 if ($LASTEXITCODE -gt 1) { throw 'Baseline QA gặp lỗi hoặc phát hiện mất dữ liệu' }
 ```
 
-Lượt chung chạy V2 và V5 trên Windows, V9–V11 trên AVD. `-Baseline` thêm các ca H và Matrix. Mã 1 có nghĩa còn ca `NOT_TESTED`. Xem `summary.md` để phân biệt ca thiếu bằng chứng với lỗi đã tái hiện. V5 Android, H-002 mở lại lạnh và ca khởi động lạnh `COLD-START` (`-Cases COLD-START -Targets avd -AppId app.anesthesiastudyhub.rs.w4qa -Seed -Apk <APK QA>`) dùng lượt `.w4qa` riêng theo README QA.
+Bản W2 `2ead82c` dùng EXE CDP và APK QA tương ứng. Chạy riêng từng đích. AVD `-read-only` cần nạp lại seed mỗi lượt. `V9`, `V11`, `H-002` và `IME` thiếu `-Seed` sẽ dừng trước khi mở AVD. Chạy `@avd -Cases V5,V10` để kiểm chuyển ca. Harness kiểm tra đích và dừng riêng tiến trình `.w4qa` còn chạy giữa hai ca. Mã 1 có nghĩa còn ca `NOT_TESTED`. Đọc `summary.md` và JSON kể cả khi mã thoát là 0.
+
+Trong `V2-win.json`, kiểm ba điểm xuất phát sidebar, palette và BODY. Mỗi điểm có Enter chưa chọn, Enter với đáp án A và `keyCode=229` qua CDP, rồi Enter thường. Hai ca âm phải giữ Bàn học và không nộp. Đối chiếu `steps[].event`, `start`, `end` và `ms`. Gõ Telex/VNI thật trên Windows vẫn là `NOT_TESTED`. H-006 chỉ ghi Win32, phép đo màn vật lý của RM-06 (#144) được lưu riêng.
 
 Chỉ nhận `win`, `avd` và `device`. Trên AVD, harness chỉ dùng `adb -s emulator-5560` với `ash_audit_v030` API 35. Nếu PID giữ cổng, tên AVD hoặc API thay đổi, dừng cấu hình và khôi phục màn hình.
 
 Chạy riêng `-Targets device` (#132) trên **NP05J** (Android 16 · API 36 · `arm64-v8a`) với gói QA cài song song `app.anesthesiastudyhub.rs.w4qa`, `-DeviceConfirmed` và `$env:ASH_QA_DEVICE` khớp mã băm SHA-256. `assertDeviceCommand` chặn `uninstall`, `pm clear`, `root`, ghi `wm`, thao tác lên gói production và `settings put` ngoài ba khóa `system` gồm `font_scale`, `accelerometer_rotation` (0–1) và `user_rotation` (0–3). Xem [checklist QA](../scripts/qa/README.md#checklist-chuẩn-bị-của-po-trước-khi-chạy) để nạp seed qua SAF không cần root. Giữ màn hình sáng suốt lượt đo vì NP05J có mật khẩu khóa màn hình.
 
-WebView 159 chuyển `aria-label` của container sang `AccessibilityNodeInfo.getContainerTitle()` và có thể báo `AlertDialog`, `<select>` theo giá trị hoặc `CheckBox` mất nhãn. Harness dùng `AxDump` chỉ đọc qua `app_process` (chỉ `.w4qa`, không tham số phụ, dọn trong `finally`) để lấy `container-title` và `pane-title`. AVD và `dumpSaf()` vẫn dùng `uiautomator dump`. Khi ROM ZTE/nubia tắt `logd`, V9 dùng `dumpsys activity exit-info` và đối chiếu PID, còn thời gian đến lúc thoát là `NOT_TESTED`. Xem [bẫy kỹ thuật trên NP05J](../scripts/qa/README.md#bẫy-kỹ-thuật-trên-np05j) về `dumpAx()`, `clean()` và cú vuốt nguyên tử `input swipe` 220 ms của PBACK.
+Trước khởi tạo và từng ca NP05J, harness kiểm thiết bị, đọc PID rồi chỉ `am force-stop app.anesthesiastudyhub.rs.w4qa` khi gói QA còn chạy. Lưu nháp cần giữ trước khi chạy. `-Seed` thay dữ liệu kho QA. Trên WebView 159, `AxDump` đọc cả nhãn container và pane. Preflight nhận nhãn “Tôi đã đối chiếu…” tách khỏi checkbox, kiểm lại ZIP, SHA-256 và nút xác nhận. Kiểm `run.seedRestored` và `seedMode`. Xem [bẫy kỹ thuật NP05J](../scripts/qa/README.md#bẫy-kỹ-thuật-trên-np05j).
+
+V9 máy thật đo `topResumedActivity` khoảng 50 ms/lần ngay trên máy. `firstBackToExitMs` gồm cả thời gian giữa các Back. Chỉ so `lastBackToExitMs` của lượt nhanh với 500 ms. Khi `logd` tắt, kiểm `crashEvidence` từ chỉ mục DropBox, PID và `exit-info`. Thiếu quyền, có bản ghi chưa quy được cho gói hoặc thiếu mốc đo thì vòng chưa đủ bằng chứng. Bộ đếm logcat trực tiếp là `null`, không suy ra 0 FORTIFY. IME giữ ngưỡng 96 dp và so cả nền dịch chuyển lẫn nội dung sát mép dưới dải.
+
+Khi Node nhận `SIGINT` hoặc `SIGTERM`, chờ runner dừng thao tác và chạy `finally`. Xem `run.json` ở các trường `interrupted`, `cleanupError`, `device.restored` và `device.rotationSettings.restored`. Nếu mất USB hoặc tiến trình bị kết thúc cưỡng bức, đối chiếu font và hai khóa xoay với giá trị gốc trước lượt sau. `settings get` trên máy thật chỉ cho phép ba khóa system nêu trên và ba khóa secure gồm `default_input_method`, `selected_input_method_subtype`, `navigation_mode`.
 
 Dùng Gboard **English** cho `V5`, `V9`–`V11`, `H-002`, `COLD-START`, `IME`, `PBACK` và `Matrix`. Riêng `IME-VI`, chọn trước **Tiếng Việt QWERTY (Telex)**. Hai cờ sau mặc định tắt và chỉ dùng với `-Targets device`.
 
-- `-ImeAutoType` (`--ime-auto-type`) cần `IME-VI` và `-ImeLayout telex|vni`. Trên NP05J dùng `telex` vì Gboard của máy không có VNI (`vni` vẫn là `NOT_TESTED`). Harness chạm phím Gboard bằng `input tap` theo hồ sơ `np05j-gboard-qwerty-portrait` (dọc 1504×2400 @360 dpi, `imeTopPx = 1743 ± 24`, đúng ô trống đang focus). Xem `inputMode` và subtype trước/sau trong `IME-VI-device.json` và `IME-VI-prompts.md`. Nếu chỉ lệch văn bản sau một lần thử lại, ô ghi `NOT_TESTED` và cần PO gõ tay xác nhận.
+- `-ImeAutoType` (`--ime-auto-type`) cần `IME-VI` và `-ImeLayout telex|vni`. Trên NP05J dùng `telex` vì Gboard của máy không có VNI (`vni` vẫn là `NOT_TESTED`). Harness chạm phím Gboard bằng `input tap` theo hồ sơ `np05j-gboard-qwerty-portrait` (dọc 1504×2400 @360 dpi, `imeTopPx = 1743 ± 24`, đúng ô trống đang focus). Xem `inputMode` và subtype trước/sau trong `IME-VI-device.json` và `IME-VI-prompts.md`. Nếu cả hai lượt đều lệch chữ, ô ghi `NOT_TESTED` kể cả khi hình học lệch, trừ khi có bằng chứng riêng về phím tắt hoặc đổi IME. Cần PO gõ tay xác nhận.
 - `-AutoRotate` (`--auto-rotate`) cho phép phiên có `IME` hoặc `Matrix` tạm khóa cảm biến và tự xoay dọc/ngang. Harness đợi kích thước thực tế, khôi phục cả hai khóa xoay trong `finally` rồi đọc lại. Kiểm tra `run.json` → `device.rotationSettings` để đối chiếu `original`, `after`, `restored`. Nếu khôi phục lỗi, dừng lượt và kiểm tra máy theo giá trị gốc. Không truyền cờ thì xoay theo lời nhắc.
 
 ```powershell
-& .\scripts\qa\run-qa.ps1 -Cases IME-VI -ImeLayout telex -ImeAutoType -Targets device -DeviceConfirmed -AppId app.anesthesiastudyhub.rs.w4qa
-& .\scripts\qa\run-qa.ps1 -Cases Matrix -AutoRotate -Targets device -DeviceConfirmed -AppId app.anesthesiastudyhub.rs.w4qa
+# Chọn Gboard English và nạp ASH_QA_DEVICE từ môi trường riêng.
+$dev = @{ Targets='device'; DeviceConfirmed=$true; AppId='app.anesthesiastudyhub.rs.w4qa' }
+& .\scripts\qa\run-qa.ps1 @dev -Cases V5 -Apk "$audit\qa-apks\2ead82c-w4qa-arm64-v8a.apk" -Seed
+if ($LASTEXITCODE -ne 0) { throw 'Kiểm tra seed và V5 trước khi tiếp tục' }
+& .\scripts\qa\run-qa.ps1 @dev -Cases V9 -Repeat 20 -V9Ops theme,highlight,fsrs
+if ($LASTEXITCODE -gt 1) { throw 'Kiểm tra kết quả V9' }
+& .\scripts\qa\run-qa.ps1 @dev -Cases IME -AutoRotate
+if ($LASTEXITCODE -gt 1) { throw 'Kiểm tra kết quả IME và khôi phục thiết bị' }
+# Chạy riêng sau khi chuyển sang Gboard tiếng Việt.
+& .\scripts\qa\run-qa.ps1 @dev -Cases IME-VI -ImeLayout telex -ImeAutoType
+# Chuyển lại English trước Matrix.
+& .\scripts\qa\run-qa.ps1 @dev -Cases Matrix -AutoRotate
 ```
 
 ### 2.3 GitHub Actions CI ([`.github/workflows/ci.yml`](../.github/workflows/ci.yml))

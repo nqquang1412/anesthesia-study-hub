@@ -57,9 +57,18 @@ function noteExit(nodes, dialog, allowDraft) {
   if (start < 0 || (dialog && nodes.indexOf(dialog) > start)) return;
   const sheet = nodes.slice(start);
   // Ô ghi chú đứng trước ô thẻ. Không dùng mã ở ô khác hoặc nhãn đã trim để cho phép bỏ nháp.
-  const [value, ...tags] = sheet.filter(n => n.cls === 'EditText').map(n => n.value ?? n.label);
+  const fields = sheet.filter(n => n.cls === 'EditText');
+  const [note, tag] = fields;
+  const save = sheet.findIndex(n => n.label === 'Lưu highlight');
+  const add = sheet.findIndex(n => n.label === 'Thêm thẻ');
+  if (fields.length !== 2 || save < sheet.indexOf(tag) || (add >= 0 && add < sheet.indexOf(tag)) ||
+      (note.visible && tag.visible && note.b[1] > tag.b[1]) ||
+      /thẻ thuật ngữ/i.test(note.desc || '') || /ghi chú lề/i.test(tag.desc || '')) {
+    throw new Error('Chưa xác minh thứ tự hai ô ghi chú và thẻ');
+  }
+  const value = note.value ?? note.label;
   const synthetic = allowDraft && /^(?:qaime|QA-[A-Za-z0-9]+(?:[-_][A-Za-z0-9]+)*)$/.test(value);
-  if ((value && !synthetic) || tags.some(Boolean)) throw new Error('Chưa xác minh nháp ghi chú QA');
+  if ((value && !synthetic) || (tag.value ?? tag.label)) throw new Error('Chưa xác minh nháp ghi chú QA');
   // WebView có thể báo bounds khác 0 cho nút đã cuộn ra ngoài sheet.
   const inside = sheet.filter(n => !dialog || (n.b[0] >= dialog.b[0] && n.b[1] >= dialog.b[1] &&
     n.b[2] <= dialog.b[2] && n.b[3] <= dialog.b[3]));
@@ -99,7 +108,7 @@ export async function goHome(a, c, pause = delay, closeKeyboard) {
         if (!hit && dialog) hit = button(overlay,/^Hủy$/);
         // Rời phiên (Gia sư…) chỉ về Thiết lập, phiên mở lại được từ Bàn học — không mất dữ liệu đã lưu.
         // WebView 159 báo hộp này là AlertDialog (không phải Dialog) nên dò theo nội dung, không theo lớp.
-        if (!hit && find(overlay,/^Rời phiên .+\?$/) && button(overlay,/^Ở lại$/)) {
+        if (!hit && find(overlay,/^Rời phiên Gia sư\?$/) && button(overlay,/^Ở lại$/)) {
           hit = button(overlay,/^Về thiết lập$/);
         }
       }

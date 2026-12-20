@@ -137,6 +137,44 @@ test('IME · ảnh cùng hệ px, so dải trống mới trong viewport và lo�
   assert.throws(() => blankBand(original,after,large,320),Missing);
 });
 
+test('IME · nền cũ 240 px (~107 dp) cuộn theo nhãn, khe mới đúng 96 dp vẫn bị bắt', () => {
+  const p = { width:160, height:1600, densityDpi:360 };
+  const draw = (start, length, label = 1) => {
+    const img = new PNG(p);
+    for (let y = 0; y < p.height; y++) {
+      for (let x = 0; x < p.width; x++) {
+        const i = (y*p.width+x)*4;
+        img.data[i] = y >= start && y < start+length ? 20 : (x*7 + (y-start)*label) & 255;
+        img.data[i+3] = 255;
+      }
+    }
+    return PNG.sync.write(img);
+  };
+  const before = draw(987,240);
+  for (const offset of [75,151,203,284,777]) {
+    assert.equal(blankBand(before,draw(987-offset,240),p,p.height),0);
+  }
+  assert.equal(blankBand(before,draw(836,240,2),p,p.height),240/2.25);
+  assert.equal(blankBand(draw(0,0),draw(836,216),p,p.height),96);
+  assert.equal(blankBand(before,draw(1384,216),p,p.height),96);
+});
+
+for (const [sha, id, expected] of [['2ead82c','4a92dede-9875-4379-bbd7-ce473465c844',6],
+  ['fe4148a','9d469820-2496-46c6-8e0e-fb7d7280148d',2]]) {
+  const dir = artifacts + '/2026-12-20/baseline/' + sha + '/' + id;
+  test('IME · đọc lại ảnh NP05J ' + id.slice(0,8), { skip: !fs.existsSync(dir + '/IME-device.json') }, () => {
+    const { ime } = JSON.parse(fs.readFileSync(dir + '/IME-device.json'));
+    const rows = ime.rows.filter(r => r.flow === 'editor' && r.blankDpAdjusted >= 96);
+    assert.equal(rows.length,expected);
+    for (const r of rows) {
+      const read = key => fs.readFileSync(dir + '/' + r[key]);
+      for (const key of ['open','closed']) {
+        assert.ok(blankBand(read('before'),read(key),r,key === 'open' ? r.imeTopPx : r.height) < 96);
+      }
+    }
+  });
+}
+
 function display(size, density, font) {
   const state = { size,density,font };
   const calls = [];

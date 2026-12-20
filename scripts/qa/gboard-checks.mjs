@@ -84,7 +84,7 @@ test('Gboard · sửa G đầu ô đúng một lần, dừng nếu còn sai ho�
   assert.deepEqual(changed.calls, []);
 });
 
-test('IME-VI · lệch chữ khi tự gõ không che lỗi phím tắt, hình học, nút hoặc đổi IME', () => {
+test('IME-VI · lệch chữ khi tự gõ chưa kết luận hình học, vẫn bắt phím tắt hoặc đổi IME', () => {
   const sample = {
     imeAutoType: true, observed: viLayouts.vni, beforeMarker: 'card', afterMarker: 'card',
     fullyVisible: true, gapDp: 8, hasAction: true, buttonAbove: true, clickable: true,
@@ -93,9 +93,11 @@ test('IME-VI · lệch chữ khi tự gõ không che lỗi phím tắt, hình h�
   assert.equal(evaluateViField(sample).status, 'NOT_TESTED');
   assert.equal(evaluateViField({ ...sample, observed: viTargetText.normalize('NFD') }).status, 'PASS');
   for (const change of [
-    { imeAutoType: false }, { paletteUnexpected: true }, { afterMarker: 'other' }, { gapDp: 7.9 },
-    { fullyVisible: false }, { buttonAbove: false }, { clickable: false }, { keyboardAfter: 'other/.Ime' },
+    { imeAutoType: false }, { paletteUnexpected: true }, { afterMarker: 'other' }, { keyboardAfter: 'other/.Ime' },
   ]) assert.equal(evaluateViField({ ...sample, ...change }).status, 'PRODUCT_BUG_REPRODUCED');
+  for (const change of [{ gapDp: 7.9 }, { fullyVisible: false }, { buttonAbove: false }, { clickable: false }]) {
+    assert.equal(evaluateViField({ ...sample, ...change }).status, 'NOT_TESTED');
+  }
 });
 
 // Chỉ dựng màn Tìm nhanh. Các luồng khác trả Missing để kiểm tra harness vẫn đo ô tiếp theo.
@@ -137,8 +139,9 @@ async function runPalette(t, outputs, imeAutoType, { coveredFirst = false, draft
       value = taps % viLayouts.telex.length ? 'G' : outputs.shift();
     },
   };
+  const expectBug = coveredFirst && outputs.at(-1) === viTargetText;
   const result = runImeVi(a, c, 'telex', { imeAutoType, pause, log() {}, stableMs: 0, pollMs: 0 });
-  if (coveredFirst) assert.equal(await result, true);
+  if (expectBug) assert.equal(await result, true);
   else await assert.rejects(result, /ô IME-VI/);
   const report = c.result.imeVi;
   const row = report.fields.find(f => f.id === 'palette-search');
@@ -185,4 +188,7 @@ test('IME-VI · không chạm Gboard khi có nháp và giữ lỗi khoảng hở
   assert.equal(row.status, 'PRODUCT_BUG_REPRODUCED');
   assert.equal(row.firstAttempt.geometryPass, false);
   assert.match(row.reason, /khoảng hở/);
+  const retry = await runPalette(t, ['Gaa', 'Gaa'], true, { coveredFirst: true });
+  assert.equal(retry.row.status, 'NOT_TESTED');
+  assert.match(retry.row.reason, /PO gõ tay/);
 });

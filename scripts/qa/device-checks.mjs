@@ -5,7 +5,8 @@ import os from 'node:os';
 import path from 'node:path';
 import { createHash } from 'node:crypto';
 import { spawnSync } from 'node:child_process';
-import { clean, Missing } from './common.mjs';
+import { clean, Missing, seedHash, watchSignals } from './common.mjs';
+import { EventEmitter } from 'node:events';
 import {
   DeviceGuardError,
   assertDeviceCommand,
@@ -31,12 +32,115 @@ import { findEditorVerifyCheckbox } from './android-ime.mjs';
 import { deviceProfiles, imeReport } from './ime-measure.mjs';
 import { evaluateViField, parseImeLayout, viFields, viTargetText } from './android-ime-vi.mjs';
 import { isNonAppActivity, runPredictiveBack, swipeBackFromLeftEdge } from './android-pback.mjs';
-import { findSafFileNode } from './android-seed.mjs';
+import { findSafFileNode, restoreSeedDevice, seedPreflight } from './android-seed.mjs';
 import { destination, findBookMenuButton, title, v11ImagesComplete } from './android-v11.mjs';
-import { screen } from './android.mjs';
+import { requireAvdSeed, screen, stopQaIfRunning } from './android.mjs';
 import { installHelper } from './ax-hold.mjs';
 import { measure, parse, v9Summary } from './measure.mjs';
-import { captureDeviceExitEvidence, deviceLogdDisabled } from './android-exit.mjs';
+import { captureDeviceExitEvidence, deviceCrashEvidence, deviceLogdDisabled } from './android-exit.mjs';
+
+test('Seed NP05J · WebView 159 tách nhãn CheckBox trong preflight ZIP ngoài', () => {
+  const header = ['Kiểm tra & xác nhận khôi phục dữ liệu','Tệp ZIP ngoài:', 'ash_ui_audit_seed.zip',
+    'SHA-256:', seedHash.slice(0,12)].map(label => ({ label }));
+  const box = { cls:'CheckBox', visible:true, clickable:true, label:'', b:[117,1759,164,1806] };
+  const ack = { cls:'TextView', visible:true, label:'Tôi đã đối chiếu số liệu và hiểu rằng…', b:[189,1759,1332,1838] };
+  assert.equal(seedPreflight([...header,box,ack]),box);
+  assert.equal(seedPreflight([header[0],{ label:'Tệp ZIP ngoài: ash_ui_audit_seed.zip' },header[4],box,ack]),box);
+  for (const nodes of [[...header,box], [...header,box,ack,box], [...header,box,{ ...ack,b:[189,1840,1332,1880] }],
+    [...header,box,{ ...ack,label:'nhãn khác' }], [...header.slice(0,-1),box,ack],
+    [...header.filter(n => !n.label.endsWith('.zip')),box,ack]]) assert.equal(seedPreflight(nodes),undefined);
+});
+
+test('Seed NP05J · SAF đến xác nhận có kiểm lại hash và nút bật dù checked vẫn false', async () => {
+  const node = (label,extra = {}) => ({ label, cls:'Button', visible:true, clickable:true, b:label, ...extra });
+  const home = [node('Tổng quan học tập',{ cls:'TextView' }),node('Cài đặt')];
+  const box = node('',{ cls:'CheckBox',checked:false,b:[117,1759,164,1806] });
+  const pre = [node('Kiểm tra & xác nhận khôi phục dữ liệu'),node('Tệp ZIP ngoài: ash_ui_audit_seed.zip'),
+    node(seedHash.slice(0,12)),box,node('Tôi đã đối chiếu số liệu',{ cls:'TextView',b:[189,1759,1332,1838] })];
+  for (const mismatch of [false,true]) {
+    const pages = [home,[node('Đồng bộ & Sao lưu')],[node('Sao lưu')],
+      [node('Khôi phục từ tệp ZIP'),node('Khôi phục…')],null,
+      [...pre,node('Xác nhận khôi phục',{clickable:false})],
+      [...pre.map((n,i) => i === 2 && mismatch ? node('sai hash') : n),node('Xác nhận khôi phục')],
+      [...home,node('Đã khôi phục 7 tệp.')]];
+    let i = 0;
+    const taps = [], run = {};
+    const a = { usb:true,name:qaPkg,verifyDevice() {},info:{width:1504,height:2400},
+      shell:cmd => cmd === 'sha256sum' ? seedHash : '', active:() => !!pages[i],
+      dump:() => pages[i], withSafPicker:fn => fn(), assertForeground() {}, png() {},
+      dumpSaf:() => [node('ash_ui_audit_seed.zip',{cls:'TextView'})],
+      tapXY(b) { taps.push(b); i++; } };
+    const result = restoreSeedDevice(a,run,{ shot() {},xml() {} },{ hash:() => seedHash,pause:() => {} });
+    if (mismatch) await assert.rejects(result,/preflight/);
+    else await result;
+    assert.equal(taps.includes('Xác nhận khôi phục'),!mismatch);
+    assert.equal(taps.filter(b => b === box.b).length,1);
+    assert.equal(!!run.seedRestored,!mismatch);
+  }
+});
+
+test('NP05J · chỉ dừng đúng gói QA đang chạy sau xác minh, kể cả chạy nền', async () => {
+  const calls = [];
+  let running = true;
+  const a = { name:qaPkg, usb:true, verifyDevice:() => calls.push('verify'), active:() => false,
+    shell(...args) {
+      assertDeviceCommand(['shell',...args]);
+      calls.push(args.join(' '));
+      if (args[0] === 'am') { running = false; return; }
+      if (running) return '123';
+      throw Object.assign(new Error(),{status:1,empty:true});
+    } };
+  await stopQaIfRunning(a,() => {});
+  await stopQaIfRunning(a,() => {});
+  assert.deepEqual(calls,['verify','pidof '+qaPkg,'am force-stop '+qaPkg,'pidof '+qaPkg,'verify','pidof '+qaPkg]);
+  for (const change of [{ name:pkg }, { verifyDevice:null }, { usb:false }]) {
+    await assert.rejects(stopQaIfRunning({ ...a,...change }),Missing);
+  }
+  assert.equal(calls.length,6);
+  const avd = { ...a,usb:false, ownsPort:() => true, adb(args) {
+    if (args[0] === 'emu') return 'ash_audit_v030';
+    if (args[1] === 'getprop') return '35';
+    assert.fail('Lệnh AVD ngoài dự kiến');
+  } };
+  running = true;
+  await stopQaIfRunning(avd,() => {});
+  assert.deepEqual(calls.slice(6),['pidof '+qaPkg,'am force-stop '+qaPkg,'pidof '+qaPkg]);
+  for (const id of ['V11','V9','H-002','IME']) {
+    assert.throws(() => requireAvdSeed([id],false),/cần -Seed/);
+    requireAvdSeed([id],true);
+  }
+  requireAvdSeed(['V10'],false);
+});
+
+test('SIGINT/SIGTERM · chặn thao tác mới, vẫn cho phép finally trả font', async () => {
+  for (const signal of ['SIGINT','SIGTERM']) {
+    const run = {}, source = new EventEmitter();
+    const unwatch = watchSignals(run,source);
+    let font = '1.0';
+    const host = { run, name:qaPkg, usb:true, verifyDevice() {},
+      shell(cmd,op,ns,key,value) { if (op === 'put') font = value; return font; } };
+    await assert.rejects(withDeviceFontScale(host,1.3,() => {
+      source.emit(signal,signal);
+      guarded(host).shell('input','tap',1,1);
+    },() => {}),new RegExp(signal));
+    assert.equal(font,'1.0');
+    unwatch();
+    assert.equal(source.listenerCount(signal),0);
+  }
+});
+
+test('NP05J · giới hạn settings get và phục hồi ngay cả khi verify sau ghi lỗi', async () => {
+  for (const [ns,key] of [['secure','android_id'],['global','font_scale'],['system','navigation_mode']]) {
+    assert.throws(() => assertDeviceCommand(['shell','settings','get',ns,key]),DeviceGuardError);
+  }
+  let font = '1.0', failed = false;
+  const host = {
+    verifyDevice() { if (font === '1.3' && !failed) { failed = true; throw new Error('verify'); } },
+    shell(cmd,op,ns,key,value) { if (op === 'put') font = value; return font; },
+  };
+  await assert.rejects(withDeviceFontScale(host,1.3,assert.fail,() => {}),/verify/);
+  assert.equal(font,'1.0');
+});
 
 const sampleUuid = '12345678-1234-4123-8123-123456789abc';
 const sampleXml = `/sdcard/ash_ui_${sampleUuid}.xml`;
@@ -1257,7 +1361,7 @@ test('captureDeviceExitEvidence và v9Summary · chỉ fallback exit-info khi th
   );
   assert.ok(!avdCalls.includes('shell'));
 
-  // 5. v9Summary · DEVICE_LOGD_DISABLED_NOT_TESTED đánh dấu valid khi backExited & lastActionToBackMs > 0; AVD vẫn đòi lastBackToExitMs.
+  // 5. Tắt logd không miễn thời gian thoát hay bằng chứng crash.
   const devSummary = v9Summary([{
     round: 1, op: 'highlight', mode: 'fast', status: 'PASS', backExited: true,
     logcatStatus: deviceLogdDisabled, timing: 'NOT_TESTED (logd tắt)',
@@ -1265,8 +1369,8 @@ test('captureDeviceExitEvidence và v9Summary · chỉ fallback exit-info khi th
     backs: [{ epochMs: 1 }], abort: false, lostChange: false,
   }], 1, ['highlight']);
   assert.equal(devSummary.logcatStatus, deviceLogdDisabled);
-  assert.equal(devSummary.validRounds, 1);
-  assert.equal(devSummary.passedRounds, 1);
+  assert.equal(devSummary.validRounds, 0);
+  assert.equal(devSummary.passedRounds, 0);
   assert.equal(devSummary.rounds[0].lastBackToExitMs, null);
 
   const avdMissingTiming = v9Summary([{
@@ -1275,6 +1379,38 @@ test('captureDeviceExitEvidence và v9Summary · chỉ fallback exit-info khi th
     logcat: { lines: 5, ANR: 0 }, backs: [{ epochMs: 1 }], abort: false, lostChange: false,
   }], 1, ['highlight']);
   assert.equal(avdMissingTiming.validRounds, 0);
+});
+
+test('V9 · DropBox chỉ đọc metadata hai tag đúng ngày, cửa sổ đóng và lỗi quyền', () => {
+  const date = '2026-12-20';
+  const evidence = (reply, pid = '501') => deviceCrashEvidence({
+    name:qaPkg, usb:true, verifyDevice() {},
+    shell(...args) {
+      assertDeviceCommand(['shell',...args]);
+      assert.equal(args[2],date);
+      const tag = args[3];
+      return 'Drop box contents: 5 entries\nSearching for: '+date+' '+tag+'\n'+reply(tag);
+    },
+  },date+' 09:20:00',date+' 09:20:10','501',pid,false);
+  const row = (time,tag) => date+' '+time+' '+tag+' (text, 128 bytes)';
+  const good = evidence(tag => row('09:19:59',tag)+'\n'+row('09:20:11',tag));
+  assert.equal(good.status,'PASS');
+  assert.deepEqual(good.counts,{ data_app_native_crash:0, data_app_crash:0 });
+  for (const time of ['09:20:00','09:20:10']) {
+    const ambiguous = evidence(tag => row(time,tag));
+    assert.equal(ambiguous.status,'NOT_TESTED');
+    assert.equal(ambiguous.counts.data_app_native_crash,1);
+  }
+  for (const reply of [() => '', () => 'Permission Denial', () => { throw new Error('private'); },
+    tag => tag === 'data_app_crash' ? 'lỗi' : '(No entries found.)']) {
+    const result = evidence(reply);
+    assert.equal(result.status,'NOT_TESTED');
+    assert.doesNotMatch(JSON.stringify(result),/private/);
+  }
+  assert.equal(evidence(assert.fail,'502').status,'PRODUCT_BUG_REPRODUCED');
+  for (const args of [['--print',date,'data_app_crash'],[date,'other'],['--file','data_app_crash']]) {
+    assert.throws(() => assertDeviceCommand(['shell','dumpsys','dropbox',...args]),DeviceGuardError);
+  }
 });
 
 test('measure (V10) · hỗ trợ AlertDialog nhãn rỗng và select Mọi chuyên đề/Mọi bài của WebView 159 khi có nút Đóng phân tích', () => {

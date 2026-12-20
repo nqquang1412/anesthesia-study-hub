@@ -4,6 +4,7 @@ import { randomUUID } from 'node:crypto';
 import { need, Missing, command, plain, delay, clean, hasSecret } from './common.mjs';
 import { logSummary, scopedLog } from './measure.mjs';
 import { evidenceMessage, exitRecord, nativeFrame, stackRows, threadRows } from './android-evidence.mjs';
+import { DeviceGuardError, qaPkg } from './android-host.mjs';
 
 export function appPid(a) {
   try { return need(a.shell('pidof', a.name).match(/^\d+$/)?.[0], 'Thiếu PID QA'); }
@@ -111,6 +112,44 @@ export function captureLog(a, c, key, trial, mark, pid, reopenedPid, extra) {
   return log;
 }
 
+// Chỉ dùng chỉ mục DropBox. Không đọc nội dung crash của ứng dụng khác.
+// Nếu có bản ghi trùng cửa sổ, metadata không đủ để quy lỗi cho gói QA.
+export function deviceCrashEvidence(a, since, until, pid, reopenedPid, exitCrash) {
+  const result = { source:'DropBox + PID + exit-info', since, until, status:'NOT_TESTED', counts:{} };
+  if (exitCrash || (reopenedPid && pid !== reopenedPid)) {
+    return { ...result, status:'PRODUCT_BUG_REPRODUCED', reason:exitCrash ? 'exit-info báo lỗi' : 'PID QA đổi' };
+  }
+  if (!reopenedPid || !since || until < since || since.slice(0,10) !== until.slice(0,10)) {
+    return { ...result, reason:'Thiếu PID mở lại hoặc cửa sổ thời gian DropBox không hợp lệ' };
+  }
+  need(a.usb && a.name === qaPkg && typeof a.verifyDevice === 'function', 'DropBox chỉ dùng với thiết bị QA');
+  a.verifyDevice();
+  const date = since.slice(0,10);
+  for (const tag of ['data_app_native_crash','data_app_crash']) {
+    let raw;
+    try { raw = String(a.shell('dumpsys','dropbox',date,tag)); }
+    catch (e) {
+      if (e instanceof DeviceGuardError) throw e;
+      return { ...result, reason:'Không đọc được chỉ mục DropBox · ' + tag };
+    }
+    const lines = raw.split(/\r?\n/).map(s => s.trim());
+    const rows = lines.filter(s => /^\d{4}-/.test(s));
+    const entries = rows.map(s => s.match(/^(\d{4}-\d\d-\d\d \d\d:\d\d:\d\d)(?:\.\d+)?\s+(\S+)\s+\(/));
+    if (!/^Drop box contents:\s*\d+ entries\b/im.test(raw) ||
+        !lines.includes('Searching for: ' + date + ' ' + tag) ||
+        /denied|exception|error|timed out|disabled|truncated/i.test(raw) ||
+        (!entries.length && !lines.includes('(No entries found.)')) ||
+        entries.some(m => !m || !m[1].startsWith(date) || m[2] !== tag)) {
+      return { ...result, reason:'DropBox thiếu quyền hoặc không xác minh được phản hồi · ' + tag };
+    }
+    result.counts[tag] = entries.filter(([,time]) => time >= since && time <= until).length;
+  }
+  if (Object.values(result.counts).some(Boolean)) {
+    return { ...result, reason:'Có crash trong cửa sổ DropBox, chưa xác định được gói từ metadata' };
+  }
+  return { ...result, status:'PASS' };
+}
+
 // ROM thiết bị thật (ví dụ ZTE NP05J persist.sys.ztelog.enable=0) có thể trả 0 byte cho logcat -b main.
 // Chỉ fallback sang dumpsys activity exit-info khi đã xác minh main buffer rỗng trên thiết bị thật; AVD giữ nguyên lỗi.
 export function captureDeviceExitEvidence(a, c, key, trial, mark, pid, reopenedPid, since, extra) {
@@ -123,18 +162,32 @@ export function captureDeviceExitEvidence(a, c, key, trial, mark, pid, reopenedP
     const mainRaw = String(a.adb(['logcat', '-b', 'main', '-d', '-v', 'threadtime'], true) ?? '').trim();
     if (mainRaw.length > 0) throw e;
     const until = deviceClock(a);
-    const exitRaw = a.adb(['shell', 'dumpsys', 'activity', 'exit-info', a.name], true);
+    let exitRaw;
+    try { exitRaw = a.adb(['shell', 'dumpsys', 'activity', 'exit-info', a.name], true); }
+    catch (failure) {
+      if (failure instanceof DeviceGuardError || mark.tag !== 'ASH_QA_V9') throw failure;
+      exitRaw = '';
+    }
+    const exitReadable = /ACTIVITY MANAGER PROCESS EXIT INFO|ApplicationExitInfo/i.test(String(exitRaw)) &&
+      !/permission deni|securityexception|timed out/i.test(String(exitRaw));
     const rec = exitRecord(exitRaw, pid, a.name, since, until);
     const pidChanged = Boolean(reopenedPid && reopenedPid !== pid);
     const exitCrash = Boolean(rec && crashExitReasons.includes(rec.reason));
     trial.logcatStatus = deviceLogdDisabled;
-    trial.exitInfo = c.log(key + '-exit-info', redactLog(rec?.text ?? '[không có ApplicationExitInfo cho PID trong cửa sổ]'));
+    trial.exitInfo = c.log(key + '-exit-info', redactLog(rec?.text ?? (exitReadable
+      ? '[không có ApplicationExitInfo cho PID trong cửa sổ]' : '[không đọc được exit-info]')));
     trial.exitReason = rec?.reason ?? null;
     trial.exitInfoCrash = exitCrash;
     trial.logcat = {
-      package: a.name, lines: 0, FORTIFY: 0, fatal: 0, died: 0, ANR: 0,
+      package: a.name, lines: 0, FORTIFY: null, fatal: null, died: null, ANR: null,
       status: deviceLogdDisabled, pidChanged,
     };
+    if (mark.tag === 'ASH_QA_V9') {
+      trial.crashEvidence = deviceCrashEvidence(a,since,until,pid,reopenedPid,exitCrash);
+      if (!exitReadable && trial.crashEvidence.status === 'PASS') {
+        Object.assign(trial.crashEvidence,{ status:'NOT_TESTED', reason:'Không xác minh được exit-info' });
+      }
+    }
     return { log: null, logdDisabled: true, exitCrash, pidChanged };
   }
 }

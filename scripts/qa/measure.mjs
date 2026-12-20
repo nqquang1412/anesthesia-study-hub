@@ -208,15 +208,17 @@ export function v9Summary(trials, repeat, ops = ['theme']) {
       : rows.some(t => t.status === 'PRODUCT_BUG_REPRODUCED') ? 'PRODUCT_BUG_REPRODUCED'
       : complete && rows.every(t => t.status === 'PASS') ? 'PASS' : 'NOT_TESTED';
     const logdOff = t => t.logcatStatus === 'DEVICE_LOGD_DISABLED_NOT_TESTED';
-    const valid = complete && (logdOff(fast) || fast.timing === 'đạt ngưỡng nhắm') &&
+    const valid = complete && fast.timing === 'đạt ngưỡng nhắm' &&
       rows.every(t => ['PASS','PRODUCT_BUG_REPRODUCED'].includes(t.status) && t.backExited &&
         (logdOff(t)
-          ? t.lastActionToBackMs > 0
+          ? t.crashEvidence?.status === 'PASS' && t.firstBackToExitMs >= t.lastBackToExitMs &&
+            t.lastBackToExitMs > 0 && t.lastActionToExitMs > t.firstBackToExitMs && t.lastActionToBackMs > 0
           : (t.logcat?.lines > 0 && !t.logcat.ANR && t.lastActionToExitMs > 0 && t.lastBackToExitMs > 0)) &&
         typeof t.lostChange === 'boolean' && typeof t.abort === 'boolean');
     return { round: i + 1, op, status, valid, timing: fast?.timing ?? 'chưa đo',
       lastActionToBackMs: fast?.lastActionToBackMs ?? null, lastActionToExitMs:fast?.lastActionToExitMs ?? null,
-      lastBackToExitMs:fast?.lastBackToExitMs ?? null, backCount:fast?.backs?.length ?? 0,
+      firstBackToExitMs:fast?.firstBackToExitMs ?? null, lastBackToExitMs:fast?.lastBackToExitMs ?? null,
+      timingSource:fast?.timingSource ?? null, backCount:fast?.backs?.length ?? 0,
       abort: either('abort'), lostChange: either('lostChange') };
   });
   const totals = (rows, expected = rows.length) => ({
@@ -228,6 +230,7 @@ export function v9Summary(trials, repeat, ops = ['theme']) {
     const total = mode === 'fast' ? repeat : rounds.filter(r => r.op === 'theme').length;
     const toBackMs = rows.map(t => t.lastActionToBackMs).filter(Number.isFinite);
     return { mode, total, ...totals(rows, total), toBackMs,
+      firstBackToExitMs:rows.map(t => t.firstBackToExitMs).filter(Number.isFinite),
       lastActionToExitMs:rows.map(t => t.lastActionToExitMs).filter(Number.isFinite),
       lastBackToExitMs:rows.map(t => t.lastBackToExitMs).filter(Number.isFinite) };
   }).filter(m => m.total);
@@ -241,6 +244,7 @@ export function v9Summary(trials, repeat, ops = ['theme']) {
     const rows = rounds.filter(r => r.op === op);
     return { op, total: rows.length, ...totals(rows), ...counts(rows),
       lastActionToBackMs: rows.map(r => r.lastActionToBackMs).filter(Number.isFinite),
+      firstBackToExitMs:rows.map(r => r.firstBackToExitMs).filter(Number.isFinite),
       lastActionToExitMs:rows.map(r => r.lastActionToExitMs).filter(Number.isFinite),
       lastBackToExitMs:rows.map(r => r.lastBackToExitMs).filter(Number.isFinite) };
   });

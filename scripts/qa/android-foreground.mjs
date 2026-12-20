@@ -1,4 +1,5 @@
 import { pkg, qaPkg } from './android-host.mjs';
+import { checkRun } from './common.mjs';
 
 export class ForegroundError extends Error {}
 
@@ -108,6 +109,8 @@ export function guarded(host) {
   const adb = (args, ...rest) => {
     const [, cmd, op, sub] = args;
     const helper = args[2] === 'app_process';
+    if (helper || cmd === 'input' || cmd === 'uiautomator' || cmd === 'screencap' ||
+        (cmd === 'am' && ['start','force-stop'].includes(op))) checkRun(host.run);
     const capture = cmd === 'screencap' || (cmd === 'cat' && /^\/sdcard\/ash_(ui|ax)_/.test(op));
     const displaysRead = cmd === 'dumpsys' && op === 'window' && sub === 'displays';
     if (cmd === 'input' || cmd === 'keyevent' || capture || helper || cmd === 'debuggerd' ||

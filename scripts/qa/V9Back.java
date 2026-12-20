@@ -1,11 +1,16 @@
 import android.app.UiAutomation;
+import android.os.Build;
 import android.os.SystemClock;
 import android.util.Base64;
 import android.view.InputDevice;
 import android.view.KeyEvent;
 import android.view.MotionEvent;
 import android.view.accessibility.AccessibilityNodeInfo;
+import java.io.BufferedReader;
+import java.io.InputStreamReader;
 import java.nio.charset.StandardCharsets;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 // Cùng đồng hồ đơn điệu trên AVD cho chạm, đọc AX và gửi Back.
 public final class V9Back implements Runnable {
@@ -26,6 +31,57 @@ public final class V9Back implements Runnable {
     }
 
     private static long now() { return SystemClock.elapsedRealtimeNanos(); }
+
+    private static final Pattern RESUMED = Pattern.compile(
+            "^topResumedActivity=.*?\\bu0\\s+([\\w.]+)/[\\w.$]+(?=[\\s}])");
+
+    // Đọc cục bộ để không cộng độ trễ USB/app_process vào mốc thoát.
+    // Không xuất tên gói khác, không coi null, lỗi đọc hoặc nhiều màn là thoát.
+    private static String resumedOwner() {
+        try {
+            Process p = new ProcessBuilder("/system/bin/dumpsys", "-t", "1", "activity", "activities").start();
+            String owner = null;
+            int count = 0;
+            try (BufferedReader in = new BufferedReader(new InputStreamReader(
+                    p.getInputStream(), StandardCharsets.UTF_8))) {
+                for (String line; (line = in.readLine()) != null;) {
+                    line = line.trim();
+                    if (!line.startsWith("topResumedActivity=")) continue;
+                    count++;
+                    Matcher m = RESUMED.matcher(line);
+                    if (m.find()) owner = m.group(1);
+                }
+            }
+            if (p.waitFor() == 0 && count == 1) return owner;
+        } catch (Exception unavailable) {
+            // Mẫu thiếu không được dùng làm mốc.
+        }
+        return null;
+    }
+
+    private static void pollExit(String pkg, long sent) {
+        long first = 0, deadline = sent + 1500000000L;
+        String previous = null;
+        int samples = 0;
+        while (now() < deadline) {
+            long start = now();
+            String owner = resumedOwner();
+            long observed = now();
+            samples++;
+            if (owner != null && !pkg.equals(owner) && !owner.equals("app.anesthesiastudyhub.rs")) {
+                if (owner.equals(previous)) {
+                    System.out.println("ASH_V9_POLL " + sent + " " + first + " " + observed + " " + samples);
+                    return;
+                }
+                first = observed;
+                previous = owner;
+            } else {
+                previous = null;
+            }
+            long wait = 50000000L - (observed - start);
+            if (wait > 0) SystemClock.sleep((wait + 999999L) / 1000000L);
+        }
+    }
 
     private static void touch(UiAutomation ui, long down, int action, int x, int y) {
         MotionEvent e = MotionEvent.obtain(down, SystemClock.uptimeMillis(), action, x, y, 0);
@@ -102,6 +158,7 @@ public final class V9Back implements Runnable {
         back(ui, key, KeyEvent.ACTION_UP);
         long done = now();
         System.out.println("ASH_V9_BACK " + epoch + " " + sent + " " + done);
+        if (Build.VERSION.SDK_INT >= 36 && pkg.equals("app.anesthesiastudyhub.rs.w4qa")) pollExit(pkg, sent);
         return new long[]{sent, done};
     }
 

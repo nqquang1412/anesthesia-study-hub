@@ -75,7 +75,7 @@ function count(nodes) {
   return value ? Number(value.match(/\d+/)[0]) : null;
 }
 
-async function selectCard(a, row, shot, pause) {
+export async function selectCard(a, row, shot, pause) {
   let list = await a.manage();
   const { width, height } = a.info;
   const x = Math.round(width * .5);
@@ -86,7 +86,9 @@ async function selectCard(a, row, shot, pause) {
     if (destination(list) !== 'cards' || row.countBefore === 0 || list.some(n => confirm.test(n.label))) break;
     const bottom = find(list,/^Điều hướng di động$/)?.b[1] ?? height * .9;
     // Trên phoneL cặp Xác nhận/Hủy xuống dòng, cần chừa chỗ trên thanh điều hướng.
-    button = list.find(n => n.visible && n.clickable && remove.test(n.label) &&
+    const visible = list.filter(n => n.visible && remove.test(n.label));
+    const byCard = Object.groupBy(visible, n => cardOf(n.label));
+    button = visible.find(n => n.clickable && byCard[cardOf(n.label)].length === 1 &&
       n.b[1] >= height * .12 && n.b[3] + height * .08 <= bottom);
     if ((row.countBefore && button) || i === 4) break;
     const [from,to] = row.countBefore ? [.74,.45] : [.35,.75];
@@ -99,7 +101,7 @@ async function selectCard(a, row, shot, pause) {
   need(!list.some(n => confirm.test(n.label)), 'Đã có xác nhận xóa trước khi chọn thẻ');
   need(row.countBefore !== null, 'Thiếu bộ đếm Quản lý thẻ');
   need(row.countBefore > 0, 'Kho thẻ trống');
-  need(button, 'Không thấy nút Xóa thẻ trong vùng chạm');
+  need(button, 'Không thấy nút Xóa thẻ trong vùng chạm có tóm tắt duy nhất');
   row.card = cardOf(button.label);
   a.tapXY(button.b);
   await pause(750);
@@ -246,8 +248,10 @@ async function verify(a, row, shot, pause) {
     case 'delete': {
       if (nodes.some(n => confirm.test(n.label)) || find(nodes,/^Hủy$/)) return 'Chưa hủy xác nhận xóa';
       row.countAfter = count(nodes);
-      row.cardRetained = nodes.some(n => n.visible && remove.test(n.label) && cardOf(n.label) === row.card);
+      const matches = nodes.filter(n => n.visible && remove.test(n.label) && cardOf(n.label) === row.card);
       if (row.countAfter !== null && row.countAfter < row.countBefore) return 'Giảm số thẻ';
+      need(matches.length <= 1, 'Trùng tóm tắt thẻ sau Back');
+      row.cardRetained = matches.length === 1;
       const ids = new Set(nodes.filter(n => n.visible && remove.test(n.label)).map(n => n.label));
       if (!row.cardRetained && ids.size === row.countAfter) return 'Mất thẻ đã chọn';
       need(row.cardRetained && (row.countAfter === null || row.countAfter === row.countBefore),

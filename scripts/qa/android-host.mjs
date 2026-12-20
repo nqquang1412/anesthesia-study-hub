@@ -56,7 +56,7 @@ export function diagnostic(buf, target) {
 }
 
 function sensitiveDump(args) {
-  return args[0] === 'logcat' || ['ps','debuggerd'].includes(args[1]) || args[3] === 'exit-info';
+  return args[0] === 'logcat' || ['ps','debuggerd'].includes(args[1]) || args[3] === 'exit-info' || args[2] === 'dropbox';
 }
 
 export function adbFailure(args, target, { error, status, stderr, stdout }) {
@@ -185,6 +185,7 @@ export async function deviceSession(use, apk, { confirmed = false, run = null, a
 
   const host = app(adb, qaPkg, apk);
   host.usb = true;
+  host.run = run;
   host.verifyDevice = verifyDevice;
   host.deviceCtx = deviceCtx;
   host.deviceMeta = meta;
@@ -224,8 +225,8 @@ export async function deviceSession(use, apk, { confirmed = false, run = null, a
   let cleanup;
   try {
     if (Math.abs(originalNum - 1.0) >= 0.001) {
-      await setDeviceFontScale(host, '1.0', pause);
       fontChanged = true;
+      await setDeviceFontScale(host, '1.0', pause);
     }
     host.info.fontScale = 1.0;
     if (autoRotate) {
@@ -243,8 +244,7 @@ export async function deviceSession(use, apk, { confirmed = false, run = null, a
     primary = e;
   } finally {
     try {
-      const currentFont = readDeviceFontScale(host.shell);
-      const needsRestore = fontChanged || currentFont !== originalFont;
+      const needsRestore = fontChanged || readDeviceFontScale(host.shell) !== originalFont;
       if (needsRestore) {
         await setDeviceFontScale(host, originalFont, pause);
       }
