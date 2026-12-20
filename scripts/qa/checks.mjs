@@ -10,7 +10,10 @@ import { spawn, spawnSync } from 'node:child_process';
 import { PassThrough } from 'node:stream';
 import timers from 'node:timers/promises';
 import { runInNewContext } from 'node:vm';
-import { artifacts, matrix, old, newRun, clean, Missing, qa, command, save, sha256, seedHash, seed, record } from './common.mjs';
+import { artifacts, matrix, old, newRun, clean, Missing, qa, command, save, sha256, seedHash, seed, record, runWithSignals } from './common.mjs';
+import { EventEmitter } from 'node:events';
+import { axeReport, finishAxe } from './axe-common.mjs';
+import { runAxeWin } from './axe-win.mjs';
 import { restoreSeed } from './android-seed.mjs';
 import { captureLog, diagExit, symbols, redactLog } from './android-exit.mjs';
 import { dkaTrendRows, parseMeminfo, recreateForHeap, runDka, withDka } from './android-dka.mjs';
@@ -261,7 +264,7 @@ test('QaExe · prepare chọn EXE và DLL cùng bản, vẫn kiểm marker trư�
       function Get-Item { [pscustomobject]@{ VersionInfo = @{ ProductVersion = '0.3.0' } } }
       function New-Item {}
       function Copy-Item { param($LiteralPath, $Destination)
-        if ($Destination -ne "$qa\rm00-$Id") { throw 'wrong destination' }
+        if ($Destination -ne "D:\Dev\anesthesia-study-hub\artifacts\qa-work\rm00-$Id") { throw 'wrong destination' }
         $LiteralPath
         throw 'stop before extracting'
       }
@@ -851,6 +854,7 @@ function matrixHarness(t, missing) {
         if (name instanceof RegExp && name.test('Nộp đáp án (Enter)')) events.push('nộp');
       },
       waitFor() {
+        if (mode === 'hybrid' && name === '.pdf-text-span' && missing === 'reader') throw new Missing('KHONG_LUU');
         if (name === 'button.option-btn:enabled' && missing === 'question') throw new Missing('Thiếu câu hỏi');
         if (name === '.explain-pane .rationale-card') {
           if (mode === 'hybrid' && missing === 'explanation') throw new Missing('Thiếu lời giải');
@@ -863,8 +867,35 @@ function matrixHarness(t, missing) {
       keyboard: { press: key => events.push(key) }, reload() {},
     });
   };
-  return { cells: run.matrix, copies, errors, capture: () => captureMatrix(c, run, withSeed) };
+  return { cells: run.matrix, copies, errors, withSeed, step: c.step, capture: () => captureMatrix(c, run, withSeed) };
 }
+
+test('Axe-win · lỗi giữa Matrix vẫn đo tiếp, thiếu đúng một ô và trả mã 1', async t => {
+  const h = matrixHarness(t, 'reader');
+  const result = { key: 'Axe-win', id: 'Axe', axe: axeReport('win') };
+  const run = { results: [result] }; // Không có run.matrix, không được kiểm ảnh khi có hàm đo.
+  const files = new Map(), signals = new EventEmitter();
+  t.mock.method(fs, 'mkdirSync', () => {});
+  t.mock.method(fs, 'writeFileSync', (file, text) => files.set(path.basename(file), text));
+  const cdp = { send: () => ({ result: { value: {
+    viewport: { width: 1280, height: 820, dpr: 1 }, violations: [], incomplete: [],
+  } } }) };
+  const copy = (c, run, blocked, build, visit) => h.withSeed(page =>
+    visit({ ...page, context: () => ({ newCDPSession: () => cdp }) }));
+  await runWithSignals(run, async () => {
+    await assert.rejects(runAxeWin({ result, folder: result.key, step: h.step }, run, false, {}, copy),
+      e => e instanceof Missing && /35\/36/.test(e.message));
+    result.status = 'NOT_TESTED';
+  }, () => finishAxe('.', result), signals);
+  assert.equal(signals.exitCode, 1);
+  assert.equal(h.copies.length, 3);
+  assert.deepEqual(h.errors, [['hybrid-library-incomplete', 'Chưa đến mốc đo Matrix']]);
+  const missing = JSON.parse(files.get('hybrid-reader.json'));
+  assert.equal(missing.status, 'NOT_TESTED');
+  assert.equal(missing.counts, undefined);
+  assert.equal(result.axe.tested, 35);
+  assert.equal(JSON.parse(files.get('obsidian-explanation.json')).counts.A, 0);
+});
 
 test('Matrix Windows · seed riêng cho mỗi theme, chụp trước khi chọn và sau khi hiện lời giải', async t => {
   const h = matrixHarness(t);

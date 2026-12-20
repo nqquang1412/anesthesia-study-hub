@@ -43,13 +43,16 @@ export async function auditDocument(theme, screen, version, config, hash) {
   let body, overflow;
   if (screen === 'empty-preflight') {
     const dialogs = document.querySelectorAll('dialog.restore-preflight[open]');
-    if (dialogs.length !== 1) return { error: 'empty' };
+    if (dialogs.length !== 1) return { error: 'empty', dialogs: dialogs.length };
     const dialog = dialogs[0];
     body = dialog.querySelector('[data-testid="restore-preflight-body"]');
     const meta = dialog.querySelector('[data-testid="restore-preflight-meta"]')?.textContent ?? '';
-    if (!body?.getClientRects().length || !body.textContent.includes('Kho hiện tại trống') ||
-        dialog.querySelector('input[type="checkbox"]') || !meta.includes('ash_ui_audit_seed.zip') ||
-        !meta.includes(hash)) return { error: 'empty' };
+    const checks = {
+      visible: !!body?.getClientRects().length, empty: !!body?.textContent.includes('Kho hiện tại trống'),
+      noCheckbox: !dialog.querySelector('input[type="checkbox"]'),
+      zip: meta.includes('ash_ui_audit_seed.zip'), hash: meta.includes(hash),
+    };
+    if (!Object.values(checks).every(Boolean)) return { error: 'empty', checks };
     const { scrollHeight, clientHeight } = body;
     overflow = { scrollHeight, clientHeight };
     if (!(scrollHeight > clientHeight && clientHeight > 0)) return { error: 'overflow', overflow };
@@ -107,8 +110,18 @@ export async function scan(evaluate, cell, source, probe = 'true') {
     throw new AxeMissing('Không chạy được axe qua CDP hoặc đã hết thời gian chờ');
   } finally { clearTimeout(timer); }
   if (value?.error && Object.hasOwn(errors, value.error)) {
-    const error = new AxeMissing(errors[value.error]);
-    if (value.error === 'overflow') error.overflow = value.overflow;
+    const details = [errors[value.error]];
+    if (value.error === 'empty') {
+      if (Number.isSafeInteger(value.dialogs)) details.push('dialogs=' + value.dialogs);
+      for (const k of ['visible', 'empty', 'noCheckbox', 'zip', 'hash']) {
+        if (typeof value.checks?.[k] === 'boolean') details.push(k + '=' + value.checks[k]);
+      }
+    }
+    const { scrollHeight, clientHeight } = value.overflow ?? {};
+    const overflow = value.error === 'overflow' && [scrollHeight, clientHeight].every(Number.isSafeInteger);
+    if (overflow) details.push('scrollHeight=' + scrollHeight, 'clientHeight=' + clientHeight);
+    const error = new AxeMissing(details.join(' · '));
+    if (overflow) error.overflow = { scrollHeight, clientHeight };
     throw error;
   }
   const { width, height, dpr } = value?.viewport ?? {};
@@ -138,22 +151,21 @@ export function axeReport(target, empty = false) {
   need(cells.length === 36 && new Set(cells.map(key)).size === 36, 'Matrix phải có 36 ô khác nhau');
   return { version: axeVersion, cells, tested: 0, counts: null, rules: [],
     ...(target === 'avd' && { NP05J: { status: 'NOT_TESTED', reason: 'allowlist không có CDP' } }),
-    ...(empty && { preflight: pending('ivory', 'empty-preflight') }) };
+    ...(target === 'win' && empty && { preflight: pending('ivory', 'empty-preflight') }) };
 }
 
 export function recordAxe(c, row, data) {
   const report = c.result.axe;
   need(row && !row.counts && (row === report.preflight || report.cells.includes(row)), 'Ô Axe không hợp lệ hoặc đã ghi');
-  save(path.join(c.folder, key(row) + '.json'), data);
+  const missingRule = row === report.preflight && (!data.preflight?.ruleStatus || data.preflight.ruleStatus === 'NOT_TESTED');
+  const reason = 'Đo preflight · ruleStatus=NOT_TESTED · Chưa xác nhận được rule trên chính vùng cuộn';
+  save(path.join(c.folder, key(row) + '.json'), missingRule ? { ...data, status: 'NOT_TESTED', reason } : data);
   row.status = 'TESTED';
   delete row.reason;
   row.counts = { ...data.counts, incomplete: data.incomplete.length };
   if (row === report.preflight) {
     Object.assign(row, data.preflight);
-    if (!row.ruleStatus || row.ruleStatus === 'NOT_TESTED') {
-      row.status = 'NOT_TESTED';
-      row.reason = 'Chưa xác nhận được rule trên chính vùng cuộn';
-    }
+    if (missingRule) Object.assign(row, { status: 'NOT_TESTED', reason });
   } else {
     report.tested++;
     report.counts ??= { A: 0, AA: 0, 'best-practice': 0, incomplete: 0 };
@@ -172,11 +184,22 @@ export function recordAxe(c, row, data) {
   c.step(key(row), { status: row.status });
 }
 
+const violationsA = report => (report.counts?.A ?? 0) + (report.preflight?.counts?.A ?? 0);
+
 export function axeFailed(report) {
-  if (report.counts?.A || report.preflight?.counts?.A) return true;
+  if (violationsA(report)) return true;
   need(report.tested === 36 && report.cells.every(row => row.status === 'TESTED'), 'Axe chỉ đo được ' + report.tested + '/36 ô');
   need(report.preflight?.status !== 'NOT_TESTED', report.preflight?.reason);
   return false;
+}
+
+// Giữ bằng chứng mức A ngay cả khi preflight hoặc bước khôi phục sau đó lỗi.
+export function axeFailure(r, status, reason) {
+  const count = violationsA(r.axe);
+  if (!count) return Object.assign(r, { status, reason });
+  if (status === 'HARNESS_ERROR') r.harnessError = reason;
+  r.status = 'PRODUCT_BUG_REPRODUCED';
+  r.reason = reason + ' · Đã có ' + count + ' lượt vi phạm mức A';
 }
 
 // Lỗi Playwright và adb có thể chứa HTML, trích đoạn câu hỏi hoặc thông tin thiết bị.

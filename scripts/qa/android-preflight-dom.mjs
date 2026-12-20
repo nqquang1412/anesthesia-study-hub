@@ -31,6 +31,8 @@ export async function evaluateCdp(port,id,params) {
         try {
           const response = JSON.parse(data);
           if (response.id !== 1) return;
+          // null chỉ còn nghĩa là trang không khớp. V10 vẫn dự phòng bằng cây UI
+          // khi CDP báo lỗi, nhưng cdpReason phân biệt lỗi đọc DOM với thiếu trang.
           if (response.error || response.result?.exceptionDetails || !response.result?.result) return fail();
           resolve(response.result.result.value ?? null);
         } catch { fail(); }

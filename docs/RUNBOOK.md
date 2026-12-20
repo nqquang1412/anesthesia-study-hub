@@ -95,7 +95,7 @@ if ($LASTEXITCODE -ne 0) { throw "Kiểm tra Axe-avd, mã $LASTEXITCODE" }
 
 Trong thư mục lượt, đọc `summary.md` và `Axe-<đích>/summary.csv` theo **A / AA / best-practice / incomplete**, đối chiếu 36 tệp `<theme>-<màn>.json`. Vi phạm A hoặc thiếu ô trả mã khác 0. Rà thủ công các mục incomplete. Kiểm `run.json` để xác nhận không có `cleanupError`. Trên AVD kiểm thêm `seedRestored`, `themeRestored`, `avdDisplay.restored` và UID adbd đã trả về 2000.
 
-`-AxeEmptyPreflight` đo thêm trên bản sao Windows chưa nạp DB. Chỉ mở ZIP nội bộ, sau đó chọn **Giữ dữ liệu hiện tại**. Xem `Axe-win/empty-preflight-ivory.json` ngoài 36 ô, xác nhận `scrollHeight > clientHeight` và đọc kết quả `scrollable-region-focusable`. Không tràn hoặc thiếu bằng chứng thì ghi `NOT_TESTED` và trả mã khác 0.
+`-AxeEmptyPreflight` dùng bản sao riêng trong `artifacts/qa-work/`. Harness chờ ứng dụng tạo DB rồi mới chép ZIP nội bộ để tránh vào chế độ cứu hộ. Sau phép đo, harness chọn **Giữ dữ liệu hiện tại**. Khi gặp `NOT_TESTED`, xem bước lỗi và số đo trong `reason` cùng `steps` của `Axe-win.json`. Xem `Axe-win/empty-preflight-ivory.json` ngoài 36 ô, xác nhận `scrollHeight > clientHeight` và đọc kết quả `scrollable-region-focusable`. Không tràn hoặc thiếu bằng chứng thì ghi `NOT_TESTED` và trả mã khác 0.
 
 **RM-07 (#166).** Để so với hai lượt harness `369859c`, dùng đúng APK QA `63ce0b2` ghi trong `run.json`. Chạy riêng từng đích, đặt SYSBAR đầu lượt. `-Seed` thay kho thử của `.w4qa`. Những lần mở preflight tiếp theo chỉ kiểm tra ZIP seed và chọn giữ dữ liệu.
 

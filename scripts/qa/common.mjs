@@ -48,7 +48,7 @@ export async function runWithSignals(run, work, flush, source = process) {
     run.finished = new Date().toISOString();
     const { results, device } = run;
     if (results.some(r => r.p0)) source.exitCode = 3;
-    else if (run.interrupted || run.cleanupError || results.some(r => r.status === 'HARNESS_ERROR')) source.exitCode = 2;
+    else if (run.interrupted || run.cleanupError || results.some(r => r.status === 'HARNESS_ERROR' || r.harnessError)) source.exitCode = 2;
     else if (results.some(r => r.status === 'NOT_TESTED' ||
       (r.id === 'Axe' && r.status === 'PRODUCT_BUG_REPRODUCED'))) source.exitCode = 1;
     flush();

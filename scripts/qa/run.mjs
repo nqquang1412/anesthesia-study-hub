@@ -17,7 +17,7 @@ import { imeReport, imeCsv, imeSummary } from './ime-measure.mjs';
 import { sysbarReport, sysbarSummary } from './android-sysbar.mjs';
 import { v10Report, v10Summary } from './android-v10.mjs';
 import { alert, trialSummary } from './retention.mjs';
-import { axeReason, axeReport, axeSummary, deviceReason, finishAxe } from './axe-common.mjs';
+import { axeFailure, axeReason, axeReport, axeSummary, deviceReason, finishAxe } from './axe-common.mjs';
 import { runAxeWin } from './axe-win.mjs';
 import { verifyAxeApk } from './axe-android.mjs';
 
@@ -140,6 +140,8 @@ const date = new Date().toLocaleDateString('sv-SE', { timeZone: 'Asia/Ho_Chi_Min
 const runId = randomUUID();
 const dir = newRun(output, sha, runId, date);
 const results = [];
+const winCdp = build ? 'tauri-config' : flags.includes('--cdp-via-policy') ? 'policy-hkcu' : 'env';
+const avdCdp = 'webview_devtools_remote_<pid>';
 for (const id of requested) {
   const eligible = [...selected].filter(t => platform[t].includes(id) && (id !== 'V5' || t !== 'avd' || v5Avd));
   if (id === 'H-002' && flags.includes('--baseline') && !eligible.includes('device')) eligible.push('device');
@@ -148,6 +150,8 @@ for (const id of requested) {
       input: null, dpi: null, fontScale: null, width: null, height: null };
     if (target === 'win') env.os = 'Windows ' + os.release();
     results.push({ id, target, key: id + '-' + target, status: 'NOT_TESTED',
+      ...(target === 'win' && id !== 'H-006' && { cdpMethod: winCdp }),
+      ...(target === 'avd' && ['Axe', 'V10'].includes(id) && { cdpMethod: avdCdp }),
       ...(id === 'Axe' && { axe: axeReport(target, emptyPreflight) }),
       ...(id === 'V2' && target === 'win' && { physicalIme:{ Telex:'NOT_TESTED', VNI:'NOT_TESTED',
         reason:'Cần gõ bằng bộ gõ thật trên Windows' } }),
@@ -159,7 +163,7 @@ for (const id of requested) {
 }
 const run = { sha, runId, date, started: new Date().toISOString(), repeat, results,
   ...(requested.includes('V9') && { v9Ops, validTarget }),
-  cdpMethod: build ? 'tauri-config' : axe ? 'webview_devtools_remote_<pid>' : flags.includes('--cdp-via-policy') ? 'policy-hkcu' : 'env',
+  ...(selected.size === 1 && { cdpMethod: results.find(r => r.cdpMethod)?.cdpMethod }),
   ...(build && { exeKind: build.exeKind, refSha: build.refSha, exeSha256: build.exeSha256, port: build.port }),
   ...((selected.has('avd') || isDevice) && { appId: avd.appId, apkSha256: apk?.apkSha256 ?? null, seedSha256: null, seedRestored: false }),
   ...(imeLayout && { imeLayout }),
@@ -307,9 +311,10 @@ async function execute(r, fn, c = record(dir, r, flush, run)) {
     r.status = bug ? 'PRODUCT_BUG_REPRODUCED' : 'PASS';
     delete r.reason;
   } catch (e) {
-    r.status = e instanceof Missing || e.name === 'TimeoutError' || ['EPERM','EACCES','ENOENT'].includes(e.code)
+    const status = e instanceof Missing || e.name === 'TimeoutError' || ['EPERM','EACCES','ENOENT'].includes(e.code)
       ? 'NOT_TESTED' : 'HARNESS_ERROR';
-    r.reason = r.axe ? axeReason(r, e) : clean(e);
+    if (r.axe) axeFailure(r, status, axeReason(r, e));
+    else Object.assign(r, { status, reason: clean(e) });
   }
   flush();
   console.log(r.key, r.status, r.reason || '');
@@ -348,7 +353,7 @@ await runWithSignals(run, async () => {
         await execute(r, c => ax ? runAx(host, c, repeat, Date.parse(run.started))
           : android(a, c, repeat, v9Ops, validTarget, { betweenCases:r !== group[0] }),
           r === group[0] ? first : undefined);
-        if (r.p0 || r.status === 'HARNESS_ERROR') break;
+        if (r.p0 || r.status === 'HARNESS_ERROR' || r.harnessError) break;
       }
     };
     try {
@@ -356,17 +361,17 @@ await runWithSignals(run, async () => {
       if (process.env.ASH_QA_AVD_BLOCKED) throw new Missing(process.env.ASH_QA_AVD_BLOCKED);
       await emulator(use, apk, avd.appId, requested.some(id => ['IME','SYSBAR','V10','Axe'].includes(id)), run);
     } catch (e) {
-      const reason = axe ? 'Không hoàn tất khởi tạo, khôi phục hoặc đóng AVD QA' : clean(e);
+      const safeReason = 'Không hoàn tất khởi tạo, khôi phục hoặc đóng AVD QA';
       for (const r of group) {
-        if (r.reason === 'Chưa chạy' || !selected.has(target)) {
-          r.reason = reason;
+        if (r.reason === 'Chưa chạy') {
+          r.reason = r.axe ? safeReason : clean(e);
           if (!(e instanceof Missing)) r.status = 'HARNESS_ERROR';
         } else {
-          run.cleanupError = reason;
-          if (r.axe) Object.assign(r, { status: 'HARNESS_ERROR', reason });
+          run.cleanupError = axe ? safeReason : clean(e);
+          if (r.axe) axeFailure(r, 'HARNESS_ERROR', safeReason);
         }
       }
-      console.log(target, reason);
+      console.log(target, axe ? safeReason : clean(e));
     }
     flush();
   }

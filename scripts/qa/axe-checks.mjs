@@ -7,13 +7,13 @@ import { EventEmitter } from 'node:events';
 import { syncBuiltinESMExports } from 'node:module';
 import timers from 'node:timers/promises';
 import { runInNewContext, Script } from 'node:vm';
-import { Missing, newRun, runWithSignals, seedHash } from './common.mjs';
+import { artifacts, Missing, newRun, runWithSignals, seed, seedHash } from './common.mjs';
 import { pageIds } from './android-preflight-dom.mjs';
 import { guarded, ForegroundError, restoreAvdTheme } from './android-foreground.mjs';
 import { atScreen, collect, measure, runAxeAndroid, verifyAxeApk } from './axe-android.mjs';
-import { axeFailed, axeReport, axeSummary, finishAxe, loadAxe, options, recordAxe, scan } from './axe-common.mjs';
-import { closeWindowsQA } from './windows.mjs';
-import { emptyPreflight } from './axe-win.mjs';
+import { axeFailed, axeFailure, axeReport, axeSummary, finishAxe, loadAxe, options, recordAxe, scan } from './axe-common.mjs';
+import { closeWindowsQA, stageEmptyBackup } from './windows.mjs';
+import { emptyPreflight, runAxeWin } from './axe-win.mjs';
 
 const pkg = 'app.anesthesiastudyhub.rs.w4qa';
 const page = (id, url = 'http://tauri.localhost/') => ({ id, url, type: 'page' });
@@ -381,23 +381,122 @@ test('SIGINT · chỉ cho phép trả theme AVD, vẫn giữ chốt foreground v
   assert.throws(() => input(false), /SIGINT/);
 });
 
-test('Preflight chỉ đọc · khi quét lỗi vẫn trả viewport và bấm Giữ dữ liệu hiện tại', async t => {
+test('SIGINT · ngoại lệ trả theme không cho phép gói production trên AVD', async () => {
+  const run = { interrupted: 'SIGINT' };
+  const host = guarded({ name: 'app.anesthesiastudyhub.rs', run, shell: assert.fail, adb: assert.fail });
+  await restoreAvdTheme(run, async () => {
+    for (const cmd of ['input', 'uiautomator', 'screencap']) assert.throws(() => host.shell(cmd), /SIGINT/);
+  });
+});
+
+test('Kho trống · dừng ở màn cứu hộ, chỉ đặt ZIP sau khi có DB, không ghi đè và kiểm lại hash', async t => {
+  const work = path.resolve(artifacts, 'qa-work', 'rm00-' + 'a'.repeat(36));
+  const zip = path.join(work, 'data/backups', path.basename(seed));
+  const observations = [];
+  const stage = (_, values) => observations.push(values);
+  let ready = false, rescue = true;
+  const page = {
+    locator: () => ({ waitFor: async () => {}, isVisible: () => !rescue }),
+    getByTestId: id => ({ isVisible: () => id === 'app-rescue-mode' && rescue }),
+  };
+  t.mock.method(fs, 'statSync', file => {
+    assert.equal(file, path.join(work, 'data/db/anesthesia.sqlite'));
+    return ready ? { isFile: () => true } : undefined;
+  });
+  t.mock.method(fs, 'existsSync', () => false);
+  const copy = t.mock.method(fs, 'copyFileSync', () => {});
+  t.mock.method(fs, 'readFileSync', file => { assert.equal(file, zip); return 'ZIP sai'; });
+  await assert.rejects(stageEmptyBackup(page, path.dirname(work), stage), /bản sao riêng/);
+  await assert.rejects(stageEmptyBackup(page, work, stage), /Không vào được kho trống/);
+  assert.deepEqual(observations.at(-1), { nav: false, rescue: true, db: false });
+  rescue = false;
+  await assert.rejects(stageEmptyBackup(page, work, stage), /chưa tạo DB/);
+  assert.equal(copy.mock.callCount(), 0);
+  ready = true;
+  await assert.rejects(stageEmptyBackup(page, work, stage), /SHA-256/);
+  assert.deepEqual(copy.mock.calls[0].arguments, [seed, zip, fs.constants.COPYFILE_EXCL]);
+  assert.deepEqual(observations.slice(-3), [{ nav: true, rescue: false, db: true }, { zip: false }, { matches: false }]);
+});
+
+test('Axe-avd · lỗi dọn dẹp giữ trạng thái vi phạm A và mã lỗi harness', async t => {
+  const c = output(t, 'avd', true);
+  assert.equal(c.result.axe.preflight, undefined);
+  const data = pass();
+  data.counts.A = 2;
+  recordAxe(c, c.result.axe.cells[0], data);
+  const source = new EventEmitter();
+  await runWithSignals({ results: [c.result] }, () => {
+    axeFailure(c.result, 'HARNESS_ERROR', 'Lỗi dọn AVD');
+  }, () => {}, source);
+  assert.equal(source.exitCode, 2);
+  assert.equal(c.result.status, 'PRODUCT_BUG_REPRODUCED');
+  assert.match(c.result.reason, /Lỗi dọn AVD.*2 lượt vi phạm mức A/);
+});
+
+function mockPreflight(t, missing) {
   const timeout = t.mock.method(timers, 'setTimeout', async () => {});
   syncBuiltinESMExports();
   t.after(() => { timeout.mock.restore(); syncBuiltinESMExports(); });
   const actions = [];
+  const fail = () => { throw Object.assign(new Error('KHONG_LUU'), { name: 'TimeoutError' }); };
   const locator = name => ({
     getByRole: (_, opts) => locator(opts.name), getByTestId: locator, locator,
+    count: async () => 0, isVisible: async () => false,
     first() { return this; },
-    click() { actions.push(name); },
-    waitFor() {},
+    click() { if (name === missing) fail(); actions.push(name); },
+    waitFor() { if (name === missing) fail(); },
   });
   const cdp = { send: name => actions.push(name) };
-  await assert.rejects(emptyPreflight(locator('page'), cdp, () => { throw new Error('dừng'); }), /dừng/);
+  return { actions, cdp, page: { ...locator('page'), context: () => ({ newCDPSession: () => cdp }) } };
+}
+
+test('Preflight chỉ đọc · khi quét lỗi vẫn trả viewport và bấm Giữ dữ liệu hiện tại', async t => {
+  const { actions, cdp, page } = mockPreflight(t);
+  await assert.rejects(emptyPreflight(page, cdp, () => { throw new Error('dừng'); }), /dừng/);
   assert.deepEqual(actions.slice(-4), ['backup-restore-internal-ash_ui_audit_seed.zip',
     'Emulation.setDeviceMetricsOverride', 'Emulation.clearDeviceMetricsOverride', 'Giữ dữ liệu hiện tại']);
   assert.ok(!actions.includes('Xác nhận khôi phục'));
 });
+
+test('Lỗi trả viewport vẫn đóng preflight bằng nút giữ dữ liệu và báo lỗi dọn dẹp', async t => {
+  const { actions, page } = mockPreflight(t);
+  const cdp = { send(method) { if (method === 'Emulation.clearDeviceMetricsOverride') throw new Error('KHONG_LUU'); } };
+  await assert.rejects(emptyPreflight(page, cdp, () => {}), /Không hoàn tất dọn preflight/);
+  assert.equal(actions.at(-1), 'Giữ dữ liệu hiện tại');
+  assert.ok(!actions.includes('Xác nhận khôi phục'));
+});
+
+for (const [missing, label, count] of [
+  ['backup-restore-internal-ash_ui_audit_seed.zip', 'Chọn ZIP nội bộ', 0],
+  ['dialog.restore-preflight[open]', 'Chờ dialog preflight', 1],
+  [null, 'Đo preflight', 0],
+]) {
+  test('Axe-win · ' + label + ' thất bại có số đo, không che vi phạm A', async t => {
+    const c = output(t, 'win', true);
+    const { page, cdp } = mockPreflight(t, missing);
+    if (!missing) cdp.send = () => ({ result: { value: {
+      error: 'overflow', overflow: { scrollHeight: 215, clientHeight: 215 },
+    } } });
+    const { cells, preflight } = c.result.axe;
+    for (const row of cells) {
+      const data = pass();
+      if (row === cells[0]) data.counts.A = count;
+      recordAxe(c, row, data);
+    }
+    const copy = (c, run, blocked, build, visit, options) => { if (options?.empty) return visit(page); };
+    const run = runAxeWin(c, {}, false, { port: 9333 }, copy);
+    if (count) assert.equal(await run, true);
+    else await assert.rejects(run, e => e instanceof Missing && e.message.startsWith(label));
+    finishAxe('.', c.result);
+    assert.equal(await exitCode(c.result), 1);
+    assert.equal(c.result.status, count ? 'PRODUCT_BUG_REPRODUCED' : 'NOT_TESTED');
+    assert.equal(preflight.status, 'NOT_TESTED');
+    assert.ok(preflight.reason.startsWith(label));
+    assert.match(preflight.reason, missing ? /matches=0.*visible=false.*Hết thời gian/ : /scrollHeight=215.*clientHeight=215/);
+    assert.doesNotMatch(c.files.get('empty-preflight-ivory.json'), /KHONG_LUU/);
+    assert.equal(JSON.parse(c.files.get('empty-preflight-ivory.json')).reason, preflight.reason);
+  });
+}
 
 function preflightFixture({ scrollHeight = 600, clientHeight = 200, empty = true, status = 'passes' } = {}) {
   const document = documentMock();
@@ -422,7 +521,8 @@ function preflightFixture({ scrollHeight = 600, clientHeight = 200, empty = true
 test('Kho trống · không quét nếu thiếu tràn, không có chiều cao hoặc thiếu nhãn kho trống', async () => {
   for (const args of [{ scrollHeight: 200 }, { clientHeight: 0 }, { empty: false }]) {
     const f = preflightFixture(args);
-    await assert.rejects(scan(f.evaluate, { theme: 'ivory', screen: 'empty-preflight' }, axe.source), Missing);
+    await assert.rejects(scan(f.evaluate, { theme: 'ivory', screen: 'empty-preflight' }, axe.source),
+      args.empty === false ? /empty=false.*hash=true/ : /scrollHeight=\d+.*clientHeight=\d+/);
     assert.equal(f.calls(), 0);
   }
 });
