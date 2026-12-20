@@ -128,19 +128,18 @@
   min-height: var(--control-min);
 }
 .oc-editor .oc-target input { flex-shrink: 0; width: 18px; height: 18px; }
-.oc-editor .studio-pane { max-height: min(92dvh, var(--visible-height, 100dvh)); }
 .oc-editor .studio-pane > header { flex-wrap: nowrap; gap: 8px; }
+.oc-editor .studio-pane > footer { justify-content: flex-end; }
+/* Giữ đủ chỗ cho ô nhập giữa tiêu đề và hàng nút khi IME mở ở màn ngang. */
+:root[data-ime-open] .oc-editor .studio-pane { padding-block: 4px; gap: 4px; }
 .oc-editor .studio-pane > header h2 { font-size: 1.125rem; overflow-wrap: anywhere; }
 .oc-editor .studio-pane p { overflow-wrap: anywhere; }
-.oc-editor .studio-pane > section { display: grid; gap: 12px; }
+.oc-editor .studio-pane > section { display: grid; gap: 12px; overflow: auto; }
 .oc-editor .studio-pane [role='alert'] { color: var(--text-primary); font-weight: 600; }
 @media (max-width: 859px), (max-height: 540px) {
   .oc-editor .oc-grid { grid-template-columns: minmax(0, 1fr); gap: 12px; }
   .oc-editor .oc-scroll { --oc-height: max(120px, 42dvh); }
   .oc-editor .oc-picture { position: static; }
-  .oc-editor .studio-pane { max-height: none; }
-  .studio-dialog.oc-editor { max-height: min(100dvh, var(--visible-height, 100dvh)); }
-  .oc-editor .oc-grid { overflow: visible; }
 }
 .oc-prompt {
   font-size: 0.875rem;

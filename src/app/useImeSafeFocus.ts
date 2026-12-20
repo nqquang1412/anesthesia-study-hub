@@ -7,7 +7,7 @@ const MIN_IME_SHRINK_PX = 80;
 declare global {
   interface Window {
     // MainActivity gửi px vật lý, có thể trước khi AppShell được gắn.
-    __ashIme?: { open: boolean; inset: number; height: number };
+    __ashIme?: { open: boolean; inset: number; height: number; top?: number; bottom?: number };
   }
 }
 
@@ -20,14 +20,29 @@ function revealField(top: number, bottom: number) {
   const actions = field.closest('.ime-form')?.querySelector('.ime-actions') ??
     field.closest('.inline-cloze-drawer, .reader-toc > form')?.lastElementChild;
   if (actions) bottom = Math.min(bottom, actions.getBoundingClientRect().top);
+  const scrollers: HTMLElement[] = [];
   for (let el = field.parentElement; el; el = el.parentElement) {
     if (!['auto', 'scroll'].includes(getComputedStyle(el).overflowY)) continue;
     const bounds = el.getBoundingClientRect();
     top = Math.max(top, bounds.top);
     bottom = Math.min(bottom, bounds.bottom);
+    if (el.scrollHeight > el.clientHeight) scrollers.push(el);
   }
   const rect = field.getBoundingClientRect();
   if (rect.bottom <= bottom - 8 && rect.top >= top) return;
+  // scrollIntoView căn giữa toàn panel, kể cả phần nằm dưới hàng nút.
+  // Dịch đúng phần bị che, chỉ trong các vùng cuộn chứa ô đang nhập.
+  if (scrollers.length && bottom > top) {
+    const target = Math.max(top, Math.min(rect.top, bottom - 8 - rect.height));
+    let delta = rect.top < target ? Math.floor(rect.top - target) : Math.ceil(rect.top - target);
+    for (const el of scrollers) {
+      const before = el.scrollTop;
+      el.scrollTop += delta;
+      delta -= el.scrollTop - before;
+      if (Math.abs(delta) < 1) break;
+    }
+    return;
+  }
   field.scrollIntoView({
     block: 'center', inline: 'nearest',
     behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth',
@@ -73,13 +88,19 @@ export function useImeSafeFocus() {
         // WebView có thể tự co layout viewport mà không đổi kích thước View.
         // So sánh hai mép dưới thay vì trừ inset khỏi visualViewport.height.
         const dpr = window.devicePixelRatio;
+        if (native?.top != null) {
+          root.style.setProperty('--android-inset-top', `${Math.ceil(native.top / dpr)}px`);
+        }
+        // Dành chỗ cho thanh ba nút đến khi WebView gửi số đo đầu tiên, kể cả 0.
+        const bottom = native?.bottom == null ? 48 : Math.ceil(native.bottom / dpr);
+        root.style.setProperty('--android-inset-bottom', `${bottom}px`);
         const layoutOverlap = native
           ? Math.min(native.inset / dpr, Math.max(0, layout - (native.height - native.inset) / dpr))
           : shrink;
         const inset = Math.max(0, layoutOverlap - top);
         root.style.setProperty('--ime-inset', `${open ? inset : 0}px`);
         root.toggleAttribute('data-ime-open', open);
-        if (open) height = Math.min(height, layout - inset);
+        if (open) height = Math.max(0, Math.min(height, layout - inset - top));
         schedule();
       }
       root.style.setProperty('--visible-height', `${height}px`);
@@ -114,6 +135,8 @@ export function useImeSafeFocus() {
       if (android) {
         if (frame) cancelAnimationFrame(frame);
         root.style.removeProperty('--ime-inset');
+        root.style.removeProperty('--android-inset-top');
+        root.style.removeProperty('--android-inset-bottom');
         root.removeAttribute('data-ime-open');
       }
     };

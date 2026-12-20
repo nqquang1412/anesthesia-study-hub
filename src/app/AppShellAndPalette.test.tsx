@@ -296,6 +296,39 @@ afterEach(async () => {
 });
 
 describe('AppShell', () => {
+  it('Android gửi surfaceTone theo bề mặt khi đổi giao diện, mở Reader và đóng lớp phủ', async () => {
+    vi.spyOn(navigator, 'userAgent', 'get').mockReturnValue('Android 16');
+    vi.mocked(isTauri).mockReturnValue(true);
+    const render = (theme: 'light' | 'dark', reader = false) => act(async () => {
+      root!.render(
+        <AppShell activeSection={reader ? 'library' : 'dashboard'} onSelectSection={vi.fn()}
+          theme={theme} onToggleTheme={vi.fn()} serifReading={false} onToggleSerif={vi.fn()}
+          onOpenCommandPalette={vi.fn()} breadcrumbTitle="Kiểm thử" hideMobileChrome={reader}>
+          {reader && <div className="pdf-reader" data-immersive="true" data-reading-tone="night" />}
+          <dialog className="studio-dialog overlay-fullscreen" />
+        </AppShell>,
+      );
+    });
+    const expectTone = (theme: string, surfaceTone: string) => {
+      expect(document.documentElement.dataset.surfaceTone).toBe(surfaceTone);
+      expect(vi.mocked(invoke).mock.calls.filter(([cmd]) => cmd === 'set_system_bar_theme').at(-1))
+        .toEqual(['set_system_bar_theme', { theme, surfaceTone }]);
+    };
+    await render('dark');
+    expectTone('dark', 'dark');
+    await render('light');
+    expectTone('light', 'light');
+    const dialog = container!.querySelector('dialog')!;
+    await act(async () => { dialog.open = true; });
+    expectTone('light', 'dark');
+    await act(async () => { dialog.open = false; });
+    expectTone('light', 'light');
+    await render('light', true);
+    expectTone('light', 'dark');
+    await act(async () => { container!.querySelector<HTMLElement>('.pdf-reader')!.dataset.readingTone = 'sepia'; });
+    expectTone('light', 'light');
+  });
+
   it.each([640, 1280])('Windows %i px có cảm ứng, gợi ý theo bàn phím và giữ phím trong tooltip', async width => {
     vi.stubGlobal('innerWidth', width);
     vi.spyOn(navigator, 'platform', 'get').mockReturnValue('Win32');
@@ -1881,6 +1914,8 @@ describe('App integration smoke', () => {
       await clickButton('.mobile-topbar [aria-label="Cài đặt"]');
       await clickButton('[aria-label="Chọn giao diện"] button:last-child');
       expect(invoke).toHaveBeenCalledWith('ui_prefs_set', { patch: { colorScheme: 'light' } });
+      expect(invoke).toHaveBeenCalledWith('set_system_bar_theme', { theme: 'light', surfaceTone: 'light' });
+      expect(document.documentElement.dataset.surfaceTone).toBe('light');
       expect(document.documentElement.dataset.theme).toBe('light');
       expect(localStorage.getItem('ash-color-scheme')).toBe('light');
       expect(container!.textContent).toContain('Không lưu được tùy chọn giao diện');
@@ -2567,6 +2602,155 @@ it('phân biệt hủy SAF và lỗi đọc bộ câu hỏi trên Android', asyn
   expect(container!.querySelector('[role="alert"]')?.textContent).toBe('Không đọc được tệp');
 });
 
+function mockSettingsPreflight() {
+  mockedApi.backupPreflightZipDialog.mockResolvedValueOnce({
+    token: 'tok-settings-reg-1',
+    sourceKind: 'externalZip',
+    sourceFileName: null,
+    displayName: 'backup.zip',
+    archiveSha256: 'a'.repeat(64),
+    archiveBytes: 1024,
+    schemaVersion: 1,
+    createdAtUtc: '2026-12-10T01:00:00Z',
+    includesPdfs: false,
+    fileCount: 1,
+    pdfFileCount: 0,
+    mediaFileCount: 0,
+    totalExpandedBytes: 2048,
+    backupCounts: { questionCount: 0, flashcardCount: 0, srsReviewCount: 0, bookCount: 0, hasInProgressExam: false },
+    liveStoreUnavailable: false,
+    liveCounts: { questionCount: 4, flashcardCount: 0, srsReviewCount: 0, bookCount: 0, hasInProgressExam: false },
+    isLiveStoreEmpty: false,
+    requiresOverwriteAck: true,
+    preRestoreWillIncludePdfs: false,
+    rescueCopyRequired: false,
+    livePendingSyncOutboxCount: 0,
+    livePendingResourceOutboxCount: 0,
+    liveOpenTutorOrPracticeCount: 0,
+    liveResourceDraftCount: 0,
+    pdfsRemovedOnRestoreCount: 0,
+    pdfsOverwrittenOnRestoreCount: 0,
+    backupBooksMissingPdfOnDeviceCount: 0,
+    backupBooksMismatchedPdfOnDeviceCount: 0,
+    requiredDiskBytes: 256_000_000,
+    availableDiskBytes: 2_000_000_000,
+    insufficientDiskSpace: false,
+    ttlSeconds: 600,
+  });
+}
+
+function mockSettingsRestore() {
+  mockSettingsPreflight();
+  mockedApi.backupConfirmRestore.mockResolvedValueOnce({
+    restoredFiles: 1,
+    schemaVersion: 1,
+    restoredPdfs: 0,
+    syncPaused: false,
+    preRestoreBackupFile: 'ash_backup_pre_restore_1.zip',
+    activeExamSessionId: null,
+    recoveredFromLockedStore: false,
+    cleanupWarning: null,
+  });
+}
+
+describe('RestorePreflightDialog từ Cài đặt trên thanh tiêu đề', () => {
+  it('Back hủy đúng lớp, trả focus về nút khôi phục và không báo thành công', async () => {
+    vi.stubGlobal('innerWidth', 360);
+    vi.spyOn(navigator, 'userAgent', 'get').mockReturnValue('Android 16');
+    mockSettingsPreflight();
+    await act(async () => root!.render(<App />));
+    const trigger = container!.querySelector<HTMLButtonElement>('.mobile-topbar [aria-label="Cài đặt"]')!;
+    trigger.focus();
+    await clickButton('.mobile-topbar [aria-label="Cài đặt"]');
+    await clickButton('#settings-tab-sync');
+    await clickButton('[aria-controls="settings-sync-backup"]');
+    const restore = container!.querySelector<HTMLButtonElement>('[data-testid="backup-restore-dialog-btn"]')!;
+    restore.focus();
+    await act(async () => restore.click());
+    expect(container!.querySelectorAll('dialog[open]')).toHaveLength(2);
+    await act(async () => { expect(window.__ashHandleBack!()).toBe(true); });
+    expect(container!.querySelector('dialog.restore-preflight')).toBeNull();
+    expect(container!.querySelector('dialog.settings-overlay[open]')).not.toBeNull();
+    expect(document.activeElement).toBe(restore);
+    await act(async () => { expect(window.__ashHandleBack!()).toBe(true); });
+    expect(document.activeElement).toBe(trigger);
+    expect(mockedApi.backupConfirmRestore).not.toHaveBeenCalled();
+    expect(container!.textContent).not.toContain('Đã khôi phục dữ liệu từ bản sao lưu.');
+  });
+
+  it.each([
+    { width: 393, height: 873, dpr: 2.75, bottom: 84, inset: 31 },
+    { width: 360, height: 640, dpr: 3, bottom: 144, inset: 48 },
+  ])('giữ hai nút ngoài vùng cuộn ở $width×$height và báo thành công sau khi đóng dialog', async ({
+    width, height, dpr, bottom, inset,
+  }) => {
+    vi.stubGlobal('innerWidth', width);
+    vi.stubGlobal('innerHeight', height);
+    vi.stubGlobal('devicePixelRatio', dpr);
+    vi.stubGlobal('__ashIme', { open: false, inset: 0, height: Math.round(height * dpr), top: 24 * dpr, bottom });
+    vi.spyOn(navigator, 'userAgent', 'get').mockReturnValue('Android 16');
+    vi.mocked(isTauri).mockReturnValue(true);
+    localStorage.setItem('ash-color-scheme', 'light');
+    mockSettingsRestore();
+    await act(async () => root!.render(<App />));
+    await clickButton('.mobile-topbar [aria-label="Cài đặt"]');
+    await clickButton('#settings-tab-sync');
+    await clickButton('[aria-controls="settings-sync-backup"]');
+    await clickButton('[data-testid="backup-restore-dialog-btn"]');
+    const dialog = container!.querySelector<HTMLDialogElement>('dialog.restore-preflight[open]')!;
+    expect(dialog.classList.contains('overlay-fullscreen')).toBe(true);
+    expect(document.documentElement.dataset.surfaceTone).toBe('dark');
+    expect(dialog.querySelector('table')).toBeNull();
+    expect(dialog.querySelectorAll('dl dt')).toHaveLength(5);
+    expect(dialog.querySelectorAll('dl dd')).toHaveLength(10);
+    expect(dialog.querySelector('dl dd')?.textContent).toContain('Kho trên máy hiện tại: 4');
+    expect(dialog.querySelector('dl dd + dd')?.textContent).toContain('Trong bản sao lưu: 0');
+    const viewport = document.documentElement.style;
+    expect(viewport.getPropertyValue('--visible-height')).toBe(`${height}px`);
+    expect(viewport.getPropertyValue('--android-inset-bottom')).toBe(`${inset}px`);
+    const body = dialog.querySelector<HTMLElement>(':scope > [data-testid="restore-preflight-body"]')!;
+    // Hồi quy Android WebView: vùng cuộn có tên + focus được che toàn bộ nội dung khỏi cây accessibility.
+    for (const attr of ['role', 'aria-labelledby', 'aria-label', 'tabindex']) expect(body.hasAttribute(attr)).toBe(false);
+    const footer = dialog.querySelector<HTMLElement>(':scope > footer')!;
+    expect(body.matches('.min-h-0.overflow-auto')).toBe(true);
+    expect(body.querySelector('dl')).not.toBeNull();
+    expect(body.querySelector('[data-testid="restore-overwrite-ack-checkbox"]')).not.toBeNull();
+    expect(footer.classList.contains('shrink-0')).toBe(true);
+    const cancel = footer.querySelector<HTMLButtonElement>('[data-testid="restore-preflight-cancel-btn"]')!;
+    const confirm = footer.querySelector<HTMLButtonElement>('[data-testid="restore-preflight-confirm-btn"]')!;
+    expect(document.activeElement).toBe(cancel);
+    expect(confirm.disabled).toBe(true);
+    // jsdom chỉ kiểm tra cấu trúc và inset. Đo thêm tọa độ khi có trình duyệt dựng layout.
+    if (dialog.clientWidth > 0) {
+      expect(dialog.scrollWidth).toBeLessThanOrEqual(dialog.clientWidth);
+      expect(body.scrollWidth).toBeLessThanOrEqual(body.clientWidth);
+      const bounds = footer.getBoundingClientRect();
+      expect(bounds.bottom).toBeLessThanOrEqual(height - inset - 8);
+      for (const button of [cancel, confirm]) {
+        const rect = button.getBoundingClientRect();
+        expect(rect.top).toBeGreaterThanOrEqual(bounds.top);
+        expect(rect.bottom).toBeLessThanOrEqual(bounds.bottom);
+        expect(rect.height).toBeGreaterThanOrEqual(48);
+      }
+      body.scrollTop = body.scrollHeight;
+      expect(footer.getBoundingClientRect().bottom).toBe(bounds.bottom);
+    }
+    await act(async () => {
+      vi.stubGlobal('innerWidth', 400);
+      window.dispatchEvent(new Event('resize'));
+    });
+    expect(dialog.querySelectorAll('tbody tr')).toHaveLength(5);
+    expect(dialog.querySelector('dl')).toBeNull();
+    await clickButton('[data-testid="restore-overwrite-ack-checkbox"]');
+    await clickButton('[data-testid="restore-preflight-confirm-btn"]');
+    expect(mockedApi.backupConfirmRestore).toHaveBeenCalledWith('tok-settings-reg-1', true);
+    expect(container!.querySelector('dialog[open]')).toBeNull();
+    expect(container!.querySelector('[data-testid="settings-view"]')).not.toBeNull();
+    expect(container!.textContent).toContain('Đã khôi phục dữ liệu từ bản sao lưu.');
+    expect(mockedApi.backupCancelRestorePreflight).not.toHaveBeenCalled();
+  });
+});
+
 describe('Cài đặt: kết quả nhập độc lập với thống kê QBank', () => {
   const empty = {
     sourceCount: 0, releaseCount: 0, moduleCount: 0, lessonCount: 0,
@@ -2639,50 +2823,7 @@ describe('Cài đặt: kết quả nhập độc lập với thống kê QBank',
 
     await clickButton('#settings-tab-sync');
     await clickButton('[aria-controls="settings-sync-backup"]');
-    mockedApi.backupPreflightZipDialog.mockResolvedValueOnce({
-      token: 'tok-settings-reg-1',
-      sourceKind: 'externalZip',
-      sourceFileName: null,
-      displayName: 'backup.zip',
-      archiveSha256: 'a'.repeat(64),
-      archiveBytes: 1024,
-      schemaVersion: 1,
-      createdAtUtc: '2026-12-10T01:00:00Z',
-      includesPdfs: false,
-      fileCount: 1,
-      pdfFileCount: 0,
-      mediaFileCount: 0,
-      totalExpandedBytes: 2048,
-      backupCounts: { questionCount: 0, flashcardCount: 0, srsReviewCount: 0, bookCount: 0, hasInProgressExam: false },
-      liveStoreUnavailable: false,
-      liveCounts: { questionCount: 4, flashcardCount: 0, srsReviewCount: 0, bookCount: 0, hasInProgressExam: false },
-      isLiveStoreEmpty: false,
-      requiresOverwriteAck: true,
-      preRestoreWillIncludePdfs: false,
-      rescueCopyRequired: false,
-      livePendingSyncOutboxCount: 0,
-      livePendingResourceOutboxCount: 0,
-      liveOpenTutorOrPracticeCount: 0,
-      liveResourceDraftCount: 0,
-      pdfsRemovedOnRestoreCount: 0,
-      pdfsOverwrittenOnRestoreCount: 0,
-      backupBooksMissingPdfOnDeviceCount: 0,
-      backupBooksMismatchedPdfOnDeviceCount: 0,
-      requiredDiskBytes: 256_000_000,
-      availableDiskBytes: 2_000_000_000,
-      insufficientDiskSpace: false,
-      ttlSeconds: 600,
-    });
-    mockedApi.backupConfirmRestore.mockResolvedValueOnce({
-      restoredFiles: 1,
-      schemaVersion: 1,
-      restoredPdfs: 0,
-      syncPaused: false,
-      preRestoreBackupFile: 'ash_backup_pre_restore_1.zip',
-      activeExamSessionId: null,
-      recoveredFromLockedStore: false,
-      cleanupWarning: null,
-    });
+    mockSettingsRestore();
     mockedApi.qbankGetStats.mockRejectedValueOnce('Lỗi đọc dữ liệu đã khôi phục');
     await clickButton('[data-testid="backup-restore-dialog-btn"]');
     await act(async () => document.querySelector<HTMLInputElement>('[data-testid="restore-overwrite-ack-checkbox"]')!.click());

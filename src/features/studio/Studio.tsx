@@ -1,5 +1,5 @@
 import { invoke } from '@tauri-apps/api/core';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { ChartNoAxesColumn, X } from 'lucide-react';
 import { useBackLayer } from '../../app/backStack';
 import { useModal } from '../../app/useModal';
@@ -65,7 +65,7 @@ export function Studio({ resume, onOpenQuestion, isStrictExam = false }: StudioP
         <ChartNoAxesColumn size={16} />
         Điểm yếu
       </button>
-      <dialog ref={ref} className="studio-dialog" aria-label="Điểm yếu"
+      <dialog ref={ref} className="studio-dialog overlay-fullscreen" aria-label="Điểm yếu"
         onClose={e => { if (!e.currentTarget.open) setOpen(false); }}>
         {open && (
           <Report
@@ -113,7 +113,18 @@ function Report({
   const [crammingQuestionId, setCrammingQuestionId] = useState<number | null>(null);
   const [clozeNotice, setClozeNotice] = useState<string | null>(null);
   const clozeSeqRef = useRef(0);
+  const clozePanel = useRef<HTMLDivElement>(null);
+  const clozeTrigger = useRef<HTMLButtonElement | null>(null);
   const unmountedRef = useRef(false);
+
+  useLayoutEffect(() => {
+    if (clozeSeed) {
+      clozePanel.current?.focus({ preventScroll: true });
+    } else if (clozeTrigger.current) {
+      clozeTrigger.current.focus({ preventScroll: true });
+      clozeTrigger.current = null;
+    }
+  }, [clozeSeed]);
 
   useEffect(() => {
     unmountedRef.current = false;
@@ -128,7 +139,7 @@ function Report({
     }
   }, [isStrictExam, clozeSeed]);
 
-  async function handleOpenCloze(questionId: number) {
+  async function handleOpenCloze(questionId: number, trigger: HTMLButtonElement) {
     if (isStrictExam) {
       setError('Đang trong chế độ Thi thử nghiêm ngặt: khóa tạo thẻ Cloze.');
       return;
@@ -144,6 +155,7 @@ function Report({
         setError(`Không tìm thấy câu hỏi #${questionId}.`);
         return;
       }
+      clozeTrigger.current = trigger;
       setClozeSeed(
         buildInlineClozeSeed({
           questionId: detail.questionId,
@@ -399,115 +411,117 @@ function Report({
       </div>
     );
   return (
-    <div className="studio-pane">
-      <header>
-        <h2>Điểm yếu</h2>
-        <button className="ghost-btn" aria-label="Đóng phân tích" onClick={() => requestLeave(close)}>
-          <X size={18} />
-        </button>
-      </header>
-      <fieldset className="studio-mode-switch segmented" disabled={busy}>
-        {[false, true].map((v) => (
-          <button
-            key={String(v)}
-            className={`segmented-btn ${cards === v ? 'is-active' : ''}`}
-            aria-pressed={cards === v}
-            onClick={() => {
-              requestLeave(() => {
-                setClozeSeed(null);
-                setClozeNotice(null);
-                reset();
-                setGroups([]);
-                setModule('');
-                setLesson('');
-                setCards(v);
-              });
-            }}
-          >
-            {v ? 'Thẻ' : 'Câu hỏi'}
+    <div className="studio-pane studio-report">
+      <div className="studio-report-head">
+        <header>
+          <h2>Điểm yếu</h2>
+          <button className="ghost-btn" aria-label="Đóng phân tích" onClick={() => requestLeave(close)}>
+            <X size={18} />
           </button>
-        ))}
-      </fieldset>
-      <fieldset className="studio-filters" disabled={busy}>
-        <select
-          aria-label={cards ? 'Bộ thẻ' : 'Chuyên đề'}
-          value={module}
-          onChange={(e) => {
-            reset();
-            setLesson('');
-            setModule(e.target.value);
-          }}
-        >
-          <option value="">{cards ? 'Mọi bộ thẻ' : 'Mọi chuyên đề'}</option>
-          {Object.entries(page?.topics ?? {}).map(([k, v]) => (
-            <option key={k} value={k}>
-              {v}
-            </option>
+        </header>
+        <fieldset className="studio-mode-switch segmented" disabled={busy}>
+          {[false, true].map((v) => (
+            <button
+              key={String(v)}
+              className={`segmented-btn ${cards === v ? 'is-active' : ''}`}
+              aria-pressed={cards === v}
+              onClick={() => {
+                requestLeave(() => {
+                  setClozeSeed(null);
+                  setClozeNotice(null);
+                  reset();
+                  setGroups([]);
+                  setModule('');
+                  setLesson('');
+                  setCards(v);
+                });
+              }}
+            >
+              {v ? 'Thẻ' : 'Câu hỏi'}
+            </button>
           ))}
-        </select>
-        {!cards && (
+        </fieldset>
+        <fieldset className="studio-filters" disabled={busy}>
           <select
-            aria-label="Bài"
-            value={lesson}
+            aria-label={cards ? 'Bộ thẻ' : 'Chuyên đề'}
+            value={module}
             onChange={(e) => {
               reset();
-              setLesson(e.target.value);
+              setLesson('');
+              setModule(e.target.value);
             }}
           >
-            <option value="">Mọi bài</option>
-            {Object.entries(page?.lessons ?? {}).map(([k, v]) => (
+            <option value="">{cards ? 'Mọi bộ thẻ' : 'Mọi chuyên đề'}</option>
+            {Object.entries(page?.topics ?? {}).map(([k, v]) => (
               <option key={k} value={k}>
                 {v}
               </option>
             ))}
           </select>
-        )}
-        <div className="ash-filter-chips" role="group" aria-label="Nhóm tiêu chí">
-          {(cards
-            ? [
-                ['lapses', 'Khó nhớ'],
-                ['recent', 'Thẻ mới 7 ngày'],
-              ]
-            : kinds
-          ).map(([id, name]) => (
-            <button
-              className="ash-chip"
-              key={id}
-              aria-pressed={groups.includes(id)}
-              onClick={() => {
+          {!cards && (
+            <select
+              aria-label="Bài"
+              value={lesson}
+              onChange={(e) => {
                 reset();
-                setGroups((old) => (old.includes(id) ? old.filter((g) => g !== id) : [...old, id]));
+                setLesson(e.target.value);
               }}
             >
-              {name}
-            </button>
-          ))}
-        </div>
-      </fieldset>
-      {isStrictExam && (
-        <p role="status" className="m-0 text-xs font-medium" style={{ color: 'var(--warn)' }}>
-          Đang trong chế độ Thi thử nghiêm ngặt: khóa mở câu hỏi, tạo thẻ Cloze và ôn cấp tốc.
-        </p>
-      )}
-      {error && <p role="alert">{error}</p>}
-      {clozeNotice && (
-        <p role="status" className="m-0 text-xs" style={{ color: 'var(--ok)' }}>
-          {clozeNotice}
-        </p>
-      )}
-      {page && !pending && (
-        <p role="status">
-          {page.total} mục ·{' '}
-          {cards
-            ? page.samples + ' thẻ đang hoạt động'
-            : page.samples +
-              ' câu có đáp án · ' +
-              page.skipped +
-              ' lượt bỏ trống trong 30 ngày đến ' +
-              new Date(page.asOf).toLocaleDateString('vi-VN') +
-              (page.underSampled ? ' · ' + page.underSampled + ' chuyên đề chưa đủ 5 câu' : '')}
-        </p>
-      )}
+              <option value="">Mọi bài</option>
+              {Object.entries(page?.lessons ?? {}).map(([k, v]) => (
+                <option key={k} value={k}>
+                  {v}
+                </option>
+              ))}
+            </select>
+          )}
+          <div className="ash-filter-chips" role="group" aria-label="Nhóm tiêu chí">
+            {(cards
+              ? [
+                  ['lapses', 'Khó nhớ'],
+                  ['recent', 'Thẻ mới 7 ngày'],
+                ]
+              : kinds
+            ).map(([id, name]) => (
+              <button
+                className="ash-chip"
+                key={id}
+                aria-pressed={groups.includes(id)}
+                onClick={() => {
+                  reset();
+                  setGroups((old) => (old.includes(id) ? old.filter((g) => g !== id) : [...old, id]));
+                }}
+              >
+                {name}
+              </button>
+            ))}
+          </div>
+        </fieldset>
+        {isStrictExam && (
+          <p role="status" className="m-0 text-xs font-medium" style={{ color: 'var(--warn)' }}>
+            Đang trong chế độ Thi thử nghiêm ngặt: khóa mở câu hỏi, tạo thẻ Cloze và ôn cấp tốc.
+          </p>
+        )}
+        {error && <p role="alert">{error}</p>}
+        {clozeNotice && (
+          <p role="status" className="m-0 text-xs" style={{ color: 'var(--ok)' }}>
+            {clozeNotice}
+          </p>
+        )}
+        {page && !pending && (
+          <p className="studio-summary" role="status">
+            {page.total} mục ·{' '}
+            {cards
+              ? page.samples + ' thẻ đang hoạt động'
+              : page.samples +
+                ' câu có đáp án · ' +
+                page.skipped +
+                ' lượt bỏ trống trong 30 ngày đến ' +
+                new Date(page.asOf).toLocaleDateString('vi-VN') +
+                (page.underSampled ? ' · ' + page.underSampled + ' chuyên đề chưa đủ 5 câu' : '')}
+          </p>
+        )}
+      </div>
       <div className="studio-list" key={offset} aria-busy={pending}>
         {pending
           ? 'Đang tổng hợp…'
@@ -574,7 +588,10 @@ function Report({
                           type="button"
                           className="secondary-btn min-h-[48px] px-3 text-xs md:min-h-8"
                           disabled={busy || loadingClozeId !== null || isStrictExam}
-                          onClick={() => requestLeave(() => void handleOpenCloze(qid))}
+                          onClick={event => {
+                            const trigger = event.currentTarget;
+                            requestLeave(() => void handleOpenCloze(qid, trigger));
+                          }}
                         >
                           {loadingClozeId === qid ? 'Đang tải…' : 'Tạo Cloze'}
                         </button>
@@ -604,7 +621,9 @@ function Report({
       </div>
       {clozeSeed && !isStrictExam && (
         <div
-          className="overflow-hidden rounded-xl border"
+          ref={clozePanel}
+          tabIndex={-1}
+          className="studio-cloze rounded-xl border"
           style={{ borderColor: 'var(--border)' }}
         >
           <InlineClozeDrawer

@@ -199,7 +199,7 @@ function EditorSession({ book, id, page = 0, close }: Props) {
   }
 
   return (
-    <dialog className="studio-dialog oc-editor" aria-label="Chỉnh thẻ ảnh" ref={ref}
+    <dialog className="studio-dialog oc-editor overlay-fullscreen" aria-label="Chỉnh thẻ ảnh" ref={ref}
       onCompositionStart={() => { composing.current = true; }}
       onCompositionEnd={() => { composing.current = false; }}
       onKeyDown={e => {
@@ -232,15 +232,6 @@ function EditorSession({ book, id, page = 0, close }: Props) {
             {confirm === 'save' && deleted > 0 && (
               <p role="alert">Bạn đã bỏ {deleted} vùng. Khi lưu, {deleted} thẻ liên kết sẽ bị xóa khỏi bộ và ngừng ôn.</p>
             )}
-            <div className="studio-filters">
-              <button ref={back} className="secondary-btn" disabled={busy} onClick={() => setConfirm(undefined)}>
-                Quay lại
-              </button>
-              <button className="primary-btn" disabled={busy}
-                onClick={() => confirm === 'discard' ? close(false) : void save()}>
-                {confirm === 'discard' ? 'Bỏ thay đổi' : busy ? 'Đang lưu…' : 'Xác nhận lưu'}
-              </button>
-            </div>
           </section>
         ) : !url ? (!error && <p role="status">Đang mở hình nguồn…</p>) : (
           <div className="oc-grid">
@@ -308,12 +299,6 @@ function EditorSession({ book, id, page = 0, close }: Props) {
                     </select>
                   </label>
                   {!projected && <p role="alert">Khung cắt phải chứa trọn các vùng đã vẽ.</p>}
-                  <button className="primary-btn" disabled={!ready || !projected} onClick={() => {
-                    if (!projected) return;
-                    change(projected);
-                    setCrop(undefined);
-                    setTool(regions.length ? 'select' : 'draw');
-                  }}>Dùng vùng cắt</button>
                 </>
               ) : (
                 <>
@@ -357,12 +342,35 @@ function EditorSession({ book, id, page = 0, close }: Props) {
                   )}
                   {(!q || !!missing) && <p role="status">{!q ? 'Thêm ít nhất một vùng để lưu thẻ.'
                     : 'Còn ' + missing + ' vùng chưa có đáp án.'}</p>}
-                  <button className="primary-btn" disabled={!canSave}
-                    onClick={() => setConfirm('save')}>Lưu {questions.length} thẻ</button>
                 </>
               )}
             </div>
           </div>
+        )}
+        {confirm ? (
+          <footer>
+            <button ref={back} className="secondary-btn" disabled={busy} onClick={() => setConfirm(undefined)}>
+              Quay lại
+            </button>
+            <button className="primary-btn" disabled={busy}
+              onClick={() => confirm === 'discard' ? close(false) : void save()}>
+              {confirm === 'discard' ? 'Bỏ thay đổi' : busy ? 'Đang lưu…' : 'Xác nhận lưu'}
+            </button>
+          </footer>
+        ) : url && (
+          <footer>
+            {crop ? (
+              <button className="primary-btn" disabled={!ready || !projected} onClick={() => {
+                if (!projected) return;
+                change(projected);
+                setCrop(undefined);
+                setTool(regions.length ? 'select' : 'draw');
+              }}>Dùng vùng cắt</button>
+            ) : (
+              <button className="primary-btn" disabled={!canSave}
+                onClick={() => setConfirm('save')}>Lưu {questions.length} thẻ</button>
+            )}
+          </footer>
         )}
       </div>
     </dialog>

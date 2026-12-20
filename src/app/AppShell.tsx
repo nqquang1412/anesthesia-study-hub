@@ -3,6 +3,8 @@ import { useImeSafeFocus } from './useImeSafeFocus';
 import { BackLayersInert } from './backStack';
 import { readingFontChoice } from './readingFont';
 import { desktopHost, useViewportWidth } from './layout';
+import { invoke, isTauri } from '@tauri-apps/api/core';
+import { SettingsView, type SettingsViewProps } from '../features/settings/SettingsView';
 import {
   BookOpen,
   Ellipsis,
@@ -19,7 +21,7 @@ import {
   Sun,
   Type,
 } from 'lucide-react';
-import { type ReactNode, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { Children, cloneElement, Fragment, isValidElement, type ReactNode, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { isEditableTarget, shouldIgnoreGlobalShortcut } from '../lib/keyboard';
 import { ashApi, type SyncStatusKind } from '../lib/tauriApi';
 
@@ -160,6 +162,63 @@ function SyncStatusPill() {
   );
 }
 
+// Khi khôi phục thành công, App chuyển màn và gỡ cả cây Cài đặt trong dialog.
+// Chỉ báo kết quả từ callback đã xác nhận, không suy đoán từ thao tác đóng.
+function withRestoreNotice(content: ReactNode, notify: () => void): ReactNode {
+  return Children.map(content, child => {
+    if (isValidElement<{ children: ReactNode }>(child) && child.type === Fragment) {
+      return cloneElement(child, {}, withRestoreNotice(child.props.children, notify));
+    }
+    if (!isValidElement<SettingsViewProps>(child) || child.type !== SettingsView) return child;
+    return cloneElement(child, {
+      onDataChanged(cause, sessionId) {
+        if (cause === 'restore') notify();
+        child.props.onDataChanged?.(cause, sessionId);
+      },
+    });
+  });
+}
+
+function useSystemBarTone(section: AppSection, covered: boolean, theme: AppShellProps['theme'], mode: SurfaceMode) {
+  useLayoutEffect(() => {
+    if (!/Android/i.test(navigator.userAgent) || !isTauri()) return;
+    const root = document.documentElement;
+    const layers = 'dialog[open]:not(.is-docked, .settings-overlay)';
+    const readerSelector = '.ash-shell[data-study-focus] .pdf-reader[data-immersive="true"]';
+    let previous: Element | null | undefined;
+    const sync = () => {
+      const overlay = document.querySelector(layers);
+      const reader = covered ? null : document.querySelector<HTMLElement>(readerSelector);
+      const surface = overlay ?? reader;
+      // Mép ngoài các dialog nằm trên nền che tối. Reader có nền riêng,
+      // còn thanh tiêu đề Cài đặt và Tổng quan dùng nền trang.
+      const surfaceTone = overlay || reader?.dataset.readingTone === 'night' ? 'dark'
+        : reader?.dataset.readingTone === 'sepia' ? 'light' : theme;
+      if (previous === surface && root.dataset.surfaceTone === surfaceTone) return;
+      previous = surface;
+      root.dataset.surfaceTone = surfaceTone;
+      void invoke('set_system_bar_theme', { theme, surfaceTone }).catch(console.error);
+    };
+    sync();
+    // Reader tải bất đồng bộ. Các dialog con tự gọi showModal/close.
+    const observer = new MutationObserver(records => {
+      if (previous?.isConnected === false || records.some(record =>
+        record.type === 'attributes' || [...record.addedNodes].some(node =>
+          node instanceof Element && (node.matches('dialog, .pdf-reader') || node.querySelector('dialog, .pdf-reader')),
+        ),
+      )) sync();
+    });
+    observer.observe(document.body, {
+      subtree: true, childList: true,
+      attributeFilter: ['open', 'data-study-focus', 'data-immersive', 'data-reading-tone'],
+    });
+    return () => {
+      observer.disconnect();
+      delete root.dataset.surfaceTone;
+    };
+  }, [section, covered, theme, mode]);
+}
+
 export function AppShell({
   activeSection,
   onSelectSection,
@@ -193,6 +252,12 @@ export function AppShell({
   const canOpenMore = !desktop && !tabletPortraitNav && !hideMobileChrome && !commandPaletteLocked;
   const moreDialog = useModal(showMore && canOpenMore);
   const covered = !!settingsOverlay;
+  const [restoreNotice, setRestoreNotice] = useState(false);
+  useEffect(() => {
+    if (!restoreNotice) return;
+    const timer = window.setTimeout(() => setRestoreNotice(false), 8000);
+    return () => window.clearTimeout(timer);
+  }, [restoreNotice]);
   const settingsDialog = useModal(covered, settingsOverlay?.onClose);
   const settingsButton = useRef<HTMLButtonElement>(null);
   const main = useRef<HTMLElement>(null);
@@ -241,6 +306,7 @@ export function AppShell({
   const [navIndicator, setNavIndicator] = useState<{ top: number; height: number } | null>(null);
 
   useImeSafeFocus();
+  useSystemBarTone(activeSection, covered, theme, surfaceMode);
   useKeyboardHints();
 
   useLayoutEffect(() => {
@@ -583,7 +649,7 @@ export function AppShell({
     </div>
     {settingsOverlay && (
       <dialog ref={settingsDialog} aria-modal="true" aria-labelledby="settings-title"
-        className="fixed inset-x-0 m-0 w-full max-w-none max-h-none overflow-y-auto overscroll-contain border-0 p-0"
+        className="settings-overlay fixed inset-x-0 m-0 w-full max-w-none max-h-none overflow-y-auto overscroll-contain border-0 p-0"
         style={{
           top: 'var(--visible-top, 0px)', height: 'var(--visible-height, 100dvh)',
           background: 'var(--bg-page)', color: 'var(--text-primary)',
@@ -591,15 +657,22 @@ export function AppShell({
         }}>
         <header className="sticky top-0 z-10 flex items-center justify-between gap-2 border-b px-4"
           style={{ background: 'var(--bg-page)', borderColor: 'var(--border)',
-            paddingTop: 'max(env(safe-area-inset-top, 0px), 32px)' }}>
+            paddingTop: 'max(var(--status-inset), 32px)' }}>
           <h1 id="settings-title" className="m-0 text-base font-semibold">Cài đặt</h1>
           <button type="button" data-initial-focus aria-label="Đóng Cài đặt"
             className="ghost-btn min-h-12 min-w-12 justify-center" onClick={settingsOverlay.onClose}>
             <X size={20} aria-hidden="true" />
           </button>
         </header>
-        {settingsOverlay.content}
+        {withRestoreNotice(settingsOverlay.content, () => setRestoreNotice(true))}
       </dialog>
+    )}
+    {restoreNotice && !covered && (
+      <div role="status" className="pointer-events-none fixed inset-x-3 z-50 mx-auto w-fit rounded-lg border px-4 py-3 text-sm shadow-md"
+        style={{ top: 'calc(var(--visible-top, 0px) + var(--dialog-top))', background: 'var(--bg-card)',
+          borderColor: 'var(--border-strong)', color: 'var(--text-primary)' }}>
+        Đã khôi phục dữ liệu từ bản sao lưu.
+      </div>
     )}
   </>);
 }

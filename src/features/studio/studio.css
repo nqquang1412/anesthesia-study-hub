@@ -17,13 +17,10 @@
   padding: 0;
   overflow: auto;
 }
-.studio-dialog::backdrop {
-  background: var(--scrim);
-}
 .studio-pane {
   display: flex;
   flex-direction: column;
-  max-height: 92dvh;
+  max-height: min(92dvh, calc(var(--dialog-limit) - 2px));
   gap: 14px;
   padding: 20px;
   font-size: 0.875rem;
@@ -80,13 +77,10 @@
   font-weight: 600;
   box-shadow: var(--inset-top);
 }
-.studio-pane .ash-filter-chips {
-  flex: 1 1 100%;
-}
 .studio-list {
   overflow: auto;
   flex: 1 1 auto;
-  min-height: 90px;
+  min-height: 0;
   border-block: 1px solid var(--border);
   overscroll-behavior: contain;
 }
@@ -146,15 +140,8 @@
   .studio-list summary {
     padding: 14px 0;
   }
-  .studio-filters {
-    max-height: 35dvh;
-    overflow: auto;
-  }
   .studio-trigger {
     margin-left: 0;
-  }
-  .studio-pane {
-    max-height: 97dvh;
   }
 }
 
@@ -193,7 +180,70 @@ dialog.exam-insights {
 .studio-pane footer [role="status"] { font-variant-numeric: tabular-nums; }
 .studio-pane .studio-select-page { margin-inline-end: auto; }
 @media (max-width: 540px), (max-height: 540px) {
-  .studio-dialog .studio-pane { overflow-y: auto; }
-  .studio-pane .studio-list { min-height: 140px; }
   .studio-pane footer :is(button, [role="status"]) { flex: 1 1 auto; margin: 0; }
+}
+
+/* Chỉ danh sách co theo số mục. Khi xoay ngang hoặc tăng cỡ chữ,
+   phần đầu và chân quá cao vẫn cuộn được trong phần dành riêng. */
+.studio-pane.studio-report {
+  height: min(92dvh, calc(var(--dialog-limit) - 2px));
+  max-height: none;
+  overflow: clip;
+}
+.studio-report-head {
+  display: flex;
+  flex-direction: column;
+  gap: inherit;
+  min-height: 0;
+  max-height: 60%;
+  overflow-y: auto;
+  overflow-wrap: anywhere;
+}
+.studio-report-head > * { flex-shrink: 0; }
+/* Chừa chỗ cho danh sách khi các nút phân trang xuống hàng ở cỡ chữ lớn. */
+.studio-report > .studio-list { flex: 1 0 min(20%, 64px); }
+.studio-report .studio-filters {
+  display: grid;
+  flex-shrink: 0;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.studio-report .studio-filters select { width: 100%; }
+.studio-report .studio-filters select:only-of-type,
+.studio-report .ash-filter-chips { grid-column: 1 / -1; }
+.studio-report .ash-filter-chips {
+  min-width: 0;
+  margin-inline: 0;
+  flex-wrap: nowrap;
+  overflow-x: auto;
+}
+.studio-report > footer {
+  margin-top: auto;
+  max-height: 40%;
+  overflow-y: auto;
+}
+.studio-report > footer > div { min-width: 0; }
+.studio-cloze { overflow-y: auto; flex: 1 1 0; min-height: 0; }
+.studio-report:has(> .studio-cloze) > :is(.studio-list, footer, .studio-report-head) {
+  display: none;
+}
+@media (max-width: 767px), (max-height: 540px) {
+  .studio-pane.studio-report {
+    height: calc(var(--dialog-limit) - 2px);
+    padding: 10px 12px;
+    gap: 8px;
+  }
+}
+@media (min-width: 600px) and (max-height: 540px) {
+  .studio-pane.studio-report {
+    gap: 4px;
+    padding-block: 6px;
+  }
+  .studio-report-head {
+    display: grid;
+    grid-template-columns: max-content minmax(0, 1fr);
+    gap: 4px 12px;
+    max-height: 64%;
+  }
+  .studio-report-head > .studio-filters { grid-area: 1 / 2 / 3 / 3; gap: 4px; }
+  .studio-report-head > p { grid-column: 1 / -1; }
 }

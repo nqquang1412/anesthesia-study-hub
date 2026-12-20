@@ -97,6 +97,7 @@ it('giới hạn 50 bước hình học và bỏ nhánh làm lại khi sửa m�
 it('vẽ ngược, kéo, chỉnh góc và hủy gesture không ghi thêm bước', async () => {
   await editor();
   await load();
+  expect(button('Dùng vùng cắt').matches('.studio-pane > footer > button')).toBe(true);
   await click('Dùng vùng cắt');
   await load();
   expect(button('Lưu 0 thẻ').disabled).toBe(true);
@@ -143,7 +144,9 @@ it('nhập bằng số, giữ đáp án sau khi xóa rồi hoàn tác, lưu đú
   await click('Xóa vùng');
   await click('Hoàn tác');
   expect(host.querySelector('textarea')!.value).toBe('Tên vùng');
+  expect(button('Lưu 1 thẻ').matches('.studio-pane > footer > button')).toBe(true);
   await click('Lưu 1 thẻ');
+  expect(button('Xác nhận lưu').matches('.studio-pane > footer > button')).toBe(true);
   await click('Xác nhận lưu');
   expect(ipc).toHaveBeenLastCalledWith('studio_save_image', {
     group: { ...group, confirmDelete: true,
