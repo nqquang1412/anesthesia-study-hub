@@ -17,7 +17,7 @@ if ($LASTEXITCODE -gt 1) { throw 'Lỗi QA Windows' }
 if ($LASTEXITCODE -gt 1) { throw 'Baseline QA gặp lỗi hoặc phát hiện mất dữ liệu' }
 ```
 
-Ví dụ dùng bản W2 `2ead82c`. Chạy riêng Windows và AVD vì overlay `-read-only` bắt đầu với kho trống. `V9`, `V11`, `H-002` và `IME` thiếu `-Seed` sẽ ghi `NOT_TESTED` trước khi mở AVD. `-Baseline` thêm H-002, H-006, H-020 và Matrix. Chọn các ca cần đo theo từng đích để tránh các dòng ngoài phạm vi.
+Ví dụ dùng bản W2 `2ead82c`. Chạy riêng Windows và AVD vì overlay `-read-only` bắt đầu với kho trống. `V9`, `V10`, `V11`, `SYSBAR`, `H-002` và `IME` thiếu `-Seed` sẽ dừng trước khi mở AVD. `-Baseline` thêm H-002, H-006, H-020 và Matrix. Chọn các ca cần đo theo từng đích để tránh các dòng ngoài phạm vi.
 
 ```powershell
 .\scripts\qa\run-qa.ps1 @avd -Cases V5,V10
@@ -32,6 +32,38 @@ npm test --prefix scripts/qa
 ```
 
 `-Repeat` mặc định 1, riêng DKA là 20 và HEAP là 5. V9 mặc định đổi theme nhanh và đối chứng 15 s. Nếu chỉ định `-V9Ops` mà bỏ cả `-Repeat` và `-ValidTarget`, V9 chạy mỗi thao tác một lần. Một vòng V11 gồm năm ngữ cảnh. H-002 luôn lên lịch 10 lần mỗi loại. Bộ test Node chạy ngoại tuyến, dùng lại ảnh và XML audit nếu có. Đó là phép thử bộ đo, không được tính vào baseline.
+
+## RM-07 · SYSBAR và V10 (#166)
+
+Chạy SYSBAR trước để đo lần chuyển Obsidian → Ivory đầu lượt. Hai lệnh dưới dùng APK QA `63ce0b2` của hai lượt đối chiếu `369859c`, chạy riêng từng đích. Trên NP05J, hoàn thành [checklist chuẩn bị](#checklist-chuẩn-bị-của-po-trước-khi-chạy), nạp `ASH_QA_DEVICE` từ môi trường riêng và giữ máy dọc. **`-Seed` thay kho QA bằng dữ liệu synthetic.** Sau bước nạp seed, mỗi lần xem preflight chỉ chọn đúng ZIP và SHA-256 rồi bấm **Giữ dữ liệu hiện tại**. Nếu SAF nhắc chọn tay, chọn `ash_ui_audit_seed.zip` trong Downloads.
+
+```powershell
+. .\scripts\dev-env.ps1
+$env:Path = "$env:ANDROID_HOME\emulator;$env:Path"
+$apkDir = 'D:\Dev\ash-local-archives\ui-audit-20261217\qa-apks'
+$qaId = 'app.anesthesiastudyhub.rs.w4qa'
+& .\scripts\qa\run-qa.ps1 -Cases SYSBAR,V10 -Targets avd -AppId $qaId -Apk "$apkDir\63ce0b2-w4qa-x86_64.apk" -Seed
+if ($LASTEXITCODE -gt 1) { throw 'Kiểm tra lỗi harness và khôi phục AVD' }
+& .\scripts\qa\run-qa.ps1 -Cases SYSBAR,V10 -Targets device -DeviceConfirmed -AppId $qaId -Apk "$apkDir\63ce0b2-w4qa-arm64-v8a.apk" -Seed
+if ($LASTEXITCODE -gt 1) { throw 'Kiểm tra lỗi harness và khôi phục NP05J' }
+```
+
+### SYSBAR
+
+- **Bước 0** đọc `dumpsys window -a` (thử thêm `window` nếu thiếu cờ) trên Obsidian và ngay sau chuyển Ivory ở Cài đặt chung. Xem `sysbar.probe` trong `SYSBAR-<đích>.json`. Chỉ nhận trường của `Window #…` khớp `mCurrentFocus` của gói QA. Lưu nguồn, dạng trường, cờ đã giải mã và frame, không lưu dump thô. Kiểm `firstSwitch` riêng với `firstAfterInstall`. Mục sau chỉ có kết luận khi trước cài chưa có gói QA, SYSBAR chạy đầu và khởi tạo đã ở Obsidian. Cài đè hay thiếu chứng cứ để `NOT_TESTED`. Không xóa dữ liệu để tạo lần đầu.
+- AOSP có thể lược bỏ `apr=0`. Khi cùng đích trong lượt đã có ít nhất một cờ sáng ở dạng `apr/name`, harness chấm lại cả hai mẫu Bước 0 và những ô đã đo. Cửa sổ `.w4qa` đúng `MainActivity`, khớp focus, có một `Frames: … frame=` toàn màn hình và thiếu hẳn trường cờ được ghi `flagSource=apr-omitted-zero`, `isLight=false` cho cả hai thanh. Thiếu entry, frame sai, cờ lạ hoặc mâu thuẫn đều không đủ để suy ra 0. Cờ thiếu vẫn cho phép phát hiện lỗi điểm ảnh, ghi `FAIL` trong bảng và `PRODUCT_BUG_REPRODUCED` cho ô.
+- **36 ô Matrix** gồm Tổng quan, Thiết lập, Câu hỏi, Giải thích, Tủ sách, Reader, mặt trước và mặt sau thẻ, OSCE, Cài đặt chung, Sao lưu, palette trên Ivory, Hybrid, Obsidian. Thêm Studio và preflight mỗi theme cho **12 ô RM-07** gồm Tổng quan, Reader, Studio và preflight × 3. Hai nhóm dùng chung 6 ô Tổng quan và Reader. Ba mẫu sau đóng palette kiểm lại Tổng quan. Tổng cộng 45 ảnh khi đủ. Đóng IME trước khi đo palette.
+- Kỳ vọng theo `AppShell`. Nền trang Ivory sáng, Hybrid và Obsidian tối. Dialog Studio, preflight và palette có lớp che tối. Reader immersive đọc sắc độ trên thanh công cụ, mặc định Gốc theo theme, Giấy ấm sáng và Đêm OLED tối. Reader còn thanh ứng dụng dùng nền trang. Lỗi khôi phục Obsidian trong `finally` là `HARNESS_ERROR`.
+- Đọc từng thanh từ `bars.status` và `bars.navigation`. Lấy trung vị RGB trong 30–70% chiều rộng thanh trạng thái, bỏ vùng camera và cutout. Thanh điều hướng dùng 10–30% và 70–90%. So dải cách mép 4–12 px bằng ΔE2000, yêu cầu ≤ 5 ở thanh trạng thái ngoài dialog. Với lớp che và thanh điều hướng, ghi ΔE để rà scrim. Icon chuẩn `#1F1F1F` khi `isLight=true`, còn lại `#FFFFFF`. WCAG CR ≥ 3:1 cho cả hai, ghi thêm ngưỡng 4,5:1 cho đồng hồ. Nếu thiếu cờ ở một trong hai mẫu Bước 0, thanh tương ứng ghi `flags=NOT_TESTED`, vẫn tính CR theo icon kỳ vọng (`iconSource=expected`). Không suy ra cờ từ ảnh. Thiếu frame, thanh cao 0 hoặc thiếu màn đều không được tính đạt.
+
+### V10
+
+- AVD dùng lại cấu hình IME dọc **720×1600 @320 dpi** (360 dp) và **1080×2400 @440 dpi** (392,73 dp), mỗi cỡ ở `font_scale` 1.0 và 1.3, mỗi cấu hình đủ ba theme. NP05J đo riêng **1504×2400 @360 dpi**, 668,44 dp, fs100. Xem `v10.profiles[].requested`, `actual`, `cells`. Chỉ gắn tên cấu hình khớp kích thước, dpi và font đã đọc lại. Kiểm `themeRestored`, `v10.displayRestored` (cấu hình trước ca) và `run.json → avdDisplay` (trước khởi tạo phoneL, kể cả AVD tablet).
+- Trong `Studio.tsx`, sheet Điểm yếu chính là `dialog.studio-dialog`. Một lần mở đo chung mép trên ở `studio.inset` và 15 cặp bounds giữa hai ô chọn, ba chip, dòng tóm tắt ở `studio.weakspots.pairs`. Giữ thêm phép đo chip với mục đầu. Không được giao nhau. Mép trên của Studio và preflight phải cách đáy status bar **≥ 8 dp** theo `(topPx − insetPx) × 160 / dpi`, so trước khi làm tròn.
+- Dưới 400 dp, ưu tiên `preflight.widths.method=cdp-dom`. AVD dùng cổng loopback tạm tới đúng `webview_devtools_remote_<pid>` của `.w4qa`, kiểm lại PID và foreground, thu hồi forward trong `finally`. Harness không bật debugging. Chỉ xét `page` hoặc `webview` có host chính xác `tauri.localhost`, bỏ qua `about:blank`. Trong trang, kiểm lại origin HTTP(S) và yêu cầu đúng một trang đang hiển thị dialog preflight cùng body. Cả hai phải có `scrollWidth ≤ clientWidth`.
+- Nếu CDP không khả dụng hoặc không chọn được duy nhất một preflight, xem `widths.cdpReason` và bộ đếm `widths.cdp`. Phép dự phòng `uiautomator-bounds` dùng cây con của chính dialog trong XML đã kiểm ZIP. `checked` đếm node con hiển thị. `outside` đếm node vượt một trong bốn cạnh và `horizontal` đếm dấu hiệu cuộn ngang (`HorizontalScrollView` hoặc node cuộn có hướng ngang). Cả hai phải bằng 0. Cây thiếu hoặc không xác định được dialog thì giữ `NOT_TESTED`. Cách này chỉ kiểm hình học hiển thị, không đo được `scrollWidth` của nội dung bị cắt. Không dùng kết quả dự phòng để thay lỗi DOM hoặc lỗi xác minh đích. NP05J rộng 668 dp có `required=false`, không mở forward.
+
+Đọc `summary.md` và JSON kể cả khi mã thoát 0. Mã 1 báo ca thiếu bằng chứng. Phân biệt `PRODUCT_BUG_REPRODUCED` với `HARNESS_ERROR`. Giữ ảnh và JSON trong artifacts cục bộ, quét gitleaks và rà PHI, PII, bản quyền trước khi chia sẻ.
 
 ## APK chỉ dùng trên AVD
 
@@ -220,7 +252,8 @@ Mở `summary.md` để so với `ui-audit-2026-12-17/08_SCREENSHOTS`, `run.json
 | V5 Windows | Tìm theo mã hiển thị trong phiên Gia sư. Đưa QA-Q001 vào `review` qua UI, đối chứng QA-Q007 ở `learning` và Ôn thẻ. Chụp dock sau nộp, sau Tốt (3) và sau Dễ (4). Chỉ mở bản sao SQLite kèm WAL/SHM bằng `readOnly` và `query_only`. Kiểm log hiệu lực, chuỗi ghi đè và lịch thẻ. |
 | V5 AVD | Chỉ w4qa có seed. Xác định QA-Q001 bằng mã hoặc toàn bộ câu dẫn synthetic trên phoneL. Chấm Dễ để chuyển từ `relearning` sang `review`. Mở phiên Gia sư mới, nộp, đọc bốn nhãn rồi chọn Tốt và Dễ. Xem 5 ảnh và `method` trong `V5-avd.json`. |
 | V9 | Đối chiếu lề trái Cài đặt với ảnh audit V9-t2 và baseline. Tại x = 18 px trên phoneL, lấy 8 điểm từ 10% đến 80% chiều cao. Cần ≥ 6 điểm khớp RGB tối `#161a20` hoặc Ivory `#fbf9f5` (±4 mỗi kênh). Xem `signal` (fast), `samples` (control), `lastActionToBackMs`, `backExited`, ảnh trước chạm, ảnh mở lại và `logcat`. |
-| V10 | Giao theo trục dọc của các bounds có giao ngang. Đọc status bar từ dumpsys window. Thiếu node hoặc frame thì không suy đoán. |
+| V10 | Xem ma trận RM-07, khe ≥ 8 dp, 15 cặp bounds của header và chiều rộng DOM preflight ở mục #166. |
+| SYSBAR | Xem Bước 0, 36 ô Matrix, 12 ô RM-07 và ba lần đóng palette ở mục #166. |
 | V11 | Mỗi lượt kiểm một Back khi IME đã đóng. Reader phải về Tủ sách và mở lại đúng sách, đúng trang. Chọn Ở lại trong hộp xác nhận phải giữ nguyên ghi chú `QA-RM01-<lượt>`. Menu sách phải đóng tại Tủ sách. Xác nhận xóa phải biến mất và đúng thẻ phải còn. Chỉ chọn tóm tắt duy nhất trong danh sách đang thấy. Trùng nhãn sau Back thì chưa kết luận. Trên phoneL, topbar ẩn khi đang làm câu hỏi nên đổi số câu tại Thiết lập phiên học, mở Cài đặt từ topbar rồi kiểm lại màn và tóm tắt phiên. Xem từng lượt trong `V11-avd.json` và ảnh cùng tên bước. Thiếu bằng chứng ghi `NOT_TESTED`. Sai đích, mất dữ liệu hoặc về launcher ghi `PRODUCT_BUG_REPRODUCED`. |
 | H-002 | Highlight mang mã ở thẻ thuật ngữ, ghi chú mang mã ở nội dung lề. Cả hai cùng dùng `libraryCreateHighlight`. Sau lưu, `PdfPageCanvas` phải có thêm một nút `Mở highlight` khớp đoạn trích. Thẻ Basic phải có thêm một thẻ trong `Quản lý thẻ` và mã mặt trước xuất hiện trong danh sách. Sau tín hiệu lưu, Back đầu tiên đo `signalToBackMs` (≤ 1 s, mục tiêu ≤ 0,5 s), rồi Back lặp tối đa 6 lần có kiểm foreground cho tới khi Activity thoát. Trước khi mở lại, chạy `am force-stop` **chỉ trên gói QA `.w4qa`** (`reopenMode: 'cold'`, xác nhận `pidChanged: true`) để đọc lại từ đĩa; gói không phải `.w4qa` ghi `reopenMode: 'warm'` và không kết luận độ bền. Nếu xác nhận mất, dừng và báo **ĐỀ XUẤT NÂNG ASH-UX-002 LÊN P0**. |
 | COLD-START | Chỉ AVD với `-AppId app.anesthesiastudyhub.rs.w4qa -Apk <APK QA> -Seed` (bắt buộc `-Seed` vì `.dash-empty-analytics { display: none; }` ẩn tab `Dự báo & Nhịp` khi kho trống). Đổi theme `Sáng`, phông đọc `Có chân` và mục tiêu `42` mục/ngày ở `Dự báo & Nhịp`, chạy `am force-stop` chỉ trên gói `.w4qa`, mở lại xác nhận `pidChanged: true` và cả 3 tùy chọn còn qua UI (đọc `ui-prefs.json` là bằng chứng phụ; root bị từ chối ghi `uiPrefsFile: 'NOT_TESTED'`). Luôn khôi phục `Tối`/`Thuần tối`, `Không chân` và bỏ mục tiêu trong `finally`. |

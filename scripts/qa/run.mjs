@@ -14,9 +14,12 @@ import { v11ImagesComplete } from './android-v11.mjs';
 import { dkaTrendRows } from './android-dka.mjs';
 import { runAx } from './android-ax.mjs';
 import { imeReport, imeCsv, imeSummary } from './ime-measure.mjs';
+import { sysbarReport, sysbarSummary } from './android-sysbar.mjs';
+import { v10Report, v10Summary } from './android-v10.mjs';
 import { alert, trialSummary } from './retention.mjs';
 
 const reference = {
+  SYSBAR: 'RM-07 · 36 ô Matrix + Studio, preflight và sau đóng palette',
   IME: 'RM-03 · khoảng hở ô nhập ≥ 8 dp trên AVD/NP05J',
   'IME-VI': 'RM-03 · Telex/VNI trên Gboard NP05J (Laban Key NOT_TESTED)',
   PBACK: 'ASH-UX-074 · predictive Back Android 16 trên NP05J (Tổng quan + lớp phủ)',
@@ -38,8 +41,8 @@ const reference = {
 };
 const platform = {
   win: ['V2','V5','H-020','H-006','Matrix'],
-  avd: ['V5','V9','V10','V11','H-002','COLD-START','DIAG-EXIT','DKA','HEAP','AX','AXPRIME','IME'],
-  device: ['V5','V9','V10','V11','IME','IME-VI','H-002','COLD-START','PBACK','Matrix'],
+  avd: ['V5','V9','V10','V11','SYSBAR','H-002','COLD-START','DIAG-EXIT','DKA','HEAP','AX','AXPRIME','IME'],
+  device: ['V5','V9','V10','V11','SYSBAR','IME','IME-VI','H-002','COLD-START','PBACK','Matrix'],
 };
 const [cases, targets, repeatText, output = artifacts, ...flags] = process.argv.slice(2);
 const selected = new Set(targets.toLowerCase().split(','));
@@ -77,6 +80,9 @@ const v9Ops = v9Operations(flags, validTarget ?? repeat);
 need(!(validTarget || flags.some(f => f.startsWith('--v9-ops='))) || (requested.includes('V9') && (selected.has('avd') || isDevice)),
   'V9Ops và ValidTarget cần ca V9 trên AVD hoặc device');
 const avd = avdOptions(flags, selected);
+if (requested.includes('SYSBAR')) {
+  need((selected.has('avd') || isDevice) && avd.appId === qaPkg, 'SYSBAR cần AVD hoặc NP05J và -AppId ' + qaPkg);
+}
 // Baseline win,avd chạy V5 trên Windows. Android AVD cần lượt riêng có APK w4qa và seed.
 const v5Avd = requested.includes('V5') && selected.has('avd') && !selected.has('win');
 if (v5Avd) need(avd.seed && flags.some(f => f.startsWith('--apk=')), 'V5 AVD cần -AppId app.anesthesiastudyhub.rs.w4qa -Apk <APK QA> -Seed');
@@ -131,6 +137,8 @@ for (const id of requested) {
       ...(id === 'V2' && target === 'win' && { physicalIme:{ Telex:'NOT_TESTED', VNI:'NOT_TESTED',
         reason:'Cần gõ bằng bộ gõ thật trên Windows' } }),
       ...(id === 'IME' && (target === 'avd' || target === 'device') && { ime: imeReport(target) }),
+      ...(id === 'SYSBAR' && { sysbar:sysbarReport() }),
+      ...(id === 'V10' && target !== 'none' && { v10:v10Report(target) }),
       reason: target === 'device' && !selected.has('device') ? deviceDisabled : !selected.has(target) ? 'Chưa chọn môi trường phù hợp' : 'Chưa chạy', env, steps: [], images: [] });
   }
 }
@@ -247,6 +255,10 @@ const flush = () => {
       lines.push(`| Win32 thật | Mẫu máy lai riêng còn thiếu | SM_DIGITIZER ${e.SM_DIGITIZER}, SM_MAXIMUMTOUCHES ${e.SM_MAXIMUMTOUCHES}, DPI ${e.dpi} · máy lai NOT_TESTED |`);
     }
   }
+  for (const r of results) {
+    if (r.sysbar) lines.push(...sysbarSummary(r.sysbar));
+    if (r.v10) lines.push(...v10Summary(r.v10));
+  }
   if (run.matrix.length) {
     lines.push('', '## Ma trận theo theme', '', 'Android chỉ đối chiếu ảnh phoneL dọc của audit và ảnh NP05J (khi chạy -Targets device). Ô trống bằng chứng ghi NOT_TESTED.',
       '', '| Theme | Màn | Windows lượt này | NP05J lượt này | Android 17–18/12 |','|---|---|---|---|---|');
@@ -257,7 +269,7 @@ const flush = () => {
   fs.writeFileSync(path.join(dir,'summary.md'), lines.join('\n') + '\n');
   save(path.join(dir,'run.json'),run);
 };
-const minimum = { IME: 1, 'IME-VI': 1, PBACK: 2, 'COLD-START': 4, AX: repeat, AXPRIME: repeat, HEAP: repeat, DKA: repeat+2, V2: 6, V5: 9, V10: 1, Matrix: 36, 'H-020': 2, 'H-002': 120, 'DIAG-EXIT': 0 };
+const minimum = { SYSBAR: 36, IME: 1, 'IME-VI': 1, PBACK: 2, 'COLD-START': 4, AX: repeat, AXPRIME: repeat, HEAP: repeat, DKA: repeat+2, V2: 6, V5: 9, V10: 1, Matrix: 36, 'H-020': 2, 'H-002': 120, 'DIAG-EXIT': 0 };
 async function execute(r, fn, c = record(dir, r, flush, run)) {
   try {
     const bug = await fn(c);
@@ -300,6 +312,7 @@ await runWithSignals(run, async () => {
       const first = record(dir, group[0], flush, run);
       const restore = avd.seed ? () => restoreSeed(a, run, first) : null;
       await init(a, target, restore, first);
+      if (group.some(r => r.sysbar || r.v10)) need(run.seedRestored && run.seedSha256 === seedHash, 'RM-07 thiếu seed synthetic');
       if (v5Avd) need(run.seedRestored && run.seedSha256 === seedHash, 'V5 thiếu seed synthetic');
       if (group.some(r => r.id === 'HEAP')) need(run.seedRestored && run.seedSha256 === seedHash, 'HEAP thiếu seed synthetic');
       if (ax) need(run.seedRestored && run.seedSha256 === seedHash, 'AX thiếu seed synthetic');
@@ -317,7 +330,7 @@ await runWithSignals(run, async () => {
     try {
       requireAvdSeed(group.map(r => r.id), avd.seed);
       if (process.env.ASH_QA_AVD_BLOCKED) throw new Missing(process.env.ASH_QA_AVD_BLOCKED);
-      await emulator(use, apk, avd.appId, requested.includes('IME'), run);
+      await emulator(use, apk, avd.appId, requested.some(id => ['IME','SYSBAR','V10'].includes(id)), run);
     } catch (e) {
       for (const r of group) {
         if (r.reason === 'Chưa chạy' || !selected.has(target)) {

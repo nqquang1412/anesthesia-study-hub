@@ -161,6 +161,15 @@ export function device(confirmed, deps = {}) {
   return { ...host, usb: true, verifyDevice, deviceCtx, deviceMeta };
 }
 
+// Chỉ ghi kết quả kiểm tra gói QA, không lưu danh sách package hay mã thiết bị.
+export function checkSysbarInstall(adb,run) {
+  const test = run?.results?.find(r => r.sysbar);
+  if (!test) return;
+  const before = adb(['shell','pm','list','packages','-u',qaPkg]).trim();
+  test.sysbar.freshInstall = before === '' ? true :
+    before.split(/\r?\n/).includes('package:' + qaPkg) ? false : null;
+}
+
 export async function deviceSession(use, apk, { confirmed = false, run = null, autoRotate = false, pause = delay, deps = {} } = {}) {
   need(confirmed, 'Target thiết bị thật bắt buộc truyền -DeviceConfirmed / --device-confirmed');
   const target = deps.serial ?? process.env.ASH_QA_DEVICE;
@@ -179,6 +188,7 @@ export async function deviceSession(use, apk, { confirmed = false, run = null, a
       'Thiết bị thật NP05J yêu cầu APK ABI ' + deviceProfile.abi);
     need(sha256(apk.file) === apk.apkSha256, 'APK QA đã đổi sau khi kiểm tra');
     verifyDevice();
+    checkSysbarInstall(adb,run);
     const out = adb(['install', '-r', apk.file], false, 120000);
     need(/^Success\s*$/m.test(out), 'Cài APK QA lên thiết bị thật thất bại');
   }
@@ -364,13 +374,14 @@ export function readApk(flags, targets, inspect = command) {
   return { file, applicationId: appId, versionCode, apkSha256, certificateSha256: debugCert, ...(nativeAbis.length && { nativeAbis }), ...meta };
 }
 
-export function avdApp(adb, ownsPort, apk, appId = pkg) {
+export function avdApp(adb, ownsPort, apk, appId = pkg, run) {
   if (!apk) return app(adb, appId);
   need(appId === qaPkg && apk.applicationId === appId && apk.certificateSha256 === debugCert,
     'Chỉ cài APK w4qa ký Android Debug');
   need(ownsPort(), 'Sai PID AVD trước khi cài');
   assertAvd(adb);
   need(sha256(apk.file) === apk.apkSha256, 'APK QA đã đổi sau khi kiểm tra');
+  checkSysbarInstall(adb,run);
   const output = adb(['install','-r',apk.file], false, 120000);
   need(/^Success\s*$/m.test(output), 'Cài APK QA thất bại');
   return app(adb, appId, apk);
@@ -440,7 +451,7 @@ export async function emulator(use, apk, appId = pkg, preserveDisplay = false, r
     need(ownsPort(), 'Sai PID AVD');
     assertAvd(adb);
     verified = true;
-    const host = avdApp(adb, ownsPort, apk, appId);
+    const host = avdApp(adb, ownsPort, apk, appId, run);
     host.ownsPort = ownsPort;
     // -read-only dùng overlay tạm. Không ghi trạng thái mới vào AVD audit.
     writeDisplay(host, 'settings','put','system','accelerometer_rotation','0');
@@ -453,8 +464,13 @@ export async function emulator(use, apk, appId = pkg, preserveDisplay = false, r
       await use(host);
     };
     // Chụp trước cả cấu hình phoneL dùng để init/seed.
-    if (preserveDisplay) await withDisplay(host, prepare);
-    else await prepare();
+    if (preserveDisplay) {
+      await withDisplay(host, async before => {
+        if (run) run.avdDisplay = { before,restored:false };
+        await prepare();
+      });
+      if (run) run.avdDisplay.restored = true;
+    } else await prepare();
   } catch (e) {
     primary = e;
   } finally {

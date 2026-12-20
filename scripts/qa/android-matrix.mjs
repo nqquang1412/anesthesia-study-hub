@@ -1,4 +1,4 @@
-import { clean, delay, Missing, need, themes } from './common.mjs';
+import { clean, delay, Missing, need, screens, themes } from './common.mjs';
 import { qaPkg } from './android-host.mjs';
 import { waitDeviceOrientation } from './android-device.mjs';
 import { closeIme } from './android-ime.mjs';
@@ -6,12 +6,9 @@ import { goHome } from './android-home.mjs';
 import { setupButton } from './android-v5.mjs';
 import { find } from './measure.mjs';
 
-export const androidMatrixOrder = Object.freeze([
-  'dashboard', 'setup', 'question', 'explanation', 'shelf', 'reader',
-  'front', 'back', 'osce', 'general', 'backup', 'palette',
-]);
+export const androidMatrixOrder = Object.freeze(Object.keys(screens));
 
-async function applyTheme(a, c, mode, pause) {
+export async function applyTheme(a, c, mode, pause) {
   await goHome(a, c, pause, closeIme);
   await a.tap(/^Cài đặt$/);
   await a.tap(/^Chung$/);
@@ -43,32 +40,40 @@ async function capturePortraitTheme(a, c, run, mode, pause) {
     }
   };
 
-  await applyTheme(a, c, mode, pause);
-  await snap('general', async () => { await a.dump(); });
+  await visitPortraitTheme(a, c, mode, pause, snap);
+  return cells;
+}
 
-  await snap('backup', async () => {
-    await goHome(a, c, pause, closeIme);
-    const navNodes = await a.dump();
-    const directCfg = navNodes.find(n => n.visible && n.clickable && n.parent !== 'Thanh tiêu đề di động' && /^Cài đặt$/.test(n.label));
-    if (directCfg) {
-      a.tapXY(directCfg.b);
-      await pause(650);
-    } else {
-      await a.tap(/^Thêm$/, navNodes);
-      const more = await a.dump();
-      const cfg = more.find(n => n.visible && n.clickable && n.parent === 'Thêm mục điều hướng' && /^Cài đặt$/.test(n.label));
-      need(cfg, 'Thiếu Cài đặt trong Thêm');
-      a.tapXY(cfg.b);
-      await pause(650);
-    }
-    await a.tap(/^Đồng bộ & Sao lưu$/);
-    await a.tap(/^Sao lưu$/);
-    await pause(600);
-  });
+export async function openBackup(a, c, pause) {
+  await goHome(a, c, pause, closeIme);
+  const navNodes = await a.dump();
+  const directCfg = navNodes.find(n => n.visible && n.clickable && n.parent !== 'Thanh tiêu đề di động' && /^Cài đặt$/.test(n.label));
+  if (directCfg) {
+    a.tapXY(directCfg.b);
+    await pause(650);
+  } else {
+    await a.tap(/^Thêm$/, navNodes);
+    const more = await a.dump();
+    const cfg = more.find(n => n.visible && n.clickable && n.parent === 'Thêm mục điều hướng' && /^Cài đặt$/.test(n.label));
+    need(cfg, 'Thiếu Cài đặt trong Thêm');
+    a.tapXY(cfg.b);
+    await pause(650);
+  }
+  await a.tap(/^Đồng bộ & Sao lưu$/);
+  await a.tap(/^Sao lưu$/);
+  await pause(600);
+}
+
+export async function visitPortraitTheme(a, c, mode, pause, snap, extras) {
+  await applyTheme(a, c, mode, pause);
+  await snap('general', () => a.dump());
+  await snap('backup', () => openBackup(a,c,pause));
+  if (extras) await extras('preflight');
 
   await snap('dashboard', async () => {
     await goHome(a, c, pause, closeIme);
   });
+  if (extras) await extras('studio');
 
   await snap('palette', async () => {
     await goHome(a, c, pause, closeIme);
@@ -76,6 +81,7 @@ async function capturePortraitTheme(a, c, run, mode, pause) {
     await pause(500);
   });
   await goHome(a, c, pause, closeIme);
+  if (extras) await extras('paletteClosed');
 
   await snap('setup', async () => {
     await a.tap(/^(Học|Bàn học)$/);
@@ -106,9 +112,7 @@ async function capturePortraitTheme(a, c, run, mode, pause) {
     await a.library();
   });
 
-  await snap('reader', async () => {
-    await a.reader();
-  });
+  await snap('reader', () => a.reader());
   await goHome(a, c, pause, closeIme);
 
   await snap('front', async () => {
@@ -139,8 +143,6 @@ async function capturePortraitTheme(a, c, run, mode, pause) {
     }
   });
   await goHome(a, c, pause, closeIme);
-
-  return cells;
 }
 
 export async function runAndroidMatrix(

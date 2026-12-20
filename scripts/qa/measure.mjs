@@ -10,23 +10,37 @@ export function parse(xml, pkg) {
   let root;
   parser.on('opentag', ({ name, attributes: attr }) => {
     root ??= name;
-    const parent = parents.at(-1);
+    const parent = parents.at(-1)?.label;
     const label = (attr.text || attr['content-desc'] || attr['container-title'] || attr['pane-title'] || '').trim();
     const matchedPkg = allowed.includes(attr.package);
-    parents.push(matchedPkg ? label || parent : '');
-    if (name !== 'node' || !matchedPkg || !attr.class) return;
+    const entry = { label:matchedPkg ? label || parent : '', dialog:parents.at(-1)?.dialog };
+    parents.push(entry);
+    if (name !== 'node') return;
     const b = attr.bounds?.match(/-?\d+/g)?.map(Number);
-    if (b?.length !== 4) return;
-    nodes.push({
+    if (!matchedPkg || !attr.class || b?.length !== 4) {
+      if (entry.dialog) entry.dialog.incomplete = true;
+      return;
+    }
+    const node = {
       label, parent, focused: attr.focused === 'true',
       ...(attr.class.endsWith('.EditText') && { value: attr.text }),
       desc: (attr['content-desc'] || '').trim(), checked: attr.checked === 'true',
       cls: attr.class.split('.').at(-1), b,
       visible: b[2] > b[0] && b[3] > b[1],
       clickable: attr.clickable === 'true' && attr.enabled !== 'false',
-    });
+    };
+    // Nhãn cha có thể đổi ở mỗi cấp. Dùng vị trí đóng thẻ để lấy đủ cây con của dialog.
+    if (['Dialog','AlertDialog'].includes(node.cls)) entry.opened = entry.dialog = node;
+    if (entry.dialog) {
+      node.scrollable = attr.scrollable === 'true';
+      node.horizontal = node.cls === 'HorizontalScrollView' || (node.scrollable && attr.orientation === 'horizontal');
+    }
+    nodes.push(node);
   });
-  parser.on('closetag', () => { parents.pop(); });
+  parser.on('closetag', () => {
+    const { opened } = parents.pop();
+    if (opened) opened.subtreeEnd = nodes.length;
+  });
   try { parser.write(xml).close(); }
   catch { throw new Missing('XML UI Android không hợp lệ'); }
   need(root === 'hierarchy', 'Thiếu cây UI Android');
@@ -46,14 +60,19 @@ export function overlap(a, b) {
     ? Math.max(0, Math.min(a[3], b[3]) - Math.max(a[1], b[1])) : 0;
 }
 
-export function measure(nodes, windowDump) {
-  const frame = windowDump.match(/(?:type|mType)=statusBars\b[^\n]*?frame=\[(\d+),(\d+)\]\[(\d+),(\d+)\]/i);
-  const status = need(frame, 'Thiếu frame statusBars').slice(1).map(Number);
+export function studioBounds(nodes) {
   const dialogNode = find(nodes, /^Điểm yếu$/, 'Dialog')
     ?? (find(nodes, /^Đóng phân tích$/, 'Button')
       ? nodes.find(n => n.visible && n.cls === 'AlertDialog' && (!n.label || /^Điểm yếu$/.test(n.label)))
       : null);
-  const sheet = need(dialogNode, 'Thiếu node ^Điểm yếu$').b;
+  return need(dialogNode, 'Thiếu node ^Điểm yếu$').b;
+}
+
+export function measure(nodes, windowDump) {
+  const status = Array.isArray(windowDump) ? windowDump :
+    need(windowDump?.match(/(?:type|mType)=statusBars\b[^\n]*?frame=\[(\d+),(\d+)\]\[(\d+),(\d+)\]/i),
+      'Thiếu frame statusBars').slice(1).map(Number);
+  const sheet = studioBounds(nodes);
   const filters = [
     () => find(nodes, /^Chuyên đề$/)?.b ?? bounds(nodes, /^Mọi chuyên đề$/),
     () => find(nodes, /^Bài$/)?.b ?? bounds(nodes, /^Mọi bài$/),
@@ -67,8 +86,11 @@ export function measure(nodes, windowDump) {
     chipSummary: chips.map(b => overlap(b, summary)),
     chipFirst: chips.map(b => overlap(b, first)),
   };
-  return { sheet, status, filters, summary, chips, first, px,
-    bug: Object.values(px).flat().some(v => v > 0) };
+  const header = [...filters,...chips,summary];
+  const pairs = header.flatMap((box,i) => header.slice(i+1).map((other,j) =>
+    ({ i, j:i+j+1, px:overlap(box,other) })));
+  return { sheet, status, filters, summary, chips, first, px, pairs,
+    bug: pairs.some(pair => pair.px > 0) || Object.values(px).flat().some(v => v > 0) };
 }
 
 // Nền chính trên phoneL. Bỏ thanh hệ thống và lấy trung vị nhiều vùng.
