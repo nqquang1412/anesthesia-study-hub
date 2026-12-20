@@ -6,7 +6,7 @@ import { once } from 'node:events';
 import { DatabaseSync } from 'node:sqlite';
 import { chromium } from 'playwright-core';
 import { checkPortFlag, freePort, launchOptions, tauriPage, waitForTauri, withCdpPolicy } from './cdp.mjs';
-import { delay, Missing, need, ps, qa, seed, seedHash, sha256, plain, themes, clean } from './common.mjs';
+import { checkRun, command, delay, Missing, need, ps, qa, seed, seedHash, sha256, plain, themes, clean } from './common.mjs';
 import { checkPdfium } from './qa-exe.mjs';
 
 export const exeHash = '3cf264971d1fec886411ccd2f73bf3d36c5c13aa06aae3d9df79bef21ea85e33';
@@ -18,14 +18,19 @@ export function marker(dir, expected, expectedHash = exeHash) {
   checkPdfium(dir);
 }
 
-export function prepare(build) {
+export function prepare(build, empty = false) {
   marker(build?.dir ?? qa + '/app', qa + '/qa-root', build?.exeSha256);
   need(sha256(plain(seed)) === seedHash, 'Sai SHA-256 seed');
   const id = randomUUID();
-  ps('prepare.ps1', id, ...(build ? ['-Build', path.basename(build.dir), '-Version', build.version] : []));
+  ps('prepare.ps1', id, ...(build ? ['-Build', path.basename(build.dir), '-Version', build.version] : []),
+    ...(empty ? ['-EmptyStore'] : []));
   const work = path.resolve(qa, 'rm00-' + id);
   marker(work, work, build?.exeSha256);
-  plain(path.join(work, 'data/db/anesthesia.sqlite'));
+  const db = plain(path.join(work, 'data/db/anesthesia.sqlite'));
+  if (empty) {
+    need(!fs.existsSync(db) && sha256(plain(path.join(work, 'data/backups', path.basename(seed)))) === seedHash,
+      'Cần kho mới chưa nạp DB và đúng ZIP seed nội bộ');
+  } else need(fs.statSync(db).isFile(), 'Thiếu DB seed');
   return work;
 }
 
@@ -97,8 +102,9 @@ export function ownsWebviewProfile(exe) {
   return fs.readFileSync(exe).includes('legacy-prefs');
 }
 
-async function withWindowsSeed(c, run, blocked, build, visit) {
+export async function withWindowsSeed(c, run, blocked, build, visit, empty = false) {
   const { result: r } = c;
+  checkRun(run);
   Object.assign(r.env, probe(), { input: 'Win32 thật · chưa khởi chạy WebView' });
   const initial = { SM_DIGITIZER:r.env.SM_DIGITIZER, SM_MAXIMUMTOUCHES:r.env.SM_MAXIMUMTOUCHES };
   if (r.id === 'H-020') r.hybrid = { status: 'NOT_TESTED', reason: 'Thiếu mẫu máy lai thật trước RM-44' };
@@ -106,12 +112,17 @@ async function withWindowsSeed(c, run, blocked, build, visit) {
   if (r.id === 'H-006') throw new Missing('Lượt này chỉ ghi thông số Win32. Đối chiếu phép đo màn vật lý riêng của RM-06 (#144)');
   if (blocked) throw new Missing(blocked);
   const port = await freePort(build?.port, !build);
-  const work = prepare(build);
+  const work = prepare(build, empty);
   const exe = path.join(work, 'ash-app.exe');
   // Bản có #123 (chuỗi `legacy-prefs` trong EXE) tự quản profile tại data/webview: không ép WEBVIEW2_USER_DATA_FOLDER.
   const ownsProfile = ownsWebviewProfile(exe);
+  if (r.axe && ownsProfile) {
+    // Đánh dấu hồ sơ mới để WebView2 bỏ qua bước tìm tùy chọn cũ của người dùng.
+    fs.writeFileSync(plain(path.join(work, 'data/ui-prefs.json')),
+      JSON.stringify({ version: 1, webview2LegacyMigration: 'empty' }), { flag: 'wx' });
+  }
   const profile = ownsProfile ? path.join(work, 'data', 'webview') : path.join(work, 'webview');
-  c.step('Đã kiểm tra bản sao EXE, PDFium, marker và seed', { port });
+  c.step('Đã kiểm tra bản sao EXE, PDFium, marker và seed', { port, ...(empty && { empty: true }) });
   const viaPolicy = run.cdpMethod === 'policy-hkcu';
   let child, browser;
   const launch = async () => {
@@ -148,11 +159,44 @@ async function withWindowsSeed(c, run, blocked, build, visit) {
     }
     return await visit(page, c, work, run);
   } finally {
-    await browser?.close().catch(() => {});
+    if (r.axe) {
+      try { await closeWindowsQA(browser, child); }
+      catch {
+        run.cleanupError = 'Không xác nhận được đã đóng WebView2 và cây tiến trình EXE QA';
+        throw new Error(run.cleanupError);
+      }
+    } else {
+      await browser?.close().catch(() => {});
+      if (child?.pid && child.exitCode === null && child.signalCode === null) {
+        const exited = once(child, 'exit');
+        child.kill();
+        await exited;
+      }
+    }
+  }
+}
+
+export async function closeWindowsQA(browser, child, kill = command) {
+  const timeout = async (promise, ms) => {
+    let timer;
+    try {
+      await Promise.race([promise, new Promise((_, reject) => {
+        timer = setTimeout(() => reject(new Error('Hết hạn dọn tiến trình QA')), ms);
+      })]);
+    } finally { clearTimeout(timer); }
+  };
+  try {
+    if (browser) await timeout(browser.close(), 5000);
+  } finally {
     if (child?.pid && child.exitCode === null && child.signalCode === null) {
       const exited = once(child, 'exit');
-      child.kill();
-      await exited;
+      try { kill('taskkill.exe', ['/PID', String(child.pid), '/T', '/F'], { timeout: 8000 }); }
+      catch (e) {
+        child.kill();
+        await timeout(exited, 10000);
+        throw e;
+      }
+      await timeout(exited, 10000);
     }
   }
 }
@@ -571,42 +615,54 @@ async function fsrs(p, c, work, run) {
   return bug || !match;
 }
 
-export async function captureMatrix(c, run, withSeed) {
+async function settings(p) {
+  await nav(p, 'Cài đặt');
+  await click(p.getByRole('tab', { name: 'Chung' }));
+}
+
+export async function chooseTheme(p, mode) {
+  await settings(p);
+  const group = name => p.getByRole('group', { name, exact: true });
+  await click(button(group('Chọn giao diện'), mode === 'ivory' ? 'Sáng' : 'Tối'));
+  if (mode !== 'ivory') await click(button(group('Nền khi dùng giao diện tối'), mode === 'hybrid' ? 'Giấy ngà' : 'Thuần tối'));
+  return group('Chọn giao diện');
+}
+
+export async function openBackup(p) {
+  await settings(p);
+  await click(p.getByRole('tab', { name: 'Đồng bộ & Sao lưu' }));
+  await click(button(p, 'Sao lưu'));
+}
+
+export async function captureMatrix(c, run, withSeed, measure) {
   // Nộp trong phiên Gia sư ghi tiến độ. Mỗi theme bắt đầu từ một bản sao seed mới.
   for (const mode of themes) await withSeed(async p => {
     const snap = async (id, ready) => {
       await ready.waitFor({ state: 'visible' });
       need(await theme(p) === mode, 'Sai theme');
       await delay(450);
+      if (measure) return measure(p, mode, id);
       const cell = run.matrix.find(x => x.theme === mode && x.screen === id);
       cell.win = await shot(p, c, mode + '-' + id);
       c.step(mode + '-' + id);
     };
     const section = async (label, fn) => {
+      checkRun(run);
       try { await fn(); return true; }
       catch (e) {
-        c.step(mode + '-' + label + '-incomplete', { reason: clean(e) });
+        checkRun(run);
+        c.step(mode + '-' + label + '-incomplete', { reason: measure ? 'Chưa đến mốc đo Matrix' : clean(e) });
         await p.reload();
         await p.locator('aside.sidebar nav').waitFor();
         return false;
       }
     };
-    const settings = async () => {
-      await nav(p, 'Cài đặt');
-      await click(p.getByRole('tab', { name: 'Chung' }));
-    };
     await section('general', async () => {
-      await settings();
-      const group = name => p.getByRole('group', { name, exact: true });
-      await click(button(group('Chọn giao diện'), mode === 'ivory' ? 'Sáng' : 'Tối'));
-      if (mode !== 'ivory') await click(button(group('Nền khi dùng giao diện tối'), mode === 'hybrid' ? 'Giấy ngà' : 'Thuần tối'));
-      await snap('general', group('Chọn giao diện'));
+      await snap('general', await chooseTheme(p, mode));
     });
     if (await theme(p) !== mode) return;
     await section('backup', async () => {
-      await settings();
-      await click(p.getByRole('tab', { name: 'Đồng bộ & Sao lưu' }));
-      await click(button(p, 'Sao lưu'));
+      await openBackup(p);
       await snap('backup', button(p, /Xuất bản sao/));
     });
     await section('dashboard', async () => {
@@ -656,6 +712,6 @@ export async function captureMatrix(c, run, withSeed) {
       await snap('explanation', p.locator('.explain-pane .rationale-card').first());
     });
   });
-  need(run.matrix.every(cell => cell.win), 'Thiếu ô trong ma trận Windows');
+  if (!measure) need(run.matrix.every(cell => cell.win), 'Thiếu ô trong ma trận Windows');
   return false;
 }

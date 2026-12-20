@@ -408,6 +408,18 @@ test('device CLI (run.mjs & run-qa.ps1) · chặn thiếu xác nhận, thiếu e
   assert.notEqual(avdOnly.status, 0);
   assert.match(avdOnly.stderr, /không chạy trên target device/i);
 
+  for (const [target, flags, reason] of [
+    ['device', [], /NP05J: NOT_TESTED \(allowlist không có CDP\)/],
+    ['win', [], /Axe-win cần -QaExe/],
+    ['avd', ['--app-id=' + qaPkg, '--apk=dummy.apk'], /Axe-avd.*-Seed/],
+    ['avd', ['--axe-empty-preflight'], /AxeEmptyPreflight/],
+  ]) {
+    const result = spawnSync(process.execPath, [runScript, 'Axe', target, '1', 'invalid', ...flags],
+      { windowsHide: true, encoding: 'utf8', env: envBase });
+    assert.notEqual(result.status, 0);
+    assert.match(result.stderr, reason);
+  }
+
   // 6. IME-VI thiếu --ime-layout bị từ chối; PBACK trên AVD bị từ chối.
   const noLayout = spawnSync(process.execPath, [runScript, 'IME-VI', 'device', '1', 'invalid', '--device-confirmed'], {
     windowsHide: true, encoding: 'utf8', env: { ...envBase, ASH_QA_DEVICE: 'DUMMY' },
@@ -435,6 +447,7 @@ test('device CLI (run.mjs & run-qa.ps1) · chặn thiếu xác nhận, thiếu e
 
   // 7. PowerShell run-qa.ps1 từ chối trộn target, thiếu -DeviceConfirmed, và AppId production.
   for (const [args, expectRe] of [
+      ['-Cases Axe -Targets device -OutDir invalid', /NP05J: NOT_TESTED \(allowlist không có CDP\)/],
     [`-Targets win,device -DeviceConfirmed -OutDir invalid`, /chạy riêng/],
     [`-Targets device -OutDir invalid`, /DeviceConfirmed/],
     [`-Targets device -DeviceConfirmed -AppId ${pkg} -OutDir invalid`, /\.w4qa/],

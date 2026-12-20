@@ -20,6 +20,8 @@ import { runPredictiveBack } from './android-pback.mjs';
 import { runAndroidMatrix } from './android-matrix.mjs';
 import { runSysbar } from './android-sysbar.mjs';
 import { runV10 } from './android-v10.mjs';
+import { runAxeAndroid } from './axe-android.mjs';
+import { deviceReason } from './axe-common.mjs';
 
 // uiautomator có thể trả 0 dù WebView chưa idle. Chỉ đọc tệp của lần dump đã xác nhận.
 export async function dumpUi(adb, name, pause = delay) {
@@ -212,7 +214,7 @@ export function screen(host, { installAx = installHelper } = {}) {
 }
 
 export function requireAvdSeed(ids, seeded) {
-  const required = ids.filter(id => ['V9','V10','V11','SYSBAR','H-002','IME'].includes(id));
+  const required = ids.filter(id => ['V9','V10','V11','SYSBAR','H-002','IME','Axe'].includes(id));
   need(seeded || !required.length, required.join(', ') + ' trên AVD -read-only cần -Seed -Apk <APK QA> -AppId ' + qaPkg);
 }
 
@@ -284,8 +286,10 @@ export async function init(a, target, restore, c) {
 
 export async function android(a, c, repeat, v9Ops, validTarget, extra = {}) {
   const { id } = c.result;
+  if (id === 'Axe') need(!a.usb, deviceReason);
   if (a.usb || (extra.betweenCases && a.name === qaPkg)) await stopQaIfRunning(a);
   c.step('Đúng đích, version và sách QA synthetic');
+  if (id === 'Axe') return runAxeAndroid(a, c);
   if (id === 'IME') return runIme(a, c);
   if (id === 'IME-VI') return runImeVi(a, c, extra.imeLayout, { imeAutoType: extra.imeAutoType });
   if (id === 'PBACK') return runPredictiveBack(a, c);

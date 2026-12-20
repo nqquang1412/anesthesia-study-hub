@@ -1,7 +1,8 @@
 param(
     [Parameter(Mandatory)][ValidatePattern('^[a-f0-9-]{36}$')][string]$Id,
     [ValidatePattern('^[a-f0-9]{7}-cdp$')][string]$Build,
-    [string]$Version = '0.3.0'
+    [string]$Version = '0.3.0',
+    [switch]$EmptyStore
 )
 $ErrorActionPreference = 'Stop'
 $qa = 'D:\Dev\ash-local-archives\ui-audit-20261217'
@@ -15,6 +16,11 @@ if ((Get-Item -LiteralPath $exe).VersionInfo.ProductVersion -ne $Version) { thro
 New-Item $work -ItemType Directory | Out-Null
 Copy-Item -LiteralPath $exe,"$source\pdfium.dll" -Destination $work
 [IO.File]::WriteAllText("$work\ash-project-root.txt",$work,(New-Object Text.UTF8Encoding($false)))
+if ($EmptyStore) {
+    [void][IO.Directory]::CreateDirectory("$work\data\backups")
+    Copy-Item -LiteralPath $seed -Destination "$work\data\backups"
+    return
+}
 Add-Type -AssemblyName System.IO.Compression.FileSystem
 $zip = [IO.Compression.ZipFile]::OpenRead($seed)
 try {

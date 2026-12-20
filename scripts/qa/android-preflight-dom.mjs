@@ -4,7 +4,7 @@ import { qaPkg } from './android-host.mjs';
 import { listTargets } from './cdp.mjs';
 import { bug, preflightDialog, preflightTitle } from './android-rm07.mjs';
 
-// Biểu thức duy nhất gửi tới WebView. Không đọc nội dung tệp hoặc dữ liệu khôi phục.
+// V10 chỉ gửi biểu thức này. Không đọc nội dung tệp hoặc dữ liệu khôi phục.
 export function preflightWidths() {
   if (!/^https?:\/\/tauri\.localhost$/.test(location.origin) || document.visibilityState !== 'visible') return null;
   const dialogs = document.querySelectorAll('dialog.restore-preflight[open]');
@@ -15,20 +15,24 @@ export function preflightWidths() {
   return { dialog:widths(dialog), body:widths(body) };
 }
 
-async function evaluate(port,id) {
+export async function evaluateCdp(port,id,params) {
   const ws = new WebSocket('ws://127.0.0.1:' + port + '/devtools/page/' + id);
   let timer;
   try {
     return await new Promise((resolve,reject) => {
-      const fail = () => reject(new Missing('Không đọc được kích thước DOM qua CDP'));
-      timer = setTimeout(fail,3000);
+      const fail = () => reject(new Missing('Không đọc được phản hồi CDP'));
+      timer = setTimeout(fail,params.timeout ? params.timeout + 3000 : 3000);
       ws.onerror = ws.onclose = fail;
-      ws.onopen = () => ws.send(JSON.stringify({ id:1, method:'Runtime.evaluate',
-        params:{ expression:'(' + preflightWidths.toString() + ')()', returnByValue:true } }));
+      ws.onopen = () => {
+        try { ws.send(JSON.stringify({ id:1, method:'Runtime.evaluate', params })); }
+        catch { fail(); }
+      };
       ws.onmessage = ({ data }) => {
         try {
           const response = JSON.parse(data);
-          if (response.id === 1) resolve(response.result?.result?.value ?? null);
+          if (response.id !== 1) return;
+          if (response.error || response.result?.exceptionDetails || !response.result?.result) return fail();
+          resolve(response.result.result.value ?? null);
         } catch { fail(); }
       };
     });
@@ -37,6 +41,10 @@ async function evaluate(port,id) {
     ws.close();
   }
 }
+
+const evaluate = (port,id) => evaluateCdp(port,id,{
+  expression:'(' + preflightWidths.toString() + ')()', returnByValue:true,
+});
 
 export function widthResult(value) {
   const result = {};
@@ -50,7 +58,7 @@ export function widthResult(value) {
 }
 
 // Chỉ lỗi khám phá/đọc CDP mới cho phép dùng cây UI. Không hạ lỗi guard, PID hay dọn forward.
-class CdpUnavailable extends Missing {
+export class CdpUnavailable extends Missing {
   constructor(reason,cdp) {
     super(reason);
     this.cdp = cdp;
@@ -69,42 +77,48 @@ function pageId(t) {
   return (typeof id === 'string' || Number.isSafeInteger(id)) && /^[\w-]+$/.test(id) ? String(id) : null;
 }
 
-async function readCdp(port,list,read,checkPid) {
+export function pageIds(targets,cdp = {}) {
+  const pages = targets.filter(tauriTarget);
+  const ids = [...new Set(pages.map(pageId).filter(Boolean))];
+  Object.assign(cdp,{ targets:targets.length, blank:targets.filter(t => t?.url === 'about:blank').length,
+    tauri:pages.length, candidates:ids.length });
+  return ids;
+}
+
+// probe chỉ trả dữ liệu khi trang đang hiển thị đúng trạng thái cần đo.
+export async function selectPage(port,list,probe,checkPid,screen) {
   const cdp = {};
-  let ids;
   for (let attempt = 1; attempt <= 2; attempt++) {
-    let targets;
-    try { targets = await list(port,2000); }
+    checkPid();
+    cdp.attempts = attempt;
+    let ids;
+    try { ids = pageIds(await list(port,2000),cdp); }
     catch { throw new CdpUnavailable('WebView QA không cung cấp CDP',cdp); }
-    const pages = targets.filter(tauriTarget);
-    ids = [...new Set(pages.map(pageId).filter(Boolean))];
-    Object.assign(cdp,{ attempts:attempt, targets:targets.length, blank:targets.filter(t => t?.url === 'about:blank').length,
-      tauri:pages.length, candidates:ids.length });
-    if (ids.length || attempt === 2) break;
-    await delay(250);
-    checkPid();
-  }
-  if (!ids.length) throw new CdpUnavailable('Không có trang Tauri với ID hợp lệ trên socket QA',cdp);
-  if (ids.length > 8) throw new CdpUnavailable('Quá nhiều trang Tauri trên socket QA',cdp);
-  const matches = [];
-  for (const id of ids) {
-    checkPid();
-    try {
-      const value = await read(port,id);
-      if (value != null) matches.push(widthResult(value));
-    } catch (e) {
-      if (!(e instanceof Missing)) throw e;
-      throw new CdpUnavailable('Không đọc được DOM trên trang Tauri',cdp);
+    if (ids.length > 8) throw new CdpUnavailable('Quá nhiều trang Tauri trên socket QA',cdp);
+    const matches = [];
+    for (const id of ids) {
+      checkPid();
+      try {
+        const value = await probe(port,id);
+        if (value != null) matches.push({ id,value });
+      } catch (e) {
+        if (!(e instanceof Missing)) throw e;
+        throw new CdpUnavailable('Không đọc được DOM trên trang Tauri',cdp);
+      }
     }
+    cdp[screen] = matches.length;
+    if (matches.length === 1) return { ...matches[0],cdp };
+    if (matches.length > 1 || attempt === 2 || (ids.length && screen === 'preflight')) {
+      throw new CdpUnavailable(ids.length ? 'Cần đúng một trang Tauri hiển thị ' + screen
+        : 'Không có trang Tauri với ID hợp lệ trên socket QA',cdp);
+    }
+    await delay(250);
   }
-  cdp.preflight = matches.length;
-  if (matches.length !== 1) throw new CdpUnavailable('Cần đúng một trang Tauri hiển thị preflight',cdp);
-  return { ...matches[0], cdp };
 }
 
 // Giữ nguyên allowlist NP05J. Chỉ dùng socket CDP nếu WebView AVD QA đã mở sẵn.
 // Không bật debugging, không kết nối URL do trang trả về, không tái dùng cổng cũ.
-export async function readWidths(a, list = listTargets, read = evaluate) {
+export async function withWebView(a,work) {
   need(!a.usb, 'Không có CDP trong allowlist NP05J');
   verifyQaAvd(a);
   a.assertForeground();
@@ -117,12 +131,28 @@ export async function readWidths(a, list = listTargets, read = evaluate) {
   const port = a.adb(['forward','tcp:0','localabstract:webview_devtools_remote_' + pid]);
   if (!/^\d{1,5}$/.test(port) || Number(port) < 1 || Number(port) > 65535) throw new Error('Sai cổng CDP tạm của AVD');
   try {
-    return await readCdp(Number(port),list,read,checkPid);
+    return await work(Number(port),checkPid);
   } finally {
-    verifyQaAvd(a);
-    a.adb(['forward','--remove','tcp:' + port]);
+    try {
+      verifyQaAvd(a);
+      a.adb(['forward','--remove','tcp:' + port]);
+    } catch {
+      if (a.run) a.run.cleanupError = 'Không xác nhận được đã gỡ forward CDP';
+      throw new Error('Không xác nhận được đã gỡ forward CDP');
+    }
     checkPid();
   }
+}
+
+export async function readWidths(a, list = listTargets, read = evaluate) {
+  return withWebView(a,async (port,checkPid) => {
+    const probe = async (port,id) => {
+      const value = await read(port,id);
+      return value == null ? null : widthResult(value);
+    };
+    const { value,cdp } = await selectPage(port,list,probe,checkPid,'preflight');
+    return { ...value,cdp };
+  });
 }
 
 export function preflightBoundsResult(nodes) {
