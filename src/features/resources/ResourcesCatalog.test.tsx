@@ -92,6 +92,15 @@ async function mount(initial?: string) {
   await flushList();
 }
 
+it('ô tìm có tên theo danh mục dù ô vẫn trống', async () => {
+  await mount();
+  expect(input().getAttribute('aria-label')).toBe('Tìm trong Lưu đồ OSCE');
+  await click(button('Sổ tay'));
+  await flushList();
+  expect(input().getAttribute('aria-label')).toBe('Tìm trong Sổ tay');
+  expect(input().closest('[tabindex="0"][aria-label], [tabindex="0"][aria-labelledby]')).toBeNull();
+});
+
 it('StrictMode chỉ đọc trạm một lần và chỉ mở lại sau Back khi có seq mới', async () => {
   const render = (seq: number) => act(async () => {
     root.render(<StrictMode>

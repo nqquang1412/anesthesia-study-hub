@@ -104,7 +104,7 @@ export async function verifyRetention(a, kind, id) {
     const matches = await a.dump();
     const hit = matches.some(n => n.cls !== 'EditText' && n.label.toLowerCase().includes(id));
     if (hit) {
-      await a.tap(/^Sửa thẻ /, matches);
+      await a.tap(/^Sửa thẻ:? /, matches); // RM-12: "Sửa thẻ: <tóm tắt>"
       const fields = (await a.dump()).filter(n => n.cls === 'EditText').map(n => n.label.toLowerCase());
       return { count, found: fields.includes(id) && fields.includes(id + 'back'), complete: true };
     }

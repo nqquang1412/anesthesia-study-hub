@@ -1,3 +1,4 @@
+import { useSingleKeyShortcuts } from '../../lib/uiPrefs';
 import type {
   RatingIntervalPreview,
   SrsRatingCode,
@@ -80,6 +81,7 @@ export function WorkbenchFsrsBar({
   isOverridingSrs,
   onOverrideSrsRating,
 }: WorkbenchFsrsBarProps) {
+  const shortcuts = useSingleKeyShortcuts();
   if (isStrictExam || !srs) {
     return null;
   }
@@ -120,14 +122,14 @@ export function WorkbenchFsrsBar({
               key={code}
               type="button"
               disabled={isOverridingSrs || !srs.lastLogId}
-              title={srs.lastLogId ? `${RATING_LABELS_VI[ratingKey]} (${code})` : undefined}
-              aria-keyshortcuts={srs.lastLogId ? String(code) : undefined}
+              title={shortcuts && srs.lastLogId ? `${RATING_LABELS_VI[ratingKey]} (${code})` : undefined}
+              aria-keyshortcuts={shortcuts && srs.lastLogId ? String(code) : undefined}
               aria-pressed={isSelected}
               onClick={() => onOverrideSrsRating(code)}
               className={`rate-btn ${isSelected ? 'is-advised' : ''}`}
             >
               <span className="whitespace-nowrap font-medium">
-                {srs.lastLogId && <span className="fsrs-key-prefix" aria-hidden="true">{code} · </span>}
+                {shortcuts && srs.lastLogId && <span className="fsrs-key-prefix" aria-hidden="true">{code} · </span>}
                 {RATING_LABELS_VI[ratingKey]}
               </span>
               {showIntervals && (

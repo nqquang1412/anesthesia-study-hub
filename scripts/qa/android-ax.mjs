@@ -45,7 +45,7 @@ export function inspectAx(xml) {
     }
     const label = (a.text || a['content-desc'] || '').trim();
     if (a.class?.endsWith('.Button') && nav.test(label)) m.nav++;
-    if (/^Mở sách Giáo trình.*QA synthetic/.test(label)) m.qaBooks++;
+    if (/^Mở sách (?:Tr\. [\d.]+ )?Giáo trình.*QA synthetic/.test(label)) m.qaBooks++;
   });
   parser.on('closetag', ({ name }) => {
     if (name === 'window') win = undefined;

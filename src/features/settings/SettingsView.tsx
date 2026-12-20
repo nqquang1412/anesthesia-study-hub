@@ -5,7 +5,9 @@ import {
   RefreshCw,
   Sun,
 } from 'lucide-react';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useContext, useEffect, useRef, useState } from 'react';
+import { UiPrefsContext } from '../../lib/uiPrefs';
+import { extractErrorRawString, formatImportErrorVi } from '../../lib/restoreErrors';
 import type { SurfaceMode } from '../../app/AppShell';
 import { READING_FONT } from '../../app/readingFont';
 import {
@@ -53,7 +55,7 @@ async function importBuiltin() {
     const summary = await ashApi.gmhsImportBuiltinQBank();
     return { summary, elapsed: performance.now() - started };
   } catch (error) {
-    return { error: String(error) };
+    return { error: extractErrorRawString(error) };
   }
 }
 let builtinInFlight: ReturnType<typeof importBuiltin> | null = null;
@@ -75,6 +77,8 @@ export function SettingsView({
   onRecoveryRequired,
 }: SettingsViewProps) {
   const [activeTab, setActiveTab] = useState<SettingsTab>(() => (rescueMode ? 'sync' : initialTab));
+  const prefs = useContext(UiPrefsContext);
+  const shortcuts = prefs?.singleKeyShortcuts ?? true;
 
   useEffect(() => setActiveTab(rescueMode ? 'sync' : initialTab), [initialTab, settingsTabSeq, rescueMode]);
 
@@ -239,14 +243,8 @@ export function SettingsView({
         setImportStatus(summary.replay
           ? 'Bộ câu hỏi đi kèm đã có trên máy.'
           : `Đã nạp ${formatVi(count)} câu từ gói đi kèm.`);
-      } else if (error === 'builtin_installed') {
-        setImportStatus('Bộ câu hỏi đi kèm đã có trên máy.');
-      } else if (error === 'builtin_conflict') {
-        setImportStatus('Không nạp vì kho đã có phiên bản khác. Bộ đang dùng được giữ nguyên.');
-      } else if (error === 'builtin_unavailable' || error === 'builtin_invalid') {
-        setImportStatus('Gói đi kèm không có hoặc không hợp lệ. Có thể chọn tệp .zip.');
       } else {
-        setImportStatus('Không nạp được gói đi kèm. Nhấn “Làm mới” để kiểm tra lại.');
+        setImportStatus(formatImportErrorVi(error, 'builtin'));
       }
       refreshQBankStats();
       refreshKnowledgeStats();
@@ -283,7 +281,7 @@ export function SettingsView({
           setImportStatus('Đã hủy chọn tệp.');
         }
       } catch (err) {
-        setImportError(String(err));
+        setImportError(formatImportErrorVi(err, 'gmhs'));
       }
     });
 
@@ -306,7 +304,7 @@ export function SettingsView({
       setImportError(null);
       const trimmed = gmhsZipPath.trim();
       if (!trimmed) {
-        setImportError('Chưa nhập đường dẫn tệp .zip');
+        setImportError('Chưa có đường dẫn. Hãy chọn tệp ZIP của bộ câu hỏi GMHS.');
         return;
       }
       setImportSummary(null);
@@ -316,7 +314,7 @@ export function SettingsView({
         const summary = await ashApi.qbankImportGmhsZip(trimmed);
         completeZipImport(summary, started);
       } catch (err) {
-        setImportError(String(err));
+        setImportError(formatImportErrorVi(err, 'gmhs'));
       }
     });
 
@@ -330,11 +328,11 @@ export function SettingsView({
         const summary = await ashApi.qbankPickAndImportGmhsZipAndroid();
         completeZipImport(summary, started);
       } catch (err) {
-        const message = String(err).replace(/^plugin invoke failed:\s*/i, '');
+        const message = extractErrorRawString(err).replace(/^plugin invoke failed:\s*/i, '');
         if (/^Người dùng đã hủy chọn tệp ZIP[.!]?$/i.test(message)) {
           setImportStatus('Đã hủy chọn tệp.');
         } else {
-          setImportError(message);
+          setImportError(formatImportErrorVi(message, 'gmhs'));
         }
       }
     });
@@ -520,6 +518,33 @@ export function SettingsView({
                 <p id="reading-font-preview" className="settings-reading-preview reading-copy" lang="vi">
                   Ánh nắng dịu trên trang sách mở.
                 </p>
+              </div>
+            </div>
+          </section>
+
+          <section className="settings-section" aria-label="Bàn phím">
+            <h2 className="settings-section-title">Bàn phím</h2>
+            <div className="settings-group">
+              <div className="settings-row">
+                <div className="settings-row-main">
+                  <div className="settings-row-label" id="single-key-label">Phím tắt một phím</div>
+                  <div className="settings-row-desc" id="single-key-hint">
+                    Dùng phím chữ hoặc số để chọn đáp án, xem manh mối và chấm thẻ.
+                    Khi tắt, bạn vẫn dùng được tổ hợp phím như Ctrl+K.
+                  </div>
+                </div>
+                <div className="settings-segmented" role="group"
+                  aria-labelledby="single-key-label" aria-describedby="single-key-hint">
+                  {[true, false].map(enabled => (
+                    <button key={String(enabled)} type="button" className="settings-seg-btn"
+                      aria-pressed={shortcuts === enabled}
+                      onClick={() => {
+                        if (shortcuts !== enabled) void prefs?.save({ singleKeyShortcuts: enabled });
+                      }}>
+                      {enabled ? 'Bật' : 'Tắt'}
+                    </button>
+                  ))}
+                </div>
               </div>
             </div>
           </section>

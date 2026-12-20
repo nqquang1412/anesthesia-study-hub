@@ -22,6 +22,7 @@ struct WriteOrder {
     color_scheme: u64,
     surface_mode: u64,
     reading_serif: u64,
+    single_key_shortcuts: u64,
     daily_review_goal: u64,
     pdf_reading_tone: u64,
     osce_view_mode: u64,
@@ -48,6 +49,7 @@ impl WriteOrder {
         self.color_scheme
             .max(self.surface_mode)
             .max(self.reading_serif)
+            .max(self.single_key_shortcuts)
             .max(self.daily_review_goal)
             .max(self.pdf_reading_tone)
             .max(self.osce_view_mode)
@@ -111,6 +113,8 @@ pub struct UiPrefsPatch {
     surface_mode: Option<String>,
     #[serde(deserialize_with = "present", skip_serializing_if = "Option::is_none")]
     reading_serif: Option<bool>,
+    #[serde(deserialize_with = "present", skip_serializing_if = "Option::is_none")]
+    single_key_shortcuts: Option<bool>,
     #[serde(deserialize_with = "present", skip_serializing_if = "Option::is_none")]
     daily_review_goal: Option<Option<u64>>,
     #[serde(deserialize_with = "present", skip_serializing_if = "Option::is_none")]
@@ -233,6 +237,10 @@ fn write(
         prefs.reading_serif = patch.reading_serif;
         next.reading_serif = sequence;
     }
+    if patch.single_key_shortcuts.is_some() && sequence > order.single_key_shortcuts {
+        prefs.single_key_shortcuts = patch.single_key_shortcuts;
+        next.single_key_shortcuts = sequence;
+    }
     if let Some(goal) = patch.daily_review_goal && sequence > order.daily_review_goal {
         prefs.daily_review_goal = goal.map(Some);
         next.daily_review_goal = sequence;
@@ -306,6 +314,25 @@ mod tests {
     fn set(root: &Path, value: Value) -> Result<UiPrefsDto, String> {
         let patch = serde_json::from_value(value).map_err(|e| e.to_string())?;
         write(root, patch, None, 1, &mut WriteOrder::default())
+    }
+
+    #[test]
+    fn single_key_shortcuts_round_trip_v1_and_ignore_stale_writes() {
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path();
+        let old = set(root, json!({"readingSerif":true})).unwrap();
+        assert_eq!(old.file.prefs.single_key_shortcuts, None);
+        let mut order = WriteOrder::default();
+        let patch = |value| serde_json::from_value(value).unwrap();
+        write(root, patch(json!({"singleKeyShortcuts":false})), None, 3, &mut order).unwrap();
+        write(root, patch(json!({"singleKeyShortcuts":true,"colorScheme":"dark"})),
+            None, 2, &mut order).unwrap();
+        assert_eq!(order.latest(), 3);
+        assert_eq!(serde_json::to_value(read(root).unwrap().file).unwrap(), json!({
+            "version":1, "readingSerif":true, "singleKeyShortcuts":false, "colorScheme":"dark"
+        }));
+        set(root, json!({"singleKeyShortcuts":true})).unwrap();
+        assert_eq!(read(root).unwrap().file.prefs.single_key_shortcuts, Some(true));
     }
 
     #[cfg(windows)]
@@ -487,6 +514,7 @@ mod tests {
             json!({"colorScheme":"system"}), json!({"surfaceMode":"dark"}),
             json!({"colorScheme":{"dark":null}}), json!({"surfaceMode":null}),
             json!({"readingSerif":"true"}), json!({"readingSerif":null}),
+            json!({"singleKeyShortcuts":"false"}), json!({"singleKeyShortcuts":null}),
             json!({"dailyReviewGoal":0}), json!({"dailyReviewGoal":-1}),
             json!({"dailyReviewGoal":2.5}), json!({"dailyReviewGoal":9007199254740992_u64}),
             json!({"pdfReadingTone":"black"}), json!({"osceViewMode":"invalid"}),

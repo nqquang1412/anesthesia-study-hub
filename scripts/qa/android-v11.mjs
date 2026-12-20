@@ -13,14 +13,18 @@ const targets = {
 const initial = { draft:'empty', menu:'shelf', delete:'list', settings:'session' };
 const launcher = /^(?:com\.google\.android\.apps\.nexuslauncher|com\.android\.launcher3|cn\.nubia\.launcher|com\.zte\.mifavor\.launcher)\/[\w.$]*Launcher[\w.$]*$/i;
 const pdf = /^Nội dung PDF: Giáo trình.*QA synthetic/;
-const book = /^Mở sách Giáo trình.*QA synthetic/;
+// RM-12 (#155): tên bìa sách theo label-in-name có thể chèn huy hiệu trang "Tr. N" trước tên sách.
+const book = /^Mở sách (?:Tr\. [\d.]+ )?Giáo trình.*QA synthetic/;
 const menu = /^(Thao tác với|Sửa thông tin|Xóa sách) /;
 const sheet = /^Tạo hoặc chỉnh sửa highlight và ghi chú lề$/;
-const confirm = /^Xác nhận xóa thẻ /;
-const remove = /^Xóa thẻ [\w-]+$/;
+const confirm = /^Xác nhận xóa thẻ:? /;
+// RM-12 (#155): nhãn thao tác thẻ theo mặt trước ("Xóa thẻ: <tóm tắt>") thay cho UUID; vẫn nhận dạng cũ cho bản trước RM-12.
+const remove = /^Xóa thẻ(?:: .+| [\w-]+)$/;
+const cardOf = label => label.replace(/^Xóa thẻ:? /, '');
 const stay = /^Ở lại$/;
 const discard = /^Bỏ thay đổi$/;
-const summary = /^Xem tóm tắt · (?:Gia sư|Thi thử) · (?:\d+ câu|Tất cả câu (?:đến hạn|phù hợp)|Chưa chọn số câu)$/;
+// RM-11 (#148) bỏ chế độ khỏi nhãn ("Xem tóm tắt · 10 câu"); vẫn nhận nhãn cũ có "Gia sư/Thi thử".
+const summary = /^Xem tóm tắt · (?:(?:Gia sư|Thi thử) · )?(?:[\d.]+ câu|Tất cả câu (?:đến hạn|phù hợp)|Chưa chọn số câu)$/;
 export function title(nodes) {
   const direct = nodes.find(n => n.visible && n.parent === 'Thanh tiêu đề di động' && n.cls === 'TextView')?.label;
   if (direct) return direct;
@@ -96,7 +100,7 @@ async function selectCard(a, row, shot, pause) {
   need(row.countBefore !== null, 'Thiếu bộ đếm Quản lý thẻ');
   need(row.countBefore > 0, 'Kho thẻ trống');
   need(button, 'Không thấy nút Xóa thẻ trong vùng chạm');
-  row.card = button.label.slice('Xóa thẻ '.length);
+  row.card = cardOf(button.label);
   a.tapXY(button.b);
   await pause(750);
 }
@@ -190,7 +194,7 @@ async function prepare(a, row, shot, pause) {
   if (mode === 'delete') {
     const inline = find(before,confirm);
     need(destination(before) === 'cards' && inline?.clickable &&
-      inline.label === 'Xác nhận xóa thẻ ' + row.card, 'Thiếu xác nhận đúng thẻ');
+      [`Xác nhận xóa thẻ: ${row.card}`, `Xác nhận xóa thẻ ${row.card}`].includes(inline.label), 'Thiếu xác nhận đúng thẻ');
   }
   if (mode === 'settings') need(destination(before) === 'settings' && find(before,/^Chung$/), 'Thiếu màn Cài đặt');
   const ime = imeFrame(a.shell('dumpsys','input_method'),a.shell('dumpsys','window'),a.info);
@@ -214,7 +218,7 @@ async function verify(a, row, shot, pause) {
   switch (row.mode) {
     case 'reader': {
       if (find(nodes,menu)) return 'Back mở menu sách';
-      const matches = nodes.filter(n => n.visible && n.clickable && n.label === 'Mở sách ' + row.book);
+      const matches = nodes.filter(n => n.visible && n.clickable && n.label.startsWith('Mở sách ') && (n.label + ' ').includes(' ' + row.book + ' '));
       need(matches.length === 1, 'Không xác định được đúng sách để mở lại');
       await a.tap(book,matches,1800);
       const reopened = await a.dump();
@@ -242,7 +246,7 @@ async function verify(a, row, shot, pause) {
     case 'delete': {
       if (nodes.some(n => confirm.test(n.label)) || find(nodes,/^Hủy$/)) return 'Chưa hủy xác nhận xóa';
       row.countAfter = count(nodes);
-      row.cardRetained = nodes.some(n => n.visible && n.label === 'Xóa thẻ ' + row.card);
+      row.cardRetained = nodes.some(n => n.visible && remove.test(n.label) && cardOf(n.label) === row.card);
       if (row.countAfter !== null && row.countAfter < row.countBefore) return 'Giảm số thẻ';
       const ids = new Set(nodes.filter(n => n.visible && remove.test(n.label)).map(n => n.label));
       if (!row.cardRetained && ids.size === row.countAfter) return 'Mất thẻ đã chọn';

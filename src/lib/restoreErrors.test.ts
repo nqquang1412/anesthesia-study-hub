@@ -1,0 +1,343 @@
+import { expect, it } from 'vitest';
+import { formatImportErrorVi, formatRestoreErrorVi, RESTORE_ERROR_CODES } from './restoreErrors';
+
+function checkMessage(message: string) {
+  expect(message).toMatch(/Hãy [^.!]+/);
+  expect(message).not.toMatch(/_|%PDF|[\\/]|\b(?:invalid|archive|error|file|header|payload|failed|unknown|locked|rescue|none|preflight|sync|exam|SQLite|Android|plugin|missing)\b/i);
+  expect(message.replace(/\b(?:ZIP|GMHS|PDF)\b/g, '')).not.toMatch(/\b[A-Z]{2,}\b/);
+}
+
+it('mọi mã khôi phục đều có hướng xử lý và không đưa chi tiết kỹ thuật lên giao diện', () => {
+  const messages = Object.fromEntries(RESTORE_ERROR_CODES.map(code => [code, formatRestoreErrorVi(new Error(code))]));
+  for (const message of Object.values(messages)) checkMessage(message);
+  expect(messages).toMatchInlineSnapshot(`
+    {
+      "archive_changed_since_preflight": "Tệp ZIP sao lưu đã thay đổi sau khi kiểm tra. Hãy kiểm tra lại tệp trước khi khôi phục.",
+      "book_pdf_mismatch": "Nội dung tệp PDF không khớp với sách trong kho. Hãy chọn đúng bản PDF gốc rồi nhập lại.",
+      "book_pdf_missing": "Không tìm thấy tệp PDF gốc của sách trên thiết bị. Hãy kiểm tra lại hoặc nhập lại tệp PDF.",
+      "corrupt_backup_database": "Dữ liệu trong bản sao lưu bị hỏng hoặc sai cấu trúc. Hãy chọn bản sao lưu khác.",
+      "exam_active": "Đang có bài thi chưa kết thúc. Hãy nộp bài hoặc chờ hết giờ rồi thử lại.",
+      "insufficient_disk_space": "Thiết bị không đủ dung lượng trống. Hãy giải phóng dung lượng rồi thử lại.",
+      "invalid_backup_archive": "Tệp ZIP sao lưu không hợp lệ hoặc đã bị thay đổi. Hãy chọn bản sao lưu khác.",
+      "live_store_changed_recheck": "Dữ liệu trên máy vừa thay đổi. Hãy kiểm tra lại để xem đối chiếu mới nhất.",
+      "not_backup_qbank_zip": "Đây là bộ câu hỏi GMHS. Hãy nhập ở mục Học liệu hoặc chọn tệp ZIP sao lưu toàn kho.",
+      "not_backup_sync_zip": "Đây là gói đồng bộ. Hãy chọn tệp ZIP sao lưu toàn kho để khôi phục.",
+      "overwrite_ack_required": "Kho hiện tại cần xác nhận ghi đè. Hãy đánh dấu ô xác nhận nếu bạn muốn thay thế dữ liệu.",
+      "pre_restore_backup_failed": "Không tạo hoặc xác minh được bản sao lưu trước khi khôi phục. Kho hiện tại được giữ nguyên. Hãy kiểm tra dung lượng trống rồi thử lại.",
+      "preflight_superseded": "Đã hủy lượt kiểm tra cũ. Hãy xem kết quả kiểm tra mới nhất.",
+      "recovery_required": "Kho dữ liệu đang bị khóa ở chế độ Cứu hộ. Hãy chọn bản sao lưu đã xác minh hoặc tệp ZIP sao lưu toàn kho để khôi phục.",
+      "rescue_commit_failed": "Không ghi được dữ liệu cứu hộ. Bản sao vẫn được giữ nguyên. Hãy giữ lại bản sao và liên hệ hỗ trợ.",
+      "rescue_copy_failed": "Không sao chép được kho đang bị khóa. Dữ liệu gốc chưa thay đổi. Hãy kiểm tra dung lượng trống rồi thử lại.",
+      "reserved_backup_name": "Tên hoặc nơi lưu tệp được dành riêng cho ứng dụng. Hãy chọn tên khác và lưu ngoài thư mục dữ liệu.",
+      "restore_cancelled": "Đã hủy khôi phục và giữ nguyên kho hiện tại. Hãy chọn lại bản sao lưu nếu muốn tiếp tục.",
+      "restore_ticket_expired": "Phiếu xác nhận đã hết hạn sau 10 phút. Hãy kiểm tra lại bản sao lưu.",
+      "restore_ticket_not_found": "Phiếu xác nhận không còn hợp lệ hoặc đã được sử dụng. Hãy kiểm tra lại bản sao lưu.",
+      "rollback_failed_rescue_preserved": "Không thể hoàn nguyên kho dữ liệu. Ứng dụng đã khóa ghi và chuyển sang chế độ Cứu hộ. Hãy giữ nguyên thư mục cứu hộ và liên hệ hỗ trợ.",
+      "stale_store_generation": "Kho dữ liệu vừa chuyển sang thế hệ mới sau khi khôi phục. Hãy mở lại sách hoặc tải lại danh sách.",
+      "storage_busy": "Kho dữ liệu đang bận hoặc có tệp đang bị khóa. Hãy đóng tệp đang mở rồi thử lại.",
+      "swap_failed_rolled_back": "Khôi phục không thành công. Đã hoàn nguyên kho ban đầu. Hãy đóng các tệp đang mở rồi thử lại.",
+      "unsupported_schema_version": "Bản sao lưu dùng cấu trúc dữ liệu chưa được hỗ trợ. Hãy cập nhật ứng dụng hoặc chọn bản tương thích.",
+    }
+  `);
+});
+
+it('chỉ chèn phiên bản và số dung lượng hợp lệ từ lỗi khôi phục', () => {
+  const messages = [
+    formatRestoreErrorVi('unsupported_schema_version:2'),
+    formatRestoreErrorVi('unsupported_schema_version:2', { startupContext: true }),
+    formatRestoreErrorVi('unsupported_schema_version:unknown', { startupContext: true }),
+    formatRestoreErrorVi('insufficient_disk_space:1024:512'),
+    formatRestoreErrorVi('insufficient_disk_space:0:0'),
+    formatRestoreErrorVi('recovery_required:corrupt_live_database:none'),
+    formatRestoreErrorVi('rollback_failed_rescue_preserved:rescue_01'),
+    formatRestoreErrorVi('restore_unknown:private/path'),
+    formatRestoreErrorVi('join backup_preflight_zip_dialog failed: internal'),
+    formatRestoreErrorVi('join preflight gate failed: internal'),
+    formatRestoreErrorVi('Win32 GetOpenFileNameW failed (CommDlgExtendedError=0x0001)'),
+    formatRestoreErrorVi('cannot inspect file private/path'),
+  ];
+  for (const message of messages) checkMessage(message.replace(/\d+(?:\.\d+)? (?:[KMG]?B)/g, ''));
+  expect(messages).toMatchInlineSnapshot(`
+    [
+      "Bản sao lưu dùng cấu trúc dữ liệu phiên bản 2 mới hơn. Hãy cập nhật ứng dụng hoặc chọn bản tương thích.",
+      "Kho hiện tại dùng cấu trúc dữ liệu phiên bản 2 chưa được hỗ trợ. Ứng dụng đã khóa ghi để bảo vệ dữ liệu. Hãy cập nhật ứng dụng hoặc dùng chế độ cứu hộ với bản sao lưu tương thích.",
+      "Kho hiện tại dùng cấu trúc dữ liệu chưa được hỗ trợ. Ứng dụng đã khóa ghi để bảo vệ dữ liệu. Hãy cập nhật ứng dụng hoặc dùng chế độ cứu hộ với bản sao lưu tương thích.",
+      "Cần ít nhất 1.0 KB, hiện còn 512 B. Hãy giải phóng dung lượng rồi thử lại.",
+      "Thiết bị không đủ dung lượng trống. Hãy giải phóng dung lượng rồi thử lại.",
+      "Kho dữ liệu đang bị khóa ở chế độ Cứu hộ. Hãy chọn bản sao lưu đã xác minh hoặc tệp ZIP sao lưu toàn kho để khôi phục.",
+      "Không thể hoàn nguyên kho dữ liệu. Ứng dụng đã khóa ghi và chuyển sang chế độ Cứu hộ. Hãy giữ nguyên thư mục cứu hộ và liên hệ hỗ trợ.",
+      "Không thể hoàn tất thao tác. Hãy kiểm tra tệp đã chọn rồi thử lại.",
+      "Không thể hoàn tất thao tác. Hãy kiểm tra tệp đã chọn rồi thử lại.",
+      "Không thể hoàn tất thao tác. Hãy kiểm tra tệp đã chọn rồi thử lại.",
+      "Không mở được hộp thoại chọn tệp. Hãy mở lại ứng dụng rồi chọn tệp một lần nữa.",
+      "Không truy cập được tệp. Hãy chọn lại tệp gốc trên máy và kiểm tra quyền đọc.",
+    ]
+  `);
+});
+
+// Gom các mã kiểm tra chi tiết của Rust theo cùng câu hướng dẫn để ảnh chụp dễ rà soát.
+const gmhsCodes = {
+  'invalid GMHS archive': `
+    archive_comment archive_role_set archive_size asset_coverage builtin_pin corrupt_entry
+    decompression_bomb directory_entry document_text document_utf8 duplicate_member empty_member
+    encrypted_entry entry_count invalid_member_name invalid_zip invalid_zip_entry manifest_coverage
+    manifest_digest_mismatch manifest_member_mismatch non_regular_member not_regular_file
+    size_mismatch stored_size_mismatch svg_dimensions_mismatch symlink_archive symlink_entry
+    unsupported_compression unsupported_member_role zip_slip
+  `,
+  'invalid JSON in GMHS archive': `
+    depth_limit duplicate_key invalid_unicode node_limit non_integer_number number report_serialize
+    root_not_object syntax utf8 utf8_bom
+  `,
+  'invalid GMHS payload': `
+    active_markup asset_digest_metadata_conflict asset_path binding_coverage binding_disagreement
+    builtin_count case_digest case_item_missing case_step_count content_digest correct_option_count
+    dangling_binding dangling_case_item dangling_fallback duplicate_asset duplicate_binding
+    duplicate_case_membership duplicate_lesson duplicate_lesson_order duplicate_member_claim
+    duplicate_module duplicate_module_order_or_code duplicate_question duplicate_revision_entry
+    fallback_overrides_explicit file_role_claim_coverage media_fingerprint_mismatch
+    missing_asset_file_claim missing_revision_entry negative_epoch_ms option_count question_coverage
+    question_taxonomy source_record_digest subsidiary_digest_claim sync_exported_at
+    taxonomy_disagreement unknown_case_question unknown_lesson_module unknown_revision_entry
+    unsafe_control_chars unsafe_member_claim unsupported_file_claim unsupported_section unused_asset
+  `,
+};
+
+const inputs = {
+  gmhs: [
+    ...Object.entries(gmhsCodes).flatMap(([prefix, codes]) => codes.trim().split(/\s+/).map(code => prefix + ': ' + code)),
+    'invalid SVG asset in GMHS archive: invalid_document', 'GMHS package is already installed',
+    'GMHS catalog edition conflict: source_exists', 'GMHS catalog edition downgrade: latest 2, candidate 1',
+    'plugin invoke failed: Lỗi sao chép ZIP qua SAF: Tệp ZIP vượt quá giới hạn tối đa 24 MiB',
+    'plugin invoke failed: Không nhận được URI tệp ZIP từ hệ thống', 'Không mở được hộp thoại',
+    'Win32 GetOpenFileNameW failed (CommDlgExtendedError=0x0001)', 'join pick_zip_open_dialog failed: internal',
+    'cannot inspect file private/path', 'io error: permission denied', 'database error: internal',
+    'storage error: internal', 'exam_active', 'storage_busy', 'unknown: private/path',
+  ],
+  pdf: [
+    'invalid PDF file: missing %PDF- header', 'invalid PDF header', 'missing %PDF- header',
+    'pdf engine error: failed to bind PDFium library: private/path', 'pdf engine error: PDFium worker closed',
+    'pdf engine error: PDF file not found: private/path', 'pdf engine error: PDFium render failed: password',
+    'invalid input: book_id is already registered in library', 'cannot inspect file private/path',
+    'resolve path failed: private/path', 'Win32 GetOpenFileNameW failed (CommDlgExtendedError=0x0001)',
+    'Đã chọn quá nhiều tệp cùng lúc',
+    'target must be a regular non-symlink file', 'UNC paths are not permitted', 'empty or invalid file path',
+    'parent path traversal (..) is not permitted', 'symlinked parent directory is not permitted',
+    'Android path must reside inside private/path', 'plugin invoke failed: Lỗi sao chép PDF qua SAF: unknown',
+    'Hãy tải tệp PDF về máy, rồi chọn Bộ nhớ trong → Tải xuống trong trình chọn tệp Android.',
+    'database error: internal', 'storage error: internal', 'io error: permission denied',
+    'book_pdf_missing', 'book_pdf_mismatch', 'stale_store_generation', 'unknown: private/path',
+  ],
+  builtin: ['builtin_installed', 'builtin_conflict', 'builtin_unavailable', 'builtin_invalid', 'unknown: private/path'],
+};
+
+it('ánh xạ từng lỗi nhập GMHS, PDF và gói đi kèm sang tiếng Việt kèm hành động', () => {
+  const groups = new Map<string, string[]>();
+  for (const kind of ['gmhs', 'pdf', 'builtin'] as const) {
+    for (const input of inputs[kind]) {
+      const message = formatImportErrorVi(new Error(input), kind);
+      checkMessage(message);
+      const codes = groups.get(message) ?? [];
+      codes.push(input);
+      groups.set(message, codes);
+    }
+  }
+  expect(Object.fromEntries(groups)).toMatchInlineSnapshot(`
+    {
+      "Bộ câu hỏi đã có trên máy. Hãy mở Bàn học để sử dụng.": [
+        "GMHS package is already installed",
+        "builtin_installed",
+      ],
+      "Cách nén của tệp ZIP chưa được hỗ trợ. Hãy chọn gói GMHS gốc.": [
+        "invalid GMHS archive: unsupported_compression",
+      ],
+      "Cấu trúc gói GMHS không hợp lệ. Hãy chọn tệp ZIP gốc, chưa giải nén hoặc chỉnh sửa.": [
+        "invalid GMHS archive: archive_comment",
+        "invalid GMHS archive: archive_role_set",
+        "invalid GMHS archive: asset_coverage",
+        "invalid GMHS archive: builtin_pin",
+        "invalid GMHS archive: decompression_bomb",
+        "invalid GMHS archive: directory_entry",
+        "invalid GMHS archive: document_text",
+        "invalid GMHS archive: document_utf8",
+        "invalid GMHS archive: duplicate_member",
+        "invalid GMHS archive: empty_member",
+        "invalid GMHS archive: entry_count",
+        "invalid GMHS archive: invalid_member_name",
+        "invalid GMHS archive: manifest_coverage",
+        "invalid GMHS archive: manifest_digest_mismatch",
+        "invalid GMHS archive: manifest_member_mismatch",
+        "invalid GMHS archive: non_regular_member",
+        "invalid GMHS archive: not_regular_file",
+        "invalid GMHS archive: size_mismatch",
+        "invalid GMHS archive: stored_size_mismatch",
+        "invalid GMHS archive: svg_dimensions_mismatch",
+        "invalid GMHS archive: symlink_archive",
+        "invalid GMHS archive: symlink_entry",
+        "invalid GMHS archive: unsupported_member_role",
+        "invalid GMHS archive: zip_slip",
+      ],
+      "Gói GMHS cũ hơn bộ câu hỏi trên máy. Hãy chọn phiên bản mới hơn.": [
+        "GMHS catalog edition downgrade: latest 2, candidate 1",
+      ],
+      "Gói ZIP có tệp được mã hóa. Hãy chọn gói GMHS không đặt mật khẩu.": [
+        "invalid GMHS archive: encrypted_entry",
+      ],
+      "Gói đi kèm không có hoặc không hợp lệ. Hãy chọn tệp ZIP của bộ câu hỏi GMHS.": [
+        "builtin_unavailable",
+        "builtin_invalid",
+      ],
+      "Hình minh họa trong gói GMHS không hợp lệ. Hãy chọn bản đầy đủ của bộ câu hỏi.": [
+        "invalid SVG asset in GMHS archive: invalid_document",
+      ],
+      "Kho dữ liệu vừa chuyển sang thế hệ mới sau khi khôi phục. Hãy mở lại sách hoặc tải lại danh sách.": [
+        "stale_store_generation",
+      ],
+      "Kho dữ liệu đang bận hoặc có tệp đang bị khóa. Hãy đóng tệp đang mở rồi thử lại.": [
+        "storage_busy",
+      ],
+      "Kho đã có bộ câu hỏi khác cùng phiên bản. Hãy kiểm tra nguồn và chọn đúng gói cập nhật.": [
+        "GMHS catalog edition conflict: source_exists",
+      ],
+      "Kho đã có phiên bản khác. Hãy dùng bộ câu hỏi hiện có hoặc chọn đúng gói cập nhật.": [
+        "builtin_conflict",
+      ],
+      "Không ghi được dữ liệu vào kho. Hãy kiểm tra dung lượng trống và quyền ghi rồi thử lại.": [
+        "database error: internal",
+        "storage error: internal",
+        "database error: internal",
+        "storage error: internal",
+      ],
+      "Không khởi động được trình đọc PDF. Hãy mở lại ứng dụng rồi thử lại.": [
+        "pdf engine error: failed to bind PDFium library: private/path",
+        "pdf engine error: PDFium worker closed",
+      ],
+      "Không mở được hộp thoại chọn tệp. Hãy mở lại ứng dụng rồi chọn tệp một lần nữa.": [
+        "Win32 GetOpenFileNameW failed (CommDlgExtendedError=0x0001)",
+      ],
+      "Không mở được hộp thoại chọn tệp. Hãy thử lại hoặc nhập đường dẫn đến tệp ZIP.": [
+        "Không mở được hộp thoại",
+        "Win32 GetOpenFileNameW failed (CommDlgExtendedError=0x0001)",
+        "join pick_zip_open_dialog failed: internal",
+      ],
+      "Không nhập được bộ câu hỏi. Hãy kiểm tra tệp ZIP của gói GMHS rồi thử lại.": [
+        "unknown: private/path",
+      ],
+      "Không nhập được sách. Hãy kiểm tra tệp PDF hoặc chọn tệp khác.": [
+        "invalid input: book_id is already registered in library",
+        "unknown: private/path",
+      ],
+      "Không nạp được gói đi kèm. Hãy nhấn “Làm mới” để kiểm tra lại.": [
+        "unknown: private/path",
+      ],
+      "Không thể mở tệp PDF. Hãy kiểm tra xem tệp có bị hỏng hoặc cần mật khẩu rồi chọn lại.": [
+        "pdf engine error: PDFium render failed: password",
+      ],
+      "Không truy cập được tệp. Hãy chọn lại tệp gốc trên máy và kiểm tra quyền đọc.": [
+        "cannot inspect file private/path",
+        "io error: permission denied",
+        "pdf engine error: PDF file not found: private/path",
+        "cannot inspect file private/path",
+        "resolve path failed: private/path",
+        "target must be a regular non-symlink file",
+        "UNC paths are not permitted",
+        "empty or invalid file path",
+        "parent path traversal (..) is not permitted",
+        "symlinked parent directory is not permitted",
+        "Android path must reside inside private/path",
+        "io error: permission denied",
+      ],
+      "Không tìm thấy tệp PDF gốc của sách trên thiết bị. Hãy kiểm tra lại hoặc nhập lại tệp PDF.": [
+        "book_pdf_missing",
+      ],
+      "Không đọc được tệp đã chọn. Hãy lưu tệp vào bộ nhớ trong và chọn lại từ mục Tải xuống.": [
+        "plugin invoke failed: Không nhận được URI tệp ZIP từ hệ thống",
+        "plugin invoke failed: Lỗi sao chép PDF qua SAF: unknown",
+        "Hãy tải tệp PDF về máy, rồi chọn Bộ nhớ trong → Tải xuống trong trình chọn tệp Android.",
+      ],
+      "Kích thước gói ZIP không hợp lệ. Hãy kiểm tra lại tệp hoặc chọn gói khác.": [
+        "invalid GMHS archive: archive_size",
+      ],
+      "Nội dung bộ câu hỏi GMHS không hợp lệ. Hãy tải lại bộ câu hỏi từ nguồn cung cấp.": [
+        "invalid JSON in GMHS archive: depth_limit",
+        "invalid JSON in GMHS archive: duplicate_key",
+        "invalid JSON in GMHS archive: invalid_unicode",
+        "invalid JSON in GMHS archive: node_limit",
+        "invalid JSON in GMHS archive: non_integer_number",
+        "invalid JSON in GMHS archive: number",
+        "invalid JSON in GMHS archive: report_serialize",
+        "invalid JSON in GMHS archive: root_not_object",
+        "invalid JSON in GMHS archive: syntax",
+        "invalid JSON in GMHS archive: utf8",
+        "invalid JSON in GMHS archive: utf8_bom",
+        "invalid GMHS payload: active_markup",
+        "invalid GMHS payload: asset_digest_metadata_conflict",
+        "invalid GMHS payload: asset_path",
+        "invalid GMHS payload: binding_coverage",
+        "invalid GMHS payload: binding_disagreement",
+        "invalid GMHS payload: builtin_count",
+        "invalid GMHS payload: case_digest",
+        "invalid GMHS payload: case_item_missing",
+        "invalid GMHS payload: case_step_count",
+        "invalid GMHS payload: content_digest",
+        "invalid GMHS payload: correct_option_count",
+        "invalid GMHS payload: dangling_binding",
+        "invalid GMHS payload: dangling_case_item",
+        "invalid GMHS payload: dangling_fallback",
+        "invalid GMHS payload: duplicate_asset",
+        "invalid GMHS payload: duplicate_binding",
+        "invalid GMHS payload: duplicate_case_membership",
+        "invalid GMHS payload: duplicate_lesson",
+        "invalid GMHS payload: duplicate_lesson_order",
+        "invalid GMHS payload: duplicate_member_claim",
+        "invalid GMHS payload: duplicate_module",
+        "invalid GMHS payload: duplicate_module_order_or_code",
+        "invalid GMHS payload: duplicate_question",
+        "invalid GMHS payload: duplicate_revision_entry",
+        "invalid GMHS payload: fallback_overrides_explicit",
+        "invalid GMHS payload: file_role_claim_coverage",
+        "invalid GMHS payload: media_fingerprint_mismatch",
+        "invalid GMHS payload: missing_asset_file_claim",
+        "invalid GMHS payload: missing_revision_entry",
+        "invalid GMHS payload: negative_epoch_ms",
+        "invalid GMHS payload: option_count",
+        "invalid GMHS payload: question_coverage",
+        "invalid GMHS payload: question_taxonomy",
+        "invalid GMHS payload: source_record_digest",
+        "invalid GMHS payload: subsidiary_digest_claim",
+        "invalid GMHS payload: sync_exported_at",
+        "invalid GMHS payload: taxonomy_disagreement",
+        "invalid GMHS payload: unknown_case_question",
+        "invalid GMHS payload: unknown_lesson_module",
+        "invalid GMHS payload: unknown_revision_entry",
+        "invalid GMHS payload: unsafe_control_chars",
+        "invalid GMHS payload: unsafe_member_claim",
+        "invalid GMHS payload: unsupported_file_claim",
+        "invalid GMHS payload: unsupported_section",
+        "invalid GMHS payload: unused_asset",
+      ],
+      "Nội dung tệp PDF không khớp với sách trong kho. Hãy chọn đúng bản PDF gốc rồi nhập lại.": [
+        "book_pdf_mismatch",
+      ],
+      "Tệp ZIP không hợp lệ hoặc đã bị hỏng. Hãy tải lại gói GMHS hoặc chọn tệp ZIP khác.": [
+        "invalid GMHS archive: corrupt_entry",
+        "invalid GMHS archive: invalid_zip",
+        "invalid GMHS archive: invalid_zip_entry",
+      ],
+      "Tệp không đúng định dạng PDF hoặc đã bị hỏng. Hãy tải lại hoặc chọn tệp PDF khác.": [
+        "invalid PDF file: missing %PDF- header",
+        "invalid PDF header",
+        "missing %PDF- header",
+      ],
+      "Tệp vượt quá giới hạn dung lượng. Hãy chọn tệp nhỏ hơn.": [
+        "plugin invoke failed: Lỗi sao chép ZIP qua SAF: Tệp ZIP vượt quá giới hạn tối đa 24 MiB",
+      ],
+      "Đang có bài thi chưa kết thúc. Hãy nộp bài hoặc chờ hết giờ rồi thử lại.": [
+        "exam_active",
+      ],
+      "Đã chọn quá nhiều tệp cùng lúc. Hãy chọn ít tệp hơn mỗi lượt.": [
+        "Đã chọn quá nhiều tệp cùng lúc",
+      ],
+    }
+  `);
+});

@@ -1647,6 +1647,60 @@ describe('Tới lựa chọn trong Gia sư trên điện thoại', () => {
 });
 
 describe('Enter và tiêu điểm trên các lựa chọn', () => {
+  it.each([true, false])('RM-12 · 8 ca keyboard.json, phím tắt một phím bật = %s', async enabled => {
+    const state = makeTutorState(false);
+    const snapshot = makeAppSmokeSnapshot();
+    snapshot.resumableSessions[0].id = state.session.id;
+    mockedApi.dashboardGetSnapshot.mockResolvedValue(snapshot);
+    mockedApi.studyGetSessionState.mockResolvedValue(state);
+    localStorage.removeItem('ash-single-key-shortcuts');
+    await act(async () => root!.render(<App />));
+    const click = (selector: string) => act(async () => {
+      document.querySelector<HTMLButtonElement>(selector)!.click();
+    });
+    await click('.sb-nav [aria-label="Cài đặt"]');
+    const group = '[aria-labelledby="single-key-label"]';
+    const selected = () => document.querySelector(group + ' [aria-pressed="true"]')?.textContent;
+    expect(selected()).toBe('Bật');
+    await click(group + ' button:last-child');
+    expect(selected()).toBe('Tắt');
+    if (enabled) await click(group + ' button:first-child');
+    expect(selected()).toBe(enabled ? 'Bật' : 'Tắt');
+    expect(localStorage.getItem('ash-single-key-shortcuts')).toBe(String(enabled));
+    localStorage.removeItem('ash-single-key-shortcuts');
+    await click('.sb-nav [aria-label="Tổng quan"]');
+    await click('button[aria-label^="Tiếp tục:"]');
+    const option = container!.querySelector<HTMLButtonElement>('.option-btn')!;
+    expect(option.hasAttribute('aria-keyshortcuts')).toBe(enabled);
+    (document.activeElement as HTMLElement).blur();
+    expect(document.activeElement).toBe(document.body);
+    for (const [key, init] of [
+      ['1', { isComposing: true }], ['2', { keyCode: 229 }],
+      ['h', { isComposing: true }], ['c', { keyCode: 229 }],
+      ['k', { ctrlKey: true, isComposing: true }], ['1', { altKey: true, keyCode: 229 }],
+    ] as const) {
+      expect(await keyAtFocus(key, init)).toBe(false);
+    }
+    expect(container!.querySelector('.sb-nav [aria-current="page"]')?.getAttribute('aria-label')).toBe('Bàn học');
+    expect(document.querySelector('[data-palette][open]')).toBeNull();
+    expect(mockedApi.studyUpdateItemDraft).not.toHaveBeenCalled();
+    expect(container!.querySelector('mark.clue-mark, .inline-cloze-drawer')).toBeNull();
+    if (!enabled) {
+      for (const key of ['H', 'C', '2', '3', '4']) expect(await keyAtFocus(key)).toBe(false);
+      expect(container!.querySelector('mark.clue-mark, .inline-cloze-drawer')).toBeNull();
+    }
+    // Ca đối chứng không gõ IME chỉ chọn đáp án khi bật.
+    expect(await keyAtFocus('1')).toBe(enabled);
+    expect(option.getAttribute('aria-pressed')).toBe(String(enabled));
+    (document.activeElement as HTMLElement).blur();
+    document.body.dispatchEvent(new CompositionEvent('compositionstart', { bubbles: true }));
+    expect(await keyAtFocus('3')).toBe(false);
+    document.body.dispatchEvent(new CompositionEvent('compositionend', { bubbles: true }));
+    expect(mockedApi.studyUpdateItemDraft).toHaveBeenCalledTimes(enabled ? 1 : 0);
+    expect(await keyAtFocus('k', { ctrlKey: true })).toBe(true);
+    expect(document.querySelector('[data-palette][open]')).toBeTruthy();
+  });
+
   it.each(['sidebar cùng mục', 'body'])('Gia sư từ %s, phím 1 rồi Enter nộp đúng một lần', async (start) => {
     const state = makeTutorState(false);
     const snapshot = makeAppSmokeSnapshot();

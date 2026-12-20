@@ -1,4 +1,5 @@
 import { useEffect, useRef } from 'react';
+import { useSingleKeyShortcuts } from '../../lib/uiPrefs';
 import {
   isAltChordShortcut,
   isEditableTarget,
@@ -76,9 +77,10 @@ export function useWorkbenchKeyboard({
   onCheckPreview,
 }: UseWorkbenchKeyboardOptions): void {
   const composingRef = useRef(false);
+  const shortcuts = useSingleKeyShortcuts();
 
   useEffect(() => {
-    if (viewMode === 'setup') return;
+    if (!shortcuts || viewMode === 'setup') return;
     const options = document.querySelectorAll<HTMLButtonElement>(optionSelector);
     const annotated: HTMLButtonElement[] = [];
     optionKeys.forEach((key, index) => {
@@ -94,7 +96,7 @@ export function useWorkbenchKeyboard({
         button.removeAttribute('title');
       });
     };
-  }, [viewMode, currentSession, activeItem, previewDetail, previewChecked]);
+  }, [shortcuts, viewMode, currentSession, activeItem, previewDetail, previewChecked]);
 
   useEffect(() => {
     const onCompositionStart = () => {

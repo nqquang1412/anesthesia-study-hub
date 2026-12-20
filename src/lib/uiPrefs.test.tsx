@@ -6,6 +6,7 @@ import { FsrsForecastChart } from '../features/dashboard/DashboardCharts';
 import { StudySetupPanel } from '../features/workbench/StudySetupPanel';
 import { BUILTIN_STUDY_PRESETS, CUSTOM_STUDY_PRESETS_STORAGE_KEY } from '../features/workbench/studyPresets';
 import { exportLegacyPrefs, UiPrefsContext, useUiPrefs } from './uiPrefs';
+import { isSingleKeyShortcut } from './keyboard';
 
 vi.mock('@tauri-apps/api/core', () => ({ isTauri: () => true, invoke: vi.fn() }));
 const listeners = new Set<(event: { payload: unknown }) => void>();
@@ -63,6 +64,32 @@ afterEach(async () => {
   expect(listeners.size).toBe(0);
   vi.restoreAllMocks();
   localStorage.clear();
+});
+
+it.each(['Windows NT 10.0', 'Android 15'])('%s lưu phím tắt qua IPC, mở lại từ tệp v1 và bỏ qua phản hồi cũ', async ua => {
+  vi.spyOn(navigator, 'userAgent', 'get').mockReturnValue(ua);
+  const off = { ...file, singleKeyShortcuts: false, revision: 2 };
+  const key = () => isSingleKeyShortcut(new KeyboardEvent('keydown', { key: '1' }), '1', document.body, false);
+  ipc.mockResolvedValueOnce(file).mockResolvedValueOnce(off).mockResolvedValueOnce(off);
+  await mount();
+  expect(prefs.singleKeyShortcuts).toBe(true);
+  expect(key()).toBe(true);
+  await act(async () => prefs.save({ singleKeyShortcuts: false }));
+  expect(ipc).toHaveBeenLastCalledWith('ui_prefs_set', { patch: { singleKeyShortcuts: false }, sequence });
+  expect(key()).toBe(false);
+  expect(localStorage.getItem('ash-single-key-shortcuts')).toBe(ua.startsWith('Windows') ? null : 'false');
+  localStorage.clear();
+  await mount(1);
+  expect(prefs.singleKeyShortcuts).toBe(false);
+  expect(key()).toBe(false);
+  await act(async () => {
+    for (const listener of listeners) listener({ payload: { ...file, singleKeyShortcuts: true, revision: 1 } });
+  });
+  expect(key()).toBe(false);
+  ipc.mockResolvedValueOnce({ ...file, singleKeyShortcuts: true, revision: 3 });
+  await act(async () => prefs.save({ singleKeyShortcuts: true }));
+  expect(ipc).toHaveBeenLastCalledWith('ui_prefs_set', { patch: { singleKeyShortcuts: true }, sequence });
+  expect(key()).toBe(true);
 });
 
 it('Android chỉ di trú các khóa hợp lệ một lần qua StrictMode và lần mở lại', async () => {

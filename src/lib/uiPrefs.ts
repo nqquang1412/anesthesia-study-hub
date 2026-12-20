@@ -1,6 +1,7 @@
 import { invoke, isTauri } from '@tauri-apps/api/core';
 import { listen, type UnlistenFn } from '@tauri-apps/api/event';
-import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
+import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { setSingleKeyShortcuts } from './keyboard';
 import type { SurfaceMode } from '../app/AppShell';
 import { isPdfReadingTone, PDF_READING_TONE_KEY, type PdfReadingTone } from '../features/library/pdfReadingTone';
 import type { OsceViewMode } from '../features/resources/Editor';
@@ -10,6 +11,7 @@ interface UiPrefs {
   colorScheme: 'light' | 'dark';
   surfaceMode: SurfaceMode;
   readingSerif: boolean;
+  singleKeyShortcuts?: boolean;
   dailyReviewGoal: number | null;
   pdfReadingTone?: PdfReadingTone;
   osceViewMode?: OsceViewMode;
@@ -26,6 +28,7 @@ const keys = {
   colorScheme: 'ash-color-scheme',
   surfaceMode: 'ash-surface-mode',
   readingSerif: 'ash-reading-serif',
+  singleKeyShortcuts: 'ash-single-key-shortcuts',
   dailyReviewGoal: 'ash.dashboard.dailyReviewGoal.v1',
 };
 
@@ -57,17 +60,20 @@ function readLocal(get = cached): Patch {
   const color = get('colorScheme');
   const surface = get('surfaceMode');
   const serif = get('readingSerif');
+  const shortcuts = get('singleKeyShortcuts');
   const goal = parseReviewGoal(get('dailyReviewGoal'));
   if (color === 'dark' || color === 'light') patch.colorScheme = color;
   if (surface === 'hybrid' || surface === 'uniform') patch.surfaceMode = surface;
   if (serif === 'true' || serif === 'false') patch.readingSerif = serif === 'true';
+  if (shortcuts === 'true' || shortcuts === 'false') patch.singleKeyShortcuts = shortcuts === 'true';
   if (goal !== null) patch.dailyReviewGoal = goal;
   return patch;
 }
 
 // Chỉ gọi từ cửa sổ ẩn dùng hồ sơ mặc định cũ của Windows.
 function readWindowsMigration(): Patch {
-  const patch = readLocal(key => localStorage.getItem(keys[key]));
+  // Tùy chọn phím tắt ra đời sau khi chuyển hồ sơ, không đọc thêm khóa từ hồ sơ cũ.
+  const patch = readLocal(key => key === 'singleKeyShortcuts' ? null : localStorage.getItem(keys[key]));
   const tone = localStorage.getItem(PDF_READING_TONE_KEY);
   const mode = localStorage.getItem('ash-osce-view-mode');
   const presets = loadCustomStudyPresets(true);
@@ -94,6 +100,7 @@ export async function exportLegacyPrefs() {
 }
 
 function mirror(patch: Patch) {
+  let saved = true;
   for (const key of Object.keys(keys) as (keyof typeof keys)[]) {
     if (patch[key] === undefined) continue;
     try {
@@ -101,8 +108,10 @@ function mirror(patch: Patch) {
       else localStorage.setItem(keys[key], String(patch[key]));
     } catch {
       // WebView có thể chặn localStorage. Vẫn giữ trạng thái React và ghi IPC.
+      saved = false;
     }
   }
+  return saved;
 }
 
 export const UiPrefsContext = createContext<UiPrefs & {
@@ -113,6 +122,10 @@ export const UiPrefsContext = createContext<UiPrefs & {
 export function useWindowsPrefs() {
   const prefs = useContext(UiPrefsContext);
   return prefs?.windows ? prefs : null;
+}
+
+export function useSingleKeyShortcuts() {
+  return useContext(UiPrefsContext)?.singleKeyShortcuts ?? true;
 }
 
 const saveError = 'Không lưu được tùy chọn giao diện. Thay đổi có thể mất khi thoát.';
@@ -142,6 +155,7 @@ export function useUiPrefs() {
       colorScheme: !native && (meta === 'light' || meta === 'dark') ? meta : local.colorScheme ?? 'dark',
       surfaceMode: local.surfaceMode ?? (window.innerWidth < 768 ? 'uniform' : 'hybrid'),
       readingSerif: local.readingSerif ?? false,
+      singleKeyShortcuts: local.singleKeyShortcuts ?? true,
       dailyReviewGoal: local.dailyReviewGoal ?? null,
     };
   });
@@ -153,6 +167,11 @@ export function useUiPrefs() {
   const needsInitial = useRef(true);
   const sequenced = useRef(true);
   const retry = useRef<Patch>({});
+
+  useLayoutEffect(() => {
+    setSingleKeyShortcuts(prefs.singleKeyShortcuts ?? true);
+    return () => setSingleKeyShortcuts(true);
+  }, [prefs.singleKeyShortcuts]);
 
   const applyFile = useCallback((dto: UiPrefsDto, request: number) => {
     // Rust đánh số theo thứ tự chụp dưới mutex. Bridge cũ chỉ có thứ tự gửi IPC.
@@ -173,6 +192,7 @@ export function useUiPrefs() {
     if (dto.colorScheme !== undefined) loaded.colorScheme = dto.colorScheme;
     if (dto.surfaceMode !== undefined) loaded.surfaceMode = dto.surfaceMode;
     if (dto.readingSerif !== undefined) loaded.readingSerif = dto.readingSerif;
+    if (dto.singleKeyShortcuts !== undefined) loaded.singleKeyShortcuts = dto.singleKeyShortcuts;
     if (windows) {
       if (dto.pdfReadingTone !== undefined) loaded.pdfReadingTone = dto.pdfReadingTone;
       if (dto.osceViewMode !== undefined) loaded.osceViewMode = dto.osceViewMode;
@@ -290,7 +310,11 @@ export function useUiPrefs() {
 
   const save = useCallback(async (patch: Patch) => {
     setPrefs(prev => ({ ...prev, ...patch }));
-    if (!native) return;
+    if (!native) {
+      const { singleKeyShortcuts, dailyReviewGoal } = patch;
+      if (!mirror({ singleKeyShortcuts, dailyReviewGoal })) setNotice(saveError);
+      return;
+    }
     if (blocked.current) {
       setNotice('Chưa đọc được tệp tùy chọn. Thay đổi chỉ có hiệu lực trong phiên này.');
       return;
@@ -304,6 +328,6 @@ export function useUiPrefs() {
     await write(patch);
   }, [native, windows, write]);
 
-  const context = useMemo(() => native ? { ...prefs, save, windows } : null, [native, prefs, save, windows]);
+  const context = useMemo(() => ({ ...prefs, save, windows }), [prefs, save, windows]);
   return { ...prefs, save, notice, ready, context };
 }

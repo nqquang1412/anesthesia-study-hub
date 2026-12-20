@@ -127,11 +127,11 @@ export function screen(host, { installAx = installHelper } = {}) {
     if (find(nodes, /^Về tủ sách$/)) await tap(/^Về tủ sách$/, nodes);
     else await tap(/^Thư viện( PDF)?$/, nodes);
     const shelf = await dump();
-    bounds(shelf, /^Mở sách Giáo trình.*QA synthetic/);
+    bounds(shelf, /^Mở sách (?:Tr\. [\d.]+ )?Giáo trình.*QA synthetic/);
     return shelf;
   };
   const reader = async () => {
-    await tap(/^Mở sách Giáo trình/, await library(), 1800);
+    await tap(/^Mở sách (?:Tr\. [\d.]+ )?Giáo trình/, await library(), 1800);
     const nodes = await dump();
     bounds(nodes, /^Nội dung PDF:.*QA synthetic/);
     return nodes;

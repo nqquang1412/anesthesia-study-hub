@@ -1,5 +1,6 @@
 import { useCallback, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { useModal } from '../../app/useModal';
+import { useSingleKeyShortcuts } from '../../lib/uiPrefs';
 import { ExamInsights } from '../studio/ExamInsights';
 import {
   ArrowLeft,
@@ -129,6 +130,7 @@ export function WorkbenchSubbar({
   onPauseOrResumeTutor,
   onFinishSession,
 }: WorkbenchSubbarProps) {
+  const shortcuts = useSingleKeyShortcuts();
   return (
     <div className="workbench-subbar" data-compact={compact || undefined}>
       <div className="flex min-w-0 items-center gap-2">
@@ -254,7 +256,7 @@ export function WorkbenchSubbar({
               aria-pressed={showClues}
               onClick={onToggleClues}
               className={`ghost-btn min-h-12 md:h-8 md:min-h-8 ${showClues ? 'is-active' : ''}`}
-              title="Bật/tắt manh mối (H)"
+              title={shortcuts ? 'Bật/tắt manh mối (H)' : 'Bật/tắt manh mối'}
             >
               <span
                 className="inline-block h-1.5 w-1.5 rounded-full"
@@ -295,7 +297,7 @@ export function WorkbenchSubbar({
               disabled={isSessionBusy || (viewMode === 'session' ? !activeItem || activeItem.isLocked : !previewDetail)}
               onClick={onOpenInlineClozeFromQuestion}
               className="ghost-btn min-h-12 md:h-8 md:min-h-8"
-              title="Tạo thẻ Cloze (C)"
+              title={shortcuts ? 'Tạo thẻ Cloze (C)' : 'Tạo thẻ Cloze'}
             >
               <Layers size={14} aria-hidden="true" />
               <span>Tạo Cloze</span>

@@ -531,6 +531,15 @@ export function LibraryBookshelf({
               const isRecentActive = book.id === books[0]?.id && book.lastOpenedMs !== null;
               const isMenuOpen = activeMenuBookId === book.id;
               const coverFailed = Boolean(failedCovers[book.id]);
+              const pageLabel = hasReadPage ? `Tr. ${currentPageNum.toLocaleString('vi-VN')}` : '';
+              const progressLabel = hasReadPage ? `${progressPct}%` : 'Chưa mở';
+              const pageCountLabel = `${book.pageCount.toLocaleString('vi-VN')} tr.` +
+                (book.highlightCount ? ` · ${book.highlightCount} ghi chú` : '');
+              // Giữ đúng thứ tự và khoảng trắng giữa các nhãn, kể cả khi dùng bìa thay thế.
+              const coverLabel = [
+                'Mở sách', coverFailed && book.title, coverFailed && (book.authors || 'Giáo trình PDF'),
+                pageLabel, book.title, edition, progressLabel, pageCountLabel,
+              ].filter(Boolean).join(' ');
 
               return (
                 <article
@@ -556,7 +565,7 @@ export function LibraryBookshelf({
                         shelfHeight: shelf.clientHeight,
                       });
                     }}
-                    aria-label={`Mở sách ${accessibleTitle}`}
+                    aria-label={coverLabel}
                     className="book-cover-trigger"
                   >
                     <div className="book-cover-frame">
@@ -578,23 +587,22 @@ export function LibraryBookshelf({
                           <BookOpen size={22} style={{ color: 'var(--accent)' }} aria-hidden="true" />
                           <span className="line-clamp-3 text-xs font-semibold leading-snug">
                             {book.title}
-                          </span>
+                          </span>{' '}
                           <span className="line-clamp-1 text-[10px]" style={{ color: 'var(--text-muted)' }}>
                             {book.authors || 'Giáo trình PDF'}
                           </span>
                         </div>
                       )}
 
-                      {hasReadPage && (
+                      {' '}{hasReadPage && (
                         <span
                           className="book-cover-page-pill"
                           title={`Đang đọc trang ${currentPageNum.toLocaleString('vi-VN')} / ${book.pageCount.toLocaleString('vi-VN')}`}
                         >
-                          Tr. {currentPageNum.toLocaleString('vi-VN')}
+                          {pageLabel}
                         </span>
                       )}
-                    </div>
-
+                    </div>{' '}
                     <div className="book-museum-caption flex min-w-0 flex-col gap-1.5 px-0.5 text-left">
                       <span
                         title={`${accessibleTitle} · ${book.authors || 'Chưa rõ tác giả'}`}
@@ -604,7 +612,7 @@ export function LibraryBookshelf({
                         {book.title}
                       </span>
 
-                      {edition && <span className="book-edition">{edition}</span>}
+                      {edition && <span className="book-edition"> {edition}</span>}{' '}
 
                       <div
                         className="h-1 w-full overflow-hidden rounded-full"
@@ -638,13 +646,10 @@ export function LibraryBookshelf({
                             fontWeight: hasReadPage ? 600 : 400,
                           }}
                         >
-                          {hasReadPage ? `${progressPct}%` : 'Chưa mở'}
-                        </span>
+                          {progressLabel}
+                        </span>{' '}
                         <span className="truncate">
-                          {book.pageCount.toLocaleString('vi-VN')} tr.
-                          {book.highlightCount && book.highlightCount > 0
-                            ? ` · ${book.highlightCount} ghi chú`
-                            : ''}
+                          {pageCountLabel}
                         </span>
                       </div>
                     </div>

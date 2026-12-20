@@ -2351,6 +2351,7 @@ describe('LibraryView resilience & mobile targets', () => {
 
       const toggleBtn = container!.querySelector<HTMLButtonElement>('[data-testid="pdf-tone-toggle"]')!;
       expect(toggleBtn.textContent).toContain('Đêm OLED');
+      expect(toggleBtn.getAttribute('aria-label')).toContain(toggleBtn.textContent);
 
       // Mở Display Popover [◐ Aa] (có focus trước để kiểm tra trả focus chuẩn a11y) và chọn Gốc -> Giấy ấm -> Đêm OLED
       await act(async () => { toggleBtn.focus(); toggleBtn.click(); });
@@ -2361,12 +2362,15 @@ describe('LibraryView resilience & mobile targets', () => {
         popover.querySelector<HTMLButtonElement>('[data-pdf-tone="original"]')!.click();
       });
       expect(surface.dataset.readingTone).toBe('original');
+      expect(toggleBtn.getAttribute('aria-label')).toContain(toggleBtn.textContent);
       expect(localStorage.getItem('ash-pdf-reading-tone')).toBe('original');
 
       await act(async () => {
         popover.querySelector<HTMLButtonElement>('[data-pdf-tone="sepia"]')!.click();
       });
       expect(surface.dataset.readingTone).toBe('sepia');
+      expect(toggleBtn.getAttribute('aria-label')).toContain(toggleBtn.textContent);
+      expect(popover.textContent).not.toContain('Warm Archival Ivory');
       expect(localStorage.getItem('ash-pdf-reading-tone')).toBe('sepia');
 
       await act(async () => {
@@ -3346,6 +3350,7 @@ describe('LibraryView resilience & mobile targets', () => {
 
       const toneBtn = container!.querySelector<HTMLButtonElement>('[data-testid="pdf-tone-toggle"]')!;
       expect(toneBtn.textContent).toContain('Khử lề');
+      expect(toneBtn.getAttribute('aria-label')).toContain(toneBtn.textContent);
       expect(toneBtn.getAttribute('aria-label')).toContain('Khử lề');
 
       // Top HUD trên Portrait ẩn quickPeek & bookmark trực tiếp và dời vào menu •••

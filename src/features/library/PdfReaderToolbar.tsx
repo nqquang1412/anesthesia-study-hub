@@ -22,6 +22,7 @@ import type { FormEvent, KeyboardEvent as ReactKeyboardEvent, MutableRefObject, 
 import type { LibraryBookmark, PdfPageMetrics } from '../../lib/tauriApi';
 import { QUAD_TILE_THRESHOLD_PERMILLE } from './PdfPageCanvas';
 import { PDF_READING_TONE_OPTIONS, type PdfReadingTone } from './pdfReadingTone';
+import { useSingleKeyShortcuts } from '../../lib/uiPrefs';
 import type { PdfFitMode } from './usePdfViewportScroll';
 
 export const ZOOM_PRESETS = [1000, 1500, 2000] as const;
@@ -146,6 +147,7 @@ export function PdfReaderToolbar({
   onRemoveBookmark,
   onCloseBookmarkPopover,
 }: PdfReaderToolbarProps) {
+  const shortcuts = useSingleKeyShortcuts();
   const [more, setMore] = useState(false);
   const [displayOpen, setDisplayOpen] = useState(false);
   const popup = useModal(more);
@@ -285,14 +287,11 @@ export function PdfReaderToolbar({
     </div>
 
   );
-  const fitModeAriaText =
-    fitMode === 'trim'
-      ? 'chế độ Khử lề 118%'
-      : fitMode === 'col-left'
-        ? 'chế độ Cột 1/2 (185%)'
-        : fitMode === 'col-right'
-          ? 'chế độ Cột 2/2 (185%)'
-          : `thu phóng ${Math.round(scalePermille / 10)}%`;
+  const zoomLabel = `${Math.round(scalePermille / 10)}%`;
+  const fitLabel = fitMode === 'trim' ? 'Khử lề' : fitMode === 'col-left' ? 'Cột 1/2'
+    : fitMode === 'col-right' ? 'Cột 2/2' : zoomLabel;
+  const displayLabel = `${activeToneOption.shortLabel} · ${fitLabel}` +
+    (fitLabel === zoomLabel ? '' : ` (${zoomLabel})`);
   const toneToggle = (
     <button
       type="button"
@@ -304,8 +303,8 @@ export function PdfReaderToolbar({
       }}
       aria-haspopup="dialog"
       aria-expanded={displayOpen}
-      aria-label={`Hiển thị trang PDF: ${activeToneOption.label}, ${fitModeAriaText}. Bấm để chọn nền và thu phóng`}
-      title={`Hiển thị (${activeToneOption.label})`}
+      aria-label={`${displayLabel}. Hiển thị trang PDF. Chọn nền và thu phóng`}
+      title={`${displayLabel}. Chọn nền và thu phóng`}
       className="pdf-hud-pill inline-flex min-h-12 min-w-12 items-center justify-center gap-1.5 rounded-xl px-2.5 text-xs font-medium md:min-h-9 md:min-w-0"
       style={{
         backgroundColor: displayOpen ? 'var(--accent-soft)' : undefined,
@@ -313,15 +312,9 @@ export function PdfReaderToolbar({
       }}
     >
       <ToneIcon size={14} aria-hidden="true" />
-      <span className="pdf-tone-label">{activeToneOption.shortLabel} ·</span>
+      <span className="pdf-tone-label">{activeToneOption.shortLabel} ·</span>{' '}
       <span className="pdf-tone-zoom-badge font-mono tabular-nums text-[11px] opacity-80">
-        {fitMode === 'trim'
-          ? 'Khử lề'
-          : fitMode === 'col-left'
-            ? 'Cột 1/2'
-            : fitMode === 'col-right'
-              ? 'Cột 2/2'
-              : `${Math.round(scalePermille / 10)}%`}
+        {fitLabel}
       </span>
       <ChevronDown size={12} aria-hidden="true" className="opacity-70" />
     </button>
@@ -335,7 +328,7 @@ export function PdfReaderToolbar({
         onTogglePeekOriginal();
       }}
       aria-pressed={peekOriginal}
-      aria-label={peekOriginal ? 'Quay lại nền đọc dịu mắt' : 'Xem màu gốc tạm thời'}
+      aria-label={peekOriginal ? 'Màu gốc. Quay lại nền đọc dịu mắt' : 'Xem màu gốc tạm thời'}
       title={peekOriginal ? 'Quay lại nền đọc dịu mắt' : 'Xem màu gốc cho hình siêu âm/giải phẫu'}
       className="pdf-hud-pill inline-flex min-h-12 min-w-12 items-center justify-center gap-1 rounded-xl px-2 text-xs font-medium md:min-h-9 md:min-w-9"
       style={{
@@ -358,7 +351,7 @@ export function PdfReaderToolbar({
       }}
       aria-pressed={Boolean(currentPageBookmark)}
       aria-label={currentPageBookmark ? 'Chỉnh sửa dấu trang' : 'Đánh dấu trang này'}
-      title={currentPageBookmark ? 'Chỉnh sửa dấu trang' : 'Đánh dấu trang (B)'}
+      title={currentPageBookmark ? 'Chỉnh sửa dấu trang' : shortcuts ? 'Đánh dấu trang (B)' : 'Đánh dấu trang'}
       className="pdf-hud-pill inline-flex min-h-12 min-w-12 items-center justify-center rounded-xl px-2 text-xs font-medium md:min-h-9 md:min-w-9"
       style={{
         backgroundColor: currentPageBookmark ? 'var(--accent-soft)' : undefined,
@@ -578,7 +571,7 @@ export function PdfReaderToolbar({
               })}
             </div>
             <span className="text-[11px]" style={{ color: 'var(--text-muted)' }}>
-              {activeToneOption.hint}
+              {readingTone === 'sepia' ? 'Nền giấy ngà dịu mắt khi đọc lâu.' : activeToneOption.hint}
             </span>
           </div>
 
