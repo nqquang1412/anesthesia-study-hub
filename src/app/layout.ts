@@ -1,9 +1,13 @@
 import { useLayoutEffect, useState, type RefObject } from 'react';
 
+export function androidHost() {
+  return /Android/i.test(navigator.userAgent);
+}
+
 // Cửa sổ WebView2 thu hẹp vẫn dùng điều hướng Windows. Android xoay ngang
 // giữ cùng luồng tra nguồn. Trình duyệt thường dùng chiều rộng làm dự phòng.
 export function desktopHost() {
-  if (/Android/i.test(navigator.userAgent)) return false;
+  if (androidHost()) return false;
   return /^Win/.test(navigator.platform) || window.innerWidth >= 768;
 }
 
