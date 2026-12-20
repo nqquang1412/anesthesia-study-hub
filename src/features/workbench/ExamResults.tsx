@@ -4,7 +4,9 @@ import { useBackLayer } from '../../app/backStack';
 import { formatAccuracyVi } from '../../lib/formatAccuracyVi';
 import type { StudySessionStateDto } from '../../lib/tauriApi';
 import { ExamInsights } from './ExamInsights';
-import { seconds, topicScores, type ReviewFilter, type ReviewGroups } from './examStatistics';
+import {
+  seconds, topicScores, weakestTopics, type ReviewFilter, type ReviewGroups, type TopicScore,
+} from './examStatistics';
 import { QuestionNav } from './QuestionNav';
 import { MissedItems, type SubmittedSessionSummaryProps } from './SubmittedSessionSummary';
 import './examResults.css';
@@ -13,6 +15,10 @@ const filters = [
   ['all', 'Tất cả'], ['missed', 'Sai + trống'], ['wrong', 'Sai'],
   ['unanswered', 'Bỏ trống'], ['flagged', 'Cờ'],
 ] as const;
+
+function formatTopicScore({ correct, total }: TopicScore) {
+  return formatAccuracyVi({ correct, total, unit: 'câu' });
+}
 
 export function ExamFilters({ groups, selected, disabled, onSelect, overview }: {
   groups: ReviewGroups;
@@ -64,6 +70,9 @@ export function ExamResults({
   const { wrong, missed, flagged } = groups;
   const hasList = navItems.length === totalItems && totalItems > 0;
   const rows = hasList ? topicScores(navItems) : [];
+  const weakest = weakestTopics(rows);
+  const shown = weakest.slice(0, 3);
+  const remaining = weakest.length - shown.length;
   const timed = rows.reduce((n, row) => n + row.timed, 0);
   const focus = rows.reduce((ms, row) => ms + row.focusMs, 0);
   const busy = isSessionBusy || loadingClozeOrdinal != null;
@@ -123,20 +132,32 @@ export function ExamResults({
           <h3>Theo chuyên đề</h3>
           {rows.length ? (
             <>
+              {weakest.length > 0 && (
+                <p className="exam-weakest-summary">
+                  <strong>Yếu nhất:</strong>{' '}
+                  {shown.map(row => `${row.name} · ${formatTopicScore(row)}`).join(', ')}
+                  {remaining > 0 && ` và ${remaining.toLocaleString('vi-VN')} chuyên đề khác`}
+                </p>
+              )}
               <p>Xếp theo tỷ lệ đúng từ thấp đến cao. Thời gian chỉ tính trên các câu có ghi nhận.</p>
               <table>
                 <caption className="sr-only">Điểm và thời gian tập trung theo chuyên đề trong lượt thi này</caption>
                 <thead><tr>
                   <th scope="col">Chuyên đề</th>
-                  <th scope="col">Đúng / tổng</th>
+                  <th scope="col" aria-sort="ascending">Đúng / tổng <span aria-hidden="true">↑</span></th>
                   <th scope="col">Trung bình mỗi câu</th>
                 </tr></thead>
                 <tbody>
-                  {rows.map(row => (
+                  {rows.map((row, index) => (
                     <tr key={row.id}>
-                      <th scope="row">{row.name}</th>
-                      <td>{formatAccuracyVi({ correct: row.correct, total: row.total, unit: 'câu' })}
-                        <span className="exam-rate"><span style={{ width: `${100 * row.correct / row.total}%` }} /></span>
+                      <th scope="row">
+                        {row.name}
+                        {index < weakest.length && <> <span className="exam-weakest-badge">Yếu nhất</span></>}
+                      </th>
+                      <td>{formatTopicScore(row)}
+                        <span className="exam-rate" aria-hidden="true">
+                          <span style={{ width: `${100 * row.correct / row.total}%` }} />
+                        </span>
                       </td>
                       <td>{row.timed
                         ? <>{seconds(row.focusMs / row.timed)} <small>({row.timed}/{row.total} câu)</small></>

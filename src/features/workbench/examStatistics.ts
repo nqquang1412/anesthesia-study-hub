@@ -23,13 +23,25 @@ export function reviewGroups(items: readonly ExamItem[]) {
 export type ReviewGroups = ReturnType<typeof reviewGroups>;
 export type ReviewFilter = keyof ReviewGroups;
 
-interface TopicScore {
+export interface TopicScore {
   id: string;
   name: string;
   total: number;
   correct: number;
   focusMs: number;
   timed: number;
+}
+
+function compareAccuracy(a: TopicScore, b: TopicScore) {
+  // So sánh phân số gốc để xếp hạng và nhận diện đồng hạng trước khi làm tròn.
+  return a.correct * b.total - b.correct * a.total;
+}
+
+export function weakestTopics(sorted: readonly TopicScore[]) {
+  if (sorted.length < 2) return [];
+  const weakest = sorted.filter(row => compareAccuracy(row, sorted[0]) === 0);
+  // Mọi chuyên đề đồng hạng thì không có chuyên đề nào "yếu nhất".
+  return weakest.length === sorted.length ? [] : weakest;
 }
 
 export function topicScores(items: readonly ExamItem[]) {
@@ -50,7 +62,7 @@ export function topicScores(items: readonly ExamItem[]) {
     groups.set(id, row);
   }
   return [...groups.values()].sort((a, b) =>
-    a.correct / a.total - b.correct / b.total || a.name.localeCompare(b.name, 'vi'));
+    compareAccuracy(a, b) || a.name.localeCompare(b.name, 'vi'));
 }
 
 export function seconds(ms: number) {
