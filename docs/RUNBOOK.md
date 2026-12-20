@@ -71,7 +71,31 @@ if ($LASTEXITCODE -gt 1) { throw 'Lỗi QA Windows' }
 if ($LASTEXITCODE -gt 1) { throw 'Baseline QA gặp lỗi hoặc phát hiện mất dữ liệu' }
 ```
 
-Bản W2 `2ead82c` dùng EXE CDP và APK QA tương ứng. Chạy riêng từng đích. AVD `-read-only` cần nạp lại seed mỗi lượt. `V9`, `V10`, `V11`, `SYSBAR`, `H-002` và `IME` thiếu `-Seed` sẽ dừng trước khi mở AVD. Chạy `@avd -Cases V5,V10` để kiểm chuyển ca. Harness kiểm tra đích và dừng riêng tiến trình `.w4qa` còn chạy giữa hai ca. Mã 1 có nghĩa còn ca `NOT_TESTED`. Đọc `summary.md` và JSON kể cả khi mã thoát là 0.
+Bản W2 `2ead82c` dùng EXE CDP và APK QA tương ứng. Chạy riêng từng đích. AVD `-read-only` cần nạp lại seed mỗi lượt. `V9`, `V10`, `V11`, `SYSBAR`, `H-002`, `IME` và `Axe` thiếu `-Seed` sẽ dừng trước khi mở AVD. Chạy `@avd -Cases V5,V10` để kiểm chuyển ca. Harness kiểm tra đích và dừng riêng tiến trình `.w4qa` còn chạy giữa hai ca. Mã 1 báo còn ca `NOT_TESTED` hoặc Axe phát hiện vi phạm A. Đọc `summary.md` và JSON kể cả khi mã thoát là 0.
+
+**Axe (#172).** [Hướng dẫn Axe và giới hạn](../scripts/qa/README.md#axe--windows-webview2-và-avd-172). Cài `axe-core@4.14.1` bằng `npm ci --prefix scripts/qa --include=dev`. Đóng `ash-app.exe` và để trống CDP 9333. Chạy từng lượt riêng. AVD `ash_audit_v030` API 35 cần cổng 5560 và 5561 trống, APK QA x86_64 kèm `build-7bc9f36.json`, WebView có CDP và quyền root adbd tạm trên overlay để đặt ZIP seed. **NP05J: NOT_TESTED (allowlist không có CDP)**.
+
+```powershell
+$audit = 'D:\Dev\ash-local-archives\ui-audit-20261217'
+$exe = "$audit\qa-builds\7bc9f36-cdp"
+& .\scripts\qa\run-qa.ps1 -Cases Axe -Targets win -QaExe $exe
+if ($LASTEXITCODE -ne 0) { throw "Kiểm tra Axe-win, mã $LASTEXITCODE" }
+
+# Lượt Windows có thêm preflight kho trống
+& .\scripts\qa\run-qa.ps1 -Cases Axe -Targets win -QaExe $exe -AxeEmptyPreflight
+if ($LASTEXITCODE -ne 0) { throw "Kiểm tra Axe-win và preflight, mã $LASTEXITCODE" }
+
+# Lượt AVD
+. .\scripts\dev-env.ps1
+$env:Path = "$env:ANDROID_HOME\emulator;$env:Path"
+$env:ANDROID_AVD_HOME = "$audit\android-avd"
+& .\scripts\qa\run-qa.ps1 -Cases Axe -Targets avd -AppId app.anesthesiastudyhub.rs.w4qa -Apk "$audit\qa-apks\7bc9f36-w4qa-x86_64.apk" -Seed
+if ($LASTEXITCODE -ne 0) { throw "Kiểm tra Axe-avd, mã $LASTEXITCODE" }
+```
+
+Trong thư mục lượt, đọc `summary.md` và `Axe-<đích>/summary.csv` theo **A / AA / best-practice / incomplete**, đối chiếu 36 tệp `<theme>-<màn>.json`. Vi phạm A hoặc thiếu ô trả mã khác 0. Rà thủ công các mục incomplete. Kiểm `run.json` để xác nhận không có `cleanupError`. Trên AVD kiểm thêm `seedRestored`, `themeRestored`, `avdDisplay.restored` và UID adbd đã trả về 2000.
+
+`-AxeEmptyPreflight` dùng bản sao riêng trong `artifacts/qa-work/`. Harness chờ ứng dụng tạo DB rồi mới chép ZIP nội bộ để tránh vào chế độ cứu hộ. Sau phép đo, harness chọn **Giữ dữ liệu hiện tại**. Khi gặp `NOT_TESTED`, xem bước lỗi và số đo trong `reason` cùng `steps` của `Axe-win.json`. Xem `Axe-win/empty-preflight-ivory.json` ngoài 36 ô, xác nhận `scrollHeight > clientHeight` và đọc kết quả `scrollable-region-focusable`. Không tràn hoặc thiếu bằng chứng thì ghi `NOT_TESTED` và trả mã khác 0.
 
 **RM-07 (#166).** Để so với hai lượt harness `369859c`, dùng đúng APK QA `63ce0b2` ghi trong `run.json`. Chạy riêng từng đích, đặt SYSBAR đầu lượt. `-Seed` thay kho thử của `.w4qa`. Những lần mở preflight tiếp theo chỉ kiểm tra ZIP seed và chọn giữ dữ liệu.
 

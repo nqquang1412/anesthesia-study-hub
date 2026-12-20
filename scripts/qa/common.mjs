@@ -48,8 +48,9 @@ export async function runWithSignals(run, work, flush, source = process) {
     run.finished = new Date().toISOString();
     const { results, device } = run;
     if (results.some(r => r.p0)) source.exitCode = 3;
-    else if (run.interrupted || run.cleanupError || results.some(r => r.status === 'HARNESS_ERROR')) source.exitCode = 2;
-    else if (results.some(r => r.status === 'NOT_TESTED')) source.exitCode = 1;
+    else if (run.interrupted || run.cleanupError || results.some(r => r.status === 'HARNESS_ERROR' || r.harnessError)) source.exitCode = 2;
+    else if (results.some(r => r.status === 'NOT_TESTED' ||
+      (r.id === 'Axe' && r.status === 'PRODUCT_BUG_REPRODUCED'))) source.exitCode = 1;
     flush();
     // Chỉ thoát cưỡng bức sau khi các finally đã chạy và đã đọc lại cài đặt.
     if (run.forceExitRequested && (!device || (device.restored && (!device.rotationSettings || device.rotationSettings.restored)))) {
@@ -127,6 +128,7 @@ export function record(dir, result, flush, run) {
   return {
     result, folder,
     xml(name, text) {
+      if (result.axe) return;
       need(/^[\w-]+$/.test(name), 'Sai tên XML QA');
       const file = `${result.key}/${name}.xml`;
       fs.writeFileSync(path.join(dir, file), text, { flag: 'wx' });
@@ -144,6 +146,7 @@ export function record(dir, result, flush, run) {
       flush();
     },
     shot(name, buf) {
+      if (result.axe) return;
       checkRun(run);
       const { width, height } = PNG.sync.read(buf);
       need(width > 0 && height > 0, 'Ảnh rỗng');

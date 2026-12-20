@@ -1,5 +1,10 @@
 import { pkg, qaPkg } from './android-host.mjs';
 import { checkRun } from './common.mjs';
+import { AsyncLocalStorage } from 'node:async_hooks';
+
+// Sau tín hiệu dừng, chỉ cho luồng trả theme tiếp tục đi qua các chốt foreground của AVD.
+const restoringTheme = new AsyncLocalStorage();
+export const restoreAvdTheme = (run, work) => restoringTheme.run(run, work);
 
 export class ForegroundError extends Error {}
 
@@ -109,8 +114,10 @@ export function guarded(host) {
   const adb = (args, ...rest) => {
     const [, cmd, op, sub] = args;
     const helper = args[2] === 'app_process';
-    if (helper || cmd === 'input' || cmd === 'uiautomator' || cmd === 'screencap' ||
-        (cmd === 'am' && ['start','force-stop'].includes(op))) checkRun(host.run);
+    const restoring = !host.usb && name === qaPkg && host.run && restoringTheme.getStore() === host.run &&
+      (cmd === 'input' || cmd === 'uiautomator' || cmd === 'screencap');
+    if (!restoring && (helper || cmd === 'input' || cmd === 'uiautomator' || cmd === 'screencap' ||
+        (cmd === 'am' && ['start','force-stop'].includes(op)))) checkRun(host.run);
     const capture = cmd === 'screencap' || (cmd === 'cat' && /^\/sdcard\/ash_(ui|ax)_/.test(op));
     const displaysRead = cmd === 'dumpsys' && op === 'window' && sub === 'displays';
     if (cmd === 'input' || cmd === 'keyevent' || capture || helper || cmd === 'debuggerd' ||

@@ -1,6 +1,6 @@
 ﻿[CmdletBinding()]
 param(
-    [ValidateSet('V2','V5','V9','V10','V11','SYSBAR','H-002','H-006','H-020','Matrix','COLD-START','DIAG-EXIT','DKA','HEAP','AX','AXPRIME','IME','IME-VI','PBACK')]
+    [ValidateSet('V2','V5','V9','V10','V11','SYSBAR','H-002','H-006','H-020','Matrix','Axe','COLD-START','DIAG-EXIT','DKA','HEAP','AX','AXPRIME','IME','IME-VI','PBACK')]
     [string[]]$Cases = @('V2','V5','V9','V10','V11'),
     [ValidateSet('win','avd','device')][string[]]$Targets = @('win','avd'),
     [ValidateRange(1,100)][int]$Repeat = 1,
@@ -15,12 +15,14 @@ param(
     [ValidateNotNullOrEmpty()][string]$Apk,
     [ValidateSet('app.anesthesiastudyhub.rs','app.anesthesiastudyhub.rs.w4qa')][string]$AppId,
     [switch]$Seed,
+    [switch]$AxeEmptyPreflight,
     [ValidateNotNullOrEmpty()][string]$SymDir,
     [string]$OutDir = 'D:\Dev\anesthesia-study-hub\artifacts',
     [Alias('device-confirmed','-device-confirmed')][switch]$DeviceConfirmed
 )
 $ErrorActionPreference = 'Stop'
 if ($Targets -contains 'device') {
+    if ($Cases -contains 'Axe') { throw 'NP05J: NOT_TESTED (allowlist không có CDP)' }
     if ($Targets.Count -ne 1) { throw 'Target device phải chạy riêng, không gộp cùng win hoặc avd' }
     if (!$DeviceConfirmed) { throw 'Target device bắt buộc truyền -DeviceConfirmed' }
     if ([string]::IsNullOrWhiteSpace($env:ASH_QA_DEVICE)) { throw 'Target device bắt buộc đặt biến môi trường ASH_QA_DEVICE' }
@@ -49,6 +51,7 @@ if ($QaExe) { $arguments += "--qa-exe=$QaExe" }
 if ($Apk) { $arguments += "--apk=$Apk" }
 if ($AppId) { $arguments += "--app-id=$AppId" }
 if ($Seed) { $arguments += '--seed' }
+if ($AxeEmptyPreflight) { $arguments += '--axe-empty-preflight' }
 if ($SymDir) { $arguments += "--sym-dir=$SymDir" }
 if ($V9Ops) { $arguments += "--v9-ops=$($V9Ops -join ',')" }
 if ($ValidTarget) { $arguments += "--valid-target=$ValidTarget" }

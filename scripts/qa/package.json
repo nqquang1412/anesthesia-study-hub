@@ -7,11 +7,14 @@
     "node": ">=24"
   },
   "scripts": {
-    "test": "node --test checks.mjs device-checks.mjs sysbar-checks.mjs"
+    "test": "node --test checks.mjs device-checks.mjs sysbar-checks.mjs axe-checks.mjs"
   },
   "dependencies": {
     "playwright-core": "1.66.0",
     "pngjs": "7.0.0",
     "saxes": "6.0.0"
+  },
+  "devDependencies": {
+    "axe-core": "4.14.1"
   }
 }

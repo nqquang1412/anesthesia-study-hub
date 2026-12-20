@@ -6,7 +6,7 @@ import { once } from 'node:events';
 import { DatabaseSync } from 'node:sqlite';
 import { chromium } from 'playwright-core';
 import { checkPortFlag, freePort, launchOptions, tauriPage, waitForTauri, withCdpPolicy } from './cdp.mjs';
-import { delay, Missing, need, ps, qa, seed, seedHash, sha256, plain, themes, clean } from './common.mjs';
+import { artifacts, checkRun, command, delay, Missing, need, ps, qa, seed, seedHash, sha256, plain, themes, clean } from './common.mjs';
 import { checkPdfium } from './qa-exe.mjs';
 
 export const exeHash = '3cf264971d1fec886411ccd2f73bf3d36c5c13aa06aae3d9df79bef21ea85e33';
@@ -18,21 +18,56 @@ export function marker(dir, expected, expectedHash = exeHash) {
   checkPdfium(dir);
 }
 
-export function prepare(build) {
+const workRoot = path.resolve(artifacts, 'qa-work');
+function checkWork(work) {
+  need(path.dirname(path.resolve(work)) === workRoot && /^rm00-[0-9a-f-]{36}$/.test(path.basename(work)),
+    'DB phải thuộc bản sao riêng của lượt QA');
+  plain(work);
+}
+
+export function prepare(build, empty = false, stage = () => {}) {
   marker(build?.dir ?? qa + '/app', qa + '/qa-root', build?.exeSha256);
   need(sha256(plain(seed)) === seedHash, 'Sai SHA-256 seed');
   const id = randomUUID();
-  ps('prepare.ps1', id, ...(build ? ['-Build', path.basename(build.dir), '-Version', build.version] : []));
-  const work = path.resolve(qa, 'rm00-' + id);
+  const work = plain(path.join(workRoot, 'rm00-' + id));
+  fs.mkdirSync(workRoot, { recursive: true });
+  ps('prepare.ps1', id, ...(build ? ['-Build', path.basename(build.dir), '-Version', build.version] : []),
+    ...(empty ? ['-EmptyStore'] : []));
   marker(work, work, build?.exeSha256);
-  plain(path.join(work, 'data/db/anesthesia.sqlite'));
+  const db = plain(path.join(work, 'data/db/anesthesia.sqlite'));
+  if (empty) {
+    const before = { db: fs.existsSync(db), backups: fs.existsSync(plain(path.join(work, 'data/backups'))) };
+    stage('Xác minh kho trước khởi chạy', before);
+    need(!before.db && !before.backups, 'Cần kho mới chưa có DB và bản sao lưu');
+  } else need(fs.statSync(db).isFile(), 'Thiếu DB seed');
   return work;
 }
 
+// T55: ZIP có sẵn khi chưa có DB khiến ứng dụng vào cứu hộ (missing_live_database).
+// Như stageBackup trên AVD, chỉ đặt ZIP sau khi ứng dụng tự khởi tạo kho.
+export async function stageEmptyBackup(page, work, stage) {
+  checkWork(work);
+  // Màn cứu hộ thay toàn bộ AppShell, nên không chờ hết hạn khi đã thấy nó.
+  const readyScreen = page.locator('aside.sidebar nav, [data-testid="app-rescue-mode"]');
+  stage('Chờ thanh điều hướng', { timeoutMs: 6500 });
+  await readyScreen.waitFor().catch(e => { if (e.name !== 'TimeoutError') throw e; });
+  const nav = await page.locator('aside.sidebar nav').isVisible();
+  const rescue = await page.getByTestId('app-rescue-mode').isVisible();
+  const db = plain(path.join(work, 'data/db/anesthesia.sqlite'));
+  const ready = fs.statSync(db, { throwIfNoEntry: false })?.isFile() === true;
+  stage('Kiểm tra kho sau khởi chạy', { nav, rescue, db: ready });
+  need(nav && !rescue, 'Không vào được kho trống');
+  need(ready, 'Ứng dụng chưa tạo DB');
+  const zip = plain(path.join(work, 'data/backups', path.basename(seed)));
+  stage('Đặt ZIP nội bộ', { zip: fs.existsSync(zip) });
+  fs.copyFileSync(plain(seed), zip, fs.constants.COPYFILE_EXCL);
+  const matches = sha256(zip) === seedHash;
+  stage('Kiểm SHA-256 của ZIP', { matches });
+  need(matches, 'Sai SHA-256 ZIP nội bộ');
+}
+
 export function lastReview(work, kind = null, question = null) {
-  need(path.dirname(path.resolve(work)) === path.resolve(qa) && /^rm00-[0-9a-f-]{36}$/.test(path.basename(work)),
-    'DB phải thuộc bản sao riêng của lượt QA');
-  plain(work);
+  checkWork(work);
   const db = 'anesthesia.sqlite';
   const copy = fs.mkdtempSync(path.join(work, 'snapshot-'));
   for (const suffix of ['', '-wal', '-shm']) {
@@ -97,48 +132,65 @@ export function ownsWebviewProfile(exe) {
   return fs.readFileSync(exe).includes('legacy-prefs');
 }
 
-async function withWindowsSeed(c, run, blocked, build, visit) {
+export async function withWindowsSeed(c, run, blocked, build, visit, { empty = false, stage = () => {} } = {}) {
   const { result: r } = c;
+  checkRun(run);
   Object.assign(r.env, probe(), { input: 'Win32 thật · chưa khởi chạy WebView' });
   const initial = { SM_DIGITIZER:r.env.SM_DIGITIZER, SM_MAXIMUMTOUCHES:r.env.SM_MAXIMUMTOUCHES };
   if (r.id === 'H-020') r.hybrid = { status: 'NOT_TESTED', reason: 'Thiếu mẫu máy lai thật trước RM-44' };
   c.step('Win32 trước khởi chạy', { digitizer: r.env.SM_DIGITIZER, touches: r.env.SM_MAXIMUMTOUCHES });
   if (r.id === 'H-006') throw new Missing('Lượt này chỉ ghi thông số Win32. Đối chiếu phép đo màn vật lý riêng của RM-06 (#144)');
   if (blocked) throw new Missing(blocked);
+  stage('Kiểm tra cổng CDP', { port: build?.port });
   const port = await freePort(build?.port, !build);
-  const work = prepare(build);
+  stage('Tạo kho trống', { port });
+  const work = prepare(build, empty, stage);
   const exe = path.join(work, 'ash-app.exe');
   // Bản có #123 (chuỗi `legacy-prefs` trong EXE) tự quản profile tại data/webview: không ép WEBVIEW2_USER_DATA_FOLDER.
   const ownsProfile = ownsWebviewProfile(exe);
+  if (r.axe && ownsProfile) {
+    // Đánh dấu hồ sơ mới để WebView2 bỏ qua bước tìm tùy chọn cũ của người dùng.
+    fs.writeFileSync(plain(path.join(work, 'data/ui-prefs.json')),
+      JSON.stringify({ version: 1, webview2LegacyMigration: 'empty' }), { flag: 'wx' });
+  }
   const profile = ownsProfile ? path.join(work, 'data', 'webview') : path.join(work, 'webview');
-  c.step('Đã kiểm tra bản sao EXE, PDFium, marker và seed', { port });
-  const viaPolicy = run.cdpMethod === 'policy-hkcu';
+  c.step('Đã kiểm tra bản sao EXE, PDFium, marker và seed', { port, ...(empty && { empty: true }) });
+  const viaPolicy = r.cdpMethod === 'policy-hkcu';
   let child, browser;
   const launch = async () => {
-    child = spawn(exe, [], launchOptions(work, ownsProfile ? null : profile, port, process.env, run.cdpMethod));
+    stage('Khởi chạy EXE QA', { ownsProfile });
+    child = spawn(exe, [], launchOptions(work, ownsProfile ? null : profile, port, process.env, r.cdpMethod));
     await once(child, 'spawn');
+    stage('Kiểm tra WebView2 con', { port });
     const status = ps('probe.ps1', '-CheckPort', '-AppId', child.pid, '-Port', port, '-Exe', exe);
-    checkPortFlag(status, run.cdpMethod);
+    checkPortFlag(status, r.cdpMethod);
   };
   try {
     if (viaPolicy) await withCdpPolicy(port, launch);
     else await launch();
     c.step('WebView2 con có đúng --remote-debugging-port', { port });
     const url = `http://127.0.0.1:${port}`;
+    stage('Chờ WebView Tauri', { port });
     await waitForTauri(child, port);
     c.step('CDP /json/list có WebView Tauri', { port });
+    stage('Xác minh PID, listener và profile', { port, ownsProfile });
     Object.assign(r.env, probe('-AppId', child.pid, '-Port', port, '-Exe', exe, '-Profile', profile));
+    stage('Kiểm tra marker và EXE', { port });
     marker(work, work, build?.exeSha256);
+    stage('Kết nối CDP', { port, timeoutMs: 10000 });
     browser = await chromium.connectOverCDP(url, { timeout: 10000 });
     const pages = browser.contexts().flatMap(ctx => ctx.pages()).filter(p => tauriPage(p.url()));
+    stage('Chọn trang Tauri', { pages: pages.length });
     need(pages.length === 1, 'Không xác định được đúng WebView Tauri');
     const page = pages[0];
     page.setDefaultTimeout(6500);
-    await page.locator('aside.sidebar nav').waitFor();
+    if (empty) await stageEmptyBackup(page, work, stage);
+    else await page.locator('aside.sidebar nav').waitFor();
+    stage('Đọc viewport và theme', { pages: pages.length });
     Object.assign(r.env, await page.evaluate(() => ({ width: innerWidth, height: innerHeight, dpr: devicePixelRatio })),
       { theme: await theme(page), build: build?.version ?? '0.3.0', exeHash: build?.exeSha256 ?? exeHash,
         seedHash, input: 'PC thật · chuột và phím CDP, media mặc định' });
-    c.step('Đúng tiến trình, marker, WebView và seed QA');
+    c.step(empty ? 'Đã khởi tạo DB mới và kiểm ZIP nội bộ' : 'Đúng tiến trình, marker, WebView và seed QA');
     if (r.id === 'Matrix' || r.id === 'H-020') {
       const coarse = await page.evaluate(() => matchMedia('(any-pointer:coarse)').matches);
       if (initial.SM_DIGITIZER !== r.env.SM_DIGITIZER) {
@@ -148,11 +200,45 @@ async function withWindowsSeed(c, run, blocked, build, visit) {
     }
     return await visit(page, c, work, run);
   } finally {
-    await browser?.close().catch(() => {});
+    if (r.axe) {
+      try { await closeWindowsQA(browser, child); }
+      catch {
+        run.cleanupError = 'Không xác nhận được đã đóng WebView2 và cây tiến trình EXE QA';
+        stage('Đóng WebView2 và EXE QA', { closed: false });
+        throw new Error(run.cleanupError);
+      }
+    } else {
+      await browser?.close().catch(() => {});
+      if (child?.pid && child.exitCode === null && child.signalCode === null) {
+        const exited = once(child, 'exit');
+        child.kill();
+        await exited;
+      }
+    }
+  }
+}
+
+export async function closeWindowsQA(browser, child, kill = command) {
+  const timeout = async (promise, ms) => {
+    let timer;
+    try {
+      await Promise.race([promise, new Promise((_, reject) => {
+        timer = setTimeout(() => reject(new Error('Hết hạn dọn tiến trình QA')), ms);
+      })]);
+    } finally { clearTimeout(timer); }
+  };
+  try {
+    if (browser) await timeout(browser.close(), 5000);
+  } finally {
     if (child?.pid && child.exitCode === null && child.signalCode === null) {
       const exited = once(child, 'exit');
-      child.kill();
-      await exited;
+      try { kill('taskkill.exe', ['/PID', String(child.pid), '/T', '/F'], { timeout: 8000 }); }
+      catch (e) {
+        child.kill();
+        await timeout(exited, 10000);
+        throw e;
+      }
+      await timeout(exited, 10000);
     }
   }
 }
@@ -571,42 +657,54 @@ async function fsrs(p, c, work, run) {
   return bug || !match;
 }
 
-export async function captureMatrix(c, run, withSeed) {
+async function settings(p) {
+  await nav(p, 'Cài đặt');
+  await click(p.getByRole('tab', { name: 'Chung' }));
+}
+
+export async function chooseTheme(p, mode) {
+  await settings(p);
+  const group = name => p.getByRole('group', { name, exact: true });
+  await click(button(group('Chọn giao diện'), mode === 'ivory' ? 'Sáng' : 'Tối'));
+  if (mode !== 'ivory') await click(button(group('Nền khi dùng giao diện tối'), mode === 'hybrid' ? 'Giấy ngà' : 'Thuần tối'));
+  return group('Chọn giao diện');
+}
+
+export async function openBackup(p) {
+  await settings(p);
+  await click(p.getByRole('tab', { name: 'Đồng bộ & Sao lưu' }));
+  await click(button(p, 'Sao lưu'));
+}
+
+export async function captureMatrix(c, run, withSeed, measure) {
   // Nộp trong phiên Gia sư ghi tiến độ. Mỗi theme bắt đầu từ một bản sao seed mới.
   for (const mode of themes) await withSeed(async p => {
     const snap = async (id, ready) => {
       await ready.waitFor({ state: 'visible' });
       need(await theme(p) === mode, 'Sai theme');
       await delay(450);
+      if (measure) return measure(p, mode, id);
       const cell = run.matrix.find(x => x.theme === mode && x.screen === id);
       cell.win = await shot(p, c, mode + '-' + id);
       c.step(mode + '-' + id);
     };
     const section = async (label, fn) => {
+      checkRun(run);
       try { await fn(); return true; }
       catch (e) {
-        c.step(mode + '-' + label + '-incomplete', { reason: clean(e) });
+        checkRun(run);
+        c.step(mode + '-' + label + '-incomplete', { reason: measure ? 'Chưa đến mốc đo Matrix' : clean(e) });
         await p.reload();
         await p.locator('aside.sidebar nav').waitFor();
         return false;
       }
     };
-    const settings = async () => {
-      await nav(p, 'Cài đặt');
-      await click(p.getByRole('tab', { name: 'Chung' }));
-    };
     await section('general', async () => {
-      await settings();
-      const group = name => p.getByRole('group', { name, exact: true });
-      await click(button(group('Chọn giao diện'), mode === 'ivory' ? 'Sáng' : 'Tối'));
-      if (mode !== 'ivory') await click(button(group('Nền khi dùng giao diện tối'), mode === 'hybrid' ? 'Giấy ngà' : 'Thuần tối'));
-      await snap('general', group('Chọn giao diện'));
+      await snap('general', await chooseTheme(p, mode));
     });
     if (await theme(p) !== mode) return;
     await section('backup', async () => {
-      await settings();
-      await click(p.getByRole('tab', { name: 'Đồng bộ & Sao lưu' }));
-      await click(button(p, 'Sao lưu'));
+      await openBackup(p);
       await snap('backup', button(p, /Xuất bản sao/));
     });
     await section('dashboard', async () => {
@@ -656,6 +754,6 @@ export async function captureMatrix(c, run, withSeed) {
       await snap('explanation', p.locator('.explain-pane .rationale-card').first());
     });
   });
-  need(run.matrix.every(cell => cell.win), 'Thiếu ô trong ma trận Windows');
+  if (!measure) need(run.matrix.every(cell => cell.win), 'Thiếu ô trong ma trận Windows');
   return false;
 }
