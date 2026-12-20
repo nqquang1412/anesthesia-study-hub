@@ -50,7 +50,7 @@
   border-radius: 5px;
   background: var(--bg-recessed);
 }
-.exam-composition > :first-child, .exam-rate > span { background: var(--monitor-ecg); }
+.exam-composition > :first-child { background: var(--monitor-ecg); }
 .exam-composition > :nth-child(2) { background: var(--monitor-alert); }
 .exam-composition > :last-child {
   background: repeating-linear-gradient(135deg, var(--text-muted) 0 2px, transparent 2px 6px);
@@ -68,13 +68,45 @@
   height: auto;
   white-space: normal;
 }
+.exam-results .exam-weakest-summary {
+  margin-bottom: 6px;
+  padding: 6px 10px;
+  border-inline-start: 3px solid var(--warn);
+  border-radius: 4px;
+  background: var(--warn-soft);
+  color: var(--warn);
+  font-size: .95rem;
+  font-weight: 550;
+}
+.exam-weakest-badge {
+  display: inline-block;
+  max-width: 100%;
+  padding: 1px 6px;
+  border-radius: 5px;
+  background: var(--warn);
+  color: var(--surface-paper-bg);
+  font-size: .75rem;
+  font-weight: 650;
+}
 .exam-results table { width: 100%; table-layout: fixed; text-align: left; margin-top: 8px; }
 .exam-results :is(th, td) { border-bottom: 1px solid var(--border); padding: 10px 6px 10px 0; }
 .exam-results th { font-weight: 550; }
 .exam-results thead, .exam-results small { font-size: .8rem; color: var(--text-secondary); }
-.exam-results thead th:nth-child(2) { width: 26%; }
-.exam-rate { display: block; width: 85%; background: var(--bg-recessed); margin-block-start: 5px; }
-.exam-rate > span { display: block; height: 5px; border-radius: 3px; }
+.exam-results thead th:nth-child(2) { width: 31%; }
+.exam-rate {
+  display: block;
+  width: 85%;
+  margin-block-start: 5px;
+  border-radius: 4px;
+  background: var(--bg-recessed);
+  color: var(--ok);
+}
+.exam-rate > span { display: block; height: 5px; border-radius: 3px; background: currentColor; }
+/* Viền vẫn hiện ở 0% mà không tô thêm vào phần đúng. */
+.exam-results tr:has(.exam-weakest-badge) .exam-rate {
+  color: var(--warn);
+  border: 1px solid currentColor;
+}
 .exam-paper summary { padding-block: 14px; cursor: pointer; font-weight: 550; }
 .exam-paper details > button { margin-bottom: 10px; }
 .exam-results .q-nav-rail {

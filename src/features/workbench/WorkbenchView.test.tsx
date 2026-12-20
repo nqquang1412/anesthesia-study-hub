@@ -1058,22 +1058,26 @@ describe('Kết quả Thi thử (RM-08)', () => {
     button!.click();
   });
   const navLabels = () => [...container!.querySelectorAll('.q-nav-item')].map(b => b.getAttribute('aria-label'));
-  const open = async (perfect = false, noTopics = false) => {
+  const open = async (items: [topic: string | null, correct: boolean | null][] = [
+    ['Đường thở', true], ['Đường thở', false], ['Đường thở', null], ['Gây tê vùng', false], ['Hồi sức', true],
+  ]) => {
     const base = makeTutorState(true);
-    const navItems = [true, false, null, false, true].map((correct, i) => ({
+    const totalItems = items.length;
+    const correctCount = items.filter(([, correct]) => correct === true).length;
+    const unansweredCount = items.filter(([, correct]) => correct === null).length;
+    const navItems = items.map(([topic, correct], i) => ({
       ...base.navItems[0], sessionItemId: 101 + i, itemOrdinal: i + 1, questionId: 51 + i,
-      isCorrect: perfect || correct === true, isUnanswered: !perfect && correct === null,
-      isFlagged: !perfect && [0, 2, 3].includes(i),
-      examTopic: noTopics ? undefined : {
-        moduleExternalId: i < 3 ? 'A' : i === 3 ? 'B' : 'C',
-        moduleName: i < 3 ? 'Đường thở' : i === 3 ? 'Gây tê vùng' : 'Hồi sức',
-        activeFocusMs: [1200, 3000, null, 0, 9000][i],
+      isCorrect: correct === true, isUnanswered: correct === null,
+      isFlagged: correctCount < totalItems && [0, 2, 3].includes(i),
+      examTopic: topic === null ? undefined : {
+        moduleExternalId: topic, moduleName: topic,
+        activeFocusMs: [1200, 3000, null, 0, 9000][i] ?? null,
       },
     }));
     const session = {
       ...base.session, id: 'exam-rm08', mode: 'exam' as const, status: 'submitted' as const,
-      totalItems: 5, correctCount: perfect ? 5 : 2, incorrectCount: perfect ? 0 : 2,
-      unansweredCount: perfect ? 0 : 1, answeredCount: perfect ? 5 : 4, scorePercent: perfect ? 100 : 40,
+      totalItems, correctCount, unansweredCount, incorrectCount: totalItems - correctCount - unansweredCount,
+      answeredCount: totalItems - unansweredCount, scorePercent: 100 * correctCount / totalItems,
     };
     mockedApi.studyGetSessionState.mockImplementation(async (_id, ordinal) => {
       const index = (ordinal ?? 1) - 1;
@@ -1092,7 +1096,7 @@ describe('Kết quả Thi thử (RM-08)', () => {
     expect(container!.querySelector('.exam-score')?.textContent).toContain('2/5 câu đúng 40%');
     const rows = [...container!.querySelectorAll('tbody tr')].map(row => [...row.children].map(c => c.textContent));
     expect(rows).toEqual([
-      ['Gây tê vùng', '0/1 câu đúng (0,0%)', 'Chưa ghi nhận'],
+      ['Gây tê vùng Yếu nhất', '0/1 câu đúng (0,0%)', 'Chưa ghi nhận'],
       ['Đường thở', '1/3 câu đúng (33,3%)', '2,1 giây (2/3 câu)'],
       ['Hồi sức', '1/1 câu đúng (100,0%)', '9 giây (1/1 câu)'],
     ]);
@@ -1108,6 +1112,60 @@ describe('Kết quả Thi thử (RM-08)', () => {
     await press('Về Thiết lập');
     expect(container!.querySelector('.exam-results')).toBeNull();
     expect(container!.textContent).toContain('Duyệt nhanh QBank');
+  });
+
+  it('nêu chuyên đề yếu nhất ngay dưới tiêu đề và giữ tên truy cập từ chữ hiển thị', async () => {
+    await open();
+    const summary = container!.querySelector('.exam-paper h3 + p')!;
+    expect(summary.previousElementSibling?.textContent).toBe('Theo chuyên đề');
+    expect(summary.textContent).toBe('Yếu nhất: Gây tê vùng · 0/1 câu đúng (0,0%)');
+    const table = container!.querySelector('table')!;
+    const sorted = table.querySelector('th[scope="col"][aria-sort="ascending"]')!;
+    expect(table.querySelectorAll('[aria-sort]')).toHaveLength(1);
+    expect(sorted.textContent).toContain('Đúng / tổng');
+    expect(sorted.querySelector('[aria-hidden="true"]')?.textContent).toBe('↑');
+    const first = table.querySelector('tbody th[scope="row"]')!;
+    expect(first.textContent).toBe('Gây tê vùng Yếu nhất');
+    expect(first.querySelector('.exam-weakest-badge')?.textContent).toBe('Yếu nhất');
+    expect(table.querySelectorAll('.exam-weakest-badge')).toHaveLength(1);
+    expect(table.querySelector<HTMLElement>('.exam-rate > span')?.style.width).toBe('0%');
+    for (const element of [summary, sorted, first]) {
+      expect(element.matches('[aria-label], [aria-labelledby], [aria-hidden="true"], [tabindex]')).toBe(false);
+    }
+    expect(first.querySelector('[aria-hidden="true"]')).toBeNull();
+  });
+
+  it('liệt kê các chuyên đề đồng hạng theo tỷ lệ và giữ đúng mẫu số của từng chuyên đề', async () => {
+    await open([
+      ['Hồi sức', true], ['Hồi sức', false], ['Đường thở', false], ['Đường thở', true],
+      ['Đường thở', true], ['Đường thở', null], ['Gây tê vùng', true],
+    ]);
+    expect(container!.querySelector('.exam-paper h3 + p')?.textContent).toBe(
+      'Yếu nhất: Đường thở · 2/4 câu đúng (50,0%), Hồi sức · 1/2 câu đúng (50,0%)');
+    expect([...container!.querySelectorAll('tbody th')].map(th => th.textContent)).toEqual([
+      'Đường thở Yếu nhất', 'Hồi sức Yếu nhất', 'Gây tê vùng',
+    ]);
+  });
+
+  it('tóm tắt tối đa ba tên nhưng gắn nhãn cho mọi hàng đồng hạng thấp nhất', async () => {
+    await open([['E', null], ['D', false], ['C', false], ['B', false], ['A', false], ['G', true]]);
+    expect(container!.querySelector('.exam-paper h3 + p')?.textContent).toBe(
+      'Yếu nhất: A · 0/1 câu đúng (0,0%), B · 0/1 câu đúng (0,0%), C · 0/1 câu đúng (0,0%) và 2 chuyên đề khác');
+    expect(container!.querySelectorAll('tbody .exam-weakest-badge')).toHaveLength(5);
+  });
+
+  it('không coi hai tỷ lệ cùng hiển thị 2,2% là đồng hạng khi phân số khác nhau', async () => {
+    const oneCorrect = (topic: string, total: number) =>
+      Array.from({ length: total }, (_, i): [string, boolean] => [topic, i === 0]);
+    await open([...oneCorrect('Đường thở', 45), ...oneCorrect('Hồi sức', 46)]);
+    expect(container!.querySelector('.exam-paper h3 + p')?.textContent).toBe('Yếu nhất: Hồi sức · 1/46 câu đúng (2,2%)');
+    expect(container!.querySelectorAll('tbody .exam-weakest-badge')).toHaveLength(1);
+  });
+
+  it('giữ bảng điểm nhưng không gắn nhãn yếu nhất khi chỉ có một chuyên đề', async () => {
+    await open([['Đường thở', false], ['Đường thở', true]]);
+    expect(container!.querySelector('tbody td')?.textContent).toBe('1/2 câu đúng (50,0%)');
+    expect(container!.textContent).not.toContain('Yếu nhất');
   });
 
   it.each([true, false])('lọc đúng tập, nhảy theo số câu gốc và đi tiếp trong bộ lọc (desktop=%s)', async desktop => {
@@ -1144,9 +1202,10 @@ describe('Kết quả Thi thử (RM-08)', () => {
   });
 
   it('không dựng điểm chuyên đề hoặc thời gian khi thiếu dữ liệu, vẫn xem được bài đạt 100%', async () => {
-    await open(true, true);
+    await open(Array(5).fill([null, true]));
     expect(container!.textContent).toContain('100%');
     expect(container!.textContent).toContain('Chưa có đủ dữ liệu chuyên đề');
+    expect(container!.textContent).not.toContain('Yếu nhất');
     expect(container!.textContent).toContain('Không có câu sai hoặc bỏ trống');
     expect(container!.querySelector('table, [data-testid="summary-tutor-missed-btn"]')).toBeNull();
     expect(container!.textContent).not.toMatch(/NaN|0\/0|0 giây/);
