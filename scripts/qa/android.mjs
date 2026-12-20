@@ -4,7 +4,7 @@ import { DeviceGuardError, diagnostic, parseDisplayMetrics, qaPkg, startActivity
 import { verifyQaAvd } from './android-adbd.mjs';
 import { ForegroundError, guarded, safPickerPackages } from './android-foreground.mjs';
 import { goHome } from './android-home.mjs';
-import { find, bounds, measure, parse, classifyTheme } from './measure.mjs';
+import { find, bounds, parse, classifyTheme } from './measure.mjs';
 import { diagExit } from './android-exit.mjs';
 import { installHelper } from './ax-hold.mjs';
 import { runV9 } from './android-v9.mjs';
@@ -18,6 +18,8 @@ import { runImeVi } from './android-ime-vi.mjs';
 import { runColdStart } from './android-cold-start.mjs';
 import { runPredictiveBack } from './android-pback.mjs';
 import { runAndroidMatrix } from './android-matrix.mjs';
+import { runSysbar } from './android-sysbar.mjs';
+import { runV10 } from './android-v10.mjs';
 
 // uiautomator có thể trả 0 dù WebView chưa idle. Chỉ đọc tệp của lần dump đã xác nhận.
 export async function dumpUi(adb, name, pause = delay) {
@@ -210,7 +212,7 @@ export function screen(host, { installAx = installHelper } = {}) {
 }
 
 export function requireAvdSeed(ids, seeded) {
-  const required = ids.filter(id => ['V9','V11','H-002','IME'].includes(id));
+  const required = ids.filter(id => ['V9','V10','V11','SYSBAR','H-002','IME'].includes(id));
   need(seeded || !required.length, required.join(', ') + ' trên AVD -read-only cần -Seed -Apk <APK QA> -AppId ' + qaPkg);
 }
 
@@ -267,25 +269,17 @@ export async function init(a, target, restore, c) {
   if (target === 'avd' || target === 'device') {
     await a.tap(/^Cài đặt$/);
     await a.tap(/^Chung$/);
-    await a.tap(/^Tối$/);
-    await a.tap(/^Thuần tối$/);
-    await runDelay(a.run,target === 'device' ? 1200 : 15000);
+    const sysbar = c?.result?.sysbar;
+    if (sysbar) sysbar.initialObsidian = !!find(await a.dump(),/^Nền giấy ngà đã tắt/);
+    if (!sysbar?.initialObsidian) {
+      await a.tap(/^Tối$/);
+      await a.tap(/^Thuần tối$/);
+      await runDelay(a.run,target === 'device' ? 1200 : 15000);
+    }
     need(classifyTheme(a.png()) === 'dark', 'Chưa đặt được nền tối');
     info.theme = 'obsidian';
     await goHome(a,c);
   }
-}
-
-async function weak(a, c) {
-  await a.start();
-  await a.tap(/^Điểm yếu$/);
-  const nodes = await a.dump();
-  c.shot('weakspots', a.png());
-  const result = measure(nodes, a.shell('dumpsys','window'));
-  c.step('phoneL dọc · px', result);
-  a.back();
-  await delay(800);
-  return result.bug;
 }
 
 export async function android(a, c, repeat, v9Ops, validTarget, extra = {}) {
@@ -296,6 +290,8 @@ export async function android(a, c, repeat, v9Ops, validTarget, extra = {}) {
   if (id === 'IME-VI') return runImeVi(a, c, extra.imeLayout, { imeAutoType: extra.imeAutoType });
   if (id === 'PBACK') return runPredictiveBack(a, c);
   if (id === 'Matrix') return runAndroidMatrix(a, c, extra.run);
+  if (id === 'SYSBAR') return runSysbar(a,c);
+  if (id === 'V10') return runV10(a,c);
   if (id === 'COLD-START') return runColdStart(a, c);
   if (id === 'H-002') return retention(a, c);
   if (id === 'DKA') return runDka(a, c, repeat);
@@ -304,12 +300,5 @@ export async function android(a, c, repeat, v9Ops, validTarget, extra = {}) {
   if (id === 'V5') return runV5(a, c);
   if (id === 'V9') return runV9(a, c, repeat, v9Ops, { validTarget });
   if (id === 'V11') return runV11(a, c, repeat);
-  need(id === 'V10', 'Sai ca Android');
-  try {
-    if (a.active()) await a.exit();
-    return await weak(a, c);
-  } catch (e) {
-    if (e instanceof Missing) c.step(id + '-incomplete', { reason: clean(e) });
-    throw e;
-  }
+  throw new Missing('Sai ca Android');
 }

@@ -130,13 +130,7 @@ export async function restoreSeed(a, run, c, pause = delay, hash = sha256) {
     for (const rx of [/^Đồng bộ & Sao lưu$/, /^Sao lưu$/]) {
       tap(await wait(rx.source, nodes => button(nodes, rx), true));
     }
-    tap(await wait('Khôi phục ZIP nội bộ', nodes => {
-      const index = nodes.findIndex(n => match(n,zip));
-      if (index < 0) return;
-      // Mỗi hàng có đúng một nút Khôi phục sau tên tệp và kích thước.
-      const action = nodes.slice(index+1).find(n => n.label === 'Khôi phục' || /\.zip$/i.test(n.label));
-      if (action?.label === 'Khôi phục' && action.visible && action.clickable) return action;
-    }, true, 10));
+    tap(await wait('Khôi phục ZIP nội bộ', internalSeedButton, true, 10));
 
     await confirmSeedPreflight(run, wait, tap);
   } catch (e) {
@@ -148,11 +142,30 @@ export async function restoreSeed(a, run, c, pause = delay, hash = sha256) {
   await goHome(a,c,pause);
 }
 
-export async function restoreSeedDevice(
+export function internalSeedButton(nodes) {
+  const index = nodes.findIndex(n => match(n,zip));
+  if (index < 0) return;
+  // Mỗi hàng có đúng một nút Khôi phục sau tên tệp và kích thước.
+  const action = nodes.slice(index+1).find(n => n.label === 'Khôi phục' || /\.zip$/i.test(n.label));
+  if (action?.label === 'Khôi phục' && action.visible && action.clickable) return action;
+}
+
+export function restoreSeedDevice(a, run, c, options) {
+  return deviceSeedFlow(a, run, c, options);
+}
+
+// Chọn đúng ZIP synthetic qua cùng chốt SAF. Không đánh dấu hay xác nhận ghi đè.
+export function previewSeedDevice(a, c, preview, options) {
+  need(typeof preview === 'function', 'Thiếu phép đo preflight');
+  return deviceSeedFlow(a, a.run, c, options, preview);
+}
+
+async function deviceSeedFlow(
   a,
   run,
   c,
   { pause = delay, hash = sha256, manualTimeoutMs = 180000, log = console.log } = {},
+  preview,
 ) {
   let step = 'kiểm tra thiết bị thật';
   let opened = false;
@@ -176,6 +189,7 @@ export async function restoreSeedDevice(
         last = clean(e);
       }
     }
+    if (preview) throw new Missing(last);
     throw new Error(last);
   };
   const tap = node => a.tapXY(node.b);
@@ -184,15 +198,18 @@ export async function restoreSeedDevice(
     need(a.usb && a.name === qaPkg && typeof a.verifyDevice === 'function', 'restoreSeedDevice chỉ dùng trên thiết bị thật gói .w4qa');
     a.verifyDevice();
     step = 'SHA-256 ZIP cục bộ';
-    run.seedSha256 = hash(plain(seed));
-    need(run.seedSha256 === seedHash, 'Sai SHA-256 seed');
+    const digest = hash(plain(seed));
+    if (!preview) run.seedSha256 = digest;
+    need(digest === seedHash, 'Sai SHA-256 seed');
 
     step = 'kiểm tra /sdcard/Download/ash_ui_audit_seed.zip';
     let remoteHash = null;
     try {
       const out = a.shell('sha256sum', deviceSeedRemote);
       remoteHash = out.trim().split(/\s+/)[0]?.toLowerCase() ?? null;
-    } catch {}
+    } catch (e) {
+      if (e instanceof DeviceGuardError || e instanceof ForegroundError) throw e;
+    }
     if (remoteHash) {
       need(remoteHash === seedHash, 'Đã tồn tại tệp ash_ui_audit_seed.zip khác SHA-256 trong Download; dừng và không ghi đè');
     } else {
@@ -303,10 +320,12 @@ export async function restoreSeedDevice(
       }
     });
 
+    if (preview) return await preview();
     run.seedMode = usedManual ? 'saf-manual' : 'saf-download';
     await confirmSeedPreflight(run, wait, tap);
   } catch (e) {
     const reason = 'SeedDevice · ' + step + ' · ' + clean(e);
+    if (preview) throw e;
     if (opened && !(e instanceof UiError) && a.active()) throw await uiFailure(a, c, 'seed-error', reason);
     throw new Error(reason);
   } finally {
@@ -316,6 +335,7 @@ export async function restoreSeedDevice(
         a.shell('rm', '-f', deviceSeedRemote);
       } catch (cleanupErr) {
         run.seedCleanupWarning = clean(cleanupErr);
+        if (preview) throw new Error('Không dọn được ZIP QA sau preflight · ' + clean(cleanupErr));
       } finally {
         if (a.deviceCtx) a.deviceCtx.pushedSeed = false;
       }

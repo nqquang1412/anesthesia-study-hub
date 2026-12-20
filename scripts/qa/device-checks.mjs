@@ -105,11 +105,11 @@ test('NP05J · chỉ dừng đúng gói QA đang chạy sau xác minh, kể cả
   running = true;
   await stopQaIfRunning(avd,() => {});
   assert.deepEqual(calls.slice(6),['pidof '+qaPkg,'am force-stop '+qaPkg,'pidof '+qaPkg]);
-  for (const id of ['V11','V9','H-002','IME']) {
+  for (const id of ['V11','V9','V10','SYSBAR','H-002','IME']) {
     assert.throws(() => requireAvdSeed([id],false),/cần -Seed/);
     requireAvdSeed([id],true);
   }
-  requireAvdSeed(['V10'],false);
+  requireAvdSeed(['DIAG-EXIT'],false);
 });
 
 test('SIGINT/SIGTERM · chặn thao tác mới, vẫn cho phép finally trả font', async () => {
@@ -461,6 +461,7 @@ test('PowerShell · chuyển đúng cờ tự gõ và tự xoay xuống Node, m�
   for (const [id, switches, flags] of [
     ['IME-VI', ['-ImeLayout', 'telex', '-ImeAutoType'], ['--ime-layout=telex', '--ime-auto-type']],
     ['Matrix', ['-AutoRotate'], ['--auto-rotate']],
+    ['SYSBAR', [], []],
     ['IME-VI', ['-ImeLayout', 'vni'], ['--ime-layout=vni']],
   ]) {
     const ps = spawnSync('powershell.exe', [

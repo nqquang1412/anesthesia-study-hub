@@ -71,7 +71,18 @@ if ($LASTEXITCODE -gt 1) { throw 'Lỗi QA Windows' }
 if ($LASTEXITCODE -gt 1) { throw 'Baseline QA gặp lỗi hoặc phát hiện mất dữ liệu' }
 ```
 
-Bản W2 `2ead82c` dùng EXE CDP và APK QA tương ứng. Chạy riêng từng đích. AVD `-read-only` cần nạp lại seed mỗi lượt. `V9`, `V11`, `H-002` và `IME` thiếu `-Seed` sẽ dừng trước khi mở AVD. Chạy `@avd -Cases V5,V10` để kiểm chuyển ca. Harness kiểm tra đích và dừng riêng tiến trình `.w4qa` còn chạy giữa hai ca. Mã 1 có nghĩa còn ca `NOT_TESTED`. Đọc `summary.md` và JSON kể cả khi mã thoát là 0.
+Bản W2 `2ead82c` dùng EXE CDP và APK QA tương ứng. Chạy riêng từng đích. AVD `-read-only` cần nạp lại seed mỗi lượt. `V9`, `V10`, `V11`, `SYSBAR`, `H-002` và `IME` thiếu `-Seed` sẽ dừng trước khi mở AVD. Chạy `@avd -Cases V5,V10` để kiểm chuyển ca. Harness kiểm tra đích và dừng riêng tiến trình `.w4qa` còn chạy giữa hai ca. Mã 1 có nghĩa còn ca `NOT_TESTED`. Đọc `summary.md` và JSON kể cả khi mã thoát là 0.
+
+**RM-07 (#166).** Dùng `$avd` và `$audit` ở trên. Chạy SYSBAR đầu lượt. Trên NP05J, giữ máy dọc, mở khóa, Gboard English, nạp `ASH_QA_DEVICE` từ môi trường riêng. `-Seed` thay kho thử của `.w4qa`. Các lần xem preflight sau đó chỉ kiểm tra ZIP seed và chọn giữ dữ liệu.
+
+```powershell
+& .\scripts\qa\run-qa.ps1 @avd -Cases SYSBAR,V10
+if ($LASTEXITCODE -gt 1) { throw 'Kiểm tra lỗi và khôi phục AVD' }
+& .\scripts\qa\run-qa.ps1 -Cases SYSBAR,V10 -Targets device -DeviceConfirmed -AppId app.anesthesiastudyhub.rs.w4qa -Apk "$audit\qa-apks\2ead82c-w4qa-arm64-v8a.apk" -Seed
+if ($LASTEXITCODE -gt 1) { throw 'Kiểm tra lỗi và khôi phục NP05J' }
+```
+
+Kiểm [ma trận và cách đọc JSON](../scripts/qa/README.md#rm-07--sysbar-và-v10-166). Bước 0 đọc cờ trên cửa sổ QA ở Obsidian và Ivory, tách lần đổi đầu sau cài mới khỏi cài đè. Đối chiếu 36 ô Matrix và 12 ô RM-07, gồm cả Studio và preflight. Khi ROM ẩn cờ, chỉ có độ tương phản theo icon kỳ vọng, phần cờ vẫn `NOT_TESTED`. V10 đo bốn cấu hình AVD (360 và 393 dp × fs100 và fs130) cùng NP05J dọc riêng. Kiểm khe Studio/Điểm yếu và preflight ≥ 8 dp. Dưới 400 dp, thiếu CDP của WebView QA thì chiều rộng DOM vẫn `NOT_TESTED`. Sau lượt, kiểm khôi phục Obsidian, `run.avdDisplay.restored` hoặc `run.device.restored`. Không lưu dump thô hay serial.
 
 Trong `V2-win.json`, kiểm ba lượt `1` → `Enter` từ sidebar, palette và BODY trước các ca âm. So `start.focus`, `selected.focus`, `ready.focus` và `event.sameFocus`. Theo AC 005 (`07_CONFIRMED_FINDINGS.md` dòng 97, RM-05), từ `keydown` đến lúc mọi đáp án bị vô hiệu hóa trong WebView phải ≤ 200 ms và vẫn ở Bàn học. Ba ca âm gồm Enter chưa chọn, mã 229 qua CDP và `isComposing=true` mô phỏng trong DOM với mã 13. Cả ba phải giữ Bàn học và không nộp. Gõ Telex/VNI thật trên Windows vẫn là `NOT_TESTED`. H-006 chỉ ghi Win32, phép đo màn vật lý của RM-06 (#144) được lưu riêng.
 
