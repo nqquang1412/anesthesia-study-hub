@@ -1092,9 +1092,9 @@ describe('Kết quả Thi thử (RM-08)', () => {
     expect(container!.querySelector('.exam-score')?.textContent).toContain('2/5 câu đúng 40%');
     const rows = [...container!.querySelectorAll('tbody tr')].map(row => [...row.children].map(c => c.textContent));
     expect(rows).toEqual([
-      ['Gây tê vùng', '0/1 câu', 'Chưa ghi nhận'],
-      ['Đường thở', '1/3 câu', '2,1 giây (2/3 câu)'],
-      ['Hồi sức', '1/1 câu', '9 giây (1/1 câu)'],
+      ['Gây tê vùng', '0/1 câu đúng (0,0%)', 'Chưa ghi nhận'],
+      ['Đường thở', '1/3 câu đúng (33,3%)', '2,1 giây (2/3 câu)'],
+      ['Hồi sức', '1/1 câu đúng (100,0%)', '9 giây (1/1 câu)'],
     ]);
     expect(container!.querySelector('aside')?.textContent).toContain('4,4 giây/câu (3/5 câu có ghi nhận)');
     expect(container!.querySelectorAll('.exam-composition > span')).toHaveLength(3);

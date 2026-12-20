@@ -1,4 +1,5 @@
 import { useContext, useMemo, useState } from 'react';
+import { formatPercentVi } from '../../lib/formatAccuracyVi';
 import { UiPrefsContext, parseReviewGoal, readReviewGoal, storeReviewGoal } from '../../lib/uiPrefs';
 import { type DailyTrendPoint, type ForecastDayBucket, type HeatmapDayCell } from '../../lib/tauriApi';
 
@@ -7,13 +8,6 @@ export function formatIntVi(value: number | null | undefined): string {
     return '0';
   }
   return Math.trunc(value).toLocaleString('vi-VN');
-}
-
-export function formatPercentVi(value: number | null | undefined): string {
-  if (value === null || value === undefined || !Number.isFinite(value)) {
-    return '—';
-  }
-  return `${value.toFixed(1).replace('.', ',')}%`;
 }
 
 export function formatDeltaVi(delta: number | null | undefined): string | null {

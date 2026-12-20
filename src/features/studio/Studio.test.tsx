@@ -77,6 +77,21 @@ it('V10 · giữ hai ô chọn, hàng chip và tóm tắt trước danh sách cu
   expect(header.querySelector('.studio-summary')?.textContent).toContain('thẻ đang hoạt động');
 });
 
+it('Điểm yếu hiển thị tỷ lệ theo câu từ phân số gốc và giữ các lý do khác', async () => {
+  vi.mocked(invoke).mockResolvedValueOnce({
+    total: 2, topics: {}, lessons: {}, samples: 9, underSampled: 0, skipped: 0, asOf: 100,
+    rows: [
+      { id: 'a', topic: 'A', title: 'Câu A', reasons: ['Chuyên đề yếu · 1/9 câu đúng (11%)', 'Sai 3/3 lần'] },
+      { id: 'b', topic: 'A', title: 'Câu B', reasons: ['Chuyên đề yếu', 'Chưa đủ dữ liệu'] },
+    ],
+  });
+  await click('Chuyên đề yếu');
+  const labels = host.querySelectorAll('.studio-list article label');
+  expect(labels[0].textContent).toContain('Chuyên đề yếu · 1/9 câu đúng (11,1%) · Sai 3/3 lần');
+  expect(labels[1].textContent).toContain('Chuyên đề yếu · Chưa đủ dữ liệu');
+  expect(labels[1].textContent).not.toContain('%');
+});
+
 it('V10 · Back gỡ kế hoạch trước sheet Điểm yếu và trả focus', async () => {
   const dialog = host.querySelector('dialog')!;
   const back = () => act(async () => {

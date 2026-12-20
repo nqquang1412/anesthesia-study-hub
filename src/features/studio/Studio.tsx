@@ -4,6 +4,7 @@ import { ChartNoAxesColumn, X } from 'lucide-react';
 import { useBackLayer } from '../../app/backStack';
 import { useModal } from '../../app/useModal';
 import { requestLeave } from '../../app/ConfirmDialog';
+import { formatAccuracyVi } from '../../lib/formatAccuracyVi';
 import { ashApi, type StudioRowDto } from '../../lib/tauriApi';
 import { buildInlineClozeSeed } from '../flashcards/clozeSeedBuilder';
 import { InlineClozeDrawer, type InlineClozeSeed } from '../flashcards/InlineClozeDrawer';
@@ -38,6 +39,16 @@ const kinds = [
   ['slow', 'Đúng nhưng chậm'],
   ['repeat', 'Hay sai'],
 ];
+
+function formatQuestionReasons(reasons: string[]): string {
+  // IPC chỉ gửi lý do dạng chữ. Dùng phân số gốc vì phần trăm đã làm tròn đến số nguyên.
+  return reasons.join(' · ').replace(
+    /(^| · )(\d+)\/(\d+) câu đúng \(\d+%\)(?= · |$)/g,
+    (_, separator, correct, total) =>
+      separator + formatAccuracyVi({ correct: Number(correct), total: Number(total), unit: 'câu' }),
+  );
+}
+
 function resolveRowQuestionId(row: Row, isCards: boolean): number | null {
   if (isCards) return null;
   if (typeof row.questionId === 'number' && Number.isInteger(row.questionId) && row.questionId > 0) {
@@ -553,14 +564,14 @@ function Report({
                           })
                         }
                       />
-                      <span>
+                      <span className="tabular-nums">
                         <small>
                           {r.topic}
                           {r.lesson && ' · ' + r.lesson}
                           {r.updated && ' · Câu đã cập nhật'}
                         </small>
                         <strong>{r.title}</strong>
-                        {r.reasons.join(' · ')}
+                        {cards ? r.reasons.join(' · ') : formatQuestionReasons(r.reasons)}
                       </span>
                     </label>
                     {qid !== null && (
