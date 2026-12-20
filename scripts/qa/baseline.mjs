@@ -7,7 +7,7 @@ import { clean, Missing, need, plain, seedHash, themes } from './common.mjs';
 import { qaPkg } from './android-host.mjs';
 import { avd } from './android-display.mjs';
 import { digest, opaquePng, outputDir, plan } from './baseline-common.mjs';
-import { validRect } from './masks.mjs';
+import { sameMaskGeometry, validMask, validRect } from './masks.mjs';
 import { runDiff } from './qa-diff.mjs';
 
 const platforms = ['win', 'avd'];
@@ -74,7 +74,7 @@ function manifest(file, platform) {
       Math.abs(v.width * g.dpr - g.frame.width) <= g.dpr && Math.abs(v.height * g.dpr - g.frame.height) <= g.dpr &&
       (platform !== 'win' || (v.width === width && v.height === height && Math.abs(v.dpr - 1) < 1e-6 && c.reducedMotion)),
       'Sai viewport hoặc hình học · ' + item.file);
-    need(Array.isArray(c.masks) && c.masks.every(rect => validRect(rect, width, height)), 'Sai vùng che · ' + item.file);
+    need(Array.isArray(c.masks) && c.masks.every(rect => validMask(rect, width, height)), 'Sai vùng che · ' + item.file);
   }
   return { m, cells, sha256: digest(bytes) };
 }
@@ -103,30 +103,39 @@ function checkPng(dir, cells) {
   }
 }
 
-function checkDiff(dir, first, second, legacy) {
-  const d = JSON.parse(read(path.join(dir, 'diff.json')));
+function checkDiff(dir, first, second, { legacy, frozen }) {
+  const bytes = read(path.join(dir, 'diff.json'));
+  const d = JSON.parse(bytes);
   need(d.exitCode === 0 && d.errors?.length === 0 && d.rows?.length === 36 &&
     d.totals?.DIFF === 0 && d.totals.MISSING === 0 && d.totals.SIZE === 0 &&
-    d.totals.SAME + d.totals.WITHIN === 36, 'Diff không đạt 36/36');
+    (d.totals.NO_UNMASKED_PIXELS ?? 0) === 0 && d.totals.SAME + d.totals.WITHIN === 36, 'Diff không đạt 36/36');
   need(d.useMasks === true && d.maxRatio === .001 && ((d.threshold === 2 && d.inclusive === true) ||
     (legacy && d.threshold === 2.3 && d.inclusive === false)), 'Sai ngưỡng diff của bộ ảnh');
   for (const [side, run] of [[d.base, first], [d.head, second]]) {
     need(side?.length === 1 && side[0].manifestSha256 === run.sha256 && side[0].refSha === run.m.refSha,
       'SHA-256 manifest không khớp diff');
   }
+  // Chỉ đọc tương thích các mốc đã đóng băng trước khi có hash báo cáo.
+  // Mọi lượt freeze mới đều phải dùng kết quả diff có hash.
+  const oldReport = frozen && !Object.hasOwn(d.totals, 'NO_UNMASKED_PIXELS') &&
+    !Object.hasOwn(d, 'markdownSha256') && d.rows.every(r => !Object.hasOwn(r, 'mapSha256'));
+  if (oldReport) console.log(first.m.platform + ' · Báo cáo cũ chưa có SHA-256 của diff.md và bản đồ.');
+  else need(d.markdownSha256 === digest(read(path.join(dir, 'diff.md'))), 'Sai SHA-256 · diff.md');
   const rows = new Map(d.rows.map(row => [row.file, row]));
   const maps = [];
   for (const [file, c] of first.cells) {
     const r = rows.get(file);
+    need(sameMaskGeometry(c.masks, second.cells.get(file).masks), 'MASK_CHANGED · ' + file);
     need(r?.baseSha256 === c.sha256 && r.headSha256 === second.cells.get(file).sha256 &&
       ['SAME','WITHIN'].includes(r.status) && r.comparedPixels > 0 && Number.isSafeInteger(r.count) && r.count >= 0 &&
       r.ratio === r.count / r.comparedPixels && r.ratio <= d.maxRatio, 'Diff không khớp ô · ' + file);
     if (r.count) {
       need(r.map === 'maps/' + file, 'Thiếu bản đồ · ' + file);
+      if (!oldReport) need(r.mapSha256 === digest(read(path.join(dir, 'maps', file))), 'Sai SHA-256 bản đồ · ' + file);
       maps.push(file);
     }
   }
-  return maps;
+  return { maps, diffSha256: digest(bytes) };
 }
 
 function inspect(platform, firstDir, secondDir, diffDir, frozen) {
@@ -146,10 +155,11 @@ function inspect(platform, firstDir, secondDir, diffDir, frozen) {
   need(isDeepStrictEqual(environment(first), environment(second)), 'Môi trường hai lượt khác nhau · ' + platform);
   checkPng(firstDir, first.cells);
   if (!frozen) checkPng(secondDir, second.cells);
-  const maps = checkDiff(diffDir, first, second, legacy);
+  const { maps, diffSha256 } = checkDiff(diffDir, first, second, { legacy, frozen });
   inventory(diffDir, ['diff.json','diff.md', ...(frozen && !legacy ? [secondFile] : [])], maps.length ? ['maps'] : []);
   if (maps.length) inventory(path.join(diffDir, 'maps'), maps);
-  return { refSha: first.m.refSha, platform, firstDir, files, diffDir, maps, head };
+  return { refSha: first.m.refSha, platform, firstDir, files, diffDir, maps, head,
+    manifestSha256: first.sha256, diffSha256 };
 }
 
 function sameRef(sets) {
@@ -160,11 +170,16 @@ function sameRef(sets) {
 export function verifyBaseline(arg) {
   const dir = directory(arg);
   inventory(dir, [], platforms, ['README.txt']);
-  const refSha = sameRef(platforms.map(platform => {
+  const sets = platforms.map(platform => {
     const folder = path.join(dir, platform), diff = path.join(folder, 'diff');
     return inspect(platform, folder, diff, diff, true);
-  }));
+  });
+  const refSha = sameRef(sets);
   console.log('Đã xác minh 36 Windows + 36 AVD · ' + refSha);
+  for (const { platform, manifestSha256, diffSha256 } of sets) {
+    console.log('SHA-256', platform + '/manifest.json', manifestSha256);
+    console.log('SHA-256', platform + '/diff/diff.json', diffSha256);
+  }
   return refSha;
 }
 

@@ -16,6 +16,37 @@ export function validRect(rect, width, height) {
     x + w <= width && y + h <= height;
 }
 
+// Khung WebView chỉ cần hình học. Vùng che trong manifest phải rõ nguồn.
+export function validMask(rect, width, height) {
+  return validRect(rect, width, height) && (kinds.has(rect.kind) || rect.kind === 'ime');
+}
+
+function compatible(a, b) {
+  if (a.kind !== b.kind) return false;
+  const ar = a.x + a.width, ab = a.y + a.height, br = b.x + b.width, bb = b.y + b.height;
+  if (Math.max(Math.abs(a.x - b.x), Math.abs(a.y - b.y), Math.abs(ar - br), Math.abs(ab - bb)) > 4) return false;
+  const intersection = Math.max(0, Math.min(ar, br) - Math.max(a.x, b.x)) *
+    Math.max(0, Math.min(ab, bb) - Math.max(a.y, b.y));
+  return intersection / (a.width * a.height + b.width * b.height - intersection) >= .9;
+}
+
+// Ghép một-một các rect đã kiểm tra, độc lập thứ tự DOM. Nếu hai rect cùng
+// khớp một đích, thử chuyển cặp đã ghép sang đích khác trước khi báo lệch.
+export function sameMaskGeometry(base, head) {
+  if (base.length !== head.length) return false;
+  const matched = new Map();
+  function match(rect, seen) {
+    return head.some((other, i) => {
+      if (seen.has(i) || !compatible(rect, other)) return false;
+      seen.add(i);
+      if (matched.has(i) && !match(matched.get(i), seen)) return false;
+      matched.set(i, rect);
+      return true;
+    });
+  }
+  return base.every(rect => match(rect, new Set()));
+}
+
 // Hàm tự chứa, chạy trong WebView ngay trước ảnh. Nền dưới dialog vẫn có thể
 // nhìn thấy dù inert/aria-hidden. Cắt theo khung cuộn để bỏ hàng khuất.
 export function measureDom(rules) {

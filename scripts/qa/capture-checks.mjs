@@ -5,12 +5,13 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { runInNewContext } from 'node:vm';
 import { EventEmitter } from 'node:events';
-import { checkRun, watchSignals } from './common.mjs';
-import { digest, finish, newRun, plan, PNG } from './baseline-common.mjs';
+import { checkRun, Missing, sha256, watchSignals } from './common.mjs';
+import { digest, finish, here, newRun, plan, PNG } from './baseline-common.mjs';
 import { captureCell as windows, webViewVersion } from './capture-win.mjs';
 import { captureCell as android, withDemoMode } from './capture-android.mjs';
 import { maskExpression, projectMasks } from './masks.mjs';
 import { qaPkg } from './android-host.mjs';
+import { CdpUnavailable } from './android-preflight-dom.mjs';
 import { fixtureDir as fixture } from './baseline-fixture.mjs';
 
 function image(width, height) {
@@ -73,23 +74,37 @@ function webView(bytes, dpr = 1) {
   } };
 }
 
+test('harnessSha256 bao gồm module chụp trực tiếp, gián tiếp và script PowerShell', () => {
+  for (const [platform, files] of [
+    ['avd', ['capture-android.mjs','android-home.mjs','android-ime.mjs','android-v5.mjs',
+      'android-device.mjs','axe-common.mjs','android-preflight-dom.mjs','emulator-pid.ps1']],
+    ['win', ['capture-win.mjs','windows.mjs','qa-exe.mjs','probe.ps1','text-scale.ps1','cdp-policy.ps1']],
+  ]) {
+    const { harnessSha256 } = newRun(platform, []);
+    for (const file of [...files, 'common.mjs','masks.mjs','baseline-common.mjs','cdp.mjs','package-lock.json']) {
+      assert.equal(harnessSha256[file], sha256(path.join(here, file)), file);
+    }
+  }
+});
+
 test('Windows mô phỏng · DPR float32, media, fonts, hai frame rồi ổn định, kích thước, SHA-256 và manifest thiếu ô', async t => {
   const out = fixture(t), bytes = image(1280,820), cdp = webView(bytes, 1.0000000149);
   const run = newRun('win', plan('win')), cell = run.cells[0];
   assert.equal(await windows(cdp, cell, out), cell.file);
   assert.deepEqual(cdp.calls, ['Emulation.setDeviceMetricsOverride','Emulation.setEmulatedMedia',
-    'Runtime.evaluate','fonts','frame','frame','frame','frame','Runtime.evaluate','Page.captureScreenshot']);
+    'Runtime.evaluate','fonts','frame','frame','frame','frame','frame','Runtime.evaluate','Page.captureScreenshot']);
   assert.equal(cell.sha256, digest(bytes));
   assert.equal(finish(out, run), 3);
   const manifest = JSON.parse(fs.readFileSync(path.join(out, 'manifest.json')));
   assert.equal(manifest.captured, 1);
+  assert.equal(manifest.cells[0].scrollUnstable, false);
   assert.deepEqual(manifest.cells[0].masks, [{ kind: 'today', x: 10, y: 2, width: 12, height: 14 }]);
   assert.equal(manifest.cells[0].maskGeometry.dpr, 1);
   assert.ok(!JSON.stringify(manifest).includes('DOM_PRIVATE'));
   assert.equal(manifest.cells.filter(c => c.status === 'NOT_TESTED' && c.reason).length, 35);
 });
 
-test('Windows · chờ đủ ba mẫu liên tiếp sau cả lần cuộn và lần dịch focus cuối', async t => {
+test('Windows · chờ đủ bốn mẫu trùng liên tiếp sau cả lần cuộn và lần dịch focus cuối', async t => {
   const cdp = webView(image(1280, 820));
   let samples = 0;
   const doc = cdp.env.document;
@@ -99,7 +114,8 @@ test('Windows · chờ đủ ba mẫu liên tiếp sau cả lần cuộn và l�
   doc.activeElement = { getBoundingClientRect: () => ({ x: samples >= 5 ? 2 : 1, y: 0, width: 10, height: 10 }) };
   const cell = plan('win')[0];
   assert.equal(await windows(cdp, cell, fixture(t)), cell.file);
-  assert.equal(samples, 7);
+  assert.equal(samples, 8);
+  assert.equal(cell.scrollUnstable, false);
 });
 
 test('Windows · cuộn liên tục chỉ chờ tối đa 1.500 ms', async t => {
@@ -107,9 +123,13 @@ test('Windows · cuộn liên tục chỉ chờ tối đa 1.500 ms', async t => 
   let ticks = 0;
   cdp.env.performance.now = () => ticks++ * 100;
   cdp.env.document.activeElement = { getBoundingClientRect: () => ({ x: ticks, y: 0, width: 5, height: 5 }) };
-  const cell = plan('win')[0];
-  assert.equal(await windows(cdp, cell, fixture(t)), cell.file);
+  const out = fixture(t), run = newRun('win', plan('win')), cell = run.cells[0];
+  assert.equal(await windows(cdp, cell, out), cell.file);
   assert.equal(ticks, 16);
+  assert.equal(finish(out, run), 3);
+  const manifest = JSON.parse(fs.readFileSync(path.join(out, 'manifest.json')));
+  assert.equal(manifest.cells[0].scrollUnstable, true);
+  assert.equal(manifest.cells[0].status, 'PASS');
 });
 
 test('Windows · FileVersionInfo đọc ProductVersion của đúng WebView2 con giữ cổng loopback', () => {
@@ -224,6 +244,23 @@ test('AVD · từ chối hai trang cùng khớp, gỡ forward và không chụp'
   const pages = async () => ['1','2'].map(id => ({ type: 'webview', url: 'https://tauri.localhost/', id }));
   await assert.rejects(android(a, plan('avd')[0], fixture(t), pages, read), /đúng một trang Tauri/);
   assert.deepEqual(a.actions.filter(x => x !== 'foreground'), ['forward','remove']);
+});
+
+test('AVD · mất phản hồi khi đo mask chỉ thiếu ô đó, lỗi PID lúc dọn vẫn phải dừng', async t => {
+  for (const changePid of [false, true]) {
+    const a = fakeAvd(), out = fixture(t);
+    const fail = async (port, id, params) => {
+      if (!params.expression.includes(maskExpression)) return true;
+      if (changePid) a.shell = () => '5678';
+      throw new Missing('DOM_PRIVATE');
+    };
+    await assert.rejects(android(a, plan('avd')[0], out, list, fail), error => {
+      if (changePid) return !(error instanceof CdpUnavailable) && /PID QA đã đổi/.test(error.message);
+      return error instanceof CdpUnavailable && error.message === 'Không đọc được vùng che DOM qua CDP';
+    });
+    assert.deepEqual(a.actions.filter(x => x !== 'foreground'), ['forward','remove']);
+    assert.deepEqual(fs.readdirSync(out), []);
+  }
 });
 
 test('AVD · không lấy khung của trang trống hoặc trang ẩn trong cùng PID', async t => {

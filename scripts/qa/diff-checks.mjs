@@ -3,7 +3,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { test } from 'node:test';
-import { here, PNG, plan, write } from './baseline-common.mjs';
+import { digest, here, PNG, plan, write } from './baseline-common.mjs';
 import { fixtureDir } from './baseline-fixture.mjs';
 import { lab } from './qa-diff.mjs';
 import { deltaE2000 } from './sysbar-measure.mjs';
@@ -34,7 +34,8 @@ function fixture(t) {
     const report = JSON.parse(fs.readFileSync(path.join(out, 'diff.json'), 'utf8'));
     assert.equal(report.exitCode, code);
     const md = fs.readFileSync(path.join(out, 'diff.md'), 'utf8');
-    return { ...report, out, md, row: report.rows[0] };
+    assert.equal(report.markdownSha256, digest(md));
+    return { ...report, out, md, stdout: child.stdout, row: report.rows[0] };
   }
   return { base, head, pair, run };
 }
@@ -85,7 +86,9 @@ test('1/1000 đúng biên tỷ lệ, bản đồ nền mờ và đúng pixel đ�
   const { row, out } = run(0);
   assert.deepEqual([row.status, row.count, row.ratio, row.p99], ['WITHIN',1,.001,0]);
   assert.deepEqual(row.bbox, { left: 2, top: 2, right: 2, bottom: 2 });
-  const { data } = PNG.sync.read(fs.readFileSync(path.join(out, row.map)));
+  const map = fs.readFileSync(path.join(out, row.map));
+  assert.equal(row.mapSha256, digest(map));
+  const { data } = PNG.sync.read(map);
   assert.deepEqual([...data.subarray(0,4)], [170,170,170,255]);
   assert.deepEqual([...data.subarray(328,332)], [255,0,0,255]);
   assert.equal(run(1, '--max-ratio', '0.000999').row.status, 'DIFF');
@@ -161,51 +164,109 @@ function manifest(dir, masks) {
   write(dir, 'manifest.json', { cells: [{ file: 'p.png', masks }] });
 }
 
+const mask = (x, width, kind = 'today') => ({ kind, x, y: 0, width, height: 1 });
+
 test('PLAN-W3 · mặc định ΔE ≥ 2 và tỷ lệ 0,001, cảnh báo khi che hơn 10%', t => {
   const { base, head, pair, run } = fixture(t);
   pair(png(100, 1), png(100, 1, [[99, [13,13,13,255]]]));
-  manifest(base, [{ x: 0, y: 0, width: 11, height: 1 }]);
-  manifest(head, []);
+  for (const dir of [base, head]) manifest(dir, [mask(0, 11)]);
   const { threshold, inclusive, maxRatio, row } = run(1);
   assert.deepEqual([threshold, inclusive, maxRatio], [2, true, .001]);
   assert.ok(row.max >= 2 && row.max < 2.3 && row.count === 1);
   assert.deepEqual(row.warnings, ['MASK_LARGE']);
 });
 
-test('Che hết ảnh phải báo không còn pixel để so', t => {
+test('che hết ảnh trả trạng thái riêng và mã 3 kể cả khi ảnh khác DIFF', t => {
   const { base, head, pair, run } = fixture(t);
   pair(png(), png());
-  manifest(base, [{ x: 0, y: 0, width: 1, height: 1 }]);
-  manifest(head, []);
-  const { row } = run(0);
+  for (const dir of [base, head]) manifest(dir, [mask(0, 1)]);
+  const { row, totals, md } = run(3);
+  assert.equal(row.status, 'NO_UNMASKED_PIXELS');
+  assert.deepEqual([totals.NO_UNMASKED_PIXELS, totals.SAME], [1,0]);
+  assert.match(md, /p.png \| NO_UNMASKED_PIXELS/);
   assert.deepEqual(row.warnings, ['MASK_LARGE', 'NO_UNMASKED_PIXELS']);
-  assert.equal(row.comparedPixels, 0);
+  assert.deepEqual([row.comparedPixels, row.ratio, row.max, row.p99], [0,null,null,null]);
+  assert.equal(run(0, '--no-masks').row.comparedPixels, 1);
+  pair(png(), png(1,1,[[0,white]]), 'z.png');
+  assert.equal(run(3).totals.DIFF, 1);
+  pair(png(), Buffer.from('bad png'), 'zz.png');
+  assert.equal(run(2).totals.NO_UNMASKED_PIXELS, 1);
 });
 
-test('hợp hai lượt, vùng chồng tính một lần, --no-masks so lại toàn ảnh', t => {
+test('hợp hai mask khác nhau che hết ảnh vẫn ưu tiên thiếu bằng chứng', t => {
+  const { base, head, pair, run } = fixture(t);
+  pair(png(2), png(2));
+  manifest(base, [mask(0, 1)]);
+  manifest(head, [mask(1, 1)]);
+  const { row } = run(3);
+  assert.equal(row.status, 'NO_UNMASKED_PIXELS');
+  assert.ok(row.warnings.includes('MASK_CHANGED'));
+});
+
+test('mask dịch chỗ che cả ba pixel đổi, vùng chồng tính một lần, --no-masks so toàn ảnh', t => {
   const { base, head, pair, run } = fixture(t);
   pair(png(10,10), png(10,10,[[0,white],[4,white],[9,white]]));
-  manifest(base, [{ x: 0, y: 0, width: 6, height: 1 }]);
-  manifest(head, [{ x: 4, y: 0, width: 6, height: 1 }]);
-  const { row, out } = run(0);
-  assert.deepEqual([row.status, row.maskedPixels, row.maskedRatio, row.comparedPixels], ['SAME',10,.1,90]);
+  manifest(base, [mask(0, 6)]);
+  manifest(head, [mask(4, 6)]);
+  const { row, out, md, stdout } = run(1);
+  assert.deepEqual([row.status, row.maskedPixels, row.maskedRatio, row.comparedPixels], ['DIFF',10,.1,90]);
   assert.deepEqual([row.changed, row.count, row.ratio, row.max, row.p99, row.bbox], [0,0,0,0,0,null]);
-  assert.deepEqual(row.warnings, []);
+  assert.deepEqual(row.warnings, ['MASK_CHANGED']);
+  assert.match(md, /MASK_CHANGED/);
+  assert.match(stdout, /MASK_CHANGED/);
   assert.equal(fs.existsSync(path.join(out, 'maps')), false);
   const raw = run(1, '--no-masks');
   assert.equal(raw.useMasks, false);
   assert.deepEqual([raw.row.status, raw.row.maskedPixels, raw.row.count], ['DIFF',0,3]);
+  assert.deepEqual(raw.row.warnings, []);
 });
 
-test('chỉ một phía có masks vẫn che được và ghi rõ phía thiếu', t => {
+test('mask phình ra dù mỗi cạnh lệch tối đa 4 px vẫn DIFF khi IoU dưới 0,9', t => {
+  const { base, head, pair, run } = fixture(t);
+  pair(png(100,10), png(100,10,[[23,white]]));
+  manifest(base, [mask(0, 20)]);
+  manifest(head, [mask(0, 24)]);
+  const { row } = run(1);
+  assert.deepEqual([row.status, row.count, row.warnings], ['DIFF',0,['MASK_CHANGED']]);
+});
+
+test('mask biến mất, thêm mới, đổi loại hoặc lệch cạnh quá 4 px dù IoU cao đều DIFF', t => {
+  const { base, head, pair, run } = fixture(t);
+  const cases = [
+    [[mask(0, 1)], []], [[], [mask(0, 1)]],
+    [[mask(0, 1)], [mask(0, 1, 'ime')]],
+    [[mask(0, 120)], [mask(5, 120)]],
+    [[mask(0, 120)], [mask(0, 125)]],
+    [[mask(0, 1), mask(0, 1)], [mask(0, 1), mask(2, 1)]],
+  ];
+  const cells = cases.map((_, i) => ({ file: i + '.png' }));
+  for (const { file } of cells) pair(png(130,10), png(130,10), file);
+  for (const [side, dir] of [base,head].entries()) {
+    write(dir, 'manifest.json', { cells: cells.map((c, i) => ({ ...c, masks: cases[i][side] })) });
+  }
+  const { rows, totals } = run(1);
+  assert.equal(totals.DIFF, cases.length);
+  for (const r of rows) assert.deepEqual(r.warnings, ['MASK_CHANGED']);
+});
+
+test('ghép một-một cùng kind dù đổi thứ tự, chấp nhận đúng biên 4 px và IoU 0,9', t => {
+  const { base, head, pair, run } = fixture(t);
+  pair(png(100,10), png(100,10));
+  manifest(base, [mask(4,76), mask(0,76), mask(0,2,'ime')]);
+  manifest(head, [mask(0,2,'ime'), mask(4,76), mask(8,76)]);
+  const { row } = run(0);
+  assert.deepEqual([row.status, row.maskedPixels, row.warnings], ['SAME',84,[]]);
+});
+
+test('chỉ một phía có mask thì ghi rõ phía thiếu và chặn PASS', t => {
   for (const side of ['BASE','HEAD']) {
     const { base, head, pair, run } = fixture(t);
     pair(png(4,2), png(4,2,[[6,white]]));
-    manifest(side === 'BASE' ? head : base, [{ x: 2, y: 1, width: 1, height: 1 }]);
+    manifest(side === 'BASE' ? head : base, [{ ...mask(2, 1), y: 1 }]);
     manifest(side === 'BASE' ? base : head, undefined);
-    const { row, md } = run(0);
-    assert.deepEqual([row.status, row.maskedPixels, row.maskedRatio], ['SAME',1,.125]);
-    assert.deepEqual(row.warnings, ['MASKS_MISSING_' + side, 'MASK_LARGE']);
+    const { row, md } = run(1);
+    assert.deepEqual([row.status, row.maskedPixels, row.maskedRatio], ['DIFF',1,.125]);
+    assert.deepEqual(row.warnings, ['MASKS_MISSING_' + side, 'MASK_CHANGED', 'MASK_LARGE']);
     assert.ok(md.includes('MASKS_MISSING_' + side) && md.includes('MASK_LARGE'));
   }
 });
@@ -213,8 +274,7 @@ test('chỉ một phía có masks vẫn che được và ghi rõ phía thiếu',
 test('ngoài vùng che vẫn DIFF, p99 và mẫu số bỏ pixel che, bản đồ xám sọc', t => {
   const { base, head, pair, run } = fixture(t);
   pair(png(10,10), png(10,10,[[0,white],[10,[100,100,100,255]]]));
-  manifest(base, [{ x: 0, y: 0, width: 10, height: 1 }]);
-  manifest(head, []);
+  for (const dir of [base,head]) manifest(dir, [mask(0,10)]);
   const { row, out } = run(1, '--max-ratio', '0.01');
   assert.deepEqual([row.status, row.changed, row.count, row.ratio], ['DIFF',1,1,1/90]);
   assert.deepEqual(row.bbox, { left: 0, top: 1, right: 0, bottom: 1 });
@@ -238,14 +298,40 @@ test('manifest cũ không che, phân biệt thiếu masks và danh sách rỗng'
   assert.match(md, /MASKS_MISSING_BASE, MASKS_MISSING_HEAD/);
 });
 
+test('cuộn chưa ổn định ở nền hoặc đích đều cảnh báo cả khi tắt mask', t => {
+  const { base, head, pair, run } = fixture(t);
+  for (const file of ['a.png','b.png','c.png']) pair(png(), png(), file);
+  for (const [i, dir] of [base, head].entries()) {
+    write(dir, 'manifest.json', { cells: ['a.png','b.png','c.png'].map((file, j) =>
+      ({ file, masks: [], scrollUnstable: i === j })) });
+  }
+  for (const { rows, stdout, md } of [run(0), run(0, '--no-masks')]) {
+    assert.deepEqual(rows.map(r => r.scrollUnstableSides), [['base'], ['head'], undefined]);
+    assert.deepEqual(rows.map(r => r.warnings), [['SCROLL_UNSTABLE'], ['SCROLL_UNSTABLE'], []]);
+    assert.match(stdout, /SCROLL_UNSTABLE/);
+    assert.match(md, /SCROLL_UNSTABLE/);
+  }
+});
+
+test('từ chối mask thiếu kind hoặc kind lạ dù hình học hợp lệ', t => {
+  const { base, head, pair, run } = fixture(t);
+  pair(png(2), png(2));
+  pair(png(2), png(2), 'q.png');
+  manifest(base, [{ x: 0, y: 0, width: 1, height: 1 }]);
+  write(head, 'manifest.json', { cells: [{ file: 'q.png', masks: [mask(0, 1, 'unknown')] }] });
+  const { errors } = run(2);
+  assert.equal(errors.length, 2);
+  for (const e of errors) assert.match(e.reason, /vùng che/);
+});
+
 test('vùng che sai không được bỏ qua âm thầm, alpha vẫn kiểm cả vùng che', t => {
   const { base, pair, run } = fixture(t);
   pair(png(), png());
-  manifest(base, [{ x: 0, y: 0, width: 2, height: 1 }]);
+  manifest(base, [mask(0, 2)]);
   assert.match(run(2).errors[0].reason, /vùng che/);
   assert.equal(run(0,'--no-masks').row.status, 'SAME');
   const other = fixture(t);
   other.pair(png(), png(1,1,[[0,[0,0,0,0]]]));
-  manifest(other.head, [{ x: 0, y: 0, width: 1, height: 1 }]);
+  manifest(other.head, [mask(0, 1)]);
   assert.match(other.run(2).errors[0].reason, /Alpha/);
 });

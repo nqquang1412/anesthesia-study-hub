@@ -48,10 +48,12 @@ function fixture(t) {
     });
     const out = args['diff-' + platform] = path.join(dir, 'diff-' + platform);
     fs.mkdirSync(out);
-    write(out, 'diff.md', 'Kết quả mô phỏng');
+    const md = 'Kết quả mô phỏng';
+    write(out, 'diff.md', md);
     write(out, 'diff.json', {
+      markdownSha256: digest(md),
       base: sources[0], head: sources[1], exitCode: 0, errors: [], threshold: 2, inclusive: true,
-      maxRatio: .001, useMasks: true, totals: { SAME: 36, WITHIN: 0, DIFF: 0, MISSING: 0, SIZE: 0 },
+      maxRatio: .001, useMasks: true, totals: { SAME: 36, WITHIN: 0, DIFF: 0, MISSING: 0, SIZE: 0, NO_UNMASKED_PIXELS: 0 },
       rows: cells.map(c => ({ file: c.file, status: 'SAME', baseSha256: hash, headSha256: hash,
         comparedPixels: width * height, ratio: 0, count: 0 })),
     });
@@ -83,13 +85,24 @@ test('freeze · kiểm cả hai lượt và báo cáo trước khi tạo đích'
   const win2 = path.join(args.win2, 'manifest.json');
   change(win2, m => { m.environment.hybrid.fontScale = 1.3; }, () => reject(/Môi trường/));
   change(win2, m => { m.cells[0].status = 'NOT_TESTED'; }, () => reject(/sai ô/));
-  change(win2, m => { m.cells[0].masks = [{ x: 1280, y: 0, width: 1, height: 1 }]; }, () => reject(/vùng che/));
+  change(win2, m => { m.cells[0].masks = [{ kind: 'today', x: 1280, y: 0, width: 1, height: 1 }]; },
+    () => reject(/vùng che/));
   change(win2, m => { m.startedAt = 'đã sửa'; }, () => reject(/manifest không khớp/));
   change(path.join(args['diff-win'], 'diff.json'), d => { d.exitCode = 1; }, () => reject(/không đạt/));
   change(path.join(args['diff-win'], 'diff.json'), d => { d.threshold = 2.3; }, () => reject(/ngưỡng/));
   change(path.join(args.avd2, 'manifest.json'), m => { m.systemUiDemo.exited = false; }, () => reject(/khôi phục/));
   fs.appendFileSync(path.join(args.avd2, plan('avd')[0].file), 'x');
   reject(/SHA-256/);
+});
+
+test('freeze · kiểm lại hình học dù báo cáo ghi SAME và hash manifest khớp', t => {
+  const args = fixture(t), win2 = path.join(args.win2, 'manifest.json');
+  change(win2, m => { m.cells[0].masks = [{ kind: 'today', x: 0, y: 0, width: 1, height: 1 }]; }, () => {
+    change(path.join(args['diff-win'], 'diff.json'), d => { d.head[0].manifestSha256 = sha256(win2); }, () => {
+      assert.throws(() => freezeBaseline(args), /MASK_CHANGED/);
+      assert.equal(fs.existsSync(args.dest), false);
+    });
+  });
 });
 
 test('freeze và verify · đủ 72 ảnh, giữ manifest lượt hai và từ chối ghi đè', t => {
@@ -101,6 +114,53 @@ test('freeze và verify · đủ 72 ảnh, giữ manifest lượt hai và từ c
   }
   assert.throws(() => freezeBaseline(args), /đã tồn tại/);
   assert.equal(verifyBaseline(args.dest), refSha);
+});
+
+test('verify · từ chối vùng che thiếu kind hoặc kind lạ trước khi dùng hash báo cáo', t => {
+  const args = fixture(t);
+  freezeBaseline(args);
+  const file = path.join(args.dest, 'win', 'manifest.json');
+  for (const kind of [undefined, 'unknown']) {
+    change(file, m => { m.cells[0].masks = [{ kind, x: 0, y: 0, width: 1, height: 1 }]; },
+      () => assert.throws(() => verifyBaseline(args.dest), /vùng che/));
+  }
+});
+
+test('báo cáo cũ thiếu hash chỉ được đọc ở mốc đã đóng băng', t => {
+  const args = fixture(t);
+  const old = d => {
+    delete d.markdownSha256;
+    delete d.totals.NO_UNMASKED_PIXELS;
+  };
+  change(path.join(args['diff-win'], 'diff.json'), old, () => {
+    assert.throws(() => freezeBaseline(args), /SHA-256 · diff.md/);
+    assert.equal(fs.existsSync(args.dest), false);
+  });
+  freezeBaseline(args);
+  const report = path.join(args.dest, 'win', 'diff', 'diff.json');
+  change(report, old, () => assert.equal(verifyBaseline(args.dest), refSha));
+  change(report, d => { delete d.markdownSha256; }, () => {
+    assert.throws(() => verifyBaseline(args.dest), /SHA-256 · diff.md/);
+  });
+});
+
+test('verify · phát hiện thay đổi bản đồ và Markdown sau khi đóng băng', t => {
+  const args = fixture(t);
+  const dir = args['diff-win'], file = plan('win')[0].file;
+  const map = fs.readFileSync(path.join(args.win1, file));
+  fs.mkdirSync(path.join(dir, 'maps'));
+  write(path.join(dir, 'maps'), file, map);
+  change(path.join(dir, 'diff.json'), d => {
+    const row = d.rows[0];
+    Object.assign(row, { status: 'WITHIN', count: 1, ratio: 1 / row.comparedPixels,
+      map: 'maps/' + file, mapSha256: digest(map) });
+    Object.assign(d.totals, { SAME: 35, WITHIN: 1 });
+  }, () => freezeBaseline(args));
+  const frozen = path.join(args.dest, 'win', 'diff');
+  fs.appendFileSync(path.join(frozen, 'maps', file), 'x');
+  assert.throws(() => verifyBaseline(args.dest), /SHA-256 bản đồ/);
+  fs.appendFileSync(path.join(frozen, 'diff.md'), 'x');
+  assert.throws(() => verifyBaseline(args.dest), /SHA-256 · diff.md/);
 });
 
 test('verify · phát hiện tệp thừa, sai SHA-256, thiếu PNG và liên kết thư mục', t => {

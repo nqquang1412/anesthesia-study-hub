@@ -43,11 +43,12 @@ async function layout(theme, screen) {
     if (r) parts.push(r.x, r.y, r.width, r.height);
     return parts.join(',');
   };
-  let last = sample();
-  for (let same = 1, start = performance.now(); same < 3 && performance.now() - start < 1500;) {
+  let last = sample(), same = 0;
+  const start = performance.now();
+  while (same < 3 && performance.now() - start < 1500) {
     await frame();
     const now = sample();
-    same = now === last ? same + 1 : 1;
+    same = now === last ? same + 1 : 0;
     last = now;
   }
   const d = document.documentElement.dataset;
@@ -57,7 +58,7 @@ async function layout(theme, screen) {
   const state = screen === 'question' ? choices.length > 0 && choices.every(b => !b.disabled && b.ariaPressed !== 'true')
     : screen === 'explanation' ? choices.length > 0 && choices.every(b => b.disabled) &&
       choices.some(b => b.ariaPressed === 'true') && !!document.querySelector('.explain-pane .rationale-card') : true;
-  return { width: innerWidth, height: innerHeight, dpr: devicePixelRatio,
+  return { width: innerWidth, height: innerHeight, dpr: devicePixelRatio, scrollUnstable: same < 3,
     ready: mode === theme && state && document.visibilityState === 'visible' && document.fonts.status === 'loaded',
     reducedMotion: matchMedia('(prefers-reduced-motion: reduce)').matches,
     runningAnimations: document.getAnimations().filter(a => a.playState === 'running').length };
@@ -79,9 +80,9 @@ export async function captureCell(cdp, cell, out) {
       awaitPromise: true, returnByValue: true, silent: true, timeout: 12000,
     });
     need(!exceptionDetails && result?.value?.ready, 'state');
-    const { width, height, dpr, reducedMotion, runningAnimations } = result.value;
+    const { width, height, dpr, reducedMotion, runningAnimations, scrollUnstable } = result.value;
     cell.viewport = { width, height, dpr };
-    Object.assign(cell, { reducedMotion, runningAnimations });
+    Object.assign(cell, { reducedMotion, runningAnimations, scrollUnstable });
     stage = 'Viewport CDP khác 1280×820 CSS px, DPR 1';
     // WebView2 trả DPR float32 (1.0000000149…) sau override. Chấp nhận sai số dấu phẩy động.
     need(width === metrics.width && height === metrics.height && Math.abs(dpr - 1) < 1e-6, 'viewport');

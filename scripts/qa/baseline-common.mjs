@@ -98,15 +98,28 @@ export function dryRun(cells, refSha, hash) {
   for (const c of cells) console.log(c.file);
 }
 
+// Theo các import .mjs cùng thư mục, kể cả gián tiếp và vòng lặp. Các script
+// PowerShell chạy qua tiến trình con nên phải kê riêng theo nền tảng.
+function harnessHashes(platform) {
+  const win = platform === 'win';
+  const files = new Set([win ? 'capture-win.mjs' : 'capture-android.mjs']);
+  const hashes = {};
+  for (const file of files) {
+    const bytes = fs.readFileSync(plain(path.join(here, file)));
+    hashes[file] = digest(bytes);
+    for (const [, name] of bytes.toString('utf8').matchAll(/\b(?:from\s+|import\s*\(?\s*)['"]\.\/([\w-]+\.mjs)['"]/g)) {
+      files.add(name);
+    }
+  }
+  const scripts = win ? ['probe.ps1', 'prepare.ps1', 'text-scale.ps1', 'cdp-policy.ps1'] : ['emulator-pid.ps1'];
+  for (const file of ['package-lock.json', 'sysbar-measure.mjs', ...scripts]) {
+    hashes[file] ??= sha256(plain(path.join(here, file)));
+  }
+  return hashes;
+}
+
 export function newRun(platform, cells) {
-  const files = ['common.mjs', 'sysbar-measure.mjs', 'baseline-common.mjs', 'masks.mjs', 'cdp.mjs',
-    'package-lock.json', ...(platform === 'win'
-    ? ['capture-win.mjs', 'windows.mjs', 'probe.ps1', 'prepare.ps1', 'qa-exe.mjs', 'text-scale.ps1']
-    : ['android.mjs', 'android-host.mjs', 'android-matrix.mjs', 'android-rm07.mjs', 'android-seed.mjs',
-      'android-display.mjs', 'android-foreground.mjs', 'android-adbd.mjs', 'ime-measure.mjs',
-      'measure.mjs', 'capture-android.mjs', 'android-preflight-dom.mjs', 'axe-android.mjs'])];
-  const harness = Object.fromEntries(files.map(f => [f, sha256(plain(path.join(here, f)))]));
-  return { platform, startedAt: now(), node: process.version, harnessSha256: harness,
+  return { platform, startedAt: now(), node: process.version, harnessSha256: harnessHashes(platform),
     host: { os: os.platform(), version: os.release(), arch: os.arch() },
     seed: path.basename(seed), seedSha256: seedHash, inputsVerified: false, cells };
 }

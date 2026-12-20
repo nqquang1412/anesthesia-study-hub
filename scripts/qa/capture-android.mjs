@@ -185,10 +185,17 @@ export async function captureCell(a, cell, out, list = listTargets, read = evalu
     const measure = async () => {
       guardAvd(a);
       checkPid();
-      const sample = await read(port, id, {
-        expression: '(' + probe + ') ? ' + maskExpression + ' : null',
-        returnByValue: true, silent: true, timeout: 3000,
-      });
+      let sample;
+      try {
+        sample = await read(port, id, {
+          expression: '(' + probe + ') ? ' + maskExpression + ' : null',
+          returnByValue: true, silent: true, timeout: 3000,
+        });
+      } catch (error) {
+        // Chỉ hạ lỗi đọc DOM của ô này. withWebView vẫn kiểm PID và dọn forward.
+        if (!(error instanceof Missing)) throw error;
+        throw new CdpUnavailable('Không đọc được vùng che DOM qua CDP', cdp);
+      }
       if (!sample) throw new Unmeasured('Trang Tauri đã đổi trước khi đo vùng che');
       return sample;
     };
