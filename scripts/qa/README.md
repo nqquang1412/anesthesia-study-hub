@@ -35,22 +35,23 @@ npm test --prefix scripts/qa
 
 ## RM-07 · SYSBAR và V10 (#166)
 
-Chạy SYSBAR trước để đo lần chuyển Obsidian → Ivory đầu lượt. Hai lệnh dưới dùng APK W2 đã ghim, chạy riêng từng đích. Trên NP05J, hoàn thành [checklist chuẩn bị](#checklist-chuẩn-bị-của-po-trước-khi-chạy), nạp `ASH_QA_DEVICE` từ môi trường riêng và giữ máy dọc. **`-Seed` thay kho QA bằng dữ liệu synthetic.** Sau bước nạp seed, mỗi lần xem preflight chỉ chọn đúng ZIP và SHA-256 rồi bấm **Giữ dữ liệu hiện tại**. Nếu SAF nhắc chọn tay, chọn `ash_ui_audit_seed.zip` trong Downloads.
+Chạy SYSBAR trước để đo lần chuyển Obsidian → Ivory đầu lượt. Hai lệnh dưới dùng APK QA `63ce0b2` của hai lượt đối chiếu `369859c`, chạy riêng từng đích. Trên NP05J, hoàn thành [checklist chuẩn bị](#checklist-chuẩn-bị-của-po-trước-khi-chạy), nạp `ASH_QA_DEVICE` từ môi trường riêng và giữ máy dọc. **`-Seed` thay kho QA bằng dữ liệu synthetic.** Sau bước nạp seed, mỗi lần xem preflight chỉ chọn đúng ZIP và SHA-256 rồi bấm **Giữ dữ liệu hiện tại**. Nếu SAF nhắc chọn tay, chọn `ash_ui_audit_seed.zip` trong Downloads.
 
 ```powershell
 . .\scripts\dev-env.ps1
 $env:Path = "$env:ANDROID_HOME\emulator;$env:Path"
 $apkDir = 'D:\Dev\ash-local-archives\ui-audit-20261217\qa-apks'
 $qaId = 'app.anesthesiastudyhub.rs.w4qa'
-& .\scripts\qa\run-qa.ps1 -Cases SYSBAR,V10 -Targets avd -AppId $qaId -Apk "$apkDir\2ead82c-w4qa-x86_64.apk" -Seed
+& .\scripts\qa\run-qa.ps1 -Cases SYSBAR,V10 -Targets avd -AppId $qaId -Apk "$apkDir\63ce0b2-w4qa-x86_64.apk" -Seed
 if ($LASTEXITCODE -gt 1) { throw 'Kiểm tra lỗi harness và khôi phục AVD' }
-& .\scripts\qa\run-qa.ps1 -Cases SYSBAR,V10 -Targets device -DeviceConfirmed -AppId $qaId -Apk "$apkDir\2ead82c-w4qa-arm64-v8a.apk" -Seed
+& .\scripts\qa\run-qa.ps1 -Cases SYSBAR,V10 -Targets device -DeviceConfirmed -AppId $qaId -Apk "$apkDir\63ce0b2-w4qa-arm64-v8a.apk" -Seed
 if ($LASTEXITCODE -gt 1) { throw 'Kiểm tra lỗi harness và khôi phục NP05J' }
 ```
 
 ### SYSBAR
 
 - **Bước 0** đọc `dumpsys window -a` (thử thêm `window` nếu thiếu cờ) trên Obsidian và ngay sau chuyển Ivory ở Cài đặt chung. Xem `sysbar.probe` trong `SYSBAR-<đích>.json`. Chỉ nhận trường của `Window #…` khớp `mCurrentFocus` của gói QA. Lưu nguồn, dạng trường, cờ đã giải mã và frame, không lưu dump thô. Kiểm `firstSwitch` riêng với `firstAfterInstall`. Mục sau chỉ có kết luận khi trước cài chưa có gói QA, SYSBAR chạy đầu và khởi tạo đã ở Obsidian. Cài đè hay thiếu chứng cứ để `NOT_TESTED`. Không xóa dữ liệu để tạo lần đầu.
+- AOSP có thể lược bỏ `apr=0`. Khi cùng đích trong lượt đã có ít nhất một cờ sáng ở dạng `apr/name`, harness chấm lại cả hai mẫu Bước 0 và những ô đã đo. Cửa sổ `.w4qa` đúng `MainActivity`, khớp focus, có một `Frames: … frame=` toàn màn hình và thiếu hẳn trường cờ được ghi `flagSource=apr-omitted-zero`, `isLight=false` cho cả hai thanh. Thiếu entry, frame sai, cờ lạ hoặc mâu thuẫn đều không đủ để suy ra 0. Cờ thiếu vẫn cho phép phát hiện lỗi điểm ảnh, ghi `FAIL` trong bảng và `PRODUCT_BUG_REPRODUCED` cho ô.
 - **36 ô Matrix** gồm Tổng quan, Thiết lập, Câu hỏi, Giải thích, Tủ sách, Reader, mặt trước và mặt sau thẻ, OSCE, Cài đặt chung, Sao lưu, palette trên Ivory, Hybrid, Obsidian. Thêm Studio và preflight mỗi theme cho **12 ô RM-07** gồm Tổng quan, Reader, Studio và preflight × 3. Hai nhóm dùng chung 6 ô Tổng quan và Reader. Ba mẫu sau đóng palette kiểm lại Tổng quan. Tổng cộng 45 ảnh khi đủ. Đóng IME trước khi đo palette.
 - Kỳ vọng theo `AppShell`. Nền trang Ivory sáng, Hybrid và Obsidian tối. Dialog Studio, preflight và palette có lớp che tối. Reader immersive đọc sắc độ trên thanh công cụ, mặc định Gốc theo theme, Giấy ấm sáng và Đêm OLED tối. Reader còn thanh ứng dụng dùng nền trang. Lỗi khôi phục Obsidian trong `finally` là `HARNESS_ERROR`.
 - Đọc từng thanh từ `bars.status` và `bars.navigation`. Lấy trung vị RGB trong 30–70% chiều rộng thanh trạng thái, bỏ vùng camera và cutout. Thanh điều hướng dùng 10–30% và 70–90%. So dải cách mép 4–12 px bằng ΔE2000, yêu cầu ≤ 5 ở thanh trạng thái ngoài dialog. Với lớp che và thanh điều hướng, ghi ΔE để rà scrim. Icon chuẩn `#1F1F1F` khi `isLight=true`, còn lại `#FFFFFF`. WCAG CR ≥ 3:1 cho cả hai, ghi thêm ngưỡng 4,5:1 cho đồng hồ. Nếu thiếu cờ ở một trong hai mẫu Bước 0, thanh tương ứng ghi `flags=NOT_TESTED`, vẫn tính CR theo icon kỳ vọng (`iconSource=expected`). Không suy ra cờ từ ảnh. Thiếu frame, thanh cao 0 hoặc thiếu màn đều không được tính đạt.
@@ -59,7 +60,8 @@ if ($LASTEXITCODE -gt 1) { throw 'Kiểm tra lỗi harness và khôi phục NP05
 
 - AVD dùng lại cấu hình IME dọc **720×1600 @320 dpi** (360 dp) và **1080×2400 @440 dpi** (392,73 dp), mỗi cỡ ở `font_scale` 1.0 và 1.3, mỗi cấu hình đủ ba theme. NP05J đo riêng **1504×2400 @360 dpi**, 668,44 dp, fs100. Xem `v10.profiles[].requested`, `actual`, `cells`. Chỉ gắn tên cấu hình khớp kích thước, dpi và font đã đọc lại. Kiểm `themeRestored`, `v10.displayRestored` (cấu hình trước ca) và `run.json → avdDisplay` (trước khởi tạo phoneL, kể cả AVD tablet).
 - Trong `Studio.tsx`, sheet Điểm yếu chính là `dialog.studio-dialog`. Một lần mở đo chung mép trên ở `studio.inset` và 15 cặp bounds giữa hai ô chọn, ba chip, dòng tóm tắt ở `studio.weakspots.pairs`. Giữ thêm phép đo chip với mục đầu. Không được giao nhau. Mép trên của Studio và preflight phải cách đáy status bar **≥ 8 dp** theo `(topPx − insetPx) × 160 / dpi`, so trước khi làm tròn.
-- Dưới 400 dp, kiểm cả dialog và vùng cuộn bên trong bằng `scrollWidth ≤ clientWidth` từ DOM. Chỉ AVD dùng cổng loopback tạm đến socket CDP đã mở sẵn của đúng PID QA, đối chiếu foreground và trang Tauri, thu hồi forward trong `finally`. Harness không bật debugging. Nếu APK không có CDP, giữ số đo inset, ghi `preflight.widths.status=NOT_TESTED` và chưa kết luận đạt ô hẹp. Bounds AX không chứng minh được chiều rộng nội dung. NP05J không mở forward, phép đo DOM ghi `NOT_TESTED` ngoài phạm vi < 400 dp.
+- Dưới 400 dp, ưu tiên `preflight.widths.method=cdp-dom`. AVD dùng cổng loopback tạm tới đúng `webview_devtools_remote_<pid>` của `.w4qa`, kiểm lại PID và foreground, thu hồi forward trong `finally`. Harness không bật debugging. Chỉ xét `page` hoặc `webview` có host chính xác `tauri.localhost`, bỏ qua `about:blank`. Trong trang, kiểm lại origin HTTP(S) và yêu cầu đúng một trang đang hiển thị dialog preflight cùng body. Cả hai phải có `scrollWidth ≤ clientWidth`.
+- Nếu CDP không khả dụng hoặc không chọn được duy nhất một preflight, xem `widths.cdpReason` và bộ đếm `widths.cdp`. Phép dự phòng `uiautomator-bounds` dùng cây con của chính dialog trong XML đã kiểm ZIP. `checked` đếm node con hiển thị. `outside` đếm node vượt một trong bốn cạnh và `horizontal` đếm dấu hiệu cuộn ngang (`HorizontalScrollView` hoặc node cuộn có hướng ngang). Cả hai phải bằng 0. Cây thiếu hoặc không xác định được dialog thì giữ `NOT_TESTED`. Cách này chỉ kiểm hình học hiển thị, không đo được `scrollWidth` của nội dung bị cắt. Không dùng kết quả dự phòng để thay lỗi DOM hoặc lỗi xác minh đích. NP05J rộng 668 dp có `required=false`, không mở forward.
 
 Đọc `summary.md` và JSON kể cả khi mã thoát 0. Mã 1 báo ca thiếu bằng chứng. Phân biệt `PRODUCT_BUG_REPRODUCED` với `HARNESS_ERROR`. Giữ ảnh và JSON trong artifacts cục bộ, quét gitleaks và rà PHI, PII, bản quyền trước khi chia sẻ.
 

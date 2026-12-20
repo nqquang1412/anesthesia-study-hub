@@ -36,7 +36,14 @@ function flag(value, bar) {
   return tokens.includes('LIGHT_' + barNames[bar] + '_BARS');
 }
 
-export function appearance(dump) {
+// Chỉ xét Frames của chính Window có focus, không mượn frame của InsetsSource.
+function validWindowFrame(block,info) {
+  const lines = block.split(/\r?\n/).filter(line => /^\s*Frames:/.test(line));
+  const frame = lines.length === 1 && lines[0].match(/\bframe=\[0,0\]\[([1-9]\d*),([1-9]\d*)\](?=\s|$)/);
+  return !!frame && (!info || (+frame[1] === info.width && +frame[2] === info.height));
+}
+
+export function appearance(dump,info) {
   const block = focusedBlock(dump);
   const values = { status:[], navigation:[] };
   const formats = new Set();
@@ -55,7 +62,10 @@ export function appearance(dump) {
   }
   const unique = list => new Set(list).size === 1 ? list[0] : null;
   const status = unique(values.status), navigation = unique(values.navigation);
-  return { status, navigation, formats:[...formats], available:status !== null && navigation !== null };
+  // Trường lạ, sai cú pháp, chỉ có một thanh hoặc mâu thuẫn không phải là apr bị lược bỏ.
+  const fieldPresent = /\b(?:apr|appearance|mAppearance|statusBarAppearance|navigationBarAppearance|APPEARANCE_LIGHT_\w+)\s*=/i.test(block);
+  return { status, navigation, formats:[...formats], available:status !== null && navigation !== null,
+    fieldPresent, windowFrameValid:validWindowFrame(block,info) };
 }
 
 export function barFrames(dump, { width, height }) {
@@ -148,23 +158,32 @@ export function measureBars(buffer, frames, flags, tone, screen, info) {
   const results = {};
   for (const bar of Object.keys(barNames)) {
     const frame = frames[bar], status = bar === 'status';
-    const isLight = flags[bar];
-    const row = results[bar] = { frame, isLight, status:'NOT_TESTED', pixels:'NOT_TESTED',
-      flags:isLight == null ? 'NOT_TESTED' : isLight === (tone === 'light') ? 'PASS' : 'PRODUCT_BUG_REPRODUCED' };
+    const row = results[bar] = { frame };
     if (!frame) continue;
     const [,top,,bottom] = frame;
     const bg = sample(image,bar,top,bottom,frames.cutouts);
     const adjacent = sample(image,bar,status ? bottom+4 : top-12,status ? bottom+13 : top-3,frames.cutouts);
     if (!bg || !adjacent) continue;
-    const icon = (isLight ?? tone === 'light') ? [31,31,31] : [255,255,255];
-    const ratio = contrast(bg.rgb,icon);
     const delta = deltaE2000(lab(bg.rgb),lab(adjacent.rgb));
-    const strict = status && !overlays.includes(screen);
-    const pixelsOk = ratio >= 3 && (!strict || delta <= 5);
-    Object.assign(row, { bg, adjacent, icon, iconSource:isLight == null ? 'expected' : 'appearance',
-      contrast:ratio, clock45:status ? ratio >= 4.5 : undefined, deltaE2000:delta,
-      uniform:delta <= 5, requireUniform:strict, pixels:pixelsOk ? 'PASS' : 'PRODUCT_BUG_REPRODUCED' });
-    if (isLight != null) row.status = row.flags === 'PASS' && pixelsOk ? 'PASS' : 'PRODUCT_BUG_REPRODUCED';
+    Object.assign(row, { bg, adjacent, deltaE2000:delta, uniform:delta <= 5, requireUniform:status && !overlays.includes(screen) });
+  }
+  return scoreBars(results,flags,tone);
+}
+
+// Có thể chấm lại từ mẫu RGB khi lượt đo mới xác nhận được định dạng apr.
+export function scoreBars(results,flags,tone) {
+  for (const [bar,row] of Object.entries(results)) {
+    const isLight = flags[bar];
+    Object.assign(row, { isLight, status:'NOT_TESTED', pixels:'NOT_TESTED',
+      flags:isLight == null ? 'NOT_TESTED' : isLight === (tone === 'light') ? 'PASS' : 'PRODUCT_BUG_REPRODUCED' });
+    if (isLight != null && flags.flagSource) row.flagSource = flags.flagSource;
+    if (!row.bg) continue;
+    const icon = (isLight ?? tone === 'light') ? [31,31,31] : [255,255,255];
+    const ratio = contrast(row.bg.rgb,icon);
+    const pixelsOk = ratio >= 3 && (!row.requireUniform || row.uniform);
+    Object.assign(row, { icon, iconSource:isLight == null ? 'expected' : 'appearance',
+      contrast:ratio, clock45:bar === 'status' ? ratio >= 4.5 : undefined, pixels:pixelsOk ? 'PASS' : 'PRODUCT_BUG_REPRODUCED' });
+    row.status = pixelsOk ? row.flags : 'PRODUCT_BUG_REPRODUCED';
   }
   return results;
 }

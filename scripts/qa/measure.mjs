@@ -10,23 +10,37 @@ export function parse(xml, pkg) {
   let root;
   parser.on('opentag', ({ name, attributes: attr }) => {
     root ??= name;
-    const parent = parents.at(-1);
+    const parent = parents.at(-1)?.label;
     const label = (attr.text || attr['content-desc'] || attr['container-title'] || attr['pane-title'] || '').trim();
     const matchedPkg = allowed.includes(attr.package);
-    parents.push(matchedPkg ? label || parent : '');
-    if (name !== 'node' || !matchedPkg || !attr.class) return;
+    const entry = { label:matchedPkg ? label || parent : '', dialog:parents.at(-1)?.dialog };
+    parents.push(entry);
+    if (name !== 'node') return;
     const b = attr.bounds?.match(/-?\d+/g)?.map(Number);
-    if (b?.length !== 4) return;
-    nodes.push({
+    if (!matchedPkg || !attr.class || b?.length !== 4) {
+      if (entry.dialog) entry.dialog.incomplete = true;
+      return;
+    }
+    const node = {
       label, parent, focused: attr.focused === 'true',
       ...(attr.class.endsWith('.EditText') && { value: attr.text }),
       desc: (attr['content-desc'] || '').trim(), checked: attr.checked === 'true',
       cls: attr.class.split('.').at(-1), b,
       visible: b[2] > b[0] && b[3] > b[1],
       clickable: attr.clickable === 'true' && attr.enabled !== 'false',
-    });
+    };
+    // Nhãn cha có thể đổi ở mỗi cấp. Dùng vị trí đóng thẻ để lấy đủ cây con của dialog.
+    if (['Dialog','AlertDialog'].includes(node.cls)) entry.opened = entry.dialog = node;
+    if (entry.dialog) {
+      node.scrollable = attr.scrollable === 'true';
+      node.horizontal = node.cls === 'HorizontalScrollView' || (node.scrollable && attr.orientation === 'horizontal');
+    }
+    nodes.push(node);
   });
-  parser.on('closetag', () => { parents.pop(); });
+  parser.on('closetag', () => {
+    const { opened } = parents.pop();
+    if (opened) opened.subtreeEnd = nodes.length;
+  });
   try { parser.write(xml).close(); }
   catch { throw new Missing('XML UI Android không hợp lệ'); }
   need(root === 'hierarchy', 'Thiếu cây UI Android');

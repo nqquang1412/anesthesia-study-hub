@@ -47,11 +47,15 @@ export async function withObsidian(a,c,report,work,pause = delay) {
 
 export const preflightTitle = /^Kiểm tra & xác nhận khôi phục dữ liệu$/;
 const keep = /^Giữ dữ liệu hiện tại$/;
-export function preflightBounds(nodes) {
+export function preflightDialog(nodes) {
   const dialogs = nodes.filter(n => n.visible && ['Dialog','AlertDialog'].includes(n.cls) &&
     (!n.label || preflightTitle.test(n.label)));
   need(dialogs.length === 1 && find(nodes,preflightTitle) && find(nodes,keep), 'Thiếu dialog preflight hoặc nút giữ dữ liệu');
-  return dialogs[0].b;
+  return dialogs[0];
+}
+
+export function preflightBounds(nodes) {
+  return preflightDialog(nodes).b;
 }
 
 // Trên NP05J dùng lại luồng SAF và SHA-256 của seed. Trên AVD chỉ mở ZIP

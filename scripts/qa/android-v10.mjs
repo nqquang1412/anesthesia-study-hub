@@ -4,7 +4,7 @@ import { profiles, deviceProfiles } from './ime-measure.mjs';
 import { applyTheme } from './android-matrix.mjs';
 import { measure, studioBounds } from './measure.mjs';
 import { barFrames } from './sysbar-measure.mjs';
-import { readWidths } from './android-preflight-dom.mjs';
+import { measurePreflightWidths } from './android-preflight-dom.mjs';
 import { bug, cellVerdict, checkTheme, collect, verdict, verifyTarget, withObsidian, withPreflight, withStudio } from './android-rm07.mjs';
 
 export function v10Report(target) {
@@ -53,12 +53,14 @@ async function measureCell(a,c,row,actual,pause) {
     studio.weakspots = measure(nodes,frame);
     studio.status = studio.weakspots.bug ? bug : studio.inset.status;
   }));
-  await collect(preflight,() => withPreflight(a,c,pause,async (_,bounds) => {
+  await collect(preflight,() => withPreflight(a,c,pause,async (nodes,bounds) => {
     const frame = capture(a,c,preflight,tag + '-preflight',actual);
     const { widths } = preflight;
     widths.required = actual.widthDp < 400;
-    if (!a.usb) await collect(widths,async () => Object.assign(widths,await readWidths(a)));
-    else widths.reason = 'NP05J ≥ 400 dp, allowlist không có CDP';
+    if (!a.usb) {
+      widths.method = 'cdp-dom';
+      await collect(widths,async () => Object.assign(widths,await measurePreflightWidths(a,nodes)));
+    } else Object.assign(widths,{ method:'not-required', reason:'NP05J ≥ 400 dp, allowlist không có CDP' });
     preflight.inset = insetGap(bounds,frame,actual.dpi);
     preflight.status = cellVerdict([preflight.inset.status,...(widths.required ? [widths.status] : [])]);
   }));
@@ -113,12 +115,12 @@ export async function runV10(a,c,pause = delay,runCell = measureCell) {
 export function v10Summary(report) {
   const dp = value => value?.gapDp?.toFixed(2) ?? 'NOT_TESTED';
   return ['', '## V10 · RM-07', '',
-    '| Yêu cầu | Thực đo · px / dpi / font | Theme | Điểm yếu (Studio) · dp | Preflight · dp | DOM | Kết quả |',
+    '| Yêu cầu | Thực đo · px / dpi / font | Theme | Điểm yếu (Studio) · dp | Preflight · dp | Chiều rộng · cách đo | Kết quả |',
     '|---|---|---|---|---|---|---|',
     ...report.profiles.flatMap(p => p.cells.map(r => {
       const x = r.actual ?? p.actual;
       const metrics = x ? x.width + '×' + x.height + ' / ' + x.dpi + ' / ' + x.fontScale : 'NOT_TESTED';
       return '| ' + [p.requested.key,metrics,r.theme,dp(r.studio.inset),dp(r.preflight.inset),
-        r.preflight.widths.status,r.status].join(' | ') + ' |';
+        [r.preflight.widths.status,r.preflight.widths.method].filter(Boolean).join(' · '),r.status].join(' | ') + ' |';
     }))];
 }

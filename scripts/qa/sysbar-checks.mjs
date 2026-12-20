@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { runInNewContext } from 'node:vm';
 import { PNG } from 'pngjs';
 import { Missing, screens, themes, seedHash } from './common.mjs';
 import { checkSysbarInstall, pkg, qaPkg, DeviceGuardError } from './android-host.mjs';
@@ -7,15 +8,16 @@ import { previewSeedDevice } from './android-seed.mjs';
 import { ForegroundError } from './android-foreground.mjs';
 import { displayState } from './android-display.mjs';
 import { appearance, barFrames, contrast, deltaE2000, measureBars, surfaceTone } from './sysbar-measure.mjs';
-import { readerState, sysbarReport, sysbarSummary, usableFlags, runSysbar } from './android-sysbar.mjs';
+import { calibrateAppearance, probeWindow, readerState, sysbarReport, sysbarSummary, usableFlags, runSysbar } from './android-sysbar.mjs';
 import { bug, cellVerdict, collect, preflightBounds, verdict, verifyTarget, withObsidian } from './android-rm07.mjs';
 import { actualProfile, insetGap, runV10, v10Report, v10Summary } from './android-v10.mjs';
-import { readWidths, widthResult } from './android-preflight-dom.mjs';
-import { measure } from './measure.mjs';
+import { measurePreflightWidths, preflightBoundsResult, preflightWidths, readWidths, widthResult } from './android-preflight-dom.mjs';
+import { measure, parse } from './measure.mjs';
 
 const pause = () => {};
 const info = { width:100,height:200 };
 const main = 'Window{aaa u0 ' + qaPkg + '/' + pkg + '.MainActivity}';
+const windowFrame = '    Frames: parent=[0,0][100,200] display=[0,0][100,200] frame=[0,0][100,200]';
 const dump = (fields,focus = main) => [
   '  mCurrentFocus=' + focus,
   '  Window #0 Window{123 u0 other}:',
@@ -23,6 +25,7 @@ const dump = (fields,focus = main) => [
   '  Window #1 ' + main + ':',
   '    mAttrs={type=1',
   '      ' + fields + '}',
+  windowFrame,
   '  Window #2 Window{456 u0 other}:',
   '    appearance=0x0',
   '  InsetsSource mType=statusBars mFrame=[0,0][100,12] mVisible=true',
@@ -54,6 +57,51 @@ test('SYSBAR · cờ ẩn, không rõ hoặc mâu thuẫn không suy diễn từ
   const unknown = appearance(dump('statusBarAppearance=0'));
   assert.deepEqual(usableFlags({ obsidian:{flags:unknown},ivory:{flags} },flags),{ status:true,navigation:null });
   assert.deepEqual(usableFlags({},flags),{status:null,navigation:null});
+});
+
+const namedLight = 'apr=LIGHT_STATUS_BARS LIGHT_NAVIGATION_BARS';
+test('SYSBAR · Bước 0 chấm lại Obsidian chỉ sau khi thấy apr/name sáng trên cùng đích', () => {
+  const report = sysbarReport();
+  const dark = appearance(dump(''),info);
+  report.probe.obsidian = { flags:dark };
+  calibrateAppearance(report,dark);
+  assert.equal(dark.available,false);
+  const ivory = appearance(dump(namedLight),info);
+  assert.deepEqual(ivory.formats,['apr/name']);
+  report.probe.ivory = { flags:ivory };
+  calibrateAppearance(report,ivory);
+  assert.deepEqual(usableFlags(report.probe,dark),{ status:false,navigation:false,flagSource:'apr-omitted-zero' });
+  assert.equal(dark.available,true);
+  assert.deepEqual(usableFlags(report.probe,ivory),{status:true,navigation:true});
+  for (const raw of ['', 'apr=0x18','apr=24','apr=NONE','appearance=LIGHT_STATUS_BARS']) {
+    const other = sysbarReport();
+    const missing = appearance(dump(''),info);
+    calibrateAppearance(other,appearance(dump(raw),info));
+    calibrateAppearance(other,missing);
+    assert.equal(missing.available,false);
+    assert.equal(missing.flagSource,undefined);
+  }
+});
+
+test('SYSBAR · không mượn frame của thanh, cửa sổ khác hay suy 0 từ cờ lỗi', () => {
+  const report = sysbarReport();
+  calibrateAppearance(report,appearance(dump(namedLight),info));
+  for (const raw of [
+    dump('').replace('Window #1 ' + main,'Window #1 Window{xyz u0 other}'),
+    dump('').replace(windowFrame,''), dump('').replace(windowFrame,windowFrame + '\n' + windowFrame),
+    dump('').replace('frame=[0,0][100,200]','frame=[0,0][100,0]'),
+    dump('').replace('frame=[0,0][100,200]','frame=[0,0][90,200]'),
+    dump('apr=???'),dump('apr=ROM_UNKNOWN'),dump('appearance=0xzz'),dump('statusBarAppearance=true'),
+    dump('apr=0x18 appearance=0'),
+  ]) {
+    const flags = appearance(raw,info);
+    calibrateAppearance(report,flags);
+    assert.equal(flags.available,false);
+    assert.equal(flags.flagSource,undefined);
+  }
+  const { flags } = probeWindow({ info,shell:(_cmd,_key,all) => dump(all ? '' : 'apr=ROM_UNKNOWN') });
+  calibrateAppearance(report,flags);
+  assert.equal(flags.available,false);
 });
 
 test('SYSBAR · hai inset hiển thị, frame lặp, mâu thuẫn, rỗng và cutout', () => {
@@ -95,7 +143,7 @@ test('SYSBAR · trung vị loại camera, rìa và gesture, ghi độ phân tán
   assert.equal(bars.status.clock45,true);
 });
 
-test('SYSBAR · thiếu cờ vẫn đo pixel, sai chiều hoặc CR dưới 3 là lỗi khi có cờ', () => {
+test('SYSBAR · lỗi pixel vẫn hiện khi không có cờ, pixel đạt không thay được cờ', () => {
   const image = png(white);
   const unknown = measureBars(image,{...frames,navigation:null},{status:null,navigation:null},'light','general',info);
   assert.equal(unknown.status.status,'NOT_TESTED');
@@ -103,6 +151,10 @@ test('SYSBAR · thiếu cờ vẫn đo pixel, sai chiều hoặc CR dưới 3 l�
   assert.equal(unknown.status.pixels,'PASS');
   assert.equal(unknown.status.iconSource,'expected');
   assert.equal(unknown.navigation.pixels,'NOT_TESTED');
+  const failed = measureBars(image,frames,{status:null,navigation:null},'dark','studio',info);
+  assert.equal(failed.navigation.flags,'NOT_TESTED');
+  assert.equal(failed.navigation.pixels,bug);
+  assert.equal(failed.navigation.status,bug);
   assert.equal(measureBars(image,frames,dark,'light','dashboard',info).status.flags,bug);
   assert.equal(measureBars(image,frames,dark,'dark','dashboard',info).navigation.status,bug);
   assert.throws(() => measureBars(Buffer.from('bad'),frames,dark,'dark','studio',info));
@@ -176,7 +228,7 @@ test('V10 · bắt cả giao ô chọn với chip khi không chạm dòng tóm t
   assert.throws(() => measure(nodes.slice(0,-1),[0,0,360,24]),Missing);
 });
 
-test('V10 · hình học preflight và DOM cần đủ dialog và body, không thay bằng bounds AX', () => {
+test('V10 · hình học preflight và DOM cần đủ dialog và body', () => {
   const box = [0,32,360,700];
   const nodes = [{ cls:'AlertDialog',label:'',visible:true,b:box },
     ...['Kiểm tra & xác nhận khôi phục dữ liệu','Giữ dữ liệu hiện tại'].map(label => ({ label,visible:true }))];
@@ -230,6 +282,112 @@ test('V10 · CDP chỉ trên AVD QA, dọn forward cả khi thiếu WebView ho�
   await assert.rejects(readWidths(a,async () => [{type:'page',url:'https://other/',id:'abc'}],assert.fail),Missing);
   assert.equal(actions.filter(x => x === 'forward --remove tcp:31000').length,3);
   assert.equal(actions.filter(x => x === 'forward tcp:0 localabstract:webview_devtools_remote_423').length,3);
+});
+
+const page = (id,url = 'http://tauri.localhost/') => ({ id,type:'page',url });
+const width = { clientWidth:320,scrollWidth:320 };
+const fitting = { dialog:width,body:width };
+test('V10 · biểu thức CDP kiểm lại origin, trạng thái hiển thị và đúng một dialog mở có body', () => {
+  const element = { ...width,getClientRects:() => [{}] };
+  const read = ({ origin = 'http://tauri.localhost',visibilityState = 'visible',count = 1,body = element } = {}) =>
+    runInNewContext('(' + preflightWidths.toString() + ')()', {
+      location:{ origin },document:{ visibilityState,querySelectorAll(selector) {
+        assert.equal(selector,'dialog.restore-preflight[open]');
+        return Array(count).fill({ ...element,querySelector(key) {
+          assert.equal(key,'[data-testid="restore-preflight-body"]');
+          return body;
+        } });
+      } },
+    });
+  assert.equal(widthResult(read()).status,'PASS');
+  assert.equal(widthResult(read({ origin:'https://tauri.localhost' })).status,'PASS');
+  for (const sample of [{ origin:'https://tauri.localhost.example' },{ visibilityState:'hidden' },{ count:0 },{ count:2 },
+    { body:null },{ body:{ ...element,getClientRects:() => [] } }]) assert.equal(read(sample),null);
+});
+
+test('V10 · bỏ qua about:blank và host giả, chọn đúng WebView hiển thị preflight trong PID QA', async () => {
+  const { a,actions } = mockAvd();
+  const seen = [];
+  const list = async () => [
+    page('blank','about:blank'), page('other','https://tauri.localhost.example/'),
+    page('auth','https://tauri.localhost@other/'), page('../bad'), { ...page('worker'),type:'worker' },
+    page('background','https://tauri.localhost/#/settings'),
+    { type:'webview',url:'tauri.localhost',webSocketDebuggerUrl:'ws://other:9333/devtools/page/valid_1' },
+  ];
+  const result = await readWidths(a,list,async (port,id) => {
+    assert.equal(port,31000);
+    seen.push(id);
+    return id === 'valid_1' ? fitting : null;
+  });
+  assert.deepEqual(seen,['background','valid_1']);
+  assert.equal(result.method,'cdp-dom');
+  assert.deepEqual(result.cdp,{ attempts:1,targets:7,blank:1,tauri:3,candidates:2,preflight:1 });
+  assert.doesNotMatch(JSON.stringify(result),/localhost|other|valid_1/);
+  assert.deepEqual(actions,['forward tcp:0 localabstract:webview_devtools_remote_423','forward --remove tcp:31000']);
+});
+
+function preflightTree({ bounds = '[12,40][84,80]', cls = 'TextView', extra = '', malformed = '' } = {}) {
+  const node = (type,box,label,attrs = '',children = '') =>
+    '<node class="android.widget.' + type + '" package="' + qaPkg + '" bounds="' + box + '" text="' + label + '" ' + attrs + '>' + children + '</node>';
+  const box = '[10,20][90,180]';
+  return parse('<hierarchy>' + node('Dialog',box,'','',
+    node('TextView','[11,23][89,39]','Kiểm tra &amp; xác nhận khôi phục dữ liệu') +
+    node('ScrollView','[10,40][90,160]','Khối con','scrollable="true"',node(cls,bounds,'Dòng',extra) + malformed) +
+    node('Button','[11,161][89,180]','Giữ dữ liệu hiện tại')) +
+    node('HorizontalScrollView','[0,0][99,199]','Ngoài dialog','scrollable="true"') + '</hierarchy>',qaPkg);
+}
+
+test('V10 · uiautomator chỉ kiểm cây con preflight, bắt tràn bốn cạnh và cuộn ngang', () => {
+  assert.deepEqual(preflightBoundsResult(preflightTree()),{ method:'uiautomator-bounds', checked:4, outside:0, horizontal:0, status:'PASS' });
+  for (const bounds of ['[9,40][84,80]','[12,19][84,80]','[12,40][91,80]','[12,40][84,181]']) {
+    assert.equal(preflightBoundsResult(preflightTree({ bounds })).status,bug);
+  }
+  for (const options of [{ cls:'HorizontalScrollView' },{ extra:'scrollable="true" orientation="horizontal"' }]) {
+    assert.equal(preflightBoundsResult(preflightTree(options)).horizontal,1);
+    assert.equal(preflightBoundsResult(preflightTree(options)).status,bug);
+  }
+  assert.throws(() => preflightBoundsResult(preflightTree({ malformed:'<node/>' })),Missing);
+  const tree = preflightTree();
+  tree[0].subtreeEnd = 3;
+  assert.throws(() => preflightBoundsResult(tree),Missing);
+});
+
+test('V10 · thiếu CDP hoặc nhiều preflight dùng bounds, không thay kết quả DOM lỗi hoặc bỏ qua guard', async () => {
+  const { a,actions } = mockAvd();
+  const nodes = preflightTree();
+  const probe = (list,read = assert.fail,tree = nodes) =>
+    measurePreflightWidths(a,tree,host => readWidths(host,list,read));
+  const unavailable = async () => { throw new Error('closed'); };
+  const fallback = await probe(unavailable);
+  assert.equal(fallback.method,'uiautomator-bounds');
+  assert.equal(fallback.status,'PASS');
+  assert.match(fallback.cdpReason,/CDP/);
+  const missing = await probe(unavailable,assert.fail,[]);
+  assert.equal(missing.status,'NOT_TESTED');
+  const ambiguous = await probe(async () => [page('a'),page('b')],async () => fitting);
+  assert.equal(ambiguous.method,'uiautomator-bounds');
+  assert.equal(ambiguous.cdp.preflight,2);
+  const found = await probe(async () => [page('a')],async () => ({ dialog:width, body:{ ...width,scrollWidth:321 } }));
+  assert.equal(found.method,'cdp-dom');
+  assert.equal(found.status,bug);
+  const pidof = a.shell;
+  let calls = 0;
+  a.shell = (...args) => ++calls === 1 ? pidof(...args) : '424';
+  await assert.rejects(probe(async () => [page('a')]),/PID QA đã đổi/);
+  assert.equal(actions.filter(x => x === 'forward --remove tcp:31000').length,5);
+  await assert.rejects(measurePreflightWidths({...a,usb:true},nodes),/allowlist NP05J/);
+});
+
+test('V10 · chỉ có about:blank thì đọc lại danh sách, không gửi biểu thức vào trang trống', async () => {
+  const { a } = mockAvd();
+  let attempt = 0;
+  const result = await readWidths(a,async () => ++attempt === 1 ? [page('a','about:blank')] : [page('b')],
+    async (_,id) => {
+      assert.equal(id,'b');
+      return fitting;
+    });
+  assert.equal(result.cdp.attempts,2);
+  assert.equal(result.method,'cdp-dom');
 });
 
 test('V10 · bốn cấu hình × ba theme, không gắn nhãn điện thoại cho tablet, trả màn hình sau lượt', async () => {
@@ -299,7 +457,8 @@ test('NP05J · xem preflight qua SAF, không chạm xác nhận và dọn ZIP sa
 });
 
 test('SYSBAR · chạy trọn luồng giả lập, kiểm lần đổi đầu, đóng palette và ROM không xuất cờ', async () => {
-  for (const hidden of [false,true]) {
+  for (const scenario of ['explicit','omitted','hidden','missing-window','bad-pixels','late']) {
+    const hidden = ['hidden','missing-window','bad-pixels'].includes(scenario);
     const {a,c} = mockAvd();
     const report = c.result.sysbar = sysbarReport();
     checkSysbarInstall(args => {
@@ -349,14 +508,28 @@ test('SYSBAR · chạy trọn luồng giả lập, kiểm lần đổi đầu, �
     };
     const isLight = () => surfaceTone(mode,screen) === 'light';
     const images = [png(black),png(white)];
-    a.png = () => images[Number(isLight())];
-    a.shell = (_,key) => key === 'input_method' ? 'mInputShown=false' : dump(hidden ? '' : isLight() ? 'apr=0x18' : 'apr=0');
-    if (hidden) await assert.rejects(runSysbar(a,c,pause),Missing);
-    else assert.equal(await runSysbar(a,c,pause),false);
+    a.png = () => images[Number(isLight() && scenario !== 'bad-pixels')];
+    a.shell = (_,key) => {
+      if (key === 'input_method') return 'mInputShown=false';
+      if (scenario === 'explicit') return dump(isLight() ? 'apr=0x18' : 'apr=0');
+      if (scenario === 'missing-window' && !isLight()) return dump('').replace('Window #1 ' + main,'Window #1 Window{xyz u0 other}');
+      if (scenario === 'bad-pixels') return dump('').replace('type=navigationBars','type=other');
+      return dump(isLight() && scenario !== 'hidden' && !(scenario === 'late' && screen === 'general') ? namedLight : '');
+    };
+    const fails = ['bad-pixels','late'].includes(scenario);
+    if (hidden && !fails) await assert.rejects(runSysbar(a,c,pause),Missing);
+    else assert.equal(await runSysbar(a,c,pause),fails);
     assert.equal(shots[0],'ivory-general');
     assert.equal(new Set(shots).size,45);
-    assert.equal(report.firstAfterInstall,hidden ? 'NOT_TESTED' : 'PASS');
-    assert.ok(report.cells.every(r => r.status === (hidden ? 'NOT_TESTED' : 'PASS') && r.bars.status.pixels === 'PASS'));
+    assert.equal(report.firstSwitch,fails ? bug : hidden ? 'NOT_TESTED' : 'PASS');
+    assert.equal(report.firstAfterInstall,hidden ? 'NOT_TESTED' : report.firstSwitch);
+    if (!fails) assert.ok(report.cells.every(r => r.status === (hidden ? 'NOT_TESTED' : 'PASS') && r.bars.status.pixels === 'PASS'));
+    if (scenario === 'omitted') {
+      assert.equal(report.probe.obsidian.flags.flagSource,'apr-omitted-zero');
+      assert.ok(report.cells.filter(r => r.surfaceTone === 'dark').every(r =>
+        r.appearance.flagSource === 'apr-omitted-zero' && Object.values(r.bars).every(b => b.isLight === false && b.flagSource === 'apr-omitted-zero')));
+    }
+    if (scenario === 'bad-pixels') assert.match(sysbarSummary(report).join('\n'),/FAIL .*NOT_TESTED.*PRODUCT_BUG_REPRODUCED/);
     assert.equal(mode,'obsidian');
     assert.equal(report.themeRestored,true);
   }

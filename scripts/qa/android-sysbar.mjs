@@ -2,16 +2,17 @@ import { delay, Missing, need, themes } from './common.mjs';
 import { dashboard, goHome } from './android-home.mjs';
 import { closeIme } from './android-ime.mjs';
 import { androidMatrixOrder, visitPortraitTheme } from './android-matrix.mjs';
-import { bug, cellVerdict, checkTheme, collect, verdict, verifyTarget, withObsidian, withPreflight, withStudio } from './android-rm07.mjs';
-import { appearance, barFrames, measureBars, surfaceTone } from './sysbar-measure.mjs';
+import { bug, checkTheme, collect, verdict, verifyTarget, withObsidian, withPreflight, withStudio } from './android-rm07.mjs';
+import { appearance, barFrames, measureBars, scoreBars, surfaceTone } from './sysbar-measure.mjs';
 import { find } from './measure.mjs';
 
 const rm07 = ['dashboard','reader','studio','preflight'];
+const missingBarEvidence = 'Thiếu cờ, frame hoặc điểm ảnh hợp lệ';
 export function sysbarReport() {
   const cells = themes.flatMap(theme => [...androidMatrixOrder,'studio','preflight','paletteClosed'].map(screen => ({
     theme, screen, matrix:androidMatrixOrder.includes(screen), rm07:rm07.includes(screen), status:'NOT_TESTED',
   })));
-  return { cells, probe:{ obsidian:null, ivory:null }, firstSwitch:'NOT_TESTED',
+  return { cells, probe:{ obsidian:null, ivory:null, aprNamedLight:false }, firstSwitch:'NOT_TESTED',
     firstAfterInstall:'NOT_TESTED', themeRestored:false };
 }
 
@@ -50,20 +51,55 @@ function verifyScreen(screen,nodes,mode) {
 
 export function probeWindow(a) {
   const dump = a.shell('dumpsys','window','-a');
-  let flags = appearance(dump);
+  let flags = appearance(dump,a.info);
   const frames = barFrames(dump,a.info);
   let source = 'window -a';
   if (!flags.available) {
     const plain = a.shell('dumpsys','window');
     if (/\bmCurrentFocus=/.test(plain)) {
-      const alternate = appearance(plain);
-      if (alternate.available) {
+      const alternate = appearance(plain,a.info);
+      // Không suy ra 0 nếu bản dump còn lại có trường cờ nhưng không giải mã được.
+      if (alternate.available || (!flags.fieldPresent && alternate.fieldPresent)) {
         flags = alternate;
         source = 'window';
       }
     }
   }
   return { source, flags, frames };
+}
+
+// Chứng cứ chỉ sống trong một báo cáo của một đích. Bước 0 lấy Obsidian trước Ivory.
+function resolveOmission(flags) {
+  if (flags?.windowFrameValid && !flags.fieldPresent) {
+    Object.assign(flags, { status:false, navigation:false, available:true, flagSource:'apr-omitted-zero' });
+  }
+}
+
+function updateCell(report,row) {
+  row.status = verdict(Object.values(row.bars).map(b => b.status));
+  if (row.status === 'NOT_TESTED') row.reason = missingBarEvidence;
+  else delete row.reason;
+  if (row.screen === 'general' && row.theme === 'ivory') {
+    report.firstSwitch = row.status;
+    if (report.freshInstall && report.initialObsidian) report.firstAfterInstall = row.status;
+  }
+}
+
+export function calibrateAppearance(report,flags) {
+  const { probe } = report;
+  if (!probe.aprNamedLight && flags.available && flags.formats.includes('apr/name') && (flags.status || flags.navigation)) {
+    probe.aprNamedLight = true;
+    resolveOmission(probe.obsidian?.flags);
+    resolveOmission(probe.ivory?.flags);
+    // Nếu cờ sáng xuất hiện muộn, không cần giữ ảnh hay dump thô trong RAM.
+    for (const row of report.cells) {
+      if (!row.file || !row.bars || (row.reason && row.reason !== missingBarEvidence)) continue;
+      resolveOmission(row.appearance);
+      scoreBars(row.bars,usableFlags(probe,row.appearance),row.surfaceTone);
+      updateCell(report,row);
+    }
+  }
+  if (probe.aprNamedLight) resolveOmission(flags);
 }
 
 // Chỉ nhận cờ khi cùng trường đọc được ở cả hai mẫu đối chứng.
@@ -74,6 +110,7 @@ export function usableFlags(probe,flags) {
     result[bar] = ['obsidian','ivory'].every(mode => probe[mode]?.flags[bar] != null)
       ? flags[bar] : null;
   }
+  if (flags.flagSource) result.flagSource = flags.flagSource;
   return result;
 }
 
@@ -87,6 +124,7 @@ export async function runSysbar(a,c,pause = delay) {
     await a.tap(/^Chung$/);
     checkTheme(await a.dump(),'obsidian');
     report.probe.obsidian = probeWindow(a);
+    calibrateAppearance(report,report.probe.obsidian.flags);
     c.step('SYSBAR · Bước 0 · Obsidian',report.probe.obsidian);
 
     for (const mode of themes) {
@@ -100,8 +138,10 @@ export async function runSysbar(a,c,pause = delay) {
         row.surfaceTone = surfaceTone(mode,screen,state);
         await pause(550);
         const sample = probeWindow(a);
-        if (screen === 'general' && mode === 'ivory') {
-          report.probe.ivory = sample;
+        const firstSwitch = screen === 'general' && mode === 'ivory';
+        if (firstSwitch) report.probe.ivory = sample;
+        calibrateAppearance(report,sample.flags);
+        if (firstSwitch) {
           c.step('SYSBAR · Bước 0 · Ivory sau lần đổi đầu',sample);
         }
         const flags = usableFlags(report.probe,sample.flags);
@@ -109,12 +149,7 @@ export async function runSysbar(a,c,pause = delay) {
         const image = a.png();
         row.bars = measureBars(image,sample.frames,flags,row.surfaceTone,screen,a.info);
         row.file = c.shot(mode + '-' + screen,image);
-        row.status = cellVerdict(Object.values(row.bars).map(b => b.status));
-        if (row.status === 'NOT_TESTED') row.reason = 'Thiếu cờ, frame hoặc điểm ảnh hợp lệ';
-        if (screen === 'general' && mode === 'ivory') {
-          report.firstSwitch = row.status;
-          if (report.freshInstall && report.initialObsidian) report.firstAfterInstall = row.status;
-        }
+        updateCell(report,row);
       };
       const snap = async (screen,open) => {
         const row = cell(screen);
@@ -151,12 +186,13 @@ export async function runSysbar(a,c,pause = delay) {
 
 export function sysbarSummary(report) {
   const count = rows => rows.filter(r => r.status === 'PASS').length + '/' + rows.length;
-  const bar = b => b ? [b.isLight ?? 'NOT_TESTED',b.contrast?.toFixed(2) ?? '—',b.deltaE2000?.toFixed(2) ?? '—'].join(' / ') : 'NOT_TESTED';
+  const bar = b => b ? [b.isLight ?? 'NOT_TESTED',b.contrast?.toFixed(2) ?? '—',b.deltaE2000?.toFixed(2) ?? '—',
+    b.pixels === bug ? 'FAIL' : b.pixels].join(' / ') : 'NOT_TESTED';
   return ['', '## SYSBAR · Matrix ' + count(report.cells.filter(r => r.matrix)) +
     ' · RM-07 ' + count(report.cells.filter(r => r.rm07)), '',
     'Đổi lần đầu Obsidian → Ivory ' + report.firstSwitch + ' · sau cài mới ' + report.firstAfterInstall +
       ' · khôi phục Obsidian ' + report.themeRestored,
-    '', '| Theme | Màn | Tone | Status · isLight / CR / ΔE00 | Nav · isLight / CR / ΔE00 | Kết quả |',
+    '', '| Theme | Màn | Tone | Status · isLight / CR / ΔE00 / pixel | Nav · isLight / CR / ΔE00 / pixel | Kết quả |',
     '|---|---|---|---|---|---|',
     ...report.cells.map(r => '| ' + [r.theme,r.screen,r.surfaceTone ?? '—',bar(r.bars?.status),bar(r.bars?.navigation),r.status].join(' | ') + ' |')];
 }
