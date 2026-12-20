@@ -2,12 +2,12 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { randomUUID } from 'node:crypto';
 import os from 'node:os';
-import { artifacts, clean, command, matrix, Missing, need, newRun, record, root, save, seedHash } from './common.mjs';
+import { artifacts, checkRun, clean, command, matrix, Missing, need, newRun, record, root, save, seedHash, runWithSignals } from './common.mjs';
 import { windows } from './windows.mjs';
 import { readQaBuild } from './qa-exe.mjs';
 import { avdOptions, deviceDisabled, deviceSession, emulator, qaPkg, readApk } from './android-host.mjs';
 import { restoreSeed, restoreSeedDevice } from './android-seed.mjs';
-import { android, init, screen } from './android.mjs';
+import { android, init, requireAvdSeed, screen } from './android.mjs';
 import { parseImeLayout } from './android-ime-vi.mjs';
 import { v9ImagesComplete, v9Operations, v9Target } from './android-v9.mjs';
 import { v11ImagesComplete } from './android-v11.mjs';
@@ -30,7 +30,7 @@ const reference = {
   V9: 'Abort 8/8, theme mất khi Back nhanh, giữ sau 15 s · android/V9-t2,t3,t8',
   V10: 'Ô chọn 39 px, chip 44/30 px, status bar 33 px · android/V10-nodes.txt',
   V11: 'Về launcher 5/5 · android/V11-results.txt',
-  'H-006': 'V7 chỉ mô phỏng · V7-overflow.json',
+  'H-006': 'RM-06 (#144) · xác minh màn vật lý riêng',
   'H-020': 'V1 máy có digitizer, nút 48 px · V1-compare.json',
   'COLD-START': 'RM-02 · khởi động lạnh (force-stop gói QA) giữ theme, phông đọc, mục tiêu ôn',
   'H-002': 'Lưu bền highlight, ghi chú, thẻ sau thoát nhanh (Back lặp + mở lại lạnh QA)',
@@ -128,6 +128,8 @@ for (const id of requested) {
       input: null, dpi: null, fontScale: null, width: null, height: null };
     if (target === 'win') env.os = 'Windows ' + os.release();
     results.push({ id, target, key: id + '-' + target, status: 'NOT_TESTED',
+      ...(id === 'V2' && target === 'win' && { physicalIme:{ Telex:'NOT_TESTED', VNI:'NOT_TESTED',
+        reason:'Cần gõ bằng bộ gõ thật trên Windows' } }),
       ...(id === 'IME' && (target === 'avd' || target === 'device') && { ime: imeReport(target) }),
       reason: target === 'device' && !selected.has('device') ? deviceDisabled : !selected.has(target) ? 'Chưa chọn môi trường phù hợp' : 'Chưa chạy', env, steps: [], images: [] });
   }
@@ -159,6 +161,7 @@ const flush = () => {
       (run.device.rotationSettings ? ` · \`rotationRestored=${run.device.rotationSettings.restored}\`` : '')
     : null;
   const lines = [p0 ? '**' + alert + '**\n' : '', '# RM-00 · ' + sha.slice(0,7), '',
+    ...(run.interrupted ? ['**Đã ngắt lượt** · ' + run.interrupted, ''] : []),
     ...(run.cleanupError ? ['**Cảnh báo khi dọn dẹp** · ' + run.cleanupError, ''] : []),
     ...(apkMetaLine ? [apkMetaLine, ''] : []),
     ...(deviceMetaLine ? [deviceMetaLine, ''] : []),
@@ -177,6 +180,7 @@ const flush = () => {
     }
     const detail = [displayStatus, displayReason].filter(Boolean).join(' ');
     lines.push(`| [${r.key}](${r.key}.json) | ${reference[r.id]} | ${detail} · ${r.images.length} ảnh |`);
+    if (r.physicalIme) lines.push('| ↳ V2 · gõ tay Windows | Telex và VNI | NOT_TESTED · cần bộ gõ thật |');
     if (r.ime) {
       const s = imeSummary(r.ime.rows);
       const envNote = r.target === 'device'
@@ -222,7 +226,12 @@ const flush = () => {
       }
       for (const m of byMode) {
         const range = times => times.length ? `${Math.min(...times)}–${Math.max(...times)} ms (n=${times.length})` : 'chưa đo';
-        lines.push(`| ↳ ${m.mode} | Back cuối → finish ${range(m.lastBackToExitMs)} · thao tác cuối → finish ${range(m.lastActionToExitMs)} | abort ${m.abort}/${m.total} · mất thay đổi ${m.lostChange}/${m.total} · chưa kết luận ${m.notTested} |`);
+        lines.push(`| ↳ ${m.mode} | Back đầu → thoát ${range(m.firstBackToExitMs)} · Back cuối → thoát ${range(m.lastBackToExitMs)} · thao tác cuối → thoát ${range(m.lastActionToExitMs)} | abort ${m.abort}/${m.total} · mất thay đổi ${m.lostChange}/${m.total} · chưa kết luận ${m.notTested} |`);
+      }
+      const fallback = r.steps.map(t => t.crashEvidence).filter(Boolean);
+      if (fallback.length) {
+        const unknown = fallback.filter(x => x.status === 'NOT_TESTED');
+        lines.push(`| ↳ V9 · DropBox + PID + exit-info | ${fallback.filter(x => x.status === 'PASS').length}/${fallback.length} đủ bằng chứng thay thế | ${unknown.length} NOT_TESTED · ${[...new Set(unknown.map(x => x.reason))].join(' · ')} |`);
       }
     }
     for (const item of r.byKind ?? []) {
@@ -249,9 +258,10 @@ const flush = () => {
   save(path.join(dir,'run.json'),run);
 };
 const minimum = { IME: 1, 'IME-VI': 1, PBACK: 2, 'COLD-START': 4, AX: repeat, AXPRIME: repeat, HEAP: repeat, DKA: repeat+2, V2: 6, V5: 9, V10: 1, Matrix: 36, 'H-020': 2, 'H-002': 120, 'DIAG-EXIT': 0 };
-async function execute(r, fn, c = record(dir, r, flush)) {
+async function execute(r, fn, c = record(dir, r, flush, run)) {
   try {
     const bug = await fn(c);
+    checkRun(run);
     need(typeof bug === 'boolean' && r.steps.length, 'Thiếu kết quả');
     // Một abort đã xác nhận vẫn là bằng chứng khi app chết trước ảnh mở lại.
     const confirmedV9 = r.id === 'V9' && bug && r.v9.rounds.some(t => t.status === 'PRODUCT_BUG_REPRODUCED');
@@ -273,97 +283,103 @@ async function execute(r, fn, c = record(dir, r, flush)) {
   console.log(r.key, r.status, r.reason || '');
 }
 
-console.log(date + '/baseline/' + sha.slice(0,7) + '/' + runId);
-flush();
-for (const r of results.filter(x => x.target === 'win')) {
-  await execute(r, c => windows(c, run, process.env.ASH_QA_WIN_BLOCKED, build));
-}
-const target = 'avd';
-const group = results.filter(r => r.target === target);
-if (group.length && !results.some(r => r.p0)) {
-  const use = async host => {
-    const a = screen(host);
-    a.symDir = avd.symDir;
-    const first = record(dir, group[0], flush);
-    const restore = avd.seed ? () => restoreSeed(a, run, first) : null;
-    await init(a, target, restore, first);
-    if (v5Avd) need(run.seedRestored && run.seedSha256 === seedHash, 'V5 thiếu seed synthetic');
-    if (group.some(r => r.id === 'HEAP')) need(run.seedRestored && run.seedSha256 === seedHash, 'HEAP thiếu seed synthetic');
-    if (ax) need(run.seedRestored && run.seedSha256 === seedHash, 'AX thiếu seed synthetic');
-    if (group.some(r => r.id === 'COLD-START')) need(run.seedRestored && run.seedSha256 === seedHash, 'COLD-START thiếu seed synthetic');
-    for (const r of group) {
-      Object.assign(r.env, host.info);
-      if (r.id === 'V9') r.env.input = 'UiAutomation · chạm và Back trên AVD, adb input · chuẩn bị và kiểm lại';
-      await execute(r, c => ax ? runAx(host, c, repeat, Date.parse(run.started)) : android(a, c, repeat, v9Ops, validTarget),
-        r === group[0] ? first : undefined);
-      if (r.p0 || r.status === 'HARNESS_ERROR') break;
-    }
-  };
-  try {
-    if (process.env.ASH_QA_AVD_BLOCKED) throw new Missing(process.env.ASH_QA_AVD_BLOCKED);
-    await emulator(use, apk, avd.appId, requested.includes('IME'));
-  } catch (e) {
-    for (const r of group) {
-      if (r.reason === 'Chưa chạy' || !selected.has(target)) {
-        r.reason = clean(e);
-        if (!(e instanceof Missing)) r.status = 'HARNESS_ERROR';
-      } else run.cleanupError = clean(e);
-    }
-    console.log(target, clean(e));
-  }
+await runWithSignals(run, async () => {
+  console.log(date + '/baseline/' + sha.slice(0,7) + '/' + runId);
   flush();
-}
-const deviceGroup = results.filter(r => r.target === 'device' && selected.has('device'));
-if (deviceGroup.length && !results.some(r => r.p0)) {
-  const useDevice = async host => {
-    const a = screen(host);
-    a.symDir = avd.symDir;
-    const first = record(dir, deviceGroup[0], flush);
-    const restore = avd.seed ? () => restoreSeedDevice(a, run, first) : null;
-    try {
-      await init(a, 'device', restore, first);
-      if (avd.seed) need(run.seedRestored && run.seedSha256 === seedHash, 'Seed thiết bị thật chưa hoàn tất');
-      for (const r of deviceGroup) {
-        Object.assign(r.env, host.info, {
-          deviceModel: host.deviceMeta?.model,
-          abi: host.deviceMeta?.abi,
-          serialHashPrefix: host.deviceMeta?.serialHashPrefix,
-        });
-        if (r.id === 'V9') r.env.input = 'UiAutomation · chạm và Back trên NP05J, adb input · chuẩn bị và kiểm lại';
-        if (r.id === 'IME-VI') r.env.input = imeAutoType ? 'Gboard · auto-tap-gboard' : 'Gboard · gõ tay';
-        await execute(
-          r,
-          c => android(a, c, repeat, v9Ops, validTarget, { imeLayout, imeAutoType, run }),
-          r === deviceGroup[0] ? first : undefined,
-        );
+  for (const r of results.filter(x => x.target === 'win')) {
+    if (run.interrupted) break;
+    await execute(r, c => windows(c, run, process.env.ASH_QA_WIN_BLOCKED, build));
+  }
+  const target = 'avd';
+  const group = results.filter(r => r.target === target);
+  if (!run.interrupted && group.length && !results.some(r => r.p0)) {
+    const use = async host => {
+      host.run = run;
+      const a = screen(host);
+      a.symDir = avd.symDir;
+      const first = record(dir, group[0], flush, run);
+      const restore = avd.seed ? () => restoreSeed(a, run, first) : null;
+      await init(a, target, restore, first);
+      if (v5Avd) need(run.seedRestored && run.seedSha256 === seedHash, 'V5 thiếu seed synthetic');
+      if (group.some(r => r.id === 'HEAP')) need(run.seedRestored && run.seedSha256 === seedHash, 'HEAP thiếu seed synthetic');
+      if (ax) need(run.seedRestored && run.seedSha256 === seedHash, 'AX thiếu seed synthetic');
+      if (group.some(r => r.id === 'COLD-START')) need(run.seedRestored && run.seedSha256 === seedHash, 'COLD-START thiếu seed synthetic');
+      for (const r of group) {
+        if (run.interrupted) break;
+        Object.assign(r.env, host.info);
+        if (r.id === 'V9') r.env.input = 'UiAutomation · chạm và Back trên AVD, adb input · chuẩn bị và kiểm lại';
+        await execute(r, c => ax ? runAx(host, c, repeat, Date.parse(run.started))
+          : android(a, c, repeat, v9Ops, validTarget, { betweenCases:r !== group[0] }),
+          r === group[0] ? first : undefined);
         if (r.p0 || r.status === 'HARNESS_ERROR') break;
       }
-    } finally {
-      try {
-        a.closeHelpers?.();
-      } catch (e) {
-        run.deviceHelperCleanup = clean(e);
+    };
+    try {
+      requireAvdSeed(group.map(r => r.id), avd.seed);
+      if (process.env.ASH_QA_AVD_BLOCKED) throw new Missing(process.env.ASH_QA_AVD_BLOCKED);
+      await emulator(use, apk, avd.appId, requested.includes('IME'), run);
+    } catch (e) {
+      for (const r of group) {
+        if (r.reason === 'Chưa chạy' || !selected.has(target)) {
+          r.reason = clean(e);
+          if (!(e instanceof Missing)) r.status = 'HARNESS_ERROR';
+        } else run.cleanupError = clean(e);
       }
+      console.log(target, clean(e));
     }
-  };
-  try {
-    await deviceSession(useDevice, apk, {
-      confirmed: deviceConfirmed, run,
-      autoRotate: autoRotate && deviceGroup.some(r => r.id === 'IME' || r.id === 'Matrix'),
-    });
-  } catch (e) {
-    for (const r of deviceGroup) {
-      if (r.reason === 'Chưa chạy') {
-        r.reason = clean(e);
-        if (!(e instanceof Missing)) r.status = 'HARNESS_ERROR';
-      } else run.cleanupError = clean(e);
-    }
-    console.log('device', clean(e));
+    flush();
   }
+  const deviceGroup = results.filter(r => r.target === 'device' && selected.has('device'));
+  if (!run.interrupted && deviceGroup.length && !results.some(r => r.p0)) {
+    const useDevice = async host => {
+      const a = screen(host);
+      a.symDir = avd.symDir;
+      const first = record(dir, deviceGroup[0], flush, run);
+      const restore = avd.seed ? () => restoreSeedDevice(a, run, first) : null;
+      try {
+        await init(a, 'device', restore, first);
+        if (avd.seed) need(run.seedRestored && run.seedSha256 === seedHash, 'Seed thiết bị thật chưa hoàn tất');
+        for (const r of deviceGroup) {
+          if (run.interrupted) break;
+          Object.assign(r.env, host.info, {
+            deviceModel: host.deviceMeta?.model,
+            abi: host.deviceMeta?.abi,
+            serialHashPrefix: host.deviceMeta?.serialHashPrefix,
+          });
+          if (r.id === 'V9') r.env.input = 'UiAutomation · chạm và Back trên NP05J, adb input · chuẩn bị và kiểm lại';
+          if (r.id === 'IME-VI') r.env.input = imeAutoType ? 'Gboard · auto-tap-gboard' : 'Gboard · gõ tay';
+          await execute(
+            r,
+            c => android(a, c, repeat, v9Ops, validTarget, { imeLayout, imeAutoType, run }),
+            r === deviceGroup[0] ? first : undefined,
+          );
+          if (r.p0 || r.status === 'HARNESS_ERROR') break;
+        }
+      } finally {
+        try {
+          a.closeHelpers?.();
+        } catch (e) {
+          run.deviceHelperCleanup = clean(e);
+        }
+      }
+    };
+    try {
+      await deviceSession(useDevice, apk, {
+        confirmed: deviceConfirmed, run,
+        autoRotate: autoRotate && deviceGroup.some(r => r.id === 'IME' || r.id === 'Matrix'),
+      });
+    } catch (e) {
+      for (const r of deviceGroup) {
+        if (r.reason === 'Chưa chạy') {
+          r.reason = clean(e);
+          if (!(e instanceof Missing)) r.status = 'HARNESS_ERROR';
+        } else run.cleanupError = clean(e);
+      }
+      console.log('device', clean(e));
+    }
+    flush();
+  }
+}, () => {
   flush();
-}
-run.finished = new Date().toISOString();
-flush();
-if (results.some(r => r.p0)) { console.error(alert); process.exitCode = 3; }
-else if (run.cleanupError || results.some(r => r.status === 'HARNESS_ERROR')) process.exitCode = 2;
-else if (results.some(r => r.status === 'NOT_TESTED')) process.exitCode = 1;
+  if (results.some(r => r.p0)) console.error(alert);
+});

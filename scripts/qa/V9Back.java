@@ -1,11 +1,16 @@
 import android.app.UiAutomation;
+import android.os.Build;
 import android.os.SystemClock;
 import android.util.Base64;
 import android.view.InputDevice;
 import android.view.KeyEvent;
 import android.view.MotionEvent;
 import android.view.accessibility.AccessibilityNodeInfo;
+import java.io.BufferedReader;
+import java.io.InputStreamReader;
 import java.nio.charset.StandardCharsets;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 // Cùng đồng hồ đơn điệu trên AVD cho chạm, đọc AX và gửi Back.
 public final class V9Back implements Runnable {
@@ -26,6 +31,63 @@ public final class V9Back implements Runnable {
     }
 
     private static long now() { return SystemClock.elapsedRealtimeNanos(); }
+
+    private static final Pattern RESUMED = Pattern.compile(
+            "^topResumedActivity=.*?\\bu0\\s+([\\w.]+)/[\\w.$]+(?=[\\s}])");
+
+    // Đọc cục bộ để không cộng độ trễ USB/app_process vào mốc thoát.
+    // Không xuất tên gói khác, không coi null, lỗi đọc hoặc nhiều màn là thoát.
+    private static String resumedOwner() {
+        try {
+            Process p = new ProcessBuilder("/system/bin/dumpsys", "-t", "1", "activity", "activities").start();
+            String owner = null;
+            int count = 0;
+            try (BufferedReader in = new BufferedReader(new InputStreamReader(
+                    p.getInputStream(), StandardCharsets.UTF_8))) {
+                for (String line; (line = in.readLine()) != null;) {
+                    line = line.trim();
+                    if (!line.startsWith("topResumedActivity=")) continue;
+                    count++;
+                    Matcher m = RESUMED.matcher(line);
+                    if (m.find()) owner = m.group(1);
+                }
+            }
+            if (p.waitFor() == 0 && count == 1) return owner;
+        } catch (Exception unavailable) {
+            // Mẫu thiếu không được dùng làm mốc.
+        }
+        return null;
+    }
+
+    // Luồng nền lấy mẫu trong khoảng nghỉ giữa hai Back, không kéo dài khoảng nghỉ.
+    private static final int BACK_PAUSE_MS = 800;
+
+    private static void pollExit(String pkg, long sent, long done) {
+        long deadline = done + BACK_PAUSE_MS * 1000000L;
+        StringBuilder times = new StringBuilder();
+        String previous = null;
+        int samples = 0;
+        while (now() < deadline) {
+            long start = now();
+            String owner = resumedOwner();
+            long observed = now();
+            if (observed > deadline) return;
+            times.append(' ').append(observed);
+            samples++;
+            if (owner != null && !pkg.equals(owner) && !owner.equals("app.anesthesiastudyhub.rs")) {
+                if (owner.equals(previous)) {
+                    // Hai mốc cuối là lúc thấy gói khác và lúc xác nhận lại.
+                    System.out.println("ASH_V9_POLL " + sent + " " + samples + times);
+                    return;
+                }
+                previous = owner;
+            } else {
+                previous = null;
+            }
+            long wait = 50000000L - (observed - start);
+            if (wait > 0) SystemClock.sleep((wait + 999999L) / 1000000L);
+        }
+    }
 
     private static void touch(UiAutomation ui, long down, int action, int x, int y) {
         MotionEvent e = MotionEvent.obtain(down, SystemClock.uptimeMillis(), action, x, y, 0);
@@ -111,11 +173,12 @@ public final class V9Back implements Runnable {
         Class<?> type = Class.forName("com.android.uiautomator.core.UiAutomationShellWrapper");
         Object wrapper = type.getConstructor().newInstance();
         type.getMethod("connect").invoke(wrapper);
+        long[] key = null;
         try {
             type.getMethod("setCompressedLayoutHierarchy", boolean.class).invoke(wrapper, false);
             UiAutomation ui = (UiAutomation) type.getMethod("getUiAutomation").invoke(wrapper);
             if (args.length == 1) {
-                sendBack(ui, pkg);
+                key = sendBack(ui, pkg);
                 return;
             }
             int x = Integer.parseInt(args[1]), y = Integer.parseInt(args[2]);
@@ -141,10 +204,25 @@ public final class V9Back implements Runnable {
             if (budget > 0) worker.join(budget);
             long[] signal = sample.last;
             if (sample.unsafe) QaForeground.fail();
-            long[] key = sendBack(ui, pkg);
+            key = sendBack(ui, pkg);
             System.out.println("ASH_V9_TAP " + epoch + " " + start);
             System.out.println("ASH_V9_AX " + start + " " + signal[0] + " " + signal[1] + " "
                     + key[0] + " " + key[1] + " " + signal[2] + " " + signal[3]);
-        } finally { type.getMethod("disconnect").invoke(wrapper); }
+        } finally {
+            boolean poll = key != null && Build.VERSION.SDK_INT >= 36 && pkg.equals("app.anesthesiastudyhub.rs.w4qa");
+            try {
+                if (poll) {
+                    long sent = key[0], done = key[1];
+                    Thread reader = new Thread(() -> pollExit(pkg, sent, done), "ash-v9-exit");
+                    reader.setDaemon(true);
+                    reader.start();
+                }
+            } finally { type.getMethod("disconnect").invoke(wrapper); }
+            if (poll) {
+                // Thay cho pause(800) trên host. Không join hay đợi dumpsys đang đọc dở.
+                SystemClock.sleep(BACK_PAUSE_MS);
+                System.out.println("ASH_V9_WAIT " + key[0] + " " + BACK_PAUSE_MS);
+            }
+        }
     }
 }

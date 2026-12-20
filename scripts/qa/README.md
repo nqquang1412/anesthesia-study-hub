@@ -1,28 +1,32 @@
 # QA giao diện v0.3.0 · RM-00
 
-Chạy từ gốc worktree bằng Windows PowerShell 5.1, Node.js 24 và Git. Đóng app trước khi chạy. Dùng máy có WebView2, Android SDK với `adb.exe` và `emulator.exe` trong PATH. Cài phụ thuộc một lần bằng `npm ci --prefix scripts/qa`. Không cần tải trình duyệt Playwright.
+Chạy từ gốc worktree bằng PowerShell 5.1, Node.js 24 và Git. Đóng `ash-app.exe` trước khi đo Windows. Cần WebView2 và Android SDK với `adb.exe` và `emulator.exe` trong PATH. Cài phụ thuộc một lần bằng `npm ci --prefix scripts/qa`. Không cần tải trình duyệt Playwright.
 
 ## Chạy
 
 ```powershell
 . .\scripts\dev-env.ps1
 $env:Path = "$env:ANDROID_HOME\emulator;$env:Path"
-$exe = 'D:\Dev\ash-local-archives\ui-audit-20261217\qa-builds\c3bde5e-cdp'
-if (!(Test-Path -LiteralPath "$exe\build.json")) { .\scripts\qa\build-qa-exe.ps1 -Ref c3bde5e }
-.\scripts\qa\run-qa.ps1 -Cases V2,V5,V9,V10,V11 -Targets win,avd -Baseline -QaExe $exe
+$audit = 'D:\Dev\ash-local-archives\ui-audit-20261217'
+$exe = "$audit\qa-builds\2ead82c-cdp"
+$avd = @{ Targets='avd'; AppId='app.anesthesiastudyhub.rs.w4qa'; Seed=$true; Apk="$audit\qa-apks\2ead82c-w4qa-x86_64.apk" }
+if (!(Test-Path -LiteralPath "$exe\build.json")) { .\scripts\qa\build-qa-exe.ps1 -Ref 2ead82c }
+.\scripts\qa\run-qa.ps1 -Cases V2,V5 -Targets win -QaExe $exe
+if ($LASTEXITCODE -gt 1) { throw 'Lỗi QA Windows' }
+.\scripts\qa\run-qa.ps1 @avd -Cases V9,V10,V11
 if ($LASTEXITCODE -gt 1) { throw 'Baseline QA gặp lỗi hoặc phát hiện mất dữ liệu' }
 ```
 
-Bỏ `-Baseline` để chỉ chạy năm ca (V2 và V5 trên Windows, V9–V11 trên AVD). Cờ này bổ sung H-002, H-006, H-020 và ma trận. Có thể chọn riêng từng ca. V5 Android chạy riêng với APK w4qa.
+Ví dụ dùng bản W2 `2ead82c`. Chạy riêng Windows và AVD vì overlay `-read-only` bắt đầu với kho trống. `V9`, `V11`, `H-002` và `IME` thiếu `-Seed` sẽ ghi `NOT_TESTED` trước khi mở AVD. `-Baseline` thêm H-002, H-006, H-020 và Matrix. Chọn các ca cần đo theo từng đích để tránh các dòng ngoài phạm vi.
 
 ```powershell
-.\scripts\qa\run-qa.ps1 -Cases V10 -Targets avd
+.\scripts\qa\run-qa.ps1 @avd -Cases V5,V10
 .\scripts\qa\run-qa.ps1 -Cases V2 -Targets win -CdpViaPolicy
-.\scripts\qa\run-qa.ps1 -Cases V9 -Targets avd -Repeat 10
-.\scripts\qa\run-qa.ps1 -Cases V9,H-002 -Targets avd
+.\scripts\qa\run-qa.ps1 @avd -Cases V9 -ValidTarget 20 -V9Ops theme,highlight,fsrs
+.\scripts\qa\run-qa.ps1 @avd -Cases V9,H-002
 .\scripts\qa\run-qa.ps1 -Cases DIAG-EXIT -Targets avd -Repeat 3
-.\scripts\qa\run-qa.ps1 -Cases V11 -Targets avd -Repeat 10
-.\scripts\qa\run-qa.ps1 -Cases H-002 -Targets avd
+.\scripts\qa\run-qa.ps1 @avd -Cases V11 -Repeat 10
+.\scripts\qa\run-qa.ps1 @avd -Cases H-002
 .\scripts\qa\run-qa.ps1 -Cases H-020,Matrix -Targets win -QaExe $exe
 npm test --prefix scripts/qa
 ```
@@ -31,7 +35,7 @@ npm test --prefix scripts/qa
 
 ## APK chỉ dùng trên AVD
 
-Mặc định dùng gói release `app.anesthesiastudyhub.rs` đã cài. Chỉ dùng `-Apk` và `-Seed` với `-Targets avd -AppId app.anesthesiastudyhub.rs.w4qa`. Mỗi lệnh mở overlay riêng nên cần cài và nạp lại seed ở mỗi lệnh so sánh.
+Trên AVD, chỉ dùng `-Apk` và `-Seed` với `-Targets avd -AppId app.anesthesiastudyhub.rs.w4qa`. Mỗi lệnh mở overlay riêng nên cần cài và nạp lại seed ở mỗi lệnh so sánh. Giữa các ca, harness xác minh lại AVD rồi dừng tiến trình `.w4qa` còn chạy để phiên Gia sư của V5 không cản V10.
 
 ```powershell
 . .\scripts\dev-env.ps1
@@ -82,7 +86,9 @@ Mỗi lượt dùng IME mặc định, Obsidian dọc, phoneS 720×1600 @320 và
 - Xem `buttonBounds`, `buttonState`, `buttonAbove`, `clickable` khi focus từng ô. Nếu WebView xuất đúng một nút có bounds `[0,0][0,0]`, nút nằm ngoài màn hình và không thể chạm. Thiếu node, trùng nút hoặc bounds sai định dạng vẫn là `NOT_TESTED`. Ở ô cuối mỗi form, mở lại IME, chỉ chạm nút khi còn ở trên IME và kiểm phản hồi trong `tapStatus`. Lưu highlight đóng sheet. Editor trống trên overlay QA chỉ tick ô `"Tôi đã đối chiếu nội dung với nguồn."` khi nút `"Lưu và kích hoạt"` đang chưa bật (`clickable === false`, khớp `Editor.tsx:1029`), rồi đọc lại xác nhận nút đã bật để tránh bỏ tick do WebView báo `checked=false`. Devine nhập 175, để trống hệ số để kiểm phản hồi. Phép thử không đánh giá kết quả y khoa.
 - Khi đổi ô, nếu ô kế tiếp bị che, harness chỉ cuộn sau khi lưu ảnh và số đo mở lại, tối đa ba lần trong vùng trên IME. Kiểm lại focus, mép IME và bounds trước khi chạm. Xem `switchStatus` và `switchReason`. Nếu chưa đổi được ô, dòng đó không thể đạt. Lỗi đã đo ở ô hoặc nút vẫn được ghi nhận.
 - Sau mỗi ô, harness đóng IME nếu còn mở và giữ form cho ô tiếp theo. Khi đo xong Reader, nếu sheet còn mở, ưu tiên **Hủy** trong vùng chạm, rồi **Về tủ sách** → **Tổng quan**. Chỉ chọn **Bỏ thay đổi** ở hộp xác nhận ngay sau khi đóng nháp synthetic `qaime` hoặc `QA-…`. Trên baseline không có back-stack, Back có thể thoát app. Harness kiểm foreground trước và sau Back khi đóng IME hoặc khi dialog không còn nút.
-- So ảnh trước, mở, đóng, mở lại và đổi ô. `blankDp` giữ nguyên chiều cao dải màu đồng nhất thô và ngưỡng cảnh báo **96 dp** không đổi. Riêng ảnh `closed`, harness tính thêm `scrollEndPadDp` và `blankDpAdjusted`: chỉ loại trừ dải bắt đầu dưới đáy các nút hành động cuối form (sai số làm tròn `≤ 1 dp` theo DPR), nằm trên đỉnh `Điều hướng di động` (chỉ cắt tối đa `12 dp` viền ngang phẳng + đệm trong đỉnh pill lấn qua `nav.b[1]` trên `phoneL`), không giao với node nội dung hiển thị nào (`contentClasses`, bỏ qua `Điều hướng di động` và con của nó) và `≤ 120 dp` (trên luồng Editor tương ứng `.rs-panel { padding: 12px 14px 82px; }` trong `src/features/resources/resources.css:888` cộng lề thẻ). Dải giữa nội dung, dải che node, dải phủ sâu `> 12 dp` qua `nav.b[1]` hoặc inset tồn dư `> 120 dp` vẫn bị tính vào `blankDpAdjusted` và gắn `PRODUCT_BUG_REPRODUCED`; lý do ghi rõ ở `blankNote`. Dòng tổng và dòng CSV trong `summary.md` luôn đồng bộ đủ `đạt / PRODUCT_BUG_REPRODUCED / NOT_TESTED`. Không tự đổi IME. NP05J, Gboard/Laban Key và Telex/VNI thật đều `NOT_TESTED`.
+- So ảnh trước, mở, đóng, mở lại và đổi ô. Ngưỡng cảnh báo **96 dp** giữ nguyên. Trước khi tính `blankDp`, harness loại dải cuộn cùng nội dung khi ảnh gốc có nền phẳng ít nhất cùng chiều cao và 12 dp ngay dưới mép dải khớp cả chi tiết ảnh. Có thể bỏ qua tối đa 12 dp màu ở đỉnh bị thanh trên cắt. Dải chạm đáy vùng đo hoặc khác nội dung bên dưới vẫn được tính. Riêng ảnh `closed`, harness tính thêm `scrollEndPadDp` và `blankDpAdjusted`: chỉ loại trừ dải bắt đầu dưới đáy các nút hành động cuối form (sai số làm tròn `≤ 1 dp` theo DPR), nằm trên đỉnh `Điều hướng di động` (chỉ cắt tối đa `12 dp` viền ngang phẳng + đệm trong đỉnh pill lấn qua `nav.b[1]` trên `phoneL`), không giao với node nội dung hiển thị nào (`contentClasses`, bỏ qua `Điều hướng di động` và con của nó) và `≤ 120 dp` (trên luồng Editor tương ứng `.rs-panel { padding: 12px 14px 82px; }` trong `src/features/resources/resources.css:888` cộng lề thẻ). Dải giữa nội dung, dải che node, dải phủ sâu `> 12 dp` qua `nav.b[1]` hoặc inset tồn dư `> 120 dp` vẫn bị tính vào `blankDpAdjusted` và gắn `PRODUCT_BUG_REPRODUCED`; lý do ghi rõ ở `blankNote`. Dòng tổng và dòng CSV trong `summary.md` luôn đồng bộ đủ `đạt / PRODUCT_BUG_REPRODUCED / NOT_TESTED`. Không tự đổi IME. NP05J, Gboard/Laban Key và Telex/VNI thật đều `NOT_TESTED`.
+
+**Giới hạn của phép đo dải trắng.** Nếu ảnh tham chiếu đã có đoạn nền phẳng đủ dài và 12 dp nội dung ngay dưới cũng trùng khớp, `blankBand` có thể bỏ sót một dải trắng mới giữa trang. Khi nghi ngờ, so trực tiếp ảnh trước, mở và đóng IME. Dải chạm đáy vẫn chịu ngưỡng 96 dp.
 
 ## EXE Windows chỉ dùng cho QA
 
@@ -96,7 +102,7 @@ $builds = 'D:\Dev\ash-local-archives\ui-audit-20261217\qa-builds'
 .\scripts\qa\run-qa.ps1 -Cases V2,V5 -Targets win -QaExe "$builds\b9a98e9-cdp"
 ```
 
-Với `-Ref`, script tạo worktree detached của clone cục bộ trong `artifacts/qa-cdp`, dọn worktree và overlay sau build, giữ cache Cargo riêng. Bỏ `-Ref` để dùng nguồn hiện tại kể cả thay đổi chưa commit, `refSha` khi đó là HEAD. Nếu có cấu hình OAuth cục bộ, dùng `-Ref HEAD`. Build lại cùng SHA thay bản QA trước. `build.json` lưu SHA đầy đủ, lệnh, nội dung overlay và SHA-256 của EXE cùng PDFium audit.
+Với `-Ref`, script tạo worktree detached của clone cục bộ trong `artifacts/qa-cdp`, dọn worktree và overlay sau build, giữ cache Cargo riêng. Bỏ `-Ref` để dùng nguồn hiện tại kể cả thay đổi chưa commit, `refSha` khi đó là HEAD. Nếu có cấu hình OAuth cục bộ, dùng `-Ref HEAD`. Build lại cùng SHA thay bản QA trước. `build.json` lưu SHA đầy đủ, lệnh, nội dung overlay và SHA-256 của EXE cùng PDFium audit. PowerShell 5.1 cho phép stderr tiến độ của Tauri trong lúc chạy Node và kiểm mã thoát. Probe chờ tối đa 15 s, bỏ qua `CommandLine` tạm rỗng. Với EXE có dấu `legacy-prefs`, app tự quản `data/webview`. Harness vẫn đối chiếu đúng profile khi gắn CDP.
 
 `-QaExe` nhận thư mục `qa-builds/<sha7>-cdp`. Harness kiểm marker nguồn, SHA-256 và marker của bản sao từng ca. Cổng được cố định khi build (mặc định 9333, đổi bằng `-Port`). Nếu cổng bận, ca dừng trước khi mở app. Không dùng chung với `-CdpViaPolicy`. Xem `exeKind`, `refSha`, `exeSha256`, `port` và `cdpMethod: tauri-config` trong `run.json`. Trường `sha` vẫn chỉ worktree chạy harness.
 
@@ -104,13 +110,13 @@ Với `-Ref`, script tạo worktree detached của clone cục bộ trong `artif
 
 - Hồ sơ gốc là `D:\Dev\ash-local-archives\ui-audit-20261217`. Không đổi marker. Harness kiểm tra `app\ash-project-root.txt` trỏ đúng `qa-root`, kiểm SHA-256 của EXE, PDFium và `fixtures\ash_ui_audit_seed.zip`. Mỗi ca Windows mở một bản sao mới trong `rm00-<UUID>`, có marker riêng và dữ liệu synthetic. Các biến WebView2 chỉ truyền cho tiến trình con. Harness yêu cầu hồ sơ WebView riêng, kiểm PID, đường dẫn EXE, tiến trình WebView2 con, hồ sơ và cổng loopback trước khi gắn Playwright. Nếu runtime vẫn dùng hồ sơ chung `%LOCALAPPDATA%\app.anesthesiastudyhub.rs\EBWebView` thì kiểm tra hồ sơ có thể chặn ca đo. Cần quyền đọc Win32_Process và Get-NetTCPConnection. Hồ sơ và snapshot DB để riêng ngoài Git, không tự xóa.
 - Mặc định CDP dùng `WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS`. Chỉ bật `-CdpViaPolicy` khi đã đóng mọi `ash-app.exe`. Không mở thêm bản khác trong lúc chạy. Harness kiểm tra tiến trình, tạm đặt giá trị `ash-app.exe` tại `HKCU:\Software\Policies\Microsoft\Edge\WebView2\AdditionalBrowserArguments` và ghi `cdpMethod` là `policy-hkcu` trong `run.json`. PowerShell khôi phục giá trị và kiểu cũ khi kiểm tra xong cờ của WebView2, khi lỗi hoặc khi mất kết nối với Node. Không cưỡng bức dừng PowerShell đang giữ policy.
-- Android chỉ khởi động `ash_audit_v030` tại `android-avd` trong cùng hồ sơ, API 35, cổng 5560 phải trống. Dùng `-read-only -no-snapshot -no-window` để giữ AVD. Khi không truyền APK, cần app 0.3.0/3000. Khi không truyền `-Seed`, cần có sẵn seed. Mọi lệnh adb đều dùng `-s emulator-5560`. Kiểm tra PID, tên AVD, API và sách QA synthetic. Thay đổi phoneL 1080×2400 @440, font 1.0 và thao tác lưu nằm trong phiên tạm. Kết thúc theo đúng tiến trình do harness mở. Không gỡ gói hoặc xóa dữ liệu.
+- Android chỉ khởi động `ash_audit_v030` tại `android-avd` trong cùng hồ sơ, API 35, cổng 5560 phải trống. Dùng `-read-only -no-snapshot -no-window` để giữ AVD. Khi không truyền APK, cần app 0.3.0/3000. Với các ca cần seed, dùng `@avd` ở trên. Mọi lệnh adb đều dùng `-s emulator-5560`. Kiểm tra PID, tên AVD, API và sách QA synthetic. Thay đổi phoneL 1080×2400 @440, font 1.0 và thao tác lưu nằm trong phiên tạm. Kết thúc theo đúng tiến trình do harness mở. Không gỡ gói hoặc xóa dữ liệu.
 - **Thiết bị thật NP05J (`-Targets device`, #132):** Đã bật riêng sau khi PO xác nhận cài song song gói QA `app.anesthesiastudyhub.rs.w4qa` (không chạm app production `app.anesthesiastudyhub.rs`). Bắt buộc chạy **riêng lẻ** (`-Targets device`, không gộp `win`/`avd`), kèm cờ `-DeviceConfirmed` và biến môi trường `$env:ASH_QA_DEVICE` khớp mã băm SHA-256 của NP05J (`model=NP05J`, `API=36`, `arm64-v8a`, `1504×2400 @360 dpi`, không có `wm` override). Mọi lệnh adb đều đi qua danh sách cho phép (`assertDeviceCommand` trong `android-device.mjs`): cấm tuyệt đối `uninstall`, `pm clear`, `root`/`unroot`, `reboot`, `pull`, `run-as`, `wm` ghi, `settings put` ngoài ba khóa `system` gồm `font_scale`, `accelerometer_rotation` (0–1) và `user_rotation` (0–3) và mọi tham chiếu tới gói production (trừ `pm list packages` chỉ đọc). Baseline `-Targets win,avd` vẫn ghi `H-002-device` là `NOT_TESTED` (`Chưa chọn -Targets device`).
 
 ## Thiết bị thật NP05J (Android 16 · API 36 · gói `.w4qa` cài song song)
 
 ### Checklist chuẩn bị của PO trước khi chạy
-1. Cắm cáp USB debug ổn định, mở khóa màn hình NP05J và đặt máy về màn hình chính (app `.w4qa` chưa mở sẵn).
+1. Cắm cáp USB debug ổn định và mở khóa màn hình NP05J. Lưu nháp QA cần giữ trước khi chạy. Sau xác minh thiết bị, harness dùng `pidof` và chỉ `am force-stop app.anesthesiastudyhub.rs.w4qa` nếu gói QA đang chạy, cả khi chạy nền. Kiểm tra này diễn ra trước khởi tạo và trước từng ca.
 2. Trong **Tùy chọn nhà phát triển**, bật **Duy trì chế độ thức (Stay awake)** để giữ màn hình sáng khi cắm cáp, nhất là lượt dài. NP05J có mật khẩu khóa màn hình. Khi máy khóa, `.w4qa` mất foreground. Bật **Cài đặt qua USB** nếu ROM hỏi xác nhận cài APK debug.
 3. Chọn bố cục **English** trên **Gboard** cho các ca tự động để `adb shell input text` không ghép dấu vào mã QA. Riêng `IME-VI`, chọn **Tiếng Việt → QWERTY** để gõ Telex, rồi chuyển lại **English** trước khi chạy ca khác.
 4. Bật **Không làm phiền (Do Not Disturb)** để tránh thông báo/overlay cắt ngang foreground guard.
@@ -119,14 +125,14 @@ Với `-Ref`, script tạo worktree detached của clone cục bộ trong `artif
 ### Lệnh chạy mẫu (PowerShell 5.1 — không ghi serial thật vào kho)
 ```powershell
 . .\scripts\dev-env.ps1
-$env:ASH_QA_DEVICE = '<serial-NP05J-cua-ban>'
-$apk = 'D:\Dev\ash-local-archives\ui-audit-20261217\qa-apks\7381d7b-w4qa-arm64-v8a.apk'
+# Nạp ASH_QA_DEVICE từ môi trường riêng, không in giá trị.
+$apk = 'D:\Dev\ash-local-archives\ui-audit-20261217\qa-apks\2ead82c-w4qa-arm64-v8a.apk'
 $dev = @{ Targets = 'device'; DeviceConfirmed = $true; AppId = 'app.anesthesiastudyhub.rs.w4qa' }
 
 # Cài APK arm64-v8a (ký debug) và nạp seed không root qua /sdcard/Download/ + SAF
 .\scripts\qa\run-qa.ps1 @dev -Cases V5 -Apk $apk -Seed
 
-# Các ca đóng cổng W1 -> W2
+# Các ca đối chiếu W2
 .\scripts\qa\run-qa.ps1 @dev -Cases V9 -ValidTarget 20 -V9Ops theme,highlight,fsrs
 .\scripts\qa\run-qa.ps1 @dev -Cases V11 -Repeat 10
 .\scripts\qa\run-qa.ps1 @dev -Cases H-002
@@ -149,13 +155,13 @@ Cả hai cờ mặc định tắt và chỉ dùng với `-Targets device`. Chạ
 
 - **`-ImeAutoType` (`--ime-auto-type`)** cần ca `IME-VI` và `-ImeLayout telex` hoặc `vni`. Harness dùng `input tap` trên phím Gboard, nghỉ khoảng 150 ms giữa hai phím. Với chuỗi VNI, [`gboard-typer.mjs`](./gboard-typer.mjs) mô phỏng phím số bằng `input swipe` tại chỗ 700 ms trên hàng QWERTY. Harness không dùng `input text` để gõ chuỗi này.
 - **Gboard trên NP05J không có VNI.** Mục Tiếng Việt chỉ cho chọn bố cục như QWERTY, Viết tay, QWERTZ… Số nhập từ `?123` không ghép dấu. `-ImeLayout vni` chỉ chọn chuỗi thử `Ga6y me6 ho62i su71c`. Ca `IME-VI` với `vni` vẫn là `NOT_TESTED`. Cần IME khác hỗ trợ VNI, chẳng hạn Laban Key (ngoài phạm vi theo PO).
-- Hồ sơ `np05j-gboard-qwerty-portrait` chỉ áp dụng cho NP05J dọc 1504×2400 @360 dpi, Gboard QWERTY tiếng Việt, `imeTopPx = 1743 ± 24`. Thiếu điều kiện đo, ô chưa rỗng, sai focus hoặc không sửa được chữ hoa thì ô đó là `NOT_TESTED`. Nếu lệch văn bản, harness lưu ảnh và giá trị, kiểm lại đúng ô, xóa bằng Backspace rồi thử lại một lần. Khi màn hình hoặc IME đã đổi, harness dừng gõ vào ô đó. Nếu chỉ còn sai văn bản thì PO cần gõ tay xác nhận. Lỗi phím tắt, hình học, nút bị che hoặc đổi IME vẫn được ghi nhận dù gõ lại đúng chữ.
+- Hồ sơ `np05j-gboard-qwerty-portrait` chỉ áp dụng cho NP05J dọc 1504×2400 @360 dpi, Gboard QWERTY tiếng Việt, `imeTopPx = 1743 ± 24`. Thiếu điều kiện đo, ô chưa rỗng, sai focus hoặc không sửa được chữ hoa thì ô đó là `NOT_TESTED`. Nếu lệch văn bản, harness lưu ảnh và giá trị, kiểm lại đúng ô, xóa bằng Backspace rồi thử lại một lần. Khi màn hình hoặc IME đã đổi, harness dừng gõ vào ô đó. Khi cả hai lần đều lệch văn bản, hình học và nút có thể bị ảnh hưởng bởi chạm gợi ý. Ô ghi `NOT_TESTED` và cần PO gõ tay nếu phím tắt và IME vẫn ổn định. Lỗi phím tắt, hình học, nút bị che hoặc đổi IME vẫn được ghi nhận dù gõ lại đúng chữ.
 - `IME-VI-device.json` và `IME-VI-prompts.md` ghi `inputMode` (`manual` hoặc `auto-tap-gboard`), hồ sơ và `selected_input_method_subtype` trước/sau. Mã subtype chỉ để đối chiếu. Chọn `-ImeLayout` không tự chuyển bố cục bàn phím.
 - **`-AutoRotate` (`--auto-rotate`)** áp dụng cho phiên có `IME` hoặc `Matrix`. Harness lưu hai khóa xoay, đặt `accelerometer_rotation=0`, chọn `user_rotation=0` khi dọc hoặc `1` khi ngang và chờ kích thước hiển thị xác nhận. Trong `finally`, harness trả góc và chế độ cảm biến về giá trị gốc rồi đọc lại cả hai, kể cả khi ca đo lỗi. Xem `run.json` → `device.rotationSettings` (`original`, `after`, `restored`). Nếu thiếu giá trị gốc thì dừng trước khi ghi. Nếu mất kết nối hoặc khôi phục thất bại, đối chiếu giá trị gốc trong báo cáo và kiểm tra lại máy trước lượt tiếp theo.
 
 ### Phạm vi các ca thiết bị
 
-- **Seed không root (`restoreSeedDevice`):** Kiểm tra SHA-256 ZIP cục bộ; chỉ đẩy lên `/sdcard/Download/ash_ui_audit_seed.zip` khi chưa có (trùng hash thì dùng lại và không xóa; khác hash thì dừng), mở `"Khôi phục từ tệp ZIP"` → `"Khôi phục…"` và tạm mở ngoại lệ foreground guard riêng cho `DocumentsUI` trong `withSafPicker` (tự tắt ở `finally`, chờ tối đa 180 s nếu cần PO chọn tay), sau đó xác nhận preflight `"Đã khôi phục 7 tệp"`.
+- **Seed không root (`restoreSeedDevice`):** Kiểm tra SHA-256 ZIP cục bộ; chỉ đẩy lên `/sdcard/Download/ash_ui_audit_seed.zip` khi chưa có (trùng hash thì dùng lại và không xóa; khác hash thì dừng), mở `"Khôi phục từ tệp ZIP"` → `"Khôi phục…"` và tạm mở ngoại lệ foreground guard riêng cho `DocumentsUI` trong `withSafPicker` (tự tắt ở `finally`, chờ tối đa 180 s nếu cần PO chọn tay), sau đó xác nhận preflight `"Đã khôi phục 7 tệp"`. WebView 159 có thể tách `CheckBox` không nhãn và `TextView` “Tôi đã đối chiếu số liệu…” ngay bên phải trên cùng hàng. Harness yêu cầu đúng một ô, kiểm lại ZIP, 12 ký tự đầu SHA-256 và nút xác nhận đã bật. `-Seed` thay dữ liệu kho QA bằng seed synthetic.
 - **`IME` trên thiết bị thật** đo 4 hồ sơ tablet (`tabletP-fs100`, `tabletP-fs130`, `tabletL-fs130`, `tabletL-fs100`, tổng 88 dòng tại `IME-device.csv`), đổi tạm `font_scale` có khôi phục và kiểm lại trong `finally`, chờ tối đa 300 s/lần xoay.
 - **`IME-VI` trên Gboard** đo lần lượt `Thẻ thuật ngữ`, `Ghi chú lề`, `Tên học liệu`, `Mặt trước thẻ`, `Tìm nhanh` (Devine chỉ có ô số nên ghi `NOT_APPLICABLE`). Mặc định PO gõ `Gaay mee hooif suwcs` (Telex) để đối chiếu NFC với `Gây mê hồi sức` và xác nhận không kích hoạt phím tắt. Trong [`android-ime-vi.mjs`](./android-ime-vi.mjs), `fullyVisible` kiểm tra ô không bị che và chỉ so chiều cao trước/sau khi gõ vì ô `Tìm nhanh` có thể hẹp lại để nhường chỗ cho nút xóa `⌫`. Khoảng hở với IME vẫn phải `≥ 8 dp`.
 - **`PBACK` (ASH-UX-074)** cần `navigation_mode == 2` (khác 2 ghi `NOT_TESTED`). Vuốt từ mép trái ở Tổng quan phải về launcher mà không crash. Nếu có lớp phủ (`Dialog` hoặc `AlertDialog`), cử chỉ chỉ đóng lớp phủ và giữ Tổng quan.
@@ -166,14 +172,22 @@ Cả hai cờ mặc định tắt và chỉ dùng với `-Targets device`. Chạ
 
 **WebView 159 (Android 16)** có thể trả về lớp và nhãn accessibility khác AVD. `uiautomator dump` bỏ sót `aria-label` chuyển sang `getContainerTitle()`. Với `.w4qa`, [`AxDump`](./AxDump.java) đọc thêm `container-title` và `pane-title`. [`parse()`](./measure.mjs) lấy nhãn theo thứ tự `text` → `content-desc` → `container-title` → `pane-title`. AVD và `dumpSaf()` vẫn dùng `uiautomator dump`.
 
-- **Matrix** gặp `AlertDialog` ở bước rời phiên thay cho `Dialog` trên AVD. [`goHome()`](./android-home.mjs) tìm câu “Rời phiên …?” cùng nút “Ở lại” rồi mới chọn “Về thiết lập”.
+- **Matrix** gặp `AlertDialog` ở bước rời phiên thay cho `Dialog` trên AVD. [`goHome()`](./android-home.mjs) tìm câu “Rời phiên Gia sư?” cùng nút “Ở lại” rồi mới chọn “Về thiết lập”. Tiêu đề có thể xuống dòng hoặc nằm trên `TextView` con. Harness không tự xác nhận rời loại phiên khác. Với ghi chú, cần đủ hai `EditText` theo thứ tự ghi chú rồi thẻ trước khi bỏ nháp QA.
 - **V10** chỉ nhận `AlertDialog` nhãn rỗng hoặc “Điểm yếu” khi có nút “Đóng phân tích”. Hai `<select>` có thể là `View` mang giá trị “Mọi chuyên đề” và “Mọi bài”. [`measure()`](./measure.mjs) tìm các giá trị này nếu thiếu nhãn “Chuyên đề” và “Bài”.
 - **IME** nhận `AlertDialog` của highlight khi có nút “Đóng khung ghi chú highlight”. Trong Editor, [`findEditorVerifyCheckbox()`](./android-ime.mjs) ưu tiên tìm theo nhãn. Khi mất nhãn, chỉ nhận `CheckBox` duy nhất ngay trước “Kiểm tra” → “Lưu và kích hoạt”. Chỉ `View` rỗng không bấm được mới được xen giữa. Harness kiểm tra `clickable` của nút lưu để tránh bỏ chọn khi `checked` báo sai.
 - **V11** tìm `TextView` cùng hàng bên trái “Tìm nhanh” nếu thanh tiêu đề mất nhãn. Khi thiếu tiêu đề khung ghi chú, [V11](./android-v11.mjs) tìm cặp “Đóng khung ghi chú highlight” và “Lưu highlight”. Với nút “Tùy chọn” mất nhãn, `findBookMenuButton()` yêu cầu đúng một ứng viên ở góc trên bên phải thẻ sách QA, đồng thời là `Button` hiển thị đầu tiên sau thẻ.
 - [`dumpAx()`](./android.mjs) thử tối đa 3 lần, cách nhau 1,5 giây khi lỗi tạm thời (`Missing`, `ETIMEDOUT`, exit 137, lỗi cửa sổ hoặc cache AX). Sai thiết bị hoặc mất foreground thì dừng ngay.
 - [`clean()`](./common.mjs) dùng lookbehind âm `(?<![\w.])` để ẩn đường dẫn ổ đĩa Windows mà vẫn giữ phần `ax.jar:/system` của `CLASSPATH` và thông báo lỗi phía sau.
 
-**V9 trên ROM ZTE/nubia.** NP05J tắt `logd` (`ro.debuggable=0`). Chỉ khi thiếu marker và buffer `logcat -b main` rỗng trên máy thật, [`captureDeviceExitEvidence()`](./android-exit.mjs) mới dùng `dumpsys activity exit-info` theo đúng gói, PID và khoảng thời gian đo. [V9](./android-v9.mjs) ghi `abort=true` nếu mã thoát báo lỗi hoặc PID đổi khi mở lại. `summary.md` ghi `logcat=NOT_TESTED (logd tắt)`, JSON ghi `logcatStatus=DEVICE_LOGD_DISABLED_NOT_TESTED`. Lượt `fast` vẫn đo `lastActionToBackMs`. Hai mốc `lastBackToExitMs` và `lastActionToExitMs` để `null`, `timing` ghi `NOT_TESTED (logd tắt)`.
+**V9 trên ROM ZTE/nubia.** Sau mỗi Back, cả hai đích đều nghỉ 800 ms trước khi kiểm tra foreground. Trên NP05J, `V9Back.java` đọc `topResumedActivity` bằng `dumpsys activity activities` trên luồng nền trong khoảng nghỉ này. Khi có `backs[].waitedMs` đúng mốc Back, host bỏ qua lần chờ tương ứng. AVD chờ trên host và đo bằng `wm_finish_activity`. Khoảng cách thực giữa hai Back còn gồm kiểm tra foreground và khởi động helper.
+
+Hai mẫu liên tiếp phải cùng chỉ một gói khác ngoài hai gói ASH. Mốc đầu là cận trên quan sát được bằng đồng hồ đơn điệu. Thiếu cặp mẫu trong 800 ms sau nhả phím thì không có mốc thoát từ thăm dò. `backs[].poll.periodMs` là khoảng lớn nhất giữa hai lần đọc xong liên tiếp, có thể vượt mục tiêu 50 ms. Khi `timingSource=topResumedActivity`, `lastBackToExitErrorMs` trong `steps` và `v9.rounds` ước tính sai số lấy mẫu bằng một chu kỳ thực đó. Không trừ sai số để xét đạt. `firstBackToExitMs` gồm cả thời gian điều hướng. Chỉ `lastBackToExitMs` lượt nhanh chịu ngưỡng 500 ms của AC 002 (`07_CONFIRMED_FINDINGS.md`, dòng 58, RM-02).
+
+Khi thiếu marker và buffer main rỗng, `logcatStatus=DEVICE_LOGD_DISABLED_NOT_TESTED`. Các bộ đếm logcat chưa đo là `null`. V9 kiểm PID mở lại, `exit-info` và chỉ mục DropBox theo ngày cho hai tag `data_app_native_crash`, `data_app_crash`. `crashEvidence` chỉ lưu số lượng trong cửa sổ và trạng thái. Không đọc nội dung crash. PID đổi hoặc mã thoát lỗi là bằng chứng lỗi. Thiếu quyền, phản hồi không xác minh được, bản ghi chưa xác định gói hoặc thiếu mốc thoát đều không đủ cho vòng đạt. Xem `reason` và `summary.md`. Khi dùng nguồn thay thế, số dòng FORTIFY/fatal trực tiếp vẫn là `NOT_TESTED`.
+
+DropBox được đối chiếu theo giờ địa phương của thiết bị, đến giây, gồm cả hai đầu cửa sổ. Cửa sổ qua nửa đêm hoặc thời gian đảo ngược cho kết quả `NOT_TESTED`.
+
+Khi Node nhận `SIGINT` hoặc `SIGTERM`, runner ghi `run.interrupted`, dừng ở điểm kiểm tra kế tiếp và chạy các khối `finally`. Tín hiệu lần hai đặt `forceExitRequested`, hủy các khoảng chờ đo có hỗ trợ ngắt và giữ nguyên thời gian khôi phục. Runner thoát ngay sau khi dọn helper, xác nhận font và góc xoay đã khôi phục nếu có, rồi ghi báo cáo. Mã thoát là 2, riêng P0 vẫn là 3. Nếu chưa xác nhận được khôi phục, runner không ép thoát. Kiểm tra các giá trị gốc trong `run.json` trước khi chạy tiếp.
 
 **PBACK vuốt nguyên tử.** [`swipeBackFromLeftEdge()`](./android-pback.mjs) gửi một lệnh `input swipe` 220 ms qua `a.shell()` trong `withPredictiveBackGesture()`. Harness bỏ ảnh giữa cử chỉ vì độ trễ chụp qua USB có thể khiến Android 16 hủy Back. Kiểm tra hiệu ứng bằng mắt (`previewVisual: 'MANUAL_REVIEW'`). Chuỗi `motionevent DOWN/MOVE/UP` cũ (`fe4148a`) phải luôn nhả `UP` qua `rawAdb` kể cả khi mất foreground. `input swipe` không cần gửi `UP` riêng.
 
@@ -202,19 +216,23 @@ Mở `summary.md` để so với `ui-audit-2026-12-17/08_SCREENSHOTS`, `run.json
 | DKA | Chỉ AVD. Mỗi vòng Home phải có `wm_on_destroy_called` của MainActivity trước khi mở lại và `ActivityRequested` sau đó. Thêm hai lượt Back, mỗi lượt cần thoát foreground và có `ExitRequested: đã chặn thoát`. |
 | HEAP | Chỉ AVD w4qa với APK debug-signed và seed synthetic. Sau đúng N vòng Home cùng PID, lấy heap và truy đường GC root. PASS xác nhận thu và đọc được bằng chứng, ứng dụng vẫn có thể rò bộ nhớ. |
 | AX, AXPRIME | Chạy riêng từng ca trên AVD w4qa. Đối chiếu XML, ảnh và phản hồi khi mất nút sau Home. AXPRIME thêm một lần `--windows` đầu lượt. |
-| V2 | Từ sidebar cùng mục, palette sau Tổng quan và BODY, ghi focus, lựa chọn sau phím 1, trạng thái sau Enter và độ trễ hoặc timeout 2 s. |
+| V2 | Chạy đủ ba chuỗi `1` → `Enter` từ sidebar, palette và BODY trước các ca âm. Xem `start.focus`, `selected.focus`, `ready.focus`, `event`, `end` và `ms` trong `V2-win.json`. Các ca `-unselected`, `-ime-229`, `-ime-composing` phải giữ Bàn học và không nộp. |
 | V5 Windows | Tìm theo mã hiển thị trong phiên Gia sư. Đưa QA-Q001 vào `review` qua UI, đối chứng QA-Q007 ở `learning` và Ôn thẻ. Chụp dock sau nộp, sau Tốt (3) và sau Dễ (4). Chỉ mở bản sao SQLite kèm WAL/SHM bằng `readOnly` và `query_only`. Kiểm log hiệu lực, chuỗi ghi đè và lịch thẻ. |
 | V5 AVD | Chỉ w4qa có seed. Xác định QA-Q001 bằng mã hoặc toàn bộ câu dẫn synthetic trên phoneL. Chấm Dễ để chuyển từ `relearning` sang `review`. Mở phiên Gia sư mới, nộp, đọc bốn nhãn rồi chọn Tốt và Dễ. Xem 5 ảnh và `method` trong `V5-avd.json`. |
 | V9 | Đối chiếu lề trái Cài đặt với ảnh audit V9-t2 và baseline. Tại x = 18 px trên phoneL, lấy 8 điểm từ 10% đến 80% chiều cao. Cần ≥ 6 điểm khớp RGB tối `#161a20` hoặc Ivory `#fbf9f5` (±4 mỗi kênh). Xem `signal` (fast), `samples` (control), `lastActionToBackMs`, `backExited`, ảnh trước chạm, ảnh mở lại và `logcat`. |
 | V10 | Giao theo trục dọc của các bounds có giao ngang. Đọc status bar từ dumpsys window. Thiếu node hoặc frame thì không suy đoán. |
-| V11 | Mỗi lượt kiểm một Back khi IME đã đóng. Reader phải về Tủ sách và mở lại đúng sách, đúng trang. Chọn Ở lại trong hộp xác nhận phải giữ nguyên ghi chú `QA-RM01-<lượt>`. Menu sách phải đóng tại Tủ sách. Xác nhận xóa phải biến mất và đúng mã thẻ phải còn. Trên phoneL, topbar ẩn khi đang làm câu hỏi nên đổi số câu tại Thiết lập phiên học, mở Cài đặt từ topbar rồi kiểm lại màn và tóm tắt phiên. Xem từng lượt trong `V11-avd.json` và ảnh cùng tên bước. Thiếu bằng chứng ghi `NOT_TESTED`. Sai đích, mất dữ liệu hoặc về launcher ghi `PRODUCT_BUG_REPRODUCED`. |
+| V11 | Mỗi lượt kiểm một Back khi IME đã đóng. Reader phải về Tủ sách và mở lại đúng sách, đúng trang. Chọn Ở lại trong hộp xác nhận phải giữ nguyên ghi chú `QA-RM01-<lượt>`. Menu sách phải đóng tại Tủ sách. Xác nhận xóa phải biến mất và đúng thẻ phải còn. Chỉ chọn tóm tắt duy nhất trong danh sách đang thấy. Trùng nhãn sau Back thì chưa kết luận. Trên phoneL, topbar ẩn khi đang làm câu hỏi nên đổi số câu tại Thiết lập phiên học, mở Cài đặt từ topbar rồi kiểm lại màn và tóm tắt phiên. Xem từng lượt trong `V11-avd.json` và ảnh cùng tên bước. Thiếu bằng chứng ghi `NOT_TESTED`. Sai đích, mất dữ liệu hoặc về launcher ghi `PRODUCT_BUG_REPRODUCED`. |
 | H-002 | Highlight mang mã ở thẻ thuật ngữ, ghi chú mang mã ở nội dung lề. Cả hai cùng dùng `libraryCreateHighlight`. Sau lưu, `PdfPageCanvas` phải có thêm một nút `Mở highlight` khớp đoạn trích. Thẻ Basic phải có thêm một thẻ trong `Quản lý thẻ` và mã mặt trước xuất hiện trong danh sách. Sau tín hiệu lưu, Back đầu tiên đo `signalToBackMs` (≤ 1 s, mục tiêu ≤ 0,5 s), rồi Back lặp tối đa 6 lần có kiểm foreground cho tới khi Activity thoát. Trước khi mở lại, chạy `am force-stop` **chỉ trên gói QA `.w4qa`** (`reopenMode: 'cold'`, xác nhận `pidChanged: true`) để đọc lại từ đĩa; gói không phải `.w4qa` ghi `reopenMode: 'warm'` và không kết luận độ bền. Nếu xác nhận mất, dừng và báo **ĐỀ XUẤT NÂNG ASH-UX-002 LÊN P0**. |
 | COLD-START | Chỉ AVD với `-AppId app.anesthesiastudyhub.rs.w4qa -Apk <APK QA> -Seed` (bắt buộc `-Seed` vì `.dash-empty-analytics { display: none; }` ẩn tab `Dự báo & Nhịp` khi kho trống). Đổi theme `Sáng`, phông đọc `Có chân` và mục tiêu `42` mục/ngày ở `Dự báo & Nhịp`, chạy `am force-stop` chỉ trên gói `.w4qa`, mở lại xác nhận `pidChanged: true` và cả 3 tùy chọn còn qua UI (đọc `ui-prefs.json` là bằng chứng phụ; root bị từ chối ghi `uiPrefsFile: 'NOT_TESTED'`). Luôn khôi phục `Tối`/`Thuần tối`, `Không chân` và bỏ mục tiêu trong `finally`. |
-| H-006 | Ghi work area, monitor, DPI thật. Giữ NOT_TESTED theo quyết định PO đến trước RM-06, không resize hay đổi DPR. |
+| H-006 | Chỉ ghi work area, monitor và DPI. `NOT_TESTED` cho lượt này. Phép đo màn vật lý của RM-06 (#144) được lưu riêng. |
 | H-020 | Đọc SM_DIGITIZER và SM_MAXIMUMTOUCHES, media queries, nút và keycap trước/sau phím 1 trên WebView thật. Mẫu máy lai riêng còn mở. |
 | Matrix | Chụp đủ 12 màn mỗi theme, bao gồm Sao lưu. Windows dùng bản sao seed mới cho từng theme. Từ Thiết lập, bắt đầu phiên Gia sư, chụp Câu hỏi trước khi chọn, nộp một đáp án rồi chờ lời giải hiện để chụp Giải thích. Dùng ảnh phoneL dọc đã có để đối chiếu, không lấy ảnh màn trống thay trạng thái có seed. |
 
 H-020 và Matrix tách `collection` (thu mẫu) khỏi nghiệm thu PC không cảm ứng. Nếu bất kỳ mẫu nào có `SM_DIGITIZER ≠ 0` hoặc `any-pointer:coarse`, ca nghiệm thu ghi `NOT_TESTED` và giữ nguyên ảnh, số đo. PO xác nhận desktop chuột/phím này có digitizer ảo Parsec/MuMu (193, 10), ghi nhãn `desktop-virtual-digitizer`.
+
+**V2 Windows.** AC 005 (`07_CONFIRMED_FINDINGS.md`, dòng 97, `RM-05-focus-enter-windows.md`) yêu cầu nộp trong ≤ 200 ms và giữ nguyên mục Bàn học. Ứng dụng có thể tự chuyển focus sang đáp án A sau phím `1`. Harness giữ nguyên focus đó và kiểm lại lúc `keydown`. `performance.now()` trong WebView đo từ Enter đến khi `MutationObserver` thấy tất cả đáp án bị vô hiệu hóa. Vượt 200 ms là `PRODUCT_BUG_REPRODUCED`. Thiếu sự kiện hoặc đã nộp nhưng thiếu mốc đo là `NOT_TESTED`.
+
+Ca chưa chọn và mã 229 dùng phím CDP tin cậy. Hai ca IME chọn A, đặt focus ở BODY để tránh click mặc định, rồi trả focus cho phần tử cũ. Ca `-ime-composing` dùng `KeyboardEvent` mô phỏng (`source=synthetic-dom`, `trusted=false`, `isComposing=true`, mã 13) để kiểm riêng nhánh này. Không phát `compositionstart` vì ứng dụng còn có cờ ghép chữ riêng. `ms` của ca âm là thời gian quan sát trên host. Telex/VNI vật lý vẫn là `NOT_TESTED`.
 
 V5 Windows so nhãn `before` của mức vừa bấm với `saved.minutes` (due trừ review), làm tròn theo đơn vị hiển thị. Một tháng tính 30 ngày, một năm 365 ngày. Baseline báo lỗi nhãn Gia sư khi lệch hơn một đơn vị. RM-04 yêu cầu khớp sau làm tròn, đúng nút đang chọn và dòng `status` ở `idle` ghi đúng mức, khoảng ôn và ngày hẹn theo giờ máy. Nhãn ẩn trước khi bấm khiến phép đo thiếu bằng chứng (`NOT_TESTED`).
 
@@ -222,7 +240,7 @@ V5 AVD dùng UI vì hai APK ký debug nhưng không bật `debuggable`. Cả l�
 
 V9 đánh dấu logcat trước thao tác cuối và đọc sau khi mở lại, kể cả khi mở lỗi. Bộ đếm lọc theo PID và kiểm thêm `ActivityManager` theo đúng gói và PID. `abort` gồm FORTIFY, tín hiệu fatal, SIGABRT, thông báo tiến trình chết hoặc PID thay đổi. Sau tín hiệu lưu, Back lùi từng cấp về Tổng quan rồi thoát, tối đa sáu lần kể cả Back đầu. Mỗi lần đều kiểm tra foreground QA. Dừng gửi phím ngay khi Activity rời foreground, kể cả khi bản cũ thoát sau một Back. Chỉ kết luận `lostChange` khi có bằng chứng áp dụng trước Back, rời foreground và đối chiếu được khi mở lại.
 
-V11 mở “Về kho thẻ” từ màn ôn để tránh “Quản lý thẻ này” tự cuộn đến thẻ đang ôn. Bộ đếm `Quản lý thẻ (N)` có thể nằm ngoài màn hình. Harness cuộn tối đa bốn lần, chỉ chạm nút `Xóa thẻ <id>` nhìn thấy và chừa chỗ cho xác nhận inline. Harness không chạm nút xác nhận. Xem `listScrolls`, `countBefore`, `card` và ảnh `delete-<lượt>-list.png` để kiểm tra bước chọn thẻ.
+V11 mở “Về kho thẻ” từ màn ôn để tránh “Quản lý thẻ này” tự cuộn đến thẻ đang ôn. Bộ đếm `Quản lý thẻ (N)` có thể nằm ngoài màn hình. Harness cuộn tối đa bốn lần, chỉ chạm nút `Xóa thẻ: <tóm tắt>` có nhãn duy nhất đang thấy (hoặc `Xóa thẻ <id>` ở bản cũ) và chừa chỗ cho xác nhận inline. Harness không chạm nút xác nhận. Xem `listScrolls`, `countBefore`, `card` và ảnh `delete-<lượt>-list.png` để kiểm tra bước chọn thẻ.
 
 DKA, HEAP, AX và AXPRIME kiểm PID giữ cổng 5560, tên AVD và API 35 trước từng lệnh đọc, ghi và khôi phục `always_finish_activities`. Mất đích thì dừng và giữ `restored=false`.
 
@@ -275,7 +293,7 @@ Khi có crash dump, `-SymDir` trỏ thẳng tới thư mục chứa các tệp `
 
 **V9 và AC #118 trên AVD.** Nạp `. .\scripts\dev-env.ps1` để dùng JDK, SDK 35 và D8. Mỗi vòng chạy một lượt `fast` lần lượt theo `-V9Ops`. Với `-Repeat 20 -V9Ops theme,highlight,fsrs`, có 7 vòng theme, 7 highlight và 6 FSRS. Chỉ theme kèm `control` chờ 15 s, không tính đối chứng vào 20 lượt nhanh. Có thể chạy riêng từng thao tác. Số vòng phải đủ cho mọi thao tác đã chọn.
 
-`-ValidTarget N` (1–100, chỉ V9 trên AVD) thay số vòng cố định của V9 bằng mục tiêu N vòng hợp lệ. Sau mỗi vòng thiếu, harness thêm đúng thao tác đó vào cuối lịch, tối đa 2×N vòng. Với ba thao tác trên và N = 20, cần đủ 7 theme, 7 highlight và 6 FSRS trong tối đa 40 vòng. `v9.repeat` ghi số vòng đã chạy, `validTarget` và `maxRounds` ghi mục tiêu và trần. Vòng thiếu vẫn là `NOT_TESTED` trong báo cáo. Nếu chạm trần mà chưa đủ, ca cũng là `NOT_TESTED`. Lỗi sản phẩm ở bất kỳ lượt nào vẫn được ưu tiên và mất highlight vẫn dừng ngay.
+`-ValidTarget N` (1–100, V9 trên AVD hoặc thiết bị thật) thay số vòng cố định của V9 bằng mục tiêu N vòng hợp lệ. Sau mỗi vòng thiếu, harness thêm đúng thao tác đó vào cuối lịch, tối đa 2×N vòng. Với ba thao tác trên và N = 20, cần đủ 7 theme, 7 highlight và 6 FSRS trong tối đa 40 vòng. `v9.repeat` ghi số vòng đã chạy, `validTarget` và `maxRounds` ghi mục tiêu và trần. Vòng thiếu vẫn là `NOT_TESTED` trong báo cáo. Nếu chạm trần mà chưa đủ, ca cũng là `NOT_TESTED`. Lỗi sản phẩm ở bất kỳ lượt nào vẫn được ưu tiên và mất highlight vẫn dừng ngay.
 
 Harness biên dịch `V9Back.java` một lần, dùng JAR tạm trên AVD do harness mở và dọn sau ca. Trong `fast`, ngay sau khi nhả chạm, một luồng UiAutomation làm mới cây AX và đếm node hiển thị đúng gói, lớp và nhãn. Luồng gửi Back chờ đến khi khớp hoặc tới mốc 440 ms từ đầu chạm. Chỉ nhận mẫu đã đọc xong trước Back. `signal` ghi nhãn hoặc loại tín hiệu, số khớp, lần đọc và thời gian. Thiếu tín hiệu vẫn kiểm thoát và logcat. Hai ảnh bắt buộc là `before` và `reopened`. Riêng `control` có thêm ảnh `applied` trước Back.
 
@@ -289,6 +307,6 @@ Xem các mốc `tap`, `backs` và `elapsedRealtimeNs` trên AVD. `lastActionToBa
 
 H-002 tính `signalToBackMs` từ lần đầu harness đọc được cây UI có tín hiệu đến khi lệnh Back trả về, gồm cả chụp ảnh. Ngưỡng ≤ 1.000 ms, mục tiêu ≤ 500 ms. UI có thể đã đổi trong lúc chờ `uiautomator`. Xem thêm `tapToSignalMs` và `tapToBackMs` tính từ lúc bấm Lưu. Sau 3 cây không có tín hiệu, chỉ dừng loại đó và ghi `NOT_TESTED` cùng lý do trong `trials`. Hai loại còn lại tiếp tục. Thiếu tín hiệu, quá ngưỡng, danh sách chưa đủ hoặc Back chưa thoát thì không kết luận mất.
 
-`PASS` yêu cầu đủ chứng cứ cho ca. DKA và V9 vẫn báo `PRODUCT_BUG_REPRODUCED` khi đã phát hiện lỗi nhưng app chết trước ảnh mở lại. Mã thoát 0 khi thu đủ kết quả, 1 khi còn `NOT_TESTED`, 2 khi có `HARNESS_ERROR` hoặc lỗi dọn tiến trình, 3 khi phát hiện mất nội dung đã xác nhận lưu. Vì H-006 và NP05J còn mở, chạy `-Baseline` có thể trả 1 ngay cả khi đủ năm ca chính.
+`PASS` yêu cầu đủ chứng cứ cho ca. DKA và V9 vẫn báo `PRODUCT_BUG_REPRODUCED` khi đã phát hiện lỗi nhưng app chết trước ảnh mở lại. Mã thoát 0 khi thu đủ kết quả, 1 khi còn `NOT_TESTED`, 2 khi có `HARNESS_ERROR` hoặc lỗi dọn tiến trình, 3 khi phát hiện mất nội dung đã xác nhận lưu. Chạy `-Baseline` có thể trả 1 khi có ca nằm ngoài đích đã chọn hoặc cần đo riêng.
 
 Chạy `gitleaks dir --no-banner --redact <thư-mục-lượt>` rồi xem thủ công ảnh và JSON để loại PHI, PII, đường dẫn cá nhân và nội dung có bản quyền trước khi chia sẻ. Không commit DB, ảnh hay log. Nếu lỗi ở bước chạy, giữ nguyên thư mục lượt và chạy lại vào lượt mới.

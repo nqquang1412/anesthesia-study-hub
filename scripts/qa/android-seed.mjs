@@ -1,11 +1,11 @@
 import path from 'node:path';
-import { clean, delay, Missing, need, plain, seed, seedHash, sha256 } from './common.mjs';
+import { checkRun, clean, delay, Missing, need, plain, seed, seedHash, sha256 } from './common.mjs';
 import { deviceSeedRemote, DeviceGuardError, qaPkg } from './android-host.mjs';
 import { ForegroundError } from './android-foreground.mjs';
 import { verifyQaAvd, withAvdRoot } from './android-adbd.mjs';
 import { goHome, UiError, uiFailure } from './android-home.mjs';
 
-const zip = /^(?:Bản sao lưu nội bộ:\s*)?ash_ui_audit_seed\.zip$/i;
+const zip = /^(?:(?:Bản sao lưu nội bộ|Tệp ZIP ngoài):\s*)?ash_ui_audit_seed\.zip$/i;
 const ack = /^Tôi đã đối chiếu số liệu/;
 const match = (node, rx) => rx.test(node.label) || rx.test(node.desc || '');
 const button = (nodes, rx) => nodes.find(n => n.visible && n.clickable && match(n, rx));
@@ -24,21 +24,38 @@ export function findSafFileNode(safNodes, fileName = 'ash_ui_audit_seed.zip') {
   );
 }
 
-async function confirmSeedPreflight(a, run, wait, tap) {
-  const preflight = nodes => nodes.some(n => match(n, /^Kiểm tra & xác nhận khôi phục dữ liệu$/))
-    && nodes.some(n => match(n, zip)) && nodes.some(n => n.label.includes(seedHash.slice(0,12)));
-  const box = await wait('preflight · ZIP, SHA-256 và xác nhận ghi đè', nodes => {
-    if (!preflight(nodes)) return;
-    const check = nodes.find(n => n.cls === 'CheckBox' && match(n, ack));
-    if (check) return check.visible && check.clickable && check;
-    // Kho trống không yêu cầu requiresOverwriteAck.
-    if (nodes.some(n => match(n, /^Kho hiện tại trống$/))) return 'empty';
+const title = /^Kiểm tra & xác nhận khôi phục dữ liệu$/;
+export function seedPreflight(nodes) {
+  const start = nodes.findIndex(n => match(n, title));
+  if (start < 0) return;
+  const dialog = nodes.slice(start);
+  if (!dialog.some(n => match(n, zip)) || !dialog.some(n => n.label.includes(seedHash.slice(0,12)))) return;
+  const checks = dialog.filter(n => n.cls === 'CheckBox');
+  if (!checks.length && dialog.some(n => match(n, /^Kho hiện tại trống$/))) return 'empty';
+  const [box] = checks;
+  if (checks.length !== 1 || !box.visible || !box.clickable) return;
+  if (match(box, ack)) return box;
+  // WebView 159 tách nhãn thành TextView ngay sau CheckBox trên cùng hàng.
+  const next = dialog[dialog.indexOf(box)+1];
+  if (!box.label && !box.desc && next?.cls === 'TextView' && next.visible && match(next, ack) &&
+      next.b[0] >= box.b[2] && next.b[1] < box.b[3] && next.b[3] > box.b[1]) return box;
+}
+
+async function confirmSeedPreflight(run, wait, tap) {
+  const confirm = nodes => button(nodes.slice(nodes.findIndex(n => match(n,title))), /^Xác nhận khôi phục$/);
+  const { box, enabled } = await wait('preflight · ZIP, SHA-256 và xác nhận ghi đè', nodes => {
+    const box = seedPreflight(nodes);
+    return box && { box, enabled:!!confirm(nodes) };
   }, true, 10);
-  if (box !== 'empty' && !box.checked) tap(box);
-  tap(await wait('preflight · Xác nhận khôi phục', nodes =>
-    preflight(nodes) && button(nodes, /^Xác nhận khôi phục$/), true));
+  // WebView 159 có thể vẫn báo checked=false sau khi đã bật nút xác nhận.
+  // Không bỏ tick. Đọc lại cả nhận dạng ZIP lẫn nút được bật sau thao tác.
+  if (box !== 'empty' && !box.checked && !enabled) tap(box);
+  tap(await wait('preflight · Xác nhận khôi phục', nodes => {
+    const current = seedPreflight(nodes);
+    return current && (current === 'empty') === (box === 'empty') && confirm(nodes);
+  }, true));
   await wait('Đã khôi phục 7 tệp', nodes =>
-    !preflight(nodes) && nodes.some(n => match(n, /(?:^|· )Đã khôi phục 7 tệp\.?(?:$| ·)/)), false, 15);
+    !nodes.some(n => match(n, title)) && nodes.some(n => match(n, /(?:^|· )Đã khôi phục 7 tệp\.?(?:$| ·)/)), false, 15);
   run.seedRestored = true;
 }
 
@@ -121,7 +138,7 @@ export async function restoreSeed(a, run, c, pause = delay, hash = sha256) {
       if (action?.label === 'Khôi phục' && action.visible && action.clickable) return action;
     }, true, 10));
 
-    await confirmSeedPreflight(a, run, wait, tap);
+    await confirmSeedPreflight(run, wait, tap);
   } catch (e) {
     const reason = 'Seed · ' + step + ' · ' + clean(e);
     // Thiếu bước seed là lỗi harness, không để Missing biến thành NOT_TESTED.
@@ -219,6 +236,7 @@ export async function restoreSeedDevice(
       let selected = false;
       for (let i = 0; i < 6 && !selected; i++) {
         await pause(900);
+        checkRun(run);
         if (a.active()) {
           const appNodes = await a.dump();
           if (appNodes.some(n => match(n, /^Kiểm tra & xác nhận khôi phục dữ liệu$/))) {
@@ -271,6 +289,7 @@ export async function restoreSeedDevice(
         let ready = false;
         while (Date.now() < deadline) {
           await pause(1500);
+          checkRun(run);
           if (!a.active()) continue;
           try {
             const appNodes = await a.dump();
@@ -285,7 +304,7 @@ export async function restoreSeedDevice(
     });
 
     run.seedMode = usedManual ? 'saf-manual' : 'saf-download';
-    await confirmSeedPreflight(a, run, wait, tap);
+    await confirmSeedPreflight(run, wait, tap);
   } catch (e) {
     const reason = 'SeedDevice · ' + step + ' · ' + clean(e);
     if (opened && !(e instanceof UiError) && a.active()) throw await uiFailure(a, c, 'seed-error', reason);

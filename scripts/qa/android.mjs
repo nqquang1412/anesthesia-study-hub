@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
-import { delay, need, Missing, clean } from './common.mjs';
-import { DeviceGuardError, diagnostic, parseDisplayMetrics, startActivity } from './android-host.mjs';
+import { delay, runDelay, need, Missing, clean } from './common.mjs';
+import { DeviceGuardError, diagnostic, parseDisplayMetrics, qaPkg, startActivity } from './android-host.mjs';
+import { verifyQaAvd } from './android-adbd.mjs';
 import { ForegroundError, guarded, safPickerPackages } from './android-foreground.mjs';
 import { goHome } from './android-home.mjs';
 import { find, bounds, measure, parse, classifyTheme } from './measure.mjs';
@@ -208,6 +209,34 @@ export function screen(host, { installAx = installHelper } = {}) {
   return { ...host, ...guard, rawAdb: host.adb, png, dump, dumpSaf, closeHelpers, tapXY, tap, start, back, exit, library, reader, manage, draft, type };
 }
 
+export function requireAvdSeed(ids, seeded) {
+  const required = ids.filter(id => ['V9','V11','H-002','IME'].includes(id));
+  need(seeded || !required.length, required.join(', ') + ' trên AVD -read-only cần -Seed -Apk <APK QA> -AppId ' + qaPkg);
+}
+
+// Chỉ ở ranh giới ca. Không can thiệp giữa thao tác lưu, Back và mở lại.
+export async function stopQaIfRunning(a, pause = delay) {
+  need(a.name === qaPkg, 'Chỉ dừng gói QA .w4qa');
+  if (a.usb) {
+    need(typeof a.verifyDevice === 'function', 'Thiếu verifyDevice trước khi dừng QA');
+    a.verifyDevice();
+  } else verifyQaAvd(a);
+  const running = () => {
+    try {
+      const pid = a.shell('pidof', qaPkg);
+      need(/^\d+$/.test(pid), 'PID QA không xác định');
+      return true;
+    } catch (e) {
+      if (e.status === 1 && e.empty && !e.adbCode) return false;
+      throw e;
+    }
+  };
+  if (!running()) return;
+  a.shell('am','force-stop',qaPkg);
+  await pause(400);
+  need(!running() && !a.active(), 'Gói QA chưa dừng trước ca');
+}
+
 export async function init(a, target, restore, c) {
   const { info, shell } = a;
   const wmSize = shell('wm','size');
@@ -225,7 +254,8 @@ export async function init(a, target, restore, c) {
     Object.assign(info, { width, height, dpi: Number(wmDensity.match(/\d+/g)?.at(-1)), fontScale });
     if (target === 'avd') need(size === '1080x2400' && info.dpi === 440 && info.fontScale === 1, 'Sai phoneL');
   }
-  need(!a.active(), 'Ứng dụng đã mở từ trước');
+  if (target === 'device') await stopQaIfRunning(a);
+  else need(!a.active(), 'Ứng dụng đã mở từ trước');
   if (restore) await restore();
   else {
     await a.start();
@@ -239,7 +269,7 @@ export async function init(a, target, restore, c) {
     await a.tap(/^Chung$/);
     await a.tap(/^Tối$/);
     await a.tap(/^Thuần tối$/);
-    await delay(target === 'device' ? 1200 : 15000);
+    await runDelay(a.run,target === 'device' ? 1200 : 15000);
     need(classifyTheme(a.png()) === 'dark', 'Chưa đặt được nền tối');
     info.theme = 'obsidian';
     await goHome(a,c);
@@ -260,6 +290,7 @@ async function weak(a, c) {
 
 export async function android(a, c, repeat, v9Ops, validTarget, extra = {}) {
   const { id } = c.result;
+  if (a.usb || (extra.betweenCases && a.name === qaPkg)) await stopQaIfRunning(a);
   c.step('Đúng đích, version và sách QA synthetic');
   if (id === 'IME') return runIme(a, c);
   if (id === 'IME-VI') return runImeVi(a, c, extra.imeLayout, { imeAutoType: extra.imeAutoType });

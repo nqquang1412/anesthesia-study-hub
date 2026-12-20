@@ -9,6 +9,7 @@ import { syncBuiltinESMExports } from 'node:module';
 import { spawn, spawnSync } from 'node:child_process';
 import { PassThrough } from 'node:stream';
 import timers from 'node:timers/promises';
+import { runInNewContext } from 'node:vm';
 import { artifacts, matrix, old, newRun, clean, Missing, qa, command, save, sha256, seedHash, seed, record } from './common.mjs';
 import { restoreSeed } from './android-seed.mjs';
 import { captureLog, diagExit, symbols, redactLog } from './android-exit.mjs';
@@ -25,12 +26,160 @@ import { dumpUi } from './android.mjs';
 import { captureTheme, fsrsDue, ivoryHint, parseFast, runV9, v9ImagesComplete, v9Operations, v9Target } from './android-v9.mjs';
 import { checkPortFlag, freePort, launchOptions, listTargets, waitForTauri, withCdpPolicy } from './cdp.mjs';
 import { measure, parse, classifyTheme, overlap, logEntry, logSummary, settingsTheme, v9Summary } from './measure.mjs';
-import { acceptDesktop, captureMatrix, marker, matches, matchesStatus } from './windows.mjs';
+import { acceptDesktop, captureMatrix, enter, marker, matches, matchesStatus, negativeEnterStatus, ownsWebviewProfile, positiveEnterStatus, sendImeEnter } from './windows.mjs';
 import { highlightSave, highlightProbe, cardProbe, observeSave, runTrials, trialSummary } from './retention.mjs';
 import { PNG } from 'pngjs';
 
 const read = file => fs.readFileSync(old + '/' + file);
 const offline = { skip: !fs.existsSync(old) };
+
+test('V2 · phân biệt Enter CDP, mã 229 và isComposing mô phỏng với mã 13', async () => {
+  const state = { count:4, selected:-1, submitted:false, section:'Bàn học', focus:'BODY. ' };
+  const event = { trusted:true, key:'Enter', keyCode:13, isComposing:false };
+  for (const kind of ['unselected','ime-229','ime-composing']) {
+    const initial = { ...state, selected:kind === 'unselected' ? -1 : 0 };
+    const key = { ...event, keyCode:kind === 'ime-229' ? 229 : 13,
+      trusted:kind !== 'ime-composing', isComposing:kind === 'ime-composing' };
+    const status = (change, e = key) => negativeEnterStatus(initial,{ ...initial,...change },e,kind);
+    assert.equal(status({}),'PASS');
+    assert.equal(status({ submitted:true }),'PRODUCT_BUG_REPRODUCED');
+    assert.equal(status({ section:'Tổng quan' }),'PRODUCT_BUG_REPRODUCED');
+    assert.equal(status({ count:0 }),'NOT_TESTED');
+    assert.equal(status({},null),'NOT_TESTED');
+    assert.equal(status({},{ ...key,trusted:!key.trusted }),'NOT_TESTED');
+    assert.equal(status({},{ ...key,isComposing:!key.isComposing }),'NOT_TESTED');
+    assert.equal(status({},{ ...key,keyCode:key.keyCode === 229 ? 13 : 229 }),'NOT_TESTED');
+    assert.equal(status({},{ ...key,key:'Process' }),'NOT_TESTED');
+  }
+  const calls = [];
+  const session = { send:(method,args) => calls.push([method,args.type,args.key,args.windowsVirtualKeyCode]),
+    detach:() => calls.push('detach') };
+  const page = { context:() => ({ newCDPSession:p => { assert.equal(p,page); return session; } }) };
+  await sendImeEnter(page);
+  assert.deepEqual(calls,[['Input.dispatchKeyEvent','rawKeyDown','Enter',229],
+    ['Input.dispatchKeyEvent','keyUp','Enter',229],'detach']);
+  session.send = () => { throw new Error('CDP'); };
+  await assert.rejects(sendImeEnter(page),/CDP/);
+  assert.equal(calls.filter(x => x === 'detach').length,2);
+});
+
+test('V2 · AC 005 cho phép đúng 200 ms, vượt ngưỡng là lỗi, thiếu phép đo không đạt', () => {
+  const start = { section:'Bàn học' }, end = { ...start, count:4, submitted:true };
+  const key = { trusted:true, key:'Enter', keyCode:13, isComposing:false, sameFocus:true };
+  assert.equal(positiveEnterStatus(start,end,key,200),'PASS');
+  assert.equal(positiveEnterStatus(start,end,key,200.1),'PRODUCT_BUG_REPRODUCED');
+  assert.equal(positiveEnterStatus(start,end,key,null),'NOT_TESTED');
+  assert.equal(positiveEnterStatus(start,end,{ ...key,sameFocus:false },30),'NOT_TESTED');
+  assert.equal(positiveEnterStatus(start,{ ...end,submitted:false },key,null),'PRODUCT_BUG_REPRODUCED');
+  assert.equal(positiveEnterStatus(start,{ ...end,section:'Tổng quan' },key,30),'PRODUCT_BUG_REPRODUCED');
+});
+
+test('V2 · giữ nguyên 1 → Enter từ sidebar, palette và BODY trước các ca IME, trả focus sau khi đo', async t => {
+  const timeout = t.mock.method(timers,'setTimeout',async () => {});
+  syncBuiltinESMExports();
+  t.after(() => { timeout.mock.restore(); syncBuiltinESMExports(); });
+  for (const [followOption, failIme] of [[false,false],[true,false],[true,true]]) {
+    const steps = [], presses = [], restored = [];
+    let options, listener, changed, clock = 0;
+    const window = {
+      addEventListener(_,fn) { listener = fn; },
+      removeEventListener() { listener = null; },
+    };
+    const document = { querySelector:() => ({ ariaLabel:'Bàn học' }), querySelectorAll:() => options };
+    const el = (tagName,cls,ariaLabel) => ({
+      tagName, classList:[cls], ariaLabel, closest:() => !!ariaLabel, matches:() => false, isConnected:true,
+      blur() { document.activeElement = document.body; },
+      focus() { document.activeElement = this; restored.push(this); },
+      dispatchEvent(e) { listener(e); },
+    });
+    document.body = el('BODY');
+    const sidebar = el('BUTTON','nav','Bàn học'), main = el('MAIN','main-stage');
+    const open = focus => {
+      options = [el('BUTTON','option-btn'),el('BUTTON','option-btn')];
+      document.activeElement = focus;
+    };
+    const evaluate = (fn,arg) => runInNewContext('(' + fn + ')(arg)',{
+      arg, document, window, performance:{ now:() => clock },
+      KeyboardEvent:class { constructor(_,init) { Object.assign(this,init,{ isTrusted:false }); } },
+      MutationObserver:class {
+        constructor(fn) { this.fn = fn; }
+        observe() { changed = this.fn; }
+        disconnect() { changed = null; }
+      },
+    });
+    const locator = name => ({
+      first() { return this; }, filter() { return this; }, waitFor() {}, fill() {}, isVisible:() => false,
+      click() {
+        if (name.includes('Bàn học')) open(sidebar);
+        if (name.includes('role=option')) open(main);
+      },
+    });
+    const keydown = keyCode => listener({ key:'Enter', keyCode, isTrusted:true, isComposing:false });
+    const page = {
+      locator, getByRole:(_,opts) => locator(opts.name), getByText:locator, evaluate,
+      evaluateHandle:fn => {
+        const saved = evaluate(fn);
+        return { evaluate:f => f(saved), dispose:() => assert.equal(document.activeElement,saved) };
+      },
+      screenshot() {}, waitForFunction:async fn => assert.ok(evaluate(fn)),
+      context:() => ({ newCDPSession:() => ({
+        send(_,args) {
+          if (failIme) throw new Error('CDP');
+          if (args.type === 'rawKeyDown') keydown(args.windowsVirtualKeyCode);
+        }, detach() {},
+      }) }),
+      keyboard:{ press(key) {
+        if (key === 'Control+k') return;
+        presses.push([key,document.activeElement]);
+        if (key === '1') {
+          options[0].ariaPressed = 'true';
+          if (followOption) document.activeElement = options[0];
+        } else {
+          keydown(13);
+          if (options[0].ariaPressed) {
+            for (const option of options) option.disabled = true;
+            clock += 175;
+            changed();
+          }
+        }
+      } },
+    };
+    const result = enter(page,{ step:(name,data) => steps.push({ name,...data }), shot() {} });
+    if (failIme) await assert.rejects(result,/Thiếu bằng chứng Enter/);
+    else assert.equal(await result,false);
+    assert.deepEqual(steps.slice(0,3).map(s => s.name),['sidebar','palette','body']);
+    for (const [i,focus] of [sidebar,main,document.body].entries()) {
+      const [digit,submit] = presses.slice(i*2,i*2+2);
+      assert.equal(digit[0],'1');
+      assert.equal(digit[1],focus);
+      assert.equal(submit[0],'Enter');
+      if (followOption) assert.equal(submit[1].classList[0],'option-btn');
+      else assert.equal(submit[1],focus);
+      assert.equal(steps[i].ready.focus,steps[i].selected.focus);
+      assert.equal(steps[i].event.focus,steps[i].ready.focus);
+      assert.equal(steps[i].ms,175);
+    }
+    assert.equal(steps.length,12);
+    for (const s of steps) {
+      assert.equal(s.status,failIme && s.name.endsWith('-ime-229') ? 'NOT_TESTED' : 'PASS');
+    }
+    assert.equal(steps.filter(s => s.source === 'synthetic-dom' && s.event.isComposing).length,3);
+    assert.equal(restored.length,6);
+    for (let i = 0; i < restored.length; i += 2) assert.equal(restored[i],restored[i+1]);
+    assert.equal(changed,null);
+    assert.equal(listener,null);
+  }
+});
+
+test('CDP · nhận diện EXE tự quản profile qua dấu legacy-prefs', t => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(),'ash-profile-'));
+  t.after(() => fs.rmSync(dir,{ recursive:true,force:true }));
+  const exe = path.join(dir,'stub.bin');
+  for (const [data,expected] of [['legacy',false],['\0legacy-prefs\0',true]]) {
+    fs.writeFileSync(exe,data);
+    assert.equal(ownsWebviewProfile(exe),expected);
+  }
+});
 
 test('Windows · dùng cwd bản sao, chỉ đặt cờ CDP và hồ sơ cho tiến trình con', () => {
   const parent = { Path: 'test', WebView2_Additional_Browser_Arguments: 'old', WEBVIEW2_USER_DATA_FOLDER: 'old' };
@@ -149,14 +298,39 @@ test('CDP · chỉ chấp nhận đúng cổng của WebView2 con, gợi ý poli
         & .\probe.ps1 -CheckPort -AppId 17 -Port 9333 -Exe stub -WaitSeconds 0
       }
       # #123: WebView2 ẩn legacy-prefs (không cổng) đứng trước cửa sổ main có cổng.
-      $cmd = @('web --user-data-dir=legacy', 'web --type=renderer', 'web --user-data-dir=data\webview --remote-debugging-port=9333')
+      $cmd = @($null, 'web --user-data-dir=legacy', 'web --type=renderer', 'web --user-data-dir=data\webview --remote-debugging-port=9333')
+      & .\probe.ps1 -CheckPort -AppId 17 -Port 9333 -Exe stub -WaitSeconds 0
+      $cmd = @($null, 'web --type=renderer')
+      & .\probe.ps1 -CheckPort -AppId 17 -Port 9333 -Exe stub -WaitSeconds 0
+      function Get-Process { return $null }
       & .\probe.ps1 -CheckPort -AppId 17 -Port 9333 -Exe stub -WaitSeconds 0
     `], { cwd: import.meta.dirname });
-    assert.deepEqual(status.split(/\r?\n/), ['ignored','ignored','ready','ready']);
+    assert.deepEqual(status.split(/\r?\n/), ['ignored','ignored','ready','ready','missing','exited']);
+    assert.throws(() => checkPortFlag('missing','env'), /sau 15 s/);
+    assert.throws(() => checkPortFlag('exited','env'), /thoát trước/);
     assert.throws(() => checkPortFlag('ignored', 'env'), e => e instanceof Missing &&
       e.message === 'webview2 bỏ qua WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS; thử -CdpViaPolicy');
     assert.throws(() => checkPortFlag('ignored', 'policy-hkcu'), /policy HKCU/);
     assert.throws(() => checkPortFlag('ignored', 'tauri-config'), /EXE QA/);
+  });
+
+test('CDP · probe quét nhiều lần đến hết hạn hoặc EXE dừng sau khi đã thấy WebView',
+  { skip:process.platform !== 'win32' }, () => {
+    const out = command('powershell.exe',['-NoProfile','-NonInteractive','-Command',String.raw`
+      function Get-Process {
+        $global:passes++
+        if (!$leave -or $global:passes -eq 1) { [pscustomobject]@{ Path='stub' } }
+      }
+      function Get-CimInstance {
+        if ($leave) { [pscustomobject]@{ CommandLine='web --user-data-dir=legacy' } }
+      }
+      foreach ($leave in $false,$true) {
+        $global:passes = 0
+        & .\probe.ps1 -CheckPort -AppId 17 -Port 9333 -Exe stub -WaitSeconds 1
+        if ($global:passes -lt 2) { throw 'probe did not retry' }
+      }
+    `],{ cwd:import.meta.dirname });
+    assert.deepEqual(out.split(/\r?\n/),['missing','exited']);
   });
 
 test('CDP · mock HKCU phục hồi khi thành công, lỗi, EOF và chặn ash-app đang chạy',
@@ -1485,16 +1659,17 @@ const finishLine = (name,ms) => (ms/1000).toFixed(3) + ' 598 1805 I wm_finish_ac
 const tapLine = 'ASH_V9_TAP 100000 0';
 const backLine = ms => 'ASH_V9_BACK ' + (100000+ms) + ' ' + ms*1e6 + ' ' + (ms*1e6+40000000);
 
-function fakeV9(plan, useJar = false) {
+function fakeV9(plan, useJar = false, device = false) {
   const dark = themeFrame(0x161a20ff), light = themeFrame(0xfbf9f5ff);
   const steps = [], result = { steps, key: 'V9-avd', images: [] };
   const c = { result, step: (name, t) => steps.push({ name, ...t }),
     shot(name) { result.images.push('V9-avd/' + name + '.png'); },
     log(name, data) { (result.logs ??= {})[name] = data; return name; } };
   let foreground = false, stage = 'before', marker, item, jar, restored;
-  const calls = [];
+  const calls = [], pauses = [];
   const a = {
-    name: pkg, active: () => foreground, assertForeground: () => assert.ok(foreground),
+    name: device ? qaPkg : pkg, usb:device, verifyDevice() {},
+    active: () => foreground, assertForeground: () => assert.ok(foreground),
     ownsPort: () => true, info: { width: 1080, height: 2400 },
     exit() { assert.equal(stage, 'before'); foreground = false; },
     start() {
@@ -1524,12 +1699,25 @@ function fakeV9(plan, useJar = false) {
     shell(cmd, ...args) {
       if (['mkdir','chmod','rm','rmdir'].includes(cmd)) return calls.push([cmd,...args]);
       if (cmd === 'pidof') return stage === 'opened' ? item.newPid ?? '442' : '442';
+      if (device && cmd === 'date' && args[0] !== '+%s') return '2026-12-20T12:00:00';
+      if (device && cmd === 'dumpsys') return item.dropbox ??
+        'Drop box contents: 3 entries\nSearching for: 2026-12-20 '+args.at(-1)+'\n(No entries found.)';
       if (cmd === 'date') return '100';
       assert.equal(cmd, 'log');
       marker = args.at(-1);
       item = plan.shift();
     },
     adb(args) {
+      if (device) {
+        if (args[3] === 'exit-info') {
+          stage = 'before';
+          marker = null;
+          if (item.exitDenied) throw new Error('Permission Denial');
+          return 'ACTIVITY MANAGER PROCESS EXIT INFO';
+        }
+        assert.equal(args[0],'logcat');
+        return '';
+      }
       if (args[0] === 'emu') return 'ash_audit_v030';
       if (args[1] === 'getprop') return '35';
       if (args[0] === 'push') {
@@ -1570,9 +1758,65 @@ function fakeV9(plan, useJar = false) {
     const signal = item.timeout ? '0 0' : '80000000 91000000';
     return [tapLine,backLine(item.last),`ASH_V9_AX 0 ${signal} ${sent} ${sent+40000000} ${item.timeout ? '-1 0' : (item.hits ?? 1)+' 3'}`].join('\n');
   };
-  return { result, calls, run: validTarget => runV9(a, c, plan.length / 2, ['theme'],
-    { validTarget, pause: () => {}, input: useJar ? undefined : input }) };
+  const withPoll = (...args) => {
+    let output = input(...args);
+    if (!device || args.length === 2) return output;
+    const sent = item.last*1e6, observed = sent + (item.exitMs ?? 90)*1e6;
+    if (!item.noWait) output += '\nASH_V9_WAIT '+sent+' 800';
+    if (foreground || item.noPoll) return output;
+    const times = item.times?.map(ms => sent + ms*1e6) ?? [observed,observed+63e6];
+    const poll = ['ASH_V9_POLL',sent,times.length,...times].join(' ');
+    return output+'\n'+poll+(item.duplicate ? '\n'+poll : '');
+  };
+  return { result, calls, pauses, run: validTarget => runV9(a, c, plan.length / 2, ['theme'],
+    { validTarget, pause: ms => { pauses.push(ms); }, input: useJar ? undefined : withPoll }) };
 }
+
+test('V9 NP05J · tách Back đầu và cuối, không suy ra PASS từ PID còn sống', async () => {
+  const good = fakeV9([{depth:2,times:[80,211.25,410,500,570]},{}],false,true);
+  assert.equal(await good.run(),false);
+  const [fast,control] = good.result.steps;
+  assert.equal(fast.firstBackToExitMs,1500);
+  assert.equal(fast.lastBackToExitMs,500);
+  assert.equal(fast.lastActionToExitMs,1865);
+  assert.equal(fast.backs[1].poll.samples,5);
+  assert.equal(fast.backs[1].poll.periodMs,198.75);
+  assert.equal(fast.lastBackToExitErrorMs,198.75);
+  assert.equal(good.result.v9.rounds[0].lastBackToExitErrorMs,198.75);
+  assert.equal(control.lastBackToExitErrorMs,63);
+  assert.equal(control.firstBackToExitMs,control.lastBackToExitMs);
+  assert.equal(good.result.v9.validRounds,1);
+  assert.equal(fast.logcat.FORTIFY,null);
+  for (const change of [{noPoll:true},{duplicate:true},{exitMs:10},{exitMs:501},{exitMs:1001},
+    {times:[100]},{times:[70,70,140]},{times:[80,60,130]},{times:[90,841]},
+    {dropbox:'Permission Denial'},{exitDenied:true}]) {
+    const h = fakeV9([change,{}],false,true);
+    await assert.rejects(h.run(),Missing);
+    assert.equal(h.result.v9.validRounds,0);
+    assert.equal(h.result.steps[0].status,'NOT_TESTED');
+    if (change.dropbox || change.exitDenied) {
+      assert.equal(h.result.steps[0].abort,null);
+      assert.equal(h.result.steps[0].lastBackToExitMs,90);
+      assert.match(h.result.steps[0].reason,/DropBox|exit-info/);
+    }
+  }
+  const changed = fakeV9([{newPid:'443',noPoll:true},{}],false,true);
+  assert.equal(await changed.run(),true);
+  assert.equal(changed.result.steps[0].abort,true);
+});
+
+test('V9 · mỗi Back chỉ nghỉ 800 ms một lần trên AVD và NP05J, kể cả Back trung gian', async () => {
+  for (const [device,noWait] of [[false,false],[true,false],[true,true]]) {
+    const h = fakeV9([{depth:3,noWait},{depth:2,noWait}],false,device);
+    assert.equal(await h.run(),false);
+    const backs = h.result.steps.flatMap(t => t.backs);
+    const helperWaits = backs.filter(b => b.waitedMs === 800).length;
+    assert.equal(helperWaits,device && !noWait ? 5 : 0);
+    assert.equal(h.pauses.filter(ms => ms === 800).length + helperWaits,5);
+    assert.equal(backs.filter(b => b.poll).length,device ? 2 : 0);
+    assert.equal(h.pauses.filter(ms => ms === 1600).length,2);
+  }
+});
 
 test('V9 · JDK/D8 SDK 35, adb giả nhận AX trước Back, không truyền PNG, dọn JAR',
   { skip: !process.env.JAVA_HOME || !process.env.ANDROID_HOME || process.platform !== 'win32' }, async () => {

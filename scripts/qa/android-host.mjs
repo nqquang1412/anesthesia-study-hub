@@ -18,7 +18,7 @@ import {
   waitDeviceOrientation,
   withDeviceRotation,
 } from './android-device.mjs';
-import { need, plain, qa, delay, command, clean, Missing, ps, sha256, hasSecret } from './common.mjs';
+import { checkRun, need, plain, qa, delay, runDelay, command, clean, Missing, ps, sha256, hasSecret } from './common.mjs';
 
 export const pkg = 'app.anesthesiastudyhub.rs';
 export const qaPkg = pkg + '.w4qa';
@@ -56,7 +56,7 @@ export function diagnostic(buf, target) {
 }
 
 function sensitiveDump(args) {
-  return args[0] === 'logcat' || ['ps','debuggerd'].includes(args[1]) || args[3] === 'exit-info';
+  return args[0] === 'logcat' || ['ps','debuggerd'].includes(args[1]) || args[3] === 'exit-info' || args[2] === 'dropbox';
 }
 
 export function adbFailure(args, target, { error, status, stderr, stdout }) {
@@ -185,6 +185,7 @@ export async function deviceSession(use, apk, { confirmed = false, run = null, a
 
   const host = app(adb, qaPkg, apk);
   host.usb = true;
+  host.run = run;
   host.verifyDevice = verifyDevice;
   host.deviceCtx = deviceCtx;
   host.deviceMeta = meta;
@@ -224,8 +225,8 @@ export async function deviceSession(use, apk, { confirmed = false, run = null, a
   let cleanup;
   try {
     if (Math.abs(originalNum - 1.0) >= 0.001) {
-      await setDeviceFontScale(host, '1.0', pause);
       fontChanged = true;
+      await setDeviceFontScale(host, '1.0', pause);
     }
     host.info.fontScale = 1.0;
     if (autoRotate) {
@@ -243,8 +244,7 @@ export async function deviceSession(use, apk, { confirmed = false, run = null, a
     primary = e;
   } finally {
     try {
-      const currentFont = readDeviceFontScale(host.shell);
-      const needsRestore = fontChanged || currentFont !== originalFont;
+      const needsRestore = fontChanged || readDeviceFontScale(host.shell) !== originalFont;
       if (needsRestore) {
         await setDeviceFontScale(host, originalFont, pause);
       }
@@ -408,7 +408,7 @@ function ports() {
     .filter(([proto, local, , , pid]) => proto === 'TCP' && /:556[01]$/.test(local) && Number(pid) > 0);
 }
 
-export async function emulator(use, apk, appId = pkg, preserveDisplay = false) {
+export async function emulator(use, apk, appId = pkg, preserveDisplay = false, run) {
   const ini = fs.readFileSync(plain(path.join(home, avd + '.ini')), 'utf8');
   const dir = plain(path.join(home, avd + '.avd'));
   need(ini.match(/^path=(.+)$/m)?.[1].trim() === dir && /^target=android-35\s*$/m.test(ini), 'AVD ngoài vùng QA');
@@ -431,10 +431,11 @@ export async function emulator(use, apk, appId = pkg, preserveDisplay = false) {
     local.endsWith(':' + port) && remote.endsWith(':0') && owner === pid);
   try {
     await waitForBoot(adb, last => {
+      checkRun(run);
       if (child.exitCode !== null || child.signalCode) {
         throw new Error(`emulator exit ${child.signalCode || child.exitCode} · ${last} · ${error}`);
       }
-    });
+    }, ms => runDelay(run,ms));
     pid = ps('emulator-pid.ps1', '-Launcher', child.pid);
     need(ownsPort(), 'Sai PID AVD');
     assertAvd(adb);

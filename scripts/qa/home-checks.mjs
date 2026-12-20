@@ -59,12 +59,15 @@ for (const [name,pages,expected] of [
   ['Thêm khi thiếu tab',[[node('Thêm')],[node('Thêm mục điều hướng','Dialog'),node('Đóng điều hướng'),
     node('Tổng quan','Button','Thêm mục điều hướng')],home],['Thêm','Tổng quan']],
   ['IME · đầu sheet ngoài viewport',[[node('Về tủ sách'),node(sheet,'Dialog'),
-    { ...node('Đóng khung ghi chú highlight'),visible:false },node('Hủy'),node('Lưu highlight')],
+    { ...node('Đóng khung ghi chú highlight'),visible:false },node('','EditText'),node('','EditText'),node('Hủy'),node('Lưu highlight')],
     [node('Về tủ sách')],[tab],[node('Hàng đợi ôn tập FSRS hôm nay','View')]],['Hủy','Về tủ sách','Tổng quan']],
   ['Matrix · rời phiên Gia sư về Thiết lập',[[node('Rời phiên Gia sư?','Dialog'),node('Ở lại'),node('Về thiết lập')],
     [node('Thiết lập')],home],['Về thiết lập','Thiết lập']],
   ['Matrix · rời phiên Gia sư (AlertDialog WebView 159)',[[node('Rời phiên Gia sư?','AlertDialog'),node('Ở lại'),node('Về thiết lập')],
     [node('Thiết lập')],home],['Về thiết lập','Thiết lập']],
+  ['Matrix · tiêu đề Gia sư xuống dòng trong TextView con',[[node('','AlertDialog'),
+    node('Rời phiên\nGia\u00a0sư?','TextView'),node('Bạn có thể mở lại phiên từ Bàn học.','TextView'),
+    node('Ở lại'),node('Về thiết lập')],home],['Về thiết lập']],
   ['IME · lưu nháp trước khi rời',[[tab],[node('Lưu nháp và rời trình sửa?','Dialog'),node('Lưu và rời')],home],
     ['Tổng quan','Lưu và rời']],
 ]) {
@@ -138,6 +141,19 @@ test('Tổng quan · không hủy ghi chú khác, mã ở ô thẻ hoặc mã ch
   for (const page of [draft('khác'),draft('qaime '),draft('QA-1 ghi chú'),tag]) {
     const h = fixture(page,confirm,home);
     await assert.rejects(h.run(() => {}),/Chưa xác minh nháp ghi chú/);
+    assert.deepEqual(h.actions,[]);
+  }
+});
+
+test('Tổng quan · không hủy khi thiếu, thừa hoặc đảo ô và không tự rời phiên lạ', async () => {
+  const reversed = draft('qaime');
+  reversed[2].b = [0,80,50,100];
+  for (const page of [draft('').filter((_,i) => i !== 2), [...draft(''),node('','EditText')], reversed,
+    [node('Rời phiên khác?','Dialog'),node('Ở lại'),node('Về thiết lập')],
+    [node('Rời phiên Gia sư khác?','AlertDialog'),node('Ở lại'),node('Về thiết lập')],
+    [node('Rời phiên Gia sư?','Dialog'),node('Về thiết lập')]]) {
+    const h = fixture(page,home);
+    await assert.rejects(h.run(() => {}),/Không về được Tổng quan/);
     assert.deepEqual(h.actions,[]);
   }
 });

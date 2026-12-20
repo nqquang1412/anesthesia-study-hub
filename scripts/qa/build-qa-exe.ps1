@@ -13,8 +13,16 @@ try {
         if (!$git) { throw 'Missing git.exe' }
         $env:Path = "$($git.DirectoryName);$previousPath"
     }
-    & node "$PSScriptRoot\build-qa-exe.mjs" $Port $Ref
-    if ($LASTEXITCODE -ne 0) { throw "QA build failed ($LASTEXITCODE)" }
+    $node = (Get-Command node.exe -CommandType Application -ErrorAction Stop).Source
+    # PowerShell 5.1 có thể chuyển stderr tiến độ của Tauri thành NativeCommandError.
+    try {
+        $ErrorActionPreference = 'Continue'
+        & $node "$PSScriptRoot\build-qa-exe.mjs" $Port $Ref
+        $buildExit = $LASTEXITCODE
+    } finally {
+        $ErrorActionPreference = 'Stop'
+    }
+    if ($buildExit -ne 0) { throw "QA build failed ($buildExit)" }
 } finally {
     $env:Path = $previousPath
 }

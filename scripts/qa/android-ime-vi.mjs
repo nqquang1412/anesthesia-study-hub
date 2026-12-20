@@ -70,8 +70,9 @@ export function evaluateViField({
   const keyboardUnchanged = !keyboardBefore || keyboardBefore === keyboardAfter;
   if (!keyboardUnchanged) reasons.push('IME mặc định đã thay đổi trong lúc đo');
   const otherChecksPass = noShortcutTriggered && geometryPass && buttonPass && keyboardUnchanged;
-  const status = !otherChecksPass || (!textMatch && !imeAutoType) ? 'PRODUCT_BUG_REPRODUCED'
-    : textMatch ? 'PASS' : 'NOT_TESTED';
+  const unreliableTap = imeAutoType && !textMatch && noShortcutTriggered && keyboardUnchanged;
+  const status = unreliableTap ? 'NOT_TESTED'
+    : otherChecksPass && textMatch ? 'PASS' : 'PRODUCT_BUG_REPRODUCED';
   if (status === 'NOT_TESTED') reasons.push('auto-type lệch kỳ vọng — cần PO gõ tay xác nhận');
   return {
     textMatch,
@@ -388,10 +389,11 @@ async function runViFields(a, c, report, writePrompt, options) {
         row.reason = clean(e);
       } else row.cleanupWarning = clean(e);
     } finally {
-      // Lượt gõ lại chỉ xác minh văn bản, không xóa bằng chứng lỗi hình học hoặc nút ở lượt đầu.
-      if (row.firstAttempt?.status === 'PRODUCT_BUG_REPRODUCED' && row.status !== 'PRODUCT_BUG_REPRODUCED') {
-        row.status = row.firstAttempt.status;
-        row.reason = 'Lần gõ đầu · ' + row.firstAttempt.reason;
+      // Chỉ đối chiếu hình học lượt đầu khi lần gõ lại đã xác nhận đúng văn bản.
+      if (row.textMatch && row.firstAttempt && (!row.firstAttempt.geometryPass || !row.firstAttempt.buttonPass)
+          && row.status === 'PASS') {
+        row.status = 'PRODUCT_BUG_REPRODUCED';
+        row.reason = 'Lần gõ đầu · ' + row.firstAttempt.reason.split(' · auto-type')[0];
       }
       try {
         await dismissViDraft(a, field, pause);

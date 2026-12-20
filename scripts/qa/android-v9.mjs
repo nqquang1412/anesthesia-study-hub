@@ -1,5 +1,5 @@
 import { createHash, randomBytes } from 'node:crypto';
-import { clean, delay, Missing, need } from './common.mjs';
+import { clean, runDelay, Missing, need } from './common.mjs';
 import { appPid, captureDeviceExitEvidence, captureLog, deviceClock, deviceLogdDisabled, markLog } from './android-exit.mjs';
 import { goHome } from './android-home.mjs';
 import { installHelper } from './ax-hold.mjs';
@@ -53,6 +53,26 @@ function coordinates(a, save) {
   return [x,y];
 }
 
+const backPauseMs = 800;
+
+function readPoll(lines, sent, done) {
+  const polls = lines.filter(s => s.startsWith('ASH_V9_POLL '));
+  if (polls.length !== 1) return;
+  const [, back, count, ...times] = polls[0].split(' ');
+  if (back !== sent || times.length < 2 || count !== String(times.length) ||
+      !times.every(t => /^\d+$/.test(t))) return;
+  const ns = times.map(BigInt);
+  if (ns[0] < BigInt(done) || ns.at(-1) - BigInt(done) > BigInt(backPauseMs) * 1000000n) return;
+  // Khoảng lớn nhất giữa hai lần đọc xong, kể cả khi dumpsys chậm hơn mục tiêu 50 ms.
+  let max = 0n;
+  for (let i = 1; i < ns.length; i++) {
+    const gap = ns[i] - ns[i-1];
+    if (gap <= 0n) return;
+    if (gap > max) max = gap;
+  }
+  return { observed:times.at(-2), confirmed:times.at(-1), samples:times.length, periodMs:Number(max)/1e6 };
+}
+
 function stamp(output, type) {
   const rows = output.split(/\r?\n/).filter(s => s.startsWith('ASH_V9_' + type + ' '));
   const values = rows[0]?.split(' ').slice(1);
@@ -60,11 +80,31 @@ function stamp(output, type) {
     values.every(v => /^\d+$/.test(v)) && Number.isSafeInteger(Number(values[0])), 'Sai mốc V9 ' + type);
   const [epoch, sent, done] = values;
   if (done) need(BigInt(done) >= BigInt(sent), 'Sai thứ tự nhả Back');
-  return { epochMs:Number(epoch), sent, done };
+  const result = { epochMs:Number(epoch), sent, done };
+  if (type === 'BACK') {
+    const lines = output.split(/\r?\n/);
+    const waits = lines.filter(s => s.startsWith('ASH_V9_WAIT '));
+    if (waits.length === 1 && waits[0] === `ASH_V9_WAIT ${sent} ${backPauseMs}`) result.waitedMs = backPauseMs;
+    const poll = readPoll(lines,sent,done);
+    if (poll) result.poll = poll;
+  }
+  return result;
+}
+
+export function deviceBackTiming(tap, backs) {
+  const last = backs?.at(-1);
+  if (!tap || !last?.poll || !(last.poll.periodMs > 0)) return null;
+  const exit = BigInt(last.poll.observed);
+  const ms = event => Number(exit - BigInt(event.sent)) / 1e6;
+  if (ms(last) <= 0 || ms(backs[0]) < ms(last) || ms(tap) <= ms(backs[0]) ||
+      backs.slice(0,-1).some(back => back.poll)) return null;
+  return { timingSource:'topResumedActivity', lastActionToExitMs:ms(tap),
+    firstBackToExitMs:ms(backs[0]), lastBackToExitMs:ms(last), lastBackToExitErrorMs:last.poll.periodMs };
 }
 
 // Chỉ đọc log đã được lọc theo mốc và component. Không tính thời gian đợi adb hay mở lại.
-function exitTiming(log, tap, last) {
+function exitTiming(log, tap, backs) {
+  const last = backs.at(-1);
   const finishes = [];
   for (const line of log.split(/\r?\n/)) {
     const tag = logEntry(line)?.tag;
@@ -80,13 +120,15 @@ function exitTiming(log, tap, last) {
   // Đối chiếu hai đồng hồ AVD để loại lượt có bước nhảy giờ giữa chạm và Back.
   need(toLast > 0 && Math.abs(last.epochMs - tap.epochMs - toLast) <= 5 &&
     lastBackToExitMs > 0, 'Mốc Back và Activity finish không khớp');
-  return { finishEpochMs, lastBackToExitMs, lastActionToExitMs:finishEpochMs - tap.epochMs };
+  return { timingSource:'wm_finish_activity', finishEpochMs, firstBackToExitMs:finishEpochMs - backs[0].epochMs,
+    lastBackToExitMs, lastBackToExitErrorMs:null, lastActionToExitMs:finishEpochMs - tap.epochMs };
 }
 
 async function exitByBack(a, trial, pause, input) {
   // Back đầu có thể đã đóng Activity (v0.3.0) hoặc chỉ lùi một cấp (#119).
   for (;;) {
-    await pause(800);
+    // Trên NP05J, helper đã chờ song song với thăm dò, kể cả khi Back chỉ lùi một cấp.
+    if (!a.usb || !trial.backs.at(-1).waitedMs) await pause(backPauseMs);
     trial.backExited = !a.active();
     if (trial.backExited) break;
     need(trial.backs.length < 6, 'Sau 6 Back app vẫn ở foreground');
@@ -256,6 +298,10 @@ async function measureBack(a, c, key, trial, pause, input) {
       trial.appliedTheme = sample.appliedTheme;
     }
     await exitByBack(a, trial, pause, input);
+    if (a.usb) {
+      const measured = deviceBackTiming(trial.tap,trial.backs);
+      if (measured) Object.assign(trial,measured);
+    }
     await a.start();
     reopenedPid = appPid(a);
     await goHome(a,c,pause);
@@ -267,15 +313,16 @@ async function measureBack(a, c, key, trial, pause, input) {
         ? captureDeviceExitEvidence(a, c, key, trial, mark, pid, reopenedPid, since)
         : { log: captureLog(a, c, key, trial, mark, pid, reopenedPid), logdDisabled: false, exitCrash: false, pidChanged: Boolean(reopenedPid && reopenedPid !== pid) };
       if (ev.logdDisabled) {
-        trial.abort = Boolean(ev.exitCrash || ev.pidChanged);
-        trial.lastBackToExitMs = null;
-        trial.lastActionToExitMs = null;
+        const crash = ev.exitCrash || ev.pidChanged;
+        trial.abort = crash ? true : trial.crashEvidence?.status === 'PASS' ? false : null;
+        if (!trial.lastBackToExitMs) trial.reason ??= 'NOT_TESTED · thiếu hai mẫu Activity sau Back cuối';
+        if (!crash && trial.abort === null) trial.reason ??= trial.crashEvidence?.reason ?? 'Thiếu bằng chứng crash';
       } else {
         const { logcat } = trial;
         need(logcat.lines > 0, 'Thiếu dòng logcat thuộc gói hoặc PID QA');
         logcat.pidChanged = !!reopenedPid && reopenedPid !== pid;
         trial.abort = !!(logcat.FORTIFY || logcat.fatal || logcat.died || logcat.pidChanged);
-        if (trial.backExited) Object.assign(trial, exitTiming(ev.log, trial.tap, trial.backs.at(-1)));
+        if (trial.backExited) Object.assign(trial, exitTiming(ev.log, trial.tap, trial.backs));
       }
     } catch (e) {
       const detail = (failure ? clean(failure) + ' · ' : '') + clean(e);
@@ -309,7 +356,7 @@ export function v9ImagesComplete({ key, images, steps }) {
   });
 }
 
-export async function runV9(a, c, repeat, ops = ['theme'], { validTarget, pause = delay, input } = {}) {
+export async function runV9(a, c, repeat, ops = ['theme'], { validTarget, pause = ms => runDelay(a.run,ms), input } = {}) {
   const trials = [];
   const plan = Array.from({ length: validTarget ?? repeat }, (_, i) => ops[i % ops.length]);
   let helper;
@@ -333,19 +380,14 @@ export async function runV9(a, c, repeat, ops = ['theme'], { validTarget, pause 
         } finally {
           trial.toBackMs = trial.lastActionToBackMs;
           if (mode === 'fast') {
-            if (trial.logcatStatus === deviceLogdDisabled) {
-              trial.timing = 'NOT_TESTED (logd tắt)';
-            } else {
-              trial.timing = timing(trial.lastBackToExitMs);
-              if (trial.timing !== 'đạt ngưỡng nhắm') trial.reason ??= 'Back nhanh · ' + trial.timing;
-            }
+            trial.timing = timing(trial.lastBackToExitMs);
+            if (trial.timing !== 'đạt ngưỡng nhắm') trial.reason ??= 'Back nhanh · ' + trial.timing;
           }
           if (op === 'highlight' && trial.lostChange) c.result.p0 = true;
-          const hasLogEvidence = trial.logcat?.lines > 0 || trial.logcatStatus === deviceLogdDisabled;
-          trial.status ??= c.result.p0 ? 'PRODUCT_BUG_REPRODUCED'
-            : !hasLogEvidence ? 'NOT_TESTED'
-            : trial.abort || trial.lostChange || trial.logcat?.ANR ? 'PRODUCT_BUG_REPRODUCED'
-            : trial.reason || trial.abort !== false || trial.lostChange !== false ? 'NOT_TESTED' : 'PASS';
+          const hasEvidence = trial.logcat?.lines > 0 || trial.crashEvidence?.status === 'PASS';
+          const loss = trial.lostChange && (hasEvidence || trial.logcatStatus === deviceLogdDisabled);
+          trial.status ??= c.result.p0 || trial.abort || trial.logcat?.ANR || loss ? 'PRODUCT_BUG_REPRODUCED'
+            : !hasEvidence || trial.reason || trial.abort !== false || trial.lostChange !== false ? 'NOT_TESTED' : 'PASS';
           trials.push(trial);
           c.result.v9 = v9Summary(trials, validTarget ? round : repeat, ops);
           if (validTarget) Object.assign(c.result.v9, { validTarget, maxRounds: 2*validTarget });
