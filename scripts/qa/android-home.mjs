@@ -106,9 +106,9 @@ export async function goHome(a, c, pause = delay, closeKeyboard) {
       } else {
         hit ??= button(nodes,/^Đóng Cài đặt$/) ?? button(nodes,close);
         if (!hit && dialog) hit = button(overlay,/^Hủy$/);
-        // Rời phiên (Gia sư…) chỉ về Thiết lập, phiên mở lại được từ Bàn học — không mất dữ liệu đã lưu.
-        // WebView 159 báo hộp này là AlertDialog (không phải Dialog) nên dò theo nội dung, không theo lớp.
-        if (!hit && find(overlay,/^Rời phiên Gia sư\?$/) && button(overlay,/^Ở lại$/)) {
+        // WorkbenchView chỉ xác nhận rời Gia sư. Chấp nhận khoảng trắng khi AX ngắt dòng tiêu đề.
+        // WebView 159 có thể đặt tiêu đề trên AlertDialog hoặc TextView con.
+        if (!hit && find(overlay,/^Rời\s+phiên\s+Gia\s+sư\s*\?$/) && button(overlay,/^Ở lại$/)) {
           hit = button(overlay,/^Về thiết lập$/);
         }
       }

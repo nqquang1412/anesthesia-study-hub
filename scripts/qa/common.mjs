@@ -16,12 +16,46 @@ export { delay };
 
 export class Missing extends Error {}
 
-// Dừng ở ranh giới thao tác. Không process.exit() hay hủy timer của finally.
+// Chỉ hủy khoảng chờ của ca đo. Các finally dùng delay riêng để khôi phục cài đặt.
+const interrupts = new WeakMap();
+export const runDelay = (run, ms) => delay(ms, undefined, { signal:interrupts.get(run)?.signal });
+
 export function watchSignals(run, source = process) {
-  const stop = signal => { run.interrupted ??= signal; };
-  const signals = ['SIGINT','SIGTERM'];
-  for (const signal of signals) source.on(signal,stop);
-  return () => { for (const signal of signals) source.off(signal,stop); };
+  const controller = new AbortController();
+  interrupts.set(run,controller);
+  const handlers = ['SIGINT','SIGTERM'].map(signal => {
+    const stop = () => {
+      if (run.interrupted) {
+        run.forceExitRequested = true;
+        controller.abort();
+      } else run.interrupted = signal;
+    };
+    source.on(signal,stop);
+    return [signal,stop];
+  });
+  return () => {
+    for (const [signal,stop] of handlers) source.off(signal,stop);
+    interrupts.delete(run);
+  };
+}
+
+export async function runWithSignals(run, work, flush, source = process) {
+  const unwatch = watchSignals(run,source);
+  try {
+    await work();
+  } finally {
+    unwatch();
+    run.finished = new Date().toISOString();
+    const { results, device } = run;
+    if (results.some(r => r.p0)) source.exitCode = 3;
+    else if (run.interrupted || run.cleanupError || results.some(r => r.status === 'HARNESS_ERROR')) source.exitCode = 2;
+    else if (results.some(r => r.status === 'NOT_TESTED')) source.exitCode = 1;
+    flush();
+    // Chỉ thoát cưỡng bức sau khi các finally đã chạy và đã đọc lại cài đặt.
+    if (run.forceExitRequested && (!device || (device.restored && (!device.rotationSettings || device.rotationSettings.restored)))) {
+      source.exit(source.exitCode);
+    }
+  }
 }
 
 export function checkRun(run) {

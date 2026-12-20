@@ -2,7 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { randomUUID } from 'node:crypto';
 import os from 'node:os';
-import { artifacts, checkRun, clean, command, matrix, Missing, need, newRun, record, root, save, seedHash, watchSignals } from './common.mjs';
+import { artifacts, checkRun, clean, command, matrix, Missing, need, newRun, record, root, save, seedHash, runWithSignals } from './common.mjs';
 import { windows } from './windows.mjs';
 import { readQaBuild } from './qa-exe.mjs';
 import { avdOptions, deviceDisabled, deviceSession, emulator, qaPkg, readApk } from './android-host.mjs';
@@ -283,105 +283,103 @@ async function execute(r, fn, c = record(dir, r, flush, run)) {
   console.log(r.key, r.status, r.reason || '');
 }
 
-const unwatch = watchSignals(run);
-console.log(date + '/baseline/' + sha.slice(0,7) + '/' + runId);
-flush();
-for (const r of results.filter(x => x.target === 'win')) {
-  if (run.interrupted) break;
-  await execute(r, c => windows(c, run, process.env.ASH_QA_WIN_BLOCKED, build));
-}
-const target = 'avd';
-const group = results.filter(r => r.target === target);
-if (!run.interrupted && group.length && !results.some(r => r.p0)) {
-  const use = async host => {
-    host.run = run;
-    const a = screen(host);
-    a.symDir = avd.symDir;
-    const first = record(dir, group[0], flush, run);
-    const restore = avd.seed ? () => restoreSeed(a, run, first) : null;
-    await init(a, target, restore, first);
-    if (v5Avd) need(run.seedRestored && run.seedSha256 === seedHash, 'V5 thiếu seed synthetic');
-    if (group.some(r => r.id === 'HEAP')) need(run.seedRestored && run.seedSha256 === seedHash, 'HEAP thiếu seed synthetic');
-    if (ax) need(run.seedRestored && run.seedSha256 === seedHash, 'AX thiếu seed synthetic');
-    if (group.some(r => r.id === 'COLD-START')) need(run.seedRestored && run.seedSha256 === seedHash, 'COLD-START thiếu seed synthetic');
-    for (const r of group) {
-      if (run.interrupted) break;
-      Object.assign(r.env, host.info);
-      if (r.id === 'V9') r.env.input = 'UiAutomation · chạm và Back trên AVD, adb input · chuẩn bị và kiểm lại';
-      await execute(r, c => ax ? runAx(host, c, repeat, Date.parse(run.started))
-        : android(a, c, repeat, v9Ops, validTarget, { betweenCases:r !== group[0] }),
-        r === group[0] ? first : undefined);
-      if (r.p0 || r.status === 'HARNESS_ERROR') break;
-    }
-  };
-  try {
-    requireAvdSeed(group.map(r => r.id), avd.seed);
-    if (process.env.ASH_QA_AVD_BLOCKED) throw new Missing(process.env.ASH_QA_AVD_BLOCKED);
-    await emulator(use, apk, avd.appId, requested.includes('IME'));
-  } catch (e) {
-    for (const r of group) {
-      if (r.reason === 'Chưa chạy' || !selected.has(target)) {
-        r.reason = clean(e);
-        if (!(e instanceof Missing)) r.status = 'HARNESS_ERROR';
-      } else run.cleanupError = clean(e);
-    }
-    console.log(target, clean(e));
-  }
+await runWithSignals(run, async () => {
+  console.log(date + '/baseline/' + sha.slice(0,7) + '/' + runId);
   flush();
-}
-const deviceGroup = results.filter(r => r.target === 'device' && selected.has('device'));
-if (!run.interrupted && deviceGroup.length && !results.some(r => r.p0)) {
-  const useDevice = async host => {
-    const a = screen(host);
-    a.symDir = avd.symDir;
-    const first = record(dir, deviceGroup[0], flush, run);
-    const restore = avd.seed ? () => restoreSeedDevice(a, run, first) : null;
-    try {
-      await init(a, 'device', restore, first);
-      if (avd.seed) need(run.seedRestored && run.seedSha256 === seedHash, 'Seed thiết bị thật chưa hoàn tất');
-      for (const r of deviceGroup) {
+  for (const r of results.filter(x => x.target === 'win')) {
+    if (run.interrupted) break;
+    await execute(r, c => windows(c, run, process.env.ASH_QA_WIN_BLOCKED, build));
+  }
+  const target = 'avd';
+  const group = results.filter(r => r.target === target);
+  if (!run.interrupted && group.length && !results.some(r => r.p0)) {
+    const use = async host => {
+      host.run = run;
+      const a = screen(host);
+      a.symDir = avd.symDir;
+      const first = record(dir, group[0], flush, run);
+      const restore = avd.seed ? () => restoreSeed(a, run, first) : null;
+      await init(a, target, restore, first);
+      if (v5Avd) need(run.seedRestored && run.seedSha256 === seedHash, 'V5 thiếu seed synthetic');
+      if (group.some(r => r.id === 'HEAP')) need(run.seedRestored && run.seedSha256 === seedHash, 'HEAP thiếu seed synthetic');
+      if (ax) need(run.seedRestored && run.seedSha256 === seedHash, 'AX thiếu seed synthetic');
+      if (group.some(r => r.id === 'COLD-START')) need(run.seedRestored && run.seedSha256 === seedHash, 'COLD-START thiếu seed synthetic');
+      for (const r of group) {
         if (run.interrupted) break;
-        Object.assign(r.env, host.info, {
-          deviceModel: host.deviceMeta?.model,
-          abi: host.deviceMeta?.abi,
-          serialHashPrefix: host.deviceMeta?.serialHashPrefix,
-        });
-        if (r.id === 'V9') r.env.input = 'UiAutomation · chạm và Back trên NP05J, adb input · chuẩn bị và kiểm lại';
-        if (r.id === 'IME-VI') r.env.input = imeAutoType ? 'Gboard · auto-tap-gboard' : 'Gboard · gõ tay';
-        await execute(
-          r,
-          c => android(a, c, repeat, v9Ops, validTarget, { imeLayout, imeAutoType, run }),
-          r === deviceGroup[0] ? first : undefined,
-        );
+        Object.assign(r.env, host.info);
+        if (r.id === 'V9') r.env.input = 'UiAutomation · chạm và Back trên AVD, adb input · chuẩn bị và kiểm lại';
+        await execute(r, c => ax ? runAx(host, c, repeat, Date.parse(run.started))
+          : android(a, c, repeat, v9Ops, validTarget, { betweenCases:r !== group[0] }),
+          r === group[0] ? first : undefined);
         if (r.p0 || r.status === 'HARNESS_ERROR') break;
       }
-    } finally {
-      try {
-        a.closeHelpers?.();
-      } catch (e) {
-        run.deviceHelperCleanup = clean(e);
+    };
+    try {
+      requireAvdSeed(group.map(r => r.id), avd.seed);
+      if (process.env.ASH_QA_AVD_BLOCKED) throw new Missing(process.env.ASH_QA_AVD_BLOCKED);
+      await emulator(use, apk, avd.appId, requested.includes('IME'), run);
+    } catch (e) {
+      for (const r of group) {
+        if (r.reason === 'Chưa chạy' || !selected.has(target)) {
+          r.reason = clean(e);
+          if (!(e instanceof Missing)) r.status = 'HARNESS_ERROR';
+        } else run.cleanupError = clean(e);
       }
+      console.log(target, clean(e));
     }
-  };
-  try {
-    await deviceSession(useDevice, apk, {
-      confirmed: deviceConfirmed, run,
-      autoRotate: autoRotate && deviceGroup.some(r => r.id === 'IME' || r.id === 'Matrix'),
-    });
-  } catch (e) {
-    for (const r of deviceGroup) {
-      if (r.reason === 'Chưa chạy') {
-        r.reason = clean(e);
-        if (!(e instanceof Missing)) r.status = 'HARNESS_ERROR';
-      } else run.cleanupError = clean(e);
-    }
-    console.log('device', clean(e));
+    flush();
   }
+  const deviceGroup = results.filter(r => r.target === 'device' && selected.has('device'));
+  if (!run.interrupted && deviceGroup.length && !results.some(r => r.p0)) {
+    const useDevice = async host => {
+      const a = screen(host);
+      a.symDir = avd.symDir;
+      const first = record(dir, deviceGroup[0], flush, run);
+      const restore = avd.seed ? () => restoreSeedDevice(a, run, first) : null;
+      try {
+        await init(a, 'device', restore, first);
+        if (avd.seed) need(run.seedRestored && run.seedSha256 === seedHash, 'Seed thiết bị thật chưa hoàn tất');
+        for (const r of deviceGroup) {
+          if (run.interrupted) break;
+          Object.assign(r.env, host.info, {
+            deviceModel: host.deviceMeta?.model,
+            abi: host.deviceMeta?.abi,
+            serialHashPrefix: host.deviceMeta?.serialHashPrefix,
+          });
+          if (r.id === 'V9') r.env.input = 'UiAutomation · chạm và Back trên NP05J, adb input · chuẩn bị và kiểm lại';
+          if (r.id === 'IME-VI') r.env.input = imeAutoType ? 'Gboard · auto-tap-gboard' : 'Gboard · gõ tay';
+          await execute(
+            r,
+            c => android(a, c, repeat, v9Ops, validTarget, { imeLayout, imeAutoType, run }),
+            r === deviceGroup[0] ? first : undefined,
+          );
+          if (r.p0 || r.status === 'HARNESS_ERROR') break;
+        }
+      } finally {
+        try {
+          a.closeHelpers?.();
+        } catch (e) {
+          run.deviceHelperCleanup = clean(e);
+        }
+      }
+    };
+    try {
+      await deviceSession(useDevice, apk, {
+        confirmed: deviceConfirmed, run,
+        autoRotate: autoRotate && deviceGroup.some(r => r.id === 'IME' || r.id === 'Matrix'),
+      });
+    } catch (e) {
+      for (const r of deviceGroup) {
+        if (r.reason === 'Chưa chạy') {
+          r.reason = clean(e);
+          if (!(e instanceof Missing)) r.status = 'HARNESS_ERROR';
+        } else run.cleanupError = clean(e);
+      }
+      console.log('device', clean(e));
+    }
+    flush();
+  }
+}, () => {
   flush();
-}
-run.finished = new Date().toISOString();
-unwatch();
-flush();
-if (results.some(r => r.p0)) { console.error(alert); process.exitCode = 3; }
-else if (run.interrupted || run.cleanupError || results.some(r => r.status === 'HARNESS_ERROR')) process.exitCode = 2;
-else if (results.some(r => r.status === 'NOT_TESTED')) process.exitCode = 1;
+  if (results.some(r => r.p0)) console.error(alert);
+});

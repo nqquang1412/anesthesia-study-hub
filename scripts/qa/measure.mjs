@@ -218,6 +218,7 @@ export function v9Summary(trials, repeat, ops = ['theme']) {
     return { round: i + 1, op, status, valid, timing: fast?.timing ?? 'chưa đo',
       lastActionToBackMs: fast?.lastActionToBackMs ?? null, lastActionToExitMs:fast?.lastActionToExitMs ?? null,
       firstBackToExitMs:fast?.firstBackToExitMs ?? null, lastBackToExitMs:fast?.lastBackToExitMs ?? null,
+      lastBackToExitErrorMs:fast?.lastBackToExitErrorMs ?? null,
       timingSource:fast?.timingSource ?? null, backCount:fast?.backs?.length ?? 0,
       abort: either('abort'), lostChange: either('lostChange') };
   });

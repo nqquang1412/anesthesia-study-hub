@@ -5,7 +5,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { createHash } from 'node:crypto';
 import { spawnSync } from 'node:child_process';
-import { clean, Missing, seedHash, watchSignals } from './common.mjs';
+import { clean, Missing, runDelay, runWithSignals, seedHash, watchSignals } from './common.mjs';
 import { EventEmitter } from 'node:events';
 import {
   DeviceGuardError,
@@ -126,6 +126,54 @@ test('SIGINT/SIGTERM · chặn thao tác mới, vẫn cho phép finally trả fo
     assert.equal(font,'1.0');
     unwatch();
     assert.equal(source.listenerCount(signal),0);
+  }
+});
+
+test('SIGINT lần hai · hủy chờ đo, đọc lại font và xoay, ghi báo cáo rồi mới thoát, giữ mã P0', async () => {
+  for (const p0 of [false,true]) {
+    const host = rotationHost(), source = new EventEmitter(), order = [];
+    host.settings.font_scale = '1.0';
+    const original = { ...host.settings };
+    const run = { results:[{ p0 }], device:host.deviceReport };
+    source.exit = code => {
+      assert.equal(run.device.rotationSettings.restored,true);
+      assert.deepEqual(host.settings,original);
+      assert.equal(source.listenerCount('SIGINT'),0);
+      order.push(code);
+    };
+    await runWithSignals(run,async () => {
+      await assert.rejects(withDeviceFontScale(host,1.3,() => withDeviceRotation(host,async () => {
+        setDeviceOrientation(host,'landscape');
+        const waiting = runDelay(run,15000);
+        source.emit('SIGINT');
+        source.emit('SIGINT');
+        assert.deepEqual(order,[]);
+        await waiting;
+      },() => {}),() => {}),{ name:'AbortError' });
+      run.device.restored = host.settings.font_scale === original.font_scale;
+      order.push('restored');
+    },() => {
+      assert.equal(run.interrupted,'SIGINT');
+      assert.ok(run.forceExitRequested && run.finished);
+      order.push('flush');
+    },source);
+    assert.deepEqual(order,['restored','flush',p0 ? 3 : 2]);
+    assert.equal(source.listenerCount('SIGTERM'),0);
+  }
+});
+
+test('SIGTERM · tháo handler khi lỗi, không ép thoát nếu chưa xác nhận khôi phục', async () => {
+  for (const twice of [false,true]) {
+    const source = new EventEmitter(), run = { results:[], device:{ restored:true, rotationSettings:{ restored:false } } };
+    source.exit = () => assert.fail('Chưa trả góc xoay');
+    await assert.rejects(runWithSignals(run,async () => {
+      source.emit('SIGTERM');
+      if (twice) source.emit('SIGINT');
+      throw new Error('lỗi khi khôi phục');
+    },() => {},source),/lỗi khi khôi phục/);
+    assert.equal(run.interrupted,'SIGTERM');
+    assert.equal(source.exitCode,2);
+    assert.equal(source.listenerCount('SIGINT') + source.listenerCount('SIGTERM'),0);
   }
 });
 
@@ -1408,6 +1456,11 @@ test('V9 · DropBox chỉ đọc metadata hai tag đúng ngày, cửa sổ đón
     assert.doesNotMatch(JSON.stringify(result),/private/);
   }
   assert.equal(evidence(assert.fail,'502').status,'PRODUCT_BUG_REPRODUCED');
+  for (const until of ['2026-12-21 00:00:01','2026-12-20 23:59:58']) {
+    const invalid = deviceCrashEvidence({ shell:assert.fail },'2026-12-20 23:59:59',until,'501','501',false);
+    assert.equal(invalid.status,'NOT_TESTED');
+    assert.match(invalid.reason,/cửa sổ thời gian/);
+  }
   for (const args of [['--print',date,'data_app_crash'],[date,'other'],['--file','data_app_crash']]) {
     assert.throws(() => assertDeviceCommand(['shell','dumpsys','dropbox',...args]),DeviceGuardError);
   }

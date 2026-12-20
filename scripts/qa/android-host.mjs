@@ -18,7 +18,7 @@ import {
   waitDeviceOrientation,
   withDeviceRotation,
 } from './android-device.mjs';
-import { need, plain, qa, delay, command, clean, Missing, ps, sha256, hasSecret } from './common.mjs';
+import { checkRun, need, plain, qa, delay, runDelay, command, clean, Missing, ps, sha256, hasSecret } from './common.mjs';
 
 export const pkg = 'app.anesthesiastudyhub.rs';
 export const qaPkg = pkg + '.w4qa';
@@ -408,7 +408,7 @@ function ports() {
     .filter(([proto, local, , , pid]) => proto === 'TCP' && /:556[01]$/.test(local) && Number(pid) > 0);
 }
 
-export async function emulator(use, apk, appId = pkg, preserveDisplay = false) {
+export async function emulator(use, apk, appId = pkg, preserveDisplay = false, run) {
   const ini = fs.readFileSync(plain(path.join(home, avd + '.ini')), 'utf8');
   const dir = plain(path.join(home, avd + '.avd'));
   need(ini.match(/^path=(.+)$/m)?.[1].trim() === dir && /^target=android-35\s*$/m.test(ini), 'AVD ngoài vùng QA');
@@ -431,10 +431,11 @@ export async function emulator(use, apk, appId = pkg, preserveDisplay = false) {
     local.endsWith(':' + port) && remote.endsWith(':0') && owner === pid);
   try {
     await waitForBoot(adb, last => {
+      checkRun(run);
       if (child.exitCode !== null || child.signalCode) {
         throw new Error(`emulator exit ${child.signalCode || child.exitCode} · ${last} · ${error}`);
       }
-    });
+    }, ms => runDelay(run,ms));
     pid = ps('emulator-pid.ps1', '-Launcher', child.pid);
     need(ownsPort(), 'Sai PID AVD');
     assertAvd(adb);

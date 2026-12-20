@@ -212,11 +212,14 @@ const state = p => p.evaluate(() => {
   };
 });
 
-export function negativeEnterStatus(start, end, event, ime) {
-  if (!event?.trusted || event.key !== 'Enter' ||
-      (event.isComposing || event.keyCode === 229) !== ime ||
+export function negativeEnterStatus(start, end, event, kind) {
+  const ime = kind !== 'unselected';
+  const composing = kind === 'ime-composing';
+  if (!event || event.key !== 'Enter' || event.trusted !== !composing ||
+      event.isComposing !== composing || event.keyCode !== (kind === 'ime-229' ? 229 : 13) ||
       !start.count || start.submitted || start.section !== 'Bàn học' ||
-      (ime ? start.selected < 0 : start.selected !== -1) || !end.section) return 'NOT_TESTED';
+      (ime ? start.selected !== 0 || !start.focus?.startsWith('BODY.') : start.selected !== -1) ||
+      !end.section) return 'NOT_TESTED';
   if (end.submitted || end.section !== start.section) return 'PRODUCT_BUG_REPRODUCED';
   return end.count === start.count && end.selected === start.selected ? 'PASS' : 'NOT_TESTED';
 }
@@ -230,11 +233,11 @@ export async function sendImeEnter(page) {
   } finally { await session.detach(); }
 }
 
-async function negativeEnter(p, c, mode, ime) {
-  const name = mode + (ime ? '-ime-229' : '-unselected');
+async function negativeEnter(p, c, mode, kind) {
+  const name = mode + '-' + kind;
   const start = await state(p);
   const t = performance.now();
-  // Xác minh keydown thật mà WebView2 nhận. Không tự tạo KeyboardEvent trong DOM.
+  // Ghi đúng sự kiện tới trang, phân biệt phím CDP và ca mô phỏng trong DOM.
   await p.evaluate(() => {
     window.__ashQaEnter = e => {
       window.__ashQaEnterSample = { trusted:e.isTrusted, key:e.key === 'Enter' ? 'Enter' : null,
@@ -244,8 +247,13 @@ async function negativeEnter(p, c, mode, ime) {
   });
   let event, error;
   try {
-    if (ime) await sendImeEnter(p);
-    else await p.keyboard.press('Enter');
+    if (kind === 'ime-229') await sendImeEnter(p);
+    else if (kind === 'ime-composing') {
+      // Không phát compositionstart vì cờ riêng của ứng dụng sẽ che nhánh isComposing.
+      await p.evaluate(() => document.activeElement.dispatchEvent(new KeyboardEvent('keydown', {
+        key:'Enter', code:'Enter', keyCode:13, isComposing:true, bubbles:true, cancelable:true,
+      })));
+    } else await p.keyboard.press('Enter');
     await delay(350);
   } catch (e) { error = clean(e); }
   finally {
@@ -258,65 +266,135 @@ async function negativeEnter(p, c, mode, ime) {
     });
   }
   const end = await state(p);
-  const status = error ? 'NOT_TESTED' : negativeEnterStatus(start,end,event,ime);
-  c.step(name,{ start, event, end, ms:Math.round(performance.now()-t), status,
+  const status = error ? 'NOT_TESTED' : negativeEnterStatus(start,end,event,kind);
+  c.step(name,{ start, event, end, source:kind === 'ime-composing' ? 'synthetic-dom' : 'cdp',
+    ms:Math.round(performance.now()-t), status,
     ...(status === 'NOT_TESTED' && { reason:error || 'Chưa xác minh được keydown hoặc trạng thái câu hỏi' }) });
   await shot(p,c,name);
   return status;
 }
 
-async function enter(p, c) {
+async function imeEnter(p, c, mode, kind) {
+  // Tránh click mặc định của button. Mỗi ca trả focus cho chính phần tử cũ kể cả khi CDP lỗi.
+  const previous = await p.evaluateHandle(() => {
+    const el = document.activeElement;
+    el.blur();
+    return el;
+  });
+  try { return await negativeEnter(p,c,mode,kind); }
+  finally {
+    try { await previous.evaluate(el => { if (el.isConnected) el.focus({ preventScroll:true }); }); }
+    finally { await previous.dispose(); }
+  }
+}
+
+async function startEnter(p, mode) {
+  if (mode === 'palette') {
+    await nav(p, 'Tổng quan');
+    await palette(p, true);
+  } else {
+    await session(p);
+    await nav(p, 'Bàn học');
+    if (mode === 'body') await p.evaluate(() => document.activeElement.blur());
+  }
+  const start = await state(p);
+  need(start.count && start.selected === -1 && !start.submitted && start.section === 'Bàn học', 'Thiếu câu chưa chọn đáp án');
+  need(mode !== 'body' || start.focus.startsWith('BODY'), 'Đối chứng chưa focus BODY');
+  // Audit: focus nằm trên nút sidebar. Sau RM-05 (#133) điều hướng/palette đưa focus về <main>;
+  // chấp nhận cả hai, `start.focus` ghi lại trạng thái thực tế.
+  need(mode === 'body' || start.focus.startsWith('MAIN') ||
+    start.focus.includes(mode === 'sidebar' ? 'Bàn học' : 'Tổng quan'),
+    'Focus khác điều kiện của audit');
+  return start;
+}
+
+// AC 005 (07_CONFIRMED_FINDINGS.md, dòng 97 · RM-05). Đo trong WebView, không cộng thời gian CDP.
+export function positiveEnterStatus(start, end, event, ms) {
+  if (!event?.trusted || event.key !== 'Enter' || event.isComposing !== false || event.keyCode !== 13 ||
+      !event.sameFocus || !end.section || (!end.count && end.section === start.section)) return 'NOT_TESTED';
+  if (!end.submitted || end.section !== start.section) return 'PRODUCT_BUG_REPRODUCED';
+  if (!Number.isFinite(ms) || ms < 0) return 'NOT_TESTED';
+  return ms > 200 ? 'PRODUCT_BUG_REPRODUCED' : 'PASS';
+}
+
+async function measureEnter(p, ready) {
+  await p.evaluate(expectedFocus => {
+    const focused = document.activeElement;
+    const sample = { event:null, ms:null };
+    const capture = e => {
+      const t = performance.now();
+      const el = document.activeElement;
+      const focus = el.tagName + '.' + (el.classList[0] || '') + ' ' + (el.closest('aside') ? el.ariaLabel : '');
+      sample.event = { trusted:e.isTrusted, key:e.key === 'Enter' ? 'Enter' : null,
+        keyCode:e.keyCode, isComposing:e.isComposing, focus, sameFocus:el === focused && focus === expectedFocus };
+      const observer = new MutationObserver(() => {
+        const options = [...document.querySelectorAll('button.option-btn')];
+        if (options.length && options.every(o => o.disabled)) {
+          sample.ms = performance.now() - t;
+          observer.disconnect();
+        }
+      });
+      sample.observer = observer;
+      observer.observe(document.body, { subtree:true, childList:true, attributes:true, attributeFilter:['disabled'] });
+    };
+    window.__ashQaMeasure = { sample, capture };
+    window.addEventListener('keydown',capture,{ capture:true, once:true });
+  },ready.focus);
+  let measurement;
+  try {
+    await p.keyboard.press('Enter');
+    await p.waitForFunction(() => window.__ashQaMeasure.sample.ms !== null, null, { timeout:2000 })
+      .catch(e => { if (e.name !== 'TimeoutError') throw e; });
+  } finally {
+    measurement = await p.evaluate(() => {
+      const { sample, capture } = window.__ashQaMeasure;
+      window.removeEventListener('keydown',capture,true);
+      sample.observer?.disconnect();
+      delete window.__ashQaMeasure;
+      return { event:sample.event, ms:sample.ms };
+    });
+  }
+  return measurement;
+}
+
+export async function enter(p, c) {
   let bug = false;
   let missing = false;
-  for (const mode of ['sidebar', 'palette', 'body']) {
-    if (mode === 'palette') {
-      await nav(p, 'Tổng quan');
-      await palette(p, true);
-    } else {
-      await session(p);
-      await nav(p, 'Bàn học');
-      if (mode === 'body') await p.evaluate(() => document.activeElement.blur());
-    }
-    const start = await state(p);
-    need(start.count && start.selected === -1 && !start.submitted && start.section === 'Bàn học', 'Thiếu câu chưa chọn đáp án');
-    need(mode !== 'body' || start.focus.startsWith('BODY'), 'Đối chứng chưa focus BODY');
-    // Audit: focus nằm trên nút sidebar. Sau RM-05 (#133) điều hướng/palette đưa focus về <main>;
-    // chấp nhận cả hai, `start.focus` ghi lại trạng thái thực tế.
-    need(mode === 'body' || start.focus.startsWith('MAIN') ||
-      start.focus.includes(mode === 'sidebar' ? 'Bàn học' : 'Tổng quan'),
-      'Focus khác điều kiện của audit');
+  const modes = ['sidebar', 'palette', 'body'];
+  // Chạy trọn V2 gốc trước khi ca âm có thể đổi focus hoặc nộp câu hỏi.
+  for (const mode of modes) {
+    const start = await startEnter(p,mode);
     await shot(p, c, mode + '-before');
-    const unselected = await negativeEnter(p,c,mode,false);
-    if (unselected === 'PRODUCT_BUG_REPRODUCED') { bug = true; continue; }
-    missing ||= unselected === 'NOT_TESTED';
     await p.keyboard.press('1');
     await delay(350);
     const selected = await state(p);
     need(selected.selected === 0 && !selected.submitted, 'Phím 1 chưa chọn A');
-    // Có đáp án để Enter thông thường nộp được. Tránh hành vi click mặc định của button.
-    await p.evaluate(() => document.activeElement.blur());
-    const composing = await negativeEnter(p,c,mode,true);
-    if (composing === 'PRODUCT_BUG_REPRODUCED') { bug = true; continue; }
-    missing ||= composing === 'NOT_TESTED';
-    if (selected.focus.startsWith('BUTTON.option-btn')) await p.locator('button.option-btn').first().focus();
     const ready = await state(p);
-    need(ready.selected === 0 && !ready.submitted && ready.section === start.section, 'Mất trạng thái trước Enter đối chứng');
-    const t = performance.now();
-    await p.keyboard.press('Enter');
-    let end;
-    do {
-      await delay(40);
-      end = await state(p);
-    } while (!end.submitted && end.section === 'Bàn học' && performance.now() - t < 2000);
-    const ms = Math.round(performance.now() - t);
+    need(ready.selected === 0 && !ready.submitted && ready.section === start.section &&
+      ready.focus === selected.focus, 'Mất trạng thái trước Enter đối chứng');
+    const { event, ms } = await measureEnter(p,ready);
     await delay(350);
-    end = await state(p);
-    c.step(mode, { start, selected, ready, end, ms, timeout: ms >= 2000 && !end.submitted });
+    const end = await state(p);
+    const status = positiveEnterStatus(start,end,event,ms);
+    c.step(mode, { start, selected, ready, event, end, ms, timeout:ms === null, status });
     await shot(p, c, mode + '-after');
-    need(end.section && (end.count || end.section !== 'Bàn học'), 'Không đọc được kết quả Enter');
-    bug ||= !end.submitted || end.section !== start.section || ms > 200;
+    bug ||= status === 'PRODUCT_BUG_REPRODUCED';
+    missing ||= status === 'NOT_TESTED';
   }
-  need(bug || !missing, 'Thiếu bằng chứng ca âm Enter · xem steps');
+  for (const mode of modes) {
+    await startEnter(p,mode);
+    const unselected = await negativeEnter(p,c,mode,'unselected');
+    if (unselected === 'PRODUCT_BUG_REPRODUCED') { bug = true; continue; }
+    missing ||= unselected === 'NOT_TESTED';
+    await p.keyboard.press('1');
+    await delay(350);
+    for (const kind of ['ime-229','ime-composing']) {
+      const status = await imeEnter(p,c,mode,kind);
+      if (status === 'PRODUCT_BUG_REPRODUCED') { bug = true; break; }
+      missing ||= status === 'NOT_TESTED';
+    }
+  }
+  need(bug || !missing, 'Thiếu bằng chứng Enter · xem steps');
   return bug;
 }
 

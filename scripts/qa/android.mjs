@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { delay, need, Missing, clean } from './common.mjs';
+import { delay, runDelay, need, Missing, clean } from './common.mjs';
 import { DeviceGuardError, diagnostic, parseDisplayMetrics, qaPkg, startActivity } from './android-host.mjs';
 import { verifyQaAvd } from './android-adbd.mjs';
 import { ForegroundError, guarded, safPickerPackages } from './android-foreground.mjs';
@@ -269,7 +269,7 @@ export async function init(a, target, restore, c) {
     await a.tap(/^Chung$/);
     await a.tap(/^Tối$/);
     await a.tap(/^Thuần tối$/);
-    await delay(target === 'device' ? 1200 : 15000);
+    await runDelay(a.run,target === 'device' ? 1200 : 15000);
     need(classifyTheme(a.png()) === 'dark', 'Chưa đặt được nền tối');
     info.theme = 'obsidian';
     await goHome(a,c);
