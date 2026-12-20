@@ -124,11 +124,8 @@ export function verdict(states) {
   return states.length && states.every(x => x === 'PASS') ? 'PASS' : 'NOT_TESTED';
 }
 
-// Một ô phải đủ mọi phép đo bắt buộc. Khi tổng hợp nhiều ô, vẫn giữ lỗi
-// đã chứng minh ở ô đủ dữ liệu dù ô khác còn thiếu.
-export function cellVerdict(states) {
-  return states.includes('NOT_TESTED') && !states.includes('HARNESS_ERROR') ? 'NOT_TESTED' : verdict(states);
-}
+// Thiếu số đo chiều rộng không được che lỗi inset đã xác nhận trong cùng ô.
+export const cellVerdict = verdict;
 
 export async function collect(row,work) {
   try {

@@ -24,6 +24,7 @@ export function parse(xml, pkg) {
     const node = {
       label, parent, focused: attr.focused === 'true',
       ...(attr.class.endsWith('.EditText') && { value: attr.text }),
+      ...((attr['hint-text'] || attr.hint) && { hint:(attr['hint-text'] || attr.hint).trim() }),
       desc: (attr['content-desc'] || '').trim(), checked: attr.checked === 'true',
       cls: attr.class.split('.').at(-1), b,
       visible: b[2] > b[0] && b[3] > b[1],
@@ -216,28 +217,40 @@ export function logSummary(text, name, pid, reopenedPid, marker, markerTag = 'AS
   return { package: name, lines, ...counts };
 }
 
-// Mỗi vòng có đúng một lượt fast. Chỉ theme kèm control 15 s.
+// Mỗi vòng có đúng một lượt fast. Chỉ theme ở chế độ thường kèm control 15 s.
 export function v9Summary(trials, repeat, ops = ['theme']) {
+  const strict = trials.some(t => t.strict);
+  const source = t => t.logcatStatus ?? 'NOT_TESTED';
   const groups = Object.groupBy(trials, t => t.round);
   const rounds = Array.from({ length: repeat }, (_, i) => {
     const rows = groups[i + 1] ?? [];
     const fast = rows.find(t => t.mode === 'fast');
     const op = fast?.op ?? ops[i % ops.length];
-    const complete = !!fast && (op !== 'theme' || rows.some(t => t.mode === 'control'));
+    const complete = !!fast && (strict || op !== 'theme' || rows.some(t => t.mode === 'control'));
     const either = key => rows.some(t => t[key]) ? true
       : complete && rows.every(t => t[key] === false) ? false : null;
     const status = rows.some(t => t.status === 'HARNESS_ERROR') ? 'HARNESS_ERROR'
       : rows.some(t => t.status === 'PRODUCT_BUG_REPRODUCED') ? 'PRODUCT_BUG_REPRODUCED'
       : complete && rows.every(t => t.status === 'PASS') ? 'PASS' : 'NOT_TESTED';
-    const logdOff = t => t.logcatStatus === 'DEVICE_LOGD_DISABLED_NOT_TESTED';
+    const stopValid = !fast?.forceStop || (fast.reopenMode === 'cold' && fast.pidChanged === true &&
+      Number.isFinite(fast.exitToForceStopMs) && fast.exitToForceStopMs >= 0 && fast.exitToForceStopMs <= 200);
     const valid = complete && fast.timing === 'đạt ngưỡng nhắm' &&
+      (!strict || (fast.signal?.confirmed === true && fast.lastActionToExitMs > 0 && fast.lastActionToExitMs <= 500 &&
+        fast.timingSource === 'topResumedActivity' && !fast.earlyExit && stopValid)) &&
       rows.every(t => ['PASS','PRODUCT_BUG_REPRODUCED'].includes(t.status) && t.backExited &&
-        (logdOff(t)
-          ? t.crashEvidence?.status === 'PASS' && t.firstBackToExitMs >= t.lastBackToExitMs &&
+        (t.logcatStatus === 'EVENTS_ONLY'
+          ? t.logcat?.events?.anchors > 0 && ['am_proc_died','am_crash','am_anr','am_kill']
+              .every(tag => Number.isSafeInteger(t.logcat.events[tag])) && t.crashEvidence?.status === 'PASS' &&
+            t.firstBackToExitMs >= t.lastBackToExitMs && t.logcat.events.am_anr === 0 &&
             t.lastBackToExitMs > 0 && t.lastActionToExitMs > t.firstBackToExitMs && t.lastActionToBackMs > 0
-          : (t.logcat?.lines > 0 && !t.logcat.ANR && t.lastActionToExitMs > 0 && t.lastBackToExitMs > 0)) &&
+          : (t.logcatStatus === 'LOGCAT' && t.logcat?.lines > 0 && t.logcat.ANR === 0 && !(t.logcat.events?.am_anr > 0) &&
+            t.lastActionToExitMs > 0 && t.lastBackToExitMs > 0)) &&
         typeof t.lostChange === 'boolean' && typeof t.abort === 'boolean');
     return { round: i + 1, op, status, valid, timing: fast?.timing ?? 'chưa đo',
+      logSources:rows.map(source),
+      anchors:fast?.logcat?.events?.anchors ?? null,
+      appliedToExitMs:fast?.appliedToExitMs ?? null, exitToForceStopMs:fast?.exitToForceStopMs ?? null,
+      backGapsMs:fast?.backGapsMs ?? [], earlyExit:fast?.earlyExit ?? false,
       lastActionToBackMs: fast?.lastActionToBackMs ?? null, lastActionToExitMs:fast?.lastActionToExitMs ?? null,
       firstBackToExitMs:fast?.firstBackToExitMs ?? null, lastBackToExitMs:fast?.lastBackToExitMs ?? null,
       lastBackToExitErrorMs:fast?.lastBackToExitErrorMs ?? null,
@@ -246,13 +259,18 @@ export function v9Summary(trials, repeat, ops = ['theme']) {
   });
   const totals = (rows, expected = rows.length) => ({
     abort: rows.filter(t => t.abort).length, lostChange: rows.filter(t => t.lostChange).length,
+    abortUnknown:expected - rows.filter(t => typeof t.abort === 'boolean').length,
+    lossUnknown:expected - rows.filter(t => typeof t.lostChange === 'boolean').length,
     notTested: expected - rows.filter(t => t.status !== 'NOT_TESTED').length,
   });
   const byMode = ['fast','control'].map(mode => {
     const rows = trials.filter(t => t.mode === mode);
-    const total = mode === 'fast' ? repeat : rounds.filter(r => r.op === 'theme').length;
+    const total = mode === 'fast' ? repeat : strict ? 0 : rounds.filter(r => r.op === 'theme').length;
     const toBackMs = rows.map(t => t.lastActionToBackMs).filter(Number.isFinite);
     return { mode, total, ...totals(rows, total), toBackMs,
+      exitToForceStopMs:rows.map(t => t.exitToForceStopMs).filter(Number.isFinite),
+      appliedToExitMs:rows.map(t => t.appliedToExitMs).filter(Number.isFinite),
+      backGapsMs:rows.flatMap(t => t.backGapsMs ?? []),
       firstBackToExitMs:rows.map(t => t.firstBackToExitMs).filter(Number.isFinite),
       lastActionToExitMs:rows.map(t => t.lastActionToExitMs).filter(Number.isFinite),
       lastBackToExitMs:rows.map(t => t.lastBackToExitMs).filter(Number.isFinite) };
@@ -261,7 +279,7 @@ export function v9Summary(trials, repeat, ops = ['theme']) {
     validRounds: rows.filter(r => r.valid).length,
     passedRounds: rows.filter(r => r.valid && r.status === 'PASS').length,
     outsideTarget: rows.filter(r => r.timing === 'ngoài ngưỡng nhắm').map(r => r.round),
-    invalid: rows.filter(r => r.timing === 'không hợp lệ').map(r => r.round),
+    invalid: rows.filter(r => r.timing === 'không hợp lệ' || r.exitToForceStopMs > 200).map(r => r.round),
   });
   const byOp = ops.map(op => {
     const rows = rounds.filter(r => r.op === op);
@@ -271,7 +289,14 @@ export function v9Summary(trials, repeat, ops = ['theme']) {
       lastActionToExitMs:rows.map(r => r.lastActionToExitMs).filter(Number.isFinite),
       lastBackToExitMs:rows.map(r => r.lastBackToExitMs).filter(Number.isFinite) };
   });
-  const hasLogdOff = trials.some(t => t.logcatStatus === 'DEVICE_LOGD_DISABLED_NOT_TESTED');
-  return { repeat, ...totals(rounds), ...counts(rounds), rounds, byMode, byOp,
-    ...(hasLogdOff && { logcatStatus: 'DEVICE_LOGD_DISABLED_NOT_TESTED' }) };
+  const logSources = Object.fromEntries(Object.entries(Object.groupBy(trials,source)).map(([k,v]) => [k,v.length]));
+  const sources = Object.keys(logSources);
+  const sampled = trials.filter(t => source(t) === 'EVENTS_ONLY');
+  const events = Object.fromEntries(['anchors','am_proc_died','am_crash','am_anr','am_kill','forceStopDeaths','forceStopKills'].map(tag => {
+    const values = sampled.map(t => t.logcat?.events?.[tag]);
+    return [tag,values.length && values.every(Number.isSafeInteger) ? values.reduce((a,b) => a+b) : null];
+  }));
+  return { repeat, strict, logSources, logcatStatus:sources.length > 1 ? 'MIXED' : sources[0] ?? 'NOT_TESTED',
+    ...(sampled.length && { events }),
+    ...totals(rounds), ...counts(rounds), rounds, byMode, byOp };
 }

@@ -37,7 +37,7 @@ import { destination, findBookMenuButton, title, v11ImagesComplete } from './and
 import { requireAvdSeed, screen, stopQaIfRunning } from './android.mjs';
 import { installHelper } from './ax-hold.mjs';
 import { measure, parse, v9Summary } from './measure.mjs';
-import { captureDeviceExitEvidence, deviceCrashEvidence, deviceLogdDisabled } from './android-exit.mjs';
+import { captureDeviceExitEvidence, deviceCrashEvidence, deviceLogdDisabled, parseExitEvents } from './android-exit.mjs';
 
 test('Seed NP05J · WebView 159 tách nhãn CheckBox trong preflight ZIP ngoài', () => {
   const header = ['Kiểm tra & xác nhận khôi phục dữ liệu','Tệp ZIP ngoài:', 'ash_ui_audit_seed.zip',
@@ -105,7 +105,7 @@ test('NP05J · chỉ dừng đúng gói QA đang chạy sau xác minh, kể cả
   running = true;
   await stopQaIfRunning(avd,() => {});
   assert.deepEqual(calls.slice(6),['pidof '+qaPkg,'am force-stop '+qaPkg,'pidof '+qaPkg]);
-  for (const id of ['V11','V9','V10','SYSBAR','H-002','IME']) {
+  for (const id of ['V11','V9','V10','SYSBAR','RM08','H-002','IME']) {
     assert.throws(() => requireAvdSeed([id],false),/cần -Seed/);
     requireAvdSeed([id],true);
   }
@@ -175,6 +175,20 @@ test('SIGTERM · tháo handler khi lỗi, không ép thoát nếu chưa xác nh�
     assert.equal(source.exitCode,2);
     assert.equal(source.listenerCount('SIGINT') + source.listenerCount('SIGTERM'),0);
   }
+});
+
+test('SIGINT lần hai · đợi callback stdout và stderr đang pipe trước khi thoát', async () => {
+  const source = new EventEmitter(), order = [];
+  for (const name of ['stdout','stderr']) source[name] = { writable:true, write(s,done) {
+    assert.equal(s,'');
+    setImmediate(() => { order.push(name); done(); });
+  } };
+  source.exit = code => order.push(code);
+  await runWithSignals({ results:[] },async () => {
+    source.emit('SIGINT');
+    source.emit('SIGINT');
+  },() => order.push('flush'),source);
+  assert.deepEqual(order,['flush','stdout','stderr',2]);
 });
 
 test('NP05J · giới hạn settings get và phục hồi ngay cả khi verify sau ghi lỗi', async () => {
@@ -1342,6 +1356,47 @@ test('findBookMenuButton · ưu tiên nhãn AVD, fallback đúng nút góc trên
   assert.throws(() => findBookMenuButton([book1, book2, opt2]), Missing);
   const opt1Dup = { cls: 'Button', label: '', visible: true, clickable: true, b: [300, 490, 360, 600] };
   assert.throws(() => findBookMenuButton([book1, opt1, opt1Dup, book2, opt2]), Missing);
+});
+
+test('V9 · events theo cửa sổ mili giây, cả PID thứ ba và tiến trình con, loại payload và gói khác', () => {
+  const parse = raw => parseExitEvents(raw,100200,105200,'501','502');
+  const row = (tag,pid,name,time = '102.200') => `${time} 100 101 I ${tag}: [0,${pid},${name},42,RIENG]`;
+  const own = row('am_proc_died',501,qaPkg);
+  const other = row('am_proc_died',501,qaPkg+'x');
+  const result = parse([own,other,row('am_crash',502,qaPkg),row('am_anr',711,qaPkg+':renderer'),
+    row('am_kill',501,qaPkg),row('am_proc_died',888,qaPkg),row('am_crash',501,pkg),
+    row('am_proc_died',501,qaPkg,'100.199'),row('am_proc_died',501,qaPkg,'105.201')].join('\n'));
+  assert.deepEqual(result.counts,{ anchors:0, am_proc_died:2, am_crash:1, am_anr:1, am_kill:1, forceStopDeaths:null, forceStopKills:null });
+  assert.equal(result.lines,5);
+  assert.doesNotMatch(result.log,/RIENG|w4qax/);
+  assert.match(result.log,/888/);
+  assert.equal(parseExitEvents(own,100200,105200).counts.am_proc_died,1);
+  assert.equal(parse(other).lines,0);
+  assert.equal(parse(other).counts.am_proc_died,null);
+  for (const empty of ['', '--------- beginning of events',row('am_crash',501,qaPkg,'100.199')]) assert.equal(parse(empty),null);
+  assertDeviceCommand(['logcat','-b','events','-d','-v','threadtime','-v','epoch','-T','1797748502.000'],{});
+});
+
+test('V9 · chỉ nhận đối chứng đúng gói, PID gửi cho lớp dùng chung và PID mở lạnh', () => {
+  const component = qaPkg + '/' + pkg + '.MainActivity';
+  const parse = line => parseExitEvents(line,100200,105200,'501','502',102000).counts.anchors;
+  for (const tag of ['wm_on_resume_called','wm_on_paused_called']) {
+    const line = '100.200 501 501 I '+tag+': [123,'+pkg+'.MainActivity,reason]';
+    assert.equal(parse(line),1);
+    assert.equal(parse(line.replace('501 501','999 999')),0);
+    assert.equal(parse(line.replace(pkg+'.MainActivity',component)),1);
+  }
+  for (const tag of ['am_focused_activity','wm_set_resumed_activity']) {
+    const line = '105.200 100 101 I '+tag+': [0,'+component+',reason]';
+    assert.equal(parse(line),1);
+    assert.equal(parse(line.replace(qaPkg,pkg)),0);
+    assert.equal(parse(line.replace(qaPkg,qaPkg+'x')),0);
+  }
+  const start = '102.001 100 101 I am_proc_start: [0,502,10345,'+qaPkg+',activity,reason]';
+  assert.equal(parse(start),1);
+  assert.equal(parse(start.replace('502','501')),0);
+  assert.equal(parse(start.replace('102.001','101.999')),0);
+  assert.equal(parse(start.replace(qaPkg,qaPkg+':renderer')),0);
 });
 
 test('captureDeviceExitEvidence và v9Summary · chỉ fallback exit-info khi thiết bị thật có main logcat rỗng và giữ nguyên cổng AVD', () => {

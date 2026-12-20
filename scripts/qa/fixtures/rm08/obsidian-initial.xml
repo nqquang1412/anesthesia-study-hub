@@ -1,0 +1,16 @@
+<hierarchy>
+  <node class="View" text="Kết quả Thi thử" content-desc="[ẩn]" hint="[ẩn]" parent="[ẩn]" bounds="[0,88][1080,2348]" visible="true" clickable="false" checked="false" focused="false"/>
+  <node class="Button" text="Về Thiết lập" content-desc="[ẩn]" hint="[ẩn]" parent="Kết quả Thi thử" bounds="[33,121][374,253]" visible="true" clickable="true" checked="false" focused="false"/>
+  <node class="TextView" text="Kết quả Thi thử" content-desc="[ẩn]" hint="[ẩn]" parent="Kết quả Thi thử" bounds="[398,151][745,222]" visible="true" clickable="false" checked="false" focused="true"/>
+  <node class="TextView" text="Theo chuyên đề" content-desc="[ẩn]" hint="[ẩn]" parent="Kết quả Thi thử" bounds="[71,1155][992,1223]" visible="true" clickable="false" checked="false" focused="false"/>
+  <node class="View" text="Yếu nhất:" content-desc="[ẩn]" hint="[ẩn]" parent="Kết quả Thi thử" bounds="[107,1259][302,1311]" visible="true" clickable="false" checked="false" focused="false"/>
+  <node class="TextView" text="Đường thở · 0/1 câu đúng (0,0%)" content-desc="[ẩn]" hint="[ẩn]" parent="Kết quả Thi thử" bounds="[107,1259][830,1375]" visible="true" clickable="false" checked="false" focused="false"/>
+  <node class="View" text="Chuyên đề" content-desc="[ẩn]" hint="[ẩn]" parent="[ẩn]" bounds="[71,1545][393,1710]" visible="true" clickable="false" checked="false" focused="false"/>
+  <node class="View" text="Đúng / tổng" content-desc="[ẩn]" hint="[ẩn]" parent="[ẩn]" bounds="[387,1545][676,1710]" visible="true" clickable="false" checked="false" focused="false"/>
+  <node class="View" text="Đường thở Yếu nhất" content-desc="[ẩn]" hint="[ẩn]" parent="[ẩn]" bounds="[71,1707][393,1908]" visible="true" clickable="false" checked="false" focused="false"/>
+  <node class="View" text="0/1 câu đúng (0,0%)" content-desc="[ẩn]" hint="[ẩn]" parent="[ẩn]" bounds="[387,1707][676,1908]" visible="true" clickable="false" checked="false" focused="false"/>
+  <node class="View" text="Hồi sức cấp cứu" content-desc="[ẩn]" hint="[ẩn]" parent="[ẩn]" bounds="[71,1905][393,2106]" visible="true" clickable="false" checked="false" focused="false"/>
+  <node class="View" text="1/2 câu đúng (50,0%)" content-desc="[ẩn]" hint="[ẩn]" parent="[ẩn]" bounds="[387,1905][676,2106]" visible="true" clickable="false" checked="false" focused="false"/>
+  <node class="View" text="Dược lý gây mê" content-desc="[ẩn]" hint="[ẩn]" parent="[ẩn]" bounds="[71,2101][393,2299]" visible="true" clickable="false" checked="false" focused="false"/>
+  <node class="View" text="1/1 câu đúng (100,0%)" content-desc="[ẩn]" hint="[ẩn]" parent="[ẩn]" bounds="[387,2101][676,2299]" visible="true" clickable="false" checked="false" focused="false"/>
+</hierarchy>
