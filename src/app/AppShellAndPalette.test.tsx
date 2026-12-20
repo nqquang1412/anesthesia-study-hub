@@ -296,6 +296,26 @@ afterEach(async () => {
 });
 
 describe('AppShell', () => {
+  it.each(['dark', 'light'] as const)('tên nút và chú giải chứa giao diện đang hiển thị (%s)', async theme => {
+    await act(async () => root!.render(
+      <AppShell activeSection="dashboard" onSelectSection={vi.fn()} theme={theme} onToggleTheme={vi.fn()}
+        serifReading={false} onToggleSerif={vi.fn()} onOpenCommandPalette={vi.fn()} breadcrumbTitle="Tổng quan">
+        <div />
+      </AppShell>,
+    ));
+    const toggle = () => container!.querySelector<HTMLButtonElement>('.sb-footer button')!;
+    const search = container!.querySelector<HTMLButtonElement>('.sb-search')!;
+    expect(search.getAttribute('aria-label')).toContain(search.textContent);
+    const current = theme === 'dark' ? 'Tối' : 'Sáng';
+    const action = 'Chuyển sang giao diện ' + (theme === 'dark' ? 'Sáng' : 'Tối');
+    expect(toggle().textContent).toBe(current);
+    expect(toggle().getAttribute('aria-label')).toContain(toggle().textContent);
+    expect(toggle().title).toBe(`Giao diện ${current}. ${action}`);
+    await clickButton('[aria-label="Thu gọn thanh bên"]');
+    expect(toggle().title).toBe(`Giao diện ${current}. ${action}`);
+    expect(toggle().getAttribute('aria-label')).toBe(toggle().title);
+  });
+
   it('Android gửi surfaceTone theo bề mặt khi đổi giao diện, mở Reader và đóng lớp phủ', async () => {
     vi.spyOn(navigator, 'userAgent', 'get').mockReturnValue('Android 16');
     vi.mocked(isTauri).mockReturnValue(true);
@@ -596,7 +616,7 @@ describe('AppShell', () => {
       expect(getComputedStyle(keycap).display).toBe('none');
       window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Tab' }));
       expect(getComputedStyle(keycap).display).not.toBe('none');
-      expect(container!.querySelector('button[aria-label="Mở bảng lệnh nhanh"]')).not.toBeNull();
+      expect(container!.querySelector('button[aria-label="Mở bảng lệnh nhanh · Ctrl+K"]')).not.toBeNull();
 
       await act(async () => {
         root!.render(
@@ -1774,7 +1794,7 @@ describe('App integration smoke', () => {
     await act(async () => root!.render(<App />));
     await clickButton('[data-testid="dash-cta-mcq-due"]');
     await clickButton('[data-testid="mock-jump-library-session"]');
-    await clickButton('button[aria-label="Mở bảng lệnh nhanh"]');
+    await clickButton('button[aria-label="Mở bảng lệnh nhanh · Ctrl+K"]');
     const input = container!.querySelector<HTMLInputElement>('#cmdSearchInput')!;
     await act(async () => {
       Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(input, 'Miller');
@@ -2205,7 +2225,7 @@ describe('App integration smoke', () => {
 
     const openPaletteAndSearch = async (q: string) => {
       const openBtn = container!.querySelector(
-        'button[aria-label="Mở bảng lệnh nhanh"]',
+        'button[aria-label="Mở bảng lệnh nhanh · Ctrl+K"]',
       ) as HTMLButtonElement;
       await act(async () => {
         openBtn.click();
@@ -2327,7 +2347,7 @@ describe('App integration smoke', () => {
     });
 
     const openBtn = container!.querySelector(
-      'button[aria-label="Mở bảng lệnh nhanh"]',
+      'button[aria-label="Mở bảng lệnh nhanh · Ctrl+K"]',
     ) as HTMLButtonElement;
     const mobilePaletteBtn = container!.querySelector(
       'header.mobile-topbar button[aria-label="Tìm nhanh"]',
@@ -2599,7 +2619,7 @@ it('phân biệt hủy SAF và lỗi đọc bộ câu hỏi trên Android', asyn
   expect(container!.querySelector('[role="alert"]')).toBeNull();
   expect(container!.querySelector('#settings-import-status')?.textContent).toBe('Đã hủy chọn tệp.');
   await act(async () => picker.click());
-  expect(container!.querySelector('[role="alert"]')?.textContent).toBe('Không đọc được tệp');
+  expect(container!.querySelector('[role="alert"]')?.textContent).toMatch(/^Không đọc được tệp.*Hãy .*Tải xuống/);
 });
 
 function mockSettingsPreflight() {
@@ -2800,13 +2820,15 @@ describe('Cài đặt: kết quả nhập độc lập với thống kê QBank',
     });
 
     it(`${platform}: làm mới không đè lỗi nhập thật`, async () => {
-      write.mockRejectedValueOnce('ZIP không hợp lệ');
+      write.mockRejectedValueOnce(new Error('invalid GMHS archive: invalid_zip'));
       const button = await open(platform);
       await act(async () => button.click());
       expect(mockedApi.qbankGetStats).toHaveBeenCalledTimes(1);
       mockedApi.qbankGetStats.mockRejectedValueOnce('Lỗi đọc');
       await refresh();
       expect(container!.textContent).toContain('ZIP không hợp lệ');
+      expect(container!.textContent).toContain('Hãy tải lại gói GMHS');
+      expect(container!.textContent).not.toContain('invalid_zip');
       await refresh();
       expect(status()).toBe('Chưa nhập bộ câu hỏi.');
       expect(container!.textContent).toContain('ZIP không hợp lệ');
@@ -3004,7 +3026,7 @@ describe('Pitch #4 integration: OSCE Dashboard + CommandPalette + Return Context
       expect(libBefore.getAttribute('data-jump-page')).toBe('4');
       expect(libBefore.getAttribute('data-jump-highlight')).toBe('hl-1');
 
-      await clickButton('button[aria-label="Mở bảng lệnh nhanh"]');
+      await clickButton('button[aria-label="Mở bảng lệnh nhanh · Ctrl+K"]');
       const input = container!.querySelector<HTMLInputElement>('#cmdSearchInput')!;
       await act(async () => {
         Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(input, 'ibw');
@@ -3221,7 +3243,7 @@ describe('Pitch #4 integration: OSCE Dashboard + CommandPalette + Return Context
       await act(async () => { createBtn.click(); });
       expect(container!.querySelector('.rs-editor')).not.toBeNull();
 
-      await clickButton('button[aria-label="Mở bảng lệnh nhanh"]');
+      await clickButton('button[aria-label="Mở bảng lệnh nhanh · Ctrl+K"]');
       const input = container!.querySelector<HTMLInputElement>('#cmdSearchInput')!;
       await act(async () => {
         Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(input, 'ibw');
@@ -3321,7 +3343,7 @@ describe('Pitch #4 integration: OSCE Dashboard + CommandPalette + Return Context
       await clickButton('[data-testid="mock-activate-preset-session"]');
 
       // 2. Mở CommandPalette -> chọn Công thức -> sang Resources
-      await clickButton('button[aria-label="Mở bảng lệnh nhanh"]');
+      await clickButton('button[aria-label="Mở bảng lệnh nhanh · Ctrl+K"]');
       const input = container!.querySelector<HTMLInputElement>('#cmdSearchInput')!;
       await act(async () => {
         Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(input, 'ibw');

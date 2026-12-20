@@ -1,5 +1,12 @@
 const TEXT_INPUT_TAGS = new Set(['INPUT', 'TEXTAREA', 'SELECT']);
 
+// Các trình xử lý keydown ngoài React dùng chung tùy chọn của WebView hiện tại.
+let singleKeyShortcuts = true;
+
+export function setSingleKeyShortcuts(enabled: boolean) {
+  singleKeyShortcuts = enabled;
+}
+
 export function isEditableTarget(element: Element | null): boolean {
   if (!element) {
     return false;
@@ -25,7 +32,7 @@ export function isEditableTarget(element: Element | null): boolean {
 }
 
 export function shouldIgnoreGlobalShortcut(
-  event: Pick<KeyboardEvent, 'isComposing' | 'keyCode'>,
+  event: Pick<KeyboardEvent, 'isComposing' | 'keyCode'> & Partial<KeyboardShortcutEvent>,
   activeElement: Element | null,
   isExplicitlyComposing: boolean,
 ): boolean {
@@ -35,7 +42,9 @@ export function shouldIgnoreGlobalShortcut(
   if (event.isComposing || event.keyCode === 229 || isExplicitlyComposing) {
     return true;
   }
-  return false;
+  // Chỉ chặn phím ký tự. Giữ phím điều khiển (Enter, Space, Escape) và tổ hợp.
+  return !singleKeyShortcuts && event.key?.length === 1 && event.key !== ' ' &&
+    !event.ctrlKey && !event.metaKey && !event.altKey;
 }
 
 export type KeyboardShortcutEvent = Pick<

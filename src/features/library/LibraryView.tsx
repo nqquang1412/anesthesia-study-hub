@@ -13,7 +13,7 @@ import {
   type LibraryHighlight,
   type PdfTocItem,
 } from '../../lib/tauriApi';
-import { formatRestoreErrorVi } from '../../lib/restoreErrors';
+import { formatImportErrorVi, formatRestoreErrorVi } from '../../lib/restoreErrors';
 import { InlineClozeDrawer, type InlineClozeSeed } from '../flashcards/InlineClozeDrawer';
 import { LibraryBookshelf, type ShelfReturn } from './LibraryBookshelf';
 import { isAndroidPlatform, LibrarySidebar } from './LibrarySidebar';
@@ -310,14 +310,14 @@ function LibraryContent({
     } else {
       const summaryParts: string[] = [`Đã nhập ${batch.imported.length} sách`];
       if (batch.deduplicated.length > 0) {
-        summaryParts.push(`${batch.deduplicated.length} trùng lặp (SHA-256)`);
+        summaryParts.push(`${batch.deduplicated.length} trùng lặp${batch.failed.length ? '' : ' (SHA-256)'}`);
       }
       if (batch.failed.length > 0) {
         summaryParts.push(`${batch.failed.length} lỗi`);
       }
       const firstFail = batch.failed[0];
       const detailSuffix = firstFail
-        ? ` (${firstFail.displayName ? `${firstFail.displayName}: ` : ''}${firstFail.reason})`
+        ? ` (${firstFail.displayName ? `${firstFail.displayName}: ` : ''}${formatImportErrorVi(firstFail.reason, 'pdf')})`
         : '';
       setImportNotice({ message: `${summaryParts.join(' · ')}${detailSuffix}` });
     }
@@ -368,7 +368,7 @@ function LibraryContent({
       await applyBatchImportResult(batch);
     } catch (err) {
       if (!unmountedRef.current) {
-        setErrorMessage(formatRestoreErrorVi(err));
+        setErrorMessage(formatImportErrorVi(err, 'pdf'));
       }
     } finally {
       if (!unmountedRef.current) {

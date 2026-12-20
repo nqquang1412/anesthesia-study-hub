@@ -241,6 +241,8 @@ export function AppShell({
 }: AppShellProps) {
   const width = useViewportWidth();
   const font = readingFontChoice(serifReading);
+  const themeName = theme === 'dark' ? 'Tối' : 'Sáng';
+  const themeAction = `Giao diện ${themeName}. Chuyển sang giao diện ${theme === 'dark' ? 'Sáng' : 'Tối'}`;
   const [railPreference, setRailPreference] = useState<'open' | 'closed' | null>(null);
   // Xoay ngang không làm mất chế độ tập trung của phiên trên Android.
   const touchHost = !desktopHost();
@@ -436,19 +438,15 @@ export function AppShell({
                 type="button"
                 onClick={onToggleTheme}
                 className="ghost-btn flex-auto justify-center"
-                title={
-                  theme === 'dark'
-                    ? 'Đang dùng Obsidian Slate · chuyển sang Warm Archival Ivory'
-                    : 'Đang dùng Warm Archival Ivory · chuyển sang Obsidian Slate'
-                }
-                aria-label={theme === 'dark' ? 'Chuyển sang giao diện Sáng' : 'Chuyển sang giao diện Tối'}
+                title={themeAction}
+                aria-label={themeAction}
               >
                 {theme === 'dark' ? (
                   <Moon size={14} aria-hidden="true" />
                 ) : (
                   <Sun size={14} aria-hidden="true" />
                 )}
-                <span>{theme === 'dark' ? 'Tối' : 'Sáng'}</span>
+                <span>{themeName}</span>
               </button>
               <button
                 type="button"
@@ -467,8 +465,8 @@ export function AppShell({
                 type="button"
                 onClick={onToggleTheme}
                 className="sb-row"
-                title={theme === 'dark' ? 'Chuyển sang Warm Archival Ivory' : 'Chuyển sang Obsidian Slate'}
-                aria-label="Đổi giao diện Sáng / Tối"
+                title={themeAction}
+                aria-label={themeAction}
               >
                 {theme === 'dark' ? (
                   <Moon size={16} aria-hidden="true" />
@@ -510,7 +508,7 @@ export function AppShell({
             disabled={commandPaletteLocked}
             onClick={onOpenCommandPalette}
             className="ghost-btn sb-search disabled:cursor-not-allowed disabled:opacity-40"
-            title="Tìm nhanh (Ctrl+K)" aria-keyshortcuts="Control+k" aria-label="Mở bảng lệnh nhanh"
+            title="Tìm nhanh (Ctrl+K)" aria-keyshortcuts="Control+k" aria-label="Mở bảng lệnh nhanh · Ctrl+K"
           >
             <Search size={14} aria-hidden="true" />
             <span className="keycap">Ctrl+K</span>

@@ -15,6 +15,7 @@ import {
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import './clozeReview.css';
 import { isSingleKeyShortcut } from '../../lib/keyboard';
+import { useSingleKeyShortcuts } from '../../lib/uiPrefs';
 import {
   ashApi,
   type FlashcardDeckRecord,
@@ -78,10 +79,15 @@ function queryIsDesktop(): boolean {
 
 // Thẻ vuốt và thẻ ảnh dùng cùng thứ tự FSRS, nhưng chỉ thẻ vuốt ghép
 // số với tên mức nhớ. Cung cấp nhãn không số cho chế độ chạm.
-function setReviewShortcuts(section: HTMLElement, item: FlashcardReviewItem) {
+function setReviewShortcuts(section: HTMLElement, shortcuts: boolean) {
   const card = section.querySelector<HTMLElement>('.swipe-front-card');
   if (card) {
-    card.title = 'Lật thẻ (Enter hoặc Space)';
+    // WebView Android có thể ẩn toàn bộ nội dung con nếu vùng cuộn có cả tên và tiêu điểm.
+    const hint = card.getAttribute('aria-label');
+    if (hint) {
+      card.setAttribute('aria-description', hint);
+      card.removeAttribute('aria-label');
+    }
     card.setAttribute('aria-keyshortcuts', 'Enter Space');
   }
   const reveal = section.querySelector<HTMLButtonElement>('.swipe-arena + button, .oc-dock > .primary-btn');
@@ -92,10 +98,24 @@ function setReviewShortcuts(section: HTMLElement, item: FlashcardReviewItem) {
   section.querySelectorAll<HTMLButtonElement>('.mobile-rate-btn, .oc-ratings .rate-btn').forEach((button, index) => {
     const { label, rating } = FSRS_RATING_META[index];
     button.dataset.ratingLabel = label;
-    button.title = `${label} (${rating})`;
-    button.setAttribute('aria-keyshortcuts', String(rating));
-    button.setAttribute('aria-label', `${label} ${getIntervalLabel(item.intervalPreviews, rating)}`.trim());
+    button.title = shortcuts ? `${label} (${rating})` : label;
+    if (shortcuts) button.setAttribute('aria-keyshortcuts', String(rating));
+    else button.removeAttribute('aria-keyshortcuts');
+    // Nút lấy tên từ mức nhớ và khoảng ôn đang hiển thị, kể cả khi chuyển sang bàn phím.
+    const mobileLabel = button.querySelector<HTMLElement>('.mobile-rate-btn > span:first-child');
+    if (mobileLabel) {
+      const text = shortcuts ? `${rating} · ${label}` : label;
+      if (mobileLabel.textContent !== text) mobileLabel.textContent = text;
+    }
   });
+}
+
+function cardSummary(front: string, index: number) {
+  const text = front.replace(/[\da-f]{8}-(?:[\da-f]{4}-){3}[\da-f]{12}/gi, '')
+    .replace(/\{\{\.\.\.\}\}/g, '[…]').replace(/\s+/g, ' ').trim();
+  if (!text) return `Thẻ số ${index + 1}`;
+  const chars = Array.from(text);
+  return chars.length > 60 ? chars.slice(0, 59).join('').trimEnd() + '…' : text;
 }
 
 function foldVietnameseSearch(input: string): string {
@@ -154,6 +174,7 @@ export function FlashcardsView({
   const inputComposingRef = useRef<boolean>(false);
 
   const [isDesktop, setIsDesktop] = useState<boolean>(() => queryIsDesktop());
+  const shortcuts = useSingleKeyShortcuts();
   const [platform, setPlatform] = useState<string>('windows');
 
   const [mode, setMode] = useState<FlashcardTabMode>(() =>
@@ -206,8 +227,8 @@ export function FlashcardsView({
   const mobileReview = !isDesktop && mode === 'review' && !!activeReviewItem && !linked && !isLoading;
   const swipeSection = useRef<HTMLElement>(null);
   useLayoutEffect(() => {
-    if (swipeSection.current && activeReviewItem) setReviewShortcuts(swipeSection.current, activeReviewItem);
-  }, [mobileReview, activeReviewItem, isRevealed]);
+    if (swipeSection.current && activeReviewItem) setReviewShortcuts(swipeSection.current, shortcuts);
+  }, [mobileReview, activeReviewItem, isRevealed, shortcuts]);
   useBackLayer(mobileReview, () => {
     if (!submittingRef.current) setMode('browse');
     return 'handled';
@@ -736,7 +757,7 @@ export function FlashcardsView({
       onLoadCapture={imageActive && activeReviewItem ? event => {
         // Phím của thẻ ảnh chỉ có hiệu lực sau khi tải xong từng mặt.
         const review = event.target instanceof HTMLImageElement && event.target.closest<HTMLElement>('.oc-review');
-        if (review) setReviewShortcuts(review, activeReviewItem);
+        if (review) setReviewShortcuts(review, shortcuts);
       } : undefined}>
       {mobileReview && (
         <div className="review-exit">
@@ -1046,9 +1067,8 @@ export function FlashcardsView({
 
               <div
                 role="group"
-                aria-label={isRevealed ? 'Đã hiện đáp án. Chọn mức độ nhớ' : 'Thẻ ôn tập. Nhấn Enter hoặc Space để lật thẻ'}
+                aria-description={isRevealed ? 'Đã hiện đáp án. Chọn mức độ nhớ' : 'Nhấn Enter hoặc phím cách để lật thẻ'}
                 aria-keyshortcuts="Enter Space"
-                title="Lật thẻ (Enter hoặc Space)"
                 tabIndex={0}
                 onClick={() => {
                   if (!isSubmittingReview) setIsRevealed((prev) => !prev);
@@ -1205,12 +1225,12 @@ export function FlashcardsView({
                         onClick={() =>
                           void handleSubmitReview(activeReviewItem.card.id, item.rating)
                         }
-                        aria-keyshortcuts={String(item.rating)}
-                        title={`${item.label} (${item.rating})`}
+                        aria-keyshortcuts={shortcuts ? String(item.rating) : undefined}
+                        title={shortcuts ? `${item.label} (${item.rating})` : item.label}
                         className="rate-btn min-h-12 disabled:opacity-50"
                       >
                         <span className="inline-flex items-center gap-1.5">
-                          <span className="keycap touch-hide-hint" aria-hidden="true">{item.rating}</span>
+                          {shortcuts && <span className="keycap touch-hide-hint" aria-hidden="true">{item.rating}</span>}
                           <span>{item.label}</span>
                         </span>
                         <span
@@ -1357,12 +1377,14 @@ export function FlashcardsView({
             </div>
           ) : (
             <div className="flex flex-col gap-3">
-              {filteredCards.map((card) => {
+              {filteredCards.map((card, index) => {
                 const isFocused = focusedCardId === card.id;
                 const isImageCard = isImage(card.sourceRef);
+                const summary = cardSummary(card.front, index);
                 return (
                   <article
                     key={card.id}
+                    aria-label={summary}
                     data-focused-card={isFocused ? 'true' : undefined}
                     className="flex flex-col gap-3 rounded-xl border p-4"
                     style={{
@@ -1478,7 +1500,7 @@ export function FlashcardsView({
                       ) : <>
                       <button
                         type="button"
-                        aria-label={`Sửa thẻ ${card.id}`}
+                        aria-label={`Sửa thẻ: ${summary}`}
                         onClick={() => {
                           if (isImageCard) { setImageEdit(card.id); return; }
                           setEditingCard(card);
@@ -1491,7 +1513,7 @@ export function FlashcardsView({
                       </button>
                       <button
                         type="button"
-                        aria-label={`${card.isSuspended ? 'Kích hoạt lại' : 'Tạm hoãn'} thẻ ${card.id}`}
+                        aria-label={`${card.isSuspended ? 'Kích hoạt lại' : 'Tạm hoãn'} thẻ: ${summary}`}
                         onClick={() => void handleToggleSuspendCard(card)}
                         className="ghost-btn min-h-12 text-xs md:h-8 md:min-h-8"
                       >
@@ -1511,7 +1533,7 @@ export function FlashcardsView({
                         <div className="flex items-center gap-1.5">
                           <button
                             type="button"
-                            aria-label={`Xác nhận xóa thẻ ${card.id}`}
+                            aria-label={`Xác nhận xóa thẻ: ${summary}`}
                             onClick={() => void handleDeleteCard(card.id)}
                             className="ghost-btn min-h-12 text-xs md:h-8 md:min-h-8"
                             style={{
@@ -1535,7 +1557,7 @@ export function FlashcardsView({
                         <button
                           type="button"
                           ref={focusDelete(card.id)}
-                          aria-label={`Xóa thẻ ${card.id}`}
+                          aria-label={`Xóa thẻ: ${summary}`}
                           onClick={() => setConfirmDeleteCardId(card.id)}
                           className="ghost-btn min-h-12 text-xs md:h-8 md:min-h-8"
                         >

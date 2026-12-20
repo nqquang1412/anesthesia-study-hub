@@ -395,7 +395,7 @@ describe('LibraryView Android multi-PDF SAF & post-import sync', () => {
     mockedApi.libraryPickAndImportPdfsAndroid.mockRejectedValueOnce(failure);
     await act(async () => { button.click(); });
     expect(container!.querySelector('[role="status"]')).toBeNull();
-    expect(container!.querySelector('[role="alert"]')?.textContent).toContain('Không nhận được URI');
+    expect(container!.querySelector('[role="alert"]')?.textContent).toMatch(/Không đọc được tệp.*Hãy .*Tải xuống/);
     expect(mockedApi.libraryPickAndImportPdfsAndroid).toHaveBeenCalledTimes(2);
     expect(mockedApi.libraryListBooks).toHaveBeenCalledTimes(1);
     expect(mockedApi.syncGetStatus).not.toHaveBeenCalled();
@@ -410,7 +410,7 @@ describe('LibraryView Android multi-PDF SAF & post-import sync', () => {
       (b) => b.textContent?.includes('Nhập giáo trình PDF'),
     )!;
     await act(async () => { button.click(); });
-    expect(container!.querySelector('[role="alert"]')?.textContent).toContain(failure);
+    expect(container!.querySelector('[role="alert"]')?.textContent).toMatch(/Không nhập được sách.*Hãy/);
     expect(container!.querySelector('[role="status"]')).toBeNull();
   });
 
@@ -476,6 +476,8 @@ describe('LibraryView Android multi-PDF SAF & post-import sync', () => {
     expect(statusText).toContain('Đã nhập 2 sách');
     expect(statusText).toContain('1 trùng lặp');
     expect(statusText).toContain('1 lỗi');
+    expect(statusText).toContain('Hãy tải lại hoặc chọn tệp PDF khác.');
+    expect(statusText).not.toContain('invalid PDF header');
 
     const syncBtn = container!.querySelector(
       '[data-testid="library-post-import-sync-btn"]',
@@ -623,6 +625,19 @@ describe('LibraryView · trở về tủ sách', () => {
     mockedApi.libraryListBooks.mockResolvedValueOnce(books);
     await act(async () => { root!.render(<LibraryView />); });
   };
+
+  it('tên nút mở sách chứa nhãn bìa, trang, ấn bản, tiến độ và ghi chú kể cả khi ảnh lỗi', async () => {
+    await mount([{ ...ninth, lastReadPageIndex: 3, highlightCount: 2 }, tenth]);
+    function check(button: HTMLButtonElement) {
+      const label = button.textContent!.trim().replace(/\s+/g, ' ');
+      expect(button.getAttribute('aria-label')).toContain(label);
+    }
+    check(cover(ninth.id));
+    check(cover(tenth.id));
+    expect(cover(ninth.id).getAttribute('aria-label')).toMatch(/Tr\. 4 Sách thử Bản .*10% 40 tr\. · 2 ghi chú/);
+    await act(async () => { cover(ninth.id).querySelector('img')!.dispatchEvent(new Event('error')); });
+    check(cover(ninth.id));
+  });
 
   it('Back đóng form sạch trả focus về tùy chọn đúng cuốn khi hai cuốn trùng tên', async () => {
     await mount();
@@ -1070,7 +1085,8 @@ describe('LibraryView · Windows multi-PDF import', () => {
     expect(container!.querySelector('[data-testid="library-bookshelf"]')).not.toBeNull();
     const statusText = container!.querySelector('[role="status"]')?.textContent ?? '';
     expect(statusText).toContain('Đã nhập 1 sách');
-    expect(statusText).toContain('1 trùng lặp (SHA-256)');
+    expect(statusText).toContain('1 trùng lặp');
+    expect(statusText).not.toContain('SHA-256');
     expect(statusText).toContain('1 lỗi');
     expect(statusText).toContain('corrupt.pdf');
   });
@@ -1113,7 +1129,7 @@ describe('LibraryView · Windows multi-PDF import', () => {
     mockedApi.libraryImportPdfPaths.mockResolvedValueOnce({
       imported: [],
       deduplicated: [],
-      failed: [{ displayName: 'bad.pdf', reason: 'missing %PDF- header' }],
+      failed: [{ displayName: 'bad.pdf', reason: 'invalid PDF file: missing %PDF- header' }],
     });
     await act(async () => {
       importBtn().click();
@@ -1121,7 +1137,7 @@ describe('LibraryView · Windows multi-PDF import', () => {
     expect(mockedApi.libraryOpenBook).not.toHaveBeenCalled();
     expect(container!.querySelector('[data-testid="library-bookshelf"]')).not.toBeNull();
     expect(container!.querySelector('[role="status"]')?.textContent).toContain(
-      'Đã nhập 0 sách · 1 lỗi (bad.pdf: missing %PDF- header)',
+      'Đã nhập 0 sách · 1 lỗi (bad.pdf: Tệp không đúng định dạng PDF hoặc đã bị hỏng. Hãy tải lại hoặc chọn tệp PDF khác.)',
     );
   });
 
@@ -1131,7 +1147,7 @@ describe('LibraryView · Windows multi-PDF import', () => {
 
     for (const [errCode, expectedSub] of [
       ['book_pdf_missing', 'Không tìm thấy tệp PDF gốc'],
-      ['book_pdf_mismatch', 'SHA-256'],
+      ['book_pdf_mismatch', 'Hãy chọn đúng bản PDF gốc'],
       ['stale_store_generation', 'thế hệ mới'],
     ] as const) {
       mockedApi.libraryOpenBook.mockRejectedValueOnce(errCode);

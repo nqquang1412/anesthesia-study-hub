@@ -2,6 +2,7 @@ import { act } from 'react';
 import { invoke } from '@tauri-apps/api/core';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { UiPrefsContext, useUiPrefs } from '../../lib/uiPrefs';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -364,6 +365,25 @@ describe('Ảnh thu nhỏ trong danh sách thẻ', () => {
     vi.stubGlobal('URL', { createObjectURL: vi.fn(() => 'blob:thumbnail'), revokeObjectURL: vi.fn() });
   });
 
+  it('tên thẻ và thao tác lấy từ mặt trước, không đọc UUID hay mặt sau', async () => {
+    const id = '2eaf9851-0314-43b5-9135-a4400307d04c';
+    const [row] = await renderList({
+      ...CARD_BASIC_LIB, id, front: '  Câu hỏi\n  ngắn  ', back: 'Mặt sau bí mật',
+    });
+    expect(row.getAttribute('aria-label')).toBe('Câu hỏi ngắn');
+    const actions = () => [...row.querySelectorAll<HTMLButtonElement>('button[aria-label]')];
+    expect(actions().map(b => b.getAttribute('aria-label'))).toEqual(expect.arrayContaining([
+      'Sửa thẻ: Câu hỏi ngắn', 'Tạm hoãn thẻ: Câu hỏi ngắn', 'Xóa thẻ: Câu hỏi ngắn',
+    ]));
+    await act(async () => actions().find(b => b.textContent === 'Xóa')!.click());
+    expect(row.querySelector('[aria-label="Xác nhận xóa thẻ: Câu hỏi ngắn"]')).toBeTruthy();
+    for (const button of actions()) {
+      expect(button.getAttribute('aria-label')).toContain(button.textContent!.trim());
+      expect(button.getAttribute('aria-label')).not.toContain(id);
+      expect(button.getAttribute('aria-label')).not.toContain('Mặt sau');
+    }
+  });
+
   it('ghi đúng ba nhãn, chỉ tải mặt đã che của thẻ ảnh và giữ ảnh đính kèm Cloze', async () => {
     vi.mocked(invoke).mockResolvedValueOnce({ png });
     const [basic, cloze, image] = await renderList(CARD_BASIC_LIB, CARD_CLOZE_QBANK, card);
@@ -372,6 +392,8 @@ describe('Ảnh thu nhỏ trong danh sách thẻ', () => {
     expect(image.textContent).toContain('Che vùng ảnh');
     expect(image.textContent).not.toContain('Thẻ cơ bản');
     expect(image.textContent).toContain(card.front);
+    expect(image.getAttribute('aria-label')).toBe(card.front);
+    expect(cloze.getAttribute('aria-label')).toBe('Liều cấp cứu sốt cao ác tính là […]');
     expect(basic.querySelector('img')).toBeNull();
     expect(cloze.querySelectorAll('img')).toHaveLength(1);
     expect(cloze.querySelector('img')?.alt).toBe('Phác đồ cấp cứu');
@@ -498,7 +520,8 @@ describe('FlashcardsView, FlashcardEditorModal, and SwipeableClozeStack', () => 
         const hint = button.querySelector<HTMLElement>('.keycap') ?? button.firstElementChild!;
         if (width === 640) {
           expect(button.dataset.ratingLabel).toBe(['Lại', 'Khó', 'Tốt', 'Dễ'][index]);
-          expect(button.getAttribute('aria-label')).toContain(button.dataset.ratingLabel);
+          expect(button.hasAttribute('aria-label')).toBe(false);
+          expect(hint.textContent).toBe(`${key} · ${button.dataset.ratingLabel}`);
         }
         document.documentElement.dataset.kbd = '0';
         expect(getComputedStyle(hint).display).toBe('none');
@@ -567,7 +590,7 @@ describe('FlashcardsView, FlashcardEditorModal, and SwipeableClozeStack', () => 
 
   it('lọc ẩn thẻ hủy xác nhận xóa và nhường Back ngay cho lớp dưới', async () => {
     await act(async () => root!.render(<FlashcardsView initialCardId="fc-cloze-1" />));
-    const remove = () => container!.querySelector<HTMLButtonElement>('[aria-label="Xóa thẻ fc-cloze-1"]');
+    const remove = () => container!.querySelector<HTMLButtonElement>('[aria-label^="Xóa thẻ: Liều cấp cứu"]');
     const search = container!.querySelector<HTMLInputElement>('[aria-label="Tìm kiếm thẻ ghi nhớ"]')!;
     const filter = (label: string) => act(async () => {
       Array.from(container!.querySelectorAll<HTMLButtonElement>('.ash-filter-chips button'))
@@ -594,7 +617,7 @@ describe('FlashcardsView, FlashcardEditorModal, and SwipeableClozeStack', () => 
       expect(window.dispatchEvent(new Event('resource-back', { cancelable: true }))).toBe(false);
     });
     await act(async () => root!.render(<FlashcardsView initialCardId="fc-cloze-1" />));
-    const remove = () => container!.querySelector<HTMLButtonElement>('[aria-label="Xóa thẻ fc-cloze-1"]')!;
+    const remove = () => container!.querySelector<HTMLButtonElement>('[aria-label^="Xóa thẻ: Liều cấp cứu"]')!;
     await act(async () => remove().click());
     await back();
     expect(document.activeElement).toBe(remove());
@@ -1028,6 +1051,40 @@ describe('FlashcardsView, FlashcardEditorModal, and SwipeableClozeStack', () => 
     );
   });
 
+  it.each([640, 1280])('tắt phím số không chấm thẻ và vẫn cho bấm nút chấm ở %i px', async width => {
+    setViewportWidth(width);
+    function Review() {
+      const { context } = useUiPrefs();
+      return <UiPrefsContext.Provider value={context}><FlashcardsView /></UiPrefsContext.Provider>;
+    }
+    localStorage.setItem('ash-single-key-shortcuts', 'false');
+    try {
+      await act(async () => root!.render(<Review />));
+      const checkFace = () => {
+        const face = container!.querySelector<HTMLElement>('.swipe-front-card, .cloze-card')!;
+        expect(face.tabIndex).toBe(0);
+        expect(face.matches('[aria-label], [aria-labelledby], [title]')).toBe(false);
+        expect(face.getAttribute('aria-description')).toBeTruthy();
+      };
+      checkFace();
+      await act(async () => container!.querySelector<HTMLButtonElement>('button[aria-keyshortcuts="Space"]')!.click());
+      checkFace();
+      const rate = container!.querySelector<HTMLButtonElement>('.fsrs-row button, .mobile-rate-btn')!;
+      expect(rate.hasAttribute('aria-keyshortcuts')).toBe(false);
+      expect(rate.firstElementChild?.textContent).toBe('Lại');
+      for (const key of ['1', '2', '3', '4']) {
+        const event = new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true });
+        await act(async () => { document.body.dispatchEvent(event); });
+        expect(event.defaultPrevented).toBe(false);
+      }
+      expect(mockedApi.flashcardReviewCard).not.toHaveBeenCalled();
+      await act(async () => rate.click());
+      expect(mockedApi.flashcardReviewCard).toHaveBeenCalledTimes(1);
+    } finally {
+      localStorage.removeItem('ash-single-key-shortcuts');
+    }
+  });
+
   it('leaves Enter to the focused source button but flips on the desktop card itself', async () => {
     setViewportDesktop(true);
     const onJumpToQuestion = vi.fn();
@@ -1068,6 +1125,7 @@ describe('FlashcardsView, FlashcardEditorModal, and SwipeableClozeStack', () => 
     await act(async () => { root!.render(<FlashcardsView onJumpToQuestion={vi.fn()} />); });
     const card = container!.querySelector<HTMLElement>('.cloze-card')!;
     expect(card.getAttribute('role')).toBe('group');
+    expect(card.matches('[tabindex="0"][aria-label], [tabindex="0"][aria-labelledby]')).toBe(false);
     expect(card.querySelector('button')).not.toBeNull();
     card.focus();
     for (const opts of [{ isComposing: true }, { keyCode: 229 }, { repeat: true }, { ctrlKey: true }]) {
@@ -1413,7 +1471,7 @@ describe('FlashcardsView, FlashcardEditorModal, and SwipeableClozeStack', () => 
       extraNote: 'Cập nhật ghi chú lâm sàng',
     });
     const editCardBtn = container!.querySelector(
-      'button[aria-label="Sửa thẻ fc-basic-2"]',
+      'button[aria-label^="Sửa thẻ: Cơ chế tác dụng chính"]',
     ) as HTMLButtonElement;
     await act(async () => {
       editCardBtn.click();
@@ -1445,7 +1503,7 @@ describe('FlashcardsView, FlashcardEditorModal, and SwipeableClozeStack', () => 
     mockedApi.flashcardDeleteCard.mockResolvedValue(undefined);
 
     const suspendCardBtn = container!.querySelector(
-      'button[aria-label="Tạm hoãn thẻ fc-cloze-1"]',
+      'button[aria-label^="Tạm hoãn thẻ: Liều cấp cứu"]',
     ) as HTMLButtonElement;
     await act(async () => {
       suspendCardBtn.click();
@@ -1453,7 +1511,7 @@ describe('FlashcardsView, FlashcardEditorModal, and SwipeableClozeStack', () => 
     expect(mockedApi.flashcardSetSuspended).toHaveBeenCalledWith('fc-cloze-1', true);
 
     const deleteCardBtn = container!.querySelector(
-      'button[aria-label="Xóa thẻ fc-cloze-1"]',
+      'button[aria-label^="Xóa thẻ: Liều cấp cứu"]',
     ) as HTMLButtonElement;
     await act(async () => {
       deleteCardBtn.click();
@@ -1461,7 +1519,7 @@ describe('FlashcardsView, FlashcardEditorModal, and SwipeableClozeStack', () => 
     expect(mockedApi.flashcardDeleteCard).not.toHaveBeenCalled();
 
     const confirmDeleteCardBtn = container!.querySelector(
-      'button[aria-label="Xác nhận xóa thẻ fc-cloze-1"]',
+      'button[aria-label^="Xác nhận xóa thẻ: Liều cấp cứu"]',
     ) as HTMLButtonElement;
     await act(async () => {
       confirmDeleteCardBtn.click();
