@@ -1,6 +1,7 @@
 import { ArrowLeft, Check, Circle, Flag, RotateCcw, X } from 'lucide-react';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { useBackLayer } from '../../app/backStack';
+import { formatAccuracyVi } from '../../lib/formatAccuracyVi';
 import type { StudySessionStateDto } from '../../lib/tauriApi';
 import { ExamInsights } from './ExamInsights';
 import { seconds, topicScores, type ReviewFilter, type ReviewGroups } from './examStatistics';
@@ -134,7 +135,7 @@ export function ExamResults({
                   {rows.map(row => (
                     <tr key={row.id}>
                       <th scope="row">{row.name}</th>
-                      <td>{row.correct}/{row.total} câu
+                      <td>{formatAccuracyVi({ correct: row.correct, total: row.total, unit: 'câu' })}
                         <span className="exam-rate"><span style={{ width: `${100 * row.correct / row.total}%` }} /></span>
                       </td>
                       <td>{row.timed

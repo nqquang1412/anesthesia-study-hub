@@ -775,6 +775,18 @@ describe('DashboardView', () => {
     expect(onOpenWorkbenchDefault).not.toHaveBeenCalled();
   });
 
+  it('phân biệt độ chính xác theo lượt làm với số câu thành thạo trong cùng chuyên đề', async () => {
+    const snap = makePopulatedSnapshot();
+    snap.modules[0] = {
+      ...snap.modules[0], attemptsCorrect: 2, attemptsTotal: 18, accuracyPercent: 100 * 2 / 18,
+    };
+    await renderDashboard(snap);
+    const rows = container!.querySelectorAll('.module-matrix tbody tr');
+    expect(rows[0].querySelector('td')?.textContent).toBe('2/18 lượt đúng (11,1%)');
+    expect(rows[0].querySelector('td:last-child')?.textContent).toContain('10/25 câu');
+    expect(rows[1].querySelector('td')?.textContent).toBe('Chưa làm');
+  });
+
   it('tô đúng tỷ lệ thành thạo của từng chuyên đề và giữ phân bố bốn mức ở Dự báo', async () => {
     const snap = makePopulatedSnapshot();
     snap.modules = [[0, 9], [2, 9], [10, 25], [8, 8], [0, 0]].map(([mastered, totalQuestions], i) => ({

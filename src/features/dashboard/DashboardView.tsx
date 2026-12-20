@@ -3,6 +3,7 @@ import { Studio } from '../studio/Studio';
 import { ArrowRight, BookOpen, GitBranch, Play, RefreshCw, Layers } from 'lucide-react';
 import { type KeyboardEvent as ReactKeyboardEvent, useCallback, useEffect, useRef, useState } from 'react';
 import { ResumeSessions } from './ResumeSessions';
+import { formatAccuracyVi, formatPercentVi } from '../../lib/formatAccuracyVi';
 import { buildPdfCoverUrl } from '../../lib/protocol';
 import { ashApi, type DashboardSnapshot, type MasteryBreakdown } from '../../lib/tauriApi';
 import {
@@ -11,7 +12,6 @@ import {
   FsrsForecastChart,
   formatDeltaVi,
   formatIntVi,
-  formatPercentVi,
 } from './DashboardCharts';
 
 export interface DashboardViewProps {
@@ -670,13 +670,12 @@ export function DashboardView({
                             </button>
                           </th>
                           <td>
-                            {mod.attemptsTotal > 0 ? (
-                              <>
-                                <span className="module-cell-label">Đúng </span>
-                                {formatPercentVi(mod.accuracyPercent)} ({formatIntVi(mod.attemptsCorrect)}/
-                                {formatIntVi(mod.attemptsTotal)})
-                              </>
-                            ) : 'Chưa làm'}
+                            {formatAccuracyVi({
+                              correct: mod.attemptsCorrect,
+                              total: mod.attemptsTotal,
+                              unit: 'lượt',
+                              percent: mod.accuracyPercent,
+                            })}
                           </td>
                           <td>{formatIntVi(mod.dueSrsCount)} câu<span className="module-cell-label"> đến hạn</span></td>
                           <td>
