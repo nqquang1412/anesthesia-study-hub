@@ -33,6 +33,88 @@ npm test --prefix scripts/qa
 
 `-Repeat` mặc định 1, riêng DKA là 20 và HEAP là 5. V9 mặc định đổi theme nhanh và đối chứng 15 s. Nếu chỉ định `-V9Ops` mà bỏ cả `-Repeat` và `-ValidTarget`, V9 chạy mỗi thao tác một lần. Một vòng V11 gồm năm ngữ cảnh. H-002 luôn lên lịch 10 lần mỗi loại. Bộ test Node chạy ngoại tuyến, dùng lại ảnh và XML audit nếu có. Đó là phép thử bộ đo, không được tính vào baseline.
 
+## Ảnh nền Matrix và ΔE2000 (#173)
+
+Mỗi lượt chụp 12 màn × 3 theme. Đóng `ash-app.exe`, để trống cổng 9333, 5560 và 5561. Dùng EXE CDP và APK debug `.w4qa` x86_64 kèm `build-<sha7>.json` trong kho QA. Chạy từ gốc worktree bằng PowerShell 5.1. `-DryRun` kiểm nguồn, seed và mốc đối chiếu mà không mở ứng dụng. Lượt thật cần SDK và AVD như [Axe](#axe--windows-webview2-và-avd-172).
+
+```powershell
+$audit = 'D:\Dev\ash-local-archives\ui-audit-20261217'
+$cli = '.\scripts\qa\baseline.mjs'
+& .\scripts\qa\run-stability.ps1 -Ref 7bc9f36 -CompareWith 7bc9f36 -DryRun
+if ($LASTEXITCODE -ne 0) { throw 'Kiểm tra lại nguồn và mốc' }
+
+$out = & .\scripts\qa\run-stability.ps1 -Ref 7bc9f36 -CompareWith 7bc9f36
+if ($LASTEXITCODE -ne 0) { throw 'Kiểm tra manifest và diff của lượt lỗi' }
+gitleaks dir --redact --no-banner $out
+if ($LASTEXITCODE -ne 0) { throw 'Cần rà bí mật' }
+```
+
+Script kiểm mốc bằng `verify`, chụp lần lượt `win1`, `win2`, `avd1`, `avd2` dưới `artifacts/`, so hai lượt trong `diff-win` và `diff-avd`, kiểm `freeze --dry-run` rồi so từng lượt với mốc trong `vs-win1` đến `vs-avd2`. Bỏ `-CompareWith` khi chưa có mốc. Mỗi báo cáo phải có 36 dòng `SAME` hoặc `WITHIN`. Để chạy lẻ, dùng `node $cli capture-win --qa-exe "$audit\qa-builds\7bc9f36-cdp" --out <dir>` hoặc `node $cli capture-avd --apk "$audit\qa-apks\7bc9f36-w4qa-x86_64.apk" --out <dir>` sau khi nạp môi trường Android. Có thể thay `--out <dir>` bằng `--dry-run`.
+
+Khi so với mốc, script chạy đủ bốn phép so, in mã từng lượt rồi trả mã chung theo ưu tiên 2, 3, 1, 0 bên dưới. `$out` vẫn nhận đường dẫn kể cả khi có `DIFF`. Để so lại ngoại tuyến, dùng thư mục mới cho báo cáo và giữ nguyên các PNG, manifest đã chụp.
+
+```powershell
+$reports = Join-Path $out ("recheck-" + [guid]::NewGuid())
+& .\scripts\qa\compare-stability.ps1 -Base "$audit\baselines\7bc9f36" -Runs $out -Out $reports
+if ($LASTEXITCODE -ne 0) { throw "Kiểm tra cả bốn báo cáo dưới $reports" }
+```
+
+- Windows dùng bản sao seed mới từng theme, CDP 1280×820, DPR 1 (sai số dưới `1e-6`) và reduced motion. Sau khi font sẵn sàng và qua hai khung, chờ **bốn mẫu cuộn và focus trùng liên tiếp** (ba khung đứng yên). Hết 1,5 giây mà chưa ổn định vẫn chụp và ghi `scrollUnstable: true` vào ô. `qa-diff` cảnh báo `SCROLL_UNSTABLE` kể cả với `--no-masks`. Xem `scrollUnstableSides` trong JSON để biết phía cần chụp lại. Cảnh báo này không đổi mã thoát. Nhãn `desktop-virtual-digitizer` vẫn để H-020 ở `NOT_TESTED`.
+- Khi chụp Palette Windows, harness tạm đặt `caret-color: transparent` cho ô tìm kiếm, kiểm màu thực tế rồi gỡ CSS sau khi chụp. Nếu chụp và gỡ CSS cùng lỗi, ô giữ nguyên lỗi chụp trong `reason` và ghi lỗi gỡ CSS ở `cleanupError`. Manifest ghi `caret` và hình học toolbar, chip, danh sách cùng từng kết quả trong `paletteLayout`. Mỗi lần chụp phải qua bốn mẫu ổn định, hết bận, không cuộn hay tràn toolbar, không có animation chạy, đúng viewport, DPR và reduced motion.
+- Tối đa năm lần chụp Palette. Chỉ nhận khung sau của cặp liên tiếp có **0 pixel ΔE2000 ≥ 2 ngoài mask**. Dùng phép đo gốc của `qa-diff`, không căn ảnh. `captureAttempts` đếm số PNG, `captureDiffPixels` ghi số pixel lệch của từng cặp 1–2, 2–3… Nếu không đạt hoặc hình học đổi, ô trả `NOT_TESTED`. Các PNG đã chụp nằm trong `attempts/` kèm đường dẫn và SHA-256 trong `attemptFiles`. Rà riêng thư mục này trước khi lưu trữ hoặc chia sẻ.
+- Chỉ chụp AVD `ash_audit_v030` API 35, phoneL dọc 1080×2400, 440 dpi, font scale 1. Từ chối máy thật, kể cả NP05J. SystemUI demo cố định 12:00, pin 100% và ẩn thông báo. Kiểm đồng hồ trên PNG, `systemUiDemo.configured/exited/restored`, `original === after`, `seedRestored`, UID adbd về 2000, `themeRestored` và `avdDisplay.restored` trong manifest. Nếu CDP mất phản hồi khi đo mask, ô đó là `NOT_TESTED` và lượt chụp tiếp tục. Mất xác minh đích, foreground, PID hoặc lỗi dọn forward thì dừng cả lượt.
+- Mặc định đếm pixel **ΔE2000 ≥ 2** trên phần còn lại sau khi hợp vùng che của hai ảnh. Từng ảnh phải đạt **≤ 0,1%**. Dùng `--threshold`, `--max-ratio`, `--strict` (>) hoặc `--inclusive` (≥) để đối chứng. Đọc `diff.json`, `diff.md` và `maps/*.png` khi có pixel đạt ngưỡng (đỏ, vùng che sọc xám).
+- Như mốc 0d, công cụ đọc RGB theo sRGB D65, không chuyển đổi màu theo ICC của màn hình. Với PNG WebView2 có ICC, công cụ kiểm đường cong sRGB dạng tham số và ghi SHA-256 của hồ sơ. Nếu thấy `COLOR_PROFILE_CHANGED`, hãy đối chiếu môi trường trước khi kết luận về màu.
+- Mỗi mask phải có `kind` thuộc danh sách `today`, `autoBackup`, `fsrsStatus`, `fsrsDock`, `fsrsCards`, `sessionUpdated`, `sessionTitle`, `date`, `time`, `weekday`, `relative`, `backupName` hoặc `ime`. Palette AVD thêm `ime` khi đo được, nếu thiếu thì ghi `NOT_MEASURED`. `MASKS_MISSING_BASE` và `MASKS_MISSING_HEAD` báo phía thiếu danh sách, coi như rỗng khi ghép. **`MASK_LARGE` khi che > 10%** cần rà, không tự làm trượt ảnh.
+- Hai manifest phải ghép được **một-một** mọi mask cùng `kind`, bất kể thứ tự. Mặc định mỗi cặp cần **IoU ≥ 0,9** (diện tích giao chia cho diện tích hợp) và **từng cạnh lệch ≤ 4 pixel ảnh**. IoU bắt thay đổi lớn ở vùng nhỏ. Giới hạn cạnh bắt dịch chuyển ở dải rộng như IME mà IoU vẫn cao. Sai hình học, số lượng hoặc loại sẽ báo `MASK_CHANGED` và trả `DIFF`, kể cả khi không còn pixel lệch ngoài vùng che. Khi đó có thể không có bản đồ. `--no-masks` bỏ qua cả che và ghép mask để so ảnh gốc.
+- Ngoại lệ `FSRS_LINE_WRAP` chỉ dành cho Giải thích trên AVD phoneL 1080×2400, DPR 2,75, cùng ref, APK, seed, WebView và theme. Ngày ôn thay đổi có thể làm trạng thái chuyển giữa một và hai dòng. Chỉ chấp nhận đúng hai mask khi mép trên `fsrsStatus` và toàn bộ `fsrsDock` dịch cùng chiều đúng 16 CSS px (44 px ảnh), đáy trạng thái, chiều ngang và cỡ dải nút giữ nguyên. Vẫn dùng hợp mask đo được, đếm cả thanh cuộn bên ngoài và ghi cảnh báo để rà. So hai APK khác nhau vẫn áp dụng quy tắc chung.
+- `PALETTE_SUBPIXEL_SHIFT` chỉ xét cặp `win-<theme>-palette.png` đang `DIFF` ở ngưỡng mặc định, 1280×820, DPR 1, cùng seed, WebView2, hồ sơ màu và theme. Cả hai phải ổn định, không có animation, mask phải khớp và không chạm hộp `paletteLayout.toolbar` làm tròn ra ngoài. Hai hàng biên phải khớp dưới ΔE 2. Cả hai thân chip phải có sai khác trước khi căn và cùng khớp khi lấy mẫu head tại y−1 hoặc y+1. Vùng ngoài giữ nguyên, phải đạt ≤ 0,001 riêng và toàn ảnh sau căn cũng phải đạt ≤ 0,001.
+- Với `same-build` (cùng ref và EXE), hai số đo nếu có phải trùng nhau. Sau dịch nguyên chỉ được dư ở mép chip hoặc dải phân cách dưới chip. Trên máy có DPR gốc 1,25, nếu còn dư và phép dịch nguyên đã đạt, căn riêng các mép này theo một pixel vật lý bằng nội suy dọc đối xứng 0,4 px mỗi phía. Giữ hai hàng biên gốc. Chữ và thân chip luôn so bằng dịch nguyên. `paletteShift.raw`, `integer` và `edgeDy` cho biết số gốc, số sau dịch nguyên và độ dịch viền nếu có. Bảng và bản đồ dùng số cuối. Khi thấy cảnh báo `WITHIN`, rà chữ và viền trên PNG gốc. Dùng `--no-masks` để đối chứng, tắt cả bước căn.
+- Riêng cùng bản, nếu cả hai manifest cũ thiếu `paletteLayout`, cần `--palette-layout <thư mục Matrix Windows>` có số đo cùng môi trường, ref, EXE và **PNG trùng SHA-256** với một phía. Trường `paletteLayout` ở gốc `diff.json` ghi metadata manifest bổ sung kể cả khi không căn. `paletteShift.layoutSource` ghi SHA-256 manifest đã dùng hoặc `base`, `head`, `both` khi lấy trực tiếp.
+- Cả hai nhánh cần DPR gốc hữu hạn, dương và trùng nhau trong `environment` của theme. Với `cross-commit` (khác ref hoặc EXE), cả hai manifest phải có số đo trực tiếp. Từng giá trị x, y, width, height của toolbar và hai chip được lệch tối đa 0,01 CSS px. Sau dịch nguyên ±1 px, thân chữ và khoảng trống phải có **0 pixel ΔE ≥ 2**. Nếu cả hộp khớp, `paletteShift.mode` là `cross-commit`.
+- Nếu chỉ còn lệch ở viền và DPR gốc là 1,25, `cross-commit+edges` dùng đúng vùng và phép nội suy của `same-build`. Mỗi điểm lệch sau dịch nguyên phải có sai khác gốc ở hai hàng đang so hoặc ngay cạnh và hai khoảng màu phải giao nhau trên từng kênh RGB. Sau nội suy, số pixel lệch phải giảm, viền thẳng và dải phân cách phải khớp. Chỉ cho phép dư tại góc bo đã lệch trên ảnh gốc, có chuyển màu dọc ở cả hai ảnh và các khoảng màu nội suy giao nhau. Tỷ lệ toàn ảnh phải ≤ 0,001 cả trước và sau nội suy. Rà PNG gốc kể cả khi `WITHIN`.
+- Khi giữ `DIFF`, xem `paletteShiftRejected` trong JSON và lý do trong Markdown. `custom-threshold` báo ngưỡng tùy chỉnh đã tắt căn ảnh, `icc-mismatch` báo hồ sơ màu không khớp, `cross-commit` báo không đủ điều kiện so xuyên commit. Mốc đóng băng `7bc9f36` thiếu số đo. Để kiểm riêng quy tắc này cho RM-15, dùng thêm lượt chụp EXE mốc có `paletteLayout` làm base, giữ nguyên mốc gốc.
+- Mã thoát ưu tiên theo thứ tự **2** (lỗi đầu vào, loại hoặc hình học mask, SHA-256, PNG hay I/O), **3** (thiếu ảnh, trống, sai cỡ hoặc không còn pixel để so), **1** (`DIFF`), **0** (`SAME` hoặc `WITHIN`). Khi hợp các mask che kín ảnh, trạng thái riêng **`NO_UNMASKED_PIXELS`** và mã **3** được ưu tiên cả khi mask thay đổi. Tỷ lệ lệch, max và p99 là `null`.
+- **RM-15 bắt buộc soát bằng mắt thanh chấm FSRS và Palette/IME trên PNG gốc** vì mask có thể che hồi quy CSS. Ở mốc `7bc9f36`, Palette AVD bị che khoảng 32–34%, Giải thích Ivory và Obsidian khoảng 10,11%. Dùng thêm `--no-masks` để đối chứng.
+
+**Đo riêng Palette Windows (#173).** Dùng EXE CDP `7bc9f36`, cổng 9333 trống và thư mục kết quả mới. Mỗi theme có một profile riêng, mỗi mẫu mở lại Palette từ OSCE. Thêm `--dry-run` để chỉ kiểm đầu vào.
+
+```powershell
+$exe = 'D:\Dev\ash-local-archives\ui-audit-20261217\qa-builds\7bc9f36-cdp'
+$dir = Join-Path 'artifacts' ("palette-" + [guid]::NewGuid())
+foreach ($mode in 'probe','verify') {
+    node scripts/qa/probe-palette-win.mjs --qa-exe $exe --mode $mode --n 10 --out "$dir\$mode"
+    if ($LASTEXITCODE -ne 0) { throw "Xem $dir\$mode\manifest.json" }
+}
+```
+
+`probe` ghi các thay đổi bố cục khi mở, số animation, `DOM.getBoxModel` và layer gắn trực tiếp với toolbar và chip đầu nếu WebView2 cung cấp. Mỗi mẫu chụp CSS gốc (`before`), chờ thêm 600 ms và đo lại (`wait`), rồi chạy đường chụp của Matrix (`fixed`). `verify` chỉ chạy `fixed` trên profile mới, không bật LayerTree. Trong `frequencies`, `png` đếm SHA-256 toàn tệp, `band` đếm SHA-256 dải pixel ngang qua toolbar. Không dùng mask trong hai phép đếm. Mã 1 báo PNG `fixed` khác nhau trong cùng theme, mã 2 báo lỗi đo. Hai PNG liên tiếp trùng nhau trong một lần mở chưa chứng minh độ ổn định giữa các lần mở. Xem `profiles` để nhận diện bản sao tạm dưới `artifacts/qa-work`.
+
+Sau khi rà PHI, PII, bản quyền và báo cáo, chỉ đóng băng vào **thư mục chưa tồn tại** trong `artifacts/` hoặc `$audit\baselines\`. Lệnh kiểm bốn manifest, cùng ref, từng cặp cùng môi trường, SHA-256 của manifest và PNG, rồi chép 72 ảnh lượt đầu, báo cáo và `diff/manifest-run2.json`. Lệnh tự xác minh lại bản chép. Mốc lịch sử có manifest lượt hai cạnh manifest lượt đầu vẫn đọc được.
+
+`harnessSha256` ghi dấu các module chụp, các import trực tiếp và gián tiếp trong cùng thư mục, script PowerShell liên quan và `package-lock.json`. `freeze` và `verify` kiểm lại hình học mask giữa hai lượt. Báo cáo mới lưu SHA-256 của `diff.md` và từng bản đồ trong `diff.json`. Với báo cáo cũ thiếu các hash này, `verify` vẫn đọc mốc đã đóng băng và in cảnh báo. Để đóng băng mốc mới từ hai lượt cũ, chạy lại `diff` trước.
+
+Khi đóng băng mốc mới, **ghi bốn SHA-256 mà lệnh in ra vào PR hoặc README** để có căn cứ độc lập khi chạy lại `verify`. Lệnh chỉ kiểm tính nhất quán nội bộ. Đối chiếu thủ công với các giá trị đã lưu bên ngoài bộ ảnh.
+
+**SHA-256 của mốc `7bc9f36`** (báo cáo lịch sử chưa có hash của Markdown và bản đồ)
+
+| Tệp | SHA-256 |
+|---|---|
+| `win/manifest.json` | `2cdec4e178ae26cbfb2d9d0595905d9c92b45edc74b0843fb0391935282f5b89` |
+| `avd/manifest.json` | `e3142b5aa9337551b019e120ac803ec128b49243f987ce5d1fb9856292846068` |
+| `win/diff/diff.json` | `eccdc8d500f5ad845acfc8dde8339e94a5b631a88a04dff886d59a3842cd77f5` |
+| `avd/diff/diff.json` | `cb65fa71bf241619ce47b33a74753cb41bab8b9125ba6c386aa1b4921c36901d` |
+
+```powershell
+node $cli verify --dir "$audit\baselines\7bc9f36"
+if ($LASTEXITCODE -ne 0) { throw 'Mốc không toàn vẹn' }
+node $cli diff --base "$audit\baselines\7bc9f36\avd" --head "$out\avd1" --out "$out\raw-avd" --no-masks
+if ($LASTEXITCODE -gt 1) { throw 'Lỗi đối chứng toàn ảnh' }
+$dest = "$out\freeze-test"
+node $cli freeze --win1 "$out\win1" --win2 "$out\win2" --avd1 "$out\avd1" --avd2 "$out\avd2" --diff-win "$out\diff-win" --diff-avd "$out\diff-avd" --dest $dest
+if ($LASTEXITCODE -ne 0) { throw 'Dừng đóng băng' }
+```
+
 ## Axe · Windows WebView2 và AVD (#172)
 
 Chạy từ gốc worktree. Cài cả devDependencies của QA bằng `npm ci --prefix scripts/qa --include=dev`. Harness kiểm phiên bản rồi tiêm `axe-core@4.14.1` cục bộ qua CDP. Ứng dụng không phụ thuộc axe. Chạy riêng từng lượt để bắt đầu với kho thử sạch.

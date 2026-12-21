@@ -136,6 +136,7 @@ export function ownsWebviewProfile(exe) {
 
 export async function withWindowsSeed(c, run, blocked, build, visit, { empty = false, stage = () => {}, beforeLaunch } = {}) {
   const { result: r } = c;
+  const isolated = r.axe || r.id === 'Capture';
   checkRun(run);
   Object.assign(r.env, probe(), { input: 'Win32 thật · chưa khởi chạy WebView' });
   const initial = { SM_DIGITIZER:r.env.SM_DIGITIZER, SM_MAXIMUMTOUCHES:r.env.SM_MAXIMUMTOUCHES };
@@ -147,10 +148,12 @@ export async function withWindowsSeed(c, run, blocked, build, visit, { empty = f
   const port = await freePort(build?.port, !build);
   stage('Tạo kho trống', { port });
   const work = prepare(build, empty, stage);
+  // Chỉ ghi UUID của bản sao QA để nhận diện đúng hồ sơ tạm sau khi đóng EXE.
+  if (r.id === 'Capture') (run.profiles ??= []).push(path.basename(work));
   const exe = path.join(work, 'ash-app.exe');
   // Bản có #123 (chuỗi `legacy-prefs` trong EXE) tự quản profile tại data/webview: không ép WEBVIEW2_USER_DATA_FOLDER.
   const ownsProfile = ownsWebviewProfile(exe);
-  if (r.axe && ownsProfile) {
+  if (isolated && ownsProfile) {
     // Đánh dấu hồ sơ mới để WebView2 bỏ qua bước tìm tùy chọn cũ của người dùng.
     fs.writeFileSync(plain(path.join(work, 'data/ui-prefs.json')),
       JSON.stringify({ version: 1, webview2LegacyMigration: 'empty' }), { flag: 'wx' });
@@ -201,9 +204,9 @@ export async function withWindowsSeed(c, run, blocked, build, visit, { empty = f
       }
       pointerSample(r, coarse);
     }
-    return await visit(page, c, work, run);
+    return await visit(page, c, work, run, { pid: child.pid, initial });
   } finally {
-    if (r.axe) {
+    if (isolated) {
       try { await closeWindowsQA(browser, child); }
       catch {
         run.cleanupError = 'Không xác nhận được đã đóng WebView2 và cây tiến trình EXE QA';
@@ -276,7 +279,7 @@ async function session(p) {
   await click(button(p, 'Bắt đầu phiên Gia sư'), 1000);
   await p.locator('button.option-btn:enabled').first().waitFor();
 }
-async function palette(p, open) {
+export async function palette(p, open) {
   await p.keyboard.press('Control+k');
   await p.locator('dialog[open] input').first().fill(open ? 'Bệnh nhân nam 58 tuổi' : 'propofol');
   const hits = p.locator('dialog[open] [role=option]');

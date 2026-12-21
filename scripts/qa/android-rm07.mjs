@@ -40,7 +40,7 @@ export async function withObsidian(a,c,report,work,pause = delay) {
         checkTheme(await a.dump(),'obsidian');
         await goHome(a,c,pause,closeIme);
       };
-      if (c.result.axe) await restoreAvdTheme(a.run,restore);
+      if (c.result.axe || c.result.id === 'Capture') await restoreAvdTheme(a.run,restore);
       else await restore();
       report.themeRestored = true;
     } catch (e) {
