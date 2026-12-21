@@ -47,12 +47,11 @@ export function sameMaskGeometry(base, head) {
   return base.every(rect => match(rect, new Set()));
 }
 
-// Trên phoneL, lịch ôn có thể xuống dòng dù vẫn cùng APK và seed. Chỉ
-// nhận đúng cặp thanh chấm trọn hàng + trạng thái neo đáy của màn Giải thích.
+// Chỉ nhận cặp thanh chấm trọn hàng + trạng thái neo đáy của màn Giải thích.
 function fsrsFooter({ manifest: m, cell: c }) {
   const g = c.maskGeometry;
-  if (m?.platform !== 'avd' || m.inputsVerified !== true || c.screen !== 'explanation' ||
-      c.status !== 'PASS' || c.masks.length !== 2 || g?.dpr !== 2.75 || g.scale !== 1 ||
+  if (m.platform !== 'avd' || c.screen !== 'explanation' || c.status !== 'PASS' ||
+      g?.dpr !== 2.75 || g.scale !== 1 ||
       g.visualX !== 0 || g.visualY !== 0 || g.frame?.x !== 0 || g.frame.y !== 0 ||
       g.frame.width !== 1080 || g.frame.height !== 2400) return;
   const dock = c.masks.find(r => r.kind === 'fsrsDock');
@@ -69,18 +68,55 @@ function fsrsFooter({ manifest: m, cell: c }) {
   return { dock, status, line };
 }
 
-export function maskGeometryWarning(base, head, width, height) {
+// Cả hai ô phải tự có số đo trong manifest của mình. Không dùng layout
+// bổ sung của Palette hoặc lấy vùng che từ phía còn lại.
+function directMeasurement({ cell, localPng }) {
+  return localPng && ['CDP target', 'AX WebView'].includes(cell.maskGeometry.frame.source);
+}
+
+function phoneViewport({ cell }) {
+  const v = cell.viewport;
+  return (cell.width === undefined || cell.width === 1080) && (cell.height === undefined || cell.height === 2400) &&
+    (!v || (v.dpr === 2.75 && Math.abs(v.width * v.dpr - 1080) <= v.dpr &&
+      Math.abs(v.height * v.dpr - 2400) <= v.dpr));
+}
+
+// null: ghép được bình thường. Khi mask đổi, chỉ trả về ứng viên xuống dòng
+// sau khi kiểm tra cả hai lượt. qa-diff còn phải kiểm pixel nếu khác bản.
+export function maskChange(base, head, width, height) {
   if (sameMaskGeometry(base.cell.masks, head.cell.masks)) return null;
-  const a = fsrsFooter(base), b = fsrsFooter(head);
-  if (!a || !b || width !== 1080 || height !== 2400) return 'MASK_CHANGED';
+  const pair = [base, head];
+  if (!pair.some(({ manifest, cell }) => manifest?.platform === 'avd' && cell.screen === 'explanation' &&
+      cell.masks.some(r => r.kind === 'fsrsDock' || r.kind === 'fsrsStatus'))) return {};
+  if (pair.some(({ cell }) => cell.masks.length !== 2)) return { rejected: 'geometry' };
   const m = base.manifest, n = head.manifest;
-  if (!/^[a-f0-9]{64}$/.test(m.apkSha256) || !/^[a-f0-9]{64}$/.test(m.seedSha256) ||
-      !/^[a-f0-9]{40}$/.test(m.refSha) || !m.webViewVersion || !base.cell.theme || base.cell.theme !== head.cell.theme ||
-      ['apkSha256', 'seedSha256', 'webViewVersion', 'refSha'].some(k => m[k] !== n[k])) return 'MASK_CHANGED';
+  if (!pair.every(({ manifest: run }) => run?.inputsVerified === true &&
+      typeof run.apkSha256 === 'string' && /^[a-f0-9]{64}$/.test(run.apkSha256) &&
+      typeof run.refSha === 'string' && /^[a-f0-9]{40}$/.test(run.refSha)) ||
+      !/^[a-f0-9]{64}$/.test(m.seedSha256) || m.seedSha256 !== n.seedSha256 ||
+      !m.webViewVersion || m.webViewVersion !== n.webViewVersion ||
+      !base.cell.theme || base.cell.theme !== head.cell.theme) return { rejected: 'inputs' };
+  const cross = m.apkSha256 !== n.apkSha256 || m.refSha !== n.refSha;
+  const a = fsrsFooter(base), b = fsrsFooter(head);
+  if (!a || !b || width !== 1080 || height !== 2400 || (cross && !pair.every(phoneViewport))) {
+    return { rejected: 'geometry' };
+  }
+  if (cross && (!pair.every(directMeasurement) || typeof m.webViewVersion !== 'string' || !m.webViewVersion.trim() ||
+      typeof base.cell.theme !== 'string' || !base.cell.theme.trim())) return { rejected: 'inputs' };
   const dy = b.status.y - a.status.y;
-  return Math.abs(dy) === a.line && b.dock.y - a.dock.y === dy && a.dock.height === b.dock.height &&
-    a.status.height - b.status.height === dy && a.status.x === b.status.x && a.status.width === b.status.width
-    ? 'FSRS_LINE_WRAP' : 'MASK_CHANGED';
+  if (Math.abs(dy) !== a.line || b.dock.y - a.dock.y !== dy || a.dock.height !== b.dock.height ||
+      a.status.height - b.status.height !== dy || a.status.x !== b.status.x || a.status.width !== b.status.width) {
+    return { rejected: 'geometry' };
+  }
+  return { mode: cross ? 'cross-commit' : 'same-build', dy,
+    left: width - Math.ceil(6 * base.cell.maskGeometry.dpr), bottom: Math.min(a.dock.y, b.dock.y) };
+}
+
+// freeze/verify chỉ có hình học, không có bằng chứng pixel xuyên commit.
+export function maskGeometryWarning(base, head, width, height) {
+  const change = maskChange(base, head, width, height);
+  if (!change) return null;
+  return change.mode === 'same-build' ? 'FSRS_LINE_WRAP' : 'MASK_CHANGED';
 }
 
 // Hàm tự chứa, chạy trong WebView ngay trước ảnh. Nền dưới dialog vẫn có thể

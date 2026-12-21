@@ -591,6 +591,151 @@ test('FSRS · giữ hợp mask, cảnh báo và toàn bộ pixel bên ngoài, k�
   assert.deepEqual([raw.maskedPixels, raw.count, raw.warnings], [0,865,[]]);
 });
 
+function wrapPair(t, { change, reverse = false, edits = [[1063, 1919]], same = false } = {}) {
+  const f = fixture(t);
+  const a = footer(reverse ? 1 : 2), b = footer(reverse ? 2 : 1);
+  const file = 'avd-obsidian-explanation.png';
+  for (const { cell } of [a, b]) {
+    Object.assign(cell, { file, theme: 'obsidian', width: 1080, height: 2400,
+      viewport: { width: 393, height: 873, dpr: 2.75 } });
+    cell.maskGeometry.frame.source = 'CDP target';
+  }
+  if (!same) Object.assign(b.manifest, { refSha: 'd'.repeat(40), apkSha256: 'e'.repeat(64) });
+  change?.(b, a);
+  const base = png(1080, 2400), head = png(1080, 2400, edits.map(([x, y, color]) => [1080 * y + x, color ?? white]));
+  f.pair(base, head, file);
+  a.cell.sha256 = digest(base);
+  b.cell.sha256 = digest(head);
+  write(f.base, 'manifest.json', a.manifest);
+  write(f.head, 'manifest.json', b.manifest);
+  return f;
+}
+
+function rejectedWrap({ row, md }, reason) {
+  assert.equal(row.status, 'DIFF');
+  assert.ok(row.warnings.includes('MASK_CHANGED'));
+  assert.ok(!row.warnings.includes('FSRS_LINE_WRAP'));
+  assert.equal(row.fsrsWrap, undefined);
+  assert.equal(row.fsrsWrapRejected, reason);
+  assert.ok(md.includes(reason));
+}
+
+test('FSRS · RM-15a, dy +44 và 870 pixel thanh cuộn, giữ nguyên tỷ lệ và hợp mask', t => {
+  const edits = Array.from({ length: 870 }, (_, i) => [1065 + i % 15, 1301 + Math.floor(i / 15)]);
+  edits.push([0, 1920], [0, 2120]); // Mỗi pixel chỉ nằm trong một trong hai dock.
+  const { run } = wrapPair(t, { edits });
+  const { row, md } = run(0);
+  assert.deepEqual([row.status, row.count, row.maskedPixels, row.ratio], ['WITHIN', 870, 274170, 870 / 2317830]);
+  assert.deepEqual(row.warnings, ['FSRS_LINE_WRAP', 'MASK_LARGE']);
+  assert.deepEqual(row.fsrsWrap, { mode: 'cross-commit', dy: 44, scrollbarPixels: 870 });
+  assert.equal(row.fsrsWrapRejected, undefined);
+  assert.match(md, /FSRS_LINE_WRAP.*mode cross-commit/);
+  const raw = run(0, '--no-masks').row;
+  assert.deepEqual([raw.count, raw.warnings, raw.fsrsWrap, raw.fsrsWrapRejected], [872, [], undefined, undefined]);
+});
+
+for (const field of ['apkSha256', 'refSha']) {
+  test('FSRS · dy −44, chỉ khác ' + field + ', nhận x=1063 và y=1919', t => {
+    const { row } = wrapPair(t, { reverse: true, same: true, change: ({ manifest, cell }) => {
+      manifest[field] = 'f'.repeat(manifest[field].length);
+      cell.maskGeometry.frame.source = 'AX WebView';
+      cell.masks.reverse();
+    } }).run(0);
+    assert.deepEqual(row.fsrsWrap, { mode: 'cross-commit', dy: -44, scrollbarPixels: 1 });
+  });
+}
+
+test('FSRS · same-build vẫn cho phép pixel ngoài dải và giữ cảnh báo khi vượt tỷ lệ', t => {
+  const { run } = wrapPair(t, { same: true, edits: [[1062, 1919], [1063, 1919], [1079, 2176]] });
+  for (const { row, md } of [run(0), run(1, '--max-ratio', '0')]) {
+    assert.equal(row.count, 3);
+    assert.deepEqual(row.warnings, ['FSRS_LINE_WRAP', 'MASK_LARGE']);
+    assert.deepEqual(row.fsrsWrap, { mode: 'same-build', dy: 44, scrollbarPixels: 1 });
+    assert.match(md, /FSRS_LINE_WRAP.*mode same-build/);
+  }
+});
+
+for (const [name, change] of [
+  ['khác seed', ({ manifest }) => { manifest.seedSha256 = 'f'.repeat(64); }],
+  ['khác WebView', ({ manifest }) => { manifest.webViewVersion = '125.0'; }],
+  ['khác theme', ({ cell }) => { cell.theme = 'ivory'; }],
+  ['chưa xác minh base', (_, a) => { a.manifest.inputsVerified = false; }],
+  ['thiếu xác minh head', ({ manifest }) => { delete manifest.inputsVerified; }],
+  ['ref base thiếu ký tự', (_, a) => { a.manifest.refSha = 'a'.repeat(39); }],
+  ['ref head là mảng', ({ manifest }) => { manifest.refSha = [manifest.refSha]; }],
+  ['APK head không phải hex', ({ manifest }) => { manifest.apkSha256 = 'z'.repeat(64); }],
+  ['mượn hình học', ({ cell }) => { cell.maskGeometry.frame.source = 'donor'; }],
+]) test('FSRS · cross-commit từ chối đầu vào ' + name, t => {
+  rejectedWrap(wrapPair(t, { change }).run(1), 'inputs');
+});
+
+test('FSRS · không mượn manifest từ thư mục con dù SHA-256 của PNG trùng', t => {
+  const { head, run } = wrapPair(t);
+  const dir = path.join(head, 'avd');
+  fs.mkdirSync(dir);
+  fs.renameSync(path.join(head, 'manifest.json'), path.join(dir, 'manifest.json'));
+  rejectedWrap(run(1), 'inputs');
+});
+
+test('FSRS · chỉ có hình học vẫn chặn xuyên commit khi freeze kiểm lại', () => {
+  const a = footer(2), b = footer(1);
+  for (const entry of [a, b]) {
+    entry.localPng = true;
+    entry.cell.maskGeometry.frame.source = 'CDP target';
+  }
+  b.manifest.refSha = 'f'.repeat(40);
+  assert.equal(maskGeometryWarning(a, b, 1080, 2400), 'MASK_CHANGED');
+});
+
+for (const [name, change] of [
+  ['thiếu dock', ({ cell }) => { cell.masks.pop(); }],
+  ['thiếu danh sách mask', ({ cell }) => { delete cell.masks; }],
+  ['dock cao thêm 1 px', ({ cell }) => { cell.masks[1].height++; }],
+  ['đổi status.width', ({ cell }) => { cell.masks[0].width--; }],
+  ['đổi status.x', ({ cell }) => { cell.masks[0].x++; }],
+  ['dock dịch khác dy', ({ cell }) => { cell.masks[1].y--; }],
+  ['đổi đáy trạng thái', ({ cell }) => { cell.masks[0].height--; }],
+  ['sai khung ảnh', ({ cell }) => { cell.maskGeometry.frame.width--; }],
+  ['sai viewport CSS', ({ cell }) => { cell.viewport.height -= 20; }],
+  ['sai DPR', ({ cell }) => { cell.maskGeometry.dpr = 2; }],
+  ...[43, 45, 88].map(dy => ['dy ' + dy, ({ cell }) => {
+    cell.masks.forEach(r => { r.y += dy - 44; });
+    cell.masks[0].height -= dy - 44;
+  }]),
+]) test('FSRS · cross-commit từ chối hình học ' + name, t => {
+  rejectedWrap(wrapPair(t, { change }).run(1), 'geometry');
+});
+
+for (const [name, edits] of [
+  ['một pixel ngoài dải', [[1063, 0], [1062, 1919]]],
+  ['dải rộng 18 px', Array.from({ length: 18 }, (_, i) => [1062 + i, 1200])],
+  ['dưới dock', [[1079, 2176]]],
+  ['lệch ở góc trên như AVD lượt hai', [[1065, 1301], [936, 16]]],
+]) test('FSRS · cross-commit từ chối ' + name, t => {
+  rejectedWrap(wrapPair(t, { edits }).run(1), 'pixels-outside-scrollbar');
+});
+
+test('FSRS · ngưỡng CLI không được bỏ qua pixel ΔE ≥ 2 ngoài dải', t => {
+  const { run } = wrapPair(t, { edits: [[1062, 1919]] });
+  rejectedWrap(run(1, '--threshold', '101'), 'pixels-outside-scrollbar');
+});
+
+test('FSRS · không chặn pixel ΔE < 2 ngoài dải, không trừ thanh cuộn khi xét max-ratio', t => {
+  const { run } = wrapPair(t, { edits: [[1062, 1919, [1,1,1,255]], [1063, 1919]] });
+  const { row } = run(0, '--max-ratio', String(1 / 2317830));
+  assert.deepEqual([row.changed, row.count, row.fsrsWrap.scrollbarPixels], [2, 1, 1]);
+  const over = run(1, '--max-ratio', '0');
+  rejectedWrap(over, 'inputs');
+  assert.match(over.md, /vượt max-ratio/);
+});
+
+test('FSRS · vượt tỷ lệ mặc định dù toàn bộ pixel nằm trong 17 cột phải', t => {
+  const edits = Array.from({ length: 2318 }, (_, i) => [1063 + i % 17, Math.floor(i / 17)]);
+  const result = wrapPair(t, { edits }).run(1);
+  assert.equal(result.row.ratio, 2318 / 2317830);
+  rejectedWrap(result, 'inputs');
+});
+
 test('chỉ một phía có mask thì ghi rõ phía thiếu và chặn PASS', t => {
   for (const side of ['BASE','HEAD']) {
     const { base, head, pair, run } = fixture(t);
