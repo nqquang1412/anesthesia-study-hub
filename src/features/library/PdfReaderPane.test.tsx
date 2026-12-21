@@ -1,4 +1,4 @@
-import { act, useState } from 'react';
+import { act, Profiler, useState } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -3500,4 +3500,989 @@ describe('LibraryView resilience & mobile targets', () => {
       });
     }
   });
+});
+
+describe('PdfReaderPane · Vừa trang (D3)', () => {
+    interface ViewportSimState {
+      innerWidth: number;
+      innerHeight: number;
+      clientWidth: number;
+      clientHeight?: number;
+      offsetWidth: number;
+      offsetHeight?: number;
+      exactPaddingBoxWidth: number;
+      padStart: string | null;
+      padEnd: string | null;
+      padBlockStart?: string | null;
+      padBlockEnd?: string | null;
+      overflowX?: string;
+      overflowY?: string;
+      useNativeComputedStyle?: boolean;
+    }
+
+    function installViewportSim(initial: ViewportSimState) {
+      const state: ViewportSimState = { ...initial };
+      const origInnerW = Object.getOwnPropertyDescriptor(window, 'innerWidth');
+      const origInnerH = Object.getOwnPropertyDescriptor(window, 'innerHeight');
+      const origClientW = Object.getOwnPropertyDescriptor(HTMLElement.prototype, 'clientWidth');
+      const origClientH = Object.getOwnPropertyDescriptor(HTMLElement.prototype, 'clientHeight');
+      const origOffsetW = Object.getOwnPropertyDescriptor(HTMLElement.prototype, 'offsetWidth');
+      const origOffsetH = Object.getOwnPropertyDescriptor(HTMLElement.prototype, 'offsetHeight');
+      const origGetRect = HTMLElement.prototype.getBoundingClientRect;
+      const origGetComputedStyle = window.getComputedStyle;
+      const origResizeObserver = globalThis.ResizeObserver;
+
+      const observers: Array<{ cb: ResizeObserverCallback; targets: Set<Element> }> = [];
+
+      class MockResizeObserver implements ResizeObserver {
+        private entry: { cb: ResizeObserverCallback; targets: Set<Element> };
+        constructor(cb: ResizeObserverCallback) {
+          this.entry = { cb, targets: new Set<Element>() };
+          observers.push(this.entry);
+        }
+        observe(target: Element): void {
+          this.entry.targets.add(target);
+        }
+        unobserve(target: Element): void {
+          this.entry.targets.delete(target);
+        }
+        disconnect(): void {
+          this.entry.targets.clear();
+        }
+      }
+
+      Object.defineProperty(window, 'innerWidth', { configurable: true, get: () => state.innerWidth });
+      Object.defineProperty(window, 'innerHeight', { configurable: true, get: () => state.innerHeight });
+      Object.defineProperty(HTMLElement.prototype, 'clientWidth', {
+        configurable: true,
+        get() {
+          const el = this as HTMLElement;
+          if (el.classList?.contains('ash-paper-surface')) return state.clientWidth;
+          return origClientW?.get ? origClientW.get.call(this) : 0;
+        },
+      });
+      Object.defineProperty(HTMLElement.prototype, 'clientHeight', {
+        configurable: true,
+        get() {
+          const el = this as HTMLElement;
+          if (el.classList?.contains('ash-paper-surface') && state.clientHeight !== undefined) {
+            return state.clientHeight;
+          }
+          return origClientH?.get ? origClientH.get.call(this) : 0;
+        },
+      });
+      Object.defineProperty(HTMLElement.prototype, 'offsetWidth', {
+        configurable: true,
+        get() {
+          const el = this as HTMLElement;
+          if (el.classList?.contains('ash-paper-surface')) return state.offsetWidth;
+          return origOffsetW?.get ? origOffsetW.get.call(this) : 0;
+        },
+      });
+      Object.defineProperty(HTMLElement.prototype, 'offsetHeight', {
+        configurable: true,
+        get() {
+          const el = this as HTMLElement;
+          if (el.classList?.contains('ash-paper-surface') && state.offsetHeight !== undefined) {
+            return state.offsetHeight;
+          }
+          return origOffsetH?.get ? origOffsetH.get.call(this) : 0;
+        },
+      });
+      HTMLElement.prototype.getBoundingClientRect = function getBoundingClientRect() {
+        const el = this as HTMLElement;
+        if (el.classList?.contains('ash-paper-surface')) {
+          const w =
+            state.offsetWidth === state.clientWidth
+              ? state.exactPaddingBoxWidth
+              : state.exactPaddingBoxWidth + (state.offsetWidth - state.clientWidth);
+          return {
+            left: 0,
+            top: 0,
+            right: w,
+            bottom: state.innerHeight,
+            width: w,
+            height: state.innerHeight,
+            x: 0,
+            y: 0,
+            toJSON: () => ({}),
+          } as DOMRect;
+        }
+        return origGetRect.call(this);
+      };
+      window.getComputedStyle = ((el: Element, pseudo?: string | null) => {
+        const base = origGetComputedStyle.call(window, el, pseudo);
+        if (!state.useNativeComputedStyle && el.classList?.contains('ash-paper-surface')) {
+          return new Proxy(base, {
+            get(target, prop) {
+              if (prop === 'paddingInlineStart' || prop === 'paddingLeft') {
+                return state.padStart ?? '';
+              }
+              if (prop === 'paddingInlineEnd' || prop === 'paddingRight') {
+                return state.padEnd ?? '';
+              }
+              if (
+                (prop === 'paddingBlockStart' || prop === 'paddingTop') &&
+                state.padBlockStart !== undefined
+              ) {
+                return state.padBlockStart ?? '';
+              }
+              if (
+                (prop === 'paddingBlockEnd' || prop === 'paddingBottom') &&
+                state.padBlockEnd !== undefined
+              ) {
+                return state.padBlockEnd ?? '';
+              }
+              if (prop === 'overflowX' && state.overflowX !== undefined) {
+                return state.overflowX;
+              }
+              if (prop === 'overflowY' && state.overflowY !== undefined) {
+                return state.overflowY;
+              }
+              const value = Reflect.get(target, prop, target);
+              return typeof value === 'function' ? value.bind(target) : value;
+            },
+          });
+        }
+        return base;
+      }) as typeof window.getComputedStyle;
+      globalThis.ResizeObserver = MockResizeObserver;
+
+      const parseNum = (v: string | null) => (v && v.endsWith('px') ? Number.parseFloat(v) : 0);
+
+      const notifyResizeObserver = (overrideContentWidth?: number, overrideContentHeight?: number) => {
+        const surface = container?.querySelector<HTMLElement>('.ash-paper-surface');
+        if (!surface) return;
+        const padSum = parseNum(state.padStart) + parseNum(state.padEnd);
+        const contentW =
+          overrideContentWidth ?? Math.max(0, state.exactPaddingBoxWidth - padSum);
+        const contentH = overrideContentHeight ?? state.clientHeight ?? state.innerHeight;
+        const borderH = state.offsetHeight ?? state.innerHeight;
+        for (const obs of observers) {
+          if (!obs.targets.has(surface)) continue;
+          const entry = {
+            target: surface,
+            contentRect: {
+              width: contentW,
+              height: contentH,
+              x: 0,
+              y: 0,
+              top: 0,
+              left: 0,
+              right: contentW,
+              bottom: contentH,
+              toJSON: () => ({}),
+            } as DOMRectReadOnly,
+            contentBoxSize: [{ inlineSize: contentW, blockSize: contentH }],
+            borderBoxSize: [{ inlineSize: state.offsetWidth, blockSize: borderH }],
+            devicePixelContentBoxSize: [{ inlineSize: Math.round(contentW), blockSize: Math.round(contentH) }],
+          } as unknown as ResizeObserverEntry;
+          obs.cb([entry], {} as ResizeObserver);
+        }
+      };
+
+      const readPageGeometry = () => {
+        const surface = container!.querySelector<HTMLElement>('.ash-paper-surface')!;
+        const stack = surface.firstElementChild as HTMLElement;
+        const firstPage = stack.firstElementChild as HTMLElement;
+        return {
+          surface,
+          minWidthPx: Number.parseFloat(stack.style.minWidth),
+          stackMinHeightPx: Number.parseFloat(stack.style.minHeight),
+          widthPx: Number.parseFloat(firstPage.style.width),
+          heightPx: Number.parseFloat(firstPage.style.height),
+        };
+      };
+
+      const restore = () => {
+        if (origInnerW) Object.defineProperty(window, 'innerWidth', origInnerW);
+        if (origInnerH) Object.defineProperty(window, 'innerHeight', origInnerH);
+        if (origClientW) {
+          Object.defineProperty(HTMLElement.prototype, 'clientWidth', origClientW);
+        } else {
+          delete (HTMLElement.prototype as { clientWidth?: number }).clientWidth;
+        }
+        if (origClientH) {
+          Object.defineProperty(HTMLElement.prototype, 'clientHeight', origClientH);
+        } else {
+          delete (HTMLElement.prototype as { clientHeight?: number }).clientHeight;
+        }
+        if (origOffsetW) {
+          Object.defineProperty(HTMLElement.prototype, 'offsetWidth', origOffsetW);
+        } else {
+          delete (HTMLElement.prototype as { offsetWidth?: number }).offsetWidth;
+        }
+        if (origOffsetH) {
+          Object.defineProperty(HTMLElement.prototype, 'offsetHeight', origOffsetH);
+        } else {
+          delete (HTMLElement.prototype as { offsetHeight?: number }).offsetHeight;
+        }
+        HTMLElement.prototype.getBoundingClientRect = origGetRect;
+        window.getComputedStyle = origGetComputedStyle;
+        globalThis.ResizeObserver = origResizeObserver;
+      };
+
+      return { state, notifyResizeObserver, readPageGeometry, restore };
+    }
+
+    it('không tràn ngang ở Vừa trang tại đủ 12 mốc D3 và dải 640–2048 px (cả hai trạng thái ghim mục lục & scrollbar dọc)', async () => {
+      const cases = [
+        // 12 mốc biên Windows D3 (khung cao 820, rail 52, scrollbar dọc 10 px)
+        { label: '766 overlay p-3', innerWidth: 766, clientWidth: 702, exactPaddingBox: 702, pad: 12, expectedWidth: 678 },
+        { label: '767 overlay p-3', innerWidth: 767, clientWidth: 703, exactPaddingBox: 703, pad: 12, expectedWidth: 679 },
+        { label: '767.5 overlay p-3', innerWidth: 767.5, clientWidth: 704, exactPaddingBox: 703.5, pad: 12, expectedWidth: 679 },
+        { label: '767.98 overlay p-3', innerWidth: 767.98, clientWidth: 704, exactPaddingBox: 703.98, pad: 12, expectedWidth: 679 },
+        { label: '768 overlay md:p-4', innerWidth: 768, clientWidth: 704, exactPaddingBox: 704, pad: 16, expectedWidth: 672 },
+        { label: '769 overlay md:p-4', innerWidth: 769, clientWidth: 705, exactPaddingBox: 705, pad: 16, expectedWidth: 673 },
+        { label: '1022 pinned md:p-4', innerWidth: 1022, clientWidth: 670, exactPaddingBox: 670, pad: 16, expectedWidth: 638 },
+        { label: '1023 pinned md:p-4', innerWidth: 1023, clientWidth: 671, exactPaddingBox: 671, pad: 16, expectedWidth: 639 },
+        { label: '1023.5 pinned md:p-4', innerWidth: 1023.5, clientWidth: 672, exactPaddingBox: 671.5, pad: 16, expectedWidth: 639 },
+        { label: '1023.98 pinned md:p-4', innerWidth: 1023.98, clientWidth: 672, exactPaddingBox: 671.98, pad: 16, expectedWidth: 639 },
+        { label: '1024 pinned md:p-4', innerWidth: 1024, clientWidth: 672, exactPaddingBox: 672, pad: 16, expectedWidth: 640 },
+        { label: '1025 pinned md:p-4', innerWidth: 1025, clientWidth: 673, exactPaddingBox: 673, pad: 16, expectedWidth: 641 },
+        // Dải rộng 640–2048 px và đối xứng trạng thái ghim mục lục + mốc 1280×820 (7bc9f36-r2)
+        { label: '640 rail-collapsed p-3', innerWidth: 640, clientWidth: 576, exactPaddingBox: 576, pad: 12, expectedWidth: 552 },
+        { label: '640 rail-expanded p-3', innerWidth: 640, clientWidth: 388, exactPaddingBox: 388, pad: 12, expectedWidth: 364 },
+        { label: '1024 unpinned md:p-4', innerWidth: 1024, clientWidth: 960, exactPaddingBox: 960, pad: 16, expectedWidth: 920 },
+        { label: '1280 pinned md:p-4 (r2)', innerWidth: 1280, clientWidth: 928, exactPaddingBox: 928, pad: 16, expectedWidth: 896 },
+        { label: '2048 pinned md:p-4', innerWidth: 2048, clientWidth: 1696, exactPaddingBox: 1696, pad: 16, expectedWidth: 920 },
+      ];
+
+      const sim = installViewportSim({
+        innerWidth: 766,
+        innerHeight: 820,
+        clientWidth: 702,
+        offsetWidth: 712,
+        exactPaddingBoxWidth: 702,
+        padStart: '12px',
+        padEnd: '12px',
+        overflowX: 'auto',
+        overflowY: 'auto',
+      });
+
+      try {
+        await act(async () => {
+          root!.render(<PdfReaderPane book={TEST_BOOK} jumpToPage={4} />);
+        });
+
+        for (const item of cases) {
+          sim.state.innerWidth = item.innerWidth;
+          sim.state.clientWidth = item.clientWidth;
+          sim.state.offsetWidth = item.clientWidth + 10;
+          sim.state.exactPaddingBoxWidth = item.exactPaddingBox;
+          sim.state.padStart = `${item.pad}px`;
+          sim.state.padEnd = `${item.pad}px`;
+
+          await act(async () => {
+            sim.notifyResizeObserver();
+          });
+
+          const { widthPx, minWidthPx } = sim.readPageGeometry();
+          const totalPad = item.pad * 2;
+          expect(widthPx, item.label).toBe(item.expectedWidth);
+          expect(minWidthPx, item.label).toBe(widthPx);
+          expect(widthPx + totalPad, `${item.label}: không vượt padding-box thực`).toBeLessThanOrEqual(
+            item.exactPaddingBox + 1e-6,
+          );
+          expect(widthPx + totalPad, `${item.label}: không tràn clientWidth`).toBeLessThanOrEqual(
+            item.clientWidth,
+          );
+        }
+      } finally {
+        sim.restore();
+      }
+    });
+
+    it('cập nhật lại khi padding đổi ở cùng clientWidth (767.98 ↔ 768), đổi ghim mục lục và không cập nhật state lặp khi số đo không đổi', async () => {
+      const sim = installViewportSim({
+        innerWidth: 767.98,
+        innerHeight: 820,
+        clientWidth: 704,
+        offsetWidth: 714,
+        exactPaddingBoxWidth: 703.98,
+        padStart: '12px',
+        padEnd: '12px',
+        overflowX: 'auto',
+        overflowY: 'auto',
+      });
+
+      let commits = 0;
+      const onRender = () => {
+        commits += 1;
+      };
+
+      try {
+        await act(async () => {
+          root!.render(
+            <Profiler id="pdf-reader-d3" onRender={onRender}>
+              <PdfReaderPane book={TEST_BOOK} jumpToPage={4} />
+            </Profiler>,
+          );
+        });
+        await act(async () => {
+          sim.notifyResizeObserver();
+        });
+        expect(sim.readPageGeometry().widthPx).toBe(679);
+
+        // Chuyển 767.98 → 768: clientWidth giữ nguyên 704 nhưng padding tăng 24 → 32 px
+        sim.state.innerWidth = 768;
+        sim.state.exactPaddingBoxWidth = 704;
+        sim.state.padStart = '16px';
+        sim.state.padEnd = '16px';
+        await act(async () => {
+          sim.notifyResizeObserver();
+        });
+        expect(sim.readPageGeometry().widthPx).toBe(672);
+        expect(sim.readPageGeometry().widthPx + 32).toBeLessThanOrEqual(704);
+
+        // Gọi lại ResizeObserver nhiều lần với đúng số đo cũ -> 0 lần commit thừa (tránh loop layout)
+        const commitsAfter768 = commits;
+        await act(async () => {
+          sim.notifyResizeObserver();
+          sim.notifyResizeObserver();
+        });
+        expect(commits).toBe(commitsAfter768);
+
+        // Chuyển ngược 768 → 767.98 chỉ qua window.resize (không có ResizeObserver) vẫn xóa cache cũ & cập nhật đúng
+        sim.state.innerWidth = 767.98;
+        sim.state.exactPaddingBoxWidth = 703.98;
+        sim.state.padStart = '12px';
+        sim.state.padEnd = '12px';
+        await act(async () => {
+          window.dispatchEvent(new Event('resize'));
+        });
+        expect(sim.readPageGeometry().widthPx).toBe(680);
+        await act(async () => {
+          sim.notifyResizeObserver();
+        });
+        expect(sim.readPageGeometry().widthPx).toBe(679);
+
+        // Không lặp commit khi cả ResizeObserver lẫn window.resize bắn lại cùng số đo
+        await act(async () => {
+          window.dispatchEvent(new Event('resize'));
+        });
+        const commitsSettled = commits;
+        await act(async () => {
+          sim.notifyResizeObserver();
+          window.dispatchEvent(new Event('resize'));
+        });
+        expect(commits).toBe(commitsSettled);
+
+        // Bật/tắt ghim mục lục tại 1024 px: clientWidth đổi 960 ↔ 672 ở cùng padding 32 px
+        sim.state.innerWidth = 1024;
+        sim.state.clientWidth = 960;
+        sim.state.offsetWidth = 970;
+        sim.state.exactPaddingBoxWidth = 960;
+        sim.state.padStart = '16px';
+        sim.state.padEnd = '16px';
+        await act(async () => {
+          sim.notifyResizeObserver();
+        });
+        expect(sim.readPageGeometry().widthPx).toBe(920);
+
+        sim.state.clientWidth = 672;
+        sim.state.offsetWidth = 682;
+        sim.state.exactPaddingBoxWidth = 672;
+        await act(async () => {
+          sim.notifyResizeObserver();
+        });
+        expect(sim.readPageGeometry().widthPx).toBe(640);
+        expect(container!.querySelector<HTMLInputElement>('input[aria-label*="Nhảy tới"]')?.value).toBe('5');
+      } finally {
+        sim.restore();
+      }
+    });
+
+    it('xử lý đúng device scale phân số (DPR 1.25 / 1.5), cỡ chữ 130% / 200% và chế độ compact', async () => {
+      const sim = installViewportSim({
+        innerWidth: 1024,
+        innerHeight: 820,
+        // 877 physical px @ DPR 1.25 => 701.6 CSS px (clientWidth làm tròn lên 702)
+        clientWidth: 702,
+        offsetWidth: 712,
+        exactPaddingBoxWidth: 701.6,
+        padStart: '16px',
+        padEnd: '16px',
+        overflowX: 'auto',
+        overflowY: 'auto',
+      });
+
+      try {
+        await act(async () => {
+          root!.render(<PdfReaderPane book={TEST_BOOK} jumpToPage={4} />);
+        });
+        await act(async () => {
+          sim.notifyResizeObserver();
+        });
+        // 669 * 1.25 + 40 = 876.25 <= 877 physical px (0 tràn vật lý, không bung scrollbar ngang)
+        expect(sim.readPageGeometry().widthPx).toBe(669);
+        expect(sim.readPageGeometry().widthPx * 1.25 + 40).toBeLessThanOrEqual(877);
+
+        // 1054 physical px @ DPR 1.5 => 702.6667 CSS px (clientWidth 703)
+        sim.state.clientWidth = 703;
+        sim.state.offsetWidth = 713;
+        sim.state.exactPaddingBoxWidth = 1054 / 1.5;
+        await act(async () => {
+          sim.notifyResizeObserver();
+        });
+        expect(sim.readPageGeometry().widthPx).toBe(670);
+        expect(sim.readPageGeometry().widthPx * 1.5 + 48).toBeLessThanOrEqual(1054);
+
+        // Cỡ chữ 130%: p-3 = 15.6 px mỗi bên (31.2 px tổng) và md:p-4 = 20.8 px mỗi bên (41.6 px tổng)
+        sim.state.clientWidth = 704;
+        sim.state.offsetWidth = 714;
+        sim.state.exactPaddingBoxWidth = 704;
+        sim.state.padStart = '15.6px';
+        sim.state.padEnd = '15.6px';
+        await act(async () => {
+          sim.notifyResizeObserver();
+        });
+        expect(sim.readPageGeometry().widthPx).toBe(672);
+        expect(sim.readPageGeometry().widthPx + 31.2).toBeLessThanOrEqual(704);
+
+        sim.state.padStart = '20.8px';
+        sim.state.padEnd = '20.8px';
+        await act(async () => {
+          sim.notifyResizeObserver();
+        });
+        expect(sim.readPageGeometry().widthPx).toBe(662);
+        expect(sim.readPageGeometry().widthPx + 41.6).toBeLessThanOrEqual(704);
+
+        // Cỡ chữ 200% ở chế độ compact (MobileEvidenceSheet / WorkbenchSplit): p-3 = 24 px mỗi bên (48 px tổng)
+        sim.state.innerWidth = 388;
+        sim.state.clientWidth = 388;
+        sim.state.offsetWidth = 388;
+        sim.state.exactPaddingBoxWidth = 388;
+        sim.state.padStart = '24px';
+        sim.state.padEnd = '24px';
+        await act(async () => {
+          root!.render(<PdfReaderPane compact book={TEST_BOOK} jumpToPage={2} />);
+        });
+        await act(async () => {
+          sim.notifyResizeObserver();
+        });
+        expect(sim.readPageGeometry().widthPx).toBe(340);
+        expect(sim.readPageGeometry().widthPx + 48).toBeLessThanOrEqual(388);
+      } finally {
+        sim.restore();
+      }
+    });
+
+    it('giữ nguyên Khử lề 118% trên AVD phoneL (454×588 khớp 7bc9f36-r2), hết tràn +8 px ở immersive ngang hẹp và xoay dọc ↔ ngang', async () => {
+      // AVD phoneL: 1080×2400 @ 440 dpi (DPR 2.75) => 392.7273 × 872.7273 CSS px, overlay scrollbar
+      const sim = installViewportSim({
+        innerWidth: 393,
+        innerHeight: 873,
+        clientWidth: 393,
+        offsetWidth: 393,
+        exactPaddingBoxWidth: 1080 / 2.75,
+        padStart: '8px',
+        padEnd: '8px',
+        overflowX: 'auto',
+        overflowY: 'auto',
+      });
+
+      // Đồng bộ CSS reader-immersive.css thực: 4px mỗi bên khi data-portrait-compact="true", 8px khi immersive thường
+      const origGetComputedStyle = window.getComputedStyle;
+      window.getComputedStyle = ((el: Element, pseudo?: string | null) => {
+        if (el.classList?.contains('ash-paper-surface')) {
+          const reader = el.closest('.pdf-reader') as HTMLElement | null;
+          const pad = reader?.dataset.portraitCompact === 'true' ? '4px' : '8px';
+          sim.state.padStart = pad;
+          sim.state.padEnd = pad;
+        }
+        return origGetComputedStyle.call(window, el, pseudo);
+      }) as typeof window.getComputedStyle;
+
+      try {
+        await act(async () => {
+          root!.render(<PdfReaderPane book={TEST_BOOK} immersiveTouch />);
+        });
+        await act(async () => {
+          sim.notifyResizeObserver();
+        });
+
+        const reader = container!.querySelector<HTMLElement>('.pdf-reader')!;
+        expect(reader.dataset.immersive).toBe('true');
+        expect(reader.dataset.portraitCompact).toBe('true');
+        expect(reader.dataset.fitMode).toBe('trim');
+        expect(reader.dataset.scalePermille).toBe('1180');
+
+        // Khử lề 118% trên AVD phoneL phải giữ đúng 454×588 px như ảnh mốc 7bc9f36-r2
+        const trimGeom = sim.readPageGeometry();
+        expect(trimGeom.widthPx).toBe(454);
+        expect(trimGeom.heightPx).toBe(588);
+
+        // Chuyển sang Vừa trang (100%): 384 * 2.75 + 22 = 1078 <= 1080 physical px (0 tràn)
+        const toneBtn = container!.querySelector<HTMLButtonElement>('[data-testid="pdf-tone-toggle"]')!;
+        await act(async () => {
+          toneBtn.click();
+        });
+        const fitPageBtn = document.querySelector<HTMLButtonElement>('dialog.pdf-display-popover [data-fit-option="page"]')!;
+        await act(async () => {
+          fitPageBtn.click();
+        });
+        expect(reader.dataset.fitMode).toBe('page');
+        expect(reader.dataset.scalePermille).toBe('1000');
+        const pageGeom = sim.readPageGeometry();
+        expect(pageGeom.widthPx).toBe(384);
+        expect(pageGeom.widthPx * 2.75 + 22).toBeLessThanOrEqual(1080);
+
+        // Xoay ngang sang khung hẹp 640×360 (immersive không còn portrait-compact, padding = 8+8 = 16 px)
+        sim.state.innerWidth = 640;
+        sim.state.innerHeight = 360;
+        sim.state.clientWidth = 640;
+        sim.state.offsetWidth = 640;
+        sim.state.exactPaddingBoxWidth = 640;
+        await act(async () => {
+          window.dispatchEvent(new Event('resize'));
+        });
+        await act(async () => {
+          sim.notifyResizeObserver();
+        });
+        expect(reader.dataset.portraitCompact).toBeUndefined();
+        expect(reader.dataset.fitMode).toBe('page');
+        expect(sim.readPageGeometry().widthPx).toBe(624);
+        expect(sim.readPageGeometry().widthPx + 16).toBeLessThanOrEqual(640);
+
+        // NP05J dọc (1504×2400 @ 360 dpi => 668.444×1066.667 CSS px) và xoay ngang (1066.667×668.444)
+        sim.state.innerWidth = 668;
+        sim.state.innerHeight = 1067;
+        sim.state.clientWidth = 668;
+        sim.state.offsetWidth = 668;
+        sim.state.exactPaddingBoxWidth = 1504 / 2.25;
+        await act(async () => {
+          window.dispatchEvent(new Event('resize'));
+        });
+        await act(async () => {
+          sim.notifyResizeObserver();
+        });
+        expect(reader.dataset.portraitCompact).toBe('true');
+        expect(sim.readPageGeometry().widthPx).toBe(660);
+        expect(sim.readPageGeometry().widthPx + 8).toBeLessThanOrEqual(1504 / 2.25);
+
+        sim.state.innerWidth = 1067;
+        sim.state.innerHeight = 668;
+        sim.state.clientWidth = 1067;
+        sim.state.offsetWidth = 1067;
+        sim.state.exactPaddingBoxWidth = 2400 / 2.25;
+        await act(async () => {
+          window.dispatchEvent(new Event('resize'));
+        });
+        await act(async () => {
+          sim.notifyResizeObserver();
+        });
+        expect(reader.dataset.portraitCompact).toBeUndefined();
+        expect(reader.dataset.fitMode).toBe('page');
+        expect(sim.readPageGeometry().widthPx).toBe(920);
+        expect(sim.readPageGeometry().widthPx + 16).toBeLessThanOrEqual(2400 / 2.25);
+      } finally {
+        window.getComputedStyle = origGetComputedStyle;
+        sim.restore();
+      }
+    });
+
+    it('bảo toàn zoom chủ động 100% → 150% → 200% → 100%, minWidth cuộn ngang, điều hướng và khóa IME', async () => {
+      const sim = installViewportSim({
+        innerWidth: 768,
+        innerHeight: 820,
+        clientWidth: 704,
+        offsetWidth: 714,
+        exactPaddingBoxWidth: 704,
+        padStart: '16px',
+        padEnd: '16px',
+        overflowX: 'auto',
+        overflowY: 'auto',
+      });
+
+      try {
+        await act(async () => {
+          root!.render(<PdfReaderPane book={TEST_BOOK} jumpToPage={4} />);
+        });
+        await act(async () => {
+          sim.notifyResizeObserver();
+        });
+
+        const reader = container!.querySelector<HTMLElement>('.pdf-reader')!;
+        expect(sim.readPageGeometry().widthPx).toBe(672);
+
+        const toneBtn = container!.querySelector<HTMLButtonElement>('[data-testid="pdf-tone-toggle"]')!;
+        await act(async () => {
+          toneBtn.click();
+        });
+
+        // 100% → 150%: giữ minWidth rộng hơn khung để cuộn đủ hai mép
+        const preset150 = document.querySelector<HTMLButtonElement>('dialog.pdf-display-popover [data-zoom-preset="1500"]')!;
+        await act(async () => {
+          preset150.click();
+        });
+        expect(reader.dataset.fitMode).toBe('manual');
+        expect(reader.dataset.scalePermille).toBe('1500');
+        expect(sim.readPageGeometry().widthPx).toBe(1008);
+        expect(sim.readPageGeometry().minWidthPx).toBe(1008);
+
+        // 150% → 200%: bật Quad 2×2
+        const preset200 = document.querySelector<HTMLButtonElement>('dialog.pdf-display-popover [data-zoom-preset="2000"]')!;
+        await act(async () => {
+          preset200.click();
+        });
+        expect(sim.readPageGeometry().widthPx).toBe(1344);
+        expect(container!.querySelector('[data-page-canvas="4"]')?.getAttribute('data-quad-mode')).toBe('true');
+
+        // 200% → 100%: trở lại Vừa trang không tràn và trả scrollLeft = 0
+        const surface = sim.readPageGeometry().surface;
+        surface.scrollLeft = 240;
+        const preset100 = document.querySelector<HTMLButtonElement>('dialog.pdf-display-popover [data-zoom-preset="1000"]')!;
+        await act(async () => {
+          preset100.click();
+        });
+        expect(reader.dataset.fitMode).toBe('page');
+        expect(sim.readPageGeometry().widthPx).toBe(672);
+        expect(surface.scrollLeft).toBe(0);
+
+        // Phím tắt phóng to bị chặn khi IME đang tổ hợp (keyCode 229 / isComposing)
+        const closePop = document.querySelector<HTMLButtonElement>('dialog.pdf-display-popover button[aria-label="Đóng tùy chọn hiển thị"]')!;
+        await act(async () => {
+          closePop.click();
+        });
+        const imeZoom = new KeyboardEvent('keydown', { key: '=', ctrlKey: true, bubbles: true, cancelable: true });
+        Object.defineProperty(imeZoom, 'isComposing', { value: true });
+        Object.defineProperty(imeZoom, 'keyCode', { value: 229 });
+        await act(async () => {
+          window.dispatchEvent(imeZoom);
+        });
+        expect(reader.dataset.scalePermille).toBe('1000');
+      } finally {
+        sim.restore();
+      }
+    });
+
+    it('bảo vệ jsdom thiếu computed padding và clientWidth=0, đồng thời tôn trọng padding 0px thực ở runtime', async () => {
+      // 1) jsdom mặc định: clientWidth = 0, không nạp stylesheet
+      await act(async () => {
+        root!.render(<PdfReaderPane book={TEST_BOOK} />);
+      });
+      const defaultSurface = container!.querySelector<HTMLElement>('.ash-paper-surface')!;
+      const defaultFirstPage = defaultSurface.firstElementChild!.firstElementChild as HTMLElement;
+      expect(Number.parseFloat(defaultFirstPage.style.width)).toBe(728);
+      await act(async () => {
+        root!.render(null);
+      });
+
+      // 2) jsdom có clientWidth > 0 nhưng thiếu computed padding (trả 0px & overflow: visible, 0 styleSheets)
+      const sim = installViewportSim({
+        innerWidth: 766,
+        innerHeight: 820,
+        clientWidth: 702,
+        offsetWidth: 712,
+        exactPaddingBoxWidth: 702,
+        padStart: null,
+        padEnd: null,
+        useNativeComputedStyle: true,
+      });
+
+      try {
+        await act(async () => {
+          root!.render(<PdfReaderPane book={TEST_BOOK} jumpToPage={1} />);
+        });
+        await act(async () => {
+          sim.notifyResizeObserver();
+        });
+        // Fallback an toàn (24 px ở innerWidth < 768), không sụp về 0 và không tràn giả
+        expect(sim.readPageGeometry().widthPx).toBe(678);
+
+        // 3) Runtime thực có padding-inline = 0px (overflow: auto đã áp từ CSS): không tạo số đệm giả
+        sim.state.useNativeComputedStyle = false;
+        sim.state.padStart = '0px';
+        sim.state.padEnd = '0px';
+        sim.state.overflowX = 'auto';
+        sim.state.overflowY = 'auto';
+        await act(async () => {
+          sim.notifyResizeObserver(702);
+        });
+        expect(sim.readPageGeometry().widthPx).toBe(702);
+      } finally {
+        sim.restore();
+      }
+    });
+
+    it('chặn vòng dao động scrollbar 2 chiều (550×740 ↔ 540×730) trên PDF 1 trang ở Vừa trang và nhả khóa khi đổi kích thước, TOC, tài liệu, padding hoặc zoom', async () => {
+      const SCROLLBAR_W = 10;
+      const ONE_PAGE_LETTER: LibraryBook = {
+        ...TEST_BOOK,
+        id: '33333333-3333-4333-8333-333333333333',
+        title: 'Synthetic One-Page Letter',
+        pageCount: 1,
+      };
+      const ONE_PAGE_LANDSCAPE: LibraryBook = {
+        ...TEST_BOOK,
+        id: '44444444-4444-4444-8444-444444444444',
+        title: 'Synthetic One-Page Landscape',
+        pageCount: 1,
+      };
+
+      const mockBookMeta = (book: LibraryBook, widthPt: number, heightPt: number) => {
+        mockedApi.libraryOpenBook.mockImplementation(async (id: string) => ({
+          book: id === ONE_PAGE_LANDSCAPE.id ? ONE_PAGE_LANDSCAPE : ONE_PAGE_LETTER,
+          metadata: {
+            bookId: id,
+            pageCount: 1,
+            firstPageWidthPt: widthPt,
+            firstPageHeightPt: heightPt,
+            title: book.title,
+            author: book.authors,
+            openMs: 5,
+          },
+          position: null,
+        }));
+        mockedApi.libraryGetPageMetricsWindow.mockImplementation(async () => [
+          { pageIndex: 0, widthPt, heightPt, label: '1' },
+        ]);
+      };
+
+      mockBookMeta(ONE_PAGE_LETTER, 612, 792);
+
+      const sim = installViewportSim({
+        innerWidth: 900,
+        innerHeight: 820,
+        clientWidth: 550,
+        clientHeight: 740,
+        offsetWidth: 550,
+        offsetHeight: 740,
+        exactPaddingBoxWidth: 550,
+        padStart: '16px',
+        padEnd: '16px',
+        padBlockStart: '16px',
+        padBlockEnd: '16px',
+        overflowX: 'auto',
+        overflowY: 'auto',
+      });
+
+      const parsePx = (v: string | null | undefined) => (v && v.endsWith('px') ? Number.parseFloat(v) : 0);
+
+      // Mô phỏng hợp đồng 2 chiều overflow: auto (dọc + ngang, scrollbar cổ điển 10 px) + ResizeObserver (content-box) của Blink
+      let lastObservedContentW = -1;
+      let lastObservedContentH = -1;
+      const runFramesUntilSettled = async (maxFrames = 12) => {
+        const trace: Array<{
+          clientWidth: number;
+          clientHeight: number;
+          widthPx: number;
+          scrollWidth: number;
+          scrollHeight: number;
+          hasV: boolean;
+          hasH: boolean;
+        }> = [];
+        for (let frame = 0; frame < maxFrames; frame += 1) {
+          const geom = sim.readPageGeometry();
+          const padInline = parsePx(sim.state.padStart) + parsePx(sim.state.padEnd);
+          const padBlock = parsePx(sim.state.padBlockStart) + parsePx(sim.state.padBlockEnd);
+          const outerW = sim.state.offsetWidth;
+          const outerH = sim.state.offsetHeight ?? 0;
+          const scrollWidth = Math.max(geom.widthPx, geom.minWidthPx) + padInline;
+          const scrollHeight = padBlock + Math.max(geom.heightPx, geom.stackMinHeightPx);
+
+          // Một trục tràn bật scrollbar 10 px có thể kéo trục kia tràn theo ngay trong cùng lượt layout Blink
+          let hasV = scrollHeight > outerH;
+          let hasH = scrollWidth > (hasV ? outerW - SCROLLBAR_W : outerW);
+          if (hasH && !hasV) {
+            hasV = scrollHeight > outerH - SCROLLBAR_W;
+          }
+          const nextClientWidth = hasV ? outerW - SCROLLBAR_W : outerW;
+          const nextClientHeight = hasH ? outerH - SCROLLBAR_W : outerH;
+          const nextContentW = nextClientWidth - padInline;
+          const nextContentH = nextClientHeight - padBlock;
+
+          trace.push({
+            clientWidth: nextClientWidth,
+            clientHeight: nextClientHeight,
+            widthPx: geom.widthPx,
+            scrollWidth,
+            scrollHeight,
+            hasV,
+            hasH,
+          });
+
+          if (
+            nextClientWidth === sim.state.clientWidth &&
+            nextClientHeight === sim.state.clientHeight &&
+            nextContentW === lastObservedContentW &&
+            nextContentH === lastObservedContentH
+          ) {
+            return { settled: true, frames: frame + 1, trace };
+          }
+
+          sim.state.clientWidth = nextClientWidth;
+          sim.state.clientHeight = nextClientHeight;
+          sim.state.exactPaddingBoxWidth = nextClientWidth;
+          lastObservedContentW = nextContentW;
+          lastObservedContentH = nextContentH;
+
+          await act(async () => {
+            sim.notifyResizeObserver(nextContentW, nextContentH);
+          });
+        }
+        return { settled: false, frames: maxFrames, trace };
+      };
+
+      let commits = 0;
+      const onRender = () => {
+        commits += 1;
+      };
+
+      try {
+        // 0) Ca không có thanh cuộn (khung đủ cao 550×752 từ mount đầu với placeholder rộng 728): phải nở đủ 518 px, 0 scrollbar
+        sim.state.offsetHeight = 752;
+        sim.state.clientWidth = 540;
+        sim.state.clientHeight = 742;
+        sim.state.exactPaddingBoxWidth = 540;
+        await act(async () => {
+          root!.render(
+            <Profiler id="pdf-reader-minor1" onRender={onRender}>
+              <PdfReaderPane book={ONE_PAGE_LETTER} />
+            </Profiler>,
+          );
+        });
+        const initialTall = await runFramesUntilSettled(12);
+        expect(initialTall.settled).toBe(true);
+        expect(sim.readPageGeometry().widthPx).toBe(518);
+        expect(initialTall.trace.at(-1)?.hasV).toBe(false);
+        expect(initialTall.trace.at(-1)?.hasH).toBe(false);
+
+        // 1) Vùng dao động 2 chiều 550×740 (md:p-4 = 32): 518 -> scrollHeight 742 > 740 bật scrollbar dọc 540 VÀ scrollbar ngang tạm thời kéo clientHeight 740 -> 730 (offsetHeight vẫn 740) -> 508 -> tắt cả 2 scrollbar về 550×740
+        sim.state.offsetHeight = 740;
+        sim.state.clientHeight = 740;
+        const firstRun = await runFramesUntilSettled(12);
+        expect(
+          firstRun.trace.some((step) => step.clientWidth === 540 && step.clientHeight === 730 && step.hasV && step.hasH),
+          'Phải thực sự đi qua trạng thái scrollbar 2 chiều tạm thời 540×730',
+        ).toBe(true);
+        expect(firstRun.settled, `Không được lặp 550×740 ↔ 540×730: ${JSON.stringify(firstRun.trace)}`).toBe(true);
+        expect(firstRun.frames).toBeLessThanOrEqual(4);
+        expect(sim.readPageGeometry().widthPx).toBe(508);
+        expect(firstRun.trace.at(-1)?.hasV).toBe(false);
+        expect(firstRun.trace.at(-1)?.hasH).toBe(false);
+        expect(sim.readPageGeometry().widthPx + 32).toBeLessThanOrEqual(sim.state.clientWidth);
+
+        // Không phát sinh commit thừa khi observer bắn lặp trong trạng thái đã khóa
+        const commitsAfterLock = commits;
+        await act(async () => {
+          sim.notifyResizeObserver(sim.state.clientWidth - 32, (sim.state.clientHeight ?? 740) - 32);
+        });
+        expect(commits).toBe(commitsAfterLock);
+
+        // 2) Khung nở thực về chiều cao (550×740 → 550×752): phải nhả khóa và nở lại đủ 518 px, 0 scrollbar
+        sim.state.offsetHeight = 752;
+        const afterTaller = await runFramesUntilSettled(12);
+        expect(afterTaller.settled).toBe(true);
+        expect(sim.readPageGeometry().widthPx).toBe(518);
+        expect(afterTaller.trace.at(-1)?.hasV).toBe(false);
+        expect(afterTaller.trace.at(-1)?.hasH).toBe(false);
+
+        // 3) Quay lại 550×740 (ổn định 508), rồi mở rộng bề rộng khung / bỏ ghim TOC (+288 px: 550 → 838): nhả khóa sang 796 px (có scrollbar dọc, 0 scrollbar ngang)
+        sim.state.offsetHeight = 740;
+        expect((await runFramesUntilSettled(12)).settled).toBe(true);
+        expect(sim.readPageGeometry().widthPx).toBe(508);
+
+        sim.state.offsetWidth = 838;
+        const afterUnpinToc = await runFramesUntilSettled(12);
+        expect(afterUnpinToc.settled).toBe(true);
+        expect(sim.readPageGeometry().widthPx).toBe(796);
+        expect(afterUnpinToc.trace.at(-1)?.hasV).toBe(true);
+        expect(afterUnpinToc.trace.at(-1)?.hasH).toBe(false);
+
+        // 4) Quay lại 550×740 (ghim TOC, ổn định 508), rồi đổi sang tài liệu 1 trang khổ ngang: nhả khóa nở đủ 518 px
+        sim.state.offsetWidth = 550;
+        expect((await runFramesUntilSettled(12)).settled).toBe(true);
+        expect(sim.readPageGeometry().widthPx).toBe(508);
+
+        mockBookMeta(ONE_PAGE_LANDSCAPE, 792, 612);
+        await act(async () => {
+          root!.render(
+            <Profiler id="pdf-reader-minor1" onRender={onRender}>
+              <PdfReaderPane book={ONE_PAGE_LANDSCAPE} />
+            </Profiler>,
+          );
+        });
+        const afterLandscapeBook = await runFramesUntilSettled(12);
+        expect(afterLandscapeBook.settled).toBe(true);
+        expect(sim.readPageGeometry().widthPx).toBe(518);
+        expect(afterLandscapeBook.trace.at(-1)?.hasV).toBe(false);
+        expect(afterLandscapeBook.trace.at(-1)?.hasH).toBe(false);
+
+        // 5) Quay lại sách dọc 550×740 (ổn định 508), rồi đổi padding 32 → 24 cùng khung: nhả khóa và ổn định mức mới 516 px
+        mockBookMeta(ONE_PAGE_LETTER, 612, 792);
+        await act(async () => {
+          root!.render(
+            <Profiler id="pdf-reader-minor1" onRender={onRender}>
+              <PdfReaderPane book={ONE_PAGE_LETTER} />
+            </Profiler>,
+          );
+        });
+        expect((await runFramesUntilSettled(12)).settled).toBe(true);
+        expect(sim.readPageGeometry().widthPx).toBe(508);
+
+        sim.state.padStart = '12px';
+        sim.state.padEnd = '12px';
+        sim.state.padBlockStart = '12px';
+        sim.state.padBlockEnd = '12px';
+        const afterPadChange = await runFramesUntilSettled(12);
+        expect(afterPadChange.settled).toBe(true);
+        expect(sim.readPageGeometry().widthPx).toBe(516);
+        expect(sim.readPageGeometry().widthPx + 24).toBeLessThanOrEqual(sim.state.clientWidth);
+
+        // 6) Đổi lại padding 32 -> zoom chủ động 100% → 150% → 100% (150% bật đủ cả 2 thanh cuộn 540×730, về 100% ổn định 508 và hết scrollbar)
+        sim.state.padStart = '16px';
+        sim.state.padEnd = '16px';
+        sim.state.padBlockStart = '16px';
+        sim.state.padBlockEnd = '16px';
+        expect((await runFramesUntilSettled(12)).settled).toBe(true);
+        expect(sim.readPageGeometry().widthPx).toBe(508);
+
+        const toneBtn = container!.querySelector<HTMLButtonElement>('[data-testid="pdf-tone-toggle"]')!;
+        await act(async () => {
+          toneBtn.click();
+        });
+        const preset150 = document.querySelector<HTMLButtonElement>(
+          'dialog.pdf-display-popover [data-zoom-preset="1500"]',
+        )!;
+        await act(async () => {
+          preset150.click();
+        });
+        const at150 = await runFramesUntilSettled(12);
+        expect(at150.settled).toBe(true);
+        expect(sim.readPageGeometry().widthPx).toBe(762);
+        expect(at150.trace.at(-1)?.hasV).toBe(true);
+        expect(at150.trace.at(-1)?.hasH).toBe(true);
+
+        const preset100 = document.querySelector<HTMLButtonElement>(
+          'dialog.pdf-display-popover [data-zoom-preset="1000"]',
+        )!;
+        await act(async () => {
+          preset100.click();
+        });
+        const afterReturnFit = await runFramesUntilSettled(12);
+        expect(afterReturnFit.settled).toBe(true);
+        expect(sim.readPageGeometry().widthPx).toBe(508);
+        expect(afterReturnFit.trace.at(-1)?.hasV).toBe(false);
+        expect(afterReturnFit.trace.at(-1)?.hasH).toBe(false);
+
+        // 7) Vào vùng dao động từ phía đã bật scrollbar dọc (550×700 → 550×740): vẫn ổn định 508 không lặp
+        sim.state.offsetHeight = 700;
+        const at700 = await runFramesUntilSettled(12);
+        expect(at700.settled).toBe(true);
+        expect(sim.readPageGeometry().widthPx).toBe(508);
+        expect(at700.trace.at(-1)?.hasV).toBe(true);
+        expect(at700.trace.at(-1)?.hasH).toBe(false);
+
+        sim.state.offsetHeight = 740;
+        const fromShorter = await runFramesUntilSettled(12);
+        expect(fromShorter.settled).toBe(true);
+        expect(sim.readPageGeometry().widthPx).toBe(508);
+        expect(fromShorter.trace.at(-1)?.hasV).toBe(false);
+        expect(fromShorter.trace.at(-1)?.hasH).toBe(false);
+      } finally {
+        sim.restore();
+      }
+    });
 });
