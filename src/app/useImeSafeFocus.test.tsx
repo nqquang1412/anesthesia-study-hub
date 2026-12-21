@@ -192,7 +192,7 @@ it('lấy giao cả hai khung cuộn khi khung ngoài che mép trên hoặc dư�
 });
 
 function mountTouchReader(children: ReactNode) {
-  const imeCss = cssSection(tokensCss, ':root[data-ime-open] .ash-shell', '.pill-tab { overflow-wrap:');
+  const imeCss = cssSection(tokensCss, ':root[data-ime-open]');
   vi.spyOn(navigator, 'userAgent', 'get').mockReturnValue('Android');
   function Reader() {
     useImeSafeFocus();

@@ -322,6 +322,12 @@ describe('CSS của AppShell', () => {
     expect(() => cssSection(css, 'a', 'b')).toThrow('Đoạn CSS');
   });
 
+  it('lấy đến hết CSS khi bỏ mốc cuối và vẫn chặn mốc đầu thiếu hoặc đoạn trống', () => {
+    expect(cssSection('a {} b {} c {}', 'b')).toBe('b {} c {}');
+    expect(() => cssSection('a {}', 'b')).toThrow('Đoạn CSS');
+    expect(() => cssSection('a {} b   ', 'b')).toThrow('Đoạn CSS');
+  });
+
   it('giữ phạm vi quét Tailwind và đủ các khai báo font cục bộ', () => {
     expect(tokensCss).toContain('@import "tailwindcss" source("../")');
     expect(tokensCss).toContain('@source "../../index.html"');

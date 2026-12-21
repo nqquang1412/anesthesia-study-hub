@@ -29,15 +29,15 @@ export function expandCssImports(read: (file: string) => string | undefined): st
   return expand('tokens.css', []).toString();
 }
 
-export function cssSection(css: string, start: string, end: string): string {
+export function cssSection(css: string, start: string, end?: string): string {
   const from = css.indexOf(start);
-  const to = css.indexOf(end);
+  const to = end === undefined ? css.length : css.indexOf(end);
   if (from < 0 || to <= from || !css.slice(from + start.length, to).trim()) {
-    throw new Error(`Đoạn CSS rỗng, thiếu hoặc đảo mốc: ${start} → ${end}`);
+    throw new Error(`Đoạn CSS rỗng, thiếu hoặc đảo mốc: ${start} → ${end ?? 'hết tệp'}`);
   }
   return css.slice(from, to);
 }
 
 // Đọc nguồn trước khi Vitest thay stylesheet bằng module rỗng.
 export const tokensCss = expandCssImports(file => readFileSync(`src/styles/${file}`, 'utf8'));
-export const keyboardHintsCss = cssSection(tokensCss, '.top-crumb .sb-search', '/* Native Command Palette');
+export const keyboardHintsCss = cssSection(tokensCss, '.top-crumb .sb-search', 'dialog.cmd-dialog');
