@@ -1,0 +1,141 @@
+.monitor-bar {
+  background: var(--bg-recessed);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 12px 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.vitals-row,
+.monitor-labs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 18px;
+  align-items: baseline;
+}
+
+.monitor-labs { font-size: 12px; }
+.vitals-row + .monitor-labs { border-top: 1px solid var(--border); padding-top: 8px; }
+
+.vital-chip {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 2px 6px;
+  font-size: 14px;
+}
+
+.vital-chip[data-vital="hr"] .vital-v { color: var(--ok); }
+.vital-chip[data-vital="spo2"] .vital-v,
+.vital-chip[data-vital="rr"] .vital-v { color: var(--info); }
+.vital-chip[data-vital="etco2"] .vital-v { color: var(--warn); }
+
+.vital-k {
+  color: var(--text-muted);
+  font-size: 12px;
+}
+
+.vital-v {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  color: var(--text-primary);
+  font-weight: 500;
+}
+
+.stem-measure {
+  width: 100%;
+  max-width: 68ch;
+  font-size: 15px;
+  line-height: 24px;
+  color: var(--text-primary);
+  margin: 0;
+}
+
+.option-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  width: 100%;
+  max-width: 68ch;
+}
+
+.option-btn {
+  width: 100%;
+  text-align: left;
+  padding: 12px 14px;
+  border-radius: 10px;
+  border: 1px solid var(--border);
+  background: var(--bg-card);
+  color: var(--text-primary);
+  display: grid;
+  grid-template-columns: 28px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 12px;
+  transition: background-color 150ms var(--ease), border-color 150ms var(--ease), opacity 150ms var(--ease);
+}
+
+.option-btn:hover:not(:disabled, .is-selected) {
+  background: var(--bg-raised);
+  border-color: var(--border-strong);
+}
+
+.option-badge {
+  width: 26px;
+  height: 26px;
+  border-radius: 6px;
+  border: 1px solid var(--border-strong);
+  background: var(--bg-raised);
+  color: var(--text-secondary);
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  font-size: 12px;
+  font-weight: 500;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.option-btn.is-selected {
+  background: var(--accent-soft);
+  border-color: var(--terracotta);
+  box-shadow: var(--active-pill-shadow);
+}
+
+.option-btn.is-selected .option-badge {
+  border-color: var(--btn-primary-bg);
+  background: var(--btn-primary-bg);
+  color: var(--btn-primary-fg);
+}
+
+.option-btn.is-correct {
+  border-color: var(--ok);
+  background: var(--ok-soft);
+}
+
+.option-btn.is-correct .option-badge {
+  border-color: var(--ok);
+  background: var(--bg-card);
+  color: var(--ok);
+}
+
+.option-btn.is-wrong {
+  border-color: var(--monitor-alert);
+  background: var(--danger-soft);
+}
+
+.option-btn.is-wrong .option-badge {
+  border-color: var(--monitor-alert);
+  background: var(--danger-soft);
+  color: var(--danger);
+}
+
+.option-btn.is-struck {
+  color: var(--text-muted);
+}
+
+.option-btn.is-struck .option-text {
+  text-decoration: line-through;
+}

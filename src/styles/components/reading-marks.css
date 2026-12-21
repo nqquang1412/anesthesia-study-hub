@@ -1,0 +1,22 @@
+.clue-mark {
+  background: var(--warn-soft);
+  color: var(--text-primary);
+  border-radius: 4px;
+  padding: 1px 4px;
+  -webkit-box-decoration-break: clone;
+  box-decoration-break: clone;
+}
+
+.term-link {
+  color: var(--info);
+  border-bottom: 1.5px dotted var(--info);
+  padding-bottom: 1px;
+  font-weight: 500;
+  transition: background-color 140ms var(--ease);
+}
+
+.term-link:hover,
+.term-link.is-selected {
+  background: var(--info-soft);
+  border-radius: 4px;
+}

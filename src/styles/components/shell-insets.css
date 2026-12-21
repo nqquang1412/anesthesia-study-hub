@@ -1,0 +1,38 @@
+/* Trên điện thoại và tablet Android edge-to-edge, luôn dành vùng an toàn cho thanh trạng thái và cử chỉ. */
+.ash-shell:is(:not([data-desktop]), [data-android-touch]) {
+  --safe-head: max(var(--status-inset), 32px);
+  --safe-foot: max(var(--dock-inset), 20px);
+  padding-inline: env(safe-area-inset-left, 0px) env(safe-area-inset-right, 0px);
+}
+.ash-shell:not([data-desktop]) .mobile-topbar {
+  padding-top: calc(var(--safe-head) + 4px);
+  flex: none;
+}
+.ash-shell:not([data-desktop]) .floating-pill { margin-bottom: var(--safe-foot); }
+.ash-shell[data-desktop][data-android-touch] {
+  grid-template-rows: calc(48px + var(--safe-head)) minmax(0, 1fr) var(--safe-foot);
+}
+.ash-shell[data-desktop][data-android-touch] .top-crumb {
+  height: auto;
+  min-height: calc(48px + var(--safe-head));
+  padding-top: var(--safe-head);
+}
+.ash-shell[data-desktop][data-android-touch] .sidebar {
+  padding-top: calc(var(--safe-head) + 12px);
+  padding-bottom: calc(var(--safe-foot) + 12px);
+}
+.ash-shell[data-desktop][data-android-touch] .main-stage {
+  padding-bottom: 0;
+  scroll-padding-bottom: 12px;
+}
+.ash-shell[data-study-focus] .main-stage {
+  padding-block: var(--safe-head) var(--safe-foot);
+  scroll-padding-block: 8px;
+}
+.ash-shell[data-study-focus]:has(.pdf-reader[data-immersive="true"][data-reading-tone="night"]) {
+  background-color: #0F1216;
+}
+.ash-shell[data-study-focus]:has(.pdf-reader[data-immersive="true"][data-reading-tone="sepia"]) {
+  background-color: #E6DEC8;
+}
+.ash-shell[data-study-focus] .mobile-topbar { display: none; }

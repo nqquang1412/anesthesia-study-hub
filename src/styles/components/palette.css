@@ -1,0 +1,21 @@
+/* Native Command Palette <dialog> */
+dialog.cmd-dialog {
+  border: 1px solid var(--border-strong);
+  border-radius: 16px;
+  background: var(--bg-card);
+  color: var(--text-primary);
+  padding: 0;
+  width: min(600px, calc(100vw - 24px));
+  max-height: 75vh;
+  box-shadow: var(--shadow-float);
+  margin: auto;
+}
+
+dialog.cmd-dialog[open] {
+  display: flex;
+  flex-direction: column;
+}
+
+dialog.cmd-dialog > :not(.cmd-list):not(.overflow-y-auto) {
+  flex-shrink: 0;
+}

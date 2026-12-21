@@ -1,0 +1,234 @@
+/* Full-Bleed Immersive Reader & Floating Liquid Glass Control Layer (Android Tablet / Mobile) */
+.pdf-reader[data-immersive="true"] {
+  --reader-backdrop: var(--surface-paper-recessed, #F3EFE6);
+  border: 0;
+  border-radius: 0;
+}
+.pdf-reader[data-immersive="true"][data-reading-tone="night"] {
+  --reader-backdrop: #0F1216;
+}
+.pdf-reader[data-immersive="true"][data-reading-tone="sepia"] {
+  --reader-backdrop: #E6DEC8;
+}
+.pdf-reader[data-immersive="true"]::before,
+.pdf-reader[data-immersive="true"]::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  z-index: 24;
+  pointer-events: none;
+  transition: opacity 180ms var(--ease);
+}
+.pdf-reader[data-immersive="true"]::before {
+  top: 0;
+  height: 28px;
+  background: linear-gradient(to bottom, var(--reader-backdrop) 46%, transparent);
+}
+.pdf-reader[data-immersive="true"]::after {
+  bottom: 0;
+  height: 30px;
+  background: linear-gradient(to top, var(--reader-backdrop) 48%, transparent);
+}
+.pdf-reader[data-immersive="true"][data-hud-hidden="true"]::before,
+.pdf-reader[data-immersive="true"][data-hud-hidden="true"]::after {
+  opacity: 0;
+}
+.pdf-reader[data-immersive="true"] .ash-paper-surface {
+  padding: 66px 8px 78px;
+}
+.pdf-reader[data-immersive="true"][data-portrait-compact="true"] .ash-paper-surface {
+  padding: 62px 4px 84px;
+}
+.pdf-col-snap-bar {
+  position: absolute;
+  left: 50%;
+  bottom: 76px;
+  transform: translateX(-50%);
+  z-index: 26;
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 3px;
+  border-radius: 999px;
+  background: rgba(20, 24, 31, 0.88);
+  -webkit-backdrop-filter: blur(12px) saturate(1.2);
+  backdrop-filter: blur(12px) saturate(1.2);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  box-shadow: 0 8px 22px rgba(0, 0, 0, 0.36);
+  transition: opacity 180ms var(--ease), transform 180ms var(--ease);
+}
+.pdf-scrubber-nav-back {
+  position: absolute;
+  left: 14px;
+  bottom: 76px;
+  z-index: 26;
+  background: rgba(20, 24, 31, 0.88);
+  -webkit-backdrop-filter: blur(12px) saturate(1.2);
+  backdrop-filter: blur(12px) saturate(1.2);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  color: #F4F6FA;
+  box-shadow: 0 8px 22px rgba(0, 0, 0, 0.36);
+  transition: opacity 180ms var(--ease), transform 180ms var(--ease);
+}
+@media (max-width: 440px) {
+  .pdf-col-snap-bar {
+    left: auto;
+    right: 14px;
+    transform: none;
+  }
+}
+.pdf-col-snap-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: #A9B2C0;
+  padding: 6px 14px;
+  font-size: 12px;
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.pdf-col-snap-btn[aria-pressed="true"] {
+  background: var(--btn-primary-bg);
+  color: var(--btn-primary-fg);
+}
+:where(:root:not(:has(> head > meta[name="color-scheme"][content="dark"]))) .pdf-col-snap-bar,
+:where(:root:not(:has(> head > meta[name="color-scheme"][content="dark"]))) .pdf-scrubber-nav-back {
+  background: rgba(251, 249, 245, 0.94);
+  border-color: rgba(31, 27, 22, 0.14);
+  color: #1F1B16;
+  box-shadow: 0 8px 20px rgba(31, 27, 22, 0.16);
+}
+:where(:root:not(:has(> head > meta[name="color-scheme"][content="dark"]))) .pdf-col-snap-btn {
+  color: #4D453B;
+}
+.pdf-reader[data-immersive="true"] :is(.pdf-col-snap-bar, .pdf-scrubber-nav-back)[data-hud-hidden="true"] {
+  opacity: 0;
+  pointer-events: none;
+}
+.pdf-reader .ash-paper-surface {
+  touch-action: pan-x pan-y;
+}
+.pdf-reader[data-immersive="true"] .pdf-status-banner {
+  position: relative;
+  z-index: 27;
+  margin: 66px 10px -56px;
+  border-radius: 12px;
+  border: 1px solid var(--border);
+  overflow: hidden;
+  transition: margin-top 180ms var(--ease);
+}
+.pdf-reader[data-immersive="true"][data-hud-hidden="true"] .pdf-status-banner {
+  margin: 8px 10px -8px;
+}
+.pdf-reader[data-immersive="true"] .pdf-hud-top,
+.pdf-reader[data-immersive="true"] .pdf-scrubber-bar,
+.pdf-reader[data-immersive="true"] :is(.pdf-search-bar, .pdf-bookmark-form) {
+  background: rgba(20, 24, 31, 0.86) !important;
+  -webkit-backdrop-filter: blur(12px) saturate(1.2);
+  backdrop-filter: blur(12px) saturate(1.2);
+  border: 1px solid rgba(255, 255, 255, 0.11);
+  box-shadow: 0 10px 26px rgba(0, 0, 0, 0.36), inset 0 1px 0 rgba(255, 255, 255, 0.08);
+}
+:where(:root:not(:has(> head > meta[name="color-scheme"][content="dark"]))) .pdf-reader[data-immersive="true"] :is(.pdf-hud-top, .pdf-scrubber-bar, .pdf-search-bar, .pdf-bookmark-form) {
+  background: rgba(251, 249, 245, 0.92) !important;
+  border-color: rgba(31, 27, 22, 0.12);
+  box-shadow: 0 8px 22px rgba(31, 27, 22, 0.14);
+}
+@media (prefers-reduced-transparency: reduce) {
+  .pdf-reader[data-immersive="true"] :is(.pdf-hud-top, .pdf-scrubber-bar, .pdf-search-bar, .pdf-bookmark-form) {
+    background: var(--bg-card) !important;
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
+}
+.pdf-reader[data-immersive="true"] .pdf-hud-top {
+  position: absolute;
+  top: 8px;
+  left: 10px;
+  right: 10px;
+  z-index: 25;
+  border-radius: 16px;
+  padding: 4px 8px;
+  transition: opacity 180ms var(--ease), transform 180ms var(--ease);
+}
+.pdf-reader[data-immersive="true"] .pdf-scrubber-bar {
+  position: absolute;
+  bottom: 10px;
+  left: 14px;
+  right: 14px;
+  z-index: 25;
+  border-radius: 16px;
+  padding: 4px 10px;
+  transition: opacity 180ms var(--ease), transform 180ms var(--ease);
+}
+.pdf-reader[data-immersive="true"] :is(.pdf-search-bar, .pdf-bookmark-form) {
+  position: absolute;
+  top: 68px;
+  left: 10px;
+  right: 10px;
+  z-index: 26;
+  border-radius: 14px;
+  transition: top 180ms var(--ease);
+}
+.pdf-reader[data-immersive="true"][data-hud-hidden="true"] :is(.pdf-search-bar, .pdf-bookmark-form) {
+  top: 10px;
+}
+.pdf-reader[data-immersive="true"] .pdf-hud-top[data-hud-hidden="true"] {
+  opacity: 0;
+  pointer-events: none;
+  transform: translateY(-8px);
+}
+.pdf-reader[data-immersive="true"] .pdf-scrubber-bar[data-hud-hidden="true"] {
+  opacity: 0;
+  pointer-events: none;
+  transform: translateY(10px);
+}
+@media (prefers-reduced-motion: reduce) {
+  .pdf-reader[data-immersive="true"]::before,
+  .pdf-reader[data-immersive="true"]::after,
+  .pdf-reader[data-immersive="true"] .pdf-hud-top,
+  .pdf-reader[data-immersive="true"] .pdf-scrubber-bar,
+  .pdf-reader[data-immersive="true"] .pdf-status-banner,
+  .pdf-reader[data-immersive="true"] :is(.pdf-search-bar, .pdf-bookmark-form) {
+    transition: none;
+  }
+}
+@container (min-width: 980px) {
+  .pdf-toolbar .pdf-zoom-select { display: none; }
+  .pdf-toolbar .pdf-zoom :is([data-zoom-preset], [data-testid="pdf-custom-zoom-badge"]) { display: inline-flex; }
+}
+@container (max-width: 820px) {
+  .pdf-toolbar { padding-inline: 4px; }
+  .pdf-toolbar button { padding-inline: 4px; }
+  .pdf-toolbar button:not([data-testid="pdf-nav-back-btn"]):not([data-testid="pdf-tone-toggle"]) > span,
+  .pdf-toolbar [data-testid="pdf-tone-toggle"] > span:first-of-type { display: none; }
+  .pdf-navigation input, .pdf-scrubber-jump input { width: 3rem; padding: 2px; }
+  .pdf-bookmark-form input { flex-basis: 75%; }
+}
+@container (max-width: 480px) {
+  .pdf-hud-meta,
+  .pdf-toolbar [data-testid="pdf-nav-back-btn"] > span { display: none; }
+}
+@container (max-width: 440px) {
+  .pdf-scrubber-printed-label { display: none; }
+}
+@container (max-width: 374px) {
+  .pdf-toolbar { padding-inline: 0; }
+  .pdf-toolbar, .pdf-navigation, .pdf-actions, .reader-library-nav { gap: 2px; }
+  .pdf-page-count { display: none; }
+}
+
+@media (max-width: 767.98px) {
+  .pdf-reader .pdf-bookmark-form, .pdf-reader .pdf-search-bar { max-height: 50%; overflow-y: auto; flex-shrink: 0; }
+  .pdf-zoom-select { min-height: 48px; min-width: 48px; }
+  .pdf-reader [data-testid="pdf-selection-popover"] { width: max-content; border-radius: 16px; justify-content: center; }
+  .evidence-sheet:not(.is-open) { visibility: hidden; transition: transform 280ms var(--ease), visibility 0s 280ms; }
+  .evidence-sheet { height: min(86dvh, calc(100dvh - env(safe-area-inset-top, 0px))); }
+  .evidence-sheet h2 { overflow-wrap: anywhere; }
+  .library-shelf .secondary-btn { white-space: normal; height: auto; max-width: 100%; }
+}

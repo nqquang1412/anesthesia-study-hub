@@ -1,0 +1,69 @@
+.workbench-action-bar {
+  min-height: 54px;
+  flex-shrink: 0;
+  border-top: 1px solid var(--border);
+  background: var(--bg-card);
+  padding: 8px 20px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.fsrs-row {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.fsrs-row--dock {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.rate-btn {
+  padding: 8px;
+  border-radius: 8px;
+  border: 1px solid var(--border);
+  background: var(--bg-page);
+  color: var(--text-primary);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  font-size: 12px;
+  font-weight: 500;
+  transition: background-color 150ms var(--ease), border-color 150ms var(--ease);
+}
+
+.fsrs-row--dock .rate-btn {
+  flex-direction: row;
+  gap: 6px;
+  padding: 6px 10px;
+  min-height: 36px;
+  min-width: 0;
+}
+
+.rate-btn:hover:not(:disabled) {
+  border-color: var(--border-strong);
+  background: var(--bg-raised);
+}
+
+/* Mức đã lưu (02-A, ASH-UX-004): nền nâng + vạch 2 px, không tô đầy accent để không cạnh
+   tranh với nút chính "Câu tiếp theo". Tên lớp giữ nguyên vì test/selector đang dùng. */
+.rate-btn.is-advised {
+  border-color: var(--border-strong);
+  background: var(--bg-raised);
+  box-shadow: inset 0 -2px 0 var(--accent);
+  font-weight: 600;
+}
+
+.fsrs-status {
+  margin: 0;
+  color: var(--text-secondary);
+  font-variant-numeric: tabular-nums;
+}

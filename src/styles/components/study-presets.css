@@ -1,0 +1,67 @@
+.preset-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.preset-card { position: relative; }
+.preset-choice {
+  display: flex;
+  flex-direction: column;
+  align-items: start;
+  width: 100%;
+  height: 100%;
+  gap: 6px;
+  padding: 12px;
+  border-radius: 10px;
+  border: 1px solid var(--border);
+  text-align: left;
+  transition: border-color 150ms var(--ease), background-color 150ms var(--ease);
+}
+
+.preset-choice:hover { border-color: var(--border-strong); background: var(--bg-raised); }
+.preset-choice[aria-pressed="true"] {
+  border-color: var(--terracotta);
+  box-shadow: inset 0 0 0 1px var(--terracotta);
+  background: var(--accent-soft);
+}
+
+.preset-badge {
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--btn-primary-fg);
+  background: var(--btn-primary-bg);
+  border-radius: 4px;
+  padding: 2px 6px;
+  margin-bottom: 6px;
+}
+
+.preset-choice:has(+ .preset-delete) .preset-badge { margin-right: 38px; margin-bottom: 12px; }
+.preset-delete {
+  position: absolute;
+  top: 1px;
+  right: 1px;
+  width: 36px;
+  height: 36px;
+  display: grid;
+  place-items: center;
+  border-radius: 8px;
+}
+
+.preset-delete:hover { background: var(--bg-raised); color: var(--danger); }
+@container (max-width: 510px) {
+  .preset-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .setup-filters .setup-seg-track[aria-label="Độ khó"] { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}
+@container (max-width: 360px) {
+  .preset-grid { grid-template-columns: minmax(0, 1fr); }
+}
+@media (max-width: 1000px) {
+  .setup-layout { grid-template-columns: minmax(0, 1fr); }
+}
+@media (max-width: 767.98px) {
+  .study-setup button, .study-setup .field-input { min-width: 48px; min-height: 48px; }
+  .setup-filters, .setup-launch { padding: 14px; }
+  .preset-grid { grid-template-columns: minmax(0, 1fr); }
+  .preset-choice { gap: 4px; }
+}
