@@ -3,7 +3,7 @@ dialog.ash-confirm {
   background: var(--bg-card);
   color: var(--text-primary);
   border: 1px solid var(--border);
-  border-radius: 16px;
+  border-radius: var(--radius-16);
   width: min(28rem, calc(100vw - 2rem));
   max-height: calc(100dvh - 2rem);
   overflow: auto;

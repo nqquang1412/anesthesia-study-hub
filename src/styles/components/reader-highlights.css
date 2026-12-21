@@ -1,7 +1,7 @@
 /* PDF 5-Color Highlight & Search Overlay Tokens */
 .pdf-hl-rect {
-  border-radius: 2px;
-  transition: outline-color 140ms var(--ease), background-color 140ms var(--ease);
+  border-radius: var(--radius-2);
+  transition: outline-color var(--motion-hover) var(--ease-standard), background-color var(--motion-hover) var(--ease-standard);
 }
 
 .pdf-hl-amber {
@@ -52,7 +52,7 @@
 .pdf-search-rect {
   background: rgba(242, 185, 59, 0.34);
   border: 1px solid rgba(194, 120, 3, 0.65);
-  border-radius: 2px;
+  border-radius: var(--radius-2);
 }
 
 .pdf-search-rect.is-current-hit {

@@ -847,7 +847,7 @@ export function PdfReaderPane({
           data-testid="pdf-undo-toast"
           role="status"
           aria-live="polite"
-          className="pointer-events-none absolute top-14 right-3 z-40 rounded-lg border px-2.5 py-1.5 text-xs font-medium shadow-md"
+          className="pointer-events-none absolute top-14 right-3 z-(--z-modal) rounded-lg border px-2.5 py-1.5 text-xs font-medium shadow-md"
           style={{
             backgroundColor: 'var(--bg-card)',
             borderColor: 'var(--border-strong)',

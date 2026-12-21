@@ -795,7 +795,7 @@ export function App() {
   const preferenceNotice = notice && (
     <div
       role="status"
-      className="pointer-events-none fixed top-14 inset-x-3 z-50 mx-auto w-fit max-w-full rounded-lg border border-[var(--border-strong)] bg-[var(--bg-card)] px-3 py-2 text-sm text-[var(--text-primary)] shadow-md"
+      className="pointer-events-none fixed top-14 inset-x-3 z-(--z-front) mx-auto w-fit max-w-full rounded-lg border border-[var(--border-strong)] bg-[var(--bg-card)] px-3 py-2 text-sm text-[var(--text-primary)] shadow-md"
     >
       {notice}
     </div>

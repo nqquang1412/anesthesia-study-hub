@@ -3516,6 +3516,7 @@ describe('WorkbenchView', () => {
 
     const popover = container!.querySelector('[data-testid="mobile-term-popover"]') as HTMLElement;
     expect(popover).not.toBeNull();
+    expect(popover.style.zIndex).toBe('var(--z-popover)');
 
     const createFlashcardBtn = Array.from(popover.querySelectorAll('button')).find((b) =>
       b.textContent?.includes('Tạo Flashcard'),

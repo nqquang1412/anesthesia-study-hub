@@ -33,7 +33,7 @@
 
   *::-webkit-scrollbar-thumb {
     background: rgba(237, 237, 237, 0.16);
-    border-radius: 9999px;
+    border-radius: var(--radius-round);
   }
 
   *::-webkit-scrollbar-thumb:hover {

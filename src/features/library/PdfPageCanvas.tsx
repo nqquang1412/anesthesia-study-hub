@@ -595,7 +595,7 @@ export function PdfPageCanvas({
 
       {/* Search hit rectangles */}
       {searchRects.length > 0 && (
-        <div aria-hidden="true" className="pointer-events-none absolute inset-0 z-10">
+        <div aria-hidden="true" className="pointer-events-none absolute inset-0 z-(--z-base)">
           {searchRects.map((rect, idx) => (
             <div
               key={`search-${pageIndex}-${idx}`}
@@ -614,7 +614,7 @@ export function PdfPageCanvas({
 
       {/* 5-color user highlight rectangles */}
       {highlights.length > 0 && (
-        <div className="pointer-events-none absolute inset-0 z-10">
+        <div className="pointer-events-none absolute inset-0 z-(--z-base)">
           {highlights.map((hl) => {
             const colorMeta = resolveHighlightColorOption(hl.colorKey);
             const isActive = hl.id === activeHighlightId;
@@ -643,7 +643,7 @@ export function PdfPageCanvas({
       <div
         ref={textLayerRef}
         aria-label={`Lớp chữ chọn văn bản trang ${pageIndex + 1}`}
-        className="absolute inset-0 z-20 overflow-hidden"
+        className="absolute inset-0 z-(--z-content) overflow-hidden"
       >
         {textLines.map((line, idx) => {
           const scaleX = lineScaleXs[idx];
@@ -675,7 +675,7 @@ export function PdfPageCanvas({
       {/* Interactive PDF internal GoTo and sanitized external URI link hotspots */}
       {pageLinks.length > 0 && !disableSelection && hasActivateLinkHandler && (
         <div
-          className="pdf-link-layer pointer-events-none absolute inset-0 z-[25]"
+          className="pdf-link-layer pointer-events-none absolute inset-0 z-(--z-toolbar)"
           aria-label={`Liên kết trong trang ${pageIndex + 1}`}
         >
           {pageLinks.map((link, idx) => {
@@ -733,7 +733,7 @@ export function PdfPageCanvas({
 
       {/* Accessible margin marker buttons for selecting highlights by keyboard or direct click */}
       {highlights.length > 0 && (
-        <div className="pointer-events-none absolute inset-y-0 right-1 z-30">
+        <div className="pointer-events-none absolute inset-y-0 right-1 z-(--z-popover)">
           {highlights.map((hl) => {
             const firstRect = hl.rects[0];
             if (!firstRect) {
@@ -817,7 +817,7 @@ export function PdfPageCanvas({
               onTextSelectionRef.current?.(pageIndex, payload.quotedText, payload.rects);
             }
           }}
-          className={`primary-btn pointer-events-auto absolute z-40 min-h-12 min-w-12 px-3.5 text-xs font-medium shadow-md ${
+          className={`primary-btn pointer-events-auto absolute z-(--z-modal) min-h-12 min-w-12 px-3.5 text-xs font-medium shadow-md ${
             (pendingTouchSelection.rects[0]?.y ?? 0.5) < 0.25 ? 'bottom-2 left-2' : 'top-2 left-2'
           }`}
         >
@@ -828,7 +828,7 @@ export function PdfPageCanvas({
 
       {isImageLoading && !hasCommittedPage && (
         <div
-          className="font-mono tabular-nums pointer-events-none absolute right-2 top-2 z-30 rounded px-2 py-0.5 text-[11px] font-medium"
+          className="font-mono tabular-nums pointer-events-none absolute right-2 top-2 z-(--z-popover) rounded px-2 py-0.5 text-[11px] font-medium"
           style={{
             backgroundColor: 'rgba(15, 15, 16, 0.76)',
             color: '#EDEDED',

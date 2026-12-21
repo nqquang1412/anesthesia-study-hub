@@ -1,0 +1,74 @@
+/* Khoảng cách cố định theo px. Giữ nguyên rem và các khoảng phụ thuộc viewport. */
+:root {
+  --space-1: 1px;
+  --space-2: 2px;
+  --space-3: 3px;
+  --space-4: 4px;
+  --space-5: 5px;
+  --space-6: 6px;
+  --space-7: 7px;
+  --space-8: 8px;
+  --space-9: 9px;
+  --space-10: 10px;
+  --space-11: 11px;
+  --space-12: 12px;
+  --space-14: 14px;
+  --space-16: 16px;
+  --space-18: 18px;
+  --space-20: 20px;
+  --space-22: 22px;
+  --space-24: 24px;
+  --space-26: 26px;
+  --space-28: 28px;
+  --space-30: 30px;
+  --space-32: 32px;
+  --space-36: 36px;
+
+  --radius-2: 2px;
+  --radius-3: 3px;
+  --radius-4: 4px;
+  --radius-5: 5px;
+  --radius-6: 6px;
+  --radius-7: 7px;
+  --radius-8: 8px;
+  --radius-9: 9px;
+  --radius-10: 10px;
+  --radius-11: 11px;
+  --radius-12: 12px;
+  --radius-14: 14px;
+  --radius-16: 16px;
+  --radius-18: 18px;
+  --radius-20: 20px;
+  --radius-circle: 50%;
+  --radius-pill: 999px;
+  --radius-round: 9999px;
+
+  /* Các lớp dùng lại theo ngữ cảnh. Trong Reader, liên kết ngang HUD,
+     nằm trên văn bản và gradient, dưới tìm kiếm, banner và ghim. */
+  --z-base: 0;
+  --z-content: 4;
+  --z-overlay: 8;
+  --z-toolbar: 20;
+  --z-panel: 25;
+  --z-status: 30;
+  --z-popover: 35;
+  --z-modal: 40;
+  --z-front: 50;
+
+  --motion-press: 120ms;
+  --motion-hover: 140ms;
+  --motion-control: 150ms;
+  --motion-fade: 160ms;
+  --motion-enter: 180ms;
+  --motion-bar: 200ms;
+  --motion-slide: 220ms;
+  --motion-scrim: 240ms;
+  --motion-sheet: 280ms;
+  --ease-standard: cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+/* Sinh utility ngay cả trước khi các màn chuyển sang dùng min-h-touch. */
+@theme inline {
+  --spacing-touch: var(--control-touch);
+}
+@source inline("min-h-touch");

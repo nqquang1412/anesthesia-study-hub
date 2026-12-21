@@ -621,7 +621,8 @@ describe('AppShell', () => {
   it('giữ data-android-touch và vùng safe-area ở Android Ngang nhưng không tác động Windows Desktop', async () => {
     expect(tokensCss).toContain('.ash-shell[data-desktop][data-android-touch]');
     expect(tokensCss).toMatch(/\.ash-shell\[data-desktop\]\[data-android-touch\]\s*\{[\s\S]*grid-template-rows:\s*calc\(48px \+ var\(--safe-head\)\) minmax\(0, 1fr\) var\(--safe-foot\)/);
-    expect(tokensCss).toMatch(/\.ash-shell\[data-desktop\]\[data-android-touch\] \.sidebar\s*\{[\s\S]*padding-top:\s*calc\(var\(--safe-head\) \+ 12px\);[\s\S]*padding-bottom:\s*calc\(var\(--safe-foot\) \+ 12px\);/);
+    expect(tokensCss).toContain('--space-12: 12px;');
+    expect(tokensCss).toMatch(/\.ash-shell\[data-desktop\]\[data-android-touch\] \.sidebar\s*\{[\s\S]*padding-top:\s*calc\(var\(--safe-head\) \+ var\(--space-12\)\);[\s\S]*padding-bottom:\s*calc\(var\(--safe-foot\) \+ var\(--space-12\)\);/);
 
     const oldWidth = window.innerWidth;
     const oldPlatform = Object.getOwnPropertyDescriptor(navigator, 'platform');
@@ -827,7 +828,8 @@ describe('AppShell', () => {
     expect(tokensCss).not.toMatch(/^:root\[data-theme=/m);
     expect(tokensCss).not.toMatch(/(?:url\(|@import\s+)['"]?(?:https?:)?\/\//i);
 
-    const themeCss = cssSection(tokensCss, ':where(:root)', '@layer base');
+    const themeCss = cssSection(tokensCss, ':root {', '@theme inline') +
+      cssSection(tokensCss, ':where(:root)', '@layer base');
 
     const meta = document.createElement('meta');
     meta.setAttribute('name', 'color-scheme');
@@ -861,9 +863,10 @@ describe('AppShell', () => {
       const lightComputed = getComputedStyle(shell);
       expect(lightComputed.getPropertyValue('--bg-page').trim()).toBe('#FBF9F5');
       expect(lightComputed.getPropertyValue('--text-primary').trim()).toBe('#1F1B16');
-      expect(lightComputed.getPropertyValue('--ash-bg').trim()).toBe('#FBF9F5');
+      expect(lightComputed.getPropertyValue('--bg-card').trim()).toBe('#FBF9F5');
       expect(lightComputed.getPropertyValue('--accent').trim()).toBe('#B84730');
-      expect(lightComputed.getPropertyValue('--ash-accent-text').trim()).toBe('#FFFDF9');
+      expect(lightComputed.getPropertyValue('--btn-primary-fg').trim()).toBe('#FFFDF9');
+      expect(lightComputed.getPropertyValue('--ash-surface-alt').trim()).toBe('#F4F0E9');
 
       // Also verify dark theme overrides light meta color-scheme cleanly
       meta.setAttribute('content', 'light');
@@ -890,8 +893,9 @@ describe('AppShell', () => {
       expect(darkComputed.getPropertyValue('--bg-page').trim()).toBe('#161A20');
       expect(darkComputed.getPropertyValue('--bg-card').trim()).toBe('#1D222B');
       expect(darkComputed.getPropertyValue('--text-primary').trim()).toBe('#EDEDED');
-      expect(darkComputed.getPropertyValue('--ash-bg').trim()).toBe('#161A20');
-      expect(darkComputed.getPropertyValue('--ash-accent-text').trim()).toBe('#0C0E12');
+      expect(darkComputed.getPropertyValue('--accent').trim()).toBe('#F78E74');
+      expect(darkComputed.getPropertyValue('--btn-primary-fg').trim()).toBe('#FFFDF9');
+      expect(darkComputed.getPropertyValue('--ash-surface-alt').trim()).toBe('#282F3A');
       expect(darkComputed.getPropertyValue('--monitor-ecg').trim()).toBe('#4CA87A');
       expect(darkComputed.getPropertyValue('--monitor-capno').trim()).toBe('#E09F3E');
       expect(darkComputed.getPropertyValue('--monitor-spo2').trim()).toBe('#4AA3DF');
@@ -905,6 +909,11 @@ describe('AppShell', () => {
         expect(css.getPropertyValue('--surface-paper-bg').trim()).toBe(background);
         expect(css.getPropertyValue('--bg-recessed').trim()).toBe(recessed);
         expect(css.getPropertyValue('--text-primary').trim()).toBe(ink);
+        expect(css.getPropertyValue('--control-touch').trim()).toBe('48px');
+        expect(css.getPropertyValue('--control-radius').trim()).toBe('8px');
+        expect(css.getPropertyValue('--control-gap').trim()).toBe('8px');
+        expect(css.getPropertyValue('--ash-border')).toBe(css.getPropertyValue('--border'));
+        expect(css.getPropertyValue('--shadow-float')).toBe(css.getPropertyValue('--shadow-3'));
         const buttonText = css.getPropertyValue('--btn-primary-fg').trim();
         const buttonBackground = css.getPropertyValue('--btn-primary-bg').trim();
         const hoverBackground = css.getPropertyValue('--terracotta-ink').trim();

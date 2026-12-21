@@ -4,15 +4,15 @@ dialog.evidence-sheet {
   max-height: var(--sheet-height);
   inset: calc(var(--visible-top, 0px) + var(--visible-height, 100dvh) - var(--sheet-height)) 0 auto;
   margin: 0;
-  padding: 0 env(safe-area-inset-right) max(20px, var(--dock-inset)) env(safe-area-inset-left);
+  padding: 0 env(safe-area-inset-right) max(var(--space-20), var(--dock-inset)) env(safe-area-inset-left);
 }
-.evidence-title { padding: 4px 8px; max-height: 28dvh; overflow-y: auto; }
+.evidence-title { padding: var(--space-4) var(--space-8); max-height: 28dvh; overflow-y: auto; }
 .evidence-title .sheet-handle { margin: 0 auto; }
 .evidence-title h2 { overflow-wrap: anywhere; }
-.evidence-title button { min-width: 48px; min-height: 48px; padding: 4px 8px; }
-.evidence-body { padding: 4px; }
+.evidence-title button { min-width: 48px; min-height: 48px; padding: var(--space-4) var(--space-8); }
+.evidence-body { padding: var(--space-4); }
 .pdf-reader[data-evidence] :is(.pdf-toolbar button, .pdf-navigation input) {
-  min-width: 48px; min-height: 48px; padding-inline: 3px;
+  min-width: 48px; min-height: 48px; padding-inline: var(--space-3);
 }
 .pdf-reader[data-evidence] .pdf-navigation input { width: 52px; }
 .pdf-reader[data-evidence] .pdf-search-bar { max-height: 45%; overflow-y: auto; }

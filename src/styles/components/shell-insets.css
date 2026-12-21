@@ -5,7 +5,7 @@
   padding-inline: env(safe-area-inset-left, 0px) env(safe-area-inset-right, 0px);
 }
 .ash-shell:not([data-desktop]) .mobile-topbar {
-  padding-top: calc(var(--safe-head) + 4px);
+  padding-top: calc(var(--safe-head) + var(--space-4));
   flex: none;
 }
 .ash-shell:not([data-desktop]) .floating-pill { margin-bottom: var(--safe-foot); }
@@ -18,8 +18,8 @@
   padding-top: var(--safe-head);
 }
 .ash-shell[data-desktop][data-android-touch] .sidebar {
-  padding-top: calc(var(--safe-head) + 12px);
-  padding-bottom: calc(var(--safe-foot) + 12px);
+  padding-top: calc(var(--safe-head) + var(--space-12));
+  padding-bottom: calc(var(--safe-foot) + var(--space-12));
 }
 .ash-shell[data-desktop][data-android-touch] .main-stage {
   padding-bottom: 0;

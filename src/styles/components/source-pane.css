@@ -21,7 +21,7 @@ dialog.split-pane:not([open]) { display: none; }
   height: 0;
 }
 @media (min-width: 768px) {
-  .q-nav-rail { padding-inline: 4px; scrollbar-width: none; }
+  .q-nav-rail { padding-inline: var(--space-4); scrollbar-width: none; }
 }
 dialog.source-sheet {
   position: fixed;
@@ -30,19 +30,19 @@ dialog.source-sheet {
   width: min(780px, 96vw);
   height: calc(var(--visible-height, 100dvh) - 24px);
   max-height: 96dvh;
-  border-radius: 12px;
+  border-radius: var(--radius-12);
   border: 1px solid var(--border-strong);
 }
 dialog.source-sheet::backdrop, dialog.pdf-more::backdrop, dialog.pdf-display-popover::backdrop,
 dialog.toc-sheet::backdrop, dialog.insight-sheet::backdrop { background: var(--scrim); }
-.split-pane .split-head { height: auto; min-height: 52px; padding: 4px; gap: 4px; }
-.split-head button { padding-inline: 6px; height: auto; }
+.split-pane .split-head { height: auto; min-height: 52px; padding: var(--space-4); gap: var(--space-4); }
+.split-head button { padding-inline: var(--space-6); height: auto; }
 .split-head > div:first-child { min-width: 0; }
 .split-head button[aria-pressed] { flex-shrink: 1; min-width: var(--control-min); }
 .split-head button[aria-pressed] svg { flex: none; }
 .split-head .split-library-label { display: none; }
 .split-size { width: 5rem; min-width: 48px; min-height: var(--control-min); font-size: .75rem;
-  background: var(--bg-card); color: var(--text-primary); border: 1px solid var(--border); border-radius: 8px; }
+  background: var(--bg-card); color: var(--text-primary); border: 1px solid var(--border); border-radius: var(--radius-8); }
 .split-body[data-tab="pdf"] { padding: 0; }
 @container (max-width: 500px) {
   .split-head { flex-wrap: wrap; }

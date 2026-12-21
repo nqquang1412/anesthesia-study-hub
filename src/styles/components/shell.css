@@ -14,26 +14,26 @@
   background: var(--bg-sidebar);
   border-right: 1px solid var(--border);
   flex-direction: column;
-  padding: 12px;
-  gap: 12px;
+  padding: var(--space-12);
+  gap: var(--space-12);
   overflow-y: auto;
 }
 
 .top-crumb {
   display: none;
   height: 48px;
-  padding: 0 24px;
+  padding: 0 var(--space-24);
   border-bottom: 1px solid var(--border);
   background: var(--bg-page);
   align-items: center;
   justify-content: space-between;
-  gap: 12px;
+  gap: var(--space-12);
 }
 
 .crumb-left {
   display: inline-flex;
   align-items: center;
-  gap: 8px;
+  gap: var(--space-8);
   min-width: 0;
   font-size: 13px;
   font-weight: 500;
@@ -53,9 +53,9 @@
   display: inline-flex;
   white-space: nowrap;
   align-items: center;
-  gap: 7px;
-  padding: 4px 10px;
-  border-radius: 9999px;
+  gap: var(--space-7);
+  padding: var(--space-4) var(--space-10);
+  border-radius: var(--radius-round);
   border: 1px solid var(--border);
   background: var(--bg-card);
   color: var(--text-secondary);
@@ -67,7 +67,7 @@
   content: "";
   width: 7px;
   height: 7px;
-  border-radius: 50%;
+  border-radius: var(--radius-circle);
   background: var(--monitor-capno);
 }
 
@@ -87,16 +87,16 @@
 .mobile-topbar {
   position: sticky;
   top: 0;
-  z-index: 20;
+  z-index: var(--z-toolbar);
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 8px;
+  gap: var(--space-8);
   min-height: calc(56px + env(safe-area-inset-top, 0px));
-  padding: calc(4px + env(safe-area-inset-top, 0px)) 12px 4px;
+  padding: calc(var(--space-4) + env(safe-area-inset-top, 0px)) var(--space-12) var(--space-4);
   background: var(--bg-page);
   border-bottom: 1px solid var(--border);
-  transition: transform 200ms var(--ease), opacity 200ms var(--ease);
+  transition: transform var(--motion-bar) var(--ease-standard), opacity var(--motion-bar) var(--ease-standard);
 }
 
 .mobile-topbar.is-hidden {
@@ -121,13 +121,13 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 0 4px;
+  padding: 0 var(--space-4);
 }
 
 .brand-lockup {
   display: inline-flex;
   align-items: center;
-  gap: 10px;
+  gap: var(--space-10);
   font-size: 15px;
   font-weight: 500;
   color: var(--text-primary);
@@ -136,10 +136,10 @@
 .brand-dot {
   width: 24px;
   height: 24px;
-  border-radius: 6px;
+  border-radius: var(--radius-6);
   background: var(--active-pill-bg);
   border: 1px solid var(--active-pill-border);
-  box-shadow: var(--inset-top);
+  box-shadow: var(--shadow-1);
   color: var(--accent);
   display: inline-flex;
   align-items: center;
@@ -150,12 +150,12 @@
 .sb-collapse-btn {
   width: 28px;
   height: 28px;
-  border-radius: 6px;
+  border-radius: var(--radius-6);
   color: var(--text-muted);
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  transition: background-color 150ms var(--ease), color 150ms var(--ease);
+  transition: background-color var(--motion-control) var(--ease-standard), color var(--motion-control) var(--ease-standard);
 }
 
 .sb-collapse-btn:hover:not(:disabled) {
@@ -166,8 +166,8 @@
 .sb-search {
   height: 36px;
   width: 100%;
-  padding: 0 8px 0 12px;
-  border-radius: 10px;
+  padding: 0 var(--space-8) 0 var(--space-12);
+  border-radius: var(--radius-10);
   background: var(--bg-recessed);
   border: 1px solid var(--border);
   box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.18);
@@ -176,7 +176,7 @@
   justify-content: space-between;
   color: var(--text-muted);
   font-size: 13px;
-  transition: border-color 150ms var(--ease), color 150ms var(--ease);
+  transition: border-color var(--motion-control) var(--ease-standard), color var(--motion-control) var(--ease-standard);
 }
 
 .sb-search:hover:not(:disabled) {
@@ -188,11 +188,11 @@
   height: 1px;
   background: var(--border);
   width: 100%;
-  margin: 4px 0;
+  margin: var(--space-4) 0;
 }
 
 .sb-section-label {
-  padding: 4px 8px;
+  padding: var(--space-4) var(--space-8);
   font-size: 12px;
   color: var(--text-muted);
   font-family: var(--font-mono);
@@ -202,7 +202,7 @@
   position: relative;
   display: flex;
   flex-direction: column;
-  gap: 4px;
+  gap: var(--space-4);
   width: 100%;
 }
 
@@ -211,32 +211,32 @@
   left: 0;
   right: 0;
   top: 0;
-  border-radius: 10px;
+  border-radius: var(--radius-10);
   background: var(--active-pill-bg);
   border: 1px solid var(--active-pill-border);
-  box-shadow: var(--active-pill-shadow);
+  box-shadow: var(--shadow-2);
   pointer-events: none;
-  z-index: 0;
-  transition: transform 220ms var(--ease), height 220ms var(--ease), opacity 160ms var(--ease);
+  z-index: var(--z-base);
+  transition: transform var(--motion-slide) var(--ease-standard), height var(--motion-slide) var(--ease-standard), opacity var(--motion-fade) var(--ease-standard);
 }
 
 .sb-row {
   position: relative;
-  z-index: 1;
+  z-index: var(--z-content);
   height: 38px;
   width: 100%;
-  padding: 0 12px;
-  border-radius: 10px;
+  padding: 0 var(--space-12);
+  border-radius: var(--radius-10);
   display: grid;
   grid-template-columns: 20px 1fr auto;
   align-items: center;
-  gap: 10px;
+  gap: var(--space-10);
   color: var(--text-secondary);
   font-size: 13px;
   font-weight: 400;
   text-align: left;
   border: 1px solid transparent;
-  transition: background-color 150ms var(--ease), color 150ms var(--ease);
+  transition: background-color var(--motion-control) var(--ease-standard), color var(--motion-control) var(--ease-standard);
 }
 
 .sb-row:hover:not(:disabled) {
@@ -248,7 +248,7 @@
   height: 38px;
   background: var(--active-pill-bg);
   border-color: var(--active-pill-border);
-  box-shadow: var(--active-pill-shadow);
+  box-shadow: var(--shadow-2);
   color: var(--text-primary);
   font-weight: 500;
 }
@@ -260,7 +260,7 @@
 }
 
 .ash-shell.is-collapsed .sidebar {
-  padding: 12px 8px;
+  padding: var(--space-12) var(--space-8);
   align-items: center;
 }
 
@@ -281,10 +281,10 @@
 
 .sb-footer {
   margin-top: auto;
-  padding-top: 12px;
+  padding-top: var(--space-12);
   border-top: 1px solid var(--border);
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: var(--space-8);
   width: 100%;
 }

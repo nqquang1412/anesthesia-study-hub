@@ -8,9 +8,9 @@
 .ash-shell[data-desktop] .top-crumb { display: flex; grid-area: 1 / 2; }
 .ash-shell[data-desktop] .main-stage { grid-area: 2 / 2; padding-bottom: 0; }
 .ash-shell[data-desktop] :is(.mobile-topbar, .floating-pill) { display: none; }
-.top-crumb .sb-search { width: auto; justify-content: center; gap: 8px; }
+.top-crumb .sb-search { width: auto; justify-content: center; gap: var(--space-8); }
 @media (max-width: 800px) {
-  .top-crumb { padding-inline: 8px; gap: 4px; }
+  .top-crumb { padding-inline: var(--space-8); gap: var(--space-4); }
   .top-crumb .crumb-left > :nth-child(n+3) { display: none; }
 }
 :root:not([data-kbd="1"]) :is(.top-crumb .keycap, .fsrs-dock-prefix, .fsrs-key-prefix, .touch-hide-hint),

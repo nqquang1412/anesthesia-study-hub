@@ -33,8 +33,8 @@
 }
 .settings-sync-switch .settings-seg-btn {
   min-height: 48px;
-  padding: 6px;
-  gap: 6px;
+  padding: var(--space-6);
+  gap: var(--space-6);
 }
 .settings-section[hidden] { display: none; }
 .settings-wrap .settings-row-actions { min-width: 0; }
@@ -42,7 +42,7 @@
 @container settings (max-width: 36rem) {
   .settings-tabs { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .settings-sync-switch svg { display: none; }
-  .settings-display .settings-row { padding-block: 12px; row-gap: 8px; }
+  .settings-display .settings-row { padding-block: var(--space-12); row-gap: var(--space-8); }
   .settings-display .settings-segmented { width: 100%; }
 }
 @container settings (max-width: 17rem) {

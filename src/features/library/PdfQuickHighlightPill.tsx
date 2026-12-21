@@ -46,7 +46,7 @@ export function PdfQuickHighlightPill({
       data-testid="pdf-selection-popover"
       onMouseUp={(e) => e.stopPropagation()}
       onClick={(e) => e.stopPropagation()}
-      className="absolute bottom-3 left-1/2 z-40 flex max-w-[min(100%-24px,calc(100vw-1.5rem))] -translate-x-1/2 flex-wrap items-center gap-1.5 rounded-full border px-2.5 py-1.5 shadow-lg"
+      className="absolute bottom-3 left-1/2 z-(--z-modal) flex max-w-[min(100%-24px,calc(100vw-1.5rem))] -translate-x-1/2 flex-wrap items-center gap-1.5 rounded-full border px-2.5 py-1.5 shadow-lg"
       style={{
         borderColor: 'var(--border-strong)',
         backgroundColor: 'var(--bg-card)',

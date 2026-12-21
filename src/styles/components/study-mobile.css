@@ -9,17 +9,17 @@
     white-space: normal;
     text-align: center;
     line-height: 1.2;
-    padding: 6px 8px;
+    padding: var(--space-6) var(--space-8);
   }
 
   .workbench-subbar {
-    padding: 6px 10px;
+    padding: var(--space-6) var(--space-10);
     flex-wrap: wrap;
-    gap: 4px;
+    gap: var(--space-4);
   }
 
   .workbench-subbar button,
-  .workbench-action-bar button { padding-inline: 8px; gap: 4px; }
+  .workbench-action-bar button { padding-inline: var(--space-8); gap: var(--space-4); }
 
   .workbench-body {
     flex-direction: column;
@@ -32,14 +32,14 @@
     flex-direction: row;
     overflow-x: auto;
     overflow-y: hidden;
-    padding: 6px 12px;
+    padding: var(--space-6) var(--space-12);
   }
 
   .q-nav-item {
     width: auto;
     min-width: 48px;
     min-height: 48px;
-    padding: 0 10px;
+    padding: 0 var(--space-10);
   }
 
   .q-nav-item::before {
@@ -53,7 +53,7 @@
 
   .desk-pane,
   .split-body {
-    padding: 8px;
+    padding: var(--space-8);
     min-width: 0;
   }
 
@@ -61,18 +61,18 @@
     min-width: 0;
   }
 
-  .desk-content { padding: 14px; gap: 14px; }
+  .desk-content { padding: var(--space-14); gap: var(--space-14); }
   .desk-content .term-link, .citation-card-btn { min-height: 48px; min-width: 48px; }
   .citation-card-btn { align-items: center; }
-  .monitor-bar, .explanation-box { padding: 12px; }
-  .vitals-row { gap: 6px 14px; }
+  .monitor-bar, .explanation-box { padding: var(--space-12); }
+  .vitals-row { gap: var(--space-6) var(--space-14); }
   .vital-chip { font-size: 13px; }
-  .option-btn { padding: 10px; gap: 8px; }
+  .option-btn { padding: var(--space-10); gap: var(--space-8); }
 
   /* AppShell đã chừa chỗ cho thanh điều hướng dưới. */
   .workbench-action-bar {
-    padding: 6px 10px;
-    gap: 6px;
+    padding: var(--space-6) var(--space-10);
+    gap: var(--space-6);
     justify-content: center;
   }
 
@@ -80,9 +80,9 @@
   .fsrs-row--dock {
     width: 100%;
     display: grid;
-    gap: 4px;
+    gap: var(--space-4);
   }
-  .fsrs-row--dock .rate-btn { flex-direction: column; font-size: 11px; padding: 4px 2px; gap: 2px; }
+  .fsrs-row--dock .rate-btn { flex-direction: column; font-size: 11px; padding: var(--space-4) var(--space-2); gap: var(--space-2); }
   .fsrs-row--dock .rate-btn span { white-space: normal; overflow-wrap: anywhere; }
   @media (max-height: 600px) {
     .workbench-subbar, .workbench-action-bar { max-height: 26dvh; overflow-y: auto; }

@@ -1,8 +1,8 @@
 .clue-mark {
   background: var(--warn-soft);
   color: var(--text-primary);
-  border-radius: 4px;
-  padding: 1px 4px;
+  border-radius: var(--radius-4);
+  padding: var(--space-1) var(--space-4);
   -webkit-box-decoration-break: clone;
   box-decoration-break: clone;
 }
@@ -10,13 +10,13 @@
 .term-link {
   color: var(--info);
   border-bottom: 1.5px dotted var(--info);
-  padding-bottom: 1px;
+  padding-bottom: var(--space-1);
   font-weight: 500;
-  transition: background-color 140ms var(--ease);
+  transition: background-color var(--motion-hover) var(--ease-standard);
 }
 
 .term-link:hover,
 .term-link.is-selected {
   background: var(--info-soft);
-  border-radius: 4px;
+  border-radius: var(--radius-4);
 }
