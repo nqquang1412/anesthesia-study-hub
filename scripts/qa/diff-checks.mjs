@@ -17,7 +17,7 @@ function png(width = 1, height = 1, edits = []) {
   return PNG.sync.write(image);
 }
 
-function fixture(t) {
+function fixture(t, entry = [path.join(here, 'qa-diff.mjs')]) {
   const root = fixtureDir(t);
   const base = path.join(root, 'base'), head = path.join(root, 'head');
   fs.mkdirSync(base); fs.mkdirSync(head);
@@ -28,7 +28,7 @@ function fixture(t) {
   }
   function run(code, ...args) {
     const out = path.join(root, 'out-' + (++index));
-    const child = spawnSync(process.execPath, [path.join(here, 'qa-diff.mjs'), '--base', base, '--head', head,
+    const child = spawnSync(process.execPath, [...entry, '--base', base, '--head', head,
       '--out', out, ...args], { encoding: 'utf8', cwd: here });
     assert.equal(child.status, code, child.stderr || String(child.error));
     if (!fs.existsSync(out)) return null;
@@ -591,8 +591,8 @@ test('FSRS · giữ hợp mask, cảnh báo và toàn bộ pixel bên ngoài, k�
   assert.deepEqual([raw.maskedPixels, raw.count, raw.warnings], [0,865,[]]);
 });
 
-function wrapPair(t, { change, reverse = false, edits = [[1063, 1919]], same = false } = {}) {
-  const f = fixture(t);
+function wrapPair(t, { change, reverse = false, edits = [[1063, 1919]], same = false, entry } = {}) {
+  const f = fixture(t, entry);
   const a = footer(reverse ? 1 : 2), b = footer(reverse ? 2 : 1);
   const file = 'avd-obsidian-explanation.png';
   for (const { cell } of [a, b]) {
@@ -691,6 +691,7 @@ for (const [name, change] of [
   ['thiếu dock', ({ cell }) => { cell.masks.pop(); }],
   ['thiếu danh sách mask', ({ cell }) => { delete cell.masks; }],
   ['dock cao thêm 1 px', ({ cell }) => { cell.masks[1].height++; }],
+  ['dock 157 → 156 px, cả hai vẫn trong dung sai', ({ cell }) => { cell.masks[1].height = 156; }],
   ['đổi status.width', ({ cell }) => { cell.masks[0].width--; }],
   ['đổi status.x', ({ cell }) => { cell.masks[0].x++; }],
   ['dock dịch khác dy', ({ cell }) => { cell.masks[1].y--; }],
@@ -720,12 +721,33 @@ test('FSRS · ngưỡng CLI không được bỏ qua pixel ΔE ≥ 2 ngoài dả
   rejectedWrap(run(1, '--threshold', '101'), 'pixels-outside-scrollbar');
 });
 
+test('FSRS · ngoài dải, ΔE đúng 2 bị tính lệch còn 1,99 thì không', t => {
+  // Cố định riêng kết quả ΔE để kiểm đúng biên, tránh làm tròn từ cặp màu RGB 8 bit.
+  for (const de of [1.99, 2]) {
+    const entry = ['--experimental-test-module-mocks', '--input-type=module', '--eval', `
+      import { mock } from 'node:test';
+      mock.module('./sysbar-measure.mjs', { exports: { deltaE2000: () => ${de} } });
+      const { runDiff } = await import('./qa-diff.mjs');
+      process.exitCode = runDiff(process.argv.slice(1));
+    `, '--'];
+    const result = wrapPair(t, { entry, edits: [[1062, 1919]] }).run(de === 2 ? 1 : 0);
+    const { row } = result;
+    assert.equal(row.max, de);
+    if (de === 2) {
+      assert.equal(row.count, 1);
+      rejectedWrap(result, 'pixels-outside-scrollbar');
+    } else {
+      assert.deepEqual([row.status, row.count, row.fsrsWrap.mode], ['WITHIN', 0, 'cross-commit']);
+    }
+  }
+});
+
 test('FSRS · không chặn pixel ΔE < 2 ngoài dải, không trừ thanh cuộn khi xét max-ratio', t => {
   const { run } = wrapPair(t, { edits: [[1062, 1919, [1,1,1,255]], [1063, 1919]] });
   const { row } = run(0, '--max-ratio', String(1 / 2317830));
   assert.deepEqual([row.changed, row.count, row.fsrsWrap.scrollbarPixels], [2, 1, 1]);
   const over = run(1, '--max-ratio', '0');
-  rejectedWrap(over, 'inputs');
+  rejectedWrap(over, 'ratio');
   assert.match(over.md, /vượt max-ratio/);
 });
 
@@ -733,7 +755,7 @@ test('FSRS · vượt tỷ lệ mặc định dù toàn bộ pixel nằm trong 1
   const edits = Array.from({ length: 2318 }, (_, i) => [1063 + i % 17, Math.floor(i / 17)]);
   const result = wrapPair(t, { edits }).run(1);
   assert.equal(result.row.ratio, 2318 / 2317830);
-  rejectedWrap(result, 'inputs');
+  rejectedWrap(result, 'ratio');
 });
 
 test('chỉ một phía có mask thì ghi rõ phía thiếu và chặn PASS', t => {

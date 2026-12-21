@@ -75,7 +75,7 @@ if ($LASTEXITCODE -ne 0) { throw "Kiểm tra cả bốn báo cáo dưới $repor
 - Ngoại lệ `FSRS_LINE_WRAP` chỉ dành cho hai ô Giải thích `PASS` trên AVD phoneL 1080×2400, DPR 2,75. Hai lượt phải có `inputsVerified: true`, SHA hợp lệ, cùng seed, WebView và theme. Chỉ nhận đúng hai mask khi mép trên `fsrsStatus` và toàn bộ `fsrsDock` dịch cùng chiều đúng 16 CSS px (44 px ảnh). Đáy trạng thái, chiều ngang và cỡ dải nút giữ nguyên.
   - `same-build` (cùng ref và APK) giữ cách tính cũ. Không giới hạn vị trí pixel lệch ngoài hợp mask.
   - `cross-commit` (khác ref hoặc APK) cần `refSha` 40 ký tự hex, `apkSha256` 64 ký tự hex và mask đo trực tiếp ở từng lượt (khung `CDP target` hoặc `AX WebView`). Mọi pixel ΔE2000 ≥ 2 ngoài hợp mask phải có `x ≥ width − ceil(6 × DPR)` (x ≥ 1063) và `y < min(dockBase.y, dockHead.y)`. Chỉ một pixel ra ngoài cũng giữ `MASK_CHANGED` và `DIFF`. Thanh cuộn vẫn được tính vào tỷ lệ toàn ảnh, phải đạt `ratio ≤ max-ratio`.
-  - Xem `mode` trong Markdown và `fsrsWrap` trong JSON. `dy` là độ dịch có dấu từ base sang head, `scrollbarPixels` đếm pixel ΔE2000 ≥ 2 trong dải trên. Khi từ chối, `fsrsWrapRejected` ghi `inputs` (đầu vào hoặc vượt giới hạn tỷ lệ), `geometry` hoặc `pixels-outside-scrollbar`. Rà thanh FSRS trên PNG gốc và chạy thêm `--no-masks` kể cả khi `WITHIN`. `freeze` vẫn chỉ nhận cùng ref.
+  - Xem `mode` trong Markdown và `fsrsWrap` trong JSON. `dy` là độ dịch có dấu từ base sang head, `scrollbarPixels` đếm pixel ΔE2000 ≥ 2 trong dải trên. Khi từ chối, `fsrsWrapRejected` ghi `inputs` (đầu vào không hợp lệ), `geometry` (sai hình học), `pixels-outside-scrollbar` (có pixel lệch ngoài dải) hoặc `ratio` (chỉ lệch trong dải nhưng vượt `max-ratio`). Rà thanh FSRS trên PNG gốc và chạy thêm `--no-masks` kể cả khi `WITHIN`. `freeze` vẫn chỉ nhận cùng ref.
 - `PALETTE_SUBPIXEL_SHIFT` chỉ xét cặp `win-<theme>-palette.png` đang `DIFF` ở ngưỡng mặc định, 1280×820, DPR 1, cùng seed, WebView2, hồ sơ màu và theme. Cả hai phải ổn định, không có animation, mask phải khớp và không chạm hộp `paletteLayout.toolbar` làm tròn ra ngoài. Hai hàng biên phải khớp dưới ΔE 2. Cả hai thân chip phải có sai khác trước khi căn và cùng khớp khi lấy mẫu head tại y−1 hoặc y+1. Vùng ngoài giữ nguyên, phải đạt ≤ 0,001 riêng và toàn ảnh sau căn cũng phải đạt ≤ 0,001.
 - Với `same-build` (cùng ref và EXE), hai số đo nếu có phải trùng nhau. Sau dịch nguyên chỉ được dư ở mép chip hoặc dải phân cách dưới chip. Trên máy có DPR gốc 1,25, nếu còn dư và phép dịch nguyên đã đạt, căn riêng các mép này theo một pixel vật lý bằng nội suy dọc đối xứng 0,4 px mỗi phía. Giữ hai hàng biên gốc. Chữ và thân chip luôn so bằng dịch nguyên. `paletteShift.raw`, `integer` và `edgeDy` cho biết số gốc, số sau dịch nguyên và độ dịch viền nếu có. Bảng và bản đồ dùng số cuối. Khi thấy cảnh báo `WITHIN`, rà chữ và viền trên PNG gốc. Dùng `--no-masks` để đối chứng, tắt cả bước căn.
 - Riêng cùng bản, nếu cả hai manifest cũ thiếu `paletteLayout`, cần `--palette-layout <thư mục Matrix Windows>` có số đo cùng môi trường, ref, EXE và **PNG trùng SHA-256** với một phía. Trường `paletteLayout` ở gốc `diff.json` ghi metadata manifest bổ sung kể cả khi không căn. `paletteShift.layoutSource` ghi SHA-256 manifest đã dùng hoặc `base`, `head`, `both` khi lấy trực tiếp.
@@ -104,7 +104,7 @@ Sau khi rà PHI, PII, bản quyền và báo cáo, chỉ đóng băng vào **th�
 
 Khi đóng băng mốc mới, **ghi bốn SHA-256 mà lệnh in ra vào PR hoặc README** để có căn cứ độc lập khi chạy lại `verify`. Lệnh chỉ kiểm tính nhất quán nội bộ. Đối chiếu thủ công với các giá trị đã lưu bên ngoài bộ ảnh.
 
-**SHA-256 của mốc `7bc9f36`** (báo cáo lịch sử chưa có hash của Markdown và bản đồ)
+**SHA-256 của mốc lịch sử `7bc9f36`** (báo cáo chưa có hash của Markdown và bản đồ)
 
 | Tệp | SHA-256 |
 |---|---|
@@ -112,6 +112,15 @@ Khi đóng băng mốc mới, **ghi bốn SHA-256 mà lệnh in ra vào PR hoặ
 | `avd/manifest.json` | `e3142b5aa9337551b019e120ac803ec128b49243f987ce5d1fb9856292846068` |
 | `win/diff/diff.json` | `eccdc8d500f5ad845acfc8dde8339e94a5b631a88a04dff886d59a3842cd77f5` |
 | `avd/diff/diff.json` | `cb65fa71bf241619ce47b33a74753cb41bab8b9125ba6c386aa1b4921c36901d` |
+
+**SHA-256 của mốc `7bc9f36-r2` dùng trong lệnh `verify` bên dưới**
+
+| Tệp | SHA-256 |
+|---|---|
+| `win/manifest.json` | `229fb86ad5187dfcfded2d3d5b895c68c208fa30151fef6f9f5e5dcd37d27c29` |
+| `avd/manifest.json` | `c2e98d221274951292ad559cf624dffbd4dee32390184c23f3d0fcab638db926` |
+| `win/diff/diff.json` | `13e2ab99b7716e80882462cc5870c6a1f950a300c47e7e3e0e879a86460104d7` |
+| `avd/diff/diff.json` | `d27d16631c7cef908bc1c16135a5ad0a6cff59a208d741eb5f7fb43d69292864` |
 
 ```powershell
 node $cli verify --dir "$audit\baselines\7bc9f36-r2"

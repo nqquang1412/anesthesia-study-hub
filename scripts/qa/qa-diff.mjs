@@ -85,7 +85,7 @@ function measure(base, head, { threshold, maxRatio, inclusive }, pair) {
   let fsrsWrapRejected = change?.rejected;
   if (change?.mode === 'cross-commit') {
     if (outsideScrollbar) fsrsWrapRejected = 'pixels-outside-scrollbar';
-    else if (ratio > maxRatio) fsrsWrapRejected = 'inputs';
+    else if (ratio > maxRatio) fsrsWrapRejected = 'ratio';
   }
   const fsrsWrap = change?.mode && !fsrsWrapRejected
     ? { mode: change.mode, dy: change.dy, scrollbarPixels } : undefined;
