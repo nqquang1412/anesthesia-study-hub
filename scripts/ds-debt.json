@@ -1,0 +1,511 @@
+{
+  "version": 2,
+  "started": [
+    "RM-15"
+  ],
+  "caps": {
+    "media": 19,
+    "container": 24,
+    "radius": 19,
+    "duration": 10,
+    "easing": 3,
+    "layers": 9
+  },
+  "styles": {
+    "src/app/AppShell.tsx": 10,
+    "src/app/CommandPalette.tsx": 6,
+    "src/app/CrossBookSearch.tsx": 1,
+    "src/components/PdfSpikeViewer.tsx": 4,
+    "src/features/dashboard/DashboardCharts.tsx": 7,
+    "src/features/dashboard/DashboardView.tsx": 8,
+    "src/features/flashcards/FlashcardEditorModal.tsx": 15,
+    "src/features/flashcards/FlashcardsView.tsx": 36,
+    "src/features/flashcards/InlineClozeDrawer.tsx": 9,
+    "src/features/flashcards/OcclusionThumbnail.tsx": 1,
+    "src/features/flashcards/SwipeableClozeStack.tsx": 11,
+    "src/features/knowledge/MobileEvidenceSheet.tsx": 10,
+    "src/features/knowledge/TermInspectorCard.tsx": 20,
+    "src/features/library/LibraryBookshelf.tsx": 29,
+    "src/features/library/LibrarySidebar.tsx": 63,
+    "src/features/library/LibraryView.tsx": 8,
+    "src/features/library/PdfAnnotationSidebar.tsx": 12,
+    "src/features/library/PdfBottomScrubber.tsx": 5,
+    "src/features/library/PdfPageCanvas.tsx": 7,
+    "src/features/library/PdfQuickHighlightPill.tsx": 5,
+    "src/features/library/PdfReaderPane.tsx": 7,
+    "src/features/library/PdfReaderToolbar.tsx": 30,
+    "src/features/library/PdfSearchBar.tsx": 8,
+    "src/features/resources/Resources.tsx": 2,
+    "src/features/settings/RestorePreflightDialog.tsx": 19,
+    "src/features/settings/SettingsView.tsx": 2,
+    "src/features/settings/SyncAndBackupPanel.tsx": 28,
+    "src/features/studio/ImageEditorCanvas.tsx": 1,
+    "src/features/studio/Studio.tsx": 6,
+    "src/features/workbench/BedsideVitalsBar.tsx": 1,
+    "src/features/workbench/ExamResults.tsx": 4,
+    "src/features/workbench/StudySetupPanel.tsx": 22,
+    "src/features/workbench/SubmittedSessionSummary.tsx": 9,
+    "src/features/workbench/WorkbenchActionBar.tsx": 3,
+    "src/features/workbench/WorkbenchExplanationPanel.tsx": 22,
+    "src/features/workbench/WorkbenchFsrsBar.tsx": 2,
+    "src/features/workbench/WorkbenchQuestionPane.tsx": 22,
+    "src/features/workbench/WorkbenchSplitRightPane.tsx": 6,
+    "src/features/workbench/WorkbenchSubbar.tsx": 5,
+    "src/features/workbench/WorkbenchView.tsx": 1
+  },
+  "exceptions": [
+    {
+      "name": "--bg-surface",
+      "file": "src/features/settings/RestorePreflightDialog.tsx",
+      "context": "preflight.requiresOverwriteAck > label > background",
+      "count": 1,
+      "owner": "Frontend",
+      "expires": "RM-31"
+    },
+    {
+      "name": "--bg-surface",
+      "file": "src/features/settings/RestorePreflightDialog.tsx",
+      "context": "restore-preflight-comparison > thead > tr > background",
+      "count": 1,
+      "owner": "Frontend",
+      "expires": "RM-31"
+    },
+    {
+      "name": "--bg-surface",
+      "file": "src/features/settings/RestorePreflightDialog.tsx",
+      "context": "restore-preflight-disk-info > background",
+      "count": 1,
+      "owner": "Frontend",
+      "expires": "RM-31"
+    },
+    {
+      "name": "--bg-surface",
+      "file": "src/features/settings/RestorePreflightDialog.tsx",
+      "context": "restore-preflight-meta > background",
+      "count": 1,
+      "owner": "Frontend",
+      "expires": "RM-31"
+    },
+    {
+      "name": "--bg-surface",
+      "file": "src/features/settings/SyncAndBackupPanel.tsx",
+      "context": "verified-backups-list > span backup-kind-${entry.fileName} > background",
+      "count": 1,
+      "owner": "Frontend",
+      "expires": "RM-31"
+    }
+  ],
+  "sites": {
+    "src/App.tsx": {
+      "min-height-48": ["523588fa12206268423f1364"]
+    },
+    "src/app/AppShell.tsx": {
+      "min-height-48": ["19f77db6fc66b3158f4fe687","2cae4dfc33ef089f34ec062f","36142eed526d1f24b305a19e","8373422efddee48a9e4f36a0","bf8cc2bae6b2e7976d408a21"],
+      "spacing-mixed": ["0d72c4b31db32215d317cb13","f3034d1d17c467dcc7faac65"],
+      "style": ["16af3d3019d45d06527d2644","34c8914850700a4ea5d54845","553c05bbf305d45f364d017e","5b5e950571252a277ccc2976","6249534cc7d9e120d753de5e","8b75d3da45693b2b5145c653","941daff0fba4910edfd6c934","d0f12f775a2b621b7445717b","d74dd3dfde4598683c032ba6","d91104c8b4c58b6ff71f1342"]
+    },
+    "src/app/CommandPalette.tsx": {
+      "min-height-48": ["4e2324927addd19fe528c2f2"],
+      "style": ["1de02994d727e61ab98dcb5b","2a8f30ac91a4169db264a9fd","924e366a804cd9721349df74","9a179be1c21d4e1ee356ff74","a196c48e85279c8895cf19cb","a4d5886c7d75eaa0568516a4"]
+    },
+    "src/app/CrossBookSearch.tsx": {
+      "style": ["7666ebc9cc8c3559c36c0f69"]
+    },
+    "src/app/confirm.css": {
+      "min-height-48": ["ff3bdb2d082fff6f98e34751"],
+      "spacing": ["022c0797f1b96616348c1e5b","088f7f5b8181df1950a6dcbc","4a890a903ad9b154cfb07564","65a895311a6a4626f081e322"],
+      "stylelint": ["2d779114e41bef2604bc975f"]
+    },
+    "src/app/crossBook.css": {
+      "@media": ["a4d0b96a20b637201386c236","adef7585d4c9fa9bd4551835","fbadf594c692667446ff364b"],
+      "stylelint": ["1760f63bf66257a66890412d","8fac1e2a595e8476a643fb6a","b044604c7cf9e3f9b1c6cb14","cd55f8ef60750f8bd7dcfa83","eb5fd1c48e8db6af73a93611"]
+    },
+    "src/components/PdfSpikeViewer.tsx": {
+      "hex": ["17a0defb00670f556483dfc5","8e5a08cb31e2c45e67a11342"],
+      "strict-inline": ["43c6184b6cfaa5d0e4fa8c4d","946df9c3b3076b9e6f036978","c233f7f917ef0bec45bb88d2"],
+      "style": ["03fe4dd2b426de09117362f5","15d945bbd0e928fd06bea468","53706a539b49a38930237958","eaeda8911fd4ae8a03a5cea9"]
+    },
+    "src/features/dashboard/DashboardCharts.tsx": {
+      "hex": ["93aa46989701c2fbf19ed49d","976bbe05c7ea7697c3b52343","a64c60b04202469c6587fd23","febaa8a8abe3e2eb236c4bc7"],
+      "spacing": ["c6d2e80609aae669ff8073d6"],
+      "style": ["8fe7f8f5f840601c245c9ce9","a877dd8e2f8a19c3e46d59a8","ab81aef346a3767174bae03f","c8f732e02502d3b7f7695743","ee4aaffdadbfea76a4fbc757","ee4aaffdadbfea76a4fbc757","f71237a8650fe505ae6da8e9"]
+    },
+    "src/features/dashboard/DashboardView.tsx": {
+      "min-height-48": ["5fdf82384727c8f53640b9dc","66356f32fb2a871f4ef79a73","6829931e077d3de8408750f4","9250511eb165395a94351448","c8fd2db09b41f56def2a28d0","eb24b890ee55f7261628c074"],
+      "style": ["3b927b825ed1360aacf846c8","4f707a010c4b53b7d886f059","67de5f938cf94651d830e97a","a00f07b4f62ae89c3fc39812","cd7e9cc2030178428e18ee37","d10f08d1ff5f1dee99dfc91d","d20b49ca87a5b9f650dc788f","f2726db54a3d6c7575d0a889"]
+    },
+    "src/features/dashboard/dashboard.css": {
+      "@container": ["9a05e252d9e53368ae9d06b0","9da7932f7f9af1b96d869cd4","a3644b71f7906612a7c0c009","f4a8939e0784f78aaf0cd125","f4e77caae1463d498462c602"],
+      "@media": ["d274e6503aca839ccf10b051"],
+      "hex": ["2ee7c70ca281f61628df82ec","caeadd184a7a5691f26689ad","dcbb5776a13a0504fb0b572b"],
+      "min-height-48": ["355c9e7065835f8658def38d","ed2677b3f5c8202c3c842a27"],
+      "spacing": ["bee0baf118e612f0b771f98f"],
+      "stylelint": ["0aced4e6c42b1fc38a99d8f2","124e71b1140f37163753028f","1bd340892971de5cb4e7c632","1c8d05fc98400444a2fd8afc","3dee0cd5efaf867ad1e48038","57c18499d02fb9a44368fee4","678330097161e7f683f4b668","9d5409629b404a7527ad5bf4","b3d2b5fe66d16397ae0cae61","d5541ac09612e29f37d797a9","ff926edf618502f8ebd9d0c5"]
+    },
+    "src/features/flashcards/FlashcardEditorModal.tsx": {
+      "min-height-48": ["02bab345620f40c6c769b1ad","4397767836a5e728df8b6ee9","5920e103f08e22ecf710bd39","95114a1178bfaffba4405023","a30be209e252689adde06909","b70e240529b98399c2b945ee","c7926f67214e30d13bd163fa","d85f8c412a4beeadb837732d"],
+      "style": ["5753ff9a565ed6fccedc2c37","57cf5d4ed40f2ec4fc0a7935","8309fbca811d02414e4f90c8","8a39142db7f0d6b1f5437347","961eaa086da72fb71115a654","9cfbc056f2e096c14231e946","a01bfbfa4a6e595614d6b417","af2b86b620e1317c7ec84532","b6082230cfa43ffa975c27b6","c1cce84c25952001aecca602","c357ad4f5e1ad53781c5e723","d0615cdcfb41e0685211f54d","ed4f699ef3b1380966ca35b2","ee42bb2d98913fdc98a3b14a","fb1b9b1791d8cf30b5a41543"]
+    },
+    "src/features/flashcards/FlashcardsView.tsx": {
+      "min-height-48": ["11bb9735893ee7a13e9d4a94","11e33ac3ca73a72971b6ae0a","2bf2b9c19c6cc633151992b2","2e3eae626fbfecff958946c7","33fdfeaaa63f4c94f19b8c20","376b244f55e269736d6c1b33","421e62437469ca1b2823a967","44fd49a5f0b0ac6373448eb6","56f26112ee5a709af2c1b77a","5f32f97ced0406fed43af591","6574494e2aaab691317daa02","6940fd28d13ccdcecf8b5186","77f28a9e742b2c9c20b69fda","822059417bf8b93889058b54","992f00e9fd9d871aa2fd60a6","99c9a787182af15304581aae","9a372ffb9a9d36fc41a9fd3b","a18a8626a1df07b5908a144d","af4464ce8c9e0ca9709a3794","af484f6b5c87c4af6a341ccc","b2293833e046986bb1b7b04e","b9309fa6c5fe5722133648a5","bde29e13abb404cc25c8871a","d895cf7c9ffbafcd8c26159c","dabee996bfc1178491edc197","e258e14695130549667b6461","efa1f76051555b16bc718861","f6283339da3f85e621cfbe78","f6b7095c609e7c698752adbe","fd048342cdbe2e34b218ad36","ff06c4614e00008fcefec85a"],
+      "style": ["04e84297f85d0975b3ddfb41","06cd92bd036a10fdcdf38a56","0795bbec37924e4fc5f61c9f","1579d09180395bbad54fbdac","1604aa0406ef7e620f2c9985","21c7f954b313204c7ec3a9b0","2a97341865a98f0e79d053bd","38537f4487ce61df11121f98","3e494ca7b7f17104355b46aa","411d16ed6d220acb44bcada5","441d4ce0438d21b3c3029d2d","44d8fede0bd0ec532a176686","50cfc3246c552a56c34491ca","535ee4116a8f933577ed9b74","5d29f12dfbd74b6352819c8b","61f863414b8e301bc8ea1a59","6d428d183244ae43e42c26a4","747c050201c8ef2582c4f148","7b4732883d3be8db0f3d7612","7ef62ac91db6374d6b18eec0","90bd1c09f445e86bc9b7e5e8","9976be3a19ae2839578ad422","99b0d0fd076d436974c90a52","a02527a178571929a08ba975","a770a5f9848974a871ed0cae","b388e819254a0a44019006e4","b4c1a1db93296e51dbb04b65","bc42fd2563ed29f2a242e433","bd6fc418cab77d353f51708c","c3630eebb49c5b2a2da10838","d780afc9427181fe21f963a5","e8c176c371aca1eb3315b0b1","ece08bdfcf567c19a295ae6a","f57b6947eefd0d519fe7ec30","fba26d68b34c0980aeef15af","ff1b14b32a76034b0e4e7b08"]
+    },
+    "src/features/flashcards/InlineClozeDrawer.tsx": {
+      "min-height-48": ["2953c38c008acbd06af34876","339515bba7ea11125663af18","4657c15191ecc1c9485e4f58","752dca58e1a513e864df54dd","7da04e671c5e3e60dfe87ec2","9e5f37622f425d16a0a9369e","a1b8b7f4fde03dd98c155a56","edeebff68551452dbfcef9ae","f25ad7ebd90c57a33d37f00f"],
+      "strict-utility": ["45b1056986b563a4b1deac1a","d15780c5b70a3a5fdda6d110"],
+      "style": ["0ecde653545621189515592c","14c5f1bc89fe1e52dcd4149d","1e866753084961c79e1c2c02","45be181e70c9ee2ef8c3c516","8406996466b0f9a1cba8ebe7","866617cf38d39aadd2581476","d37834fd1bda1da7c3161eab","eaa7e5b3641b15896d74b0fe","f3a49513b088744714e3856c"]
+    },
+    "src/features/flashcards/OcclusionThumbnail.tsx": {
+      "style": ["12bb0e6fa8941672c711906c"]
+    },
+    "src/features/flashcards/SwipeableClozeStack.tsx": {
+      "min-height-48": ["1e28443b78df579a3ec6cd08","c22cebc13915bd580a6fb388","d2808f0caadcdff8b3187d7b","f6528a138898d9bea95ab42f"],
+      "style": ["069cd92e2de62e327d23ba77","1ea46409ce7533bee687edec","3aa2f526cf46a5ef1ba927ad","7c4cf52a86c2ee29c130d19d","86324c2ff2fefec32ed8c4ed","87731b4ef9bb0833dc0bfceb","96ba18bc346ba8e6181833e2","9beb92a1e9c6085cf7951787","b0d96f768399e0903acbeda7","cc99eff23c450847772a59b1","e25c03239f31952748719c62"]
+    },
+    "src/features/flashcards/clozeReview.css": {
+      "@media": ["12ba681919088ac25f279f53"],
+      "hex": ["419f491608a65f1e2198e676","badca16a834e66e6e70d1d67"],
+      "min-height-48": ["1d453bc6fe57bf6a7bbef63d"],
+      "spacing-mixed": ["7fc719fd1363671331ca83e7","9d816514ff227ac0bb48124a","bcdc8f63b4e123a1182d3940"],
+      "stylelint": ["44b3ff054b2c07e12b57aa63","4cc25b708422dc702923bea0","569943345fd4bbaaec00159e","58f7d7cbcb0421518ef42cc6","5d2364e3b1b4b17faa040acd","7845226a9579e40fb1fa7a95","7f13caee5495e1ddf939ce58","88b1f95607197615e7a253c0","b89b057d9698c1baf126eac0","c1da016691fd543770811f98","cfbdd120c2ebc4cdbf9ec598","d285ad4de7136e0adddbf167","efbee76aeb932aec74df7226","f4dede21d74af738babfc24f"]
+    },
+    "src/features/knowledge/MobileEvidenceSheet.tsx": {
+      "min-height-48": ["2caf4095bb24a7537f13b50d","f0c4d2b141d8b5074cca3e9a"],
+      "strict-utility": ["3ea343100e5d0ddb3aec1cc2"],
+      "style": ["1b1679bd744d6e82a6c024d3","3839c14d48116d43b36c962d","63b4adf3b2e2d964159c3eaf","6c178c2b39a37aa1c08c1f8e","76af429f4675c672999c1f75","834e89beb306544d910110f2","a90e70c335467c07aebeead9","acf5b269d08ce7274c02543f","b5ab3183336848875e55461e","e98f45dd634c2a46ee70d98f"]
+    },
+    "src/features/knowledge/TermInspectorCard.tsx": {
+      "min-height-48": ["065289a7345f9e6c40680363","3d01bbf0d6f6e3aed6f3b0a6","4bb4b21cc0ceebdedcb6ba32","5f68f62cb488fe5586f3c601","845c6ec15daaa6100209b4cb"],
+      "strict-utility": ["0be99fa6edc29dd5e45d3538","51a18ddfefa820512307256c","54b9e02939abb1457185df36","ef389e3c727ab4ea7b19183d"],
+      "style": ["03da00a67002a3f3c01e9c91","07f170ba7e49643dfe997832","113111ca09606f875f1348df","260584ffca31f7327b261eda","2ab88f1724d3a38116a79c0d","33f96cb1ef1292dbe1d973f9","3d2797eb30e1ee91365391b2","4ae235df980d58640de6abd7","4db5a207382fe47a32aa3866","4ef99aea9003c3f1df965972","6da5c42127d09214ac3dee52","6e363e1390bf50d90c1fb410","72795ec6cdf0f20585cf8735","85de12ced775117a9136a92d","877b93a45fefdd236b473fc8","aebae83c2aa97bbe4e82c83a","b6ea2e5bcb215a98d998f20c","c63cb35345ad6b2072196be7","d08f7a0e677488b34f8d6e51","d72055ee17c31ac3a5187892"]
+    },
+    "src/features/library/LibraryBookshelf.tsx": {
+      "min-height-48": ["00786a2ce52b3f4ca275ffff","01a2f6d9ab1d4362bad7df59","25c581de98661c53ebc741d2","2bee20d12344afd6e3120e4a","3ff759b15489ae693d478388","517f835d37eacbbb7395af27","6cd0231313ae913921ad45eb","8f27dac7a04d6177c8e87f0b","90480e08ce46b4d007361734","9a7abb6532aedda4230e5b81","a6abe7d57435c8948a04fcec","ababaf998047a85b1dd3f1c7","b369d642e37e7372aa8f9e7e","c74be77149509948d4895e70","d115214c794541a710bea5b8","e2331492360e4a31b41b3d3c"],
+      "strict-utility": ["06ca5cccc7b7667d205185db","39ba8647684ab522c7ef417a","5a79d52eea7441d6c7f62bb2","ada4c3716b9c5667ac13648d","b6f9e0a96dcaed4eac8334ee"],
+      "style": ["022e65833b0f4af19b9eba59","0572ce02d6ba75689cf182cf","137fc15612a2299f0e857491","19adbcf6423b5b294227a79d","1e203810d3e0d16d2a7b0cb4","2465560a23ea7bb598bd731c","3ec66c759a8ee0cb7a896f37","4abd15ea4740d6e85d9fa0f1","4f99cded0d7ed24bc613a633","5a190739d77ffdaaaa58c96d","613ad50078d98ec48558c77b","6baae1c2fa8926e96e08f9d7","6ddf3feeb593cd80377b54ad","6eb56229d24b928fe11a2be7","7092bac8644bee097bc443d1","7c0f8c584e6483e0fbc92729","8a9b23ca209f3348840fc4a1","8cfe0ca264ea4a0c6e03d388","9598bf4e051ea4adc0ed82c4","999a466c59c440a204f6741c","a38f0dc812520bbc104de593","a92fbc48275d53bef21412dd","a940727b07c1e717e84ffef4","af748054e74ae1f142f4601d","b7c9cdf24d2c755e5b7cc7bb","bba315b8e4dc9443470d7a3e","d9c664b19a5769e426df4f56","de75ae90e0fb6189a5efdec5","f9730cd0374e588c4fedf0bb"]
+    },
+    "src/features/library/LibrarySidebar.tsx": {
+      "min-height-48": ["0137a9c903311cbfb10e2103","073dc39f8cd09dfe9efbd9e7","157736d852cb148413164e30","169c95ff672d990af197b485","17741e798e8711869b947d48","1c409c03e77520c07e883f85","21299282366c0a6c337190c2","24e31338ed857e1f3ac444e4","3074a9d9888f0945336c8516","33c34d5e78a6b48db2d41d8a","385afa796d96c4a8d3c1be82","45fc5f08963a97fd049ec8d7","4e513e1f5362b0c50c486b80","58809ec628a76f6a12f8105f","6e0d8477f1c60475da32e6d8","83398af3ff82a63560696485","93cb588d4fdd1fe2ebdd40e8","9aae50c6cee1e421cbfec124","9ae6536ca33ec0e224abcc5d","baa54b1c4969cc492cdf2a43","cc6798dbfbc98f0708d63ef8","cddfd25c4939cbf99aa74993","ce658b253de3193e27fe1191","dc4cafb865ccbae6eb8dc3a1","e0a881ce414431cef3da439d","e6d8750d87732e21ad2f1ae7","e9f308e170a3f1816b514163","eb05e56aea43dec6d13d88cb","f7d93a625362573f1fc45f1e"],
+      "strict-utility": ["00ae1d1d1f1190d5fac578ec","07c218fc037feec2d16a9f09","1c80d1d7a98db07d5f4fed84","1ef5f71e4961d3c8355a11e8","2c54247f99c25b2396d955ab","465acc1bcdca79af2e290328","4794391a267d196929c96622","48a3af6becf2cddb7f067c78","512fdad2f2bb15cf39571729","543cf4a3afcc961d85ffd39b","5ae6d43dd3baa80fac058ad3","64493fdb96e1fc8d9607d623","69439511913491ce24552138","76ec4c8bc58626d771c17c1a","7fb607cf08525d0b510da3b0","8946668b871497641587669e","970d17161dfe142377726065","999c786f57aab5a3968c0f4c","9da8167b993d07af13260989","9eff914cb95c3daa52af203f","a16391789edc66e9d6674dc1","b02f5749eb4543f6fd191466","bae551461d92927a0b5ce09e","cdbf2084b8655195a09b10b6","d4ceff2aeee434869dfa33f6","de158759757b7593354c0902","e7bac280633ac3d33adb5c4d","eb47b872d70d78e6ec679b31","fdca84f8e28f511c52d40666"],
+      "style": ["048efe1a318b8a37644b151f","124d24f6d34aa561ecb7ccbd","1372b5be87a4dee6952425af","195134183ceb481210248593","1bb27ee1cef123c26cc29d9c","1bf4573c97d8977aaa5a7811","1e50c5099b06abad43f37749","25ac7c265658f084e92e4584","27af1faef4c82e88dac969ad","2982addffdf61058886e4d2d","2a996d7de1b8447568366de4","2f2b125175935865a59fe735","30079eb31d6b9c3d1fd9c3da","302513311aa311716dde7ec4","33f104594ca9fda09fee8b37","401eef38db34a8d2ce934a30","43d7ed1f703a13355cdace0e","4644aebf5f45d5b54d642a66","48cdf144732c1f195c2dcc6f","4acbc7c6dce5aaf6b95c3067","4d2f7a3763edfe58db4a3e85","59fa2b252a353bca3d655c17","5b14aa843b7d4b6f26810ec8","606e7b69ec12066f8e27a245","65c0e964dba9cd4146ee57ec","66be1a7c926ffd48d2e871e9","66f7ff951537a57a2ed0e1f5","6d6a9f65ba85d61f0901b7dd","779a9cb47c4f52b68de54ac6","7bdc384475e0fcec74be8901","7ec396449d97e40941719e31","8484dcb591b409523b9ef2d5","8919962a56328d2bbdd62f4c","8bdbaf456442e87a29c09c3b","8f6fed01cfe90a186ebb0967","93b54a69a54553dd99ac61b8","941749b3dcfdc9bc125a0bae","a110a0256f04044c39d1e2b0","a2a0b69430587dcd0ca36b80","a498b2166ff09cefb9baee37","b53651dec22ad460121a48e9","ba3d47fd3d0ab84990528fde","bfcb56dcfd732977fef63767","c104e2b02a92d6843d5b4c3b","c5d4394148e540005e858608","c631c45700f55477c41383e0","c6c9fe037e062c7c0d71d302","c87111889620f150f0255ece","c97e9348fc273894eb5a4f86","c9c289b9c509d2a946358e43","d2d7d88d10ffd603beb8c444","d48eb9f491b7bc05dc7ef7c1","d9222f442580d0b216ed0342","da737335083220563e1962dd","dbceda2ad085a8c579e8fa58","deec3c942c0f7c911c7fbb29","e1f63dd467b03d63129d478e","e6b652060bcc1b8287a79bdc","e7e4b56d1fa7a85126c94ced","ea413538b112ba37ba967824","ec2403c98b0aecb92494634f","f23e93264f36785cfdf4f8c3","f2eec9be1ec12222de7b51ae"]
+    },
+    "src/features/library/LibraryView.tsx": {
+      "min-height-48": ["89272d47c62844be293fb88e","943a1f2aaf019c0ead48be9c","9495002c876f370877956a95","bf1d67512b8d31472ea611c6","e73f8196c0b5e5894a02f52a","fc4decf32598d3475b57928c"],
+      "style": ["0ab1d6f035a5172e9a58e60f","33c723071507134fa8adca46","83757629875295e12eaebaf8","b2217a29c4f3753cc07e4106","baf94519d29cc7deb883729f","c3b34db5c70211e812014806","db0fa6a442f1ceedd64164ee","f02f7b86c99437800cfd4e5e"]
+    },
+    "src/features/library/PdfAnnotationSidebar.tsx": {
+      "min-height-48": ["3ab29b310f5be9dca93f8b44","459d30915a083484ce11ed02","57a0e9b6151fcd222b74e5db","8e3ec98c994b7121697fba4b","d905e7efd6606a106ebdbaf6"],
+      "strict-utility": ["486cec6f0dfed27470d1236c"],
+      "style": ["3873421f8bc7da7ed8adda95","3ea1d11a668202aa3df97566","40201d77336574371d12ca99","5ab5506a999b7fa04e116941","62a94f6ab2cf119e3e59a84e","80a736ff58f702db1549adb5","83cb676a067d659e05f77c8d","910d164be71432e4fec8b0f1","b46aed9cbacea5fe868adfbb","d9440baf061a515bd542ab35","e937f719f4e29dc4b6cddd27","fc4162fa3a90f4ef8079f4cd"]
+    },
+    "src/features/library/PdfBottomScrubber.tsx": {
+      "min-height-48": ["27931f3d9903e9d4499beb78","3f01168d0639a3197bbffbca","abd6f5e022c98b4542cf0bd8"],
+      "strict-utility": ["9560f4e56a46959994c9e995"],
+      "style": ["17532c09cb001a90c9be1df2","561c4220031a6cc78de01f41","56ff5fa6104f76528040fd61","76c429eaf809c4d01d10fd84","dbba14113e8024ff344110b1"]
+    },
+    "src/features/library/PdfPageCanvas.tsx": {
+      "hex": ["6515b80b531ac70fa6d56199"],
+      "min-height-48": ["665c0914cfc4a0c851496864","6b11d925b806f9cd4d58f181"],
+      "strict-inline": ["650a01e282f356b33100f1fd","dca1840752079bb34a5cf497"],
+      "strict-utility": ["954ff749881a69e317b06162"],
+      "style": ["117251ac049c05934cfaf3dc","4530f9d39eb3d25dc47f07db","6aad564562b2105bf93ec891","6d104aa864aac543c99cab69","8e2f48ed2dca4e6a1c132cfd","adb64757628d4d86158f71a4","dd0aabf2a83fad4e922ce68b"],
+      "style-expression": ["10f8c05b3e24b72c66a71300","2b74cadc33b9f89451292e0c"]
+    },
+    "src/features/library/PdfQuickHighlightPill.tsx": {
+      "min-height-48": ["0c013efa32647ef0e8ceac9b","232c14250f7347e0daf99f59","685e4b08260991ccdfd76ad3","85939dc2850832c1629b5b54","f5579be5724ab8d2ec949d8a"],
+      "style": ["0d13751bff466c361737da58","0e1ceab1ccdf442fe74e3b71","43471ec85222f63e22863512","c6feb55ac5ae478e325ddf86","caabd6a51db4beea83e40aa3"]
+    },
+    "src/features/library/PdfReaderPane.tsx": {
+      "min-height-48": ["06a60e8e90faa323f3f6a133","5f49697cffae46764f62c588"],
+      "style": ["62032ee0be1a910e05b723f1","7627b5848cfaf1ede1f0c6b1","980c928ed529e0eb16d1ce40","991ac28b0122c5a940f11581","9fb25c5fce986ef32f29e618","c7a0021c124ed70ba52acc4e","da6774a9df7a28f329f3260a"]
+    },
+    "src/features/library/PdfReaderToolbar.tsx": {
+      "min-height-48": ["0096c12c3d32fef616bcc652","02876135ac2940ecb4d7e76a","0cd810bbe0851ae29f0fab33","1188cb7d4d41cf50366253d2","233022d99303154eb3779714","4882681d98d819c6f04c1995","5d3be62ab7e6baf7c3da7133","726fae6747417f6bd81a1032","73506ed8a7997378bfcf0122","7e21a57656e288095cfd6d69","832a8164aea2f9606cc51f1c","83f9f57971a1ec3cef1690bd","c95a7e9a01dca9e041fe4d86","d0f63ff142b83cba50dc2630","db53e3f11e37857376be1812","db9792e90ee6962f31d2a2fc","ddb9c4c26f8e02fa5b74f341","e84ca55877581af6ec256bc8","ea37d6024d150ed2bf9855df"],
+      "strict-utility": ["052b5d5d4481b4bf06752baa","52f4496819c8562c45f602b7","61820a919f44f02d158cb28b","73cb05a0d3ef347c940565c8","d3515de05bddfb3e485a8be1"],
+      "style": ["007ae8565e4cad5f25ddd232","0a4be699ff2a3355bd2b7d21","16bf248390caffc73c8b9895","2613dbfd1503d1888ff81190","26bb5e30f872e939468a597b","2c0f15eb330c0dfd0da16fb1","34ee7ca6c2b2049f493cc0f3","424ed05767dbe759b637052c","50f688bd0cab955f29532b9c","545b530c7a26863101b987f6","67a4a9317e226815771ce271","7868b6139cdafd2bb7c0b7c9","7b419b571793bb51b9c5b206","824cea8b37242bbd62fa0139","86bece34c6ee1a909fb1109b","87ca82933ae8dec8ea3f7ee1","88cb737e1536ded2baa9080c","8bd8c969ffddb44679c7ceda","9c918ebe91ed1391e4328c77","9d3c63378daf21f9e7e02722","a3b4be8962509be38b97d5ba","af05f6785781fdbf88db78b7","afed7748cabdc63a76cb9553","b36c80a35dc72b309f2ff428","bb98b2a714f37ee4f86fb5c5","bf94e7dd7ec8d255afe91778","d5625b95789f55fed13ceb49","dcb89efabbc1fd099315105c","f6e37785e034a6da7ed0ca14","f7e6dca3049f559cad8a3c56"]
+    },
+    "src/features/library/PdfSearchBar.tsx": {
+      "min-height-48": ["1a09e208f6ade2093ade1719","3463efbe154cc10d1052092f","92e16cfb8eab14881738aa5f","dfb48b500040076e926fccd8"],
+      "strict-utility": ["1476c7bb7e863243afde73ee"],
+      "style": ["16a8b1efa1767451b36ffc04","2882bcdc015ab24a00d02b2f","5824d6e6a0194abd326e3584","6bd07f473d198ef9b96c2c86","7fba0ad7cffb261f2e002473","a2b394033938a46c89283e71","a52b3e0b2f615bc09cf7a86f","af5fa9d442d6ed8369aaa095"],
+      "style-expression": ["307c1a23ad65c8636c99dc14","b277455194fd02e19290d2c6"]
+    },
+    "src/features/library/pdfReadingTone.ts": {
+      "hex": ["21ea49dec121946ce98c3130","88791fa0f7c785b9783a2afb","8b301b1fcff4f561062a7c32","a55bebf650bd5629caeff1fe","bdfcd06cd99237987a472757","ea7243a99e0687fe08417a43"]
+    },
+    "src/features/resources/Resources.tsx": {
+      "min-height-48": ["5d292cc3a99e9729350b369b","9ecfaa34b8219859f3b0af2d"],
+      "style": ["029f35e8636f9cf1bc95627b","d18c348dc7328e372997c830"]
+    },
+    "src/features/resources/resources.css": {
+      "@container": ["6aecd847696b6075ce452c98","7abdb754746a061328f63612","9567fc1d1f5420065acc4086","9814583caa76fa560e6763aa","9dbaf3c64a66a6590b52351a"],
+      "@media": ["ef324d89e2837b3d21b07145"],
+      "min-height-48": ["5a5d83787ce3cbbeacf5835b","d53e5e376bc74831499cf96d"],
+      "spacing": ["e6822ce8bf3d9fc743e282db"],
+      "spacing-mixed": ["9b189e9c99afadcd1eaeb0ff","d74743ac0ceb75fb82fd4efd"],
+      "stylelint": ["0981b3d7979cc2397d2331d4","11ba5e77373bbb412e5a3b58","1ca23887edcdb74b303c69f4","2c934d8c7477a618b811e7ff","4886986de2aeb13b588f092f","4f28c9024a6d601c171194ac","5448d4a028eab437c01c2b21","57079abf31721d9b890dc19d","62c9deca1ccad00dddd11370","6732ad87dfadee660590c901","6f73554efe92fb9cac78b75d","7592e8175a263752bc90a2ac","7cfc300c38b5abedde9d5086","839721f2f660a2182b3e0ec6","89e3340e22875c1a71d8c253","8b04e7fd5a64e8e0fd78435c","b02f4698335fc6de48747ce5","c54095969a54ef44aaf48b06","ccf2c2390d5bd63a72b91e46","d1aba6034ecf3dcc009c4b28","d55ebb0d4be814492b7bf3c4","dfbe3c459cac0347ee30ae8f","ea36fa067d4aba131116d667","fef248d24e29aef4faea4008"]
+    },
+    "src/features/settings/RestorePreflightDialog.tsx": {
+      "RM-31": ["3d5fae1572b6772787a58dcd","52bfb4f5d65b63e5d645a3e1","9d358491142da36adda328ae","9db14e18630352c791b1e347"],
+      "min-height-48": ["2483819bcda8890d59ae0065","a62bc228b85398ef4c136a1b","af8b87ceb976c87367102d54","e65f0fe96a0c4dc64571db17","fc85639433235458014d5524"],
+      "style": ["022270cfcc5d6d955d74789d","06d4bf499d41f7b16ac2e897","0da9ab184f02b1de3fddab4c","2f80b900f51659bc9de0ee0b","397cfe44cdcd36cc6a750f3d","4733b1b069cb05086cbaad4c","5d1b26a81d21b86a1d83dbe0","61241fff8dd31602cd6525ef","62064545bc44f7429ca52d84","66f8fca7e04b690337850b08","67c4f5493794177c685f2a0d","70c191d82f0c0f9dca800680","8202211aeb1ee45c2f1fd1f8","92f206ee7f31d8ef7ddd4e27","95c808e821e783b5da5e8325","b16ed8f4c81df1f77644a0e0","d643547cc2195336e9213776","dd8f889977a0c6719fe7901f","eca83ffa82ff801541cd3840"]
+    },
+    "src/features/settings/SettingsView.tsx": {
+      "style": ["9982e3f85f7dc1293fb24fac","cbbe2616947c246092faea2b"]
+    },
+    "src/features/settings/SyncAndBackupPanel.tsx": {
+      "RM-31": ["90331c66a38f323828845751"],
+      "min-height-48": ["0b40053a1ac13f977b689d65","0d28c26ca7301c989babe7f7","2c8bf34a2d6ecd9f47d27050","62e4792d42fb48d03070472c","bcba699424bb2ae19d621a79","d611eae73115d929bebfbb37","fdb2606a11e967ed45068127"],
+      "strict-utility": ["41072ab4b53032229d98cd3f"],
+      "style": ["00d419bd56a9a267e74e45c7","0338253f2e5b0f2c15d471aa","0f144974eb77c4fe3568d133","0f18c8113d3096157ac87481","21040d189debe1f4445baeee","26a85fdd5baba4a29c66837b","28804aaa1eeb7d2f979dae44","2cda4d2667a56016e9b198b5","3d755610b1cfef6af6aa6021","49bd425e855bb0e3ad4a563c","51d341a7ad8eae3312e358af","59be8448e866ef52622e9844","5ff28acdfb45b3ba5fe0a966","62433b75cbd4065f23b07dd8","7121a9e712d3ff88e0d577b3","71ae68abab8d3d80c21dc8c1","88e5f097a5fc84384e2eed1c","929138e9d6c50e5f6be819e7","9c1765e600b545b6633fe0e2","a02cf90347ecc45f6854a509","a87d629ccc5657b20fa64c15","aa51dbbf8ce4e9b75cbfd72c","cf8aeca5f1044081f3dbbde5","d4844bc4af8de16a6cfff380","e919171557c780acedbc53a1","ea7796f7af1391a96c2c7bec","eb77a0ba182aeb957d51405b","f5e29dce9851b3feb8d28b3f"]
+    },
+    "src/features/studio/ImageEditorCanvas.tsx": {
+      "hex": ["2028a94374768f81a31eacca","68d85a94e5020e75a06eb911"],
+      "style": ["4aa1f3a72e8cddd3c2938e27"],
+      "style-expression": ["8996e83257f1e50da047a20a","89e37c7f4e9f24fafd553b65"]
+    },
+    "src/features/studio/Studio.tsx": {
+      "min-height-48": ["0b61a296ae41ceb8f59efd9f","462fb173660c76f621a9c421","c7d834aadcb915d55006a8e1"],
+      "spacing": ["593032a2663405dc8c1894d4"],
+      "style": ["15aa861d117703e93678d589","17a9afc0442688591a524f99","65010148ea92287f359f2dd2","6985afa2771db13c447f2886","77e60f3e66c09162338bfe74","b8c0b8e18f51ad775bb83a11"]
+    },
+    "src/features/studio/image.css": {
+      "@media": ["06c474c2c6714919e9ee4351","3e2b0c24b25d677262cd5bd9","50b23332e6c831a11ee7cf99","5e44d383bf15bbc90fca2b20"],
+      "min-height-48": ["52250bdf664d2677a27cce42"],
+      "spacing-mixed": ["0cf888a4932e9b5c38a48b5c"],
+      "stylelint": ["0128814042212d0ef84492c2","1717ab02f3651ab02324589b","1c5fc626c326207d28f61d62","37545607c0e67a68f6f5429c","38c21b30456af5275823eeff","3c74aabeeadeaa0408584f04","49643a45c856d82a8d8ce3d0","5055fabd1cd6bf1f8c15b43d","5715997817c12d3400b25461","62234497435848d791116114","66489cc73fa0c5a01c720710","8600cae828de14a8c99c0bfe","a09349471ebd43a9ab4b427a","ab745e00a257b6c4fb093e27","d6ac6a14688654f3fa73c63e","ebebf515ba5dc3af96d7e630","ecf435d6689beb8a84ba02f0","fbee3b789fa851a7a00aed47"]
+    },
+    "src/features/studio/studio.css": {
+      "@media": ["43a4ad31a6d189a2123f1378","8bd30caf8b9f1ef8d39d4bc8","d7338f0b6042e5bfae85ef34","fb911686662557a6bc4bbf31"],
+      "min-height-48": ["b802c16beabbeb3a2561245e"],
+      "stylelint": ["040bf48931c7243b07ec2e42","3893c72c926a6c1c6abfdd53","6462b023d288205ffd53617e","64f191ab44b6739ecc2e9a3f"]
+    },
+    "src/features/workbench/BedsideVitalsBar.tsx": {
+      "strict-utility": ["65e276b36143b509133b26b5"],
+      "style": ["83948d2d31782ee341a8b078"],
+      "style-expression": ["cf2ef7abf1cf3f0924e1e8a9"]
+    },
+    "src/features/workbench/ExamInsights.tsx": {
+      "min-height-48": ["29f879a4eb6fda8d8d9ff8de","cc99183f845584cc18e5dcd1"]
+    },
+    "src/features/workbench/ExamResults.tsx": {
+      "style": ["1f4a5d18f2ddc84c46e9eb8a","d1705a3aa2566eabcd14366e","d1705a3aa2566eabcd14366e","d1705a3aa2566eabcd14366e"]
+    },
+    "src/features/workbench/ExamReview.tsx": {
+      "min-height-48": ["31a02809e0d5576a720f6893","8868fa7fa0e4b9a06db754ea","c0f0299f181e601041b544b4"]
+    },
+    "src/features/workbench/StudySetupPanel.tsx": {
+      "min-height-48": ["0ba533c42adb98ddcc7b1211","0da4a59d17f4a46eaaabfba3","1663a19408cb32dce757bb53","1785d669604b93618cea4cb8","2bbdbcaed13fcece9bff4ccf","470dbb348bb22d3ecea5f870","4a0be23126ba0f90ddbeae7d","5cbc104870a2a78792349e88","abc065e492844b4b849fb1fe","ac4b42f7015c00328e4c2278","acb533895f97f6c5e922fc3b","b154b6fa2eaab550a31ff982","c6f6b49a8f9e49e2abffb747"],
+      "strict-utility": ["3e81b676ebb19e187ee1f972","78cf1bfe7155f3f20e8c9369","7c747bc40c9c280435063d04","9d561e11add09788f4849781","c70b45c62c086afc8897a0bb"],
+      "style": ["0369f5c6f7b42367da79de6f","06705a7b887f36e7c60a8af2","0d7b493f0aede8d18a9505b6","1eae22819cd94e567e804cdf","20f8c5e5ab185a1bd931ea21","3a4c30ff90e22d7fa1f74b67","47232452582606b047e361cd","58ac3197fa6c7e5fd5232934","6ac91372c209521b59481a86","74a17b49efbbda148df2b1d0","7aaa162a19b855ae8e360d3c","7f205793420011fafd571b69","7faeb31532e0e693c1cc86b7","82a4fe4e53779e550c02feb0","86c82326614b3079ba384175","9c6811d4d2e09cdbb87fb5b0","ab216c9cb98a75865c777b80","b1b69ce04d2b221861121429","b81812f1d61e971d849ae810","c4871d78cd2ae69dda8cc640","d5764ba136031ebdf31dcf29","ddd687f055b2d32ccd4bf816"]
+    },
+    "src/features/workbench/SubmittedSessionSummary.tsx": {
+      "min-height-48": ["217ee653555437f2931024a2","6983648159c5187835deebc5","aa83d150c30be0a47729f964","b827c2927f6d97e7622057a0"],
+      "strict-utility": ["24e275a38135d19a5cb84ccc"],
+      "style": ["13768d34d0dd0a8b0b7b3cef","2bf786203dbdf48979a31915","40ad98d9e419d01b3694b6a1","49a8ec0afb16e93576a7078d","8158f85219d8f03a557cafe4","90726087c00497076e66e0a5","b8cb9bb9cf53d4f0bb4ea5ad","ec84a860b58f912f54645ef5","f7ec34a3567ff9298bf2b51e"]
+    },
+    "src/features/workbench/WorkbenchActionBar.tsx": {
+      "min-height-48": ["155f022cf8ef7fb392a113f9","25e335d55b8d8c13f73f3af6","339f7f97eeaf2af7c9145da0","4756e5a93168702c31ea6b25","476c006b3d6c196eeb311826","758d214ca1fa61d3edd1264e","89ae018c576e3f1be1808e63","a83d1d0bb7a1c574ea865c24","cdd994375c96cc62efb586f6","d41bc9d3b0c633f7af80d916","fa02e1fc04d61e42fc006fcf"],
+      "style": ["65c9a8c22c4b48eab9a5ce62","8466d945906cad33c9794b50","e9fecba966f011b55e24af8c"]
+    },
+    "src/features/workbench/WorkbenchExplanationPanel.tsx": {
+      "min-height-48": ["17fe8150112e8c8eee09aa76","47a6a178262579567045e938","898e3d711751dc3d5f883ab8","db07de45162c1a0e55955b6d"],
+      "strict-utility": ["db0b47cf76e5999c4c34cc0d","e2745a6f66e6b4f66bf51d82","fc0760b1ee2205c36a04c834"],
+      "style": ["06682f37858ff52e19733bca","0c1da6a8c219ac18c940033d","110b6ad6935492f98e493975","178da13db26c602e7d79722d","24a9bc6d6b7887abccfe14a0","29f84f1870ee56ea11823a56","2a881d8f803b3a756350eba4","37aa76a9467595ef4f794382","623100fcfd8323baf74c7699","6253873e98aff10f8ac2077e","7ba178af2ef6e1f8445c475b","891398d9cbab4925c91dc090","8e1a17c8654434d33b98d4d8","ac2362ef333e8410dee90e7c","b67bc1644aa72a97c84d5755","b97fd3595a6bc43d52e6bd84","bf105deb7eb7e0bcc4b7881f","ccbedb467db276800a529e38","de93eaab3c060d0b63300f68","e13c498f61a43fd3b2dc26c2","e5c1d2ccc9dcd9244d8188c9","f3605c95a39d5f9645164bd8"]
+    },
+    "src/features/workbench/WorkbenchFsrsBar.tsx": {
+      "strict-utility": ["a70296934c3d8fc797e3d87f"],
+      "style": ["0d43ee3fe6952ed8607ae6a7","ead68cfc201fd10588ee2ec6"]
+    },
+    "src/features/workbench/WorkbenchQuestionPane.tsx": {
+      "min-height-48": ["2807ed11060b8e05f38cd144","901a283bb2fcde7d17a59d6a"],
+      "style": ["0745cd5872fbd4cf2a6bd3e1","0f669b7c3229ff412b55b7c4","30d664f97e2cd3a07550448a","3444720772495a7cf853f384","34522c13e86b477eb0d943fd","389db0a4581fe3e8cd0e8d08","3b60e6bf93461479d544ecac","48706d0fe33b726edd1e52b5","49f5fad6912e0e47895bb2f3","58f8689594e7d6a952eb9155","60797d8fc675a9d8ddf035c0","81e20e8cdd921cad62511f01","8fb76f444260d970fc419da2","9887c868cbc1b92e0af27d1c","a2d189122f38bd9a87aaedee","a32d4af144a3e5d892d22e56","a4bd7d4e6127f1d164de5111","a538efaa1c696f2219ad477e","bb5bb040a4eff96a8eb8a850","d5813943cf599f074931c9b6","d72efefd7b9f992d8c2472eb","e3b226e6e2446f855618e1f4"]
+    },
+    "src/features/workbench/WorkbenchSplitRightPane.tsx": {
+      "style": ["0edbba1611bef230a43a6c9d","3244db69b093620724a7e98e","41159aedd559440eaa841aba","9530fda7ec069a2140a8ed81","9d275f4d1df3cad1e1e437dc","acf1c84e361e3a8c59549181"]
+    },
+    "src/features/workbench/WorkbenchSubbar.tsx": {
+      "min-height-48": ["0251fff73411f35d7ec957c5","0b2a6725f852ea78b5832c61","4284da61d2b40074a8411148","4a8e22a12f9f5f73fa05fb88","a28aeec45f56246ed7647d2b","ae2bb6be8e6f0815c8d2f49d","b8b38c733741168aad62c4dd","bdea43307be87cfa39268441","c7de57093bf53a8c2e706a1a","fc4850a64b778ce72e1ffd5c"],
+      "style": ["0985c651d2bfcdd2f6a3f17a","9d9291cbbe82914f93662682","b86f3764f1625319c9f80dca","db28789c3fc18e626c756063","dc960acd6f19e859df5908ba"]
+    },
+    "src/features/workbench/WorkbenchView.tsx": {
+      "min-height-48": ["66ce730163ccb14294ad913c","ac3dcd2bfdc213ab01688b3f"],
+      "style": ["38b75ab54e9b351b8358db11"]
+    },
+    "src/features/workbench/examResults.css": {
+      "@container": ["744fbfccaddf816fa03c284b","970e9992aaf67dd30d554013"],
+      "@media": ["ff051959035fa2a00a8ef9ff"],
+      "min-height-48": ["6aea340e72b3b630dda56c79"],
+      "spacing-mixed": ["0ccb0e9a355b7c9ffa4e9dc5","9cb5947dfd701eac1839108f"],
+      "stylelint": ["129caec9a71261175aa33cdc","2ac019ef3b9fa9d48ea99d75","324dfe350f9fcbaefa004fb2","43673b24f6d7fe58afa8d6e3","5732df9c43c7fdc335edab83","785db00de37c0b170dd0eef4","8bc2ea82f1a0d22ac1100213","a11200c176079d4ad2135194","a7c748de485aea3a1832b2d1","ba47bb4c3b65c11598e424c3","c5ab13360754de937877fec5","e4541b7ee0959105fd6729e4","ea2475c328b41ac35b1ffab8","f9ce956cf21d341f0e1d9bb9"]
+    },
+    "src/features/workbench/studySetup.css": {
+      "@container": ["0a19750896bf3d93e478c4c5","bd4a417280b16829ccfa969f"],
+      "min-height-48": ["0852cb9332515bd71bb2fff9","8b591bb44508b0f6bef8f5d7"],
+      "spacing": ["68af07627c234f087470679a"],
+      "stylelint": ["4149f4136e2628de62d7e913","fc7fc39c521ca69bc7ecffa9"]
+    },
+    "src/styles/components/base.css": {
+      "stylelint": ["74c4273051b7dff7ac0ac2b3","f2f00d4b275e5aa3df2634f1"]
+    },
+    "src/styles/components/bookshelf.css": {
+      "@container": ["4d086e64e079205a25593cba"],
+      "@media": ["bfb330b92842ebb4fc37d769"],
+      "hex": ["e10a83d9fa8750197d05cfc4","f4f7abf41289860b813e41b8"],
+      "stylelint": ["2888b560087bb1d79852b50d","d888ea78d8850b05e5d81037"]
+    },
+    "src/styles/components/buttons.css": {
+      "stylelint": ["a24de685bd7dba7344e5169f"]
+    },
+    "src/styles/components/control-states.css": {
+      "@media": ["425129bbfa50aec2e4b87eea"],
+      "min-height-48": ["94ad2d46c56496e2b8260731","e6397a1176406f366b439490"],
+      "stylelint": ["c7a1f68db51d85e5d4864f42","e57c004d72759646bd74be37"]
+    },
+    "src/styles/components/dashboard.css": {
+      "@media": ["33fea89e4129dcf690d133dd","37d7e75161f0fd76860b39c1","d7ecb1b75acf9e00035d89bd"],
+      "min-height-48": ["4d38c9bdbd3928a663977441","652d7c8ff988194668ca1a73","6ef3c9ad64bfb73469b7466e","801bbf2963ab4249099bbc15","898ecdfc11807fd635d30995","dba2c87a45672a86fa9ba978","e656b339ff0828a7d6088002"],
+      "stylelint": ["0486634de392410971dd6e1a","2c3eed52db4ed51dca5fee02","41bc862360deb7a757c31e61","490e970ca4bbcb0e62697d43","8ecd81ea6198093a78f3e0fc","94d6224ed9b503cb92c99ed4","a0aec508e4f5155418195296","b18ba22b5cc6a87b996d5e72","bd9001e7a205193937a007ae","d052c79833409bc2a4c78933","e0b3361533dc35b7135ef17b","e1c68d273b59cdf3f4afff9d","eb58d9d9d1ac0fb5bcbe2612","fb43414ebd97bc7b591aac94","fd0da158e39543a60ab8b1ac","ff0e27cab3a1b3f0668afade"]
+    },
+    "src/styles/components/dialogs.css": {
+      "@media": ["744b83bfcd1ec2ba81aac693"]
+    },
+    "src/styles/components/evidence-sheet.css": {
+      "@container": ["89cdf89813a3047944cb3729"],
+      "@media": ["e421b74312bb4b7e73428afe"],
+      "min-height-48": ["184e081b6d207a1890a2cd6d","54c314ed33780dcfa30c2a0c"]
+    },
+    "src/styles/components/explanation.css": {
+      "stylelint": ["5fb1d34bf92e132b8da6953d","7c866a933535a026c56d61ab","aa5312ba8ef9b3c95ad9cb2d","da355becab7daa15ecf78065"]
+    },
+    "src/styles/components/filter-chips.css": {
+      "@media": ["9fb543b8e0017f8e80cb7156"],
+      "min-height-48": ["bd504dedaa166b947e3b83d2"],
+      "spacing": ["6615c1c547183ed707f2b07d"],
+      "stylelint": ["85c0b9819f439fb8be497186"]
+    },
+    "src/styles/components/flashcards.css": {
+      "min-height-48": ["a4c2e3b8e703bff8e4f738b2"],
+      "stylelint": ["099c8d73925063e31a5d918c","f6a1446afe7b0a30580ac844"]
+    },
+    "src/styles/components/fsrs.css": {
+      "stylelint": ["a0200cedb99ed5e3af588ce2"]
+    },
+    "src/styles/components/ime.css": {
+      "min-height-48": ["86eeb7044ef3cd7700e13a1c","e8210ddf14fb517d9f512b96","f84a33e074294744a7755bba"],
+      "spacing": ["4eed88665ebf1e4e03c68193"],
+      "spacing-mixed": ["fb4d9a4494d0c86badf3e842"]
+    },
+    "src/styles/components/mobile-navigation.css": {
+      "min-height-48": ["ea500700dbfdd756e381e863"],
+      "stylelint": ["aae2f9ff9fc7fc67cf44ab26"]
+    },
+    "src/styles/components/mobile-review-layout.css": {
+      "@media": ["74df090cb2e627b95336db2d"],
+      "min-height-48": ["31c92aee89c430774a9bb165","3c0d2561a3252f303bdde8c7","c8fff6d368316be8ffe1c667"],
+      "stylelint": ["24e6707f348c2707c8e0be05","760b35acc1bee2257819e910"]
+    },
+    "src/styles/components/mobile-review.css": {
+      "@media": ["b44845cb43d807b7db20370d"],
+      "min-height-48": ["bea0436b1ef60f7b002eb6fb"]
+    },
+    "src/styles/components/navigation-labels.css": {
+      "min-height-48": ["28ab578f26b87ed56ba2cc83"]
+    },
+    "src/styles/components/palette-layout.css": {
+      "@media": ["ba6556837a2721a6d9c881cb"]
+    },
+    "src/styles/components/palette-list.css": {
+      "min-height-48": ["29ab5fc6a0a0089b6329b376"],
+      "stylelint": ["f30b0d92f51672f6e9c2656c"]
+    },
+    "src/styles/components/question.css": {
+      "stylelint": ["5d1e4160be683efd41926c9f","61e92fc15891d62f4dd013da","7cb87d1ae1957cc022922fcc","a59ac21c4cd7869d78fd4b9e","f8a1bd28a2f3779cc6a7575c"]
+    },
+    "src/styles/components/reader-controls.css": {
+      "@media": ["e4805e04330e5e20fa76da18"],
+      "stylelint": ["0f34f1f0cd550e182628101c","12516378f40c9e9341fc88fb","80182c0b77202fd4a9176603","8cbd6daec90a3fc898bfb4e8","d6e784f3a90093e8b5ef2554","d94a17791b7cadd082d2e079"]
+    },
+    "src/styles/components/reader-highlights.css": {
+      "hex": ["20c2d00dafe4a314123b897a","23ff779c158eab42ee33e6e5","79783b772e9676369124a78c","a8cd60a75357c59365e46d1e","faa125ee979712bcb2dfd89e"],
+      "stylelint": ["1732c85fec9d7110e681a44a","43edb7fb88b30a9808f7a1a9","6676029f178b883af5eb0320","b7eefb3638819a0d23e8c553","fd60e9fbc218f6e8d5bdf602"]
+    },
+    "src/styles/components/reader-immersive.css": {
+      "@container": ["23c0defd9938f42a17116311","5b118a2dd8c67c7aeb71bc9a","7885479e262c77f8891a29fe","963308f8e17fa52f413f2a37","fb2a49b43f5759713ced5998"],
+      "@media": ["05c62d532e63e07dae9304a8","c160994d6cb5941c27fb667c"],
+      "hex": ["29ca2c93b0b5c7086fe490f7","38dd7fcb76a6a03db8963d0e","445cc47b64d5ae5a36321571","70568114b7f9ecbb3d39891b","7c4c7cc7c435d8d132403922","7e1bc5092c1c663739f9c9f6","f183a0c2407b246df3aa87f1"],
+      "min-height-48": ["42fea43e3272b1595b684bb0"],
+      "motion": ["643a8287a8c535f00ebf4a05"],
+      "spacing-mixed": ["4a5bb1e6516019e4e4b7cc45","58aca118beb8fd7342a323bd","94d2c148550388a1e8288fdc","9c1c8c5345809a6d54f55ffd"],
+      "stylelint": ["2f2dc32253abbc10c0ca8086","331311e87c24d5db178c5d04","3976e55f093bfffc45bf30b3","3cf9935b1c94760ae9498a25","4b01e21018d2b637a97b87e5","95bc7abfaf9ae80062817492","a0e4a292ed0eaf3c4e252201"]
+    },
+    "src/styles/components/reader-page.css": {
+      "hex": ["3b2ac268b990159b1650eee7","4c897c9352162e549dbb54e3","5d3a13d98a77393915608be3","67c3808699eb4d235d59473a","73a73a8b542e9c570ab6a8f8","8682cf6b481689339218d4d7","8c4fde3b0dae6b92d90a0d83","de875a3b06e0a21d7475191d","dfc10c6c3601678337fd06e8"],
+      "stylelint": ["04e74230a2246e092311d3db","1becbdfee73e1f54c23b669b","1bff614e8a262daea2e4d9ff","258f5afdf76b98d3f01ff80f","30f462182e6792227a307f39","45947a08e76cc9d598b9f3b0","5ffcbfe9f0dafb7ed46cddb9","8588e5cce515475f63605a88","86eb025a05fec0a849da2b19","99843b92273430aaa1eb0c5c","c5cea0960a7c7a3fddf15eb4","f0f422dfa1054e50dc81c8fd"]
+    },
+    "src/styles/components/settings-controls.css": {
+      "@media": ["90acea734d752a4e13485853","f271c96aca166c8219afd494"],
+      "spacing-mixed": ["61c6eb126ee9fbfef5c76642"],
+      "stylelint": ["06bb8c3516d9e40cfa5b22f8","0933ce432b7ad5620bf4b8b4","0e28cd91fcfd6e3907837218","5411a7c8baba1d19dad42f6a","5a10a886691f4e7cfd574954","7c9fb1b69a9ce3dc52e00b02","fb4a67caa24ca11cf3a4b5ed"]
+    },
+    "src/styles/components/settings-layout.css": {
+      "@container": ["1ed96b92a20fa7b428be3e74","49000dfa71274414b3abd34c","8c4e10878e9ea5c8205e07ad"],
+      "min-height-48": ["bf5e19ae57d233deff79167c"]
+    },
+    "src/styles/components/settings.css": {
+      "min-height-48": ["34a764b67889bdaef87a22dd"],
+      "spacing-mixed": ["dd7f95acd72aa3df37409951"],
+      "stylelint": ["081ce9c2ea2e03380aab2094","33225e096f2cb3463a77089c","502f7c766bc9694c86519f0f","bb109319ca4673cf1b99b6f3","eb232fb306de25fff1ea55d8","f35c59ca2d78881aec8b7b35","fd63e005ee44117aad15b91e"]
+    },
+    "src/styles/components/shell-desktop.css": {
+      "@media": ["c67c1bd8c1e05d6fa8e43a5d","d92b8f0681e59cec4a117204"]
+    },
+    "src/styles/components/shell-insets.css": {
+      "hex": ["56ba08567d3a6b8970bd3ce4","f5c7dea88667fbdd7e7adf20"],
+      "stylelint": ["15710e381db6b2804466f3e3","44174af0a7ba7fac241e1501"]
+    },
+    "src/styles/components/shell.css": {
+      "spacing": ["afe71c5bde89e86aa74b7142"],
+      "stylelint": ["219b0bae7de1ef02ebbd02c8","4cd8375d71e04306a0f7e14e","b8d73497b3bd334758a5b939","c29e3ec2353ab708adca97c0","d457b80d7ec3011d8aa83692","d867b436e1a74dfe77847a7d"]
+    },
+    "src/styles/components/source-pane.css": {
+      "@container": ["0bd30b650c5179f11e567658","33e7eb02fa4b7d1f7c130d5f"],
+      "@media": ["cd4a1cba6e4c09e9ca2158a4"],
+      "spacing": ["8d8b37114578111d02bc9fff","a3a3f5526e96f2b35cfae58d"],
+      "stylelint": ["19a5b9ca2b0ebad178beba64","67222ca43dce214fbdf2b040","a6bdbec1c96092622e0ffe80","b433878cfbbce97979b37036"]
+    },
+    "src/styles/components/study-mobile.css": {
+      "@media": ["8cf6136be991f0bc6eb06699"],
+      "min-height-48": ["098d390d63c7e0848f1a560c","3f5ec0fbc4becb91d2275080","693c327cbf02c3e147c91f24","db275a24b1106f97dfe55afa"],
+      "stylelint": ["7797081e03164d0aee1fd943","9d3804962672dce2327838e5"]
+    },
+    "src/styles/components/study-presets.css": {
+      "@container": ["7c2c8314c811eef0032dcbda","eb3bdceac4ebc51145cafab3"],
+      "@media": ["21cda7922ec3c3e4c5e6d38c","3d1ad799e33775c98969c017"],
+      "min-height-48": ["71f2ef94b11aca559bda7cc4"],
+      "spacing": ["0a766e1e42c88ab377cd7df7"],
+      "stylelint": ["553890b095b5eb63c6e8ad00"]
+    },
+    "src/styles/components/study-setup.css": {
+      "@container": ["5816d0109c2d4ae8a0bbf012"],
+      "stylelint": ["72e2b7188d8b78714fdbc811","78d0a07a332987aaf71d5a88","a57cab6ffa6f2b581ecf34fe","e0eff61aa38fcff03db344b6"]
+    },
+    "src/styles/components/workbench-layout.css": {
+      "@container": ["381eef9e24e993fcb02d7ebb"],
+      "@media": ["07bcd22a823f404ba1f923b9","600f76a31ccbc0ea7e561482","dd56380d8b8a017a2ce67959"],
+      "min-height-48": ["0d98f4d96b028d8b3b9380c6","8290d22e2d82088748af95f7"],
+      "stylelint": ["4f6161edd2e6928bb52d5403","bef6fa57584c5369221c44ec"]
+    },
+    "src/styles/components/workbench.css": {
+      "@container": ["8e4d4780e520a93a3b404e0e"],
+      "spacing-mixed": ["66bd1db52383b855be922f24"],
+      "stylelint": ["994515589b7384fcabd5c3ef"]
+    },
+    "src/styles/tokens/modes.css": {
+      "hex": ["0c19e9bf129c715a470b4db2","0c3660f0f9186fb2dd8fc1f0","1af2ed467cb27e11f2f7c6ed","25ef748dfb5b86638decfef1","26eff33ecbf7542301311cac","3bcef02fded35a14bae8b0ed","b1517f6858842eb691b64e1a","b7cd9a11d822f336bef93136"]
+    },
+    "src/styles/tokens/semantic.css": {
+      "hex": ["04775c68b31872a91238fef0","08b4a64fd8f0e505dead1c3f","1e714b9187917c1c8b3f4cb4","37c1096b25de2f5e0884bcc0","40c8102248389699eac76379","4668d1246140e8148f974b0a","73d18b9fd317efab52d1cc4a","7d5e4d0598c1b0ec6dcf31eb","c1bfe4a6307038ac9f107a07","e49dbf3c5d668bde15c8e403"]
+    }
+  }
+}
