@@ -3,11 +3,11 @@
   max-width: 68ch;
   background: var(--bg-card);
   border: 1px solid var(--border);
-  border-radius: 12px;
-  padding: 16px 20px;
+  border-radius: var(--radius-12);
+  padding: var(--space-16) var(--space-20);
   display: flex;
   flex-direction: column;
-  gap: 14px;
+  gap: var(--space-14);
 }
 
 .explain-pane {
@@ -15,7 +15,7 @@
   overflow-wrap: anywhere;
   display: flex;
   flex-direction: column;
-  gap: 16px;
+  gap: var(--space-16);
 }
 
 .explain-header-row {
@@ -23,19 +23,19 @@
   flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  gap: 8px;
+  gap: var(--space-8);
 }
 
 .explain-header-actions {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 6px;
+  gap: var(--space-6);
 }
 
 .explain-tier-details {
   border: 1px solid var(--border);
-  border-radius: 10px;
+  border-radius: var(--radius-10);
   background: var(--bg-card);
 }
 
@@ -43,17 +43,17 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 8px;
+  gap: var(--space-8);
   min-height: var(--control-min);
-  padding: 8px 12px;
-  border-radius: 9px;
+  padding: var(--space-8) var(--space-12);
+  border-radius: var(--radius-9);
   font-size: 0.8125rem;
   font-weight: 500;
   color: var(--text-secondary);
   cursor: pointer;
   list-style: none;
   user-select: none;
-  transition: background-color 150ms var(--ease), color 150ms var(--ease);
+  transition: background-color var(--motion-control) var(--ease-standard), color var(--motion-control) var(--ease-standard);
 }
 
 .explain-tier-summary::-webkit-details-marker {
@@ -66,12 +66,12 @@
 }
 
 details[open] > .explain-tier-summary {
-  border-radius: 9px 9px 0 0;
+  border-radius: var(--radius-9) var(--radius-9) 0 0;
 }
 
 .explain-tier-chevron {
   color: var(--text-muted);
-  transition: transform 150ms var(--ease);
+  transition: transform var(--motion-control) var(--ease-standard);
 }
 
 details[open] > .explain-tier-summary .explain-tier-chevron {
@@ -86,7 +86,7 @@ details[open] > .explain-tier-summary .explain-tier-chevron {
 }
 
 .explain-tier-body {
-  padding: 10px 12px 12px;
+  padding: var(--space-10) var(--space-12) var(--space-12);
   border-top: 1px solid var(--border);
 }
 
@@ -94,7 +94,7 @@ details[open] > .explain-tier-summary .explain-tier-chevron {
   display: flex;
   flex-direction: column;
   border: 1px solid var(--border-strong);
-  border-radius: 12px;
+  border-radius: var(--radius-12);
   background: var(--bg-card);
   color: var(--text-primary);
 }
@@ -108,28 +108,28 @@ details[open] > .explain-tier-summary .explain-tier-chevron {
   flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  gap: 8px 12px;
+  gap: var(--space-8) var(--space-12);
   min-height: var(--control-min);
-  padding: 8px 12px;
-  border-radius: 11px;
+  padding: var(--space-8) var(--space-12);
+  border-radius: var(--radius-11);
 }
 
 details[open] > .submitted-summary-bar {
-  border-radius: 11px 11px 0 0;
+  border-radius: var(--radius-11) var(--radius-11) 0 0;
 }
 
 .submitted-summary-head {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 8px;
+  gap: var(--space-8);
   min-width: 0;
 }
 
 .submitted-summary-trigger {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
+  gap: var(--space-6);
   font-size: 0.75rem;
   font-weight: 500;
   color: var(--text-secondary);
@@ -139,26 +139,26 @@ details[open] > .submitted-summary-bar {
 .submitted-summary-body {
   display: flex;
   flex-direction: column;
-  gap: 10px;
-  padding: 10px 12px 12px;
+  gap: var(--space-10);
+  padding: var(--space-10) var(--space-12) var(--space-12);
   border-top: 1px solid var(--border);
 }
 
 .explain-takeaway {
   border-left: 3px solid var(--terracotta);
   background: var(--bg-recessed);
-  border-radius: 0 8px 8px 0;
-  padding: 12px 14px;
+  border-radius: 0 var(--radius-8) var(--radius-8) 0;
+  padding: var(--space-12) var(--space-14);
   display: flex;
   flex-direction: column;
-  gap: 4px;
+  gap: var(--space-4);
 }
 
 .explain-discrepancy {
   border-left: 3px solid var(--warn);
   background: var(--warn-soft);
-  border-radius: 0 8px 8px 0;
-  padding: 10px 14px;
+  border-radius: 0 var(--radius-8) var(--radius-8) 0;
+  padding: var(--space-10) var(--space-14);
   font-size: 13px;
   line-height: 20px;
   color: var(--text-primary);
@@ -166,12 +166,12 @@ details[open] > .submitted-summary-bar {
 
 .rationale-card {
   border: 1px solid var(--border);
-  border-radius: 10px;
+  border-radius: var(--radius-10);
   background: var(--bg-card);
-  padding: 12px 14px;
+  padding: var(--space-12) var(--space-14);
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap: var(--space-6);
 }
 
 .rationale-card.is-correct {
@@ -187,15 +187,15 @@ details[open] > .submitted-summary-bar {
   text-align: left;
   display: flex;
   align-items: flex-start;
-  gap: 10px;
-  padding: 10px 12px;
-  border-radius: 8px;
+  gap: var(--space-10);
+  padding: var(--space-10) var(--space-12);
+  border-radius: var(--radius-8);
   border: 1px solid var(--border-strong);
   background: var(--bg-card);
   color: var(--text-secondary);
   font-size: 12px;
   line-height: 18px;
-  transition: border-color 150ms var(--ease), background-color 150ms var(--ease), color 150ms var(--ease);
+  transition: border-color var(--motion-control) var(--ease-standard), background-color var(--motion-control) var(--ease-standard), color var(--motion-control) var(--ease-standard);
 }
 
 .citation-card-btn:hover:not(:disabled) {

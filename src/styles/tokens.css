@@ -4,6 +4,7 @@
 
 /* Thứ tự import là thứ tự cascade. Giữ nguyên khối khai báo chung của mỗi theme. */
 @import "./tokens/fonts.css";
+@import "./tokens/scales.css";
 @import "./tokens/primitives.css";
 @import "./tokens/semantic.css";
 @import "./tokens/modes.css";

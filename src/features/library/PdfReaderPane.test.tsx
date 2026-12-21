@@ -1592,6 +1592,7 @@ describe('LibraryView resilience & mobile targets', () => {
     expect(container!.querySelector('div[role="dialog"]')).toBeNull();
     const popover = container!.querySelector('[data-testid="pdf-selection-popover"]');
     expect(popover).not.toBeNull();
+    expect(popover!.classList.contains('z-(--z-modal)')).toBe(true);
 
     // 1-click quick highlight color saves directly without opening dialog
     const tealDot = container!.querySelector('[data-testid="quick-hl-teal"]') as HTMLButtonElement;
@@ -2102,6 +2103,8 @@ describe('LibraryView resilience & mobile targets', () => {
     ) as HTMLButtonElement;
     expect(internalLinkBtn).not.toBeNull();
     expect(externalLinkBtn).not.toBeNull();
+    expect(internalLinkBtn.closest('.pdf-link-layer')?.classList.contains('z-(--z-toolbar)')).toBe(true);
+    expect(pageSurface.querySelector('.pdf-text-span')?.parentElement?.classList.contains('z-(--z-content)')).toBe(true);
     expect(internalLinkBtn.getAttribute('aria-label')).toBe('Đi tới trang 5');
     expect(externalLinkBtn.getAttribute('aria-label')).toBe(
       'Mở liên kết ngoài: https://pubmed.ncbi.nlm.nih.gov/999/',
@@ -2537,7 +2540,7 @@ describe('LibraryView resilience & mobile targets', () => {
 
     // Đã gỡ tem đen số trang đóng đè góc trang sách
     const page0 = container!.querySelector<HTMLElement>('[data-page-canvas="0"]')!;
-    expect(page0.querySelector('.z-30.bottom-1\\.5')).toBeNull();
+    expect(page0.querySelector('.absolute.bottom-1\\.5')).toBeNull();
 
     // Bookmark 1 chạm hiện trực tiếp trên Top HUD
     const bookmarkToggle = container!.querySelector<HTMLButtonElement>('[data-testid="pdf-bookmark-toggle"]')!;

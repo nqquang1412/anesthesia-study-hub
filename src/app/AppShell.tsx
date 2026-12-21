@@ -653,7 +653,7 @@ export function AppShell({
           background: 'var(--bg-page)', color: 'var(--text-primary)',
           paddingBottom: 'max(var(--dock-inset, 0px), 20px)',
         }}>
-        <header className="sticky top-0 z-10 flex items-center justify-between gap-2 border-b px-4"
+        <header className="sticky top-0 z-(--z-overlay) flex items-center justify-between gap-2 border-b px-4"
           style={{ background: 'var(--bg-page)', borderColor: 'var(--border)',
             paddingTop: 'max(var(--status-inset), 32px)' }}>
           <h1 id="settings-title" className="m-0 text-base font-semibold">Cài đặt</h1>
@@ -666,7 +666,7 @@ export function AppShell({
       </dialog>
     )}
     {restoreNotice && !covered && (
-      <div role="status" className="pointer-events-none fixed inset-x-3 z-50 mx-auto w-fit rounded-lg border px-4 py-3 text-sm shadow-md"
+      <div role="status" className="pointer-events-none fixed inset-x-3 z-(--z-front) mx-auto w-fit rounded-lg border px-4 py-3 text-sm shadow-md"
         style={{ top: 'calc(var(--visible-top, 0px) + var(--dialog-top))', background: 'var(--bg-card)',
           borderColor: 'var(--border-strong)', color: 'var(--text-primary)' }}>
         Đã khôi phục dữ liệu từ bản sao lưu.

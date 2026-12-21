@@ -13,7 +13,7 @@
   background: var(--bg-card);
   color: var(--text-primary);
   border: 1px solid var(--border);
-  border-radius: 16px;
+  border-radius: var(--radius-16);
   padding: 0;
   overflow: auto;
 }
@@ -21,8 +21,8 @@
   display: flex;
   flex-direction: column;
   max-height: min(92dvh, calc(var(--dialog-limit) - 2px));
-  gap: 14px;
-  padding: 20px;
+  gap: var(--space-14);
+  padding: var(--space-20);
   font-size: 0.875rem;
 }
 .studio-pane :is(select, button, summary, input:not([type=checkbox])) { min-height: var(--control-min); }
@@ -43,7 +43,7 @@
 .studio-pane :is(select, input:not([type='checkbox']), textarea) {
   min-width: 0;
   max-width: 100%;
-  padding: 4px 12px;
+  padding: var(--space-4) var(--space-12);
   border: 1px solid var(--border-strong);
   border-radius: var(--control-radius);
   color: var(--text-primary);
@@ -56,10 +56,10 @@
   display: inline-flex;
   flex-wrap: nowrap;
   align-items: center;
-  gap: 2px;
-  padding: 3px;
+  gap: var(--space-2);
+  padding: var(--space-3);
   border: 1px solid var(--border);
-  border-radius: 9px;
+  border-radius: var(--radius-9);
   background: var(--bg-recessed);
   min-inline-size: 0;
   align-self: flex-start;
@@ -67,7 +67,7 @@
 }
 .studio-pane .studio-mode-switch .segmented-btn {
   border: 0;
-  border-radius: 7px;
+  border-radius: var(--radius-7);
   min-height: 36px;
   box-shadow: none;
 }
@@ -75,7 +75,7 @@
   background: var(--bg-card);
   color: var(--text-primary);
   font-weight: 600;
-  box-shadow: var(--inset-top);
+  box-shadow: var(--shadow-1);
 }
 .studio-list {
   overflow: auto;
@@ -85,13 +85,13 @@
   overscroll-behavior: contain;
 }
 .studio-list article {
-  padding: 14px 0;
+  padding: var(--space-14) 0;
   border-bottom: 1px solid var(--border);
 }
 .studio-list label {
   display: flex;
   align-items: center;
-  gap: 14px;
+  gap: var(--space-14);
   cursor: pointer;
 }
 .studio-list :is(strong, small) {
@@ -99,7 +99,7 @@
   overflow-wrap: anywhere;
 }
 .studio-list strong {
-  margin: 4px 0;
+  margin: var(--space-4) 0;
   font-weight: 600;
 }
 .studio-list small,
@@ -109,13 +109,13 @@
 }
 .studio-list summary {
   cursor: pointer;
-  padding: 8px 0;
+  padding: var(--space-8) 0;
   font-weight: 600;
 }
 .studio-list details {
   white-space: pre-line;
   overflow-wrap: anywhere;
-  margin-left: 30px;
+  margin-left: var(--space-30);
 }
 .studio-list input {
   accent-color: var(--btn-primary-bg);
@@ -123,10 +123,10 @@
   height: 17px;
   flex-shrink: 0;
 }
-@media (max-width: 767px) {
+@media (max-width: 767.98px) {
   .studio-pane {
-    gap: 9px;
-    padding: 12px;
+    gap: var(--space-9);
+    padding: var(--space-12);
   }
   .studio-dialog {
     width: 100vw;
@@ -138,7 +138,7 @@
     min-height: var(--control-min);
   }
   .studio-list summary {
-    padding: 14px 0;
+    padding: var(--space-14) 0;
   }
   .studio-trigger {
     margin-left: 0;
@@ -149,11 +149,11 @@ dialog.exam-insights {
   width: min(92vw, 640px);
   max-height: 78dvh;
   margin: auto;
-  border-radius: 12px;
+  border-radius: var(--radius-12);
   max-width: 100%;
   overflow: auto;
   flex: none;
-  padding: 16px;
+  padding: var(--space-16);
   font-size: 0.875rem;
   background: var(--bg-card);
   border: 1px solid var(--border);
@@ -166,10 +166,10 @@ dialog.exam-insights {
   background: var(--bg-card);
   border: 1px solid var(--border);
   border-radius: var(--control-radius);
-  padding: 6px;
+  padding: var(--space-6);
 }
 .exam-insights p {
-  margin: 8px 0;
+  margin: var(--space-8) 0;
 }
 
 .studio-pane .studio-filters { min-inline-size: 0; }
@@ -226,24 +226,24 @@ dialog.exam-insights {
 .studio-report:has(> .studio-cloze) > :is(.studio-list, footer, .studio-report-head) {
   display: none;
 }
-@media (max-width: 767px), (max-height: 540px) {
+@media (max-width: 767.98px), (max-height: 540px) {
   .studio-pane.studio-report {
     height: calc(var(--dialog-limit) - 2px);
-    padding: 10px 12px;
-    gap: 8px;
+    padding: var(--space-10) var(--space-12);
+    gap: var(--space-8);
   }
 }
 @media (min-width: 600px) and (max-height: 540px) {
   .studio-pane.studio-report {
-    gap: 4px;
-    padding-block: 6px;
+    gap: var(--space-4);
+    padding-block: var(--space-6);
   }
   .studio-report-head {
     display: grid;
     grid-template-columns: max-content minmax(0, 1fr);
-    gap: 4px 12px;
+    gap: var(--space-4) var(--space-12);
     max-height: 64%;
   }
-  .studio-report-head > .studio-filters { grid-area: 1 / 2 / 3 / 3; gap: 4px; }
+  .studio-report-head > .studio-filters { grid-area: 1 / 2 / 3 / 3; gap: var(--space-4); }
   .studio-report-head > p { grid-column: 1 / -1; }
 }

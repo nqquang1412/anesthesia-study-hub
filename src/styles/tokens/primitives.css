@@ -12,8 +12,8 @@
   --control-min: 36px;
   --control-compact: 32px;
   --control-touch: 48px;
-  --control-gap: 8px;
-  --control-radius: 8px;
+  --control-gap: var(--space-8);
+  --control-radius: var(--radius-8);
   --control-label: 0.8125rem;
   --reading-size: 1rem;
   --dock-inset: env(safe-area-inset-bottom, 0px);

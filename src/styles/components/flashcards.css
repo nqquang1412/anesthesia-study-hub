@@ -1,32 +1,32 @@
 .inline-cloze-drawer {
   background: var(--bg-card);
   border-top: 1px solid var(--border);
-  padding: 16px 24px;
+  padding: var(--space-16) var(--space-24);
   display: flex;
   flex-direction: column;
-  gap: 12px;
+  gap: var(--space-12);
   flex-shrink: 0;
 }
 
 .cloze-tap-tokens {
   display: flex;
   flex-wrap: wrap;
-  gap: 6px;
+  gap: var(--space-6);
   max-height: 9rem;
   overflow-y: auto;
-  padding: 4px 0;
+  padding: var(--space-4) 0;
 }
 
 .cloze-token-chip {
   display: inline-flex;
   align-items: center;
-  gap: 4px;
-  border-radius: 8px;
+  gap: var(--space-4);
+  border-radius: var(--radius-8);
   border: 1px solid var(--border-strong);
   background: var(--bg-page);
   color: var(--text-primary);
   font-weight: 500;
-  transition: background-color 140ms var(--ease), border-color 140ms var(--ease), color 140ms var(--ease);
+  transition: background-color var(--motion-hover) var(--ease-standard), border-color var(--motion-hover) var(--ease-standard), color var(--motion-hover) var(--ease-standard);
 }
 
 .cloze-token-chip:hover {
@@ -43,10 +43,10 @@
 .field-input,
 .field-textarea {
   width: 100%;
-  border-radius: 8px;
+  border-radius: var(--radius-8);
   border: 1px solid var(--border-strong);
   background: var(--bg-page);
-  padding: 8px 12px;
+  padding: var(--space-8) var(--space-12);
   color: var(--text-primary);
   font-size: 13px;
   line-height: 20px;
@@ -61,20 +61,20 @@
 .cloze-card {
   background: var(--bg-card);
   border: 1px solid var(--border-strong);
-  border-radius: 16px;
-  padding: 28px;
+  border-radius: var(--radius-16);
+  padding: var(--space-28);
   min-height: 240px;
   display: flex;
   flex-direction: column;
   justify-content: space-between;
-  gap: 20px;
+  gap: var(--space-20);
   cursor: pointer;
 }
 
 .cloze-blank {
   display: inline-block;
-  padding: 2px 8px;
-  border-radius: 4px;
+  padding: var(--space-2) var(--space-8);
+  border-radius: var(--radius-4);
   background: var(--accent-soft);
   color: var(--accent);
   border: 1px solid var(--accent);
@@ -94,7 +94,7 @@
   right: 16px;
   top: 24px;
   height: 340px;
-  border-radius: 16px;
+  border-radius: var(--radius-16);
   background: var(--bg-card);
   border: 1px solid var(--border);
   opacity: 0.72;
@@ -106,7 +106,7 @@
   right: 8px;
   top: 12px;
   height: 340px;
-  border-radius: 16px;
+  border-radius: var(--radius-16);
   background: var(--bg-raised);
   border: 1px solid var(--border-strong);
 }
@@ -114,16 +114,16 @@
 .swipe-front-card {
   position: relative;
   height: 340px;
-  border-radius: 16px;
+  border-radius: var(--radius-16);
   background: var(--bg-card);
   border: 1px solid var(--border-strong);
-  box-shadow: var(--inset-top);
-  padding: 20px;
+  box-shadow: var(--shadow-1);
+  padding: var(--space-20);
   display: flex;
   flex-direction: column;
   justify-content: space-between;
-  transition: transform 180ms var(--ease);
-  z-index: 3;
+  transition: transform var(--motion-enter) var(--ease-standard);
+  z-index: var(--z-content);
   cursor: grab;
   touch-action: pan-y;
 }
@@ -141,13 +141,13 @@
 .mobile-rate-grid {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 8px;
+  gap: var(--space-8);
 }
 
 .mobile-rate-btn {
   min-height: 48px;
   min-width: 48px;
-  border-radius: 10px;
+  border-radius: var(--radius-10);
   border: 1px solid var(--border);
   background: var(--bg-card);
   color: var(--text-primary);
@@ -155,7 +155,7 @@
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: 2px;
+  gap: var(--space-2);
   font-size: 12px;
   font-weight: 500;
 }

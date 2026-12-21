@@ -1,13 +1,13 @@
 /* Native Command Palette <dialog> */
 dialog.cmd-dialog {
   border: 1px solid var(--border-strong);
-  border-radius: 16px;
+  border-radius: var(--radius-16);
   background: var(--bg-card);
   color: var(--text-primary);
   padding: 0;
   width: min(600px, calc(100vw - 24px));
   max-height: 75vh;
-  box-shadow: var(--shadow-float);
+  box-shadow: var(--shadow-3);
   margin: auto;
 }
 

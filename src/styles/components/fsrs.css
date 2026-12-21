@@ -3,30 +3,30 @@
   flex-shrink: 0;
   border-top: 1px solid var(--border);
   background: var(--bg-card);
-  padding: 8px 20px;
+  padding: var(--space-8) var(--space-20);
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 12px;
+  gap: var(--space-12);
   flex-wrap: wrap;
 }
 
 .fsrs-row {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 8px;
+  gap: var(--space-8);
 }
 
 .fsrs-row--dock {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 6px;
+  gap: var(--space-6);
 }
 
 .rate-btn {
-  padding: 8px;
-  border-radius: 8px;
+  padding: var(--space-8);
+  border-radius: var(--radius-8);
   border: 1px solid var(--border);
   background: var(--bg-page);
   color: var(--text-primary);
@@ -34,16 +34,16 @@
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: 4px;
+  gap: var(--space-4);
   font-size: 12px;
   font-weight: 500;
-  transition: background-color 150ms var(--ease), border-color 150ms var(--ease);
+  transition: background-color var(--motion-control) var(--ease-standard), border-color var(--motion-control) var(--ease-standard);
 }
 
 .fsrs-row--dock .rate-btn {
   flex-direction: row;
-  gap: 6px;
-  padding: 6px 10px;
+  gap: var(--space-6);
+  padding: var(--space-6) var(--space-10);
   min-height: 36px;
   min-width: 0;
 }

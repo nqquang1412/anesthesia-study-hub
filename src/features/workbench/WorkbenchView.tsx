@@ -872,7 +872,7 @@ export function WorkbenchView({
           className="fixed inset-x-3"
           style={{
             bottom: 'calc(84px + env(safe-area-inset-bottom, 0px))',
-            zIndex: 35,
+            zIndex: 'var(--z-popover)',
             boxShadow: 'var(--shadow-float)',
           }}
         >

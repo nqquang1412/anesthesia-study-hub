@@ -5,8 +5,8 @@
     justify-content: center;
     min-width: 20px;
     height: 20px;
-    padding: 0 6px;
-    border-radius: 5px;
+    padding: 0 var(--space-6);
+    border-radius: var(--radius-5);
     border: 1px solid var(--border-strong);
     background: var(--bg-raised);
     color: var(--text-muted);
@@ -40,11 +40,11 @@
   }
 
   .ghost-btn {
-    padding: 0 12px;
+    padding: 0 var(--space-12);
     border: 1px solid var(--border);
     background: var(--bg-card);
     color: var(--text-secondary);
-    transition: background-color 150ms var(--ease), border-color 150ms var(--ease), color 150ms var(--ease);
+    transition: background-color var(--motion-control) var(--ease-standard), border-color var(--motion-control) var(--ease-standard), color var(--motion-control) var(--ease-standard);
   }
 
   .ghost-btn:hover:not(:disabled) {
@@ -57,14 +57,14 @@
     background: var(--active-pill-bg);
     border-color: var(--active-pill-border);
     color: var(--text-primary);
-    box-shadow: var(--active-pill-shadow);
+    box-shadow: var(--shadow-2);
   }
 
   .primary-btn {
-    padding: 0 16px;
+    padding: 0 var(--space-16);
     background: var(--btn-primary-bg);
     color: var(--btn-primary-fg);
-    transition: background-color 150ms var(--ease), transform 120ms var(--ease);
+    transition: background-color var(--motion-control) var(--ease-standard), transform var(--motion-press) var(--ease-standard);
   }
 
   .primary-btn:hover:not(:disabled),
@@ -77,12 +77,12 @@
   }
 
   .secondary-btn {
-    padding: 0 16px;
+    padding: 0 var(--space-16);
     border: 1px solid var(--border-strong);
     background: var(--active-pill-bg);
     color: var(--text-primary);
-    box-shadow: var(--inset-top);
-    transition: opacity 150ms var(--ease), border-color 150ms var(--ease);
+    box-shadow: var(--shadow-1);
+    transition: opacity var(--motion-control) var(--ease-standard), border-color var(--motion-control) var(--ease-standard);
   }
 
   .secondary-btn:hover:not(:disabled) {

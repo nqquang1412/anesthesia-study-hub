@@ -10,7 +10,7 @@
 :root[data-ime-open] .ash-shell .floating-pill { display: none; }
 :root[data-ime-open] .main-stage { scroll-padding-block: 8px; }
 :root[data-ime-open] .rs-root .rs-panel {
-  padding-bottom: 12px;
+  padding-bottom: var(--space-12);
   scroll-padding-bottom: 76px;
 }
 :root[data-ime-open] .ime-actions,
@@ -18,13 +18,13 @@
 :root[data-ime-open] .inline-cloze-drawer > :last-child {
   position: sticky;
   bottom: 0;
-  z-index: 2;
+  z-index: var(--z-overlay);
   min-height: 48px;
 }
 :root[data-ime-open] .rs-root .rs-row.ime-actions,
 :root[data-ime-open] .reader-toc > form > div:last-child,
 :root[data-ime-open] .inline-cloze-drawer > :last-child {
-  padding-block: 8px;
+  padding-block: var(--space-8);
   border-top: 1px solid var(--border);
   background: var(--bg-card);
 }
@@ -39,8 +39,8 @@
 :root[data-ime-open] .rs-root .rs-editor { container: ime-editor / size; }
 @container ime-editor (height < 240px) {
   :root[data-ime-open] .rs-editor .rs-row.ime-actions {
-    padding-block: 2px;
-    margin-block: 4px 0;
+    padding-block: var(--space-2);
+    margin-block: var(--space-4) 0;
   }
   /* Chừa 53 px cho hàng nút và khoảng trống quanh ô đang nhập. */
   :root[data-ime-open] .rs-editor textarea:focus {
@@ -56,11 +56,11 @@
   position: static;
 }
 :root[data-ime-open] .pdf-annotation {
-  z-index: 27;
+  z-index: var(--z-status);
   min-height: 0;
   max-height: 80%;
   overflow: clip;
-  padding: 0 0 8px;
+  padding: 0 0 var(--space-8);
 }
 /* Chỉ cuộn phần nhập. Hàng nút giữ chỗ theo chiều cao thật kể cả khi chữ xuống dòng. */
 :root[data-ime-open] .pdf-annotation > .annotation-fields {
@@ -69,7 +69,7 @@
   gap: inherit;
   min-height: 0;
   overflow-y: auto;
-  padding: 8px 1rem;
+  padding: var(--space-8) 1rem;
   scroll-padding-block: 8px;
 }
 :root[data-ime-open] .annotation-fields > * { flex-shrink: 0; }
@@ -85,7 +85,7 @@
 :root[data-ime-open] .annotation-footer button {
   min-width: 48px;
   min-height: 48px;
-  padding-inline: 8px;
+  padding-inline: var(--space-8);
 }
 :root[data-ime-open] .library-reader-host :has(> .inline-cloze-drawer) {
   max-height: 90%;

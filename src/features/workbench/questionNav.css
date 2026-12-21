@@ -1,8 +1,8 @@
 /* Tách số và biểu tượng để câu có ba chữ số vẫn đủ chỗ cho cả cờ. */
 .q-nav-item {
   flex-direction: column;
-  gap: 1px;
-  padding: 2px;
+  gap: var(--space-1);
+  padding: var(--space-2);
   line-height: 1.2;
   border-width: 2px;
   scroll-margin: 5px;
@@ -23,7 +23,7 @@
 
 .q-nav-marks {
   display: flex;
-  gap: 3px;
+  gap: var(--space-3);
   color: var(--text-secondary);
 }
 

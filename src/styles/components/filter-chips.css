@@ -3,12 +3,12 @@
   display: flex;
   flex-wrap: nowrap;
   align-items: center;
-  gap: 8px;
+  gap: var(--space-8);
   overflow-x: auto;
   overscroll-behavior-x: contain;
   scrollbar-width: none;
   max-width: 100%;
-  padding: 4px 6px;
+  padding: var(--space-4) var(--space-6);
   margin-inline: -6px;
 }
 .ash-filter-chips::-webkit-scrollbar {
@@ -18,18 +18,18 @@
   flex: 0 0 auto;
   display: inline-flex;
   align-items: center;
-  gap: 6px;
+  gap: var(--space-6);
   white-space: nowrap;
   min-height: 44px;
-  padding: 0 12px;
-  border-radius: 9999px;
+  padding: 0 var(--space-12);
+  border-radius: var(--radius-round);
   border: 1px solid var(--border);
   background: var(--bg-card);
   color: var(--text-secondary);
   font-size: 12px;
   font-weight: 500;
   cursor: pointer;
-  transition: background-color 140ms var(--ease), border-color 140ms var(--ease), color 140ms var(--ease);
+  transition: background-color var(--motion-hover) var(--ease-standard), border-color var(--motion-hover) var(--ease-standard), color var(--motion-hover) var(--ease-standard);
 }
 @media (min-width: 768px) {
   .ash-chip {

@@ -1,36 +1,36 @@
-.workbench-subbar[data-compact] { gap: 4px; padding: 4px 6px; }
-.workbench-subbar[data-compact] > div { gap: 4px; }
+.workbench-subbar[data-compact] { gap: var(--space-4); padding: var(--space-4) var(--space-6); }
+.workbench-subbar[data-compact] > div { gap: var(--space-4); }
 .workbench-subbar[data-compact] .question-meta { display: none; }
-.workbench-subbar[data-compact] button { min-height: 48px; min-width: 48px; padding-inline: 6px; }
+.workbench-subbar[data-compact] button { min-height: 48px; min-width: 48px; padding-inline: var(--space-6); }
 .workbench-subbar[data-compact] > div > span[tabindex] {
-  padding: 4px; font-size: .75rem; overflow-wrap: anywhere; white-space: normal;
+  padding: var(--space-4); font-size: .75rem; overflow-wrap: anywhere; white-space: normal;
 }
 .workbench-subbar[data-compact] > div:first-child button { font-size: .8125rem; }
 .workbench-subbar[data-compact] > div:first-child button[aria-expanded] svg { display: none; }
 .study-tools {
   width: min(100% - 16px, 380px);
-  margin: auto auto max(24px, var(--dock-inset));
-  padding: 12px;
+  margin: auto auto max(var(--space-24), var(--dock-inset));
+  padding: var(--space-12);
   max-height: calc(var(--visible-height, 100dvh) - 64px);
   border: 1px solid var(--border-strong);
-  border-radius: 16px;
+  border-radius: var(--radius-16);
   color: var(--text-primary);
   background: var(--bg-card);
   overscroll-behavior: contain;
 }
 .study-tools::backdrop, .oc-full::backdrop { background: var(--scrim); }
 .study-tools header { display: flex; align-items: center; justify-content: space-between; }
-.study-tools > div { display: grid; gap: 6px; margin-top: 8px; }
-.study-tools > div > button { justify-content: start; gap: 10px; padding: 8px 12px; }
+.study-tools > div { display: grid; gap: var(--space-6); margin-top: var(--space-8); }
+.study-tools > div > button { justify-content: start; gap: var(--space-10); padding: var(--space-8) var(--space-12); }
 .ash-shell[data-study-focus] .workbench-action-bar {
-  padding: 8px; gap: 6px; flex-shrink: 0; justify-content: space-between;
+  padding: var(--space-8); gap: var(--space-6); flex-shrink: 0; justify-content: space-between;
   max-height: 42dvh;
 }
 .ash-shell[data-study-focus] .workbench-action-bar button {
-  min-width: 48px; min-height: 48px; padding-inline: 6px; height: auto;
+  min-width: 48px; min-height: 48px; padding-inline: var(--space-6); height: auto;
   white-space: normal; overflow-wrap: anywhere;
 }
-.ash-shell[data-study-focus] .workbench-action-bar > div { gap: 4px; }
+.ash-shell[data-study-focus] .workbench-action-bar > div { gap: var(--space-4); }
 .ash-shell[data-study-focus] .workbench-action-bar > div:empty { display: none; }
 .ash-shell[data-study-focus] .workbench-action-bar:has(.jump-to-choice) {
   container-type: inline-size;
@@ -46,7 +46,7 @@
 }
 .ash-shell[data-study-focus] .workbench-action-bar .fsrs-row--dock {
   display: grid; grid-template-columns: repeat(auto-fit, minmax(min(4rem, 45%), 1fr));
-  gap: 4px; width: 100%;
+  gap: var(--space-4); width: 100%;
 }
 .ash-shell[data-study-focus] .rate-btn > span { white-space: normal; overflow-wrap: anywhere; }
 @media (max-width: 540px) {
@@ -54,13 +54,13 @@
     position: absolute; width: 1px; height: 1px; clip-path: inset(50%); overflow: hidden;
   }
 }
-.practice-notice { min-height: 40px; padding: 4px 10px; }
-.workbench-subbar:not([data-compact]) { min-height: 52px; padding: 4px 10px; }
+.practice-notice { min-height: 40px; padding: var(--space-4) var(--space-10); }
+.workbench-subbar:not([data-compact]) { min-height: 52px; padding: var(--space-4) var(--space-10); }
 @media (min-width: 900px) {
   .ash-shell[data-study-focus] .workbench-action-bar {
     flex-wrap: nowrap;
     min-height: 56px;
-    padding: 4px 10px;
+    padding: var(--space-4) var(--space-10);
   }
   .ash-shell[data-study-focus] .workbench-action-bar > div:first-child {
     flex: 1 1 auto;
@@ -73,7 +73,7 @@
     display: inline-flex;
     flex-wrap: nowrap;
     width: auto;
-    gap: 6px;
+    gap: var(--space-6);
   }
   .ash-shell[data-study-focus] .workbench-action-bar .fsrs-row--dock .rate-btn {
     flex-direction: row;

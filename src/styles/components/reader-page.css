@@ -36,7 +36,7 @@
   background-color: #FFFFFF;
   background-size: 100% 100%;
   background-repeat: no-repeat;
-  transition: filter 160ms var(--ease);
+  transition: filter var(--motion-fade) var(--ease-standard);
 }
 
 .pdf-page-surface[data-reading-tone="sepia"] .pdf-page-raster {
@@ -82,8 +82,8 @@
 
 .pdf-link-hotspot {
   cursor: pointer;
-  border-radius: 2px;
-  transition: background-color 120ms var(--ease), box-shadow 120ms var(--ease);
+  border-radius: var(--radius-2);
+  transition: background-color var(--motion-press) var(--ease-standard), box-shadow var(--motion-press) var(--ease-standard);
 }
 
 .pdf-link-hotspot:hover {
