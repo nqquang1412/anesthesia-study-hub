@@ -202,7 +202,7 @@
 .oc-prompt textarea {
   min-height: 64px;
 }
-@media (max-width: 1023.98px) {
+@media (max-width: 1023px) {
   .oc-review,
   .oc-grid {
     grid-template-columns: minmax(0, 1fr);
@@ -241,7 +241,7 @@
 .oc-material .oc-picture { grid-area: 1 / 1 / 3 / 2; }
 .oc-dock { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: var(--control-gap); }
 .oc-dock button { height: auto; white-space: normal; overflow-wrap: anywhere; }
-@media (max-width: 1023.98px) {
+@media (max-width: 1023px) {
   .oc-material { display: flex; flex-direction: column; align-items: stretch; gap: var(--space-10); overflow: auto; }
   .oc-review .oc-scroll { max-height: 40dvh; overscroll-behavior: auto; }
   .oc-review .oc-prompt { font-size: 0.9375rem; gap: var(--space-6); }

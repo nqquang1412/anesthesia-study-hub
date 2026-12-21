@@ -15,7 +15,7 @@
 .mobile-review .swipe-front-card { height: 100%; overflow-wrap: anywhere; }
 .mobile-review .mobile-rate-grid { grid-template-columns: repeat(auto-fit, minmax(min(4.35rem, 45%), 1fr)); }
 .mobile-review .mobile-rate-btn { white-space: normal; overflow-wrap: anywhere; }
-@media (max-width: 767.98px) {
+@media (max-width: 767px) {
   .workbench-action-bar button, .workbench-subbar button { min-width: 48px; height: auto; white-space: normal; }
   .workbench-action-bar .fsrs-row--dock { grid-template-columns: repeat(auto-fit, minmax(min(4.35rem, 45%), 1fr)); }
   .workbench-action-bar { max-height: 40dvh; overflow-y: auto; }

@@ -123,7 +123,7 @@
   height: 17px;
   flex-shrink: 0;
 }
-@media (max-width: 767.98px) {
+@media (max-width: 767px) {
   .studio-pane {
     gap: var(--space-9);
     padding: var(--space-12);
@@ -226,7 +226,7 @@ dialog.exam-insights {
 .studio-report:has(> .studio-cloze) > :is(.studio-list, footer, .studio-report-head) {
   display: none;
 }
-@media (max-width: 767.98px), (max-height: 540px) {
+@media (max-width: 767px), (max-height: 540px) {
   .studio-pane.studio-report {
     height: calc(var(--dialog-limit) - 2px);
     padding: var(--space-10) var(--space-12);
