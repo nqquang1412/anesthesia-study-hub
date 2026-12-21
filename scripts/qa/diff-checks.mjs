@@ -185,6 +185,7 @@ function palettePair(t, { dy = 1, dx = 0, secondDy = dy, cross = false, change, 
       viewport: { width: 1280, height: 820, dpr: 1 }, reducedMotion: true, runningAnimations: 0,
       paletteLayout: { toolbar: { ...toolbar }, chips: structuredClone(chips) } };
     const m = { platform: 'win', refSha: 'a'.repeat(40), exeSha256: 'b'.repeat(64),
+      environment: { ivory: { native: { dpr: 1 } } },
       seedSha256: 'c'.repeat(64), inputsVerified: true, webView2Version: '159.0.0.1', cells: [cell] };
     if (head && cross) Object.assign(m, { refSha: 'd'.repeat(40), exeSha256: 'e'.repeat(64) });
     both?.({ m, cell, paint, head });
@@ -309,21 +310,103 @@ test('Palette · cross-commit từ chối đổi chip 0,5 px, màu, chữ, WebVi
   assert.equal(missingBase.run(1).row.status, 'DIFF');
 });
 
-test('Palette · 120 DPI chỉ căn viền cùng bản, giữ số dịch nguyên và hai hàng biên', t => {
+test('Palette · thiếu environment hai phía không được xem là cùng môi trường', t => {
+  for (const cross of [false, true]) {
+    const { row } = palettePair(t, { cross, both: ({ m }) => { delete m.environment; } }).run(1);
+    assert.equal(row.status, 'DIFF');
+    assert.equal(row.paletteShift, undefined);
+  }
+});
+
+test('Palette · báo đúng lý do khi ngưỡng tùy chỉnh tắt căn xuyên commit', t => {
+  const { run } = palettePair(t, { cross: true });
+  for (const args of [['--strict'], ['--max-ratio', '0'], ['--threshold', '3']]) {
+    const { row, md } = run(1, ...args);
+    assert.equal(row.paletteShiftRejected, 'custom-threshold');
+    assert.match(md, /ngưỡng tùy chỉnh/);
+    assert.doesNotMatch(md, /cross-commit/);
+  }
+});
+
+function edges120(dy) {
+  return ({ m, paint, head }) => {
+    m.environment.ivory.native.dpr = 1.25;
+    const bg = [251,249,245,255], line = [239,236,233,255];
+    for (let y = 201; y < 259; y++) paint(650, y, bg);
+    const lower = head === (dy > 0);
+    const colors = lower ? [bg,[233,231,228,255],[248,246,242,255]] : [line,line,[249,247,243,255]];
+    colors.forEach((v, i) => paint(650, 256 + i, v));
+    // Màu một cột ở mép trên chip thứ hai trong ảnh Hybrid 120 DPI.
+    const fill = [42,47,57,255], dark = [30,34,43,255];
+    const top = lower ? [dark,dark,[50,54,62,255],[49,54,64,255]] : [dark,[43,47,57,255],[56,61,70,255],fill];
+    for (let y = 201; y < 259; y++) paint(550, y, y < 207 ? dark : top[y - 207] ?? fill);
+    // Dải phân cách Hybrid có độ tương phản thấp hơn Ivory.
+    const separator = lower ? [dark,[39,43,51,255],[32,36,45,255]] : [[36,40,49,255],[36,40,49,255],[31,35,44,255]];
+    for (let y = 201; y < 259; y++) paint(670, y, separator[y - 256] ?? dark);
+  };
+}
+
+for (const [field, change] of [
+  ['viewport.width', ({ cell }) => { cell.viewport.width++; }],
+  ['seedSha256', ({ m }) => { m.seedSha256 = 'f'.repeat(64); }],
+  ['native.dpr', ({ m }) => { m.environment.ivory.native.dpr = 1; }],
+  ['iccSha256', ({ cell }) => { cell.iccSha256 = 'e'.repeat(64); }],
+]) test('Palette · cross-commit từ chối khác ' + field, t => {
+  const { row } = palettePair(t, { cross: true, both: edges120(1), change }).run(1);
+  assert.equal(row.status, 'DIFF');
+  assert.equal(row.paletteShift, undefined);
+  assert.equal(row.paletteShiftRejected, field === 'iccSha256' ? 'icc-mismatch' : 'cross-commit');
+});
+
+test('Palette · 120 DPI căn viền hai chiều, giữ số dịch nguyên và hai hàng biên', t => {
   for (const dy of [-1,1]) {
-    const both = ({ m, paint, head }) => {
-      m.environment = { ivory: { native: { dpr: 1.25 } } };
-      const bg = [251,249,245,255], line = [239,236,233,255];
-      for (let y = 201; y < 259; y++) paint(650, y, bg);
-      const colors = head === (dy > 0) ? [bg,[233,231,228,255],[248,246,242,255]] : [line,line,[249,247,243,255]];
-      colors.forEach((v, i) => paint(650, 256 + i, v));
+    for (const cross of [false,true]) {
+      const { row, md } = palettePair(t, { dy, both: edges120(dy), cross }).run(0);
+      assert.equal(row.status, 'WITHIN');
+      assert.equal(row.paletteShift.mode, cross ? 'cross-commit+edges' : 'same-build');
+      assert.equal(row.paletteShift.edgeDy, dy * .8);
+      assert.ok(row.paletteShift.integer.count > 0);
+      assert.equal(row.count, 0);
+      assert.match(md, /căn viền/);
+      assert.ok(md.includes(row.paletteShift.mode));
+    }
+  }
+});
+
+test('Palette · cross-commit 120 DPI từ chối đổi màu, thêm 1 px viền, lệch chip và sai ngoài viền', t => {
+  for (const change of [
+    ({ paint }) => paint(550, 209, [86,42,56,255]),
+    ({ paint }) => paint(550, 211, [49,54,64,255]), // Lặp hàng 210, nội suy đơn thuần sẽ làm mờ.
+    ({ paint }) => paint(670, 256, [39,43,51,255]), // Dày thêm một hàng ở dải phân cách.
+    ({ cell }) => { cell.paletteLayout.chips[1].x += .5; },
+    ({ paint }) => paint(350, 223, [255,0,0,255]),
+    ({ paint }) => paint(480, 215),
+    ({ paint }) => paint(650, 258),
+    ({ paint }) => paint(350, 208),
+  ]) {
+    const { row } = palettePair(t, { cross: true, both: edges120(1), change }).run(1);
+    assert.equal(row.status, 'DIFF');
+    assert.equal(row.paletteShift, undefined);
+    assert.equal(row.paletteShiftRejected, 'cross-commit');
+  }
+});
+
+test('Palette · phần dư khử răng cưa Hybrid chỉ được ở góc bo, không ở viền thẳng', t => {
+  for (const [x, code] of [[340,0], [390,1]]) {
+    const both = args => {
+      edges120(1)(args);
+      const { paint, head } = args;
+      const dark = [30,34,43,255], fill = [180,82,63,255];
+      const colors = head ? [[32,35,43,255],[161,76,59,255],[181,82,63,255]] : [[135,66,57,255],[181,82,63,255]];
+      for (let y = 201; y < 259; y++) paint(x, y, y < 208 ? dark : colors[y - 208] ?? fill);
     };
-    const { row, md } = palettePair(t, { dy, both }).run(0);
-    assert.equal(row.paletteShift.edgeDy, dy * .8);
-    assert.ok(row.paletteShift.integer.count > 0);
-    assert.equal(row.count, 0);
-    assert.match(md, /căn viền/);
-    assert.equal(palettePair(t, { dy, both, cross: true }).run(1).row.status, 'DIFF');
+    const { row } = palettePair(t, { cross: true, both }).run(code);
+    if (code) assert.equal(row.status, 'DIFF');
+    else {
+      assert.equal(row.paletteShift.mode, 'cross-commit+edges');
+      assert.equal(row.count, 1);
+      assert.deepEqual(row.bbox, { left: x, top: 208, right: x, bottom: 208 });
+    }
   }
 });
 

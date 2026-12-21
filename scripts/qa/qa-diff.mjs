@@ -95,12 +95,14 @@ function compare(base, head, report, pair, donor) {
   const { width, height, data: a } = base;
   const sample = (a, b) => measure(a, b, report, pair);
   const raw = sample(base, head);
-  const aligned = report.useMasks && report.inclusive && report.threshold === 2 && report.maxRatio === .001 &&
-    base.iccSha256 === head.iccSha256 && alignPalette(pair, donor, raw, base, head, sample);
+  const standard = report.inclusive && report.threshold === 2 && report.maxRatio === .001;
+  const sameProfile = base.iccSha256 === head.iccSha256 &&
+    pair.every(({ cell }) => cell.iccSha256 === undefined || cell.iccSha256 === base.iccSha256);
+  const aligned = report.useMasks && standard && sameProfile && alignPalette(pair, donor, raw, base, head, sample);
   const { metrics, maskWarning, flags } = aligned || raw;
   if (!aligned && metrics.status === 'DIFF' && pair.every(e => e.manifest?.platform === 'win' && e.cell.screen === 'palette') &&
       ['refSha','exeSha256'].some(k => pair[0].manifest[k] !== pair[1].manifest[k])) {
-    metrics.paletteShiftRejected = 'cross-commit';
+    metrics.paletteShiftRejected = !standard ? 'custom-threshold' : !sameProfile ? 'icc-mismatch' : 'cross-commit';
   }
   let map;
   if (metrics.count) {
@@ -195,7 +197,9 @@ function markdown(report) {
       '. Bảng và bản đồ dùng số sau khi căn. Cần rà chữ và viền trên PNG gốc.');
   }
   for (const row of rows.filter(r => r.paletteShiftRejected)) {
-    lines.push('', '- ' + row.file + ' · cross-commit · giữ DIFF gốc vì chưa đủ điều kiện căn Palette.');
+    const reason = row.paletteShiftRejected === 'custom-threshold' ? 'ngưỡng tùy chỉnh tắt căn Palette'
+      : row.paletteShiftRejected === 'icc-mismatch' ? 'hồ sơ ICC không khớp' : 'chưa đủ điều kiện căn Palette';
+    lines.push('', '- ' + row.file + ' · ' + row.paletteShiftRejected + ' · giữ DIFF gốc vì ' + reason + '.');
   }
   for (const e of errors) lines.push('', '- ' + (e.file ?? '') + ' ' + e.reason);
   return lines.join('\n') + '\n';

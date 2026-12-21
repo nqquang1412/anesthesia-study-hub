@@ -220,12 +220,17 @@ export async function captureCell(cdp, cell, out) {
     return bytes;
   }
   try {
-    let bytes;
+    let bytes, acquisitionFailed = false;
     try { bytes = await acquire(); }
+    catch (error) { acquisitionFailed = true; throw error; }
     finally {
       if (palette) {
         try { await paletteCaret(cdp, false); }
-        catch { stage = 'Không gỡ được CSS caret của Palette'; throw new Missing('caret'); }
+        catch (error) {
+          const reason = 'Không gỡ được CSS caret của Palette';
+          if (acquisitionFailed) cell.cleanupError = reason;
+          else { stage = reason; throw error; }
+        }
       }
     }
     stage = 'Không ghi được PNG đục 1280×820';

@@ -1,13 +1,15 @@
 // Chỉ căn Palette Windows. Với viewport DPR 1, tọa độ CSS trùng pixel ảnh.
 function sameEnvironment({ manifest: m, cell: c }, reference) {
   const v = c.viewport;
+  const nativeDpr = m?.environment?.[c.theme]?.native?.dpr;
   return m?.platform === 'win' && m.inputsVerified === true && c.status === 'PASS' &&
     c.screen === 'palette' && ['ivory','hybrid','obsidian'].includes(c.theme) &&
     c.file === 'win-' + c.theme + '-palette.png' && c.file === reference.cell.file &&
     c.scrollUnstable !== true && c.runningAnimations === 0 && c.reducedMotion === true &&
     v?.width === 1280 && v.height === 820 && Number.isFinite(v.dpr) && Math.abs(v.dpr - 1) < 1e-6 &&
     v.dpr === reference.cell.viewport.dpr &&
-    m.environment?.[c.theme]?.native?.dpr === reference.manifest.environment?.[c.theme]?.native?.dpr &&
+    Number.isFinite(nativeDpr) && nativeDpr > 0 &&
+    nativeDpr === reference.manifest.environment?.[c.theme]?.native?.dpr &&
     /^[a-f0-9]{40}$/.test(m.refSha) && /^[a-f0-9]{64}$/.test(m.exeSha256) &&
     /^[a-f0-9]{64}$/.test(m.seedSha256) && typeof m.webView2Version === 'string' && !!m.webView2Version.trim() &&
     ['seedSha256','webView2Version'].every(k => m[k] === reference.manifest[k]);
@@ -71,7 +73,7 @@ function translate(head, { left, top, right, bottom }, dy) {
 
 // Ở 120 DPI, một pixel vật lý bằng 0,8 px trên ảnh CDP. So hai mép
 // tại điểm giữa bằng nội suy dọc đối xứng, chỉ sau khi phép dịch nguyên
-// đã đạt mọi chốt cùng bản. Không nội suy chữ, thân chip hoặc ngoài hộp.
+// đã đạt ngưỡng và khớp mọi pixel ngoài viền trong hộp.
 function sampleEdges(base, head, shifted, band, edge, dy, distance) {
   const a = Buffer.from(base.data), b = Buffer.from(shifted.data);
   const step = dy * base.width * 4, w = distance / 2;
@@ -93,6 +95,42 @@ function sampleEdges(base, head, shifted, band, edge, dy, distance) {
   return [{ ...base, data: a }, { ...head, data: b }];
 }
 
+// Nếu hai khoảng màu của hai hàng gốc rời nhau trên bất kỳ kênh nào,
+// nội suy có thể làm mờ một hàng viền mới hoặc đổi màu thật.
+function colorRangesOverlap(a, b, i, stepA, stepB) {
+  for (let k = i; k < i + 3; k++) {
+    if (Math.max(a[k], a[k + stepA]) < Math.min(b[k], b[k + stepB]) ||
+        Math.max(b[k], b[k + stepB]) < Math.min(a[k], a[k + stepA])) return false;
+  }
+  return true;
+}
+
+// Kiểm tra trước và sau nội suy riêng cho hai bản khác nhau.
+function crossEdges(base, head, raw, band, chips, separator, dy) {
+  const { width, data: a } = base, b = head.data, step = dy * width * 4;
+  function originalEdge(x, y) {
+    // Phải có sai khác gốc ngay trên hai hàng đang so hoặc hàng kề chúng.
+    // Nếu không, chính phép dịch đã tạo ra sai khác trên một dải phẳng.
+    const changed = [-1, 0, 1, 2].some(offset => {
+      const row = y + offset * dy;
+      return row >= band.top && row < band.bottom && raw.flags[row * width + x] === 2;
+    });
+    return changed && colorRangesOverlap(a, b, (y * width + x) * 4, step, step);
+  }
+  function corner(x, y) {
+    // Viền thẳng phải khớp. Chỉ giữ dư ở góc bo đã lệch trên ảnh gốc,
+    // có chuyển màu ở cả hai phía và còn giao màu trên hai đoạn nội suy.
+    const p = y * width + x, i = p * 4;
+    return y < separator && raw.flags[p] === 2 && chips.some(c =>
+      Math.min(Math.abs(x - c.x), Math.abs(x - c.x - c.width)) <= c.height / 4 &&
+      Math.min(Math.abs(y - c.y), Math.abs(y - c.y - c.height)) <= c.height / 4) &&
+      a.readUIntBE(i, 3) !== a.readUIntBE(i - step, 3) &&
+      b.readUIntBE(i, 3) !== b.readUIntBE(i + step, 3) &&
+      colorRangesOverlap(a, b, i, -step, step);
+  }
+  return { originalEdge, corner };
+}
+
 export function alignPalette(pair, donor, raw, base, head, measure) {
   const { width, height, count, comparedPixels } = raw.metrics;
   if (width !== 1280 || height !== 820 || raw.maskWarning || raw.metrics.status !== 'DIFF') return;
@@ -106,6 +144,12 @@ export function alignPalette(pair, donor, raw, base, head, measure) {
   const edge = (x, y) => y >= separator || chips.some(c =>
     x >= Math.floor(c.x) - 1 && x <= Math.ceil(c.x + c.width) &&
     Math.min(Math.abs(y - c.y), Math.abs(y - c.y - c.height)) <= c.height / 4);
+  function matchesExcept(flags, allowed) {
+    for (let y = top; y < bottom; y++) for (let x = left; x < right; x++) {
+      if (flags[y * width + x] === 2 && !allowed(x, y)) return false;
+    }
+    return true;
+  }
   let outside = count;
   const moved = new Set();
   for (let y = top; y < bottom; y++) for (let x = left; x < right; x++) {
@@ -123,25 +167,25 @@ export function alignPalette(pair, donor, raw, base, head, measure) {
     const shifted = translate(head, band, dy);
     let aligned = measure(base, shifted);
     if (aligned.metrics.status === 'DIFF') continue;
-    // Không mask trong hộp và không đổi ngoài hộp. Khi khác ref hoặc EXE,
-    // cả hộp (kể cả viền) phải có đúng 0 pixel ΔE ≥ 2 sau dịch nguyên.
+    // Ngoài hộp không đổi. Thân chữ và khoảng trống phải khớp trước khi căn viền.
     const remaining = aligned.metrics.count - outside;
-    if (cross && remaining !== 0) continue;
     const shift = { mode: cross ? 'cross-commit' : 'same-build', headSampleDy: dy, band,
       layoutSource: source, outsideCount: outside, outsidePixels, raw: raw.metrics };
     if (remaining) {
-      let valid = true;
-      for (let y = top; y < bottom && valid; y++) for (let x = left; x < right; x++) {
-        if (aligned.flags[y * width + x] === 2 && !edge(x, y)) { valid = false; break; }
-      }
-      if (!valid) continue;
-      const nativeDpr = pair.map(({ manifest, cell }) => manifest.environment?.[cell.theme]?.native?.dpr);
-      if (nativeDpr.every(d => d === 1.25)) {
-        const distance = 1 / nativeDpr[0];
+      const nativeDpr = pair[0].manifest.environment[pair[0].cell.theme].native.dpr;
+      if (cross && nativeDpr !== 1.25) continue;
+      const checks = cross && crossEdges(base, head, raw, band, chips, separator, dy);
+      if (!matchesExcept(aligned.flags, (x, y) => edge(x, y) && (!cross || checks.originalEdge(x, y)))) continue;
+      if (nativeDpr === 1.25) {
+        const distance = 1 / nativeDpr;
         shift.integer = aligned.metrics;
         shift.edgeDy = dy * distance;
         aligned = measure(...sampleEdges(base, head, shifted, band, edge, dy, distance));
         if (aligned.metrics.status === 'DIFF') continue;
+        if (cross) {
+          if (aligned.metrics.count >= shift.integer.count || !matchesExcept(aligned.flags, checks.corner)) continue;
+          shift.mode = 'cross-commit+edges';
+        }
       }
     }
     aligned.metrics.status = 'WITHIN';

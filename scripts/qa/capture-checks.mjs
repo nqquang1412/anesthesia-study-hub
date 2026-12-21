@@ -293,6 +293,22 @@ test('Windows · Palette không dùng ảnh khi CSS caret bị chặn hoặc kh�
   }
 });
 
+test('Windows · lỗi kép CDP giữ nguyên lỗi chụp và ghi riêng lỗi gỡ caret', async t => {
+  const { cdp, cell } = paletteFixture(), out = fixture(t);
+  const send = cdp.send;
+  cdp.send = async (method, params) => {
+    if (method === 'Page.captureScreenshot') throw new Missing('timeout');
+    return send(method, params);
+  };
+  cdp.env.document.getElementById = () => { throw new Error('DOM_PRIVATE'); };
+  assert.equal(await windows(cdp, cell, out), null);
+  assert.equal(cell.status, 'NOT_TESTED');
+  assert.match(cell.reason, /ảnh hoặc hình học Palette.*hết thời gian chờ/);
+  assert.match(cell.cleanupError, /gỡ được CSS caret/);
+  assert.ok(!JSON.stringify(cell).includes('DOM_PRIVATE'));
+  assert.ok(!fs.existsSync(path.join(out, cell.file)));
+});
+
 test('Windows · đối chứng Palette đo layout gốc, không chèn CSS hay chụp lại', async () => {
   const { cdp, samples } = paletteFixture();
   const state = await readLayout(cdp, 'ivory', 'palette');
