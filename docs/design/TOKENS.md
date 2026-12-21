@@ -1,0 +1,313 @@
+# Danh mục token giao diện
+
+Sinh từ `src/` bằng `npm run ds:catalog`. Chạy `npm run ds:check` để kiểm nguồn, stylelint, mốc nợ, test và danh mục.
+
+## 147 token theo giao diện
+
+Mỗi cột ghi giá trị mặc định của trang sau khi tra alias. Hybrid dùng nền tối và vùng giấy riêng. Các biểu thức phụ thuộc viewport, env() hoặc IME giữ nguyên trong bảng. Utility lấy từ cách dùng trong mã và @source inline.
+
+| Token | Vai trò | Ivory | Hybrid | Obsidian | Utility | Nguồn |
+| --- | --- | --- | --- | --- | --- | --- |
+| `--accent` | Màu nhấn | `#B84730` | `#F78E74` | `#F78E74` | — | `src/styles/tokens/modes.css`<br>`src/styles/tokens/semantic.css` |
+| `--accent-soft` | Màu nhấn | `rgba(200, 85, 61, 0.08)` | `rgba(200, 85, 61, 0.14)` | `rgba(200, 85, 61, 0.14)` | — | `src/styles/tokens/modes.css`<br>`src/styles/tokens/semantic.css` |
+| `--active-pill-bg` | Trạng thái điều khiển | `#FBF9F5` | `#282F3A` | `#282F3A` | — | `src/styles/tokens/modes.css`<br>`src/styles/tokens/semantic.css` |
+| `--active-pill-border` | Trạng thái điều khiển | `rgba(31, 27, 22, 0.12)` | `rgba(255, 255, 255, 0.12)` | `rgba(255, 255, 255, 0.12)` | — | `src/styles/tokens/modes.css`<br>`src/styles/tokens/semantic.css` |
+| `--active-pill-shadow` | Trạng thái điều khiển | `0 1px 3px rgba(24, 22, 19, 0.08), inset 0 1px 0 rgba(255, 255, 255, 0.9)` | `inset 0 1px 0 rgba(255, 255, 255, 0.14), 0 2px 8px rgba(0, 0, 0, 0.42)` | `inset 0 1px 0 rgba(255, 255, 255, 0.14), 0 2px 8px rgba(0, 0, 0, 0.42)` | — | `src/styles/tokens/modes.css`<br>`src/styles/tokens/semantic.css` |
+| `--android-inset-bottom` | Vùng nhìn và bàn phím | Khi chạy | Khi chạy | Khi chạy | — | `src/app/useImeSafeFocus.ts` |
+| `--android-inset-top` | Vùng nhìn và bàn phím | Khi chạy | Khi chạy | Khi chạy | — | `src/app/useImeSafeFocus.ts` |
+| `--ash-border` | Bề mặt và viền | `rgba(31, 27, 22, 0.14)` | `rgba(237, 237, 237, 0.08)` | `rgba(237, 237, 237, 0.08)` | — | `src/styles/tokens/modes.css`<br>`src/styles/tokens/semantic.css` |
+| `--ash-surface-alt` | Bề mặt và viền | `#F4F0E9` | `#282F3A` | `#282F3A` | — | `src/styles/tokens/modes.css`<br>`src/styles/tokens/semantic.css` |
+| `--bg-card` | Màu nền | `#FBF9F5` | `#1D222B` | `#1D222B` | `bg-[var(--bg-card)]` | `src/styles/tokens/modes.css`<br>`src/styles/tokens/semantic.css` |
+| `--bg-card-telemetry` | Màu nền | `#FBF9F5` | `#1D222B` | `#1D222B` | — | `src/styles/tokens/modes.css`<br>`src/styles/tokens/semantic.css` |
+| `--bg-page` | Màu nền | `#FBF9F5` | `#161A20` | `#161A20` | — | `src/styles/tokens/modes.css`<br>`src/styles/tokens/semantic.css` |
+| `--bg-raised` | Màu nền | `#F4F0E9` | `#282F3A` | `#282F3A` | `hover:bg-[var(--bg-raised)]` | `src/styles/tokens/modes.css`<br>`src/styles/tokens/semantic.css` |
+| `--bg-recessed` | Màu nền | `#F3EFE6` | `#14181E` | `#14181E` | — | `src/styles/tokens/modes.css`<br>`src/styles/tokens/semantic.css` |
+| `--bg-sidebar` | Màu nền | `#F3EFE6` | `#111317` | `#111317` | — | `src/styles/tokens/modes.css`<br>`src/styles/tokens/semantic.css` |
+| `--border` | Bề mặt và viền | `rgba(31, 27, 22, 0.14)` | `rgba(237, 237, 237, 0.08)` | `rgba(237, 237, 237, 0.08)` | `hover:border-[var(--border)]` | `src/styles/tokens/modes.css`<br>`src/styles/tokens/semantic.css` |
+| `--border-strong` | Bề mặt và viền | `rgba(31, 27, 22, 0.24)` | `rgba(237, 237, 237, 0.15)` | `rgba(237, 237, 237, 0.15)` | `border-[var(--border-strong)]` | `src/styles/tokens/modes.css`<br>`src/styles/tokens/semantic.css` |
+| `--btn-primary-bg` | Nút chính | `#C35039` | `#C35039` | `#C35039` | — | `src/styles/components/base.css`<br>`src/styles/tokens/primitives.css` |
+| `--btn-primary-fg` | Nút chính | `#FFFDF9` | `#FFFDF9` | `#FFFDF9` | — | `src/styles/tokens/primitives.css` |
+| `--control-compact` | Kích thước điều khiển | `32px` | `32px` | `32px` | — | `src/styles/components/control-states.css`<br>`src/styles/tokens/primitives.css` |
+| `--control-gap` | Kích thước điều khiển | `8px` | `8px` | `8px` | `gap-(--control-gap)` | `src/styles/tokens/primitives.css` |
+| `--control-label` | Kích thước điều khiển | `0.8125rem` | `0.8125rem` | `0.8125rem` | — | `src/styles/tokens/primitives.css` |
+| `--control-min` | Kích thước điều khiển | `36px` | `36px` | `36px` | — | `src/styles/components/control-states.css`<br>`src/styles/tokens/primitives.css` |
+| `--control-radius` | Kích thước điều khiển | `8px` | `8px` | `8px` | — | `src/styles/tokens/primitives.css` |
+| `--control-touch` | Kích thước điều khiển | `48px` | `48px` | `48px` | `min-h-touch` | `src/styles/tokens/primitives.css` |
+| `--coral` | Màu nhấn | `#AF3834` | `#D9534F` | `#D9534F` | — | `src/styles/tokens/modes.css`<br>`src/styles/tokens/semantic.css` |
+| `--danger` | Trạng thái phản hồi | `#A32C29` | `#FA8884` | `#FA8884` | — | `src/styles/tokens/modes.css`<br>`src/styles/tokens/semantic.css` |
+| `--danger-action` | Trạng thái phản hồi | `#AD402B` | `#AD402B` | `#AD402B` | — | `src/styles/tokens/primitives.css` |
+| `--danger-hover` | Trạng thái phản hồi | `#953623` | `#953623` | `#953623` | — | `src/styles/tokens/primitives.css` |
+| `--danger-soft` | Trạng thái phản hồi | `rgba(217, 83, 79, 0.10)` | `rgba(217, 83, 79, 0.12)` | `rgba(217, 83, 79, 0.12)` | `hover:bg-[var(--danger-soft)]` | `src/styles/tokens/modes.css`<br>`src/styles/tokens/semantic.css` |
+| `--deck-teal` | Màu bộ thẻ | `#14766c` | `#3fbab1` | `#3fbab1` | — | `src/features/flashcards/clozeReview.css` |
+| `--dialog-bottom` | Giới hạn hộp thoại | `max(24px, calc(max(env(safe-area-inset-bottom, 0px), var(--android-inset-bottom, 0px)) + 8px))` | `max(24px, calc(max(env(safe-area-inset-bottom, 0px), var(--android-inset-bottom, 0px)) + 8px))` | `max(24px, calc(max(env(safe-area-inset-bottom, 0px), var(--android-inset-bottom, 0px)) + 8px))` | — | `src/styles/components/dialogs.css` |
+| `--dialog-limit` | Giới hạn hộp thoại | `calc(var(--visible-height, 100dvh) - max(32px, calc(max(env(safe-area-inset-top, 0px), var(--android-inset-top, 32px)) + 8px)) - max(24px, calc(max(env(safe-area-inset-bottom, 0px), var(--android-inset-bottom, 0px)) + 8px)))` | `calc(var(--visible-height, 100dvh) - max(32px, calc(max(env(safe-area-inset-top, 0px), var(--android-inset-top, 32px)) + 8px)) - max(24px, calc(max(env(safe-area-inset-bottom, 0px), var(--android-inset-bottom, 0px)) + 8px)))` | `calc(var(--visible-height, 100dvh) - max(32px, calc(max(env(safe-area-inset-top, 0px), var(--android-inset-top, 32px)) + 8px)) - max(24px, calc(max(env(safe-area-inset-bottom, 0px), var(--android-inset-bottom, 0px)) + 8px)))` | `max-h-[calc(var(--dialog-limit)/2)]` | `src/styles/components/dialogs.css` |
+| `--dialog-top` | Giới hạn hộp thoại | `max(32px, calc(max(env(safe-area-inset-top, 0px), var(--android-inset-top, 32px)) + 8px))` | `max(32px, calc(max(env(safe-area-inset-top, 0px), var(--android-inset-top, 32px)) + 8px))` | `max(32px, calc(max(env(safe-area-inset-top, 0px), var(--android-inset-top, 32px)) + 8px))` | — | `src/styles/tokens/components.css` |
+| `--disabled-bg` | Trạng thái điều khiển | `#F3EFE6` | `#14181E` | `#14181E` | — | `src/styles/tokens/modes.css`<br>`src/styles/tokens/semantic.css` |
+| `--disabled-fg` | Trạng thái điều khiển | `#665E53` | `#9FAABA` | `#9FAABA` | — | `src/styles/tokens/modes.css`<br>`src/styles/tokens/semantic.css` |
+| `--dock-inset` | Vùng an toàn | `env(safe-area-inset-bottom, 0px)` | `env(safe-area-inset-bottom, 0px)` | `env(safe-area-inset-bottom, 0px)` | — | `src/styles/tokens/primitives.css` |
+| `--ease-standard` | Đường cong chuyển động | `cubic-bezier(0.22, 1, 0.36, 1)` | `cubic-bezier(0.22, 1, 0.36, 1)` | `cubic-bezier(0.22, 1, 0.36, 1)` | — | `src/styles/tokens/scales.css` |
+| `--focus-ring` | Trạng thái điều khiển | `#1F1B16` | `#EDEDED` | `#EDEDED` | — | `src/styles/components/control-states.css`<br>`src/styles/tokens/modes.css`<br>`src/styles/tokens/semantic.css` |
+| `--font-mono` | Kiểu chữ | `"JetBrains Mono", "Inter", ui-monospace, monospace` | `"JetBrains Mono", "Inter", ui-monospace, monospace` | `"JetBrains Mono", "Inter", ui-monospace, monospace` | — | `src/styles/tokens/semantic.css` |
+| `--font-sans` | Kiểu chữ | `"Inter", system-ui, -apple-system, sans-serif` | `"Inter", system-ui, -apple-system, sans-serif` | `"Inter", system-ui, -apple-system, sans-serif` | — | `src/styles/tokens/semantic.css` |
+| `--font-serif` | Kiểu chữ | `"Georgia", "Cambria", "Times New Roman", serif` | `"Georgia", "Cambria", "Times New Roman", serif` | `"Georgia", "Cambria", "Times New Roman", serif` | — | `src/styles/tokens/semantic.css` |
+| `--ime-inset` | Vùng nhìn và bàn phím | Khi chạy | Khi chạy | Khi chạy | — | `src/app/useImeSafeFocus.ts` |
+| `--info` | Trạng thái phản hồi | `#155D89` | `#4AA3DF` | `#4AA3DF` | — | `src/styles/tokens/modes.css`<br>`src/styles/tokens/semantic.css` |
+| `--info-soft` | Trạng thái phản hồi | `rgba(74, 163, 223, 0.10)` | `rgba(74, 163, 223, 0.12)` | `rgba(74, 163, 223, 0.12)` | — | `src/styles/tokens/modes.css`<br>`src/styles/tokens/semantic.css` |
+| `--inset-top` | Đổ bóng | `0 1px 2px rgba(24, 22, 19, 0.05)` | `inset 0 1px 0 rgba(255, 255, 255, 0.07)` | `inset 0 1px 0 rgba(255, 255, 255, 0.07)` | — | `src/styles/tokens/modes.css`<br>`src/styles/tokens/semantic.css` |
+| `--mark-ink` | Đọc và đánh dấu | `#502A0A` | `#502A0A` | `#502A0A` | — | `src/styles/tokens/primitives.css` |
+| `--mark-paper` | Đọc và đánh dấu | `#FFE2A1` | `#FFE2A1` | `#FFE2A1` | — | `src/styles/tokens/primitives.css` |
+| `--mask-edge` | Che ảnh | `#C8553D` | `#C8553D` | `#C8553D` | — | `src/styles/tokens/primitives.css` |
+| `--mask-fill` | Che ảnh | `#283943` | `#283943` | `#283943` | — | `src/styles/tokens/primitives.css` |
+| `--mask-idle` | Che ảnh | `#334953` | `#334953` | `#334953` | — | `src/styles/tokens/primitives.css` |
+| `--mask-selected` | Che ảnh | `#C35039` | `#C35039` | `#C35039` | — | `src/styles/tokens/primitives.css` |
+| `--mask-shade` | Che ảnh | `#11223499` | `#11223499` | `#11223499` | — | `src/styles/tokens/primitives.css` |
+| `--monitor-alert` | Bảng màu Monitor | `#D9534F` | `#D9534F` | `#D9534F` | — | `src/styles/tokens/primitives.css` |
+| `--monitor-capno` | Bảng màu Monitor | `#E09F3E` | `#E09F3E` | `#E09F3E` | `bg-[var(--monitor-capno)]` | `src/features/dashboard/dashboard.css`<br>`src/styles/tokens/primitives.css` |
+| `--monitor-ecg` | Bảng màu Monitor | `#4CA87A` | `#4CA87A` | `#4CA87A` | — | `src/features/dashboard/dashboard.css`<br>`src/styles/tokens/primitives.css` |
+| `--monitor-spo2` | Bảng màu Monitor | `#4AA3DF` | `#4AA3DF` | `#4AA3DF` | `bg-[var(--monitor-spo2)]` | `src/features/dashboard/dashboard.css`<br>`src/styles/tokens/primitives.css` |
+| `--motion-bar` | Thời lượng chuyển động | `200ms` | `200ms` | `200ms` | — | `src/styles/tokens/scales.css` |
+| `--motion-control` | Thời lượng chuyển động | `150ms` | `150ms` | `150ms` | — | `src/styles/tokens/scales.css` |
+| `--motion-enter` | Thời lượng chuyển động | `180ms` | `180ms` | `180ms` | — | `src/styles/tokens/scales.css` |
+| `--motion-fade` | Thời lượng chuyển động | `160ms` | `160ms` | `160ms` | — | `src/styles/tokens/scales.css` |
+| `--motion-hover` | Thời lượng chuyển động | `140ms` | `140ms` | `140ms` | — | `src/styles/tokens/scales.css` |
+| `--motion-press` | Thời lượng chuyển động | `120ms` | `120ms` | `120ms` | — | `src/styles/tokens/scales.css` |
+| `--motion-scrim` | Thời lượng chuyển động | `240ms` | `240ms` | `240ms` | — | `src/styles/tokens/scales.css` |
+| `--motion-sheet` | Thời lượng chuyển động | `280ms` | `280ms` | `280ms` | — | `src/styles/tokens/scales.css` |
+| `--motion-slide` | Thời lượng chuyển động | `220ms` | `220ms` | `220ms` | — | `src/styles/tokens/scales.css` |
+| `--oc-height` | Che ảnh | `max(108px, calc(var(--visible-height, 100dvh) - 274px))` | `max(108px, calc(var(--visible-height, 100dvh) - 274px))` | `max(108px, calc(var(--visible-height, 100dvh) - 274px))` | — | `src/features/studio/image.css` |
+| `--ok` | Trạng thái phản hồi | `#216442` | `#4CA87A` | `#4CA87A` | — | `src/styles/tokens/modes.css`<br>`src/styles/tokens/semantic.css` |
+| `--ok-soft` | Trạng thái phản hồi | `rgba(76, 168, 122, 0.10)` | `rgba(76, 168, 122, 0.12)` | `rgba(76, 168, 122, 0.12)` | — | `src/styles/tokens/modes.css`<br>`src/styles/tokens/semantic.css` |
+| `--palette-inset` | Giới hạn hộp thoại | `max(28px, calc(env(safe-area-inset-top) + 4px))` | `max(28px, calc(env(safe-area-inset-top) + 4px))` | `max(28px, calc(env(safe-area-inset-top) + 4px))` | — | `src/styles/components/palette-layout.css` |
+| `--pdf-hit` | Đọc và đánh dấu | `#FFBD286E` | `#FFBD286E` | `#FFBD286E` | — | `src/styles/tokens/primitives.css` |
+| `--pdf-hit-edge` | Đọc và đánh dấu | `#AE5908` | `#AE5908` | `#AE5908` | — | `src/styles/tokens/primitives.css` |
+| `--radius-10` | Bo góc | `10px` | `10px` | `10px` | — | `src/styles/tokens/scales.css` |
+| `--radius-11` | Bo góc | `11px` | `11px` | `11px` | — | `src/styles/tokens/scales.css` |
+| `--radius-12` | Bo góc | `12px` | `12px` | `12px` | — | `src/styles/tokens/scales.css` |
+| `--radius-14` | Bo góc | `14px` | `14px` | `14px` | — | `src/styles/tokens/scales.css` |
+| `--radius-16` | Bo góc | `16px` | `16px` | `16px` | — | `src/styles/tokens/scales.css` |
+| `--radius-18` | Bo góc | `18px` | `18px` | `18px` | — | `src/styles/tokens/scales.css` |
+| `--radius-2` | Bo góc | `2px` | `2px` | `2px` | — | `src/styles/tokens/scales.css` |
+| `--radius-20` | Bo góc | `20px` | `20px` | `20px` | — | `src/styles/tokens/scales.css` |
+| `--radius-3` | Bo góc | `3px` | `3px` | `3px` | — | `src/styles/tokens/scales.css` |
+| `--radius-4` | Bo góc | `4px` | `4px` | `4px` | — | `src/styles/tokens/scales.css` |
+| `--radius-5` | Bo góc | `5px` | `5px` | `5px` | — | `src/styles/tokens/scales.css` |
+| `--radius-6` | Bo góc | `6px` | `6px` | `6px` | — | `src/styles/tokens/scales.css` |
+| `--radius-7` | Bo góc | `7px` | `7px` | `7px` | — | `src/styles/tokens/scales.css` |
+| `--radius-8` | Bo góc | `8px` | `8px` | `8px` | — | `src/styles/tokens/scales.css` |
+| `--radius-9` | Bo góc | `9px` | `9px` | `9px` | — | `src/styles/tokens/scales.css` |
+| `--radius-circle` | Bo góc | `50%` | `50%` | `50%` | — | `src/styles/tokens/scales.css` |
+| `--radius-pill` | Bo góc | `999px` | `999px` | `999px` | — | `src/styles/tokens/scales.css` |
+| `--radius-round` | Bo góc | `9999px` | `9999px` | `9999px` | — | `src/styles/tokens/scales.css` |
+| `--reader-backdrop` | Đọc và đánh dấu | `#F3EFE6` | `#F3EFE6` | `#14181E` | — | `src/styles/components/reader-immersive.css` |
+| `--reading-size` | Kiểu chữ | `1rem` | `1rem` | `1rem` | — | `src/styles/tokens/primitives.css` |
+| `--safe-foot` | Vùng an toàn | `max(env(safe-area-inset-bottom, 0px), 20px)` | `max(env(safe-area-inset-bottom, 0px), 20px)` | `max(env(safe-area-inset-bottom, 0px), 20px)` | — | `src/styles/components/ime.css`<br>`src/styles/components/shell-insets.css` |
+| `--safe-head` | Vùng an toàn | `max(max(env(safe-area-inset-top, 0px), var(--android-inset-top, 32px)), 32px)` | `max(max(env(safe-area-inset-top, 0px), var(--android-inset-top, 32px)), 32px)` | `max(max(env(safe-area-inset-top, 0px), var(--android-inset-top, 32px)), 32px)` | — | `src/styles/components/shell-insets.css` |
+| `--scrim` | Màn che | `rgb(0 0 0 / 56%)` | `rgb(0 0 0 / 56%)` | `rgb(0 0 0 / 56%)` | — | `src/styles/tokens/primitives.css` |
+| `--shadow-1` | Đổ bóng | `0 1px 2px rgba(24, 22, 19, 0.05)` | `inset 0 1px 0 rgba(255, 255, 255, 0.07)` | `inset 0 1px 0 rgba(255, 255, 255, 0.07)` | — | `src/styles/tokens/modes.css`<br>`src/styles/tokens/semantic.css` |
+| `--shadow-2` | Đổ bóng | `0 1px 3px rgba(24, 22, 19, 0.08), inset 0 1px 0 rgba(255, 255, 255, 0.9)` | `inset 0 1px 0 rgba(255, 255, 255, 0.14), 0 2px 8px rgba(0, 0, 0, 0.42)` | `inset 0 1px 0 rgba(255, 255, 255, 0.14), 0 2px 8px rgba(0, 0, 0, 0.42)` | — | `src/styles/tokens/modes.css`<br>`src/styles/tokens/semantic.css` |
+| `--shadow-3` | Đổ bóng | `0 12px 32px rgba(24, 22, 19, 0.12)` | `0 16px 40px rgba(0, 0, 0, 0.55)` | `0 16px 40px rgba(0, 0, 0, 0.55)` | — | `src/styles/tokens/modes.css`<br>`src/styles/tokens/semantic.css` |
+| `--shadow-float` | Đổ bóng | `0 12px 32px rgba(24, 22, 19, 0.12)` | `0 16px 40px rgba(0, 0, 0, 0.55)` | `0 16px 40px rgba(0, 0, 0, 0.55)` | — | `src/styles/tokens/modes.css`<br>`src/styles/tokens/semantic.css` |
+| `--sheet-height` | Giới hạn hộp thoại | `min(88dvh, calc(var(--visible-height, 100dvh) - max(28px, env(safe-area-inset-top))))` | `min(88dvh, calc(var(--visible-height, 100dvh) - max(28px, env(safe-area-inset-top))))` | `min(88dvh, calc(var(--visible-height, 100dvh) - max(28px, env(safe-area-inset-top))))` | — | `src/styles/components/evidence-sheet.css` |
+| `--space-1` | Khoảng cách | `1px` | `1px` | `1px` | — | `src/styles/tokens/scales.css` |
+| `--space-10` | Khoảng cách | `10px` | `10px` | `10px` | — | `src/styles/tokens/scales.css` |
+| `--space-11` | Khoảng cách | `11px` | `11px` | `11px` | — | `src/styles/tokens/scales.css` |
+| `--space-12` | Khoảng cách | `12px` | `12px` | `12px` | — | `src/styles/tokens/scales.css` |
+| `--space-14` | Khoảng cách | `14px` | `14px` | `14px` | — | `src/styles/tokens/scales.css` |
+| `--space-16` | Khoảng cách | `16px` | `16px` | `16px` | — | `src/styles/tokens/scales.css` |
+| `--space-18` | Khoảng cách | `18px` | `18px` | `18px` | — | `src/styles/tokens/scales.css` |
+| `--space-2` | Khoảng cách | `2px` | `2px` | `2px` | — | `src/styles/tokens/scales.css` |
+| `--space-20` | Khoảng cách | `20px` | `20px` | `20px` | — | `src/styles/tokens/scales.css` |
+| `--space-22` | Khoảng cách | `22px` | `22px` | `22px` | — | `src/styles/tokens/scales.css` |
+| `--space-24` | Khoảng cách | `24px` | `24px` | `24px` | — | `src/styles/tokens/scales.css` |
+| `--space-26` | Khoảng cách | `26px` | `26px` | `26px` | — | `src/styles/tokens/scales.css` |
+| `--space-28` | Khoảng cách | `28px` | `28px` | `28px` | — | `src/styles/tokens/scales.css` |
+| `--space-3` | Khoảng cách | `3px` | `3px` | `3px` | — | `src/styles/tokens/scales.css` |
+| `--space-30` | Khoảng cách | `30px` | `30px` | `30px` | — | `src/styles/tokens/scales.css` |
+| `--space-32` | Khoảng cách | `32px` | `32px` | `32px` | — | `src/styles/tokens/scales.css` |
+| `--space-36` | Khoảng cách | `36px` | `36px` | `36px` | — | `src/styles/tokens/scales.css` |
+| `--space-4` | Khoảng cách | `4px` | `4px` | `4px` | — | `src/styles/tokens/scales.css` |
+| `--space-5` | Khoảng cách | `5px` | `5px` | `5px` | — | `src/styles/tokens/scales.css` |
+| `--space-6` | Khoảng cách | `6px` | `6px` | `6px` | — | `src/styles/tokens/scales.css` |
+| `--space-7` | Khoảng cách | `7px` | `7px` | `7px` | — | `src/styles/tokens/scales.css` |
+| `--space-8` | Khoảng cách | `8px` | `8px` | `8px` | — | `src/styles/tokens/scales.css` |
+| `--space-9` | Khoảng cách | `9px` | `9px` | `9px` | — | `src/styles/tokens/scales.css` |
+| `--spacing-touch` | Kích thước điều khiển | `48px` | `48px` | `48px` | `min-h-touch` | `src/styles/tokens/scales.css` |
+| `--status-inset` | Vùng an toàn | `max(env(safe-area-inset-top, 0px), var(--android-inset-top, 32px))` | `max(env(safe-area-inset-top, 0px), var(--android-inset-top, 32px))` | `max(env(safe-area-inset-top, 0px), var(--android-inset-top, 32px))` | — | `src/styles/tokens/components.css` |
+| `--surface-paper-bg` | Bề mặt giấy | `#FBF9F5` | `#FBF9F5` | `#1D222B` | — | `src/styles/tokens/modes.css`<br>`src/styles/tokens/primitives.css` |
+| `--surface-paper-border` | Bề mặt giấy | `rgba(31, 27, 22, 0.14)` | `rgba(31, 27, 22, 0.14)` | `rgba(237, 237, 237, 0.08)` | — | `src/styles/tokens/modes.css`<br>`src/styles/tokens/primitives.css` |
+| `--surface-paper-fg` | Bề mặt giấy | `#1F1B16` | `#1F1B16` | `#EDEDED` | — | `src/styles/tokens/modes.css`<br>`src/styles/tokens/primitives.css` |
+| `--surface-paper-recessed` | Bề mặt giấy | `#F3EFE6` | `#F3EFE6` | `#14181E` | — | `src/styles/tokens/modes.css`<br>`src/styles/tokens/primitives.css` |
+| `--terracotta` | Màu nhấn | `#C8553D` | `#C8553D` | `#C8553D` | — | `src/styles/tokens/primitives.css` |
+| `--terracotta-ink` | Màu nhấn | `#B84730` | `#B84730` | `#B84730` | — | `src/styles/tokens/primitives.css` |
+| `--text-muted` | Màu chữ | `#665E53` | `#9FAABA` | `#9FAABA` | — | `src/styles/tokens/modes.css`<br>`src/styles/tokens/semantic.css` |
+| `--text-primary` | Màu chữ | `#1F1B16` | `#EDEDED` | `#EDEDED` | `text-[var(--text-primary)]` | `src/styles/tokens/modes.css`<br>`src/styles/tokens/semantic.css` |
+| `--text-secondary` | Màu chữ | `#5E554A` | `#B8C0CD` | `#B8C0CD` | — | `src/styles/tokens/modes.css`<br>`src/styles/tokens/semantic.css` |
+| `--visible-height` | Vùng nhìn và bàn phím | Khi chạy | Khi chạy | Khi chạy | — | `src/app/useImeSafeFocus.ts` |
+| `--visible-top` | Vùng nhìn và bàn phím | Khi chạy | Khi chạy | Khi chạy | — | `src/app/useImeSafeFocus.ts` |
+| `--warn` | Trạng thái phản hồi | `#814B00` | `#E09F3E` | `#E09F3E` | `text-[var(--warn)]` | `src/styles/tokens/modes.css`<br>`src/styles/tokens/semantic.css` |
+| `--warn-soft` | Trạng thái phản hồi | `rgba(224, 159, 62, 0.12)` | `rgba(224, 159, 62, 0.12)` | `rgba(224, 159, 62, 0.12)` | — | `src/styles/tokens/modes.css`<br>`src/styles/tokens/semantic.css` |
+| `--z-base` | Thứ tự lớp | `0` | `0` | `0` | `z-(--z-base)` | `src/styles/tokens/scales.css` |
+| `--z-content` | Thứ tự lớp | `4` | `4` | `4` | `z-(--z-content)` | `src/styles/tokens/scales.css` |
+| `--z-front` | Thứ tự lớp | `50` | `50` | `50` | `z-(--z-front)` | `src/styles/tokens/scales.css` |
+| `--z-modal` | Thứ tự lớp | `40` | `40` | `40` | `z-(--z-modal)` | `src/styles/tokens/scales.css` |
+| `--z-overlay` | Thứ tự lớp | `8` | `8` | `8` | `z-(--z-overlay)` | `src/styles/tokens/scales.css` |
+| `--z-panel` | Thứ tự lớp | `25` | `25` | `25` | — | `src/styles/tokens/scales.css` |
+| `--z-popover` | Thứ tự lớp | `35` | `35` | `35` | `z-(--z-popover)` | `src/styles/tokens/scales.css` |
+| `--z-status` | Thứ tự lớp | `30` | `30` | `30` | — | `src/styles/tokens/scales.css` |
+| `--z-toolbar` | Thứ tự lớp | `20` | `20` | `20` | `z-(--z-toolbar)` | `src/styles/tokens/scales.css` |
+
+## Vùng giấy của Hybrid
+
+Các khai báo chung với Ivory áp dụng trong `.ash-paper-surface`.
+
+| Token | Khai báo | Giá trị |
+| --- | --- | --- |
+| `--accent` | `var(--terracotta-ink)` | `#B84730` |
+| `--accent-soft` | `rgba(200, 85, 61, 0.08)` | `rgba(200, 85, 61, 0.08)` |
+| `--active-pill-bg` | `var(--surface-paper-bg)` | `#FBF9F5` |
+| `--active-pill-border` | `rgba(31, 27, 22, 0.12)` | `rgba(31, 27, 22, 0.12)` |
+| `--active-pill-shadow` | `var(--shadow-2)` | `0 1px 3px rgba(24, 22, 19, 0.08), inset 0 1px 0 rgba(255, 255, 255, 0.9)` |
+| `--ash-border` | `var(--border)` | `rgba(31, 27, 22, 0.14)` |
+| `--ash-surface-alt` | `var(--bg-raised)` | `#F4F0E9` |
+| `--bg-card` | `var(--surface-paper-bg)` | `#FBF9F5` |
+| `--bg-card-telemetry` | `var(--surface-paper-bg)` | `#FBF9F5` |
+| `--bg-page` | `var(--surface-paper-bg)` | `#FBF9F5` |
+| `--bg-raised` | `#F4F0E9` | `#F4F0E9` |
+| `--bg-recessed` | `var(--surface-paper-recessed)` | `#F3EFE6` |
+| `--bg-sidebar` | `var(--surface-paper-recessed)` | `#F3EFE6` |
+| `--border` | `var(--surface-paper-border)` | `rgba(31, 27, 22, 0.14)` |
+| `--border-strong` | `rgba(31, 27, 22, 0.24)` | `rgba(31, 27, 22, 0.24)` |
+| `--coral` | `#AF3834` | `#AF3834` |
+| `--danger` | `#A32C29` | `#A32C29` |
+| `--danger-soft` | `rgba(217, 83, 79, 0.10)` | `rgba(217, 83, 79, 0.10)` |
+| `--disabled-bg` | `var(--bg-recessed)` | `#F3EFE6` |
+| `--disabled-fg` | `var(--text-muted)` | `#665E53` |
+| `--focus-ring` | `var(--text-primary)` | `#1F1B16` |
+| `--info` | `#155D89` | `#155D89` |
+| `--info-soft` | `rgba(74, 163, 223, 0.10)` | `rgba(74, 163, 223, 0.10)` |
+| `--inset-top` | `var(--shadow-1)` | `0 1px 2px rgba(24, 22, 19, 0.05)` |
+| `--ok` | `#216442` | `#216442` |
+| `--ok-soft` | `rgba(76, 168, 122, 0.10)` | `rgba(76, 168, 122, 0.10)` |
+| `--shadow-1` | `0 1px 2px rgba(24, 22, 19, 0.05)` | `0 1px 2px rgba(24, 22, 19, 0.05)` |
+| `--shadow-2` | `0 1px 3px rgba(24, 22, 19, 0.08), inset 0 1px 0 rgba(255, 255, 255, 0.9)` | `0 1px 3px rgba(24, 22, 19, 0.08), inset 0 1px 0 rgba(255, 255, 255, 0.9)` |
+| `--shadow-3` | `0 12px 32px rgba(24, 22, 19, 0.12)` | `0 12px 32px rgba(24, 22, 19, 0.12)` |
+| `--shadow-float` | `var(--shadow-3)` | `0 12px 32px rgba(24, 22, 19, 0.12)` |
+| `--text-muted` | `#665E53` | `#665E53` |
+| `--text-primary` | `var(--surface-paper-fg)` | `#1F1B16` |
+| `--text-secondary` | `#5E554A` | `#5E554A` |
+| `--warn` | `#814B00` | `#814B00` |
+| `--warn-soft` | `rgba(224, 159, 62, 0.12)` | `rgba(224, 159, 62, 0.12)` |
+
+## Biến thể theo ngữ cảnh
+
+| Token | Điều kiện và selector | Khai báo |
+| --- | --- | --- |
+| `--btn-primary-bg` | `@media (prefers-contrast: more) > :where(:root), [data-theme]` | `var(--terracotta-ink)` |
+| `--control-compact` | `@media (max-width: 767.98px), (any-pointer: coarse) > :root, [data-theme]` | `var(--control-touch)` |
+| `--control-min` | `@media (max-width: 767.98px), (any-pointer: coarse) > :root, [data-theme]` | `var(--control-touch)` |
+| `--dialog-bottom` | `:root[data-ime-open] dialog.overlay-fullscreen` | `8px` |
+| `--dialog-limit` | `@media (max-width: 767.98px) > dialog.cmd-dialog` | `calc(var(--visible-height, 100dvh) - var(--dialog-top) - max(24px, var(--dock-inset)))` |
+| `--focus-ring` | `@media (forced-colors: active) > :root, [data-theme], .ash-paper-surface` | `Highlight` |
+| `--monitor-capno` | `[data-theme='light'] .dash-wrap` | `#a8610d` |
+| `--monitor-ecg` | `[data-theme='light'] .dash-wrap` | `#287951` |
+| `--monitor-spo2` | `[data-theme='light'] .dash-wrap` | `#2078ad` |
+| `--oc-height` | `@media (max-width: 859px), (max-height: 540px) > .oc-editor .oc-scroll` | `max(120px, 42dvh)` |
+| `--reader-backdrop` | `.pdf-reader[data-immersive="true"][data-reading-tone="night"]` | `#0F1216` |
+| `--reader-backdrop` | `.pdf-reader[data-immersive="true"][data-reading-tone="sepia"]` | `#E6DEC8` |
+| `--safe-foot` | `:root[data-ime-open] .ash-shell` | `8px` |
+
+## Biến do IME và viewport cấp khi chạy
+
+| Token | Giá trị từ setProperty | Nguồn |
+| --- | --- | --- |
+| `--android-inset-bottom` | `${bottom}px` | `src/app/useImeSafeFocus.ts` |
+| `--android-inset-top` | `${Math.ceil(native.top / dpr)}px` | `src/app/useImeSafeFocus.ts` |
+| `--ime-inset` | `${open ? inset : 0}px` | `src/app/useImeSafeFocus.ts` |
+| `--visible-height` | `${height}px` | `src/app/useImeSafeFocus.ts` |
+| `--visible-top` | `${top}px` | `src/app/useImeSafeFocus.ts` |
+
+## Cặp màu chữ và nền
+
+Các cặp token cùng xuất hiện trong một selector CSS hoặc style. Tỉ số dựa trên độ chói tương đối sRGB của hai màu đục. Cột Hybrid dùng nền mặc định của trang, cột Hybrid trên giấy dùng màu trong vùng giấy. Một cặp có thể chỉ xuất hiện ở một trong hai vùng. Dấu — chỉ cặp cần biết thêm nền bên dưới. Cần kiểm riêng các trạng thái và ảnh thực tế.
+
+| Chữ | Nền | Ivory | Hybrid | Obsidian | Hybrid trên giấy |
+| --- | --- | --- | --- | --- | --- |
+| `--accent` | `--accent-soft` | — | — | — | — |
+| `--accent` | `--active-pill-bg` | 5,02:1 | 5,83:1 | 5,83:1 | 5,02:1 |
+| `--bg-page` | `--text-primary` | 16,28:1 | 14,91:1 | 14,91:1 | 16,28:1 |
+| `--btn-primary-fg` | `--btn-primary-bg` | 4,57:1 | 4,57:1 | 4,57:1 | 4,57:1 |
+| `--btn-primary-fg` | `--danger-action` | 5,83:1 | 5,83:1 | 5,83:1 | 5,83:1 |
+| `--danger` | `--bg-card` | 6,77:1 | 6,78:1 | 6,78:1 | 6,77:1 |
+| `--danger` | `--bg-raised` | 6,27:1 | 5,73:1 | 5,73:1 | 6,27:1 |
+| `--danger` | `--danger-soft` | — | — | — | — |
+| `--disabled-fg` | `--disabled-bg` | 5,56:1 | 7,58:1 | 7,58:1 | 5,56:1 |
+| `--mark-ink` | `--mark-paper` | 9,93:1 | 9,93:1 | 9,93:1 | 9,93:1 |
+| `--ok` | `--bg-card` | 6,73:1 | 5,46:1 | 5,46:1 | 6,73:1 |
+| `--ok` | `--bg-recessed` | 6,17:1 | 6,10:1 | 6,10:1 | 6,17:1 |
+| `--ok` | `--ok-soft` | — | — | — | — |
+| `--surface-paper-bg` | `--warn` | 6,79:1 | 2,17:1 | 6,99:1 | 6,79:1 |
+| `--surface-paper-fg` | `--surface-paper-bg` | 16,28:1 | 16,28:1 | 13,63:1 | 16,28:1 |
+| `--text-muted` | `--bg-card` | 6,07:1 | 6,79:1 | 6,79:1 | 6,07:1 |
+| `--text-muted` | `--bg-page` | 6,07:1 | 7,43:1 | 7,43:1 | 6,07:1 |
+| `--text-muted` | `--bg-raised` | 5,62:1 | 5,73:1 | 5,73:1 | 5,62:1 |
+| `--text-muted` | `--bg-recessed` | 5,56:1 | 7,58:1 | 7,58:1 | 5,56:1 |
+| `--text-primary` | `--accent-soft` | — | — | — | — |
+| `--text-primary` | `--active-pill-bg` | 16,28:1 | 11,51:1 | 11,51:1 | 16,28:1 |
+| `--text-primary` | `--bg-card` | 16,28:1 | 13,63:1 | 13,63:1 | 16,28:1 |
+| `--text-primary` | `--bg-page` | 16,28:1 | 14,91:1 | 14,91:1 | 16,28:1 |
+| `--text-primary` | `--bg-raised` | 15,07:1 | 11,51:1 | 11,51:1 | 15,07:1 |
+| `--text-primary` | `--bg-recessed` | 14,92:1 | 15,21:1 | 15,21:1 | 14,92:1 |
+| `--text-primary` | `--ok-soft` | — | — | — | — |
+| `--text-primary` | `--warn-soft` | — | — | — | — |
+| `--text-secondary` | `--bg-card` | 6,95:1 | 8,71:1 | 8,71:1 | 6,95:1 |
+| `--text-secondary` | `--bg-page` | 6,95:1 | 9,53:1 | 9,53:1 | 6,95:1 |
+| `--text-secondary` | `--bg-raised` | 6,43:1 | 7,36:1 | 7,36:1 | 6,43:1 |
+| `--text-secondary` | `--bg-recessed` | 6,37:1 | 9,72:1 | 9,72:1 | 6,37:1 |
+| `--warn` | `--warn-soft` | — | — | — | — |
+
+## Tham chiếu chưa có định nghĩa
+
+| Biến | Tệp | Vị trí | Phụ trách | Hạn |
+| --- | --- | --- | --- | --- |
+| `--bg-surface` | `src/features/settings/RestorePreflightDialog.tsx` | `preflight.requiresOverwriteAck > label > background` | Frontend | RM-31 |
+| `--bg-surface` | `src/features/settings/RestorePreflightDialog.tsx` | `restore-preflight-comparison > thead > tr > background` | Frontend | RM-31 |
+| `--bg-surface` | `src/features/settings/RestorePreflightDialog.tsx` | `restore-preflight-disk-info > background` | Frontend | RM-31 |
+| `--bg-surface` | `src/features/settings/RestorePreflightDialog.tsx` | `restore-preflight-meta > background` | Frontend | RM-31 |
+| `--bg-surface` | `src/features/settings/SyncAndBackupPanel.tsx` | `verified-backups-list > span backup-kind-${entry.fileName} > background` | Frontend | RM-31 |
+
+## Cách giảm nợ
+
+So sánh từng vị trí dựa trên tệp, selector hoặc cấu trúc JSX, thuộc tính và giá trị vi phạm. Với style, mốc khóa vị trí để cho phép thay giá trị tại chỗ. Các dấu vết giống nhau được đếm riêng.
+
+CI đối chiếu SHA nền của PR hoặc SHA trước push. Khi chạy thủ công, cục bộ hoặc không có SHA hợp lệ, bộ kiểm tìm tổ tiên chung với origin/main. Nếu tổ tiên là HEAD, bộ kiểm dùng cha thứ nhất. Thiếu lịch sử tin cậy sẽ làm kiểm tra thất bại. Lần khởi tạo #181 dùng cây src đã xác minh của RM-15b.
+
+Tỷ lệ spacing D2 tính mọi khai báo margin, padding và gap trong CSS, kể cả reset. Trần vẫn là 20%. Khai báo có cả biến và số được báo riêng. Mốc theo vị trí bỏ qua reset như 0, auto, inherit, env(safe-area-inset-top, 0px) và 0 var(--space-4). Số đo khác 0 trong hàm hoặc fallback vẫn bị kiểm.
+
+Mẫu số vùng chạm gồm min-height 48 px trong CSS, style và utility tương đương, kể cả min-h-12 và min-h-[48px]. Chỉ lớp min-h-touch được dùng thật mới tính vào tử số.
+
+Xem vị trí bằng `node scripts/ds-metrics.mjs --details`. Sau khi xóa nợ, chạy `node scripts/ds-metrics.mjs --prune` để thu hẹp mốc đã đối chiếu với Git.
+
+## Khi bắt đầu RM-31
+
+Ngay trong thay đổi mở đầu RM-31, xóa các tham chiếu đến hạn rồi chạy lệnh sau trong PowerShell. Đưa cả `scripts/ds-debt.json` và catalog đã sinh vào cùng PR. Danh sách `started` của mốc phiên bản 2 chỉ được bổ sung. Mỗi ngoại lệ hết hạn khi mã trong `expires` đã xuất hiện. W3 có thể thực hiện RM-32 trước RM-31.
+
+```powershell
+$previousMilestone = $env:DS_MILESTONE
+try {
+  $env:DS_MILESTONE = 'RM-31'
+  node scripts/ds-metrics.mjs --prune
+  if ($LASTEXITCODE -ne 0) { throw 'Chưa xử lý hết nợ đến hạn' }
+  npm run ds:catalog
+  if ($LASTEXITCODE -ne 0) { throw 'Lỗi sinh catalog' }
+  npm run ds:check
+  if ($LASTEXITCODE -ne 0) { throw 'Lỗi kiểm giao diện' }
+} finally {
+  $env:DS_MILESTONE = $previousMilestone
+}
+```
+
+Bộ kiểm cũng nhận mã công việc ở đầu tên nhánh sau tiền tố, đầu tiêu đề PR hoặc đầu dòng đầu tiên của thông điệp push. Tín hiệu RM-31 ở bất kỳ nguồn nào cũng buộc ghi mốc và xóa nợ, kể cả khi nguồn khác ghi mã khác. Nhắc hạn ở phần mô tả không kích hoạt mốc.
+
+Khi nhánh chỉ ghi số Issue hoặc mất metadata, CI ngoại tuyến chỉ biết mốc đã lưu. Nếu chưa ghi mốc và thiếu cả tín hiệu RM-31, bộ kiểm không thể tự biết thời điểm đội bắt đầu công việc. Thay đổi Settings không tự kích hoạt hạn.
+
+Trần tạm theo D2 cho width @media, radius và duration là 19, 19 và 10. @container có trần riêng 24. Các mục tiêu còn mở gồm width ≤ 6 tại #186, radius ≤ 7 tại RM-16, duration ≤ 5 tại RM-19, tối đa 60 style động tại RM-17d và min-h-touch ≥ 90% khai báo 48 px.

@@ -1,0 +1,660 @@
+import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
+import { readFileSync } from 'node:fs';
+import { matchesGlob } from 'node:path';
+import test from 'node:test';
+import { catalog, verifyCatalog } from './ds-catalog.mjs';
+import { css, dialog, fixture, panel, primitive, tsx } from './ds-fixtures.mjs';
+import { measure } from './ds-measure.mjs';
+import { advance, check, debtFile, milestoneSignals, selectBase, serialize, snapshot } from './ds-ratchet.mjs';
+import { deck, imeFile, imeNames, productFile } from './ds-source.mjs';
+
+const original = await measure(fixture());
+const lock = snapshot(original);
+
+function changed(file, transform) {
+  const files = fixture();
+  const source = files.get(file);
+  const next = transform(source);
+  assert.notEqual(next, source);
+  files.set(file, next);
+  return measure(files);
+}
+
+function rejects(result, rule) {
+  // Dùng chính kết quả vi phạm làm mốc mới cũng phải trượt.
+  const wrong = snapshot(result);
+  const issues = check(result, wrong, lock);
+  assert.ok(issues.some(d => d.rule === rule), JSON.stringify(issues));
+}
+
+test('nguồn hợp lệ, token xuyên CSS/TSX, IME, utility, số theo tệp và ngoại lệ 4+1', () => {
+  assert.deepEqual(check(original, JSON.parse(serialize(lock)), lock), []);
+  assert.equal(original.z.length, 3);
+  assert.equal(original.heights[0].name, 'min-h-touch');
+  assert.equal(original.counts.media, 1);
+  assert.equal(original.counts.container, 2);
+  assert.equal(lock.styles[dialog], 4);
+  assert.equal(lock.styles[panel], 1);
+  assert.equal(lock.exceptions.length, 5);
+  assert.equal(original.uses.get('--deck-teal')[0].file, deck + 'FlashcardsView.tsx');
+  for (const name of imeNames) assert.equal(original.defs.get(name)[0].kind, 'runtime');
+});
+
+test('phạm vi bao gồm src/features và tách test, helper, fixture', () => {
+  for (const file of [css, tsx, imeFile, 'src/testimonials.ts']) assert.ok(productFile(file));
+  for (const file of ['src/__tests__/a.ts', 'src/a.spec.tsx', 'src/test/s.css', 'src/x.test.ts',
+    'src/fixtures/f.ts', 'src/app/appSmokeFixture.ts', 'src/styles/testCss.ts']) assert.ok(!productFile(file));
+});
+
+test('đổi thứ tự đọc, import, dòng và chú thích không chuyển nợ', async () => {
+  const files = fixture();
+  files.set(css, '@import "demo.css";\n/* z-index: 45; color: #abc */\n' + files.get(css));
+  files.set(dialog, "import { X } from './X';\n\n// var(--missing) #abc\n" + files.get(dialog));
+  const next = await measure(new Map([...files].reverse()));
+  assert.deepEqual(check(next, lock, lock), []);
+  assert.equal(catalog(next), catalog(original));
+});
+
+for (const [file, snippet, rule] of [
+  [css, '.new { fill: #abcdef; }', 'hex'],
+  [primitive, '.new { color:#f1f1f1; }', 'hex'],
+  [primitive, '.new { --shade: #ffee0099; }', 'hex'],
+  [tsx, 'const colors = ["#abc", "#abcf"];', 'hex'],
+  [tsx, 'const cls = "hover:text-[#ff00aa]";', 'hex'],
+  [css, '.new { z-index: -1 !important; }', 'z-index'],
+  [css, '.new { Z-INDEX: 0; }', 'z-index'],
+  [css, '.new { z-index: calc(var(--z-overlay) + 1); }', 'z-index'],
+  [css, '.new { z-index: var(--z-overlay, 2); }', 'z-index'],
+  [css, '.new { @apply md:z-40; }', 'z-index'],
+  [css, '@source inline("z-50");', 'z-index'],
+  [tsx, 'const item = <Box zIndex={8} />;', 'z-index'],
+  [tsx, 'el.style["setProperty"]("z-index", "0");', 'z-index'],
+  [tsx, 'const s = { zIndex: 12 };', 'z-index'],
+  [tsx, 'const s = { "zIndex": "35" };', 'z-index'],
+  [tsx, 'const s = { ["z-index"]: -8 };', 'z-index'],
+  [tsx, 'const s = { ["z" + "Index"]: 30 };', 'z-index'],
+  [tsx, 'el.style.zIndex = "1";', 'z-index'],
+  [tsx, 'el.style["zIndex"] = "1";', 'z-index'],
+  [tsx, 'el.style.setProperty("z-index", "1");', 'z-index'],
+  [tsx, 'el.style.cssText = "position:absolute; z-index:4";', 'z-index'],
+  [tsx, 'const s = <b style={{ zIndex: ok ? 10 : 20 }} />;', 'z-index'],
+  ...['z-10', 'z-0', '-z-20', '!z-30', 'z-50!', 'z-[999]', 'z-[-1]', 'z-[calc(1+2)]', 'hover:!z-[9]',
+    '[z-index:80]', 'md:[z-index:-2]', '[&>div]:focus:z-50', 'hover:-z-10!', 'z-(--ink)'].map(cls =>
+    [tsx, `const s = <div className="${cls}" />;`, 'z-index']),
+  [tsx, 'const cls = `sm:z-${level}`;', 'z-index'],
+  [tsx, 'const cls = "z-" + "99";', 'z-index'],
+  [css, '.new { inset: var(--missing, 4px); }', 'var() thiếu'],
+  [tsx, 'const s = "var(--missing)";', 'var() thiếu'],
+  [tsx, 'const s = "bg-(--missing)";', 'var() thiếu'],
+  [css, '.new { --unused: var(--ink); }', 'unused'],
+  [css, '.new { --dead-a: var(--dead-b); --dead-b: var(--dead-a); }', 'unused'],
+  [css, '.new { /* stylelint-disable */ color: red; }', 'stylelint'],
+  [css, '.new { border-radius: 9px; }', 'stylelint'],
+  [css, '.new { font-size: 12px; }', 'stylelint'],
+  [tsx, 'const s = { color: "white" };', 'strict-inline'],
+  [tsx, 'const s = "text-[11px]";', 'strict-utility'],
+  [tsx, 'const s = "rounded-[18px]";', 'strict-utility'],
+  [tsx, 'const s = "md:mt-[3px]";', 'spacing'],
+  [tsx, 'const s = "min-[369px]:hidden";', '@media'],
+  [tsx, 'const s = "@max-[16rem]:block";', '@container'],
+  [css, '.new { transition: opacity 500ms ease-in; }', 'motion'],
+  [css, '.new { padding: 0 16px; }', 'spacing'],
+  [css, '.new { padding: var(--space-4) 16px; }', 'spacing-mixed'],
+  [css, '.new { padding: var(--space-4, 16px); }', 'spacing-mixed'],
+  [css, '.new { gap: min(var(--space-4), calc(0px + .5rem)); }', 'spacing-mixed'],
+  [css, '.new { margin: env(safe-area-inset-left, max(0px, 2px)); }', 'spacing'],
+  [css, '.new { margin: auto 0 -4px; }', 'spacing'],
+  [tsx, 'const cls = "data-[open]:[padding:0_16px]";', 'spacing'],
+  [tsx, 'const cls = "md:p-[var(--space-4)_16px]";', 'spacing-mixed'],
+  [css, '@media (width >= 768px) { .x { display: grid; } }', '@media'],
+  [css, '@container test (width < 32rem) { .x { display: grid; } }', '@container'],
+  [tsx, 'const cls = "min-h-12";', 'min-height-48'],
+  [dialog, 'const fifth = <div style={{ background: "var(--bg-surface)" }} />;', 'var() thiếu'],
+  [panel, 'const fake = "var(--bg-surface)";', 'var() thiếu'],
+]) {
+  test(`chặn ${rule} · ${snippet}`, async () => rejects(await changed(file, s => s + '\n' + snippet), rule));
+}
+
+test('chặn đổi ngữ cảnh trong cùng tệp, kể cả cùng số lượng', async () => {
+  rejects(await changed(dialog, s => s.replace('restore-preflight-meta', 'other')), 'var() thiếu');
+  rejects(await changed(dialog, s => s.replace('data-testid=', 'id=')), 'var() thiếu');
+  rejects(await changed(dialog, s => s.replace('div data-testid=', 'div id=')), 'var() thiếu');
+  rejects(await changed(panel, s => s.replace('backup-kind-', 'backup-row-')), 'var() thiếu');
+  rejects(await changed(tsx, s => s.replace('"old"', '"new"')), 'style');
+  rejects(await changed(css, s => s.replace('.old', '.new')), 'stylelint');
+});
+
+test('không bù bằng cách xóa lần dùng cũ rồi nhân đôi một lần dùng còn nợ', async () => {
+  const extra = await changed(dialog, s => s.replace('restore-preflight-meta', 'restore-preflight-disk-info'));
+  rejects(extra, 'var() thiếu');
+  rejects(extra, 'style');
+});
+
+test('trần D2 vẫn áp dụng khi mọi khai báo đều dùng token và mốc đã bị thay', async () => {
+  for (const [rule, prefix, prop, n, unit] of [
+    ['layers', 'z', 'z-index', 9, ''], ['radius', 'r', 'border-radius', 19, 'px'],
+    ['duration', 'time', 'transition-duration', 10, 'ms'],
+  ]) {
+    const added = Array.from({ length: n }, (_, i) =>
+      `.item${i} { --${prefix}-${i}: ${i + 1000}${unit}; ${prop}: var(--${prefix}-${i}); }`
+    ).join('\n');
+    rejects(await changed(css, s => s + added), rule);
+  }
+  const extraEase = '.new { transition-timing-function: ease-in, ease-out, steps(2); }';
+  rejects(await changed(css, s => s + extraEase), 'easing');
+  rejects(await changed(css, s => s + '.new { gap: 2rem; }'), 'spacing > 20%');
+});
+
+test('stylelint kiểm độc lập cả bốn nhóm thuộc tính', async () => {
+  const r = await changed(css, s => s + '.new { color:red; z-index:2; border-radius:1px; font-size:15px; }');
+  const warnings = r.debts.filter(d => d.rule === 'stylelint' && d.context === '.new');
+  assert.deepEqual(warnings.map(d => d.prop).sort(), ['border-radius', 'color', 'font-size', 'z-index']);
+});
+
+test('chặn chuyển nợ sang tệp khác và đổi cả mốc để bù', async () => {
+  const files = fixture();
+  files.set('src/features/Other.tsx', files.get(tsx));
+  files.delete(tsx);
+  rejects(await measure(files), 'style');
+  files.set('src/features/Other.tsx', files.get(dialog));
+  files.delete(dialog);
+  rejects(await measure(files), 'var() thiếu');
+});
+
+test('không công nhận token không có nguồn runtime hoặc chỉ có trong chú thích', async () => {
+  for (const name of imeNames) {
+    rejects(await changed(imeFile, s => s.replace(`root.style.setProperty('${name}'`, `// root.style.setProperty('${name}'`)), 'IME.setProperty');
+  }
+  rejects(await changed(imeFile, s => s.replace('document.documentElement', 'other')), 'IME.setProperty');
+  rejects(await changed(deck + 'FlashcardsView.tsx', s => '//' + s), 'CSS → TSX');
+  rejects(await changed(deck + 'clozeReview.css', () => ''), 'var() thiếu');
+});
+
+test('từ chối nới trần, sửa dấu vết, thêm ngoại lệ, đổi chủ hoặc kéo hạn', () => {
+  for (const tamper of [
+    x => x.version++, x => x.started.pop(), x => x.started.push('RM-15'), x => x.styles[dialog]++, x => x.caps.radius++, x => x.caps.easing++,
+    x => x.exceptions.push(x.exceptions[0]), x => x.exceptions[0].owner = 'other',
+    x => x.exceptions[0].expires = 'RM-32', x => x.sites[dialog].style.pop(), x => x.extra = true,
+  ]) {
+    const modified = structuredClone(lock);
+    tamper(modified);
+    assert.ok(check(original, modified, lock).length);
+  }
+});
+
+for (const [label, env, local = ''] of [
+  ['PR có mã nhánh', { GITHUB_HEAD_REF: 'ds/rm-31_preflight' }],
+  ['PR chỉ có số Issue', { GITHUB_HEAD_REF: 'fix/215-restore', DS_PR_TITLE: '[DS] RM-31a · sửa' }],
+  ['push', { GITHUB_REF_NAME: 'main', DS_PUSH_TITLE: 'fix(settings): RM-31 · sửa\nmô tả' }],
+  ['workflow_dispatch', { GITHUB_REF_NAME: 'fix/RM-31a' }],
+  ['cục bộ', {}, 'fix/rm-31_restore'],
+  ['mốc chỉ định', { DS_MILESTONE: '31' }],
+  ['tín hiệu xung đột', { GITHUB_HEAD_REF: 'ds/rm-31_preflight', DS_PR_TITLE: 'RM-32', DS_MILESTONE: 'RM-15' }],
+]) {
+  test(`chặn đúng hạn trên ${label} dù mốc chưa cập nhật`, () => {
+    const signals = milestoneSignals(env, local);
+    const issues = check(original, lock, lock, signals);
+    assert.equal(issues.filter(d => d.value.includes('Đã đến RM-31')).length, 5);
+    assert.deepEqual(advance(lock, signals), ['RM-15', 'RM-31']);
+  });
+}
+
+test('nhắc hạn, số Issue, RM khác và thiếu metadata không tự kích hoạt RM-31', () => {
+  for (const env of [
+    {}, { GITHUB_HEAD_REF: 'fix/215-restore-preflight' },
+    { GITHUB_HEAD_REF: 'ds/181-ci-ratchet', DS_PR_TITLE: 'chore(ds): khóa nợ CSS và ngoại lệ hạn RM-31 (#181)' },
+    { DS_PR_TITLE: '[DS] RM-15c · khóa nợ trước RM-31' },
+    { GITHUB_REF_NAME: 'main', DS_PUSH_TITLE: 'RM-32 · sửa\nRM-31' },
+    { GITHUB_REF_NAME: 'fix/RM-310' }, { GITHUB_HEAD_REF: 'fix/215', DS_MILESTONE: 'RM-35' },
+  ]) assert.deepEqual(check(original, lock, lock, milestoneSignals(env)), []);
+  assert.throws(() => milestoneSignals({ DS_MILESTONE: 'invalid' }), /DS_MILESTONE/);
+});
+
+test('mốc đã ghi có hiệu lực khi mất metadata, không lùi được và không thể khôi phục ngoại lệ', async () => {
+  const started = advance(lock, new Set(['RM-31']));
+  assert.ok(check(original, snapshot(original, started), lock).length);
+  const files = fixture();
+  for (const file of [dialog, panel]) files.set(file, files.get(file).replaceAll('--bg-surface', '--ink'));
+  const clean = await measure(files);
+  const next = snapshot(clean, started);
+  assert.deepEqual(check(clean, next, lock, new Set(['RM-31'])), []);
+  assert.deepEqual(check(clean, next, next), []);
+  assert.ok(check(clean, snapshot(clean), next).length);
+  assert.ok(check(original, lock, next).length);
+  assert.ok(check(original, snapshot(original, started), next).length);
+});
+
+test('hạn được đối chiếu riêng trên từng ngoại lệ, không suy diễn thứ tự số RM', () => {
+  const split = structuredClone(original);
+  split.exceptions[0].expires = 'RM-20';
+  const before = snapshot(split);
+  const after = snapshot(split, ['RM-15', 'RM-20']);
+  assert.equal(check(split, after, before).length, 1);
+  assert.equal(check(split, snapshot(split, ['RM-15', 'RM-31']), before).length, 4);
+});
+
+test('nguồn mốc CI phải khác HEAD chứa PR, kể cả dispatch và push đầu nhánh', () => {
+  const head = 'a'.repeat(40), base = 'b'.repeat(40), parent = 'c'.repeat(40);
+  const fakeGit = common => (...args) => {
+    if (args[0] === 'merge-base') return common;
+    if (args.at(-1) === 'HEAD') return head;
+    if (args.at(-1) === 'HEAD^1') return parent;
+    if (args.at(-1) === base + '^{commit}') return base;
+    throw Error('Thiếu lịch sử');
+  };
+  assert.equal(selectBase({ DS_BASE_SHA: base }, fakeGit(head)), base);
+  for (const env of [{}, { DS_BASE_SHA: '' }, { DS_BASE_SHA: '0'.repeat(40) }, { DS_BASE_SHA: head }]) {
+    assert.equal(selectBase(env, fakeGit(base)), base);
+    assert.equal(selectBase(env, fakeGit(head)), parent);
+  }
+  assert.throws(() => selectBase({}, fakeGit('')), /tin cậy/);
+  assert.throws(() => selectBase({}, () => head), /tin cậy/);
+  assert.throws(() => selectBase({ DS_BASE_SHA: base }, () => head), /tin cậy/);
+  assert.throws(() => selectBase({ DS_BASE_SHA: 'f'.repeat(40) }, fakeGit(head)), /Thiếu lịch sử/);
+  assert.throws(() => selectBase({ DS_BASE_SHA: 'HEAD' }, fakeGit(head)), /không hợp lệ/);
+});
+
+test('xóa nợ phải thu hẹp mốc, không thể phục hồi nợ cũ bằng mốc cũ', async () => {
+  const reduced = await changed(dialog, s => s.replace('var(--bg-surface)', 'var(--ink)'));
+  const next = snapshot(reduced);
+  assert.ok(check(reduced, lock, lock).length);
+  assert.deepEqual(check(reduced, next, lock), []);
+  assert.ok(check(original, lock, next).some(d => d.rule === 'RM-31'));
+  const smaller = await changed(tsx, s => s.replace(/style=\{\{.*?\}\}/, ''));
+  assert.deepEqual(check(smaller, snapshot(smaller), lock), []);
+  assert.ok(check(original, lock, snapshot(smaller)).some(d => d.rule === 'style'));
+});
+
+test('dùng token z-index, primitive có người dùng và ba theme hợp lệ', async () => {
+  const files = fixture();
+  files.set(primitive, files.get(primitive).replace('--ink:', '--paper: #fff; --ink:'));
+  files.set(css, files.get(css) + '.demo { background: var(--paper); }');
+  files.set(tsx, files.get(tsx) + '\nconst s = "md:z-[var(--z-overlay)] [z-index:var(--z-overlay)]";');
+  const valid = await measure(files);
+  assert.deepEqual(check(valid, lock, lock), []);
+  assert.equal(valid.z.length, 5);
+  const doc = catalog(valid);
+  for (const name of valid.defs.keys()) assert.ok(doc.includes('`' + name + '`'));
+  assert.match(doc, /Ivory \| Hybrid \| Obsidian/);
+  assert.doesNotThrow(() => verifyCatalog(valid, doc));
+  assert.throws(() => verifyCatalog(valid, catalog(original)), /đã cũ/);
+  assert.throws(() => verifyCatalog(valid, doc.replace('--deck-teal', '')), /đã cũ/);
+});
+
+test('catalog tra đúng alias theo theme, variant cục bộ và tỉ số màu nền đục', async () => {
+  const themed = await changed(css, s => s + `
+    :root { --fg: #000000; --bg: #ffffff; --alias: var(--fg); }
+    [data-theme="light"] { --fg: #112233; }
+    [data-theme="dark"][data-surface-mode="uniform"] { --fg: #222222; }
+    @media (forced-colors: active) { :root { --fg: Highlight; } }
+    .button { color: var(--alias); background: var(--bg); }
+  `);
+  const doc = catalog(themed);
+  assert.match(doc, /--alias.*#112233.*#000000.*#222222/);
+  assert.match(doc, /--alias.*--bg.*21,00:1/);
+  assert.match(doc, /--fg.*forced-colors.*Highlight/);
+  assert.match(doc, /--z-overlay.*sm:z-\(--z-overlay\)/);
+  assert.match(doc, /--control-touch.*min-h-touch/);
+});
+
+test('chỉ đổi một tệp của bộ kiểm, mốc, cấu hình hoặc catalog cũng chạy job frontend', () => {
+  const ci = readFileSync('.github/workflows/ci.yml', 'utf8');
+  const block = ci.split('            frontend:')[1].split('            kotlin:')[0];
+  const patterns = [...block.matchAll(/- '([^']+)'/g)].map(m => m[1]);
+  for (const file of ['scripts/ds-metrics.mjs', 'scripts/ds-test.mjs', 'scripts/ds-fixtures.mjs', debtFile,
+    'stylelint.config.mjs', 'docs/design/TOKENS.md', 'package.json', 'package-lock.json']) {
+    assert.ok(patterns.some(p => matchesGlob(file, p)), file);
+  }
+  const job = ci.split('\n  frontend:')[1].split('\n  kotlin-android-bridge:')[0];
+  assert.match(job, /fetch-depth: 0[\s\S]*npm ci[\s\S]*DS_BASE_SHA: .*base.sha.*before[\s\S]*npm run ds:check/);
+  assert.doesNotMatch(job, /DS_BASE_SHA:.*github\.sha/);
+});
+
+test('CLI kiểm catalog kể cả khi Node không cấp import.meta.main, import không chạy CLI', () => {
+  // Giả lập catalog cũ ở tiến trình con, không ghi vào catalog của worktree.
+  const setup = `
+    import fs from 'node:fs';
+    import { registerHooks, syncBuiltinESMExports } from 'node:module';
+    registerHooks({ load(url, context, next) {
+      const result = next(url, context);
+      if (url.endsWith('/ds-catalog.mjs')) {
+        result.source = String(result.source).replaceAll('import.meta.main', 'undefined');
+      }
+      return result;
+    }});
+    const read = fs.readFileSync;
+    fs.readFileSync = (file, ...args) => file === 'docs/design/TOKENS.md' ? 'cũ' : read(file, ...args);
+    fs.writeFileSync = () => { throw new Error('Import không được ghi tệp'); };
+    syncBuiltinESMExports();
+  `;
+  const run = (...args) => spawnSync(process.execPath, ['--import', 'data:text/javascript,' + encodeURIComponent(setup), ...args], { encoding: 'utf8' });
+  const imported = run('--input-type=module', '-e', "await import('./scripts/ds-catalog.mjs')");
+  assert.equal(imported.status, 0, imported.stderr);
+  assert.equal(imported.stdout, '');
+  const stale = run('scripts/ds-catalog.mjs', '--check');
+  assert.equal(stale.status, 1, stale.stderr);
+  assert.match(stale.stderr, /Danh mục token đã cũ/);
+});
+
+test('variant lồng nhau không che z literal, thiếu biến, spacing, chiều cao và strict', async () => {
+  const r = await changed(tsx, s => s + `
+    const view = <div className="data-[open]:z-50 aria-[expanded=true]:[z-index:80] has-[>svg]:-z-10 min-[767px]:z-[999]
+      group-data-[state=open]/item:focus:!z-[5] dark:supports-[selector(:has([open]))]:z-40!
+      data-[open]:bg-(--missing-tok) data-[open]:rounded-[18px] data-[open]:text-[11px] data-[open]:min-h-12 data-[open]:p-[13px]" />;
+  `);
+  assert.equal(r.issues.filter(d => d.rule === 'z-index').length, 6);
+  rejects(r, 'var() thiếu');
+  rejects(r, 'min-height-48');
+  rejects(r, 'spacing');
+  assert.deepEqual(r.debts.filter(d => d.rule === 'strict-utility').map(d => d.prop), ['border-radius', 'font-size']);
+});
+
+test('utility hợp lệ có variant, modifier và arbitrary property được ghi đúng vào catalog', async () => {
+  const files = fixture();
+  files.set(css, files.get(css) + ':root { --only: 12px; }');
+  const terms = [
+    'group-data-[stage=one]/card:has-[>svg]:p-(--only)', 'aria-[expanded=true]:z-(--z-overlay)',
+    'supports-[selector(:has([open]))]:[z-index:var(--z-overlay)]!', '[&:is(:hover,:focus)]:text-(color:--ink)/50',
+  ];
+  files.set(tsx, files.get(tsx) + `\nconst other = <b className="${terms.join(' ')}" />;`);
+  const r = await measure(files);
+  assert.deepEqual(check(r, lock, lock), []);
+  const doc = catalog(r);
+  for (const term of terms) assert.ok(doc.includes(term), term);
+});
+
+test('không dùng selector và lời nhắc làm lớp Tailwind', async () => {
+  const r = await changed(tsx, s => s + `
+    document.querySelector('[data-title="z-20"] [z-index:123]');
+    element.matches('button:hover, z-40');
+    const note = "Không sử dụng z-50 hay p-[12px] trong ví dụ.";
+    const helperLabel = "Avoid the z-20 utility";
+    const demo = <b title="data-[open]:z-50" />;
+  `);
+  assert.deepEqual(check(r, lock, lock), []);
+  assert.equal(r.z.length, original.z.length);
+});
+
+test('mỗi var trong arbitrary property tạo đúng một tham chiếu, kể cả sau nhiều variant', async () => {
+  const r = await changed(tsx, s => s + `
+    const option = <b className="group-data-[mode='a:b']/list:hover:[color:var(--unknown)]! @min-[24rem]/main:focus:min-h-(--control-touch)" />;
+  `);
+  assert.equal(r.uses.get('--unknown').length, 1);
+  assert.equal(r.issues.filter(d => d.rule === 'var() thiếu').length, 1);
+  assert.equal(r.heights.length, original.heights.length + 1);
+  assert.ok(r.records.container.some(d => d.value === '24rem'));
+});
+
+test('reset spacing hợp lệ vẫn tham gia mẫu số và trần 20%', async () => {
+  const r = await changed(css, s => s + '.reset { margin:0; padding:0px; margin-inline:auto; padding:env(safe-area-inset-top, 0px); margin:inherit; }' +
+    '.mixed { padding: 0 var(--space-4); margin: var(--space-4) auto; }' +
+    '.pad { gap:var(--space-4); }'.repeat(25));
+  assert.deepEqual(check(r, lock, lock), []);
+  assert.equal(r.spaces.literal, 5);
+  assert.equal(r.spaces.mixed, 1);
+  rejects(await changed(css, s => s + '.reset { padding:0; }'), 'spacing > 20%');
+  const moved = await changed(css, s => s + '.a { margin: 0 16px; }' + '.b { gap:var(--space-4); }'.repeat(5));
+  const movedAgain = await changed(css, s => s + '.b { margin: 0 16px; }' + '.b { gap:var(--space-4); }'.repeat(5));
+  assert.ok(check(movedAgain, snapshot(movedAgain), snapshot(moved)).some(d => d.rule === 'spacing'));
+});
+
+test('fallback lồng hàm không che trần easing, duration và radius', async () => {
+  const r = await changed(css, s => s + `
+    :root { --e1: ease-in; --e2: ease-out; --e3: linear; }
+    .fade { transition-timing-function: var(--e1, cubic-bezier(0,0,1,1)), var(--e2, steps(2)), var(--e3, var(--e1, steps(3))); }
+  `);
+  assert.equal(r.counts.easing, 4);
+  rejects(r, 'easing');
+  for (const [rule, prop, unit, cap] of [['radius', 'border-radius', 'px', 19], ['duration', 'animation-duration', 'ms', 10]]) {
+    const next = await changed(css, s => s + Array.from({ length: cap }, (_, i) =>
+      `.n${i} { --d${i}: ${100 + i}${unit}; ${prop}:var(--d${i}, calc(0${unit} + var(--d${i}))); }`).join('\n'));
+    assert.equal(next.counts[rule], cap + 1);
+    rejects(next, rule);
+  }
+});
+
+test('fallback lồng sâu không tạo thêm duration hay nợ khi token chính tồn tại', async () => {
+  const next = await changed(css, s => s +
+    '.x { transition-duration:var(--motion-short, calc(var(--motion-short) + 10ms)); }');
+  assert.deepEqual(check(next, lock, lock), []);
+  assert.equal(next.counts.duration, 1);
+  assert.equal(next.records.duration.at(-1).value, '120ms');
+});
+
+test('vòng alias dùng thật bị chặn, biến thiếu có fallback vẫn được báo', async () => {
+  const r = await changed(css, s => s + ':root { --a:var(--b); --b:var(--a, red); } .x { color:var(--a); background:var(--missing,rgba(0,0,0,.5)); }');
+  rejects(r, 'var() thiếu');
+  rejects(r, 'var() vòng');
+});
+
+test('alias nhiều tầng có fallback rgba hiển thị theo ba theme và cặp tương phản', async () => {
+  const r = await changed(css, s => s + `
+    :root { --bg: #ffffff; --a: var(--ink, rgba(0,0,0,.5)); --b: var(--a, var(--ink, rgb(1 2 3))); }
+    [data-theme="light"] { --ink: #000000; }
+    [data-theme="dark"][data-surface-mode="uniform"] { --ink: #222222; }
+    .card { color: var(--b); background: var(--bg); }
+  `);
+  assert.match(catalog(r), /`--b`.*#000000.*#123456.*#222222/);
+  assert.match(catalog(r), /`--b`.*`--bg`.*21,00:1/);
+});
+
+test('stylelint và plugin chỉ ở cây dev của lockfile', () => {
+  const { packages } = JSON.parse(readFileSync('package-lock.json', 'utf8'));
+  for (const name of ['stylelint', 'stylelint-declaration-strict-value']) {
+    assert.equal(packages['node_modules/' + name].dev, true);
+    assert.ok(packages[''].devDependencies[name]);
+    assert.equal(packages[''].dependencies[name], undefined);
+  }
+});
+
+test('Major-1 · Tailwind v4 shorthand có fallback, type hint, modifier và lồng hàm/biến', async () => {
+  const r = await changed(tsx, s => s + `
+    const view = <div className="bg-(--missing,red) data-[open]:text-(color:--missing2,currentColor) bg-(--ink)/(--missing3,50%) p-(--space-4,16px)" />;
+  `);
+  const missing = r.issues.filter(d => d.rule === 'var() thiếu').map(d => d.value).sort();
+  assert.deepEqual(missing, ['--missing', '--missing2', '--missing3']);
+  rejects(r, 'var() thiếu');
+  rejects(r, 'spacing-mixed');
+
+  const nested = await changed(tsx, s => s + `
+    const view = <div className="hover:p-(--space-4,calc(16px_+_var(--missing4))) -m-(length:--space-4,16px) bg-(--ink)/(--missing5,var(--missing6,50%)) z-(--z-overlay,10)" />;
+  `);
+  const nestedMissing = nested.issues.filter(d => d.rule === 'var() thiếu').map(d => d.value).sort();
+  assert.deepEqual(nestedMissing, ['--missing4', '--missing5', '--missing6']);
+  assert.equal(nested.debts.filter(d => d.rule === 'spacing-mixed').length, 2);
+  rejects(nested, 'z-index');
+});
+
+test('Major-1 · token chỉ dùng trong shorthand/fallback/modifier không bị unused và không đếm trùng', async () => {
+  const files = fixture();
+  files.set(css, files.get(css) + ':root { --only-fb: 12px; --inner-fb: 4px; --only-mod: 50%; }');
+  files.set(tsx, files.get(tsx) + `
+    const ok = <div className="p-(--only-fb,0px) p-(length:--space-4,0px) p-(--space-4,var(--inner-fb)) bg-(--ink,rgb(0_0_0/50%))/(--only-mod,50%) bg-(--ink,var(--ink))/(--ink,50%) z-(integer:--z-overlay) @container/main" />;
+  `);
+  const r = await measure(files);
+  assert.deepEqual(check(r, lock, lock), []);
+  assert.equal(r.uses.get('--only-fb').length, 1);
+  assert.equal(r.uses.get('--inner-fb').length, 1);
+  assert.equal(r.uses.get('--only-mod').length, 1);
+  assert.equal(r.uses.get('--ink').length, original.uses.get('--ink').length + 2);
+  assert.equal(r.counts.container, original.counts.container);
+  const doc = catalog(r);
+  assert.ok(doc.includes('p-(--only-fb,0px)'));
+  assert.ok(doc.includes('p-(--space-4,var(--inner-fb))'));
+  assert.ok(doc.includes('bg-(--ink,rgb(0_0_0/50%))/(--only-mod,50%)'));
+});
+
+test('Major-1 · ngưỡng container @[width]:... và chuỗi variant không lọt trần 24 và không đếm trùng ngưỡng cũ', async () => {
+  const c24 = Array.from({ length: 24 }, (_, i) => `@[${400 + i}px]:block`).join(' ');
+  const over = await changed(tsx, s => s + `\nconst q = <div className="${c24}" />;`);
+  assert.equal(over.counts.container, 26);
+  rejects(over, 'container');
+  rejects(over, '@container');
+
+  const chained = await changed(tsx, s => s + `
+    const q = <div className="hover:@[400px]/card:focus:p-(--space-4,16px) not-@[480px]/main:block [@container(width>=520px)]:flex @[360px]:block" />;
+  `);
+  assert.deepEqual(chained.records.container.map(d => d.value).slice(-4), ['400px', '480px', '520px', '360px']);
+  assert.equal(chained.counts.container, original.counts.container + 3);
+  rejects(chained, '@container');
+  rejects(chained, 'spacing-mixed');
+});
+
+test('Major-2 · phát hiện vòng cục bộ trong @media/@supports và tự tham chiếu ghi đè selector component', async () => {
+  const r = await changed(css, s => s + `
+    @media screen { :root { --ca: var(--cb); --cb: var(--ca); } .x { color: var(--ca); } }
+    .card { --ink: var(--ink); color: var(--ink); }
+  `);
+  const cycles = r.issues.filter(d => d.rule === 'var() vòng');
+  assert.equal(cycles.length, 2, JSON.stringify(cycles));
+  assert.ok(cycles.some(d => d.context === '.card' && d.value === '--ink → --ink'));
+  assert.ok(cycles.some(d => d.context === '@media screen > :root' && d.value.includes('--ca') && d.value.includes('--cb')));
+
+  const cross = await changed(css, s => s + `
+    @media screen { :root { --xa: var(--xb); } }
+    @supports (display: grid) { :root { --xb: var(--xa); } }
+    .x { color: var(--xa); }
+  `);
+  rejects(cross, 'var() vòng');
+
+  const rootAndSupports = await changed(css, s => s + `
+    :root { --ra: var(--rb); --rb: #111; }
+    @supports (display: grid) { :root { --rb: var(--ra); } }
+    .x { color: var(--ra); }
+  `);
+  rejects(rootAndSupports, 'var() vòng');
+});
+
+test('Major-2 · ghi đè cùng tên và alias trong selector/@media/@supports tính đủ trần easing/duration/radius', async () => {
+  const compEase = await changed(css, s => s + `
+    .e1 { --ce: steps(2); transition-timing-function: var(--ce); }
+    .e2 { --ce: steps(3); transition-timing-function: var(--ce); }
+    .e3 { --ce: steps(4); transition-timing-function: var(--ce); }
+    .e4 { --ce: steps(5); transition-timing-function: var(--ce); }
+  `);
+  assert.equal(compEase.counts.easing, 5);
+  rejects(compEase, 'easing');
+
+  const mediaEase = await changed(css, s => s + `
+    @media screen {
+      :root { --se1: steps(6); --se2: steps(7); --se3: steps(8); --se4: steps(9); }
+      .y { transition-timing-function: var(--se1), var(--se2), var(--se3), var(--se4); }
+    }
+  `);
+  assert.equal(mediaEase.counts.easing, 5);
+  rejects(mediaEase, 'easing');
+
+  const supportsDur = await changed(css, s => s + Array.from({ length: 10 }, (_, i) =>
+    `@supports (display: grid) { .d${i} { --dur: ${200 + i}ms; --dur-alias: var(--dur); transition-duration: var(--dur-alias); } }`
+  ).join('\n'));
+  assert.equal(supportsDur.counts.duration, 11);
+  rejects(supportsDur, 'duration');
+
+  const supportsRad = await changed(css, s => s + `
+    :root { --rad: 8px; }
+    ${Array.from({ length: 19 }, (_, i) => `.r${i} { --rad: ${100 + i}px; --rad-alias: var(--rad); border-radius: var(--rad-alias); }`).join('\n')}
+  `);
+  assert.equal(supportsRad.counts.radius, 20);
+  rejects(supportsRad, 'radius');
+
+  const rootOverrideOutside = await changed(css, s => s + `
+    :root { --oe: ease; }
+    @supports (display: grid) { :root { --oe: steps(2); } }
+    @media (prefers-reduced-motion: reduce) { :root { --oe: steps(3); } }
+    @media (prefers-contrast: more) { :root { --oe: steps(4); } }
+    .outside { transition-timing-function: var(--oe); }
+  `);
+  assert.equal(rootOverrideOutside.counts.easing, 4);
+  rejects(rootOverrideOutside, 'easing');
+});
+
+test('Major-2 · không lẫn selector/theme độc lập và không tự ghép vòng từ điều kiện loại trừ', async () => {
+  const valid = await changed(css, s => s + `
+    :root { --shared-ease: ease; --base-a: var(--base-b); --base-b: 8px; }
+    .isolated-a { --shared-ease: steps(2); --iso-x: var(--iso-y); --iso-y: var(--ink); color: var(--iso-x); }
+    .isolated-b { --iso-y: var(--iso-x); --iso-x: var(--ink); color: var(--iso-y); transition-timing-function: var(--shared-ease); }
+    [data-theme="light"] { --tm-a: var(--tm-b); --tm-b: var(--ink); }
+    [data-theme="dark"] { --tm-b: var(--tm-a); --tm-a: var(--ink); }
+    @supports (color: oklch(0 0 0)) { :root { --sup-a: var(--sup-b); --sup-b: var(--ink); } }
+    @supports not (color: oklch(0 0 0)) { :root { --sup-b: var(--sup-a); --sup-a: var(--ink); } }
+    @media (prefers-color-scheme: dark) { :root { --mc-a: var(--mc-b); --mc-b: var(--ink); } }
+    @media (prefers-color-scheme: light) { :root { --mc-b: var(--mc-a); --mc-a: var(--ink); } }
+    @media screen { :root { --mt-a: var(--mt-b); --mt-b: 120ms; } }
+    @media print { :root { --mt-b: var(--mt-a); --mt-a: 120ms; } }
+    .break-cycle { --base-a: 8px; --base-b: var(--base-a); border-radius: var(--base-b); }
+    .parent-scope { --scoped-r: 8px; }
+    .parent-scope .child-scope { border-radius: var(--scoped-r); }
+    .use-all { color: var(--tm-a); border-color: var(--sup-a); outline-color: var(--mc-a); transition-duration: var(--mt-a); }
+  `);
+  assert.deepEqual(check(valid, lock, lock), []);
+  assert.equal(valid.counts.easing, 1);
+  assert.equal(valid.counts.duration, 1);
+  assert.equal(valid.counts.radius, 1);
+
+  const disjointRanges = await changed(css, s => s + `
+    @media (max-width: 600px) { :root { --rw-a: var(--rw-b); --rw-b: 8px; } }
+    @media (min-width: 601px) { :root { --rw-b: var(--rw-a); --rw-a: 8px; } }
+    @media (width < 600px) { :root { --rn-a: var(--rn-b); --rn-b: 120ms; } }
+    @media (width >= 600px) { :root { --rn-b: var(--rn-a); --rn-a: 120ms; } }
+    @media (prefers-reduced-motion: reduce) { :root { --base-a: 8px; --base-b: var(--base-a); } }
+    .range-use { border-radius: var(--rw-a); transition-duration: var(--rn-a); }
+  `);
+  assert.deepEqual(disjointRanges.issues.filter(d => d.rule === 'var() vòng' || d.rule === 'giá trị chưa phân giải'), []);
+});
+
+test('Major-2 · không để giá trị chưa phân giải bị gán thành mặc định ease/0ms hợp lệ', async () => {
+  for (const snippet of [
+    '.only-a { --e-a: steps(2); } .only-b { transition-timing-function: var(--e-a); }',
+    '@media print { :root { --p-dur: 200ms; } } @media screen { .s { transition-duration: var(--p-dur); } }',
+    '.s { transition: opacity var(--ime-inset); }',
+    '.s { border-radius: var(--ime-inset); }',
+    '.s { transition-timing-function: invalid-curve; }',
+  ]) {
+    const r = await changed(css, s => s + '\n' + snippet);
+    rejects(r, 'giá trị chưa phân giải');
+  }
+});
+
+test('Minor-1 · nhận diện RM-31 từ merge commit GitHub chuẩn trên push main, không kích hoạt khi nhắc trong mô tả', () => {
+  for (const [label, msg] of [
+    ['nhánh và tiêu đề PR', 'Merge pull request #215 from nqquang1412/ds/rm-31-preflight\n\n[DS] RM-31 · Dọn hộp thoại khôi phục'],
+    ['chỉ nhánh nguồn', 'Merge pull request #215 from nqquang1412/ds/rm-31_preflight\n\nfix(settings): dọn hộp thoại'],
+    ['chỉ tiêu đề PR có cấu trúc', 'Merge pull request #215 from nqquang1412/fix/215-restore\n\nfix(settings): RM-31a · dọn hộp thoại'],
+    ['CRLF chuẩn', 'Merge pull request #215 from nqquang1412/fix/215-restore\r\n\r\n[DS] RM-31 · Dọn hộp thoại\r\n\r\nChi tiết'],
+    ['merge một dòng', 'Merge pull request #215 from nqquang1412/rm-31-preflight'],
+    ['tín hiệu xung đột', 'Merge pull request #215 from nqquang1412/ds/rm-31-preflight\n\n[DS] RM-32 · gộp'],
+  ]) {
+    const signals = milestoneSignals({ GITHUB_REF_NAME: 'main', DS_PUSH_TITLE: msg });
+    assert.ok(signals.has('RM-31'), label);
+    assert.equal(check(original, lock, lock, signals).filter(d => d.value.includes('Đã đến RM-31')).length, 5, label);
+    assert.deepEqual(advance(lock, signals), ['RM-15', 'RM-31'], label);
+  }
+  for (const msg of [
+    'Merge pull request #181 from nqquang1412/ds/181-ci-ratchet\n\nchore(ds): khóa nợ CSS và ngoại lệ hạn RM-31 (#181)',
+    'Merge pull request #181 from nqquang1412/ds/181-ci-ratchet\r\n\r\n[DS] RM-15c · khóa nợ\r\n\r\nRM-31 sẽ dọn ở đợt sau',
+    'Merge pull request #215 from nqquang1412/fix/RM-310\n\n[DS] RM-310 · khác',
+    'Merge pull request #215 from nqquang1412/fix/215-restore\n\n\nRM-31',
+    'fix(ds): sửa lỗi thông thường\r\n\r\nRM-31',
+    'Revert "Merge pull request #215 from nqquang1412/ds/rm-31-preflight"',
+    '',
+  ]) {
+    const signals = milestoneSignals({ GITHUB_REF_NAME: 'main', DS_PUSH_TITLE: msg });
+    assert.deepEqual(check(original, lock, lock, signals), [], msg);
+  }
+});
+
+test('Minor-2 · AST TS/TSX bắt số có dấu ở style hiện hữu và style object, bỏ qua động và reset hợp lệ', async () => {
+  for (const expr of ['-16', '+16', '16', '-(16)', '-16 as const', "'-16px'", "'16px'"]) {
+    const inPlace = await changed(tsx, s => s.replace("zIndex: 'var(--z-overlay)'", `zIndex: 'var(--z-overlay)', marginTop: ${expr}`));
+    assert.ok(check(inPlace, lock, lock).some(d => d.rule === 'spacing' && d.prop === 'margin-top'), `in-place ${expr}`);
+    const obj = await changed(tsx, s => s + `\nconst st = { marginTop: ${expr} };`);
+    rejects(obj, 'spacing');
+  }
+  rejects(await changed(tsx, s => s + '\nel.style.marginTop = -16;'), 'spacing');
+  const valid = await changed(tsx, s => s.replace(
+    "zIndex: 'var(--z-overlay)'",
+    "zIndex: 'var(--z-overlay)', marginTop: -offset, marginBottom: +delta, paddingLeft: -getPad(), paddingRight: -(a + b), marginLeft: 0, marginRight: -0, paddingTop: +0, paddingBottom: '0 var(--space-4)', gap: 'auto'"
+  ) + "\nconst okStyle = { marginTop: -offset, marginBottom: -0, padding: '0', gap: 'inherit' };");
+  assert.deepEqual(check(valid, lock, lock), []);
+});

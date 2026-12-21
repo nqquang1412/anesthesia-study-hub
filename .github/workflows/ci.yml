@@ -50,6 +50,10 @@ jobs:
               - 'tsconfig.json'
               - 'vite.config.ts'
               - 'src/**'
+              - 'scripts/ds-*'
+              - 'scripts/ds-*/**'
+              - 'stylelint.config.mjs'
+              - 'docs/design/TOKENS.md'
               - 'scripts/run-vitest.*'
               - 'scripts/check-tracked-secrets.*'
               - 'scripts/git-hooks.*'
@@ -136,6 +140,8 @@ jobs:
     steps:
       - name: Checkout repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
 
       - name: Setup Node.js 24 with npm cache
         uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
@@ -145,6 +151,13 @@ jobs:
 
       - name: Install frontend dependencies cleanly
         run: npm ci
+
+      - name: Kiểm nợ giao diện, stylelint và danh mục token
+        env:
+          DS_BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before || '' }}
+          DS_PR_TITLE: ${{ github.event.pull_request.title }}
+          DS_PUSH_TITLE: ${{ github.event.head_commit.message }}
+        run: npm run ds:check
 
       - name: TypeScript typecheck
         run: npx tsc --noEmit

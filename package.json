@@ -8,6 +8,8 @@
     "build": "vite build",
     "preview": "vite preview",
     "test": "node scripts/run-vitest.mjs",
+    "ds:check": "node scripts/ds-metrics.mjs && node --test scripts/ds-test.mjs && node scripts/ds-catalog.mjs --check",
+    "ds:catalog": "node scripts/ds-catalog.mjs",
     "tauri": "tauri"
   },
   "dependencies": {
@@ -25,6 +27,10 @@
     "@types/react-dom": "^19.3.0",
     "@vitejs/plugin-react": "^6.3.1",
     "jsdom": "^31.0.1",
+    "postcss": "^8.5.35",
+    "postcss-value-parser": "^4.2.0",
+    "stylelint": "^18.2.0",
+    "stylelint-declaration-strict-value": "^1.13.0",
     "tailwindcss": "^4.3.5",
     "typescript": "^5.8.3",
     "vite": "^8.4.2",
