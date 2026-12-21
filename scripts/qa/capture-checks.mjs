@@ -7,7 +7,8 @@ import { runInNewContext } from 'node:vm';
 import { EventEmitter } from 'node:events';
 import { checkRun, Missing, sha256, watchSignals } from './common.mjs';
 import { digest, finish, here, newRun, plan, PNG } from './baseline-common.mjs';
-import { captureCell as windows, webViewVersion } from './capture-win.mjs';
+import { captureCell as windows, readLayout, webViewVersion } from './capture-win.mjs';
+import { bandHash, frequencies } from './probe-palette-win.mjs';
 import { captureCell as android, withDemoMode } from './capture-android.mjs';
 import { maskExpression, projectMasks } from './masks.mjs';
 import { qaPkg } from './android-host.mjs';
@@ -123,10 +124,12 @@ function paletteFixture() {
   let samples = 0;
   const box = y => ({ scrollTop: 0, scrollHeight: 60, textContent: 'DOM_PRIVATE',
     getBoundingClientRect: () => ({ x: 10, y, width: 20, height: 48 }) });
+  const toolbar = { ...box(203), clientHeight: 60, clientWidth: 100, scrollWidth: 100, scrollLeft: 0,
+    style: { overflow: 'auto' } };
   const dialog = {
     querySelector(selector) {
       if (selector === '.cmd-meta [aria-busy="false"]') return ++samples > 4 ? {} : null;
-      if (selector === '.cb-toolbar') return box(203);
+      if (selector === '.cb-toolbar') return toolbar;
       if (selector === '#cmd-results') return box(400);
       if (selector === '#cb-results') return { ...box(260), scrollTop: samples < 9 ? 0 : 2 };
     },
@@ -137,19 +140,67 @@ function paletteFixture() {
     },
   };
   cdp.env.document.querySelector = selector => selector === 'dialog[open][data-palette]' ? dialog : null;
-  return { cdp, dialog, samples: () => samples, cell: plan('win').find(c => c.screen === 'palette') };
+  return { cdp, dialog, toolbar, samples: () => samples, cell: plan('win').find(c => c.screen === 'palette') };
 }
 
 test('Windows · Palette chờ hết busy và bốn mẫu ổn định của chip, hai danh sách và hàng kết quả', async t => {
   const { cdp, cell, samples } = paletteFixture();
   assert.equal(await windows(cdp, cell, fixture(t)), cell.file);
-  assert.equal(samples(), 14);
+  assert.equal(samples(), 18); // 14 mẫu để ổn định, bốn mẫu giữa hai PNG.
+  assert.equal(cell.captureAttempts, 2);
+  assert.equal(cell.repaintCss, undefined);
+  assert.deepEqual(cdp.calls.slice(cdp.calls.indexOf('Page.captureScreenshot')), ['Page.captureScreenshot',
+    'Runtime.evaluate','fonts','frame','frame','frame','frame','frame','Page.captureScreenshot']);
   assert.equal(cell.scrollUnstable, false);
   assert.equal(cell.paletteLayout.chips[1].y, 207.5);
   assert.equal(cell.paletteLayout.books.scrollTop, 2);
   assert.equal(cell.paletteLayout.options[0].y, 408);
   assert.ok(!JSON.stringify(cell).includes('DOM_PRIVATE'));
   assert.ok(!cdp.calls.includes('Emulation.setDeviceMetricsOverride'));
+});
+
+test('Windows · từ chối toolbar có nội dung tràn hoặc đã cuộn theo một trong hai trục', async t => {
+  for (const issue of ['scrollHeight', 'scrollWidth', 'scrollTop', 'scrollLeft']) {
+    const { cdp, toolbar, cell } = paletteFixture();
+    toolbar[issue]++;
+    assert.equal(await windows(cdp, cell, fixture(t)), null, issue);
+    assert.equal(cell.status, 'NOT_TESTED');
+    assert.equal(toolbar.style.overflow, 'auto');
+    assert.ok(!cdp.calls.includes('Page.captureScreenshot'));
+    assert.ok(!JSON.stringify(cell).includes('DOM_PRIVATE'));
+  }
+});
+
+test('Windows · Palette chỉ nhận hai PNG kề nhau trùng byte, dừng ở lần thứ năm', async t => {
+  const a = image(1280,820);
+  const png = PNG.sync.read(a);
+  png.data[0]--;
+  const b = PNG.sync.write(png);
+  for (const [shots, pass] of [[[a,b,a,b,b],true], [[a,b,a,b,a],false]]) {
+    const { cdp, cell } = paletteFixture(), out = fixture(t);
+    const send = cdp.send;
+    cdp.send = async (method, params) => {
+      if (method !== 'Page.captureScreenshot') return send(method, params);
+      assert.deepEqual(params, { format: 'png', fromSurface: true, captureBeyondViewport: false });
+      return { data: shots.shift().toString('base64') };
+    };
+    assert.equal(await windows(cdp, cell, out), pass ? cell.file : null);
+    assert.equal(cell.captureAttempts, 5);
+    assert.equal(cell.status, pass ? 'PASS' : 'NOT_TESTED');
+    assert.equal(fs.existsSync(path.join(out, cell.file)), pass);
+    if (pass) assert.equal(cell.sha256, digest(b));
+  }
+});
+
+test('Windows · Palette bỏ ảnh nếu hình học đổi sau lần chụp đầu', async t => {
+  const { cdp, toolbar, cell } = paletteFixture(), out = fixture(t);
+  const rect = toolbar.getBoundingClientRect;
+  toolbar.getBoundingClientRect = () => cdp.calls.includes('Page.captureScreenshot')
+    ? { ...rect(), y: 204 } : rect();
+  assert.equal(await windows(cdp, cell, out), null);
+  assert.equal(cell.captureAttempts, 1);
+  assert.equal(cell.status, 'NOT_TESTED');
+  assert.deepEqual(fs.readdirSync(out), []);
 });
 
 test('Windows · Palette thiếu chip hoặc còn bận hết thời gian thì không chụp', async t => {
@@ -161,6 +212,37 @@ test('Windows · Palette thiếu chip hoặc còn bận hết thời gian thì k
     assert.equal(cell.status, 'NOT_TESTED');
     assert.ok(!cdp.calls.includes('Page.captureScreenshot'));
   }
+});
+
+test('Windows · đối chứng Palette đo layout gốc, không chèn CSS hay chụp lại', async () => {
+  const { cdp, samples } = paletteFixture();
+  const state = await readLayout(cdp, 'ivory', 'palette');
+  assert.equal(samples(), 14);
+  assert.equal(state.repaint, undefined);
+  assert.equal(state.paletteLayout.toolbar.clientHeight, 60);
+  assert.ok(!cdp.calls.includes('Page.captureScreenshot'));
+});
+
+test('Windows · tần suất tách từng theme và giai đoạn, phân biệt toàn PNG với dải toolbar lẻ', () => {
+  const png = new PNG({ width: 2, height: 6 });
+  png.data.fill(255);
+  const toolbar = { y: 2.4, height: 1.8 };
+  const cell = (theme, phase) => {
+    const bytes = PNG.sync.write(png);
+    return { theme, phase, sha256: digest(bytes), bandSha256: bandHash(bytes, toolbar) };
+  };
+  const first = cell('ivory', 'before');
+  png.data[0]--; // Ngoài toolbar.
+  const other = cell('ivory', 'before');
+  png.data[2 * 2 * 4]--; // Mép trên.
+  const top = cell('ivory', 'before');
+  png.data[4 * 2 * 4]--; // Mép dưới.
+  const bottom = cell('ivory', 'before');
+  const f = frequencies([first, other, top, bottom, cell('ivory','fixed'), cell('hybrid','before')]);
+  assert.deepEqual(Object.values(f.ivory.before.png), [1,1,1,1]);
+  assert.deepEqual(Object.values(f.ivory.before.band), [2,1,1]);
+  assert.deepEqual(Object.values(f.ivory.fixed.png), [1]);
+  assert.deepEqual(Object.values(f.hybrid.before.png), [1]);
 });
 
 test('Windows · cuộn liên tục chỉ chờ tối đa 1.500 ms', async t => {

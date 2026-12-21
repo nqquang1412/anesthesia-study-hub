@@ -12,7 +12,7 @@ const playwright = createRequire(import.meta.url)('playwright-core/package.json'
 const metrics = { width: 1280, height: 820, deviceScaleFactor: 1, mobile: false };
 const media = { features: [{ name: 'prefers-reduced-motion', value: 'reduce' }] };
 
-function verify(build) {
+export function verifyWindowsInputs(build) {
   marker(build.dir, qa + '/qa-root', build.exeSha256);
   verifySeed();
 }
@@ -48,7 +48,9 @@ async function layout(theme, screen) {
       return { x, y, width, height };
     };
     const box = el => ({ ...rect(el), scrollTop: el.scrollTop, scrollHeight: el.scrollHeight });
-    return { toolbar: box(toolbar), chips: chips.map(rect), results: box(results),
+    const { clientHeight, clientWidth, scrollLeft, scrollWidth } = toolbar;
+    return { toolbar: { ...box(toolbar), clientHeight, clientWidth, scrollLeft, scrollWidth },
+      chips: chips.map(rect), results: box(results),
       books: books ? box(books) : null, options: options.map(rect) };
   }
   let paletteLayout;
@@ -88,27 +90,64 @@ async function layout(theme, screen) {
 }
 
 const send = (cdp, method, params) => bounded(cdp.send(method, params), 15000);
-async function emulate(cdp) {
+export async function emulate(cdp) {
   await send(cdp, 'Emulation.setDeviceMetricsOverride', metrics);
   await send(cdp, 'Emulation.setEmulatedMedia', media);
+}
+
+export async function readLayout(cdp, theme, screen) {
+  const { result, exceptionDetails } = await send(cdp, 'Runtime.evaluate', {
+    expression: '(' + layout.toString() + ')(...' + JSON.stringify([theme, screen]) + ')',
+    awaitPromise: true, returnByValue: true, silent: true, timeout: 12000,
+  });
+  need(!exceptionDetails && result?.value?.ready, 'state');
+  return result.value;
+}
+
+export async function screenshot(cdp) {
+  const { data } = await send(cdp, 'Page.captureScreenshot', {
+    format: 'png', fromSurface: true, captureBeyondViewport: false,
+  });
+  return Buffer.from(data, 'base64');
+}
+
+async function stablePalette(cdp, cell) {
+  let previous;
+  cell.captureAttempts = 0;
+  while (cell.captureAttempts < 5) {
+    if (previous) {
+      // Hai lần đọc cùng surface có thể trả cùng một khung. Chờ qua các
+      // frame mới và xác nhận hình học vẫn khớp với lần đo mask.
+      const next = await readLayout(cdp, cell.theme, cell.screen);
+      need(!next.scrollUnstable && JSON.stringify(next.paletteLayout) === JSON.stringify(cell.paletteLayout),
+        'geometry');
+    }
+    cell.captureAttempts++;
+    const bytes = await screenshot(cdp);
+    if (previous?.equals(bytes)) return bytes;
+    previous = bytes;
+  }
+  return null;
 }
 
 export async function captureCell(cdp, cell, out) {
   let stage = 'Không áp dụng được viewport hoặc media CDP';
   try {
-    // Đã đặt viewport trước Matrix. Không kích hoạt layout lại trên Palette
-    // đang mở. Vẫn kiểm kích thước, DPR và media trước khi chụp.
-    if (cell.screen !== 'palette') await emulate(cdp);
+    const palette = cell.screen === 'palette';
+    // Viewport đã đặt trước Matrix. Không kích hoạt layout lại trên Palette đang mở.
+    if (!palette) await emulate(cdp);
     stage = 'Không xác minh được layout, theme hoặc trạng thái Matrix';
-    const { result, exceptionDetails } = await send(cdp, 'Runtime.evaluate', {
-      expression: '(' + layout.toString() + ')(' + JSON.stringify(cell.theme) + ',' + JSON.stringify(cell.screen) + ')',
-      awaitPromise: true, returnByValue: true, silent: true, timeout: 12000,
-    });
-    need(!exceptionDetails && result?.value?.ready, 'state');
-    const { width, height, dpr, reducedMotion, runningAnimations, scrollUnstable } = result.value;
+    const state = await readLayout(cdp, cell.theme, cell.screen);
+    const { width, height, dpr, reducedMotion, runningAnimations, scrollUnstable } = state;
     cell.viewport = { width, height, dpr };
     Object.assign(cell, { reducedMotion, runningAnimations, scrollUnstable });
-    if (cell.screen === 'palette') cell.paletteLayout = result.value.paletteLayout;
+    if (palette) {
+      cell.paletteLayout = state.paletteLayout;
+      stage = 'Palette chưa ổn định hoặc toolbar có cuộn';
+      const t = cell.paletteLayout?.toolbar;
+      need(!scrollUnstable && t && t.scrollTop === 0 && t.scrollLeft === 0 &&
+        t.scrollHeight <= t.clientHeight && t.scrollWidth <= t.clientWidth, 'geometry');
+    }
     stage = 'Viewport CDP khác 1280×820 CSS px, DPR 1';
     // WebView2 trả DPR float32 (1.0000000149…) sau override. Chấp nhận sai số dấu phẩy động.
     need(width === metrics.width && height === metrics.height && Math.abs(dpr - 1) < 1e-6, 'viewport');
@@ -122,12 +161,15 @@ export async function captureCell(cdp, cell, out) {
     need(!probe.exceptionDetails && sample?.width === width && sample.height === height &&
       Math.abs(sample.dpr - 1) < 1e-6 && sample.scale === 1, 'mask-viewport');
     Object.assign(cell, projectMasks(sample, { source: 'CDP viewport', x: 0, y: 0, width, height }, 1));
-    stage = 'Page.captureScreenshot không trả PNG hợp lệ';
-    const { data } = await send(cdp, 'Page.captureScreenshot', {
-      format: 'png', fromSurface: true, captureBeyondViewport: false,
-    });
+    stage = palette ? 'Không xác minh được ảnh hoặc hình học Palette giữa các lần chụp'
+      : 'Page.captureScreenshot không trả PNG hợp lệ';
+    const bytes = palette ? await stablePalette(cdp, cell) : await screenshot(cdp);
+    if (!bytes) {
+      stage = 'Palette không có hai PNG liên tiếp trùng byte trong 5 lần chụp';
+      throw new Missing('raster');
+    }
     stage = 'Không ghi được PNG đục 1280×820';
-    savePng(out, cell, Buffer.from(data, 'base64'), metrics.width, metrics.height);
+    savePng(out, cell, bytes, metrics.width, metrics.height);
   } catch (e) {
     missing([cell], stage + (e.message === 'timeout' ? ' · hết thời gian chờ' : ''));
   }
@@ -165,7 +207,7 @@ function recordInput(run, theme, before, after, anyCoarse) {
 
 async function execute(directory, out, cells) {
   const run = Object.assign(newRun('win', cells), {
-    method: 'captureMatrix · CDP Page.captureScreenshot · fonts.ready + 2 khung, chờ cuộn, focus và bố cục Palette',
+    method: 'captureMatrix · CDP Page.captureScreenshot · fonts.ready + 2 khung, chờ cuộn và focus · Palette kiểm hình học và 2 PNG trùng byte',
     viewport: { width: 1280, height: 820, dpr: 1 }, metrics, media, environment: {}, pointerSamples: [],
     input: 'Chuột và bàn phím qua CDP', caret: 'Theo ứng dụng và WebView2, chỉ mô phỏng reduced motion',
     cdpMethod: 'tauri-config', playwright,
@@ -174,7 +216,7 @@ async function execute(directory, out, cells) {
   let stage = 'Không xác minh được build.json, marker, EXE, PDFium hoặc seed';
   try {
     const build = readQaBuild(directory);
-    verify(build);
+    verifyWindowsInputs(build);
     Object.assign(run, { refSha: build.refSha, exeKind: build.exeKind, exeSha256: build.exeSha256,
       pdfiumSha256: pdfiumHash, port: build.port, appVersion: build.version, inputsVerified: true });
     stage = 'Cần Windows với môi trường QA được phép chạy';
@@ -224,7 +266,7 @@ export async function captureWin(argv) {
   const cells = plan('win');
   if (args['dry-run']) {
     const build = readQaBuild(args['qa-exe'] ?? path.join(qa, 'qa-builds/7bc9f36-cdp'));
-    verify(build);
+    verifyWindowsInputs(build);
     dryRun(cells, build.refSha, build.exeSha256);
     return 0;
   }

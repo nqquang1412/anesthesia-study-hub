@@ -165,6 +165,110 @@ function manifest(dir, masks) {
   write(dir, 'manifest.json', { cells: [{ file: 'p.png', masks }] });
 }
 
+// Nét chữ có cả hàng ngang và dọc. Dịch một hàng khiến trên 0,1% pixel
+// khác màu nhưng đổi một nét nhỏ sau khi căn vẫn phải bị phát hiện.
+function palettePair(t, { dy = 1, change, file = 'win-ivory-palette.png', legacy = false, masks = [] } = {}) {
+  const f = fixture(t);
+  const toolbar = { x: 320.5, y: 201.5, width: 620, height: 57, scrollTop: 0 };
+  const chips = [335, 490].map(x => ({ x, y: 206, width: 140, height: 48 }));
+  const capture = offset => {
+    const img = new PNG({ width: 1280, height: 820 });
+    img.data.fill(Buffer.from(black));
+    const paint = (x,y,color = white) => img.data.set(color, (1280 * y + x) * 4);
+    for (const c of chips) for (let y = 221; y < 239; y++) for (let x = c.x + 10; x < c.x + 130; x++) {
+      if (y % 3 === 0 || x % 7 === 0) paint(x, y + offset);
+    }
+    const cell = { theme: 'ivory', screen: 'palette', file, status: 'PASS', masks,
+      viewport: { width: 1280, height: 820, dpr: 1 }, reducedMotion: true, runningAnimations: 0,
+      paletteLayout: { toolbar: { ...toolbar }, chips } };
+    const m = { platform: 'win', refSha: 'a'.repeat(40), exeSha256: 'b'.repeat(64),
+      seedSha256: 'c'.repeat(64), inputsVerified: true, webView2Version: '159.0.0.1', cells: [cell] };
+    if (offset) change?.({ m, cell, paint, offset });
+    const bytes = PNG.sync.write(img);
+    cell.sha256 = digest(bytes);
+    return { bytes, m };
+  };
+  const a = capture(0), b = capture(dy);
+  f.pair(a.bytes, b.bytes, file);
+  const donor = path.join(f.base, 'donor');
+  if (legacy) {
+    fs.mkdirSync(donor);
+    write(donor, file, a.bytes);
+    write(donor, 'manifest.json', a.m);
+    for (const side of [a,b]) delete side.m.cells[0].paletteLayout;
+  }
+  write(f.base, 'manifest.json', a.m);
+  write(f.head, 'manifest.json', b.m);
+  return { ...f, donor };
+}
+
+test('Palette · cùng hướng ±1 px cho cả hai chip, số gốc và cảnh báo còn trong cả hai báo cáo', t => {
+  for (const dy of [-1,1]) {
+    const { run } = palettePair(t, { dy });
+    const { row, md, stdout } = run(0);
+    assert.deepEqual(row.warnings, ['PALETTE_SUBPIXEL_SHIFT']);
+    assert.match(md, /PALETTE_SUBPIXEL_SHIFT/);
+    assert.match(stdout, /PALETTE_SUBPIXEL_SHIFT/);
+    assert.equal(row.status, 'WITHIN');
+    assert.equal(row.paletteShift.headSampleDy, dy);
+    assert.deepEqual(row.paletteShift.band, { left: 320, top: 201, right: 941, bottom: 259 });
+    assert.equal(row.paletteShift.raw.status, 'DIFF');
+    assert.ok(row.paletteShift.raw.ratio > .001);
+    assert.deepEqual([row.maskedPixels, row.count, row.ratio], [0,0,0]);
+    assert.equal(run(1, '--no-masks').row.count, row.paletteShift.raw.count);
+    assert.equal(run(1, '--max-ratio', '0').row.status, 'DIFF');
+  }
+});
+
+test('Palette · 2 px, đổi màu, đổi nét chữ hoặc lệch ngoài toolbar vẫn DIFF', t => {
+  const cases = [
+    { dy: 2 },
+    { change: ({ paint }) => paint(350, 223, [255,0,0,255]) },
+    { change: ({ paint }) => { for (let x = 351; x < 355; x++) paint(x, 223, black); } },
+    { change: ({ paint }) => { for (let x = 0; x < 1100; x++) paint(x, 262); } },
+    { change: ({ paint }) => paint(350, 201) },
+  ];
+  for (const options of cases) {
+    const { row } = palettePair(t, options).run(1);
+    assert.equal(row.status, 'DIFF');
+    assert.equal(row.paletteShift, undefined);
+  }
+});
+
+test('Palette · giữ số và bản đồ sau căn, kể cả viền và pixel ngoài toolbar', t => {
+  const { run } = palettePair(t, { change: ({ paint }) => { paint(350, 208); paint(100, 100); } });
+  const { row, out } = run(0);
+  assert.equal(row.paletteShift.outsideCount, 1);
+  assert.equal(row.count, 2);
+  assert.deepEqual(row.bbox, { left: 100, top: 100, right: 350, bottom: 207 });
+  const map = PNG.sync.read(fs.readFileSync(path.join(out, row.map)));
+  assert.equal(map.data.readUIntBE((207 * 1280 + 350) * 4, 3), 0xff0000);
+});
+
+test('Palette · sai màn, khác EXE, hình học, cuộn hoặc mask chạm toolbar không được căn', t => {
+  for (const options of [
+    { file: 'win-ivory-osce.png' },
+    { change: ({ m }) => { m.exeSha256 = 'd'.repeat(64); } },
+    { change: ({ cell }) => { cell.paletteLayout.toolbar.y++; } },
+    { change: ({ cell }) => { cell.scrollUnstable = true; } },
+    { masks: [{ kind: 'time', x: 400, y: 222, width: 10, height: 10 }] },
+  ]) assert.equal(palettePair(t, options).run(1).row.paletteShift, undefined);
+});
+
+test('Palette · hai manifest cũ cần số đo của đúng PNG trong cùng môi trường', t => {
+  const { run, donor } = palettePair(t, { legacy: true });
+  assert.equal(run(1).row.status, 'DIFF');
+  const file = path.join(donor, 'manifest.json'), bytes = fs.readFileSync(file);
+  assert.equal(run(0, '--palette-layout', donor).row.paletteShift.layoutSource, digest(bytes));
+  const m = JSON.parse(bytes);
+  m.cells[0].sha256 = 'f'.repeat(64);
+  fs.writeFileSync(file, JSON.stringify(m));
+  assert.equal(run(1, '--palette-layout', donor).row.status, 'DIFF');
+  fs.writeFileSync(file, bytes);
+  fs.writeFileSync(path.join(donor, m.cells[0].file), png());
+  assert.equal(run(1, '--palette-layout', donor).row.status, 'DIFF');
+});
+
 const mask = (x, width, kind = 'today') => ({ kind, x, y: 0, width, height: 1 });
 
 test('PLAN-W3 · mặc định ΔE ≥ 2 và tỷ lệ 0,001, cảnh báo khi che hơn 10%', t => {

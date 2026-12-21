@@ -5,6 +5,7 @@ import { need, plain } from './common.mjs';
 import { deltaE2000 } from './sysbar-measure.mjs';
 import { digest, now, opaquePng, outputDir, PNG, write } from './baseline-common.mjs';
 import { maskGeometryWarning, validMask } from './masks.mjs';
+import { alignPalette } from './palette-shift.mjs';
 
 // linear và lab không export. Công thức D65 từ scripts/qa/sysbar-measure.mjs,
 // lập bảng tuyến tính 256 mức để dùng lại trên ảnh lớn.
@@ -39,9 +40,18 @@ function unionMask(width, height, lists) {
   return flags;
 }
 
-function compare(base, head, { threshold, maxRatio, inclusive }, pair) {
+function measure(base, head, { threshold, maxRatio, inclusive }, pair, band, dy) {
   const { width, height, data: a } = base;
-  const b = head.data, pixels = width * height;
+  const b = band ? Buffer.from(head.data) : head.data, pixels = width * height;
+  if (band) {
+    // So base(x,y) với head(x,y+dy). Hàng không có đối ứng giữ nguyên,
+    // không lấy mẫu ngoài toolbar hay sửa PNG nguồn.
+    for (let y = band.top; y < band.bottom; y++) {
+      if (y + dy < band.top || y + dy >= band.bottom) continue;
+      const i = (y * width + band.left) * 4, j = i + dy * width * 4;
+      head.data.copy(b, i, j, j + (band.right - band.left) * 4);
+    }
+  }
   let count = 0, changed = 0, max = 0, left = width, top = height, right = -1, bottom = -1;
   const flags = unionMask(width, height, pair.map(({ cell }) => cell.masks));
   let deltas, maskedPixels = 0;
@@ -77,8 +87,19 @@ function compare(base, head, { threshold, maxRatio, inclusive }, pair) {
   const status = !comparedPixels ? 'NO_UNMASKED_PIXELS'
     : maskWarning === 'MASK_CHANGED' || ratio > maxRatio ? 'DIFF' : changed || count ? 'WITHIN' : 'SAME';
   const bbox = count ? { left, top, right, bottom } : null;
+  return { metrics: { status, width, height, pixels, maskedPixels, maskedRatio, comparedPixels,
+    changed, count, ratio, max: comparedPixels ? max : null, p99: comparedPixels ? p99 : null, bbox }, maskWarning, flags };
+}
+
+function compare(base, head, report, pair, donor) {
+  const { width, height, data: a } = base;
+  const sample = (band, dy) => measure(base, head, report, pair, band, dy);
+  const raw = sample();
+  const aligned = report.useMasks && report.inclusive && report.threshold === 2 && report.maxRatio === .001 &&
+    base.iccSha256 === head.iccSha256 && alignPalette(pair, donor, raw, sample);
+  const { metrics, maskWarning, flags } = aligned || raw;
   let map;
-  if (count) {
+  if (metrics.count) {
     const data = Buffer.allocUnsafe(a.length);
     for (let i = 0, p = 0; i < data.length; i += 4, p++) {
       if (flags[p] === 1) {
@@ -94,8 +115,7 @@ function compare(base, head, { threshold, maxRatio, inclusive }, pair) {
     }
     map = PNG.sync.write({ width, height, data });
   }
-  return { metrics: { status, width, height, pixels, maskedPixels, maskedRatio, comparedPixels,
-    changed, count, ratio, max: comparedPixels ? max : null, p99: comparedPixels ? p99 : null, bbox }, maskWarning, map };
+  return { metrics, maskWarning, map };
 }
 
 function inventory(arg) {
@@ -115,13 +135,14 @@ function inventory(arg) {
     const bytes = fs.readFileSync(manifest);
     const source = JSON.parse(bytes);
     const { refSha, cells } = source;
-    sources.push({ folder: sub || '.', refSha: /^[a-f0-9]{40}$/.test(refSha) ? refSha : null, manifestSha256: digest(bytes) });
+    const manifestSha256 = digest(bytes);
+    sources.push({ folder: sub || '.', refSha: /^[a-f0-9]{40}$/.test(refSha) ? refSha : null, manifestSha256 });
     need(Array.isArray(cells), 'Sai manifest');
     for (const c of cells) {
       need(typeof c.file === 'string' && /^[\w.-]+\.png$/i.test(c.file) && !expected.has(c.file), 'Sai manifest');
       expected.add(c.file);
       if (Object.hasOwn(c, 'sha256') || c.status === 'PASS') hashes.set(c.file, c.sha256);
-      if (Object.hasOwn(c, 'masks')) masks.set(c.file, { manifest: source, cell: c });
+      if (Object.hasOwn(c, 'masks')) masks.set(c.file, { manifest: source, cell: c, manifestSha256 });
       if (c.scrollUnstable === true) scrollUnstable.add(c.file);
     }
   }
@@ -135,6 +156,12 @@ function read(input, name, row, side) {
   const image = opaquePng(bytes);
   row[side + 'Size'] = [image.width, image.height];
   return image;
+}
+
+function layoutDonor(input, file) {
+  const entry = input?.masks.get(file);
+  if (!entry?.cell.paletteLayout || !input.files.has(file)) return;
+  if (digest(fs.readFileSync(input.files.get(file))) === entry.cell.sha256) return entry;
 }
 
 function markdown(report) {
@@ -155,6 +182,13 @@ function markdown(report) {
       fmt(row.maskedRatio), count ?? '—', fmt(ratio), fmt(max), fmt(p99), box, link,
       row.warnings.join(', ') || '—'].join(' | ') + ' |');
   }
+  for (const row of rows.filter(r => r.paletteShift)) {
+    const { raw, headSampleDy, outsideCount, layoutSource } = row.paletteShift;
+    lines.push('', '- **PALETTE_SUBPIXEL_SHIFT** · ' + row.file + ' · lấy mẫu head tại y' +
+      (headSampleDy > 0 ? '+1' : '-1') + ' trong toolbar · ' + raw.count + ' → ' + row.count +
+      ' px (ngoài toolbar ' + outsideCount + ') · nguồn hình học ' + layoutSource +
+      '. Bảng và bản đồ dùng số sau khi căn. Cần rà chữ và viền trên PNG gốc.');
+  }
   for (const e of errors) lines.push('', '- ' + (e.file ?? '') + ' ' + e.reason);
   return lines.join('\n') + '\n';
 }
@@ -162,7 +196,7 @@ function markdown(report) {
 export function runDiff(argv) {
   const str = { type: 'string' };
   const { values: args } = parseArgs({ args: argv, options: {
-    base: str, head: str, out: str, threshold: str, 'max-ratio': str,
+    base: str, head: str, out: str, threshold: str, 'max-ratio': str, 'palette-layout': str,
     inclusive: { type: 'boolean' }, strict: { type: 'boolean' },
     'no-masks': { type: 'boolean', default: false },
   } });
@@ -171,6 +205,7 @@ export function runDiff(argv) {
   need(args.base && args.head && args.out && args.threshold?.trim() !== '' && args['max-ratio']?.trim() !== '' &&
     Number.isFinite(threshold) && threshold >= 0 && maxRatio >= 0 && maxRatio <= 1, 'Sai tham số');
   const base = inventory(args.base), head = inventory(args.head);
+  const donor = args['palette-layout'] ? inventory(args['palette-layout']) : null;
   const inputs = { base, head }, sides = Object.keys(inputs);
   const names = new Set([...base.files.keys(), ...head.files.keys(), ...base.expected, ...head.expected]);
   const out = outputDir(args.out);
@@ -202,8 +237,9 @@ export function runDiff(argv) {
             if (report.useMasks) row.warnings.push('MASKS_MISSING_' + side.toUpperCase());
             return { cell: { masks: [] } };
           });
-          const { metrics, maskWarning, map } = compare(a, b, report, pair);
+          const { metrics, maskWarning, map } = compare(a, b, report, pair, layoutDonor(donor, file));
           Object.assign(row, metrics);
+          if (row.paletteShift) row.warnings.push('PALETTE_SUBPIXEL_SHIFT');
           if (maskWarning) row.warnings.push(maskWarning);
           if (row.maskedRatio > .1) row.warnings.push('MASK_LARGE');
           if (!row.comparedPixels) row.warnings.push('NO_UNMASKED_PIXELS');
@@ -234,6 +270,7 @@ export function runDiff(argv) {
   write(out, 'diff.md', md);
   for (const [warning, reason] of [['MASK_LARGE', 'che trên 10%'], ['MASK_CHANGED', 'lệch vùng che'],
     ['FSRS_LINE_WRAP', 'đổi một dòng lịch ôn, cần rà thanh FSRS'],
+    ['PALETTE_SUBPIXEL_SHIFT', 'lệch 1 px, cần rà chữ và viền Palette'],
     ['SCROLL_UNSTABLE', 'chưa ổn định cuộn hoặc focus']]) {
     const count = rows.filter(r => r.warnings.includes(warning)).length;
     if (count) console.log(warning + ' · ' + count + ' cặp ' + reason + ' · xem diff.md');
@@ -245,7 +282,7 @@ export function runDiff(argv) {
 if (import.meta.main) {
   try { process.exitCode = runDiff(process.argv.slice(2)); }
   catch {
-    console.error('Cần --base <dir> --head <dir> --out <thư mục mới trong artifacts> [--threshold 2] [--max-ratio 0.001] [--strict|--inclusive] [--no-masks].');
+    console.error('Cần --base <dir> --head <dir> --out <thư mục mới trong artifacts> [--threshold 2] [--max-ratio 0.001] [--strict|--inclusive] [--no-masks] [--palette-layout <dir>].');
     process.exitCode = 2;
   }
 }
