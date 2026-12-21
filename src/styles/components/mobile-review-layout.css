@@ -1,0 +1,32 @@
+.pill-tab { overflow-wrap: anywhere; font-size: .6875rem; line-height: 1.2; }
+@media (max-width: 359px) {
+  .workbench-subbar[data-compact] .tutor-progress { display: block; }
+}
+.mobile-review .review-exit { flex: none; min-height: 48px; }
+.mobile-review .review-manage { min-height: 48px; align-self: start; font-size: .8125rem; }
+.mobile-review > .oc-review {
+  grid-template-rows: minmax(0, 1fr) auto;
+  align-items: stretch;
+  min-height: 0;
+  padding: 8px;
+  gap: 8px;
+}
+.mobile-review .oc-material {
+  overflow-y: auto;
+  scroll-padding-block: 6px;
+}
+.mobile-review .oc-material > * { flex-shrink: 0; }
+.mobile-review .oc-dock { display: flex; gap: 6px; flex-wrap: wrap; }
+.mobile-review .oc-dock > .primary-btn { flex: 1; }
+.mobile-review .oc-dock > .oc-ratings { flex: 1 1 100%; min-width: 0; }
+.mobile-review .oc-dock > .ghost-btn { margin-inline-start: auto; }
+.mobile-review .oc-ratings { grid-template-columns: repeat(auto-fit, minmax(min(4rem, 45%), 1fr)); }
+.mobile-review .oc-zoom button { height: auto; }
+.mobile-review .oc-prompt small { overflow-wrap: anywhere; }
+.mobile-review .swipe-front-card { overscroll-behavior: contain; }
+.mobile-review .swipe-front-card button { min-height: 48px; }
+.mobile-review .mobile-rate-grid { gap: 4px; grid-template-columns: repeat(auto-fit, minmax(min(4rem, 45%), 1fr)); }
+.mobile-review .mobile-rate-btn { padding-inline: 3px; }
+.mobile-review .mobile-rate-btn > span { white-space: normal; overflow-wrap: anywhere; }
+.mobile-review > :is(.oc-review,section) { min-width: 0; }
+.mobile-review .oc-dock, .mobile-review .mobile-rate-grid { max-height: 44dvh; overflow-y: auto; flex: none; }

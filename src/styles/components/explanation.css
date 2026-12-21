@@ -1,0 +1,204 @@
+.explanation-box {
+  width: 100%;
+  max-width: 68ch;
+  background: var(--bg-card);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 16px 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.explain-pane {
+  min-width: 0;
+  overflow-wrap: anywhere;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.explain-header-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.explain-header-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.explain-tier-details {
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--bg-card);
+}
+
+.explain-tier-summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-height: var(--control-min);
+  padding: 8px 12px;
+  border-radius: 9px;
+  font-size: 0.8125rem;
+  font-weight: 500;
+  color: var(--text-secondary);
+  cursor: pointer;
+  list-style: none;
+  user-select: none;
+  transition: background-color 150ms var(--ease), color 150ms var(--ease);
+}
+
+.explain-tier-summary::-webkit-details-marker {
+  display: none;
+}
+
+.explain-tier-summary:hover {
+  background: var(--bg-raised);
+  color: var(--text-primary);
+}
+
+details[open] > .explain-tier-summary {
+  border-radius: 9px 9px 0 0;
+}
+
+.explain-tier-chevron {
+  color: var(--text-muted);
+  transition: transform 150ms var(--ease);
+}
+
+details[open] > .explain-tier-summary .explain-tier-chevron {
+  transform: rotate(180deg);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .explain-tier-summary,
+  .explain-tier-chevron {
+    transition: none;
+  }
+}
+
+.explain-tier-body {
+  padding: 10px 12px 12px;
+  border-top: 1px solid var(--border);
+}
+
+.submitted-summary-card {
+  display: flex;
+  flex-direction: column;
+  border: 1px solid var(--border-strong);
+  border-radius: 12px;
+  background: var(--bg-card);
+  color: var(--text-primary);
+}
+
+.submitted-summary-details {
+  width: 100%;
+}
+
+.submitted-summary-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 12px;
+  min-height: var(--control-min);
+  padding: 8px 12px;
+  border-radius: 11px;
+}
+
+details[open] > .submitted-summary-bar {
+  border-radius: 11px 11px 0 0;
+}
+
+.submitted-summary-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.submitted-summary-trigger {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 0.75rem;
+  font-weight: 500;
+  color: var(--text-secondary);
+  margin-inline-start: auto;
+}
+
+.submitted-summary-body {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 10px 12px 12px;
+  border-top: 1px solid var(--border);
+}
+
+.explain-takeaway {
+  border-left: 3px solid var(--terracotta);
+  background: var(--bg-recessed);
+  border-radius: 0 8px 8px 0;
+  padding: 12px 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.explain-discrepancy {
+  border-left: 3px solid var(--warn);
+  background: var(--warn-soft);
+  border-radius: 0 8px 8px 0;
+  padding: 10px 14px;
+  font-size: 13px;
+  line-height: 20px;
+  color: var(--text-primary);
+}
+
+.rationale-card {
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--bg-card);
+  padding: 12px 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.rationale-card.is-correct {
+  border-left: 3px solid var(--ok);
+}
+
+.rationale-card.is-picked-wrong {
+  border-left: 3px solid var(--monitor-alert);
+}
+
+.citation-card-btn {
+  width: 100%;
+  text-align: left;
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 10px 12px;
+  border-radius: 8px;
+  border: 1px solid var(--border-strong);
+  background: var(--bg-card);
+  color: var(--text-secondary);
+  font-size: 12px;
+  line-height: 18px;
+  transition: border-color 150ms var(--ease), background-color 150ms var(--ease), color 150ms var(--ease);
+}
+
+.citation-card-btn:hover:not(:disabled) {
+  background: var(--bg-raised);
+  color: var(--text-primary);
+}

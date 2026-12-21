@@ -1,0 +1,36 @@
+:where(:root),
+[data-theme] {
+  --surface-paper-bg: #FBF9F5;
+  --surface-paper-recessed: #F3EFE6;
+  --surface-paper-fg: #1F1B16;
+  --surface-paper-border: rgba(31, 27, 22, 0.14);
+  --terracotta: #C8553D;
+  /* Giữ tương phản chữ 13px ở mức 4,57:1 trên cả hai giao diện. */
+  --btn-primary-bg: #C35039;
+  --btn-primary-fg: #FFFDF9;
+  --terracotta-ink: #B84730;
+  --control-min: 36px;
+  --control-compact: 32px;
+  --control-touch: 48px;
+  --control-gap: 8px;
+  --control-radius: 8px;
+  --control-label: 0.8125rem;
+  --reading-size: 1rem;
+  --dock-inset: env(safe-area-inset-bottom, 0px);
+  --mask-edge: var(--terracotta);
+  --mask-idle: #334953;
+  --mask-selected: #C35039;
+  --mask-fill: #283943;
+  --mask-shade: #11223499;
+  --mark-ink: #502A0A;
+  --mark-paper: #FFE2A1;
+  --pdf-hit: #FFBD286E;
+  --pdf-hit-edge: #AE5908;
+  --scrim: rgb(0 0 0 / 56%);
+  --danger-action: #AD402B;
+  --danger-hover: #953623;
+  --monitor-ecg: #4CA87A;
+  --monitor-capno: #E09F3E;
+  --monitor-spo2: #4AA3DF;
+  --monitor-alert: #D9534F;
+}

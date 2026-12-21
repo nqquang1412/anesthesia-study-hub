@@ -2,6 +2,7 @@ import { invoke, isTauri } from '@tauri-apps/api/core';
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { cssSection, expandCssImports, keyboardHintsCss, tokensCss } from '../styles/testCss';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -295,6 +296,46 @@ afterEach(async () => {
   vi.useRealTimers();
 });
 
+describe('CSS của AppShell', () => {
+  const expand = (files: Record<string, string>) => expandCssImports(file => files[file]);
+
+  it('mở rộng theo thứ tự import, giữ layer và cho phép nhập lại sau khi rời nhánh', () => {
+    const css = expand({
+      'tokens.css': '@import "./ui/z.css" layer(components); @import "./a.css";',
+      'a.css': '.first {}',
+      'ui/z.css': '@import "../a.css"; .second {}',
+    });
+    expect(css).toMatch(/@layer components\s*\{\s*\.first \{\}\s*\.second \{\}\s*\}\s*\.first \{\}/);
+  });
+
+  it('báo lỗi khi thiếu tệp, có vòng lặp hoặc import ngoài', () => {
+    const entry = { 'tokens.css': '@import "./ui/a.css";' };
+    expect(() => expand(entry)).toThrow('Thiếu tệp CSS: ui/a.css');
+    expect(() => expand({ ...entry, 'ui/a.css': '@import "../tokens.css";' }))
+      .toThrow('Vòng lặp CSS');
+    expect(() => expand({ 'tokens.css': '@import "//example.invalid/a.css";' }))
+      .toThrow('Import CSS không hỗ trợ');
+    expect(() => expand({ 'tokens.css': '@import "../a.css";' })).toThrow('Ngoài src/styles');
+  });
+
+  it.each(['a', 'b', 'b a', 'a   b'])('chặn đoạn CSS trống, thiếu hoặc đảo mốc (%s)', css => {
+    expect(() => cssSection(css, 'a', 'b')).toThrow('Đoạn CSS');
+  });
+
+  it('giữ phạm vi quét Tailwind và đủ các khai báo font cục bộ', () => {
+    expect(tokensCss).toContain('@import "tailwindcss" source("../")');
+    expect(tokensCss).toContain('@source "../../index.html"');
+    expect(tokensCss.match(/@font-face\b/g)).toHaveLength(10);
+  });
+
+  it('giữ thứ tự gợi ý phím trước Palette và vùng an toàn khi mở IME', () => {
+    const hints = cssSection(keyboardHintsCss, 'max-width: 800px', 'max-width: 480px');
+    expect(hints).toMatch(/\.fsrs-dock-prefix[\s\S]*attr\(data-rating-label\)[\s\S]*attr\(aria-keyshortcuts\)/);
+    const imeShell = cssSection(tokensCss, ':root[data-ime-open] .ash-shell', ':root[data-ime-open] .rs-root');
+    expect(imeShell).toMatch(/position: fixed[\s\S]*--safe-foot: 8px[\s\S]*\.floating-pill\s*\{\s*display: none;\s*\}[\s\S]*\.main-stage\s*\{\s*scroll-padding-block: 8px;/);
+  });
+});
+
 describe('AppShell', () => {
   it.each(['dark', 'light'] as const)('tên nút và chú giải chứa giao diện đang hiển thị (%s)', async theme => {
     await act(async () => root!.render(
@@ -572,12 +613,6 @@ describe('AppShell', () => {
   });
 
   it('giữ data-android-touch và vùng safe-area ở Android Ngang nhưng không tác động Windows Desktop', async () => {
-    const loadBuiltin = (name: string) => import(/* @vite-ignore */ `node:${name}`);
-    const fsMod = await loadBuiltin('fs');
-    const pathMod = await loadBuiltin('path');
-    const cwd = (globalThis as unknown as { process?: { cwd: () => string } }).process?.cwd() ?? '.';
-    const tokensCss: string = fsMod.readFileSync(pathMod.resolve(cwd, 'src/styles/tokens.css'), 'utf8');
-
     expect(tokensCss).toContain('.ash-shell[data-desktop][data-android-touch]');
     expect(tokensCss).toMatch(/\.ash-shell\[data-desktop\]\[data-android-touch\]\s*\{[\s\S]*grid-template-rows:\s*calc\(48px \+ var\(--safe-head\)\) minmax\(0, 1fr\) var\(--safe-foot\)/);
     expect(tokensCss).toMatch(/\.ash-shell\[data-desktop\]\[data-android-touch\] \.sidebar\s*\{[\s\S]*padding-top:\s*calc\(var\(--safe-head\) \+ 12px\);[\s\S]*padding-bottom:\s*calc\(var\(--safe-foot\) \+ 12px\);/);
@@ -611,7 +646,7 @@ describe('AppShell', () => {
       expect(document.documentElement.dataset.kbd).toBe('0');
       const keycap = container!.querySelector<HTMLElement>('.top-crumb .keycap')!;
       const style = document.createElement('style');
-      style.textContent = tokensCss.slice(tokensCss.indexOf('.top-crumb .sb-search'), tokensCss.indexOf('/* Native Command Palette'));
+      style.textContent = keyboardHintsCss;
       container!.append(style);
       expect(getComputedStyle(keycap).display).toBe('none');
       window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Tab' }));
@@ -781,22 +816,12 @@ describe('AppShell', () => {
   });
 
   it('applies_light_theme_tokens_to_ash_shell_even_when_meta_color_scheme_is_dark', async () => {
-    const loadBuiltin = (name: string) => import(/* @vite-ignore */ `node:${name}`);
-    const fsMod = await loadBuiltin('fs');
-    const pathMod = await loadBuiltin('path');
-    const cwd =
-      (globalThis as unknown as { process?: { cwd: () => string } }).process?.cwd() ?? '.';
-    const tokensPath = pathMod.resolve(cwd, 'src/styles/tokens.css');
-    const tokensCss: string = fsMod.readFileSync(tokensPath, 'utf8');
-
     expect(tokensCss).toContain(':where(:root:has(> head > meta[name="color-scheme"][content="dark"]))');
     expect(tokensCss).toContain(':where(:root:has(> head > meta[name="color-scheme"][content="light"]))');
     expect(tokensCss).not.toMatch(/^:root\[data-theme=/m);
     expect(tokensCss).not.toMatch(/(?:url\(|@import\s+)['"]?(?:https?:)?\/\//i);
 
-    const themeCssStart = tokensCss.indexOf(':where(:root)');
-    const baseLayerStart = tokensCss.indexOf('@layer base');
-    const themeCss = tokensCss.slice(themeCssStart, baseLayerStart);
+    const themeCss = cssSection(tokensCss, ':where(:root)', '@layer base');
 
     const meta = document.createElement('meta');
     meta.setAttribute('name', 'color-scheme');

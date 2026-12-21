@@ -2,6 +2,7 @@ import { act, type ReactNode } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { PdfAnnotationSidebar } from '../features/library/PdfAnnotationSidebar';
+import { cssSection, tokensCss } from '../styles/testCss';
 import { useImeSafeFocus } from './useImeSafeFocus';
 
 const html = document.documentElement;
@@ -190,15 +191,14 @@ it('lấy giao cả hai khung cuộn khi khung ngoài che mép trên hoặc dư�
   expect(scroll).toHaveBeenCalledTimes(2);
 });
 
-async function mountTouchReader(children: ReactNode) {
-  const fs = await import(/* @vite-ignore */ 'node:' + 'fs');
-  const tokens: string = fs.readFileSync('src/styles/tokens.css', 'utf8');
+function mountTouchReader(children: ReactNode) {
+  const imeCss = cssSection(tokensCss, ':root[data-ime-open] .ash-shell', '.pill-tab { overflow-wrap:');
   vi.spyOn(navigator, 'userAgent', 'get').mockReturnValue('Android');
   function Reader() {
     useImeSafeFocus();
     return (
       <div className="pdf-reader" data-immersive="true">
-        <style>{tokens.slice(tokens.indexOf(':root[data-ime-open]'))}</style>
+        <style>{imeCss}</style>
         {children}
       </div>
     );
@@ -206,8 +206,8 @@ async function mountTouchReader(children: ReactNode) {
   act(() => root.render(<Reader />));
 }
 
-it('giữ ô nhảy trang khi chính ô này mở IME trong Reader cảm ứng', async () => {
-  await mountTouchReader(
+it('giữ ô nhảy trang khi chính ô này mở IME trong Reader cảm ứng', () => {
+  mountTouchReader(
     <div className="pdf-scrubber-bar"><form className="pdf-scrubber-jump"><input /></form></div>,
   );
   const jump = host.querySelector('input')!;
@@ -218,8 +218,8 @@ it('giữ ô nhảy trang khi chính ô này mở IME trong Reader cảm ứng',
   expect(document.activeElement).toBe(jump);
 });
 
-it('chỉ ghim cả hàng thao tác highlight ngoài vùng cuộn khi mở IME', async () => {
-  await mountTouchReader(
+it('chỉ ghim cả hàng thao tác highlight ngoài vùng cuộn khi mở IME', () => {
+  mountTouchReader(
     <PdfAnnotationSidebar
       highlightDraft={{
         mode: 'create', pageIndex: 0, rects: [], quotedText: 'QA', colorKey: 'amber',

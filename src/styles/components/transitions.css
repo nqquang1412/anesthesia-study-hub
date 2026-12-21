@@ -1,0 +1,43 @@
+/* View Stage & Breadcrumb Transitions */
+@keyframes ashViewEnter {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes ashCrumbEnter {
+  from {
+    opacity: 0;
+    transform: translateX(-4px);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(0);
+  }
+}
+
+.ash-view-stage {
+  height: 100%;
+  min-height: 0;
+  /* Không giữ transform sau hiệu ứng để bảng dẫn chứng bám đúng viewport. */
+  animation: ashViewEnter 180ms var(--ease);
+}
+
+.ash-crumb-enter {
+  animation: ashCrumbEnter 160ms var(--ease) both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ash-view-stage,
+  .ash-crumb-enter,
+  .sb-active-indicator,
+  .book-cover-frame {
+    animation: none !important;
+    transition: none !important;
+  }
+}

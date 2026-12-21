@@ -1,0 +1,28 @@
+.ash-shell[data-desktop] {
+  display: grid;
+  grid-template-columns: 240px minmax(0, 1fr);
+  grid-template-rows: 48px minmax(0, 1fr);
+}
+.ash-shell[data-desktop].is-collapsed { grid-template-columns: 52px minmax(0, 1fr); }
+.ash-shell[data-desktop] .sidebar { display: flex; grid-area: 1 / 1 / -1 / 2; }
+.ash-shell[data-desktop] .top-crumb { display: flex; grid-area: 1 / 2; }
+.ash-shell[data-desktop] .main-stage { grid-area: 2 / 2; padding-bottom: 0; }
+.ash-shell[data-desktop] :is(.mobile-topbar, .floating-pill) { display: none; }
+.top-crumb .sb-search { width: auto; justify-content: center; gap: 8px; }
+@media (max-width: 800px) {
+  .top-crumb { padding-inline: 8px; gap: 4px; }
+  .top-crumb .crumb-left > :nth-child(n+3) { display: none; }
+}
+:root:not([data-kbd="1"]) :is(.top-crumb .keycap, .fsrs-dock-prefix, .fsrs-key-prefix, .touch-hide-hint),
+:root:not([data-kbd="1"]) .mobile-rate-btn[data-rating-label] > span:first-child {
+  display: none;
+}
+:root:not([data-kbd="1"]) .mobile-rate-btn[data-rating-label]::before {
+  content: attr(data-rating-label);
+}
+:root[data-kbd="1"] .oc-ratings .rate-btn[aria-keyshortcuts]::before {
+  content: attr(aria-keyshortcuts);
+}
+@media (max-width: 480px) {
+  .top-crumb .sync-status-pill { max-width: 7rem; overflow: hidden; text-overflow: ellipsis; }
+}

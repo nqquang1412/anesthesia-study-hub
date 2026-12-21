@@ -1,0 +1,6 @@
+/* WebView có thể trả env() = 0 khi vẽ sát mép. Đặt cả viền dialog
+   dưới thanh trạng thái, không chỉ đẩy nội dung bên trong xuống. */
+:root {
+  --status-inset: max(env(safe-area-inset-top, 0px), var(--android-inset-top, 32px));
+  --dialog-top: max(32px, calc(var(--status-inset) + 8px));
+}

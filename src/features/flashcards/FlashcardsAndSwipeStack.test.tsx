@@ -3,6 +3,7 @@ import { invoke } from '@tauri-apps/api/core';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { UiPrefsContext, useUiPrefs } from '../../lib/uiPrefs';
+import { keyboardHintsCss } from '../../styles/testCss';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -500,11 +501,8 @@ describe('FlashcardsView, FlashcardEditorModal, and SwipeableClozeStack', () => 
 
   it.each([640, 1280])('thẻ ở %i px luôn có tooltip và phím truy cập, gợi ý số theo bàn phím', async width => {
     setViewportWidth(width);
-    const loadBuiltin = (name: string) => import(/* @vite-ignore */ `node:${name}`);
-    const fs = await loadBuiltin('fs');
-    const css: string = fs.readFileSync('src/styles/tokens.css', 'utf8');
     const style = document.createElement('style');
-    style.textContent = css.slice(css.indexOf('.top-crumb .sb-search'), css.indexOf('/* Native Command Palette'));
+    style.textContent = keyboardHintsCss;
     document.head.append(style);
     try {
       await act(async () => root!.render(<FlashcardsView />));

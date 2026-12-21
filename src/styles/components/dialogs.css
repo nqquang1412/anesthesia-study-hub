@@ -1,0 +1,39 @@
+dialog.overlay-fullscreen {
+  --dialog-bottom: max(24px, calc(max(var(--dock-inset), var(--android-inset-bottom, 0px)) + 8px));
+  --dialog-limit: calc(var(--visible-height, 100dvh) - var(--dialog-top) - var(--dialog-bottom));
+  position: fixed;
+  inset-block-start: calc(var(--visible-top, 0px) + var(--dialog-top));
+  inset-block-end: calc(100dvh - var(--visible-top, 0px) - var(--visible-height, 100dvh) + var(--dialog-bottom));
+  margin-block: auto;
+  max-height: var(--dialog-limit);
+  overscroll-behavior: contain;
+}
+/* Khi bàn phím mở, --visible-height đã loại cả IME và thanh điều hướng. */
+:root[data-ime-open] dialog.overlay-fullscreen { --dialog-bottom: 8px; }
+dialog.overlay-fullscreen::backdrop { background: var(--scrim); }
+dialog.restore-preflight[open] {
+  display: flex;
+  flex-direction: column;
+  overflow: clip;
+  overflow-wrap: anywhere;
+  min-width: 0;
+}
+dialog.restore-preflight table { table-layout: fixed; }
+
+@media (max-width: 767.98px) {
+  dialog.cmd-dialog {
+    position: fixed;
+    --dialog-limit: calc(var(--visible-height, 100dvh) - var(--dialog-top) - max(24px, var(--dock-inset)));
+    inset: calc(var(--visible-top, 0px) + var(--dialog-top)) 12px auto;
+    margin: 0 auto;
+    max-height: var(--dialog-limit);
+  }
+
+  dialog.flashcard-editor {
+    height: var(--dialog-limit);
+  }
+
+  .flashcard-editor > .overflow-y-auto {
+    flex: 1 1 auto;
+  }
+}

@@ -1,0 +1,5 @@
+.mobile-destinations button { min-height: 48px; min-width: 48px; }
+.mobile-destinations button[aria-current] { background: var(--accent-soft); }
+
+.bookshelf-grid .book-cover-trigger { overflow-wrap: anywhere; }
+.book-edition { font: .75rem var(--font-mono); color: var(--text-secondary); }

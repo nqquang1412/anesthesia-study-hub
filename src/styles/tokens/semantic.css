@@ -1,0 +1,56 @@
+:where(:root),
+:where(:root:has(> head > meta[name="color-scheme"][content="dark"])),
+[data-theme="dark"] {
+  color-scheme: dark;
+  --bg-sidebar: #111317;
+  --bg-page: #161A20;
+  --bg-card-telemetry: #1D222B;
+  --bg-card: var(--bg-card-telemetry);
+  --bg-raised: #282F3A;
+  --bg-recessed: #14181E;
+  --bg-paper: var(--bg-card);
+  --active-pill-bg: var(--bg-raised);
+  --active-pill-border: rgba(255, 255, 255, 0.12);
+  --active-pill-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.14), 0 2px 8px rgba(0, 0, 0, 0.42);
+  --border: rgba(237, 237, 237, 0.08);
+  --border-strong: rgba(237, 237, 237, 0.15);
+  --text-primary: #EDEDED;
+  --text-secondary: #B8C0CD;
+  --text-muted: #9FAABA;
+  --accent: #F78E74;
+  --accent-soft: rgba(200, 85, 61, 0.14);
+  --ok: var(--monitor-ecg);
+  --ok-soft: rgba(76, 168, 122, 0.12);
+  --warn: var(--monitor-capno);
+  --warn-soft: rgba(224, 159, 62, 0.12);
+  --info: var(--monitor-spo2);
+  --info-soft: rgba(74, 163, 223, 0.12);
+  --coral: var(--monitor-alert);
+  --danger: #FA8884;
+  --danger-soft: rgba(217, 83, 79, 0.12);
+  --reflection-stroke: #D4D4D8;
+  --shadow-float: 0 16px 40px rgba(0, 0, 0, 0.55);
+  --inset-top: inset 0 1px 0 rgba(255, 255, 255, 0.07);
+  --ease: cubic-bezier(0.22, 1, 0.36, 1);
+  --font-sans: "Inter", system-ui, -apple-system, sans-serif;
+  --font-mono: "JetBrains Mono", "Inter", ui-monospace, monospace;
+  --font-serif: "Georgia", "Cambria", "Times New Roman", serif;
+
+  /* Compatibility aliases for existing Slice 0/1 components */
+  --focus-ring: var(--text-primary);
+  --disabled-bg: var(--bg-recessed);
+  --disabled-fg: var(--text-muted);
+  --ash-bg: var(--bg-page);
+  --ash-surface: var(--bg-card);
+  --ash-surface-alt: var(--bg-raised);
+  --ash-text: var(--text-primary);
+  --ash-text-muted: var(--text-muted);
+  --ash-border: var(--border);
+  --ash-accent: var(--accent);
+  --ash-accent-text: #0C0E12;
+  --ash-emerald: var(--ok);
+  --ash-amber: var(--warn);
+  --ash-cobalt: var(--info);
+  --ash-danger: var(--danger);
+  font-family: var(--font-sans);
+}
