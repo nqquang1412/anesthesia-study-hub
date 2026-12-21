@@ -139,7 +139,19 @@ function paletteFixture() {
       return [];
     },
   };
-  cdp.env.document.querySelector = selector => selector === 'dialog[open][data-palette]' ? dialog : null;
+  const doc = cdp.env.document;
+  let style;
+  const input = { style: { get caretColor() {
+    return style?.textContent.includes('caret-color: transparent !important') ? 'rgba(0, 0, 0, 0)' : 'auto';
+  } } };
+  doc.querySelector = selector => selector === 'dialog[open][data-palette]' ? dialog :
+    selector === 'dialog[open][data-palette] #cmdSearchInput' ? input : null;
+  doc.head = { append(node) { style = node; } };
+  doc.createElement = tag => {
+    assert.equal(tag, 'style');
+    return { remove() { style = null; } };
+  };
+  doc.getElementById = id => style?.id === id ? style : null;
   return { cdp, dialog, toolbar, samples: () => samples, cell: plan('win').find(c => c.screen === 'palette') };
 }
 
@@ -148,9 +160,12 @@ test('Windows · Palette chờ hết busy và bốn mẫu ổn định của chi
   assert.equal(await windows(cdp, cell, fixture(t)), cell.file);
   assert.equal(samples(), 18); // 14 mẫu để ổn định, bốn mẫu giữa hai PNG.
   assert.equal(cell.captureAttempts, 2);
+  assert.deepEqual(cell.captureDiffPixels, [0]);
+  assert.equal(cell.caret, 'caret-color: transparent');
+  assert.equal(cdp.env.document.getElementById('qa-palette-caret'), null);
   assert.equal(cell.repaintCss, undefined);
   assert.deepEqual(cdp.calls.slice(cdp.calls.indexOf('Page.captureScreenshot')), ['Page.captureScreenshot',
-    'Runtime.evaluate','fonts','frame','frame','frame','frame','frame','Page.captureScreenshot']);
+    'Runtime.evaluate','fonts','frame','frame','frame','frame','frame','Page.captureScreenshot','Runtime.evaluate']);
   assert.equal(cell.scrollUnstable, false);
   assert.equal(cell.paletteLayout.chips[1].y, 207.5);
   assert.equal(cell.paletteLayout.books.scrollTop, 2);
@@ -171,10 +186,28 @@ test('Windows · từ chối toolbar có nội dung tràn hoặc đã cuộn the
   }
 });
 
-test('Windows · Palette chỉ nhận hai PNG kề nhau trùng byte, dừng ở lần thứ năm', async t => {
+test('Windows · Palette nhận thay đổi dưới ΔE 2 ngoài mask và khác màu trong mask', async t => {
+  const { cdp, cell } = paletteFixture(), out = fixture(t);
+  const send = cdp.send;
+  let n = 0;
+  cdp.send = async (method, params) => {
+    const result = await send(method, params);
+    if (method !== 'Page.captureScreenshot' || ++n === 1) return result;
+    const img = PNG.sync.read(Buffer.from(result.data, 'base64'));
+    img.data[0]--;
+    img.data.fill(0, (1280 * 2 + 10) * 4, (1280 * 2 + 10) * 4 + 3);
+    return { data: PNG.sync.write(img).toString('base64') };
+  };
+  assert.equal(await windows(cdp, cell, out), cell.file);
+  assert.equal(cell.captureAttempts, 2);
+  assert.deepEqual(cell.captureDiffPixels, [0]);
+  assert.deepEqual(fs.readdirSync(out), [cell.file]);
+});
+
+test('Windows · Palette cần 0 pixel lệch kề nhau, dừng ở lần thứ năm và lưu PNG nếu trượt', async t => {
   const a = image(1280,820);
   const png = PNG.sync.read(a);
-  png.data[0]--;
+  png.data[0] = 0;
   const b = PNG.sync.write(png);
   for (const [shots, pass] of [[[a,b,a,b,b],true], [[a,b,a,b,a],false]]) {
     const { cdp, cell } = paletteFixture(), out = fixture(t);
@@ -182,13 +215,25 @@ test('Windows · Palette chỉ nhận hai PNG kề nhau trùng byte, dừng ở 
     cdp.send = async (method, params) => {
       if (method !== 'Page.captureScreenshot') return send(method, params);
       assert.deepEqual(params, { format: 'png', fromSurface: true, captureBeyondViewport: false });
-      return { data: shots.shift().toString('base64') };
+      return { data: shots[cell.captureAttempts].toString('base64') };
     };
     assert.equal(await windows(cdp, cell, out), pass ? cell.file : null);
     assert.equal(cell.captureAttempts, 5);
+    assert.deepEqual(cell.captureDiffPixels, [1,1,1,pass ? 0 : 1]);
     assert.equal(cell.status, pass ? 'PASS' : 'NOT_TESTED');
     assert.equal(fs.existsSync(path.join(out, cell.file)), pass);
-    if (pass) assert.equal(cell.sha256, digest(b));
+    assert.equal(cdp.env.document.getElementById('qa-palette-caret'), null);
+    if (pass) {
+      assert.equal(cell.sha256, digest(b));
+      assert.ok(!fs.existsSync(path.join(out, 'attempts')));
+    } else {
+      assert.equal(cell.attemptFiles.length, 5);
+      for (const [i, { file, sha256 }] of cell.attemptFiles.entries()) {
+        assert.equal(file, 'attempts/' + cell.file.replace('.png', '-' + (i + 1) + '.png'));
+        assert.equal(sha256, digest(shots[i]));
+        assert.equal(digest(fs.readFileSync(path.join(out, file))), sha256);
+      }
+    }
   }
 });
 
@@ -200,7 +245,28 @@ test('Windows · Palette bỏ ảnh nếu hình học đổi sau lần chụp đ
   assert.equal(await windows(cdp, cell, out), null);
   assert.equal(cell.captureAttempts, 1);
   assert.equal(cell.status, 'NOT_TESTED');
-  assert.deepEqual(fs.readdirSync(out), []);
+  assert.deepEqual(fs.readdirSync(out), ['attempts']);
+  assert.equal(cell.attemptFiles.length, 1);
+});
+
+test('Windows · Palette kiểm lại animation, media, viewport và DPR trước khi chụp tiếp', async t => {
+  for (const change of [
+    env => { env.document.getAnimations = () => [{ playState: 'running' }]; },
+    env => { env.matchMedia = () => ({ matches: false }); },
+    env => { env.innerWidth--; }, env => { env.innerHeight++; }, env => { env.devicePixelRatio = 1.25; },
+  ]) {
+    const { cdp, cell } = paletteFixture(), out = fixture(t);
+    const send = cdp.send;
+    cdp.send = async (method, params) => {
+      const response = await send(method, params);
+      if (method === 'Page.captureScreenshot') change(cdp.env);
+      return response;
+    };
+    assert.equal(await windows(cdp, cell, out), null);
+    assert.equal(cell.captureAttempts, 1);
+    assert.equal(cell.attemptFiles.length, 1);
+    assert.equal(cell.status, 'NOT_TESTED');
+  }
 });
 
 test('Windows · Palette thiếu chip hoặc còn bận hết thời gian thì không chụp', async t => {
@@ -211,6 +277,19 @@ test('Windows · Palette thiếu chip hoặc còn bận hết thời gian thì k
     assert.equal(await windows(cdp, cell, fixture(t)), null);
     assert.equal(cell.status, 'NOT_TESTED');
     assert.ok(!cdp.calls.includes('Page.captureScreenshot'));
+  }
+});
+
+test('Windows · Palette không dùng ảnh khi CSS caret bị chặn hoặc không gỡ được', async t => {
+  for (const cleanup of [false, true]) {
+    const { cdp, cell } = paletteFixture(), out = fixture(t);
+    if (cleanup) cdp.env.document.getElementById = () => { throw new Error('DOM_PRIVATE'); };
+    else cdp.env.getComputedStyle = () => ({ caretColor: 'auto' });
+    assert.equal(await windows(cdp, cell, out), null);
+    assert.match(cell.reason, /caret/);
+    assert.equal(cell.status, 'NOT_TESTED');
+    assert.equal(cell.attemptFiles?.length ?? 0, cleanup ? 2 : 0);
+    assert.ok(!JSON.stringify(cell).includes('DOM_PRIVATE'));
   }
 });
 

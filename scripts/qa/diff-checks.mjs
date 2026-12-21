@@ -167,28 +167,33 @@ function manifest(dir, masks) {
 
 // Nét chữ có cả hàng ngang và dọc. Dịch một hàng khiến trên 0,1% pixel
 // khác màu nhưng đổi một nét nhỏ sau khi căn vẫn phải bị phát hiện.
-function palettePair(t, { dy = 1, change, file = 'win-ivory-palette.png', legacy = false, masks = [] } = {}) {
+function palettePair(t, { dy = 1, dx = 0, secondDy = dy, cross = false, change, both,
+  file = 'win-ivory-palette.png', legacy = false, masks = [] } = {}) {
   const f = fixture(t);
-  const toolbar = { x: 320.5, y: 201.5, width: 620, height: 57, scrollTop: 0 };
+  const toolbar = { x: 320.5, y: 201.5, width: 620, height: 57, scrollTop: 0, scrollLeft: 0,
+    scrollHeight: 56, clientHeight: 56, scrollWidth: 620, clientWidth: 620 };
   const chips = [335, 490].map(x => ({ x, y: 206, width: 140, height: 48 }));
-  const capture = offset => {
+  const capture = head => {
     const img = new PNG({ width: 1280, height: 820 });
     img.data.fill(Buffer.from(black));
     const paint = (x,y,color = white) => img.data.set(color, (1280 * y + x) * 4);
     for (const c of chips) for (let y = 221; y < 239; y++) for (let x = c.x + 10; x < c.x + 130; x++) {
-      if (y % 3 === 0 || x % 7 === 0) paint(x, y + offset);
+      const shift = c === chips[0] ? dy : secondDy;
+      if (y % 3 === 0 || x % 4 === 0) paint(x + (head ? dx : 0), y + (head ? shift : 0));
     }
     const cell = { theme: 'ivory', screen: 'palette', file, status: 'PASS', masks,
       viewport: { width: 1280, height: 820, dpr: 1 }, reducedMotion: true, runningAnimations: 0,
-      paletteLayout: { toolbar: { ...toolbar }, chips } };
+      paletteLayout: { toolbar: { ...toolbar }, chips: structuredClone(chips) } };
     const m = { platform: 'win', refSha: 'a'.repeat(40), exeSha256: 'b'.repeat(64),
       seedSha256: 'c'.repeat(64), inputsVerified: true, webView2Version: '159.0.0.1', cells: [cell] };
-    if (offset) change?.({ m, cell, paint, offset });
+    if (head && cross) Object.assign(m, { refSha: 'd'.repeat(40), exeSha256: 'e'.repeat(64) });
+    both?.({ m, cell, paint, head });
+    if (head) change?.({ m, cell, paint });
     const bytes = PNG.sync.write(img);
     cell.sha256 = digest(bytes);
     return { bytes, m };
   };
-  const a = capture(0), b = capture(dy);
+  const a = capture(false), b = capture(true);
   f.pair(a.bytes, b.bytes, file);
   const donor = path.join(f.base, 'donor');
   if (legacy) {
@@ -220,13 +225,15 @@ test('Palette · cùng hướng ±1 px cho cả hai chip, số gốc và cảnh 
   }
 });
 
-test('Palette · 2 px, đổi màu, đổi nét chữ hoặc lệch ngoài toolbar vẫn DIFF', t => {
+test('Palette · lệch ngang, một chip, ngược chiều, 2 px, đổi màu, chữ hay chạm biên vẫn DIFF', t => {
   const cases = [
+    { dx: 1, dy: 0 }, { dx: -1, dy: 0 }, { secondDy: 0 }, { secondDy: -1 },
     { dy: 2 },
     { change: ({ paint }) => paint(350, 223, [255,0,0,255]) },
     { change: ({ paint }) => { for (let x = 351; x < 355; x++) paint(x, 223, black); } },
     { change: ({ paint }) => { for (let x = 0; x < 1100; x++) paint(x, 262); } },
     { change: ({ paint }) => paint(350, 201) },
+    { change: ({ paint }) => paint(350, 258) },
   ];
   for (const options of cases) {
     const { row } = palettePair(t, options).run(1);
@@ -245,14 +252,79 @@ test('Palette · giữ số và bản đồ sau căn, kể cả viền và pixel
   assert.equal(map.data.readUIntBE((207 * 1280 + 350) * 4, 3), 0xff0000);
 });
 
-test('Palette · sai màn, khác EXE, hình học, cuộn hoặc mask chạm toolbar không được căn', t => {
+test('Palette · sai màn, hình học, cuộn, kích thước không hữu hạn hoặc mask chạm toolbar không được căn', t => {
   for (const options of [
     { file: 'win-ivory-osce.png' },
-    { change: ({ m }) => { m.exeSha256 = 'd'.repeat(64); } },
+    { change: ({ cell }) => { cell.paletteLayout.toolbar.scrollWidth = null; } },
+    { change: ({ cell }) => { cell.paletteLayout.toolbar.scrollHeight = '56'; } },
     { change: ({ cell }) => { cell.paletteLayout.toolbar.y++; } },
     { change: ({ cell }) => { cell.scrollUnstable = true; } },
     { masks: [{ kind: 'time', x: 400, y: 222, width: 10, height: 10 }] },
   ]) assert.equal(palettePair(t, options).run(1).row.paletteShift, undefined);
+});
+
+test('Palette · cross-commit cần hai số đo trong 0,01 px và 0 pixel lệch trong hộp sau căn', t => {
+  for (const dy of [-1, 1]) {
+    const { row, md } = palettePair(t, { cross: true, dy, change: ({ cell, paint }) => {
+      cell.paletteLayout.chips[0].width += .01;
+      paint(100, 100);
+    } }).run(0);
+    assert.equal(row.paletteShift.mode, 'cross-commit');
+    assert.equal(row.paletteShift.headSampleDy, dy);
+    assert.equal(row.paletteShift.layoutSource, 'both');
+    assert.equal(row.paletteShift.outsideCount, 1);
+    assert.equal(row.count, 1);
+    assert.match(md, /cross-commit/);
+  }
+  for (const change of [
+    ({ m }) => { m.exeSha256 = 'e'.repeat(64); },
+    ({ m }) => { m.refSha = 'd'.repeat(40); },
+  ]) assert.equal(palettePair(t, { change }).run(0).row.paletteShift.mode, 'cross-commit');
+});
+
+test('Palette · cross-commit từ chối đổi chip 0,5 px, màu, chữ, WebView2 hoặc thiếu bằng chứng', t => {
+  for (const change of [
+    ({ cell }) => { cell.paletteLayout.chips[1].x += .5; },
+    ({ cell }) => { cell.paletteLayout.toolbar.width += .011; },
+    ({ paint }) => paint(350, 223, [255,0,0,255]),
+    ({ paint }) => { for (let x = 351; x < 355; x++) paint(x, 223, black); },
+    ({ m }) => { m.webView2Version = '159.0.0.2'; },
+    ({ cell }) => { cell.viewport.dpr += 1e-7; },
+    ({ cell }) => { cell.viewport.height++; },
+    ({ cell }) => { delete cell.paletteLayout; },
+    ({ paint }) => paint(350, 208), // Mép chip, dù chỉ một pixel.
+    ({ paint }) => paint(334, 257), // Dải phân cách dưới chip.
+  ]) {
+    const { row, md } = palettePair(t, { cross: true, change }).run(1);
+    assert.equal(row.status, 'DIFF');
+    assert.equal(row.paletteShift, undefined);
+    assert.equal(row.paletteShiftRejected, 'cross-commit');
+    assert.match(md, /cross-commit · giữ DIFF/);
+  }
+  const { run, donor } = palettePair(t, { legacy: true, cross: true });
+  assert.equal(run(1, '--palette-layout', donor).row.status, 'DIFF');
+  const missingBase = palettePair(t, { cross: true, both: ({ cell, head }) => {
+    if (!head) delete cell.paletteLayout;
+  } });
+  assert.equal(missingBase.run(1).row.status, 'DIFF');
+});
+
+test('Palette · 120 DPI chỉ căn viền cùng bản, giữ số dịch nguyên và hai hàng biên', t => {
+  for (const dy of [-1,1]) {
+    const both = ({ m, paint, head }) => {
+      m.environment = { ivory: { native: { dpr: 1.25 } } };
+      const bg = [251,249,245,255], line = [239,236,233,255];
+      for (let y = 201; y < 259; y++) paint(650, y, bg);
+      const colors = head === (dy > 0) ? [bg,[233,231,228,255],[248,246,242,255]] : [line,line,[249,247,243,255]];
+      colors.forEach((v, i) => paint(650, 256 + i, v));
+    };
+    const { row, md } = palettePair(t, { dy, both }).run(0);
+    assert.equal(row.paletteShift.edgeDy, dy * .8);
+    assert.ok(row.paletteShift.integer.count > 0);
+    assert.equal(row.count, 0);
+    assert.match(md, /căn viền/);
+    assert.equal(palettePair(t, { dy, both, cross: true }).run(1).row.status, 'DIFF');
+  }
 });
 
 test('Palette · hai manifest cũ cần số đo của đúng PNG trong cùng môi trường', t => {
@@ -261,6 +333,13 @@ test('Palette · hai manifest cũ cần số đo của đúng PNG trong cùng m�
   const file = path.join(donor, 'manifest.json'), bytes = fs.readFileSync(file);
   assert.equal(run(0, '--palette-layout', donor).row.paletteShift.layoutSource, digest(bytes));
   const m = JSON.parse(bytes);
+  for (const changes of [{ webView2Version: '158.0.0.1' }, { exeSha256: 'd'.repeat(64) }, { refSha: 'd'.repeat(40) }]) {
+    fs.writeFileSync(file, JSON.stringify({ ...m, ...changes }));
+    const report = run(1, '--palette-layout', donor);
+    assert.equal(report.row.status, 'DIFF');
+    assert.equal(report.paletteLayout[0].manifestSha256, digest(fs.readFileSync(file)));
+    assert.equal(report.paletteLayout[0].refSha, changes.refSha ?? m.refSha);
+  }
   m.cells[0].sha256 = 'f'.repeat(64);
   fs.writeFileSync(file, JSON.stringify(m));
   assert.equal(run(1, '--palette-layout', donor).row.status, 'DIFF');

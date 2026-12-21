@@ -66,7 +66,6 @@ async function layers(cdp, tree) {
 }
 
 async function trial(page, cdp, run, out, theme, index, inspect) {
-  const trace = run.mode === 'probe' ? await page.evaluateHandle(traceOpen) : null;
   const sample = { theme, index };
   run.samples.push(sample);
   const cell = phase => {
@@ -86,12 +85,19 @@ async function trial(page, cdp, run, out, theme, index, inspect) {
     c.bandSha256 = bandHash(bytes, c.paletteLayout.toolbar);
     return c;
   };
-  await palette(page, false);
-  await delay(450);
+  const trace = run.mode === 'probe' ? await page.evaluateHandle(traceOpen) : null;
+  let first;
+  try {
+    await palette(page, false);
+    await delay(450);
+    if (trace) first = await control('before');
+  } finally {
+    if (trace) {
+      try { sample.frames = await trace.evaluate(stop => stop()); }
+      finally { await trace.dispose(); }
+    }
+  }
   if (trace) {
-    const first = await control('before');
-    sample.frames = await trace.evaluate(stop => stop());
-    await trace.dispose();
     sample.layersBefore = await inspect();
     // Đối chứng thứ hai giữ nguyên CSS và chờ thêm để kiểm tra caret và raster.
     await delay(600);
@@ -162,6 +168,10 @@ async function main(argv) {
     run.exitCode = stable ? 0 : 1;
     console.log(JSON.stringify(run.frequencies, null, 2));
     return run.exitCode;
+  } catch (error) {
+    // Lỗi Playwright có thể chứa nội dung DOM. Chỉ ghi giai đoạn đã biết.
+    run.error = run.interrupted ? 'Đã nhận yêu cầu dừng' : 'Lỗi đo · ' + (run.stage ?? 'Chuẩn bị probe');
+    throw error;
   } finally {
     unwatch();
     run.exitCode ??= 2;

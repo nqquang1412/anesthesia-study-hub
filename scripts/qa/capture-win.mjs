@@ -1,12 +1,14 @@
 // Matrix Windows dùng cùng bản sao seed, hồ sơ WebView2 và vòng đời EXE với Axe.
+import fs from 'node:fs';
 import path from 'node:path';
 import { parseArgs } from 'node:util';
 import { createRequire } from 'node:module';
-import { checkRun, command, Missing, need, qa, themes, watchSignals } from './common.mjs';
+import { checkRun, command, Missing, need, plain, qa, themes, watchSignals } from './common.mjs';
 import { acceptDesktop, captureMatrix, marker, withWindowsSeed } from './windows.mjs';
 import { pdfiumHash, readQaBuild } from './qa-exe.mjs';
-import { dryRun, finish, missing, newRun, outputDir, plan, savePng, verifySeed } from './baseline-common.mjs';
+import { digest, dryRun, finish, missing, newRun, opaquePng, outputDir, plan, savePng, verifySeed, write } from './baseline-common.mjs';
 import { maskExpression, projectMasks } from './masks.mjs';
+import { captureDifference } from './qa-diff.mjs';
 
 const playwright = createRequire(import.meta.url)('playwright-core/package.json').version;
 const metrics = { width: 1280, height: 820, deviceScaleFactor: 1, mobile: false };
@@ -111,31 +113,77 @@ export async function screenshot(cdp) {
   return Buffer.from(data, 'base64');
 }
 
-async function stablePalette(cdp, cell) {
+// Chỉ ẩn caret trong lúc chụp. Không làm mất focus, không thu giá trị input.
+async function paletteCaret(cdp, hide) {
+  function toggle(enabled) {
+    const id = 'qa-palette-caret';
+    if (!enabled) {
+      document.getElementById(id)?.remove();
+      return true;
+    }
+    const selector = 'dialog[open][data-palette] #cmdSearchInput';
+    const input = document.querySelector(selector);
+    if (!input) return false;
+    const style = document.createElement('style');
+    style.id = id;
+    style.textContent = selector + ' { caret-color: transparent !important; }';
+    document.head.append(style);
+    return ['transparent', 'rgba(0, 0, 0, 0)'].includes(getComputedStyle(input).caretColor);
+  }
+  const result = await send(cdp, 'Runtime.evaluate', {
+    expression: '(' + toggle.toString() + ')(' + hide + ')', returnByValue: true, silent: true, timeout: 3000,
+  });
+  need(!result.exceptionDetails && result.result?.value === true, 'caret');
+}
+
+async function stablePalette(cdp, cell, attempts) {
   let previous;
   cell.captureAttempts = 0;
-  while (cell.captureAttempts < 5) {
+  cell.captureDiffPixels = [];
+  while (attempts.length < 5) {
     if (previous) {
       // Hai lần đọc cùng surface có thể trả cùng một khung. Chờ qua các
       // frame mới và xác nhận hình học vẫn khớp với lần đo mask.
       const next = await readLayout(cdp, cell.theme, cell.screen);
-      need(!next.scrollUnstable && JSON.stringify(next.paletteLayout) === JSON.stringify(cell.paletteLayout),
-        'geometry');
+      need(next.runningAnimations === 0 && next.reducedMotion === true && !next.scrollUnstable &&
+        next.width === cell.viewport.width && next.height === cell.viewport.height && next.dpr === cell.viewport.dpr &&
+        JSON.stringify(next.paletteLayout) === JSON.stringify(cell.paletteLayout), 'geometry');
     }
-    cell.captureAttempts++;
     const bytes = await screenshot(cdp);
-    if (previous?.equals(bytes)) return bytes;
-    previous = bytes;
+    cell.captureAttempts = attempts.push(bytes);
+    const image = opaquePng(bytes);
+    need(image.width === metrics.width && image.height === metrics.height, 'png');
+    if (previous) {
+      const count = captureDifference(previous, image, cell);
+      cell.captureDiffPixels.push(count);
+      if (count === 0) return bytes;
+    }
+    previous = image;
   }
   return null;
 }
 
+function saveAttempts(out, cell, attempts) {
+  const dir = plain(path.join(out, 'attempts'));
+  fs.mkdirSync(dir, { recursive: true });
+  cell.attemptFiles = attempts.map((bytes, i) => {
+    const name = path.basename(cell.file, '.png') + '-' + (i + 1) + '.png';
+    write(dir, name, bytes);
+    return { file: 'attempts/' + name, sha256: digest(bytes) };
+  });
+}
+
 export async function captureCell(cdp, cell, out) {
+  const palette = cell.screen === 'palette', attempts = [];
   let stage = 'Không áp dụng được viewport hoặc media CDP';
-  try {
-    const palette = cell.screen === 'palette';
+  async function acquire() {
     // Viewport đã đặt trước Matrix. Không kích hoạt layout lại trên Palette đang mở.
     if (!palette) await emulate(cdp);
+    else {
+      stage = 'Không ẩn được caret của ô tìm kiếm Palette';
+      await paletteCaret(cdp, true);
+      cell.caret = 'caret-color: transparent';
+    }
     stage = 'Không xác minh được layout, theme hoặc trạng thái Matrix';
     const state = await readLayout(cdp, cell.theme, cell.screen);
     const { width, height, dpr, reducedMotion, runningAnimations, scrollUnstable } = state;
@@ -145,12 +193,13 @@ export async function captureCell(cdp, cell, out) {
       cell.paletteLayout = state.paletteLayout;
       stage = 'Palette chưa ổn định hoặc toolbar có cuộn';
       const t = cell.paletteLayout?.toolbar;
-      need(!scrollUnstable && t && t.scrollTop === 0 && t.scrollLeft === 0 &&
+      need(!scrollUnstable && runningAnimations === 0 && t && t.scrollTop === 0 && t.scrollLeft === 0 &&
+        [t.scrollHeight,t.scrollWidth,t.clientHeight,t.clientWidth].every(n => Number.isFinite(n) && n > 0) &&
         t.scrollHeight <= t.clientHeight && t.scrollWidth <= t.clientWidth, 'geometry');
     }
     stage = 'Viewport CDP khác 1280×820 CSS px, DPR 1';
     // WebView2 trả DPR float32 (1.0000000149…) sau override. Chấp nhận sai số dấu phẩy động.
-    need(width === metrics.width && height === metrics.height && Math.abs(dpr - 1) < 1e-6, 'viewport');
+    need(width === metrics.width && height === metrics.height && Number.isFinite(dpr) && Math.abs(dpr - 1) < 1e-6, 'viewport');
     stage = 'CDP không xác nhận prefers-reduced-motion: reduce';
     need(reducedMotion === true, 'media');
     stage = 'Không đo được vùng che DOM trong viewport Windows';
@@ -163,15 +212,30 @@ export async function captureCell(cdp, cell, out) {
     Object.assign(cell, projectMasks(sample, { source: 'CDP viewport', x: 0, y: 0, width, height }, 1));
     stage = palette ? 'Không xác minh được ảnh hoặc hình học Palette giữa các lần chụp'
       : 'Page.captureScreenshot không trả PNG hợp lệ';
-    const bytes = palette ? await stablePalette(cdp, cell) : await screenshot(cdp);
+    const bytes = palette ? await stablePalette(cdp, cell, attempts) : await screenshot(cdp);
     if (!bytes) {
-      stage = 'Palette không có hai PNG liên tiếp trùng byte trong 5 lần chụp';
+      stage = 'Palette chưa có hai khung liên tiếp với 0 pixel ΔE ≥ 2 ngoài mask sau 5 lần chụp';
       throw new Missing('raster');
+    }
+    return bytes;
+  }
+  try {
+    let bytes;
+    try { bytes = await acquire(); }
+    finally {
+      if (palette) {
+        try { await paletteCaret(cdp, false); }
+        catch { stage = 'Không gỡ được CSS caret của Palette'; throw new Missing('caret'); }
+      }
     }
     stage = 'Không ghi được PNG đục 1280×820';
     savePng(out, cell, bytes, metrics.width, metrics.height);
   } catch (e) {
     missing([cell], stage + (e.message === 'timeout' ? ' · hết thời gian chờ' : ''));
+    if (attempts.length) {
+      try { saveAttempts(out, cell, attempts); }
+      catch { cell.reason += ' · không ghi đủ PNG trong attempts/'; }
+    }
   }
   console.log(cell.file, cell.status, cell.reason ?? '');
   return cell.status === 'PASS' ? cell.file : null;
@@ -207,9 +271,9 @@ function recordInput(run, theme, before, after, anyCoarse) {
 
 async function execute(directory, out, cells) {
   const run = Object.assign(newRun('win', cells), {
-    method: 'captureMatrix · CDP Page.captureScreenshot · fonts.ready + 2 khung, chờ cuộn và focus · Palette kiểm hình học và 2 PNG trùng byte',
+    method: 'captureMatrix · CDP Page.captureScreenshot · fonts.ready + 2 khung, chờ cuộn và focus · Palette kiểm hình học và 2 khung liên tiếp có 0 pixel ΔE2000 ≥ 2 ngoài mask',
     viewport: { width: 1280, height: 820, dpr: 1 }, metrics, media, environment: {}, pointerSamples: [],
-    input: 'Chuột và bàn phím qua CDP', caret: 'Theo ứng dụng và WebView2, chỉ mô phỏng reduced motion',
+    input: 'Chuột và bàn phím qua CDP', caret: 'Harness chỉ đặt caret-color: transparent trên ô tìm kiếm khi chụp Palette',
     cdpMethod: 'tauri-config', playwright,
   });
   const unwatch = watchSignals(run);

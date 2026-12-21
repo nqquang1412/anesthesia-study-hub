@@ -40,18 +40,9 @@ function unionMask(width, height, lists) {
   return flags;
 }
 
-function measure(base, head, { threshold, maxRatio, inclusive }, pair, band, dy) {
+function measure(base, head, { threshold, maxRatio, inclusive }, pair) {
   const { width, height, data: a } = base;
-  const b = band ? Buffer.from(head.data) : head.data, pixels = width * height;
-  if (band) {
-    // So base(x,y) với head(x,y+dy). Hàng không có đối ứng giữ nguyên,
-    // không lấy mẫu ngoài toolbar hay sửa PNG nguồn.
-    for (let y = band.top; y < band.bottom; y++) {
-      if (y + dy < band.top || y + dy >= band.bottom) continue;
-      const i = (y * width + band.left) * 4, j = i + dy * width * 4;
-      head.data.copy(b, i, j, j + (band.right - band.left) * 4);
-    }
-  }
+  const b = head.data, pixels = width * height;
   let count = 0, changed = 0, max = 0, left = width, top = height, right = -1, bottom = -1;
   const flags = unionMask(width, height, pair.map(({ cell }) => cell.masks));
   let deltas, maskedPixels = 0;
@@ -91,13 +82,26 @@ function measure(base, head, { threshold, maxRatio, inclusive }, pair, band, dy)
     changed, count, ratio, max: comparedPixels ? max : null, p99: comparedPixels ? p99 : null, bbox }, maskWarning, flags };
 }
 
+// Hai khung trong cùng lần mở dùng chung vùng che. Luôn so pixel gốc,
+// không căn toolbar và không dùng dung sai tỷ lệ của báo cáo Matrix.
+export function captureDifference(base, head, cell) {
+  need(base.width === head.width && base.height === head.height && base.iccSha256 === head.iccSha256, 'png');
+  const { metrics } = measure(base, head, { threshold: 2, inclusive: true, maxRatio: 0 }, [{ cell }, { cell }]);
+  need(metrics.comparedPixels > 0, 'mask');
+  return metrics.count;
+}
+
 function compare(base, head, report, pair, donor) {
   const { width, height, data: a } = base;
-  const sample = (band, dy) => measure(base, head, report, pair, band, dy);
-  const raw = sample();
+  const sample = (a, b) => measure(a, b, report, pair);
+  const raw = sample(base, head);
   const aligned = report.useMasks && report.inclusive && report.threshold === 2 && report.maxRatio === .001 &&
-    base.iccSha256 === head.iccSha256 && alignPalette(pair, donor, raw, sample);
+    base.iccSha256 === head.iccSha256 && alignPalette(pair, donor, raw, base, head, sample);
   const { metrics, maskWarning, flags } = aligned || raw;
+  if (!aligned && metrics.status === 'DIFF' && pair.every(e => e.manifest?.platform === 'win' && e.cell.screen === 'palette') &&
+      ['refSha','exeSha256'].some(k => pair[0].manifest[k] !== pair[1].manifest[k])) {
+    metrics.paletteShiftRejected = 'cross-commit';
+  }
   let map;
   if (metrics.count) {
     const data = Buffer.allocUnsafe(a.length);
@@ -183,11 +187,15 @@ function markdown(report) {
       row.warnings.join(', ') || '—'].join(' | ') + ' |');
   }
   for (const row of rows.filter(r => r.paletteShift)) {
-    const { raw, headSampleDy, outsideCount, layoutSource } = row.paletteShift;
-    lines.push('', '- **PALETTE_SUBPIXEL_SHIFT** · ' + row.file + ' · lấy mẫu head tại y' +
-      (headSampleDy > 0 ? '+1' : '-1') + ' trong toolbar · ' + raw.count + ' → ' + row.count +
-      ' px (ngoài toolbar ' + outsideCount + ') · nguồn hình học ' + layoutSource +
+    const { raw, mode, headSampleDy, outsideCount, layoutSource, integer, edgeDy } = row.paletteShift;
+    const edges = integer ? integer.count + ' → ' + row.count + ' px (căn viền ' + edgeDy + ' px)' : row.count + ' px';
+    lines.push('', '- **PALETTE_SUBPIXEL_SHIFT** · ' + row.file + ' · ' + mode + ' · lấy mẫu head tại y' +
+      (headSampleDy > 0 ? '+1' : '-1') + ' trong toolbar · ' + raw.count + ' → ' + edges +
+      ' · ngoài toolbar ' + outsideCount + ' px · nguồn hình học ' + layoutSource +
       '. Bảng và bản đồ dùng số sau khi căn. Cần rà chữ và viền trên PNG gốc.');
+  }
+  for (const row of rows.filter(r => r.paletteShiftRejected)) {
+    lines.push('', '- ' + row.file + ' · cross-commit · giữ DIFF gốc vì chưa đủ điều kiện căn Palette.');
   }
   for (const e of errors) lines.push('', '- ' + (e.file ?? '') + ' ' + e.reason);
   return lines.join('\n') + '\n';
@@ -210,6 +218,7 @@ export function runDiff(argv) {
   const names = new Set([...base.files.keys(), ...head.files.keys(), ...base.expected, ...head.expected]);
   const out = outputDir(args.out);
   const report = { createdAt: now(), threshold, maxRatio, inclusive: !args.strict, base: base.sources, head: head.sources,
+    paletteLayout: donor?.sources ?? null,
     useMasks: !args['no-masks'], rows: [], errors: [],
     totals: { SAME: 0, WITHIN: 0, DIFF: 0, MISSING: 0, SIZE: 0, NO_UNMASKED_PIXELS: 0 } };
   const { rows, totals, errors } = report;
