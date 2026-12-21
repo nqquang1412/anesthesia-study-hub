@@ -47,6 +47,42 @@ export function sameMaskGeometry(base, head) {
   return base.every(rect => match(rect, new Set()));
 }
 
+// Trên phoneL, lịch ôn có thể xuống dòng dù vẫn cùng APK và seed. Chỉ
+// nhận đúng cặp thanh chấm trọn hàng + trạng thái neo đáy của màn Giải thích.
+function fsrsFooter({ manifest: m, cell: c }) {
+  const g = c.maskGeometry;
+  if (m?.platform !== 'avd' || m.inputsVerified !== true || c.screen !== 'explanation' ||
+      c.status !== 'PASS' || c.masks.length !== 2 || g?.dpr !== 2.75 || g.scale !== 1 ||
+      g.visualX !== 0 || g.visualY !== 0 || g.frame?.x !== 0 || g.frame.y !== 0 ||
+      g.frame.width !== 1080 || g.frame.height !== 2400) return;
+  const dock = c.masks.find(r => r.kind === 'fsrsDock');
+  const status = c.masks.find(r => r.kind === 'fsrsStatus');
+  if (!dock || !status || dock.x !== 0 || dock.width !== g.frame.width) return;
+  // CSS của workbench ở phoneL: nút 48 px, đệm 8 px, viền 1 px, gap 4 px.
+  // projectMasks làm tròn ra ngoài nên chiều cao có thể dư một pixel ảnh.
+  const gap = status.y - (dock.y + dock.height);
+  const line = 16 * g.dpr;
+  const inset = 8 * g.dpr;
+  if (Math.abs(dock.height - (48 + 8 + 1) * g.dpr) > 1 || gap < 4 * g.dpr - 1 || gap > 4 * g.dpr ||
+      status.x !== inset || Math.abs(g.frame.width - status.x - status.width - inset) > g.dpr ||
+      status.height < line || status.height > 2 * line + 1) return;
+  return { dock, status, line };
+}
+
+export function maskGeometryWarning(base, head, width, height) {
+  if (sameMaskGeometry(base.cell.masks, head.cell.masks)) return null;
+  const a = fsrsFooter(base), b = fsrsFooter(head);
+  if (!a || !b || width !== 1080 || height !== 2400) return 'MASK_CHANGED';
+  const m = base.manifest, n = head.manifest;
+  if (!/^[a-f0-9]{64}$/.test(m.apkSha256) || !/^[a-f0-9]{64}$/.test(m.seedSha256) ||
+      !/^[a-f0-9]{40}$/.test(m.refSha) || !m.webViewVersion || !base.cell.theme || base.cell.theme !== head.cell.theme ||
+      ['apkSha256', 'seedSha256', 'webViewVersion', 'refSha'].some(k => m[k] !== n[k])) return 'MASK_CHANGED';
+  const dy = b.status.y - a.status.y;
+  return Math.abs(dy) === a.line && b.dock.y - a.dock.y === dy && a.dock.height === b.dock.height &&
+    a.status.height - b.status.height === dy && a.status.x === b.status.x && a.status.width === b.status.width
+    ? 'FSRS_LINE_WRAP' : 'MASK_CHANGED';
+}
+
 // Hàm tự chứa, chạy trong WebView ngay trước ảnh. Nền dưới dialog vẫn có thể
 // nhìn thấy dù inert/aria-hidden. Cắt theo khung cuộn để bỏ hàng khuất.
 export function measureDom(rules) {

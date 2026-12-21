@@ -4,7 +4,7 @@ import { parseArgs } from 'node:util';
 import { need, plain } from './common.mjs';
 import { deltaE2000 } from './sysbar-measure.mjs';
 import { digest, now, opaquePng, outputDir, PNG, write } from './baseline-common.mjs';
-import { sameMaskGeometry, validMask } from './masks.mjs';
+import { maskGeometryWarning, validMask } from './masks.mjs';
 
 // linear và lab không export. Công thức D65 từ scripts/qa/sysbar-measure.mjs,
 // lập bảng tuyến tính 256 mức để dùng lại trên ảnh lớn.
@@ -39,11 +39,11 @@ function unionMask(width, height, lists) {
   return flags;
 }
 
-function compare(base, head, { threshold, maxRatio, inclusive }, lists) {
+function compare(base, head, { threshold, maxRatio, inclusive }, pair) {
   const { width, height, data: a } = base;
   const b = head.data, pixels = width * height;
   let count = 0, changed = 0, max = 0, left = width, top = height, right = -1, bottom = -1;
-  const flags = unionMask(width, height, lists);
+  const flags = unionMask(width, height, pair.map(({ cell }) => cell.masks));
   let deltas, maskedPixels = 0;
   const cache = new Map();
   for (let i = 0, p = 0; i < a.length; i += 4, p++) {
@@ -73,9 +73,9 @@ function compare(base, head, { threshold, maxRatio, inclusive }, lists) {
   const index = Math.ceil(99 * comparedPixels / 100) - 1 - (comparedPixels - changed);
   const p99 = index < 0 ? 0 : deltas.subarray(0, changed).sort()[index];
   const ratio = comparedPixels ? count / comparedPixels : null;
-  const maskChanged = !sameMaskGeometry(...lists);
+  const maskWarning = maskGeometryWarning(...pair, width, height);
   const status = !comparedPixels ? 'NO_UNMASKED_PIXELS'
-    : maskChanged || ratio > maxRatio ? 'DIFF' : changed || count ? 'WITHIN' : 'SAME';
+    : maskWarning === 'MASK_CHANGED' || ratio > maxRatio ? 'DIFF' : changed || count ? 'WITHIN' : 'SAME';
   const bbox = count ? { left, top, right, bottom } : null;
   let map;
   if (count) {
@@ -95,7 +95,7 @@ function compare(base, head, { threshold, maxRatio, inclusive }, lists) {
     map = PNG.sync.write({ width, height, data });
   }
   return { metrics: { status, width, height, pixels, maskedPixels, maskedRatio, comparedPixels,
-    changed, count, ratio, max: comparedPixels ? max : null, p99: comparedPixels ? p99 : null, bbox }, maskChanged, map };
+    changed, count, ratio, max: comparedPixels ? max : null, p99: comparedPixels ? p99 : null, bbox }, maskWarning, map };
 }
 
 function inventory(arg) {
@@ -113,14 +113,15 @@ function inventory(arg) {
     const manifest = plain(path.join(dir, 'manifest.json'));
     if (!fs.existsSync(manifest)) continue;
     const bytes = fs.readFileSync(manifest);
-    const { refSha, cells } = JSON.parse(bytes);
+    const source = JSON.parse(bytes);
+    const { refSha, cells } = source;
     sources.push({ folder: sub || '.', refSha: /^[a-f0-9]{40}$/.test(refSha) ? refSha : null, manifestSha256: digest(bytes) });
     need(Array.isArray(cells), 'Sai manifest');
     for (const c of cells) {
       need(typeof c.file === 'string' && /^[\w.-]+\.png$/i.test(c.file) && !expected.has(c.file), 'Sai manifest');
       expected.add(c.file);
       if (Object.hasOwn(c, 'sha256') || c.status === 'PASS') hashes.set(c.file, c.sha256);
-      if (Object.hasOwn(c, 'masks')) masks.set(c.file, c.masks);
+      if (Object.hasOwn(c, 'masks')) masks.set(c.file, { manifest: source, cell: c });
       if (c.scrollUnstable === true) scrollUnstable.add(c.file);
     }
   }
@@ -195,16 +196,15 @@ export function runDiff(argv) {
         if (a.width !== b.width || a.height !== b.height) row.status = 'SIZE';
         else {
           if (a.iccSha256 !== b.iccSha256) row.warnings.push('COLOR_PROFILE_CHANGED');
-          const lists = sides.map(side => {
-            if (!report.useMasks) return [];
-            const { masks } = inputs[side];
-            if (masks.has(file)) return masks.get(file);
-            row.warnings.push('MASKS_MISSING_' + side.toUpperCase());
-            return [];
+          const pair = sides.map(side => {
+            const entry = inputs[side].masks.get(file);
+            if (report.useMasks && entry) return entry;
+            if (report.useMasks) row.warnings.push('MASKS_MISSING_' + side.toUpperCase());
+            return { cell: { masks: [] } };
           });
-          const { metrics, maskChanged, map } = compare(a, b, report, lists);
+          const { metrics, maskWarning, map } = compare(a, b, report, pair);
           Object.assign(row, metrics);
-          if (maskChanged) row.warnings.push('MASK_CHANGED');
+          if (maskWarning) row.warnings.push(maskWarning);
           if (row.maskedRatio > .1) row.warnings.push('MASK_LARGE');
           if (!row.comparedPixels) row.warnings.push('NO_UNMASKED_PIXELS');
           if (map) {
@@ -233,6 +233,7 @@ export function runDiff(argv) {
   write(out, 'diff.json', report);
   write(out, 'diff.md', md);
   for (const [warning, reason] of [['MASK_LARGE', 'che trên 10%'], ['MASK_CHANGED', 'lệch vùng che'],
+    ['FSRS_LINE_WRAP', 'đổi một dòng lịch ôn, cần rà thanh FSRS'],
     ['SCROLL_UNSTABLE', 'chưa ổn định cuộn hoặc focus']]) {
     const count = rows.filter(r => r.warnings.includes(warning)).length;
     if (count) console.log(warning + ' · ' + count + ' cặp ' + reason + ' · xem diff.md');

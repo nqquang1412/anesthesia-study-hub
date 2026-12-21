@@ -105,6 +105,31 @@ test('freeze · kiểm lại hình học dù báo cáo ghi SAME và hash manifes
   });
 });
 
+test('freeze và verify · chỉ nhận lịch ôn xuống dòng khi báo cáo có cảnh báo FSRS', t => {
+  const args = fixture(t);
+  const file = 'avd-ivory-explanation.png';
+  const report = path.join(args['diff-avd'], 'diff.json');
+  const d = JSON.parse(fs.readFileSync(report));
+  for (const [folder, source, dy] of [[args.avd1, d.base, 0], [args.avd2, d.head, 44]]) {
+    const manifest = path.join(folder, 'manifest.json');
+    const m = JSON.parse(fs.readFileSync(manifest));
+    m.cells.find(c => c.file === file).masks = [
+      { kind: 'fsrsStatus', x: 22, y: 2087 + dy, width: 1038, height: 89 - dy },
+      { kind: 'fsrsDock', x: 0, y: 1920 + dy, width: 1080, height: 157 },
+    ];
+    fs.writeFileSync(manifest, JSON.stringify(m));
+    source[0].manifestSha256 = sha256(manifest);
+  }
+  const row = d.rows.find(r => r.file === file);
+  row.comparedPixels -= 274170;
+  fs.writeFileSync(report, JSON.stringify(d));
+  assert.throws(() => freezeBaseline(args), /Thiếu cảnh báo FSRS_LINE_WRAP/);
+  row.warnings = ['FSRS_LINE_WRAP', 'MASK_LARGE'];
+  fs.writeFileSync(report, JSON.stringify(d));
+  assert.equal(freezeBaseline(args), refSha);
+  assert.equal(verifyBaseline(args.dest), refSha);
+});
+
 test('freeze và verify · đủ 72 ảnh, giữ manifest lượt hai và từ chối ghi đè', t => {
   const args = fixture(t);
   assert.equal(freezeBaseline(args), refSha);

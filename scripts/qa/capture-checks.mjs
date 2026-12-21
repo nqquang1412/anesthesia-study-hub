@@ -118,6 +118,51 @@ test('Windows · chờ đủ bốn mẫu trùng liên tiếp sau cả lần cu�
   assert.equal(cell.scrollUnstable, false);
 });
 
+function paletteFixture() {
+  const cdp = webView(image(1280, 820));
+  let samples = 0;
+  const box = y => ({ scrollTop: 0, scrollHeight: 60, textContent: 'DOM_PRIVATE',
+    getBoundingClientRect: () => ({ x: 10, y, width: 20, height: 48 }) });
+  const dialog = {
+    querySelector(selector) {
+      if (selector === '.cmd-meta [aria-busy="false"]') return ++samples > 4 ? {} : null;
+      if (selector === '.cb-toolbar') return box(203);
+      if (selector === '#cmd-results') return box(400);
+      if (selector === '#cb-results') return { ...box(260), scrollTop: samples < 9 ? 0 : 2 };
+    },
+    querySelectorAll(selector) {
+      if (selector === '.cb-controls button') return [box(207.5), box(samples < 7 ? 208.5 : 207.5)];
+      if (selector === '[role="option"]') return [box(samples < 11 ? 409 : 408)];
+      return [];
+    },
+  };
+  cdp.env.document.querySelector = selector => selector === 'dialog[open][data-palette]' ? dialog : null;
+  return { cdp, dialog, samples: () => samples, cell: plan('win').find(c => c.screen === 'palette') };
+}
+
+test('Windows · Palette chờ hết busy và bốn mẫu ổn định của chip, hai danh sách và hàng kết quả', async t => {
+  const { cdp, cell, samples } = paletteFixture();
+  assert.equal(await windows(cdp, cell, fixture(t)), cell.file);
+  assert.equal(samples(), 14);
+  assert.equal(cell.scrollUnstable, false);
+  assert.equal(cell.paletteLayout.chips[1].y, 207.5);
+  assert.equal(cell.paletteLayout.books.scrollTop, 2);
+  assert.equal(cell.paletteLayout.options[0].y, 408);
+  assert.ok(!JSON.stringify(cell).includes('DOM_PRIVATE'));
+  assert.ok(!cdp.calls.includes('Emulation.setDeviceMetricsOverride'));
+});
+
+test('Windows · Palette thiếu chip hoặc còn bận hết thời gian thì không chụp', async t => {
+  for (const busy of [false, true]) {
+    const { cdp, cell, dialog } = paletteFixture();
+    if (busy) dialog.querySelector = () => null;
+    else dialog.querySelectorAll = () => [];
+    assert.equal(await windows(cdp, cell, fixture(t)), null);
+    assert.equal(cell.status, 'NOT_TESTED');
+    assert.ok(!cdp.calls.includes('Page.captureScreenshot'));
+  }
+});
+
 test('Windows · cuộn liên tục chỉ chờ tối đa 1.500 ms', async t => {
   const cdp = webView(image(1280, 820));
   let ticks = 0;

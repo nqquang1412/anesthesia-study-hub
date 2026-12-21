@@ -6,6 +6,7 @@ import { test } from 'node:test';
 import { digest, here, PNG, plan, write } from './baseline-common.mjs';
 import { fixtureDir } from './baseline-fixture.mjs';
 import { lab } from './qa-diff.mjs';
+import { maskGeometryWarning } from './masks.mjs';
 import { deltaE2000 } from './sysbar-measure.mjs';
 
 const black = [0, 0, 0, 255], white = [255, 255, 255, 255];
@@ -258,6 +259,72 @@ test('ghép một-một cùng kind dù đổi thứ tự, chấp nhận đúng b
   assert.deepEqual([row.status, row.maskedPixels, row.warnings], ['SAME',84,[]]);
 });
 
+function footer(lines) {
+  const dy = (lines - 1) * 44;
+  const cell = { file: 'p.png', status: 'PASS', screen: 'explanation', theme: 'ivory',
+    maskGeometry: { dpr: 2.75, scale: 1, visualX: 0, visualY: 0, frame: { x: 0, y: 0, width: 1080, height: 2400 } },
+    masks: [
+      { kind: 'fsrsStatus', x: 22, y: 2131 - dy, width: 1038, height: 45 + dy },
+      { kind: 'fsrsDock', x: 0, y: 1964 - dy, width: 1080, height: 157 },
+    ] };
+  const manifest = { platform: 'avd', inputsVerified: true, apkSha256: 'a'.repeat(64), seedSha256: 'b'.repeat(64),
+    refSha: 'c'.repeat(40), webViewVersion: '124.0', cells: [cell] };
+  return { manifest, cell };
+}
+
+test('FSRS · cùng APK và seed, đúng một dòng hai chiều, không phụ thuộc thứ tự mask', () => {
+  const a = footer(2), b = footer(1);
+  b.cell.masks.reverse();
+  assert.equal(maskGeometryWarning(a, b, 1080, 2400), 'FSRS_LINE_WRAP');
+  assert.equal(maskGeometryWarning(b, a, 1080, 2400), 'FSRS_LINE_WRAP');
+  assert.equal(maskGeometryWarning(a, b, 1280, 820), 'MASK_CHANGED');
+});
+
+test('FSRS · chặn thay đổi môi trường, chiều rộng, neo đáy, gap, dịch cả cụm hoặc thay đổi khác một dòng', () => {
+  const a = footer(2);
+  for (const mutate of [
+    ({ manifest }) => { manifest.apkSha256 = 'd'.repeat(64); },
+    ({ manifest }) => { manifest.seedSha256 = 'd'.repeat(64); },
+    ({ manifest }) => { manifest.inputsVerified = false; },
+    ({ manifest }) => { manifest.webViewVersion = '125.0'; },
+    ({ cell }) => { cell.screen = 'question'; },
+    ({ cell }) => { cell.maskGeometry.dpr = 2; },
+    ({ cell }) => { cell.masks[0].width++; },
+    ({ cell }) => { cell.masks[0].height++; },
+    ({ cell }) => { cell.masks[1].height++; },
+    ({ cell }) => { cell.masks[1].y--; },
+    ({ cell }) => { cell.masks.forEach(r => r.y++); },
+    ({ cell }) => { cell.masks[0].kind = 'date'; },
+    ({ cell }) => { cell.masks.pop(); },
+    ({ cell }) => { cell.masks.push(mask(0, 10)); },
+  ]) {
+    const b = footer(1);
+    mutate(b);
+    assert.equal(maskGeometryWarning(a, b, 1080, 2400), 'MASK_CHANGED', String(mutate));
+  }
+  assert.equal(maskGeometryWarning(a, footer(3), 1080, 2400), 'MASK_CHANGED');
+});
+
+test('FSRS · giữ hợp mask, cảnh báo và toàn bộ pixel bên ngoài, kể cả thanh cuộn', t => {
+  const { base, head, pair, run } = fixture(t);
+  const edits = Array.from({ length: 864 }, (_, i) => [1080 * (1302 + Math.floor(i / 15)) + 1065 + i % 15, white]);
+  const a = png(1080, 2400), b = png(1080, 2400, [...edits, [1080 * 1920, white]]);
+  pair(a, b);
+  for (const [dir, bytes, lines] of [[base, a, 2], [head, b, 1]]) {
+    const { manifest, cell } = footer(lines);
+    cell.sha256 = digest(bytes);
+    write(dir, 'manifest.json', manifest);
+  }
+  const { row, stdout, md } = run(0);
+  assert.deepEqual([row.status, row.maskedPixels, row.count, row.ratio], ['WITHIN',274170,864,864/2317830]);
+  assert.deepEqual(row.warnings, ['FSRS_LINE_WRAP','MASK_LARGE']);
+  assert.match(stdout, /FSRS_LINE_WRAP/);
+  assert.match(md, /FSRS_LINE_WRAP/);
+  assert.equal(run(1, '--max-ratio', '0.0003').row.status, 'DIFF');
+  const raw = run(0, '--no-masks').row;
+  assert.deepEqual([raw.maskedPixels, raw.count, raw.warnings], [0,865,[]]);
+});
+
 test('chỉ một phía có mask thì ghi rõ phía thiếu và chặn PASS', t => {
   for (const side of ['BASE','HEAD']) {
     const { base, head, pair, run } = fixture(t);
@@ -334,4 +401,34 @@ test('vùng che sai không được bỏ qua âm thầm, alpha vẫn kiểm cả
   other.pair(png(), png(1,1,[[0,[0,0,0,0]]]));
   manifest(other.head, [mask(0, 1)]);
   assert.match(other.run(2).errors[0].reason, /Alpha/);
+});
+
+test('PowerShell · luôn so đủ bốn lượt, tổng hợp theo ưu tiên 2, 3, 1, 0', {
+  skip: process.platform !== 'win32',
+}, t => {
+  const root = fixtureDir(t);
+  const bytes = png();
+  for (const name of ['win','avd','win1','win2','avd1','avd2']) {
+    const dir = path.join(root, name);
+    fs.mkdirSync(dir);
+    write(dir, 'p.png', bytes);
+  }
+  function check(code, codes) {
+    const out = path.join(root, 'out-' + code);
+    const child = spawnSync('powershell.exe', ['-NoProfile', '-NonInteractive', '-File',
+      path.join(here, 'compare-stability.ps1'), '-Base', root, '-Runs', root, '-Out', out], { encoding: 'utf8' });
+    assert.equal(child.status, code, child.stderr || String(child.error));
+    for (const [i, name] of ['win1','win2','avd1','avd2'].entries()) {
+      const report = JSON.parse(fs.readFileSync(path.join(out, 'vs-' + name, 'diff.json')));
+      assert.equal(report.exitCode, codes[i]);
+      assert.ok(child.stdout.includes('vs-' + name + '=' + codes[i]));
+    }
+  }
+  check(0, [0,0,0,0]);
+  fs.writeFileSync(path.join(root, 'win1', 'p.png'), png(1,1,[[0,white]]));
+  check(1, [1,0,0,0]);
+  fs.writeFileSync(path.join(root, 'avd1', 'p.png'), png(2));
+  check(3, [1,0,3,0]);
+  fs.writeFileSync(path.join(root, 'win2', 'p.png'), 'bad png');
+  check(2, [1,2,3,0]);
 });

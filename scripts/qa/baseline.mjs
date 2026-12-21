@@ -7,7 +7,7 @@ import { clean, Missing, need, plain, seedHash, themes } from './common.mjs';
 import { qaPkg } from './android-host.mjs';
 import { avd } from './android-display.mjs';
 import { digest, opaquePng, outputDir, plan } from './baseline-common.mjs';
-import { sameMaskGeometry, validMask, validRect } from './masks.mjs';
+import { maskGeometryWarning, validMask, validRect } from './masks.mjs';
 import { runDiff } from './qa-diff.mjs';
 
 const platforms = ['win', 'avd'];
@@ -125,7 +125,10 @@ function checkDiff(dir, first, second, { legacy, frozen }) {
   const maps = [];
   for (const [file, c] of first.cells) {
     const r = rows.get(file);
-    need(sameMaskGeometry(c.masks, second.cells.get(file).masks), 'MASK_CHANGED · ' + file);
+    const warning = maskGeometryWarning({ manifest: first.m, cell: c },
+      { manifest: second.m, cell: second.cells.get(file) }, c.width, c.height);
+    need(warning !== 'MASK_CHANGED', 'MASK_CHANGED · ' + file);
+    if (warning) need(r?.warnings?.includes(warning), 'Thiếu cảnh báo ' + warning + ' · ' + file);
     need(r?.baseSha256 === c.sha256 && r.headSha256 === second.cells.get(file).sha256 &&
       ['SAME','WITHIN'].includes(r.status) && r.comparedPixels > 0 && Number.isSafeInteger(r.count) && r.count >= 0 &&
       r.ratio === r.count / r.comparedPixels && r.ratio <= d.maxRatio, 'Diff không khớp ô · ' + file);

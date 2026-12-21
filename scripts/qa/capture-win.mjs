@@ -32,8 +32,26 @@ async function layout(theme, screen) {
   const frame = () => new Promise(resolve => requestAnimationFrame(() => resolve()));
   await frame();
   await frame();
-  // Override viewport gây layout lại; danh sách có thể tự cuộn phần tử đang chọn vào khung.
-  // Chờ vị trí cuộn và vị trí phần tử focus đứng yên 3 khung liên tiếp (tối đa 1,5 s).
+  // Focus vẫn ở input khi kết quả về muộn hoặc toolbar dịch chuyển.
+  // Chỉ lấy số đo, không lấy truy vấn, nội dung hay định danh của kết quả.
+  function measurePalette() {
+    const dialog = document.querySelector('dialog[open][data-palette]');
+    if (!dialog?.querySelector('.cmd-meta [aria-busy="false"]')) return null;
+    const toolbar = dialog.querySelector('.cb-toolbar');
+    const chips = [...dialog.querySelectorAll('.cb-controls button')];
+    const results = dialog.querySelector('#cmd-results');
+    const books = dialog.querySelector('#cb-results');
+    const options = [...dialog.querySelectorAll('[role="option"]')];
+    if (!toolbar || chips.length < 2 || !results || !options.length) return null;
+    const rect = el => {
+      const { x, y, width, height } = el.getBoundingClientRect();
+      return { x, y, width, height };
+    };
+    const box = el => ({ ...rect(el), scrollTop: el.scrollTop, scrollHeight: el.scrollHeight });
+    return { toolbar: box(toolbar), chips: chips.map(rect), results: box(results),
+      books: books ? box(books) : null, options: options.map(rect) };
+  }
+  let paletteLayout;
   const sample = () => {
     const parts = [];
     for (const el of document.querySelectorAll('*')) {
@@ -41,6 +59,11 @@ async function layout(theme, screen) {
     }
     const r = document.activeElement?.getBoundingClientRect();
     if (r) parts.push(r.x, r.y, r.width, r.height);
+    if (screen === 'palette') {
+      paletteLayout = measurePalette();
+      if (!paletteLayout) return null;
+      parts.push(JSON.stringify(paletteLayout));
+    }
     return parts.join(',');
   };
   let last = sample(), same = 0;
@@ -48,7 +71,7 @@ async function layout(theme, screen) {
   while (same < 3 && performance.now() - start < 1500) {
     await frame();
     const now = sample();
-    same = now === last ? same + 1 : 0;
+    same = now !== null && now === last ? same + 1 : 0;
     last = now;
   }
   const d = document.documentElement.dataset;
@@ -58,8 +81,8 @@ async function layout(theme, screen) {
   const state = screen === 'question' ? choices.length > 0 && choices.every(b => !b.disabled && b.ariaPressed !== 'true')
     : screen === 'explanation' ? choices.length > 0 && choices.every(b => b.disabled) &&
       choices.some(b => b.ariaPressed === 'true') && !!document.querySelector('.explain-pane .rationale-card') : true;
-  return { width: innerWidth, height: innerHeight, dpr: devicePixelRatio, scrollUnstable: same < 3,
-    ready: mode === theme && state && document.visibilityState === 'visible' && document.fonts.status === 'loaded',
+  return { width: innerWidth, height: innerHeight, dpr: devicePixelRatio, scrollUnstable: same < 3, paletteLayout,
+    ready: last !== null && mode === theme && state && document.visibilityState === 'visible' && document.fonts.status === 'loaded',
     reducedMotion: matchMedia('(prefers-reduced-motion: reduce)').matches,
     runningAnimations: document.getAnimations().filter(a => a.playState === 'running').length };
 }
@@ -73,7 +96,9 @@ async function emulate(cdp) {
 export async function captureCell(cdp, cell, out) {
   let stage = 'Không áp dụng được viewport hoặc media CDP';
   try {
-    await emulate(cdp);
+    // Đã đặt viewport trước Matrix. Không kích hoạt layout lại trên Palette
+    // đang mở. Vẫn kiểm kích thước, DPR và media trước khi chụp.
+    if (cell.screen !== 'palette') await emulate(cdp);
     stage = 'Không xác minh được layout, theme hoặc trạng thái Matrix';
     const { result, exceptionDetails } = await send(cdp, 'Runtime.evaluate', {
       expression: '(' + layout.toString() + ')(' + JSON.stringify(cell.theme) + ',' + JSON.stringify(cell.screen) + ')',
@@ -83,6 +108,7 @@ export async function captureCell(cdp, cell, out) {
     const { width, height, dpr, reducedMotion, runningAnimations, scrollUnstable } = result.value;
     cell.viewport = { width, height, dpr };
     Object.assign(cell, { reducedMotion, runningAnimations, scrollUnstable });
+    if (cell.screen === 'palette') cell.paletteLayout = result.value.paletteLayout;
     stage = 'Viewport CDP khác 1280×820 CSS px, DPR 1';
     // WebView2 trả DPR float32 (1.0000000149…) sau override. Chấp nhận sai số dấu phẩy động.
     need(width === metrics.width && height === metrics.height && Math.abs(dpr - 1) < 1e-6, 'viewport');
@@ -139,7 +165,7 @@ function recordInput(run, theme, before, after, anyCoarse) {
 
 async function execute(directory, out, cells) {
   const run = Object.assign(newRun('win', cells), {
-    method: 'captureMatrix · CDP Page.captureScreenshot · fonts.ready + 2 khung, chờ cuộn và focus',
+    method: 'captureMatrix · CDP Page.captureScreenshot · fonts.ready + 2 khung, chờ cuộn, focus và bố cục Palette',
     viewport: { width: 1280, height: 820, dpr: 1 }, metrics, media, environment: {}, pointerSamples: [],
     input: 'Chuột và bàn phím qua CDP', caret: 'Theo ứng dụng và WebView2, chỉ mô phỏng reduced motion',
     cdpMethod: 'tauri-config', playwright,

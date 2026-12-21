@@ -43,12 +43,10 @@ foreach ($p in 'win','avd') {
 }
 Invoke-AshBaseline @('freeze', '--dry-run', '--win1', "$out\win1", '--win2', "$out\win2",
     '--avd1', "$out\avd1", '--avd2', "$out\avd2", '--diff-win', "$out\diff-win", '--diff-avd', "$out\diff-avd")
+$code = 0
 if ($CompareWith) {
-    foreach ($p in 'win','avd') {
-        foreach ($i in 1,2) {
-            Invoke-AshBaseline @('diff', '--base', "$base\$p", '--head', "$out\$p$i", '--out', "$out\vs-$p$i")
-        }
-    }
+    & "$PSScriptRoot\compare-stability.ps1" -Base $base -Runs $out -Out $out
+    $code = $LASTEXITCODE
 }
 Write-Output $out
-exit 0
+exit $code
