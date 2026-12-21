@@ -4,7 +4,7 @@ import { parseArgs } from 'node:util';
 import { need, plain } from './common.mjs';
 import { deltaE2000 } from './sysbar-measure.mjs';
 import { digest, now, opaquePng, outputDir, PNG, write } from './baseline-common.mjs';
-import { maskGeometryWarning, validMask } from './masks.mjs';
+import { maskChange, validMask } from './masks.mjs';
 import { alignPalette } from './palette-shift.mjs';
 
 // linear và lab không export. Công thức D65 từ scripts/qa/sysbar-measure.mjs,
@@ -45,6 +45,8 @@ function measure(base, head, { threshold, maxRatio, inclusive }, pair) {
   const b = head.data, pixels = width * height;
   let count = 0, changed = 0, max = 0, left = width, top = height, right = -1, bottom = -1;
   const flags = unionMask(width, height, pair.map(({ cell }) => cell.masks));
+  const change = maskChange(...pair, width, height);
+  let scrollbarPixels = 0, outsideScrollbar = false;
   let deltas, maskedPixels = 0;
   const cache = new Map();
   for (let i = 0, p = 0; i < a.length; i += 4, p++) {
@@ -62,6 +64,12 @@ function measure(base, head, { threshold, maxRatio, inclusive }, pair) {
       deltas[changed++] = de;
       max = Math.max(max, de);
     }
+    // Điều kiện FSRS luôn xét ΔE ≥ 2 ngoài hợp mask, kể cả khi CLI đổi
+    // ngưỡng đối chứng. Không trừ thanh cuộn khỏi số đếm hay bản đồ.
+    if (change?.mode && de >= 2) {
+      if (p % width >= change.left && p < change.bottom * width) scrollbarPixels++;
+      else outsideScrollbar = true;
+    }
     if (inclusive ? de < threshold : de <= threshold) continue;
     flags[p] = 2;
     count++;
@@ -74,12 +82,20 @@ function measure(base, head, { threshold, maxRatio, inclusive }, pair) {
   const index = Math.ceil(99 * comparedPixels / 100) - 1 - (comparedPixels - changed);
   const p99 = index < 0 ? 0 : deltas.subarray(0, changed).sort()[index];
   const ratio = comparedPixels ? count / comparedPixels : null;
-  const maskWarning = maskGeometryWarning(...pair, width, height);
+  let fsrsWrapRejected = change?.rejected;
+  if (change?.mode === 'cross-commit') {
+    if (outsideScrollbar) fsrsWrapRejected = 'pixels-outside-scrollbar';
+    else if (ratio > maxRatio) fsrsWrapRejected = 'ratio';
+  }
+  const fsrsWrap = change?.mode && !fsrsWrapRejected
+    ? { mode: change.mode, dy: change.dy, scrollbarPixels } : undefined;
+  const maskWarning = !change ? null : fsrsWrap ? 'FSRS_LINE_WRAP' : 'MASK_CHANGED';
   const status = !comparedPixels ? 'NO_UNMASKED_PIXELS'
     : maskWarning === 'MASK_CHANGED' || ratio > maxRatio ? 'DIFF' : changed || count ? 'WITHIN' : 'SAME';
   const bbox = count ? { left, top, right, bottom } : null;
   return { metrics: { status, width, height, pixels, maskedPixels, maskedRatio, comparedPixels,
-    changed, count, ratio, max: comparedPixels ? max : null, p99: comparedPixels ? p99 : null, bbox }, maskWarning, flags };
+    changed, count, ratio, max: comparedPixels ? max : null, p99: comparedPixels ? p99 : null, bbox,
+    fsrsWrap, fsrsWrapRejected }, maskWarning, flags };
 }
 
 // Hai khung trong cùng lần mở dùng chung vùng che. Luôn so pixel gốc,
@@ -148,7 +164,12 @@ function inventory(arg) {
       need(typeof c.file === 'string' && /^[\w.-]+\.png$/i.test(c.file) && !expected.has(c.file), 'Sai manifest');
       expected.add(c.file);
       if (Object.hasOwn(c, 'sha256') || c.status === 'PASS') hashes.set(c.file, c.sha256);
-      if (Object.hasOwn(c, 'masks')) masks.set(c.file, { manifest: source, cell: c, manifestSha256 });
+      if (Object.hasOwn(c, 'masks')) {
+        // inventory ghép tên ở cả thư mục gốc, win/ và avd/. Không cho
+        // manifest ở một thư mục cung cấp mask FSRS cho PNG ở thư mục khác.
+        const localPng = files.get(c.file) === path.join(dir, c.file);
+        masks.set(c.file, { manifest: source, cell: c, manifestSha256, localPng });
+      }
       if (c.scrollUnstable === true) scrollUnstable.add(c.file);
     }
   }
@@ -187,6 +208,15 @@ function markdown(report) {
     lines.push('| ' + [file.replaceAll('|','\\|'), status ?? 'Lỗi đọc', sizes, row.maskedPixels ?? '—',
       fmt(row.maskedRatio), count ?? '—', fmt(ratio), fmt(max), fmt(p99), box, link,
       row.warnings.join(', ') || '—'].join(' | ') + ' |');
+  }
+  for (const row of rows.filter(r => r.fsrsWrap)) {
+    const { mode, dy, scrollbarPixels } = row.fsrsWrap;
+    lines.push('', '- **FSRS_LINE_WRAP** · ' + row.file + ' · mode ' + mode + ' · dy ' + dy +
+      ' px · thanh cuộn ' + scrollbarPixels + ' px. Cần rà thanh FSRS trên PNG gốc và đối chứng --no-masks.');
+  }
+  for (const row of rows.filter(r => r.fsrsWrapRejected)) {
+    lines.push('', '- ' + row.file + ' · từ chối FSRS_LINE_WRAP · ' + row.fsrsWrapRejected +
+      (row.ratio > maxRatio ? ' · tỷ lệ vượt max-ratio' : '') + '.');
   }
   for (const row of rows.filter(r => r.paletteShift)) {
     const { raw, mode, headSampleDy, outsideCount, layoutSource, integer, edgeDy } = row.paletteShift;

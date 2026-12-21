@@ -35,27 +35,32 @@ npm test --prefix scripts/qa
 
 ## Ảnh nền Matrix và ΔE2000 (#173)
 
-Mỗi lượt chụp 12 màn × 3 theme. Đóng `ash-app.exe`, để trống cổng 9333, 5560 và 5561. Dùng EXE CDP và APK debug `.w4qa` x86_64 kèm `build-<sha7>.json` trong kho QA. Chạy từ gốc worktree bằng PowerShell 5.1. `-DryRun` kiểm nguồn, seed và mốc đối chiếu mà không mở ứng dụng. Lượt thật cần SDK và AVD như [Axe](#axe--windows-webview2-và-avd-172).
+Mỗi lượt chụp 12 màn × 3 theme. Đóng `ash-app.exe`, để trống cổng 9333, 5560 và 5561. Dùng EXE CDP và APK debug `.w4qa` x86_64 kèm `build-<sha7>.json` trong kho QA. Chạy từ gốc worktree bằng PowerShell 5.1. `verify` kiểm mốc, `-DryRun` kiểm nguồn và seed mà không mở ứng dụng. Lượt thật cần SDK và AVD như [Axe](#axe--windows-webview2-và-avd-172).
 
 ```powershell
 $audit = 'D:\Dev\ash-local-archives\ui-audit-20261217'
 $cli = '.\scripts\qa\baseline.mjs'
-& .\scripts\qa\run-stability.ps1 -Ref 7bc9f36 -CompareWith 7bc9f36 -DryRun
-if ($LASTEXITCODE -ne 0) { throw 'Kiểm tra lại nguồn và mốc' }
+$base = "$audit\baselines\7bc9f36-r2"
+node $cli verify --dir $base
+if ($LASTEXITCODE -ne 0) { throw 'Mốc không toàn vẹn' }
+& .\scripts\qa\run-stability.ps1 -Ref 7bc9f36 -DryRun
+if ($LASTEXITCODE -ne 0) { throw 'Kiểm tra lại nguồn và seed' }
 
-$out = & .\scripts\qa\run-stability.ps1 -Ref 7bc9f36 -CompareWith 7bc9f36
+$out = & .\scripts\qa\run-stability.ps1 -Ref 7bc9f36
 if ($LASTEXITCODE -ne 0) { throw 'Kiểm tra manifest và diff của lượt lỗi' }
+& .\scripts\qa\compare-stability.ps1 -Base $base -Runs $out -Out $out
+if ($LASTEXITCODE -ne 0) { throw 'Kiểm tra cả bốn báo cáo so với mốc' }
 gitleaks dir --redact --no-banner $out
 if ($LASTEXITCODE -ne 0) { throw 'Cần rà bí mật' }
 ```
 
-Script kiểm mốc bằng `verify`, chụp lần lượt `win1`, `win2`, `avd1`, `avd2` dưới `artifacts/`, so hai lượt trong `diff-win` và `diff-avd`, kiểm `freeze --dry-run` rồi so từng lượt với mốc trong `vs-win1` đến `vs-avd2`. Bỏ `-CompareWith` khi chưa có mốc. Mỗi báo cáo phải có 36 dòng `SAME` hoặc `WITHIN`. Để chạy lẻ, dùng `node $cli capture-win --qa-exe "$audit\qa-builds\7bc9f36-cdp" --out <dir>` hoặc `node $cli capture-avd --apk "$audit\qa-apks\7bc9f36-w4qa-x86_64.apk" --out <dir>` sau khi nạp môi trường Android. Có thể thay `--out <dir>` bằng `--dry-run`.
+`-Ref` là SHA của bản chụp. Vì `-CompareWith` chỉ nhận 7 ký tự hex, hãy kiểm riêng mốc `7bc9f36-r2` bằng `verify` và truyền đường dẫn cho `compare-stability.ps1`. Script chụp lần lượt `win1`, `win2`, `avd1`, `avd2` dưới `artifacts/`, so hai lượt trong `diff-win` và `diff-avd`, kiểm `freeze --dry-run`. Bước so với mốc ghi `vs-win1` đến `vs-avd2`. Mỗi báo cáo phải có 36 dòng `SAME` hoặc `WITHIN`. Để chạy lẻ, dùng `node $cli capture-win --qa-exe "$audit\qa-builds\7bc9f36-cdp" --out <dir>` hoặc `node $cli capture-avd --apk "$audit\qa-apks\7bc9f36-w4qa-x86_64.apk" --out <dir>` sau khi nạp môi trường Android. Có thể thay `--out <dir>` bằng `--dry-run`.
 
 Khi so với mốc, script chạy đủ bốn phép so, in mã từng lượt rồi trả mã chung theo ưu tiên 2, 3, 1, 0 bên dưới. `$out` vẫn nhận đường dẫn kể cả khi có `DIFF`. Để so lại ngoại tuyến, dùng thư mục mới cho báo cáo và giữ nguyên các PNG, manifest đã chụp.
 
 ```powershell
 $reports = Join-Path $out ("recheck-" + [guid]::NewGuid())
-& .\scripts\qa\compare-stability.ps1 -Base "$audit\baselines\7bc9f36" -Runs $out -Out $reports
+& .\scripts\qa\compare-stability.ps1 -Base "$audit\baselines\7bc9f36-r2" -Runs $out -Out $reports
 if ($LASTEXITCODE -ne 0) { throw "Kiểm tra cả bốn báo cáo dưới $reports" }
 ```
 
@@ -67,7 +72,10 @@ if ($LASTEXITCODE -ne 0) { throw "Kiểm tra cả bốn báo cáo dưới $repor
 - Như mốc 0d, công cụ đọc RGB theo sRGB D65, không chuyển đổi màu theo ICC của màn hình. Với PNG WebView2 có ICC, công cụ kiểm đường cong sRGB dạng tham số và ghi SHA-256 của hồ sơ. Nếu thấy `COLOR_PROFILE_CHANGED`, hãy đối chiếu môi trường trước khi kết luận về màu.
 - Mỗi mask phải có `kind` thuộc danh sách `today`, `autoBackup`, `fsrsStatus`, `fsrsDock`, `fsrsCards`, `sessionUpdated`, `sessionTitle`, `date`, `time`, `weekday`, `relative`, `backupName` hoặc `ime`. Palette AVD thêm `ime` khi đo được, nếu thiếu thì ghi `NOT_MEASURED`. `MASKS_MISSING_BASE` và `MASKS_MISSING_HEAD` báo phía thiếu danh sách, coi như rỗng khi ghép. **`MASK_LARGE` khi che > 10%** cần rà, không tự làm trượt ảnh.
 - Hai manifest phải ghép được **một-một** mọi mask cùng `kind`, bất kể thứ tự. Mặc định mỗi cặp cần **IoU ≥ 0,9** (diện tích giao chia cho diện tích hợp) và **từng cạnh lệch ≤ 4 pixel ảnh**. IoU bắt thay đổi lớn ở vùng nhỏ. Giới hạn cạnh bắt dịch chuyển ở dải rộng như IME mà IoU vẫn cao. Sai hình học, số lượng hoặc loại sẽ báo `MASK_CHANGED` và trả `DIFF`, kể cả khi không còn pixel lệch ngoài vùng che. Khi đó có thể không có bản đồ. `--no-masks` bỏ qua cả che và ghép mask để so ảnh gốc.
-- Ngoại lệ `FSRS_LINE_WRAP` chỉ dành cho Giải thích trên AVD phoneL 1080×2400, DPR 2,75, cùng ref, APK, seed, WebView và theme. Ngày ôn thay đổi có thể làm trạng thái chuyển giữa một và hai dòng. Chỉ chấp nhận đúng hai mask khi mép trên `fsrsStatus` và toàn bộ `fsrsDock` dịch cùng chiều đúng 16 CSS px (44 px ảnh), đáy trạng thái, chiều ngang và cỡ dải nút giữ nguyên. Vẫn dùng hợp mask đo được, đếm cả thanh cuộn bên ngoài và ghi cảnh báo để rà. So hai APK khác nhau vẫn áp dụng quy tắc chung.
+- Ngoại lệ `FSRS_LINE_WRAP` chỉ dành cho hai ô Giải thích `PASS` trên AVD phoneL 1080×2400, DPR 2,75. Hai lượt phải có `inputsVerified: true`, SHA hợp lệ, cùng seed, WebView và theme. Chỉ nhận đúng hai mask khi mép trên `fsrsStatus` và toàn bộ `fsrsDock` dịch cùng chiều đúng 16 CSS px (44 px ảnh). Đáy trạng thái, chiều ngang và cỡ dải nút giữ nguyên.
+  - `same-build` (cùng ref và APK) giữ cách tính cũ. Không giới hạn vị trí pixel lệch ngoài hợp mask.
+  - `cross-commit` (khác ref hoặc APK) cần `refSha` 40 ký tự hex, `apkSha256` 64 ký tự hex và mask đo trực tiếp ở từng lượt (khung `CDP target` hoặc `AX WebView`). Mọi pixel ΔE2000 ≥ 2 ngoài hợp mask phải có `x ≥ width − ceil(6 × DPR)` (x ≥ 1063) và `y < min(dockBase.y, dockHead.y)`. Chỉ một pixel ra ngoài cũng giữ `MASK_CHANGED` và `DIFF`. Thanh cuộn vẫn được tính vào tỷ lệ toàn ảnh, phải đạt `ratio ≤ max-ratio`.
+  - Xem `mode` trong Markdown và `fsrsWrap` trong JSON. `dy` là độ dịch có dấu từ base sang head, `scrollbarPixels` đếm pixel ΔE2000 ≥ 2 trong dải trên. Khi từ chối, `fsrsWrapRejected` ghi `inputs` (đầu vào không hợp lệ), `geometry` (sai hình học), `pixels-outside-scrollbar` (có pixel lệch ngoài dải) hoặc `ratio` (chỉ lệch trong dải nhưng vượt `max-ratio`). Rà thanh FSRS trên PNG gốc và chạy thêm `--no-masks` kể cả khi `WITHIN`. `freeze` vẫn chỉ nhận cùng ref.
 - `PALETTE_SUBPIXEL_SHIFT` chỉ xét cặp `win-<theme>-palette.png` đang `DIFF` ở ngưỡng mặc định, 1280×820, DPR 1, cùng seed, WebView2, hồ sơ màu và theme. Cả hai phải ổn định, không có animation, mask phải khớp và không chạm hộp `paletteLayout.toolbar` làm tròn ra ngoài. Hai hàng biên phải khớp dưới ΔE 2. Cả hai thân chip phải có sai khác trước khi căn và cùng khớp khi lấy mẫu head tại y−1 hoặc y+1. Vùng ngoài giữ nguyên, phải đạt ≤ 0,001 riêng và toàn ảnh sau căn cũng phải đạt ≤ 0,001.
 - Với `same-build` (cùng ref và EXE), hai số đo nếu có phải trùng nhau. Sau dịch nguyên chỉ được dư ở mép chip hoặc dải phân cách dưới chip. Trên máy có DPR gốc 1,25, nếu còn dư và phép dịch nguyên đã đạt, căn riêng các mép này theo một pixel vật lý bằng nội suy dọc đối xứng 0,4 px mỗi phía. Giữ hai hàng biên gốc. Chữ và thân chip luôn so bằng dịch nguyên. `paletteShift.raw`, `integer` và `edgeDy` cho biết số gốc, số sau dịch nguyên và độ dịch viền nếu có. Bảng và bản đồ dùng số cuối. Khi thấy cảnh báo `WITHIN`, rà chữ và viền trên PNG gốc. Dùng `--no-masks` để đối chứng, tắt cả bước căn.
 - Riêng cùng bản, nếu cả hai manifest cũ thiếu `paletteLayout`, cần `--palette-layout <thư mục Matrix Windows>` có số đo cùng môi trường, ref, EXE và **PNG trùng SHA-256** với một phía. Trường `paletteLayout` ở gốc `diff.json` ghi metadata manifest bổ sung kể cả khi không căn. `paletteShift.layoutSource` ghi SHA-256 manifest đã dùng hoặc `base`, `head`, `both` khi lấy trực tiếp.
@@ -96,7 +104,7 @@ Sau khi rà PHI, PII, bản quyền và báo cáo, chỉ đóng băng vào **th�
 
 Khi đóng băng mốc mới, **ghi bốn SHA-256 mà lệnh in ra vào PR hoặc README** để có căn cứ độc lập khi chạy lại `verify`. Lệnh chỉ kiểm tính nhất quán nội bộ. Đối chiếu thủ công với các giá trị đã lưu bên ngoài bộ ảnh.
 
-**SHA-256 của mốc `7bc9f36`** (báo cáo lịch sử chưa có hash của Markdown và bản đồ)
+**SHA-256 của mốc lịch sử `7bc9f36`** (báo cáo chưa có hash của Markdown và bản đồ)
 
 | Tệp | SHA-256 |
 |---|---|
@@ -105,10 +113,19 @@ Khi đóng băng mốc mới, **ghi bốn SHA-256 mà lệnh in ra vào PR hoặ
 | `win/diff/diff.json` | `eccdc8d500f5ad845acfc8dde8339e94a5b631a88a04dff886d59a3842cd77f5` |
 | `avd/diff/diff.json` | `cb65fa71bf241619ce47b33a74753cb41bab8b9125ba6c386aa1b4921c36901d` |
 
+**SHA-256 của mốc `7bc9f36-r2` dùng trong lệnh `verify` bên dưới**
+
+| Tệp | SHA-256 |
+|---|---|
+| `win/manifest.json` | `229fb86ad5187dfcfded2d3d5b895c68c208fa30151fef6f9f5e5dcd37d27c29` |
+| `avd/manifest.json` | `c2e98d221274951292ad559cf624dffbd4dee32390184c23f3d0fcab638db926` |
+| `win/diff/diff.json` | `13e2ab99b7716e80882462cc5870c6a1f950a300c47e7e3e0e879a86460104d7` |
+| `avd/diff/diff.json` | `d27d16631c7cef908bc1c16135a5ad0a6cff59a208d741eb5f7fb43d69292864` |
+
 ```powershell
-node $cli verify --dir "$audit\baselines\7bc9f36"
+node $cli verify --dir "$audit\baselines\7bc9f36-r2"
 if ($LASTEXITCODE -ne 0) { throw 'Mốc không toàn vẹn' }
-node $cli diff --base "$audit\baselines\7bc9f36\avd" --head "$out\avd1" --out "$out\raw-avd" --no-masks
+node $cli diff --base "$audit\baselines\7bc9f36-r2\avd" --head "$out\avd1" --out "$out\raw-avd" --no-masks
 if ($LASTEXITCODE -gt 1) { throw 'Lỗi đối chứng toàn ảnh' }
 $dest = "$out\freeze-test"
 node $cli freeze --win1 "$out\win1" --win2 "$out\win2" --avd1 "$out\avd1" --avd2 "$out\avd2" --diff-win "$out\diff-win" --diff-avd "$out\diff-avd" --dest $dest
