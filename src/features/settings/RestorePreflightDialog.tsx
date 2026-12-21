@@ -1,7 +1,7 @@
 import { useEffect, useId, useRef, useState, type KeyboardEvent } from 'react';
 import { AlertTriangle, CheckCircle2, FileArchive, HardDrive, RefreshCw, ShieldAlert } from 'lucide-react';
 import { openModal } from '../../app/useModal';
-import { useViewportWidth } from '../../app/layout';
+import { androidHost, useViewportWidth } from '../../app/layout';
 import { formatBytesVi } from '../../lib/restoreErrors';
 import type { RestorePreflightDto, StoreCountsSummary } from '../../lib/tauriApi';
 import { formatVi } from './formatVi';
@@ -136,16 +136,20 @@ export function RestorePreflightDialog({
         }
       }}
       onKeyDown={handleDialogKeyDown}
-      className="overlay-fullscreen restore-preflight m-auto w-[min(42rem,calc(100vw-2rem))] rounded-2xl border p-5"
+      className="overlay-fullscreen restore-preflight m-auto w-[min(42rem,calc(100vw-2rem))] gap-3 rounded-2xl border p-3 md:gap-5 md:p-5"
       style={{
         background: 'var(--bg-card)',
         color: 'var(--text-primary)',
         borderColor: 'var(--border)',
       }}
     >
-      {/* Không đặt role/aria-labelledby/tabIndex: trên Android WebView, vùng cuộn vừa focus được vừa có tên bị coi là
-          node lá → toàn bộ nội dung preflight (tệp, SHA-256, số liệu) biến khỏi cây accessibility (TalkBack, harness). */}
-      <div className="min-h-0 overflow-auto" data-testid="restore-preflight-body">
+      {/* Android WebView có thể ẩn nội dung con khỏi TalkBack nếu vùng cuộn vừa có tên vừa nhận focus.
+          Ngoài Android, cho phép Tab đến vùng cuộn cả khi kho trống và không có checkbox ghi đè. */}
+      <div
+        className="min-h-0 overflow-auto"
+        data-testid="restore-preflight-body"
+        tabIndex={androidHost() ? undefined : 0}
+      >
         <div className="flex items-start gap-3">
           <div
             className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl"
@@ -406,7 +410,9 @@ export function RestorePreflightDialog({
         )}
       </div>
 
-      <footer className="mt-5 flex shrink-0 flex-wrap justify-end gap-3">
+      {/* Khi xoay ngang, cho chữ xuống dòng trong từng nút để dành chỗ cho nội dung.
+          Padding giữ viền focus bên trong khung cuộn của footer. */}
+      <footer className="-m-1.5 flex max-h-[calc(var(--dialog-limit)/2)] shrink-0 flex-wrap justify-end gap-(--control-gap) overflow-y-auto p-1.5 landscape:flex-nowrap">
         <button
           ref={cancelBtnRef}
           type="button"

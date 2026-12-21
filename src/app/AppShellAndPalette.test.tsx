@@ -2622,7 +2622,7 @@ it('phân biệt hủy SAF và lỗi đọc bộ câu hỏi trên Android', asyn
   expect(container!.querySelector('[role="alert"]')?.textContent).toMatch(/^Không đọc được tệp.*Hãy .*Tải xuống/);
 });
 
-function mockSettingsPreflight() {
+function mockSettingsPreflight({ empty = false } = {}) {
   mockedApi.backupPreflightZipDialog.mockResolvedValueOnce({
     token: 'tok-settings-reg-1',
     sourceKind: 'externalZip',
@@ -2639,9 +2639,9 @@ function mockSettingsPreflight() {
     totalExpandedBytes: 2048,
     backupCounts: { questionCount: 0, flashcardCount: 0, srsReviewCount: 0, bookCount: 0, hasInProgressExam: false },
     liveStoreUnavailable: false,
-    liveCounts: { questionCount: 4, flashcardCount: 0, srsReviewCount: 0, bookCount: 0, hasInProgressExam: false },
-    isLiveStoreEmpty: false,
-    requiresOverwriteAck: true,
+    liveCounts: { questionCount: empty ? 0 : 4, flashcardCount: 0, srsReviewCount: 0, bookCount: 0, hasInProgressExam: false },
+    isLiveStoreEmpty: empty,
+    requiresOverwriteAck: !empty,
     preRestoreWillIncludePdfs: false,
     rescueCopyRequired: false,
     livePendingSyncOutboxCount: 0,
@@ -2674,6 +2674,31 @@ function mockSettingsRestore() {
 }
 
 describe('RestorePreflightDialog từ Cài đặt trên thanh tiêu đề', () => {
+  it.each([
+    { platform: 'Win32', width: 1280 },
+    { platform: 'Linux x86_64', width: 640 },
+  ])('Tab đến vùng cuộn khi kho trống trên $platform ở chiều rộng $width', async ({ platform, width }) => {
+    vi.spyOn(navigator, 'platform', 'get').mockReturnValue(platform);
+    vi.stubGlobal('innerWidth', width);
+    mockSettingsPreflight({ empty: true });
+    await act(async () => root!.render(<SettingsView initialTab="sync" />));
+    await clickButton('[aria-controls="settings-sync-backup"]');
+    await clickButton('[data-testid="backup-restore-dialog-btn"]');
+
+    const dialog = container!.querySelector<HTMLDialogElement>('dialog.restore-preflight[open]')!;
+    const body = dialog.querySelector<HTMLElement>('[data-testid="restore-preflight-body"]')!;
+    expect(body.querySelector('input, button')).toBeNull();
+    expect(body.getAttribute('tabindex')).toBe('0');
+    expect(body.matches('[role], [aria-label], [aria-labelledby]')).toBe(false);
+    expect(document.activeElement).toBe(dialog.querySelector('[data-testid="restore-preflight-cancel-btn"]'));
+
+    // Tab từ nút cuối khép vòng về vùng cuộn ngay cả khi không có checkbox ghi đè.
+    const confirm = dialog.querySelector<HTMLButtonElement>('[data-testid="restore-preflight-confirm-btn"]')!;
+    confirm.focus();
+    confirm.dispatchEvent(new KeyboardEvent('keydown', { key: 'Tab', bubbles: true, cancelable: true }));
+    expect(document.activeElement).toBe(body);
+  });
+
   it('Back hủy đúng lớp, trả focus về nút khôi phục và không báo thành công', async () => {
     vi.stubGlobal('innerWidth', 360);
     vi.spyOn(navigator, 'userAgent', 'get').mockReturnValue('Android 16');
@@ -2735,25 +2760,37 @@ describe('RestorePreflightDialog từ Cài đặt trên thanh tiêu đề', () =
     expect(body.matches('.min-h-0.overflow-auto')).toBe(true);
     expect(body.querySelector('dl')).not.toBeNull();
     expect(body.querySelector('[data-testid="restore-overwrite-ack-checkbox"]')).not.toBeNull();
-    expect(footer.classList.contains('shrink-0')).toBe(true);
+    expect(footer.matches('.shrink-0.flex-wrap.overflow-y-auto')).toBe(true);
+    expect(footer.classList.contains('max-h-[calc(var(--dialog-limit)/2)]')).toBe(true);
     const cancel = footer.querySelector<HTMLButtonElement>('[data-testid="restore-preflight-cancel-btn"]')!;
     const confirm = footer.querySelector<HTMLButtonElement>('[data-testid="restore-preflight-confirm-btn"]')!;
     expect(document.activeElement).toBe(cancel);
     expect(confirm.disabled).toBe(true);
-    // jsdom chỉ kiểm tra cấu trúc và inset. Đo thêm tọa độ khi có trình duyệt dựng layout.
+    // jsdom chỉ kiểm tra cấu trúc và inset. Đo cả khi tăng cỡ chữ nếu trình duyệt dựng layout.
     if (dialog.clientWidth > 0) {
-      expect(dialog.scrollWidth).toBeLessThanOrEqual(dialog.clientWidth);
-      expect(body.scrollWidth).toBeLessThanOrEqual(body.clientWidth);
-      const bounds = footer.getBoundingClientRect();
-      expect(bounds.bottom).toBeLessThanOrEqual(height - inset - 8);
-      for (const button of [cancel, confirm]) {
-        const rect = button.getBoundingClientRect();
-        expect(rect.top).toBeGreaterThanOrEqual(bounds.top);
-        expect(rect.bottom).toBeLessThanOrEqual(bounds.bottom);
-        expect(rect.height).toBeGreaterThanOrEqual(48);
+      const initialSize = viewport.fontSize;
+      try {
+        for (const size of ['100%', '130%', '200%']) {
+          viewport.fontSize = size;
+          for (const area of [dialog, body, footer]) {
+            expect(area.scrollWidth).toBeLessThanOrEqual(area.clientWidth);
+          }
+          const bounds = footer.getBoundingClientRect();
+          expect(body.getBoundingClientRect().bottom).toBeLessThanOrEqual(bounds.top);
+          expect(body.clientHeight).toBeGreaterThanOrEqual(footer.clientHeight);
+          expect(bounds.bottom).toBeLessThanOrEqual(height - inset - 8);
+          for (const button of [cancel, confirm]) {
+            const rect = button.getBoundingClientRect();
+            expect(rect.top).toBeGreaterThanOrEqual(bounds.top);
+            expect(rect.bottom).toBeLessThanOrEqual(bounds.bottom);
+            expect(rect.height).toBeGreaterThanOrEqual(48);
+          }
+          body.scrollTop = body.scrollHeight;
+          expect(footer.getBoundingClientRect().bottom).toBe(bounds.bottom);
+        }
+      } finally {
+        viewport.fontSize = initialSize;
       }
-      body.scrollTop = body.scrollHeight;
-      expect(footer.getBoundingClientRect().bottom).toBe(bounds.bottom);
     }
     await act(async () => {
       vi.stubGlobal('innerWidth', 400);
