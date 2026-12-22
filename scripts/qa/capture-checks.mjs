@@ -50,7 +50,7 @@ function domFixture() {
 function webView(bytes, dpr = 1) {
   const calls = [];
   const { env, element } = domFixture();
-  element('.dash-header-meta > .panel-sub', 'CN 20/12 DOM_PRIVATE', { left: 10.1, top: 2, right: 22, bottom: 15.5 });
+  element('.today-date', 'CN 20/12 DOM_PRIVATE', { left: 10.1, top: 2, right: 22, bottom: 15.5 });
   Object.assign(env.document, {
     fonts: { get ready() { calls.push('fonts'); return Promise.resolve(); }, status: 'loaded' },
     getAnimations: () => [],

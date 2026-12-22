@@ -59,4 +59,233 @@ it('giữ reduced motion cho HUD, lớp chuyển màn và bìa sách', () => {
   expect(disabled).toContain('.pdf-reader[data-immersive="true"] .pdf-hud-top/transition');
   expect(disabled).toContain('.ash-view-stage/animation');
   expect(disabled).toContain('.book-cover-frame/transition');
+  expect(disabled).toContain('.ash-btn/transition');
+  expect(disabled).toContain('.ash-seg/transition');
+  expect(disabled).toContain('.ash-chip/transition');
+});
+
+it('họ .ash-btn/.ash-seg/.ash-chip, --radius-card, 1 bán kính pill và --disabled-* đạt chuẩn PO06', () => {
+  const parseHex = (hex: string): [number, number, number] => {
+    const n = Number.parseInt(hex.slice(1), 16);
+    return [(n >> 16) & 255, (n >> 8) & 255, n & 255];
+  };
+  const lin = (v: number) => {
+    const c = v / 255;
+    return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
+  };
+  const relLum = (hex: string) => {
+    const [r, g, b] = parseHex(hex);
+    return 0.2126 * lin(r) + 0.7152 * lin(g) + 0.0722 * lin(b);
+  };
+  const lStar = (hex: string) => {
+    const y = relLum(hex);
+    return y <= 216 / 24389 ? (24389 / 27) * y : 116 * Math.cbrt(y) - 16;
+  };
+  const contrast = (a: string, b: string) => {
+    const [lo, hi] = [relLum(a), relLum(b)].sort((x, y) => x - y);
+    return (hi + 0.05) / (lo + 0.05);
+  };
+
+  // Token nền cho RM-16a: --radius-card = 12px, 1 bán kính pill (999px), --disabled-* đủ 3 biến.
+  expect(tokensCss).toContain('--radius-card: var(--radius-12);');
+  expect(tokensCss).toContain('--radius-pill: 999px;');
+  expect(tokensCss).toContain('--radius-round: var(--radius-pill);');
+  expect(tokensCss).not.toContain('9999px');
+  expect(tokensCss.match(/--disabled-border:\s*var\(--border\);/g)?.length).toBe(2);
+
+  // Đọc token thật từ tokensCss để tự động bắt lệch khi đổi màu trong tương lai.
+  const collectVars = (matcher: (sel: string) => boolean) => {
+    const map = new Map<string, string>();
+    sheet.walkRules(rule => {
+      if (rule.parent?.type === 'atrule' && rule.parent.name === 'media') return;
+      if (!rule.selectors.some(matcher)) return;
+      rule.walkDecls(/^--/, d => { map.set(d.prop, d.value.trim()); });
+    });
+    return map;
+  };
+  const baseVars = collectVars(s => s.includes(':where(:root)') && !s.includes('color-scheme'));
+  const darkVars = new Map([...baseVars, ...collectVars(s => s.includes('[data-theme="dark"]') && !s.includes('uniform'))]);
+  const obsidianVars = new Map([...darkVars, ...collectVars(s => s.includes('[data-surface-mode="uniform"]'))]);
+  const lightVars = new Map([...baseVars, ...collectVars(s => s.includes('[data-theme="light"]'))]);
+  const resolveVar = (vars: Map<string, string>, raw: string, depth = 0): string => {
+    if (depth > 8) throw new Error(`Vòng alias: ${raw}`);
+    const m = /^var\((--[\w-]+)\)$/.exec(raw.trim());
+    if (!m) return raw.trim();
+    const next = vars.get(m[1]);
+    if (!next) throw new Error(`Thiếu token ${m[1]}`);
+    return resolveVar(vars, next, depth + 1);
+  };
+
+  // Kiểm L*(disabled) nằm giữa --bg-page và nút bật, cùng tương phản chữ >= 4,5:1 trên cả 3 theme.
+  for (const [, vars] of [['Ivory', lightVars], ['Hybrid', darkVars], ['Obsidian', obsidianVars]] as const) {
+    const val = (name: string) => resolveVar(vars, `var(${name})`);
+    const lPage = lStar(val('--bg-page'));
+    const lDis = lStar(val('--disabled-bg'));
+    const lPri = lStar(val('--btn-primary-bg'));
+    const [lo, hi] = [lPage, lPri].sort((a, b) => a - b);
+    expect(lDis).toBeGreaterThan(lo);
+    expect(lDis).toBeLessThan(hi);
+    expect(contrast(val('--btn-primary-fg'), val('--btn-primary-bg'))).toBeGreaterThanOrEqual(4.5);
+    expect(contrast(val('--btn-primary-fg'), val('--accent-hover'))).toBeGreaterThanOrEqual(4.5);
+    expect(contrast(val('--disabled-fg'), val('--disabled-bg'))).toBeGreaterThanOrEqual(4.5);
+    expect(contrast(val('--accent-on-soft'), val('--accent-soft'))).toBeGreaterThanOrEqual(4.5);
+    expect(contrast(val('--text-primary'), val('--bg-card'))).toBeGreaterThanOrEqual(4.5);
+    expect(contrast(val('--text-primary'), val('--accent-soft'))).toBeGreaterThanOrEqual(4.5);
+    expect(contrast(val('--danger-action-fg'), val('--danger-action'))).toBeGreaterThanOrEqual(4.5);
+    expect(contrast(val('--danger-action-fg'), val('--danger-hover'))).toBeGreaterThanOrEqual(4.5);
+  }
+
+  // Kiểm cấu trúc họ .ash-btn, .ash-seg, .ash-chip: đủ biến thể/cỡ/trạng thái, không khóa height, không đổ bóng.
+  const selectors = new Set<string>();
+  const chipBaseRules: string[] = [];
+  sheet.walkRules(rule => {
+    for (const sel of rule.selectors) selectors.add(sel);
+    const inMedia = rule.parent?.type === 'atrule' && rule.parent.name === 'media';
+    if (!inMedia && rule.selectors.some(sel => /^\.ash-chip$/.test(sel.trim()))) chipBaseRules.push(rule.selector);
+    const isControl = rule.selectors.some(sel => /\.(?:ash-btn|ash-seg|ash-chip)\b/.test(sel));
+    if (isControl) {
+      rule.walkDecls('height', d => {
+        // Chỉ cho phép vạch nhấn 2px trên pseudo-element ::after của .ash-seg.
+        const isAfter = rule.selectors.every(sel => sel.includes('::after'));
+        if (!isAfter) expect(d.value).toBe('auto');
+      });
+      rule.walkDecls('box-shadow', d => {
+        expect(d.value).toBe('none');
+      });
+    }
+    if (rule.selectors.some(sel => sel.trim() === '.settings-group')) {
+      rule.walkDecls('box-shadow', d => expect(d.value).toBe('none'));
+      rule.walkDecls('border-radius', d => expect(d.value).toBe('var(--radius-card)'));
+    }
+  });
+
+  // Chỉ có một bản định nghĩa gốc .ash-chip (mở rộng bản có sẵn, không tạo bản thứ hai).
+  expect(chipBaseRules).toHaveLength(1);
+  for (const required of [
+    '.ash-btn',
+    '.ash-btn[data-variant="primary"]',
+    '.ash-btn[data-variant="secondary"]',
+    '.ash-btn[data-variant="ghost"]',
+    '.ash-btn[data-variant="danger"]',
+    '.ash-btn[data-size="sm"]',
+    '.ash-btn[data-size="md"]',
+    '.ash-btn[data-size="lg"]',
+    '.ash-btn[data-size="icon"]',
+    '.ash-btn:focus-visible',
+    '.ash-btn:is(:disabled, [aria-disabled="true"])',
+    '.ash-seg-group',
+    '.ash-seg',
+    '.ash-seg:focus-visible',
+    '.ash-seg:is([aria-pressed="true"], [aria-selected="true"], .is-active):not(:disabled, [aria-disabled="true"])',
+    '.ash-seg:is([aria-pressed="true"], [aria-selected="true"], .is-active):not(:disabled, [aria-disabled="true"])::after',
+    '.ash-seg:is(:disabled, [aria-disabled="true"])',
+    '.ash-chip',
+    '.ash-chip[data-size="sm"]',
+    '.ash-chip:focus-visible',
+    '.ash-chip:is([aria-pressed="true"], [aria-selected="true"], .is-active):not(:disabled, [aria-disabled="true"])',
+    '.ash-chip:is(:disabled, [aria-disabled="true"])',
+  ]) {
+    expect(selectors.has(required), `Thiếu selector ${required}`).toBe(true);
+  }
+
+  // Giữ nguyên lớp nút cũ cho RM-16b/c/d; xóa sạch lớp settings cũ.
+  for (const legacy of ['.primary-btn', '.secondary-btn', '.ghost-btn', '.icon-btn', '.segmented-btn']) {
+    expect(tokensCss).toContain(legacy);
+  }
+  expect(tokensCss).not.toMatch(/\.settings-btn-(?:primary|secondary|ghost)\b/);
+  expect(tokensCss).not.toMatch(/\.settings-seg-btn\b/);
+  expect(tokensCss).toContain('.settings-group:has(#settings-gmhs-builtin) :is(#settings-gmhs-saf, #settings-gmhs-import):not(:disabled)');
+});
+
+it('Major-1 · .ash-chip cho phép xuống dòng theo max-width: 100%, không ép white-space: nowrap', () => {
+  let chipHasMaxWidth = false;
+  let chipHasNormalWrap = false;
+  const chipNowrapRules: string[] = [];
+  sheet.walkRules(rule => {
+    const targetsChip = rule.selectors.some(sel => /\.ash-chip\b/.test(sel));
+    if (!targetsChip) return;
+    rule.walkDecls(d => {
+      if (d.prop === 'max-width' && d.value.trim() === '100%') chipHasMaxWidth = true;
+      if (d.prop === 'white-space' && d.value.trim() === 'normal') chipHasNormalWrap = true;
+      if (d.prop === 'white-space' && d.value.trim() === 'nowrap') chipNowrapRules.push(rule.selector);
+    });
+  });
+  expect(chipHasMaxWidth).toBe(true);
+  expect(chipHasNormalWrap).toBe(true);
+  expect(chipNowrapRules).toEqual([]);
+});
+
+it('Major-2 · hover của .ash-btn/.ash-seg/.ash-chip chỉ trong @media (hover: hover), không đè trạng thái chọn và ::after loại disabled', () => {
+  const segHoverRules: { sel: string; inHoverMedia: boolean }[] = [];
+  const segAfterRules: string[] = [];
+  const chipHoverRules: { sel: string; inHoverMedia: boolean }[] = [];
+  const btnHoverRules: { sel: string; inHoverMedia: boolean }[] = [];
+  sheet.walkRules(rule => {
+    const parentMedia = rule.parent?.type === 'atrule' && rule.parent.name === 'media' ? rule.parent.params.trim() : '';
+    const inHoverMedia = parentMedia === '(hover: hover)';
+    for (const sel of rule.selectors) {
+      if (/\.ash-seg:hover\b/.test(sel)) segHoverRules.push({ sel, inHoverMedia });
+      if (/\.ash-seg\b.*::after$/.test(sel)) segAfterRules.push(sel);
+      if (/\.ash-chip:hover\b/.test(sel)) chipHoverRules.push({ sel, inHoverMedia });
+      if (/\.ash-btn(?:\[data-variant="[^"]+"\])?:hover\b/.test(sel)) btnHoverRules.push({ sel, inHoverMedia });
+    }
+  });
+  expect(segHoverRules.length).toBeGreaterThan(0);
+  for (const { sel, inHoverMedia } of segHoverRules) {
+    expect(inHoverMedia, `Hover ngoài @media (hover: hover): ${sel}`).toBe(true);
+    expect(sel, `Hover .ash-seg thiếu loại trạng thái chọn: ${sel}`).toContain('[aria-pressed="true"]');
+    expect(sel, `Hover .ash-seg thiếu loại aria-selected: ${sel}`).toContain('[aria-selected="true"]');
+    expect(sel, `Hover .ash-seg thiếu loại .is-active: ${sel}`).toContain('.is-active');
+    expect(sel, `Hover .ash-seg thiếu loại disabled: ${sel}`).toContain(':disabled');
+    expect(sel, `Hover .ash-seg thiếu loại aria-disabled: ${sel}`).toContain('[aria-disabled="true"]');
+  }
+  expect(segAfterRules.length).toBeGreaterThan(0);
+  for (const sel of segAfterRules) {
+    expect(sel, `::after của .ash-seg phải loại :disabled: ${sel}`).toContain(':disabled');
+    expect(sel, `::after của .ash-seg phải loại aria-disabled: ${sel}`).toContain('[aria-disabled="true"]');
+  }
+  expect(chipHoverRules.length).toBeGreaterThan(0);
+  for (const { sel, inHoverMedia } of chipHoverRules) {
+    expect(inHoverMedia, `Hover .ash-chip ngoài @media (hover: hover): ${sel}`).toBe(true);
+    expect(sel).toContain('[aria-pressed="true"]');
+    expect(sel).toContain('.is-active');
+  }
+  expect(btnHoverRules.length).toBeGreaterThanOrEqual(4);
+  for (const { sel, inHoverMedia } of btnHoverRules) {
+    expect(inHoverMedia, `Hover .ash-btn ngoài @media (hover: hover): ${sel}`).toBe(true);
+  }
+});
+
+it('Minor-1 · .ash-seg không rò flex-shrink ngoài Cài đặt và container hẹp phủ cả nhóm Phím tắt một phím', () => {
+  const leakedBareSeg: string[] = [];
+  let narrow36CoversWrapSeg = false;
+  let narrow17CoversWrapSeg = false;
+  sheet.walkAtRules(at => {
+    if (at.name === 'media' && at.params.trim() === '(width < 768px)') {
+      at.walkRules(rule => {
+        for (const sel of rule.selectors) {
+          if (sel.trim() === '.ash-seg') leakedBareSeg.push(rule.selector);
+        }
+      });
+    }
+    if (at.name === 'container' && at.params.trim() === 'settings (width < 36rem)') {
+      at.walkRules(rule => {
+        if (rule.selectors.some(sel => sel.trim() === '.settings-wrap .ash-seg-group')) {
+          rule.walkDecls('width', d => { if (d.value.trim() === '100%') narrow36CoversWrapSeg = true; });
+        }
+      });
+    }
+    if (at.name === 'container' && at.params.trim() === 'settings (width < 17rem)') {
+      at.walkRules(rule => {
+        if (rule.selectors.some(sel => sel.trim() === '.settings-wrap .ash-seg-group')) {
+          rule.walkDecls('grid-template-columns', d => {
+            if (d.value.trim() === 'minmax(0, 1fr)') narrow17CoversWrapSeg = true;
+          });
+        }
+      });
+    }
+  });
+  expect(leakedBareSeg).toEqual([]);
+  expect(narrow36CoversWrapSeg).toBe(true);
+  expect(narrow17CoversWrapSeg).toBe(true);
 });

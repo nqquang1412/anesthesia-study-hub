@@ -66,6 +66,9 @@ export interface UseWorkbenchSessionOptions {
   onSetupViewAbandon: () => void;
   onBeforeSessionOpen: () => void;
   onSessionStateApplied: (next: StudySessionStateDto) => void;
+  onDataChanged?: () => void;
+  onAutoStartShortfall?: (actualCount: number) => void;
+  onAutoStartEmpty?: () => void;
 }
 
 export function useWorkbenchSession({
@@ -83,6 +86,9 @@ export function useWorkbenchSession({
   onSetupViewAbandon,
   onBeforeSessionOpen,
   onSessionStateApplied,
+  onDataChanged,
+  onAutoStartShortfall,
+  onAutoStartEmpty,
 }: UseWorkbenchSessionOptions) {
   const confirm = useConfirm();
   const finishing = useRef<AbortController | null>(null);
@@ -117,6 +123,8 @@ export function useWorkbenchSession({
   onBeforeSessionOpenRef.current = onBeforeSessionOpen;
   const onSessionStateAppliedRef = useRef(onSessionStateApplied);
   onSessionStateAppliedRef.current = onSessionStateApplied;
+  const onDataChangedRef = useRef(onDataChanged);
+  onDataChangedRef.current = onDataChanged;
 
   // Setup state
   const [catalog, setCatalog] = useState<QBankFilterCatalog | null>(null);
@@ -311,6 +319,9 @@ export function useWorkbenchSession({
         }
         applySessionState(dto);
         onSessionViewEnteredRef.current();
+        if (!isPractice(sessionId) && dto.session.mode === 'exam' && dto.session.status === 'submitted') {
+          onDataChangedRef.current?.();
+        }
       } catch (err) {
         if (isStillCurrent() && isStoreGenerationCurrent(gen)) {
           setSessionError(err instanceof Error ? err.message : String(err));
@@ -362,6 +373,9 @@ export function useWorkbenchSession({
             dto.session.id !== lastSessionIdRef.current || !countdownAnchorRef.current) return;
         if (dto.session.status === 'submitted') {
           applySessionState(dto);
+          if (!isPractice(sessionId)) {
+            onDataChangedRef.current?.();
+          }
         } else if (dto.session.remainingMs != null) {
           // Chỉ cập nhật đồng hồ để giữ lựa chọn chưa ghi xong.
           countdownAnchorRef.current = { sessionId, baseRemainingMs: dto.session.remainingMs, capturedAtMs: Date.now() };
@@ -431,7 +445,16 @@ export function useWorkbenchSession({
     handleObserveExamClock,
   ]);
 
-  const handleStartSession = async (input: StudyCreateSessionInput, practiceOnly = false) => {
+  const onAutoStartShortfallRef = useRef(onAutoStartShortfall);
+  onAutoStartShortfallRef.current = onAutoStartShortfall;
+  const onAutoStartEmptyRef = useRef(onAutoStartEmpty);
+  onAutoStartEmptyRef.current = onAutoStartEmpty;
+
+  const handleStartSession = async (
+    input: StudyCreateSessionInput,
+    practiceOnly = false,
+    expectedLimitForNotice: number | null = null,
+  ) => {
     if (creatingRef.current || isCreatingSession) {
       return;
     }
@@ -461,14 +484,30 @@ export function useWorkbenchSession({
       if (!res.executed || !isStillCurrent() || !isStoreGenerationCurrent(gen)) {
         return;
       }
+      const dto = res.value;
       setShowClues(false);
       setStruckByItem({});
       onBeforeSessionOpenRef.current();
-      applySessionState(res.value);
+      applySessionState(dto);
       onSessionViewEnteredRef.current();
+      if (
+        expectedLimitForNotice !== null &&
+        dto.session.totalItems > 0 &&
+        dto.session.totalItems < expectedLimitForNotice
+      ) {
+        onAutoStartShortfallRef.current?.(dto.session.totalItems);
+      }
     } catch (err) {
       if (isStillCurrent() && isStoreGenerationCurrent(gen)) {
-        setSetupError(err instanceof Error ? err.message : String(err));
+        const msg = err instanceof Error ? err.message : String(err);
+        if (
+          expectedLimitForNotice !== null &&
+          /NoMatchingQuestions|không có câu hỏi|chưa có câu hỏi phù hợp/i.test(msg)
+        ) {
+          onAutoStartEmptyRef.current?.();
+          return;
+        }
+        setSetupError(msg);
       }
     } finally {
       if (sessionSeqRef.current === seq) {
@@ -493,20 +532,26 @@ export function useWorkbenchSession({
       return;
     }
     lastAutoStartSeqRef.current = seq;
-    void handleStartSessionRef.current({
-      mode: initialLaunchPreset.mode ?? 'tutor',
-      title: initialLaunchPreset.title ?? null,
-      pool: initialLaunchPreset.pool ?? 'all',
-      moduleExternalIds: initialLaunchPreset.moduleExternalIds ?? [],
-      lessonExternalIds: initialLaunchPreset.lessonExternalIds ?? [],
-      difficulties: initialLaunchPreset.difficulties ?? [],
-      questionLimit: initialLaunchPreset.questionLimit === undefined ? 20 : initialLaunchPreset.questionLimit,
-      keepCaseOrder: initialLaunchPreset.keepCaseOrder ?? false,
-      shuffle: initialLaunchPreset.shuffle ?? true,
-      timeLimitSeconds: initialLaunchPreset.timeLimitSeconds ?? null,
-      ...(initialLaunchPreset.questionIds !== undefined ? { questionIds: initialLaunchPreset.questionIds } : {}),
-      ...(initialLaunchPreset.quickMode !== undefined ? { quickMode: initialLaunchPreset.quickMode } : {}),
-    }).finally(() => {
+    const resolvedLimit =
+      initialLaunchPreset.questionLimit === undefined ? 20 : initialLaunchPreset.questionLimit;
+    void handleStartSessionRef.current(
+      {
+        mode: initialLaunchPreset.mode ?? 'tutor',
+        title: initialLaunchPreset.title ?? null,
+        pool: initialLaunchPreset.pool ?? 'all',
+        moduleExternalIds: initialLaunchPreset.moduleExternalIds ?? [],
+        lessonExternalIds: initialLaunchPreset.lessonExternalIds ?? [],
+        difficulties: initialLaunchPreset.difficulties ?? [],
+        questionLimit: resolvedLimit,
+        keepCaseOrder: initialLaunchPreset.keepCaseOrder ?? false,
+        shuffle: initialLaunchPreset.shuffle ?? true,
+        timeLimitSeconds: initialLaunchPreset.timeLimitSeconds ?? null,
+        ...(initialLaunchPreset.questionIds !== undefined ? { questionIds: initialLaunchPreset.questionIds } : {}),
+        ...(initialLaunchPreset.quickMode !== undefined ? { quickMode: initialLaunchPreset.quickMode } : {}),
+      },
+      false,
+      resolvedLimit,
+    ).finally(() => {
       if (!unmountedRef.current && !setupLoadedRef.current) {
         void loadSetupData({ preserveError: true });
       }
@@ -812,6 +857,9 @@ export function useWorkbenchSession({
       }
       if (!isStillCurrent() || !isStoreGenerationCurrent(gen)) return;
       applySessionState(next);
+      if (!isPractice(sid)) {
+        onDataChangedRef.current?.();
+      }
     } catch (err) {
       if (isStillCurrent() && isStoreGenerationCurrent(gen)) {
         setSessionError(err instanceof Error ? err.message : String(err));
@@ -1062,9 +1110,12 @@ export function useWorkbenchSession({
           () => ashApi.studyFinishOrAbandonSession(id, abandon, focusMap),
           () => !stale(),
         );
-        if (!res.executed) return;
+        if (!res.executed || stale()) return;
         const next = res.value;
-        if (!stale() && next.session.id === id) applySessionState(next);
+        if (next.session.id === id) {
+          applySessionState(next);
+          onDataChangedRef.current?.();
+        }
       }
     } catch (err) {
       if (!stale()) setSessionError(err instanceof Error ? err.message : String(err));
@@ -1172,6 +1223,7 @@ export function useWorkbenchSession({
             },
           };
         });
+        onDataChangedRef.current?.();
       } catch (err) {
         if (isStillCurrent() && isStoreGenerationCurrent(gen)) {
           setSessionError(err instanceof Error ? err.message : String(err));

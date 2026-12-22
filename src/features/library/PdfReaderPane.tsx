@@ -91,6 +91,7 @@ export interface PdfReaderPaneProps {
   onPageTap?: () => void;
   onPageDoubleTap?: () => void;
   onError?: (message: string) => void;
+  onDataChanged?: () => void;
 }
 
 export function PdfReaderPane({
@@ -119,6 +120,7 @@ export function PdfReaderPane({
   onPageTap,
   onPageDoubleTap,
   onError,
+  onDataChanged,
 }: PdfReaderPaneProps) {
   const scrollContainerRef = useRef<HTMLDivElement | null>(null);
   const searchInputRef = useRef<HTMLInputElement | null>(null);
@@ -624,7 +626,7 @@ export function PdfReaderPane({
         searchToggleRef={searchToggleRef}
         toolbarLeftSlot={toolbarLeftSlot}
         extraAction={extraAction}
-        imageAction={!useEvidenceToolbar && !effectiveReadOnly && <ImageCreator book={book} page={viewport.visiblePage} />}
+        imageAction={!useEvidenceToolbar && !effectiveReadOnly && <ImageCreator book={book} page={viewport.visiblePage} onSaved={onDataChanged} />}
         navBackStack={viewport.navBackStack}
         readingTone={readingTone}
         onChangeReadingTone={handleChangeReadingTone}

@@ -35,6 +35,7 @@ export interface LibraryViewProps {
   onReturnToQuestion?: () => void;
   onDismissReturnToQuestion?: () => void;
   onActiveBookChange?: (book: LibraryBook | null) => void;
+  onDataChanged?: () => void;
   hideMobileChrome?: boolean;
   onToggleMobileChrome?: () => void;
   onSetMobileChromeHidden?: (hidden: boolean) => void;
@@ -59,6 +60,7 @@ function LibraryContent({
   onReturnToQuestion,
   onDismissReturnToQuestion,
   onActiveBookChange,
+  onDataChanged,
   hideMobileChrome: _hideMobileChrome = false,
   onToggleMobileChrome: _onToggleMobileChrome,
   onSetMobileChromeHidden,
@@ -803,6 +805,7 @@ function LibraryContent({
                   onPageTap={handlePageTap}
                   onPageDoubleTap={handlePageTap}
                   onError={handleReaderError}
+                  onDataChanged={onDataChanged}
                 />
               </div>
               {inlineClozeSeed && inlineClozeSeed.bookId === selectedBook.id && (
@@ -820,6 +823,7 @@ function LibraryContent({
                         }));
                       }
                       setStatusMessage(`Đã tạo thẻ Cloze vào ${card.deckName}.`);
+                      onDataChanged?.();
                     }}
                   />
                 </div>

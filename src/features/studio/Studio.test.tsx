@@ -219,6 +219,7 @@ it('Esc ở ô nhập và cancel gốc giữ sheet Điểm yếu, chỉ gỡ Clo
 it('mở câu hỏi, tạo thẻ Cloze và ôn cấp tốc trực tiếp từ dòng Điểm yếu', async () => {
   const resume = vi.fn();
   const onOpenQuestion = vi.fn();
+  const onDataChanged = vi.fn();
   const closeDialog = vi.fn();
   mockClozeQuestion();
   vi.mocked(ashApi.flashcardCreateCard).mockResolvedValueOnce({
@@ -245,7 +246,14 @@ it('mở câu hỏi, tạo thẻ Cloze và ôn cấp tốc trực tiếp từ d�
   });
 
   await act(async () => {
-    root.render(<Studio key="row-actions" resume={resume} onOpenQuestion={onOpenQuestion} />);
+    root.render(
+      <Studio
+        key="row-actions"
+        resume={resume}
+        onOpenQuestion={onOpenQuestion}
+        onDataChanged={onDataChanged}
+      />,
+    );
   });
   const dlg = host.querySelector('dialog')!;
   dlg.showModal = vi.fn();
@@ -272,6 +280,7 @@ it('mở câu hỏi, tạo thẻ Cloze và ôn cấp tốc trực tiếp từ d�
   expect(ashApi.flashcardCreateCard).toHaveBeenCalledWith(
     expect.objectContaining({ sourceKind: 'qbank', sourceQuestionId: 101 }),
   );
+  expect(onDataChanged).toHaveBeenCalledTimes(1);
   const closeDrawerBtn = drawer.querySelector<HTMLButtonElement>('button[aria-label="Đóng khung tạo thẻ"]')!;
   await act(async () => closeDrawerBtn.click());
 

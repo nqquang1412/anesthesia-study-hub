@@ -65,6 +65,9 @@ export interface WorkbenchViewProps {
   onSessionOpeningChange?: (opening: boolean) => void;
   onFocusedModeChange?: (isFocusedExam: boolean) => void;
   onReturnContextChange?: (context: WorkbenchReturnContext | null, previewChecked?: boolean) => void;
+  onDataChanged?: () => void;
+  onAutoStartShortfall?: (actualCount: number) => void;
+  onAutoStartEmpty?: () => void;
 }
 
 export function WorkbenchView({
@@ -85,6 +88,9 @@ export function WorkbenchView({
   onSessionModeChange,
   onSessionOpeningChange,
   onReturnContextChange,
+  onDataChanged,
+  onAutoStartShortfall,
+  onAutoStartEmpty,
 }: WorkbenchViewProps) {
   const unmountedRef = useRef(false);
   const splitHostRef = useRef<HTMLDivElement | null>(null);
@@ -143,6 +149,9 @@ export function WorkbenchView({
     },
     onBeforeSessionOpen: () => onBeforeSessionOpenRef.current(),
     onSessionStateApplied: (next) => onSessionStateAppliedRef.current(next),
+    onDataChanged,
+    onAutoStartShortfall,
+    onAutoStartEmpty,
   });
 
   const submittedExam =
@@ -263,6 +272,7 @@ export function WorkbenchView({
     previewDetail: preview.previewDetail,
     previewChecked: preview.previewChecked,
     onJumpToLibrary: onJumpToLibrary ? handleJumpToLibraryWithContext : undefined,
+    onDataChanged,
   });
 
   onBeforeSessionOpenRef.current = () => {

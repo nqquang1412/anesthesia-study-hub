@@ -1754,7 +1754,9 @@ describe('Enter và tiêu điểm trên các lựa chọn', () => {
     ] as const) {
       expect(await keyAtFocus(key, init)).toBe(false);
     }
-    expect(container!.querySelector('.top-nav [aria-current="page"]')?.getAttribute('aria-label')).toBe('Bàn học');
+    expect(container!.querySelector('.top-nav [aria-current="page"]')?.getAttribute('aria-label')).toMatch(
+      /^Bàn học(?:, \d+ đến hạn)?$/,
+    );
     expect(document.querySelector('[data-palette][open]')).toBeNull();
     expect(mockedApi.studyUpdateItemDraft).not.toHaveBeenCalled();
     expect(container!.querySelector('mark.clue-mark, .inline-cloze-drawer')).toBeNull();
@@ -1783,7 +1785,7 @@ describe('Enter và tiêu điểm trên các lựa chọn', () => {
     mockedApi.studySubmitTutorItem.mockResolvedValue(makeTutorState(true));
     await act(async () => root!.render(<App />));
     await act(async () => container!.querySelector<HTMLButtonElement>('button[aria-label^="Tiếp tục:"]')!.click());
-    const nav = container!.querySelector<HTMLButtonElement>('.top-nav [aria-label="Bàn học"]')!;
+    const nav = container!.querySelector<HTMLButtonElement>('.top-nav [aria-label^="Bàn học"]')!;
     const a = container!.querySelector<HTMLButtonElement>('.option-btn')!;
     expect(a.getAttribute('aria-keyshortcuts')).toBe('1');
     expect(a.title).toContain('(1)');
@@ -2036,7 +2038,9 @@ describe('Duyệt nhanh QBank: chuyển câu khi IPC chậm', () => {
     expect(await keyAtFocus('Enter')).toBe(true);
     expect(a.disabled).toBe(true);
     expect(a.getAttribute('aria-pressed')).toBe('true');
-    expect(container!.querySelector('.top-nav [aria-current="page"]')?.getAttribute('aria-label')).toBe('Bàn học');
+    expect(container!.querySelector('.top-nav [aria-current="page"]')?.getAttribute('aria-label')).toMatch(
+      /^Bàn học(?:, \d+ đến hạn)?$/,
+    );
     expect(mockedApi.studySubmitTutorItem).not.toHaveBeenCalled();
   });
 
@@ -7523,5 +7527,149 @@ describe('WorkbenchView', () => {
     expect(sizeSelect).not.toBeNull();
     expect(sizeSelect.options.length).toBeGreaterThan(0);
     expect(sizeSelect.options[0].textContent).toMatch(/\d+ px/);
+  });
+
+  it('gọi onDataChanged ngay khi chấm câu Gia sư, ghi đè FSRS và vào Tổng kết; chặn ghi qua cổng thế hệ kho', async () => {
+    setViewportDesktop(true);
+    const unsubmitted = makeTutorState(false, 1);
+    const submitted = makeTutorState(true, 1);
+    const finished: StudySessionStateDto = {
+      ...submitted,
+      session: { ...submitted.session, status: 'submitted' },
+    };
+    const overrideOutcome: SrsReviewOutcome = {
+      card: {
+        cardId: 'qbank:1:MH-01',
+        cardKind: 'qbank',
+        questionId: 101,
+        flashcardId: null,
+        pinnedRevisionId: 1001,
+        schedulerVersion: 'fsrs-5',
+        state: 'review',
+        stability: 8.4,
+        difficulty: 4.5,
+        elapsedDays: 0,
+        scheduledDays: 7,
+        dueEpochMs: 1_750_604_800_000,
+        lastReviewEpochMs: 1_750_000_000_000,
+        reps: 1,
+        lapses: 0,
+        isSuspended: false,
+        createdMs: 1_750_000_000_000,
+        updatedMs: 1_750_000_005_000,
+      },
+      log: {
+        id: 'log-2',
+        cardId: 'qbank:1:MH-01',
+        idempotencyKey: 'override-1',
+        supersedesLogId: 'log-1',
+        attemptId: 1,
+        rating: 'easy',
+        ratingSource: 'userOverride',
+        stateBefore: 'learning',
+        stateAfter: 'review',
+        stabilityBefore: 2.5,
+        stabilityAfter: 8.4,
+        difficultyBefore: 5.0,
+        difficultyAfter: 4.5,
+        elapsedDays: 0,
+        scheduledDays: 7,
+        reviewEpochMs: 1_750_000_000_000,
+        dueEpochMsAfter: 1_750_604_800_000,
+        activeFocusMs: 1200,
+        schedulerVersion: 'fsrs-5',
+        sourceDeviceId: 'dev-1',
+        createdMs: 1_750_000_005_000,
+      },
+      idempotentReplay: false,
+      intervalPreviews: [
+        { rating: 1, scheduledDays: 0, dueEpochMs: 1_750_000_600_000, labelVi: '10 phút' },
+        { rating: 2, scheduledDays: 1, dueEpochMs: 1_750_086_400_000, labelVi: '1 ngày' },
+        { rating: 3, scheduledDays: 3, dueEpochMs: 1_750_259_200_000, labelVi: '3 ngày' },
+        { rating: 4, scheduledDays: 7, dueEpochMs: 1_750_604_800_000, labelVi: '7 ngày' },
+      ],
+    };
+
+    mockedApi.studyGetSessionState.mockResolvedValue(unsubmitted);
+    mockedApi.studySubmitTutorItem.mockResolvedValueOnce(submitted);
+    mockedApi.srsOverrideReview.mockResolvedValueOnce(overrideOutcome);
+    mockedApi.studyFinishOrAbandonSession.mockResolvedValueOnce(finished);
+
+    const onDataChanged = vi.fn();
+    await act(async () => {
+      root!.render(<WorkbenchView initialSessionId={unsubmitted.session.id} onDataChanged={onDataChanged} />);
+    });
+
+    // 1. Chấm câu Gia sư -> gọi onDataChanged ngay.
+    const optionBtn = container!.querySelector<HTMLButtonElement>('.option-btn')!;
+    await act(async () => {
+      optionBtn.click();
+    });
+    const submitBtn = Array.from(container!.querySelectorAll<HTMLButtonElement>('button')).find(
+      (b) => b.textContent?.includes('Kiểm tra'),
+    )!;
+    await act(async () => {
+      submitBtn.click();
+    });
+    expect(mockedApi.studySubmitTutorItem).toHaveBeenCalledTimes(1);
+    expect(onDataChanged).toHaveBeenCalledTimes(1);
+
+    // 2. Ghi đè FSRS -> gọi onDataChanged ngay.
+    const easyBtn = container!.querySelectorAll<HTMLButtonElement>('button.rate-btn')[3]!;
+    await act(async () => {
+      easyBtn.click();
+    });
+    expect(mockedApi.srsOverrideReview).toHaveBeenCalledTimes(1);
+    expect(onDataChanged).toHaveBeenCalledTimes(2);
+
+    // 3. Kết thúc phiên vào Tổng kết -> gọi onDataChanged ngay.
+    mockedApi.studyGetSessionState.mockResolvedValue(submitted);
+    const finishBtn = Array.from(container!.querySelectorAll<HTMLButtonElement>('button')).find(
+      (b) => b.textContent?.includes('Kết thúc'),
+    )!;
+    await act(async () => {
+      finishBtn.click();
+    });
+    const confirmAccept = document.querySelector<HTMLButtonElement>('.ash-confirm .primary-btn')!;
+    await act(async () => {
+      confirmAccept.click();
+    });
+    expect(mockedApi.studyFinishOrAbandonSession).toHaveBeenCalledTimes(1);
+    expect(onDataChanged).toHaveBeenCalledTimes(3);
+
+    // 4. Cổng thế hệ kho chặn studySubmitTutorItem khi beginStoreRestore commit.
+    const onDataChangedBlocked = vi.fn();
+    mockedApi.studyGetSessionState.mockResolvedValue(unsubmitted);
+    mockedApi.studySubmitTutorItem.mockClear();
+    try {
+      await act(async () => {
+        root!.render(
+          <WorkbenchView
+            key="restore-gate-wb"
+            initialSessionId={unsubmitted.session.id}
+            onDataChanged={onDataChangedBlocked}
+          />,
+        );
+      });
+      await act(async () => {
+        container!.querySelector<HTMLButtonElement>('.option-btn')!.click();
+      });
+      const guard = await beginStoreRestore();
+      const gatedSubmit = Array.from(container!.querySelectorAll<HTMLButtonElement>('button')).find(
+        (b) => b.textContent?.includes('Kiểm tra'),
+      )!;
+      act(() => {
+        gatedSubmit.click();
+      });
+      expect(mockedApi.studySubmitTutorItem).not.toHaveBeenCalled();
+      await act(async () => {
+        guard.commit();
+        await Promise.resolve();
+      });
+      expect(mockedApi.studySubmitTutorItem).not.toHaveBeenCalled();
+      expect(onDataChangedBlocked).not.toHaveBeenCalled();
+    } finally {
+      __resetStoreGenerationForTest();
+    }
   });
 });

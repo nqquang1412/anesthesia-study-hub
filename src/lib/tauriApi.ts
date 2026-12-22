@@ -1169,7 +1169,7 @@ export const ashApi = {
     invoke<QBankPreviewDetail | null>('qbank_get_preview_question', { questionId }),
 
   qbankCountMatchingQuestions: (input: Pick<StudyCreateSessionInput,
-    'pool' | 'moduleExternalIds' | 'lessonExternalIds' | 'difficulties'>) =>
+    'pool' | 'moduleExternalIds' | 'lessonExternalIds' | 'difficulties' | 'quickMode'>) =>
     invoke<{ matchedCount: number; asOfEpochMs: number }>('qbank_count_matching_questions', { input }),
   qbankGetFilterCatalog: () => invoke<QBankFilterCatalog>('qbank_get_filter_catalog'),
   studyListSessions: (limit?: number | null) =>

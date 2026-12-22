@@ -11,6 +11,11 @@ dialog.overlay-fullscreen {
 /* Khi bàn phím mở, --visible-height đã loại cả IME và thanh điều hướng. */
 :root[data-ime-open] dialog.overlay-fullscreen { --dialog-bottom: 8px; }
 dialog.overlay-fullscreen::backdrop { background: var(--scrim); }
+dialog.restore-preflight {
+  background: var(--bg-card);
+  color: var(--text-primary);
+  border-color: var(--border);
+}
 dialog.restore-preflight[open] {
   display: flex;
   flex-direction: column;
@@ -19,7 +24,36 @@ dialog.restore-preflight[open] {
   min-width: 0;
 }
 dialog.restore-preflight table { table-layout: fixed; }
+dialog.restore-preflight thead tr {
+  background: var(--bg-recessed);
+  color: var(--text-secondary);
+}
 dialog.restore-preflight input[type="checkbox"] { accent-color: var(--accent); }
+.preflight-icon[data-tone="warn"] {
+  background: var(--warn-soft);
+  color: var(--warn);
+}
+.preflight-icon[data-tone="danger"] {
+  background: var(--danger-soft);
+  color: var(--danger);
+}
+.preflight-muted { color: var(--text-secondary); }
+.preflight-box {
+  border-color: var(--border);
+  background: var(--bg-recessed);
+}
+.preflight-table-wrap { border-color: var(--border); }
+.preflight-callout[data-tone="warn"] {
+  border-color: var(--warn);
+  background: var(--warn-soft);
+  color: var(--text-primary);
+}
+.preflight-callout[data-tone="warn"] .preflight-callout-title { color: var(--warn); }
+.preflight-callout[data-tone="danger"] {
+  border-color: var(--danger);
+  background: var(--danger-soft);
+  color: var(--danger);
+}
 
 @media (width < 768px) {
   dialog.cmd-dialog {

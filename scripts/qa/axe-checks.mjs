@@ -46,7 +46,7 @@ function documentMock() {
   const el = { getClientRects: () => [{}], closest: () => null };
   return {
     visibilityState: 'visible', documentElement: { dataset: { theme: 'light' } },
-    querySelectorAll: sel => sel === '.dash-queue' ? [el] : [],
+    querySelectorAll: sel => sel === '.today-hero' ? [el] : [],
   };
 }
 
