@@ -859,10 +859,11 @@ describe('DashboardView', () => {
     expect(weakSection.textContent).not.toContain('Dược lý thuốc mê tĩnh mạch');
   });
 
-  it('tô đúng tỷ lệ thành thạo từng bài bằng SVG (gồm bài 0 câu) và giữ phân bố bốn mức ở Lịch ôn', async () => {
+  it('tô đúng tỷ lệ thành thạo từng bài bằng SVG (0/n, n/n, hỗn hợp, 0/0), đọc đủ bốn số và giữ phân bố ở Lịch ôn', async () => {
     const snap = makePopulatedSnapshot();
     snap.lessons = [
       [0, 0, 0, 0],
+      [0, 5, 0, 5],
       [0, 9, 0, 0],
       [2, 9, 3, 1],
       [10, 25, 5, 2],
@@ -870,41 +871,58 @@ describe('DashboardView', () => {
     ].map(([mastered, totalQuestions, learning, needsReview], i) => ({
       externalId: `les-${i}`,
       moduleExternalId: 'mod-airway',
-      name: `Bài ${i + 1}`,
+      name: i === 1 ? 'Đánh giá đường thở' : `Bài ${i + 1}`,
       orderIndex: i + 1,
       totalQuestions,
       mastered,
       learning,
       needsReview,
       unseen: totalQuestions - mastered - learning - needsReview,
-      dueSrsCount: i === 2 ? 2 : 0,
+      dueSrsCount: i === 3 ? 2 : 0,
     }));
     await renderDashboard(snap);
     const panel = container!.querySelector('#dash-panel-mod')!;
     expect(panel.hasAttribute('hidden')).toBe(false);
     expect(panel.textContent).toContain('Thành thạo: đúng 2 lượt gần nhất trên phiên bản hiện tại');
+    expect(panel.textContent).toContain('Đang học');
+    expect(panel.textContent).toContain('Cần ôn lại hoặc chưa làm');
     const rows = panel.querySelectorAll('tbody tr');
-    snap.lessons.forEach(({ mastered, learning, needsReview, totalQuestions }, index) => {
+    snap.lessons.forEach(({ mastered, learning, needsReview, unseen, totalQuestions }, index) => {
       const cell = rows[index].querySelector('.today-cell-prog')!;
       expect(cell.textContent).toContain(`Thành thạo ${mastered}/${totalQuestions}`);
+      const svg = cell.querySelector<SVGSVGElement>('svg.today-prog-svg')!;
+      expect(svg.getAttribute('role')).toBe('img');
+      expect(svg.getAttribute('aria-label')).toBe(
+        `Thành thạo ${mastered}, đang học ${learning}, cần ôn lại ${needsReview}, chưa làm ${unseen} trong ${totalQuestions} câu`,
+      );
       const masteredRect = cell.querySelector<SVGRectElement>('.today-prog-mastered');
-      const seenRect = cell.querySelector<SVGRectElement>('.today-prog-seen');
+      const learningRect = cell.querySelector<SVGRectElement>('.today-prog-learning');
+      const expectedMasteredPct = totalQuestions > 0 ? (mastered / totalQuestions) * 100 : 0;
       if (mastered === 0 || totalQuestions === 0) {
         expect(masteredRect).toBeNull();
       } else {
         const w = Number(masteredRect!.getAttribute('width'));
         expect(Number.isNaN(w)).toBe(false);
-        expect(w).toBeCloseTo((mastered / totalQuestions) * 100, 3);
+        expect(w).toBeCloseTo(expectedMasteredPct, 3);
       }
-      const seen = mastered + learning + needsReview;
-      if (seen === 0 || totalQuestions === 0) {
-        expect(seenRect).toBeNull();
+      if (learning === 0 || totalQuestions === 0) {
+        expect(learningRect).toBeNull();
       } else {
-        const w = Number(seenRect!.getAttribute('width'));
+        const x = Number(learningRect!.getAttribute('x'));
+        const w = Number(learningRect!.getAttribute('width'));
+        expect(Number.isNaN(x)).toBe(false);
         expect(Number.isNaN(w)).toBe(false);
-        expect(w).toBeCloseTo((seen / totalQuestions) * 100, 3);
+        expect(x).toBeCloseTo(expectedMasteredPct, 3);
+        expect(w).toBeCloseTo((learning / totalQuestions) * 100, 3);
       }
     });
+    // Bài 0/5 toàn Cần ôn lại (Đánh giá đường thở): thanh trống hoàn toàn (chỉ còn rãnh nền).
+    expect(rows[1].querySelectorAll('.today-prog-svg rect')).toHaveLength(1);
+    expect(rows[1].querySelector('.today-prog-mastered')).toBeNull();
+    expect(rows[1].querySelector('.today-prog-learning')).toBeNull();
+    // Bài 8/8 toàn Thành thạo: tô kín 100% bằng --accent.
+    expect(Number(rows[5].querySelector('.today-prog-mastered')!.getAttribute('width'))).toBeCloseTo(100, 3);
+    expect(rows[5].querySelector('.today-prog-learning')).toBeNull();
     expect(container!.querySelectorAll('#dash-panel-plan .today-mastery-svg rect')).toHaveLength(5);
   });
 
@@ -1136,6 +1154,8 @@ describe('DashboardView', () => {
     await flushUi();
 
     const fitCard = container!.querySelector('[data-testid="dashboard-quick-study"]')!;
+    expect(fitCard.querySelector('.today-item-title')?.textContent).toBe('Làm bao nhiêu câu?');
+    expect(fitCard.textContent).not.toContain('Bạn có bao lâu?');
     expect(fitCard.textContent).not.toMatch(/nhịp|mỗi câu|20 lượt|phút/i);
     const btn5 = container!.querySelector<HTMLButtonElement>('[data-testid="dash-quick-study-5"]')!;
     const btn10 = container!.querySelector<HTMLButtonElement>('[data-testid="dash-quick-study-10"]')!;
@@ -1240,6 +1260,8 @@ describe('DashboardView', () => {
     await flushUi();
 
     const fitCard = container!.querySelector('[data-testid="dashboard-quick-study"]')!;
+    expect(fitCard.querySelector('.today-item-title')?.textContent).toBe('Bạn có bao lâu?');
+    expect(fitCard.textContent).not.toContain('Làm bao nhiêu câu?');
     // Mặc định 10 phút: floor(600000 / 75000) = 8 câu, gồm 6 đến hạn + thêm câu sai/mới (không nói "2 câu chưa làm")
     expect(fitCard.textContent).toContain('8 câu (6 đến hạn, thêm câu sai/mới), khoảng 1 phút 15 giây mỗi câu.');
     expect(fitCard.textContent).not.toContain('2 câu chưa làm');

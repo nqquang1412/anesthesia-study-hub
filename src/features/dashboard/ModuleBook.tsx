@@ -453,12 +453,14 @@ export function ModuleBook({
                 </tr>
               </thead>
               <tbody>
-                {visibleLessons.map(({ lesson, key, seen }) => {
+                {visibleLessons.map(({ lesson, key }) => {
                   const isOpen = openLessonKey === key;
                   const detailId = `dash-lesson-detail-${lesson.moduleExternalId}-${lesson.externalId}`;
                   const total = lesson.totalQuestions;
                   const masteredPct = total > 0 ? Math.min(100, (lesson.mastered / total) * 100) : 0;
-                  const seenPct = total > 0 ? Math.min(100, (seen / total) * 100) : 0;
+                  const learningPct =
+                    total > 0 ? Math.min(100 - masteredPct, (lesson.learning / total) * 100) : 0;
+                  const progressAriaLabel = `Thành thạo ${formatIntVi(lesson.mastered)}, đang học ${formatIntVi(lesson.learning)}, cần ôn lại ${formatIntVi(lesson.needsReview)}, chưa làm ${formatIntVi(lesson.unseen)} trong ${formatIntVi(total)} câu`;
 
                   return (
                     <Fragment key={key}>
@@ -488,34 +490,32 @@ export function ModuleBook({
                               viewBox="0 0 100 4"
                               preserveAspectRatio="none"
                               className="today-prog-svg"
-                              aria-hidden="true"
+                              role="img"
+                              aria-label={progressAriaLabel}
                             >
                               <rect
                                 x="0"
                                 y="0"
                                 width="100"
                                 height="4"
-                                rx="2"
                                 className="today-prog-track"
                               />
-                              {seenPct > 0 && (
-                                <rect
-                                  x="0"
-                                  y="0"
-                                  width={seenPct}
-                                  height="4"
-                                  rx="2"
-                                  className="today-prog-seen"
-                                />
-                              )}
                               {masteredPct > 0 && (
                                 <rect
                                   x="0"
                                   y="0"
                                   width={masteredPct}
                                   height="4"
-                                  rx="2"
                                   className="today-prog-mastered"
+                                />
+                              )}
+                              {learningPct > 0 && (
+                                <rect
+                                  x={masteredPct}
+                                  y="0"
+                                  width={learningPct}
+                                  height="4"
+                                  className="today-prog-learning"
                                 />
                               )}
                             </svg>
@@ -586,8 +586,12 @@ export function ModuleBook({
                 Thành thạo: đúng 2 lượt gần nhất trên phiên bản hiện tại
               </span>
               <span className="today-key-item">
-                <i className="today-swatch today-swatch-seen" aria-hidden="true" />
-                Đã làm, chưa thành thạo
+                <i className="today-swatch today-swatch-learning" aria-hidden="true" />
+                Đang học
+              </span>
+              <span className="today-key-item">
+                <i className="today-swatch today-swatch-empty" aria-hidden="true" />
+                Cần ôn lại hoặc chưa làm
               </span>
             </p>
           </>

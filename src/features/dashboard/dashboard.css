@@ -1,6 +1,7 @@
 /* Hôm nay — khung trang, đầu màn Hero và cột Học tiếp */
 
 .today-page {
+  position: relative;
   container-type: inline-size;
   min-height: 100%;
   display: flex;

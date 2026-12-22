@@ -112,7 +112,7 @@ export function TimeFit({
   return (
     <li className="today-next-fit" data-testid="dashboard-quick-study">
       <div className="today-fit-copy">
-        <strong className="today-item-title text-sm">Bạn có bao lâu?</strong>
+        <strong className="today-item-title text-sm">Làm bao nhiêu câu?</strong>
         {fallbackNote && <small className="today-meta text-sm">{fallbackNote}</small>}
       </div>
       <div className="today-pair today-fit-controls" role="group" aria-label="Chọn số câu luyện nhanh">
