@@ -21,7 +21,7 @@
   padding: var(--space-20);
   font-size: 0.875rem;
 }
-.studio-pane :is(select, button, summary, input:not([type=checkbox])) { min-height: var(--control-min); }
+.studio-pane :is(select, button:not(.ash-btn, .ash-seg, .ash-chip), summary, input:not([type=checkbox])) { min-height: var(--control-min); }
 .studio-pane :is(header, footer),
 .studio-filters {
   display: flex;

@@ -79,9 +79,8 @@ export function Studio({
     <>
       <button
         type="button"
-        className="ash-btn studio-trigger"
+        className="ash-btn studio-trigger min-h-touch"
         data-variant="secondary"
-        data-size="lg"
         disabled={triggerDisabled}
         onClick={() => setOpen(true)}
       >
@@ -601,7 +600,7 @@ function Report({
                         {onOpenQuestion && (
                           <button
                             type="button"
-                            className="ash-btn min-h-touch md:min-h-8 text-xs"
+                            className="ash-btn min-h-touch text-xs"
                             data-variant="secondary"
                             data-size="sm"
                             disabled={busy || isStrictExam}
@@ -621,7 +620,7 @@ function Report({
                         )}
                         <button
                           type="button"
-                          className="ash-btn min-h-touch md:min-h-8 text-xs"
+                          className="ash-btn min-h-touch text-xs"
                           data-variant="secondary"
                           data-size="sm"
                           disabled={busy || loadingClozeId !== null || isStrictExam}
@@ -635,7 +634,7 @@ function Report({
                         <button
                           type="button"
                           data-testid={`studio-row-cram-${qid}`}
-                          className="ash-btn min-h-touch md:min-h-8 text-xs"
+                          className="ash-btn min-h-touch text-xs"
                           data-variant="ghost"
                           data-size="sm"
                           disabled={busy || crammingQuestionId !== null || !!draft || isStrictExam}

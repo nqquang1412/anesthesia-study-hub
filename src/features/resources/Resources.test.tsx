@@ -1042,6 +1042,9 @@ it('RM-16d2 · resources.css dùng :where(:not(...)) giữ kiểu tab OSCE/Sổ 
   expect(css).not.toMatch(/\.rs-root\s+button:not\(/);
   expect(css).toContain('.rs-root button:where(:not(.ash-btn, .ash-seg, .ash-chip))');
   expect(css).toMatch(/\.rs-tabs\s+button\s*\{[^}]*border:\s*0;[^}]*background:\s*transparent;[^}]*min-height:\s*max\(40px,\s*var\(--control-min\)\);[^}]*box-shadow:\s*none;/s);
+  // RM-16d5 (#226): huy hiệu số bước OSCE không bị ngắt giữa hai chữ số ở font_scale 2.0.
+  expect(css).toMatch(/\.rs-step-badge\s*\{[^}]*flex-shrink:\s*0;[^}]*white-space:\s*nowrap;[^}]*overflow-wrap:\s*normal;[^}]*word-break:\s*normal;/s);
+  expect(css).toMatch(/\.rs-branch-col-head\s*\{[^}]*flex-wrap:\s*wrap;/s);
 });
 
 it('RM-16d2 · kiểm nhánh phụ dialog Nguồn (Resources:81), Editor (Editor:1129), Calculate và Practice (Practice:139)', async () => {
