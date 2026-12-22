@@ -69,8 +69,9 @@
   }
 
   .today-fit-controls .today-fit-choice {
-    flex: 1 1 0;
-    white-space: nowrap;
+    flex: 1 1 auto;
+    white-space: normal;
+    overflow-wrap: break-word;
   }
 
   .today-fit-controls .today-fit-go {

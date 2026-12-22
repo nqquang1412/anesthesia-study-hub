@@ -6,7 +6,7 @@
   ],
   "caps": {
     "media": 6,
-    "container": 18,
+    "container": 16,
     "radius": 18,
     "duration": 10,
     "easing": 3,
@@ -37,11 +37,8 @@
     "src/features/resources/Resources.tsx": 2,
     "src/features/studio/ImageEditorCanvas.tsx": 1,
     "src/features/studio/Studio.tsx": 6,
-    "src/features/workbench/BedsideVitalsBar.tsx": 1,
     "src/features/workbench/ExamResults.tsx": 4,
-    "src/features/workbench/StudySetupPanel.tsx": 1,
-    "src/features/workbench/SubmittedSessionSummary.tsx": 9,
-    "src/features/workbench/WorkbenchView.tsx": 1
+    "src/features/workbench/StudySetupPanel.tsx": 1
   },
   "exceptions": [],
   "sites": {
@@ -192,36 +189,15 @@
       "min-height-48": ["b802c16beabbeb3a2561245e"],
       "stylelint": ["040bf48931c7243b07ec2e42","3893c72c926a6c1c6abfdd53","6462b023d288205ffd53617e","64f191ab44b6739ecc2e9a3f"]
     },
-    "src/features/workbench/BedsideVitalsBar.tsx": {
-      "strict-utility": ["65e276b36143b509133b26b5"],
-      "style": ["83948d2d31782ee341a8b078"],
-      "style-expression": ["cf2ef7abf1cf3f0924e1e8a9"]
-    },
-    "src/features/workbench/ExamInsights.tsx": {
-      "min-height-48": ["29f879a4eb6fda8d8d9ff8de","cc99183f845584cc18e5dcd1"]
-    },
     "src/features/workbench/ExamResults.tsx": {
       "style": ["1f4a5d18f2ddc84c46e9eb8a","d1705a3aa2566eabcd14366e","d1705a3aa2566eabcd14366e","d1705a3aa2566eabcd14366e"]
-    },
-    "src/features/workbench/ExamReview.tsx": {
-      "min-height-48": ["31a02809e0d5576a720f6893","8868fa7fa0e4b9a06db754ea","c0f0299f181e601041b544b4"]
     },
     "src/features/workbench/StudySetupPanel.tsx": {
       "style": ["86c82326614b3079ba384175"]
     },
-    "src/features/workbench/SubmittedSessionSummary.tsx": {
-      "min-height-48": ["217ee653555437f2931024a2","6983648159c5187835deebc5","aa83d150c30be0a47729f964","b827c2927f6d97e7622057a0"],
-      "strict-utility": ["24e275a38135d19a5cb84ccc"],
-      "style": ["13768d34d0dd0a8b0b7b3cef","2bf786203dbdf48979a31915","40ad98d9e419d01b3694b6a1","49a8ec0afb16e93576a7078d","8158f85219d8f03a557cafe4","90726087c00497076e66e0a5","b8cb9bb9cf53d4f0bb4ea5ad","ec84a860b58f912f54645ef5","f7ec34a3567ff9298bf2b51e"]
-    },
-    "src/features/workbench/WorkbenchView.tsx": {
-      "style": ["38b75ab54e9b351b8358db11"]
-    },
     "src/features/workbench/examResults.css": {
-      "@container": ["744fbfccaddf816fa03c284b","970e9992aaf67dd30d554013"],
-      "min-height-48": ["6aea340e72b3b630dda56c79"],
       "spacing-mixed": ["0ccb0e9a355b7c9ffa4e9dc5","9cb5947dfd701eac1839108f"],
-      "stylelint": ["129caec9a71261175aa33cdc","2ac019ef3b9fa9d48ea99d75","324dfe350f9fcbaefa004fb2","43673b24f6d7fe58afa8d6e3","5732df9c43c7fdc335edab83","785db00de37c0b170dd0eef4","8bc2ea82f1a0d22ac1100213","a11200c176079d4ad2135194","a7c748de485aea3a1832b2d1","ba47bb4c3b65c11598e424c3","c5ab13360754de937877fec5","e4541b7ee0959105fd6729e4","ea2475c328b41ac35b1ffab8","f9ce956cf21d341f0e1d9bb9"]
+      "stylelint": ["129caec9a71261175aa33cdc","2ac019ef3b9fa9d48ea99d75","324dfe350f9fcbaefa004fb2","43673b24f6d7fe58afa8d6e3","5732df9c43c7fdc335edab83","785db00de37c0b170dd0eef4","8bc2ea82f1a0d22ac1100213","a11200c176079d4ad2135194","a7c748de485aea3a1832b2d1","c5ab13360754de937877fec5","e4541b7ee0959105fd6729e4","ea2475c328b41ac35b1ffab8"]
     },
     "src/features/workbench/studySetup.css": {
       "stylelint": ["4149f4136e2628de62d7e913"]

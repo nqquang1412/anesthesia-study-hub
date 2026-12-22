@@ -318,7 +318,9 @@ export function DashboardView({
             {!snapshot && (
               <button
                 type="button"
-                className="secondary-btn min-h-touch md:min-h-11"
+                className="ash-btn min-h-touch"
+                data-variant="secondary"
+                data-size="lg"
                 onClick={() => void loadSnapshot()}
                 disabled={loading}
                 aria-label="Thử lại tải Hôm nay"
@@ -397,7 +399,7 @@ export function DashboardView({
                         aria-selected={isSelected}
                         aria-controls={`dash-panel-${id}`}
                         tabIndex={isSelected ? 0 : -1}
-                        className="today-tab-btn min-h-touch md:min-h-11 text-xl"
+                        className="today-tab-btn min-h-touch text-xl"
                         onClick={() => setActiveTab(id)}
                       >
                         {label}
@@ -411,14 +413,14 @@ export function DashboardView({
                     <input
                       ref={searchInputRef}
                       type="search"
-                      className="today-input min-h-touch md:min-h-11 text-sm"
+                      className="today-input min-h-touch text-sm"
                       aria-label="Tìm bài"
                       placeholder="Tìm bài"
                       value={query}
                       onChange={(event) => setQuery(event.target.value)}
                     />
                     <select
-                      className="today-select min-h-touch md:min-h-11 text-sm"
+                      className="today-select min-h-touch text-sm"
                       aria-label="Lọc bài"
                       value={statusFilter}
                       onChange={(event) =>
@@ -432,7 +434,7 @@ export function DashboardView({
                     </select>
                     {snapshot.lessons.length > 0 && (
                       <select
-                        className="today-select min-h-touch md:min-h-11 text-sm"
+                        className="today-select min-h-touch text-sm"
                         aria-label="Sắp xếp bài"
                         value={sortOrder}
                         onChange={(event) => setSortOrder(event.target.value as LessonSortOrder)}

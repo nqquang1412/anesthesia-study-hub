@@ -115,13 +115,15 @@ export function LessonPoolActions({
 
   return (
     <div
-      className="today-pair today-lesson-actions min-h-touch md:min-h-11"
+      className="today-pair today-lesson-actions min-h-touch"
       aria-busy={isLoading || undefined}
     >
       {dueAction !== null && (
         <button
           type="button"
-          className="secondary-btn min-h-touch md:min-h-11"
+          className="ash-btn min-h-touch"
+          data-variant="secondary"
+          data-size="lg"
           disabled={quickStudyLocked || !onStartLesson}
           aria-describedby={quickStudyLocked ? EXAM_LOCK_NOTE_ID : undefined}
           title={quickStudyLocked ? EXAM_LOCK_TITLE : undefined}
@@ -140,7 +142,9 @@ export function LessonPoolActions({
       {incorrectAction !== null && (
         <button
           type="button"
-          className="secondary-btn min-h-touch md:min-h-11"
+          className="ash-btn min-h-touch"
+          data-variant="secondary"
+          data-size="lg"
           disabled={quickStudyLocked || !onStartLesson}
           aria-describedby={quickStudyLocked ? EXAM_LOCK_NOTE_ID : undefined}
           title={quickStudyLocked ? EXAM_LOCK_TITLE : undefined}
@@ -159,7 +163,9 @@ export function LessonPoolActions({
       {unansweredAction !== null && (
         <button
           type="button"
-          className="secondary-btn min-h-touch md:min-h-11"
+          className="ash-btn min-h-touch"
+          data-variant="secondary"
+          data-size="lg"
           disabled={quickStudyLocked || !onStartLesson}
           aria-describedby={quickStudyLocked ? EXAM_LOCK_NOTE_ID : undefined}
           title={quickStudyLocked ? EXAM_LOCK_TITLE : undefined}
@@ -177,14 +183,14 @@ export function LessonPoolActions({
       )}
       {isLoading && (
         <span
-          className="today-meta today-count-pending min-h-touch md:min-h-11 text-sm"
+          className="today-meta today-count-pending min-h-touch text-sm"
           role="status"
         >
           Đang đếm câu đến hạn, câu sai và câu mới…
         </span>
       )}
       {!isLoading && !hasAnyAction && (
-        <span className="today-meta today-count-pending min-h-touch md:min-h-11 text-sm">
+        <span className="today-meta today-count-pending min-h-touch text-sm">
           Chưa có câu đến hạn, câu sai hoặc câu mới trong bài này.
         </span>
       )}
@@ -333,7 +339,9 @@ export function ModuleBook({
         <p className="today-meta text-sm">Chưa có bộ câu hỏi nào trong kho.</p>
         <button
           type="button"
-          className="secondary-btn min-h-touch md:min-h-11"
+          className="ash-btn min-h-touch"
+          data-variant="secondary"
+          data-size="lg"
           disabled={quickStudyLocked}
           aria-describedby={quickStudyLocked ? EXAM_LOCK_NOTE_ID : undefined}
           title={quickStudyLocked ? EXAM_LOCK_TITLE : undefined}
@@ -356,7 +364,9 @@ export function ModuleBook({
         </p>
         <button
           type="button"
-          className="secondary-btn min-h-touch md:min-h-11"
+          className="ash-btn min-h-touch"
+          data-variant="secondary"
+          data-size="lg"
           onClick={() => {
             onClearFilters();
             window.requestAnimationFrame(() => searchInputRef?.current?.focus());
@@ -405,7 +415,7 @@ export function ModuleBook({
             <button
               key={mod.externalId}
               type="button"
-              className="today-modlist-btn min-h-touch md:min-h-11 text-sm"
+              className="today-modlist-btn min-h-touch text-sm"
               aria-current={isCurrent ? 'true' : undefined}
               onClick={() => onSelectModuleId(mod.externalId)}
             >
@@ -442,7 +452,9 @@ export function ModuleBook({
           </div>
           <button
             type="button"
-            className="secondary-btn min-h-touch md:min-h-11"
+            className="ash-btn min-h-touch"
+          data-variant="secondary"
+          data-size="lg"
             data-testid={`dash-module-${activeGroup.mod.externalId}`}
             disabled={quickStudyLocked}
             aria-describedby={quickStudyLocked ? EXAM_LOCK_NOTE_ID : undefined}

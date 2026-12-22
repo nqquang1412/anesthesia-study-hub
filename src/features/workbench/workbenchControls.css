@@ -1,0 +1,111 @@
+/* Bàn học — giữ gói chữ theo ranh giới từ ở cỡ chữ 200% và thay inline style tĩnh. */
+
+:is([data-study-shell], .exam-results, .exam-report, .study-lightbox, .workbench-subbar, .workbench-action-bar) .ash-btn {
+  overflow-wrap: break-word;
+}
+
+.ash-shell[data-study-focus] .workbench-action-bar:not(.study-dock) .ash-btn {
+  overflow-wrap: break-word;
+}
+
+[data-study-shell] .study-dock .fsrs-row--dock .rate-btn span {
+  overflow-wrap: break-word;
+}
+
+.study-lightbox-head,
+.exam-report > header {
+  flex-wrap: wrap;
+}
+
+.vital-lab-value {
+  color: var(--text-primary);
+}
+
+.vital-lab-flag {
+  border-radius: var(--radius-4);
+  padding: var(--space-2) var(--space-6);
+  font-size: var(--control-badge);
+  font-weight: 500;
+}
+
+.vital-lab-flag[data-tone="neutral"] {
+  color: var(--text-muted);
+  background-color: var(--bg-page);
+}
+
+.vital-lab-flag[data-tone="warn"] {
+  color: var(--warn);
+  background-color: var(--warn-soft);
+}
+
+.submitted-missed-item {
+  border: 1px solid var(--border);
+  border-radius: var(--control-radius);
+  background-color: var(--bg-page);
+  padding: var(--space-8) var(--space-12);
+}
+
+.submitted-missed-item[data-current="true"] {
+  border-color: var(--accent);
+}
+
+.submitted-missed-badge {
+  border-radius: var(--radius-4);
+  padding: var(--space-2) var(--space-6);
+  font-size: var(--control-badge);
+  font-weight: 600;
+}
+
+.submitted-missed-badge[data-tone="warn"] {
+  background-color: var(--warn-soft);
+  color: var(--warn);
+}
+
+.submitted-missed-badge[data-tone="danger"] {
+  background-color: var(--danger-soft);
+  color: var(--danger);
+}
+
+.submitted-count-badge {
+  border-radius: var(--radius-4);
+  padding: var(--space-2) var(--space-8);
+  font-weight: 500;
+}
+
+.submitted-count-badge[data-tone="ok"] {
+  background-color: var(--ok-soft);
+  color: var(--ok);
+}
+
+.submitted-count-badge[data-tone="danger"] {
+  background-color: var(--danger-soft);
+  color: var(--danger);
+}
+
+.submitted-count-badge[data-tone="warn"] {
+  background-color: var(--warn-soft);
+  color: var(--warn);
+}
+
+.submitted-summary-title {
+  margin: 0;
+  color: var(--text-primary);
+}
+
+.submitted-summary-empty {
+  margin: 0;
+  color: var(--text-secondary);
+}
+
+.submitted-summary-error {
+  margin: 0;
+  padding-inline: var(--space-12);
+  padding-bottom: var(--space-10);
+  color: var(--danger);
+}
+
+.mobile-term-popover {
+  bottom: calc(84px + env(safe-area-inset-bottom, 0px));
+  z-index: var(--z-popover);
+  box-shadow: var(--shadow-float);
+}

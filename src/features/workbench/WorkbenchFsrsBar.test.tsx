@@ -166,7 +166,7 @@ describe('WorkbenchFsrsBar (RM-04 · 02-A)', () => {
     expect(pressed).toHaveLength(1);
     expect(pressed[0].textContent).toContain('Tốt');
     expect(pressed[0].classList.contains('is-advised')).toBe(true);
-    expect(container.querySelectorAll('.primary-btn')).toHaveLength(0);
+    expect(container.querySelectorAll('.primary-btn, .ash-btn[data-variant="primary"]')).toHaveLength(0);
   });
 
   it('shows the 10-minute relearn delay with time and date, crossing midnight', () => {

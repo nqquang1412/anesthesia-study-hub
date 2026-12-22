@@ -765,7 +765,8 @@ export function WorkbenchSubbar({
           hidden={!isStrictExam && isNarrowSubbar}
           disabled={isSessionBusy}
           onClick={onFinishSession}
-          className={isStrictExam ? 'secondary-btn study-finish-exam min-h-touch' : 'quiet-btn study-finish-tutor min-h-touch'}
+          className={isStrictExam ? 'ash-btn study-finish-exam min-h-touch' : 'quiet-btn study-finish-tutor min-h-touch'}
+          data-variant={isStrictExam ? 'secondary' : undefined}
         >
           <span>{isStrictExam ? 'Nộp bài thi' : 'Kết thúc'}</span>
         </button>
@@ -826,7 +827,9 @@ export function WorkbenchSubbar({
         <button
           type="button"
           data-initial-focus
-          className="ghost-btn"
+          className="ash-btn shrink-0"
+          data-variant="ghost"
+          data-size="icon"
           aria-label="Đóng thao tác học"
           onClick={closeMore}
         >
@@ -842,7 +845,8 @@ export function WorkbenchSubbar({
               onToggleClues();
               closeMore();
             }}
-            className={`ghost-btn${showClues ? ' is-active' : ''}`}
+            className={`ash-btn${showClues ? ' is-active' : ''}`}
+            data-variant="ghost"
             title={shortcuts ? 'Bật/tắt manh mối (H)' : 'Bật/tắt manh mối'}
           >
             <Sparkles size={15} aria-hidden="true" />
@@ -858,7 +862,8 @@ export function WorkbenchSubbar({
               closeMore();
               onOpenInlineClozeFromQuestion();
             }}
-            className="ghost-btn"
+            className="ash-btn"
+            data-variant="ghost"
             title={shortcuts ? 'Tạo thẻ Cloze (C)' : 'Tạo thẻ Cloze'}
           >
             <Layers size={15} aria-hidden="true" />
@@ -874,7 +879,8 @@ export function WorkbenchSubbar({
               closeMore();
               onOpenCreateBasicCard();
             }}
-            className="ghost-btn"
+            className="ash-btn"
+            data-variant="ghost"
           >
             <Layers size={15} aria-hidden="true" />
             <span>
@@ -892,7 +898,8 @@ export function WorkbenchSubbar({
               closeMore();
               onPauseOrResumeTutor();
             }}
-            className="ghost-btn"
+            className="ash-btn"
+            data-variant="ghost"
           >
             {currentSession.status === 'paused' ? (
               <>
@@ -916,7 +923,8 @@ export function WorkbenchSubbar({
               closeMore();
               onOpenTermInspector();
             }}
-            className={`ghost-btn${splitOpen && rightTab === 'inspector' ? ' is-active' : ''}`}
+            className={`ash-btn${splitOpen && rightTab === 'inspector' ? ' is-active' : ''}`}
+            data-variant="ghost"
           >
             <Tag size={15} aria-hidden="true" />
             <span>Thuật ngữ</span>
@@ -940,7 +948,8 @@ export function WorkbenchSubbar({
                     aria-pressed={isStruck}
                     aria-label={`${isStruck ? 'Bỏ gạch bỏ' : 'Gạch bỏ'} đáp án ${letter}`}
                     onClick={() => onToggleOptionStrike(opt.ordinal)}
-                    className={`ghost-btn study-strike-chip${isStruck ? ' is-active' : ''}`}
+                    className={`ash-btn study-strike-chip${isStruck ? ' is-active' : ''}`}
+                    data-variant="secondary"
                   >
                     {letter}
                   </button>
@@ -959,7 +968,8 @@ export function WorkbenchSubbar({
               closeMore();
               onFinishSession();
             }}
-            className="secondary-btn study-menu-finish"
+            className="ash-btn study-menu-finish"
+            data-variant="secondary"
           >
             <span>Kết thúc phiên</span>
           </button>

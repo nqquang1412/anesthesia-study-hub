@@ -1,3 +1,4 @@
+import './workbenchControls.css';
 import { invoke } from '@tauri-apps/api/core';
 import { useEffect, useState } from 'react';
 import { useModal } from '../../app/useModal';
@@ -41,13 +42,13 @@ export function ExamInsights({ state, overview }: InsightsProps) {
       session.id.startsWith('practice:') || (!overview && activeItem.isLocked)) return null;
   return (
     <>
-      <button type="button" aria-haspopup="dialog" className="ghost-btn min-h-12"
+      <button type="button" aria-haspopup="dialog" className="ash-btn min-h-touch" data-variant="ghost"
         onClick={() => setOpen(true)}>Phân tích bài thi</button>
       <dialog ref={ref} className="exam-insights insight-sheet exam-report" aria-label="Phân tích bài thi"
         onCancel={event => { event.preventDefault(); setOpen(false); }}>
         <header className="flex items-center justify-between gap-2">
           <h2>Phân tích bài thi</h2>
-          <button type="button" className="ghost-btn min-h-12" data-initial-focus
+          <button type="button" className="ash-btn min-h-touch shrink-0" data-variant="ghost" data-initial-focus
             onClick={() => setOpen(false)}>Đóng</button>
         </header>
         {open && <ReportBody key={session.id} state={state} overview={overview} />}
@@ -102,7 +103,7 @@ function ReportBody({ state: { session, activeItem }, overview }: InsightsProps)
           )}
           {current?.wrong && (
             <label>Nguyên nhân sai{' '}
-              <select disabled={pending} value={current.tag ?? ''} onChange={e => void save(e.target.value)}>
+              <select className="min-h-touch" disabled={pending} value={current.tag ?? ''} onChange={e => void save(e.target.value)}>
                 <option value="">Chưa phân loại</option>
                 {Object.entries(labels).map(([key, label]) => <option key={key} value={key}>{label}</option>)}
               </select>

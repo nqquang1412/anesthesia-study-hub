@@ -113,7 +113,7 @@ export function ResumeSessions({
             <p className="panel-sub today-meta text-sm">{summaryText}</p>
             {isPrimary && recent.length > 1 && (
               <button
-                className="dash-more-sessions today-more-link min-h-touch md:min-h-0 text-sm"
+                className="dash-more-sessions today-more-link min-h-touch text-sm"
                 type="button"
                 aria-expanded={expanded}
                 aria-controls={expanded ? 'dash-other-sessions' : undefined}
@@ -135,7 +135,9 @@ export function ResumeSessions({
         </div>
         <button
           type="button"
-          className="secondary-btn min-h-touch md:min-h-11"
+          className="ash-btn min-h-touch"
+          data-variant="secondary"
+          data-size="lg"
           disabled={rowLocked}
           aria-describedby={rowLocked ? EXAM_LOCK_NOTE_ID : undefined}
           title={rowLocked ? EXAM_LOCK_TITLE : undefined}
