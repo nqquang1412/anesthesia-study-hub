@@ -1,16 +1,28 @@
 import postcss from 'postcss';
 import parseValue from 'postcss-value-parser';
 import { parseSources, settings } from './ds-source.mjs';
-import { namesIn, resolve, resolveForSite, tokens } from './ds-tokens.mjs';
+import { namesIn, resolve, resolveForSite, tokens, widthFeature } from './ds-tokens.mjs';
 
 export const d2 = { media: 6, container: 24, radius: 19, duration: 10, easing: 3, layers: 9 };
+export const containerScale = new Set(['17rem', '36rem', '50rem']);
 const primitive = 'src/styles/tokens/primitives.css';
 const spacing = /^(?:margin|padding)(?:-|$)|^(?:row-|column-)?gap$/;
 const radius = /^border(?:-[a-z-]+)?-radius$/;
 const motion = /^(?:transition|animation)(?:-(?:duration|timing-function))?$/;
 const globalValues = /^(?:inherit|initial|unset|revert|revert-layer|none)$/;
-const width = /\b(?:min-|max-)?width\b/i;
-const dimension = /(?:\d*\.)?\d+(?:[a-z]+|%)\b/gi;
+const rangeFeature = '(?:width|inline-size)';
+const dimToken = '(?:\\d*\\.)?\\d+(?:[a-z]+|%)';
+const dimension = new RegExp(`(?<![\\w.-])-?${dimToken}(?![\\w-])`, 'gi');
+const standardCondition = new RegExp(
+  `^(?:` +
+  `(?:min-|max-)?${rangeFeature}\\s*:\\s*(${dimToken})` +
+  `|${rangeFeature}\\s*(?:<=|>=|<|>|=)\\s*(${dimToken})` +
+  `|(${dimToken})\\s*(?:<=|>=|<|>|=)\\s*${rangeFeature}` +
+  `|(${dimToken})\\s*<=?\\s*${rangeFeature}\\s*<=?\\s*(${dimToken})` +
+  `|(${dimToken})\\s*>=?\\s*${rangeFeature}\\s*>=?\\s*(${dimToken})` +
+  `)$`,
+  'i',
+);
 
 // Tách cách đếm D2 khỏi dấu vết nợ. Vẫn xét mọi nhánh fallback của var/env.
 function resetSpacing(value) {
@@ -74,13 +86,62 @@ function motionValues(prop, value, add, unresolved) {
   }
 }
 
+function leafConditions(text) {
+  const out = [];
+  let unbalanced = false;
+  function walk(str) {
+    let found = false;
+    for (let i = 0; i < str.length; i++) {
+      if (str[i] !== '(') continue;
+      const isFunc = i > 0 && /[\w-]/.test(str[i - 1]);
+      let depth = 1, j = i + 1;
+      for (; j < str.length && depth > 0; j++) {
+        if (str[j] === '(') depth++;
+        else if (str[j] === ')') depth--;
+      }
+      if (depth !== 0) {
+        unbalanced = true;
+        continue;
+      }
+      if (!isFunc) {
+        found = true;
+        const inner = str.slice(i + 1, j - 1).trim();
+        if (!walk(inner)) out.push(inner);
+      }
+      i = j - 1;
+    }
+    return found;
+  }
+  walk(text);
+  return { out, unbalanced };
+}
+
 function widthValues(site, record, issues) {
   const rule = site.prop.slice(1);
-  for (const condition of site.value.split(/[()]/).filter(c => width.test(c))) {
-    const values = condition.match(dimension) ?? [];
-    if (!values.length) issues.push({ ...site, rule: 'width chưa phân giải' });
-    for (const value of values) record(rule, site, value);
+  const { out, unbalanced } = leafConditions(site.value);
+  const conditions = out.filter(c => widthFeature.test(c));
+  if (unbalanced && widthFeature.test(site.value)) {
+    issues.push({ ...site, rule: 'width chưa phân giải' });
+    return { hasWidth: true, standard: false };
   }
+  if (!conditions.length) return { hasWidth: false, standard: false };
+  let standard = site.prop === '@container';
+  for (const condition of conditions) {
+    const hasFn = /\b[a-z-]+\s*\(/i.test(condition);
+    const values = condition.match(dimension) ?? [];
+    if (hasFn || !values.length) {
+      issues.push({ ...site, rule: 'width chưa phân giải' });
+      standard = false;
+    } else {
+      for (const value of values) record(rule, site, value);
+    }
+    if (standard) {
+      const m = condition.match(standardCondition);
+      const dims = m ? m.slice(1).filter(Boolean) : [];
+      if (!dims.length || dims.some(v => !containerScale.has(v))) standard = false;
+    }
+  }
+  return { hasWidth: true, standard };
 }
 
 function checkTokens(input, data, issues, debt) {
@@ -113,7 +174,7 @@ function checkTokens(input, data, issues, debt) {
   return exceptions.sort((a, b) => a.context < b.context ? -1 : 1);
 }
 
-export async function measure(files) {
+export async function measure(files, { includeStandardContainer = false } = {}) {
   const input = await parseSources(files);
   const issues = [], debts = [], z = [], heights = [];
   const data = tokens(input, issues);
@@ -126,8 +187,8 @@ export async function measure(files) {
   for (const site of input.lint) debt('stylelint', site);
   for (const site of input.styles) debt(site.prop, site);
   for (const site of input.widths) {
-    widthValues(site, record, issues);
-    if (width.test(site.value)) debt(site.prop, site);
+    const { hasWidth, standard } = widthValues(site, record, issues);
+    if (hasWidth && (includeStandardContainer || !standard)) debt(site.prop, site);
   }
   for (const site of data.decls) {
     const { prop, value, kind } = site;

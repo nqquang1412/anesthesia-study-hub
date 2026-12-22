@@ -2,6 +2,7 @@ import parseValue from 'postcss-value-parser';
 import { deck, imeFile, imeNames, splitTopLevel } from './ds-source.mjs';
 
 export const themes = ['Ivory', 'Hybrid', 'Obsidian'];
+export const widthFeature = /(?<![\w-])(?:min-|max-)?(?:width|inline-size)(?![\w-])/i;
 export const namesIn = value => [...value.matchAll(/\bvar\s*\(\s*(--[\w-]+)/gi)].map(m => m[1]);
 const discreteMedia = new Set([
   'prefers-color-scheme', 'prefers-reduced-motion', 'prefers-contrast', 'forced-colors',
@@ -769,10 +770,10 @@ function utilities(input, use) {
           }
           continue;
         }
-        const arbAt = variant.match(/^\[@(media|container)(.+)\]$/i);
+        const arbAt = variant.match(/^(?:not-)?\[@(media|container)([^\]]+)\](?:\/[\w-]+)?$/i);
         if (arbAt) {
           const val = decodeTwValue(arbAt[2]).trim();
-          if (/\b(?:min-|max-)?width\b/i.test(val)) {
+          if (widthFeature.test(val)) {
             input.widths.push({ ...item, prop: '@' + arbAt[1].toLowerCase(), value: val });
           }
         }

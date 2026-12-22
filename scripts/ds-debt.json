@@ -340,7 +340,6 @@
       "stylelint": ["129caec9a71261175aa33cdc","2ac019ef3b9fa9d48ea99d75","324dfe350f9fcbaefa004fb2","43673b24f6d7fe58afa8d6e3","5732df9c43c7fdc335edab83","785db00de37c0b170dd0eef4","8bc2ea82f1a0d22ac1100213","a11200c176079d4ad2135194","a7c748de485aea3a1832b2d1","ba47bb4c3b65c11598e424c3","c5ab13360754de937877fec5","e4541b7ee0959105fd6729e4","ea2475c328b41ac35b1ffab8","f9ce956cf21d341f0e1d9bb9"]
     },
     "src/features/workbench/studySetup.css": {
-      "@container": ["0a19750896bf3d93e478c4c5","bd4a417280b16829ccfa969f"],
       "min-height-48": ["0852cb9332515bd71bb2fff9","8b591bb44508b0f6bef8f5d7"],
       "spacing": ["68af07627c234f087470679a"],
       "stylelint": ["4149f4136e2628de62d7e913","fc7fc39c521ca69bc7ecffa9"]
@@ -449,7 +448,7 @@
       "stylelint": ["06bb8c3516d9e40cfa5b22f8","0933ce432b7ad5620bf4b8b4","0e28cd91fcfd6e3907837218","5411a7c8baba1d19dad42f6a","5a10a886691f4e7cfd574954","7c9fb1b69a9ce3dc52e00b02","fb4a67caa24ca11cf3a4b5ed"]
     },
     "src/styles/components/settings-layout.css": {
-      "@container": ["1ed96b92a20fa7b428be3e74","49000dfa71274414b3abd34c","8c4e10878e9ea5c8205e07ad"],
+      "@container": ["8c4e10878e9ea5c8205e07ad"],
       "min-height-48": ["bf5e19ae57d233deff79167c"]
     },
     "src/styles/components/settings.css": {

@@ -152,6 +152,7 @@ try {
     'Bộ kiểm cũng nhận mã công việc ở đầu tên nhánh sau tiền tố, đầu tiêu đề PR hoặc đầu dòng đầu tiên của thông điệp push. Tín hiệu RM-31 ở bất kỳ nguồn nào cũng buộc ghi mốc và xóa nợ, kể cả khi nguồn khác ghi mã khác. Nhắc hạn ở phần mô tả không kích hoạt mốc.',
     'Khi nhánh chỉ ghi số Issue hoặc mất metadata, CI ngoại tuyến chỉ biết mốc đã lưu. Nếu chưa ghi mốc và thiếu cả tín hiệu RM-31, bộ kiểm không thể tự biết thời điểm đội bắt đầu công việc. Thay đổi Settings không tự kích hoạt hạn.',
     'Trần theo D2 cho width @media là 6 (đạt #186); trần tạm cho radius và duration là 19 và 10. @container có trần riêng 24. Các mục tiêu còn mở gồm radius ≤ 7 tại RM-16, duration ≤ 5 tại RM-19, tối đa 60 style động tại RM-17d và min-h-touch ≥ 90% khai báo 48 px.',
+    'Thang chuẩn của ' + code('@container') + ' gồm đúng 3 mốc ' + code('17rem') + ', ' + code('36rem') + ' và ' + code('50rem') + '. Vị trí ' + code('@container') + ' mới chỉ được chấp nhận khi mọi trị số bề rộng của nó thuộc thang này; các mốc khác vẫn bị chặn theo từng vị trí, còn nợ cũ giữ nguyên dấu vết và trần 24 trị số khác nhau vẫn có hiệu lực. Bộ đo kiểm đầy đủ ' + code('width') + ', ' + code('min-width') + ', ' + code('max-width') + ', ' + code('inline-size') + ', ' + code('min-inline-size') + ', ' + code('max-inline-size') + ' và dạng khoảng hai đầu cho cả ' + code('@container') + ', ' + code('@media') + ' lẫn lớp Tailwind tùy biến.',
   );
   return sections.join('\n\n') + '\n';
 }

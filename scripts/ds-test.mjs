@@ -798,3 +798,84 @@ test('RM-15d · chỉ bỏ trị số width giữ chiều khi nâng v2→v3, v3�
   assert.ok(check(movedContainer, snapshot(movedContainer), lockV2).some(d => d.rule === '@container'));
   rejects(movedContainer, '@container');
 });
+
+test('Thang chuẩn @container (17rem, 36rem, 50rem) và bịt kẽ hở inline-size / khoảng hai đầu', async () => {
+  // Nền giả lập đã có sẵn 3 mốc chuẩn trong trần 24 giống repo thật.
+  const seeded = await changed(css, s => s + `
+    @container seed (width < 17rem) { .s1 { display: block; } }
+    @container seed (width < 36rem) { .s2 { display: block; } }
+    @container seed (width < 50rem) { .s3 { display: block; } }
+  `);
+  const seededLock = snapshot(seeded);
+  assert.deepEqual(seededLock.sites, lock.sites);
+  assert.equal(seededLock.caps.container, original.counts.container + 3);
+
+  // 1. Mốc chuẩn ở vị trí mới được nhận (width, inline-size, khoảng hai đầu, lớp Tailwind).
+  const filesOk = fixture();
+  filesOk.set(css, filesOk.get(css) + `
+    @container seed (width < 17rem) { .s1 { display: block; } }
+    @container seed (width < 36rem) { .s2 { display: block; } }
+    @container seed (width < 50rem) { .s3 { display: block; } }
+    @container nav (width < 50rem) { .n1 { display: flex; } }
+    @container nav (inline-size < 36rem) { .n2 { display: flex; } }
+    @container nav (min-inline-size: 17rem) { .n3 { display: flex; } }
+    @container nav (17rem <= inline-size < 50rem) { .n4 { display: flex; } }
+    @container nav (50rem >= width >= 36rem) { .n5 { display: flex; } }
+  `);
+  filesOk.set(tsx, filesOk.get(tsx) + `
+    const navOk = <div className="@[50rem]:flex @max-[36rem]:block [@container(inline-size<17rem)]:grid [@container(17rem<=inline-size<50rem)]:flex" />;
+  `);
+  const ok = await measure(filesOk);
+  assert.deepEqual(check(ok, seededLock, seededLock), []);
+
+  // 2. Mốc lạ 49rem hoặc 800px ở vị trí mới bị chặn.
+  for (const [file, snippet, rule] of [
+    [css, '@container nav (width < 49rem) { .x { display: flex; } }', '@container'],
+    [css, '@container nav (width < 800px) { .x { display: flex; } }', '@container'],
+    [tsx, 'const a = <div className="@[49rem]:flex" />;', '@container'],
+    [tsx, 'const b = <div className="@max-[800px]:block" />;', '@container'],
+    // 3. Điều kiện có một mốc chuẩn và một mốc lạ bị chặn.
+    [css, '@container nav (17rem <= width < 49rem) { .x { display: flex; } }', '@container'],
+    [css, '@container nav (width >= 36rem) and (width < 49rem) { .x { display: flex; } }', '@container'],
+    [css, '@container nav (50rem >= inline-size > 800px) { .x { display: flex; } }', '@container'],
+    [tsx, 'const c = <div className="[@container(17rem<=inline-size<49rem)]:flex" />;', '@container'],
+    // 4. inline-size, min-inline-size, max-inline-size và khoảng hai đầu bị chặn ở @container (mốc lạ), @media và Tailwind.
+    [css, '@container nav (inline-size < 49rem) { .x { display: flex; } }', '@container'],
+    [css, '@container nav (min-inline-size: 800px) { .x { display: flex; } }', '@container'],
+    [css, '@container nav (max-inline-size: 49rem) { .x { display: flex; } }', '@container'],
+    [css, '@media (inline-size < 50rem) { .x { display: flex; } }', '@media'],
+    [css, '@media (min-inline-size: 800px) { .x { display: flex; } }', '@media'],
+    [css, '@media (max-inline-size: 480px) { .x { display: flex; } }', '@media'],
+    [css, '@media (360px <= inline-size < 800px) { .x { display: flex; } }', '@media'],
+    [tsx, 'const d = <div className="[@container(inline-size<49rem)]:flex" />;', '@container'],
+    [tsx, 'const e = <div className="[@container_nav_(min-inline-size:800px)]:flex" />;', '@container'],
+    [tsx, 'const f = <div className="[@media(max-inline-size:800px)]:flex" />;', '@media'],
+    [tsx, 'const g = <div className="[@media(360px<=inline-size<800px)]:flex" />;', '@media'],
+  ]) {
+    rejects(await changed(file, s => s + '\n' + snippet), rule);
+  }
+
+  // Hai đầu của @media khoảng inline-size đều được đếm vào trần media.
+  const mediaRange = await changed(css, s => s + '\n@media (360px <= inline-size < 800px) { .x { display: flex; } }');
+  assert.deepEqual(mediaRange.records.media.map(d => d.value).slice(-2), ['360px', '800px']);
+
+  // 5. Declaration có nợ (hex, px lẻ) nằm bên trong @container chuẩn vẫn bị chặn.
+  const dirtyInside = await changed(css, s => s + `
+    @container nav (width < 50rem) { .dirty { color: #abcdef; padding: 13px; } }
+  `);
+  assert.equal(dirtyInside.debts.filter(d => d.rule === '@container' && d.value.includes('50rem')).length, 0);
+  rejects(dirtyInside, 'hex');
+  rejects(dirtyInside, 'stylelint');
+  rejects(dirtyInside, 'spacing');
+
+  // 6. Trần 24 vẫn chặn (kể cả khi dùng inline-size và có mặt các mốc chuẩn).
+  const over24 = [
+    '@container c0 (inline-size < 17rem) { .c0 { display: block; } }',
+    '@container c1 (inline-size < 36rem) { .c1 { display: block; } }',
+    '@container c2 (inline-size < 50rem) { .c2 { display: block; } }',
+    ...Array.from({ length: 20 }, (_, i) => `@container c${i + 3} (inline-size < ${410 + i}px) { .c${i + 3} { display: block; } }`),
+  ].join('\n');
+  const capped = await changed(css, s => s + '\n' + over24);
+  assert.equal(capped.counts.container, 25);
+  rejects(capped, 'container');
+});

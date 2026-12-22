@@ -311,3 +311,5 @@ Bộ kiểm cũng nhận mã công việc ở đầu tên nhánh sau tiền tố
 Khi nhánh chỉ ghi số Issue hoặc mất metadata, CI ngoại tuyến chỉ biết mốc đã lưu. Nếu chưa ghi mốc và thiếu cả tín hiệu RM-31, bộ kiểm không thể tự biết thời điểm đội bắt đầu công việc. Thay đổi Settings không tự kích hoạt hạn.
 
 Trần theo D2 cho width @media là 6 (đạt #186); trần tạm cho radius và duration là 19 và 10. @container có trần riêng 24. Các mục tiêu còn mở gồm radius ≤ 7 tại RM-16, duration ≤ 5 tại RM-19, tối đa 60 style động tại RM-17d và min-h-touch ≥ 90% khai báo 48 px.
+
+Thang chuẩn của `@container` gồm đúng 3 mốc `17rem`, `36rem` và `50rem`. Vị trí `@container` mới chỉ được chấp nhận khi mọi trị số bề rộng của nó thuộc thang này; các mốc khác vẫn bị chặn theo từng vị trí, còn nợ cũ giữ nguyên dấu vết và trần 24 trị số khác nhau vẫn có hiệu lực. Bộ đo kiểm đầy đủ `width`, `min-width`, `max-width`, `inline-size`, `min-inline-size`, `max-inline-size` và dạng khoảng hai đầu cho cả `@container`, `@media` lẫn lớp Tailwind tùy biến.
