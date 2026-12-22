@@ -151,6 +151,12 @@ function revealCurrentItem(button: HTMLButtonElement | null) {
   button?.scrollIntoView?.({ block: 'nearest', inline: 'nearest' });
 }
 
+function titleIncludesLabel(title: string, label: string): boolean {
+  const normTitle = title.trim().toLocaleLowerCase('vi');
+  const normLabel = label.trim().toLocaleLowerCase('vi');
+  return Boolean(normLabel) && normTitle.includes(normLabel);
+}
+
 function readRootFontPx(): number {
   return typeof document !== 'undefined' && typeof getComputedStyle === 'function'
     ? parseFloat(getComputedStyle(document.documentElement).fontSize) || 16
@@ -535,6 +541,19 @@ export function WorkbenchSubbar({
     navItems,
   ]);
 
+  const isInProgressExam =
+    viewMode === 'session' &&
+    currentSession?.mode === 'exam' &&
+    currentSession.status === 'inProgress';
+  const isSubmittedHeading = viewMode === 'session' && currentSession?.status === 'submitted';
+  const kindRedundantInTitle =
+    !isInProgressExam && !isSubmittedHeading && titleIncludesLabel(sessionTitle, sessionKindLabel);
+  const examTitleHasMode = isInProgressExam && titleIncludesLabel(sessionTitle, 'Thi thử');
+  const examTitleMatch =
+    isWideMenu && examTitleHasMode
+      ? sessionTitle.match(/^(\s*thi thử(?:\s*[·,–—:-]\s*)?)(.*)$/i)
+      : null;
+
   const whereBlock = (
     <div key="where" className="study-where">
       {!isStrictExam && (
@@ -550,25 +569,37 @@ export function WorkbenchSubbar({
         </button>
       )}
 
-      <strong className="study-full study-session-title truncate" title={sessionTitle}>
-        {sessionTitle}
+      <strong
+        className="study-full study-session-title truncate"
+        hidden={!isWideMenu}
+        title={sessionTitle}
+      >
+        {examTitleMatch ? (
+          <>
+            <span aria-hidden="true">{examTitleMatch[1]}</span>
+            {examTitleMatch[2]}
+          </>
+        ) : (
+          sessionTitle
+        )}
       </strong>
 
-      {viewMode === 'session' &&
-      currentSession?.mode === 'exam' &&
-      currentSession.status === 'inProgress' ? (
+      {isInProgressExam ? (
         <span className="study-exam-clock font-mono tabular-nums" role="timer" aria-live="off">
           <Clock size={14} aria-hidden="true" />
           <span>
-            <span className="study-clock-prefix">Thi thử, </span>
+            <span className={`study-clock-prefix${isWideMenu && examTitleHasMode ? ' sr-only' : ''}`}>
+              Thi thử,{' '}
+            </span>
             {formatCountdownMs(examRemainingMs ?? currentSession.remainingMs ?? 0)}
           </span>
         </span>
       ) : (
         <span
-          role={viewMode === 'session' && currentSession?.status === 'submitted' ? 'heading' : undefined}
-          aria-level={viewMode === 'session' && currentSession?.status === 'submitted' ? 2 : undefined}
-          tabIndex={viewMode === 'session' && currentSession?.status === 'submitted' ? -1 : undefined}
+          hidden={isWideMenu && kindRedundantInTitle}
+          role={isSubmittedHeading ? 'heading' : undefined}
+          aria-level={isSubmittedHeading ? 2 : undefined}
+          tabIndex={isSubmittedHeading ? -1 : undefined}
           className="study-kindname"
         >
           {sessionKindLabel}

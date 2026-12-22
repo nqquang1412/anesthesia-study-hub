@@ -7390,4 +7390,108 @@ describe('WorkbenchView', () => {
     expect(mockedApi.studyFinishOrAbandonSession).toHaveBeenCalledWith('sess-restore-exam-m4', false, expect.any(Object));
     expect(container!.querySelector('.exam-results')).not.toBeNull();
   });
+
+  it('Thanh trên (#197) · ẩn nhãn chế độ trùng tên phiên trên màn rộng và không lặp tên chế độ cho trình đọc màn hình', async () => {
+    document.documentElement.style.fontSize = '16px';
+    const resizeTo = async (w: number) => {
+      setViewportWidth(w);
+      await act(async () => {
+        window.dispatchEvent(new Event('resize'));
+      });
+    };
+
+    try {
+      // 1) Gia sư có tên "Gia sư · 10 câu": màn rộng (>= 50rem) ẩn .study-kindname (không lặp visual/SR), màn < 50rem hiện lại .study-kindname
+      setViewportWidth(1280);
+      const tutorDup = makeTutorState(false, 1);
+      tutorDup.session.id = 'sess-subbar-dedup-tutor';
+      tutorDup.session.title = 'Gia sư · 10 câu';
+      mockedApi.studyGetSessionState.mockResolvedValueOnce(tutorDup);
+      await act(async () => {
+        root!.render(<WorkbenchView key="dedup-tutor" initialSessionId="sess-subbar-dedup-tutor" />);
+      });
+      const titleEl = () => container!.querySelector<HTMLElement>('.study-session-title')!;
+      const kindEl = () => container!.querySelector<HTMLElement>('.study-kindname')!;
+      expect(titleEl().hidden).toBe(false);
+      expect(titleEl().textContent).toBe('Gia sư · 10 câu');
+      expect(kindEl().hidden).toBe(true);
+
+      await resizeTo(752);
+      expect(titleEl().hidden).toBe(true);
+      expect(kindEl().hidden).toBe(false);
+      expect(kindEl().textContent).toBe('Gia sư');
+
+      // 2) Gia sư đặt tên riêng ("Đường thở khó") không chứa "Gia sư": vẫn hiện đủ cả tên phiên lẫn nhãn chế độ ở màn rộng
+      setViewportWidth(1280);
+      const tutorCustom = makeTutorState(false, 1);
+      tutorCustom.session.id = 'sess-subbar-custom-tutor';
+      tutorCustom.session.title = 'Đường thở khó';
+      mockedApi.studyGetSessionState.mockResolvedValueOnce(tutorCustom);
+      await act(async () => {
+        root!.render(<WorkbenchView key="custom-tutor" initialSessionId="sess-subbar-custom-tutor" />);
+      });
+      expect(titleEl().hidden).toBe(false);
+      expect(kindEl().hidden).toBe(false);
+      expect(kindEl().textContent).toBe('Gia sư');
+
+      // 3) Gia sư đã hoàn thành giữ nguyên heading "Gia sư, Hoàn thành (...%)" vì có thêm thông tin điểm
+      const tutorDone = makeTutorState(true, 1);
+      tutorDone.session.id = 'sess-subbar-done-tutor';
+      tutorDone.session.title = 'Gia sư · 10 câu';
+      tutorDone.session.status = 'submitted';
+      tutorDone.session.scorePercent = 80;
+      mockedApi.studyGetSessionState.mockResolvedValueOnce(tutorDone);
+      await act(async () => {
+        root!.render(<WorkbenchView key="done-tutor" initialSessionId="sess-subbar-done-tutor" />);
+      });
+      expect(kindEl().hidden).toBe(false);
+      expect(kindEl().getAttribute('role')).toBe('heading');
+      expect(kindEl().textContent).toContain('Hoàn thành (80%)');
+
+      // 4) Thi thử "Thi thử · 50 câu": màn rộng ẩn nhìn "Thi thử, " trên đồng hồ (.sr-only) và đặt aria-hidden cho phần "Thi thử · " ở tiêu đề -> trình đọc màn hình chỉ nghe "Thi thử" ở một nơi (tên đầy đủ đồng hồ)
+      const examDup: StudySessionStateDto = {
+        ...makeTutorState(false, 1),
+        session: {
+          ...makeTutorState(false, 1).session,
+          id: 'sess-subbar-dedup-exam',
+          title: 'Thi thử · 50 câu',
+          mode: 'exam',
+          status: 'inProgress',
+          remainingMs: 900_000,
+        },
+      };
+      mockedApi.studyGetSessionState.mockResolvedValueOnce(examDup);
+      await act(async () => {
+        root!.render(<WorkbenchView key="dedup-exam" initialSessionId="sess-subbar-dedup-exam" />);
+      });
+      const examPrefix = () => container!.querySelector<HTMLElement>('.study-clock-prefix')!;
+      const examClock = () => container!.querySelector<HTMLElement>('.study-exam-clock')!;
+      expect(titleEl().hidden).toBe(false);
+      expect(titleEl().textContent).toBe('Thi thử · 50 câu');
+      expect(titleEl().querySelector('[aria-hidden="true"]')?.textContent).toBe('Thi thử · ');
+      expect(examPrefix().classList.contains('sr-only')).toBe(true);
+      expect(examClock().textContent).toContain('Thi thử');
+      expect(examClock().textContent).toContain('15:00');
+
+      // Thu xuống < 50rem: tiêu đề ẩn, đồng hồ hiện lại chữ "Thi thử, " bình thường
+      await resizeTo(752);
+      expect(titleEl().hidden).toBe(true);
+      expect(examPrefix().classList.contains('sr-only')).toBe(false);
+
+      // 5) Thi thử tên riêng ("Đề tổng hợp GMHS") ở 1280px: giữ nguyên chữ "Thi thử, " hiển thị cạnh đồng hồ
+      setViewportWidth(1280);
+      const examCustom: StudySessionStateDto = {
+        ...examDup,
+        session: { ...examDup.session, id: 'sess-subbar-custom-exam', title: 'Đề tổng hợp GMHS' },
+      };
+      mockedApi.studyGetSessionState.mockResolvedValueOnce(examCustom);
+      await act(async () => {
+        root!.render(<WorkbenchView key="custom-exam" initialSessionId="sess-subbar-custom-exam" />);
+      });
+      expect(titleEl().querySelector('[aria-hidden="true"]')).toBeNull();
+      expect(examPrefix().classList.contains('sr-only')).toBe(false);
+    } finally {
+      document.documentElement.style.fontSize = '';
+    }
+  });
 });
