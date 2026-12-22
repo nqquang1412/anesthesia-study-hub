@@ -1032,3 +1032,96 @@ it('RM-16d2 · Tài liệu/OSCE dùng .ash-btn/.ash-seg/.ash-chip, 0 .rs-primary
   expect(container.querySelectorAll('.rs-filter-chips .ash-chip').length).toBeGreaterThanOrEqual(4);
   expect(container.querySelectorAll('.ash-btn[data-variant="primary"]')).toHaveLength(1);
 });
+
+it('RM-16d2 · resources.css dùng :where(:not(...)) giữ kiểu tab OSCE/Sổ tay và không ép display:flex lên .ash-btn', async () => {
+  const fsMod = (await import(/* @vite-ignore */ `node:${'fs'}`)) as {
+    readFileSync: (path: string, encoding: string) => string;
+  };
+  const css = fsMod.readFileSync('src/features/resources/resources.css', 'utf8');
+  expect(css).not.toMatch(/\.rs-root\s+button\s*,/);
+  expect(css).not.toMatch(/\.rs-root\s+button:not\(/);
+  expect(css).toContain('.rs-root button:where(:not(.ash-btn, .ash-seg, .ash-chip))');
+  expect(css).toMatch(/\.rs-tabs\s+button\s*\{[^}]*border:\s*0;[^}]*background:\s*transparent;[^}]*min-height:\s*max\(40px,\s*var\(--control-min\)\);[^}]*box-shadow:\s*none;/s);
+});
+
+it('RM-16d2 · kiểm nhánh phụ dialog Nguồn (Resources:81), Editor (Editor:1129), Calculate và Practice (Practice:139)', async () => {
+  // 1. Dialog Nguồn đối chiếu (Resources:81).
+  const body = create('osce').payload;
+  body.sources[0].title = 'AAGBI LAST';
+  const openBook = vi.fn();
+  mock.mockImplementation(async (op) => {
+    if (op === 'resource_get') {
+      return { itemId: 'qa-src', heads: [{ revisionId: 'r1', payload: body }], notes: [], history: [] };
+    }
+    if (op === 'resource_sources') {
+      return [{ bookId: 'b-1', bookTitle: 'Miller', pageIndex: 8 }];
+    }
+    return undefined;
+  });
+  await act(async () => root.render(<Resources initial="qa-src" openBook={openBook} exit={vi.fn()} />));
+  await act(async () => button('Xem nguồn').click());
+  const dialog = container.querySelector<HTMLDialogElement>('dialog.rs-sources[open]')!;
+  expect(dialog).not.toBeNull();
+  const findPdfBtn = Array.from(dialog.querySelectorAll<HTMLButtonElement>('button')).find((b) =>
+    b.textContent?.includes('Tìm trong Thư viện PDF'),
+  )!;
+  expect(findPdfBtn.className).toContain('ash-btn');
+  expect(findPdfBtn.dataset.variant).toBe('secondary');
+  await act(async () => findPdfBtn.click());
+  const matchBtn = Array.from(dialog.querySelectorAll<HTMLButtonElement>('button')).find((b) =>
+    b.textContent?.includes('Miller · Trang PDF 9'),
+  )!;
+  expect(matchBtn.className).toContain('ash-btn');
+  expect(matchBtn.dataset.variant).toBe('secondary');
+  expect(dialog.querySelectorAll('.primary-btn, .secondary-btn, .ghost-btn, .icon-btn, .rs-primary')).toHaveLength(0);
+  expect(dialog.querySelectorAll('.ash-btn[data-variant="primary"]')).toHaveLength(0);
+
+  // 2. Trình soạn thảo Editor (Editor:1129).
+  await act(async () =>
+    root.render(<Editor initial={create('drug')} close={vi.fn()} done={vi.fn()} />),
+  );
+  const checkBtn = button('Kiểm tra');
+  const saveActivateBtn = button('Lưu và kích hoạt');
+  expect(checkBtn.className).toContain('ash-btn');
+  expect(checkBtn.dataset.variant).toBe('secondary');
+  expect(saveActivateBtn.className).toContain('ash-btn');
+  expect(saveActivateBtn.dataset.variant).toBe('primary');
+  expect(saveActivateBtn.disabled).toBe(true);
+  expect(saveActivateBtn.className).not.toContain('disabled:opacity-');
+  expect(container.querySelectorAll('.primary-btn, .secondary-btn, .ghost-btn, .icon-btn, .rs-primary')).toHaveLength(0);
+  expect(container.querySelectorAll('.ash-btn[data-variant="primary"]')).toHaveLength(1);
+
+  // 3. Bài tập giả định Calculate (Practice:139) và phiên luyện Practice.
+  await act(async () =>
+    root.render(
+      <Calculate
+        f={ibw.payload.formula as Formula}
+        score={false}
+        itemId={ibw.itemId}
+        revisionId={ibw.revisionId}
+      />,
+    ),
+  );
+  const calcBtn = button('Tính kết quả');
+  const clearBtn = button('Xóa dữ liệu thử');
+  expect(calcBtn.className).toContain('ash-btn');
+  expect(calcBtn.dataset.variant).toBe('primary');
+  expect(clearBtn.className).toContain('ash-btn');
+  expect(clearBtn.dataset.variant).toBe('secondary');
+  expect(container.querySelectorAll('.primary-btn, .secondary-btn, .ghost-btn, .icon-btn, .rs-primary')).toHaveLength(0);
+  expect(container.querySelectorAll('.ash-btn[data-variant="primary"]')).toHaveLength(1);
+
+  const activeRun: Run = {
+    itemId: 'item-p', revisionId: 'r1', title: 'Trạm luyện', runId: 'run-p', seq: 1, status: 'open',
+    step: { revealed: true, ordinal: 1, prompt: 'Câu hỏi', choice: '', elapsed: 0, mark: 'skip' },
+    source: makeSource(), prompt: 'Câu hỏi', answer: 'Đáp án mẫu', scope: 'Giả định', sourceLabel: 'QA',
+    paused: false, scheduled: false, canSkip: true,
+  };
+  await act(async () => root.render(<Practice initial={activeRun} open={vi.fn()} close={vi.fn()} />));
+  expect(container.querySelectorAll('.primary-btn, .secondary-btn, .ghost-btn, .icon-btn, .rs-primary')).toHaveLength(0);
+  expect(container.querySelectorAll('.ash-btn[data-variant="primary"]').length).toBeLessThanOrEqual(1);
+  for (const btn of Array.from(container.querySelectorAll<HTMLButtonElement>('button'))) {
+    expect(btn.className).toContain('ash-btn');
+    expect(btn.className).not.toMatch(/disabled:opacity-|\bmd:(?:min-)?h-/);
+  }
+});

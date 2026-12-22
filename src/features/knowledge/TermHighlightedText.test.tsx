@@ -217,5 +217,45 @@ describe('TermHighlightedText', () => {
       expect(btn.className).toContain('min-h-touch');
       expect(btn.className).not.toMatch(/min-h-12|\bmd:(?:min-)?h-|disabled:opacity-/);
     }
+    const closeBtn = container!.querySelector<HTMLButtonElement>('button[aria-label="Đóng bảng thuật ngữ"]')!;
+    expect(closeBtn.dataset.size).toBe('icon');
+    expect(closeBtn.className).toContain('min-w-12');
+  });
+
+  it('RM-16d2 · nhánh rỗng TermInspectorCard (Tạo Flashcard + nút Đóng) chuẩn .ash-btn và gọi callback', async () => {
+    const onCreate = vi.fn();
+    await act(async () => {
+      root!.render(
+        <TermInspectorCard
+          term="Dantrolene"
+          items={[]}
+          onOpenEvidence={vi.fn()}
+          onCreateFlashcardFromTerm={onCreate}
+          onClose={vi.fn()}
+        />,
+      );
+    });
+
+    expect(container!.querySelectorAll('.primary-btn, .secondary-btn, .ghost-btn, .icon-btn')).toHaveLength(0);
+    expect(container!.querySelectorAll('.ash-btn[data-variant="primary"]')).toHaveLength(0);
+
+    const createBtn = Array.from(container!.querySelectorAll<HTMLButtonElement>('button')).find((b) =>
+      b.textContent?.includes('Tạo Flashcard'),
+    )!;
+    expect(createBtn.className).toContain('ash-btn');
+    expect(createBtn.className).toContain('min-h-touch');
+    expect(createBtn.dataset.variant).toBe('secondary');
+    expect(createBtn.dataset.size).toBe('sm');
+    expect(createBtn.className).not.toMatch(/min-h-12|\bmd:(?:min-)?h-|disabled:opacity-/);
+
+    await act(async () => {
+      createBtn.click();
+    });
+    expect(onCreate).toHaveBeenCalledWith('Dantrolene');
+
+    const closeBtn = container!.querySelector<HTMLButtonElement>('button[aria-label="Đóng bảng thuật ngữ"]')!;
+    expect(closeBtn.dataset.size).toBe('icon');
+    expect(closeBtn.className).toContain('min-h-touch');
+    expect(closeBtn.className).toContain('min-w-12');
   });
 });

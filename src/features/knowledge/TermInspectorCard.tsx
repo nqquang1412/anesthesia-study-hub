@@ -94,7 +94,7 @@ export function TermInspectorCard({
             type="button"
             onClick={onClose}
             aria-label="Đóng bảng thuật ngữ"
-            className="ash-btn min-h-touch shrink-0"
+            className="ash-btn min-h-touch min-w-12 shrink-0"
             data-variant="ghost"
             data-size="icon"
           >

@@ -445,7 +445,7 @@ export function SwipeableClozeStack({
               }}
               className="mobile-rate-btn min-h-touch min-w-12 px-2 py-2"
             >
-              <span className="fc-text-primary font-medium">
+              <span className="font-medium">
                 {item.rating} · {item.label}
               </span>
               <span className="fc-text-muted font-mono text-xs tabular-nums">

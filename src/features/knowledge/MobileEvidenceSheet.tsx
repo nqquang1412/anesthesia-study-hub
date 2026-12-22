@@ -443,7 +443,7 @@ export function MobileEvidenceSheet({
               <button
                 type="button"
                 onClick={handleRequestClose}
-                className="ash-btn min-h-touch shrink-0"
+                className="ash-btn min-h-touch min-w-12 shrink-0"
                 data-variant="ghost"
                 data-size="icon"
                 data-initial-focus

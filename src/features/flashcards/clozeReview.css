@@ -100,6 +100,15 @@
   border-color: var(--accent);
   background: var(--accent-soft);
 }
+:is(.cloze-session .rate-btn, .mobile-rate-btn):disabled {
+  background: var(--disabled-bg);
+  border-color: var(--disabled-border);
+  color: var(--disabled-fg);
+  cursor: not-allowed;
+}
+:is(.cloze-session .rate-btn, .mobile-rate-btn):disabled :is(.fc-text-primary, .fc-text-muted) {
+  color: var(--disabled-fg);
+}
 .cloze-empty { justify-content: center; min-height: clamp(240px, 45vh, 440px); }
 .cloze-empty p:first-child { font-size: 1.125rem; font-weight: 600; }
 .cloze-empty p:nth-child(2) { font-size: .875rem; line-height: 1.6; }
