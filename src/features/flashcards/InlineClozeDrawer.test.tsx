@@ -458,6 +458,10 @@ describe('InlineClozeDrawer', () => {
     expect(container!.querySelectorAll('.ash-seg-group .ash-seg')).toHaveLength(2);
     expect(container!.querySelectorAll('.ash-chip').length).toBeGreaterThanOrEqual(2);
 
+    const deckSelect = container!.querySelector<HTMLSelectElement>('select[aria-label="Chọn bộ thẻ lưu Cloze"]')!;
+    expect(deckSelect.className).toContain('max-w-full');
+    expect(deckSelect.className).not.toContain('max-w-[220px]');
+
     const closeBtn = container!.querySelector<HTMLButtonElement>('button[aria-label="Đóng khung tạo thẻ"]')!;
     expect(closeBtn.className).toContain('ash-btn');
     expect(closeBtn.className).toContain('min-h-touch');

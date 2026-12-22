@@ -289,7 +289,7 @@ export function LibraryBookshelf({
 
         <div className="flex w-full flex-col flex-wrap items-stretch gap-2 md:w-auto md:flex-row md:items-center">
           {books.length > 0 && (books.length >= 2 || searchQuery.length > 0) && (
-            <label className="relative flex min-w-0 flex-1 items-center md:min-w-[210px]">
+            <label className="relative flex min-w-0 max-w-full flex-1 items-center md:min-w-60">
               <Search
                 size={13}
                 aria-hidden="true"

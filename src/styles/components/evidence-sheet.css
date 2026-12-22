@@ -8,7 +8,8 @@ dialog.evidence-sheet {
 }
 .evidence-title { padding: var(--space-4) var(--space-8); max-height: 28dvh; overflow-y: auto; }
 .evidence-title .sheet-handle { margin: 0 auto; }
-.evidence-title h2 { overflow-wrap: anywhere; }
+.evidence-title h2 { overflow-wrap: break-word; word-break: normal; }
+.evidence-sheet-title-wrap { min-width: min(100%, 13rem); }
 .evidence-title button { min-width: 48px; min-height: 48px; padding: var(--space-4) var(--space-8); }
 .evidence-body { padding: var(--space-4); }
 .pdf-reader[data-evidence] :is(.pdf-toolbar button, .pdf-navigation input) {

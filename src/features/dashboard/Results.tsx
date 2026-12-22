@@ -70,7 +70,7 @@ export function Results({ snapshot, quickStudyLocked, onOpenModule }: ResultsPro
     <div className="today-results">
       <div className="today-panel">
         <section className="today-results-col" aria-label="Độ chính xác">
-          <h2 className="today-panel-heading text-headline">Độ chính xác</h2>
+          <h2 className="today-panel-heading text-subhead">Độ chính xác</h2>
           {metrics.map(({ id, testId, title, figure, detail, delta, positive }) => (
             <div key={id} className="today-rate">
               <strong className="today-item-title text-body">{title}</strong>
@@ -93,7 +93,7 @@ export function Results({ snapshot, quickStudyLocked, onOpenModule }: ResultsPro
         </section>
 
         <section className="today-results-col" aria-label="Cần xem lại">
-          <h2 className="today-panel-heading text-headline">Cần xem lại</h2>
+          <h2 className="today-panel-heading text-subhead">Cần xem lại</h2>
           <p className="today-meta text-label">
             Học phần có tỷ lệ đúng thấp nhất trong những phần đã làm từ {MIN_ATTEMPTS_FOR_WEAK_LIST} lượt.
           </p>

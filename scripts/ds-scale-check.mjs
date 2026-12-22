@@ -11,8 +11,10 @@ export const TYPE_ROLES = [
   { name: 'body', sizeToken: '--type-body', lhToken: '--type-body-lh', size: '0.9375rem', lh: '1.5rem', px: 15 },
   { name: 'reading', sizeToken: '--type-reading', lhToken: '--type-reading-lh', size: '1rem', lh: '1.625rem', px: 16 },
   { name: 'title', sizeToken: '--type-title', lhToken: '--type-title-lh', size: '1.0625rem', lh: '1.5rem', px: 17 },
+  { name: 'subhead', sizeToken: '--type-subhead', lhToken: '--type-subhead-lh', size: '1.25rem', lh: '1.75rem', px: 20 },
   { name: 'headline', sizeToken: '--type-headline', lhToken: '--type-headline-lh', size: '1.375rem', lh: '1.75rem', px: 22 },
   { name: 'display', sizeToken: '--type-display', lhToken: '--type-display-lh', size: '1.75rem', lh: '2.125rem', px: 28 },
+  { name: 'hero', sizeToken: '--type-hero', lhToken: '--type-hero-lh', size: 'clamp(2.25rem, 4.6875vw - 0.75rem, 3rem)', lh: '1.14', px: 48 },
 ];
 
 export const SETTINGS_SURFACES = [
@@ -61,6 +63,7 @@ const allowedCssSizeTokens = new Set([
   ...TYPE_ROLES.map(r => r.sizeToken),
   '--control-label',
   '--reading-size',
+  '--today-heading-lg',
 ]);
 const legacyTwSizePx = new Map([
   ['text-xs', 12],
@@ -651,7 +654,7 @@ export async function analyzeTypography(files, {
           if (roleByUtility.has(base)) {
             const role = roleByUtility.get(base);
             record(file, s => {
-              s.fontSizes.add(`${role.px}px`);
+              s.fontSizes.add(normSizeKey(role.size));
               if (role.px < 13) s.sub13Total++;
             });
             if (isHeading && role.px < minBodyPx) {
@@ -811,7 +814,7 @@ if (isMainEntry(import.meta.url, process.argv[1])) {
         console.error(`${issue.file}:${issue.line} [${issue.rule}] ${issue.value}`);
       }
     } else {
-      console.log('Đạt kiểm tra thang chữ RM-17a/17b/17c/17d (7 vai trò --type-*, .num, toàn kho <= 9 cỡ chữ, <13px <= 60, 0 weight 700, 0 shorthand font, 0 mono chữ Việt).');
+      console.log(`Đạt kiểm tra thang chữ RM-17a/17b/17c/17d (${TYPE_ROLES.length} vai trò --type-*, .num, toàn kho <= 9 cỡ chữ, <13px <= 60, 0 weight 700, 0 shorthand font, 0 mono chữ Việt).`);
     }
   }
   if (result.issues.length) process.exitCode = 1;

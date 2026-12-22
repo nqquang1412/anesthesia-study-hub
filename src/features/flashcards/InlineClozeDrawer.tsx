@@ -633,7 +633,7 @@ export function InlineClozeDrawer({
               setSelectedDeckId(e.target.value);
               setSavedCard(null);
             }}
-            className="field-input min-h-touch w-auto max-w-[220px] py-1"
+            className="field-input min-h-touch w-auto max-w-full py-1"
           >
             {decks.map((deck) => (
               <option key={deck.id} value={deck.id}>

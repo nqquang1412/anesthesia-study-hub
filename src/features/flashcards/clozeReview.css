@@ -67,7 +67,7 @@
 }
 .cloze-session .cloze-content > :first-child {
   font-size: var(--type-headline);
-  line-height: var(--type-headline-lh);
+  line-height: 1.6;
 }
 .cloze-content .cloze-note {
   font-size: var(--type-body);

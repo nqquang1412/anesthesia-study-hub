@@ -728,7 +728,7 @@ function candidate(term) {
 
 const typeUtilities = new Set([
   'text-caption', 'text-label', 'text-body', 'text-reading',
-  'text-title', 'text-headline', 'text-display',
+  'text-title', 'text-subhead', 'text-headline', 'text-display', 'text-hero',
 ]);
 
 function utilities(input, use) {

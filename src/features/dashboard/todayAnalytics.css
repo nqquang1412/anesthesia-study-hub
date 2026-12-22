@@ -80,6 +80,8 @@
 
 .today-plan-col .forecast-day {
   align-self: start;
+  overflow-wrap: break-word;
+  word-break: normal;
 }
 
 .forecast-seg-qbank {

@@ -2,7 +2,7 @@
 
 Sinh từ `src/` bằng `npm run ds:catalog`. Chạy `npm run ds:check` để kiểm nguồn, stylelint, mốc nợ, test và danh mục.
 
-## 210 token theo giao diện
+## 219 token theo giao diện
 
 Mỗi cột ghi giá trị mặc định của trang sau khi tra alias. Hybrid dùng nền tối và vùng giấy riêng. Các biểu thức phụ thuộc viewport, env() hoặc IME giữ nguyên trong bảng. Utility lấy từ cách dùng trong mã và @source inline.
 
@@ -176,6 +176,8 @@ Mỗi cột ghi giá trị mặc định của trang sau khi tra alias. Hybrid d
 | `--text-display--line-height` | Kiểu chữ | `2.125rem` | `2.125rem` | `2.125rem` | `text-display` | `src/styles/tokens/scales.css` |
 | `--text-headline` | Kiểu chữ | `1.375rem` | `1.375rem` | `1.375rem` | `text-headline` | `src/styles/tokens/scales.css` |
 | `--text-headline--line-height` | Kiểu chữ | `1.75rem` | `1.75rem` | `1.75rem` | `text-headline` | `src/styles/tokens/scales.css` |
+| `--text-hero` | Màu chữ | `clamp(2.25rem, 4.6875vw - 0.75rem, 3rem)` | `clamp(2.25rem, 4.6875vw - 0.75rem, 3rem)` | `clamp(2.25rem, 4.6875vw - 0.75rem, 3rem)` | `text-hero` | `src/styles/tokens/scales.css` |
+| `--text-hero--line-height` | Màu chữ | `1.14` | `1.14` | `1.14` | `text-hero` | `src/styles/tokens/scales.css` |
 | `--text-label` | Kiểu chữ | `0.8125rem` | `0.8125rem` | `0.8125rem` | `text-label` | `src/styles/tokens/scales.css` |
 | `--text-label--line-height` | Kiểu chữ | `1.125rem` | `1.125rem` | `1.125rem` | `text-label` | `src/styles/tokens/scales.css` |
 | `--text-muted` | Màu chữ | `#5B6880` | `#9AA8BD` | `#9AA8BD` | — | `src/styles/tokens/modes.css`<br>`src/styles/tokens/semantic.css` |
@@ -188,8 +190,11 @@ Mỗi cột ghi giá trị mặc định của trang sau khi tra alias. Hybrid d
 | `--text-secondary` | Màu chữ | `#44516A` | `#BCC7D8` | `#BCC7D8` | — | `src/styles/tokens/modes.css`<br>`src/styles/tokens/semantic.css` |
 | `--text-secondary-dark` | Màu chữ | `#BCC7D8` | `#BCC7D8` | `#BCC7D8` | — | `src/styles/tokens/primitives.css` |
 | `--text-secondary-light` | Màu chữ | `#44516A` | `#44516A` | `#44516A` | — | `src/styles/tokens/primitives.css` |
+| `--text-subhead` | Màu chữ | `1.25rem` | `1.25rem` | `1.25rem` | `text-subhead` | `src/styles/tokens/scales.css` |
+| `--text-subhead--line-height` | Màu chữ | `1.75rem` | `1.75rem` | `1.75rem` | `text-subhead` | `src/styles/tokens/scales.css` |
 | `--text-title` | Kiểu chữ | `1.0625rem` | `1.0625rem` | `1.0625rem` | `text-title` | `src/styles/tokens/scales.css` |
 | `--text-title--line-height` | Kiểu chữ | `1.5rem` | `1.5rem` | `1.5rem` | `text-title` | `src/styles/tokens/scales.css` |
+| `--today-heading-lg` | Biến giao diện | — | — | — | — | `src/features/dashboard/dashboard.css` |
 | `--type-body` | Kiểu chữ | `0.9375rem` | `0.9375rem` | `0.9375rem` | `text-body` | `src/styles/tokens/scales.css` |
 | `--type-body-lh` | Kiểu chữ | `1.5rem` | `1.5rem` | `1.5rem` | `text-body` | `src/styles/tokens/scales.css` |
 | `--type-caption` | Kiểu chữ | `0.75rem` | `0.75rem` | `0.75rem` | `text-caption` | `src/styles/tokens/scales.css` |
@@ -198,10 +203,14 @@ Mỗi cột ghi giá trị mặc định của trang sau khi tra alias. Hybrid d
 | `--type-display-lh` | Kiểu chữ | `2.125rem` | `2.125rem` | `2.125rem` | `text-display` | `src/styles/tokens/scales.css` |
 | `--type-headline` | Kiểu chữ | `1.375rem` | `1.375rem` | `1.375rem` | `text-headline` | `src/styles/tokens/scales.css` |
 | `--type-headline-lh` | Kiểu chữ | `1.75rem` | `1.75rem` | `1.75rem` | `text-headline` | `src/styles/tokens/scales.css` |
+| `--type-hero` | Kiểu chữ | `clamp(2.25rem, 4.6875vw - 0.75rem, 3rem)` | `clamp(2.25rem, 4.6875vw - 0.75rem, 3rem)` | `clamp(2.25rem, 4.6875vw - 0.75rem, 3rem)` | `text-hero` | `src/styles/tokens/scales.css` |
+| `--type-hero-lh` | Kiểu chữ | `1.14` | `1.14` | `1.14` | `text-hero` | `src/styles/tokens/scales.css` |
 | `--type-label` | Kiểu chữ | `0.8125rem` | `0.8125rem` | `0.8125rem` | `text-label` | `src/styles/tokens/scales.css` |
 | `--type-label-lh` | Kiểu chữ | `1.125rem` | `1.125rem` | `1.125rem` | `text-label` | `src/styles/tokens/scales.css` |
 | `--type-reading` | Kiểu chữ | `1rem` | `1rem` | `1rem` | `text-reading` | `src/styles/tokens/scales.css` |
 | `--type-reading-lh` | Kiểu chữ | `1.625rem` | `1.625rem` | `1.625rem` | `text-reading` | `src/styles/tokens/scales.css` |
+| `--type-subhead` | Kiểu chữ | `1.25rem` | `1.25rem` | `1.25rem` | `text-subhead` | `src/styles/tokens/scales.css` |
+| `--type-subhead-lh` | Kiểu chữ | `1.75rem` | `1.75rem` | `1.75rem` | `text-subhead` | `src/styles/tokens/scales.css` |
 | `--type-title` | Kiểu chữ | `1.0625rem` | `1.0625rem` | `1.0625rem` | `text-title` | `src/styles/tokens/scales.css` |
 | `--type-title-lh` | Kiểu chữ | `1.5rem` | `1.5rem` | `1.5rem` | `text-title` | `src/styles/tokens/scales.css` |
 | `--visible-height` | Vùng nhìn và bàn phím | Khi chạy | Khi chạy | Khi chạy | — | `src/app/useImeSafeFocus.ts` |
@@ -287,6 +296,7 @@ Các khai báo chung với Ivory áp dụng trong `.ash-paper-surface`.
 | `--reader-backdrop` | `.pdf-reader[data-immersive="true"][data-reading-tone="night"]` | `#0F1216` |
 | `--reader-backdrop` | `.pdf-reader[data-immersive="true"][data-reading-tone="sepia"]` | `#E6DEC8` |
 | `--safe-foot` | `:root[data-ime-open] .ash-shell` | `8px` |
+| `--today-heading-lg` | `@media (width >= 1024px) > .today-heading` | `var(--type-hero)` |
 
 ## Biến do IME và viewport cấp khi chạy
 

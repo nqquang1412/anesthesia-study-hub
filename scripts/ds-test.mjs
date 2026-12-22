@@ -1205,7 +1205,7 @@ test('RM-17a · kiểm dương 7 vai trò --type-*, .num, phạm vi Cài đặt 
   assert.equal(ok.global.weightOver700, 0);
   assert.equal(ok.existingDebt.length, 0);
   assert.equal(EXISTING_FONT_SHORTHAND_DEBT.length, 0);
-  assert.equal(TYPE_ROLES.length, 7);
+  assert.equal(TYPE_ROLES.length, 9);
 
   const mutate = (file, fn) => {
     const copy = new Map(realFiles);
@@ -1442,10 +1442,10 @@ test('RM-17d · khóa thang chữ toàn kho (<= 9 cỡ chữ, <= 60 caption <13p
     assert.ok(res.issues.some(d => d.rule === rule), `${file} (${replacement}) phải bị chặn bởi ${rule}: ${JSON.stringify(res.issues)}`);
   }
 
-  // Kiểm âm vượt trần 9 cỡ chữ toàn kho.
+  // Kiểm âm vượt trần 9 cỡ chữ toàn kho (thêm 1 cỡ ngoài 9 vai trò phải báo).
   const over9Sizes = await mutate(
     'src/styles/components/navigation-labels.css',
-    s => s + '\n.x1 { font-size: 14px; } .x2 { font-size: 18px; } .x3 { font-size: 20px; }\n',
+    s => s + '\n.x1 { font-size: 14px; }\n',
   );
   assert.ok(over9Sizes.issues.some(d => d.rule === 'số cỡ chữ toàn kho'));
 

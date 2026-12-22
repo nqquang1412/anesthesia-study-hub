@@ -387,13 +387,13 @@ export function FlashcardEditorModal({
             </button>
           </div>
 
-          <label className="flex flex-wrap items-center gap-2 text-label">
+          <label className="flex min-w-0 max-w-full flex-wrap items-center gap-2 text-label">
             <span className="fc-text-muted">Bộ thẻ</span>
             <select
               aria-label="Chọn bộ thẻ"
               value={deckId}
               onChange={(e) => setDeckId(e.target.value)}
-              className="field-input min-h-touch w-auto max-w-[220px] py-1"
+              className="field-input min-h-touch w-auto max-w-full py-1"
             >
               {decks.map((d) => (
                 <option key={d.id} value={d.id}>

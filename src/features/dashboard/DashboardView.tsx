@@ -398,7 +398,7 @@ export function DashboardView({
                         aria-selected={isSelected}
                         aria-controls={`dash-panel-${id}`}
                         tabIndex={isSelected ? 0 : -1}
-                        className="today-tab-btn min-h-touch md:min-h-11 text-headline"
+                        className="today-tab-btn min-h-touch md:min-h-11 text-subhead"
                         onClick={() => setActiveTab(id)}
                       >
                         {label}

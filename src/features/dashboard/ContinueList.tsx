@@ -100,7 +100,7 @@ export function ContinueList({
 
   return (
     <div className="today-next">
-      <h2 className="today-col-title text-headline">Học tiếp</h2>
+      <h2 className="today-col-title text-subhead">Học tiếp</h2>
       <ul className="today-next-list">
         {visibleSessions.length > 0 && (
           <li className="today-next-sessions">

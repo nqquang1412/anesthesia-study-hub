@@ -94,7 +94,11 @@ describe('WorkbenchFsrsBar (RM-04 · 02-A)', () => {
       expect(intervalEl).not.toBeNull();
       expect(intervalEl!.classList.contains('font-mono')).toBe(false);
       expect(intervalEl!.classList.contains('num')).toBe(true);
+      expect(intervalEl!.classList.contains('text-caption')).toBe(true);
+      expect(intervalEl!.classList.contains('text-label')).toBe(false);
     });
+    const promptEl = container.querySelector('.fsrs-dock-prompt');
+    expect(promptEl?.classList.contains('text-label')).toBe(true);
     render(makeSrs({ lastLogId: null }));
     expect(container.querySelector('.fsrs-key-prefix, [aria-keyshortcuts]')).toBeNull();
   });

@@ -405,7 +405,7 @@ export function MobileEvidenceSheet({
         >
           <div className="sheet-handle" />
           <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
-            <div className="flex min-w-0 flex-1 items-center gap-2">
+            <div className="evidence-sheet-title-wrap flex min-w-0 flex-1 items-center gap-2">
               <BookOpen
                 size={15}
                 className="evidence-sheet-icon"
@@ -414,7 +414,7 @@ export function MobileEvidenceSheet({
               <div className="min-w-0 flex-1">
                 <h2
                   id={titleId}
-                  className="evidence-sheet-title line-clamp-2 break-words text-title font-semibold"
+                  className="evidence-sheet-title line-clamp-2 break-words text-body font-semibold"
                 >
                   {sheetTitle}
                 </h2>

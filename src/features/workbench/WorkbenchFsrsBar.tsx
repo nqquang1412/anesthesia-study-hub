@@ -134,7 +134,7 @@ export function WorkbenchFsrsBar({
         aria-label="Mức nhớ FSRS-5 cho câu này"
         title={describeAdvisedReason(srs.advisedReasonCode)}
       >
-        <span className="fsrs-dock-prompt text-body">
+        <span className="fsrs-dock-prompt text-label">
           Bạn nhớ câu này ở mức nào?
         </span>
         {previews.map((preview) => {
@@ -159,7 +159,7 @@ export function WorkbenchFsrsBar({
                 <span>{RATING_LABELS_VI[ratingKey]}</span>
               </span>
               {showIntervals && (
-                <span className="rate-btn-interval num text-label">
+                <span className="rate-btn-interval num text-caption">
                   {preview.labelVi}
                 </span>
               )}

@@ -148,6 +148,10 @@
   .today-skeleton-grid {
     grid-template-columns: minmax(0, 1fr);
   }
+
+  .today-plan-col .forecast-strip {
+    grid-template-columns: minmax(min-content, 1.5fr) repeat(6, minmax(0, 1fr));
+  }
 }
 
 @container (width < 17rem) {

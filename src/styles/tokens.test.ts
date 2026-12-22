@@ -1,7 +1,12 @@
 import { parse } from 'postcss';
 import { compile } from 'tailwindcss';
 import { expect, it } from 'vitest';
-import { cssSection, tokensCss } from './testCss';
+import { cssSection, readSourceCss, tokensCss } from './testCss';
+
+const dashboardHeroCss = readSourceCss('src/features/dashboard/dashboard.css');
+const todayAnalyticsCss = readSourceCss('src/features/dashboard/todayAnalytics.css');
+const todayResponsiveCss = readSourceCss('src/features/dashboard/todayResponsive.css');
+const clozeReviewCss = readSourceCss('src/features/flashcards/clozeReview.css');
 
 const sheet = parse(tokensCss);
 
@@ -504,18 +509,20 @@ it('RM-16d5 · .keycap và .cmd-row .keycap không khóa height hay line-height 
   expect(cmdRowKeycapBreaksWord).toBe(true);
 });
 
-it('RM-17a · biên dịch đủ 7 vai trò --type-* qua @theme inline, giữ .num Inter tabular-nums và chuẩn hóa CSS Cài đặt', async () => {
+it('RM-17a/17d · biên dịch đủ 9 vai trò --type-* qua @theme inline, giữ .num Inter tabular-nums và chuẩn hóa CSS Cài đặt', async () => {
   const expectedRoles = [
     ['caption', '0.75rem', '1rem'],
     ['label', '0.8125rem', '1.125rem'],
     ['body', '0.9375rem', '1.5rem'],
     ['reading', '1rem', '1.625rem'],
     ['title', '1.0625rem', '1.5rem'],
+    ['subhead', '1.25rem', '1.75rem'],
     ['headline', '1.375rem', '1.75rem'],
     ['display', '1.75rem', '2.125rem'],
+    ['hero', 'clamp(2.25rem, 4.6875vw - 0.75rem, 3rem)', '1.14'],
   ] as const;
 
-  // 1) Kiểm khai báo :root và biên dịch Tailwind v4 @theme inline + @source inline cho cả 7 vai trò.
+  // 1) Kiểm khai báo :root và biên dịch Tailwind v4 @theme inline + @source inline cho cả 9 vai trò.
   for (const [role, size, lh] of expectedRoles) {
     expect(tokensCss).toContain(`--type-${role}: ${size};`);
     expect(tokensCss).toContain(`--type-${role}-lh: ${lh};`);
@@ -575,4 +582,65 @@ it('RM-17a · biên dịch đủ 7 vai trò --type-* qua @theme inline, giữ .n
   expect(sectionTitleSize).toBe('var(--type-title)');
   expect(rowLabelSize).toBe('var(--type-body)');
   expect(kindTagSize).toBe('var(--type-caption)');
+});
+
+it('RM-17d · giữ --today-heading-lg 48px, đồng bộ heatmap/forecast fs200, không gãy từ FSRS/EvidenceSheet và line-height đọc Cloze ~1.6', () => {
+  // 1) Hôm nay hero >= 1024px khôi phục --today-heading-lg trỏ --type-hero (48px tại >= 1280px).
+  const dashHero = parse(dashboardHeroCss);
+  let heroToken: string | null = null;
+  let heroSize: string | null = null;
+  dashHero.walkAtRules('media', at => {
+    if (!at.params.includes('width >= 1024px')) return;
+    at.walkRules(rule => {
+      if (rule.selector.trim() !== '.today-heading') return;
+      rule.walkDecls('--today-heading-lg', d => { heroToken = d.value.trim(); });
+      rule.walkDecls('font-size', d => { heroSize = d.value.trim(); });
+    });
+  });
+  expect(heroToken).toBe('var(--type-hero)');
+  expect(heroSize).toBe('var(--today-heading-lg)');
+
+  // 2) .heat-weekdays và .heat-grid svg đồng bộ chiều cao theo grid/rem ở fs200 (không khóa 126px/18px cứng).
+  let heatDisplay: string | null = null;
+  let weekdayRows: string | null = null;
+  let weekdayLh: string | null = null;
+  let svgHeight: string | null = null;
+  let svgMinHeight: string | null = null;
+  sheet.walkRules(rule => {
+    const sel = rule.selector.trim();
+    if (sel === '.heat-grid') rule.walkDecls('display', d => { heatDisplay = d.value.trim(); });
+    if (sel === '.heat-weekdays') {
+      rule.walkDecls('grid-template-rows', d => { weekdayRows = d.value.trim(); });
+      rule.walkDecls('line-height', d => { weekdayLh = d.value.trim(); });
+    }
+    if (sel === '.heat-grid svg') {
+      rule.walkDecls('height', d => { svgHeight = d.value.trim(); });
+      rule.walkDecls('min-height', d => { svgMinHeight = d.value.trim(); });
+    }
+  });
+  expect(heatDisplay).toBe('grid');
+  expect(weekdayRows).toContain('repeat(7, minmax(1.125rem, 1fr))');
+  expect(weekdayLh).toBe('var(--type-caption-lh)');
+  expect(svgHeight).toBe('100%');
+  expect(svgMinHeight).toBe('7.875rem');
+
+  // 3) Nhãn 'Hôm nay' trong forecast không gãy giữa từ Hô|m ở khung hẹp < 36rem.
+  expect(todayAnalyticsCss).toMatch(/\.today-plan-col\s+\.forecast-day\s*\{[^}]*overflow-wrap:\s*break-word;\s*word-break:\s*normal;/s);
+  expect(todayResponsiveCss).toMatch(/@container\s*\(width\s*<\s*36rem\)[\s\S]*\.today-plan-col\s+\.forecast-strip\s*\{[^}]*grid-template-columns:\s*minmax\(min-content,\s*1\.5fr\)\s+repeat\(6,\s*minmax\(0,\s*1fr\)\)/);
+
+  // 4) Nút FSRS và tiêu đề MobileEvidenceSheet dùng break-word (không overflow-wrap: anywhere).
+  expect(tokensCss).toMatch(/\.fsrs-row--dock\s+\.rate-btn\s+span\s*\{[^}]*overflow-wrap:\s*break-word;\s*word-break:\s*normal;/);
+  expect(tokensCss).not.toMatch(/\.fsrs-row--dock\s+\.rate-btn\s+span\s*\{[^}]*overflow-wrap:\s*anywhere/);
+  expect(tokensCss).toMatch(/\.evidence-title\s+h2\s*\{[^}]*overflow-wrap:\s*break-word;\s*word-break:\s*normal;/);
+  expect(tokensCss).toMatch(/\.evidence-sheet-title-wrap\s*\{[^}]*min-width:\s*min\(100%,\s*13rem\)/);
+
+  // 5) Minor: clozeReview.css giữ line-height đọc ~1.6 trên thân thẻ ôn tập.
+  const clozeCss = parse(clozeReviewCss);
+  let clozeSessionLh: string | null = null;
+  clozeCss.walkRules(rule => {
+    if (rule.selector.trim() === '.cloze-session .cloze-content > :first-child') {
+      rule.walkDecls('line-height', d => { clozeSessionLh = d.value.trim(); });
+    }
+  });
+  expect(Number.parseFloat(clozeSessionLh ?? '0')).toBeGreaterThanOrEqual(1.55);
 });

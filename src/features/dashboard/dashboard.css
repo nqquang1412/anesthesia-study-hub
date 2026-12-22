@@ -116,6 +116,13 @@
   color: var(--text-primary);
 }
 
+@media (width >= 1024px) {
+  .today-heading {
+    --today-heading-lg: var(--type-hero);
+    font-size: var(--today-heading-lg);
+  }
+}
+
 .today-lede {
   margin: 0;
   color: var(--text-secondary);
