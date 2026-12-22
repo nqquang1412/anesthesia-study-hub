@@ -2,7 +2,7 @@ import { useModal } from './useModal';
 import { useImeSafeFocus } from './useImeSafeFocus';
 import { BackLayersInert } from './backStack';
 import { desktopHost, useViewportWidth } from './layout';
-import { TopNav, navAccessibleName } from './TopNav';
+import { LOCKED_TOOLTIP, TopNav, formatNavBadge, navAccessibleName } from './TopNav';
 import { invoke, isTauri } from '@tauri-apps/api/core';
 import { SettingsView, type SettingsViewProps } from '../features/settings/SettingsView';
 import {
@@ -293,6 +293,7 @@ export function AppShell({
           <button
             type="button"
             disabled={commandPaletteLocked}
+            aria-disabled={commandPaletteLocked || undefined}
             ref={settingsButton}
             aria-haspopup={onOpenTopbarSettings && activeSection !== 'settings' ? 'dialog' : undefined}
             onClick={() => onOpenTopbarSettings
@@ -300,6 +301,7 @@ export function AppShell({
               : navigate('settings')}
             className="mobile-topbar-btn inline-flex min-h-touch min-w-12 items-center justify-center rounded-lg border disabled:cursor-not-allowed disabled:opacity-40"
             aria-label="Cài đặt"
+            title={commandPaletteLocked ? LOCKED_TOOLTIP : 'Cài đặt'}
             aria-current={activeSection === 'settings' ? 'page' : undefined}
           >
             <Settings size={18} aria-hidden="true" />
@@ -307,11 +309,12 @@ export function AppShell({
           <button
             type="button"
             disabled={commandPaletteLocked}
+            aria-disabled={commandPaletteLocked || undefined}
             onClick={onOpenCommandPalette}
             className="mobile-topbar-btn inline-flex min-h-touch min-w-12 items-center justify-center rounded-lg border disabled:cursor-not-allowed disabled:opacity-40"
             aria-label="Tìm nhanh"
-            title="Tìm nhanh (Ctrl+K)"
-            aria-keyshortcuts="Control+k"
+            title={commandPaletteLocked ? LOCKED_TOOLTIP : 'Tìm nhanh (Ctrl+K)'}
+            aria-keyshortcuts={commandPaletteLocked ? undefined : 'Control+k'}
           >
             <Search size={18} aria-hidden="true" />
           </button>
@@ -331,27 +334,31 @@ export function AppShell({
         inert={hideMobileChrome ? true : undefined}
       >
         {PRIMARY_NAV_ITEMS.slice(0, 5).map(({ id, icon: Icon, label, mobileLabel, badge }, index) => {
-          const badgeCount = navBadges?.[id];
-          const badgeText =
-            badgeCount !== undefined && badgeCount > 0 ? String(badgeCount) : badge;
-          const accessibleName = navAccessibleName(label, badgeText);
+          const isNavLocked = commandPaletteLocked && activeSection !== id;
+          const { display: badgeDisplay, full: badgeFull } = formatNavBadge(navBadges?.[id], badge);
+          const accessibleName = navAccessibleName(label, badgeFull);
           return (
             <button
               key={id}
               type="button"
-              disabled={commandPaletteLocked && activeSection !== id}
+              disabled={isNavLocked}
+              aria-disabled={isNavLocked || undefined}
               onClick={() => navigate(id)}
-              title={commandPaletteLocked ? label : `${accessibleName} (Alt+${index + 1})`}
+              title={isNavLocked ? LOCKED_TOOLTIP : `${accessibleName} (Alt+${index + 1})`}
               aria-label={accessibleName}
-              aria-keyshortcuts={commandPaletteLocked ? undefined : `Alt+${index + 1}`}
-              className="pill-tab min-h-touch disabled:cursor-not-allowed disabled:opacity-45"
+              aria-keyshortcuts={isNavLocked ? undefined : `Alt+${index + 1}`}
+              className="pill-tab min-h-touch disabled:cursor-not-allowed"
               aria-current={activeSection === id ? 'page' : undefined}
             >
-              <Icon size={18} aria-hidden="true" />
-              <span className="pill-tab-label">
-                <span>{mobileLabel}</span>
-                {badgeText && <span className="pill-tab-badge">{badgeText}</span>}
+              <span className="pill-tab-icon">
+                <Icon size={18} aria-hidden="true" />
+                {badgeDisplay && (
+                  <span className="pill-tab-badge" aria-hidden="true">
+                    {badgeDisplay}
+                  </span>
+                )}
               </span>
+              <span className="pill-tab-label">{mobileLabel}</span>
             </button>
           );
         })}

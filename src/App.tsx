@@ -61,6 +61,8 @@ export function App() {
   const [storeLockError, setStoreLockError] = useState<string | null>(null);
   const [activeSection, setSection] = useState<AppSection>('dashboard');
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const settingsOpenRef = useRef(settingsOpen);
+  settingsOpenRef.current = settingsOpen;
   const closeSettings = useCallback(() => setSettingsOpen(false), []);
   const setActiveSection = useCallback((section: AppSection) => {
     setSettingsOpen(false);
@@ -881,10 +883,12 @@ export function App() {
         setInitialSessionSeq(++sessionSeqRef.current);
         setActiveSection('workbench');
       } else {
-        setActiveSection('settings');
         setIsExamFocused(false);
         setInitialSessionId(null);
         setInitialSessionOrdinal(null);
+        if (!settingsOpenRef.current) {
+          setActiveSection('settings');
+        }
       }
     },
     [refreshNavBadges],

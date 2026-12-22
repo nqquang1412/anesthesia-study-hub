@@ -418,6 +418,19 @@ test('Kho trống · dừng ở màn cứu hộ, chỉ đặt ZIP sau khi có DB
   assert.deepEqual(observations.slice(-3), [{ nav: true, rescue: false, db: true }, { zip: false }, { matches: false }]);
 });
 
+test('Kho trống · báo lỗi nếu aside.sidebar còn sót trong DOM', async () => {
+  const work = path.resolve(artifacts, 'qa-work', 'rm00-' + 'b'.repeat(36));
+  const page = {
+    locator: sel => ({
+      waitFor: async () => {},
+      isVisible: async () => true,
+      count: async () => (sel === 'aside.sidebar' ? 1 : 0),
+    }),
+    getByTestId: () => ({ isVisible: async () => false }),
+  };
+  await assert.rejects(stageEmptyBackup(page, work, () => {}), /Còn sót aside\.sidebar/);
+});
+
 test('Axe-avd · lỗi dọn dẹp giữ trạng thái vi phạm A và mã lỗi harness', async t => {
   const c = output(t, 'avd', true);
   assert.equal(c.result.axe.preflight, undefined);

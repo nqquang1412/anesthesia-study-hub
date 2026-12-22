@@ -17,5 +17,5 @@ dialog.ash-confirm::backdrop { background: var(--scrim); }
 .ash-confirm [role=timer] { font-variant-numeric: tabular-nums; }
 .ash-confirm > div { display: flex; flex-wrap: wrap; gap: 0.75rem; justify-content: flex-end; }
 .ash-confirm button { min-height: var(--control-touch); height: auto; white-space: normal; padding: 0.625rem 1rem; }
-.ash-confirm .primary-btn { color: var(--btn-primary-fg); background: var(--danger-action); }
+.ash-confirm .primary-btn { color: var(--danger-action-fg); background: var(--danger-action); }
 .ash-confirm .primary-btn:hover { background: var(--danger-hover); }

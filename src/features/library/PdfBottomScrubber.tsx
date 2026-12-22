@@ -179,7 +179,7 @@ export function PdfBottomScrubber({
             className="font-mono tabular-nums min-h-12 w-14 rounded-lg border px-1.5 text-center text-xs outline-none md:min-h-8"
             style={{
               backgroundColor: 'var(--bg-card)',
-              borderColor: 'var(--border-strong)',
+              borderColor: 'var(--border-input)',
               color: 'var(--text-primary)',
             }}
           />

@@ -331,7 +331,7 @@ describe('CSS của AppShell', () => {
   it('giữ phạm vi quét Tailwind và đủ các khai báo font cục bộ', () => {
     expect(tokensCss).toContain('@import "tailwindcss" source("../")');
     expect(tokensCss).toContain('@source "../../index.html"');
-    expect(tokensCss.match(/@font-face\b/g)).toHaveLength(10);
+    expect(tokensCss.match(/@font-face\b/g)).toHaveLength(19);
   });
 
   it('giữ thứ tự gợi ý phím trước Palette và vùng an toàn khi mở IME', () => {
@@ -555,8 +555,16 @@ describe('AppShell', () => {
       expect(lightComputed.getPropertyValue('--bg-page').trim()).toBe('#FBF9F5');
       expect(lightComputed.getPropertyValue('--text-primary').trim()).toBe('#1F1B16');
       expect(lightComputed.getPropertyValue('--bg-card').trim()).toBe('#FBF9F5');
-      expect(lightComputed.getPropertyValue('--accent').trim()).toBe('#B84730');
-      expect(lightComputed.getPropertyValue('--btn-primary-fg').trim()).toBe('#FFFDF9');
+      expect(lightComputed.getPropertyValue('--accent').trim()).toBe('#1F4AA8');
+      expect(lightComputed.getPropertyValue('--accent-hover').trim()).toBe('#173A87');
+      expect(lightComputed.getPropertyValue('--accent-soft').trim()).toBe('#E6EDFA');
+      expect(lightComputed.getPropertyValue('--accent-on-soft').trim()).toBe('#173A87');
+      expect(lightComputed.getPropertyValue('--border-input').trim()).toBe('#7A889E');
+      expect(lightComputed.getPropertyValue('--btn-primary-bg').trim()).toBe('#1F4AA8');
+      expect(lightComputed.getPropertyValue('--btn-primary-fg').trim()).toBe('#FFFFFF');
+      expect(lightComputed.getPropertyValue('--focus-ring').trim()).toBe('#C2571A');
+      expect(lightComputed.getPropertyValue('--due').trim()).toBe('#8A4A10');
+      expect(lightComputed.getPropertyValue('--pdf-hl-teal').trim()).toBe('#0F766E');
       expect(lightComputed.getPropertyValue('--ash-surface-alt').trim()).toBe('#F4F0E9');
 
       // Also verify dark theme overrides light meta color-scheme cleanly
@@ -584,50 +592,435 @@ describe('AppShell', () => {
       expect(darkComputed.getPropertyValue('--bg-page').trim()).toBe('#161A20');
       expect(darkComputed.getPropertyValue('--bg-card').trim()).toBe('#1D222B');
       expect(darkComputed.getPropertyValue('--text-primary').trim()).toBe('#EDEDED');
-      expect(darkComputed.getPropertyValue('--accent').trim()).toBe('#F78E74');
-      expect(darkComputed.getPropertyValue('--btn-primary-fg').trim()).toBe('#FFFDF9');
+      expect(darkComputed.getPropertyValue('--accent').trim()).toBe('#A5C1FF');
+      expect(darkComputed.getPropertyValue('--accent-hover').trim()).toBe('#C1D4FF');
+      expect(darkComputed.getPropertyValue('--accent-soft').trim()).toBe('#1F3052');
+      expect(darkComputed.getPropertyValue('--accent-on-soft').trim()).toBe('#C1D4FF');
+      expect(darkComputed.getPropertyValue('--border-input').trim()).toBe('#74849B');
+      expect(darkComputed.getPropertyValue('--btn-primary-bg').trim()).toBe('#A5C1FF');
+      expect(darkComputed.getPropertyValue('--btn-primary-fg').trim()).toBe('#0F1B36');
+      expect(darkComputed.getPropertyValue('--focus-ring').trim()).toBe('#FFC48A');
+      expect(darkComputed.getPropertyValue('--due').trim()).toBe('#F0B56C');
+      expect(darkComputed.getPropertyValue('--pdf-hl-teal').trim()).toBe('#3FBAB1');
+      expect(darkComputed.getPropertyValue('--danger-action-fg').trim()).toBe('#FFFDF9');
       expect(darkComputed.getPropertyValue('--ash-surface-alt').trim()).toBe('#282F3A');
       expect(darkComputed.getPropertyValue('--monitor-ecg').trim()).toBe('#4CA87A');
       expect(darkComputed.getPropertyValue('--monitor-capno').trim()).toBe('#E09F3E');
       expect(darkComputed.getPropertyValue('--monitor-spo2').trim()).toBe('#4AA3DF');
       expect(darkComputed.getPropertyValue('--monitor-alert').trim()).toBe('#D9534F');
 
+      const parseRgba = (raw: string) => {
+        const s = raw.trim();
+        if (/^#[\da-f]{6}$/i.test(s)) {
+          return {
+            r: Number.parseInt(s.slice(1, 3), 16),
+            g: Number.parseInt(s.slice(3, 5), 16),
+            b: Number.parseInt(s.slice(5, 7), 16),
+            a: 1,
+          };
+        }
+        const m = s.match(/^rgba?\(\s*([\d.]+)\s*[,\s]\s*([\d.]+)\s*[,\s]\s*([\d.]+)(?:\s*[,/]\s*([\d.]+))?\s*\)$/i);
+        if (!m) throw new Error(`Không phân tích được màu: ${raw}`);
+        return { r: Number(m[1]), g: Number(m[2]), b: Number(m[3]), a: m[4] === undefined ? 1 : Number(m[4]) };
+      };
+      const compositeHex = (fgRaw: string, bgHex: string) => {
+        const fg = parseRgba(fgRaw);
+        const bg = parseRgba(bgHex);
+        const ch = (a: number, b: number) => Math.round(a * fg.a + b * (1 - fg.a)).toString(16).padStart(2, '0');
+        return `#${ch(fg.r, bg.r)}${ch(fg.g, bg.g)}${ch(fg.b, bg.b)}`;
+      };
+      const ratioOver = (fgRaw: string, bgHex: string) => contrastRatio(compositeHex(fgRaw, bgHex), bgHex);
+      const validateSurfaceContract = (
+        palette: {
+          bgs: Record<string, string>;
+          border: string;
+          borderInput: string;
+          accentSoft: string;
+          accentOnSoft: string;
+          focusRing: string;
+          btnFg: string;
+          btnBg: string;
+          btnHover: string;
+          dangerFg: string;
+          dangerBg: string;
+          dangerHover: string;
+          pdfFocusInk: string;
+          pdfFocusHalo: string;
+          monitorTokens: Record<string, string>;
+          softStatus: Record<'--ok-soft' | '--warn-soft' | '--info-soft' | '--danger-soft', string>;
+          textTokens: Record<string, string>;
+        },
+        cssText: string,
+      ) => {
+        const violations: string[] = [];
+        const bgList = Object.entries(palette.bgs);
+        if (palette.borderInput === palette.border) {
+          violations.push('--border-input trùng --border');
+        }
+        for (const [bgName, bgHex] of bgList) {
+          if (ratioOver(palette.borderInput, bgHex) < 3.0) {
+            violations.push(`--border-input trên ${bgName} < 3.0:1`);
+          }
+          if (ratioOver(palette.focusRing, bgHex) < 3.0) {
+            violations.push(`--focus-ring trên ${bgName} < 3.0:1`);
+          }
+          for (const [token, color] of Object.entries(palette.monitorTokens)) {
+            if (ratioOver(color, bgHex) < 3.0) {
+              violations.push(`${token} trên ${bgName} < 3.0:1`);
+            }
+          }
+          for (const [token, color] of Object.entries(palette.textTokens)) {
+            if (ratioOver(color, bgHex) < 4.5) {
+              violations.push(`${token} trên ${bgName} < 4.5:1`);
+            }
+          }
+          for (const [fgToken, softToken] of [
+            ['--ok', '--ok-soft'],
+            ['--warn', '--warn-soft'],
+            ['--info', '--info-soft'],
+            ['--danger', '--danger-soft'],
+          ] as const) {
+            const soft1 = compositeHex(palette.softStatus[softToken], bgHex);
+            const soft2 = compositeHex(palette.softStatus[softToken], soft1);
+            if (ratioOver(palette.textTokens[fgToken], soft1) < 4.5) {
+              violations.push(`${fgToken} trên 1×${softToken} (${bgName}) < 4.5:1`);
+            }
+            if (ratioOver(palette.textTokens[fgToken], soft2) < 4.5) {
+              violations.push(`${fgToken} trên 2×${softToken} (${bgName}) < 4.5:1`);
+            }
+          }
+        }
+        for (const [tone, pageHex] of [['white', '#FFFFFF'], ['sepia', '#F4ECD8'], ['night', '#14171C']] as const) {
+          const hotspotHex = compositeHex('rgba(20, 184, 166, 0.14)', pageHex);
+          for (const [label, targetBg] of [[tone, pageHex], [`${tone}+hotspot`, hotspotHex]] as const) {
+            const bestRing = Math.max(
+              ratioOver(palette.pdfFocusInk, targetBg),
+              ratioOver(palette.pdfFocusHalo, targetBg),
+            );
+            if (bestRing < 3.0) {
+              violations.push(`viền focus PDF trên ${label} < 3.0:1`);
+            }
+          }
+        }
+        if (ratioOver(palette.pdfFocusInk, palette.pdfFocusHalo) < 3.0) {
+          violations.push('hai lớp viền focus PDF < 3.0:1');
+        }
+        for (const [label, color] of [
+          ['--accent-on-soft', palette.accentOnSoft],
+          ['--text-primary', palette.textTokens['--text-primary']],
+          ['--text-secondary', palette.textTokens['--text-secondary']],
+          ['--text-muted', palette.textTokens['--text-muted']],
+        ] as const) {
+          if (ratioOver(color, palette.accentSoft) < 4.5) {
+            violations.push(`${label} trên --accent-soft < 4.5:1`);
+          }
+        }
+        if (ratioOver(palette.focusRing, palette.accentSoft) < 3.0) {
+          violations.push('--focus-ring trên --accent-soft < 3.0:1');
+        }
+        for (const [fg, bg, tag] of [
+          [palette.btnFg, palette.btnBg, 'nút chính'],
+          [palette.btnFg, palette.btnHover, 'nút chính hover'],
+          [palette.dangerFg, palette.dangerBg, 'nút nguy hiểm'],
+          [palette.dangerFg, palette.dangerHover, 'nút nguy hiểm hover'],
+        ] as const) {
+          if (ratioOver(fg, bg) < 4.5) violations.push(`${tag} < 4.5:1`);
+        }
+        if (/(?:^|[;{]\s*)color\s*:\s*[^;{}]*var\(\s*--(?:coral|monitor-[\w-]+)\b/i.test(cssText)) {
+          violations.push('dùng --coral hoặc --monitor-* làm màu chữ');
+        }
+        return violations;
+      };
+
+      const readPalette = (el: Element) => {
+        const css = getComputedStyle(el);
+        const get = (prop: string) => css.getPropertyValue(prop).trim();
+        return {
+          bgs: {
+            '--bg-page': get('--bg-page'),
+            '--bg-card': get('--bg-card'),
+            '--bg-recessed': get('--bg-recessed'),
+            '--bg-raised': get('--bg-raised'),
+          },
+          border: get('--border'),
+          borderInput: get('--border-input'),
+          accentSoft: get('--accent-soft'),
+          accentOnSoft: get('--accent-on-soft'),
+          focusRing: get('--focus-ring'),
+          btnFg: get('--btn-primary-fg'),
+          btnBg: get('--btn-primary-bg'),
+          btnHover: get('--accent-hover'),
+          dangerFg: get('--danger-action-fg'),
+          dangerBg: get('--danger-action'),
+          dangerHover: get('--danger-hover'),
+          pdfFocusInk: get('--pdf-link-focus-ink'),
+          pdfFocusHalo: get('--pdf-link-focus-halo'),
+          monitorTokens: Object.fromEntries(
+            ['--monitor-ecg', '--monitor-capno', '--monitor-spo2', '--monitor-alert'].map((token) => [token, get(token)]),
+          ),
+          softStatus: {
+            '--ok-soft': get('--ok-soft'),
+            '--warn-soft': get('--warn-soft'),
+            '--info-soft': get('--info-soft'),
+            '--danger-soft': get('--danger-soft'),
+          },
+          textTokens: Object.fromEntries(
+            ['--text-primary', '--text-secondary', '--text-muted', '--accent', '--accent-hover', '--accent-on-soft', '--due', '--ok', '--warn', '--info', '--danger']
+              .map((token) => [token, get(token)]),
+          ),
+        };
+      };
+
       const paper = document.createElement('div');
       paper.className = 'ash-paper-surface';
       shell.appendChild(paper);
-      const checkPaper = (background: string, recessed: string, ink: string) => {
-        const css = getComputedStyle(paper);
-        expect(css.getPropertyValue('--surface-paper-bg').trim()).toBe(background);
-        expect(css.getPropertyValue('--bg-recessed').trim()).toBe(recessed);
-        expect(css.getPropertyValue('--text-primary').trim()).toBe(ink);
+      const checkSurface = (
+        el: Element,
+        expected: {
+          page: string; card: string; recessed: string; raised: string; ink: string;
+          accent: string; hover: string; fg: string; soft: string; onSoft: string;
+          borderInput: string; focus: string; due: string;
+        },
+      ) => {
+        const css = getComputedStyle(el);
+        const palette = readPalette(el);
+        expect(palette.bgs['--bg-page']).toBe(expected.page);
+        expect(palette.bgs['--bg-card']).toBe(expected.card);
+        expect(palette.bgs['--bg-recessed']).toBe(expected.recessed);
+        expect(palette.bgs['--bg-raised']).toBe(expected.raised);
+        expect(palette.textTokens['--text-primary']).toBe(expected.ink);
         expect(css.getPropertyValue('--control-touch').trim()).toBe('48px');
         expect(css.getPropertyValue('--control-radius').trim()).toBe('8px');
         expect(css.getPropertyValue('--control-gap').trim()).toBe('8px');
         expect(css.getPropertyValue('--ash-border')).toBe(css.getPropertyValue('--border'));
         expect(css.getPropertyValue('--shadow-float')).toBe(css.getPropertyValue('--shadow-3'));
-        const buttonText = css.getPropertyValue('--btn-primary-fg').trim();
-        const buttonBackground = css.getPropertyValue('--btn-primary-bg').trim();
-        const hoverBackground = css.getPropertyValue('--terracotta-ink').trim();
-        expect(css.getPropertyValue('--terracotta').trim()).toBe('#C8553D');
-        expect(buttonText).toBe('#FFFDF9');
-        expect(buttonBackground).toBe('#C35039');
-        expect(hoverBackground).toBe('#B84730');
-        for (const bg of [buttonBackground, hoverBackground]) {
-          expect(contrastRatio(buttonText, bg), `Chữ nút chính trên ${bg}`).toBeGreaterThanOrEqual(4.5);
+        expect(palette.textTokens['--accent']).toBe(expected.accent);
+        expect(palette.btnFg).toBe(expected.fg);
+        expect(palette.btnBg).toBe(expected.accent);
+        expect(palette.btnHover).toBe(expected.hover);
+        expect(palette.accentSoft).toBe(expected.soft);
+        expect(palette.accentOnSoft).toBe(expected.onSoft);
+        expect(palette.borderInput).toBe(expected.borderInput);
+        expect(palette.focusRing).toBe(expected.focus);
+        expect(palette.textTokens['--due']).toBe(expected.due);
+        expect(validateSurfaceContract(palette, tokensCss)).toEqual([]);
+        // Badge thu phóng .pdf-tone-zoom-badge trên 3 trạng thái: thường (--bg-recessed), hover (--bg-raised), mở popover (--accent-soft).
+        for (const badgeBg of [expected.recessed, expected.raised, expected.soft]) {
+          expect(ratioOver(palette.textTokens['--text-secondary'], badgeBg)).toBeGreaterThanOrEqual(4.5);
+          expect(ratioOver(palette.textTokens['--text-primary'], badgeBg)).toBeGreaterThanOrEqual(4.5);
         }
-        for (const token of ['--text-primary', '--text-secondary', '--text-muted', '--accent', '--ok', '--warn', '--info', '--danger']) {
-          const color = css.getPropertyValue(token).trim();
-          for (const bg of [background, recessed]) {
-            expect(contrastRatio(color, bg), `${token} trên ${bg}`).toBeGreaterThanOrEqual(4.5);
+        return palette;
+      };
+      const lightExpected = {
+        page: '#FBF9F5',
+        card: '#FBF9F5',
+        recessed: '#F3EFE6',
+        raised: '#F4F0E9',
+        ink: '#1F1B16',
+        accent: '#1F4AA8',
+        hover: '#173A87',
+        fg: '#FFFFFF',
+        soft: '#E6EDFA',
+        onSoft: '#173A87',
+        borderInput: '#7A889E',
+        focus: '#C2571A',
+        due: '#8A4A10',
+      };
+      const darkExpected = {
+        page: '#161A20',
+        card: '#1D222B',
+        recessed: '#14181E',
+        raised: '#282F3A',
+        ink: '#EDEDED',
+        accent: '#A5C1FF',
+        hover: '#C1D4FF',
+        fg: '#0F1B36',
+        soft: '#1F3052',
+        onSoft: '#C1D4FF',
+        borderInput: '#74849B',
+        focus: '#FFC48A',
+        due: '#F0B56C',
+      };
+      // Hybrid: vỏ tối + vùng giấy .ash-paper-surface
+      const hybridChrome = checkSurface(shell, darkExpected);
+      const hybridPaper = checkSurface(paper, lightExpected);
+      expect(getComputedStyle(paper).getPropertyValue('--surface-paper-bg').trim()).toBe('#FBF9F5');
+      // Obsidian (dark + uniform)
+      shell.dataset.surfaceMode = 'uniform';
+      checkSurface(shell, darkExpected);
+      checkSurface(paper, darkExpected);
+      expect(getComputedStyle(paper).getPropertyValue('--surface-paper-bg').trim()).toBe('#1D222B');
+      // Ivory (light)
+      shell.dataset.theme = 'light';
+      checkSurface(shell, lightExpected);
+      checkSurface(paper, lightExpected);
+
+      // Xác nhận gỡ opacity-80 khỏi .pdf-tone-zoom-badge trong PdfReaderToolbar.tsx.
+      const builtinFs = 'fs';
+      const { readFileSync, existsSync } = (await import(/* @vite-ignore */ `node:${builtinFs}`)) as {
+        readFileSync: (path: string, encoding: string) => string;
+        existsSync: (path: string) => boolean;
+      };
+      const toolbarSrc = readFileSync('src/features/library/PdfReaderToolbar.tsx', 'utf8');
+      const zoomBadgeTag = toolbarSrc.match(/<span[^>]*pdf-tone-zoom-badge[^>]*>/)?.[0] ?? '';
+      expect(zoomBadgeTag).toContain('pdf-tone-zoom-badge');
+      expect(zoomBadgeTag).not.toMatch(/\bopacity-/);
+
+      // Xác nhận đóng gói ngoại tuyến phông Literata (400/500/600, latin + vietnamese + clinical, kèm OFL) và chuỗi dự phòng serif.
+      expect(darkComputed.getPropertyValue('--font-serif').trim())
+        .toBe('"Literata", "Georgia", "Cambria", "Times New Roman", serif');
+      const literataFaces = [...tokensCss.matchAll(/@font-face\s*\{[^}]*font-family:\s*"Literata"[^}]*\}/g)].map((m) => m[0]);
+      expect(literataFaces).toHaveLength(9);
+      for (const face of literataFaces) {
+        expect(face).toContain('font-style: normal');
+        expect(face).not.toMatch(/italic/i);
+      }
+      const builtinZlib = 'zlib';
+      const { brotliDecompressSync } = (await import(/* @vite-ignore */ `node:${builtinZlib}`)) as {
+        brotliDecompressSync: (input: Uint8Array) => Uint8Array;
+      };
+      const { readFileSync: readRawSync } = (await import(/* @vite-ignore */ `node:${builtinFs}`)) as {
+        readFileSync: (path: string) => Uint8Array;
+      };
+      const knownWoff2Tags = [
+        'cmap', 'head', 'hhea', 'hmtx', 'maxp', 'name', 'OS/2', 'post', 'cvt ', 'fpgm',
+        'loca', 'glyf', 'prep', 'CFF ', 'VORG', 'EBDT', 'EBLC', 'gasp', 'hdmx', 'kern',
+        'LTSH', 'PCLT', 'VDMX', 'vhea', 'vmtx', 'BASE', 'GDEF', 'GPOS', 'GSUB',
+      ];
+      const readWoff2Cmap = (file: string) => {
+        const buf = readRawSync(file);
+        const dv = new DataView(buf.buffer, buf.byteOffset, buf.byteLength);
+        const numTables = dv.getUint16(12);
+        const compLen = dv.getUint32(20);
+        let pos = 48;
+        const readU128 = () => {
+          let v = 0;
+          for (let i = 0; i < 5; i++) {
+            const b = buf[pos++];
+            v = (v << 7) | (b & 0x7f);
+            if (!(b & 0x80)) return v;
+          }
+          throw new Error('u128');
+        };
+        const tables: Array<{ tag: string; len: number }> = [];
+        for (let t = 0; t < numTables; t++) {
+          const flags = buf[pos++];
+          const idx = flags & 0x3f;
+          const tag = idx === 63
+            ? String.fromCharCode(buf[pos++], buf[pos++], buf[pos++], buf[pos++])
+            : knownWoff2Tags[idx] ?? '????';
+          const origLen = readU128();
+          const tx = (flags >> 6) & 3;
+          let len = origLen;
+          if ((tag === 'glyf' || tag === 'loca') && tx === 0) len = readU128();
+          else if (tag !== 'glyf' && tag !== 'loca' && tx !== 0) len = readU128();
+          tables.push({ tag, len });
+        }
+        const raw = brotliDecompressSync(buf.subarray(pos, pos + compLen));
+        let off = 0;
+        let cmapOff = -1;
+        for (const t of tables) {
+          if (t.tag === 'cmap') { cmapOff = off; break; }
+          off += t.len;
+        }
+        const cps = new Set<number>();
+        const cv = new DataView(raw.buffer, raw.byteOffset + cmapOff);
+        const nSub = cv.getUint16(2);
+        for (let i = 0; i < nSub; i++) {
+          const sub = cv.getUint32(8 + i * 8);
+          const fmt = cv.getUint16(sub);
+          if (fmt === 4) {
+            const segCount = cv.getUint16(sub + 6) / 2;
+            for (let s = 0; s < segCount; s++) {
+              const end = cv.getUint16(sub + 14 + s * 2);
+              const start = cv.getUint16(sub + 16 + segCount * 2 + s * 2);
+              if (start === 0xffff) continue;
+              for (let cp = start; cp <= end; cp++) cps.add(cp);
+            }
+          } else if (fmt === 12) {
+            const nG = cv.getUint32(sub + 12);
+            for (let g = 0; g < nG; g++) {
+              const start = cv.getUint32(sub + 16 + g * 12);
+              const end = cv.getUint32(sub + 20 + g * 12);
+              for (let cp = start; cp <= end; cp++) cps.add(cp);
+            }
           }
         }
+        return { size: buf.byteLength, cps };
       };
-      checkPaper('#FBF9F5', '#F3EFE6', '#1F1B16');
-      expect(getComputedStyle(paper).getPropertyValue('--accent').trim()).toBe('#B84730');
-      shell.dataset.surfaceMode = 'uniform';
-      checkPaper('#1D222B', '#14181E', '#EDEDED');
-      shell.dataset.theme = 'light';
-      checkPaper('#FBF9F5', '#F3EFE6', '#1F1B16');
+      let clinicalBytes = 0;
+      const clinicalCps = [
+        0x2070, 0x2074, 0x2075, 0x2076, 0x2077, 0x2078, 0x2079,
+        0x2080, 0x2081, 0x2082, 0x2083, 0x2084, 0x2085, 0x2086, 0x2087, 0x2088, 0x2089,
+        0x2264, 0x2265, 0x2248, 0x2192, 0x03BC,
+      ];
+      for (const subset of ['latin', 'vietnamese', 'clinical']) {
+        for (const weight of [400, 500, 600]) {
+          const rel = `src/assets/fonts/literata-${subset}-${weight}-normal.woff2`;
+          expect(existsSync(rel), rel).toBe(true);
+          if (subset === 'clinical') {
+            const { size, cps } = readWoff2Cmap(rel);
+            clinicalBytes += size;
+            for (const cp of clinicalCps) {
+              expect(cps.has(cp), `${rel} thiếu U+${cp.toString(16).toUpperCase()}`).toBe(true);
+            }
+          }
+        }
+      }
+      expect(clinicalBytes).toBeLessThanOrEqual(40 * 1024);
+      for (const [licFile, holder] of [
+        ['public/licenses/OFL-Inter.txt', 'Inter'],
+        ['public/licenses/OFL-JetBrains-Mono.txt', 'JetBrains Mono'],
+        ['public/licenses/OFL-Literata.txt', 'Literata'],
+      ] as const) {
+        expect(existsSync(licFile), licFile).toBe(true);
+        const licText = readFileSync(licFile, 'utf8');
+        expect(licText, licFile).toContain('SIL OPEN FONT LICENSE Version 1.1');
+        expect(licText, licFile).toContain(holder);
+      }
+      // Kiểm unicode-range Literata phủ đủ dấu tổ hợp tiếng Việt và toàn bộ ký hiệu lâm sàng (SpO₂, EtCO₂, PaCO₂, ≤, ≥, ≈, ±, ×, →, µ).
+      const inLiterataRange = (cp: number) => literataFaces.some((face) => {
+        const range = face.match(/unicode-range:\s*([^;]+)/)?.[1] ?? '';
+        return range.split(',').some((seg) => {
+          const m = seg.trim().match(/^U\+([\da-f]+)(?:-([\da-f]+))?$/i);
+          if (!m) return false;
+          const lo = Number.parseInt(m[1], 16);
+          const hi = m[2] ? Number.parseInt(m[2], 16) : lo;
+          return cp >= lo && cp <= hi;
+        });
+      });
+      for (const cp of [
+        0x0103, 0x0111, 0x01A1, 0x01B0, 0x1EC7, 0x1EF1, 0x0300, 0x0301, 0x0303, 0x0309, 0x0323,
+        0x00B1, 0x00D7, 0x00B5, 0x03BC, 0x2070, 0x2074, 0x2079, 0x2080, 0x2082, 0x2089, 0x2192, 0x2248, 0x2264, 0x2265,
+      ]) {
+        expect(inLiterataRange(cp), `U+${cp.toString(16).toUpperCase()}`).toBe(true);
+      }
+
+      // Kiểm âm: hạ chữ < 4,5:1, hạ alpha *-soft, hạ --monitor-* sáng, hạ viền focus PDF, hạ --border-input < 3,0:1 (hoặc trùng --border), hoặc dùng --coral/--monitor-* làm màu chữ đều phải thất bại.
+      expect(validateSurfaceContract({ ...hybridPaper, accentOnSoft: '#7390D4' }, tokensCss))
+        .toContain('--accent-on-soft trên --accent-soft < 4.5:1');
+      expect(validateSurfaceContract({ ...hybridChrome, textTokens: { ...hybridChrome.textTokens, '--ok': '#4CA87A' } }, tokensCss))
+        .toContain('--ok trên 1×--ok-soft (--bg-raised) < 4.5:1');
+      expect(validateSurfaceContract({ ...hybridChrome, textTokens: { ...hybridChrome.textTokens, '--info': '#4AA3DF' } }, tokensCss))
+        .toContain('--info trên 1×--info-soft (--bg-raised) < 4.5:1');
+      expect(validateSurfaceContract({ ...hybridPaper, monitorTokens: { ...hybridPaper.monitorTokens, '--monitor-capno': '#E09F3E' } }, tokensCss))
+        .toContain('--monitor-capno trên --bg-page < 3.0:1');
+      expect(validateSurfaceContract({ ...hybridChrome, pdfFocusInk: '#FFC48A', pdfFocusHalo: '#FFC48A' }, tokensCss))
+        .toContain('viền focus PDF trên white < 3.0:1');
+      expect(validateSurfaceContract({ ...hybridPaper, borderInput: '#7F8DA3' }, tokensCss))
+        .toContain('--border-input trên --bg-recessed < 3.0:1');
+      expect(validateSurfaceContract({ ...hybridChrome, borderInput: 'rgba(237, 237, 237, 0.15)' }, tokensCss))
+        .toContain('--border-input trên --bg-card < 3.0:1');
+      expect(validateSurfaceContract({ ...hybridChrome, borderInput: hybridChrome.border }, tokensCss))
+        .toContain('--border-input trùng --border');
+      expect(validateSurfaceContract(hybridChrome, '.bad { color: var(--coral); }'))
+        .toContain('dùng --coral hoặc --monitor-* làm màu chữ');
+      expect(validateSurfaceContract(hybridChrome, '.bad { color: var(--monitor-ecg); }'))
+        .toContain('dùng --coral hoặc --monitor-* làm màu chữ');
+      // Kiểm viền focus PDF độc lập khỏi --focus-ring và không bị control-states.css ghi đè.
+      expect(tokensCss).toContain(':not(.pdf-link-hotspot):focus-visible');
+      expect(tokensCss).toMatch(/\.pdf-link-hotspot:focus-visible\s*\{[\s\S]*var\(--pdf-link-focus-ink\)[\s\S]*var\(--pdf-link-focus-halo\)/);
+      expect(tokensCss).toMatch(/\.setup-check-box\s*\{[\s\S]*border:\s*1px solid var\(--border-input\)/);
     } finally {
       styleEl.remove();
       meta.remove();
@@ -2514,10 +2907,59 @@ describe('RestorePreflightDialog từ Cài đặt trên thanh tiêu đề', () =
     await clickButton('[data-testid="restore-overwrite-ack-checkbox"]');
     await clickButton('[data-testid="restore-preflight-confirm-btn"]');
     expect(mockedApi.backupConfirmRestore).toHaveBeenCalledWith('tok-settings-reg-1', true);
-    expect(container!.querySelector('dialog[open]')).toBeNull();
+    expect(container!.querySelector('dialog.restore-preflight')).toBeNull();
+    expect(container!.querySelector('dialog.settings-overlay[open]')).not.toBeNull();
     expect(container!.querySelector('[data-testid="settings-view"]')).not.toBeNull();
-    expect(container!.textContent).toContain('Đã khôi phục dữ liệu từ bản sao lưu.');
+    expect(container!.textContent).toContain('Đã khôi phục 1 tệp.');
     expect(mockedApi.backupCancelRestorePreflight).not.toHaveBeenCalled();
+
+    await clickButton('dialog.settings-overlay [aria-label="Đóng Cài đặt"]');
+    expect(container!.querySelector('dialog[open]')).toBeNull();
+    expect(container!.textContent).toContain('Đã khôi phục dữ liệu từ bản sao lưu.');
+  });
+
+  it.each([
+    { label: 'không lỗi dọn dẹp', cleanupWarning: null },
+    { label: 'có cảnh báo dọn dẹp', cleanupWarning: 'Không xóa được thư mục tạm sau khi khôi phục' },
+  ])('khôi phục ở điện thoại 390px giữ hộp Cài đặt mở và hiện đủ kết quả ($label)', async ({ cleanupWarning }) => {
+    vi.stubGlobal('innerWidth', 390);
+    vi.spyOn(navigator, 'userAgent', 'get').mockReturnValue('Android 16');
+    mockSettingsPreflight();
+    mockedApi.backupConfirmRestore.mockResolvedValueOnce({
+      restoredFiles: 7,
+      schemaVersion: 1,
+      restoredPdfs: 1,
+      syncPaused: true,
+      preRestoreBackupFile: 'ash_backup_pre_restore_390.zip',
+      activeExamSessionId: null,
+      recoveredFromLockedStore: false,
+      cleanupWarning,
+    });
+    await act(async () => root!.render(<App />));
+    await clickButton('.mobile-topbar [aria-label="Cài đặt"]');
+    const overlayBefore = container!.querySelector<HTMLDialogElement>('dialog.settings-overlay[open]')!;
+    expect(overlayBefore).not.toBeNull();
+    await clickButton('#settings-tab-sync');
+    await clickButton('[aria-controls="settings-sync-backup"]');
+    const panelBefore = container!.querySelector('#settings-sync-backup')!;
+    expect(panelBefore).not.toBeNull();
+    await clickButton('[data-testid="backup-restore-dialog-btn"]');
+    await clickButton('[data-testid="restore-overwrite-ack-checkbox"]');
+    await clickButton('[data-testid="restore-preflight-confirm-btn"]');
+
+    expect(mockedApi.backupConfirmRestore).toHaveBeenCalledWith('tok-settings-reg-1', true);
+    expect(container!.querySelector('dialog.restore-preflight')).toBeNull();
+    expect(container!.querySelector('dialog.settings-overlay[open]')).toBe(overlayBefore);
+    // Không tháo và dựng lại SyncAndBackupPanel.
+    expect(container!.querySelector('#settings-sync-backup')).toBe(panelBefore);
+    expect(container!.textContent).toContain('Đã khôi phục 7 tệp.');
+    if (cleanupWarning) {
+      expect(container!.textContent).toContain(cleanupWarning);
+    }
+
+    await clickButton('dialog.settings-overlay [aria-label="Đóng Cài đặt"]');
+    expect(container!.querySelector('dialog[open]')).toBeNull();
+    expect(container!.textContent).toContain('Đã khôi phục dữ liệu từ bản sao lưu.');
   });
 });
 

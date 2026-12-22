@@ -122,7 +122,7 @@ export async function restoreSeed(a, run, c, pause = delay, hash = sha256) {
     await stageBackup(a,run,pause);
     step = 'về Hôm nay';
     await goHome(a,c,pause);
-    // Ưu tiên Thêm ở bản cũ (giữ nguyên trang Cài đặt); bản #192 bỏ Thêm nên mở trực tiếp Cài đặt.
+    // Bản #192 bỏ Thêm trên mobile nên mở trực tiếp Cài đặt (dialog giữ mở sau khôi phục để giữ kết quả chi tiết cho tới khi goHome bấm Đóng Cài đặt); giữ nhánh Thêm cho bản cũ.
     const navEntry = await wait('Cài đặt hoặc Thêm', nodes => button(nodes, /^Thêm$/) ?? button(nodes, /^Cài đặt$/));
     tap(navEntry);
     if (/^Thêm$/.test(navEntry.label)) {

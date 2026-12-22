@@ -53,7 +53,10 @@ test('Seed NP05J · WebView 159 tách nhãn CheckBox trong preflight ZIP ngoài'
 
 test('Seed NP05J · SAF đến xác nhận có kiểm lại hash và nút bật dù checked vẫn false', async () => {
   const node = (label,extra = {}) => ({ label, cls:'Button', visible:true, clickable:true, b:label, ...extra });
-  const home = [node('Tổng quan học tập',{ cls:'TextView' }),node('Cài đặt')];
+  const home = [
+    node('ASH', { cls: 'TextView', parent: 'Thanh tiêu đề di động', clickable: false }),
+    node('Cài đặt', { parent: 'Thanh tiêu đề di động' }),
+  ];
   const box = node('',{ cls:'CheckBox',checked:false,b:[117,1759,164,1806] });
   const pre = [node('Kiểm tra & xác nhận khôi phục dữ liệu'),node('Tệp ZIP ngoài: ash_ui_audit_seed.zip'),
     node(seedHash.slice(0,12)),box,node('Tôi đã đối chiếu số liệu',{ cls:'TextView',b:[189,1759,1332,1838] })];
@@ -62,7 +65,8 @@ test('Seed NP05J · SAF đến xác nhận có kiểm lại hash và nút bật 
       [node('Khôi phục từ tệp ZIP'),node('Khôi phục…')],null,
       [...pre,node('Xác nhận khôi phục',{clickable:false})],
       [...pre.map((n,i) => i === 2 && mismatch ? node('sai hash') : n),node('Xác nhận khôi phục')],
-      [...home,node('Đã khôi phục 7 tệp.')]];
+      [node('Cài đặt', { cls: 'Dialog', clickable: false }), node('Đóng Cài đặt'), node('Đã khôi phục 7 tệp.')],
+      home];
     let i = 0;
     const taps = [], run = {};
     const a = { usb:true,name:qaPkg,verifyDevice() {},info:{width:1504,height:2400},
