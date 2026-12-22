@@ -1020,6 +1020,10 @@ describe('Trạng thái điều hướng câu hỏi (RM-10)', () => {
     await act(async () => container!.querySelector<HTMLButtonElement>('.option-btn')!.click());
     expectStatus(current, 'Câu 1: Đã trả lời (nháp)', 'pencil');
     expect(nav.innerHTML).not.toMatch(/đúng|sai|bỏ trống|is-correct|is-wrong|is-unanswered|lucide-check|lucide-x/i);
+    const qpick = container!.querySelector<HTMLSelectElement>('select.study-qpick');
+    expect(qpick).not.toBeNull();
+    expect(qpick!.innerHTML).not.toMatch(/(?::|,)\s*(?:Đúng|Sai|Bỏ trống)\b/i);
+    expect(qpick!.getAttribute('aria-label') ?? '').not.toMatch(/(?::|,)\s*(?:Đúng|Sai|Bỏ trống)\b/i);
   });
 
   it.each([true, false])('xem lại Thi thử tách 8 câu sai và 2 câu bỏ trống (desktop=%s)', async desktop => {
@@ -5518,6 +5522,10 @@ describe('WorkbenchView', () => {
     expect(container!.querySelector('.option-list svg.lucide-check, .option-list svg.lucide-x')).toBeNull();
     expect(container!.querySelector('button.term-link')).toBeNull();
     expect(container!.querySelector('.clue-mark')).toBeNull();
+    const examQpick = container!.querySelector<HTMLSelectElement>('select.study-qpick');
+    expect(examQpick).not.toBeNull();
+    expect(examQpick!.innerHTML).not.toMatch(/(?::|,)\s*(?:Đúng|Sai|Bỏ trống)\b/i);
+    expect(examQpick!.getAttribute('aria-label') ?? '').not.toMatch(/(?::|,)\s*(?:Đúng|Sai|Bỏ trống)\b/i);
   });
 
   it('PO06 (#197) · previousAttempt hiển thị đủ 5 dạng câu và ẩn khi null', async () => {
@@ -6653,6 +6661,14 @@ describe('WorkbenchView', () => {
         }
       };
       scan();
+      // Kiểm tra select.study-qpick (option + aria-label) không lộ Đúng/Sai/Bỏ trống
+      const qpick = container!.querySelector<HTMLSelectElement>('select.study-qpick');
+      if (qpick) {
+        expect(qpick.innerHTML, `${label}: qpick options`).not.toMatch(/(?::|,)\s*(?:Đúng|Sai|Bỏ trống)\b/i);
+        expect(qpick.getAttribute('aria-label') ?? '', `${label}: qpick aria-label`).not.toMatch(
+          /(?::|,)\s*(?:Đúng|Sai|Bỏ trống)\b/i,
+        );
+      }
       // Mở hộp Thêm và quét cả bên trong hộp Thêm + bấm Thuật ngữ (nếu hiện trên desktop) phải KHÔNG tra thuật ngữ ẩn
       const moreTrigger = container!.querySelector<HTMLButtonElement>('.study-tools-trigger');
       if (moreTrigger) {
@@ -6688,11 +6704,16 @@ describe('WorkbenchView', () => {
     });
     await assertZeroLeak('Gia sư chưa kiểm tra');
 
-    // 2. Thi thử đang làm
+    // 2. Thi thử đang làm (DTO navItems cố tình bơm sẵn isSubmitted/isCorrect/isUnanswered)
+    const poisonedExamNav = [
+      { ...tutorUnchecked.navItems[0], isSubmitted: true, isCorrect: true, isUnanswered: false },
+      { ...tutorUnchecked.navItems[1], isSubmitted: true, isCorrect: false, isUnanswered: true, isFlagged: true },
+    ];
     const examInProgress: StudySessionStateDto = {
       ...tutorUnchecked,
       session: { ...tutorUnchecked.session, id: 'sess-leak-exam', mode: 'exam', remainingMs: 600_000 },
       activeItem: makePoisonedItem(1),
+      navItems: poisonedExamNav,
     };
     mockedApi.studyGetSessionState.mockResolvedValueOnce(examInProgress);
     await act(async () => {
@@ -6700,7 +6721,7 @@ describe('WorkbenchView', () => {
     });
     await assertZeroLeak('Thi thử');
 
-    // 3. Ca nhiều bước chưa khóa (bước 1 mở chưa khóa)
+    // 3. Ca nhiều bước chưa khóa (bước 1 mở chưa khóa, navItems cố tình bơm điểm)
     const examCaseUnlocked: StudySessionStateDto = {
       ...examInProgress,
       session: { ...examInProgress.session, id: 'sess-leak-case' },
@@ -6715,6 +6736,7 @@ describe('WorkbenchView', () => {
           previousStepItemOrdinal: null,
         },
       }),
+      navItems: poisonedExamNav,
     };
     mockedApi.studyGetSessionState.mockResolvedValueOnce(examCaseUnlocked);
     await act(async () => {

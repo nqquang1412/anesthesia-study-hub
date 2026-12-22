@@ -433,7 +433,7 @@ export function WorkbenchSubbar({
               disabled={isSessionBusy}
               aria-label="Thiết lập"
               onClick={onBackToSetup}
-              className="quiet-btn study-back-btn"
+              className="quiet-btn study-back-btn min-h-touch"
             >
               <ArrowLeft size={16} aria-hidden="true" />
               <span className="study-full">Thiết lập</span>
@@ -449,7 +449,10 @@ export function WorkbenchSubbar({
           currentSession.status === 'inProgress' ? (
             <span className="study-exam-clock font-mono tabular-nums" role="timer" aria-live="off">
               <Clock size={14} aria-hidden="true" />
-              <span>Thi thử, {formatCountdownMs(examRemainingMs ?? currentSession.remainingMs ?? 0)}</span>
+              <span>
+                <span className="study-clock-prefix">Thi thử, </span>
+                {formatCountdownMs(examRemainingMs ?? currentSession.remainingMs ?? 0)}
+              </span>
             </span>
           ) : (
             <span
@@ -527,7 +530,7 @@ export function WorkbenchSubbar({
                 })}
               </nav>
 
-              <div className="study-qpick-wrap">
+              <div className="study-qpick-wrap min-h-touch">
                 <span className="study-qpick-compact tabular-nums" aria-hidden="true">
                   Câu {activeItem.itemOrdinal}/{navItems.length}
                 </span>
@@ -554,7 +557,7 @@ export function WorkbenchSubbar({
                   }
                 }}
                 aria-label="Câu hỏi trước"
-                className="quiet-btn"
+                className="quiet-btn min-h-touch"
               >
                 <ChevronLeft size={16} aria-hidden="true" />
               </button>
@@ -572,7 +575,7 @@ export function WorkbenchSubbar({
                   }
                 }}
                 aria-label="Câu hỏi tiếp theo"
-                className="quiet-btn"
+                className="quiet-btn min-h-touch"
               >
                 <ChevronRight size={16} aria-hidden="true" />
               </button>
@@ -580,21 +583,22 @@ export function WorkbenchSubbar({
           )}
         </div>
 
+        {canFlag && activeItem && (
+          <button
+            type="button"
+            disabled={isSessionBusy}
+            aria-pressed={activeItem.isFlagged}
+            aria-label={activeItem.isFlagged ? 'Bỏ đánh dấu câu' : 'Đánh dấu câu'}
+            title={activeItem.isFlagged ? 'Bỏ đánh dấu' : 'Đánh dấu câu'}
+            onClick={onToggleFlag}
+            className={`quiet-btn study-flag-btn min-h-touch${activeItem.isFlagged ? ' is-flagged' : ''}`}
+          >
+            <Bookmark size={16} aria-hidden="true" />
+            <span className="study-tool-label">{activeItem.isFlagged ? 'Bỏ dấu' : 'Đánh dấu'}</span>
+          </button>
+        )}
+
         <div className="study-tools-bar">
-          {canFlag && activeItem && (
-            <button
-              type="button"
-              disabled={isSessionBusy}
-              aria-pressed={activeItem.isFlagged}
-              aria-label={activeItem.isFlagged ? 'Bỏ đánh dấu câu' : 'Đánh dấu câu'}
-              title={activeItem.isFlagged ? 'Bỏ đánh dấu' : 'Đánh dấu câu'}
-              onClick={onToggleFlag}
-              className={`quiet-btn study-flag-btn${activeItem.isFlagged ? ' is-flagged' : ''}`}
-            >
-              <Bookmark size={16} aria-hidden="true" />
-              <span className="study-tool-label">{activeItem.isFlagged ? 'Bỏ dấu' : 'Đánh dấu'}</span>
-            </button>
-          )}
 
           {canOpenBook && (
             <button
@@ -603,7 +607,7 @@ export function WorkbenchSubbar({
               aria-label="Mở sách PDF"
               title={isDesktop ? 'Mở sách PDF (Ctrl+\\)' : 'Mở sách PDF'}
               onClick={isDesktop ? onToggleSplitPane : onOpenMobilePdf}
-              className={`quiet-btn${isDesktop && splitOpen && rightTab === 'pdf' ? ' is-active' : ''}`}
+              className={`quiet-btn min-h-touch${isDesktop && splitOpen && rightTab === 'pdf' ? ' is-active' : ''}`}
             >
               <BookOpen size={16} aria-hidden="true" />
               <span className="study-tool-label">Sách</span>
@@ -615,7 +619,7 @@ export function WorkbenchSubbar({
               type="button"
               disabled={isSessionBusy}
               onClick={onFinishSession}
-              className={isStrictExam ? 'secondary-btn study-finish-exam' : 'quiet-btn study-finish-tutor'}
+              className={isStrictExam ? 'secondary-btn study-finish-exam min-h-touch' : 'quiet-btn study-finish-tutor min-h-touch'}
             >
               <span>{isStrictExam ? 'Nộp bài thi' : 'Kết thúc'}</span>
             </button>
@@ -626,7 +630,7 @@ export function WorkbenchSubbar({
               <button
                 ref={triggerRef}
                 type="button"
-                className="quiet-btn study-tools-trigger"
+                className="quiet-btn study-tools-trigger min-h-touch"
                 aria-label="Thêm thao tác học"
                 aria-haspopup="dialog"
                 aria-expanded={moreOpen}
