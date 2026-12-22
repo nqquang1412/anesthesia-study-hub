@@ -199,15 +199,13 @@
       "stylelint": ["04e74230a2246e092311d3db","1becbdfee73e1f54c23b669b","1bff614e8a262daea2e4d9ff","258f5afdf76b98d3f01ff80f","30f462182e6792227a307f39","45947a08e76cc9d598b9f3b0","5ffcbfe9f0dafb7ed46cddb9","8588e5cce515475f63605a88","86eb025a05fec0a849da2b19","99843b92273430aaa1eb0c5c","c5cea0960a7c7a3fddf15eb4","f0f422dfa1054e50dc81c8fd"]
     },
     "src/styles/components/settings-controls.css": {
-      "spacing-mixed": ["e8d27d9f58c6e406eeb5b729"],
-      "stylelint": ["06bb8c3516d9e40cfa5b22f8","0933ce432b7ad5620bf4b8b4","0e28cd91fcfd6e3907837218","5a10a886691f4e7cfd574954","7c9fb1b69a9ce3dc52e00b02","fb4a67caa24ca11cf3a4b5ed"]
+      "spacing-mixed": ["e8d27d9f58c6e406eeb5b729"]
     },
     "src/styles/components/settings-layout.css": {
       "@container": ["8c4e10878e9ea5c8205e07ad"]
     },
     "src/styles/components/settings.css": {
-      "spacing-mixed": ["dd7f95acd72aa3df37409951"],
-      "stylelint": ["081ce9c2ea2e03380aab2094","33225e096f2cb3463a77089c","502f7c766bc9694c86519f0f","bb109319ca4673cf1b99b6f3","eb232fb306de25fff1ea55d8","f35c59ca2d78881aec8b7b35"]
+      "spacing-mixed": ["dd7f95acd72aa3df37409951"]
     },
     "src/styles/components/shell-insets.css": {
       "hex": ["56ba08567d3a6b8970bd3ce4","f5c7dea88667fbdd7e7adf20"],

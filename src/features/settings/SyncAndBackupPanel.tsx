@@ -1300,7 +1300,7 @@ export function SyncAndBackupPanel({
                   {syncStatus?.accountLabel ?? 'Đồng bộ đám mây'}
                 </span>
                 <span
-                  className="settings-status-badge inline-flex items-center gap-1.5 text-xs font-medium"
+                  className="settings-status-badge inline-flex items-center gap-1.5 text-label font-medium"
                   data-testid="sync-status-badge"
                   data-tone={syncMeta.tone}
                 >
@@ -1319,7 +1319,7 @@ export function SyncAndBackupPanel({
               </div>
               <div
                 data-testid="drive-pending-outbox"
-                className="settings-row-desc tabular-nums"
+                className="settings-row-desc num"
               >
                 {formatVi(syncStatus?.pendingOutboxCount ?? 0)} thay đổi cục bộ chờ đồng bộ
                 {' · '}
@@ -1462,11 +1462,11 @@ export function SyncAndBackupPanel({
               {bookTransferProgress && (
                 <div
                   data-testid="drive-transfer-progress"
-                  className="settings-subpanel settings-subpanel--recessed mt-2 flex w-full flex-col gap-2 rounded-lg border p-3 text-sm"
+                  className="settings-subpanel settings-subpanel--recessed mt-2 flex w-full flex-col gap-2 rounded-lg border p-3 text-body"
                 >
                   {bookTransferProgress.isBatch && (
-                    <label className="flex w-full flex-col gap-1 text-xs">
-                      <span className="tabular-nums">
+                    <label className="flex w-full flex-col gap-1 text-label">
+                      <span className="num">
                         Tiến trình lô ({bookTransferProgress.direction === 'upload' ? 'Tải lên' : 'Tải về'}): cuốn{' '}
                         {formatVi(bookTransferProgress.currentIndex)}/{formatVi(bookTransferProgress.total)} ·{' '}
                         {formatVi(
@@ -1496,8 +1496,8 @@ export function SyncAndBackupPanel({
                       />
                     </label>
                   )}
-                  <label className="flex w-full flex-col gap-1 text-sm">
-                    <span className="truncate tabular-nums">
+                  <label className="flex w-full flex-col gap-1 text-body">
+                    <span className="truncate num">
                       {bookTransferProgress.direction === 'upload' ? 'Đã tải lên Drive' : 'Đang tải về'}{' '}
                       {bookTransferProgress.isBatch ? `(${bookTransferProgress.bookTitle}) ` : ''}
                       {bookTransferProgress.bookPercent}%
@@ -1512,11 +1512,11 @@ export function SyncAndBackupPanel({
                   {bookTransferProgress.isBatch && (
                     <div className="flex flex-wrap items-center justify-between gap-2">
                       {bookTransferProgress.cancelling ? (
-                        <span className="settings-tone-warn text-xs">
+                        <span className="settings-tone-warn text-label">
                           Đang dừng sau khi hoàn tất cuốn hiện tại...
                         </span>
                       ) : (
-                        <span className="settings-tone-muted text-xs">
+                        <span className="settings-tone-muted text-label">
                           Đang xử lý tuần tự từng cuốn để bảo toàn dữ liệu.
                         </span>
                       )}
@@ -1545,7 +1545,7 @@ export function SyncAndBackupPanel({
                   {missingOnDrive.length === 0 && missingLocally.length === 0 ? (
                     <div
                       data-testid="drive-books-synced-empty"
-                      className="settings-subpanel rounded-lg border px-3 py-2 text-xs"
+                      className="settings-subpanel rounded-lg border px-3 py-2 text-label"
                       data-tone="ok"
                     >
                       {remoteBooks.length === 0 && localBooks.filter((b) => b.fileSizeBytes > 0).length === 0
@@ -1560,7 +1560,7 @@ export function SyncAndBackupPanel({
                       className="settings-subpanel flex flex-col gap-2 rounded-lg border p-3"
                     >
                       <div className="flex flex-wrap items-center justify-between gap-2">
-                        <span className="settings-subpanel-title text-xs font-semibold">
+                        <span className="settings-subpanel-title text-body font-semibold num">
                           Thiếu trên Drive ({formatVi(missingOnDrive.length)})
                         </span>
                         <button
@@ -1581,8 +1581,8 @@ export function SyncAndBackupPanel({
                           className="settings-subpanel-item flex flex-wrap items-center justify-between gap-2 border-t pt-2"
                         >
                           <div className="min-w-0 flex-1">
-                            <div className="truncate text-sm font-medium">{book.title}</div>
-                            <div className="settings-row-meta tabular-nums">
+                            <div className="truncate text-body font-medium">{book.title}</div>
+                            <div className="settings-row-meta num">
                               {formatBytesVi(book.fileSizeBytes)} · {formatVi(book.pageCount)} trang · Chưa có trên Drive
                             </div>
                           </div>
@@ -1597,7 +1597,7 @@ export function SyncAndBackupPanel({
                       className="settings-subpanel flex flex-col gap-2 rounded-lg border p-3"
                     >
                       <div className="flex flex-wrap items-center justify-between gap-2">
-                        <span className="settings-subpanel-title text-xs font-semibold">
+                        <span className="settings-subpanel-title text-body font-semibold num">
                           Thiếu trên thiết bị này ({formatVi(missingLocally.length)})
                         </span>
                         <button
@@ -1618,8 +1618,8 @@ export function SyncAndBackupPanel({
                           className="settings-subpanel-item flex flex-wrap items-center justify-between gap-2 border-t pt-2"
                         >
                           <div className="min-w-0 flex-1">
-                            <div className="truncate text-sm font-medium">{rb.name}</div>
-                            <div className="settings-row-meta tabular-nums">
+                            <div className="truncate text-body font-medium">{rb.name}</div>
+                            <div className="settings-row-meta num">
                               {formatBytesVi(rb.sizeBytes)} · Chưa có tệp PDF trên máy
                             </div>
                           </div>
@@ -1645,7 +1645,7 @@ export function SyncAndBackupPanel({
                       className="settings-subpanel rounded-lg border p-3"
                     >
                       <summary
-                        className="settings-subpanel-summary flex min-h-11 cursor-pointer list-none items-center justify-between gap-2 text-xs font-semibold md:min-h-8 [&::-webkit-details-marker]:hidden"
+                        className="settings-subpanel-summary flex min-h-11 cursor-pointer list-none items-center justify-between gap-2 text-body font-semibold num md:min-h-8 [&::-webkit-details-marker]:hidden"
                       >
                         <span>Đã có trên cả máy và Drive ({formatVi(syncedRemoteBooks.length)})</span>
                         <span className="settings-tone-muted font-normal">
@@ -1659,8 +1659,8 @@ export function SyncAndBackupPanel({
                             className="settings-subpanel-item flex flex-wrap items-center justify-between gap-2 border-t pt-2"
                           >
                             <div className="min-w-0 flex-1">
-                              <div className="truncate text-sm font-medium">{rb.name}</div>
-                              <div className="settings-row-meta tabular-nums">
+                              <div className="truncate text-body font-medium">{rb.name}</div>
+                              <div className="settings-row-meta num">
                                 {formatBytesVi(rb.sizeBytes)} · Đã có trên máy
                               </div>
                             </div>
@@ -1686,11 +1686,11 @@ export function SyncAndBackupPanel({
               <div className="settings-row-label">Gói đồng bộ (.zip)</div>
               <div className="settings-row-desc">Gói v1 có thẻ liên kết, không chứa lưu đồ và Sổ tay. Dùng sao lưu kho để giữ cả nháp và lịch sử luyện.</div>
               <div className="settings-row-desc">
-                <span data-testid="sync-pending-outbox" className="tabular-nums">
+                <span data-testid="sync-pending-outbox" className="num">
                   {formatVi(syncStatus?.pendingOutboxCount ?? 0)}
                 </span>{' '}
                 thay đổi chờ ·{' '}
-                <span className="tabular-nums">{formatVi(syncStatus?.appliedEventsCount ?? 0)}</span>{' '}
+                <span className="num">{formatVi(syncStatus?.appliedEventsCount ?? 0)}</span>{' '}
                 đã hợp nhất
               </div>
             </div>
@@ -1723,7 +1723,8 @@ export function SyncAndBackupPanel({
 
           {localExportResult && (
             <div className="settings-inline-note break-all">
-              {localExportResult.archivePath} · {formatBytesVi(localExportResult.archiveBytes)}
+              <span className="font-mono">{localExportResult.archivePath}</span> ·{' '}
+              <span className="num">{formatBytesVi(localExportResult.archiveBytes)}</span>
             </div>
           )}
 
@@ -1777,7 +1778,7 @@ export function SyncAndBackupPanel({
                   </div>
                 </div>
                 <div className="settings-row-actions">
-                  <label className="inline-flex min-h-touch min-w-12 cursor-pointer items-center justify-center gap-2 text-sm">
+                  <label className="inline-flex min-h-touch min-w-12 cursor-pointer items-center justify-center gap-2 text-label">
                     <input
                       type="checkbox"
                       checked={includePdfsBackup}
@@ -1867,12 +1868,12 @@ export function SyncAndBackupPanel({
                         {formatBackupKindVi(entry.backupKind)}
                       </span>
                     </div>
-                    <div className="settings-row-meta truncate" title={entry.fileName}>
+                    <div className="settings-row-meta font-mono truncate" title={entry.fileName}>
                       {entry.fileName}
                     </div>
                   </div>
                   <div className="settings-row-actions flex items-center gap-3">
-                    <div className="settings-row-meta text-right tabular-nums">
+                    <div className="settings-row-meta text-right num">
                       {formatBytesVi(entry.archiveBytes)} ·{' '}
                       {entry.includesPdfs ? 'Gồm PDF' : 'Chỉ dữ liệu'}
                     </div>

@@ -7,6 +7,7 @@ import { catalog, verifyCatalog } from './ds-catalog.mjs';
 import { css, dialog, fixture, panel, primitive, tsx } from './ds-fixtures.mjs';
 import { measure } from './ds-measure.mjs';
 import { advance, check, debtFile, milestoneSignals, selectBase, serialize, snapshot } from './ds-ratchet.mjs';
+import { analyzeTypography, TYPE_ROLES } from './ds-scale-check.mjs';
 import { deck, imeFile, imeNames, productFile, readSources } from './ds-source.mjs';
 
 const original = await measure(fixture());
@@ -302,7 +303,7 @@ test('chỉ đổi một tệp của bộ kiểm, mốc, cấu hình hoặc cata
   const ci = readFileSync('.github/workflows/ci.yml', 'utf8');
   const block = ci.split('            frontend:')[1].split('            kotlin:')[0];
   const patterns = [...block.matchAll(/- '([^']+)'/g)].map(m => m[1]);
-  for (const file of ['scripts/ds-metrics.mjs', 'scripts/ds-test.mjs', 'scripts/ds-fixtures.mjs', debtFile,
+  for (const file of ['scripts/ds-metrics.mjs', 'scripts/ds-scale-check.mjs', 'scripts/ds-test.mjs', 'scripts/ds-fixtures.mjs', debtFile,
     'stylelint.config.mjs', 'docs/design/TOKENS.md', 'package.json', 'package-lock.json']) {
     assert.ok(patterns.some(p => matchesGlob(file, p)), file);
   }
@@ -1181,4 +1182,72 @@ test('RM-18 · kiểm dương 100% cặp màu/viền nguồn thật và kiểm �
   assert.ok(sidebarIssues.some(d => d.rule === 'tương phản chữ' && d.prop === '--text-muted' && d.value.includes('/ --bg-sidebar')), 'phải bắt lỗi chữ nền đặc trên --bg-sidebar');
   assert.ok(sidebarIssues.some(d => d.rule === 'tương phản viền' && d.prop === '--border-input' && d.value.includes('/ --bg-sidebar')), 'phải bắt lỗi --border-input trên --bg-sidebar');
   assert.ok(sidebarIssues.some(d => d.rule === 'tương phản đồ họa' && d.prop === '--monitor-ecg' && d.value.includes('/ --bg-sidebar')), 'phải bắt lỗi --monitor-* trên --bg-sidebar');
+});
+
+test('RM-17a · kiểm dương 7 vai trò --type-*, .num, phạm vi Cài đặt và kiểm âm mọi vi phạm thang chữ', async () => {
+  const realFiles = readSources();
+  const ok = await analyzeTypography(realFiles);
+  assert.deepEqual(ok.issues, [], JSON.stringify(ok.issues));
+  assert.equal(ok.scoped.text10, 0);
+  assert.equal(ok.scoped.text11, 0);
+  assert.equal(ok.scoped.cssSub12, 0);
+  assert.equal(ok.scoped.textXs, 0);
+  assert.equal(ok.scoped.legacyTwText, 0);
+  assert.equal(ok.scoped.cssFontLiterals, 0);
+  assert.equal(ok.scoped.cssMono, 0);
+  assert.equal(ok.scoped.monoWithVi, 0);
+  assert.equal(ok.scoped.weight700, 0);
+  assert.equal(ok.scoped.inlineStyle, 0);
+  assert.equal(ok.scoped.headingBelowBody, 0);
+  assert.equal(TYPE_ROLES.length, 7);
+
+  const mutate = (file, fn) => {
+    const copy = new Map(realFiles);
+    const prev = copy.get(file);
+    const next = fn(prev);
+    assert.notEqual(next, prev, `Đột biến không đổi ${file}`);
+    copy.set(file, next);
+    return analyzeTypography(copy);
+  };
+
+  // Kiểm âm nền: thiếu token --type-*, thiếu @theme inline, thiếu @source inline, thiếu .num.
+  const noCaption = await mutate('src/styles/tokens/scales.css', s => s.replace('--type-caption: 0.75rem;', ''));
+  assert.ok(noCaption.issues.some(d => d.rule === 'nền thang chữ' && d.value.includes('--type-caption')));
+
+  const noTheme = await mutate('src/styles/tokens/scales.css', s => s.replace('--text-body: var(--type-body);', ''));
+  assert.ok(noTheme.issues.some(d => d.rule === 'nền thang chữ' && d.value.includes('--text-body')));
+
+  const noSource = await mutate('src/styles/tokens/scales.css', s => s.replace('text-display', ''));
+  assert.ok(noSource.issues.some(d => d.rule === 'nền thang chữ' && d.value.includes('text-display')));
+
+  const badNum = await mutate('src/styles/components/base.css', s => s.replace('font-family: var(--font-sans);\n  font-variant-numeric: tabular-nums;', 'font-variant-numeric: tabular-nums;'));
+  assert.ok(badNum.issues.some(d => d.rule === 'tiện ích .num'));
+
+  // Kiểm âm Cài đặt: cỡ tùy ý, text-xs/sm, literal CSS, <13px ngoài caption, heading < thân, weight 700, mono chữ Việt, >2 style.
+  for (const [file, target, replacement, rule] of [
+    ['src/features/settings/SyncAndBackupPanel.tsx', 'text-label font-medium', 'text-[11px] font-medium', 'cỡ chữ tùy ý'],
+    ['src/features/settings/SyncAndBackupPanel.tsx', 'text-label font-medium', 'text-[10px] font-medium', 'cỡ chữ tùy ý'],
+    ['src/features/settings/SyncAndBackupPanel.tsx', 'text-label font-medium', 'text-(length:--type-label) font-medium', 'cỡ chữ tùy ý'],
+    ['src/features/settings/RestorePreflightDialog.tsx', 'text-label num', 'text-xs num', 'cỡ chữ cũ Tailwind'],
+    ['src/features/settings/RestorePreflightDialog.tsx', 'text-title font-semibold', 'text-lg font-semibold', 'cỡ chữ cũ Tailwind'],
+    ['src/features/settings/RestorePreflightDialog.tsx', 'text-title font-semibold', 'text-title font-bold', 'độ đậm 700'],
+    ['src/features/settings/RestorePreflightDialog.tsx', 'text-title font-semibold', 'text-label font-semibold', 'tiêu đề nhỏ hơn thân'],
+    ['src/styles/components/settings.css', 'font-size: var(--type-body);', 'font-size: 0.875rem;', 'cỡ chữ ngoài thang'],
+    ['src/styles/components/settings-controls.css', 'font-size: var(--type-caption);', 'font-size: var(--control-badge);', 'cỡ chữ < 13px'],
+    ['src/styles/components/settings.css', 'font-size: var(--type-title);', 'font-size: var(--type-label);', 'tiêu đề nhỏ hơn thân'],
+    ['src/styles/components/settings.css', 'font-weight: 600;', 'font-weight: 700;', 'độ đậm 700'],
+    ['src/styles/components/settings.css', 'font-family: var(--font-sans);', 'font-family: var(--font-mono);', 'mono trong CSS'],
+    ['src/features/settings/SettingsView.tsx', '<span className="settings-row-meta">Thư viện trên máy</span>', '<span className="settings-row-meta font-mono">Thư viện trên máy</span>', 'mono chữ Việt'],
+    ['src/features/settings/SyncAndBackupPanel.tsx', 'className="settings-row-meta text-right num"', 'className="settings-row-meta text-right font-mono"', 'mono chữ Việt'],
+  ]) {
+    const res = await mutate(file, s => s.replace(target, replacement));
+    assert.ok(res.issues.some(d => d.rule === rule), `${file} (${replacement}) phải bị chặn bởi ${rule}: ${JSON.stringify(res.issues)}`);
+  }
+
+  // Kiểm âm quá 2 style={{ trong nhóm Cài đặt.
+  const tooManyStyles = await mutate(
+    'src/features/settings/BuiltinQBankRow.tsx',
+    s => s.replace('<div id="builtin-qbank-title" className="settings-row-label">', '<div id="builtin-qbank-title" className="settings-row-label" style={{ opacity: 1 }}><span style={{ opacity: 1 }} /><span style={{ opacity: 1 }} />'),
+  );
+  assert.ok(tooManyStyles.issues.some(d => d.rule === 'style={{ Cài đặt'));
 });

@@ -39,9 +39,9 @@
 }
 
 .settings-stat-num {
-  font-size: 1.5rem;
-  line-height: 1.875rem;
-  font-weight: 500;
+  font-size: var(--type-headline);
+  line-height: var(--type-headline-lh);
+  font-weight: 600;
   letter-spacing: -0.02em;
   font-variant-numeric: tabular-nums;
   color: var(--text-primary);
@@ -63,10 +63,14 @@
   background: var(--bg-recessed);
   color: var(--text-primary);
   padding: 0 var(--space-12);
-  font-size: 0.8125rem;
-  line-height: 1.125rem;
+  font-size: var(--type-label);
+  line-height: var(--type-label-lh);
   outline: none;
   transition: border-color var(--motion-control) var(--ease-standard), background-color var(--motion-control) var(--ease-standard);
+}
+
+.settings-input.font-mono::placeholder {
+  font-family: var(--font-sans);
 }
 
 .settings-input:focus {
@@ -79,8 +83,8 @@
   border-radius: var(--radius-card);
   border: 1px solid var(--border);
   background: var(--bg-card);
-  font-size: 0.8125rem;
-  line-height: 1.125rem;
+  font-size: var(--type-label);
+  line-height: var(--type-label-lh);
 }
 
 .settings-alert[data-tone="danger"] {
@@ -119,8 +123,8 @@
   align-items: center;
   min-height: var(--control-min);
   padding: var(--space-12) var(--space-20);
-  font-size: 0.8125rem;
-  line-height: 1.125rem;
+  font-size: var(--type-label);
+  line-height: var(--type-label-lh);
   font-weight: 400;
   color: var(--text-muted);
   cursor: pointer;
@@ -134,17 +138,17 @@
 
 .settings-details-body {
   padding: 0 var(--space-20) var(--space-16);
-  font-size: 0.8125rem;
-  line-height: 1.25rem;
+  font-size: var(--type-label);
+  line-height: var(--type-label-lh);
   color: var(--text-muted);
 }
 
 .settings-inline-note {
   padding: var(--space-12) var(--space-20);
   border-top: 1px solid var(--border);
-  font-family: var(--font-mono);
-  font-size: 0.75rem;
-  line-height: 1.125rem;
+  font-family: var(--font-sans);
+  font-size: var(--type-label);
+  line-height: var(--type-label-lh);
   font-variant-numeric: tabular-nums;
   color: var(--text-secondary);
 }
@@ -223,7 +227,8 @@
   border-radius: var(--radius-4);
   background: var(--bg-recessed);
   color: var(--text-secondary);
-  font-size: var(--control-badge);
+  font-size: var(--type-caption);
+  line-height: var(--type-caption-lh);
   font-weight: 500;
   padding: var(--space-2) var(--space-6);
 }

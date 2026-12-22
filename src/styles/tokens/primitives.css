@@ -43,9 +43,9 @@
   --control-gap: var(--space-8);
   --control-radius: var(--radius-8);
   --radius-card: var(--radius-12);
-  --control-label: 0.8125rem;
+  --control-label: var(--type-label);
   --control-badge: 0.6875rem;
-  --reading-size: 1rem;
+  --reading-size: var(--type-reading);
   --dock-inset: env(safe-area-inset-bottom, 0px);
   /* Tách màu mask biên tập khỏi màu nhấn UI để khớp bitmap che ảnh từ Rust. */
   --mask-edge: #C8553D;

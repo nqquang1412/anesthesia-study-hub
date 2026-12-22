@@ -53,12 +53,20 @@ const preflightSample: RestorePreflightDto = {
   backupBooksMismatchedPdfOnDeviceCount: 0,
 };
 
+const VIETNAMESE_DIACRITIC_RE = /[À-ÃÈ-ÊÌ-ÍÒ-ÕÙ-ÚÝà-ãè-êì-íò-õù-úýĂăĐđĨĩŨũƠơƯưẠ-ỹ\u0300-\u0303\u0306\u0309\u031B\u0323]/;
+
 function assertCleanSettingsDom(scope: ParentNode) {
   expect(scope.querySelectorAll('.settings-btn-primary, .settings-btn-secondary, .settings-btn-ghost, .settings-seg-btn, .settings-segmented')).toHaveLength(0);
   expect(scope.querySelectorAll('[style]')).toHaveLength(0);
   for (const el of scope.querySelectorAll('[class]')) {
     const cls = el.getAttribute('class') ?? '';
     expect(cls).not.toMatch(/\bmin-h-(?:12|\[48px\])\b/);
+    expect(cls).not.toMatch(/\btext-(?:\[10px\]|\[11px\]|xs|sm|base|lg|xl|2xl)\b/);
+    expect(cls).not.toMatch(/\bfont-bold\b/);
+  }
+  for (const monoEl of scope.querySelectorAll('.font-mono, .mono')) {
+    const text = (monoEl.textContent ?? '').trim();
+    expect(text, `Phần tử font-mono không được chứa chữ tiếng Việt có dấu: "${text}"`).not.toMatch(VIETNAMESE_DIACRITIC_RE);
   }
 }
 
@@ -213,4 +221,55 @@ describe('RM-16a · Họ điều khiển dùng chung trên Cài đặt và Hộp
       expect(importGroup.querySelector(`#${manualId}`)?.getAttribute('data-variant')).toBe('secondary');
     },
   );
+
+  it('RM-17a · giữ font-mono cho mã SHA-256, đường dẫn và tên tệp sao lưu; áp .num cho số liệu tiếng Việt', async () => {
+    const showModal = vi.fn(function (this: HTMLDialogElement) { this.setAttribute('open', ''); });
+    const close = vi.fn(function (this: HTMLDialogElement) { this.removeAttribute('open'); });
+    HTMLDialogElement.prototype.showModal = showModal;
+    HTMLDialogElement.prototype.close = close;
+
+    // 1) Tab Học liệu: giữ font-mono trên ô đường dẫn .zip.
+    await act(async () => root.render(<SettingsView initialTab="content" />));
+    const zipInput = container.querySelector('#settings-gmhs-zip-input');
+    expect(zipInput?.className).toContain('font-mono');
+    assertCleanSettingsDom(container);
+
+    // 2) Tab Chẩn đoán: đường dẫn dataRoot giữ font-mono, số liệu tiếng Việt không dùng font-mono.
+    await act(async () => root.render(<SettingsView initialTab="diagnostics" />));
+    const diagMonos = [...container.querySelectorAll('.font-mono')].map(el => el.textContent);
+    expect(diagMonos).toContain('WINDOWS');
+    expect(diagMonos).toContain('D:\\data');
+    assertCleanSettingsDom(container);
+
+    // 3) Tab Sao lưu: tên tệp backup giữ font-mono, nhãn dung lượng/tiếng Việt dùng .num.
+    await act(async () => root.render(<SettingsView initialTab="sync" />));
+    const backupSeg = container.querySelector<HTMLButtonElement>('[aria-controls="settings-sync-backup"]')!;
+    await act(async () => backupSeg.click());
+    const backupMonos = [...container.querySelectorAll('#settings-sync-backup .font-mono')].map(el => el.textContent);
+    expect(backupMonos).toContain('ash_backup_auto_20261222T010000_000Z.zip');
+    expect(container.querySelectorAll('#settings-sync-backup .num').length).toBeGreaterThanOrEqual(1);
+    assertCleanSettingsDom(container);
+
+    // 4) RestorePreflightDialog: giữ font-mono cho SHA-256 với break-all, bảng số liệu dùng text-label + .num, heading dùng text-title.
+    await act(async () => root.render(
+      <RestorePreflightDialog
+        preflight={preflightSample}
+        confirming={false}
+        rechecking={false}
+        confirmError={null}
+        recheckRequired={false}
+        onConfirm={vi.fn()}
+        onCancel={vi.fn()}
+      />,
+    ));
+    const dialog = container.querySelector('dialog[data-testid="restore-preflight-dialog"]')!;
+    const heading = dialog.querySelector('h2')!;
+    expect(heading.className).toContain('text-title');
+    const shaCode = dialog.querySelector('code.font-mono')!;
+    expect(shaCode.className).toContain('break-all');
+    expect(shaCode.textContent).toBe(`${'a'.repeat(12)}…`);
+    expect(dialog.querySelector('.preflight-table-wrap')?.className).toContain('text-label');
+    expect(dialog.querySelector('.preflight-table-wrap')?.className).toContain('num');
+    assertCleanSettingsDom(container);
+  });
 });

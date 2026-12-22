@@ -464,3 +464,76 @@ it('RM-16d1 · bảo toàn màu đỏ Xóa sách trên ghost, bo góc/chữ mờ
   expect([...jetBrainsWeights].sort((a, b) => a - b)).toEqual([400, 500]);
   expect(monoWeight500).toBe(true);
 });
+
+it('RM-17a · biên dịch đủ 7 vai trò --type-* qua @theme inline, giữ .num Inter tabular-nums và chuẩn hóa CSS Cài đặt', async () => {
+  const expectedRoles = [
+    ['caption', '0.75rem', '1rem'],
+    ['label', '0.8125rem', '1.125rem'],
+    ['body', '0.9375rem', '1.5rem'],
+    ['reading', '1rem', '1.625rem'],
+    ['title', '1.0625rem', '1.5rem'],
+    ['headline', '1.375rem', '1.75rem'],
+    ['display', '1.75rem', '2.125rem'],
+  ] as const;
+
+  // 1) Kiểm khai báo :root và biên dịch Tailwind v4 @theme inline + @source inline cho cả 7 vai trò.
+  for (const [role, size, lh] of expectedRoles) {
+    expect(tokensCss).toContain(`--type-${role}: ${size};`);
+    expect(tokensCss).toContain(`--type-${role}-lh: ${lh};`);
+  }
+  const inline = cssSection(tokensCss, '@theme inline', ':where(:root)');
+  const compiler = await compile(inline + '\n@tailwind utilities;');
+  const utilities = parse(compiler.build([]));
+  for (const [role] of expectedRoles) {
+    let fontSize: string | null = null;
+    let lineHeight: string | null = null;
+    utilities.walkRules(rule => {
+      if (rule.selector.trim() !== `.text-${role}`) return;
+      rule.walkDecls('font-size', d => { fontSize = d.value.trim(); });
+      rule.walkDecls('line-height', d => { lineHeight = d.value.trim(); });
+    });
+    expect(fontSize, `Thiếu .text-${role} font-size`).toBe(`var(--type-${role})`);
+    expect(lineHeight, `Thiếu .text-${role} line-height`).toContain(`var(--type-${role}-lh)`);
+  }
+
+  // 2) Kiểm lớp tiện ích .num = Inter + tabular-nums và placeholder input mono dùng Inter.
+  let numFont: string | null = null;
+  let numTabular: string | null = null;
+  let placeholderSans = false;
+  let settingsMonoCount = 0;
+  let sectionTitleSize: string | null = null;
+  let rowLabelSize: string | null = null;
+  let kindTagSize: string | null = null;
+  sheet.walkRules(rule => {
+    for (const sel of rule.selectors.map(s => s.trim())) {
+      if (sel === '.num') {
+        rule.walkDecls('font-family', d => { numFont = d.value.trim(); });
+        rule.walkDecls('font-variant-numeric', d => { numTabular = d.value.trim(); });
+      }
+      if (sel === '.settings-input.font-mono::placeholder') {
+        rule.walkDecls('font-family', d => { if (d.value.trim() === 'var(--font-sans)') placeholderSans = true; });
+      }
+      if (sel.startsWith('.settings-')) {
+        rule.walkDecls('font-family', d => {
+          if (d.value.includes('--font-mono')) settingsMonoCount++;
+        });
+      }
+      if (sel === '.settings-section-title') {
+        rule.walkDecls('font-size', d => { sectionTitleSize = d.value.trim(); });
+      }
+      if (sel === '.settings-row-label') {
+        rule.walkDecls('font-size', d => { rowLabelSize = d.value.trim(); });
+      }
+      if (sel === '.settings-kind-tag') {
+        rule.walkDecls('font-size', d => { kindTagSize = d.value.trim(); });
+      }
+    }
+  });
+  expect(numFont).toBe('var(--font-sans)');
+  expect(numTabular).toBe('tabular-nums');
+  expect(placeholderSans).toBe(true);
+  expect(settingsMonoCount).toBe(0);
+  expect(sectionTitleSize).toBe('var(--type-title)');
+  expect(rowLabelSize).toBe('var(--type-body)');
+  expect(kindTagSize).toBe('var(--type-caption)');
+});

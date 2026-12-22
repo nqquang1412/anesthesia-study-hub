@@ -54,10 +54,41 @@
   --motion-scrim: 240ms;
   --motion-sheet: 280ms;
   --ease-standard: cubic-bezier(0.22, 1, 0.36, 1);
+
+  /* Thang chữ 7 vai trò (rem đi đôi line-height, theo spec 05-A / PO06). */
+  --type-caption: 0.75rem;
+  --type-caption-lh: 1rem;
+  --type-label: 0.8125rem;
+  --type-label-lh: 1.125rem;
+  --type-body: 0.9375rem;
+  --type-body-lh: 1.5rem;
+  --type-reading: 1rem;
+  --type-reading-lh: 1.625rem;
+  --type-title: 1.0625rem;
+  --type-title-lh: 1.5rem;
+  --type-headline: 1.375rem;
+  --type-headline-lh: 1.75rem;
+  --type-display: 1.75rem;
+  --type-display-lh: 2.125rem;
 }
 
-/* Sinh utility ngay cả trước khi các màn chuyển sang dùng min-h-touch. */
+/* Sinh utility ngay cả trước khi các màn chuyển sang dùng min-h-touch và thang chữ --type-*. */
 @theme inline {
   --spacing-touch: var(--control-touch);
+  --text-caption: var(--type-caption);
+  --text-caption--line-height: var(--type-caption-lh);
+  --text-label: var(--type-label);
+  --text-label--line-height: var(--type-label-lh);
+  --text-body: var(--type-body);
+  --text-body--line-height: var(--type-body-lh);
+  --text-reading: var(--type-reading);
+  --text-reading--line-height: var(--type-reading-lh);
+  --text-title: var(--type-title);
+  --text-title--line-height: var(--type-title-lh);
+  --text-headline: var(--type-headline);
+  --text-headline--line-height: var(--type-headline-lh);
+  --text-display: var(--type-display);
+  --text-display--line-height: var(--type-display-lh);
 }
 @source inline("min-h-touch");
+@source inline("text-caption text-label text-body text-reading text-title text-headline text-display");
