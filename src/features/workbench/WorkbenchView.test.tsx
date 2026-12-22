@@ -7494,4 +7494,34 @@ describe('WorkbenchView', () => {
       document.documentElement.style.fontSize = '';
     }
   });
+
+  it('Khung Sách/Thuật ngữ (#197) · thanh tiêu đề xuống dòng theo nội dung khi phóng chữ, không ép chiều rộng cố định lên Thuật ngữ và ô bề rộng', async () => {
+    setViewportDesktop(true);
+    mockedApi.studyGetSessionState.mockResolvedValueOnce(makeTutorState(false, 1));
+    await act(async () => {
+      root!.render(<WorkbenchView key="split-textzoom" initialSessionId="sess-split-textzoom" />);
+    });
+
+    await act(async () => {
+      container!.querySelector<HTMLButtonElement>('button[aria-label="Mở sách PDF"]')!.click();
+    });
+
+    const head = container!.querySelector<HTMLElement>('.split-pane .split-head')!;
+    const tabs = head.querySelector<HTMLElement>('.split-tabs')!;
+    const controls = head.querySelector<HTMLElement>('.split-controls')!;
+    const bookTab = tabs.querySelector<HTMLButtonElement>('.split-book-tab')!;
+    const termTab = tabs.querySelector<HTMLButtonElement>('.split-term-tab')!;
+    const sizeSelect = controls.querySelector<HTMLSelectElement>('select.split-size')!;
+
+    expect(tabs).not.toBeNull();
+    expect(controls).not.toBeNull();
+    expect(bookTab).not.toBeNull();
+    expect(termTab.textContent).toBe('Thuật ngữ');
+    expect(termTab.title).toBe('Thuật ngữ');
+    // Không đặt max-w-36 cố định theo rem lên tab Thuật ngữ khi textZoom phóng chữ mà rem vẫn 16px
+    expect(termTab.className).not.toContain('max-w-36');
+    expect(sizeSelect).not.toBeNull();
+    expect(sizeSelect.options.length).toBeGreaterThan(0);
+    expect(sizeSelect.options[0].textContent).toMatch(/\d+ px/);
+  });
 });

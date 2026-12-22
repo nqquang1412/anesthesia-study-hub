@@ -163,13 +163,13 @@ export function WorkbenchSplitRightPane({
         aria-label="Khung sách PDF và thuật ngữ"
       >
         <div className="split-head">
-          <div className="flex min-w-0 items-center gap-1.5">
+          <div className="split-tabs">
             <button
               type="button"
               title={evidenceTarget?.bookTitle ?? 'Sách PDF'}
               aria-pressed={rightTab === 'pdf'}
               onClick={() => onChangeRightTab('pdf')}
-              className={`ghost-btn md:h-7 ${rightTab === 'pdf' ? 'is-active' : ''}`}
+              className={`ghost-btn split-book-tab md:h-7 ${rightTab === 'pdf' ? 'is-active' : ''}`}
             >
               <BookOpen size={13} aria-hidden="true" />
               <span className="tabular-nums truncate">
@@ -180,9 +180,10 @@ export function WorkbenchSplitRightPane({
             </button>
             <button
               type="button"
+              title={selectedTerm ? `Thuật ngữ, ${selectedTerm}` : 'Thuật ngữ'}
               aria-pressed={rightTab === 'inspector'}
               onClick={() => onChangeRightTab('inspector')}
-              className={`ghost-btn max-w-36 shrink-0 md:h-7 ${rightTab === 'inspector' ? 'is-active' : ''}`}
+              className={`ghost-btn split-term-tab md:h-7 ${rightTab === 'inspector' ? 'is-active' : ''}`}
             >
               <span className="truncate">
                 {selectedTerm ? `Thuật ngữ, ${selectedTerm}` : 'Thuật ngữ'}
@@ -190,7 +191,7 @@ export function WorkbenchSplitRightPane({
             </button>
           </div>
 
-          <div className="flex shrink-0 items-center gap-1">
+          <div className="split-controls">
             {isSideBySideSplit && layout.canResize && (
               <select
                 className="split-size"

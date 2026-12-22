@@ -364,10 +364,6 @@
     "src/styles/components/shell.css": {
       "stylelint": ["b8d73497b3bd334758a5b939"]
     },
-    "src/styles/components/source-pane.css": {
-      "@container": ["33e7eb02fa4b7d1f7c130d5f"],
-      "stylelint": ["19a5b9ca2b0ebad178beba64"]
-    },
     "src/styles/components/study-mobile.css": {
       "min-height-48": ["01876111e23dd68042043f7d","e25999d75b823a7ae11be601","ea575bfd3c38a9769669a6b1","f8cb1e3c66311149ee00cbe6"],
       "stylelint": ["558e75bbb84402c765760cad","8bf4c6e629bb059d09d5ecdd"]
