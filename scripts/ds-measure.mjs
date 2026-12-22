@@ -1,16 +1,27 @@
 import postcss from 'postcss';
 import parseValue from 'postcss-value-parser';
 import { parseSources, settings, splitTopLevel } from './ds-source.mjs';
-import { namesIn, resolve, resolveForSite, themes, tokens, variant } from './ds-tokens.mjs';
+import { namesIn, resolve, resolveForSite, themes, tokens, variant, widthFeature } from './ds-tokens.mjs';
 
 export const d2 = { media: 6, container: 24, radius: 19, duration: 10, easing: 3, layers: 9 };
+export const containerScale = new Set(['17rem', '36rem', '50rem']);
+export const mediaScale = new Set(['375px', '480px', '600px', '768px', '900px', '1024px']);
 const primitive = 'src/styles/tokens/primitives.css';
 const spacing = /^(?:margin|padding)(?:-|$)|^(?:row-|column-)?gap$/;
 const radius = /^border(?:-[a-z-]+)?-radius$/;
 const motion = /^(?:transition|animation)(?:-(?:duration|timing-function))?$/;
 const globalValues = /^(?:inherit|initial|unset|revert|revert-layer|none)$/;
-const width = /\b(?:min-|max-)?width\b/i;
-const dimension = /(?:\d*\.)?\d+(?:[a-z]+|%)\b/gi;
+const dimToken = '(?:\\d*\\.)?\\d+(?:[a-z]+|%)';
+const dimension = new RegExp(`(?<![\\w.-])-?${dimToken}(?![\\w-])`, 'gi');
+const trimCssWs = value => value.replace(/^[ \t\r\n\f]+|[ \t\r\n\f]+$/g, '');
+const standardWidthSingle = /^width[ \t\r\n\f]*(?:<|>=)[ \t\r\n\f]*(\d+(?:px|rem))$/;
+const standardWidthRange = /^(\d+(?:px|rem))[ \t\r\n\f]*<=[ \t\r\n\f]*width[ \t\r\n\f]*<[ \t\r\n\f]*(\d+(?:px|rem))$/;
+const containerParamsRe = /^(?:([a-z][a-z0-9_-]*)[ \t\r\n\f]+)?\([ \t\r\n\f]*([^()]+?)[ \t\r\n\f]*\)$/;
+const forbiddenContainerNames = new Set([
+  'not', 'and', 'or', 'none', 'style',
+  'initial', 'inherit', 'unset', 'revert', 'revert-layer', 'default',
+]);
+const allowedMediaFeature = /^(?:pointer|any-pointer|hover|any-hover|orientation|prefers-[a-z-]+)(?:[ \t\r\n\f]*:[ \t\r\n\f]*[a-z0-9-]+)?$/;
 const graphicOnlyToken = /^--(?:coral|monitor-[\w-]+)$/;
 const contrastContexts = [...themes, 'paper'];
 const contrastSurfaces = ['--bg-page', '--bg-card', '--bg-recessed', '--bg-raised'];
@@ -101,13 +112,182 @@ function motionValues(prop, value, add, unresolved) {
   }
 }
 
+function stripCssComments(text) {
+  let out = '', unclosed = false;
+  for (let i = 0; i < text.length; i++) {
+    if (text[i] === '/' && text[i + 1] === '*') {
+      const end = text.indexOf('*/', i + 2);
+      if (end < 0) {
+        unclosed = true;
+        break;
+      }
+      out += ' ';
+      i = end + 1;
+    } else {
+      out += text[i];
+    }
+  }
+  return { text: out, unclosed };
+}
+
+function splitMediaBranches(text) {
+  const parts = [];
+  let depth = 0, from = 0;
+  for (let i = 0; i < text.length; i++) {
+    if (text[i] === '(') depth++;
+    else if (text[i] === ')') depth = Math.max(0, depth - 1);
+    else if (!depth && text[i] === ',') {
+      parts.push(text.slice(from, i));
+      from = i + 1;
+    }
+  }
+  parts.push(text.slice(from));
+  return parts;
+}
+
+function leafConditions(rawText) {
+  const { text, unclosed } = stripCssComments(rawText);
+  const out = [];
+  let outside = '';
+  let unbalanced = unclosed;
+  function walk(str, negated, isRoot) {
+    let found = false;
+    let last = 0;
+    let localOutside = '';
+    for (let i = 0; i < str.length; i++) {
+      if (str[i] === ')') {
+        unbalanced = true;
+        continue;
+      }
+      if (str[i] !== '(') continue;
+      const isFunc = i > 0 && /[\w-]/.test(str[i - 1]);
+      let depth = 1, j = i + 1;
+      for (; j < str.length && depth > 0; j++) {
+        if (str[j] === '(') depth++;
+        else if (str[j] === ')') depth--;
+      }
+      if (depth !== 0) {
+        unbalanced = true;
+        localOutside += str.slice(last);
+        last = str.length;
+        break;
+      }
+      if (!isFunc) {
+        const prefix = str.slice(last, i);
+        localOutside += prefix;
+        found = true;
+        const inner = str.slice(i + 1, j - 1).trim();
+        const childNegated = negated || /(?:^|[\s(,])not\s*$/i.test(prefix);
+        if (!walk(inner, childNegated, false)) out.push({ text: inner, negated: childNegated });
+        last = j;
+      }
+      i = j - 1;
+    }
+    if (last < str.length) localOutside += str.slice(last);
+    if (isRoot || found) outside += ' ' + localOutside;
+    return found;
+  }
+  for (const branch of splitMediaBranches(text)) {
+    const trimmed = branch.trim();
+    const branchNegated = /^not(?=\s|\()/i.test(trimmed);
+    walk(branch, branchNegated, true);
+  }
+  return { out, outside, unbalanced };
+}
+
+function isStandardWidthExpr(expr, scale) {
+  const single = expr.match(standardWidthSingle);
+  if (single) return scale.has(single[1]);
+  const range = expr.match(standardWidthRange);
+  if (!range) return false;
+  return scale.has(range[1]) && scale.has(range[2]) &&
+    Number.parseFloat(range[1]) < Number.parseFloat(range[2]);
+}
+
+function isStandardAtRule(prop, rawName, rawParams) {
+  if (typeof rawName !== 'string' || typeof rawParams !== 'string') return false;
+  if (rawName !== prop.slice(1)) return false;
+  if (rawParams.includes('/*') || rawParams.includes('*/')) return false;
+  if (rawParams !== rawParams.toLowerCase()) return false;
+  const trimmed = trimCssWs(rawParams);
+  if (!trimmed) return false;
+
+  if (prop === '@container') {
+    const match = trimmed.match(containerParamsRe);
+    if (!match) return false;
+    const [, name, inner] = match;
+    if (name && forbiddenContainerNames.has(name)) return false;
+    return isStandardWidthExpr(trimCssWs(inner), containerScale);
+  }
+
+  if (prop === '@media') {
+    const branches = trimmed.split(',');
+    let widthBranches = 0;
+    for (const rawBranch of branches) {
+      const branch = trimCssWs(rawBranch);
+      if (!branch) return false;
+      const clauses = branch.split(/[ \t\r\n\f]+and[ \t\r\n\f]+/);
+      let branchWidthCount = 0;
+      for (const rawClause of clauses) {
+        const match = trimCssWs(rawClause).match(/^\([ \t\r\n\f]*([^()]+?)[ \t\r\n\f]*\)$/);
+        if (!match) return false;
+        const inner = trimCssWs(match[1]);
+        if (isStandardWidthExpr(inner, mediaScale)) {
+          branchWidthCount++;
+          if (branchWidthCount > 1) return false;
+        } else if (!allowedMediaFeature.test(inner)) {
+          return false;
+        }
+      }
+      if (branchWidthCount === 1) widthBranches++;
+    }
+    return widthBranches >= 1;
+  }
+
+  return false;
+}
+
+function hasNonStandardWidthAncestor(site) {
+  for (const anc of site.ancestorWidths ?? []) {
+    const hasWidth = widthFeature.test(anc.rawParams);
+    const hasContainerStyle = anc.prop === '@container' && /\bstyle\s*\(/i.test(anc.rawParams);
+    if (!hasWidth && !hasContainerStyle) continue;
+    if (!isStandardAtRule(anc.prop, anc.rawName, anc.rawParams)) return true;
+  }
+  return false;
+}
+
 function widthValues(site, record, issues) {
   const rule = site.prop.slice(1);
-  for (const condition of site.value.split(/[()]/).filter(c => width.test(c))) {
-    const values = condition.match(dimension) ?? [];
-    if (!values.length) issues.push({ ...site, rule: 'width chưa phân giải' });
-    for (const value of values) record(rule, site, value);
+  const containerStyle = site.prop === '@container' && /\bstyle\s*\(/i.test(site.value);
+  const { out, outside, unbalanced } = leafConditions(site.value);
+  const outsideCheck = site.prop === '@container'
+    ? outside.replace(/^\s*[\w-]+\s+(?=\(|not\b)/i, '')
+    : outside;
+  const conditions = out.filter(c => widthFeature.test(c.text));
+  const outsideHasWidth = widthFeature.test(outsideCheck);
+  if ((unbalanced && widthFeature.test(site.value)) || outsideHasWidth) {
+    issues.push({ ...site, rule: 'width chưa phân giải' });
+    return { hasWidth: true, standard: false };
   }
+  if (!conditions.length) {
+    return containerStyle ? { hasWidth: true, standard: false } : { hasWidth: false, standard: false };
+  }
+  let unresolved = false;
+  for (const { text: condition } of conditions) {
+    const hasFn = /\b[a-z-]+\s*\(/i.test(condition);
+    const values = condition.match(dimension) ?? [];
+    if (hasFn || !values.length) {
+      issues.push({ ...site, rule: 'width chưa phân giải' });
+      unresolved = true;
+    } else {
+      for (const value of values) record(rule, site, value);
+    }
+  }
+  const standard = !unresolved && !containerStyle && site.kind === 'css' &&
+    isStandardAtRule(site.prop, site.rawName, site.rawParams) &&
+    !hasNonStandardWidthAncestor(site);
+  return { hasWidth: true, standard };
 }
 
 function checkTokens(input, data, issues, debt) {
@@ -451,7 +631,7 @@ function checkContrast(input, data, issues) {
   checkPdfLinkFocus(data, issues);
 }
 
-export async function measure(files) {
+export async function measure(files, { includeStandardContainer = false, includeStandardMedia = false } = {}) {
   const input = await parseSources(files);
   const issues = [], debts = [], z = [], heights = [];
   const data = tokens(input, issues);
@@ -467,8 +647,9 @@ export async function measure(files) {
   for (const site of input.lint) debt('stylelint', site);
   for (const site of input.styles) debt(site.prop, site);
   for (const site of input.widths) {
-    widthValues(site, record, issues);
-    if (width.test(site.value)) debt(site.prop, site);
+    const { hasWidth, standard } = widthValues(site, record, issues);
+    const include = site.prop === '@container' ? includeStandardContainer : includeStandardMedia;
+    if (hasWidth && (include || !standard)) debt(site.prop, site);
   }
   for (const site of data.decls) {
     const { prop, value, kind } = site;

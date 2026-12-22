@@ -12,7 +12,7 @@ import { pageIds } from './android-preflight-dom.mjs';
 import { guarded, ForegroundError, restoreAvdTheme } from './android-foreground.mjs';
 import { atScreen, collect, measure, runAxeAndroid, verifyAxeApk } from './axe-android.mjs';
 import { axeFailed, axeFailure, axeReport, axeSummary, finishAxe, loadAxe, options, recordAxe, scan } from './axe-common.mjs';
-import { closeWindowsQA, stageEmptyBackup } from './windows.mjs';
+import { closeWindowsQA, stageEmptyBackup, waitDesktopNavReady } from './windows.mjs';
 import { emptyPreflight, runAxeWin } from './axe-win.mjs';
 
 const pkg = 'app.anesthesiastudyhub.rs.w4qa';
@@ -416,6 +416,32 @@ test('Kho trống · dừng ở màn cứu hộ, chỉ đặt ZIP sau khi có DB
   await assert.rejects(stageEmptyBackup(page, work, stage), /SHA-256/);
   assert.deepEqual(copy.mock.calls[0].arguments, [seed, zip, fs.constants.COPYFILE_EXCL]);
   assert.deepEqual(observations.slice(-3), [{ nav: true, rescue: false, db: true }, { zip: false }, { matches: false }]);
+});
+
+test('Kho trống · báo lỗi nếu aside.sidebar còn sót trong DOM', async () => {
+  const work = path.resolve(artifacts, 'qa-work', 'rm00-' + 'b'.repeat(36));
+  const page = {
+    locator: sel => ({
+      waitFor: async () => {},
+      isVisible: async () => true,
+      count: async () => (sel === 'aside.sidebar' ? 1 : 0),
+    }),
+    getByTestId: () => ({ isVisible: async () => false }),
+  };
+  await assert.rejects(stageEmptyBackup(page, work, () => {}), /Còn sót aside\.sidebar/);
+});
+
+test('Kho có seed (empty=false) · waitDesktopNavReady chặn aside.sidebar còn sót và qua khi sạch', async () => {
+  let sidebarCount = 1;
+  const page = {
+    locator: sel => ({
+      waitFor: async () => {},
+      count: async () => (sel === 'aside.sidebar' ? sidebarCount : 1),
+    }),
+  };
+  await assert.rejects(waitDesktopNavReady(page), /Còn sót aside\.sidebar/);
+  sidebarCount = 0;
+  await waitDesktopNavReady(page);
 });
 
 test('Axe-avd · lỗi dọn dẹp giữ trạng thái vi phạm A và mã lỗi harness', async t => {

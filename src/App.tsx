@@ -23,6 +23,8 @@ import {
 import { ashApi, type LibraryBook } from './lib/tauriApi';
 import { formatRestoreErrorVi, isStoreLockedError } from './lib/restoreErrors';
 import { SyncAndBackupPanel } from './features/settings/SyncAndBackupPanel';
+import { clearAllDrafts } from './features/workbench/sessionDrafts';
+import { invalidateStoreGeneration } from './lib/storeGeneration';
 
 type ResourceReturnContext =
   | { tab: 'dashboard'; label: string }
@@ -56,6 +58,8 @@ export function App() {
   const [storeLockError, setStoreLockError] = useState<string | null>(null);
   const [activeSection, setSection] = useState<AppSection>('dashboard');
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const settingsOpenRef = useRef(settingsOpen);
+  settingsOpenRef.current = settingsOpen;
   const closeSettings = useCallback(() => setSettingsOpen(false), []);
   const setActiveSection = useCallback((section: AppSection) => {
     setSettingsOpen(false);
@@ -101,11 +105,11 @@ export function App() {
   const [resourceReturnContext, setResourceReturnContext] = useState<ResourceReturnContext | null>(null);
   const [sessionActive, setSessionActive] = useState(false);
   const [reviewFocus, setReviewFocus] = useState(false);
-  const [workbenchSplitOpen, setWorkbenchSplitOpen] = useState<boolean>(false);
 
   const [activeBook, setActiveBook] = useState<LibraryBook | null>(null);
   const [initialBookId, setInitialBookId] = useState<string | null>(null);
   const [libraryMountKey, setLibraryMountKey] = useState<number>(0);
+  const [restoreMountKey, setRestoreMountKey] = useState<number>(0);
   const [jumpTarget, setJumpTarget] = useState<LibraryJumpTarget | null>(null);
   const [selectedQuestionId, setSelectedQuestionId] = useState<number | null>(null);
   const [previewInitialChecked, setPreviewInitialChecked] = useState<boolean>(false);
@@ -241,7 +245,6 @@ export function App() {
       }
       if (nextSection !== 'workbench') {
         setIsExamFocused(false);
-        setWorkbenchSplitOpen(false);
       }
     });
   }, [leaveSection]);
@@ -315,7 +318,6 @@ export function App() {
     setActiveSection('library');
     setHideMobileChrome(false);
     setIsExamFocused(false);
-    setWorkbenchSplitOpen(false);
   }), [leaveSection]);
 
   const handleJumpToLibrary = useCallback(
@@ -341,7 +343,6 @@ export function App() {
       setActiveSection('library');
       setHideMobileChrome(false);
       setIsExamFocused(false);
-      setWorkbenchSplitOpen(false);
     }),
     [leaveSection],
   );
@@ -362,7 +363,6 @@ export function App() {
     setActiveSection('library');
     setHideMobileChrome(false);
     setIsExamFocused(false);
-    setWorkbenchSplitOpen(false);
   }), [leaveSection]);
 
   // LibraryView đã kiểm tra bản nháp bằng requestLeave trước khi gọi callback này.
@@ -375,7 +375,6 @@ export function App() {
     setSelectedFlashcardId(null);
     setLaunchPreset(null);
     setIsExamFocused(false);
-    setWorkbenchSplitOpen(false);
     setHideMobileChrome(false);
     if (ctx.kind === 'session') {
       setSelectedQuestionId(null);
@@ -422,7 +421,6 @@ export function App() {
     setResourceReturnContext(null);
     setLaunchPreset(null);
     setIsExamFocused(false);
-    setWorkbenchSplitOpen(false);
     setHideMobileChrome(false);
     setActiveSection('workbench');
   }), [leaveSection]);
@@ -442,7 +440,6 @@ export function App() {
     setActiveSection('flashcards');
     setHideMobileChrome(false);
     setIsExamFocused(false);
-    setWorkbenchSplitOpen(false);
   }), [leaveSection]);
 
   const handleOpenResourceFromPalette = useCallback((itemId: string) => leaveSection(() => {
@@ -503,7 +500,7 @@ export function App() {
     } else if (currentTab === 'dashboard') {
       setResourceReturnContext({
         tab: 'dashboard',
-        label: 'Quay lại Tổng quan',
+        label: 'Quay lại Hôm nay',
       });
     }
     setStation({ id: itemId, seq: ++resourceSeqRef.current });
@@ -515,7 +512,6 @@ export function App() {
     setLaunchPreset(null);
     setHideMobileChrome(false);
     setIsExamFocused(false);
-    setWorkbenchSplitOpen(false);
     setActiveSection('resources');
   }), [leaveSection]);
 
@@ -525,7 +521,7 @@ export function App() {
     }
     setResourceReturnContext({
       tab: 'dashboard',
-      label: 'Quay lại Tổng quan',
+      label: 'Quay lại Hôm nay',
     });
     setStation(stationId ? { id: stationId, seq: ++resourceSeqRef.current } : undefined);
     setSelectedQuestionId(null);
@@ -537,7 +533,6 @@ export function App() {
     setLaunchPreset(null);
     setHideMobileChrome(false);
     setIsExamFocused(false);
-    setWorkbenchSplitOpen(false);
     setActiveSection('resources');
   }), [leaveSection]);
 
@@ -551,7 +546,6 @@ export function App() {
     setStation(undefined);
     setHideMobileChrome(false);
     setIsExamFocused(false);
-    setWorkbenchSplitOpen(false);
     if (ctx.tab === 'library') {
       setSelectedQuestionId(null);
       setPreviewInitialChecked(false);
@@ -633,7 +627,6 @@ export function App() {
       seq: ++launchSeqRef.current,
     });
     setIsExamFocused(false);
-    setWorkbenchSplitOpen(false);
     setHideMobileChrome(false);
     setActiveSection('workbench');
   }, []);
@@ -660,7 +653,6 @@ export function App() {
       seq: ++launchSeqRef.current,
     });
     setIsExamFocused(false);
-    setWorkbenchSplitOpen(false);
     setHideMobileChrome(false);
     setActiveSection('workbench');
   }, []);
@@ -674,7 +666,6 @@ export function App() {
     setResourceReturnContext(null);
     setLaunchPreset(null);
     setIsExamFocused(false);
-    setWorkbenchSplitOpen(false);
     setHideMobileChrome(false);
     setActiveSection('workbench');
   }, []);
@@ -689,7 +680,6 @@ export function App() {
     setResourceReturnContext(null);
     setInitialSessionSeq(++sessionSeqRef.current);
     setIsExamFocused(false);
-    setWorkbenchSplitOpen(false);
     setHideMobileChrome(false);
     setActiveSection('workbench');
   }, []);
@@ -712,7 +702,6 @@ export function App() {
       seq: ++launchSeqRef.current,
     });
     setIsExamFocused(false);
-    setWorkbenchSplitOpen(false);
     setHideMobileChrome(false);
     setActiveSection('workbench');
   }, []);
@@ -727,7 +716,6 @@ export function App() {
     setLaunchPreset(null);
     setHideMobileChrome(false);
     setIsExamFocused(false);
-    setWorkbenchSplitOpen(false);
     setActiveSection('flashcards');
   }, []);
 
@@ -751,7 +739,14 @@ export function App() {
       if (cause !== 'restore') {
         return;
       }
+      invalidateStoreGeneration();
+      clearAllDrafts();
+      activeWorkbenchContextRef.current = { reported: false, context: null, previewChecked: false };
       setStoreLockError(null);
+      setSessionActive(false);
+      setReviewFocus(false);
+      setPracticingOsce(false);
+      setHideMobileChrome(false);
       setActiveBook(null);
       setInitialBookId(null);
       setJumpTarget(null);
@@ -763,6 +758,7 @@ export function App() {
       setStation(undefined);
       setLaunchPreset(null);
       setLibraryMountKey((k) => k + 1);
+      setRestoreMountKey((k) => k + 1);
       if (activeExamSessionId) {
         setIsExamFocused(true);
         setInitialSessionId(activeExamSessionId);
@@ -770,10 +766,12 @@ export function App() {
         setInitialSessionSeq(++sessionSeqRef.current);
         setActiveSection('workbench');
       } else {
-        setActiveSection('settings');
         setIsExamFocused(false);
         setInitialSessionId(null);
         setInitialSessionOrdinal(null);
+        if (!settingsOpenRef.current) {
+          setActiveSection('settings');
+        }
       }
     },
     [],
@@ -841,7 +839,7 @@ export function App() {
   } else if (activeSection === 'settings') {
     breadcrumbTitle = 'Cài đặt';
   } else if (activeSection === 'dashboard') {
-    breadcrumbTitle = 'Tổng quan';
+    breadcrumbTitle = 'Hôm nay';
   }
 
   const effectiveHideMobileChrome =
@@ -890,8 +888,6 @@ export function App() {
       serifReading={serifReading}
       onToggleSerif={toggleSerifReading}
       hideMobileChrome={effectiveHideMobileChrome}
-      autoCollapseSidebar={(activeSection === 'workbench' && workbenchSplitOpen) ||
-          (activeSection === 'library' && activeBook !== null)}
       commandPaletteLocked={navigationLocked}
       onOpenCommandPalette={() => {
         if (navigationLockedRef.current) {
@@ -902,7 +898,7 @@ export function App() {
       breadcrumbTitle={breadcrumbTitle}
       breadcrumbSub={breadcrumbSub}
     >
-      <SectionDrafts.Provider value={sectionDrafts}>
+      <SectionDrafts.Provider key={restoreMountKey} value={sectionDrafts}>
         {activeSection === 'resources' && !isExamFocused && (
           <Resources
             initial={station}
@@ -934,7 +930,6 @@ export function App() {
             onSessionModeChange={setSessionActive}
             onSessionOpeningChange={setSessionOpening}
             onFocusedModeChange={setIsExamFocused}
-            onSplitViewChange={setWorkbenchSplitOpen}
             onReturnContextChange={handleWorkbenchReturnContextChange}
           />
         )}

@@ -9,7 +9,7 @@ import { ForegroundError } from './android-foreground.mjs';
 import { recreateForHeap } from './android-dka.mjs';
 import { holdTree } from './ax-hold.mjs';
 
-const nav = /^(Thư viện( PDF)?|Tổng quan|Cài đặt)$/;
+const nav = /^(Thư viện( PDF)?|Hôm nay|Tổng quan|Cài đặt)$/;
 const library = /^Thư viện( PDF)?$/;
 
 // Đếm trên XML gốc trước khi measure.parse lọc. Chỉ lưu cấu trúc và nhãn điều hướng.

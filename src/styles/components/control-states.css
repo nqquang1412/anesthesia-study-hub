@@ -4,8 +4,6 @@
     --control-min: var(--control-touch);
     --control-compact: var(--control-touch);
   }
-  .ash-shell.is-collapsed .sidebar { padding-inline: var(--space-1); }
-  .ash-shell.is-collapsed .sb-row { width: var(--control-touch); }
   :is(.ash-shell, dialog) :is(button, select, summary,
     input:not([type=checkbox], [type=radio], [type=range], [type=file])
   ):not(.pdf-link-hotspot, .term-link, .oc-mask) {
@@ -24,7 +22,7 @@
   min-height: var(--control-min);
   height: auto;
 }
-:is(.workbench-subbar, .sidebar, .pdf-reader) :is(.ghost-btn, .secondary-btn, .icon-btn) {
+:is(.workbench-subbar, .pdf-reader) :is(.ghost-btn, .secondary-btn, .icon-btn) {
   min-height: var(--control-compact);
 }
 .icon-btn { min-width: var(--control-min); }

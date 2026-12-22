@@ -3,6 +3,7 @@ import fs from 'node:fs';
 import { DatabaseSync } from 'node:sqlite';
 import { PNG } from 'pngjs';
 import { checkRun, clean, Missing, need, plain } from './common.mjs';
+import { desktopNavButton, desktopNavSelector } from './windows.mjs';
 
 const results = '.exam-results[aria-label="Kết quả Thi thử"]';
 const expected = 'Yếu nhất: Đường thở · 0/1 câu đúng (0,0%)';
@@ -52,7 +53,7 @@ function planFromFixture(work) {
 }
 
 async function configure(page, cdp, cell, owns) {
-  await page.locator('aside.sidebar nav').waitFor();
+  await page.locator(desktopNavSelector).waitFor();
   cell.nativeViewport = await page.evaluate(() => ({ width:innerWidth, height:innerHeight, dpr:devicePixelRatio }));
   const { width, height } = cell.target;
   cell.viewportMode = 'native';
@@ -64,7 +65,7 @@ async function configure(page, cdp, cell, owns) {
   await page.locator('[data-testid=dashboard-view]').waitFor();
   if (!owns) {
     // Các build trước #123 lưu tùy chọn trong WebView. Chọn qua UI như Matrix-win.
-    await page.locator('aside.sidebar nav button[aria-label="Cài đặt"]').click();
+    await desktopNavButton(page, 'Cài đặt').click();
     await page.getByRole('tab', { name: 'Chung' }).click();
     const choose = (group, name) => page.getByRole('group', { name: group, exact: true })
       .getByRole('button', { name, exact: true }).click();
@@ -81,7 +82,7 @@ async function configure(page, cdp, cell, owns) {
 async function submit(page, plan, stage) {
   const clean = s => s.replace(/\s+/g, ' ').trim();
   stage('Chọn Thi thử, Độ khó 1 và bốn câu');
-  await page.locator('aside.sidebar nav button[aria-label="Bàn học"]').click();
+  await desktopNavButton(page, 'Bàn học').click();
   await page.locator('label.setup-mode:has(input[value="exam"])').click();
   await page.locator('.setup-switch button:text-is("Bộ lọc")').click();
   const level = page.locator('.setup-filters [aria-label="Độ khó"] button:text-is("1")');

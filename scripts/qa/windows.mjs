@@ -44,16 +44,34 @@ export function prepare(build, empty = false, stage = () => {}) {
   return work;
 }
 
+export const desktopNavSelector = 'header.top-nav nav';
+export const desktopNavButton = (p, name) => {
+  const labels = name === 'Hôm nay' || name === 'Tổng quan' ? ['Hôm nay', 'Tổng quan'] : [name];
+  return p.locator(labels.flatMap(l => [
+    `header.top-nav button[aria-label="${l}"]`,
+    `header.top-nav button[aria-label^="${l}, "]`,
+  ]).join(', ')).first();
+};
+
+export async function waitDesktopNavReady(page) {
+  await page.locator(desktopNavSelector).waitFor();
+  need((await page.locator('aside.sidebar').count()) === 0, 'Còn sót aside.sidebar trong DOM');
+}
+
 // T55: ZIP có sẵn khi chưa có DB khiến ứng dụng vào cứu hộ (missing_live_database).
 // Như stageBackup trên AVD, chỉ đặt ZIP sau khi ứng dụng tự khởi tạo kho.
 export async function stageEmptyBackup(page, work, stage) {
   checkWork(work);
   // Màn cứu hộ thay toàn bộ AppShell, nên không chờ hết hạn khi đã thấy nó.
-  const readyScreen = page.locator('aside.sidebar nav, [data-testid="app-rescue-mode"]');
+  const readyScreen = page.locator(`${desktopNavSelector}, [data-testid="app-rescue-mode"]`);
   stage('Chờ thanh điều hướng', { timeoutMs: 6500 });
   await readyScreen.waitFor().catch(e => { if (e.name !== 'TimeoutError') throw e; });
-  const nav = await page.locator('aside.sidebar nav').isVisible();
+  const nav = await page.locator(desktopNavSelector).isVisible();
   const rescue = await page.getByTestId('app-rescue-mode').isVisible();
+  const sidebarLoc = page.locator('aside.sidebar');
+  if (typeof sidebarLoc.count === 'function') {
+    need((await sidebarLoc.count()) === 0, 'Còn sót aside.sidebar trong DOM');
+  }
   const db = plain(path.join(work, 'data/db/anesthesia.sqlite'));
   const ready = fs.statSync(db, { throwIfNoEntry: false })?.isFile() === true;
   stage('Kiểm tra kho sau khởi chạy', { nav, rescue, db: ready });
@@ -191,7 +209,7 @@ export async function withWindowsSeed(c, run, blocked, build, visit, { empty = f
     const page = pages[0];
     page.setDefaultTimeout(6500);
     if (empty) await stageEmptyBackup(page, work, stage);
-    else await page.locator('aside.sidebar nav').waitFor();
+    else await waitDesktopNavReady(page);
     stage('Đọc viewport và theme', { pages: pages.length });
     Object.assign(r.env, await page.evaluate(() => ({ width: innerWidth, height: innerHeight, dpr: devicePixelRatio })),
       { theme: await theme(page), build: build?.version ?? '0.3.0', exeHash: build?.exeSha256 ?? exeHash,
@@ -251,7 +269,7 @@ export async function closeWindowsQA(browser, child, kill = command) {
 
 const button = (p, name) => p.getByRole('button', { name, exact: typeof name === 'string' }).first();
 async function click(loc, ms = 500) { await loc.click(); await delay(ms); }
-const nav = (p, name) => click(p.locator(`aside.sidebar nav button[aria-label="${name}"]`), 750);
+export const nav = (p, name) => click(desktopNavButton(p, name), 750);
 const shot = async (p, c, id) => c.shot(id, await p.screenshot());
 const theme = p => p.evaluate(() => {
   const d = document.documentElement.dataset;
@@ -296,9 +314,9 @@ const state = p => p.evaluate(() => {
   const el = document.activeElement;
   const opts = [...document.querySelectorAll('button.option-btn')];
   return {
-    focus: el.tagName + '.' + (el.classList[0] || '') + ' ' + (el.closest('aside') ? el.ariaLabel : ''),
+    focus: el.tagName + '.' + (el.classList[0] || '') + ' ' + (el.closest('header.top-nav, aside') ? el.ariaLabel : ''),
     visible: el.matches(':focus-visible'),
-    section: document.querySelector('aside.sidebar nav [aria-current=page]')?.ariaLabel,
+    section: document.querySelector('header.top-nav button[aria-current=page]')?.ariaLabel,
     selected: opts.findIndex(o => o.ariaPressed === 'true'),
     count: opts.length, submitted: opts.length > 0 && opts.every(o => o.disabled),
   };
@@ -382,7 +400,7 @@ async function imeEnter(p, c, mode, kind) {
 
 async function startEnter(p, mode) {
   if (mode === 'palette') {
-    await nav(p, 'Tổng quan');
+    await nav(p, 'Hôm nay');
     await palette(p, true);
   } else {
     await session(p);
@@ -392,10 +410,10 @@ async function startEnter(p, mode) {
   const start = await state(p);
   need(start.count && start.selected === -1 && !start.submitted && start.section === 'Bàn học', 'Thiếu câu chưa chọn đáp án');
   need(mode !== 'body' || start.focus.startsWith('BODY'), 'Đối chứng chưa focus BODY');
-  // Audit: focus nằm trên nút sidebar. Sau RM-05 (#133) điều hướng/palette đưa focus về <main>;
+  // Audit: focus nằm trên nút điều hướng. Sau RM-05 (#133) điều hướng/palette đưa focus về <main>;
   // chấp nhận cả hai, `start.focus` ghi lại trạng thái thực tế.
   need(mode === 'body' || start.focus.startsWith('MAIN') ||
-    start.focus.includes(mode === 'sidebar' ? 'Bàn học' : 'Tổng quan'),
+    (mode === 'sidebar' ? start.focus.includes('Bàn học') : /Hôm nay|Tổng quan/.test(start.focus)),
     'Focus khác điều kiện của audit');
   return start;
 }
@@ -416,7 +434,7 @@ async function measureEnter(p, ready) {
     const capture = e => {
       const t = performance.now();
       const el = document.activeElement;
-      const focus = el.tagName + '.' + (el.classList[0] || '') + ' ' + (el.closest('aside') ? el.ariaLabel : '');
+      const focus = el.tagName + '.' + (el.classList[0] || '') + ' ' + (el.closest('header.top-nav, aside') ? el.ariaLabel : '');
       sample.event = { trusted:e.isTrusted, key:e.key === 'Enter' ? 'Enter' : null,
         keyCode:e.keyCode, isComposing:e.isComposing, focus, sameFocus:el === focused && focus === expectedFocus };
       const observer = new MutationObserver(() => {
@@ -701,7 +719,7 @@ export async function captureMatrix(c, run, withSeed, measure) {
         checkRun(run);
         c.step(mode + '-' + label + '-incomplete', { reason: measure ? 'Chưa đến mốc đo Matrix' : clean(e) });
         await p.reload();
-        await p.locator('aside.sidebar nav').waitFor();
+        await p.locator(desktopNavSelector).waitFor();
         return false;
       }
     };
@@ -714,7 +732,7 @@ export async function captureMatrix(c, run, withSeed, measure) {
       await snap('backup', button(p, /Xuất bản sao/));
     });
     await section('dashboard', async () => {
-      await nav(p, 'Tổng quan');
+      await nav(p, 'Hôm nay');
       await snap('dashboard', button(p, /Điểm yếu/));
     });
     await section('library', async () => {
