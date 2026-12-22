@@ -1,5 +1,5 @@
 /* Kích thước theo thao tác. Ưu tiên vùng chạm trên cả máy lai có chuột. */
-@media (max-width: 767.98px), (any-pointer: coarse) {
+@media (width < 768px), (any-pointer: coarse) {
   :root, [data-theme] {
     --control-min: var(--control-touch);
     --control-compact: var(--control-touch);

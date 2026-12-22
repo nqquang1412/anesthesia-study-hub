@@ -215,7 +215,7 @@
   background: linear-gradient(155deg, var(--bg-raised), var(--bg-recessed));
 }
 
-@media (max-width: 479.98px) {
+@media (width < 480px) {
   .bookshelf-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: var(--space-16) var(--space-12);

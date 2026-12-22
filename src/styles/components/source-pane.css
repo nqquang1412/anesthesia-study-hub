@@ -20,7 +20,7 @@ dialog.split-pane:not([open]) { display: none; }
   width: 0;
   height: 0;
 }
-@media (min-width: 768px) {
+@media (width >= 768px) {
   .q-nav-rail { padding-inline: var(--space-4); scrollbar-width: none; }
 }
 dialog.source-sheet {

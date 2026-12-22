@@ -19,7 +19,7 @@ dialog.evidence-sheet {
 @container (max-width: 470px) {
   .pdf-reader[data-evidence] .pdf-page-count { display: none; }
 }
-@media (max-width: 374px), (max-height: 520px) {
+@media (width < 375px), (max-height: 520px) {
   .evidence-title button span:not(.sr-only) { display: none; }
   .evidence-title h2 { -webkit-line-clamp: 1; }
   .evidence-title .sheet-handle { display: none; }

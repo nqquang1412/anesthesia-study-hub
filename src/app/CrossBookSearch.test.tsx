@@ -123,3 +123,33 @@ it('bỏ phản hồi mở trang sai sách hoặc sai số trang dù cùng mã y
   await press('Enter');
   expect(opened).not.toHaveBeenCalled();
 });
+
+it('ở bề rộng lẻ 1023.5px (innerWidth làm tròn 1024) chỉ hiện một khung và nút Về danh sách hoạt động', async () => {
+  vi.spyOn(window, 'innerWidth', 'get').mockReturnValue(1024);
+  vi.stubGlobal('matchMedia', (query: string) => ({
+    matches: query === '(width < 1024px)',
+  }));
+  await act(async () => { window.dispatchEvent(new Event('resize')); });
+
+  await type('te tuy song');
+  await wait();
+  await act(async () => button('.cb-controls button:last-of-type').click());
+
+  // Đang ở danh sách: không hiện khung xem trước song song.
+  expect(host.querySelector('.cb-detail')).toBeNull();
+  expect(host.querySelector('.cb-preview')).toBeNull();
+
+  // Chọn một kết quả: chuyển sang khung xem trước đơn và nút "Về danh sách" hoạt động.
+  await act(async () => button('.cb-hit').click());
+  expect(host.querySelector('.cb-detail')).toBeTruthy();
+  expect(host.querySelector('.cb-preview')).toBeTruthy();
+  await act(async () => button('.cb-back').click());
+  expect(host.querySelector('.cb-detail')).toBeNull();
+  expect(host.querySelector('.cb-preview')).toBeNull();
+
+  // Khi bề rộng đạt đúng 1024px: mở lại khung xem trước hai cột.
+  vi.stubGlobal('matchMedia', () => ({ matches: false }));
+  await act(async () => { window.dispatchEvent(new Event('resize')); });
+  expect(host.querySelector('.cb-preview')).toBeTruthy();
+  vi.unstubAllGlobals();
+});

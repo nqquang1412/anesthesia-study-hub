@@ -4,17 +4,25 @@ export function androidHost() {
   return /Android/i.test(navigator.userAgent);
 }
 
+export function viewportWidth() {
+  const w = window.innerWidth;
+  if (typeof window.matchMedia === 'function' && window.matchMedia(`(width < ${w}px)`)?.matches) {
+    return w - 0.5;
+  }
+  return w;
+}
+
 // Cửa sổ WebView2 thu hẹp vẫn dùng điều hướng Windows. Android xoay ngang
 // giữ cùng luồng tra nguồn. Trình duyệt thường dùng chiều rộng làm dự phòng.
 export function desktopHost() {
   if (androidHost()) return false;
-  return /^Win/.test(navigator.platform) || window.innerWidth >= 768;
+  return /^Win/.test(navigator.platform) || viewportWidth() >= 768;
 }
 
 export function useViewportWidth() {
-  const [width, setWidth] = useState(window.innerWidth);
+  const [width, setWidth] = useState(viewportWidth);
   useLayoutEffect(() => {
-    const update = () => setWidth(window.innerWidth);
+    const update = () => setWidth(viewportWidth());
     window.addEventListener('resize', update);
     return () => window.removeEventListener('resize', update);
   }, []);

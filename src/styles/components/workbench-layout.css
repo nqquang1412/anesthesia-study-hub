@@ -41,7 +41,7 @@
 }
 .ash-shell[data-study-focus] .workbench-action-bar .action-hint,
 .ash-shell[data-study-focus] .workbench-action-bar > div > span.hidden:not(.strict-exam-notice) { display: none; }
-@media (max-width: 899.98px) {
+@media (width < 900px) {
   .ash-shell[data-study-focus] .workbench-action-bar .strict-exam-notice { display: none; }
 }
 .ash-shell[data-study-focus] .workbench-action-bar .fsrs-row--dock {
@@ -49,14 +49,14 @@
   gap: var(--space-4); width: 100%;
 }
 .ash-shell[data-study-focus] .rate-btn > span { white-space: normal; overflow-wrap: anywhere; }
-@media (max-width: 540px) {
+@media (width < 600px) {
   .ash-shell[data-study-focus] .secondary-btn:has(.next-label) .next-label {
     position: absolute; width: 1px; height: 1px; clip-path: inset(50%); overflow: hidden;
   }
 }
 .practice-notice { min-height: 40px; padding: var(--space-4) var(--space-10); }
 .workbench-subbar:not([data-compact]) { min-height: 52px; padding: var(--space-4) var(--space-10); }
-@media (min-width: 900px) {
+@media (width >= 900px) {
   .ash-shell[data-study-focus] .workbench-action-bar {
     flex-wrap: nowrap;
     min-height: 56px;

@@ -60,13 +60,13 @@ dialog.cmd-dialog.cb-expanded > .cb-body { flex: 1 1 0%; max-height: none; }
 .cb-page img { width: 100%; }
 .cb-page i { position: absolute; background: var(--pdf-hit); outline: 1px solid var(--pdf-hit-edge); mix-blend-mode: multiply; }
 .cb-back { display: none; }
-@media (max-width: 1023.98px) {
+@media (width < 1024px) {
   .cb-preview { width: 100%; border: 0; }
   .cb-back { display: inline-flex; }
   .cb-detail .cb-list { display: none; }
   .cb-controls select { width: 100%; max-width: 100%; }
 }
-@media (max-width: 767.98px) {
+@media (width < 768px) {
   dialog.cmd-dialog.cb-expanded { max-height: calc(var(--visible-height, 100dvh) - 24px); }
   .cb-controls, .cb-status, .cb-heading { padding: var(--space-4) var(--space-8); gap: var(--space-6); }
   .cb-controls button, .cb-controls select, .cb-more, .cb-status button, .cb-heading button, .cb-hit { min-height: var(--control-min); min-width: var(--control-min); }
@@ -96,7 +96,7 @@ dialog.cmd-dialog.cb-expanded > .cb-body { flex: 1 1 0%; max-height: none; }
 .cb-heading { flex: none; }
 .cb-expanded .cb-list { padding-top: var(--space-4); }
 .cb-page, .cb-list { scroll-padding-block: 6px; }
-@media (max-width: 1023.98px) {
+@media (width < 1024px) {
   .cb-expanded:has(.cb-detail) .cb-toolbar { display: none; }
   .cb-toolbar .cb-controls button { flex: 1 1 auto; }
   .cb-toolbar select { max-width: 100%; }

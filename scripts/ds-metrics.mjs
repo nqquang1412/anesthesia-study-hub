@@ -30,7 +30,7 @@ console.log(`style={{ ${delta(count('style'), 467)} · biểu thức khác ${cou
 console.log(`min-h-touch ${ratio(touch, heights.length)} · CSS/utility/inline ${['css', 'utility', 'inline'].map(k => sum(heights, d => d.kind === k)).join('/')}`);
 const utilities = Object.groupBy(classes.filter(d => /^(?:rounded(?:-.+)?|min-h-(?:12|touch|\[48px\]))$/.test(d.name)), d => d.name);
 console.log(Object.keys(utilities).sort().map(k => `${k}=${utilities[k].length}`).join(' '));
-console.log('AC mở · #186 width ≤ 6, RM-16 radius ≤ 7, RM-19 duration ≤ 5, RM-17d ≤ 60 style động, min-h-touch ≥ 90%');
+console.log('AC mở · RM-16 radius ≤ 7, RM-19 duration ≤ 5, RM-17d ≤ 60 style động, min-h-touch ≥ 90% (#186 width ≤ 6 đã đạt)');
 for (const [file, groups] of Object.entries(actual.sites)) {
   console.log(file, Object.entries(groups).map(([rule, ids]) => `${rule}=${ids.length}`).join(' '));
 }

@@ -1,5 +1,5 @@
 .pill-tab { overflow-wrap: anywhere; font-size: .6875rem; line-height: 1.2; }
-@media (max-width: 359px) {
+@media (width < 375px) {
   .workbench-subbar[data-compact] .tutor-progress { display: block; }
 }
 .mobile-review .review-exit { flex: none; min-height: 48px; }

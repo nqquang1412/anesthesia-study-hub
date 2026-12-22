@@ -335,7 +335,7 @@ describe('CSS của AppShell', () => {
   });
 
   it('giữ thứ tự gợi ý phím trước Palette và vùng an toàn khi mở IME', () => {
-    const hints = cssSection(keyboardHintsCss, 'max-width: 800px', 'max-width: 480px');
+    const hints = cssSection(keyboardHintsCss, 'width < 768px', 'width < 480px');
     expect(hints).toMatch(/\.fsrs-dock-prefix[\s\S]*attr\(data-rating-label\)[\s\S]*attr\(aria-keyshortcuts\)/);
     const imeShell = cssSection(tokensCss, ':root[data-ime-open] .ash-shell', ':root[data-ime-open] .rs-root');
     expect(imeShell).toMatch(/position: fixed[\s\S]*--safe-foot: 8px[\s\S]*\.floating-pill\s*\{\s*display: none;\s*\}[\s\S]*\.main-stage\s*\{\s*scroll-padding-block: 8px;/);
