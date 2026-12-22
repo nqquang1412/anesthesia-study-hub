@@ -26,7 +26,122 @@ const PAGE_GAP_PX = 16;
 const METRICS_BATCH_SIZE = 200;
 const POSITION_SAVE_DEBOUNCE_MS = 350;
 const MAX_NAV_HISTORY = 30;
+const SUBPIXEL_EPS = 1e-3;
+const CLASSIC_SCROLLBAR_MIN_PX = 4;
 const EMPTY_METRICS_BY_PAGE: Record<number, PdfPageMetrics> = {};
+
+interface ViewportInlineMetrics {
+  clientWidth: number;
+  inlinePad: number | null;
+  fitWidth: number | null;
+  narrowFallback: boolean;
+}
+
+interface ScrollbarOscillationContext {
+  bookId: string;
+  pageCount: number;
+  widthPt: number;
+  heightPt: number;
+  metricsByPage: Record<number, PdfPageMetrics>;
+  fitMode: PdfFitMode;
+  scalePermille: number;
+  compact: boolean;
+  portraitAutoTrimCapable: boolean;
+  isPortraitTouch: boolean;
+}
+
+interface ScrollbarLatchState {
+  context: ScrollbarOscillationContext;
+  offsetWidth: number;
+  offsetHeight: number;
+  inlineTotal: number | null;
+  blockTotal: number | null;
+  sawNoScrollbarWidth: number | null;
+  latchedScrollbarClientWidth: number | null;
+}
+
+function sameOscillationContext(
+  a: ScrollbarOscillationContext,
+  b: ScrollbarOscillationContext,
+): boolean {
+  return (
+    a.bookId === b.bookId &&
+    a.pageCount === b.pageCount &&
+    a.widthPt === b.widthPt &&
+    a.heightPt === b.heightPt &&
+    a.metricsByPage === b.metricsByPage &&
+    a.fitMode === b.fitMode &&
+    a.scalePermille === b.scalePermille &&
+    a.compact === b.compact &&
+    a.portraitAutoTrimCapable === b.portraitAutoTrimCapable &&
+    a.isPortraitTouch === b.isPortraitTouch
+  );
+}
+
+function parseCssPx(value: string | undefined): number | null {
+  if (!value) {
+    return null;
+  }
+  const trimmed = value.trim();
+  if (!trimmed.endsWith('px')) {
+    return null;
+  }
+  const parsed = Number.parseFloat(trimmed);
+  return Number.isFinite(parsed) && parsed >= 0 ? parsed : null;
+}
+
+function hasExplicitInlinePadding(el: HTMLElement): boolean {
+  const inline = el.style;
+  return Boolean(
+    inline.padding ||
+      inline.paddingInline ||
+      inline.paddingInlineStart ||
+      inline.paddingInlineEnd ||
+      inline.paddingLeft ||
+      inline.paddingRight,
+  );
+}
+
+function readComputedPadding(el: HTMLElement): { inline: number; block: number } | null {
+  if (typeof window === 'undefined' || typeof window.getComputedStyle !== 'function') {
+    return null;
+  }
+  const style = window.getComputedStyle(el);
+  const start = parseCssPx(style.paddingInlineStart) ?? parseCssPx(style.paddingLeft);
+  const end = parseCssPx(style.paddingInlineEnd) ?? parseCssPx(style.paddingRight);
+  if (start === null || end === null) {
+    return null;
+  }
+  const inline = start + end;
+  // jsdom không nạp stylesheet sẽ trả 0px và overflow: visible cho mọi phần tử.
+  if (
+    inline === 0 &&
+    !hasExplicitInlinePadding(el) &&
+    (el.ownerDocument?.styleSheets?.length ?? 0) === 0 &&
+    style.overflowX !== 'auto' &&
+    style.overflowY !== 'auto'
+  ) {
+    return null;
+  }
+  const blockStart = parseCssPx(style.paddingBlockStart) ?? parseCssPx(style.paddingTop) ?? 0;
+  const blockEnd = parseCssPx(style.paddingBlockEnd) ?? parseCssPx(style.paddingBottom) ?? 0;
+  return { inline, block: blockStart + blockEnd };
+}
+
+function readObserverContentInlineSize(entry?: ResizeObserverEntry): number | null {
+  if (!entry) {
+    return null;
+  }
+  const boxSize = entry.contentBoxSize;
+  if (boxSize) {
+    const first = Array.isArray(boxSize) ? boxSize[0] : boxSize;
+    if (first && Number.isFinite(first.inlineSize) && first.inlineSize > 0) {
+      return first.inlineSize;
+    }
+  }
+  const rectWidth = entry.contentRect?.width;
+  return Number.isFinite(rectWidth) && rectWidth > 0 ? rectWidth : null;
+}
 
 export type PdfFitMode = 'page' | 'trim' | 'col-left' | 'col-right' | 'manual';
 export const TRIM_SCALE_PERMILLE = 1180;
@@ -126,7 +241,15 @@ export function usePdfViewportScroll({
     bookId: string;
     byPage: Record<number, PdfPageMetrics>;
   }>({ bookId, byPage: {} });
-  const [containerWidth, setContainerWidth] = useState<number>(compact ? 380 : 760);
+  const [viewportBox, setViewportBox] = useState<ViewportInlineMetrics>({
+    clientWidth: 0,
+    inlinePad: null,
+    fitWidth: null,
+    narrowFallback: false,
+  });
+  const viewportBoxRef = useRef<ViewportInlineMetrics>(viewportBox);
+  viewportBoxRef.current = viewportBox;
+  const containerWidth = viewportBox.clientWidth > 0 ? viewportBox.clientWidth : compact ? 380 : 760;
 
   const pageCount =
     openedMeta?.bookId === bookId ? openedMeta.pageCount : Math.max(1, bookPageCount);
@@ -237,26 +360,217 @@ export function usePdfViewportScroll({
     };
   }, []);
 
-  // Observe viewport width for stable virtualized page height math
+  const oscillationContextRef = useRef<ScrollbarOscillationContext>({
+    bookId,
+    pageCount,
+    widthPt: fallbackDims.widthPt,
+    heightPt: fallbackDims.heightPt,
+    metricsByPage,
+    fitMode,
+    scalePermille,
+    compact,
+    portraitAutoTrimCapable,
+    isPortraitTouch,
+  });
+  oscillationContextRef.current = {
+    bookId,
+    pageCount,
+    widthPt: fallbackDims.widthPt,
+    heightPt: fallbackDims.heightPt,
+    metricsByPage,
+    fitMode,
+    scalePermille,
+    compact,
+    portraitAutoTrimCapable,
+    isPortraitTouch,
+  };
+  const scrollbarLatchRef = useRef<ScrollbarLatchState | null>(null);
+
+  // Đo bề rộng khả dụng và padding-inline thực của vùng cuộn (ngoài pha render)
+  const syncViewportBox = useCallback(
+    (entry?: ResizeObserverEntry) => {
+      const el = scrollContainerRef.current;
+      if (!el) {
+        return;
+      }
+      const clientWidth = el.clientWidth;
+      if (clientWidth <= 0) {
+        return;
+      }
+      const computedPad = readComputedPadding(el);
+      const padTotal = computedPad !== null ? computedPad.inline : null;
+      const blockTotal = computedPad !== null ? computedPad.block : null;
+      const inlinePad = padTotal !== null ? Math.ceil(Math.max(0, padTotal - SUBPIXEL_EPS)) : null;
+
+      // Chặn dao động chu kỳ 2 của scrollbar dọc cổ điển ở Vừa trang (ví dụ PDF 1 trang ở vùng biên chiều cao):
+      // khóa theo khung ngoài offsetWidth/offsetHeight (bất biến khi thanh cuộn ngang tạm thời làm clientHeight co 740->730->740)
+      // và chỉ giữ bề rộng có-scrollbar khi cùng ngữ cảnh đã thấy co từ không-scrollbar -> có-scrollbar rồi bật ngược lại.
+      const offsetWidth = el.offsetWidth;
+      const offsetHeight = el.offsetHeight;
+      const ctx = oscillationContextRef.current;
+      if (
+        offsetWidth > 0 &&
+        offsetHeight > 0 &&
+        ctx.fitMode === 'page' &&
+        ctx.scalePermille === 1000
+      ) {
+        const scrollbarW = offsetWidth - clientWidth;
+        const hasVerticalScrollbar = scrollbarW >= CLASSIC_SCROLLBAR_MIN_PX;
+        const hasNoVerticalScrollbar = Math.abs(scrollbarW) <= 1;
+        const prevLatch = scrollbarLatchRef.current;
+        const sameFrame =
+          prevLatch !== null &&
+          prevLatch.offsetWidth === offsetWidth &&
+          prevLatch.offsetHeight === offsetHeight &&
+          prevLatch.inlineTotal === padTotal &&
+          prevLatch.blockTotal === blockTotal &&
+          sameOscillationContext(prevLatch.context, ctx);
+
+        if (!sameFrame) {
+          const alreadyRenderedNoScrollbar =
+            hasVerticalScrollbar &&
+            prevLatch !== null &&
+            prevLatch.inlineTotal === padTotal &&
+            prevLatch.blockTotal === blockTotal &&
+            sameOscillationContext(prevLatch.context, ctx) &&
+            Math.abs(offsetWidth - viewportBoxRef.current.clientWidth) <= 1 &&
+            viewportBoxRef.current.inlinePad === inlinePad;
+          scrollbarLatchRef.current = {
+            context: ctx,
+            offsetWidth,
+            offsetHeight,
+            inlineTotal: padTotal,
+            blockTotal,
+            sawNoScrollbarWidth: hasNoVerticalScrollbar
+              ? clientWidth
+              : alreadyRenderedNoScrollbar
+                ? viewportBoxRef.current.clientWidth
+                : null,
+            latchedScrollbarClientWidth: alreadyRenderedNoScrollbar ? clientWidth : null,
+          };
+        } else if (hasVerticalScrollbar) {
+          if (
+            prevLatch.sawNoScrollbarWidth !== null &&
+            prevLatch.latchedScrollbarClientWidth === null
+          ) {
+            prevLatch.latchedScrollbarClientWidth = clientWidth;
+          }
+        } else if (hasNoVerticalScrollbar) {
+          if (
+            prevLatch.latchedScrollbarClientWidth !== null &&
+            viewportBoxRef.current.clientWidth === prevLatch.latchedScrollbarClientWidth &&
+            viewportBoxRef.current.inlinePad === inlinePad
+          ) {
+            return;
+          }
+          if (prevLatch.sawNoScrollbarWidth === null) {
+            prevLatch.sawNoScrollbarWidth = clientWidth;
+          }
+        }
+      } else {
+        scrollbarLatchRef.current = null;
+      }
+
+      const narrowFallback =
+        inlinePad === null &&
+        typeof window !== 'undefined' &&
+        window.innerWidth > 0 &&
+        window.innerWidth < 768;
+
+      let measuredFitWidth: number | null = null;
+      if (padTotal !== null && inlinePad !== null) {
+        const baseFit = clientWidth - inlinePad;
+        const observerContentWidth = readObserverContentInlineSize(entry);
+        if (
+          observerContentWidth !== null &&
+          Math.abs(clientWidth - padTotal - observerContentWidth) <= 1.5
+        ) {
+          measuredFitWidth = Math.min(baseFit, Math.floor(observerContentWidth + SUBPIXEL_EPS));
+        } else if (
+          !entry &&
+          offsetWidth === clientWidth &&
+          typeof el.getBoundingClientRect === 'function'
+        ) {
+          const rectWidth = el.getBoundingClientRect().width;
+          if (
+            Number.isFinite(rectWidth) &&
+            rectWidth > 0 &&
+            Math.abs(rectWidth - clientWidth) <= 1.0
+          ) {
+            measuredFitWidth = Math.min(baseFit, Math.floor(rectWidth - padTotal + SUBPIXEL_EPS));
+          }
+        }
+      }
+
+      const prev = viewportBoxRef.current;
+      const nextFitWidth =
+        measuredFitWidth !== null
+          ? measuredFitWidth
+          : inlinePad === null
+            ? null
+            : prev.clientWidth === clientWidth &&
+                prev.inlinePad === inlinePad &&
+                prev.fitWidth !== null
+              ? prev.fitWidth
+              : clientWidth - inlinePad;
+      if (
+        prev.clientWidth === clientWidth &&
+        prev.inlinePad === inlinePad &&
+        prev.fitWidth === nextFitWidth &&
+        prev.narrowFallback === narrowFallback
+      ) {
+        return;
+      }
+      const next: ViewportInlineMetrics = {
+        clientWidth,
+        inlinePad,
+        fitWidth: nextFitWidth,
+        narrowFallback,
+      };
+      viewportBoxRef.current = next;
+      setViewportBox(next);
+    },
+    [scrollContainerRef],
+  );
+
+  useLayoutEffect(() => {
+    syncViewportBox();
+  }, [
+    syncViewportBox,
+    compact,
+    portraitAutoTrimCapable,
+    isPortraitTouch,
+    bookId,
+    pageCount,
+    fallbackDims.widthPt,
+    fallbackDims.heightPt,
+    metricsByPage,
+    fitMode,
+    scalePermille,
+  ]);
+
   useEffect(() => {
     const el = scrollContainerRef.current;
     if (!el) {
       return;
     }
-    const updateWidth = () => {
-      if (el.clientWidth > 0) {
-        setContainerWidth(el.clientWidth);
-      }
-    };
-    updateWidth();
+    const onWindowResize = () => syncViewportBox();
+    window.addEventListener('resize', onWindowResize);
     if (typeof ResizeObserver === 'function') {
-      const ro = new ResizeObserver(updateWidth);
+      const ro = new ResizeObserver((entries) => {
+        const matched = entries.find((item) => item.target === el) ?? entries[entries.length - 1];
+        syncViewportBox(matched);
+      });
       ro.observe(el);
-      return () => ro.disconnect();
+      return () => {
+        ro.disconnect();
+        window.removeEventListener('resize', onWindowResize);
+      };
     }
-    window.addEventListener('resize', updateWidth);
-    return () => window.removeEventListener('resize', updateWidth);
-  }, [scrollContainerRef]);
+    return () => {
+      window.removeEventListener('resize', onWindowResize);
+    };
+  }, [scrollContainerRef, syncViewportBox]);
 
   const flushDirtyPosition = useCallback(() => {
     if (saveTimerRef.current !== null) {
@@ -279,8 +593,14 @@ export function usePdfViewportScroll({
 
   // Compute exact pixel dimensions & vertical offsets for every page slot
   const pageLayoutSlots = useMemo(() => {
-    const horizontalPad = !compact && containerWidth > 0 && containerWidth < 760 ? 8 : 32;
-    const availW = Math.max(240, Math.min(920, containerWidth - horizontalPad));
+    const horizontalPad =
+      viewportBox.inlinePad ??
+      (isPortraitTouch ? 8 : portraitAutoTrimCapable ? 16 : viewportBox.narrowFallback ? 24 : 32);
+    const baseAvailW = Math.max(240, Math.min(920, containerWidth - horizontalPad));
+    const availW =
+      scalePermille === 1000 && viewportBox.fitWidth !== null
+        ? Math.max(240, Math.min(920, viewportBox.fitWidth))
+        : baseAvailW;
     const slots: { pageIndex: number; widthPx: number; heightPx: number; topPx: number }[] = [];
     let topPx = 12;
     for (let i = 0; i < pageCount; i += 1) {
@@ -293,7 +613,18 @@ export function usePdfViewportScroll({
       topPx += heightPx + PAGE_GAP_PX;
     }
     return { slots, totalHeightPx: topPx + 12 };
-  }, [pageCount, metricsByPage, fallbackDims, containerWidth, scalePermille, compact]);
+  }, [
+    pageCount,
+    metricsByPage,
+    fallbackDims,
+    containerWidth,
+    scalePermille,
+    viewportBox.inlinePad,
+    viewportBox.fitWidth,
+    viewportBox.narrowFallback,
+    isPortraitTouch,
+    portraitAutoTrimCapable,
+  ]);
 
   const requestScrollToPage = useCallback(
     (targetBookId: string, targetPage: number, offsetPermille = 0, totalPages?: number) => {
