@@ -828,7 +828,7 @@ export function WorkbenchSubbar({
           type="button"
           data-initial-focus
           className="ash-btn shrink-0"
-          data-variant="ghost"
+          data-variant="secondary"
           data-size="icon"
           aria-label="Đóng thao tác học"
           onClick={closeMore}
@@ -846,7 +846,7 @@ export function WorkbenchSubbar({
               closeMore();
             }}
             className={`ash-btn${showClues ? ' is-active' : ''}`}
-            data-variant="ghost"
+            data-variant="secondary"
             title={shortcuts ? 'Bật/tắt manh mối (H)' : 'Bật/tắt manh mối'}
           >
             <Sparkles size={15} aria-hidden="true" />
@@ -863,7 +863,7 @@ export function WorkbenchSubbar({
               onOpenInlineClozeFromQuestion();
             }}
             className="ash-btn"
-            data-variant="ghost"
+            data-variant="secondary"
             title={shortcuts ? 'Tạo thẻ Cloze (C)' : 'Tạo thẻ Cloze'}
           >
             <Layers size={15} aria-hidden="true" />
@@ -880,7 +880,7 @@ export function WorkbenchSubbar({
               onOpenCreateBasicCard();
             }}
             className="ash-btn"
-            data-variant="ghost"
+            data-variant="secondary"
           >
             <Layers size={15} aria-hidden="true" />
             <span>
@@ -899,7 +899,7 @@ export function WorkbenchSubbar({
               onPauseOrResumeTutor();
             }}
             className="ash-btn"
-            data-variant="ghost"
+            data-variant="secondary"
           >
             {currentSession.status === 'paused' ? (
               <>
@@ -924,7 +924,7 @@ export function WorkbenchSubbar({
               onOpenTermInspector();
             }}
             className={`ash-btn${splitOpen && rightTab === 'inspector' ? ' is-active' : ''}`}
-            data-variant="ghost"
+            data-variant="secondary"
           >
             <Tag size={15} aria-hidden="true" />
             <span>Thuật ngữ</span>

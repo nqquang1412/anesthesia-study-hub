@@ -320,7 +320,6 @@ export function DashboardView({
                 type="button"
                 className="ash-btn min-h-touch"
                 data-variant="secondary"
-                data-size="lg"
                 onClick={() => void loadSnapshot()}
                 disabled={loading}
                 aria-label="Thử lại tải Hôm nay"

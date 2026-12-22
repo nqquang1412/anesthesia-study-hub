@@ -105,7 +105,6 @@ export function Results({ snapshot, quickStudyLocked, onOpenModule }: ResultsPro
                   type="button"
                   className="ash-btn today-rate-action min-h-touch"
                   data-variant="secondary"
-                  data-size="lg"
                   disabled={quickStudyLocked}
                   aria-describedby={quickStudyLocked ? EXAM_LOCK_NOTE_ID : undefined}
                   title={quickStudyLocked ? EXAM_LOCK_TITLE : undefined}

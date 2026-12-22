@@ -137,7 +137,6 @@ export function ResumeSessions({
           type="button"
           className="ash-btn min-h-touch"
           data-variant="secondary"
-          data-size="lg"
           disabled={rowLocked}
           aria-describedby={rowLocked ? EXAM_LOCK_NOTE_ID : undefined}
           title={rowLocked ? EXAM_LOCK_TITLE : undefined}

@@ -17,6 +17,30 @@
   flex-wrap: wrap;
 }
 
+.study-tools .ash-btn[data-variant="secondary"]:not(.study-menu-finish, :disabled, [aria-disabled="true"], [aria-pressed="true"], .is-active),
+.split-pane .split-head .ash-btn[data-variant="secondary"]:not(:disabled, [aria-disabled="true"], [aria-pressed="true"], .is-active) {
+  border-color: var(--border);
+  background: var(--bg-card);
+  color: var(--text-secondary);
+}
+
+.split-pane .split-head .ash-btn[data-variant="secondary"]:is([aria-pressed="true"], .is-active):not(:disabled, [aria-disabled="true"]) {
+  background: var(--active-pill-bg);
+  border-color: var(--accent);
+  color: var(--text-primary);
+  font-weight: 500;
+  box-shadow: var(--shadow-2);
+}
+
+@media (hover: hover) {
+  .study-tools .ash-btn[data-variant="secondary"]:hover:not(.study-menu-finish, :disabled, [aria-disabled="true"], [aria-pressed="true"], .is-active),
+  .split-pane .split-head .ash-btn[data-variant="secondary"]:hover:not(:disabled, [aria-disabled="true"], [aria-pressed="true"], .is-active) {
+    background: var(--bg-raised);
+    border-color: var(--border-strong);
+    color: var(--text-primary);
+  }
+}
+
 .vital-lab-value {
   color: var(--text-primary);
 }

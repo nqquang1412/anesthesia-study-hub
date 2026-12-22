@@ -86,7 +86,6 @@ export function TimeFit({
               type="button"
               className="ash-btn today-fit-choice min-h-touch"
               data-variant="secondary"
-              data-size="lg"
               data-testid={`dash-time-fit-${mins}`}
               aria-pressed={selectedMinutes === mins}
               disabled={disabled}
@@ -101,7 +100,6 @@ export function TimeFit({
             type="button"
             className="ash-btn today-fit-go min-h-touch"
             data-variant="secondary"
-            data-size="lg"
             data-testid="dash-time-fit-start"
             disabled={disabled || fitCount <= 0}
             aria-describedby={locked ? EXAM_LOCK_NOTE_ID : undefined}
@@ -138,7 +136,6 @@ export function TimeFit({
               type="button"
               className="ash-btn today-fit-choice min-h-touch"
               data-variant="secondary"
-              data-size="lg"
               data-testid={`dash-quick-study-${count}`}
               disabled={disabled}
               aria-describedby={locked ? EXAM_LOCK_NOTE_ID : undefined}

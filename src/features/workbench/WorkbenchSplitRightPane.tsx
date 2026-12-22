@@ -170,7 +170,7 @@ export function WorkbenchSplitRightPane({
               aria-pressed={rightTab === 'pdf'}
               onClick={() => onChangeRightTab('pdf')}
               className={`ash-btn split-book-tab${rightTab === 'pdf' ? ' is-active' : ''}`}
-              data-variant="ghost"
+              data-variant="secondary"
               data-size="sm"
             >
               <BookOpen size={13} aria-hidden="true" />
@@ -186,7 +186,7 @@ export function WorkbenchSplitRightPane({
               aria-pressed={rightTab === 'inspector'}
               onClick={() => onChangeRightTab('inspector')}
               className={`ash-btn split-term-tab${rightTab === 'inspector' ? ' is-active' : ''}`}
-              data-variant="ghost"
+              data-variant="secondary"
               data-size="sm"
             >
               <span className="truncate">
@@ -228,7 +228,7 @@ export function WorkbenchSplitRightPane({
                 aria-label="Đổi bên"
                 title="Đổi bên (Alt+S)"
                 className="ash-btn"
-                data-variant="ghost"
+                data-variant="secondary"
                 data-size="icon"
               >
                 <ArrowLeftRight size={13} aria-hidden="true" />
@@ -245,7 +245,7 @@ export function WorkbenchSplitRightPane({
                   )
                 }
                 className="ash-btn"
-                data-variant="ghost"
+                data-variant="secondary"
                 data-size="sm"
                 aria-label="Mở trong Thư viện"
                 title="Mở toàn màn hình trong Thư viện PDF"
@@ -260,7 +260,7 @@ export function WorkbenchSplitRightPane({
               onClick={onCloseSplitPane}
               aria-label={isSideBySideSplit ? 'Đóng khung bên cạnh' : 'Đóng khung bằng chứng'}
               className="ash-btn"
-              data-variant="ghost"
+              data-variant="secondary"
               data-size="icon"
             >
               <X size={14} aria-hidden="true" />

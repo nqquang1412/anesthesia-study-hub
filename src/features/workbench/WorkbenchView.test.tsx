@@ -7805,6 +7805,9 @@ describe('WorkbenchView', () => {
       container!.querySelector<HTMLButtonElement>('button[aria-label="Mở sách PDF"]')?.click();
     });
     assertCleanWorkbench(container!, 'Gia sư chưa chấm + menu Thêm + khung Sách');
+    for (const btn of Array.from(container!.querySelectorAll<HTMLButtonElement>('.study-tools .ash-btn, .split-pane .split-head .ash-btn'))) {
+      expect(btn.getAttribute('data-variant'), `Nút hộp trong Thêm/tab tách phải dùng secondary: ${btn.textContent || btn.getAttribute('aria-label')}`).toBe('secondary');
+    }
 
     // 2. Phiên Gia sư đã nộp (tổng kết + lời giải + nguồn tham khảo)
     const submittedTutor: StudySessionStateDto = {

@@ -2814,6 +2814,9 @@ describe('DashboardView', () => {
           /\b(?:primary-btn|secondary-btn|ghost-btn|icon-btn|segmented-btn)\b/,
         );
         expect(btn.className, `${label}: còn disabled:opacity-*`).not.toMatch(/\bdisabled:opacity-/);
+        if (btn.classList.contains('ash-btn')) {
+          expect(btn.getAttribute('data-size'), `${label}: không dùng data-size="lg" làm phình bề rộng CTA trên ${btn.textContent}`).not.toBe('lg');
+        }
       }
       const inScopeControls = Array.from(
         page.querySelectorAll<HTMLElement>('button, input, select, .today-lesson-actions, .today-count-pending'),

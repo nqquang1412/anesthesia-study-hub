@@ -123,7 +123,6 @@ export function LessonPoolActions({
           type="button"
           className="ash-btn min-h-touch"
           data-variant="secondary"
-          data-size="lg"
           disabled={quickStudyLocked || !onStartLesson}
           aria-describedby={quickStudyLocked ? EXAM_LOCK_NOTE_ID : undefined}
           title={quickStudyLocked ? EXAM_LOCK_TITLE : undefined}
@@ -144,7 +143,6 @@ export function LessonPoolActions({
           type="button"
           className="ash-btn min-h-touch"
           data-variant="secondary"
-          data-size="lg"
           disabled={quickStudyLocked || !onStartLesson}
           aria-describedby={quickStudyLocked ? EXAM_LOCK_NOTE_ID : undefined}
           title={quickStudyLocked ? EXAM_LOCK_TITLE : undefined}
@@ -165,7 +163,6 @@ export function LessonPoolActions({
           type="button"
           className="ash-btn min-h-touch"
           data-variant="secondary"
-          data-size="lg"
           disabled={quickStudyLocked || !onStartLesson}
           aria-describedby={quickStudyLocked ? EXAM_LOCK_NOTE_ID : undefined}
           title={quickStudyLocked ? EXAM_LOCK_TITLE : undefined}
@@ -341,7 +338,6 @@ export function ModuleBook({
           type="button"
           className="ash-btn min-h-touch"
           data-variant="secondary"
-          data-size="lg"
           disabled={quickStudyLocked}
           aria-describedby={quickStudyLocked ? EXAM_LOCK_NOTE_ID : undefined}
           title={quickStudyLocked ? EXAM_LOCK_TITLE : undefined}
@@ -366,7 +362,6 @@ export function ModuleBook({
           type="button"
           className="ash-btn min-h-touch"
           data-variant="secondary"
-          data-size="lg"
           onClick={() => {
             onClearFilters();
             window.requestAnimationFrame(() => searchInputRef?.current?.focus());
@@ -453,8 +448,7 @@ export function ModuleBook({
           <button
             type="button"
             className="ash-btn min-h-touch"
-          data-variant="secondary"
-          data-size="lg"
+            data-variant="secondary"
             data-testid={`dash-module-${activeGroup.mod.externalId}`}
             disabled={quickStudyLocked}
             aria-describedby={quickStudyLocked ? EXAM_LOCK_NOTE_ID : undefined}

@@ -134,7 +134,6 @@ export function TodayHero({
                   type="button"
                   className="ash-btn min-h-touch"
                   data-variant="primary"
-                  data-size="lg"
                   data-testid="dash-cta-resume-exam"
                   onClick={() => onResumeSession(activeExam.id)}
                 >
@@ -154,7 +153,6 @@ export function TodayHero({
                 type="button"
                 className="ash-btn min-h-touch"
                 data-variant={index === 0 ? 'primary' : 'secondary'}
-                data-size="lg"
                 data-testid={`dash-cta-${id}-due`}
                 onClick={onClick}
               >
