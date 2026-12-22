@@ -331,7 +331,7 @@ describe('CSS của AppShell', () => {
   it('giữ phạm vi quét Tailwind và đủ các khai báo font cục bộ', () => {
     expect(tokensCss).toContain('@import "tailwindcss" source("../")');
     expect(tokensCss).toContain('@source "../../index.html"');
-    expect(tokensCss.match(/@font-face\b/g)).toHaveLength(19);
+    expect(tokensCss.match(/@font-face\b/g)).toHaveLength(16);
   });
 
   it('giữ thứ tự gợi ý phím trước Palette và vùng an toàn khi mở IME', () => {
@@ -1187,11 +1187,11 @@ describe('AppShell', () => {
       expect(zoomBadgeTag).toContain('pdf-tone-zoom-badge');
       expect(zoomBadgeTag).not.toMatch(/\bopacity-/);
 
-      // Xác nhận đóng gói ngoại tuyến phông Literata (400/500/600, latin + vietnamese + clinical, kèm OFL) và chuỗi dự phòng serif.
+      // Xác nhận đóng gói ngoại tuyến phông Literata (400/500/600, latin-vietnamese + clinical, kèm OFL) và chuỗi dự phòng serif.
       expect(darkComputed.getPropertyValue('--font-serif').trim())
         .toBe('"Literata", "Georgia", "Cambria", "Times New Roman", serif');
       const literataFaces = [...tokensCss.matchAll(/@font-face\s*\{[^}]*font-family:\s*"Literata"[^}]*\}/g)].map((m) => m[0]);
-      expect(literataFaces).toHaveLength(9);
+      expect(literataFaces).toHaveLength(6);
       for (const face of literataFaces) {
         expect(face).toContain('font-style: normal');
         expect(face).not.toMatch(/italic/i);
@@ -1240,8 +1240,10 @@ describe('AppShell', () => {
         const raw = brotliDecompressSync(buf.subarray(pos, pos + compLen));
         let off = 0;
         let cmapOff = -1;
+        const tags = new Set<string>();
         for (const t of tables) {
-          if (t.tag === 'cmap') { cmapOff = off; break; }
+          tags.add(t.tag);
+          if (t.tag === 'cmap') cmapOff = off;
           off += t.len;
         }
         const cps = new Set<number>();
@@ -1267,20 +1269,35 @@ describe('AppShell', () => {
             }
           }
         }
-        return { size: buf.byteLength, cps };
+        return { size: buf.byteLength, cps, tags };
       };
+      // Toàn bộ 134 chữ tiếng Việt có dấu (hoa + thường) ở cả NFC và NFD, gồm đủ 8 dấu tổ hợp (U+0300..0303, U+0306, U+0309, U+031B, U+0323).
+      const vi134 =
+        'àáảãạăằắẳẵặâầấẩẫậèéẻẽẹêềếểễệìíỉĩịòóỏõọôồốổỗộơờớởỡợùúủũụưừứửữựỳýỷỹỵđ' +
+        'ÀÁẢÃẠĂẰẮẲẴẶÂẦẤẨẪẬÈÉẺẼẸÊỀẾỂỄỆÌÍỈĨỊÒÓỎÕỌÔỒỐỔỖỘƠỜỚỞỠỢÙÚỦŨỤƯỪỨỬỮỰỲÝỶỸỴĐ';
+      expect([...vi134]).toHaveLength(134);
+      const viNfcAndNfdCps = new Set<number>([0x0300, 0x0301, 0x0302, 0x0303, 0x0306, 0x0309, 0x031B, 0x0323]);
+      for (const ch of vi134) {
+        viNfcAndNfdCps.add(ch.codePointAt(0)!);
+        for (const part of ch.normalize('NFD')) viNfcAndNfdCps.add(part.codePointAt(0)!);
+      }
       let clinicalBytes = 0;
       const clinicalCps = [
         0x2070, 0x2074, 0x2075, 0x2076, 0x2077, 0x2078, 0x2079,
         0x2080, 0x2081, 0x2082, 0x2083, 0x2084, 0x2085, 0x2086, 0x2087, 0x2088, 0x2089,
         0x2264, 0x2265, 0x2248, 0x2192, 0x03BC,
       ];
-      for (const subset of ['latin', 'vietnamese', 'clinical']) {
+      for (const subset of ['latin-vietnamese', 'clinical']) {
         for (const weight of [400, 500, 600]) {
           const rel = `src/assets/fonts/literata-${subset}-${weight}-normal.woff2`;
           expect(existsSync(rel), rel).toBe(true);
-          if (subset === 'clinical') {
-            const { size, cps } = readWoff2Cmap(rel);
+          const { size, cps, tags } = readWoff2Cmap(rel);
+          if (subset === 'latin-vietnamese') {
+            expect(tags.has('GPOS'), `${rel} thiếu bảng GPOS`).toBe(true);
+            for (const cp of viNfcAndNfdCps) {
+              expect(cps.has(cp), `${rel} thiếu U+${cp.toString(16).toUpperCase()}`).toBe(true);
+            }
+          } else {
             clinicalBytes += size;
             for (const cp of clinicalCps) {
               expect(cps.has(cp), `${rel} thiếu U+${cp.toString(16).toUpperCase()}`).toBe(true);
@@ -1299,9 +1316,9 @@ describe('AppShell', () => {
         expect(licText, licFile).toContain('SIL OPEN FONT LICENSE Version 1.1');
         expect(licText, licFile).toContain(holder);
       }
-      // Kiểm unicode-range Literata theo từng độ đậm (400/500/600): đủ dấu tiếng Việt + ký hiệu lâm sàng và KHÔNG chồng lấn giữa các subset cùng độ đậm (bắt M5).
+      // Kiểm unicode-range Literata theo từng độ đậm (400/500/600): đủ 134 chữ tiếng Việt NFC+NFD trong cùng tệp latin-vietnamese + ký hiệu lâm sàng và KHÔNG chồng lấn giữa các subset cùng độ đậm (bắt M5).
       const requiredLiterataCps = [
-        0x0103, 0x0111, 0x01A1, 0x01B0, 0x1EC7, 0x1EF1, 0x0300, 0x0301, 0x0303, 0x0309, 0x0323,
+        ...viNfcAndNfdCps,
         0x00B1, 0x00D7, 0x00B5, 0x03BC, 0x2070, 0x2074, 0x2075, 0x2076, 0x2077, 0x2078, 0x2079,
         0x2080, 0x2081, 0x2082, 0x2083, 0x2084, 0x2085, 0x2086, 0x2087, 0x2088, 0x2089,
         0x2192, 0x2248, 0x2264, 0x2265,
@@ -1322,19 +1339,26 @@ describe('AppShell', () => {
         const faces = [...cssText.matchAll(/@font-face\s*\{[^}]*font-family:\s*"Literata"[^}]*\}/g)].map((m) => m[0]);
         for (const weight of [400, 500, 600]) {
           const byWeight = faces.filter((f) => new RegExp(`font-weight:\\s*${weight}\\b`).test(f));
-          if (byWeight.length !== 3) {
-            errors.push(`weight ${weight}: cần 3 subset, thấy ${byWeight.length}`);
+          if (byWeight.length !== 2) {
+            errors.push(`weight ${weight}: cần 2 subset, thấy ${byWeight.length}`);
           }
           const covered = new Set<number>();
+          let latViSet: Set<number> | null = null;
           for (const face of byWeight) {
             const srcName = face.match(/literata-([a-z0-9-]+)\.woff2/i)?.[1] ?? 'unknown';
             const range = face.match(/unicode-range:\s*([^;]+)/)?.[1] ?? '';
             const set = parseUnicodeRange(range);
+            if (srcName.startsWith('latin-vietnamese-')) latViSet = set;
             for (const cp of set) {
               if (covered.has(cp)) {
                 errors.push(`weight ${weight}: chồng lấn U+${cp.toString(16).toUpperCase()} (${srcName})`);
               }
               covered.add(cp);
+            }
+          }
+          for (const cp of viNfcAndNfdCps) {
+            if (!latViSet?.has(cp)) {
+              errors.push(`weight ${weight}: latin-vietnamese thiếu U+${cp.toString(16).toUpperCase()}`);
             }
           }
           for (const cp of requiredLiterataCps) {
@@ -1346,7 +1370,7 @@ describe('AppShell', () => {
         return errors;
       };
       expect(validateLiterataUnicodeRanges(tokensCss)).toEqual([]);
-      // Đột biến M5: bỏ subset clinical hoặc bỏ U+2082 riêng ở weight 500/600, hoặc chồng lấn codepoint giữa 2 subset cùng độ đậm đều phải bị bắt.
+      // Đột biến M5: bỏ subset clinical, bỏ U+2082/U+0306 ở một độ đậm, hoặc chồng lấn codepoint giữa 2 subset cùng độ đậm đều phải bị bắt.
       const m5Drop500Clinical = tokensCss.replace(
         /@font-face\s*\{[^}]*literata-clinical-500-normal\.woff2[^}]*\}/,
         '',
@@ -1359,12 +1383,18 @@ describe('AppShell', () => {
       );
       expect(validateLiterataUnicodeRanges(m5Drop600Sub2))
         .toContain('weight 600: thiếu U+2082');
+      const m5Drop500Breve = tokensCss.replace(
+        /(literata-latin-vietnamese-500-normal\.woff2[\s\S]*?)U\+0306,\s*/,
+        '$1',
+      );
+      expect(validateLiterataUnicodeRanges(m5Drop500Breve))
+        .toContain('weight 500: latin-vietnamese thiếu U+306');
       const m5Overlap500 = tokensCss.replace(
-        /(literata-vietnamese-500-normal\.woff2[\s\S]*?)U\+0303,/,
-        '$1U+0303-0304,',
+        /(literata-latin-vietnamese-500-normal\.woff2[\s\S]*?)U\+0329,/,
+        '$1U+0329, U+03BC,',
       );
       expect(validateLiterataUnicodeRanges(m5Overlap500))
-        .toContain('weight 500: chồng lấn U+304 (latin-500-normal)');
+        .toContain('weight 500: chồng lấn U+3BC (clinical-500-normal)');
 
       // Xác nhận nền khởi động index.html khớp PO06 (#10151C / #FBFCFD) và hộp khôi phục gắn accent-color: var(--accent).
       const indexHtml = readFileSync('index.html', 'utf8');
