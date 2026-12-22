@@ -172,7 +172,7 @@ it('mở toàn khung, đặt lại tỷ lệ và đóng mà không lật hoặc 
   const panel = host.querySelector<HTMLDialogElement>('dialog[open]')!;
   await act(async () => panel.querySelector<HTMLButtonElement>('[aria-label="Phóng to"]')!.click());
   expect(panel.textContent).toContain('150%');
-  await act(async () => panel.querySelector<HTMLButtonElement>('[aria-label="Vừa khung"]')!.click());
+  await act(async () => panel.querySelector<HTMLButtonElement>('[aria-label^="Vừa khung"]')!.click());
   expect(panel.textContent).toContain('100%');
   await act(async () => { panel.dispatchEvent(new Event('cancel', { cancelable: true })); });
   expect(document.activeElement).toBe(expand);

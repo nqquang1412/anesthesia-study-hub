@@ -153,6 +153,10 @@ describe('RM-16b · Họ điều khiển .ash-btn/.ash-seg/.ash-chip trên Studi
     // Giữ aspectRatio và tọa độ % động trên ImageEditorCanvas.
     expect(dialog.querySelector<HTMLElement>('.oc-canvas')?.style.aspectRatio).toBeTruthy();
     expect(dialog.querySelector<HTMLElement>('.oc-mask')?.style.left).toBe('20%');
+    // Nhãn truy cập nút thu phóng chứa đúng chữ hiển thị ngoài ngoặc đơn (WCAG 2.1 A 2.5.3).
+    const editorResetZoom = dialog.querySelector<HTMLButtonElement>('.oc-zoom [aria-label^="Vừa khung"]')!;
+    const editorResetName = editorResetZoom.getAttribute('aria-label')!.replace(/\([^()]*\)/g, '');
+    expect(editorResetName).toContain(editorResetZoom.textContent!.trim());
 
     // Xem thử mặt hỏi: Hiện đáp án là nút chính duy nhất, Lưu N thẻ hạ về secondary.
     await clickButton('Xem thử');
@@ -192,6 +196,9 @@ describe('RM-16b · Họ điều khiển .ash-btn/.ash-seg/.ash-chip trên Studi
     assertSinglePrimary(host, 'ImageReview mặt hỏi');
 
     // Mở ảnh toàn khung ReviewPicture.
+    const reviewResetZoom = host.querySelector<HTMLButtonElement>('.oc-zoom [aria-label^="Vừa khung"]')!;
+    const reviewResetName = reviewResetZoom.getAttribute('aria-label')!.replace(/\([^()]*\)/g, '');
+    expect(reviewResetName).toContain(reviewResetZoom.textContent!.trim());
     await act(async () => host.querySelector<HTMLButtonElement>('[aria-label="Xem ảnh toàn khung"]')!.click());
     const fullDialog = host.querySelector('dialog.oc-full')!;
     assertNoLegacyControls(fullDialog);
