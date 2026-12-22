@@ -27,6 +27,8 @@
   position: relative;
   display: flex;
   flex-direction: column;
+  min-width: 0;
+  max-width: 100%;
   padding: 0;
   border: 0;
   background: transparent;
@@ -42,6 +44,8 @@
   flex-direction: column;
   gap: var(--space-10);
   width: 100%;
+  min-width: 0;
+  max-width: 100%;
   text-align: left;
   background: transparent;
   border: 0;
@@ -272,8 +276,26 @@
 .shelf-empty-card[data-strong="true"] {
   border-color: var(--border-strong);
 }
+.book-museum-caption {
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
+  overflow: hidden;
+}
+.book-museum-caption .shelf-badge-text {
+  min-width: 0;
+  flex-wrap: wrap;
+}
+.book-museum-caption .shelf-badge-text > .truncate {
+  min-width: 0;
+  max-width: 100%;
+}
 .book-museum-caption [role="progressbar"] {
   background: var(--bg-recessed);
+}
+.shelf-progress-label {
+  flex-shrink: 0;
+  white-space: nowrap;
 }
 .shelf-progress-label[data-state="recent"] {
   color: var(--accent);

@@ -46,7 +46,7 @@ export function PdfQuickHighlightPill({
       data-testid="pdf-selection-popover"
       onMouseUp={(e) => e.stopPropagation()}
       onClick={(e) => e.stopPropagation()}
-      className="pdf-quick-pill lib-surface-card-strong absolute bottom-3 left-1/2 z-(--z-modal) flex max-w-[min(100%-24px,calc(100vw-1.5rem))] -translate-x-1/2 flex-wrap items-center gap-1.5 rounded-full border px-2.5 py-1.5 shadow-lg"
+      className="pdf-quick-pill lib-surface-card-strong absolute bottom-3 left-1/2 z-(--z-modal) flex max-w-[min(100%-24px,calc(100vw-1.5rem))] -translate-x-1/2 flex-wrap items-center gap-1.5 border px-2.5 py-1.5 shadow-lg"
     >
       <div className="flex items-center gap-1" role="group" aria-label="Tô nhanh 5 màu">
         {HIGHLIGHT_COLOR_OPTIONS.map((option) => (

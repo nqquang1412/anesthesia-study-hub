@@ -4555,6 +4555,7 @@ describe('PdfReaderPane · Vừa trang (D3)', () => {
 
       const quickPill = container!.querySelector<HTMLElement>('.pdf-quick-pill');
       expect(quickPill).not.toBeNull();
+      expect(quickPill!.classList.contains('rounded-full')).toBe(false);
       const quickCloseBtn = quickPill!.querySelector<HTMLButtonElement>('button[aria-label="Bỏ chọn văn bản"]');
       expect(quickCloseBtn?.classList.contains('ash-btn')).toBe(true);
       expect(quickCloseBtn?.getAttribute('data-size')).toBe('icon');

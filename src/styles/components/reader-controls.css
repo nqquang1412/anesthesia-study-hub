@@ -275,10 +275,14 @@
   min-height: var(--control-compact);
 }
 .reader-toc .lib-toc-toggle,
+.reader-toc .lib-compact-btn[data-size="icon"],
 .pdf-quick-pill .pdf-quick-swatch,
 .pdf-quick-pill .ash-btn[data-size="icon"],
 [data-highlight-pin] {
   min-width: var(--control-compact);
+}
+.pdf-quick-pill {
+  border-radius: var(--radius-16);
 }
 .pdf-reader .ash-btn,
 .pdf-reader .ash-seg,

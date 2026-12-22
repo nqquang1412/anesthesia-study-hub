@@ -315,27 +315,27 @@
   }
 }
 
-/* Quy tắc kích thước tập trung cho họ .ash-btn / .ash-seg / .ash-chip (đặt ngoài @layer để
-   thắng .min-h-touch / .min-w-12 của @layer utilities trên PC chuột thuần theo --control-min = 36px
-   và --control-compact = 32px; trên < 768px hoặc any-pointer: coarse, control-states.css tự nâng
-   cả hai biến lên --control-touch = 48px). */
-:is(.ash-btn, .ash-seg, .ash-chip) {
+/* Quy tắc kích thước tập trung cho họ .ash-btn / .ash-seg / .ash-chip (ngoài @layer với
+   :where() đặc hiệu 0,0,0: thắng .min-h-touch / .min-w-12 của @layer utilities trên PC chuột
+   thuần theo --control-min = 36px và --control-compact = 32px, tự nâng 48px khi < 768px hoặc
+   any-pointer: coarse, đồng thời nhường cho quy tắc ngữ cảnh ngoài @layer như .oc-review button). */
+:where(.ash-btn, .ash-seg, .ash-chip) {
   min-height: var(--control-min);
   height: auto;
 }
-:is(.ash-btn, .ash-seg, .ash-chip):is(.min-w-12, .min-w-touch) {
+:where(.ash-btn, .ash-seg, .ash-chip):where(.min-w-12, .min-w-touch) {
   min-width: var(--control-min);
 }
-:is(.ash-btn, .ash-chip)[data-size="sm"] {
+:where(.ash-btn[data-size="sm"], .ash-chip[data-size="sm"]) {
   min-height: var(--control-compact);
 }
-:is(.ash-btn, .ash-chip)[data-size="sm"]:is(.min-w-12, .min-w-touch) {
+:where(.ash-btn[data-size="sm"], .ash-chip[data-size="sm"]):where(.min-w-12, .min-w-touch) {
   min-width: var(--control-compact);
 }
-.ash-btn[data-size="lg"] {
+:where(.ash-btn[data-size="lg"]) {
   min-height: max(2.75rem, var(--control-min));
 }
-.ash-btn[data-size="icon"] {
+:where(.ash-btn[data-size="icon"]) {
   min-width: var(--control-min);
   min-height: var(--control-min);
 }

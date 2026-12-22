@@ -340,24 +340,79 @@ it('RM-16d1 · quy tắc kích thước tập trung ngoài @layer cho họ .ash-
   expect(coarseMin).toBe('var(--control-touch)');
   expect(coarseCompact).toBe('var(--control-touch)');
 
-  // Khối tập trung ngoài @layer trong buttons.css (thắng @layer utilities .min-h-touch/.min-w-12).
-  expect(findUnlayeredDecl(s => s.trim() === ':is(.ash-btn, .ash-seg, .ash-chip)', 'min-height')).toContain('var(--control-min)');
-  expect(findUnlayeredDecl(s => s.trim() === ':is(.ash-btn, .ash-seg, .ash-chip)', 'height')).toContain('auto');
-  expect(findUnlayeredDecl(s => s.trim() === ':is(.ash-btn, .ash-seg, .ash-chip):is(.min-w-12, .min-w-touch)', 'min-width')).toContain('var(--control-min)');
-  expect(findUnlayeredDecl(s => s.trim() === ':is(.ash-btn, .ash-chip)[data-size="sm"]', 'min-height')).toContain('var(--control-compact)');
-  expect(findUnlayeredDecl(s => s.trim() === ':is(.ash-btn, .ash-chip)[data-size="sm"]:is(.min-w-12, .min-w-touch)', 'min-width')).toContain('var(--control-compact)');
-  expect(findUnlayeredDecl(s => s.trim() === '.ash-btn[data-size="lg"]', 'min-height')).toContain('max(2.75rem, var(--control-min))');
-  expect(findUnlayeredDecl(s => s.trim() === '.ash-btn[data-size="icon"]', 'min-width')).toContain('var(--control-min)');
-  expect(findUnlayeredDecl(s => s.trim() === '.ash-btn[data-size="icon"]', 'min-height')).toContain('var(--control-min)');
+  // Khối tập trung ngoài @layer dùng :where() (đặc hiệu 0,0,0) trong buttons.css:
+  // thắng @layer utilities (.min-h-touch/.min-w-12) trên chuột thuần và nhường sạch cho quy tắc ngữ cảnh ngoài @layer (vd. .oc-review button 48x48).
+  const expectedWhereRules: [string, string, string][] = [
+    [':where(.ash-btn, .ash-seg, .ash-chip)', 'min-height', 'var(--control-min)'],
+    [':where(.ash-btn, .ash-seg, .ash-chip)', 'height', 'auto'],
+    [':where(.ash-btn, .ash-seg, .ash-chip):where(.min-w-12, .min-w-touch)', 'min-width', 'var(--control-min)'],
+    [':where(.ash-btn[data-size="sm"], .ash-chip[data-size="sm"])', 'min-height', 'var(--control-compact)'],
+    [':where(.ash-btn[data-size="sm"], .ash-chip[data-size="sm"]):where(.min-w-12, .min-w-touch)', 'min-width', 'var(--control-compact)'],
+    [':where(.ash-btn[data-size="lg"])', 'min-height', 'max(2.75rem, var(--control-min))'],
+    [':where(.ash-btn[data-size="icon"])', 'min-width', 'var(--control-min)'],
+    [':where(.ash-btn[data-size="icon"])', 'min-height', 'var(--control-min)'],
+  ];
+  for (const [sel, prop, val] of expectedWhereRules) {
+    expect(findUnlayeredDecl(s => s.trim() === sel, prop), `Thiếu quy tắc :where() ${sel} { ${prop}: ${val} }`).toContain(val);
+  }
+  // Chặn quy tắc không :where() trên .ash-btn[data-size="icon"] ngoài @layer (tránh thắng .oc-review button (0,1,1) làm méo 36×48).
+  expect(findUnlayeredDecl(s => s.trim() === '.ash-btn[data-size="icon"]', 'min-width')).toEqual([]);
+  expect(findUnlayeredDecl(s => s.trim() === '.ash-btn[data-size="icon"]', 'min-height')).toEqual([]);
 
-  // Điều khiển đồng hành ngoài .ash-btn (Thiết lập phiên .setup-toggle, bìa sách .book-cover-more-btn, ô nhập & quick-pill Reader).
+  // Điều khiển đồng hành ngoài .ash-btn (Thiết lập phiên .setup-toggle, bìa sách .book-cover-more-btn, ô nhập, icon sidebar & quick-pill Reader).
   expect(findUnlayeredDecl(s => s.includes('.setup-toggle'), 'min-height')).toContain('var(--control-min)');
   expect(findUnlayeredDecl(s => s.includes('.book-cover-more-btn'), 'min-width')).toContain('var(--control-min)');
   expect(findUnlayeredDecl(s => s.includes('.book-cover-more-btn'), 'min-height')).toContain('var(--control-min)');
   expect(findUnlayeredDecl(s => s.trim() === '.reader-toc .lib-book-card > button', 'min-height')).toContain('var(--control-min)');
   expect(findUnlayeredDecl(s => s.trim() === '.pdf-search-bar input', 'min-height')).toContain('var(--control-min)');
+  expect(findUnlayeredDecl(s => s.trim() === '.reader-toc .lib-compact-btn', 'min-height')).toContain('var(--control-compact)');
+  expect(findUnlayeredDecl(s => s.trim() === '.reader-toc .lib-compact-btn[data-size="icon"]', 'min-width')).toContain('var(--control-compact)');
   expect(findUnlayeredDecl(s => s.trim() === '.pdf-quick-pill .ash-btn[data-size="icon"]', 'min-height')).toContain('var(--control-compact)');
   expect(findUnlayeredDecl(s => s.trim() === '.pdf-quick-pill .ash-btn[data-size="icon"]', 'min-width')).toContain('var(--control-compact)');
+});
+
+it('RM-16d1 · chống tràn thẻ Tủ sách, bo góc .pdf-quick-pill nhiều hàng và không ngắt số .setup-session-score ở font_scale 2.0', () => {
+  const declsOf = (selector: string): Map<string, string> => {
+    const map = new Map<string, string>();
+    sheet.walkRules(rule => {
+      if (rule.parent?.type === 'atrule' && rule.parent.name === 'media') return;
+      if (!rule.selectors.some(s => s.trim() === selector)) return;
+      rule.walkDecls(d => { map.set(d.prop, d.value.trim()); });
+    });
+    return map;
+  };
+
+  // (3) Tủ sách: .book-cover-card / .book-cover-trigger / .book-museum-caption giữ đúng bề rộng cột; .shelf-progress-label không tách 21/%.
+  const card = declsOf('.book-cover-card');
+  expect(card.get('min-width')).toBe('0');
+  expect(card.get('max-width')).toBe('100%');
+  const trigger = declsOf('.book-cover-trigger');
+  expect(trigger.get('min-width')).toBe('0');
+  expect(trigger.get('max-width')).toBe('100%');
+  const caption = declsOf('.book-museum-caption');
+  expect(caption.get('width')).toBe('100%');
+  expect(caption.get('max-width')).toBe('100%');
+  expect(caption.get('min-width')).toBe('0');
+  expect(caption.get('overflow')).toBe('hidden');
+  const metaRow = declsOf('.book-museum-caption .shelf-badge-text');
+  expect(metaRow.get('min-width')).toBe('0');
+  expect(metaRow.get('flex-wrap')).toBe('wrap');
+  const metaTruncate = declsOf('.book-museum-caption .shelf-badge-text > .truncate');
+  expect(metaTruncate.get('min-width')).toBe('0');
+  expect(metaTruncate.get('max-width')).toBe('100%');
+  const progress = declsOf('.shelf-progress-label');
+  expect(progress.get('flex-shrink')).toBe('0');
+  expect(progress.get('white-space')).toBe('nowrap');
+
+  // (4) .pdf-quick-pill dùng bo góc có trần (--radius-16), không dùng --radius-pill làm lòi góc nút khi xuống 2 hàng.
+  const pill = declsOf('.pdf-quick-pill');
+  expect(pill.get('border-radius')).toBe('var(--radius-16)');
+
+  // (5) Thiết lập phiên: .setup-session-score không ngắt giữa số (10|0, 2|0) khi chữ 200%.
+  const score = declsOf('.setup-session-score');
+  expect(score.get('flex-shrink')).toBe('0');
+  expect(score.get('white-space')).toBe('nowrap');
+  expect(score.get('overflow-wrap')).toBe('normal');
 });
 
 it('RM-16d1 · bảo toàn màu đỏ Xóa sách trên ghost, bo góc/chữ mờ .book-add-slot:disabled và chặn faux-bold JetBrains Mono', () => {
