@@ -245,7 +245,7 @@
   }
 
   .settings-tab,
-  .ash-seg {
+  .settings-wrap .ash-seg {
     min-width: var(--control-touch);
     flex-shrink: 0;
   }

@@ -102,6 +102,7 @@ export function SettingsView({
   const [manualBusy, setManualBusy] = useState(false);
   const [builtinJob, setBuiltinJob] = useState(builtinInFlight);
   const [builtinRevision, setBuiltinRevision] = useState(0);
+  const [builtinAvailable, setBuiltinAvailable] = useState(false);
   const importStatusRef = useRef<HTMLDivElement>(null);
   const isBusy = manualBusy || builtinJob !== null;
   const busyRef = useRef<boolean>(false);
@@ -617,7 +618,12 @@ export function SettingsView({
             <h2 className="settings-section-title">Thêm bộ câu hỏi</h2>
 
             <div className="settings-group">
-              <BuiltinQBankRow key={builtinRevision} busy={isBusy} onImport={handleBuiltinImport} />
+              <BuiltinQBankRow
+                key={builtinRevision}
+                busy={isBusy}
+                onImport={handleBuiltinImport}
+                onAvailabilityChange={setBuiltinAvailable}
+              />
               <div className="settings-row">
                 <div className="settings-row-main">
                   <label htmlFor={runtimeInfo?.platform === 'windows' ? 'settings-gmhs-zip-input' : 'settings-gmhs-saf'} className="settings-row-label block">
@@ -647,7 +653,7 @@ export function SettingsView({
                     id="settings-gmhs-saf"
                     onClick={() => void handleAndroidSafImportGmhs()}
                     className="ash-btn"
-                    data-variant="primary"
+                    data-variant={builtinAvailable ? 'secondary' : 'primary'}
                   >
                     <FileUp size={15} strokeWidth={1.5} aria-hidden="true" />
                     <span>Chọn bộ câu hỏi (.zip)</span>
@@ -674,7 +680,7 @@ export function SettingsView({
                     disabled={isBusy || !gmhsZipPath.trim()}
                     onClick={() => void handleImportGmhsPath()}
                     className="ash-btn shrink-0"
-                    data-variant="primary"
+                    data-variant={builtinAvailable ? 'secondary' : 'primary'}
                   >
                     <FileUp size={15} strokeWidth={1.5} aria-hidden="true" />
                     <span>Nhập gói</span>

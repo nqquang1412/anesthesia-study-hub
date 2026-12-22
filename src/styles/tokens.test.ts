@@ -176,13 +176,13 @@ it('họ .ash-btn/.ash-seg/.ash-chip, --radius-card, 1 bán kính pill và --dis
     '.ash-seg-group',
     '.ash-seg',
     '.ash-seg:focus-visible',
-    '.ash-seg:is([aria-pressed="true"], [aria-selected="true"], .is-active)',
-    '.ash-seg:is([aria-pressed="true"], [aria-selected="true"], .is-active)::after',
+    '.ash-seg:is([aria-pressed="true"], [aria-selected="true"], .is-active):not(:disabled, [aria-disabled="true"])',
+    '.ash-seg:is([aria-pressed="true"], [aria-selected="true"], .is-active):not(:disabled, [aria-disabled="true"])::after',
     '.ash-seg:is(:disabled, [aria-disabled="true"])',
     '.ash-chip',
     '.ash-chip[data-size="sm"]',
     '.ash-chip:focus-visible',
-    '.ash-chip:is([aria-pressed="true"], [aria-selected="true"], .is-active)',
+    '.ash-chip:is([aria-pressed="true"], [aria-selected="true"], .is-active):not(:disabled, [aria-disabled="true"])',
     '.ash-chip:is(:disabled, [aria-disabled="true"])',
   ]) {
     expect(selectors.has(required), `Thiếu selector ${required}`).toBe(true);
@@ -195,4 +195,97 @@ it('họ .ash-btn/.ash-seg/.ash-chip, --radius-card, 1 bán kính pill và --dis
   expect(tokensCss).not.toMatch(/\.settings-btn-(?:primary|secondary|ghost)\b/);
   expect(tokensCss).not.toMatch(/\.settings-seg-btn\b/);
   expect(tokensCss).toContain('.settings-group:has(#settings-gmhs-builtin) :is(#settings-gmhs-saf, #settings-gmhs-import):not(:disabled)');
+});
+
+it('Major-1 · .ash-chip cho phép xuống dòng theo max-width: 100%, không ép white-space: nowrap', () => {
+  let chipHasMaxWidth = false;
+  let chipHasNormalWrap = false;
+  const chipNowrapRules: string[] = [];
+  sheet.walkRules(rule => {
+    const targetsChip = rule.selectors.some(sel => /\.ash-chip\b/.test(sel));
+    if (!targetsChip) return;
+    rule.walkDecls(d => {
+      if (d.prop === 'max-width' && d.value.trim() === '100%') chipHasMaxWidth = true;
+      if (d.prop === 'white-space' && d.value.trim() === 'normal') chipHasNormalWrap = true;
+      if (d.prop === 'white-space' && d.value.trim() === 'nowrap') chipNowrapRules.push(rule.selector);
+    });
+  });
+  expect(chipHasMaxWidth).toBe(true);
+  expect(chipHasNormalWrap).toBe(true);
+  expect(chipNowrapRules).toEqual([]);
+});
+
+it('Major-2 · hover của .ash-btn/.ash-seg/.ash-chip chỉ trong @media (hover: hover), không đè trạng thái chọn và ::after loại disabled', () => {
+  const segHoverRules: { sel: string; inHoverMedia: boolean }[] = [];
+  const segAfterRules: string[] = [];
+  const chipHoverRules: { sel: string; inHoverMedia: boolean }[] = [];
+  const btnHoverRules: { sel: string; inHoverMedia: boolean }[] = [];
+  sheet.walkRules(rule => {
+    const parentMedia = rule.parent?.type === 'atrule' && rule.parent.name === 'media' ? rule.parent.params.trim() : '';
+    const inHoverMedia = parentMedia === '(hover: hover)';
+    for (const sel of rule.selectors) {
+      if (/\.ash-seg:hover\b/.test(sel)) segHoverRules.push({ sel, inHoverMedia });
+      if (/\.ash-seg\b.*::after$/.test(sel)) segAfterRules.push(sel);
+      if (/\.ash-chip:hover\b/.test(sel)) chipHoverRules.push({ sel, inHoverMedia });
+      if (/\.ash-btn(?:\[data-variant="[^"]+"\])?:hover\b/.test(sel)) btnHoverRules.push({ sel, inHoverMedia });
+    }
+  });
+  expect(segHoverRules.length).toBeGreaterThan(0);
+  for (const { sel, inHoverMedia } of segHoverRules) {
+    expect(inHoverMedia, `Hover ngoài @media (hover: hover): ${sel}`).toBe(true);
+    expect(sel, `Hover .ash-seg thiếu loại trạng thái chọn: ${sel}`).toContain('[aria-pressed="true"]');
+    expect(sel, `Hover .ash-seg thiếu loại aria-selected: ${sel}`).toContain('[aria-selected="true"]');
+    expect(sel, `Hover .ash-seg thiếu loại .is-active: ${sel}`).toContain('.is-active');
+    expect(sel, `Hover .ash-seg thiếu loại disabled: ${sel}`).toContain(':disabled');
+    expect(sel, `Hover .ash-seg thiếu loại aria-disabled: ${sel}`).toContain('[aria-disabled="true"]');
+  }
+  expect(segAfterRules.length).toBeGreaterThan(0);
+  for (const sel of segAfterRules) {
+    expect(sel, `::after của .ash-seg phải loại :disabled: ${sel}`).toContain(':disabled');
+    expect(sel, `::after của .ash-seg phải loại aria-disabled: ${sel}`).toContain('[aria-disabled="true"]');
+  }
+  expect(chipHoverRules.length).toBeGreaterThan(0);
+  for (const { sel, inHoverMedia } of chipHoverRules) {
+    expect(inHoverMedia, `Hover .ash-chip ngoài @media (hover: hover): ${sel}`).toBe(true);
+    expect(sel).toContain('[aria-pressed="true"]');
+    expect(sel).toContain('.is-active');
+  }
+  expect(btnHoverRules.length).toBeGreaterThanOrEqual(4);
+  for (const { sel, inHoverMedia } of btnHoverRules) {
+    expect(inHoverMedia, `Hover .ash-btn ngoài @media (hover: hover): ${sel}`).toBe(true);
+  }
+});
+
+it('Minor-1 · .ash-seg không rò flex-shrink ngoài Cài đặt và container hẹp phủ cả nhóm Phím tắt một phím', () => {
+  const leakedBareSeg: string[] = [];
+  let narrow36CoversWrapSeg = false;
+  let narrow17CoversWrapSeg = false;
+  sheet.walkAtRules(at => {
+    if (at.name === 'media' && at.params.trim() === '(width < 768px)') {
+      at.walkRules(rule => {
+        for (const sel of rule.selectors) {
+          if (sel.trim() === '.ash-seg') leakedBareSeg.push(rule.selector);
+        }
+      });
+    }
+    if (at.name === 'container' && at.params.trim() === 'settings (width < 36rem)') {
+      at.walkRules(rule => {
+        if (rule.selectors.some(sel => sel.trim() === '.settings-wrap .ash-seg-group')) {
+          rule.walkDecls('width', d => { if (d.value.trim() === '100%') narrow36CoversWrapSeg = true; });
+        }
+      });
+    }
+    if (at.name === 'container' && at.params.trim() === 'settings (width < 17rem)') {
+      at.walkRules(rule => {
+        if (rule.selectors.some(sel => sel.trim() === '.settings-wrap .ash-seg-group')) {
+          rule.walkDecls('grid-template-columns', d => {
+            if (d.value.trim() === 'minmax(0, 1fr)') narrow17CoversWrapSeg = true;
+          });
+        }
+      });
+    }
+  });
+  expect(leakedBareSeg).toEqual([]);
+  expect(narrow36CoversWrapSeg).toBe(true);
+  expect(narrow17CoversWrapSeg).toBe(true);
 });

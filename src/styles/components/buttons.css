@@ -117,12 +117,6 @@
       transform var(--motion-press) var(--ease-standard);
   }
 
-  .ash-btn:hover:not(:disabled, [aria-disabled="true"]) {
-    background: var(--accent-soft);
-    border-color: var(--accent);
-    color: var(--text-primary);
-  }
-
   .ash-btn:active:not(:disabled, [aria-disabled="true"]) {
     transform: translateY(1px);
   }
@@ -139,12 +133,6 @@
     font-weight: 600;
   }
 
-  .ash-btn[data-variant="primary"]:hover:not(:disabled, [aria-disabled="true"]) {
-    background: var(--accent-hover);
-    border-color: var(--accent-hover);
-    color: var(--btn-primary-fg);
-  }
-
   .ash-btn[data-variant="secondary"] {
     background: var(--bg-card);
     border-color: var(--border-input);
@@ -158,12 +146,6 @@
     padding: var(--space-6) var(--space-12);
   }
 
-  .ash-btn[data-variant="ghost"]:hover:not(:disabled, [aria-disabled="true"]) {
-    background: var(--accent-soft);
-    border-color: transparent;
-    color: var(--text-primary);
-  }
-
   .ash-btn[data-variant="danger"] {
     background: var(--danger-action);
     border-color: var(--danger-action);
@@ -171,10 +153,30 @@
     font-weight: 600;
   }
 
-  .ash-btn[data-variant="danger"]:hover:not(:disabled, [aria-disabled="true"]) {
-    background: var(--danger-hover);
-    border-color: var(--danger-hover);
-    color: var(--danger-action-fg);
+  @media (hover: hover) {
+    .ash-btn:hover:not(:disabled, [aria-disabled="true"], [aria-pressed="true"], .is-active) {
+      background: var(--accent-soft);
+      border-color: var(--accent);
+      color: var(--text-primary);
+    }
+
+    .ash-btn[data-variant="primary"]:hover:not(:disabled, [aria-disabled="true"]) {
+      background: var(--accent-hover);
+      border-color: var(--accent-hover);
+      color: var(--btn-primary-fg);
+    }
+
+    .ash-btn[data-variant="ghost"]:hover:not(:disabled, [aria-disabled="true"], [aria-pressed="true"], .is-active) {
+      background: var(--accent-soft);
+      border-color: transparent;
+      color: var(--text-primary);
+    }
+
+    .ash-btn[data-variant="danger"]:hover:not(:disabled, [aria-disabled="true"]) {
+      background: var(--danger-hover);
+      border-color: var(--danger-hover);
+      color: var(--danger-action-fg);
+    }
   }
 
   .ash-btn[data-size="sm"] {
@@ -257,9 +259,11 @@
       color var(--motion-hover) var(--ease-standard);
   }
 
-  .ash-seg:hover:not(:disabled, [aria-disabled="true"]) {
-    color: var(--text-primary);
-    background: var(--accent-soft);
+  @media (hover: hover) {
+    .ash-seg:hover:not(:disabled, [aria-disabled="true"], [aria-pressed="true"], [aria-selected="true"], .is-active) {
+      color: var(--text-primary);
+      background: var(--accent-soft);
+    }
   }
 
   .ash-seg:active:not(:disabled, [aria-disabled="true"]) {
@@ -272,7 +276,7 @@
     z-index: var(--z-content);
   }
 
-  .ash-seg:is([aria-pressed="true"], [aria-selected="true"], .is-active) {
+  .ash-seg:is([aria-pressed="true"], [aria-selected="true"], .is-active):not(:disabled, [aria-disabled="true"]) {
     background: var(--bg-card);
     border-color: var(--border);
     color: var(--text-primary);
@@ -280,7 +284,7 @@
     box-shadow: none;
   }
 
-  .ash-seg:is([aria-pressed="true"], [aria-selected="true"], .is-active)::after {
+  .ash-seg:is([aria-pressed="true"], [aria-selected="true"], .is-active):not(:disabled, [aria-disabled="true"])::after {
     content: "";
     position: absolute;
     left: var(--space-6);

@@ -10,6 +10,11 @@ import type { RestorePreflightDto } from '../../lib/tauriApi';
 vi.mock('@tauri-apps/api/core', () => ({ invoke: vi.fn() }));
 
 let platform: 'windows' | 'android' = 'windows';
+let builtinInfo: { status: 'unavailable' | 'available' | 'installed' | 'conflict'; questionCount: number; sha256: string | null } = {
+  status: 'unavailable',
+  questionCount: 0,
+  sha256: null,
+};
 let container: HTMLDivElement;
 let root: Root;
 
@@ -59,6 +64,7 @@ function assertCleanSettingsDom(scope: ParentNode) {
 
 beforeEach(() => {
   platform = 'windows';
+  builtinInfo = { status: 'unavailable', questionCount: 0, sha256: null };
   container = document.createElement('div');
   document.body.appendChild(container);
   root = createRoot(container);
@@ -73,9 +79,17 @@ beforeEach(() => {
       case 'qbank_get_stats':
         return { sourceCount: 1, releaseCount: 1, moduleCount: 3, lessonCount: 12, questionCount: 120, caseCount: 2, svgAssetCount: 4 } as T;
       case 'gmhs_builtin_qbank_info':
-        return { status: 'unavailable', questionCount: 0, sha256: null } as T;
+        return builtinInfo as T;
       case 'library_list_books':
-        return [{ id: 'b1', title: 'Miller', pageCount: 100, fileSizeBytes: 1024, fileSha256: 'b'.repeat(64) }] as T;
+        return [
+          { id: 'b1', title: 'Miller Local', pageCount: 100, fileSizeBytes: 1024, fileSha256: 'b'.repeat(64) },
+          { id: 'b2', title: 'Stoelting Synced', pageCount: 80, fileSizeBytes: 2048, fileSha256: 'c'.repeat(64) },
+        ] as T;
+      case 'sync_drive_list_books':
+        return [
+          { driveFileId: 'drv-1', name: 'Barash Remote.pdf', sizeBytes: 4096, ashSha256: 'd'.repeat(64), modifiedTime: '2026-12-22T01:00:00Z' },
+          { driveFileId: 'drv-2', name: 'Stoelting.pdf', sizeBytes: 2048, ashSha256: 'c'.repeat(64), modifiedTime: '2026-12-22T01:00:00Z' },
+        ] as T;
       case 'backup_list_verified':
         return [{
           fileName: 'ash_backup_auto_20261222T010000_000Z.zip',
@@ -162,4 +176,41 @@ describe('RM-16a · Họ điều khiển dùng chung trên Cài đặt và Hộp
     const ackLabel = dialog.querySelector('label');
     expect(ackLabel?.className).toContain('min-h-touch');
   });
+
+  it('nhánh remoteBooks trong Đồng bộ Google Drive giữ sạch style/lớp cũ và chỉ còn 1 nút primary', async () => {
+    await act(async () => root.render(<SettingsView initialTab="sync" />));
+    const listBtn = container.querySelector<HTMLButtonElement>('[data-testid="sync-drive-list-books-btn"]')!;
+    await act(async () => listBtn.click());
+
+    expect(container.querySelector('[data-testid="drive-missing-on-drive"]')).not.toBeNull();
+    expect(container.querySelector('[data-testid="drive-missing-locally"]')).not.toBeNull();
+    expect(container.querySelector('[data-testid="drive-synced-books"]')).not.toBeNull();
+    assertCleanSettingsDom(container);
+
+    expect(container.querySelector('[data-testid="sync-drive-upload-missing-btn"]')?.getAttribute('data-variant')).toBe('secondary');
+    expect(container.querySelector('[data-testid="sync-drive-download-missing-btn"]')?.getAttribute('data-variant')).toBe('secondary');
+
+    const driveGroup = container.querySelector('#settings-sync-drive .settings-group')!;
+    const primaries = driveGroup.querySelectorAll('.ash-btn[data-variant="primary"]');
+    expect(primaries).toHaveLength(1);
+    expect(primaries[0]?.getAttribute('data-testid')).toBe('sync-google-run-now-btn');
+  });
+
+  it.each(['windows', 'android'] as const)(
+    'nhánh QBank đi kèm available trên %s chỉ giữ đúng 1 nút primary trong cùng .settings-group',
+    async (targetPlatform) => {
+      platform = targetPlatform;
+      builtinInfo = { status: 'available', questionCount: 1234, sha256: 'a'.repeat(64) };
+      await act(async () => root.render(<SettingsView initialTab="content" />));
+
+      assertCleanSettingsDom(container);
+      const importGroup = container.querySelector('section[aria-label="Nhập bộ đề GMHS"] .settings-group')!;
+      const primaries = importGroup.querySelectorAll('.ash-btn[data-variant="primary"]');
+      expect(primaries).toHaveLength(1);
+      expect(primaries[0]?.id).toBe('settings-gmhs-builtin');
+
+      const manualId = targetPlatform === 'windows' ? 'settings-gmhs-import' : 'settings-gmhs-saf';
+      expect(importGroup.querySelector(`#${manualId}`)?.getAttribute('data-variant')).toBe('secondary');
+    },
+  );
 });

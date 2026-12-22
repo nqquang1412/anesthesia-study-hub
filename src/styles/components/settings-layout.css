@@ -10,9 +10,11 @@
   border-color: var(--border-input);
   font-weight: 500;
 }
-.settings-group:has(#settings-gmhs-builtin) :is(#settings-gmhs-saf, #settings-gmhs-import):hover:not(:disabled) {
-  background: var(--accent-soft);
-  border-color: var(--accent);
+@media (hover: hover) {
+  .settings-group:has(#settings-gmhs-builtin) :is(#settings-gmhs-saf, #settings-gmhs-import):hover:not(:disabled) {
+    background: var(--accent-soft);
+    border-color: var(--accent);
+  }
 }
 #settings-import-status:focus-visible {
   outline: 2px solid var(--focus-ring);
@@ -40,11 +42,11 @@
   .settings-tabs { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .settings-sync-switch svg { display: none; }
   .settings-display .settings-row { padding-block: var(--space-12); row-gap: var(--space-8); }
-  .settings-display .ash-seg-group { width: 100%; }
+  .settings-wrap .ash-seg-group { width: 100%; }
 }
 @container settings (width < 17rem) {
   .settings-tabs,
-  .settings-display .ash-seg-group,
+  .settings-wrap .ash-seg-group,
   .settings-wrap .settings-sync-switch {
     grid-template-columns: minmax(0, 1fr);
     grid-auto-flow: row;
