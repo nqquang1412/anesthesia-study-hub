@@ -17,12 +17,14 @@ dialog.cmd-dialog.cb-expanded {
   min-width: var(--control-min);
   padding: var(--space-4) var(--space-10);
   border-radius: var(--control-radius);
-  border: 1px solid var(--border-strong);
+  border-width: 1px;
+  border-style: solid;
   background: var(--bg-raised);
   display: inline-flex;
   align-items: center;
   justify-content: center;
 }
+.cb-controls button, .cb-more, .cb-status button, .cb-back { border-color: var(--border-strong); }
 .cb-controls select { margin-left: auto; max-width: 50%; text-overflow: ellipsis; border-color: var(--border-input); }
 .cb-controls button[aria-pressed=true] { color: var(--btn-primary-fg); background: var(--btn-primary-bg); border-color: var(--btn-primary-bg); }
 .cb-status { justify-content: space-between; color: var(--text-secondary); font-size: 0.75rem; padding-block: var(--space-4); }

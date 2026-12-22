@@ -26,11 +26,14 @@
   --btn-primary-fg: var(--btn-primary-fg-dark);
   --due: var(--due-dark);
   --pdf-hl-teal: var(--pdf-hl-teal-dark);
-  --ok: var(--monitor-ecg);
+  --monitor-ecg: var(--monitor-ecg-dark);
+  --monitor-capno: var(--monitor-capno-dark);
+  --monitor-spo2: var(--monitor-spo2-dark);
+  --ok: var(--ok-dark);
   --ok-soft: rgba(76, 168, 122, 0.12);
-  --warn: var(--monitor-capno);
+  --warn: var(--warn-dark);
   --warn-soft: rgba(224, 159, 62, 0.12);
-  --info: var(--monitor-spo2);
+  --info: var(--info-dark);
   --info-soft: rgba(74, 163, 223, 0.12);
   /* Hợp đồng phi văn bản: --coral chỉ dùng cho swatch, biểu đồ và viền; chữ nhỏ dùng --danger. */
   --coral: var(--monitor-alert);

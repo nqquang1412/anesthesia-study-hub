@@ -118,12 +118,6 @@
 .dash-analysis-tabs { max-width: 100%; flex-wrap: wrap; }
 .dash-tabpanel[hidden] { display: none; }
 .dash-analysis-shell .kpi-card { min-width: 0; }
-/* Giữ màu cột và chú giải đồng nhất trên nền giấy sáng. */
-[data-theme='light'] .dash-wrap {
-  --monitor-ecg: #287951;
-  --monitor-spo2: #2078ad;
-  --monitor-capno: #a8610d;
-}
 .dash-header-meta {
   display: flex;
   align-items: center;

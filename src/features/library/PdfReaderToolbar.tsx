@@ -343,7 +343,7 @@ export function PdfReaderToolbar({
       title={peekOriginal ? 'Quay lại nền đọc dịu mắt' : 'Xem màu gốc cho hình siêu âm/giải phẫu'}
       className="pdf-hud-pill inline-flex min-h-12 min-w-12 items-center justify-center gap-1 rounded-xl px-2 text-xs font-medium md:min-h-9 md:min-w-9"
       style={{
-        backgroundColor: peekOriginal ? 'var(--ok-soft, rgba(76, 168, 122, 0.18))' : undefined,
+        backgroundColor: peekOriginal ? 'var(--ok-soft)' : undefined,
         color: peekOriginal ? 'var(--ok)' : 'var(--text-secondary)',
       }}
     >
@@ -594,7 +594,7 @@ export function PdfReaderToolbar({
               onClick={() => onTogglePeekOriginal()}
               className="inline-flex min-h-12 w-full items-center justify-between gap-2 rounded-xl border px-3 text-xs font-medium md:min-h-10"
               style={{
-                backgroundColor: peekOriginal ? 'rgba(76, 168, 122, 0.16)' : 'var(--bg-recessed)',
+                backgroundColor: peekOriginal ? 'var(--ok-soft)' : 'var(--bg-recessed)',
                 borderColor: peekOriginal ? 'var(--ok)' : 'var(--border)',
                 color: peekOriginal ? 'var(--ok)' : 'var(--text-primary)',
               }}

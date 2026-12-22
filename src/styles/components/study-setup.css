@@ -103,7 +103,7 @@
   width: 16px;
   height: 16px;
   border-radius: var(--radius-4);
-  border: 1px solid var(--border-strong);
+  border: 1px solid var(--border-input);
   display: inline-flex;
   align-items: center;
   justify-content: center;

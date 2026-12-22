@@ -96,7 +96,8 @@
 }
 
 .pdf-link-hotspot:focus-visible {
-  outline: 2px solid var(--focus-ring);
-  outline-offset: 1px;
+  outline: 2px solid var(--pdf-link-focus-ink);
+  outline-offset: 2px;
+  box-shadow: 0 0 0 2px var(--pdf-link-focus-halo);
   background: rgba(20, 184, 166, 0.14);
 }

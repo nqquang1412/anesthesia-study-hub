@@ -27,7 +27,10 @@
   --btn-primary-fg: var(--btn-primary-fg-light);
   --due: var(--due-light);
   --pdf-hl-teal: var(--pdf-hl-teal-light);
-  /* Biến thể đậm cho chữ nhỏ trên giấy, giữ màu Monitor gốc cho đồ họa. */
+  /* Biến thể đậm cho chữ nhỏ và đồ họa Monitor (>= 3,0:1) trên nền giấy sáng. */
+  --monitor-ecg: var(--monitor-ecg-light);
+  --monitor-capno: var(--monitor-capno-light);
+  --monitor-spo2: var(--monitor-spo2-light);
   --ok: #216442;
   --ok-soft: rgba(76, 168, 122, 0.10);
   --warn: #814B00;

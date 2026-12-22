@@ -41,13 +41,23 @@
   --mark-paper: #FFE2A1;
   --pdf-hit: #FFBD286E;
   --pdf-hit-edge: #AE5908;
+  /* Viền tiêu điểm hai lớp độc lập nền trang PDF (trắng / sepia / tối), không dùng --focus-ring giao diện. */
+  --pdf-link-focus-ink: #0F172A;
+  --pdf-link-focus-halo: #FFFFFF;
   --scrim: rgb(0 0 0 / 56%);
   --danger-action: #AD402B;
   --danger-action-fg: #FFFDF9;
   --danger-hover: #953623;
+  /* Chữ trạng thái trên nền tối đạt >= 4,5:1 kể cả khi trộn alpha 1 lớp và 2 lớp trên --bg-raised. */
+  --ok-dark: #67C796;
+  --warn-dark: #EEB355;
+  --info-dark: #75BDF0;
   /* Hợp đồng phi văn bản: --monitor-* chỉ dùng cho đồ họa, biểu đồ, vạch và viền (>= 3,0:1); không dùng trực tiếp làm color chữ nhỏ. */
-  --monitor-ecg: #4CA87A;
-  --monitor-capno: #E09F3E;
-  --monitor-spo2: #4AA3DF;
+  --monitor-ecg-dark: #4CA87A;
+  --monitor-capno-dark: #E09F3E;
+  --monitor-spo2-dark: #4AA3DF;
+  --monitor-ecg-light: #287951;
+  --monitor-capno-light: #A8610D;
+  --monitor-spo2-light: #2078AD;
   --monitor-alert: #D9534F;
 }
