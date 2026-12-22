@@ -243,15 +243,15 @@ function EditorSession({ book, id, page = 0, close }: Props) {
       }}>
       <div className="studio-pane">
         <header>
-          <h2>{id ? 'Sửa nhóm thẻ ảnh' : 'Tạo thẻ ảnh'} · Trang {initial.source.page + 1}</h2>
+          <h2 className="num">{id ? 'Sửa nhóm thẻ ảnh' : 'Tạo thẻ ảnh'} · Trang {initial.source.page + 1}</h2>
           <button type="button" className="ash-btn" data-variant="ghost" disabled={busy} onClick={cancel}>Đóng</button>
         </header>
         {error && <p role="alert">{error}</p>}
         {confirm ? (
           <section>
-            <p>{confirm === 'discard' ? 'Bỏ các thay đổi chưa lưu?' : 'Lưu ' + questions.length + ' thẻ vào bộ đã chọn?'}</p>
+            <p className="num">{confirm === 'discard' ? 'Bỏ các thay đổi chưa lưu?' : 'Lưu ' + questions.length + ' thẻ vào bộ đã chọn?'}</p>
             {confirm === 'save' && deleted > 0 && (
-              <p role="alert">Bạn đã bỏ {deleted} vùng. Khi lưu, {deleted} thẻ liên kết sẽ bị xóa khỏi bộ và ngừng ôn.</p>
+              <p role="alert" className="num">Bạn đã bỏ {deleted} vùng. Khi lưu, {deleted} thẻ liên kết sẽ bị xóa khỏi bộ và ngừng ôn.</p>
             )}
           </section>
         ) : !url ? (!error && <p role="status">Đang mở hình nguồn…</p>) : (
@@ -266,7 +266,7 @@ function EditorSession({ book, id, page = 0, close }: Props) {
                   ))}
                 </div>
               )}
-              <p role="status">
+              <p role="status" className="num">
                 {preview ? 'Xem thử vùng ' + (active + 1) + (preview === 'question' ? ' · Mặt hỏi' : ' · Mặt sau')
                   : tool === 'draw' ? crop ? 'Kéo để cắt hình hoặc nhập tọa độ.' : 'Kéo để vẽ hoặc chọn Thêm vùng.'
                   : tool === 'select' ? 'Kéo vùng để di chuyển hoặc kéo góc để đổi kích thước.'
@@ -285,7 +285,7 @@ function EditorSession({ book, id, page = 0, close }: Props) {
               {!crop && (
                 <div className="studio-filters oc-regions" role="group" aria-label="Chọn vùng che">
                   {regions.map((r, i) => (
-                    <button type="button" className="ash-btn" data-variant="secondary" key={r.id} aria-pressed={i === active}
+                    <button type="button" className="ash-btn num" data-variant="secondary" key={r.id} aria-pressed={i === active}
                       onClick={() => select(i)}>Vùng {i + 1}</button>
                   ))}
                   {!preview && <button type="button" className="ash-btn" data-variant="secondary" disabled={!ready || regions.length >= 100}
@@ -313,7 +313,7 @@ function EditorSession({ book, id, page = 0, close }: Props) {
               {crop ? (
                 <>
                   <label>Độ phân giải
-                    <select value={scale} onChange={e => setScale(+e.target.value)}>
+                    <select className="num" value={scale} onChange={e => setScale(+e.target.value)}>
                       {[750, 1000, 1500, 2000, 2500, 3000].map(n => (
                         <option key={n} value={n}>{n / 10}%</option>
                       ))}
@@ -339,7 +339,7 @@ function EditorSession({ book, id, page = 0, close }: Props) {
                     <>
                       {q && (
                         <>
-                          <label>Đáp án vùng {active + 1}
+                          <label className="num">Đáp án vùng {active + 1}
                             <textarea key={q.id} value={q.answer} onChange={e =>
                               setTexts({ ...texts, [q.id]: { answer: e.target.value, pearl: q.pearl } })} />
                           </label>
@@ -361,7 +361,7 @@ function EditorSession({ book, id, page = 0, close }: Props) {
                         onClick={() => setPreview('question')}>Xem thử</button>
                     </>
                   )}
-                  {(!q || !!missing) && <p role="status">{!q ? 'Thêm ít nhất một vùng để lưu thẻ.'
+                  {(!q || !!missing) && <p role="status" className="num">{!q ? 'Thêm ít nhất một vùng để lưu thẻ.'
                     : 'Còn ' + missing + ' vùng chưa có đáp án.'}</p>}
                 </>
               )}
@@ -388,7 +388,7 @@ function EditorSession({ book, id, page = 0, close }: Props) {
                 setTool(regions.length ? 'select' : 'draw');
               }}>Dùng vùng cắt</button>
             ) : (
-              <button type="button" className="ash-btn" data-variant={preview === 'question' ? 'secondary' : 'primary'} disabled={!canSave}
+              <button type="button" className="ash-btn num" data-variant={preview === 'question' ? 'secondary' : 'primary'} disabled={!canSave}
                 onClick={() => setConfirm('save')}>Lưu {questions.length} thẻ</button>
             )}
           </footer>
@@ -404,7 +404,7 @@ function Coordinates({ rect, apply }: { rect: Rect; apply: (next: Rect) => void 
     <div className="oc-coords" role="group" aria-label="Tọa độ theo phần trăm">
       {(['x', 'y', 'w', 'h'] as const).map((key, i) => (
         <label key={key}>{['Trái', 'Trên', 'Rộng', 'Cao'][i]} %
-          <input name={key} type="number" min={i < 2 ? 0 : .1} max={i < 2 ? 99.9 : 100} step={.1}
+          <input className="num" name={key} type="number" min={i < 2 ? 0 : .1} max={i < 2 ? 99.9 : 100} step={.1}
             inputMode="decimal"
             value={draft?.key === key ? draft.value : Number((rect[key] * 100).toFixed(4))}
             onChange={e => setDraft({ key, value: e.target.value })}

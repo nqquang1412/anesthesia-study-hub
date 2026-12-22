@@ -358,17 +358,17 @@ function Report({
             Thu lại
           </button>
         </header>
-        <p>
+        <p className="num">
           {card.total} mục · {card.turn} lượt đã ôn · {card.skipped} lượt bỏ qua
         </p>
         {isStrictExam && (
-        <p role="status" className="m-0 text-xs font-medium studio-notice" data-tone="warn">
+        <p role="status" className="m-0 text-label font-medium studio-notice" data-tone="warn">
           Đang trong chế độ Thi thử nghiêm ngặt: khóa mở câu hỏi, tạo thẻ Cloze và ôn cấp tốc.
         </p>
       )}
       {error && <p role="alert">{error}</p>}
       {clozeNotice && (
-        <p role="status" className="m-0 text-xs studio-notice" data-tone="ok">
+        <p role="status" className="m-0 text-label studio-notice" data-tone="ok">
           {clozeNotice}
         </p>
       )}
@@ -420,7 +420,7 @@ function Report({
     return (
       <div className="studio-pane">
         <h2>Ôn cấp tốc · Không cập nhật FSRS</h2>
-        <p>
+        <p className="num">
           {plan.items.length} {cards ? 'thẻ' : 'câu'} · Đã loại {plan.removed} mục không còn hợp lệ
           {!cards && ' · Thêm ' + plan.added + ' bước để giữ đủ ca'}
         </p>
@@ -530,18 +530,18 @@ function Report({
           </div>
         </fieldset>
         {isStrictExam && (
-          <p role="status" className="m-0 text-xs font-medium studio-notice" data-tone="warn">
+          <p role="status" className="m-0 text-label font-medium studio-notice" data-tone="warn">
             Đang trong chế độ Thi thử nghiêm ngặt: khóa mở câu hỏi, tạo thẻ Cloze và ôn cấp tốc.
           </p>
         )}
         {error && <p role="alert">{error}</p>}
         {clozeNotice && (
-          <p role="status" className="m-0 text-xs studio-notice" data-tone="ok">
+          <p role="status" className="m-0 text-label studio-notice" data-tone="ok">
             {clozeNotice}
           </p>
         )}
         {page && !pending && (
-          <p className="studio-summary" role="status">
+          <p className="studio-summary num" role="status">
             {page.total} mục ·{' '}
             {cards
               ? page.samples + ' thẻ đang hoạt động'
@@ -585,7 +585,7 @@ function Report({
                           })
                         }
                       />
-                      <span className="tabular-nums">
+                      <span className="num">
                         <small>
                           {r.topic}
                           {r.lesson && ' · ' + r.lesson}
@@ -600,7 +600,7 @@ function Report({
                         {onOpenQuestion && (
                           <button
                             type="button"
-                            className="ash-btn min-h-touch text-xs"
+                            className="ash-btn min-h-touch text-label"
                             data-variant="secondary"
                             data-size="sm"
                             disabled={busy || isStrictExam}
@@ -620,7 +620,7 @@ function Report({
                         )}
                         <button
                           type="button"
-                          className="ash-btn min-h-touch text-xs"
+                          className="ash-btn min-h-touch text-label"
                           data-variant="secondary"
                           data-size="sm"
                           disabled={busy || loadingClozeId !== null || isStrictExam}
@@ -634,7 +634,7 @@ function Report({
                         <button
                           type="button"
                           data-testid={`studio-row-cram-${qid}`}
-                          className="ash-btn min-h-touch text-xs"
+                          className="ash-btn min-h-touch text-label"
                           data-variant="ghost"
                           data-size="sm"
                           disabled={busy || crammingQuestionId !== null || !!draft || isStrictExam}
@@ -675,7 +675,7 @@ function Report({
         </div>
       )}
       <footer>
-        <span role="status" aria-atomic="true">Đã chọn {selected.size.toLocaleString('vi-VN')}</span>
+        <span role="status" aria-atomic="true" className="num">Đã chọn {selected.size.toLocaleString('vi-VN')}</span>
         {!draft && (
           <button type="button" className="ash-btn studio-select-page" data-variant="secondary"
             disabled={busy || !visibleRows.length} onClick={togglePage}>
@@ -698,7 +698,7 @@ function Report({
           </button>
         ) : (
           <div className="flex flex-wrap items-center gap-2">
-            <small className="text-xs studio-cram-hint">
+            <small className="text-caption studio-cram-hint">
               Ôn cấp tốc · Không cập nhật FSRS
             </small>
             <button
@@ -724,7 +724,7 @@ function Report({
             >
               Trước
             </button>
-            <span>
+            <span className="num">
               {offset / 50 + 1}/{Math.ceil(page.total / 50)}
             </span>
             <button

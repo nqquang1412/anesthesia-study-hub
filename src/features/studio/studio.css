@@ -19,7 +19,8 @@
   max-height: min(92dvh, calc(var(--dialog-limit) - 2px));
   gap: var(--space-14);
   padding: var(--space-20);
-  font-size: 0.875rem;
+  font-size: var(--type-body);
+  line-height: var(--type-body-lh);
 }
 .studio-pane :is(select, button:not(.ash-btn, .ash-seg, .ash-chip), summary, input:not([type=checkbox])) { min-height: var(--control-min); }
 .studio-pane :is(header, footer),
@@ -34,7 +35,13 @@
 }
 .studio-pane h2 {
   font-weight: 600;
-  font-size: 1.3125rem;
+  font-size: var(--type-headline);
+  line-height: var(--type-headline-lh);
+}
+.studio-pane h3 {
+  font-weight: 600;
+  font-size: var(--type-title);
+  line-height: var(--type-title-lh);
 }
 .studio-pane :is(select, input:not([type='checkbox']), textarea) {
   min-width: 0;
@@ -99,7 +106,8 @@
 .studio-list small,
 .studio-pane p {
   color: var(--text-secondary);
-  font-size: 0.8125rem;
+  font-size: var(--type-label);
+  line-height: var(--type-label-lh);
 }
 .studio-list summary {
   cursor: pointer;
@@ -148,12 +156,17 @@ dialog.exam-insights {
   overflow: auto;
   flex: none;
   padding: var(--space-16);
-  font-size: 0.875rem;
+  font-size: var(--type-body);
+  line-height: var(--type-body-lh);
   background: var(--bg-card);
   border: 1px solid var(--border);
   color: var(--text-primary);
 }
-.exam-insights h2 { font-weight: 600; }
+.exam-insights h2 {
+  font-size: var(--type-title);
+  line-height: var(--type-title-lh);
+  font-weight: 600;
+}
 .exam-insights select {
   min-height: var(--control-min);
   max-width: 100%;
@@ -170,7 +183,10 @@ dialog.exam-insights {
 .studio-pane .studio-list label > span { min-width: 0; }
 .studio-pane .studio-list article:last-child { border: 0; }
 .studio-pane footer { flex-shrink: 0; }
-.studio-pane footer [role="status"] { font-variant-numeric: tabular-nums; }
+.studio-pane footer [role="status"] {
+  font-family: var(--font-sans);
+  font-variant-numeric: tabular-nums;
+}
 .studio-pane .studio-select-page { margin-inline-end: auto; }
 @media (width < 600px), (max-height: 540px) {
   .studio-pane footer :is(button, [role="status"]) { flex: 1 1 auto; margin: 0; }

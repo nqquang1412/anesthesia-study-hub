@@ -67,7 +67,11 @@
   display: grid;
   place-items: center;
   background: var(--mask-idle);
-  font: bold 18px/1 system-ui;
+  font-family: var(--font-sans);
+  font-size: var(--type-title);
+  line-height: 1;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
   color: white;
 }
 .oc-crop {
@@ -120,7 +124,12 @@
 .oc-editor .oc-picture { position: sticky; top: 0; gap: var(--space-8); }
 .oc-editor .oc-regions { max-height: 11rem; overflow-y: auto; padding: var(--space-3); }
 .oc-editor .oc-coords { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-8); }
-.oc-editor .oc-coords input { font-size: .875rem; font-variant-numeric: tabular-nums; }
+.oc-editor .oc-coords input {
+  font-family: var(--font-sans);
+  font-size: var(--type-body);
+  line-height: var(--type-body-lh);
+  font-variant-numeric: tabular-nums;
+}
 .oc-editor .oc-target {
   display: flex;
   gap: var(--space-8);
@@ -132,7 +141,12 @@
 .oc-editor .studio-pane > footer { justify-content: flex-end; }
 /* Giữ đủ chỗ cho ô nhập giữa tiêu đề và hàng nút khi IME mở ở màn ngang. */
 :root[data-ime-open] .oc-editor .studio-pane { padding-block: var(--space-4); gap: var(--space-4); }
-.oc-editor .studio-pane > header h2 { min-width: 0; font-size: 1.125rem; overflow-wrap: anywhere; }
+.oc-editor .studio-pane > header h2 {
+  min-width: 0;
+  font-size: var(--type-title);
+  line-height: var(--type-title-lh);
+  overflow-wrap: anywhere;
+}
 .oc-editor .studio-pane > header > button { flex-shrink: 0; white-space: nowrap; overflow-wrap: normal; }
 .oc-editor .studio-pane p { overflow-wrap: anywhere; }
 .oc-editor .studio-pane > section { display: grid; gap: var(--space-12); overflow: auto; }
@@ -143,24 +157,34 @@
   .oc-editor .oc-picture { position: static; }
 }
 .oc-prompt {
-  font-size: 0.875rem;
+  font-size: var(--type-body);
+  line-height: var(--type-body-lh);
   overflow-wrap: anywhere;
 }
 .oc-prompt h2 {
-  font-size: 1.375rem;
+  font-size: var(--type-headline);
+  line-height: var(--type-headline-lh);
   font-weight: 600;
 }
 .oc-prompt small,
 .oc-prompt p {
   color: var(--text-secondary);
 }
+.oc-prompt small {
+  font-size: var(--type-label);
+  line-height: var(--type-label-lh);
+}
 .oc-prompt aside {
   padding: var(--space-14);
   background: var(--accent-soft);
   border-radius: var(--radius-card);
 }
+.oc-prompt strong {
+  font-weight: 600;
+}
 .oc-prompt .oc-answer {
-  font-size: 1.125rem;
+  font-size: var(--type-title);
+  line-height: var(--type-title-lh);
   color: var(--text-primary);
   white-space: pre-wrap;
 }
@@ -177,14 +201,19 @@
   align-items: center;
   padding: var(--space-6) var(--space-2);
   min-width: 0;
-  font-size: 0.8125rem;
+  font-size: var(--type-label);
+  line-height: var(--type-label-lh);
 }
 .oc-ratings small {
-  font-size: 0.75rem;
+  font-family: var(--font-sans);
+  font-variant-numeric: tabular-nums;
+  font-size: var(--type-caption);
+  line-height: var(--type-caption-lh);
 }
 .oc-coords label {
   min-width: 0;
-  font-size: 0.75rem;
+  font-size: var(--type-label);
+  line-height: var(--type-label-lh);
 }
 .oc-coords input,
 .oc-prompt textarea,
@@ -216,7 +245,8 @@
     width: 100vw;
   }
   .oc-prompt h2 {
-    font-size: 1.125rem;
+    font-size: var(--type-title);
+    line-height: var(--type-title-lh);
   }
   .oc-review {
     overflow: visible;
@@ -225,7 +255,8 @@
     max-height: none;
   }
   .oc-picture .studio-filters {
-    font-size: 0.8125rem;
+    font-size: var(--type-label);
+    line-height: var(--type-label-lh);
   }
 }
 
@@ -245,11 +276,11 @@
 @media (width < 1024px) {
   .oc-material { display: flex; flex-direction: column; align-items: stretch; gap: var(--space-10); overflow: auto; }
   .oc-review .oc-scroll { max-height: 40dvh; overscroll-behavior: auto; }
-  .oc-review .oc-prompt { font-size: 0.9375rem; gap: var(--space-6); }
-  .oc-review .oc-prompt h2 { font-size: 1.125rem; }
-  .oc-review .oc-prompt .oc-answer { font-size: 1rem; }
-  .oc-review .oc-ratings button { font-size: 0.875rem; }
-  .oc-review .oc-ratings small { font-size: 0.75rem; }
+  .oc-review .oc-prompt { font-size: var(--type-body); line-height: var(--type-body-lh); gap: var(--space-6); }
+  .oc-review .oc-prompt h2 { font-size: var(--type-title); line-height: var(--type-title-lh); }
+  .oc-review .oc-prompt .oc-answer { font-size: var(--type-reading); line-height: var(--type-reading-lh); }
+  .oc-review .oc-ratings button { font-size: var(--type-label); line-height: var(--type-label-lh); }
+  .oc-review .oc-ratings small { font-size: var(--type-caption); line-height: var(--type-caption-lh); }
   .oc-dock { grid-template-columns: minmax(0, 1fr); gap: var(--space-4); }
   .oc-review { grid-template-rows: minmax(0, 1fr) auto; align-items: stretch; }
   .oc-review .oc-ratings { grid-template-columns: repeat(auto-fit, minmax(min(4.35rem, 45%), 1fr)); }
@@ -281,7 +312,11 @@
 .oc-review .oc-scroll { touch-action: pan-x pan-y; }
 .oc-review .oc-picture { width: 100%; gap: var(--space-6); }
 .oc-zoom { display: flex; justify-content: center; flex-wrap: wrap; gap: var(--space-4); }
-.oc-zoom button { padding-inline: var(--space-8); font-variant-numeric: tabular-nums; }
+.oc-zoom button {
+  padding-inline: var(--space-8);
+  font-family: var(--font-sans);
+  font-variant-numeric: tabular-nums;
+}
 dialog.oc-full {
   margin: auto;
   width: 100%;

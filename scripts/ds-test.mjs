@@ -7,7 +7,7 @@ import { catalog, verifyCatalog } from './ds-catalog.mjs';
 import { css, dialog, fixture, panel, primitive, tsx } from './ds-fixtures.mjs';
 import { measure } from './ds-measure.mjs';
 import { advance, check, debtFile, milestoneSignals, selectBase, serialize, snapshot } from './ds-ratchet.mjs';
-import { analyzeTypography, TYPE_ROLES } from './ds-scale-check.mjs';
+import { analyzeTypography, SETTINGS_SURFACES, STUDIO_SURFACES, TYPE_ROLES } from './ds-scale-check.mjs';
 import { deck, imeFile, imeNames, productFile, readSources } from './ds-source.mjs';
 
 const original = await measure(fixture());
@@ -1186,7 +1186,7 @@ test('RM-18 · kiểm dương 100% cặp màu/viền nguồn thật và kiểm �
 
 test('RM-17a · kiểm dương 7 vai trò --type-*, .num, phạm vi Cài đặt và kiểm âm mọi vi phạm thang chữ', async () => {
   const realFiles = readSources();
-  const ok = await analyzeTypography(realFiles);
+  const ok = await analyzeTypography(realFiles, { enforcedFiles: SETTINGS_SURFACES });
   assert.deepEqual(ok.issues, [], JSON.stringify(ok.issues));
   assert.equal(ok.scoped.text10, 0);
   assert.equal(ok.scoped.text11, 0);
@@ -1250,4 +1250,64 @@ test('RM-17a · kiểm dương 7 vai trò --type-*, .num, phạm vi Cài đặt 
     s => s.replace('<div id="builtin-qbank-title" className="settings-row-label">', '<div id="builtin-qbank-title" className="settings-row-label" style={{ opacity: 1 }}><span style={{ opacity: 1 }} /><span style={{ opacity: 1 }} />'),
   );
   assert.ok(tooManyStyles.issues.some(d => d.rule === 'style={{ Cài đặt'));
+});
+
+test('RM-17b · kiểm dương thang chữ nhóm Studio/Trình sửa ảnh và kiểm âm vi phạm thang chữ, font shorthand và style={{', async () => {
+  const realFiles = readSources();
+  const okAll = await analyzeTypography(realFiles);
+  assert.deepEqual(okAll.issues, [], JSON.stringify(okAll.issues));
+
+  const ok = await analyzeTypography(realFiles, { enforcedFiles: STUDIO_SURFACES });
+  assert.deepEqual(ok.issues, [], JSON.stringify(ok.issues));
+  assert.equal(ok.scoped.text10, 0);
+  assert.equal(ok.scoped.text11, 0);
+  assert.equal(ok.scoped.cssSub12, 0);
+  assert.equal(ok.scoped.textXs, 0);
+  assert.equal(ok.scoped.legacyTwText, 0);
+  assert.equal(ok.scoped.cssFontLiterals, 0);
+  assert.equal(ok.scoped.cssMono, 0);
+  assert.equal(ok.scoped.monoWithVi, 0);
+  assert.equal(ok.scoped.weight700, 0);
+  assert.equal(ok.scoped.inlineStyle, 1);
+  assert.equal(ok.scoped.headingBelowBody, 0);
+
+  const mutate = (file, fn) => {
+    const copy = new Map(realFiles);
+    const prev = copy.get(file);
+    const next = fn(prev);
+    assert.notEqual(next, prev, `Đột biến không đổi ${file}`);
+    copy.set(file, next);
+    return analyzeTypography(copy);
+  };
+
+  for (const [file, target, replacement, rule] of [
+    ['src/features/studio/Studio.tsx', 'className="ash-btn min-h-touch text-label"', 'className="ash-btn min-h-touch text-xs"', 'cỡ chữ cũ Tailwind'],
+    ['src/features/studio/Studio.tsx', 'className="text-caption studio-cram-hint"', 'className="text-[11px] studio-cram-hint"', 'cỡ chữ tùy ý'],
+    ['src/features/studio/Studio.tsx', 'className="text-caption studio-cram-hint"', 'className="text-[10px] studio-cram-hint"', 'cỡ chữ tùy ý'],
+    ['src/features/studio/Studio.tsx', 'className="studio-summary num"', 'className="studio-summary font-mono"', 'mono chữ Việt'],
+    ['src/features/studio/Studio.tsx', '<h2>Điểm yếu</h2>', '<h2 className="text-label">Điểm yếu</h2>', 'tiêu đề nhỏ hơn thân'],
+    ['src/features/studio/studio.css', 'font-size: var(--type-body);', 'font-size: 0.875rem;', 'cỡ chữ ngoài thang'],
+    ['src/features/studio/studio.css', 'font-size: var(--type-headline);', 'font-size: var(--type-label);', 'tiêu đề nhỏ hơn thân'],
+    ['src/features/studio/image.css', 'font-size: var(--type-title);\n  line-height: 1;\n  font-weight: 600;', 'font: bold 18px/1 system-ui;', 'độ đậm 700'],
+    ['src/features/studio/image.css', 'font-size: var(--type-title);\n  line-height: 1;\n  font-weight: 600;', 'font: bold 18px/1 system-ui;', 'cỡ chữ ngoài thang'],
+    ['src/features/studio/image.css', 'font-size: var(--type-caption);', 'font-size: var(--control-badge);', 'cỡ chữ < 13px'],
+    ['src/features/studio/image.css', 'font-family: var(--font-sans);', 'font-family: var(--font-mono);', 'mono trong CSS'],
+  ]) {
+    const res = await mutate(file, s => s.replace(target, replacement));
+    assert.ok(res.issues.some(d => d.rule === rule), `${file} (${replacement}) phải bị chặn bởi ${rule}: ${JSON.stringify(res.issues)}`);
+  }
+
+  // Kiểm âm style={{ > 0 trên Studio.tsx và > 1 trên nhóm Studio.
+  const studioStaticStyle = await mutate(
+    'src/features/studio/Studio.tsx',
+    s => s.replace('<h2>Điểm yếu</h2>', '<h2 style={{ margin: 0 }}>Điểm yếu</h2>'),
+  );
+  assert.ok(studioStaticStyle.issues.some(d => d.rule === 'style={{ Studio.tsx'));
+  assert.ok(studioStaticStyle.issues.some(d => d.rule === 'style={{ Studio'));
+
+  const editorExtraStyle = await mutate(
+    'src/features/studio/ImageEditor.tsx',
+    s => s.replace('<div className="studio-pane">', '<div className="studio-pane" style={{ opacity: 1 }}>'),
+  );
+  assert.ok(editorExtraStyle.issues.some(d => d.rule === 'style={{ Studio'));
 });

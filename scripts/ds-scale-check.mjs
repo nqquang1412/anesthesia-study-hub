@@ -14,7 +14,7 @@ export const TYPE_ROLES = [
   { name: 'display', sizeToken: '--type-display', lhToken: '--type-display-lh', size: '1.75rem', lh: '2.125rem', px: 28 },
 ];
 
-export const ENFORCED_SURFACES = [
+export const SETTINGS_SURFACES = [
   'src/features/settings/SettingsView.tsx',
   'src/features/settings/SyncAndBackupPanel.tsx',
   'src/features/settings/RestorePreflightDialog.tsx',
@@ -22,6 +22,21 @@ export const ENFORCED_SURFACES = [
   'src/styles/components/settings.css',
   'src/styles/components/settings-controls.css',
   'src/styles/components/settings-layout.css',
+];
+
+export const STUDIO_SURFACES = [
+  'src/features/studio/Studio.tsx',
+  'src/features/studio/ImageEditor.tsx',
+  'src/features/studio/ImageEditorCanvas.tsx',
+  'src/features/studio/ImageReview.tsx',
+  'src/features/studio/ReviewPicture.tsx',
+  'src/features/studio/studio.css',
+  'src/features/studio/image.css',
+];
+
+export const ENFORCED_SURFACES = [
+  ...SETTINGS_SURFACES,
+  ...STUDIO_SURFACES,
 ];
 
 export const VIETNAMESE_DIACRITIC_RE = /[À-ÃÈ-ÊÌ-ÍÒ-ÕÙ-ÚÝà-ãè-êì-íò-õù-úýĂăĐđĨĩŨũƠơƯưẠ-ỹ\u0300-\u0303\u0306\u0309\u031B\u0323]/;
@@ -311,12 +326,19 @@ export async function analyzeTypography(files, {
   const input = await parseSources(files);
   const tokenData = tokens(input, []);
   const enforcedSet = strictAll ? new Set(files.keys()) : new Set(enforcedFiles);
+  const settingsSet = new Set(SETTINGS_SURFACES);
+  const studioSet = new Set(STUDIO_SURFACES);
 
   const global = emptyStats();
   const scoped = emptyStats();
+  const settingsStats = emptyStats();
+  const studioStats = emptyStats();
+  const inlineStyleByFile = new Map();
   const record = (file, fn) => {
     fn(global);
     if (enforcedSet.has(file)) fn(scoped);
+    if (settingsSet.has(file)) fn(settingsStats);
+    if (studioSet.has(file)) fn(studioStats);
   };
 
   for (const [file, code] of files) {
@@ -396,6 +418,61 @@ export async function analyzeTypography(files, {
             });
           }
         }
+
+        if (prop === 'font') {
+          if (/\b(?:700|bold)\b/i.test(val)) {
+            record(file, s => { s.weight700++; });
+            if (isEnforced) {
+              issues.push({
+                file, line, rule: 'độ đậm 700',
+                value: `${selector} { font: ${val} } phải tách và dùng font-weight <= 600`,
+              });
+            }
+          }
+          if (/--font-mono|JetBrains Mono/i.test(val)) {
+            record(file, s => { s.cssMono++; });
+            if (isEnforced) {
+              issues.push({
+                file, line, rule: 'mono trong CSS',
+                value: `${selector} { font: ${val} } bỏ mono khỏi lớp dùng chữ Việt`,
+              });
+            }
+          }
+          const sizeMatch = val.match(/(?:^|\s)(\d*\.?\d+(?:px|rem))(?:\s*\/|\s|$)/i);
+          if (sizeMatch) {
+            const px = toPx(sizeMatch[1]);
+            record(file, s => {
+              s.fontSizes.add(normSizeKey(sizeMatch[1]));
+              s.cssFontLiterals++;
+              if (px !== null && px < 13) {
+                s.sub13Total++;
+                s.sub13NonCaption++;
+              }
+              if (px !== null && px < 12) s.cssSub12++;
+            });
+            if (isEnforced) {
+              issues.push({
+                file, line, rule: 'cỡ chữ ngoài thang',
+                value: `${selector} { font: ${val} } phải tách và dùng var(--type-*)`,
+              });
+            }
+            if (headingCssRe.test(selector) && px !== null && px < minBodyPx) {
+              record(file, s => { s.headingBelowBody++; });
+              if (isEnforced) {
+                issues.push({
+                  file, line, rule: 'tiêu đề nhỏ hơn thân',
+                  value: `${selector} (${px}px) < ${minBodyPx}px`,
+                });
+              }
+            }
+          } else if (isEnforced && !/var\(\s*--type-/.test(val)) {
+            record(file, s => { s.cssFontLiterals++; });
+            issues.push({
+              file, line, rule: 'cỡ chữ ngoài thang',
+              value: `${selector} { font: ${val} } phải tách và dùng var(--type-*)`,
+            });
+          }
+        }
       });
       root.walkAtRules('apply', at => {
         const line = at.source?.start?.line ?? 1;
@@ -445,6 +522,7 @@ export async function analyzeTypography(files, {
       if (ts.isJsxAttribute(n) && n.name.text === 'style' && n.initializer) {
         const expr = ts.isJsxExpression(n.initializer) && n.initializer.expression;
         if (expr && ts.isObjectLiteralExpression(expr)) {
+          inlineStyleByFile.set(file, (inlineStyleByFile.get(file) ?? 0) + 1);
           record(file, s => { s.inlineStyle++; });
         }
       }
@@ -556,14 +634,35 @@ export async function analyzeTypography(files, {
     if (global.inlineStyle > 60) {
       issues.push({ file: 'src', line: 1, rule: 'style={{ toàn kho', value: `${global.inlineStyle} > 60` });
     }
-  } else if (scoped.inlineStyle > 2) {
-    issues.push({ file: 'src/features/settings', line: 1, rule: 'style={{ Cài đặt', value: `${scoped.inlineStyle} > 2` });
+  } else {
+    const settingsEnforced = SETTINGS_SURFACES.filter(f => enforcedSet.has(f));
+    if (settingsEnforced.length) {
+      const settingsInline = settingsEnforced.reduce((sum, f) => sum + (inlineStyleByFile.get(f) ?? 0), 0);
+      if (settingsInline > 2) {
+        issues.push({ file: 'src/features/settings', line: 1, rule: 'style={{ Cài đặt', value: `${settingsInline} > 2` });
+      }
+    }
+    const studioEnforced = STUDIO_SURFACES.filter(f => enforcedSet.has(f));
+    if (studioEnforced.length) {
+      const studioMainInline = inlineStyleByFile.get('src/features/studio/Studio.tsx') ?? 0;
+      if (enforcedSet.has('src/features/studio/Studio.tsx') && studioMainInline > 0) {
+        issues.push({ file: 'src/features/studio/Studio.tsx', line: 1, rule: 'style={{ Studio.tsx', value: `${studioMainInline} > 0` });
+      }
+      const studioInline = studioEnforced.reduce((sum, f) => sum + (inlineStyleByFile.get(f) ?? 0), 0);
+      if (studioInline > 1) {
+        issues.push({ file: 'src/features/studio', line: 1, rule: 'style={{ Studio', value: `${studioInline} > 1` });
+      }
+    }
   }
 
   return {
     issues,
     enforcedFiles: [...enforcedSet].sort(),
     scoped: { ...scoped, fontSizes: [...scoped.fontSizes].sort() },
+    groups: {
+      settings: { ...settingsStats, fontSizes: [...settingsStats.fontSizes].sort() },
+      studio: { ...studioStats, fontSizes: [...studioStats.fontSizes].sort() },
+    },
     global: { ...global, fontSizes: [...global.fontSizes].sort() },
   };
 }
@@ -575,16 +674,18 @@ if (isMainEntry(import.meta.url, process.argv[1])) {
   if (asJson) {
     console.log(JSON.stringify(result, null, 2));
   } else {
-    const s = result.scoped;
+    const st = result.groups.settings;
+    const su = result.groups.studio;
     const g = result.global;
-    console.log(`RM-17a · Cài đặt (${result.enforcedFiles.length} tệp): cỡ chữ ${s.fontSizes.length} [${s.fontSizes.join(', ')}] · text-[10px]=${s.text10} · text-[11px]=${s.text11} · css<12px=${s.cssSub12} · text-xs=${s.textXs} · legacyTw=${s.legacyTwText} · cssLiteral=${s.cssFontLiterals} · monoCSS=${s.cssMono} · monoVi=${s.monoWithVi} · w700=${s.weight700} · style={{=${s.inlineStyle}`);
+    console.log(`RM-17a · Cài đặt (${SETTINGS_SURFACES.length} tệp): cỡ chữ ${st.fontSizes.length} [${st.fontSizes.join(', ')}] · text-[10px]=${st.text10} · text-[11px]=${st.text11} · css<12px=${st.cssSub12} · text-xs=${st.textXs} · legacyTw=${st.legacyTwText} · cssLiteral=${st.cssFontLiterals} · monoCSS=${st.cssMono} · monoVi=${st.monoWithVi} · w700=${st.weight700} · style={{=${st.inlineStyle}`);
+    console.log(`RM-17b · Studio (${STUDIO_SURFACES.length} tệp): cỡ chữ ${su.fontSizes.length} [${su.fontSizes.join(', ')}] · text-[10px]=${su.text10} · text-[11px]=${su.text11} · css<12px=${su.cssSub12} · text-xs=${su.textXs} · legacyTw=${su.legacyTwText} · cssLiteral=${su.cssFontLiterals} · monoCSS=${su.cssMono} · monoVi=${su.monoWithVi} · w700=${su.weight700} · style={{=${su.inlineStyle}`);
     console.log(`Toàn kho: cỡ chữ ${g.fontSizes.length} · text-[10px]=${g.text10} · text-[11px]=${g.text11} · css<12px=${g.cssSub12} · text-xs=${g.textXs} · <13px=${g.sub13Total} (ngoài caption=${g.sub13NonCaption}) · w700=${g.weight700} · monoCSS=${g.cssMono} · monoTSX=${g.tsxMono} (chữ Việt=${g.monoWithVi}) · style={{=${g.inlineStyle}`);
     if (result.issues.length) {
       for (const issue of result.issues) {
         console.error(`${issue.file}:${issue.line} [${issue.rule}] ${issue.value}`);
       }
     } else {
-      console.log('Đạt kiểm tra thang chữ RM-17a (7 vai trò --type-*, .num, phạm vi Cài đặt).');
+      console.log('Đạt kiểm tra thang chữ RM-17a/17b (7 vai trò --type-*, .num, phạm vi Cài đặt & Studio).');
     }
   }
   if (result.issues.length) process.exitCode = 1;
