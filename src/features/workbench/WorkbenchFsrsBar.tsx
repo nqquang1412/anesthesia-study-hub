@@ -67,8 +67,6 @@ export function describeSavedRating(
   const label = RATING_LABELS_VI[srs.currentRating];
   const failedPrefix = saveFailed ? 'Không lưu được mức mới. Vẫn giữ — ' : '';
   if (srs.intervalPreviewsExact === false) {
-    // The attempt's review is not the card's latest (or shares its timestamp with another one):
-    // the card's next due is driven by that other review, so report the card's real schedule.
     return `${failedPrefix}Đã lưu ${label} cho lượt này. Thẻ đã có lượt ôn khác — lịch hiện tại: ${describeCardSchedule(srs)}`;
   }
   const prefix = srs.ratingSource === 'auto' ? 'Đã lưu (tự chấm)' : 'Đã lưu';
@@ -85,11 +83,8 @@ export function WorkbenchFsrsBar({
   if (isStrictExam || !srs) {
     return null;
   }
-  // Set by useWorkbenchSession from the override's own try/catch for this review; cleared on success.
   const saveFailed = !isOverridingSrs && srs.overrideFailedRating != null;
-  // Only a persisted rating is shown as selected; the advisor's suggestion stays in the tooltip.
   const savedCode = srs.lastLogId && srs.currentRating ? ratingToCode(srs.currentRating) : null;
-  // 02-B fallback: hide interval numbers when they would not be the card's next schedule.
   const showIntervals = srs.intervalPreviewsExact !== false;
 
   const previews: readonly RatingIntervalPreview[] =
@@ -103,15 +98,15 @@ export function WorkbenchFsrsBar({
         }));
 
   return (
-    <>
+    <div className="study-fsrs-block">
       <div
         className="fsrs-row fsrs-row--dock"
         role="group"
         aria-label="Mức nhớ FSRS-5 cho câu này"
         title={describeAdvisedReason(srs.advisedReasonCode)}
       >
-        <span className="fsrs-dock-prefix hidden text-xs font-medium lg:inline" style={{ color: 'var(--text-muted)' }}>
-          FSRS-5{srs.ratingSource === 'userOverride' ? ' · Đã chỉnh' : ''}:
+        <span className="fsrs-dock-prompt text-sm">
+          Bạn nhớ câu này ở mức nào?
         </span>
         {previews.map((preview) => {
           const code = Math.min(4, Math.max(1, Math.trunc(preview.rating))) as SrsRatingCode;
@@ -128,24 +123,23 @@ export function WorkbenchFsrsBar({
               onClick={() => onOverrideSrsRating(code)}
               className={`rate-btn ${isSelected ? 'is-advised' : ''}`}
             >
-              <span className="whitespace-nowrap font-medium">
-                {shortcuts && srs.lastLogId && <span className="fsrs-key-prefix" aria-hidden="true">{code} · </span>}
+              <span className="rate-btn-label">
+                {shortcuts && srs.lastLogId && (
+                  <span className="fsrs-key-prefix" aria-hidden="true">{code} · </span>
+                )}
                 {RATING_LABELS_VI[ratingKey]}
               </span>
               {showIntervals && (
-                <span
-                  className="font-mono tabular-nums whitespace-nowrap text-[11px]"
-                  style={{ color: isSelected ? 'var(--text-secondary)' : 'var(--text-muted)' }}
-                >
+                <small className="rate-btn-interval font-mono tabular-nums text-xs">
                   {preview.labelVi}
-                </span>
+                </small>
               )}
             </button>
           );
         })}
       </div>
       <p
-        className="fsrs-status basis-full text-xs"
+        className="fsrs-status text-xs"
         role="status"
         aria-live="polite"
         data-testid="fsrs-saved-status"
@@ -153,6 +147,6 @@ export function WorkbenchFsrsBar({
       >
         {describeSavedRating(srs, isOverridingSrs, saveFailed)}
       </p>
-    </>
+    </div>
   );
 }

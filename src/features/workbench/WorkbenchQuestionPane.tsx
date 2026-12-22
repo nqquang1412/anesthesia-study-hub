@@ -1,22 +1,40 @@
-import { Component, createRef, useState } from 'react';
-import { ArrowLeft, Check, Lock, Play, X } from 'lucide-react';
+import { Component, createRef, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import {
+  ArrowLeft,
+  BookOpen,
+  Check,
+  Circle,
+  ExternalLink,
+  Layers,
+  Lock,
+  Play,
+  X,
+} from 'lucide-react';
 import type { ReactNode, RefObject } from 'react';
 import type {
   FlashcardRecord,
+  MatchedTermSpan,
+  PreviousAttemptDto,
   QBankPreviewDetail,
   StudySessionItemNavDto,
   StudySessionStateDto,
 } from '../../lib/tauriApi';
+import { parseClozeSegments } from '../flashcards/cloze';
 import { InlineClozeDrawer, type InlineClozeSeed } from '../flashcards/InlineClozeDrawer';
 import { BedsideVitalsBar } from './BedsideVitalsBar';
 import { ClinicalText } from './ClinicalText';
 import { QuestionNav } from './QuestionNav';
+import { StudyMediaList } from './StudyMediaList';
 import { SubmittedSessionSummary } from './SubmittedSessionSummary';
 import {
-  WorkbenchExplanationPanel,
-  WorkbenchSvgMediaList,
-} from './WorkbenchExplanationPanel';
-import { type WorkbenchViewMode, formatOptionLetter } from './workbenchHelpers';
+  type WorkbenchViewMode,
+  buildRationaleTermSpans,
+  formatOptionLetter,
+  formatPreviousAttemptVi,
+  isLongStem,
+  splitCitationSources,
+  splitDiscrepancyNote,
+} from './workbenchHelpers';
 
 interface AnswerListProps {
   anchor: string | null;
@@ -27,25 +45,29 @@ interface AnswerListProps {
 
 type ReadingPosition = { pane: HTMLElement; choice: HTMLElement; top: number; height: number };
 
-// Đo ngay trước khi React đổi bố cục, không phải khi bấm Nộp:
+// Đo ngay trước khi React đổi bố cục, không phải khi bấm Kiểm tra:
 // người học có thể đã cuộn tới vị trí khác trong lúc chờ IPC.
 class AnswerList extends Component<AnswerListProps, unknown, ReadingPosition | null> {
   private list = createRef<HTMLDivElement>();
   private pending: {
-    pos: ReadingPosition; scroll: number; hostWidth: number; viewport: number;
+    pos: ReadingPosition;
+    scroll: number;
+    hostWidth: number;
+    viewport: number;
   } | null = null;
 
   getSnapshotBeforeUpdate(prev: AnswerListProps): ReadingPosition | null {
     const { anchor, revealed, deskWidth } = this.props;
     if (!anchor || anchor !== prev.anchor || !revealed) return null;
     if (prev.revealed) {
-      // Khi tự thu thanh bên, usePaneWidth đo lại sau lần chia cột đầu tiên.
-      // Chỉ theo đúng lần nới khung này, không theo thao tác kéo cột hay cuộn tay.
       const next = this.pending;
       if (!next || deskWidth === null || deskWidth === prev.deskWidth) return null;
       const { pane } = next.pos;
-      return pane.scrollTop === next.scroll && window.innerWidth === next.viewport &&
-        (pane.parentElement?.clientWidth ?? 0) > next.hostWidth ? next.pos : null;
+      return pane.scrollTop === next.scroll &&
+        window.innerWidth === next.viewport &&
+        (pane.parentElement?.clientWidth ?? 0) > next.hostWidth
+        ? next.pos
+        : null;
     }
     const choice = this.list.current?.querySelector<HTMLElement>('.option-btn[aria-pressed="true"]');
     const pane = choice?.closest<HTMLElement>('.desk-pane');
@@ -64,15 +86,19 @@ class AnswerList extends Component<AnswerListProps, unknown, ReadingPosition | n
     const box = choice.getBoundingClientRect();
     const frame = pane.getBoundingClientRect();
     if (box.top < frame.top || box.bottom > frame.bottom) {
-      // Khi phương án cao hơn khung, giữ đầu dòng hoặc tỷ lệ đang đọc.
-      const top = box.height > frame.height
-        ? (pos.top < 0 ? pos.top * box.height / pos.height : Math.min(pos.top, frame.height / 2))
-        : Math.min(Math.max(0, pos.top), frame.height - box.height);
+      const top =
+        box.height > frame.height
+          ? pos.top < 0
+            ? (pos.top * box.height) / pos.height
+            : Math.min(pos.top, frame.height / 2)
+          : Math.min(Math.max(0, pos.top), frame.height - box.height);
       pane.scrollTop += box.top - frame.top - top;
     }
     if (!prev.revealed && prev.deskWidth === null && deskWidth !== null) {
       this.pending = {
-        pos, scroll: pane.scrollTop, hostWidth: pane.parentElement?.clientWidth ?? 0,
+        pos,
+        scroll: pane.scrollTop,
+        hostWidth: pane.parentElement?.clientWidth ?? 0,
         viewport: window.innerWidth,
       };
     }
@@ -87,6 +113,233 @@ class AnswerList extends Component<AnswerListProps, unknown, ReadingPosition | n
   }
 }
 
+function renderCardPreview(card: FlashcardRecord) {
+  if (card.cardType === 'cloze' && card.clozeTemplate) {
+    return parseClozeSegments(card.clozeTemplate).map((seg, idx) =>
+      seg.kind === 'blank' ? (
+        <span key={idx} className="cloze-blank mx-0.5 py-0 text-xs">
+          {seg.answer}
+        </span>
+      ) : (
+        <span key={idx}>{seg.text}</span>
+      ),
+    );
+  }
+  return card.front;
+}
+
+interface StudyCoreSectionProps {
+  questionKey: string;
+  keyLearningPoint: string | null;
+  keyLearningTermSpans: readonly MatchedTermSpan[];
+  attendingTip: string | null;
+  keyInfoPhrases: readonly string[];
+  showClues: boolean;
+  referenceSource: string | null;
+  citationStatus: string | null;
+  resolvingCitationSource: string | null;
+  isResolvingCitation: boolean;
+  selectedTerm: string | null;
+  isWrongVerdict: boolean;
+  linkedCards: readonly FlashcardRecord[];
+  onSelectTerm: (term: string) => void;
+  onResolveCitation: (source: string) => void;
+  onOpenCreateCard?: () => void;
+  onOpenLinkedCard?: (cardId: string) => void;
+}
+
+function StudyCoreSection({
+  questionKey,
+  keyLearningPoint,
+  keyLearningTermSpans,
+  attendingTip,
+  keyInfoPhrases,
+  showClues,
+  referenceSource,
+  citationStatus,
+  resolvingCitationSource,
+  isResolvingCitation,
+  selectedTerm,
+  isWrongVerdict,
+  linkedCards,
+  onSelectTerm,
+  onResolveCitation,
+  onOpenCreateCard,
+  onOpenLinkedCard,
+}: StudyCoreSectionProps) {
+  const [showLinkedCards, setShowLinkedCards] = useState(false);
+
+  useEffect(() => {
+    setShowLinkedCards(false);
+  }, [questionKey]);
+
+  useEffect(() => {
+    if (linkedCards.length === 0) {
+      setShowLinkedCards(false);
+    }
+  }, [linkedCards.length]);
+
+  const splitPoint = keyLearningPoint
+    ? splitDiscrepancyNote(keyLearningPoint, keyLearningTermSpans)
+    : null;
+  const citationSources = referenceSource ? splitCitationSources(referenceSource) : [];
+  const hasCoreText = Boolean(splitPoint?.mainText?.trim());
+  const hasTip = Boolean(attendingTip?.trim());
+  const hasDiscrepancy = Boolean(splitPoint?.discrepancyText?.trim());
+  const hasCitations = citationSources.length > 0 || Boolean(citationStatus);
+  const hasCardControls = Boolean(onOpenCreateCard) || linkedCards.length > 0;
+
+  if (!hasCoreText && !hasTip && !hasDiscrepancy && !hasCitations && !hasCardControls) {
+    return null;
+  }
+
+  return (
+    <section className="study-core" aria-label="Điểm cốt lõi và nguồn tham khảo">
+      {hasCoreText && splitPoint && (
+        <div className="study-core-block">
+          <h2 className="study-core-heading text-lg">Điểm cốt lõi</h2>
+          <p className="study-core-copy reading-copy">
+            <ClinicalText
+              text={splitPoint.mainText}
+              keyInfoPhrases={keyInfoPhrases}
+              showClues={showClues}
+              termSpans={splitPoint.mainSpans}
+              selectedTerm={selectedTerm}
+              onSelectTerm={onSelectTerm}
+            />
+          </p>
+        </div>
+      )}
+
+      {hasTip && attendingTip && (
+        <div className="study-tip">
+          <h3 className="study-tip-heading text-sm font-semibold">Mẹo người hướng dẫn</h3>
+          <p className="study-tip-copy reading-copy text-sm">{attendingTip}</p>
+        </div>
+      )}
+
+      {hasDiscrepancy && splitPoint?.discrepancyText && (
+        <div className="explain-discrepancy">
+          <span className="study-discrepancy-label font-semibold">Lệch nguồn: </span>
+          <ClinicalText
+            text={splitPoint.discrepancyText}
+            keyInfoPhrases={keyInfoPhrases}
+            showClues={showClues}
+            termSpans={splitPoint.discrepancySpans}
+            selectedTerm={selectedTerm}
+            onSelectTerm={onSelectTerm}
+          />
+        </div>
+      )}
+
+      {hasCitations && (
+        <div className="study-citations">
+          <span className="study-citations-heading text-xs font-medium">
+            {citationSources.length > 1
+              ? `Nguồn tham khảo (${citationSources.length})`
+              : 'Nguồn tham khảo'}
+          </span>
+          {citationSources.map((src, idx) => {
+            const isRowResolving = resolvingCitationSource === src;
+            return (
+              <button
+                key={`${idx}:${src}`}
+                type="button"
+                data-testid="workbench-citation-btn"
+                disabled={isResolvingCitation && !isRowResolving}
+                aria-disabled={isRowResolving || undefined}
+                aria-busy={isRowResolving || undefined}
+                onClick={(event) => {
+                  if (isResolvingCitation) return;
+                  event.currentTarget.focus();
+                  onResolveCitation(src);
+                }}
+                className="citation-card-btn disabled:opacity-50"
+              >
+                <BookOpen size={14} className="mt-0.5 shrink-0" aria-hidden="true" />
+                <span className="min-w-0 flex-1 break-words">
+                  {isRowResolving ? 'Đang định vị PDF...' : src}
+                </span>
+              </button>
+            );
+          })}
+          {citationStatus && (
+            <p className="study-citation-status text-xs" role="status">
+              {citationStatus}
+            </p>
+          )}
+        </div>
+      )}
+
+      {hasCardControls && (
+        <div className="study-card-actions">
+          {onOpenCreateCard && (
+            <button
+              type="button"
+              data-testid="explain-create-card-btn"
+              onClick={onOpenCreateCard}
+              className="secondary-btn text-xs"
+            >
+              <Layers size={14} aria-hidden="true" />
+              <span>{isWrongVerdict ? 'Tạo thẻ ghi nhớ' : 'Tạo thẻ'}</span>
+            </button>
+          )}
+          {linkedCards.length > 0 && (
+            <button
+              type="button"
+              data-testid="explain-linked-cards-toggle"
+              aria-expanded={showLinkedCards}
+              onClick={() => setShowLinkedCards((prev) => !prev)}
+              className={`ghost-btn text-xs${showLinkedCards ? ' is-active' : ''}`}
+            >
+              <Layers size={13} aria-hidden="true" />
+              <span className="font-mono tabular-nums">Đã có {linkedCards.length} thẻ</span>
+            </button>
+          )}
+        </div>
+      )}
+
+      {showLinkedCards && linkedCards.length > 0 && (
+        <div data-testid="explain-linked-cards-list" className="study-linked-cards">
+          {linkedCards.map((card) => (
+            <div key={card.id} className="study-linked-card-row">
+              <div className="min-w-0 flex-1">
+                <div className="study-linked-card-meta text-xs">
+                  <span className="study-linked-card-kind font-medium">
+                    {card.cardType === 'cloze' ? 'Cloze' : 'Cơ bản'}
+                  </span>
+                  <span className="truncate">{card.deckName}</span>
+                </div>
+                <p className="study-linked-card-preview reading-copy text-xs">
+                  {renderCardPreview(card)}
+                </p>
+              </div>
+              {onOpenLinkedCard && (
+                <button
+                  type="button"
+                  onClick={() => onOpenLinkedCard(card.id)}
+                  className="ghost-btn shrink-0 text-xs"
+                >
+                  <ExternalLink size={12} aria-hidden="true" />
+                  <span>Mở thẻ</span>
+                </button>
+              )}
+            </div>
+          ))}
+        </div>
+      )}
+    </section>
+  );
+}
+
+interface DeskOption {
+  ordinal: number;
+  optionLabel?: string | null;
+  optionText: string;
+  isCorrect: boolean | null;
+  rationale: string | null;
+}
+
 export interface WorkbenchQuestionPaneProps {
   splitHostRef: RefObject<HTMLDivElement | null>;
   viewMode: WorkbenchViewMode;
@@ -98,7 +351,6 @@ export interface WorkbenchQuestionPaneProps {
   isSessionBusy: boolean;
   isStrictExam: boolean;
   isDesktop: boolean;
-  isWideSplit: boolean;
   showDesktopSplit: boolean;
   mobileSheetOpen?: boolean;
   isSideBySideSplit: boolean;
@@ -121,10 +373,6 @@ export interface WorkbenchQuestionPaneProps {
   isResolvingCitation: boolean;
   inlineClozeSeed: InlineClozeSeed | null;
   linkedCards?: readonly FlashcardRecord[];
-  explanationContextKey?: string;
-  explanationTierOtherOpen?: boolean;
-  explanationTierDetailOpen?: boolean;
-  onToggleExplanationTier?: (expectedKey: string, tier: 'other' | 'detail', open: boolean) => void;
   loadingClozeOrdinal?: number | null;
   onJumpSessionOrdinal: (ordinal: number) => void;
   onPauseOrResumeTutor: () => void;
@@ -134,7 +382,6 @@ export interface WorkbenchQuestionPaneProps {
   onTogglePreviewOptionStrike: (optionOrdinal: number) => void;
   onSelectTerm: (term: string) => void;
   onResolveCitation: (source: string) => void;
-  onOpenExplanationInRightColumn: () => void;
   onOpenCreateCard?: () => void;
   onOpenLinkedCard?: (cardId: string) => void;
   onCloseInlineCloze: () => void;
@@ -156,7 +403,6 @@ export function WorkbenchQuestionPane({
   isSessionBusy,
   isStrictExam,
   isDesktop,
-  isWideSplit,
   showDesktopSplit,
   mobileSheetOpen = false,
   isSideBySideSplit,
@@ -179,10 +425,6 @@ export function WorkbenchQuestionPane({
   isResolvingCitation,
   inlineClozeSeed,
   linkedCards = [],
-  explanationContextKey,
-  explanationTierOtherOpen,
-  explanationTierDetailOpen,
-  onToggleExplanationTier,
   loadingClozeOrdinal = null,
   onJumpSessionOrdinal,
   onPauseOrResumeTutor,
@@ -192,7 +434,6 @@ export function WorkbenchQuestionPane({
   onTogglePreviewOptionStrike,
   onSelectTerm,
   onResolveCitation,
-  onOpenExplanationInRightColumn,
   onOpenCreateCard,
   onOpenLinkedCard,
   onCloseInlineCloze,
@@ -202,20 +443,261 @@ export function WorkbenchQuestionPane({
   onStartTutorMissed,
   splitRightPane,
 }: WorkbenchQuestionPaneProps) {
+  const deskPaneRef = useRef<HTMLElement | null>(null);
+  const stemHeadingRef = useRef<HTMLHeadingElement | null>(null);
+  const verdictRef = useRef<HTMLParagraphElement | null>(null);
+  const prevFocusContextRef = useRef<{ key: string; revealed: boolean } | null>(null);
   const [foldedCase, setFoldedCase] = useState<string | null>(null);
+
   const caseKey = activeItem?.caseContext
     ? `${currentSession?.id}:${activeItem.caseContext.caseExternalId}`
     : null;
   const folded = caseKey !== null && foldedCase === caseKey;
   const openStep = activeItem?.isLocked
-    ? sessionState?.navItems.filter(item => !item.isLocked && !item.isSubmitted &&
-        item.itemOrdinal < activeItem.itemOrdinal && item.caseStepOrdinal != null).at(-1)
-      ?? sessionState?.navItems.find(item => !item.isLocked && !item.isSubmitted)
-      ?? sessionState?.navItems.find(item => !item.isLocked)
+    ? sessionState?.navItems
+        .filter(
+          (item) =>
+            !item.isLocked &&
+            !item.isSubmitted &&
+            item.itemOrdinal < activeItem.itemOrdinal &&
+            item.caseStepOrdinal != null,
+        )
+        .at(-1) ??
+      sessionState?.navItems.find((item) => !item.isLocked && !item.isSubmitted) ??
+      sessionState?.navItems.find((item) => !item.isLocked)
     : undefined;
+
+  // Dynamic split width & order applied cleanly via DOM style without JSX style debt.
+  useLayoutEffect(() => {
+    const pane = deskPaneRef.current;
+    if (!pane) return;
+    pane.style.width = deskWidth !== null ? `${deskWidth}px` : '100%';
+    pane.style.order = showDesktopSplit && splitSwapped ? '3' : '1';
+  }, [deskWidth, showDesktopSplit, splitSwapped]);
+
+  const activeQuestionKey =
+    viewMode === 'session' && currentSession && activeItem && currentSession.status !== 'paused' && !activeItem.isLocked
+      ? `session:${currentSession.id}:${activeItem.itemOrdinal}`
+      : viewMode === 'quickPreview' && previewDetail
+        ? `preview:${previewDetail.questionId}`
+        : null;
+  const activeRevealed =
+    !isStrictExam &&
+    (viewMode === 'session' ? revealSessionAnswers : viewMode === 'quickPreview' && previewChecked);
+
+  useLayoutEffect(() => {
+    if (!activeQuestionKey) {
+      prevFocusContextRef.current = null;
+      return;
+    }
+    const prev = prevFocusContextRef.current;
+    prevFocusContextRef.current = { key: activeQuestionKey, revealed: activeRevealed };
+
+    if (document.querySelector('dialog[open]:not(.is-docked), .evidence-sheet.is-open')) {
+      return;
+    }
+    if (prev !== null && prev.key !== activeQuestionKey) {
+      if (deskPaneRef.current) {
+        deskPaneRef.current.scrollTop = 0;
+      }
+      stemHeadingRef.current?.focus({ preventScroll: true });
+    } else if (prev !== null && prev.key === activeQuestionKey && !prev.revealed && activeRevealed) {
+      verdictRef.current?.focus({ preventScroll: true });
+    }
+  }, [activeQuestionKey, activeRevealed]);
+
+  const sessionTermPool = useMemo<MatchedTermSpan[]>(() => {
+    if (isStrictExam || !activeItem) return [];
+    return [...activeItem.stemTermSpans, ...activeItem.keyLearningTermSpans];
+  }, [isStrictExam, activeItem]);
+
+  const previewTermPool = useMemo<MatchedTermSpan[]>(() => {
+    if (!previewDetail) return [];
+    return [...previewDetail.stemTermSpans, ...previewDetail.keyLearningTermSpans];
+  }, [previewDetail]);
+
+  const renderVerdictAndHistory = (params: {
+    options: readonly DeskOption[];
+    pickedOrdinal: number | null;
+    isCorrect: boolean | null;
+    isUnanswered: boolean | null;
+    previousAttempt: PreviousAttemptDto | null;
+    isPreview: boolean;
+  }) => {
+    if (isStrictExam) return null;
+    const { options, pickedOrdinal, isCorrect, isUnanswered, previousAttempt, isPreview } = params;
+    const correctIdx = options.findIndex((o) => o.isCorrect === true);
+    const correctLetter = correctIdx >= 0 ? formatOptionLetter(options[correctIdx], correctIdx) : null;
+    const pickedOpt = options.find((o) => o.ordinal === pickedOrdinal) ?? null;
+
+    let effectiveIsCorrect = isCorrect;
+    let effectiveUnanswered = isUnanswered;
+    if (isPreview) {
+      if (pickedOpt) {
+        effectiveIsCorrect = pickedOpt.isCorrect === true;
+        effectiveUnanswered = false;
+      } else {
+        effectiveIsCorrect = null;
+        effectiveUnanswered = true;
+      }
+    }
+
+    const isGood = effectiveIsCorrect === true;
+    const isBlank = effectiveUnanswered === true;
+    const verdictTone = isGood ? 'is-good' : isBlank ? 'is-blank' : 'is-bad';
+    const verdictText = isGood
+      ? 'Đúng rồi'
+      : isBlank
+        ? isPreview
+          ? correctLetter
+            ? `Đáp án đúng là ${correctLetter}`
+            : 'Giải thích câu hỏi'
+          : correctLetter
+            ? `Chưa trả lời, đáp án là ${correctLetter}`
+            : 'Chưa trả lời'
+        : correctLetter
+          ? `Chưa đúng, đáp án là ${correctLetter}`
+          : 'Chưa đúng';
+
+    const previousText = !isPreview
+      ? formatPreviousAttemptVi(previousAttempt, options, pickedOrdinal, effectiveIsCorrect)
+      : null;
+
+    return (
+      <div className="study-verdict-group">
+        <p
+          ref={verdictRef}
+          tabIndex={-1}
+          role="status"
+          data-testid="study-verdict"
+          className={`study-verdict text-xl ${verdictTone}`}
+        >
+          {isGood ? (
+            <Check size={20} className="shrink-0" aria-hidden="true" />
+          ) : isBlank ? (
+            <Circle size={18} className="shrink-0" aria-hidden="true" />
+          ) : (
+            <X size={20} className="shrink-0" aria-hidden="true" />
+          )}
+          <span>{verdictText}</span>
+        </p>
+        {previousText && (
+          <p className="study-again text-sm" data-testid="study-previous-attempt">
+            {previousText}
+          </p>
+        )}
+      </div>
+    );
+  };
+
+  const renderOptions = (params: {
+    options: readonly DeskOption[];
+    pickedOrdinal: number | null;
+    struckOrdinals: readonly number[];
+    revealed: boolean;
+    lockChoiceEdits: boolean;
+    keyInfoPhrases: readonly string[];
+    showCluesFlag: boolean;
+    termPool: readonly MatchedTermSpan[];
+    onPick: (ordinal: number) => void;
+    onStrike: (ordinal: number) => void;
+  }) => {
+    const {
+      options,
+      pickedOrdinal,
+      struckOrdinals,
+      revealed,
+      lockChoiceEdits,
+      keyInfoPhrases,
+      showCluesFlag,
+      termPool,
+      onPick,
+      onStrike,
+    } = params;
+    const safeRevealed = !isStrictExam && revealed;
+
+    return options.map((opt, idx) => {
+      const isPicked = pickedOrdinal === opt.ordinal;
+      const isStruck = !lockChoiceEdits && struckOrdinals.includes(opt.ordinal);
+      const letter = formatOptionLetter(opt, idx);
+      const isRight = safeRevealed && opt.isCorrect === true;
+      const isPickedWrong = safeRevealed && isPicked && opt.isCorrect === false;
+
+      if (!safeRevealed) {
+        const cls = isPicked ? 'is-selected' : isStruck ? 'is-struck' : '';
+        return (
+          <div key={opt.ordinal} role="listitem">
+            <button
+              type="button"
+              disabled={lockChoiceEdits}
+              onClick={() => onPick(opt.ordinal)}
+              onContextMenu={(ev) => {
+                if (lockChoiceEdits) return;
+                ev.preventDefault();
+                onStrike(opt.ordinal);
+              }}
+              aria-pressed={isPicked}
+              className={`option-btn ${cls}`}
+            >
+              <span className="option-badge">{letter}</span>
+              <span className="option-text text-base">{opt.optionText}</span>
+            </button>
+          </div>
+        );
+      }
+
+      const stateCls = isRight ? 'is-correct' : isPickedWrong ? 'is-wrong' : '';
+      const hasRationale = Boolean(opt.rationale?.trim());
+      const rationaleSpans =
+        hasRationale && opt.rationale
+          ? buildRationaleTermSpans(opt.rationale, termPool)
+          : [];
+
+      return (
+        <div key={opt.ordinal} role="listitem" className={`option-card is-done ${stateCls}`}>
+          <button
+            type="button"
+            disabled
+            aria-pressed={isPicked}
+            className={`option-btn is-done ${stateCls}`}
+          >
+            <span className="option-badge">{letter}</span>
+            <span className="option-body">
+              {isRight && (
+                <span className="option-tag is-correct text-sm">
+                  <Check size={14} aria-hidden="true" />
+                  <span>{isPicked ? 'Bạn chọn đúng' : 'Đáp án đúng'}</span>
+                </span>
+              )}
+              {isPickedWrong && (
+                <span className="option-tag is-wrong text-sm">
+                  <X size={14} aria-hidden="true" />
+                  <span>Bạn đã chọn</span>
+                </span>
+              )}
+              <span className="option-text text-base">{opt.optionText}</span>
+            </span>
+          </button>
+          {hasRationale && opt.rationale && (
+            <div className="option-rationale reading-copy text-sm">
+              <ClinicalText
+                text={opt.rationale}
+                keyInfoPhrases={keyInfoPhrases}
+                showClues={showCluesFlag}
+                termSpans={rationaleSpans}
+                selectedTerm={selectedTerm}
+                onSelectTerm={onSelectTerm}
+              />
+            </div>
+          )}
+        </div>
+      );
+    });
+  };
+
   return (
     <div className="workbench-body">
-      {viewMode === 'session' && sessionState && navRailOpen && (
+      {viewMode === 'session' && sessionState && reviewItems !== undefined && navRailOpen && (
         <QuestionNav
           state={sessionState}
           items={reviewItems}
@@ -228,24 +710,14 @@ export function WorkbenchQuestionPane({
 
       <div className="split-host min-h-0 flex-1" ref={splitHostRef}>
         <section
-          className="desk-pane"
+          ref={deskPaneRef}
+          className="desk-pane ash-paper-surface"
           tabIndex={-1}
-          style={{
-            width: deskWidth ?? '100%',
-            order: showDesktopSplit && splitSwapped ? 3 : 1,
-          }}
           aria-label="Bàn lâm sàng QBank"
         >
-          <div className="desk-content ash-paper-surface">
+          <div className="desk-content ash-paper-surface" data-split-open={isSideBySideSplit || undefined}>
             {sessionError && (
-              <div role="alert"
-                className="rounded-xl border px-4 py-3 text-xs"
-                style={{
-                  borderColor: 'var(--danger)',
-                  backgroundColor: 'var(--danger-soft)',
-                  color: 'var(--danger)',
-                }}
-              >
+              <div role="alert" className="study-alert text-xs">
                 {sessionError}
               </div>
             )}
@@ -273,31 +745,25 @@ export function WorkbenchQuestionPane({
 
             {viewMode === 'session' && currentSession && activeItem ? (
               currentSession.status === 'paused' ? (
-                <div
-                  className="flex max-w-[56ch] flex-col items-start gap-3 rounded-xl border p-6"
-                  style={{ backgroundColor: 'var(--bg-card)', borderColor: 'var(--border)' }}
-                >
+                <div className="study-state-card">
                   <h2 className="m-0 text-base font-semibold">Phiên Gia sư đang tạm dừng</h2>
-                  <p className="m-0 text-xs" style={{ color: 'var(--text-secondary)' }}>
+                  <p className="study-state-sub text-xs">
                     Đồng hồ tập trung đang tạm nghỉ. Bấm Tiếp tục để làm tiếp câu #{activeItem.itemOrdinal}.
                   </p>
                   <button
                     type="button"
                     disabled={isSessionBusy}
                     onClick={onPauseOrResumeTutor}
-                    className="primary-btn min-h-12 md:min-h-9"
+                    className="primary-btn"
                   >
                     <Play size={14} aria-hidden="true" />
                     <span>Tiếp tục phiên Gia sư</span>
                   </button>
                 </div>
               ) : activeItem.isLocked ? (
-                <div
-                  className="flex max-w-[56ch] flex-col items-start gap-3 rounded-xl border p-6"
-                  style={{ backgroundColor: 'var(--bg-card)', borderColor: 'var(--border)' }}
-                >
-                  <div className="flex items-center gap-2 text-base font-semibold">
-                    <Lock size={16} style={{ color: 'var(--warn)' }} aria-hidden="true" />
+                <div className="study-state-card">
+                  <div className="study-lock-title text-base font-semibold">
+                    <Lock size={16} className="study-lock-icon" aria-hidden="true" />
                     <span>
                       {activeItem.caseContext
                         ? `Bước ${activeItem.caseContext.stepOrdinal}/${activeItem.caseContext.totalSteps} đang khóa`
@@ -305,329 +771,248 @@ export function WorkbenchQuestionPane({
                     </span>
                   </div>
                   {activeItem.caseContext && (
-                    <p className="m-0 text-xs" style={{ color: 'var(--text-secondary)' }}>
-                      {activeItem.caseContext.scenarioBase}
-                    </p>
+                    <p className="study-state-sub text-xs">{activeItem.caseContext.scenarioBase}</p>
                   )}
-                  <p className="m-0 text-sm" style={{ color: 'var(--text-primary)' }}>
-                    Hoàn thành bước trước để mở bước này
-                  </p>
+                  <p className="m-0 text-sm">Hoàn thành bước trước để mở bước này</p>
                   <button
                     type="button"
                     disabled={!openStep || isSessionBusy}
                     onClick={() => openStep && onJumpSessionOrdinal(openStep.itemOrdinal)}
-                    className="primary-btn min-h-12 md:min-h-9"
+                    className="primary-btn"
                   >
                     <ArrowLeft size={14} aria-hidden="true" />
                     <span>Về bước đang mở</span>
                   </button>
                 </div>
               ) : (
-                <>
-                  {activeItem.caseContext && (
-                    <div
-                      className="flex flex-col gap-1.5 rounded-xl border p-3.5"
-                      style={{
-                        borderColor: 'var(--border-strong)',
-                        backgroundColor: 'var(--bg-card)',
-                      }}
-                    >
-                      <div className="flex flex-wrap items-center justify-between gap-2 text-xs font-medium">
-                        <span style={{ color: 'var(--accent)' }}>
-                          Ca lâm sàng {activeItem.caseContext.caseExternalId} · Bước{' '}
-                          {activeItem.caseContext.stepOrdinal}/{activeItem.caseContext.totalSteps}
-                        </span>
-                        <button type="button" className="ghost-btn" aria-expanded={!folded}
-                          aria-controls="case-scenario" onClick={() => setFoldedCase(folded ? null : caseKey)}>
-                          {folded ? 'Mở bệnh sử' : 'Gấp bệnh sử'}
-                        </button>
-                        {currentSession.mode === 'exam' &&
-                          currentSession.status === 'inProgress' &&
-                          activeItem.isSubmitted && (
-                            <span className="keycap">Đã khóa bước</span>
-                          )}
-                      </div>
-                      <p hidden={folded} id="case-scenario" className="reading-copy m-0 text-sm leading-relaxed"
-                        style={{ color: 'var(--text-secondary)' }}>
-                        {activeItem.caseContext.scenarioBase}
-                      </p>
-                      {activeItem.caseContext.stepNewInfo && (
-                        <p className="reading-copy m-0 text-xs font-medium" style={{ color: 'var(--text-primary)' }}>
-                          {activeItem.caseContext.stepNewInfo}
-                        </p>
-                      )}
-                    </div>
-                  )}
-
-                  <BedsideVitalsBar vitals={activeItem.vitals} />
-
-                  <p className="stem-measure reading-copy">
-                    <ClinicalText
-                      text={activeItem.stem}
-                      keyInfoPhrases={isStrictExam ? [] : activeItem.keyInfoPhrases}
-                      showClues={!isStrictExam && showClues}
-                      termSpans={isStrictExam ? [] : activeItem.stemTermSpans}
-                      selectedTerm={selectedTerm}
-                      onSelectTerm={onSelectTerm}
-                    />
-                  </p>
-
-                  <WorkbenchSvgMediaList
-                    mediaList={activeItem.media}
-                    externalId={activeItem.externalId}
-                  />
-
-                  <AnswerList
-                    deskWidth={deskWidth}
-                    anchor={currentSession.mode === 'tutor' && selectedOptionOrdinal !== null
-                      ? `${currentSession.id}:${activeItem.sessionItemId}:${selectedOptionOrdinal}` : null}
-                    revealed={revealSessionAnswers}
-                  >
-                    {activeItem.options.map((opt, idx) => {
-                      const isPicked = selectedOptionOrdinal === opt.ordinal;
-                      const lockChoiceEdits =
-                        revealSessionAnswers ||
-                        activeItem.isSubmitted ||
-                        currentSession.status !== 'inProgress';
-                      const isStruck =
-                        !lockChoiceEdits &&
-                        (struckByItem[activeItem.itemOrdinal] ?? []).includes(opt.ordinal);
-                      const letter = formatOptionLetter(opt, idx);
-
-                      let cls = '';
-                      if (revealSessionAnswers) {
-                        if (opt.isCorrect === true) {
-                          cls = 'is-correct';
-                        } else if (isPicked) {
-                          cls = 'is-wrong';
-                        }
-                      } else if (isPicked) {
-                        cls = 'is-selected';
-                      } else if (isStruck) {
-                        cls = 'is-struck';
-                      }
-
-                      return (
-                        <div key={opt.ordinal} role="listitem">
+                <div className="study-desk" data-split-open={isSideBySideSplit || undefined}>
+                  <section className="study-stem-col" aria-label="Câu hỏi">
+                    {activeItem.caseContext && (
+                      <div className="study-case-card">
+                        <div className="study-case-head text-xs font-medium">
+                          <span className="study-case-badge">
+                            Ca lâm sàng {activeItem.caseContext.caseExternalId} · Bước{' '}
+                            {activeItem.caseContext.stepOrdinal}/{activeItem.caseContext.totalSteps}
+                          </span>
                           <button
                             type="button"
-                            disabled={lockChoiceEdits}
-                            onClick={() => onPickSessionOption(opt.ordinal)}
-                            onContextMenu={(ev) => {
-                              if (lockChoiceEdits) {
-                                return;
-                              }
-                              ev.preventDefault();
-                              onToggleSessionOptionStrike(opt.ordinal);
-                            }}
-                            aria-pressed={isPicked}
-                            className={`option-btn ${cls}`}
+                            className="ghost-btn"
+                            aria-expanded={!folded}
+                            aria-controls="case-scenario"
+                            onClick={() => setFoldedCase(folded ? null : caseKey)}
                           >
-                            <span className="option-badge">{letter}</span>
-                            <span className="option-text text-sm">{opt.optionText}</span>
-                            <span>
-                              {revealSessionAnswers && opt.isCorrect === true ? (
-                                <Check size={16} style={{ color: 'var(--ok)' }} aria-label="Đáp án đúng" />
-                              ) : revealSessionAnswers && isPicked && opt.isCorrect === false ? (
-                                <X size={16} style={{ color: 'var(--danger)' }} aria-label="Đáp án sai đã chọn" />
-                              ) : null}
-                            </span>
+                            {folded ? 'Mở bệnh sử' : 'Gấp bệnh sử'}
                           </button>
+                          {currentSession.mode === 'exam' &&
+                            currentSession.status === 'inProgress' &&
+                            activeItem.isSubmitted && <span className="keycap">Đã khóa bước</span>}
                         </div>
-                      );
-                    })}
-                  </AnswerList>
+                        <p
+                          hidden={folded}
+                          id="case-scenario"
+                          className="study-case-base reading-copy text-sm"
+                        >
+                          {activeItem.caseContext.scenarioBase}
+                        </p>
+                        {activeItem.caseContext.stepNewInfo && (
+                          <p className="study-case-new reading-copy text-xs font-medium">
+                            {activeItem.caseContext.stepNewInfo}
+                          </p>
+                        )}
+                      </div>
+                    )}
 
-                  {revealSessionAnswers && !(showDesktopSplit && isSideBySideSplit) && (
-                    <div className="explanation-box">
-                      <WorkbenchExplanationPanel
-                        verdict={{
-                          isUnanswered: activeItem.isUnanswered,
-                          isCorrect: activeItem.isCorrect,
-                          selectedLetter: (() => {
-                            const idx = activeItem.options.findIndex(
-                              (o) => o.ordinal === selectedOptionOrdinal,
-                            );
-                            return idx >= 0
-                              ? formatOptionLetter(activeItem.options[idx], idx)
-                              : null;
-                          })(),
-                          correctLetter: (() => {
-                            const idx = activeItem.options.findIndex((o) => o.isCorrect === true);
-                            return idx >= 0
-                              ? formatOptionLetter(activeItem.options[idx], idx)
-                              : null;
-                          })(),
-                        }}
-                        attendingTip={activeItem.attendingTip}
+                    <BedsideVitalsBar vitals={activeItem.vitals} />
+
+                    <h1
+                      ref={stemHeadingRef}
+                      tabIndex={-1}
+                      className={`study-stem reading-copy ${isLongStem(activeItem.stem) ? 'stem-measure is-long text-base' : 'text-2xl'}`}
+                    >
+                      <ClinicalText
+                        text={activeItem.stem}
+                        keyInfoPhrases={isStrictExam ? [] : activeItem.keyInfoPhrases}
+                        showClues={!isStrictExam && showClues}
+                        termSpans={isStrictExam ? [] : activeItem.stemTermSpans}
+                        selectedTerm={selectedTerm}
+                        onSelectTerm={onSelectTerm}
+                      />
+                    </h1>
+
+                    <StudyMediaList mediaList={activeItem.media} externalId={activeItem.externalId} />
+
+                    {revealSessionAnswers && !isStrictExam && (
+                      <StudyCoreSection
+                        questionKey={`session:${currentSession.id}:${activeItem.itemOrdinal}:${activeItem.questionId}`}
                         keyLearningPoint={activeItem.keyLearningPoint}
                         keyLearningTermSpans={activeItem.keyLearningTermSpans}
+                        attendingTip={activeItem.attendingTip}
                         keyInfoPhrases={activeItem.keyInfoPhrases}
-                        showCluesFlag={showClues}
-                        options={activeItem.options}
-                        pickedOrdinal={selectedOptionOrdinal}
+                        showClues={showClues}
                         referenceSource={activeItem.referenceSource}
-                        allowSidePopButton={isDesktop && isWideSplit}
-                        questionKey={explanationContextKey ?? `session:${activeItem.questionId}`}
-                        tierOtherOpen={explanationTierOtherOpen}
-                        tierDetailOpen={explanationTierDetailOpen}
-                        onToggleTier={onToggleExplanationTier}
-                        linkedCards={isStrictExam ? [] : linkedCards}
-                        selectedTerm={selectedTerm}
                         citationStatus={citationStatus}
                         resolvingCitationSource={resolvingCitationSource}
                         isResolvingCitation={isResolvingCitation}
-                        onOpenInRightColumn={onOpenExplanationInRightColumn}
-                        onOpenCreateCard={!isStrictExam ? onOpenCreateCard : undefined}
-                        onOpenLinkedCard={!isStrictExam ? onOpenLinkedCard : undefined}
+                        selectedTerm={selectedTerm}
+                        isWrongVerdict={activeItem.isCorrect === false}
+                        linkedCards={linkedCards}
                         onSelectTerm={onSelectTerm}
                         onResolveCitation={onResolveCitation}
+                        onOpenCreateCard={onOpenCreateCard}
+                        onOpenLinkedCard={onOpenLinkedCard}
                       />
-                    </div>
-                  )}
-                </>
+                    )}
+                  </section>
+
+                  <section className="study-answer-col" aria-label="Trả lời">
+                    {revealSessionAnswers &&
+                      !isStrictExam &&
+                      renderVerdictAndHistory({
+                        options: activeItem.options,
+                        pickedOrdinal: selectedOptionOrdinal,
+                        isCorrect: activeItem.isCorrect,
+                        isUnanswered: activeItem.isUnanswered,
+                        previousAttempt: activeItem.previousAttempt,
+                        isPreview: false,
+                      })}
+
+                    <AnswerList
+                      deskWidth={deskWidth}
+                      anchor={
+                        currentSession.mode === 'tutor' && selectedOptionOrdinal !== null
+                          ? `${currentSession.id}:${activeItem.sessionItemId}:${selectedOptionOrdinal}`
+                          : null
+                      }
+                      revealed={revealSessionAnswers}
+                    >
+                      {renderOptions({
+                        options: activeItem.options,
+                        pickedOrdinal: selectedOptionOrdinal,
+                        struckOrdinals: struckByItem[activeItem.itemOrdinal] ?? [],
+                        revealed: revealSessionAnswers,
+                        lockChoiceEdits:
+                          revealSessionAnswers ||
+                          activeItem.isSubmitted ||
+                          currentSession.status !== 'inProgress',
+                        keyInfoPhrases: isStrictExam ? [] : activeItem.keyInfoPhrases,
+                        showCluesFlag: !isStrictExam && showClues,
+                        termPool: sessionTermPool,
+                        onPick: onPickSessionOption,
+                        onStrike: onToggleSessionOptionStrike,
+                      })}
+                    </AnswerList>
+                  </section>
+                </div>
               )
             ) : viewMode === 'quickPreview' ? (
               previewError ? (
-                <div
-                  className="rounded-xl border p-4 text-xs"
-                  style={{
-                    borderColor: 'var(--danger)',
-                    backgroundColor: 'var(--danger-soft)',
-                    color: 'var(--danger)',
-                  }}
-                >
+                <div className="study-alert text-xs" role="alert">
                   {previewError}
                 </div>
               ) : isLoadingPreview && !previewDetail ? (
-                <div
-                  className="rounded-xl border border-dashed p-6 text-sm"
-                  style={{ borderColor: 'var(--border)', color: 'var(--text-muted)' }}
-                >
-                  Đang nạp nội dung câu hỏi QBank...
-                </div>
+                <div className="study-empty-box text-sm">Đang nạp nội dung câu hỏi QBank...</div>
               ) : previewDetail ? (
-                <>
-                  <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
-                    <span style={{ color: 'var(--text-secondary)' }}>
-                      {previewDetail.moduleName} · {previewDetail.lessonName}
-                    </span>
-                    <span className="font-mono tabular-nums" style={{ color: 'var(--text-muted)' }}>
-                      {previewDetail.externalId} · Độ khó {previewDetail.difficulty}
-                    </span>
-                  </div>
+                <div className="study-desk" data-split-open={isSideBySideSplit || undefined}>
+                  <section className="study-stem-col" aria-label="Câu hỏi">
+                    <div className="study-preview-meta text-xs">
+                      <span>
+                        {previewDetail.moduleName} · {previewDetail.lessonName}
+                      </span>
+                      <span className="font-mono tabular-nums">
+                        {previewDetail.externalId} · Độ khó {previewDetail.difficulty}
+                      </span>
+                    </div>
 
-                  <p className="stem-measure reading-copy">
-                    <ClinicalText
-                      text={previewDetail.stem}
-                      termSpans={previewDetail.stemTermSpans}
-                      selectedTerm={selectedTerm}
-                      onSelectTerm={onSelectTerm}
+                    <h1
+                      ref={stemHeadingRef}
+                      tabIndex={-1}
+                      className={`study-stem reading-copy ${isLongStem(previewDetail.stem) ? 'stem-measure is-long text-base' : 'text-2xl'}`}
+                    >
+                      <ClinicalText
+                        text={previewDetail.stem}
+                        termSpans={previewDetail.stemTermSpans}
+                        selectedTerm={selectedTerm}
+                        onSelectTerm={onSelectTerm}
+                      />
+                    </h1>
+
+                    <StudyMediaList
+                      mediaList={previewDetail.media}
+                      externalId={previewDetail.externalId}
                     />
-                  </p>
 
-                  <WorkbenchSvgMediaList
-                    mediaList={previewDetail.media}
-                    externalId={previewDetail.externalId}
-                  />
-
-                  <AnswerList
-                    deskWidth={deskWidth}
-                    anchor={previewPickedOrdinal !== null
-                      ? `preview:${previewDetail.questionId}:${previewPickedOrdinal}` : null}
-                    revealed={previewChecked}
-                  >
-                    {previewDetail.options.map((opt, idx) => {
-                      const isPicked = previewPickedOrdinal === opt.ordinal;
-                      const isStruck = !previewChecked && previewStruck.includes(opt.ordinal);
-                      const letter = formatOptionLetter(opt, idx);
-                      let cls = '';
-                      if (previewChecked) {
-                        if (opt.isCorrect) {
-                          cls = 'is-correct';
-                        } else if (isPicked) {
-                          cls = 'is-wrong';
-                        }
-                      } else if (isPicked) {
-                        cls = 'is-selected';
-                      } else if (isStruck) {
-                        cls = 'is-struck';
-                      }
-
-                      return (
-                        <div key={opt.ordinal} role="listitem">
-                          <button
-                            type="button"
-                            disabled={previewChecked}
-                            onClick={() => onPickPreviewOption(opt.ordinal)}
-                            onContextMenu={(ev) => {
-                              if (previewChecked) {
-                                return;
-                              }
-                              ev.preventDefault();
-                              onTogglePreviewOptionStrike(opt.ordinal);
-                            }}
-                            aria-pressed={isPicked}
-                            className={`option-btn ${cls}`}
-                          >
-                            <span className="option-badge">{letter}</span>
-                            <span className="option-text text-sm">{opt.optionText}</span>
-                            <span>
-                              {previewChecked && opt.isCorrect ? (
-                                <Check size={16} style={{ color: 'var(--ok)' }} aria-label="Đáp án đúng" />
-                              ) : previewChecked && isPicked && !opt.isCorrect ? (
-                                <X size={16} style={{ color: 'var(--danger)' }} aria-label="Đáp án sai đã chọn" />
-                              ) : null}
-                            </span>
-                          </button>
-                        </div>
-                      );
-                    })}
-                  </AnswerList>
-
-                  {previewChecked && !(showDesktopSplit && isSideBySideSplit) && (
-                    <div className="explanation-box">
-                      <WorkbenchExplanationPanel
-                        verdict={null}
-                        attendingTip={previewDetail.attendingTip}
+                    {previewChecked && (
+                      <StudyCoreSection
+                        questionKey={`preview:${previewDetail.questionId}`}
                         keyLearningPoint={previewDetail.keyLearningPoint}
                         keyLearningTermSpans={previewDetail.keyLearningTermSpans}
+                        attendingTip={previewDetail.attendingTip}
                         keyInfoPhrases={[]}
-                        showCluesFlag={false}
-                        options={previewDetail.options}
-                        pickedOrdinal={previewPickedOrdinal}
+                        showClues={false}
                         referenceSource={previewDetail.referenceSource}
-                        allowSidePopButton={isDesktop && isWideSplit}
-                        questionKey={explanationContextKey ?? `preview:${previewDetail.questionId}`}
-                        tierOtherOpen={explanationTierOtherOpen}
-                        tierDetailOpen={explanationTierDetailOpen}
-                        onToggleTier={onToggleExplanationTier}
-                        linkedCards={linkedCards}
-                        selectedTerm={selectedTerm}
                         citationStatus={citationStatus}
                         resolvingCitationSource={resolvingCitationSource}
                         isResolvingCitation={isResolvingCitation}
-                        onOpenInRightColumn={onOpenExplanationInRightColumn}
-                        onOpenCreateCard={onOpenCreateCard}
-                        onOpenLinkedCard={onOpenLinkedCard}
+                        selectedTerm={selectedTerm}
+                        isWrongVerdict={
+                          previewPickedOrdinal !== null &&
+                          previewDetail.options.some(
+                            (o) => o.ordinal === previewPickedOrdinal && !o.isCorrect,
+                          )
+                        }
+                        linkedCards={linkedCards}
                         onSelectTerm={onSelectTerm}
                         onResolveCitation={onResolveCitation}
+                        onOpenCreateCard={onOpenCreateCard}
+                        onOpenLinkedCard={onOpenLinkedCard}
                       />
-                    </div>
-                  )}
-                </>
+                    )}
+                  </section>
+
+                  <section className="study-answer-col" aria-label="Trả lời">
+                    {previewChecked &&
+                      renderVerdictAndHistory({
+                        options: previewDetail.options,
+                        pickedOrdinal: previewPickedOrdinal,
+                        isCorrect: null,
+                        isUnanswered: null,
+                        previousAttempt: null,
+                        isPreview: true,
+                      })}
+
+                    <AnswerList
+                      deskWidth={deskWidth}
+                      anchor={
+                        previewPickedOrdinal !== null
+                          ? `preview:${previewDetail.questionId}:${previewPickedOrdinal}`
+                          : null
+                      }
+                      revealed={previewChecked}
+                    >
+                      {renderOptions({
+                        options: previewDetail.options,
+                        pickedOrdinal: previewPickedOrdinal,
+                        struckOrdinals: previewStruck,
+                        revealed: previewChecked,
+                        lockChoiceEdits: previewChecked,
+                        keyInfoPhrases: [],
+                        showCluesFlag: false,
+                        termPool: previewTermPool,
+                        onPick: onPickPreviewOption,
+                        onStrike: onTogglePreviewOptionStrike,
+                      })}
+                    </AnswerList>
+                  </section>
+                </div>
               ) : (
-                <div
-                  className="rounded-xl border border-dashed p-6 text-sm"
-                  style={{ borderColor: 'var(--border)', color: 'var(--text-muted)' }}
-                >
+                <div className="study-empty-box text-sm">
                   Chưa có câu hỏi để duyệt nhanh. Hãy nhập gói GMHS v1 trong Cài đặt.
                 </div>
               )
             ) : null}
 
             {!isStrictExam && inlineClozeSeed && !showDesktopSplit && !mobileSheetOpen && (
-              <div className="overflow-hidden rounded-xl border" style={{ borderColor: 'var(--border)' }}>
+              <div className="study-inline-cloze-wrap">
                 <InlineClozeDrawer
                   seed={inlineClozeSeed}
                   compact={!isDesktop}

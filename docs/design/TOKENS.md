@@ -233,6 +233,8 @@ Các cặp token cùng xuất hiện trong một selector CSS hoặc style. Tỉ
 | Chữ | Nền | Ivory | Hybrid | Obsidian | Hybrid trên giấy |
 | --- | --- | --- | --- | --- | --- |
 | `--accent` | `--accent-soft` | — | — | — | — |
+| `--bg-page` | `--danger` | 6,77:1 | 7,42:1 | 7,42:1 | 6,77:1 |
+| `--bg-page` | `--ok` | 6,73:1 | 5,98:1 | 5,98:1 | 6,73:1 |
 | `--bg-page` | `--text-primary` | 16,28:1 | 14,91:1 | 14,91:1 | 16,28:1 |
 | `--btn-primary-fg` | `--btn-primary-bg` | 4,57:1 | 4,57:1 | 4,57:1 | 4,57:1 |
 | `--btn-primary-fg` | `--danger-action` | 5,83:1 | 5,83:1 | 5,83:1 | 5,83:1 |
@@ -241,7 +243,6 @@ Các cặp token cùng xuất hiện trong một selector CSS hoặc style. Tỉ
 | `--danger` | `--danger-soft` | — | — | — | — |
 | `--disabled-fg` | `--disabled-bg` | 5,56:1 | 7,58:1 | 7,58:1 | 5,56:1 |
 | `--mark-ink` | `--mark-paper` | 9,93:1 | 9,93:1 | 9,93:1 | 9,93:1 |
-| `--ok` | `--bg-card` | 6,73:1 | 5,46:1 | 5,46:1 | 6,73:1 |
 | `--ok` | `--bg-recessed` | 6,17:1 | 6,10:1 | 6,10:1 | 6,17:1 |
 | `--ok` | `--ok-soft` | — | — | — | — |
 | `--surface-paper-bg` | `--warn` | 6,79:1 | 2,17:1 | 6,99:1 | 6,79:1 |
@@ -260,7 +261,6 @@ Các cặp token cùng xuất hiện trong một selector CSS hoặc style. Tỉ
 | `--text-primary` | `--warn-soft` | — | — | — | — |
 | `--text-secondary` | `--bg-card` | 6,95:1 | 8,71:1 | 8,71:1 | 6,95:1 |
 | `--text-secondary` | `--bg-page` | 6,95:1 | 9,53:1 | 9,53:1 | 6,95:1 |
-| `--text-secondary` | `--bg-raised` | 6,43:1 | 7,36:1 | 7,36:1 | 6,43:1 |
 | `--text-secondary` | `--bg-recessed` | 6,37:1 | 9,72:1 | 9,72:1 | 6,37:1 |
 | `--warn` | `--warn-soft` | — | — | — | — |
 

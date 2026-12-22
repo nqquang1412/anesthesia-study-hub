@@ -1,38 +1,56 @@
-import { useCallback, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
+import { useCallback, useLayoutEffect, useRef, useState } from 'react';
 import { useModal } from '../../app/useModal';
 import { useSingleKeyShortcuts } from '../../lib/uiPrefs';
 import { ExamInsights } from '../studio/ExamInsights';
 import {
   ArrowLeft,
+  Bookmark,
   BookOpen,
+  Check,
   ChevronLeft,
   ChevronRight,
+  Circle,
+  CircleDot,
   Clock,
-  Columns2,
   Ellipsis,
-  X,
+  Flag,
   Layers,
-  PanelLeft,
+  Lock,
+  Minus,
   Pause,
+  Pencil,
   Play,
+  Sparkles,
+  Strikethrough,
+  Tag,
+  X,
 } from 'lucide-react';
 import type {
   QBankPreviewDetail,
   QBankPreviewListItem,
+  StudyMode,
+  StudySessionItemNavDto,
   StudySessionStateDto,
 } from '../../lib/tauriApi';
-import { type WorkbenchViewMode, formatCountdownMs } from './workbenchHelpers';
+import {
+  type QuestionNavStatus,
+  type WorkbenchViewMode,
+  computeNavWindow,
+  formatCountdownMs,
+  formatOptionLetter,
+  resolveQuestionNavStatus,
+} from './workbenchHelpers';
 
 export interface WorkbenchSubbarProps {
   viewMode: WorkbenchViewMode;
   isStrictExam: boolean;
   isDesktop: boolean;
-  compact: boolean;
-  wide: boolean;
   isSessionBusy: boolean;
-  navRailOpen: boolean;
   currentSession: StudySessionStateDto['session'] | null;
   activeItem: StudySessionStateDto['activeItem'] | null;
+  navItems: readonly StudySessionItemNavDto[];
+  selectedOptionOrdinal: number | null;
+  struckOptions: readonly number[];
   examRemainingMs: number | null;
   activePreviewIdx: number;
   previewQuestions: QBankPreviewListItem[];
@@ -40,77 +58,105 @@ export interface WorkbenchSubbarProps {
   hasCluesAvailable: boolean;
   showClues: boolean;
   splitOpen: boolean;
-  rightTab: 'explanation' | 'pdf' | 'inspector';
+  rightTab: 'pdf' | 'inspector';
   hasMobileBooks: boolean;
+  hasTermsAvailable: boolean;
+  linkedCardsCount: number;
+  canStrikeOptions: boolean;
+  strikeOptionChoices: readonly { ordinal: number; optionLabel?: string | null }[];
   onBackToSetup: () => void;
-  onToggleNavRail: () => void;
+  onJumpSessionOrdinal: (ordinal: number) => void;
   onSelectPreviewQuestion: (questionId: number) => void;
+  onToggleFlag: () => void;
   onToggleClues: () => void;
   onToggleSplitPane: () => void;
   onOpenMobilePdf: () => void;
+  onOpenTermInspector: () => void;
   onOpenInlineClozeFromQuestion: () => void;
+  onToggleOptionStrike: (ordinal: number) => void;
   onPauseOrResumeTutor: () => void;
   onFinishSession: () => void;
 }
 
-function StudyTools({ compact, children }: { compact: boolean; children: ReactNode }) {
-  const [open, setOpen] = useState(false);
-  const ref = useModal(open && compact);
-  const controls = useRef<HTMLElement | null>(null);
-  const hadFocus = useRef(false);
-  const attachControls = useCallback((node: HTMLElement | null) => {
-    controls.current = node;
-    if (!node) return;
-    // Ghi nhận tiêu điểm trước khi React thay nhóm lệnh bằng nút mở hộp hoặc ngược lại.
-    return () => {
-      hadFocus.current = node.contains(document.activeElement);
-      controls.current = null;
-    };
-  }, []);
-  useLayoutEffect(() => {
-    const closingDialog = !compact && open;
-    if ((hadFocus.current || closingDialog) && document.activeElement === document.body) {
-      const target = compact ? controls.current : controls.current?.querySelector<HTMLButtonElement>('button:enabled');
-      target?.focus();
+function describeNavStatus(
+  status: QuestionNavStatus,
+  mode: StudyMode,
+  isStrictExam: boolean,
+): string {
+  if (isStrictExam) {
+    switch (status) {
+      case 'locked':
+        return 'Đã khóa';
+      case 'answered':
+        return 'Đã trả lời';
+      case 'draft':
+        return 'Đã trả lời (nháp)';
+      default:
+        return 'Chưa trả lời';
     }
-    hadFocus.current = false;
-    if (closingDialog) setOpen(false);
-  }, [compact, open]);
-  if (!compact) return <div className="contents" ref={attachControls}>{children}</div>;
-  return (
-    <>
-      <button ref={attachControls} type="button" className="ghost-btn study-tools-trigger"
-        aria-label="Thêm thao tác học" aria-haspopup="dialog" aria-expanded={open}
-        onClick={() => setOpen(true)}>
-        <Ellipsis size={18} aria-hidden="true" />
-      </button>
-      <dialog ref={ref} className="study-tools" aria-label="Thao tác học"
-        onCancel={event => { event.preventDefault(); setOpen(false); }}>
-        <header>
-          <strong>Thao tác học</strong>
-          <button type="button" data-initial-focus className="ghost-btn"
-            aria-label="Đóng thao tác học" onClick={() => setOpen(false)}><X size={18} /></button>
-        </header>
-        <div onClick={event => {
-          if ((event.target as Element).closest('button:enabled')) setOpen(false);
-        }}>
-          {children}
-        </div>
-      </dialog>
-    </>
-  );
+  }
+  switch (status) {
+    case 'correct':
+      return 'Đúng';
+    case 'wrong':
+      return 'Sai';
+    case 'unanswered':
+      return 'Bỏ trống';
+    case 'answered':
+      return 'Đã trả lời';
+    case 'draft':
+      return mode === 'exam' ? 'Đã trả lời (nháp)' : 'Đang nháp';
+    case 'locked':
+      return 'Đã khóa';
+    default:
+      return 'Chưa trả lời';
+  }
+}
+
+function buildNavItemLabel(
+  item: StudySessionItemNavDto,
+  status: QuestionNavStatus,
+  mode: StudyMode,
+  isStrictExam: boolean,
+): string {
+  const desc = describeNavStatus(status, mode, isStrictExam);
+  const flagged = item.isFlagged ? ', Đã gắn cờ' : '';
+  return `Câu ${item.itemOrdinal}: ${desc}${flagged}`;
+}
+
+function renderNavStatusIcon(status: QuestionNavStatus) {
+  switch (status) {
+    case 'correct':
+      return <Check size={10} strokeWidth={2.5} />;
+    case 'wrong':
+      return <X size={10} strokeWidth={2.5} />;
+    case 'unanswered':
+      return <Circle size={9} strokeWidth={2.2} />;
+    case 'answered':
+      return <CircleDot size={10} strokeWidth={2.2} />;
+    case 'draft':
+      return <Pencil size={10} strokeWidth={2.2} />;
+    case 'locked':
+      return <Lock size={10} strokeWidth={2.2} />;
+    default:
+      return <Minus size={10} strokeWidth={2.2} />;
+  }
+}
+
+function revealCurrentItem(button: HTMLButtonElement | null) {
+  button?.scrollIntoView?.({ block: 'nearest', inline: 'nearest' });
 }
 
 export function WorkbenchSubbar({
   viewMode,
   isStrictExam,
   isDesktop,
-  compact,
-  wide,
   isSessionBusy,
-  navRailOpen,
   currentSession,
   activeItem,
+  navItems,
+  selectedOptionOrdinal,
+  struckOptions,
   examRemainingMs,
   activePreviewIdx,
   previewQuestions,
@@ -120,228 +166,497 @@ export function WorkbenchSubbar({
   splitOpen,
   rightTab,
   hasMobileBooks,
+  hasTermsAvailable,
+  linkedCardsCount,
+  canStrikeOptions,
+  strikeOptionChoices,
   onBackToSetup,
-  onToggleNavRail,
+  onJumpSessionOrdinal,
   onSelectPreviewQuestion,
+  onToggleFlag,
   onToggleClues,
   onToggleSplitPane,
   onOpenMobilePdf,
+  onOpenTermInspector,
   onOpenInlineClozeFromQuestion,
+  onToggleOptionStrike,
   onPauseOrResumeTutor,
   onFinishSession,
 }: WorkbenchSubbarProps) {
   const shortcuts = useSingleKeyShortcuts();
+  const [moreOpen, setMoreOpen] = useState(false);
+  const moreDialogRef = useModal(moreOpen);
+  const triggerRef = useRef<HTMLButtonElement | null>(null);
+  const closeMore = useCallback(() => setMoreOpen(false), []);
+
+  useLayoutEffect(() => {
+    if (isStrictExam && !canStrikeOptions && moreOpen) {
+      setMoreOpen(false);
+    }
+  }, [isStrictExam, canStrikeOptions, moreOpen]);
+
+  const isLockedItem = viewMode === 'session' && Boolean(activeItem?.isLocked);
+  const canFlag =
+    viewMode === 'session' &&
+    currentSession?.status === 'inProgress' &&
+    Boolean(activeItem) &&
+    !activeItem?.isLocked &&
+    !activeItem?.isSubmitted;
+  const canOpenBook = !isStrictExam && !isLockedItem && (isDesktop || hasMobileBooks);
+  const canCreateCard =
+    !isStrictExam &&
+    !isSessionBusy &&
+    (viewMode === 'session' ? Boolean(activeItem) && !activeItem?.isLocked : Boolean(previewDetail));
+  const canPauseTutor =
+    !isStrictExam &&
+    viewMode === 'session' &&
+    currentSession?.mode === 'tutor' &&
+    (currentSession.status === 'inProgress' || currentSession.status === 'paused');
+  const canOpenTerms = !isStrictExam && !isLockedItem && (isDesktop || hasTermsAvailable);
+  const canFinish = viewMode === 'session' && currentSession?.status === 'inProgress';
+  const showExamInsights =
+    viewMode === 'session' &&
+    currentSession?.mode === 'exam' &&
+    currentSession.status === 'submitted' &&
+    !currentSession.id.startsWith('practice:') &&
+    Boolean(activeItem) &&
+    !activeItem?.isLocked;
+
+  const hasMoreMenuItems =
+    (!isStrictExam &&
+      (viewMode === 'quickPreview' ||
+        hasCluesAvailable ||
+        canCreateCard ||
+        canPauseTutor ||
+        canOpenTerms ||
+        canFinish)) ||
+    (canStrikeOptions && strikeOptionChoices.length > 0) ||
+    showExamInsights;
+
+  const currentIdx =
+    viewMode === 'session' && activeItem
+      ? Math.max(
+          0,
+          navItems.findIndex((item) => item.itemOrdinal === activeItem.itemOrdinal),
+        )
+      : 0;
+  const navEntries =
+    viewMode === 'session' && currentSession && activeItem
+      ? computeNavWindow(navItems.length, currentIdx)
+      : [];
+
+  const sessionTitle =
+    viewMode === 'session' && currentSession
+      ? currentSession.title
+      : previewDetail?.moduleName ?? 'Duyệt nhanh';
+
+  const sessionKindLabel =
+    viewMode === 'session' && currentSession
+      ? currentSession.mode === 'exam'
+        ? currentSession.status === 'submitted'
+          ? `Thi thử · Xem lại (${Math.round(currentSession.scorePercent ?? 0)}%)`
+          : 'Thi thử'
+        : currentSession.status === 'submitted'
+          ? currentSession.scorePercent === null
+            ? 'Gia sư · Chưa trả lời'
+            : `Gia sư · Hoàn thành (${Math.round(currentSession.scorePercent)}%)`
+          : currentSession.id.startsWith('practice:cram:')
+            ? 'Ôn cấp tốc'
+            : currentSession.id.startsWith('practice:')
+              ? 'Luyện nháp'
+              : 'Gia sư'
+      : 'Duyệt nhanh';
+
   return (
-    <div className="workbench-subbar" data-compact={compact || undefined}>
-      <div className="flex min-w-0 items-center gap-2">
-        {!isStrictExam && (
-          <button
-            type="button"
-            disabled={isSessionBusy}
-            aria-label="Thiết lập"
-            onClick={onBackToSetup}
-            className="ghost-btn min-h-12 shrink-0 md:h-8 md:min-h-8"
-          >
-            <ArrowLeft size={14} aria-hidden="true" />
-            <span className={compact ? 'sr-only' : undefined}>Thiết lập</span>
-          </button>
-        )}
-
-        {viewMode === 'session' && currentSession && activeItem ? (
-          <>
-            <button
-              type="button"
-              aria-expanded={navRailOpen}
-              aria-pressed={navRailOpen}
-              onClick={onToggleNavRail}
-              className={`ghost-btn font-mono tabular-nums min-h-12 shrink-0 md:h-8 md:min-h-8 ${navRailOpen ? 'is-active' : ''}`}
-              title="Ẩn/hiện danh sách câu hỏi"
-            >
-              <PanelLeft size={14} aria-hidden="true" />
-              <span>
-                Câu {activeItem.itemOrdinal}/{currentSession.totalItems}
-              </span>
-            </button>
-
-            <span className="question-meta hidden truncate text-xs sm:inline" style={{ color: 'var(--text-secondary)' }}>
-              {activeItem.moduleName} ·{' '}
-              <span className="font-mono font-medium" style={{ color: 'var(--text-primary)' }}>
-                {activeItem.externalId}
-              </span>
-            </span>
-          </>
-        ) : (
-          <div className="flex items-center gap-1.5">
-            <button
-              type="button"
-              disabled={activePreviewIdx <= 0}
-              onClick={() => {
-                if (activePreviewIdx > 0) {
-                  onSelectPreviewQuestion(previewQuestions[activePreviewIdx - 1].questionId);
-                }
-              }}
-              aria-label="Câu hỏi trước"
-              className="ghost-btn min-h-12 min-w-12 px-2 disabled:opacity-40 md:h-8 md:min-h-8 md:min-w-8"
-            >
-              <ChevronLeft size={14} aria-hidden="true" />
-            </button>
-            <span className="font-mono tabular-nums text-xs" style={{ color: 'var(--text-secondary)' }}>
-              {activePreviewIdx >= 0
-                ? `${activePreviewIdx + 1} / ${previewQuestions.length}`
-                : previewDetail?.externalId ?? 'Duyệt nhanh'}
-            </span>
-            <button
-              type="button"
-              disabled={activePreviewIdx < 0 || activePreviewIdx >= previewQuestions.length - 1}
-              onClick={() => {
-                if (activePreviewIdx >= 0 && activePreviewIdx < previewQuestions.length - 1) {
-                  onSelectPreviewQuestion(previewQuestions[activePreviewIdx + 1].questionId);
-                }
-              }}
-              aria-label="Câu hỏi tiếp theo"
-              className="ghost-btn min-h-12 min-w-12 px-2 disabled:opacity-40 md:h-8 md:min-h-8 md:min-w-8"
-            >
-              <ChevronRight size={14} aria-hidden="true" />
-            </button>
-          </div>
-        )}
-      </div>
-
-      {/* Center Mode / Exam Clock */}
-      {viewMode === 'session' && currentSession && (
-        <div className="flex shrink-0 items-center gap-2">
-          <span
-            role={currentSession.status === 'submitted' ? 'heading' : undefined}
-            aria-level={currentSession.status === 'submitted' ? 2 : undefined}
-            tabIndex={-1}
-            className="font-mono tabular-nums inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1 text-xs font-medium"
-            style={{
-              borderColor: isStrictExam ? 'var(--warn)' : 'var(--border)',
-              backgroundColor: isStrictExam ? 'var(--warn-soft)' : 'var(--bg-card)',
-              color: isStrictExam ? 'var(--warn)' : 'var(--text-primary)',
-            }}
-          >
-            {currentSession.mode === 'exam' ? (
-              <>
-                <Clock size={13} aria-hidden="true" />
-                <span>
-                  {currentSession.status === 'submitted'
-                    ? `Thi thử · Xem lại (${Math.round(currentSession.scorePercent ?? 0)}%)`
-                    : `Thi thử · ${formatCountdownMs(examRemainingMs ?? currentSession.remainingMs ?? 0)}`}
-                </span>
-              </>
-            ) : (
-              <span>
-                {currentSession.status === 'submitted'
-                  ? currentSession.scorePercent === null ? 'Gia sư · Chưa trả lời'
-                    : `Gia sư · Hoàn thành (${Math.round(currentSession.scorePercent)}%)`
-                  : <>Gia sư · <span className="tutor-progress">Đã làm {currentSession.answeredCount}/{currentSession.totalItems}</span></>}
-              </span>
-            )}
-          </span>
-        </div>
-      )}
-
-      {/* Right Controls (honoring Strict Exam Isolation) */}
-      <div className="flex flex-wrap items-center gap-1 md:gap-1.5">
-        {viewMode === 'session' && currentSession?.mode === 'exam' &&
-          currentSession.status === 'submitted' && !currentSession.id.startsWith('practice:') &&
-          activeItem && !activeItem.isLocked && (
-            <ExamInsights key={currentSession.id} session={currentSession.id} item={activeItem.sessionItemId} />
-          )}
-        <StudyTools compact={compact && !isStrictExam} key={isStrictExam ? 'exam' : 'study'}>
-          {!isStrictExam && hasCluesAvailable && (
-            <button
-              type="button"
-              aria-pressed={showClues}
-              onClick={onToggleClues}
-              className={`ghost-btn min-h-12 md:h-8 md:min-h-8 ${showClues ? 'is-active' : ''}`}
-              title={shortcuts ? 'Bật/tắt manh mối (H)' : 'Bật/tắt manh mối'}
-            >
-              <span
-                className="inline-block h-1.5 w-1.5 rounded-full"
-                style={{ backgroundColor: showClues ? 'var(--accent)' : 'var(--text-muted)' }}
-                aria-hidden="true"
-              />
-              <span>Manh mối</span>
-            </button>
-          )}
-
-          {!isStrictExam && isDesktop && !(viewMode === 'session' && activeItem?.isLocked) && (
-            <button
-              type="button"
-              aria-pressed={splitOpen && rightTab === 'pdf'}
-              onClick={onToggleSplitPane}
-              className={`ghost-btn min-h-12 md:h-8 md:min-h-8 ${splitOpen ? 'is-active' : ''}`}
-              title="Chia đôi / Sách PDF (Ctrl+\)"
-            >
-              <Columns2 size={14} aria-hidden="true" />
-              <span>{wide ? 'Chia đôi' : 'Mở nguồn'}</span>
-            </button>
-          )}
-
-          {!isStrictExam && !isDesktop && hasMobileBooks && !(viewMode === 'session' && activeItem?.isLocked) && (
-            <button
-              type="button"
-              onClick={onOpenMobilePdf}
-              className="ghost-btn min-h-12"
-            >
-              <BookOpen size={14} aria-hidden="true" />
-              <span>PDF</span>
-            </button>
-          )}
-
+    <div className="workbench-subbar study-sbar">
+      <div className="study-sbar-inner">
+        <div className="study-where">
           {!isStrictExam && (
             <button
               type="button"
-              disabled={isSessionBusy || (viewMode === 'session' ? !activeItem || activeItem.isLocked : !previewDetail)}
-              onClick={onOpenInlineClozeFromQuestion}
-              className="ghost-btn min-h-12 md:h-8 md:min-h-8"
-              title={shortcuts ? 'Tạo thẻ Cloze (C)' : 'Tạo thẻ Cloze'}
+              disabled={isSessionBusy}
+              aria-label="Thiết lập"
+              onClick={onBackToSetup}
+              className="quiet-btn study-back-btn"
             >
-              <Layers size={14} aria-hidden="true" />
-              <span>Tạo Cloze</span>
+              <ArrowLeft size={16} aria-hidden="true" />
+              <span className="study-full">Thiết lập</span>
             </button>
           )}
 
-          {viewMode === 'session' && currentSession && activeItem && (
+          <strong className="study-full study-session-title truncate" title={sessionTitle}>
+            {sessionTitle}
+          </strong>
+
+          {viewMode === 'session' &&
+          currentSession?.mode === 'exam' &&
+          currentSession.status === 'inProgress' ? (
+            <span className="study-exam-clock font-mono tabular-nums" role="timer" aria-live="off">
+              <Clock size={14} aria-hidden="true" />
+              <span>Thi thử · {formatCountdownMs(examRemainingMs ?? currentSession.remainingMs ?? 0)}</span>
+            </span>
+          ) : (
+            <span
+              role={viewMode === 'session' && currentSession?.status === 'submitted' ? 'heading' : undefined}
+              aria-level={viewMode === 'session' && currentSession?.status === 'submitted' ? 2 : undefined}
+              tabIndex={viewMode === 'session' && currentSession?.status === 'submitted' ? -1 : undefined}
+              className="study-kindname"
+            >
+              {sessionKindLabel}
+            </span>
+          )}
+        </div>
+
+        <div className="study-nav-center">
+          {viewMode === 'session' && currentSession && activeItem ? (
             <>
-              {currentSession.mode === 'tutor' &&
-                (currentSession.status === 'inProgress' || currentSession.status === 'paused') && (
+              <nav className="study-qs" aria-label="Danh sách câu hỏi">
+                {navEntries.map((entry) => {
+                  if (entry.kind === 'gap') {
+                    const targetItem = navItems[entry.targetIndex];
+                    return (
+                      <button
+                        key={`gap-${entry.direction}-${entry.targetIndex}`}
+                        type="button"
+                        disabled={isSessionBusy}
+                        className="study-qs-gap"
+                        aria-label={
+                          entry.direction === 'prev'
+                            ? `Tới nhóm câu trước (câu ${targetItem.itemOrdinal})`
+                            : `Tới nhóm câu sau (câu ${targetItem.itemOrdinal})`
+                        }
+                        onClick={() => onJumpSessionOrdinal(targetItem.itemOrdinal)}
+                      >
+                        …
+                      </button>
+                    );
+                  }
+                  const item = navItems[entry.index];
+                  const isCurrent = item.itemOrdinal === activeItem.itemOrdinal;
+                  const showResult =
+                    !isStrictExam &&
+                    (currentSession.status === 'submitted' ||
+                      (currentSession.mode === 'tutor' && item.isSubmitted));
+                  const status = resolveQuestionNavStatus(
+                    item,
+                    showResult,
+                    isCurrent && selectedOptionOrdinal !== null,
+                  );
+                  const safeStatus = isStrictExam && (status === 'correct' || status === 'wrong' || status === 'unanswered')
+                    ? 'pending'
+                    : status;
+                  const label = buildNavItemLabel(item, safeStatus, currentSession.mode, isStrictExam);
+                  return (
+                    <button
+                      key={item.sessionItemId}
+                      ref={isCurrent ? revealCurrentItem : undefined}
+                      type="button"
+                      disabled={isSessionBusy}
+                      aria-label={label}
+                      aria-description={item.isLocked ? 'Xem điều kiện mở khóa' : undefined}
+                      aria-current={isCurrent ? 'step' : undefined}
+                      title={label}
+                      onClick={() => onJumpSessionOrdinal(item.itemOrdinal)}
+                      className={`study-qs-btn is-${safeStatus}${item.isFlagged ? ' is-flagged' : ''}`}
+                    >
+                      <span className="tabular-nums">{item.itemOrdinal}</span>
+                      <span className="study-qs-mark" aria-hidden="true">
+                        {renderNavStatusIcon(safeStatus)}
+                      </span>
+                      {item.isFlagged && (
+                        <Flag size={9} className="study-qs-flag" aria-hidden="true" />
+                      )}
+                    </button>
+                  );
+                })}
+              </nav>
+
+              <select
+                className="study-qpick"
+                aria-label="Chuyển câu"
+                value={activeItem.itemOrdinal}
+                disabled={isSessionBusy}
+                onChange={(event) => onJumpSessionOrdinal(Number(event.target.value))}
+              >
+                {navItems.map((item) => {
+                  const isCurrent = item.itemOrdinal === activeItem.itemOrdinal;
+                  const showResult =
+                    !isStrictExam &&
+                    (currentSession.status === 'submitted' ||
+                      (currentSession.mode === 'tutor' && item.isSubmitted));
+                  const status = resolveQuestionNavStatus(
+                    item,
+                    showResult,
+                    isCurrent && selectedOptionOrdinal !== null,
+                  );
+                  const safeStatus = isStrictExam && (status === 'correct' || status === 'wrong' || status === 'unanswered')
+                    ? 'pending'
+                    : status;
+                  return (
+                    <option key={item.sessionItemId} value={item.itemOrdinal}>
+                      {buildNavItemLabel(item, safeStatus, currentSession.mode, isStrictExam)}
+                    </option>
+                  );
+                })}
+              </select>
+            </>
+          ) : (
+            <div className="study-preview-nav">
+              <button
+                type="button"
+                disabled={activePreviewIdx <= 0}
+                onClick={() => {
+                  if (activePreviewIdx > 0) {
+                    onSelectPreviewQuestion(previewQuestions[activePreviewIdx - 1].questionId);
+                  }
+                }}
+                aria-label="Câu hỏi trước"
+                className="quiet-btn"
+              >
+                <ChevronLeft size={16} aria-hidden="true" />
+              </button>
+              <span className="font-mono tabular-nums text-xs study-preview-counter">
+                {activePreviewIdx >= 0
+                  ? `${activePreviewIdx + 1} / ${previewQuestions.length}`
+                  : previewDetail?.externalId ?? 'Duyệt nhanh'}
+              </span>
+              <button
+                type="button"
+                disabled={activePreviewIdx < 0 || activePreviewIdx >= previewQuestions.length - 1}
+                onClick={() => {
+                  if (activePreviewIdx >= 0 && activePreviewIdx < previewQuestions.length - 1) {
+                    onSelectPreviewQuestion(previewQuestions[activePreviewIdx + 1].questionId);
+                  }
+                }}
+                aria-label="Câu hỏi tiếp theo"
+                className="quiet-btn"
+              >
+                <ChevronRight size={16} aria-hidden="true" />
+              </button>
+            </div>
+          )}
+        </div>
+
+        <div className="study-tools-bar">
+          {canFlag && activeItem && (
+            <button
+              type="button"
+              disabled={isSessionBusy}
+              aria-pressed={activeItem.isFlagged}
+              aria-label={activeItem.isFlagged ? 'Bỏ đánh dấu câu' : 'Đánh dấu câu'}
+              title={activeItem.isFlagged ? 'Bỏ đánh dấu' : 'Đánh dấu câu'}
+              onClick={onToggleFlag}
+              className={`quiet-btn study-flag-btn${activeItem.isFlagged ? ' is-flagged' : ''}`}
+            >
+              <Bookmark size={16} aria-hidden="true" />
+              <span className="study-tool-label">{activeItem.isFlagged ? 'Bỏ dấu' : 'Đánh dấu'}</span>
+            </button>
+          )}
+
+          {canOpenBook && (
+            <button
+              type="button"
+              aria-pressed={isDesktop ? splitOpen && rightTab === 'pdf' : undefined}
+              aria-label="Mở sách PDF"
+              title={isDesktop ? 'Mở sách PDF (Ctrl+\\)' : 'Mở sách PDF'}
+              onClick={isDesktop ? onToggleSplitPane : onOpenMobilePdf}
+              className={`quiet-btn${isDesktop && splitOpen && rightTab === 'pdf' ? ' is-active' : ''}`}
+            >
+              <BookOpen size={16} aria-hidden="true" />
+              <span className="study-tool-label">Sách</span>
+            </button>
+          )}
+
+          {canFinish && (
+            <button
+              type="button"
+              disabled={isSessionBusy}
+              onClick={onFinishSession}
+              className={isStrictExam ? 'secondary-btn study-finish-exam' : 'quiet-btn study-finish-tutor'}
+            >
+              <span>{isStrictExam ? 'Nộp bài thi' : 'Kết thúc'}</span>
+            </button>
+          )}
+
+          {hasMoreMenuItems && (
+            <>
+              <button
+                ref={triggerRef}
+                type="button"
+                className="quiet-btn study-tools-trigger"
+                aria-label="Thêm thao tác học"
+                aria-haspopup="dialog"
+                aria-expanded={moreOpen}
+                onClick={() => setMoreOpen(true)}
+              >
+                <Ellipsis size={16} aria-hidden="true" />
+                <span className="study-tool-label">Thêm</span>
+              </button>
+
+              <dialog
+                ref={moreDialogRef}
+                className="study-tools"
+                aria-label="Thao tác học"
+                onCancel={(event) => {
+                  event.preventDefault();
+                  closeMore();
+                }}
+              >
+                <header>
+                  <strong>Thêm</strong>
                   <button
                     type="button"
-                    disabled={isSessionBusy}
-                    title={currentSession.status === 'paused' ? 'Tiếp tục' : 'Tạm dừng'}
-                    onClick={onPauseOrResumeTutor}
-                    className="ghost-btn min-h-12 md:h-8 md:min-h-8"
+                    data-initial-focus
+                    className="ghost-btn"
+                    aria-label="Đóng thao tác học"
+                    onClick={closeMore}
                   >
-                    {currentSession.status === 'paused' ? (
-                      <>
-                        <Play size={14} aria-hidden="true" />
-                        <span>Tiếp tục</span>
-                      </>
-                    ) : (
-                      <>
-                        <Pause size={14} aria-hidden="true" />
-                        <span>Tạm dừng</span>
-                      </>
-                    )}
+                    <X size={18} aria-hidden="true" />
                   </button>
-                )}
+                </header>
+                <div>
+                  {!isStrictExam && hasCluesAvailable && (
+                    <button
+                      type="button"
+                      aria-pressed={showClues}
+                      onClick={() => {
+                        onToggleClues();
+                        closeMore();
+                      }}
+                      className={`ghost-btn${showClues ? ' is-active' : ''}`}
+                      title={shortcuts ? 'Bật/tắt manh mối (H)' : 'Bật/tắt manh mối'}
+                    >
+                      <Sparkles size={15} aria-hidden="true" />
+                      <span>{showClues ? 'Ẩn manh mối' : 'Manh mối'}</span>
+                    </button>
+                  )}
 
-              {currentSession.status === 'inProgress' && (
-                <button
-                  type="button"
-                  disabled={isSessionBusy}
-                  onClick={onFinishSession}
-                  className="secondary-btn min-h-12 md:h-8 md:min-h-8"
-                >
-                  <span>{currentSession.mode === 'exam' ? 'Nộp bài thi' : 'Kết thúc'}</span>
-                </button>
-              )}
+                  {!isStrictExam && (
+                    <button
+                      type="button"
+                      disabled={!canCreateCard}
+                      onClick={() => {
+                        closeMore();
+                        onOpenInlineClozeFromQuestion();
+                      }}
+                      className="ghost-btn"
+                      title={shortcuts ? 'Tạo thẻ Cloze (C)' : 'Tạo thẻ Cloze'}
+                    >
+                      <Layers size={15} aria-hidden="true" />
+                      <span>Tạo Cloze</span>
+                    </button>
+                  )}
+
+                  {!isStrictExam && (
+                    <button
+                      type="button"
+                      disabled={!canCreateCard}
+                      onClick={() => {
+                        closeMore();
+                        onOpenInlineClozeFromQuestion();
+                      }}
+                      className="ghost-btn"
+                    >
+                      <Layers size={15} aria-hidden="true" />
+                      <span>
+                        {linkedCardsCount > 0 ? `Tạo thẻ (đã có ${linkedCardsCount})` : 'Tạo thẻ'}
+                      </span>
+                    </button>
+                  )}
+
+                  {canPauseTutor && currentSession && (
+                    <button
+                      type="button"
+                      disabled={isSessionBusy}
+                      title={currentSession.status === 'paused' ? 'Tiếp tục' : 'Tạm dừng'}
+                      onClick={() => {
+                        closeMore();
+                        onPauseOrResumeTutor();
+                      }}
+                      className="ghost-btn"
+                    >
+                      {currentSession.status === 'paused' ? (
+                        <>
+                          <Play size={15} aria-hidden="true" />
+                          <span>Tiếp tục</span>
+                        </>
+                      ) : (
+                        <>
+                          <Pause size={15} aria-hidden="true" />
+                          <span>Tạm dừng</span>
+                        </>
+                      )}
+                    </button>
+                  )}
+
+                  {canOpenTerms && (
+                    <button
+                      type="button"
+                      aria-pressed={splitOpen && rightTab === 'inspector'}
+                      onClick={() => {
+                        closeMore();
+                        onOpenTermInspector();
+                      }}
+                      className={`ghost-btn${splitOpen && rightTab === 'inspector' ? ' is-active' : ''}`}
+                    >
+                      <Tag size={15} aria-hidden="true" />
+                      <span>Thuật ngữ</span>
+                    </button>
+                  )}
+
+                  {canStrikeOptions && strikeOptionChoices.length > 0 && (
+                    <div className="study-strike-group" role="group" aria-label="Gạch bỏ phương án">
+                      <span className="study-strike-label text-xs">
+                        <Strikethrough size={14} aria-hidden="true" />
+                        <span>Gạch bỏ phương án</span>
+                      </span>
+                      <div className="study-strike-row">
+                        {strikeOptionChoices.map((opt, idx) => {
+                          const letter = formatOptionLetter(opt, idx);
+                          const isStruck = struckOptions.includes(opt.ordinal);
+                          return (
+                            <button
+                              key={opt.ordinal}
+                              type="button"
+                              aria-pressed={isStruck}
+                              aria-label={`${isStruck ? 'Bỏ gạch bỏ' : 'Gạch bỏ'} đáp án ${letter}`}
+                              onClick={() => onToggleOptionStrike(opt.ordinal)}
+                              className={`ghost-btn study-strike-chip${isStruck ? ' is-active' : ''}`}
+                            >
+                              {letter}
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  )}
+
+                  {!isStrictExam && canFinish && (
+                    <button
+                      type="button"
+                      disabled={isSessionBusy}
+                      onClick={() => {
+                        closeMore();
+                        onFinishSession();
+                      }}
+                      className="secondary-btn study-menu-finish"
+                    >
+                      <span>Kết thúc phiên</span>
+                    </button>
+                  )}
+
+                  {showExamInsights && currentSession && activeItem && (
+                    <ExamInsights
+                      key={currentSession.id}
+                      session={currentSession.id}
+                      item={activeItem.sessionItemId}
+                    />
+                  )}
+                </div>
+              </dialog>
             </>
           )}
-        </StudyTools>
+        </div>
       </div>
     </div>
   );

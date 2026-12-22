@@ -1,5 +1,5 @@
 import { type RefObject, useLayoutEffect, useState } from 'react';
-import { ArrowDownToLine, ArrowLeft, ChevronLeft, ChevronRight, Flag } from 'lucide-react';
+import { ArrowDownToLine, ArrowLeft, ChevronLeft, ChevronRight } from 'lucide-react';
 import type {
   QBankPreviewDetail,
   QBankPreviewListItem,
@@ -56,9 +56,14 @@ function TutorChoiceJump({ host, selected, disabled }: {
   };
 
   return (
-    <button type="button" className="secondary-btn jump-to-choice min-h-12" title="Tới lựa chọn"
+    <button
+      type="button"
+      className="secondary-btn jump-to-choice min-h-touch"
+      title="Tới lựa chọn"
       aria-label={selected === null ? 'Tới lựa chọn' : `Đã chọn ${selected} · Tới lựa chọn`}
-      disabled={disabled} onClick={jump}>
+      disabled={disabled}
+      onClick={jump}
+    >
       <ArrowDownToLine size={16} aria-hidden="true" className="shrink-0" />
       <span>{selected === null ? 'Tới lựa chọn' : `Đã chọn ${selected}`}</span>
     </button>
@@ -82,9 +87,9 @@ export interface WorkbenchActionBarProps {
   onOverrideSrsRating: (code: SrsRatingCode) => void;
   onJumpSessionOrdinal: (ordinal: number) => void;
   onReturnToSetup: () => void;
-  onToggleFlag: () => void;
   onSubmitTutorItem: () => void;
   onLockExamCaseStep: () => void;
+  onFinishSession: () => void;
   onCheckPreview: () => void;
   onSelectPreviewQuestion: (questionId: number) => void;
 }
@@ -106,9 +111,9 @@ export function WorkbenchActionBar({
   onOverrideSrsRating,
   onJumpSessionOrdinal,
   onReturnToSetup,
-  onToggleFlag,
   onSubmitTutorItem,
   onLockExamCaseStep,
+  onFinishSession,
   onCheckPreview,
   onSelectPreviewQuestion,
 }: WorkbenchActionBarProps) {
@@ -124,186 +129,223 @@ export function WorkbenchActionBar({
     return null;
   }
 
-  const selectedIndex = activeItem?.options.findIndex(opt => opt.ordinal === selectedOptionOrdinal) ?? -1;
+  const selectedIndex =
+    activeItem?.options.findIndex((opt) => opt.ordinal === selectedOptionOrdinal) ?? -1;
   const count = Math.min(4, (viewMode === 'session' ? activeItem : previewDetail)?.options.length ?? 0);
   const pickHint = count > 1 ? `Phím 1–${count} chọn` : 'Phím 1 chọn';
+
   return (
-    <footer className={`workbench-action-bar${isStrictExam ? ' is-strict-exam' : ''}`}>
-      {viewMode === 'session' && currentSession && activeItem ? (
-        revealSessionAnswers ? (
-          <>
-            <div className="flex min-w-0 basis-full flex-wrap items-center gap-2 md:flex-1">
-              <WorkbenchFsrsBar
-                isStrictExam={isStrictExam}
-                srs={activeItem.srs}
-                isOverridingSrs={isOverridingSrs}
-                onOverrideSrsRating={onOverrideSrsRating}
-              />
-            </div>
-            <div className="flex shrink-0 flex-wrap items-center gap-2">
-              <button
-                type="button"
-                disabled={activeItem.itemOrdinal <= 1 || isSessionBusy}
-                onClick={() => onJumpSessionOrdinal(activeItem.itemOrdinal - 1)}
-                className="ghost-btn min-h-12 disabled:opacity-40 md:h-9 md:min-h-9"
-              >
-                <ChevronLeft size={14} aria-hidden="true" />
-                <span className="sr-only md:not-sr-only">Trước</span>
-              </button>
-              {activeItem.itemOrdinal < currentSession.totalItems ? (
+    <footer className={`workbench-action-bar study-dock${isStrictExam ? ' is-strict-exam' : ''}`}>
+      <div className="study-dock-inner">
+        {viewMode === 'session' && currentSession && activeItem ? (
+          revealSessionAnswers ? (
+            <>
+              <div className="study-dock-lead">
+                <WorkbenchFsrsBar
+                  isStrictExam={isStrictExam}
+                  srs={activeItem.srs}
+                  isOverridingSrs={isOverridingSrs}
+                  onOverrideSrsRating={onOverrideSrsRating}
+                />
+              </div>
+              <div className="study-steps">
                 <button
                   type="button"
-                  disabled={isSessionBusy}
-                  onClick={() => onJumpSessionOrdinal(activeItem.itemOrdinal + 1)}
-                  className="primary-btn min-h-12 md:min-h-9"
+                  disabled={activeItem.itemOrdinal <= 1 || isSessionBusy}
+                  onClick={() => onJumpSessionOrdinal(activeItem.itemOrdinal - 1)}
+                  className="secondary-btn study-step-prev"
                 >
-                  <span className="next-label">Câu tiếp theo</span>
-                  <ChevronRight size={14} aria-hidden="true" />
+                  <ChevronLeft size={15} aria-hidden="true" />
+                  <span>Câu trước</span>
+                </button>
+                {activeItem.itemOrdinal < currentSession.totalItems ? (
+                  <button
+                    type="button"
+                    disabled={isSessionBusy}
+                    onClick={() => onJumpSessionOrdinal(activeItem.itemOrdinal + 1)}
+                    className="primary-btn study-step-next"
+                  >
+                    <span className="next-label">Câu tiếp</span>
+                    <ChevronRight size={15} aria-hidden="true" />
+                  </button>
+                ) : currentSession.status === 'inProgress' ? (
+                  <button
+                    type="button"
+                    disabled={isSessionBusy}
+                    onClick={onFinishSession}
+                    className="primary-btn study-step-next"
+                  >
+                    <span>Kết thúc</span>
+                  </button>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={onReturnToSetup}
+                    className="secondary-btn study-step-next"
+                  >
+                    <ArrowLeft size={15} aria-hidden="true" />
+                    <span>Về Thiết lập</span>
+                  </button>
+                )}
+              </div>
+            </>
+          ) : (
+            <>
+              <div className="study-dock-lead">
+                {narrowHost &&
+                  currentSession.mode === 'tutor' &&
+                  currentSession.status === 'inProgress' &&
+                  !activeItem.isLocked &&
+                  !activeItem.isSubmitted && (
+                    <TutorChoiceJump
+                      key={activeItem.sessionItemId}
+                      host={narrowHost}
+                      selected={
+                        selectedIndex < 0
+                          ? null
+                          : formatOptionLetter(activeItem.options[selectedIndex], selectedIndex)
+                      }
+                      disabled={isSessionBusy}
+                    />
+                  )}
+                {isStrictExam ? (
+                  <span className="strict-exam-notice study-dock-hint text-xs">
+                    Phòng thi nghiêm ngặt · Khóa manh mối, tra cứu và chia đôi PDF
+                  </span>
+                ) : (
+                  count > 0 &&
+                  !activeItem.isLocked &&
+                  !activeItem.isSubmitted &&
+                  currentSession.status === 'inProgress' && (
+                    <span className="touch-hide-hint study-dock-hint text-xs">
+                      {pickHint} · Chuột phải gạch bỏ
+                      {currentSession.mode === 'tutor' && ' · Enter kiểm tra'}
+                    </span>
+                  )
+                )}
+              </div>
+
+              <div className="study-steps">
+                <button
+                  type="button"
+                  disabled={activeItem.itemOrdinal <= 1 || isSessionBusy}
+                  onClick={() => onJumpSessionOrdinal(activeItem.itemOrdinal - 1)}
+                  className="secondary-btn study-step-prev"
+                >
+                  <ChevronLeft size={15} aria-hidden="true" />
+                  <span>Câu trước</span>
+                </button>
+
+                {currentSession.mode === 'tutor' &&
+                  currentSession.status === 'inProgress' &&
+                  !activeItem.isLocked &&
+                  !activeItem.isSubmitted && (
+                    <button
+                      type="button"
+                      disabled={selectedOptionOrdinal === null || isSessionBusy}
+                      onClick={onSubmitTutorItem}
+                      title="Kiểm tra (Enter)"
+                      aria-keyshortcuts="Enter"
+                      className="primary-btn study-step-next"
+                    >
+                      <span>Kiểm tra</span>
+                    </button>
+                  )}
+
+                {currentSession.mode === 'exam' &&
+                  currentSession.status === 'inProgress' &&
+                  activeItem.caseContext !== null &&
+                  !activeItem.isLocked &&
+                  !activeItem.isSubmitted && (
+                    <button
+                      type="button"
+                      disabled={selectedOptionOrdinal === null || isSessionBusy}
+                      onClick={onLockExamCaseStep}
+                      className="primary-btn study-step-next"
+                    >
+                      Khóa bước
+                      <span className="action-hint"> &amp; sang bước tiếp</span>
+                    </button>
+                  )}
+
+                {currentSession.mode === 'exam' &&
+                  currentSession.status === 'inProgress' &&
+                  (activeItem.caseContext === null || activeItem.isSubmitted || activeItem.isLocked) &&
+                  (activeItem.itemOrdinal < currentSession.totalItems ? (
+                    <button
+                      type="button"
+                      disabled={isSessionBusy}
+                      onClick={() => onJumpSessionOrdinal(activeItem.itemOrdinal + 1)}
+                      className="primary-btn study-step-next"
+                    >
+                      <span className="next-label">Câu tiếp</span>
+                      <ChevronRight size={15} aria-hidden="true" />
+                    </button>
+                  ) : (
+                    <button
+                      type="button"
+                      disabled={isSessionBusy}
+                      onClick={onFinishSession}
+                      className="primary-btn study-step-next"
+                    >
+                      <span>Nộp bài thi</span>
+                    </button>
+                  ))}
+              </div>
+            </>
+          )
+        ) : (
+          <>
+            <div className="study-dock-lead">
+              <span className={`study-dock-hint text-xs${previewChecked ? '' : ' touch-hide-hint'}`}>
+                {previewChecked
+                  ? 'Duyệt nhanh QBank · Không tính điểm FSRS'
+                  : count > 0 && `${pickHint} · Chuột phải gạch bỏ · Enter kiểm tra`}
+              </span>
+            </div>
+            <div className="study-steps">
+              <button
+                type="button"
+                disabled={activePreviewIdx <= 0}
+                onClick={() => {
+                  if (activePreviewIdx > 0) {
+                    onSelectPreviewQuestion(previewQuestions[activePreviewIdx - 1].questionId);
+                  }
+                }}
+                className="secondary-btn study-step-prev"
+              >
+                <ChevronLeft size={15} aria-hidden="true" />
+                <span>Câu trước</span>
+              </button>
+              {!previewChecked ? (
+                <button
+                  type="button"
+                  onClick={onCheckPreview}
+                  title="Kiểm tra (Enter)"
+                  aria-keyshortcuts="Enter"
+                  className="primary-btn study-step-next"
+                >
+                  <span>Kiểm tra</span>
                 </button>
               ) : (
                 <button
                   type="button"
-                  onClick={onReturnToSetup}
-                  className="secondary-btn min-h-12 md:min-h-9"
+                  disabled={activePreviewIdx < 0 || activePreviewIdx >= previewQuestions.length - 1}
+                  onClick={() => {
+                    if (activePreviewIdx >= 0 && activePreviewIdx < previewQuestions.length - 1) {
+                      onSelectPreviewQuestion(previewQuestions[activePreviewIdx + 1].questionId);
+                    }
+                  }}
+                  className="primary-btn study-step-next"
                 >
-                  <ArrowLeft size={14} aria-hidden="true" />
-                  <span>Về Thiết lập</span>
+                  <span className="next-label">Câu tiếp</span>
+                  <ChevronRight size={15} aria-hidden="true" />
                 </button>
               )}
             </div>
           </>
-        ) : (
-          <>
-            <div className="flex min-w-0 flex-wrap items-center gap-3">
-              {!activeItem.isLocked &&
-                !activeItem.isSubmitted &&
-                currentSession.status === 'inProgress' && (
-                  <button
-                    type="button"
-                    aria-pressed={activeItem.isFlagged}
-                    title={activeItem.isFlagged ? 'Đã gắn cờ' : 'Gắn cờ'}
-                    disabled={isSessionBusy}
-                    onClick={onToggleFlag}
-                    className={`ghost-btn min-h-12 md:h-9 md:min-h-9 ${activeItem.isFlagged ? 'is-active' : ''}`}
-                  >
-                    <Flag size={14} aria-hidden="true" />
-                    <span className="sr-only md:not-sr-only">{activeItem.isFlagged ? 'Đã gắn cờ' : 'Gắn cờ'}</span>
-                  </button>
-                )}
-              {narrowHost && currentSession.mode === 'tutor' && currentSession.status === 'inProgress' &&
-                !activeItem.isLocked && !activeItem.isSubmitted && (
-                  <TutorChoiceJump
-                    key={activeItem.sessionItemId}
-                    host={narrowHost}
-                    selected={selectedIndex < 0 ? null : formatOptionLetter(activeItem.options[selectedIndex], selectedIndex)}
-                    disabled={isSessionBusy}
-                  />
-                )}
-              {isStrictExam ? (
-                <span className="strict-exam-notice hidden text-xs md:inline" style={{ color: 'var(--text-muted)' }}>
-                  Phòng thi nghiêm ngặt · Khóa manh mối, tra cứu và chia đôi PDF
-                </span>
-              ) : count > 0 && !activeItem.isLocked && !activeItem.isSubmitted && currentSession.status === 'inProgress' && (
-                <span className="touch-hide-hint text-xs" style={{ color: 'var(--text-muted)' }}>
-                  {pickHint} · Chuột phải gạch bỏ{currentSession.mode === 'tutor' && ' · Enter nộp đáp án'}
-                </span>
-              )}
-            </div>
-
-            <div className="flex shrink-0 flex-wrap items-center gap-2">
-              <button
-                type="button"
-                disabled={activeItem.itemOrdinal <= 1 || isSessionBusy}
-                onClick={() => onJumpSessionOrdinal(activeItem.itemOrdinal - 1)}
-                className="ghost-btn min-h-12 disabled:opacity-40 md:h-9 md:min-h-9"
-              >
-                <ChevronLeft size={14} aria-hidden="true" />
-                <span className="sr-only md:not-sr-only">Trước</span>
-              </button>
-
-              {currentSession.mode === 'tutor' &&
-                currentSession.status === 'inProgress' &&
-                !activeItem.isLocked &&
-                !activeItem.isSubmitted && (
-                  <button
-                    type="button"
-                    disabled={selectedOptionOrdinal === null || isSessionBusy}
-                    onClick={onSubmitTutorItem}
-                    title="Nộp đáp án (Enter)"
-                    aria-keyshortcuts="Enter"
-                    className="primary-btn min-h-12 disabled:opacity-50 md:min-h-9"
-                  >
-                    Nộp đáp án <span className="action-hint touch-hide-hint">(Enter)</span>
-                  </button>
-                )}
-
-              {currentSession.mode === 'exam' &&
-                currentSession.status === 'inProgress' &&
-                activeItem.caseContext !== null &&
-                !activeItem.isLocked &&
-                !activeItem.isSubmitted && (
-                  <button
-                    type="button"
-                    disabled={selectedOptionOrdinal === null || isSessionBusy}
-                    onClick={onLockExamCaseStep}
-                    className="primary-btn min-h-12 disabled:opacity-50 md:min-h-9"
-                  >
-                    Khóa bước<span className="action-hint hidden md:inline"> &amp; sang bước tiếp</span>
-                  </button>
-                )}
-
-              {activeItem.itemOrdinal < currentSession.totalItems && (
-                <button
-                  type="button"
-                  disabled={isSessionBusy}
-                  onClick={() => onJumpSessionOrdinal(activeItem.itemOrdinal + 1)}
-                  className="secondary-btn min-h-12 md:min-h-9"
-                >
-                  <span className="next-label">Câu tiếp theo</span>
-                  <ChevronRight size={14} aria-hidden="true" />
-                </button>
-              )}
-            </div>
-          </>
-        )
-      ) : (
-        <>
-          <span
-            className={`text-xs${previewChecked ? '' : ' touch-hide-hint'}`}
-            style={{ color: 'var(--text-muted)' }}
-          >
-            {previewChecked
-              ? 'Duyệt nhanh QBank · Không tính điểm FSRS'
-              : count > 0 && `${pickHint} · Chuột phải gạch bỏ · Enter kiểm tra`}
-          </span>
-          <div className="flex shrink-0 flex-wrap items-center gap-2">
-            {!previewChecked && (
-              <button
-                type="button"
-                onClick={onCheckPreview}
-                title="Kiểm tra đáp án (Enter)"
-                aria-keyshortcuts="Enter"
-                className="primary-btn min-h-12 md:min-h-9"
-              >
-                Kiểm tra đáp án
-              </button>
-            )}
-            <button
-              type="button"
-              disabled={activePreviewIdx < 0 || activePreviewIdx >= previewQuestions.length - 1}
-              onClick={() => {
-                if (activePreviewIdx >= 0 && activePreviewIdx < previewQuestions.length - 1) {
-                  onSelectPreviewQuestion(previewQuestions[activePreviewIdx + 1].questionId);
-                }
-              }}
-              className="secondary-btn min-h-12 disabled:opacity-40 md:min-h-9"
-            >
-              <span className="next-label">Câu tiếp theo</span>
-              <ChevronRight size={14} aria-hidden="true" />
-            </button>
-          </div>
-        </>
-      )}
+        )}
+      </div>
     </footer>
   );
 }

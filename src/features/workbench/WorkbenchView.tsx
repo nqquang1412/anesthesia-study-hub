@@ -97,7 +97,6 @@ export function WorkbenchView({
   const onSessionStateAppliedRef = useRef<(next: StudySessionStateDto) => void>(() => {});
   const onAbandonResetEvidenceRef = useRef<() => void>(() => {});
   const onResetPreviewEvidenceRef = useRef<() => void>(() => {});
-  const onOpenExplanationSplitRef = useRef<() => void>(() => {});
 
   const windowWidth = useViewportWidth();
   const hostDesktop = desktopHost();
@@ -110,15 +109,18 @@ export function WorkbenchView({
   const [review, setReview] = useState<{ id: string; filter: ReviewFilter } | null>(null);
   const pendingReview = useRef<{ id: string; ordinal: number; filter: ReviewFilter } | null>(null);
 
-  // Khi trở về từ Thư viện, giữ câu đã mở. Mở phiên thông thường bắt đầu ở tổng kết.
   useEffect(() => {
-    pendingReview.current = initialSessionId && initialSessionOrdinal != null
-      ? { id: initialSessionId, ordinal: initialSessionOrdinal, filter: 'all' } : null;
+    pendingReview.current =
+      initialSessionId && initialSessionOrdinal != null
+        ? { id: initialSessionId, ordinal: initialSessionOrdinal, filter: 'all' }
+        : null;
   }, [initialSessionId, initialSessionOrdinal, initialSessionSeq]);
 
   useEffect(() => {
     unmountedRef.current = false;
-    return () => { unmountedRef.current = true; };
+    return () => {
+      unmountedRef.current = true;
+    };
   }, []);
 
   const isStrictExamRef = useRef(false);
@@ -143,16 +145,24 @@ export function WorkbenchView({
     onSessionStateApplied: (next) => onSessionStateAppliedRef.current(next),
   });
 
-  const submittedExam = viewMode === 'session' && session.sessionState?.session.mode === 'exam' &&
-    session.sessionState.session.status === 'submitted' ? session.sessionState : null;
+  const submittedExam =
+    viewMode === 'session' &&
+    session.sessionState?.session.mode === 'exam' &&
+    session.sessionState.session.status === 'submitted'
+      ? session.sessionState
+      : null;
   const filter = submittedExam && review?.id === submittedExam.session.id ? review.filter : null;
   const showResults = !!submittedExam && !filter;
   const groups = useMemo(() => reviewGroups(submittedExam?.navItems ?? []), [submittedExam?.navItems]);
   useEffect(() => {
     if (!session.isSessionBusy && session.sessionError) pendingReview.current = null;
   }, [session.isSessionBusy, session.sessionError]);
-  const measured = usePaneWidth(splitHostRef, !showResults && viewMode !== 'setup' &&
-    !(viewMode === 'session' && initialSessionId != null && !session.currentSession));
+  const measured = usePaneWidth(
+    splitHostRef,
+    !showResults &&
+      viewMode !== 'setup' &&
+      !(viewMode === 'session' && initialSessionId != null && !session.currentSession),
+  );
   const hostWidth = measured || windowWidth;
   const isWideSplit = hostWidth >= MIN_SPLIT;
   const supportsSplit = hostDesktop || isWideSplit;
@@ -167,35 +177,52 @@ export function WorkbenchView({
     viewMode,
     selectedQuestionId,
     isStrictExam,
-    isDesktop: supportsSplit,
-    isWideSplit,
     unmountedRef,
     onSelectQuestionIdRef,
     onEnterQuickPreview: () => setViewMode('quickPreview'),
     onResetEvidenceForPreview: () => onResetPreviewEvidenceRef.current(),
-    onOpenExplanationSplit: () => onOpenExplanationSplitRef.current(),
   });
 
   const currentReturnContext = useMemo<WorkbenchReturnContext | null>(() => {
     if (isStrictExam || showResults) return null;
     if (viewMode === 'session' && session.currentSession && session.activeItem) {
-      return { kind: 'session', sessionId: session.currentSession.id,
-        itemOrdinal: session.activeItem.itemOrdinal, externalId: session.activeItem.externalId };
+      return {
+        kind: 'session',
+        sessionId: session.currentSession.id,
+        itemOrdinal: session.activeItem.itemOrdinal,
+        externalId: session.activeItem.externalId,
+      };
     }
     if (viewMode === 'quickPreview') {
       if (preview.previewDetail) {
-        return { kind: 'preview', questionId: preview.previewDetail.questionId,
-          externalId: preview.previewDetail.externalId };
+        return {
+          kind: 'preview',
+          questionId: preview.previewDetail.questionId,
+          externalId: preview.previewDetail.externalId,
+        };
       }
       if (preview.activePreviewQuestionId != null) {
-        const summary = preview.previewQuestions.find(q => q.questionId === preview.activePreviewQuestionId);
-        return { kind: 'preview', questionId: preview.activePreviewQuestionId,
-          externalId: summary?.externalId ?? null };
+        const summary = preview.previewQuestions.find(
+          (q) => q.questionId === preview.activePreviewQuestionId,
+        );
+        return {
+          kind: 'preview',
+          questionId: preview.activePreviewQuestionId,
+          externalId: summary?.externalId ?? null,
+        };
       }
     }
     return null;
-  }, [isStrictExam, showResults, viewMode, session.currentSession, session.activeItem, preview.previewDetail,
-    preview.activePreviewQuestionId, preview.previewQuestions]);
+  }, [
+    isStrictExam,
+    showResults,
+    viewMode,
+    session.currentSession,
+    session.activeItem,
+    preview.previewDetail,
+    preview.activePreviewQuestionId,
+    preview.previewQuestions,
+  ]);
 
   useEffect(() => {
     onReturnContextChange?.(
@@ -209,11 +236,18 @@ export function WorkbenchView({
       onReturnContextChange?.(null, false);
     };
   }, [onReturnContextChange]);
-  const handleJumpToLibraryWithContext = useCallback((bookId: string, pageIndex: number, highlightId?: string | null) => {
-    if (!onJumpToLibrary) return;
-    if (currentReturnContext) onJumpToLibrary(bookId, pageIndex, highlightId ?? null, currentReturnContext);
-    else onJumpToLibrary(bookId, pageIndex, highlightId ?? null);
-  }, [onJumpToLibrary, currentReturnContext]);
+
+  const handleJumpToLibraryWithContext = useCallback(
+    (bookId: string, pageIndex: number, highlightId?: string | null) => {
+      if (!onJumpToLibrary) return;
+      if (currentReturnContext) {
+        onJumpToLibrary(bookId, pageIndex, highlightId ?? null, currentReturnContext);
+      } else {
+        onJumpToLibrary(bookId, pageIndex, highlightId ?? null);
+      }
+    },
+    [onJumpToLibrary, currentReturnContext],
+  );
 
   const evidence = useWorkbenchEvidence({
     unmountedRef,
@@ -236,8 +270,7 @@ export function WorkbenchView({
     setReview(null);
     evidence.resetBeforeSessionOpen();
   };
-  onSessionStateAppliedRef.current = next => {
-    // Các lệnh tạo phiên tiếp theo cần thấy ngay trạng thái vừa nhận từ IPC.
+  onSessionStateAppliedRef.current = (next) => {
     isStrictExamRef.current = next.session.mode === 'exam' && next.session.status === 'inProgress';
     const target = pendingReview.current;
     pendingReview.current = null;
@@ -257,12 +290,11 @@ export function WorkbenchView({
     evidence.setRightTab('pdf');
   };
   onResetPreviewEvidenceRef.current = evidence.resetForPreviewDetail;
-  onOpenExplanationSplitRef.current = evidence.openExplanationSplit;
 
   const { resetForStrictExam } = evidence;
   const { setShowClues } = session;
-  // Khóa điều hướng trước khi vẽ cho tới khi nhận được phiên từ IPC.
-  const opening = session.isCreatingSession ||
+  const opening =
+    session.isCreatingSession ||
     (session.isSessionBusy && session.currentSession?.status === 'paused');
   useLayoutEffect(() => {
     onSessionOpeningChange?.(opening);
@@ -284,6 +316,7 @@ export function WorkbenchView({
   const { setPreviewPickedOrdinal } = preview;
   const {
     handleToggleSplitPane,
+    handleOpenTermInspector,
     handleOpenInlineClozeFromQuestion,
     handleCloseSplitPane,
     openEvidence,
@@ -303,15 +336,23 @@ export function WorkbenchView({
   } = session;
 
   useEffect(() => {
-    onSessionModeChange?.(viewMode === 'quickPreview' || (viewMode === 'session' && session.currentSession !== null));
+    onSessionModeChange?.(
+      viewMode === 'quickPreview' || (viewMode === 'session' && session.currentSession !== null),
+    );
     return () => onSessionModeChange?.(false);
   }, [viewMode, session.currentSession?.id, onSessionModeChange]);
 
-  const contextKey = viewMode + ':' + (viewMode === 'session'
-    ? session.currentSession?.id + ':' + session.activeItem?.itemOrdinal
-    : preview.activePreviewQuestionId);
+  const contextKey =
+    viewMode +
+    ':' +
+    (viewMode === 'session'
+      ? session.currentSession?.id + ':' + session.activeItem?.itemOrdinal
+      : preview.activePreviewQuestionId);
   const { setInlineClozeSeed } = evidence;
-  useEffect(() => { setInlineClozeSeed(null); }, [contextKey, setInlineClozeSeed]);
+  useEffect(() => {
+    setInlineClozeSeed(null);
+  }, [contextKey, setInlineClozeSeed]);
+
   const autoCheckedPreviewIdRef = useRef<number | null>(null);
   useEffect(() => {
     if (!initialPreviewChecked || viewMode !== 'quickPreview' || selectedQuestionId == null) {
@@ -334,6 +375,7 @@ export function WorkbenchView({
     preview.previewChecked,
     preview.handleCheckPreview,
   ]);
+
   const [loadingClozeOrdinal, setLoadingClozeOrdinal] = useState<number | null>(null);
   const submittedClozeSeqRef = useRef(0);
   const activeSessionIdRef = useRef<string | null>(null);
@@ -430,8 +472,17 @@ export function WorkbenchView({
           });
       });
     },
-    [isStrictExam, session.currentSession, session.isSessionBusy, session.activeItem, evidence.setInlineClozeSeed, setSessionError, unmountedRef],
+    [
+      isStrictExam,
+      session.currentSession,
+      session.isSessionBusy,
+      session.activeItem,
+      evidence.setInlineClozeSeed,
+      setSessionError,
+      unmountedRef,
+    ],
   );
+
   useEffect(() => {
     if (!showResults && session.currentSession?.status === 'submitted') {
       document.querySelector<HTMLElement>('.workbench-subbar [role="heading"]')?.focus();
@@ -439,8 +490,14 @@ export function WorkbenchView({
   }, [session.currentSession?.status, showResults]);
 
   const openCloze = () => {
-    if (!session.isSessionBusy && !(viewMode === 'session' && session.activeItem?.isLocked) &&
-        !(viewMode === 'quickPreview' && preview.activePreviewQuestionId !== preview.previewDetail?.questionId)) {
+    if (
+      !session.isSessionBusy &&
+      !(viewMode === 'session' && session.activeItem?.isLocked) &&
+      !(
+        viewMode === 'quickPreview' &&
+        preview.activePreviewQuestionId !== preview.previewDetail?.questionId
+      )
+    ) {
       requestLeave(handleOpenInlineClozeFromQuestion);
     }
   };
@@ -449,69 +506,89 @@ export function WorkbenchView({
     handleToggleSplitPane();
   };
   const jump = (ordinal: number) => requestLeave(() => handleJumpSessionOrdinal(ordinal));
-  const openReview = (nextFilter: ReviewFilter, ordinal: number) => requestLeave(() => {
-    if (!submittedExam || session.isSessionBusy) return;
-    const id = submittedExam.session.id;
-    if (ordinal !== submittedExam.activeItem.itemOrdinal) {
-      // Chỉ đổi bộ lọc khi đã nhận đúng câu, tránh hiện câu cũ nếu IPC thất bại.
-      pendingReview.current = { id, filter: nextFilter, ordinal };
-      handleJumpSessionOrdinal(ordinal);
-      return;
-    }
-    setSessionError(null);
-    setReview({ id, filter: nextFilter });
-    setNavRailOpen(true);
-    if (showResults) {
+  const openReview = (nextFilter: ReviewFilter, ordinal: number) =>
+    requestLeave(() => {
+      if (!submittedExam || session.isSessionBusy) return;
+      const id = submittedExam.session.id;
+      if (ordinal !== submittedExam.activeItem.itemOrdinal) {
+        pendingReview.current = { id, filter: nextFilter, ordinal };
+        handleJumpSessionOrdinal(ordinal);
+        return;
+      }
+      setSessionError(null);
+      setReview({ id, filter: nextFilter });
+      setNavRailOpen(true);
+      if (showResults) {
+        evidence.setInlineClozeSeed(null);
+        evidence.syncAfterSessionStateApplied(submittedExam);
+      }
+    });
+  const backToResults = () =>
+    requestLeave(() => {
+      if (session.isSessionBusy) return;
+      pendingReview.current = null;
+      handleCloseSplitPane();
+      evidence.setMobileSheetOpen(false);
       evidence.setInlineClozeSeed(null);
-      evidence.syncAfterSessionStateApplied(submittedExam);
-    }
-  });
-  const backToResults = () => requestLeave(() => {
-    if (session.isSessionBusy) return;
-    pendingReview.current = null;
-    handleCloseSplitPane();
-    evidence.setMobileSheetOpen(false);
-    evidence.setInlineClozeSeed(null);
-    evidence.setSelectedTerm(null);
-    setReview(null);
-  });
-  const selectPreview = (id: number) => requestLeave(() => {
-    preview.setActivePreviewQuestionId(id);
-    onSelectQuestionId?.(id);
-  });
-  const setup = () => requestLeave(() => {
-    setReview(null);
-    pendingReview.current = null;
-    handleCloseSplitPane();
-    evidence.setMobileSheetOpen(false);
-    if (viewMode === 'quickPreview') onSelectQuestionId?.(null);
-    setViewMode('setup');
-    void loadSetupData();
-  });
+      evidence.setSelectedTerm(null);
+      setReview(null);
+    });
+  const selectPreview = (id: number) =>
+    requestLeave(() => {
+      preview.setActivePreviewQuestionId(id);
+      onSelectQuestionId?.(id);
+    });
+  const setup = () =>
+    requestLeave(() => {
+      setReview(null);
+      pendingReview.current = null;
+      handleCloseSplitPane();
+      evidence.setMobileSheetOpen(false);
+      if (viewMode === 'quickPreview') onSelectQuestionId?.(null);
+      setViewMode('setup');
+      void loadSetupData();
+    });
+
   const confirmBack = useConfirm();
   const requestSetup = () => {
     if (isStrictExam || session.isSessionBusy || session.isCreatingSession) return;
     const current = session.currentSession;
-    if (viewMode !== 'session' || current?.mode !== 'tutor' ||
-        (current.status !== 'inProgress' && current.status !== 'paused')) return setup();
-    const hasProgress = current.answeredCount > 0 || current.currentItemOrdinal > 1 ||
+    if (
+      viewMode !== 'session' ||
+      current?.mode !== 'tutor' ||
+      (current.status !== 'inProgress' && current.status !== 'paused')
+    )
+      return setup();
+    const hasProgress =
+      current.answeredCount > 0 ||
+      current.currentItemOrdinal > 1 ||
       session.selectedOptionOrdinal !== null ||
-      session.sessionState?.navItems.some(item => item.isSubmitted || item.hasDraft || item.isFlagged);
+      session.sessionState?.navItems.some((item) => item.isSubmitted || item.hasDraft || item.isFlagged);
     if (!hasProgress) return setup();
     void confirmBack({
       title: 'Rời phiên Gia sư?',
       message: 'Bạn có thể mở lại phiên từ Bàn học.',
       accept: 'Về thiết lập',
       cancel: 'Ở lại',
-    }).then(ok => {
-      if (ok && activeSessionIdRef.current === current.id &&
-          !unmountedRef.current && !isStrictExamRef.current) setup();
+    }).then((ok) => {
+      if (
+        ok &&
+        activeSessionIdRef.current === current.id &&
+        !unmountedRef.current &&
+        !isStrictExamRef.current
+      )
+        setup();
     });
   };
+
   const [examNotice, setExamNotice] = useState(false);
-  useEffect(() => { setExamNotice(false); }, [contextKey, isStrictExam]);
+  useEffect(() => {
+    setExamNotice(false);
+  }, [contextKey, isStrictExam]);
   useBackLayer(viewMode !== 'setup' || session.isCreatingSession, () => {
-    const missed = splitHostRef.current?.querySelector<HTMLDetailsElement>('.submitted-summary-details[open]');
+    const missed = splitHostRef.current?.querySelector<HTMLDetailsElement>(
+      '.submitted-summary-details[open]',
+    );
     if (missed) {
       missed.open = false;
       missed.querySelector('summary')?.focus();
@@ -525,7 +602,7 @@ export function WorkbenchView({
     setExamNotice(false);
     return 'handled';
   });
-  useBackLayer(!hostDesktop && viewMode === 'session' && !showResults && navRailOpen, () => {
+  useBackLayer(!hostDesktop && viewMode === 'session' && !showResults && !!filter && navRailOpen, () => {
     setNavRailOpen(false);
     return 'handled';
   });
@@ -534,7 +611,6 @@ export function WorkbenchView({
     return 'handled';
   });
 
-  // Global IME-safe keyboard shortcuts
   useWorkbenchKeyboard({
     viewMode: showResults ? 'setup' : viewMode,
     isStrictExam,
@@ -579,12 +655,17 @@ export function WorkbenchView({
         {session.sessionError ? (
           <>
             <p>{session.sessionError}</p>
-            <button type="button" className="secondary-btn min-h-12"
-              onClick={() => void session.loadSessionById(initialSessionId, initialSessionOrdinal, true)}>
+            <button
+              type="button"
+              className="secondary-btn min-h-touch"
+              onClick={() => void session.loadSessionById(initialSessionId, initialSessionOrdinal, true)}
+            >
               Thử mở lại phiên
             </button>
           </>
-        ) : 'Đang mở phiên học…'}
+        ) : (
+          'Đang mở phiên học…'
+        )}
       </div>
     );
   }
@@ -610,6 +691,7 @@ export function WorkbenchView({
   }
 
   const revealSessionAnswers =
+    !isStrictExam &&
     viewMode === 'session' &&
     session.currentSession !== null &&
     session.activeItem !== null &&
@@ -620,45 +702,104 @@ export function WorkbenchView({
   const activePreviewIdx = preview.previewQuestions.findIndex(
     (q) => q.questionId === preview.activePreviewQuestionId,
   );
-  const isPreviewRevealed =
-    viewMode === 'quickPreview' && preview.previewDetail !== null && preview.previewChecked;
-  const isRevealed = revealSessionAnswers || isPreviewRevealed;
-
-  const showDesktopSplit = supportsSplit && !isStrictExam && evidence.splitOpen &&
+  const showDesktopSplit =
+    supportsSplit &&
+    !isStrictExam &&
+    evidence.splitOpen &&
     !(viewMode === 'session' && session.activeItem?.isLocked);
   const isSideBySideSplit = showDesktopSplit && isWideSplit;
   const layout = splitLayout(hostWidth, evidence.splitPct);
   const openMobilePdf = () => {
-    const book = books.find(b => b.id === activeLibraryBookIdRef.current) ?? books[0];
+    const book = books.find((b) => b.id === activeLibraryBookIdRef.current) ?? books[0];
     if (book) openEvidence(book.id, 0, null, book.title);
   };
-  const reviewProps = submittedExam && filter ? {
-    state: submittedExam, groups, filter, busy: session.isSessionBusy, onResults: backToResults,
-  } : null;
+  const reviewProps =
+    submittedExam && filter
+      ? {
+          state: submittedExam,
+          groups,
+          filter,
+          busy: session.isSessionBusy,
+          onResults: backToResults,
+        }
+      : null;
 
-  const practiceNotice = viewMode === 'session' && session.currentSession?.id.startsWith('practice:') && (
-    <div className="practice-notice">
-      <span>{isStrictExam ? 'Thi thử nháp · Thoát ứng dụng sẽ mất phiên.' :
-        session.currentSession.id.startsWith('practice:cram:') ? 'Ôn cấp tốc · Không cập nhật FSRS' : 'Luyện nháp · Không đổi lịch ôn. Thoát ứng dụng sẽ mất phiên.'}</span>
-      <button type="button" className="secondary-btn" disabled={session.isSessionBusy}
-        onClick={() => requestLeave(() => void handleFinishSession(true))}>
-        {session.currentSession.status === 'submitted' ? 'Đóng kết quả' : 'Bỏ phiên nháp'}
-      </button>
-    </div>
-  );
+  const fallbackTerm: string | null = isStrictExam
+    ? null
+    : viewMode === 'session' && session.activeItem && !session.activeItem.isLocked
+      ? (session.activeItem.stemTermSpans[0]?.canonicalTerm ??
+        (revealSessionAnswers ? session.activeItem.keyLearningTermSpans[0]?.canonicalTerm : null) ??
+        null)
+      : viewMode === 'quickPreview' && preview.previewDetail
+        ? (preview.previewDetail.stemTermSpans[0]?.canonicalTerm ??
+          (preview.previewChecked ? preview.previewDetail.keyLearningTermSpans[0]?.canonicalTerm : null) ??
+          null)
+        : null;
+
+  const canStrikeSession =
+    viewMode === 'session' &&
+    session.currentSession?.status === 'inProgress' &&
+    Boolean(session.activeItem) &&
+    !session.activeItem?.isLocked &&
+    !session.activeItem?.isSubmitted &&
+    !revealSessionAnswers;
+  const canStrikePreview =
+    viewMode === 'quickPreview' && Boolean(preview.previewDetail) && !preview.previewChecked;
+  const canStrikeOptions = canStrikeSession || canStrikePreview;
+  const strikeOptionChoices =
+    viewMode === 'session'
+      ? (session.activeItem?.options ?? [])
+      : (preview.previewDetail?.options ?? []);
+  const struckOptions =
+    viewMode === 'session'
+      ? (session.activeItem ? (session.struckByItem[session.activeItem.itemOrdinal] ?? []) : [])
+      : preview.previewStruck;
+
+  const practiceNotice = viewMode === 'session' &&
+    session.currentSession?.id.startsWith('practice:') && (
+      <div className="practice-notice">
+        <span>
+          {isStrictExam
+            ? 'Thi thử nháp · Thoát ứng dụng sẽ mất phiên.'
+            : session.currentSession.id.startsWith('practice:cram:')
+              ? 'Ôn cấp tốc · Không cập nhật FSRS'
+              : 'Luyện nháp · Không đổi lịch ôn. Thoát ứng dụng sẽ mất phiên.'}
+        </span>
+        <button
+          type="button"
+          className="secondary-btn"
+          disabled={session.isSessionBusy}
+          onClick={() => requestLeave(() => void handleFinishSession(true))}
+        >
+          {session.currentSession.status === 'submitted' ? 'Đóng kết quả' : 'Bỏ phiên nháp'}
+        </button>
+      </div>
+    );
+
   if (showResults && submittedExam) {
     return (
       <div className="flex h-full min-h-0 flex-col">
         {practiceNotice}
-        <ExamResults key={submittedExam.session.id} state={submittedExam} groups={groups}
-          isSessionBusy={session.isSessionBusy} loadingClozeOrdinal={loadingClozeOrdinal}
-          followupError={session.sessionError} onSetup={requestSetup} onReview={openReview}
+        <ExamResults
+          key={submittedExam.session.id}
+          state={submittedExam}
+          groups={groups}
+          isSessionBusy={session.isSessionBusy}
+          loadingClozeOrdinal={loadingClozeOrdinal}
+          followupError={session.sessionError}
+          onSetup={requestSetup}
+          onReview={openReview}
           onCreateClozeForItem={handleCreateClozeForSubmittedItem}
-          onStartCramMissed={ids => requestLeave(() => void session.handleStartCramMissed(ids))}
-          onStartTutorMissed={ids => requestLeave(() => void session.handleStartTutorMissed(ids))}>
+          onStartCramMissed={(ids) => requestLeave(() => void session.handleStartCramMissed(ids))}
+          onStartTutorMissed={(ids) => requestLeave(() => void session.handleStartTutorMissed(ids))}
+        >
           {evidence.inlineClozeSeed && (
-            <InlineClozeDrawer seed={evidence.inlineClozeSeed} compact={narrow}
-              onClose={() => evidence.setInlineClozeSeed(null)} onSaved={evidence.handleInlineCardSaved} />
+            <InlineClozeDrawer
+              seed={evidence.inlineClozeSeed}
+              compact={narrow}
+              onClose={() => evidence.setInlineClozeSeed(null)}
+              onSaved={evidence.handleInlineCardSaved}
+            />
           )}
         </ExamResults>
       </div>
@@ -666,60 +807,99 @@ export function WorkbenchView({
   }
 
   return (
-    <div className="flex h-full min-h-0 flex-col">
+    <div data-study-shell="" className="flex h-full min-h-0 flex-col">
       {isStrictExam && examNotice && (
         <div className="practice-notice" role="status">
           <span>Bạn đang thi thử. Bài chưa nộp. Hãy dùng nút Nộp bài thi khi làm xong.</span>
-          <button type="button" className="secondary-btn min-h-12" onClick={() => setExamNotice(false)}>Đã hiểu</button>
+          <button type="button" className="secondary-btn min-h-touch" onClick={() => setExamNotice(false)}>
+            Đã hiểu
+          </button>
         </div>
       )}
       {practiceNotice}
       {reviewProps ? (
-        <ExamReviewBar {...reviewProps} navOpen={navRailOpen} onToggleNav={() => setNavRailOpen(prev => !prev)}
-          onFilter={next => {
+        <ExamReviewBar
+          {...reviewProps}
+          navOpen={navRailOpen}
+          onToggleNav={() => setNavRailOpen((prev) => !prev)}
+          onFilter={(next) => {
             const items = groups[next];
-            const target = items.find(item => item.itemOrdinal === session.activeItem?.itemOrdinal) ?? items[0];
+            const target =
+              items.find((item) => item.itemOrdinal === session.activeItem?.itemOrdinal) ?? items[0];
             if (target) openReview(next, target.itemOrdinal);
-          }}>
-          {hasCluesAvailable && <button type="button" className="ghost-btn" aria-pressed={session.showClues}
-            onClick={() => setShowClues(prev => !prev)}>Manh mối</button>}
+          }}
+        >
+          {hasCluesAvailable && (
+            <button
+              type="button"
+              className="ghost-btn"
+              aria-pressed={session.showClues}
+              onClick={() => setShowClues((prev) => !prev)}
+            >
+              Manh mối
+            </button>
+          )}
           {supportsSplit ? (
-            <button type="button" className="ghost-btn" aria-pressed={evidence.splitOpen && evidence.rightTab === 'pdf'}
-              onClick={toggleSplit}>{isWideSplit ? 'Chia đôi' : 'Mở nguồn'}</button>
-          ) : books.length > 0 && <button type="button" className="ghost-btn" onClick={openMobilePdf}>PDF</button>}
+            <button
+              type="button"
+              className="ghost-btn"
+              aria-pressed={evidence.splitOpen && evidence.rightTab === 'pdf'}
+              onClick={toggleSplit}
+            >
+              {isWideSplit ? 'Chia đôi' : 'Mở nguồn'}
+            </button>
+          ) : (
+            books.length > 0 && (
+              <button type="button" className="ghost-btn" onClick={openMobilePdf}>
+                PDF
+              </button>
+            )
+          )}
           <button type="button" className="ghost-btn" disabled={session.isSessionBusy} onClick={openCloze}>
             Tạo Cloze
           </button>
         </ExamReviewBar>
-      ) : <WorkbenchSubbar
-        viewMode={viewMode}
-        isStrictExam={isStrictExam}
-        isDesktop={supportsSplit}
-        compact={!supportsSplit || narrow}
-        wide={isWideSplit}
-        isSessionBusy={session.isSessionBusy}
-        navRailOpen={navRailOpen}
-        currentSession={session.currentSession}
-        activeItem={session.activeItem}
-        examRemainingMs={session.examRemainingMs}
-        activePreviewIdx={activePreviewIdx}
-        previewQuestions={preview.previewQuestions}
-        previewDetail={preview.previewDetail}
-        hasCluesAvailable={hasCluesAvailable}
-        showClues={session.showClues}
-        splitOpen={evidence.splitOpen}
-        rightTab={evidence.rightTab}
-        hasMobileBooks={books.length > 0}
-        onBackToSetup={requestSetup}
-        onToggleNavRail={() => setNavRailOpen((prev) => !prev)}
-        onSelectPreviewQuestion={selectPreview}
-        onToggleClues={() => setShowClues((prev) => !prev)}
-        onToggleSplitPane={toggleSplit}
-        onOpenMobilePdf={openMobilePdf}
-        onOpenInlineClozeFromQuestion={openCloze}
-        onPauseOrResumeTutor={() => void handlePauseOrResumeTutor()}
-        onFinishSession={() => requestLeave(() => void handleFinishSession(false))}
-      />}
+      ) : (
+        <WorkbenchSubbar
+          viewMode={viewMode}
+          isStrictExam={isStrictExam}
+          isDesktop={supportsSplit}
+          isSessionBusy={session.isSessionBusy}
+          currentSession={session.currentSession}
+          activeItem={session.activeItem}
+          navItems={session.sessionState?.navItems ?? []}
+          selectedOptionOrdinal={session.selectedOptionOrdinal}
+          struckOptions={struckOptions}
+          examRemainingMs={session.examRemainingMs}
+          activePreviewIdx={activePreviewIdx}
+          previewQuestions={preview.previewQuestions}
+          previewDetail={preview.previewDetail}
+          hasCluesAvailable={hasCluesAvailable}
+          showClues={session.showClues}
+          splitOpen={evidence.splitOpen}
+          rightTab={evidence.rightTab}
+          hasMobileBooks={books.length > 0}
+          hasTermsAvailable={Boolean(evidence.selectedTerm || fallbackTerm)}
+          linkedCardsCount={evidence.linkedCards.length}
+          canStrikeOptions={canStrikeOptions}
+          strikeOptionChoices={strikeOptionChoices}
+          onBackToSetup={requestSetup}
+          onJumpSessionOrdinal={jump}
+          onSelectPreviewQuestion={selectPreview}
+          onToggleFlag={handleToggleFlag}
+          onToggleClues={() => setShowClues((prev) => !prev)}
+          onToggleSplitPane={toggleSplit}
+          onOpenMobilePdf={openMobilePdf}
+          onOpenTermInspector={() => handleOpenTermInspector(fallbackTerm)}
+          onOpenInlineClozeFromQuestion={openCloze}
+          onToggleOptionStrike={(ord) => {
+            if (viewMode === 'session') handleToggleSessionOptionStrike(ord);
+            else preview.handleTogglePreviewOptionStrike(ord);
+          }}
+          onPauseOrResumeTutor={() => void handlePauseOrResumeTutor()}
+          onFinishSession={() => requestLeave(() => void handleFinishSession(false))}
+        />
+      )}
 
       <WorkbenchQuestionPane
         splitHostRef={splitHostRef}
@@ -732,7 +912,6 @@ export function WorkbenchView({
         isSessionBusy={session.isSessionBusy}
         isStrictExam={isStrictExam}
         isDesktop={supportsSplit}
-        isWideSplit={isWideSplit}
         showDesktopSplit={showDesktopSplit}
         mobileSheetOpen={evidence.mobileSheetOpen}
         isSideBySideSplit={isSideBySideSplit}
@@ -755,10 +934,6 @@ export function WorkbenchView({
         isResolvingCitation={evidence.isResolvingCitation}
         inlineClozeSeed={evidence.inlineClozeSeed}
         linkedCards={evidence.linkedCards}
-        explanationContextKey={evidence.explanationContextKey}
-        explanationTierOtherOpen={evidence.explanationTierOtherOpen}
-        explanationTierDetailOpen={evidence.explanationTierDetailOpen}
-        onToggleExplanationTier={evidence.handleToggleExplanationTier}
         loadingClozeOrdinal={loadingClozeOrdinal}
         onJumpSessionOrdinal={jump}
         onPauseOrResumeTutor={() => void handlePauseOrResumeTutor()}
@@ -768,9 +943,8 @@ export function WorkbenchView({
         onTogglePreviewOptionStrike={preview.handleTogglePreviewOptionStrike}
         onSelectTerm={(term) => void evidence.handleSelectTerm(term)}
         onResolveCitation={(src) => void evidence.handleResolveCitation(src)}
-        onOpenExplanationInRightColumn={evidence.openExplanationSplit}
-        onOpenCreateCard={openCloze}
-        onOpenLinkedCard={onOpenFlashcard}
+        onOpenCreateCard={!isStrictExam ? openCloze : undefined}
+        onOpenLinkedCard={!isStrictExam ? onOpenFlashcard : undefined}
         onCloseInlineCloze={() => evidence.setInlineClozeSeed(null)}
         onSavedInlineCard={evidence.handleInlineCardSaved}
         onCreateClozeForSubmittedItem={handleCreateClozeForSubmittedItem}
@@ -785,31 +959,16 @@ export function WorkbenchView({
             splitSwapped={evidence.splitSwapped}
             isDraggingSplitter={evidence.isDraggingSplitter}
             rightTab={evidence.rightTab}
-            isRevealed={isRevealed}
-            viewMode={viewMode}
-            activeItem={session.activeItem}
-            selectedOptionOrdinal={session.selectedOptionOrdinal}
-            showClues={session.showClues}
-            previewDetail={preview.previewDetail}
-            previewPickedOrdinal={preview.previewPickedOrdinal}
             selectedTerm={evidence.selectedTerm}
             termEvidence={evidence.termEvidence}
             isLoadingTerm={evidence.isLoadingTerm}
             termError={evidence.termError}
-            citationStatus={evidence.citationStatus}
-            resolvingCitationSource={evidence.resolvingCitationSource}
-            isResolvingCitation={evidence.isResolvingCitation}
             evidenceTarget={evidence.evidenceTarget}
             evidenceBookError={evidence.evidenceBookError}
             isLoadingEvidenceBook={evidence.isLoadingEvidenceBook}
             resolvedDesktopBook={evidence.resolvedDesktopBook}
             books={books}
             inlineClozeSeed={evidence.inlineClozeSeed}
-            linkedCards={evidence.linkedCards}
-            explanationContextKey={evidence.explanationContextKey}
-            explanationTierOtherOpen={evidence.explanationTierOtherOpen}
-            explanationTierDetailOpen={evidence.explanationTierDetailOpen}
-            onToggleExplanationTier={evidence.handleToggleExplanationTier}
             hasJumpToLibrary={Boolean(onJumpToLibrary)}
             hasOpenLibrary={Boolean(onOpenLibrary)}
             onSplitterPointerDown={evidence.handleSplitterPointerDown}
@@ -817,13 +976,13 @@ export function WorkbenchView({
             onToggleSplitSwapped={() => setSplitSwapped((prev) => !prev)}
             onJumpToLibraryCleanly={evidence.handleJumpToLibraryCleanly}
             onCloseSplitPane={handleCloseSplitPane}
-            onSelectTerm={(term) => void evidence.handleSelectTerm(term)}
-            onResolveCitation={(src) => void evidence.handleResolveCitation(src)}
             onOpenEvidence={openEvidence}
-            onOpenCreateCard={openCloze}
-            onOpenLinkedCard={onOpenFlashcard}
-            onCreateFlashcardFromTerm={(...args) => requestLeave(() => evidence.handleCreateFlashcardFromTerm(...args))}
-            onCreateClozeFromPdfHighlight={target => requestLeave(() => evidence.handleCreateClozeFromPdfHighlight(target))}
+            onCreateFlashcardFromTerm={(...args) =>
+              requestLeave(() => evidence.handleCreateFlashcardFromTerm(...args))
+            }
+            onCreateClozeFromPdfHighlight={(target) =>
+              requestLeave(() => evidence.handleCreateClozeFromPdfHighlight(target))
+            }
             onEvidencePageChange={evidence.handleEvidencePageChange}
             onPdfError={(msg) => setSessionError(msg)}
             onOpenLibraryAndCloseSplit={() => onOpenLibrary?.()}
@@ -834,33 +993,38 @@ export function WorkbenchView({
       />
 
       {reviewProps ? (
-        <ExamReviewActions {...reviewProps} onJump={jump} saving={session.isOverridingSrs}
-          onRate={code => void handleOverrideSrsRating(code)} />
-      ) : <WorkbenchActionBar
-        narrowHost={(!supportsSplit || narrow) ? splitHostRef : null}
-        viewMode={viewMode}
-        currentSession={session.currentSession}
-        activeItem={session.activeItem}
-        previewDetail={preview.previewDetail}
-        previewChecked={preview.previewChecked}
-        activePreviewIdx={activePreviewIdx}
-        previewQuestions={preview.previewQuestions}
-        revealSessionAnswers={revealSessionAnswers}
-        isStrictExam={isStrictExam}
-        isSessionBusy={session.isSessionBusy}
-        isOverridingSrs={session.isOverridingSrs}
-        selectedOptionOrdinal={session.selectedOptionOrdinal}
-        onOverrideSrsRating={(code) => void handleOverrideSrsRating(code)}
-        onJumpSessionOrdinal={jump}
-        onReturnToSetup={requestSetup}
-        onToggleFlag={handleToggleFlag}
-        onSubmitTutorItem={() => void handleSubmitTutorItem()}
-        onLockExamCaseStep={() => void handleLockExamCaseStep()}
-        onCheckPreview={preview.handleCheckPreview}
-        onSelectPreviewQuestion={selectPreview}
-      />}
+        <ExamReviewActions
+          {...reviewProps}
+          onJump={jump}
+          saving={session.isOverridingSrs}
+          onRate={(code) => void handleOverrideSrsRating(code)}
+        />
+      ) : (
+        <WorkbenchActionBar
+          narrowHost={!supportsSplit || narrow ? splitHostRef : null}
+          viewMode={viewMode}
+          currentSession={session.currentSession}
+          activeItem={session.activeItem}
+          previewDetail={preview.previewDetail}
+          previewChecked={preview.previewChecked}
+          activePreviewIdx={activePreviewIdx}
+          previewQuestions={preview.previewQuestions}
+          revealSessionAnswers={revealSessionAnswers}
+          isStrictExam={isStrictExam}
+          isSessionBusy={session.isSessionBusy}
+          isOverridingSrs={session.isOverridingSrs}
+          selectedOptionOrdinal={session.selectedOptionOrdinal}
+          onOverrideSrsRating={(code) => void handleOverrideSrsRating(code)}
+          onJumpSessionOrdinal={jump}
+          onReturnToSetup={requestSetup}
+          onSubmitTutorItem={() => void handleSubmitTutorItem()}
+          onLockExamCaseStep={() => void handleLockExamCaseStep()}
+          onFinishSession={() => requestLeave(() => void handleFinishSession(false))}
+          onCheckPreview={preview.handleCheckPreview}
+          onSelectPreviewQuestion={selectPreview}
+        />
+      )}
 
-      {/* Mobile Bottom Term Popover (!supportsSplit, locked in Strict Exam) */}
       {!supportsSplit && !isStrictExam && evidence.selectedTerm !== null && !evidence.mobileSheetOpen && (
         <div
           data-testid="mobile-term-popover"
@@ -882,13 +1046,14 @@ export function WorkbenchView({
             onOpenEvidence={(bookId, pageIndex, highlightId) =>
               openEvidence(bookId, pageIndex, highlightId)
             }
-            onCreateFlashcardFromTerm={(...args) => requestLeave(() => evidence.handleCreateFlashcardFromTerm(...args))}
+            onCreateFlashcardFromTerm={(...args) =>
+              requestLeave(() => evidence.handleCreateFlashcardFromTerm(...args))
+            }
             onClose={() => evidence.setSelectedTerm(null)}
           />
         </div>
       )}
 
-      {/* Mobile Bottom Evidence Sheet (!supportsSplit, locked in Strict Exam) */}
       {!supportsSplit && !isStrictExam && (
         <MobileEvidenceSheet
           isOpen={evidence.mobileSheetOpen}

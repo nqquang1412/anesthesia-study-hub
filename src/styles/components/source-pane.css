@@ -34,34 +34,23 @@ dialog.toc-sheet::backdrop, dialog.insight-sheet::backdrop { background: var(--s
 .split-head button[aria-pressed] { flex-shrink: 1; min-width: var(--control-min); }
 .split-head button[aria-pressed] svg { flex: none; }
 .split-head .split-library-label { display: none; }
-.split-size { width: 5rem; min-width: 48px; min-height: var(--control-min); font-size: .75rem;
-  background: var(--bg-card); color: var(--text-primary); border: 1px solid var(--border); border-radius: var(--radius-8); }
+.split-size {
+  width: 5rem;
+  min-width: 48px;
+  min-height: var(--control-min);
+  font-size: .75rem;
+  background: var(--bg-card);
+  color: var(--text-primary);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-8);
+}
 .split-body[data-tab="pdf"] { padding: 0; }
 @container (max-width: 500px) {
   .split-head { flex-wrap: wrap; }
   .split-head > :first-child { flex-basis: 100%; }
   .split-head > :last-child { margin-inline-start: auto; }
 }
-.workbench-subbar { flex-wrap: wrap; height: auto; flex-shrink: 0; max-height: 30dvh; overflow: auto; }
-.workbench-subbar > div { max-width: 100%; flex-wrap: wrap; }
-.workbench-action-bar { flex-wrap: wrap; max-height: 36dvh; overflow: auto; }
-.workbench-action-bar > div { max-width: 100%; flex-wrap: wrap; }
-
-.rationale-card { container-type: inline-size; overflow-wrap: anywhere; }
-.rationale-heading {
-  display: grid; align-items: start; gap: .5rem;
-  grid-template-columns: 1.875rem minmax(0,1fr) 6.5rem;
-  font-size: .875rem; line-height: 1.5;
-}
-.rationale-heading .option-badge { width: 1.875rem; height: 1.875rem; }
-.rationale-heading.is-compact {
-  grid-template-columns: 1.875rem minmax(0,1fr);
-  align-items: center;
-}
-.rationale-heading.is-compact .rationale-verdict { text-align: left; }
-.rationale-verdict { text-align: right; font-size: .75rem; font-weight: 600; }
-.rationale-copy { margin: 0; padding-left: 2.375rem; font-size: .875rem; line-height: 1.6; }
-@container (max-width: 23rem) {
-  .rationale-heading { grid-template-columns: 1.875rem minmax(0,1fr); }
-  .rationale-verdict { grid-column: 2; text-align: left; }
-}
+.workbench-subbar:not(.study-sbar) { flex-wrap: wrap; height: auto; flex-shrink: 0; max-height: 30dvh; overflow: auto; }
+.workbench-subbar:not(.study-sbar) > div { max-width: 100%; flex-wrap: wrap; }
+.workbench-action-bar:not(.study-dock) { flex-wrap: wrap; max-height: 36dvh; overflow: auto; }
+.workbench-action-bar:not(.study-dock) > div { max-width: 100%; flex-wrap: wrap; }
