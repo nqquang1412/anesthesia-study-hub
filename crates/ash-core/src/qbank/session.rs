@@ -2444,6 +2444,10 @@ fn load_session_state_in_tx(
 
 // Đọc theo lô cả với phiên nháp trong bộ nhớ. Không mở lần lượt từng câu
 // và không dùng bản QBank hiện hành thay cho bản đã thi.
+// Cố ý dùng INNER JOIN vào qbank_modules theo đúng origin_release_id: nếu câu
+// thiếu bản ghi chuyên đề ở bản phát hành gốc thì không xuất hiện trong map
+// nên exam_topic = None, để UI (topicScores trong ExamResults) ẩn toàn bộ bảng
+// chuyên đề theo nguyên tắc Truth-telling UI thay vì công bố tỷ lệ thiếu phần.
 fn exam_modules(
     conn: &Connection,
     items: &[SessionItemRow],

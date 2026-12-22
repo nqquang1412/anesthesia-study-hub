@@ -14,10 +14,16 @@ function updatedTime(session: ActiveSessionCard) {
   return Number.isFinite(ms) ? ms : -Infinity;
 }
 
-function recentSessions(sessions: ActiveSessionCard[], examLocked: boolean) {
+export function compareSessionsByUpdatedDesc(a: ActiveSessionCard, b: ActiveSessionCard): number {
+  const timeA = updatedTime(a);
+  const timeB = updatedTime(b);
+  return timeA < timeB ? 1 : timeA > timeB ? -1 : 0;
+}
+
+export function recentSessions(sessions: ActiveSessionCard[], examLocked: boolean) {
   const seen = new Set<string>();
   const deduped = [...sessions]
-    .sort((a, b) => updatedTime(b) - updatedTime(a))
+    .sort(compareSessionsByUpdatedDesc)
     .filter(({ id }) => {
       if (seen.has(id)) return false;
       seen.add(id);

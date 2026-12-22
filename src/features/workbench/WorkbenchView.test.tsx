@@ -7907,7 +7907,7 @@ describe('WorkbenchView', () => {
   it('RM-16d4 (#220) · Bàn học dùng .ash-btn, giữ riêng .option-btn, 0 lớp nút cũ/disabled:opacity/min-h-12/md:min-h-* và <= 1 nút primary mỗi màn', async () => {
     setViewportDesktop(true);
     const assertCleanWorkbench = (scope: ParentNode, label: string, maxPrimary = 1) => {
-      // Loại trừ nội dung của component ngoài phạm vi (TermInspectorCard / PdfReaderPane / InlineClozeDrawer / Studio ExamInsights).
+      // Loại trừ nội dung của component ngoài phạm vi (TermInspectorCard / PdfReaderPane / InlineClozeDrawer).
       const inScope = Array.from(scope.querySelectorAll<HTMLElement>('button, select, summary')).filter(
         (el) => !el.closest('.term-inspector, .pdf-reader, .inline-cloze-drawer, .studio-dialog'),
       );
